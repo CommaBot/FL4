@@ -27,7 +27,7 @@ TS_RESTART)` l. 70, `retype` l. 71), l. 57-60 (`ensure_no_children` Ok ⇒ `free
   spec decodes the `Retype` of `.archObject .vcpuObj` and `RetPostV` holds (VirtUtGateV's `untyped_decode_refinesV`
   with this file's continuation).
 
-State hypotheses (no premise): `retype_full_vcpu`'s (placement of `V`, the head word, the slots and TCBs; `htop`;
+State hypotheses (no premise): `retype_full_vcpu`'s (placement of `V`, the head word, the slots and TCBs;
 `hfree`/`hzero`; `VList V`, `JExtV V X`), `retype_cont`'s for the restart (`hcur`, `hct`, `htcb`, `hact`,
 `hactZ`, `hunused`: an untyped cap without children is unused, as UntypedInvoke), and for the restart's words:
 `hna` (the `SCHED_ACTION` word is not the list head word: the head is the kernel-state block's word 80, node words
@@ -113,7 +113,7 @@ theorem retype_cont_vcpu {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0.
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -218,7 +218,7 @@ theorem retype_cont_vcpu {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0.
       exact (UScalar.eq_of_val_eq (by rw [hunused hnc]; rfl))
   subst hfiv'
   have hfull := retype_full_vcpu (L := L) arI ar hA hcA hkA th s2 σ1 G hR1 hV1 hP hM1 hC1 hI1 hU1 hpp hidx hcap1
-    hpal hpfit hfi hhigh htop nt us hnt hdest hr64 off win hwin hw1 hmem hempty1 hfree hzero1 Vl2 E2 hVf hVV hVreg
+    hpal hpfit hfi hhigh nt us hnt hdest hr64 off win hwin hw1 hmem hempty1 hfree hzero1 Vl2 E2 hVf hVV hVreg
     hhdV2 hhdreg2 hSV2 hTV2
   have hpost : ∀ res, (res.1 = .Ok () ∧ res.2.2 = ar ∧ ∃ σ' G',
         (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
@@ -288,7 +288,7 @@ theorem untyped_retype_vcpu [Fl4Proofs.P1.PlainStore st] {A' : Type} (arI : mach
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -320,7 +320,7 @@ theorem untyped_retype_vcpu [Fl4Proofs.P1.PlainStore st] {A' : Type} (arI : mach
     hargs _ (pp.bv, idx) rfl hAs p sb fi dev hcap extra x0 hx0 excaps hex hfan _ ?_
   intro nt us dest off win t r reset fiv hnt0 hctx
   exact retype_cont_vcpu arI ar hA hcA hkA th s σ G hR hV hP hM hC hI hU ct hcur hct htcb hact hpp hidx hcap hpal
-    hpfit hfi hhigh htop hactZ hfree hzero hunused Vl E hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
+    hpfit hfi hhigh hactZ hfree hzero hunused Vl E hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
     nt us dest off win t r reset fiv (h14 nt hnt0) hctx
 
 end

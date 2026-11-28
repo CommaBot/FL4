@@ -14,7 +14,7 @@ P3 (line mmuAD, gen 42b27): **one `VmEptState.retype` over the retype bodies** �
   `untyped.retype` (no reset) of any type ⦃ the spec's `fl4InvokeUntypedV` has the single outcome `ok`,
   `Ok ()`, and `VmEptState V' (RetTabs ∪ X) (RetLvl XL)` after, `V'` the window's VCPUs added for the VCPU (`VsI`) and
   `V` otherwise ⦄ (mmuAD gen 42b30: all 19 types; the VCPU's `h14`: `ArchTotal`, `CapAgree`, `VirtCodeAgree`, an x86
-  backend and the source's region below `2^64`, as `JAtZB.utVcpuBodyJ` / `VmEptState.ofPost14` take them). Dispatch: 0 → `utUtBodyJ` / `utUtDevBodyJ`,
+  backend (gen 42b31: the strict region bound dropped), as `JAtZB.utVcpuBodyJ` / `VmEptState.ofPost14` take them). Dispatch: 0 → `utUtBodyJ` / `utUtDevBodyJ`,
   1 → `utTcbBodyJ` (footprint `RetWdT`: `retFootV_T` / `retFootE_T`), 4 → `utCnBodyJ`, 5 → `utScBodyJ`,
   8 → `utPmBodyJ` (`RetWdW`: `retFootV_W` / `retFootE_W`, `PmObj`), 9..11 on a device → `utDevBodyJ`, every other
   RAM type (2, 3, 6, 7, 9..13, 15..18) → `utEpBodyJ`; slot-only footprints by `retFootV_slot` / `retFootE_slot`; then
@@ -134,7 +134,7 @@ theorem VmEptState.retype {s : S} {ar : A} {σ : Fl4Spec.State Unit}
     (hKN : dev = false → UtNodesAt (L.ksb s) p sb)
     (hDA : dev = true → DevApart (L := L) Z.th H Z.G Cs s) (hDF : dev = true → DevFreeT (L.mem s) Z.G σ)
     (h14 : nt.val = 14 → P0.ArchTotal arI ∧ VirtSanEq.CapAgree arI ar ∧ VirtInitWalk.VirtCodeAgree arI ar ∧
-      (Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm) ∧ p.val + 2 ^ sb.val < 2 ^ 64) :
+      (Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm)) :
     untyped.retype st arI s ar (cslotAddr (pp.bv, idx)) false
         ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win dev ⦃ res =>
       ∃ σ', (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
@@ -159,13 +159,13 @@ theorem VmEptState.retype {s : S} {ar : A} {σ : Fl4Spec.State Unit}
   · -- a RAM source
     by_cases e14 : nt.val = 14
     · -- the VCPU (`utVcpuBodyJ`, `ofPost14`)
-      obtain ⟨hA0, hcA, hkA, hvk, htop⟩ := h14 e14
+      obtain ⟨hA0, hcA, hkA, hvk⟩ := h14 e14
       have ht : t = .archObject .vcpuObj := by
         have e := hty; rw [e14] at e; simpa [objTypeOf, Fl4Spec.archDataToObjType] using e.symm
       subst ht
       rw [if_pos e14, retTabs_none (nt := nt.val) (Or.inl (by omega)), retLvl_none (nt := nt.val) (Or.inl (by omega)),
         Set.empty_union]
-      exact WP.spec_mono (J.1.1.utVcpuBodyJ J.1.2 hni hA0 hcA hkA hpp hidx hcap htop e14 hctx rfl hBO hRU)
+      exact WP.spec_mono (J.1.1.utVcpuBodyJ J.1.2 hni hA0 hcA hkA hpp hidx hcap e14 hctx rfl hBO hRU)
         fun res h => J.ofPost14 h hAs hvk
     rw [if_neg e14]
     have hn14 := e14

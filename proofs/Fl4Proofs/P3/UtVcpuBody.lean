@@ -18,8 +18,8 @@ cap typing and relation at `VsI V rb w`).
   initialised VCPUs, then CNodes changed) and `invokeUntypedV_split` (CDT and original bits as the ported run's);
   `XTopAt` by `JAtZB.xtopV`; P1's creation by `JAtZB.create_noresetB` with the window as the `pml4` footprint and the
   head / `PREV` words as `E`; the rest of `JAtZB` as in the PML4 body with no set grown and the window's caps `Vcpu`
-  caps (set-free, frame-free, map-free). `htop` (the source's region below `2^64`) is a hypothesis, as
-  `JAtZB.retypeVcpu`'s.
+  caps (set-free, frame-free, map-free). The source region's end is `UtCapP3.pfit`
+  (`p + 2^sb ≤ 2^64`, mmuAD gen 42b31; the strict bound is not needed).
 
 No named premise. No `sorry`; only the three standard axioms.
 -/
@@ -154,7 +154,6 @@ theorem JAtZB.utVcpuBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB 
     (hcA : VirtSanEq.CapAgree arI ar) (hkA : VirtInitWalk.VirtCodeAgree arI ar) {pp : U64} {rs : Nat}
     {idx : List Bool} (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi false))
-    (htop : p.val + 2 ^ sb.val < 2 ^ 64)
     {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool} {fiv : U64}
     (hnt : nt.val = 14)
     (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi false nt us dest off win t r reset fiv) (hfiv : fiv = fi)
@@ -173,6 +172,7 @@ theorem JAtZB.utVcpuBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB 
   have hBF : BufFreeHyp Z.B (L.mem s) Z.G := bufFree_of_obj J.sfree hBO
   have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
   have hU := J.utc _ p sb fiv false hAs hcap rfl
+  have hpfU : p.val + 2 ^ sb.val ≤ 2 ^ 64 := hU.pfit
   have hnd : Sched.NotDev (L.mem s) (cslotAddr (pp.bv, idx)) p sb fiv := Sched.notDev_ram (capV_of_capAt hcap)
   obtain ⟨hP, ⟨-, -, hM, hC, hI⟩, hFI0, -, hMO0, -⟩ := J.xtop.rel
   have hc2 : sched.cur_thread st s = ok (L.curW s) := cur_thread_eq s
@@ -196,7 +196,7 @@ theorem JAtZB.utVcpuBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB 
   obtain ⟨Tr, Cq, hJp⟩ := J.jpl
   have hSR1 := J.xtop.rel.2.1.1
   -- FL4's side (`retypeVcpu`)
-  refine WP.spec_mono (J.retypeVcpu C hA0 hcA hkA hpp hidx hcap htop hnt hctx rfl) (fun res hres => ?_)
+  refine WP.spec_mono (J.retypeVcpu C hA0 hcA hkA hpp hidx hcap hnt hctx rfl) (fun res hres => ?_)
   obtain ⟨⟨hok, har, σ', G', hrunV, hR', hV', hM', hC', hI', ⟨hU', hSt⟩, -, hFin, hVl', hEx', -, hVR', dslot, hE,
     hThX, hdsC⟩, hW⟩ := hres
   rw [← h32] at hE hThX

@@ -9,8 +9,8 @@ toward `JAtZB.utVcpuBodyJ` (the `.other 15` branch of the native skeleton, footp
   every TCB's `VCPU` word (`VList.hd`: no `JW` word); a TCB's `VCPU` word (offset 3664) is an `OObj` word, so in no
   slot.
 * **`JAtZB.retypeVcpu`**: FL4's whole VCPU retype from a `VmState` (`retype_full_vcpu2` and `retype_vcpu_frame`'s
-  footprint `RetW` at once). `htop` (the source's region ends below `2^64`) is a hypothesis, as `retype_full_vcpu2`
-  and its users P3/VirtUtInvV2 / VirtUtInvVR2 take it: no `JAtZB` fact gives it (`UtW` bounds only the base).
+  footprint `RetW` at once). The source region fits by `UtCapP3.pfit` (`p + 2^sb ≤ 2^64`;
+  mmuAD gen 42b31: `retype_full_vcpu2` no longer takes a strict `htop`).
 * **`JAtZB.xtopV`**: `XTopAt` across the VCPU retype's writes. The list head word is an `OObj` word (the low
   kernel-state block), so `XTopAt.addStepW` cannot take it: it is written first (P3/XTopJointFinVt's `XTopAt.vhead`,
   a `KsW` word), then the rest by `XTopAt.addStepW`.
@@ -80,13 +80,11 @@ theorem JAtZB.vcpuPl (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vcp
 
 set_option maxHeartbeats 4000000 in
 /-- **FL4's VCPU retype from a `VmState`** (module docstring): P3/VirtRetFullV2's `retype_full_vcpu2` and
-P3/VirtRetFrameV's `retype_vcpu_frame` at once, their placement facts from `JAtZB.vcpuPl`; `htop` (the source's region
-ends below `2^64`) as `retype_full_vcpu2` takes it. -/
+P3/VirtRetFrameV's `retype_vcpu_frame` at once, their placement facts from `JAtZB.vcpuPl`; the region fit is `UtCapP3.pfit`. -/
 theorem JAtZB.retypeVcpu (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
     (hA : P0.ArchTotal arI) (hcA : VirtSanEq.CapAgree arI a) (hkA : VirtInitWalk.VirtCodeAgree arI a)
     {pp : U64} {rs : Nat} {idx : List Bool} (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs)
     {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi false))
-    (htop : p.val + 2 ^ sb.val < 2 ^ 64)
     {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool} {fiv : U64}
     (hnt : nt.val = 14)
     (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi false nt us dest off win t r reset fiv) (hfiv : fiv = fi) :
@@ -130,13 +128,13 @@ theorem JAtZB.retypeVcpu (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
   rw [show (2 : Nat) ^ 15 = 32768 by norm_num] at hA2 hA3
   have hhigh := hU.high hnd
   have hfull := VirtRetFullV2.retype_full_vcpu2 (L := L) arI a hA hcA hkA Z.th s σ Z.G hSR hV hP hM hC hI B.ut hpp hidx
-    hcap hU.pal hU.pfit hU.fiLe hhigh htop nt us hnt hctx.cnode.1 hctx.cnode.2.1 off win hctx.window.2.2
+    hcap hU.pal hU.pfit hU.fiLe hhigh nt us hnt hctx.cnode.1 hctx.cnode.2.1 off win hctx.window.2.2
     hctx.window.1 hctx.memory hctx.empty hU.free (hU.zero hnd) C.vl C.extv.toV2u hVf hVV hVreg hhdV hhdreg hSV hTV
   rw [hz15] at hfull ⊢
   set Aw := (Fl4Spec.alignUp (p.bv + fiv.bv) 15).toNat with hAw
   have hxG : cslotAddr (pp.bv, idx) ∈ Z.G.chains.flatten := (hM.members _).2 ⟨hAs.isSlot, _, hcap, by simp⟩
   have R : VirtRetypeLoop.RPl st V Aw win.val (P1.vHeadA st s) :=
-    ⟨hA2, by omega, by omega, hVf, hVV, fun w hw => by rcases hVreg w hw with h | h <;> omega, hhdV,
+    ⟨hA2, by omega, by have := hU.pfit; omega, hVf, hVV, fun w hw => by rcases hVreg w hw with h | h <;> omega, hhdV,
       by rcases hhdreg with h | h <;> omega⟩
   have hSW : ∀ y, IsSlot Z.th y → (y.val + 32 ≤ Aw ∨ Aw + win.val * 32768 ≤ y.val) ∧
       ((P1.vHeadA st s).val + 8 ≤ y.val ∨ y.val + 32 ≤ (P1.vHeadA st s).val) ∧

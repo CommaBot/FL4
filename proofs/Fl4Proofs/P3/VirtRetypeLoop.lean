@@ -167,7 +167,7 @@ variable {V : Set U64} {th : TypedHeap}
 structure RPl (st : machine.Store S) [L : P1.LawfulStore st] (V : Set U64) (B n : Nat) (hd : U64) : Prop where
   bal : B % 32768 = 0
   b0 : 0 < B
-  bfit : B + n * 32768 < 2 ^ 64
+  bfit : B + n * 32768 ≤ 2 ^ 64
   vf : ∀ w ∈ V, w.val % 32768 = 0 ∧ w.val + 32768 ≤ 2 ^ 64
   vv : ∀ w ∈ V, ∀ w' ∈ V, w ≠ w' → w.val + 32768 ≤ w'.val ∨ w'.val + 32768 ≤ w.val
   vw : ∀ w ∈ V, w.val + 32768 ≤ B ∨ B + n * 32768 ≤ w.val
@@ -191,7 +191,7 @@ variable {B n : Nat} {hd : U64} (R : RPl st V B n hd)
 include R
 
 theorem RPl.vIv {j : Nat} (hj : j < n) : (vI B j).val = B + j * 32768 := by
-  exact vI_val (B := B) (j := j) (lt_of_le_of_lt (by omega) R.bfit)
+  exact vI_val (B := B) (j := j) (by have := R.bfit; omega)
 
 theorem RPl.vIfit {j : Nat} (hj : j < n) : VFits (vI B j) := by
   have e := R.vIv hj; have := R.bal; have := R.bfit

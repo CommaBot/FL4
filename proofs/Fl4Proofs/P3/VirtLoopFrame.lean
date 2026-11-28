@@ -116,7 +116,7 @@ theorem capRel_vcpu (B j bits : Nat) (dev : Bool) :
 theorem vcj_base {B j : Nat} (e : (vI B j).val = B + j * 32768) : baseF (vcj B j) = B + j * 32768 := by
   unfold vcj; rw [baseF_vcpu, e]
 
-theorem vcj_top {B n j : Nat} (hbf : B + n * 32768 < 2 ^ 64) (hj : j < n) (e : (vI B j).val = B + j * 32768) :
+theorem vcj_top {B n j : Nat} (hbf : B + n * 32768 ≤ 2 ^ 64) (hj : j < n) (e : (vI B j).val = B + j * 32768) :
     topF (vcj B j) = B + j * 32768 + 32768 - 1 := by
   have h1 : j * 32768 + 32768 ≤ n * 32768 := by omega
   have h : (vI B j).val + 32768 ≤ 2 ^ 64 := by rw [e]; omega
@@ -197,7 +197,7 @@ theorem mv_obligations {B n : Nat} {hd : U64} (R : RPl st V B n hd)
       simp [core.num.U64.wrapping_add_val_eq, U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits]; omega
     rw [hi4]
     have hstep := loop_stepC_frame (L := L) th' hP' hpp hidx hsb hpfit σ1 hdest hr (.archObject .vcpuObj) us.val dev
-      (vcj B) off.val n B 32768 (by norm_num) hwin (le_of_lt hbf) hpA hAp
+      (vcj B) off.val n B 32768 (by norm_num) hwin hbf hpA hAp
       (fun j hj => vcj_base (R.vIv hj)) (fun j hj => vcj_top hbf hj (R.vIv hj))
       (fun j _ => rfl) (fun j _ => capRel_vcpu B j us.val dev)
       (fun j hj => vcj_enc hcan hj (R.vIv hj))
