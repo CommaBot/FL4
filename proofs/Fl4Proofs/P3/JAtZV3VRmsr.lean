@@ -83,7 +83,7 @@ theorem JAtZV3.readMsrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   have J1 := J.archV hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   rw [hi, bind_ok]
   obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
   obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by

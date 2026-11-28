@@ -347,7 +347,7 @@ theorem JAtZV3.readVmcbJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
   obtain ⟨ct, hct, ect⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   have hctT : ct ∈ Z.T := by rw [ect, hc.cur]; exact hc.curT
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : i = 2#u64 := hi2.2 hvk
   rw [hi, bind_ok]
   obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))

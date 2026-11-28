@@ -230,7 +230,7 @@ theorem JAtZV3.repFinN (hVA : ZvVirtAgree arI) {t : U64} {F : Nat → Fl4Spec.Wo
         JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s' a
           (repTail (jMrSt σ0 t.bv x0 pb ((List.range 30).map (repFinF vec F))) t.bv
             (repX x0 ((List.range 30).map (repFinF vec F))) (0#u64 : U64).bv badge.bv) ⦄ := by
-  obtain ⟨i, hvi, hi⟩ := hVA a
+  obtain ⟨i, hvi, hi, -⟩ := hVA a
   unfold vcpu.finish_notification
   rw [hvi, bind_ok]
   by_cases h2 : i = 2#u64

@@ -251,7 +251,7 @@ theorem JAtZV3.repCr (hVA : ZvVirtAgree arI) {t b : U64} {F : Nat → Fl4Spec.Wo
       let (_, s10) ← msg.set_mr st s9 t b 29#u64 cr2
       ok s10) ⦃ s' => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s' a
         (jMrSt σ0 t.bv x0 pb ((List.range 30).map (crF vs F))) ⦄ := by
-  obtain ⟨i, hvi, hi⟩ := hVA a
+  obtain ⟨i, hvi, hi, -⟩ := hVA a
   have hk := v3_kv (ms := (List.range 30).map F) (x0 := x0) (pb := pb) hkv hvt
   rw [hvi, bind_ok]
   refine WP.spec_bind (J.rvFlags hv hk hi) fun fl hfl => ?_
