@@ -463,7 +463,7 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
       have h3 := (hE.newc j hj).symm.trans e
       have h2 := hcjU j hj
       rw [h3, isUt_untyped] at h2; cases h2
-  have hcapK := RetExp.capK hE hM hM' hC hC' hcdtK
+  have hcapK := RetExp.capK hE hM hM' hC hC' hcdtK (fun _ h => h)
   have hDL : DestLive Z.th (L.mem s) (L.ksb s) dest := by
     obtain ⟨-, -, -, y, rr, gs, g, hy, hcy⟩ := hctx.cnode
     exact DestLive.same (Or.inl ⟨y, rr, gs, g, hy, capV_of_capAt hcy⟩) (SlotsSame.refl _ _) rfl

@@ -272,3 +272,10 @@ open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VirtVCapped.retype_vcpu_capped
 #print axioms Fl4Proofs.P3.VirtRetypeLoop.RPl.vIv
 #print axioms Fl4Proofs.P3.VirtLoopFrame.vcj_top
+#print axioms Fl4Proofs.P3.JAtZB.utCnBodyJ
+#print axioms Fl4Proofs.P3.JAtZB.utEpBodyJ
+#print axioms Fl4Proofs.P3.JAtZB.utScBodyJ
+#print axioms Fl4Proofs.P3.JAtZB.utUtBodyJ
+#print axioms Fl4Proofs.P3.JAtZB.utTcbBodyJ
+#print axioms Fl4Proofs.P3.JAtZB.utDevBodyJ
+#print axioms Fl4Proofs.P3.JAtZB.utUtDevBodyJ

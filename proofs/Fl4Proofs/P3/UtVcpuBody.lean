@@ -474,7 +474,7 @@ theorem JAtZB.utVcpuBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB 
     · rw [ej] at e
       have h3 := (hE.newc j hj).symm.trans e
       simp [vcj] at h3
-  have hcapK := RetExp.capK hE hM hM' hC hC' hcdt
+  have hcapK := RetExp.capK hE hM hM' hC hC' hcdt (fun _ h => h)
   have hDL : DestLive Z.th (L.mem s) (L.ksb s) dest := by
     obtain ⟨-, -, -, y, rr, gs, g, hy, hcy⟩ := hctx.cnode
     exact DestLive.same (Or.inl ⟨y, rr, gs, g, hy, capV_of_capAt hcy⟩) (SlotsSame.refl _ _) rfl

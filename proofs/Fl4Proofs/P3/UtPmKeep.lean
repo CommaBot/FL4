@@ -43,42 +43,6 @@ theorem retExp_pml4_backT {th : TypedHeap} {m m' : U64 → U64} {G G' : MdbGhost
     rw [hv'] at e
     exact absurd e.symm (hcj j hj _ _)
 
-/-- **The slot caps a retype keeps** (mmuAD gen 42b30; out of the PML4 body, `JAtZB.utPmBodyJ`, for the VCPU body):
-a slot of `th` other than the source and the destinations holds the same cap after. A new MDB member is a window
-slot, whose CDT parent after is in the source's subtree; a destination of the ported run (`W`) is excluded, any other
-slot keeps its CDT parent (`hcdt`), whose membership before contradicts the slot's null cap. -/
-theorem RetExp.capK {th : TypedHeap} {m m' : U64 → U64} {G G' : MdbGhost} {A k w : Nat} {dslot : Nat → U64}
-    {cj : Nat → capability.Cap} {src : Fl4Spec.CslotPtr} {σ σ' : Fl4Spec.State Unit} {W : List Fl4Spec.CslotPtr}
-    (hE : RetExp th th m m' G G' A k w dslot cj (cslotAddr src)) (hM : MdbLinks th m G) (hM' : MdbLinks th m' G')
-    (hC : CdtRel th m σ G) (hC' : CdtRel th m' σ' G') (hcdtK : ∀ d, d ∉ W → σ'.cdt d = σ.cdt d) :
-    ∀ y, IsSlot th y → y ≠ cslotAddr src → (∀ d ∈ W, y ≠ cslotAddr d) → capV m' y = capV m y := by
-  intro y hy hyx hyd
-  by_cases hyG : y ∈ G.chains.flatten
-  · cases hu : isUt (capV m y)
-    · exact (hE.keep y hyG hu).2
-    · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h5⟩ := hE.usrc
-      exact h5 y hyG hu hyx
-  · have h0 : capV m y = .Null := by
-      by_contra hn
-      exact hyG ((hM.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩)
-    rw [h0]
-    by_contra hn
-    have hm : y ∈ G'.chains.flatten := (hM'.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩
-    rcases hE.gmem y hm with h1 | ⟨j, hj, rfl⟩
-    · exact hyG h1
-    · have hD : Mdb.Desc G'.par (dslot j) (cslotAddr src) :=
-        (hE.desc _ _).2 (Or.inr ⟨j, hj, rfl, Or.inl rfl⟩)
-      obtain ⟨b, hb1, -⟩ := Relation.TransGen.head'_iff.1 hD
-      obtain ⟨d, hdA, hdy⟩ := hC'.par_slot _ _ hb1
-      have hcd := hC'.cdt d hdA
-      rw [hdy, hb1] at hcd
-      by_cases hdW : d ∈ W
-      · exact hyd d hdW hdy.symm
-      · rw [hcdtK d hdW] at hcd
-        have hcd0 := hC.cdt d hdA
-        rw [hdy, hcd] at hcd0
-        exact hyG (hM.tree.par_mem _ _ hcd0.symm).1
-
 /-- **Another untyped cap's free part misses the source's free part** (l4v
 `untyped_inc`, `untyped_range_overlap`): a byte of the source cap's free part
 lies outside the free part of any other untyped cap of the MDB. -/

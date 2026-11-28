@@ -15,6 +15,8 @@ the no-reset proofs that read the restart, from one state instead:
   are in the dead set (`RegionUnrefJ`'s premise).
 * `JAtZ.create_noresetB`: `JAtZ.create_noresetW` from one `JAtZ` state, the
   kept-reference facts (`KeptRefsP3`, `DbgTimerKept`) at that state.
+* `RetExp.capK`: the slot caps every retype body keeps (mmuAD gen 42b31, moved from
+  P3/UtPmKeep and generalised to a grown typed heap).
 -/
 import Fl4Proofs.P3.UtEpJ
 import Fl4Proofs.P3.UtResetZ
@@ -1043,6 +1045,48 @@ theorem retype_body_pml4 {A' : Type} (arI : machine.Arch A') (ar : A') (th : Typ
       hWf.mono fun v hv => Or.inl (hv.elim (fun h => Or.inl (Or.inr h)) (fun h => Or.inr ⟨htP, h.1, h.2.1⟩)),
       fun ⟨_, hne, _⟩ => absurd htP hne, fun hT => absurd (htP.symm.trans hT) (by simp)⟩,
      fun _ j hj hu => by have h0 := hnu j hj hu; rw [h0] at ht; simpa [objTypeOf] using ht.symm⟩⟩
+
+/-- **The slot caps a retype keeps** (mmuAD gen 42b30 out of the PML4 body; gen 42b31 moved here from P3/UtPmKeep and
+generalised to a typed heap `th'` after, `hthM`, for every retype body): a slot of `th` other than the source and the
+destinations holds the same cap after. A new MDB member is a window slot, whose CDT parent after is in the source's
+subtree; a destination of the ported run (`W`) is excluded, any other slot keeps its CDT parent (`hcdtK`), whose
+membership before contradicts the slot's null cap. -/
+theorem RetExp.capK {th th' : TypedHeap} {m m' : U64 → U64} {G G' : MdbGhost} {A k w : Nat} {dslot : Nat → U64}
+    {cj : Nat → capability.Cap} {src : Fl4Spec.CslotPtr} {σ σ' : Fl4Spec.State Unit} {W : List Fl4Spec.CslotPtr}
+    (hE : RetExp th th' m m' G G' A k w dslot cj (cslotAddr src)) (hM : MdbLinks th m G) (hM' : MdbLinks th' m' G')
+    (hC : CdtRel th m σ G) (hC' : CdtRel th' m' σ' G') (hcdtK : ∀ d, d ∉ W → σ'.cdt d = σ.cdt d)
+    (hthM : ∀ a, IsSlot th a → IsSlot th' a) :
+    ∀ y, IsSlot th y → y ≠ cslotAddr src → (∀ d ∈ W, y ≠ cslotAddr d) → capV m' y = capV m y := by
+  intro y hy hyx hyd
+  by_cases hyG : y ∈ G.chains.flatten
+  · cases hu : isUt (capV m y)
+    · exact (hE.keep y hyG hu).2
+    · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h5⟩ := hE.usrc
+      exact h5 y hyG hu hyx
+  · have h0 : capV m y = .Null := by
+      by_contra hn
+      exact hyG ((hM.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩)
+    rw [h0]
+    by_contra hn
+    have hm : y ∈ G'.chains.flatten := (hM'.members y).2 ⟨hthM _ hy, _, capAt_capV _ _, hn⟩
+    rcases hE.gmem y hm with h1 | ⟨j, hj, rfl⟩
+    · exact hyG h1
+    · have hD : Mdb.Desc G'.par (dslot j) (cslotAddr src) :=
+        (hE.desc _ _).2 (Or.inr ⟨j, hj, rfl, Or.inl rfl⟩)
+      obtain ⟨b, hb1, -⟩ := Relation.TransGen.head'_iff.1 hD
+      obtain ⟨d, hdA, hdy⟩ := hC'.par_slot _ _ hb1
+      have hcd := hC'.cdt d hdA
+      rw [hdy, hb1] at hcd
+      by_cases hdW : d ∈ W
+      · exact hyd d hdW hdy.symm
+      · rw [hcdtK d hdW] at hcd
+        have hdA0 : AbsSlot th d := by
+          cases hq : σ.cdt d with
+          | none => rw [hq] at hcd; cases hcd
+          | some q0 => exact (hC.cdt_slot d q0 hq).1
+        have hcd0 := hC.cdt d hdA0
+        rw [hdy, hcd] at hcd0
+        exact hyG (hM.tree.par_mem _ _ hcd0.symm).1
 
 end
 

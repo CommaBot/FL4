@@ -434,33 +434,8 @@ theorem JAtZB.utUtDevBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB
       by omega⟩
   have hcapK : ∀ y, IsSlot Z.th y → y ≠ cslotAddr (pp.bv, idx) →
       (∀ d ∈ windowSlots dest r off.val win.val, y ≠ cslotAddr d) →
-      capV (L.mem res.2.1) y = capV (L.mem s) y := by
-    intro y hy hyx hyd
-    by_cases hyG : y ∈ Z.G.chains.flatten
-    · cases hu : isUt (capV (L.mem s) y)
-      · exact (hE.keep y hyG hu).2
-      · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h5⟩ := hE.usrc
-        exact h5 y hyG hu hyx
-    · have h0 : capV (L.mem s) y = .Null := by
-        by_contra hn
-        exact hyG ((hM.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩)
-      rw [h0]
-      by_contra hn
-      have hm : y ∈ G'.chains.flatten := (hM'.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩
-      rcases hE.gmem y hm with h1 | ⟨j, hj, rfl⟩
-      · exact hyG h1
-      · have hD : Mdb.Desc G'.par (dslot j) (cslotAddr (pp.bv, idx)) :=
-          (hE.desc _ _).2 (Or.inr ⟨j, hj, rfl, Or.inl rfl⟩)
-        obtain ⟨b, hb1, -⟩ := Relation.TransGen.head'_iff.1 hD
-        obtain ⟨d, hdA, hdy⟩ := hC'.par_slot _ _ hb1
-        have hcd := hC'.cdt d hdA
-        rw [hdy, hb1] at hcd
-        by_cases hdW : d ∈ windowSlots dest r off.val win.val
-        · exact hyd d hdW hdy.symm
-        · rw [hcdtK d hdW] at hcd
-          have hcd0 := hC.cdt d hdA
-          rw [hdy, hcd] at hcd0
-          exact hyG (hM.tree.par_mem _ _ hcd0.symm).1
+      capV (L.mem res.2.1) y = capV (L.mem s) y :=
+    RetExp.capK hE hM hM' hC hC' hcdtK (fun _ h => h)
   have hDL : DestLive Z.th (L.mem s) (L.ksb s) dest := by
     obtain ⟨-, -, -, y, rr, gs, g, hy, hcy⟩ := hctx.cnode
     exact DestLive.same (Or.inl ⟨y, rr, gs, g, hy, capV_of_capAt hcy⟩) (SlotsSame.refl _ _) rfl
