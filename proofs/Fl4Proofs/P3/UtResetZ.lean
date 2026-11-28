@@ -355,7 +355,7 @@ at an entry state the current thread, set to `Restart`, stays schedulable
 (its SC is the current SC, `CurInv`; not the idle SC, else `Inv.back` makes
 it the idle thread; active by `CurInv.active`; off the release queue), so
 `set_thread_state_act` asks no reschedule. -/
-theorem JAtZ.restart_keeps_resume (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
+theorem JAtZB.restart_keeps_resume (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
     {ct : U64} {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hc : σ.curThread = ct.bv) :
     (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv).schedulerAction =
       .resumeCurThread := by
@@ -380,6 +380,13 @@ theorem JAtZ.restart_keeps_resume (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a 
   unfold Notif.stsAct
   rw [if_neg fun h => h.2.2 hs]
   exact hni.2
+
+/-- `JAtZB.restart_keeps_resume` at `JAtZ` (via `JAtZ.toB`; mmuAD gen 42b31, stated over `JAtZB` in place). -/
+theorem JAtZ.restart_keeps_resume (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
+    {ct : U64} {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hc : σ.curThread = ct.bv) :
+    (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv).schedulerAction =
+      .resumeCurThread :=
+  J.toB.restart_keeps_resume hni hk hc
 
 end
 

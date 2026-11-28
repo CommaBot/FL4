@@ -1097,9 +1097,9 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 (`RegionUnrefJ`'s premise; `retype_window_dead` for any such range): not
 covered (`ut_free_fi`), not idle (`IdleOut`) nor in the kernel-state block
 (`UtKsApart`) of the cap. -/
-theorem JAtZ.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) {x : U64} (hx : x ∈ Z.G.chains.flatten) {p sb fi : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) {x : U64} (hx : x ∈ Z.G.chains.flatten) {p sb fi : U64}
     (hcv : capV (L.mem s) x = .Untyped p sb fi false) {lo hi : Nat} (hlo : p.val + fi.val ≤ lo)
     (hhi : hi ≤ p.val + 2 ^ sb.val) : ∀ q kd, H q = some kd → RegionD H lo hi q → q ∈ D := by
   intro q kd hq hr
@@ -1113,6 +1113,14 @@ theorem JAtZ.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
   · exact hd
   · have := (io q hi).2.2 kd hq; omega
   · obtain ⟨k1, k2⟩ := hi.2 kd hq; omega
+
+/-- `JAtZB.free_dead` at `JAtZ` (via `JAtZ.toB`; mmuAD gen 42b31, stated over `JAtZB` in place). -/
+theorem JAtZ.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) {x : U64} (hx : x ∈ Z.G.chains.flatten) {p sb fi : U64}
+    (hcv : capV (L.mem s) x = .Untyped p sb fi false) {lo hi : Nat} (hlo : p.val + fi.val ≤ lo)
+    (hhi : hi ≤ p.val + 2 ^ sb.val) : ∀ q kd, H q = some kd → RegionD H lo hi q → q ∈ D :=
+  J.toB.free_dead hx hcv hlo hhi
 
 set_option maxHeartbeats 4000000 in
 /-- `create_noresetB` over `JAtZB` (mmuAD gen 42b21, in place; the `JAtZ` lemma is its corollary). -/

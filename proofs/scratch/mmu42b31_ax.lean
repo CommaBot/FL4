@@ -38,6 +38,7 @@ import Fl4Proofs.P3.VirtUtInvV2
 import Fl4Proofs.P3.VirtUtInvVR
 import Fl4Proofs.P3.VirtUtInvVR2
 import Fl4Proofs.P3.VirtVCapped
+import Fl4Proofs.P3.RetVmDec
 open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VmEptState.delEptStep
 #print axioms Fl4Proofs.P3.VmEptState.delEptRoot
@@ -279,3 +280,14 @@ open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.JAtZB.utTcbBodyJ
 #print axioms Fl4Proofs.P3.JAtZB.utDevBodyJ
 #print axioms Fl4Proofs.P3.JAtZB.utUtDevBodyJ
+#print axioms Fl4Proofs.P3.RetCtx.restart
+#print axioms Fl4Proofs.P3.BufObjHyp.restart
+#print axioms Fl4Proofs.P3.ArchFitHyp.restart
+#print axioms Fl4Proofs.P3.DevApart.restart
+#print axioms Fl4Proofs.P3.DevFreeT.restart
+#print axioms Fl4Proofs.P3.VmEptState.retypeR
+#print axioms Fl4Proofs.P3.JAtZB.restart_keeps_resume
+#print axioms Fl4Proofs.P3.JAtZ.restart_keeps_resume
+#print axioms Fl4Proofs.P3.JAtZB.free_dead
+#print axioms Fl4Proofs.P3.JAtZ.free_dead
+#print axioms Fl4Proofs.P3.VmEptState.retype
