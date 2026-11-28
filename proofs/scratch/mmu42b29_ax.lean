@@ -29,6 +29,7 @@ import Fl4Proofs.P3.RetVmAll
 import Fl4Proofs.P3.UtVcpuSpec
 import Fl4Proofs.P3.RetVm14
 import Fl4Proofs.P3.JAtZV3Vmcs
+import Fl4Proofs.P3.UtVcpuRet
 
 open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VmEptState.delEptStep
@@ -230,3 +231,16 @@ open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VcpuCore.ofRet14
 #print axioms Fl4Proofs.P3.VmEptState.ofPost14
 #print axioms Fl4Proofs.P3.ZvVirtAgree.x86
+#print axioms Fl4Proofs.P3.kt_setObject
+#print axioms Fl4Proofs.P3.RetKh.ofKhT
+#print axioms Fl4Proofs.P3.invokeUntypedV_split
+#print axioms Fl4Proofs.P3.RetPostB.toNB
+#print axioms Fl4Proofs.P3.Sched.creation_step
+#print axioms Fl4Proofs.P3.Sched.retFrame_writesIn
+#print axioms Fl4Proofs.P3.Sched.JCovD.retype_post
+#print axioms Fl4Proofs.P3.XTopAt.addStepW
+#print axioms Fl4Proofs.P3.XTopAt.vhead
+#print axioms Fl4Proofs.P3.JAtZ.vheadJD
+#print axioms Fl4Proofs.P3.JAtZB.vcpuPl
+#print axioms Fl4Proofs.P3.JAtZB.retypeVcpu
+#print axioms Fl4Proofs.P3.JAtZB.xtopV
