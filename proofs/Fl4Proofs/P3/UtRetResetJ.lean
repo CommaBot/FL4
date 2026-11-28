@@ -76,9 +76,6 @@ end
 section SpecKeep
 open Fl4Spec Fl4Proofs.P3.Vs
 
-/-- The heap's object types. -/
-def khT (σ : State Unit) : ObjRef → Option AType := fun o => (σ.kheap o).map aType
-
 /-- The current thread, the idle thread and the scheduler action. -/
 def entF (σ : State Unit) : ObjRef × ObjRef × SchedulerAction := (σ.curThread, σ.idleThread, σ.schedulerAction)
 
@@ -93,25 +90,6 @@ theorem kt_deo (eop : DetExtMonad Unit) : FK khT (doExtendedOp (Z := Unit) eop) 
   refine dk_bind dk_get (fun _ => dk_bind (dk_selectF _) (fun _ => ?_))
   split
   exact dk_modify (fun σ => rfl)
-
-theorem kt_setObject (p : ObjRef) (o : KernelObject) : FK khT (setObject (Z := Unit) p o) := by
-  intro σ x ⟨y, hy, hx⟩
-  obtain ⟨k, hk⟩ : ∃ k, σ.kheap p = some k ∧ y = (k, σ) := by
-    unfold getObject NonDet.getsThe readObject at hy
-    cases h : σ.kheap p with
-    | none => rw [h] at hy; exact hy.elim
-    | some k => rw [h] at hy; exact ⟨k, rfl, Set.mem_singleton_iff.1 hy⟩
-  obtain ⟨hk, rfl⟩ := hk
-  obtain ⟨z, hz, hx⟩ := hx
-  obtain ⟨hty, rfl⟩ := hz
-  obtain ⟨w, hw, hx⟩ := hx
-  rw [Set.mem_singleton_iff.1 hw] at hx
-  rw [Set.mem_singleton_iff.1 hx]
-  funext o'
-  unfold khT
-  by_cases e : o' = p
-  · subst e; simp only [Function.update_self, hk, Option.map_some]; exact congrArg some hty.symm
-  · simp only [Function.update_of_ne e]
 
 theorem kt_setCap (cap : Cap) (sl : CslotPtr) : FK khT (setCap (Z := Unit) cap sl) := by
   obtain ⟨o, c⟩ := sl

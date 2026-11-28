@@ -89,12 +89,17 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
     hcap hU.pal hU.pfit hU.fiLe (hU.high hnd) hU.free (hU.zero hnd) Fl4Spec.fl4ObjBitsApi nt us dest off win t r hty
     hnt hctx.size.1 hctx.cnode.1 hctx.cnode.2.1 hctx.window.2.2 hctx.window.1 hctx.memory hctx.empty hb
     J.kern.gpm J.kern.ga J.kern.gf (hU.gReg hnd)) (fun res ⟨hRP, hUZ⟩ => ?_)
-  have hRPN := RetPostB.toNB hRP
+  have htV : t ≠ .archObject .vcpuObj := by rw [ht]; exact fun h => by cases h
+  have hRPN := RetPostB.toNB hRP htV
   obtain ⟨hok, har, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt, hFin, hks, Aw, k, w, dslot, cj,
     hE, hbr, hRFu⟩ := hRP
   rcases hbr with ⟨e, -⟩ | ⟨-, ⟨eA, ek, ew, hAk⟩, sR, thR, lo, hi, hor, -, -, -, -, ⟨n0, hn0, hThX, uu, huu, hcj⟩, hdsC,
     hW, hWZ, -⟩
   · rw [hok] at e; cases e
+  have hW0 := hW
+  replace hW := hW.mono fun v h => h.resolve_right id
+  replace hWZ := fun h : _ ∧ _ => hWZ ⟨h.1, h.2, htV⟩
+  have hrunV := (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun
   rw [capsOf_native (n := n0) (by rw [objTypeOf_inj hn0 hty, hnt]; decide)] at hcj
   have hsR : sR = s ∧ thR = Z.th := by
     rcases hor with ⟨h1, h2, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hRB⟩
@@ -263,7 +268,7 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
   have hfr1 := J.free_noObj hAs hcap hBF rfl hsc1
   have hX' := XTopAt.addStepW J.xtop hw
     (fun b ⟨g1, g2⟩ => hfr1 b (by omega) (by omega))
-    (fun b ⟨g1, g2⟩ => by rcases k1 with h | h <;> omega)
+    (fun b ⟨g1, g2⟩ o ho e => by have := (domOffs_lt' ho).1; rcases k1 with h | h <;> omega)
     hA ho hcnk hkc ⟨hR', hV', hM', hC', hI'⟩ (hFin hFI0)
     (hSt.okv hMO0) hTS
   -- no set grows (the new PML4s are in none of the sets)
@@ -337,7 +342,7 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
   have hcjU : ∀ j, j < win.val → isUt (cj j) = false := by
     intro j _; rw [hcj]; simp [cjOf, newCapOf, hnt, isUt]
   obtain ⟨H', Ac', hblk', hout, hjc'⟩ := J.create_noresetB hni hpp hidx hcap hE (hRU _ _ hA1 hA3)
-    (fun _ => hcjU) ⟨by omega, fun h => absurd h (by omega)⟩ (k := 2 ^ zOf nt.val us.val) rfl hAk htT hW
+    (fun _ => hcjU) ⟨by omega, fun h => absurd h (by omega)⟩ (k := 2 ^ zOf nt.val us.val) rfl hAk htT hW0 (fun _ h => h.elim)
     (fun hz => absurd (by simp [newKind, hnt]) (hz 12)) hidl
   -- `JPlaced` after
   have hcap1 : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fiv false) := hcap
@@ -346,13 +351,13 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
       (by simpa [hidx] using hpp)
     rw [hcap1] at hc; have := eq_of_ok_eq hc; subst this
     rw [hg, hca.abs]; rfl
-  have hgc : ∀ y ∈ ((Fl4Spec.invokeUntypedWith (Z := Unit) Fl4Spec.fl4ObjBitsApi (.retype (pp.bv, idx) false p.bv
+  have hgc : ∀ y ∈ ((Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
         (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val)
         false)).run σ).1,
       ∀ o sz cs y0 n0, σ.kheap o = some (.cnode sz cs) → ¬ Fl4Spec.wellFormedCnodeN sz cs →
         y.2.kheap o ≠ some (.schedContext y0 n0) := by
     intro y hy o sz cs y0 n0 h0 _ hk
-    rw [hrun] at hy
+    rw [hrunV] at hy
     obtain rfl := Set.mem_singleton_iff.1 hy
     dsimp only at hk
     have hk' : σB.kheap o = some (.schedContext y0 n0) := by
@@ -385,7 +390,7 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
   have hth2 : th2 = Z.th := funext fun q => by rw [(hthx2 rfl).1 q, hk0]; simp
   subst hth2
   obtain ⟨y2, hy2, -, hKS⟩ := hhas2
-  rw [hrun] at hy2
+  rw [hrunV] at hy2
   obtain rfl := Set.mem_singleton_iff.1 hy2
   have hJPa := (hJP2 H' hout).of_kheap hKS.1
   -- `JKern` after
@@ -493,7 +498,7 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
   have hutc := J.ret_utcW (G' := G') hAs (capV_of_capAt hcap1) e1u (by omega) hfi1
     (· ∈ windowSlots dest r off.val win.val) (fun d hd => (hslA d hd).1)
     (fun d hd => hDn0 d hd) hDu hcapK hwI
-    (fun b ⟨_, g2⟩ => by omega)
+    (fun b ⟨_, g2⟩ => Or.inl (by omega))
     (fun sl1 p1 sb1 fi2 hsl1 hne hcv1 b ⟨g1, g2⟩ => by
       have hm1 : cslotAddr sl1 ∈ Z.G.chains.flatten :=
         (J.xtop.rel.2.1.2.2.1.members _).2 ⟨hsl1.isSlot, _, capAt_capV _ _, by rw [hcv1]; simp⟩
@@ -827,7 +832,6 @@ theorem JAtZB.utPmBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L
         refine ⟨by rw [e]; rfl, fun i hi => ?_⟩
         rw [hz4 b hbw i (by simpa using hi)]
         exact Vs.not_eP_zero))
-  have htV : t ≠ .archObject .vcpuObj := by rw [ht]; exact fun h => by cases h
   refine ⟨σ', (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun, hok, ⟨Z.th, G', ?_⟩, ?_⟩
   · obtain ⟨hPl, hCR, hFI, hD, hMO, -, -⟩ := hXZ.rel
     exact ⟨hPl, hCR, hFI, hD, hMO⟩

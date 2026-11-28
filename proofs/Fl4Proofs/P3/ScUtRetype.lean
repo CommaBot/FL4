@@ -812,7 +812,8 @@ theorem createOK_core {H1 : Heap} {Cs : Set U64} {sR s' : S} {thR : TypedHeap} {
   have hkd : ∀ kd, newKind n us = some kd → 2 ^ kd.bits = k := fun kd h => by rw [newKind_bits h, hk]
   refine ⟨A, A + w * k, A, k, w, n, us, le_rfl, le_rfl, fun kd h => (hkd kd h).le, hDrop, hRON, ?_, ?_, ?_, ?_⟩
   · -- the frame
-    exact retFrame_writesIn hW hP hSC ⟨0#u64, h0Cs, rfl⟩ (fun hne => (hTm.dh _ h0Cs).resolve_left hne)
+    exact retFrame_writesIn (E := fun _ => False) (hW.mono fun _ h => Or.inl h) (fun _ h => h.elim) hP hSC
+      ⟨0#u64, h0Cs, rfl⟩ (fun hne => (hTm.dh _ h0Cs).resolve_left hne)
       (fun hT => by rw [hk, hk12 (hTn.1 hT)]; rfl) hfitW
   · -- the window's words
     refine winInit_of_winZero (fun hs ho w hw h1 h2 => ?_) (fun h1 => by rw [hk, hk12 h1]; rfl) hfitW

@@ -368,7 +368,8 @@ theorem JAtZ.addRPW {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L)
   JAtZB.addRPW J.toB hw hWT hWC hWR hA hid hcn hWn hlo0 hhi64 hfree hspec hNw hRw hRks hNR
 
 set_option maxHeartbeats 4000000 in
-/-- `ret_utcW` over `JAtZB` (mmuAD gen 42b26, in place; `JAtZ.ret_utcW` is its corollary). -/
+/-- `ret_utcW` over `JAtZB` (mmuAD gen 42b26, in place; `JAtZ.ret_utcW` is its corollary; gen 42b29: the extra
+words below the new free index or above the source's region, as `ret_utcT`). -/
 theorem JAtZB.ret_utcW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost}
@@ -381,7 +382,7 @@ theorem JAtZB.ret_utcW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
     (hcap : ∀ y, IsSlot Z.th y → y ≠ cslotAddr xs → (∀ d, Dst d → y ≠ cslotAddr d) →
       capV (L.mem s') y = capV (L.mem s) y)
     {Win : U64 → Prop} (hw : P1.WritesIn st s s' (fun b => InSlot Z.th b ∨ Win b))
-    (hWs : ∀ b, Win b → b.val < p0.val + fi1.val)
+    (hWs : ∀ b, Win b → b.val < p0.val + fi1.val ∨ p0.val + 2 ^ sb0.val ≤ b.val)
     (hWo : ∀ sl p sb fi, AbsSlot Z.th sl → cslotAddr sl ≠ cslotAddr xs →
       capV (L.mem s) (cslotAddr sl) = .Untyped p sb fi false → ∀ b, Win b → b.val < p.val + fi.val ∨ p.val + 2 ^ sb.val ≤ b.val)
     (hWd : ¬ Win (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)) (hcdt : ∀ x, ¬ Dst x → σ'.cdt x = σ.cdt x)
@@ -425,7 +426,7 @@ theorem JAtZB.ret_utcW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
       fun _ h0 => absurd hchild h0,
       fun _ => by rw [hna]; exact U.dwReg B0, fun _ => by rw [hgp]; exact U.gReg B0⟩
     · rw [hw.mem_eq hal fun h => h.elim (fun ⟨y, hy, h1', h2'⟩ => by rcases hobj y hy with e | e <;> omega)
-        (fun h => by have := hWs w h; omega)]
+        (fun h => by rcases hWs w h with e | e <;> omega)]
       exact U.zero B0 w hal (by omega) h2
     · have := hobj y ((hM'.members y).1 hy).1
       omega
@@ -517,7 +518,7 @@ theorem JAtZ.ret_utcW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
         AbsSlot (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) d) :
     ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s') (cslotAddr sl) = ok (.Untyped p sb fi dev) → dev = false →
       UtCapP3 (L := L) arI Z.th s' σ' G' sl p sb fi :=
-  JAtZB.ret_utcW J.toB hxs hc0 hc1 hfi hfi1 Dst hDa hDn hDu hcap hw hWs hWo hWd hcdt horig hgp hM' hchild hlv
+  JAtZB.ret_utcW J.toB hxs hc0 hc1 hfi hfi1 Dst hDa hDn hDu hcap hw (fun b h => Or.inl (hWs b h)) hWo hWd hcdt horig hgp hM' hchild hlv
 
 end
 

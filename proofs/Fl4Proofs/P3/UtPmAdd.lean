@@ -301,13 +301,14 @@ set_option maxHeartbeats 4000000 in
 /-- **`XTopAt` across fresh objects, a CNode-only step and writes to a
 window** (`XTopAt.addStep` with FL4 also writing words `Win`: the new PML4s'
 kernel half): the window's words are none the relations read (`¬ OObj`,
-`¬ VObj`) and miss the kernel-state block. -/
+`¬ VObj`) and are none of the kernel-state block's domain words (`domOffs`, the only ones `DomRel` reads;
+mmuAD gen 42b29: was the whole block, which the VCPU retype's list head word `ksb + 80` is in). -/
 theorem XTopAt.addStepW {A : Type} {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s s' : S} {a : A}
     {σB : Fl4Spec.State Unit} {Win : U64 → Prop}
     (hX : XTopAt (L := L) AR Z s a σ) (hw : P1.WritesIn st s s' (fun b => Sched.SlotWd Z.th b ∨ Win b))
     (hWin : ∀ b, Win b → ¬ OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b ∧
       ¬ VObj Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.ksb s) b)
-    (hWk : ∀ b, Win b → b.val < (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ b.val)
+    (hWk : ∀ b, Win b → ∀ o ∈ domOffs, b.val ≠ (L.ksb s).val + o.val)
     (hA : Sched.SpecAdd σ σB W o) (ho : ∀ p, W p → ∀ x n, o p ≠ .schedContext x n)
     (hcn : CnK σB σ') (hkc : KeepC σB σ') {G' : MdbGhost} (hCR : CRel Z.th (L.mem s') σ' G')
     (hFI : FinInv Z.th (L.mem s') σ' G') (hMO : MdbOKV (L.ksb s) (L.mem s') G')
@@ -375,7 +376,7 @@ theorem XTopAt.addStepW {A : Type} {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets}
     refine hkW _ (by unfold P1.Aligned; rw [hv]; have := hP.vs.ksb_al; omega) (fun h => ?_) (fun h => ?_)
     · obtain ⟨y, hy, g1, g2⟩ := slotWd_range hPl h
       exact hIA.ks _ (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega) y hy ⟨g1, g2⟩
-    · rcases hWk _ h with h' | h' <;> rw [hv] at h' <;> omega
+    · exact hWk _ h o ho hv
 
 end Add
 

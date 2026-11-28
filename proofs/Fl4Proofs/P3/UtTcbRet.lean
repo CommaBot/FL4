@@ -194,7 +194,7 @@ theorem retype_body_tcb {A' : Type} (arI : machine.Arch A') (ar : A') (th : Type
   refine ⟨h1, h2, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt', hFin, hks, _, _, _, dslot, cj, hE,
     ⟨Or.inr ⟨h1, ⟨rfl, by rw [hb], by simp [windowSlots], hWA2⟩, s, th, _, _,
       Or.inl ⟨rfl, rfl, rfl, rfl, fun h => by cases h⟩, le_rfl, le_rfl, hthx.2, fun a h => h,
-      ⟨nt.val, ht, hthx, us, rfl, hcjE.trans (capsOf_native (by omega) _ _ _ _).symm⟩, hdsC, hWf.mono fun v hv => Or.inl (Or.inl ⟨htT, hv⟩),
+      ⟨nt.val, ht, hthx, us, rfl, hcjE.trans (capsOf_native (by omega) _ _ _ _).symm⟩, hdsC, hWf.mono fun v hv => Or.inl (Or.inl (Or.inl ⟨htT, hv⟩)),
       fun _ w hw e1 e2 => ((winZero_of_frame hWf hzA hsl ?_ ?_) w hw e1 e2).imp id (fun ⟨_, hj⟩ => ⟨htT, hj⟩),
       fun _ => hhead.imp id (fun h => h.1)⟩,
      fun _ j hj hu => by have h0 := hnu j hj hu; rw [h0] at ht; simpa [objTypeOf] using ht.symm⟩⟩
@@ -313,12 +313,16 @@ theorem JAtZB.utTcbBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
       obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ⟨hTC, -⟩, -⟩ := h
       exact hTC)
   refine WP.spec_mono (WP.spec_and hcont hfull) (fun res ⟨hRP, hTC⟩ => ?_)
-  have hRPN := RetPostB.toNB hRP
+  have htV : t ≠ .archObject .vcpuObj := by rw [ht]; exact fun h => by cases h
+  have hRPN := RetPostB.toNB hRP htV
   obtain ⟨hok, har, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt, hFin, hks, Aw, k, w, dslot, cj,
     hE, hbr, hRFu⟩ := hRP
   rcases hbr with ⟨e, -⟩ | ⟨-, ⟨eA, ek, ew, hAk⟩, sR, thR, lo, hi, hor, -, -, -, -, ⟨n0, hn0, hThX, uu, huu, hcj⟩, hdsC,
     hW, hWZ, -⟩
   · rw [hok] at e; cases e
+  replace hW := hW.mono fun v h => h.resolve_right id
+  replace hWZ := fun h : _ ∧ _ => hWZ ⟨h.1, h.2, htV⟩
+  have hrunV := (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun
   rw [capsOf_native (n := n0) (by rw [objTypeOf_inj hn0 hty, hnt]; decide)] at hcj
   have hsR : sR = s ∧ thR = Z.th := by
     rcases hor with ⟨h1, h2, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hRB⟩
@@ -687,13 +691,13 @@ theorem JAtZB.utTcbBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
       (by simpa [hidx] using hpp)
     rw [hcap1] at hc; have := eq_of_ok_eq hc; subst this
     rw [hg, hca.abs]; rfl
-  have hgc : ∀ y ∈ ((Fl4Spec.invokeUntypedWith (Z := Unit) Fl4Spec.fl4ObjBitsApi (.retype (pp.bv, idx) false p.bv
+  have hgc : ∀ y ∈ ((Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
         (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val)
         false)).run σ).1,
       ∀ o sz cs y0 n0, σ.kheap o = some (.cnode sz cs) → ¬ Fl4Spec.wellFormedCnodeN sz cs →
         y.2.kheap o ≠ some (.schedContext y0 n0) := by
     intro y hy o sz cs y0 n0 h0 _ hk
-    rw [hrun] at hy
+    rw [hrunV] at hy
     obtain rfl := Set.mem_singleton_iff.1 hy
     dsimp only at hk
     have hk' : σB.kheap o = some (.schedContext y0 n0) := by
@@ -723,7 +727,7 @@ theorem JAtZB.utTcbBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
   obtain ⟨rfl, rfl⟩ := hlohi
   have hth2 : th2 = th' := funext fun q => by rw [(hthx2 rfl).1 q, hThX.1 q]
   obtain ⟨y2, hy2, -, hKS⟩ := hhas2
-  rw [hrun] at hy2
+  rw [hrunV] at hy2
   obtain rfl := Set.mem_singleton_iff.1 hy2
   have hJPa := (hJP2 H' hout).of_kheap hKS.1
   rw [hth2] at hJPa
@@ -1380,7 +1384,6 @@ theorem JAtZB.utTcbBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
       (J.carry.vsTyp.stepN hvc (retype_hold hE hM hM' fun j _ => by rw [hcj]; exact mapFree_newCapOf _ _ _ _)
         (tabSet_mono (fun _ h => by first | exact h | exact Or.inl h) (fun _ h => by first | exact h | exact Or.inl h) (fun _ h => by first | exact h | exact Or.inl h)) (BNewOff.of_sub subset_rfl) rfl hwT.1 (ArchFwd.of_ipcFr hfk))
       (devTabRetypeR J.carry.devTab J.carry.devSep hE (fun _ _ _ _ h => by rw [capV_of_capAt hcap] at h; cases h; rfl) (fun j _ _ _ _ => by rw [hcj]; exact newCapOf_ram) (hTBd.new _ _)) hvnR)
-  have htV : t ≠ .archObject .vcpuObj := by rw [ht]; exact fun h => by cases h
   refine ⟨σ', (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun, hok, ⟨th', G', ?_⟩, ?_⟩
   · obtain ⟨hPl, hCR, hFI, hD, hMO, -, -⟩ := hX'.rel
     exact ⟨hPl, hCR, hFI, hD, hMO⟩

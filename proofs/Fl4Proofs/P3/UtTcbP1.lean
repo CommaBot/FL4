@@ -294,8 +294,8 @@ theorem JAtZB.create_noresetTB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H 
   have hh0 : L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) ≠ 0#u64 →
       L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) ∈ Heap.tcbs H :=
     fun hne => (hTm.dh _ J.kern.cs0).resolve_left hne
-  obtain ⟨H', Ac', hb', hkeep, hshape, hnew, hdead'⟩ := creation_step (n := n) (us := us) hb1
-    (fun kd h => (hkd kd h).le) hdrop hRON hdbg hwp hW hP hSC J.kern.cs0 hh0 (fun _ => hk) hfitW
+  obtain ⟨H', Ac', hb', hkeep, hshape, hnew, hdead'⟩ := creation_step (n := n) (us := us) (E := fun _ => False) hb1
+    (fun kd h => (hkd kd h).le) hdrop hRON hdbg hwp (hW.mono fun _ h => Or.inl h) (fun _ h => h.elim) hP hSC J.kern.cs0 hh0 (fun _ => hk) hfitW
     (fun _ _ w0 hw0 h1 h2 => (hWZ w0 hw0 h1 h2).imp_right fun h => ⟨hn1, h.2⟩) (fun _ => hk)
   have hout : HOut H H' A0 (A0 + w * k) A0 k w (newKind n us) :=
     hOut_of_steps hk1 le_rfl le_rfl (Or.inl ⟨rfl, rfl, rfl⟩) hkeep hshape hnew
