@@ -12,6 +12,9 @@ P1 (aarch64, gen 61): **`hcd` of the retype from the untyped decode's destinatio
   `retype_dest` result at the retype's state (the decode's `set_thread_state` restart keeps every cap: the caller
   rewrites the equation along `OSKeep`).
 
+(gen 66) **`untyped.retype_dest.covC`**: `retype_dest.cov` naming the covering CNode cap (the proof moved there;
+`cov` its corollary, statement unchanged).
+
 No named premise.
 -/
 import Fl4ProofsA64.P1.MdbUZK
@@ -113,11 +116,12 @@ theorem untyped.retype_dest.cnode {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) 
       | exact (WP.spec_ok _).2 fun nc h => (by cases h)
       | (simp only [WP.spec_ok]; intro nc h; cases h)
 
-/-- **The retype's `hdO` and `hcd` from `retype_dest`** (module docstring). -/
-theorem untyped.retype_dest.cov (hO : OSOK T Ω Sg OS) {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s)
+/-- (gen 66) **`retype_dest.cov` naming the covering CNode cap** (`SlotCov.covC`; for MdbCovZD's `CoverZ` retype). -/
+theorem untyped.retype_dest.covC (hO : OSOK T Ω Sg OS) {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s)
     (hm : MdbST st OS s) {x idx dep off win dest : U64} (hx : x ∈ OS)
     (hd : untyped.retype_dest st s x idx dep off win = ok (.Ok dest)) :
-    ∀ j, j < win.val → djA dest off j ∈ OS ∧ ∃ z ∈ OS, CovBy (capA st s z) (djA dest off j) := by
+    ∀ j, j < win.val → djA dest off j ∈ OS ∧
+      ∃ z ∈ OS, ∃ p r g b, capA st s z = .CNode p r g b ∧ CovBy (.CNode p r g b) (djA dest off j) := by
   have h := untyped.retype_dest.cnode (idx := idx) (dep := dep) (off := off) (win := win) hT hx
   rw [hd, WP.spec_ok] at h
   obtain ⟨y, hy, rd, g, b, hc, hle⟩ := h dest rfl
@@ -131,8 +135,16 @@ theorem untyped.retype_dest.cov (hO : OSOK T Ω Sg OS) {s : S} (hT : SlotTy st T
   have hi : (wa off ⟨BitVec.ofNat 64 j⟩).val < 2 ^ (rd.val % 64) := by
     rw [wa_val, hjv, Nat.mod_eq_of_lt (show off.val + j < 2 ^ 64 by omega), Nat.mod_eq_of_lt hr]; omega
   have hin : djA dest off j ∈ OS := hR.1.1 dest rd g b rfl _ hi
-  refine ⟨hin, SlotCov.cov hO hm.reg (fun z hz p r g b h => (RootOK.of_slot hT hz (capA_eq s z)).2 p r g b h) hin
+  refine ⟨hin, SlotCov.covC hO hm.reg (fun z hz p r g b h => (RootOK.of_slot hT hz (capA_eq s z)).2 p r g b h) hin
     ⟨y, hy, dest, rd, g, b, hc, _, hi, rfl⟩⟩
+
+/-- **The retype's `hdO` and `hcd` from `retype_dest`** (module docstring). -/
+theorem untyped.retype_dest.cov (hO : OSOK T Ω Sg OS) {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s)
+    (hm : MdbST st OS s) {x idx dep off win dest : U64} (hx : x ∈ OS)
+    (hd : untyped.retype_dest st s x idx dep off win = ok (.Ok dest)) :
+    ∀ j, j < win.val → djA dest off j ∈ OS ∧ ∃ z ∈ OS, CovBy (capA st s z) (djA dest off j) :=
+  fun j hj => ⟨(untyped.retype_dest.covC hO hT hm hx hd j hj).1,
+    (untyped.retype_dest.covC hO hT hm hx hd j hj).2.elim fun z ⟨hz, _, _, _, _, e, hc⟩ => ⟨z, hz, by rw [e]; exact hc⟩⟩
 
 section arch
 variable {A : Type _} {ar : machine.Arch A}

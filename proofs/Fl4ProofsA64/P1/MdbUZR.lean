@@ -21,6 +21,10 @@ nothing else of any RAM free part — and the bundle top with it.
 
 No named premise; new definitions and theorems only (case hypotheses: those of `mdbSTVU`, with `hnF` stated for
 every RAM untyped).
+
+(gen 75) **`untyped.retype.lvRG`**: `lvR` with a further loop invariant (stepped by `create_object` under `ZTc` and
+the frame so far); **`untyped.retype.lvDC`**: `lvD` with its exact frame (cap-slot words). `lvR` / `lvD` are their
+corollaries (proofs only).
 -/
 import Fl4ProofsA64.P1.MdbCov
 open Aeneas Aeneas.Std Result
@@ -271,6 +275,65 @@ section arch2
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
+/-- (gen 75) **`lvR` with a further loop invariant `Z2`** (stepped by `create_object` under `ZTc` and the frame so
+far, kept by cap-slot writes, started at the source's cap write): `lvR`'s post and `Z2` after `len` objects. -/
+theorem untyped.retype.lvRG {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega Sg OS) {G : List (List U64)} {par : U64 → Option U64} {s : S}
+    (hT : TreeA st OS G par s) (hN : NullLk st OS s) (hV : ValidUntypedA st H OS s) (hUZ : UtZeroA st OS s)
+    (a : A) {src p sb fi : U64} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi false)
+    (nt us dcn off len base : U64) (device : Bool) (hdv : device = false) (hn : nt.val < 15)
+    (hz : (zA nt.val us).val < 64) (hal : base.val % 8 = 0)
+    (hfi : fi.val < 2 ^ sb.val) (hA0 : p.val + fi.val ≤ base.val)
+    (hAw : base.val + len.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+    (hnA : Aligned (nwA st s)) (hnC : ¬ W7.CapW H.tcbs H.omega Sg (nwA st s))
+    (hnF : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false →
+      (nwA st s).val < p.val + i.val ∨ p.val + 2 ^ b.val ≤ (nwA st s).val)
+    (hhd0 : L.mem s (nwA st s) = 0#u64 ∨ H (L.mem s (nwA st s)) = some .tcb)
+    (hdO : ∀ j, j < len.val → djA dcn off j ∈ OS)
+    (hdn : ∀ j, j < len.val → capA st s (djA dcn off j) = .Null)
+    (hdc : ∀ j, j < len.val → obj.sext48 (djA dcn off j) = ok (djA dcn off j))
+    (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
+    (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64)
+    {Z2 : S → Nat → Prop}
+    (hCO2 : ∀ (s' : S) (a' : A) (j : Nat), j < len.val → ZTc st H s base (zA nt.val us) len.val s' j →
+      WritesIn st s s' (RFw st H Sg s (WKA nt) base (zA nt.val us) j) → Z2 s' j →
+      objects.create_object st ar s' a' nt (bjA base (zA nt.val us) j) us device ⦃ r => Z2 r.2.1 (j + 1) ⦄)
+    (hZW2 : ∀ (s1 s2 : S) (j : Nat), Z2 s1 j → WritesIn st s1 s2 (W7.CapW H.tcbs H.omega Sg) → Z2 s2 j)
+    (hZ02 : ∀ s1 : S, WritesIn st s s1 (fun b => b = src ∨ b = wa src 8#u64) → Z2 s1 0) :
+    untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
+      LoopV st OS s src p sb false (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
+        (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧
+      WritesIn st s r.2.1 (RFw st H Sg s (WKA nt) base (zA nt.val us) len.val) ∧ Z2 r.2.1 len.val ⦄ := by
+  have hU := hT.ut
+  obtain ⟨-, -, hpfit⟩ := ut_rangeA (capA_ut_b hcs) (by
+    have := hU.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)
+  have hsb : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (capA_ut_b hcs)
+  have hk1 : 1 ≤ 2 ^ (zA nt.val us).val := Nat.one_le_two_pow
+  have hnFs := hnF src hsrc p sb fi hcs
+  have hsw : ∀ b, (b = src ∨ b = wa src 8#u64) → W7.CapW H.tcbs H.omega Sg b := fun b hb => by
+    rcases hb with e | e
+    · subst e; exact hO.cw0 hsrc
+    · subst e; exact hO.cw hsrc (by simp) (by simp)
+  refine WP.spec_mono (untyped.retype.loopVG ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA0 hAw
+    (Zq := fun s' j => (ZTc st H s base (zA nt.val us) len.val s' j ∧
+      WritesIn st s s' (RFw st H Sg s (WKA nt) base (zA nt.val us) j)) ∧ Z2 s' j)
+    (fun s' a' j hj hq => WP.spec_mono (spec_andA (spec_andA
+      (create_object.hCOZ hA hH hO hV hsrc hcs nt us len base device hn (fun h => by cases h) hal hA0 hAw hpfit
+        hnA hnC hnFs s' a' j hj hq.1.1)
+      (create_object.frZ hA hH nt us len base device hn hal hA0 hAw hpfit hnA hnFs s' a' j hj hq.1.1))
+      (hCO2 s' a' j hj hq.1.1 hq.1.2 hq.2))
+      fun r ⟨⟨⟨hc, hk, hz'⟩, hw⟩, h2⟩ => ⟨hc, hk, ⟨hz', (hq.1.2.trans hw).mono fun b hb =>
+        hb.elim RFw.mono RFw.ofFr⟩, h2⟩)
+    (fun s1 s2 j hq w => ⟨⟨ZTc.capw hH hO hV hsrc hcs hA0 hAw hnA hnC hq.1.1 w,
+      (hq.1.2.trans w).mono fun b hb => hb.elim id Or.inl⟩, hZW2 s1 s2 j hq.2 w⟩)
+    (fun s1 w => ⟨⟨ZTc.start hH hO hV hsrc hcs hA0 hAw hnA hnC hUZ hhd0 w, w.mono fun b hb => Or.inl (hsw b hb)⟩,
+      hZ02 s1 w⟩)
+    hdO hdn hdc hinj hcan hus) ?_
+  rintro r ⟨hok, hLV, ⟨-, hW⟩, h2⟩
+  exact ⟨hok, hLV, hW, h2⟩
+
+
+set_option maxHeartbeats 4000000 in
 /-- **The `LoopV` run of retype (no reset) from a RAM source, no `hCO`** (gen 60: `uzR`'s loop part, shared
 with MdbCovR's `untyped.retype.cov`): `LoopV` after `len` objects and the write frame `RFw`. -/
 theorem untyped.retype.lvR {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
@@ -293,32 +356,14 @@ theorem untyped.retype.lvR {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
     untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
       LoopV st OS s src p sb false (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
         (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧
-      WritesIn st s r.2.1 (RFw st H Sg s (WKA nt) base (zA nt.val us) len.val) ⦄ := by
-  have hU := hT.ut
-  obtain ⟨-, -, hpfit⟩ := ut_rangeA (capA_ut_b hcs) (by
-    have := hU.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)
-  have hsb : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (capA_ut_b hcs)
-  have hk1 : 1 ≤ 2 ^ (zA nt.val us).val := Nat.one_le_two_pow
-  have hnFs := hnF src hsrc p sb fi hcs
-  have hsw : ∀ b, (b = src ∨ b = wa src 8#u64) → W7.CapW H.tcbs H.omega Sg b := fun b hb => by
-    rcases hb with e | e
-    · subst e; exact hO.cw0 hsrc
-    · subst e; exact hO.cw hsrc (by simp) (by simp)
-  refine WP.spec_mono (untyped.retype.loopVG ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA0 hAw
-    (Zq := fun s' j => ZTc st H s base (zA nt.val us) len.val s' j ∧
-      WritesIn st s s' (RFw st H Sg s (WKA nt) base (zA nt.val us) j))
-    (fun s' a' j hj hq => WP.spec_mono (spec_andA
-      (create_object.hCOZ hA hH hO hV hsrc hcs nt us len base device hn (fun h => by cases h) hal hA0 hAw hpfit
-        hnA hnC hnFs s' a' j hj hq.1)
-      (create_object.frZ hA hH nt us len base device hn hal hA0 hAw hpfit hnA hnFs s' a' j hj hq.1))
-      fun r ⟨⟨hc, hk, hz'⟩, hw⟩ => ⟨hc, hk, hz', (hq.2.trans hw).mono fun b hb =>
-        hb.elim RFw.mono RFw.ofFr⟩)
-    (fun s1 s2 j hq w => ⟨ZTc.capw hH hO hV hsrc hcs hA0 hAw hnA hnC hq.1 w,
-      (hq.2.trans w).mono fun b hb => hb.elim id Or.inl⟩)
-    (fun s1 w => ⟨ZTc.start hH hO hV hsrc hcs hA0 hAw hnA hnC hUZ hhd0 w, w.mono fun b hb => Or.inl (hsw b hb)⟩)
-    hdO hdn hdc hinj hcan hus) ?_
-  rintro r ⟨hok, hLV, -, hW⟩
-  exact ⟨hok, hLV, hW⟩
+      WritesIn st s r.2.1 (RFw st H Sg s (WKA nt) base (zA nt.val us) len.val) ⦄ :=
+  WP.spec_mono (untyped.retype.lvRG hA hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn hz hal hfi
+    hA0 hAw hnA hnC hnF hhd0 hdO hdn hdc hinj hcan hus (Z2 := fun _ _ => True)
+    (fun s' a' j hj hq _ _ => WP.spec_mono (create_object.hCOZ hA hH hO hV hsrc hcs nt us len base device hn
+      (fun h => by cases h) hal hA0 hAw (ut_rangeA (capA_ut_b hcs) (by
+        have := hT.ut.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)).2.2 hnA hnC
+      (hnF src hsrc p sb fi hcs) s' a' j hj hq) fun _ _ => trivial)
+    (fun _ _ _ _ _ => trivial) fun _ _ => trivial) fun _ ⟨h1, h2, h3, _⟩ => ⟨h1, h2, h3⟩
 
 /-- **Retype (no reset) from a RAM source keeps `UtZeroA`** (module docstring). -/
 theorem untyped.retype.uzR {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
@@ -348,6 +393,47 @@ theorem untyped.retype.uzR {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (wk := WKA nt) (fun w h0 => by rcases w with e | e | e <;> omega) hW (fun b hb => hb) hnF⟩
 
 set_option maxHeartbeats 4000000 in
+/-- (gen 75) **`lvD` with its exact frame**: a device retype writes only cap-slot words. -/
+theorem untyped.retype.lvDC {Sg : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS)
+    {G : List (List U64)} {par : U64 → Option U64} {s : S}
+    (hT : TreeA st OS G par s) (hN : NullLk st OS s) (hV : ValidUntypedA st H OS s) (hUZ : UtZeroA st OS s)
+    (a : A) {src p sb fi : U64} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi true)
+    (nt us dcn off len base : U64) (device : Bool) (hdv : device = true) (hn : nt.val < 15)
+    (hz : (zA nt.val us).val < 64) (hdev : nt.val ≠ 1 ∧ nt.val ≠ 12 ∧ nt.val ≠ 14)
+    (hfi : fi.val < 2 ^ sb.val) (hA0 : p.val + fi.val ≤ base.val)
+    (hAw : base.val + len.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+    (hnF : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false →
+      (nwA st s).val < p.val + i.val ∨ p.val + 2 ^ b.val ≤ (nwA st s).val)
+    (hdO : ∀ j, j < len.val → djA dcn off j ∈ OS)
+    (hdn : ∀ j, j < len.val → capA st s (djA dcn off j) = .Null)
+    (hdc : ∀ j, j < len.val → obj.sext48 (djA dcn off j) = ok (djA dcn off j))
+    (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
+    (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64) :
+    untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
+      LoopV st OS s src p sb true (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
+        (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧
+      WritesIn st s r.2.1 (W7.CapW H.tcbs H.omega Sg) ⦄ := by
+  have hU := hT.ut
+  obtain ⟨-, -, hpfit⟩ := ut_rangeA (capA_ut_b hcs) (by
+    have := hU.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)
+  have hsb : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (capA_ut_b hcs)
+  have hk1 : 1 ≤ 2 ^ (zA nt.val us).val := Nat.one_le_two_pow
+  have hsw : ∀ b, (b = src ∨ b = wa src 8#u64) → W7.CapW H.tcbs H.omega Sg b := fun b hb => by
+    rcases hb with e | e
+    · subst e; exact hO.cw0 hsrc
+    · subst e; exact hO.cw hsrc (by simp) (by simp)
+  obtain ⟨n1, n12, n14⟩ := hdev
+  refine WP.spec_mono (untyped.retype.loopVG ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA0 hAw
+    (Zq := fun s' _ => WritesIn st s s' (W7.CapW H.tcbs H.omega Sg))
+    (fun s' a' j hj hq => by
+      rw [create_object.pureA ar s' a' nt _ us device hn n1 n12 n14, WP.spec_ok]
+      exact ⟨rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, hq⟩)
+    (fun s1 s2 j hq w => (hq.trans w).mono fun b hb => hb.elim id id)
+    (fun s1 w => w.mono fun b hb => hsw b hb)
+    hdO hdn hdc hinj hcan hus) ?_
+  rintro r ⟨hok, hLV, hW⟩
+  exact ⟨hok, hLV, hW⟩
+
 /-- **The `LoopV` run of retype (no reset) from a device source, no `hCO`** (gen 60: `uzD`'s loop part, shared
 with MdbCovR's `untyped.retype.cov`): `LoopV` after `len` objects and the write frame `RFw`. -/
 theorem untyped.retype.lvD {Sg : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS)
@@ -368,27 +454,8 @@ theorem untyped.retype.lvD {Sg : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.om
     untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
       LoopV st OS s src p sb true (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
         (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧
-      WritesIn st s r.2.1 (RFw st H Sg s False base (zA nt.val us) len.val) ⦄ := by
-  have hU := hT.ut
-  obtain ⟨-, -, hpfit⟩ := ut_rangeA (capA_ut_b hcs) (by
-    have := hU.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)
-  have hsb : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (capA_ut_b hcs)
-  have hk1 : 1 ≤ 2 ^ (zA nt.val us).val := Nat.one_le_two_pow
-  have hsw : ∀ b, (b = src ∨ b = wa src 8#u64) → W7.CapW H.tcbs H.omega Sg b := fun b hb => by
-    rcases hb with e | e
-    · subst e; exact hO.cw0 hsrc
-    · subst e; exact hO.cw hsrc (by simp) (by simp)
-  obtain ⟨n1, n12, n14⟩ := hdev
-  refine WP.spec_mono (untyped.retype.loopVG ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA0 hAw
-    (Zq := fun s' j => WritesIn st s s' (RFw st H Sg s False base (zA nt.val us) j))
-    (fun s' a' j hj hq => by
-      rw [create_object.pureA ar s' a' nt _ us device hn n1 n12 n14, WP.spec_ok]
-      exact ⟨rfl, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, hq.mono fun b hb => RFw.mono hb⟩)
-    (fun s1 s2 j hq w => (hq.trans w).mono fun b hb => hb.elim id Or.inl)
-    (fun s1 w => w.mono fun b hb => Or.inl (hsw b hb))
-    hdO hdn hdc hinj hcan hus) ?_
-  rintro r ⟨hok, hLV, hW⟩
-  exact ⟨hok, hLV, hW⟩
+      WritesIn st s r.2.1 (RFw st H Sg s False base (zA nt.val us) len.val) ⦄ :=
+  WP.spec_mono (untyped.retype.lvDC hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn hz hdev hfi hA0 hAw hnF hdO hdn hdc hinj hcan hus) fun _ ⟨h1, h2, h3⟩ => ⟨h1, h2, h3.mono fun _ hb => Or.inl hb⟩
 
 /-- **Retype (no reset) from a device source keeps `UtZeroA`** (only pure kinds, `hdev`). -/
 theorem untyped.retype.uzD {Sg : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS)

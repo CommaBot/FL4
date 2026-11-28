@@ -155,36 +155,45 @@ theorem cdt.empty_slot.zfJ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) {s0 s :
     · rw [e]; exact Or.inr hx0
     · exact Or.inl (hcr y hy e)
 
-/-- **The `LoopMZ` field for `(MdbST ∧ UtRev) ∧ ZombiesFinal`** (module docstring). -/
+/-- (gen 72) **`ZombiesFinal` added to a `LoopMZ` field whose invariant gives `MdbS`** (as MdbCapI's `LoopMZ.ciM`
+for `CapInv`): `finalise_cap` keeps or nulls every `OS` cap (`finXQG`), `setz` by `ZombiesFinal.setZ` from `ZrA`,
+`cap_swap_for_delete` by `.zf`, the preemption point keeps the caps, `empty_slot` by `.zfJ`. -/
+theorem LoopMZ.zfM {M : S → Prop} (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
+    (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
+    (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+      (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t) M) (hMS : ∀ s, M s → MdbS st OS s) :
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+      (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t) (fun s => M s ∧ ZombiesFinal st OS s) where
+  fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and (hM.fin s a x c f hC m.1 hx hc hX hf)
+    (finXQG hP hO hA hV hR hK hTy hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f))
+    fun r ⟨⟨m1, z1⟩, ⟨_, _, k, _⟩⟩ => ⟨⟨m1, m.2.recap fun y hy => by
+      rcases k y hy with e | ⟨-, e⟩
+      · exact Or.inl (okinj ((capA_eq r.2.1 y).symm.trans (e.trans (capA_eq s y))))
+      · exact Or.inr (okinj ((capA_eq r.2.1 y).symm.trans e))⟩, z1⟩
+  zz := hM.zz
+  setz s x p t n hC m hx hp hz := WP.spec_mono (WP.spec_and (hM.setz s x p t n hC m.1 hx hp hz)
+    (ZombiesFinal.setZ hO m.2 hx hp hz.1)) fun _ h => h
+  swap s p y hC m hp hy hne hz := WP.spec_mono (WP.spec_and (hM.swap s p y hC m.1 hp hy hne hz)
+    (cdt.cap_swap_for_delete.zf hO m.2 (hMS s m.1) (hDO hp) (hDO hy) (hDC p hp) (hDC y hy))) fun _ h => h
+  pre s a hC m := WP.spec_mono (WP.spec_and (hM.pre s a hC m.1)
+    (sched.preemption_point.jv hP hO hV hC (by rw [hC.ksb]; exact hW)))
+    fun _ ⟨h1, ⟨_, k, _⟩⟩ => ⟨h1, m.2.recap fun y hy => Or.inl (k.capA hy)⟩
+  emp s a x cl hC m hx hcl := WP.spec_mono (WP.spec_and (hM.emp s a x cl hC m.1 hx hcl)
+    (cdt.empty_slot.zfJ hP hO hC hap (hMS s m.1) m.2 hx hcl)) fun _ h => h
+
+/-- **The `LoopMZ` field for `(MdbST ∧ UtRev) ∧ ZombiesFinal`** (module docstring; gen 72: `LoopMZ.zfM` over gen 57's
+`LoopMZ.mdbSTR`). -/
 theorem LoopMZ.mdbSTZF (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
     (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) :
     LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
-      (fun s => (MdbST st OS s ∧ UtRev st OS s) ∧ ZombiesFinal st OS s) where
-  fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).fin s a x c f hC m.1 hx hc hX hf)
-    (finXQG hP hO hA hV hR hK hTy hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f))
-    fun r ⟨⟨m1, z1⟩, ⟨_, _, k, _⟩⟩ => ⟨⟨m1, m.2.recap fun y hy => by
-      rcases k y hy with e | ⟨-, e⟩
-      · exact Or.inl (okinj ((capA_eq r.2.1 y).symm.trans (e.trans (capA_eq s y))))
-      · exact Or.inr (okinj ((capA_eq r.2.1 y).symm.trans e))⟩, z1⟩
-  zz _ _ _ _ _ hc := ⟨zr_z hc, Or.inr (Or.inr ⟨_, okinj ((capA_eq _ _).symm.trans hc)⟩)⟩
-  setz s x p t n hC m hx hp hz := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).setz s x p t n hC m.1 hx hp hz)
-    (ZombiesFinal.setZ hO m.2 hx hp hz.1)) fun _ ⟨h1, h2⟩ => ⟨h1, h2⟩
-  swap s p y hC m hp hy hne hz := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).swap s p y hC m.1 hp hy hne hz)
-    (cdt.cap_swap_for_delete.zf hO m.2 m.1.1.mdbS (hDO hp) (hDO hy) (hDC p hp) (hDC y hy)))
-    fun _ ⟨h1, h2⟩ => ⟨h1, h2⟩
-  pre s a hC m := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).pre s a hC m.1)
-    (sched.preemption_point.jv hP hO hV hC (by rw [hC.ksb]; exact hW)))
-    fun _ ⟨h1, ⟨_, k, _⟩⟩ => ⟨h1, m.2.recap fun y hy => Or.inl (k.capA hy)⟩
-  emp s a x cl hC m hx hcl := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).emp s a x cl hC m.1 hx hcl)
-    (cdt.empty_slot.zfJ hP hO hC hap m.1.1.mdbS m.2 hx hcl)) fun _ ⟨h1, h2⟩ => ⟨h1, h2⟩
+      (fun s => (MdbST st OS s ∧ UtRev st OS s) ∧ ZombiesFinal st OS s) :=
+  LoopMZ.zfM hP hO hA hV hDO hDC hR hK hTy hW hIO hap
+    (LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap) fun _ m => m.1.mdbS
 
 set_option maxHeartbeats 1000000 in
 /-- **`MdbST ∧ UtRev ∧ ZombiesFinal` through gen 41's exposed deletion** (`cdt.delete.zqIGTMZ`). -/

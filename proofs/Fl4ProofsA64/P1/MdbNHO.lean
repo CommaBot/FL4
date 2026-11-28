@@ -1,0 +1,224 @@
+/-
+P1 (aarch64, gen 63): **the VZ deletion tops' `hFw` (MdbUZD, gen 63 form) discharged from carried facts, the live
+frames as heap objects, and the non-vacuity check** (closes gen 62's `UserW.free` vacuity).
+
+* **`FrameOK H OS s`** (l4v `valid_cap` of a frame cap: `typ_at (AArch (ADataPage …))`, the frame a kheap object):
+  every non-device `Frame ptr size …` cap of `OS` names an `.other` heap object of the frame's size (`FrObj`).
+  Boot `FrameOK.empty`; **retype**: `LoopV.fr` (after the retype loop: the source keeps an `Untyped` cap, a new slot
+  holds `newCapA` — a frame only for types 7 / 9 / 10, an `.other` object of `newKind`'s size in the grown heap —
+  and every other slot keeps its cap) and the top **`untyped.retype.fr`** (gen 62's `untyped.retype.stZ` hypotheses,
+  the grown heap containing the old one and each new object of its `newKind`). Deletion keeps it (a slot is only
+  emptied, or receives a `Zombie`); not carried through the loops here.
+* **`UbFr OS Ub s`**: every word of the ghost user-frame set `Ub` lies in a live non-device frame of `OS` (QueueVcTy's
+  intended `Ub`: "the words of the live non-device frames"; `VcTy.buf` puts every run frame — the frame of the
+  thread's `SLOT_BUFFER` cap — in `Ub`). **`UbFr.omega`**: with `FrameOK` and `HeapOK`, `Ub ⊆ Ω \ Sg` at the heap's
+  sets (the Architect's ruling of 06:45Z).
+* **`HW.off`**: at the heap's sets every `HW` word is `NodeOffA` — TCB / `Ω` / `Sg` / SC / endpoint words by
+  `ValidUntypedA` (MdbFw's `tcbw_off`, `omegaw_off`, `epw_off`, `heapw_off`), node and state-block words by `KsOffA`,
+  VCPU words (in `Ω` by `VcTy.obj`) and `Ub` words (in `Ω` by `UbFr.omega`). So the VZ tops' `hFw` follows from the
+  carried bundle: **`hFw_of`**.
+* **Non-vacuity, `hFw_nonvac`**: in any state with the carried facts and a RAM untyped `Untyped p b i false` with an
+  aligned free word (`p + i ≤ w`, `w + 8 ≤ p + 2^b`, so `i < 2^b`: nonzero free space), the gen-63 `hFw` holds, while
+  gen 61's form (every `Cur0W` word `NodeOffA`) fails at that word (MdbFw's `UserW.free`). No other VZ-top premise
+  mentions the RAM free parts.
+
+No named premise; new definitions and theorems only (case hypotheses of `untyped.retype.fr`: `untyped.retype.stZ`'s,
+`hHH'` / `hHn` on the grown heap; gen 70: `hHn` only for a non-device retype — device frames are not ghost-heap
+objects, Architect ruling of 2026-11-28 11:32Z).
+-/
+import Fl4ProofsA64.P1.MdbFw
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P1
+open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4Proofs.P3
+
+section
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap} {Cs Sg : Set U64}
+
+local notation "wa" => core.num.U64.wrapping_add
+
+namespace W7
+namespace R
+namespace ST
+
+variable {OS Vc Ub : Set U64}
+
+/-! ## Live frames as heap objects -/
+
+/-- A frame of size `size` at `ptr` is an `.other` heap object of the frame's size. -/
+def FrObj (H : Heap) (ptr : U64) (size : capability.FrameSize) : Prop :=
+  ∀ bits, size.bits = ok bits → H ptr = some (.other bits.val)
+
+/-- **Every live non-device frame cap names a heap object of its size** (module docstring). -/
+def FrameOK (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (s : S) : Prop :=
+  ∀ y ∈ OS, ∀ ptr size rights x1 x2 x3 x4, capA st s y = .Frame ptr size rights false x1 x2 x3 x4 → FrObj H ptr size
+
+/-- **Boot**: null `OS` slots. -/
+theorem FrameOK.empty {s : S} (h : ∀ x ∈ OS, capA st s x = .Null) : FrameOK st H OS s :=
+  fun y hy _ _ _ _ _ _ _ hc => by rw [h y hy] at hc; cases hc
+
+/-- `newCapA` makes a non-device frame only for types 7 / 9 / 10, at its base, of `newKind`'s size. -/
+theorem newCapA_frame {n : Nat} (hn : n < 15) {base us ptr rights x3 x4 : U64} {size : capability.FrameSize}
+    {dev x1 x2 : Bool} (h : newCapA n base us dev = .Frame ptr size rights false x1 x2 x3 x4) :
+    ptr = base ∧ ∀ bits, size.bits = ok bits → newKind n us.val = some (.other bits.val) := by
+  interval_cases n <;> simp [newCapA] at h <;> obtain ⟨rfl, rfl, -⟩ := h <;>
+    exact ⟨rfl, fun bits hb => by
+      simp only [capability.FrameSize.bits] at hb
+      rw [← okinj hb]
+      first | (simp [newKind]; done) | (simp [newKind]; rfl) | (unfold newKind; simp; rfl)⟩
+
+/-- (gen 70) `newCapA` makes a non-device frame only for a non-device retype. -/
+theorem newCapA_frame_dev {n : Nat} (hn : n < 15) {base us ptr rights x3 x4 : U64} {size : capability.FrameSize}
+    {dev x1 x2 : Bool} (h : newCapA n base us dev = .Frame ptr size rights false x1 x2 x3 x4) : dev = false := by
+  cases dev
+  · rfl
+  · interval_cases n <;> simp [newCapA] at h
+
+/-- **`FrameOK` after the retype loop** (module docstring; gen 70: the new objects in `H'` asked only for a
+non-device retype, a device retype making no non-device frame). -/
+theorem LoopV.fr {H' : Heap} {s sf : S} (hF : FrameOK st H OS s) (hHH' : ∀ q k, H q = some k → H' q = some k)
+    {src p sb : U64} {dev : Bool} {F w : Nat} {dslot : Nat → U64} {nt : Nat} (hn : nt < 15) {base z us : U64}
+    {device : Bool} (hHn : device = false → ∀ j, j < w → ∀ k, newKind nt us.val = some k → H' (bjA base z j) = some k)
+    (h : LoopV st OS s src p sb dev F dslot (fun j => newCapA nt (bjA base z j) us device) sf w) :
+    FrameOK st H' OS sf := by
+  obtain ⟨⟨G, -, -, -, hold, ⟨nfi, hsf⟩, hnew⟩, -⟩ := h
+  intro y hy ptr size rights x1 x2 x3 x4 hc bits hb
+  by_cases ys : y = src
+  · rw [ys, hsf] at hc; cases hc
+  by_cases hyd : ∃ j, j < w ∧ y = dslot j
+  · obtain ⟨j, hj, rfl⟩ := hyd
+    rw [hnew j hj] at hc
+    try beta_reduce at hc
+    obtain ⟨e, hk⟩ := newCapA_frame hn hc
+    rw [e]; exact hHn (newCapA_frame_dev hn hc) j hj _ (hk bits hb)
+  · rw [hold y hy ys fun j hj e => hyd ⟨j, hj, e⟩] at hc
+    exact hHH' _ _ (hF y hy ptr size rights x1 x2 x3 x4 hc bits hb)
+
+section arch
+variable {A : Type _} {ar : machine.Arch A}
+
+set_option maxHeartbeats 1000000 in
+/-- **Retype (no reset) carries `FrameOK` into the grown heap** (module docstring; `untyped.retype.stZ`'s case
+hypotheses, the grown heap `H'` containing `H` and each new object with its `newKind`). -/
+theorem untyped.retype.fr (hA : P0.ArchTotal ar) (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega Sg OS) {s : S} {H' : Heap} {Cs : Set U64} (hSt : StZ st H Cs OS s)
+    (hF : FrameOK st H OS s) (hHH' : ∀ q k, H q = some k → H' q = some k) (a : A)
+    {src p sb fi : U64} {dev : Bool} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi dev)
+    (nt us dcn off len base : U64) (device : Bool) (hdv : device = dev) (hn : nt.val < 15)
+    (hz : (zA nt.val us).val < 64) (hdev : dev = true → nt.val ≠ 1 ∧ nt.val ≠ 12 ∧ nt.val ≠ 14)
+    (hal : base.val % 8 = 0)
+    (hfi : fi.val < 2 ^ sb.val) (hA0 : p.val + fi.val ≤ base.val)
+    (hAw : base.val + len.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+    (hHn : dev = false →
+      ∀ j, j < len.val → ∀ k, newKind nt.val us.val = some k → H' (bjA base (zA nt.val us) j) = some k)
+    (h0 : 0#u64 ∈ Cs) (hN0 : NodePlaced st H.tcbs s 0#u64)
+    (hnC : ¬ W7.CapW H.tcbs H.omega Sg (nwA st s))
+    (hhd0 : L.mem s (nwA st s) = 0#u64 ∨ H (L.mem s (nwA st s)) = some .tcb)
+    (hdO : ∀ j, j < len.val → djA dcn off j ∈ OS)
+    (hdn : ∀ j, j < len.val → capA st s (djA dcn off j) = .Null)
+    (hdc : ∀ j, j < len.val → obj.sext48 (djA dcn off j) = ok (djA dcn off j))
+    (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
+    (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64) :
+    untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => FrameOK st H' OS r.2.1 ⦄ := by
+  obtain ⟨hSA, -, hK⟩ := hSt
+  have hnA := nodeAt_aligned hN0 (by rw [debug_val]; omega) (by rw [debug_val])
+  have hnF := KsOffA.node hK h0 hN0 (by rw [debug_val]; omega)
+  obtain ⟨hS, -, hV, hUZ, -⟩ := id hSA
+  obtain ⟨G, par, hM, -, -, hN, -, hTr, hU⟩ := id hS
+  have hT : TreeA st OS G par s := ⟨hM, hTr, hU⟩
+  cases dev
+  · exact WP.spec_mono (untyped.retype.lvR hA hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn hz
+      hal hfi hA0 hAw hnA hnC hnF hhd0 hdO hdn hdc hinj hcan hus) fun r ⟨_, hLV, _⟩ =>
+        LoopV.fr hF hHH' hn (fun hd => hHn (hdv.symm.trans hd)) hLV
+  · exact WP.spec_mono (untyped.retype.lvD hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn hz
+      (hdev rfl) hfi hA0 hAw hnF hdO hdn hdc hinj hcan hus) fun r ⟨_, hLV, _⟩ =>
+        LoopV.fr hF hHH' hn (fun hd => hHn (hdv.symm.trans hd)) hLV
+
+end arch
+
+/-! ## The user-frame words as heap words -/
+
+/-- **Every `Ub` word lies in a live non-device frame of `OS`** (module docstring). -/
+def UbFr (st : machine.Store S) [L : LawfulStore st] (OS Ub : Set U64) (s : S) : Prop :=
+  ∀ b ∈ Ub, ∃ y ∈ OS, ∃ ptr size rights x1 x2 x3 x4 bits,
+    capA st s y = .Frame ptr size rights false x1 x2 x3 x4 ∧ size.bits = ok bits ∧
+    ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val
+
+/-- **`Ub ⊆ Ω \ Sg` at the heap's sets** (module docstring). -/
+theorem UbFr.omega (hH : HeapOK H) {s : S} (hF : FrameOK st H OS s) (hU : UbFr st OS Ub s)
+    (hal : ∀ b ∈ Ub, Aligned b) : ∀ b ∈ Ub, b ∈ H.omega ∧ b ∉ H.frame := by
+  intro b hb
+  obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := hU b hb
+  have hp := hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits
+  refine ⟨⟨hal b hb, ptr, _, hp, Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), h1, by simpa [HKind.bits] using h2⟩, ?_⟩
+  rintro ⟨-, q, k, hq, hk, q1, q2⟩
+  by_cases e : q = ptr
+  · subst e
+    rw [hp] at hq
+    obtain rfl := Option.some.inj hq
+    rcases hk with h | ⟨z, h⟩ | ⟨h, -⟩ <;> cases h
+  · have := hH.disj q k ptr _ hq hp e
+    rw [show (HKind.other bits.val).bits = bits.val from rfl] at this
+    omega
+
+/-! ## `hFw` discharged, and the non-vacuity check -/
+
+/-- **Every `HW` word is off every RAM free part, at the heap's sets** (module docstring). -/
+theorem HW.off (hH : HeapOK H) {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s : S}
+    (hV : ValidUntypedA st H OS s) (hK : KsOffA st Cs OS s) (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q R)
+    (hVc : ∀ b, VcW Vc b → b ∈ H.omega) (hUb : ∀ b ∈ Ub, b ∈ H.omega) :
+    ∀ b, HW st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub (L.ksb s) b → NodeOffA st OS s b := by
+  intro w hw
+  rcases hw with ⟨y, hy, K, hK', rfl⟩ | ⟨c, hc, o, ho, s1, e1, rfl⟩ | ⟨o, ho, rfl⟩ | hΩ | hS | ⟨c, hc, h1, h2⟩ |
+    ⟨e, he, he'⟩ | hv | hu
+  · exact tcbw_off hH hV hy hK'
+  · rw [nodeAt_of_ksb e1]; exact KsOffA.node hK hc (q.nodes c hc) ho
+  · exact KsOffA.ks hK q ho
+  · exact omegaw_off hV hΩ
+  · exact omegaw_off hV (Heap.frame_omega hS)
+  · obtain ⟨z, hz⟩ := hc
+    have e : H.scBits c = z := by simp [Heap.scBits, hz]
+    rw [e] at h2
+    exact heapw_off hV hz h1 (by simpa [HKind.bits] using h2)
+  · have hk4 : ∀ k : HKind, (k = .ep ∨ k = .ntfn) → 4 ≤ k.bits := fun k hk => by
+      rcases hk with rfl | rfl <;> simp [HKind.bits]
+    rcases he with h | h <;> rcases he' with rfl | rfl
+    · exact (epw_off hH hV h (hk4 _ (Or.inl rfl))).1
+    · exact (epw_off hH hV h (hk4 _ (Or.inl rfl))).2
+    · exact (epw_off hH hV h (hk4 _ (Or.inr rfl))).1
+    · exact (epw_off hH hV h (hk4 _ (Or.inr rfl))).2
+  · exact omegaw_off hV (hVc _ hv)
+  · exact omegaw_off hV (hUb _ hu)
+
+variable {Rp Nt Ac : Set U64}
+
+/-- **The VZ tops' `hFw` from the carried facts** (module docstring): `ValidUntypedA`, `KsOffA`, `FrameOK` and
+`UbFr` at the deletion's start, which is a `JV` state at the heap's sets. -/
+theorem hFw_of (hH : HeapOK H) {s0 s : S}
+    (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s)
+    (hV : ValidUntypedA st H OS s) (hK : KsOffA st Cs OS s) (hF : FrameOK st H OS s) (hU : UbFr st OS Ub s) :
+    ∀ b, HW st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub (L.ksb s) b → NodeOffA st OS s b := by
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  exact HW.off hH hV hK hb.1.choose_spec.choose_spec (fun b hv => (VcTy.w h.2 hv).2.1)
+    fun b hu => (UbFr.omega hH hF hU (fun b' hb' => (h.2.usr b' hb').out.1) b hu).1
+
+/-- **Non-vacuity** (module docstring): with a RAM untyped holding an aligned free word, the gen-63 `hFw` holds and
+gen 61's cumulative-frame form fails. -/
+theorem hFw_nonvac (hH : HeapOK H) {s0 s : S}
+    (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s)
+    (hV : ValidUntypedA st H OS s) (hK : KsOffA st Cs OS s) (hF : FrameOK st H OS s) (hU : UbFr st OS Ub s)
+    {u p b i : U64} (hu : u ∈ OS) (hc : capA st s u = .Untyped p b i false) {w : U64} (ha : Aligned w)
+    (h1 : p.val + i.val ≤ w.val) (h2 : w.val + 8 ≤ p.val + 2 ^ b.val) :
+    i.val < 2 ^ b.val ∧
+      (∀ b', HW st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub (L.ksb s) b' → NodeOffA st OS s b') ∧
+      ¬ ∀ b', Cur0W st H.tcbs Cs H.omega H H.frame H.scs H.scBits s0 b' → NodeOffA st OS s b' := by
+  obtain ⟨hUw, hn⟩ := UserW.free hV hK h.ksb hu hc ha h1 h2
+  exact ⟨by omega, hFw_of hH h hV hK hF hU, fun hc0 => hn (hc0 w (Or.inr (Or.inr (Or.inr hUw))))⟩
+
+end ST
+end R
+end W7
+
+end
+
+end Fl4ProofsA64.P1

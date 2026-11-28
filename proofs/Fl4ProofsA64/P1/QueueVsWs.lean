@@ -29,6 +29,20 @@ memory as objects of their own, disjoint from CNodes, TCBs, SCs, VCPUs and frame
 kernel-global area after the 128 nodes (layout.rs:167). `Ω`'s other placements (`SchedQueuesInvX.omega`: words
 of `Ω` are outside the TCBs and the nodes; `EpsWit`: apart from the endpoints) hold for these words. No named
 premise; new definitions and theorems only.
+
+**Gen 63** (in place; every existing statement unchanged): the walks' words as **raw classes** read by more than one
+consumer. **`RW … kb`** (a TCB word other than the `SC` field, a node word at the `ks` base, a VCPU word, a `Ub`
+word) and **`FW … s`** (`RW` or a `K7` footprint / debug-list word): `smp.remote_tcb_stall.rw` (its `Foot` words it
+does not keep are node words), **`vcpu.complete_run.rw`**, **`vcpu.unbind.rw`**, **`vcpu.detach.rw`**,
+**`vcpu.finalise.rw`**, **`fin_thread.fw`**, **`fin_vcpu.fw`**, `finL.fw`, `fin_sc.fw` carry the raw class; the
+`.dw` / `.tw` theorems above are now read off them (`rw_dw`, `fw_tw`), and MdbNH reads its heap-word class off
+them too.
+
+**Gen 85** (in place; every existing statement unchanged): the walks' **exact** words **`VW … kb Cw`** (a `Ub` word,
+a VCPU word, a thread's register / 3664 / 3672 word, the `STATE` word of a thread of `Cw`, a node word other than
+`DEBUG_TCBS`): **`smp.remote_tcb_stall.vw`**, **`vcpu.complete_run.vw`** (`Cw y`), **`vcpu.unbind.vw`** (`UbCw`: the
+VCPU's `RUN_CALLER` in `TS_RUNNING_VM`), **`vcpu.detach.vw`** (`DtCw`); the `.rw` theorems are now read off them
+(`vw_rw`; the walks moved, not copied). `vw_not_st`: a `STATE` word outside `Cw` is no `VW` word.
 -/
 import Fl4ProofsA64.P1.QueueVsTy
 open Aeneas Aeneas.Std Result
@@ -86,6 +100,36 @@ theorem dw_wr_vc {s : S} {v0 o val : U64} (hv : v0 ∈ Vc) (ho : o.val < 4096) (
     (hal : Aligned (wa v0 o)) : WritesIn st s (L.wr s (wa v0 o) val) (DW T Ω Vc Ub) :=
   (writesIn_wr hal).mono fun b e => by rw [e]; exact Or.inr (Or.inl (vcw_of hv ho h8))
 
+/-- **The VCPU walks' raw words** (gen 63): a TCB word other than the `SC` field, a node word at the `ks` base `kb`,
+a VCPU word or a `Ub` word. `DW` is read off it (`rw_dw`), and so is MdbNH's heap-word class. -/
+def RW (st : machine.Store S) [L : LawfulStore st] (T Cs Vc Ub : Set U64) (kb b : U64) : Prop :=
+  (∃ y ∈ T, ∃ K : U64, K.val < 4096 ∧ K.val ≠ 3464 ∧ b = wa y K) ∨
+  (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ ∃ s1 : S, L.ksb s1 = kb ∧ b = L.nodeAt s1 c o) ∨ VcW Vc b ∨ b ∈ Ub
+
+theorem rw_fld {kb y K : U64} (hy : y ∈ T) (hK : K.val < 4096) (hne : K.val ≠ 3464) :
+    RW st T Cs Vc Ub kb (wa y K) := Or.inl ⟨y, hy, K, hK, hne, rfl⟩
+
+theorem rw_node {kb c o : U64} {s1 : S} (hc : c ∈ Cs) (ho : o.val < 4288) (hk : L.ksb s1 = kb) :
+    RW st T Cs Vc Ub kb (L.nodeAt s1 c o) := Or.inr (Or.inl ⟨c, hc, o, ho, s1, hk, rfl⟩)
+
+theorem rw_ksb {kb kb' b : U64} (e : kb = kb') (h : RW st T Cs Vc Ub kb b) : RW st T Cs Vc Ub kb' b := e ▸ h
+
+theorem rw_dw {s0 : S} (q : SchedQueuesInvX st T Cs Ω H X s0 Q R) {kb b : U64} (hk : L.ksb s0 = kb)
+    (h : RW st T Cs Vc Ub kb b) : DW T Ω Vc Ub b := by
+  rcases h with ⟨y, hy, K, hK, hne, rfl⟩ | ⟨c, hc, o, ho, s1, e1, rfl⟩ | h | h
+  · exact dw_fld q hy hK hne
+  · rw [nodeAt_of_ksb (e1.trans hk.symm)]; exact dw_node q hc ho
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr h)
+
+theorem rw_wr_fld {s0 : S} (q : SchedQueuesInvX st T Cs Ω H X s0 Q R) {s : S} {kb y K v : U64} (hy : y ∈ T)
+    (hK : K.val < 4096) (h8 : K.val % 8 = 0) (hne : K.val ≠ 3464) :
+    WritesIn st s (L.wr s (wa y K) v) (RW st T Cs Vc Ub kb) :=
+  (writesIn_wr (field_aligned (q.tcbs y hy) hK h8)).mono fun b e => by rw [e]; exact rw_fld hy hK hne
+
+theorem rw_wr_vc {s : S} {kb v0 o val : U64} (hv : v0 ∈ Vc) (ho : o.val < 4096) (h8 : o.val % 8 = 0)
+    (hal : Aligned (wa v0 o)) : WritesIn st s (L.wr s (wa v0 o) val) (RW st T Cs Vc Ub kb) :=
+  (writesIn_wr hal).mono fun b e => by rw [e]; exact Or.inr (Or.inr (Or.inl (vcw_of hv ho h8)))
 /-- **`ScK` from a `DW` write set.** -/
 theorem ScK.of_dw {s0 s s' : S} (q : SchedQueuesInvX st T Cs Ω H X s0 Q R)
     (hW : ∀ b, VcW Vc b → b ∈ Ω) (hU : ∀ b ∈ Ub, b ∈ Ω) (hw : WritesIn st s s' (DW T Ω Vc Ub)) :
@@ -127,6 +171,101 @@ theorem kw8_tw {s0 : S} (q : SchedQueuesInvX st T Cs Ω H X s0 Q R) {Es : Set U6
     (h : K8.KW st T Cs Sg Scs Z Es s0 b ∨ DbgW st T Cs s0 b) : TW Ω Sg Scs Z Vc Ub b :=
   kw7_tw q hE (h.imp K8.KW.to7 id)
 
+/-- **The finalisers' raw words** (gen 63): `RW` at the state's `ks` base, or a `K7` footprint word (TCB fields
+from 224, node words, `Sg`, SC words, endpoint / notification head and tail words) or a debug-list word. `TW` is
+read off it (`fw_tw`), and so is MdbNH's heap-word class. -/
+def FW (st : machine.Store S) [L : LawfulStore st] (T Cs Sg Scs : Set U64) (Z : U64 → Nat) (H : Heap)
+    (Vc Ub : Set U64) (s : S) (b : U64) : Prop :=
+  RW st T Cs Vc Ub (L.ksb s) b ∨ K7.KW st T Cs Sg Scs Z (EH H) s b ∨ DbgW st T Cs s b
+
+theorem fw_tw {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q R) {b : U64} (h : FW st T Cs Sg Scs Z H Vc Ub s b) :
+    TW Ω Sg Scs Z Vc Ub b :=
+  h.elim (fun h => dw_tw (rw_dw q rfl h)) fun h => kw7_tw q (fun e he => he) h
+
+theorem FW.ksb {s s1 : S} {b : U64} (hk : L.ksb s1 = L.ksb s) (h : FW st T Cs Sg Scs Z H Vc Ub s1 b) :
+    FW st T Cs Sg Scs Z H Vc Ub s b := by
+  rcases h with h | h | h
+  · exact Or.inl (rw_ksb hk h)
+  · exact Or.inr (Or.inl (K7.KW.ksb hk h))
+  · exact Or.inr (Or.inr (DbgW.ksb hk h))
+
+/-- A `K8.FootD` word of a later state with the same `ks` base is an `FW` word. -/
+theorem FW.of8 {s s1 : S} {b : U64} (hk : L.ksb s1 = L.ksb s)
+    (h : K8.KW st T Cs Sg Scs Z (EH H) s1 b ∨ DbgW st T Cs s1 b) : FW st T Cs Sg Scs Z H Vc Ub s b :=
+  FW.ksb hk (h.elim (fun h => Or.inr (Or.inl (K8.KW.to7 h))) fun h => Or.inr (Or.inr h))
+
+/-- (gen 85) **The VCPU walks' exact words** (finer than `RW`): a `Ub` word, a VCPU word, a register, bound-VCPU
+(3664) or `RUN_VCPU` (3672) word of a thread, the `STATE` word of a thread of `Cw`, or a node word other than
+`DEBUG_TCBS` at the `ks` base `kb`. `RW` is read off it (`vw_rw`). -/
+def VW (st : machine.Store S) [L : LawfulStore st] (T Cs Vc Ub : Set U64) (kb : U64) (Cw : U64 → Prop) (b : U64) :
+    Prop :=
+  b ∈ Ub ∨ VcW Vc b ∨ (∃ y ∈ T, RegW y b ∨ b = wa y 3664#u64 ∨ b = wa y 3672#u64 ∨ (Cw y ∧ b = stA y)) ∨
+  (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ o.val ≠ 88 ∧ ∃ s1 : S, L.ksb s1 = kb ∧ b = L.nodeAt s1 c o)
+
+theorem vw_rw {kb b : U64} {Cw : U64 → Prop} (h : VW st T Cs Vc Ub kb Cw b) : RW st T Cs Vc Ub kb b := by
+  rcases h with h | h | ⟨y, hy, ⟨K, k1, k2, -, rfl⟩ | rfl | rfl | ⟨-, rfl⟩⟩ | ⟨c, hc, o, ho, -, s1, e1, rfl⟩
+  · exact Or.inr (Or.inr (Or.inr h))
+  · exact Or.inr (Or.inr (Or.inl h))
+  · exact rw_fld hy (by omega) (by omega)
+  · exact rw_fld hy (by simp) (by simp)
+  · exact rw_fld hy (by simp) (by simp)
+  · rw [stA_eq]; exact rw_fld hy (by simp) (by simp)
+  · exact rw_node hc ho e1
+
+theorem vw_mono {kb b : U64} {Cw Cw' : U64 → Prop} (hC : ∀ y ∈ T, Cw y → Cw' y) (h : VW st T Cs Vc Ub kb Cw b) :
+    VW st T Cs Vc Ub kb Cw' b := by
+  rcases h with h | h | ⟨y, hy, h⟩ | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl ⟨y, hy, h.imp_right fun h => h.imp_right fun h => h.imp_right
+      fun h => ⟨hC y hy h.1, h.2⟩⟩))
+  · exact Or.inr (Or.inr (Or.inr h))
+
+theorem vw_ksb {kb kb' b : U64} {Cw : U64 → Prop} (e : kb = kb') (h : VW st T Cs Vc Ub kb Cw b) :
+    VW st T Cs Vc Ub kb' Cw b := e ▸ h
+
+theorem vw_node {kb c o : U64} {s1 : S} {Cw : U64 → Prop} (hc : c ∈ Cs) (ho : o.val < 4288) (h88 : o.val ≠ 88)
+    (hk : L.ksb s1 = kb) : VW st T Cs Vc Ub kb Cw (L.nodeAt s1 c o) :=
+  Or.inr (Or.inr (Or.inr ⟨c, hc, o, ho, h88, s1, hk, rfl⟩))
+
+theorem vw_wr_vc {s : S} {kb v0 o val : U64} {Cw : U64 → Prop} (hv : v0 ∈ Vc) (ho : o.val < 4096)
+    (h8 : o.val % 8 = 0) (hal : Aligned (wa v0 o)) :
+    WritesIn st s (L.wr s (wa v0 o) val) (VW st T Cs Vc Ub kb Cw) :=
+  (writesIn_wr hal).mono fun b e => by rw [e]; exact Or.inr (Or.inl (vcw_of hv ho h8))
+
+theorem vw_wr_lnk {s0 : S} (q : SchedQueuesInvX st T Cs Ω H X s0 Q R) {s : S} {kb y K v : U64} {Cw : U64 → Prop}
+    (hy : y ∈ T) (hK : K = 3664#u64 ∨ K = 3672#u64) :
+    WritesIn st s (L.wr s (wa y K) v) (VW st T Cs Vc Ub kb Cw) := by
+  refine (writesIn_wr (field_aligned (q.tcbs y hy) (by rcases hK with rfl | rfl <;> simp)
+    (by rcases hK with rfl | rfl <;> simp))).mono fun b e => ?_
+  rw [e]
+  rcases hK with rfl | rfl
+  · exact Or.inr (Or.inr (Or.inl ⟨y, hy, Or.inr (Or.inl rfl)⟩))
+  · exact Or.inr (Or.inr (Or.inl ⟨y, hy, Or.inr (Or.inr (Or.inl rfl))⟩))
+
+theorem vw_regs {s s' : S} {kb y : U64} {Cw : U64 → Prop} (hy : y ∈ T) (w : WritesIn st s s' (RegW y)) :
+    WritesIn st s s' (VW st T Cs Vc Ub kb Cw) :=
+  w.mono fun _ hb => Or.inr (Or.inr (Or.inl ⟨y, hy, Or.inl hb⟩))
+
+/-- (gen 85) **A thread's `STATE` word is no `VW` word** unless the thread is in `Cw`. -/
+theorem vw_not_st {s0 : S} (q : SchedQueuesInvX st T Cs Ω H X s0 Q R)
+    (hU : ∀ b ∈ Ub, OutsideObjs st T Cs s0 b) (hW : ∀ b, VcW Vc b → b ∈ Ω) {z : U64} (hz : z ∈ T)
+    {Cw : U64 → Prop} (hC : ¬ Cw z) : ¬ VW st T Cs Vc Ub (L.ksb s0) Cw (stA z) := by
+  have hza := q.tcbs z hz
+  rw [stA_eq]
+  rintro (h | h | ⟨y, hy, ⟨K, k1, k2, -, e⟩ | e | e | ⟨hc, e⟩⟩ | ⟨c, hc, o, ho, -, s1, e1, e⟩)
+  · exact out_ne_field (hU _ h) hz hza (by simp) rfl
+  · exact out_ne_field (q.omega _ (hW _ h)) hz hza (by simp) rfl
+  · exact field_ne hza (q.tcbs y hy) (by simp) (by omega) (fun _ => by simp; omega) e
+  · exact field_ne hza (q.tcbs y hy) (by simp) (by simp) (fun _ => by simp) e
+  · exact field_ne hza (q.tcbs y hy) (by simp) (by simp) (fun _ => by simp) e
+  · by_cases hzy : z = y
+    · subst hzy; exact hC hc
+    · exact field_ne hza (q.tcbs y hy) (K2 := 3328#u64) (by simp) (by simp) (fun h => absurd h hzy)
+        (e.trans (stA_eq y))
+  · rw [nodeAt_of_ksb e1] at e
+    exact node_ne_field (q.nodes c hc) ho hz hza (by simp) e.symm
+
 end cls
 
 /-! ## The VCPU walks with their write set -/
@@ -149,15 +288,53 @@ theorem smp.remote_tcb_stall.dw (hA : P0.ArchTotal ar) {Vc Ub : Set U64} {s0 s :
     obtain ⟨z, hz, rfl⟩ := hz
     rw [scA_eq]; exact keep z hz _ (by simp) (by simp)
 
+/-- (gen 85) **The stall's exact write set**: its `Foot` words that it does not keep are node words other than
+`DEBUG_TCBS` (`VW` with no `STATE` word). -/
+theorem smp.remote_tcb_stall.vw (hA : P0.ArchTotal ar) {Vc Ub : Set U64} {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (a : A) (y : U64) :
+    smp.remote_tcb_stall st ar s a y ⦃ s' _ =>
+      WritesIn st s s' (VW st T Cs Vc Ub (L.ksb s) fun _ => False) ⦄ := by
+  obtain ⟨Ac1, hb1⟩ := h.bxi
+  have hb := hb1.blk
+  obtain ⟨⟨Q0, R0, hq0⟩, hb0, hx0, hs0, hg0⟩ := hb1.blk
+  refine WP.spec_mono (WP.spec_and (smp.remote_tcb_stall.blk hA s a y hb)
+    (smp.remote_tcb_stall.all hA s a y hq0 hb0 hx0 hs0 hg0)) ?_
+  rintro ⟨s1, a1⟩ ⟨⟨-, f1, -⟩, _, _, _, _, _, _, _, _, _, keep, kΩ⟩
+  refine ⟨f1.1, f1.2.1, fun b hal hn => ?_⟩
+  by_cases hΩ : b ∈ Ω
+  · exact kΩ b hΩ
+  by_cases hk : KW st T Cs Sg Scs Z ∅ s b
+  · rcases hk with ⟨z, hz, K, -, hK, -, -, rfl⟩ | ⟨c, hc, o, ho, h88, rfl⟩ | hS | ⟨c, hc, hin⟩ | ⟨e, he, -⟩
+    · have hza := hq0.tcbs z hz
+      have hv := field_val hza hK
+      have := hza.align
+      unfold Aligned at hal
+      exact keep z hz K hK (by omega)
+    · exact absurd (vw_node hc ho h88 rfl) hn
+    · exact absurd (hg0.sub b hS) hΩ
+    · exact absurd (hx0.1.scW c hc b hal hin) hΩ
+    · exact absurd he (Set.notMem_empty e)
+  · exact f1.2.2 b hal hk
+
+/-- **The stall's raw write set** (gen 63): its `Foot` words that it does not keep are node words (gen 85: read
+off `.vw`). -/
+theorem smp.remote_tcb_stall.rw (hA : P0.ArchTotal ar) {Vc Ub : Set U64} {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (a : A) (y : U64) :
+    smp.remote_tcb_stall st ar s a y ⦃ s' _ => WritesIn st s s' (RW st T Cs Vc Ub (L.ksb s)) ⦄ :=
+  WP.spec_mono (smp.remote_tcb_stall.vw hA h a y) fun _ w => WritesIn.mono w fun _ hb => vw_rw hb
+
 section walk
 variable {OS Vc Ub : Set U64}
 
 set_option maxHeartbeats 4000000 in
-/-- **`complete_run`'s write set** (gen 36's `complete_run.sck` text). -/
-theorem vcpu.complete_run.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub)
+/-- (gen 85) **`complete_run`'s exact write set** (`VW`; gen 63's `complete_run.rw` walk, that lemma now its
+corollary): the run frame (`Ub`), the run VCPU's `RUN_CALLER` word, `y`'s `RUN_VCPU` and register words, `y`'s
+`STATE` word (`Cw y`) and the current core's `SCHED_ACTION` word. -/
+theorem vcpu.complete_run.vw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub)
     {s0 s : S} (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A)
-    (y stop m1 m2 m3 : U64) (hy : y ∈ T) (hvm : L.mem s (stA y) = sched.TS_RUNNING_VM) :
-    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+    (y stop m1 m2 m3 : U64) (hy : y ∈ T) (hvm : L.mem s (stA y) = sched.TS_RUNNING_VM) {Cw : U64 → Prop}
+    (hCw : Cw y) :
+    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (VW st T Cs Vc Ub (L.ksb s) Cw) ⦄ := by
   obtain ⟨Ac1, hb1⟩ := h.bxi
   have q := hb1.1.choose_spec.choose_spec
   have hT := q.tcbs
@@ -211,75 +388,107 @@ theorem vcpu.complete_run.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV :
         · exact (WP.spec_ok _).2 (WritesIn.refl _ _)
       · exact (WP.spec_ok _).2 (WritesIn.refl _ _)
     · exact (WP.spec_ok _).2 (WritesIn.refl _ _)
-  have K2 : WritesIn st s s2 (DW T Ω Vc Ub) := w2.mono fun b hb => Or.inr (Or.inr hb)
+  have K2 : WritesIn st s s2 (VW st T Cs Vc Ub (L.ksb s) Cw) := w2.mono fun b hb => Or.inl hb
   obtain ⟨F2, B2, S2⟩ := UbF.usr h hU w2
   have hw : VcWords Ω Sg (L.mem s (core.num.U64.wrapping_add y 3672#u64)) := hW _ hvc
   have hx := hw vcpu.RUN_CALLER (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER])
-  have K3 := dw_wr_vc (st := st) (T := T) (Ω := Ω) (Ub := Ub) (s := s2) (val := 0#u64) hvc
+  have K3 := vw_wr_vc (st := st) (T := T) (Cs := Cs) (Ub := Ub) (kb := L.ksb s) (Cw := Cw) (s := s2) (val := 0#u64) hvc
     (o := vcpu.RUN_CALLER) (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER]) hx.1
   obtain ⟨F3, B3, S3⟩ := UbF.omega (v := 0#u64) F2.cur hx.1 hx.2.1 hx.2.2
-  have K4 := dw_wr_fld (Vc := Vc) (Ub := Ub)
+  have K4 := vw_wr_lnk (Cs := Cs) (Vc := Vc) (Ub := Ub) (kb := L.ksb s) (Cw := Cw)
     (s := L.wr s2 (wa (L.mem s (wa y 3672#u64)) vcpu.RUN_CALLER) 0#u64) (v := 0#u64) (K := 3672#u64) q hy
-    (by simp) (by simp) (by simp)
+    (Or.inr rfl)
   obtain ⟨F4, B4, S4, rv4⟩ := UbF.rv0w F3.cur hy
   refine vck_regs _ y stop m1 m2 m3 hta fun s10 w10 => ?_
-  have K10 := WritesIn.mono (B := DW T Ω Vc Ub) w10 fun b hb => by
-    obtain ⟨K, h1, h2, h3, e⟩ := hb
-    rw [e]; exact dw_fld q hy (by omega) (by omega)
+  have K10 := vw_regs (Cs := Cs) (Vc := Vc) (Ub := Ub) (kb := L.ksb s) (Cw := Cw) hy w10
+  have k10 : L.ksb s10 = L.ksb s := (K2.trans1 (K3.trans1 (K4.trans1 K10))).1
   obtain ⟨F10, B10, S10⟩ := UbF.regs F4.cur hy w10
   have F := ((F2.trans F3).trans F4).trans F10
   obtain ⟨_, _, _, q10⟩ := Cur0.q F.cur
   refine WP.spec_bind (sts_fine s10 y sched.TS_RUNNING (q10.nodes _ q10.cur) (q10.tcbs y hy)) fun s11 w11 => ?_
-  have K11 := WritesIn.mono (B := DW T Ω Vc Ub) w11 fun b hb => by
+  have K11 := WritesIn.mono (B := VW st T Cs Vc Ub (L.ksb s) Cw) w11 fun b hb => by
     rcases hb with e | e
-    · rw [e, stA_eq]; exact dw_fld q hy (by simp) (by simp)
+    · exact Or.inr (Or.inr (Or.inl ⟨y, hy, Or.inr (Or.inr (Or.inr ⟨hCw, e⟩))⟩))
     · rw [e]
-      exact dw_node q10 q10.cur (by first | (rw [act_val]; omega) | decide | (simp [layout.node.SCHED_ACTION]; done))
+      exact vw_node q10.cur (by rw [act_val]; omega) (by rw [act_val]; omega) k10
   exact vck_vm_tail hA s11 a1 y (K2.trans1 (K3.trans1 (K4.trans1 (K10.trans1 K11))))
 
+
 set_option maxHeartbeats 4000000 in
-/-- **`vcpu::unbind`'s write set** (gen 36's `unbind.sck` text). -/
-theorem vcpu.unbind.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+/-- **`complete_run`'s raw write set** (gen 36's `complete_run.sck` text; gen 63: `RW`; gen 85: read off `.vw`). -/
+theorem vcpu.complete_run.rw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub)
+    {s0 s : S} (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A)
+    (y stop m1 m2 m3 : U64) (hy : y ∈ T) (hvm : L.mem s (stA y) = sched.TS_RUNNING_VM) :
+    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (RW st T Cs Vc Ub (L.ksb s)) ⦄ :=
+  WP.spec_mono (vcpu.complete_run.vw hA hO hV h hv a y stop m1 m2 m3 hy hvm (Cw := fun z => z = y) rfl)
+    fun _ w => WritesIn.mono w fun _ hb => vw_rw hb
+
+/-- **`complete_run`'s write set** (gen 36's `complete_run.sck` text; gen 63: read off `RW`). -/
+theorem vcpu.complete_run.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub)
+    {s0 s : S} (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A)
+    (y stop m1 m2 m3 : U64) (hy : y ∈ T) (hvm : L.mem s (stA y) = sched.TS_RUNNING_VM) :
+    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+  obtain ⟨_, _, _, q⟩ := Cur0.q h
+  refine WP.spec_mono (vcpu.complete_run.rw hA hO hV h hv a y stop m1 m2 m3 hy hvm) ?_
+  rintro ⟨s', a'⟩ w
+  exact WritesIn.mono w fun b hb => rw_dw q rfl hb
+
+/-- (gen 85) The threads whose `STATE` word `vcpu::unbind v` may write: `v`'s `RUN_CALLER` when in
+`TS_RUNNING_VM` (`complete_run`). -/
+def UbCw (st : machine.Store S) [L : LawfulStore st] (s : S) (v z : U64) : Prop :=
+  z = L.mem s (wa v vcpu.RUN_CALLER) ∧ L.mem s (stA z) = sched.TS_RUNNING_VM
+
+set_option maxHeartbeats 4000000 in
+/-- (gen 85) **`vcpu::unbind`'s exact write set** (`VW`, `STATE` only of `UbCw`; gen 63's `unbind.rw` walk, that
+lemma now its corollary). -/
+theorem vcpu.unbind.vw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
     (hvV : v ∈ Vc) :
-    vcpu.unbind st ar s a v ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+    vcpu.unbind st ar s a v ⦃ s' _ => WritesIn st s s' (VW st T Cs Vc Ub (L.ksb s) (UbCw st s v)) ⦄ := by
   have hW : ∀ v ∈ Vc, VcWords Ω Sg v := fun v hv' => (hv.obj v hv').1
   have V0 := hv.obj v hvV
   obtain ⟨_, _, _, q0⟩ := Cur0.q h
   have hT := q0.tcbs
+  have hUo : ∀ b ∈ Ub, OutsideObjs st T Cs s b := fun b hb => (hv.usr b hb).out
+  have hWo : ∀ b, VcW Vc b → b ∈ Ω := fun b hb => (hv.w hb).2.1
   unfold vcpu.unbind vcpu.set_bound
   rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec, eq_of_spec_fd P0.Consts.layout.tcb.VCPU.spec]
   simp only [lift, bind_ok, L.read_eq, L.write_eq]
   refine WP.spec_bind (Pₘ := fun r : S × A => UbF st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s r.1 ∧ BndK st T s r.1 ∧
-    WritesIn st s r.1 (DW T Ω Vc Ub) ∧ DS st T OS Vc s r.1) ?_ ?_
+    WritesIn st s r.1 (VW st T Cs Vc Ub (L.ksb s) (UbCw st s v)) ∧ DS st T OS Vc s r.1) ?_ ?_
   · split
     · rename_i hne
       have hc0 : L.mem s (core.num.U64.wrapping_add v vcpu.RUN_CALLER) ≠ 0#u64 := by simpa using hne
       have hcT := V0.2.2.resolve_left hc0
       refine WP.spec_bind (WP.spec_and (WP.spec_and (smp.remote_tcb_stall.ub hA h a _)
-        (smp.remote_tcb_stall.ds hA hO hV hW h a _)) (smp.remote_tcb_stall.dw (Vc := Vc) (Ub := Ub) hA h a _)) ?_
-      rintro ⟨s2, a2⟩ ⟨⟨⟨F2, B2, -⟩, D2⟩, K2⟩
+        (smp.remote_tcb_stall.ds hA hO hV hW h a _)) (smp.remote_tcb_stall.vw (Vc := Vc) (Ub := Ub) hA h a _)) ?_
+      rintro ⟨s2, a2⟩ ⟨⟨⟨F2, B2, -⟩, D2⟩, K2'⟩
+      have K2 : WritesIn st s s2 (VW st T Cs Vc Ub (L.ksb s) (UbCw st s v)) := WritesIn.mono K2' fun _ hb => vw_mono (fun _ _ h => h.elim) hb
       try simp only [uncurry_apply_pair, WP.uncurry'_pair]
       step with obj.Tcb.state.spec as ⟨i1, ei1⟩
       split
       · rename_i hvm
+        have hCw : UbCw st s v (L.mem s (wa v vcpu.RUN_CALLER)) := And.intro rfl (by
+          rw [← K2'.mem_eq (b := stA (L.mem s (wa v vcpu.RUN_CALLER))) (by rw [stA_eq]; exact field_aligned (hT _ hcT) (by simp) (by simp))
+            (vw_not_st q0 hUo hWo hcT fun h => h), ← ei1]; exact hvm)
         refine WP.spec_mono (WP.spec_and (vcpu.complete_run.ubV hA hO hV F2.cur (hv.keepZ D2.2) a2 _ _ _ _ _ hcT
-          (by rw [← ei1]; exact hvm)) (vcpu.complete_run.dw hA hO hV F2.cur (hv.keepZ D2.2) a2 _ _ _ _ _ hcT
-          (by rw [← ei1]; exact hvm))) ?_
+          (by rw [← ei1]; exact hvm)) (vcpu.complete_run.vw hA hO hV F2.cur (hv.keepZ D2.2) a2 _ _ _ _ _ hcT
+          (by rw [← ei1]; exact hvm) hCw)) ?_
         rintro ⟨s3, a3⟩ ⟨⟨F3, B3, D3⟩, K3⟩
-        exact ⟨F2.trans F3, B2.trans B3, K2.trans1 K3, DS.trans D2 D3⟩
+        exact ⟨F2.trans F3, B2.trans B3, K2.trans1 (WritesIn.mono K3 fun b hb => vw_ksb K2.1 hb), DS.trans D2 D3⟩
       · have hx := V0.1 vcpu.RUN_CALLER (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER])
         obtain ⟨F3, B3, -⟩ := UbF.omega (v := 0#u64) F2.cur hx.1 hx.2.1 hx.2.2
         obtain ⟨_, _, _, q2⟩ := Cur0.q F2.cur
         have D3 := DS.vc0 (o := vcpu.RUN_CALLER) hO hV q2 hW hvV (by simp [vcpu.RUN_CALLER])
           (by simp [vcpu.RUN_CALLER])
-        have K3 := dw_wr_vc (st := st) (T := T) (Ω := Ω) (Ub := Ub) (s := s2) (val := 0#u64) hvV
+        have K3 := vw_wr_vc (st := st) (T := T) (Cs := Cs) (Ub := Ub) (kb := L.ksb s) (Cw := UbCw st s v) (s := s2)
+          (val := 0#u64) hvV
           (o := vcpu.RUN_CALLER) (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER]) hx.1
         obtain ⟨F4, B4, -, -⟩ := UbF.rv0w F3.cur hcT
         obtain ⟨_, _, _, q3⟩ := Cur0.q F3.cur
         have D4 := DS.lnk0 (K := 3672#u64) hO hV q3 hW hcT (Or.inr (by simp))
-        have K4 := dw_wr_fld (Vc := Vc) (Ub := Ub) (s := L.wr s2 (wa v vcpu.RUN_CALLER) 0#u64) (v := 0#u64)
-          (K := 3672#u64) q0 hcT (by simp) (by simp) (by simp)
+        have K4 := vw_wr_lnk (Cs := Cs) (Vc := Vc) (Ub := Ub) (kb := L.ksb s) (Cw := UbCw st s v)
+          (s := L.wr s2 (wa v vcpu.RUN_CALLER) 0#u64) (v := 0#u64) (K := 3672#u64) q0 hcT (Or.inr rfl)
         exact (WP.spec_ok _).2 ⟨(F2.trans F3).trans F4, (B2.trans B3).trans B4, K2.trans1 (K3.trans1 K4),
           D2.trans (D3.trans D4)⟩
     · exact (WP.spec_ok _).2 ⟨UbF.refl h, BndK.refl s, WritesIn.refl _ _, DS.refl s⟩
@@ -291,21 +500,23 @@ theorem vcpu.unbind.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK 
   rename_i ht0
   have htT := V1.2.1.resolve_left ht0
   refine WP.spec_bind (WP.spec_and (WP.spec_and (smp.remote_tcb_stall.ub hA F1.cur a1 _)
-    (smp.remote_tcb_stall.ds hA hO hV hW F1.cur a1 _)) (smp.remote_tcb_stall.dw (Vc := Vc) (Ub := Ub) hA F1.cur a1 _)) ?_
-  rintro ⟨s2, a2⟩ ⟨⟨⟨F2, -, -⟩, D2⟩, K2⟩
+    (smp.remote_tcb_stall.ds hA hO hV hW F1.cur a1 _)) (smp.remote_tcb_stall.vw (Vc := Vc) (Ub := Ub) hA F1.cur a1 _)) ?_
+  rintro ⟨s2, a2⟩ ⟨⟨⟨F2, -, -⟩, D2⟩, K2'⟩
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
+  have K2 : WritesIn st s1 s2 (VW st T Cs Vc Ub (L.ksb s) (UbCw st s v)) :=
+    WritesIn.mono K2' fun b hb => vw_ksb K1.1 (vw_mono (fun _ _ h => h.elim) hb)
   refine WP.spec_bind (hA.vcpu_flush a2 v) fun a3 _ => ?_
   have hx0 := V1.1 vcpu.TCB (by simp [vcpu.TCB]) (by simp [vcpu.TCB])
   have hx8 := V1.1 vcpu.OWNER_CPU (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU])
-  have K3 := dw_wr_vc (st := st) (T := T) (Ω := Ω) (Ub := Ub) (s := s2) (val := 0#u64) hvV
-    (o := vcpu.TCB) (by simp [vcpu.TCB]) (by simp [vcpu.TCB]) hx0.1
-  have K4 := dw_wr_vc (st := st) (T := T) (Ω := Ω) (Ub := Ub) (s := L.wr s2 (wa v vcpu.TCB) 0#u64) (val := 0#u64)
-    hvV (o := vcpu.OWNER_CPU) (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU]) hx8.1
+  have K3 := vw_wr_vc (st := st) (T := T) (Cs := Cs) (Ub := Ub) (kb := L.ksb s) (Cw := UbCw st s v) (s := s2)
+    (val := 0#u64) hvV (o := vcpu.TCB) (by simp [vcpu.TCB]) (by simp [vcpu.TCB]) hx0.1
+  have K4 := vw_wr_vc (st := st) (T := T) (Cs := Cs) (Ub := Ub) (kb := L.ksb s) (Cw := UbCw st s v)
+    (s := L.wr s2 (wa v vcpu.TCB) 0#u64) (val := 0#u64) hvV (o := vcpu.OWNER_CPU) (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU]) hx8.1
   obtain ⟨F3, -, -⟩ := UbF.omega (v := 0#u64) F2.cur hx0.1 hx0.2.1 hx0.2.2
   obtain ⟨F4, -, -⟩ := UbF.omega (v := 0#u64) F3.cur hx8.1 hx8.2.1 hx8.2.2
-  have K5 := dw_wr_fld (Vc := Vc) (Ub := Ub)
+  have K5 := vw_wr_lnk (Cs := Cs) (Vc := Vc) (Ub := Ub) (kb := L.ksb s) (Cw := UbCw st s v)
     (s := L.wr (L.wr s2 (wa v vcpu.TCB) 0#u64) (wa v vcpu.OWNER_CPU) 0#u64) (v := 0#u64)
-    (K := 3664#u64) q0 htT (by simp) (by simp) (by simp)
+    (K := 3664#u64) q0 htT (Or.inl rfl)
   obtain ⟨F5, -⟩ := UbF.bnd0 (v := 0#u64) F4.cur htT
   obtain ⟨Ac5, hb5⟩ := F5.cur.bxi
   have hT5 := hb5.1.choose_spec.choose_spec.tcbs
@@ -313,23 +524,48 @@ theorem vcpu.unbind.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK 
   refine WP.spec_bind (P0.regs.sanitise.p0 _ _) fun i4 _ => ?_
   refine WP.spec_bind (obj.Tcb.set_reg.regW _ (hT5 _ htT) (by simp [layout.reg.SPSR_EL1]) (WritesIn.refl _ _))
     fun s6 w6 => ?_
-  have K6 := WritesIn.mono (B := DW T Ω Vc Ub) w6 fun b hb => by
-    obtain ⟨K, h1, h2, h3, e⟩ := hb
-    rw [e]; exact dw_fld q0 htT (by omega) (by omega)
+  have K6 := vw_regs (Cs := Cs) (Vc := Vc) (Ub := Ub) (kb := L.ksb s) (Cw := UbCw st s v) htT w6
   exact vck_vm_tail hA s6 a3 _ (K1.trans1 (K2.trans1 (K3.trans1 (K4.trans1 (K5.trans1 K6)))))
 
+
+set_option maxHeartbeats 4000000 in
+/-- **`vcpu::unbind`'s raw write set** (gen 36's `unbind.sck` text; gen 63: `RW`; gen 85: read off `.vw`). -/
+theorem vcpu.unbind.rw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
+    (hvV : v ∈ Vc) :
+    vcpu.unbind st ar s a v ⦃ s' _ => WritesIn st s s' (RW st T Cs Vc Ub (L.ksb s)) ⦄ :=
+  WP.spec_mono (vcpu.unbind.vw hA hO hV h hv a v hvV) fun _ w => WritesIn.mono w fun _ hb => vw_rw hb
+
+/-- **`vcpu::unbind`'s write set** (gen 36's `unbind.sck` text; gen 63: read off `RW`). -/
+theorem vcpu.unbind.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
+    (hvV : v ∈ Vc) :
+    vcpu.unbind st ar s a v ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+  obtain ⟨_, _, _, q⟩ := Cur0.q h
+  refine WP.spec_mono (vcpu.unbind.rw hA hO hV h hv a v hvV) ?_
+  rintro ⟨s', a'⟩ w
+  exact WritesIn.mono w fun b hb => rw_dw q rfl hb
+
+/-- (gen 85) The threads whose `STATE` word `vcpu::detach p` may write: the caller of `p`'s bound VCPU, in
+`TS_RUNNING_VM` (`UbCw` at the bound VCPU). -/
+def DtCw (st : machine.Store S) [L : LawfulStore st] (s : S) (p z : U64) : Prop :=
+  UbCw st s (L.mem s (wa p 3664#u64)) z
+
 set_option maxHeartbeats 2000000 in
-/-- **`vcpu::detach`'s write set** (gen 36's `detach.sck` text). -/
-theorem vcpu.detach.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+/-- (gen 85) **`vcpu::detach`'s exact write set** (`VW`, `STATE` only of `DtCw`; gen 63's `detach.rw` walk, that
+lemma now its corollary). -/
+theorem vcpu.detach.vw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (p : U64)
     (hp : p ∈ T) :
-    vcpu.detach st ar s a p ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+    vcpu.detach st ar s a p ⦃ s' _ => WritesIn st s s' (VW st T Cs Vc Ub (L.ksb s) (DtCw st s p)) ⦄ := by
   have hW : ∀ v ∈ Vc, VcWords Ω Sg v := fun v hv' => (hv.obj v hv').1
   obtain ⟨_, _, _, q⟩ := Cur0.q h
   have hT := q.tcbs
+  have hUo : ∀ b ∈ Ub, OutsideObjs st T Cs s b := fun b hb => (hv.usr b hb).out
+  have hWo : ∀ b, VcW Vc b → b ∈ Ω := fun b hb => (hv.w hb).2.1
   unfold vcpu.detach
   refine WP.spec_bind (Pₘ := fun r : S × A => UbF st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s r.1 ∧ BndK st T s r.1 ∧
-    L.mem r.1 (runVcpuA p) = 0#u64 ∧ WritesIn st s r.1 (DW T Ω Vc Ub) ∧ DS st T OS Vc s r.1) ?_ ?_
+    L.mem r.1 (runVcpuA p) = 0#u64 ∧ WritesIn st s r.1 (VW st T Cs Vc Ub (L.ksb s) fun _ => False) ∧ DS st T OS Vc s r.1) ?_ ?_
   · unfold vcpu.cancel_run
     rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
     simp only [lift, bind_ok, L.read_eq, L.write_eq]
@@ -341,19 +577,22 @@ theorem vcpu.detach.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK 
       obtain ⟨F1, B1, -⟩ := UbF.omega (v := 0#u64) h hx.1 hx.2.1 hx.2.2
       have D1 := DS.vc0 (o := vcpu.RUN_CALLER) hO hV q hW hvc (by simp [vcpu.RUN_CALLER])
         (by simp [vcpu.RUN_CALLER])
-      have K1 := dw_wr_vc (st := st) (T := T) (Ω := Ω) (Ub := Ub) (s := s) (val := 0#u64) hvc
+      have K1 := vw_wr_vc (st := st) (T := T) (Cs := Cs) (Ub := Ub) (kb := L.ksb s) (Cw := fun _ => False) (s := s)
+        (val := 0#u64) hvc
         (o := vcpu.RUN_CALLER) (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER]) hx.1
       obtain ⟨F2, B2, -, e2⟩ := UbF.rv0w F1.cur hp
       obtain ⟨_, _, _, q1⟩ := Cur0.q F1.cur
       have D2 := DS.lnk0 (K := 3672#u64) hO hV q1 hW hp (Or.inr (by simp))
-      have K2 := dw_wr_fld (Vc := Vc) (Ub := Ub)
+      have K2 := vw_wr_lnk (Cs := Cs) (Vc := Vc) (Ub := Ub) (kb := L.ksb s) (Cw := fun _ => False)
         (s := L.wr s (wa (L.mem s (runVcpuA p)) vcpu.RUN_CALLER) 0#u64) (v := 0#u64)
-        (K := 3672#u64) q hp (by simp) (by simp) (by simp)
+        (K := 3672#u64) q hp (Or.inr rfl)
       exact (WP.spec_ok _).2 ⟨F1.trans F2, B1.trans B2, e2, K1.trans1 K2, D1.trans D2⟩
     · rename_i heq
       exact (WP.spec_ok _).2 ⟨UbF.refl h, BndK.refl s, UScalar.eq_of_val_eq (by simpa [runVcpuA] using heq),
         WritesIn.refl _ _, DS.refl s⟩
-  rintro ⟨s1, a1⟩ ⟨F1, B1, rv1, K1, D1⟩
+  rintro ⟨s1, a1⟩ ⟨F1, B1, rv1, K1', D1⟩
+  have K1 : WritesIn st s s1 (VW st T Cs Vc Ub (L.ksb s) (DtCw st s p)) :=
+    WritesIn.mono K1' fun _ hb => vw_mono (fun _ _ h => h.elim) hb
   try simp only [WP.uncurry'_pair, uncurry_apply_pair]
   have hv1 := hv.keepZ D1.2
   step with vcpu.bound.spec as ⟨v, ev⟩
@@ -364,31 +603,76 @@ theorem vcpu.detach.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK 
       rcases hv1.bnd p hp with e | e
       · exact absurd (ev.trans e) hv0
       · rw [ev]; exact e
-    refine WP.spec_mono (vcpu.unbind.dw hA hO hV F1.cur hv1 a1 v hvV) ?_
+    have ev' : v = L.mem s (wa p 3664#u64) := by
+      rcases D1.2.lnk p hp 3664#u64 (Or.inl (by simp)) with e | e
+      · exact ev.trans e
+      · exact absurd (ev.trans e) hv0
+    have hC : ∀ z ∈ T, UbCw st s1 v z → DtCw st s p z := fun z hz hu => by
+      obtain ⟨e1, e2⟩ := hu
+      have es : L.mem s1 (stA z) = L.mem s (stA z) :=
+        K1'.mem_eq (by rw [stA_eq]; exact field_aligned (hT _ hz) (by simp) (by simp))
+          (vw_not_st q hUo hWo hz fun h => h)
+      show _ = _ ∧ _
+      refine ⟨?_, es.symm.trans e2⟩
+      rw [← ev']
+      rcases D1.2.vc _ (vcw_of hvV (o := vcpu.RUN_CALLER) (by simp [vcpu.RUN_CALLER])
+        (by simp [vcpu.RUN_CALLER])) with e | ⟨e, -⟩
+      · exact e1.trans e
+      · rw [e] at e1; subst e1; exact absurd hz (notT_small hT (by simp))
+    refine WP.spec_mono (vcpu.unbind.vw hA hO hV F1.cur hv1 a1 v hvV) ?_
     rintro ⟨s2, a2⟩ K2
-    exact K1.trans1 K2
+    exact K1.trans1 (WritesIn.mono K2 fun b hb => vw_ksb K1.1 (vw_mono hC hb))
   · exact (WP.spec_ok _).2 K1
 
-/-- **`vcpu::finalise`'s write set.** -/
-theorem vcpu.finalise.dw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+
+set_option maxHeartbeats 2000000 in
+/-- **`vcpu::detach`'s raw write set** (gen 36's `detach.sck` text; gen 63: `RW`; gen 85: read off `.vw`). -/
+theorem vcpu.detach.rw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (p : U64)
+    (hp : p ∈ T) :
+    vcpu.detach st ar s a p ⦃ s' _ => WritesIn st s s' (RW st T Cs Vc Ub (L.ksb s)) ⦄ :=
+  WP.spec_mono (vcpu.detach.vw hA hO hV h hv a p hp) fun _ w => WritesIn.mono w fun _ hb => vw_rw hb
+
+/-- **`vcpu::detach`'s write set** (gen 36's `detach.sck` text; gen 63: read off `RW`). -/
+theorem vcpu.detach.dw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (p : U64)
+    (hp : p ∈ T) :
+    vcpu.detach st ar s a p ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+  obtain ⟨_, _, _, q⟩ := Cur0.q h
+  refine WP.spec_mono (vcpu.detach.rw hA hO hV h hv a p hp) ?_
+  rintro ⟨s', a'⟩ w
+  exact WritesIn.mono w fun b hb => rw_dw q rfl hb
+
+/-- **`vcpu::finalise`'s raw write set** (gen 63). -/
+theorem vcpu.finalise.rw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
     (hvV : v ∈ Vc) :
-    vcpu.finalise st ar s a v ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+    vcpu.finalise st ar s a v ⦃ s' _ => WritesIn st s s' (RW st T Cs Vc Ub (L.ksb s)) ⦄ := by
   unfold vcpu.finalise
-  refine WP.spec_bind (vcpu.unbind.dw hP hO hV h hv a v hvV) ?_
+  refine WP.spec_bind (vcpu.unbind.rw hP hO hV h hv a v hvV) ?_
   rintro ⟨s1, a1⟩ K1
   try simp only [WP.uncurry'_pair, uncurry_apply_pair] at K1 ⊢
   refine WP.spec_bind (hP.vcpu_flush_spec a1 v) fun a2 _ => ?_
   exact (WP.spec_ok _).2 K1
 
+/-- **`vcpu::finalise`'s write set** (gen 63: read off `RW`). -/
+theorem vcpu.finalise.dw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
+    (hvV : v ∈ Vc) :
+    vcpu.finalise st ar s a v ⦃ s' _ => WritesIn st s s' (DW T Ω Vc Ub) ⦄ := by
+  obtain ⟨_, _, _, q⟩ := Cur0.q h
+  refine WP.spec_mono (vcpu.finalise.rw hP hO hV h hv a v hvV) ?_
+  rintro ⟨s', a'⟩ w
+  exact WritesIn.mono w fun b hb => rw_dw q rfl hb
+
 set_option maxHeartbeats 2000000 in
-/-- **The thread finaliser's write set** (any finality, a bound VCPU or a run in flight included): the stall and
-`detach` write `DW` words, QueueFinThr7's `finThrRest` its `K8.FootD` words. -/
-theorem fin_thread.tw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+/-- **The thread finaliser's raw write set** (gen 63; any finality, a bound VCPU or a run in flight included): the
+stall and `detach` write `RW` words, QueueFinThr7's `finThrRest` its `K8.FootD` words. -/
+theorem fin_thread.fw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (p : U64)
     (fin : Bool) (hp : p ∈ T) (hid : p ≠ L.idleW s) :
     objects.finalise_cap_object st ar s a (.Thread p) fin ⦃ r =>
-      WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+      WritesIn st s r.2.1 (FW st T Cs Sg Scs Z H Vc Ub s) ⦄ := by
   have hW : ∀ v ∈ Vc, VcWords Ω Sg v := fun v hv' => (hv.obj v hv').1
   cases fin
   · unfold objects.finalise_cap_object
@@ -398,28 +682,39 @@ theorem fin_thread.tw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T
     · exact (WP.spec_ok _).2 (WritesIn.refl _ _)
   rw [fin_thread_split]
   refine WP.spec_bind (WP.spec_and (WP.spec_and (smp.remote_tcb_stall.ub hA h a p)
-    (smp.remote_tcb_stall.ds hA hO hV hW h a p)) (smp.remote_tcb_stall.dw (Vc := Vc) (Ub := Ub) hA h a p)) ?_
+    (smp.remote_tcb_stall.ds hA hO hV hW h a p)) (smp.remote_tcb_stall.rw (Vc := Vc) (Ub := Ub) hA h a p)) ?_
   rintro ⟨s1, a1⟩ ⟨⟨⟨F1, -, -⟩, D1⟩, K1⟩
   try simp only [WP.uncurry'_pair, uncurry_apply_pair]
   refine WP.spec_bind (WP.spec_and (vcpu.detach.ubV hA hO hV F1.cur (hv.keepZ D1.2) a1 p hp)
-    (vcpu.detach.dw hA hO hV F1.cur (hv.keepZ D1.2) a1 p hp)) ?_
+    (vcpu.detach.rw hA hO hV F1.cur (hv.keepZ D1.2) a1 p hp)) ?_
   rintro ⟨s2, a2⟩ ⟨⟨F2, rv2, D2⟩, K2⟩
   try simp only [WP.uncurry'_pair, uncurry_apply_pair]
+  have K12 : WritesIn st s s2 (RW st T Cs Vc Ub (L.ksb s)) :=
+    K1.trans1 (WritesIn.mono K2 fun b hb => rw_ksb K1.1 hb)
   have F12 := F1.trans F2
   obtain ⟨Ac2, hb2⟩ := F12.cur.bxi
-  have q2 := hb2.1.choose_spec.choose_spec
   have hna : L.actionW s2 ≠ p := F12.cur.na p hp
   have hidle : L.idleW s2 ≠ p := by rw [F12.idle]; exact Ne.symm hid
   refine WP.spec_mono (K8.finThrRest.blk hA s2 a2 p hb2.blk hp hna hidle rv2) ?_
   rintro ⟨r1, s3, a3⟩ ⟨-, f8⟩
-  exact (WritesIn.mono (B := TW Ω Sg Scs Z Vc Ub) (K1.trans1 K2) fun b hb => dw_tw hb).trans1
-    (WritesIn.mono f8 fun b hb => kw8_tw q2 (fun e he => he) hb)
+  exact (WritesIn.mono K12 fun b hb => Or.inl hb).trans1 (WritesIn.mono f8 fun b hb => FW.of8 K12.1 hb)
 
-/-- **The VCPU finaliser's write set** (any finality). -/
-theorem fin_vcpu.tw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+/-- **The thread finaliser's write set** (any finality, a bound VCPU or a run in flight included; gen 63: read off
+`FW`). -/
+theorem fin_thread.tw (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (p : U64)
+    (fin : Bool) (hp : p ∈ T) (hid : p ≠ L.idleW s) :
+    objects.finalise_cap_object st ar s a (.Thread p) fin ⦃ r =>
+      WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+  obtain ⟨_, _, _, q⟩ := Cur0.q h
+  exact WP.spec_mono (fin_thread.fw hA hO hV h hv a p fin hp hid) fun r w => WritesIn.mono w fun b hb => fw_tw q hb
+
+/-- **The VCPU finaliser's raw write set** (gen 63; any finality). -/
+theorem fin_vcpu.fw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
     (fin : Bool) (hvV : v ∈ Vc) :
-    objects.finalise_cap_object st ar s a (.Vcpu v) fin ⦃ r => WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+    objects.finalise_cap_object st ar s a (.Vcpu v) fin ⦃ r =>
+      WritesIn st s r.2.1 (FW st T Cs Sg Scs Z H Vc Ub s) ⦄ := by
   cases fin
   · unfold objects.finalise_cap_object
     dsimp only
@@ -429,11 +724,19 @@ theorem fin_vcpu.tw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T S
   · unfold objects.finalise_cap_object
     dsimp only
     split
-    · refine WP.spec_bind (vcpu.finalise.dw hP hO hV h hv a v hvV) ?_
+    · refine WP.spec_bind (vcpu.finalise.rw hP hO hV h hv a v hvV) ?_
       rintro ⟨s1, a1⟩ K1
       try simp only [WP.uncurry'_pair, uncurry_apply_pair] at K1 ⊢
-      exact (WP.spec_ok _).2 (WritesIn.mono K1 fun b hb => dw_tw hb)
+      exact (WP.spec_ok _).2 (WritesIn.mono K1 fun b hb => Or.inl hb)
     · rename_i hf; exact absurd rfl hf
+
+/-- **The VCPU finaliser's write set** (any finality; gen 63: read off `FW`). -/
+theorem fin_vcpu.tw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (a : A) (v : U64)
+    (fin : Bool) (hvV : v ∈ Vc) :
+    objects.finalise_cap_object st ar s a (.Vcpu v) fin ⦃ r => WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+  obtain ⟨_, _, _, q⟩ := Cur0.q h
+  exact WP.spec_mono (fin_vcpu.fw hP hO hV h hv a v fin hvV) fun r w => WritesIn.mono w fun b hb => fw_tw q hb
 
 end walk
 
@@ -443,47 +746,63 @@ section leaf
 variable {OS Vc Ub : Set U64}
 
 set_option maxHeartbeats 2000000 in
-/-- **A leaf cap's finalisation writes only `TW` words.** -/
-theorem finL.tw (hP : P0.ArchTotal ar) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64}
+/-- **A leaf cap's finalisation writes only `FW` words** (gen 63). -/
+theorem finL.fw (hP : P0.ArchTotal ar) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64}
     (hx : x ∈ OS) {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c) (hk : ZL c) (a : A) (fin : Bool) :
-    objects.finalise_cap st ar s a c fin false ⦃ r => WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+    objects.finalise_cap st ar s a c fin false ⦃ r => WritesIn st s r.2.1 (FW st T Cs Sg Scs Z H Vc Ub s) ⦄ := by
   rcases hk with ht | he
   · rw [finalise_cap.triv ar s a ht fin]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)
   have hty := (h.1.2 x hx).1 _ (by rw [DPF.slot_cap_dec] at hc; exact hc)
   obtain ⟨Ac', hb⟩ := h.1.parts
-  have q := hb.1.choose_spec.choose_spec
   rcases he with ⟨ep, b0, b1, b2, b3, b4, rfl⟩ | ⟨n, b0, b1, b2, rfl⟩ | ⟨p, g, rfl⟩
   · have hH : H ep = some .ep := hty.1.1.1 ep b0 b1 b2 b3 b4 rfl
     rw [fin_cap_eq_obj (by simp)]
     exact WP.spec_mono (K7.fin_endpoint.blk (ar := ar) s a ep b0 b1 b2 b3 b4 fin hb.blk hH) fun r hr =>
-      WritesIn.mono hr.2.2.2 fun b hb' =>
-        kw7_tw q (fun e he => by rw [Set.mem_singleton_iff.1 he]; exact Or.inl hH) (Or.inl hb')
+      WritesIn.mono hr.2.2.2 fun b hb' => Or.inr (Or.inl (K7.KW.mono hb' fun e he => by
+        rw [Set.mem_singleton_iff.1 he]; exact Or.inl hH))
   · obtain ⟨hn, hH⟩ := hty.1.1.2.1 n b0 b1 b2 rfl
     rw [fin_cap_eq_obj (by simp)]
     exact WP.spec_mono (K7.fin_ntfn.blk (ar := ar) s a n b0 b1 b2 fin hb.blk hn hH) fun r hr =>
-      WritesIn.mono hr.2.2.2 fun b hb' =>
-        kw7_tw q (fun e he => by rw [Set.mem_singleton_iff.1 he]; exact Or.inr hH) (Or.inl hb')
+      WritesIn.mono hr.2.2.2 fun b hb' => Or.inr (Or.inl (K7.KW.mono hb' fun e he => by
+        rw [Set.mem_singleton_iff.1 he]; exact Or.inr hH))
   · have hp : p ∈ Rp := hty.1.1.2.2 p g rfl
     rw [fin_cap_eq_obj (by simp)]
     exact WP.spec_mono (K7.fin_reply.blk (ar := ar) hP s a p g fin hb.blk hp h.1.1.2) fun r hr =>
-      WritesIn.mono hr.2.2 fun b hb' => kw7_tw q (fun e he => he) hb'
+      WritesIn.mono hr.2.2 fun b hb' => Or.inr hb'
 
-/-- **An SC cap's finalisation writes only `TW` words** (at an `ScPlAt` state). -/
-theorem fin_sc.tw (hP : P0.ArchTotal ar) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64}
+/-- **A leaf cap's finalisation writes only `TW` words** (gen 63: read off `FW`). -/
+theorem finL.tw (hP : P0.ArchTotal ar) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64}
+    (hx : x ∈ OS) {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c) (hk : ZL c) (a : A) (fin : Bool) :
+    objects.finalise_cap st ar s a c fin false ⦃ r => WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  exact WP.spec_mono (finL.fw hP h hx hc hk a fin) fun r w =>
+    WritesIn.mono w fun b hb' => fw_tw hb.1.choose_spec.choose_spec hb'
+
+/-- **An SC cap's finalisation writes only `FW` words** (gen 63; at an `ScPlAt` state). -/
+theorem fin_sc.fw (hP : P0.ArchTotal ar) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64}
     (a : A) (fin : Bool) (hk : ScPlAt st Scs x s) {p b : U64}
     (hc : obj.Slot.cap st x s = ok (.SchedContext p b)) :
     objects.finalise_cap st ar s a (.SchedContext p b) fin false ⦃ r =>
-      WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+      WritesIn st s r.2.1 (FW st T Cs Sg Scs Z H Vc Ub s) ⦄ := by
   obtain ⟨-, hpl⟩ := hk _ hc
   obtain ⟨hpS, hp0, hid⟩ := hpl.2 p b rfl
   obtain ⟨Ac', hb⟩ := h.1.parts
-  have q := hb.1.choose_spec.choose_spec
   have hna : L.mem s (scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (scTcbA p) := fun h0 =>
     h.1.1.1.na _ (hb.2.2.1.2.2.yt.1 p hpS h0)
   rw [fin_cap_eq_obj (by simp)]
   refine WP.spec_mono (K7.fin_sc.blk (ar := ar) hP s a p b fin hb.blk hpS hp0 hna hid) ?_
   rintro r ⟨_, _, _, f⟩
-  exact WritesIn.mono f fun b' hb' => kw7_tw q (fun e he => absurd he (Set.notMem_empty e)) (Or.inl hb')
+  exact WritesIn.mono f fun b' hb' => Or.inr (Or.inl (K7.KW.mono hb' (Set.empty_subset _)))
+
+/-- **An SC cap's finalisation writes only `TW` words** (at an `ScPlAt` state; gen 63: read off `FW`). -/
+theorem fin_sc.tw (hP : P0.ArchTotal ar) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64}
+    (a : A) (fin : Bool) (hk : ScPlAt st Scs x s) {p b : U64}
+    (hc : obj.Slot.cap st x s = ok (.SchedContext p b)) :
+    objects.finalise_cap st ar s a (.SchedContext p b) fin false ⦃ r =>
+      WritesIn st s r.2.1 (TW Ω Sg Scs Z Vc Ub) ⦄ := by
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  exact WP.spec_mono (fin_sc.fw hP h a fin hk hc) fun r w =>
+    WritesIn.mono w fun b' hb' => fw_tw hb.1.choose_spec.choose_spec hb'
 
 end leaf
 

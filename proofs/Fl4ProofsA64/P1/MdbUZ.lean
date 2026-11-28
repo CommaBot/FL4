@@ -23,6 +23,16 @@ P1 (aarch64, gen 59): **the zero free-memory fact `UtZeroA`** (Architect ruling,
   `InWin t 4096 ∪ {nw} ∪ {dpA head}` (`nw` = node 0's `DEBUG_TCBS` word), and leaves `t` in `nw`.
 
 No named premise; new definitions and theorems only.
+
+(gen 75, Architect ruling of 2026-11-28 13:39Z) `TFw` (def body, in place) also leaves out the `YIELD_TO` word
+`t + 3472` (`wr_tf` takes `o ≠ 3472`, statement changed in place): a new TCB's `YIELD_TO` stays 0. **`debug_append_v`**
+(`DbgWA`: the four words `debug_append` writes; with the old head's `DEBUG_PREV` apart, `DbgSep`, the new TCB's links
+and the old head's `debug_prev`) and **`create_object.tcbV`** (`tcbW`'s post with the debug-link values and the kept
+`YIELD_TO`); `debug_append_fz` / `create_object.tcbW` are their corollaries (proofs only).
+
+(gen 77, ruling of 2026-11-28 15:06Z) `create_object.tcbV`'s post also gives the new TCB's affinity word 0 (statement
+changed in place: off `TFw`, which leaves out `t + 3520`, and off `debug_append`'s words), what MdbLiveS's `DbgS`
+needs of the new TCB (`debug_append` links it into core 0's list).
 -/
 import Fl4ProofsA64.P1.MdbVUZ
 open Aeneas Aeneas.Std Result
@@ -117,11 +127,11 @@ theorem obj.Slot.set_cap.uz {Sg : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.o
 
 /-! ## The `Tcb` arm of `create_object` -/
 
-/-- The words `[t, t + 4096)` but the affinity word `t + 3520`. -/
-def TFw (t : U64) (b : U64) : Prop := InWin t 4096 b ∧ b.val ≠ t.val + 3520
+/-- The words `[t, t + 4096)` but the affinity word `t + 3520` and (gen 75) the `YIELD_TO` word `t + 3472`. -/
+def TFw (t : U64) (b : U64) : Prop := InWin t 4096 b ∧ b.val ≠ t.val + 3520 ∧ b.val ≠ t.val + 3472
 
 theorem wr_tf {s : S} {t a v : U64} {o : Nat} (hal : t.val % 8 = 0) (ha : a.val = t.val + o) (ho : o < 4096)
-    (h8 : o % 8 = 0) (hne : o ≠ 3520) : WritesIn st s (L.wr s a v) (TFw t) :=
+    (h8 : o % 8 = 0) (hne : o ≠ 3520) (hne' : o ≠ 3472) : WritesIn st s (L.wr s a v) (TFw t) :=
   (writesIn_wr (by show a.val % 8 = 0; rw [ha]; omega)).mono fun b e => by
     subst e; unfold TFw InWin; rw [ha]; omega
 
@@ -134,7 +144,7 @@ theorem set_reg_tf {s : S} {t r v : U64} (hal : t.val % 8 = 0) (hf : t.val + 409
   have hv : (wa (wa t layout.tcb.REGS) (core.num.U64.wrapping_mul r 8#u64)).val = t.val + (256 + 8 * r.val) := by
     simp [layout.tcb.REGS, core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def,
       U64.numBits]; omega
-  exact wr_tf hal hv (by omega) (by omega) (by omega)
+  exact wr_tf hal hv (by omega) (by omega) (by omega) (by omega)
 
 set_option maxHeartbeats 1000000 in
 theorem init_context_tf (s : S) {t : U64} (hal : t.val % 8 = 0) (hf : t.val + 4096 ≤ 2 ^ 64) :
@@ -172,7 +182,7 @@ theorem set_domain_tf (s : S) {t v : U64} (hal : t.val % 8 = 0) (hf : t.val + 40
   refine WP.spec_mono (LawfulStore.write_spec s _ v) fun s' e => ?_
   subst e
   exact wr_tf (o := 3432) hal (by simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega)
-    (by omega) (by omega) (by omega)
+    (by omega) (by omega) (by omega) (by omega)
 
 set_option maxHeartbeats 1000000 in
 theorem child_names_tf (s : S) {child parent len : U64} (hal : child.val % 8 = 0)
@@ -197,7 +207,7 @@ theorem child_names_tf (s : S) {child parent len : U64} (hal : child.val % 8 = 0
     subst e2
     have hv' : (wa (wa child 3600#u64) (core.num.U64.wrapping_mul w 8#u64)).val = child.val + (3600 + 8 * w.val) := by
       simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
-    have W2 := hW.trans1 (wr_tf (s := s1) (v := v) hal hv' (by omega) (by omega) (by omega))
+    have W2 := hW.trans1 (wr_tf (s := s1) (v := v) hal hv' (by omega) (by omega) (by omega) (by omega))
     obtain ⟨w1, h1e, h1v⟩ := spec_exA (U64.add_spec (x := w) (y := 1#u64) (by scalar_tac))
     rw [h1e, bind_ok, WP.spec_ok]
     have h1 : w1.val = w.val + 1 := by simpa using h1v
@@ -234,12 +244,25 @@ theorem dpA_al {h : U64} (hh : h.val % 8 = 0) : Aligned (dpA h) := by
   have : (3584#u64 : U64).val = 3584 := by simp
   omega
 
+/-- (gen 75) **The words `debug_append` of `t` writes** with the affinity word 0: the new TCB's two debug links,
+node 0's head word and the old head's `DEBUG_PREV`. -/
+def DbgWA (st : machine.Store S) [L : LawfulStore st] (s : S) (t b : U64) : Prop :=
+  b = dpA t ∨ b = dnA t ∨ b = nwA st s ∨ (L.mem s (nwA st s) ≠ 0#u64 ∧ b = dpA (L.mem s (nwA st s)))
+
+/-- (gen 75) The old head's `DEBUG_PREV` word lies off the new TCB and off the head word. -/
+def DbgSep (st : machine.Store S) [L : LawfulStore st] (s : S) (t : U64) : Prop :=
+  L.mem s (nwA st s) ≠ 0#u64 → ¬ InWin t 4096 (dpA (L.mem s (nwA st s))) ∧ dpA (L.mem s (nwA st s)) ≠ nwA st s
+
 set_option maxHeartbeats 1000000 in
-/-- **`debug_append` with the affinity word 0** (module docstring; x86 `debug_append_frame`). -/
-theorem debug_append_fz (s : S) {t : U64} (hal : t.val % 8 = 0) (hf : t.val + 4096 ≤ 2 ^ 64)
+/-- (gen 75) **`debug_append` with the affinity word 0, its words and values**: it writes `DbgWA`, leaves `t` in
+node 0's head word and, when the old head's `DEBUG_PREV` word is apart (`DbgSep`, the head word off `t`), links `t`
+in front of the old head `h` (`debug_next t = h`, `debug_prev t = 0`, `debug_prev h = t`). -/
+theorem debug_append_v (s : S) {t : U64} (hal : t.val % 8 = 0) (hf : t.val + 4096 ≤ 2 ^ 64)
     (haf : L.mem s (affA t) = 0#u64) (hnA : Aligned (nwA st s))
     (hhd : L.mem s (nwA st s) ≠ 0#u64 → (L.mem s (nwA st s)).val % 8 = 0) :
-    objects.debug_append st s t ⦃ s' => WritesIn st s s' (TcbWA st s t) ∧ L.mem s' (nwA st s) = t ⦄ := by
+    objects.debug_append st s t ⦃ s' => WritesIn st s s' (DbgWA st s t) ∧ L.mem s' (nwA st s) = t ∧
+      (DbgSep st s t → ¬ InWin t 4096 (nwA st s) → L.mem s' (dnA t) = L.mem s (nwA st s) ∧
+        L.mem s' (dpA t) = 0#u64 ∧ (L.mem s (nwA st s) ≠ 0#u64 → L.mem s' (dpA (L.mem s (nwA st s))) = t)) ⦄ := by
   unfold objects.debug_append
   refine WP.spec_bind (obj.Tcb.affinity.spec s t) fun cpu ecpu => ?_
   rw [haf] at ecpu; subst ecpu
@@ -253,45 +276,88 @@ theorem debug_append_fz (s : S) {t : U64} (hal : t.val % 8 = 0) (hf : t.val + 40
     unfold dpA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have hdn : (dnA t).val = t.val + 3576 := by
     unfold dnA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-  have w1 : WritesIn st s (L.wr s (dpA t) 0#u64) (TcbWA st s t) :=
-    (writesIn_wr (by show _ % 8 = 0; rw [hdp]; omega)).mono fun b e => by
-      subst e; left; unfold InWin; rw [hdp]; omega
-  have w2 := w1.trans1 ((writesIn_wr (s := L.wr s (dpA t) 0#u64) (v := L.mem s (nwA st s))
-    (by show _ % 8 = 0; rw [hdn]; omega)).mono fun b e => by
-      subst e; left; unfold InWin; rw [hdn]; omega)
+  have adp : Aligned (dpA t) := by show _ % 8 = 0; rw [hdp]; omega
+  have adn : Aligned (dnA t) := by show _ % 8 = 0; rw [hdn]; omega
+  have hpn : dpA t ≠ dnA t := fun e => by have := congrArg UScalar.val e; omega
+  have w1 : WritesIn st s (L.wr s (dpA t) 0#u64) (DbgWA st s t) :=
+    (writesIn_wr adp).mono fun b e => Or.inl e
+  have w2 := w1.trans1 ((writesIn_wr (s := L.wr s (dpA t) 0#u64) (v := L.mem s (nwA st s)) adn).mono
+    fun b e => Or.inr (Or.inl e))
   set s2 := L.wr (L.wr s (dpA t) 0#u64) (dnA t) (L.mem s (nwA st s)) with hs2
-  have k2 : L.ksb s2 = L.ksb s := w2.1
-  refine WP.spec_bind (Pₘ := fun r : S × U64 => r.2 = t ∧ WritesIn st s r.1 (TcbWA st s t)) ?_ ?_
+  have v2n : L.mem s2 (dnA t) = L.mem s (nwA st s) := by rw [hs2, L.mem_wr _ _ _ _ adn adn, if_pos rfl]
+  have v2p : L.mem s2 (dpA t) = 0#u64 := by
+    rw [hs2, L.mem_wr _ _ _ _ adn adp, if_neg (Ne.symm hpn), L.mem_wr _ _ _ _ adp adp, if_pos rfl]
+  refine WP.spec_bind (Pₘ := fun r : S × U64 => r.2 = t ∧ WritesIn st s r.1 (DbgWA st s t) ∧
+      WritesIn st s2 r.1 (fun b => L.mem s (nwA st s) ≠ 0#u64 ∧ b = dpA (L.mem s (nwA st s))) ∧
+      (L.mem s (nwA st s) ≠ 0#u64 → L.mem r.1 (dpA (L.mem s (nwA st s))) = t)) ?_ ?_
   · split
     · rename_i hn
       have hn' : L.mem s (nwA st s) ≠ 0#u64 := by simpa using hn
       refine WP.spec_bind (obj.Tcb.set_debug_prev.wr _ _ t) fun s3 e3 => ?_
       subst e3
       have ha : Aligned (dpA (L.mem s (nwA st s))) := dpA_al (hhd hn')
-      exact (WP.spec_ok _).2 ⟨rfl, w2.trans1 ((writesIn_wr ha).mono fun b e => Or.inr (Or.inr ⟨hn', e⟩))⟩
-    · exact (WP.spec_ok _).2 ⟨rfl, w2⟩
-  rintro ⟨s3, t1⟩ ⟨e, w3⟩
-  simp only at e w3
-  subst e
+      exact (WP.spec_ok _).2 ⟨rfl, w2.trans1 ((writesIn_wr ha).mono fun b e => Or.inr (Or.inr (Or.inr ⟨hn', e⟩))),
+        (writesIn_wr ha).mono fun b e => ⟨hn', e⟩, fun _ => by rw [L.mem_wr _ _ _ _ ha ha, if_pos rfl]⟩
+    · rename_i hn
+      have hn' : L.mem s (nwA st s) = 0#u64 := by
+        by_contra h
+        exact hn (by simpa using h)
+      exact (WP.spec_ok _).2 ⟨rfl, w2, WritesIn.refl _ _, fun h => absurd hn' h⟩
+  rintro ⟨s3, t1⟩ ⟨e, w3, w3', v3⟩
+  simp only at e w3 w3' v3
+  subst t1
   try simp only [WP.uncurry'_pair]
   refine WP.spec_mono (obj.node_set.spec s3 0#u64 _ _) fun s4 e4 => ?_
   subst e4
   have hn3 : L.nodeAt s3 0#u64 layout.node.DEBUG_TCBS = nwA st s := nodeAt_of_ksb w3.1 _ _
   rw [hn3]
-  refine ⟨w3.trans1 ((writesIn_wr hnA).mono fun b e => Or.inr (Or.inl e)), ?_⟩
-  rw [L.mem_wr _ _ _ _ hnA hnA, if_pos rfl]
+  have w4 := writesIn_wr (st := st) (s := s3) (v := t) hnA
+  refine ⟨w3.trans1 (w4.mono fun b e => Or.inr (Or.inr (Or.inl e))), by rw [L.mem_wr _ _ _ _ hnA hnA, if_pos rfl],
+    fun hsep hnW => ?_⟩
+  have nW : ∀ b : U64, InWin t 4096 b → ¬ b = nwA st s := fun b hb e => hnW (e ▸ hb)
+  have iwn : InWin t 4096 (dnA t) := by unfold InWin; rw [hdn]; omega
+  have iwp : InWin t 4096 (dpA t) := by unfold InWin; rw [hdp]; omega
+  have off3 : ∀ b : U64, Aligned b → InWin t 4096 b → L.mem s3 b = L.mem s2 b := fun b hb hw =>
+    w3'.mem_eq hb fun ⟨hn, e⟩ => (hsep hn).1 (e ▸ hw)
+  refine ⟨?_, ?_, fun hn => ?_⟩
+  · rw [w4.mem_eq adn (nW _ iwn), off3 _ adn iwn, v2n]
+  · rw [w4.mem_eq adp (nW _ iwp), off3 _ adp iwp, v2p]
+  · rw [w4.mem_eq (dpA_al (hhd hn)) (hsep hn).2, v3 hn]
+
+/-- **`debug_append` with the affinity word 0** (module docstring; x86 `debug_append_frame`); (gen 75) from
+`debug_append_v`. -/
+theorem debug_append_fz (s : S) {t : U64} (hal : t.val % 8 = 0) (hf : t.val + 4096 ≤ 2 ^ 64)
+    (haf : L.mem s (affA t) = 0#u64) (hnA : Aligned (nwA st s))
+    (hhd : L.mem s (nwA st s) ≠ 0#u64 → (L.mem s (nwA st s)).val % 8 = 0) :
+    objects.debug_append st s t ⦃ s' => WritesIn st s s' (TcbWA st s t) ∧ L.mem s' (nwA st s) = t ⦄ := by
+  have hdp : (dpA t).val = t.val + 3584 := by
+    unfold dpA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hdn : (dnA t).val = t.val + 3576 := by
+    unfold dnA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  refine WP.spec_mono (debug_append_v s hal hf haf hnA hhd) fun s' ⟨w, h, _⟩ => ⟨w.mono fun b hb => ?_, h⟩
+  rcases hb with e | e | e | e
+  · left; unfold InWin; rw [e, hdp]; omega
+  · left; unfold InWin; rw [e, hdn]; omega
+  · exact Or.inr (Or.inl e)
+  · exact Or.inr (Or.inr e)
 
 section arch
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 2000000 in
-/-- **`create_object` of a `Tcb`** (module docstring; x86 `create_tcb_frame`). -/
-theorem create_object.tcbW (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : nt.val = 1)
+/-- (gen 75) **`create_object` of a `Tcb`, with the debug-link values**: `tcbW`'s post and, when the old head's
+`DEBUG_PREV` word is apart (`DbgSep`), the new TCB's links (`debug_next` the old head, `debug_prev` null), the old
+head's `debug_prev` the new TCB, and the new TCB's `YIELD_TO` word kept (off `TFw` and off `debug_append`'s words);
+(gen 77) its affinity word 0 (off `TFw` and off `debug_append`'s words). -/
+theorem create_object.tcbV (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : nt.val = 1)
     (hal : b0.val % 8 = 0) (hf : b0.val + 4096 ≤ 2 ^ 64) (haf : L.mem s (affA b0) = 0#u64)
     (hnA : Aligned (nwA st s)) (hnW : ¬ InWin b0 4096 (nwA st s))
     (hhd : L.mem s (nwA st s) ≠ 0#u64 → (L.mem s (nwA st s)).val % 8 = 0) :
     objects.create_object st ar s a nt b0 us dev ⦃ r => r.1 = newCapA nt.val b0 us dev ∧
-      WritesIn st s r.2.1 (TcbWA st s b0) ∧ L.mem r.2.1 (nwA st s) = b0 ⦄ := by
+      WritesIn st s r.2.1 (TcbWA st s b0) ∧ L.mem r.2.1 (nwA st s) = b0 ∧
+      (DbgSep st s b0 → L.mem r.2.1 (dnA b0) = L.mem s (nwA st s) ∧ L.mem r.2.1 (dpA b0) = 0#u64 ∧
+        (L.mem s (nwA st s) ≠ 0#u64 → L.mem r.2.1 (dpA (L.mem s (nwA st s))) = b0) ∧
+        L.mem r.2.1 (yieldA b0) = L.mem s (yieldA b0) ∧ L.mem r.2.1 (affA b0) = 0#u64) ⦄ := by
   have hS : P0.StoreTotal st := L.total
   obtain rfl : nt = 1#u64 := UScalar.eq_of_val_eq (by simp [hn])
   have hcap : newCapA (1#u64 : U64).val b0 us dev = .Thread b0 := by first | rfl | simp [newCapA]
@@ -312,17 +378,59 @@ theorem create_object.tcbW (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : n
     unfold affA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have haA : Aligned (affA b0) := by show _ % 8 = 0; rw [hav]; omega
   have haf5 : L.mem s5 (affA b0) = 0#u64 := by
-    have hnT : ¬ TFw b0 (affA b0) := fun h => h.2 hav
+    have hnT : ¬ TFw b0 (affA b0) := fun h => h.2.1 hav
     rw [f.mem_eq haA hnT]; exact haf
   have hhv : L.mem s5 (nwA st s5) = L.mem s (nwA st s) := by
     rw [hnw]; exact f.mem_eq hnA fun h => hnW h.1
-  refine WP.spec_bind (debug_append_fz s5 hal hf haf5 (by rw [hnw]; exact hnA) (by rw [hhv]; exact hhd))
-    fun s6 ⟨f6, h6⟩ => ?_
-  refine (WP.spec_ok _).2 ⟨rfl, ?_, by rw [← hnw]; exact h6⟩
-  refine (f.mono fun b h => Or.inl h.1).trans1 (f6.mono fun b h => ?_)
-  unfold TcbWA at h
-  rw [hhv, hnw] at h
-  exact h
+  have hyv : (yieldA b0).val = b0.val + 3472 := by
+    unfold yieldA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hdp : (dpA b0).val = b0.val + 3584 := by
+    unfold dpA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hdn : (dnA b0).val = b0.val + 3576 := by
+    unfold dnA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hyA : Aligned (yieldA b0) := by show _ % 8 = 0; rw [hyv]; omega
+  have hyW : InWin b0 4096 (yieldA b0) := by unfold InWin; rw [hyv]; omega
+  refine WP.spec_bind (debug_append_v s5 hal hf haf5 (by rw [hnw]; exact hnA) (by rw [hhv]; exact hhd))
+    fun s6 ⟨f6, h6, v6⟩ => ?_
+  refine (WP.spec_ok _).2 ⟨rfl, ?_, by rw [← hnw]; exact h6, fun hsep => ?_⟩
+  · refine (f.mono fun b h => Or.inl h.1).trans1 (f6.mono fun b h => ?_)
+    unfold DbgWA at h
+    rw [hhv, hnw] at h
+    rcases h with e | e | e | e
+    · left; unfold InWin; rw [e, hdp]; omega
+    · left; unfold InWin; rw [e, hdn]; omega
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr e)
+  · have hsep5 : DbgSep st s5 b0 := by unfold DbgSep; rw [hhv, hnw]; exact hsep
+    obtain ⟨e1, e2, e3⟩ := v6 hsep5 (by rw [hnw]; exact hnW)
+    rw [hhv] at e1 e3
+    have k6 : L.mem s6 (yieldA b0) = L.mem s5 (yieldA b0) := f6.mem_eq hyA fun h => by
+      unfold DbgWA at h
+      rw [hhv, hnw] at h
+      rcases h with e | e | e | ⟨h0, e⟩
+      · have := congrArg UScalar.val e; omega
+      · have := congrArg UScalar.val e; omega
+      · exact hnW (e ▸ hyW)
+      · exact (hsep h0).1 (e ▸ hyW)
+    have haW : InWin b0 4096 (affA b0) := by unfold InWin; rw [hav]; omega
+    have k7 : L.mem s6 (affA b0) = L.mem s5 (affA b0) := f6.mem_eq haA fun h => by
+      unfold DbgWA at h
+      rw [hhv, hnw] at h
+      rcases h with e | e | e | ⟨h0, e⟩
+      · have := congrArg UScalar.val e; omega
+      · have := congrArg UScalar.val e; omega
+      · exact hnW (e ▸ haW)
+      · exact (hsep h0).1 (e ▸ haW)
+    exact ⟨e1, e2, e3, k6.trans (f.mem_eq hyA fun h => h.2.2 hyv), k7.trans haf5⟩
+
+/-- **`create_object` of a `Tcb`** (module docstring; x86 `create_tcb_frame`); (gen 75) from `tcbV`. -/
+theorem create_object.tcbW (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : nt.val = 1)
+    (hal : b0.val % 8 = 0) (hf : b0.val + 4096 ≤ 2 ^ 64) (haf : L.mem s (affA b0) = 0#u64)
+    (hnA : Aligned (nwA st s)) (hnW : ¬ InWin b0 4096 (nwA st s))
+    (hhd : L.mem s (nwA st s) ≠ 0#u64 → (L.mem s (nwA st s)).val % 8 = 0) :
+    objects.create_object st ar s a nt b0 us dev ⦃ r => r.1 = newCapA nt.val b0 us dev ∧
+      WritesIn st s r.2.1 (TcbWA st s b0) ∧ L.mem r.2.1 (nwA st s) = b0 ⦄ :=
+  WP.spec_mono (create_object.tcbV s a nt b0 us dev hn hal hf haf hnA hnW hhd) fun _ ⟨h1, h2, h3, _⟩ => ⟨h1, h2, h3⟩
 
 end arch
 

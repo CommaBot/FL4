@@ -50,18 +50,18 @@ theorem ubmR (s0 : S) : RsStep st OS s0 fun x => UBm st OS s0 x ∧ L.ksb x = L.
 
 theorem cdt.move_cap.ubmS (hO : OSOK T Ω Sg OS) (s0 : S) :
     MvStep st OS fun x => UBm st OS s0 x ∧ L.ksb x = L.ksb s0 :=
-  fun _ _ _ _ hma hq hx hy hxy hyc hw hb _ =>
+  fun _ _ _ _ hma hq hx hy hxy hyc hw hb _ _ _ =>
     WP.spec_mono (cdt.move_cap.ubF hO hma hx hy hxy hyc hw hb) fun _ h' => ⟨hq.1.trans h'.2, h'.1.1.trans hq.2⟩
 
 theorem cdt.insert_with_cap.ubmS (hO : OSOK T Ω Sg OS) (s0 : S) :
     InsStep st OS fun x => UBm st OS s0 x ∧ L.ksb x = L.ksb s0 :=
-  fun _ _ _ _ _ hma hq hx hy hxy hyc hsc hsc0 hw hb _ _ hfib =>
+  fun _ _ _ _ _ hma hq hx hy hxy hyc hsc hsc0 hw hb _ _ hfib _ _ =>
     WP.spec_mono (cdt.insert_with_cap.ubF hO hma hx hy hxy hyc hsc hsc0 hw hb hfib) fun _ h' =>
       ⟨hq.1.trans h'.2, h'.1.1.trans hq.2⟩
 
 theorem cdt.swap.ubmS (hO : OSOK T Ω Sg OS) (s0 : S) :
     SwStep st OS fun x => UBm st OS s0 x ∧ L.ksb x = L.ksb s0 :=
-  fun _ _ _ _ _ hma hq hx1 hx2 hne hs1 hs2 hw1 hw2 hb1 hb2 _ _ =>
+  fun _ _ _ _ _ hma hq hx1 hx2 hne hs1 hs2 hw1 hw2 hb1 hb2 _ _ _ _ =>
     WP.spec_mono (cdt.swap.ubF hO hma hx1 hx2 hne hs1 hs2 hw1 hw2 hb1 hb2) fun _ h' =>
       ⟨hq.1.trans h'.2, h'.1.1.trans hq.2⟩
 
@@ -120,7 +120,7 @@ theorem ZombiesFinal.mapA {s s' : S} (h : ZombiesFinal st OS s) (f : U64 → U64
 
 /-- **`move_cap`** keeps `ZombiesFinal` (the source emptied). -/
 theorem cdt.move_cap.zfS (hO : OSOK T Ω Sg OS) : MvStep st OS (ZombiesFinal st OS) := by
-  intro a nc x y hma hq hx hy hxy hyc hw _ ha
+  intro a nc x y hma hq hx hy hxy hyc hw _ ha _ _
   obtain ⟨pp, nn⟩ := hma.lnk hO hx
   refine WP.spec_mono (cdt.move_cap.lrF hO (LR.self a) hx hy hxy hyc hw pp nn) ?_
   rintro s' ⟨-, -, ed, es, ek⟩
@@ -147,7 +147,7 @@ theorem cdt.move_cap.zfS (hO : OSOK T Ω Sg OS) : MvStep st OS (ZombiesFinal st 
 
 /-- **`insert_with_cap`** of a non-`Zombie` cap keeps `ZombiesFinal`. -/
 theorem cdt.insert_with_cap.zfS (hO : OSOK T Ω Sg OS) : InsStep st OS (ZombiesFinal st OS) := by
-  intro a nc sc x y hma hq hx hy hxy hyc hsc hsc0 hw _ ha hnz _
+  intro a nc sc x y hma hq hx hy hxy hyc hsc hsc0 hw _ ha hnz _ _ _
   obtain ⟨-, nn⟩ := hma.lnk hO hx
   refine WP.spec_mono (spec_andA (cdt.insert_with_cap.lrF hO (LR.self a) hx hy hxy hyc hsc hsc0 hw nn)
     (cdt.insert_with_cap.srcU hO hx hy hxy hsc hw nn)) ?_
@@ -195,7 +195,7 @@ theorem swF_inv {x1 x2 : U64} (hne : x1 ≠ x2) (y : U64) : swF x1 x2 (swF x1 x2
 
 /-- **`swap`** keeps `ZombiesFinal` (the caps exchanged, each `AlikeA` the replaced one). -/
 theorem cdt.swap.zfS (hO : OSOK T Ω Sg OS) : SwStep st OS (ZombiesFinal st OS) := by
-  intro a c1 c2 x1 x2 hma hq hx1 hx2 hne hs1 hs2 hw1 hw2 _ _ ha1 ha2
+  intro a c1 c2 x1 x2 hma hq hx1 hx2 hne hs1 hs2 hw1 hw2 _ _ ha1 ha2 _ _
   obtain ⟨p1, n1⟩ := hma.lnk hO hx1
   obtain ⟨p2, n2⟩ := hma.lnk hO hx2
   refine WP.spec_mono (cdt.swap.lrWF hO (LR.self a) hx1 hx2 hne hs1 hs2 hw1 hw2 p1 n1 p2 n2) ?_
