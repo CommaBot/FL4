@@ -50,6 +50,23 @@ theorem kt_setObject (p : ObjRef) (o : KernelObject) : FK khT (setObject (Z := U
   · subst e; simp only [Function.update_self, hk, Option.map_some]; exact congrArg some hty.symm
   · simp only [Function.update_of_ne e]
 
+/-- `setObject` keeps the CDT and the original bits (mmuAD gen 42b30). -/
+theorem ck_setObject (p : ObjRef) (o : KernelObject) :
+    FK (fun σ : State Unit => (σ.cdt, σ.isOriginalCap)) (setObject (Z := Unit) p o) := by
+  intro σ x ⟨y, hy, hx⟩
+  obtain ⟨k, hk⟩ : ∃ k, σ.kheap p = some k ∧ y = (k, σ) := by
+    unfold getObject NonDet.getsThe readObject at hy
+    cases h : σ.kheap p with
+    | none => rw [h] at hy; exact hy.elim
+    | some k => rw [h] at hy; exact ⟨k, rfl, Set.mem_singleton_iff.1 hy⟩
+  obtain ⟨-, rfl⟩ := hk
+  obtain ⟨z, hz, hx⟩ := hx
+  obtain ⟨-, rfl⟩ := hz
+  obtain ⟨w, hw, hx⟩ := hx
+  rw [Set.mem_singleton_iff.1 hw] at hx
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  rfl
+
 /-- `RetKh` reads the heap's object types only (mmuAD gen 42b29). -/
 theorem RetKh.ofKhT {bitsApi : ApiObjectType → Nat → Nat} {σ σ1 σ2 : State Unit} {R : Set ObjRef} {rb : ObjRef}
     {t : ApiObjectType} {us n : Nat} {dev : Bool} (h : RetKh bitsApi σ σ1 R rb t us n dev) (hT : khT σ2 = khT σ1) :
@@ -68,30 +85,33 @@ theorem RetKh.ofKhT {bitsApi : ApiObjectType → Nat → Nat} {σ σ1 σ2 : Stat
 
 /-- **FL4's retype hook keeps every object's type** (mmuAD gen 42b29): each outcome of `fl4InvokeUntypedV` comes
 from one of the ported `invoke_untyped` (`invokeUntypedWith fl4ObjBitsApi`) with the same result and the same
-object types (the hook `setVcpu` writes VCPUs over objects of the VCPU type, `kt_setObject`). -/
+object types (the hook `setVcpu` writes VCPUs over objects of the VCPU type, `kt_setObject`); mmuAD gen 42b30: and the
+same CDT and original bits (`ck_setObject`). -/
 theorem invokeUntypedV_split (sl : CslotPtr) (rs : Bool) (pb rb : ObjRef) (t : ApiObjectType) (us : Nat)
     (slots : List CslotPtr) (dev : Bool) (σ : State Unit) :
     NAll (fl4InvokeUntypedV (Z := Unit) (.retype sl rs pb rb t us slots dev)).run σ (fun y =>
       ∃ z ∈ ((invokeUntypedWith (Z := Unit) fl4ObjBitsApi (.retype sl rs pb rb t us slots dev)).run σ).1,
-        z.1 = y.1 ∧ khT y.2 = khT z.2) := by
+        z.1 = y.1 ∧ khT y.2 = khT z.2 ∧ y.2.cdt = z.2.cdt ∧ y.2.isOriginalCap = z.2.isOriginalCap) := by
   unfold fl4InvokeUntypedV
   apply nallE_bind
   intro x hx
   rcases x with ⟨e | u, σf⟩
-  · exact ⟨_, hx, rfl, rfl⟩
+  · exact ⟨_, hx, rfl, rfl, rfl, rfl⟩
   · dsimp only
     by_cases ht : t = .archObject .vcpuObj
     · subst ht
       simp only [NonDet.when, if_pos rfl]
       apply nall_liftE
       intro y hy
+      have hc := dk_mapMx (fun v => ck_setObject v (.archObj (.vcpu (initVcpu virtKind)))) _ σf y hy
       exact ⟨_, hx, congrArg Except.ok (Subsingleton.elim _ _),
-        dk_mapMx (fun v => kt_setObject v (.archObj (.vcpu (initVcpu virtKind)))) _ σf y hy⟩
+        dk_mapMx (fun v => kt_setObject v (.archObj (.vcpu (initVcpu virtKind)))) _ σf y hy,
+        congrArg Prod.fst hc, congrArg Prod.snd hc⟩
     · simp only [NonDet.when, ht, ↓reduceIte]
       apply nall_liftE
       intro y hy
       rcases Set.mem_singleton_iff.1 hy with rfl
-      exact ⟨_, hx, congrArg Except.ok (Subsingleton.elim _ _), rfl⟩
+      exact ⟨_, hx, congrArg Except.ok (Subsingleton.elim _ _), rfl, rfl, rfl⟩
 
 end SpecKeep
 
@@ -291,7 +311,7 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
       rcases he with ⟨-, h⟩ | ⟨h, -⟩
       · rw [hy01, h]
       · rw [hok] at h; cases h
-    obtain ⟨z0, hz0, hz01, hzT⟩ := invokeUntypedV_split sl rs pb rb t us slots dev σ1 y0 hy0
+    obtain ⟨z0, hz0, hz01, hzT, -⟩ := invokeUntypedV_split sl rs pb rb t us slots dev σ1 y0 hy0
     obtain ⟨-, hkh0⟩ := invokeUntyped_kheap Fl4Spec.fl4ObjBitsApi sl rs pb rb t us slots dev σ1 hg z0 hz0
     have hkh := RetKh.ofKhT hkh0 hzT
     rw [hz01] at hkh
