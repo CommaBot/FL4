@@ -928,63 +928,63 @@ def fl4_abi.consts.bootinfo_header.PADDING : Std.U64 := 0#u64
 def fl4_abi.consts.bootinfo_header.X86_EXTRA_UNTYPEDS : Std.U64 := 10#u64
 
 /-- [fl4_abi::label::UntypedRetype]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 7:4-7:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 7:4-7:32
     Name pattern: [fl4_abi::label::UntypedRetype]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::UntypedRetype"]
 def fl4_abi.label.UntypedRetype : Std.U64 := 1#u64
 
 /-- [fl4_abi::label::TCBReadRegisters]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 8:4-8:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 8:4-8:35
     Name pattern: [fl4_abi::label::TCBReadRegisters]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBReadRegisters"]
 def fl4_abi.label.TCBReadRegisters : Std.U64 := 2#u64
 
 /-- [fl4_abi::label::TCBWriteRegisters]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 9:4-9:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 9:4-9:36
     Name pattern: [fl4_abi::label::TCBWriteRegisters]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBWriteRegisters"]
 def fl4_abi.label.TCBWriteRegisters : Std.U64 := 3#u64
 
 /-- [fl4_abi::label::TCBCopyRegisters]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 10:4-10:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 10:4-10:35
     Name pattern: [fl4_abi::label::TCBCopyRegisters]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBCopyRegisters"]
 def fl4_abi.label.TCBCopyRegisters : Std.U64 := 4#u64
 
 /-- [fl4_abi::label::TCBConfigure]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 11:4-11:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 11:4-11:31
     Name pattern: [fl4_abi::label::TCBConfigure]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBConfigure"]
 def fl4_abi.label.TCBConfigure : Std.U64 := 5#u64
 
 /-- [fl4_abi::label::TCBSetPriority]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 12:4-12:33
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 12:4-12:33
     Name pattern: [fl4_abi::label::TCBSetPriority]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetPriority"]
 def fl4_abi.label.TCBSetPriority : Std.U64 := 6#u64
 
 /-- [fl4_abi::label::TCBSetMCPriority]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 13:4-13:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 13:4-13:35
     Name pattern: [fl4_abi::label::TCBSetMCPriority]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetMCPriority"]
 def fl4_abi.label.TCBSetMCPriority : Std.U64 := 7#u64
 
 /-- [fl4_abi::label::TCBSetSchedParams]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 14:4-14:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 14:4-14:36
     Name pattern: [fl4_abi::label::TCBSetSchedParams]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetSchedParams"]
 def fl4_abi.label.TCBSetSchedParams : Std.U64 := 8#u64
 
 /-- [fl4_abi::label::TCBSetTimeoutEndpoint]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 15:4-15:40
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 15:4-15:40
     Name pattern: [fl4_abi::label::TCBSetTimeoutEndpoint]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -992,42 +992,42 @@ def fl4_abi.label.TCBSetSchedParams : Std.U64 := 8#u64
 def fl4_abi.label.TCBSetTimeoutEndpoint : Std.U64 := 9#u64
 
 /-- [fl4_abi::label::TCBSetIPCBuffer]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 16:4-16:34
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 16:4-16:34
     Name pattern: [fl4_abi::label::TCBSetIPCBuffer]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetIPCBuffer"]
 def fl4_abi.label.TCBSetIPCBuffer : Std.U64 := 10#u64
 
 /-- [fl4_abi::label::TCBSetSpace]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 17:4-17:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 17:4-17:30
     Name pattern: [fl4_abi::label::TCBSetSpace]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetSpace"]
 def fl4_abi.label.TCBSetSpace : Std.U64 := 11#u64
 
 /-- [fl4_abi::label::TCBSuspend]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 18:4-18:29
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 18:4-18:29
     Name pattern: [fl4_abi::label::TCBSuspend]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSuspend"]
 def fl4_abi.label.TCBSuspend : Std.U64 := 12#u64
 
 /-- [fl4_abi::label::TCBResume]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 19:4-19:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 19:4-19:28
     Name pattern: [fl4_abi::label::TCBResume]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBResume"]
 def fl4_abi.label.TCBResume : Std.U64 := 13#u64
 
 /-- [fl4_abi::label::TCBBindNotification]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 20:4-20:38
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 20:4-20:38
     Name pattern: [fl4_abi::label::TCBBindNotification]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBBindNotification"]
 def fl4_abi.label.TCBBindNotification : Std.U64 := 14#u64
 
 /-- [fl4_abi::label::TCBUnbindNotification]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 21:4-21:40
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 21:4-21:40
     Name pattern: [fl4_abi::label::TCBUnbindNotification]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1035,56 +1035,56 @@ def fl4_abi.label.TCBBindNotification : Std.U64 := 14#u64
 def fl4_abi.label.TCBUnbindNotification : Std.U64 := 15#u64
 
 /-- [fl4_abi::label::TCBSetTLSBase]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 22:4-22:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 22:4-22:32
     Name pattern: [fl4_abi::label::TCBSetTLSBase]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetTLSBase"]
 def fl4_abi.label.TCBSetTLSBase : Std.U64 := 16#u64
 
 /-- [fl4_abi::label::TCBSetFlags]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 23:4-23:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 23:4-23:30
     Name pattern: [fl4_abi::label::TCBSetFlags]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetFlags"]
 def fl4_abi.label.TCBSetFlags : Std.U64 := 17#u64
 
 /-- [fl4_abi::label::TCBReadFPU]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 24:4-24:29
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 24:4-24:29
     Name pattern: [fl4_abi::label::TCBReadFPU]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBReadFPU"]
 def fl4_abi.label.TCBReadFPU : Std.U64 := 18#u64
 
 /-- [fl4_abi::label::TCBWriteFPU]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 25:4-25:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 25:4-25:30
     Name pattern: [fl4_abi::label::TCBWriteFPU]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBWriteFPU"]
 def fl4_abi.label.TCBWriteFPU : Std.U64 := 19#u64
 
 /-- [fl4_abi::label::TCBSetTimer]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 26:4-26:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 26:4-26:30
     Name pattern: [fl4_abi::label::TCBSetTimer]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetTimer"]
 def fl4_abi.label.TCBSetTimer : Std.U64 := 20#u64
 
 /-- [fl4_abi::label::CNodeRevoke]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 27:4-27:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 27:4-27:30
     Name pattern: [fl4_abi::label::CNodeRevoke]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeRevoke"]
 def fl4_abi.label.CNodeRevoke : Std.U64 := 21#u64
 
 /-- [fl4_abi::label::CNodeDelete]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 28:4-28:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 28:4-28:30
     Name pattern: [fl4_abi::label::CNodeDelete]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeDelete"]
 def fl4_abi.label.CNodeDelete : Std.U64 := 22#u64
 
 /-- [fl4_abi::label::CNodeCancelBadgedSends]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 29:4-29:41
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 29:4-29:41
     Name pattern: [fl4_abi::label::CNodeCancelBadgedSends]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1092,77 +1092,77 @@ def fl4_abi.label.CNodeDelete : Std.U64 := 22#u64
 def fl4_abi.label.CNodeCancelBadgedSends : Std.U64 := 23#u64
 
 /-- [fl4_abi::label::CNodeCopy]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 30:4-30:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 30:4-30:28
     Name pattern: [fl4_abi::label::CNodeCopy]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeCopy"]
 def fl4_abi.label.CNodeCopy : Std.U64 := 24#u64
 
 /-- [fl4_abi::label::CNodeMint]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 31:4-31:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 31:4-31:28
     Name pattern: [fl4_abi::label::CNodeMint]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeMint"]
 def fl4_abi.label.CNodeMint : Std.U64 := 25#u64
 
 /-- [fl4_abi::label::CNodeMove]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 32:4-32:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 32:4-32:28
     Name pattern: [fl4_abi::label::CNodeMove]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeMove"]
 def fl4_abi.label.CNodeMove : Std.U64 := 26#u64
 
 /-- [fl4_abi::label::CNodeMutate]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 33:4-33:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 33:4-33:30
     Name pattern: [fl4_abi::label::CNodeMutate]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeMutate"]
 def fl4_abi.label.CNodeMutate : Std.U64 := 27#u64
 
 /-- [fl4_abi::label::CNodeRotate]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 34:4-34:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 34:4-34:30
     Name pattern: [fl4_abi::label::CNodeRotate]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::CNodeRotate"]
 def fl4_abi.label.CNodeRotate : Std.U64 := 28#u64
 
 /-- [fl4_abi::label::IRQIssueIRQHandler]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 35:4-35:37
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 35:4-35:37
     Name pattern: [fl4_abi::label::IRQIssueIRQHandler]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::IRQIssueIRQHandler"]
 def fl4_abi.label.IRQIssueIRQHandler : Std.U64 := 29#u64
 
 /-- [fl4_abi::label::IRQAckIRQ]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 36:4-36:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 36:4-36:28
     Name pattern: [fl4_abi::label::IRQAckIRQ]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::IRQAckIRQ"]
 def fl4_abi.label.IRQAckIRQ : Std.U64 := 30#u64
 
 /-- [fl4_abi::label::IRQSetIRQHandler]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 37:4-37:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 37:4-37:35
     Name pattern: [fl4_abi::label::IRQSetIRQHandler]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::IRQSetIRQHandler"]
 def fl4_abi.label.IRQSetIRQHandler : Std.U64 := 31#u64
 
 /-- [fl4_abi::label::IRQClearIRQHandler]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 38:4-38:37
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 38:4-38:37
     Name pattern: [fl4_abi::label::IRQClearIRQHandler]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::IRQClearIRQHandler"]
 def fl4_abi.label.IRQClearIRQHandler : Std.U64 := 32#u64
 
 /-- [fl4_abi::label::DomainSetSet]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 39:4-39:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 39:4-39:31
     Name pattern: [fl4_abi::label::DomainSetSet]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::DomainSetSet"]
 def fl4_abi.label.DomainSetSet : Std.U64 := 33#u64
 
 /-- [fl4_abi::label::DomainScheduleConfigure]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 40:4-40:42
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 40:4-40:42
     Name pattern: [fl4_abi::label::DomainScheduleConfigure]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1170,7 +1170,7 @@ def fl4_abi.label.DomainSetSet : Std.U64 := 33#u64
 def fl4_abi.label.DomainScheduleConfigure : Std.U64 := 34#u64
 
 /-- [fl4_abi::label::DomainScheduleSetStart]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 41:4-41:41
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 41:4-41:41
     Name pattern: [fl4_abi::label::DomainScheduleSetStart]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1178,7 +1178,7 @@ def fl4_abi.label.DomainScheduleConfigure : Std.U64 := 34#u64
 def fl4_abi.label.DomainScheduleSetStart : Std.U64 := 35#u64
 
 /-- [fl4_abi::label::SchedControlConfigureFlags]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 42:4-42:45
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 42:4-42:45
     Name pattern: [fl4_abi::label::SchedControlConfigureFlags]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1186,21 +1186,21 @@ def fl4_abi.label.DomainScheduleSetStart : Std.U64 := 35#u64
 def fl4_abi.label.SchedControlConfigureFlags : Std.U64 := 36#u64
 
 /-- [fl4_abi::label::SchedContextBind]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 43:4-43:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 43:4-43:35
     Name pattern: [fl4_abi::label::SchedContextBind]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::SchedContextBind"]
 def fl4_abi.label.SchedContextBind : Std.U64 := 37#u64
 
 /-- [fl4_abi::label::SchedContextUnbind]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 44:4-44:37
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 44:4-44:37
     Name pattern: [fl4_abi::label::SchedContextUnbind]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::SchedContextUnbind"]
 def fl4_abi.label.SchedContextUnbind : Std.U64 := 38#u64
 
 /-- [fl4_abi::label::SchedContextUnbindObject]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 45:4-45:43
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 45:4-45:43
     Name pattern: [fl4_abi::label::SchedContextUnbindObject]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1208,28 +1208,28 @@ def fl4_abi.label.SchedContextUnbind : Std.U64 := 38#u64
 def fl4_abi.label.SchedContextUnbindObject : Std.U64 := 39#u64
 
 /-- [fl4_abi::label::SchedContextConsumed]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 46:4-46:39
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 46:4-46:39
     Name pattern: [fl4_abi::label::SchedContextConsumed]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::SchedContextConsumed"]
 def fl4_abi.label.SchedContextConsumed : Std.U64 := 40#u64
 
 /-- [fl4_abi::label::SchedContextYieldTo]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 47:4-47:38
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 47:4-47:38
     Name pattern: [fl4_abi::label::SchedContextYieldTo]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::SchedContextYieldTo"]
 def fl4_abi.label.SchedContextYieldTo : Std.U64 := 41#u64
 
 /-- [fl4_abi::label::ARMVSpaceClean_Data]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 48:4-48:38
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 48:4-48:38
     Name pattern: [fl4_abi::label::ARMVSpaceClean_Data]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVSpaceClean_Data"]
 def fl4_abi.label.ARMVSpaceClean_Data : Std.U64 := 42#u64
 
 /-- [fl4_abi::label::ARMVSpaceInvalidate_Data]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 49:4-49:43
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 49:4-49:43
     Name pattern: [fl4_abi::label::ARMVSpaceInvalidate_Data]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1237,7 +1237,7 @@ def fl4_abi.label.ARMVSpaceClean_Data : Std.U64 := 42#u64
 def fl4_abi.label.ARMVSpaceInvalidate_Data : Std.U64 := 43#u64
 
 /-- [fl4_abi::label::ARMVSpaceCleanInvalidate_Data]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 50:4-50:48
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 50:4-50:48
     Name pattern: [fl4_abi::label::ARMVSpaceCleanInvalidate_Data]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1245,7 +1245,7 @@ def fl4_abi.label.ARMVSpaceInvalidate_Data : Std.U64 := 43#u64
 def fl4_abi.label.ARMVSpaceCleanInvalidate_Data : Std.U64 := 44#u64
 
 /-- [fl4_abi::label::ARMVSpaceUnify_Instruction]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 51:4-51:45
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 51:4-51:45
     Name pattern: [fl4_abi::label::ARMVSpaceUnify_Instruction]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1253,42 +1253,42 @@ def fl4_abi.label.ARMVSpaceCleanInvalidate_Data : Std.U64 := 44#u64
 def fl4_abi.label.ARMVSpaceUnify_Instruction : Std.U64 := 45#u64
 
 /-- [fl4_abi::label::ARMPageTableMap]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 53:4-53:34
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 53:4-53:34
     Name pattern: [fl4_abi::label::ARMPageTableMap]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMPageTableMap"]
 def fl4_abi.label.ARMPageTableMap : Std.U64 := 47#u64
 
 /-- [fl4_abi::label::ARMPageTableUnmap]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 54:4-54:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 54:4-54:36
     Name pattern: [fl4_abi::label::ARMPageTableUnmap]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMPageTableUnmap"]
 def fl4_abi.label.ARMPageTableUnmap : Std.U64 := 48#u64
 
 /-- [fl4_abi::label::ARMPageMap]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 55:4-55:29
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 55:4-55:29
     Name pattern: [fl4_abi::label::ARMPageMap]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMPageMap"]
 def fl4_abi.label.ARMPageMap : Std.U64 := 49#u64
 
 /-- [fl4_abi::label::ARMPageUnmap]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 56:4-56:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 56:4-56:31
     Name pattern: [fl4_abi::label::ARMPageUnmap]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMPageUnmap"]
 def fl4_abi.label.ARMPageUnmap : Std.U64 := 50#u64
 
 /-- [fl4_abi::label::ARMPageClean_Data]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 57:4-57:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 57:4-57:36
     Name pattern: [fl4_abi::label::ARMPageClean_Data]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMPageClean_Data"]
 def fl4_abi.label.ARMPageClean_Data : Std.U64 := 51#u64
 
 /-- [fl4_abi::label::ARMPageInvalidate_Data]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 58:4-58:41
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 58:4-58:41
     Name pattern: [fl4_abi::label::ARMPageInvalidate_Data]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1296,7 +1296,7 @@ def fl4_abi.label.ARMPageClean_Data : Std.U64 := 51#u64
 def fl4_abi.label.ARMPageInvalidate_Data : Std.U64 := 52#u64
 
 /-- [fl4_abi::label::ARMPageCleanInvalidate_Data]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 59:4-59:46
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 59:4-59:46
     Name pattern: [fl4_abi::label::ARMPageCleanInvalidate_Data]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1304,7 +1304,7 @@ def fl4_abi.label.ARMPageInvalidate_Data : Std.U64 := 52#u64
 def fl4_abi.label.ARMPageCleanInvalidate_Data : Std.U64 := 53#u64
 
 /-- [fl4_abi::label::ARMPageUnify_Instruction]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 60:4-60:43
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 60:4-60:43
     Name pattern: [fl4_abi::label::ARMPageUnify_Instruction]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1312,7 +1312,7 @@ def fl4_abi.label.ARMPageCleanInvalidate_Data : Std.U64 := 53#u64
 def fl4_abi.label.ARMPageUnify_Instruction : Std.U64 := 54#u64
 
 /-- [fl4_abi::label::ARMPageDeriveSubframe]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 61:4-61:40
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 61:4-61:40
     Name pattern: [fl4_abi::label::ARMPageDeriveSubframe]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1320,7 +1320,7 @@ def fl4_abi.label.ARMPageUnify_Instruction : Std.U64 := 54#u64
 def fl4_abi.label.ARMPageDeriveSubframe : Std.U64 := 55#u64
 
 /-- [fl4_abi::label::ARMPageTestAndClearAccessed]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 62:4-62:46
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 62:4-62:46
     Name pattern: [fl4_abi::label::ARMPageTestAndClearAccessed]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1328,14 +1328,14 @@ def fl4_abi.label.ARMPageDeriveSubframe : Std.U64 := 55#u64
 def fl4_abi.label.ARMPageTestAndClearAccessed : Std.U64 := 56#u64
 
 /-- [fl4_abi::label::ARMPageGetAddress]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 63:4-63:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 63:4-63:36
     Name pattern: [fl4_abi::label::ARMPageGetAddress]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMPageGetAddress"]
 def fl4_abi.label.ARMPageGetAddress : Std.U64 := 57#u64
 
 /-- [fl4_abi::label::ARMASIDControlMakePool]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 64:4-64:41
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 64:4-64:41
     Name pattern: [fl4_abi::label::ARMASIDControlMakePool]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1343,49 +1343,49 @@ def fl4_abi.label.ARMPageGetAddress : Std.U64 := 57#u64
 def fl4_abi.label.ARMASIDControlMakePool : Std.U64 := 58#u64
 
 /-- [fl4_abi::label::ARMASIDPoolAssign]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 65:4-65:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 65:4-65:36
     Name pattern: [fl4_abi::label::ARMASIDPoolAssign]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMASIDPoolAssign"]
 def fl4_abi.label.ARMASIDPoolAssign : Std.U64 := 59#u64
 
 /-- [fl4_abi::label::ARMVCPUSetTCB]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 66:4-66:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 66:4-66:32
     Name pattern: [fl4_abi::label::ARMVCPUSetTCB]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUSetTCB"]
 def fl4_abi.label.ARMVCPUSetTCB : Std.U64 := 60#u64
 
 /-- [fl4_abi::label::ARMVCPUInjectIRQ]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 67:4-67:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 67:4-67:35
     Name pattern: [fl4_abi::label::ARMVCPUInjectIRQ]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUInjectIRQ"]
 def fl4_abi.label.ARMVCPUInjectIRQ : Std.U64 := 61#u64
 
 /-- [fl4_abi::label::ARMVCPUReadReg]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 68:4-68:33
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 68:4-68:33
     Name pattern: [fl4_abi::label::ARMVCPUReadReg]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUReadReg"]
 def fl4_abi.label.ARMVCPUReadReg : Std.U64 := 62#u64
 
 /-- [fl4_abi::label::ARMVCPUWriteReg]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 69:4-69:34
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 69:4-69:34
     Name pattern: [fl4_abi::label::ARMVCPUWriteReg]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUWriteReg"]
 def fl4_abi.label.ARMVCPUWriteReg : Std.U64 := 63#u64
 
 /-- [fl4_abi::label::ARMVCPUAckVPPI]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 70:4-70:33
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 70:4-70:33
     Name pattern: [fl4_abi::label::ARMVCPUAckVPPI]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUAckVPPI"]
 def fl4_abi.label.ARMVCPUAckVPPI : Std.U64 := 64#u64
 
 /-- [fl4_abi::label::ARMIRQIssueIRQHandlerTrigger]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 71:4-71:47
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 71:4-71:47
     Name pattern: [fl4_abi::label::ARMIRQIssueIRQHandlerTrigger]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1393,7 +1393,7 @@ def fl4_abi.label.ARMVCPUAckVPPI : Std.U64 := 64#u64
 def fl4_abi.label.ARMIRQIssueIRQHandlerTrigger : Std.U64 := 65#u64
 
 /-- [fl4_abi::label::ARMIRQIssueIRQHandlerTriggerCore]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 72:4-72:51
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 72:4-72:51
     Name pattern: [fl4_abi::label::ARMIRQIssueIRQHandlerTriggerCore]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1401,35 +1401,35 @@ def fl4_abi.label.ARMIRQIssueIRQHandlerTrigger : Std.U64 := 65#u64
 def fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore : Std.U64 := 66#u64
 
 /-- [fl4_abi::label::ARMVCPUReadState]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 73:4-73:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 73:4-73:35
     Name pattern: [fl4_abi::label::ARMVCPUReadState]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUReadState"]
 def fl4_abi.label.ARMVCPUReadState : Std.U64 := 67#u64
 
 /-- [fl4_abi::label::ARMVCPUWriteState]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 74:4-74:36
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 74:4-74:36
     Name pattern: [fl4_abi::label::ARMVCPUWriteState]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPUWriteState"]
 def fl4_abi.label.ARMVCPUWriteState : Std.U64 := 68#u64
 
 /-- [fl4_abi::label::ARMVCPURun]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 75:4-75:29
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 75:4-75:29
     Name pattern: [fl4_abi::label::ARMVCPURun]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::ARMVCPURun"]
 def fl4_abi.label.ARMVCPURun : Std.U64 := 69#u64
 
 /-- [fl4_abi::label::UntypedRetypeShared]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 76:4-76:38
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 76:4-76:38
     Name pattern: [fl4_abi::label::UntypedRetypeShared]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::UntypedRetypeShared"]
 def fl4_abi.label.UntypedRetypeShared : Std.U64 := 70#u64
 
 /-- [fl4_abi::label::ARMIRQIssueIRQHandlerMSI]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 77:4-77:43
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 77:4-77:43
     Name pattern: [fl4_abi::label::ARMIRQIssueIRQHandlerMSI]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1437,42 +1437,42 @@ def fl4_abi.label.UntypedRetypeShared : Std.U64 := 70#u64
 def fl4_abi.label.ARMIRQIssueIRQHandlerMSI : Std.U64 := 71#u64
 
 /-- [fl4_abi::label::TCBSetPACKeys]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 78:4-78:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 78:4-78:32
     Name pattern: [fl4_abi::label::TCBSetPACKeys]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetPACKeys"]
 def fl4_abi.label.TCBSetPACKeys : Std.U64 := 72#u64
 
 /-- [fl4_abi::label::TCBSetHighVSpace]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 79:4-79:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 79:4-79:35
     Name pattern: [fl4_abi::label::TCBSetHighVSpace]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetHighVSpace"]
 def fl4_abi.label.TCBSetHighVSpace : Std.U64 := 73#u64
 
 /-- [fl4_abi::label::TCBSetBreakpoint]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 80:4-80:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 80:4-80:35
     Name pattern: [fl4_abi::label::TCBSetBreakpoint]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetBreakpoint"]
 def fl4_abi.label.TCBSetBreakpoint : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::TCBGetBreakpoint]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 81:4-81:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 81:4-81:35
     Name pattern: [fl4_abi::label::TCBGetBreakpoint]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBGetBreakpoint"]
 def fl4_abi.label.TCBGetBreakpoint : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::TCBUnsetBreakpoint]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 82:4-82:37
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 82:4-82:37
     Name pattern: [fl4_abi::label::TCBUnsetBreakpoint]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBUnsetBreakpoint"]
 def fl4_abi.label.TCBUnsetBreakpoint : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::TCBConfigureSingleStepping]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 83:4-83:45
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 83:4-83:45
     Name pattern: [fl4_abi::label::TCBConfigureSingleStepping]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1480,7 +1480,7 @@ def fl4_abi.label.TCBUnsetBreakpoint : Std.U64 := core.num.U64.MAX
 def fl4_abi.label.TCBConfigureSingleStepping : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86TdxControlGetReport]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 86:4-86:41
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 86:4-86:41
     Name pattern: [fl4_abi::label::X86TdxControlGetReport]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1488,7 +1488,7 @@ def fl4_abi.label.TCBConfigureSingleStepping : Std.U64 := core.num.U64.MAX
 def fl4_abi.label.X86TdxControlGetReport : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86TdxControlExtendRTMR]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 87:4-87:42
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 87:4-87:42
     Name pattern: [fl4_abi::label::X86TdxControlExtendRTMR]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1496,7 +1496,7 @@ def fl4_abi.label.X86TdxControlGetReport : Std.U64 := core.num.U64.MAX
 def fl4_abi.label.X86TdxControlExtendRTMR : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86TdxControlGetQuote]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 88:4-88:40
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 88:4-88:40
     Name pattern: [fl4_abi::label::X86TdxControlGetQuote]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1504,14 +1504,14 @@ def fl4_abi.label.X86TdxControlExtendRTMR : Std.U64 := core.num.U64.MAX
 def fl4_abi.label.X86TdxControlGetQuote : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::TCBSetEPTRoot]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 109:4-109:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 109:4-109:32
     Name pattern: [fl4_abi::label::TCBSetEPTRoot]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::TCBSetEPTRoot"]
 def fl4_abi.label.TCBSetEPTRoot : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortControlIssue]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 121:4-121:40
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 121:4-121:40
     Name pattern: [fl4_abi::label::X86IOPortControlIssue]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1519,133 +1519,133 @@ def fl4_abi.label.TCBSetEPTRoot : Std.U64 := core.num.U64.MAX
 def fl4_abi.label.X86IOPortControlIssue : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortIn8]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 122:4-122:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 122:4-122:31
     Name pattern: [fl4_abi::label::X86IOPortIn8]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::X86IOPortIn8"]
 def fl4_abi.label.X86IOPortIn8 : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortIn16]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 123:4-123:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 123:4-123:32
     Name pattern: [fl4_abi::label::X86IOPortIn16]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::X86IOPortIn16"]
 def fl4_abi.label.X86IOPortIn16 : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortIn32]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 124:4-124:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 124:4-124:32
     Name pattern: [fl4_abi::label::X86IOPortIn32]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::X86IOPortIn32"]
 def fl4_abi.label.X86IOPortIn32 : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortOut8]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 125:4-125:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 125:4-125:32
     Name pattern: [fl4_abi::label::X86IOPortOut8]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::X86IOPortOut8"]
 def fl4_abi.label.X86IOPortOut8 : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortOut16]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 126:4-126:33
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 126:4-126:33
     Name pattern: [fl4_abi::label::X86IOPortOut16]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::X86IOPortOut16"]
 def fl4_abi.label.X86IOPortOut16 : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::label::X86IOPortOut32]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 127:4-127:33
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 127:4-127:33
     Name pattern: [fl4_abi::label::X86IOPortOut32]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::label::X86IOPortOut32"]
 def fl4_abi.label.X86IOPortOut32 : Std.U64 := core.num.U64.MAX
 
 /-- [fl4_abi::syscall::SysCall]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 140:4-140:26
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 140:4-140:26
     Name pattern: [fl4_abi::syscall::SysCall]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysCall"]
 def fl4_abi.syscall.SysCall : Std.I64 := (-1)#i64
 
 /-- [fl4_abi::syscall::SysReplyRecv]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 141:4-141:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 141:4-141:31
     Name pattern: [fl4_abi::syscall::SysReplyRecv]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysReplyRecv"]
 def fl4_abi.syscall.SysReplyRecv : Std.I64 := (-2)#i64
 
 /-- [fl4_abi::syscall::SysNBSendRecv]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 142:4-142:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 142:4-142:32
     Name pattern: [fl4_abi::syscall::SysNBSendRecv]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysNBSendRecv"]
 def fl4_abi.syscall.SysNBSendRecv : Std.I64 := (-3)#i64
 
 /-- [fl4_abi::syscall::SysNBSendWait]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 143:4-143:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 143:4-143:32
     Name pattern: [fl4_abi::syscall::SysNBSendWait]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysNBSendWait"]
 def fl4_abi.syscall.SysNBSendWait : Std.I64 := (-4)#i64
 
 /-- [fl4_abi::syscall::SysSend]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 144:4-144:26
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 144:4-144:26
     Name pattern: [fl4_abi::syscall::SysSend]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysSend"]
 def fl4_abi.syscall.SysSend : Std.I64 := (-5)#i64
 
 /-- [fl4_abi::syscall::SysNBSend]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 145:4-145:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 145:4-145:28
     Name pattern: [fl4_abi::syscall::SysNBSend]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysNBSend"]
 def fl4_abi.syscall.SysNBSend : Std.I64 := (-6)#i64
 
 /-- [fl4_abi::syscall::SysRecv]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 146:4-146:26
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 146:4-146:26
     Name pattern: [fl4_abi::syscall::SysRecv]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysRecv"]
 def fl4_abi.syscall.SysRecv : Std.I64 := (-7)#i64
 
 /-- [fl4_abi::syscall::SysNBRecv]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 147:4-147:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 147:4-147:28
     Name pattern: [fl4_abi::syscall::SysNBRecv]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysNBRecv"]
 def fl4_abi.syscall.SysNBRecv : Std.I64 := (-8)#i64
 
 /-- [fl4_abi::syscall::SysWait]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 148:4-148:26
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 148:4-148:26
     Name pattern: [fl4_abi::syscall::SysWait]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysWait"]
 def fl4_abi.syscall.SysWait : Std.I64 := (-9)#i64
 
 /-- [fl4_abi::syscall::SysNBWait]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 149:4-149:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 149:4-149:28
     Name pattern: [fl4_abi::syscall::SysNBWait]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysNBWait"]
 def fl4_abi.syscall.SysNBWait : Std.I64 := (-10)#i64
 
 /-- [fl4_abi::syscall::SysYield]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 150:4-150:27
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 150:4-150:27
     Name pattern: [fl4_abi::syscall::SysYield]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysYield"]
 def fl4_abi.syscall.SysYield : Std.I64 := (-11)#i64
 
 /-- [fl4_abi::syscall::SysDebugPutChar]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 151:4-151:34
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 151:4-151:34
     Name pattern: [fl4_abi::syscall::SysDebugPutChar]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysDebugPutChar"]
 def fl4_abi.syscall.SysDebugPutChar : Std.I64 := (-12)#i64
 
 /-- [fl4_abi::syscall::SysDebugDumpScheduler]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 152:4-152:40
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 152:4-152:40
     Name pattern: [fl4_abi::syscall::SysDebugDumpScheduler]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1653,14 +1653,14 @@ def fl4_abi.syscall.SysDebugPutChar : Std.I64 := (-12)#i64
 def fl4_abi.syscall.SysDebugDumpScheduler : Std.I64 := (-13)#i64
 
 /-- [fl4_abi::syscall::SysDebugHalt]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 153:4-153:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 153:4-153:31
     Name pattern: [fl4_abi::syscall::SysDebugHalt]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysDebugHalt"]
 def fl4_abi.syscall.SysDebugHalt : Std.I64 := (-14)#i64
 
 /-- [fl4_abi::syscall::SysDebugCapIdentify]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 154:4-154:38
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 154:4-154:38
     Name pattern: [fl4_abi::syscall::SysDebugCapIdentify]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1668,28 +1668,28 @@ def fl4_abi.syscall.SysDebugHalt : Std.I64 := (-14)#i64
 def fl4_abi.syscall.SysDebugCapIdentify : Std.I64 := (-15)#i64
 
 /-- [fl4_abi::syscall::SysDebugSnapshot]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 155:4-155:35
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 155:4-155:35
     Name pattern: [fl4_abi::syscall::SysDebugSnapshot]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysDebugSnapshot"]
 def fl4_abi.syscall.SysDebugSnapshot : Std.I64 := (-16)#i64
 
 /-- [fl4_abi::syscall::SysDebugNameThread]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 156:4-156:37
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 156:4-156:37
     Name pattern: [fl4_abi::syscall::SysDebugNameThread]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysDebugNameThread"]
 def fl4_abi.syscall.SysDebugNameThread : Std.I64 := (-17)#i64
 
 /-- [fl4_abi::syscall::SysDebugSendIPI]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 157:4-157:34
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 157:4-157:34
     Name pattern: [fl4_abi::syscall::SysDebugSendIPI]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysDebugSendIPI"]
 def fl4_abi.syscall.SysDebugSendIPI : Std.I64 := (-18)#i64
 
 /-- [fl4_abi::syscall::SysDebugGetThreadAffinity]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 158:4-158:44
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 158:4-158:44
     Name pattern: [fl4_abi::syscall::SysDebugGetThreadAffinity]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1697,49 +1697,49 @@ def fl4_abi.syscall.SysDebugSendIPI : Std.I64 := (-18)#i64
 def fl4_abi.syscall.SysDebugGetThreadAffinity : Std.I64 := (-19)#i64
 
 /-- [fl4_abi::syscall::SysSetTLSBase]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 159:4-159:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 159:4-159:32
     Name pattern: [fl4_abi::syscall::SysSetTLSBase]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysSetTLSBase"]
 def fl4_abi.syscall.SysSetTLSBase : Std.I64 := (-20)#i64
 
 /-- [fl4_abi::syscall::SysVMEnter]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 162:4-162:29
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 162:4-162:29
     Name pattern: [fl4_abi::syscall::SysVMEnter]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SysVMEnter"]
 def fl4_abi.syscall.SysVMEnter : Std.I64 := (-9223372036854775808)#i64
 
 /-- [fl4_abi::syscall::SYSCALL_MAX]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 164:4-164:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 164:4-164:30
     Name pattern: [fl4_abi::syscall::SYSCALL_MAX]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SYSCALL_MAX"]
 def fl4_abi.syscall.SYSCALL_MAX : Std.I64 := (-1)#i64
 
 /-- [fl4_abi::syscall::SYSCALL_MIN]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 165:4-165:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 165:4-165:30
     Name pattern: [fl4_abi::syscall::SYSCALL_MIN]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::syscall::SYSCALL_MIN"]
 def fl4_abi.syscall.SYSCALL_MIN : Std.I64 := (-11)#i64
 
 /-- [fl4_abi::config::DEBUG_BUILD]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 170:4-170:31
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 170:4-170:31
     Name pattern: [fl4_abi::config::DEBUG_BUILD]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::config::DEBUG_BUILD"]
 def fl4_abi.config.DEBUG_BUILD : Bool := true
 
 /-- [fl4_abi::config::PRINTING]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 171:4-171:28
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 171:4-171:28
     Name pattern: [fl4_abi::config::PRINTING]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::config::PRINTING"]
 def fl4_abi.config.PRINTING : Bool := true
 
 /-- [fl4_abi::config::KERNEL_INVOCATION_REPORT_ERROR_IPC]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 173:4-173:54
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 173:4-173:54
     Name pattern: [fl4_abi::config::KERNEL_INVOCATION_REPORT_ERROR_IPC]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1747,28 +1747,28 @@ def fl4_abi.config.PRINTING : Bool := true
 def fl4_abi.config.KERNEL_INVOCATION_REPORT_ERROR_IPC : Bool := true
 
 /-- [fl4_abi::config::ENABLE_SMP_SUPPORT]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 175:4-175:38
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 175:4-175:38
     Name pattern: [fl4_abi::config::ENABLE_SMP_SUPPORT]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::config::ENABLE_SMP_SUPPORT"]
 def fl4_abi.config.ENABLE_SMP_SUPPORT : Bool := true
 
 /-- [fl4_abi::config::SET_TLS_BASE_SELF]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 176:4-176:37
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 176:4-176:37
     Name pattern: [fl4_abi::config::SET_TLS_BASE_SELF]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::config::SET_TLS_BASE_SELF"]
 def fl4_abi.config.SET_TLS_BASE_SELF : Bool := true
 
 /-- [fl4_abi::config::NUM_DOMAINS]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 183:4-183:30
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 183:4-183:30
     Name pattern: [fl4_abi::config::NUM_DOMAINS]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::config::NUM_DOMAINS"]
 def fl4_abi.config.NUM_DOMAINS : Std.U64 := 1#u64
 
 /-- [fl4_abi::config::NUM_DOMAIN_SCHEDULES]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 184:4-184:39
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 184:4-184:39
     Name pattern: [fl4_abi::config::NUM_DOMAIN_SCHEDULES]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -1776,14 +1776,14 @@ def fl4_abi.config.NUM_DOMAINS : Std.U64 := 1#u64
 def fl4_abi.config.NUM_DOMAIN_SCHEDULES : Std.U64 := 2#u64
 
 /-- [fl4_abi::config::MAX_NUM_NODES]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 185:4-185:32
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 185:4-185:32
     Name pattern: [fl4_abi::config::MAX_NUM_NODES]
     Visibility: public -/
 @[global_simps, irreducible, rust_const "fl4_abi::config::MAX_NUM_NODES"]
 def fl4_abi.config.MAX_NUM_NODES : Std.U64 := 128#u64
 
 /-- [fl4_abi::config::ROOT_CNODE_SIZE_BITS]
-    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/63febe7cc7d2d2b1/out/generated.rs', lines 186:4-186:39
+    Source: 'target/aarch64-unknown-none-softfloat/debug/build/fl4-abi/f2b40c93192df8f8/out/generated.rs', lines 186:4-186:39
     Name pattern: [fl4_abi::config::ROOT_CNODE_SIZE_BITS]
     Visibility: public -/
 @[global_simps, irreducible, rust_const
@@ -40966,7 +40966,7 @@ def tcb.reply_words
   msg.set_msg_info machineStoreInst s1 t mi
 
 /-- [fl4_core::tcb::decode_set_flags]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 738:0-760:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 737:0-759:1 -/
 def tcb.decode_set_flags
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -41018,7 +41018,7 @@ def tcb.decode_set_flags
         ok (core.result.Result.Ok (), s3, a)
 
 /-- [fl4_core::tcb::decode_set_tls_base]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 725:0-736:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 724:0-735:1 -/
 def tcb.decode_set_tls_base
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (target : obj.Tcb)
   (c : tcb.Ctx) :
@@ -41041,7 +41041,7 @@ def tcb.decode_set_tls_base
     else ok (core.result.Result.Ok (), s2)
 
 /-- [fl4_core::tcb::decode_get_breakpoint]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 706:0-723:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 705:0-722:1 -/
 def tcb.decode_get_breakpoint
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (target : obj.Tcb)
   (c : tcb.Ctx) :
@@ -41085,7 +41085,7 @@ def tcb.decode_get_breakpoint
     ok (r1, s)
 
 /-- [fl4_core::tcb::decode_configure_single_stepping]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 691:0-704:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 690:0-703:1 -/
 def tcb.decode_configure_single_stepping
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -41127,7 +41127,7 @@ def tcb.decode_configure_single_stepping
     ok (core.result.Result.Ok (), s3, a1)
 
 /-- [fl4_core::tcb::bindable_ntfn]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 664:0-678:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 663:0-677:1 -/
 def tcb.bindable_ntfn
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (ns : obj.Slot) :
   Result (core.result.Result obj.Ntfn error.Exc)
@@ -41173,7 +41173,7 @@ def tcb.bindable_ntfn
   | capability.Cap.HighVSpace _ _ _ => error.illegal obj.Ntfn
 
 /-- [fl4_core::tcb::extra_with_length]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 500:0-505:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 499:0-504:1 -/
 def tcb.extra_with_length
   (c : tcb.Ctx) (i : Std.Usize) (min_length : Std.U64) :
   Result (core.result.Result obj.Slot error.Exc)
@@ -41187,7 +41187,7 @@ def tcb.extra_with_length
     else error.truncated obj.Slot
 
 /-- [fl4_core::tcb::decode_bind_notification]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 680:0-689:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 679:0-688:1 -/
 def tcb.decode_bind_notification
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (target : obj.Tcb)
   (c : tcb.Ctx) :
@@ -41572,7 +41572,7 @@ def tcb.thread_control_caps
         else ok (core.result.Result.Ok (), s, a)
 
 /-- [fl4_core::tcb::decode_set_timeout_endpoint]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 652:0-661:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 651:0-660:1 -/
 def tcb.decode_set_timeout_endpoint
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -41688,7 +41688,7 @@ def tcb.derive_roots
           residual
 
 /-- [fl4_core::tcb::decode_set_space]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 636:0-650:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 635:0-649:1 -/
 def tcb.decode_set_space
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -41778,7 +41778,7 @@ def tcb.derive_for_buffer
         (capability.Cap × obj.Slot) (core.convert.FromSame error.Exc) residual
 
 /-- [fl4_core::tcb::decode_set_ipc_buffer]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 627:0-634:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 626:0-633:1 -/
 def tcb.decode_set_ipc_buffer
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -41811,7 +41811,7 @@ def tcb.decode_set_ipc_buffer
     ok (r1, s, a)
 
 /-- [fl4_core::tcb::sched_params_sc]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 583:0-603:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 582:0-602:1 -/
 def tcb.sched_params_sc
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (target : obj.Tcb)
   (sc_slot : obj.Slot) :
@@ -41879,7 +41879,7 @@ def tcb.sched_params_sc
   | capability.Cap.HighVSpace _ _ _ => error.invalid_cap obj.Sc 2#u64
 
 /-- [fl4_core::tcb::thread_arg]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 492:0-497:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 491:0-496:1 -/
 def tcb.thread_arg
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (slot : obj.Slot)
   (pos : Std.U64) :
@@ -42026,7 +42026,7 @@ def tcb.check_prio
   else ok (core.result.Result.Ok ())
 
 /-- [fl4_core::tcb::decode_set_sched_params]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 605:0-625:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 604:0-624:1 -/
 def tcb.decode_set_sched_params
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -42125,7 +42125,7 @@ def tcb.decode_set_sched_params
     ok (r1, s, a)
 
 /-- [fl4_core::tcb::decode_set_priority]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 568:0-580:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 567:0-579:1 -/
 def tcb.decode_set_priority
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -42172,7 +42172,7 @@ def tcb.decode_set_priority
     ok (r1, s, a)
 
 /-- [fl4_core::tcb::decode_configure]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 554:0-566:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 553:0-565:1 -/
 def tcb.decode_configure
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -42400,7 +42400,7 @@ def tcb.copy_registers
       else ok (core.result.Result.Ok (), s3, a2)
 
 /-- [fl4_core::tcb::decode_copy_registers]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 541:0-552:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 540:0-551:1 -/
 def tcb.decode_copy_registers
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -42535,7 +42535,7 @@ def tcb.write_registers
   else ok (s5, a1)
 
 /-- [fl4_core::tcb::decode_write_registers]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 524:0-539:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 523:0-538:1 -/
 def tcb.decode_write_registers
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -43128,7 +43128,7 @@ def tcb.read_registers
     ok (s2, a1)
 
 /-- [fl4_core::tcb::decode_read_registers]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 507:0-522:1 -/
+    Source: 'crates/fl4-core/src/tcb.rs', lines 506:0-521:1 -/
 def tcb.decode_read_registers
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (target : obj.Tcb)
@@ -46753,7 +46753,7 @@ def tcb.fpu_transfer
          ok (r, s, a)
 
 /-- [fl4_core::tcb::decode]:
-    Source: 'crates/fl4-core/src/tcb.rs', lines 404:0-489:1
+    Source: 'crates/fl4-core/src/tcb.rs', lines 404:0-488:1
     Visibility: public -/
 def tcb.decode
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
@@ -46844,23 +46844,20 @@ def tcb.decode
                 let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                 match cf with
                 | core.ops.control_flow.ControlFlow.Continue val =>
-                  let s3 ← obj.Tcb.slot target layout.tcb.SLOT_EPT
-                  let (r1, s4, a2) ←
-                    cdt.delete machineStoreInst machineArchInst s1 a1 s3 true
+                  let s3 ← tcb.restart_caller machineStoreInst s1
+                  let s4 ← obj.Tcb.slot target layout.tcb.SLOT_EPT
+                  let (r1, s5, a2) ←
+                    cdt.delete machineStoreInst machineArchInst s3 a1 s4 true
                   let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
                   match cf1 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let s5 ← cdt.insert machineStoreInst s4 val s2 s3
-                    let ct ← sched.cur_thread machineStoreInst s5
-                    let s6 ←
-                      sched.set_thread_state machineStoreInst s5 ct
-                        sched.TS_RESTART
+                    let s6 ← cdt.insert machineStoreInst s5 val s2 s4
                     ok (core.result.Result.Ok (), s6, a2)
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r2 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         Unit (core.convert.FromSame error.Exc) residual
-                    ok (r2, s4, a2)
+                    ok (r2, s5, a2)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
