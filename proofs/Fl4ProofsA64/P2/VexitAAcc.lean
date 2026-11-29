@@ -11,9 +11,8 @@ at the `finish` (= `schedule`, `activate_thread`, `vcpu.check`) call:
 
 * generic guards: **`sched.schedule_tcb.guardC`** / **`sched.set_thread_state.guardC`** (a null SC: no
   `REFILL_MAX` read, via `sched.is_schedulable.guardC`), **`crunTail.guardA`** (`complete_run`'s tail:
-  `set_thread_state RUNNING`, `cur_thread`, `set_vm_root`, the last a hypothesis), **`sched.check_budget.guardS`**
-  (sufficient budget: `check_budget` reads `CUR_SC`, `CONSUMED`, the refill head; `is_cur_domain_expired` reads
-  nothing with one domain);
+  `set_thread_state RUNNING`, `cur_thread`, `set_vm_root`, the last a hypothesis); a sufficient budget's `check_budget` is P2-A64T's generated
+  `Fl4ProofsA64.P2.sched.check_budget.guard_suf` (gen 4: this module's former `guardS` was the same statement);
 * the exit's words under rules 7 and 8: `VBase.ctWR` (a word of the current, unbound thread outside the gate,
   timer and queue-link fields: its home core's), `VBase.nodeWR`, `VBase.tslotR` (its own capability slots, the
   gate's), `VxPre.vcWR` (a non-binding word of `vc`: `lock vc`), `VxPre.gregR` (a register of `vc`'s bound guest:
@@ -89,21 +88,6 @@ theorem crunTail.guardA (X : S) (a : A) (ct : U64) (hn : NodeSt (L := L) R W X) 
   by_cases hb : b = true
   · rw [if_pos hb, if_pos hb]; exact hv
   · rw [if_neg hb, if_neg hb]
-
-/-- **`check_budget` with a sufficient budget** reads `CUR_SC`, `CONSUMED` and the current SC's refill head. -/
-theorem sched.check_budget.guardS (s : S) (a : A)
-    (h1 : R (L.nodeAt s (L.cpu s) layout.node.CUR_SC)) (h2 : R (L.nodeAt s (L.cpu s) layout.node.CONSUMED))
-    (h3 : ∀ sc, sched.cur_sc st s = ok sc → RdHead (L := L) R s sc)
-    (hsuf : ∀ sc c, sched.cur_sc st s = ok sc → sched.consumed st s = ok c →
-      sporadic.sufficient st ar s a sc c = ok true) :
-    sched.check_budget gS ar s a = sched.check_budget st ar s a := by
-  unfold sched.check_budget
-  rw [sched.cur_sc.guard (gS := gS) s h1]
-  refine bind_guard_congr rfl fun sc esc => ?_
-  rw [sched.consumed.guard (gS := gS) s h2]
-  refine bind_guard_congr rfl fun c ec => ?_
-  rw [sporadic.sufficient.guard (gS := gS) ar s a sc c (h3 sc esc), hsuf sc c esc ec]
-  simp only [bind_ok, ↓reduceIte, sched.is_cur_domain_expired, if_neg num_domains_one]
 
 end gen
 
@@ -389,7 +373,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {gS : machine.St
 variable {A : Type} (ar : machine.Arch A)
 
 /-- **`hfin`'s equation** from the `complete_run` step (`hcr`, `vxa_crun`), the `check_budget` step (`hcb`,
-`sched.check_budget.guardS`) and the remaining `finish` step (`hfn`). -/
+`sched.check_budget.guard_suf`) and the remaining `finish` step (`hfn`). -/
 theorem vxa_tail_of {X1 : S} {a1 : A} {ct stop w1 w2 w3 : U64}
     (hcr : vcpu.complete_run gS ar X1 a1 ct stop w1 w2 w3 = vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3)
     (hcb : ∀ s2 a2, vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 = ok (s2, a2) →
