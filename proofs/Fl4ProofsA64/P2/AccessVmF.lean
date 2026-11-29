@@ -17,7 +17,9 @@ whole VM-fault local path to its tail; this module gives the tail:
 * `t3Pre` (the part of `faultTail3` before `switch_to`), `faultTail3_pre`, `t3Pre.guard` (the handler's `SC`,
   its SC's `SPORADIC` word, the node's `CUR_SC`, `unblock_check` as a hypothesis at its state, the handler's
   scheduler links), `faultTail3.guard_eq` (with `switch_to` agreeing at the real pre-switch state, e.g. from
-  `P2/AccessSwitchTo.lean`'s `fastpath.switch_to.guard`).
+  `P2/AccessSwitchTo.lean`'s `fastpath.switch_to.guard`);
+* `vm_headRd_acc`: the handler an accepted run dequeues is homed here (`schedulable_here` passed), so
+  `HeadRd (VmRS s)` holds after the entry's `update_timestamp`.
 
 No premises.
 -/
@@ -178,5 +180,49 @@ theorem faultTail3.guard_eq (s14 : S) (a : A) (dest : U64) (hpre : t3Pre gS s14 
   exact bind_guard_congr rfl fun s17 h17 => by rw [hsw s17 h17]
 
 end
+
+/-! ## The queue head of an accepted run -/
+
+section acc
+open Fl4ProofsA64.P2.OwnMap (KLayout GateField TimerField GField)
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {A : Type} {ar : machine.Arch A}
+variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+
+/-- **The handler an accepted run dequeues is homed here**: its `REPLY_OBJ` and `IN_QUEUES` are in the entry
+state's read set, i.e. `HeadRd (VmRS s)` after the entry's `update_timestamp` (`vm_local_gs_of`'s `hH`). -/
+theorem vm_headRd_acc (hA : P0.ArchTotal ar) {s : S} (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s)
+    {a : A} {addr code : U64} {s' : S} {a' : A}
+    (h : syscall.handle_vm_fault_local st ar s a addr code = ok (true, s', a')) :
+    ∀ X1 a1, sched.update_timestamp st ar s a = ok (X1, a1) →
+      HeadRd (st := st) (VmRS (st := st) K Locks s) X1 := by
+  intro X1 a1 eu
+  obtain ⟨X, a2, b, eu', -, hb0, hb1⟩ := vm_local_inv h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj_ff (eu.symm.trans eu'))
+  have hb : b = true := by
+    cases b
+    · have := hb0 rfl; simp at this
+    · rfl
+  obtain ⟨_, _, f, -, -, -, hv⟩ := hb1 hb
+  obtain ⟨ptr, badge, dest, rr, C, -⟩ := vm_fault_acc st ar hv
+  have D := vm_rdOf hA P eu
+  intro sl ptr' badge' x' y' g' gr' hsl hcap hst
+  obtain ⟨sl0, x, y, g, gr, hsl0, hcap0, -⟩ := C.cap
+  obtain rfl : sl = sl0 := ok_inj_ff (hsl.symm.trans hsl0)
+  have ec := ok_inj_ff (hcap.symm.trans hcap0)
+  injection ec with e1
+  subst e1
+  have hdT := (D.ep sl ptr' badge' x' y' g' gr' hsl hcap).2.2 hst
+  have hhd := C.head
+  rw [ep_head_ok] at hhd
+  have edest := ok_inj_ff hhd
+  rw [edest] at hdT ⊢
+  have haff := (here_facts (L := L) C.here).aff
+  exact ⟨D.home dest hdT haff 3360#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+      (by simp [GField]),
+    D.home dest hdT haff 3592#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+      (by simp [GField])⟩
+
+end acc
 
 end Fl4ProofsA64.P2.PathObl
