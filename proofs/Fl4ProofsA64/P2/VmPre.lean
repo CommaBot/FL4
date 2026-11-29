@@ -45,12 +45,16 @@ Premises: `VmLayA` [J], `VmGlue` [P], `RegionOK` [J]; x86_64 `VmBase`'s (`IoPre`
 * `hEp` [J]: the layout's heap types P1's endpoints (x86_64 `VmFPre.hEp`).
 * `hyt` [J]: the dequeued handler's `YIELD_TO` is 0 (fl4-core argument in its docstring; to be
   discharged by a P1 invariant "`YIELD_TO ≠ 0` ⇒ Running/Restart").
+* (gen 9) `tab` [J]: the ASID words `set_vm_root` may read are readable (x86_64 `vm_acc`'s `hTab`, bundled in
+  x86_64's `VmPre`); `rv` [J]: P1's `RunVcpuInv` (the dequeued handler runs no VCPU).
 -/
 import Fl4ProofsA64.P2.E2E
 import Fl4ProofsA64.P2.ProgVmF
 import Fl4ProofsA64.P1.LocalVcpuKeep
 import Fl4ProofsA64.P2.AgreeRun
 import Fl4ProofsA64.P1.VmRootRd
+import Fl4ProofsA64.P2.AccessVmRoot
+import Fl4ProofsA64.P1.RunVcpu
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
@@ -176,6 +180,17 @@ structure VmPre (K : KLayout) (T Cs Ω U : Set U64) (H : Heap) (Sg Rp Scs Nt : S
   `YIELD_TO = 0`. Discharge (follow-up): a P1 invariant "`YIELD_TO ≠ 0` ⇒ state Running/Restart". -/
   hyt : ∀ a s1 a1 ptr badge dest r, sched.update_timestamp st ar s a = ok (s1, a1) →
     FaultChecks st s1 (L.curW s1) ptr badge dest r → L.mem s (yieldA dest) = 0#u64
+  /-- (gen 9) **`tab`** [J] (x86_64 `vm_acc`'s `hTab`, bundled in x86_64 `AccessVmObl.VmPre`): the ASID words
+  `set_vm_root` may read (`TabRd`: AArch64's 128-entry table at `ks + 772352` and the pool words `lo < 512` of
+  each nonzero entry) are in the read set. Why (x86_64's argument): no typed object of the layout covers them, so
+  `region K` is `.none` and `own K` is `.gate`, readable by every path, and they are kernel words of `Ω`, not user
+  memory (`AsidOff`, `VmFootHyps.user`). Discharge = extend `VmLayA` / the ownership map to that kernel-state
+  region. -/
+  tab : TabRd (L := L) (VmRS (st := st) K Locks s) s
+  /-- (gen 9) **`rv`** [J] (P1's `RunVcpuInv`, `P1/RunVcpu.lean`): a thread with a nonzero `RUN_VCPU` is
+  `TS_RUNNING_VM`. So the handler the fast path dequeues (blocked on receive) runs no VCPU, and `set_vm_root`
+  reads no guest word for it. -/
+  rv : RunVcpuInv st T s
 
 variable {ar}
 variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}

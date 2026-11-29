@@ -86,11 +86,12 @@ theorem VmPre.tmcT (h0 : L.mem s (tmA (L := L) s) ≠ 0#u64) : L.mem s (tmA (L :
   obtain ⟨⟨Q, Rq, hq⟩, -, ⟨-, -, hX⟩, -⟩ := P.bxi
   exact ⟨(hX.tm.min _ hq.cur).resolve_left h0, P.tmc h0⟩
 
-/-- (formerly a field) The release-queue head is a TCB of `T` whose SC the path reads (`ScRd`): `BXI`'s release
-queue, bound SC and `ScAff`. -/
-theorem VmPre.rhR (h0 : L.mem s (rhA (L := L) s) ≠ 0#u64) : L.mem s (rhA (L := L) s) ∈ T ∧
-    ScRd (st := st) K s (L.mem s (scA (L.mem s (rhA (L := L) s)))) := by
-  obtain ⟨⟨Q, Rq, hq⟩, hb, ⟨-, -, hX⟩, -, hS⟩ := P.bxi
+/-- The release-queue head (when there is one): a TCB of `T` whose SC is an active SC of `Scs` with `CORE` = this
+core (`BXI`'s release queue, bound SC, `BoundInv.sact` and `ScAff`). -/
+theorem VmPre.rhSc (h0 : L.mem s (rhA (L := L) s) ≠ 0#u64) : L.mem s (rhA (L := L) s) ∈ T ∧
+    L.mem s (scA (L.mem s (rhA (L := L) s))) ∈ Scs ∧ L.mem s (scA (L.mem s (rhA (L := L) s))) ∈ Ac ∧
+    L.mem s (scCoreA (L.mem s (scA (L.mem s (rhA (L := L) s))))) = L.cpu s := by
+  obtain ⟨⟨Q, Rq, hq⟩, hb, ⟨-, -, hX⟩, -, -⟩ := P.bxi
   have hrel := hq.release _ hq.cur
   have hm : L.mem s (rhA (L := L) s) ∈ Rq (L.cpu s) := by
     have hd : L.mem s (rhA (L := L) s) = (Rq (L.cpu s)).headD 0#u64 := hrel.head
@@ -102,9 +103,14 @@ theorem VmPre.rhR (h0 : L.mem s (rhA (L := L) s) ≠ 0#u64) : L.mem s (rhA (L :=
   have hin := hq.inR _ hq.cur _ hm
   have hfl := (hq.released _ hT).2 (by rw [hin]; exact hm)
   have hne := hb.r _ hT hfl
-  have hsc := (hX.bound _ hT hne).1
-  refine ⟨hT, P.scRd_of hsc ((hS.act _ hsc).1 (hb.sact _ hT (Or.inr (Or.inl hfl)) hne)) ?_⟩
-  rw [hX.aff _ hT hne, hin]
+  exact ⟨hT, (hX.bound _ hT hne).1, hb.sact _ hT (Or.inr (Or.inl hfl)) hne, by rw [hX.aff _ hT hne, hin]⟩
+
+/-- (formerly a field) The release-queue head is a TCB of `T` whose SC the path reads (`ScRd`): `BXI`'s release
+queue, bound SC and `ScAff`. -/
+theorem VmPre.rhR (h0 : L.mem s (rhA (L := L) s) ≠ 0#u64) : L.mem s (rhA (L := L) s) ∈ T ∧
+    ScRd (st := st) K s (L.mem s (scA (L.mem s (rhA (L := L) s)))) := by
+  obtain ⟨hT, hsc, hac, hc⟩ := P.rhSc h0
+  exact ⟨hT, P.scRd_of hsc ((P.bxi.2.2.2.2.act _ hsc).1 hac) hc⟩
 
 theorem VmPre.rdNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
     VmRS (st := st) K Locks s (L.nodeAt s (L.cpu s) o) := by
@@ -177,6 +183,26 @@ theorem VmPre.rdSc {c b : U64} (hc : L.mem s (fld c 16#u64) = L.cpu s) (ha : Ali
   by_cases h16 : b.val = c.val + 16
   · right; show own K (L.mem s) b = .gate; simp only [own, hr, if_pos h16]
   · left; show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) b); simp only [own, hr, if_neg h16]; exact hc
+
+/-- (gen 9, x86_64 `VmBase.scacc`) An SC of `Scs` whose `CORE` is this core: every word readable, its ring and
+`CONSUMED` writable (`hSc`, `VmLayA.scw`). -/
+theorem VmPre.scacc {c : U64} (hc : c ∈ Scs) (hcore : L.mem s (scCoreA c) = L.cpu s) :
+    ScAcc (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s) c (Z c) := by
+  have e : scCoreA c = fld c 16#u64 := by unfold scCoreA fld layout.sc.CORE; rfl
+  have hcf : L.mem s (fld c 16#u64) = L.cpu s := by rw [← e]; exact hcore
+  have hr : ∀ b, InSC c (Z c) b → region K b = .sc c := fun b hb => P.lay.scw c (Z c) (P.hSc c hc) b hb
+  obtain ⟨hP, hz⟩ := P.bxi.2.2.1.1.sc c hc
+  obtain ⟨h8, h128, -⟩ := sc_lo hP hz
+  have hw : ∀ b, Aligned b → InSC c (Z c) b → b.val ≠ c.val + 16 → VmWS (st := st) K Locks s b := by
+    intro b hb hin h16
+    refine ⟨hb, ?_⟩
+    show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) b)
+    simp only [own, hr b hin, if_neg h16]; exact hcf
+  have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
+  have hcv : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
+  refine ⟨fun b hb hin => P.rdSc hcf hb (hr b hin), fun b hb hin => hw b hb ⟨by have := hin.1; omega, hin.2⟩
+    (by have := hin.1; omega), hw _ (by unfold Aligned; rw [hv, hcv]; omega) ⟨by rw [hv]; omega, by rw [hv, hcv]; omega⟩
+    (by rw [hv, hcv]; omega)⟩
 
 theorem VmPre.rdHead {c : U64} (h : ScRd (st := st) K s c) :
     RdHead (L := L) (VmRS (st := st) K Locks s) s c := by
