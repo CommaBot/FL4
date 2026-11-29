@@ -46,9 +46,15 @@ blocked on reply (`cnode_sysL` from `DecPre.run`).
 (gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) `A64Layout.of_ub` takes the idle thread's `SC` word kept
 (for MdbLive's new field `idleScIn`), `A64Layout.empty` its placement at boot; **`LiveAg.idleSc`** (the word across a
 `LiveAg` step), **`idleSc_of_or`** (kept or cleared, and non-null after by `BoundInv.idle`: kept).
+
+(gen 102, Architect ruling of 2026-11-29 04:12Z, item 2) `SysL` gains **`ci`**: MdbIdP's `IdP` (no cap to the idle
+thread, none to the idle SC, no `IoPort` cap) at every `OS` slot, at the state's idle word and idle `SC` field.
+**`cnode.decode.cnode_idc`** (MdbCapI's `cnode_ciA` at `IdP.al`, the idle words kept by `LiveAg.cnW`) gives it to
+`cnode_sysL`.
 -/
 import Fl4ProofsA64.P1.MdbLive
 import Fl4ProofsA64.P1.MdbBufH
+import Fl4ProofsA64.P1.MdbIdP
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -611,6 +617,26 @@ theorem cnode.decode.cnode_live {Ac : Set U64} {ia ie : Nat} (hO : OSOK H.tcbs H
   have g := LiveAg.cnW (Cs := Cs) hB hcur hw
   exact ⟨LN.ag g hk, VR.ag g hB.2.2.1.2.1 (BorK.cnW hB hcur hcr hw), LY.of_ub g.ksb g.idle (g.idleSc q.idleT) hu⟩
 
+/-- (gen 102) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps MdbIdP's `IdP` at every `OS`
+slot** (`cnode_ciA` at `IdP.al`; the idle word and its `SC` field kept, `LiveAg.cnW`). -/
+theorem cnode.decode.cnode_idc {Ac : Set U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega) {s : S}
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hcur : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
+    (hT : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hm : MdbST st OS s)
+    (hI : CapInv st (IdP (L.idleW s) (L.mem s (scA (L.idleW s)))) OS s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (a : A) {lbl len buf : U64}
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (c : capability.Cap) (hc : RootOK OS c) (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) :
+    cnode.decode st ar s a lbl len c buf extra ⦃ r s' _ =>
+      CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS s' ⦄ := by
+  obtain ⟨Q, Rq, q⟩ := hB.1
+  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_cn hO hW q hT hm a hl c hc hx)
+    (cnode.decode.cnode_ciA (fun ha hf h => IdP.al ha hf h) hO hW q hT hm hI a hl c hc hx)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨-, hw⟩, hci⟩
+  have g := LiveAg.cnW (Cs := Cs) hB hcur hw
+  exact hci.idleMv g.idle (g.idleSc q.idleT)
+
 end cn
 
 /-! ## The syscall-level bundle -/
@@ -627,6 +653,8 @@ structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : S
   cn : CnOmega st H OS s
   /-- (gen 99) Every IPC-buffer slot holds `Null` or a non-device frame (MdbBufH). -/
   bh : BufHold st H OS s
+  /-- (gen 102) No cap to the idle thread or the idle SC, no `IoPort` cap (MdbIdP). -/
+  ci : CapInv st (IdP (L.idleW s) (L.mem s (scA (L.idleW s)))) OS s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
@@ -649,10 +677,11 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
   refine syscall.decode_invocation.cnodeG B a len slot cap blk call don fp buf extra hf ?_
   refine WP.spec_mono (WP.spec_and (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
     (cnode.decode.cnode_live P.os P.win D.bxi (runnable_ne_inactive D.run) (runnable_ne_reply D.run) P.ty B.sys.stz.1.1 B.ln B.vr B.ly a hl
-      cap hc P.ext)) (cnode.decode.cnode_buf P.heap P.os P.win q P.ty B.sys.stz.1.1 (BufInv.of B.cn B.bh) a hl cap hc hh
-        P.ext)) ?_
-  rintro ⟨_, _, _⟩ ⟨⟨h1, h2, h3, h4⟩, h5⟩
-  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh⟩
+      cap hc P.ext)) (WP.spec_and (cnode.decode.cnode_buf P.heap P.os P.win q P.ty B.sys.stz.1.1 (BufInv.of B.cn B.bh) a
+        hl cap hc hh P.ext) (cnode.decode.cnode_idc P.os P.win D.bxi (runnable_ne_inactive D.run) P.ty B.sys.stz.1.1
+        B.ci a hl cap hc P.ext))) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨h1, h2, h3, h4⟩, h5, h6⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6⟩
 
 end cn2
 

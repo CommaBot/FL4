@@ -526,9 +526,11 @@ theorem cdt.delete.zqIGTsysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
         SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧ DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
         L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt h hx
-      hxI hD hX hI hIs hN hY (E.fieldB hK hTy hKL s) ⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩)
-    fun _ ⟨j, y, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, q⟩ =>
-      ⟨j, y, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym, q⟩
+      hxI hD hX hI hIs hN hY (LoopME.ciM (IdP.null I Is) (IdP.zombie I Is) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt
+        (E.fieldB hK hTy hKL s) fun _ m => m.1.1.1.1.1.1.1.1.1.1.mdbS)
+      ⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, B.ci.idleAt hI hIs⟩)
+    fun _ ⟨j, y, ⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, d, i, is, q⟩ =>
+      ⟨j, y, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idle i is⟩, v.sym, d, i, is, q⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **gen 39's deferred deletion keeps `SysL ∧ SymL`** (`cdt.delete_deferred.zqGME`, field `DelS.fieldL`); (gen 93)
@@ -545,9 +547,12 @@ theorem cdt.delete_deferred.zqGsysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
         L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧
         (r.1 = .Ok () → EndE st y r.2.1) ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGME (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
-      E.irqSt h hy hD hI hIs hN hY (E.fieldB hK hTy hKL s) ⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩)
-    fun _ ⟨j, d, o, i, is, yy, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, e⟩ =>
-      ⟨j, d, o, i, is, yy, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym, e, hN.okd E.irq o,
+      E.irqSt h hy hD hI hIs hN hY (LoopME.ciM (IdP.null I Is) (IdP.zombie I Is) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt
+        (E.fieldB hK hTy hKL s) fun _ m => m.1.1.1.1.1.1.1.1.1.1.mdbS)
+      ⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, B.ci.idleAt hI hIs⟩)
+    fun _ ⟨j, d, o, i, is, yy, ⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, e⟩ =>
+      ⟨j, d, o, i, is, yy, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idle i is⟩, v.sym, e,
+        hN.okd E.irq o,
         IrqK.okd E.irq o⟩
 
 /-- (gen 93) **A non-idle thread cap whose slots lie in the domain is `XQ`** (MdbFinR's `threadQETGE` text). -/

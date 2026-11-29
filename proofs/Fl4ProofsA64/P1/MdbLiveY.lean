@@ -222,10 +222,14 @@ theorem cdt.delete.irqQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
     {a : A} {x I Is : U64} (Q : DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s) (hxI : IslN (L.ksb s0) x) :
     cdt.delete st ar s a x true ⦃ r =>
       DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.irqME (a := a) E hK hTy Q.jv hxI Q.dom Q.idle Q.isc Q.irq Q.ty (E.fieldB hK hTy hKL s)
-      ⟨⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩, BufInv.of Q.sys.cn Q.sys.bh⟩)
-    fun _ ⟨j, y, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, d, i, is, n, k⟩ =>
-      ⟨⟨j, y, ⟨Q.sys.sys.fin E.heap Q.jv j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym, d, i, is, n⟩, k⟩
+  WP.spec_mono (cdt.delete.irqME (a := a) E hK hTy Q.jv hxI Q.dom Q.idle Q.isc Q.irq Q.ty
+      (LoopME.ciM (IdP.null I Is) (IdP.zombie I Is) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
+      E.irqSt (E.fieldB hK hTy hKL s) fun _ m => m.1.1.1.1.1.1.1.1.1.1.mdbS)
+      ⟨⟨⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩, BufInv.of Q.sys.cn Q.sys.bh⟩,
+        Q.sys.ci.idleAt Q.idle Q.isc⟩)
+    fun _ ⟨j, y, ⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, d, i, is, n, k⟩ =>
+      ⟨⟨j, y, ⟨Q.sys.sys.fin E.heap Q.jv j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idle i is⟩, v.sym, d, i, is, n⟩,
+        k⟩
 
 end irq
 
@@ -256,12 +260,16 @@ theorem sched.preemption_point.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
   have h := Q.jv
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (sched.preemption_point.jv E.arch E.os E.vc h (by
     rw [h.ksb]; exact E.wu)) (sched.preemption_point.si E.arch h)) (sched.preemption_point.vk E.arch E.vr h h.ksb))
-    ((E.fieldB hK hTy hKL s).pre s a h
-      ⟨⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩, BufInv.of Q.sys.cn Q.sys.bh⟩)) ?_
-  rintro ⟨rr, s6, a6⟩ ⟨⟨⟨⟨h6, k6, i6⟩, K6⟩, v6⟩, ⟨⟨m, v⟩, ln⟩, bi⟩
-  exact ⟨⟨h6, hTy _ _ Q.ty v6, ⟨Q.sys.sys.fin E.heap h h6 E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym,
-    DomQ.oka Q.dom E.irq.2 E.dom (OKA.of_osk k6), i6.trans Q.idle, (K6 I (Q.idle ▸ h.idleT)).trans Q.isc,
-    IrqN.oka E.irq Q.irq (OKA.of_osk k6)⟩, IrqK.oka E.irq (OKA.of_osk k6)⟩
+    ((LoopME.ciM (IdP.null I Is) (IdP.zombie I Is) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
+        E.irqSt (E.fieldB hK hTy hKL s) fun _ m => m.1.1.1.1.1.1.1.1.1.1.mdbS).pre s a h
+      ⟨⟨⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩, BufInv.of Q.sys.cn Q.sys.bh⟩,
+        Q.sys.ci.idleAt Q.idle Q.isc⟩)) ?_
+  rintro ⟨rr, s6, a6⟩ ⟨⟨⟨⟨h6, k6, i6⟩, K6⟩, v6⟩, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩
+  have i7 : L.idleW s6 = I := i6.trans Q.idle
+  have is7 : L.mem s6 (scA I) = Is := (K6 I (Q.idle ▸ h.idleT)).trans Q.isc
+  exact ⟨⟨h6, hTy _ _ Q.ty v6, ⟨Q.sys.sys.fin E.heap h h6 E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idle i7 is7⟩,
+    v.sym, DomQ.oka Q.dom E.irq.2 E.dom (OKA.of_osk k6), i7, is7, IrqN.oka E.irq Q.irq (OKA.of_osk k6)⟩,
+    IrqK.oka E.irq (OKA.of_osk k6)⟩
 
 /-! ## The revoke loop -/
 

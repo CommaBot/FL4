@@ -312,6 +312,7 @@ import Fl4ProofsA64.P1.MdbLiveX
 import Fl4ProofsA64.P1.MdbLiveY
 import Fl4ProofsA64.P1.QueueZombieB
 import Fl4ProofsA64.P1.MdbBufH
+import Fl4ProofsA64.P1.MdbIdP
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3824,3 +3825,52 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SVL.cw
 #print axioms Fl4ProofsA64.P1.W7.R.ST.finalise_cap.svl
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_live
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE.kind
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE.nf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FE.ut
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capability.mask_cap_rights.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.update_cap_data.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.derive_cap.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.feM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtCP.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.feA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.move_cap.ciA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.ciA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.swap.ciA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.move_cap.ciS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.ciS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.swap.ciS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_ciA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_ci
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.ciM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IdP.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IdP.zombie
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IdP.ut
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RngKeyA.sc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ptrA_sc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IdP.al
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.idle
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.idleAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.idleMv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_idP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_idc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtArgs.devK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtArgs.nt4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtArgs.devTS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ci
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_deferred.zqGsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.sysL
