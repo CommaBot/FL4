@@ -109,25 +109,24 @@ theorem absCap_not_eptRoot {c : capability.Cap} (h : ¬ EptRootC c) :
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
-/-- **FL4's `TCBSetEPTRoot` after its checks** (`tcb.rs:420-428`): delete the target's EPT slot, insert
-`val` (the derived cap) from `src`, set the current thread restart. Verbatim the success branch of
-`tcb::decode` with the derived cap as parameter. -/
+/-- **FL4's `TCBSetEPTRoot` after its checks** (`tcb.rs`, after #127): set the current thread restart
+(`restart_caller`), delete the target's EPT slot, insert `val` (the derived cap) from `src`. Verbatim the
+success branch of `tcb::decode` with the derived cap as parameter. -/
 def setEptRootF (s : S) (a : A) (target : obj.Tcb) (src : obj.Slot) (val : capability.Cap) :
     Result ((core.result.Result Unit error.Exc) × S × A) := do
-  let s3 ← obj.Tcb.slot target layout.tcb.SLOT_EPT
-  let (r1, s4, a2) ← cdt.delete st arI s a s3 true
+  let s3 ← tcb.restart_caller st s
+  let s4 ← obj.Tcb.slot target layout.tcb.SLOT_EPT
+  let (r1, s5, a2) ← cdt.delete st arI s3 a s4 true
   let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
   match cf1 with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let s5 ← cdt.insert st s4 val src s3
-    let ct ← sched.cur_thread st s5
-    let s6 ← sched.set_thread_state st s5 ct sched.TS_RESTART
+    let s6 ← cdt.insert st s5 val src s4
     ok (core.result.Result.Ok (), s6, a2)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r2 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame error.Exc) residual
-    ok (r2, s4, a2)
+    ok (r2, s5, a2)
 
 /-- FL4's dispatcher on a Thread cap in the second phase is `tcb::decode`. -/
 theorem decode_invocation_thread_eq (s : S) (ar : A) (lbl length slot : U64) (p : U64) (blk call don : Bool)
@@ -192,7 +191,7 @@ theorem tcb_decode_ept_root (s : S) (ar : A) (p : U64) (c : tcb.Ctx)
   first
     | rfl
     | (split
-       · simp only [↓reduceIte, bind_ok]
+       · try simp only [↓reduceIte, bind_ok]
          rfl
        · exfalso
          first

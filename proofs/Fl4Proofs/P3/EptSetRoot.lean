@@ -19,12 +19,13 @@ the caller's restart) against the extension spec's `invokeSetEptRootF` (Ext/Virt
 * **`VmEptState.restart`**: the caller's restart (`tcb::restart_caller` / `sched::set_thread_state(ct, Restart)`)
   against the spec's `setThreadState curThread Restart` at `VmEptState`, on an `Entered` spec state (the base by
   P3/JAtZV3HiRun's `JAtZB.restartJB`, the records by `VmEptState.ofBS`).
-* **`VmEptState.setEptRoot`** (SetEPTRoot whole after its checks): from `VmEptState V X XL` with the target's
+* **`VmEptState.setEptRoot`** (SetEPTRoot whole after its checks): from `VmEptState V X XL` on an `Entered` spec
+  state, with the target's
   `SLOT_EPT` empty or holding a mapped level-0 `Ept` cap (gen 42b6: `EptCore.eslot`; before, the premise `hold`), the source CNode slot holding the mapped level-0
   `Ept q 0 true asid va` (what P3/VirtSetEptDec's `setEptRoot_decode_ok` reaches), a thread cap to the target in
-  some slot (`hlive`): FL4's `setEptRootF` ends in `Ok ()`; there is an outcome `σ3` of `invokeSetEptRootF` with
-  `VmEptState V X XL` at the state after the insert and `σ3`, FL4's last step is the restart of `curW`, and when
-  `σ3` is `Entered` the restart is the spec's `setThreadState` with `VmEptState` after it.
+  some slot (`hlive`): FL4's `setEptRootF` ends in `Ok ()`; after #127 FL4 restarts the caller first, so the spec's
+  `setThreadState curThread Restart` (`σ1`, `VmEptState.restart`) comes first, then an outcome `σ3` of
+  `invokeSetEptRootF` from `σ1` with `VmEptState V X XL` at FL4's final state (after the insert) and `σ3`.
   **`setEptRoot_decode_vmEpt`**: with P3/VirtSetEptDec's `setEptRoot_decode_ok`, the extended decoder's single
   outcome is the `setEptRoot` invocation whose perform is the above.
 
@@ -315,59 +316,23 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1
 
-/-- The post of `VmEptState.setEptRoot`: the spec's perform has the outcome `σ3`, `VmEptState` at FL4's state `s5`
-after the insert (the target's `SLOT_EPT` holding the new cap), FL4's result the restart of `curW` at `s5`, and on an
-`Entered` `σ3` the spec's restart with `VmEptState` after it. -/
+/-- The post of `VmEptState.setEptRoot` (restart first, #127): the spec's restart of the current thread has the
+outcome `σ1`, the spec's perform from `σ1` the outcome `σ3`, `VmEptState` at FL4's final state (after the insert, the
+target's `SLOT_EPT` holding the new cap) and `σ3`. -/
 def SetEptPost (V X : Set U64) (XL : U64 → Nat) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap)
     (Cs : Set U64) (σ : Fl4Spec.State Unit) (t ps : U64) (idxs : List Bool) (c : capability.Cap)
     (r : core.result.Result Unit error.Exc × S × A) : Prop :=
   r.1 = .Ok () ∧
-  ∃ (σ3 : Fl4Spec.State Unit) (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64) (s5 : S),
-    (.ok (), σ3) ∈ ((Fl4Spec.invokeSetEptRootF (Z := Unit) ⟨t.bv, absCap c, (ps.bv, idxs)⟩).run σ).1 ∧
-    VmEptState (L := L) arI V X XL AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' s5 r.2.2 σ3 ∧
-    capV (L.mem s5) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = c ∧
-    sched.set_thread_state st s5 (L.curW s5) sched.TS_RESTART = ok r.2.1 ∧
-    (Entered σ3 → ∃ (σ4 : Fl4Spec.State Unit) (Lst'' : U64 → List U64),
-      Fl4Spec.setThreadState (Z := Unit) σ3.curThread .restart σ3 = ({((), σ4)}, False) ∧
-      VmEptState (L := L) arI V X XL AR (Z.mv G' Z.vs) H Cs Ac' Lst'' D' r.2.1 r.2.2 σ4)
-
-/-- The insert-and-restart tail of `setEptRootF` at `VmEptState`, from the state after the delete. -/
-theorem setEpt_tail {t : U64} {s4 : S} {a2 : A} {σ1 : Fl4Spec.State Unit} {G1 : MdbGhost} {Ac1 : Set U64}
-    {Lst1 : U64 → List U64} {D1 : Set U64}
-    (J1 : VmEptState (L := L) arI V X XL AR (Z.mv G1 Z.vs) H Cs Ac1 Lst1 D1 s4 a2 σ1)
-    (hdel : (.ok (), σ1) ∈ ((Fl4Spec.capDeleteVF (Z := Unit) (t.bv, Fl4Spec.tcbCnodeIndex 5)).run σ).1)
-    (ht : Z.th t = some .tcb)
-    (hroot : capV (L.mem s4) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = .Null)
-    {ps : U64} {rs : Nat} (hps : Z.th ps = some (.cnode rs)) {idxs : List Bool} (hls : idxs.length = rs)
-    {q asid va : U64} (hsrc : capV (L.mem s4) (cslotAddr (ps.bv, idxs)) = .Ept q 0#u64 true asid va)
-    (hlive : ∃ y, IsSlot Z.th y ∧ capV (L.mem s4) y = .Thread t) :
-    (do
-      let s5 ← cdt.insert st s4 (.Ept q 0#u64 true asid va) (cslotAddr (ps.bv, idxs))
-        (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5))
-      let ct ← sched.cur_thread st s5
-      let s6 ← sched.set_thread_state st s5 ct sched.TS_RESTART
-      ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s6, a2)) ⦃ r =>
-      SetEptPost (L := L) arI V X XL AR Z H Cs σ t ps idxs (.Ept q 0#u64 true asid va) r ⦄ := by
-  refine WP.spec_bind (VmEptState.insEptRoot (Z := Z.mv G1 Z.vs) J1 ht (n := 5) (by decide) (by decide) (by decide)
-    hroot hps hls hsrc hlive) ?_
-  rintro s5 ⟨σ3, G', Ac', Lst', D', hci, J3, hdst, -, -⟩
-  obtain ⟨s6, h6⟩ := J3.sts_ok
-  rw [P1.cur_thread_ok]
-  simp only [bind_ok]
-  rw [h6]
-  simp only [bind_ok, WP.spec_ok]
-  refine ⟨rfl, σ3, G', Ac', Lst', D', s5, ?_, J3, hdst, h6, fun hni => ?_⟩
-  · unfold Fl4Spec.invokeSetEptRootF
-    exact mem_bindE_ok hdel (mem_of_run (run_liftE' hci))
-  · obtain ⟨s1, σ4, Lst'', h1, hst, J4⟩ := J3.restart hni
-    rw [h6] at h1
-    cases eq_of_ok_eq h1
-    exact ⟨σ4, Lst'', hst, J4⟩
+  ∃ (σ1 σ3 : Fl4Spec.State Unit) (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+    Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+    (.ok (), σ3) ∈ ((Fl4Spec.invokeSetEptRootF (Z := Unit) ⟨t.bv, absCap c, (ps.bv, idxs)⟩).run σ1).1 ∧
+    VmEptState (L := L) arI V X XL AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' r.2.1 r.2.2 σ3 ∧
+    capV (L.mem r.2.1) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = c
 
 set_option maxHeartbeats 4000000 in
 /-- **SetEPTRoot after its checks at `VmEptState`** (module docstring). Premise: `ArchRefines` [P] (gen 42b6: `hold` is `EptCore.eslot`). -/
 theorem VmEptState.setEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
-    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : Z.th t = some .tcb)
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (hni : Entered σ) {t : U64} (ht : Z.th t = some .tcb)
     {ps : U64} {rs : Nat} (hps : Z.th ps = some (.cnode rs)) {idxs : List Bool} (hls : idxs.length = rs)
     {q asid va : U64} (hsrc : capV (L.mem s) (cslotAddr (ps.bv, idxs)) = .Ept q 0#u64 true asid va)
     (hlive : ∃ y, IsSlot Z.th y ∧ capV (L.mem s) y = .Thread t) :
@@ -380,36 +345,63 @@ theorem VmEptState.setEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI
   have hAsrc : AbsSlot Z.th (ps.bv, idxs) := ⟨ps, rfl, Or.inl (by simpa [hls] using hps)⟩
   have hsrcT := cnode_slot_ne_tcb hP hps hls ht 5 (by decide)
   obtain ⟨y, hy, hyc⟩ := hlive
+  -- the caller's restart first (#127)
+  obtain ⟨s1, σ1, Lst1, hs1, hst1, J1⟩ := VmEptState.restart (arI := arI) J hni
+  obtain ⟨hcur, -⟩ := B.curEq (P1.cur_thread_ok s)
+  obtain ⟨s1', hs1', hSS⟩ :=
+    spec_exists (set_thread_state_slots Z.th hP s _ sched.TS_RESTART (B.xtop.curTcb hcur).1 B.kern.act)
+  rw [hs1] at hs1'
+  cases eq_of_ok_eq hs1'
+  have hrc : tcb.restart_caller st s = ok s1 := by
+    unfold tcb.restart_caller; rw [P1.cur_thread_ok]; simp only [bind_ok]; exact hs1
+  have hsrc1 : capV (L.mem s1) (cslotAddr (ps.bv, idxs)) = .Ept q 0#u64 true asid va :=
+    (hSS.capV hAsrc.isSlot).trans hsrc
+  have hyc1 : capV (L.mem s1) y = .Thread t := (hSS.capV hy).trans hyc
+  have hR1 := J1.1.1.xtop.rel.2.1.1
   unfold setEptRootF
+  rw [hrc]
+  simp only [bind_ok]
   rw [spec_eq_ok (tcb_slot_spec t _), tcb_root_eq t _ (n := 5) (by decide) (by simp [layout.tcb.SLOT_EPT])]
   simp only [bind_ok]
-  rcases J.2.eslot t ht with h0 | ⟨p, asid', va', h0⟩
-  · have hc0 : capAt (L.mem s) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = ok .Null := by rw [capAt_capV, h0]
-    rw [delete_null_eq arI s a _ hc0 σ]
+  rcases J1.2.eslot t ht with h0 | ⟨p, asid', va', h0⟩
+  · have hc0 : capAt (L.mem s1) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = ok .Null := by rw [capAt_capV, h0]
+    rw [delete_null_eq arI s1 a _ hc0 σ1]
     simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
-    obtain ⟨c0, a0, hc0', hca, hg⟩ := hR.abs_cap hAd
+    obtain ⟨c0, a0, hc0', hca, hg⟩ := hR1.abs_cap hAd
     rw [hc0] at hc0'
     obtain rfl : (.Null : capability.Cap) = c0 := eq_of_ok_eq hc0'
     rw [hca.abs] at hg
-    exact setEpt_tail arI (G1 := Z.G) J (capDeleteVF_null hg) ht h0 hps hls hsrc ⟨y, hy, hyc⟩
-  · have hc0 : capAt (L.mem s) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = ok (.Ept p 0#u64 true asid' va') := by
+    refine WP.spec_bind (VmEptState.insEptRoot (Z := Z.mv Z.G Z.vs) J1 ht (n := 5) (by decide) (by decide)
+      (by decide) h0 hps hls hsrc1 ⟨y, hy, hyc1⟩) ?_
+    rintro s5 ⟨σ3, G', Ac', Lst', D', hci, J3, hdst, -, -⟩
+    rw [WP.spec_ok]
+    refine ⟨rfl, σ1, σ3, G', Ac', Lst', D', hst1, ?_, J3, hdst⟩
+    unfold Fl4Spec.invokeSetEptRootF
+    exact mem_bindE_ok (capDeleteVF_null hg) (mem_of_run (run_liftE' hci))
+  · have hc0 : capAt (L.mem s1) (cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5)) = ok (.Ept p 0#u64 true asid' va') := by
       rw [capAt_capV, h0]
-    have hyd : y ≠ cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5) := fun e => by rw [e, h0] at hyc; cases hyc
-    obtain ⟨⟨r1, s4, a2⟩, hdeq, hr1, σ1, G1, Ac1, Lst1, D1, hdel, J1, hnull, hoth, -⟩ :=
-      spec_exists (J.delEptRoot arI hA hAd hc0)
-    simp only at hr1 hdel J1 hnull hoth
+    have hyd : y ≠ cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5) := fun e => by rw [e, h0] at hyc1; cases hyc1
+    obtain ⟨⟨r1, s4, a2⟩, hdeq, hr1, σ2, G1, Ac1, Lst2, D1, hdel, J2, hnull, hoth, -⟩ :=
+      spec_exists (J1.delEptRoot arI hA hAd hc0)
+    simp only at hr1 hdel J2 hnull hoth
     subst hr1
     rw [hdeq]
     simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
-    exact setEpt_tail arI J1 hdel ht hnull hps hls (by rw [hoth _ hAsrc.isSlot hsrcT]; exact hsrc)
-      ⟨y, hy, by rw [hoth y hy hyd]; exact hyc⟩
+    refine WP.spec_bind (VmEptState.insEptRoot (Z := Z.mv G1 Z.vs) J2 ht (n := 5) (by decide) (by decide)
+      (by decide) hnull hps hls (by rw [hoth _ hAsrc.isSlot hsrcT]; exact hsrc1)
+      ⟨y, hy, by rw [hoth y hy hyd]; exact hyc1⟩) ?_
+    rintro s5 ⟨σ3, G', Ac', Lst', D', hci, J3, hdst, -, -⟩
+    rw [WP.spec_ok]
+    refine ⟨rfl, σ1, σ3, G', Ac', Lst', D', hst1, ?_, J3, hdst⟩
+    unfold Fl4Spec.invokeSetEptRootF
+    exact mem_bindE_ok hdel (mem_of_run (run_liftE' hci))
 
 set_option maxHeartbeats 4000000 in
 /-- **SetEPTRoot whole at `VmEptState`** (module docstring): P3/VirtSetEptDec's `setEptRoot_decode_ok` (the extended
 decoder's single outcome, FL4's decode is `setEptRootF`) with `VmEptState.setEptRoot` for the perform. Premises:
 `ArchRefines` [P], `hstall` [J] (as `setEptRoot_decode_ok`). -/
 theorem setEptRoot_decode_vmEpt [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
-    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (p : U64) (c : tcb.Ctx)
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (hni : Entered σ) (p : U64) (c : tcb.Ctx)
     (hstall : smp.remote_tcb_stall st arI s a p = ok (s, a)) (x0 : U64)
     (hx0 : Aeneas.Std.Array.index_usize c.extra 0#usize = ok x0)
     (cps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : ExtraSRel Z.th (L.mem s) x0 cps)
@@ -430,7 +422,7 @@ theorem setEptRoot_decode_vmEpt [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines a
   refine ⟨ps, idxs, rest, hcps, hrun, fun rs hps hls => ?_⟩
   rw [hdec, hxe]
   rw [hxe] at hc
-  exact J.setEptRoot arI hA ht hps hls hc hlive
+  exact J.setEptRoot arI hA hni ht hps hls hc hlive
 
 end
 
