@@ -1976,6 +1976,73 @@ MODULES.update({
         'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
     },
 })
+# P2-A64NB gen 2: the NBWait chain `AccessNbw*` (x86_64 PR #129's line P2-NBW) -> `nbw_localPathG`. AArch64 deltas:
+# the prefix writes `FAULT_IP := NEXT_IP - 4`; `may_receive`'s cap match has the `HighVSpace` arm; `VmLayA` splits
+# x86_64 `IoLay.slot8` (`slot8` alignment, `slotf` no wrap); x86_64 `FootTimerFireQ`'s `Ntfn.state.guardQ` /
+# `Ntfn.tail.guard` are AArch64 `AccessVcpu`'s `obj.Ntfn.state.guard` / `AccessLeaf`'s `tail_state.guard`;
+# x86_64 `FootTimerFireW`'s `maybe_donate_sched_context.guard_nd` is generated alone (`NbwDonate`, renamed
+# `guard_ndN`: line P2-A64T's full `FootTimerFireW` declares the x86_64 name); x86_64 `AccessIoLP` / `AccessVmDec` /
+# `ProgGenNbLP` imports are AArch64's `AccessIoPath` / `VmRDecBase` (`vm_ag_upd`) / `NbwProg`; the LocalPath value is
+# `nbw_localPathG` (x86_64 `nbw_localPath`).
+_NB_SL8F = [(r"fun q hq' => ([\w.]+)\.lay\.slot8 q hq'",
+             r"fun q hq' => ⟨\1.lay.slot8 q hq', \1.lay.slotf q hq'⟩  -- a64: `VmLayA` splits x86_64 `slot8`"),
+            (r'(?m)^(\s*)obtain ⟨-, (\w+)⟩ := ([\w.]+)\.lay\.slot8 (\S+) (\S+)$',
+             r'\1have \2 := \3.lay.slotf \4 \5  -- a64: `VmLayA` splits x86_64 `slot8`')]
+_NB_FIP = [('2#u64', '4#u64')]  # the prefix's `NEXT_IP - 4`
+_NB_NOTE2 = ('\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): the prefix writes `NEXT_IP - 4`; '
+             'other deltas are\nmarked `-- a64:`.\n-/\n')
+MODULES.update({
+    # `maybe_donate_sched_context.guard_nd` alone (renamed `guard_ndN`, see above).
+    'FootTimerFireW@NbwDonate': {
+        'keep': ['notification.maybe_donate_sched_context.guard_nd'],
+        'imports': {'Fl4Proofs.P2.FootTimerFireQ': 'Fl4ProofsA64.P2.AccessSched'},
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2): `maybe_donate_sched_context.guard_nd` only, '
+                  'renamed `guard_ndN`\n(line P2-A64T\'s full copy of this module declares the x86_64 name); a line '
+                  '`-- a64: not ported`\nmarks one left out (`xtask/scripts/port_p2_a64.py`).\n-/\nimport '),
+                 ('open Fl4Proofs.P2.PathObl (bind_guard_congr NodeSt ScAcc SWr)\n',
+                  'open Fl4Proofs.P2.PathObl (bind_guard_congr)  -- a64: the kept lemma uses no other name\n')],
+        're': [(r'\bnotification\.maybe_donate_sched_context\.guard_nd\b', 'notification.maybe_donate_sched_context.guard_ndN')],
+    },
+    'AccessNbwRecv': {
+        'imports': {'Fl4Proofs.P2.AccessIoLP': 'Fl4ProofsA64.P2.AccessIoPath',
+                    'Fl4Proofs.P2.FootTimerFireW': 'Fl4ProofsA64.P2.NbwDonate'},
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): x86_64 '
+                  '`FootTimerFireQ`\'s notification\nleaves are AArch64 `AccessVcpu`\'s `obj.Ntfn.state.guard` and '
+                  '`AccessLeaf`\'s `tail_state.guard`.\n-/\nimport '),
+                 ('  rw [Fl4Proofs.P2.obj.Ntfn.state.guardQ (gS := gS) n X rts]\n',
+                  '  rw [obj.Ntfn.state.guard (gS := gS) n X rts]  -- a64: x86_64 `FootTimerFireQ` `state.guardQ`\n'),
+                 ('    unfold obj.Ntfn.set_state\n    rw [Fl4Proofs.P2.obj.Ntfn.tail.guard (gS := gS) n _ rts]\n',
+                  '    unfold obj.Ntfn.set_state obj.Ntfn.tail  -- a64: x86_64 `FootTimerFireQ` `Ntfn.tail.guard`\n'
+                  '    rw [obj.Ntfn.tail_state.guard (gS := gS) n _ rts]\n'),
+                 ('Fl4Proofs.P2.notification.maybe_donate_sched_context.guard_nd (gS := gS)',
+                  'Fl4Proofs.P2.notification.maybe_donate_sched_context.guard_ndN (gS := gS)')],
+    },
+    'AccessNbwPath': {
+        'subs': _NB_FIP,
+        'text': [('\n-/\nimport ', _NB_NOTE2 + 'import '),
+                 ('        | capability.Cap.TdxControl => ok (t, false)\n',
+                  '        | capability.Cap.TdxControl => ok (t, false)\n'
+                  '        | capability.Cap.HighVSpace _ _ _ => ok (t, false)  -- a64: the extra cap arm\n')],
+        're': _NB_LT_RE,
+    },
+    'AccessNbwOwn': {'re': _NB_SLOT8 + _NB_SL8F},
+    'AccessNbwAcc': {'subs': _NB_FIP, 'text': [('\n-/\nimport ', _NB_NOTE2 + 'import ')], 're': _NB_SL8F},
+    'AccessNbwDec': {
+        'subs': _NB_FIP,
+        'imports': {'Fl4Proofs.P2.AccessVmDec': 'Fl4ProofsA64.P2.VmRDecBase'},
+        'text': [('\n-/\nimport ', _NB_NOTE2 + 'import ')],
+        're': _NB_SLOT8 + _NB_SL8F,
+    },
+    'AccessNbwRa': {'subs': _NB_FIP, 'text': [('\n-/\nimport ', _NB_NOTE2 + 'import ')], 're': _NB_LT_RE},
+    'AccessNbwMv': {'imports': {'Fl4Proofs.P2.ProgGenNbLP': 'Fl4ProofsA64.P2.NbwProg'}},
+    'AccessNbwLP': {
+        'subs': _NB_FIP,
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): the value is '
+                  '`nbw_localPathG`; the prefix\nwrites `NEXT_IP - 4`; the program premise is `P2/NbwProg.lean` '
+                  '(line P2-A64T).\n-/\nimport ')],
+        're': [(r'\bnbw_localPath\b', 'nbw_localPathG')],
+    },
+})
 # --- end P2-A64NB ---
 
 if __name__ == '__main__':

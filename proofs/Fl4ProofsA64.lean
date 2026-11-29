@@ -534,3 +534,12 @@ import Fl4ProofsA64.P2.IoOnceB
 import Fl4ProofsA64.P2.AccessIoMv
 import Fl4ProofsA64.P2.InvDelEnt
 import Fl4ProofsA64.P2.InvBlkFin
+import Fl4ProofsA64.P2.NbwDonate
+import Fl4ProofsA64.P2.AccessNbwRecv
+import Fl4ProofsA64.P2.AccessNbwPath
+import Fl4ProofsA64.P2.AccessNbwOwn
+import Fl4ProofsA64.P2.AccessNbwAcc
+import Fl4ProofsA64.P2.AccessNbwDec
+import Fl4ProofsA64.P2.AccessNbwRa
+import Fl4ProofsA64.P2.AccessNbwMv
+import Fl4ProofsA64.P2.AccessNbwLP
