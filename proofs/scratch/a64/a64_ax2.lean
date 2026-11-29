@@ -342,6 +342,7 @@ import Fl4ProofsA64.P1.MdbSendC
 import Fl4ProofsA64.P1.MdbSendE
 import Fl4ProofsA64.P1.MdbDropR
 import Fl4ProofsA64.P1.MdbPoolM
+import Fl4ProofsA64.P1.MdbPoolG
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4481,3 +4482,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.spec_existsU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.poolDrop
 #print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.poolDropR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DropF.slotCov
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TreeA.noDescN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InU.pool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_utOther
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LiveQ.monoK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.growO
