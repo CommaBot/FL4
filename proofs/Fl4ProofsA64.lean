@@ -351,3 +351,6 @@ import Fl4ProofsA64.P1.LocalNbw
 import Fl4ProofsA64.P1.LocalTimerBase
 import Fl4ProofsA64.P1.LocalTimerSetRun
 import Fl4ProofsA64.P1.LocalNbwRun
+import Fl4ProofsA64.P2.TimerProg
+import Fl4ProofsA64.P2.SetTimerProg
+import Fl4ProofsA64.P2.NbwProg
