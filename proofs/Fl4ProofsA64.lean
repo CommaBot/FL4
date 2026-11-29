@@ -321,3 +321,4 @@ import Fl4ProofsA64.P1.MdbLiveX
 import Fl4ProofsA64.P1.MdbLiveY
 import Fl4ProofsA64.P1.MdbVcCap
 import Fl4ProofsA64.P1.MdbDfM
+import Fl4ProofsA64.P1.MdbDomQ
