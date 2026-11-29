@@ -27,6 +27,10 @@ state with a childless RAM untyped cap `x` over `[p, p + 2^sb)`:
   (UtInv, the cap, NoStraddle and the MDB slots off the region from
   `UtCapP3`); left as premises: the spec's detype (`SDrop` and the kept
   spec fields: the spec step's own facts) and `VsReachMiss` [J] (VsDrop).
+
+Gen 42b33 (mmuAD, the Architect's ruling 4: the reset chain at `JAtZB`): every `JAtZ.*` theorem here is generalised
+in place to `JAtZB.*` (none reads `JAtZ.ext`); each `JAtZ.*` name is kept as a one-line corollary through `JAtZ.toB`
+with its statement byte-identical.
 -/
 import Fl4Proofs.P3.UtDropX
 import Fl4Proofs.P3.XTopJointFin
@@ -55,7 +59,7 @@ theorem rgOf_regionD {p sb : U64} (hsb : sb.val < 64) (hfit : p.val + 2 ^ sb.val
   omega
 
 /-- **The objects meeting a childless RAM untyped region are dead.** -/
-theorem JAtZ.rgDeadD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
+theorem JAtZB.rgDeadD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
     {p sb fi : U64} (hcx : capV (L.mem s) x = .Untyped p sb fi false) (hnd : ∀ y, ¬ Mdb.Desc Z.G.par y x) :
     ∀ q, P1.RegionD H p.val (p.val + 2 ^ sb.val) q → DeadP (L := L) H s q := by
   intro q hq
@@ -64,13 +68,19 @@ theorem JAtZ.rgDeadD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64}
   | none => exact DeadP.none e
   | some k => exact (region_deadP J.jcov J.ut hI hx hcx (Or.inr ⟨hnd, le_rfl⟩) le_rfl q k e hq).2
 
+/-- `JAtZB.rgDeadD` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.rgDeadD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
+    {p sb fi : U64} (hcx : capV (L.mem s) x = .Untyped p sb fi false) (hnd : ∀ y, ¬ Mdb.Desc Z.G.par y x) :
+    ∀ q, P1.RegionD H p.val (p.val + 2 ^ sb.val) q → DeadP (L := L) H s q :=
+  J.toB.rgDeadD hx hcx hnd
+
 section Rg
 variable {p sb : U64} (hsb : sb.val < 64) (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64)
   (hRD : ∀ q, P1.RegionD H p.val (p.val + 2 ^ sb.val) q → DeadP (L := L) H s q)
 include hsb hfit hRD
 
 /-- A spec TCB in the region is a dead thread's. -/
-theorem JAtZ.rgTcb (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb}
+theorem JAtZB.rgTcb (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb}
     (hk : σ.kheap o = some (.tcb x)) (hr : RgOf p sb o) :
     tsCode x.tcbState = 0 ∧ x.tcbSchedContext = none ∧ x.tcbBoundNotification = none ∧ x.tcbYieldTo = none := by
   obtain ⟨t, ht, rfl⟩ := J.obj.tcb o x hk
@@ -86,8 +96,14 @@ theorem JAtZ.rgTcb (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spe
   · rw [hR.bound, show tBoundA t = P1.boundA t from rfl, d3, optRef_zero]
   · rw [ey, d6, optRef_zero]
 
+/-- `JAtZB.rgTcb` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.rgTcb (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb}
+    (hk : σ.kheap o = some (.tcb x)) (hr : RgOf p sb o) :
+    tsCode x.tcbState = 0 ∧ x.tcbSchedContext = none ∧ x.tcbBoundNotification = none ∧ x.tcbYieldTo = none :=
+  J.toB.rgTcb hsb hfit hRD hk hr
+
 /-- A spec endpoint in the region is idle. -/
-theorem JAtZ.rgEp (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Endpoint}
+theorem JAtZB.rgEp (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Endpoint}
     (hk : σ.kheap o = some (.endpoint x)) (hr : RgOf p sb o) : x.epQueue = [] := by
   obtain ⟨e, he, rfl⟩ := J.obj.ep o x hk
   have hH := J.zH.2.1 e he
@@ -100,8 +116,13 @@ theorem JAtZ.rgEp (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec
   | sendEP q => obtain ⟨h1, -⟩ := hR; rw [d] at h1; exact absurd h1 (by decide)
   | recvEP q => obtain ⟨h1, -⟩ := hR; rw [d] at h1; exact absurd h1 (by decide)
 
+/-- `JAtZB.rgEp` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.rgEp (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Endpoint}
+    (hk : σ.kheap o = some (.endpoint x)) (hr : RgOf p sb o) : x.epQueue = [] :=
+  J.toB.rgEp hsb hfit hRD hk hr
+
 /-- A spec notification in the region has no queue, bound thread or SC. -/
-theorem JAtZ.rgNtfn (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef}
+theorem JAtZB.rgNtfn (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef}
     {x : Fl4Spec.Notification} (hk : σ.kheap o = some (.notification x)) (hr : RgOf p sb o) :
     Fl4Spec.ntfnQueueOf x = [] ∧ x.ntfnBoundTcb = none ∧ x.ntfnSc = none := by
   obtain ⟨n, hn, rfl⟩ := J.obj.ntfn o x hk
@@ -119,8 +140,14 @@ theorem JAtZ.rgNtfn (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Sp
   · rw [hR.bound, show nBoundA n = P1.ntfnBtA n from rfl, d2, optRef_zero]
   · rw [hR.sc, show nScA n = P1.ntfnScA n from rfl, d3, optRef_zero]
 
+/-- `JAtZB.rgNtfn` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.rgNtfn (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef}
+    {x : Fl4Spec.Notification} (hk : σ.kheap o = some (.notification x)) (hr : RgOf p sb o) :
+    Fl4Spec.ntfnQueueOf x = [] ∧ x.ntfnBoundTcb = none ∧ x.ntfnSc = none :=
+  J.toB.rgNtfn hsb hfit hRD hk hr
+
 /-- A spec reply in the region has no TCB. -/
-theorem JAtZ.rgReply (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Reply}
+theorem JAtZB.rgReply (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Reply}
     (hk : σ.kheap o = some (.reply x)) (hr : RgOf p sb o) : x.replyTcb = none := by
   obtain ⟨r, hrR, rfl⟩ := J.obj.reply o x hk
   have hH := J.zH.2.2.1 r hrR
@@ -129,8 +156,13 @@ theorem JAtZ.rgReply (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4S
   rw [hk] at hk'; cases hk'
   rw [hR, show Endp.rTcbA r = P1.rTcbA r from rfl, d, optRef_zero]
 
+/-- `JAtZB.rgReply` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.rgReply (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef} {x : Fl4Spec.Reply}
+    (hk : σ.kheap o = some (.reply x)) (hr : RgOf p sb o) : x.replyTcb = none :=
+  J.toB.rgReply hsb hfit hRD hk hr
+
 /-- A spec SC in the region has no TCB, notification, yielder or reply. -/
-theorem JAtZ.rgSc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef}
+theorem JAtZB.rgSc (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef}
     {y : Fl4Spec.SchedContext} {k : Nat} (hk : σ.kheap o = some (.schedContext y k)) (hr : RgOf p sb o) :
     y.scTcb = none ∧ y.scNtfn = none ∧ y.scYieldFrom = none ∧ y.scReplies = [] := by
   obtain ⟨c, hc, rfl⟩ := J.obj.sc o y k hk
@@ -150,13 +182,19 @@ theorem JAtZ.rgSc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec
   · rw [hR.yieldFrom, ← scYieldFromA_eq, d4, optRef_zero]
   · rw [hyL, hL]; rfl
 
+/-- `JAtZB.rgSc` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.rgSc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {o : Fl4Spec.ObjRef}
+    {y : Fl4Spec.SchedContext} {k : Nat} (hk : σ.kheap o = some (.schedContext y k)) (hr : RgOf p sb o) :
+    y.scTcb = none ∧ y.scNtfn = none ∧ y.scYieldFrom = none ∧ y.scReplies = [] :=
+  J.toB.rgSc hsb hfit hRD hk hr
+
 theorem tsCode_zero {st : Fl4Spec.ThreadState} (h : tsCode st = 0) : st = .inactive := by
   cases st <;> simp_all [tsCode]
 
 set_option maxHeartbeats 4000000 in
 /-- **No spec link names an object of the region** (`SKeep`; module
 docstring). -/
-theorem JAtZ.sKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.sKeep (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hres : σ.schedulerAction ≠ .chooseNewThread)
     (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s) :
     SKeep (RgOf p sb) σ := by
@@ -372,8 +410,15 @@ theorem JAtZ.sKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
       obtain ⟨y, n, hy, hyt⟩ := hIv.back _ xt _ hkt hsc
       rw [(tC hy hr).1] at hyt; cases hyt
 
+/-- `JAtZB.sKeep` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.sKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hres : σ.schedulerAction ≠ .chooseNewThread)
+    (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s) :
+    SKeep (RgOf p sb) σ :=
+  J.toB.sKeep hsb hfit hRD hres hKR
+
 /-- **Stage A's premises at `J`** (`XKeep`, from `SKeep` and the relations). -/
-theorem JAtZ.xKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep (RgOf p sb) σ) :
+theorem JAtZB.xKeep (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep (RgOf p sb) σ) :
     XKeep st (KOff (RgOf p sb)) Z s σ := by
   have hI := J.xtop.ipc
   have hS := J.xtop.fin.1.1.1
@@ -415,6 +460,11 @@ theorem JAtZ.xKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep
     rw [Notif.optRef_ne h0] at hsc
     exact (hK.tcbSc t.bv x _ hk hsc).2
 
+/-- `JAtZB.xKeep` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.xKeep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep (RgOf p sb) σ) :
+    XKeep st (KOff (RgOf p sb)) Z s σ :=
+  J.toB.xKeep hsb hfit hRD hK
+
 end Rg
 
 /-- **`XTopAt` across the drop at `J`** (`XTopAt.drop` with its closure
@@ -423,7 +473,7 @@ childless RAM untyped cap in a slot of the typed heap; module docstring).
 Premises left: the spec's detype (`SDrop` and the spec fields it keeps, the
 spec step's facts), `KeptRefsP3` at the region (`RegionUnrefJ` [J], as
 `utEpJ`), and `VsReachMiss` [J] (VsDrop). -/
-theorem JAtZ.dropX (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.dropX (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hres : σ.schedulerAction ≠ .chooseNewThread) {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl)
     {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false))
     (hnc : ¬ ∃ y, σ.cdt y = some sl)
@@ -451,11 +501,31 @@ theorem JAtZ.dropX (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
   exact XTopAt.drop J.xtop (J.xKeep hsb U.pfit hRD hK) hsb U.pfit hD hK hcdt horig hrepr hcdom hdtime hist
     hinode harch hdl hdsi hum J.ut hx hcx hnd U.nostr (U.ns hnc) hXP hX4 hX3 hX2 hX1 hM
 
+/-- `JAtZB.dropX` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.dropX (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hres : σ.schedulerAction ≠ .chooseNewThread) {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl)
+    {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false))
+    (hnc : ¬ ∃ y, σ.cdt y = some sl)
+    (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s)
+    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ')
+    (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
+    (hrepr : σ'.reprogramTimer = σ.reprogramTimer) (hcdom : σ'.curDomain = σ.curDomain)
+    (hdtime : σ'.domainTime = σ.domainTime) (hist : σ'.interruptStates = σ.interruptStates)
+    (hinode : σ'.interruptIrqNode = σ.interruptIrqNode) (harch : σ'.archState = σ.archState)
+    (hdl : σ'.domainList = σ.domainList) (hdsi : σ'.domainStartIndex = σ.domainStartIndex)
+    (hum : ∀ x, ¬ RgOf p sb x → σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
+    {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
+    (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1) :
+    XTopAt (L := L) AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      s a σ' :=
+  J.toB.dropX hres hsl hcap hnc hKR hD hcdt horig hrepr hcdom hdtime hist hinode harch hdl hdsi hum hXP hX4 hX3 hX2
+    hX1 hM
+
 /-- **The scheduler's spec invariants across the drop at `J`** (item 2, the
 spec-only `JAtZ` fields at the kept sets): `nsc`, `inv`, `cur`, `own`, `off`,
 `act`, `c0`, `bsa`, `sv`, `isorted`, `slink`, `curRun` (UtDropSpec's `.drop`
 lemmas with `SKeep`). -/
-theorem JAtZ.dropSpecInv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64}
+theorem JAtZB.dropSpecInv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64}
     (hK : SKeep (RgOf p sb) σ) {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
     Sched.NSC (KeepS (KOff (RgOf p sb)) Z.N) (KeepS (KOff (RgOf p sb)) Z.C) σ' ∧ Sched.Inv σ' ∧
       (σ'.schedulerAction = .chooseNewThread ∨ Sched.CurInv σ') ∧
@@ -466,19 +536,33 @@ theorem JAtZ.dropSpecInv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb
     J.act.drop hK hD, fun q hq => J.c0 q hq.1, J.bsa.drop hD, J.sv.drop hK hD, J.isorted.drop hK hD,
     J.slink.drop hK hD, J.curRun.drop hD⟩
 
+/-- `JAtZB.dropSpecInv` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.dropSpecInv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64}
+    (hK : SKeep (RgOf p sb) σ) {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
+    Sched.NSC (KeepS (KOff (RgOf p sb)) Z.N) (KeepS (KOff (RgOf p sb)) Z.C) σ' ∧ Sched.Inv σ' ∧
+      (σ'.schedulerAction = .chooseNewThread ∨ Sched.CurInv σ') ∧
+      Sched.CurOwnW (KeepS (KOff (RgOf p sb)) Z.T) (KeepS (KOff (RgOf p sb)) Z.C) σ' ∧ Sched.OffOK σ' ∧
+      Sched.ActIdle σ' ∧ (∀ q ∈ KeepS (KOff (RgOf p sb)) Z.C, q ≠ 0#u64) ∧ Sched.BlockedScActive σ' ∧
+      Sched.SchedValid σ' ∧ Sched.IpcSorted σ' ∧ Sched.ScLinkHyp σ' ∧ CurRunM σ' :=
+  J.toB.dropSpecInv hK hD
+
 section Mixed
 variable {p sb : U64} (hsb : sb.val < 64) (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64)
   (hRD : ∀ q, P1.RegionD H p.val (p.val + 2 ^ sb.val) q → DeadP (L := L) H s q)
 include hsb hfit hRD
 
 /-- A reply of `Z.R` is not null. -/
-theorem JAtZ.r_ne0 (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r : U64} (hr : r ∈ Z.R) : r ≠ 0#u64 :=
+theorem JAtZB.r_ne0 (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {r : U64} (hr : r ∈ Z.R) : r ≠ 0#u64 :=
   fun e => by have := J.zH.2.2.1 r hr; rw [e, J.kern.h0] at this; cases this
+
+/-- `JAtZB.r_ne0` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.r_ne0 (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r : U64} (hr : r ∈ Z.R) : r ≠ 0#u64 :=
+  J.toB.r_ne0 hsb hfit hRD hr
 
 /-- A reply linked from a reply of `Z.R` (its back link naming that reply)
 is off the region: a reply in the region is free (`rgReply`), so unlinked
 (`RFree`). -/
-theorem JAtZ.link_off (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d n : U64} (hd : d ∈ Z.R)
+theorem JAtZB.link_off (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {d n : U64} (hd : d ∈ Z.R)
     (hn : n ∈ Z.R) (hb : L.mem s (P1.rPrevA n) = d ∨ L.mem s (P1.rNextA n) = d) : ¬ RgOf p sb n.bv := by
   intro hr
   obtain ⟨xr, hxr, -⟩ := J.xtop.ipc.reply n hn
@@ -488,10 +572,15 @@ theorem JAtZ.link_off (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d n : U
   · rw [h2] at e; exact J.r_ne0 hsb hfit hRD hd e.symm
   · rw [h1] at e; exact J.r_ne0 hsb hfit hRD hd e.symm
 
+/-- `JAtZB.link_off` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.link_off (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d n : U64} (hd : d ∈ Z.R)
+    (hn : n ∈ Z.R) (hb : L.mem s (P1.rPrevA n) = d ∨ L.mem s (P1.rNextA n) = d) : ¬ RgOf p sb n.bv :=
+  J.toB.link_off hsb hfit hRD hd hn hb
+
 /-- **The mixed relations across the drop at `J`** (item 2: `call`, `rfree`,
 `rrecv`, `yld`, `mcp`, `buf` at the kept sets, the same FL4 memory and the
 detyped spec state). -/
-theorem JAtZ.dropMixed (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep (RgOf p sb) σ)
+theorem JAtZB.dropMixed (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep (RgOf p sb) σ)
     {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
     Sched.CallRel (L.mem s) (KeepS (KOff (RgOf p sb)) Z.R) (KeepS (KOff (RgOf p sb)) Z.C) σ' Lst ∧
       Sched.RFree (L.mem s) (KeepS (KOff (RgOf p sb)) Z.R) (KeepS (KOff (RgOf p sb)) Z.C) σ' Lst ∧
@@ -543,6 +632,17 @@ theorem JAtZ.dropMixed (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : S
   · obtain ⟨x, hk, e⟩ := J.buf t ht.1
     exact ⟨x, hD.fwd ht.2 hk, e⟩
 
+/-- `JAtZB.dropMixed` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.dropMixed (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hK : SKeep (RgOf p sb) σ)
+    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
+    Sched.CallRel (L.mem s) (KeepS (KOff (RgOf p sb)) Z.R) (KeepS (KOff (RgOf p sb)) Z.C) σ' Lst ∧
+      Sched.RFree (L.mem s) (KeepS (KOff (RgOf p sb)) Z.R) (KeepS (KOff (RgOf p sb)) Z.C) σ' Lst ∧
+      Sched.RRecv (L.mem s) (KeepS (KOff (RgOf p sb)) Z.R) σ' ∧
+      Sched.YieldRel (KeepS (KOff (RgOf p sb)) Z.T) (KeepS (KOff (RgOf p sb)) Z.C) (L.mem s) σ' ∧
+      Sched.McpRel (KeepS (KOff (RgOf p sb)) Z.T) (L.mem s) σ' ∧
+      BufWordRel (KeepS (KOff (RgOf p sb)) Z.T) (L.mem s) σ' :=
+  J.toB.dropMixed hsb hfit hRD hK hD
+
 end Mixed
 
 /-- **P1's `BlkOK` across the drop at `J`** (item 2, `blk`: P1's
@@ -551,7 +651,7 @@ all dead (`rgDeadD`); the current thread and SC are live (no reschedule
 pending: `CurInv`, their SC/TCB links are not null); the region is off the
 kernel-state block (`UtKsApart`). The kept links are `RegionUnrefJ` [J]'s two
 parts at this region. -/
-theorem JAtZ.dropBlk (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.dropBlk (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hres : σ.schedulerAction ≠ .chooseNewThread) {p sb : U64}
     (hRD : ∀ q, P1.RegionD H p.val (p.val + 2 ^ sb.val) q → DeadP (L := L) H s q)
     (hreg : p.val + 2 ^ sb.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ p.val)
@@ -590,6 +690,18 @@ theorem JAtZ.dropBlk (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     rw [hx'.tcb, scW_tcb, d, optRef_zero] at hyt; cases hyt
   refine P1.BlkOK.drop (dropOK_of J.kern.heap J.kern.h0 (fun q k _ hq => hRD q hq) hcur hcsc J.kern.hks
     J.kern.hksIn hreg J.kern.hnd hKR hDT J.kern.ksbFit) J.blk
+
+/-- `JAtZB.dropBlk` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.dropBlk (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hres : σ.schedulerAction ≠ .chooseNewThread) {p sb : U64}
+    (hRD : ∀ q, P1.RegionD H p.val (p.val + 2 ^ sb.val) q → DeadP (L := L) H s q)
+    (hreg : p.val + 2 ^ sb.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ p.val)
+    (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s)
+    (hDT : DbgTimerKept (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) Cs s) :
+    let H' := H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))
+    P1.BlkOK st (P1.Heap.tcbs H') Cs (P1.Heap.omega H') H' (P1.Heap.frame H') (P1.Heap.replies H')
+      (P1.Heap.scs H') (P1.Heap.ntfns H') (P1.Heap.scBits H') Ac s :=
+  J.toB.dropBlk hres hRD hreg hKR hDT
 
 end
 

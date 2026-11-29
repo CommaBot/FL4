@@ -977,8 +977,12 @@ theorem _root_.Fl4Proofs.P3.idleH_of {Z' : XSets} {H' : P1.Heap} {th' : TypedHea
     · refine Or.inr ⟨_, (hJP.sc _ y n h0 ?_).2⟩
       rw [Sched.SchedRel.idleScW_bv hX.fin.1.1.1]; exact hy
 
-theorem idleH (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : IdleH (L := L) H s :=
+/-- `IdleH` at `JAtZB` (gen 42b33: `JAtZ.idleH` generalised in place; its fields are `JAtZB`'s). -/
+theorem _root_.Fl4Proofs.P3.JAtZB.idleH (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) : IdleH (L := L) H s :=
   idleH_of J.xtop J.obj J.zH.1 J.jpl J.inv J.act
+
+theorem idleH (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : IdleH (L := L) H s :=
+  J.toB.idleH
 
 /-- **The untyped caps after a step keeping every slot** (`SlotsSame`; the
 MDB tree after any tree of the same slots) are the old ones (jc2). -/

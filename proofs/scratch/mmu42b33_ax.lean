@@ -47,6 +47,10 @@ import Fl4Proofs.P3.EptAssign
 import Fl4Proofs.P3.EptFrameMap
 import Fl4Proofs.P3.EptUnmapCore
 import Fl4Proofs.P3.EptFinRoot
+import Fl4Proofs.P3.UtDropJ2
+import Fl4Proofs.P3.UtDropJ
+import Fl4Proofs.P3.VsNamedRet
+import Fl4Proofs.P3.XTopJointRemove
 
 open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VmEptState.delEptStep
@@ -320,3 +324,20 @@ open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VcpuCore.ofSet
 #print axioms Fl4Proofs.P3.VcpuCore.ofEmpty
 #print axioms Fl4Proofs.P3.JAtZ.toVmEptState
+#print axioms Fl4Proofs.P3.JAtZB.dropA
+#print axioms Fl4Proofs.P3.JAtZ.dropA
+#print axioms Fl4Proofs.P3.JAtZB.drop
+#print axioms Fl4Proofs.P3.JAtZ.drop
+#print axioms Fl4Proofs.P3.JAtZB.idleH
+#print axioms Fl4Proofs.P3.JAtZ.idleH
+#print axioms Fl4Proofs.P3.JAtZB.scReply_ne
+#print axioms Fl4Proofs.P3.JAtZ.scReply_ne
+#print axioms Fl4Proofs.P3.JAtZB.vsNamedDrop
+#print axioms Fl4Proofs.P3.JAtZ.vsNamedDrop
+#print axioms Fl4Proofs.P3.JAtZB.rgDeadD
+#print axioms Fl4Proofs.P3.JAtZB.sKeep
+#print axioms Fl4Proofs.P3.JAtZB.dropX
+#print axioms Fl4Proofs.P3.JAtZB.dropMixed
+#print axioms Fl4Proofs.P3.JAtZB.dropKern
+#print axioms Fl4Proofs.P3.JAtZB.rstAll
+#print axioms Fl4Proofs.P3.JAtZB.dropBuf
