@@ -277,7 +277,8 @@ strengthened `delete_deferred` post). cdt.rs `reduce_zombie`: the decrement happ
 same `Zombie` after `delete_deferred(end)`; if `end` were the slot itself it would then be null or a cyclic `Zombie`
 based there, neither the same `Zombie` (its base `p` ≠ slot, else count 1 and removable), so no `Zombie p t (n − 1)`
 is left at index `n − 1`. `Zr` also sees the `Zombie`'s count, `swap` the `Zombie` (count > 0) based at its first slot. `LoopMZ.toE`: every
-`LoopMZ` field is one (`Em := True`, `setd` from `setz` + `zz`). -/
+`LoopMZ` field is one (`Em := True`, `setd` from `setz` + `zz`). (gen 104) `setd` is also given `n ≠ 0` (the loop
+decrements only a non-removable `Zombie`; MdbCtOff's field needs it: the decrement of a count-0 `Zombie` would wrap). -/
 structure LoopME (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (OS D : Set U64)
     (C : S → Prop) (X : S → U64 → capability.Cap → Prop) (Zr : S → U64 → U64 → U64 → U64 → Prop)
     (Em : S → U64 → Prop) (M : S → Prop) : Prop where
@@ -289,7 +290,7 @@ structure LoopME (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch 
   setz : ∀ (s : S) (x p t n : U64), C s → M s → x ∈ OS → Canon p → Zr s x p t n →
     obj.Slot.set_cap st x s (.Zombie p t n) ⦃ s' => M s' ⦄
   setd : ∀ (s : S) (x p t n : U64), C s → M s → x ∈ OS → Canon p → obj.Slot.cap st x s = ok (.Zombie p t n) →
-    EndE st (slotIdx p (core.num.U64.wrapping_sub n 1#u64)) s →
+    EndE st (slotIdx p (core.num.U64.wrapping_sub n 1#u64)) s → n ≠ 0#u64 →
     obj.Slot.set_cap st x s (.Zombie p t (core.num.U64.wrapping_sub n 1#u64)) ⦃ s' => M s' ⦄
   swap : ∀ (s : S) (p y : U64), C s → M s → p ∈ D → y ∈ D → p ≠ y →
     (∃ t n, obj.Slot.cap st y s = ok (.Zombie p t n) ∧ 0 < n.val) → cdt.cap_swap_for_delete st s p y ⦃ s' => M s' ⦄
@@ -304,7 +305,7 @@ theorem LoopMZ.toE {C M : S → Prop} {X : S → U64 → capability.Cap → Prop
     WP.spec_mono (h.fin s a x c f hC m hx hc hX hf) fun _ ⟨m', z'⟩ => ⟨m', z', fun _ => trivial⟩
   en _ _ _ := trivial
   setz := h.setz
-  setd s x p t n hC m hx hcp hc _ := h.setz s x p t _ hC m hx hcp (h.zz s x p t n hc)
+  setd s x p t n hC m hx hcp hc _ _ := h.setz s x p t _ hC m hx hcp (h.zz s x p t n hc)
   swap s p y hC m hp hy hne := fun ⟨t, n, e, _⟩ => h.swap s p y hC m hp hy hne ⟨p, t, n, e⟩
   pre := h.pre
   emp s a x cl hC m hx hc _ := h.emp s a x cl hC m hx hc
@@ -935,7 +936,7 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
             · try simp only [lift, bind_ok]
               refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (JV.setz hO hV h4 hx hcp ⟨hDO hp0,
                 fun i hi => hDO (hcov i (by rw [wsub1 hn0] at hi; omega))⟩) (W7.obj.Slot.set_cap.capw (hO.slot _ hx)))
-                (W7.obj.Slot.set_cap.capw (osw hO hx))) (hM.setd s4 x p _ _ h4 m4 hx hcp (by subst_vars; exact hc4) (by subst_vars; exact en4 rfl))) ?_
+                (W7.obj.Slot.set_cap.capw (osw hO hx))) (hM.setd s4 x p _ _ h4 m4 hx hcp (by subst_vars; exact hc4) (by subst_vars; exact en4 rfl) (by subst_vars; exact hn0))) ?_
               rintro s5 ⟨⟨⟨⟨h5, k5, c5⟩, w5⟩, ow5⟩, m5⟩
               refine ⟨h5, DomQ.upd d4 fun z hz => ?_, fun c' hc' => ?_, (JV.idle_cw h4 w5).trans j4,
                 ((JV.sik_cw h4 w5) I (j4 ▸ h4.idleT)).trans js4, N4.ck hIO hxI fun y hy e => capk4 k5 hy e,

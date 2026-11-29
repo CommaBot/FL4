@@ -170,8 +170,8 @@ theorem LoopME.ciM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → 
   en := hM.en
   setz s x p t n hC m hx hp hz :=
     WP.spec_and (hM.setz s x p t n hC m.1 hx hp hz) (obj.Slot.set_cap.ciZ hO hx hp m.2 hP0 hPz)
-  setd s x p t n hC m hx hp hz he :=
-    WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he) (obj.Slot.set_cap.ciZ hO hx hp m.2 hP0 hPz)
+  setd s x p t n hC m hx hp hz he hn :=
+    WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he hn) (obj.Slot.set_cap.ciZ hO hx hp m.2 hP0 hPz)
   swap s p y hC m hp hy hne hz := WP.spec_and (hM.swap s p y hC m.1 hp hy hne hz)
     (cdt.cap_swap_for_delete.ci hO (hMS s m.1) (hDO hp) (hDO hy) (hDC p hp) (hDC y hy) m.2)
   pre s a hC m := WP.spec_mono (WP.spec_and (hM.pre s a hC m.1)

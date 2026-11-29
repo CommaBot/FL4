@@ -635,7 +635,7 @@ theorem LoopMZ.covZ {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop} (
   en s x hn y _ _ _ hc := by rw [capA_okZ hn] at hc; exact absurd hc (CovZ.null y)
   setz s x p t n hC m hx hp hz := WP.spec_mono (WP.spec_and (hM.setz s x p t n hC m.1 hx hp hz.1)
     (obj.Slot.set_cap.covZ hO hx hp m.2 hz.2)) fun _ h => h
-  setd s x p t n hC m hx hp hc he := WP.spec_mono (WP.spec_and
+  setd s x p t n hC m hx hp hc he _ := WP.spec_mono (WP.spec_and
     (hM.setz s x p t _ hC m.1 hx hp (hM.zz s x p t n hc))
     (obj.Slot.set_cap.covZd hO (hMS s m.1) m.2 hx hp hc
       (fun i hi => (RootOK.of_slot hC.1.2 hx hc).1.2 p t n rfl i hi) he)) fun _ h => h

@@ -50,6 +50,10 @@ without a reset; a RAM reset drops only dead, hence `INACTIVE`, TCBs: `DropOK.de
 (gen 101) For MdbLive's `A64Layout.idleScIn`: `UtEnd` gains `idl` (the idle thread a TCB of the kept heap: a RAM
 reset drops dead objects only, and `DeadQ` excludes the idle thread) and `live_end` takes it (`hIT`; the word kept by
 `uw_agree`'s `LiveAgN.tcb`).
+
+(gen 104, Architect ruling of 2026-11-29 05:03Z, G2) **`UtEnd.ct`** (MdbCtOff's `CtOff` at every creation end: a new
+CNode in the RAM source region, which `KsOffA` keeps off the state block holding the IRQ node; radix `< 64` by
+**`UtArgs.us64`**), threaded through `sysLI`'s four creation ends (no heap dependence, so the reset needs nothing).
 -/
 import Fl4ProofsA64.P1.MdbLiveC
 open Aeneas Aeneas.Std Result
@@ -1638,6 +1642,72 @@ theorem UtEnd.sc {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : 
     rw [hk]
     exact ScCapP.grow U.grow (hkp x hx hxs (C0 x (U.os x hx)))
 
+set_option maxHeartbeats 1000000 in
+/-- (gen 104) **MdbCtOff's `CtOff` at the creation's end** (Architect ruling of 2026-11-29 05:03Z, G2): the state-block
+base kept (`WritesIn`); the source keeps an untyped; a new CNode cap is a RAM retype's (`UtEnd.newo`) of radix
+`us < 64` (`hus`, from `UtArgs.us64`) at a creation base inside the source region, whose slots lie in the region,
+which `KsOffA` keeps off the state block (`RegionOffNodes`), while every IRQ-node slot is a state-block word; no new
+cap is a `Zombie`; the other kept slots keep their caps. -/
+theorem UtEnd.ct {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {aligned nt us dest off win : U64}
+    (R : UtDecP st H Cs H.frame Rp Nt OS s0 extra slot p sb fi dev) (LY : A64Layout st H OS ia ie s0)
+    (C0 : CtOff st (L.ksb s0) OS s0) (hus : us.val < 64)
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) :
+    CtOff st (L.ksb s') OS1 s' := by
+  refine CtOff.ks (U.E.fr.1.trans U.w1.1) ?_
+  intro x hx
+  by_cases hxs : x = slot
+  · subst hxs
+    obtain ⟨nfi, hc⟩ := U.E.src
+    rw [hc]; exact CtOffP.ut _ _ _ _ _
+  by_cases hw : ∃ j, j < win.val ∧ x = djA dest off j
+  · obtain ⟨j, hj, rfl⟩ := hw
+    rw [U.E.new j hj]
+    refine ⟨fun q r g g2 hc => ?_, fun q t n hc => absurd hc (newCapA_zombie U.A.hn)⟩
+    obtain ⟨h4, rfl, hr⟩ := newCapA_cnode U.A.hn hc
+    rw [hr]
+    have hd : dev = false := (U.newo j hj h4).1
+    subst hd
+    have hK := (R.stz.2.2 slot R.src p sb fi R.cap).2
+    have hks := LY.ksw
+    have hpa := U.A.pa
+    have haw := U.A.aw
+    have hpf := U.A.pf
+    have hfit : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := by omega
+    obtain ⟨hv, hle⟩ := bj_facts hj hfit
+    have hz : (zA nt.val us).val = us.val + 5 := by
+      rw [h4]; simp [zA, core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    rw [hz] at hv hle haw hfit
+    generalize bjA aligned (zA nt.val us) j = b at hv hle ⊢
+    have hP : 2 ^ (us.val + 5) = 2 ^ us.val * 32 := by rw [pow_add]; norm_num
+    intro i hi hI
+    obtain ⟨i', hi', e⟩ := hI
+    rw [Nat.mod_eq_of_lt hus] at hi
+    have h1 : i.val * 32 < 2 ^ 64 := by omega
+    have h2 : b.val + i.val * 32 < 2 ^ 64 := by omega
+    have hsv : (slotIdx b i).val = b.val + i.val * 32 := by
+      unfold slotIdx
+      simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+      omega
+    have hiv : (irqSlotA (L.ksb s0) i').val = (L.ksb s0).val + 43232 + i'.val * 32 := by
+      unfold irqSlotA
+      simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+      omega
+    have ev := congrArg UScalar.val e
+    rw [hsv, hiv] at ev
+    omega
+  · have hk : capA st s' x = capA st s0 x := by
+      rw [U.E.keep x hx hxs (fun j hj e => hw ⟨j, hj, e⟩), U.k1 x hx hxs]
+    rw [hk]
+    exact C0 x (U.os x hx)
+
+/-- (gen 104) A decode's retype size gives the user size below 64 (`untyped.retype_size.okA`). -/
+theorem UtArgs.us64 {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev reset : Bool}
+    {aligned nt us dest off win : U64} (hU : UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) :
+    us.val < 64 := by
+  obtain ⟨_, _, _, _, _, _, ers, -⟩ := hU
+  exact (untyped.retype_size.okA ers).2.1
+
 section glue
 variable {A : Type _} {ar : machine.Arch A}
 
@@ -1767,14 +1837,15 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
         hal hfi hA0 hAw hH' hinj hcan))
       (untyped.retype.live0I hA R B.ln B.vr B.ly e a hU hHH' hEx hHn
         (fun H' OS1 s' => (BufInv st H' OS1 s' ∧ CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS1 s' ∧
-          CapInv st (ScCapP H'.scs) OS1 s') ∧
+          (CapInv st (ScCapP H'.scs) OS1 s' ∧ CtOff st (L.ksb s') OS1 s')) ∧
           I H' OS1 s')
         fun s1 s' lo hi U => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (UtArgs.devTS hU),
-          U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
-            (fun j hj h5 => ⟨us.val, hHn (UtArgs.dev5 hU h5) j hj _ (by rw [h5]; simp [newKind])⟩)⟩,
+          ⟨U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
+            (fun j hj h5 => ⟨us.val, hHn (UtArgs.dev5 hU h5) j hj _ (by rw [h5]; simp [newKind])⟩),
+            U.ct R B.ly B.ct (UtArgs.us64 hU)⟩⟩,
           hI H H' OS s1 s' lo hi aligned nt us dest off win U⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨⟨⟨-, h1, h2, h3⟩, h4⟩, ⟨h5, h6, h7⟩, h8⟩
-    exact ⟨H', OS, ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.1.cn, h8.1.1.bh, h8.1.2.1, h8.1.2.2⟩, h8.2⟩
+    exact ⟨H', OS, ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.1.cn, h8.1.1.bh, h8.1.2.1, h8.1.2.2.1, h8.1.2.2.2⟩, h8.2⟩
   obtain ⟨x, hxm, hx0, idx, dep, val, ers, hv64, erd, ees, hrs, -⟩ := id hU
   have he := hrs.1 rfl
   obtain ⟨Ac', hb⟩ := R.blk
@@ -1833,12 +1904,13 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
     refine WP.spec_mono (untyped.retype.stZFCRUG hA R e a hU
       (fun H' OS' s' => (LiveNamed st H' Cs OS' ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS' ia ie s') ∧
         (BufInv st H' OS' s' ∧ CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS' s' ∧
-          CapInv st (ScCapP H'.scs) OS' s') ∧ I H' OS' s')
+          (CapInv st (ScCapP H'.scs) OS' s' ∧ CtOff st (L.ksb s') OS' s')) ∧ I H' OS' s')
       (fun s1 i hci hw1 keep => UtEnd.live (I := fun H2 O2 s2 =>
         (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
-          CapInv st (ScCapP H2.scs) O2 s2) ∧ I H2 O2 s2) R B.ln B.vr B.ly
+          (CapInv st (ScCapP H2.scs) O2 s2 ∧ CtOff st (L.ksb s2) O2 s2)) ∧ I H2 O2 s2) R B.ln B.vr B.ly
         (fun U => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (fun h => absurd h (by simp)),
-          U.sc R B.ly B.sc (fun h => absurd h (by simp)) hkps (fun j hj => absurd hj (by simp))⟩,
+          ⟨U.sc R B.ly B.sc (fun h => absurd h (by simp)) hkps (fun j hj => absurd hj (by simp)),
+            U.ct R B.ly B.ct (by simp)⟩⟩,
           hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64 U⟩)
         hBT
         ⟨CrtA.none hp8 hpf, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
@@ -1848,17 +1920,18 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
       (fun s1 a1 hw1 keep C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveR hA C hb0 a1) fun r ⟨E, X⟩ =>
         UtEnd.live (I := fun H2 O2 s2 =>
         (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
-          CapInv st (ScCapP H2.scs) O2 s2) ∧ I H2 O2 s2) R B.ln B.vr B.ly
+          (CapInv st (ScCapP H2.scs) O2 s2 ∧ CtOff st (L.ksb s2) O2 s2)) ∧ I H2 O2 s2) R B.ln B.vr B.ly
           (fun U => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (fun h => absurd h (by simp)),
-            U.sc R B.ly B.sc (fun h => absurd h (by simp)) hkps
-              (fun j hj h5 => ⟨us.val, hHn rfl j hj _ (by rw [h5]; simp [newKind])⟩)⟩,
+            ⟨U.sc R B.ly B.sc (fun h => absurd h (by simp)) hkps
+              (fun j hj h5 => ⟨us.val, hHn rfl j hj _ (by rw [h5]; simp [newKind])⟩),
+              U.ct R B.ly B.ct (UtArgs.us64 hU)⟩⟩,
             hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) aligned nt us dest off win U⟩) hBT
           ⟨CrtA.of_args R hU, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
             hHH', hEx, UtArgs.dcv R.ty R.ext hU,
             fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp, hIT⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
-    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2⟩, h9⟩
+    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2⟩, h9⟩
   · -- a device reset: the cap only, `H` / `OS`
     have hRT := RTgt.of_inv hb.2.2.1.2.1
     have hKT : KTgt st H Cs s0 := KTgt.of_inv (XInv.dbg hB0.2.2.1) hB0.2.2.1.2.2.yt
@@ -1866,14 +1939,15 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
     refine WP.spec_mono (untyped.retype.stZFCRdUG hA R e a hU
       (fun H' OS' s' => (LiveNamed st H' Cs OS' ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS' ia ie s') ∧
         (BufInv st H' OS' s' ∧ CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS' s' ∧
-          CapInv st (ScCapP H'.scs) OS' s') ∧ I H' OS' s')
+          (CapInv st (ScCapP H'.scs) OS' s' ∧ CtOff st (L.ksb s') OS' s')) ∧ I H' OS' s')
       (fun s1 a1' hw1 keep C H' _ hHH' _ hEx => WP.spec_mono (untyped.retype.liveD C a1') fun r ⟨E, X⟩ =>
         UtEnd.live (I := fun H2 O2 s2 =>
         (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
-          CapInv st (ScCapP H2.scs) O2 s2) ∧ I H2 O2 s2) R B.ln B.vr B.ly
+          (CapInv st (ScCapP H2.scs) O2 s2 ∧ CtOff st (L.ksb s2) O2 s2)) ∧ I H2 O2 s2) R B.ln B.vr B.ly
           (fun U => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (UtArgs.devTS hU),
-            U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
-              (fun j hj h5 => absurd (UtArgs.dev5 hU h5) (by simp))⟩,
+            ⟨U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
+              (fun j hj h5 => absurd (UtArgs.dev5 hU h5) (by simp)),
+              U.ct R B.ly B.ct (UtArgs.us64 hU)⟩⟩,
             hI _ _ _ _ _ 0 0 aligned nt us dest off win U⟩) (fun _ h _ => h)
           ⟨CrtA.of_args R hU, fun _ _ h => h, fun _ _ _ => Or.inr (Nat.zero_le _),
             ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT, fun _ h => h, fun x hx _ => hx,
@@ -1885,7 +1959,7 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
             fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h,
             q.idleT⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
-    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2⟩, h9⟩
+    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2⟩, h9⟩
 
 /-- **`untyped::decode` keeps `SysL`** (module docstring): from QueueInvAll's `DecPre`, MdbLive's `SysPlace` of the
 invoked untyped slot over `Sg = H.frame`, the bundle `SysL` and **[P] `A64FrameMasks`**, `∃ H' OS', SysL` after

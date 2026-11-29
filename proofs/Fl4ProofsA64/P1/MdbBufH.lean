@@ -422,7 +422,7 @@ theorem LoopME.bufM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 →
   en := hM.en
   setz s x p t n hC m hx hp hz := WP.spec_and (hM.setz s x p t n hC m.1 hx hp hz.1)
     (obj.Slot.set_cap.bufZ hO hx hp m.2 hz.2)
-  setd s x p t n hC m hx hp hz he := WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he)
+  setd s x p t n hC m hx hp hz he hn := WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he hn)
     (obj.Slot.set_cap.bufZ hO hx hp m.2 (ZrB.of_zombie m.2 hx (okinj ((capA_eq s x).symm.trans hz))))
   swap s p y hC m hp hy hne hz := by
     obtain ⟨t, n, hz', hn⟩ := hz

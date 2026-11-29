@@ -396,7 +396,7 @@ theorem LoopME.svM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → 
   en := hM.en
   setz s x p t n hC m hx hp hz := WP.spec_and (hM.setz s x p t n hC m.1 hx hp hz)
     (obj.Slot.set_cap.svl hO hC hx hp m.2)
-  setd s x p t n hC m hx hp hz he := WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he)
+  setd s x p t n hC m hx hp hz he hn := WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he hn)
     (obj.Slot.set_cap.svl hO hC hx hp m.2)
   swap s p y hC m hp hy hne hz := WP.spec_and (hM.swap s p y hC m.1 hp hy hne hz)
     (cdt.cap_swap_for_delete.svl hO hC (hMS s m.1) (hDO hp) (hDO hy) (hDC p hp) (hDC y hy) m.2)
