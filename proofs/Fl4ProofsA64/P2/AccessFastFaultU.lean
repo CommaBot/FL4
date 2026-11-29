@@ -19,6 +19,10 @@ SC (`hy0`, as x86_64's `sl_fault_foot.hy0` [J]) and running no VCPU (`hrv`, from
 `VmPre.rv`), and `hbo`: the handler's buffer words are outside the TCBs and nodes and no `Ω` word (the AArch64
 counterpart of x86_64's [J] `SlAccJ.fbuf`: the buffer's words are user words, placed off every kernel object by
 `UserOK`). No new premise.
+
+**`fastpath.fault.guardH`**: the same from `VmFootHyps` (the VM-fault line's `VmPre.hyp` [J] bundle) at the fast
+path's entry state, which gives `BXI`, `AsidOff`, `hpH` and `hbo` (`cap`, `buf`, `user`): the trap arm needs no
+premise beyond the VM-fault line's (`hyp` [J], `hy0` [J], `rv` [J]).
 -/
 import Fl4ProofsA64.P2.AccessTrapTail
 open Aeneas Aeneas.Std Result
@@ -191,6 +195,41 @@ theorem fastpath.fault.guard {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z :
     rw [obj.Tcb.prio.guard dest s K.dpr, hp]; simp only [bind_ok]
     rw [sched.is_highest_prio.guard s dm p hBm, hhp]; simp only [bind_ok, ↓reduceIte]
     exact tailEq
+
+
+/-- **`fastpath.fault.guard` from the fast path's P1 facts** (`VmFootHyps`, the VM-fault line's `VmPre.hyp` [J]
+bundle: `bxi`, `cap`, `user`, `buf`, `asid`) at the state where the trap arm's fast path is entered: the handler cap's
+endpoint is a heap endpoint (`cap`), and the handler's buffer words are user words (`buf`), placed off every kernel
+object and `Ω` (`user`). -/
+theorem fastpath.fault.guardH {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat}
+    (hA : P0.ArchTotal ar) {s : S} {a : A} {n : U64}
+    (hH : VmFootHyps st T Cs Ω U Sg Rp Scs Nt Ac H Z s) (htT : L.curW s ∈ T)
+    (hy0 : ∀ {ptr badge dest r : U64}, FaultChecks st s (L.curW s) ptr badge dest r →
+      L.mem s (yieldA dest) = 0#u64)
+    (hrv : ∀ {ptr badge dest r : U64}, FaultChecks st s (L.curW s) ptr badge dest r →
+      L.mem s (runVcpuA dest) = 0#u64)
+    (hRW : ∀ {ptr badge dest r : U64}, FaultChecks st s (L.curW s) ptr badge dest r →
+      FltAcc (L := L) Z R W s (L.curW s) ptr dest r)
+    (hSW : ∀ {ptr badge dest r : U64}, FaultChecks st s (L.curW s) ptr badge dest r →
+      SWr gS st (L.curW s) sched.TS_BLOCKED_ON_REPLY ∧
+        ∀ v, (v = sched.TS_INACTIVE ∨ v = sched.TS_RUNNING) → SWr gS st dest v)
+    {sF : S} {aF : A} (h : fastpath.fault st ar s a (L.curW s) n = ok (true, sF, aF)) :
+    fastpath.fault gS ar s a (L.curW s) n = fastpath.fault st ar s a (L.curW s) n := by
+  have hpH : ∀ {ptr badge dest r : U64}, FaultChecks st s (L.curW s) ptr badge dest r → H ptr = some .ep := by
+    intro ptr badge dest r C
+    obtain ⟨sl, x, y, g, gr, hsl, hcap, -⟩ := C.cap
+    have h1 := hH.cap
+    rw [hsl, WP.spec_ok, hcap, WP.spec_ok] at h1
+    exact h1.1 ptr badge x y g gr rfl
+  refine fastpath.fault.guard ar hA hH.bxi hH.asid htT hpH hy0 hrv ?_ hRW hSW h
+  intro ptr badge dest r C rb hrb
+  have hst1 : L.epState s ptr = obj.EP_RECV :=
+    ok_inj_ff ((eq_of_spec_fd (obj.Ep.state.spec _ ptr)).symm.trans C.ep)
+  have hhd : dest = L.mem s (epHeadA ptr) := ok_inj_ff (C.head.symm.trans (ep_head_ok _ ptr))
+  obtain ⟨hdT, -, -⟩ := vm_qf hH.bxi (hpH C) hst1 hhd dest (Or.inl rfl)
+  have hb := hH.buf dest hdT
+  rw [hrb, WP.spec_ok] at hb
+  exact fun h0 i hi => hH.user _ (hb h0 i hi)
 
 end
 
