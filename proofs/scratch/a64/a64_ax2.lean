@@ -325,6 +325,7 @@ import Fl4ProofsA64.P1.MdbVcRdL
 import Fl4ProofsA64.P1.MdbFpuL
 import Fl4ProofsA64.P1.MdbRegRL
 import Fl4ProofsA64.P1.MdbTcbCapL
+import Fl4ProofsA64.P1.MdbSetSpL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4139,3 +4140,21 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.highVS_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapTy.of_soa
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ucf_nu
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InsJ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InsJ.lnk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.jv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.isCnode_tk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vtroot_tk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vfh_tk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.derive_with_data.wf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.derive_roots.tk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.delR_bind
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_space.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setSpaceL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setSpace_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD2
