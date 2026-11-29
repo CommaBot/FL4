@@ -113,7 +113,7 @@ theorem VmUtPost.ofUnused {MR : A → Fl4Spec.MachineState → Prop} {σ σ1 : F
   exact ⟨σ1', hst', Or.inl ⟨hok, σ', mem_of_run
     ((VirtUtInvV.fl4InvokeUntypedV_reset_unused sl base rb t us slots dev σ1' hg).trans hrun), hJ⟩⟩
 
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 4000000 in
 /-- **The decoded retype with FL4's reset of a RAM cap at `VmEptState`** (module docstring, the ruling's item 1). -/
 theorem VmEptState.retypeRst {s : S} {ar : A} {σ : Fl4Spec.State Unit} {MR : A → Fl4Spec.MachineState → Prop}
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s ar σ) [VxE Z]
@@ -286,7 +286,7 @@ theorem VmEptState.reset_untypedD {s : S} {a : A} {σ : Fl4Spec.State Unit}
   exact J.1.1.reset_untypedDQ hrcb hres hpp hidx hcap hnc hfi0 hDA hDF hGP hKR hDT hAF hXP hX4 hX3 hX2 hX1 hM hXc
     fun _ _ B B2 hkc hwf hc hc2 hks hcpu hfr hv _ => VmQ.setFi B B2 hkc hwf hc hc2 hks hcpu hfr hv ⟨JD.1.2, JD.2⟩
 
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 4000000 in
 /-- **The decoded retype with FL4's reset of a device cap at `VmEptState`** (module docstring, the ruling's
 item 2). -/
 theorem VmEptState.retypeRstD {s : S} {ar : A} {σ : Fl4Spec.State Unit} {MR : A → Fl4Spec.MachineState → Prop}
