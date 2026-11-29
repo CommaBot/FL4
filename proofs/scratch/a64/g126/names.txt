@@ -3,5 +3,5 @@ Fl4ProofsA64.P1.W7.R.ST.UtEnd.drop0
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.sysL0
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
 Fl4ProofsA64.P1.W7.R.ST.UtDecP.ofDrop
-Fl4ProofsA64.P1.W7.R.ST.dropR_dbg
+Fl4ProofsA64.P1.W7.R.ST.dropR_offDbgW
 Fl4ProofsA64.P1.W7.R.ST.SysL.dropR

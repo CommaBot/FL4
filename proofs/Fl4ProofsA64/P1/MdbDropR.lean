@@ -13,7 +13,7 @@ heap, so a step that clears the region and rewrites the untyped's cap is over `H
   MdbLiveU's `DropF.of`, `UtEnd.drop0`, `UtEnd.sysL0` (the reset's preempted exit, moved out of `untyped.decode.sysLI`
   in this gen: `sysLI`'s statement unchanged, its RAM-reset branch now calls them); `SymL` by MdbLiveS's `sym_end` on
   the same record; `BlkOK` by QueueHeapDrop's `BlkOK.drop` at `s`, then QueueHeapDbg's `blk_of_writesD` with
-  QueueRetypeP1's `retype_write_cls` and the debug words kept (`dropR_dbg`).
+  QueueRetypeP1's `retype_write_cls` and the debug words kept (`dropR_offDbgW`).
 * `x` is any `OS` slot: `SysPlace` is read for the untyped's slot (MakePool's untyped is an extra cap). The untyped
   decode's record `UtDecP` is built at `s` from these facts (`UtDecP.ofDrop`).
 
@@ -53,7 +53,7 @@ theorem UtDecP.ofDrop {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {x p s
 
 /-- **The drop step's words are no debug-list word of the dropped heap** (the region holds no kept TCB and no node;
 the slot's words are cap-slot words, QueueSlotTyEp's `dbg_not_capw`). -/
-theorem dropR_dbg {s : S} {x p sb : U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64}
+theorem dropR_offDbgW {s : S} {x p sb : U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64}
     (q : SchedQueuesInv st H.tcbs Cs H.omega H s Q Rq) (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
     (hx : x ∈ OS) (hnode : RegionOffNodes st Cs s p.val (p.val + 2 ^ sb.val))
     (hhole : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k →
@@ -156,7 +156,7 @@ theorem SysL.dropR {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {x p s
   have hb1 := hb.drop DK
   obtain ⟨⟨Q1, R1, q1⟩, -⟩ := id hb1
   have hD' : DbgTz st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs Cs s' :=
-    DbgTz.of_writes q1.tcbs q1.nodes w (dropR_dbg q P.heap hO P.src hnode F.hole) F.kt.1
+    DbgTz.of_writes q1.tcbs q1.nodes w (dropR_offDbgW q P.heap hO P.src hnode F.hole) F.kt.1
   have hbk := blk_of_writesD hb1 w.al (fun b hb' => retype_write_cls DK hnode hb'.1 (by
     rcases hb'.2 with h | e | e
     · exact Or.inr (Or.inl h)

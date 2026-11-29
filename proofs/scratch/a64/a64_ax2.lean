@@ -4472,5 +4472,5 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.sysL0
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtDecP.ofDrop
-#print axioms Fl4ProofsA64.P1.W7.R.ST.dropR_dbg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.dropR_offDbgW
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dropR
