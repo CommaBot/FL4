@@ -446,3 +446,4 @@ import Fl4ProofsA64.P2.VexitASplit
 import Fl4ProofsA64.P2.VexitAHvc
 import Fl4ProofsA64.P2.VexitAR
 import Fl4ProofsA64.P2.VexitAFinR
+import Fl4ProofsA64.P2.VexitAHvcR
