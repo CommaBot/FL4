@@ -68,7 +68,8 @@ theorem vxa_within (hA : P0.ArchTotal ar) (hK : RegionOKV K) {s : S}
     exact Or.inl ⟨hb, (interp_guard _ s a r hg).2⟩
   · have hg : localvm.handle_arm_vcpu_run_exit_local (guard st (VxRS (st := st) K Locks s) (VmDS (st := st) s)) ar
         s a vc stop w1 w2 w3 hvc = ok r :=
-      vexitA_dec_gs ar (vxa_rd0 hK P) (Or.inl rfl) (Or.inr rfl) (fun X1 a1 eu => vxa_rd1 hK P hA eu) h hb
+      vexitA_dec_gs ar (vxa_rd0 hK P.toVBase P.vcK) (Or.inl rfl) (Or.inr rfl)
+        (fun X1 a1 eu => vxa_rd1 hK P.toVBase hA eu) h hb
     rw [vxa_eq] at hg
     exact Or.inr ⟨hb, (interp_guard _ s a r hg).2⟩
 
@@ -108,8 +109,8 @@ theorem vxa_stepOK (hK : RegionOKV K) (hU : UserOKV K) {s : S} (P : VxPre st K T
   have ha : Aligned b := vxa_aligned s b P (Or.inr hb)
   have hr : region K.toKLayout b = .node (L.cpu s) := by
     rcases hb with rfl | rfl
-    · exact P.nodeReg _ (by simp [layout.node.CUR_TIME])
-    · exact P.nodeReg _ (by simp [layout.node.CONSUMED])
+    · exact P.toVBase.nodeReg _ (by simp [layout.node.CUR_TIME])
+    · exact P.toVBase.nodeReg _ (by simp [layout.node.CONSUMED])
   exact stepOKV_of_stepOK hK (stepOK_node hK.base hU.base P.lay.base ha hr)
 
 /-- **`PathObl.dec_alt` for the exit.** -/

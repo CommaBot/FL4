@@ -11,7 +11,7 @@ current thread's `RUN_VCPU`, the lock of `vc` held) over `OwnMapV.ownV` (`P2/Own
 * `VxLay K` [J]: `VmLayA` of the base layout, plus: VCPU words are neither kernel globals (`vks`) nor user
   memory (`vuser`), VCPUs are aligned (`vA`), and an SC's `REFILL_MAX` and `CORE` are aligned words of its region
   (`scmax`);
-* `VxPre`: x86_64 `VmBase`'s entry facts as A64 `VmPre` has them (`bxi`, `kb`, `nc`, `hT`, `curAff`, `csc`,
+* `VBase` (shared with the entry path) / `VxPre` (extends it): x86_64 `VmBase`'s entry facts as A64 `VmPre` has them (`bxi`, `kb`, `nc`, `hT`, `curAff`, `csc`,
   `hSc`, `cscCore`, `tmc`), and for the VCPU: `vcg` [P] (fl4-sync passes `vc = run_vcpu(cur_thread)`), `lkv` [P]
   (fl4-sync's `vcpu_locks(vc)` holds `vc`'s lock), `vcK` [J] (a thread's non-zero `RUN_VCPU` is a VCPU of the
   layout: `decode_run` sets it under the lock, `complete_run` and the VCPU's finalise clear it), `vof` (the
@@ -53,9 +53,9 @@ def VxWS (K : KLayoutV) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
   Aligned x ∧ (x ∈ K.user ∨ WPerm (ownV K) (L.cpu s) (Locks s) (L.mem s) x)
 
 variable (st) in
-/-- **The exit path's entry facts** (module docstring). -/
-structure VxPre (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat)
-    (Ac : Set U64) (Locks : S → U64 → Prop) (vc : U64) (s : S) : Prop where
+/-- **The shared entry facts of the `ARMVCPURun` paths** (x86_64 `VmBase`'s, as A64 `VmPre` has them). -/
+structure VBase (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat)
+    (Ac : Set U64) (s : S) : Prop where
   bxi : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s
   lay : VxLay K
   kb : K.ksb = L.ksb s
@@ -71,6 +71,11 @@ structure VxPre (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Se
   /-- [J] (x86_64 `VmBase.tmc`) the earliest timer is armed, in this core's tree. -/
   tmc : L.mem s (tmA (L := L) s) ≠ 0#u64 → L.mem s (tdA (L.mem s (tmA (L := L) s))) ≠ 0#u64 ∧
     OwnMap.treeCore (L.mem s (thA (L.mem s (tmA (L := L) s)))) = L.cpu s
+variable (st) in
+/-- **The exit path's entry facts** (module docstring). -/
+structure VxPre (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat)
+    (Ac : Set U64) (Locks : S → U64 → Prop) (vc : U64) (s : S) : Prop
+    extends VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s where
   /-- [P] fl4-sync's `local_arm_vcpu_run_exit` passes `vc = localvm::cur_vcpu(s)`, the current thread's
   `RUN_VCPU`. -/
   vcg : vc = L.mem s (runVcpuA (L.curW s))
@@ -89,19 +94,37 @@ variable {K : KLayoutV} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 
 theorem scCore_fld (c : U64) : scCoreA c = fld c 16#u64 := by
   unfold scCoreA fld layout.sc.CORE; rfl
 
+variable (s) in
+/-- **A state that kept what the exit's post-timestamp reads see**: kernel base and core, every aligned word
+outside this core's node and the current thread, this core's node words but the two timestamp words, and the
+current thread's words at offsets from 552 (past the register block). -/
+structure XKeep (X1 : S) : Prop where
+  ksb : L.ksb X1 = L.ksb s
+  cpu : L.cpu X1 = L.cpu s
+  far : ∀ b, Aligned b → region K.toKLayout b ≠ .node (L.cpu s) → region K.toKLayout b ≠ .tcb (L.curW s) →
+    L.mem X1 b = L.mem s b
+  node : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ layout.node.CUR_TIME.val →
+    o.val ≠ layout.node.CONSUMED.val → L.mem X1 (L.nodeAt s (L.cpu s) o) = L.mem s (L.nodeAt s (L.cpu s) o)
+  ctw : ∀ off : U64, 552 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+    L.mem X1 (fld (L.curW s) off) = L.mem s (fld (L.curW s) off)
+
+theorem XKeep.nodeAt {X1 : S} (h : XKeep (st := st) (K := K) s X1) (o : U64) :
+    L.nodeAt X1 (L.cpu X1) o = L.nodeAt s (L.cpu s) o := by
+  rw [h.cpu, nodeAt_of_ksb h.ksb]
+
 section rd
-variable (hK : RegionOKV K) (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+variable (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
 include P
 
-theorem VxPre.np : NodePlaced st T s (L.cpu s) := by
+theorem VBase.np : NodePlaced st T s (L.cpu s) := by
   obtain ⟨⟨Q, R, hSQ⟩, -⟩ := P.bxi
   exact hSQ.nodes _ hSQ.cur
 
-theorem VxPre.cT : L.curW s ∈ T := by
+theorem VBase.cT : L.curW s ∈ T := by
   obtain ⟨⟨Q, R, hSQ⟩, -⟩ := P.bxi
   exact hSQ.curT
 
-theorem VxPre.nodeReg (o : U64) (ho : o.val < 4288) :
+theorem VBase.nodeReg (o : U64) (ho : o.val < 4288) :
     region K.toKLayout (L.nodeAt s (L.cpu s) o) = .node (L.cpu s) := by
   have hv := nodeAt_val P.np ho
   refine P.lay.base.node _ _ ⟨P.nc, ?_, ?_⟩ <;> rw [hv, P.kb] <;> unfold LawfulStore.nodeBase <;> omega
@@ -109,21 +132,21 @@ theorem VxPre.nodeReg (o : U64) (ho : o.val < 4288) :
 include hK
 
 /-- A word of no VCPU and no rule-8 offset is not special. -/
-theorem VxPre.nsp {b : U64} (h1 : region K.toKLayout b ≠ .none)
+theorem VBase.nsp {b : U64} (h1 : region K.toKLayout b ≠ .none)
     (h2 : ∀ t, region K.toKLayout b = .tcb t → ¬ GuestOff (b.val - t.val)) : ¬ Special K b := by
   rintro (⟨v, hv⟩ | ⟨t, hr, -, ho⟩)
   · exact h1 (hK.none v b hv)
   · exact h2 t hr ho
 
 /-- An `own`-readable word off the special words is in `VxRS`. -/
-theorem VxPre.rdOwn {b : U64} (ha : Aligned b) (hu : b ∉ K.user) (hs : ¬ Special K b)
+theorem VBase.rdOwn {b : U64} (ha : Aligned b) (hu : b ∉ K.user) (hs : ¬ Special K b)
     (hp : RPerm (own K.toKLayout) (L.cpu s) (Locks s) (L.mem s) b) : VxRS (st := st) K Locks s b :=
   ⟨ha, hu, rpermV_of_own hs hp⟩
 
-theorem VxPre.notUser {b : U64} (h : region K.toKLayout b ≠ .none) : b ∉ K.user :=
+theorem VBase.notUser {b : U64} (h : region K.toKLayout b ≠ .none) : b ∉ K.user :=
   fun hu => h (P.lay.base.user b hu).1
 
-theorem VxPre.rdNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
+theorem VBase.rdNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
     VxRS (st := st) K Locks s (L.nodeAt s (L.cpu s) o) := by
   have hr := P.nodeReg o ho
   refine P.rdOwn hK (nodeAt_aligned P.np ho h8) (P.notUser hK (by rw [hr]; simp)) (P.nsp hK (by rw [hr]; simp) (fun t e => by rw [hr] at e; cases e))
@@ -131,7 +154,7 @@ theorem VxPre.rdNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
   show HeldBy (L.cpu s) (Locks s) (own K.toKLayout (L.mem s) _)
   simp only [own, hr]; rfl
 
-theorem VxPre.rdKs {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
+theorem VBase.rdKs {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
     VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.ksb s) o) := by
   obtain ⟨k8, kf⟩ := P.lay.base.ksf
   rw [P.kb] at k8 kf
@@ -151,13 +174,13 @@ theorem VxPre.rdKs {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
 
 /-- A word of a TCB at an offset outside the register block: readable when `own` lets it be (a bound guest's
 `STATE`, rule 8, is the gate's). -/
-theorem VxPre.ownTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VBase.ownTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
     (m : U64 → U64) : own K.toKLayout m (fld t off) = tcbOwner m t off.val := by
   have hv : (fld t off).val - t.val = off.val := by
     unfold fld; rw [tcb_wadd_val (P.lay.base.tcbA t ht) h2]; omega
   simp only [own, P.lay.base.tcbw t ht off h1 h2, hv]
 
-theorem VxPre.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.val) (h2 : off.val < 4096)
+theorem VBase.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hp : RPerm (own K.toKLayout) (L.cpu s) (Locks s) (L.mem s) (fld t off)) :
     VxRS (st := st) K Locks s (core.num.U64.wrapping_add t off) := by
   have hta := P.lay.base.tcbA t ht
@@ -180,7 +203,7 @@ theorem VxPre.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.
   · exact P.rdOwn hK ha (P.notUser hK (b := fld t off) (by rw [hr]; simp)) hs hp
 
 /-- A TCB's gate field. -/
-theorem VxPre.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.val) (h2 : off.val < 4096)
+theorem VBase.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hg : GateField off.val) : VxRS (st := st) K Locks s (core.num.U64.wrapping_add t off) := by
   refine P.rdTcb hK ht h1 h2 h8 (Or.inr ?_)
   show own K.toKLayout (L.mem s) (fld t off) = .gate
@@ -188,7 +211,7 @@ theorem VxPre.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off
   simp only [tcbOwner, if_pos hg]
 
 /-- A home field of a TCB homed on this core. -/
-theorem VxPre.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (affA t) = L.cpu s)
+theorem VBase.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (affA t) = L.cpu s)
     (h1 : 552 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
     (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) :
     VxRS (st := st) K Locks s (core.num.U64.wrapping_add t off) := by
@@ -199,7 +222,7 @@ theorem VxPre.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (
   exact haff
 
 /-- A word of an SC region whose `CORE` is this core. -/
-theorem VxPre.rdSc {c b : U64} (hc : L.mem s (fld c 16#u64) = L.cpu s) (ha : Aligned b)
+theorem VBase.rdSc {c b : U64} (hc : L.mem s (fld c 16#u64) = L.cpu s) (ha : Aligned b)
     (hr : region K.toKLayout b = .sc c) : VxRS (st := st) K Locks s b := by
   refine P.rdOwn hK ha (P.notUser hK (by rw [hr]; simp)) (P.nsp hK (by rw [hr]; simp)
     (fun t e => by rw [hr] at e; cases e)) ?_
@@ -208,7 +231,7 @@ theorem VxPre.rdSc {c b : U64} (hc : L.mem s (fld c 16#u64) = L.cpu s) (ha : Ali
   · left; show HeldBy (L.cpu s) (Locks s) (own K.toKLayout (L.mem s) b); simp only [own, hr, if_neg h16]; exact hc
 
 /-- A bound SC of a thread of `T` homed here: its `CORE` is this core and it is a typed SC. -/
-theorem VxPre.boundSc {t : U64} (htT : t ∈ T) (haff : L.mem s (affA t) = L.cpu s)
+theorem VBase.boundSc {t : U64} (htT : t ∈ T) (haff : L.mem s (affA t) = L.cpu s)
     (hne : L.mem s (scA t) ≠ 0#u64) :
     L.mem s (scA t) ∈ Scs ∧ L.mem s (fld (L.mem s (scA t)) 16#u64) = L.cpu s := by
   obtain ⟨⟨Q, Rq, hq⟩, hb, ⟨-, -, hX⟩, -⟩ := P.bxi
@@ -216,13 +239,13 @@ theorem VxPre.boundSc {t : U64} (htT : t ∈ T) (haff : L.mem s (affA t) = L.cpu
   rw [← scCore_fld, hX.aff _ htT hne, haff]
 
 /-- An SC's `REFILL_MAX`, for an SC whose `CORE` is this core. -/
-theorem VxPre.rdMax {c : U64} (hc : c ∈ Scs) (hcore : L.mem s (fld c 16#u64) = L.cpu s) :
+theorem VBase.rdMax {c : U64} (hc : c ∈ Scs) (hcore : L.mem s (fld c 16#u64) = L.cpu s) :
     VxRS (st := st) K Locks s (maxA c) := by
   obtain ⟨ha, hr, -, -⟩ := P.lay.scmax c (Z c) (P.hSc c hc)
   exact P.rdSc hK hcore ha hr
 
 /-- An SC's `CORE` word (gate-owned). -/
-theorem VxPre.rdCore {c : U64} (hc : c ∈ Scs) : VxRS (st := st) K Locks s (scCoreA c) := by
+theorem VBase.rdCore {c : U64} (hc : c ∈ Scs) : VxRS (st := st) K Locks s (scCoreA c) := by
   obtain ⟨-, hr, -, ha16⟩ := P.lay.scmax c (Z c) (P.hSc c hc)
   obtain ⟨h16, h16v⟩ := hK.base.scw c _ hr
   rw [scCore_fld]
@@ -233,7 +256,7 @@ theorem VxPre.rdCore {c : U64} (hc : c ∈ Scs) : VxRS (st := st) K Locks s (scC
 
 /-- An SC of `Scs` that is active and whose `CORE` is this core: its refill-head words are readable aligned words
 of its region. -/
-theorem VxPre.scHead {c : U64} (hc : c ∈ Scs) (ha : L.rmax s c ≠ 0#u64)
+theorem VBase.scHead {c : U64} (hc : c ∈ Scs) (ha : L.rmax s c ≠ 0#u64)
     (hcore : L.mem s (fld c 16#u64) = L.cpu s) :
     RdHead (L := L) (VxRS (st := st) K Locks s) s c ∧
       ∀ b, (b = headA c ∨ b = rtA c (L.rhead s c) ∨ b = raA c (L.rhead s c)) →
@@ -247,7 +270,7 @@ theorem VxPre.scHead {c : U64} (hc : c ∈ Scs) (ha : L.rmax s c ≠ 0#u64)
   exacts [h1, h2, h3]
 
 /-- **The exit's entry-state reads are in `VxRS`.** -/
-theorem vxa_rd0 : XRd0 (st := st) (VxRS (st := st) K Locks s) vc s := by
+theorem vxa_rd0 (hvK : vc ≠ 0#u64 → vc ∈ K.vcpus) : XRd0 (st := st) (VxRS (st := st) K Locks s) vc s := by
   have ht := P.hT _ P.cT
   have haff := P.curAff
   have hcur : L.cscW s ∈ Scs := P.bxi.2.2.1.2.2.cur
@@ -270,7 +293,7 @@ theorem vxa_rd0 : XRd0 (st := st) (VxRS (st := st) K Locks s) vc s := by
         exact P.rdMax hK h1 h2
       ccore := P.rdCore hK hcur
       vt := fun h0 => by
-        have hv := P.vcK h0
+        have hv := hvK h0
         have e : core.num.U64.wrapping_add vc vcpu.TCB = vc := UScalar.eq_of_val_eq (by
           simp only [core.num.U64.wrapping_add_val_eq, Fl4ProofsA64.P0.Consts.vcpu.TCB.val_eq, U64.size_def,
             U64.numBits]; scalar_tac)
@@ -278,14 +301,14 @@ theorem vxa_rd0 : XRd0 (st := st) (VxRS (st := st) K Locks s) vc s := by
         exact ⟨P.lay.vA vc hv, P.lay.vuser vc vc (OwnMapV.vtcb_in hv), OwnMapV.rpermV_vtcb hK hv⟩ }
 
 /-- `update_timestamp`'s state keeps every aligned word outside this core's node. -/
-theorem VxPre.utFar (n : U64) {b : U64} (ha : Aligned b) (hr : region K.toKLayout b ≠ .node (L.cpu s)) :
+theorem VBase.utFar (n : U64) {b : U64} (ha : Aligned b) (hr : region K.toKLayout b ≠ .node (L.cpu s)) :
     L.mem (utW (L := L) s n) b = L.mem s b := by
   refine utW_mem P.np n ha (fun e => hr ?_) (fun e => hr ?_)
   · rw [e]; exact P.nodeReg _ (by simp [layout.node.CUR_TIME])
   · rw [e]; exact P.nodeReg _ (by simp [layout.node.CONSUMED])
 
 /-- ... and this core's node words other than the two timestamp words. -/
-theorem VxPre.utKeep (n : U64) {o : U64} (ho : o.val < 4288) (h8 : o.val % 8 = 0)
+theorem VBase.utKeep (n : U64) {o : U64} (ho : o.val < 4288) (h8 : o.val % 8 = 0)
     (h1 : o.val ≠ layout.node.CUR_TIME.val) (h2 : o.val ≠ layout.node.CONSUMED.val) :
     L.mem (utW (L := L) s n) (L.nodeAt (utW (L := L) s n) (L.cpu (utW (L := L) s n)) o) =
       L.mem s (L.nodeAt s (L.cpu s) o) := by
@@ -301,39 +324,47 @@ theorem VxPre.utKeep (n : U64) {o : U64} (ho : o.val < 4288) (h8 : o.val % 8 = 0
     rw [nodeAt_val hN ho, nodeAt_val hN (by simp [layout.node.CONSUMED])] at e'
     omega
 
-/-- A refill head readable at `s` is readable at `update_timestamp`'s state. -/
-theorem VxPre.utHead (n : U64) {c : U64}
+/-- A refill head readable at `s` is readable at a state that kept the far words. -/
+theorem VBase.keepHead {X1 : S} (hk : XKeep (st := st) (K := K) s X1) {c : U64}
     (h : RdHead (L := L) (VxRS (st := st) K Locks s) s c ∧
       ∀ b, (b = headA c ∨ b = rtA c (L.rhead s c) ∨ b = raA c (L.rhead s c)) →
         Aligned b ∧ region K.toKLayout b = .sc c) :
-    RdHead (L := L) (VxRS (st := st) K Locks s) (utW (L := L) s n) c := by
+    RdHead (L := L) (VxRS (st := st) K Locks s) X1 c := by
   obtain ⟨hR, hw⟩ := h
   obtain ⟨ha, hr⟩ := hw _ (Or.inl rfl)
-  have e : L.rhead (utW (L := L) s n) c = L.rhead s c := by
+  have e : L.rhead X1 c = L.rhead s c := by
     unfold LawfulStore.rhead
-    exact P.utFar hK n ha (by rw [hr]; simp)
+    exact hk.far _ ha (by rw [hr]; simp) (by rw [hr]; simp)
   unfold RdHead at *
   rw [e]; exact hR
 
-/-- **The exit's reads after the entry's `update_timestamp` are in `VxRS`.** -/
-theorem vxa_rd1 (hA : P0.ArchTotal ar) {a a1 : A} {X1 : S}
-    (eu : sched.update_timestamp st ar s a = ok (X1, a1)) :
-    L.cpu X1 = L.cpu s ∧ XRd1 (st := st) (VxRS (st := st) K Locks s) (L.cscW s) X1 := by
-  obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
-  rw [update_timestamp_ok ar P.np hn] at eu
-  have eS := (Prod.mk.inj (ok_inj_ff eu)).1
-  subst eS
+/-- `update_timestamp`'s state keeps what the post-timestamp reads see. -/
+theorem VBase.utKeepX (n : U64) : XKeep (st := st) (K := K) s (utW (L := L) s n) := by
+  refine ⟨utW_ksb s n, utW_cpu s n, fun b ha hr _ => P.utFar hK n ha hr, fun o ho h8 h1 h2 => ?_,
+    fun off h1 h2 h8 => ?_⟩
+  · have e := P.utKeep hK n ho h8 h1 h2
+    rwa [ut_nodeAt] at e
+  · have ht := P.hT _ P.cT
+    exact P.utFar hK n (field_aligned (P.lay.base.tcbA _ ht) h2 h8)
+      (fun e => OwnMap.Region.noConfusion ((P.lay.base.tcbw _ ht off (by omega) h2).symm.trans e))
+
+/-- **The exit's reads after the timestamp are in `VxRS`**, at any state that kept what they see. -/
+theorem vxa_rd1K {X1 : S} (hk : XKeep (st := st) (K := K) s X1) :
+    XRd1 (st := st) (VxRS (st := st) K Locks s) (L.cscW s) X1 := by
   obtain ⟨⟨Q, Rq, hq⟩, hb, ⟨-, -, hX⟩, -, hS⟩ := P.bxi
-  have etm : L.mem (utW (L := L) s n) (tmA (L := L) (utW (L := L) s n)) = L.mem s (tmA (L := L) s) :=
-    P.utKeep hK n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
+  have etm : L.mem X1 (tmA (L := L) X1) = L.mem s (tmA (L := L) s) := by
+    show L.mem X1 (L.nodeAt X1 (L.cpu X1) _) = _
+    rw [hk.nodeAt]
+    exact hk.node _ (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
       (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])
-  have erh : L.mem (utW (L := L) s n) (rhA (L := L) (utW (L := L) s n)) = L.mem s (rhA (L := L) s) :=
-    P.utKeep hK n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
+  have erh : L.mem X1 (rhA (L := L) X1) = L.mem s (rhA (L := L) s) := by
+    show L.mem X1 (L.nodeAt X1 (L.cpu X1) _) = _
+    rw [hk.nodeAt]
+    exact hk.node _ (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
       (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
       (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
-  refine ⟨utW_cpu s n, ?_⟩
   refine
-    { nd := fun o ho h8 => by rw [ut_nodeAt]; exact P.rdNode hK o ho h8
+    { nd := fun o ho h8 => by rw [hk.nodeAt]; exact P.rdNode hK o ho h8
       td := ?_
       rs := ?_
       suf := ?_ }
@@ -373,16 +404,30 @@ theorem vxa_rd1 (hA : P0.ArchTotal ar) {a a1 : A} {X1 : S}
     have hcore : L.mem s (fld (L.mem s (scA (L.mem s (rhA (L := L) s)))) 16#u64) = L.cpu s := by
       rw [← scCore_fld, hX.aff _ hT hne, hin]
     have ht := P.hT _ hT
-    have esc : L.mem (utW (L := L) s n) (scA (L.mem s (rhA (L := L) s))) =
-        L.mem s (scA (L.mem s (rhA (L := L) s))) :=
-      P.utFar hK n (field_aligned (P.lay.base.tcbA _ ht) (by simp) (by simp))
-        (fun e => OwnMap.Region.noConfusion ((P.lay.base.tcbw _ ht 3464#u64 (by simp) (by simp)).symm.trans e))
+    have esc : L.mem X1 (scA (L.mem s (rhA (L := L) s))) = L.mem s (scA (L.mem s (rhA (L := L) s))) := by
+      by_cases hc : L.mem s (rhA (L := L) s) = L.curW s
+      · rw [hc]; exact hk.ctw 3464#u64 (by simp) (by simp) (by simp)
+      · have hr := P.lay.base.tcbw _ ht 3464#u64 (by simp) (by simp)
+        refine hk.far _ (field_aligned (P.lay.base.tcbA _ ht) (by simp) (by simp))
+          (fun e => OwnMap.Region.noConfusion (hr.symm.trans e)) (fun e => hc ?_)
+        have := hr.symm.trans e
+        injection this
     rw [esc]
     exact ⟨P.rdGate hK (off := 3464#u64) ht (by simp) (by simp) (by simp) (by simp [GateField]),
-      P.utHead hK n (P.scHead hK hsc ((hS.act _ hsc).1 (hb.sact _ hT (Or.inr (Or.inl hfl)) hne)) hcore)⟩
+      P.keepHead hK hk (P.scHead hK hsc ((hS.act _ hsc).1 (hb.sact _ hT (Or.inr (Or.inl hfl)) hne)) hcore)⟩
   · have hcur : L.cscW s ∈ Scs := P.bxi.2.2.1.2.2.cur
-    exact P.utHead hK n (P.scHead hK hcur ((P.bxi.2.2.2.2.act _ hcur).1 P.csc)
+    exact P.keepHead hK hk (P.scHead hK hcur ((P.bxi.2.2.2.2.act _ hcur).1 P.csc)
       (by rw [← scCore_fld]; exact P.cscCore))
+
+/-- **The exit's reads after the entry's `update_timestamp` are in `VxRS`.** -/
+theorem vxa_rd1 (hA : P0.ArchTotal ar) {a a1 : A} {X1 : S}
+    (eu : sched.update_timestamp st ar s a = ok (X1, a1)) :
+    L.cpu X1 = L.cpu s ∧ XRd1 (st := st) (VxRS (st := st) K Locks s) (L.cscW s) X1 := by
+  obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
+  rw [update_timestamp_ok ar P.np hn] at eu
+  have eS := (Prod.mk.inj (ok_inj_ff eu)).1
+  subst eS
+  exact ⟨utW_cpu s n, vxa_rd1K hK P (P.utKeepX hK n)⟩
 
 end rd
 
@@ -400,8 +445,8 @@ theorem vxa_write_own (hK : RegionOKV K) : ∀ s x, VxPre st K T Cs Ω H Sg Rp S
   · exact h.2.resolve_left hu
   · have k : ∀ o : U64, o.val < 4288 → WPerm (ownV K) (L.cpu s) (Locks s) (L.mem s) (L.nodeAt s (L.cpu s) o) := by
       intro o ho
-      have hr := P.nodeReg o ho
-      refine wpermV_of_own (P.nsp hK (by rw [hr]; simp) (fun t e => by rw [hr] at e; cases e)) ?_
+      have hr := P.toVBase.nodeReg o ho
+      refine wpermV_of_own (P.toVBase.nsp hK (by rw [hr]; simp) (fun t e => by rw [hr] at e; cases e)) ?_
       show HeldBy (L.cpu s) (Locks s) (own K.toKLayout (L.mem s) _)
       simp only [own, hr]; rfl
     rcases h with rfl | rfl
@@ -412,8 +457,8 @@ theorem vxa_aligned : ∀ s x, VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s
     (VxWS (st := st) K Locks s x ∨ VmDS (st := st) s x) → Aligned x := by
   rintro s x P (h | h | h)
   · exact h.1
-  · subst h; exact nodeAt_aligned P.np (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
-  · subst h; exact nodeAt_aligned P.np (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
+  · subst h; exact nodeAt_aligned P.toVBase.np (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
+  · subst h; exact nodeAt_aligned P.toVBase.np (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
 
 end
 
