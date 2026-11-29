@@ -449,3 +449,4 @@ import Fl4ProofsA64.P1.FastRRSum
 import Fl4ProofsA64.P1.FastRRSync
 import Fl4ProofsA64.P1.FastRRSame
 import Fl4ProofsA64.P1.LocalRRVmAcc
+import Fl4ProofsA64.P1.LocalRRVm
