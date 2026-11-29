@@ -490,3 +490,6 @@ import Fl4ProofsA64.P2.AccessFastRRU
 import Fl4ProofsA64.P2.AccessFaultU
 import Fl4ProofsA64.P2.AccessTrapMrs
 import Fl4ProofsA64.P2.AccessFaultUs
+import Fl4ProofsA64.P2.AccessTrapMid
+import Fl4ProofsA64.P2.AccessTrapTail
+import Fl4ProofsA64.P2.AccessFastFaultU
