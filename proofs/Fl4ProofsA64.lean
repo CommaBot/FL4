@@ -510,3 +510,17 @@ import Fl4ProofsA64.P2.SlHereJ
 import Fl4ProofsA64.P2.SlEntJ
 import Fl4ProofsA64.P2.SlLP
 import Fl4ProofsA64.P2.ProgGenSyLP
+import Fl4ProofsA64.P2.E2EFamA
+import Fl4ProofsA64.P2.E2EFl4A
+import Fl4ProofsA64.P2.AvoidWA
+import Fl4ProofsA64.P2.VmRunFrameA
+import Fl4ProofsA64.P2.AvoidWAVm
+import Fl4ProofsA64.P2.AvoidW7A
+import Fl4ProofsA64.P2.AvoidW7AVm
+import Fl4ProofsA64.P2.AvDecA
+import Fl4ProofsA64.P2.E2EVCut
+import Fl4ProofsA64.P2.OwnVA
+import Fl4ProofsA64.P2.E2EVA
+import Fl4ProofsA64.P2.E2EVCutA
+import Fl4ProofsA64.P2.E2EFamVA
+import Fl4ProofsA64.P2.E2EFl4VA
