@@ -343,6 +343,7 @@ import Fl4ProofsA64.P1.MdbSendE
 import Fl4ProofsA64.P1.MdbDropR
 import Fl4ProofsA64.P1.MdbPoolM
 import Fl4ProofsA64.P1.MdbPoolG
+import Fl4ProofsA64.P1.MdbPoolI
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4489,3 +4490,4 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LiveQ.monoK
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PoolH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.growO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.physA_ap ptrA_ap sizeA_ap RngKeyA.ap UtInvA.insK SrcU.full cdt.insert_with_cap.stK ZombiesFinal.insK pool_zfr pool_fresh PoolIns cdt.insert_with_cap.sysLP cdt.insert.sysLP
