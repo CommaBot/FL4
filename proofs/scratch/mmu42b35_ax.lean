@@ -69,6 +69,7 @@ import Fl4Proofs.P3.RetVmReset
 import Fl4Proofs.P3.EptFrameMapV
 import Fl4Proofs.P3.EptFrameUnmap
 import Fl4Proofs.P3.JExtV2
+import Fl4Proofs.P3.RetVmDrop
 open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VmEptState.delEptStep
 #print axioms Fl4Proofs.P3.VmEptState.delEptRoot
@@ -422,3 +423,12 @@ open Fl4Proofs.P3
 #print axioms Fl4Proofs.P3.VtxCap2.mono
 #print axioms Fl4Proofs.P3.VtxCap.toV2
 #print axioms Fl4Proofs.P3.VmEptState.frameUnmapSlot
+#print axioms Fl4Proofs.P3.mmu_div_add_small
+#print axioms Fl4Proofs.P3.gIdx_ofNat
+#print axioms Fl4Proofs.P3.GPath.ofReach
+#print axioms Fl4Proofs.P3.baseF_threadV
+#print axioms Fl4Proofs.P3.baseF_eptV
+#print axioms Fl4Proofs.P3.JAtZB.dropOff
+#print axioms Fl4Proofs.P3.VcpuCore.drop
+#print axioms Fl4Proofs.P3.EptCore.drop
+#print axioms Fl4Proofs.P3.VmEptState.drop
