@@ -18,7 +18,8 @@ AArch64's own statement of the sets and the entry facts of `E2E.LocalPath` for
 * `VmPre`: `BXI`, `VmLayA`, the layout's base and core count, the heap's TCBs, the current thread homed here
   and `VmGlue`; for the decline (Part A step 3) the entry facts `cscR` (the current SC's `CORE` is this core
   and its refill head lies in its region: `ScRd`), `tmc` (the earliest timer's thread), `rhR` (the release
-  head and its SC) and `hEp` (the handler endpoint is a `K.heap` endpoint, its receive-queue head in `T`);
+  head and its SC) and `hEp` (the handler endpoint is a `K.heap` endpoint, its receive-queue head in `T`; gen 8:
+  theorems, see below);
   `VmLayA` gained the slot and kernel-global layout facts (`slotw`, `slotf`, `tslot`, `ks`, `ksf`).
   For the accepted path (gen 7, the Architect's ruling of 2026-11-29 18:03Z, x86_64 `VmFPre`'s fields, tags
   and docstrings): `hyp` (P1's fast-path facts after the prefix, `VmFootHyps`, with AArch64's `AsidOff`
@@ -29,13 +30,19 @@ AArch64's own statement of the sets and the entry facts of `E2E.LocalPath` for
 Proved here (Part A, steps 1–2 and the set-only part of `PathSide`): `vm_read_own`, `vm_write_own`,
 `vm_aligned`, `vm_rs_aligned`, `vm_ko_aligned`, `vm_total`.
 
-Premises: `VmLayA` [J], `VmGlue` [P], `ScRd` / `cscR` / `tmc` / `rhR` / `hEp` [J] (fields of `VmPre`),
-`RegionOK` [J]; and, as x86_64 `VmFPre`'s (`Fl4Proofs/P2/AccessVmAcc.lean`):
+Gen 8 (the Architect's ruling 3, 2026-11-29 18:03Z): the decline's former [J] fields `cscR`, `tmc` (with `∈ T`),
+`rhR` and `hEp` (the handler endpoint) are now theorems (`VmPre.cscR`, `tmcT`, `rhR`, `epAt` in `P2/VmRd.lean`)
+from x86_64 `VmBase`'s fields `csc`, `hSc`, `cscCore`, `tmc`, x86_64 `VmFPre.hEp` and `VmLayA.scw` (x86_64
+`IoLay.scw`); x86_64's `VmBase.affSc` is a theorem here (`VmPre.affSc`, `BXI`'s `ScExtra.aff`).
+
+Premises: `VmLayA` [J], `VmGlue` [P], `RegionOK` [J]; x86_64 `VmBase`'s (`IoPre`'s tags): `csc` (P1's
+`DecPre.csc`), `hSc` [J], `cscCore` [J], `tmc` [J]; and, as x86_64 `VmFPre`'s (`Fl4Proofs/P2/AccessVmAcc.lean`):
 * `hyp` [J]: P1's fast-path facts after the prefix (`VmFootHyps`; P3 `JAtZ.vmFaultOK`);
 * `lk` [P]: fl4-sync's `local_vm_fault` holds the locks of the endpoint and the reply object the
   fast path finds (it locks them before calling the body, and the body reads the same words;
   AArch64: `crates/fl4-sync/src/lib.rs` 404-415, `held_objects = [(ptr, 16), (r, 32)]`);
-* `hRp` [J]: the layout's heap types P1's reply objects (`K.heap = H` at P3's `layoutJ`).
+* `hRp` [J]: the layout's heap types P1's reply objects (`K.heap = H` at P3's `layoutJ`);
+* `hEp` [J]: the layout's heap types P1's endpoints (x86_64 `VmFPre.hEp`).
 * `hyt` [J]: the dequeued handler's `YIELD_TO` is 0 (fl4-core argument in its docstring; to be
   discharged by a P1 invariant "`YIELD_TO ≠ 0` ⇒ Running/Restart").
 -/
@@ -72,6 +79,8 @@ structure VmLayA (K : KLayout) : Prop where
   `CUR_DOMAIN` 8 and `DOMAIN_TIME` 16 there), and the block is aligned and does not wrap. -/
   ks : ∀ b : U64, Aligned b → K.ksb.val ≤ b.val → b.val < K.ksb.val + 256 → region K b = .none
   ksf : K.ksb.val % 8 = 0 ∧ K.ksb.val + 223488 ≤ 2 ^ 64
+  /-- (gen 8, x86_64 `IoLay.scw`) An SC's `2 ^ z` bytes are its region. -/
+  scw : ∀ p z, K.heap p = some (.sc z) → ∀ b, InW p (2 ^ z) b → region K b = .sc p
 
 /-- What an accepted run may read (maximal). -/
 def VmRS (K : KLayout) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
@@ -135,22 +144,19 @@ structure VmPre (K : KLayout) (T Cs Ω U : Set U64) (H : Heap) (Sg Rp Scs Nt : S
   hT : ∀ t ∈ T, K.heap t = some .tcb
   curAff : L.mem s (affA (L.curW s)) = L.cpu s
   glue : VmGlue st ar Locks s
-  /-- Part A step 3, the decline's reads (entry facts [J], from `BXI` and the layout: x86_64 derives the same
-  from `BXI` in `VmBase.td` / `rs` / `vm_epP` / `vm_headT`). The current SC: `ScRd` (its `CORE` is this core:
-  `cscCore`; its refill head in its region). -/
-  cscR : ScRd (st := st) K s (L.cscW s)
-  /-- The earliest timer's thread is a TCB with a set deadline, in this core's timer tree. -/
-  tmc : L.mem s (tmA (L := L) s) ≠ 0#u64 → L.mem s (tmA (L := L) s) ∈ T ∧
-    L.mem s (tdA (L.mem s (tmA (L := L) s))) ≠ 0#u64 ∧ OwnMap.treeCore (L.mem s (thA (L.mem s (tmA (L := L) s)))) = L.cpu s
-  /-- The release-queue head is a TCB whose SC the path reads (`ScRd`). -/
-  rhR : L.mem s (rhA (L := L) s) ≠ 0#u64 → L.mem s (rhA (L := L) s) ∈ T ∧
-    ScRd (st := st) K s (L.mem s (scA (L.mem s (rhA (L := L) s))))
-  /-- The current thread's fault-handler endpoint is a `K.heap` endpoint (aligned, not wrapping), and the head
-  of its queue, when receiving, a thread of `T`. -/
-  hEp : ∀ sl ptr badge x y g gr, obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
-    obj.Slot.cap st sl s = ok (capability.Cap.Endpoint ptr badge x y g gr) →
-    K.heap ptr = some .ep ∧ ptr.val % 16 = 0 ∧ ptr.val + 16 ≤ 2 ^ 64 ∧
-      (L.epState s ptr = obj.EP_RECV → L.mem s (epHeadA ptr) ∈ T)
+  /-- (gen 8, the Architect's ruling 3 of 2026-11-29 18:03Z: x86_64 `VmBase`'s fields, `IoPre`'s tags) P1's
+  `DecPre.csc`: the current SC is active. -/
+  csc : L.cscW s ∈ Ac
+  /-- [J] (x86_64 `VmBase.hSc`) the layout's heap types P1's SCs, with their sizes. -/
+  hSc : ∀ c ∈ Scs, K.heap c = some (.sc (Z c))
+  /-- [J] (x86_64 `VmBase.cscCore`, `P2/InvAff.lean`'s (3), `EntryInv.cur_sc_core`) the current SC's `CORE` is
+  this core. -/
+  cscCore : L.mem s (scCoreA (L.cscW s)) = L.cpu s
+  /-- [J] (x86_64 `VmBase.tmc`, `IoPre.tmc`) the earliest timer is armed, in this core's tree. -/
+  tmc : L.mem s (tmA (L := L) s) ≠ 0#u64 → L.mem s (tdA (L.mem s (tmA (L := L) s))) ≠ 0#u64 ∧
+    OwnMap.treeCore (L.mem s (thA (L.mem s (tmA (L := L) s)))) = L.cpu s
+  /-- [J] (x86_64 `VmFPre.hEp`) the layout's heap types P1's endpoints. -/
+  hEp : ∀ p, H p = some .ep → K.heap p = some .ep
   /-- (gen 7, x86_64 `VmFPre.hyp` [J]) P1's fast-path facts after the prefix (`VmFootHyps`). -/
   hyp : ∀ a s1 a1, sched.update_timestamp st ar s a = ok (s1, a1) →
     VmFootHyps st T Cs Ω U Sg Rp Scs Nt Ac H Z s1

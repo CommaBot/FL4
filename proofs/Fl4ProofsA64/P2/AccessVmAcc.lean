@@ -6,7 +6,7 @@ AArch64's own text (x86_64's twin is `Fl4Proofs/P2/AccessVmAcc.lean`, whose P1 l
 store guarded to the maximal sets `VmRS K Locks s` / `VmWS K Locks s` (`P2/VmPre.lean`) at its entry state `s`:
 
 * `sfG_keep`, `sfG_fault`, `epFast_keep`: what `set_fault` (`sfG`) and the fast dequeue (`epFast`) keep;
-* `vm_qf`: at a state with `BXI`, the receive head of a heap endpoint in the receive state and (when the
+* `vm_qf` (now in `P2/VmRd.lean`): at a state with `BXI`, the receive head of a heap endpoint in the receive state and (when the
   queue goes on) its successor are TCBs of `T`, blocked on receive on that endpoint;
 * writable words at `s`: `VmPre.wsNode` (this core's node), `wsHome` (a home field of a TCB homed here),
   `wsObj` / `rsObj` (a word of a locked endpoint / reply object), `rwLink` (the queue links of a thread
@@ -66,51 +66,6 @@ theorem epFast_keep {X : S} {ep d b : U64} (hb : Aligned b) (ah : Aligned (epHea
   · rw [if_pos hne, mem_wr_ne' aT hb (Ne.symm nt), mem_wr_ne' ah hb (Ne.symm nh)]
   · rw [if_neg hne, mem_wr_ne' aT hb (Ne.symm nt), mem_wr_ne' ah hb (Ne.symm nh),
       mem_wr_ne' (af hne) hb (Ne.symm (nf hne))]
-
-/-! ## The receive queue an accepted run dequeues -/
-
-/-- **The receive head of an endpoint in the receive state, and its successor**, are TCBs of `T` blocked on
-receive on that endpoint (from `BXI`'s queue relation `EpsWit` and `EpTy`). -/
-theorem vm_qf {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {X : S}
-    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac X) {ptr dest : U64} (hpH : H ptr = some .ep)
-    (hst : L.epState X ptr = obj.EP_RECV) (hhd : dest = L.mem X (epHeadA ptr)) :
-    ∀ y, (y = dest ∨ ((L.epQ X ptr).end ≠ dest ∧ y = L.mem X (nextA .Ep dest))) →
-      y ∈ T ∧ L.mem X (blockA y) = ptr ∧ L.mem X (stA y) = sched.TS_BLOCKED_ON_RECV := by
-  obtain ⟨⟨Q, R, hSQ⟩, -⟩ := hI
-  obtain ⟨E, EQ, w1, -, -, w4, -, w6⟩ := hSQ.eps
-  have hpE : ptr ∈ E := (w6.2.2.1 ptr).2 (Or.inl hpH)
-  have hR := (w1 ptr hpE).2.2
-  have h2 : L.epState X ptr = 2#u64 := by rw [hst]; simp [obj.EP_RECV]
-  -- the listed threads are members of the queue, and so is `dest`
-  have hin : ∀ y, (y = dest ∨ ((L.epQ X ptr).end ≠ dest ∧ y = L.mem X (nextA .Ep dest))) →
-      y ∈ EQ ptr ∧ dest ∈ EQ ptr := by
-    intro y hy
-    match hq : EQ ptr, hR with
-    | [], _ =>
-      have := (w6.2.2.2.2.2 ptr hpE hq).1 hpH
-      rw [h2] at this; exact absurd this (by decide)
-    | z :: zs, hR' =>
-      have hz : dest = z := by rw [hhd]; simpa [LawfulStore.epQ] using hR'.head
-      subst hz
-      refine ⟨?_, List.mem_cons_self⟩
-      rcases hy with rfl | ⟨hne, rfl⟩
-      · exact List.mem_cons_self
-      · obtain ⟨-, hnx, -⟩ := hR'.seg
-        cases zs with
-        | nil => exact absurd (by simpa using hR'.last : (L.epQ X ptr).end = dest) hne
-        | cons w ws => rw [hnx]; simp
-  intro y hy
-  obtain ⟨hyQ, hdQ⟩ := hin y hy
-  obtain ⟨-, hby, -⟩ := w4 ptr hpE y hyQ
-  obtain ⟨-, hbd, hbl⟩ := w4 ptr hpE dest hdQ
-  have hsame := w6.2.2.2.1 ptr hpE y hyQ dest hdQ
-  obtain ⟨k1, -, k3⟩ := w6.2.2.2.2.1 ptr hpE dest hdQ
-  refine ⟨hR.mem y hyQ, hby, ?_⟩
-  rw [hsame]
-  rcases hbl with e | e | e
-  · exact absurd (k1 e) (by rw [h2]; decide)
-  · exact e
-  · exact absurd (k3 e) (by rw [h2]; decide)
 
 /-! ## Writable words at the entry state -/
 

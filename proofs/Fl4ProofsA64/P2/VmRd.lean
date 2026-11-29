@@ -14,10 +14,15 @@ From `VmPre` (`P2/VmPre.lean`) at the entry state `s`:
   bitmap, the kernel globals), all in `R`; **`vm_rdOf`**: `VmRd (VmRS K Locks s) T X` after the entry's
   `update_timestamp`.
 
-Premises: `VmPre`'s (`VmLayA`, `VmGlue`, `ScRd`, `cscR`, `tmc`, `rhR`, `hEp`; module docstring of
+Gen 8 (ruling 3): `VmPre.scRd_of`, `cscR`, `affSc`, `tmcT`, `rhR` (formerly fields) derived from `BXI` and
+x86_64 `VmBase`'s fields; `vm_qf` (moved from `P2/AccessVmAcc.lean`, statement unchanged) and `vm_epPl` give
+`epAt`'s endpoint facts from `VmFootHyps.cap`, `VmPre.hEp` and `BXI`.
+
+Premises: `VmPre`'s (`VmLayA`, `VmGlue`, `csc`, `hSc`, `cscCore`, `tmc`, `hEp`, `hyp`; module docstring of
 `P2/VmPre.lean`).
 -/
 import Fl4ProofsA64.P2.VmPre
+import Fl4ProofsA64.P2.AccessRefill
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
@@ -47,6 +52,59 @@ theorem VmPre.cT : L.curW s ∈ T := by
   exact hSQ.curT
 
 theorem VmPre.notUser {b : U64} (h : region K b ≠ .none) : b ∉ K.user := fun hu => h (P.lay.user b hu).1
+
+/-! ## The decline's SC, timer and release-head facts (gen 8, ruling 3: derived from x86_64 `VmBase`'s fields) -/
+
+/-- An active SC of `Scs` whose `CORE` is this core is read by the path (`ScRd`): `hSc`, `VmLayA.scw` and the
+refill ring's bounds (`SCsOK`'s `RefillsWF`). -/
+theorem VmPre.scRd_of {c : U64} (hc : c ∈ Scs) (ha : L.rmax s c ≠ 0#u64) (hcore : L.mem s (scCoreA c) = L.cpu s) :
+    ScRd (st := st) K s c := by
+  have hwf : RefillsWF st s c (Z c) := (P.bxi.2.2.2.2.all _ hc).1 ha
+  have hA : ScAcc (fun b => Aligned b ∧ region K b = .sc c) (fun _ => True) c (Z c) :=
+    ⟨fun b hb hi => ⟨hb, P.lay.scw c (Z c) (P.hSc c hc) b hi⟩, fun _ _ _ => trivial, trivial⟩
+  obtain ⟨h1, h2, h3⟩ := hA.head (L := L) hwf
+  have e : scCoreA c = fld c 16#u64 := by unfold scCoreA fld layout.sc.CORE; rfl
+  refine ⟨by rw [← e]; exact hcore, ?_⟩
+  rintro b (rfl | rfl | rfl)
+  exacts [h1, h2, h3]
+
+/-- (formerly a field) The current SC: `ScRd` (`csc`, `cscCore`). -/
+theorem VmPre.cscR : ScRd (st := st) K s (L.cscW s) :=
+  P.scRd_of P.bxi.2.2.1.2.2.cur ((P.bxi.2.2.2.2.act _ P.bxi.2.2.1.2.2.cur).1 P.csc) P.cscCore
+
+/-- x86_64 `VmBase.affSc` (a field there), from `BXI`'s `ScExtra.aff`: a bound SC's `CORE` is its thread's
+`AFFINITY`. -/
+theorem VmPre.affSc : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 →
+    L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t) :=
+  P.bxi.2.2.1.2.2.aff
+
+/-- (formerly the field `tmc`) The earliest timer's thread is a TCB of `T` with a set deadline, in this core's
+timer tree (`tmc`, and `BXI`'s `TimerOK.min`). -/
+theorem VmPre.tmcT (h0 : L.mem s (tmA (L := L) s) ≠ 0#u64) : L.mem s (tmA (L := L) s) ∈ T ∧
+    L.mem s (tdA (L.mem s (tmA (L := L) s))) ≠ 0#u64 ∧
+    OwnMap.treeCore (L.mem s (thA (L.mem s (tmA (L := L) s)))) = L.cpu s := by
+  obtain ⟨⟨Q, Rq, hq⟩, -, ⟨-, -, hX⟩, -⟩ := P.bxi
+  exact ⟨(hX.tm.min _ hq.cur).resolve_left h0, P.tmc h0⟩
+
+/-- (formerly a field) The release-queue head is a TCB of `T` whose SC the path reads (`ScRd`): `BXI`'s release
+queue, bound SC and `ScAff`. -/
+theorem VmPre.rhR (h0 : L.mem s (rhA (L := L) s) ≠ 0#u64) : L.mem s (rhA (L := L) s) ∈ T ∧
+    ScRd (st := st) K s (L.mem s (scA (L.mem s (rhA (L := L) s)))) := by
+  obtain ⟨⟨Q, Rq, hq⟩, hb, ⟨-, -, hX⟩, -, hS⟩ := P.bxi
+  have hrel := hq.release _ hq.cur
+  have hm : L.mem s (rhA (L := L) s) ∈ Rq (L.cpu s) := by
+    have hd : L.mem s (rhA (L := L) s) = (Rq (L.cpu s)).headD 0#u64 := hrel.head
+    revert hd
+    cases Rq (L.cpu s) with
+    | nil => exact fun hd => absurd hd h0
+    | cons r rs => exact fun hd => by rw [hd]; simp
+  have hT := hrel.mem _ hm
+  have hin := hq.inR _ hq.cur _ hm
+  have hfl := (hq.released _ hT).2 (by rw [hin]; exact hm)
+  have hne := hb.r _ hT hfl
+  have hsc := (hX.bound _ hT hne).1
+  refine ⟨hT, P.scRd_of hsc ((hS.act _ hsc).1 (hb.sact _ hT (Or.inr (Or.inl hfl)) hne)) ?_⟩
+  rw [hX.aff _ hT hne, hin]
 
 theorem VmPre.rdNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
     VmRS (st := st) K Locks s (L.nodeAt s (L.cpu s) o) := by
@@ -98,7 +156,7 @@ theorem VmPre.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (
 /-- The earliest timer's deadline (`tmc`: in this core's timer tree). -/
 theorem VmPre.rdTd (h0 : L.mem s (tmA (L := L) s) ≠ 0#u64) :
     VmRS (st := st) K Locks s (core.num.U64.wrapping_add (L.mem s (tmA (L := L) s)) 3528#u64) := by
-  obtain ⟨hT, hd, hc⟩ := P.tmc h0
+  obtain ⟨hT, hd, hc⟩ := P.tmcT h0
   have ht := P.hT _ hT
   refine P.rdTcb (off := 3528#u64) ht (by simp) (by simp) (by simp) (Or.inl ?_)
   show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) (fld _ 3528#u64))
@@ -225,6 +283,58 @@ theorem VmPre.utCap (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (n
   unfold obj.Slot.cap
   rw [L.read_pair_eq, L.read_pair_eq, P.utFar n h1.1 r1, P.utFar n h2.1 r2]
 
+/-! ## The receive queue an accepted run dequeues (moved here from `P2/AccessVmAcc.lean` in gen 8) -/
+
+/-- **The receive head of an endpoint in the receive state, and its successor**, are TCBs of `T` blocked on
+receive on that endpoint (from `BXI`'s queue relation `EpsWit` and `EpTy`). -/
+theorem vm_qf {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {X : S}
+    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac X) {ptr dest : U64} (hpH : H ptr = some .ep)
+    (hst : L.epState X ptr = obj.EP_RECV) (hhd : dest = L.mem X (epHeadA ptr)) :
+    ∀ y, (y = dest ∨ ((L.epQ X ptr).end ≠ dest ∧ y = L.mem X (nextA .Ep dest))) →
+      y ∈ T ∧ L.mem X (blockA y) = ptr ∧ L.mem X (stA y) = sched.TS_BLOCKED_ON_RECV := by
+  obtain ⟨⟨Q, R, hSQ⟩, -⟩ := hI
+  obtain ⟨E, EQ, w1, -, -, w4, -, w6⟩ := hSQ.eps
+  have hpE : ptr ∈ E := (w6.2.2.1 ptr).2 (Or.inl hpH)
+  have hR := (w1 ptr hpE).2.2
+  have h2 : L.epState X ptr = 2#u64 := by rw [hst]; simp [obj.EP_RECV]
+  -- the listed threads are members of the queue, and so is `dest`
+  have hin : ∀ y, (y = dest ∨ ((L.epQ X ptr).end ≠ dest ∧ y = L.mem X (nextA .Ep dest))) →
+      y ∈ EQ ptr ∧ dest ∈ EQ ptr := by
+    intro y hy
+    match hq : EQ ptr, hR with
+    | [], _ =>
+      have := (w6.2.2.2.2.2 ptr hpE hq).1 hpH
+      rw [h2] at this; exact absurd this (by decide)
+    | z :: zs, hR' =>
+      have hz : dest = z := by rw [hhd]; simpa [LawfulStore.epQ] using hR'.head
+      subst hz
+      refine ⟨?_, List.mem_cons_self⟩
+      rcases hy with rfl | ⟨hne, rfl⟩
+      · exact List.mem_cons_self
+      · obtain ⟨-, hnx, -⟩ := hR'.seg
+        cases zs with
+        | nil => exact absurd (by simpa using hR'.last : (L.epQ X ptr).end = dest) hne
+        | cons w ws => rw [hnx]; simp
+  intro y hy
+  obtain ⟨hyQ, hdQ⟩ := hin y hy
+  obtain ⟨-, hby, -⟩ := w4 ptr hpE y hyQ
+  obtain ⟨-, hbd, hbl⟩ := w4 ptr hpE dest hdQ
+  have hsame := w6.2.2.2.1 ptr hpE y hyQ dest hdQ
+  obtain ⟨k1, -, k3⟩ := w6.2.2.2.2.1 ptr hpE dest hdQ
+  refine ⟨hR.mem y hyQ, hby, ?_⟩
+  rw [hsame]
+  rcases hbl with e | e | e
+  · exact absurd (k1 e) (by rw [h2]; decide)
+  · exact e
+  · exact absurd (k3 e) (by rw [h2]; decide)
+
+/-- An endpoint of P1's heap is placed (`BXI`'s `EpsWit`). -/
+theorem vm_epPl {Ω Sg Rp Scs Nt Ac : Set U64} {Z : U64 → Nat} {X : S} {ptr : U64}
+    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hpH : H ptr = some .ep) : EpPlaced T ptr := by
+  obtain ⟨⟨Q, R, hSQ⟩, -⟩ := hI
+  obtain ⟨E, EQ, w1, -, -, -, -, w6⟩ := hSQ.eps
+  exact (w1 ptr ((w6.2.2.1 ptr).2 (Or.inl hpH))).1
+
 /-- **The fault-handler endpoint after `update_timestamp`**: a `K.heap` endpoint, locked (`VmGlue`), its two
 words aligned words of its region, and its receive head in `T`. -/
 theorem VmPre.epAt (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {n : U64} {a a1 : A}
@@ -235,9 +345,14 @@ theorem VmPre.epAt (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {n 
       region K (epTSA ptr) = .obj ptr ∧ region K (epHeadA ptr) = .obj ptr ∧
       (L.epState s ptr = obj.EP_RECV → L.mem s (epHeadA ptr) ∈ T) := by
   have hl : Locks s ptr := P.glue a _ a1 sl ptr badge x y g gr eu hsl hcap
-  rw [P.utCur n] at hsl
-  rw [P.utCap n hsl] at hcap
-  obtain ⟨hK, h16, hfit, hhd⟩ := P.hEp sl ptr badge x y g gr hsl hcap
+  have hpH : H ptr = some .ep := by
+    have h1 := (P.hyp a _ a1 eu).cap
+    rw [hsl, WP.spec_ok, hcap, WP.spec_ok] at h1
+    exact h1.1 ptr badge x y g gr rfl
+  have hK := P.hEp ptr hpH
+  obtain ⟨h16, hfit, -⟩ := vm_epPl P.bxi hpH
+  have hhd : L.epState s ptr = obj.EP_RECV → L.mem s (epHeadA ptr) ∈ T := fun hst =>
+    (vm_qf P.bxi hpH hst rfl _ (Or.inl rfl)).1
   have hts : (epTSA ptr).val = ptr.val + 8 := by
     unfold epTSA
     have : layout.ep.TAIL_STATE.val = 8 := by unfold layout.ep.TAIL_STATE; rfl
