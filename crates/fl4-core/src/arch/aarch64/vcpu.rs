@@ -837,7 +837,14 @@ fn decode_run<S: Store, A: Arch>(s: &mut S, a: &mut A, vc: u64, length: u64, cal
     if in_mask & (sm::VGIC | sm::VGIC_LR) != 0 && !validate_vgic_lrs(s, frame, lrs, gic_v3) {
         return invalid_arg(1);
     }
-    smp::remote_tcb_stall(s, a, Tcb(v_tcb));
+    // An inactive guest is no core's current thread, and no run of `vc` is
+    // in flight (checked above), so the stall would stall nothing. Skip it:
+    // it reads `CUR_THREAD` of the core the guest's `AFFINITY` names, which
+    // that core's local paths write beside the gate (`ARMVCPURun` runs
+    // there too, `localvm::handle_arm_vcpu_run_local`).
+    if Tcb(v_tcb).state(s) != sched::TS_INACTIVE {
+        smp::remote_tcb_stall(s, a, Tcb(v_tcb));
+    }
     let me = s.cur_cpu().wrapping_add(1);
     let prev = s.read(vc.wrapping_add(OWNER_CPU));
     if prev != 0 && prev != me {

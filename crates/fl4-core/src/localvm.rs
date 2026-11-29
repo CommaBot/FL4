@@ -530,8 +530,8 @@ pub fn vcpu_guest<S: Store>(s: &S, vc: u64) -> Tcb {
 /// locked), beside the serial gate, holding the locks of `vc` and of
 /// `ct`'s bound notification `n`: `handle_invocation` through
 /// `vcpu::decode`'s `decode_run` and `finish`, when nothing of it is
-/// another core's. `vc`'s guest thread is inactive (not running, so
-/// `remote_tcb_stall` stalls nothing) and bound to `vc`; no run of `vc`
+/// another core's. `vc`'s guest thread is inactive (no core's current
+/// thread: `decode_run` skips its stall) and bound to `vc`; no run of `vc`
 /// is in flight; `vc` last ran here (`OWNER_CPU`: no cross-core flush);
 /// `n` has no signal (`vcpu::check` would end the run at once); budget
 /// is left and `schedule()` keeps `ct`; and `hw_ok`, the kernel's word
@@ -551,10 +551,10 @@ pub fn vcpu_guest<S: Store>(s: &S, vc: u64) -> Tcb {
 /// `AFFINITY`, which is not checked (a guest without an SC keeps the 0 it
 /// was created with): the guest is inactive and bound to `vc`, binding
 /// changes only under the gate, and every other local path declines a
-/// thread with a bound VCPU before writing it. `remote_tcb_stall(guest)`
-/// reads `CUR_THREAD` of the core `AFFINITY` names without its lock; no
-/// core's current thread is an inactive thread with a bound VCPU, so it
-/// stalls nothing whatever it reads.
+/// thread with a bound VCPU before writing it. `decode_run` skips
+/// `remote_tcb_stall(guest)` for an inactive guest, which would read
+/// `CUR_THREAD` of the core `AFFINITY` names, another core's word that its
+/// local paths write beside the gate.
 #[cfg(feature = "aarch64")]
 pub fn handle_arm_vcpu_run_local<S: Store, A: Arch>(
     s: &mut S,

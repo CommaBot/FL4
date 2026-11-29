@@ -391,6 +391,74 @@ fn arm_vcpu_run_declines_what_is_another_cores_or_the_gates() {
     assert_eq!(locked(&l), vec![(VC, VCPU_BYTES), (N, NTFN_BYTES)]);
 }
 
+/// `Memory` that records whether one word, `watched`, was ever read.
+struct Watched {
+    s: Memory,
+    watched: u64,
+    read: std::cell::Cell<bool>,
+}
+impl Watched {
+    fn new(s: Memory, watched: u64) -> Self {
+        Watched {
+            s,
+            watched,
+            read: std::cell::Cell::new(false),
+        }
+    }
+}
+impl Store for Watched {
+    fn fetch_and(&mut self, a: u64, m: u64) -> u64 {
+        self.read.set(self.read.get() || a == self.watched);
+        self.s.fetch_and(a, m)
+    }
+    fn read(&self, a: u64) -> u64 {
+        self.read.set(self.read.get() || a == self.watched);
+        self.s.read(a)
+    }
+    fn write(&mut self, a: u64, v: u64) {
+        self.s.write(a, v)
+    }
+    fn zero(&mut self, a: u64, len: u64) {
+        self.s.zero(a, len)
+    }
+    fn clear_free(&mut self, a: u64, len: u64) {
+        self.s.clear_free(a, len)
+    }
+    fn ks_base(&self) -> u64 {
+        self.s.ks_base()
+    }
+    fn cur_cpu(&self) -> u64 {
+        self.s.cur_cpu()
+    }
+}
+
+#[test]
+fn arm_vcpu_run_reads_no_other_cores_current_thread() {
+    // A guest thread with no SC keeps the `AFFINITY` 0 it was created
+    // with, wherever its monitor runs: here another core's. That core's
+    // `CUR_THREAD` is its own, written by its local paths without any lock
+    // this run holds, so neither path may read it for the inactive guest.
+    let (mut s, a) = fixture();
+    run_regs(&mut s, STATE_OFF, sm::GPRS, sm::GPRS);
+    GUEST.set_affinity(&mut s, 0);
+    node_set(&mut s, 0, node::CUR_THREAD, W.0);
+    let watched = fl4_core::obj::node_base(&s, 0) + node::CUR_THREAD;
+    let (ls, la) = refines(&s, &a, run_local(true), run_general);
+    assert_eq!(CT.state(&ls), sched::TS_RUNNING_VM);
+    assert!(!la.ev.iter().any(|e| matches!(e, Ev::Stall(_))));
+    let (slot, vc) = vcpu_cap(&s);
+    let n = localvm::vm_locks(&s, vc).ntfn;
+    let mut w = Watched::new(s.clone(), watched);
+    let mut m = a.clone();
+    let ran = localvm::handle_arm_vcpu_run_local(&mut w, &mut m, sc::SysCall, slot, vc, n, true);
+    assert!(ran);
+    assert!(!w.read.get(), "the local path read it");
+    let mut w = Watched::new(s, watched);
+    syscall::handle_syscall(&mut w, &mut a.clone(), sc::SysCall);
+    assert_eq!(CT.state(&w.s), sched::TS_RUNNING_VM);
+    assert!(!w.read.get(), "the general path read it");
+}
+
 #[test]
 fn the_check_before_the_guest_beside_the_gate_writes_nothing() {
     let (mut s, mut a) = fixture();
