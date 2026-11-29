@@ -24,6 +24,8 @@ UtDropJ2's `JAtZ.dropA` with the source's RAM facts (`JAtZ.utc`, `SpecFree`,
   list head (`0 < p`, DevApart's `CanonR`) are off it;
 * the kernel-state block apartness from DevApart.
 
+* `JAtZB.devOff` (gen 42b36): the region facts (bounds, `NoStraddle`, MDB slots off the region, `SpecOffR`),
+  factored out of `JAtZB.dropAD` (proof moved, statements unchanged) for P3/RetVmDrop's device drop.
 * `JAtZ.dropAD`: the result (`JAtZ.dropA` for a device cap).
 -/
 import Fl4Proofs.P3.VsNamedRet
@@ -51,11 +53,43 @@ theorem deadP_otherD {q : U64} {z : Nat} (h : H q = some (.other z)) : DeadP (L 
   ⟨fun e => (by rw [h] at e; cases e), fun e => (by rw [h] at e; cases e), fun e => (by rw [h] at e; cases e),
     fun e => (by rw [h] at e; cases e), fun z e => (by rw [h] at e; cases e)⟩
 
+/-- **The device drop's region facts** (gen 42b36: factored out of `JAtZB.dropAD` for P3/RetVmDrop's device drop at
+`VmEptState`, proof unchanged): the bounds, the typed heap not straddling the region, the MDB slots off it
+(`DevApart`'s `RegionFree`), and the spec objects off the region missing it (`DevFreeT`). -/
+theorem JAtZB.devOff (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl)
+    {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi true))
+    (hDA : DevApart (L := L) Z.th H Z.G Cs s) (hDF : DevFreeT (L.mem s) Z.G σ) :
+    sb.val < 64 ∧ p.val + 2 ^ sb.val ≤ 2 ^ 64 ∧ NoStraddle Z.th p.val (p.val + 2 ^ sb.val) ∧
+      (∀ y ∈ Z.G.chains.flatten, y.val < p.val ∨ p.val + 2 ^ sb.val ≤ y.val) ∧ SpecOffR σ p sb := by
+  have hsb : sb.val < 64 := capAt_untyped_inv hcap
+  obtain ⟨hPl, ⟨-, -, hML, -, -⟩, -⟩ := J.xtop.rel
+  have hx : cslotAddr sl ∈ Z.G.chains.flatten := (hML.members _).2 ⟨hsl.isSlot, _, hcap, by simp⟩
+  have hcx : capV (L.mem s) (cslotAddr sl) = .Untyped p sb fi true := capV_of_capAt hcap
+  obtain ⟨hpal, -, -, -, -, hrf, -⟩ := hDA _ hx p sb fi hcx
+  have hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := fit_of_al (show p.val < 2 ^ 64 from p.bv.isLt) hsb hpal
+  have hN : NoStraddle Z.th p.val (p.val + 2 ^ sb.val) := fun q k hq =>
+    (hrf q k hq).elim (fun h => Or.inr (Or.inl h)) (fun h => Or.inr (Or.inr h))
+  have hns : ∀ y ∈ Z.G.chains.flatten, y.val < p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
+    intro y hy
+    obtain ⟨q, kq, hq, h1, h2, -⟩ := slot_in_object hPl ((hML.members y).1 hy).1
+    rcases hrf q kq hq with e | e <;> omega
+  -- the spec objects off the region miss it (`DevFreeT`)
+  have hSO : SpecOffR σ p sb := by
+    intro o ko hk ho
+    have := hDF _ hx p sb fi true hcx ⟨rfl, trivial⟩ o ko hk
+    rcases this with h | ⟨h1, h2⟩
+    · exact h
+    · exfalso
+      have := Nat.one_le_two_pow (n := Fl4Spec.objBits ko)
+      have hfi : fi.val ≤ 2 ^ sb.val := J.ut.fib _ hx p sb fi true hcx
+      exact off_val hsb hfit (q := ⟨o⟩) ho ⟨h1, by show o.toNat < _; omega⟩
+  exact ⟨hsb, hfit, hN, hns, hSO⟩
+
 set_option maxHeartbeats 4000000 in
 /-- **`JAtZ` across the drop of a device untyped cap's region** (module
 docstring; UtDropJ2's `JAtZ.dropA` for a device cap, with `DevApart`,
 `DevFreeT` and `DevGpm` [J] for the source's facts). -/
-theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.dropAD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hres : σ.schedulerAction ≠ .chooseNewThread) {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl)
     {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi true))
     (hnc : ¬ ∃ y, σ.cdt y = some sl)
@@ -73,14 +107,13 @@ theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
     (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
     (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k) :
-    JAtZ (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+    JAtZB (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
       (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs Ac Lst D s a σ' := by
-  have hsb : sb.val < 64 := capAt_untyped_inv hcap
   obtain ⟨hPl, ⟨-, -, hML, hC, -⟩, -⟩ := J.xtop.rel
   have hx : cslotAddr sl ∈ Z.G.chains.flatten := (hML.members _).2 ⟨hsl.isSlot, _, hcap, by simp⟩
   have hcx : capV (L.mem s) (cslotAddr sl) = .Untyped p sb fi true := capV_of_capAt hcap
   obtain ⟨hpal, hreg, -, -, -, hrf, hHo, hcan, -⟩ := hDA _ hx p sb fi hcx
-  have hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := fit_of_al (show p.val < 2 ^ 64 from p.bv.isLt) hsb hpal
+  obtain ⟨hsb, hfit, hN, hns, hSO⟩ := J.devOff hsl hcap hDA hDF
   have hnd : ∀ y, ¬ Mdb.Desc Z.G.par y (cslotAddr sl) := fun y =>
     Mdb.not_desc_of_no_child fun z hz => hnc ((hC.has_child_iff hPl hsl).2 ⟨z, hz⟩)
   -- the region's `H` objects: device frames, dead
@@ -98,12 +131,6 @@ theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
       · exact deadP_otherD e
   have hK := J.sKeep hsb hfit hRD hres hKR
   -- the typed heap off the region
-  have hN : NoStraddle Z.th p.val (p.val + 2 ^ sb.val) := fun q k hq =>
-    (hrf q k hq).elim (fun h => Or.inr (Or.inl h)) (fun h => Or.inr (Or.inr h))
-  have hns : ∀ y ∈ Z.G.chains.flatten, y.val < p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
-    intro y hy
-    obtain ⟨q, kq, hq, h1, h2, -⟩ := slot_in_object hPl ((hML.members y).1 hy).1
-    rcases hrf q kq hq with e | e <;> omega
   have hout : ∀ q k, Z.th q = some k → 0 < objSize k → ¬ (p.val ≤ q.val ∧ q.val < p.val + 2 ^ sb.val) := by
     intro q k hq hk hin
     rcases hrf q k hq with h | h <;> omega
@@ -124,16 +151,6 @@ theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
       rw [h0] at g1
       omega
     · exact hout _ _ h1 (by simp only [objSize]; omega)
-  -- the spec objects off the region miss it (`DevFreeT`)
-  have hSO : SpecOffR σ p sb := by
-    intro o ko hk ho
-    have := hDF _ hx p sb fi true hcx ⟨rfl, trivial⟩ o ko hk
-    rcases this with h | ⟨h1, h2⟩
-    · exact h
-    · exfalso
-      have := Nat.one_le_two_pow (n := Fl4Spec.objBits ko)
-      have hfi : fi.val ≤ 2 ^ sb.val := J.ut.fib _ hx p sb fi true hcx
-      exact off_val hsb hfit (q := ⟨o⟩) ho ⟨h1, by show o.toNat < _; omega⟩
   obtain ⟨hcur, hcsc⟩ := J.curLive hsb hfit hres hRD
   obtain ⟨hks, hthT, hthk, hip, hrp, hap, hnk, hnB, hcov, hobj, hzH, hsf, hhs, hscC, hiL⟩ :=
     J.dropPlace hsb hfit hSO hreg hAF hN hD
@@ -208,7 +225,7 @@ theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
       fun sl hA h => by rw [horig]; exact hN sl hA.of_restrict h⟩
   exact ⟨hX, hcall, hrf', hrr, hyl, hmcp, hbuf, hks, hthT, hthk, hip, hrp, hap, hnk, hnB, hjpl, hcov, hobj, hzH, hsf,
     hhs, hscC, hjc, hkn, hdel, J.ut, hbd, hfin, hutc, hnsc, hinv, hcu, hown, hoff, hact, hc0, hbsa, hsv, hiso, hsl',
-    hcr, hblk, hiL, hvc, hbf.1, hbf.2.1, hbf.2.2, ⟨fun y hy => J.ext.nat y (IsSlot.of_restrict hy), fun t ht => J.ext.vw t (restrictTh_some ht).1⟩,
+    hcr, hblk, hiL, hvc, hbf.1, hbf.2.1, hbf.2.2,
     hLvD, fun q hq => J.zD q (by obtain ⟨y, hy, zt, n, hz, h65⟩ := hq; exact ⟨y, IsSlot.of_restrict hy, zt, n, hz, h65⟩),
     hcy.withP ⟨J.carry.devApart.frame (fun q k h => (restrictTh_some h).1) (fun q k h => drop_some h) rfl
       (DevFrom.of_eq fun _ _ => rfl)
@@ -228,6 +245,32 @@ theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
         · rw [hD.kin o hr] at ho; cases ho
         · rw [hD.kout o hr] at ho; exact ⟨ao, ho, hv⟩)
       (fun hvx => J.vsNamedDrop (J.carry.vsNamed hvx) hN hns)⟩
+
+/-- `JAtZB.dropAD` at `JAtZ` (gen 42b34: via `JAtZ.toB`; the drop's only `J.ext` read, the rebuilt `JExt` over
+`restrictTh`, as for `JAtZ.dropA`). -/
+theorem JAtZ.dropAD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hres : σ.schedulerAction ≠ .chooseNewThread) {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl)
+    {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi true))
+    (hnc : ¬ ∃ y, σ.cdt y = some sl)
+    (hDA : DevApart (L := L) Z.th H Z.G Cs s) (hDF : DevFreeT (L.mem s) Z.G σ) (hGP : DevGpm (L.mem s) Z.G σ)
+    (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s)
+    (hDT : DbgTimerKept (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) Cs s)
+    (hAF : ArchFitHyp H σ)
+    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ')
+    (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
+    (hrepr : σ'.reprogramTimer = σ.reprogramTimer) (hcdom : σ'.curDomain = σ.curDomain)
+    (hdtime : σ'.domainTime = σ.domainTime) (hist : σ'.interruptStates = σ.interruptStates)
+    (hinode : σ'.interruptIrqNode = σ.interruptIrqNode) (harch : σ'.archState = σ.archState)
+    (hdl : σ'.domainList = σ.domainList) (hdsi : σ'.domainStartIndex = σ.domainStartIndex)
+    (hum : ∀ x, ¬ RgOf p sb x → σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
+    {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
+    (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
+    (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k) :
+    JAtZ (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs Ac Lst D s a σ' :=
+  (J.toB.dropAD hres hsl hcap hnc hDA hDF hGP hKR hDT hAF hD hcdt horig hrepr hcdom hdtime hist hinode harch hdl hdsi
+    hum hXP hX4 hX3 hX2 hX1 hM hXc).toJAtZ
+    ⟨fun y hy => J.ext.nat y (IsSlot.of_restrict hy), fun t ht => J.ext.vw t (restrictTh_some ht).1⟩
 
 end
 

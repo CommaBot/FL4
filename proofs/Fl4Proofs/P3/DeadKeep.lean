@@ -276,9 +276,9 @@ theorem JAtZ.inSlot_scKeep {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1
     L.mem s' (scW q K) = L.mem s (scW q K) :=
   J.toB.inSlot_scKeep hw hq hK8 hK
 /-- **`H`'s SC words are kept by kernel-state writes** (`H` off the block). -/
-theorem JAtZ.ksW_scKeep {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.ksW_scKeep {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (KsW (L.ksb s)))
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (KsW (L.ksb s)))
     {q : U64} {z : Nat} (hq : H q = some (.sc z)) {K : U64} (hK8 : K.val % 8 = 0) (hK : K.val < 128) :
     L.mem s' (scW q K) = L.mem s (scW q K) := by
   obtain ⟨hal, hv, hf⟩ := J.scW_in hq hK8 hK
@@ -287,6 +287,14 @@ theorem JAtZ.ksW_scKeep {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.He
   refine hw.mem_eq hal fun h => ?_
   obtain ⟨K', h1, h2, -, e⟩ := h
   omega
+
+/-- `JAtZB.ksW_scKeep` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.ksW_scKeep {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (KsW (L.ksb s)))
+    {q : U64} {z : Nat} (hq : H q = some (.sc z)) {K : U64} (hK8 : K.val % 8 = 0) (hK : K.val < 128) :
+    L.mem s' (scW q K) = L.mem s (scW q K) :=
+  Fl4Proofs.P3.JAtZB.ksW_scKeep (J := J.toB) (hw := hw) (hq := hq) (hK8 := hK8) (hK := hK)
 
 /-- **`H`'s SC words are kept by scheduler writes** (`H`'s objects disjoint
 from the TCBs, apart from the node and the kernel-state block). -/

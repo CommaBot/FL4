@@ -25,6 +25,9 @@ then `setCap (eptCap ptr level (some (asid, gpa)))`), the guest-table record aft
   the new entry names the zero table `ptr` one level down) and `EptNamed` (above) are proved.
 
 No named premise. New file only; root import after `P3.EptFrameEnc`.
+
+Gen 42b33: `EptNamed.tableMap` proves `EptNamed.root` (`dest`'s table `ptr` is no tagged root, `hroot`),
+statement unchanged.
 -/
 import Fl4Proofs.P3.EptFrameEnc
 import Fl4Proofs.P3.EptDelRoot
@@ -237,7 +240,7 @@ theorem EptNamed.tableMap {th : TypedHeap} {m m' : U64 → U64} {σ σ1 : Fl4Spe
       have h9 : gKey gpa (lv.val + 9) = gKey g (lv.val + 9) := by rw [← hlk, ← c3, b3]
       rw [hgv]
       exact gKey_step hl64 h9 hix'
-  refine ⟨fun hi lo gpa l u hgp hp hl => ?_, fun hi lo gpa l u hgp hp hl y p lv' mm a v hy hpu hc => ?_, ?_⟩
+  refine ⟨fun hi lo gpa l u hgp hp hl => ?_, fun hi lo gpa l u hgp hp hl y p lv' mm a v hy hpu hc => ?_, ?_, ?_⟩
   · rcases hdec hi lo gpa l u hp with hp0 | ⟨hc, rfl, hpt, hix⟩
     · obtain ⟨y, p, lv', a, v, hy, hpu, hlv, b1, b2, b3, hc⟩ := N.ex hi lo gpa l u hgp hp0 hl
       have hyd : y ≠ dest := fun e' => by
@@ -270,6 +273,19 @@ theorem EptNamed.tableMap {th : TypedHeap} {m m' : U64 → U64} {σ σ1 : Fl4Spe
   · refine N.inj.mono hat fun hi lo e0 ⟨p, f, g1, g2, g3⟩ _ => ?_
     have hpt : p ≠ t := fun e' => by subst e'; rw [hk1] at g2; cases g2
     exact ⟨p, f, by rw [← hat]; exact g1, by rw [← hoth p hpt]; exact g2, g3⟩
+  · -- the root clause (gen 42b33): the pool entries kept, `dest`'s table `ptr` no tagged entry's root
+    refine N.rootK (fun hi lo e0 ⟨p, f, g1, g2, g3⟩ _ => ?_) (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ?_)
+      (fun _ _ e0 _ hp0 h1 y p lv mm a v hy hpe hc => ?_)
+    · have hpt : p ≠ t := fun e' => by subst e'; rw [hk1] at g2; cases g2
+      exact ⟨p, f, by rw [← hat]; exact g1, by rw [← hoth p hpt]; exact g2, g3⟩
+    · have hyd : y ≠ dest := fun e' => by
+        subst e'; rw [hdc] at hc; exact absurd (capability.Cap.Ept.inj hc).2.2.1 (by decide)
+      exact ⟨y, _, _, _, hy, hl, by rw [hcp y hy hyd]; exact hc⟩
+    · by_cases hyd : y = dest
+      · rw [hyd, hcap'] at hc
+        obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj hc
+        exact absurd hpe.symm (hroot _ _ _ hp0 h1)
+      · exact ⟨y, hy, by rw [← hcp y hy hyd]; exact hc⟩
 
 /-! ## The spec's slot write -/
 
@@ -282,6 +298,7 @@ theorem EptNamed.cnK {th : TypedHeap} {m : U64 → U64} {σ σ' : Fl4Spec.State 
   N.frameA (cnK_asid hcn)
     (fun _ _ _ ⟨q, f, h1, h2, h3⟩ _ => ⟨q, f, by rw [← cnK_asid hcn]; exact h1, (cnK_arch hcn).1 h2, h3⟩)
     (fun r l es hk => (cnK_arch hcn).1 hk) (fun y _ _ _ _ hy hc _ => ⟨y, hy, hc⟩) (fun y _ _ _ _ _ hy hc => ⟨y, hy, hc⟩)
+    (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, hc⟩)
 
 /-! ## `EptCore` across the table map -/
 

@@ -49,6 +49,14 @@ the finalisation given as hypotheses (FL4 `ok ((Null, Null), s1, a1)`, the spec 
 true asid va` (vacuous for a frame cap). The slot's object apartness is `JAtZB.cobj`'s `FrApartH` (an `Ept` cap's
 second half, a frame cap's whole), a frame cap names no container and has no VSpace key. P3/EptFinAll's
 `VmEptState.delFrame` is the frame-slot delete through it.
+
+(gen 42b33, the Architect's rulings 1-2) `EptCore.ofEmpty` takes **`hxr`** (the emptied slot's cap, if a mapped
+level-0 `Ept p` cap: no tagged entry names `p`, or another slot holds an `Ept` cap to `p` — then mapped by
+`UnmappedEmpty` and level 0 by `capL`, the root's new witness) and proves `EptNamed.root`; `VmEptState.delEptStep`
+passes it (+ `hxr`); **`VmEptState.finEptRootAny`**'s post gains that disjunction (final: `ept_finRoot_out` with
+`EptNamed.root`'s ASID half; not final: `ept_nonfinal_twin`); `delEptRoot` unchanged. `VcpuCore.ofSet` / `ofEmpty`
+take `hxv` (the written slot held no `Vcpu` cap; `VcpuCore.vcap` by `VCappedM.of_update`). `shape_eq_ept`,
+`soB_ept`, `ept_nonfinal_twin` moved here from P3/EptFinAll (unchanged).
 -/
 import Fl4Proofs.P3.EptFinRoot
 import Fl4Proofs.P3.XTopJointWJLEmpty
@@ -269,6 +277,7 @@ theorem VcpuCore.ofSet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
     {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64}
     (hw : P1.WritesIn st s s' (SlotWd Z.th))
     (hcp : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y) (hx0 : capV (L.mem s') x = .Null ∨ ∃ p l mm a v, capV (L.mem s') x = .Ept p l mm a v)
+    (hxv : ∀ v, capV (L.mem s) x ≠ .Vcpu v) (hxt : ∀ t, capV (L.mem s) x ≠ .Thread t)
     (hmS : MdbStep (L.mem s) Z.G (L.mem s') G') (hcn : Ipc.CnK σ σ') :
     VcpuCore (L := L) V (Z.mv G' Z.vs) H s' σ' := by
   have Ly := B.jvLay C.vm
@@ -328,16 +337,18 @@ theorem VcpuCore.ofSet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
       · rw [e] at hc
         rcases hx0 with h | ⟨_, _, _, _, _, h⟩ <;> rw [h] at hc <;> cases hc
       · rw [hcp y (isSlot_thTcb hy) e] at hc; exact C.noIoTcb y hy f l o hc,
-    (VirtRngOne.mdbStep_rngOne hmS B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT⟩
+    (VirtRngOne.mdbStep_rngOne hmS B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT, C.vcap.of_update hxv hcp,
+    C.tcap.of_update kVT hxt hcp⟩
 
 /-- **`VcpuCore` across `empty_slot`** (module docstring). -/
 theorem VcpuCore.ofEmpty (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
     {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64}
     (hw : P1.WritesIn st s s' (SlotWd Z.th))
     (hcp : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y) (hx0 : capV (L.mem s') x = .Null)
+    (hxv : ∀ v, capV (L.mem s) x ≠ .Vcpu v) (hxt : ∀ t, capV (L.mem s) x ≠ .Thread t)
     (hmS : MdbStep (L.mem s) Z.G (L.mem s') G') (hcn : Ipc.CnK σ σ') :
     VcpuCore (L := L) V (Z.mv G' Z.vs) H s' σ' :=
-  C.ofSet B hw hcp (Or.inl hx0) hmS hcn
+  C.ofSet B hw hcp (Or.inl hx0) hxv hxt hmS hcn
 
 set_option maxHeartbeats 4000000 in
 /-- A slot word misses every table of `X` (the slot lies in its CNode / TCB, a spec object apart from the tables:
@@ -385,6 +396,9 @@ theorem EptCore.ofEmpty (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : 
     (hcn : Ipc.CnK σ σ')
     (hxl : ∀ p lv a v, capV (L.mem s) x = .Ept p lv true a v → lv.val ≠ 0 →
       (∀ hi lo gpa l, gpa.toNat < 2 ^ 47 → l ≠ 0 → ¬ GPath σ hi lo gpa l p.bv) ∨
+      ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64), capV (L.mem s) y = .Ept p lv' mm a' v')
+    (hxr : ∀ p lv a v, capV (L.mem s) x = .Ept p lv true a v → lv.val = 0 →
+      (∀ hi lo e, PoolAt σ hi lo e → e &&& 1 = 1 → Fl4Spec.asidEntryRoot e ≠ p.bv) ∨
       ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64), capV (L.mem s) y = .Ept p lv' mm a' v') :
     EptCore (L := L) X XL Z.th s' σ' := by
   have hW := B.slotWd_ept C
@@ -397,7 +411,7 @@ theorem EptCore.ofEmpty (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : 
     (C.named.keepW (GPath.mono' (fun hi lo e h1 h2 => Or.inl (hpool hi lo e h1 h2))
         (fun r l es hk => Or.inl ((cnK_arch hcn).1 hk)))
       (C.named.inj.mono (cnK_asid hcn) hpool) (fun hi lo gpa l u hg hp hl => ?_)
-      (fun y p lv mm a v hy hc => Or.inl ?_))
+      (fun y p lv mm a v hy hc => Or.inl ?_) ?_)
   · by_cases e : y = x
     · rw [e, hx0] at hc; cases hc
     · exact ⟨hy, by rw [← hcp y hy e]; exact hc⟩
@@ -428,8 +442,68 @@ theorem EptCore.ofEmpty (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : 
   · by_cases e : y = x
     · rw [e, hx0] at hc; cases hc
     · exact ⟨y, hy, by rw [← hcp y hy e]; exact hc⟩
+  · -- the root clause (gen 42b33): a root's witness at `x` is replaced by another slot's cap to it (`hxr`), mapped
+    -- (`UnmappedEmpty`: an unmapped cap is its table's only one) and at level 0 (`capL`)
+    refine C.named.rootK hpool (fun _ _ e _ hp0 h1 y p lv a' v hy hpe hl hc => ?_)
+      (fun _ _ _ _ _ _ y p lv mm a' v hy _ hc => ?_)
+    · by_cases e' : y = x
+      · subst e'
+        rcases hxr p lv a' v hc hl with hn | ⟨y', hy', hne, lv', mm, a2, v2, hc'⟩
+        · exact absurd hpe.symm (hn _ _ e hp0 h1)
+        · have e1 := C.capL y' hy' p lv' a2 v2 mm hc'
+          have e2 := C.capL y hy p lv a' v true hc
+          cases mm
+          · exact ((C.ue y' hy' p lv' a2 v2 hc').2.2.1 y hy (fun h => hne h.symm) lv true a' v hc).elim
+          · exact ⟨y', lv', a2, v2, hy', by rw [e1, ← e2]; exact hl, by rw [hcp y' hy' hne]; exact hc'⟩
+      · exact ⟨y, lv, a', v, hy, hl, by rw [hcp y hy e']; exact hc⟩
+    · by_cases e' : y = x
+      · rw [e', hx0] at hc; cases hc
+      · exact ⟨y, hy, by rw [← hcp y hy e']; exact hc⟩
 
 end
+
+/-- A cap of an `Ept` cap's shape is an `Ept` cap to the same table (gen 42b33: moved here from P3/EptFinAll,
+unchanged). -/
+theorem shape_eq_ept {u : capability.Cap} {p l a v : U64} {m : Bool} (h : shape u = shape (.Ept p l m a v)) :
+    ∃ (lv' : U64) (m' : Bool) (a' v' : U64), u = .Ept p lv' m' a' v' := by
+  cases u <;> simp only [shape, reduceCtorEq] at h
+  rename_i q l' m' a' v'
+  obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
+  exact ⟨_, _, _, _, rfl⟩
+
+/-- `same_object_as` of an `Ept` cap, either side: an `Ept` cap to the same table (objects.rs l. 124, 137-152; gen
+42b33: moved here from P3/EptFinAll, unchanged). -/
+theorem soB_ept {u : capability.Cap} {p l a v : U64} {m : Bool}
+    (h : soB u (.Ept p l m a v) = true ∨ soB (.Ept p l m a v) u = true) :
+    ∃ (lv' : U64) (m' : Bool) (a' v' : U64), u = .Ept p lv' m' a' v' := by
+  rcases h with h | h
+  · have hs : isUt u = false ∧ srB u (.Ept p l m a v) = true := by
+      cases u <;> simp_all [soB, isUt]
+    exact shape_eq_ept (srB_ept_right hs.1 hs.2).symm
+  · have hs : srB (.Ept p l m a v) u = true := by cases u <;> simpa [soB] using h
+    exact shape_eq_ept (srB_ept_left hs)
+
+/-- **A non-final `Ept` cap has another slot naming its table** (FL4's `is_final_capability`, cdt.rs l. 163-175: an
+MDB neighbour holds a `same_object_as` cap, here an `Ept` cap to the same table, `soB_ept`; the neighbour is another
+slot, `mdb_prev_slot` / `mdb_next_slot`). The non-final half of `EptCore.ofEmpty`'s `hxl` / `hxr` (gen 42b33: moved
+here from P3/EptFinAll, unchanged). -/
+theorem ept_nonfinal_twin {th : TypedHeap} {m : U64 → U64} {G : MdbGhost} (hP : Placed th) (hM : MdbLinks th m G)
+    {x p l a v : U64} {mm : Bool} (hxs : IsSlot th x) (hc : capAt m x = ok (.Ept p l mm a v))
+    (hf : finF m x = false) :
+    ∃ y, IsSlot th y ∧ y ≠ x ∧ ∃ (lv' : U64) (mm' : Bool) (a' v' : U64), capV m y = .Ept p lv' mm' a' v' := by
+  have hcv := capV_of_capAt hc
+  have hxm : x ∈ G.chains.flatten := (hM.members x).2 ⟨hxs, _, hc, by intro h; cases h⟩
+  unfold finF at hf
+  by_cases hp : prevOf m x ≠ 0#u64 ∧ soB (capV m (prevOf m x)) (capV m x) = true
+  · obtain ⟨g1, g2⟩ := VirtVCappedDel.mdb_prev_slot hP hM hxm hxs hp.1
+    rw [hcv] at hp
+    exact ⟨_, g1, g2, soB_ept (Or.inl hp.2)⟩
+  · rw [if_neg hp] at hf
+    by_cases hn : nextOf m x = 0#u64
+    · rw [if_pos hn] at hf; cases hf
+    · rw [if_neg hn, hcv] at hf
+      obtain ⟨g1, g2⟩ := VirtVCappedDel.mdb_next_slot hM hxm hn
+      exact ⟨_, g1, g2, soB_ept (Or.inr (by simpa using hf))⟩
 
 /-! ## The finalisation, final or not -/
 
@@ -452,7 +526,10 @@ theorem VmEptState.finEptRootAny [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines 
       ((.nullCap, .nullCap), σ1) ∈ (Fl4Spec.finaliseCapVF (Z := Unit) (absCap (.Ept p 0#u64 true asid va))
         (decide (Fl4Spec.isFinalCap' (absCap (.Ept p 0#u64 true asid va)) σ)) σ).1 ∧
       VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s1 a1 σ1 ∧
-      SlotsSame Z.th (L.mem s) (L.mem s1) ∧ L.ksb s1 = L.ksb s := by
+      SlotsSame Z.th (L.mem s) (L.mem s1) ∧ L.ksb s1 = L.ksb s ∧
+      ((∀ hi lo e, PoolAt σ1 hi lo e → e &&& 1 = 1 → Fl4Spec.asidEntryRoot e ≠ p.bv) ∨
+        ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64),
+          capV (L.mem s1) y = .Ept p lv' mm a' v') := by
   have B := J.1.1
   have hDS : DState (L := L) Z.th s σ Z.G := ⟨B.xtop.rel.2.1, B.del, B.xtop.rel.2.2.1⟩
   obtain ⟨fin, hfin, hNF, -⟩ := finalHyp_full Z.th B.xtop.rel.1 s σ Z.G sl _ hDS hAs hc (fun h => by cases h)
@@ -470,10 +547,18 @@ theorem VmEptState.finEptRootAny [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines 
     have hrm : rem = .Null := h1
     subst hcl hrm
     rw [show ((.nullCap, .nullCap) : Fl4Spec.Cap × Fl4Spec.Cap) = (absCap .Null, absCap .Null) from rfl]
-    exact ⟨true, s1, a1, σ1, hfin, hr, hm, J1, hSS, hks⟩
+    refine ⟨true, s1, a1, σ1, hfin, hr, hm, J1, hSS, hks, Or.inl fun hi lo e he h1 hre => ?_⟩
+    -- gen 42b33: the entry naming `p` is at the cap's ASID (`EptNamed.root`), which `deleteAsid` cleared
+    obtain ⟨hPs, hC⟩ := ept_finRoot_out hm
+    have hall := (J.2.named.root hi lo e (hPs.poolAt hi lo e he h1) h1).2 _ p 0#u64 true asid va hAs.isSlot
+      hre.symm (capV_of_capAt hc)
+    obtain ⟨q, f, g1, g2, g3⟩ := he
+    exact hC q f (by rw [hall.1]; exact g1) g2 e (by rw [hall.2]; exact g3) hre
   | false =>
     rw [← hfe]
-    refine ⟨false, s, a, σ, hfin, ?_, ?_, J, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+    refine ⟨false, s, a, σ, hfin, ?_, ?_, J, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, rfl, Or.inr
+      (ept_nonfinal_twin B.xtop.rel.1 B.xtop.rel.2.1.2.2.1 hAs.isSlot hc
+        (eq_of_ok_eq ((is_final_eq (L := L) s (cslotAddr sl)).symm.trans hfin)))⟩
     · simp [objects.finalise_cap, objects.finalise_cap_object]
     · rw [ept_finRoot_false]; exact Set.mem_singleton _
 
@@ -518,6 +603,9 @@ theorem VmEptState.delEptStep [Fl4Proofs.P1.PlainStore st]
     (hSS : SlotsSame Z.th (L.mem s) (L.mem s1)) (hks1 : L.ksb s1 = L.ksb s)
     (hxl : ∀ p l asid va, c = .Ept p l true asid va → l.val ≠ 0 →
       (∀ hi lo gpa l', gpa.toNat < 2 ^ 47 → l' ≠ 0 → ¬ GPath σ1 hi lo gpa l' p.bv) ∨
+      ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64), capV (L.mem s1) y = .Ept p lv' mm a' v')
+    (hxr : ∀ p l asid va, c = .Ept p l true asid va → l.val = 0 →
+      (∀ hi lo e, PoolAt σ1 hi lo e → e &&& 1 = 1 → Fl4Spec.asidEntryRoot e ≠ p.bv) ∨
       ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64), capV (L.mem s1) y = .Ept p lv' mm a' v') :
     cdt.delete st arI s a (cslotAddr sl) true ⦃ r => r.1 = .Ok () ∧
       ∃ (σ' : Fl4Spec.State Unit) (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
@@ -577,9 +665,12 @@ theorem VmEptState.delEptStep [Fl4Proofs.P1.PlainStore st]
   have hoth' : ∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem s2) y = capV (L.mem s) y := fun y hy hne => by
     exact (hoth y hy hne).trans (hSS.capV hy)
   exact ⟨by first | trivial | rfl, σ2, G2, Ac', Lst', D', capDeleteVF_ok hv,
-    ⟨⟨B2, Cv1.ofEmpty B1 hw2 (fun y hy hne => hoth y hy hne) hnull hmS hcn2⟩,
+    ⟨⟨B2, Cv1.ofEmpty B1 hw2 (fun y hy hne => hoth y hy hne) hnull
+        (fun v h => by rw [hcv1] at h; cases hSh <;> cases h)
+        (fun t h => by rw [hcv1] at h; cases hSh <;> cases h) hmS hcn2⟩,
       C1.ofEmpty B1 hw2 (fun y hy hne => hoth y hy hne) hnull hcn2
-        (fun p' lv a' v' h hl => hxl p' lv a' v' (hcv1.symm.trans h) hl)⟩,
+        (fun p' lv a' v' h hl => hxl p' lv a' v' (hcv1.symm.trans h) hl)
+        (fun p' lv a' v' h hl => hxr p' lv a' v' (hcv1.symm.trans h) hl)⟩,
     hnull, hoth', hks2.trans hks1⟩
 
 set_option maxHeartbeats 4000000 in
@@ -596,12 +687,15 @@ theorem VmEptState.delEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI
         capV (L.mem r.2.1) (cslotAddr sl) = .Null ∧
         (∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s) y) ∧
         L.ksb r.2.1 = L.ksb s ⦄ := by
-  obtain ⟨fin, s1, a1, σ1, hfin, hf, hfc, J1, hSS, hks1⟩ := J.finEptRootAny hA hAs hc
+  obtain ⟨fin, s1, a1, σ1, hfin, hf, hfc, J1, hSS, hks1, hgo⟩ := J.finEptRootAny hA hAs hc
   exact VmEptState.delEptStep arI (.ept p 0#u64 true asid va) hAs hc J.1.1.xtop.rel.2.1.1 hfin hf hfc J1 hSS hks1
     (fun _ _ _ _ h hl => by
       obtain ⟨-, h2, -⟩ := capability.Cap.Ept.inj h
       subst h2
       exact (hl rfl).elim)
+    (fun _ _ _ _ h _ => by
+      obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
+      exact hgo)
 end
 
 end

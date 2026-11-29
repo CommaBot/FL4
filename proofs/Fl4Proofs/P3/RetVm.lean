@@ -33,6 +33,9 @@ is P3/RetVmAll.
 Not covered: the VCPU (14; no `JAtZB` fact after FL4's VCPU retype exists, P3/RetVmAll).
 
 No named premise. No `sorry`; only the three standard axioms.
+
+Gen 42b33: `EptNamed.retGrow` takes `hroot` (the root clause after; statement change, this module's own);
+`VcpuCore.ofRet` proves `VcpuCore.vcap` (the old VCPU caps kept, `RetExp.keep`), statement unchanged.
 -/
 import Fl4Proofs.P3.RetFoot
 open Aeneas Aeneas.Std Result
@@ -193,7 +196,8 @@ theorem EptNamed.retGrow {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4
     (hck : ∀ y p lv a v, IsSlot th y → capV m y = .Ept p lv true a v → lv.val ≠ 0 →
       ∃ y', IsSlot th' y' ∧ capV m' y' = .Ept p lv true a v)
     (hcb : ∀ y' p lv (mm : Bool) a v, IsSlot th' y' → capV m' y' = .Ept p lv mm a v →
-      (∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) ∨ σ.kheap p.bv = none) :
+      (∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) ∨ σ.kheap p.bv = none)
+    (hroot : EptRootCap th' m' σ') :
     EptNamed th' m' σ' where
   ex hi lo gpa l u hg hp hl := by
     obtain ⟨y, p, lv, a, v, hy, hpu, hlv, h1, h2, h3, hc⟩ := N.ex hi lo gpa l u hg (hpath _ _ _ _ _ hp hl) hl
@@ -206,6 +210,7 @@ theorem EptNamed.retGrow {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4
     · obtain ⟨es, hk⟩ := GPath.objW hW hp0 hl
       rw [hpu, hk] at hn; cases hn
   inj := hinj
+  root := hroot
 
 /-- **The guest tables a retype adds** (mmuAD gen 42b26): for the EPT types 15..18 the window's 4 KiB tables, else
 none. -/
@@ -289,7 +294,7 @@ theorem VcpuCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
     (hob : t ≠ .untyped → ∀ q ko, O q ko → Fl4Spec.objBits ko ≤ zOf nt us)
     (hfit : rb.toNat + w * 2 ^ zOf nt us ≤ 2 ^ 64) :
     VcpuCore (L := L) V Z' H' s' σ' := by
-  obtain ⟨k, dslot, cj, hk, -, ⟨uu, -, hcj⟩, hcw, -, hw, hThX, hSt, -, hcaps, hout, ⟨σB, o, hA, hO, -, hkc⟩,
+  obtain ⟨k, dslot, cj, hk, -, ⟨uu, -, hcj⟩, hcw, -, hw, hThX, hSt, hE, hcaps, hout, ⟨σB, o, hA, hO, -, hkc⟩,
     hOK, hN, -, -⟩ := R
   subst hk
   have hpos : ∀ q kd, Z.th q = some kd → 0 < objSize kd := by
@@ -439,9 +444,15 @@ theorem VcpuCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
       refine ⟨fun e => ?_, fun e => ?_⟩ <;> have := congrArg UScalar.val e <;>
         rcases hKw with h | h <;> omega)
   obtain ⟨-, ⟨-, -, hM, -, -⟩, -⟩ := B.xtop.rel
+  obtain ⟨-, ⟨-, -, hM', -, -⟩, -⟩ := B'.xtop.rel
   exact ⟨E', C.vo.frame hnv,
     C.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV),
-    hNI, (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT⟩
+    hNI, (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT,
+    VirtVCapped.VCapped.toM hM' fun v hv => by
+      obtain ⟨y, hy, hc⟩ := C.vcap.toG hM v hv
+      obtain ⟨hy', e⟩ := hE.keep y hy (by rw [hc]; rfl)
+      exact ⟨y, hy', e.trans hc⟩,
+    C.tcap.of_chains hM hM' (fun v hv _ => ⟨hv, kVT v hv⟩) hE.keep⟩
 
 end
 
@@ -743,20 +754,28 @@ theorem EptCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Ep
     · rcases cE y hy _ _ _ _ _ h with ⟨hy0, h0⟩ | ⟨-, -, -, -, -, -, hm⟩
       · exact C.exte.anz y hy0 p l a v h0
       · cases hm
+  have hpo : ∀ hi lo e, PoolAt σ' hi lo e → e &&& 1 = 1 → PoolAt σ hi lo e := fun hi lo e he _ => by
+    obtain ⟨p0, f, h1, h2, h3⟩ := he
+    exact ⟨p0, f, by rw [← hat]; exact h1, hpoolO _ _ h2, h3⟩
   have hnm : EptNamed Z'.th (L.mem s') σ' :=
     C.named.retGrow C.walk
-      (GPath.mono' (fun hi lo e he _ => by
-          obtain ⟨p0, f, h1, h2, h3⟩ := he
-          exact Or.inl ⟨p0, f, by rw [← hat]; exact h1, hpoolO _ _ h2, h3⟩)
+      (GPath.mono' (fun hi lo e he h1 => Or.inl (hpo hi lo e he h1))
         (fun r l es h => (hobjN r l es h).imp id fun h' => h'.2.2))
-      (C.named.inj.mono hat fun hi lo e he _ => by
-          obtain ⟨p0, f, h1, h2, h3⟩ := he
-          exact ⟨p0, f, by rw [← hat]; exact h1, hpoolO _ _ h2, h3⟩)
+      (C.named.inj.mono hat hpo)
       (fun y p lv a v hy hc _ => ⟨y, hsl y hy, cK y hy _ _ _ _ _ hc⟩)
       (fun y p lv mm a v hy hc => by
         rcases cE y hy _ _ _ _ _ hc with h | ⟨⟨h1, h2⟩, j, hj, -, rfl, -, -⟩
         · exact Or.inl ⟨y, h⟩
         · exact Or.inr (hA.new _ ⟨hTr _ (hTm j hj h1 h2).1, htU h1⟩).1)
+      (C.named.rootK hpo (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hsl y hy, hl, cK y hy _ _ _ _ _ hc⟩)
+        fun _ _ e _ hp0 ht y p lv mm a v hy hpe hc => by
+          rcases cE y hy _ _ _ _ _ hc with h | ⟨⟨h1, h2⟩, j, hj, -, rfl, -, -⟩
+          · exact ⟨y, h⟩
+          · obtain ⟨u, hu, hue, -⟩ := C.tag e hp0.guest ht
+            obtain ⟨es, hk, -⟩ := C.rel.obj u hu
+            have hn := (hA.new _ ⟨hTr _ (hTm j hj h1 h2).1, htU h1⟩).1
+            rw [hpe, ← hue, hk] at hn
+            cases hn)
   refine C.growS hTX (RetLvl nt us rb w XL) hXL hw hF (fun u hu => ?_) (fun u hu i => ?_) hσt hxk
     (fun r l es h => ?_) (fun y hy p l a v mm h => ?_) (fun u hu y y' hy hy' l1 l2 a1 a2 v1 v2 m1 m2 h1 h2 => ?_) hX'
     (fun e he => ?_) (fun u hu => ?_) hsep h5 hnm (fun u hu => ?_)

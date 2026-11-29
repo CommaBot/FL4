@@ -46,11 +46,12 @@ theorem workUnits_val {kb : U64} (hf : kb.val + 13568 ≤ 2 ^ 64) :
 
 set_option maxHeartbeats 4000000 in
 /-- **A write of `WORK_UNITS` keeps `JAtZ`** (module docstring). -/
-theorem JAtZ.workUnitsJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (v : U64) :
+theorem JAtZB.workUnitsJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (v : U64) :
     ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-      JAtZ (L := L) arI AR Z H Cs Ac' Lst' D
-        (L.wr s (core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS) v) a σ := by
+      JAtZB (L := L) arI AR Z H Cs Ac' Lst' D
+        (L.wr s (core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS) v) a σ ∧
+      (JExt (L := L) Z.th s → JExt (L := L) Z.th (L.wr s (core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS) v)) := by
   have hX := J.xtop
   have hf := J.kern.ksbFit
   have hal := J.kern.ksbAl
@@ -91,9 +92,18 @@ theorem JAtZ.workUnitsJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (hD.frame (fun o ho => hdk.2 o ho) rfl rfl) hAR
   have hSS : SlotsSame Z.th (L.mem s) (L.mem s') :=
     hX.slotsSame_of hw fun b hb => by obtain ⟨K, h1, h2, -, e⟩ := hb; exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-  obtain ⟨Ac', Lst', R⟩ := jowes_ksD arI s s' a a σ σ hw (KsStep.refl σ) Z H Cs Ac Lst D rfl J hX1
-  exact ⟨Ac', Lst', J.cs_frameK (hvn := J.vsKs hw) hw.1 hX1 (KBack.of_kheap rfl) (IpcFrKeep.of_kheap rfl) (J.carry.frame subset_rfl (IpcFrKeep.of_kheap rfl) ((KSz.of_kheap rfl))) (JCs.same J hSS (KSz.of_kheap rfl)) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy) (J.vkeep_of hw fun _ hb => J.ksW_nv hb)
-    hSS (dbgKeep_of_writes J.blk hw fun _ hb => J.ksW_notDbg hb) rfl⟩
+  obtain ⟨Ac', Lst', R⟩ := jowes_ksDB arI s s' a a σ σ hw (KsStep.refl σ) Z H Cs Ac Lst D rfl J hX1
+  exact ⟨Ac', Lst', J.cs_frameK (hvn := J.vsKs hw) hw.1 hX1 (KBack.of_kheap rfl) (IpcFrKeep.of_kheap rfl) (J.carry.frame subset_rfl (IpcFrKeep.of_kheap rfl) ((KSz.of_kheap rfl))) (JCs.sameB J hSS (KSz.of_kheap rfl)) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
+    hSS (dbgKeep_of_writes J.blk hw fun _ hb => J.ksW_notDbg hb) rfl, fun E => E.ss hSS (J.vkeep_of hw fun _ hb => J.ksW_nv hb)⟩
+
+/-- `JAtZB.workUnitsJD` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.workUnitsJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (v : U64) :
+    ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+      JAtZ (L := L) arI AR Z H Cs Ac' Lst' D
+        (L.wr s (core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS) v) a σ :=
+  let ⟨Ac', Lst', B, hE⟩ := J.toB.workUnitsJD arI v
+  ⟨Ac', Lst', B.toJAtZ (hE J.ext)⟩
 
 /-- `JAtZ.workUnitsJD` with the dead set existential. -/
 theorem JAtZ.workUnitsJ {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -169,8 +179,8 @@ theorem Sched.updateTimeStamp_eq' {σ : Fl4Spec.State Unit} {now : Fl4Spec.Word}
 
 set_option maxHeartbeats 8000000 in
 /-- **`update_timestamp` at `J`** (module docstring). -/
-theorem JAtZ.timestampJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+theorem JAtZB.timestampJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1) (hnow : NowAgree arI a σ) :
     sched.update_timestamp st arI s a ⦃ r => ∃ σ', Fl4Spec.updateTimeStamp (Z := Unit) σ = ({((), σ')}, False) ∧
       σ'.kheap = σ.kheap ∧ σ'.curSc = σ.curSc ∧ σ'.releaseQueue = σ.releaseQueue ∧ σ'.curThread = σ.curThread ∧
@@ -182,7 +192,8 @@ theorem JAtZ.timestampJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
         XTopAt (L := L) AR Z r.1 a2 { σ' with machineState := ms2 } ∧
         (Sched.OffOK { σ' with machineState := ms2 } → Sched.CurOwnW Z.T Z.C { σ' with machineState := ms2 } →
           ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-            JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.1 a2 { σ' with machineState := ms2 }) ⦄ := by
+            JAtZB (L := L) arI AR Z H Cs Ac' Lst' D r.1 a2 { σ' with machineState := ms2 } ∧
+              (JExt (L := L) Z.th s → JExt (L := L) Z.th r.1)) ⦄ := by
   have hX := J.xtop
   have hS := hX.fin.1.1.1
   have hR := hX.fin.1.1.2.2.1
@@ -264,7 +275,28 @@ theorem JAtZ.timestampJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
   exact ⟨Ac, Lst', J.sc_frame hwT hK hX' hCR' hRF' hY' hM' (J.sc_buf hwT hK) hRP' (J.sc_apart hwT hK)
     (J.sc_jpl hwT hK (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).2) (J.sc_jcov hwT hDead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2) hKd subset_rfl) (J.sc_kern hwT hK hF hX' hDbg fun _ h => h)
     (J.sc_utc hwT hK hDbg) hN2 hI2 (J.cur.imp id hC2) hOw' hO' hAI' (J.bsa.tkw hK fun p y n h hy => ⟨y, h, hy, fun _ h => h, id⟩) J.curRun hBlk'
-    hKd (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).1 J.zD⟩
+    hKd (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).1 J.zD,
+    fun E => E.ss (J.xtop.slotsSame_of hwT fun _ h => Sched.tfoot_oobj J.xtop.fin.1.1.1 h) (J.tfoot_vkeep hwT)⟩
+
+/-- `JAtZB.timestampJD` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.timestampJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hnow : NowAgree arI a σ) :
+    sched.update_timestamp st arI s a ⦃ r => ∃ σ', Fl4Spec.updateTimeStamp (Z := Unit) σ = ({((), σ')}, False) ∧
+      σ'.kheap = σ.kheap ∧ σ'.curSc = σ.curSc ∧ σ'.releaseQueue = σ.releaseQueue ∧ σ'.curThread = σ.curThread ∧
+      σ'.archState = σ.archState ∧
+      σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory ∧
+      (Sched.OffReady σ → Sched.OffReady σ') ∧
+      ∀ (ms2 : Fl4Spec.MachineState) (a2 : A), ms2.underlyingMemory = σ.machineState.underlyingMemory →
+        (AR r.2 σ.archState.x64CurrentCr3 → AR a2 σ.archState.x64CurrentCr3) →
+        XTopAt (L := L) AR Z r.1 a2 { σ' with machineState := ms2 } ∧
+        (Sched.OffOK { σ' with machineState := ms2 } → Sched.CurOwnW Z.T Z.C { σ' with machineState := ms2 } →
+          ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+            JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.1 a2 { σ' with machineState := ms2 }) ⦄ :=
+  WP.spec_mono (J.toB.timestampJD arI hAK hA hnd hnow) fun _ ⟨σ', h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ =>
+    ⟨σ', h1, h2, h3, h4, h5, h6, h7, h8, fun ms2 a2 hm ha =>
+      let ⟨x1, x2⟩ := h9 ms2 a2 hm ha
+      ⟨x1, fun hO hOw => let ⟨Ac', Lst', B, hE⟩ := x2 hO hOw; ⟨Ac', Lst', B.toJAtZ (hE J.ext)⟩⟩⟩
 
 
 

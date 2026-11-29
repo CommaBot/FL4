@@ -164,7 +164,7 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 /-- **(F1 stage 3) `VsNamed` at the drop's typed heap** (`JAtZ.drop`'s
 `restrictTh`, same memory): the MDB's slots miss the region (`UtCapP3.ns`). -/
-theorem _root_.Fl4Proofs.P3.JAtZ.vsNamedDrop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem _root_.Fl4Proofs.P3.JAtZB.vsNamedDrop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hN : Vs.VsNamed Z.th (L.mem s) (L.ksb s)) {lo hi : Nat} (hNS : NoStraddle Z.th lo hi)
     (hns : ∀ a ∈ Z.G.chains.flatten, a.val < lo ∨ hi ≤ a.val) :
     Vs.VsNamed (restrictTh Z.th lo hi) (L.mem s) (L.ksb s) := by
@@ -173,6 +173,13 @@ theorem _root_.Fl4Proofs.P3.JAtZ.vsNamedDrop (J : JAtZ (L := L) arI AR Z H Cs Ac
   have hne : capV (L.mem s) y ≠ .Null := fun h => hk (by rw [h]; rfl)
   have hyG : y ∈ Z.G.chains.flatten := (hML.members y).2 ⟨hy, _, capAt_capV _ _, hne⟩
   exact hy.restrict hPl hNS (hns y hyG)
+
+/-- `JAtZB.vsNamedDrop` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem _root_.Fl4Proofs.P3.JAtZ.vsNamedDrop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hN : Vs.VsNamed Z.th (L.mem s) (L.ksb s)) {lo hi : Nat} (hNS : NoStraddle Z.th lo hi)
+    (hns : ∀ a ∈ Z.G.chains.flatten, a.val < lo ∨ hi ≤ a.val) :
+    Vs.VsNamed (restrictTh Z.th lo hi) (L.mem s) (L.ksb s) :=
+  J.toB.vsNamedDrop hN hNS hns
 
 end
 

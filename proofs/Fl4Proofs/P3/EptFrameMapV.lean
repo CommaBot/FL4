@@ -308,7 +308,7 @@ theorem VmEptState.frameMap (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst
   have hxa : ∀ b, (b = x ∨ b = wordOf x 8#u64) → ∀ u ∈ X, b.val < u.val ∨ u.val + 4096 ≤ b.val :=
     fun b hb => B1.slotWd_ept C1 b (hSW b hb)
   have C2 : EptCore (L := L) X XL Z.th s2c (setCnodeSlot σ1 pc.bv r cs idx (.archObjectCap nc)) :=
-    C1.frameSlot ht hW3 hxa hcv1 hcv3 hv47 hcap3 (cnK_setCnodeSlot hkc1 hwf hidx _)
+    C1.frameSlot hW3 hxa hcv1 hcv3 hv47 hcap3 (cnK_setCnodeSlot hkc1 hwf hidx _)
   -- 3. FL4's entry word, then the spec's `storeGuestEntry`
   set w := eptA t gi with hw
   have hpl := C1.rel.place t ht

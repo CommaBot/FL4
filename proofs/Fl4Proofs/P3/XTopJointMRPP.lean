@@ -103,8 +103,8 @@ theorem pp_err_ms (hnd : Fl4Spec.numDomains = 1) {σ σ' : Fl4Spec.State Unit}
 set_option maxHeartbeats 16000000 in
 /-- **XTopJointPP's `ppJD` under `MachPlat`** (module docstring), with `MR`
 and `ValidMachineTime` at every outcome. -/
-theorem JAtZ.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+theorem JAtZB.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1) (hM : MachPlat arI MR) (hPA : PPPlatA arI AR)
     (hR : MR a σ.machineState) (hV : ValidMachineTime σ) (hRd : PPR0 σ) :
     sched.preemption_point st arI s a ⦃ r => ∃ σ',
@@ -112,7 +112,8 @@ theorem JAtZ.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
         (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1)) ∧
       XTopAt (L := L) AR Z r.2.1 r.2.2 σ' ∧
       (r.1 = .Ok () → (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ') ∧ PPR0 σ') ∧
+        JAtZB (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th r.2.1)) ∧
+        PPR0 σ') ∧
       MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
   generalize hPP : ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 = PPs
   unfold sched.preemption_point
@@ -120,16 +121,16 @@ theorem JAtZ.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
   step as ⟨w, _⟩
   step with obj.ks_set.spec as ⟨s1, e1⟩
   subst e1
-  obtain ⟨Ac1, Lst1, J1⟩ := J.workUnitsJD arI w
+  obtain ⟨Ac1, Lst1, J1, hW1e⟩ := J.workUnitsJD arI w
   split
   swap
   · rw [WP.spec_ok]
     obtain ⟨y, hy, rfl⟩ := pp_ok σ
     rw [hPP] at hy
-    exact ⟨σ, Or.inl ⟨rfl, hy⟩, J1.xtop, fun _ => ⟨⟨Ac1, Lst1, J1⟩, hRd⟩, hR, hV⟩
+    exact ⟨σ, Or.inl ⟨rfl, hy⟩, J1.xtop, fun _ => ⟨⟨Ac1, Lst1, J1, hW1e⟩, hRd⟩, hR, hV⟩
   step with obj.ks_set.spec as ⟨s2, e2⟩
   subst e2
-  obtain ⟨Ac2, Lst2, J2⟩ := J1.workUnitsJD arI 0#u64
+  obtain ⟨Ac2, Lst2, J2, hW2e⟩ := J1.workUnitsJD arI 0#u64
   refine WP.spec_bind (WP.spec_and (J2.timestampJD arI hAK hA hnd (hM.nowAgree hR hV)) (update_timestamp_mr hM hR _)) ?_
   rintro ⟨s3, a1⟩ ⟨⟨σ1, hE1, hk1, hcs1, hrq1, hct1, har1, hum1, -, hK⟩, hR1⟩
   have hσ1m := the_result (Sched.updateTimeStamp_eq' hnd (doMachineOp_single (getCurrentTime_eq σ.machineState))) hE1
@@ -258,7 +259,22 @@ theorem JAtZ.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
             rw [hyt] at this; cases this
             exact hur' (hnr0 (bv_pos h0))
           · rw [hun y' n' hy'] at hyt; cases hyt
-    refine ⟨σ2, Or.inl ⟨by simp, hy⟩, hX2', fun _ => ⟨hJ2' hO2 hOw2, hP2⟩, hR2, hV2⟩
+    refine ⟨σ2, Or.inl ⟨by simp, hy⟩, hX2', fun _ => ⟨let ⟨Ac', Lst', B, hE⟩ := hJ2' hO2 hOw2; ⟨Ac', Lst', B, fun E => hE (hW2e (hW1e E))⟩, hP2⟩, hR2, hV2⟩
+
+/-- `JAtZB.ppJDM` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hM : MachPlat arI MR) (hPA : PPPlatA arI AR)
+    (hR : MR a σ.machineState) (hV : ValidMachineTime σ) (hRd : PPR0 σ) :
+    sched.preemption_point st arI s a ⦃ r => ∃ σ',
+      ((r.1 = .Ok () ∧ (.ok (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1) ∨
+        (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1)) ∧
+      XTopAt (L := L) AR Z r.2.1 r.2.2 σ' ∧
+      (r.1 = .Ok () → (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ') ∧ PPR0 σ') ∧
+      MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ :=
+  WP.spec_mono (J.toB.ppJDM hAK hA hnd hM hPA hR hV hRd) fun _ ⟨σ', h1, h2, h3, h4, h5⟩ =>
+    ⟨σ', h1, h2, fun h => let ⟨⟨Ac', Lst', B, hE⟩, hp⟩ := h3 h; ⟨⟨Ac', Lst', B.toJAtZ (hE J.ext)⟩, hp⟩, h4, h5⟩
 
 
 set_option maxHeartbeats 16000000 in

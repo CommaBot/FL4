@@ -515,13 +515,18 @@ theorem JAtZ.rmW_utc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} 
 
 /-- A stack's SC's `REPLY` word names its head, nonzero when the stack is
 nonempty. -/
-theorem JAtZ.scReply_ne (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U64} (hq : q ∈ Z.C)
+theorem JAtZB.scReply_ne (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U64} (hq : q ∈ Z.C)
     (hne : Lst q ≠ []) : L.mem s (P1.scReplyA q) ≠ 0#u64 := by
   obtain ⟨-, hLR, -, hSW⟩ := J.call.stack q hq
   obtain ⟨d, ds, hds⟩ := List.exists_cons_of_ne_nil hne
   have hd : d ∈ Z.R := hLR d (by rw [hds]; exact List.mem_cons_self ..)
   rw [hSW.1, hds]
   exact (J.rp.align d hd).2.1
+
+/-- `JAtZB.scReply_ne` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.scReply_ne (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U64} (hq : q ∈ Z.C)
+    (hne : Lst q ≠ []) : L.mem s (P1.scReplyA q) ≠ 0#u64 :=
+  J.toB.scReply_ne hq hne
 
 /-- **The idle thread holds no call stack** (P1's `idle`: the `REPLY` word
 of an SC bound to the idle thread is 0). -/

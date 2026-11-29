@@ -34,6 +34,9 @@ their `step`/`keep`/`same` lemmas now live upstream of `JAtZ`, in BufDefs).
 * `UtZero.zero_at`, `loadWordAt_zero`: the retype's new frame words read 0 in
   the spec (FL4 zeroes them, `UtCapP3.zero`), so `IpcRel.buf` holds at the
   words `B` gains.
+
+Gen 42b33 (mmuAD, the reset chain at `JAtZB`): `JAtZ.bufOffJ` / `ipcBufDrop` generalised in place to `JAtZB`, the
+`JAtZ` names corollaries with byte-identical statements.
 -/
 import Fl4Proofs.P3.BufInv
 import Fl4Proofs.P3.BufJ
@@ -161,7 +164,7 @@ def FrameOffJ (th : TypedHeap) (mem : U64 → U64) (lo hi : Nat) : Prop :=
 set_option maxHeartbeats 8000000 in
 /-- **A TCB's IPC-buffer words miss `[lo, hi)`** under `FrameOffJ` (the
 frame cap in its buffer slot, `StateRel.bufCap`, as `JAtZ.bufWord`). -/
-theorem JAtZ.bufOffJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {lo hi : Nat}
+theorem JAtZB.bufOffJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {lo hi : Nat}
     (hFO : FrameOffJ Z.th (L.mem s) lo hi) {t : U64} (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb}
     (hk : σ.kheap t.bv = some (.tcb x)) {dev pb R mt vms md}
     (he : x.tcbIpcframe = .archObjectCap (.pageCap dev pb R mt vms md))
@@ -196,10 +199,21 @@ theorem JAtZ.bufOffJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {lo hi : 
     · rw [htop] at e; left; omega
     · rw [bs] at e; right; omega
 
+/-- `JAtZB.bufOffJ` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.bufOffJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {lo hi : Nat}
+    (hFO : FrameOffJ Z.th (L.mem s) lo hi) {t : U64} (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb}
+    (hk : σ.kheap t.bv = some (.tcb x)) {dev pb R mt vms md}
+    (he : x.tcbIpcframe = .archObjectCap (.pageCap dev pb R mt vms md))
+    (hpa : pb.toNat % 2 ^ Fl4Spec.pageBitsForSize vms = 0) (ha : x.tcbIpcBuffer.toNat % 1024 = 0)
+    {k : Nat} (hk128 : k < 128) :
+    (Endp.bufAddr (pb + (x.tcbIpcBuffer &&& Fl4Spec.mask (Fl4Spec.pageBitsForSize vms))) k).toNat + 8 ≤ lo ∨
+      hi ≤ (Endp.bufAddr (pb + (x.tcbIpcBuffer &&& Fl4Spec.mask (Fl4Spec.pageBitsForSize vms))) k).toNat :=
+  J.toB.bufOffJ hFO ht hk he hpa ha hk128
+
 /-- **`IpcBufCapOK` after the drop of an untyped region at `J`**: `FrameOffJ`
 at the region (decision 4's clause) and the region's data pages inside it
 (`hpg`). -/
-theorem JAtZ.ipcBufDrop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hOK : Endp.IpcBufCapOK σ)
+theorem JAtZB.ipcBufDrop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hOK : Endp.IpcBufCapOK σ)
     {p sb : U64} (hsb : sb.val < 64) (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64)
     (hFO : FrameOffJ Z.th (L.mem s) p.val (p.val + 2 ^ sb.val)) {σ' : Fl4Spec.State Unit}
     (hD : SDrop (RgOf p sb) σ σ')
@@ -218,6 +232,16 @@ theorem JAtZ.ipcBufDrop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hOK :
       (Endp.bufAddr (pb + (x.tcbIpcBuffer &&& Fl4Spec.mask (Fl4Spec.pageBitsForSize vms))) k).toNat := rfl
   rw [hv] at hr
   omega
+
+/-- `JAtZB.ipcBufDrop` at `JAtZ` (gen 42b33: via `JAtZ.toB`). -/
+theorem JAtZ.ipcBufDrop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hOK : Endp.IpcBufCapOK σ)
+    {p sb : U64} (hsb : sb.val < 64) (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64)
+    (hFO : FrameOffJ Z.th (L.mem s) p.val (p.val + 2 ^ sb.val)) {σ' : Fl4Spec.State Unit}
+    (hD : SDrop (RgOf p sb) σ σ')
+    (hpg : ∀ q vms, σ.kheap q = some (.archObj (.dataPage false vms)) → RgOf p sb q → ∀ a : Fl4Spec.Word,
+      q.toNat ≤ a.toNat → a.toNat < q.toNat + 2 ^ Fl4Spec.pageBitsForSize vms → RgOf p sb a) :
+    Endp.IpcBufCapOK σ' :=
+  J.toB.ipcBufDrop hOK hsb hfit hFO hD hpg
 
 end DropJ
 

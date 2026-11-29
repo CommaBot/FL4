@@ -13,6 +13,8 @@ returns.
 
 Gen 42b10: `assignE` proves `EptCore.named` (the new tagged entry names the zero root `r`, which no tagged entry
 named before, so `PoolInj` holds after; the only rewritten cap is level 0, outside `EptNamed`), statement unchanged.
+Gen 42b33: `assignE` proves `EptNamed.root` (the new entry's root `r` is named by `x`'s rewritten cap alone, at the
+entry's ASID: `asid_bits_of`), statement unchanged.
 
 No named premise; the spec is not touched. No `sorry`; only the three standard axioms.
 -/
@@ -44,6 +46,23 @@ theorem asidEntryRoot_or1 (r : U64) (hr : r.val % 2 = 0) :
   simp only [UScalar.bv_and, UScalar.bv_or, UScalar.bv_not] at h
   exact h
 
+/-- The ASID `hi * 512 + lo` has the high bits `hi` and the low bits `lo` (gen 42b33). -/
+theorem asid_bits_of {asid hi lo : U64} (hh : hi.val < 2048) (hl : lo.val < 512)
+    (ha : asid.val = hi.val * 512 + lo.val) :
+    Fl4Spec.asidHighBitsOf asid.bv = Fl4Spec.ucast 11 hi.bv ∧ Fl4Spec.asidLowBitsOf asid.bv = Fl4Spec.ucast 9 lo.bv := by
+  have ha' : asid.bv.toNat = hi.bv.toNat * 512 + lo.bv.toNat := ha
+  have hh' : hi.bv.toNat < 2048 := hh
+  have hl' : lo.bv.toNat < 512 := hl
+  constructor
+  · unfold Fl4Spec.asidHighBitsOf Fl4Spec.asidHighLen Fl4Spec.asidLowBits Fl4Spec.asidLowLen Fl4Spec.ucast
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, ha', Nat.shiftRight_eq_div_pow, Nat.reducePow]
+    omega
+  · unfold Fl4Spec.asidLowBitsOf Fl4Spec.asidLowLen Fl4Spec.ucast
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_setWidth, ha', Nat.reducePow]
+    omega
+
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 variable {X : Set U64} {XL : U64 → Nat} {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit}
@@ -58,7 +77,7 @@ theorem EptCore.assignE (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4S
     (hF : Vs.SlotFoot th (L.mem s) (L.mem s') x) (hA : Vs.AssignFE (L.mem s') x r σ σ') (hK : Vs.KFoot σ σ')
     (hX' : JExtEpt (L := L) X th s') :
     EptCore (L := L) X XL th s' σ' := by
-  obtain ⟨asid, pool, hi, lo, f, hcv, -, htab, -, -, -, -, hkp, hkp', hAK, htab'⟩ := hA
+  obtain ⟨asid, pool, hi, lo, f, hcv, hhi, htab, hlo, hav, -, -, hkp, hkp', hAK, htab'⟩ := hA
   refine C.frameT hx hcx hw hW ?_ hX' ?_ ?_ ?_ ?_ ?_ ?_
   · intro y hy p l a v mm hc
     by_cases e : y = x
@@ -135,7 +154,7 @@ theorem EptCore.assignE (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4S
     refine C.named.keep (GPath.mono' (fun hi' lo' e hp h1 => (cls hi' lo' e hp).imp id fun hn =>
         ⟨XL r, by rw [hn.2.2, asidEntryRoot_or1 r hev]; exact hrz⟩) (fun o l es hk => Or.inl (hobj o l es hk)))
       ⟨fun h1 h2 p g1 g2 => C.named.inj.tab h1 h2 p (by rw [← htab']; exact g1) (by rw [← htab']; exact g2), ?_⟩
-      (fun y p lv a v hy hc _ => ?_) (fun y p lv mm a v hy hc => ?_)
+      (fun y p lv a v hy hc _ => ?_) (fun y p lv mm a v hy hc => ?_) ?_
     · intro h1 l1 h2 l2 e e' hp hp' t1 t2 hre
       have hne : ∀ e'', GuestEntry σ e'' → e'' &&& 1 = 1 → Fl4Spec.asidEntryRoot e'' ≠ r.bv :=
         (C.ue x hx r 0#u64 a0 v0 hcx).2.2.2
@@ -152,6 +171,29 @@ theorem EptCore.assignE (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4S
         obtain ⟨rfl, -, -, -, -⟩ := capability.Cap.Ept.inj hc
         exact Or.inr ⟨y, 0#u64, a0, v0, hy, hcx⟩
       · exact Or.inl ⟨y, hy, by rw [← Vs.capV_of_foot hF y hy e]; exact hc⟩
+    · -- the root clause (gen 42b33): the new entry's root `r` is named by the rewritten cap at `x` alone
+      refine C.named.rootW (fun hi' lo' e hp _ => (cls hi' lo' e hp).imp id fun hn => ?_)
+        (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ?_) (fun _ _ e _ hp0 h1 y p lv mm a v hy hpe hc => ?_)
+      · obtain ⟨g1, rfl, rfl⟩ := hn
+        obtain rfl : hi' = Fl4Spec.ucast 11 hi.bv := C.named.inj.tab _ _ _ g1 htab
+        obtain ⟨b1, b2⟩ := asid_bits_of hhi hlo hav
+        refine ⟨⟨x, r, 0#u64, asid, 0#u64, hx, (asidEntryRoot_or1 r hev).symm, rfl, hcv⟩,
+          fun y p lv mm a v hy hpe hc => ?_⟩
+        by_cases e : y = x
+        · rw [e, hcv] at hc
+          obtain ⟨-, -, -, rfl, -⟩ := capability.Cap.Ept.inj hc
+          exact ⟨b1, b2⟩
+        · have hc0 : capV (L.mem s) y = .Ept p lv mm a v := by rw [← Vs.capV_of_foot hF y hy e]; exact hc
+          obtain rfl : p = r := P1.eq_of_bv (hpe.trans (asidEntryRoot_or1 r hev))
+          exact ((C.ue x hx p 0#u64 a0 v0 hcx).2.2.1 y hy e lv mm a v hc0).elim
+      · by_cases e : y = x
+        · rw [e, hcx] at hc; exact absurd (capability.Cap.Ept.inj hc).2.2.1 Bool.false_ne_true
+        · exact ⟨y, _, _, _, hy, hl, by rw [Vs.capV_of_foot hF y hy e]; exact hc⟩
+      · by_cases ex : y = x
+        · rw [ex, hcv] at hc
+          obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj hc
+          exact absurd hpe.symm ((C.ue x hx _ 0#u64 a0 v0 hcx).2.2.2 e hp0.guest h1)
+        · exact ⟨y, hy, by rw [← Vs.capV_of_foot hF y hy ex]; exact hc⟩
 
 end
 

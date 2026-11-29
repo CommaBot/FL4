@@ -28,6 +28,9 @@ VCPU retype — is false, while FL4's retype body itself has no backend test (FL
 (FL4's `virtualization() ≠ 0` related to `virtKind`; `ZvVirtAgree` [P] relates only the value 2 to SVM).
 
 No named premise. No `sorry`; only the three standard axioms.
+
+Gen 42b33: `VcpuCore.ofRet14` proves `VcpuCore.vcap` for `VsI V rb w` (`VCapped.of_retExp`: the window caps),
+statement unchanged.
 -/
 import Fl4Proofs.P3.RetVm
 import Fl4Proofs.P3.VirtRetFrameV
@@ -128,7 +131,7 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
     (hKs : rb.toNat + w * 32768 ≤ (L.ksb s).val ∨ (L.ksb s).val + 304384 ≤ rb.toNat)
     (hfit : rb.toNat + w * 32768 ≤ 2 ^ 64) :
     VcpuCore (L := L) (VsI V rb.toNat w) Z' H' s' σ' := by
-  obtain ⟨k, dslot, cj, hk, hAk, ⟨uu, -, hcj⟩, hcw, -, hw, hThX, hSt, -, hcaps, hout, ⟨σB, o, hA, hO, -, hkc⟩,
+  obtain ⟨k, dslot, cj, hk, hAk, ⟨uu, -, hcj⟩, hcw, -, hw, hThX, hSt, hE, hcaps, hout, ⟨σB, o, hA, hO, -, hkc⟩,
     -, -, -, -⟩ := R
   obtain ⟨Vl', E', hVR⟩ := hX
   rw [zOf14] at hk
@@ -313,25 +316,39 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
             rw [Nat.add_mul, Nat.one_mul] at this; omega
           · have : (j' + 1) * 32768 ≤ j * 32768 := Nat.mul_le_mul_right _ hl
             rw [Nat.add_mul, Nat.one_mul] at this; omega
+  -- the window's VCPUs are unbound (gen 42b35: shared by `VBind` and `TCappedM`)
+  have hz0 : ∀ j, j < w → L.mem s' (vTcbA (vI rb.toNat j)) = 0#u64 := by
+    intro j hj
+    rcases E'.back _ (Or.inr ⟨j, hj, rfl⟩) with h | ⟨ht, hv⟩
+    · exact h
+    · exfalso
+      rw [(kTV _ ht).1] at hv
+      have e2 := (hwin j hj).2
+      have hj2 : (j + 1) * 32768 ≤ w * 32768 := Nat.mul_le_mul_right _ hj
+      rw [Nat.add_mul, Nat.one_mul] at hj2
+      rcases C.extv.bnd _ ht with h0 | ⟨h1, -⟩
+      · rw [h0] at hv
+        exact E'.nz _ (Or.inr ⟨j, hj, rfl⟩) hv.symm
+      · rw [hv] at h1
+        rcases hVw _ h1 with h | h <;> rw [e2] at h <;> omega
   have Vb : VBind (VsI V rb.toNat w) σ' (L.mem s') := by
     rintro v (hv | ⟨j, hj, rfl⟩)
     · obtain ⟨vs, hk', h⟩ := C.vb v hv
       exact ⟨vs, (by rw [hvk' v hv]; exact hk'), (by rw [kVT v hv]; exact h)⟩
-    · refine ⟨_, hnew j hj, Or.inl ⟨rfl, ?_⟩⟩
-      rcases E'.back _ (Or.inr ⟨j, hj, rfl⟩) with h | ⟨ht, hv⟩
-      · exact h
-      · exfalso
-        rw [(kTV _ ht).1] at hv
-        have e2 := (hwin j hj).2
-        have hj2 : (j + 1) * 32768 ≤ w * 32768 := Nat.mul_le_mul_right _ hj
-        rw [Nat.add_mul, Nat.one_mul] at hj2
-        rcases C.extv.bnd _ ht with h0 | ⟨h1, -⟩
-        · rw [h0] at hv
-          exact E'.nz _ (Or.inr ⟨j, hj, rfl⟩) hv.symm
-        · rw [hv] at h1
-          rcases hVw _ h1 with h | h <;> rw [e2] at h <;> omega
+    · exact ⟨_, hnew j hj, Or.inl ⟨rfl, hz0 j hj⟩⟩
+  -- gen 42b33: `VCappedM` with the window's VCPUs, each capped by its window cap (`VCapped.of_retExp`)
+  have hcv : cj = VirtLoopFrame.vcj rb.toNat := by
+    rw [hcj]; funext j; simp [capsOf, VirtLoopFrame.vcj, vI]
+  rw [hcv] at hE
+  obtain ⟨-, ⟨-, -, hM, -, -⟩, -⟩ := B.xtop.rel
+  obtain ⟨-, ⟨-, -, hM', -, -⟩, -⟩ := B'.xtop.rel
   exact ⟨(by rw [hth]; exact E'), Vo, Vr, (by rw [hth]; exact hNI), (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2,
-    (by rw [hth]; exact Rv), Jv, (by rw [hth]; exact Vl'), Vb⟩
+    (by rw [hth]; exact Rv), Jv, (by rw [hth]; exact Vl'), Vb,
+    VirtVCapped.VCapped.toM hM' (VirtVCapped.VCapped.of_retExp hE (C.vcap.toG hM)),
+    C.tcap.of_chains hM hM' (fun v hv hn => by
+      rcases hv with hv | ⟨j, hj, rfl⟩
+      · exact ⟨hv, kVT v hv⟩
+      · exact absurd (hz0 j hj) hn) hE.keep⟩
 
 /-- **`VmEptState` after the VCPU body's `UtBodyPostB`** (RAM source; module docstring): the spec's outcome, `Ok`, and
 `VmEptState (VsI V rb w) X XL` at the state after (`VcpuCore.ofRet14`; `EptCore.ofRet` at type 14, no table added;

@@ -22,7 +22,12 @@ spec's `performEptInvocation (.frameMap newCap slot tbl i entry)` (Fl4Spec/Ext/V
 Gen 42b15 (the Architect's `EptVTop` extension to EPT-mapped frame caps, P3/VmState): `EptCore.frameSlot` gains
 `hv1 : m1 = true → e1 = true → v1 < 2^47` for the new frame cap (statement changed in place, this line's own).
 
+Gen 42b36: **`EptCore.slotRw`** (`frameSlot`'s body for any slot rewrite with no `Ept` cap before or after; used by
+the reset's free-index write); `frameSlot` its corollary, statement unchanged.
+
 No named premise; the spec is not touched. New file; root import after `P3.EptFrameMapDec`.
+
+Gen 42b33: `frameSlot` / `frameEntryG` prove `EptNamed.root` (slots kept), statements unchanged.
 -/
 import Fl4Proofs.P3.EptFrameMapDec
 open Aeneas Aeneas.Std Result
@@ -144,10 +149,56 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 variable {X : Set U64} {XL : U64 → Nat} {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit}
 
+/-- **`EptCore` across the rewrite of one slot holding no `Ept` cap before and after** (gen 42b36: `frameSlot`'s body
+generalised in place, for the reset's free-index write): FL4's writes miss the tables of `X`, `dest` held a non-null
+cap and holds a cap after that is no `Ept` cap, satisfies `EptCapX` and, an EPT-mapped frame cap, `EptVTop`; every
+other slot kept; the spec's step is a `CnK` step. -/
+theorem EptCore.slotRw (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hW : ∀ b, W b → ∀ u ∈ X, b.val < u.val ∨ u.val + 4096 ≤ b.val) {dest : U64}
+    (hdn : capV (L.mem s) dest ≠ .Null) (hde : ∀ p l (mm : Bool) a v, capV (L.mem s) dest ≠ .Ept p l mm a v)
+    (hce : ∀ p l (mm : Bool) a v, capV (L.mem s') dest ≠ .Ept p l mm a v) (hcx : EptCapX X (capV (L.mem s') dest))
+    (hv1 : ∀ p sz r d a v, capV (L.mem s') dest = .Frame p sz r d true true a v → v.val < 2 ^ 47)
+    (hcp : ∀ y, IsSlot th y → y ≠ dest → capV (L.mem s') y = capV (L.mem s) y)
+    (hcn : Ipc.CnK σ σ') : EptCore (L := L) X XL th s' σ' := by
+  have hcpE : ∀ y, IsSlot th y → ∀ p l a v (mm : Bool), capV (L.mem s') y = .Ept p l mm a v →
+      IsSlot th y ∧ capV (L.mem s) y = .Ept p l mm a v := by
+    intro y hy p l a v mm hc
+    by_cases e : y = dest
+    · rw [e] at hc; exact absurd hc (hce p l mm a v)
+    · exact ⟨hy, by rw [← hcp y hy e]; exact hc⟩
+  refine C.frame hw hW hcpE ⟨fun y hy => ?_, ⟨fun y hy p l a v hc => C.exte.vtop.1 y hy p l a v (hcpE y hy p l a v true hc).2,
+    fun y hy p sz r d a v hc => ?_⟩, fun y hy p l a v hc => C.exte.anz y hy p l a v (hcpE y hy p l a v true hc).2⟩
+    (fun u hu => ?_) (fun r l es hk => ⟨l, es, (cnK_arch hcn).1 hk⟩)
+    (cnK_entry hcn) (cnK_size hcn) (fun t' ht' => ?_) ?_
+  · by_cases e : y = dest
+    · rw [e]; exact hcx
+    · rw [hcp y hy e]; exact C.exte.cap y hy
+  · by_cases e : y = dest
+    · rw [e] at hc
+      exact hv1 p sz r d a v hc
+    · rw [hcp y hy e] at hc; exact C.exte.vtop.2 y hy p sz r d a v hc
+  · obtain ⟨es, hk, -⟩ := C.rel.obj u hu
+    rw [hk]; exact (cnK_arch hcn).2 hk
+  · by_cases e : cslotAddr (t'.bv, Fl4Spec.tcbCnodeIndex 5) = dest
+    · exfalso
+      rcases C.eslot t' ht' with h | ⟨p, a, v, h⟩
+      · rw [e] at h; exact hdn h
+      · rw [e] at h; exact hde _ _ _ _ _ h
+    · exact Or.inr (Or.inr ⟨ht', hcp _ (isSlot_eptSlot ht') e⟩)
+  · refine (C.named.cnK hcn).frameA rfl (fun _ _ _ h _ => h) (fun _ _ _ h => h)
+      (fun y p lv a v hy hc _ => ?_) (fun y p lv mm a v hy hc => ⟨y, (hcpE y hy p lv a v mm hc).1,
+        (hcpE y hy p lv a v mm hc).2⟩)
+      (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by
+        rw [hcp y hy fun e => by rw [e] at hc; exact hde _ _ _ _ _ hc]; exact hc⟩)
+    have hyd : y ≠ dest := fun e => by rw [e] at hc; exact hde _ _ _ _ _ hc
+    exact ⟨y, hy, by rw [hcp y hy hyd]; exact hc⟩
+
 /-- **`EptCore` across the frame cap's rewrite in one slot** (module docstring): FL4's writes miss the tables of `X`,
-`dest` holds a frame cap before and after, every other slot kept; the spec's step is a `CnK` step. -/
-theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4Spec.State Unit} {t : U64}
-    (ht : t ∈ X) {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+`dest` holds a frame cap before and after, every other slot kept; the spec's step is a `CnK` step (gen 42b36: by
+`EptCore.slotRw`). -/
+theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
     (hW : ∀ b, W b → ∀ u ∈ X, b.val < u.val ∨ u.val + 4096 ≤ b.val)
     {dest : U64} {p0 a0 v0 r0 : U64} {sz0 : capability.FrameSize} {d0 m0 e0 : Bool}
     (hdc : capV (L.mem s) dest = .Frame p0 sz0 r0 d0 m0 e0 a0 v0)
@@ -155,36 +206,13 @@ theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl
     (hcap' : capV (L.mem s') dest = .Frame p1 sz1 r1 d1 m1 e1 a1 v1)
     (hv1 : m1 = true → e1 = true → v1.val < 2 ^ 47)
     (hcp : ∀ y, IsSlot th y → y ≠ dest → capV (L.mem s') y = capV (L.mem s) y)
-    (hcn : Ipc.CnK σ σ') : EptCore (L := L) X XL th s' σ' := by
-  have hcpE : ∀ y, IsSlot th y → ∀ p l a v (mm : Bool), capV (L.mem s') y = .Ept p l mm a v →
-      IsSlot th y ∧ capV (L.mem s) y = .Ept p l mm a v := by
-    intro y hy p l a v mm hc
-    by_cases e : y = dest
-    · rw [e, hcap'] at hc; cases hc
-    · exact ⟨hy, by rw [← hcp y hy e]; exact hc⟩
-  refine C.frame hw hW hcpE ⟨fun y hy => ?_, ⟨fun y hy p l a v hc => C.exte.vtop.1 y hy p l a v (hcpE y hy p l a v true hc).2,
-    fun y hy p sz r d a v hc => ?_⟩, fun y hy p l a v hc => C.exte.anz y hy p l a v (hcpE y hy p l a v true hc).2⟩
-    (fun u hu => ?_) (fun r l es hk => ⟨l, es, (cnK_arch hcn).1 hk⟩)
-    (cnK_entry hcn) (cnK_size hcn) (fun t' ht' => ?_) ?_
-  · by_cases e : y = dest
-    · rw [e, hcap']; exact fun _ => ⟨t, ht⟩
-    · rw [hcp y hy e]; exact C.exte.cap y hy
-  · by_cases e : y = dest
-    · rw [e, hcap'] at hc
+    (hcn : Ipc.CnK σ σ') : EptCore (L := L) X XL th s' σ' :=
+  C.slotRw hw hW (by rw [hdc]; exact fun h => by cases h) (fun _ _ _ _ _ h => by rw [hdc] at h; cases h)
+    (fun _ _ _ _ _ h => by rw [hcap'] at h; cases h) (by rw [hcap']; trivial)
+    (fun _ _ _ _ _ _ hc => by
+      rw [hcap'] at hc
       obtain ⟨-, -, -, -, rfl, rfl, -, rfl⟩ := capability.Cap.Frame.inj hc
-      exact hv1 rfl rfl
-    · rw [hcp y hy e] at hc; exact C.exte.vtop.2 y hy p sz r d a v hc
-  · obtain ⟨es, hk, -⟩ := C.rel.obj u hu
-    rw [hk]; exact (cnK_arch hcn).2 hk
-  · by_cases e : cslotAddr (t'.bv, Fl4Spec.tcbCnodeIndex 5) = dest
-    · exfalso
-      rcases C.eslot t' ht' with h | ⟨p, a, v, h⟩ <;> rw [e, hdc] at h <;> cases h
-    · exact Or.inr (Or.inr ⟨ht', hcp _ (isSlot_eptSlot ht') e⟩)
-  · refine (C.named.cnK hcn).frameA rfl (fun _ _ _ h _ => h) (fun _ _ _ h => h)
-      (fun y p lv a v hy hc _ => ?_) (fun y p lv mm a v hy hc => ⟨y, (hcpE y hy p lv a v mm hc).1,
-        (hcpE y hy p lv a v mm hc).2⟩)
-    have hyd : y ≠ dest := fun e => by rw [e, hdc] at hc; cases hc
-    exact ⟨y, hy, by rw [hcp y hy hyd]; exact hc⟩
+      exact hv1 rfl rfl) hcp hcn
 
 set_option maxHeartbeats 4000000 in
 /-- **`EptCore` across a non-walk entry write on both sides, at any level** (gen 42b14: `frameEntry` generalised in
@@ -242,12 +270,16 @@ theorem EptCore.frameEntryG (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : 
       (fun hb => hpt' (C.eptA_inj hpX ht (congrArg UScalar.val hb)).1)]
     exact h1 j
   · -- `EptNamed` after: paths after are paths before, every slot kept
-    refine C.named.keep (fun hi' lo' gpa l u hp' _ => GPath.storeNW hk0 hk1 hoth hat hnw hp')
-      (C.named.inj.mono hat fun hi' lo' e0 ⟨q, f, g1, g2, g3⟩ _ => ?_)
+    have hpo : ∀ hi' lo' e0, PoolAt σ' hi' lo' e0 → e0 &&& 1 = 1 → PoolAt σ hi' lo' e0 := by
+      rintro hi' lo' e0 ⟨q, f, g1, g2, g3⟩ _
+      have hq : q ≠ t.bv := fun e' => by subst e'; rw [hk1] at g2; cases g2
+      exact ⟨q, f, by rw [← hat]; exact g1, by rw [← hoth q hq]; exact g2, g3⟩
+    exact C.named.keep (fun hi' lo' gpa l u hp' _ => GPath.storeNW hk0 hk1 hoth hat hnw hp')
+      (C.named.inj.mono hat hpo)
       (fun y p lv a v hy hc _ => ⟨y, hy, by rw [hSS.capV hy]; exact hc⟩)
       (fun y p lv mm a v hy hc => Or.inl ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
-    have hq : q ≠ t.bv := fun e' => by subst e'; rw [hk1] at g2; cases g2
-    exact ⟨q, f, by rw [← hat]; exact g1, by rw [← hoth q hq]; exact g2, g3⟩
+      (C.named.rootK hpo (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩)
+        fun _ _ _ _ _ _ y _ _ _ _ _ hy _ hc => ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
 
 /-- **`EptCore` across the frame entry's write on both sides** (module docstring): the table `t ∈ X` reached along
 `(hi, lo, g)` at its nonzero level, an entry that is no walk step, FL4's write the entry word only, every slot kept,

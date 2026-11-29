@@ -124,10 +124,20 @@ def ResetJPostMM (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) (MR : 
   (res.1 = .Err .Preempted ∧ ∃ σ', (.error (), σ') ∈ ((Fl4Spec.resetUntypedCap (Z := Unit) (pp.bv, idx)).run σ0).1 ∧
     JAtPreMV (L := L) arI AR MR res.2.1 res.2.2 σ' ∧ ∃ Z', XTopAt (L := L) AR Z' res.2.1 res.2.2 σ')
 
-set_option maxHeartbeats 16000000 in
-/-- **`JAtZ.reset_loopJM` with `MR` at the done exit** (module docstring): the chunk loop, from offset `o`
-(a multiple of the chunk; the region zero above `o` plus a chunk; the spec's
-chunks `o / 2^16, .., 0` left, `RContX`). -/
+/-- `ResetPostQ` for `JExt` is `ResetJPostMM` (gen 42b34). -/
+theorem ResetPostQ.toMM [VxE Z] {kb : U64} {σ0 : Fl4Spec.State Unit} {m0 : U64 → U64} {pp : U64} {idx : List Bool}
+    {p sb : U64} {res : core.result.Result Unit error.Exc × S × A}
+    (h : ResetPostQ (L := L) arI AR MR (fun s _ _ => JExt (L := L) Z.th s) Z H Cs kb σ0 m0 pp idx p sb res) :
+    ResetJPostMM (L := L) arI AR MR Z H Cs kb σ0 m0 pp idx p sb res := by
+  have h0 := h.toM
+  rcases h with ⟨h1, σ', Ac, Lst, D, hm, B, E, h2⟩ | h
+  · exact Or.inl ⟨h1, σ', Ac, Lst, D, hm, B.toJAtZ E, h2⟩
+  · exact Or.inr (h0.resolve_left fun h' => by have e := h'.1.symm.trans h.1; cases e)
+
+set_option maxHeartbeats 1000000 in
+/-- **`JAtZ.reset_loopJM` with `MR` at the done exit** (module docstring; gen 42b34: `JAtZB.reset_loopQ` for `JExt`, the
+generated copy of the loop removed): the chunk loop, from offset `o` (a multiple of the chunk; the region zero above
+`o` plus a chunk; the spec's chunks `o / 2^16, .., 0` left, `RContX`). -/
 theorem JAtZ.reset_loopJMM [VxE Z] (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1)
     (hM : MachPlat arI MR) (hPA : PPPlatA arI AR) (hrcb : Fl4Spec.resetChunkBits = 16)
     {pp : U64} {rs : Nat} {idx : List Bool} (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs)
@@ -147,146 +157,9 @@ theorem JAtZ.reset_loopJMM [VxE Z] (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
       untyped.reset_untyped_loop st arI s a (cslotAddr (pp.bv, idx)) p sb false o ⦃ res =>
         ResetJPostMM (L := L) arI AR MR Z H Cs kb σ0 m0 pp idx p sb res ⦄ := by
   intro s a o σk Ac Lst D f ho1 ho2 J hcap hf0 hZ hK hRM hnc hR0 hkb hum hSl hMR hVT hVI
-  set xs := cslotAddr (pp.bv, idx) with hxsdef
-  have hP := J.xtop.rel.1
-  have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
-  have hxs : IsSlot Z.th xs := hAs.isSlot
-  have hobj : ∀ y, IsSlot Z.th y → y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
-    intro y hy
-    obtain ⟨q, kq, hq, h1, h2, -⟩ := slot_in_object hP hy
-    rcases hfr q kq hq with e | e <;> omega
-  have hC : untyped.RESET_CHUNK.val = 65536 := by rw [reset_chunk_eq]; rfl
-  unfold untyped.reset_untyped_loop
-  refine loop.spec_decr_nat (measure := fun x => x.2.2.val)
-    (inv := fun x => x.2.2.val % 65536 = 0 ∧ x.2.2.val + 65536 ≤ 2 ^ sb.val ∧ ∃ σk Ac Lst D f,
-      JAtZ (L := L) arI AR Z H Cs Ac Lst D x.1 x.2.1 σk ∧
-      capAt (L.mem x.1) xs = ok (.Untyped p sb f false) ∧ f.val ≠ 0 ∧
-      ZeroRegion (L.mem x.1) (p.val + x.2.2.val + 65536) (p.val + 2 ^ sb.val) ∧
-      RContX false p.bv sb.val pp.bv idx σ0 (x.2.2.val / 65536) σk ∧ RgMiss p sb σk ∧
-      (¬ ∃ y, σk.cdt y = some (pp.bv, idx)) ∧ PPR0 σk ∧ L.ksb x.1 = kb ∧
-      (∀ y : Fl4Spec.Word, p.val ≤ y.toNat → y.toNat < p.val + 2 ^ sb.val → σk.machineState.underlyingMemory y = 0) ∧
-      (∀ y, IsSlot Z.th y → y ≠ xs → capAt (L.mem x.1) y = capAt m0 y) ∧
-      MR x.2.1 σk.machineState ∧ ValidMachineTime σk ∧ ValidIrqMasks σk)
-    _ _ _ ?_ ?_
-  rotate_left
-  · exact ⟨ho1, ho2, σk, Ac, Lst, D, f, J, hcap, hf0, hZ, hK, hRM, hnc, hR0, hkb, hum, hSl, hMR, hVT, hVI⟩
-  rintro ⟨s1, a1, o⟩ ⟨ho1, ho2, σk, Ac, Lst, D, f, J, hcap, hf0, hZ, hK, hRM, hnc, hR0, hkb, hum, hSl, hMR, hVT, hVI⟩
-  simp only at ho1 ho2 J hcap hZ hK hkb hMR ⊢
-  unfold untyped.reset_untyped_loop.body
-  have hiv : (core.num.U64.wrapping_add p o).val = p.val + o.val := by
-    rw [core.num.U64.wrapping_add_val_eq]; simp [U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits]; omega
-  simp only [lift, bind_ok, L.clear_free_eq]
-  set q := core.num.U64.wrapping_add p o with hqdef
-  have hqal : P1.Aligned q := by unfold P1.Aligned; rw [hiv]; omega
-  -- the clear
-  have J1 := J.zeroRg (by rw [hkb]; exact hRC) hc0 hpf hqal (n := untyped.RESET_CHUNK) (by rw [hC])
-    (by rw [hiv]; omega) (by rw [hiv, hC]; omega)
-  set s1z := L.zr s1 q untyped.RESET_CHUNK with hs1z
-  have hz1 : ∀ w : U64, P1.Aligned w → L.mem s1z w = if q.val ≤ w.val ∧ w.val < q.val + untyped.RESET_CHUNK.val
-      then 0#u64 else L.mem s1 w := fun w hw => L.mem_zr s1 q _ w hqal (by rw [hC]) (by rw [hiv, hC]; omega) hw
-  have hS1 : SlotsSame Z.th (L.mem s1) (L.mem s1z) :=
-    slotsSame_out hP (fun b hb => by have := hobj b hb; omega) (fun w hw ho => by
-      rw [hz1 w hw, if_neg (by rw [hiv, hC]; omega)])
-  have hcap1 : capAt (L.mem s1z) xs = ok (.Untyped p sb f false) := by rw [hS1.capAt hxs]; exact hcap
-  have hZ1 : ZeroRegion (L.mem s1z) (p.val + o.val) (p.val + 2 ^ sb.val) := by
-    intro w hw h1 h2
-    rw [hz1 w hw]
-    split_ifs with hc
-    · rfl
-    · rw [hiv, hC] at hc; exact hZ w hw (by omega) h2
-  have hks1 : L.ksb s1z = L.ksb s1 := L.ksb_zr _ _ _
-  -- the free index
-  obtain ⟨s2, hs2, cs, hk, hwf, J2, hcap2, hks2, hcpu2, hfr2⟩ := spec_exists
-    (J1.setFiJ hpp hidx hcap1 hnc hf0 hTh hfr hRM o (by omega) hZ1)
-  rw [← hxsdef] at hs2 hcap2 hfr2
-  rw [hs2]
-  simp only [bind_ok]
-  set σk2 := setCnodeSlot σk pp.bv rs cs idx (.untypedCap false p.bv sb.val o.val) with hσk2
-  have hZ2 : ZeroRegion (L.mem s2) (p.val + o.val) (p.val + 2 ^ sb.val) := by
-    intro w hw h1 h2
-    rw [hfr2 w hw (by have := hobj xs hxs; omega) (by have := hobj xs hxs; omega)]
-    exact hZ1 w hw h1 h2
-  have hRM2 : RgMiss p sb σk2 := hRM.setCn hk idx _
-  have hR02 : PPR0 σk2 := hR0.setCn hk hwf hidx _
-  have hum2 : ∀ y : Fl4Spec.Word, p.val ≤ y.toNat → y.toNat < p.val + 2 ^ sb.val →
-      σk2.machineState.underlyingMemory y = 0 := hum
-  have hnc2 : ¬ ∃ y, σk2.cdt y = some (pp.bv, idx) := hnc
-  have hSl2 : ∀ y, IsSlot Z.th y → y ≠ xs → capAt (L.mem s2) y = capAt m0 y := fun y hy hne => by
-    rw [capAt_frame2 hP hxs hy hne hfr2, hS1.capAt hy]; exact hSl y hy hne
-  -- the spec's chunk
-  set k := o.val / 65536 with hkdef
-  have hko : k * 65536 = o.val := by omega
-  have hbase : (p.bv + (BitVec.ofNat 64 k <<< Fl4Spec.resetChunkBits)).toNat = p.val + k * 65536 :=
-    chunk_base hrcb (by omega)
-  have hfi : k * 2 ^ Fl4Spec.resetChunkBits = o.val := by rw [hrcb]; omega
-  have hchunk : ∀ y, y ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σk2).1 →
-      y ∈ ((chunkF false p.bv sb.val pp.bv idx k).run σk).1 := by
-    intro y hy
-    refine chunk_memX (r := rs) hrcb (by show p.val % 8 = 0; omega) hidx k hk hwf
-      (by rw [hbase, hrcb]; omega) (fun y h1 h2 => hum y (by rw [hbase] at h1; omega)
-        (by rw [hbase, hrcb] at h2; omega)) ?_
-    rw [hfi]; exact hy
-  have hks2' : L.ksb s2 = kb := by rw [hks2, hks1, hkb]
-  by_cases ho0 : o = 0#u64
-  · -- the last chunk: no preemption point in FL4, the spec's keeping the state
-    rw [if_pos ho0]
-    have hov : o.val = 0 := by rw [ho0]; rfl
-    have hk0 : k = 0 := by omega
-    obtain ⟨y, hy, hye⟩ := pp_ok σk2
-    subst hye
-    have hmem : ((Except.ok (), σk2) : Except Unit Unit × Fl4Spec.State Unit) ∈
-        ((Fl4Spec.resetUntypedCap (Z := Unit) (pp.bv, idx)).run σ0).1 := by
-      have h0 := hchunk _ hy
-      rw [hk0] at h0 hK
-      exact RContX.done hK h0
-    refine (WP.spec_ok _).2 (Or.inl ⟨rfl, σk2, Ac, Lst, D, hmem, J2, ?_, hks2', ?_, hRM2, hnc2, hR02, hum2, hMR, hSl2⟩)
-    · rw [hcap2, ho0]
-    · intro w hw h1 h2; exact hZ2 w hw (by omega) h2
-  · rw [if_neg ho0]
-    have ho0' : o.val ≠ 0 := fun e => ho0 (UScalar.eq_of_val_eq e)
-    -- #52: the cap just written reads back as the untyped cap, so the
-    -- doomed-transaction exit (`as_untyped` = `none`) is not taken.
-    have hcapS : obj.Slot.cap st xs s2 = ok (.Untyped p sb o false) := by rw [slot_cap_eq]; exact hcap2
-    simp only [hcapS, bind_ok, untyped.as_untyped, core.option.Option.is_none, Bool.false_eq_true,
-      ↓reduceIte]
-    obtain ⟨⟨r, s3, a2⟩, hp3, σp, hcase, hXp, hRp, hVp, hVIp, hSS3, hks3, -, hfr3⟩ :=
-      J2.ppJSM hAK hA hnd hM hPA (MR := MR) hMR hVT hVI hR02
-    rw [hp3]
-    simp only [bind_ok]
-    simp only at hcase hXp hSS3 hks3 hfr3 hRp
-    have hcap3 : capAt (L.mem s3) xs = ok (.Untyped p sb o false) := by rw [hSS3.capAt hxs]; exact hcap2
-    have hZ3 : ZeroRegion (L.mem s3) (p.val + o.val) (p.val + 2 ^ sb.val) := by
-      intro w hw h1 h2
-      have hks := hRC.ks
-      have hnd0 := hRC.nd Z.c (hc0 ▸ J2.kern.cs0)
-      rw [hfr3 w hw (by rw [hks2']; omega) (by
-        show ¬ ((L.ksb s2).val + 13568 + Z.c.val * 4288 ≤ w.val ∧ w.val < (L.ksb s2).val + 13568 + Z.c.val * 4288 + 4288)
-        rw [hks2']; omega)]
-      exact hZ2 w hw h1 h2
-    rcases hcase with ⟨hok, hy, ⟨Ac', Lst', J3⟩, hR03⟩ | ⟨herr, hy, hPre⟩
-    · subst hok
-      simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
-      have hk1 : k = (k - 1) + 1 := by omega
-      have hcm := hchunk _ hy
-      rw [hk1] at hcm hK
-      have hK' := RContX.step hK hcm
-      obtain ⟨hkh, hcdt, -, -, humq⟩ := pp_ksm' hy
-      have hsv : (core.num.U64.saturating_sub o untyped.RESET_CHUNK).val = o.val - 65536 := by
-        show (BitVec.ofNat 64 (max 0 (o.val - untyped.RESET_CHUNK.val))).toNat = _
-        rw [hC]; simp; omega
-      refine (WP.spec_ok _).2 ⟨⟨by rw [hsv]; omega, by rw [hsv]; omega, σp, Ac', Lst', D, o, J3, hcap3, ho0', ?_, ?_,
-        hRM2.of_kheap hkh, by rw [hcdt]; exact hnc2, hR03, by rw [hks3, hks2'], fun y h1 h2 => by rw [humq]; exact hum2 y h1 h2,
-        fun y hy hne => by rw [hSS3.capAt hy]; exact hSl2 y hy hne, hRp, hVp, hVIp⟩, ?_⟩
-      · rw [hsv, show p.val + (o.val - 65536) + 65536 = p.val + o.val by omega]; exact hZ3
-      · rw [hsv, show (o.val - 65536) / 65536 = k - 1 by omega]; exact hK'
-      · show (core.num.U64.saturating_sub o untyped.RESET_CHUNK).val < o.val
-        rw [hsv]; omega
-    · subst herr
-      simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
-      simp only [bind_tc_ok, bind_ok]
-      have hmem := RContX.preempt hK (hchunk _ hy)
-      exact (WP.spec_ok _).2 (Or.inr ⟨rfl, σp, hmem, hPre, Z, hXp⟩)
+  exact WP.spec_mono (JAtZB.reset_loopQ hAK hA hnd hM hPA hrcb hpp hidx hTh hfr hRC hc0 hp16 hpf
+    (ResetQObl.ext arI AR Z H Cs p sb pp rs idx) σ0 m0 s a o σk Ac Lst D f ho1 ho2 J.toB J.ext hcap hf0 hZ hK hRM hnc hR0
+    hkb hum hSl hMR hVT hVI) fun _ h => h.toMM
 
 end LoopMM
 
@@ -296,8 +169,9 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
   {MR : A → Fl4Spec.MachineState → Prop}
 
-set_option maxHeartbeats 16000000 in
-/-- **`JAtZ.reset_untypedJM` ending in `ResetJPostMM`** (module docstring). -/
+set_option maxHeartbeats 1000000 in
+/-- **`JAtZ.reset_untypedJM` ending in `ResetJPostMM`** (module docstring; gen 42b34: `JAtZB.reset_untypedQ` for
+`JExt`, the generated copy removed). -/
 theorem JAtZ.reset_untypedJMM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
     (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1) (hMP : MachPlat arI MR) (hPA : PPPlatA arI AR)
     (hrcb : Fl4Spec.resetChunkBits = 16) (hc0 : Z.c = 0#u64) (hR0 : PPR0 σ)
@@ -314,153 +188,10 @@ theorem JAtZ.reset_untypedJMM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) 
     (hMR : MR a σ.machineState) (hVT : ValidMachineTime σ) (hVIM : ValidIrqMasks σ) :
     untyped.reset_untyped st arI s a (cslotAddr (pp.bv, idx)) ⦃ res =>
       ResetJPostMM (L := L) arI AR MR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
-        (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) σ (L.mem s) pp idx p sb res ⦄ := by
-  set x := cslotAddr (pp.bv, idx) with hxdef
-  set Z' := (Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s) with hZ'
-  have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
-  have hxs : IsSlot Z.th x := hAs.isSlot
-  obtain ⟨hP, ⟨hSR, -, hML, -, -⟩, -⟩ := J.xtop.rel
-  have U := J.utc _ p sb fi false hAs hcap rfl
-  have hsb : sb.val < 64 := capAt_untyped_inv hcap
-  have hfit := U.pfit
-  have hxm : x ∈ Z.G.chains.flatten := (hML.members x).2 ⟨hxs, _, hcap, by simp⟩
-  have hcv : capV (L.mem s) x = .Untyped p sb fi false := capV_of_capAt hcap
-  have hND : NotDev (L.mem s) x p sb fi := by unfold NotDev; rw [hcv]; simp
-  have hxout := U.ns hnc x hxm
-  have hppout : ¬ (p.val ≤ pp.val ∧ pp.val < p.val + 2 ^ sb.val) := by
-    obtain ⟨q, j, hj, hq, he⟩ := hAs.at
-    have : pp = q := bv_inj hq
-    subst this
-    exact hj.obj_out hP U.nostr (by rw [← he]; exact hxout)
-  have hpp' : Z'.th pp = some (.cnode rs) := by
-    show restrictTh Z.th _ _ pp = _; rw [restrictTh_out hppout]; exact hpp
-  have hpb : pp.bv ∉ regionSet p.bv sb.val := by rw [regionSet_iff _ _ _ hsb hfit]; exact hppout
-  obtain ⟨cs, hk, hwf, -⟩ := hSR.cnode pp rs hpp
-  have hg : Fl4Spec.getCap (Z := Unit) (pp.bv, idx) σ = ({(.untypedCap false p.bv sb.val fi.val, σ)}, False) := by
-    obtain ⟨c, a, hc, hca, hg⟩ := hSR.slot_cap (sl := (pp.bv, idx)) (p := pp) rfl (by simpa [hidx] using hpp)
-    rw [hcap] at hc; have := eq_of_ok_eq hc; subst this
-    rw [hg, hca.abs]; rfl
-  have h16 : 16 ∣ 2 ^ sb.val := by
-    have := Nat.pow_dvd_pow 2 U.sb4; simpa using this
-  have hmod : ∀ d, d ∣ 2 ^ sb.val → p.val % d = 0 := by
-    intro d hd; have := Nat.mod_mod_of_dvd p.val hd; rw [U.pal, Nat.zero_mod] at this; exact this.symm
-  have hp8 : p.bv.toNat % 8 = 0 := hmod 8 (dvd_trans (by norm_num) h16)
-  have hfib : fi.val ≤ 2 ^ sb.val := U.fiLe
-  -- the spec's `delete_objects`
-  obtain ⟨hSD, hcdt, horig, hrepr, hcdom, hdtime, hist, hinode, harch, hdl, hdsi, hum, hz⟩ :=
-    delSt_facts p sb hsb hfit σ
-  obtain ⟨⟨u, σD⟩, hyD⟩ := deleteObjects_has hp8 sb.val σ
-  have hσD : σD = delSt p.bv sb.val σ := deleteObjects_delSt p sb hp8 (by have := U.sb4; omega) hsb hfit σ hyD
-  subst hσD
-  have J' := J.drop hres hAs hcap hnc hfi0 hKR hDT hAF hSD hcdt horig hrepr hcdom hdtime hist hinode harch hdl hdsi
-    hum hXP hX4 hX3 hX2 hX1 hM hXc
-  have hRC : RgClear Z' (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) p sb := J.rgClear_drop hAs hcap
-  have hTh : restrictTh Z'.th p.val (p.val + 2 ^ sb.val) = Z'.th := restrictTh_idem _ _ _
-  have hfr : RegionFree Z'.th p.val (p.val + 2 ^ sb.val) := RegionFree.restrict U.nostr
-  have hRM : RgMiss p sb (delSt p.bv sb.val σ) := fun o ko ho => by
-    by_cases hr : RgOf p sb o
-    · rw [hSD.kin o hr] at ho; cases ho
-    · rw [hSD.kout o hr] at ho; exact J.specOff hsb hfit hxm hcv hfib ho hr
-  have hncD : ¬ ∃ y, (delSt p.bv sb.val σ).cdt y = some (pp.bv, idx) := by rw [hcdt]; exact hnc
-  have hR0D : PPR0 (delSt p.bv sb.val σ) := by
-    refine hR0.of_ppk ⟨hSD.cons, hSD.time, hSD.csc, fun u hu => by rw [hSD.rel] at hu; exact hu,
-      fun q y n hq => ?_, fun q y hq => ?_, rfl, rfl, fun h => h, fun q x y hx hq hi => ?_, fun h => h⟩
-    rotate_right
-    · by_cases hr : RgOf p sb q
-      · rw [hSD.kin q hr] at hq; cases hq
-      · rw [hSD.kout q hr, hx] at hq; cases hq; exact Or.inl hi
-    · by_cases hr : RgOf p sb q
-      · rw [hSD.kin q hr] at hq; cases hq
-      · rw [hSD.kout q hr] at hq; exact hq
-    · by_cases hr : RgOf p sb q
-      · rw [hSD.kin q hr] at hq; cases hq
-      · rw [hSD.kout q hr] at hq; exact ⟨y, hq, rfl, id⟩
-  have hc0' : Z'.c = 0#u64 := hc0
-  have hP' : Placed Z'.th := J'.xtop.rel.1
-  have hAs' : AbsSlot Z'.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp')⟩
-  have hxs' : IsSlot Z'.th x := hAs'.isSlot
-  have hobj : ∀ y, IsSlot Z'.th y → y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
-    intro y hy
-    obtain ⟨q, kq, hq, h1, h2, -⟩ := slot_in_object hP' hy
-    rcases hfr q kq hq with e | e <;> omega
-  have hZf : ZeroRegion (L.mem s) (p.val + fi.val) (p.val + 2 ^ sb.val) := U.zero hND
-  -- FL4
-  unfold untyped.reset_untyped
-  rw [slot_cap_eq, hcap]
-  have hfi0' : ¬ (fi = 0#u64) := fun e => hfi0 (by rw [e]; rfl)
-  simp only [bind_ok, untyped.as_untyped, hfi0', ↓reduceIte]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  by_cases hsm : sb < untyped.RESET_CHUNK_BITS
-  · -- a small region: zero it, then the free index 0
-    rw [if_pos hsm]
-    have hsm' : sb.val < 16 := by rw [reset_chunk_bits_eq] at hsm; exact hsm
-    have h63 : (sb &&& 63#u64).val = sb.val := by
-      have : (sb &&& 63#u64).val = sb.val % 64 := by
-        simp only [UScalar.val_and]; exact Nat.and_two_pow_sub_one_eq_mod _ 6
-      rw [this]; omega
-    obtain ⟨i1, hi1, hv1, -⟩ := spec_exists (UScalar.ShiftLeft_spec (1#u64 : U64) (sb &&& 63#u64) _
-      (by rw [h63]; simp [UScalarTy.U64_numBits_eq]; omega) rfl)
-    have hi1v : i1.val = 2 ^ sb.val := by
-      rw [hv1, h63, Nat.shiftLeft_eq]
-      simp [U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits]
-      exact Nat.pow_lt_pow_right (by decide) hsb
-    simp only [lift, bind_ok, hi1, L.clear_free_eq]
-    have hpal : P1.Aligned p := hp8
-    have h8 : (2 : Nat) ^ sb.val % 8 = 0 := by obtain ⟨t, ht⟩ := h16; omega
-    have J1 := J'.zeroRg hRC hc0' hfit hpal (n := i1) (by rw [hi1v]; exact h8) (le_refl _) (by rw [hi1v])
-    set s1z := L.zr s p i1 with hs1z
-    have hz1 : ∀ w : U64, P1.Aligned w → L.mem s1z w =
-        if p.val ≤ w.val ∧ w.val < p.val + i1.val then 0#u64 else L.mem s w :=
-      fun w hw => L.mem_zr s p _ w hpal (by rw [hi1v]; exact h8) (by rw [hi1v]; exact hfit) hw
-    have hS1 : SlotsSame Z'.th (L.mem s) (L.mem s1z) :=
-      slotsSame_out hP' (fun b hb => by have := hobj b hb; omega) (fun w hw ho => by
-        rw [hz1 w hw, if_neg (by rw [hi1v]; omega)])
-    have hcap1 : capAt (L.mem s1z) x = ok (.Untyped p sb fi false) := by rw [hS1.capAt hxs']; exact hcap
-    have e0 : (0#u64 : U64).val = 0 := rfl
-    have hZ1 : ZeroRegion (L.mem s1z) (p.val + (0#u64 : U64).val) (p.val + 2 ^ sb.val) := by
-      intro w hw h1 h2
-      rw [e0] at h1
-      rw [hz1 w hw, if_pos (by rw [hi1v]; omega)]
-    obtain ⟨s2, hs2, cs2, hk2, hwf2, J2, hcap2, hks2, -, hfr2⟩ := spec_exists
-      (J1.setFiJ hpp' hidx hcap1 hncD hfi0 hTh hfr hRM 0#u64 (by rw [e0]; omega) hZ1)
-    rw [← hxdef] at hs2 hcap2 hfr2
-    rw [hs2]
-    simp only [bind_ok]
-    have hZ2 : ZeroRegion (L.mem s2) p.val (p.val + 2 ^ sb.val) := by
-      intro w hw h1 h2
-      have := hobj x hxs'
-      rw [hfr2 w hw (by omega) (by omega), hz1 w hw, if_pos (by rw [hi1v]; omega)]
-    have hmem := reset_smallX hk hwf hidx hg hfi0 hp8 hpb hrcb rfl (by rw [hrcb]; exact hsm') hfit
-      (by have := U.sb4; omega) hyD hz hk2 hwf2
-    rw [e0] at J2
-    refine (WP.spec_ok _).2 (Or.inl ⟨rfl, _, Ac, Lst, D, hmem, J2, hcap2, by rw [hks2, hs1z, L.ksb_zr], hZ2,
-      hRM.setCn hk2 idx _, hncD, hR0D.setCn hk2 hwf2 hidx _, hz, hMP.frame a _ _ hMR rfl rfl rfl rfl, fun y hy hne => by
-        rw [capAt_frame2 hP' hxs' hy hne hfr2, hS1.capAt hy]⟩)
-  · -- the chunked reset
-    rw [if_neg hsm]
-    have hsb16 : 16 ≤ sb.val := by rw [reset_chunk_bits_eq] at hsm; exact Nat.le_of_not_lt hsm
-    have hC : untyped.RESET_CHUNK.val = 65536 := by rw [reset_chunk_eq]; rfl
-    obtain ⟨i, hi, hiv, -⟩ := spec_exists (U64.sub_spec (x := fi) (y := 1#u64)
-      (by have : (1#u64 : U64).val = 1 := rfl; rw [this]; omega))
-    obtain ⟨i1, hi1, hi1v, -⟩ := spec_exists (U64.sub_spec (x := untyped.RESET_CHUNK) (y := 1#u64)
-      (by have : (1#u64 : U64).val = 1 := rfl; rw [this, hC]; omega))
-    rw [hi, hi1]
-    simp only [bind_ok, lift]
-    have hi1v' : i1.val = 65535 := by rw [hi1v, hC]; rfl
-    have hov : (i &&& ~~~i1).val = (fi.val - 1) / 65536 * 65536 := by
-      rw [and_not_mask i i1 hi1v', hiv]; rfl
-    have hdv : 65536 ∣ 2 ^ sb.val := by
-      have := Nat.pow_dvd_pow 2 hsb16; simpa using this
-    obtain ⟨t, ht⟩ := hdv
-    have hq : (fi.val - 1) / 65536 < t := by rw [Nat.div_lt_iff_lt_mul (by decide)]; omega
-    have hqa := Nat.lt_div_mul_add (a := fi.val - 1) (b := 65536) (by decide)
-    have hK := reset_initX hk hwf hidx hg hfi0 hp8 hpb hrcb (by rw [hrcb]; simp; omega) hfib hyD
-    rw [hrcb] at hK
-    exact JAtZ.reset_loopJMM hAK hA hnd hMP hPA hrcb hpp' hidx hTh hfr hRC hc0' (hmod 65536 ⟨t, ht⟩) hfit σ (L.mem s) s a
-      (i &&& ~~~i1) _ Ac Lst D fi (by rw [hov]; omega) (by rw [hov, ht]; nlinarith) J' hcap hfi0
-      (fun w hw h1 h2 => hZf w hw (by rw [hov] at h1; omega) h2)
-      (by rw [hov, Nat.mul_div_cancel _ (by decide)]; simpa using hK) hRM hncD hR0D rfl hz (fun _ _ _ => rfl)
-      (hMP.frame a _ _ hMR rfl rfl rfl rfl) hVT hVIM
+        (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) σ (L.mem s) pp idx p sb res ⦄ :=
+  WP.spec_mono (J.toB.reset_untypedQ hAK hA hnd hMP hPA hrcb hc0 hR0 hres hpp hidx hcap hnc hfi0 hKR hDT hAF hXP hX4 hX3 hX2 hX1 hM hXc hMR hVT hVIM
+    (ResetQObl.ext arI AR _ _ Cs p sb pp rs idx) ⟨fun y hy => J.ext.nat y (IsSlot.of_restrict hy), fun t ht => J.ext.vw t (restrictTh_some ht).1⟩)
+    fun _ h => h.toMM
 
 end ResetMM
 
@@ -526,13 +257,7 @@ theorem JAtZ.utResetJMM {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L 
     ⟨by rw [hct1, hid1]; exact hni.1, by rw [he1]; exact J.restart_keeps_resume hni hkx hcur⟩
   have hcap1 : capAt (L.mem s1) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi false) :=
     (hSS1.capAt hAs.isSlot).trans hcap
-  have hctx1 : RetCtx (L := L) Z.th s1 σ1 (pp.bv, idx) sb fi false nt us dest off win t r true fiv :=
-    ⟨hctx.ty, hctx.size, ⟨hctx.cnode.1, hctx.cnode.2.1, hctx.cnode.2.2.1, by
-        obtain ⟨y, rr, gs, g, hy, hcy⟩ := hctx.cnode.2.2.2
-        exact ⟨y, rr, gs, g, hy, (hSS1.capAt hy).trans hcy⟩⟩, hctx.window,
-      fun i h1 h2 => (hSS1.capAt ⟨dest, i, Or.inl ⟨r, hctx.cnode.1, by have := hctx.window.2.2; omega⟩, rfl⟩).trans
-        (hctx.empty i h1 h2),
-      by rw [hσ1cdt]; exact hctx.resetEq, hctx.fidx, hctx.sizeBits, hctx.memory, hctx.device⟩
+  have hctx1 := hctx.restart hSS1 hσ1cdt
   have hBO1 : BufObjHyp Z.B σ1 := fun wp hw => by
     obtain ⟨o, ko, hk, h1, h2⟩ := hBO wp hw
     by_cases ho : o = (L.curW s).bv
@@ -599,109 +324,16 @@ theorem JAtZ.utResetJMM {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L 
   rcases hpost with ⟨-, σ2, Ac2, Lst2, D2, hmem, J2, hcap2, hkb2, -, -, hnc2, -, hz2, hMR2, hSl2⟩ | ⟨h, -⟩
   swap
   · simp at h
-  -- the spec's reset kept the entry fields and the old objects' types off the region
-  have he := ent_reset (pp.bv, idx) σ1 (.ok (), σ2) hmem
-  simp only [entF, Prod.mk.injEq] at he
-  obtain ⟨hct2, hid2, hsa2⟩ := he
-  have hni2 : Entered σ2 := ⟨by rw [hct2, hid2]; exact hni1.1, by rw [hsa2]; exact hni1.2⟩
-  have hkT := reset_khT hg1 hf0 (.ok (), σ2) hmem
-  have hkT' : ∀ o, (σ2.kheap o).map Fl4Spec.aType =
-      if o ∈ regionSet p.bv sb.val then none else (σ1.kheap o).map Fl4Spec.aType := by
-    intro o
-    have e := congrFun hkT o
-    simp only [khT, Fl4Spec.detype] at e
-    rw [e]; split_ifs <;> rfl
-  -- the source CNode, the destination CNode and the node cap's slot: off the region
+  -- the body's entry facts at the reset's state (P3/UtDevReset's `retEntry_of_reset`)
   have hxout := U.ns hnc _ hxG
   have hppout : ¬ (p.val ≤ pp.val ∧ pp.val < p.val + 2 ^ sb.val) := by
     obtain ⟨q, j, hj, hq, he'⟩ := hAs.at
     have : pp = q := bv_inj hq
     subst this
     exact hj.obj_out hP U.nostr (by rw [← he']; exact hxout)
-  have hpp2 : restrictTh Z.th p.val (p.val + 2 ^ sb.val) pp = some (.cnode rs) := by
-    rw [restrictTh_out hppout]; exact hpp
-  obtain ⟨y, rr, gs, g, hy, hcy⟩ := hctx.cnode.2.2.2
-  have hyG : y ∈ Z.G.chains.flatten := (hM.members y).2 ⟨hy, _, hcy, by simp⟩
-  have hdo := cnode_off_childless J.ut hI hxG hcv hnd' hyG (capV_of_capAt hcy)
-  have hdest2 : restrictTh Z.th p.val (p.val + 2 ^ sb.val) dest = some (.cnode r) := by
-    rw [restrictTh_out hdo]; exact hctx.cnode.1
-  have hy2 : IsSlot (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) y := IsSlot.restrict hP U.nostr hy (U.ns hnc y hyG)
-  have hyx : y ≠ cslotAddr (pp.bv, idx) := by
-    rintro rfl; exact absurd (hcap.symm.trans hcy) (by simp)
-  have hcapy : capAt (L.mem s2) y = ok (.CNode dest rr gs g) :=
-    (hSl2 y hy2 hyx).trans ((hSS1.capAt hy).trans hcy)
-  have hwin2 : ∀ i : Nat, off.val ≤ i → i < off.val + win.val →
-      capAt (L.mem s2) (slotAddr dest.bv (BitVec.ofNat 64 i)) = ok .Null := by
-    intro i h1 h2
-    have hi : IsSlot Z.th (slotAddr dest.bv (BitVec.ofNat 64 i)) :=
-      ⟨dest, i, Or.inl ⟨r, hctx.cnode.1, by have := hctx.window.2.2; omega⟩, rfl⟩
-    have hi2 : IsSlot (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) (slotAddr dest.bv (BitVec.ofNat 64 i)) :=
-      ⟨dest, i, Or.inl ⟨r, hdest2, by have := hctx.window.2.2; omega⟩, rfl⟩
-    have hne : slotAddr dest.bv (BitVec.ofNat 64 i) ≠ cslotAddr (pp.bv, idx) := by
-      intro e; have h0 := hctx.empty i h1 h2; rw [e, hcap] at h0; simp at h0
-    exact (hSl2 _ hi2 hne).trans ((hSS1.capAt hi).trans (hctx.empty i h1 h2))
-  have hctx2 : RetCtx (L := L) (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) s2 σ2 (pp.bv, idx) sb 0#u64 false nt us
-      dest off win t r true fiv :=
-    ⟨hctx.ty, hctx.size, ⟨hdest2, hctx.cnode.2.1, hctx.cnode.2.2.1, y, rr, gs, g, hy2, hcapy⟩, hctx.window, hwin2,
-      (decide_eq_true hnc2).symm, by rw [hfiv0]; rfl, hctx.sizeBits, hctx.memory, hctx.device⟩
-  -- the IPC-buffer words kept: in objects off the region, kept with their type
-  have hBO2 : BufObjHyp (KeepB (KBOf p sb) Z.B) σ2 := by
-    intro wp hw
-    obtain ⟨hwB, -, hw1⟩ := hw
-    obtain ⟨o, ko, hk, h1, h2⟩ := hBO1 wp hwB
-    have hoff : o.toNat + 2 ^ Fl4Spec.objBits ko ≤ p.val ∨ p.val + 2 ^ sb.val ≤ o.toNat := by
-      rcases J1.sfree _ hxG p sb fi (capV_of_capAt hcap1) o ko hk with h | ⟨h3, h4⟩
-      · exact h
-      · exfalso; have := U.fiLe; rcases hw1 with e | e <;> omega
-    have hnr : o ∉ regionSet p.bv sb.val := by
-      rw [regionSet_iff' p o sb.val hsb hfit]
-      have := Nat.one_le_two_pow (n := Fl4Spec.objBits ko); omega
-    have e := hkT' o
-    rw [if_neg hnr, hk] at e
-    cases h2' : σ2.kheap o with
-    | none => rw [h2'] at e; cases e
-    | some ko' =>
-      rw [h2'] at e
-      simp only [Option.map_some, Option.some.injEq] at e
-      exact ⟨o, ko', h2', h1, by rw [objBits_of_aType e]; exact h2⟩
-  -- the arch objects: the old ones, `H`'s kept
-  have hAF2 : ArchFitHyp (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) σ2 := by
-    intro o ao n h hH
-    rw [P1.Heap.drop_eq_some] at hH
-    have e := hkT' o
-    rw [h] at e
-    split_ifs at e with hr
-    · cases e
-    · cases h1 : σ1.kheap o with
-      | none => rw [h1] at e; cases e
-      | some ko1 =>
-        rw [h1] at e
-        simp only [Option.map_some, Option.some.injEq] at e
-        obtain ⟨ao1, rfl⟩ := aType_arch e.symm
-        rw [objBits_of_aType e]; exact hAF1 o ao1 n h1 hH.2
-  -- the kept references: the dropped heap has no object in the region
-  have hRU2 : ∀ lo hi : Nat, p.val + (0#u64 : U64).val ≤ lo → hi ≤ p.val + 2 ^ sb.val →
-      KeptRefsP3 (L := L) (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
-        (RegionD (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) lo hi) s2 ∧
-      DbgTimerKept (L := L) (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
-        (RegionD (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) lo hi) Cs s2 := by
-    intro lo hi h1 h2
-    have e0 : (0#u64 : U64).val = 0 := rfl
-    have hK : ∀ x, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) x ≠ none →
-        ¬ RegionD (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) lo hi x := by
-      intro x hx hr
-      obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hx
-      obtain ⟨hnr, hHx⟩ := P1.Heap.drop_eq_some.1 hk
-      have hr' : P1.MeetsR lo hi x.val
-          (x.val + 2 ^ ((H.drop (RegionD H p.val (p.val + 2 ^ sb.val)) x).elim 0 HKind.bits)) := hr
-      have hnr' : ¬ P1.MeetsR p.val (p.val + 2 ^ sb.val) x.val (x.val + 2 ^ ((H x).elim 0 HKind.bits)) := hnr
-      rw [hk] at hr'
-      rw [hHx] at hnr'
-      simp only [Option.elim, P1.MeetsR] at hr' hnr'
-      omega
-    exact ⟨⟨fun _ _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _,
-      fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _⟩,
-      fun _ _ _ => ⟨hK _, hK _, hK _, hK _, hK _⟩, fun _ _ => ⟨hK _, hK _, hK _⟩⟩
+  obtain ⟨hni2, hpp2, hctx2, hBO2, hAF2, hRU2⟩ := retEntry_of_reset J1.xtop.rel.1 J1.xtop.rel.2.1.2.2.1 J1.ut
+    J1.xtop.rel.2.1.2.2.2.2 hni1 hpp hidx hcap1 hfit U.fiLe hctx1 hppout U.nostr (U.ns hnc) hnd' hBO1
+    (J1.sfree _ hxG p sb fi (capV_of_capAt hcap1)) hAF1 hg1 hf0 hmem hnc2 hSl2
   have hZ2 : UtFreeZ σ2 (p.val + (0#u64 : U64).val) (p.val + 2 ^ sb.val) := fun a h1 h2 => hz2 a (by
     have e0 : (0#u64 : U64).val = 0 := rfl
     omega) h2

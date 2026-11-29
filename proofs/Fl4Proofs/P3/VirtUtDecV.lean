@@ -38,8 +38,9 @@ noncomputable section
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 
-/-- **`untyped_decode_refines_with` with the VT-x gate open** (module docstring). -/
-theorem untyped_decode_refines_withV [Fl4Proofs.P1.PlainStore st] (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) {A : Type} (arI : machine.Arch A) (th : TypedHeap) (s : S) (ar : A)
+/-- **`untyped_decode_refines_withV` with the gate's answer passed to the continuation** (mmuAD gen 42b37: `hQ` is
+asked only where the decode reaches it, so for a VT-x type with `virtualization()` nonzero; `withV` its corollary). -/
+theorem untyped_decode_refines_withVG [Fl4Proofs.P1.PlainStore st] (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) {A : Type} (arI : machine.Arch A) (th : TypedHeap) (s : S) (ar : A)
     (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
     (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G) (hI : MdbInv (L.mem s) G)
@@ -59,6 +60,7 @@ theorem untyped_decode_refines_withV [Fl4Proofs.P1.PlainStore st] (bitsApi : Fl4
     (Q : Fl4Spec.UntypedInvocation → core.result.Result Unit error.Exc × S × A → Prop)
     (hQ : ∀ (nt us dest off win : U64) (t : Fl4Spec.ApiObjectType) (r : Nat) (reset : Bool) (fiv : U64),
       args.head? = some nt → RetCtx (L := L) th s σ sl sb fi dev nt us dest off win t r reset fiv →
+      (14 ≤ nt.val → nt.val < 19 → ∃ v, arI.virtualization ar = ok v ∧ v ≠ 0#u64) →
       (do
         let s2 ← sched.set_thread_state st s ct sched.TS_RESTART
         untyped.retype st arI s2 ar slot reset ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win
@@ -357,7 +359,8 @@ theorem untyped_decode_refines_withV [Fl4Proofs.P1.PlainStore st] (bitsApi : Fl4
           t us.val (windowSlots ptr r.val off.val win.val) dev)) s ar Q res ⦄ := by
       intro hdev
       rw [hal, bind_ok]
-      exact WP.spec_mono (hQ nt us ptr off win t r.val R fiv rfl (hctx hdev)) (fun res h => Or.inr ⟨_, rfl, h⟩)
+      exact WP.spec_mono (hQ nt us ptr off win t r.val R fiv rfl (hctx hdev)
+        (fun hlo hhi => hGate hl (by simp) hx0n nt rfl hlo hhi)) (fun res h => Or.inr ⟨_, rfl, h⟩)
     simp only [ndE_exceptT_pure_bind]
     cases dev
     · rw [if_neg (by simp)]
@@ -386,6 +389,40 @@ theorem untyped_decode_refines_withV [Fl4Proofs.P1.PlainStore st] (bitsApi : Fl4
       simp only [hnf, this, ne_eq, true_and, Bool.false_eq_true, not_false_eq_true, and_self, ↓reduceIte,
         Fl4Spec.NonDetE.throwError, ndE_throw_bind]
       rfl
+
+/-- **`untyped_decode_refines_with` with the VT-x gate open** (module docstring). -/
+theorem untyped_decode_refines_withV [Fl4Proofs.P1.PlainStore st] (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) {A : Type} (arI : machine.Arch A) (th : TypedHeap) (s : S) (ar : A)
+    (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
+    (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G) (hI : MdbInv (L.mem s) G)
+    (lbl : U64) (slbl : Fl4Spec.Data)
+    (hlbl : Fl4Spec.genInvocationType slbl = .untypedRetype ↔ lbl = fl4_abi.label.UntypedRetype)
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (hbits : ∀ (x : U64) t, args.head? = some x → objTypeOf x.val = some t → ∀ n, bitsApi t n = zOf x.val n)
+    (slot : obj.Slot) (sl : Fl4Spec.CslotPtr) (hsl : slot = cslotAddr sl) (hAs : AbsSlot th sl)
+    (p sb fi : U64) (dev : Bool) (hcap : capAt (L.mem s) slot = ok (.Untyped p sb fi dev))
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (excaps : List Fl4Spec.Cap) (hex : ExtraRel th (L.mem s) x0 excaps)
+    (hGate : lbl = fl4_abi.label.UntypedRetype → 6 ≤ args.length → x0 ≠ 0#u64 →
+      ∀ x, args.head? = some x → 14 ≤ x.val → x.val < 19 → ∃ v, arI.virtualization ar = ok v ∧ v ≠ 0#u64)
+    (hfan : Fl4Spec.retypeFanOutLimit = 256#64)
+    (Q : Fl4Spec.UntypedInvocation → core.result.Result Unit error.Exc × S × A → Prop)
+    (hQ : ∀ (nt us dest off win : U64) (t : Fl4Spec.ApiObjectType) (r : Nat) (reset : Bool) (fiv : U64),
+      args.head? = some nt → RetCtx (L := L) th s σ sl sb fi dev nt us dest off win t r reset fiv →
+      (do
+        let s2 ← sched.set_thread_state st s ct sched.TS_RESTART
+        untyped.retype st arI s2 ar slot reset ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win
+          dev) ⦃ res =>
+        Q (.retype sl reset p.bv (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val
+          (windowSlots dest r off.val win.val) dev) res ⦄) :
+    untyped.decode st arI s ar lbl length slot (.Untyped p sb fi dev) buf extra ⦃ res =>
+      UPost σ (Fl4Spec.decodeUntypedInvocationWith bitsApi slbl (args.map UScalar.bv) sl (absCap (.Untyped p sb fi dev)) excaps)
+        s ar Q res ⦄ :=
+  untyped_decode_refines_withVG bitsApi arI th s ar σ G hR hV hP hM hC hI lbl slbl hlbl length buf ct hct args hlen
+    hargs hbits slot sl hsl hAs p sb fi dev hcap extra x0 hx0 excaps hex hGate hfan Q
+    fun nt us dest off win t r reset fiv h1 h2 _ => hQ nt us dest off win t r reset fiv h1 h2
 
 
 

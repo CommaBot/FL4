@@ -14,8 +14,9 @@ relations.
   from FL4's gate: `h14` gives `virtualization() = v ≠ 0` (what `untyped_decode_refines_withV`'s `hGate` gives for
   types 14..18) and `ZvVirtAgree` [P] (existing), through `ZvVirtAgree.x86`.
 
-Not here (handoff/mmuAD.md `# gen 42b31`): the retype with a reset (`reset = true`: FL4's `reset_untyped` chunk loop
-and its preemption at `VmEptState`).
+Gen 42b37: `RetCtx.restart` moved to P3/UtDevReset (its users there); **`VmEptState.restartK`** (the restart and
+its facts, factored out of `retypeR`); **`VmEptState.retypeRG`** (`retypeR`'s proof for any `RetCtx` reset flag,
+`fiv = fi` given; `retypeR` its corollary, statement unchanged). The retype with a reset: P3/RetVmRst.
 
 Named premises: `ZvVirtAgree arI` [P] (existing, P3/JAtZV3Vmcs), `RegionUnrefAt` [J] (existing, ScJoint) and those
 of `VmEptState.retype`. No new premise. No `sorry`; only the three standard axioms.
@@ -33,19 +34,6 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 
 open Classical Fl4Proofs.P3.Sched Fl4Proofs.P1
-
-/-- **The decoded arguments across a step keeping the slots and the CDT** (the restart). -/
-theorem RetCtx.restart {th : TypedHeap} {s s1 : S} {σ σ1 : Fl4Spec.State Unit} {sl : Fl4Spec.CslotPtr}
-    {sb fi : U64} {dev : Bool} {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool}
-    {fiv : U64} (h : RetCtx (L := L) th s σ sl sb fi dev nt us dest off win t r reset fiv)
-    (hSS : SlotsSame th (L.mem s) (L.mem s1)) (hcdt : σ1.cdt = σ.cdt) :
-    RetCtx (L := L) th s1 σ1 sl sb fi dev nt us dest off win t r reset fiv :=
-  ⟨h.ty, h.size, ⟨h.cnode.1, h.cnode.2.1, h.cnode.2.2.1, by
-      obtain ⟨y, rr, gs, g, hy, hcy⟩ := h.cnode.2.2.2
-      exact ⟨y, rr, gs, g, hy, (hSS.capAt hy).trans hcy⟩⟩, h.window,
-    fun i h1 h2 => (hSS.capAt ⟨dest, i, Or.inl ⟨r, h.cnode.1, by have := h.window.2.2; omega⟩, rfl⟩).trans
-      (h.empty i h1 h2),
-    by rw [hcdt]; exact h.resetEq, h.fidx, h.sizeBits, h.memory, h.device⟩
 
 /-- **`BufObjHyp` across a TCB's state change** (`o` keeps its TCB, every other object kept). -/
 theorem BufObjHyp.restart {B : Set (U64 × Fl4Spec.Word)} {σ σ1 : Fl4Spec.State Unit} (h : BufObjHyp B σ) {o : U64}
@@ -99,17 +87,55 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Sched Fl4Proofs.P1
 
 set_option maxHeartbeats 4000000 in
-/-- **The decoded no-reset retype at `VmEptState`** (module docstring): from `VmEptState` at the decode (`Entered`),
-the restart and FL4's `untyped::retype` (no reset) of any type from a CNode slot's untyped cap ⦃ the spec's restart,
-then `fl4InvokeUntypedV`'s single outcome `ok`, `Ok ()`, and `VmEptState` after (the window's VCPUs added for the
-VCPU type, the new EPT tables for 15..18) ⦄. -/
-theorem VmEptState.retypeR {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+/-- **The caller's restart at `VmEptState`, with its facts** (mmuAD gen 42b37, factored out of `VmEptState.retypeR`):
+P3/EptSetRoot's `VmEptState.restart`, the current TCB `x`, the spec's state the TCB's state change, the slots and the
+kernel-state base kept (`restart_dstate`), `Entered` after. -/
+theorem VmEptState.restartK {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s ar σ) (hni : Entered σ) :
+    ∃ (s1 : S) (σ1 : Fl4Spec.State Unit) (Lst1 : U64 → List U64) (x : Fl4Spec.Tcb),
+      σ.curThread = (L.curW s).bv ∧ σ.kheap (L.curW s).bv = some (.tcb x) ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s1 ∧
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst1 D s1 ar σ1 ∧
+      σ1 = Notif.stsAct (Notif.updK σ (L.curW s).bv (.tcb { x with tcbState := .restart })) (L.curW s).bv ∧
+      SlotsSame Z.th (L.mem s) (L.mem s1) ∧ L.ksb s1 = L.ksb s ∧ Entered σ1 := by
+  have hc2 : sched.cur_thread st s = ok (L.curW s) := cur_thread_eq s
+  have B := J.1.1
+  have hP := B.xtop.rel.1
+  -- the restart (`VmEptState.restart`), its spec state, the slots kept (`restart_dstate`)
+  obtain ⟨hcur, x, hk, -⟩ := B.curRunnable hni hc2
+  obtain ⟨s1, σ1, Lst1, hs1, hst1, J1⟩ := J.restart hni
+  have he1 : σ1 = Notif.stsAct (Notif.updK σ (L.curW s).bv (.tcb { x with tcbState := .restart })) (L.curW s).bv := by
+    have hst := hst1
+    rw [hcur, Notif.setThreadState_eq .restart hk] at hst
+    have := congrArg (fun q => ((), σ1) ∈ q.1) hst
+    simp only [Set.mem_singleton_iff, Prod.mk.injEq, true_and] at this
+    exact of_eq_true this
+  have hDS : DState (L := L) Z.th s σ Z.G := ⟨B.xtop.rel.2.1, B.del, B.xtop.rel.2.2.1⟩
+  obtain ⟨s1', -, -, hs1', -, hSS1, -, -, hks1, -⟩ :=
+    restart_dstate Z.th hP s σ Z.G hDS (L.curW s) hc2 hcur (B.xtop.curTcb hcur).1 B.kern.act
+  rw [hs1] at hs1'; cases eq_of_ok_eq hs1'
+  have hσ1k : ∀ o, o ≠ (L.curW s).bv → σ1.kheap o = σ.kheap o := fun o ho => by
+    rw [he1, Notif.stsAct_kheap, Notif.updK_kheap]; exact Function.update_of_ne ho _ _
+  have hσ1c : σ1.kheap (L.curW s).bv = some (.tcb { x with tcbState := .restart }) := by
+    rw [he1, Notif.stsAct_kheap, Notif.updK_kheap]; simp
+  have hσ1cdt : σ1.cdt = σ.cdt := by rw [he1]; unfold Notif.stsAct; split_ifs <;> rfl
+  have hid1 : σ1.idleThread = σ.idleThread := by rw [he1]; unfold Notif.stsAct; split_ifs <;> rfl
+  have hni1 : Entered σ1 := by
+    refine ⟨?_, by rw [he1]; exact B.restart_keeps_resume hni hk hcur⟩
+    rw [hid1, he1]; unfold Notif.stsAct; split_ifs <;> exact hni.1
+  exact ⟨s1, σ1, Lst1, x, hcur, hk, hs1, hst1, J1, he1, hSS1, hks1, hni1⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The decoded retype without FL4's reset at `VmEptState`, any `RetCtx` reset flag** (mmuAD gen 42b37:
+`VmEptState.retypeR`'s proof with `fiv = fi` given; the reset of an unused cap reduces to it, `retype_reset_unused`). -/
+theorem VmEptState.retypeRG {s : S} {ar : A} {σ : Fl4Spec.State Unit}
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s ar σ) [VxE Z]
     (hni : Entered σ) {ct : U64} (hct : sched.cur_thread st s = ok ct) {pp : U64} {rs : Nat} {idx : List Bool}
     (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
-    {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {fiv : U64} (hc0 : Z.c = 0#u64)
-    (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi dev nt us dest off win t r false fiv)
+    {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool} {fiv : U64} (hc0 : Z.c = 0#u64)
+    (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi dev nt us dest off win t r reset fiv) (hfiv : fiv = fi)
     (hBO : BufObjHyp Z.B σ) (hAF : ArchFitHyp H σ) (hRU : RegionUnrefAt (L := L) H Cs D s)
     (hUZ : dev = false → UtZero (L.mem s) Z.G σ) (hUN : dev = false → UtNodesJ (L.mem s) Z.G (L.ksb s))
     (hDA : dev = true → DevApart (L := L) Z.th H Z.G Cs s) (hDF : dev = true → DevFreeT (L.mem s) Z.G σ)
@@ -138,34 +164,19 @@ theorem VmEptState.retypeR {s : S} {ar : A} {σ : Fl4Spec.State Unit}
   obtain ⟨hP, ⟨-, -, hM, -, -⟩, -⟩ := B.xtop.rel
   have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
   have hxG : cslotAddr (pp.bv, idx) ∈ Z.G.chains.flatten := (hM.members _).2 ⟨hAs.isSlot, _, hcap, by simp⟩
-  -- the restart (`VmEptState.restart`), its spec state, the slots kept (`restart_dstate`)
-  obtain ⟨hcur, x, hk, -⟩ := B.curRunnable hni hc2
-  obtain ⟨s1, σ1, Lst1, hs1, hst1, J1⟩ := J.restart hni
-  have he1 : σ1 = Notif.stsAct (Notif.updK σ (L.curW s).bv (.tcb { x with tcbState := .restart })) (L.curW s).bv := by
-    have hst := hst1
-    rw [hcur, Notif.setThreadState_eq .restart hk] at hst
-    have := congrArg (fun q => ((), σ1) ∈ q.1) hst
-    simp only [Set.mem_singleton_iff, Prod.mk.injEq, true_and] at this
-    exact of_eq_true this
-  have hDS : DState (L := L) Z.th s σ Z.G := ⟨B.xtop.rel.2.1, B.del, B.xtop.rel.2.2.1⟩
-  obtain ⟨s1', -, -, hs1', -, hSS1, -, -, hks1, -⟩ :=
-    restart_dstate Z.th hP s σ Z.G hDS (L.curW s) hc2 hcur (B.xtop.curTcb hcur).1 B.kern.act
-  rw [hs1] at hs1'; cases eq_of_ok_eq hs1'
+  -- the restart (`VmEptState.restartK`)
+  obtain ⟨s1, σ1, Lst1, x, hcur, hk, hs1, hst1, J1, he1, hSS1, hks1, hni1⟩ := J.restartK hni
   have hσ1k : ∀ o, o ≠ (L.curW s).bv → σ1.kheap o = σ.kheap o := fun o ho => by
     rw [he1, Notif.stsAct_kheap, Notif.updK_kheap]; exact Function.update_of_ne ho _ _
   have hσ1c : σ1.kheap (L.curW s).bv = some (.tcb { x with tcbState := .restart }) := by
     rw [he1, Notif.stsAct_kheap, Notif.updK_kheap]; simp
   have hσ1cdt : σ1.cdt = σ.cdt := by rw [he1]; unfold Notif.stsAct; split_ifs <;> rfl
   have hid1 : σ1.idleThread = σ.idleThread := by rw [he1]; unfold Notif.stsAct; split_ifs <;> rfl
-  have hni1 : Entered σ1 := by
-    refine ⟨?_, by rw [he1]; exact B.restart_keeps_resume hni hk hcur⟩
-    rw [hid1, he1]; unfold Notif.stsAct; split_ifs <;> exact hni.1
   have hcap1 : capAt (L.mem s1) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev) :=
     (hSS1.capAt hAs.isSlot).trans hcap
   have hctx1 := hctx.restart hSS1 hσ1cdt
   have hBO1 := hBO.restart hk hσ1k hσ1c
   have hAF1 := hAF.restart hσ1k hσ1c
-  have hfiv : fiv = fi := by rw [hctx.fidx]; rfl
   have h14' : nt.val = 14 → P0.ArchTotal arI ∧ VirtSanEq.CapAgree arI ar ∧ VirtInitWalk.VirtCodeAgree arI ar ∧
       (Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm) := fun e => by
     obtain ⟨hA0, hcA, hkA, hVA, v, hv, hv0⟩ := h14 e
@@ -201,6 +212,41 @@ theorem VmEptState.retypeR {s : S} {ar : A} {σ : Fl4Spec.State Unit}
     exact WP.spec_mono (J1.retype hni1 hpp hidx hcap1 hc0 hctx1 hfiv hBO1 hAF1 hRU1 (fun h => absurd h (by simp))
       (fun h => absurd h (by simp)) (fun _ => hDA0.restart hcvK hks1 hidK)
       (fun _ => (hDF rfl).restart hcvK hk hσ1k hσ1c) h14') fun res h => ⟨σ1, hst1, h⟩
+
+
+/-- **The decoded no-reset retype at `VmEptState`** (module docstring): from `VmEptState` at the decode (`Entered`),
+the restart and FL4's `untyped::retype` (no reset) of any type from a CNode slot's untyped cap ⦃ the spec's restart,
+then `fl4InvokeUntypedV`'s single outcome `ok`, `Ok ()`, and `VmEptState` after (the window's VCPUs added for the
+VCPU type, the new EPT tables for 15..18) ⦄. -/
+theorem VmEptState.retypeR {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s ar σ) [VxE Z]
+    (hni : Entered σ) {ct : U64} (hct : sched.cur_thread st s = ok ct) {pp : U64} {rs : Nat} {idx : List Bool}
+    (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64} {dev : Bool}
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
+    {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {fiv : U64} (hc0 : Z.c = 0#u64)
+    (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi dev nt us dest off win t r false fiv)
+    (hBO : BufObjHyp Z.B σ) (hAF : ArchFitHyp H σ) (hRU : RegionUnrefAt (L := L) H Cs D s)
+    (hUZ : dev = false → UtZero (L.mem s) Z.G σ) (hUN : dev = false → UtNodesJ (L.mem s) Z.G (L.ksb s))
+    (hDA : dev = true → DevApart (L := L) Z.th H Z.G Cs s) (hDF : dev = true → DevFreeT (L.mem s) Z.G σ)
+    (h14 : nt.val = 14 → P0.ArchTotal arI ∧ VirtSanEq.CapAgree arI ar ∧ VirtInitWalk.VirtCodeAgree arI ar ∧
+      ZvVirtAgree arI ∧ ∃ v, arI.virtualization ar = ok v ∧ v ≠ 0#u64) :
+    (do
+      let s2 ← sched.set_thread_state st s ct sched.TS_RESTART
+      untyped.retype st arI s2 ar (cslotAddr (pp.bv, idx)) false
+        ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win dev) ⦃ res =>
+      ∃ σ1, Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ∃ σ', (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
+          (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val)
+          dev)).run σ1 = ({(.ok (), σ')}, False) ∧
+        res.1 = .Ok () ∧ ∃ (Z' : XSets) (H' : P1.Heap) (Cs' Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+          VmEptState (L := L) arI
+            (if nt.val = 14 then VirtRetypeLoop.VsI V (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)).toNat
+              (windowSlots dest r off.val win.val).length else V)
+            (RetTabs nt.val us.val (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
+              (windowSlots dest r off.val win.val).length ∪ X)
+            (RetLvl nt.val us.val (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
+              (windowSlots dest r off.val win.val).length XL) AR Z' H' Cs' Ac' Lst' D' res.2.1 res.2.2 σ' ⦄ :=
+  J.retypeRG hni hct hpp hidx hcap hc0 hctx (by rw [hctx.fidx]; rfl) hBO hAF hRU hUZ hUN hDA hDF h14
 
 end
 
