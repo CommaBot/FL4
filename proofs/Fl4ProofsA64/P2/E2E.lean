@@ -83,14 +83,14 @@ Proved, not assumed: `MoveHeld` and `OwnDep` for `OwnMap.own`; beside the gate t
 layout and the ghost maps do not change (`maps_step`). The premises are jointly
 satisfiable with serial and local entries running (`E2EWitness`).
 -/
-import Fl4ProofsA64.P2.SafeCert
+import Fl4P2Base.SafeCert
 import Fl4ProofsA64.P2.PathBridge
 import Fl4ProofsA64.P2.OwnMap
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.E2E
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P2.PathObl
-open Fl4ProofsA64.P2.Serial (Owner ClsOwner Prog HeldV PO MoveV Safe MoveHeld AltRun Adm
+open Fl4Proofs.P2.Serial (Owner ClsOwner Prog HeldV PO MoveV Safe MoveHeld AltRun Adm
   Diff RInv WrOK)
 
 noncomputable section
@@ -581,7 +581,7 @@ theorem body_safe (hL : MoveHeld own) (hO : OwnDep own User)
       · exact Or.inl (heldBy_iff.mp h)
       · exact Or.inr h
     · exact Or.inl (hH x hx)
-  refine Fl4ProofsA64.P2.Serial.safe_of_runs hL (Rp := RpOf (RS σ) User Hp) (Hp := Hp) _ ∅ μ
+  refine Fl4Proofs.P2.Serial.safe_of_runs hL (Rp := RpOf (RS σ) User Hp) (Hp := Hp) _ ∅ μ
     (fun _ => none) ⟨fun ν hν => ?_, fun y u hu => (by cases hu), fun y u hu => (by cases hu),
       fun y u hu => (by cases hu), hRI⟩
   have hνR : ∀ x, ¬ User x → RS σ x → ν x = μ x := fun x hu hr => hν.1 x (hRI.2 x (Or.inl ⟨hu, hr⟩))
@@ -810,19 +810,19 @@ abbrev Paths (ι : Type) : Type 1 :=
   ι → ∀ (K : OwnMap.KLayout) (m : U64 → U64), OwnMap.RegionOK K → UserOK K →
     LocalPath (OwnMap.own K) (OwnMap.cls K) (OwnMap.ko K m) (· ∈ K.user)
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 /-- The ghost maps are `OwnMap`'s for the layout `K`. -/
 structure Maps (K : OwnMap.KLayout) (s : Cfg U64 U64 U64 U64) : Prop where
   own : s.own = OwnMap.own K
   cls : s.cls = OwnMap.cls K
   ko : s.ko = OwnMap.ko K s.mem
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 /-- The step from `s` by `c` is a serial entry's body (which a core holding the
 closed gate runs). -/
 def SerStep (s : Cfg U64 U64 U64 U64) (c : U64) : Prop := s.gate = .closed ∧ s.holder = some c
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 /-- **A step of FL4**, core `c` from `s` with layout `K` to `s'` with layout `K'`:
 * `arm` [P]: an armed program is pure glue (`PureGlue`), fl4-sync's local
   attempts;
@@ -852,7 +852,7 @@ structure Fl4Step {ι : Type} (LP : Paths ι) (s : Cfg U64 U64 U64 U64) (K : Own
   ser : SerStep s c → OwnMap.RegionOK K' ∧ UserOK K' ∧ Maps K' s'
   keep : ¬ SerStep s c → K' = K
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 /-- **An execution of FL4** from `s0` with layout `K0`. -/
 inductive Exec {ι : Type} (LP : Paths ι) (s0 : Cfg U64 U64 U64 U64) (K0 : OwnMap.KLayout) :
     Cfg U64 U64 U64 U64 → OwnMap.KLayout → Prop
@@ -874,7 +874,7 @@ theorem ko_upd {K : KLayout} (hK : RegionOK K) {m : U64 → U64} {a v : U64}
     simp only [Function.update_of_ne hne]
   | _ => rfl
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 /-- A step other than a serial entry's body keeps the ghost maps `OwnMap`'s. -/
 theorem maps_step {K : OwnMap.KLayout} (hK : OwnMap.RegionOK K) {s s' : Cfg U64 U64 U64 U64}
     {c : U64} (hM : Maps K s) (hal : Allowed s c) (hst : Step s c s') (hn : ¬ SerStep s c) :
@@ -891,7 +891,7 @@ theorem maps_step {K : OwnMap.KLayout} (hK : OwnMap.RegionOK K) {s s' : Cfg U64 
     rw [ko_upd hK ha]; exact h3
   | _ => exact ⟨h1, h2, h3⟩
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 theorem exec_safeRun {ι : Type} {LP : Paths ι} {s0 s : Cfg U64 U64 U64 U64}
     {K0 K : OwnMap.KLayout} (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : OwnMap.RegionOK K0)
     (hU0 : UserOK K0) (hM0 : Maps K0 s0) (h : Exec LP s0 K0 s K) :
@@ -910,7 +910,7 @@ theorem exec_safeRun {ι : Type} {LP : Paths ι} {s0 s : Cfg U64 U64 U64 U64}
       · rw [hF.keep hs]
         exact ⟨hK, hU, maps_step hK hM (allowed_of_sinv hS c) hst hs⟩
 
-open Fl4ProofsA64.P2.Serial in
+open Fl4Proofs.P2.Serial in
 /-- **End to end**: FL4's local paths `LP` (each with its `LocalPath`
 obligations, for every layout) run beside the serial gate exactly
 as some serial order of the completed entries: where an execution of FL4

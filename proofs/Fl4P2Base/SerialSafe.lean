@@ -1,5 +1,3 @@
--- AArch64 port of Fl4Proofs.P2.SerialSafe (proofs/scratch/a64/port.py): the x86_64 text, re-checked
--- over Fl4CoreA64. Edits beyond the renaming are marked `-- a64:`.
 /-
 P2 (DESIGN.md §9): **the footprint premise of `Serial` from per-path safety**.
 
@@ -64,9 +62,9 @@ alternative state holding the read values; `Deciders` alone does not carry it
 across (`P2/MoveGap.lean`), `MoveHeld` does (`moveV_transfer`; proved for
 `OwnMap.own`; `Deciders` and `MoveLocal` together imply it).
 -/
-import Fl4ProofsA64.P2.Serial
+import Fl4P2Base.Serial
 
-namespace Fl4ProofsA64.P2.Serial
+namespace Fl4Proofs.P2.Serial
 
 noncomputable section
 
@@ -567,4 +565,4 @@ theorem serializable_safe {s0 s : Cfg A V C L} (h0 : Init s0) (hA0 : ArmInv s0)
 
 end
 
-end Fl4ProofsA64.P2.Serial
+end Fl4Proofs.P2.Serial

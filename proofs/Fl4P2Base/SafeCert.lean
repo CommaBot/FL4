@@ -1,5 +1,3 @@
--- AArch64 port of Fl4Proofs.P2.SafeCert (proofs/scratch/a64/port.py): the x86_64 text, re-checked
--- over Fl4CoreA64. Edits beyond the renaming are marked `-- a64:`.
 /-
 P2: **`Safe` from sequential-run certificates** (step 4 of `SerialSafe`'s
 plan, at the level of `Serial.Prog`; `P2/E2E.lean` builds the certificates
@@ -30,9 +28,9 @@ pins its word at the value read (`DInv`).
 
 No premises (everything is a hypothesis of the theorems).
 -/
-import Fl4ProofsA64.P2.SerialSafe
+import Fl4P2Base.SerialSafe
 
-namespace Fl4ProofsA64.P2.Serial
+namespace Fl4Proofs.P2.Serial
 
 noncomputable section
 
@@ -341,4 +339,4 @@ theorem safe_of_runs (hL : MoveHeld own) {Rp Hp : A → Prop}
 
 end
 
-end Fl4ProofsA64.P2.Serial
+end Fl4Proofs.P2.Serial

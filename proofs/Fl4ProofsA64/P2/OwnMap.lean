@@ -75,12 +75,13 @@ Notes for review (by the path lines):
 -/
 import Fl4ProofsA64.P1.QueueSchedInv
 import Fl4ProofsA64.P2.PathObl
-import Fl4ProofsA64.P2.SerialSafe
+import Fl4P2Base.SerialSafe
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.OwnMap
+open Fl4Proofs.P2  -- `Serial.*`: the shared model (`Fl4P2Base`)
 open fl4_core_a64 Fl4ProofsA64.P1
-open Fl4ProofsA64.P2.Serial (Owner)
+open Fl4Proofs.P2.Serial (Owner)
 
 noncomputable section
 open Classical
@@ -315,7 +316,7 @@ theorem own_timer_at {K : KLayout} (hK : RegionOK K) {t off : U64} (ht : K.heap 
 /-- **`MoveHeld` for the ownership map**, from the layout facts: a word that
 decides another's owner is the gate's, or whoever holds it may read the words
 that decide with it. -/
-theorem moveHeld {K : KLayout} (hK : RegionOK K) : Fl4ProofsA64.P2.Serial.MoveHeld (own K) := by
+theorem moveHeld {K : KLayout} (hK : RegionOK K) : Fl4Proofs.P2.Serial.MoveHeld (own K) := by
   intro c hs m m' a v x ha hag hx
   have hna : ∀ {y}, own K m y = .gate → y ≠ a := by
     rintro y hy rfl
