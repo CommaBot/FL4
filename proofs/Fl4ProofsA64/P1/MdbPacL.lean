@@ -37,7 +37,7 @@ variable {OS : Set U64} {ia ie : Nat}
 theorem tcb_wr_df {c : U64} {Ko : Set Nat} {s : S}
     (C : LvC st H.tcbs Cs H.omega H.frame H.replies H.scs H.ntfns H.scBits s) {t K v : U64} (ht : t ∈ H.tcbs)
     (hK : 224 ≤ K.val) (hK' : K.val < 4096) (h8 : K.val % 8 = 0)
-    (hKd : K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672)) (hL : ¬ LvO K.val) :
+    (hKd : K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672 ∧ K.val ≠ 3512)) (hL : ¬ LvO K.val) :
     DF st H Cs c Ko s (L.wr s (wa t K) v) :=
   DF.ofKL (K8.foot_field C.tcb ht hK hK' h8 hKd)
     ((LvF.wrT C (v := v) ht hK' h8 rfl).junk (fun _ _ h hO => by obtain ⟨-, e⟩ := h; rw [e] at hO; exact hL hO)
