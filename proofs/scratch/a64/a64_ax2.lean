@@ -317,6 +317,8 @@ import Fl4ProofsA64.P1.MdbScP
 import Fl4ProofsA64.P1.MdbCtOff
 import Fl4ProofsA64.P1.MdbVcCap
 import Fl4ProofsA64.P1.MdbDfM
+import Fl4ProofsA64.P1.MdbPacL
+import Fl4ProofsA64.P1.MdbDomQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3993,5 +3995,19 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.unbindL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TcbSlotsOS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.OSN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.OSN.sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb_slot_notIslN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objB_none
+#print axioms Fl4ProofsA64.P1.W7.R.ST.zq_zl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DomQ.of_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.sysLT
+#print axioms Fl4ProofsA64.P1.tcb.write_pac_keys_loop.rf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb_wr_df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.pacDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
