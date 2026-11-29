@@ -456,3 +456,4 @@ import Fl4ProofsA64.P1.FastRRFoot
 import Fl4ProofsA64.P1.FastRRLk
 import Fl4ProofsA64.P1.FastTailNvm
 import Fl4ProofsA64.P1.FastTailRR
+import Fl4ProofsA64.P1.LocalRRVmInv
