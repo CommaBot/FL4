@@ -202,6 +202,7 @@ import Fl4ProofsA64.P1.QueueZombieS
 import Fl4ProofsA64.P1.QueueVsPt
 import Fl4ProofsA64.P1.QueueVsTy
 import Fl4ProofsA64.P1.QueueVsWs
+import Fl4ProofsA64.P1.QueueZombieB
 import Fl4ProofsA64.P1.QueueZombieP
 import Fl4ProofsA64.P1.QueueZombiePDec
 import Fl4ProofsA64.P1.QueueVsPool

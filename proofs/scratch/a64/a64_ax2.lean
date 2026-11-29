@@ -310,6 +310,7 @@ import Fl4ProofsA64.P1.MdbLiveQ
 import Fl4ProofsA64.P1.MdbLiveW
 import Fl4ProofsA64.P1.MdbLiveX
 import Fl4ProofsA64.P1.MdbLiveY
+import Fl4ProofsA64.P1.QueueZombieB
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3762,3 +3763,8 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.irqME
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqME
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.JV.setcB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.swap.jvoB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.jvB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.swapB_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb_notBufS
