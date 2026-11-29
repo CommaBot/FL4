@@ -26,6 +26,9 @@ rejected caps.
   **`syscall.decode_invocation.irqAck_sysL`** (IRQ Ack: the restart, the mask is arch state);
   **`tcb.decode.tlsDF`** / **`syscall.decode_invocation.tls_sysL`** (TCB SetTLSBase: the stall, the restart, the
   `TLS_BASE` register word (`regW_lv`), the reschedule; the label chain by `lbl_ne_of_val`).
+* (gen 113) **`SysL.dfT`**: gen 109's `SysL.dfB` (now its corollary, statement unchanged) with `Bw` words that may
+  also be TCB `IPC_BUFFER` words (offset 3512), the new `IpcAl` given, the current thread runnable or no liveness word
+  written (`LiveAg.ofLv`, `BorK.of_lv`); MdbIpcBuf's `set_ipc_buffer` write and `reschedule_required` step.
 * **`DecArmL cap lbl`** and **`syscall.decode_invocation.armL`**: every covered arm in one top (with MdbLiveD's
   `cnode_symL` and MdbLiveS's `untyped_symL`), post `∃ H' OS', SysL ∧ SymL`.
 
@@ -174,24 +177,26 @@ theorem DFB.ofBw {s s' : S} (C : LvC st H.tcbs Cs H.omega H.frame H.replies H.sc
 end dfb
 
 set_option maxHeartbeats 1000000 in
-/-- (gen 109) **A `DFB (curW s)` step keeps `SysL ∧ SymL`** (`SysL.df`'s text with the `Bw` words: `Ω \ Sg` words
-off the `OS` slots, so `HW` words, `Ω` words for `ep_kept`). -/
-theorem SysL.dfB {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+/-- (gen 113) **`SysL.dfB` with `Bw` words that may also be `IPC_BUFFER` words** (offset 3512 of a TCB, the
+`set_ipc_buffer` write), the new state's `IpcAl` given: gen 109's proof of `SysL.dfB` (moved here), a TCB word being
+an `HW` word and a TCB word for `ep_kept`; the current thread runnable, or no liveness word written. -/
+theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega H.frame OS)
     (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
-    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hrun : Runnable (L.mem s (stA (L.curW s))) ∨ LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s')
     (hKo : ∀ o : U64, o.val ∈ Ko → o.val < 224 → ∀ y ∈ OS,
       ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
-    (hBw : ∀ b, Bw b → b ∈ H.omega ∧ b ∉ H.frame)
+    (hBw : ∀ b, Bw b → (b ∈ H.omega ∧ b ∉ H.frame) ∨ ∃ y ∈ H.tcbs, b = wa y 3512#u64)
     (hBo : ∀ x ∈ OS, ∀ b, x.val ≤ b.val → b.val < x.val + 32 → ¬ Bw b)
-    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DFB st H Cs (L.curW s) Ko Bw s s') :
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DFB st H Cs (L.curW s) Ko Bw s s')
+    (hI : IpcAl st H s') :
     SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
   have h := hB.blk
   obtain ⟨Q, R, q⟩ := h.1
   have hSg := h.2.2.2.2
   have hX := h.2.2.1
   -- every `OS` word kept
-  have k : OSKeep st OS s s' := OSKeep.of_in P.os d.w fun x hx b hb h1 h2 hF => by
+  have k : OSKeep st OS s s' := OSKeep.of_in hO d.w fun x hx b hb h1 h2 hF => by
     rcases hF with (hk | ⟨o, ho, hl, -, e⟩) | hw
     · exact kw7_not_os (Scs := ∅) (Z := H.scBits) (Es := ∅) q hSg.sub
         (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1 h2
@@ -201,11 +206,12 @@ theorem SysL.dfB {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.
   -- `SysZ`
   obtain ⟨⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
   have u := UBm.keepO k
-  have hoff := HW.off (Vc := ∅) (Ub := ∅) P.heap hV hK q
+  have hoff := HW.off (Vc := ∅) (Ub := ∅) hH hV hK q
     (fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v))
     (fun b hb => absurd hb (Set.notMem_empty b))
-  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO P.os hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
-      UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (hw.elim DfW.hw fun hw => hw_omega (hBw w hw).1)
+  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO hO hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
+      UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (hw.elim DfW.hw fun hw =>
+        (hBw w hw).elim (fun h => hw_omega h.1) fun ⟨y, hy, e⟩ => Or.inl ⟨y, hy, 3512#u64, by simp, e⟩)
         y0 hy0 p b i hc) u, CoverA.keepO hC k⟩,
       ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
     FrameOK.keepO hfr k, CoverZ.keepO hcz k, UtRV.keepO hur k⟩
@@ -220,27 +226,48 @@ theorem SysL.dfB {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.
       · exact absurd hc (Set.notMem_empty c)
       · exact absurd he (Set.notMem_empty e)
       · exact Or.inl (hSg.ksΩ o (by omega) h8)
-      · exact Or.inl (hBw b hw).1
-  have g : LiveAg st H Cs s s' := LiveAg.ofLvC d.lv he (runnable_ne_inactive hrun)
-  have bk : BorK st H.tcbs s s' := BorK.of_eq _ (runnable_ne_reply hrun) fun t ht htc => by
+      · exact (hBw b hw).elim (fun h => Or.inl h.1) fun ⟨y, hy, e⟩ =>
+          Or.inr (Or.inl ⟨y, hy, 3512#u64, by simp, e⟩)
+  have g : LiveAg st H Cs s s' :=
+    hrun.elim (fun hr => LiveAg.ofLvC d.lv he (runnable_ne_inactive hr)) fun l => LiveAg.ofLv l he
+  have bk : BorK st H.tcbs s s' := hrun.elim (fun hr => BorK.of_eq _ (runnable_ne_reply hr) fun t ht htc => by
     rw [stA_eq]
-    exact d.lv.t t ht 3328#u64 (by unfold LvO; simp) fun hx => htc (show t = L.curW s ∧ _ from hx).1
+    exact d.lv.t t ht 3328#u64 (by unfold LvO; simp) fun hx => htc (show t = L.curW s ∧ _ from hx).1)
+    fun l => BorK.of_lv l fun _ _ h => h.elim
   have hz' : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
   refine ⟨⟨sys', B.ln.ag g (NamesKept.keepO k), B.vr.ag g hX.2.1 bk, B.ly.of_ub g.ksb g.idle (g.idleSc q.idleT) u,
     B.cn.keepO k,
     fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv g.idle (g.idleSc q.idleT),
     B.sc.keepO k, CtOff.ks g.ksb (CapInv.keepO B.ct k), FrOff.ks g.ksb (CapInv.keepO B.fo k),
-    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb, B.ipc.keep (IbK.of_w q.tcbs d.w fun y hy hb => by
-      rcases hb with (hk | ⟨o, -, hl, h8, e⟩) | hw
-      · exact ib_not_kw8 q (fun c hc => absurd hc (Set.notMem_empty c)) hSg.sub
-          (fun e he => absurd he (Set.notMem_empty e)) hy (Or.inl hk)
-      · exact ib_not_ks q hSg hy (by omega) h8 e
-      · exact ib_out q hy (q.omega _ (hBw _ hw).1) rfl)⟩,
+    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb, hI⟩,
     Y.ag hz' hX.2.2.yt g fun t ht => ?_⟩
   rw [affA_eq]
   exact d.lv.t t ht 3520#u64 (by unfold LvO; simp) fun hx => by
     have := (show t = L.curW s ∧ (3520#u64).val = 3328 from hx).2
     simp at this
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 109) **A `DFB (curW s)` step keeps `SysL ∧ SymL`** (`SysL.df`'s text with the `Bw` words: `Ω \ Sg` words
+off the `OS` slots, so `HW` words, `Ω` words for `ep_kept`). -/
+theorem SysL.dfB {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hKo : ∀ o : U64, o.val ∈ Ko → o.val < 224 → ∀ y ∈ OS,
+      ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
+    (hBw : ∀ b, Bw b → b ∈ H.omega ∧ b ∉ H.frame)
+    (hBo : ∀ x ∈ OS, ∀ b, x.val ≤ b.val → b.val < x.val + 32 → ¬ Bw b)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DFB st H Cs (L.curW s) Ko Bw s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
+  obtain ⟨Q, R, q⟩ := hB.blk.1
+  have hSg := hB.blk.2.2.2.2
+  exact SysL.dfT P.heap P.os hB (Or.inl hrun) hKo (fun b h => Or.inl (hBw b h)) hBo B Y d
+    (B.ipc.keep (IbK.of_w q.tcbs d.w fun y hy hb => by
+        rcases hb with (hk | ⟨o, -, hl, h8, e⟩) | hw
+        · exact ib_not_kw8 q (fun c hc => absurd hc (Set.notMem_empty c)) hSg.sub
+            (fun e he => absurd he (Set.notMem_empty e)) hy (Or.inl hk)
+        · exact ib_not_ks q hSg hy (by omega) h8 e
+        · exact ib_out q hy (q.omega _ (hBw _ hw).1) rfl))
 
 /-- **A `DF (curW s)` step keeps `SysL ∧ SymL`** (module docstring). -/
 theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}

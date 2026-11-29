@@ -12,7 +12,7 @@ P1 (aarch64, gen 111): **`DelR` across `cdt.insert_with_cap`** and the install's
   constructor and object; a CNode keeps its radix).
 * **`cdt.insert_with_cap.delR`**: MdbDelIn's `DelR` kept: `JV` as above, `Ty` by `TyK` over QueueVsKeep's `vsk_cw`,
   `IrqN` by QueueZombieS's `IrqN.ck` (the destination is off the IRQ node), `SysL ∧ SymL ∧ VcCap` by MdbInsL's
-  `cdt.insert_with_cap.sysLV`.
+  `cdt.insert_with_cap.sysLV`, (gen 113) `FrUb` by MdbCapI's `cdt.insert_with_cap.ciA` (MdbFrUb's `FrUbP.al`).
 * **`tcb.install_tcb_cap.delR`** (beside MdbInsL's `tcb.install_tcb_cap.sysL`, unchanged): `install_tcb_cap` of a
   `TcbK` cap (or `Null`) into TCB slot `index ≠ 2` keeps `DelR` (MdbDelIn's `cdt.delete.delR`, then
   `cdt.insert_with_cap.delR` with the source's `CapTy` from `SlotTy`).
@@ -136,12 +136,16 @@ theorem cdt.insert_with_cap.delR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K 
     cdt.insert_with_cap st s nc sc x y ⦃ s' => DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s' ⦄ := by
   obtain ⟨Ac1, hb⟩ := R.jv.1.parts
   have q := hb.1.choose_spec.choose_spec
-  refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.jv I.del.os I.del.vc R.jv hx hy.1 hyc C.ut hw hty
+  have hfib : ∀ p b i e, sc = .Untyped p b i e → i.val ≤ 2 ^ b.val := fun p b i e h => by
+    have := C.ut; rw [h] at this; simp [isUtA] at this
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (cdt.insert_with_cap.jv I.del.os I.del.vc R.jv hx hy.1 hyc C.ut hw hty
     (Or.inr hyB)) (cdt.insert_with_cap.sysLV I.del.heap I.del.os hb R.sys R.sym R.vc hx hy.1 hxy hyc hsc hy0 hyB
-    hcd hw hnc C hyE)) ?_
-  rintro s' ⟨⟨j, w, k⟩, b, y', v⟩
+    hcd hw hnc C hyE))
+    (cdt.insert_with_cap.ciA (P := FrUbP Ub) I.del.os (fun ha hf h => FrUbP.al ha hf h) s nc sc x y
+      R.sys.sys.stz.1.1.mdbS R.fu hx hy.1 hxy hyc hsc C.nn hw C.ub C.al C.nz hfib C.fe hy0)) ?_
+  rintro s' ⟨⟨⟨j, w, k⟩, b, y', v⟩, f⟩
   exact ⟨j, I.tyk s s' R.ty (vsk_cw q I.del.vr w), b, y', v,
-    IrqN.ck I.del.irq R.irq hy.2 fun z hz hne => k.cap hz hne⟩
+    IrqN.ck I.del.irq R.irq hy.2 fun z hz hne => k.cap hz hne, f⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`install_tcb_cap` keeps `DelR`** (module docstring). -/

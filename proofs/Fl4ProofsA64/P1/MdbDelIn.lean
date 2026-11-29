@@ -10,7 +10,7 @@ MdbRegRL's `armL` (`armL` byte-identical).
   `TcbSlotsOS`), and the state facts `VcTy` (QueueVcTy; with the decode's restart it gives `JV`), `Ty`, `IrqN` and
   `VcCap` (MdbScP) at `s`.
 * **`DelR … s0 s`** (record): the deletion tops' facts at a state `s` of the arm, from the decode's state `s0`:
-  `JV s0 s`, `Ty`, `SysL`, `SymL`, `VcCap`, `IrqN` at `ksb s0`.
+  `JV s0 s`, `Ty`, `SysL`, `SymL`, `VcCap`, `IrqN` at `ksb s0`, (gen 113) `FrUb` (**`cdt.delete.frUb`**).
 * **`cdt.delete.delR`**: the exposed deletion of a slot of `OSN OS (ksb s0)` keeps `DelR` (`DomQ.of_sysL` at the
   step's state, `cdt.delete.zqIGTsysL`, `VcCap.of_domQ` at the end — the text of `cdt.revoke.sysLT` for one
   slot); **`DelR.slot`**: a TCB's cap slot is such a slot (`hTS`, MdbDomQ's `tcb_slot_notIslN`).
@@ -23,10 +23,11 @@ MdbRegRL's `armL` (`armL` byte-identical).
 
 Named premises: none. **Owed at the entry layer (every field of `DelIn`, ruling item 1):** `del` (state-free given the
 state block: `HeapOK`, `OSOK`, `ScApart`, `VcOK`, `VrOK`, `WuApart`, `IrqOK`, `IrqStApart`, canonical `OSN`), `fin` /
-`tyk` / `kl` / `kv` / `s2` (state-free: the finaliser class), `ts` (MdbDomQ's ruled `hTS`), and the state facts `vty`
+`tyk` / `kl` / `kv` / `s2` (state-free: the finaliser class), `ts` (MdbDomQ's ruled `hTS`), (gen 113) `fu` (MdbFrUb's `FrUb`, ruling item 2), and the state facts `vty`
 ([J] `SlotTyEntV` delivers `VcTy` at an `EntAt` state, QueueVcTyEnt), `ty`, `irq`, `vcc` at the decode's state.
 -/
 import Fl4ProofsA64.P1.MdbRegRL
+import Fl4ProofsA64.P1.MdbFrUb
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -59,6 +60,9 @@ structure DelIn (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A
   ty : Ty s
   irq : IrqN st (L.ksb s) s
   vcc : VcCap st Vc OS s
+  /-- (gen 113, ruling of 2026-11-29 14:37Z, item 2) Every `OS` slot's non-device frame has its words in `Ub`
+  (MdbFrUb). -/
+  fu : FrUb st Ub OS s
 
 /-- **The deletion tops' facts at a state `s` of the arm, from the decode's state `s0`** (module docstring). -/
 structure DelR (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc Ub Ac : Set U64) (Ty : S → Prop)
@@ -69,6 +73,8 @@ structure DelR (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc 
   sym : SymL st H Cs s
   vc : VcCap st Vc OS s
   irq : IrqN st (L.ksb s0) s
+  /-- (gen 113) MdbFrUb's `FrUb`. -/
+  fu : FrUb st Ub OS s
 
 /-! ## One deletion -/
 
@@ -81,6 +87,23 @@ theorem DelR.slot {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (R : Del
   rwa [R.jv.ksb] at h
 
 set_option maxHeartbeats 1000000 in
+/-- (gen 113) **The exposed deletion keeps `FrUb`** (`cdt.delete.zqIGTMEQ` over MdbLiveW's field `DelS.fieldI` with
+MdbCapI's `LoopME.ciM` at `FrUbP`). -/
+theorem cdt.delete.frUb {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) {a : A} {x : U64}
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
+    cdt.delete st ar s a x true ⦃ r => FrUb st Ub OS r.2.1 ⦄ := by
+  have hD := DomQ.of_sysL (K := K) I.del.heap R.jv R.sys R.vc I.ts I.s2
+  rw [R.jv.ksb] at hD
+  have E := I.del
+  have B := R.sys
+  exact WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr I.fin I.tyk E.wu E.irq
+    E.irqSt R.jv hx.1 hx.2 hD (fun c hc => hD x hx c hc) rfl rfl R.irq R.ty
+    (LoopME.ciM (FrUbP.null Ub) (FrUbP.zombie Ub) E.arch E.os E.sca E.vc E.dom E.dcan E.vr I.fin I.tyk E.wu E.irq
+      E.irqSt (E.fieldI I.fin I.tyk I.kl s _ _) fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.mdbS)
+    ⟨⟨⟨⟨⟨⟨⟨⟨⟨B.sys.start, ⟨R.sym, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt rfl rfl).idSc B.sc⟩,
+      CtOff.ks R.jv.ksb.symm B.ct⟩, FrOff.ks R.jv.ksb.symm B.fo⟩, B.ep⟩, B.ipc⟩, R.fu⟩) fun _ h => h.2.2.1.2
+
+set_option maxHeartbeats 1000000 in
 /-- **The exposed deletion of a slot of `OSN OS (ksb s0)` keeps `DelR`** (module docstring). -/
 theorem cdt.delete.delR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) {a : A} {x : U64}
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
@@ -88,9 +111,9 @@ theorem cdt.delete.delR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) {a
   have hD := DomQ.of_sysL (K := K) I.del.heap R.jv R.sys R.vc I.ts I.s2
   rw [R.jv.ksb] at hD
   have hall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ OSN OS (L.ksb s0) := fun y hy hI => ⟨hy, hI⟩
-  exact WP.spec_mono (cdt.delete.zqIGTsysL I.del I.fin I.tyk I.kl R.jv hx.1 hx.2 hD (fun c hc => hD x hx c hc) rfl rfl
-      R.irq R.ty R.sys R.sym)
-    fun _ ⟨j, y, b, yy, d, _, _, n, _⟩ => ⟨j, y, b, yy, VcCap.of_domQ d I.kv n hall, n⟩
+  exact WP.spec_mono (WP.spec_and (cdt.delete.zqIGTsysL I.del I.fin I.tyk I.kl R.jv hx.1 hx.2 hD
+      (fun c hc => hD x hx c hc) rfl rfl R.irq R.ty R.sys R.sym) (cdt.delete.frUb I R hx))
+    fun _ ⟨⟨j, y, b, yy, d, _, _, n, _⟩, f⟩ => ⟨j, y, b, yy, VcCap.of_domQ d I.kv n hall, n, f⟩
 
 /-! ## The arm's start: the stall and the restart -/
 
@@ -162,7 +185,7 @@ theorem tcb.restart_caller.delR {s s1 : S} {cap : capability.Cap} {extra : Aenea
   have ds : DS st H.tcbs OS Vc s s2 := ds1.trans (DS.sts I.del.os I.del.vc q1 hW hct w2)
   have vk : VsKeep st (L.ksb s) Pt s s2 := vk1.trans (vsk_sts I.del.vr q1 hct w2)
   exact ⟨R, ⟨⟨c2, R.pl.ty⟩, I.vty.keepZ ds.2⟩, I.tyk s s2 I.ty vk, R.sys, R.sym, I.vcc.keepO ds.1,
-    IrqN.oka I.del.irq I.irq (OKA.of_osk ds.1)⟩
+    IrqN.oka I.del.irq I.irq (OKA.of_osk ds.1), I.fu.keepO ds.1⟩
 
 end ST
 end R

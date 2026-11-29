@@ -23,6 +23,11 @@ P1 (aarch64, gen 110): **`cdt.insert` on `SysL ∧ SymL ∧ VcCap` and the share
   `SysL ∧ SymL ∧ VcCap`: MdbDelIn's `cdt.delete.delR`, then (if `still_valid`) `cdt.insert_with_cap.sysLV` — the
   source's cap at the insert is the one `still_valid` checks, the destination covered by the invoked `Thread` cap.
 
+* (gen 113) **`cdt.insert_with_cap.sysLVB`**: `sysLV` (now its corollary, statement unchanged) with the destination
+  in `BufS` allowed when the new cap is a non-device frame (`BufCap ∧ CnOP`): MdbBufH's `bufS` off `BufS`, else
+  **`cdt.insert_with_cap.bufF`**; **`InsC.frame`** (two non-device frame caps of one object and size),
+  **`soa_frame`** (`same_object_as` of a non-device frame). Used by MdbIpcBuf's `install_buffer`.
+
 Named premises: none. No case fact beyond MdbDelIn's `DelIn`.
 -/
 import Fl4ProofsA64.P1.MdbDelIn
@@ -159,15 +164,72 @@ theorem tcb_slot_notBufS (hH : HeapOK H) {p i : U64} (hp : p ∈ H.tcbs) (hi : i
   simp [U64.size_def, U64.numBits] at ev
   omega
 
+/-! ## (gen 113) A non-device frame into an IPC-buffer slot -/
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 113) **Two non-device frame caps of the same object and size are `InsC`.** -/
+theorem InsC.frame {p : U64} {sz : capability.FrameSize} {r r' a a' v v' : U64} {m m' e e' : Bool} :
+    InsC (.Frame p sz r false m e a v) (.Frame p sz r' false m' e' a' v') := by
+  have ep : ptrA (.Frame p sz r false m e a v) = ptrA (.Frame p sz r' false m' e' a' v') :=
+    okinj ((ptrA_eq _).symm.trans ((show capability.Cap.ptr (.Frame p sz r false m e a v) =
+      capability.Cap.ptr (.Frame p sz r' false m' e' a' v') by simp [capability.Cap.ptr]).trans (ptrA_eq _)))
+  have eh : physA (.Frame p sz r false m e a v) = physA (.Frame p sz r' false m' e' a' v') :=
+    okinj ((physA_eq _).symm.trans ((show objects.cap_is_physical (.Frame p sz r false m e a v) =
+      objects.cap_is_physical (.Frame p sz r' false m' e' a' v') by simp [objects.cap_is_physical]).trans
+      (physA_eq _)))
+  have es : sizeA (.Frame p sz r false m e a v) = sizeA (.Frame p sz r' false m' e' a' v') :=
+    okinj ((sizeA_eq _).symm.trans ((show objects.cap_size_bits (.Frame p sz r false m e a v) =
+      objects.cap_size_bits (.Frame p sz r' false m' e' a' v') by simp [objects.cap_size_bits]).trans
+      (sizeA_eq _)))
+  refine ⟨UB.of_not (fun _ _ _ h => by cases h), ⟨⟨(fun h => by simp [RngKeyA, isFrA] at h),
+    (fun h => by simp [RngKeyA, isFrA] at h)⟩, (fun h => by simp [RngKeyA, isFrA] at h)⟩, (fun _ _ _ h => by cases h),
+    ⟨(fun _ _ _ _ _ _ _ h => by cases h; exact ⟨r', m', e', a', v', rfl⟩), (fun _ _ _ h => by cases h),
+      (fun _ _ _ _ h => by cases h), fun _ => rfl⟩,
+    ⟨eh, ep, es, rfl, (fun _ _ _ _ h => by cases h)⟩, rfl, fun h => by cases h⟩
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 113) **`same_object_as` of a non-device frame names a non-device frame of the same object and size.** -/
+theorem soa_frame {p : U64} {sz : capability.FrameSize} {r a v : U64} {m e : Bool} {c : capability.Cap}
+    (h : objects.same_object_as (.Frame p sz r false m e a v) c = ok true) :
+    ∃ r' m' e' a' v', c = .Frame p sz r' false m' e' a' v' := by
+  cases c <;> simp only [objects.same_object_as, objects.same_region_as] at h <;> (try (simp at h; done))
+  rename_i pb sb rb db mb eb ab vb
+  by_cases hp : p = pb
+  · subst hp
+    cases sz <;> cases sb <;> simp [capability.FrameSize.Insts.CoreCmpPartialEqFrameSize.eq, read_discriminant,
+      capability.FrameSize.read_discriminant] at h <;> (subst h; exact ⟨rb, mb, eb, ab, vb, rfl⟩)
+  · simp [hp] at h
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 113) **`insert_with_cap` of a non-device frame keeps `BufInv`** at any null destination (an IPC-buffer slot
+too: the new cap is a `BufCap`), the source no untyped. -/
+theorem cdt.insert_with_cap.bufF (hO : OSOK T Ω Sg OS) {s : S} {nc sc : capability.Cap} {x y : U64}
+    (hma : MdbS st OS s) (hq : BufInv st H OS s) (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y)
+    (hyc : obj.sext48 y = ok y) (hsc : capA st s x = sc) (hsc0 : sc ≠ .Null) (hw : CapRt.EncWf nc)
+    (hut : isUtA sc = false) (hb : BufCap nc) (hc : CnOP H nc) :
+    cdt.insert_with_cap st s nc sc x y ⦃ s' => BufInv st H OS s' ⦄ := by
+  obtain ⟨-, nn⟩ := hma.lnk hO hx
+  refine WP.spec_mono (spec_andA (cdt.insert_with_cap.lrF hO (LR.self s) hx hy hxy hyc hsc hsc0 hw nn)
+    (cdt.insert_with_cap.srcU hO hx hy hxy hsc hw nn)) ?_
+  rintro s' ⟨⟨-, -, ed, -, -, ek, -⟩, hU⟩ z hz
+  by_cases a1 : z = y
+  · rw [a1, ed]; exact ⟨hc, fun _ => hb⟩
+  by_cases a2 : z = x
+  · rcases hU.1 with e | ⟨p, b, i, e0, i1, es, -, -⟩
+    · rw [a2, e, ← hsc]; exact hq x hx
+    · rw [es] at hut; simp [isUtA] at hut
+  · rw [ek z hz a2 a1]; exact hq z hz
+
 /-! ## The insert step -/
 
 set_option maxHeartbeats 4000000 in
-/-- **`insert_with_cap` keeps `SysL ∧ SymL ∧ VcCap`** (module docstring). -/
-theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+/-- (gen 113) **`cdt.insert_with_cap.sysLV` into an IPC-buffer slot too** when the new cap is a non-device frame
+(`BufCap ∧ CnOP`; MdbBufH's `bufS` or `cdt.insert_with_cap.bufF`; gen 110's proof of `sysLV`, moved here). -/
+theorem cdt.insert_with_cap.sysLVB (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
     (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
     {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
-    (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs)
+    (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
     (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc)
     (hyE : y ∉ EptS H.tcbs) :
     cdt.insert_with_cap st s nc sc x y ⦃ s' =>
@@ -200,8 +262,10 @@ theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
         ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0 fun _ => ⟨z0, hz0, hcz⟩)
         (IS (cdt.insert_with_cap.ciS (P := UtCP H) hO fun e h => UtCP.fe e h) B.sys.ur)))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.cnS hO s) ⟨NamesKept.refl s, WritesIn.refl s _⟩)
-      (cdt.insert_with_cap.bufS hO s nc sc x y hyB ⟨G, hM, hRO, hK, hN, hC⟩ (BufInv.of B.cn B.bh) hx hy hxy hyc hsc
-        hsc0 hw C.ub C.al C.nz hfib C.fe hy0))
+      (hyB.elim (fun hyB => cdt.insert_with_cap.bufS hO s nc sc x y hyB ⟨G, hM, hRO, hK, hN, hC⟩
+        (BufInv.of B.cn B.bh) hx hy hxy hyc hsc hsc0 hw C.ub C.al C.nz hfib C.fe hy0)
+        fun hn => cdt.insert_with_cap.bufF hO ⟨G, hM, hRO, hK, hN, hC⟩ (BufInv.of B.cn B.bh) hx hy hxy hyc hsc hsc0
+          hw C.ut hn.1 hn.2))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.ciA hO fun ha hf h => IdP.al ha hf h) B.ci)
       (IS (cdt.insert_with_cap.ciA hO fun ha hf h => ScCapP.al ha hf h) B.sc))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.ciA hO fun ha hf h => CtOffP.al ha hf h) B.ct)
@@ -217,6 +281,19 @@ theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
     B.ln.ag g n10.1, vr', ly', b11.cn, b11.bh, i12.idleMv g.idle (g.idleSc q.idleT), sc13,
     CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18, B.ipc.keep (IbK.of_w q.tcbs w17.1 fun y hy => ib_not_cw q hy)⟩,
     y', vc16⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`insert_with_cap` keeps `SysL ∧ SymL ∧ VcCap`** (module docstring). -/
+theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+    (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
+    {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
+    (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs)
+    (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc)
+    (hyE : y ∉ EptS H.tcbs) :
+    cdt.insert_with_cap st s nc sc x y ⦃ s' =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ :=
+  cdt.insert_with_cap.sysLVB hH hO hb B Y V hx hy hxy hyc hsc hy0 (Or.inl hyB) hcd hw hnc C hyE
 
 /-! ## The deletion's slot -/
 
