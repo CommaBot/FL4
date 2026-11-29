@@ -324,6 +324,7 @@ import Fl4ProofsA64.P1.MdbFrOff
 import Fl4ProofsA64.P1.MdbVcRdL
 import Fl4ProofsA64.P1.MdbFpuL
 import Fl4ProofsA64.P1.MdbRegRL
+import Fl4ProofsA64.P1.MdbTcbCapL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4112,3 +4113,29 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.tcb.read_registers_loop5.xs
 #print axioms Fl4ProofsA64.P1.tcb.read_registers_loop6.xs
 #print axioms Fl4ProofsA64.P1.tcb.read_registers_loop7.xs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelR.slot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsk_sts
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsk_node
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.sts
+#print axioms Fl4ProofsA64.P1.W7.R.ST.smp.remote_tcb_stall.delS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InsC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.insC_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TcbK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InsC.of_soa
+#print axioms Fl4ProofsA64.P1.W7.R.ST.soa_thread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.still_valid.soa
+#print axioms Fl4ProofsA64.P1.W7.R.ST.slotIdx_val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CovZ.tcbSlot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb_slot_notBufS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.nullR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_high_vspace.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.highVSL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.highVS_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD
