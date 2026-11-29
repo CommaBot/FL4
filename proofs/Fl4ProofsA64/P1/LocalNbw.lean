@@ -8,9 +8,10 @@ number facts the refinement (`nbwait_local_same`) uses, over AArch64's (identica
 * `rng_nbwait` (x86_64 `rng_nbwait`): `SysNBWait` is in the native range;
 * `nbw_ne_arms` (x86_64 `nbw_ne_arms`): it is none of `dispatch_syscall`'s earlier arms.
 
-`nbwait_local_same` / `nbwait_local_decline` themselves need the read-congruence layer and
-`LocalPre` / `check_budget_restart_suf` (line p2a64's `P1/LocalVcpuKeep.lean`,
-`P1/LocalVcpuRun.lean`, `P1/FastVmLocal.lean`, not on main yet) and `RoT`.
+`nbwait_local_same` / `nbwait_local_decline` / `nbwait_local_triple` themselves are in
+`P1/LocalNbwRun.lean`, over line p2a64's read-congruence layer (`P1/LocalVcpuKeep.lean`,
+`LocalPre` in `P1/LocalVcpuRun.lean`, `check_budget_restart_suf` in `P1/FastVmLocal.lean`) and
+`RoT` (`P1/LocalTimerBase.lean`).
 
 No named premises.
 -/

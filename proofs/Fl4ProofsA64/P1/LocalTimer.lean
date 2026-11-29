@@ -17,9 +17,9 @@
 * `irq_local_triple` (x86_64 `irq_local_triple`): the general entry's postconditions hold on the
   `true` results.
 
-x86_64's `irq_pre_same` (from the update the general entry runs as from the entry state) needs
-`update_timestamp_ok` / `utW` / `utW_twice`, not on AArch64's main yet (line p2a64's
-`P1/LocalVcpuKeep.lean` carries the first two); it is left for when that lands.
+x86_64's `irq_pre_same` (from the update the general entry runs as from the entry state) is in
+`P1/LocalTimerBase.lean`, over line p2a64's `P1/LocalVcpuKeep.lean` (`update_timestamp_ok`, `utW`)
+and that module's `utW_twice`.
 
 No named premises.
 -/

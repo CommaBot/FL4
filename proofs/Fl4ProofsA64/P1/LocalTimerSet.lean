@@ -17,10 +17,9 @@ plus the two x86_64 `P1/LocalTimer.lean` / `P1/LocalInv.lean` read facts no AArc
 * `lecLoop_unfold` (x86_64 `P1/LocalInv.lean`), `lec_none`, `syscall_arg_reg` (x86_64
   `P1/LocalTimer.lean`).
 
-`set_timer_local_same` / `set_timer_local_decline` themselves need the read-congruence layer
-(`CnOff`, `lookup_slot_keep`, `found_cap_keep`, `reg_keepK`, `utW` / `update_timestamp_ok`, the
-`FAULT_IP` prefix, `LocalPre`, `check_budget_restart_suf`), which line p2a64 carries in
-`P1/LocalVcpuKeep.lean` / `P1/LocalVcpuRun.lean` / `P1/FastVmLocal.lean`, not on main yet.
+`set_timer_local_same` / `set_timer_local_decline` / `set_timer_local_triple` themselves are in
+`P1/LocalTimerSetRun.lean`, over line p2a64's read-congruence layer (`P1/LocalVcpuKeep.lean`,
+`LocalPre` in `P1/LocalVcpuRun.lean`, `check_budget_restart_suf` in `P1/FastVmLocal.lean`).
 
 No named premises.
 -/
