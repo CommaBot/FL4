@@ -35,22 +35,22 @@ open Classical Fl4Proofs.P3.Sched
 set_option maxHeartbeats 4000000 in
 /-- **The free-index write's `ResetQObl` obligation for `VcpuCore ∧ EptCore`** (module docstring). -/
 theorem VmQ.setFi {s s' : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
-    {pp : U64} {rs : Nat} {idx : List Bool} {cs : Fl4Spec.CnodeContents} {p sb f f' : U64}
+    {pp : U64} {rs : Nat} {idx : List Bool} {cs : Fl4Spec.CnodeContents} {p sb f f' : U64} {dev : Bool}
     (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
-    (B2 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s' a (setCnodeSlot σ pp.bv rs cs idx (.untypedCap false p.bv sb.val f'.val)))
+    (B2 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s' a (setCnodeSlot σ pp.bv rs cs idx (.untypedCap dev p.bv sb.val f'.val)))
     (hkc : σ.kheap pp.bv = some (.cnode rs cs)) (hwf : Fl4Spec.wellFormedCnodeN rs cs)
-    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f false))
-    (hcap2 : capAt (L.mem s') (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f' false))
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f dev))
+    (hcap2 : capAt (L.mem s') (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f' dev))
     (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
     (hfr : ∀ w : U64, P1.Aligned w → w.val ≠ (cslotAddr (pp.bv, idx)).val →
       w.val ≠ (cslotAddr (pp.bv, idx)).val + 8 → L.mem s' w = L.mem s w)
     (hv : VKeep (L := L) Z.th s s')
     (hQ : VcpuCore (L := L) V Z H s σ ∧ EptCore (L := L) X XL Z.th s σ) :
-    VcpuCore (L := L) V Z H s' (setCnodeSlot σ pp.bv rs cs idx (.untypedCap false p.bv sb.val f'.val)) ∧
-      EptCore (L := L) X XL Z.th s' (setCnodeSlot σ pp.bv rs cs idx (.untypedCap false p.bv sb.val f'.val)) := by
+    VcpuCore (L := L) V Z H s' (setCnodeSlot σ pp.bv rs cs idx (.untypedCap dev p.bv sb.val f'.val)) ∧
+      EptCore (L := L) X XL Z.th s' (setCnodeSlot σ pp.bv rs cs idx (.untypedCap dev p.bv sb.val f'.val)) := by
   obtain ⟨Cv, C⟩ := hQ
   set x := cslotAddr (pp.bv, idx) with hxdef
-  set σ' := setCnodeSlot σ pp.bv rs cs idx (.untypedCap false p.bv sb.val f'.val) with hσ'
+  set σ' := setCnodeSlot σ pp.bv rs cs idx (.untypedCap dev p.bv sb.val f'.val) with hσ'
   have hP : Placed Z.th := B.xtop.rel.1
   -- the source CNode in the typed heap (`KTyped`), the index length from the relation after
   have hpp : Z.th pp = some (.cnode rs) := (B.xtop.rel.2.2.1.kt pp.bv).1 rs cs hkc hwf
@@ -60,15 +60,15 @@ theorem VmQ.setFi {s s' : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {L
       Fl4Spec.KernelObject.cnode.injEq, true_and] at hk'
     subst hk'
     unfold Fl4Spec.wellFormedCnodeN at hwf'
-    have h : idx ∈ Fl4Spec.dom (Function.update cs idx (some (.untypedCap false p.bv sb.val f'.val))) := by
+    have h : idx ∈ Fl4Spec.dom (Function.update cs idx (some (.untypedCap dev p.bv sb.val f'.val))) := by
       simp [Fl4Spec.dom]
     rw [hwf'] at h
     exact h
   have hA : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
   have hxs : IsSlot Z.th x := hA.isSlot
   have hfx := hxs.fit hP
-  have hcv : capV (L.mem s) x = .Untyped p sb f false := capV_of_capAt hcap
-  have hcv2 : capV (L.mem s') x = .Untyped p sb f' false := capV_of_capAt hcap2
+  have hcv : capV (L.mem s) x = .Untyped p sb f dev := capV_of_capAt hcap
+  have hcv2 : capV (L.mem s') x = .Untyped p sb f' dev := capV_of_capAt hcap2
   -- FL4's writes: the slot's two words
   have h8 : (wordOf x 8#u64).val = x.val + 8 := wa8_val (by omega)
   have hW : P1.WritesIn st s s' (fun b => b = x ∨ b = wordOf x 8#u64) := by

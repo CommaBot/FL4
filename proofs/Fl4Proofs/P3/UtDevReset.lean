@@ -296,6 +296,153 @@ theorem devRegion_dead {th : TypedHeap} {G : MdbGhost} (hJ : JCovD (L := L) th H
     · obtain ⟨k1, k2⟩ := hi.2 k hq
       omega
 
+/-- **The decoded arguments across a step keeping the slots and the CDT** (the restart; moved here from P3/RetVmDec in mmuAD gen 42b37). -/
+theorem RetCtx.restart {th : TypedHeap} {s s1 : S} {σ σ1 : Fl4Spec.State Unit} {sl : Fl4Spec.CslotPtr}
+    {sb fi : U64} {dev : Bool} {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool}
+    {fiv : U64} (h : RetCtx (L := L) th s σ sl sb fi dev nt us dest off win t r reset fiv)
+    (hSS : SlotsSame th (L.mem s) (L.mem s1)) (hcdt : σ1.cdt = σ.cdt) :
+    RetCtx (L := L) th s1 σ1 sl sb fi dev nt us dest off win t r reset fiv :=
+  ⟨h.ty, h.size, ⟨h.cnode.1, h.cnode.2.1, h.cnode.2.2.1, by
+      obtain ⟨y, rr, gs, g, hy, hcy⟩ := h.cnode.2.2.2
+      exact ⟨y, rr, gs, g, hy, (hSS.capAt hy).trans hcy⟩⟩, h.window,
+    fun i h1 h2 => (hSS.capAt ⟨dest, i, Or.inl ⟨r, h.cnode.1, by have := h.window.2.2; omega⟩, rfl⟩).trans
+      (h.empty i h1 h2),
+    by rw [hcdt]; exact h.resetEq, h.fidx, h.sizeBits, h.memory, h.device⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The retype's entry facts after a done reset** (mmuAD gen 42b37: factored out of P3/UtRetResetJM's
+`JAtZ.utResetJM` and `JAtZ.utDevResetJ`, the proofs moved): from the reset's start state (`s`, `σ`, the typed heap
+`th`, the ghost `G`; the cap's range off the source CNode, unstraddled, off every MDB slot, the cap childless, the
+spec objects of `σ` off its free part) and the reset's done outcome (`s2`, `σ2`: a spec `Ok` outcome of
+`reset_untyped_cap`, the cap with free index 0, no CDT child, the other slots of the restricted heap kept), the
+body's entry facts at the restricted heap: `Entered`, the source CNode, `RetCtx`, `BufObjHyp` at the kept words,
+`ArchFitHyp` at the dropped heap and the kept references to any range of the region. RAM and device caps. -/
+theorem retEntry_of_reset {th : TypedHeap} {G : MdbGhost} {Bw : Set (U64 × Fl4Spec.Word)} {s2 : S}
+    {σ2 : Fl4Spec.State Unit} (hP : Placed th) (hM : MdbLinks th (L.mem s) G) (hU : UtInv (L.mem s) G)
+    (hI : MdbInv (L.mem s) G) (hni : Entered σ) {pp : U64} {rs : Nat} {idx : List Bool}
+    (hpp : th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64} {dev : Bool}
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
+    (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfib : fi.val ≤ 2 ^ sb.val)
+    {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {fiv : U64}
+    (hctx : RetCtx (L := L) th s σ (pp.bv, idx) sb fi dev nt us dest off win t r true fiv)
+    (hppout : ¬ (p.val ≤ pp.val ∧ pp.val < p.val + 2 ^ sb.val)) (hN : NoStraddle th p.val (p.val + 2 ^ sb.val))
+    (hns : ∀ y ∈ G.chains.flatten, y.val < p.val ∨ p.val + 2 ^ sb.val ≤ y.val)
+    (hnd : ∀ y, ¬ Mdb.Desc G.par y (cslotAddr (pp.bv, idx)))
+    (hBO : BufObjHyp Bw σ) (hBf : ∀ o ko, σ.kheap o = some ko →
+      (o.toNat + 2 ^ Fl4Spec.objBits ko ≤ p.val ∨ p.val + 2 ^ sb.val ≤ o.toNat) ∨
+      (p.val ≤ o.toNat ∧ o.toNat + 2 ^ Fl4Spec.objBits ko ≤ p.val + fi.val))
+    (hAF : ArchFitHyp H σ)
+    (hg : Fl4Spec.getCap (Z := Unit) (pp.bv, idx) σ = ({(.untypedCap dev p.bv sb.val fi.val, σ)}, False))
+    (hf0 : fi.val ≠ 0)
+    (hmem : ((.ok (), σ2) : Except Unit Unit × Fl4Spec.State Unit) ∈
+      ((Fl4Spec.resetUntypedCap (Z := Unit) (pp.bv, idx)).run σ).1)
+    (hnc2 : ¬ ∃ y, σ2.cdt y = some (pp.bv, idx))
+    (hSl2 : ∀ y, IsSlot (restrictTh th p.val (p.val + 2 ^ sb.val)) y → y ≠ cslotAddr (pp.bv, idx) →
+      capAt (L.mem s2) y = capAt (L.mem s) y) :
+    Entered σ2 ∧ restrictTh th p.val (p.val + 2 ^ sb.val) pp = some (.cnode rs) ∧
+    RetCtx (L := L) (restrictTh th p.val (p.val + 2 ^ sb.val)) s2 σ2 (pp.bv, idx) sb 0#u64 dev nt us
+      dest off win t r true fiv ∧
+    BufObjHyp (KeepB (KBOf p sb) Bw) σ2 ∧ ArchFitHyp (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) σ2 ∧
+    ∀ lo hi : Nat, p.val + (0#u64 : U64).val ≤ lo → hi ≤ p.val + 2 ^ sb.val →
+      KeptRefsP3 (L := L) (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val)))
+        (P1.RegionD (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) lo hi) s2 ∧
+      DbgTimerKept (L := L) (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val)))
+        (P1.RegionD (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) lo hi) Cs s2 := by
+  have hsb : sb.val < 64 := capAt_untyped_inv hcap
+  have hAs : AbsSlot th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
+  have hxG : cslotAddr (pp.bv, idx) ∈ G.chains.flatten := (hM.members _).2 ⟨hAs.isSlot, _, hcap, by simp⟩
+  have hcv := capV_of_capAt hcap
+  have hfiv0 : fiv = 0#u64 := by rw [hctx.fidx]; rfl
+  -- the spec's reset kept the entry fields and the old objects' types off the region
+  have he := ent_reset (pp.bv, idx) σ (.ok (), σ2) hmem
+  simp only [entF, Prod.mk.injEq] at he
+  obtain ⟨hct2, hid2, hsa2⟩ := he
+  have hni2 : Entered σ2 := ⟨by rw [hct2, hid2]; exact hni.1, by rw [hsa2]; exact hni.2⟩
+  have hkT := reset_khT hg hf0 (.ok (), σ2) hmem
+  have hkT' : ∀ o, (σ2.kheap o).map Fl4Spec.aType =
+      if o ∈ regionSet p.bv sb.val then none else (σ.kheap o).map Fl4Spec.aType := by
+    intro o
+    have e := congrFun hkT o
+    simp only [khT, Fl4Spec.detype] at e
+    rw [e]; split_ifs <;> rfl
+  -- the source CNode, the destination CNode and the node cap's slot: off the region
+  have hpp2 : restrictTh th p.val (p.val + 2 ^ sb.val) pp = some (.cnode rs) := by
+    rw [restrictTh_out hppout]; exact hpp
+  obtain ⟨y, rr, gs, g, hy, hcy⟩ := hctx.cnode.2.2.2
+  have hyG : y ∈ G.chains.flatten := (hM.members y).2 ⟨hy, _, hcy, by simp⟩
+  have hdo := cnode_off_childless hU hI hxG hcv hnd hyG (capV_of_capAt hcy)
+  have hdest2 : restrictTh th p.val (p.val + 2 ^ sb.val) dest = some (.cnode r) := by
+    rw [restrictTh_out hdo]; exact hctx.cnode.1
+  have hy2 : IsSlot (restrictTh th p.val (p.val + 2 ^ sb.val)) y := IsSlot.restrict hP hN hy (hns y hyG)
+  have hyx : y ≠ cslotAddr (pp.bv, idx) := by
+    rintro rfl; exact absurd (hcap.symm.trans hcy) (by simp)
+  have hcapy : capAt (L.mem s2) y = ok (.CNode dest rr gs g) := (hSl2 y hy2 hyx).trans hcy
+  have hwin2 : ∀ i : Nat, off.val ≤ i → i < off.val + win.val →
+      capAt (L.mem s2) (slotAddr dest.bv (BitVec.ofNat 64 i)) = ok .Null := by
+    intro i h1 h2
+    have hi2 : IsSlot (restrictTh th p.val (p.val + 2 ^ sb.val)) (slotAddr dest.bv (BitVec.ofNat 64 i)) :=
+      ⟨dest, i, Or.inl ⟨r, hdest2, by have := hctx.window.2.2; omega⟩, rfl⟩
+    have hne : slotAddr dest.bv (BitVec.ofNat 64 i) ≠ cslotAddr (pp.bv, idx) := by
+      intro e; have h0 := hctx.empty i h1 h2; rw [e, hcap] at h0; simp at h0
+    exact (hSl2 _ hi2 hne).trans (hctx.empty i h1 h2)
+  have hctx2 : RetCtx (L := L) (restrictTh th p.val (p.val + 2 ^ sb.val)) s2 σ2 (pp.bv, idx) sb 0#u64 dev nt us
+      dest off win t r true fiv :=
+    ⟨hctx.ty, hctx.size, ⟨hdest2, hctx.cnode.2.1, hctx.cnode.2.2.1, y, rr, gs, g, hy2, hcapy⟩, hctx.window, hwin2,
+      (decide_eq_true hnc2).symm, by rw [hfiv0]; rfl, hctx.sizeBits, hctx.memory, hctx.device⟩
+  -- the IPC-buffer words kept: in objects off the region, kept with their type
+  have hBO2 : BufObjHyp (KeepB (KBOf p sb) Bw) σ2 := by
+    intro wp hw
+    obtain ⟨hwB, -, hw1⟩ := hw
+    obtain ⟨o, ko, hk, h1, h2⟩ := hBO wp hwB
+    have hoff : o.toNat + 2 ^ Fl4Spec.objBits ko ≤ p.val ∨ p.val + 2 ^ sb.val ≤ o.toNat := by
+      rcases hBf o ko hk with h | ⟨h3, h4⟩
+      · exact h
+      · exfalso; rcases hw1 with e | e <;> omega
+    have hnr : o ∉ regionSet p.bv sb.val := by
+      rw [regionSet_iff' p o sb.val hsb hfit]
+      have := Nat.one_le_two_pow (n := Fl4Spec.objBits ko); omega
+    have e := hkT' o
+    rw [if_neg hnr, hk] at e
+    cases h2' : σ2.kheap o with
+    | none => rw [h2'] at e; cases e
+    | some ko' =>
+      rw [h2'] at e
+      simp only [Option.map_some, Option.some.injEq] at e
+      exact ⟨o, ko', h2', h1, by rw [objBits_of_aType e]; exact h2⟩
+  -- the arch objects: the old ones, `H`'s kept
+  have hAF2 : ArchFitHyp (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) σ2 := by
+    intro o ao n h hH
+    rw [P1.Heap.drop_eq_some] at hH
+    have e := hkT' o
+    rw [h] at e
+    split_ifs at e with hr
+    · cases e
+    · cases h1 : σ.kheap o with
+      | none => rw [h1] at e; cases e
+      | some ko1 =>
+        rw [h1] at e
+        simp only [Option.map_some, Option.some.injEq] at e
+        obtain ⟨ao1, rfl⟩ := aType_arch e.symm
+        rw [objBits_of_aType e]; exact hAF o ao1 n h1 hH.2
+  -- the kept references: the dropped heap has no object in the region
+  refine ⟨hni2, hpp2, hctx2, hBO2, hAF2, fun lo hi h1 h2 => ?_⟩
+  have e0 : (0#u64 : U64).val = 0 := rfl
+  have hK : ∀ x, (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) x ≠ none →
+      ¬ P1.RegionD (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) lo hi x := by
+    intro x hx hr
+    obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hx
+    obtain ⟨hnr, hHx⟩ := P1.Heap.drop_eq_some.1 hk
+    have hr' : P1.MeetsR lo hi x.val
+        (x.val + 2 ^ ((H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val)) x).elim 0 P1.HKind.bits)) := hr
+    have hnr' : ¬ P1.MeetsR p.val (p.val + 2 ^ sb.val) x.val (x.val + 2 ^ ((H x).elim 0 P1.HKind.bits)) := hnr
+    rw [hk] at hr'
+    rw [hHx] at hnr'
+    simp only [Option.elim, P1.MeetsR] at hr' hnr'
+    omega
+  exact ⟨⟨fun _ _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _,
+    fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _⟩,
+    fun _ _ _ => ⟨hK _, hK _, hK _, hK _, hK _⟩, fun _ _ => ⟨hK _, hK _, hK _⟩⟩
+
 variable (arI) in
 /-- **The device reset's outcome at `J`**: `Ok` (no preemption point), the
 spec's `reset_untyped_cap` outcome `σ'`, `JAtZ` there at the sets `Z` and
@@ -312,10 +459,24 @@ def ResetJPostD (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs 
     DevApart (L := L) Z.th H Z.G Cs res.2.1 ∧ DevFreeT (L.mem res.2.1) Z.G σ' ∧ DevGpm (L.mem res.2.1) Z.G σ' ∧
     ∀ y, IsSlot Z.th y → y ≠ cslotAddr (pp.bv, idx) → capAt (L.mem res.2.1) y = capAt m0 y
 
+variable (arI) in
+/-- **The device reset's outcome at a `JAtZB` state carrying `Q`** (mmuAD gen 42b37): `ResetJPostD` over `JAtZB` and
+`Q`. -/
+def ResetJPostDQ (AR : A → Fl4Spec.Cr3 → Prop) (Q : S → A → Fl4Spec.State Unit → Prop) (Z : XSets) (H : P1.Heap)
+    (Cs : Set U64) (kb : U64) (σ0 : Fl4Spec.State Unit) (m0 : U64 → U64) (pp : U64) (idx : List Bool) (p sb : U64)
+    (res : core.result.Result Unit error.Exc × S × A) : Prop :=
+  res.1 = .Ok () ∧ ∃ σ' Ac Lst D, (.ok (), σ') ∈ ((Fl4Spec.resetUntypedCap (Z := Unit) (pp.bv, idx)).run σ0).1 ∧
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D res.2.1 res.2.2 σ' ∧ Q res.2.1 res.2.2 σ' ∧
+    capAt (L.mem res.2.1) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb 0#u64 true) ∧ L.ksb res.2.1 = kb ∧
+    (¬ ∃ y, σ'.cdt y = some (pp.bv, idx)) ∧
+    DevApart (L := L) Z.th H Z.G Cs res.2.1 ∧ DevFreeT (L.mem res.2.1) Z.G σ' ∧ DevGpm (L.mem res.2.1) Z.G σ' ∧
+    ∀ y, IsSlot Z.th y → y ≠ cslotAddr (pp.bv, idx) → capAt (L.mem res.2.1) y = capAt m0 y
+
 set_option maxHeartbeats 16000000 in
-/-- **FL4's `reset_untyped` of a used device cap at `J`** (module
-docstring). -/
-theorem JAtZ.reset_untypedDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+/-- **FL4's `reset_untyped` of a used device cap at a `JAtZB` state carrying `Q`** (mmuAD gen 42b37: the proof of
+`JAtZ.reset_untypedDJ` over `JAtZB`, `Q` given across the free-index write by `hQs`; `JAtZ.reset_untypedDJ` its
+corollary for `Q = JExt`). -/
+theorem JAtZB.reset_untypedDQ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
     (hrcb : Fl4Spec.resetChunkBits = 16) (hres : σ.schedulerAction ≠ .chooseNewThread)
     {pp : U64} {rs : Nat} {idx : List Bool} (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs)
     {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi true))
@@ -326,9 +487,23 @@ theorem JAtZ.reset_untypedDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
     (hAF : ArchFitHyp H σ)
     {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
     (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
-    (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k) :
+    (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k)
+    {Q : S → A → Fl4Spec.State Unit → Prop}
+    (hQs : ∀ (s' : S) (cs : Fl4Spec.CnodeContents),
+      JAtZB (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s)) (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs Ac Lst D s a (delSt p.bv sb.val σ) →
+      JAtZB (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s)) (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs Ac Lst D s' a
+        (setCnodeSlot (delSt p.bv sb.val σ) pp.bv rs cs idx (.untypedCap true p.bv sb.val (0#u64 : U64).val)) →
+      (delSt p.bv sb.val σ).kheap pp.bv = some (.cnode rs cs) → Fl4Spec.wellFormedCnodeN rs cs →
+      capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi true) →
+      capAt (L.mem s') (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb 0#u64 true) →
+      L.ksb s' = L.ksb s → L.cpu s' = L.cpu s →
+      (∀ w : U64, P1.Aligned w → w.val ≠ (cslotAddr (pp.bv, idx)).val →
+        w.val ≠ (cslotAddr (pp.bv, idx)).val + 8 → L.mem s' w = L.mem s w) →
+      VKeep (L := L) ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s)).th s s' →
+      (JExt (L := L) ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s)).th s → JExt (L := L) ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s)).th s') →
+      Q s' a (setCnodeSlot (delSt p.bv sb.val σ) pp.bv rs cs idx (.untypedCap true p.bv sb.val (0#u64 : U64).val))) :
     untyped.reset_untyped st arI s a (cslotAddr (pp.bv, idx)) ⦃ res =>
-      ResetJPostD (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      ResetJPostDQ (L := L) arI AR Q ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
         (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) σ (L.mem s) pp idx p sb res ⦄ := by
   set x := cslotAddr (pp.bv, idx) with hxdef
   set Z' := (Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s) with hZ'
@@ -389,7 +564,7 @@ theorem JAtZ.reset_untypedDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
   rw [slot_cap_eq, hcap]
   have hfi0' : ¬ (fi = 0#u64) := fun e => hfi0 (by rw [e]; rfl)
   simp only [bind_ok, untyped.as_untyped, hfi0', ↓reduceIte]
-  obtain ⟨s2, hs2, cs2, hk2, hwf2, J2, hcap2, hks2, -, hfr2⟩ := spec_exists
+  obtain ⟨s2, hs2, cs2, hk2, hwf2, J2, hcap2, hks2, hcpu2, hfr2, hv2, hE2⟩ := spec_exists
     (J'.setFiJD hpp' hidx hcap hncD hTh 0#u64 (by rw [e0]; omega) (fun q kd hq => by
       rw [P1.Heap.drop_eq_some] at hq
       obtain ⟨hnr, hq⟩ := hq
@@ -403,7 +578,8 @@ theorem JAtZ.reset_untypedDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
   rw [hs2]
   simp only [bind_ok]
   have hmem := reset_devX hk hwf hidx hg hfi0 hp8 hpb hrcb hyD hk2 hwf2
-  rw [e0] at J2
+  have hQ2 := hQs s2 cs2 J' J2 hk2 hwf2 hcap hcap2 hks2 hcpu2 hfr2 hv2 hE2
+  rw [e0] at J2 hQ2
   set σ2 := setCnodeSlot (delSt p.bv sb.val σ) pp.bv rs cs2 idx (.untypedCap true p.bv sb.val 0) with hσ2
   -- the device facts at the reset's state
   have hcapV2 : capV (L.mem s2) x = .Untyped p sb 0#u64 true := capV_of_capAt hcap2
@@ -457,8 +633,32 @@ theorem JAtZ.reset_untypedDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
       exact hGP x hxm p sb fi hcv
     · rw [hcapK y hy e] at hc
       exact hGP y hy p0 sb0 fi0 hc
-  refine (WP.spec_ok _).2 ⟨rfl, σ2, Ac, Lst, D, hmem, J2, hcap2, hks2, hncD, hDA2, hDF2, hGP2,
+  refine (WP.spec_ok _).2 ⟨rfl, σ2, Ac, Lst, D, hmem, J2, hQ2, hcap2, hks2, hncD, hDA2, hDF2, hGP2,
     fun y hy hne => capAt_frame2 hP' hxs' hy hne hfr2⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **FL4's `reset_untyped` of a used device cap at `J`** (module
+docstring; mmuAD gen 42b37: `JAtZB.reset_untypedDQ` for `Q = JExt`). -/
+theorem JAtZ.reset_untypedDJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+    (hrcb : Fl4Spec.resetChunkBits = 16) (hres : σ.schedulerAction ≠ .chooseNewThread)
+    {pp : U64} {rs : Nat} {idx : List Bool} (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs)
+    {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi true))
+    (hnc : ¬ ∃ y, σ.cdt y = some (pp.bv, idx)) (hfi0 : fi.val ≠ 0)
+    (hDA : DevApart (L := L) Z.th H Z.G Cs s) (hDF : DevFreeT (L.mem s) Z.G σ) (hGP : DevGpm (L.mem s) Z.G σ)
+    (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s)
+    (hDT : DbgTimerKept (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) Cs s)
+    (hAF : ArchFitHyp H σ)
+    {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
+    (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
+    (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k) :
+    untyped.reset_untyped st arI s a (cslotAddr (pp.bv, idx)) ⦃ res =>
+      ResetJPostD (L := L) arI AR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+        (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) σ (L.mem s) pp idx p sb res ⦄ :=
+  WP.spec_mono (J.toB.reset_untypedDQ hrcb hres hpp hidx hcap hnc hfi0 hDA hDF hGP hKR hDT hAF hXP hX4 hX3 hX2 hX1 hM
+      hXc (Q := fun s' _ _ => JExt (L := L) ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s)).th s')
+      fun _ _ _ _ _ _ _ _ _ _ _ _ hE => hE ⟨fun y hy => J.ext.nat y (IsSlot.of_restrict hy),
+        fun t ht => J.ext.vw t (restrictTh_some ht).1⟩)
+    fun _ ⟨h1, σ', Ac', Lst', D', hm, B, E, h2⟩ => ⟨h1, σ', Ac', Lst', D', hm, B.toJAtZ E, h2⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **The retype with the reset of a used device cap at `J`** (module
@@ -575,106 +775,12 @@ theorem JAtZ.utDevResetJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L
     exact absurd hpost.1 (by simp)
   intro s2 a2 hpost
   obtain ⟨-, σ2, Ac2, Lst2, D2, hmem, J2, hcap2, -, hnc2, hDA2, hDF2, -, hSl2⟩ := hpost
-  -- the spec's reset kept the entry fields and the old objects' types off the region
-  have he := ent_reset (pp.bv, idx) σ1 (.ok (), σ2) hmem
-  simp only [entF, Prod.mk.injEq] at he
-  obtain ⟨hct2, hid2, hsa2⟩ := he
-  have hni2 : Entered σ2 := ⟨by rw [hct2, hid2]; exact hni1.1, by rw [hsa2]; exact hni1.2⟩
-  have hkT := reset_khT hg1 hf0 (.ok (), σ2) hmem
-  have hkT' : ∀ o, (σ2.kheap o).map Fl4Spec.aType =
-      if o ∈ regionSet p.bv sb.val then none else (σ1.kheap o).map Fl4Spec.aType := by
-    intro o
-    have e := congrFun hkT o
-    simp only [khT, Fl4Spec.detype] at e
-    rw [e]; split_ifs <;> rfl
-  -- the source CNode, the destination CNode and the node cap's slot: off the region
-  have hppout : ¬ (p.val ≤ pp.val ∧ pp.val < p.val + 2 ^ sb.val) := by
-    have h0 : 0 < objSize (ObjKind.cnode rs) := by simp only [objSize]; positivity
-    rcases hrf pp _ hpp with h | h <;> omega
-  have hpp2 : restrictTh Z.th p.val (p.val + 2 ^ sb.val) pp = some (.cnode rs) := by
-    rw [restrictTh_out hppout]; exact hpp
-  obtain ⟨y, rr, gs, g, hy, hcy⟩ := hctx.cnode.2.2.2
-  have hyG : y ∈ Z.G.chains.flatten := (hM.members y).2 ⟨hy, _, hcy, by simp⟩
-  have hdo := cnode_off_childless J.ut hI hxG hcv hnd' hyG (capV_of_capAt hcy)
-  have hdest2 : restrictTh Z.th p.val (p.val + 2 ^ sb.val) dest = some (.cnode r) := by
-    rw [restrictTh_out hdo]; exact hctx.cnode.1
-  have hy2 : IsSlot (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) y := IsSlot.restrict hP hN hy (hns y hyG)
-  have hyx : y ≠ cslotAddr (pp.bv, idx) := by
-    rintro rfl; exact absurd (hcap.symm.trans hcy) (by simp)
-  have hcapy : capAt (L.mem s2) y = ok (.CNode dest rr gs g) :=
-    (hSl2 y hy2 hyx).trans ((hSS1.capAt hy).trans hcy)
-  have hwin2 : ∀ i : Nat, off.val ≤ i → i < off.val + win.val →
-      capAt (L.mem s2) (slotAddr dest.bv (BitVec.ofNat 64 i)) = ok .Null := by
-    intro i h1 h2
-    have hi : IsSlot Z.th (slotAddr dest.bv (BitVec.ofNat 64 i)) :=
-      ⟨dest, i, Or.inl ⟨r, hctx.cnode.1, by have := hctx.window.2.2; omega⟩, rfl⟩
-    have hi2 : IsSlot (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) (slotAddr dest.bv (BitVec.ofNat 64 i)) :=
-      ⟨dest, i, Or.inl ⟨r, hdest2, by have := hctx.window.2.2; omega⟩, rfl⟩
-    have hne : slotAddr dest.bv (BitVec.ofNat 64 i) ≠ cslotAddr (pp.bv, idx) := by
-      intro e; have h0 := hctx.empty i h1 h2; rw [e, hcap] at h0; simp at h0
-    exact (hSl2 _ hi2 hne).trans ((hSS1.capAt hi).trans (hctx.empty i h1 h2))
-  have hctx2 : RetCtx (L := L) (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) s2 σ2 (pp.bv, idx) sb 0#u64 true nt us
-      dest off win t r true fiv :=
-    ⟨hctx.ty, hctx.size, ⟨hdest2, hctx.cnode.2.1, hctx.cnode.2.2.1, y, rr, gs, g, hy2, hcapy⟩, hctx.window, hwin2,
-      (decide_eq_true hnc2).symm, by rw [hfiv0]; rfl, hctx.sizeBits, hctx.memory, hctx.device⟩
-  -- the IPC-buffer words kept: in objects off the region (`DevFreeT`), kept with their type
-  have hBO2 : BufObjHyp (KeepB (KBOf p sb) Z.B) σ2 := by
-    intro wp hw
-    obtain ⟨hwB, -, hw1⟩ := hw
-    obtain ⟨o, ko, hk, h1, h2⟩ := hBO1 wp hwB
-    have hoff : o.toNat + 2 ^ Fl4Spec.objBits ko ≤ p.val ∨ p.val + 2 ^ sb.val ≤ o.toNat := by
-      rcases hDF1 _ hxG p sb fi true (capV_of_capAt hcap1) ⟨rfl, trivial⟩ o ko hk with h | ⟨h3, h4⟩
-      · exact h
-      · exfalso; rcases hw1 with e | e <;> omega
-    have hnr : o ∉ regionSet p.bv sb.val := by
-      rw [regionSet_iff' p o sb.val hsb hfit]
-      have := Nat.one_le_two_pow (n := Fl4Spec.objBits ko); omega
-    have e := hkT' o
-    rw [if_neg hnr, hk] at e
-    cases h2' : σ2.kheap o with
-    | none => rw [h2'] at e; cases e
-    | some ko' =>
-      rw [h2'] at e
-      simp only [Option.map_some, Option.some.injEq] at e
-      exact ⟨o, ko', h2', h1, by rw [objBits_of_aType e]; exact h2⟩
-  -- the arch objects: the old ones, `H`'s kept
-  have hAF2 : ArchFitHyp (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) σ2 := by
-    intro o ao n h hH
-    rw [P1.Heap.drop_eq_some] at hH
-    have e := hkT' o
-    rw [h] at e
-    split_ifs at e with hr
-    · cases e
-    · cases h1 : σ1.kheap o with
-      | none => rw [h1] at e; cases e
-      | some ko1 =>
-        rw [h1] at e
-        simp only [Option.map_some, Option.some.injEq] at e
-        obtain ⟨ao1, rfl⟩ := aType_arch e.symm
-        rw [objBits_of_aType e]; exact hAF1 o ao1 n h1 hH.2
-  -- the kept references: the dropped heap has no object in the region
-  have hRU2 : ∀ lo hi : Nat, p.val + (0#u64 : U64).val ≤ lo → hi ≤ p.val + 2 ^ sb.val →
-      KeptRefsP3 (L := L) (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val)))
-        (P1.RegionD (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) lo hi) s2 ∧
-      DbgTimerKept (L := L) (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val)))
-        (P1.RegionD (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) lo hi) Cs s2 := by
-    intro lo hi h1 h2
-    have e0 : (0#u64 : U64).val = 0 := rfl
-    have hK : ∀ x, (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) x ≠ none →
-        ¬ P1.RegionD (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) lo hi x := by
-      intro x hx hr
-      obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hx
-      obtain ⟨hnr, hHx⟩ := P1.Heap.drop_eq_some.1 hk
-      have hr' : P1.MeetsR lo hi x.val
-          (x.val + 2 ^ ((H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val)) x).elim 0 P1.HKind.bits)) := hr
-      have hnr' : ¬ P1.MeetsR p.val (p.val + 2 ^ sb.val) x.val (x.val + 2 ^ ((H x).elim 0 P1.HKind.bits)) := hnr
-      rw [hk] at hr'
-      rw [hHx] at hnr'
-      simp only [Option.elim, P1.MeetsR] at hr' hnr'
-      omega
-    exact ⟨⟨fun _ _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _,
-      fun _ _ _ => hK _, fun _ _ _ => hK _, fun _ _ _ => hK _⟩,
-      fun _ _ _ => ⟨hK _, hK _, hK _, hK _, hK _⟩, fun _ _ => ⟨hK _, hK _, hK _⟩⟩
+  obtain ⟨hni2, hpp2, hctx2, hBO2, hAF2, hRU2⟩ := retEntry_of_reset J1.xtop.rel.1 J1.xtop.rel.2.1.2.2.1 J1.ut
+    J1.xtop.rel.2.1.2.2.2.2 hni1 hpp hidx hcap1 hfit hfib (hctx.restart hSS1 hσ1cdt)
+    (by
+      have h0 : 0 < objSize (ObjKind.cnode rs) := by simp only [objSize]; positivity
+      rcases hrf pp _ hpp with h | h <;> omega) hN hns hnd' hBO1
+    (hDF1 _ hxG p sb fi true (capV_of_capAt hcap1) ⟨rfl, trivial⟩) hAF1 hg1 hf0 hmem hnc2 hSl2
   have hbody : untyped.retype st arI s2 a2 (cslotAddr (pp.bv, idx)) false
         ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win true ⦃ res =>
       UtBodyPostD (L := L) arI AR σ2 (.retype (pp.bv, idx) false p.bv

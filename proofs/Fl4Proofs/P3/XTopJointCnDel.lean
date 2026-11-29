@@ -22,8 +22,8 @@ supply).
 * `decode_invocation_cnode_{revoke,delete}J`: the Revoke and Delete labels
   with `JAt` after (`JAtPre` if preempted), from `JAtZ` and `PPR0` (ScPPR)
   at the start, `JStepHyps`, `JDelHyp`, `JPreemptHyp`.
-* `JAtZ.ppr0_start`: `PPR0` at the invocation's start, from `Entered` and
-  the current SC's head ready at a zero consumed time (`hRd0` [J]).
+* `JAtZB.ppr0_start` (`JAtZ.ppr0_start` its corollary, mmuAD gen 42b37): `PPR0` at the invocation's start, from
+  `Entered` and the current SC's head ready at a zero consumed time (`hRd0` [J]).
 * (The CNode cap with `JAt` after, every label: XTopJointWJLRestart's
   `decode_invocation_cnodeJ_stepsL`, the deletion at `WJL`.)
 -/
@@ -86,8 +86,8 @@ current SC's head ready when active (`hRd0` [J], l4v `cur_sc_offset_ready 0`
 at the invocation: the running thread's SC released), and no reschedule
 pending (`Entered`), so the current thread is the current SC's only thread
 (`CurInv`, `Inv.back`) and outside the release queue (`CurInv.notRel`). -/
-theorem JAtZ.ppr0_start {s : S} {ar : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) (hni : Entered σ)
+theorem JAtZB.ppr0_start {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) (hni : Entered σ)
     (hRd0 : σ.consumedTime = 0 → ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → Fl4Spec.scActive y = true →
       Fl4Spec.refillReady σ.curTime (Fl4Spec.refillHd y) = true)
     (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p) : PPR0 σ := by
@@ -111,6 +111,14 @@ theorem JAtZ.ppr0_start {s : S} {ar : A} {σ : Fl4Spec.State Unit}
   rw [hy] at hy'; cases hy'
   rw [hyt] at hyt'; cases hyt'
   exact hC.notRel hur
+
+/-- `JAtZB.ppr0_start` at `JAtZ` (mmuAD gen 42b37: the proof moved to `JAtZB`, which it reads only). -/
+theorem JAtZ.ppr0_start {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) (hni : Entered σ)
+    (hRd0 : σ.consumedTime = 0 → ∀ y n, σ.kheap σ.curSc = some (.schedContext y n) → Fl4Spec.scActive y = true →
+      Fl4Spec.refillReady σ.curTime (Fl4Spec.refillHd y) = true)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p) : PPR0 σ :=
+  J.toB.ppr0_start arI hni hRd0 hnq
 
 /-! ## The outcome after a preemption -/
 
