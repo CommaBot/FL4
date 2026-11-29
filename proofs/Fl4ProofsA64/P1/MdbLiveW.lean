@@ -494,6 +494,22 @@ theorem DelS.fieldL {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinK
   LoopME.lnM E.arch E.os E.sca E.vc E.heap E.dom E.dcan E.vr hK hKL E.wu E.irq E.irqSt (E.field hK hTy s)
     fun _ m => ⟨m.1.1.1.1.1.1.1.1, m.2⟩
 
+/-- (gen 99) **The deletion loops' field with MdbBufH's `BufInv`** (`CnOmega ∧ BufHold`): `DelS.fieldL` with
+`LoopME.bufM`. -/
+theorem DelS.fieldB {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (s : S) :
+    LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
+      (XQF st K Vc D H.scs Fp Ty (L.ksb s0))
+      (fun s x p t n => (((ZrA st OS s x p t ∧ ZrT st s x p t) ∧ ZrC st OS s x p t n) ∧ EmL st H Cs OS s x) ∧
+        ZrB H x p)
+      (fun s x => EmC st OS s x ∧ EmL st H Cs OS s x)
+      (fun s' => (((((((((MdbST st OS s' ∧ UtRev st OS s') ∧ UBm st OS s s') ∧
+        NHK st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub s s') ∧ FrameOK st H OS s') ∧ UtRV st H OS s') ∧
+        ZombiesFinal st OS s') ∧ CoverZ st OS s') ∧ SVL st H Cs OS ia ie s') ∧ LiveNamed st H Cs OS ia ie s') ∧
+        BufInv st H OS s') :=
+  LoopME.bufM E.arch E.os E.sca E.vc E.heap E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt (E.fieldL hK hTy hKL s)
+    fun _ m => m.1.1.1.1.1.1.1.1.1.mdbS
+
 set_option maxHeartbeats 1000000 in
 /-- **gen 41's exposed deletion keeps `SysL ∧ SymL`** (`cdt.delete.zqIGTMEQ`, field `DelS.fieldL`); (gen 93) the post
 also gives the next deletion's case facts: the domain class `DomQ`, the idle word and idle `SC` field, `IrqN`, and
@@ -510,8 +526,9 @@ theorem cdt.delete.zqIGTsysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
         SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧ DomQ st K Vc D H.scs Fp I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
         L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt h hx
-      hxI hD hX hI hIs hN hY (E.fieldL hK hTy hKL s) ⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩)
-    fun _ ⟨j, y, ⟨⟨m, v⟩, ln⟩, q⟩ => ⟨j, y, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly⟩, v.sym, q⟩
+      hxI hD hX hI hIs hN hY (E.fieldB hK hTy hKL s) ⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩)
+    fun _ ⟨j, y, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, q⟩ =>
+      ⟨j, y, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym, q⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **gen 39's deferred deletion keeps `SysL ∧ SymL`** (`cdt.delete_deferred.zqGME`, field `DelS.fieldL`); (gen 93)
@@ -528,9 +545,9 @@ theorem cdt.delete_deferred.zqGsysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
         L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧
         (r.1 = .Ok () → EndE st y r.2.1) ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGME (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
-      E.irqSt h hy hD hI hIs hN hY (E.fieldL hK hTy hKL s) ⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩)
-    fun _ ⟨j, d, o, i, is, yy, ⟨⟨m, v⟩, ln⟩, e⟩ =>
-      ⟨j, d, o, i, is, yy, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly⟩, v.sym, e, hN.okd E.irq o,
+      E.irqSt h hy hD hI hIs hN hY (E.fieldB hK hTy hKL s) ⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩)
+    fun _ ⟨j, d, o, i, is, yy, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, e⟩ =>
+      ⟨j, d, o, i, is, yy, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym, e, hN.okd E.irq o,
         IrqK.okd E.irq o⟩
 
 /-- (gen 93) **A non-idle thread cap whose slots lie in the domain is `XQ`** (MdbFinR's `threadQETGE` text). -/

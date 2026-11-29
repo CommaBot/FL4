@@ -9,3 +9,12 @@ Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.capx
 Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnodeQW
 Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.genP
 Fl4ProofsA64.P1.W7.R.ST.cnode.rotate_slots.inP
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.buf
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.bufS
+Fl4ProofsA64.P1.W7.R.ST.DelS.fieldB
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_sysL
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysL
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
+Fl4ProofsA64.P1.W7.R.ST.SysL.df
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTsysL
+Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.sysL

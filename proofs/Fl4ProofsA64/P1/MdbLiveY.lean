@@ -215,16 +215,16 @@ theorem cdt.delete.irqME {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
 
 set_option maxHeartbeats 1000000 in
 /-- **The exposed deletion of an IRQ-node slot on a `DelQ` state keeps `DelQ`** (`cdt.delete.irqME`, field
-MdbLiveW's `DelS.fieldL`). -/
+MdbLiveW's `DelS.fieldL`; (gen 99) `DelS.fieldB`). -/
 theorem cdt.delete.irqQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c)
     {a : A} {x I Is : U64} (Q : DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 s) (hxI : IslN (L.ksb s0) x) :
     cdt.delete st ar s a x true ⦃ r =>
       DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.irqME (a := a) E hK hTy Q.jv hxI Q.dom Q.idle Q.isc Q.irq Q.ty (E.fieldL hK hTy hKL s)
-      ⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩)
-    fun _ ⟨j, y, ⟨⟨m, v⟩, ln⟩, d, i, is, n, k⟩ =>
-      ⟨⟨j, y, ⟨Q.sys.sys.fin E.heap Q.jv j E.ub m, ln, v.vr, v.ly⟩, v.sym, d, i, is, n⟩, k⟩
+  WP.spec_mono (cdt.delete.irqME (a := a) E hK hTy Q.jv hxI Q.dom Q.idle Q.isc Q.irq Q.ty (E.fieldB hK hTy hKL s)
+      ⟨⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩, BufInv.of Q.sys.cn Q.sys.bh⟩)
+    fun _ ⟨j, y, ⟨⟨⟨m, v⟩, ln⟩, bi⟩, d, i, is, n, k⟩ =>
+      ⟨⟨j, y, ⟨Q.sys.sys.fin E.heap Q.jv j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym, d, i, is, n⟩, k⟩
 
 end irq
 
@@ -255,9 +255,10 @@ theorem sched.preemption_point.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
   have h := Q.jv
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (sched.preemption_point.jv E.arch E.os E.vc h (by
     rw [h.ksb]; exact E.wu)) (sched.preemption_point.si E.arch h)) (sched.preemption_point.vk E.arch E.vr h h.ksb))
-    ((E.fieldL (Fp := Fp) hK hTy hKL s).pre s a h ⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩)) ?_
-  rintro ⟨rr, s6, a6⟩ ⟨⟨⟨⟨h6, k6, i6⟩, K6⟩, v6⟩, ⟨m, v⟩, ln⟩
-  exact ⟨⟨h6, hTy _ _ Q.ty v6, ⟨Q.sys.sys.fin E.heap h h6 E.ub m, ln, v.vr, v.ly⟩, v.sym,
+    ((E.fieldB (Fp := Fp) hK hTy hKL s).pre s a h
+      ⟨⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩, BufInv.of Q.sys.cn Q.sys.bh⟩)) ?_
+  rintro ⟨rr, s6, a6⟩ ⟨⟨⟨⟨h6, k6, i6⟩, K6⟩, v6⟩, ⟨⟨m, v⟩, ln⟩, bi⟩
+  exact ⟨⟨h6, hTy _ _ Q.ty v6, ⟨Q.sys.sys.fin E.heap h h6 E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh⟩, v.sym,
     DomQ.oka Q.dom E.irq.2 E.dom (OKA.of_osk k6), i6.trans Q.idle, (K6 I (Q.idle ▸ h.idleT)).trans Q.isc,
     IrqN.oka E.irq Q.irq (OKA.of_osk k6)⟩, IrqK.oka E.irq (OKA.of_osk k6)⟩
 

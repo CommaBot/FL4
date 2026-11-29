@@ -3780,3 +3780,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnodeQW
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.genP
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.rotate_slots.inP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.bufS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelS.fieldB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.sysL

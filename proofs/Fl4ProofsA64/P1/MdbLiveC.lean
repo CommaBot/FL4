@@ -44,6 +44,7 @@ blocked on reply (`cnode_sysL` from `DecPre.run`).
 (gen 82) `ValidReplies.ag` through MdbLive's `ValidReplies.tr` (proof only).
 -/
 import Fl4ProofsA64.P1.MdbLive
+import Fl4ProofsA64.P1.MdbBufH
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -595,13 +596,17 @@ end cn
 /-! ## The syscall-level bundle -/
 
 /-- **The syscall-level bundle with liveness**: `SysZ`, `LiveNamed`, `ValidReplies`, `A64Layout` over the same heap,
-slot set and idle area. -/
+slot set and idle area; (gen 99, Architect ruling of 2026-11-29 02:27Z item 2) MdbBufH's `CnOmega` and `BufHold`. -/
 structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (ia ie : Nat) (s : S) :
     Prop where
   sys : SysZ st H Cs OS s
   ln : LiveNamed st H Cs OS ia ie s
   vr : ValidReplies st H s
   ly : A64Layout st H OS ia ie s
+  /-- (gen 99) Every CNode cap names a CNode object, every `Zombie`'s base an `Ω` word or a TCB (MdbBufH). -/
+  cn : CnOmega st H OS s
+  /-- (gen 99) Every IPC-buffer slot holds `Null` or a non-device frame (MdbBufH). -/
+  bh : BufHold st H OS s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
@@ -622,11 +627,12 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have hh : Held st OS s cap := ⟨slot, P.src, okinj ((capA_eq s slot).symm.trans hcap)⟩
   refine syscall.decode_invocation.cnodeG B a len slot cap blk call don fp buf extra hf ?_
-  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
     (cnode.decode.cnode_live P.os P.win D.bxi (runnable_ne_inactive D.run) (runnable_ne_reply D.run) P.ty B.sys.stz.1.1 B.ln B.vr B.ly a hl
-      cap hc P.ext)) ?_
-  rintro ⟨_, _, _⟩ ⟨h1, h2, h3, h4⟩
-  exact ⟨h1, h2, h3, h4⟩
+      cap hc P.ext)) (cnode.decode.cnode_buf P.heap P.os P.win q P.ty B.sys.stz.1.1 (BufInv.of B.cn B.bh) a hl cap hc hh
+        P.ext)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨h1, h2, h3, h4⟩, h5⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh⟩
 
 end cn2
 

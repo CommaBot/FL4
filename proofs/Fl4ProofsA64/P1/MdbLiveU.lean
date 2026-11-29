@@ -1340,6 +1340,14 @@ structure UtEnd (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : 
   grow : ∀ q k, H1 q = some k → H' q = some k
   ex : ∀ q k, H' q = some k → H1 q = some k ∨
     (dev = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k)
+  /-- (gen 99) The destination slots are slots of a CNode cap held at the decode's start (`SlotCov`). -/
+  dcv : ∀ j, j < win.val → SlotCov st OS s0 (djA dest off j)
+  /-- (gen 99) A new CNode is a RAM retype's `other` object of the radix's size. -/
+  newo : ∀ j, j < win.val → nt.val = 4 → dev = false ∧ H' (bjA aligned (zA nt.val us) j) = some (.other (us.val + 5))
+  /-- (gen 99) The kept slots lie off the hole. -/
+  off : ∀ x ∈ OS1, ¬ (lo ≤ x.val ∧ x.val < hi)
+  /-- (gen 99) A kept slot's `CnOP` survives the kept heap (the reset's drop, MdbBufH's `CnOP.reset`). -/
+  kp : ∀ x ∈ OS1, x ≠ slot → CnOP H (capA st s0 x) → CnOP H1 (capA st s0 x)
 
 /-- (gen 77) `live_end` over `UtEnd`, with a further invariant `I` from the same record. -/
 theorem UtEnd.live {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : S}
@@ -1354,6 +1362,144 @@ theorem UtEnd.live {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' 
   ⟨live_end R LN VR LY U.A U.sub U.hole U.reg U.rt U.os U.nn U.src U.w1 U.k1 U.dO U.E U.wh U.grow U.ex hBT, hI U⟩
 
 /-! ## The untyped decode -/
+
+/-! ## (gen 99) `BufInv` at the creation's end -/
+
+theorem CnOP.of_not {H0 : Heap} {c : capability.Cap} (h1 : ∀ p r g b, c ≠ .CNode p r g b)
+    (h2 : ∀ p t n, c ≠ .Zombie p t n) : CnOP H0 c :=
+  ⟨fun p r g b e => absurd e (h1 p r g b), fun p t n e => absurd e (h2 p t n)⟩
+
+/-- `CnOP` along a heap that grows. -/
+theorem CnOP.grow {H1 H' : Heap} (hg : ∀ q k, H1 q = some k → H' q = some k) {c : capability.Cap}
+    (h : CnOP H1 c) : CnOP H' c := by
+  refine ⟨fun p r g b e => hg _ _ (h.1 p r g b e), fun p t n e => ?_⟩
+  rcases h.2 p t n e with ⟨ha, q, k, hq, hk, hin⟩ | ht
+  · exact Or.inl ⟨ha, q, k, hg q k hq, hk, hin⟩
+  · exact Or.inr (hg _ _ ht)
+
+theorem newCapA_cnode {n : Nat} (hn : n < 15) {base us p r g b : U64} {dev : Bool}
+    (h : newCapA n base us dev = .CNode p r g b) : n = 4 ∧ p = base ∧ r = us := by
+  interval_cases n <;> simp [newCapA] at h ⊢
+  obtain ⟨h1, h2, -⟩ := h
+  exact ⟨h1.symm, h2.symm⟩
+
+theorem newCapA_zombie {n : Nat} (hn : n < 15) {base us p t m : U64} {dev : Bool} :
+    newCapA n base us dev ≠ .Zombie p t m := by
+  interval_cases n <;> simp [newCapA]
+
+/-- **The slots of `OS` lie off a hole of the heap** (every `OS` slot word lies in a heap object: a TCB's low words
+or an `Ω` word). -/
+theorem OSOK.off_hole (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS) {lo hi : Nat}
+    (hole : ∀ q k, H q = some k → q.val + 2 ^ k.bits ≤ lo ∨ hi ≤ q.val) :
+    ∀ x ∈ OS, ¬ (lo ≤ x.val ∧ x.val < hi) := by
+  intro x hx hin
+  rcases hO.cw0 hx with ⟨t, ht, K, hK, e⟩ | ⟨⟨-, q, k, hq, -, h1, h2⟩, -⟩
+  · have ht' : H t = some .tcb := ht
+    have hf := hH.fits t _ ht'
+    have hh := hole t _ ht'
+    have h4 : (2 : Nat) ^ HKind.tcb.bits = 4096 := rfl
+    rw [h4] at hf hh
+    have ev : x.val = t.val + K.val := by
+      rw [e]; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    omega
+  · have := hole q k hq; omega
+
+/-- **The destination slots are `SlotCov`** (`retype_dest.cnode`: the window's slots of the held node cap). -/
+theorem UtArgs.dcv {Sg Rp Nt : Set U64} {s0 : S} (hT : SlotTy st H.tcbs H.omega Sg H Rp Nt OS s0)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+    {slot p sb fi : U64} {dev reset : Bool} {aligned nt us dest off win : U64}
+    (hU : UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) :
+    ∀ j, j < win.val → SlotCov st OS s0 (djA dest off j) := by
+  obtain ⟨x, hxm, hx0, idx, dep, val, -, -, erd, -⟩ := id hU
+  have h := untyped.retype_dest.cnode (idx := idx) (dep := dep) (off := off) (win := win) hT (hext x hxm hx0)
+  rw [erd, WP.spec_ok] at h
+  obtain ⟨y, hy, rd, g, b, hc, hle⟩ := h dest rfl
+  intro j hj
+  have hr : rd.val < 64 := (RootOK.of_slot hT hy (by rw [capA_eq, hc])).2 dest rd g b rfl
+  have h63 : 2 ^ rd.val ≤ 2 ^ 63 := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hjv : (⟨BitVec.ofNat 64 j⟩ : U64).val = j := by
+    show (BitVec.ofNat 64 j).toNat = j
+    simp only [BitVec.toNat_ofNat]; omega
+  have hi : (wa off ⟨BitVec.ofNat 64 j⟩).val < 2 ^ (rd.val % 64) := by
+    rw [wa_val, hjv, Nat.mod_eq_of_lt (show off.val + j < 2 ^ 64 by omega), Nat.mod_eq_of_lt hr]; omega
+  exact ⟨y, hy, dest, rd, g, b, hc, _, hi, rfl⟩
+
+/-- **A CNode retype is a RAM retype** (`UtArgs`' device clause: a device untyped makes only frames / untypeds). -/
+theorem UtArgs.nt4 {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev reset : Bool}
+    {aligned nt us dest off win : U64} (hU : UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win)
+    (h4 : nt.val = 4) : dev = false := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, hd⟩ := id hU
+  cases dev
+  · rfl
+  · exfalso
+    rcases hd rfl with h | h
+    · unfold objects.is_frame_type at h
+      split_ifs at h with h1 h2
+      · subst h1; simp [fl4_abi.consts.object.ArmSmallPage] at h4
+      · subst h2; simp [fl4_abi.consts.object.ArmLargePage] at h4
+      · have e := okinj h
+        simp only [decide_eq_true_eq] at e
+        subst e; simp [fl4_abi.consts.object.ArmHugePage] at h4
+    · subst h; simp [fl4_abi.consts.object.Untyped] at h4
+
+/-- **An IPC-buffer slot of the grown heap among the kept slots is an old one** (new TCBs lie in the hole). -/
+theorem UtEnd.bufS {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb : U64} {dev : Bool}
+    {aligned nt us dest off win : U64}
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) {x : U64}
+    (hx : x ∈ OS1) (hb : x ∈ BufS H'.tcbs) : x ∈ BufS H.tcbs := by
+  obtain ⟨t, ht, e⟩ := hb
+  rcases U.ex t .tcb (show H' t = some .tcb from ht) with h1 | ⟨-, j, hj, rfl, hk⟩
+  · exact ⟨t, U.sub t _ h1, e⟩
+  · exfalso
+    have hn1 : nt.val = 1 := (newKind_kind hk).1 rfl
+    have hz : zA nt.val us = 12#u64 := by rw [hn1]; simp [zA]
+    obtain ⟨hlo, hhi⟩ := U.wh (Or.inl hn1)
+    have haw := U.A.aw
+    have hpf := U.A.pf
+    rw [hz] at hhi haw
+    have h12 : (2 : Nat) ^ (12#u64 : U64).val = 4096 := by simp
+    rw [h12] at hhi haw
+    have hjw : j * 4096 + 4096 ≤ win.val * 4096 := by
+      have : j + 1 ≤ win.val := hj
+      calc j * 4096 + 4096 = (j + 1) * 4096 := by ring
+        _ ≤ win.val * 4096 := Nat.mul_le_mul_right _ this
+    have hbv := bjA_val (base := aligned) (z := 12#u64) (j := j) (by rw [h12]; omega)
+    rw [h12] at hbv
+    have ev : x.val = aligned.val + j * 4096 + 64 := by
+      rw [← e, hz, sbWordA_eq, wa_val, hbv, show (64#u64 : U64).val = 64 from rfl]
+      omega
+    exact U.off x hx ⟨by omega, by omega⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **`BufInv` at the creation's end** (module docstring, gen 99): the source keeps an untyped (off `BufS` by the start's
+`BufHold`), the destinations hold new caps (a new CNode an `other` object, `UtEnd.newo`; the slots off `BufS`,
+`UtEnd.dcv` and the start's `CnOmega`), the other kept slots their start caps (`CnOP` over the kept heap, `kp`, then
+the grown one); an IPC-buffer slot of the grown heap among them is an old one (`UtEnd.bufS`). -/
+theorem UtEnd.buf {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb i0 : U64} {dev : Bool}
+    {aligned nt us dest off win : U64} (hH : HeapOK H) (B0 : BufInv st H OS s0)
+    (hcs : capA st s0 slot = .Untyped p sb i0 dev)
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) :
+    BufInv st H' OS1 s' := by
+  have hsB : slot ∉ BufS H.tcbs := (B0 slot (U.os _ U.src)).notBuf (by rw [hcs]; exact bufCap_ut)
+  intro x hx
+  by_cases hxs : x = slot
+  · subst hxs
+    obtain ⟨nfi, hc⟩ := U.E.src
+    rw [hc]
+    exact ⟨CnOP.of_not (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h), fun hb => absurd (U.bufS hx hb) hsB⟩
+  by_cases hw : ∃ j, j < win.val ∧ x = djA dest off j
+  · obtain ⟨j, hj, rfl⟩ := hw
+    rw [U.E.new j hj]
+    refine ⟨⟨fun q r g b hc => ?_, fun q t n hc => absurd hc (newCapA_zombie U.A.hn)⟩, fun hb => absurd (U.bufS hx hb) ?_⟩
+    · obtain ⟨h4, rfl, rfl⟩ := newCapA_cnode U.A.hn hc
+      exact (U.newo j hj h4).2
+    · obtain ⟨z, hz, q, r, g, b, hcz, i, hi, e⟩ := U.dcv j hj
+      rw [e]; exact CnOP.slot_notBufS hH (by rw [← hcz]; exact (B0 z hz).1) hi
+  · have hk : capA st s' x = capA st s0 x := by
+      rw [U.E.keep x hx hxs (fun j hj e => hw ⟨j, hj, e⟩), U.k1 x hx hxs]
+    rw [hk]
+    have hb0 := B0 x (U.os x hx)
+    exact ⟨CnOP.grow U.grow (U.kp x hx hxs hb0.1), fun hb => hb0.2 (U.bufS hx hb)⟩
 
 section glue
 variable {A : Type _} {ar : machine.Arch A}
@@ -1382,6 +1528,8 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
     {H' : Heap} (hHH' : ∀ q k, H q = some k → H' q = some k)
     (hEx : ∀ q k, H' q = some k → H q = some k ∨
       (dev = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k))
+    (hHn : dev = false →
+      ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k)
     (I : Heap → Set U64 → S → Prop)
     (hI : ∀ (s1 s' : S) (lo hi : Nat),
       UtEnd st H Cs OS s0 slot p sb dev H H' OS s1 s' lo hi aligned nt us dest off win → I H' OS s') :
@@ -1421,13 +1569,16 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
       R.stz.1.2.2.1 slot R.src p sb fi R.cap,
       ⟨fun c hc => (hKs.1 c hc).imp (fun g => by omega) id, hKs.2.imp (fun g => by omega) id⟩, hRT, hKT,
       fun _ h => h, fun x hx _ => hx, R.src, hw1 (p.val + fi.val) (p.val + 2 ^ sb.val), fun y hy _ => k.capA hy,
-      C.dO, E, X, fun _ => ⟨hA0, hAw⟩, hHH', hEx⟩
+      C.dO, E, X, fun _ => ⟨hA0, hAw⟩, hHH', hEx, UtArgs.dcv R.ty R.ext hU,
+      fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩,
+      OSOK.off_hole R.heap R.os (R.stz.1.2.2.1 slot R.src p sb fi R.cap), fun _ _ _ h => h⟩
   · refine WP.spec_mono (untyped.retype.liveD C a) fun r ⟨E, X⟩ => ?_
     obtain ⟨a1, a2, a3⟩ := hdev rfl
     exact UtEnd.live R LN VR LY (hI _ _ 0 0) (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
       fun _ _ _ => Or.inr (Nat.zero_le _), ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT,
       fun _ h => h, fun x hx _ => hx, R.src, hw1 0 0, fun y hy _ => k.capA hy, C.dO, E, X,
-      fun h => absurd h (by unfold WKA; omega), hHH', hEx⟩
+      fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
+      fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h⟩
 
 /-- **The decode's retype without a reset keeps `LiveNamed ∧ ValidReplies ∧ A64Layout`** over the grown heap of
 `UtAr`, RAM (`liveR`, the hole the source's free part) and device (`liveD`, no hole); (gen 77) `live0I` with no
@@ -1439,10 +1590,12 @@ theorem untyped.retype.live0 (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.
     {aligned nt us dest off win : U64} (hU : UtArgs st s0 extra slot p sb fi dev false aligned nt us dest off win)
     {H' : Heap} (hHH' : ∀ q k, H q = some k → H' q = some k)
     (hEx : ∀ q k, H' q = some k → H q = some k ∨
-      (dev = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k)) :
+      (dev = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k))
+    (hHn : dev = false →
+      ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k) :
     untyped.retype st ar s2 a slot false aligned nt us dest off win dev ⦃ r =>
       LiveNamed st H' Cs OS ia ie r.2.1 ∧ ValidReplies st H' r.2.1 ∧ A64Layout st H' OS ia ie r.2.1 ⦄ :=
-  WP.spec_mono (untyped.retype.live0I hA R LN VR LY e a hU hHH' hEx (fun _ _ _ => True) fun _ _ _ _ _ => trivial)
+  WP.spec_mono (untyped.retype.live0I hA R LN VR LY e a hU hHH' hEx hHn (fun _ _ _ => True) fun _ _ _ _ _ => trivial)
     fun _ h => h.1
 
 set_option maxHeartbeats 4000000 in
@@ -1461,6 +1614,7 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
       ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ := by
   have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
   obtain ⟨Ac0, hB0⟩ := R.bxi
+  have B0 : BufInv st H OS s0 := BufInv.of B.cn B.bh
   refine untyped.decode.decG
     (P := fun _ s' => ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s') hA a lbl
     len slot buf p sb fi dev (fun _ => ⟨H, OS, B, hI0⟩) (fun h => (hfm.noShare h).elim)
@@ -1474,10 +1628,11 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
       R.dbg R.run e R.core0 a R.ext R.src R.cap hU hdev hal hfi hA0 hAw hH' hHH' hHn hinj hcan)
       (untyped.retype.urU hA R.heap R.os R.win R.ty R.stz R.ur q R.dbg R.run e R.core0 a R.ext R.src R.cap hU hdev
         hal hfi hA0 hAw hH' hinj hcan))
-      (untyped.retype.live0I hA R B.ln B.vr B.ly e a hU hHH' hEx I
-        fun s1 s' lo hi => hI H H' OS s1 s' lo hi aligned nt us dest off win)) ?_
+      (untyped.retype.live0I hA R B.ln B.vr B.ly e a hU hHH' hEx hHn
+        (fun H' OS1 s' => BufInv st H' OS1 s' ∧ I H' OS1 s')
+        fun s1 s' lo hi U => ⟨U.buf R.heap B0 R.cap, hI H H' OS s1 s' lo hi aligned nt us dest off win U⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨⟨⟨-, h1, h2, h3⟩, h4⟩, ⟨h5, h6, h7⟩, h8⟩
-    exact ⟨H', OS, ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7⟩, h8⟩
+    exact ⟨H', OS, ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh⟩, h8.2⟩
   obtain ⟨x, hxm, hx0, idx, dep, val, ers, hv64, erd, ees, hrs, -⟩ := id hU
   have he := hrs.1 rfl
   obtain ⟨Ac', hb⟩ := R.blk
@@ -1520,39 +1675,52 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
       omega
     have hb0 : 0 < aligned.val :=
       lt_of_lt_of_le (B.ly.ut0 slot R.src p sb fi R.cap) (CrtA.of_args R hU).pa
+    obtain ⟨G, par, hM, -, -, -, -, hTr, hUi⟩ := id R.stz.1.1
+    have hRin : RegionIn H p.val (p.val + 2 ^ sb.val) := ((R.ur slot R.src) p sb fi false R.cap).2 rfl
+    have hkp : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → CnOP H (capA st s0 x) →
+        CnOP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (capA st s0 x) := fun x hx hxs h =>
+      CnOP.reset R.heap hUi R.src R.cap (hnd0 G par ⟨hM, hTr, hUi⟩) hRin hx.1 hxs h
+    have hoff : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, ¬ (p.val ≤ x.val ∧ x.val < p.val + 2 ^ sb.val) :=
+      fun x hx h => by rcases hx.2 with h' | h' <;> omega
     refine WP.spec_mono (untyped.retype.stZFCRUG hA R e a hU
       (fun H' OS' s' => (LiveNamed st H' Cs OS' ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS' ia ie s') ∧
-        I H' OS' s')
-      (fun s1 i hci hw1 keep => UtEnd.live R B.ln B.vr B.ly
-        (hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64) hBT
+        BufInv st H' OS' s' ∧ I H' OS' s')
+      (fun s1 i hci hw1 keep => UtEnd.live (I := fun H2 O2 s2 => BufInv st H2 O2 s2 ∧ I H2 O2 s2) R B.ln B.vr B.ly
+        (fun U => ⟨U.buf R.heap B0 R.cap, hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64 U⟩)
+        hBT
         ⟨CrtA.none hp8 hpf, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
           rst_words w hsw hw1, keep, fun j hj => absurd hj (by simp), CrtE.none hci 4#u64 0#u64 0#u64,
-          DbgX.start _ _ _ _ _, fun h => absurd h (by unfold WKA; simp), fun _ _ h => h, fun _ _ h => Or.inl h⟩)
-      (fun s1 a1 hw1 keep C H' _ hHH' _ hEx => WP.spec_mono (untyped.retype.liveR hA C hb0 a1) fun r ⟨E, X⟩ =>
-        UtEnd.live R B.ln B.vr B.ly (hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) aligned nt us dest off win) hBT
+          DbgX.start _ _ _ _ _, fun h => absurd h (by unfold WKA; simp), fun _ _ h => h, fun _ _ h => Or.inl h,
+          fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), hoff, hkp⟩)
+      (fun s1 a1 hw1 keep C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveR hA C hb0 a1) fun r ⟨E, X⟩ =>
+        UtEnd.live (I := fun H2 O2 s2 => BufInv st H2 O2 s2 ∧ I H2 O2 s2) R B.ln B.vr B.ly
+          (fun U => ⟨U.buf R.heap B0 R.cap, hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) aligned nt us dest off win U⟩) hBT
           ⟨CrtA.of_args R hU, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
-            hHH', hEx⟩)) ?_
-    rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8⟩
-    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7⟩, h8⟩
+            hHH', hEx, UtArgs.dcv R.ty R.ext hU,
+            fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp⟩)) ?_
+    rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
+    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.cn, h8.bh⟩, h9⟩
   · -- a device reset: the cap only, `H` / `OS`
     have hRT := RTgt.of_inv hb.2.2.1.2.1
     have hKT : KTgt st H Cs s0 := KTgt.of_inv (XInv.dbg hB0.2.2.1) hB0.2.2.1.2.2.yt
     obtain ⟨a1, a2, a3⟩ := (UtArgs.arithA R.ty R.ext R.cap R.utv hU).1 rfl
     refine WP.spec_mono (untyped.retype.stZFCRdUG hA R e a hU
       (fun H' OS' s' => (LiveNamed st H' Cs OS' ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS' ia ie s') ∧
-        I H' OS' s')
+        BufInv st H' OS' s' ∧ I H' OS' s')
       (fun s1 a1' hw1 keep C H' _ hHH' _ hEx => WP.spec_mono (untyped.retype.liveD C a1') fun r ⟨E, X⟩ =>
-        UtEnd.live R B.ln B.vr B.ly (hI _ _ _ _ _ 0 0 aligned nt us dest off win) (fun _ h _ => h)
+        UtEnd.live (I := fun H2 O2 s2 => BufInv st H2 O2 s2 ∧ I H2 O2 s2) R B.ln B.vr B.ly
+          (fun U => ⟨U.buf R.heap B0 R.cap, hI _ _ _ _ _ 0 0 aligned nt us dest off win U⟩) (fun _ h _ => h)
           ⟨CrtA.of_args R hU, fun _ _ h => h, fun _ _ _ => Or.inr (Nat.zero_le _),
             ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT, fun _ h => h, fun x hx _ => hx,
             R.src, (w.trans hw1).mono fun b hb' => by
               rcases hb' with h | h
               · exact Or.inl (Or.inr h)
               · exact Or.inl (Or.inl (hsw b h)),
-            keep, C.dO, E, X, fun h => absurd h (by unfold WKA; omega), hHH', hEx⟩)) ?_
-    rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8⟩
-    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7⟩, h8⟩
+            keep, C.dO, E, X, fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
+            fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h⟩)) ?_
+    rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
+    exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.cn, h8.bh⟩, h9⟩
 
 /-- **`untyped::decode` keeps `SysL`** (module docstring): from QueueInvAll's `DecPre`, MdbLive's `SysPlace` of the
 invoked untyped slot over `Sg = H.frame`, the bundle `SysL` and **[P] `A64FrameMasks`**, `∃ H' OS', SysL` after
