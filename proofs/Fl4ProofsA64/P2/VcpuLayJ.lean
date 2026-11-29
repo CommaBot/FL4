@@ -10,7 +10,8 @@ words) (`P1/QueueVcTy.lean`), and P1's typed heap `HeapOK` — through one **lay
 
 * **`VcLink K Cs Nt OS Vc Ub`** [J] (convention, x86_64 `K.heap = H` / `SlSets`): the layout is read off P1's ghost
   sets: `K.vcpus = Vc`, P1's notifications are notifications of `K.heap`, `K.slots ⊆ OS`, every core index below
-  `K.ncores` is one of P1's cores `Cs`, `K.user ⊆ Ub`;
+  `K.ncores` is one of P1's cores `Cs`, `K.user = Ub` (gen 8: was `K.user ⊆ Ub`; equality is what `buf_of` needs:
+  P1's `VcTy.buf` places the run frame in `Ub`, the path asks for `K.user`);
 * **`VcpuHeapA K`** [J] (convention, x86_64 `P2/E2EVHeap.lean`'s `VcpuHeap`, 4 KiB VCPUs on AArch64): every VCPU
   of the layout is a heap object of kind `.other 12`.
 
@@ -30,6 +31,8 @@ words) (`P1/QueueVcTy.lean`), and P1's typed heap `HeapOK` — through one **lay
   `GateField`).
 * **`vrNb_of`**: the entry's `nb` from `BXI`'s `ScExtra0.bnd` and `BndS.tb` (and `VcLink.ntfns`).
 * **`vfit_of`**: the entry's `vfit` from `VcOK.fit` (given `vcK`).
+* **`buf_of`** (gen 8): the exit's `VxPreR.buf` (the current thread's run frame lies in aligned user words, for a
+  nonzero `RUN_VCPU`) from P1's `VcTy.buf` / `VcTy.usr` and `VcLink.user`.
 * **`gbind_tcb_of`**: the first half of the entry's `gbind` (the bound guest is a TCB of the layout) from
   `VcTy.obj` (`VcObj`: the `TCB` word is 0 or a thread); **`gbind_of`**: all of `gbind` from it, `vof`, and the
   missing back-link `VcBack` below.
@@ -76,7 +79,8 @@ structure VcLink (K : KLayoutV) (Cs Nt OS Vc Ub : Set U64) : Prop where
   ntfns : ∀ n ∈ Nt, K.heap n = some .ntfn
   slots : K.slots ⊆ OS
   cores : ∀ c : U64, c.val < K.ncores → c ∈ Cs
-  user : K.user ⊆ Ub
+  /-- (gen 8: tightened from `K.user ⊆ Ub`) the layout's user words are P1's user-frame words. -/
+  user : K.user = Ub
 
 /-- **The VCPUs are heap objects** [J] (convention, x86_64 `VcpuHeap`; 4 KiB on AArch64). -/
 def VcpuHeapA (K : KLayoutV) : Prop := ∀ v ∈ K.vcpus, K.heap v = some (.other 12)
@@ -245,7 +249,7 @@ theorem vxLayA_of (hLA : VmLayA K.toKLayout) (hH : HeapOK K.heap) (hl : VcLink K
   vuser := by
     rintro v b ⟨hv, h1, h2⟩ hu
     have hvV : v ∈ Vc := by rw [← hl.vcpus]; exact hv
-    have hU := hl.user hu
+    have hU : b ∈ Ub := hl.user ▸ hu
     have hb8 : b.val % 8 = 0 := (hT.usr b hU).out.1
     have hA := vlj_valign hT hF hvV
     have hf := hF.fit v hvV
@@ -292,6 +296,13 @@ theorem vrNb_of (hl : VcLink K Cs Nt OS Vc Ub) (hX : XInv st T Cs Ω Sg Rp Scs N
 theorem vfit_of (hl : VcLink K Cs Nt OS Vc Ub) (hF : VcOK T Scs Z OS Vc Ub) {vc : U64}
     (hvK : vc ≠ 0#u64 → vc ∈ K.vcpus) : vc ≠ 0#u64 → vc.val + 4096 ≤ 2 ^ 64 := fun h0 =>
   hF.fit vc (by rw [← hl.vcpus]; exact hvK h0)
+
+/-- **The exit's `buf`** (gen 8) from P1's `VcTy.buf` (the run frame is in `Ub`), `VcTy.usr` (the words of `Ub` are
+aligned) and `VcLink.user` (`Ub` is the layout's user words). -/
+theorem buf_of (hl : VcLink K Cs Nt OS Vc Ub) (hT : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (hcur : L.curW s ∈ T)
+    {vc : U64} (hg : vc = L.mem s (runVcpuA (L.curW s))) :
+    vc ≠ 0#u64 → ∃ U : Set U64, (∀ b ∈ U, b ∈ K.user) ∧ (∀ b ∈ U, Aligned b) ∧ RunBuf st U s (L.curW s) :=
+  fun h0 => ⟨Ub, fun b hb => hl.user ▸ hb, fun b hb => (hT.usr b hb).out.1, hT.buf _ hcur (hg ▸ h0)⟩
 
 /-- **The first half of the entry's `gbind`**: a VCPU's bound guest is a TCB of the layout (`VcObj`). -/
 theorem gbind_tcb_of (hl : VcLink K Cs Nt OS Vc Ub) (hT : VcTy st T Cs Ω H Sg Scs Z Vc Ub s)

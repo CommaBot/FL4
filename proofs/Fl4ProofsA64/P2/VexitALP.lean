@@ -22,6 +22,7 @@ Premises of `vxa_localPathA`: `WcetConst` [P]; `hg0` [P] (the reported HVC guest
 Gen 7: `vxa_withinR` … `vxa_localPathR` are `P2/VexitAObl.lean`'s `…G` assembly at `Pre = VxPreR`
 (`hP = VxPreR.toVxPre`), statements unchanged. **`vxa_vfit_of`**: `VxPreR.vfit` from P1's `VcOK.fit` and the
 `VcLink` convention [J] (`P2/VcpuLayJ.lean`'s `vfit_of`).
+Gen 8: **`vxa_buf_of`**: `VxPreR.buf` (now asked for `vc ≠ 0`) from P1's `VcTy.buf` and `VcLink` (`buf_of`).
 -/
 import Fl4ProofsA64.P2.VexitAHvcR
 import Fl4ProofsA64.P2.VexitAObl
@@ -201,6 +202,14 @@ theorem vxa_vfit_of {OS Vc Ub : Set U64} {s : S}
     (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
     (hl : VcLink K Cs Nt OS Vc Ub) (hF : W7.R.ST.VcOK T Scs Z OS Vc Ub) : vc ≠ 0#u64 → vc.val + 4096 ≤ 2 ^ 64 :=
   Fl4ProofsA64.P2.PathObl.vfit_of hl hF P.vcK
+
+/-- **`VxPreR.buf` from P1** (gen 8; `buf_of`: P1's `VcTy.buf` / `VcTy.usr` through `VcLink.user`, `Ub = K.user`):
+the field is no longer an independent premise once `VcLink` / `VcTy` hold. -/
+theorem vxa_buf_of {OS Vc Ub : Set U64} {s : S}
+    (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hl : VcLink K Cs Nt OS Vc Ub) (hT : W7.R.ST.VcTy st T Cs Ω H Sg Scs Z Vc Ub s) :
+    vc ≠ 0#u64 → ∃ U : Set U64, (∀ b ∈ U, b ∈ K.user) ∧ (∀ b ∈ U, Aligned b) ∧ RunBuf st U s (L.curW s) :=
+  Fl4ProofsA64.P2.PathObl.buf_of hl hT P.toVBase.cT P.vcg
 
 end
 

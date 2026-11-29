@@ -56,7 +56,7 @@ theorem vxa_bufX (hA : P0.ArchTotal ar) (hK : RegionOKV K) (P : VxPreR st K T Cs
   rw [update_timestamp_ok ar B.np hn] at eu'
   have eS := (Prod.mk.inj (ok_inj_ff eu')).1
   have hk : XKeep (st := st) (K := K) s X1 := by rw [← eS]; exact B.utKeepX hK n
-  obtain ⟨U, hUu, hal, hb⟩ := P.buf
+  obtain ⟨U, hUu, hal, hb⟩ := P.buf hv0
   refine ⟨U, hUu, hal, RunBuf.of_eq hb ?_ (hk.ctw 3672#u64 (by simp) (by simp) (by simp)) ?_⟩
   · -- the buffer slot's two words are not the timestamp words
     have hct := ct_cn (L := L) B.np

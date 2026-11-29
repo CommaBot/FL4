@@ -182,7 +182,7 @@ theorem vxa_hfinHR (hA : P0.ArchTotal ar) (hw : WcetConst ar) (hK : RegionOKV K)
   have hgne := hg0 g elr ehv
   have eg := vxa_vcpu_guest hv0 (hgg g elr ehv)
   subst eg
-  obtain ⟨hgt, hgv, hgT⟩ := P.gbind hgne
+  obtain ⟨hgt, hgv, hgT⟩ := P.gbind hv0 hgne
   have hgct : L.mem s vc ≠ L.curW s := fun e => hv0 (by rw [← hgv, e, P.hub])
   have hgta := P.lay.base.tcbA _ hgt
   obtain ⟨oe, hoe, ee⟩ := regA_eq hgta (r := layout.reg.ELR_EL1) (by simp [layout.reg.ELR_EL1])

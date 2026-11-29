@@ -31,6 +31,10 @@ fixes no value of `ct`'s `RUN_VCPU` (a `CrW` word), and `set_vm_root` reads the 
   at a state `Y` reached from the exit's post-`update_timestamp` state `X1` by writes of other threads' register
   words (`E`; the plain exit: none; the HVC exit: the guest's `ELR_EL1`). No `hvr`.
 
+Gen 8 (branch-only change of this line's own definition, all users updated): `buf` and `gbind` are asked for a
+nonzero `vc` only (`buf_of`, `P2/VcpuLayJ.lean`, derives `buf` from P1's `VcTy.buf`; `gbind` at `vc = 0` read word 0,
+which `huf`'s user write may change).
+
 Premises (module): `VxPreR`'s `tab` / `asid` / `asidSep` / `vfit` / `gbind` / `buf` [J], `hub` [P]; `VxPre`'s.
 
 Gen 7: `vcpu.complete_run.guardZ`, `sched.set_thread_state.guardS`, `crunTail.guardS` and `ORegW` now live in
@@ -71,10 +75,12 @@ structure VxPreR (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : S
   /-- [J] (`vfit_of`, P1's `VcOK.fit`) the run VCPU does not wrap. -/
   vfit : vc ≠ 0#u64 → vc.val + 4096 ≤ 2 ^ 64
   /-- [J] (`gbind_of` with `VcBack`; P1's `VcObj` for `∈ T`) the run VCPU's guest is a thread of the layout whose
-  `VCPU` names it back. -/
-  gbind : L.mem s vc ≠ 0#u64 → K.heap (L.mem s vc) = some .tcb ∧ K.vcpuOf (L.mem s vc) = vc ∧ L.mem s vc ∈ T
-  /-- [J] (P1's `VcTy.buf`) the current thread's run frame lies in aligned user words. -/
-  buf : ∃ U : Set U64, (∀ b ∈ U, b ∈ K.user) ∧ (∀ b ∈ U, Aligned b) ∧ RunBuf st U s (L.curW s)
+  `VCPU` names it back. Gen 8: asked for a nonzero `vc` only (the HVC exit's only use; at `vc = 0` the word read
+  is address 0, which a user write may change). -/
+  gbind : vc ≠ 0#u64 → L.mem s vc ≠ 0#u64 → K.heap (L.mem s vc) = some .tcb ∧ K.vcpuOf (L.mem s vc) = vc ∧ L.mem s vc ∈ T
+  /-- [J] (P1's `VcTy.buf`, `buf_of`) the current thread's run frame lies in aligned user words. Gen 8: for a
+  nonzero `vc` (`RUN_VCPU`), the form `VcTy.buf` gives. -/
+  buf : vc ≠ 0#u64 → ∃ U : Set U64, (∀ b ∈ U, b ∈ K.user) ∧ (∀ b ∈ U, Aligned b) ∧ RunBuf st U s (L.curW s)
 
 variable {K : KLayoutV} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat}
   {Locks : S → U64 → Prop} {vc : U64} {s : S}
@@ -239,7 +245,7 @@ theorem vxa_crunR (hA : P0.ArchTotal ar) (hK : RegionOKV K)
     · rw [← eS]
       exact utW_mem B.np n hO.1 (fun e => out_ne_nodeA hO h0'.cur B.np (by simp [layout.node.CUR_TIME]) e)
         (fun e => out_ne_nodeA hO h0'.cur B.np (by simp [layout.node.CONSUMED]) e)
-  exact vxa_crunG ar hA hK P.toVxPre hW hwS P.hub (P.vfit h0) (fun hg => ⟨(P.gbind hg).1, (P.gbind hg).2.1⟩) h0
+  exact vxa_crunG ar hA hK P.toVxPre hW hwS P.hub (P.vfit h0) (fun hg => ⟨(P.gbind h0 hg).1, (P.gbind h0 hg).2.1⟩) h0
     hk hE wY a1 stop w1 w2 w3 hbuf hUu hal
     (fun X a' hX hrX s11 e11 => vxa_hvr hK P ar hUu h0 kY cY eAtY hX hrX e11 a')
 
