@@ -332,6 +332,7 @@ import Fl4ProofsA64.P1.MdbIrqC
 import Fl4ProofsA64.P1.MdbEptRL
 import Fl4ProofsA64.P1.MdbSigL
 import Fl4ProofsA64.P1.MdbIrqH
+import Fl4ProofsA64.P1.MdbAsidA
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4341,3 +4342,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMZ.covZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.RstF.bn
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.reset_untyped.stZFC
+#print axioms Fl4ProofsA64.P1.CapRt.rt_EptA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.sysLA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_write.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.insC_vs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.assignK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.assignL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assign_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD8
