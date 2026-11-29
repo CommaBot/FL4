@@ -21,7 +21,7 @@ caller's `ReadSet` must then hold it too). Shared by every local-path line.
   `capacity`, `sufficient` (`RdHead`: the SC's head index and head refill);
 * checks: `sched.in_release_queue.guard`, `sched.queued.guard`,
   `sched.is_cur_domain_expired.guard` (one domain: no access),
-  `fastpath.schedulable_here.guard`, `sched.highest_prio.guard`,
+  `fastpath.schedulable_here.guard` (a64: and `guard_far`, a handler homed elsewhere), `sched.highest_prio.guard`,
   `sched.is_highest_prio.guard` (the node's bitmap words),
   `sporadic.cur_time.guard`, `sporadic.ready.guard`;
 * `switch_to` helpers: `sched.set_cur_thread.guard`, `sched.set_reprogram.guard`,
@@ -280,6 +280,35 @@ theorem fastpath.schedulable_here.guard (s : S) (t : obj.Tcb)
       simp only [bind_ok]
       rw [sporadic.ready.guard s _ hs2 hct]
   · rw [obj.Tcb.timer_deadline.guard _ s (htd h0)]
+    by_cases h1 : L.mem s (rhA (L := L) s) = 0#u64
+    · simp only [h1, decide_true, ↓reduceIte]
+    · obtain ⟨hs1, hs2⟩ := hrs h1
+      rw [obj.Tcb.sc.guard _ s hs1, tcb_sc_ok s (L.mem s (rhA (L := L) s))]
+      simp only [bind_ok]
+      rw [sporadic.ready.guard s _ hs2 hct]
+
+/-- a64: **`schedulable_here.guard` for a thread homed on another core**: the run reads its `AFFINITY` and answers
+`false` before any of its domain, SC or queue words, so those need not be in `R` (the second case of x86_64
+`P2/AccessVmDec.lean` `vm_here_guard`). -/
+theorem fastpath.schedulable_here.guard_far (s : S) (t : obj.Tcb)
+    (hct : R (ctA (L := L) s)) (htm : R (tmA (L := L) s)) (hrh : R (rhA (L := L) s))
+    (htd : L.mem s (tmA (L := L) s) ≠ 0#u64 →
+      R (core.num.U64.wrapping_add (L.mem s (tmA (L := L) s)) 3528#u64))
+    (hrs : L.mem s (rhA (L := L) s) ≠ 0#u64 → R (scA (L.mem s (rhA (L := L) s))) ∧
+      RdHead (L := L) R s (L.mem s (scA (L.mem s (rhA (L := L) s)))))
+    (hdt : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME))
+    (haf : R (affA t)) (ha : L.mem s (affA t) ≠ L.cpu s) :
+    fastpath.schedulable_here gS s t = fastpath.schedulable_here st s t := by
+  unfold fastpath.schedulable_here
+  simp only [gst_cur_cpu, L.cur_cpu_eq, bind_ok]
+  rw [sched.cur_time.guard s hct, obj.node_get.guard s _ _ htm, obj.node_get.guard s _ _ hrh,
+    sched.is_cur_domain_expired.guard (st := st) s, sched.domain_time.guard s hdt, obj.Tcb.affinity.guard t s haf,
+    aff_ok, node_get_ok s _ layout.node.TIMER_MIN, node_get_ok s _ layout.node.RELEASE_HEAD]
+  simp only [bind_ok, is_null_ok, ha, ↓reduceIte]
+  by_cases h0 : L.mem s (tmA (L := L) s) = 0#u64
+  on_goal 1 => simp only [h0, decide_true, ↓reduceIte]
+  on_goal 2 => rw [obj.Tcb.timer_deadline.guard _ s (htd h0)]
+  all_goals
     by_cases h1 : L.mem s (rhA (L := L) s) = 0#u64
     · simp only [h1, decide_true, ↓reduceIte]
     · obtain ⟨hs1, hs2⟩ := hrs h1

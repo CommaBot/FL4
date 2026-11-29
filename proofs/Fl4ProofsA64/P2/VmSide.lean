@@ -2,6 +2,7 @@
 # P2 (AArch64): the VM-fault local path's side conditions, `PathSide` (#110, Part A step 4)
 
 * `rdHead_agr`, **`VmRd.alt`**: `VmRd`'s words move to a state equal on them (and grow with the set);
+  **`vm_rdAlt`**: `VmRd` for the entry's read set at an alternative's post-`update_timestamp` state;
 * **`vm_read_aligned`**: `PathSide.read_aligned` — from an alternative of an entry state, the run reads only
   aligned words. A declining entry: the alternative declines too (`vm_dec_alt`), and `vm_local_dec_gs` runs
   it on `guard st Aligned True` (`VmRd` moved to the alternative's post-`update_timestamp` state; every
@@ -81,6 +82,23 @@ theorem VmRd.alt {R R' : U64 → Prop} {X X' : S} (D : VmRd (st := st) R T X) (G
         exact ⟨hRR _ h1, rdHead_agr G hRR h2⟩
       suf := by rw [ecsc]; exact rdHead_agr G hRR D.suf }
 
+/-- **`VmRd` at an alternative's post-`update_timestamp` state**, for the entry state's read set (`vm_rdOf` at the
+entry, moved by `agr_ut`). -/
+theorem vm_rdAlt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s s' : S}
+    (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) (G : Agr st (VmRS (st := st) K Locks s) s s')
+    {a a1 : A} {X1 : S} (eu : sched.update_timestamp st ar s' a = ok (X1, a1)) :
+    VmRd (st := st) (VmRS (st := st) K Locks s) T X1 := by
+  have hRa : ∀ b, VmRS (st := st) K Locks s b → Aligned b := fun _ hb => hb.1
+  have hN' : NodePlaced st T s' (L.cpu s') := by rw [G.cpu]; exact np_of_ksb P.np G.ksb
+  obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
+  have eu0 := update_timestamp_ok ar P.np hn
+  rw [update_timestamp_ok ar hN' hn] at eu
+  have ex : X1 = utW (L := L) s' n := (Prod.mk.inj (ok_inj_ff eu)).1.symm
+  subst ex
+  have G1 := agr_ut hmk hRa G (P.rdNode _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]))
+    (P.rdNode _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])) n
+  exact (vm_rdOf hA P eu0).alt G1 (fun b hb => hb)
+
 /-- **`PathSide.read_aligned`** for the VM-fault local path. -/
 theorem vm_read_aligned (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)
     (m0 : U64 → U64) (addr code : U64)
@@ -111,16 +129,9 @@ theorem vm_read_aligned (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : Regi
     refine vm_local_dec_gs (R := fun b => Aligned b) (W := fun _ => True) (T := T)
       (nodeAt_aligned hN' (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])) trivial
       (nodeAt_aligned hN' (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])) trivial
-      (fun X1 a1 eu => ?_) (fun d hd => ⟨field_aligned (P.lay.tcbA d (P.hT d hd)) (by simp) (by simp),
+      (fun X1 a1 eu => (vm_rdAlt hmk hA P G eu).alt ⟨rfl, rfl, rfl, fun _ _ => rfl⟩ (fun b hb => hb.1))
+      (fun d hd => ⟨field_aligned (P.lay.tcbA d (P.hT d hd)) (by simp) (by simp),
         field_aligned (P.lay.tcbA d (P.hT d hd)) (by simp) (by simp)⟩) h' hna
-    obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
-    have eu0 := update_timestamp_ok ar P.np hn
-    rw [update_timestamp_ok ar hN' hn] at eu
-    have ex : X1 = utW (L := L) s' n := (Prod.mk.inj (ok_inj_ff eu)).1.symm
-    subst ex
-    have G1 := agr_ut hmk hRa G (P.rdNode _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]))
-      (P.rdNode _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])) n
-    exact (vm_rdOf hA P eu0).alt G1 (fun b hb => hb.1)
 
 /-- **`PathSide` for the AArch64 VM-fault local path.** -/
 theorem vm_pathSide (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)

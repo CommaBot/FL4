@@ -7,9 +7,11 @@ lemmas of `P2/AccessLeaf.lean` / `P2/AccessSched.lean`:
 * `tr_bind_same`, `tr_ite`: moving a run to another store along a bind / an `if`;
 * `faultTailG_fst`: the fast path's tail, when it returns, accepts; **`fault_fst_of_checks`**: a fast path
   whose checks (`FaultChecks`) hold accepts;
-* **`vm_fault_dec_gs`**, **`vm_local_dec_gs`**: a declined run on `st` runs the same on any store answering
+* **`vm_fault_dec_gs'`**, **`vm_local_dec_gs'`**: a declined run on `st` runs the same on any store answering
   as `st` on `R` (`GRd`) and writing as `st` on `W` (`GWr`), `R` holding the words `VmRd` names after
-  `update_timestamp` and every handler's `REPLY_OBJ` / `IN_QUEUES`, `W` the two timestamp words; `VmRd.triv`;
+  `update_timestamp` and the queue head's `REPLY_OBJ` / `IN_QUEUES` (`HeadRd`), `W` the two timestamp words;
+  `vm_fault_dec_gs` / `vm_local_dec_gs`: the same with every handler's two words in `R` (`HeadRd.of_all`);
+  `VmRd.triv`;
 * `vm_local_inv`: what a run of the body did up to `fastpath_vm.vm_fault`;
 * **`vm_checks_back`**: checks passing at a state `Agr` on `R` with `X` pass at `X` (`VmRd R T X`); the racy
   `REPLY_OBJ` read is covered since an accepted `schedulable_here` checked the handler is homed here, and
@@ -151,10 +153,21 @@ theorem fault_fst_of_checks {X : S} {a : A} {t : obj.Tcb} {f : error.Fault} {ty 
 section walk
 variable {R W : U64 → Prop} {gS : machine.Store S} [GRd gS st R] [GWr gS st W]
 
-/-- **A declined fast path runs the same on `gS`** (`R` holding `VmRd`'s words and the handlers'
-`REPLY_OBJ` / `IN_QUEUES`). -/
-theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
-    (D : VmRd (st := st) R T X) (hfor : ∀ d ∈ T, R (replyA d) ∧ R (inqA d))
+/-- The words of the head of the handler endpoint's receive queue the fast path reads at `X`: its `REPLY_OBJ`,
+and its `IN_QUEUES` (`schedulable_here`). -/
+def HeadRd (R : U64 → Prop) (X : S) : Prop :=
+  ∀ sl ptr badge x y g gr, obj.Tcb.slot (L.curW X) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
+    obj.Slot.cap st sl X = ok (capability.Cap.Endpoint ptr badge x y g gr) → L.epState X ptr = obj.EP_RECV →
+    R (replyA (L.mem X (epHeadA ptr))) ∧ R (inqA (L.mem X (epHeadA ptr)))
+
+theorem HeadRd.of_all {R' : U64 → Prop} {X : S} (D : VmRd (st := st) R' T X)
+    (hfor : ∀ d ∈ T, R' (replyA d) ∧ R' (inqA d)) : HeadRd (st := st) R' X :=
+  fun sl ptr badge x y g gr hsl hcap hst => hfor _ ((D.ep sl ptr badge x y g gr hsl hcap).2.2 hst)
+
+/-- **A declined fast path runs the same on `gS`** (`R` holding `VmRd`'s words and the queue head's
+`REPLY_OBJ` / `IN_QUEUES`, `HeadRd`). -/
+theorem vm_fault_dec_gs' {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
+    (D : VmRd (st := st) R T X) (hH : HeadRd (st := st) R X)
     (h : fastpath_vm.vm_fault st ar X a (L.curW X) f = ok r) (hn : r.1 ≠ true) :
     fastpath_vm.vm_fault gS ar X a (L.curW X) f = ok r := by
   have nd := D.nd
@@ -181,10 +194,10 @@ theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
         rw [← e1]; exact ok_inj_ff ((eq_of_spec_fd (obj.Ep.state.spec X ptr)).symm.trans ei1)
       rw [obj.Ep.head.guard (gS := gS) ptr X hh]
       refine tr_bind_same (fun d ed => ?_)
-      have hdT : d ∈ T := by
-        have e2 : d = L.mem X (epHeadA ptr) := ok_inj_ff (ed.symm.trans (ep_head_ok X ptr))
-        rw [e2]; exact hd hst
-      rw [obj.Tcb.reply_obj.guard (gS := gS) d X (hfor d hdT).1]
+      have e2 : d = L.mem X (epHeadA ptr) := ok_inj_ff (ed.symm.trans (ep_head_ok X ptr))
+      have hdT : d ∈ T := by rw [e2]; exact hd hst
+      have hfd : R (replyA d) ∧ R (inqA d) := by rw [e2]; exact hH sl ptr badge x y g gr hsl hc hst
+      rw [obj.Tcb.reply_obj.guard (gS := gS) d X hfd.1]
       refine tr_bind_same (fun i3 _ => ?_)
       refine tr_ite (fun _ h' => h') (fun _ => ?_)
       rw [fastpath.schedulable_here.guard (gS := gS) X d
@@ -195,7 +208,7 @@ theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
         (D.ks _ (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN]))
         (D.gate d hdT 3520#u64 (by simp) (by simp) (by simp) (by simp [GateField]))
         (D.gate d hdT 3432#u64 (by simp) (by simp) (by simp) (by simp [GateField]))
-        (D.gate d hdT 3464#u64 (by simp) (by simp) (by simp) (by simp [GateField])) (hfor d hdT).2]
+        (D.gate d hdT 3464#u64 (by simp) (by simp) (by simp) (by simp [GateField])) hfd.2]
       refine tr_bind_same (fun b _ => ?_)
       refine tr_ite (fun _ => ?_) (fun _ h' => h')
       rw [vcpu.bound.guard (gS := gS) X d (D.gate d hdT 3664#u64 (by simp) (by simp) (by simp) (by simp [GateField]))]
@@ -211,13 +224,20 @@ theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
       exact tr_ite (fun _ hk => absurd (faultTailG_fst hk) hn) (fun _ h' => h')
   all_goals exact fun h' => h'
 
-/-- **A declined VM-fault local path runs the same on `gS`**: the timestamp words, then `VmRd` after
-`update_timestamp`. -/
-theorem vm_local_dec_gs {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
+/-- `vm_fault_dec_gs'` with every handler's `REPLY_OBJ` / `IN_QUEUES` in `R`. -/
+theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
+    (D : VmRd (st := st) R T X) (hfor : ∀ d ∈ T, R (replyA d) ∧ R (inqA d))
+    (h : fastpath_vm.vm_fault st ar X a (L.curW X) f = ok r) (hn : r.1 ≠ true) :
+    fastpath_vm.vm_fault gS ar X a (L.curW X) f = ok r :=
+  vm_fault_dec_gs' D (HeadRd.of_all D hfor) h hn
+
+/-- **A declined VM-fault local path runs the same on `gS`**: the timestamp words, then `VmRd` and `HeadRd`
+after `update_timestamp`. -/
+theorem vm_local_dec_gs' {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
     (hct : R (ctA (L := L) X)) (hwct : W (ctA (L := L) X)) (hcn : R (cnA (L := L) X))
     (hwcn : W (cnA (L := L) X))
     (hmid : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → VmRd (st := st) R T X1)
-    (hfor : ∀ d ∈ T, R (replyA d) ∧ R (inqA d))
+    (hH : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → HeadRd (st := st) R X1)
     (h : syscall.handle_vm_fault_local st ar X a addr code = ok r) (hn : r.1 ≠ true) :
     syscall.handle_vm_fault_local gS ar X a addr code = ok r := by
   unfold syscall.handle_vm_fault_local at h ⊢
@@ -227,6 +247,7 @@ theorem vm_local_dec_gs {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
   refine tr_bind_same (fun y eu => ?_)
   obtain ⟨X1, a1⟩ := y
   have D := hmid X1 a1 eu
+  have hH1 := hH X1 a1 eu
   try simp only [uncurry_apply_pair]
   rw [sched.cur_sc.guard (gS := gS) X1 (D.nd _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC]))]
   refine tr_bind_same (fun csc ecsc => ?_)
@@ -244,7 +265,17 @@ theorem vm_local_dec_gs {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
   refine tr_bind_same (fun _ _ => ?_)
   refine tr_bind_same (fun _ _ => ?_)
   refine tr_bind_same (fun _ _ => ?_)
-  exact fun h' => vm_fault_dec_gs D hfor h' hn
+  exact fun h' => vm_fault_dec_gs' D hH1 h' hn
+
+/-- `vm_local_dec_gs'` with every handler's `REPLY_OBJ` / `IN_QUEUES` in `R`. -/
+theorem vm_local_dec_gs {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
+    (hct : R (ctA (L := L) X)) (hwct : W (ctA (L := L) X)) (hcn : R (cnA (L := L) X))
+    (hwcn : W (cnA (L := L) X))
+    (hmid : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → VmRd (st := st) R T X1)
+    (hfor : ∀ d ∈ T, R (replyA d) ∧ R (inqA d))
+    (h : syscall.handle_vm_fault_local st ar X a addr code = ok r) (hn : r.1 ≠ true) :
+    syscall.handle_vm_fault_local gS ar X a addr code = ok r :=
+  vm_local_dec_gs' hct hwct hcn hwcn hmid (fun X1 a1 eu => HeadRd.of_all (hmid X1 a1 eu) hfor) h hn
 
 end walk
 
