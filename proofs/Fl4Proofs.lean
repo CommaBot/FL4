@@ -2753,6 +2753,7 @@ import Fl4Proofs.P3.RetVmReset
 import Fl4Proofs.P3.RetVmDrop
 import Fl4Proofs.P3.RetVmResetQ
 import Fl4Proofs.P3.RetVmRst
+import Fl4Proofs.P3.RetVmUtDec
 import Fl4Proofs.P3.UtVcpuSpec
 import Fl4Proofs.P3.RetVm14
 import Fl4Proofs.P3.UtVcpuRet

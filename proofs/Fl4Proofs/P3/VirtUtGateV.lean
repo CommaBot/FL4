@@ -45,8 +45,9 @@ theorem fl4DecodeUntypedInvocationV_open {slbl : Fl4Spec.Data} {args : List Fl4S
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 
-/-- **FL4's `untyped::decode` against the gated spec decoder, both gate outcomes** (module docstring). -/
-theorem untyped_decode_refinesV [Fl4Proofs.P1.PlainStore st] {A : Type} (arI : machine.Arch A) (hA : P0.ArchTotal arI)
+/-- **`untyped_decode_refinesV` with the gate's answer passed to the continuation** (mmuAD gen 42b37, through
+P3/VirtUtDecV's `untyped_decode_refines_withVG`; `untyped_decode_refinesV` its corollary). -/
+theorem untyped_decode_refinesVG [Fl4Proofs.P1.PlainStore st] {A : Type} (arI : machine.Arch A) (hA : P0.ArchTotal arI)
     (th : TypedHeap) (s : S) (ar : A)
     (hag : ∀ r, arI.virtualization ar = ok r → r.val = Fl4Spec.virtKind.code)
     (σ : Fl4Spec.State Unit) (G : MdbGhost)
@@ -65,6 +66,7 @@ theorem untyped_decode_refinesV [Fl4Proofs.P1.PlainStore st] {A : Type} (arI : m
     (Q : Fl4Spec.UntypedInvocation → core.result.Result Unit error.Exc × S × A → Prop)
     (hQ : ∀ (nt us dest off win : U64) (t : Fl4Spec.ApiObjectType) (r : Nat) (reset : Bool) (fiv : U64),
       args.head? = some nt → RetCtx (L := L) th s σ sl sb fi dev nt us dest off win t r reset fiv →
+      (14 ≤ nt.val → nt.val < 19 → ∃ v, arI.virtualization ar = ok v ∧ v ≠ 0#u64) →
       (do
         let s2 ← sched.set_thread_state st s ct sched.TS_RESTART
         untyped.retype st arI s2 ar slot reset ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win
@@ -101,8 +103,9 @@ theorem untyped_decode_refinesV [Fl4Proofs.P1.PlainStore st] {A : Type} (arI : m
       (show (0 : Nat) = (0#u64 : U64).val from rfl)
   · -- gate open
     rw [fl4DecodeUntypedInvocationV_open hg]
-    refine untyped_decode_refines_fl4V arI th s ar σ G hR hV hP hM hC hI lbl slbl hlbl length buf ct hct args hlen
-      hargs slot sl hsl hAs p sb fi dev hcap extra x0 hx0 excaps hex ?_ hfan Q hQ
+    refine untyped_decode_refines_withVG Fl4Spec.fl4ObjBitsApi arI th s ar σ G hR hV hP hM hC hI lbl slbl hlbl length
+      buf ct hct args hlen hargs (fun _ _ _ ht n => (objTypeOf_fl4 ht n).2.1) slot sl hsl hAs p sb fi dev hcap extra x0
+      hx0 excaps hex ?_ hfan Q hQ
     intro hl h6 hx0n x hx hlo hhi
     refine ⟨v, hv, fun hv0 => hg ⟨hlbl.2 hl, by simpa using h6, ?_, ?_, ?_⟩⟩
     · rcases hex with ⟨h, -⟩ | ⟨-, -, -, -, -, -, -, -, rfl⟩
@@ -121,6 +124,39 @@ theorem untyped_decode_refinesV [Fl4Proofs.P1.PlainStore st] {A : Type} (arI : m
       revert h0
       generalize Fl4Spec.virtKind = k
       cases k <;> intro h0 <;> first | rfl | (simp [Fl4Spec.VirtKind.code] at h0)
+
+/-- **FL4's `untyped::decode` against the gated spec decoder, both gate outcomes** (module docstring). -/
+theorem untyped_decode_refinesV [Fl4Proofs.P1.PlainStore st] {A : Type} (arI : machine.Arch A) (hA : P0.ArchTotal arI)
+    (th : TypedHeap) (s : S) (ar : A)
+    (hag : ∀ r, arI.virtualization ar = ok r → r.val = Fl4Spec.virtKind.code)
+    (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
+    (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G) (hI : MdbInv (L.mem s) G)
+    (lbl : U64) (slbl : Fl4Spec.Data)
+    (hlbl : Fl4Spec.genInvocationType slbl = .untypedRetype ↔ lbl = fl4_abi.label.UntypedRetype)
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (slot : obj.Slot) (sl : Fl4Spec.CslotPtr) (hsl : slot = cslotAddr sl) (hAs : AbsSlot th sl)
+    (p sb fi : U64) (dev : Bool) (hcap : capAt (L.mem s) slot = ok (.Untyped p sb fi dev))
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (excaps : List Fl4Spec.Cap) (hex : ExtraRel th (L.mem s) x0 excaps)
+    (hfan : Fl4Spec.retypeFanOutLimit = 256#64)
+    (Q : Fl4Spec.UntypedInvocation → core.result.Result Unit error.Exc × S × A → Prop)
+    (hQ : ∀ (nt us dest off win : U64) (t : Fl4Spec.ApiObjectType) (r : Nat) (reset : Bool) (fiv : U64),
+      args.head? = some nt → RetCtx (L := L) th s σ sl sb fi dev nt us dest off win t r reset fiv →
+      (do
+        let s2 ← sched.set_thread_state st s ct sched.TS_RESTART
+        untyped.retype st arI s2 ar slot reset ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win
+          dev) ⦃ res =>
+        Q (.retype sl reset p.bv (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val
+          (windowSlots dest r off.val win.val) dev) res ⦄) :
+    untyped.decode st arI s ar lbl length slot (.Untyped p sb fi dev) buf extra ⦃ res =>
+      UPost σ (Fl4Spec.fl4DecodeUntypedInvocationV slbl (args.map UScalar.bv) sl (absCap (.Untyped p sb fi dev)) excaps)
+        s ar Q res ⦄ :=
+  untyped_decode_refinesVG arI hA th s ar hag σ G hR hV hP hM hC hI lbl slbl hlbl length buf ct hct args hlen hargs slot
+    sl hsl hAs p sb fi dev hcap extra x0 hx0 excaps hex hfan Q
+    fun nt us dest off win t r reset fiv h1 h2 _ => hQ nt us dest off win t r reset fiv h1 h2
 end
 
 end
