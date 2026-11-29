@@ -8,10 +8,14 @@ The two extractions cannot share a Lean environment (they define the same root-l
 
 Rules (deterministic, applied in order to every module):
   * the renaming `fl4_core` -> `fl4_core_a64`, `Fl4Core.` -> `Fl4CoreA64.`, `Fl4Proofs.` -> `Fl4ProofsA64.`
-    (imports, namespaces, opens) — `Fl4P2Base.*` is shared and left alone;
+    (imports, namespaces, opens) — `Fl4P2Base.*` and its namespace `Fl4Proofs.P2.Serial` are shared and
+    left alone;
   * per-module rules in MODULES below: `imports` (an x86_64 import replaced by its AArch64 counterpart, or
     dropped with None), `subs` (a numeral that differs on AArch64; each replaced line is marked `-- a64:`),
-    `text` (literal replacements, for an A64 delta that is not a numeral).
+    `text` (literal replacements, for an A64 delta that is not a numeral), `drop` (declarations left out of
+    the A64 copy because their extracted bodies differ there: each named declaration's paragraph — the
+    blank-line-separated block holding its header, with its docstring — is replaced by one
+    `-- a64: dropped <name>` line; the block must declare that name only).
 Each output starts with the stamp line `-- GENERATED from Fl4Proofs/P2/<Mod>.lean by port_p2_a64.py`.
 Generated outputs are not hand-edited; they are excluded from the hand-written duplicate scan.
 
@@ -32,10 +36,52 @@ MODULES = {
     # Refill / SC callees and `switch_sched_context` (A64 bodies byte-identical to x86_64's).
     'AccessRefill': {},
     'AccessSwitch': {},
+    # The tail of `switch_to` (`timer.earliest`, `set_next_interrupt`, `activate_thread`: bodies identical).
+    # x86_64 `AccessIo`'s `NodeSt` / `set_thread_state.guardV` and the TCB word helpers are in A64 `AccessVcpu`.
+    'AccessTail': {'imports': {'Fl4Proofs.P2.AccessIo': 'Fl4ProofsA64.P2.AccessVcpu'}},
+    # Reply objects (`Reply.*`, `reply_unlink`, `reply_remove`, `clear_fault`: bodies identical). The
+    # UnknownSyscall reply copy differs on AArch64 (`SYSCALL_MESSAGE`, `msg_register`, loop bodies) and is left out.
+    'AccessReply': {
+        'imports': {'Fl4Proofs.P2.AccessFault': 'Fl4ProofsA64.P2.AccessTail'},
+        'drop': ['faults.copy_mrs_fault_reply_loop0.guard', 'faults.copy_mrs_fault_reply_loop1.guard',
+                 'RdBuf', 'faults.copy_mrs_fault_reply.guard', 'faults.handle_fault_reply.guardU'],
+        'text': [('Generic over the Arch instance. No premises.',
+                  'Generic over the Arch instance. No premises.\n\n'
+                  'AArch64 copy: the `copy_mrs_fault_reply` / `handle_fault_reply` lemmas are left out (their\n'
+                  'AArch64 bodies differ: `SYSCALL_MESSAGE`, `msg_register`, the loop bodies).')],
+    },
+    # `RegionOK` / `UserOK` from P1's placement (AArch64 `ks::NODES` = 223488).
+    'OwnLayout': {'subs': [('13568', '223488')]},
+    # `StepOK` by kind of write (TCB offsets are the same on AArch64).
+    'MoveOwn': {},
 }
 
 
+HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
+                 r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
+
+
+def drop_decls(text, names):
+    paras = re.split(r'(\n\s*\n)', text)
+    left = set(names)
+    out = []
+    for p in paras:
+        decl = HDR.findall(p)
+        hit = [n for n in decl if n in left]
+        if hit:
+            if len(decl) != 1:
+                raise SystemExit('port_p2_a64: drop block declares %r, not only %r' % (decl, hit))
+            left.discard(hit[0])
+            p = '-- a64: dropped %s (AArch64 body differs)' % hit[0]
+        out.append(p)
+    if left:
+        raise SystemExit('port_p2_a64: drop target not found: %r' % sorted(left))
+    return ''.join(out)
+
+
 def port_text(text, rules):
+    if rules.get('drop'):
+        text = drop_decls(text, rules['drop'])
     imports = rules.get('imports', {})
     subs = rules.get('subs', [])
     out = []
@@ -47,7 +93,7 @@ def port_text(text, rules):
             new = imports[m.group(1)]
             if new is None:
                 continue
-            line = 'import %s  -- a64: %s\n' % (new, m.group(1))
+            line = 'import %s  -- a64: x86_64 %s\n' % (new, m.group(1).replace('Fl4Proofs.', '', 1))
             out.append(line)
             continue
         if pat and not m:
@@ -64,7 +110,8 @@ def port_text(text, rules):
         t = t.replace(old, new)
     t = re.sub(r'\bfl4_core\b(?!_a64)', 'fl4_core_a64', t)
     t = re.sub(r'\bFl4Core\.', 'Fl4CoreA64.', t)
-    t = re.sub(r'\bFl4Proofs\.', 'Fl4ProofsA64.', t)
+    # `Fl4Proofs.P2.Serial` is the shared core-free model's namespace (`Fl4P2Base`): left alone.
+    t = re.sub(r'\bFl4Proofs\.(?!P2\.Serial\b)', 'Fl4ProofsA64.', t)
     return t
 
 

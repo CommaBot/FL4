@@ -4,6 +4,8 @@
 Generic over any `GRd gS st R` / `GWr gS st W` (as `P2/AccessSched.lean`), for the A64 local paths whose
 tail runs `syscall.finish` (`vcpu.check` of the thread chosen) or sets a thread state.
 
+* TCB word helpers `set_reg_ok'`, `tcb_wr_other`, `reg_wr_sc`, `st_wr_sc` (x86_64 has them in `P2/AccessIo.lean`,
+  which is not generated for AArch64; the generated `P2/AccessTail.lean` imports this module in its place);
 * `sched.is_runnable.guard`, `sporadic.sc_active.guard`, `sched.is_schedulable.guard`;
 * `NodeSt R W s`: the node's `CUR_THREAD` (read) and `SCHED_ACTION` (read and written), the words
   `schedule_tcb` touches besides the thread's; `sched.schedule_tcb.guard`, `sched.set_thread_state.guardV`
@@ -27,6 +29,34 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P0.Consts
 section
 variable {S : Type} {st : machine.Store S} {R W : U64 → Prop} {gS : machine.Store S} [GRd gS st R] [GWr gS st W]
 variable [L : LawfulStore st]
+
+/-! ## TCB word helpers (x86_64 has them in `P2/AccessIo.lean`; the generated `P2/AccessTail.lean` uses them) -/
+
+theorem set_reg_ok' (s : S) (t r v : U64) : obj.Tcb.set_reg st t s r v = ok (L.wr s (regA t r) v) := by
+  unfold obj.Tcb.set_reg regA; simp only [lift, bind_ok, L.write_eq]
+
+/-- Two different words of one TCB. -/
+theorem tcb_wr_other {s : S} {t K1 K2 v : U64} (hT : TcbAddr t) (h1 : K1.val < 4096) (h18 : K1.val % 8 = 0)
+    (h2 : K2.val < 4096) (h28 : K2.val % 8 = 0) (hne : K1.val ≠ K2.val) :
+    L.mem (L.wr s (core.num.U64.wrapping_add t K1) v) (core.num.U64.wrapping_add t K2) =
+      L.mem s (core.num.U64.wrapping_add t K2) := by
+  refine mem_wr_ne' (field_aligned hT h1 h18) (field_aligned hT h2 h28) (fun e => hne ?_)
+  have := congrArg UScalar.val e
+  rw [tcb_wadd_val hT h1, tcb_wadd_val hT h2] at this
+  omega
+
+/-- A register write keeps the SC word. -/
+theorem reg_wr_sc {s : S} {t r v : U64} (hT : TcbAddr t) (hr : r.val < 384) :
+    L.mem (L.wr s (regA t r) v) (scA t) = L.mem s (scA t) := by
+  obtain ⟨K, hK, e⟩ := regA_eq hT hr
+  rw [e]; unfold scA
+  exact tcb_wr_other hT (by omega) (by omega) (by simp) (by simp) (by simp; omega)
+
+/-- A state write keeps the SC word. -/
+theorem st_wr_sc {s : S} {t v : U64} (hT : TcbAddr t) : L.mem (L.wr s (stA t) v) (scA t) = L.mem s (scA t) := by
+  unfold stA scA
+  exact tcb_wr_other hT (by simp [layout.tcb.STATE]) (by simp [layout.tcb.STATE]) (by simp) (by simp)
+    (by simp [layout.tcb.STATE])
 
 theorem sched.is_runnable.guard (s : S) (t : obj.Tcb) (h : R (stA t)) :
     sched.is_runnable gS s t = sched.is_runnable st s t := by
