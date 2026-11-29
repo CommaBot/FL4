@@ -4436,3 +4436,4 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.rp_even
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.sndD
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.snd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_tail.snd

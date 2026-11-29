@@ -3,3 +3,4 @@ Fl4ProofsA64.P1.W7.R.ST.K8.schedcontext.donate.kwI8
 Fl4ProofsA64.P1.W7.R.ST.rp_even
 Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.sndD
 Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.snd
+Fl4ProofsA64.P1.W7.R.ST.endpoint.send_tail.snd

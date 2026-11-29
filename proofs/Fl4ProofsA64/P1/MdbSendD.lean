@@ -19,8 +19,11 @@ ruling item 1, option (a) of handoff §126), on MdbSendL's `SndT`.
   through `DonK`. A tail step over `{r, caller, callee, i}` and the debug-list members.
 * **`ipc.reply_push.snd`**: every arm (`sndN` when no SC is donated, `sndD` otherwise), with QueueIpc's
   `reply_push.ipc` (`BlkOK` after, the other threads' `STATE` words kept, the callee's `SC` word kept or the caller's).
+* **`endpoint.send_tail.snd`**: the receiver `RUNNING`, `unblock_sporadic`, `possible_switch_to` (QueueIpc's
+  `send_tail` on `SndT`), reaching `BlkOK`.
 
-The non-call donation of `send_ipc` (`can_donate`, the receiver without SC) is not here (handoff §127).
+Not here (handoff §127): the non-call donation of `send_ipc` (`can_donate`, the receiver without SC; needs an `X`
+form of MdbLiveR's `donate.don`), the close and the receive-branch top (the transfer's frame beyond `LvF`).
 
 Named premises: none. Case facts: none new.
 -/
@@ -442,6 +445,38 @@ theorem ipc.reply_push.snd (hA : P0.ArchTotal ar) {Xq : Set U64} {s : S} (a : A)
     rintro ⟨s', a'⟩ hh
     simp only [WP.uncurry'_pair] at hh ⊢
     exact ⟨hh.1, hh.2⟩
+
+set_option maxHeartbeats 2000000 in
+/-- **The end of `send_ipc`'s receive branch** (QueueIpc's `send_tail` on `SndT`): the receiver `RUNNING`
+(`sched.set_thread_state.snd`, QueueIpc's `sts_all` for the queue invariant, the receiver leaving the exclusion),
+`unblock_sporadic`, `possible_switch_to` — a tail step over any `E` holding the receiver, reaching `BlkOK`. -/
+theorem endpoint.send_tail.snd {E : U64 → Prop} {X : Set U64} {s4 : S} (a1 : A) (hd : U64) (h4 : BX X, s4)
+    (VR : ValidReplies st H s4) (Y : SymL st H Cs s4) (hdT : hd ∈ H.tcbs) (hE : E hd) (hXc : ExcT X hd)
+    (hx : hd ∈ X ∨ ¬ Blocked (L.mem s4 (stA hd))) (hnr : ∀ r ∈ H.replies, L.mem s4 (rTcbA r) ≠ hd)
+    (hbr : L.mem s4 (stA hd) ≠ sched.TS_BLOCKED_ON_REPLY)
+    (hdA : L.mem s4 (scA hd) ≠ 0#u64 → L.mem s4 (scA hd) ∈ Ac) :
+    (do
+      let s5 ← sched.set_thread_state st s4 hd sched.TS_RUNNING
+      let s6 ← endpoint.unblock_sporadic st s5 hd
+      let s7 ← sched.possible_switch_to st s6 hd
+      ok (s7, a1)) ⦃ s' _ => SndT st H Cs E s4 s' ∧ (BK s') ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h4
+  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.snd hd _ h4 VR Y hdT hbr)
+    (sts_all s4 hd _ Q R q hB hX hS hSg hdT not_blocked_running running_ne hx hnr
+      ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running, fun _ => runnable_running⟩)) fun s5 hh => ?_
+  obtain ⟨⟨T5, -⟩, h5, hB5, hX5, hS5, hSg5, e5, k5⟩ := hh
+  have h5' := h5.congrX (excT_congr hXc)
+  have b5 : BK s5 := ⟨⟨Q, R, h5'⟩, hB5, hX5, hS5, hSg5⟩
+  refine WP.spec_bind (WP.spec_and (endpoint.unblock_sporadic.snd (E := E) (Xq := ∅) hd b5 T5.vr T5.sym hdT)
+    (endpoint.unblock_sporadic.all s5 hd h5' hB5 hX5 hS5 hSg5 hdT)) fun s6 hh => ?_
+  obtain ⟨⟨T6, b6⟩, -, -, -, -, -, -, -, -, f6, -⟩ := hh
+  have e6 : L.mem s6 (stA hd) = sched.TS_RUNNING := by
+    rw [stA_eq, f6 hd hdT _ (by simp) (by simp), ← stA_eq]; exact e5
+  have sc6 : L.mem s6 (scA hd) = L.mem s4 (scA hd) := by
+    rw [scA_eq, f6 hd hdT _ (by simp) (by simp), ← scA_eq]; exact k5.scf hdT
+  refine WP.spec_bind (sched.possible_switch_to.snd (E := E) hd b6 T6.vr T6.sym hdT
+    (by rw [e6]; exact runnable_running) (fun h0 => by rw [sc6] at h0 ⊢; exact hdA h0)) fun s7 hh => ?_
+  exact (WP.spec_ok _).2 ⟨SndT.trans (SndT.trans (T5.mono fun q e => by rw [e]; exact hE) T6) hh.1, hh.2⟩
 
 end
 
