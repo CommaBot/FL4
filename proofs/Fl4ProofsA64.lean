@@ -387,3 +387,4 @@ import Fl4ProofsA64.P2.OnceWalk
 import Fl4ProofsA64.P2.OnceIte
 import Fl4ProofsA64.P2.ProgGenStLP
 import Fl4ProofsA64.P2.StOnce
+import Fl4ProofsA64.P2.FootTimerDecl
