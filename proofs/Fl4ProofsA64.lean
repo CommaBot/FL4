@@ -325,3 +325,5 @@ import Fl4ProofsA64.P2.VmDec
 import Fl4ProofsA64.P2.VmSide
 import Fl4ProofsA64.P2.OnceTree
 import Fl4ProofsA64.P2.VmOnce
+import Fl4ProofsA64.P2.AccessVmRoot
+import Fl4ProofsA64.P2.AccessVcpu
