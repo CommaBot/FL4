@@ -127,9 +127,9 @@ theorem dbgw_hw {T Ω Sg Scs Vc Ub : Set U64} {Z : U64 → Nat} {Hh : Heap} {s :
   · exact Or.inr (Or.inl ⟨c, hc, layout.node.DEBUG_TCBS, by rw [debug_val]; omega, s, rfl, rfl⟩)
 
 set_option maxHeartbeats 1000000 in
-/-- (gen 120) `SysL.dfMD` from a `BlkOKX` state (its proof, moved). -/
-theorem SysL.dfMDX {Xq : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
-    {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+/-- (gen 121) `SysL.dfMDX` from the placement alone (`HeapOK`, `OSOK`; its proof, moved): the start state need not
+carry `SysPlace`'s `SlotTy` (`send_ipc`'s tail starts after the transfer's cap insert). -/
+theorem SysL.dfMDO {Xq : Set U64} {p : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
     (hB : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     (hSA : ScApart H.scs H.scBits OS) (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
     (B : SysL st H Cs OS ia ie s) (d : DMD st H Cs p s s') :
@@ -138,13 +138,13 @@ theorem SysL.dfMDX {Xq : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array ob
   obtain ⟨Q, R, q⟩ := h.1
   have hSg := h.2.2.2.2
   have k : OSKeep st OS s s' :=
-    OSKeep.of_kwd7 P.os q hSg.sub hSA (fun _ he => he) (K8.FootD.to7 d.w)
+    OSKeep.of_kwd7 hO q hSg.sub hSA (fun _ he => he) (K8.FootD.to7 d.w)
   obtain ⟨⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
   have u := UBm.keepO k
-  have hoff := HW.off (Vc := ∅) (Ub := ∅) P.heap hV hK q
+  have hoff := HW.off (Vc := ∅) (Ub := ∅) hH hV hK q
     (fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v))
     (fun b hb => absurd hb (Set.notMem_empty b))
-  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO P.os hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
+  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO hO hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
       UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (hw.elim kw8_hw dbgw_hw) y0 hy0 p b i hc) u,
       CoverA.keepO hC k d.w.1⟩, ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
     FrameOK.keepO hfr k, CoverZ.keepO hcz k d.w.1, UtRV.keepO hur k⟩
@@ -158,6 +158,16 @@ theorem SysL.dfMDX {Xq : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array ob
     obtain ⟨x, hx, hn⟩ := hp k' hq
     exact Or.inr ⟨x, hx, by rw [k.capA hx]; exact hn⟩
   · exact Or.inl ⟨hq, d.lv q e hl⟩
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 120) `SysL.dfMD` from a `BlkOKX` state (its proof, moved). -/
+theorem SysL.dfMDX {Xq : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
+    {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+    (hB : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
+    (hSA : ScApart H.scs H.scBits OS) (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (B : SysL st H Cs OS ia ie s) (d : DMD st H Cs p s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfMDO P.heap P.os hB hSA hp B d
 
 set_option maxHeartbeats 1000000 in
 /-- **A `DMD p` step keeps `SysL ∧ SymL`** (gen 116; `SysL.dfM` over `K8.FootD`, `SysL.dfM` its corollary). -/

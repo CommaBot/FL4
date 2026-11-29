@@ -334,6 +334,7 @@ import Fl4ProofsA64.P1.MdbSigL
 import Fl4ProofsA64.P1.MdbIrqH
 import Fl4ProofsA64.P1.MdbAsidA
 import Fl4ProofsA64.P1.MdbXferL
+import Fl4ProofsA64.P1.MdbSendL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4408,3 +4409,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.do_ipc_transfer.xjX
 #print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.toX
 #print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.toJ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.epS_monoX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.ofKX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.ep_dequeue.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_unlink.snd
