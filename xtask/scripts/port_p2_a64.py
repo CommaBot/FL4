@@ -1119,6 +1119,21 @@ MODULES['AccessFastRR@AccessFastRRU'] = {
               "    rw [vcpu.bound.guard X0 u K.uVc, hv15]; simp only [bind_ok]; rw [if_neg hv15']\n"
               "    rw [obj.Tcb.bound_ntfn.guard t X0 K.tBn]\n")],
 }
+# The fault message's register / buffer copies (x86_64 `P2/AccessFault.lean`; `copy_mrs_fault`, `set_mr`, `buf_set`
+# have the same AArch64 bodies) as `P2/AccessFaultU.lean`, for the trap arm. Left out: `Regs` / `BufW` (A64
+# `P2/AccessReplyU.lean`'s), `set_fault.guardU` (A64 `P2/AccessFault.lean`'s `set_fault.guard`), the
+# `SYSCALL_MESSAGE` facts (12 registers on AArch64, `P2/AccessReplyU.lean`) and `set_mrs_fault.guardU` (AArch64's
+# UnknownSyscall message ends with `trap_extra_mrs`: hand-written `P2/AccessTrapMrs.lean`).
+MODULES['AccessFault@AccessFaultU'] = {
+    'imports': {'Fl4Proofs.P2.AccessTail': 'Fl4ProofsA64.P2.AccessReplyU'},
+    'drop': ['Regs', 'BufW', 'faults.set_fault.guardU', 'syscall_message_lt', 'syscall_message_len',
+             'faults.set_mrs_fault.guardU'],
+    'text': [('Generic over the Arch instance. No premises.\n-/',
+              'Generic over the Arch instance. No premises.\n\n'
+              'AArch64 copy (P2-A64S, `P2/AccessFaultU.lean`): the register / buffer copies only; a declaration marked\n'
+              '`-- a64: dropped` is AArch64\'s elsewhere (`P2/AccessReplyU.lean`, `P2/AccessFault.lean`) or differs\n'
+              '(`set_mrs_fault.guardU`: `P2/AccessTrapMrs.lean`; `xtask/scripts/port_p2_a64.py`).\n-/')],
+}
 # --- end P2-A64S ---
 
 if __name__ == '__main__':

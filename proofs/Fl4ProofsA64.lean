@@ -487,3 +487,6 @@ import Fl4ProofsA64.P2.RrLP
 import Fl4ProofsA64.P2.RrOnce
 import Fl4ProofsA64.P2.AccessReplyU
 import Fl4ProofsA64.P2.AccessFastRRU
+import Fl4ProofsA64.P2.AccessFaultU
+import Fl4ProofsA64.P2.AccessTrapMrs
+import Fl4ProofsA64.P2.AccessFaultUs
