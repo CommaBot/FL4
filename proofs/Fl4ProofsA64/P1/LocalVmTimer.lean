@@ -13,7 +13,7 @@ runs no `vcpu::check` before `check_budget` (that call is `#[cfg(not(feature = "
   state, bound notification, guest, `current_vm_ok`, `sched_quiet`; after the timestamp `release_due`,
   `sufficient`, `timer_due` and `fire_ok`) it runs the general entry's own `update_timestamp` (at the
   entry state), `check_budget`, `handle_interrupt` and `finish` (`localvm.finish` is `syscall.finish`'s
-  body, `vmt_finish_eq`), in that order. Unlike x86_64 the general entry re-reads no current thread
+  body, `lvr_finish_eq`), in that order. Unlike x86_64 the general entry re-reads no current thread
   before `check_budget`, so no placement fact is needed (x86_64's `hN`, `hA` are dropped).
 * `vm_timer_local_decline` (x86_64 `vm_timer_local_decline`): a declined run returned the entry state
   or one `update_timestamp`. The arms after the update are written out (x86_64 closes them with
@@ -22,36 +22,20 @@ runs no `vcpu::check` before `check_budget` (that call is `#[cfg(not(feature = "
 * `vm_timer_local_triple` (x86_64 `vm_timer_local_triple`): every postcondition of the general entry
   holds on the local entry's `true` results.
 
-Local one-liners (distinct names, so they meet no copy on another A64 line when merged):
-`vmt_num_domains_false` (x86_64 `P1/FastVm.lean` `num_domains_ne_one_false`), `vmt_false_inj` (the
-`fin` step of x86_64 `vm_timer_local_decline`), `vmt_finish_eq` (x86_64 `P1/LocalVmEnter.lean`
-`localvm_finish_eq`).
+Helpers from line p2a64 (gen 1 had local copies; replaced by these, proofs only):
+`num_domains_ne_one_false` (`P1/FastVmLocal.lean`), `lvr_fin` and `lvr_finish_eq` (`P1/LocalVcpuRun.lean`;
+x86_64 `vm_timer_local_decline`'s `fin` step and `P1/LocalVmEnter.lean` `localvm_finish_eq`).
 
 No named premises.
 -/
-import Fl4ProofsA64.P1.FastFin
+import Fl4ProofsA64.P1.LocalVcpuRun
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
 open fl4_core_a64
 
-/-- One domain (x86_64 `P1/FastVm.lean` `num_domains_ne_one_false`). -/
-theorem vmt_num_domains_false : (layout.NUM_DOMAINS != 1#u64) = false := by
-  simp [layout.NUM_DOMAINS, fl4_abi.config.NUM_DOMAINS]
-
-/-- A `false` exit equal to a `false` exit: the same state and Arch value. -/
-theorem vmt_false_inj {S A : Type _} {x y : S} {u v : A}
-    (e : (ok (false, x, u) : Result (Bool × S × A)) = ok (false, y, v)) : y = x ∧ v = u := by
-  have e := ok_inj_ff e
-  simp only [Prod.mk.injEq, true_and] at e
-  exact ⟨e.1.symm, e.2.symm⟩
-
 section
 variable {S : Type _} {A : Type _} {st : machine.Store S} (ar : machine.Arch A)
-
-/-- `localvm.finish` is `syscall.finish`'s body (x86_64 `localvm_finish_eq`). -/
-theorem vmt_finish_eq (s : S) (a : A) : localvm.finish st ar s a = syscall.finish st ar s a := by
-  unfold localvm.finish syscall.finish; rfl
 
 set_option maxHeartbeats 4000000 in
 /-- **`vm_timer_local_same`: the kernel timer's guest interrupt beside the serial gate, where it ran,
@@ -63,7 +47,7 @@ theorem vm_timer_local_same {s s' : S} {a a' : A} {irq n : U64} {p : localtimer.
   unfold localvm.handle_vm_timer_irq_local at h
   try simp only [lift, bind_ok] at h
   obtain ⟨cpu, -, h⟩ := bind_eq_ok h
-  rw [vmt_num_domains_false] at h
+  rw [num_domains_ne_one_false] at h
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨i, -, h⟩ := bind_eq_ok h
   by_cases c1 : irq > i
@@ -133,7 +117,7 @@ theorem vm_timer_local_same {s s' : S} {a a' : A} {irq n : U64} {p : localtimer.
   rw [eu]; simp only [bind_ok, uncurry_apply_pair]
   rw [ecb]; simp only [bind_ok, uncurry_apply_pair]
   rw [ehi]; simp only [bind_ok, uncurry_apply_pair]
-  rw [← vmt_finish_eq]
+  rw [← lvr_finish_eq]
   exact efin
 
 set_option maxHeartbeats 4000000 in
@@ -145,46 +129,46 @@ theorem vm_timer_local_decline {s s' : S} {a a' : A} {irq n : U64} {p : localtim
   unfold localvm.handle_vm_timer_irq_local at h
   try simp only [lift, bind_ok] at h
   obtain ⟨cpu, -, h⟩ := bind_eq_ok h
-  rw [vmt_num_domains_false] at h
+  rw [num_domains_ne_one_false] at h
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨i, -, h⟩ := bind_eq_ok h
   by_cases c1 : irq > i
-  · rw [if_pos c1] at h; exact Or.inl (vmt_false_inj h)
+  · rw [if_pos c1] at h; exact Or.inl (lvr_fin h)
   rw [if_neg c1] at h
   obtain ⟨i1, -, h⟩ := bind_eq_ok h
   by_cases c2 : (i1 != interrupt.IRQ_TIMER) = true
-  · rw [if_pos c2] at h; exact Or.inl (vmt_false_inj h)
+  · rw [if_pos c2] at h; exact Or.inl (lvr_fin h)
   rw [if_neg c2] at h
   obtain ⟨tip, -, h⟩ := bind_eq_ok h
   obtain ⟨b, -, h⟩ := bind_eq_ok h
   cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (vmt_false_inj h)
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (lvr_fin h)
   simp only [↓reduceIte] at h
   obtain ⟨ct, -, h⟩ := bind_eq_ok h
   obtain ⟨csc, -, h⟩ := bind_eq_ok h
   obtain ⟨i2, -, h⟩ := bind_eq_ok h
   by_cases c3 : (i2 != sched.TS_RUNNING_VM) = true
-  · rw [if_pos c3] at h; exact Or.inl (vmt_false_inj h)
+  · rw [if_pos c3] at h; exact Or.inl (lvr_fin h)
   rw [if_neg c3] at h
   obtain ⟨i3, -, h⟩ := bind_eq_ok h
   by_cases c4 : (i3 != n) = true
-  · rw [if_pos c4] at h; exact Or.inl (vmt_false_inj h)
+  · rw [if_pos c4] at h; exact Or.inl (lvr_fin h)
   rw [if_neg c4] at h
   obtain ⟨b1, -, h⟩ := bind_eq_ok h
   cases b1
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (vmt_false_inj h)
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (lvr_fin h)
   simp only [↓reduceIte] at h
   obtain ⟨b2, -, h⟩ := bind_eq_ok h
   cases b2
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (vmt_false_inj h)
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (lvr_fin h)
   simp only [↓reduceIte] at h
   obtain ⟨b3, -, h⟩ := bind_eq_ok h
   cases b3
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (vmt_false_inj h)
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (lvr_fin h)
   simp only [↓reduceIte] at h
   obtain ⟨b4, -, h⟩ := bind_eq_ok h
   cases b4
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (vmt_false_inj h)
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h; exact Or.inl (lvr_fin h)
   simp only [↓reduceIte] at h
   right
   obtain ⟨⟨s1, a1⟩, eu, h⟩ := bind_eq_ok h
@@ -194,7 +178,7 @@ theorem vm_timer_local_decline {s s' : S} {a a' : A} {irq n : U64} {p : localtim
   cases b5
   swap
   · simp only [↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := vmt_false_inj h
+    obtain ⟨rfl, rfl⟩ := lvr_fin h
     exact eu
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨i4, -, h⟩ := bind_eq_ok h
@@ -203,7 +187,7 @@ theorem vm_timer_local_decline {s s' : S} {a a' : A} {irq n : U64} {p : localtim
   obtain ⟨ok1, -, h⟩ := bind_eq_ok h
   cases ok1
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨rfl, rfl⟩ := vmt_false_inj h
+    obtain ⟨rfl, rfl⟩ := lvr_fin h
     exact eu
   -- the accepted tail returns `true`
   simp only [↓reduceIte] at h
