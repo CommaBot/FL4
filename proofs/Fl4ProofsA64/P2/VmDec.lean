@@ -256,7 +256,8 @@ theorem vm_local_gs_of {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
     (hwcn : W (cnA (L := L) X))
     (hmid : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → VmRd (st := st) R T X1)
     (hH : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → HeadRd (st := st) R X1)
-    (hfin : ∀ X1 a1 f, sched.update_timestamp st ar X a = ok (X1, a1) → ∀ ptr badge d rr,
+    (hfin : ∀ X1 a1 f, sched.update_timestamp st ar X a = ok (X1, a1) →
+      (∃ ins, f = error.Fault.VmFault addr code ins) → ∀ ptr badge d rr,
       FaultChecks st X1 (L.curW X1) ptr badge d rr →
       faultTailG st ar X1 a1 (L.curW X1) f fl4_abi.consts.fault.VMFault ptr badge d rr = ok r →
       faultTailG gS ar X1 a1 (L.curW X1) f fl4_abi.consts.fault.VMFault ptr badge d rr = ok r)
@@ -286,8 +287,10 @@ theorem vm_local_gs_of {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
   subst e2
   refine tr_bind_same (fun _ _ => ?_)
   refine tr_bind_same (fun _ _ => ?_)
-  refine tr_bind_same (fun f _ => ?_)
-  exact fun h' => vm_fault_gs_of D hH1 (hfin X1 a1 f eu) h'
+  refine tr_bind_same (fun f ef => ?_)
+  have hf : ∃ ins, f = error.Fault.VmFault addr code ins := by
+    unfold vspace.vm_fault at ef; exact ⟨_, (ok_inj_ff ef).symm⟩
+  exact fun h' => vm_fault_gs_of D hH1 (hfin X1 a1 f eu hf) h'
 
 /-- **A declined VM-fault local path runs the same on `gS`** (`vm_local_gs_of`). -/
 theorem vm_local_dec_gs' {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
@@ -297,7 +300,7 @@ theorem vm_local_dec_gs' {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
     (hH : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → HeadRd (st := st) R X1)
     (h : syscall.handle_vm_fault_local st ar X a addr code = ok r) (hn : r.1 ≠ true) :
     syscall.handle_vm_fault_local gS ar X a addr code = ok r :=
-  vm_local_gs_of hct hwct hcn hwcn hmid hH (fun _ _ _ _ _ _ _ _ _ hk => absurd (faultTailG_fst hk) hn) h
+  vm_local_gs_of hct hwct hcn hwcn hmid hH (fun _ _ _ _ _ _ _ _ _ _ hk => absurd (faultTailG_fst hk) hn) h
 
 /-- `vm_local_dec_gs'` with every handler's `REPLY_OBJ` / `IN_QUEUES` in `R`. -/
 theorem vm_local_dec_gs {X : S} {a : A} {addr code : U64} {r : Bool × S × A}

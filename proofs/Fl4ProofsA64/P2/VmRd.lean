@@ -135,10 +135,10 @@ theorem VmPre.rdEp {p b : U64} (hp : K.heap p = some .ep) (hb : InW p 16 b) (ha 
   show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) b)
   simp only [own, hr]; exact hl
 
-/-- The current thread's fault-handler slot (a TCB slot: gate-owned). -/
-theorem VmPre.rdFh {sl : U64} (h : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl) :
+/-- A TCB's own slot `i < 6` (gate-owned): its two cap words. -/
+theorem VmPre.rdTslot {y i sl : U64} (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :
     VmRS (st := st) K Locks s sl ∧ VmRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) := by
-  obtain ⟨hs, hts⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl h (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+  obtain ⟨hs, hts⟩ := P.lay.tslot _ hy _ sl h hi
   have h8 := P.lay.slot8 sl hs
   have hf := P.lay.slotf sl hs
   have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
@@ -150,6 +150,11 @@ theorem VmPre.rdFh {sl : U64} (h : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT
     have ho : ¬ 16 ≤ b.val - sl.val := by have := hb.2; have := hb.1; omega
     simp only [own, hr, OwnMap.slotOwner, if_neg ho, if_pos hts]
   exact ⟨k sl ⟨le_refl _, by omega⟩ h8, k _ ⟨by omega, by omega⟩ (by unfold Aligned; omega)⟩
+
+/-- The current thread's fault-handler slot (a TCB slot: gate-owned). -/
+theorem VmPre.rdFh {sl : U64} (h : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl) :
+    VmRS (st := st) K Locks s sl ∧ VmRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) :=
+  P.rdTslot (P.hT _ P.cT) h (by simp [layout.tcb.SLOT_FAULT_HANDLER])
 
 /-! ## What `update_timestamp` keeps -/
 
@@ -204,6 +209,44 @@ theorem VmPre.utTcb (n : U64) {t off : U64} (ht : K.heap t = some .tcb) (h1 : 19
 
 end rd
 
+/-- The fault-handler cap's words keep their values across `update_timestamp`. -/
+theorem VmPre.utCap (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (n : U64) {sl : U64}
+    (hsl : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl) :
+    obj.Slot.cap st sl (utW (L := L) s n) = obj.Slot.cap st sl s := by
+  obtain ⟨h1, h2⟩ := P.rdFh hsl
+  obtain ⟨hs, -⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+  have r1 : region K sl ≠ .node (L.cpu s) := fun e => by
+    rw [P.lay.slotw sl hs sl ⟨le_refl _, by omega⟩] at e; cases e
+  have r2 : region K (core.num.U64.wrapping_add sl 8#u64) ≠ .node (L.cpu s) := fun e => by
+    have hf := P.lay.slotf sl hs
+    have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
+      simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    rw [P.lay.slotw sl hs _ ⟨by omega, by omega⟩] at e; cases e
+  unfold obj.Slot.cap
+  rw [L.read_pair_eq, L.read_pair_eq, P.utFar n h1.1 r1, P.utFar n h2.1 r2]
+
+/-- **The fault-handler endpoint after `update_timestamp`**: a `K.heap` endpoint, locked (`VmGlue`), its two
+words aligned words of its region, and its receive head in `T`. -/
+theorem VmPre.epAt (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {n : U64} {a a1 : A}
+    (eu : sched.update_timestamp st ar s a = ok (utW (L := L) s n, a1)) {sl ptr badge : U64} {x y g gr : Bool}
+    (hsl : obj.Tcb.slot (L.curW (utW (L := L) s n)) layout.tcb.SLOT_FAULT_HANDLER = ok sl)
+    (hcap : obj.Slot.cap st sl (utW (L := L) s n) = ok (capability.Cap.Endpoint ptr badge x y g gr)) :
+    K.heap ptr = some .ep ∧ Locks s ptr ∧ Aligned (epTSA ptr) ∧ Aligned (epHeadA ptr) ∧
+      region K (epTSA ptr) = .obj ptr ∧ region K (epHeadA ptr) = .obj ptr ∧
+      (L.epState s ptr = obj.EP_RECV → L.mem s (epHeadA ptr) ∈ T) := by
+  have hl : Locks s ptr := P.glue a _ a1 sl ptr badge x y g gr eu hsl hcap
+  rw [P.utCur n] at hsl
+  rw [P.utCap n hsl] at hcap
+  obtain ⟨hK, h16, hfit, hhd⟩ := P.hEp sl ptr badge x y g gr hsl hcap
+  have hts : (epTSA ptr).val = ptr.val + 8 := by
+    unfold epTSA
+    have : layout.ep.TAIL_STATE.val = 8 := by unfold layout.ep.TAIL_STATE; rfl
+    rw [core.num.U64.wrapping_add_val_eq, this]
+    simp [U64.size_def, U64.numBits]; omega
+  have hhv : (epHeadA ptr).val = ptr.val := epHeadA_val
+  exact ⟨hK, hl, by unfold Aligned; omega, by unfold Aligned; omega, P.lay.epw ptr hK _ ⟨by omega, by omega⟩,
+    P.lay.epw ptr hK _ ⟨by omega, by omega⟩, hhd⟩
+
 /-! ## The decline's reads after `update_timestamp` -/
 
 /-- **The words a declining VM-fault path reads** at its post-`update_timestamp` state `X` (current thread
@@ -246,21 +289,6 @@ theorem vm_rdOf (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs 
     exact P.utNode n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
       (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
       (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
-  have ecap : ∀ sl, obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
-      obj.Slot.cap st sl (utW (L := L) s n) = obj.Slot.cap st sl s := by
-    intro sl hsl
-    obtain ⟨h1, h2⟩ := P.rdFh hsl
-    have r1 : region K sl ≠ .node (L.cpu s) := fun e => by
-      obtain ⟨hs, -⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
-      rw [P.lay.slotw sl hs sl ⟨le_refl _, by omega⟩] at e; cases e
-    have r2 : region K (core.num.U64.wrapping_add sl 8#u64) ≠ .node (L.cpu s) := fun e => by
-      obtain ⟨hs, -⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
-      have hf := P.lay.slotf sl hs
-      have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
-        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      rw [P.lay.slotw sl hs _ ⟨by omega, by omega⟩] at e; cases e
-    unfold obj.Slot.cap
-    rw [L.read_pair_eq, L.read_pair_eq, P.utFar n h1.1 r1, P.utFar n h2.1 r2]
   refine
     { nd := fun o ho h8 => by rw [ut_nodeAt]; exact P.rdNode o ho h8
       ks := fun o ho h8 => by rw [utW_ksb]; exact P.rdKs ho h8
@@ -276,24 +304,11 @@ theorem vm_rdOf (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs 
       rs := ?_
       suf := by rw [P.utCsc n]; exact P.utRdHead n P.cscR (P.rdHead P.cscR) }
   · intro sl ptr badge x y g gr hsl hcap
-    rw [P.utCur n] at hsl
-    rw [ecap sl hsl] at hcap
-    obtain ⟨hK, h16, hfit, hhd⟩ := P.hEp sl ptr badge x y g gr hsl hcap
-    have hl : Locks s ptr := P.glue a _ a1 sl ptr badge x y g gr eu0 (by rw [P.utCur n]; exact hsl)
-      (by rw [ecap sl hsl]; exact hcap)
-    have hts : (epTSA ptr).val = ptr.val + 8 := by
-      unfold epTSA
-      have : layout.ep.TAIL_STATE.val = 8 := by unfold layout.ep.TAIL_STATE; rfl
-      rw [core.num.U64.wrapping_add_val_eq, this]
-      simp [U64.size_def, U64.numBits]; omega
-    have hhv : (epHeadA ptr).val = ptr.val := epHeadA_val
-    have aTS : Aligned (epTSA ptr) := by unfold Aligned; omega
-    have aHd : Aligned (epHeadA ptr) := by unfold Aligned; omega
-    have iTS : InW ptr 16 (epTSA ptr) := ⟨by omega, by omega⟩
-    have iHd : InW ptr 16 (epHeadA ptr) := ⟨by omega, by omega⟩
-    have rTS := P.lay.epw ptr hK _ iTS
-    have rHd := P.lay.epw ptr hK _ iHd
-    refine ⟨P.rdEp hK iTS aTS hl, P.rdEp hK iHd aHd hl, fun hst => ?_⟩
+    obtain ⟨-, hl, aTS, aHd, rTS, rHd, hhd⟩ := P.epAt eu0 hsl hcap
+    refine ⟨⟨aTS, P.notUser (by rw [rTS]; simp), Or.inl (by
+        show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) _); simp only [own, rTS]; exact hl)⟩,
+      ⟨aHd, P.notUser (by rw [rHd]; simp), Or.inl (by
+        show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) _); simp only [own, rHd]; exact hl)⟩, fun hst => ?_⟩
     have e1 : L.epState (utW (L := L) s n) ptr = L.epState s ptr := by
       unfold LawfulStore.epState; rw [P.utFar n aTS (by rw [rTS]; simp)]
     rw [e1] at hst
