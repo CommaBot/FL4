@@ -33,7 +33,7 @@ namespace ST
 variable {OS Vc Ub : Set U64}
 
 section fld
-variable {D Fp : Set U64} {Pt : Set U64}
+variable {D : Set U64} {Pt : Set U64}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- **MdbCovZD's loop field with `CapInv P`** (module docstring). -/
@@ -45,7 +45,7 @@ theorem LoopMZ.frS2ZC {Ty : S → Prop} {K : capability.Cap → Prop} {P : capab
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) (s : S) :
     LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0))
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0))
       (fun s x p t n => (ZrA st OS s x p t ∧ ZrT st s x p t) ∧ ZrC st OS s x p t n) (EmC st OS)
       (fun s' => (((((MdbST st OS s' ∧ UtRev st OS s') ∧ UBm st OS s s') ∧
         NHK st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub s s') ∧ FrameOK st H OS s') ∧ CapInv st P OS s') ∧

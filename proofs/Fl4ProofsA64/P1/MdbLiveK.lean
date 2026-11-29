@@ -230,7 +230,7 @@ end steps
 /-! ## The collector -/
 
 section col
-variable {A : Type _} {ar : machine.Arch A} {D Fp : Set U64}
+variable {A : Type _} {ar : machine.Arch A} {D : Set U64}
 
 /-- **A leaf cap's finalisation keeps `SVL`** (ruling item 1, the trivial kinds and Endpoint / Notification / Reply;
 any finality). -/
@@ -360,9 +360,9 @@ theorem finalise_cap.svl {K : capability.Cap → Prop} {Ty : S → Prop} {Pt : S
     (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s)
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS) {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (B : SVL st H Cs OS ia ie s) (a : A)
+    (hX : ZQ K Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (B : SVL st H Cs OS ia ie s) (a : A)
     (fin : Bool) : objects.finalise_cap st ar s a c fin false ⦃ r => SVL st H Cs OS ia ie r.2.1 ⦄ := by
-  rcases hX with ⟨hz, -⟩ | ⟨-, hk'⟩
+  rcases hX with ⟨hz, -⟩ | hk'
   · exact finalise_cap.svlS hP hO hA hV h hIO hap hN hx hc hz B a fin
   obtain ⟨Ac', hb⟩ := h.1.parts
   refine WP.spec_mono (hK s a c fin hY hk hk') ?_
@@ -376,7 +376,7 @@ end col
 /-! ## The loop field -/
 
 section fld
-variable {A : Type _} {ar : machine.Arch A} {D Fp Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {A : Type _} {ar : machine.Arch A} {D Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 set_option maxHeartbeats 1000000 in
 /-- **`SVL` added to a `LoopME` field whose invariant gives `MdbS`** (module docstring; as MdbCapI's `LoopMZ.ciM`). -/
@@ -386,9 +386,9 @@ theorem LoopME.svM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → 
     (hR : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s0) Pt) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     (hM : LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em M) (hMS : ∀ s, M s → MdbS st OS s) :
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Em M) (hMS : ∀ s, M s → MdbS st OS s) :
     LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em (fun s => M s ∧ SVL st H Cs OS ia ie s) where
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Em (fun s => M s ∧ SVL st H Cs OS ia ie s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and (hM.fin s a x c f hC m.1 hx hc hX hf)
     (finalise_cap.svl hP hO hA hV hR hK hC hIO hap hX.2.2 hX.2.1 hC.ksb hx hc hX.1 m.2 a f))
     fun _ ⟨⟨m1, z1, e1⟩, b⟩ => ⟨⟨m1, b⟩, z1, e1⟩
@@ -426,14 +426,14 @@ structure DelS {A : Type _} (ar : machine.Arch A) (H : Heap) (OS D Vc Ub Pt : Se
   irqSt : IrqStApart OS kb
 
 section del
-variable {A : Type _} {ar : machine.Arch A} {D Fp : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+variable {A : Type _} {ar : machine.Arch A} {D : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
 variable {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The deletion loops' field for `SysZ ∧ SVL`**: MdbSysZ's `LoopMZ.frS2ZCF` with `SVL` (`LoopME.svM`). -/
 theorem DelS.field {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
     (hTy : TyK st (L.ksb s0) Pt Ty) (s : S) :
     LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0))
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0))
       (fun s x p t n => (ZrA st OS s x p t ∧ ZrT st s x p t) ∧ ZrC st OS s x p t n) (EmC st OS)
       (fun s' => (((((((MdbST st OS s' ∧ UtRev st OS s') ∧ UBm st OS s s') ∧
         NHK st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub s s') ∧ FrameOK st H OS s') ∧ UtRV st H OS s') ∧

@@ -369,7 +369,7 @@ theorem CoverZ.emptied {s s' : S} {x : U64} (h : CoverZ st OS s) (he : EmC st OS
 /-! ## The obligations -/
 
 section steps
-variable {Vc Ub D Fp : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {Vc Ub D : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
@@ -378,7 +378,7 @@ theorem finCZ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
     (hTy : TyK st (L.ksb s0) Pt Ty) (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s)
     (hIO : IrqOK OS D (L.ksb s0)) {x : U64} {c : capability.Cap} (hx : x ∈ OS) (hc : obj.Slot.cap st x s = ok c)
-    (hX : XQF st K Vc D Scs Fp Ty (L.ksb s0) s x c) (hm : MdbST st OS s) (hC : CoverZ st OS s) {f : Bool}
+    (hX : XQF st K Vc D Scs T Ty (L.ksb s0) s x c) (hm : MdbST st OS s) (hC : CoverZ st OS s) {f : Bool}
     (hf : cdt.is_final_capability_with_cap st s x c = ok f) (a : A) :
     objects.finalise_cap st ar s a c f false ⦃ r => CoverZ st OS r.2.1 ∧
       (∀ p t n, r.1.1 = .Zombie p t n → ZrC st OS r.2.1 x p t n) ∧
@@ -615,7 +615,7 @@ end steps
 /-! ## The field -/
 
 section field
-variable {Vc Ub D Fp : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {Vc Ub D : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 1000000 in
@@ -625,9 +625,9 @@ theorem LoopMZ.covZ {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop} (
     {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
     (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0))
     (hap : IrqStApart OS (L.ksb s0))
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr M)
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr M)
     (hMS : ∀ s, M s → MdbST st OS s) :
-    LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t n => Zr s x p t ∧ ZrC st OS s x p t n) (EmC st OS) (fun s => M s ∧ CoverZ st OS s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and (hM.fin s a x c f hC m.1 hx hc hX hf)
       (finCZ hP hO hA hV hR hK hTy hC hIO hx hc hX (hMS s m.1) m.2 hf a))

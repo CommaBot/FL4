@@ -135,7 +135,7 @@ theorem UtZeroA.ofNH {s s' : S} (hz : UtZeroA st OS s) (h : NHK st T Cs Ω Sg Sc
 /-! ## The loop's steps -/
 
 section steps
-variable {D Fp Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {D Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 1000000 in
@@ -145,10 +145,10 @@ theorem finNH (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hIO : IrqOK OS D (L.ksb s0))
     (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS)
     {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
+    (hX : ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
     objects.finalise_cap st ar s a c fin false ⦃ r =>
       WritesIn st s r.2.1 (HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s)) ⦄ := by
-  rcases hX with ⟨hz, -⟩ | ⟨-, hk'⟩
+  rcases hX with ⟨hz, -⟩ | hk'
   · exact WP.spec_mono (finFW hP hO hA hV h hIO hN hx hc hz a fin) fun r w =>
       WritesIn.monoA w fun b hb h => h.elim hw_fw (hw_os hO hb)
   · exact WP.spec_mono (hK s a c fin hY hk hk') fun r hr => WritesIn.mono hr.2.1 fun b hb => hw_omega (hR.om b hb)
@@ -178,27 +178,27 @@ theorem LoopMZ.nhQ {Q : S → Prop} (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) (hQ : ∀ s s', Q s → UBm st OS s s' → Q s')
     (s1 : S) :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
       (fun s => ((MdbST st OS s ∧ UtRev st OS s) ∧ Q s) ∧ NHK st T Cs Ω Sg Scs Z H Vc Ub s1 s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTQ (Fp := Fp) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).fin s a x c f hC m.1 hx hc hX hf)
+    ((LoopMZ.mdbSTQ (T := T) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).fin s a x c f hC m.1 hx hc hX hf)
     (finNH hP hO hA hV hR hK hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f))
     fun r ⟨⟨m1, z1⟩, w⟩ => ⟨⟨m1, m.2.step w⟩, z1⟩
   zz _ _ _ _ _ hc := ⟨zr_z hc, Or.inr (Or.inr ⟨_, okinj ((capA_eq _ _).symm.trans hc)⟩)⟩
   setz s x p t n hC m hx hp hz := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTQ (Fp := Fp) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).setz s x p t n hC m.1 hx hp hz)
+    ((LoopMZ.mdbSTQ (T := T) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).setz s x p t n hC m.1 hx hp hz)
     (W7.obj.Slot.set_cap.capw (osw hO hx))) fun s' ⟨h1, w⟩ =>
       ⟨h1, m.2.step (WritesIn.monoA w fun b hb h => hw_os hO hb h)⟩
   swap s p y hC m hp hy hne hz := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTQ (Fp := Fp) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).swap s p y hC m.1 hp hy hne hz)
+    ((LoopMZ.mdbSTQ (T := T) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).swap s p y hC m.1 hp hy hne hz)
     (cdt.cap_swap_for_delete.ubF hO m.1.1.1.mdbS (hDO hp) (hDO hy) (hDC p hp) (hDC y hy)))
     fun s' ⟨h1, w, _⟩ => ⟨h1, m.2.step (WritesIn.mono w fun b hb => hw_cw hb)⟩
   pre s a hC m := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTQ (Fp := Fp) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).pre s a hC m.1)
+    ((LoopMZ.mdbSTQ (T := T) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).pre s a hC m.1)
     (sched.preemption_point.nh hP hC)) fun r ⟨h1, w⟩ => ⟨h1, m.2.step w⟩
   emp s a x cl hC m hx hcl := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTQ (Fp := Fp) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).emp s a x cl hC m.1 hx hcl)
+    ((LoopMZ.mdbSTQ (T := T) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hQ).emp s a x cl hC m.1 hx hcl)
     (cdt.empty_slot.nh hP hO hC hx hcl)) fun r ⟨h1, w⟩ => ⟨h1, m.2.step w⟩
 
 end steps

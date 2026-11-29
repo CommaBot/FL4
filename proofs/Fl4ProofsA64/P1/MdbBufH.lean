@@ -96,6 +96,13 @@ theorem BQ.off {y : U64} {c : capability.Cap} (hc : CnOP H c) (hy : y ∉ BufS H
 theorem BQ.notBuf {y : U64} {c : capability.Cap} (h : BQ H y c) (hc : ¬ BufCap c) : y ∉ BufS H.tcbs :=
   fun hy => hc (h.2 hy)
 
+/-- (gen 100) **`BufHold`: a slot holding a cap that is no `BufCap` is off `BufS`.** -/
+theorem BufHold.notBuf {s : S} (h : BufHold st H OS s) {x : U64} (hx : x ∈ OS) {c : capability.Cap}
+    (hc : obj.Slot.cap st x s = ok c) (hn : ¬ BufCap c) : x ∉ BufS H.tcbs := fun hb => hn (by
+  have e : capA st s x = c := okinj ((capA_eq s x).symm.trans hc)
+  have := h x hx hb
+  rwa [e] at this)
+
 theorem bufCap_cnode {p r g b : U64} : ¬ BufCap (.CNode p r g b) := by
   rintro (h | ⟨_, _, _, _, _, _, _, h⟩) <;> cases h
 
@@ -363,16 +370,16 @@ theorem obj.Slot.set_cap.bufZ (hO : OSOK T Ω Sg OS) {s : S} {x p t n : U64} (hx
   · exact Or.inr (Or.inl (capA_wr2_other hO hx hy e))
 
 section fld
-variable {A : Type _} {ar : machine.Arch A} {D Fp Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {A : Type _} {ar : machine.Arch A} {D Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The remainder of an `XQF` cap's finalisation is a `Zombie` only of the cap's object** (module docstring). -/
 theorem finXQ_obj (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub)
     {kb : U64} (hK : FinKT st ar kb Pt Ty K) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s)
     (hIO : IrqOK OS D (L.ksb s0)) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hk : L.ksb s = kb) {x : U64}
     (hx : x ∈ OS) {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
+    (hX : ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
     objects.finalise_cap st ar s a c fin false ⦃ r => ∀ p t n, r.1.1 = .Zombie p t n → ObjPtr c p ⦄ := by
-  rcases hX with ⟨hz, -⟩ | ⟨-, hk'⟩
+  rcases hX with ⟨hz, -⟩ | hk'
   · exact remP hP hO hA hV h hIO hN hx hc hz a fin
   · exact WP.spec_mono (hK s a c fin hY hk hk') fun r hr p t n e => by simp [hr.1] at e
 
@@ -398,10 +405,10 @@ theorem LoopME.bufM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 →
     (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0))
     (hap : IrqStApart OS (L.ksb s0))
     (hM : LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em M)
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Em M)
     (hMS : ∀ s, M s → MdbS st OS s) :
     LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) (fun s x p t n => Zr s x p t n ∧ ZrB H x p) Em
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) (fun s x p t n => Zr s x p t n ∧ ZrB H x p) Em
       (fun s => M s ∧ BufInv st H OS s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and (hM.fin s a x c f hC m.1 hx hc hX hf)
     (WP.spec_and (finXQG hP hO hA hV hR hK hTy hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f)

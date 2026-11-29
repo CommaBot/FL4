@@ -312,7 +312,7 @@ end unm
 /-! ## The deletion keeps the typing -/
 
 section del
-variable {OS Vc Ub D Fp : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+variable {OS Vc Ub D : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- **The exposed `cdt.delete` of a `ZQ S2Q` slot over a domain of `ZQ S2Q` caps keeps `JV` and `VsTy ∧ S2Ty`**
@@ -324,8 +324,8 @@ theorem cdt.delete.zqET (hP : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st S2Q Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ⦄ :=
@@ -342,9 +342,9 @@ theorem cdt.delete.threadQET (hP : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x p : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ BufS T) (hxB : x ∉ BufS T)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ⦄ :=
@@ -353,7 +353,7 @@ theorem cdt.delete.threadQET (hP : P0.ArchTotal ar) (hPl : ArchPlat ar)
     refine Or.inl ⟨Or.inl (Or.inr (Or.inl ⟨p, rfl, hid, hcov⟩)), ?_⟩
     rintro p' (⟨r, g, b, e⟩ | e | ⟨t', n', e⟩)
     · cases e
-    · cases e; exact hpF
+    · cases e; exact ⟨hpF, hxB⟩
     · cases e) hN hY h2
 
 end del
@@ -419,7 +419,7 @@ theorem SlotTyEntE.entAt {n : U64} (hJ : SlotTyEntE st T Cs Ω Sg H Rp Scs Nt Z 
       k _ (hO'.al hy (k := 8#u64) (by simp) (by simp)) (by omega) (by omega)]
 
 section deqE
-variable {OS Vc Ub : Set U64} {Dm Fp : Set U64}
+variable {OS Vc Ub : Set U64} {Dm : Set U64}
 
 /-- **The `ZQ S2Q` decode on [J] `SlotTyEntE`**: gen 40's `del_zqE_ent` with `S2Ty`, `HrOK`, `S2OK` and the
 Stage-2 placement taken from the entry fact (no case hypothesis on the VSpace typing); the deletion's domain facts
@@ -429,11 +429,11 @@ theorem syscall.decode_invocation.del_zqE_entE {A : Type _} {ar : machine.Arch A
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (D : DecPre st T Cs Ω H Sg Rp Scs Nt Z U Ac s cap extra) :
     ∃ OS Vc Ub, OSOK T Ω Sg OS ∧ SlotTy st T Ω Sg H Rp Nt OS s ∧ VcTy st T Cs Ω H Sg Scs Z Vc Ub s ∧
-      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm Fp : Set U64),
+      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm : Set U64),
         Dm ⊆ OS → DCan Dm → IrqOK OS Dm (L.ksb s) → IrqN st (L.ksb s) s →
-        DomQ st S2Q Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s →
+        DomQ st S2Q Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s →
         capFam cap = .cnode → slot ∈ OS → obj.Slot.cap st slot s = ok cap →
-        TgtP st (fun x => XQ st S2Q Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
+        TgtP st (fun x => XQ st S2Q Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
           ¬ IslN (L.ksb s) x) s cap buf →
         syscall.decode_invocation st ar s a fl4_abi.label.CNodeDelete len slot cap blk call don fp buf extra
           ⦃ r s' _ => DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ∧ SlotTy st T Ω Sg H Rp Nt OS s' ∧
@@ -441,7 +441,7 @@ theorem syscall.decode_invocation.del_zqE_entE {A : Type _} {ar : machine.Arch A
   have q := D.bxi.1.choose_spec.choose_spec
   obtain ⟨OS, Vc, Ub, Pp, Tb, Pt, Hr, Te, Lv, Re, bits, hO, hT, -, hap, hA, hV, hv, hW, hPp, hTb, hR, hY, hTe, hH,
     hS, h2⟩ := hJ.entAt hE q.tcbs
-  exact ⟨OS, Vc, Ub, hO, hT, hv, fun a len slot blk call don fp buf Dm Fp hDO hDC hIO hN hD hf hs hc hk =>
+  exact ⟨OS, Vc, Ub, hO, hT, hv, fun a len slot blk call don fp buf Dm hDO hDC hIO hN hD hf hs hc hk =>
     syscall.decode_invocation.del_zqE hP hPl hO hA hV hDO hDC hPp hTb hTe a len slot cap blk call don fp buf extra D
       hT hv hR hH hS hW hIO hap hN hY h2 hD hf hs hc hk⟩
 
