@@ -1776,6 +1776,93 @@ MODULES['SlOnceA'] = {
 MODULES['SlOnceB'] = {
     'text': _G6_U + [('\nNo premises beyond the entry facts (`SlOF`).\n-/\nimport ', _S_NOTE + 'import ')],
 }
+# `SlOnceR1` (`RrAccNB`, `rrAccNB_nu`): AArch64's `RrAcc` fields (`uVr : VmRootR` for x86_64's `kr` / `tab` / `uVt`,
+# the receiver's `VCPU` (`uVc`) and `FAULT_W1` (`uW1`) words, AccessFastRRU's rule), `VmRootR.meet`, `vmRootR_nu`
+# (P2/SlNUF.lean) with the receiver running no VCPU (`rr_rv0`), FAULT_IP at 528.
+MODULES['SlOnceR1'] = {
+    'subs': [('392', '528')],
+    'imports': {'Fl4Proofs.P2.SlOnce': 'Fl4ProofsA64.P2.SlOnceT'},
+    'text': _G6_U + [
+        ('\nNo premises beyond the entry facts (`SlOF`).\n-/\nimport ', _S_NOTE + 'import '),
+        ('  kr : R (krA (L := L) X0)\n  tab : RdTab (L := L) R X0\n', ''),
+        ('  uVt : R (vtA u) ∧ R (core.num.U64.wrapping_add (vtA u) 8#u64)\n',
+         '  uVr : VmRootR (L := L) R X0 u  -- a64: x86_64 `kr` / `tab` / `uVt`\n'
+         '  uVc : R (core.num.U64.wrapping_add u 3664#u64)  -- a64\n'
+         '  uW1 : R (core.num.U64.wrapping_add u 3392#u64)  -- a64\n'),
+        ('K.cd, K.kr, K.tab, K.tSt,', 'K.cd, K.tSt,'),
+        ('K.uFi, K.uVt, K.eTS,', 'K.uFi, K.uVr, K.uVc, K.uW1, K.eTS,'),
+        ('theorem RrAccNB.meet ',
+         '/-- (a64) `VmRootR` for two read sets gives it for the meet. -/\n'
+         'theorem VmRootR.meet {R1 R2 : U64 → Prop} {X0 : S} {u : U64} (h1 : VmRootR (L := L) R1 X0 u)\n'
+         '    (h2 : VmRootR (L := L) R2 X0 u) : VmRootR (L := L) (fun q => R1 q ∧ R2 q) X0 u :=\n'
+         '  ⟨h1.1, fun q ha hn => by\n'
+         '    by_cases hq : R1 q\n'
+         '    · exact h2.2 q ha fun h => hn ⟨hq, h⟩\n'
+         '    · exact h1.2 q ha hq⟩\n\n'
+         'theorem RrAccNB.meet '),
+        ('  kr := ⟨K1.kr, K2.kr⟩\n  tab hi hhi := ⟨⟨(K1.tab hi hhi).1, (K2.tab hi hhi).1⟩, fun lo hlo hne =>\n'
+         '    ⟨(K1.tab hi hhi).2 lo hlo hne, (K2.tab hi hhi).2 lo hlo hne⟩⟩\n', ''),
+        ('  uVt := ⟨⟨K1.uVt.1, K2.uVt.1⟩, ⟨K1.uVt.2, K2.uVt.2⟩⟩\n',
+         '  uVr := VmRootR.meet K1.uVr K2.uVr  -- a64\n  uVc := ⟨K1.uVc, K2.uVc⟩\n  uW1 := ⟨K1.uW1, K2.uW1⟩\n'),
+        ('slCom_nu ar hA B E LP', 'slCom_nu ar hA B E F.Hh F.Ai LP'),
+        ('rrDR_nu ar hA B E F.C hS LP', 'rrDR_nu ar hA B E (slSets_conv K) F.N F.Hh F.Ai hS LP'),
+        ('''    kr := by
+      show NU K (core.num.U64.wrapping_add (L.ksb X) layout.ks.KERNEL_ROOT)
+      rw [kX]
+      exact B.nuKs E.hN (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])
+    tab := rdTabN ar hA B E Hh LP
+''', ''),
+        ('''    uVt := by
+      rw [vtA_slot]
+      exact nu_tslot hK hX hut (by simp [layout.tcb.SLOT_VTABLE])
+''', '''    uVr := vmRootR_nu ar hA B E Hh F.Ai LP (E.hPl hS a X a1 LP u usc hc).hu hut
+      (rr_rv0 ar (E.hRV a X a1 LP) (E.hPl hS a X a1 LP u usc hc).hu hc)  -- a64: x86_64 `kr` / `tab` / `uVt`
+    uVc := tw _ hut 3664#u64 (by simp) (by simp) (by simp)
+    uW1 := tw _ hut 3392#u64 (by simp) (by simp) (by simp)
+'''),
+    ],
+}
+# `SlOnceR2` (`rr_acc_once`): AccessFastRRU's deltas (the bound-VCPU decline in the checks, `VmRootR` kept to the
+# switch with the receiver running no VCPU (`hrv`), `sc_sporadic.guard`'s arity) and AArch64's `hfr_once`
+# (P2/SlOnceU.lean: `trap_extra_reply`, the receiver's `FAULT_W1` / `VCPU` words, `t ≠ u`).
+MODULES['SlOnceR2'] = {
+    'text': [
+        ('\n-/\nimport Fl4Proofs.P2.SlOnceR1\n',
+         _S_NOTE + 'import Fl4Proofs.P2.SlOnceR1\nimport Fl4ProofsA64.P2.SlOnceU  -- a64: AArch64\'s `hfr_once`\n'),
+        ('    rr_gs PathObl.R.obj.Tcb.bound_ntfn_eq (obj.Tcb.bound_ntfn.guard (gS := PathObl.guard st R W) t X0 K.tBn)\n',
+         '    -- a64: the bound-VCPU decline\n'
+         '    rr_gs PathObl.R.vcpu.bound_eq (vcpu.bound.guard (gS := PathObl.guard st R W) X0 u K.uVc)\n'
+         '    obtain ⟨iv, -, rfl⟩ := bind_shape h1\n'
+         '    try dsimp only at ht ⊢\n'
+         '    rr_dec ((iv != 0#u64) = true)\n'
+         '    rr_gs PathObl.R.obj.Tcb.bound_ntfn_eq (obj.Tcb.bound_ntfn.guard (gS := PathObl.guard st R W) t X0 K.tBn)\n'),
+        ('    (hy0 : ∀ u usc, RRChecks st ar X0 a t rptr ep u usc → L.mem X0 (yieldA u) = 0#u64)\n',
+         '    (hy0 : ∀ u usc, RRChecks st ar X0 a t rptr ep u usc → L.mem X0 (yieldA u) = 0#u64)\n'
+         '    (hrv : ∀ u usc, RRChecks st ar X0 a t rptr ep u usc →\n'
+         '      L.mem X0 (runVcpuA u) = 0#u64)  -- a64: the receiver runs no VCPU\n'),
+        ('''      have hRV : RdVm (L := L) R X15 u := by
+        refine ⟨K.uVt.1, K.uVt.2, ?_, ?_⟩
+        · show R (core.num.U64.wrapping_add (L.ksb X15) _); rw [k15]; exact K.kr
+        · refine fun hi hhi => ?_
+          have aT := hAs hi hhi
+          rw [k15, keepA _ aT.1 aT.2.1]
+          exact K.tab hi hhi
+''', '''      have hRV : VmRootR (L := L) R X15 u := by  -- a64: x86_64 `RdVm`
+        refine K.uVr.keep k15 ?_ fun hi hhi => ?_
+        · rw [show runVcpuA u = core.num.U64.wrapping_add u 3672#u64 from rfl,
+            w015.mem_eq (field_aligned hu' (by simp) (by simp))
+            (tN u 3672#u64 P.hu (by simp) (by simp) (fun e => absurd e P.hut) (fun _ => by simp))]
+          exact hrv u usc C
+        · have aT := hAs hi hhi
+          exact keepA _ aT.1 aT.2.1
+'''),
+        ('sporadic.sc_sporadic.guard (gS := PathObl.guard st R W) X2 usc (fun _ => K.spo)',
+         'sporadic.sc_sporadic.guard (gS := PathObl.guard st R W) X2 usc K.spo'),
+        ('    refine hfr_once hR0 hu\' (fun r hr => hW0 _ (K.uReg r hr)) K.tMi K.uFt.1 K.tReg K.tBuf hty3 _ hh ?_ Wd\n',
+         '    refine hfr_once hR0 hu\' ht\' P.hut (fun r hr => hW0 _ (K.uReg r hr)) K.tMi K.uFt.1 K.tReg K.tBuf K.uW1 K.uVc\n'
+         '      hty3 _ hh ?_ Wd  -- a64: `trap_extra_reply`\n'),
+    ],
+}
 # --- end P2-A64S ---
 
 if __name__ == '__main__':
