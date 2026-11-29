@@ -326,6 +326,7 @@ import Fl4ProofsA64.P1.MdbFpuL
 import Fl4ProofsA64.P1.MdbRegRL
 import Fl4ProofsA64.P1.MdbTcbCapL
 import Fl4ProofsA64.P1.MdbSetSpL
+import Fl4ProofsA64.P1.MdbIpcRR
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4182,4 +4183,36 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbOff
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.eptS
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ept
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL
+#print axioms Fl4ProofsA64.P1.IpcAl
+#print axioms Fl4ProofsA64.P1.IbK
+#print axioms Fl4ProofsA64.P1.IbK.of_w
+#print axioms Fl4ProofsA64.P1.IpcAl.keep
+#print axioms Fl4ProofsA64.P1.ib_out
+#print axioms Fl4ProofsA64.P1.ib_not_kw8
+#print axioms Fl4ProofsA64.P1.ib_not_blk
+#print axioms Fl4ProofsA64.P1.IbK.of_footD
+#print axioms Fl4ProofsA64.P1.ib_not_ks
+#print axioms Fl4ProofsA64.P1.ib_not_cw
+#print axioms Fl4ProofsA64.P1.ib_not_os
+#print axioms Fl4ProofsA64.P1.ib_not_vw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IbK.of_vw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_thread.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.finalise.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_vcpu.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finL.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_sc.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.empty_slot.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finalise_cap.irq_ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finIB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.ib
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.ipcM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelS.fieldI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IbK.of_cnW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ib_uw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ipc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IpcBufC.of_ipc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readRegs_sysL'
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SysL
