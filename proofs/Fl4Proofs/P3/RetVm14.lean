@@ -28,6 +28,9 @@ VCPU retype — is false, while FL4's retype body itself has no backend test (FL
 (FL4's `virtualization() ≠ 0` related to `virtKind`; `ZvVirtAgree` [P] relates only the value 2 to SVM).
 
 No named premise. No `sorry`; only the three standard axioms.
+
+Gen 42b33: `VcpuCore.ofRet14` proves `VcpuCore.vcap` for `VsI V rb w` (`VCapped.of_retExp`: the window caps),
+statement unchanged.
 -/
 import Fl4Proofs.P3.RetVm
 import Fl4Proofs.P3.VirtRetFrameV
@@ -128,7 +131,7 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
     (hKs : rb.toNat + w * 32768 ≤ (L.ksb s).val ∨ (L.ksb s).val + 304384 ≤ rb.toNat)
     (hfit : rb.toNat + w * 32768 ≤ 2 ^ 64) :
     VcpuCore (L := L) (VsI V rb.toNat w) Z' H' s' σ' := by
-  obtain ⟨k, dslot, cj, hk, hAk, ⟨uu, -, hcj⟩, hcw, -, hw, hThX, hSt, -, hcaps, hout, ⟨σB, o, hA, hO, -, hkc⟩,
+  obtain ⟨k, dslot, cj, hk, hAk, ⟨uu, -, hcj⟩, hcw, -, hw, hThX, hSt, hE, hcaps, hout, ⟨σB, o, hA, hO, -, hkc⟩,
     -, -, -, -⟩ := R
   obtain ⟨Vl', E', hVR⟩ := hX
   rw [zOf14] at hk
@@ -330,8 +333,15 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
           exact E'.nz _ (Or.inr ⟨j, hj, rfl⟩) hv.symm
         · rw [hv] at h1
           rcases hVw _ h1 with h | h <;> rw [e2] at h <;> omega
+  -- gen 42b33: `VCappedM` with the window's VCPUs, each capped by its window cap (`VCapped.of_retExp`)
+  have hcv : cj = VirtLoopFrame.vcj rb.toNat := by
+    rw [hcj]; funext j; simp [capsOf, VirtLoopFrame.vcj, vI]
+  rw [hcv] at hE
+  obtain ⟨-, ⟨-, -, hM, -, -⟩, -⟩ := B.xtop.rel
+  obtain ⟨-, ⟨-, -, hM', -, -⟩, -⟩ := B'.xtop.rel
   exact ⟨(by rw [hth]; exact E'), Vo, Vr, (by rw [hth]; exact hNI), (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2,
-    (by rw [hth]; exact Rv), Jv, (by rw [hth]; exact Vl'), Vb⟩
+    (by rw [hth]; exact Rv), Jv, (by rw [hth]; exact Vl'), Vb,
+    VirtVCapped.VCapped.toM hM' (VirtVCapped.VCapped.of_retExp hE (C.vcap.toG hM))⟩
 
 /-- **`VmEptState` after the VCPU body's `UtBodyPostB`** (RAM source; module docstring): the spec's outcome, `Ok`, and
 `VmEptState (VsI V rb w) X XL` at the state after (`VcpuCore.ofRet14`; `EptCore.ofRet` at type 14, no table added;

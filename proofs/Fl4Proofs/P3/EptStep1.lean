@@ -60,6 +60,9 @@ written 0); `VmEptState.hwWr` takes `h0` (the walker writes A/D only into a pres
 `VmEptState.markCore` proves `hz` from `ue`'s uniqueness (the root has a mapped cap, so no unmapped one).
 
 No named premise. New file only; root import after `P3.EptCore`.
+
+Gen 42b33: `shape_vcpu`; `VcpuCore.ofWG` proves `VcpuCore.vcap` (a same-shape rewrite keeps a `Vcpu` cap),
+statement unchanged.
 -/
 import Fl4Proofs.P3.EptCore
 import Fl4Proofs.P3.CreateLoopE
@@ -328,6 +331,11 @@ theorem JAtZB.eptWr (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : EptC
   exact ⟨J.frameWrJ hu hnB hAp hObj hks v, slotsSame_wr hP.pl s v hal fun x hx ⟨h1, h2⟩ =>
     hu.vobj (vobj_of_slot hP.pl Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.ksb s) hx h1 h2)⟩
 
+/-- A cap of a `Vcpu` cap's shape is that `Vcpu` cap (gen 42b33). -/
+theorem shape_vcpu {c : capability.Cap} {v : U64} (h : shape c = shape (.Vcpu v)) : c = .Vcpu v := by
+  cases c <;> simp only [shape, reduceCtorEq] at h
+  exact h
+
 set_option maxHeartbeats 4000000 in
 /-- **`VcpuCore.ofWE` for any same-shape slot rewrite** (gen 42b12, `ofWE` generalised in place: each slot's cap
 kept, or rewritten into a cap of the old cap's `shape` that is `VcpuCapV`-fine and no I/O-port cap — the EPT frame
@@ -408,7 +416,12 @@ theorem VcpuCore.ofWG (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vc
       rcases hcs z (hsl z hz) with e | ⟨e, -⟩
       · rw [e]; exact NoA.refl _
       · exact NoA.of_shape e,
-    R', Jv', Vl', C.vb.ofV hvk kV⟩
+    R', Jv', Vl', C.vb.ofV hvk kV, fun v hv => by
+      obtain ⟨y, hy, hc⟩ := C.vcap v hv
+      refine ⟨y, hy, ?_⟩
+      rcases hcs y hy with e | ⟨e, -⟩
+      · rw [e]; exact hc
+      · rw [hc] at e; exact shape_vcpu e⟩
 
 /-- **`VcpuCore.ofW` with slot caps rewritten into `Ept` caps of the same shape** (gen 42b7, `ofW` generalised in
 place: each slot's cap kept, or rewritten into an `Ept` cap of the old cap's `shape` — the EPT pool assign's

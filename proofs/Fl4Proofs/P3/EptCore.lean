@@ -159,6 +159,15 @@ Gen 42b19 (the Architect's goal 2): **`EptNamed.keepW`**, `EptNamed.keep` genera
 P3/EptDelRoot's `EptCore.ofEmpty` drop a mapped non-root cap whose table is unreachable or has another cap.
 `EptNamed` itself is unchanged (its `ex` already quantifies over the reachable tables only).
 
+Gen 42b33 (the Architect's ruling 1, the root clause): **`EptNamed.root : EptRootCap`** (new field, in place) —
+every guest-tagged pool entry's root is **`RootNamed`**: it has a mapped level-0 `Ept` slot cap, and every `Ept` slot
+cap to it carries the entry's ASID bits (the ASID half is what keeps the clause across the final root delete:
+`delete_asid` clears the entry at the cap's ASID, P3/EptFinRoot's `ept_finRoot_out`; and across a non-final one: the
+twin's ASID). **`EptNamed.rootW`** / **`rootK`** (the clause across a step: old entries' witnesses kept, caps after to
+their roots old caps; `rootW` also takes new entries named after). Statements changed (this module's own):
+`structure EptNamed` (+ `root`), `EptNamed.keepW` / `keep` (+ `hroot`, the clause after), `EptNamed.frameA`
+(+ `hck0`, old roots' level-0 witnesses kept); `EptNamed.ofSS` / `empty` keep their statements.
+
 No named premise in this module: `EptCore`'s fields are state invariants (true at boot, `eptCore_empty`; kept by
 every step: the non-EPT steps by the frames here, the EPT steps in 42b), and the embeddings' / frames' hypotheses
 are hypotheses of those theorems. The spec is not touched; gen 42b1 changed only this module's and P3/VmState's own
@@ -336,11 +345,31 @@ structure PoolInj (σ : Fl4Spec.State Unit) : Prop where
   root : ∀ hi lo hi' lo' e e', PoolAt σ hi lo e → PoolAt σ hi' lo' e' → e &&& 1 = 1 → e' &&& 1 = 1 →
     Fl4Spec.asidEntryRoot e = Fl4Spec.asidEntryRoot e' → hi = hi' ∧ lo = lo'
 
+/-- **A tagged pool entry's root is named by its caps** (gen 42b33, the Architect's ruling 1): the root has a mapped
+level-0 `Ept` slot cap, and every `Ept` slot cap to the root carries the entry's ASID bits `(hi, lo)` (the root's
+`EptNamed.ex` / `all`). FL4: a tagged pool word `ptr | 1` is written only by `X86ASIDPoolAssign` (vspace.rs
+l. 1227-1250), into the entry of the ASID `base + i` it then writes into the invoked unmapped level-0 cap, rewritten
+to `Ept { mapped: true, asid, vaddr: 0 }` (l. 1246) in the same step, the root's only cap (`UnmappedEmpty`); a
+mapped `Ept` cap is copied only verbatim (`derive_cap`, objects.rs l. 219-224); a level-0 cap is never unmapped
+(ept.rs l. 253); the deletion of the last cap to a root runs `finalise` (objects.rs l. 266 → ept.rs l. 229-230 →
+`delete_asid` at the cap's ASID, vspace.rs l. 344-348), which clears that entry; a pool leaving the ASID table takes
+its entries with it. -/
+def RootNamed (th : TypedHeap) (m : U64 → U64) (hi : Fl4Spec.AsidHighIndex) (lo : Fl4Spec.AsidLowIndex)
+    (e : Fl4Spec.ObjRef) : Prop :=
+  (∃ y p lv a v, IsSlot th y ∧ p.bv = Fl4Spec.asidEntryRoot e ∧ lv.val = 0 ∧ capV m y = .Ept p lv true a v) ∧
+  ∀ y p lv (mm : Bool) a v, IsSlot th y → p.bv = Fl4Spec.asidEntryRoot e → capV m y = .Ept p lv mm a v →
+    Fl4Spec.asidHighBitsOf a.bv = hi ∧ Fl4Spec.asidLowBitsOf a.bv = lo
+
+/-- **Every tagged pool entry's root is named by its caps** (`RootNamed` at every tagged entry; `EptNamed.root`). -/
+def EptRootCap (th : TypedHeap) (m : U64 → U64) (σ : Fl4Spec.State Unit) : Prop :=
+  ∀ hi lo e, PoolAt σ hi lo e → e &&& 1 = 1 → RootNamed th m hi lo e
+
 /-- **Every reachable guest table is named by its mapped caps** (the Architect's `EptNamed`, gen 42b10: l4v
 `valid_vs_lookup` with `unique_table_refs`, for the guest tables below the root; module docstring): a table `u`
 reached at a level `l ≠ 0` along `(hi, lo, gpa)` (`gpa < 2^47`) has a mapped cap `Ept u l true a v` with `a`'s ASID
-bits `(hi, lo)` and `v` the address bits of `gpa` above `l` (`ex`); every `Ept` cap to `u` is such a cap (`all`); and
-`PoolInj`. -/
+bits `(hi, lo)` and `v` the address bits of `gpa` above `l` (`ex`); every `Ept` cap to `u` is such a cap (`all`);
+`PoolInj`; and (gen 42b33) every tagged pool entry's root is named by its caps (`root`, `EptRootCap`: a mapped
+level-0 cap, every cap to it at the entry's ASID). -/
 structure EptNamed (th : TypedHeap) (m : U64 → U64) (σ : Fl4Spec.State Unit) : Prop where
   ex : ∀ hi lo gpa l u, gpa.toNat < 2 ^ 47 → GPath σ hi lo gpa l u → l ≠ 0 →
     ∃ y p lv a v, IsSlot th y ∧ p.bv = u ∧ lv.val = l ∧ Fl4Spec.asidHighBitsOf a.bv = hi ∧
@@ -349,6 +378,39 @@ structure EptNamed (th : TypedHeap) (m : U64 → U64) (σ : Fl4Spec.State Unit) 
     ∀ y p lv (mm : Bool) a v, IsSlot th y → p.bv = u → capV m y = .Ept p lv mm a v →
       mm = true ∧ Fl4Spec.asidHighBitsOf a.bv = hi ∧ Fl4Spec.asidLowBitsOf a.bv = lo ∧ v.bv = gKey gpa l
   inj : PoolInj σ
+  root : EptRootCap th m σ
+
+/-- **The root clause across a step** (gen 42b33): every tagged pool entry after is an old one at the same ASID, or
+its root is named after (`hpool`); for an old entry, its old mapped level-0 witness cap is kept at some slot
+(`hck`) and every `Ept` slot cap after to its root is an old slot cap (`hcb`). -/
+theorem EptNamed.rootW {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Spec.State Unit} (N : EptNamed th m σ)
+    (hpool : ∀ hi lo e, PoolAt σ' hi lo e → e &&& 1 = 1 → PoolAt σ hi lo e ∨ RootNamed th' m' hi lo e)
+    (hck : ∀ hi lo e, PoolAt σ' hi lo e → PoolAt σ hi lo e → e &&& 1 = 1 → ∀ y p lv a v, IsSlot th y →
+      p.bv = Fl4Spec.asidEntryRoot e → lv.val = 0 → capV m y = .Ept p lv true a v →
+      ∃ (y' lv' a' v' : U64), IsSlot th' y' ∧ lv'.val = 0 ∧ capV m' y' = .Ept p lv' true a' v')
+    (hcb : ∀ hi lo e, PoolAt σ' hi lo e → PoolAt σ hi lo e → e &&& 1 = 1 → ∀ y' p lv (mm : Bool) a v,
+      IsSlot th' y' → p.bv = Fl4Spec.asidEntryRoot e → capV m' y' = .Ept p lv mm a v →
+      ∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) :
+    EptRootCap th' m' σ' := fun hi lo e hp h1 => by
+  rcases hpool hi lo e hp h1 with hp0 | h
+  · obtain ⟨⟨y, p, lv, a, v, hy, hpe, hl, hc⟩, hall⟩ := N.root hi lo e hp0 h1
+    obtain ⟨y', lv', a', v', hy', hl', hc'⟩ := hck hi lo e hp hp0 h1 y p lv a v hy hpe hl hc
+    refine ⟨⟨y', p, lv', a', v', hy', hpe, hl', hc'⟩, fun y2 p2 lv2 mm2 a2 v2 hy2 hpe2 hc2 => ?_⟩
+    obtain ⟨y0, hy0, hc0⟩ := hcb hi lo e hp hp0 h1 y2 p2 lv2 mm2 a2 v2 hy2 hpe2 hc2
+    exact hall y0 p2 lv2 mm2 a2 v2 hy0 hpe2 hc0
+  · exact h
+
+/-- `EptNamed.rootW` with the tagged pool entries after old ones. -/
+theorem EptNamed.rootK {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Spec.State Unit} (N : EptNamed th m σ)
+    (hpool : ∀ hi lo e, PoolAt σ' hi lo e → e &&& 1 = 1 → PoolAt σ hi lo e)
+    (hck : ∀ hi lo e, PoolAt σ' hi lo e → PoolAt σ hi lo e → e &&& 1 = 1 → ∀ y p lv a v, IsSlot th y →
+      p.bv = Fl4Spec.asidEntryRoot e → lv.val = 0 → capV m y = .Ept p lv true a v →
+      ∃ (y' lv' a' v' : U64), IsSlot th' y' ∧ lv'.val = 0 ∧ capV m' y' = .Ept p lv' true a' v')
+    (hcb : ∀ hi lo e, PoolAt σ' hi lo e → PoolAt σ hi lo e → e &&& 1 = 1 → ∀ y' p lv (mm : Bool) a v,
+      IsSlot th' y' → p.bv = Fl4Spec.asidEntryRoot e → capV m' y' = .Ept p lv mm a v →
+      ∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) :
+    EptRootCap th' m' σ' :=
+  N.rootW (fun hi lo e hp h1 => Or.inl (hpool hi lo e hp h1)) hck hcb
 
 /-- A path starts at a tagged pool entry of its ASID. -/
 theorem GPath.root_tag {σ : Fl4Spec.State Unit} {hi : Fl4Spec.AsidHighIndex} {lo : Fl4Spec.AsidLowIndex}
@@ -407,7 +469,8 @@ theorem EptNamed.keepW {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Sp
         Fl4Spec.asidLowBitsOf a.bv = lo ∧ v.bv = gKey gpa l ∧ capV m' y = .Ept p lv true a v)
     (hcb : ∀ y' p lv (mm : Bool) a v, IsSlot th' y' → capV m' y' = .Ept p lv mm a v →
       (∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) ∨
-        ∃ y lv0 a0 v0, IsSlot th y ∧ capV m y = .Ept p lv0 false a0 v0) :
+        ∃ y lv0 a0 v0, IsSlot th y ∧ capV m y = .Ept p lv0 false a0 v0)
+    (hroot : EptRootCap th' m' σ') :
     EptNamed th' m' σ' where
   ex hi lo gpa l u hg hp hl := hex hi lo gpa l u hg (hpath _ _ _ _ _ hp hl) hl
   all hi lo gpa l u hg hp hl y' p lv mm a v hy' hpu hc' := by
@@ -416,6 +479,7 @@ theorem EptNamed.keepW {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Sp
     · exact N.all hi lo gpa l u hg hp0 hl y p lv mm a v hy hpu hc
     · exact absurd (N.all hi lo gpa l u hg hp0 hl y p lv0 false a0 v0 hy hpu hc).1 Bool.false_ne_true
   inj := hinj
+  root := hroot
 
 /-- **`EptNamed` across a step** whose nonzero-level paths are old ones, keeping the mapped non-root `Ept` caps (at
 some slot), each `Ept` cap after an old one or to a table with an unmapped cap before (so unreachable). -/
@@ -425,12 +489,13 @@ theorem EptNamed.keep {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Spe
       ∃ y', IsSlot th' y' ∧ capV m' y' = .Ept p lv true a v)
     (hcb : ∀ y' p lv (mm : Bool) a v, IsSlot th' y' → capV m' y' = .Ept p lv mm a v →
       (∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) ∨
-        ∃ y lv0 a0 v0, IsSlot th y ∧ capV m y = .Ept p lv0 false a0 v0) :
+        ∃ y lv0 a0 v0, IsSlot th y ∧ capV m y = .Ept p lv0 false a0 v0)
+    (hroot : EptRootCap th' m' σ') :
     EptNamed th' m' σ' :=
   N.keepW hpath hinj (fun hi lo gpa l u hg hp hl => by
     obtain ⟨y, p, lv, a, v, hy, hpu, hlv, h1, h2, h3, hc⟩ := N.ex hi lo gpa l u hg hp hl
     obtain ⟨y', hy', hc'⟩ := hck y p lv a v hy hc (by rw [hlv]; exact hl)
-    exact ⟨y', p, lv, a, v, hy', hpu, hlv, h1, h2, h3, hc'⟩) hcb
+    exact ⟨y', p, lv, a, v, hy', hpu, hlv, h1, h2, h3, hc'⟩) hcb hroot
 
 /-- **`EptNamed` across a step keeping the ASID table, whose tagged pool entries and guest tables are old ones**
 (the frames), the mapped non-root `Ept` caps kept at some slot, each `Ept` cap after an old one. -/
@@ -441,10 +506,14 @@ theorem EptNamed.frameA {th th' : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4S
     (hck : ∀ y p lv a v, IsSlot th y → capV m y = .Ept p lv true a v → lv.val ≠ 0 →
       ∃ y', IsSlot th' y' ∧ capV m' y' = .Ept p lv true a v)
     (hcb : ∀ y' p lv (mm : Bool) a v, IsSlot th' y' → capV m' y' = .Ept p lv mm a v →
-      ∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v) :
+      ∃ y, IsSlot th y ∧ capV m y = .Ept p lv mm a v)
+    (hck0 : ∀ hi lo e, PoolAt σ' hi lo e → PoolAt σ hi lo e → e &&& 1 = 1 → ∀ y p lv a v, IsSlot th y →
+      p.bv = Fl4Spec.asidEntryRoot e → lv.val = 0 → capV m y = .Ept p lv true a v →
+      ∃ (y' lv' a' v' : U64), IsSlot th' y' ∧ lv'.val = 0 ∧ capV m' y' = .Ept p lv' true a' v') :
     EptNamed th' m' σ' :=
   N.keep (GPath.mono' (fun hi lo e h1 h2 => Or.inl (hpool hi lo e h1 h2)) (fun r l es h => Or.inl (hobj r l es h)))
     (N.inj.mono hat hpool) hck (fun y' p lv mm a v hy hc => Or.inl (hcb y' p lv mm a v hy hc))
+    (N.rootK hpool hck0 fun _ _ _ _ _ _ y' p lv mm a v hy _ hc => hcb y' p lv mm a v hy hc)
 
 /-- **`EptNamed` across a step keeping every arch object, the ASID table and every slot's cap.** -/
 theorem EptNamed.ofSS {th : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Spec.State Unit} (N : EptNamed th m σ)
@@ -454,6 +523,7 @@ theorem EptNamed.ofSS {th : TypedHeap} {m m' : U64 → U64} {σ σ' : Fl4Spec.St
   N.frameA hat (fun _ _ _ ⟨p, f, h1, h2, h3⟩ _ => ⟨p, f, by rw [← hat]; exact h1, hA _ _ h2, h3⟩) (fun r l es h => hA _ _ h)
     (fun y p lv a v hy hc _ => ⟨y, hy, by rw [hSS.capV hy]; exact hc⟩)
     (fun y p lv mm a v hy hc => ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
+    (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩)
 
 /-- **The Architect's corollary `unmUnreach`**: the table of an unmapped `Ept` cap is reached at no nonzero level
 (`EptNamed.all`: every cap to a reachable table is mapped). -/
@@ -473,6 +543,7 @@ theorem EptNamed.empty {th : TypedHeap} {m : U64 → U64} {σ : Fl4Spec.State Un
     obtain ⟨e, he, h1, -⟩ := hp.root_tag
     rw [hT e he.guest] at h1; exact absurd h1 (by decide)
   inj := ⟨htab, fun _ _ _ _ e _ he _ h1 _ _ => by rw [hT e he.guest] at h1; exact absurd h1 (by decide)⟩
+  root _ _ e he h1 := by rw [hT e he.guest] at h1; exact absurd h1 (by decide)
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]

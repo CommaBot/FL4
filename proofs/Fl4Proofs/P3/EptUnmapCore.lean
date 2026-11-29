@@ -23,6 +23,9 @@ cap (crates/fl4-core/src/ept.rs l. 276-282) against the spec's `performEptInvoca
   into the unmapped `Ept ptr lv false 0 0` (FL4 `set_cap`, spec `setCap`, a `CnK` step).
 
 No named premise. New file; root import after `P3.EptTableUnmapDec`. No existing statement changed.
+
+Gen 42b33: `clearZ` / `unmapSlot` prove `EptNamed.root` (slots kept; `dest`'s level is nonzero), statements
+unchanged.
 -/
 import Fl4Proofs.P3.EptTableUnmapDec
 import Fl4Proofs.P3.EptTableMapV
@@ -371,6 +374,9 @@ theorem EptCore.clearZ (C : EptCore (L := L) X XL th s σ) {s' : S} {ptr : U64} 
       (C.named.inj.mono hat fun hi lo e h _ => hpa hi lo e h)
       (fun y p lv a v hy hc _ => ⟨y, hy, by rw [hSS.capV hy]; exact hc⟩)
       (fun y p lv mm a v hy hc => Or.inl ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
+      (C.named.rootK (fun hi lo e h _ => hpa hi lo e h) (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc =>
+        ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩) fun _ _ _ _ _ _ y _ _ _ _ _ hy _ hc =>
+          ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
 
 set_option maxHeartbeats 4000000 in
 /-- **`EptCore` across the rewrite of the unique cap to a zero, unreachable table into the unmapped cap** (module
@@ -454,7 +460,8 @@ theorem EptCore.unmapSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl
       · exact hlv (by rw [(capability.Cap.Ept.inj h).2.1]; rfl)
     · exact Or.inr (Or.inr ⟨ht', hcp _ (isSlot_eptSlot ht') e⟩)
   · -- `EptNamed` after: `dest` names no reachable table
-    refine ⟨fun hi lo gpa l u hg hp hl => ?_, fun hi lo gpa l u hg hp hl y p lv' mm a v hy hpu hc => ?_, N.inj⟩
+    refine ⟨fun hi lo gpa l u hg hp hl => ?_, fun hi lo gpa l u hg hp hl y p lv' mm a v hy hpu hc => ?_, N.inj,
+      fun hi lo e he h1 => ?_⟩
     · obtain ⟨y, p, lv', a, v, hy, hpu, h1, h2, h3, h4, hc⟩ := N.ex hi lo gpa l u hg hp hl
       have hyd : y ≠ dest := fun e => by
         rw [e, hdc] at hc
@@ -468,6 +475,22 @@ theorem EptCore.unmapSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl
         rw [← hpu] at hp
         exact (hun' hi lo gpa l hg hl hp).elim
       · exact N.all hi lo gpa l u hg hp hl y p lv' mm a v hy hpu (by rw [← hcp y hy e]; exact hc)
+    · -- the root clause (gen 42b33): `dest`'s table is no root (level `lv ≠ 0`), so no root's cap
+      obtain ⟨⟨y, p, lv0, a, v, hy, hpe, hl0, hc⟩, hall⟩ := N.root hi lo e he h1
+      have hyd : y ≠ dest := fun e' => by
+        rw [e', hdc] at hc
+        obtain ⟨-, rfl, -⟩ := capability.Cap.Ept.inj hc
+        exact hlv hl0
+      refine ⟨⟨y, p, lv0, a, v, hy, hpe, hl0, by rw [hcp y hy hyd]; exact hc⟩,
+        fun y' p' lv' mm' a' v' hy' hpe' hc' => ?_⟩
+      by_cases e' : y' = dest
+      · rw [e', hcap'] at hc'
+        obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj hc'
+        obtain ⟨u, hu, h2, h3⟩ := C.tag e (cnK_entry hcn e he.guest) h1
+        have hup : u = ptr := P1.eq_of_bv (h2.trans hpe'.symm)
+        rw [hup, hXp] at h3
+        exact (hlv h3).elim
+      · exact hall y' p' lv' mm' a' v' hy' hpe' (by rw [← hcp y' hy' e']; exact hc')
 
 end
 

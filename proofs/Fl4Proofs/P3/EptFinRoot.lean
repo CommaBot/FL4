@@ -25,6 +25,10 @@ ept.rs l. 229-230 → `vspace::delete_asid`, x86_64/vspace.rs l. 336-354: the ta
 Not here: the deletion around it (`cdt::delete`'s finalise loop and slot clearing at `VmEptState`, including
 SetEPTRoot's delete of the old `SLOT_EPT` cap, tcb.rs l. 416) and detype (`EptCore.shrink`).
 
+Gen 42b33: **`ept_deleteAsid_out`** / **`ept_finRoot_out`** (`ept_deleteAsid_shr` / `ept_finRoot_shr` generalised in
+place, those now their first halves, statements unchanged): after `deleteAsid a r` the entry at the ASID `a` names no
+`r` (**`PoolClr`**). `finEptRoot` proves `EptNamed.root` through `frameA` (slots kept), statement unchanged.
+
 Premises: `ArchRefines arI AR` [P] (as `JAtZ.finVsJb`). No new named premise. New file only.
 -/
 import Fl4Proofs.P3.EptStep3
@@ -92,16 +96,25 @@ theorem ept_getAsidPool_mem {p : ObjRef} {σ : State Unit} {y : (AsidLowIndex �
     | _ => exact False.elim h
   | _ => exact False.elim h
 
-/-- **Every outcome of `deleteAsid` only removes pool entries** (module docstring). -/
-theorem ept_deleteAsid_shr (a r : ObjRef) (σ : State Unit) (x : Unit × State Unit)
-    (hx : x ∈ (deleteAsid (Z := Unit) a r σ).1) : PoolShr σ x.2 := by
+/-- **No pool entry at the ASID `a` names the root `r`** (what `deleteAsid a r` leaves; gen 42b33). -/
+def PoolClr (σ : State Unit) (a r : ObjRef) : Prop :=
+  ∀ q f', σ.archState.x64AsidTable (asidHighBitsOf a) = some q → σ.kheap q = some (.archObj (.asidPool f')) →
+    ∀ e, f' (asidLowBitsOf a) = some e → asidEntryRoot e ≠ r
+
+/-- **Every outcome of `deleteAsid a r` only removes pool entries, and the entry at `a` names no `r` after** (gen
+42b33: `ept_deleteAsid_shr` with the cleared entry, in place). -/
+theorem ept_deleteAsid_out (a r : ObjRef) (σ : State Unit) (x : Unit × State Unit)
+    (hx : x ∈ (deleteAsid (Z := Unit) a r σ).1) : PoolShr σ x.2 ∧ PoolClr x.2 a r := by
   unfold deleteAsid at hx
   obtain ⟨y, hy, hx⟩ := hx
   rw [Set.mem_singleton_iff.1 hy] at hx
   dsimp only at hx
   rcases ht : σ.archState.x64AsidTable (asidHighBitsOf a) with _ | pp
   · simp only [ht] at hx
-    rw [Set.mem_singleton_iff.1 hx]; exact PoolShr.refl _
+    rw [Set.mem_singleton_iff.1 hx]
+    refine ⟨PoolShr.refl _, fun q0 f0 hq0 _ _ _ => ?_⟩
+    change σ.archState.x64AsidTable (asidHighBitsOf a) = some q0 at hq0
+    rw [ht] at hq0; cases hq0
   · simp only [ht] at hx
     obtain ⟨z, hz, hx⟩ := hx
     obtain ⟨hk, hz2⟩ := ept_getAsidPool_mem hz
@@ -110,7 +123,13 @@ theorem ept_deleteAsid_shr (a r : ObjRef) (σ : State Unit) (x : Unit × State U
     dsimp only at hx
     rcases he : f (asidLowBitsOf a) with _ | e
     · simp only [he] at hx
-      rw [Set.mem_singleton_iff.1 hx]; exact PoolShr.refl _
+      rw [Set.mem_singleton_iff.1 hx]
+      refine ⟨PoolShr.refl _, fun q0 f0 hq0 hk0 e0 he0 => ?_⟩
+      change σ.archState.x64AsidTable (asidHighBitsOf a) = some q0 at hq0
+      change σ.kheap q0 = some (.archObj (.asidPool f0)) at hk0
+      rw [ht] at hq0; cases hq0
+      rw [hk] at hk0; cases hk0
+      rw [he] at he0; cases he0
     · simp only [he] at hx
       unfold NonDet.when at hx
       by_cases hc : asidEntryRoot e = r
@@ -130,15 +149,21 @@ theorem ept_deleteAsid_shr (a r : ObjRef) (σ : State Unit) (x : Unit × State U
             refine (?_ : FK ekhF _) σ4 x hx
             repeat' (first | exact ekh_setVmRoot _ | dk_step0)
           simp only [ekhF, Prod.mk.injEq] at e1 e4
-          refine ⟨by rw [e4.2, e3, e1.2], fun q => ?_⟩
-          rw [e4.1, e3]
-          by_cases hq : q = pp
-          · subst hq
-            refine Or.inr ⟨f, Function.update f (asidLowBitsOf a) none, hk, by simp, fun lo e' h => ?_⟩
-            by_cases hl : lo = asidLowBitsOf a
-            · subst hl; simp at h
-            · rwa [Function.update_of_ne hl] at h
-          · left; simp only [Function.update_of_ne hq]; rw [e1.1]
+          have hT : x.2.archState.x64AsidTable = σ.archState.x64AsidTable := by rw [e4.2, e3, e1.2]
+          refine ⟨⟨hT, fun q => ?_⟩, fun q0 f0 hq0 hk0 e0 he0 => ?_⟩
+          · rw [e4.1, e3]
+            by_cases hq : q = pp
+            · subst hq
+              refine Or.inr ⟨f, Function.update f (asidLowBitsOf a) none, hk, by simp, fun lo e' h => ?_⟩
+              by_cases hl : lo = asidLowBitsOf a
+              · subst hl; simp at h
+              · rwa [Function.update_of_ne hl] at h
+            · left; simp only [Function.update_of_ne hq]; rw [e1.1]
+          · rw [hT, ht] at hq0; cases hq0
+            rw [e4.1, e3] at hk0
+            simp at hk0
+            subst hk0
+            simp at he0
         · rw [if_neg ht1] at hx
           obtain ⟨y2, h2, hx⟩ := hx
           rw [Set.mem_singleton_iff.1 h2] at hx
@@ -151,28 +176,54 @@ theorem ept_deleteAsid_shr (a r : ObjRef) (σ : State Unit) (x : Unit × State U
             refine (?_ : FK ekhF _) σ4 x hx
             repeat' (first | exact ekh_setVmRoot _ | dk_step0)
           simp only [ekhF, Prod.mk.injEq] at e4
-          refine ⟨by rw [e4.2, e3], fun q => ?_⟩
-          rw [e4.1, e3]
-          by_cases hq : q = pp
-          · subst hq
-            refine Or.inr ⟨f, Function.update f (asidLowBitsOf a) none, hk, by simp, fun lo e' h => ?_⟩
-            by_cases hl : lo = asidLowBitsOf a
-            · subst hl; simp at h
-            · rwa [Function.update_of_ne hl] at h
-          · left; simp only [Function.update_of_ne hq]
+          have hT : x.2.archState.x64AsidTable = σ.archState.x64AsidTable := by rw [e4.2, e3]
+          refine ⟨⟨hT, fun q => ?_⟩, fun q0 f0 hq0 hk0 e0 he0 => ?_⟩
+          · rw [e4.1, e3]
+            by_cases hq : q = pp
+            · subst hq
+              refine Or.inr ⟨f, Function.update f (asidLowBitsOf a) none, hk, by simp, fun lo e' h => ?_⟩
+              by_cases hl : lo = asidLowBitsOf a
+              · subst hl; simp at h
+              · rwa [Function.update_of_ne hl] at h
+            · left; simp only [Function.update_of_ne hq]
+          · rw [hT, ht] at hq0; cases hq0
+            rw [e4.1, e3] at hk0
+            simp at hk0
+            subst hk0
+            simp at he0
       · rw [if_neg hc] at hx
-        rw [Set.mem_singleton_iff.1 hx]; exact PoolShr.refl _
+        rw [Set.mem_singleton_iff.1 hx]
+        refine ⟨PoolShr.refl _, fun q0 f0 hq0 hk0 e0 he0 => ?_⟩
+        change σ.archState.x64AsidTable (asidHighBitsOf a) = some q0 at hq0
+        change σ.kheap q0 = some (.archObj (.asidPool f0)) at hk0
+        rw [ht] at hq0; cases hq0
+        rw [hk] at hk0; cases hk0
+        rw [he] at he0; cases he0
+        exact hc
 
-/-- **Every outcome of a mapped EPT root cap's `finaliseCap` only removes pool entries.** -/
-theorem ept_finRoot_shr {p asid va : U64} {σ : State Unit} {x : (Cap × Cap) × State Unit}
-    (hx : x ∈ (finaliseCap (Z := Unit) (absCap (.Ept p 0#u64 true asid va)) true σ).1) : PoolShr σ x.2 := by
+/-- **Every outcome of `deleteAsid` only removes pool entries** (module docstring; gen 42b33: the first half of
+`ept_deleteAsid_out`). -/
+theorem ept_deleteAsid_shr (a r : ObjRef) (σ : State Unit) (x : Unit × State Unit)
+    (hx : x ∈ (deleteAsid (Z := Unit) a r σ).1) : PoolShr σ x.2 :=
+  (ept_deleteAsid_out a r σ x hx).1
+
+/-- **Every outcome of a mapped EPT root cap's `finaliseCap` only removes pool entries, and the entry at the cap's
+ASID names no `p` after** (gen 42b33: `ept_finRoot_shr` with `PoolClr`, in place). -/
+theorem ept_finRoot_out {p asid va : U64} {σ : State Unit} {x : (Cap × Cap) × State Unit}
+    (hx : x ∈ (finaliseCap (Z := Unit) (absCap (.Ept p 0#u64 true asid va)) true σ).1) :
+    PoolShr σ x.2 ∧ PoolClr x.2 asid.bv p.bv := by
   obtain ⟨y, hy, hx⟩ := hx
   change y ∈ (NonDet.when ((0#u64 : U64).val = 0) (deleteAsid (Z := Unit) asid.bv p.bv) σ).1 at hy
   unfold NonDet.when at hy
   rw [Set.mem_singleton_iff.1 hx]
   split at hy
-  · exact ept_deleteAsid_shr _ _ σ y hy
+  · exact ept_deleteAsid_out _ _ σ y hy
   · rename_i h0; exact absurd rfl h0
+
+/-- **Every outcome of a mapped EPT root cap's `finaliseCap` only removes pool entries.** -/
+theorem ept_finRoot_shr {p asid va : U64} {σ : State Unit} {x : (Cap × Cap) × State Unit}
+    (hx : x ∈ (finaliseCap (Z := Unit) (absCap (.Ept p 0#u64 true asid va)) true σ).1) : PoolShr σ x.2 :=
+  (ept_finRoot_out hx).1
 
 variable {σ σ' : State Unit}
 
@@ -333,7 +384,8 @@ theorem VmEptState.finEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI
       hP.entry hP.size (EptSlotStep.ofSS hSS)
       (C.named.frameA hP.1 hP.poolAt (fun r l es hk => hP.back hk (by intro f h; cases h))
         (fun y p lv a v hy hc _ => ⟨y, hy, by rw [hSS.capV hy]; exact hc⟩)
-        (fun y p lv mm a v hy hc => ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩))⟩, hSS, hkb⟩
+        (fun y p lv mm a v hy hc => ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
+        (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩))⟩, hSS, hkb⟩
   obtain ⟨es, hx, -⟩ := C.rel.obj t ht
   exact hP.arch hx (by intro f h; cases h)
 

@@ -43,6 +43,13 @@ Gen 42b15 (the Architect's decision on gen 42b14's stop): `EptVTop` extended in 
 conjunct) to EPT-mapped frame caps (`Frame … true true a v → v < 2^47`); no new field, no new premise. Users take
 `.vtop.1` for `Ept` caps, `.vtop.2` for frames. No statement up to `:=` changed in this module.
 
+Gen 42b33 (the Architect's ruling 2): `VcpuCore` gains the field **`vcap : VCappedM V Z.th (L.mem s)`** (P3/VirtVCapped:
+every VCPU of `V` has a `Vcpu` cap in a slot; FL4: the VT-x retype inserts the cap of each VCPU it lists, copies keep
+a cap, and the deletion of the last cap runs `vcpu::finalise`, which unlinks the VCPU from the list, vcpu.rs
+l. 737-753), so P3/VirtResetV's `vcpu_out_of_reset` puts every VCPU of `V` off the region of a childless untyped.
+Statements changed (this module's own): `structure VcpuCore` (+ `vcap`), `JAtZV3.toVm` (+ `hVC`), `vmState_iff`
+(`VCappedM` on the `JAtZV3` side). `VcpuCore.ofBS` / `ofB` / `ofTK` keep their statements (slots kept).
+
 No named premise in this module (the bridge's `NoIoTcb` / `RngOne` / `IoOwnV` are hypotheses of the bridge theorems).
 No JAtZV4 / V5 shell. gen 42b1 changed this module's own statements (VcpuCore / VmState lose `X`; the bridges take
 `JExtEpt X`); no statement outside mmuAD 42a–42b0 changed.
@@ -176,6 +183,7 @@ structure VcpuCore (V : Set U64) (Z : XSets) (H : P1.Heap) (s : S) (σ : Fl4Spec
   vm : JVm (L := L) V H s σ
   vl : VList st V Z.th s
   vb : VBind V σ (L.mem s)
+  vcap : VirtVCapped.VCappedM V Z.th (L.mem s)
 
 /-- **The VM-epoch state: the native base without `JExt`, and the VCPU record** (module docstring). -/
 abbrev VmState (V : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64)
@@ -193,9 +201,10 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 /-- **`JAtZV3` with `NoIoTcb` and `RngOne` is a `VmState`** (module docstring; `X` goes to `JExtEpt`). -/
 theorem JAtZV3.toVm (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hN : NoIoTcb Z.th (L.mem s))
-    (hR : VirtRngOne.RngOne (L.mem s) Z.G) : VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ :=
+    (hR : VirtRngOne.RngOne (L.mem s) Z.G) (hVC : VirtVCapped.VCappedM V Z.th (L.mem s)) :
+    VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ :=
   ⟨J.z2.zv.base, J.z2.zv.extv.toV2.vcpu, J.vo, J.vr, hN, hR, J.z2.zv.rvm, J.z2.zv.vm, J.z2.zv.vl,
-    J.z2.vb⟩
+    J.z2.vb, hVC⟩
 
 /-- The EPT half of `JAtZV3`'s cap typing (gen 42b12: with `EptVTop`, which `JAtZV3` does not carry). -/
 theorem JAtZV3.eptExt (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hv : EptVTop Z.th (L.mem s))
@@ -211,10 +220,10 @@ theorem VmState.toV3 (J : VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ) (hX 
 /-- **The bridge both ways.** -/
 theorem vmState_iff :
     (JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ ∧ NoIoTcb Z.th (L.mem s) ∧ VirtRngOne.RngOne (L.mem s) Z.G ∧
-        EptVTop Z.th (L.mem s) ∧ EptANz Z.th (L.mem s)) ↔
+        EptVTop Z.th (L.mem s) ∧ EptANz Z.th (L.mem s) ∧ VirtVCapped.VCappedM V Z.th (L.mem s)) ↔
       (VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ ∧ JExtEpt (L := L) X Z.th s ∧ IoOwnV V Z.th (L.mem s)) :=
-  ⟨fun ⟨J, hN, hR, hv, hz⟩ => ⟨J.toVm hN hR, J.eptExt hv hz, (jExtV_iff_v2.1 J.z2.zv.extv).2⟩,
-    fun ⟨J, hX, hI⟩ => ⟨J.toV3 hX hI, J.2.noIoTcb, J.2.rngOne, hX.vtop, hX.anz⟩⟩
+  ⟨fun ⟨J, hN, hR, hv, hz, hVC⟩ => ⟨J.toVm hN hR hVC, J.eptExt hv hz, (jExtV_iff_v2.1 J.z2.zv.extv).2⟩,
+    fun ⟨J, hX, hI⟩ => ⟨J.toV3 hX hI, J.2.noIoTcb, J.2.rngOne, hX.vtop, hX.anz, J.2.vcap⟩⟩
 
 /-- `VcpuOneChain` at a `VmState` (`vcpuOneChain_of_rngOne`). -/
 theorem VmState.oneChain (J : VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ) :
@@ -345,7 +354,9 @@ theorem VcpuCore.ofBS (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vc
     C.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV),
     C.noIoTcb.of_capEq fun y hy => hSS.capV (isSlot_thTcb hy),
     VirtRngOne.rngOne_congr C.rngOne fun z hz _ => by rw [hSS.capV (hsl z hz)]; exact NoA.refl _,
-    R', Jv', Vl', C.vb.ofV hvk kV⟩
+    R', Jv', Vl', C.vb.ofV hvk kV, fun v hv => by
+      obtain ⟨y, hy, hc⟩ := C.vcap v hv
+      exact ⟨y, hy, (hSS.capV hy).trans hc⟩⟩
 
 /-- **`VcpuCore` across a native step keeping the spec heap.** -/
 theorem VcpuCore.ofB (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)

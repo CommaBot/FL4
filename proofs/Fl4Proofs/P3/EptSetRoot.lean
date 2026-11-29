@@ -33,6 +33,8 @@ target's `remote_tcb_stall` a no-op, as P3/VirtSetEptDec's `setEptRoot_decode_ok
 `hold` [J] (the target's `SLOT_EPT` holds null or a mapped level-0 `Ept` cap) is gone — it is the new `EptCore` field
 `eslot : EptSlotOK` (P3/EptCore), established here by `VmEptState.insEptRoot`. Everything else is a hypothesis of the step (the source slot,
 the target, `hlive`). No `sorry`; only the three standard axioms.
+
+Gen 42b33: `insEptRoot` passes `frameA`'s `hck0` and `VcpuCore.ofSet`'s `hxv` (proof-only).
 -/
 import Fl4Proofs.P3.EptDelRoot
 import Fl4Proofs.P3.XTopJointTcbInstall
@@ -180,7 +182,7 @@ theorem VmEptState.insEptRoot (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac L
     (fun R h => by rw [hdst, ← hsrc]; exact h _ hAsrc.isSlot)
     (fun hk => by rw [hdst] at hk; exact absurd rfl hk)
   have hqX : q ∈ X := by have h := C.exte.cap _ hAsrc.isSlot; rw [hsrc] at h; exact h
-  have Cv' := Cv.ofSet B hwS hcap (Or.inr ⟨_, _, _, _, _, hdst⟩) hSt hcn
+  have Cv' := Cv.ofSet B hwS hcap (Or.inr ⟨_, _, _, _, _, hdst⟩) (fun v h => by rw [hroot] at h; cases h) hSt hcn
   have C' : EptCore (L := L) X XL Z.th s' σ' := by
     refine C.frameI hwS (B.slotWd_ept C) (fun y hy p l a' v mm hc => ?_) ⟨fun y hy => ?_, ⟨fun y hy p l a' v hc => ?_,
       fun y hy p sz r d a' v hc => ?_⟩, fun y hy p l a' v hc => ?_⟩ (fun t' ht' => ?_)
@@ -188,7 +190,9 @@ theorem VmEptState.insEptRoot (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac L
       (EptSlotStep.ofOne hcap (Or.inr ⟨_, _, _, hdst⟩))
       (C.named.frameA (cnK_asid hcn)
         (fun _ _ _ ⟨q', f, h1, h2, h3⟩ _ => ⟨q', f, by rw [← cnK_asid hcn]; exact h1, (cnK_arch hcn).1 h2, h3⟩)
-        (fun r l es hk => (cnK_arch hcn).1 hk) (fun y p l a' v hy hc _ => ?_) (fun y p l mm a' v hy hc => ?_))
+        (fun r l es hk => (cnK_arch hcn).1 hk) (fun y p l a' v hy hc _ => ?_) (fun y p l mm a' v hy hc => ?_)
+        (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by
+          rw [hcap y hy fun e => by rw [e, hroot] at hc; cases hc]; exact hc⟩))
     · by_cases e : y = cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex n)
       · rw [e, hdst] at hc
         obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := capability.Cap.Ept.inj hc

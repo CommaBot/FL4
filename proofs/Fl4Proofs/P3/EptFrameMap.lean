@@ -23,6 +23,8 @@ Gen 42b15 (the Architect's `EptVTop` extension to EPT-mapped frame caps, P3/VmSt
 `hv1 : m1 = true → e1 = true → v1 < 2^47` for the new frame cap (statement changed in place, this line's own).
 
 No named premise; the spec is not touched. New file; root import after `P3.EptFrameMapDec`.
+
+Gen 42b33: `frameSlot` / `frameEntryG` prove `EptNamed.root` (slots kept), statements unchanged.
 -/
 import Fl4Proofs.P3.EptFrameMapDec
 open Aeneas Aeneas.Std Result
@@ -183,6 +185,8 @@ theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl
   · refine (C.named.cnK hcn).frameA rfl (fun _ _ _ h _ => h) (fun _ _ _ h => h)
       (fun y p lv a v hy hc _ => ?_) (fun y p lv mm a v hy hc => ⟨y, (hcpE y hy p lv a v mm hc).1,
         (hcpE y hy p lv a v mm hc).2⟩)
+      (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by
+        rw [hcp y hy fun e => by rw [e, hdc] at hc; cases hc]; exact hc⟩)
     have hyd : y ≠ dest := fun e => by rw [e, hdc] at hc; cases hc
     exact ⟨y, hy, by rw [hcp y hy hyd]; exact hc⟩
 
@@ -242,12 +246,16 @@ theorem EptCore.frameEntryG (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : 
       (fun hb => hpt' (C.eptA_inj hpX ht (congrArg UScalar.val hb)).1)]
     exact h1 j
   · -- `EptNamed` after: paths after are paths before, every slot kept
-    refine C.named.keep (fun hi' lo' gpa l u hp' _ => GPath.storeNW hk0 hk1 hoth hat hnw hp')
-      (C.named.inj.mono hat fun hi' lo' e0 ⟨q, f, g1, g2, g3⟩ _ => ?_)
+    have hpo : ∀ hi' lo' e0, PoolAt σ' hi' lo' e0 → e0 &&& 1 = 1 → PoolAt σ hi' lo' e0 := by
+      rintro hi' lo' e0 ⟨q, f, g1, g2, g3⟩ _
+      have hq : q ≠ t.bv := fun e' => by subst e'; rw [hk1] at g2; cases g2
+      exact ⟨q, f, by rw [← hat]; exact g1, by rw [← hoth q hq]; exact g2, g3⟩
+    exact C.named.keep (fun hi' lo' gpa l u hp' _ => GPath.storeNW hk0 hk1 hoth hat hnw hp')
+      (C.named.inj.mono hat hpo)
       (fun y p lv a v hy hc _ => ⟨y, hy, by rw [hSS.capV hy]; exact hc⟩)
       (fun y p lv mm a v hy hc => Or.inl ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
-    have hq : q ≠ t.bv := fun e' => by subst e'; rw [hk1] at g2; cases g2
-    exact ⟨q, f, by rw [← hat]; exact g1, by rw [← hoth q hq]; exact g2, g3⟩
+      (C.named.rootK hpo (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩)
+        fun _ _ _ _ _ _ y _ _ _ _ _ hy _ hc => ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
 
 /-- **`EptCore` across the frame entry's write on both sides** (module docstring): the table `t ∈ X` reached along
 `(hi, lo, g)` at its nonzero level, an entry that is no walk step, FL4's write the entry word only, every slot kept,

@@ -42,6 +42,9 @@ Premises: `ArchRefines arI AR` [P] (as P3/EptUnmapRel); `MRKeepD arI AR` [P] (P3
 the finalisation keep `AR`; already a premise of the U44 / `_sysLzz` tops), with `P0.StoreTotal st` /
 `P0.ArchTotal arI`, asked for only at a final device frame (`hD`). No new named premise. New file; root import after
 `P3.EptFinUnmap`. No existing statement changed.
+
+Gen 42b33: `shape_eq_ept`, `soB_ept`, `ept_nonfinal_twin` moved to P3/EptDelRoot (unchanged); `delEpt` /
+`delFrame` pass `delEptStep`'s new `hxr` (proof-only).
 -/
 import Fl4Proofs.P3.EptFinUnmap
 import Fl4Proofs.P3.EptDelRoot
@@ -233,46 +236,6 @@ theorem VmEptState.finEptArm [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI 
 
 /-! ## The delete of an `Ept` slot cap (gen 42b19) -/
 
-/-- A cap of an `Ept` cap's shape is an `Ept` cap to the same table. -/
-theorem shape_eq_ept {u : capability.Cap} {p l a v : U64} {m : Bool} (h : shape u = shape (.Ept p l m a v)) :
-    ∃ (lv' : U64) (m' : Bool) (a' v' : U64), u = .Ept p lv' m' a' v' := by
-  cases u <;> simp only [shape, reduceCtorEq] at h
-  rename_i q l' m' a' v'
-  obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
-  exact ⟨_, _, _, _, rfl⟩
-
-/-- `same_object_as` of an `Ept` cap, either side: an `Ept` cap to the same table (objects.rs l. 124, 137-152). -/
-theorem soB_ept {u : capability.Cap} {p l a v : U64} {m : Bool}
-    (h : soB u (.Ept p l m a v) = true ∨ soB (.Ept p l m a v) u = true) :
-    ∃ (lv' : U64) (m' : Bool) (a' v' : U64), u = .Ept p lv' m' a' v' := by
-  rcases h with h | h
-  · have hs : isUt u = false ∧ srB u (.Ept p l m a v) = true := by
-      cases u <;> simp_all [soB, isUt]
-    exact shape_eq_ept (srB_ept_right hs.1 hs.2).symm
-  · have hs : srB (.Ept p l m a v) u = true := by cases u <;> simpa [soB] using h
-    exact shape_eq_ept (srB_ept_left hs)
-
-/-- **A non-final `Ept` cap has another slot naming its table** (FL4's `is_final_capability`, cdt.rs l. 163-175: an
-MDB neighbour holds a `same_object_as` cap, here an `Ept` cap to the same table, `soB_ept`; the neighbour is another
-slot, `mdb_prev_slot` / `mdb_next_slot`). The non-final half of `EptCore.ofEmpty`'s `hxl`. -/
-theorem ept_nonfinal_twin {th : TypedHeap} {m : U64 → U64} {G : MdbGhost} (hP : Placed th) (hM : MdbLinks th m G)
-    {x p l a v : U64} {mm : Bool} (hxs : IsSlot th x) (hc : capAt m x = ok (.Ept p l mm a v))
-    (hf : finF m x = false) :
-    ∃ y, IsSlot th y ∧ y ≠ x ∧ ∃ (lv' : U64) (mm' : Bool) (a' v' : U64), capV m y = .Ept p lv' mm' a' v' := by
-  have hcv := capV_of_capAt hc
-  have hxm : x ∈ G.chains.flatten := (hM.members x).2 ⟨hxs, _, hc, by intro h; cases h⟩
-  unfold finF at hf
-  by_cases hp : prevOf m x ≠ 0#u64 ∧ soB (capV m (prevOf m x)) (capV m x) = true
-  · obtain ⟨g1, g2⟩ := VirtVCappedDel.mdb_prev_slot hP hM hxm hxs hp.1
-    rw [hcv] at hp
-    exact ⟨_, g1, g2, soB_ept (Or.inl hp.2)⟩
-  · rw [if_neg hp] at hf
-    by_cases hn : nextOf m x = 0#u64
-    · rw [if_pos hn] at hf; cases hf
-    · rw [if_neg hn, hcv] at hf
-      obtain ⟨g1, g2⟩ := VirtVCappedDel.mdb_next_slot hM hxm hn
-      exact ⟨_, g1, g2, soB_ept (Or.inr (by simpa using hf))⟩
-
 /-- **A final `Ept` cap is the only slot cap to its table** (the spec's finality, P3/DelFin's `final_other`: no
 other slot's cap references the table). What P3/EptFinUnmap's `finEptTblU` asks for the table's unreachability. -/
 theorem ept_final_uq {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit} (hR : StateRel th (L.mem s) σ)
@@ -329,14 +292,18 @@ theorem VmEptState.delEpt [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
     exact eq_of_ok_eq e
   by_cases hnop : m = false ∨ fin = false
   · -- nothing to finalise
-    refine VmEptState.delEptStep arI (.ept p l m asid va) hAs hc hR hfin (fl4_finEptNop s a hnop) ?_ J
-      (SlotsSame.refl _ _) rfl ?_
-    · rw [finaliseCapVF_eptShape (.ept p l m asid va), ← hfe, finCapV_eptNop σ hnop]
-      exact Set.mem_singleton _
-    · intro _ _ _ _ h _
+    have htw : ∀ (p' l' asid' va' : U64), capability.Cap.Ept p l m asid va = .Ept p' l' true asid' va' →
+        ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64),
+          capV (L.mem s) y = .Ept p' lv' mm a' v' := by
+      intro _ _ _ _ h
       obtain ⟨rfl, -, hm, -⟩ := capability.Cap.Ept.inj h
       have hf0 : fin = false := hnop.resolve_left (by rw [hm]; decide)
-      exact Or.inr (ept_nonfinal_twin hP B.xtop.rel.2.1.2.2.1 hAs.isSlot hc (by rw [hfF, hf0]))
+      exact ept_nonfinal_twin hP B.xtop.rel.2.1.2.2.1 hAs.isSlot hc (by rw [hfF, hf0])
+    refine VmEptState.delEptStep arI (.ept p l m asid va) hAs hc hR hfin (fl4_finEptNop s a hnop) ?_ J
+      (SlotsSame.refl _ _) rfl (fun p' l' a' v' h _ => Or.inr (htw p' l' a' v' h))
+      (fun p' l' a' v' h _ => Or.inr (htw p' l' a' v' h))
+    rw [finaliseCapVF_eptShape (.ept p l m asid va), ← hfe, finCapV_eptNop σ hnop]
+    exact Set.mem_singleton _
   · -- final, mapped, not the root
     have hm : m = true := by
       cases m
@@ -356,6 +323,9 @@ theorem VmEptState.delEpt [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
       (fun _ _ _ _ h _ => by
         obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
         exact Or.inl (hU (ept_final_uq hR hP hAs hc hfin')))
+      (fun _ _ _ _ h hl => by
+        obtain ⟨-, rfl, -⟩ := capability.Cap.Ept.inj h
+        exact absurd (UScalar.eq_of_val_eq (by rw [hl]; rfl)) hl0)
     rw [finaliseCapVF_eptShape (.ept p l true asid va), ← hfe, hF]
     exact Set.mem_singleton _
 
@@ -395,7 +365,7 @@ theorem VmEptState.delFrame [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI A
     simp only at h1 hF J1 hSS hks
     subst h1
     refine VmEptState.delEptStep arI (.frameOff p sz r d e asid va) hAs hc hR hfin hr ?_ J1 hSS hks
-      (fun _ _ _ _ h _ => by cases h)
+      (fun _ _ _ _ h _ => by cases h) (fun _ _ _ _ h _ => by cases h)
     rw [finCapV_frameOff σ fin] at hF
     rw [finaliseCapVF_eptShape (.frameOff p sz r d e asid va), finCapV_frameOff σ, hF]
     exact Set.mem_singleton _
@@ -406,7 +376,7 @@ theorem VmEptState.delFrame [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI A
     simp only at h1 hF J1 hSS hks
     subst h1
     refine VmEptState.delEptStep arI (.frameEpt p sz r d asid va) hAs hc hR hfin hr ?_ J1 hSS hks
-      (fun _ _ _ _ h _ => by cases h)
+      (fun _ _ _ _ h _ => by cases h) (fun _ _ _ _ h _ => by cases h)
     rw [finaliseCapVF_eptShape (.frameEpt p sz r d asid va), finCapV_eptFrame_fin σ _ fin, hF]
     exact Set.mem_singleton _
 end
