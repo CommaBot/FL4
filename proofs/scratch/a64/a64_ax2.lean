@@ -323,6 +323,7 @@ import Fl4ProofsA64.P1.MdbDomQ
 import Fl4ProofsA64.P1.MdbFrOff
 import Fl4ProofsA64.P1.MdbVcRdL
 import Fl4ProofsA64.P1.MdbFpuL
+import Fl4ProofsA64.P1.MdbRegRL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4057,3 +4058,57 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.OthF
+#print axioms Fl4ProofsA64.P1.OthF.trans
+#print axioms Fl4ProofsA64.P1.OthF.ofKeepT
+#print axioms Fl4ProofsA64.P1.OthF.wr
+#print axioms Fl4ProofsA64.P1.sched.suspend.othF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DFB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DFB.ofDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DFB.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DFB.ofBw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.cwO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frame_word
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frame_words
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BufIn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRBw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IpcBufC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sbA_slotIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BufIn.word
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lookup_bufIn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRI.reg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRI.buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRI.tail
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.read_registers.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_read_registers.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readRegsL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readRegs_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop0.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop1.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop2.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop3.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop4.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop5.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop6.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop7.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop8.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop9.gen
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop4_eq
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop5_eq
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop6_eq
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop7_eq
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop8_eq
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop9_eq
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop0.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop1.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop2.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop3.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop4.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop5.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop6.xs
+#print axioms Fl4ProofsA64.P1.tcb.read_registers_loop7.xs
