@@ -484,3 +484,4 @@ import Fl4ProofsA64.P2.VmRDecBase
 import Fl4ProofsA64.P2.AccessVmRRD
 import Fl4ProofsA64.P2.AccessVmRRO
 import Fl4ProofsA64.P2.RrLP
+import Fl4ProofsA64.P2.RrOnce

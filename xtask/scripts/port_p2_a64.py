@@ -1045,6 +1045,18 @@ MODULES.update({
                   'import Fl4Proofs.P2.AccessVmRRD\nimport Fl4ProofsA64.P2.PathAgree  -- a64: `interp_agree`, `interp_mono`\n'),
                  ('IoRS', 'VmRS'), ('IoWS', 'VmWS'), ('IoDS', 'RrDS')],
     },
+    # `ReadOnce` of the VM ReplyRecv tree at a receiver homed on another core, by walking the generated tree (x86_64
+    # `P2/RrOnce.lean`): `rr_hro` discharges `rr_localPathG`'s `hro` (the hand-written `P2/RrLP.lean`), giving
+    # `rr_localPathG2`. AArch64's tree reaches its extra bound-VCPU decline only after an accepted `schedulable_here`,
+    # which the walk never passes. The SlJ / P3 members `rr_hroJ`, `rr_localPathJG2` are not ported.
+    'RrOnce': {
+        'imports': {'Fl4Proofs.P2.ProgGenLvLP': 'Fl4ProofsA64.P2.RrLP'},
+        'drop': ['rr_hroJ', 'rr_localPathJG2'],
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('    (hLA : IoLayA K) {rptr ep : U64} (hm : E2E.MasksWr st)', '    {rptr ep : U64} (hm : E2E.MasksWr st)'),
+                 ('rr_localPathG ar hA hK hU hLA hm hmA huf', 'rr_localPathG ar hA hK hU hm hmA huf'),
+                 ('IoRS', 'VmRS'), ('IoWS', 'VmWS'), ('IoDS', 'RrDS')],
+    },
 })
 # --- end P2-A64S ---
 
