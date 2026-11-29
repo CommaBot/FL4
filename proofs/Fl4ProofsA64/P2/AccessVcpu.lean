@@ -15,8 +15,9 @@ tail runs `syscall.finish` (`vcpu.check` of the thread chosen) or sets a thread 
   `TS_RUNNING_VM` without a run VCPU: `RUN_VCPU`, `NEXT_IP` read, `FAULT_IP` written, then `set_thread_state`,
   whose guard is a hypothesis at its state), `vcpu.check.guard_idle` (with a run VCPU, but no bound
   notification or one that is not active: `bound_ntfn` and the notification's tail-state word read).
-  The remaining case (`complete_run`: the VCPU's state written into the thread's IPC buffer frame) is not
-  covered here.
+  `vcBound` / `vcpu.check.guard_bound` (the shared prefix of the last two cases), and
+  `vcpu.check.guard_run` (an active bound notification: badge read, notification made idle, then
+  `complete_run`, whose guard is a hypothesis at its state); `obj.Ntfn.state.guard`.
 
 No premises.
 -/
@@ -150,13 +151,23 @@ theorem vcpu.check.guard_norun (s : S) (a : A) (t : U64) (hr : R (stA t))
       exact (ok_inj_ff h1).symm
     rw [e, hS]
 
-/-- `t` in `TS_RUNNING_VM` with a run VCPU, and no active bound notification: `vcpu.check` reads `STATE`,
-`RUN_VCPU`, `BOUND_NTFN` and (when bound) the notification's tail-state word, and changes nothing. -/
-theorem vcpu.check.guard_idle (s : S) (a : A) (t : U64) (hr : R (stA t)) (hrv : R (runVcpuA t))
+/-- `vcpu.check`'s branch for a thread in `TS_RUNNING_VM` with a run VCPU, from the bound notification `n`
+(on any store `m`). -/
+def vcBound (m : machine.Store S) (s : S) (a : A) (t n : U64) : Result (S × A) :=
+  if (n != 0#u64) = true then do
+    let i4 ← obj.Ntfn.state m n s
+    if i4 = obj.NTFN_ACTIVE then do
+      let badge ← obj.Ntfn.badge m n s
+      let s1 ← obj.Ntfn.set_state m n s obj.NTFN_IDLE
+      vcpu.complete_run m ar s1 a t fl4_abi.consts.vcpu_run_stop.INTERRUPT badge 0#u64 0#u64
+    else ok (s, a)
+  else ok (s, a)
+
+/-- `t` in `TS_RUNNING_VM` with a run VCPU: `vcpu.check` reads `STATE`, `RUN_VCPU`, `BOUND_NTFN`, then runs
+`vcBound` (`hB`: its guard). -/
+theorem vcpu.check.guard_bound (s : S) (a : A) (t : U64) (hr : R (stA t)) (hrv : R (runVcpuA t))
     (h0 : L.mem s (runVcpuA t) ≠ 0#u64) (hb : R (boundA t))
-    (hn : L.mem s (boundA t) ≠ 0#u64 →
-      R (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.TAIL_STATE) ∧
-      ∀ v, obj.Ntfn.state st (L.mem s (boundA t)) s = ok v → v ≠ obj.NTFN_ACTIVE) :
+    (hB : vcBound ar gS s a t (L.mem s (boundA t)) = vcBound ar st s a t (L.mem s (boundA t))) :
     vcpu.check gS ar s a t = vcpu.check st ar s a t := by
   unfold vcpu.check
   rw [obj.Tcb.state.guard (gS := gS) t s hr, eq_of_spec_fd (obj.Tcb.state.spec s t)]
@@ -172,15 +183,63 @@ theorem vcpu.check.guard_idle (s : S) (a : A) (t : U64) (hr : R (stA t)) (hrv : 
     rw [if_neg h0', if_neg h0', obj.Tcb.bound_ntfn.guard (gS := gS) t s hb,
       eq_of_spec_fd (obj.Tcb.bound_ntfn.val s t)]
     simp only [bind_ok]
-    by_cases hz : (L.mem s (boundA t) != 0#u64) = true
-    · rw [if_pos hz, if_pos hz]
-      obtain ⟨h1, h2⟩ := hn (by rw [bne_iff_ne] at hz; exact hz)
-      have es : obj.Ntfn.state gS (L.mem s (boundA t)) s = obj.Ntfn.state st (L.mem s (boundA t)) s := by
-        unfold obj.Ntfn.state; rw [obj.Ntfn.tail_state.guard (gS := gS) _ s h1]
-      rw [es]
-      refine bind_guard_congr rfl fun v hv => ?_
-      rw [if_neg (h2 v hv), if_neg (h2 v hv)]
-    · rw [if_neg hz, if_neg hz]
+    unfold vcBound at hB
+    exact hB
+
+theorem obj.Ntfn.state.guard (n : U64) (s : S) (h : R (core.num.U64.wrapping_add n layout.ntfn.TAIL_STATE)) :
+    obj.Ntfn.state gS n s = obj.Ntfn.state st n s := by
+  unfold obj.Ntfn.state; rw [obj.Ntfn.tail_state.guard (gS := gS) _ s h]
+
+/-- `t` in `TS_RUNNING_VM` with a run VCPU, and no active bound notification: `vcpu.check` reads `STATE`,
+`RUN_VCPU`, `BOUND_NTFN` and (when bound) the notification's tail-state word, and changes nothing. -/
+theorem vcpu.check.guard_idle (s : S) (a : A) (t : U64) (hr : R (stA t)) (hrv : R (runVcpuA t))
+    (h0 : L.mem s (runVcpuA t) ≠ 0#u64) (hb : R (boundA t))
+    (hn : L.mem s (boundA t) ≠ 0#u64 →
+      R (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.TAIL_STATE) ∧
+      ∀ v, obj.Ntfn.state st (L.mem s (boundA t)) s = ok v → v ≠ obj.NTFN_ACTIVE) :
+    vcpu.check gS ar s a t = vcpu.check st ar s a t := by
+  refine vcpu.check.guard_bound ar s a t hr hrv h0 hb ?_
+  unfold vcBound
+  by_cases hz : (L.mem s (boundA t) != 0#u64) = true
+  · rw [if_pos hz, if_pos hz]
+    obtain ⟨h1, h2⟩ := hn (by rw [bne_iff_ne] at hz; exact hz)
+    rw [obj.Ntfn.state.guard (gS := gS) _ s h1]
+    refine bind_guard_congr rfl fun v hv => ?_
+    rw [if_neg (h2 v hv), if_neg (h2 v hv)]
+  · rw [if_neg hz, if_neg hz]
+
+/-- **`t` in `TS_RUNNING_VM` with a run VCPU and an active bound notification `n`**: `vcpu.check` reads
+`STATE`, `RUN_VCPU`, `BOUND_NTFN`, `n`'s tail-state and badge words, writes `n`'s tail-state word (the
+notification made idle), then runs `complete_run` with the badge (`hC`: its guard at the state after the
+notification write, e.g. from `P2/AccessVcpuRun.lean`'s `vcpu.complete_run.guard`). -/
+theorem vcpu.check.guard_run (s : S) (a : A) (t : U64) (hr : R (stA t)) (hrv : R (runVcpuA t))
+    (h0 : L.mem s (runVcpuA t) ≠ 0#u64) (hb : R (boundA t)) (hn0 : L.mem s (boundA t) ≠ 0#u64)
+    (hts : R (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.TAIL_STATE))
+    (hwts : W (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.TAIL_STATE))
+    (hbg : R (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.BADGE))
+    (hC : ∀ s1, obj.Ntfn.set_state st (L.mem s (boundA t)) s obj.NTFN_IDLE = ok s1 →
+      vcpu.complete_run gS ar s1 a t fl4_abi.consts.vcpu_run_stop.INTERRUPT
+          (L.mem s (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.BADGE)) 0#u64 0#u64 =
+        vcpu.complete_run st ar s1 a t fl4_abi.consts.vcpu_run_stop.INTERRUPT
+          (L.mem s (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.BADGE)) 0#u64 0#u64) :
+    vcpu.check gS ar s a t = vcpu.check st ar s a t := by
+  refine vcpu.check.guard_bound ar s a t hr hrv h0 hb ?_
+  have hz : (L.mem s (boundA t) != 0#u64) = true := bne_iff_ne.mpr hn0
+  have hbv : obj.Ntfn.badge st (L.mem s (boundA t)) s =
+      ok (L.mem s (core.num.U64.wrapping_add (L.mem s (boundA t)) layout.ntfn.BADGE)) := by
+    unfold obj.Ntfn.badge; simp only [lift, bind_ok, L.read_eq]
+  have ess : obj.Ntfn.set_state gS (L.mem s (boundA t)) s obj.NTFN_IDLE =
+      obj.Ntfn.set_state st (L.mem s (boundA t)) s obj.NTFN_IDLE := by
+    unfold obj.Ntfn.set_state obj.Ntfn.tail
+    rw [obj.Ntfn.tail_state.guard (gS := gS) _ s hts]
+    simp only [obj.Ntfn.set_tail_state.guard (gS := gS) _ _ _ hwts]
+  unfold vcBound
+  rw [if_pos hz, if_pos hz, obj.Ntfn.state.guard (gS := gS) _ s hts]
+  refine bind_guard_congr rfl fun v _ => ?_
+  by_cases hact : v = obj.NTFN_ACTIVE
+  · rw [if_pos hact, if_pos hact, obj.Ntfn.badge.guard (gS := gS) _ s hbg, hbv, bind_ok, bind_ok, ess]
+    exact bind_guard_congr rfl fun s1 h1 => hC s1 h1
+  · rw [if_neg hact, if_neg hact]
 
 end
 
