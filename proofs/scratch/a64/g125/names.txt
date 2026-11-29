@@ -8,3 +8,6 @@ Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.rcvI
 Fl4ProofsA64.P1.W7.R.ST.schedcontext.donate.rcv
 Fl4ProofsA64.P1.W7.R.ST.endpoint.send_tail.rcv
 Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.recvL
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.epL
+Fl4ProofsA64.P1.W7.R.ST.DecArmLD9
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD9
