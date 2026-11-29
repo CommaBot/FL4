@@ -35,6 +35,9 @@ MdbLiveR's `LvK`, MdbLiveT's `EpM` and MdbLiveM's `LvM`.
   `unbind_reply`); **`DecArmL`** / **`syscall.decode_invocation.armL`** moved here from MdbLiveX with these arms.
   (gen 106) MdbPacL's TCB SetPACKeys arm (`pac_sysL`) added to both.
   (gen 107) MdbRegL's TCB SetFlags arm (`flags_sysL`) added to both.
+  (gen 108) **`schedcontext.decode.consumedL`** / **`syscall.decode_invocation.scConsumed_sysL`** (SC Consumed: the
+  stall, `RsR`, `set_consumed` as a `DM p` step by `DM.ofLv` with no liveness word, the `RUNNING` write by `SysL.df`)
+  and MdbVcRdL's VCPU ReadReg arm (`vcRead_sysL`) added to both.
 
 Named premises: none. **Case fact (reported, ruling item 3):** **`hrv`** — the Suspend target runs no VCPU
 (`L.mem s (runVcpuA t) = 0`, QueueFinal's / MdbLiveT's `sched.suspend` precondition; `vcpu::cancel_run`'s arm is
@@ -45,6 +48,7 @@ not covered). `hna` is not needed (the restart leaves no TCB as the switch candi
 import Fl4ProofsA64.P1.MdbLiveX
 import Fl4ProofsA64.P1.MdbPacL
 import Fl4ProofsA64.P1.MdbRegL
+import Fl4ProofsA64.P1.MdbVcRdL
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -728,12 +732,91 @@ theorem syscall.decode_invocation.scUnbind_sysL (hA : P0.ArchTotal ar) {s : S}
       obtain ⟨_, s', a'⟩ := r
       exact d
 
+set_option maxHeartbeats 4000000 in
+/-- (gen 108) **SchedContext Consumed keeps `SysL ∧ SymL`** (module docstring): the stall of the SC's thread if any,
+the restart (`RsR`), `set_consumed` (the SC's `CONSUMED` word and message registers — a `DM p` step by `DM.ofLv`, no
+liveness word; `SysL.dfM`), then the final `RUNNING` write (a `DF` step at the post state, `SysL.df`). -/
+theorem schedcontext.decode.consumedL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl p b : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {Rp Nt : Set U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.SchedContext p b) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hSA : ScApart H.scs H.scBits OS) (hcap : obj.Slot.cap st slot s = ok (.SchedContext p b))
+    (hl : lbl = fl4_abi.label.SchedContextConsumed) :
+    schedcontext.decode st ar s a lbl p call extra ⦃ r => SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ := by
+  obtain ⟨hp, -, -⟩ := D.cap.2.2 p b rfl
+  have h0 := B.ly.h0
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  unfold schedcontext.decode
+  step with obj.Sc.tcb.spec as ⟨i, ei⟩
+  refine WP.spec_bind (Pₘ := fun r : S × A =>
+      Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s r.1 ∧
+        DF st H Cs (L.curW s) ∅ s r.1) ?_ ?_
+  · split
+    · refine WP.spec_mono (smp.remote_tcb_stall.stS hA a i D.bxi) ?_
+      rintro ⟨s1, a1⟩ hh
+      simp only [WP.uncurry'_pair] at hh
+      exact hh
+    · exact (WP.spec_ok _).2 ⟨⟨D.bxi, rfl, rfl, rfl, fun _ _ _ _ _ => rfl, WritesIn.refl _ _⟩, DF.refl _⟩
+  rintro ⟨s1, a1⟩ ⟨h1, d1⟩
+  try simp only [uncurry_apply_pair]
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have ect' : ct = L.curW s := (show ct = L.curW s1 from ect).trans h1.cur
+  subst ect'
+  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+  have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
+    rw [stA_eq, h1.fld _ hct _ (by simp) (by simp), ← stA_eq]; exact D.run
+  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.restartR D P B Y h1 d1)
+    (sched.set_thread_state.restart_blk (Es := ∅) s1 (L.curW s) h1.bxi.blk hct (runnable_ok run1).1
+      (runnable_ok run1).2)) ?_
+  rintro s2 ⟨R, -, -, e2, k2⟩
+  have ec2 : L.curW s2 = L.curW s := (KeepT.curW k2).trans h1.cur
+  have hX := R.blk.2.2.1
+  refine WP.spec_bind (WP.spec_and
+    (K8.schedcontext.set_consumed.blkS hA s2 a1 p (L.curW s) p call R.blk hp hct hp)
+    (schedcontext.set_consumed.lv hA s2 a1 p (L.curW s) call (LvC.of_blk R.blk) hp hct)) ?_
+  rintro s3 ⟨⟨h3, f3, n3, -⟩, g3⟩
+  have d3 : DM st H Cs p s2 s3 :=
+    DM.ofLv R.blk h0 R.sym (ValidReplies.lv R.sys.vr hX.2.1 g3 (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim)
+      (BorK.of_lv g3 fun _ _ hk => hk.elim)) f3 g3 (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim)
+      (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim)
+  obtain ⟨B3, Y3⟩ := SysL.dfM R.pl R.blk.bxi hSA (R.namedS hcap hp) R.sys d3
+  have k3 : OSKeep st OS s2 s3 := by
+    obtain ⟨Q, Rq, q⟩ := R.blk.1
+    exact OSKeep.of_kw7 R.pl.os q R.blk.2.2.2.2.sub hSA (fun _ he => he)
+      (WritesIn.mono d3.w fun _ hb => K8.KW.to7 hb)
+  have P3 := R.pl.keepO k3 g3.ksb
+  have ec3 : L.curW s3 = L.curW s := n3.2.2.trans ec2
+  have run3 : Runnable (L.mem s3 (stA (L.curW s3))) := by
+    rw [ec3, stA_eq, g3.t _ hct 3328#u64 (by unfold LvO; simp) (fun e => False.elim e), ← stA_eq, e2]
+    exact Or.inr (Or.inl rfl)
+  refine WP.spec_bind (sched.set_thread_state.dfA s3 (L.curW s) _ h3 hct) fun s4 ⟨f4, l4⟩ => ?_
+  have d4 : DF st H Cs (L.curW s3) ∅ s3 s4 := by rw [ec3]; exact DF.ofKL f4 l4 (tc_le _ _)
+  exact (WP.spec_ok _).2 (SysL.df (Ko := ∅) P3 h3.bxi run3 (fun _ h => absurd h (Set.notMem_empty _)) B3 Y3 d4)
+
+/-- (gen 108) **The SchedContext arm of `decode_invocation` at Consumed keeps `SysL ∧ SymL`.** -/
+theorem syscall.decode_invocation.scConsumed_sysL (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64} {p b : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.SchedContext p b) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hSA : ScApart H.scs H.scBits OS) (hcap : obj.Slot.cap st slot s = ok (.SchedContext p b))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.SchedContextConsumed)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.SchedContext p b) blk call don fp buf extra ⦃ r s' _ =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  split
+  · exact (WP.spec_ok _).mpr (show SysL st H Cs OS ia ie s ∧ SymL st H Cs s from ⟨B, Y⟩)
+  · exact WP.spec_mono (schedcontext.decode.consumedL hA D P B Y hSA hcap hl) fun r d => by
+      obtain ⟨_, s', a'⟩ := r
+      exact d
+
 /-! ## Every covered arm (moved from MdbLiveX, gen 105) -/
 
 /-- **The `decode_invocation` arms on `SysL ∧ SymL` so far** (MdbLiveX's module docstring; gen 105: TCB Suspend and
 UnbindNotification): CNode Copy / Mint / Move / Mutate / Rotate, Untyped, Domain, IRQ Ack, TCB SetTLSBase / Suspend /
 UnbindNotification, SchedContext UnbindObject / Unbind, and the rejected caps; (gen 106) SetPACKeys, (gen 107)
-SetFlags. -/
+SetFlags, (gen 108) SchedContext Consumed and VCPU ReadReg. -/
 def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
   (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨
     lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)) ∨
@@ -746,12 +829,15 @@ def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBUnbindNotification) ∨
   (∃ p b, cap = .SchedContext p b ∧
     (lbl = fl4_abi.label.SchedContextUnbindObject ∨ lbl = fl4_abi.label.SchedContextUnbind)) ∨
+  (∃ p b, cap = .SchedContext p b ∧ lbl = fl4_abi.label.SchedContextConsumed) ∨
+  (∃ v, cap = .Vcpu v ∧ lbl = fl4_abi.label.ARMVCPUReadReg) ∨
   cap = .Null ∨ (∃ p t n, cap = .Zombie p t n) ∨ (∃ p b r g gr, cap = .Endpoint p b false r g gr) ∨
   ∃ p b r, cap = .Notification p b false r
 
 /-- **`decode_invocation` keeps `SysL ∧ SymL` on every covered arm** (`DecArmL`): MdbLiveD's `cnode_symL`, MdbLiveS's
 `untyped_symL` (the heap and slot set may grow), MdbLiveX's `domain_sysL`, `irqAck_sysL`, `tls_sysL`, `rej_sysL`,
-(gen 106) MdbPacL's `pac_sysL`, (gen 107) MdbRegL's `flags_sysL`,
+(gen 106) MdbPacL's `pac_sysL`, (gen 107) MdbRegL's `flags_sysL`, (gen 108) `scConsumed_sysL` (under `ScApart`),
+MdbVcRdL's `vcRead_sysL`,
 (gen 105) `suspend_sysL` / `unbindN_sysL` (under `ScApart`; case fact `hrv` at Suspend); [P] `A64FrameMasks` (the
 untyped arm) at the decode's state. -/
 theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
@@ -771,7 +857,7 @@ theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : cap
       obtain ⟨_, s', _⟩ := r
       exact ⟨H, OS, hr⟩
   rcases hc with ⟨hf, hl⟩ | ⟨p, sb, fi, dev, rfl⟩ | rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | hr
+    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨v, rfl, hl⟩ | hr
   · exact toEx (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
   · exact syscall.decode_invocation.untyped_symL hA D P B Y hcap hfm a lbl len blk call don fp buf
   · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y a lbl len blk call don fp buf)
@@ -783,6 +869,8 @@ theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : cap
       buf)
   · exact toEx (syscall.decode_invocation.unbindN_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.scUnbind_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
+  · exact toEx (syscall.decode_invocation.scConsumed_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
+  · exact toEx (syscall.decode_invocation.vcRead_sysL hA D P B Y a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.rej_sysL hr B Y a lbl len blk call don fp buf)
 
 end dec
