@@ -335,6 +335,7 @@ import Fl4ProofsA64.P1.MdbIrqH
 import Fl4ProofsA64.P1.MdbAsidA
 import Fl4ProofsA64.P1.MdbXferL
 import Fl4ProofsA64.P1.MdbSendL
+import Fl4ProofsA64.P1.MdbSendR
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4418,3 +4419,14 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.dmd
 #print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.ep_dequeue.sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_unlink.snd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.schedule_tcb.lvn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_blocked_on_reply.lvv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.lvN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ValidReplies.pushN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ValidReplies.push
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.ofLv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.ofNone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.snd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.sndN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.unblock_sporadic.snd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.possible_switch_to.snd
