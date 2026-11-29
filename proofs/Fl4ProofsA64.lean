@@ -533,3 +533,4 @@ import Fl4ProofsA64.P2.VexitAHvcR
 import Fl4ProofsA64.P2.VexitALP
 import Fl4ProofsA64.P1.QueueUserWr
 import Fl4ProofsA64.P2.VexitAUserWr
+import Fl4ProofsA64.P1.LocalInvDec
