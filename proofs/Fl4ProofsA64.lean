@@ -502,3 +502,11 @@ import Fl4ProofsA64.P2.SlObl
 import Fl4ProofsA64.P2.SlThr
 import Fl4ProofsA64.P2.SlDecG
 import Fl4ProofsA64.P2.SlHome
+import Fl4ProofsA64.P2.SlLay
+import Fl4ProofsA64.P2.SlDecL
+import Fl4ProofsA64.P2.SlAccL
+import Fl4ProofsA64.P2.SlAccJ
+import Fl4ProofsA64.P2.SlHereJ
+import Fl4ProofsA64.P2.SlEntJ
+import Fl4ProofsA64.P2.SlLP
+import Fl4ProofsA64.P2.ProgGenSyLP

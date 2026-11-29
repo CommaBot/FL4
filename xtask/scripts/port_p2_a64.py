@@ -1330,6 +1330,358 @@ MODULES['SlHome'] = {
              ('(core.num.U64.wrapping_sub nx 2#u64) ht\'', '(core.num.U64.wrapping_sub nx 4#u64) ht\''),
              ('KF.val = 392', 'KF.val = 528')],
 }
+# `SlLay`: AArch64's ASID table has 128 entries (`atAF`, `ks + 772352`; `RegionOKX.asidT`).
+MODULES['SlLay'] = {
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('the 2048 words at `ks_base + 288000`', 'AArch64: the 128 words at `ks_base + 772352`'),
+             ('  asidT : ∀ hi : U64, hi.val < 2048 → region K (atAF K.ksb hi)',
+              '  asidT : ∀ hi : U64, hi.val < 128 → region K (atAF K.ksb hi)  -- a64: 128 entries\n   ')],
+}
+# `SlDecL`: `FAULT_IP` at TCB offset 528, `NEXT_IP` (`ELR_EL1`) at 512, `MSG_INFO` is `X1`; `PreAcc.x8` (the current
+# thread's `X8`, a home word); the bound-VCPU declines read the decided thread's `VCPU` word (gate-owned).
+MODULES['SlDecL'] = {
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('KF.val = 392', 'KF.val = 528'), ('(L.curW s).val + 392', '(L.curW s).val + 528'),
+             ('o.val ≠ 392', 'o.val ≠ 528'),
+             ('layout.reg.RSI', 'layout.reg.X1'),
+             ('  have hKN\' : KN.val = 368 := by rw [hKN]; simp [layout.reg.NEXT_IP]\n  obtain ⟨KF, hKF, eKF⟩ := fip_eq hT hcT\n',
+              '  have hKN\' : KN.val = 512 := by rw [hKN]; simp [layout.reg.NEXT_IP]  -- a64: `ELR_EL1`\n'
+              '  obtain ⟨KF, hKF, eKF⟩ := fip_eq hT hcT\n'
+              '  obtain ⟨KX, hKX, eKX⟩ := regA_eq (hT _ hcT) (r := layout.reg.X8) (by simp [layout.reg.X8])  -- a64\n'
+              '  have hKX\' : KX.val = 320 := by rw [hKX]; simp [layout.reg.X8]\n'),
+             ('(by simp [GField]) hcA).1, ?_, ?_⟩\n', '(by simp [GField]) hcA).1, ?_, ?_, ?_⟩\n'),
+             ('      (by simp only [TimerField]; omega) (by simp only [GField]; omega) hcA).2\n\ntheorem preAcc_of',
+              '      (by simp only [TimerField]; omega) (by simp only [GField]; omega) hcA).2\n'
+              '  · rw [eKX]  -- a64: `X8`\n'
+              '    exact (rs_tcb_home hX hc (by omega) (by omega) (by omega) (by simp only [GateField]; omega)\n'
+              '      (by simp only [TimerField]; omega) (by simp only [GField]; omega) hcA).1\n\ntheorem preAcc_of'),
+             ('        (by simp [TimerField]) (by simp [GField]) hh).1,\n'
+              '      rs_tcb_gate hX ht (by simp) (by simp) (by simp) (by simp [GateField])⟩⟩\n',
+              '        (by simp [TimerField]) (by simp [GField]) hh).1,\n'
+              '      rs_tcb_gate hX ht (by simp) (by simp) (by simp) (by simp [GateField]),\n'
+              '      rs_tcb_gate hX ht (o := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField])⟩⟩  -- a64: `VCPU`\n'),
+             ('        rs_tcb_gate hX ht (by simp) (by simp) (by simp) (by simp [GateField]), fun usc eu hne => ?_⟩⟩\n',
+              '        rs_tcb_gate hX ht (by simp) (by simp) (by simp) (by simp [GateField]), fun usc eu hne => ?_,\n'
+              '        rs_tcb_gate hX ht (o := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField])⟩⟩  -- a64: `VCPU`\n')],
+}
+# `SlAccL`: the accepted arms' access facts from the ownership map, over AArch64's `FltAcc` / `RrAcc`. AArch64 deltas:
+# `FltAcc`'s fields (`tl : VmTailAcc`, the bound-VCPU word `dvc`, `FLAGS` `tfl`, the seven fault words `tfw`), the
+# trap arm's `fltAcc_wn` re-stated over them; `set_vm_root`'s words (`VmRootR`, `vmRootR_sl`: x86_64 `RdVm`'s `kr` /
+# `tab` / `dvt` / `uVt`), the handler running no VCPU from `SlPreB.hF` / `hRV` (`sl_flt_rv0`, `rr_rv0`);
+# `RrAcc.uVc` / `uW1`; `FAULT_IP` at 528; the ASID table's 128 entries (`TabRd`, `SlAccIn.pool`); `PreAcc.x8`.
+# `ScAcc.rmono` / `FltAcc.rmono` are `P2/SlFaultA.lean`'s.
+_VMROOT_SL = '''/-- (a64) **`set_vm_root d`'s words at the prefix state** (`VmRootR`; x86_64 `RdVm`'s `kr` / `tab` / `dvt`), for a
+thread `d` of `T` that is a heap TCB fit for its `STATE` writes and runs no VCPU: its `VCPU`, `VTABLE` slot,
+`HIGH_VSPACE` words, `STATE`, `RUN_VCPU`, the kernel root, the ASID table and its pools are `SlRS s` words
+(`SlAccC`), and this core's node is off them (`BXI` at the prefix state). -/
+theorem vmRootR_sl (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s : S}
+    (E : SlPreB (st := st) ar K Locks m0 n found T Cs Ω U Sg Rp Scs Nt Ac H Z s)
+    (Hh : SlHere (st := st) K Z Scs found s) (Ai : SlAccIn (st := st) ar K Locks Z Scs found s)
+    {a X a1} (LP : LocalPre (st := st) ar s a (X, a1)) {d : U64} (hdT : d ∈ T) (hdt : K.heap d = some .tcb)
+    (hds : Safe0 (L.cpu s) (Locks s) (L.mem s) d) (hrv : L.mem X (runVcpuA d) = 0#u64) :
+    VmRootR (L := L) (SlRS (st := st) K Locks s) X d := by
+  have C := slAccC_of ar hA hK hX E Hh Ai LP
+  obtain ⟨⟨Q, Rq, hSQ⟩, -, -, hSg, -⟩ := E.hI a X a1 LP
+  have hN := hSQ.nodes _ hSQ.cur
+  have hcC := hSQ.cur
+  have hΩ := hSQ.omega
+  have hdA := hSQ.tcbs d hdT
+  have hAs := E.hAs a X a1 LP
+  have hct : (layout.node.CUR_TIME).val < 4288 := by simp [layout.node.CUR_TIME]
+  have hkr : core.num.U64.wrapping_add (L.ksb X) layout.ks.KERNEL_ROOT ∈ Ω :=
+    hSg.ksΩ _ (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])
+  have hv8 : core.num.U64.wrapping_add (vtA d) 8#u64 = fld d 40#u64 := by
+    rw [vtA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
+  have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
+    rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
+  have tw : ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → ¬ GateField o.val → ¬ TimerField o.val →
+      SlRS (st := st) K Locks s (core.num.U64.wrapping_add d o) :=
+    fun o h1 h2 h3 hg hT => (rw_tcb_safe hX hdt h1 h2 h3 hg hT hds).1
+  have hvt := rs_tslot (st := st) hK hX hdt (s := s) (Locks := Locks) (i := layout.tcb.SLOT_VTABLE)
+    (by simp [layout.tcb.SLOT_VTABLE])
+  rw [← vtA_slot] at hvt
+  have hne : ∀ b, VmRdW (L := L) X d b → L.nodeAt X (L.cpu X) layout.node.CUR_TIME ≠ b := by
+    rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
+    · exact node_ne_field hN hct hdT hdA (show (3664#u64 : U64).val < 4096 by simp)
+    · rw [vtA_eq]; exact node_ne_field hN hct hdT hdA (show (32#u64 : U64).val < 4096 by simp)
+    · rw [hv8]; exact node_ne_field hN hct hdT hdA (show (40#u64 : U64).val < 4096 by simp)
+    · rw [hvA_eq]; exact node_ne_field hN hct hdT hdA (show (192#u64 : U64).val < 4096 by simp)
+    · rw [hh8]; exact node_ne_field hN hct hdT hdA (show (200#u64 : U64).val < 4096 by simp)
+    · exact fun e => out_ne_node (hΩ _ hkr) hcC hN hct (congrArg UScalar.val e)
+    · rw [stA_eq]; exact node_ne_field hN hct hdT hdA (show (3328#u64 : U64).val < 4096 by simp)
+    · exact node_ne_field hN hct hdT hdA (show (3672#u64 : U64).val < 4096 by simp)
+    · exact fun e => out_ne_node (hΩ _ (hAs hi hhi).1) hcC hN hct (congrArg UScalar.val e)
+    · exact fun e => out_ne_node (hΩ _ ((hAs hi hhi).2.2 hne0 lo hlo).1) hcC hN hct (congrArg UScalar.val e)
+  have hR : ∀ b, VmRdW (L := L) X d b → SlRS (st := st) K Locks s b := by
+    rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
+    · exact rs_tcb_gate hX hdt (o := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+    · exact hvt.1
+    · exact hvt.2
+    · rw [hvA_eq]; exact tw 192#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+    · rw [hh8]; exact tw 200#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+    · exact C.kr
+    · rw [stA_eq]; exact tw 3328#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+    · exact tw 3672#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+    · exact (C.tab hi hhi).1
+    · exact (C.tab hi hhi).2 lo hlo hne0
+  exact vmRootR_of hrv ⟨nodeAt_aligned hN hct (by simp [layout.node.CUR_TIME]), hne⟩
+    fun b hb => ⟨(hR b hb).1, hR b hb⟩
+
+'''
+_FLT_WN = '''set_option maxHeartbeats 4000000 in
+/-- **The trap arm's access facts from the ownership map**, writes in `SlWN` (AArch64's `FltAcc`: the tail's words
+`VmTailAcc` with `set_vm_root`'s `vmRootR_sl`, the handler running no VCPU by `SlPreB.hF` / `hRV`). -/
+theorem fltAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s : S}
+    (E : SlPreB (st := st) ar K Locks m0 n found T Cs Ω U Sg Rp Scs Nt Ac H Z s)
+    (N : SlEnt (st := st) K Locks found s) (Hh : SlHere (st := st) K Z Scs found s)
+    (Ai : SlAccIn (st := st) ar K Locks Z Scs found s) (hS : SlTrap st s)
+    {a X a1} (LP : LocalPre (st := st) ar s a (X, a1)) {ptr badge dest r : U64}
+    (hc : FaultChecks st X (L.curW s) ptr badge dest r) :
+    FltAcc (L := L) Z (SlRS (st := st) K Locks s) (SlWN (st := st) K Locks s) X (L.curW s) ptr dest r := by
+  have I : SlThrIn (st := st) K Locks found.1 s := slThrIn_of hK hX (preAcc_of ar hX E Hh) E.hSt.1 N
+  have C := slAccC_of ar hA hK hX E Hh Ai LP
+  obtain ⟨-, -, -, -, ecs, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
+  have hc0 := E.hSt.1
+  have hs0 := E.hSt.2
+  obtain ⟨hep, hlk⟩ := trap_ep ar hA E N I hS LP hc
+  obtain ⟨hdt, hds, -, -⟩ := E.hSd hS a X a1 LP hc
+  have ecw := lp_cur ar hA E.hT E.hN E.hcT LP
+  have hF := E.hF hS a X a1 LP
+  have hdT : dest ∈ T := (sl_flt_q hF ecw hc dest (Or.inl rfl)).1
+  have hrv := sl_flt_rv0 hF (E.hRV a X a1 LP) ecw hc
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+      o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
+    not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
+  obtain ⟨hz, -, -, hco⟩ := Ai.dsc hS a X a1 LP hc
+  have eSc : L.mem X (scA dest) = L.mem s (scA dest) :=
+    lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hdt 3464#u64 (by simp) (by simp) (by simp)).2.2
+      (nT hdt (by simp) (by simp) (by simp) (by simp))
+  obtain ⟨r1, a1h⟩ := hX.epW _ hep layout.ep.HEAD (by simp [layout.ep.HEAD]) (by simp [layout.ep.HEAD])
+  obtain ⟨r2, a2h⟩ := hX.epW _ hep layout.ep.TAIL_STATE (by simp [layout.ep.TAIL_STATE])
+    (by simp [layout.ep.TAIL_STATE])
+  obtain ⟨hrp, hlr⟩ := Ai.frp hS a X a1 LP hc
+  obtain ⟨r3, a3h⟩ := hX.rpW _ hrp layout.reply.TCB (by simp [layout.reply.TCB]) (by simp [layout.reply.TCB])
+  have tfw : ∀ o : U64, 3376 ≤ o.val → o.val ≤ 3424 → o.val % 8 = 0 →
+      SlWN (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) o) := fun o h1 h2 h3 =>
+    (rwn_tcb hK hX hc0 (by omega) (by omega) h3 (by simp only [GateField]; omega)
+      (by simp only [TimerField]; omega) hs0 (by omega)).2
+  exact
+  { tl :=
+    { nd := C.nd
+      dt := C.dt
+      vr := vmRootR_sl ar hA hK hX E Hh Ai LP hdT hdt hds hrv
+      dsc0 := rs_tcb_gate hX hdt (o := 3464#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+      diq := (rw_tcb_safe hX hdt (o := 3592#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+        (by simp [TimerField]) hds).1
+      dyt := (rw_tcb_safe hX hdt (o := 3472#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+        (by simp [TimerField]) hds).1
+      dst := by
+        rw [stA_eq]
+        exact (rw_tcb_safe hX hdt (o := 3328#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+          (by simp [TimerField]) hds).1
+      dfi := (regs_safe hX hdt hds (r := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])).1
+      dni := (regs_wn hK hX hdt hds (r := layout.reg.NEXT_IP) (by simp [layout.reg.NEXT_IP])).2
+      dsw := ⟨(rwn_tcb hK hX hdt (o := 3480#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+          (by simp [TimerField]) hds (by simp)).2,
+        (rwn_tcb hK hX hdt (o := 3488#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+          (by simp [TimerField]) hds (by simp)).2⟩
+      spo := by
+        rw [eSc]
+        obtain ⟨-, am, hin, -⟩ := sc_off hX hz (o := layout.sc.SPORADIC) (by simp [layout.sc.SPORADIC])
+          (by simp [layout.sc.SPORADIC])
+        exact (scAcc_here hX hz hco).rd _ am hin
+      dsc := by
+        rw [eSc]
+        exact scAcc_wn hK hX hz hco
+      csc := by
+        rw [ecs]
+        obtain ⟨hz', -, -, hco'⟩ := Hh.cs
+        exact scAcc_wn hK hX hz' hco'
+      tm := C.tm
+      rh := fun h => ⟨(C.rh h).1, (C.rh h).2.1⟩ }
+    cd := C.cd
+    rhd := fun h => (C.rh h).2.2
+    fh := fun sl hsl => by
+      rw [tcb_slot_val] at hsl
+      obtain rfl := ok_inj_ff hsl
+      exact ⟨(I.fh hS).1, (I.fh hS).2.1⟩
+    eph := slRWN_of_lock hK a1h r1 hlk
+    ept := slRWN_of_lock hK a2h r2 hlk
+    tfw := ⟨tfw 3376#u64 (by simp) (by simp) (by simp), tfw 3384#u64 (by simp) (by simp) (by simp),
+      tfw 3392#u64 (by simp) (by simp) (by simp), tfw 3400#u64 (by simp) (by simp) (by simp),
+      tfw 3408#u64 (by simp) (by simp) (by simp), tfw 3416#u64 (by simp) (by simp) (by simp),
+      tfw 3424#u64 (by simp) (by simp) (by simp)⟩
+    tf := fun o ho => (rwn_tcb hK hX hc0 (by omega) (by omega) (by omega) (by simp only [GateField]; omega)
+      (by simp only [TimerField]; omega) hs0 (by omega)).1
+    tfl := (preAcc_of ar hX E Hh).fl
+    treg := fun _ hr => (regs_safe hX hc0 hs0 hr).1
+    trp := (rwn_tcb hK hX hc0 (o := 3360#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+      (by simp [TimerField]) hs0 (by simp)).2
+    drp := (rw_tcb_safe hX hdt (o := 3360#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+      (by simp [TimerField]) hds).1
+    daf := rs_tcb_gate hX hdt (o := 3520#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+    ddo := rs_tcb_gate hX hdt (o := 3432#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+    dpr := rs_tcb_gate hX hdt (o := 3448#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+    dvc := rs_tcb_gate hX hdt (o := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+    den := (rw_tcb_safe hX hdt (o := 3496#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+      (by simp [TimerField]) hds).1
+    dib := rs_tcb_gate hX hdt (o := 3512#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+    dbs := fun sl hsl => by
+      rw [tcb_slot_val] at hsl
+      obtain rfl := ok_inj_ff hsl
+      exact rs_tslot hK hX hdt (by simp [layout.tcb.SLOT_BUFFER])
+    dw := ⟨(rwn_tcb hK hX hdt (o := 3496#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+        (by simp [TimerField]) hds (by simp)).2,
+      (rwn_tcb hK hX hdt (o := 3504#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+        (by simp [TimerField]) hds (by simp)).2⟩
+    dreg := fun _ hr => (regs_wn hK hX hdt hds hr).2
+    nxt := fun hne => by
+      obtain ⟨hnt, hq, hb⟩ := Ai.nq hS a X a1 LP hc hne
+      have eSt : L.mem X (stA (L.mem X (nextA .Ep dest))) = L.mem s (stA (L.mem X (nextA .Ep dest))) := by
+        rw [stA_eq]
+        exact lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hnt 3328#u64 (by simp) (by simp) (by simp)).2.2
+          (nT hnt (by simp) (by simp) (by simp) (by simp))
+      have eBl : L.mem X (blockA (L.mem X (nextA .Ep dest))) = L.mem s (blockA (L.mem X (nextA .Ep dest))) :=
+        lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hnt 3336#u64 (by simp) (by simp) (by simp)).2.2
+          (nT hnt (by simp) (by simp) (by simp) (by simp))
+      rw [eSt] at hq
+      rw [eBl] at hb
+      exact ⟨(rw_tcb_q hX hnt (o := 3504#u64) (by simp) (by simp) (by simp) (by simp [GField]) hq
+        (by rw [hb]; exact hlk)).2, nonDec_tcb hK hX hnt (o := 3504#u64) (by simp) (by simp) (by simp) (by simp)⟩
+    buf := fun rb hrb hne i hi => ⟨(slRW_of_user (Ai.fbuf hS a X a1 LP hc rb hrb hne i hi)).2,
+      nonDec_user hK hX (Ai.fbuf hS a X a1 LP hc rb hrb hne i hi)⟩
+    rt := (slRWN_of_lock hK a3h r3 hlr).2 }'''
+MODULES['SlAccL'] = {
+    'drop': ['ScAcc.rmono', 'FltAcc.rmono', 'fltAcc_wn'],
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('import Fl4Proofs.P2.SlDecL\n',
+              'import Fl4Proofs.P2.SlDecL\nimport Fl4ProofsA64.P2.VmRBaseW  -- a64: `node_ne_field`, `out_ne_node`, `wadd_wadd`\n'),
+             ('  kr := hR _ K.kr\n  tab hi hhi := ⟨hR _ (K.tab hi hhi).1, fun lo hlo hne => hR _ ((K.tab hi hhi).2 lo hlo hne)⟩\n', ''),
+             ('  uVt := ⟨hR _ K.uVt.1, hR _ K.uVt.2⟩\n',
+              '  uVr := K.uVr.rmono hR  -- a64: x86_64 `uVt`\n  uVc := hR _ K.uVc\n  uW1 := hR _ K.uW1\n'),
+             ('  pool : ∀ hi : U64, hi.val < 2048 →', '  pool : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   '),
+             ('  tab : RdTab (L := L) R X\n', '  tab : TabRd (L := L) R X  -- a64: x86_64 `RdTab`\n'),
+             ('o.val ≠ 392', 'o.val ≠ 528'),
+             ('-- a64: dropped fltAcc_wn (AArch64 body differs)', _VMROOT_SL + _FLT_WN),
+             ('    kr := C.kr\n    tab := C.tab\n    tSt := D.tSt\n', '    tSt := D.tSt\n'),
+             ('    uVt := by\n      rw [vtA_slot]\n      exact rs_tslot hK hX hut (by simp [layout.tcb.SLOT_VTABLE])\n',
+              '    uVr := vmRootR_sl ar hA hK hX E Hh Ai LP (E.hPl hS a X a1 LP u usc hc).hu hut hus\n'
+              '      (rr_rv0 ar (E.hRV a X a1 LP) (E.hPl hS a X a1 LP u usc hc).hu hc)  -- a64: x86_64 `uVt`\n'
+              '    uVc := rs_tcb_gate hX hut (o := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField])\n'
+              '    uW1 := (rwn_tcb hK hX hut (o := 3392#u64) (by simp) (by simp) (by simp) (by simp [GateField])\n'
+              '      (by simp [TimerField]) hus (by simp)).1\n'),
+             ('nonDec_node hK hX E.hN Hh.ksb Hh.cpu h1 h2⟩, trivial, trivial, ?_⟩\n  rw [eKF]\n'
+              '  exact nonDec_tcb hK hX E.hSt.1 (by omega) (by omega) (by omega) (by omega)\n',
+              'nonDec_node hK hX E.hN Hh.ksb Hh.cpu h1 h2⟩, trivial, trivial, ?_, trivial⟩\n  rw [eKF]\n'
+              '  exact nonDec_tcb hK hX E.hSt.1 (by omega) (by omega) (by omega) (by omega)\n')],
+}
+# `SlAccJ`: `SlAccIn`'s P1 parts from `SlPreB.hF` (`VmFootHyps`, via `P2/SlFaultA.lean`'s `sl_flt_q` / `sl_flt_rp`;
+# x86_64 `FaultEntAt`'s `FaultEnt.hq` / `hsc` and `hrecv`); the receiver's SC nonzero from `schedulable_here`.
+_FLT_Q = 'sl_flt_q (E.hF hS a X a1 LP) (lp_cur ar hA E.hT E.hN E.hcT LP) hc'
+MODULES['SlAccJ'] = {
+    'imports': {'Fl4Proofs.P1.ScAffInv': 'Fl4ProofsA64.P1.ScAff'},
+    'text': [('\n-/\nimport ', _SY_NOTE + 'import '),
+             ('  have hce := hXI.core_eq htT hs0\n',
+              '  have hce := hXI.2.2.aff.core_eq htT hs0  -- a64: x86_64 P1 `XInv.core_eq` (`P1/ScAffInv.lean`)\n'),
+             ('theorem nq_of (hSe : SlSets K T Rp Scs Nt H Z) {s : S}',
+              'theorem nq_of (hA : P0.ArchTotal ar) (hSe : SlSets K T Rp Scs Nt H Z) {s : S}'),
+             ('''  obtain ⟨⟨Q, R, hSQ⟩, -, -, -, -⟩ := E.hI a X a1 LP
+  obtain ⟨Ee, EQ, w1, -, -, w4, -, -, -, k0, k3, -, -⟩ := hSQ.eps
+  obtain ⟨-, rest, FE⟩ := (E.hF hS a X a1 LP).2 ptr badge dest r hc
+  have hpE : ptr ∈ Ee := (k0 ptr).2 (Or.inl (by rw [← hSe.heap]; exact he))
+  have hEQ : EQ ptr = dest :: rest := (w1 ptr hpE).2.2.unique E.hT FE.hq
+  cases rest with
+  | nil => exact (hne (by simpa using FE.hq.last)).elim
+  | cons y ys =>
+    have hn : L.mem X (nextA .Ep dest) = y := ((Seg_cons _ _ _ _ _ _).1 FE.hq.seg).2.1
+    have hyq : y ∈ EQ ptr := by rw [hEQ]; simp
+    obtain ⟨-, hb, -⟩ := w4 ptr hpE y hyq
+    have hst : L.mem X (stA y) = L.mem X (stA dest) := k3 ptr hpE y hyq dest (by rw [hEQ]; simp)
+    rw [hn]
+    exact ⟨hSe.tcb (FE.hq.mem y (by simp)), queued_recv (hst.trans (E.hrecv hS a X a1 LP hc)), hb⟩
+''', '''  obtain ⟨hyT, hb, hst⟩ := %s _ (Or.inr ⟨hne, rfl⟩)  -- a64: `VmFootHyps`
+  exact ⟨hSe.tcb hyT, queued_recv hst, hb⟩
+''' % _FLT_Q),
+             ('theorem frp_of (hSe : SlSets K T Rp Scs Nt H Z) {s : S}',
+              'theorem frp_of (hA : P0.ArchTotal ar) (hSe : SlSets K T Rp Scs Nt H Z) {s : S}'),
+             ('  hSe.reply ((E.hF hS a X a1 LP).2 ptr badge dest r hc).1\n',
+              '  hSe.reply (sl_flt_rp (E.hF hS a X a1 LP) (lp_cur ar hA E.hT E.hN E.hcT LP) hc)  -- a64: `VmFootHyps`\n'),
+             ('''  obtain ⟨-, hB, hXI, -, hSC⟩ := E.hI a X a1 LP
+  obtain ⟨-, rest, FE⟩ := (E.hF hS a X a1 LP).2 ptr badge dest r hc
+  have hdT : dest ∈ T := FE.hq.mem dest (by simp)
+''', '''  obtain ⟨-, hB, hXI, -, hSC⟩ := E.hI a X a1 LP
+  obtain ⟨hdT, -, hrcv⟩ := %s dest (Or.inl rfl)  -- a64: `VmFootHyps`
+''' % _FLT_Q),
+             ('  have hsc0 : L.mem X (scA dest) ≠ 0#u64 := FE.hsc\n',
+              '  have hsc0 : L.mem X (scA dest) ≠ 0#u64 := (here_facts (L := L) hc.here).sc  -- a64\n'),
+             ('Or.inl (Or.inr (Or.inl (E.hrecv hS a X a1 LP hc)))', 'Or.inl (Or.inr (Or.inl hrcv))'),
+             ('''  obtain ⟨-, rest, FE⟩ := (E.hF hS a X a1 LP).2 ptr badge dest r hc
+  have hdT : dest ∈ T := FE.hq.mem dest (by simp)
+  have HF := here_facts (L := L) hc.here
+''', '''  have hdT : dest ∈ T := (%s dest (Or.inl rfl)).1  -- a64: `VmFootHyps`
+  have HF := here_facts (L := L) hc.here
+''' % _FLT_Q),
+             ('  pool : ∀ hi : U64, hi.val < 2048 →', '  pool : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   '),
+             ('⟨frp_of ar hSe E hS LP hc,', '⟨frp_of ar hA hSe E hS LP hc,'),
+             ('nq := fun hS a X a1 LP {_p _b _d _r} hc hne => nq_of ar hSe E hS LP hc',
+              'nq := fun hS a X a1 LP {_p _b _d _r} hc hne => nq_of ar hA hSe E hS LP hc')],
+}
+# `SlHereJ` without P3 (the P2-only cut): `SlAccK.jz` and `rbuf_of` (P3 `JAtZ.rbufAt`) are left out and `SlAccK`
+# keeps x86_64's `SlAccJ.rbuf` [J] as its field `rbuf`; `fbuf_of` from `SlPreB.hF` (`VmFootHyps.buf` / `user`).
+MODULES['SlHereJ'] = {
+    'imports': {'Fl4Proofs.P3.XTopJointRBuf': None},
+    'drop': ['rbuf_of'],
+    'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64S): the P2-only cut, without P3: `SlAccK.jz` and `rbuf_of` (P3 `JAtZ.rbufAt`) are\n'
+              'left out and `SlAccK.rbuf` [J] is x86_64\'s `SlAccJ.rbuf`; `fbuf_of` comes from `SlPreB.hF` (`VmFootHyps.buf` /\n'
+              '`user`, x86_64 m61\'s `FaultEnt.hbuf`); `FAULT_IP := NEXT_IP - 4`; the ASID table has 128 entries\n'
+              '(`xtask/scripts/port_p2_a64.py`).\n-/\nimport '),
+             ('(core.num.U64.wrapping_sub (L.mem s (regA (L.curW s) layout.reg.NEXT_IP)) 2#u64)',
+              '(core.num.U64.wrapping_sub (L.mem s (regA (L.curW s) layout.reg.NEXT_IP)) 4#u64)'),
+             ('theorem fbuf_of (hUu : ∀ b ∈ U, b ∈ K.user) {s : S}',
+              'theorem fbuf_of (hA : P0.ArchTotal ar) (hUu : ∀ b ∈ U, b ∈ K.user) {s : S}'),
+             ('''  obtain ⟨-, rest, FE⟩ := (E.hF hS a X a1 LP).2 ptr badge dest r hc
+  have hb := FE.hbuf
+  rw [hrb, WP.spec_ok] at hb
+  intro hne i hi
+  have hu := hb hne i hi
+  exact ⟨(FE.hU _ hu).1.1, hUu _ hu⟩
+''', '''  have hF := E.hF hS a X a1 LP  -- a64: `VmFootHyps`
+  obtain ⟨hdT, -, -⟩ := %s dest (Or.inl rfl)
+  have hb := hF.buf dest hdT
+  rw [hrb, WP.spec_ok] at hb
+  intro hne i hi
+  have hu := hb hne i hi
+  exact ⟨(hF.user _ hu).1.1, hUu _ hu⟩
+''' % _FLT_Q),
+             ('  pool : ∀ hi : U64, hi.val < 2048 →', '  pool : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   '),
+             ('''  /-- [J] the entry state is a state of the joint invariant (`P3.JAtZ`) whose user words
+  (`Z.B`) are the layout's, as for `OwnMap.layoutJ` (P2/OwnJAtZ.lean). Gives `SlAccJ.rbuf`
+  (`rbuf_of`, P3's `JAtZ.rbufAt`). -/
+  jz : ∃ (A' : Type) (arI : machine.Arch A') (AR : A' → Fl4Spec.Cr3 → Prop) (Zx : Fl4Proofs.P3.XSets)
+    (Hx : Heap) (Cx Ax : Set U64) (Lst : U64 → List U64) (D : Set U64) (a' : A') (σ : Fl4Spec.State Unit),
+    Fl4Proofs.P3.JAtZ (L := L) arI AR Zx Hx Cx Ax Lst D s a' σ ∧ K.user = {b | ∃ wp ∈ Zx.B, wp.1 = b}
+''', '''  /-- (a64) [J] as x86_64's `SlAccJ.rbuf` (the P2-only cut: x86_64 derives it from P3's `JAtZ.rbufAt`, `jz`). -/
+  rbuf : ¬ SlTrap st s → ∀ a X a1, LocalPre (st := st) ar s a (X, a1) → ∀ buf,
+    msg.lookup_ipc_buffer st X false (L.curW s) = ok buf → BufW (fun b => Aligned b ∧ b ∈ K.user) buf
+'''),
+             ('''  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, J, hKu⟩ := Ak.jz
+  exact
+  { pool := Ak.pool, frl := Ak.frl
+    rbuf := fun _ a X a1 LP buf hb => rbuf_of ar hA hK hX E Hj.ksb Hj.cpu J hKu LP hb
+    fbuf := fun hS a X a1 LP {_p _b _d _r} hc rb hrb => fbuf_of ar hUu E hS LP hc rb hrb }
+''', '''  exact
+  { pool := Ak.pool, frl := Ak.frl
+    rbuf := Ak.rbuf  -- a64: the P2-only cut
+    fbuf := fun hS a X a1 LP {_p _b _d _r} hc rb hrb => fbuf_of ar hA hUu E hS LP hc rb hrb }
+''')],
+}
+MODULES['SlEntJ'] = {'text': [('\n-/\nimport ', _S_NOTE + 'import ')]}
+MODULES['SlLP'] = {'text': [('\n-/\nimport ', _S_NOTE + 'import ')]}
+# `ProgGenSyLP`: the generated AArch64 tree `Sy` (`P2/ProgGenSyTop.lean`; x86_64 `ProgGenLTop`): `sl_localPathG`.
+MODULES['ProgGenSyLP'] = {
+    'imports': {'Fl4Proofs.P2.ProgGenLTop': 'Fl4ProofsA64.P2.ProgGenSyTop'},
+    'text': [('\n-/\nimport ', _S_NOTE + 'import ')],
+}
 # --- end P2-A64S ---
 
 if __name__ == '__main__':
