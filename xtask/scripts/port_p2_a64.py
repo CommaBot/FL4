@@ -611,6 +611,167 @@ MODULES.update({
     },
 })
 
+# Line p2a64t gen 8 (AArch64 local timer): the timer interrupt's fire case (x86_64 `FootTimerFire*` and the fire-side
+# `FootTimerIrqLPW` / `LPP`). AArch64 deltas beyond the gen-6 rule set (`irqn::MAX`, `ks::NODES`, `NEXT_IP` at 512,
+# `IPI_PENDING_HI` at node offset 128, `vcpu.check.guard_nvm` and `irqBody` of A64 `PathObl`): the x86_64 P1 helpers
+# `send_signal.tagree` / `set_active.tm` / `FreeCd` are `P2/FootTimerFirePre.lean` (`FreeCd` as `FireFreeCd`);
+# AArch64's SC donation needs the woken thread's `RUN_VCPU` 0, so `send_signal.tagree` / `tinvF` take P1's
+# [J] `RunVcpuInv` (`hRV`), threaded beside the IPC-buffer placement `BufAt` (`hBA`) from the state after
+# `handle_interrupt` (`timer.remove.rvi` across `remove`); `BADGE` is `X0` (x86_64 `RDI`).
+_FIRE_NVM = ('open Fl4Proofs.P2.PathObl (ScAcc rhA tmA RdHead NodeSt bind_guard_congr)',
+             'open Fl4Proofs.P2.PathObl (ScAcc rhA tmA RdHead NodeSt bind_guard_congr vcpu.check.guard_nvm)  -- a64')
+_FIRE_GC = [('sched.is_schedulable.guardC', 'sched.is_schedulable.guardCF'),
+            ('sched.schedule_tcb.guardC', 'sched.schedule_tcb.guardCF')]
+_FIRE_RDI = [('layout.reg.RDI', 'layout.reg.X0')]
+_FIRE_RVDOC = ('No named premises.\n-/',
+               'No named premises.\n\n'
+               'AArch64 copy: the waking signal\'s `send_signal.tagree` / `tinvF` take P1\'s [J] `RunVcpuInv` (`hRV`: the woken\n'
+               'thread runs no VCPU, for AArch64\'s SC donation), a hypothesis here beside `BufAt` (`hBA`).\n-/')
+_FIRE_RV3 = ('    (hBA : BufAt st T Cs H Sg Scs Z U s3)\n',
+             '    (hBA : BufAt st T Cs H Sg Scs Z U s3)\n'
+             '    (hRV : RunVcpuInv st T s3)  -- a64: the woken thread runs no VCPU\n')
+_FIRE_RVA = ('      BufAt st T Cs H Sg Scs Z U s3)\n    (hSwT',
+             '      BufAt st T Cs H Sg Scs Z U s3)\n'
+             '    (hRVa : ∀ s2 a2 s3 a3, interrupt.handle_interrupt st ar s2 a2 irq = ok (s3, a3) →\n'
+             '      RunVcpuInv st T s3)  -- a64: the woken thread runs no VCPU\n    (hSwT')
+_FIRE_RVAC = ("(hBA _ _ _ _ ehi') hSwT", "(hBA _ _ _ _ ehi') (hRVa _ _ _ _ ehi') hSwT  -- a64")
+MODULES.update({
+    'FootTimerFireQ': {},
+    'FootTimerFireLk': {},
+    'FootTimerFireLkO': {},
+    'FootTimerFireC': {},
+    'FootTimerFireNx': {},
+    'FootTimerFireSch': {},
+    'FootTimerFireSw': {},
+    # renamed: P2-A64V defines `PathObl.sched.is_schedulable.guardC` / `PathObl.sched.schedule_tcb.guardC`
+    'FootTimerFireW': {'subs': _FIRE_GC},
+    'FootTimerFireSig': {},
+    'FootTimerFireT': {},
+    # `L2_BITMAP` at node offset 144 (x86_64 136)
+    'FootTimerFireRq': {'subs': _IRQ_L2},
+    'FootTimerFireSt': {
+        'imports': {'Fl4Proofs.P1.TimerRBSig': 'Fl4ProofsA64.P2.FootTimerFirePre'},
+        'text': [
+            _FIRE_RVDOC,
+            ('(hTI : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hBA : BufAt st T Cs H Sg Scs Z U X)\n',
+             '(hTI : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hBA : BufAt st T Cs H Sg Scs Z U X)\n'
+             '    (hRV : RunVcpuInv st T X)  -- a64: the woken thread runs no VCPU\n'),
+            ('  have BA1 : BufAt st T Cs H Sg Scs Z U X1 := hBA.of_fr F1\n',
+             '  have BA1 : BufAt st T Cs H Sg Scs Z U X1 := hBA.of_fr F1\n'
+             '  have RV1 := timer.remove.rvi X p.tm hTI hRV htW  -- a64\n'
+             '  rw [hrm, WP.spec_ok] at RV1\n'),
+            ('(hNt _ hnN) BA1.1 BA1.2\n', '(hNt _ hnN) BA1.1 BA1.2 RV1  -- a64\n'),
+        ],
+    },
+    'FootTimerFireP': {
+        'subs': _IRQ_NUM,
+        'text': [('      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n  have gtdue',
+                  '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+                  '      ' + _IPI_HI_R + '  -- a64\n  have gtdue')],
+    },
+    'FootTimerFireNw': {'subs': _IRQ_NUM + _IRQ_NX, 'text': [_IRQ_NXS, _FIRE_NVM,
+        ('import Fl4Proofs.P2.FootTimerFireSch\n',
+         'import Fl4Proofs.P2.FootTimerFireSch\nimport Fl4ProofsA64.P1.QueueReset  -- a64: `epTSA_val\'` (x86_64: via P1)\n')]},
+    'FootTimerFireOwn': {},
+    'FootTimerFireRs': {'subs': _IRQ_NX, 'text': [_IRQ_NXS, _FIRE_NVM]},
+    'FootTimerFireLoc': {},
+    'FootTimerFireWk': {'subs': _FIRE_RDI + _FIRE_GC},
+    'FootTimerFireWt': {},
+    'FootTimerFireWf': {'subs': _FIRE_RDI},
+    'FootTimerFireWc': {},
+    'FootTimerFireWs': {'subs': _FIRE_RDI},
+    'FootTimerFireWr': {'subs': _FIRE_RDI},
+    'FootTimerFirePk': {},
+    'FootTimerFireWp': {},
+    'FootTimerFireWa': {
+        'subs': _FIRE_RDI,
+        'text': [
+            _FIRE_RVDOC,
+            ('(hTX : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hBA : BufAt st T Cs H Sg Scs Z U X)\n',
+             '(hTX : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hBA : BufAt st T Cs H Sg Scs Z U X)\n'
+             '    (hRV : RunVcpuInv st T X)  -- a64: the woken thread runs no VCPU\n'),
+            ('hHN hBA.1 hBA.2\n', 'hHN hBA.1 hBA.2 hRV  -- a64\n'),
+        ],
+    },
+    'FootTimerFireWe': {
+        'text': [
+            _FIRE_RVDOC,
+            ('(hTX : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hBA : BufAt st T Cs H Sg Scs Z U X)\n',
+             '(hTX : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hBA : BufAt st T Cs H Sg Scs Z U X)\n'
+             '    (hRV : RunVcpuInv st T X)  -- a64: the woken thread runs no VCPU\n'),
+            ('  have BA1 : BufAt st T Cs H Sg Scs Z U X1 := hBA.of_fr F1\n',
+             '  have BA1 : BufAt st T Cs H Sg Scs Z U X1 := hBA.of_fr F1\n'
+             '  have RV1 := timer.remove.rvi X TM hTX\' hRV hTMT  -- a64\n'
+             '  rw [eX1, WP.spec_ok] at RV1\n'),
+            ('hT1 BA1 hNN', 'hT1 BA1 RV1 hNN'),
+            ('(hNt N hNN) BA1.1 BA1.2)', '(hNt N hNN) BA1.1 BA1.2 RV1)'),
+            ('fire_stop_sig hA hTX\' hBA hNt', 'fire_stop_sig hA hTX\' hBA hRV hNt'),
+        ],
+    },
+    'FootTimerFireAw': {
+        'subs': _IRQ_NUM,
+        'text': [
+            _FIRE_RVDOC, _FIRE_RV3,
+            # the bitmap / ready-queue node words: from 136 up (AArch64's `IPI_PENDING_HI` is at 128)
+            ('    (nY : ∀ o : U64, 128 ≤ o.val → o.val < 4288 → o.val % 8 = 0 →\n',
+             '    (nY : ∀ o : U64, 136 ≤ o.val → o.val < 4288 → o.val % 8 = 0 →  -- a64: 128->136\n'),
+            ('    have nY\' : ∀ o : U64, 128 ≤ o.val → o.val < 4288 → o.val % 8 = 0 →\n',
+             '    have nY\' : ∀ o : U64, 136 ≤ o.val → o.val < 4288 → o.val % 8 = 0 →  -- a64: 128->136\n'),
+            ('(p := p) hT3 hBA hNt', '(p := p) hT3 hBA hRV hNt'),
+            ('ehi hBA (fun Y', 'ehi hBA hRV (fun Y'),
+        ],
+    },
+    'FootTimerFirePe': {},
+    'FootTimerFireTk': {'text': [_FIRE_RVDOC, _FIRE_RV3, ('ehi hBA (fun Y', 'ehi hBA hRV (fun Y')]},
+    'FootTimerFireAk': {'text': [_FIRE_RVA, _FIRE_RVAC]},
+    'FootTimerFireMk': {'text': [_FIRE_RVA, _FIRE_RVAC]},
+    'FootTimerIrqLPW': {'text': [('open Fl4Proofs.P2.PathObl (guard mguard IsProg NoZero StepOK)',
+                                  'open Fl4Proofs.P2.PathObl (guard mguard IsProg NoZero StepOK irqBody)  -- a64')]},
+    'FootTimerIrqLPP': {'text': [
+        ('open Fl4Proofs.P2.PathObl (guard mguard gd IsProg NoZero StepOK)',
+         'open Fl4Proofs.P2.PathObl (guard mguard gd IsProg NoZero StepOK irqBody)  -- a64'),
+        ('        BufAt st T Cs H Sg Scs Z U s3)\n    (hSwT :',
+         '        BufAt st T Cs H Sg Scs Z U s3)\n'
+         '    (hRVa : ∀ s a, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s → IrqFire st ar s a → ¬ NoWake st s →\n'
+         '      ∀ s2 a2 s3 a3, interrupt.handle_interrupt st ar s2 a2 irq = ok (s3, a3) → RunVcpuInv st T s3)  -- a64\n'
+         '    (hSwT :'),
+        ('hOL hPL hU (hSwT s hE)', 'hOL hPL hU (hRVa s a hE hf hw) (hSwT s hE)'),
+        ('hOL hPL hU (hSwTm s hE)', 'hOL hPL hU (hRVa s a hE hf hw) (hSwTm s hE)'),
+        ('-/\nimport Fl4Proofs.P2.FootTimerFireMk',
+         '\nAArch64 copy: `hRVa` [P] (P1\'s [J] `RunVcpuInv` after `handle_interrupt` on a waking fire run: the woken thread\n'
+         'runs no VCPU, for AArch64\'s SC donation in `send_signal`; beside `hBA`).\n'
+         '-/\nimport Fl4Proofs.P2.FootTimerFireMk'),
+    ]},
+    # the switch tail (not yet the `schedule` switch block `Sy2` / `Sy`): `send_pending` clears both words of the
+    # `IPI_PENDING` pair (`IPI_PENDING_HI` at node offset 128, a `LowFree` word on AArch64)
+    'FootTimerFireSwT': {},
+    'FootTimerFireSx': {
+        'subs': _IRQ_NX + [('FreeCd', 'FireFreeCd'), ('P.tcb_nfree', 'P.tcb_nfreeF'), ('P.cur_nfree', 'P.cur_nfreeF')],
+        'text': [
+            _IRQ_NXS, _FIRE_NVM,
+            ('    (Or.inr ⟨layout.node.IPI_PENDING, by simp [layout.node.IPI_PENDING, LowFree],\n'
+             '      by rw [w5.2.1, nodeAt_of_ksb w5.1]⟩)) fun r w6\' => ?_\n',
+             '    (Or.inr ⟨layout.node.IPI_PENDING, by simp [layout.node.IPI_PENDING, LowFree],\n'
+             '      by rw [w5.2.1, nodeAt_of_ksb w5.1]⟩)\n'
+             '    (Or.inr ⟨layout.node.IPI_PENDING_HI, by simp [layout.node.IPI_PENDING_HI, LowFree],\n'
+             '      by rw [w5.2.1, nodeAt_of_ksb w5.1]⟩)) fun r w6\' => ?_  -- a64: IPI_PENDING_HI\n'),
+            ('exact hBn _ (by simp [layout.node.IPI_PENDING, LowFree])))\n',
+             'exact hBn _ (by simp [layout.node.IPI_PENDING, LowFree]))\n'
+             '    (by rw [w5.2.1, cX, nodeAt_of_ksb (w5.1.trans kX)]; exact hBn _ (by simp [layout.node.IPI_PENDING_HI, LowFree])))  -- a64\n'),
+        ],
+    },
+    # P1's `QFoot` (AArch64): the queue / bitmap node words from 136 up, the `IPI_PENDING` pair 120 / 128
+    'FootTimerFireSy0': {'text': [
+        ('    (h : L.QFoot s W c (128 ≤ ·) t b) : SWN st T s b := by\n',
+         '    (h : L.QFoot s W c (136 ≤ ·) t b) : SWN st T s b := by  -- a64: 128->136\n'),
+        ('  · exact Or.inr ⟨o, Or.inr (Or.inr (Or.inr ho)), ho1, ho2, by rw [e, hc]⟩\n',
+         '  · exact Or.inr ⟨o, Or.inr (Or.inr (Or.inr (by omega))), ho1, ho2, by rw [e, hc]⟩  -- a64: 136 ≤ o\n'),
+        ('  · exact Or.inr ⟨o, Or.inr (Or.inr (Or.inl ho)), ho1, ho2, e⟩\n',
+         '  · exact Or.inr ⟨o, Or.inr (Or.inr (ho.imp_right fun h => by omega)), ho1, ho2, e⟩  -- a64: 120 or 128\n'),
+    ]},
+    'FootTimerFireSy1': {'subs': [('13568', '223488')]},
+})
+
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
                  r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
 

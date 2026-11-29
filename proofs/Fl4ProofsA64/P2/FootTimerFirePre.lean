@@ -12,7 +12,8 @@ The generated AArch64 copies of `P2/FootTimerFire*.lean` (`port_p2_a64.py`) name
   (`vcpu.signal_completes.never`), and `kick_guest` is `remote_tcb_stall`, which writes at most two words of the
   current core's `IPI_PENDING` pair (`ipiW_tm`, `notification.kick_guest.tm`), no timer word;
 * `FireFreeCd`: x86_64's `FreeCd` (the current core's free words: `Ω` and the low node words), renamed so that it
-  does not clash with the copy A64-LR generates (`Fl4ProofsA64.P1.FreeCd`, `P1/FastTailNvm.lean`).
+  does not clash with the copy A64-LR generates (`Fl4ProofsA64.P1.FreeCd`, `P1/FastTailNvm.lean`), with x86_64's
+  `TailPld.tcb_nfree` / `TailPld.cur_nfree` over it as `TailPld.tcb_nfreeF` / `TailPld.cur_nfreeF`.
 
 Not ported (no fire-case module uses them, or their x86_64 statements are false on AArch64): `TmFr.reg`,
 `BlkOK.ntOut`, `set_reg.tm`, `set_mr.tm`, `vcpu.report.tm`, `remote_tcb_stall.tm` (AArch64's writes the
@@ -24,6 +25,7 @@ import Fl4ProofsA64.P1.TimerRBRmv
 import Fl4ProofsA64.P1.QueueFire
 import Fl4ProofsA64.P1.RunVcpuKeep
 import Fl4ProofsA64.P1.IbKeepHolds
+import Fl4ProofsA64.P1.TailPld
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -37,6 +39,25 @@ variable {Cs Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {Ac : Set U64}
 (`P1/FastTailNvm.lean`). -/
 def FireFreeCd (X : S) (Ω : Set U64) (b : U64) : Prop :=
   b ∈ Ω ∨ ∃ o : U64, LowFree o.val ∧ b = L.nodeAt X (L.cpu X) o
+
+/-- A TCB word of `d` is neither an `Ω` word nor a node word (x86_64 `P1/FastTailNvm.lean`'s `TailPld.tcb_nfree`,
+over `FireFreeCd`). -/
+theorem TailPld.tcb_nfreeF {X : S} {d K : U64} (P : TailPld (L := L) T Cs Ω X d) (hK : K.val < 4096) :
+    ¬ FireFreeCd (L := L) X Ω (core.num.U64.wrapping_add d K) := by
+  rintro (hm | ⟨o, ho, e⟩)
+  · exact out_ne_field (P.hΩ _ hm) P.hd (P.hT d P.hd) hK rfl
+  · simp only [LowFree] at ho
+    exact node_ne_field P.hN (by omega) P.hd (P.hT d P.hd) hK e.symm
+
+/-- The `CUR_THREAD` word is not free (x86_64 `P1/FastTailNvm.lean`'s `TailPld.cur_nfree`, over `FireFreeCd`). -/
+theorem TailPld.cur_nfreeF {X : S} {d : U64} (P : TailPld (L := L) T Cs Ω X d) :
+    ¬ FireFreeCd (L := L) X Ω (L.nodeAt X (L.cpu X) layout.node.CUR_THREAD) := by
+  rintro (hm | ⟨o, ho, e⟩)
+  · exact out_ne_node (P.hΩ _ hm) P.hcC P.hN (by rw [curth_val]; omega) rfl
+  · simp only [LowFree] at ho
+    have := congrArg UScalar.val e
+    rw [nodeAt_val P.hN (by rw [curth_val]; omega), nodeAt_val P.hN (by omega), curth_val] at this
+    omega
 
 /-- `set_active` with its timer frame (x86_64 `P1/TimerRBSig.lean`). -/
 theorem notification.set_active.tm (s : S) (n badge : U64) (h : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s)
