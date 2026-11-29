@@ -55,6 +55,7 @@ thread, none to the idle SC, no `IoPort` cap) at every `OS` slot, at the state's
 import Fl4ProofsA64.P1.MdbLive
 import Fl4ProofsA64.P1.MdbBufH
 import Fl4ProofsA64.P1.MdbIdP
+import Fl4ProofsA64.P1.MdbScP
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -655,6 +656,8 @@ structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : S
   bh : BufHold st H OS s
   /-- (gen 102) No cap to the idle thread or the idle SC, no `IoPort` cap (MdbIdP). -/
   ci : CapInv st (IdP (L.idleW s) (L.mem s (scA (L.idleW s)))) OS s
+  /-- (gen 103) Every SC cap names a non-null SC of the heap (MdbScP). -/
+  sc : CapInv st (ScCapP H.scs) OS s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
@@ -675,13 +678,15 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have hh : Held st OS s cap := ⟨slot, P.src, okinj ((capA_eq s slot).symm.trans hcap)⟩
   refine syscall.decode_invocation.cnodeG B a len slot cap blk call don fp buf extra hf ?_
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
     (cnode.decode.cnode_live P.os P.win D.bxi (runnable_ne_inactive D.run) (runnable_ne_reply D.run) P.ty B.sys.stz.1.1 B.ln B.vr B.ly a hl
       cap hc P.ext)) (WP.spec_and (cnode.decode.cnode_buf P.heap P.os P.win q P.ty B.sys.stz.1.1 (BufInv.of B.cn B.bh) a
         hl cap hc hh P.ext) (cnode.decode.cnode_idc P.os P.win D.bxi (runnable_ne_inactive D.run) P.ty B.sys.stz.1.1
-        B.ci a hl cap hc P.ext))) ?_
-  rintro ⟨_, _, _⟩ ⟨⟨h1, h2, h3, h4⟩, h5, h6⟩
-  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6⟩
+        B.ci a hl cap hc P.ext)))
+    (cnode.decode.cnode_ciA (fun ha hf h => ScCapP.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 B.sc a hl cap hc
+      P.ext)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7⟩
 
 end cn2
 

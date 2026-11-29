@@ -196,7 +196,8 @@ theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.S
   have hz' : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
   refine ⟨⟨sys', B.ln.ag g (NamesKept.keepO k), B.vr.ag g hX.2.1 bk, B.ly.of_ub g.ksb g.idle (g.idleSc q.idleT) u,
     B.cn.keepO k,
-    fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv g.idle (g.idleSc q.idleT)⟩,
+    fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv g.idle (g.idleSc q.idleT),
+    B.sc.keepO k⟩,
     Y.ag hz' hX.2.2.yt g fun t ht => ?_⟩
   rw [affA_eq]
   exact d.lv.t t ht 3520#u64 (by unfold LvO; simp) fun hx => by
