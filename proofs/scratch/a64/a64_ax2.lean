@@ -340,6 +340,7 @@ import Fl4ProofsA64.P1.MdbSendD
 import Fl4ProofsA64.P1.MdbSendB
 import Fl4ProofsA64.P1.MdbSendC
 import Fl4ProofsA64.P1.MdbSendE
+import Fl4ProofsA64.P1.MdbDropR
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4466,3 +4467,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.epL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD9
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD9
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DropF.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.drop0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.sysL0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtDecP.ofDrop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.dropR_dbg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dropR

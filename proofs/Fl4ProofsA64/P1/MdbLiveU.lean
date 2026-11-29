@@ -1974,6 +1974,126 @@ theorem untyped.retype.live0 (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.
   WP.spec_mono (untyped.retype.live0I hA R LN VR LY e a hU hHH' hEx hHn (fun _ _ _ => True) fun _ _ _ _ _ => trivial)
     fun _ h => h.1
 
+/-! ## (gen 126) The reset's drop at the decode's start -/
+
+/-- (gen 126) **The kept heap's facts over a childless RAM untyped's drop** at the decode's start `s0` (what `live_end`
+/ `UtEnd` read over `H.drop` / `OffR`; `sysLI`'s RAM-reset branch and MdbDropR's `SysL.dropR`, proofs moved from
+`sysLI`). -/
+structure DropF (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (s0 : S) (slot p sb : U64) :
+    Prop where
+  src : slot ∈ OffR p.val (p.val + 2 ^ sb.val) OS
+  nn : ∀ x ∈ OS, capA st s0 x ≠ .Null → x ∈ OffR p.val (p.val + 2 ^ sb.val) OS
+  rt : RTgt st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) s0
+  bt : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY →
+    t ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs
+  kt : KTgt st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs s0
+  idl : L.idleW s0 ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs
+  hole : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k →
+    q.val + 2 ^ k.bits ≤ p.val ∨ p.val + 2 ^ sb.val ≤ q.val
+  sub : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k → H q = some k
+  p8 : p.val % 8 = 0
+  pf : p.val + 2 ^ sb.val ≤ 2 ^ 64
+  kp : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → CnOP H (capA st s0 x) →
+    CnOP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (capA st s0 x)
+  kps : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → ScCapP H.scs (capA st s0 x) →
+    ScCapP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs (capA st s0 x)
+  off : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, ¬ (p.val ≤ x.val ∧ x.val < p.val + 2 ^ sb.val)
+
+/-- (gen 126) **`DropF` from the decode's record**, the region's `DropOK` and the slot's childlessness at `s0`
+(`sysLI`'s RAM-reset facts, moved). -/
+theorem DropF.of {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64}
+    (R : UtDecP st H Cs H.frame Rp Nt OS s0 extra slot p sb fi false)
+    (P0 : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Cs s0)
+    (hnd0 : ∀ G par, TreeA st OS G par s0 → ∀ y, ¬ Mdb.Desc par y slot) : DropF st H Cs OS s0 slot p sb := by
+  obtain ⟨Ac0, hB0⟩ := R.bxi
+  obtain ⟨Ac', hb⟩ := R.blk
+  obtain ⟨Q, Rq, q⟩ := hb.1
+  obtain ⟨hsrc1, -, -, -, -, -, hnull⟩ := reset_startS R.stz.1 R.src R.cap hnd0
+    (not_islN_region q (R.stz.2.2 slot R.src p sb fi R.cap))
+  have hRT := RTgt.drop hb.2.2.1.2.1 P0
+  have hBT : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY →
+      t ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs := fun t ht e =>
+    Heap.mem_tcbs_drop.2 ⟨ht, fun hD => absurd (((P0.dead t .tcb ht hD).1 ht).1.symm.trans e)
+      (by simp [sched.TS_INACTIVE, sched.TS_BLOCKED_ON_REPLY])⟩
+  have hKT := KTgt.drop (XInv.dbg hB0.2.2.1) hB0.2.2.1.2.2.yt P0
+  have hiT : L.idleW s0 ∈ H.tcbs := q.idleT
+  have hIT : L.idleW s0 ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs :=
+    Heap.mem_tcbs_drop.2 ⟨hiT, fun hD => ((P0.dead (L.idleW s0) .tcb hiT hD).1 hiT).2.2.2.2.1 rfl⟩
+  have hhole : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k →
+      q.val + 2 ^ k.bits ≤ p.val ∨ p.val + 2 ^ sb.val ≤ q.val := fun q k hq => by
+    obtain ⟨hnd, hq'⟩ := Heap.drop_eq_some.1 hq
+    unfold RegionD MeetsR at hnd
+    rw [hq'] at hnd
+    simp only [Option.elim, not_not] at hnd
+    exact hnd
+  have hH1 : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k → H q = some k :=
+    fun q k hq => (Heap.drop_eq_some.1 hq).2
+  have hnn : ∀ x ∈ OS, capA st s0 x ≠ .Null → x ∈ OffR p.val (p.val + 2 ^ sb.val) OS := fun x hx hx0 => by
+    by_contra hn'; exact hx0 (hnull x hx hn')
+  obtain ⟨hpal, h47, -⟩ := R.utv
+  have hp8 : p.val % 8 = 0 := by
+    have h4 := R.ur.ge4 R.src R.cap
+    have hdv : 8 ∣ 2 ^ sb.val := by
+      have : 2 ^ sb.val = 2 ^ 3 * 2 ^ (sb.val - 3) := by rw [← Nat.pow_add]; congr 1; omega
+      rw [this]; exact Dvd.dvd.mul_right (by norm_num) _
+    have := Nat.mod_mod_of_dvd p.val hdv
+    omega
+  obtain ⟨G, par, hM, -, -, -, -, hTr, hUi⟩ := id R.stz.1.1
+  have hRin : RegionIn H p.val (p.val + 2 ^ sb.val) := ((R.ur slot R.src) p sb fi false R.cap).2 rfl
+  have hkp : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → CnOP H (capA st s0 x) →
+      CnOP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (capA st s0 x) := fun x hx hxs h =>
+    CnOP.reset R.heap hUi R.src R.cap (hnd0 G par ⟨hM, hTr, hUi⟩) hRin hx.1 hxs h
+  have hkps : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → ScCapP H.scs (capA st s0 x) →
+      ScCapP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs (capA st s0 x) := fun x hx hxs h =>
+    ScCapP.reset hUi R.src R.cap (hnd0 G par ⟨hM, hTr, hUi⟩) hRin hx.1 hxs h
+  have hoff : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, ¬ (p.val ≤ x.val ∧ x.val < p.val + 2 ^ sb.val) :=
+    fun x hx h => by rcases hx.2 with h' | h' <;> omega
+  exact ⟨hsrc1, hnn, hRT, hBT, hKT, hIT, hhole, hH1, hp8, al_fit hpal (by omega) p.bv.isLt, hkp, hkps, hoff⟩
+
+/-- (gen 126) **The reset's preempted exit as a creation's end record** (no object created; `sysLI`'s, moved): from
+the decode's start `s0`, the words written up to `s1` and the kept caps. -/
+theorem UtEnd.drop0 {s0 s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi i : U64}
+    (R : UtDecP st H Cs H.frame Rp Nt OS s0 extra slot p sb fi false) (F : DropF st H Cs OS s0 slot p sb)
+    (hw1 : WritesIn st s0 s1 (fun b => CnW st H.tcbs H.omega H.frame s0 b ∨
+      (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) ∨ PPW st s0 b))
+    (keep : ∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ slot → capA st s1 y = capA st s0 y)
+    (hci : capA st s1 slot = .Untyped p sb i false) :
+    UtEnd st H Cs OS s0 slot p sb false (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 s1 p.val
+      (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64 :=
+  ⟨CrtA.none F.p8 F.pf, F.sub, F.hole, R.stz.2.2 slot R.src p sb fi R.cap, F.rt, F.kt, fun _ h => h.1, F.nn, F.src,
+    hw1, keep, fun j hj => absurd hj (by simp), CrtE.none hci 4#u64 0#u64 0#u64,
+    DbgX.start _ _ _ _ _, fun h => absurd h (by unfold WKA; simp), fun _ _ h => h, fun _ _ h => Or.inl h,
+    fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), F.off, F.kp, F.idl⟩
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 126) **`SysL`'s liveness, layout and cap fields at the reset's preempted exit** (`sysLI`'s, moved): from
+`drop0`'s record, `live_end` and the `UtEnd` field lemmas. -/
+theorem UtEnd.sysL0 {s0 s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {ia ie : Nat}
+    (R : UtDecP st H Cs H.frame Rp Nt OS s0 extra slot p sb fi false) (B : SysL st H Cs OS ia ie s0)
+    (F : DropF st H Cs OS s0 slot p sb)
+    (U : UtEnd st H Cs OS s0 slot p sb false (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 s1 p.val
+      (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64) :
+    (LiveNamed st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s1 ∧
+      ValidReplies st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) s1 ∧
+      A64Layout st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s1) ∧
+    (BufInv st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 ∧
+      CapInv st (IdP (L.idleW s1) (L.mem s1 (scA (L.idleW s1)))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 ∧
+      (CapInv st (ScCapP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 ∧
+        CtOff st (L.ksb s1) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 ∧
+        (FrOff st Cs (OffR p.val (p.val + 2 ^ sb.val) OS) (L.ksb s1) s1 ∧
+          (EptSlot st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 ∧
+            IpcAl st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) s1)))) := by
+  have B0 : BufInv st H OS s0 := BufInv.of B.cn B.bh
+  exact UtEnd.live (I := fun H2 O2 s2 =>
+    BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
+      (CapInv st (ScCapP H2.scs) O2 s2 ∧ CtOff st (L.ksb s2) O2 s2 ∧ (FrOff st Cs O2 (L.ksb s2) s2 ∧
+        (EptSlot st H2 O2 s2 ∧ IpcAl st H2 s2)))) R B.ln B.vr B.ly
+    (fun U => ⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (fun h => absurd h (by simp)),
+      ⟨U.sc R B.ly B.sc (fun h => absurd h (by simp)) F.kps (fun j hj => absurd hj (by simp)),
+        U.ct R B.ly B.ct (by simp), ⟨U.fo R B.fo (fun _ _ h => absurd h (by simp)),
+          ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩) F.bt U
 set_option maxHeartbeats 4000000 in
 /-- (gen 77) **`untyped.decode.sysL` with a further invariant `I`** of the heap and slots after: `I` at the decode's
 start (its error exits) and from every creation's end facts `UtEnd` (the reset's preempted exit, a creation with or
@@ -2021,7 +2141,6 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
   obtain ⟨Ac', hb⟩ := R.blk
   obtain ⟨Q, Rq, q⟩ := hb.1
   obtain ⟨k, w⟩ := restart_frame (OS := OS) R.os q e
-  have hpf := (CrtA.of_args R hU).pf
   have hsw : ∀ b, (b = slot ∨ b = wa slot 8#u64) → W7.CapW H.tcbs H.omega H.frame b := fun b hb' => by
     rcases hb' with e' | e'
     · subst e'; exact R.os.cw0 R.src
@@ -2029,65 +2148,18 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
   cases dev
   · -- a RAM reset: the dropped heap, `OffR`
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnd0, -⟩ := R.restart e he
-    have P0 := R.drop rfl he
-    obtain ⟨hsrc1, -, -, -, -, -, hnull⟩ := reset_startS R.stz.1 R.src R.cap hnd0
-      (not_islN_region q (R.stz.2.2 slot R.src p sb fi R.cap))
-    have hRT := RTgt.drop hb.2.2.1.2.1 P0
-    have hBT : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY →
-        t ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs := fun t ht e =>
-      Heap.mem_tcbs_drop.2 ⟨ht, fun hD => absurd (((P0.dead t .tcb ht hD).1 ht).1.symm.trans e)
-        (by simp [sched.TS_INACTIVE, sched.TS_BLOCKED_ON_REPLY])⟩
-    have hKT := KTgt.drop (XInv.dbg hB0.2.2.1) hB0.2.2.1.2.2.yt P0
-    have hiT : L.idleW s0 ∈ H.tcbs := q.idleT
-    have hIT : L.idleW s0 ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs :=
-      Heap.mem_tcbs_drop.2 ⟨hiT, fun hD => ((P0.dead (L.idleW s0) .tcb hiT hD).1 hiT).2.2.2.2.1 rfl⟩
-    have hhole : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k →
-        q.val + 2 ^ k.bits ≤ p.val ∨ p.val + 2 ^ sb.val ≤ q.val := fun q k hq => by
-      obtain ⟨hnd, hq'⟩ := Heap.drop_eq_some.1 hq
-      unfold RegionD MeetsR at hnd
-      rw [hq'] at hnd
-      simp only [Option.elim, not_not] at hnd
-      exact hnd
-    have hH1 : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k → H q = some k :=
-      fun q k hq => (Heap.drop_eq_some.1 hq).2
-    have hnn : ∀ x ∈ OS, capA st s0 x ≠ .Null → x ∈ OffR p.val (p.val + 2 ^ sb.val) OS := fun x hx hx0 => by
-      by_contra hn'; exact hx0 (hnull x hx hn')
-    have hp8 : p.val % 8 = 0 := by
-      obtain ⟨hpal, -, -⟩ := R.utv
-      have h4 := R.ur.ge4 R.src R.cap
-      have hdv : 8 ∣ 2 ^ sb.val := by
-        have : 2 ^ sb.val = 2 ^ 3 * 2 ^ (sb.val - 3) := by rw [← Nat.pow_add]; congr 1; omega
-        rw [this]; exact Dvd.dvd.mul_right (by norm_num) _
-      have := Nat.mod_mod_of_dvd p.val hdv
-      omega
+    have F := DropF.of R (R.drop rfl he) hnd0
+    obtain ⟨hsrc1, hnn, hRT, hBT, hKT, hIT, hhole, hH1, -, -, hkp, hkps, hoff⟩ := id F
     have hb0 : 0 < aligned.val :=
       lt_of_lt_of_le (B.ly.ut0 slot R.src p sb fi R.cap) (CrtA.of_args R hU).pa
-    obtain ⟨G, par, hM, -, -, -, -, hTr, hUi⟩ := id R.stz.1.1
-    have hRin : RegionIn H p.val (p.val + 2 ^ sb.val) := ((R.ur slot R.src) p sb fi false R.cap).2 rfl
-    have hkp : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → CnOP H (capA st s0 x) →
-        CnOP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (capA st s0 x) := fun x hx hxs h =>
-      CnOP.reset R.heap hUi R.src R.cap (hnd0 G par ⟨hM, hTr, hUi⟩) hRin hx.1 hxs h
-    have hkps : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, x ≠ slot → ScCapP H.scs (capA st s0 x) →
-        ScCapP (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs (capA st s0 x) := fun x hx hxs h =>
-      ScCapP.reset hUi R.src R.cap (hnd0 G par ⟨hM, hTr, hUi⟩) hRin hx.1 hxs h
-    have hoff : ∀ x ∈ OffR p.val (p.val + 2 ^ sb.val) OS, ¬ (p.val ≤ x.val ∧ x.val < p.val + 2 ^ sb.val) :=
-      fun x hx h => by rcases hx.2 with h' | h' <;> omega
     refine WP.spec_mono (untyped.retype.stZFCRUG hA R e a hU
       (fun H' OS' s' => (LiveNamed st H' Cs OS' ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS' ia ie s') ∧
         (BufInv st H' OS' s' ∧ CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS' s' ∧
           (CapInv st (ScCapP H'.scs) OS' s' ∧ CtOff st (L.ksb s') OS' s' ∧ (FrOff st Cs OS' (L.ksb s') s' ∧ (EptSlot st H' OS' s' ∧ IpcAl st H' s')))) ∧ I H' OS' s')
-      (fun s1 i hci hw1 keep => UtEnd.live (I := fun H2 O2 s2 =>
-        (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
-          (CapInv st (ScCapP H2.scs) O2 s2 ∧ CtOff st (L.ksb s2) O2 s2 ∧ (FrOff st Cs O2 (L.ksb s2) s2 ∧ (EptSlot st H2 O2 s2 ∧ IpcAl st H2 s2)))) ∧ I H2 O2 s2) R B.ln B.vr B.ly
-        (fun U => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (fun h => absurd h (by simp)),
-          ⟨U.sc R B.ly B.sc (fun h => absurd h (by simp)) hkps (fun j hj => absurd hj (by simp)),
-            U.ct R B.ly B.ct (by simp), ⟨U.fo R B.fo (fun _ _ h => absurd h (by simp)), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
+      (fun s1 i hci hw1 keep =>
+        have U := UtEnd.drop0 R F (rst_words w hsw hw1) keep hci
+        ⟨(UtEnd.sysL0 R B F U).1, (UtEnd.sysL0 R B F U).2,
           hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64 U⟩)
-        hBT
-        ⟨CrtA.none hp8 hpf, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
-          rst_words w hsw hw1, keep, fun j hj => absurd hj (by simp), CrtE.none hci 4#u64 0#u64 0#u64,
-          DbgX.start _ _ _ _ _, fun h => absurd h (by unfold WKA; simp), fun _ _ h => h, fun _ _ h => Or.inl h,
-          fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), hoff, hkp, hIT⟩)
       (fun s1 a1 hw1 keep C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveR hA C hb0 a1) fun r ⟨E, X⟩ =>
         UtEnd.live (I := fun H2 O2 s2 =>
         (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
