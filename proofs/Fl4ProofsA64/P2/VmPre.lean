@@ -16,16 +16,22 @@ AArch64's own statement of the sets and the entry facts of `E2E.LocalPath` for
 * `VmGlue` [P]: fl4-sync's `local_vm_fault` calls the body only after `lock_object` took the endpoint of
   the current thread's fault-handler cap, read after the entry's `update_timestamp`;
 * `VmPre`: `BXI`, `VmLayA`, the layout's base and core count, the heap's TCBs, the current thread homed here
-  and `VmGlue`. Later parts add the facts the accepted path reads (as fields of this structure).
+  and `VmGlue`; for the decline (Part A step 3) the entry facts `cscR` (the current SC's `CORE` is this core
+  and its refill head lies in its region: `ScRd`), `tmc` (the earliest timer's thread), `rhR` (the release
+  head and its SC) and `hEp` (the handler endpoint is a `K.heap` endpoint, its receive-queue head in `T`);
+  `VmLayA` gained the slot and kernel-global layout facts (`slotw`, `slotf`, `tslot`, `ks`, `ksf`).
+  Later parts add the facts the accepted path reads (as fields of this structure).
 
 Proved here (Part A, steps 1–2 and the set-only part of `PathSide`): `vm_read_own`, `vm_write_own`,
 `vm_aligned`, `vm_rs_aligned`, `vm_ko_aligned`, `vm_total`.
 
-Premises: `VmLayA` [J], `VmGlue` [P] (both fields of `VmPre`), `RegionOK` [J].
+Premises: `VmLayA` [J], `VmGlue` [P], `ScRd` / `cscR` / `tmc` / `rhR` / `hEp` [J] (fields of `VmPre`),
+`RegionOK` [J].
 -/
 import Fl4ProofsA64.P2.E2E
 import Fl4ProofsA64.P2.ProgVmF
 import Fl4ProofsA64.P1.LocalVcpuKeep
+import Fl4ProofsA64.P2.AgreeRun
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
@@ -45,6 +51,15 @@ structure VmLayA (K : KLayout) : Prop where
   slot8 : ∀ p ∈ K.slots, p.val % 8 = 0
   tcbA : ∀ t, K.heap t = some .tcb → TcbAddr t
   user : ∀ b ∈ K.user, region K b = .none ∧ ¬ (K.ksb.val ≤ b.val ∧ b.val < K.ksb.val + 223488)
+  /-- Part A step 3: a capability slot's 32 bytes are its region, and do not wrap. -/
+  slotw : ∀ p ∈ K.slots, ∀ b, InW p 32 b → region K b = .slot p
+  slotf : ∀ p ∈ K.slots, p.val + 32 ≤ 2 ^ 64
+  /-- A TCB's own slots `i < 6` are capability slots of that TCB. -/
+  tslot : ∀ t, K.heap t = some .tcb → ∀ i sl, obj.Tcb.slot t i = ok sl → i.val < 6 → sl ∈ K.slots ∧ TcbSlot K sl
+  /-- The kernel globals in the first 256 bytes of the kernel-state block lie in no region (the path reads
+  `CUR_DOMAIN` 8 and `DOMAIN_TIME` 16 there), and the block is aligned and does not wrap. -/
+  ks : ∀ b : U64, Aligned b → K.ksb.val ≤ b.val → b.val < K.ksb.val + 256 → region K b = .none
+  ksf : K.ksb.val % 8 = 0 ∧ K.ksb.val + 223488 ≤ 2 ^ 64
 
 /-- What an accepted run may read (maximal). -/
 def VmRS (K : KLayout) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
@@ -57,6 +72,12 @@ def VmWS (K : KLayout) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
 /-- What a declined run writes: `update_timestamp`'s two node words. -/
 def VmDS (s : S) (x : U64) : Prop :=
   x = L.nodeAt s (L.cpu s) layout.node.CUR_TIME ∨ x = L.nodeAt s (L.cpu s) layout.node.CONSUMED
+
+/-- **An SC the path reads** [J] (entry fact): its `CORE` word (offset 16) names this core, and the words of its
+refill head (`sporadic.head`: the head index and the head refill) are aligned words of its region. -/
+def ScRd (K : KLayout) (s : S) (c : U64) : Prop :=
+  L.mem s (fld c 16#u64) = L.cpu s ∧ ∀ b, (b = headA c ∨ b = rtA c (L.rhead s c) ∨ b = raA c (L.rhead s c)) →
+    Aligned b ∧ region K b = .sc c
 
 variable {A : Type} (ar : machine.Arch A)
 
@@ -80,6 +101,22 @@ structure VmPre (K : KLayout) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set
   hT : ∀ t ∈ T, K.heap t = some .tcb
   curAff : L.mem s (affA (L.curW s)) = L.cpu s
   glue : VmGlue st ar Locks s
+  /-- Part A step 3, the decline's reads (entry facts [J], from `BXI` and the layout: x86_64 derives the same
+  from `BXI` in `VmBase.td` / `rs` / `vm_epP` / `vm_headT`). The current SC: `ScRd` (its `CORE` is this core:
+  `cscCore`; its refill head in its region). -/
+  cscR : ScRd (st := st) K s (L.cscW s)
+  /-- The earliest timer's thread is a TCB with a set deadline, in this core's timer tree. -/
+  tmc : L.mem s (tmA (L := L) s) ≠ 0#u64 → L.mem s (tmA (L := L) s) ∈ T ∧
+    L.mem s (tdA (L.mem s (tmA (L := L) s))) ≠ 0#u64 ∧ OwnMap.treeCore (L.mem s (thA (L.mem s (tmA (L := L) s)))) = L.cpu s
+  /-- The release-queue head is a TCB whose SC the path reads (`ScRd`). -/
+  rhR : L.mem s (rhA (L := L) s) ≠ 0#u64 → L.mem s (rhA (L := L) s) ∈ T ∧
+    ScRd (st := st) K s (L.mem s (scA (L.mem s (rhA (L := L) s))))
+  /-- The current thread's fault-handler endpoint is a `K.heap` endpoint (aligned, not wrapping), and the head
+  of its queue, when receiving, a thread of `T`. -/
+  hEp : ∀ sl ptr badge x y g gr, obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
+    obj.Slot.cap st sl s = ok (capability.Cap.Endpoint ptr badge x y g gr) →
+    K.heap ptr = some .ep ∧ ptr.val % 16 = 0 ∧ ptr.val + 16 ≤ 2 ^ 64 ∧
+      (L.epState s ptr = obj.EP_RECV → L.mem s (epHeadA ptr) ∈ T)
 
 variable {ar}
 variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}

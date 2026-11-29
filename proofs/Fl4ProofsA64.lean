@@ -318,3 +318,7 @@ import Fl4ProofsA64.P2.E2E
 import Fl4ProofsA64.P1.LocalVcpuKeep
 import Fl4ProofsA64.P1.LocalVcpuRun
 import Fl4ProofsA64.P2.VmPre
+import Fl4ProofsA64.P2.AccessSched
+import Fl4ProofsA64.P2.AgreeRun
+import Fl4ProofsA64.P2.VmRd
+import Fl4ProofsA64.P2.VmDec

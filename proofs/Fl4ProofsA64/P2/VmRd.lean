@@ -1,0 +1,314 @@
+/-
+# P2 (AArch64): the words a declining VM-fault path reads (#110, Part A step 3)
+
+From `VmPre` (`P2/VmPre.lean`) at the entry state `s`:
+
+* readable words at `s` (`VmRS`): `VmPre.rdNode` (this core's node), `rdKs` (the kernel globals below 256),
+  `rdGate` / `rdHome` (a TCB's gate fields; its home fields when homed here), `rdTd` (the earliest timer's
+  deadline), `rdSc` / `rdHead` (an SC's refill head, `ScRd`), `rdEp` (a locked endpoint), `rdFh` (the current
+  thread's fault-handler slot);
+* `update_timestamp` (`utW`, two node words) keeps the other words: `utNode`, `utFar`, `utCur`, `utCsc`,
+  `utRhead`;
+* `VmRd R T X`: the words the decline-relevant checks read at the post-`update_timestamp` state `X`
+  (`sufficient`, the fault-handler cap, the endpoint, the handler's fields, `schedulable_here`'s words, the
+  bitmap, the kernel globals), all in `R`; **`vm_rdOf`**: `VmRd (VmRS K Locks s) T X` after the entry's
+  `update_timestamp`.
+
+Premises: `VmPre`'s (`VmLayA`, `VmGlue`, `ScRd`, `cscR`, `tmc`, `rhR`, `hEp`; module docstring of
+`P2/VmPre.lean`).
+-/
+import Fl4ProofsA64.P2.VmPre
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P2.PathObl
+open fl4_core_a64 Fl4ProofsA64.P1
+open Fl4ProofsA64.P2.OwnMap (KLayout own region InNode InW fld TcbSlot RegionOK GateField TimerField GField
+  tcbOwner)
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {A : Type} {ar : machine.Arch A}
+variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+  {s : S}
+
+/-! ## Readable words at the entry state -/
+
+theorem ut_nodeAt (n o : U64) {X : S} :
+    L.nodeAt (utW (L := L) X n) (L.cpu (utW (L := L) X n)) o = L.nodeAt X (L.cpu X) o := by
+  rw [utW_cpu, nodeAt_of_ksb (utW_ksb X n)]
+
+
+section rd
+variable (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s)
+include P
+
+theorem VmPre.cT : L.curW s ∈ T := by
+  obtain ⟨⟨Q, R, hSQ⟩, -⟩ := P.bxi
+  exact hSQ.curT
+
+theorem VmPre.notUser {b : U64} (h : region K b ≠ .none) : b ∉ K.user := fun hu => h (P.lay.user b hu).1
+
+theorem VmPre.rdNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
+    VmRS (st := st) K Locks s (L.nodeAt s (L.cpu s) o) := by
+  refine ⟨nodeAt_aligned P.np ho h8, P.notUser (by rw [P.lay.node _ _ (P.inNode o ho)]; simp), Or.inl ?_⟩
+  show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) (L.nodeAt s (L.cpu s) o))
+  rw [P.own_node o ho]; rfl
+
+theorem VmPre.rdKs {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
+    VmRS (st := st) K Locks s (core.num.U64.wrapping_add (L.ksb s) o) := by
+  obtain ⟨k8, kf⟩ := P.lay.ksf
+  rw [P.kb] at k8 kf
+  have hv : (core.num.U64.wrapping_add (L.ksb s) o).val = (L.ksb s).val + o.val := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have ha : Aligned (core.num.U64.wrapping_add (L.ksb s) o) := by unfold Aligned; omega
+  have hr : region K (core.num.U64.wrapping_add (L.ksb s) o) = .none :=
+    P.lay.ks _ ha (by rw [hv, P.kb]; omega) (by rw [hv, P.kb]; omega)
+  refine ⟨ha, fun hu => (P.lay.user _ hu).2 ⟨by rw [hv, P.kb]; omega, by rw [hv, P.kb]; omega⟩, Or.inr ?_⟩
+  show own K (L.mem s) _ = .gate
+  simp only [own, hr]
+
+theorem VmPre.fldv {t off : U64} (ht : K.heap t = some .tcb) (h2 : off.val < 4096) :
+    (fld t off).val - t.val = off.val := by
+  unfold fld; rw [tcb_wadd_val (P.lay.tcbA t ht) h2]; omega
+
+theorem VmPre.own_tcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (m : U64 → U64) : own K m (fld t off) = tcbOwner m t off.val := by
+  simp only [own, P.lay.tcbw t ht off h1 h2, P.fldv ht h2]
+
+theorem VmPre.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (h8 : off.val % 8 = 0) (hp : RPerm (own K) (L.cpu s) (Locks s) (L.mem s) (fld t off)) :
+    VmRS (st := st) K Locks s (fld t off) :=
+  ⟨field_aligned (P.lay.tcbA t ht) h2 h8, P.notUser (by rw [P.lay.tcbw t ht off h1 h2]; simp), hp⟩
+
+/-- A TCB's gate field. -/
+theorem VmPre.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (h8 : off.val % 8 = 0) (hg : GateField off.val) : VmRS (st := st) K Locks s (fld t off) :=
+  P.rdTcb ht h1 h2 h8 (Or.inr (by
+    show own K (L.mem s) (fld t off) = .gate
+    rw [P.own_tcb ht h1 h2]; simp only [tcbOwner, if_pos hg]))
+
+/-- A home field of a TCB homed on this core. -/
+theorem VmPre.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (affA t) = L.cpu s)
+    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
+    (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) : VmRS (st := st) K Locks s (fld t off) :=
+  P.rdTcb ht h1 h2 h8 (Or.inl (by
+    show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) (fld t off))
+    rw [P.own_tcb ht h1 h2]; simp only [tcbOwner, if_neg hg, if_neg htm, if_neg hG]; exact haff))
+
+/-- The earliest timer's deadline (`tmc`: in this core's timer tree). -/
+theorem VmPre.rdTd (h0 : L.mem s (tmA (L := L) s) ≠ 0#u64) :
+    VmRS (st := st) K Locks s (core.num.U64.wrapping_add (L.mem s (tmA (L := L) s)) 3528#u64) := by
+  obtain ⟨hT, hd, hc⟩ := P.tmc h0
+  have ht := P.hT _ hT
+  refine P.rdTcb (off := 3528#u64) ht (by simp) (by simp) (by simp) (Or.inl ?_)
+  show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) (fld _ 3528#u64))
+  rw [P.own_tcb ht (by simp) (by simp)]
+  have hg : ¬ GateField (3528#u64 : U64).val := by simp [GateField]
+  have htf : TimerField (3528#u64 : U64).val := by simp [TimerField]
+  have hd' : (L.mem s (fld (L.mem s (tmA (L := L) s)) OwnMap.oTIMER_DEADLINE)).val ≠ 0 := by
+    intro e; apply hd; apply UScalar.eq_of_val_eq
+    show (L.mem s (fld (L.mem s (tmA (L := L) s)) OwnMap.oTIMER_DEADLINE)).val = _
+    simp [e]
+  simp only [tcbOwner, if_neg hg, if_pos htf, OwnMap.tOwner, if_pos hd']
+  exact hc
+
+/-- A word of an SC whose `CORE` is this core. -/
+theorem VmPre.rdSc {c b : U64} (hc : L.mem s (fld c 16#u64) = L.cpu s) (ha : Aligned b)
+    (hr : region K b = .sc c) : VmRS (st := st) K Locks s b := by
+  refine ⟨ha, P.notUser (by rw [hr]; simp), ?_⟩
+  by_cases h16 : b.val = c.val + 16
+  · right; show own K (L.mem s) b = .gate; simp only [own, hr, if_pos h16]
+  · left; show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) b); simp only [own, hr, if_neg h16]; exact hc
+
+theorem VmPre.rdHead {c : U64} (h : ScRd (st := st) K s c) :
+    RdHead (L := L) (VmRS (st := st) K Locks s) s c := by
+  obtain ⟨hc, hw⟩ := h
+  exact ⟨P.rdSc hc (hw _ (Or.inl rfl)).1 (hw _ (Or.inl rfl)).2,
+    P.rdSc hc (hw _ (Or.inr (Or.inl rfl))).1 (hw _ (Or.inr (Or.inl rfl))).2,
+    P.rdSc hc (hw _ (Or.inr (Or.inr rfl))).1 (hw _ (Or.inr (Or.inr rfl))).2⟩
+
+/-- A word of a locked endpoint. -/
+theorem VmPre.rdEp {p b : U64} (hp : K.heap p = some .ep) (hb : InW p 16 b) (ha : Aligned b)
+    (hl : Locks s p) : VmRS (st := st) K Locks s b := by
+  have hr := P.lay.epw p hp b hb
+  refine ⟨ha, P.notUser (by rw [hr]; simp), Or.inl ?_⟩
+  show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) b)
+  simp only [own, hr]; exact hl
+
+/-- The current thread's fault-handler slot (a TCB slot: gate-owned). -/
+theorem VmPre.rdFh {sl : U64} (h : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl) :
+    VmRS (st := st) K Locks s sl ∧ VmRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) := by
+  obtain ⟨hs, hts⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl h (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+  have h8 := P.lay.slot8 sl hs
+  have hf := P.lay.slotf sl hs
+  have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have k : ∀ b : U64, InW sl 16 b → Aligned b → VmRS (st := st) K Locks s b := fun b hb ha => by
+    have hr := P.lay.slotw sl hs b ⟨hb.1, by have := hb.2; omega⟩
+    refine ⟨ha, P.notUser (by rw [hr]; simp), Or.inr ?_⟩
+    show own K (L.mem s) b = .gate
+    have ho : ¬ 16 ≤ b.val - sl.val := by have := hb.2; have := hb.1; omega
+    simp only [own, hr, OwnMap.slotOwner, if_neg ho, if_pos hts]
+  exact ⟨k sl ⟨le_refl _, by omega⟩ h8, k _ ⟨by omega, by omega⟩ (by unfold Aligned; omega)⟩
+
+/-! ## What `update_timestamp` keeps -/
+
+theorem VmPre.utNode (n : U64) {o : U64} (ho : o.val < 4288) (h8 : o.val % 8 = 0)
+    (h1 : o.val ≠ layout.node.CUR_TIME.val) (h2 : o.val ≠ layout.node.CONSUMED.val) :
+    L.mem (utW (L := L) s n) (L.nodeAt s (L.cpu s) o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
+  have hN := P.np
+  refine utW_mem hN n (nodeAt_aligned hN ho h8) (fun e => h1 ?_) (fun e => h2 ?_)
+  · have := congrArg UScalar.val e
+    unfold ctA at this
+    rw [nodeAt_val hN ho, nodeAt_val hN (by simp [layout.node.CUR_TIME])] at this
+    omega
+  · have := congrArg UScalar.val e
+    unfold cnA at this
+    rw [nodeAt_val hN ho, nodeAt_val hN (by simp [layout.node.CONSUMED])] at this
+    omega
+
+/-- A word outside this core's node keeps its value. -/
+theorem VmPre.utFar (n : U64) {b : U64} (ha : Aligned b) (hr : region K b ≠ .node (L.cpu s)) :
+    L.mem (utW (L := L) s n) b = L.mem s b := by
+  refine utW_mem P.np n ha (fun e => hr ?_) (fun e => hr ?_)
+  · rw [e]; exact P.lay.node _ _ (P.inNode _ (by simp [layout.node.CUR_TIME]))
+  · rw [e]; exact P.lay.node _ _ (P.inNode _ (by simp [layout.node.CONSUMED]))
+
+theorem VmPre.utCur (n : U64) : L.curW (utW (L := L) s n) = L.curW s := by
+  unfold LawfulStore.curW
+  rw [ut_nodeAt]
+  exact P.utNode n (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
+    (by simp [layout.node.CUR_THREAD, layout.node.CUR_TIME]) (by simp [layout.node.CUR_THREAD, layout.node.CONSUMED])
+
+theorem VmPre.utCsc (n : U64) : L.cscW (utW (L := L) s n) = L.cscW s := by
+  unfold LawfulStore.cscW LawfulStore.nodeA
+  rw [ut_nodeAt]
+  exact P.utNode n (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+    (by simp [layout.node.CUR_SC, layout.node.CUR_TIME]) (by simp [layout.node.CUR_SC, layout.node.CONSUMED])
+
+theorem VmPre.utRhead (n : U64) {c : U64} (h : ScRd (st := st) K s c) :
+    L.rhead (utW (L := L) s n) c = L.rhead s c := by
+  obtain ⟨ha, hr⟩ := h.2 _ (Or.inl rfl)
+  unfold LawfulStore.rhead
+  exact P.utFar n ha (by rw [hr]; simp)
+
+theorem VmPre.utRdHead (n : U64) {R : U64 → Prop} {c : U64} (h : ScRd (st := st) K s c)
+    (hR : RdHead (L := L) R s c) : RdHead (L := L) R (utW (L := L) s n) c := by
+  unfold RdHead at *
+  rw [P.utRhead n h]; exact hR
+
+theorem VmPre.utTcb (n : U64) {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val)
+    (h2 : off.val < 4096) (h8 : off.val % 8 = 0) :
+    L.mem (utW (L := L) s n) (fld t off) = L.mem s (fld t off) :=
+  P.utFar n (field_aligned (P.lay.tcbA t ht) h2 h8) (by rw [P.lay.tcbw t ht off h1 h2]; simp)
+
+end rd
+
+/-! ## The decline's reads after `update_timestamp` -/
+
+/-- **The words a declining VM-fault path reads** at its post-`update_timestamp` state `X` (current thread
+`L.curW X`), all in `R`; `T` the threads its queues hold. -/
+structure VmRd (R : U64 → Prop) (T : Set U64) (X : S) : Prop where
+  nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt X (L.cpu X) o)
+  ks : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → R (core.num.U64.wrapping_add (L.ksb X) o)
+  fh : ∀ sl, obj.Tcb.slot (L.curW X) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
+    R sl ∧ R (core.num.U64.wrapping_add sl 8#u64)
+  ep : ∀ sl ptr badge x y g gr, obj.Tcb.slot (L.curW X) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
+    obj.Slot.cap st sl X = ok (capability.Cap.Endpoint ptr badge x y g gr) →
+    R (epTSA ptr) ∧ R (epHeadA ptr) ∧ (L.epState X ptr = obj.EP_RECV → L.mem X (epHeadA ptr) ∈ T)
+  gate : ∀ d ∈ T, ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → GateField off.val →
+    R (fld d off)
+  home : ∀ d ∈ T, L.mem X (affA d) = L.cpu X → ∀ off : U64, 192 ≤ off.val → off.val < 4096 →
+    off.val % 8 = 0 → ¬ GateField off.val → ¬ TimerField off.val → ¬ GField off.val → R (fld d off)
+  td : L.mem X (tmA (L := L) X) ≠ 0#u64 →
+    R (core.num.U64.wrapping_add (L.mem X (tmA (L := L) X)) 3528#u64)
+  rs : L.mem X (rhA (L := L) X) ≠ 0#u64 → R (scA (L.mem X (rhA (L := L) X))) ∧
+    RdHead (L := L) R X (L.mem X (scA (L.mem X (rhA (L := L) X))))
+  suf : RdHead (L := L) R X (L.cscW X)
+
+/-- **`VmRd` after the entry's `update_timestamp`**, for the entry state's read set. -/
+theorem vm_rdOf (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) {a a1 : A}
+    {X : S} (eu : sched.update_timestamp st ar s a = ok (X, a1)) :
+    VmRd (st := st) (VmRS (st := st) K Locks s) T X := by
+  have eu0 := eu
+  obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
+  rw [update_timestamp_ok ar P.np hn] at eu
+  have eS := (Prod.mk.inj (ok_inj_ff eu)).1
+  subst eS
+  have etm : L.mem (utW (L := L) s n) (tmA (L := L) (utW (L := L) s n)) = L.mem s (tmA (L := L) s) := by
+    show L.mem (utW (L := L) s n) (L.nodeAt (utW (L := L) s n) (L.cpu (utW (L := L) s n)) layout.node.TIMER_MIN) = _
+    rw [ut_nodeAt]
+    exact P.utNode n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
+      (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])
+  have erh : L.mem (utW (L := L) s n) (rhA (L := L) (utW (L := L) s n)) = L.mem s (rhA (L := L) s) := by
+    show L.mem (utW (L := L) s n) (L.nodeAt (utW (L := L) s n) (L.cpu (utW (L := L) s n)) layout.node.RELEASE_HEAD) = _
+    rw [ut_nodeAt]
+    exact P.utNode n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
+      (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
+      (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
+  have ecap : ∀ sl, obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
+      obj.Slot.cap st sl (utW (L := L) s n) = obj.Slot.cap st sl s := by
+    intro sl hsl
+    obtain ⟨h1, h2⟩ := P.rdFh hsl
+    have r1 : region K sl ≠ .node (L.cpu s) := fun e => by
+      obtain ⟨hs, -⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+      rw [P.lay.slotw sl hs sl ⟨le_refl _, by omega⟩] at e; cases e
+    have r2 : region K (core.num.U64.wrapping_add sl 8#u64) ≠ .node (L.cpu s) := fun e => by
+      obtain ⟨hs, -⟩ := P.lay.tslot _ (P.hT _ P.cT) _ sl hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+      have hf := P.lay.slotf sl hs
+      have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
+        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+      rw [P.lay.slotw sl hs _ ⟨by omega, by omega⟩] at e; cases e
+    unfold obj.Slot.cap
+    rw [L.read_pair_eq, L.read_pair_eq, P.utFar n h1.1 r1, P.utFar n h2.1 r2]
+  refine
+    { nd := fun o ho h8 => by rw [ut_nodeAt]; exact P.rdNode o ho h8
+      ks := fun o ho h8 => by rw [utW_ksb]; exact P.rdKs ho h8
+      fh := fun sl hsl => by rw [P.utCur n] at hsl; exact P.rdFh hsl
+      ep := ?_
+      gate := fun d hd off h1 h2 h8 hg => P.rdGate (P.hT d hd) h1 h2 h8 hg
+      home := fun d hd haff off h1 h2 h8 hg htm hG => by
+        have e : L.mem (utW (L := L) s n) (affA d) = L.mem s (affA d) :=
+          P.utTcb n (off := 3520#u64) (P.hT d hd) (by simp) (by simp) (by simp)
+        rw [e, utW_cpu] at haff
+        exact P.rdHome (P.hT d hd) haff h1 h2 h8 hg htm hG
+      td := fun h0 => by rw [etm] at h0 ⊢; exact P.rdTd h0
+      rs := ?_
+      suf := by rw [P.utCsc n]; exact P.utRdHead n P.cscR (P.rdHead P.cscR) }
+  · intro sl ptr badge x y g gr hsl hcap
+    rw [P.utCur n] at hsl
+    rw [ecap sl hsl] at hcap
+    obtain ⟨hK, h16, hfit, hhd⟩ := P.hEp sl ptr badge x y g gr hsl hcap
+    have hl : Locks s ptr := P.glue a _ a1 sl ptr badge x y g gr eu0 (by rw [P.utCur n]; exact hsl)
+      (by rw [ecap sl hsl]; exact hcap)
+    have hts : (epTSA ptr).val = ptr.val + 8 := by
+      unfold epTSA
+      have : layout.ep.TAIL_STATE.val = 8 := by unfold layout.ep.TAIL_STATE; rfl
+      rw [core.num.U64.wrapping_add_val_eq, this]
+      simp [U64.size_def, U64.numBits]; omega
+    have hhv : (epHeadA ptr).val = ptr.val := epHeadA_val
+    have aTS : Aligned (epTSA ptr) := by unfold Aligned; omega
+    have aHd : Aligned (epHeadA ptr) := by unfold Aligned; omega
+    have iTS : InW ptr 16 (epTSA ptr) := ⟨by omega, by omega⟩
+    have iHd : InW ptr 16 (epHeadA ptr) := ⟨by omega, by omega⟩
+    have rTS := P.lay.epw ptr hK _ iTS
+    have rHd := P.lay.epw ptr hK _ iHd
+    refine ⟨P.rdEp hK iTS aTS hl, P.rdEp hK iHd aHd hl, fun hst => ?_⟩
+    have e1 : L.epState (utW (L := L) s n) ptr = L.epState s ptr := by
+      unfold LawfulStore.epState; rw [P.utFar n aTS (by rw [rTS]; simp)]
+    rw [e1] at hst
+    rw [P.utFar n aHd (by rw [rHd]; simp)]
+    exact hhd hst
+  · intro h0
+    rw [erh] at h0 ⊢
+    obtain ⟨hT, hsc⟩ := P.rhR h0
+    have esc : L.mem (utW (L := L) s n) (scA (L.mem s (rhA (L := L) s))) =
+        L.mem s (scA (L.mem s (rhA (L := L) s))) :=
+      P.utTcb n (off := 3464#u64) (P.hT _ hT) (by simp) (by simp) (by simp)
+    rw [esc]
+    exact ⟨P.rdGate (off := 3464#u64) (P.hT _ hT) (by simp) (by simp) (by simp) (by simp [GateField]),
+      P.utRdHead n hsc (P.rdHead hsc)⟩
+
+end
+
+end Fl4ProofsA64.P2.PathObl
