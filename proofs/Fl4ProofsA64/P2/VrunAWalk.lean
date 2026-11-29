@@ -4,7 +4,8 @@
 `localvm.handle_arm_vcpu_run_local` (as `vrunBodyG`, `P2/VcpuRunProgSrc.lean`; fl4-sync's `local_arm_vcpu_run`)
 on any store `gS` answering as `st` on `R` (`GRd`) and writing as `st` on `W` (`GWr`):
 
-* guards of the entry's checks: `msg.msg_info.guard`, `localvm.ntfn_quiet.guard`,
+* guards of the entry's checks: `msg.msg_info.guard` (P2-A64T's, `P2/FootTimerPre.lean`; gen 4: this module's
+  copy removed), `localvm.ntfn_quiet.guard`,
   `localtimer.may_run_here.guard`, `localtimer.current_ok.guard`, `localvm.syscall_prefix.guard`, and
   `ipc.lookup_extra_caps.zero` (with no extra caps the lookup reads nothing, on every store);
 * `YRd0 R vc n slot X`: the words the checks read at the entry state (the current thread's `MSG_INFO` / `NEXT_IP`
@@ -20,6 +21,7 @@ The accepted tail is not covered here (gen 2 scope: `decode_run` reads another c
 -/
 import Fl4ProofsA64.P2.VexitAWalk
 import Fl4ProofsA64.P2.VcpuRunProgSrc
+import Fl4ProofsA64.P2.FootTimerPre
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -33,11 +35,6 @@ variable {gS : machine.Store S} [GRd gS st R] [GWr gS st W]
 variable {A : Type} (ar : machine.Arch A)
 
 /-! ## Guards of the entry's checks -/
-
-theorem msg.msg_info.guard (s : S) (t : U64) (h : R (regA t layout.reg.MSG_INFO)) :
-    msg.msg_info gS s t = msg.msg_info st s t := by
-  unfold msg.msg_info
-  rw [obj.Tcb.reg.guard (gS := gS) t s _ h]
 
 theorem localvm.ntfn_quiet.guard (s : S) (n : U64)
     (h : n ≠ 0#u64 → R (core.num.U64.wrapping_add n layout.ntfn.TAIL_STATE)) :

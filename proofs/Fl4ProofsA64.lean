@@ -439,3 +439,4 @@ import Fl4ProofsA64.P2.VrunAWalk
 import Fl4ProofsA64.P2.VrunADec
 import Fl4ProofsA64.P2.VcpuLayJ
 import Fl4ProofsA64.P2.VexitAAcc
+import Fl4ProofsA64.P2.VexitAFin
