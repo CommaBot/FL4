@@ -17,7 +17,9 @@ of x86_64's `P2/OwnMapVcpu.lean` (own text, AArch64 layout):
   `vcpu.unbind`, finalise and retype run under the gate; AArch64 VCPUs have no list links); every other word is
   `lock v`'s, bound or not. fl4-sync's VCPU entries lock `(v, VCPU_BYTES)` before the body;
 * **rule 8** (`guestOwner`): of a TCB `t` with `vcpuOf t ≠ 0#u64`, the registers `REGS[0 .. reg::COUNT)` (offsets
-  `0x100 ..< 0x100 + 37 * 8`, `ELR_EL1` = 32 and `FAULT_IP` = 34 among them) are `lock (vcpuOf t)`'s, and its
+  `0x100 ..< 0x100 + 37 * 8`, `ELR_EL1` = 32 and `FAULT_IP` = 34 among them) and its FP/SIMD image `FpOff`
+  (`0x440 ..< 0x688`, `fpu.rs`; the Architect's ruling of 21:29Z, P2-A64E's `AvoidWA.GuestOffA`: read and written for
+  a bound guest only by the entry glue / trusted EL2 code, never by a local path) are `lock (vcpuOf t)`'s, and its
   `STATE` (3328) is the gate's: no AArch64 local path writes the `STATE` of a thread with a bound VCPU
   (fl4-kernel `entry.rs` routes every entry whose current thread has `bound ≠ 0` to the serial gate; the
   `ARMVCPURun` paths only read the guest's `STATE`);
@@ -70,10 +72,14 @@ def VcpuGate (o : Nat) : Prop := o = 0
 def vcpuOwner (v : U64) (o : Nat) : Owner U64 U64 :=
   if VcpuGate o then .gate else .lock v
 
-/-- The rule-8 offsets of a TCB: the 37 registers (`0x100 ..< 0x228`) and `STATE` (3328). -/
-def GuestOff (o : Nat) : Prop := (256 ≤ o ∧ o < 552) ∨ o = 3328
+/-- The FP/SIMD image of a TCB (`0x440 ..< 0x688`; P2-A64E's `AvoidWA.FpOffA`). -/
+def FpOff (o : Nat) : Prop := 1088 ≤ o ∧ o < 1672
 
-/-- **Rule 8**: a bound guest's `STATE` is the gate's, its registers its VCPU's lock's. -/
+/-- The rule-8 offsets of a TCB: the 37 registers (`0x100 ..< 0x228`), the FP/SIMD image `FpOff` and `STATE`
+(3328); the same proposition as P2-A64E's `AvoidWA.GuestOffA`. -/
+def GuestOff (o : Nat) : Prop := ((256 ≤ o ∧ o < 552) ∨ FpOff o) ∨ o = 3328
+
+/-- **Rule 8**: a bound guest's `STATE` is the gate's, its registers and FP/SIMD image its VCPU's lock's. -/
 def guestOwner (vc : U64) (o : Nat) : Owner U64 U64 :=
   if o = 3328 then .gate else .lock vc
 
@@ -184,13 +190,19 @@ theorem greg_nondec (hK : RegionOKV K) {b t : U64} (hr : region K.toKLayout b = 
     (ho : 256 ≤ b.val - t.val ∧ b.val - t.val < 552) : ¬ DecW K.toKLayout b :=
   OwnMap.nondec_of_region hK.base (Or.inl ⟨t, hr, by omega, by omega, by omega, by omega, by omega⟩)
 
+/-- A TCB register or FP/SIMD word decides no `own` owner. -/
+theorem gfp_nondec (hK : RegionOKV K) {b t : U64} (hr : region K.toKLayout b = .tcb t)
+    (ho : (256 ≤ b.val - t.val ∧ b.val - t.val < 552) ∨ FpOff (b.val - t.val)) : ¬ DecW K.toKLayout b := by
+  unfold FpOff at ho
+  exact OwnMap.nondec_of_region hK.base (Or.inl ⟨t, hr, by omega, by omega, by omega, by omega, by omega⟩)
+
 /-- A special word that is not the gate's decides no `own` owner. -/
 theorem special_nondec (hK : RegionOKV K) {m : U64 → U64} {b : U64} (h : Special K b)
     (hg : ownV K m b ≠ .gate) : ¬ DecW K.toKLayout b := by
   rcases h with ⟨v, hv⟩ | ⟨t, hr, hv, ho⟩
   · exact vcpu_nondec hK hv
   · rcases ho with ho | ho
-    · exact greg_nondec hK hr ho
+    · exact gfp_nondec hK hr ho
     · exfalso; apply hg
       rw [ownV_guest hK hr hv (Or.inr ho), ho]
       simp [guestOwner]
@@ -200,7 +212,7 @@ theorem ownV_greg (hK : RegionOKV K) {m : U64 → U64} {t : U64} (ht : K.heap t 
     (hv : K.vcpuOf t ≠ 0#u64) {off : U64} (ho : 256 ≤ off.val ∧ off.val < 552) :
     ownV K m (fld t off) = .lock (K.vcpuOf t) := by
   obtain ⟨hr, he⟩ := hK.greg t ht off ho
-  rw [ownV_guest hK hr hv (Or.inl (by rw [he]; exact ho)), he]
+  rw [ownV_guest hK hr hv (Or.inl (Or.inl (by rw [he]; exact ho))), he]
   unfold guestOwner
   exact if_neg (by omega)
 
