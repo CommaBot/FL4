@@ -29,6 +29,9 @@ P1 (aarch64, gen 110): **`cdt.insert` on `SysL ∧ SymL ∧ VcCap` and the share
   **`soa_frame`** (`same_object_as` of a non-device frame). Used by MdbIpcBuf's `install_buffer`.
 * (gen 114) **`cdt.insert_with_cap.sysLVE`**: `sysLVB` (now its corollary, statement unchanged) with the destination
   in `EptS` allowed when the new cap is an `EptCap` (**`cdt.insert_with_cap.eptF`**). Used by MdbEptRL's SetEPTRoot.
+* (gen 119) **`InsCU`** (`InsC` without `ut`, **`InsC.toU`**) and **`cdt.insert_with_cap.sysLVU`**: `sysLVN` (now its
+  corollary, statement unchanged) from a source that may be an untyped with no descendants in a given tree (the IPC
+  cap transfer inserts `derive_cap`'s result; `derive_cap` of an untyped checks `ensure_no_children`).
 
 Named premises: none. No case fact beyond MdbDelIn's `DelIn`.
 -/
@@ -244,36 +247,48 @@ theorem cdt.insert_with_cap.eptF (hO : OSOK T Ω Sg OS) {s : S} {nc sc : capabil
     · rw [es] at hut; simp [isUtA] at hut
   · rw [ek z hz a2 a1]; exact hq z hz hzE
 
+/-- (gen 119) **The insert step's facts of `nc` against `sc`, the source possibly an untyped** (`InsC` without
+`ut`). -/
+structure InsCU (nc sc : capability.Cap) : Prop where
+  ub : UB nc sc
+  al : AlikeA nc sc
+  nz : NZA nc
+  fe : FE nc sc
+  ua : UA nc sc
+  nn : sc ≠ .Null
+
+theorem InsC.toU {nc sc : capability.Cap} (C : InsC nc sc) : InsCU nc sc := ⟨C.ub, C.al, C.nz, C.fe, C.ua, C.nn⟩
+
 set_option maxHeartbeats 4000000 in
-/-- (gen 117) **`cdt.insert_with_cap.sysLVE` with the destination's cover owed only off the IRQ node** (`CoverR`
-off the IRQ node, ruling of 2026-11-29 17:09Z: SetIRQHandler inserts into an IRQ-node slot; gen 114's `sysLVE` proof,
-moved here, `sysLVE` its corollary). -/
-theorem cdt.insert_with_cap.sysLVN (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+/-- (gen 119) **`cdt.insert_with_cap.sysLVN` from a source that may be an untyped** (`InsCU`: `InsC` without `ut`)
+with no descendants in the given tree (`hut`, `derive_cap`'s `ensure_no_children`): the IPC cap transfer inserts
+`derive_cap`'s result, an untyped too. Gen 117's proof of `sysLVN`, moved here (`sysLVN` its corollary). -/
+theorem cdt.insert_with_cap.sysLVU (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
     (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
     {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
     (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
     (hcd : ¬ IslN (L.ksb s) y → ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
-    (C : InsC nc sc) (hyE : y ∉ EptS H.tcbs ∨ EptCap nc) :
+    (C : InsCU nc sc) (hyE : y ∉ EptS H.tcbs ∨ EptCap nc)
+    {G0 : List (List U64)} {par0 : U64 → Option U64} (hT0 : TreeA st OS G0 par0 s)
+    (hut : isUtA sc = true → ∀ z, ¬ Mdb.Desc par0 z x) :
     cdt.insert_with_cap st s nc sc x y ⦃ s' =>
       SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ := by
   obtain ⟨Q, Rq, q⟩ := hb.1
   have hm := B.sys.stz.1.1
   have hS : MdbS st OS s := hm.mdbS
   have hsc0 := C.nn
-  have hfib : ∀ p b i e, sc = .Untyped p b i e → i.val ≤ 2 ^ b.val := fun p b i e h => by
-    have := C.ut; rw [h] at this; simp [isUtA] at this
+  have hfib : ∀ p b i e, sc = .Untyped p b i e → i.val ≤ 2 ^ b.val := fun p b i e h =>
+    hm.fib hx p b i e (hsc.trans h)
   have IS : ∀ {P : S → Prop}, InsStep st OS P → P s → cdt.insert_with_cap st s nc sc x y ⦃ s' => P s' ⦄ :=
     fun h hp => h s nc sc x y hS hp hx hy hxy hyc hsc hsc0 hw C.ub C.al C.nz hfib C.fe hy0
   obtain ⟨-, nn⟩ := hS.lnk hO hx
   obtain ⟨G, hM, hRO, hK, hN, hC⟩ := hS
   have hsm : x ∈ G.flatten := (hM.members x).2 ⟨hx, by rw [hsc]; exact hsc0⟩
-  obtain ⟨G', par, hT⟩ := hm.tu
   obtain ⟨⟨-, hR, hV, hZ, hCA⟩, hz, hks⟩ := B.sys.stz
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
     (cdt.insert_with_cap.mdbO hO hM hRO hK hN hC hsm hy hy0 hyc hsc hw hnc C.al)
-    (cdt.insert_with_cap.tr hO hT hR hx (by rw [hsc]; exact hsc0) hy hy0 hyc hsc hw hnc C.ua
-      fun h => absurd (h.symm.trans C.ut) (by decide)))
+    (cdt.insert_with_cap.tr hO hT0 hR hx (by rw [hsc]; exact hsc0) hy hy0 hyc hsc hw hnc C.ua hut))
     (WP.spec_and (IS (cdt.insert_with_cap.vzS hH hO) ⟨hV, hZ⟩)
       (WP.spec_and (cdt.insert_with_cap.covR (R := CovBy) CovBy.null (fun _ _ h => h.ut) hO hCA
         ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0
@@ -288,7 +303,7 @@ theorem cdt.insert_with_cap.sysLVN (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
       (hyB.elim (fun hyB => cdt.insert_with_cap.bufS hO s nc sc x y hyB ⟨G, hM, hRO, hK, hN, hC⟩
         (BufInv.of B.cn B.bh) hx hy hxy hyc hsc hsc0 hw C.ub C.al C.nz hfib C.fe hy0)
         fun hn => cdt.insert_with_cap.bufF hO ⟨G, hM, hRO, hK, hN, hC⟩ (BufInv.of B.cn B.bh) hx hy hxy hyc hsc hsc0
-          hw C.ut hn.1 hn.2))
+          hw (C.ua.isut.symm.trans (by rcases hn.1 with e | ⟨_, _, _, _, _, _, _, e⟩ <;> rw [e] <;> rfl)) hn.1 hn.2))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.ciA hO fun ha hf h => IdP.al ha hf h) B.ci)
       (IS (cdt.insert_with_cap.ciA hO fun ha hf h => ScCapP.al ha hf h) B.sc))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.ciA hO fun ha hf h => CtOffP.al ha hf h) B.ct)
@@ -297,7 +312,8 @@ theorem cdt.insert_with_cap.sysLVN (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
       (WP.spec_and (cdt.insert_with_cap.lrF hO (LR.self s) hx hy hxy hyc hsc hsc0 hw nn)
         (hyE.elim (fun hyE => cdt.insert_with_cap.eptS hO s nc sc x y hyE ⟨G, hM, hRO, hK, hN, hC⟩ B.ep hx hy hxy
           hyc hsc hsc0 hw C.ub C.al C.nz hfib C.fe hy0)
-          fun he => cdt.insert_with_cap.eptF hO ⟨G, hM, hRO, hK, hN, hC⟩ B.ep hx hy hxy hyc hsc hsc0 hw C.ut he)))))))) ?_
+          fun he => cdt.insert_with_cap.eptF hO ⟨G, hM, hRO, hK, hN, hC⟩ B.ep hx hy hxy hyc hsc hsc0 hw
+            (C.ua.isut.symm.trans (by rcases he with e | ⟨_, _, _, _, _, e⟩ <;> rw [e] <;> rfl)) he)))))))) ?_
   rintro s' ⟨⟨⟨m1, t2⟩, v3, c4, z5, u6⟩, ⟨f7, cz8, ur9⟩, ⟨n10, b11⟩, ⟨i12, sc13⟩, ⟨ct14, fo15⟩, vc16, w17, e18⟩
   have g : LiveAg st H Cs s s' := LiveAg.ofCwN hb.blk w17.1 fun _ _ hb' => Or.inl hb'
   obtain ⟨y', vr', ly'⟩ := SVL.cw hb.blk ⟨Y, B.vr, B.ly⟩ w17.1 (fun _ _ hb' => Or.inl hb') u6.1
@@ -305,6 +321,22 @@ theorem cdt.insert_with_cap.sysLVN (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
     B.ln.ag g n10.1, vr', ly', b11.cn, b11.bh, i12.idleMv g.idle (g.idleSc q.idleT), sc13,
     CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18, B.ipc.keep (IbK.of_w q.tcbs w17.1 fun y hy => ib_not_cw q hy)⟩,
     y', vc16⟩
+
+/-- (gen 117) **`cdt.insert_with_cap.sysLVE` with the destination's cover owed only off the IRQ node** (`CoverR`
+off the IRQ node, ruling of 2026-11-29 17:09Z: SetIRQHandler inserts into an IRQ-node slot; gen 114's `sysLVE` proof,
+moved here, `sysLVE` its corollary; gen 119: `sysLVU`'s corollary). -/
+theorem cdt.insert_with_cap.sysLVN (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+    (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
+    {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
+    (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
+    (hcd : ¬ IslN (L.ksb s) y → ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
+    (C : InsC nc sc) (hyE : y ∉ EptS H.tcbs ∨ EptCap nc) :
+    cdt.insert_with_cap st s nc sc x y ⦃ s' =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ := by
+  obtain ⟨G0, par0, hT0⟩ := B.sys.stz.1.1.tu
+  exact cdt.insert_with_cap.sysLVU hH hO hb B Y V hx hy hxy hyc hsc hy0 hyB hcd hw hnc C.toU hyE hT0
+    fun h => absurd (h.symm.trans C.ut) (by decide)
 
 /-- (gen 114) **`cdt.insert_with_cap.sysLVB` into a `SLOT_EPT` slot too** when the new cap is an `EptCap`
 (`cdt.insert_with_cap.eptF`; gen 113's proof of `sysLVB`, moved here; gen 117: `sysLVN`'s corollary). -/

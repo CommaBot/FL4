@@ -333,6 +333,7 @@ import Fl4ProofsA64.P1.MdbEptRL
 import Fl4ProofsA64.P1.MdbSigL
 import Fl4ProofsA64.P1.MdbIrqH
 import Fl4ProofsA64.P1.MdbAsidA
+import Fl4ProofsA64.P1.MdbXferL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4350,3 +4351,29 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.assignL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assign_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD8
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InsC.toU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLVU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLVN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.msg.set_mr.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.msg.copy_mrs.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.usize_cast64
+#print axioms Fl4ProofsA64.P1.W7.R.ST.faults.copy_mrs_fault.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.faults.set_mrs_lookup_failure.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.faults.trap_extra_mrs.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.faults.set_mrs_fault.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.do_fault_transfer.gx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.start
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DFB.osk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.dfb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.reg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.fw1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.cons
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.get_receive_slot.cov
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XD.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.derive_insCU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJ.ins
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.transfer_caps_loop.xj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.do_normal_transfer.xj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.do_ipc_transfer.xj
