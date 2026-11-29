@@ -33,6 +33,8 @@ MdbLiveR's `LvK`, MdbLiveT's `EpM` and MdbLiveM's `LvM`.
   UnbindNotification), **`schedcontext.decode.unbindL`** / **`syscall.decode_invocation.scUnbind_sysL`**
   (SchedContext UnbindObject — `unbind_ntfn` or `unbind_tcb` — and Unbind — `unbind_all_tcbs`, `unbind_ntfn`,
   `unbind_reply`); **`DecArmL`** / **`syscall.decode_invocation.armL`** moved here from MdbLiveX with these arms.
+  (gen 109) Both moved on to MdbRegRL (downstream: its ReadRegisters arm uses this module's `RsR` and
+  `sched.suspend.dm`).
   (gen 106) MdbPacL's TCB SetPACKeys arm (`pac_sysL`) added to both.
   (gen 107) MdbRegL's TCB SetFlags arm (`flags_sysL`) added to both.
   (gen 108) **`schedcontext.decode.consumedL`** / **`syscall.decode_invocation.scConsumed_sysL`** (SC Consumed: the
@@ -812,69 +814,6 @@ theorem syscall.decode_invocation.scConsumed_sysL (hA : P0.ArchTotal ar) {s : S}
       obtain ⟨_, s', a'⟩ := r
       exact d
 
-/-! ## Every covered arm (moved from MdbLiveX, gen 105) -/
-
-/-- **The `decode_invocation` arms on `SysL ∧ SymL` so far** (MdbLiveX's module docstring; gen 105: TCB Suspend and
-UnbindNotification): CNode Copy / Mint / Move / Mutate / Rotate, Untyped, Domain, IRQ Ack, TCB SetTLSBase / Suspend /
-UnbindNotification, SchedContext UnbindObject / Unbind, and the rejected caps; (gen 106) SetPACKeys, (gen 107)
-SetFlags, (gen 108) SchedContext Consumed, VCPU ReadReg and TCB ReadFPU. -/
-def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
-  (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨
-    lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)) ∨
-  (∃ p sb fi dev, cap = .Untyped p sb fi dev) ∨ cap = .Domain ∨
-  (∃ irq, cap = .IrqHandler irq ∧ lbl = fl4_abi.label.IRQAckIRQ) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetTLSBase) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetPACKeys) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetFlags) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBReadFPU) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBUnbindNotification) ∨
-  (∃ p b, cap = .SchedContext p b ∧
-    (lbl = fl4_abi.label.SchedContextUnbindObject ∨ lbl = fl4_abi.label.SchedContextUnbind)) ∨
-  (∃ p b, cap = .SchedContext p b ∧ lbl = fl4_abi.label.SchedContextConsumed) ∨
-  (∃ v, cap = .Vcpu v ∧ lbl = fl4_abi.label.ARMVCPUReadReg) ∨
-  cap = .Null ∨ (∃ p t n, cap = .Zombie p t n) ∨ (∃ p b r g gr, cap = .Endpoint p b false r g gr) ∨
-  ∃ p b r, cap = .Notification p b false r
-
-/-- **`decode_invocation` keeps `SysL ∧ SymL` on every covered arm** (`DecArmL`): MdbLiveD's `cnode_symL`, MdbLiveS's
-`untyped_symL` (the heap and slot set may grow), MdbLiveX's `domain_sysL`, `irqAck_sysL`, `tls_sysL`, `rej_sysL`,
-(gen 106) MdbPacL's `pac_sysL`, (gen 107) MdbRegL's `flags_sysL`, (gen 108) `scConsumed_sysL` (under `ScApart`),
-MdbVcRdL's `vcRead_sysL`, MdbFpuL's `readFpu_sysL`,
-(gen 105) `suspend_sysL` / `unbindN_sysL` (under `ScApart`; case fact `hrv` at Suspend); [P] `A64FrameMasks` (the
-untyped arm) at the decode's state. -/
-theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64}
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s) (hSA : ScApart H.scs H.scBits OS)
-    (a : A) {lbl : U64} (hc : DecArmL cap lbl)
-    (hrv : ∀ t, cap = .Thread t → lbl = fl4_abi.label.TCBSuspend → L.mem s (runVcpuA t) = 0#u64)
-    (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
-  have toEx : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ → syscall.decode_invocation st ar s a lbl len slot cap blk call
-        don fp buf extra ⦃ r s' _ => ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ :=
-    fun h => WP.spec_mono h fun r hr => by
-      obtain ⟨_, s', _⟩ := r
-      exact ⟨H, OS, hr⟩
-  rcases hc with ⟨hf, hl⟩ | ⟨p, sb, fi, dev, rfl⟩ | rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨v, rfl, hl⟩ | hr
-  · exact toEx (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
-  · exact syscall.decode_invocation.untyped_symL hA D P B Y hcap hfm a lbl len blk call don fp buf
-  · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y a lbl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.irqAck_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.tls_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.pac_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.flags_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.readFpu_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.suspend_sysL hA D P B Y hSA hcap (hrv t rfl hl) a hl len blk call don fp
-      buf)
-  · exact toEx (syscall.decode_invocation.unbindN_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.scUnbind_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.scConsumed_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.vcRead_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.rej_sysL hr B Y a lbl len blk call don fp buf)
 
 end dec
 

@@ -147,15 +147,44 @@ theorem LiveAg.ofLvC {c : U64} {s s' : S} (f : LvF st H.tcbs Cs H.replies H.scs 
   · refine ⟨?_, ?_, ?_⟩ <;> exact f.r r hr _ (by
       unfold LvRO; simp [layout.reply.TCB, layout.reply.NEXT, layout.reply.PREV]) fun e => False.elim e
 
+/-- (gen 109) **The cap-free decode frame with extra frame-object words `Bw`**: writes in `DfW` or `Bw`, the
+liveness frame `tc c 3328` (`DF` with the words of a frame object, e.g. the caller's IPC buffer). -/
+structure DFB (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs : Set U64) (c : U64) (Ko : Set Nat)
+    (Bw : U64 → Prop) (s s' : S) : Prop where
+  w : WritesIn st s s' (fun b => DfW st H.tcbs Cs H.frame H.scBits Ko s b ∨ Bw b)
+  lv : LvF st H.tcbs Cs H.replies H.scs H.ntfns (LvX.tc c 3328) s s'
+
+section dfb
+variable {c : U64} {Ko : Set Nat} {Bw : U64 → Prop}
+
+theorem DFB.ofDF {s s' : S} (d : DF st H Cs c Ko s s') : DFB st H Cs c Ko Bw s s' :=
+  ⟨d.w.mono fun _ h => Or.inl h, d.lv⟩
+
+theorem DFB.trans {s1 s2 s3 : S} (d1 : DFB st H Cs c Ko Bw s1 s2) (d2 : DFB st H Cs c Ko Bw s2 s3) :
+    DFB st H Cs c Ko Bw s1 s3 :=
+  ⟨(d1.w.trans d2.w).mono fun b hb => Or.elim hb id fun hb => Or.elim hb (fun h => Or.inl (DfW.ksb d1.w.1 h)) Or.inr,
+    (d1.lv.trans d2.lv).mono ⟨fun _ _ h => Or.elim h id id, fun _ _ h => Or.elim h id id,
+      fun _ _ h => Or.elim h id id, fun _ _ h => Or.elim h id id⟩⟩
+
+/-- A step writing only `Bw` words of `Ω \ Sg` (no liveness word, MdbLiveK's `LvF.ofCwN`). -/
+theorem DFB.ofBw {s s' : S} (C : LvC st H.tcbs Cs H.omega H.frame H.replies H.scs H.ntfns H.scBits s)
+    (w : WritesIn st s s' Bw) (hBw : ∀ b, Bw b → b ∈ H.omega ∧ b ∉ H.frame) : DFB st H Cs c Ko Bw s s' :=
+  ⟨w.mono fun _ h => Or.inr h, (LvF.ofCwN C w fun b _ hb => Or.inl (Or.inr (hBw b hb))).mono (LvF.none_le _)⟩
+
+end dfb
+
 set_option maxHeartbeats 1000000 in
-/-- **A `DF (curW s)` step keeps `SysL ∧ SymL`** (module docstring). -/
-theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {Ko : Set Nat} {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+/-- (gen 109) **A `DFB (curW s)` step keeps `SysL ∧ SymL`** (`SysL.df`'s text with the `Bw` words: `Ω \ Sg` words
+off the `OS` slots, so `HW` words, `Ω` words for `ep_kept`). -/
+theorem SysL.dfB {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
     (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
     (hKo : ∀ o : U64, o.val ∈ Ko → o.val < 224 → ∀ y ∈ OS,
       ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
-    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DF st H Cs (L.curW s) Ko s s') :
+    (hBw : ∀ b, Bw b → b ∈ H.omega ∧ b ∉ H.frame)
+    (hBo : ∀ x ∈ OS, ∀ b, x.val ≤ b.val → b.val < x.val + 32 → ¬ Bw b)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DFB st H Cs (L.curW s) Ko Bw s s') :
     SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
   have h := hB.blk
   obtain ⟨Q, R, q⟩ := h.1
@@ -163,11 +192,12 @@ theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.S
   have hX := h.2.2.1
   -- every `OS` word kept
   have k : OSKeep st OS s s' := OSKeep.of_in P.os d.w fun x hx b hb h1 h2 hF => by
-    rcases hF with hk | ⟨o, ho, hl, -, e⟩
+    rcases hF with (hk | ⟨o, ho, hl, -, e⟩) | hw
     · exact kw7_not_os (Scs := ∅) (Z := H.scBits) (Es := ∅) q hSg.sub
         (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1 h2
         (K8.KW.to7 hk)
     · exact hKo o ho hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
+    · exact hBo x hx b h1 h2 hw
   -- `SysZ`
   obtain ⟨⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
   have u := UBm.keepO k
@@ -175,20 +205,22 @@ theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.S
     (fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v))
     (fun b hb => absurd hb (Set.notMem_empty b))
   have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO P.os hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
-      UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (DfW.hw hw) y0 hy0 p b i hc) u, CoverA.keepO hC k⟩,
+      UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (hw.elim DfW.hw fun hw => hw_omega (hBw w hw).1)
+        y0 hy0 p b i hc) u, CoverA.keepO hC k⟩,
       ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
     FrameOK.keepO hfr k, CoverZ.keepO hcz k, UtRV.keepO hur k⟩
   -- the liveness words
   have he : ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
     ep_kept h d.w fun b _ hb => by
-      rcases hb with (⟨y, hy, K, -, hK, -, -, rfl⟩ | ⟨c, hc, o, ho, -, rfl⟩ | hb | ⟨c, hc, -⟩ | ⟨e, he, -⟩) |
-        ⟨o, -, hl, h8, rfl⟩
+      rcases hb with ((⟨y, hy, K, -, hK, -, -, rfl⟩ | ⟨c, hc, o, ho, -, rfl⟩ | hb | ⟨c, hc, -⟩ | ⟨e, he, -⟩) |
+        ⟨o, -, hl, h8, rfl⟩) | hw
       · exact Or.inr (Or.inl ⟨y, hy, K, hK, rfl⟩)
       · exact Or.inr (Or.inr (Or.inl ⟨c, hc, o, ho, s, rfl, rfl⟩))
       · exact Or.inl (hSg.sub b hb)
       · exact absurd hc (Set.notMem_empty c)
       · exact absurd he (Set.notMem_empty e)
       · exact Or.inl (hSg.ksΩ o (by omega) h8)
+      · exact Or.inl (hBw b hw).1
   have g : LiveAg st H Cs s s' := LiveAg.ofLvC d.lv he (runnable_ne_inactive hrun)
   have bk : BorK st H.tcbs s s' := BorK.of_eq _ (runnable_ne_reply hrun) fun t ht htc => by
     rw [stA_eq]
@@ -203,6 +235,17 @@ theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.S
   exact d.lv.t t ht 3520#u64 (by unfold LvO; simp) fun hx => by
     have := (show t = L.curW s ∧ (3520#u64).val = 3328 from hx).2
     simp at this
+
+/-- **A `DF (curW s)` step keeps `SysL ∧ SymL`** (module docstring). -/
+theorem SysL.df {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {Ko : Set Nat} {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hKo : ∀ o : U64, o.val ∈ Ko → o.val < 224 → ∀ y ∈ OS,
+      ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DF st H Cs (L.curW s) Ko s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfB (Bw := fun _ => False) P hB hrun hKo (fun _ h => h.elim) (fun _ _ _ _ _ h => h) B Y (DFB.ofDF d)
 
 /-! ## The steps -/
 

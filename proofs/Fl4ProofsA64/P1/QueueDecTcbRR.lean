@@ -54,13 +54,13 @@ theorem gp_reg_lt {j : U64} (hj : j.val < 19) :
     rw [regs.GP_REGISTERS.property]; rw [cast_usize_small (by omega)]; simp; omega
   exact WP.spec_mono (Aeneas.Std.Array.index_usize_spec _ _ hl) fun _ _ => trivial
 
-theorem tcb.read_registers_loop0.xs {s0 s : S} {src n ct i : U64}
-    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
-    tcb.read_registers_loop0 st s src n ct i ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
+/-- (gen 109) **`read_registers` loop 0 along any invariant `I`** kept by the caller's register writes. -/
+theorem tcb.read_registers_loop0.gen {I : S → Prop} {s : S} {src n ct i : U64} (h : I s)
+    (hR : ∀ s1 r v, I s1 → r.val < 384 → obj.Tcb.set_reg st ct s1 r v ⦃ I ⦄) :
+    tcb.read_registers_loop0 st s src n ct i ⦃ r => I r.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold tcb.read_registers_loop0
-  apply loop.spec_decr_nat (measure := fun y => 17 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
+  apply loop.spec_decr_nat (measure := fun y => 17 - y.2.val) (inv := fun y => I y.1)
   · rintro ⟨s1, j⟩ h1
     simp only at h1
     try dsimp only
@@ -81,18 +81,18 @@ theorem tcb.read_registers_loop0.xs {s0 s : S} {src n ct i : U64}
     refine WP.spec_bind (frame_reg_lt hj') fun r _ => ?_
     refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
     refine WP.spec_bind (msg.msg_register.lt j) fun rg hrg => ?_
-    refine WP.spec_bind (obj.Tcb.set_reg.xs (v := v) h1 hc hrg) fun s2 h2 => ?_
+    refine WP.spec_bind (hR s1 rg v h1 hrg) fun s2 h2 => ?_
     step as ⟨j2, hj2⟩
     exact ⟨h2, by first | omega | (dsimp only; omega)⟩
   · exact h
 
-theorem tcb.read_registers_loop1.xs {s0 s : S} {src n buf i : U64}
-    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hb : BufOK U buf) (h0 : buf ≠ 0#u64) :
-    tcb.read_registers_loop1 st s src n buf i ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
+/-- (gen 109) **`read_registers` loop 1 along any invariant `I`** kept by the buffer writes at index `< 128`. -/
+theorem tcb.read_registers_loop1.gen {I : S → Prop} {s : S} {src n buf i : U64} (h : I s)
+    (hB : ∀ s1 j v, I s1 → j.val < 128 → msg.buf_set st s1 buf j v ⦃ I ⦄) :
+    tcb.read_registers_loop1 st s src n buf i ⦃ r => I r.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold tcb.read_registers_loop1
-  apply loop.spec_decr_nat (measure := fun y => 17 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
+  apply loop.spec_decr_nat (measure := fun y => 17 - y.2.val) (inv := fun y => I y.1)
   · rintro ⟨s1, j⟩ h1
     simp only at h1
     try dsimp only
@@ -110,17 +110,17 @@ theorem tcb.read_registers_loop1.xs {s0 s : S} {src n buf i : U64}
     refine WP.spec_bind (frame_reg_lt hj') fun r _ => ?_
     refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
     step as ⟨j2, hj2⟩
-    refine WP.spec_bind (msg.buf_set.xs (v := v) h1 hb h0 (by omega)) fun s2 h2 => ?_
+    refine WP.spec_bind (hB s1 _ v h1 (by omega)) fun s2 h2 => ?_
     exact (WP.spec_ok _).2 ⟨h2, by first | omega | (dsimp only; omega)⟩
   · exact h
 
-theorem tcb.read_registers_loop2.xs {s0 s : S} {src n ct k : U64}
-    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
-    tcb.read_registers_loop2 st s src n ct k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
+/-- (gen 109) **`read_registers` loop 2 along any invariant `I`** kept by the caller's register writes. -/
+theorem tcb.read_registers_loop2.gen {I : S → Prop} {s : S} {src n ct k : U64} (h : I s)
+    (hR : ∀ s1 r v, I s1 → r.val < 384 → obj.Tcb.set_reg st ct s1 r v ⦃ I ⦄) :
+    tcb.read_registers_loop2 st s src n ct k ⦃ r => I r.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold tcb.read_registers_loop2
-  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
+  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val) (inv := fun y => I y.1)
   · rintro ⟨s1, j⟩ h1
     simp only at h1
     try dsimp only
@@ -142,84 +142,18 @@ theorem tcb.read_registers_loop2.xs {s0 s : S} {src n ct k : U64}
     refine WP.spec_bind (gp_reg_lt hj') fun r _ => ?_
     refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
     refine WP.spec_bind (msg.msg_register.lt i0) fun rg hrg => ?_
-    refine WP.spec_bind (obj.Tcb.set_reg.xs (v := v) h1 hc hrg) fun s2 h2 => ?_
+    refine WP.spec_bind (hR s1 rg v h1 hrg) fun s2 h2 => ?_
     step as ⟨j2, hj2⟩
     exact ⟨h2, by first | omega | (dsimp only; omega)⟩
   · exact h
 
-theorem tcb.read_registers_loop4.xs {s0 s : S} {src n ct k : U64}
-    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
-    tcb.read_registers_loop4 st s src n ct k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold tcb.read_registers_loop4
-  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
-  · rintro ⟨s1, j⟩ h1
-    simp only at h1
-    try dsimp only
-    unfold tcb.read_registers_loop4.body
-    try dsimp only
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    rename_i hj
-    have hj' : j.val < 19 := by simpa [tcb.N_GP] using hj
-    step as ⟨i0, hi0⟩
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    simp only [lift, bind_ok]
-    refine WP.spec_bind (gp_reg_lt hj') fun r _ => ?_
-    refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
-    refine WP.spec_bind (msg.msg_register.lt i0) fun rg hrg => ?_
-    refine WP.spec_bind (obj.Tcb.set_reg.xs (v := v) h1 hc hrg) fun s2 h2 => ?_
-    step as ⟨j2, hj2⟩
-    exact ⟨h2, by first | omega | (dsimp only; omega)⟩
-  · exact h
-
-theorem tcb.read_registers_loop6.xs {s0 s : S} {src n ct k : U64}
-    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
-    tcb.read_registers_loop6 st s src n ct k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold tcb.read_registers_loop6
-  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
-  · rintro ⟨s1, j⟩ h1
-    simp only at h1
-    try dsimp only
-    unfold tcb.read_registers_loop6.body
-    try dsimp only
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    rename_i hj
-    have hj' : j.val < 19 := by simpa [tcb.N_GP] using hj
-    step as ⟨i0, hi0⟩
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    simp only [lift, bind_ok]
-    refine WP.spec_bind (gp_reg_lt hj') fun r _ => ?_
-    refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
-    refine WP.spec_bind (msg.msg_register.lt i0) fun rg hrg => ?_
-    refine WP.spec_bind (obj.Tcb.set_reg.xs (v := v) h1 hc hrg) fun s2 h2 => ?_
-    step as ⟨j2, hj2⟩
-    exact ⟨h2, by first | omega | (dsimp only; omega)⟩
-  · exact h
-
-theorem tcb.read_registers_loop3.xs {s0 s : S} {src n buf k : U64}
-    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hb : BufOK U buf) (h0 : buf ≠ 0#u64) :
-    tcb.read_registers_loop3 st s src n buf k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
+/-- (gen 109) **`read_registers` loop 3 along any invariant `I`** kept by the buffer writes at index `< 128`. -/
+theorem tcb.read_registers_loop3.gen {I : S → Prop} {s : S} {src n buf k : U64} (h : I s)
+    (hB : ∀ s1 j v, I s1 → j.val < 128 → msg.buf_set st s1 buf j v ⦃ I ⦄) :
+    tcb.read_registers_loop3 st s src n buf k ⦃ r => I r.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold tcb.read_registers_loop3
-  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
+  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val) (inv := fun y => I y.1)
   · rintro ⟨s1, j⟩ h1
     simp only at h1
     try dsimp only
@@ -238,70 +172,89 @@ theorem tcb.read_registers_loop3.xs {s0 s : S} {src n buf k : U64}
     refine WP.spec_bind (gp_reg_lt hj') fun r _ => ?_
     refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
     step as ⟨i3, hi3⟩
-    refine WP.spec_bind (msg.buf_set.xs (v := v) h1 hb h0 (by simp [tcb.N_FRAME] at hi0; omega)) fun s2 h2 => ?_
+    refine WP.spec_bind (hB s1 _ v h1 (by simp [tcb.N_FRAME] at hi0; omega)) fun s2 h2 => ?_
     step as ⟨j2, hj2⟩
     exact ⟨h2, by first | omega | (dsimp only; omega)⟩
   · exact h
+
+/-- (gen 109) The later register-copy loops are loop 2 and loop 3 (identical extracted bodies). -/
+theorem tcb.read_registers_loop4_eq {s : S} {src n ct k : U64} :
+    tcb.read_registers_loop4 st s src n ct k = tcb.read_registers_loop2 st s src n ct k := rfl
+theorem tcb.read_registers_loop6_eq {s : S} {src n ct k : U64} :
+    tcb.read_registers_loop6 st s src n ct k = tcb.read_registers_loop2 st s src n ct k := rfl
+theorem tcb.read_registers_loop8_eq {s : S} {src n ct k : U64} :
+    tcb.read_registers_loop8 st s src n ct k = tcb.read_registers_loop2 st s src n ct k := rfl
+theorem tcb.read_registers_loop5_eq {s : S} {src n buf k : U64} :
+    tcb.read_registers_loop5 st s src n buf k = tcb.read_registers_loop3 st s src n buf k := rfl
+theorem tcb.read_registers_loop7_eq {s : S} {src n buf k : U64} :
+    tcb.read_registers_loop7 st s src n buf k = tcb.read_registers_loop3 st s src n buf k := rfl
+theorem tcb.read_registers_loop9_eq {s : S} {src n buf k : U64} :
+    tcb.read_registers_loop9 st s src n buf k = tcb.read_registers_loop3 st s src n buf k := rfl
+
+theorem tcb.read_registers_loop4.gen {I : S → Prop} {s : S} {src n ct k : U64} (h : I s)
+    (hR : ∀ s1 r v, I s1 → r.val < 384 → obj.Tcb.set_reg st ct s1 r v ⦃ I ⦄) :
+    tcb.read_registers_loop4 st s src n ct k ⦃ r => I r.1 ⦄ := by
+  rw [tcb.read_registers_loop4_eq]; exact tcb.read_registers_loop2.gen h hR
+theorem tcb.read_registers_loop6.gen {I : S → Prop} {s : S} {src n ct k : U64} (h : I s)
+    (hR : ∀ s1 r v, I s1 → r.val < 384 → obj.Tcb.set_reg st ct s1 r v ⦃ I ⦄) :
+    tcb.read_registers_loop6 st s src n ct k ⦃ r => I r.1 ⦄ := by
+  rw [tcb.read_registers_loop6_eq]; exact tcb.read_registers_loop2.gen h hR
+theorem tcb.read_registers_loop8.gen {I : S → Prop} {s : S} {src n ct k : U64} (h : I s)
+    (hR : ∀ s1 r v, I s1 → r.val < 384 → obj.Tcb.set_reg st ct s1 r v ⦃ I ⦄) :
+    tcb.read_registers_loop8 st s src n ct k ⦃ r => I r.1 ⦄ := by
+  rw [tcb.read_registers_loop8_eq]; exact tcb.read_registers_loop2.gen h hR
+theorem tcb.read_registers_loop5.gen {I : S → Prop} {s : S} {src n buf k : U64} (h : I s)
+    (hB : ∀ s1 j v, I s1 → j.val < 128 → msg.buf_set st s1 buf j v ⦃ I ⦄) :
+    tcb.read_registers_loop5 st s src n buf k ⦃ r => I r.1 ⦄ := by
+  rw [tcb.read_registers_loop5_eq]; exact tcb.read_registers_loop3.gen h hB
+theorem tcb.read_registers_loop7.gen {I : S → Prop} {s : S} {src n buf k : U64} (h : I s)
+    (hB : ∀ s1 j v, I s1 → j.val < 128 → msg.buf_set st s1 buf j v ⦃ I ⦄) :
+    tcb.read_registers_loop7 st s src n buf k ⦃ r => I r.1 ⦄ := by
+  rw [tcb.read_registers_loop7_eq]; exact tcb.read_registers_loop3.gen h hB
+theorem tcb.read_registers_loop9.gen {I : S → Prop} {s : S} {src n buf k : U64} (h : I s)
+    (hB : ∀ s1 j v, I s1 → j.val < 128 → msg.buf_set st s1 buf j v ⦃ I ⦄) :
+    tcb.read_registers_loop9 st s src n buf k ⦃ r => I r.1 ⦄ := by
+  rw [tcb.read_registers_loop9_eq]; exact tcb.read_registers_loop3.gen h hB
+
+theorem tcb.read_registers_loop0.xs {s0 s : S} {src n ct i : U64}
+    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
+    tcb.read_registers_loop0 st s src n ct i ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop0.gen h fun _ _ _ h1 hr => obj.Tcb.set_reg.xs h1 hc hr
+
+theorem tcb.read_registers_loop1.xs {s0 s : S} {src n buf i : U64}
+    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hb : BufOK U buf) (h0 : buf ≠ 0#u64) :
+    tcb.read_registers_loop1 st s src n buf i ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop1.gen h fun _ _ _ h1 hj => msg.buf_set.xs h1 hb h0 hj
+
+theorem tcb.read_registers_loop2.xs {s0 s : S} {src n ct k : U64}
+    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
+    tcb.read_registers_loop2 st s src n ct k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop2.gen h fun _ _ _ h1 hr => obj.Tcb.set_reg.xs h1 hc hr
+
+theorem tcb.read_registers_loop4.xs {s0 s : S} {src n ct k : U64}
+    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
+    tcb.read_registers_loop4 st s src n ct k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop4.gen h fun _ _ _ h1 hr => obj.Tcb.set_reg.xs h1 hc hr
+
+theorem tcb.read_registers_loop6.xs {s0 s : S} {src n ct k : U64}
+    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hc : ct ∈ T) :
+    tcb.read_registers_loop6 st s src n ct k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop6.gen h fun _ _ _ h1 hr => obj.Tcb.set_reg.xs h1 hc hr
+
+theorem tcb.read_registers_loop3.xs {s0 s : S} {src n buf k : U64}
+    (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hb : BufOK U buf) (h0 : buf ≠ 0#u64) :
+    tcb.read_registers_loop3 st s src n buf k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop3.gen h fun _ _ _ h1 hj => msg.buf_set.xs h1 hb h0 hj
 
 theorem tcb.read_registers_loop5.xs {s0 s : S} {src n buf k : U64}
     (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hb : BufOK U buf) (h0 : buf ≠ 0#u64) :
-    tcb.read_registers_loop5 st s src n buf k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold tcb.read_registers_loop5
-  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
-  · rintro ⟨s1, j⟩ h1
-    simp only at h1
-    try dsimp only
-    unfold tcb.read_registers_loop5.body
-    try dsimp only
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    rename_i hj
-    have hj' : j.val < 19 := by simpa [tcb.N_GP] using hj
-    step as ⟨i0, hi0⟩
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    simp only [lift, bind_ok]
-    refine WP.spec_bind (gp_reg_lt hj') fun r _ => ?_
-    refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
-    step as ⟨i3, hi3⟩
-    refine WP.spec_bind (msg.buf_set.xs (v := v) h1 hb h0 (by simp [tcb.N_FRAME] at hi0; omega)) fun s2 h2 => ?_
-    step as ⟨j2, hj2⟩
-    exact ⟨h2, by first | omega | (dsimp only; omega)⟩
-  · exact h
+    tcb.read_registers_loop5 st s src n buf k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop5.gen h fun _ _ _ h1 hj => msg.buf_set.xs h1 hb h0 hj
 
 theorem tcb.read_registers_loop7.xs {s0 s : S} {src n buf k : U64}
     (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 s) (hb : BufOK U buf) (h0 : buf ≠ 0#u64) :
-    tcb.read_registers_loop7 st s src n buf k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold tcb.read_registers_loop7
-  apply loop.spec_decr_nat (measure := fun y => 19 - y.2.val)
-    (inv := fun y => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 y.1)
-  · rintro ⟨s1, j⟩ h1
-    simp only at h1
-    try dsimp only
-    unfold tcb.read_registers_loop7.body
-    try dsimp only
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    rename_i hj
-    have hj' : j.val < 19 := by simpa [tcb.N_GP] using hj
-    step as ⟨i0, hi0⟩
-    split
-    swap
-    · exact (WP.spec_ok _).2 h1
-    simp only [lift, bind_ok]
-    refine WP.spec_bind (gp_reg_lt hj') fun r _ => ?_
-    refine WP.spec_bind (P0.obj.Tcb.reg.p0 st src s1 r hS) fun v _ => ?_
-    step as ⟨i3, hi3⟩
-    refine WP.spec_bind (msg.buf_set.xs (v := v) h1 hb h0 (by simp [tcb.N_FRAME] at hi0; omega)) fun s2 h2 => ?_
-    step as ⟨j2, hj2⟩
-    exact ⟨h2, by first | omega | (dsimp only; omega)⟩
-  · exact h
+    tcb.read_registers_loop7 st s src n buf k ⦃ r => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac ∅ Q R sx s0 r.1 ⦄ :=
+  tcb.read_registers_loop7.gen h fun _ _ _ h1 hj => msg.buf_set.xs h1 hb h0 hj
 
 end
 

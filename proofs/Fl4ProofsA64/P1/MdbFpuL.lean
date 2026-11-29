@@ -42,8 +42,8 @@ variable {OS : Set U64} {ia ie : Nat}
 
 /-! ## A step writing frame-object words -/
 
-set_option maxHeartbeats 1000000 in
-/-- **A step writing only `Ω \ Sg` words off the `OS` slots keeps `SysL ∧ SymL`** (module docstring). -/
+/-- **A step writing only `Ω \ Sg` words off the `OS` slots keeps `SysL ∧ SymL`** (module docstring; gen 109: MdbLiveX's
+`SysL.dfB` with no `DfW` word). -/
 theorem SysL.cwO {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {B : U64 → Prop} {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
     (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
@@ -51,29 +51,24 @@ theorem SysL.cwO {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.
     (hΩ : ∀ b, B b → b ∈ H.omega ∧ b ∉ H.frame)
     (hO : ∀ x ∈ OS, ∀ b, x.val ≤ b.val → b.val < x.val + 32 → ¬ B b)
     (Bs : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) :
-    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
-  have h := hB.blk
-  obtain ⟨Q, R, q⟩ := h.1
-  have k : OSKeep st OS s s' := OSKeep.of_in P.os w fun x hx b _ h1 h2 hb => hO x hx b h1 h2 hb
-  have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s' :=
-    LvF.ofCwN (LvC.of_blk h) w fun b _ hb => Or.inl (Or.inr (hΩ b hb))
-  obtain ⟨⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := Bs.sys
-  have u := UBm.keepO k
-  have hoff := HW.off (Vc := ∅) (Ub := ∅) P.heap hV hK q
-    (fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v))
-    (fun b hb => absurd hb (Set.notMem_empty b))
-  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO P.os hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
-      UtZeroA.writes hZ w (fun y0 hy0 p b i hc w' hw => hoff w' (hw_omega (hΩ w' hw).1) y0 hy0 p b i hc) u,
-      CoverA.keepO hC k⟩, ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK w.1 u⟩,
-    FrameOK.keepO hfr k, CoverZ.keepO hcz k, UtRV.keepO hur k⟩
-  have he : ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
-    ep_kept h w fun b _ hb => Or.inl (hΩ b hb).1
-  have g : LiveAg st H Cs s s' := LiveAg.ofLvC (f.mono (LvF.none_le _)) he (runnable_ne_inactive hrun)
-  obtain ⟨Y', VR'⟩ := SymL.lv0 h f Y Bs.vr
-  exact ⟨⟨sys', Bs.ln.ag g (NamesKept.keepO k), VR', Bs.ly.of_ub g.ksb g.idle (g.idleSc q.idleT) u,
-    Bs.cn.keepO k, fun x hx hb => by rw [k.capA hx]; exact Bs.bh x hx hb,
-    (Bs.ci.keepO k).idleMv g.idle (g.idleSc q.idleT), Bs.sc.keepO k, CtOff.ks g.ksb (CapInv.keepO Bs.ct k),
-    FrOff.ks g.ksb (CapInv.keepO Bs.fo k)⟩, Y'⟩
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfB (Ko := ∅) P hB hrun (fun _ h => absurd h (Set.notMem_empty _)) hΩ hO Bs Y
+    (DFB.ofBw (LvC.of_blk hB.blk) w hΩ)
+
+/-- (gen 109) **An aligned word of a frame object of `H`** is a word of `Ω \ Sg` (`HeapOK.disj`). -/
+theorem frame_word (hH : HeapOK H) {ptr : U64} {z : Nat} (hp : H ptr = some (.other z)) {b : U64} (ha : Aligned b)
+    (hin : ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ z) : b ∈ H.omega ∧ b ∉ H.frame := by
+  refine ⟨⟨ha, ptr, _, hp, Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), hin⟩, ?_⟩
+  rintro ⟨-, q, k', hq, hk', h1, h2⟩
+  have hne : q ≠ ptr := by
+    rintro rfl
+    rw [hp] at hq
+    cases hq
+    rcases hk' with e' | ⟨z, e'⟩ | ⟨e', -⟩ <;> cases e'
+  rcases hH.disj q k' ptr _ hq hp hne with g | g
+  · omega
+  · have g' : ptr.val + 2 ^ z ≤ q.val := g
+    omega
 
 /-- **The 65 words from `ptr + offset` of a frame object** (module docstring): words of `Ω \ Sg` inside
 `[ptr, ptr + 2^bits)`. -/
@@ -96,17 +91,7 @@ theorem frame_words (hH : HeapOK H) {ptr offset bits : U64} (hp : H ptr = some (
   rw [h65] at hk
   rw [hfv] at e
   have hin : ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val := by omega
-  refine ⟨hin, ⟨by unfold Aligned; omega, ptr, _, hp, Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), hin⟩, ?_⟩
-  rintro ⟨-, q, k', hq, hk', h1, h2⟩
-  have hne : q ≠ ptr := by
-    rintro rfl
-    rw [hp] at hq
-    cases hq
-    rcases hk' with e' | ⟨z, e'⟩ | ⟨e', -⟩ <;> cases e'
-  rcases hH.disj q k' ptr _ hq hp hne with g | g
-  · omega
-  · have g' : ptr.val + 2 ^ bits.val ≤ q.val := g
-    omega
+  exact ⟨hin, frame_word hH hp (by unfold Aligned; omega) hin⟩
 
 /-- **`fpu_transfer`'s size and offset checks with their facts** (QueueFpu's `fpu_chk`, which drops them). -/
 theorem fpu_chkO {A : Type _} (s : S) (a : A) (sz : capability.FrameSize) (offset : U64)
