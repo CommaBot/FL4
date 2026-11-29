@@ -157,7 +157,7 @@ theorem vm_once_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s x : S}
   dsimp only at h2 ⊢
   obtain ⟨rts, rhd, -⟩ := D.ep sl ptr badge x' y g gr hsl hcap
   cases g <;> cases gr <;> simp only [Bool.false_eq_true, ↓reduceIte] at h2 ⊢
-  all_goals try (simp only [Once]; done)
+  all_goals try simp only [Once]
   all_goals
     refine once_ro hR0 hU (F := fun m => obj.Ep.state m ptr X1) (fun m => R.obj.Ep.state_eq m ar ptr X1 a1)
       (R.obj.Ep.state_nz _) (obj.Ep.state.guard ptr X1 rts) h2 (fun i1 _ h2 Wd _ => ?_)
@@ -173,7 +173,6 @@ theorem vm_once_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s x : S}
     refine once_lift hR0 hU h2 (fun o _ h2 Wd _ => ?_)
     simp only [SProg.sbind, SProg.read] at h2 ⊢
     refine once_rd_first hR0 hU _ _ (fun v => by nz_walk) Wd ∅ X1 a1 (Set.notMem_empty _) (fun v _ => ?_)
-    beta_reduce
     by_cases hz0 : v = 0#u64
     · rw [if_pos hz0]; exact ⟨_, interp_ret' _ _ _ _ _⟩
     rw [if_neg hz0]
@@ -191,9 +190,7 @@ theorem vm_once_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s x : S}
         (D.nd _ (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])) D.td D.rs
         (D.ks _ (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME]))
         (D.gate _ hdT 3520#u64 (by simp) (by simp) (by simp) (by simp [GateField])) hfar, ebh]
-    first
-      | rfl
-      | simp only [bind_tc_ok, bind_ok, Bool.false_eq_true, ↓reduceIte, interp_ret']
+    simp only [bind_tc_ok, bind_ok, Bool.false_eq_true, ↓reduceIte, interp_ret']
 
 /-- **`ReadOnce` of the AArch64 VM-fault local path** (module docstring). -/
 theorem vm_readOnce (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)

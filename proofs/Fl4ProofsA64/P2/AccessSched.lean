@@ -26,7 +26,8 @@ caller's `ReadSet` must then hold it too). Shared by every local-path line.
   `sporadic.cur_time.guard`, `sporadic.ready.guard`;
 * `switch_to` helpers: `sched.set_cur_thread.guard`, `sched.set_reprogram.guard`,
   `sporadic.sc_constant_bandwidth.guard`, `sporadic.is_round_robin.guard`,
-  `vspace.kernel_root.guard` (a64: AArch64's `send_pending` and `set_kernel_vm_root` differ, Part B);
+  `vspace.kernel_root.guard`, a64: AArch64's own `smp.send_pending.guard` (two `IPI_PENDING` words) and
+  `vspace.set_kernel_vm_root.guard`;
 * a64, AArch64's own: `vcpu.bound.guard` (the handler's `VCPU` word), `obj.Ep.state.guard`;
 * a64, read values (x86_64 `P1/FastFaultInv.lean`'s, on AArch64): `cde_one`, `cur_domain_ok`, `is_null_ok`,
   `tcb_sc_ok`, `ready_ok`, `td_ok`, `aff_ok`, `dom_ok`, `inrel_ok`, `queued_ok`, `HereF`, **`here_facts`**
@@ -384,8 +385,29 @@ theorem sporadic.is_round_robin.guard (s : S) (sc : obj.Sc)
   unfold sporadic.is_round_robin
   rw [obj.Sc.period.guard sc s h]
 
--- a64: no `smp.send_pending.guard` here: AArch64's `send_pending` reads and clears two words
--- (`IPI_PENDING`, `IPI_PENDING_HI`); its lemma comes with `switch_to` (Part B).
+/-- a64: AArch64's `send_pending` reads and clears the node's two words `IPI_PENDING` and `IPI_PENDING_HI`
+(x86_64: one word). -/
+theorem smp.send_pending.guard {A : Type} (ar : machine.Arch A) (s : S) (a : A)
+    (hr : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING))
+    (hrh : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI))
+    (hw : W (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING))
+    (hwh : W (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI)) :
+    smp.send_pending gS ar s a = smp.send_pending st ar s a := by
+  unfold smp.send_pending
+  simp only [gst_cur_cpu, L.cur_cpu_eq, bind_ok]
+  rw [obj.node_get.guard s _ _ hr, obj.node_get.guard s _ _ hrh, obj.node_set.guard s _ _ _ hw]
+  refine bind_guard_congr rfl fun _ _ => ?_
+  refine bind_guard_congr rfl fun _ _ => ?_
+  refine bind_guard_congr rfl fun _ _ => ?_
+  split
+  · refine bind_guard_congr rfl fun s1 e1 => ?_
+    have e : s1 = L.wr s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING) 0#u64 := (ok_inj_ff
+      ((eq_of_spec_fd (obj.node_set.spec (st := st) s (L.cpu s) layout.node.IPI_PENDING 0#u64)).symm.trans e1)).symm
+    subst e
+    have hw1 : W (L.nodeAt (L.wr s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING) 0#u64) (L.cpu s)
+        layout.node.IPI_PENDING_HI) := by rw [nodeAt_of_ksb (L.ksb_wr _ _ _)]; exact hwh
+    rw [obj.node_set.guard _ _ _ _ hw1]
+  · rfl
 
 theorem vspace.kernel_root.guard (s : S)
     (h : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.KERNEL_ROOT)) :
@@ -393,7 +415,13 @@ theorem vspace.kernel_root.guard (s : S)
   unfold vspace.kernel_root
   exact obj.ks_get.guard s _ h
 
--- a64: no `vspace.set_kernel_vm_root.guard` here (AArch64's sets the Stage-2 and high roots, Part B).
+/-- a64: AArch64's `set_kernel_vm_root` reads only the kernel root word (the high and Stage-1 roots go to the
+Arch instance). -/
+theorem vspace.set_kernel_vm_root.guard {A : Type} (ar : machine.Arch A) (s : S) (a : A)
+    (h : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.KERNEL_ROOT)) :
+    vspace.set_kernel_vm_root gS ar s a = vspace.set_kernel_vm_root st ar s a := by
+  unfold vspace.set_kernel_vm_root
+  rw [vspace.kernel_root.guard s h]
 
 /-! ## a64: AArch64's own reads -/
 
