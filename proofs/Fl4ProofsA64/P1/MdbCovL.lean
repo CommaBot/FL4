@@ -85,17 +85,25 @@ theorem cn_cov {p r g b i : U64} (hreg : baseA (.CNode p r g b) ≤ topA (.CNode
     rw [hm, hmv] at hreg ⊢
     omega
 
+/-- (gen 65) **A `SlotCov` slot of `OS` is covered by an `OS` CNode cap** (`SlotCov.cov` naming the CNode). -/
+theorem SlotCov.covC (hO : OSOK T Ω Sg OS) {s : S}
+    (hreg : ∀ x ∈ OS, physA (capA st s x) = true → baseA (capA st s x) ≤ topA (capA st s x))
+    (hrad : ∀ x ∈ OS, ∀ p r g b, capA st s x = .CNode p r g b → r.val < 64)
+    {y : U64} (hy : y ∈ OS) (h : SlotCov st OS s y) :
+    ∃ z ∈ OS, ∃ p r g b, capA st s z = .CNode p r g b ∧ CovBy (.CNode p r g b) y := by
+  obtain ⟨z, hz, p, r, g, b, hc, i, hi, rfl⟩ := h
+  refine ⟨z, hz, p, r, g, b, hc, ?_⟩
+  have hg := hreg z hz (by rw [hc]; exact physA_cnode p r g b)
+  rw [hc] at hg
+  exact cn_cov hg (hrad z hz p r g b hc) hi (hO.fit _ hy)
+
 /-- **A `SlotCov` slot of `OS` is covered by an `OS` cap** (module docstring). -/
 theorem SlotCov.cov (hO : OSOK T Ω Sg OS) {s : S}
     (hreg : ∀ x ∈ OS, physA (capA st s x) = true → baseA (capA st s x) ≤ topA (capA st s x))
     (hrad : ∀ x ∈ OS, ∀ p r g b, capA st s x = .CNode p r g b → r.val < 64)
     {y : U64} (hy : y ∈ OS) (h : SlotCov st OS s y) : ∃ z ∈ OS, CovBy (capA st s z) y := by
-  obtain ⟨z, hz, p, r, g, b, hc, i, hi, rfl⟩ := h
-  refine ⟨z, hz, ?_⟩
-  rw [hc]
-  have hg := hreg z hz (by rw [hc]; exact physA_cnode p r g b)
-  rw [hc] at hg
-  exact cn_cov hg (hrad z hz p r g b hc) hi (hO.fit _ hy)
+  obtain ⟨z, hz, p, r, g, b, hc, hcv⟩ := SlotCov.covC hO hreg hrad hy h
+  exact ⟨z, hz, by rw [hc]; exact hcv⟩
 
 /-! ## The lookup with the root held -/
 
