@@ -47,6 +47,13 @@ untyped regions, not the `OS` slots). Source: the state block `KS` is a kernel s
 `crates/fl4-kernel-aarch64/src/lib.rs`), never a CNode or TCB, whose slots are the only `OS` slots (`OSOK.slot`);
 l4v `valid_global_refs`. Kept along cap maps (`OS` fixed) and by retype (`OS` only shrinks, MdbLiveU `live_end`).
 
+(gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) `A64Layout` gained the field **`idleScIn`**: the idle
+thread's SC (the word `scA (idleW s)`) lies in `[ia, ie)`. Source: `crates/fl4-kernel-aarch64/src/lib.rs:55–73`
+(`IdleArea`: each 8192-byte stride holds the idle TCB at `base` and the idle SC at `base + 4096`,
+`crates/fl4-core/src/boot.rs:677–705` `create_idle_threads` / `create_idle_thread` binding the two); no syscall
+writes the idle thread's `SC` word (every `SC`-field write is to another thread, or clears a word `BoundInv.idle`
+keeps non-null).
+
 (gen 80, Architect ruling of 2026-11-28 16:57Z, form (B)) **`ValidReplies` strengthened in place** to l4v's
 `valid_replies`: every reply an SC's `REPLY` word, a reply's `NEXT` (head bit clear) or `PREV` word names is a
 blocked reply (**`RBlk`**: a caller, blocked on reply). Its carriers: **`BorK T s s'`** (threads blocked on reply stay
@@ -397,6 +404,9 @@ structure A64Layout (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS :
   h0 : H 0#u64 = none
   ksw : (L.ksb s).val + 223488 ≤ 2 ^ 64
   idleIn : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie
+  /-- (gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) The idle thread's SC (its `SC` field word) lies in the
+  idle area too (module docstring). -/
+  idleScIn : ia ≤ (L.mem s (scA (L.idleW s))).val ∧ (L.mem s (scA (L.idleW s))).val < ie
   idleOff : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false → ie ≤ p.val ∨ p.val + 2 ^ b.val ≤ ia
   /-- (gen 75) No RAM untyped region starts at the null address (module docstring). -/
   ut0 : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false → 0 < p.val

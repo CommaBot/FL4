@@ -1829,11 +1829,12 @@ theorem fin_reply.live (hA : P0.ArchTotal ar) (s : S) (a : A) (p : U64) (x : Boo
       · have : j = 32 := hj
         omega
     · exact fin_reply.don hA s a p x h hp Ly.h0 VR Y hRV hnd
-  refine WP.spec_mono (WP.spec_and M (K7.fin_reply.blk hA s a p x true h hp hRV)) ?_
-  rintro r ⟨⟨sy, vr, z, hk, hi⟩, -, -, fk⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and M (K7.fin_reply.blk hA s a p x true h hp hRV))
+    (fin_reply.si hA s a p x true h hp hRV)) ?_
+  rintro r ⟨⟨⟨sy, vr, z, hk, hi⟩, -, hb', fk⟩, si⟩
   have kO : OSKeep st OS s r.2.1 :=
     OSKeep.of_kwd7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA (fun e he => he) fk
-  refine ⟨sy, vr, Ly.of_ub hk hi (UBm.keepO kO), ?_⟩
+  refine ⟨sy, vr, Ly.of_ub hk hi (idleSc_of_or hi si hb'.2.1.idle) (UBm.keepO kO), ?_⟩
   rintro (⟨hk, -⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨-, hl⟩ | ⟨⟨w, hk⟩, -⟩)
   · rw [show H p = some .reply from hp] at hk; cases hk
   · rw [show H p = some .reply from hp] at hk; cases hk

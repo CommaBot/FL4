@@ -154,7 +154,7 @@ theorem SVL.cw {B : U64 → Prop} {s s' : S}
     (u : UBm st OS s s') : SVL st H Cs OS ia ie s' := by
   have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s' := LvF.ofCwN (LvC.of_blk h) w hB
   obtain ⟨y, v⟩ := SymL.lv0 h f V.sym V.vr
-  exact ⟨y, v, V.ly.of_ub f.ksb f.idle u⟩
+  exact ⟨y, v, V.ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT id) u⟩
 
 /-! ## The loop's non-finalising steps -/
 
@@ -369,7 +369,8 @@ theorem finalise_cap.svl {K : capability.Cap → Prop} {Ty : S → Prop} {Pt : S
   rintro r ⟨-, w, -⟩
   have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s r.2.1 := LvF.ofOm (LvC.of_blk hb.blk) hR w
   obtain ⟨y, v⟩ := SymL.lv0 hb.blk f B.sym B.vr
-  exact ⟨y, v, B.ly.of_ub f.ksb f.idle (UBm.keepO (JV.vsr hO hV hR h w).2.1)⟩
+  exact ⟨y, v, B.ly.of_ub f.ksb f.idle (f.idleSc hb.blk.1.choose_spec.choose_spec.idleT id)
+    (UBm.keepO (JV.vsr hO hV hR h w).2.1)⟩
 
 end col
 

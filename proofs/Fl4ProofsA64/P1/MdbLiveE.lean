@@ -532,7 +532,7 @@ theorem fin_ep.live (s : S) (a : A) (ep b0 : U64) (b1 b2 b3 b4 : Bool)
   have kO : OSKeep st OS s r.2.1 := OSKeep.of_kw7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA
     (fun e he => by rw [Set.mem_singleton_iff.1 he]; exact Or.inl hH) (WritesIn.mono fk fun _ hb => K8.KW.to7 hb)
   refine ⟨⟨Y.dbg.lv hz f fun y j hj => ?_, Y.yld.lv hX.2.2.yt f (fun y j hj => ?_) fun c j hj => False.elim hj⟩, vr,
-    Ly.of_ub f.ksb f.idle (UBm.keepO kO), ?_⟩
+    Ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT (by simp [LvX.stR])) (UBm.keepO kO), ?_⟩
   · have : j = 3328 := hj
     refine ⟨?_, ?_, ?_⟩ <;> omega
   · have : j = 3328 := hj

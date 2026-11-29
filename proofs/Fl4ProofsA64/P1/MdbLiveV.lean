@@ -299,10 +299,12 @@ theorem fin_tcb.liveV (hA : P0.ArchTotal ar) {s0 : S} (s : S) (a : A) (p : U64)
     (Y : SymL st H Cs s) (VR : ValidReplies st H s) (Ly : A64Layout st H OS ia ie s) :
     objects.finalise_cap_object st ar s a (.Thread p) true ⦃ r =>
       SymL st H Cs r.2.1 ∧ ValidReplies st H r.2.1 ∧ A64Layout st H OS ia ie r.2.1 ∧ ¬ LiveQ st H Cs r.2.1 p ⦄ := by
-  refine WP.spec_mono (WP.spec_and (fin_tcb.lvV hA s a p h hv hOS hV hp hidle Ly.h0 Y VR)
-    (fin_thread.ubV hA hOS hV hSA h hRV hv a p true hp (Ne.symm hidle))) ?_
-  rintro r ⟨⟨sy, vr, hk, hi, dead, -⟩, -, -, kO, -⟩
-  refine ⟨sy, vr, Ly.of_ub hk hi (UBm.keepO kO), ?_⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (fin_tcb.lvV hA s a p h hv hOS hV hp hidle Ly.h0 Y VR)
+    (fin_thread.ubV hA hOS hV hSA h hRV hv a p true hp (Ne.symm hidle)))
+    (fin_thread.siV hA hOS hV h hv a p true hp (Ne.symm hidle) h.bxi.choose_spec.blk.1.choose_spec.choose_spec.idleT))
+    ?_
+  rintro r ⟨⟨⟨sy, vr, hk, hi, dead, -⟩, c', -, kO, -⟩, si⟩
+  refine ⟨sy, vr, Ly.of_ub hk hi (idleSc_of_or hi si c'.bxi.choose_spec.blk.2.1.idle) (UBm.keepO kO), ?_⟩
   rintro (⟨-, hl⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨⟨w, hk⟩, -⟩)
   · exact dead hl
   all_goals rw [show H p = some .tcb from hp] at hk; cases hk
@@ -340,7 +342,7 @@ theorem fin_vcpu.live (hA : P0.ArchTotal ar) {s0 : S} (s : S) (a : A) (v : U64) 
       (fun c k hk => by rintro rfl; simp [LvX.tc, LvX.none] at hk)⟩,
     ValidReplies.lv VR hX.2.1 f (fun c k hk => by rintro rfl; simp [LvX.tc, LvX.none] at hk)
       (fun r k hk => by simp [LvX.tc, LvX.none] at hk) bk,
-    Ly.of_ub f.ksb f.idle (UBm.keepO D.1)⟩
+    Ly.of_ub f.ksb f.idle (f.idleSc hb1.blk.1.choose_spec.choose_spec.idleT (by simp [LvX.tc])) (UBm.keepO D.1)⟩
 
 end thr
 

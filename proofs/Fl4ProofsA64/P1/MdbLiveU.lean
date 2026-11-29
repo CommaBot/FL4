@@ -46,6 +46,10 @@ without a reset; a RAM reset drops only dead, hence `INACTIVE`, TCBs: `DropOK.de
 
 (gen 82) `live_end`'s `ValidReplies` through MdbLive's `ValidReplies.tr` over the kept heap (`Ks = H1.scs`,
 `Kr = H1.replies`; new SCs / replies read null link words; proof only).
+
+(gen 101) For MdbLive's `A64Layout.idleScIn`: `UtEnd` gains `idl` (the idle thread a TCB of the kept heap: a RAM
+reset drops dead objects only, and `DeadQ` excludes the idle thread) and `live_end` takes it (`hIT`; the word kept by
+`uw_agree`'s `LiveAgN.tcb`).
 -/
 import Fl4ProofsA64.P1.MdbLiveC
 open Aeneas Aeneas.Std Result
@@ -1155,7 +1159,8 @@ theorem live_end {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : 
     (hHH' : ∀ q k, H1 q = some k → H' q = some k)
     (hEx : ∀ q k, H' q = some k → H1 q = some k ∨
       (dev = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k))
-    (hBT : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY → t ∈ H1.tcbs) :
+    (hBT : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY → t ∈ H1.tcbs)
+    (hIT : L.idleW s0 ∈ H1.tcbs) :
     LiveNamed st H' Cs OS1 ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS1 ia ie s' := by
   obtain ⟨Ac, hB⟩ := R.bxi
   have hcur := runnable_ne_inactive R.run
@@ -1294,7 +1299,8 @@ theorem live_end {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : 
           exact Or.inl ⟨u, hOS u hu, i', hcu⟩
     have hp0 : dev = false → 0 < p.val := fun hd => by
       subst hd; exact LY.ut0 slot (hOS _ hsrc) p sb fi hc0
-    refine ⟨?_, by rw [hN.ksb]; exact LY.ksw, by rw [hN.idle]; exact LY.idleIn, fun u hu p' b' i' hcu => ?_,
+    refine ⟨?_, by rw [hN.ksb]; exact LY.ksw, by rw [hN.idle]; exact LY.idleIn,
+      by rw [hN.idle, (hN.tcb _ hIT).1]; exact LY.idleScIn, fun u hu p' b' i' hcu => ?_,
       fun u hu p' b' i' hcu => ?_, fun o ho y hy => by rw [hN.ksb]; exact LY.kslo o ho y (hOS y hy)⟩
     · cases h : H' 0#u64 with
       | none => rfl
@@ -1348,6 +1354,8 @@ structure UtEnd (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : 
   off : ∀ x ∈ OS1, ¬ (lo ≤ x.val ∧ x.val < hi)
   /-- (gen 99) A kept slot's `CnOP` survives the kept heap (the reset's drop, MdbBufH's `CnOP.reset`). -/
   kp : ∀ x ∈ OS1, x ≠ slot → CnOP H (capA st s0 x) → CnOP H1 (capA st s0 x)
+  /-- (gen 101) The idle thread is a TCB of the kept heap (a reset drops dead objects only, `DeadQ`). -/
+  idl : L.idleW s0 ∈ H1.tcbs
 
 /-- (gen 77) `live_end` over `UtEnd`, with a further invariant `I` from the same record. -/
 theorem UtEnd.live {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : S}
@@ -1359,7 +1367,8 @@ theorem UtEnd.live {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' 
     (hBT : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY → t ∈ H1.tcbs)
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) :
     (LiveNamed st H' Cs OS1 ia ie s' ∧ ValidReplies st H' s' ∧ A64Layout st H' OS1 ia ie s') ∧ I H' OS1 s' :=
-  ⟨live_end R LN VR LY U.A U.sub U.hole U.reg U.rt U.os U.nn U.src U.w1 U.k1 U.dO U.E U.wh U.grow U.ex hBT, hI U⟩
+  ⟨live_end R LN VR LY U.A U.sub U.hole U.reg U.rt U.os U.nn U.src U.w1 U.k1 U.dO U.E U.wh U.grow U.ex hBT U.idl,
+    hI U⟩
 
 /-! ## The untyped decode -/
 
@@ -1571,14 +1580,14 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
       fun _ h => h, fun x hx _ => hx, R.src, hw1 (p.val + fi.val) (p.val + 2 ^ sb.val), fun y hy _ => k.capA hy,
       C.dO, E, X, fun _ => ⟨hA0, hAw⟩, hHH', hEx, UtArgs.dcv R.ty R.ext hU,
       fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩,
-      OSOK.off_hole R.heap R.os (R.stz.1.2.2.1 slot R.src p sb fi R.cap), fun _ _ _ h => h⟩
+      OSOK.off_hole R.heap R.os (R.stz.1.2.2.1 slot R.src p sb fi R.cap), fun _ _ _ h => h, q.idleT⟩
   · refine WP.spec_mono (untyped.retype.liveD C a) fun r ⟨E, X⟩ => ?_
     obtain ⟨a1, a2, a3⟩ := hdev rfl
     exact UtEnd.live R LN VR LY (hI _ _ 0 0) (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
       fun _ _ _ => Or.inr (Nat.zero_le _), ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT,
       fun _ h => h, fun x hx _ => hx, R.src, hw1 0 0, fun y hy _ => k.capA hy, C.dO, E, X,
       fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
-      fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h⟩
+      fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h, q.idleT⟩
 
 /-- **The decode's retype without a reset keeps `LiveNamed ∧ ValidReplies ∧ A64Layout`** over the grown heap of
 `UtAr`, RAM (`liveR`, the hole the source's free part) and device (`liveD`, no hole); (gen 77) `live0I` with no
@@ -1654,6 +1663,9 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
       Heap.mem_tcbs_drop.2 ⟨ht, fun hD => absurd (((P0.dead t .tcb ht hD).1 ht).1.symm.trans e)
         (by simp [sched.TS_INACTIVE, sched.TS_BLOCKED_ON_REPLY])⟩
     have hKT := KTgt.drop (XInv.dbg hB0.2.2.1) hB0.2.2.1.2.2.yt P0
+    have hiT : L.idleW s0 ∈ H.tcbs := q.idleT
+    have hIT : L.idleW s0 ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs :=
+      Heap.mem_tcbs_drop.2 ⟨hiT, fun hD => ((P0.dead (L.idleW s0) .tcb hiT hD).1 hiT).2.2.2.2.1 rfl⟩
     have hhole : ∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k →
         q.val + 2 ^ k.bits ≤ p.val ∨ p.val + 2 ^ sb.val ≤ q.val := fun q k hq => by
       obtain ⟨hnd, hq'⟩ := Heap.drop_eq_some.1 hq
@@ -1691,14 +1703,14 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
         ⟨CrtA.none hp8 hpf, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
           rst_words w hsw hw1, keep, fun j hj => absurd hj (by simp), CrtE.none hci 4#u64 0#u64 0#u64,
           DbgX.start _ _ _ _ _, fun h => absurd h (by unfold WKA; simp), fun _ _ h => h, fun _ _ h => Or.inl h,
-          fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), hoff, hkp⟩)
+          fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), hoff, hkp, hIT⟩)
       (fun s1 a1 hw1 keep C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveR hA C hb0 a1) fun r ⟨E, X⟩ =>
         UtEnd.live (I := fun H2 O2 s2 => BufInv st H2 O2 s2 ∧ I H2 O2 s2) R B.ln B.vr B.ly
           (fun U => ⟨U.buf R.heap B0 R.cap, hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) aligned nt us dest off win U⟩) hBT
           ⟨CrtA.of_args R hU, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
             hHH', hEx, UtArgs.dcv R.ty R.ext hU,
-            fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp⟩)) ?_
+            fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp, hIT⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.cn, h8.bh⟩, h9⟩
   · -- a device reset: the cap only, `H` / `OS`
@@ -1718,7 +1730,8 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
               · exact Or.inl (Or.inr h)
               · exact Or.inl (Or.inl (hsw b h)),
             keep, C.dO, E, X, fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
-            fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h⟩)) ?_
+            fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h,
+            q.idleT⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.cn, h8.bh⟩, h9⟩
 

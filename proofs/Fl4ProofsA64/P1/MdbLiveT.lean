@@ -870,12 +870,13 @@ theorem fin_tcb.live (hA : P0.ArchTotal ar) (s : S) (a : A) (p : U64)
     (Y : SymL st H Cs s) (VR : ValidReplies st H s) (Ly : A64Layout st H OS ia ie s) :
     objects.finalise_cap_object st ar s a (.Thread p) true ⦃ r =>
       SymL st H Cs r.2.1 ∧ ValidReplies st H r.2.1 ∧ A64Layout st H OS ia ie r.2.1 ∧ ¬ LiveQ st H Cs r.2.1 p ⦄ := by
-  refine WP.spec_mono (WP.spec_and (fin_tcb.lv hA s a p h hp hna hidle hv0 hrv0 Ly.h0 Y VR)
-    (K8.fin_thread.blk hA s a p true h hp hna hidle hv0 hrv0)) ?_
-  rintro r ⟨⟨sy, vr, hk, hi, dead⟩, -, fk⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (fin_tcb.lv hA s a p h hp hna hidle hv0 hrv0 Ly.h0 Y VR)
+    (K8.fin_thread.blk hA s a p true h hp hna hidle hv0 hrv0))
+    (fin_thread.curR hA s a p (L.idleW s) true h hp hna hidle hv0 h.1.choose_spec.choose_spec.idleT hrv0)) ?_
+  rintro r ⟨⟨⟨sy, vr, hk, hi, dead⟩, hb', fk⟩, -, -, si, -⟩
   have kO : OSKeep st OS s r.2.1 := OSKeep.of_kwd7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA
     (fun e he => he) (WritesIn.mono fk fun _ hb => hb.imp_left K8.KW.to7)
-  refine ⟨sy, vr, Ly.of_ub hk hi (UBm.keepO kO), ?_⟩
+  refine ⟨sy, vr, Ly.of_ub hk hi (idleSc_of_or hi si hb'.2.1.idle) (UBm.keepO kO), ?_⟩
   rintro (⟨-, hl⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨⟨w, hk⟩, -⟩)
   · exact dead hl
   · rw [show H p = some .tcb from hp] at hk; cases hk

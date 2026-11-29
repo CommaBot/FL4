@@ -42,6 +42,10 @@ word is the current thread's, not blocked on reply); `cnode.decode.cnode_live` t
 blocked on reply (`cnode_sysL` from `DecPre.run`).
 
 (gen 82) `ValidReplies.ag` through MdbLive's `ValidReplies.tr` (proof only).
+
+(gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) `A64Layout.of_ub` takes the idle thread's `SC` word kept
+(for MdbLive's new field `idleScIn`), `A64Layout.empty` its placement at boot; **`LiveAg.idleSc`** (the word across a
+`LiveAg` step), **`idleSc_of_or`** (kept or cleared, and non-null after by `BoundInv.idle`: kept).
 -/
 import Fl4ProofsA64.P1.MdbLive
 import Fl4ProofsA64.P1.MdbBufH
@@ -541,10 +545,12 @@ theorem BorK.cnW {Ac : Set U64} {s0 s' : S}
 /-! ## `A64Layout` along cap maps and at boot -/
 
 theorem A64Layout.of_ub {ia ie : Nat} {s s' : S} (h : A64Layout st H OS ia ie s) (hk : L.ksb s' = L.ksb s)
-    (hi : L.idleW s' = L.idleW s) (hc : UBm st OS s s') : A64Layout st H OS ia ie s' where
+    (hi : L.idleW s' = L.idleW s) (hs : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)))
+    (hc : UBm st OS s s') : A64Layout st H OS ia ie s' where
   h0 := h.h0
   ksw := by rw [hk]; exact h.ksw
   idleIn := by rw [hi]; exact h.idleIn
+  idleScIn := by rw [hs]; exact h.idleScIn
   idleOff u hu p b i hcu := by
     obtain ⟨y0, hy0, hb⟩ := hc u hu
     obtain ⟨i0, hc0, -⟩ := hb p b i hcu
@@ -557,12 +563,26 @@ theorem A64Layout.of_ub {ia ie : Nat} {s s' : S} (h : A64Layout st H OS ia ie s)
 
 /-- **Boot**: null `OS` slots, and (gen 93) no `OS` slot over a low state-block word. -/
 theorem A64Layout.empty {ia ie : Nat} {s : S} (h0 : H 0#u64 = none) (hks : (L.ksb s).val + 223488 ≤ 2 ^ 64)
-    (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie) (hn : ∀ x ∈ OS, capA st s x = .Null)
+    (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie)
+    (hsi : ia ≤ (L.mem s (scA (L.idleW s))).val ∧ (L.mem s (scA (L.idleW s))).val < ie)
+    (hn : ∀ x ∈ OS, capA st s x = .Null)
     (hlo : ∀ o : U64, o.val < 224 → ∀ y ∈ OS,
       ¬ (y.val ≤ (core.num.U64.wrapping_add (L.ksb s) o).val ∧ (core.num.U64.wrapping_add (L.ksb s) o).val < y.val + 32)) :
     A64Layout st H OS ia ie s :=
-  ⟨h0, hks, hi, fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc),
+  ⟨h0, hks, hi, hsi, fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc),
     fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc), hlo⟩
+
+/-- (gen 101) **The idle thread's `SC` word across a `LiveAg` step** (the idle thread a heap TCB). -/
+theorem LiveAg.idleSc {s s' : S} (g : LiveAg st H Cs s s') (hi : L.idleW s ∈ H.tcbs) :
+    L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)) := by
+  rw [g.idle]; exact (g.tcb _ hi).1
+
+/-- (gen 101) **The idle thread's `SC` word kept or cleared, and non-null after** (`BoundInv.idle`): kept. -/
+theorem idleSc_of_or {s s' : S} (hi : L.idleW s' = L.idleW s)
+    (k : L.mem s' (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) ∨ L.mem s' (scA (L.idleW s)) = 0#u64)
+    (h0 : L.mem s' (scA (L.idleW s')) ≠ 0#u64) : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)) := by
+  rw [hi] at h0 ⊢
+  exact k.resolve_right h0
 
 /-! ## The CNode decode -/
 
@@ -589,7 +609,7 @@ theorem cnode.decode.cnode_live {Ac : Set U64} {ia ie : Nat} (hO : OSOK H.tcbs H
     (cnode.decode.cnode_ubm hO hW q hT hm a hl c hc hx)) ?_
   rintro ⟨_, _, _⟩ ⟨⟨hk, hw⟩, hu, -⟩
   have g := LiveAg.cnW (Cs := Cs) hB hcur hw
-  exact ⟨LN.ag g hk, VR.ag g hB.2.2.1.2.1 (BorK.cnW hB hcur hcr hw), LY.of_ub g.ksb g.idle hu⟩
+  exact ⟨LN.ag g hk, VR.ag g hB.2.2.1.2.1 (BorK.cnW hB hcur hcr hw), LY.of_ub g.ksb g.idle (g.idleSc q.idleT) hu⟩
 
 end cn
 

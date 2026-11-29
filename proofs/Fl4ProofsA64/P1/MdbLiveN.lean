@@ -682,7 +682,8 @@ theorem fin_ntfn.live (s : S) (a : A) (n b0 : U64) (b1 b2 : Bool)
   have kO : OSKeep st OS s r.2.1 := OSKeep.of_kw7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA
     (fun e he => by rw [Set.mem_singleton_iff.1 he]; exact Or.inr hH) (WritesIn.mono fk fun _ hb => K8.KW.to7 hb)
   refine ⟨⟨Y.dbg.lv hz f fun y j hj => ?_, Y.yld.lv hX.2.2.yt f (fun y j hj => ?_) fun c j hj => ?_⟩,
-    VR.lv hX.2.1 f (fun c j hj => ?_) (fun _ _ hj => hj) kB, Ly.of_ub f.ksb f.idle (UBm.keepO kO), ?_⟩
+    VR.lv hX.2.1 f (fun c j hj => ?_) (fun _ _ hj => hj) kB,
+    Ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT (by simp [FinNtX])) (UBm.keepO kO), ?_⟩
   · simp only [FinNtX] at hj; omega
   · simp only [FinNtX] at hj; omega
   · simp only [FinNtX] at hj; omega
