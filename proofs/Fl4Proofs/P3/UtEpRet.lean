@@ -25,6 +25,8 @@ set without the new objects.
   `JAtZ.addRP`, `JPlaced.retype`,
   `JAtZ.create_noreset`, `JKern.hout`, `JAtZ.ret_utc`), the sets and heap
   (`JAtZ.addSets`), put together by `JAtZ.add_frame`.
+* mmuAD gen 42b22: `JAtZB.utEpBodyJ` also for the EPT tables (types 15..18, `ArchTab`), its post
+  `UtBodyPostB` with the window the body wrote (`RetWin`) and the `JExt` carry for native types only.
 -/
 import Fl4Proofs.P3.UtUtRet
 import Fl4Proofs.P3.UtPmRet
@@ -185,21 +187,37 @@ theorem Endp.IpcBufCapOK.specAdd {σ σ' : Fl4Spec.State Unit} {W : Fl4Spec.ObjR
     obtain ⟨h1, h2, h3, h4, h5⟩ := h t x hx dev p R mt vms md hf hR
     exact ⟨h1, h2, fun k hk => inUserFrame_keep (fun _ _ hp => hA.kold hp) (h3 k hk), h4, h5⟩
 
+/-- **The table types of a retype** (mmuAD gen 42b22): PDPT (7), page table (12), page directory (13) and the
+four EPT table levels (15..18) — the type numbers whose objects are 4 KiB tables made with unmapped caps. -/
+def ArchTab (n : Nat) : Prop := n = 7 ∨ n = 12 ∨ n = 13 ∨ (15 ≤ n ∧ n ≤ 18)
+
+/-- A RAM retype's window cap is no device untyped cap (`newCapOf_ram` for every type number). -/
+theorem capsOf_ram {n : Nat} {us : U64} {A k j : Nat} {p sb fi : U64} :
+    capsOf n us false A k j ≠ .Untyped p sb fi true := by
+  unfold capsOf
+  split_ifs
+  · simp
+  · simp [ejOf]
+  · exact newCapOf_ram
+
+/-- A retype's window cap is no mapped table cap (`mapFree_newCapOf` for every type number). -/
+theorem mapFree_capsOf (n : Nat) (us : U64) (dev : Bool) (A k j : Nat) : MapFree (capsOf n us dev A k j) := by
+  unfold capsOf
+  split_ifs
+  · exact Or.inr fun _ => trivial
+  · exact Or.inr fun _ => trivial
+  · exact mapFree_newCapOf _ _ _ _
+
 set_option maxHeartbeats 16000000 in
-/-- **The body of `JAtZ.utEpJ`: the retype without a reset from a `JAtZ`
-state** (handoff/utj.md Round 13): FL4's `untyped::retype` with `reset = false`
-from the state itself (after the restart; or after the restart and the
-reset, the cap's free index then 0), against the spec's `invoke_untyped`
-without a reset from `σ`: `UtBodyPost`. The arguments `RetCtx` at the state
-(any `reset` flag, the window base from the cap's free index `fiv = fi`),
-`Entered` (no switch pending), and the kept objects' references to a range
-in the cap's free part (`hRU`, `RegionUnrefJ`'s conclusion at the state). -/
-theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z]
+/-- `utEpBodyJ` over `JAtZB` (mmuAD gen 42b21, in place; `JAtZ.utEpBodyJ` is its corollary): the post
+`UtBodyPostB`, `JExt` carried from the entry. Gen 42b22: the table branch over `ArchTab` (7, 12, 13 and the EPT
+tables 15..18: `.other 12` objects of `H`, unmapped caps, no set grown; the window caps `capsOf`). -/
+theorem JAtZB.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z]
     (hni : Entered σ) {pp : U64} {rs : Nat} {idx : List Bool}
     (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi false))
     {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool} {fiv : U64}
-    (hnt : nt.val = 2 ∨ nt.val = 3 ∨ nt.val = 6 ∨ (nt.val = 7 ∨ nt.val = 12 ∨ nt.val = 13 ∨ nt.val = 9 ∨ nt.val = 10 ∨ nt.val = 11))
+    (hnt : nt.val = 2 ∨ nt.val = 3 ∨ nt.val = 6 ∨ (ArchTab nt.val ∨ nt.val = 9 ∨ nt.val = 10 ∨ nt.val = 11))
     (hc0 : Z.c = 0#u64)
     (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi false nt us dest off win t r reset fiv) (hfiv : fiv = fi)
     (hBO : BufObjHyp Z.B σ) (hAF : ArchFitHyp H σ)
@@ -208,9 +226,12 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     (hZ0 : UtFreeZ σ (p.val + fi.val) (p.val + 2 ^ sb.val)) (hKN : UtNodesAt (L.ksb s) p sb) :
     untyped.retype st arI s ar (cslotAddr (pp.bv, idx)) false
         ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win false ⦃ res =>
-      UtBodyPost (L := L) arI AR σ (.retype (pp.bv, idx) false p.bv
+      UtBodyPostB (L := L) arI AR Z.th Z.G H s σ nt.val (fun _ _ _ _ _ => True) (fun _ _ => Sched.SlotWd Z.th) (DefObj σ) (.retype (pp.bv, idx) false p.bv
         (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val) false)
         res ⦄ := by
+  replace hnt : nt.val = 2 ∨ nt.val = 3 ∨ nt.val = 6 ∨ nt.val = 7 ∨ nt.val = 12 ∨ nt.val = 13 ∨ nt.val = 9 ∨
+      nt.val = 10 ∨ nt.val = 11 ∨ nt.val = 15 ∨ nt.val = 16 ∨ nt.val = 17 ∨ nt.val = 18 := by
+    unfold ArchTab at hnt; omega
   have hBF : BufFreeHyp Z.B (L.mem s) Z.G := bufFree_of_obj J.sfree hBO
   have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
   have hU := J.utc _ p sb fi false hAs hcap rfl
@@ -220,31 +241,32 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
   have hty := hctx.ty
   have ht : t = .endpointObject ∨ t = .notificationObject ∨ t = .replyObject ∨ t = .archObject .pdptObj ∨
       t = .archObject .pageTableObj ∨ t = .archObject .pageDirectoryObj ∨ t = .archObject .hugePageObj ∨
-      t = .archObject .smallPageObj ∨ t = .archObject .largePageObj := by
-    rcases hnt with h | h | h | h | h | h | h | h | h <;> rw [h] at hty <;> simp [objTypeOf, Fl4Spec.archDataToObjType] at hty <;>
+      t = .archObject .smallPageObj ∨ t = .archObject .largePageObj ∨ t = .archObject .eptPml4Obj ∨
+      t = .archObject .eptPdptObj ∨ t = .archObject .eptPdObj ∨ t = .archObject .eptPtObj := by
+    rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> rw [h] at hty <;> simp [objTypeOf, Fl4Spec.archDataToObjType] at hty <;>
       simp [hty]
   have htX : ∀ d x, Fl4Spec.defaultObject t false us.val d = .tcb x → x.tcbIpcframe = .nullCap := by
     intro d x e
-    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at e
-  have htU : t ≠ .untyped := by rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-  have htP : t ≠ .archObject .pml4Obj := by rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-  have htT : t ≠ .tcbObject := by rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at e
+  have htU : t ≠ .untyped := by rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+  have htP : t ≠ .archObject .pml4Obj := by rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+  have htT : t ≠ .tcbObject := by rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   have hb : Fl4Spec.fl4ObjBitsApi t us.val = zOf nt.val us.val := (objTypeOf_fl4 hty us.val).2.1
   subst hfiv
   -- no restart here: the state the body starts at
   have hksz : KSz σ σ := fun o ko h => ⟨ko, h, rfl⟩
   -- the window, against the source cap
   have hsb : sb.val < 64 := capAt_untyped_inv hcap
-  obtain ⟨hA1, hA2, hA3, -⟩ := retype_region p fiv sb.val (zOf nt.val us.val) win.val hsb (by rcases hnt with h | h | h | h | h | h | h | h | h <;>
+  obtain ⟨hA1, hA2, hA3, -⟩ := retype_region p fiv sb.val (zOf nt.val us.val) win.val hsb (by rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;>
     simp [zOf, h]) hU.pal hU.pfit hU.fiLe hctx.window.1 hctx.memory
   refine WP.spec_mono (retype_body (L := L) arI ar Z.th s σ Z.G hSR hV hP hM hC hI J.ut J.kern.orig hpp hidx hcap
     hU.pal hU.pfit hU.fiLe (hU.high hnd) hU.free (hU.zero hnd) Fl4Spec.fl4ObjBitsApi nt us dest off win t r hty
-    (by omega) hctx.size.1 hctx.size.2.1 (fun h => by omega) (fun h => by omega) hctx.cnode.1 hctx.cnode.2.1
+    (by rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [h]) hctx.size.1 hctx.size.2.1 (fun h => by omega) (fun h => by omega) hctx.cnode.1 hctx.cnode.2.1
     hctx.window.2.2 hctx.window.1 hctx.memory hctx.empty hb) (fun res hRP => ?_)
   have hRPN := RetPostB.toNB hRP
   obtain ⟨hok, har, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt, hFin, hks, Aw, k, w, dslot, cj,
     hE, hbr, hRFu⟩ := hRP
-  rcases hbr with ⟨e, -⟩ | ⟨-, ⟨eA, ek, ew, hAk⟩, sR, thR, lo, hi, hor, -, -, -, -, ⟨n0, hn0, hThX, uu, -, hcj⟩, -,
+  rcases hbr with ⟨e, -⟩ | ⟨-, ⟨eA, ek, ew, hAk⟩, sR, thR, lo, hi, hor, -, -, -, -, ⟨n0, hn0, hThX, uu, huu, hcj⟩, hdsC,
     hW, hWZ, -⟩
   · rw [hok] at e; cases e
   have hsR : sR = s ∧ thR = Z.th := by
@@ -254,17 +276,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
   obtain ⟨e2, e3⟩ := hsR
   subst sR
   subst thR
-  have hn0v : n0 = nt.val := by
-    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · rw [objTypeOf_ep hn0, objTypeOf_ep hty]
-    · rw [objTypeOf_ntfn hn0, objTypeOf_ntfn hty]
-    · rw [objTypeOf_reply hn0, objTypeOf_reply hty]
-    · rw [objTypeOf_pdpt hn0, objTypeOf_pdpt hty]
-    · rw [objTypeOf_pt hn0, objTypeOf_pt hty]
-    · rw [objTypeOf_pd hn0, objTypeOf_pd hty]
-    · rw [objTypeOf_huge hn0, objTypeOf_huge hty]
-    · rw [objTypeOf_small hn0, objTypeOf_small hty]
-    · rw [objTypeOf_large hn0, objTypeOf_large hty]
+  have hn0v : n0 = nt.val := objTypeOf_inj hn0 hty
   subst hn0v
   have hk0 : thKindN nt.val us.val = none := by
     unfold thKindN; rw [if_neg (by omega), if_neg (by omega)]
@@ -314,11 +326,11 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
   have ho : ∀ q, q ∈ regionPtrs (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
       (windowSlots dest r off.val win.val).length (2 ^ Fl4Spec.fl4ObjBitsApi t us.val) →
       ∀ x n, Fl4Spec.defaultObject t false us.val σ.curDomain ≠ .schedContext x n := by
-    intro q _ x n; rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject]
+    intro q _ x n; rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject]
   have hcjne : ∀ j, j < w → ∀ p b a, cj j ≠ .Pml4 p b a := by
     intro j _ p b a
     rw [hcj]
-    rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [cjOf, newCapOf, h]
+    rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [capsOf, ejOf, cjOf, newCapOf, h]
   have hTS : ∀ t0, Z.th t0 = some .tcb → ∀ p0 asid, capAt (L.mem res.2.1) (slotOf t0 1) = ok (.Pml4 p0 true asid) →
       capAt (L.mem s) (slotOf t0 1) = ok (.Pml4 p0 true asid) := by
     intro t0 ht0 p0 asid hc
@@ -362,7 +374,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     rcases hkc q.bv with e | ⟨r0, cs, cs', e1, -⟩
     · exact e.trans hB
     · have e2 := hB.symm.trans e1
-      rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at e2
+      rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at e2
   have hsc : ∀ (q : U64) y n, σ'.kheap q.bv = some (.schedContext y n) →
       ∃ ko, σ.kheap q.bv = some ko ∧ Fl4Spec.objBits ko = n + Fl4Spec.minSchedContextBits := by
     intro q y n hq
@@ -373,7 +385,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     by_cases hWq : q.bv ∈ regionPtrs (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
         (windowSlots dest r off.val win.val).length (2 ^ Fl4Spec.fl4ObjBitsApi t us.val)
     · rw [(hA.new _ hWq).2] at hBk
-      rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at hBk
+      rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at hBk
     · rw [hA.old _ hWq] at hBk
       obtain ⟨ko, hko, hty⟩ := hksz _ _ hBk
       exact ⟨ko, hko, objBits_of_aType_sc hty⟩
@@ -404,7 +416,8 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
       Rn ⊆ winSet Aw (2 ^ zOf nt.val us.val) win.val ∧
       (∀ e ∈ En, nt.val = 2) ∧ (∀ n ∈ Nn, nt.val = 3) ∧ (∀ r ∈ Rn, nt.val = 6) ∧
       ∀ q ∈ winSet Aw (2 ^ zOf nt.val us.val) win.val, q ∈ En ∨ q ∈ Nn ∨ q ∈ Rn ∨
-        (nt.val = 7 ∨ nt.val = 12 ∨ nt.val = 13 ∨ nt.val = 9 ∨ nt.val = 10 ∨ nt.val = 11) := by
+        (nt.val = 7 ∨ nt.val = 12 ∨ nt.val = 13 ∨ nt.val = 9 ∨ nt.val = 10 ∨ nt.val = 11 ∨ nt.val = 15 ∨ nt.val = 16 ∨
+          nt.val = 17 ∨ nt.val = 18) := by
     rcases hnt with h2 | h3 | h6 | ha
     · -- endpoints
       have htE : t = .endpointObject := by
@@ -518,7 +531,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     J.idleW_keep hX'.fin.1.1.1 (hC2.idle.trans hidB) (hC2.isc.trans hiscB)
   -- P1's creation: the heap after, `BlkOK`, `JCovD`
   have hcjU : ∀ j, j < win.val → isUt (cj j) = false := by
-    intro j _; rw [hcj]; rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [cjOf, newCapOf, h, isUt]
+    intro j _; rw [hcj]; rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [capsOf, ejOf, cjOf, newCapOf, h, isUt]
   obtain ⟨H', Ac', hblk', hout, hjc'⟩ := J.create_noresetB hni hpp hidx hcap hE
     (hRU _ _ hA1 hA3) (fun _ => hcjU) ⟨by omega, fun h => absurd h (by omega)⟩
     (k := 2 ^ zOf nt.val us.val) rfl hAk htT hW (fun _ => hWZ ⟨rfl, htP⟩) hidl
@@ -544,12 +557,12 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
       · rw [e2] at hk; cases hk
     rcases hA.kback hk' with h1 | ⟨-, h2⟩
     · rw [h0] at h1; cases h1
-    · rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at h2
+    · rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject] at h2
   have hn1 : nt.val ≠ 1 := by omega
   obtain ⟨th2, σ2, A2, k2', w2, lo2, hi2, eA2, ek2, ew2, -, -, hor2, hhas2, hthx2, hJP2⟩ :=
-    Sched.JPlaced.retypeG (L := L) hJp J.jcov J.ut hI hM hksz hRPN hok nt.val hty (by omega)
+    Sched.JPlaced.retypeG (L := L) hJp J.jcov J.ut hI hM hksz hRPN hok nt.val hty (by rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [h])
       (fun kd h => by rw [newKind_bits h, hb]) (fun kd h => by rw [newKind_bits h]; have := hctx.size.2.1; omega)
-      (fun z h => by rcases hnt with h' | h' | h' | h' | h' | h' | h' | h' | h' <;> simp [newKind, h'] at h) (fun h => absurd h hn1) (fun h => absurd h hn1)
+      (fun z h => by rcases hnt with h' | h' | h' | h' | h' | h' | h' | h' | h' | h' | h' | h' | h' <;> simp [newKind, h'] at h) (fun h => absurd h hn1) (fun h => absurd h hn1)
       J.kern.ksbAl J.kern.nodeFit (fun ct h => by rw [hc2] at h; cases eq_of_ok_eq h; exact J.kern.curT) J.intL
       J.sfree hgc (capV_of_capAt hcap) rfl hg1
       (fun _ => by rw [← eA]; exact hA1) (fun h => rfl) hidl.2
@@ -678,7 +691,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
   have hIN : IdleNew (fun q => q ∈ regionPtrs (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
       (windowSlots dest r off.val win.val).length (2 ^ Fl4Spec.fl4ObjBitsApi t us.val))
       (fun _ => Fl4Spec.defaultObject t false us.val σ.curDomain) := fun q _ => by
-    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject]
+    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [Fl4Spec.defaultObject]
   have hWnN : ∀ n ∈ Nn, n.bv ∈ regionPtrs (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
       (windowSlots dest r off.val win.val).length (2 ^ Fl4Spec.fl4ObjBitsApi t us.val) := fun n hn => hreg n (hNs hn)
   obtain ⟨hCR1, -, hRF1, hRR1, hY1, hMc1, hBw1, hNSC1, hInv1, hCur1, hOwn1, hOff1, hAct1, hBsa1, hIs1, hCRun1⟩ :=
@@ -761,7 +774,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     · have h3 := hNt q h; simp [newKind, h3] at hK; exact Or.inr (Or.inl ⟨hK.symm, h⟩)
     · have h6 := hRt q h; simp [newKind, h6] at hK; exact Or.inr (Or.inr (Or.inl ⟨hK.symm, h⟩))
     · refine Or.inr (Or.inr (Or.inr ?_))
-      rcases ha with h | h | h | h | h | h <;> simp [newKind, h] at hK <;> exact ⟨_, hK.symm⟩
+      rcases ha with h | h | h | h | h | h | h | h | h | h <;> simp [newKind, h] at hK <;> exact ⟨_, hK.symm⟩
   have hrev : ∀ o, o ∈ regionPtrs (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
       (windowSlots dest r off.val win.val).length (2 ^ Fl4Spec.fl4ObjBitsApi t us.val) →
       ∃ q ∈ winSet Aw (2 ^ zOf nt.val us.val) win.val, q.bv = o := by
@@ -810,9 +823,9 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
           exact Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hqR, hqo, by rw [h2, htR]; rfl⟩)))
         · refine Or.inr (Or.inr (Or.inr (Or.inr ⟨q, hq, hqo, ?_, ?_⟩)))
           · rw [h2]
-            rcases ha with h | h | h | h | h | h <;> have e := hty <;> rw [h] at e <;>
+            rcases ha with h | h | h | h | h | h | h | h | h | h <;> have e := hty <;> rw [h] at e <;>
               simp [objTypeOf, Fl4Spec.archDataToObjType] at e <;> subst e <;> exact ⟨_, rfl⟩
-          · rcases ha with h | h | h | h | h | h <;> simp [newKind, h]
+          · rcases ha with h | h | h | h | h | h | h | h | h | h <;> simp [newKind, h]
     rcases hkc o with e | ⟨r0, cs, cs', e1, e2⟩
     · rcases hback1 ko (e.symm.trans hk) with h1 | h1 | h1 | h1 | h1
       · exact Or.inl h1
@@ -836,10 +849,10 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
       (fun q m hq hK ao hao => newKind_default_le hty hK (Option.some.inj ((hspec q hq).symm.trans hao)))
   -- the CSpace fields (`JCs`)
   have hcjZ : ∀ j, j < win.val → ∀ p1 zt n1, cj j ≠ .Zombie p1 zt n1 := by
-    intro j _ p1 zt n1; rw [hcj]; rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [cjOf, newCapOf, h]
+    intro j _ p1 zt n1; rw [hcj]; rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [capsOf, ejOf, cjOf, newCapOf, h]
   have hob : ∀ cd, Fl4Spec.objBits (Fl4Spec.defaultObject t false us.val cd) ≤ Fl4Spec.fl4ObjBitsApi t us.val := by
     intro cd
-    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · rw [hb, objTypeOf_ep hty]; simp [Fl4Spec.defaultObject, Fl4Spec.objBits, zOf, Fl4Spec.endpointBits]
     · rw [hb, objTypeOf_ntfn hty]; simp [Fl4Spec.defaultObject, Fl4Spec.objBits, zOf, Fl4Spec.ntfnBits]
     · rw [hb, objTypeOf_reply hty]; simp [Fl4Spec.defaultObject, Fl4Spec.objBits, zOf, Fl4Spec.replyBits]
@@ -931,7 +944,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
             (nt.val = 13 ∧ cj j = .PageDirectory b false 0#u64 0#u64) ∨
             (nt.val = 12 ∧ cj j = .PageTable b false 0#u64 0#u64) := by
           rw [hcj] at hT ⊢
-          rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [cjOf, newCapOf, h, Vs.SetFree] at hT ⊢
+          rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [capsOf, ejOf, cjOf, newCapOf, h, Vs.SetFree] at hT ⊢
         rcases hpt with ⟨hn, e⟩ | ⟨hn, e⟩ | ⟨hn, e⟩ <;> rw [e] at h1 hqW ⊢
         · have hb : ptrF (.Pdpt b false 0#u64 0#u64) = b := ok_inj (ptr_eq _).symm
           rw [hb] at hqW
@@ -951,7 +964,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     exact e.trans hA.ms
   have hK8 : 2 ^ zOf nt.val us.val = 16 ∨ 2 ^ zOf nt.val us.val = 64 ∨ 2 ^ zOf nt.val us.val = 32 ∨
       2 ^ zOf nt.val us.val = 4096 ∨ 2 ^ zOf nt.val us.val = 1073741824 ∨ 2 ^ zOf nt.val us.val = 2097152 := by
-    rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [zOf, h]
+    rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [zOf, h]
   obtain ⟨Wn, hWn⟩ : ∃ Wn : U64 → Prop, ∀ a, Wn a ↔ (nt.val = 9 ∨ nt.val = 10 ∨ nt.val = 11) ∧ Aw ≤ a.val ∧
       a.val + 8 ≤ Aw + win.val * 2 ^ zOf nt.val us.val ∧ a.val % 8 = 0 := ⟨_, fun _ => Iff.rfl⟩
   obtain ⟨B', hB'⟩ : ∃ B' : Set (U64 × Fl4Spec.Word), ∀ wp, wp ∈ B' ↔
@@ -1122,7 +1135,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     · obtain ⟨vms, sz, hdo, hpb, hfb, hnc⟩ := frame_new hty hfrm us.val
       obtain ⟨q, hqd⟩ : ∃ q : U64, q = ⟨BitVec.ofNat 64 (Aw + j * 2 ^ zOf nt.val us.val)⟩ := ⟨_, rfl⟩
       have hcjj : cj j = .Frame q sz 3#u64 false false false 0#u64 0#u64 := by
-        rw [hcj, hqd]; exact hnc _ _
+        rw [hcj, capsOf_native (Or.inl (by rcases hfrm with h | h | h <;> simp [h])), hqd]; exact hnc _ _
       have hpf : ptrF (.Frame q sz 3#u64 false false false 0#u64 0#u64) = q := ok_inj (ptr_eq _).symm
       have hqv : q.val = Aw + j * 2 ^ zOf nt.val us.val := by
         have := hE.cbase j hj
@@ -1138,8 +1151,8 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
       have := hU.pfit
       exact ufr_new hk (by rw [hpb]; exact hb.2.2) h1 (by rw [hpb]; exact h2) (by omega)
     · rw [hcj]
-      rcases hnt with h | h | h | h | h | h | h | h | h
-      all_goals first | omega | simp [cjOf, newCapOf, h, Vs.FrIn]
+      rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h
+      all_goals first | omega | simp [capsOf, ejOf, cjOf, newCapOf, h, Vs.FrIn]
   have hbf : JBuf (L := L) { Z with
       G := G', E := Z.E ∪ En, N := Z.N ∪ Nn, R := Z.R ∪ Rn,
       L3 := Z.L3 ∪ {q | q ∈ winSet Aw (2 ^ zOf nt.val us.val) win.val ∧ nt.val = 7},
@@ -1174,7 +1187,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     obtain ⟨j, hj, hjl, hjh⟩ := win_idx (Nat.two_pow_pos (zOf nt.val us.val)) g1 (show a.val < Aw + win.val * 2 ^ zOf nt.val us.val by omega)
     obtain ⟨q, hqd⟩ : ∃ q : U64, q = ⟨BitVec.ofNat 64 (Aw + j * 2 ^ zOf nt.val us.val)⟩ := ⟨_, rfl⟩
     have hcjj : cj j = .Frame q sz 3#u64 false false false 0#u64 0#u64 := by
-      rw [hcj, hqd]; exact hnc _ _
+      rw [hcj, capsOf_native (Or.inl (by rcases hfrm with h | h | h <;> simp [h])), hqd]; exact hnc _ _
     have hpf : ptrF (.Frame q sz 3#u64 false false false 0#u64 0#u64) = q := ok_inj (ptr_eq _).symm
     have hqv : q.val = Aw + j * 2 ^ zOf nt.val us.val := by
       have := hE.cbase j hj
@@ -1209,12 +1222,12 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     ⟨hJR.call, hJR.rfree, hJR.rrecv, hJR.yld, hJR.mcp, hJR.buf, hJR.rp, hJR.apart, hJR.jpl, hJR.jcov, hJR.kern,
       hJR.utc, hJR.nsc, hJR.inv, hJR.cur, hJR.own, hJR.off, hJR.act, hJR.bsa, hJR.isorted, hJR.curRun, hJR.blk⟩
     hKsB J.thT hIpB hnk' hcov' hobj' hzH' hset' hscC' hvc hbf
-    ⟨J.ext.nat.retype hE hM hXZ.rel.2.1.2.2.1 (fun j _ => by rw [hcj]; exact Vs.nativeCap_newCapOf _ _ _ _), J.ext.vkeep (J.vkeep_slot hwI)⟩ hLvN hzDN (hcy0.withP (devRetypeR J.carry.devApart J.carry.devSep hE hCs.ut
-      (fun _ _ _ _ h => by rw [capV_of_capAt hcap] at h; cases h; rfl) (fun j _ _ _ _ => by rw [hcj]; exact newCapOf_ram)
+    hLvN hzDN (hcy0.withP (devRetypeR J.carry.devApart J.carry.devSep hE hCs.ut
+      (fun _ _ _ _ h => by rw [capV_of_capAt hcap] at h; cases h; rfl) (fun j _ _ _ _ => by rw [hcj]; exact capsOf_ram)
       hwI.1 (idleH_of hXB hobj' hzH'.1 ⟨_, _, hJPa⟩ hInv1 hAct1) (hH_of_hout hout fun kd h => by rw [newKind_bits h]))
-      (J.carry.vsTyp.stepN hvc (retype_hold hE hM hXZ.rel.2.1.2.2.1 fun j _ => by rw [hcj]; exact mapFree_newCapOf _ _ _ _)
+      (J.carry.vsTyp.stepN hvc (retype_hold hE hM hXZ.rel.2.1.2.2.1 fun j _ => by rw [hcj]; exact mapFree_capsOf _ _ _ _ _ _)
         (tabSet_mono (fun _ h => by first | exact h | exact Or.inl h) (fun _ h => by first | exact h | exact Or.inl h) (fun _ h => by first | exact h | exact Or.inl h)) hBN' rfl hwI.1 (fun q ao h => (IpcFrKeep.of_keepC hkc).arch _ _ (hA.kold h)))
-      (devTabRetypeR J.carry.devTab J.carry.devSep hE (fun _ _ _ _ h => by rw [capV_of_capAt hcap] at h; cases h; rfl) (fun j _ _ _ _ => by rw [hcj]; exact newCapOf_ram) hTN)
+      (devTabRetypeR J.carry.devTab J.carry.devSep hE (fun _ _ _ _ h => by rw [capV_of_capAt hcap] at h; cases h; rfl) (fun j _ _ _ _ => by rw [hcj]; exact capsOf_ram) hTN)
       (fun hvx => by
         rw [hksR]
         refine Vs.VsNamed.retypeGrow (J.carry.vsNamed hvx) J.vsc J.xtop.fin.2.1 J.xtop.fin.2.2.1 J.xtop.fin.2.2.2.1
@@ -1229,7 +1242,7 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
             (nt.val = 13 ∧ cj j = .PageDirectory b false 0#u64 0#u64) ∨
             (nt.val = 12 ∧ cj j = .PageTable b false 0#u64 0#u64) := by
           rw [hcj] at hT ⊢
-          rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [cjOf, newCapOf, h, Vs.SetFree] at hT ⊢
+          rcases hnt with h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp [capsOf, ejOf, cjOf, newCapOf, h, Vs.SetFree] at hT ⊢
         rcases hpt with ⟨hn, e⟩ | ⟨hn, e⟩ | ⟨hn, e⟩ <;> rw [e] at hkq hqW ⊢ <;>
           simp only [Vs.VKey, Option.some.injEq, Prod.mk.injEq] at hkq <;> obtain ⟨hk1, hk2⟩ := hkq <;>
           subst hk1 <;> subst hk2 <;> refine ⟨rfl, fun i hi => ?_⟩
@@ -1242,11 +1255,54 @@ theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
         · have hb : ptrF (.PageTable b false 0#u64 0#u64) = b := ok_inj (ptr_eq _).symm
           rw [hb] at hqW
           rw [hzT b (.inr (.inr ⟨hqW, hn⟩)) i (by simpa using hi)]; exact Vs.not_eP_zero))
-  refine ⟨σ', hrun, hok, ⟨Z.th, G', ?_⟩, ?_⟩
+  have htV : t ≠ .archObject .vcpuObj := by
+    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+  refine ⟨σ', (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun, hok, ⟨Z.th, G', ?_⟩, ?_⟩
   · obtain ⟨hPl, hCR, hFI, hD, hMO, -, -⟩ := hXZ.rel
     exact ⟨hPl, hCR, hFI, hD, hMO⟩
   · rw [har]
-    exact ⟨_, H', Cs, Ac', Lst, _, JZ, inferInstance⟩
+    refine ⟨_, H', Cs, Ac', Lst, _, JZ, inferInstance, trivial, fun hn13 hx =>
+      ⟨hx.nat.retype hE hM hXZ.rel.2.1.2.2.1 (fun j _ => by
+        rw [hcj, capsOf_native (Or.inl (Nat.lt_succ_of_le hn13))]; exact Vs.nativeCap_newCapOf _ _ _ _),
+        hx.vkeep (J.vkeep_slot hwI)⟩, fun _ _ _ _ _ _ _ _ he => ?_⟩
+    cases he
+    exact RetWin.intro (dslot := dslot) (cj := cj) (σB := σB) rfl (by rw [← eA]; exact hAk) ⟨uu, huu, by rw [hcj, eA]⟩ (by rw [hlen]; exact hdsC) hw
+      (by rw [hlen, ← eA]; exact hThX) hSt (by rw [hlen, ← eA]; exact hE) hM hM' (by rw [hlen, ← eA]; exact hout)
+      (hA.congrW (fun q => by simp only [hb]; exact ⟨fun h => ⟨h, htU⟩, fun h => h.1⟩) fun _ _ => rfl) hcnk hkc hty
+      (RetNew.ofNone (by rw [hlen, ← eA]; exact hThX) hk0 (fun _ _ => by
+        rw [hlen, ← eA]; exact fun a ha g1 g2 => (hWZ' a ha g1 g2).resolve_right fun h => hTn h.1))
+      (capV_of_capAt hcap) (by rw [← eA]; exact hA1) (by rw [hlen, ← eA]; exact hA3)
+      (fun _ a ha g1 g2 => hU.zero hnd a ha (by rw [← eA] at g1; omega) (by rw [hlen, ← eA] at g2; omega))
+
+/-- **The body of `JAtZ.utEpJ`: the retype without a reset from a `JAtZ`
+state** (handoff/utj.md Round 13): FL4's `untyped::retype` with `reset = false`
+from the state itself (after the restart; or after the restart and the
+reset, the cap's free index then 0), against the spec's `invoke_untyped`
+without a reset from `σ`: `UtBodyPost`. The arguments `RetCtx` at the state
+(any `reset` flag, the window base from the cap's free index `fiv = fi`),
+`Entered` (no switch pending), and the kept objects' references to a range
+in the cap's free part (`hRU`, `RegionUnrefJ`'s conclusion at the state). -/
+theorem JAtZ.utEpBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z]
+    (hni : Entered σ) {pp : U64} {rs : Nat} {idx : List Bool}
+    (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64}
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi false))
+    {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool} {fiv : U64}
+    (hnt : nt.val = 2 ∨ nt.val = 3 ∨ nt.val = 6 ∨ (nt.val = 7 ∨ nt.val = 12 ∨ nt.val = 13 ∨ nt.val = 9 ∨ nt.val = 10 ∨ nt.val = 11))
+    (hc0 : Z.c = 0#u64)
+    (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi false nt us dest off win t r reset fiv) (hfiv : fiv = fi)
+    (hBO : BufObjHyp Z.B σ) (hAF : ArchFitHyp H σ)
+    (hRU : ∀ lo hi : Nat, p.val + fi.val ≤ lo → hi ≤ p.val + 2 ^ sb.val →
+      KeptRefsP3 (L := L) H (RegionD H lo hi) s ∧ DbgTimerKept (L := L) H (RegionD H lo hi) Cs s)
+    (hZ0 : UtFreeZ σ (p.val + fi.val) (p.val + 2 ^ sb.val)) (hKN : UtNodesAt (L.ksb s) p sb) :
+    untyped.retype st arI s ar (cslotAddr (pp.bv, idx)) false
+        ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win false ⦃ res =>
+      UtBodyPost (L := L) arI AR σ (.retype (pp.bv, idx) false p.bv
+        (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val) false)
+        res ⦄ :=
+  WP.spec_mono (JAtZB.utEpBodyJ J.toB hni hpp hidx hcap (by unfold ArchTab; omega) hc0 hctx hfiv hBO hAF hRU hZ0 hKN) fun _ h => h.toPost (by rcases hnt with h | h | h | h | h | h | h | h | h <;> simp [h])
+    (fun _ _ _ _ _ _ _ _ he => by
+      cases he; intro e; rw [e] at hctx; have := hctx.ty
+      rcases hnt with h | h | h | h | h | h | h | h | h <;> rw [h] at this <;> simp [objTypeOf, Fl4Spec.archDataToObjType] at this) J.ext
 
 set_option maxHeartbeats 4000000 in
 /-- **The no-reset retype of endpoints, notifications, replies, VSpace
