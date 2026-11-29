@@ -362,6 +362,255 @@ MODULES.update({
     },
 })
 
+# Line p2a64t (AArch64 local timer): the timer-interrupt local path, quiet and round-robin cases (x86_64
+# `FootTimerIrq*`, `ProgGenTmLP`, `TmOnce`; the fire case stays the premises `hF` / `hFm`, as on x86_64). AArch64
+# deltas: `irqn::MAX` = 5375 (x86_64 127) and `ks::NODES` = 223488 (x86_64 13568); `sched_quiet`'s
+# `smp.none_pending` also reads `IPI_PENDING_HI`; `vcpu.check.guard_nvm` is P2-A64's (`P2/AccessVcpu.lean`);
+# the four x86_64 P1 helpers are `P2/FootTimerIrqPre.lean`.
+_IRQ_NUM = [('127', '5375'), ('13568', '223488')]
+# `NEXT_IP` is `ELR_EL1` = register 32, TCB offset 512 (x86_64 368)
+_IRQ_NX = [('368', '512')]
+_IRQ_NXS = ('layout.reg.NEXT_IP]', 'layout.reg.NEXT_IP, layout.reg.ELR_EL1]')
+_IRQ_SQ = ('      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n  have gtdue',
+           '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+           '      ' + _IPI_HI_R + '  -- a64\n  have gtdue')
+MODULES.update({
+    'FootTimerIrqW': {'imports': {'Fl4Proofs.P1.LocalTimer': 'Fl4ProofsA64.P2.FootTimerIrqPre'}},
+    'FootTimerIrqRe': {},
+    'FootTimerIrqG': {},
+    'FootTimerIrqF': {},
+    'FootTimerIrqH': {},
+    'FootTimerIrqQ': {},
+    'FootTimerIrqQF': {'subs': _IRQ_NUM + _IRQ_NX, 'text': [_IRQ_NXS]},
+    'FootTimerIrqAcc': {
+        'subs': _IRQ_NUM + _IRQ_NX,
+        'drop': ['vcpu.check.guard_nvm'],
+        'text': [
+            _IRQ_SQ, _IRQ_NXS,
+            ('open Fl4Proofs.P2.PathObl (guard ScAcc rhA tmA RdHead NodeSt)',
+             'open Fl4Proofs.P2.PathObl (guard ScAcc rhA tmA RdHead NodeSt vcpu.check.guard_nvm)'),
+        ],
+    },
+})
+
+# The round-robin case's walk (verbatim apart from `set_vm_root`'s read set, AArch64 `VmRootR`, in `Ch`, and the
+# node offsets: `IPI_PENDING_HI` at 128 moves `L1_BITMAP` to 136, `L2_BITMAP` to 144 (x86_64 136) and
+# `READY_QUEUES` to 176 (x86_64 168)).
+_IRQ_L2 = [('136', '144')]
+MODULES.update({
+    'FootTimerIrqRR': {},
+    'FootTimerIrqApp': {'subs': _IRQ_L2},
+    'FootTimerIrqCh': {
+        'subs': _IRQ_L2,
+        'imports': {'Fl4Proofs.P2.AccessVm': 'Fl4ProofsA64.P2.AccessVmRoot'},
+        'text': [('(hRV : PathObl.RdVm (L := L) R s t)', '(hRV : PathObl.VmRootR (L := L) R s t)  -- a64: RdVm')],
+    },
+    # P1's `append.foot` (AArch64): the queue / bitmap node words from 136 up, the extra word at 128
+    'FootTimerIrqRT': {'subs': _IRQ_L2, 'text': [
+        ('  · have h1 : 128 ≤ o.val := ho1\n', '  · have h1 : 136 ≤ o.val := ho1  -- a64: 128->136\n'),
+        ('  · have h1 : o.val = 120 := ho1\n', '  · have h1 : o.val = 120 ∨ o.val = 128 := ho1  -- a64: IPI_PENDING_HI\n')]},
+    'FootTimerIrqRM': {},
+    'FootTimerIrqRW': {},
+    'FootTimerIrqRF': {},
+    'FootTimerIrqRC': {},
+    'FootTimerIrqRS': {'text': [
+        ('(Nat.le_of_eq (Eq.symm ho))))), h1, h2,\n',
+         '(by rcases ho with h | h <;> omega)))), h1, h2,  -- a64: 120 or 128\n')]},
+    'FootTimerIrqRB': {},
+    'FootTimerIrqRD': {'text': [
+        ('      exact nB _ (by rw [l1Off_val]) (by rw [l1Off_val]; omega) (by rw [l1Off_val])\n',
+         '      exact nB _ (by rw [l1Off_val]; omega) (by rw [l1Off_val]; omega) (by rw [l1Off_val])  -- a64: L1 at 136\n')]},
+    'FootTimerIrqRSt': {'subs': _IRQ_NUM},
+})
+
+# The round-robin case on the guarded store. AArch64's `set_vm_root` reads more than x86_64's `RdVm`
+# (`VmRootR`): the bound-VCPU word, the `HIGH_VSPACE` slot, `STATE`, `RUN_VCPU`. `irq_accG_rr*` take two more
+# premises: `hHv` (`R` holds the `HIGH_VSPACE` slot's two words, from `IrqLay.hv` [J]) and `hRv` (the current
+# thread's `RUN_VCPU` is 0, `IrqLay.rv` [J]); `hRV3` is `irq_vmRootR` (`P2/FootTimerIrqVr.lean`).
+_IRQ_HV = ('    (hAs : AsidOff (L := L) Ω Sg s)\n',
+           '    (hAs : AsidOff (L := L) Ω Sg s)\n'
+           '    (hHv : IrqOk st s → R (hvA (L.curW s)) ∧ R (core.num.U64.wrapping_add (hvA (L.curW s)) 8#u64))  -- a64\n'
+           '    (hRv : L.mem s (runVcpuA (L.curW s)) = 0#u64)  -- a64\n')
+_IRQ_TAB = ('PathObl.RdTab (L := L) R s)', 'PathObl.TabRd (L := L) R s)')
+MODULES.update({
+    'FootTimerIrqRG': {
+        'imports': {'Fl4Proofs.P2.FootTimerIrqRSt': 'Fl4ProofsA64.P2.FootTimerIrqVr'},
+        'subs': _IRQ_NUM + _IRQ_NX + _IRQ_L2,
+        'text': [
+            _IRQ_SQ, _IRQ_NXS, _IRQ_TAB, _IRQ_HV,
+            ('hKr hTab hAs ', 'hKr hTab hAs hHv hRv '),
+            ('open Fl4Proofs.P2.PathObl (guard ScAcc rhA tmA RdHead NodeSt)',
+             'open Fl4Proofs.P2.PathObl (guard ScAcc rhA tmA RdHead NodeSt AsidOff vcpu.check.guard_nvm)  -- a64: P2/VmPre.lean, P2/AccessVcpu.lean'),
+            ('  have hRV3 : PathObl.RdVm (L := L) R s3 (L.curW s) := by\n'
+             '    refine ⟨vtR.1, vtR.2, ?_, ?_⟩\n'
+             '    · show R (core.num.U64.wrapping_add (L.ksb s3) _)\n'
+             '      rw [k3]\n'
+             '      exact hKr\'\n'
+             '    · refine fun hi\' hhi => ?_\n'
+             '      have aT := hAs hi\' hhi\n'
+             '      rw [k3, kS s3 w13 _ aT.1 (fun hin => aT.2.1 ((hS.all _ hcs).2.2 _ (h0.omega _ aT.1).1 hin))]\n'
+             '      exact hTab\' hi\' hhi\n',
+             '  -- a64: `set_vm_root`\'s read set `VmRootR` (x86_64 `RdVm`), by `irq_vmRootR`\n'
+             '  have hRV3 : PathObl.VmRootR (L := L) R s3 (L.curW s) := by\n'
+             '    refine irq_vmRootR hT hcT hN hcC h0.omega\n'
+             '      (hS.ksΩ _ (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])) hAs k3\n'
+             '      (fun hi\' hhi => ?_) ?_ (cR 3664#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)) vtR\n'
+             '      (hHv hok) ?_ (cR 3672#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)) hKr\' hTab\'\n'
+             '    · have aT := hAs hi\' hhi\n'
+             '      exact kS s3 w13 _ aT.1 (fun hin => aT.2.1 ((hS.all _ hcs).2.2 _ (h0.omega _ aT.1).1 hin))\n'
+             '    · rw [show runVcpuA (L.curW s) = core.num.U64.wrapping_add (L.curW s) 3672#u64 from rfl,\n'
+             '        tc3 _ hcT 3672#u64 (by simp) (by simp) (by simp) (by simp) (by simp)]\n'
+             '      exact hRv\n'
+             '    · rw [stA_eq]; exact cR 3328#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)\n'),
+            ('Named premises: `hAs` [J] (P1 `AsidOff`: the ASID table and pool words are `Ω` words outside the SC frame `Sg`,\n'
+             'as `AccessFastRR`\'s).\n-/',
+             'Named premises: `hAs` [J] (P1 `AsidOff`: the ASID table and pool words are `Ω` words outside the SC frame `Sg`,\n'
+             'as `AccessFastRR`\'s).\n\n'
+             'AArch64 copy: `set_vm_root`\'s read set is `VmRootR` (`irq_vmRootR`, `P2/FootTimerIrqVr.lean`), which also\n'
+             'holds the current thread\'s bound-VCPU word, `HIGH_VSPACE` slot, `STATE` and `RUN_VCPU`; `irq_accG_rr*` take\n'
+             'two more premises: `hHv` [J] (the `HIGH_VSPACE` slot\'s words are readable, from `IrqLay.hv`) and `hRv` [J]\n'
+             '(the current thread runs no VCPU, `RUN_VCPU = 0`, `IrqLay.rv`). `irqn::MAX` = 5375, `NEXT_IP` at 512;\n'
+             '`sched_quiet` also reads `IPI_PENDING_HI`.\n-/'),
+        ],
+    },
+})
+
+# The case split, `irq_accG` and `PathObl.move` (`irq_move_acc` takes `hRv` [J], for the round-robin case's
+# `set_vm_root`); `irqBody` is `P2/TimerProg.lean`'s; an accepted interrupt has `irq ≤ irqn::MAX = 5375`.
+MODULES.update({
+    'FootTimerIrqLP': {
+        'subs': _IRQ_NUM,
+        'drop': ['irqBody'],
+        'text': [
+            ('import Fl4Proofs.P2.FootTimerSetMv\n',
+             'import Fl4Proofs.P2.FootTimerSetMv\nimport Fl4Proofs.P2.TimerProg  -- a64: `irqBody`\n'),
+            _IRQ_TAB, _IRQ_HV,
+            ('irq.val < 128 := by', 'irq.val < 5376 := by  -- a64: irqn::MAX = 5375'),
+            ('hKr hTab hAs h\n', 'hKr hTab hAs hHv hRv h  -- a64\n'),
+            ('    (hE : IrqEntK K st T Cs Ω H Sg Rp Scs Nt Z Ac m s)\n    (hFm :',
+             '    (hE : IrqEntK K st T Cs Ω H Sg Rp Scs Nt Z Ac m s)\n'
+             '    (hRv : L.mem s (runVcpuA (L.curW s)) = 0#u64)  -- a64: the round-robin case\'s `set_vm_root`\n'
+             '    (hFm :'),
+            ('(fun _ _ _ => ⟨trivial, fun _ _ _ => trivial⟩) hE.asid h\n',
+             '(fun _ _ _ => ⟨trivial, fun _ _ _ => trivial⟩) hE.asid (fun _ => ⟨trivial, trivial⟩) hRv h  -- a64\n'),
+            ('(`StLay`); `hF` / `hFm` (the fire case, p2j\'s line).\n-/',
+             '(`StLay`); `hF` / `hFm` (the fire case, p2j\'s line).\n\n'
+             'AArch64 copy: `irq_accG` passes `irq_accG_rr`\'s `hHv` / `hRv` (`P2/FootTimerIrqRG.lean`); `irq_move_acc`\n'
+             'takes `hRv` [J] (the current thread\'s `RUN_VCPU` is 0, for the round-robin case\'s `set_vm_root`;\n'
+             '`IrqLay.rv`); `irqBody` is `P2/TimerProg.lean`\'s; `irqn::MAX` = 5375.\n-/'),
+        ],
+    },
+})
+
+# Ownership of the timer interrupt's words. `IrqLay` (AArch64): the IRQ range is `irq < 5376`, the ASID table
+# has 128 entries; two more [J] fields (Architect ruling 19:38Z): `hv`, the current thread's `HIGH_VSPACE` slot
+# cap words lie in its own TCB slot (x86_64's `cs` covers offsets below 192 only), and `rv`, the current thread
+# runs no VCPU (`RUN_VCPU = 0`). `irq_hv_rd` reads the `HIGH_VSPACE` words from `hv` (as `irq_rd_own`'s slot case).
+MODULES.update({
+    'FootTimerIrqOwn': {
+        'text': [
+            ('iq : irq.val < 128', 'iq : irq.val < 5376'),
+            ('iqU : irq.val < 128', 'iqU : irq.val < 5376'),
+            ('tab : ∀ hi : U64, hi.val < 2048', 'tab : ∀ hi : U64, hi.val < 128'),
+            ('tabU : ∀ hi : U64, hi.val < 2048', 'tabU : ∀ hi : U64, hi.val < 128'),
+            ('    TcbSlot K p ∧ (core.num.U64.wrapping_add (L.curW s) k).val - p.val < 16\n',
+             '    TcbSlot K p ∧ (core.num.U64.wrapping_add (L.curW s) k).val - p.val < 16\n'
+             '  /-- a64: the current thread\'s `HIGH_VSPACE` slot cap words (TCB offsets 192 / 200, the first 16 bytes of\n'
+             '  its TCB slot 6; AArch64\'s `set_vm_root` reads them) lie in its own TCB slot [J]. -/\n'
+             '  hv : ∀ k : U64, 192 ≤ k.val → k.val < 208 → ∃ p, region K (core.num.U64.wrapping_add (L.curW s) k) = .slot p ∧\n'
+             '    TcbSlot K p ∧ (core.num.U64.wrapping_add (L.curW s) k).val - p.val < 16\n'
+             '  /-- a64: the current thread runs no VCPU (`RUN_VCPU = 0`) [J]. -/\n'
+             '  rv : L.mem s (runVcpuA (L.curW s)) = 0#u64\n'),
+            ('/-- **`PathObl.acc` for the timer interrupt**',
+             '/-- a64: **the current thread\'s `HIGH_VSPACE` slot words are readable** (`MaxR`, from `IrqLay.hv`, as\n'
+             '`irq_rd_own`\'s slot case). -/\n'
+             'theorem irq_hv_rd {irq : U64} {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s)\n'
+             '    (hY : IrqLay K st Nt irq s) {lk : S → U64 → Prop} :\n'
+             '    MaxR K st lk s (hvA (L.curW s)) ∧ MaxR K st lk s (core.num.U64.wrapping_add (hvA (L.curW s)) 8#u64) := by\n'
+             '  have h0 := hI.1.choose_spec.choose_spec\n'
+             '  have ht\' := h0.tcbs _ h0.curT\n'
+             '  have one : ∀ k : U64, 192 ≤ k.val → k.val < 208 → k.val % 8 = 0 →\n'
+             '      MaxR K st lk s (core.num.U64.wrapping_add (L.curW s) k) := by\n'
+             '    intro k h1 h2 h8\n'
+             '    obtain ⟨p, hr, hts, hlt⟩ := hY.hv k h1 h2\n'
+             '    refine ⟨Or.inr ?_, field_aligned ht\' (by omega) h8, hL.nu (by rw [hr]; intro e; cases e)⟩\n'
+             '    unfold GateOnly\n'
+             '    simp only [own, hr, slotOwner]\n'
+             '    rw [if_neg (by omega), if_pos hts]\n'
+             '  have e8 : core.num.U64.wrapping_add (hvA (L.curW s)) 8#u64 = core.num.U64.wrapping_add (L.curW s) 200#u64 := by\n'
+             '    rw [hvA_eq]; exact wadd_wadd ht\' (by simp) (by simp) (by simp)\n'
+             '  rw [e8, hvA_eq]\n'
+             '  exact ⟨one 192#u64 (by simp) (by simp) (by simp), one 200#u64 (by simp) (by simp) (by simp)⟩\n\n'
+             '/-- **`PathObl.acc` for the timer interrupt**'),
+            ('    hE.asid hF h\n', '    hE.asid (fun _ => irq_hv_rd hI hL hY) hY.rv hF h  -- a64\n'),
+            ('`st_rd_own`\'s); `IrqEntK.lay` [J] / `asid` [J]; `hF` (the fire case, p2j\'s line).\n-/',
+             '`st_rd_own`\'s); `IrqEntK.lay` [J] / `asid` [J]; `hF` (the fire case, p2j\'s line).\n\n'
+             'AArch64 copy: `IrqLay` has the IRQ range `irq < 5376` and a 128-entry ASID table, and two more [J] fields:\n'
+             '`hv` (the current thread\'s `HIGH_VSPACE` slot cap words, TCB offsets 192 / 200, lie in its own TCB slot;\n'
+             'AArch64\'s `set_vm_root` reads them) and `rv` (the current thread runs no VCPU, `RUN_VCPU = 0`); `irq_hv_rd`\n'
+             'reads the `HIGH_VSPACE` words from `hv`.\n-/'),
+        ],
+    },
+})
+
+# The declined runs and the fire-case reads (`may_run_here` also reads the bound-VCPU word, already in x86_64's
+# read sets `MayRdC` / the `guardC` premises; `sched_quiet` also `IPI_PENDING_HI`; `READY_QUEUES` at 176), the
+# obligation, `LocalPath` (`irq_move_acc` takes `IrqLay.rv`), the `IsProg` / `NoZero` discharge (`irq_isProg` /
+# `irq_noZero` are `P2/TimerProg.lean`'s) and `ReadOnce`. `TmOnce`'s SlJ members (`irq_hroJ3`, `irq_pathsJ3G2*`,
+# `irq_pathsKG2_startAt`, over x86_64's slot-lookup glue and P3's `SlJAt`) are left out: AArch64 has no P3.
+_IRQ_MRH = ('PathObl.obj.Tcb.sc.guard t s h5, eq_of_spec_fd (obj.Tcb.sc.spec s t)]',
+            'vcpu.bound.guardT s t h4, PathObl.obj.Tcb.sc.guard t s h5,  -- a64: the bound-VCPU word\n'
+            '    eq_of_spec_fd (obj.Tcb.sc.spec s t)]')
+_IRQ_DECDOC = ('AArch64 copy: `may_run_here` also reads the bound-VCPU word (in the read sets already), `sched_quiet` also\n'
+               '`IPI_PENDING_HI`; `irqn::MAX` = 5375, `READY_QUEUES` at node offset 176.\n-/')
+MODULES.update({
+    'FootTimerIrqFC': {
+        'subs': [('168', '176')],
+        'text': [_IRQ_MRH,
+                 ('`H`: `fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n-/',
+                  '`H`: `fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n\n' + _IRQ_DECDOC)],
+    },
+    'FootTimerIrqDec': {
+        'subs': _IRQ_NUM,
+        'text': [
+            _IRQ_MRH,
+            ('    rD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
+             '    rD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+             '    ' + _IPI_HI_R + ']  -- a64\n'),
+            ('`fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n-/',
+             '`fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n\n' + _IRQ_DECDOC),
+        ],
+    },
+    'FootTimerIrqObl': {
+        'text': [
+            ('irq_move_acc ar hA hK hUO hp hE.k (hFm', 'irq_move_acc ar hA hK hUO hp hE.k hE.ent.ly.rv (hFm'),
+            ('  interp_guard interp_to_mguard StepOK)\n',
+             '  interp_guard interp_to_mguard StepOK)\n'
+             'open Fl4Proofs.P2.PathObl (AsidOff irqBody)  -- a64: P2/VmPre.lean, P2/TimerProg.lean\n'),
+            ('at the canonical instantiation `Nt = H.ntfns`).\n-/',
+             'at the canonical instantiation `Nt = H.ntfns`).\n\n'
+             'AArch64 copy: `IrqLay` [J] also holds `hv` (the current thread\'s `HIGH_VSPACE` slot words) and `rv` (the\n'
+             'current thread runs no VCPU), for the round-robin case\'s `set_vm_root` (`P2/FootTimerIrqOwn.lean`).\n-/'),
+        ],
+    },
+    'ProgGenTmLP': {
+        'imports': {'Fl4Proofs.P2.ProgGenTmTop': 'Fl4ProofsA64.P2.TimerProg'},
+        'drop': ['irq_isProg', 'irq_noZero'],
+    },
+    'TmOnce': {
+        'imports': {'Fl4Proofs.P2.ProgGenWire': 'Fl4ProofsA64.P2.ProgGenTmLP'},
+        'drop': ['irq_hroJ3', 'irq_pathsJ3G2', 'irq_pathsJ3G2_startAt', 'irq_pathsKG2_startAt'],
+        'text': [
+            ('open Fl4Proofs.P2.PathObl (SlJAt IrqPreK irqPreK_of_chain)\n', ''),
+            ('  stays the glue\'s (`SlJAt K σ` and the memory agreement at the start state).\n-/',
+             '  stays the glue\'s (`SlJAt K σ` and the memory agreement at the start state).\n\n'
+             'AArch64 copy: `irq_once_alt`, `irq_hro` and `irq_localPathG2` only; the SlJ members `irq_hroJ3`,\n'
+             '`irq_pathsJ3G2`, `irq_pathsJ3G2_startAt`, `irq_pathsKG2_startAt` are left out (x86_64\'s slot-lookup glue and\n'
+             'P3\'s `SlJAt`, which AArch64 lacks).\n-/'),
+        ],
+    },
+})
+
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
                  r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
 
