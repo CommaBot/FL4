@@ -34,6 +34,7 @@ MdbLiveR's `LvK`, MdbLiveT's `EpM` and MdbLiveM's `LvM`.
   (SchedContext UnbindObject — `unbind_ntfn` or `unbind_tcb` — and Unbind — `unbind_all_tcbs`, `unbind_ntfn`,
   `unbind_reply`); **`DecArmL`** / **`syscall.decode_invocation.armL`** moved here from MdbLiveX with these arms.
   (gen 106) MdbPacL's TCB SetPACKeys arm (`pac_sysL`) added to both.
+  (gen 107) MdbRegL's TCB SetFlags arm (`flags_sysL`) added to both.
 
 Named premises: none. **Case fact (reported, ruling item 3):** **`hrv`** — the Suspend target runs no VCPU
 (`L.mem s (runVcpuA t) = 0`, QueueFinal's / MdbLiveT's `sched.suspend` precondition; `vcpu::cancel_run`'s arm is
@@ -43,6 +44,7 @@ not covered). `hna` is not needed (the restart leaves no TCB as the switch candi
 -/
 import Fl4ProofsA64.P1.MdbLiveX
 import Fl4ProofsA64.P1.MdbPacL
+import Fl4ProofsA64.P1.MdbRegL
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -730,7 +732,8 @@ theorem syscall.decode_invocation.scUnbind_sysL (hA : P0.ArchTotal ar) {s : S}
 
 /-- **The `decode_invocation` arms on `SysL ∧ SymL` so far** (MdbLiveX's module docstring; gen 105: TCB Suspend and
 UnbindNotification): CNode Copy / Mint / Move / Mutate / Rotate, Untyped, Domain, IRQ Ack, TCB SetTLSBase / Suspend /
-UnbindNotification, SchedContext UnbindObject / Unbind, and the rejected caps. -/
+UnbindNotification, SchedContext UnbindObject / Unbind, and the rejected caps; (gen 106) SetPACKeys, (gen 107)
+SetFlags. -/
 def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
   (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨
     lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)) ∨
@@ -738,6 +741,7 @@ def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
   (∃ irq, cap = .IrqHandler irq ∧ lbl = fl4_abi.label.IRQAckIRQ) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetTLSBase) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetPACKeys) ∨
+  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetFlags) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBUnbindNotification) ∨
   (∃ p b, cap = .SchedContext p b ∧
@@ -747,7 +751,7 @@ def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
 
 /-- **`decode_invocation` keeps `SysL ∧ SymL` on every covered arm** (`DecArmL`): MdbLiveD's `cnode_symL`, MdbLiveS's
 `untyped_symL` (the heap and slot set may grow), MdbLiveX's `domain_sysL`, `irqAck_sysL`, `tls_sysL`, `rej_sysL`,
-(gen 106) MdbPacL's `pac_sysL`,
+(gen 106) MdbPacL's `pac_sysL`, (gen 107) MdbRegL's `flags_sysL`,
 (gen 105) `suspend_sysL` / `unbindN_sysL` (under `ScApart`; case fact `hrv` at Suspend); [P] `A64FrameMasks` (the
 untyped arm) at the decode's state. -/
 theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
@@ -767,13 +771,14 @@ theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : cap
       obtain ⟨_, s', _⟩ := r
       exact ⟨H, OS, hr⟩
   rcases hc with ⟨hf, hl⟩ | ⟨p, sb, fi, dev, rfl⟩ | rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | hr
+    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | hr
   · exact toEx (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
   · exact syscall.decode_invocation.untyped_symL hA D P B Y hcap hfm a lbl len blk call don fp buf
   · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y a lbl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.irqAck_sysL hA D P B Y a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.tls_sysL hA D P B Y a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.pac_sysL hA D P B Y a hl len blk call don fp buf)
+  · exact toEx (syscall.decode_invocation.flags_sysL hA D P B Y a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.suspend_sysL hA D P B Y hSA hcap (hrv t rfl hl) a hl len blk call don fp
       buf)
   · exact toEx (syscall.decode_invocation.unbindN_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
