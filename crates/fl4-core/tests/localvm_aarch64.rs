@@ -74,8 +74,17 @@ enum Ev {
 struct Machine {
     time: u64,
     ev: Vec<Ev>,
+    /// `vcpu_vgic_vtr` (0: no list registers) and `vcpu_gic_version`.
+    vtr: u64,
+    gic: u64,
 }
 impl Arch for Machine {
+    fn vcpu_vgic_vtr(&self) -> u64 {
+        self.vtr
+    }
+    fn vcpu_gic_version(&self) -> u64 {
+        self.gic
+    }
     fn now(&mut self) -> u64 {
         self.time
     }
@@ -194,8 +203,13 @@ fn sc_setup(s: &mut Memory, t: Tcb, sc: Sc, budget: u64, period: u64) {
 /// inactive guest thread `GUEST`, last run on this core; `CT`'s IPC buffer
 /// a RAM frame; slot 3 of its CSpace `VC`'s cap.
 fn fixture() -> (Memory, Machine) {
+    fixture_gic(0, 3)
+}
+
+/// `fixture` on a GIC of version `gic` whose `VTR` is `vtr`.
+fn fixture_gic(vtr: u64, gic: u64) -> (Memory, Machine) {
     let mut s = Memory { m: HashMap::new(), cpu: CPU };
-    let mut a = Machine { time: NOW, ev: Vec::new() };
+    let mut a = Machine { time: NOW, ev: Vec::new(), vtr, gic };
     node_set(&mut s, CPU, node::CUR_TIME, NOW - 100);
     ks_set(&mut s, ks::DOMAIN_TIME, 1);
     sc_setup(&mut s, IDLE, IDLE_SC, 1 << 40, 0);
@@ -642,4 +656,182 @@ fn a_vm_fault_beside_the_gate_switches_to_its_handler_but_not_to_a_vcpu_thread()
     assert!(!ran);
     assert_eq!(sched::cur_thread(&s).0, CT.0);
     assert_eq!(CT.state(&s), sched::TS_RUNNING);
+}
+
+/// `Memory` that counts the reads of each word of `CT`'s IPC buffer frame
+/// (user memory, which another core may write meanwhile).
+struct Counted {
+    s: Memory,
+    reads: std::cell::RefCell<HashMap<u64, u32>>,
+}
+impl Counted {
+    fn count(&self, a: u64) {
+        if (IPC..IPC + 4096).contains(&a) {
+            *self.reads.borrow_mut().entry(a).or_insert(0) += 1;
+        }
+    }
+    /// The user words read more than once.
+    fn twice(&self) -> Vec<(u64, u32)> {
+        let mut v: Vec<(u64, u32)> = self.reads.borrow().iter().filter(|(_, n)| **n > 1).map(|(a, n)| (*a, *n)).collect();
+        v.sort();
+        v
+    }
+}
+impl Store for Counted {
+    fn fetch_and(&mut self, a: u64, m: u64) -> u64 {
+        self.count(a);
+        self.s.fetch_and(a, m)
+    }
+    fn read(&self, a: u64) -> u64 {
+        self.count(a);
+        self.s.read(a)
+    }
+    fn write(&mut self, a: u64, v: u64) {
+        self.s.write(a, v)
+    }
+    fn zero(&mut self, a: u64, len: u64) {
+        self.s.zero(a, len)
+    }
+    fn clear_free(&mut self, a: u64, len: u64) {
+        self.s.clear_free(a, len)
+    }
+    fn ks_base(&self) -> u64 {
+        self.s.ks_base()
+    }
+    fn cur_cpu(&self) -> u64 {
+        self.s.cur_cpu()
+    }
+}
+
+/// The local `ARMVCPURun` on `s` through `Counted`: whether it ran, and
+/// the user words it read more than once.
+fn run_local_counted(s: &Memory, a: &Machine) -> (bool, Vec<(u64, u32)>) {
+    let (slot, vc) = vcpu_cap(s);
+    let n = localvm::vm_locks(s, vc).ntfn;
+    let mut c = Counted { s: s.clone(), reads: Default::default() };
+    let ran = localvm::handle_arm_vcpu_run_local(&mut c, &mut a.clone(), sc::SysCall, slot, vc, n, true);
+    (ran, c.twice())
+}
+
+/// A valid pending list register for interrupt `irq` (GICv3 or GICv2 form).
+fn lr_pending(gic: u64, irq: u64) -> u64 {
+    if gic == 3 {
+        (1 << 62) | (0xa0 << 48) | irq
+    } else {
+        (1 << 28) | (0xa << 23) | irq
+    }
+}
+
+/// A list register naming an illegal interrupt (pending, vINTID 2000 on
+/// GICv3; vINTID 1020 on GICv2).
+fn lr_illegal(gic: u64) -> u64 {
+    if gic == 3 {
+        (1 << 62) | 2000
+    } else {
+        (1 << 28) | 1020
+    }
+}
+
+/// `ARMVCPURun` reads each word of the caller's state frame at most once,
+/// whatever state groups it takes in (another core may write the frame
+/// meanwhile: a second read could see another value than the check did),
+/// on both GIC versions, with the list registers in use; and refines the
+/// general path, which reads each once too.
+#[test]
+fn arm_vcpu_run_reads_each_user_word_once() {
+    let vgic_hcr = sm::VGIC_LR | sm::HYP | sm::EL1_SYSREGS;
+    let mut bad = Vec::new();
+    for gic in [3, 2] {
+        // Eight list registers.
+        let (mut s, a) = fixture_gic(7, gic);
+        let frame = IPC + STATE_OFF;
+        for r in 0..64 {
+            s.write(frame + r * 8, 0x100 + r);
+        }
+        for i in 0..16 {
+            s.write(frame + (48 + i) * 8, if i < 8 { lr_pending(gic, 32 + i) } else { 0 });
+        }
+        // VGIC_HCR with an `0xf0` bit (the VGIC flush for `VGIC_LR` alone).
+        s.write(frame + 35 * 8, 0x11);
+        s.write(frame + 64 * 8 + reg::SPSR_EL1 * 8, 0x5);
+        for (in_mask, out_mask) in [(sm::ALL, sm::ALL), (vgic_hcr, sm::GPRS), (sm::VGIC_LR, 0), (sm::EL1_SYSREGS | sm::HYP, 0)] {
+            let mut s2 = s.clone();
+            run_regs(&mut s2, STATE_OFF, in_mask, out_mask);
+            let (ran, twice) = run_local_counted(&s2, &a);
+            assert!(ran, "declined {in_mask:#x}");
+            let mut g = Counted { s: s2.clone(), reads: Default::default() };
+            syscall::handle_syscall(&mut g, &mut a.clone(), sc::SysCall);
+            for (path, twice) in [("local", twice), ("general", g.twice())] {
+                if !twice.is_empty() {
+                    let words: Vec<String> = twice.iter().map(|(w, _)| frame_word(*w)).collect();
+                    bad.push(format!("GICv{gic} in {in_mask:#x} {path}: {}", words.join(" ")));
+                }
+            }
+            let (ls, la) = refines(&s2, &a, run_local(true), run_general);
+            assert_eq!(CT.state(&ls), sched::TS_RUNNING_VM);
+            // The list registers and VMPIDR_EL2 went in once, as read.
+            if in_mask & (sm::VGIC | sm::VGIC_LR) != 0 {
+                for i in 0..8 {
+                    let want = s.read(frame + (48 + i) * 8);
+                    assert_eq!(Some(vcpu::reg_get(&ls, VC, 48 + i)), vcpu::sanitize_vgic_lr(want, gic == 3), "LR{i}");
+                }
+            }
+            if in_mask & (sm::EL1_SYSREGS | sm::HYP) != 0 {
+                assert_eq!(vcpu::reg_get(&ls, VC, 15), 0x100 + 15, "VMPIDR_EL2");
+            }
+            // `VGIC_LR` alone with HCR bits `0xf0`: VGIC flushed too.
+            if in_mask & sm::VGIC == 0 && in_mask & sm::VGIC_LR != 0 {
+                assert!(la.ev.contains(&Ev::Flush(VC, in_mask | sm::VGIC)), "{:?}", la.ev);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "user words read twice:\n{}", bad.join("\n"));
+}
+
+/// A word of the state frame at `STATE_OFF` by its `seL4_VCPUReg` index.
+fn frame_word(w: u64) -> String {
+    let i = (w - IPC - STATE_OFF) / 8;
+    match i {
+        15 => "VMPIDR_EL2".into(),
+        35 => "VGIC_HCR".into(),
+        48..=63 => format!("VGIC_LR{}", i - 48),
+        _ => format!("word {i}"),
+    }
+}
+
+/// An illegal list register is refused (`InvalidArgument` 1) with each
+/// user word read once. When the refused LR is the IPC buffer's word that
+/// the error reply reads (`DEBUG_MESSAGE_START + 1`, the frame overlapping
+/// the buffer), the reply would read it again: the local path declines
+/// before reading any user word, and the gate's takes it.
+#[test]
+fn arm_vcpu_run_refuses_an_illegal_lr_reading_each_user_word_once() {
+    for gic in [3, 2] {
+        let (s, a) = fixture_gic(15, gic);
+        // The frame apart from the IPC buffer: refused beside the gate.
+        let mut s2 = s.clone();
+        run_regs(&mut s2, STATE_OFF, sm::VGIC_LR, 0);
+        s2.write(IPC + STATE_OFF + (48 + 7) * 8, lr_illegal(gic));
+        let (ran, twice) = run_local_counted(&s2, &a);
+        assert!(ran);
+        assert_eq!(twice, vec![], "GICv{gic}");
+        let (ls, _) = refines(&s2, &a, run_local(true), run_general);
+        assert_eq!(CT.state(&ls), sched::TS_RUNNING);
+        assert_eq!(CT.reg(&ls, msg::msg_register(0)), 1, "InvalidArgument 1");
+        // The IPC buffer at `IPC + 512`, the frame at `IPC + 128`: LR7 is
+        // the buffer's word 7, which the error reply reads.
+        let mut s3 = s.clone();
+        CT.set_ipc_buffer(&mut s3, 0x1000 + 512);
+        assert_eq!(msg::lookup_ipc_buffer(&s3, false, CT), IPC + 512);
+        run_regs(&mut s3, 128, sm::VGIC_LR, 0);
+        s3.write(IPC + 128 + (48 + 7) * 8, lr_illegal(gic));
+        let (ran, twice) = run_local_counted(&s3, &a);
+        assert!(!ran, "the local path ran");
+        assert_eq!(twice, vec![]);
+        declines(&s3, &a, run_local(true), run_general);
+        // Without VGIC state in, it does not decline.
+        let mut s4 = s3.clone();
+        run_regs(&mut s4, 128, sm::GPRS, 0);
+        refines(&s4, &a, run_local(true), run_general);
+    }
 }

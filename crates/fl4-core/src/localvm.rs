@@ -540,7 +540,9 @@ pub fn vcpu_guest<S: Store>(s: &S, vc: u64) -> Tcb {
 /// live on no other core and the guest's Stage-2 VMID needs no allocation
 /// (both of which only the gate may change elsewhere). A run the decode
 /// refuses gets its error reply, as on the general path (its errors come
-/// before any write). Returns false otherwise, having written only
+/// before any write); one whose list registers in include the word that
+/// reply reads is the gate's (`lr_error_overlap`), so this path reads each
+/// user word at most once. Returns false otherwise, having written only
 /// `FAULT_IP` and the timestamp (Decline).
 ///
 /// Footprint (DESIGN.md §7): besides `ct`, its IPC buffer frame, `vc`
@@ -607,6 +609,9 @@ pub fn handle_arm_vcpu_run_local<S: Store, A: Arch>(
     }
     // `handle_invocation`: the lookup found `slot`; no extra caps.
     let buf = msg::lookup_ipc_buffer(s, false, ct);
+    if lr_error_overlap(s, ct, buf) {
+        return false;
+    }
     let extra = match ipc::lookup_extra_caps(s, ct, buf, info) {
         Ok(e) => e,
         Err(_) => return false,
@@ -627,6 +632,30 @@ pub fn handle_arm_vcpu_run_local<S: Store, A: Arch>(
     }
     finish(s, a);
     true
+}
+
+/// Whether the word of `ct`'s IPC buffer `buf` that `reply_error` reads
+/// (`DEBUG_MESSAGE_START + 1`) is one of the VGIC list registers of the
+/// state frame an `ARMVCPURun` with VGIC state in (`MR1`) reads at offset
+/// `MR0`: an invalid LR there is answered with that error, so the one user
+/// word would be read twice, by the LR check and by the reply. Reads only
+/// `ct`'s registers and buffer slot, no user memory. The local path
+/// declines such a run; the gate's takes it.
+#[cfg(feature = "aarch64")]
+fn lr_error_overlap<S: Store>(s: &S, ct: Tcb, buf: u64) -> bool {
+    use fl4_abi::consts::{vcpu_reg as vr, vcpu_state_mask as sm};
+    if buf == 0 || ct.reg(s, msg::msg_register(1)) & (sm::VGIC | sm::VGIC_LR) == 0 {
+        return false;
+    }
+    match ct.slot(tl::SLOT_BUFFER).cap(s) {
+        Cap::Frame { ptr, .. } => {
+            let frame = ptr.wrapping_add(ct.reg(s, msg::msg_register(0)));
+            let lr0 = frame.wrapping_add(vr::VGIC_LR0 * 8);
+            let word = buf.wrapping_add((crate::syscall::DEBUG_MESSAGE_START + 1) * 8);
+            word.wrapping_sub(lr0) < 16 * 8
+        }
+        _ => false,
+    }
 }
 
 /// The check `exit` makes before an `ARMVCPURun` caller's guest runs
