@@ -151,7 +151,7 @@ theorem rr_u64_sub0 (x : U64) : x - 0#u64 = ok x := by
   rw [hz]; congr 1; apply UScalar.eq_of_val_eq; simp at hv; omega
 
 /-- `ready` read at any state whose head starts no later than its current time. -/
-theorem sporadic.ready_of {X : S} {sc : obj.Sc} (h : (L.refill X sc (L.rhead X sc)).time ≤ L.curTime X) :
+theorem sporadic.ready_of_rr {X : S} {sc : obj.Sc} (h : (L.refill X sc (L.rhead X sc)).time ≤ L.curTime X) :
     sporadic.ready st X sc = ok true := by
   rw [eq_of_spec_fd (sporadic.ready.spec (L := L) X sc)]; simp [h]
 

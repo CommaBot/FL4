@@ -522,7 +522,7 @@ theorem rr_x3G {ty : U64} [HfrRestart st ar ty] {X0 X1 X2 X3 : S} {a a1 : A} {t 
       rw [← scK (sporA usc) (by show _ % 8 = 0; rw [vsp]; omega) ⟨by rw [vsp]; omega, by rw [vsp]; omega⟩]
       exact hsp
     have hs2 : L.amtSum X2 usc < 2 ^ 64 := by rw [amtSum_agree P.hWF scK]; exact hsum hsp0
-    have hr2' : sporadic.ready st X2 usc = ok true := sporadic.ready_of (by rw [eh2, ect]; exact hrd0)
+    have hr2' : sporadic.ready st X2 usc = ok true := sporadic.ready_of_rr (by rw [eh2, ect]; exact hrd0)
     obtain ⟨hW3, ht3, ha3⟩ := unblock_check_r4 hW2 hrep hs2 hr2' hu
     have wf := sporadic.unblock_check.fr hW2 hrep
     rw [hu, WP.spec_ok, eR] at wf
@@ -914,7 +914,7 @@ theorem rr_x8G {ty : U64} [HfrRestart st ar ty] {X0 X1 X2 X3 X4 X5 X6 X7 X8 : S}
     rw [eN6]; exact K6.node _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
       (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
   have HF := here_facts (L := L) (by obtain ⟨b, hb, hbt⟩ := C.here; subst hbt; exact hb)
-  have hrdy6 : sporadic.ready st X6 usc = ok true := sporadic.ready_of (by rw [eh6, ect6]; exact ht3)
+  have hrdy6 : sporadic.ready st X6 usc = ok true := sporadic.ready_of_rr (by rw [eh6, ect6]; exact ht3)
   have hsuf6 : sporadic.sufficient st ar X6 a usc 0#u64 = ok true := by
     obtain ⟨b, hb, hbt⟩ := C.suf; subst hbt
     exact sporadic.sufficient_mono hb (by rw [eh6]; exact ha3)
