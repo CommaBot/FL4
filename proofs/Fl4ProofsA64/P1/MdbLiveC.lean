@@ -61,6 +61,7 @@ import Fl4ProofsA64.P1.MdbBufH
 import Fl4ProofsA64.P1.MdbIdP
 import Fl4ProofsA64.P1.MdbScP
 import Fl4ProofsA64.P1.MdbCtOff
+import Fl4ProofsA64.P1.MdbFrOff
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -659,6 +660,22 @@ theorem cnode.decode.cnode_ct (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK 
   rintro ⟨_, _, _⟩ ⟨⟨-, hw⟩, hci⟩
   exact CtOff.ks hw.1 hci
 
+/-- (gen 108) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps MdbFrOff's `FrOff` at the state
+block's base** (`cnode_ciA` at `FrOffP.al`; the base kept, `cnode_cn`'s `WritesIn`). -/
+theorem cnode.decode.cnode_fo (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega)
+    {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S}
+    (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q Rq)
+    (hT : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hm : MdbST st OS s) (hC : FrOff st Cs OS (L.ksb s) s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (a : A) {lbl len buf : U64}
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (c : capability.Cap) (hc : RootOK OS c) (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) :
+    cnode.decode st ar s a lbl len c buf extra ⦃ r s' _ => FrOff st Cs OS (L.ksb s') s' ⦄ := by
+  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_cn hO hW q hT hm a hl c hc hx)
+    (cnode.decode.cnode_ciA (fun ha hf h => FrOffP.al ha hf h) hO hW q hT hm hC a hl c hc hx)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨-, hw⟩, hci⟩
+  exact FrOff.ks hw.1 hci
+
 end cn
 
 /-! ## The syscall-level bundle -/
@@ -681,6 +698,8 @@ structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : S
   sc : CapInv st (ScCapP H.scs) OS s
   /-- (gen 104) Every CNode cap's slots and every `Zombie`'s first `n` slots are off the IRQ node (MdbCtOff). -/
   ct : CtOff st (L.ksb s) OS s
+  /-- (gen 108) Every non-device frame cap's object is off the `OS` slots, the state block and the nodes (MdbFrOff). -/
+  fo : FrOff st Cs OS (L.ksb s) s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
@@ -707,9 +726,10 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
         hl cap hc hh P.ext) (cnode.decode.cnode_idc P.os P.win D.bxi (runnable_ne_inactive D.run) P.ty B.sys.stz.1.1
         B.ci a hl cap hc P.ext)))
     (WP.spec_and (cnode.decode.cnode_ciA (fun ha hf h => ScCapP.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 B.sc a hl
-      cap hc P.ext) (cnode.decode.cnode_ct P.os P.win q P.ty B.sys.stz.1.1 B.ct a hl cap hc P.ext))) ?_
-  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8⟩
-  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8⟩
+      cap hc P.ext) (WP.spec_and (cnode.decode.cnode_ct P.os P.win q P.ty B.sys.stz.1.1 B.ct a hl cap hc P.ext)
+        (cnode.decode.cnode_fo P.os P.win q P.ty B.sys.stz.1.1 B.fo a hl cap hc P.ext)))) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8, h9⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8, h9⟩
 
 end cn2
 
