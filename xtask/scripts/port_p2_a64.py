@@ -1134,6 +1134,21 @@ MODULES['AccessFault@AccessFaultU'] = {
               '`-- a64: dropped` is AArch64\'s elsewhere (`P2/AccessReplyU.lean`, `P2/AccessFault.lean`) or differs\n'
               '(`set_mrs_fault.guardU`: `P2/AccessTrapMrs.lean`; `xtask/scripts/port_p2_a64.py`).\n-/')],
 }
+# Step 4 of the syscall_local line (gen 3): `FootSlEntry`'s `sl_pre_agree` (the prefix's state agrees with the
+# entry state; AccessSyscall's and the Sl* chain's user). `sl_rr_entry_foot` is not ported: no P2 module uses it
+# (x86_64's users are P3 `SlOnceR2`), it needs `FootSyscall`'s `FootSl.pre_mono` and AArch64's entry differs.
+MODULES['FootSlEntry'] = {
+    'subs': [('392', '528')],  # 528: AArch64 `FAULT_IP` (register 34) at `256 + 8 r`
+    'drop': ['sl_rr_entry_foot'],
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('import Fl4Proofs.P2.FootSlRR\n',
+              'import Fl4Proofs.P2.FootSlRR\n'
+              'import Fl4ProofsA64.P1.LocalTimerBase  -- a64: `ut_now` (x86_64 via P1 FastLocalDecline)\n'),
+             ('  have e1 := set_fip_wr ht\' es1\n',
+              '  have e1 := (fun {v : U64} (h : obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP v = ok s1) =>\n'
+              '    (by unfold obj.Tcb.set_reg at h; simp only [lift, bind_ok, L.write_eq] at h; exact (ok_inj_ff h).symm :\n'
+              '      s1 = L.wr s (regA (L.curW s) layout.reg.FAULT_IP) v)) es1  -- a64: x86_64 P1 `set_fip_wr`\n')],
+}
 # --- end P2-A64S ---
 
 if __name__ == '__main__':

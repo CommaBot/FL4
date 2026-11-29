@@ -493,3 +493,4 @@ import Fl4ProofsA64.P2.AccessFaultUs
 import Fl4ProofsA64.P2.AccessTrapMid
 import Fl4ProofsA64.P2.AccessTrapTail
 import Fl4ProofsA64.P2.AccessFastFaultU
+import Fl4ProofsA64.P2.FootSlEntry
