@@ -245,7 +245,7 @@ theorem JAtZV3.vdWvmcsA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   have J1 := J.archV hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : i = 2#u64 := hi2.2 hvk
   rw [hi, bind_ok]
   obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
@@ -293,7 +293,7 @@ theorem JAtZV3.vdWvmcsS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   have J1 := J.archV hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : ¬ i = 2#u64 := fun e => by have := hi2.1 e; rw [hvk] at this; exact absurd this (by decide)
   rw [hi, bind_ok]
   obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
@@ -340,7 +340,7 @@ theorem JAtZV3.vdWvmcbA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   have J1 := J.archV hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : ¬ i = 2#u64 := fun e => hvk (hi2.1 e)
   rw [hi, bind_ok]
   obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
@@ -392,7 +392,7 @@ theorem JAtZV3.vdWvmcbS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   have J1 := J.archV hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : i = 2#u64 := hi2.2 hvk
   rw [hi, bind_ok]
   obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by

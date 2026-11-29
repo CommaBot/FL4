@@ -78,7 +78,7 @@ theorem cont_vcpu_frame {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0.A
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -221,7 +221,7 @@ theorem retype_cont_vcpuR {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -253,7 +253,7 @@ theorem retype_cont_vcpuR {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0
       RetPostVR (L := L) th (L.mem s) G σ ar V X (.retype (pp.bv, idx) reset p.bv
         (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val) dev) res ⦄ := by
   have hmain := retype_cont_vcpu arI ar hA hcA hkA th s σ G hR hV hP hM hC hI hU ct hcur hct htcb hact hpp hidx hcap
-    hpal hpfit hfi hhigh htop hactZ hfree hzero hunused Vl E hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
+    hpal hpfit hfi hhigh hactZ hfree hzero hunused Vl E hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
     nt us dest off win t r reset fiv hnt hctx
   obtain ⟨ht, -, ⟨hdest, hr64, -⟩, ⟨hw1, -, hwin⟩, -, hreset, hfiv, -, hmem, -⟩ := hctx
   have htv : t = .archObject .vcpuObj := by
@@ -266,7 +266,7 @@ theorem retype_cont_vcpuR {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0
     · rfl
     · exact UScalar.eq_of_val_eq (by rw [hres0 hrs]; rfl)
   subst hfiv'
-  have hframe := cont_vcpu_frame arI ar hA hcA hkA th s G hP hM ct htcb hact hpp hidx hcap hpal hpfit hfi hhigh htop
+  have hframe := cont_vcpu_frame arI ar hA hcA hkA th s G hP hM ct htcb hact hpp hidx hcap hpal hpfit hfi hhigh
     hactZ hfree hzero Vl hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna nt us dest off win hdest hr64 hw1 hwin hnt
     reset hres0 hmem
   -- the spec's restart, and the untyped cap after it
@@ -323,7 +323,7 @@ theorem untyped_retype_vcpuR [Fl4Proofs.P1.PlainStore st] {A' : Type} (arI : mac
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -356,7 +356,7 @@ theorem untyped_retype_vcpuR [Fl4Proofs.P1.PlainStore st] {A' : Type} (arI : mac
     hargs _ (pp.bv, idx) rfl hAs p sb fi dev hcap extra x0 hx0 excaps hex hfan _ ?_
   intro nt us dest off win t r reset fiv hnt0 hctx
   exact retype_cont_vcpuR arI ar hA hcA hkA th s σ G hR hV hP hM hC hI hU ct hcur hct htcb hact hpp hidx hcap hpal
-    hpfit hfi hhigh htop hactZ hfree hzero hunused Vl E hVR hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
+    hpfit hfi hhigh hactZ hfree hzero hunused Vl E hVR hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
     nt us dest off win t r reset fiv (h14 nt hnt0) hctx
 
 /-- **The relation for every VCPU after a successful step** (module docstring): `RetPostVR` of a retype gives the

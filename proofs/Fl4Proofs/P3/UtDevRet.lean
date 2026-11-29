@@ -226,12 +226,16 @@ theorem JAtZB.utDevBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
     hpal hpfit hfiLe hcan (fun h => by cases h) hfree (fun h => by cases h) Fl4Spec.fl4ObjBitsApi nt us dest off win t r hty
     (by omega) hctx.size.1 hctx.size.2.1 (fun h => by omega) (fun h => by omega) (fun _ => by omega) hctx.cnode.1 hctx.cnode.2.1
     hctx.window.2.2 hctx.window.1 hctx.memory hctx.empty hb) (fun res hRP => ?_)
-  have hRPN := RetPostB.toNB hRP
+  have htV : t ≠ .archObject .vcpuObj := by rcases ht with rfl | rfl | rfl <;> simp
+  have hRPN := RetPostB.toNB hRP htV
   obtain ⟨hok, har, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt, hFin, hks, Aw, k, w, dslot, cj,
     hE, hbr, hRFu⟩ := hRP
   rcases hbr with ⟨e, -⟩ | ⟨-, ⟨eA, ek, ew, hAk⟩, sR, thR, lo, hi, hor, -, -, -, -, ⟨n0, hn0, hThX, uu, huu, hcj⟩, hdsC,
     hW, hWZ, -⟩
   · rw [hok] at e; cases e
+  replace hW := hW.mono fun v h => h.resolve_right id
+  replace hWZ := fun h : _ ∧ _ => hWZ ⟨h.1, h.2, htV⟩
+  have hrunV := (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun
   rw [capsOf_native (n := n0) (by rw [objTypeOf_inj hn0 hty]; rcases hnt with h | h | h <;> simp [h])] at hcj
   have hsR : sR = s ∧ thR = Z.th := by
     rcases hor with ⟨h1, h2, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hRB⟩
@@ -449,13 +453,13 @@ theorem JAtZB.utDevBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
       (by simpa [hidx] using hpp)
     rw [hcap1] at hc; have := eq_of_ok_eq hc; subst this
     rw [hg, hca.abs]; rfl
-  have hgc : ∀ y ∈ ((Fl4Spec.invokeUntypedWith (Z := Unit) Fl4Spec.fl4ObjBitsApi (.retype (pp.bv, idx) false p.bv
+  have hgc : ∀ y ∈ ((Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
         (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val)
         true)).run σ).1,
       ∀ o sz cs y0 n0, σ.kheap o = some (.cnode sz cs) → ¬ Fl4Spec.wellFormedCnodeN sz cs →
         y.2.kheap o ≠ some (.schedContext y0 n0) := by
     intro y hy o sz cs y0 n0 h0 _ hk
-    rw [hrun] at hy
+    rw [hrunV] at hy
     obtain rfl := Set.mem_singleton_iff.1 hy
     dsimp only at hk
     have hk' : σB.kheap o = some (.schedContext y0 n0) := by
@@ -486,7 +490,7 @@ theorem JAtZB.utDevBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
   have hth2 : th2 = Z.th := funext fun q => by rw [(hthx2 rfl).1 q, hk0]; simp
   subst hth2
   obtain ⟨y2, hy2, -, hKS⟩ := hhas2
-  rw [hrun] at hy2
+  rw [hrunV] at hy2
   obtain rfl := Set.mem_singleton_iff.1 hy2
   have hJPa := (hJP2 H' hout).of_kheap hKS.1
   -- `JKern` after
@@ -557,33 +561,8 @@ theorem JAtZB.utDevBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
       rw [h3, isUt_untyped] at h2; cases h2
   have hcapK : ∀ y, IsSlot Z.th y → y ≠ cslotAddr (pp.bv, idx) →
       (∀ d ∈ windowSlots dest r off.val win.val, y ≠ cslotAddr d) →
-      capV (L.mem res.2.1) y = capV (L.mem s) y := by
-    intro y hy hyx hyd
-    by_cases hyG : y ∈ Z.G.chains.flatten
-    · cases hu : isUt (capV (L.mem s) y)
-      · exact (hE.keep y hyG hu).2
-      · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h5⟩ := hE.usrc
-        exact h5 y hyG hu hyx
-    · have h0 : capV (L.mem s) y = .Null := by
-        by_contra hn
-        exact hyG ((hM.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩)
-      rw [h0]
-      by_contra hn
-      have hm : y ∈ G'.chains.flatten := (hM'.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩
-      rcases hE.gmem y hm with h1 | ⟨j, hj, rfl⟩
-      · exact hyG h1
-      · have hD : Mdb.Desc G'.par (dslot j) (cslotAddr (pp.bv, idx)) :=
-          (hE.desc _ _).2 (Or.inr ⟨j, hj, rfl, Or.inl rfl⟩)
-        obtain ⟨b, hb1, -⟩ := Relation.TransGen.head'_iff.1 hD
-        obtain ⟨d, hdA, hdy⟩ := hC'.par_slot _ _ hb1
-        have hcd := hC'.cdt d hdA
-        rw [hdy, hb1] at hcd
-        by_cases hdW : d ∈ windowSlots dest r off.val win.val
-        · exact hyd d hdW hdy.symm
-        · rw [hcdtK d hdW] at hcd
-          have hcd0 := hC.cdt d hdA
-          rw [hdy, hcd] at hcd0
-          exact hyG (hM.tree.par_mem _ _ hcd0.symm).1
+      capV (L.mem res.2.1) y = capV (L.mem s) y :=
+    RetExp.capK hE hM hM' hC hC' hcdtK (fun _ h => h)
   have hDL : DestLive Z.th (L.mem s) (L.ksb s) dest := by
     obtain ⟨-, -, -, y, rr, gs, g, hy, hcy⟩ := hctx.cnode
     exact DestLive.same (Or.inl ⟨y, rr, gs, g, hy, capV_of_capAt hcy⟩) (SlotsSame.refl _ _) rfl
@@ -917,7 +896,6 @@ theorem JAtZB.utDevBodyJ {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (
         (tabSet_mono (fun _ h => by first | exact h | exact Or.inl h) (fun _ h => by first | exact h | exact Or.inl h) (fun _ h => by first | exact h | exact Or.inl h)) (BNewOff.of_sub subset_rfl) rfl hwI.1 (ArchFwd.of_ipcFr hfk))
       (devTabRetypeD J.carry.devTab hE hCs.ut (fun _ _ _ _ h => by rw [capV_of_capAt hcap] at h; cases h; rfl) hTB)
       hvnR)
-  have htV : t ≠ .archObject .vcpuObj := by rcases ht with rfl | rfl | rfl <;> simp
   refine ⟨σ', (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ htV σ).trans hrun, hok, ⟨Z.th, G', ?_⟩, ?_⟩
   · obtain ⟨hPl, hCR, hFI, hD, hMO, -, -⟩ := hXZ.rel
     exact ⟨hPl, hCR, hFI, hD, hMO⟩

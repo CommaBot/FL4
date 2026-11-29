@@ -63,7 +63,7 @@ theorem retype_cont_vcpu2 {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -183,7 +183,7 @@ theorem retype_cont_vcpu2 {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0
     rw [← e] at e1
     rcases hVreg v hv with c | c <;> omega
   have hfull := retype_full_vcpu2 (L := L) arI ar hA hcA hkA th s2 σ1 G hR1 hV1 hP hM1 hC1 hI1 hU1 hpp hidx hcap1
-    hpal hpfit hfi hhigh htop nt us hnt hdest hr64 off win hwin hw1 hmem hempty1 hfree hzero1 Vl2 E2 hVf hVV hVreg
+    hpal hpfit hfi hhigh nt us hnt hdest hr64 off win hwin hw1 hmem hempty1 hfree hzero1 Vl2 E2 hVf hVV hVreg
     hhdV2 hhdreg2 hSV2 hTV2
   have hpost : ∀ res, (res.1 = .Ok () ∧ res.2.2 = ar ∧ ∃ σ' G',
         (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
@@ -258,7 +258,7 @@ theorem untyped_retype_vcpu2 [Fl4Proofs.P1.PlainStore st] {A' : Type} (arI : mac
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (hactZ : ¬ (p.val + fi.val ≤ (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val ∧
       (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION).val < p.val + 2 ^ sb.val))
     (hfree : RegionFree th (p.val + fi.val) (p.val + 2 ^ sb.val))
@@ -290,7 +290,7 @@ theorem untyped_retype_vcpu2 [Fl4Proofs.P1.PlainStore st] {A' : Type} (arI : mac
     hargs _ (pp.bv, idx) rfl hAs p sb fi dev hcap extra x0 hx0 excaps hex hfan _ ?_
   intro nt us dest off win t r reset fiv hnt0 hctx
   exact retype_cont_vcpu2 arI ar hA hcA hkA th s σ G hR hV hP hM hC hI hU ct hcur hct htcb hact hpp hidx hcap hpal
-    hpfit hfi hhigh htop hactZ hfree hzero hunused Vl E hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
+    hpfit hfi hhigh hactZ hfree hzero hunused Vl E hVf hVV hVreg hhdV hhdreg hSV hTV P hactJ hnd hna
     nt us dest off win t r reset fiv (h14 nt hnt0) hctx
 
 end

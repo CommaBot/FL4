@@ -407,8 +407,8 @@ theorem JAtZ.create_noresetW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : 
   have hh0 : L.mem s1 (L.nodeAt s1 0#u64 layout.node.DEBUG_TCBS) ≠ 0#u64 →
       L.mem s1 (L.nodeAt s1 0#u64 layout.node.DEBUG_TCBS) ∈ Heap.tcbs H :=
     fun hne => (hTm.dh _ J.kern.cs0).resolve_left hne
-  obtain ⟨H', Ac', hb', hkeep, hshape, hnew, hdead'⟩ := creation_step (n := n) (us := us) hb1
-    (fun kd h => (hkd kd h).le) hdrop hRON hdbg hwp hW hP hSC J.kern.cs0 hh0 (fun h => absurd h hT) hfitW
+  obtain ⟨H', Ac', hb', hkeep, hshape, hnew, hdead'⟩ := creation_step (n := n) (us := us) (E := fun _ => False) hb1
+    (fun kd h => (hkd kd h).le) hdrop hRON hdbg hwp (hW.mono fun _ h => Or.inl h) (fun _ h => h.elim) hP hSC J.kern.cs0 hh0 (fun h => absurd h hT) hfitW
     (fun _ hz w0 hw0 h1 h2 => Or.inl ((hWZ hz w0 hw0 h1 h2).resolve_right (fun h => hT h.1))) (fun h => absurd h hn1)
   have hout : HOut H H' A0 (A0 + w * k) A0 k w (newKind n us) :=
     hOut_of_steps hk1 le_rfl le_rfl (Or.inl ⟨rfl, rfl, rfl⟩) hkeep hshape hnew

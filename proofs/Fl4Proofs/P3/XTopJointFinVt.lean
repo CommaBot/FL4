@@ -271,19 +271,11 @@ theorem vHead_val {kb : U64} (hf : kb.val + 13568 ≤ 2 ^ 64) :
     (core.num.U64.wrapping_add kb layout.ks.VCPU_HEAD).val = kb.val + 80 := by
   simp [core.num.U64.wrapping_add_val_eq, layout.ks.VCPU_HEAD, U64.size_def, U64.numBits]; omega
 
-set_option maxHeartbeats 4000000 in
-/-- **A write of the VCPU list's head word keeps `JAtZ`** (as XTopJointPP's
-`workUnitsJ`: a `KsW` word, read by no relation; `jowes_ks`), the spec
-state, the sets and the arch state kept. -/
-theorem JAtZ.vheadJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
-    (hw0 : P1.WritesIn st s s' (· = P1.vHeadA st s)) :
-    (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-      JAtZ (L := L) arI AR Z H Cs Ac' Lst' D s' a σ) ∧
-      SlotsSame Z.th (L.mem s) (L.mem s') ∧ L.ksb s' = L.ksb s := by
-  have hX := J.xtop
-  have hf := J.kern.ksbFit
-  have hal := J.kern.ksbAl
+/-- **A write of the VCPU list's head word keeps `XTopAt`** (`JAtZ.vheadJD`'s first half, moved here in mmuAD
+gen 42b29 for the VCPU retype): a `KsW` word (`XTopAt.ksStep`), the IRQ, IO and domain words kept. -/
+theorem XTopAt.vhead {s s' : S} {a : A} {σ : Fl4Spec.State Unit} (hX : XTopAt (L := L) AR Z s a σ)
+    (hKA : KsApart Z.N Z.T Z.E Z.R Z.B (L.ksb s)) (hf : (L.ksb s).val + 13568 ≤ 2 ^ 64) (hal : (L.ksb s).val % 8 = 0)
+    (hw0 : P1.WritesIn st s s' (· = P1.vHeadA st s)) : XTopAt (L := L) AR Z s' a σ := by
   have hv : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val hf
   have hw : P1.WritesIn st s s' (KsW (L.ksb s)) :=
     hw0.mono fun b hb => ⟨80#u64, by decide, by decide, by decide, by rw [hb, hv]; rfl, Or.inl (by decide)⟩
@@ -312,7 +304,24 @@ theorem JAtZ.vheadJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
     have e := ksW_val (kb := L.ksb s) (o := o) (by omega)
     exact hne _ (ksW_al hf hal hlt.1 hlt.2) (by rw [e]; omega)
   have hAR := hX.fin.1.1.2.2.2.2.2.2
-  have hX1 : XTopAt (L := L) AR Z s' a σ := XTopAt.ksStep hX J.ks hw (KsStep.refl σ) hirq hio hD' hAR
+  exact XTopAt.ksStep hX hKA hw (KsStep.refl σ) hirq hio hD' hAR
+
+set_option maxHeartbeats 4000000 in
+/-- **A write of the VCPU list's head word keeps `JAtZ`** (as XTopJointPP's
+`workUnitsJ`: a `KsW` word, read by no relation; `jowes_ks`), the spec
+state, the sets and the arch state kept. -/
+theorem JAtZ.vheadJD {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+    (hw0 : P1.WritesIn st s s' (· = P1.vHeadA st s)) :
+    (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+      JAtZ (L := L) arI AR Z H Cs Ac' Lst' D s' a σ) ∧
+      SlotsSame Z.th (L.mem s) (L.mem s') ∧ L.ksb s' = L.ksb s := by
+  have hX := J.xtop
+  have hf := J.kern.ksbFit
+  have hv : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val hf
+  have hw : P1.WritesIn st s s' (KsW (L.ksb s)) :=
+    hw0.mono fun b hb => ⟨80#u64, by decide, by decide, by decide, by rw [hb, hv]; rfl, Or.inl (by decide)⟩
+  have hX1 : XTopAt (L := L) AR Z s' a σ := hX.vhead J.ks hf J.kern.ksbAl hw0
   have hSS : SlotsSame Z.th (L.mem s) (L.mem s') :=
     hX.slotsSame_of hw fun b hb => by obtain ⟨K, h1, h2, -, e⟩ := hb; exact Or.inr (Or.inl ⟨by omega, by omega⟩)
   obtain ⟨Ac', Lst', R⟩ := jowes_ksD arI s s' a a σ σ hw (KsStep.refl σ) Z H Cs Ac Lst D rfl J hX1

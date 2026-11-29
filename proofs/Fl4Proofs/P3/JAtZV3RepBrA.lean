@@ -70,7 +70,7 @@ theorem JAtZV3.repBrA2 (hVA : ZvVirtAgree arI) (J : JAtZV3 (L := L) arI V X AR Z
   have hq : ∀ p, Endp.ipcBufOf true x = some p → Endp.ipcBufOf true x = some p := fun _ h => h
   have J0 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ t.bv x (Endp.ipcBufOf true x) []) := by
     rw [jMrSt_nil hk]; exact J
-  obtain ⟨i, hvi, hi⟩ := hVA a
+  obtain ⟨i, hvi, hi, -⟩ := hVA a
   refine WP.spec_bind (Pₘ := fun i' => i' = i) (by rw [hvi, WP.spec_ok]) fun i' hi' => ?_
   subst hi'
   refine WP.spec_bind (Pₘ := fun r : U64 × U64 × U64 => r.1.bv = vs.entryIp Fl4Spec.virtKind ∧
@@ -144,7 +144,7 @@ theorem JAtZV3.repBrA1 (hVA : ZvVirtAgree arI) (J : JAtZV3 (L := L) arI V X AR Z
   have hq : ∀ p, Endp.ipcBufOf true x = some p → Endp.ipcBufOf true x = some p := fun _ h => h
   have J0 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ t.bv x (Endp.ipcBufOf true x) []) := by
     rw [jMrSt_nil hk]; exact J
-  obtain ⟨i, hvi, hi⟩ := hVA a
+  obtain ⟨i, hvi, hi, -⟩ := hVA a
   refine WP.spec_bind (Pₘ := fun i' => i' = i) (by rw [hvi, WP.spec_ok]) fun i' hi' => ?_
   subst hi'
   refine WP.spec_bind (Pₘ := fun r : U64 × U64 × U64 => r = (0#u64, 0#u64, 0#u64))

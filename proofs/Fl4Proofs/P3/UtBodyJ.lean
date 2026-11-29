@@ -15,10 +15,111 @@ the no-reset proofs that read the restart, from one state instead:
   are in the dead set (`RegionUnrefJ`'s premise).
 * `JAtZ.create_noresetB`: `JAtZ.create_noresetW` from one `JAtZ` state, the
   kept-reference facts (`KeptRefsP3`, `DbgTimerKept`) at that state.
+* `RetExp.capK`: the slot caps every retype body keeps (mmuAD gen 42b31, moved from
+  P3/UtPmKeep and generalised to a grown typed heap).
 -/
 import Fl4Proofs.P3.UtEpJ
 import Fl4Proofs.P3.UtResetZ
+import Fl4Proofs.P3.VirtR7
 open Aeneas Aeneas.Std Result
+
+namespace Fl4Proofs.P3
+
+noncomputable section
+
+section SpecKeep
+open Fl4Spec Fl4Proofs.P3.Vs
+
+/-- The heap's object types (moved here from P3/UtRetResetJ in mmuAD gen 42b29). -/
+def khT (σ : State Unit) : ObjRef → Option AType := fun o => (σ.kheap o).map aType
+
+theorem kt_setObject (p : ObjRef) (o : KernelObject) : FK khT (setObject (Z := Unit) p o) := by
+  intro σ x ⟨y, hy, hx⟩
+  obtain ⟨k, hk⟩ : ∃ k, σ.kheap p = some k ∧ y = (k, σ) := by
+    unfold getObject NonDet.getsThe readObject at hy
+    cases h : σ.kheap p with
+    | none => rw [h] at hy; exact hy.elim
+    | some k => rw [h] at hy; exact ⟨k, rfl, Set.mem_singleton_iff.1 hy⟩
+  obtain ⟨hk, rfl⟩ := hk
+  obtain ⟨z, hz, hx⟩ := hx
+  obtain ⟨hty, rfl⟩ := hz
+  obtain ⟨w, hw, hx⟩ := hx
+  rw [Set.mem_singleton_iff.1 hw] at hx
+  rw [Set.mem_singleton_iff.1 hx]
+  funext o'
+  unfold khT
+  by_cases e : o' = p
+  · subst e; simp only [Function.update_self, hk, Option.map_some]; exact congrArg some hty.symm
+  · simp only [Function.update_of_ne e]
+
+/-- `setObject` keeps the CDT and the original bits (mmuAD gen 42b30). -/
+theorem ck_setObject (p : ObjRef) (o : KernelObject) :
+    FK (fun σ : State Unit => (σ.cdt, σ.isOriginalCap)) (setObject (Z := Unit) p o) := by
+  intro σ x ⟨y, hy, hx⟩
+  obtain ⟨k, hk⟩ : ∃ k, σ.kheap p = some k ∧ y = (k, σ) := by
+    unfold getObject NonDet.getsThe readObject at hy
+    cases h : σ.kheap p with
+    | none => rw [h] at hy; exact hy.elim
+    | some k => rw [h] at hy; exact ⟨k, rfl, Set.mem_singleton_iff.1 hy⟩
+  obtain ⟨-, rfl⟩ := hk
+  obtain ⟨z, hz, hx⟩ := hx
+  obtain ⟨-, rfl⟩ := hz
+  obtain ⟨w, hw, hx⟩ := hx
+  rw [Set.mem_singleton_iff.1 hw] at hx
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  rfl
+
+/-- `RetKh` reads the heap's object types only (mmuAD gen 42b29). -/
+theorem RetKh.ofKhT {bitsApi : ApiObjectType → Nat → Nat} {σ σ1 σ2 : State Unit} {R : Set ObjRef} {rb : ObjRef}
+    {t : ApiObjectType} {us n : Nat} {dev : Bool} (h : RetKh bitsApi σ σ1 R rb t us n dev) (hT : khT σ2 = khT σ1) :
+    RetKh bitsApi σ σ2 R rb t us n dev := by
+  intro o ko2 h2
+  have e := congrFun hT o
+  unfold khT at e
+  cases h1 : σ1.kheap o with
+  | none => rw [h2, h1] at e; cases e
+  | some ko1 =>
+    have e' : some (aType ko2) = some (aType ko1) := by rw [h2, h1] at e; exact e
+    have e1 : aType ko1 = aType ko2 := (Option.some.inj e').symm
+    rcases h o ko1 h1 with ⟨ko, h0, e0, hR⟩ | ⟨ht, hm, cd, e2⟩
+    · exact Or.inl ⟨ko, h0, e0.trans e1, hR⟩
+    · exact Or.inr ⟨ht, hm, cd, e1.symm.trans e2⟩
+
+/-- **FL4's retype hook keeps every object's type** (mmuAD gen 42b29): each outcome of `fl4InvokeUntypedV` comes
+from one of the ported `invoke_untyped` (`invokeUntypedWith fl4ObjBitsApi`) with the same result and the same
+object types (the hook `setVcpu` writes VCPUs over objects of the VCPU type, `kt_setObject`); mmuAD gen 42b30: and the
+same CDT and original bits (`ck_setObject`). -/
+theorem invokeUntypedV_split (sl : CslotPtr) (rs : Bool) (pb rb : ObjRef) (t : ApiObjectType) (us : Nat)
+    (slots : List CslotPtr) (dev : Bool) (σ : State Unit) :
+    NAll (fl4InvokeUntypedV (Z := Unit) (.retype sl rs pb rb t us slots dev)).run σ (fun y =>
+      ∃ z ∈ ((invokeUntypedWith (Z := Unit) fl4ObjBitsApi (.retype sl rs pb rb t us slots dev)).run σ).1,
+        z.1 = y.1 ∧ khT y.2 = khT z.2 ∧ y.2.cdt = z.2.cdt ∧ y.2.isOriginalCap = z.2.isOriginalCap) := by
+  unfold fl4InvokeUntypedV
+  apply nallE_bind
+  intro x hx
+  rcases x with ⟨e | u, σf⟩
+  · exact ⟨_, hx, rfl, rfl, rfl, rfl⟩
+  · dsimp only
+    by_cases ht : t = .archObject .vcpuObj
+    · subst ht
+      simp only [NonDet.when, if_pos rfl]
+      apply nall_liftE
+      intro y hy
+      have hc := dk_mapMx (fun v => ck_setObject v (.archObj (.vcpu (initVcpu virtKind)))) _ σf y hy
+      exact ⟨_, hx, congrArg Except.ok (Subsingleton.elim _ _),
+        dk_mapMx (fun v => kt_setObject v (.archObj (.vcpu (initVcpu virtKind)))) _ σf y hy,
+        congrArg Prod.fst hc, congrArg Prod.snd hc⟩
+    · simp only [NonDet.when, ht, ↓reduceIte]
+      apply nall_liftE
+      intro y hy
+      rcases Set.mem_singleton_iff.1 hy with rfl
+      exact ⟨_, hx, congrArg Except.ok (Subsingleton.elim _ _), rfl, rfl, rfl⟩
+
+end SpecKeep
+
+end
+
+end Fl4Proofs.P3
 
 namespace Fl4Proofs.P3.Sched
 open fl4_core Fl4Proofs.P3 Fl4Proofs.P1 Classical
@@ -31,9 +132,11 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 /-- **`RetFrame` after its restart** (`RetFrame` is `∃ ct s0`, the restart
 `s → s0`, and this): the retype's frame from a state `s0`, the source cap
 read at `s` in the reset branch. With `s0 = s` it is the frame of a retype
-that starts after the restart (and the reset), handoff/utj.md Round 13. -/
+that starts after the restart (and the reset), handoff/utj.md Round 13. mmuAD gen 42b29: the creation's
+footprint has an extra case `E` (`fun _ => False` for the native retypes; the VCPU retype's list words). -/
 def RetFrameB {A' : Type} (arI : machine.Arch A') (ar : A')
     (th th' : TypedHeap) (G : MdbGhost) (s s0 : S) (x : U64) (A k win A0 k0 w0 : Nat) (pml4 T Z : Prop)
+    (E : U64 → Prop)
     (tK : Nat → Prop) (us : Nat) (cj : Nat → capability.Cap) (dv : Bool) (dslot : Nat → U64) (RB : Prop)
     (res : core.result.Result Unit error.Exc × S × A') : Prop :=
   ((res.1 = .Err .Preempted ∧ untyped.reset_untyped st arI s0 ar x = ok res) ∨
@@ -46,40 +149,45 @@ def RetFrameB {A' : Type} (arI : machine.Arch A') (ar : A')
           thR = restrictTh th lo hi ∧ RB) ∧
        lo ≤ A ∧ A + win * k ≤ hi ∧ RegionFree thR lo hi ∧
        (∀ a, IsSlot thR a → IsSlot th a) ∧ (∃ n0, tK n0 ∧ ThX thR th' A k win n0 us ∧ ∃ uu : U64, uu.val = us ∧ cj = capsOf n0 uu dv A k) ∧ DslotC th dslot win ∧
-       WFrame (L := L) sR res.2.1 (fun v => ((T ∧ TcbLoopW thR A win (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)
+       WFrame (L := L) sR res.2.1 (fun v => (((T ∧ TcbLoopW thR A win (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)
          (L.mem sR (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)) v) ∨ SlotSpan thR v) ∨
-         (pml4 ∧ A ≤ v.val ∧ v.val < A + win * k)) ∧
+         (pml4 ∧ A ≤ v.val ∧ v.val < A + win * k)) ∨ E v) ∧
        (Z → WinZero (L.mem res.2.1) A k win T) ∧
        (T → L.mem sR (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS) = 0#u64 ∨ th (L.mem sR (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)) = some .tcb)))
 
-/-- `RetFrameB` for an untyped invocation (as `RetFrameI`). -/
+/-- `RetFrameB` for an untyped invocation (as `RetFrameI`; mmuAD gen 42b29: the extra footprint `E`, the window
+zero after only for neither a PML4 nor a VCPU). -/
 def RetFrameIB {A' : Type} (arI : machine.Arch A') (ar : A')
-    (th : TypedHeap) (G : MdbGhost) (s s0 : S) (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) (inv : Fl4Spec.UntypedInvocation)
+    (th : TypedHeap) (G : MdbGhost) (s s0 : S) (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) (E : U64 → Prop)
+    (inv : Fl4Spec.UntypedInvocation)
     (A k win : Nat) (dslot : Nat → U64) (cj : Nat → capability.Cap) (th' : TypedHeap) (res : core.result.Result Unit error.Exc × S × A') :
     Prop :=
   match inv with
   | .retype sl rs _ rb t us slots dev => RetFrameB (L := L) arI ar th th' G s s0 (cslotAddr sl) A k win rb.toNat
       (2 ^ bitsApi t us) slots.length (t = .archObject .pml4Obj)
-      (t = .tcbObject) (dev = false ∧ t ≠ .archObject .pml4Obj) (fun n0 => objTypeOf n0 = some t) us cj dev dslot
+      (t = .tcbObject) (dev = false ∧ t ≠ .archObject .pml4Obj ∧ t ≠ .archObject .vcpuObj) E
+      (fun n0 => objTypeOf n0 = some t) us cj dev dslot
       (rs = true) res ∧
     (res.1 = .Ok () → ∀ j, j < win → isUt (cj j) = true → t = .untyped)
 
 /-- **`RetPostN` after its restart**: the invocation run from `σ1` (the
 spec's state after the restart, or any state the retype starts from), the
-frame `RetFrameIB` from `s0`; `σ` is the state `FinInv` is read at. -/
+frame `RetFrameIB` from `s0`; `σ` is the state `FinInv` is read at. mmuAD gen 42b29: the spec's run is FL4's
+`fl4InvokeUntypedV` (the ported one with `vcpu::init`; `fl4InvokeUntypedV_run` for every other type), the frame's
+extra footprint `E`. -/
 def RetPostNB {A' : Type} (th : TypedHeap) (m : U64 → U64) (G : MdbGhost) (σ σ1 : Fl4Spec.State Unit)
     (arI : machine.Arch A') (ar : A') (s s0 : S)
-    (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) (ks : U64)
+    (bitsApi : Fl4Spec.ApiObjectType → Nat → Nat) (ks : U64) (E : U64 → Prop)
     (inv : Fl4Spec.UntypedInvocation) (res : core.result.Result Unit error.Exc × S × A') : Prop :=
-  NSat (Fl4Spec.invokeUntypedWith (Z := Unit) bitsApi inv).run σ1 (fun _ => True) ∧
+  NSat (Fl4Spec.fl4InvokeUntypedV (Z := Unit) inv).run σ1 (fun _ => True) ∧
     ∃ e σ' G' th', ((res.1 = .Ok () ∧ e = .ok ()) ∨ (res.1 = .Err .Preempted ∧ e = .error ())) ∧
-      NHas (Fl4Spec.invokeUntypedWith (Z := Unit) bitsApi inv).run σ1 (fun y => y.1 = e ∧ KSame σ' y.2) ∧
+      NHas (Fl4Spec.fl4InvokeUntypedV (Z := Unit) inv).run σ1 (fun y => y.1 = e ∧ KSame σ' y.2) ∧
       Placed th' ∧ StateRel th' (L.mem res.2.1) σ' ∧ SlotsValid th' (L.mem res.2.1) ∧
       MdbLinks th' (L.mem res.2.1) G' ∧ CdtRel th' (L.mem res.2.1) σ' G' ∧ MdbInv (L.mem res.2.1) G' ∧
       UtInv (L.mem res.2.1) G' ∧ MdbStep m G (L.mem res.2.1) G' ∧
       (FinInv th m σ G → FinInv th' (L.mem res.2.1) σ' G') ∧ L.ksb res.2.1 = ks ∧
       ∃ A k w dslot cj, RetExp th th' m (L.mem res.2.1) G G' A k w dslot cj (invSrc inv) ∧
-        RetFrameIB (L := L) arI ar th G s s0 bitsApi inv A k w dslot cj th' res
+        RetFrameIB (L := L) arI ar th G s s0 bitsApi E inv A k w dslot cj th' res
 
 /-- An EPT table's (types 15..18) object in P1's heap is an `other` one (`newKind_other_of` for the EPT types). -/
 theorem newKind_ept {n us : Nat} (h1 : 15 ≤ n) (h2 : n ≤ 18) : newKind n us = some (.other 12) := by
@@ -99,22 +207,22 @@ starts after the restart and the reset (handoff/utj.md Round 13). mmuAD gen 42b2
 types 15..18 (`hn13`'s second disjunct; their window caps `Ept`, `capsOf_ept`). -/
 theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C : Set U64} {s : S}
     {σ : Fl4Spec.State Unit} {A' : Type} {arI : machine.Arch A'} {ar : A'}
-    {bitsApi : Fl4Spec.ApiObjectType → Nat → Nat} {sl : Fl4Spec.CslotPtr} {rs : Bool} {pb rb : Fl4Spec.ObjRef}
+    {E : U64 → Prop} {sl : Fl4Spec.CslotPtr} {rs : Bool} {pb rb : Fl4Spec.ObjRef}
     {t : Fl4Spec.ApiObjectType} {us : Nat} {slots : List Fl4Spec.CslotPtr} {dev : Bool}
     {res : core.result.Result Unit error.Exc × S × A'}
     (hJP : JPlaced (L := L) th H Tr C s σ) (hJ : JCovD (L := L) th H G D Cs s) (hU : UtInv (L.mem s) G)
     (hI : MdbInv (L.mem s) G) (hM : MdbLinks th (L.mem s) G)
     {σ1 : Fl4Spec.State Unit} {s0 : S} (hksz : KSz σ σ1)
-    (hRP : RetPostNB (L := L) th (L.mem s) G σ σ1 arI ar s s0 bitsApi (L.ksb s) (.retype sl rs pb rb t us slots dev) res)
+    (hRP : RetPostNB (L := L) th (L.mem s) G σ σ1 arI ar s s0 Fl4Spec.fl4ObjBitsApi (L.ksb s) E (.retype sl rs pb rb t us slots dev) res)
     (hok : res.1 = .Ok ())
-    (n : Nat) (hnT : objTypeOf n = some t) (hn13 : n ≤ 13 ∨ (15 ≤ n ∧ n ≤ 18))
-    (hbits : ∀ kd, newKind n us = some kd → 2 ^ kd.bits ≤ 2 ^ bitsApi t us)
+    (n : Nat) (hnT : objTypeOf n = some t) (hn13 : n ≤ 13 ∨ (15 ≤ n ∧ n ≤ 18) ∨ n = 14)
+    (hbits : ∀ kd, newKind n us = some kd → 2 ^ kd.bits ≤ 2 ^ Fl4Spec.fl4ObjBitsApi t us)
     (hlt : ∀ kd, newKind n us = some kd → kd.bits < 64) (hsc7 : ∀ z, newKind n us = some (.sc z) → 7 ≤ z)
-    (hdevT : n = 1 → dev = false) (hz1 : n = 1 → 2 ^ bitsApi t us = 4096)
+    (hdevT : n = 1 → dev = false) (hz1 : n = 1 → 2 ^ Fl4Spec.fl4ObjBitsApi t us = 4096)
     (hka : (L.ksb s).val % 8 = 0) (hnf : (L.ksb s).val + 13568 + ((L.cpu s).val + 1) * 4288 ≤ 2 ^ 64)
     (hcurT : ∀ ct, sched.cur_thread st s = ok ct → th ct = some .tcb)
     (hL : IntLayout th (L.ksb s))
-    (hgc : ∀ y ∈ ((Fl4Spec.invokeUntypedWith (Z := Unit) bitsApi (.retype sl rs pb rb t us slots dev)).run σ1).1,
+    (hgc : ∀ y ∈ ((Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype sl rs pb rb t us slots dev)).run σ1).1,
       ∀ o sz cs y0 n0, σ.kheap o = some (.cnode sz cs) → ¬ Fl4Spec.wellFormedCnodeN sz cs →
         y.2.kheap o ≠ some (.schedContext y0 n0))
     {p0 sb0 fi0 : U64} {d0 : Bool} (hcs0 : capV (L.mem s) (cslotAddr sl) = .Untyped p0 sb0 fi0 d0)
@@ -126,11 +234,11 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
     (hbelow : rs = false → p0.val + fi0.val ≤ rb.toNat) (hdevS : n = 5 → d0 = false)
     (hiw : idleScW (L := L) res.2.1 = idleScW (L := L) s) :
     ∃ (th' : TypedHeap) (σ' : Fl4Spec.State Unit) (A k w lo hi : Nat),
-      A = rb.toNat ∧ k = 2 ^ bitsApi t us ∧ w = slots.length ∧ lo ≤ A ∧ A + w * k ≤ hi ∧
+      A = rb.toNat ∧ k = 2 ^ Fl4Spec.fl4ObjBitsApi t us ∧ w = slots.length ∧ lo ≤ A ∧ A + w * k ≤ hi ∧
       ((lo = A ∧ hi = A + w * k) ∨ ∃ (sR : S) (a1 : A') (p sb fi : U64) (d : Bool),
         untyped.reset_untyped st arI s0 ar (cslotAddr sl) = ok (.Ok (), sR, a1) ∧
         capAt (L.mem s0) (cslotAddr sl) = ok (.Untyped p sb fi d) ∧ lo = p.val ∧ hi = p.val + 2 ^ sb.val ∧ rs = true) ∧
-      NHas (Fl4Spec.invokeUntypedWith (Z := Unit) bitsApi (.retype sl rs pb rb t us slots dev)).run σ1
+      NHas (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype sl rs pb rb t us slots dev)).run σ1
           (fun y => y.1 = .ok () ∧ KSame σ' y.2) ∧
       (rs = false → ThX th th' A k w n us) ∧
       ∀ H' : Heap, HOut H H' lo hi A k w (newKind n us) →
@@ -145,11 +253,12 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
   subst n0
   -- the window caps: a native type's (`newCapOf`) or an EPT table's (`Ept`)
   have hcjC : ∀ j, (n ≤ 13 ∧ cj j = newCapOf n ⟨BitVec.ofNat 64 (A + j * k)⟩ uu dev) ∨
-      (15 ≤ n ∧ n ≤ 18 ∧ ∃ b l, cj j = .Ept b l false 0#u64 0#u64) := by
+      (15 ≤ n ∧ n ≤ 18 ∧ ∃ b l, cj j = .Ept b l false 0#u64 0#u64) ∨ (n = 14 ∧ ∃ b, cj j = .Vcpu b) := by
     intro j; rw [hcjE]
-    rcases hn13 with h | h
+    rcases hn13 with h | h | h
     · exact Or.inl ⟨h, by rw [capsOf_native (Or.inl (Nat.lt_succ_of_le h))] <;> rfl⟩
-    · exact Or.inr ⟨h.1, h.2, ⟨BitVec.ofNat 64 (A + j * 4096)⟩, eptLvl n, by rw [capsOf_ept h.1 h.2] <;> rfl⟩
+    · exact Or.inr (Or.inl ⟨h.1, h.2, ⟨BitVec.ofNat 64 (A + j * 4096)⟩, eptLvl n, by rw [capsOf_ept h.1 h.2] <;> rfl⟩)
+    · exact Or.inr (Or.inr ⟨h, ⟨BitVec.ofNat 64 (A + j * k)⟩, by subst h; simp [capsOf]⟩)
   have hk1 := hE.k1
   -- the dropped region is uncovered
   have hunc : ∀ a b, a < b → Covered (L.mem s) G a b → b ≤ lo ∨ hi ≤ a := by
@@ -204,7 +313,10 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
       rcases he with ⟨-, h⟩ | ⟨h, -⟩
       · rw [hy01, h]
       · rw [hok] at h; cases h
-    obtain ⟨-, hkh⟩ := invokeUntyped_kheap bitsApi sl rs pb rb t us slots dev σ1 hg y0 hy0
+    obtain ⟨z0, hz0, hz01, hzT, -⟩ := invokeUntypedV_split sl rs pb rb t us slots dev σ1 y0 hy0
+    obtain ⟨-, hkh0⟩ := invokeUntyped_kheap Fl4Spec.fl4ObjBitsApi sl rs pb rb t us slots dev σ1 hg z0 hz0
+    have hkh := RetKh.ofKhT hkh0 hzT
+    rw [hz01] at hkh
     rw [← hK.1] at hk
     obtain ⟨hxG, p1, sb1, fi1', fi2, d1, e0, -, hpA, -, hAs, -, -⟩ := hE.usrc
     have e0' : capV (L.mem s) (cslotAddr sl) = .Untyped p1 sb1 fi1' d1 := e0
@@ -263,7 +375,7 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
   · rcases hor with ⟨-, rfl, -, -⟩ | ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hRB⟩
     · exact hthx
     · rw [hrs] at hRB; cases hRB
-  have hRk : k = 2 ^ bitsApi t us := ek
+  have hRk : k = 2 ^ Fl4Spec.fl4ObjBitsApi t us := ek
   -- the objects a cap in the MDB covers are kept
   have hkeepH : ∀ q kd, H q = some kd → Covered (L.mem s) G q.val (q.val + 2 ^ kd.bits) → H' q = some kd := by
     intro q kd hq hc
@@ -317,11 +429,14 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
           exact capTyped_keep hJP.heap ha0 rfl (hJP.typed a ((hM.members a).1 ha0).1) hkeepH
         · exact capTyped_ut (hE.utk a ha0 hu)
       · rw [hE.newc j hj, hcjE]
-        rcases hn13 with hn13 | hn18
-        swap
+        rcases hn13 with hn13 | hn18 | hn14
+        rotate_left
         · rw [capsOf_ept hn18.1 hn18.2]
           exact ⟨fun _ _ _ _ _ _ h => by simp [ejOf] at h, fun _ _ _ _ h => by simp [ejOf] at h,
             fun _ _ h => by simp [ejOf] at h⟩
+        · subst hn14
+          exact ⟨fun _ _ _ _ _ _ h => by simp [capsOf] at h, fun _ _ _ _ h => by simp [capsOf] at h,
+            fun _ _ h => by simp [capsOf] at h⟩
         rw [capsOf_native (Or.inl (Nat.lt_succ_of_le hn13))]
         unfold cjOf
         have hlt' : rb.toNat + j * k < 2 ^ 64 := by
@@ -436,7 +551,7 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
       subst hn1
       have htT : t = .tcbObject := by have := hnT; simp [objTypeOf] at this; exact this.symm
       have hk4 : k = 4096 := by rw [hRk]; exact hz1 rfl
-      have hWZ' := hWZ ⟨hdevT rfl, by rw [htT]; simp⟩
+      have hWZ' := hWZ ⟨hdevT rfl, by rw [htT]; simp, by rw [htT]; simp⟩
       subst hk4
       obtain ⟨j, hj, hjv⟩ := hN.1
       have hiv := hi3.val hP'
@@ -500,7 +615,7 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
       subst hn1
       have htT : t = .tcbObject := by have := hnT; simp [objTypeOf] at this; exact this.symm
       have hk4 : k = 4096 := by rw [hRk]; exact hz1 rfl
-      have hWZ' := hWZ ⟨hdevT rfl, by rw [htT]; simp⟩
+      have hWZ' := hWZ ⟨hdevT rfl, by rw [htT]; simp, by rw [htT]; simp⟩
       subst hk4
       obtain ⟨j, hj, hjv⟩ := hN.1
       have hiv := hi3.val hP'
@@ -614,21 +729,24 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
         have hnk : ∀ p sz r d m' ep a' va, cj j = .Frame p sz r d m' ep a' va →
             ∀ kd, newKind n us = some kd → ∃ z, kd = .other z := by
           intro p sz r d m' ep a' va hc kd hk
-          rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ <;> rw [e] at hc
+          rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ | ⟨-, b, e⟩ <;> rw [e] at hc
           · exact newKind_other_of (by have := newCapOf_frame hc; omega) hk
+          · cases hc
           · cases hc
         -- a new table's object is an `other` one too
         have hnkT : ∀ p m' a' va, (cj j = .PageTable p m' a' va ∨ cj j = .PageDirectory p m' a' va ∨
             cj j = .Pdpt p m' a' va) → ∀ kd, newKind n us = some kd → ∃ z, kd = .other z := by
           intro p m' a' va hc kd hk
-          rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ <;> rw [e] at hc
+          rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ | ⟨-, b, e⟩ <;> rw [e] at hc
           · exact newKind_other_of (by have := newCapOf_tab hc; omega) hk
+          · rcases hc with h | h | h <;> cases h
           · rcases hc with h | h | h <;> cases h
         -- (f1) a new PML4's object is an `other` one too (type 8, `newCapOf_pml4`)
         have hnkP : ∀ p m' a', cj j = .Pml4 p m' a' → ∀ kd, newKind n us = some kd → ∃ z, kd = .other z := by
           intro p m' a' hc kd hk
-          rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ <;> rw [e] at hc
+          rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ | ⟨-, b, e⟩ <;> rw [e] at hc
           · exact newKind_other_of (by have := newCapOf_pml4 hc; omega) hk
+          · cases hc
           · cases hc
         have hfrT : ∀ c', cj j = c' → (∀ kd, newKind n us = some kd → ∃ z, kd = .other z) →
             FrApartH H' c' := by
@@ -647,9 +765,10 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
         -- (mmuAD gen 42b22) a new `Ept` cap is an EPT table's, an `other` object of `H'`
         have hne : ∀ p lv m' a' va, cj j = .Ept p lv m' a' va → ∀ kd, newKind n us = some kd → ∃ z, kd = .other z := by
           intro p lv m' a' va hc kd hk
-          rcases hcjC j with ⟨-, e⟩ | ⟨h1, h2, -⟩
+          rcases hcjC j with ⟨-, e⟩ | ⟨h1, h2, -⟩ | ⟨-, b, e⟩
           · rw [e] at hc; exact absurd hc newCapOf_ne_ept
           · exact newKind_other_ept h1 h2 hk
+          · rw [e] at hc; cases hc
         cases hc : cj j with
         | Ept p lv m' a' va =>
           -- (mmuAD gen 42b22) a new EPT table: `H'`'s `other 12` object at the window's slot
@@ -657,9 +776,10 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
           rw [hc] at hb ht
           have hpv : p.val = A + j * k := by unfold baseF at hb; rwa [ptrF_ept] at hb
           obtain ⟨h15, h18⟩ : 15 ≤ n ∧ n ≤ 18 := by
-            rcases hcjC j with ⟨-, e⟩ | ⟨h1, h2, -⟩
+            rcases hcjC j with ⟨-, e⟩ | ⟨h1, h2, -⟩ | ⟨-, b, e⟩
             · rw [hc] at e; exact absurd e.symm newCapOf_ne_ept
             · exact ⟨h1, h2⟩
+            · rw [hc] at e; cases e
           have hk12 := newKind_ept (us := us) h15 h18
           have h4 : 4096 ≤ k := by rw [ek]; exact hbits _ hk12
           have e12 : (2 : Nat) ^ 12 = 4096 := rfl
@@ -685,8 +805,9 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
           -- a new SC: `H'`'s at the window's slot, of the cap's size, in the
           -- source (RAM) untyped's region, so not the idle SC (`IdleOut`)
           have hsc := newCapOf_sc (by
-            rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ <;> rw [e] at hc
+            rcases hcjC j with ⟨-, e⟩ | ⟨-, -, b, l, e⟩ | ⟨-, b, e⟩ <;> rw [e] at hc
             · exact hc
+            · cases hc
             · cases hc)
           obtain ⟨rfl, rfl, rfl⟩ := hsc
           have hlt' : A + j * k < 2 ^ 64 := by
@@ -716,23 +837,23 @@ theorem JPlaced.retypeGS {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C :
 apartness from `JCovD.ks`, its spec-object fact from `SpecFree` (mmuAD gen 42b22: also for the EPT types). -/
 theorem JPlaced.retypeG {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C : Set U64} {s : S}
     {σ : Fl4Spec.State Unit} {A' : Type} {arI : machine.Arch A'} {ar : A'}
-    {bitsApi : Fl4Spec.ApiObjectType → Nat → Nat} {sl : Fl4Spec.CslotPtr} {rs : Bool} {pb rb : Fl4Spec.ObjRef}
+    {E : U64 → Prop} {sl : Fl4Spec.CslotPtr} {rs : Bool} {pb rb : Fl4Spec.ObjRef}
     {t : Fl4Spec.ApiObjectType} {us : Nat} {slots : List Fl4Spec.CslotPtr} {dev : Bool}
     {res : core.result.Result Unit error.Exc × S × A'}
     (hJP : JPlaced (L := L) th H Tr C s σ) (hJ : JCovD (L := L) th H G D Cs s) (hU : UtInv (L.mem s) G)
     (hI : MdbInv (L.mem s) G) (hM : MdbLinks th (L.mem s) G)
     {σ1 : Fl4Spec.State Unit} {s0 : S} (hksz : KSz σ σ1)
-    (hRP : RetPostNB (L := L) th (L.mem s) G σ σ1 arI ar s s0 bitsApi (L.ksb s) (.retype sl rs pb rb t us slots dev) res)
+    (hRP : RetPostNB (L := L) th (L.mem s) G σ σ1 arI ar s s0 Fl4Spec.fl4ObjBitsApi (L.ksb s) E (.retype sl rs pb rb t us slots dev) res)
     (hok : res.1 = .Ok ())
-    (n : Nat) (hnT : objTypeOf n = some t) (hn13 : n ≤ 13 ∨ (15 ≤ n ∧ n ≤ 18))
-    (hbits : ∀ kd, newKind n us = some kd → 2 ^ kd.bits ≤ 2 ^ bitsApi t us)
+    (n : Nat) (hnT : objTypeOf n = some t) (hn13 : n ≤ 13 ∨ (15 ≤ n ∧ n ≤ 18) ∨ n = 14)
+    (hbits : ∀ kd, newKind n us = some kd → 2 ^ kd.bits ≤ 2 ^ Fl4Spec.fl4ObjBitsApi t us)
     (hlt : ∀ kd, newKind n us = some kd → kd.bits < 64) (hsc7 : ∀ z, newKind n us = some (.sc z) → 7 ≤ z)
-    (hdevT : n = 1 → dev = false) (hz1 : n = 1 → 2 ^ bitsApi t us = 4096)
+    (hdevT : n = 1 → dev = false) (hz1 : n = 1 → 2 ^ Fl4Spec.fl4ObjBitsApi t us = 4096)
     (hka : (L.ksb s).val % 8 = 0) (hnf : (L.ksb s).val + 13568 + ((L.cpu s).val + 1) * 4288 ≤ 2 ^ 64)
     (hcurT : ∀ ct, sched.cur_thread st s = ok ct → th ct = some .tcb)
     (hL : IntLayout th (L.ksb s))
     (hSF : SpecFree (L.mem s) G σ)
-    (hgc : ∀ y ∈ ((Fl4Spec.invokeUntypedWith (Z := Unit) bitsApi (.retype sl rs pb rb t us slots dev)).run σ1).1,
+    (hgc : ∀ y ∈ ((Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype sl rs pb rb t us slots dev)).run σ1).1,
       ∀ o sz cs y0 n0, σ.kheap o = some (.cnode sz cs) → ¬ Fl4Spec.wellFormedCnodeN sz cs →
         y.2.kheap o ≠ some (.schedContext y0 n0))
     {p0 sb0 fi0 : U64} {d0 : Bool} (hcs0 : capV (L.mem s) (cslotAddr sl) = .Untyped p0 sb0 fi0 d0) (hd0 : d0 = false)
@@ -740,11 +861,11 @@ theorem JPlaced.retypeG {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs Tr C : 
     (hbelow : rs = false → p0.val + fi0.val ≤ rb.toNat) (hdevS : n = 5 → d0 = false)
     (hiw : idleScW (L := L) res.2.1 = idleScW (L := L) s) :
     ∃ (th' : TypedHeap) (σ' : Fl4Spec.State Unit) (A k w lo hi : Nat),
-      A = rb.toNat ∧ k = 2 ^ bitsApi t us ∧ w = slots.length ∧ lo ≤ A ∧ A + w * k ≤ hi ∧
+      A = rb.toNat ∧ k = 2 ^ Fl4Spec.fl4ObjBitsApi t us ∧ w = slots.length ∧ lo ≤ A ∧ A + w * k ≤ hi ∧
       ((lo = A ∧ hi = A + w * k) ∨ ∃ (sR : S) (a1 : A') (p sb fi : U64) (d : Bool),
         untyped.reset_untyped st arI s0 ar (cslotAddr sl) = ok (.Ok (), sR, a1) ∧
         capAt (L.mem s0) (cslotAddr sl) = ok (.Untyped p sb fi d) ∧ lo = p.val ∧ hi = p.val + 2 ^ sb.val ∧ rs = true) ∧
-      NHas (Fl4Spec.invokeUntypedWith (Z := Unit) bitsApi (.retype sl rs pb rb t us slots dev)).run σ1
+      NHas (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype sl rs pb rb t us slots dev)).run σ1
           (fun y => y.1 = .ok () ∧ KSame σ' y.2) ∧
       (rs = false → ThX th th' A k w n us) ∧
       ∀ H' : Heap, HOut H H' lo hi A k w (newKind n us) →
@@ -780,18 +901,24 @@ def RetPostB {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A' : Typ
       UtInv (L.mem res.2.1) G' ∧ MdbStep m G (L.mem res.2.1) G' ∧
       (FinInv th m σ1 G → FinInv th' (L.mem res.2.1) σ' G') ∧ L.ksb res.2.1 = ks ∧
       ∃ A k w dslot cj, RetExp th th' m (L.mem res.2.1) G G' A k w dslot cj (invSrc inv) ∧
-        RetFrameIB (L := L) arI ar th G s0 s0 bitsApi inv A k w dslot cj th' res
+        RetFrameIB (L := L) arI ar th G s0 s0 bitsApi (fun _ => False) inv A k w dslot cj th' res
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 
+/-- `RetPostB` (a native type: not the VCPU) is `RetPostNB` with no extra footprint (mmuAD gen 42b29: the spec's
+run `fl4InvokeUntypedV` by `fl4InvokeUntypedV_run`). -/
 theorem RetPostB.toNB {A' : Type} {th : TypedHeap} {m : U64 → U64} {G : MdbGhost} {σ1 : Fl4Spec.State Unit} {ar : A'}
-    {arI : machine.Arch A'} {s0 : S} {bitsApi : Fl4Spec.ApiObjectType → Nat → Nat} {ks : U64}
-    {inv : Fl4Spec.UntypedInvocation} {res : core.result.Result Unit error.Exc × S × A'}
-    (h : RetPostB (L := L) th m G σ1 ar arI s0 bitsApi ks inv res) :
-    RetPostNB (L := L) th m G σ1 σ1 arI ar s0 s0 bitsApi ks inv res := by
+    {arI : machine.Arch A'} {s0 : S} {ks : U64}
+    {sl : Fl4Spec.CslotPtr} {rs : Bool} {pb rb : Fl4Spec.ObjRef} {t : Fl4Spec.ApiObjectType} {us : Nat}
+    {slots : List Fl4Spec.CslotPtr} {dev : Bool} {res : core.result.Result Unit error.Exc × S × A'}
+    (h : RetPostB (L := L) th m G σ1 ar arI s0 Fl4Spec.fl4ObjBitsApi ks (.retype sl rs pb rb t us slots dev) res)
+    (ht : t ≠ .archObject .vcpuObj) :
+    RetPostNB (L := L) th m G σ1 σ1 arI ar s0 s0 Fl4Spec.fl4ObjBitsApi ks (fun _ => False)
+      (.retype sl rs pb rb t us slots dev) res := by
   obtain ⟨h1, -, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt, hFin, hks, hE⟩ := h
-  exact ⟨nsat_det hrun trivial, .ok (), σ', G', th', Or.inl ⟨h1, rfl⟩, nhas_det hrun ⟨rfl, KSame.refl _⟩,
+  have hrunV := (VirtR7.fl4InvokeUntypedV_run _ _ _ _ _ _ _ _ ht σ1).trans hrun
+  exact ⟨nsat_det hrunV trivial, .ok (), σ', G', th', Or.inl ⟨h1, rfl⟩, nhas_det hrunV ⟨rfl, KSame.refl _⟩,
     hP', hR', hV', hM', hC', hI', hU', hSt, hFin, hks, hE⟩
 
 /-- **The retype without a reset from any state** (`retype_full` as
@@ -846,7 +973,7 @@ theorem retype_body {A' : Type} (arI : machine.Arch A') (ar : A') (th : TypedHea
   exact ⟨h1, h2, σ', G', th', hrun, hP', hR', hV', hM', hC', hI', hU', hSt', hFin, hks, _, _, _, dslot, cj, hE,
     ⟨Or.inr ⟨h1, ⟨rfl, by rw [hb], by simp [windowSlots], hWA2⟩, s, th, _, _,
       Or.inl ⟨rfl, rfl, rfl, rfl, fun h => by cases h⟩, le_rfl, le_rfl, hthx.2, fun a h => h,
-      ⟨nt.val, ht, hthx, us, rfl, hcjE⟩, hdsC, hWf.mono fun v hv => Or.inl (Or.inr hv),
+      ⟨nt.val, ht, hthx, us, rfl, hcjE⟩, hdsC, hWf.mono fun v hv => Or.inl (Or.inl (Or.inr hv)),
       fun _ => winZero_of_slots hWf hzA hsl _, fun hT => absurd (objTypeOf_tcb (hT ▸ ht)) hn1⟩,
      fun _ j hj hu => by have h0 := hnu j hj hu; rw [h0] at ht; simpa [objTypeOf] using ht.symm⟩⟩
 
@@ -915,9 +1042,51 @@ theorem retype_body_pml4 {A' : Type} (arI : machine.Arch A') (ar : A') (th : Typ
     ⟨Or.inr ⟨h1, ⟨rfl, by rw [hb], by simp [windowSlots], hWA2⟩, s, th, _, _,
       Or.inl ⟨rfl, rfl, rfl, rfl, fun h => by cases h⟩, le_rfl, le_rfl, hthx.2, fun a h => h,
       ⟨nt.val, ht, hthx, us, rfl, hcjE.trans (capsOf_native (by omega) _ _ _ _).symm⟩, hdsC,
-      hWf.mono fun v hv => hv.elim (fun h => Or.inl (Or.inr h)) (fun h => Or.inr ⟨htP, h.1, h.2.1⟩),
-      fun ⟨_, hne⟩ => absurd htP hne, fun hT => absurd (htP.symm.trans hT) (by simp)⟩,
+      hWf.mono fun v hv => Or.inl (hv.elim (fun h => Or.inl (Or.inr h)) (fun h => Or.inr ⟨htP, h.1, h.2.1⟩)),
+      fun ⟨_, hne, _⟩ => absurd htP hne, fun hT => absurd (htP.symm.trans hT) (by simp)⟩,
      fun _ j hj hu => by have h0 := hnu j hj hu; rw [h0] at ht; simpa [objTypeOf] using ht.symm⟩⟩
+
+/-- **The slot caps a retype keeps** (mmuAD gen 42b30 out of the PML4 body; gen 42b31 moved here from P3/UtPmKeep and
+generalised to a typed heap `th'` after, `hthM`, for every retype body): a slot of `th` other than the source and the
+destinations holds the same cap after. A new MDB member is a window slot, whose CDT parent after is in the source's
+subtree; a destination of the ported run (`W`) is excluded, any other slot keeps its CDT parent (`hcdtK`), whose
+membership before contradicts the slot's null cap. -/
+theorem RetExp.capK {th th' : TypedHeap} {m m' : U64 → U64} {G G' : MdbGhost} {A k w : Nat} {dslot : Nat → U64}
+    {cj : Nat → capability.Cap} {src : Fl4Spec.CslotPtr} {σ σ' : Fl4Spec.State Unit} {W : List Fl4Spec.CslotPtr}
+    (hE : RetExp th th' m m' G G' A k w dslot cj (cslotAddr src)) (hM : MdbLinks th m G) (hM' : MdbLinks th' m' G')
+    (hC : CdtRel th m σ G) (hC' : CdtRel th' m' σ' G') (hcdtK : ∀ d, d ∉ W → σ'.cdt d = σ.cdt d)
+    (hthM : ∀ a, IsSlot th a → IsSlot th' a) :
+    ∀ y, IsSlot th y → y ≠ cslotAddr src → (∀ d ∈ W, y ≠ cslotAddr d) → capV m' y = capV m y := by
+  intro y hy hyx hyd
+  by_cases hyG : y ∈ G.chains.flatten
+  · cases hu : isUt (capV m y)
+    · exact (hE.keep y hyG hu).2
+    · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h5⟩ := hE.usrc
+      exact h5 y hyG hu hyx
+  · have h0 : capV m y = .Null := by
+      by_contra hn
+      exact hyG ((hM.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩)
+    rw [h0]
+    by_contra hn
+    have hm : y ∈ G'.chains.flatten := (hM'.members y).2 ⟨hthM _ hy, _, capAt_capV _ _, hn⟩
+    rcases hE.gmem y hm with h1 | ⟨j, hj, rfl⟩
+    · exact hyG h1
+    · have hD : Mdb.Desc G'.par (dslot j) (cslotAddr src) :=
+        (hE.desc _ _).2 (Or.inr ⟨j, hj, rfl, Or.inl rfl⟩)
+      obtain ⟨b, hb1, -⟩ := Relation.TransGen.head'_iff.1 hD
+      obtain ⟨d, hdA, hdy⟩ := hC'.par_slot _ _ hb1
+      have hcd := hC'.cdt d hdA
+      rw [hdy, hb1] at hcd
+      by_cases hdW : d ∈ W
+      · exact hyd d hdW hdy.symm
+      · rw [hcdtK d hdW] at hcd
+        have hdA0 : AbsSlot th d := by
+          cases hq : σ.cdt d with
+          | none => rw [hq] at hcd; cases hcd
+          | some q0 => exact (hC.cdt_slot d q0 hq).1
+        have hcd0 := hC.cdt d hdA0
+        rw [hdy, hcd] at hcd0
+        exact hyG (hM.tree.par_mem _ _ hcd0.symm).1
 
 end
 
@@ -928,9 +1097,9 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 (`RegionUnrefJ`'s premise; `retype_window_dead` for any such range): not
 covered (`ut_free_fi`), not idle (`IdleOut`) nor in the kernel-state block
 (`UtKsApart`) of the cap. -/
-theorem JAtZ.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) {x : U64} (hx : x ∈ Z.G.chains.flatten) {p sb fi : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) {x : U64} (hx : x ∈ Z.G.chains.flatten) {p sb fi : U64}
     (hcv : capV (L.mem s) x = .Untyped p sb fi false) {lo hi : Nat} (hlo : p.val + fi.val ≤ lo)
     (hhi : hi ≤ p.val + 2 ^ sb.val) : ∀ q kd, H q = some kd → RegionD H lo hi q → q ∈ D := by
   intro q kd hq hr
@@ -945,6 +1114,14 @@ theorem JAtZ.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
   · have := (io q hi).2.2 kd hq; omega
   · obtain ⟨k1, k2⟩ := hi.2 kd hq; omega
 
+/-- `JAtZB.free_dead` at `JAtZ` (via `JAtZ.toB`; mmuAD gen 42b31, stated over `JAtZB` in place). -/
+theorem JAtZ.free_dead {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) {x : U64} (hx : x ∈ Z.G.chains.flatten) {p sb fi : U64}
+    (hcv : capV (L.mem s) x = .Untyped p sb fi false) {lo hi : Nat} (hlo : p.val + fi.val ≤ lo)
+    (hhi : hi ≤ p.val + 2 ^ sb.val) : ∀ q kd, H q = some kd → RegionD H lo hi q → q ∈ D :=
+  J.toB.free_dead hx hcv hlo hhi
+
 set_option maxHeartbeats 4000000 in
 /-- `create_noresetB` over `JAtZB` (mmuAD gen 42b21, in place; the `JAtZ` lemma is its corollary). -/
 theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
@@ -957,10 +1134,12 @@ theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H :
     (hRU : KeptRefsP3 (L := L) H (RegionD H A0 (A0 + w * k)) s ∧ DbgTimerKept (L := L) H (RegionD H A0 (A0 + w * k)) Cs s)
     {n us : Nat} (hcjU : newKind n us ≠ none → ∀ j, j < w → isUt (cj j) = false)
     (hn : n ≠ 1 ∧ (n = 5 → 7 ≤ us)) (hk : k = 2 ^ zOf n us) (hAk : A0 % k = 0)
-    {T pml4 : Prop} (hT : ¬ T)
-    (hW : WFrame (L := L) s s' (fun v => ((T ∧ TcbLoopW Z.th A0 w (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)
+    {T pml4 : Prop} {E : U64 → Prop} (hT : ¬ T)
+    (hW : WFrame (L := L) s s' (fun v => (((T ∧ TcbLoopW Z.th A0 w (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)
       (L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)) v) ∨ SlotSpan Z.th v) ∨
-      (pml4 ∧ A0 ≤ v.val ∧ v.val < A0 + w * k)))
+      (pml4 ∧ A0 ≤ v.val ∧ v.val < A0 + w * k)) ∨ E v))
+    (hEw : ∀ v, E v → CapW (Heap.tcbs H) (Heap.omega H) (Heap.frame H) v ∧
+      (∀ y, H y = some .tcb → v ≠ dnA y ∧ v ≠ dpA y ∧ v ≠ P1.tdA y) ∧ ∀ c ∈ Cs, v ≠ L.nodeAt s c layout.node.DEBUG_TCBS)
     (hWZ : (∀ z, newKind n us ≠ some (.other z)) → WinZero (L.mem s') A0 k w T) (hidl : IdleKeep (L := L) s s') :
     ∃ (H' : Heap) (Ac' : Set U64),
       BlkOK st (Heap.tcbs H') Cs (Heap.omega H') H' (Heap.frame H') (Heap.replies H') (Heap.scs H')
@@ -1018,7 +1197,7 @@ theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H :
   have hn1 : n ≠ 1 := hn.1
   have hdbg : DbgLinksOK st H Cs s' A0 (A0 + w * k) A0 k w n := by
     refine dbgLinks_nonTcb hn1 hdrop hTm hW (fun v hv => ?_) (fun y hy => ?_) (fun c hc => ?_)
-    · rcases hv with (⟨hT', -⟩ | hsl) | ⟨-, hv1, hv2⟩
+    · rcases hv with ((⟨hT', -⟩ | hsl) | ⟨-, hv1, hv2⟩) | hEv
       · exact absurd hT' hT
       · obtain ⟨o1, o2⟩ := hsoff v hsl
         refine ⟨fun y hy _ => o1 y hy, fun c hc e => ?_⟩
@@ -1039,6 +1218,8 @@ theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H :
           subst e
           rw [hv0] at hv1 hv2
           rcases hc2 with h | h <;> omega
+      · obtain ⟨-, h1, h2⟩ := hEw v hEv
+        exact ⟨fun y hy _ => ⟨(h1 y hy).1, (h1 y hy).2.1⟩, h2⟩
     · have hal := J.kern.heap.align y .tcb hy
       simp only [HKind.bits] at hal
       have hdn : (dnA y).val = y.val + 3576 := tcb_word J.kern.heap hy (by simp)
@@ -1055,7 +1236,7 @@ theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H :
       L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) ∈ Heap.tcbs H :=
     fun hne => (hTm.dh _ J.kern.cs0).resolve_left hne
   obtain ⟨H', Ac', hb', hkeep, hshape, hnew, hdead'⟩ := creation_step (n := n) (us := us) hb1
-    (fun kd h => (hkd kd h).le) hdrop hRON hdbg hwp hW hP hSC J.kern.cs0 hh0 (fun h => absurd h hT) hfitW
+    (fun kd h => (hkd kd h).le) hdrop hRON hdbg hwp hW (fun v hv => (hEw v hv).1) hP hSC J.kern.cs0 hh0 (fun h => absurd h hT) hfitW
     (fun _ hz w0 hw0 h1 h2 => Or.inl ((hWZ hz w0 hw0 h1 h2).resolve_right (fun h => hT h.1))) (fun h => absurd h hn1)
   have hout : HOut H H' A0 (A0 + w * k) A0 k w (newKind n us) :=
     hOut_of_steps hk1 le_rfl le_rfl (Or.inl ⟨rfl, rfl, rfl⟩) hkeep hshape hnew
@@ -1080,12 +1261,13 @@ theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H :
         · exact absurd (hnewQ q hna' (by rw [hk'']; simp)) hnq
       have hdp : (P1.dpA q).val = q.val + 3584 := tcb_word J.kern.heap hq (by simp)
       have htd : (P1.tdA q).val = q.val + 3528 := tcb_word J.kern.heap hq (by simp)
-      rcases hv with (⟨hT', -⟩ | hsl) | ⟨-, hv1, hv2⟩
+      rcases hv with ((⟨hT', -⟩ | hsl) | ⟨-, hv1, hv2⟩) | hEv
       · exact absurd hT' hT
       · exact ⟨((hsoff v hsl).1 q hq).2, slot_word_ne_tw hJP hsl hq (K := 3528#u64) (by simp) (by simp)⟩
       · exact ⟨fun e' => by rw [e', hdp] at hv1 hv2; omega, fun e' => by rw [e', htd] at hv1 hv2; omega⟩
+      · exact ⟨((hEw v hEv).2.1 q hq).2.1, ((hEw v hEv).2.1 q hq).2.2⟩
     · intro v hv e'
-      rcases hv with (⟨hT', -⟩ | hsl) | ⟨-, hv1, hv2⟩
+      rcases hv with ((⟨hT', -⟩ | hsl) | ⟨-, hv1, hv2⟩) | hEv
       · exact absurd hT' hT
       · have hv0 := nodeAt_val (hTm.npl c hc) (off := layout.node.DEBUG_TCBS) (by simp [layout.node.DEBUG_TCBS])
         have := (hsoff v hsl).2 c hc
@@ -1098,6 +1280,7 @@ theorem JAtZB.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H :
         subst e'
         rw [hv0] at hv1 hv2
         rcases hc2 with h | h <;> omega
+      · exact (hEw v hEv).2.2 c hc e'
   refine ⟨H', Ac', hb', hout, J.jcov.retype hE (fun q kd hq => ?_) (fun q hqD hnq e hd => ?_) hW.1
     hidl hdx' ⟨p, sb, fi, hcv⟩⟩
   · rcases hshape q kd hq with ⟨h1, hm⟩ | ⟨hna', hk'⟩
@@ -1145,7 +1328,8 @@ theorem JAtZ.create_noresetB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : 
         (Heap.ntfns H') (Heap.scBits H') Ac' s' ∧
       HOut H H' A0 (A0 + w * k) A0 k w (newKind n us) ∧
       JCovD (L := L) th' H' G' {q | q ∈ D ∧ ¬ NewQ A0 k w cj q} Cs s' :=
-  JAtZB.create_noresetB J.toB hni hpp hidx hcap hE hRU hcjU hn hk hAk hT hW hWZ hidl
+  JAtZB.create_noresetB (E := fun _ => False) J.toB hni hpp hidx hcap hE hRU hcjU hn hk hAk hT
+    (hW.mono fun _ h => Or.inl h) (fun _ h => h.elim) hWZ hidl
 end
 
 end

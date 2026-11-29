@@ -117,7 +117,7 @@ theorem frame_entry_spec {A : Type} {arI : machine.Arch A} (hVA : ZvVirtAgree ar
     (h1 : 1 ≤ m.val) (h3 : m.val ≤ 3) (large : Bool) :
     ∃ i val, arI.virtualization a = ok i ∧ ept.frame_entry (decide (i = 2#u64)) ptr m attr large = ok val ∧
       val.bv = specFrameEntry (vmRightsOf m) ptr.bv large attr.bv := by
-  obtain ⟨i, hi, hk⟩ := hVA a
+  obtain ⟨i, hi, hk, -⟩ := hVA a
   refine ⟨i, _, hi, frame_entry_eq Fl4Spec.virtKind (amd := decide (i = 2#u64)) (by simpa using hk) ptr m attr large, ?_⟩
   unfold specFrameEntry
   by_cases hko : m = capability.VM_KERNEL_ONLY

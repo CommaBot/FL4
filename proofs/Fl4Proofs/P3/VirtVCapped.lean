@@ -113,7 +113,7 @@ theorem retype_vcpu_capped {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (nt us : U64) (hnt : nt.val = 14)
     {dest : U64} {r : Nat} (hdest : th dest = some (.cnode r)) (hr : r < 64)
     (off win : U64) (hwin : off.val + win.val ≤ 2 ^ r) (hw1 : 1 ≤ win.val)
@@ -138,7 +138,7 @@ theorem retype_vcpu_capped {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P
       ⟨Fl4Spec.alignUp (p.bv + fi.bv) (zOf nt.val us.val)⟩ nt us dest off win dev ⦃ res =>
       VCappedM (VsI V (Fl4Spec.alignUp (p.bv + fi.bv) (zOf nt.val us.val)).toNat win.val) th (L.mem res.2.1) ⦄ := by
   refine WP.spec_mono (retype_full_vcpu arI ar hA hcA hkA th s σ G hR hV hP hM hC hI hU hpp hidx hcap hpal hpfit hfi
-    hhigh htop nt us hnt hdest hr off win hwin hw1 hmem hempty hfree hzero Vl E hVf hVV hVreg hhdV hhdreg hSV hTV)
+    hhigh nt us hnt hdest hr off win hwin hw1 hmem hempty hfree hzero Vl E hVf hVV hVreg hhdV hhdreg hSV hTV)
     fun res h => ?_
   obtain ⟨-, -, σ', G', -, -, -, hM', -, -, -, -, -, -, -, -, dslot, hE, -, -⟩ := h
   exact VCapped.toM hM' (VCapped.of_retExp hE hVC)

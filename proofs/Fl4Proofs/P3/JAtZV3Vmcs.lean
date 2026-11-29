@@ -25,10 +25,12 @@ paired with the extended spec's `decodeVcpuInvocation` (Ext/VirtVcpu: `.writeVmc
   (l4v `handle_invocation`'s `reply_from_kernel` tail on `[y]`, left to the caller as for every invocation).
 
 Named premises (all **[P]**, platform agreements, module-local definitions):
-* **`ZvVirtAgree arI`** — `Arch::virtualization` answers 2 exactly when the spec's `virtKind` is `.svm`, at every arch
-  state (FL4 `fl4-arch-x86_64` `arch.rs` l. 57 returns `vm::backend()`: 0 none, 1 VMX, 2 SVM, fixed at boot; the spec's
-  `virtKind` is the platform's backend, Ext/VirtBackend). Not false on reachable states: the backend never changes
-  after boot. Used here with `hvk : virtKind = .vmx` (WriteVMCS is VMX-only on both sides).
+* **`ZvVirtAgree arI`** — `Arch::virtualization` answers 2 exactly when the spec's `virtKind` is `.svm`, and a nonzero
+  answer only when `virtKind` is `.vmx` or `.svm`, at every arch state (FL4 `fl4-arch-x86_64` `arch.rs` l. 57 returns
+  `vm::backend()`: 0 none, 1 VMX, 2 SVM, fixed at boot; the spec's `virtKind` is the platform's backend,
+  Ext/VirtBackend). Not false on reachable states: the backend never changes after boot. mmuAD gen 42b29 added the
+  second conjunct in place (`ZvVirtAgree.x86`: the decode-level source of the VCPU retype's x86 backend, FL4
+  `untyped.rs` l. 43). Used here with `hvk : virtKind = .vmx` (WriteVMCS is VMX-only on both sides).
 * **`ZvSyncKeep arI AR`** — `Arch::vcpu_sync` keeps the arch relation `AR` (machine.rs l. 62-66: it brings the VCPU's
   software VMCS image up to date with the hardware VMCS; `fl4-arch-x86_64` `vm::sync`: VMREADs of guest state, no CR3
   or paging change). The other `Arch` operations have this as an `ARKeep` field; `vcpu_sync` was not needed before.
@@ -53,9 +55,21 @@ noncomputable section
 section
 variable {A : Type}
 
-/-- **[P]** `Arch::virtualization` answers 2 exactly on an SVM platform (module docstring). -/
+/-- **[P]** `Arch::virtualization` answers 2 exactly on an SVM platform, and a nonzero answer only on an x86 backend
+(module docstring; mmuAD gen 42b29: the second conjunct, the backend codes 0 none / 1 VMX / 2 SVM). -/
 def ZvVirtAgree (arI : machine.Arch A) : Prop :=
-  ∀ a, ∃ i, arI.virtualization a = ok i ∧ (i = 2#u64 ↔ Fl4Spec.virtKind = .svm)
+  ∀ a, ∃ i, arI.virtualization a = ok i ∧ (i = 2#u64 ↔ Fl4Spec.virtKind = .svm) ∧
+    (i ≠ 0#u64 → Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm)
+
+/-- **A nonzero `virtualization` answer means an x86 backend** (`ZvVirtAgree`'s second conjunct; FL4 refuses the
+VCPU retype on `virtualization() == 0`, `untyped.rs` l. 43, so a VCPU retype that passed decode runs on VMX or SVM). -/
+theorem ZvVirtAgree.x86 {arI : machine.Arch A} (hVA : ZvVirtAgree arI) {a : A} {i : U64}
+    (hv : arI.virtualization a = ok i) (hi : i ≠ 0#u64) : Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm := by
+  obtain ⟨j, hj, -, h⟩ := hVA a
+  rw [hv] at hj
+  have e : i = j := by simpa using hj
+  subst e
+  exact h hi
 
 /-- **[P]** `Arch::vcpu_sync` keeps the arch relation (module docstring). -/
 def ZvSyncKeep (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) : Prop :=
@@ -254,7 +268,7 @@ theorem JAtZV3.writeVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
   have J1 := J.archV hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have hi2' : ¬ i = 2#u64 := fun e => by have := hi2.1 e; rw [hvk] at this; exact absurd this (by decide)
   rw [hi, bind_ok]
   have g0 : len > 0#u64 := by scalar_tac

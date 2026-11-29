@@ -175,7 +175,7 @@ theorem JAtZV3.writeMsrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
   dsimp only
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
-  obtain ⟨i, hi, hi2⟩ := hVA a1
+  obtain ⟨i, hi, hi2, -⟩ := hVA a1
   rw [hi, bind_ok]
   have g0 : len > 0#u64 := by scalar_tac
   have g1 : len > 1#u64 := by scalar_tac

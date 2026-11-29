@@ -11,23 +11,22 @@ P3 (line mmuAD, gen 42b27): **one `VmEptState.retype` over the retype bodies** �
   (`hob`): `objBits_default_le` (P3/SpecInvDvP) with `objTypeOf_some`, the SC size bound from `RetCtx.size`.
 * **`VmEptState.retype`**: from `VmEptState V X XL` at a retype body's entry (the bodies' common hypotheses, the
   RAM-only `UtFreeZ` / `UtNodesAt` and the device-only `DevApart` / `DevFreeT` as `dev`-guarded hypotheses), FL4's
-  `untyped.retype` (no reset) of a type `nt ≠ 14` ⦃ the spec's `fl4InvokeUntypedV` has the single outcome `ok`,
-  `Ok ()`, and `VmEptState V (RetTabs ∪ X) (RetLvl XL)` after ⦄. Dispatch: 0 → `utUtBodyJ` / `utUtDevBodyJ`,
+  `untyped.retype` (no reset) of any type ⦃ the spec's `fl4InvokeUntypedV` has the single outcome `ok`,
+  `Ok ()`, and `VmEptState V' (RetTabs ∪ X) (RetLvl XL)` after, `V'` the window's VCPUs added for the VCPU (`VsI`) and
+  `V` otherwise ⦄ (mmuAD gen 42b30: all 19 types; the VCPU's `h14`: `ArchTotal`, `CapAgree`, `VirtCodeAgree`, an x86
+  backend (gen 42b31: the strict region bound dropped), as `JAtZB.utVcpuBodyJ` / `VmEptState.ofPost14` take them). Dispatch: 0 → `utUtBodyJ` / `utUtDevBodyJ`,
   1 → `utTcbBodyJ` (footprint `RetWdT`: `retFootV_T` / `retFootE_T`), 4 → `utCnBodyJ`, 5 → `utScBodyJ`,
   8 → `utPmBodyJ` (`RetWdW`: `retFootV_W` / `retFootE_W`, `PmObj`), 9..11 on a device → `utDevBodyJ`, every other
   RAM type (2, 3, 6, 7, 9..13, 15..18) → `utEpBodyJ`; slot-only footprints by `retFootV_slot` / `retFootE_slot`; then
-  `ofPost` (RAM) or `ofPostD` (device).
-
-Not covered: the VCPU (`nt = 14`). Its `VmState`-entry retype needs `JAtZB` at the state after FL4's VCPU retype, and
-no such fact exists: the VCPU retype facts (P3/VirtRetFullV2 `retype_full_vcpu2`, P3/VirtUtInvVR2 `RetPostVR2`,
-P3/VirtRetFrameV `retype_vcpu_frame`) are at `StateRel` / `JExtV2` level, and the ruling keeps type 14 off the
-`JAtZB` bodies (handoff `# gen 42b27`).
+  `ofPost` (RAM) or `ofPostD` (device); 14 (RAM only, `RetCtx.device`) → P3/UtVcpuBody's `utVcpuBodyJ`, then
+  P3/RetVm14's `ofPost14`.
 
 No named premise. No `sorry`; only the three standard axioms.
 -/
 import Fl4Proofs.P3.RetVm
 import Fl4Proofs.P3.UtDevUt
 import Fl4Proofs.P3.SpecInvDvP
+import Fl4Proofs.P3.UtVcpuBody
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
@@ -117,29 +116,34 @@ theorem VmEptState.ofPostD (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst 
       (fun h _ => absurd h (by omega)) (fun h _ => absurd h (by omega)) (fun h _ => absurd h (by omega))⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **`VmEptState` across a retype of any type but the VCPU** (module docstring): the bodies' common entry
-hypotheses at a `VmEptState` state, the RAM-only facts `hZ0` / `hKN` and the device-only facts `hDA` / `hDF`. -/
+/-- **`VmEptState` across a retype** (module docstring; mmuAD gen 42b30: every type, the VCPU's facts `h14`): the
+bodies' common entry hypotheses at a `VmEptState` state, the RAM-only facts `hZ0` / `hKN` and the device-only facts
+`hDA` / `hDF`. -/
 theorem VmEptState.retype {s : S} {ar : A} {σ : Fl4Spec.State Unit}
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s ar σ) [VxE Z]
     (hni : Entered σ) {pp : U64} {rs : Nat} {idx : List Bool}
     (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     {nt us dest off win : U64} {t : Fl4Spec.ApiObjectType} {r : Nat} {reset : Bool} {fiv : U64}
-    (hn14 : nt.val ≠ 14) (hc0 : Z.c = 0#u64)
+    (hc0 : Z.c = 0#u64)
     (hctx : RetCtx (L := L) Z.th s σ (pp.bv, idx) sb fi dev nt us dest off win t r reset fiv) (hfiv : fiv = fi)
     (hBO : BufObjHyp Z.B σ) (hAF : ArchFitHyp H σ)
     (hRU : ∀ lo hi : Nat, p.val + fi.val ≤ lo → hi ≤ p.val + 2 ^ sb.val →
       KeptRefsP3 (L := L) H (RegionD H lo hi) s ∧ DbgTimerKept (L := L) H (RegionD H lo hi) Cs s)
     (hZ0 : dev = false → UtFreeZ σ (p.val + fi.val) (p.val + 2 ^ sb.val))
     (hKN : dev = false → UtNodesAt (L.ksb s) p sb)
-    (hDA : dev = true → DevApart (L := L) Z.th H Z.G Cs s) (hDF : dev = true → DevFreeT (L.mem s) Z.G σ) :
+    (hDA : dev = true → DevApart (L := L) Z.th H Z.G Cs s) (hDF : dev = true → DevFreeT (L.mem s) Z.G σ)
+    (h14 : nt.val = 14 → P0.ArchTotal arI ∧ VirtSanEq.CapAgree arI ar ∧ VirtInitWalk.VirtCodeAgree arI ar ∧
+      (Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm)) :
     untyped.retype st arI s ar (cslotAddr (pp.bv, idx)) false
         ⟨Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)⟩ nt us dest off win dev ⦃ res =>
       ∃ σ', (Fl4Spec.fl4InvokeUntypedV (Z := Unit) (.retype (pp.bv, idx) false p.bv
           (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)) t us.val (windowSlots dest r off.val win.val)
           dev)).run σ = ({(.ok (), σ')}, False) ∧
         res.1 = .Ok () ∧ ∃ (Z' : XSets) (H' : P1.Heap) (Cs' Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-          VmEptState (L := L) arI V
+          VmEptState (L := L) arI
+            (if nt.val = 14 then VirtRetypeLoop.VsI V (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val)).toNat
+              (windowSlots dest r off.val win.val).length else V)
             (RetTabs nt.val us.val (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
               (windowSlots dest r off.val win.val).length ∪ X)
             (RetLvl nt.val us.val (Fl4Spec.alignUp (p.bv + fiv.bv) (zOf nt.val us.val))
@@ -153,6 +157,18 @@ theorem VmEptState.retype {s : S} {ar : A} {σ : Fl4Spec.State Unit}
   have FEs := J.1.1.retFootE_slot J.2
   cases dev
   · -- a RAM source
+    by_cases e14 : nt.val = 14
+    · -- the VCPU (`utVcpuBodyJ`, `ofPost14`)
+      obtain ⟨hA0, hcA, hkA, hvk⟩ := h14 e14
+      have ht : t = .archObject .vcpuObj := by
+        have e := hty; rw [e14] at e; simpa [objTypeOf, Fl4Spec.archDataToObjType] using e.symm
+      subst ht
+      rw [if_pos e14, retTabs_none (nt := nt.val) (Or.inl (by omega)), retLvl_none (nt := nt.val) (Or.inl (by omega)),
+        Set.empty_union]
+      exact WP.spec_mono (J.1.1.utVcpuBodyJ J.1.2 hni hA0 hcA hkA hpp hidx hcap e14 hctx rfl hBO hRU)
+        fun res h => J.ofPost14 h hAs hvk
+    rw [if_neg e14]
+    have hn14 := e14
     have hZ := hZ0 rfl
     have hN := hKN rfl
     have hU := J.1.1.utc _ p sb fi false hAs hcap rfl
@@ -196,6 +212,7 @@ theorem VmEptState.retype {s : S} {ar : A} {σ : Fl4Spec.State Unit}
         rcases hctx.device rfl with h | h
         · exact Or.inr (hF.1 h)
         · exact Or.inl (hU.1 h)
+    rw [if_neg (show nt.val ≠ 14 by omega)]
     rcases hdv with e | e
     · exact WP.spec_mono (J.1.1.utUtDevBodyJ hni hpp hidx hcap e hc0 hctx rfl hDA' hDF' hBO hAF hRU) fun res h =>
         J.ofPostD h hAs hDA' hDF' FVs FEs hty (by omega) (hD true)

@@ -5,7 +5,9 @@ P3: **retype's post to P1's `RetypeP1Step`** — the bridge.
 * `retFrame_writesIn`: `RetFrame`'s creation frame is P1's write frame
   (`CapW`, the window, `DbgW`), given the typed heap's slots as `CapW`
   words (`SlotCapW`), the debug-list head word a node's and the old head a
-  TCB.
+  TCB. mmuAD gen 42b29: the frame has an extra footprint case `E` (`fun _ => False` for the native
+  retypes; the VCPU retype's list words, the head word and an old VCPU's `PREV` link), mapped onto
+  P1's `CapW` (`hEw`; P1/QueueVcpuLink's `vhead_capw`, `vcpu_obj_capw`).
 * `creation_step`: P1's `RetypeP1Step` applied to the creation (from the
   reset's state, or the restart's), the window `[A, A + win * k)` its region.
 * `JCovD.retype_post`: `JCovD` and `BlkOK` across a whole retype from
@@ -46,16 +48,17 @@ theorem slotSpan_wd {th : TypedHeap} (hP : Placed th) {b : U64} (hb : P1.Aligned
 lie in the window `[A, A + win * k)`, and the debug-list head word and the
 old head's `debug_prev` word are `DbgW` words. -/
 theorem retFrame_writesIn {thR : TypedHeap} {sR s' : S} {A k win : Nat} {DW h0 : U64} {T pml4 : Prop}
-    {T1 Ω1 Sg1 Cs : Set U64}
-    (hW : WFrame (L := L) sR s' (fun v => ((T ∧ TcbLoopW thR A win DW h0 v) ∨ SlotSpan thR v) ∨
-      (pml4 ∧ A ≤ v.val ∧ v.val < A + win * k)))
+    {T1 Ω1 Sg1 Cs : Set U64} {E : U64 → Prop}
+    (hW : WFrame (L := L) sR s' (fun v => (((T ∧ TcbLoopW thR A win DW h0 v) ∨ SlotSpan thR v) ∨
+      (pml4 ∧ A ≤ v.val ∧ v.val < A + win * k)) ∨ E v))
+    (hEw : ∀ v, E v → CapW T1 Ω1 Sg1 v)
     (hP : Placed thR) (hSC : SlotCapW thR T1 Ω1 Sg1)
     (hDW : ∃ c ∈ Cs, DW = L.nodeAt sR c layout.node.DEBUG_TCBS) (hh0 : h0 ≠ 0#u64 → h0 ∈ T1)
     (hk : T → k = 4096) (hfit : A + win * k ≤ 2 ^ 64) :
     WritesIn st sR s' (fun b => CapW T1 Ω1 Sg1 b ∨ (A ≤ b.val ∧ b.val < A + win * k) ∨ DbgW st T1 Cs sR b) := by
   refine ⟨hW.1, hW.2.1, fun b hb hn => hW.2.2 b hb (fun hF => hn ?_)⟩
   have hslot : SlotSpan thR b → CapW T1 Ω1 Sg1 b := fun h => hSC b (slotSpan_wd hP hb h)
-  rcases hF with (⟨hT, hL⟩ | hs) | ⟨-, hw⟩
+  rcases hF with ((⟨hT, hL⟩ | hs) | ⟨-, hw⟩) | hE
   · rcases hL with hs | ⟨j, hj, hI⟩ | e | ⟨hne, he⟩
     · exact Or.inl (hslot hs)
     · right; left
@@ -78,6 +81,7 @@ theorem retFrame_writesIn {thR : TypedHeap} {sR s' : S} {A k win : Nat} {DW h0 :
       omega
   · exact Or.inl (hslot hs)
   · exact Or.inr (Or.inl hw)
+  · exact Or.inl (hEw b hE)
 
 /-- A dead object of an absent address. -/
 theorem DeadP.none {H : Heap} {s : S} {q : U64} (h : H q = none) : DeadP (L := L) H s q := by
@@ -85,15 +89,16 @@ theorem DeadP.none {H : Heap} {s : S} {q : U64} (h : H q = none) : DeadP (L := L
 
 /-- **P1's `RetypeP1Step` on the creation** (module docstring). -/
 theorem creation_step {sR s' : S} {H1 : Heap} {Cs Ac : Set U64} {thR : TypedHeap} {A k win n us : Nat}
-    {T pml4 : Prop}
+    {T pml4 : Prop} {E : U64 → Prop}
     (hb : BlkOK st (Heap.tcbs H1) Cs (Heap.omega H1) H1 (Heap.frame H1) (Heap.replies H1) (Heap.scs H1)
       (Heap.ntfns H1) (Heap.scBits H1) Ac sR)
     (hbits : ∀ kd, newKind n us = some kd → 2 ^ kd.bits ≤ k)
     (hdrop : DropOK st H1 (RegionD H1 A (A + win * k)) Cs sR) (hnode : RegionOffNodes st Cs sR A (A + win * k))
     (hdbg : DbgLinksOK st H1 Cs s' A (A + win * k) A k win n) (hwp : WinPlaced A k win n us)
-    (hW : WFrame (L := L) sR s' (fun v => ((T ∧ TcbLoopW thR A win (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)
+    (hW : WFrame (L := L) sR s' (fun v => (((T ∧ TcbLoopW thR A win (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)
       (L.mem sR (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS)) v) ∨ SlotSpan thR v) ∨
-      (pml4 ∧ A ≤ v.val ∧ v.val < A + win * k)))
+      (pml4 ∧ A ≤ v.val ∧ v.val < A + win * k)) ∨ E v))
+    (hEw : ∀ v, E v → CapW (Heap.tcbs H1) (Heap.omega H1) (Heap.frame H1) v)
     (hP : Placed thR) (hSC : SlotCapW thR (Heap.tcbs H1) (Heap.omega H1) (Heap.frame H1)) (h0Cs : 0#u64 ∈ Cs)
     (hh0 : L.mem sR (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS) ≠ 0#u64 →
       L.mem sR (L.nodeAt sR 0#u64 layout.node.DEBUG_TCBS) ∈ Heap.tcbs H1)
@@ -108,7 +113,7 @@ theorem creation_step {sR s' : S} {H1 : Heap} {Cs Ac : Set U64} {thR : TypedHeap
         (NewAt A k win q ∧ newKind n us = some kd)) ∧
       (∀ q, NewAt A k win q → ∀ kd, newKind n us = some kd → H' q = some kd) ∧
       (∀ q, H' q = H1 q → DeadQ st H1 sR q → DeadQ st H' s' q) :=
-  (P1.retypeP1Step : RetypeP1Step st sR s' H1 Cs Ac A (A + win * k) A k win n us) hb le_rfl le_rfl hbits hdrop hnode (retFrame_writesIn hW hP hSC ⟨0#u64, h0Cs, rfl⟩ hh0 hk hfit)
+  (P1.retypeP1Step : RetypeP1Step st sR s' H1 Cs Ac A (A + win * k) A k win n us) hb le_rfl le_rfl hbits hdrop hnode (retFrame_writesIn hW hEw hP hSC ⟨0#u64, h0Cs, rfl⟩ hh0 hk hfit)
     (winInit_of_winZero hWZ hn1 hfit) hdbg hwp h0Cs
 
 /-- **`JCovD` and `BlkOK` across a whole retype** (module docstring). -/
@@ -168,8 +173,8 @@ theorem JCovD.retype_post {th : TypedHeap} {H : Heap} {G : MdbGhost} {D Cs : Set
     cases hu : isUt (cj j)
     · rfl
     · exact absurd (hut hok j hj hu) (hnK hs)
-  obtain ⟨H', Ac', hb', -, hshape, -, hdead'⟩ := creation_step (n := n) (us := us) hb1
-    hbits hdrop hnode hdbg hwp hW hPR hSC h0Cs hh0
+  obtain ⟨H', Ac', hb', -, hshape, -, hdead'⟩ := creation_step (n := n) (us := us) (E := fun _ => False) hb1
+    hbits hdrop hnode hdbg hwp (hW.mono fun _ h => Or.inl h) (fun _ h => h.elim) hPR hSC h0Cs hh0
     (fun hT => hn1 (hnt.2 hT)) hfit
     (fun hs ho w hw h1 h2 => ((hWZ (hnZ hs ho)) w hw h1 h2).imp id (fun ⟨hT, hj⟩ => ⟨hnt.2 hT, hj⟩))
     (fun h => hn1 h)

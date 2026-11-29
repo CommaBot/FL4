@@ -154,7 +154,7 @@ theorem retype_full_vcpu2 {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (nt us : U64) (hnt : nt.val = 14)
     {dest : U64} {r : Nat} (hdest : th dest = some (.cnode r)) (hr : r < 64)
     (off win : U64) (hwin : off.val + win.val ≤ 2 ^ r) (hw1 : 1 ≤ win.val)

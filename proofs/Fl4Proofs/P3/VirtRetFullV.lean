@@ -22,8 +22,8 @@ State hypotheses (placement, as `create_new_objects_vcpu_jext`'s `hSW`/`hTW` and
 VCPUs of `V` 2^15-aligned, pairwise apart, **outside the untyped's free region** (`hVreg`) and apart from the list
 head word; the head word outside the free region (`hhdreg`); every slot of `th` apart from the head word and from
 `V`'s VCPUs (`hSV`); every TCB a `TcbAddr`, its VCPU word not the head word and inside no slot, apart from `V`'s
-VCPUs (`hTV`); `htop` (the untyped region ends below 2^64: RAM untypeds lie in the kernel window
-`[PPTR_BASE, PPTR_TOP)`, `PPTR_TOP = 2^64 - 2^31`, crates/fl4-core/src/arch/x86_64/layout.rs l. 2-5). `VList V th s`
+VCPUs (`hTV`); the region fit `hpfit` (`p + 2^sb ≤ 2^64`; mmuAD gen 42b31: the strict `htop` dropped, no
+step needs it). `VList V th s`
 and `JExtV V X th s` at the entry.
 
 Named premises: `CapAgree arI ar` [P], `VirtCodeAgree arI ar` [P] (unchanged, from `create_new_objects_vcpu_jext`'s
@@ -56,7 +56,7 @@ theorem retype_full_vcpu {A' : Type} (arI : machine.Arch A') (ar : A') (hA : P0.
     {p sb fi : U64} {dev : Bool}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi dev))
     (hpal : p.val % 2 ^ sb.val = 0) (hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hfi : fi.val ≤ 2 ^ sb.val)
-    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val) (htop : p.val + 2 ^ sb.val < 2 ^ 64)
+    (hhigh : 2 ^ 64 - 2 ^ 47 ≤ p.val)
     (nt us : U64) (hnt : nt.val = 14)
     {dest : U64} {r : Nat} (hdest : th dest = some (.cnode r)) (hr : r < 64)
     (off win : U64) (hwin : off.val + win.val ≤ 2 ^ r) (hw1 : 1 ≤ win.val)

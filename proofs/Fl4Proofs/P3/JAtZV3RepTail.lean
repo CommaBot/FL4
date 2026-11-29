@@ -385,7 +385,7 @@ theorem JAtZV3.repTail (hVA : ZvVirtAgree arI) {t b v : U64} {F0 : Nat → Fl4Sp
   · have hval' : vs.exit.valid = false := by simpa using hval
     have hi0 : L.mem s1 (core.num.U64.wrapping_add v vcpu.VALID) = 0#u64 := (J.rdValid0 hv hk).2 hval'
     rw [if_pos hi0]
-    obtain ⟨i1, hvi, hi⟩ := hVA a
+    obtain ⟨i1, hvi, hi, -⟩ := hVA a
     refine WP.spec_bind (Pₘ := fun i => i = i1) (by rw [hvi, WP.spec_ok]) fun i1' hi1' => ?_
     subst hi1'
     refine WP.spec_bind (J.rvIp hv hk hi) fun ip hip => ?_

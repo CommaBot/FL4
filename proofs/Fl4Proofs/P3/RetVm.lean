@@ -160,13 +160,18 @@ theorem ThX.retGrow {th th' : TypedHeap} {A k w n us : Nat} (hT : ThX th th' A k
 theorem eptCapX_mono {X Y : Set U64} (h : X ⊆ Y) {c : capability.Cap} (hc : EptCapX X c) : EptCapX Y c := by
   cases c <;> (try simp only [EptCapX] at hc ⊢) <;> first | trivial | exact h hc | exact fun e => (hc e).mono h
 
-/-- **A retype's window cap off the VCPU type**: on 15..18 the unmapped `Ept` cap to the `j`-th 4 KiB table of the
-window, else a native cap (no `Ept` cap, no mapped frame, naming no table). -/
-theorem capsOf_eptW {n : Nat} (hn14 : n ≠ 14) (us : U64) (dev : Bool) (A k j : Nat) (X : Set U64) :
+/-- **A retype's window cap**: on 15..18 the unmapped `Ept` cap to the `j`-th 4 KiB table of the window, else a native
+cap or (14) a `Vcpu` cap (no `Ept` cap, no mapped frame, naming no table). Gen 42b28: also for the VCPU type (`hn14`
+dropped). -/
+theorem capsOf_eptW {n : Nat} (us : U64) (dev : Bool) (A k j : Nat) (X : Set U64) :
     (15 ≤ n → n ≤ 18 → capsOf n us dev A k j = .Ept ⟨BitVec.ofNat 64 (A + j * 4096)⟩ (eptLvl n) false 0#u64 0#u64) ∧
     ((n < 15 ∨ 18 < n) → EptCapX X (capsOf n us dev A k j) ∧ (∀ p l m a v, capsOf n us dev A k j ≠ .Ept p l m a v) ∧
       (∀ p sz r d e a v, capsOf n us dev A k j ≠ .Frame p sz r d true e a v)) := by
   refine ⟨fun h1 h2 => (by rw [capsOf_ept h1 h2]; rfl), fun h => ?_⟩
+  by_cases h14 : n = 14
+  · subst h14
+    rw [show capsOf 14 us dev A k j = .Vcpu ⟨BitVec.ofNat 64 (A + j * k)⟩ by simp [capsOf]]
+    exact ⟨trivial, (fun _ _ _ _ _ e => by cases e), (fun _ _ _ _ _ _ _ e => by cases e)⟩
   rw [capsOf_native (by omega)]
   exact (newCapOf_vtx n _ us dev X).2.2
 
@@ -517,15 +522,15 @@ theorem JAtZB.winPa (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4
   omega
 
 set_option maxHeartbeats 4000000 in
-/-- **`EptCore` across a retype of a type other than the VCPU** (module docstring; gen 42b26: any object
-predicate `O`, the typed heap grown by TCBs / CNodes, and for the EPT types 15..18 the window's tables added,
-`RetTabs` at the levels `RetLvl`): `EptCore.growS` at `T = RetTabs`. -/
+/-- **`EptCore` across a retype** (module docstring; gen 42b26: any object predicate `O`, the typed heap grown by TCBs /
+CNodes, and for the EPT types 15..18 the window's tables added, `RetTabs` at the levels `RetLvl`): `EptCore.growS` at
+`T = RetTabs`. Gen 42b28: also for the VCPU type (`hn14` dropped: its window caps are `Vcpu` caps, `capsOf_eptW`). -/
 theorem EptCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : EptCore (L := L) X XL Z.th s σ)
     {Z' : XSets} {H' : P1.Heap} {s' : S} {σ' : Fl4Spec.State Unit}
     {W : U64 → Prop} {O : Fl4Spec.ObjRef → Fl4Spec.KernelObject → Prop} {xs : U64} {nt : Nat}
     {t : Fl4Spec.ApiObjectType} {us : Nat} {rb : Fl4Spec.ObjRef} {w : Nat} {dev : Bool}
     (R : RetWin (L := L) Z.th Z'.th Z.G Z'.G H H' σ σ' s s' W O xs nt t us rb w dev)
-    (hF : RetFootE X W) (hty : objTypeOf nt = some t) (hn14 : nt ≠ 14)
+    (hF : RetFootE X W) (hty : objTypeOf nt = some t)
     (hXw : ∀ u ∈ X, u.val + 4096 ≤ rb.toNat ∨ rb.toNat + w * 2 ^ zOf nt us ≤ u.val)
     (hob : t ≠ .untyped → ∀ q ko, O q ko → Fl4Spec.objBits ko ≤ zOf nt us)
     (hfit : rb.toNat + w * 2 ^ zOf nt us ≤ 2 ^ 64)
@@ -579,11 +584,11 @@ theorem EptCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Ep
   -- the window caps
   have hwinE : ∀ j, j < w → 15 ≤ nt → nt ≤ 18 → capV (L.mem s') (dslot j) =
       .Ept ⟨BitVec.ofNat 64 (rb.toNat + j * 4096)⟩ (eptLvl nt) false 0#u64 0#u64 :=
-    fun j hj h1 h2 => by rw [hcw j hj, hcj]; exact (capsOf_eptW hn14 uu dev _ _ j X).1 h1 h2
+    fun j hj h1 h2 => by rw [hcw j hj, hcj]; exact (capsOf_eptW uu dev _ _ j X).1 h1 h2
   have hwinN : ∀ j, j < w → (nt < 15 ∨ 18 < nt) → EptCapX X (capV (L.mem s') (dslot j)) ∧
       (∀ p l m a v, capV (L.mem s') (dslot j) ≠ .Ept p l m a v) ∧
       (∀ p sz r d e a v, capV (L.mem s') (dslot j) ≠ .Frame p sz r d true e a v) :=
-    fun j hj h => by rw [hcw j hj, hcj]; exact (capsOf_eptW hn14 uu dev _ _ j X).2 h
+    fun j hj h => by rw [hcw j hj, hcj]; exact (capsOf_eptW uu dev _ _ j X).2 h
   -- the `Ept` and mapped frame caps after: old ones, or a window cap to a new table
   have cE : ∀ y, IsSlot Z'.th y → ∀ p l (mm : Bool) a v, capV (L.mem s') y = .Ept p l mm a v →
       (IsSlot Z.th y ∧ capV (L.mem s) y = .Ept p l mm a v) ∨
@@ -829,7 +834,7 @@ theorem VmEptState.ofRet (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D 
     (hPa : 15 ≤ nt → nt ≤ 18 → layout.PPTR_BASE.val ≤ rb.toNat) :
     VmEptState (L := L) arI V (RetTabs nt us rb w ∪ X) (RetLvl nt us rb w XL) AR Z' H' Cs' Ac' Lst' D' s' a' σ' :=
   ⟨⟨B', VcpuCore.ofRet J.1.1 J.1.2 B' R hFV hn14 hVw hKw hob hfit⟩,
-    EptCore.ofRet J.1.1 J.2 R hFE hty hn14 hXw hob hfit hσw hKs hPa⟩
+    EptCore.ofRet J.1.1 J.2 R hFE hty hXw hob hfit hσw hKs hPa⟩
 
 /-- **`VmEptState` after a body's `UtBodyPostB`** (types 0..13, 15..18, RAM source): the spec's outcome, `Ok`, and
 `VmEptState V (RetTabs ∪ X) (RetLvl XL)` at the state after, from the body's post, the source an `AbsSlot`, the
