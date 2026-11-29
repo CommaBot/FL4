@@ -110,6 +110,93 @@ MODULES = {
     },
 }
 
+# Line p2a64t (AArch64 local timer): the `TCB_SetTimer` local path stack (x86_64 `FootTimer*`, `MoveTimer`,
+# `PathAgree`, `StOnce`). Hand-written AArch64 modules sit between the generated ones where a lemma's AArch64
+# body differs (`FootTimerMay`: `may_run_here`, which also checks for a bound VCPU).
+MODULES.update({
+    'FootTimer': {
+        'imports': {'Fl4Proofs.P1.LocalTimer': 'Fl4ProofsA64.P1.LocalTimerSetRun'},
+        'drop': ['may_run_here_true', 'set_timer_decline_walk', 'set_timer_decline_foot'],
+        'text': [
+            ('import Fl4ProofsA64.P1.LocalTimerSetRun  -- a64: x86_64 P1.LocalTimer\n',
+             'import Fl4ProofsA64.P1.LocalTimerSetRun  -- a64: x86_64 P1.LocalTimer\n'
+             'import Fl4ProofsA64.P2.AccessSched  -- a64: `aff_ok` (x86_64: via P1.LocalTimer)\n'),
+            ('No named premises.\n-/',
+             'No named premises.\n\n'
+             'AArch64 copy: `may_run_here_true` is in `P2/FootTimerMay.lean` (AArch64\'s `may_run_here` also checks\n'
+             'for a bound VCPU); the decline walk `set_timer_decline_walk` / `set_timer_decline_foot` is left out\n'
+             '(x86_64\'s proof is the `decl_walk` loop; no module of the stack uses it).\n-/'),
+        ],
+    },
+    'FootTimerTree': {'imports': {'Fl4Proofs.P2.FootTimer': 'Fl4ProofsA64.P2.FootTimerMay'}},
+    'FootTimerIns': {},
+    'FootTimerAcc': {},
+    'FootTimerAccEq': {},
+    'FootTimerAccStep': {},
+    'FootTimerAccLoop': {},
+    'FootTimerGE': {},
+    'FootTimerGELoop': {},
+    'FootTimerGERem': {},
+    'FootTimerGEIns': {},
+    'FootTimerFound': {},
+    # `syscall.finish` after a local invocation. AArch64's `send_pending` also reads and clears `IPI_PENDING_HI`.
+    'FootTimerFin': {
+        'imports': {'Fl4Proofs.P2.AccessIo': 'Fl4ProofsA64.P2.AccessVcpu'},
+        'text': [
+            ('    have ipd := nd_at hNd k6.1 k6.2 _ ip ip8\n'
+             '    exact smp.send_pending.guard ar s6 a4 ipd.1 ipd.2\n',
+             '    have ipd := nd_at hNd k6.1 k6.2 _ ip ip8\n'
+             '    have iph := nd_at hNd k6.1 k6.2 layout.node.IPI_PENDING_HI (by simp [layout.node.IPI_PENDING_HI])  -- a64\n'
+             '      (by simp [layout.node.IPI_PENDING_HI])\n'
+             '    exact smp.send_pending.guard ar s6 a4 ipd.1 iph.1 ipd.2 iph.2  -- a64\n'),
+            # x86_64 `AccessIo`'s `state_ok'` (not in AArch64's `AccessVcpu`): P1's `obj.Tcb.state.spec`
+            ("state_ok', hs]\n", "eq_of_spec_fd (obj.Tcb.state.spec (L := L) s t), hs]  -- a64: state_ok'\n"),
+        ],
+    },
+    'PathAgree': {},
+})
+
+# AArch64 numbers and helpers shared by the `FootTimerSet*` copies: `FAULT_IP` is TCB offset 528 (x86_64 392),
+# `SYSCALL_INSN_LEN` 4, `BADGE` / `MSG_INFO` are `X0` / `X1` and message registers 0 / 1 are `X2` / `X3`
+# (x86_64 `RDI` / `RSI`, `R10` / `R8`); the prefix is line p2a64's `lvr_prefix` (x86_64 `lt_prefix`).
+_ST_SUBS = [('392', '528'), ('layout.reg.RDI', 'layout.reg.X0'), ('layout.reg.RSI', 'layout.reg.X1'),
+            ('layout.reg.R10', 'layout.reg.X2'), ('layout.reg.R8', 'layout.reg.X3')]
+_ST_PREFIX = [
+    ('wrapping_sub nx 2#u64', 'wrapping_sub nx 4#u64'),
+    ('  obtain ⟨KF, hKF, hW⟩ := lt_prefix ar hT hN htT es1 eu hA\n',
+     '  obtain ⟨-, hW, -⟩ := lvr_prefix ar hT hN et htT es1 eu hA  -- a64: x86_64 lt_prefix\n'
+     '  have hKF : (528#u64 : U64).val = 528 := by simp  -- a64\n'),
+    ('lt_tcbK hKF hT hN htT hW', 'lt_tcbK hT hN htT hW'),
+]
+MODULES.update({
+    'FootTimerSet': {
+        'imports': {'Fl4Proofs.P2.FootTimerIns': 'Fl4ProofsA64.P2.FootTimerPre'},
+        'subs': _ST_SUBS,
+        'text': _ST_PREFIX + [
+            # AArch64's `set_timer_target_ok` also checks that `target` has no bound VCPU
+            ('  refine ⟨ha, ?_⟩\n  rw [eq_of_spec_fd (obj.Tcb.timer_deadline.val (L := L) X g)] at h',
+             '  refine ⟨ha, ?_⟩\n'
+             '  obtain ⟨v, -, h⟩ := bind_eq_ok h  -- a64: the bound-VCPU check\n'
+             '  by_cases cv : (v != 0#u64) = true\n'
+             '  · rw [if_pos cv] at h; simp at h\n'
+             '  rw [if_neg cv] at h\n'
+             '  rw [eq_of_spec_fd (obj.Tcb.timer_deadline.val (L := L) X g)] at h'),
+            # AArch64's `send_pending` also clears `IPI_PENDING_HI`
+            ('  refine WP.spec_mono (smp.send_pending.fp hA s6 a4 (B := B) hN6 hBI) fun r hr => ?_\n',
+             '  have hBI2 : B (L.nodeAt s6 (L.cpu s6) layout.node.IPI_PENDING_HI) := by  -- a64: IPI_PENDING_HI\n'
+             '    rw [w6.2.1, nodeAt_of_ksb w6.1, eN5]\n'
+             '    exact hBn _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI])\n'
+             '      (by simp [layout.node.IPI_PENDING_HI])\n'
+             '  refine WP.spec_mono (smp.send_pending.fp hA s6 a4 (B := B) hN6 hBI hBI2) fun r hr => ?_  -- a64\n'),
+            ('No named premises.\n-/',
+             'No named premises.\n\n'
+             'AArch64 copy: `FAULT_IP` at TCB offset 528, `SYSCALL_INSN_LEN` 4, `BADGE` / `MSG_INFO` in `X0` / `X1`;\n'
+             'the prefix is `lvr_prefix` (`P1/LocalVcpuKeep.lean`); `set_timer_target_ok` also checks for a bound\n'
+             'VCPU; `send_pending` also clears `IPI_PENDING_HI`.\n-/'),
+        ],
+    },
+})
+
 
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
                  r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
