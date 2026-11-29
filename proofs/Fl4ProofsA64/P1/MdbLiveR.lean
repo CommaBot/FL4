@@ -56,6 +56,9 @@ place (posts only, one more conjunct each): **`smp.migrate_tcb.sym`** (`∧ DbgK
 `debug_append` views), **`schedcontext.donate.don`**, **`ipc.reply_pop.don`**, **`ipc.reply_remove.don`** (`∧ LvK`
 over the caller, the head's SC, its old thread and the debug members); `fin_reply.don`'s proof takes the new shape.
 
+(gen 124) **`DonPX`** / **`schedcontext.donate.donX`**: `donate.don` over any queue exclusion (the proof moved
+there, `donate.don` its corollary by `DonP.toX`; statement unchanged) — for `send_ipc`'s non-call donation.
+
 Named premises: none new. `fin_reply.live` takes the existing [J] `RunVcpuInv` for `K7.fin_reply.blk`'s footprint
 (as `K7` / `K8.fin_reply.blk` do) and, in the donating arm, for the caller running no VCPU (`RunVcpuInv.zero`). Case
 facts: `ScApart` (as `fin_sc.live`); `NoDon` only in `fin_reply.lv`.
@@ -208,6 +211,22 @@ structure DonP (st : machine.Store S) [L : LawfulStore st] (T Cs Ω Sg : Set U64
   rv : L.mem s (runVcpuA t) = 0#u64
   dbg : DbgS st T Cs s
   dz : DbgTz st T Cs s
+
+/-- (gen 124) **`DonP` with the queue invariant over any exclusion `X`**: `send_ipc`'s non-call donation runs with
+the dequeued receiver still excluded (`schedcontext.donate.donX`; its proof reads the queue invariant only through
+`X`-generic lemmas). -/
+structure DonPX (st : machine.Store S) [L : LawfulStore st] (T Cs Ω Sg : Set U64) (H : Heap) (n t : U64) (s : S) :
+    Prop where
+  q : ∃ X Q R, SchedQueuesInvX st T Cs Ω H X s Q R
+  sg : SgOK st Ω Sg s
+  fr : L.mem s (scTcbA n) ≠ 0#u64 → L.mem s (scTcbA n) ∈ T
+  core : L.mem s (scCoreA n) ∈ Cs
+  rv : L.mem s (runVcpuA t) = 0#u64
+  dbg : DbgS st T Cs s
+  dz : DbgTz st T Cs s
+
+theorem DonP.toX {n t : U64} {s : S} (P : DonP st T Cs Ω Sg H n t s) : DonPX st T Cs Ω Sg H n t s :=
+  ⟨P.q.elim fun Q h => h.elim fun R h => ⟨∅, Q, R, h⟩, P.sg, P.fr, P.core, P.rv, P.dbg, P.dz⟩
 
 section keep
 variable {s s1 s2 s3 s' : S} {X : LvX}
@@ -1184,11 +1203,11 @@ stalled (`IpiW`), dequeued and taken off the release queue (`qfoot_keep`: `Fr`),
 scheduler maybe told to reschedule (`reschedule_required.lvq`); then `n`'s `TCB` word, `t`'s `SC` field and
 `migrate_tcb` (`smp.migrate_tcb.sym` / `.frame`). Every reply word, SC `REPLY` / `YIELD_FROM` word and `STATE` /
 `YIELD_TO` field is kept (`DonK`), and `DbgS` with it. -/
-theorem schedcontext.donate.don (hA : P0.ArchTotal ar) (a : A) (n t : U64) (P : DonP st T Cs Ω Sg H n t s)
+theorem schedcontext.donate.donX (hA : P0.ArchTotal ar) (a : A) (n t : U64) (P : DonPX st T Cs Ω Sg H n t s)
     (hn : n ∈ Scs) (ht : t ∈ T) :
     schedcontext.donate st ar s a n t ⦃ s' _ => DonK st T Rp Scs s s' ∧ DbgS st T Cs s' ∧ DbgTz st T Cs s' ∧
       LvK st T Cs Rp Scs Nt (fun q => q = t ∨ q = n ∨ q = L.mem s (scTcbA n) ∨ DbgIT st T Cs s q) s s' ⦄ := by
-  obtain ⟨Q, R, h⟩ := P.q
+  obtain ⟨X, Q, R, h⟩ := P.q
   have hsg : scCoreA n ∈ Sg := (C.obj.fixW n hn).2
   unfold schedcontext.donate
   step with obj.Sc.tcb.spec as ⟨i, ei⟩
@@ -1342,6 +1361,13 @@ theorem schedcontext.donate.don (hA : P0.ArchTotal ar) (a : A) (n t : U64) (P : 
   · rcases hq with e | hq
     · exact Or.inl e
     · exact Or.inr (Or.inr (Or.inr (DbgIT.lv G8 (fun y k hk => by rw [e8t y k hk]; decide) hq)))
+
+/-- **`donate n t`, the words it keeps**: `donate.donX` with no queue exclusion (gen 124: the proof moved there). -/
+theorem schedcontext.donate.don (hA : P0.ArchTotal ar) (a : A) (n t : U64) (P : DonP st T Cs Ω Sg H n t s)
+    (hn : n ∈ Scs) (ht : t ∈ T) :
+    schedcontext.donate st ar s a n t ⦃ s' _ => DonK st T Rp Scs s s' ∧ DbgS st T Cs s' ∧ DbgTz st T Cs s' ∧
+      LvK st T Cs Rp Scs Nt (fun q => q = t ∨ q = n ∨ q = L.mem s (scTcbA n) ∨ DbgIT st T Cs s q) s s' ⦄ :=
+  schedcontext.donate.donX C hA a n t P.toX hn ht
 
 /-- (gen 83) **`reply_pop r t` when `t` has no SC: the donating arm** (Architect ruling of 2026-11-28 18:27Z,
 item 1): the words `RemK` keeps and the values `RemV` as in `ipc.reply_pop.lv` (the donation, between `r`'s `NEXT`

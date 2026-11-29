@@ -15,7 +15,10 @@ idle or sending endpoint the sender blocks (`BLOCKED_ON_SEND`, its block object 
   `p` (the endpoint the sender blocks on becomes live).
 * Tops: **`endpoint.send_block.sysL`** (a `DMD e` step — the sender live before and after, the endpoint named by an
   `OS` slot —, then MdbDfM's `SysL.dfMDX`; `BlkOK` after by QueueBlock's `send_block`),
-  **`endpoint.send_ipc.blockL`** (`send_ipc` on an idle or sending endpoint, as QueueBlock's `send_ipc.block`).
+  **`endpoint.send_ipc.blockL`** (`send_ipc` on an idle or sending endpoint, as QueueBlock's `send_ipc.block`),
+  **`syscall.decode_invocation.ep_blockL`** (the Endpoint arm of `decode_invocation` on an endpoint that is not
+  receiving: the restart, then `send_ipc.blockL`; the receiving endpoint is the receive half, owed — `DecArmLD9` /
+  `armLD9` land with it). `names_ep`.
 
 Named premises: none. Case facts: none new.
 -/
@@ -318,6 +321,63 @@ theorem endpoint.send_ipc.blockL {A : Type _} {ar : machine.Arch A} {Rp Nt : Set
       rename_i h1 h2
       rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
       rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
+
+/-! ## The Endpoint arm, block half -/
+
+/-- An `Endpoint` cap names its endpoint. -/
+theorem names_ep {e b : U64} {sd rv g gr : Bool} : NamesA (.Endpoint e b sd rv g gr) e .ep := by
+  have hp : physA (.Endpoint e b sd rv g gr) = true := by
+    have h := physA_eq (.Endpoint e b sd rv g gr); simp only [objects.cap_is_physical] at h; exact (okinj h).symm
+  have ep : ptrA (.Endpoint e b sd rv g gr) = e := by
+    have h := ptrA_eq (.Endpoint e b sd rv g gr); simp only [capability.Cap.ptr] at h; exact (okinj h).symm
+  refine ⟨⟨hp, rfl, rfl⟩, by rw [ep], ?_, by simp [kindA], by simp [KMatchA, kindA]⟩
+  rw [ep]; have := Nat.one_le_two_pow (n := HKind.ep.bits); omega
+
+set_option maxHeartbeats 2000000 in
+/-- **The Endpoint arm of `decode_invocation` on an endpoint not receiving keeps `SysL ∧ SymL`** (module
+docstring): with the send right the caller's restart (MdbIrqC's `sched.set_thread_state.restartS`) and
+`send_ipc.blockL` (the caller can block by QueueInvoke's `CanBlock.restart`, the invoked slot names the endpoint);
+otherwise the error leaf. `hst` selects the block half of `send_ipc`: the receiving endpoint (state 2) is the
+receive half, owed (`endpoint.send_ipc.recvL`, handoff §128). -/
+theorem syscall.decode_invocation.ep_blockL {A : Type _} {ar : machine.Arch A} {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64} {e b : U64} {sd rv g gr : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Endpoint e b sd rv g gr)
+      extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hSA : ScApart H.scs H.scBits OS) (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b sd rv g gr))
+    (hst : L.epState s e ≠ 2#u64) (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b sd rv g gr) blk call don fp buf extra
+      ⦃ r s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
+  have hH : H e = some .ep := D.cap.1.1 e b sd rv g gr rfl
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  have hT := D.bxi.1.choose_spec.choose_spec.tcbs
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have e' : ct = L.curW s := ect
+  subst e'
+  split
+  · refine WP.spec_bind (WP.spec_and (sched.set_thread_state.restartS D P B Y)
+      (sched.set_thread_state.restart_blk (Es := ∅) s _ D.bxi.blk hct (runnable_ok D.run).1
+        (runnable_ok D.run).2)) ?_
+    rintro s1 ⟨⟨h1, k1, kb1, B1, Y1⟩, -, f1, e1, kt1⟩
+    have hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s1 x) e k := fun k hk => by
+      rw [hH] at hk; cases hk
+      exact ⟨slot, P.src, by rw [k1.capA P.src, okinj ((capA_eq s slot).symm.trans hcap)]; exact names_ep⟩
+    obtain ⟨⟨Q, R, q⟩, -, hX, -, hSg⟩ := D.bxi.blk
+    have es : L.epState s1 e = L.epState s e := by
+      unfold LawfulStore.epState; rw [(f1.epQ q hX.1 hSg.sub (Or.inl hH)).2]
+    have hst0 : L.epState s1 e = 0#u64 ∨ L.epState s1 e = 1#u64 := by
+      obtain ⟨⟨Q1, R1, q1⟩, -⟩ := h1
+      rcases ep_state3 q1 hH with e0 | e0 | e0
+      · exact Or.inl e0
+      · exact Or.inr e0
+      · rw [es] at e0; exact absurd e0 hst
+    refine WP.spec_bind (endpoint.send_ipc.blockL a blk call b g gr don (L.curW s) e (P.keepO k1 kb1) h1 hSA B1 Y1
+      hH hst0 hp (fun _ => D.cb.restart hT kt1 e1) (by rw [e1]; exact fun h => not_runnable_inactive (h ▸ runnable_restart))) ?_
+    rintro ⟨s2, a2⟩ hh
+    simp only [WP.uncurry'_pair] at hh
+    exact (WP.spec_ok _).2 ⟨hh.1, hh.2.1⟩
+  · exact (WP.spec_ok _).2 (show SysL st H Cs OS ia ie s ∧ SymL st H Cs s from ⟨B, Y⟩)
 
 end ST
 end R

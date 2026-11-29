@@ -4447,3 +4447,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SndT.dmdE
 #print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_block.sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.blockL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.names_ep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ep_blockL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DonP.toX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.donate.donX
