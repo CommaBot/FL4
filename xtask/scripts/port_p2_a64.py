@@ -1058,6 +1058,67 @@ MODULES.update({
                  ('IoRS', 'VmRS'), ('IoWS', 'VmWS'), ('IoDS', 'RrDS')],
     },
 })
+# The non-VM ReplyRecv fast path's accepted run (x86_64 `P2/AccessFastRR.lean`'s `RrAcc` and
+# `fastpath.reply_recv_found.guard`, the half the generated `P2/AccessFastRR.lean` leaves out), as the second AArch64
+# output `P2/AccessFastRRU.lean` of the same x86_64 source (`<src>@<dst>` key, `generate` below). AArch64 deltas, as
+# `AccessVmRR`'s: the bound-VCPU decline (`RRChecksG.vcpu`, `vcpu.bound.guard`), `set_vm_root`'s `VmRootR` (`RrAcc.uVr`,
+# the guard's `hrv`: the receiver runs no VCPU), `RrAcc.uVc` (the receiver's `VCPU` word); and the UnknownSyscall reply's
+# `trap_extra_reply` (`faults.handle_fault_reply.guardU` of the hand-written `P2/AccessReplyU.lean`: `RrAcc.uW1`, the
+# receiver's `FAULT_W1`).
+_generate_x86 = generate
+
+
+def generate(root, mod):
+    if '@' not in mod:
+        return _generate_x86(root, mod)
+    src_mod, dst_mod = mod.split('@')
+    src = os.path.join(root, 'Fl4Proofs', 'P2', src_mod + '.lean')
+    dst = os.path.join(root, 'Fl4ProofsA64', 'P2', dst_mod + '.lean')
+    with open(src, encoding='utf-8') as f:
+        text = f.read()
+    return dst, STAMP % src_mod + port_text(text, MODULES[mod])
+
+
+MODULES['AccessFastRR@AccessFastRRU'] = {
+    'imports': {'Fl4Proofs.P2.AccessFastFault': 'Fl4ProofsA64.P2.AccessReplyU', 'Fl4Proofs.P2.FootSlRR': None},
+    'drop': ['rrEnd', 'RrN5', 'rrEnd.guard', 'obj.Ntfn.state.guard', 'RrSW'],
+    'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64S, `P2/AccessFastRRU.lean`): only `RrAcc` and `fastpath.reply_recv_found.guard`;\n'
+              '`rrEnd`, `RrN5`, `rrEnd.guard`, `RrSW` are the generated `P2/AccessFastRR.lean`\'s, `obj.Ntfn.state.guard`\n'
+              'A64 `P2/AccessVcpu.lean`\'s. AArch64 deltas: the bound-VCPU decline, `VmRootR` (`uVr`, `hrv`), `uVc`, `uW1`\n'
+              '(`xtask/scripts/port_p2_a64.py`).\n-/\nimport '),
+             ('  kr : R (krA (L := L) X0)\n  tab : RdTab (L := L) R X0\n', ''),
+             ('  uVt : R (vtA u) ∧ R (core.num.U64.wrapping_add (vtA u) 8#u64)\n',
+              '  uVr : VmRootR (L := L) R X0 u  -- a64: x86_64 `kr` / `tab` / `uVt` (`RdVm`)\n'
+              '  uVc : R (core.num.U64.wrapping_add u 3664#u64)  -- a64: the bound-VCPU decline reads `u`\'s `VCPU`\n'
+              '  uW1 : R (core.num.U64.wrapping_add u 3392#u64)  -- a64: `trap_extra_reply` reads `u`\'s `FAULT_W1`\n'),
+             ('    (hy0 : ∀ u usc, RRChecks st ar X0 a t rptr ep u usc → L.mem X0 (yieldA u) = 0#u64)\n',
+              '    (hy0 : ∀ u usc, RRChecks st ar X0 a t rptr ep u usc → L.mem X0 (yieldA u) = 0#u64)\n'
+              '    (hrv : ∀ u usc, RRChecks st ar X0 a t rptr ep u usc →\n'
+              '      L.mem X0 (runVcpuA u) = 0#u64)  -- a64: the receiver runs no VCPU\n'),
+             ("""    have hRV : RdVm (L := L) R X15 u := by
+      refine ⟨K.uVt.1, K.uVt.2, ?_, ?_⟩
+      · show R (core.num.U64.wrapping_add (L.ksb X15) _); rw [k15]; exact K.kr
+      · refine fun hi hhi => ?_
+        have aT := hAs hi hhi
+        rw [k15, keepA _ aT.1 aT.2.1]
+        exact K.tab hi hhi
+""", """    have hRV : VmRootR (L := L) R X15 u := by  -- a64: x86_64 `RdVm`
+      refine K.uVr.keep k15 ?_ fun hi hhi => ?_
+      · rw [show runVcpuA u = core.num.U64.wrapping_add u 3672#u64 from rfl,
+          w015.mem_eq (field_aligned hu' (by simp) (by simp))
+          (tN u 3672#u64 P.hu (by simp) (by simp) (fun e => absurd e P.hut) (fun _ => by simp))]
+        exact hrv u usc C
+      · have aT := hAs hi hhi
+        exact keepA _ aT.1 aT.2.1
+"""),
+             ('sporadic.sc_sporadic.guard X2 usc (fun _ => K.spo)', 'sporadic.sc_sporadic.guard X2 usc K.spo'),
+             ("K.tBuf hu' hbw, e4]", "K.tBuf hu' K.uW1 K.uVc hbw, e4]  -- a64: `trap_extra_reply`"),
+             ("    rw [if_pos hb5']\n    rw [obj.Tcb.bound_ntfn.guard t X0 K.tBn]\n",
+              "    rw [if_pos hb5']\n"
+              "    obtain ⟨i15, hv15, hv15'⟩ := C.vcpu  -- a64: the bound-VCPU decline\n"
+              "    rw [vcpu.bound.guard X0 u K.uVc, hv15]; simp only [bind_ok]; rw [if_neg hv15']\n"
+              "    rw [obj.Tcb.bound_ntfn.guard t X0 K.tBn]\n")],
+}
 # --- end P2-A64S ---
 
 if __name__ == '__main__':
