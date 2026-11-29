@@ -27,7 +27,7 @@ to the current thread of the taking core, which is then not in the guest; `TRUST
 (`vm_locks` / `vm_timer_locks` / `vcpu_locks`) and `vcpu.stall` (the gate forces a VM exit before a serial
 body touches `v`) are where this is read off.
 -/
-import Fl4Proofs.P2.SerialSafe
+import Fl4P2Base.SerialSafe
 
 namespace Fl4Proofs.P2.Serial
 
