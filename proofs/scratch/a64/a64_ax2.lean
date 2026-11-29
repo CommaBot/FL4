@@ -336,6 +336,7 @@ import Fl4ProofsA64.P1.MdbAsidA
 import Fl4ProofsA64.P1.MdbXferL
 import Fl4ProofsA64.P1.MdbSendL
 import Fl4ProofsA64.P1.MdbSendR
+import Fl4ProofsA64.P1.MdbSendD
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4430,3 +4431,8 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.sndN
 #print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.unblock_sporadic.snd
 #print axioms Fl4ProofsA64.P1.W7.R.ST.sched.possible_switch_to.snd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.K8.Foot.of0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.K8.schedcontext.donate.kwI8
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rp_even
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.sndD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.snd
