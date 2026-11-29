@@ -327,6 +327,7 @@ import Fl4ProofsA64.P1.MdbRegRL
 import Fl4ProofsA64.P1.MdbTcbCapL
 import Fl4ProofsA64.P1.MdbSetSpL
 import Fl4ProofsA64.P1.MdbIpcRR
+import Fl4ProofsA64.P1.MdbIpcBuf
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4216,3 +4217,36 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.IpcBufC.of_ipc
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readRegs_sysL'
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbP.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbP.zombie
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbP.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbP.al
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUb.keepO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.frUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.InsC.frame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.soa_frame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.bufF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLVB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Tcb.set_ipc_buffer.delR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_buffer.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.and_mask_mod
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.derive_for_buffer.buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.qq_bind
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_ipc_buffer.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_configure.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setIpcBufL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.configureL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD3
