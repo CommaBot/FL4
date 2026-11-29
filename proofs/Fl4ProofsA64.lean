@@ -444,3 +444,7 @@ import Fl4ProofsA64.P2.VexitASuf
 import Fl4ProofsA64.P1.LocalVmTimer
 import Fl4ProofsA64.P1.LocalSys
 import Fl4ProofsA64.P1.LocalInv
+import Fl4ProofsA64.P1.FastRR
+import Fl4ProofsA64.P1.FastRRSum
+import Fl4ProofsA64.P1.FastRRSync
+import Fl4ProofsA64.P1.FastRRSame
