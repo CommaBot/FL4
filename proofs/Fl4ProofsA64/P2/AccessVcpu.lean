@@ -4,7 +4,7 @@
 Generic over any `GRd gS st R` / `GWr gS st W` (as `P2/AccessSched.lean`), for the A64 local paths whose
 tail runs `syscall.finish` (`vcpu.check` of the thread chosen) or sets a thread state.
 
-* TCB word helpers `set_reg_ok'`, `tcb_wr_other`, `reg_wr_sc`, `st_wr_sc` (x86_64 has them in `P2/AccessIo.lean`,
+* TCB word helpers `set_reg_ok'`, `nd_wr`, `tcb_wr_other`, `reg_wr_sc`, `st_wr_sc` (x86_64 has them in `P2/AccessIo.lean`,
   which is not generated for AArch64; the generated `P2/AccessTail.lean` imports this module in its place);
 * `sched.is_runnable.guard`, `sporadic.sc_active.guard`, `sched.is_schedulable.guard`;
 * `NodeSt R W s`: the node's `CUR_THREAD` (read) and `SCHED_ACTION` (read and written), the words
@@ -34,6 +34,11 @@ variable [L : LawfulStore st]
 
 theorem set_reg_ok' (s : S) (t r v : U64) : obj.Tcb.set_reg st t s r v = ok (L.wr s (regA t r) v) := by
   unfold obj.Tcb.set_reg regA; simp only [lift, bind_ok, L.write_eq]
+
+/-- A write keeps the node's addresses. -/
+theorem nd_wr (s : S) (a v o : U64) :
+    L.nodeAt (L.wr s a v) (L.cpu (L.wr s a v)) o = L.nodeAt s (L.cpu s) o := by
+  rw [LawfulStore.cpu_wr, nodeAt_of_ksb (L.ksb_wr _ _ _)]
 
 /-- Two different words of one TCB. -/
 theorem tcb_wr_other {s : S} {t K1 K2 v : U64} (hT : TcbAddr t) (h1 : K1.val < 4096) (h18 : K1.val % 8 = 0)

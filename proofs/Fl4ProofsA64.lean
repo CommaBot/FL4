@@ -337,3 +337,5 @@ import Fl4ProofsA64.P2.AccessTail
 import Fl4ProofsA64.P2.AccessReply
 import Fl4ProofsA64.P2.OwnLayout
 import Fl4ProofsA64.P2.MoveOwn
+import Fl4ProofsA64.P1.TailPld
+import Fl4ProofsA64.P2.AccessSwitchTo
