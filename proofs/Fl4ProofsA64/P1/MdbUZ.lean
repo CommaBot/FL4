@@ -33,6 +33,10 @@ and the old head's `debug_prev`) and **`create_object.tcbV`** (`tcbW`'s post wit
 (gen 77, ruling of 2026-11-28 15:06Z) `create_object.tcbV`'s post also gives the new TCB's affinity word 0 (statement
 changed in place: off `TFw`, which leaves out `t + 3520`, and off `debug_append`'s words), what MdbLiveS's `DbgS`
 needs of the new TCB (`debug_append` links it into core 0's list).
+
+(gen 112, Architect ruling of 2026-11-29 10:27Z, item 1) `TFw` (def body, in place) also leaves out the `IPC_BUFFER`
+word `t + 3512` (`wr_tf` takes `o ≠ 3512`, statement changed in place), and `create_object.tcbV`'s post also gives that
+word kept (statement changed in place): a new TCB's `IPC_BUFFER` word stays 0 (MdbIpcAl's `IpcAl`).
 -/
 import Fl4ProofsA64.P1.MdbVUZ
 open Aeneas Aeneas.Std Result
@@ -127,11 +131,13 @@ theorem obj.Slot.set_cap.uz {Sg : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.o
 
 /-! ## The `Tcb` arm of `create_object` -/
 
-/-- The words `[t, t + 4096)` but the affinity word `t + 3520` and (gen 75) the `YIELD_TO` word `t + 3472`. -/
-def TFw (t : U64) (b : U64) : Prop := InWin t 4096 b ∧ b.val ≠ t.val + 3520 ∧ b.val ≠ t.val + 3472
+/-- The words `[t, t + 4096)` but the affinity word `t + 3520` and (gen 75) the `YIELD_TO` word `t + 3472`;
+(gen 112) and the `IPC_BUFFER` word `t + 3512`. -/
+def TFw (t : U64) (b : U64) : Prop :=
+  InWin t 4096 b ∧ b.val ≠ t.val + 3520 ∧ b.val ≠ t.val + 3472 ∧ b.val ≠ t.val + 3512
 
 theorem wr_tf {s : S} {t a v : U64} {o : Nat} (hal : t.val % 8 = 0) (ha : a.val = t.val + o) (ho : o < 4096)
-    (h8 : o % 8 = 0) (hne : o ≠ 3520) (hne' : o ≠ 3472) : WritesIn st s (L.wr s a v) (TFw t) :=
+    (h8 : o % 8 = 0) (hne : o ≠ 3520) (hne' : o ≠ 3472) (hne'' : o ≠ 3512) : WritesIn st s (L.wr s a v) (TFw t) :=
   (writesIn_wr (by show a.val % 8 = 0; rw [ha]; omega)).mono fun b e => by
     subst e; unfold TFw InWin; rw [ha]; omega
 
@@ -144,7 +150,7 @@ theorem set_reg_tf {s : S} {t r v : U64} (hal : t.val % 8 = 0) (hf : t.val + 409
   have hv : (wa (wa t layout.tcb.REGS) (core.num.U64.wrapping_mul r 8#u64)).val = t.val + (256 + 8 * r.val) := by
     simp [layout.tcb.REGS, core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def,
       U64.numBits]; omega
-  exact wr_tf hal hv (by omega) (by omega) (by omega) (by omega)
+  exact wr_tf hal hv (by omega) (by omega) (by omega) (by omega) (by omega)
 
 set_option maxHeartbeats 1000000 in
 theorem init_context_tf (s : S) {t : U64} (hal : t.val % 8 = 0) (hf : t.val + 4096 ≤ 2 ^ 64) :
@@ -182,7 +188,7 @@ theorem set_domain_tf (s : S) {t v : U64} (hal : t.val % 8 = 0) (hf : t.val + 40
   refine WP.spec_mono (LawfulStore.write_spec s _ v) fun s' e => ?_
   subst e
   exact wr_tf (o := 3432) hal (by simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega)
-    (by omega) (by omega) (by omega) (by omega)
+    (by omega) (by omega) (by omega) (by omega) (by omega)
 
 set_option maxHeartbeats 1000000 in
 theorem child_names_tf (s : S) {child parent len : U64} (hal : child.val % 8 = 0)
@@ -207,7 +213,7 @@ theorem child_names_tf (s : S) {child parent len : U64} (hal : child.val % 8 = 0
     subst e2
     have hv' : (wa (wa child 3600#u64) (core.num.U64.wrapping_mul w 8#u64)).val = child.val + (3600 + 8 * w.val) := by
       simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
-    have W2 := hW.trans1 (wr_tf (s := s1) (v := v) hal hv' (by omega) (by omega) (by omega) (by omega))
+    have W2 := hW.trans1 (wr_tf (s := s1) (v := v) hal hv' (by omega) (by omega) (by omega) (by omega) (by omega))
     obtain ⟨w1, h1e, h1v⟩ := spec_exA (U64.add_spec (x := w) (y := 1#u64) (by scalar_tac))
     rw [h1e, bind_ok, WP.spec_ok]
     have h1 : w1.val = w.val + 1 := by simpa using h1v
@@ -357,7 +363,8 @@ theorem create_object.tcbV (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : n
       WritesIn st s r.2.1 (TcbWA st s b0) ∧ L.mem r.2.1 (nwA st s) = b0 ∧
       (DbgSep st s b0 → L.mem r.2.1 (dnA b0) = L.mem s (nwA st s) ∧ L.mem r.2.1 (dpA b0) = 0#u64 ∧
         (L.mem s (nwA st s) ≠ 0#u64 → L.mem r.2.1 (dpA (L.mem s (nwA st s))) = b0) ∧
-        L.mem r.2.1 (yieldA b0) = L.mem s (yieldA b0) ∧ L.mem r.2.1 (affA b0) = 0#u64) ⦄ := by
+        L.mem r.2.1 (yieldA b0) = L.mem s (yieldA b0) ∧ L.mem r.2.1 (affA b0) = 0#u64 ∧
+        L.mem r.2.1 (wa b0 3512#u64) = L.mem s (wa b0 3512#u64)) ⦄ := by
   have hS : P0.StoreTotal st := L.total
   obtain rfl : nt = 1#u64 := UScalar.eq_of_val_eq (by simp [hn])
   have hcap : newCapA (1#u64 : U64).val b0 us dev = .Thread b0 := by first | rfl | simp [newCapA]
@@ -421,7 +428,20 @@ theorem create_object.tcbV (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : n
       · have := congrArg UScalar.val e; omega
       · exact hnW (e ▸ haW)
       · exact (hsep h0).1 (e ▸ haW)
-    exact ⟨e1, e2, e3, k6.trans (f.mem_eq hyA fun h => h.2.2 hyv), k7.trans haf5⟩
+    have hiv : (wa b0 3512#u64).val = b0.val + 3512 := by
+      simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    have hiA : Aligned (wa b0 3512#u64) := by show _ % 8 = 0; rw [hiv]; omega
+    have hiW : InWin b0 4096 (wa b0 3512#u64) := by unfold InWin; rw [hiv]; omega
+    have k8 : L.mem s6 (wa b0 3512#u64) = L.mem s5 (wa b0 3512#u64) := f6.mem_eq hiA fun h => by
+      unfold DbgWA at h
+      rw [hhv, hnw] at h
+      rcases h with e | e | e | ⟨h0, e⟩
+      · have := congrArg UScalar.val e; omega
+      · have := congrArg UScalar.val e; omega
+      · exact hnW (e ▸ hiW)
+      · exact (hsep h0).1 (e ▸ hiW)
+    exact ⟨e1, e2, e3, k6.trans (f.mem_eq hyA fun h => h.2.2.1 hyv), k7.trans haf5,
+      k8.trans (f.mem_eq hiA fun h => h.2.2.2 hiv)⟩
 
 /-- **`create_object` of a `Tcb`** (module docstring; x86 `create_tcb_frame`); (gen 75) from `tcbV`. -/
 theorem create_object.tcbW (s : S) (a : A) (nt b0 us : U64) (dev : Bool) (hn : nt.val = 1)

@@ -63,6 +63,7 @@ import Fl4ProofsA64.P1.MdbScP
 import Fl4ProofsA64.P1.MdbCtOff
 import Fl4ProofsA64.P1.MdbFrOff
 import Fl4ProofsA64.P1.MdbEptS
+import Fl4ProofsA64.P1.MdbIpcAl
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -703,9 +704,20 @@ structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : S
   fo : FrOff st Cs OS (L.ksb s) s
   /-- (gen 111) Every TCB's `SLOT_EPT` (slot 5) holds `Null` or an `Ept` cap (MdbEptS). -/
   ep : EptSlot st H OS s
+  /-- (gen 112) Every TCB's `IPC_BUFFER` word (offset 3512) is 1024-aligned (MdbIpcAl). -/
+  ipc : IpcAl st H s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
+
+/-- (gen 112) A `CnW` step keeps every `IPC_BUFFER` word (cap-slot words, the current thread's `STATE`, a node word). -/
+theorem IbK.of_cnW {T Ω : Set U64} {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s s' : S}
+    (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) (w : WritesIn st s s' (CnW st T Ω Sg s)) : IbK st T s s' :=
+  IbK.of_w q.tcbs w fun y hy hb => by
+    rcases hb with hc | e | e
+    · exact ib_not_cw q hy hc
+    · rw [stA_eq] at e; exact ib_ne_fld q hy q.curT (by simp) (by simp) e
+    · exact ib_ne_node q hy q.cur (by rw [act_val]; omega) e
 
 /-- **CNode Copy / Mint / Move / Mutate / Rotate at `decode_invocation` keep `SysL`**, over the decode's entry
 record `DecPre` and the invoked CNode slot's placement `SysPlace`. -/
@@ -731,9 +743,10 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
     (WP.spec_and (cnode.decode.cnode_ciA (fun ha hf h => ScCapP.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 B.sc a hl
       cap hc P.ext) (WP.spec_and (cnode.decode.cnode_ct P.os P.win q P.ty B.sys.stz.1.1 B.ct a hl cap hc P.ext)
         (WP.spec_and (cnode.decode.cnode_fo P.os P.win q P.ty B.sys.stz.1.1 B.fo a hl cap hc P.ext)
-          (cnode.decode.cnode_ept P.heap P.os P.win q P.ty B.sys.stz.1.1 B.cn B.ep a hl cap hc hh P.ext))))) ?_
-  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8, h9, h10⟩
-  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8, h9, h10⟩
+          (WP.spec_and (cnode.decode.cnode_ept P.heap P.os P.win q P.ty B.sys.stz.1.1 B.cn B.ep a hl cap hc hh P.ext)
+            (cnode.decode.cnode_cn P.os P.win q P.ty B.sys.stz.1.1 a hl cap hc P.ext)))))) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8, h9, h10, h11⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8, h9, h10, B.ipc.keep (IbK.of_cnW q h11.2)⟩
 
 end cn2
 

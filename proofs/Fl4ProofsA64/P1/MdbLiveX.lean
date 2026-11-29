@@ -230,7 +230,12 @@ theorem SysL.dfB {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.
     B.cn.keepO k,
     fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv g.idle (g.idleSc q.idleT),
     B.sc.keepO k, CtOff.ks g.ksb (CapInv.keepO B.ct k), FrOff.ks g.ksb (CapInv.keepO B.fo k),
-    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb⟩,
+    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb, B.ipc.keep (IbK.of_w q.tcbs d.w fun y hy hb => by
+      rcases hb with (hk | ⟨o, -, hl, h8, e⟩) | hw
+      · exact ib_not_kw8 q (fun c hc => absurd hc (Set.notMem_empty c)) hSg.sub
+          (fun e he => absurd he (Set.notMem_empty e)) hy (Or.inl hk)
+      · exact ib_not_ks q hSg hy (by omega) h8 e
+      · exact ib_out q hy (q.omega _ (hBw _ hw).1) rfl)⟩,
     Y.ag hz' hX.2.2.yt g fun t ht => ?_⟩
   rw [affA_eq]
   exact d.lv.t t ht 3520#u64 (by unfold LvO; simp) fun hx => by

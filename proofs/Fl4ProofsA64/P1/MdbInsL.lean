@@ -215,7 +215,8 @@ theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
   obtain ⟨y', vr', ly'⟩ := SVL.cw hb.blk ⟨Y, B.vr, B.ly⟩ w17.1 (fun _ _ hb' => Or.inl hb') u6.1
   exact ⟨⟨⟨⟨⟨MdbST.of hO.nz ⟨_, m1⟩ t2.1, t2.2, v3.1, v3.2, c4⟩, z5, hks.of_ub u6.2 u6.1⟩, f7, cz8, ur9⟩,
     B.ln.ag g n10.1, vr', ly', b11.cn, b11.bh, i12.idleMv g.idle (g.idleSc q.idleT), sc13,
-    CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18⟩, y', vc16⟩
+    CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18, B.ipc.keep (IbK.of_w q.tcbs w17.1 fun y hy => ib_not_cw q hy)⟩,
+    y', vc16⟩
 
 /-! ## The deletion's slot -/
 
