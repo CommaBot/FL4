@@ -177,12 +177,10 @@ theorem DFB.ofBw {s s' : S} (C : LvC st H.tcbs Cs H.omega H.frame H.replies H.sc
 end dfb
 
 set_option maxHeartbeats 1000000 in
-/-- (gen 113) **`SysL.dfB` with `Bw` words that may also be `IPC_BUFFER` words** (offset 3512 of a TCB, the
-`set_ipc_buffer` write), the new state's `IpcAl` given: gen 109's proof of `SysL.dfB` (moved here), a TCB word being
-an `HW` word and a TCB word for `ep_kept`; the current thread runnable, or no liveness word written. -/
-theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (hH : HeapOK H)
+/-- (gen 120) `SysL.dfT` from a `BlkOKX` state (its proof, moved; the queue exclusion is not read). -/
+theorem SysL.dfTX {Xq : Set U64} {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (hH : HeapOK H)
     (hO : OSOK H.tcbs H.omega H.frame OS)
-    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hB : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     (hrun : Runnable (L.mem s (stA (L.curW s))) ∨ LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s')
     (hKo : ∀ o : U64, o.val ∈ Ko → o.val < 224 → ∀ y ∈ OS,
       ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
@@ -191,7 +189,7 @@ theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (h
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DFB st H Cs (L.curW s) Ko Bw s s')
     (hI : IpcAl st H s') :
     SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
-  have h := hB.blk
+  have h := hB
   obtain ⟨Q, R, q⟩ := h.1
   have hSg := h.2.2.2.2
   have hX := h.2.2.1
@@ -217,7 +215,7 @@ theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (h
     FrameOK.keepO hfr k, CoverZ.keepO hcz k d.w.1, UtRV.keepO hur k⟩
   -- the liveness words
   have he : ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
-    ep_kept h d.w fun b _ hb => by
+    ep_keptX h d.w fun b _ hb => by
       rcases hb with ((⟨y, hy, K, -, hK, -, -, rfl⟩ | ⟨c, hc, o, ho, -, rfl⟩ | hb | ⟨c, hc, -⟩ | ⟨e, he, -⟩) |
         ⟨o, -, hl, h8, rfl⟩) | hw
       · exact Or.inr (Or.inl ⟨y, hy, K, hK, rfl⟩)
@@ -245,6 +243,23 @@ theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (h
   exact d.lv.t t ht 3520#u64 (by unfold LvO; simp) fun hx => by
     have := (show t = L.curW s ∧ (3520#u64).val = 3328 from hx).2
     simp at this
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 113) **`SysL.dfB` with `Bw` words that may also be `IPC_BUFFER` words** (offset 3512 of a TCB, the
+`set_ipc_buffer` write), the new state's `IpcAl` given: gen 109's proof of `SysL.dfB` (moved here), a TCB word being
+an `HW` word and a TCB word for `ep_kept`; the current thread runnable, or no liveness word written. -/
+theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega H.frame OS)
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hrun : Runnable (L.mem s (stA (L.curW s))) ∨ LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s')
+    (hKo : ∀ o : U64, o.val ∈ Ko → o.val < 224 → ∀ y ∈ OS,
+      ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
+    (hBw : ∀ b, Bw b → (b ∈ H.omega ∧ b ∉ H.frame) ∨ ∃ y ∈ H.tcbs, b = wa y 3512#u64)
+    (hBo : ∀ x ∈ OS, ∀ b, x.val ≤ b.val → b.val < x.val + 32 → ¬ Bw b)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (d : DFB st H Cs (L.curW s) Ko Bw s s')
+    (hI : IpcAl st H s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfTX hH hO hB.blk hrun hKo hBw hBo B Y d hI
 
 set_option maxHeartbeats 1000000 in
 /-- (gen 109) **A `DFB (curW s)` step keeps `SysL ∧ SymL`** (`SysL.df`'s text with the `Bw` words: `Ω \ Sg` words

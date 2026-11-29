@@ -102,9 +102,8 @@ theorem EpM.ofFoot {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (f : 
     EpM st H s s' :=
   EpM.ofK fun e he => (f.epQ h.1.choose_spec.choose_spec h.2.2.1.1 h.2.2.2.2.sub he).2
 
-/-- **A step writing words of `Ω`, TCB words, node words and words apart from every endpoint / notification keeps
-the endpoint / notification state words** (module docstring). -/
-theorem ep_kept {B : U64 → Prop} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (w : WritesIn st s s' B)
+/-- (gen 120) `ep_kept` from a `BlkOKX` state (its proof, moved). -/
+theorem ep_keptX {Xq : Set U64} {B : U64 → Prop} {s s' : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) (w : WritesIn st s s' B)
     (hB : ∀ b, Aligned b → B b → b ∈ Ω ∨ (∃ t ∈ T, ∃ K : U64, K.val < 4096 ∧ b = wa t K) ∨
       (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ ∃ s1 : S, L.ksb s1 = L.ksb s ∧ b = L.nodeAt s1 c o) ∨
       ∀ e, (H e = some .ep ∨ H e = some .ntfn) → b.val + 8 ≤ e.val ∨ e.val + 16 ≤ b.val) :
@@ -129,6 +128,15 @@ theorem ep_kept {B : U64 → Prop} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs 
     rw [hv, nodeAt_val (hQ.nodes c hc) ho] at h1
     rcases hon.1 c hc with g | g <;> omega
   · rcases hap e he with g | g <;> omega
+
+/-- **A step writing words of `Ω`, TCB words, node words and words apart from every endpoint / notification keeps
+the endpoint / notification state words** (module docstring). -/
+theorem ep_kept {B : U64 → Prop} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (w : WritesIn st s s' B)
+    (hB : ∀ b, Aligned b → B b → b ∈ Ω ∨ (∃ t ∈ T, ∃ K : U64, K.val < 4096 ∧ b = wa t K) ∨
+      (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ ∃ s1 : S, L.ksb s1 = L.ksb s ∧ b = L.nodeAt s1 c o) ∨
+      ∀ e, (H e = some .ep ∨ H e = some .ntfn) → b.val + 8 ≤ e.val ∨ e.val + 16 ≤ b.val) :
+    ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
+  ep_keptX h w hB
 
 /-- (gen 90) **Live by own words**: MdbLive's `LiveQ` read off the TCB / SC / reply words alone (no endpoint or
 notification state, no notification, no incoming yield link). -/

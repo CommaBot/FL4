@@ -136,8 +136,8 @@ structure SVL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Se
   vr : ValidReplies st H s
   ly : A64Layout st H OS ia ie s
 
-/-- **`SymL` and `ValidReplies` across a step writing no liveness word** (from a `BlkOK` state). -/
-theorem SymL.lv0 {s s' : S} (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+/-- (gen 120) `SymL.lv0` from a `BlkOKX` state (its proof, moved). -/
+theorem SymL.lv0X {Xq : Set U64} {s s' : S} (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     (f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s') (Y : SymL st H Cs s) (VR : ValidReplies st H s) :
     SymL st H Cs s' ∧ ValidReplies st H s' := by
   have hX := h.2.2.1
@@ -147,14 +147,27 @@ theorem SymL.lv0 {s s' : S} (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies 
     ValidReplies.lv VR hX.2.1 f (fun _ _ e => False.elim e) (fun _ _ e => e)
       (BorK.of_lv f fun _ _ e => False.elim e)⟩
 
+/-- **`SymL` and `ValidReplies` across a step writing no liveness word** (from a `BlkOK` state). -/
+theorem SymL.lv0 {s s' : S} (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s') (Y : SymL st H Cs s) (VR : ValidReplies st H s) :
+    SymL st H Cs s' ∧ ValidReplies st H s' :=
+  SymL.lv0X h f Y VR
+
+/-- (gen 120) `SVL.cw` from a `BlkOKX` state (its proof, moved). -/
+theorem SVL.cwX {Xq : Set U64} {B : U64 → Prop} {s s' : S}
+    (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) (V : SVL st H Cs OS ia ie s)
+    (w : WritesIn st s s' B) (hB : ∀ b, Aligned b → B b → CwN st H.tcbs Cs H.omega H.frame (L.ksb s) b)
+    (u : UBm st OS s s') : SVL st H Cs OS ia ie s' := by
+  have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s' := LvF.ofCwN (LvC.of_blkX h) w hB
+  obtain ⟨y, v⟩ := SymL.lv0X h f V.sym V.vr
+  exact ⟨y, v, V.ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT id) u⟩
+
 /-- **`SVL` across a `CwN` step with a cap map.** -/
 theorem SVL.cw {B : U64 → Prop} {s s' : S}
     (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (V : SVL st H Cs OS ia ie s)
     (w : WritesIn st s s' B) (hB : ∀ b, Aligned b → B b → CwN st H.tcbs Cs H.omega H.frame (L.ksb s) b)
-    (u : UBm st OS s s') : SVL st H Cs OS ia ie s' := by
-  have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s' := LvF.ofCwN (LvC.of_blk h) w hB
-  obtain ⟨y, v⟩ := SymL.lv0 h f V.sym V.vr
-  exact ⟨y, v, V.ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT id) u⟩
+    (u : UBm st OS s s') : SVL st H Cs OS ia ie s' :=
+  SVL.cwX h V w hB u
 
 /-! ## The loop's non-finalising steps -/
 

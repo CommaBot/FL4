@@ -96,16 +96,26 @@ theorem ib_not_kw8 {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q R)
   · exact ib_ne_fld q hy hy' (K := 3584#u64) (by simp) (by simp) e
   · exact ib_ne_node q hy hc (by rw [debug_val]; omega) e
 
-/-- `ib_not_kw8` at a `BlkOK` state with the heap's endpoints. -/
-theorem ib_not_blk {s : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) {y : U64} (hy : y ∈ T) :
+/-- (gen 120) `ib_not_blk` at a `BlkOKX` state (its proof, moved). -/
+theorem ib_not_blkX {Xq : Set U64} {s : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) {y : U64} (hy : y ∈ T) :
     ¬ (K8.KW st T Cs Sg Scs Z (EH H) s (ibWordA y) ∨ DbgW st T Cs s (ibWordA y)) := by
   obtain ⟨⟨Q0, R0, h0⟩, -, hX, -, hSg⟩ := h
   exact ib_not_kw8 h0 hX.1.scW hSg.sub (fun _ he => he) hy
 
+/-- `ib_not_kw8` at a `BlkOK` state with the heap's endpoints. -/
+theorem ib_not_blk {s : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) {y : U64} (hy : y ∈ T) :
+    ¬ (K8.KW st T Cs Sg Scs Z (EH H) s (ibWordA y) ∨ DbgW st T Cs s (ibWordA y)) :=
+  ib_not_blkX h hy
+
+/-- (gen 120) `IbK.of_footD` from a `BlkOKX` state (its proof, moved). -/
+theorem IbK.of_footDX {Xq : Set U64} {s s' : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s)
+    (f : K8.FootD st T Cs Sg Scs Z (EH H) s s') : IbK st T s s' :=
+  IbK.of_w h.1.choose_spec.choose_spec.tcbs f fun _ hy => ib_not_blkX h hy
+
 /-- A `K8.FootD` step from a `BlkOK` state keeps every `IPC_BUFFER` word. -/
 theorem IbK.of_footD {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
     (f : K8.FootD st T Cs Sg Scs Z (EH H) s s') : IbK st T s s' :=
-  IbK.of_w h.1.choose_spec.choose_spec.tcbs f fun _ hy => ib_not_blk h hy
+  IbK.of_footDX h f
 
 /-- A state-block word (below the nodes, aligned) is no `IPC_BUFFER` word. -/
 theorem ib_not_ks {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q R) (hSg : SgOK st Ω Sg s) {y o : U64} (hy : y ∈ T)

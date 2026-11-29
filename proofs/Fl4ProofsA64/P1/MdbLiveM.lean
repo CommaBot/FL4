@@ -198,14 +198,13 @@ theorem LvM.ofNzXL {p : U64} {s s' : S}
 
 /-! ## Endpoint words -/
 
-/-- (gen 89) **The K8 footprint with the debug words and no endpoint keeps the endpoint / notification state
-words** (gen 88's `ep_kept_kw` proof with the debug words: TCB and node words). -/
-theorem ep_kept_kwd {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+/-- (gen 120) `ep_kept_kwd` from a `BlkOKX` state (its proof, moved). -/
+theorem ep_kept_kwdX {Xq : Set U64} {s s' : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s)
     (f : K8.FootD st T Cs Sg Scs Z ∅ s s') :
     ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) := by
   have hO := h.2.2.1.1
   have hSg : ∀ b ∈ Sg, b ∈ Ω := h.2.2.2.2.sub
-  refine ep_kept h f fun b ha hb => ?_
+  refine ep_keptX h f fun b ha hb => ?_
   rcases hb with (⟨y, hy, K, -, hK, -, -, rfl⟩ | ⟨c, hc, o, ho, -, rfl⟩ | hb | ⟨c, hc, hb⟩ | ⟨e, he, -⟩) |
     (⟨y, hy, rfl | rfl⟩ | ⟨c, hc, rfl⟩)
   · exact Or.inr (Or.inl ⟨y, hy, K, hK, rfl⟩)
@@ -216,6 +215,13 @@ theorem ep_kept_kwd {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
   · exact Or.inr (Or.inl ⟨y, hy, 3576#u64, by simp, rfl⟩)
   · exact Or.inr (Or.inl ⟨y, hy, 3584#u64, by simp, rfl⟩)
   · exact Or.inr (Or.inr (Or.inl ⟨c, hc, layout.node.DEBUG_TCBS, by rw [debug_val]; omega, s, rfl, rfl⟩))
+
+/-- (gen 89) **The K8 footprint with the debug words and no endpoint keeps the endpoint / notification state
+words** (gen 88's `ep_kept_kw` proof with the debug words: TCB and node words). -/
+theorem ep_kept_kwd {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (f : K8.FootD st T Cs Sg Scs Z ∅ s s') :
+    ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
+  ep_kept_kwdX h f
 
 /-- **The K8 footprint with no endpoint keeps the endpoint / notification state words** ((gen 89) `ep_kept_kwd`'s
 instance). -/

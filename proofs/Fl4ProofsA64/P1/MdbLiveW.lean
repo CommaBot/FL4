@@ -131,15 +131,21 @@ theorem LiveNamed.finK (hH : HeapOK H) {s s' : S} {x p : U64} {k' : HKind} (LN :
 
 /-! ## Cap-slot steps -/
 
-/-- **A step writing only `CwN` words agrees on every liveness word** (from a `BlkOK` state). -/
-theorem LiveAg.ofCwN {B : U64 → Prop} {s s' : S}
-    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (w : WritesIn st s s' B)
+/-- (gen 120) `LiveAg.ofCwN` from a `BlkOKX` state (its proof, moved). -/
+theorem LiveAg.ofCwNX {Xq : Set U64} {B : U64 → Prop} {s s' : S}
+    (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) (w : WritesIn st s s' B)
     (hB : ∀ b, Aligned b → B b → CwN st H.tcbs Cs H.omega H.frame (L.ksb s) b) : LiveAg st H Cs s s' :=
-  LiveAg.ofLv (LvF.ofCwN (LvC.of_blk h) w hB) (ep_kept h w fun b ha hb => by
+  LiveAg.ofLv (LvF.ofCwN (LvC.of_blkX h) w hB) (ep_keptX h w fun b ha hb => by
     rcases hB b ha hb with (⟨t, ht, K, hK, e⟩ | ⟨hm, -⟩) | ⟨c, hc, o, oo, -, -, s1, e1, e⟩
     · exact Or.inr (Or.inl ⟨t, ht, K, by omega, e⟩)
     · exact Or.inl hm
     · exact Or.inr (Or.inr (Or.inl ⟨c, hc, o, oo, s1, e1, e⟩)))
+
+/-- **A step writing only `CwN` words agrees on every liveness word** (from a `BlkOK` state). -/
+theorem LiveAg.ofCwN {B : U64 → Prop} {s s' : S}
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (w : WritesIn st s s' B)
+    (hB : ∀ b, Aligned b → B b → CwN st H.tcbs Cs H.omega H.frame (L.ksb s) b) : LiveAg st H Cs s s' :=
+  LiveAg.ofCwNX h w hB
 
 section steps
 variable {A : Type _} {ar : machine.Arch A}

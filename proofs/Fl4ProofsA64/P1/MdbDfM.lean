@@ -127,14 +127,14 @@ theorem dbgw_hw {T Ω Sg Scs Vc Ub : Set U64} {Z : U64 → Nat} {Hh : Heap} {s :
   · exact Or.inr (Or.inl ⟨c, hc, layout.node.DEBUG_TCBS, by rw [debug_val]; omega, s, rfl, rfl⟩)
 
 set_option maxHeartbeats 1000000 in
-/-- **A `DMD p` step keeps `SysL ∧ SymL`** (gen 116; `SysL.dfM` over `K8.FootD`, `SysL.dfM` its corollary). -/
-theorem SysL.dfMD {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
+/-- (gen 120) `SysL.dfMD` from a `BlkOKX` state (its proof, moved). -/
+theorem SysL.dfMDX {Xq : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
     {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
-    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hB : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     (hSA : ScApart H.scs H.scBits OS) (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
     (B : SysL st H Cs OS ia ie s) (d : DMD st H Cs p s s') :
     SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
-  have h := hB.blk
+  have h := hB
   obtain ⟨Q, R, q⟩ := h.1
   have hSg := h.2.2.2.2
   have k : OSKeep st OS s s' :=
@@ -152,12 +152,22 @@ theorem SysL.dfMD {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} 
     B.ly.of_ub d.w.1 d.idle d.isc u, B.cn.keepO k,
     fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv d.idle d.isc,
     B.sc.keepO k, CtOff.ks d.w.1 (CapInv.keepO B.ct k), FrOff.ks d.w.1 (CapInv.keepO B.fo k),
-    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb, B.ipc.keep (IbK.of_footD h d.w)⟩, d.sym⟩
+    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb, B.ipc.keep (IbK.of_footDX h d.w)⟩, d.sym⟩
   by_cases e : q = p
   · subst e
     obtain ⟨x, hx, hn⟩ := hp k' hq
     exact Or.inr ⟨x, hx, by rw [k.capA hx]; exact hn⟩
   · exact Or.inl ⟨hq, d.lv q e hl⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **A `DMD p` step keeps `SysL ∧ SymL`** (gen 116; `SysL.dfM` over `K8.FootD`, `SysL.dfM` its corollary). -/
+theorem SysL.dfMD {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
+    {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hSA : ScApart H.scs H.scBits OS) (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (B : SysL st H Cs OS ia ie s) (d : DMD st H Cs p s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfMDX P hB.blk hSA hp B d
 
 set_option maxHeartbeats 1000000 in
 /-- **A `DM p` step keeps `SysL ∧ SymL`** (module docstring). -/
@@ -242,11 +252,9 @@ theorem DM.trans {p : U64} {s1 s2 s3 : S} (d1 : DM st H Cs p s1 s2) (d2 : DM st 
     d2.idle.trans d1.idle, d2.isc.trans d1.isc, d2.vr, d2.sym⟩
 
 set_option maxHeartbeats 1000000 in
-/-- **A `DM p` step from an exact liveness frame**: a `K8` footprint with no endpoint, the written TCB fields only `SC`
-fields (off the idle thread), no SC `YIELD_FROM`, no reply `TCB` word, and every object with a written liveness word
-`p`, null or live. -/
-theorem DM.ofLv {X : LvX} {p : U64} {s s' : S}
-    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+/-- (gen 120) `DM.ofLv` from a `BlkOKX` state (its proof, moved). -/
+theorem DM.ofLvX {Xq : Set U64} {X : LvX} {p : U64} {s s' : S}
+    (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) (h0 : H 0#u64 = none)
     (Y : SymL st H Cs s) (VR' : ValidReplies st H s')
     (f : K8.Foot st H.tcbs Cs H.frame H.scs H.scBits ∅ s s') (g : LvF st H.tcbs Cs H.replies H.scs H.ntfns X s s')
     (hT : ∀ y k, X.t y k → k = 3464 ∧ y ≠ L.idleW s ∧ (y = p ∨ y = 0#u64 ∨ LiveQ st H Cs s y))
@@ -262,11 +270,25 @@ theorem DM.ofLv {X : LvX} {p : U64} {s s' : S}
   have Ys : SymL st H Cs s' := ⟨D', Y'⟩
   have K : LvK st H.tcbs Cs H.replies H.scs H.ntfns (fun q => q = p ∨ q = 0#u64 ∨ LiveQ st H Cs s q) s s' :=
     LvK.ofLv g (fun y k e => (hT y k e).2.2) (fun c k e => (hC c k e).2) hN (fun r e => absurd rfl (hR r 0 e))
-  have M := EpM.ofK (ep_kept_kw h f)
+  have M := EpM.ofK (ep_kept_kwdX h (K8.Foot.d f))
   refine ⟨WritesIn.mono f fun _ hb => kw8_es hb, LvM.ofNzXL (NzX.ofLvK K (fun e he _ => M.1 e he)
     (fun n hn _ => M.2 n hn)) Y Ys hz h0, g.idle, ?_, VR', Ys⟩
   rw [g.idle]
   exact g.t _ hI 3464#u64 (by unfold LvO; simp) fun e => (hT _ _ e).2.1 rfl
+
+set_option maxHeartbeats 1000000 in
+/-- **A `DM p` step from an exact liveness frame**: a `K8` footprint with no endpoint, the written TCB fields only `SC`
+fields (off the idle thread), no SC `YIELD_FROM`, no reply `TCB` word, and every object with a written liveness word
+`p`, null or live. -/
+theorem DM.ofLv {X : LvX} {p : U64} {s s' : S}
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (Y : SymL st H Cs s) (VR' : ValidReplies st H s')
+    (f : K8.Foot st H.tcbs Cs H.frame H.scs H.scBits ∅ s s') (g : LvF st H.tcbs Cs H.replies H.scs H.ntfns X s s')
+    (hT : ∀ y k, X.t y k → k = 3464 ∧ y ≠ L.idleW s ∧ (y = p ∨ y = 0#u64 ∨ LiveQ st H Cs s y))
+    (hC : ∀ c k, X.c c k → k ≠ 56 ∧ (c = p ∨ c = 0#u64 ∨ LiveQ st H Cs s c))
+    (hN : ∀ n k, X.n n k → n = p ∨ n = 0#u64 ∨ LiveQ st H Cs s n) (hR : ∀ r k, X.r r k → k ≠ 0) :
+    DM st H Cs p s s' :=
+  DM.ofLvX h h0 Y VR' f g hT hC hN hR
 
 /-! ## The steps -/
 

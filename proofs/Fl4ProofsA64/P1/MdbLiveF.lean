@@ -166,9 +166,13 @@ structure LvC (st : machine.Store S) [L : LawfulStore st] (T Cs Ω Sg Rp Scs Nt 
   sub : ∀ b ∈ Sg, b ∈ Ω
   om : ∀ b ∈ Ω, OutsideObjs st T Cs s b
 
-theorem LvC.of_blk {s : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) : LvC st T Cs Ω Sg Rp Scs Nt Z s :=
+/-- (gen 120) `LvC.of_blk` from a `BlkOKX` state (the queue exclusion is not read). -/
+theorem LvC.of_blkX {Xq : Set U64} {s : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) : LvC st T Cs Ω Sg Rp Scs Nt Z s :=
   ⟨h.1.choose_spec.choose_spec.tcbs, h.1.choose_spec.choose_spec.nodes, h.1.choose_spec.choose_spec.cur,
     h.2.2.1.1, h.2.2.2.2.sub, h.1.choose_spec.choose_spec.omega⟩
+
+theorem LvC.of_blk {s : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) : LvC st T Cs Ω Sg Rp Scs Nt Z s :=
+  LvC.of_blkX h
 
 theorem LvC.of_ksb {s s' : S} (C : LvC st T Cs Ω Sg Rp Scs Nt Z s) (hk : L.ksb s' = L.ksb s)
     (hc : L.cpu s' = L.cpu s) : LvC st T Cs Ω Sg Rp Scs Nt Z s' :=

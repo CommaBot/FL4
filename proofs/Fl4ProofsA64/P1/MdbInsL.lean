@@ -260,11 +260,9 @@ structure InsCU (nc sc : capability.Cap) : Prop where
 theorem InsC.toU {nc sc : capability.Cap} (C : InsC nc sc) : InsCU nc sc := ⟨C.ub, C.al, C.nz, C.fe, C.ua, C.nn⟩
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 119) **`cdt.insert_with_cap.sysLVN` from a source that may be an untyped** (`InsCU`: `InsC` without `ut`)
-with no descendants in the given tree (`hut`, `derive_cap`'s `ensure_no_children`): the IPC cap transfer inserts
-`derive_cap`'s result, an untyped too. Gen 117's proof of `sysLVN`, moved here (`sysLVN` its corollary). -/
-theorem cdt.insert_with_cap.sysLVU (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
-    (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+/-- (gen 120) `sysLVU` from a `BlkOKX` state (its proof, moved; the queue exclusion is not read). -/
+theorem cdt.insert_with_cap.sysLVUX {Xq : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+    (hb : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
     {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
     (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
@@ -315,12 +313,29 @@ theorem cdt.insert_with_cap.sysLVU (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
           fun he => cdt.insert_with_cap.eptF hO ⟨G, hM, hRO, hK, hN, hC⟩ B.ep hx hy hxy hyc hsc hsc0 hw
             (C.ua.isut.symm.trans (by rcases he with e | ⟨_, _, _, _, _, e⟩ <;> rw [e] <;> rfl)) he)))))))) ?_
   rintro s' ⟨⟨⟨m1, t2⟩, v3, c4, z5, u6⟩, ⟨f7, cz8, ur9⟩, ⟨n10, b11⟩, ⟨i12, sc13⟩, ⟨ct14, fo15⟩, vc16, w17, e18⟩
-  have g : LiveAg st H Cs s s' := LiveAg.ofCwN hb.blk w17.1 fun _ _ hb' => Or.inl hb'
-  obtain ⟨y', vr', ly'⟩ := SVL.cw hb.blk ⟨Y, B.vr, B.ly⟩ w17.1 (fun _ _ hb' => Or.inl hb') u6.1
+  have g : LiveAg st H Cs s s' := LiveAg.ofCwNX hb w17.1 fun _ _ hb' => Or.inl hb'
+  obtain ⟨y', vr', ly'⟩ := SVL.cwX hb ⟨Y, B.vr, B.ly⟩ w17.1 (fun _ _ hb' => Or.inl hb') u6.1
   exact ⟨⟨⟨⟨⟨MdbST.of hO.nz ⟨_, m1⟩ t2.1, t2.2, v3.1, v3.2, c4⟩, z5, hks.of_ub u6.2 u6.1⟩, f7, cz8, ur9⟩,
     B.ln.ag g n10.1, vr', ly', b11.cn, b11.bh, i12.idleMv g.idle (g.idleSc q.idleT), sc13,
     CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18, B.ipc.keep (IbK.of_w q.tcbs w17.1 fun y hy => ib_not_cw q hy)⟩,
     y', vc16⟩
+
+set_option maxHeartbeats 4000000 in
+/-- (gen 119) **`cdt.insert_with_cap.sysLVN` from a source that may be an untyped** (`InsCU`: `InsC` without `ut`)
+with no descendants in the given tree (`hut`, `derive_cap`'s `ensure_no_children`): the IPC cap transfer inserts
+`derive_cap`'s result, an untyped too. Gen 117's proof of `sysLVN`, moved here (`sysLVN` its corollary). -/
+theorem cdt.insert_with_cap.sysLVU (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+    (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
+    {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
+    (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
+    (hcd : ¬ IslN (L.ksb s) y → ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
+    (C : InsCU nc sc) (hyE : y ∉ EptS H.tcbs ∨ EptCap nc)
+    {G0 : List (List U64)} {par0 : U64 → Option U64} (hT0 : TreeA st OS G0 par0 s)
+    (hut : isUtA sc = true → ∀ z, ¬ Mdb.Desc par0 z x) :
+    cdt.insert_with_cap st s nc sc x y ⦃ s' =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ :=
+  cdt.insert_with_cap.sysLVUX hH hO hb.blk B Y V hx hy hxy hyc hsc hy0 hyB hcd hw hnc C hyE hT0 hut
 
 /-- (gen 117) **`cdt.insert_with_cap.sysLVE` with the destination's cover owed only off the IRQ node** (`CoverR`
 off the IRQ node, ruling of 2026-11-29 17:09Z: SetIRQHandler inserts into an IRQ-node slot; gen 114's `sysLVE` proof,
