@@ -745,5 +745,67 @@ MODULES.update({
 })
 
 
+# A64-LR gen 4: the chain `EntryInv` -> `RRPreAt5` / `RRPreAt2` -> `RRPreAtG` (x86_64 `P1/FastRREnt`, `FastRRFoot`,
+# `FastRRLk`, `FastTailNvm`, `FastTailRR`), for the hand-written `RRPreAtG.of_inv` (A64 `P1/LocalRRVmInv.lean`).
+# AArch64 deltas: the syscall entry writes `NEXT_IP - 4` to `FAULT_IP` (`2#u64` -> `4#u64`); `set_consumed`'s
+# message registers are X0 / X2 / X1 (x86_64 RDI / R10 / RSI); `smp.send_pending.fp` takes the second pending word
+# `IPI_PENDING_HI`. Declarations A64 already has with x86_64's statements are dropped: `regA`, `reg_ok`, `regA_val`,
+# `regA_eq`, `rab_body_*2`, `rab_loop_congr2`, `rab_loop_slot`, `CapSW`, `CnOff` (`P1/LocalVcpuKeep.lean`),
+# `TailPld` + accessors, `ne_of_valne` (`P1/TailPld.lean`). The helpers x86_64 takes from `P1/FastFaultInv` /
+# `P1/FastFinInv` (fault-path modules) are the hand-written A64 `P1/RRFootBase.lean`; `here_facts` is A64
+# `P2/AccessSched.lean`'s. `node_outside_sc` / `is_schedulable_congr` are renamed `rr_*` (line P2-A64T declares
+# both in `Fl4ProofsA64.P1`).
+_LR4_NOTE = ('\n\nAArch64 copy (A64-LR gen 4): the syscall entry writes `NEXT_IP - 4` to `FAULT_IP`; a declaration marked\n'
+             '`-- a64: dropped` exists on AArch64 with the same statement (`P1/LocalVcpuKeep.lean`, `P1/TailPld.lean`).\n-/\n')
+MODULES.update({
+    '../P1/FastRREnt': {
+        'subs': [('2#u64', '4#u64')],
+        'text': [('\n-/\nimport ', _LR4_NOTE + 'import '), ('is_schedulable_congr', 'rr_is_schedulable_congr'),
+                 ('import Fl4Proofs.P1.FastRRSame\n',
+                  'import Fl4Proofs.P1.FastRRSame\n'
+                  'import Fl4ProofsA64.P1.RRFootBase  -- a64: `rTcbA_val0`, `EntryHyps0` / `XG` (x86_64: via FastRR)\n'
+                  'import Fl4ProofsA64.P2.AccessSched  -- a64: `is_null_ok`, `here_facts` (x86_64 P1.FastFaultInv)\n')],
+    },
+    '../P1/FastRRFoot': {
+        'imports': {'Fl4Proofs.P1.FastFinInv': 'Fl4ProofsA64.P1.RRFootBase'},
+        'drop': ['regA', 'reg_ok', 'regA_val', 'regA_eq'],
+        'subs': [('2#u64', '4#u64'), ('13568', '223488')],  # 223488: AArch64 `ks::NODES` (kernel-global area)
+        'text': [
+            ('\n-/\nimport ', _LR4_NOTE + 'import '),
+            ('node_outside_sc', 'rr_node_outside_sc'),
+        ],
+    },
+    '../P1/FastRRLk': {
+        'imports': {'Fl4Proofs.P1.RabCongr': 'Fl4ProofsA64.P1.LocalVcpuKeep'},
+        'drop': ['rab_body_congr2', 'rab_body_cont2', 'rab_body_done2', 'rab_loop_congr2', 'rab_loop_slot',
+                 'CapSW', 'CnOff'],
+        'subs': [('2#u64', '4#u64')],
+        'text': [('\n-/\nimport ', _LR4_NOTE + 'import ')],
+    },
+    '../P1/FastTailNvm': {
+        'drop': ['ne_of_valne', 'TailPld', 'TailPld.ksb', 'TailPld.curAl', 'TailPld.tcbAl'],
+        'text': [
+            ('\n-/\nimport ', _LR4_NOTE + 'import '),
+            ('import Fl4Proofs.P1.FastRRLk\n',
+             'import Fl4Proofs.P1.FastRRLk\n'
+             'import Fl4ProofsA64.P1.TailPld  -- a64: `TailPld` (x86_64: here)\n'
+             'import Fl4ProofsA64.P1.QueueVsFin  -- a64: `vspace.set_vm_root.same`\n'),
+            ('layout.reg.RDI', 'layout.reg.X0'), ('layout.reg.R10', 'layout.reg.X2'),
+            ('layout.reg.RSI', 'layout.reg.X1'),
+            ('(Or.inr ⟨layout.node.IPI_PENDING, by simp [layout.node.IPI_PENDING, LowFree],\n'
+             '      by rw [w5.2.1, nodeAt_of_ksb w5.1]⟩)) ?_',
+             '(Or.inr ⟨layout.node.IPI_PENDING, by simp [layout.node.IPI_PENDING, LowFree],\n'
+             '      by rw [w5.2.1, nodeAt_of_ksb w5.1]⟩)\n'
+             '    (Or.inr ⟨layout.node.IPI_PENDING_HI, by simp [layout.node.IPI_PENDING_HI, LowFree],\n'
+             '      by rw [w5.2.1, nodeAt_of_ksb w5.1]⟩)) ?_  -- a64: IPI_PENDING_HI'),
+        ],
+    },
+    '../P1/FastTailRR': {
+        'imports': {'Fl4Proofs.P1.FastTailFault': 'Fl4ProofsA64.P1.FastTailNvm'},
+        'subs': [('2#u64', '4#u64')],
+        'text': [('\n-/\nimport ', _LR4_NOTE + 'import ')],
+    },
+})
+
 if __name__ == '__main__':
     main()

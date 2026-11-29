@@ -450,3 +450,9 @@ import Fl4ProofsA64.P1.FastRRSync
 import Fl4ProofsA64.P1.FastRRSame
 import Fl4ProofsA64.P1.LocalRRVmAcc
 import Fl4ProofsA64.P1.LocalRRVm
+import Fl4ProofsA64.P1.RRFootBase
+import Fl4ProofsA64.P1.FastRREnt
+import Fl4ProofsA64.P1.FastRRFoot
+import Fl4ProofsA64.P1.FastRRLk
+import Fl4ProofsA64.P1.FastTailNvm
+import Fl4ProofsA64.P1.FastTailRR
