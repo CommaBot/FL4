@@ -41,6 +41,10 @@ MdbLiveR's `LvK`, MdbLiveT's `EpM` and MdbLiveM's `LvM`.
   stall, `RsR`, `set_consumed` as a `DM p` step by `DM.ofLv` with no liveness word, the `RUNNING` write by `SysL.df`)
   and MdbVcRdL's VCPU ReadReg arm (`vcRead_sysL`) added to both; MdbFpuL's TCB ReadFPU arm (`readFpu_sysL`) too.
 
+(gen 116) **`DMD`** (`DM` with the debug-list words in the footprint, `K8.FootD`: an SC donation's `migrate_tcb`),
+**`DM.toDMD`**, **`DMD.trans`**, **`dbgw_hw`**, **`SysL.dfMD`** (a `DMD p` step keeps `SysL ∧ SymL`; `SysL.dfM`'s proof
+moved there, `SysL.dfM` its corollary, statement unchanged) — for MdbSigL's Notification send.
+
 Named premises: none. **Case fact (reported, ruling item 3):** **`hrv`** — the Suspend target runs no VCPU
 (`L.mem s (runVcpuA t) = 0`, QueueFinal's / MdbLiveT's `sched.suspend` precondition; `vcpu::cancel_run`'s arm is
 not covered). `hna` is not needed (the restart leaves no TCB as the switch candidate, QueueDecTcb's
@@ -95,6 +99,66 @@ theorem names_thread {t : U64} : NamesA (.Thread t) t .tcb := by
   refine ⟨⟨physA_thread t, rfl, rfl⟩, by rw [ptrA_thread], ?_, by simp [kindA], by simp [KMatchA, kindA]⟩
   rw [ptrA_thread]; have := Nat.one_le_two_pow (n := HKind.tcb.bits); omega
 
+/-! ## The frame with the debug lists -/
+
+/-- **A liveness-dropping step with debug-list words** (gen 116; `DM` over `K8.FootD`). -/
+structure DMD (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs : Set U64) (p : U64) (s s' : S) : Prop where
+  w : K8.FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s'
+  lv : LvM st H Cs p s s'
+  idle : L.idleW s' = L.idleW s
+  isc : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s))
+  vr : ValidReplies st H s'
+  sym : SymL st H Cs s'
+
+theorem DM.toDMD {p : U64} {s s' : S} (d : DM st H Cs p s s') : DMD st H Cs p s s' :=
+  ⟨K8.Foot.d d.w, d.lv, d.idle, d.isc, d.vr, d.sym⟩
+
+theorem DMD.trans {p : U64} {s1 s2 s3 : S} (d1 : DMD st H Cs p s1 s2) (d2 : DMD st H Cs p s2 s3) :
+    DMD st H Cs p s1 s3 :=
+  ⟨K8.FootD.trans d1.w d2.w,
+    d1.lv.trans d2.lv, d2.idle.trans d1.idle, d2.isc.trans d1.isc, d2.vr, d2.sym⟩
+
+/-- A debug-list word is an `HW` word (a TCB field or a node word). -/
+theorem dbgw_hw {T Ω Sg Scs Vc Ub : Set U64} {Z : U64 → Nat} {Hh : Heap} {s : S} {b : U64}
+    (h : DbgW st T Cs s b) : HW st T Cs Ω Sg Scs Z Hh Vc Ub (L.ksb s) b := by
+  rcases h with ⟨y, hy, rfl | rfl⟩ | ⟨c, hc, rfl⟩
+  · exact Or.inl ⟨y, hy, 3576#u64, by simp, rfl⟩
+  · exact Or.inl ⟨y, hy, 3584#u64, by simp, rfl⟩
+  · exact Or.inr (Or.inl ⟨c, hc, layout.node.DEBUG_TCBS, by rw [debug_val]; omega, s, rfl, rfl⟩)
+
+set_option maxHeartbeats 1000000 in
+/-- **A `DMD p` step keeps `SysL ∧ SymL`** (gen 116; `SysL.dfM` over `K8.FootD`, `SysL.dfM` its corollary). -/
+theorem SysL.dfMD {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
+    {s s' : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot)
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hSA : ScApart H.scs H.scBits OS) (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (B : SysL st H Cs OS ia ie s) (d : DMD st H Cs p s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
+  have h := hB.blk
+  obtain ⟨Q, R, q⟩ := h.1
+  have hSg := h.2.2.2.2
+  have k : OSKeep st OS s s' :=
+    OSKeep.of_kwd7 P.os q hSg.sub hSA (fun _ he => he) (K8.FootD.to7 d.w)
+  obtain ⟨⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
+  have u := UBm.keepO k
+  have hoff := HW.off (Vc := ∅) (Ub := ∅) P.heap hV hK q
+    (fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v))
+    (fun b hb => absurd hb (Set.notMem_empty b))
+  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO P.os hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
+      UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (hw.elim kw8_hw dbgw_hw) y0 hy0 p b i hc) u,
+      CoverA.keepO hC k⟩, ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
+    FrameOK.keepO hfr k, CoverZ.keepO hcz k, UtRV.keepO hur k⟩
+  refine ⟨⟨sys', LiveNamed.transfer B.ln (fun q k' hq hl _ => ?_) (NamesKept.keepO k), d.vr,
+    B.ly.of_ub d.w.1 d.idle d.isc u, B.cn.keepO k,
+    fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv d.idle d.isc,
+    B.sc.keepO k, CtOff.ks d.w.1 (CapInv.keepO B.ct k), FrOff.ks d.w.1 (CapInv.keepO B.fo k),
+    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb, B.ipc.keep (IbK.of_footD h d.w)⟩, d.sym⟩
+  by_cases e : q = p
+  · subst e
+    obtain ⟨x, hx, hn⟩ := hp k' hq
+    exact Or.inr ⟨x, hx, by rw [k.capA hx]; exact hn⟩
+  · exact Or.inl ⟨hq, d.lv q e hl⟩
+
 set_option maxHeartbeats 1000000 in
 /-- **A `DM p` step keeps `SysL ∧ SymL`** (module docstring). -/
 theorem SysL.dfM {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p : U64}
@@ -102,32 +166,8 @@ theorem SysL.dfM {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.
     (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (hSA : ScApart H.scs H.scBits OS) (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
     (B : SysL st H Cs OS ia ie s) (d : DM st H Cs p s s') :
-    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
-  have h := hB.blk
-  obtain ⟨Q, R, q⟩ := h.1
-  have hSg := h.2.2.2.2
-  have k : OSKeep st OS s s' :=
-    OSKeep.of_kw7 P.os q hSg.sub hSA (fun _ he => he) (WritesIn.mono d.w fun _ hb => K8.KW.to7 hb)
-  obtain ⟨⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
-  have u := UBm.keepO k
-  have hoff := HW.off (Vc := ∅) (Ub := ∅) P.heap hV hK q
-    (fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v))
-    (fun b hb => absurd hb (Set.notMem_empty b))
-  have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO P.os hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
-      UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (kw8_hw hw) y0 hy0 p b i hc) u, CoverA.keepO hC k⟩,
-      ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
-    FrameOK.keepO hfr k, CoverZ.keepO hcz k, UtRV.keepO hur k⟩
-  refine ⟨⟨sys', LiveNamed.transfer B.ln (fun q k' hq hl _ => ?_) (NamesKept.keepO k), d.vr,
-    B.ly.of_ub d.w.1 d.idle d.isc u, B.cn.keepO k,
-    fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv d.idle d.isc,
-    B.sc.keepO k, CtOff.ks d.w.1 (CapInv.keepO B.ct k), FrOff.ks d.w.1 (CapInv.keepO B.fo k),
-    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb,
-    B.ipc.keep (IbK.of_w q.tcbs d.w fun y hy hk => ib_not_blk h hy (Or.inl hk))⟩, d.sym⟩
-  by_cases e : q = p
-  · subst e
-    obtain ⟨x, hx, hn⟩ := hp k' hq
-    exact Or.inr ⟨x, hx, by rw [k.capA hx]; exact hn⟩
-  · exact Or.inl ⟨hq, d.lv q e hl⟩
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfMD P hB hSA hp B d.toDMD
 
 /-- **A `DF` step keeps every `OS` word** (`SysL.df`'s first step). -/
 theorem DF.osk {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot c : U64}

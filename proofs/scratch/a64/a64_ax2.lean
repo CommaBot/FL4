@@ -330,6 +330,7 @@ import Fl4ProofsA64.P1.MdbIpcRR
 import Fl4ProofsA64.P1.MdbIpcBuf
 import Fl4ProofsA64.P1.MdbIrqC
 import Fl4ProofsA64.P1.MdbEptRL
+import Fl4ProofsA64.P1.MdbSigL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4279,3 +4280,34 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD5
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD5
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM.toDMD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.dbgw_hw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.ofK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.ofNoneE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.footD_es
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.ofNone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LvF.wrE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ntfn_badge.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.reg_badge.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.kick_guest.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.set_active.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.possible_switch_to.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.unblock_sporadic.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.spec_all
+#print axioms Fl4ProofsA64.P1.W7.R.ST.K8.Foot.ofQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.resume.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ValidReplies.donK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.donate.isc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.maybe_donate_sched_context.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sig.tail
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sig.run
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.send_signal.dmd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.names_ntfn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ntfn_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD6
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD6
