@@ -45,7 +45,7 @@ macro "nz_walk" : tactic => `(tactic| (
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {A : Type} {ar : machine.Arch A}
-variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
 
 /-- **One walk step over a pure `liftR` step**: the continuation at its value, same state. -/
 theorem once_lift {R0 W0 R User : U64 → Prop} (hR0 : ∀ q, R0 q → R q ∧ ¬ User q) (hW0 : ∀ q, W0 q → ¬ User q)
@@ -64,7 +64,7 @@ theorem once_lift {R0 W0 R User : U64 → Prop} (hR0 : ∀ q, R0 q → R q ∧ �
 set_option maxHeartbeats 4000000 in
 /-- **A declined run of the VM-fault tree at an alternative reads each racy word once** (module docstring). -/
 theorem vm_once_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s x : S}
-    (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) (G : Agr st (VmRS (st := st) K Locks s) s x)
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (G : Agr st (VmRS (st := st) K Locks s) s x)
     {a : A} {addr code : U64} {r' : Bool × S × A}
     (h' : interp st ar (R.syscall.handle_vm_fault_local addr code) x a = ok r') (hn : r'.1 ≠ true) :
     Once st ar (VmRS (st := st) K Locks s) (· ∈ K.user) ∅ ∅ (R.syscall.handle_vm_fault_local addr code) x a := by
@@ -195,12 +195,12 @@ theorem vm_once_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s x : S}
 /-- **`ReadOnce` of the AArch64 VM-fault local path** (module docstring). -/
 theorem vm_readOnce (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)
     (m0 : U64 → U64) (addr code : U64)
-    (hacc : ∀ s a r, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+    (hacc : ∀ s a r, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
       syscall.handle_vm_fault_local st ar s a addr code = ok r → r.1 = true →
       syscall.handle_vm_fault_local (guard st (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s)) ar s a
         addr code = ok r) :
     ReadOnce st ar (R.syscall.handle_vm_fault_local addr code) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user)
-      (VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks) (VmRS (st := st) K Locks) := by
+      (VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks) (VmRS (st := st) K Locks) := by
   intro s s' a r P Al h
   have G : Agr st (VmRS (st := st) K Locks s) s s' := ⟨Al.cpu, Al.ksb, Al.masks, Al.read⟩
   have hp : ∀ (m : machine.Store S) (y : S), syscall.handle_vm_fault_local m ar y a addr code =

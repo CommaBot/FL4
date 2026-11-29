@@ -187,11 +187,11 @@ section acc
 open Fl4ProofsA64.P2.OwnMap (KLayout GateField TimerField GField)
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {A : Type} {ar : machine.Arch A}
-variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
 
 /-- **The handler an accepted run dequeues is homed here**: its `REPLY_OBJ` and `IN_QUEUES` are in the entry
 state's read set, i.e. `HeadRd (VmRS s)` after the entry's `update_timestamp` (`vm_local_gs_of`'s `hH`). -/
-theorem vm_headRd_acc (hA : P0.ArchTotal ar) {s : S} (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s)
+theorem vm_headRd_acc (hA : P0.ArchTotal ar) {s : S} (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
     {a : A} {addr code : U64} {s' : S} {a' : A}
     (h : syscall.handle_vm_fault_local st ar s a addr code = ok (true, s', a')) :
     ∀ X1 a1, sched.update_timestamp st ar s a = ok (X1, a1) →

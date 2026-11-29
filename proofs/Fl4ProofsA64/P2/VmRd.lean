@@ -28,7 +28,7 @@ open Fl4ProofsA64.P2.OwnMap (KLayout own region InNode InW fld TcbSlot RegionOK 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {A : Type} {ar : machine.Arch A}
-variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
   {s : S}
 
 /-! ## Readable words at the entry state -/
@@ -39,7 +39,7 @@ theorem ut_nodeAt (n o : U64) {X : S} :
 
 
 section rd
-variable (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s)
+variable (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
 include P
 
 theorem VmPre.cT : L.curW s ∈ T := by
@@ -227,7 +227,7 @@ structure VmRd (R : U64 → Prop) (T : Set U64) (X : S) : Prop where
   suf : RdHead (L := L) R X (L.cscW X)
 
 /-- **`VmRd` after the entry's `update_timestamp`**, for the entry state's read set. -/
-theorem vm_rdOf (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) {a a1 : A}
+theorem vm_rdOf (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {a a1 : A}
     {X : S} (eu : sched.update_timestamp st ar s a = ok (X, a1)) :
     VmRd (st := st) (VmRS (st := st) K Locks s) T X := by
   have eu0 := eu

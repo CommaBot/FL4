@@ -28,7 +28,7 @@ open Fl4ProofsA64.P2.OwnMap (KLayout own region fld RegionOK GateField)
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {A : Type} {ar : machine.Arch A}
-variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
 
 theorem rdHead_agr {R R' : U64 → Prop} {X X' : S} {c : U64} (G : Agr st R X X') (hRR : ∀ b, R b → R' b)
     (h : RdHead (L := L) R X c) : RdHead (L := L) R' X' c := by
@@ -85,7 +85,7 @@ theorem VmRd.alt {R R' : U64 → Prop} {X X' : S} (D : VmRd (st := st) R T X) (G
 /-- **`VmRd` at an alternative's post-`update_timestamp` state**, for the entry state's read set (`vm_rdOf` at the
 entry, moved by `agr_ut`). -/
 theorem vm_rdAlt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s s' : S}
-    (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) (G : Agr st (VmRS (st := st) K Locks s) s s')
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (G : Agr st (VmRS (st := st) K Locks s) s s')
     {a a1 : A} {X1 : S} (eu : sched.update_timestamp st ar s' a = ok (X1, a1)) :
     VmRd (st := st) (VmRS (st := st) K Locks s) T X1 := by
   have hRa : ∀ b, VmRS (st := st) K Locks s b → Aligned b := fun _ hb => hb.1
@@ -102,11 +102,11 @@ theorem vm_rdAlt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s s' : S}
 /-- **`PathSide.read_aligned`** for the VM-fault local path. -/
 theorem vm_read_aligned (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)
     (m0 : U64 → U64) (addr code : U64)
-    (hacc : ∀ s a r, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+    (hacc : ∀ s a r, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
       syscall.handle_vm_fault_local st ar s a addr code = ok r → r.1 = true →
       syscall.handle_vm_fault_local (guard st (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s)) ar s a
         addr code = ok r) :
-    ∀ s s' a r, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+    ∀ s s' a r, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
       Alt st (VmRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s' →
       syscall.handle_vm_fault_local st ar s' a addr code = ok r →
       syscall.handle_vm_fault_local (guard st (fun b => Aligned b) (fun _ => True)) ar s' a addr code = ok r := by
@@ -136,17 +136,17 @@ theorem vm_read_aligned (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : Regi
 /-- **`PathSide` for the AArch64 VM-fault local path.** -/
 theorem vm_pathSide (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)
     (hLay : VmLayA K) (m0 : U64 → U64) (addr code : U64)
-    (hacc : ∀ s a r, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+    (hacc : ∀ s a r, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
       syscall.handle_vm_fault_local st ar s a addr code = ok r → r.1 = true →
       syscall.handle_vm_fault_local (guard st (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s)) ar s a
         addr code = ok r)
-    (huf : ∀ s b v, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s → b ∈ K.user → Aligned b →
-      VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+    (huf : ∀ s b v, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s → b ∈ K.user → Aligned b →
+      VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
         VmRS (st := st) K Locks (L.wr s b v) = VmRS (st := st) K Locks s ∧
         VmWS (st := st) K Locks (L.wr s b v) = VmWS (st := st) K Locks s ∧
         VmDS (st := st) (L.wr s b v) = VmDS (st := st) s) :
     PathSide st (fun m s a => syscall.handle_vm_fault_local m ar s a addr code)
-      (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) Locks (VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks)
+      (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) Locks (VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks)
       (VmRS (st := st) K Locks) (VmWS (st := st) K Locks) (VmDS (st := st)) :=
   ⟨vm_read_aligned hmk hA hK hU m0 addr code hacc, vm_rs_aligned, vm_ko_aligned hK hLay m0, huf⟩
 

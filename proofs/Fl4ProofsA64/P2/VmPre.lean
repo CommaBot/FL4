@@ -20,18 +20,30 @@ AArch64's own statement of the sets and the entry facts of `E2E.LocalPath` for
   and its refill head lies in its region: `ScRd`), `tmc` (the earliest timer's thread), `rhR` (the release
   head and its SC) and `hEp` (the handler endpoint is a `K.heap` endpoint, its receive-queue head in `T`);
   `VmLayA` gained the slot and kernel-global layout facts (`slotw`, `slotf`, `tslot`, `ks`, `ksf`).
-  Later parts add the facts the accepted path reads (as fields of this structure).
+  For the accepted path (gen 7, the Architect's ruling of 2026-11-29 18:03Z, x86_64 `VmFPre`'s fields, tags
+  and docstrings): `hyp` (P1's fast-path facts after the prefix, `VmFootHyps`, with AArch64's `AsidOff`
+  over its 128-entry ASID table), `lk` (the locks of the endpoint and the reply object), `hRp` (reply objects
+  typed in the layout) and `hyt` (the dequeued handler's `YIELD_TO` is 0); `VmPre` gained x86_64's user-word
+  set parameter `U` (after `Ω`, as `VmFPre`).
 
 Proved here (Part A, steps 1–2 and the set-only part of `PathSide`): `vm_read_own`, `vm_write_own`,
 `vm_aligned`, `vm_rs_aligned`, `vm_ko_aligned`, `vm_total`.
 
 Premises: `VmLayA` [J], `VmGlue` [P], `ScRd` / `cscR` / `tmc` / `rhR` / `hEp` [J] (fields of `VmPre`),
-`RegionOK` [J].
+`RegionOK` [J]; and, as x86_64 `VmFPre`'s (`Fl4Proofs/P2/AccessVmAcc.lean`):
+* `hyp` [J]: P1's fast-path facts after the prefix (`VmFootHyps`; P3 `JAtZ.vmFaultOK`);
+* `lk` [P]: fl4-sync's `local_vm_fault` holds the locks of the endpoint and the reply object the
+  fast path finds (it locks them before calling the body, and the body reads the same words;
+  AArch64: `crates/fl4-sync/src/lib.rs` 404-415, `held_objects = [(ptr, 16), (r, 32)]`);
+* `hRp` [J]: the layout's heap types P1's reply objects (`K.heap = H` at P3's `layoutJ`).
+* `hyt` [J]: the dequeued handler's `YIELD_TO` is 0 (fl4-core argument in its docstring; to be
+  discharged by a P1 invariant "`YIELD_TO ≠ 0` ⇒ Running/Restart").
 -/
 import Fl4ProofsA64.P2.E2E
 import Fl4ProofsA64.P2.ProgVmF
 import Fl4ProofsA64.P1.LocalVcpuKeep
 import Fl4ProofsA64.P2.AgreeRun
+import Fl4ProofsA64.P1.VmRootRd
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
@@ -90,9 +102,31 @@ def VmGlue (Locks : S → U64 → Prop) (s : S) : Prop :=
     obj.Tcb.slot (L.curW s1) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
     obj.Slot.cap st sl s1 = ok (capability.Cap.Endpoint ptr badge x y g gr) → Locks s ptr
 
+/-- **The ASID words `set_vm_root` may read are kernel words of `Ω` outside `Sg`** (x86_64 `P1/FastFinInv.lean`'s
+`AsidOff`, over AArch64's ASID table: 128 entries at `ks + 772352`, `atAF`; pool words `peAF p lo`, `lo < 512`). -/
+def AsidOff (Ω Sg : Set U64) (s : S) : Prop :=
+  ∀ hi : U64, hi.val < 128 → atAF (L.ksb s) hi ∈ Ω ∧ atAF (L.ksb s) hi ∉ Sg ∧
+    (L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 → ∀ lo : U64, lo.val < 512 →
+      peAF (L.mem s (atAF (L.ksb s) hi)) lo ∈ Ω ∧ peAF (L.mem s (atAF (L.ksb s) hi)) lo ∉ Sg)
+
+variable (st) in
+/-- The facts the VM-fault fast path's P1 analysis takes at the state where
+it is entered (after the entry's `update_timestamp`): `vmFault_of`'s
+hypotheses (P3 `JAtZ.vmFaultOK` supplies them: `bxiU`, `curNb`, `fhTyped`,
+`bufU_out`, `bufOK`, `asidOffU`). (x86_64 `Fl4Proofs/P2/FootVm.lean`'s `VmFootHyps`, same fields; AArch64's
+`AsidOff`.) -/
+structure VmFootHyps (T Cs Ω U Sg Rp Scs Nt Ac : Set U64) (H : Heap) (Z : U64 → Nat) (s : S) : Prop where
+  bxi : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s
+  nb : ¬ Blocked (L.mem s (stA (L.curW s)))
+  cap : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_FAULT_HANDLER ⦃ sl =>
+      obj.Slot.cap st sl s ⦃ c => CapTyped H Rp Nt c ⦄ ⦄
+  user : ∀ b ∈ U, OutsideObjs st T Cs s b ∧ b ∉ Ω
+  buf : ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄
+  asid : AsidOff (L := L) Ω Sg s
+
 variable (st) in
 /-- **The VM-fault path's entry facts** (module docstring). -/
-structure VmPre (K : KLayout) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat)
+structure VmPre (K : KLayout) (T Cs Ω U : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat)
     (Ac : Set U64) (Locks : S → U64 → Prop) (s : S) : Prop where
   bxi : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s
   lay : VmLayA K
@@ -117,35 +151,54 @@ structure VmPre (K : KLayout) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set
     obj.Slot.cap st sl s = ok (capability.Cap.Endpoint ptr badge x y g gr) →
     K.heap ptr = some .ep ∧ ptr.val % 16 = 0 ∧ ptr.val + 16 ≤ 2 ^ 64 ∧
       (L.epState s ptr = obj.EP_RECV → L.mem s (epHeadA ptr) ∈ T)
+  /-- (gen 7, x86_64 `VmFPre.hyp` [J]) P1's fast-path facts after the prefix (`VmFootHyps`). -/
+  hyp : ∀ a s1 a1, sched.update_timestamp st ar s a = ok (s1, a1) →
+    VmFootHyps st T Cs Ω U Sg Rp Scs Nt Ac H Z s1
+  /-- (x86_64 `VmFPre.lk` [P]) fl4-sync's `local_vm_fault` holds the locks of the endpoint and the reply object
+  the fast path finds. -/
+  lk : ∀ a s1 a1 ptr badge dest r, sched.update_timestamp st ar s a = ok (s1, a1) →
+    FaultChecks st s1 (L.curW s1) ptr badge dest r → Locks s ptr ∧ Locks s r
+  /-- (x86_64 `VmFPre.hRp` [J]) the layout's heap types P1's reply objects. -/
+  hRp : ∀ r ∈ Rp, K.heap r = some .reply
+  /-- **`hyt`** [J]: the handler the fast path dequeues (blocked on receive) has `YIELD_TO = 0`,
+  so `activate_thread` does not enter `complete_yield_to`. Argument (fl4-core): the only writer of a
+  nonzero `YIELD_TO` is `schedcontext::yield_switches` (schedcontext.rs ~178), run on the caller
+  `ct` during its own YieldTo syscall; it leaves `ct` in `TS_RUNNING` and enqueued. A thread enters
+  Recv only by executing a receive itself, and before it returns to user it passes
+  `sched::activate_thread` (sched.rs ~689), which calls `complete_yield_to` → `cancel_yield_to` and
+  zeroes `YIELD_TO`; `suspend` also cancels it. So a thread blocked on an endpoint has
+  `YIELD_TO = 0`. Discharge (follow-up): a P1 invariant "`YIELD_TO ≠ 0` ⇒ state Running/Restart". -/
+  hyt : ∀ a s1 a1 ptr badge dest r, sched.update_timestamp st ar s a = ok (s1, a1) →
+    FaultChecks st s1 (L.curW s1) ptr badge dest r → L.mem s (yieldA dest) = 0#u64
 
 variable {ar}
-variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
 
-theorem VmPre.np {s : S} (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) :
+theorem VmPre.np {s : S} (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) :
     NodePlaced st T s (L.cpu s) := by
   obtain ⟨⟨Q, R, hSQ⟩, -⟩ := P.bxi
   exact hSQ.nodes _ hSQ.cur
 
 /-- A word of this core's node lies in its node region. -/
-theorem VmPre.inNode {s : S} (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) (o : U64)
+theorem VmPre.inNode {s : S} (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (o : U64)
     (ho : o.val < 4288) : InNode K (L.cpu s) (L.nodeAt s (L.cpu s) o) := by
   have hv := nodeAt_val P.np ho
   refine ⟨P.nc, ?_, ?_⟩ <;> rw [hv, P.kb] <;> unfold LawfulStore.nodeBase <;> omega
 
 /-- This core's node words are its own. -/
-theorem VmPre.own_node {s : S} (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) (o : U64)
+theorem VmPre.own_node {s : S} (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (o : U64)
     (ho : o.val < 4288) (m : U64 → U64) : own K m (L.nodeAt s (L.cpu s) o) = .core (L.cpu s) := by
   simp only [own, P.lay.node _ _ (P.inNode o ho)]
 
 /-! ## Step 2: `read_own`, `write_own`, `aligned` -/
 
 /-- `PathObl.read_own` for `VmRS`. -/
-theorem vm_read_own : ∀ s x, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s → VmRS (st := st) K Locks s x →
+theorem vm_read_own : ∀ s x, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s → VmRS (st := st) K Locks s x →
     x ∉ K.user → RPerm (own K) (L.cpu s) (Locks s) (L.mem s) x :=
   fun _ _ _ h _ => h.2.2
 
 /-- `PathObl.write_own` for `VmWS` / `VmDS`: the node words are this core's. -/
-theorem vm_write_own : ∀ s x, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+theorem vm_write_own : ∀ s x, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
     (VmWS (st := st) K Locks s x ∨ VmDS (st := st) s x) → x ∉ K.user →
     WPerm (own K) (L.cpu s) (Locks s) (L.mem s) x := by
   rintro s x P (h | h | h) -
@@ -154,7 +207,7 @@ theorem vm_write_own : ∀ s x, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks 
   · subst h; unfold WPerm; rw [P.own_node _ (by simp [layout.node.CONSUMED])]; rfl
 
 /-- `PathObl.aligned` for `VmWS` / `VmDS`. -/
-theorem vm_aligned : ∀ s x, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+theorem vm_aligned : ∀ s x, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
     (VmWS (st := st) K Locks s x ∨ VmDS (st := st) s x) → Aligned x := by
   rintro s x P (h | h | h)
   · exact h.1
@@ -164,7 +217,7 @@ theorem vm_aligned : ∀ s x, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s 
 /-! ## The set-only parts of `PathSide`, and totality -/
 
 /-- `PathSide.rs_aligned` for `VmRS`. -/
-theorem vm_rs_aligned : ∀ s x, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+theorem vm_rs_aligned : ∀ s x, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
     VmRS (st := st) K Locks s x → Aligned x :=
   fun _ _ _ h => h.1
 

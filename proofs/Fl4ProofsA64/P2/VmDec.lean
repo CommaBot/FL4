@@ -50,7 +50,7 @@ theorem tr_ite {β : Type _} {c : Prop} [Decidable c] {x z x' z' : Result β} {y
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {A : Type} {ar : machine.Arch A}
-variable {K : KLayout} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
+variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
 
 theorem ep_head_ok (X : S) (p : U64) : obj.Ep.head st p X = ok (L.mem X (epHeadA p)) := by
   unfold obj.Ep.head epHeadA; simp only [lift, bind_ok, L.read_eq]
@@ -433,7 +433,7 @@ theorem vm_checks_back (hmk : E2E.MasksWr st) {R : U64 → Prop} (hRa : ∀ b, R
 
 /-- **A run that declines at the entry state declines at every state equal to it on `VmRS`.** -/
 theorem vm_alt_not_acc (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) {s : S}
-    (P : VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s) {s' : S} {a : A} {addr code : U64}
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {s' : S} {a : A} {addr code : U64}
     {r r' : Bool × S × A} (G : Agr st (VmRS (st := st) K Locks s) s s')
     (h : syscall.handle_vm_fault_local st ar s a addr code = ok r) (hr : r.1 ≠ true)
     (h' : syscall.handle_vm_fault_local st ar s' a addr code = ok r') : r'.1 ≠ true := by
@@ -552,7 +552,7 @@ theorem stepOK_node (hK : RegionOK K) (hU : E2E.UserOK K) (hL : VmLayA K) {c c' 
 /-- **`PathObl.dec_alt` for the AArch64 VM-fault local path.** -/
 theorem vm_dec_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K)
     (m0 : U64 → U64) (addr code : U64) :
-    ∀ s a r, VmPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s →
+    ∀ s a r, VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s →
       syscall.handle_vm_fault_local st ar s a addr code = ok r → ¬ (r.1 = true) →
       ∀ s' r', Alt st (VmRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s' →
         syscall.handle_vm_fault_local st ar s' a addr code = ok r' →
