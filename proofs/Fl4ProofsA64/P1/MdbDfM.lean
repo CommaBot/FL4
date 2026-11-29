@@ -120,7 +120,8 @@ theorem SysL.dfM {Ac : Set U64} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.
   refine ⟨⟨sys', LiveNamed.transfer B.ln (fun q k' hq hl _ => ?_) (NamesKept.keepO k), d.vr,
     B.ly.of_ub d.w.1 d.idle d.isc u, B.cn.keepO k,
     fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv d.idle d.isc,
-    B.sc.keepO k, CtOff.ks d.w.1 (CapInv.keepO B.ct k), FrOff.ks d.w.1 (CapInv.keepO B.fo k)⟩, d.sym⟩
+    B.sc.keepO k, CtOff.ks d.w.1 (CapInv.keepO B.ct k), FrOff.ks d.w.1 (CapInv.keepO B.fo k),
+    fun x hx hb => by rw [k.capA hx]; exact B.ep x hx hb⟩, d.sym⟩
   by_cases e : q = p
   · subst e
     obtain ⟨x, hx, hn⟩ := hp k' hq

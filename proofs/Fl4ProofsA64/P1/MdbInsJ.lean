@@ -132,13 +132,13 @@ theorem cdt.insert_with_cap.delR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K 
     (hy : y ∈ OSN OS (L.ksb s0)) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y) (hsc : capA st s x = sc)
     (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs) (hcd : ∃ z ∈ OS, CovZ (capA st s z) y)
     (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc)
-    (hty : CapTy H.tcbs H.omega H.frame H H.replies H.ntfns OS nc) :
+    (hty : CapTy H.tcbs H.omega H.frame H H.replies H.ntfns OS nc) (hyE : y ∉ EptS H.tcbs) :
     cdt.insert_with_cap st s nc sc x y ⦃ s' => DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s' ⦄ := by
   obtain ⟨Ac1, hb⟩ := R.jv.1.parts
   have q := hb.1.choose_spec.choose_spec
   refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.jv I.del.os I.del.vc R.jv hx hy.1 hyc C.ut hw hty
     (Or.inr hyB)) (cdt.insert_with_cap.sysLV I.del.heap I.del.os hb R.sys R.sym R.vc hx hy.1 hxy hyc hsc hy0 hyB
-    hcd hw hnc C)) ?_
+    hcd hw hnc C hyE)) ?_
   rintro s' ⟨⟨j, w, k⟩, b, y', v⟩
   exact ⟨j, I.tyk s s' R.ty (vsk_cw q I.del.vr w), b, y', v,
     IrqN.ck I.del.irq R.irq hy.2 fun z hz hne => k.cap hz hne⟩
@@ -148,7 +148,7 @@ set_option maxHeartbeats 4000000 in
 theorem tcb.install_tcb_cap.delR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) {a : A} {target slot index src : U64} {nc : capability.Cap}
     (ht : target ∈ H.tcbs) (hi : index.val < 7) (hi2 : index.val ≠ 2) (hslot : slot ∈ OS)
-    (hsrc : src ≠ 0#u64 → src ∈ OS) (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) :
+    (hsrc : src ≠ 0#u64 → src ∈ OS) (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) (hi5 : index.val ≠ 5) :
     tcb.install_tcb_cap st ar s a target slot index nc src ⦃ r =>
       DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ⦄ := by
   have hx := R.slot I ht hi
@@ -189,7 +189,8 @@ theorem tcb.install_tcb_cap.delR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K 
   rw [capA_eq, bind_ok]
   refine WP.spec_bind (cdt.insert_with_cap.delR I R1 hsO hx hxy (I.del.dcan _ hx) rfl hy0
     (tcb_slot_notBufS I.del.heap ht hi hi2)
-    ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty) fun s2 h2 => ?_
+    ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty
+    (tcb_slot_notEptS I.del.heap ht hi hi5)) fun s2 h2 => ?_
   exact (WP.spec_ok _).2 h2
 
 end ST

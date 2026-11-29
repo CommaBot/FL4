@@ -62,6 +62,7 @@ import Fl4ProofsA64.P1.MdbIdP
 import Fl4ProofsA64.P1.MdbScP
 import Fl4ProofsA64.P1.MdbCtOff
 import Fl4ProofsA64.P1.MdbFrOff
+import Fl4ProofsA64.P1.MdbEptS
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -700,6 +701,8 @@ structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : S
   ct : CtOff st (L.ksb s) OS s
   /-- (gen 108) Every non-device frame cap's object is off the `OS` slots, the state block and the nodes (MdbFrOff). -/
   fo : FrOff st Cs OS (L.ksb s) s
+  /-- (gen 111) Every TCB's `SLOT_EPT` (slot 5) holds `Null` or an `Ept` cap (MdbEptS). -/
+  ep : EptSlot st H OS s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
@@ -727,9 +730,10 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
         B.ci a hl cap hc P.ext)))
     (WP.spec_and (cnode.decode.cnode_ciA (fun ha hf h => ScCapP.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 B.sc a hl
       cap hc P.ext) (WP.spec_and (cnode.decode.cnode_ct P.os P.win q P.ty B.sys.stz.1.1 B.ct a hl cap hc P.ext)
-        (cnode.decode.cnode_fo P.os P.win q P.ty B.sys.stz.1.1 B.fo a hl cap hc P.ext)))) ?_
-  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8, h9⟩
-  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8, h9⟩
+        (WP.spec_and (cnode.decode.cnode_fo P.os P.win q P.ty B.sys.stz.1.1 B.fo a hl cap hc P.ext)
+          (cnode.decode.cnode_ept P.heap P.os P.win q P.ty B.sys.stz.1.1 B.cn B.ep a hl cap hc hh P.ext))))) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8, h9, h10⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8, h9, h10⟩
 
 end cn2
 

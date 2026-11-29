@@ -197,11 +197,14 @@ theorem tcb.decode_set_space.sysL {s s1 : S} {a1 : A} {t len buf : U64} {call : 
   simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
   simp
   refine delR_bind (tcb.install_tcb_cap.delR I R2 ht (by simp [layout.tcb.SLOT_FAULT_HANDLER])
-    (by simp [layout.tcb.SLOT_FAULT_HANDLER]) P.src (fun _ => hO0) hfh) fun s3 a3 R3 => ?_
+    (by simp [layout.tcb.SLOT_FAULT_HANDLER]) P.src (fun _ => hO0) hfh (by simp [layout.tcb.SLOT_FAULT_HANDLER]))
+    fun s3 a3 R3 => ?_
   refine delR_bind (tcb.install_tcb_cap.delR I R3 ht (by simp [layout.tcb.SLOT_CTABLE])
-    (by simp [layout.tcb.SLOT_CTABLE]) P.src (fun _ => hO1) fun _ => hcc) fun s4 a4 R4 => ?_
+    (by simp [layout.tcb.SLOT_CTABLE]) P.src (fun _ => hO1) (fun _ => hcc) (by simp [layout.tcb.SLOT_CTABLE]))
+    fun s4 a4 R4 => ?_
   exact delR_bind (tcb.install_tcb_cap.delR I R4 ht (by simp [layout.tcb.SLOT_VTABLE])
-    (by simp [layout.tcb.SLOT_VTABLE]) P.src (fun _ => hO2) fun _ => hvc) fun s5 a5 R5 => (WP.spec_ok _).2 R5
+    (by simp [layout.tcb.SLOT_VTABLE]) P.src (fun _ => hO2) (fun _ => hvc) (by simp [layout.tcb.SLOT_VTABLE]))
+    fun s5 a5 R5 => (WP.spec_ok _).2 R5
 
 local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,

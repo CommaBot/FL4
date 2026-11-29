@@ -168,7 +168,8 @@ theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
     {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
     (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs)
-    (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc) :
+    (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc)
+    (hyE : y ∉ EptS H.tcbs) :
     cdt.insert_with_cap st s nc sc x y ⦃ s' =>
       SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ := by
   obtain ⟨Q, Rq, q⟩ := hb.1
@@ -206,13 +207,15 @@ theorem cdt.insert_with_cap.sysLV (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.ciA hO fun ha hf h => CtOffP.al ha hf h) B.ct)
       (IS (cdt.insert_with_cap.ciA hO fun ha hf h => FrOffP.al ha hf h) B.fo))
     (WP.spec_and (IS (cdt.insert_with_cap.ciA hO fun ha hf h => VcCapP.al ha hf h) V)
-      (cdt.insert_with_cap.lrF hO (LR.self s) hx hy hxy hyc hsc hsc0 hw nn))))))) ?_
-  rintro s' ⟨⟨⟨m1, t2⟩, v3, c4, z5, u6⟩, ⟨f7, cz8, ur9⟩, ⟨n10, b11⟩, ⟨i12, sc13⟩, ⟨ct14, fo15⟩, vc16, w17⟩
+      (WP.spec_and (cdt.insert_with_cap.lrF hO (LR.self s) hx hy hxy hyc hsc hsc0 hw nn)
+        (cdt.insert_with_cap.eptS hO s nc sc x y hyE ⟨G, hM, hRO, hK, hN, hC⟩ B.ep hx hy hxy hyc hsc hsc0 hw C.ub
+          C.al C.nz hfib C.fe hy0)))))))) ?_
+  rintro s' ⟨⟨⟨m1, t2⟩, v3, c4, z5, u6⟩, ⟨f7, cz8, ur9⟩, ⟨n10, b11⟩, ⟨i12, sc13⟩, ⟨ct14, fo15⟩, vc16, w17, e18⟩
   have g : LiveAg st H Cs s s' := LiveAg.ofCwN hb.blk w17.1 fun _ _ hb' => Or.inl hb'
   obtain ⟨y', vr', ly'⟩ := SVL.cw hb.blk ⟨Y, B.vr, B.ly⟩ w17.1 (fun _ _ hb' => Or.inl hb') u6.1
   exact ⟨⟨⟨⟨⟨MdbST.of hO.nz ⟨_, m1⟩ t2.1, t2.2, v3.1, v3.2, c4⟩, z5, hks.of_ub u6.2 u6.1⟩, f7, cz8, ur9⟩,
     B.ln.ag g n10.1, vr', ly', b11.cn, b11.bh, i12.idleMv g.idle (g.idleSc q.idleT), sc13,
-    CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15⟩, y', vc16⟩
+    CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18⟩, y', vc16⟩
 
 /-! ## The deletion's slot -/
 
@@ -253,7 +256,7 @@ arms). -/
 theorem tcb.install_tcb_cap.sysL {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) {a : A} {target slot index src : U64} {nc : capability.Cap}
     (ht : target ∈ H.tcbs) (hi : index.val < 7) (hi2 : index.val ≠ 2) (hslot : slot ∈ OS)
-    (hsrc : src ≠ 0#u64 → src ∈ OS) (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) :
+    (hsrc : src ≠ 0#u64 → src ∈ OS) (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) (hi5 : index.val ≠ 5) :
     tcb.install_tcb_cap st ar s a target slot index nc src ⦃ r =>
       SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧ VcCap st Vc OS r.2.1 ⦄ := by
   have hx := R.slot I ht hi
@@ -293,7 +296,8 @@ theorem tcb.install_tcb_cap.sysL {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K 
   rw [capA_eq, bind_ok]
   refine WP.spec_bind (cdt.insert_with_cap.sysLV I.del.heap I.del.os hb1 R1.sys R1.sym R1.vc (hsrc hs0) hx.1 hxy
     (I.del.dcan _ hx) rfl hy0 (tcb_slot_notBufS I.del.heap ht hi hi2)
-    ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C) fun s2 h2 => ?_
+    ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C
+    (tcb_slot_notEptS I.del.heap ht hi hi5)) fun s2 h2 => ?_
   exact (WP.spec_ok _).2 h2
 
 end ST

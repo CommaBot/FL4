@@ -547,6 +547,22 @@ theorem DelS.fieldF {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinK
   LoopME.ciM (FrOffP.null Cs OS (L.ksb s0)) (FrOffP.zombie Cs OS (L.ksb s0)) E.arch E.os E.sca E.vc E.dom E.dcan
     E.vr hK hTy E.wu E.irq E.irqSt (E.fieldS hK hTy hKL s I Is) fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.mdbS
 
+/-- (gen 111) **The deletion tops' field with MdbEptS's `EptSlot`**: `DelS.fieldF` with `LoopME.eptM`. -/
+theorem DelS.fieldE {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (s : S) (I Is : U64) :
+    LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0))
+      (fun s x p t n => (((((ZrA st OS s x p t ∧ ZrT st s x p t) ∧ ZrC st OS s x p t n) ∧ EmL st H Cs OS s x) ∧
+        ZrB H x p) ∧ ZrO (L.ksb s0) p n) ∧ ZrE H x)
+      (fun s x => EmC st OS s x ∧ EmL st H Cs OS s x)
+      (fun s' => (((((((((((((MdbST st OS s' ∧ UtRev st OS s') ∧ UBm st OS s s') ∧
+        NHK st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub s s') ∧ FrameOK st H OS s') ∧ UtRV st H OS s') ∧
+        ZombiesFinal st OS s') ∧ CoverZ st OS s') ∧ SVL st H Cs OS ia ie s') ∧ LiveNamed st H Cs OS ia ie s') ∧
+        BufInv st H OS s') ∧ CapInv st (IdSc H.scs I Is) OS s') ∧ CtOff st (L.ksb s0) OS s') ∧
+        FrOff st Cs OS (L.ksb s0) s') ∧ EptSlot st H OS s') :=
+  LoopME.eptM E.arch E.os E.sca E.vc E.heap E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt (E.fieldF hK hTy hKL s I Is)
+    (fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.1.mdbS) fun _ m => m.1.1.1.2
+
 set_option maxHeartbeats 1000000 in
 /-- **gen 41's exposed deletion keeps `SysL ∧ SymL`** (`cdt.delete.zqIGTMEQ`, field `DelS.fieldL`); (gen 93) the post
 also gives the next deletion's case facts: the domain class `DomQ`, the idle word and idle `SC` field, `IrqN`, and
@@ -563,12 +579,12 @@ theorem cdt.delete.zqIGTsysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
         SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧ DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
         L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt h hx
-      hxI hD hX hI hIs hN hY (E.fieldF hK hTy hKL s I Is)
-      ⟨⟨⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt hI hIs).idSc B.sc⟩,
-        CtOff.ks h.ksb.symm B.ct⟩, FrOff.ks h.ksb.symm B.fo⟩)
-    fun _ ⟨j, y, ⟨⟨⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, ct⟩, fo⟩, d, i, is, q⟩ =>
+      hxI hD hX hI hIs hN hY (E.fieldE hK hTy hKL s I Is)
+      ⟨⟨⟨⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt hI hIs).idSc B.sc⟩,
+        CtOff.ks h.ksb.symm B.ct⟩, FrOff.ks h.ksb.symm B.fo⟩, B.ep⟩)
+    fun _ ⟨j, y, ⟨⟨⟨⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, ct⟩, fo⟩, ep⟩, d, i, is, q⟩ =>
       ⟨j, y, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idP.idle i is, ci.scP, CtOff.ks j.ksb ct,
-        FrOff.ks j.ksb fo⟩,
+        FrOff.ks j.ksb fo, ep⟩,
         v.sym, d, i, is, q⟩
 
 set_option maxHeartbeats 1000000 in
@@ -586,12 +602,12 @@ theorem cdt.delete_deferred.zqGsysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
         L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ∧
         (r.1 = .Ok () → EndE st y r.2.1) ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGME (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
-      E.irqSt h hy hD hI hIs hN hY (E.fieldF hK hTy hKL s I Is)
-      ⟨⟨⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt hI hIs).idSc B.sc⟩,
-        CtOff.ks h.ksb.symm B.ct⟩, FrOff.ks h.ksb.symm B.fo⟩)
-    fun _ ⟨j, d, o, i, is, yy, ⟨⟨⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, ct⟩, fo⟩, e⟩ =>
+      E.irqSt h hy hD hI hIs hN hY (E.fieldE hK hTy hKL s I Is)
+      ⟨⟨⟨⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt hI hIs).idSc B.sc⟩,
+        CtOff.ks h.ksb.symm B.ct⟩, FrOff.ks h.ksb.symm B.fo⟩, B.ep⟩)
+    fun _ ⟨j, d, o, i, is, yy, ⟨⟨⟨⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, ct⟩, fo⟩, ep⟩, e⟩ =>
       ⟨j, d, o, i, is, yy, ⟨B.sys.fin E.heap h j E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idP.idle i is, ci.scP,
-        CtOff.ks j.ksb ct, FrOff.ks j.ksb fo⟩, v.sym, e,
+        CtOff.ks j.ksb ct, FrOff.ks j.ksb fo, ep⟩, v.sym, e,
         hN.okd E.irq o,
         IrqK.okd E.irq o⟩
 

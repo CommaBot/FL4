@@ -61,7 +61,8 @@ theorem tcb.decode_set_high_vspace.sysL {s s1 : S} {a1 : A} {t len buf : U64} {c
         tcb.install_tcb_cap st ar s2 a1 t slot layout.tcb.SLOT_HIGH_VSPACE nc x) ⦃ r =>
           SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ := fun nc x _ hx hnc =>
     WP.spec_bind (tcb.restart_caller.delR I D P B Y h1 d1 ds1 vk1) fun s2 ⟨_, R2⟩ =>
-      WP.spec_mono (tcb.install_tcb_cap.sysL I R2 ht hi hi2 P.src (fun _ => hx) hnc) fun _ h => ⟨h.1, h.2.1⟩
+      WP.spec_mono (tcb.install_tcb_cap.sysL I R2 ht hi hi2 P.src (fun _ => hx) hnc
+        (by simp [layout.tcb.SLOT_HIGH_VSPACE])) fun _ h => ⟨h.1, h.2.1⟩
   unfold tcb.decode_set_high_vspace
   refine WP.spec_bind (tcb.extra.mem0 _) ?_
   rintro o ho
