@@ -1,8 +1,8 @@
 /-
 P1 (aarch64, gen 110): **the deletion inputs at a decode** (Architect ruling of 2026-11-29 08:54Z, item 1): the record
 `DelIn` of what the `SysL`-level deletion tops (MdbLiveW's `cdt.delete.zqIGTsysL`, MdbDomQ's `cdt.revoke.sysLT`) take,
-stated at the decode's state, and the decode top `syscall.decode_invocation.armLD` beside MdbRegRL's `armL`
-(`armL` byte-identical).
+stated at the decode's state, taken by the decode top `syscall.decode_invocation.armLD` (MdbTcbCapL) beside
+MdbRegRL's `armL` (`armL` byte-identical).
 
 * **`DelIn st ar H Cs OS Vc Ub Pt K Ty s`** (record, at the decode's state `s`): the deletion-domain record `DelS`
   over `OSN OS (ksb s)` (MdbDomQ; the `OS` slots off the IRQ node), the finaliser class facts `FinKT` / `TyK` /
@@ -18,8 +18,8 @@ stated at the decode's state, and the decode top `syscall.decode_invocation.armL
   kept — the stall writes node words only, off `Ω`) and **`tcb.restart_caller.delR`** (the restart: MdbDfM's `RsR`,
   QueueDecTcbRv's `Stalled.restart0R` for `Cur0R`, `DS.sts`, **`vsk_sts`**; so `JV s s2` with `SlotTy` from `RsR`,
   `VcTy` by `VcTy.keepZ`, `Ty` by `TyK`, `IrqN` / `VcCap` along `OSKeep`).
-* **`DecArmLD`** (`DecArmL` and the arms of this gen) and the top **`syscall.decode_invocation.armLD`** (`armL` for
-  the `DecArmL` arms; `DelIn` for the cap-slot arms). `armL` / `armLD` are to be unified at the entry layer (Rule 3).
+* (`DecArmLD` / `syscall.decode_invocation.armLD`, the decode top over `DelIn`, are in MdbTcbCapL, downstream of
+  the arms.)
 
 Named premises: none. **Owed at the entry layer (every field of `DelIn`, ruling item 1):** `del` (state-free given the
 state block: `HeapOK`, `OSOK`, `ScApart`, `VcOK`, `VrOK`, `WuApart`, `IrqOK`, `IrqStApart`, canonical `OSN`), `fin` /
@@ -163,29 +163,6 @@ theorem tcb.restart_caller.delR {s s1 : S} {cap : capability.Cap} {extra : Aenea
   have vk : VsKeep st (L.ksb s) Pt s s2 := vk1.trans (vsk_sts I.del.vr q1 hct w2)
   exact ⟨R, ⟨⟨c2, R.pl.ty⟩, I.vty.keepZ ds.2⟩, I.tyk s s2 I.ty vk, R.sys, R.sym, I.vcc.keepO ds.1,
     IrqN.oka I.del.irq I.irq (OKA.of_osk ds.1)⟩
-
-/-! ## The decode top -/
-
-/-- **The `decode_invocation` arms of `armLD`** (module docstring): `DecArmL`; the cap-slot arms are added with
-their proofs (gen 110, ruling item 3). -/
-def DecArmLD (cap : capability.Cap) (lbl : U64) : Prop := DecArmL cap lbl
-
-/-- **`decode_invocation` keeps `SysL ∧ SymL` on every `DecArmLD` arm** (module docstring): MdbRegRL's `armL` on the
-`DecArmL` arms, over the decode's deletion inputs `DelIn`. -/
-theorem syscall.decode_invocation.armLD (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s)
-    (hSA : ScApart H.scs H.scBits OS) (_I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (a : A) {lbl : U64} (hc : DecArmLD cap lbl)
-    (hrv : ∀ t, cap = .Thread t → (lbl = fl4_abi.label.TCBSuspend ∨ lbl = fl4_abi.label.TCBReadRegisters) →
-      L.mem s (runVcpuA t) = 0#u64)
-    (hIB : ∀ t, cap = .Thread t → lbl = fl4_abi.label.TCBReadRegisters → IpcBufC st H OS s)
-    (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ :=
-  syscall.decode_invocation.armL hA D P B Y hcap hfm hSA a hc hrv hIB len blk call don fp buf
 
 end ST
 end R

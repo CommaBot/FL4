@@ -329,3 +329,5 @@ import Fl4ProofsA64.P1.MdbDfM
 import Fl4ProofsA64.P1.MdbDomQ
 import Fl4ProofsA64.P1.MdbRegRL
 import Fl4ProofsA64.P1.MdbDelIn
+import Fl4ProofsA64.P1.MdbInsL
+import Fl4ProofsA64.P1.MdbTcbCapL
