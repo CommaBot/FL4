@@ -1051,8 +1051,10 @@ theorem tcb.decode.dec {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
             bind_tc_ok]
           exact (WP.spec_ok _).2 (Cur0.post c1)
         simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tcb_slot_val]
+        refine WP.spec_bind (h1.restart0R D) fun s3 c3 => ?_
+        try simp only [tcb_slot_val, bind_ok]
         have hW := W7.tcb_slotIdxW (Ω := Ω) (Sg := Sg) (i := layout.tcb.SLOT_EPT) hT ht (by simp [layout.tcb.SLOT_EPT])
-        refine WP.spec_bind (cdt.delete.cur0 hA (Gd _ hE) (h1.cur0R D) hW) ?_
+        refine WP.spec_bind (cdt.delete.cur0 hA (Gd _ hE) c3 hW) ?_
         rintro ⟨r3, s4, a2⟩ c4
         try simp only [uncurry_apply_pair] at c4 ⊢
         replace c4 := c4.1
@@ -1074,11 +1076,7 @@ theorem tcb.decode.dec {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
           refine WP.spec_bind (P0.obj.Slot.cap.p0 st x s4 hS) fun sc _ => ?_
           exact WP.spec_mono (TP.ins7 Ac4 s s4 v sc x _ hE c4.fr hb4 (hxw x hxm hx0') hW0) fun s' w =>
             c4.capw7 w fun _ hb => hb
-        refine WP.spec_bind (sched.cur_thread.spec s5) fun ct ect => ?_
-        have e : ct = L.curW s5 := ect
-        subst e
-        refine WP.spec_bind (Cur0.restartEnd c5) fun s6 c6 => ?_
-        exact (WP.spec_ok _).2 (Cur0.post c6)
+        exact (WP.spec_ok _).2 (Cur0.post c5)
       · simp only [error.illegal, bind_ok]; exact (WP.spec_ok _).2 (Cur0.post c1)
     · simp only [error.illegal, bind_ok]; exact (WP.spec_ok _).2 (Cur0.post c1)
   refine spec_ite (fun _ => tcb.decode_read_registers.dec8 E TP D hE h1) fun _ => ?_
