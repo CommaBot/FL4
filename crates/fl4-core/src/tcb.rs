@@ -413,10 +413,9 @@ pub fn decode<S: Store, A: Arch>(s: &mut S, a: &mut A, lbl: u64, target: Tcb, c:
         let cap = src.cap(s);
         if !matches!(cap, Cap::Ept { level: 0, mapped: true, .. }) { return illegal(); }
         let derived = crate::objects::derive_cap(s, src, cap)?;
+        restart_caller(s);
         crate::cdt::delete(s, a, target.slot(tl::SLOT_EPT), true)?;
         crate::cdt::insert(s, derived, src, target.slot(tl::SLOT_EPT));
-        let ct = sched::cur_thread(s);
-        sched::set_thread_state(s, ct, sched::TS_RESTART);
         return Ok(());
     }
     if lbl == label::TCBReadRegisters {
