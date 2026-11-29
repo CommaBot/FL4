@@ -24,9 +24,9 @@ the liveness-monotone finalisers of gens 88–90 (`fin_sc.lvm`, `fin_ep.lvm`, `f
 * **The loop field** (ruling item 3) **`LoopME.lnM`**: `LiveNamed` added to a `LoopME` field whose invariant gives
   `MdbST ∧ SVL`, with `Zr ∧ EmL` and `Em ∧ EmL` (`fin` the collector, `setz` from `Zr`'s `EmL`, `setd` a Zombie
   slot, `swap`, `pre`, `emp` from `Em`'s `EmL`, `en` `EmL.null`). **`DelS.fieldL`**: MdbLiveK's `DelS.field` with it.
-* **The six deletion tops on `SysL ∧ SymL`** (ruling item 4, beside gen 86's `…sysV`): **`cdt.delete.zqIGTsysL`**,
+* **The six deletion tops on `SysL ∧ SymL`** (ruling item 4, beside gen 86's `…sysV`, removed in gen 94): **`cdt.delete.zqIGTsysL`**,
   **`cdt.delete_deferred.zqGsysL`**, **`cdt.delete.zqETMsysL`**, **`threadQETMsysL`**, **`zqETRMsysL`**,
-  **`threadQETRMsysL`**: their `…sysV` hypotheses with `SysL ∧ SymL` for `SysZ ∧ SVL`; posts `SysL ∧ SymL`.
+  **`threadQETRMsysL`**: the removed `…sysV` tops' hypotheses with `SysL ∧ SymL` for `SysZ ∧ SVL`; posts `SysL ∧ SymL`.
   (gen 93, ruling item 2, posts strengthened in place) the posts also carry the next deletion's case facts: the
   domain class `DomQ`, the idle word and idle `SC` field, `IrqN`, and QueueZombieQ's `IrqK` (the IRQ-node slots kept
   or emptied), from QueueZombieQ's `cdt.delete.zqIGTMEQ` (the four S2Q tops now instances of `zqIGTsysL`, the thread
