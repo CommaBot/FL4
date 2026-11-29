@@ -47,6 +47,10 @@ MdbLive's strengthened `ValidReplies` (proof only).
 
 (gen 101) **`LvF.idleSc`**: the idle thread's `SC` word across an `LvF` step that does not write it (for MdbLive's
 `A64Layout.idleScIn`, through `A64Layout.of_ub`).
+
+(gen 105) **`ScRV`** (the frame, `p`'s `REPLY` word and the unbound reply's `NEXT` null: the part of `ScFinV` the reply
+stacks read) and **`ScRV.vr`** (`ScFinV.vr`'s proof, moved; `ScFinV.vr` its instance, statement unchanged), for
+MdbDfM's SchedContext Unbind.
 -/
 import Fl4ProofsA64.P1.MdbLiveS
 open Aeneas Aeneas.Std Result
@@ -968,9 +972,16 @@ theorem BorK.of_lv {X : LvX} {s s' : S} (f : LvF st T Cs Rp Scs Nt X s s') (hT :
   rw [f.t t ht 3328#u64 (by unfold LvO; simp) fun h => hT _ _ h (by simp)]
   exact e
 
-/-- **After the SC finaliser the reply stacks are valid again**; (gen 82) with MdbLive's stack symmetry and rank
-(`p ∈ H.scs`: S1 at `p` names the unbound head, so no other SC's top and no `PREV` link is that head). -/
-theorem ScFinV.vr (V : ScFinV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : ValidReplies st H s)
+/-- (gen 105) **The part of `ScFinV` the reply stacks read**: the frame, `p`'s `REPLY` word null, the unbound reply's
+`NEXT` null (also met by SchedContext Unbind's `unbind_all_tcbs` / `unbind_ntfn` / `unbind_reply`). -/
+structure ScRV (st : machine.Store S) [L : LawfulStore st] (T Cs Rp Scs Nt : Set U64) (p : U64) (s s' : S) :
+    Prop where
+  f : LvF st T Cs Rp Scs Nt (FinScX st p s) s s'
+  reply : L.mem s' (scReplyA p) = 0#u64
+  rnext : L.mem s (scReplyA p) ≠ 0#u64 → L.mem s' (rNextA (L.mem s (scReplyA p))) = 0#u64
+
+/-- (gen 105) **After an `ScRV` step the reply stacks are valid again** (`ScFinV.vr`'s proof, moved). -/
+theorem ScRV.vr (V : ScRV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : ValidReplies st H s)
     (hRI : ReplyInv st H.tcbs H.replies H.scs s) (h0 : H 0#u64 = none) (hp : p ∈ H.scs) :
     ValidReplies st H s' := by
   have oR : LvSO layout.sc.REPLY.val := by unfold LvSO; simp [layout.sc.REPLY]
@@ -1028,6 +1039,14 @@ theorem ScFinV.vr (V : ScFinV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : Vali
     · rw [z0 r hr er] at hr0; exact (hr0 (by decide)).elim
     rw [kn r hr er] at hr0 hb ⊢
     exact hf r hr hr0 hb
+
+/-- **After the SC finaliser the reply stacks are valid again**; (gen 82) with MdbLive's stack symmetry and rank
+(`p ∈ H.scs`: S1 at `p` names the unbound head, so no other SC's top and no `PREV` link is that head); (gen 105)
+`ScRV.vr`. -/
+theorem ScFinV.vr (V : ScFinV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : ValidReplies st H s)
+    (hRI : ReplyInv st H.tcbs H.replies H.scs s) (h0 : H 0#u64 = none) (hp : p ∈ H.scs) :
+    ValidReplies st H s' :=
+  ScRV.vr ⟨V.f, V.reply, V.rnext⟩ VR hRI h0 hp
 
 /-- **After the SC finaliser `p` is dead.** -/
 theorem ScFinV.dead (V : ScFinV st H.tcbs Cs Rp H.scs Nt p s s') (Y : YieldS st H.tcbs H.scs s)

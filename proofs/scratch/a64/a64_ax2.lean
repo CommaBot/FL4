@@ -316,6 +316,7 @@ import Fl4ProofsA64.P1.MdbIdP
 import Fl4ProofsA64.P1.MdbScP
 import Fl4ProofsA64.P1.MdbCtOff
 import Fl4ProofsA64.P1.MdbVcCap
+import Fl4ProofsA64.P1.MdbDfM
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3959,3 +3960,38 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.svM
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.lnM
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMZ.covZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ScRV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ScRV.vr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ScFinV.vr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.kw8_hw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.names_thread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.osk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysPlace.keepO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.canE_live
+#print axioms Fl4ProofsA64.P1.W7.R.ST.kw8_es
+#print axioms Fl4ProofsA64.P1.W7.R.ST.names_sc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM.ofLv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.suspend.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.unbind_notification.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM.ofTcbX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.unbind_tcb.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.unbind_all_tcbs.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.unbind_ntfn.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.unbind_reply.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RsR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.restartR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RsR.namedT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RsR.namedS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.smp.remote_tcb_stall.stS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.suspendL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.unbindNL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.suspend_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.unbindL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL

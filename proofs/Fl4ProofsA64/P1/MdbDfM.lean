@@ -14,14 +14,25 @@ MdbLiveR's `LvK`, MdbLiveT's `EpM` and MdbLiveM's `LvM`.
 * **`canE_live`**: the objects whose liveness words `suspend t` writes (MdbLiveT's `CanE`, the yielded-to SC) are
   `t`, null or live (the reply of a receiving / reply-blocked thread names it, the head SC names the reply, the
   yielded-to SC's `YIELD_FROM` names `t`); the text of MdbLiveT's `finThrRest.lv` at one state.
-* Steps: **`tcb.restart_caller.df`** (MdbLiveX's `set_thread_state.dfR` behind `cur_thread`),
-  **`sched.suspend.dm`** (QueueFoot8T's `K8.sched.suspend.blk` for the footprint, MdbLiveT's `sched.suspend.lv`;
-  `LvM t` by `NzX.ofLvK` / `LvM.ofNzXL`; `YieldS` by `YieldS.cut`, `DbgS` by `DbgS.lv`),
+* **`DM.trans`**, **`DM.ofLv`** (a `DM p` step from an exact `LvF` frame inside a `K8` footprint with no endpoint:
+  written TCB fields only `SC` fields off the idle thread, no `YIELD_FROM`, no reply `TCB` word, every object with a
+  written liveness word `p`, null or live), **`names_sc`**.
+* The shared start: **`RsR`** (record) and **`sched.set_thread_state.restartR`** / **`tcb.restart_caller.restartR`**
+  (the restart of the current thread after the stall, on `SysL ∧ SymL` through MdbLiveX's `SysL.df`; no TCB as the
+  switch candidate, QueueDecTcb's `Stalled.restart` argument), `RsR.namedT` / `RsR.namedS`,
+  **`smp.remote_tcb_stall.stS`**.
+* Steps: **`sched.suspend.dm`** (QueueFoot8T's `K8.sched.suspend.blk` for the footprint, MdbLiveT's
+  `sched.suspend.lv`; `LvM t` by `NzX.ofLvK` / `LvM.ofNzXL`; `YieldS` by `YieldS.cut`, `DbgS` by `DbgS.lv`),
   **`notification.unbind_notification.dm`** (`K8.notification.unbind_notification.blkF`, MdbLiveT's
-  `unbind_notification.lv`; the bound notification names `t` back, so it was live).
+  `unbind_notification.lv`; the bound notification names `t` back, so it was live); the SC unbinding steps
+  **`schedcontext.unbind_tcb.dm`** / **`.unbind_all_tcbs.dm`** (**`DM.ofTcbX`**: the bound thread names `p` back,
+  `TSc`), **`.unbind_ntfn.dm`** (the bound notification names `p` back), **`.unbind_reply.dm`** (the reply stacks by
+  MdbLiveF's new **`ScRV.vr`**, `ScFinV.vr`'s proof moved).
 * Tops: **`tcb.decode.suspendL`** / **`syscall.decode_invocation.suspend_sysL`** (TCB Suspend: the stall, the
   restart, `suspend`), **`tcb.decode.unbindNL`** / **`syscall.decode_invocation.unbindN_sysL`** (TCB
-  UnbindNotification: the stall, then the error or the restart and `unbind_notification`).
+  UnbindNotification), **`schedcontext.decode.unbindL`** / **`syscall.decode_invocation.scUnbind_sysL`**
+  (SchedContext UnbindObject — `unbind_ntfn` or `unbind_tcb` — and Unbind — `unbind_all_tcbs`, `unbind_ntfn`,
+  `unbind_reply`); **`DecArmL`** / **`syscall.decode_invocation.armL`** moved here from MdbLiveX with these arms.
 
 Named premises: none. **Case fact (reported, ruling item 3):** **`hrv`** — the Suspend target runs no VCPU
 (`L.mem s (runVcpuA t) = 0`, QueueFinal's / MdbLiveT's `sched.suspend` precondition; `vcpu::cancel_run`'s arm is
@@ -166,20 +177,48 @@ theorem kw8_es {Hh : Heap} {s : S} {b : U64} (h : K8.KW st T Cs Sg Scs Z ∅ s b
   · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
   · exact absurd he (Set.notMem_empty e)
 
+/-- An SC cap names its SC. -/
+theorem names_sc {p b : U64} {z : Nat} : NamesA (.SchedContext p b) p (.sc z) := by
+  refine ⟨⟨physA_sc p b, rfl, rfl⟩, by rw [ptrA_sc], ?_, by simp [kindA], by simp [KMatchA, kindA]⟩
+  rw [ptrA_sc]; have := Nat.one_le_two_pow (n := (HKind.sc z).bits); omega
+
+/-- Two `DM p` steps. -/
+theorem DM.trans {p : U64} {s1 s2 s3 : S} (d1 : DM st H Cs p s1 s2) (d2 : DM st H Cs p s2 s3) :
+    DM st H Cs p s1 s3 :=
+  ⟨K8.Foot.trans d1.w d2.w, d1.lv.trans d2.lv,
+    d2.idle.trans d1.idle, d2.isc.trans d1.isc, d2.vr, d2.sym⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **A `DM p` step from an exact liveness frame**: a `K8` footprint with no endpoint, the written TCB fields only `SC`
+fields (off the idle thread), no SC `YIELD_FROM`, no reply `TCB` word, and every object with a written liveness word
+`p`, null or live. -/
+theorem DM.ofLv {X : LvX} {p : U64} {s s' : S}
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (Y : SymL st H Cs s) (VR' : ValidReplies st H s')
+    (f : K8.Foot st H.tcbs Cs H.frame H.scs H.scBits ∅ s s') (g : LvF st H.tcbs Cs H.replies H.scs H.ntfns X s s')
+    (hT : ∀ y k, X.t y k → k = 3464 ∧ y ≠ L.idleW s ∧ (y = p ∨ y = 0#u64 ∨ LiveQ st H Cs s y))
+    (hC : ∀ c k, X.c c k → k ≠ 56 ∧ (c = p ∨ c = 0#u64 ∨ LiveQ st H Cs s c))
+    (hN : ∀ n k, X.n n k → n = p ∨ n = 0#u64 ∨ LiveQ st H Cs s n) (hR : ∀ r k, X.r r k → k ≠ 0) :
+    DM st H Cs p s s' := by
+  have hX := h.2.2.1
+  have hz : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
+  have hI : L.idleW s ∈ H.tcbs := h.1.choose_spec.choose_spec.idleT
+  have Y' : YieldS st H.tcbs H.scs s' := Y.yld.lv hX.2.2.yt g (fun y k hk => by rw [(hT y k hk).1]; decide)
+    (fun c k hk => (hC c k hk).1)
+  have D' := Y.dbg.lv hz g fun y k hk => by rw [(hT y k hk).1]; decide
+  have Ys : SymL st H Cs s' := ⟨D', Y'⟩
+  have K : LvK st H.tcbs Cs H.replies H.scs H.ntfns (fun q => q = p ∨ q = 0#u64 ∨ LiveQ st H Cs s q) s s' :=
+    LvK.ofLv g (fun y k e => (hT y k e).2.2) (fun c k e => (hC c k e).2) hN (fun r e => absurd rfl (hR r 0 e))
+  have M := EpM.ofK (ep_kept_kw h f)
+  refine ⟨WritesIn.mono f fun _ hb => kw8_es hb, LvM.ofNzXL (NzX.ofLvK K (fun e he _ => M.1 e he)
+    (fun n hn _ => M.2 n hn)) Y Ys hz h0, g.idle, ?_, VR', Ys⟩
+  rw [g.idle]
+  exact g.t _ hI 3464#u64 (by unfold LvO; simp) fun e => (hT _ _ e).2.1 rfl
+
 /-! ## The steps -/
 
 section steps
 variable {A : Type _} {ar : machine.Arch A}
-
-/-- **The caller's restart** (`cur_thread`, MdbLiveX's `set_thread_state.dfR`). -/
-theorem tcb.restart_caller.df {s : S} {c : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (e : L.curW s = c)
-    (hc : c ∈ T) (hr : Runnable (L.mem s (stA c))) :
-    tcb.restart_caller st s ⦃ s' => K8.Foot st T Cs Sg ∅ Z ∅ s s' ∧ LvF st T Cs Rp Scs Nt (LvX.tc c 3328) s s' ⦄ := by
-  unfold tcb.restart_caller
-  step with sched.cur_thread.spec as ⟨ct, ect⟩
-  have e' : ct = c := (show ct = L.curW s from ect).trans e
-  subst e'
-  exact WP.spec_mono (sched.set_thread_state.dfR s ct h hc hr) fun _ ⟨_, f, l⟩ => ⟨f, l⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **`suspend t` is a `DM t` step** (module docstring), `t` running no VCPU and not the switch candidate. -/
@@ -252,6 +291,138 @@ theorem notification.unbind_notification.dm {s : S} (t : U64)
 
 end steps
 
+/-! ## The SC unbinding steps -/
+
+section scsteps
+variable {A : Type _} {ar : machine.Arch A}
+
+/-- The liveness words `unbind_tcb p` / `unbind_all_tcbs p` write: the bound thread (it names `p` back, `TSc`) and `p`. -/
+theorem DM.ofTcbX {p : U64} {s s' : S}
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (hp : p ∈ H.scs) (hp0 : p ≠ 0#u64) (hidle : L.mem s (scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (scTcbA p))
+    (VR : ValidReplies st H s) (Y : SymL st H Cs s) (f : K8.Foot st H.tcbs Cs H.frame H.scs H.scBits ∅ s s')
+    (g : LvF st H.tcbs Cs H.replies H.scs H.ntfns ((LvX.tc (L.mem s (scTcbA p)) 3464).u (LvX.sc p 24)) s s') :
+    DM st H Cs p s s' := by
+  have hX := h.2.2.1
+  have hI0 : L.idleW s ≠ 0#u64 := ne0_of_heap h0 (h.1.choose_spec.choose_spec.idleT)
+  refine DM.ofLv h h0 Y (ValidReplies.lv VR hX.2.1 g ?_ ?_ (BorK.of_lv g ?_)) f g ?_ ?_ ?_ ?_
+  · intro c k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk
+    rcases hk with hk | ⟨-, rfl⟩
+    · exact hk.elim
+    · decide
+  · intro r k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro y k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk
+    rcases hk with ⟨-, rfl⟩ | hk
+    · decide
+    · exact hk.elim
+  · intro y k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk
+    rcases hk with ⟨rfl, rfl⟩ | hk
+    · refine ⟨rfl, ?_, ?_⟩
+      · intro e
+        by_cases t0 : L.mem s (scTcbA p) = 0#u64
+        · exact hI0 (e.symm.trans t0)
+        · exact hidle t0 e.symm
+      by_cases t0 : L.mem s (scTcbA p) = 0#u64
+      · exact Or.inr (Or.inl t0)
+      have ht : L.mem s (scTcbA p) ∈ H.tcbs := hX.2.2.yt.1 p hp t0
+      have b := hX.2.2.tsc p hp hp0 t0
+      exact Or.inr (Or.inr (LiveQ.tcb ht (Or.inr (Or.inl (by rw [b]; exact hp0)))))
+    · exact hk.elim
+  · intro c k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk
+    rcases hk with hk | ⟨rfl, rfl⟩
+    · exact hk.elim
+    · exact ⟨by decide, Or.inl rfl⟩
+  · intro n k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro r k hk; simp only [LvX.u, LvX.tc, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+
+/-- **`unbind_tcb p` is a `DM p` step** (QueueFoot8's `K8.schedcontext.unbind_tcb.blkR`, MdbLiveF's `.lvv`). -/
+theorem schedcontext.unbind_tcb.dm {s : S} (p : U64)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (hp : p ∈ H.scs) (hp0 : p ≠ 0#u64) (hna : L.mem s (scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (scTcbA p))
+    (hidle : L.mem s (scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (scTcbA p))
+    (VR : ValidReplies st H s) (Y : SymL st H Cs s) :
+    schedcontext.unbind_tcb st s p ⦃ s' => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
+      DM st H Cs p s s' ⦄ :=
+  WP.spec_mono (WP.spec_and (K8.schedcontext.unbind_tcb.blkR s p h hp hp0 hna hidle)
+    (schedcontext.unbind_tcb.lvv s p h hp)) fun _ ⟨⟨h', f, _⟩, g, _⟩ =>
+    ⟨h', DM.ofTcbX h h0 hp hp0 hidle VR Y f g⟩
+
+/-- **`unbind_all_tcbs p` is a `DM p` step** (`K8.schedcontext.unbind_all_tcbs.blk`, MdbLiveF's `.lv`). -/
+theorem schedcontext.unbind_all_tcbs.dm (hA : P0.ArchTotal ar) {s : S} (a : A) (p : U64)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (hp : p ∈ H.scs) (hp0 : p ≠ 0#u64) (hna : L.mem s (scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (scTcbA p))
+    (hidle : L.mem s (scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (scTcbA p))
+    (VR : ValidReplies st H s) (Y : SymL st H Cs s) :
+    schedcontext.unbind_all_tcbs st ar s a p ⦃ s' _ =>
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ DM st H Cs p s s' ⦄ := by
+  refine WP.spec_mono (WP.spec_and (K8.schedcontext.unbind_all_tcbs.blk hA s a p h hp hp0 hna hidle)
+    (schedcontext.unbind_all_tcbs.lv hA s a p h hp)) ?_
+  rintro ⟨s', a'⟩ hh
+  simp only [WP.uncurry'_pair] at hh ⊢
+  obtain ⟨⟨h', f, -⟩, g⟩ := hh
+  exact ⟨h', DM.ofTcbX h h0 hp hp0 hidle VR Y f g⟩
+
+/-- **`unbind_ntfn p` is a `DM p` step** (`K8.schedcontext.unbind_ntfn.blk`, MdbLiveF's `.lv`; the bound notification
+names `p` back). -/
+theorem schedcontext.unbind_ntfn.dm {s : S} (p : U64)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (hp : p ∈ H.scs) (hp0 : p ≠ 0#u64) (VR : ValidReplies st H s) (Y : SymL st H Cs s) :
+    schedcontext.unbind_ntfn st s p ⦃ s' =>
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ DM st H Cs p s s' ⦄ := by
+  have hX := h.2.2.1
+  refine WP.spec_mono (WP.spec_and (K8.schedcontext.unbind_ntfn.blk s p h fun _ => hp)
+    (schedcontext.unbind_ntfn.lv s p h fun _ => hp)) ?_
+  rintro s' ⟨⟨h', f, -⟩, g, -⟩
+  refine ⟨h', DM.ofLv h h0 Y (ValidReplies.lv VR hX.2.1 g ?_ ?_ (BorK.of_lv g ?_)) f g ?_ ?_ ?_ ?_⟩
+  · intro c k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk
+    rcases hk with hk | ⟨-, rfl⟩
+    · exact hk.elim
+    · decide
+  · intro r k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro y k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro y k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro c k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk
+    rcases hk with hk | ⟨rfl, rfl⟩
+    · exact hk.elim
+    · exact ⟨by decide, Or.inl rfl⟩
+  · intro n k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk
+    rcases hk with ⟨rfl, -⟩ | hk
+    · by_cases n0 : L.mem s (scNtfnA p) = 0#u64
+      · exact Or.inr (Or.inl n0)
+      have hn : L.mem s (scNtfnA p) ∈ H.ntfns := hX.2.2.scn p hp n0
+      have b := hX.2.2.bs.sn p hp hp0 n0
+      exact Or.inr (Or.inr (LiveQ.ntfn hn (Or.inr (Or.inr (by rw [b]; exact hp0)))))
+    · exact hk.elim
+  · intro r k hk; simp only [LvX.u, LvX.nt, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+
+/-- **`unbind_reply p` is a `DM p` step** (`K8.schedcontext.unbind_reply.blk`, MdbLiveF's `.lv`; the reply stacks by
+MdbLiveF's `ScRV.vr`). -/
+theorem schedcontext.unbind_reply.dm {s : S} (p : U64)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (h0 : H 0#u64 = none)
+    (hp : p ∈ H.scs) (hp0 : p ≠ 0#u64) (VR : ValidReplies st H s) (Y : SymL st H Cs s) :
+    schedcontext.unbind_reply st s p ⦃ s' =>
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ DM st H Cs p s s' ⦄ := by
+  have hX := h.2.2.1
+  refine WP.spec_mono (WP.spec_and (K8.schedcontext.unbind_reply.blk s p p h (fun _ => hp) hp)
+    (schedcontext.unbind_reply.lv s p h fun _ => hp)) ?_
+  rintro s' ⟨⟨h', f, -, r'⟩, g, w'⟩
+  have le : ((LvX.rp (L.mem s (scReplyA p)) 16).u (LvX.sc p 32)).le (FinScX st p s) :=
+    ⟨fun _ _ e => Or.inl (Or.inl (Or.inl (Or.inr e))), fun _ _ e => Or.inl (Or.inl (Or.inl (Or.inr e))),
+      fun _ _ e => Or.inl (Or.inl (Or.inl (Or.inr e))), fun _ _ e => Or.inl (Or.inl (Or.inl (Or.inr e)))⟩
+  refine ⟨h', DM.ofLv h h0 Y (ScRV.vr ⟨g.mono le, r' hp0, w' hp0⟩ VR hX.2.1 h0 hp) f g ?_ ?_ ?_ ?_⟩
+  · intro y k hk; simp only [LvX.u, LvX.rp, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro c k hk; simp only [LvX.u, LvX.rp, LvX.sc, LvX.none] at hk
+    rcases hk with hk | ⟨rfl, rfl⟩
+    · exact hk.elim
+    · exact ⟨by decide, Or.inl rfl⟩
+  · intro n k hk; simp only [LvX.u, LvX.rp, LvX.sc, LvX.none] at hk; exact (hk.elim id id).elim
+  · intro r k hk; simp only [LvX.u, LvX.rp, LvX.sc, LvX.none] at hk
+    rcases hk with ⟨-, rfl⟩ | hk
+    · decide
+    · exact hk.elim
+
+end scsteps
+
 /-! ## The decode arms -/
 
 section dec
@@ -267,53 +438,85 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
     core.num.U64.MAX, U64.rMax]))
 
-/-- **The shared start of the TCB arms here** (the stall and the caller's restart on `SysL ∧ SymL`): after the stall
-`s1` and the restart `s2`, `SysL ∧ SymL`, the slot placement, `BlkOK`, no TCB as the switch candidate, the target's
-`RUN_VCPU` word kept. -/
-structure TcbR (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (ia ie : Nat) (Rp Nt : Set U64)
-    (Ac : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot t : U64) (s s2 : S) : Prop where
+/-- **After the stall and the caller's restart** (the shared start of the arms here, on `SysL ∧ SymL`): `SysL ∧ SymL`,
+the slot placement, `BlkOK`, no TCB as the switch candidate, every `RUN_VCPU` word and the invoked slot kept, the
+liveness frame `tc (curW s) 3328`. -/
+structure RsR (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (ia ie : Nat) (Rp Nt : Set U64)
+    (Ac : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (s s2 : S) : Prop where
   sys : SysL st H Cs OS ia ie s2
   sym : SymL st H Cs s2
   pl : SysPlace st H Cs H.frame Rp Nt OS s2 extra slot
   blk : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2
   na : ∀ y ∈ H.tcbs, L.actionW s2 ≠ y
-  rv : L.mem s2 (runVcpuA t) = L.mem s (runVcpuA t)
+  rv : ∀ y ∈ H.tcbs, L.mem s2 (runVcpuA y) = L.mem s (runVcpuA y)
   cap : obj.Slot.cap st slot s2 = obj.Slot.cap st slot s
+  lv : LvF st H.tcbs Cs H.replies H.scs H.ntfns (LvX.tc (L.curW s) 3328) s s2
 
 set_option maxHeartbeats 1000000 in
-/-- The stall and the caller's restart keep `SysL ∧ SymL` (`TcbR`). -/
-theorem tcb.restart_after_stall.sysL {s s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot t : U64}
+/-- The restart of the current thread after the stall keeps `SysL ∧ SymL` (`RsR`). -/
+theorem sched.set_thread_state.restartR {s s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {Rp Nt : Set U64} {cap : capability.Cap}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (ht : t ∈ H.tcbs) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) :
-    tcb.restart_caller st s1 ⦃ s2 => TcbR st H Cs OS ia ie Rp Nt Ac extra slot t s s2 ⦄ := by
+    sched.set_thread_state st s1 (L.curW s) sched.TS_RESTART ⦃ s2 => RsR st H Cs OS ia ie Rp Nt Ac extra slot s s2 ⦄ := by
+  have hT := D.bxi.1.choose_spec.choose_spec.tcbs
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
     rw [stA_eq, h1.fld _ hct _ (by simp) (by simp), ← stA_eq]; exact D.run
-  refine WP.spec_mono (WP.spec_and (Stalled.restart D h1) (tcb.restart_caller.df h1.bxi.blk h1.cur hct run1)) ?_
-  rintro s2 ⟨⟨h2, hna2, -, k2⟩, fw2, l2⟩
+  refine WP.spec_mono (WP.spec_and (sched.set_thread_state.restart_blk (Es := ∅) s1 (L.curW s) h1.bxi.blk hct
+    (runnable_ok run1).1 (runnable_ok run1).2) (sched.set_thread_state.dfR s1 (L.curW s) h1.bxi.blk hct run1)) ?_
+  rintro s2 ⟨⟨h2, -, -, k2⟩, -, fw2, l2⟩
   have d2 : DF st H Cs (L.curW s) ∅ s s2 := d1.trans (DF.ofKL fw2 l2 (tc_le _ _))
   have hKo : ∀ o : U64, o.val ∈ (∅ : Set Nat) → o.val < 224 → ∀ y ∈ OS,
       ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32) :=
     fun _ h => absurd h (Set.notMem_empty _)
   obtain ⟨B2, Y2⟩ := SysL.df P D.bxi D.run hKo B Y d2
   have k := DF.osk P D.bxi hKo d2
-  refine ⟨B2, Y2, P.keepO k d2.w.1, h2, hna2, ?_, by rw [capA_eq, capA_eq, k.capA P.src]⟩
-  unfold runVcpuA
-  rw [k2.fld t ht 3672#u64 (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)]
-  exact h1.fld t ht 3672#u64 (by simp) (by simp)
+  refine ⟨B2, Y2, P.keepO k d2.w.1, h2, fun y hy e => ?_, fun y hy => ?_, by rw [capA_eq, capA_eq, k.capA P.src],
+    d2.lv⟩
+  · rcases k2.act with e' | e'
+    · rw [e', h1.act, D.act] at e; exact notT_small hT (by simp) (e ▸ hy)
+    · rw [e'] at e; exact notT_small hT (by simp) (e ▸ hy)
+  · unfold runVcpuA
+    rw [k2.fld y hy 3672#u64 (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)]
+    exact h1.fld y hy 3672#u64 (by simp) (by simp)
 
-/-- The invoked `Thread t` slot names `t` at a `TcbR` state. -/
-theorem TcbR.named {s s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot t : U64} {Rp Nt : Set U64}
-    (R : TcbR st H Cs OS ia ie Rp Nt Ac extra slot t s s2) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+/-- The caller's restart after the stall (`restart_caller` = `cur_thread` and `restartR`). -/
+theorem tcb.restart_caller.restartR {s s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {Rp Nt : Set U64} {cap : capability.Cap}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) :
+    tcb.restart_caller st s1 ⦃ s2 => RsR st H Cs OS ia ie Rp Nt Ac extra slot s s2 ⦄ := by
+  unfold tcb.restart_caller
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have e : ct = L.curW s := (show ct = L.curW s1 from ect).trans h1.cur
+  subst e
+  exact sched.set_thread_state.restartR D P B Y h1 d1
+
+/-- The invoked `Thread t` slot names `t` at an `RsR` state. -/
+theorem RsR.namedT {s s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot t : U64} {Rp Nt : Set U64}
+    (R : RsR st H Cs OS ia ie Rp Nt Ac extra slot s s2) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (ht : t ∈ H.tcbs) : ∀ k, H t = some k → ∃ x ∈ OS, NamesA (capA st s2 x) t k := fun k hk => by
   have e : k = .tcb := by rw [show H t = some .tcb from ht] at hk; exact (Option.some.inj hk).symm
   subst e
   refine ⟨slot, R.pl.src, ?_⟩
   rw [okinj ((capA_eq s2 slot).symm.trans (R.cap.trans hcap))]
   exact names_thread
+
+/-- The invoked `SchedContext p` slot names `p` at an `RsR` state. -/
+theorem RsR.namedS {s s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p b : U64} {Rp Nt : Set U64}
+    (R : RsR st H Cs OS ia ie Rp Nt Ac extra slot s s2) (hcap : obj.Slot.cap st slot s = ok (.SchedContext p b))
+    (hp : p ∈ H.scs) : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s2 x) p k := fun k hk => by
+  obtain ⟨z, hz⟩ := hp
+  rw [hz] at hk
+  cases hk
+  refine ⟨slot, R.pl.src, ?_⟩
+  rw [okinj ((capA_eq s2 slot).symm.trans (R.cap.trans hcap))]
+  exact names_sc
 
 /-- The stall on `SysL ∧ SymL`: `Stalled` and a `DF` step. -/
 theorem smp.remote_tcb_stall.stS (hA : P0.ArchTotal ar) {s : S} (a : A) (t : U64)
@@ -346,10 +549,10 @@ theorem tcb.decode.suspendL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len bu
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
     · lbl_ne
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  refine WP.spec_bind (tcb.restart_after_stall.sysL D P B Y ht h1 d1) fun s2 R => ?_
-  refine WP.spec_bind (sched.suspend.dm a1 t R.blk ht B.ly.h0 R.sys.vr R.sym (R.na t ht) (R.rv.trans hrv)) ?_
+  refine WP.spec_bind (tcb.restart_caller.restartR D P B Y h1 d1) fun s2 R => ?_
+  refine WP.spec_bind (sched.suspend.dm a1 t R.blk ht B.ly.h0 R.sys.vr R.sym (R.na t ht) ((R.rv t ht).trans hrv)) ?_
   rintro ⟨s3, a3⟩ d3
-  exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.named hcap ht) R.sys d3)
+  exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.namedT hcap ht) R.sys d3)
 
 set_option maxHeartbeats 2000000 in
 /-- **TCB UnbindNotification keeps `SysL ∧ SymL`** (module docstring). -/
@@ -374,9 +577,9 @@ theorem tcb.decode.unbindNL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len bu
   split
   · simp only [error.illegal, bind_ok]
     exact (WP.spec_ok _).2 (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1)
-  refine WP.spec_bind (tcb.restart_after_stall.sysL D P B Y ht h1 d1) fun s2 R => ?_
+  refine WP.spec_bind (tcb.restart_caller.restartR D P B Y h1 d1) fun s2 R => ?_
   refine WP.spec_bind (notification.unbind_notification.dm t R.blk ht B.ly.h0 R.sys.vr R.sym) fun s3 d3 => ?_
-  exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.named hcap ht) R.sys d3)
+  exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.namedT hcap ht) R.sys d3)
 
 /-- **The Thread arm of `decode_invocation` at Suspend keeps `SysL ∧ SymL`** (case fact `hrv`). -/
 theorem syscall.decode_invocation.suspend_sysL (hA : P0.ArchTotal ar) {s : S}
@@ -414,11 +617,118 @@ theorem syscall.decode_invocation.unbindN_sysL (hA : P0.ArchTotal ar) {s : S}
       obtain ⟨_, s', a'⟩ := r
       exact d
 
+set_option maxHeartbeats 4000000 in
+/-- **SchedContext UnbindObject / Unbind keep `SysL ∧ SymL`** (module docstring): the stall of the SC's thread if
+any, the restart, then `unbind_ntfn` or `unbind_tcb` (UnbindObject), or `unbind_all_tcbs`, `unbind_ntfn`,
+`unbind_reply` (Unbind); the errors at the stalled state. -/
+theorem schedcontext.decode.unbindL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl p b : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {Rp Nt : Set U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.SchedContext p b) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hSA : ScApart H.scs H.scBits OS) (hcap : obj.Slot.cap st slot s = ok (.SchedContext p b))
+    (hl : lbl = fl4_abi.label.SchedContextUnbindObject ∨ lbl = fl4_abi.label.SchedContextUnbind) :
+    schedcontext.decode st ar s a lbl p call extra ⦃ r => SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  obtain ⟨hp, hp0, hpi⟩ := D.cap.2.2 p b rfl
+  have h0 := B.ly.h0
+  have oT : LvSO layout.sc.TCB.val := by unfold LvSO; simp [layout.sc.TCB]
+  unfold schedcontext.decode
+  step with obj.Sc.tcb.spec as ⟨i, ei⟩
+  refine WP.spec_bind (Pₘ := fun r : S × A =>
+      Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s r.1 ∧
+        DF st H Cs (L.curW s) ∅ s r.1) ?_ ?_
+  · split
+    · refine WP.spec_mono (smp.remote_tcb_stall.stS hA a i D.bxi) ?_
+      rintro ⟨s1, a1⟩ hh
+      simp only [WP.uncurry'_pair] at hh
+      exact hh
+    · exact (WP.spec_ok _).2 ⟨⟨D.bxi, rfl, rfl, rfl, fun _ _ _ _ _ => rfl, WritesIn.refl _ _⟩, DF.refl _⟩
+  rintro ⟨s1, a1⟩ ⟨h1, d1⟩
+  try simp only [uncurry_apply_pair]
+  have E1 : SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1 :=
+    SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have ect' : ct = L.curW s := (show ct = L.curW s1 from ect).trans h1.cur
+  subst ect'
+  iterate 2
+    refine spec_ite (fun hc => ?_) fun _ => ?_
+    · exfalso
+      rcases hl with rfl | rfl <;> exact absurd hc (lbl_ne_of_val (by
+        simp [fl4_abi.label.SchedContextUnbindObject, fl4_abi.label.SchedContextUnbind,
+          fl4_abi.label.SchedContextConsumed, fl4_abi.label.SchedContextBind]))
+  refine spec_ite (fun hU => ?_) fun hU => ?_
+  · -- UnbindObject
+    refine WP.spec_bind (P0.schedcontext.extra_cap.p0 st s1 extra 0#usize hS) fun o _ => ?_
+    rcases o with _ | c
+    · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 E1
+    cases c
+    all_goals first
+      | (simp only [error.invalid_cap, bind_ok]; exact (WP.spec_ok _).2 E1)
+      | skip
+    case Notification n _ _ _ =>
+      dsimp only
+      refine WP.spec_bind (obj.Sc.ntfn.val s1 p) fun j _ => ?_
+      split
+      · simp only [error.illegal, bind_ok]; exact (WP.spec_ok _).2 E1
+      refine WP.spec_bind (sched.set_thread_state.restartR D P B Y h1 d1) fun s2 R => ?_
+      refine WP.spec_bind (schedcontext.unbind_ntfn.dm p R.blk h0 hp hp0 R.sys.vr R.sym) fun s3 ⟨_, d3⟩ => ?_
+      exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.namedS hcap hp) R.sys d3)
+    case Thread q =>
+      dsimp only
+      refine WP.spec_bind (obj.Sc.tcb.spec s1 p) fun j _ => ?_
+      split
+      · simp only [error.illegal, bind_ok]; exact (WP.spec_ok _).2 E1
+      split
+      · simp only [error.illegal, bind_ok]; exact (WP.spec_ok _).2 E1
+      refine WP.spec_bind (sched.set_thread_state.restartR D P B Y h1 d1) fun s2 R => ?_
+      have et2 : L.mem s2 (scTcbA p) = L.mem s (scTcbA p) := R.lv.c p hp _ oT fun e => False.elim e
+      have ei2 : L.idleW s2 = L.idleW s := R.lv.idle
+      refine WP.spec_bind (schedcontext.unbind_tcb.dm p R.blk h0 hp hp0
+        (fun t0 => R.na _ (R.blk.2.2.1.2.2.yt.1 p hp t0)) (fun _ e => hpi ((et2.symm.trans e.symm).trans ei2))
+        R.sys.vr R.sym) fun s3 ⟨_, d3⟩ => ?_
+      exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.namedS hcap hp) R.sys d3)
+  · -- Unbind
+    refine spec_ite (fun _ => ?_) fun hc => absurd (hl.resolve_left hU) hc
+    refine WP.spec_bind (obj.Sc.tcb.spec s1 p) fun j _ => ?_
+    split
+    · simp only [error.illegal, bind_ok]; exact (WP.spec_ok _).2 E1
+    refine WP.spec_bind (sched.set_thread_state.restartR D P B Y h1 d1) fun s2 R => ?_
+    have et2 : L.mem s2 (scTcbA p) = L.mem s (scTcbA p) := R.lv.c p hp _ oT fun e => False.elim e
+    have ei2 : L.idleW s2 = L.idleW s := R.lv.idle
+    refine WP.spec_bind (schedcontext.unbind_all_tcbs.dm hA a1 p R.blk h0 hp hp0
+      (fun t0 => R.na _ (R.blk.2.2.1.2.2.yt.1 p hp t0)) (fun _ e => hpi ((et2.symm.trans e.symm).trans ei2))
+      R.sys.vr R.sym) ?_
+    rintro ⟨s3, a3⟩ hh
+    simp only [WP.uncurry'_pair] at hh
+    try simp only [uncurry_apply_pair]
+    obtain ⟨h3, d3⟩ := hh
+    refine WP.spec_bind (schedcontext.unbind_ntfn.dm p h3 h0 hp hp0 d3.vr d3.sym) fun s4 ⟨h4, d4⟩ => ?_
+    refine WP.spec_bind (schedcontext.unbind_reply.dm p h4 h0 hp hp0 d4.vr d4.sym) fun s5 ⟨_, d5⟩ => ?_
+    exact (WP.spec_ok _).2 (SysL.dfM R.pl R.blk.bxi hSA (R.namedS hcap hp) R.sys ((d3.trans d4).trans d5))
+
+/-- **The SchedContext arm of `decode_invocation` at UnbindObject / Unbind keeps `SysL ∧ SymL`.** -/
+theorem syscall.decode_invocation.scUnbind_sysL (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64} {p b : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.SchedContext p b) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hSA : ScApart H.scs H.scBits OS) (hcap : obj.Slot.cap st slot s = ok (.SchedContext p b))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.SchedContextUnbindObject ∨ lbl = fl4_abi.label.SchedContextUnbind)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.SchedContext p b) blk call don fp buf extra ⦃ r s' _ =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  split
+  · exact (WP.spec_ok _).mpr (show SysL st H Cs OS ia ie s ∧ SymL st H Cs s from ⟨B, Y⟩)
+  · exact WP.spec_mono (schedcontext.decode.unbindL hA D P B Y hSA hcap hl) fun r d => by
+      obtain ⟨_, s', a'⟩ := r
+      exact d
+
 /-! ## Every covered arm (moved from MdbLiveX, gen 105) -/
 
 /-- **The `decode_invocation` arms on `SysL ∧ SymL` so far** (MdbLiveX's module docstring; gen 105: TCB Suspend and
 UnbindNotification): CNode Copy / Mint / Move / Mutate / Rotate, Untyped, Domain, IRQ Ack, TCB SetTLSBase / Suspend /
-UnbindNotification, and the rejected caps. -/
+UnbindNotification, SchedContext UnbindObject / Unbind, and the rejected caps. -/
 def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
   (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨
     lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)) ∨
@@ -427,6 +737,8 @@ def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetTLSBase) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBUnbindNotification) ∨
+  (∃ p b, cap = .SchedContext p b ∧
+    (lbl = fl4_abi.label.SchedContextUnbindObject ∨ lbl = fl4_abi.label.SchedContextUnbind)) ∨
   cap = .Null ∨ (∃ p t n, cap = .Zombie p t n) ∨ (∃ p b r g gr, cap = .Endpoint p b false r g gr) ∨
   ∃ p b r, cap = .Notification p b false r
 
@@ -451,7 +763,7 @@ theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : cap
       obtain ⟨_, s', _⟩ := r
       exact ⟨H, OS, hr⟩
   rcases hc with ⟨hf, hl⟩ | ⟨p, sb, fi, dev, rfl⟩ | rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩ | hr
+    ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | hr
   · exact toEx (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
   · exact syscall.decode_invocation.untyped_symL hA D P B Y hcap hfm a lbl len blk call don fp buf
   · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y a lbl len blk call don fp buf)
@@ -460,6 +772,7 @@ theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : cap
   · exact toEx (syscall.decode_invocation.suspend_sysL hA D P B Y hSA hcap (hrv t rfl hl) a hl len blk call don fp
       buf)
   · exact toEx (syscall.decode_invocation.unbindN_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
+  · exact toEx (syscall.decode_invocation.scUnbind_sysL hA D P B Y hSA hcap a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.rej_sysL hr B Y a lbl len blk call don fp buf)
 
 end dec
