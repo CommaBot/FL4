@@ -318,6 +318,7 @@ import Fl4ProofsA64.P1.MdbCtOff
 import Fl4ProofsA64.P1.MdbVcCap
 import Fl4ProofsA64.P1.MdbDfM
 import Fl4ProofsA64.P1.MdbPacL
+import Fl4ProofsA64.P1.MdbRegL
 import Fl4ProofsA64.P1.MdbDomQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
@@ -4009,5 +4010,13 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb_wr_df
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.pacDF
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Tcb.set_reg.dfX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.msg.set_mr.df0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.reply_words.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.dfA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.flagsDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
