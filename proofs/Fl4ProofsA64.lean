@@ -460,3 +460,6 @@ import Fl4ProofsA64.P2.FootTimerIrqLPP
 import Fl4ProofsA64.P2.TmFireLP
 import Fl4ProofsA64.P2.FootTimerFireSy2
 import Fl4ProofsA64.P2.FootTimerFireSy
+import Fl4ProofsA64.P2.FootTimerIrqLPP2
+import Fl4ProofsA64.P2.FootTimerIrqLPP3
+import Fl4ProofsA64.P2.TmFireLP4
