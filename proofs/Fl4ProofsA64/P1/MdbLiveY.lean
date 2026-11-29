@@ -4,27 +4,31 @@ P1 (aarch64, gen 93): **the revoke loop keeps `SysL ∧ SymL`** (Architect rulin
 * **`DelQ … I Is s0 s`** (record): the deletion tops' state facts at `s` — `JV` from the revoke's start `s0`, the typing
   `Ty`, `SysL`, `SymL`, the domain class `DomQ`, the idle word `I` and its `SC` field `Is`, `IrqN`. MdbLiveW's
   generalised tops return all of it (gen 93: their posts carry `DomQ`, the idle facts, `IrqN` and `IrqK`).
-* **`IrqZ kb s`**: every IRQ-node slot holds `Null`; **`IrqZ.of_k`** along QueueZombieQ's `IrqK` (IRQ-node slots kept or
-  emptied).
 * **`same_region_null`**, **`cdt.is_mdb_parent_of.null`**: no cap is the MDB parent of a `Null` slot
   (objects.rs `same_region_as` has no `Null` arm on the right; cdt.rs:106–112).
 * Steps: **`cdt.delete.delQ`** (MdbLiveW's `zqIGTsysL` on a `DelQ` state: the deleted slot in `OS`, off the IRQ node,
   `XQ` from the domain), **`sched.preemption_point.delQ`** (QueueZombieQ's `ztailQT` facts: `OSKeep`, idle word, `SC`
   fields, `VsKeep`; `SysL` through `DelS.fieldL`'s `pre`).
-* Top **`cdt.revoke.delQ`**: `cdt.revoke` of an `OS` slot from a `DelQ` state with every IRQ-node slot `Null` keeps
-  `DelQ` (so `SysL ∧ SymL`) — the loop by `loop.spec_decr_nat` as QueueDelVsB's `cdt.revoke.cur0`; each child `next`
-  (a non-null `NEXT` link) is an `OS` slot (`MdbS.lnk`), not an IRQ-node slot (it is not `Null`, since
-  `is_mdb_parent_of` held, and every IRQ-node slot is), hence in the domain and `XQ` by `DomQ`.
+* (gen 94, ruling item 1) **The IRQ-node slot's deletion**: **`zl_irqNt`** / **`zq_irqNt`** (a notification or `Null`
+  is a leaf of every domain class), **`IrqN.emp`** / **`IrqK.emp`** (one IRQ-node slot emptied, the other `OS` caps
+  kept); **`cdt.finalise_slot_immediate.irqME`** (one round: `Null` exits, a notification is finalised to
+  `(Null, Null)` by QueueZombieV's `finL` and is removable; `finXQG` and the field's `fin` for the facts),
+  **`cdt.delete.irqME`** (then `empty_slot`; the facts of QueueZombieQ's `cdt.delete.zqIGTMEQ`, without its
+  `¬ IslN`), **`cdt.delete.irqQ`** (on a `DelQ` state, field MdbLiveW's `DelS.fieldL`). An IRQ-node slot holds only a
+  notification or `Null` (`IrqN`), never a container or a `Zombie`, so its deletion is one round.
+* Top **`cdt.revoke.delQ`**: `cdt.revoke` of an `OS` slot from a `DelQ` state keeps `DelQ` (so `SysL ∧ SymL`) — the
+  loop by `loop.spec_decr_nat` as QueueDelVsB's `cdt.revoke.cur0`; each child `next` (a non-null `NEXT` link) is an
+  `OS` slot (`MdbS.lnk`); an IRQ-node child (`SetIRQHandler` inserts the notification cap into the IRQ node as a child
+  of the invoked slot, interrupt.rs:81–83) is deleted by `cdt.delete.irqQ`, any other child by `cdt.delete.delQ`
+  (in the domain, `XQ` by `DomQ`). (gen 94: the gen-93 restriction `IrqZ` — every IRQ-node slot `Null` at the start
+  — is dropped, with `IrqZ` / `IrqZ.of_k` / `IrqZ.not_isl`.)
 
-Named premises: none. **Case facts (reported)** of `cdt.revoke.delQ`:
+Named premises: none. **Case fact (reported)** of `cdt.revoke.delQ`:
 * **`hDall`**: the deletion domain `D` holds every `OS` slot off the IRQ node (with `DelS.irq`'s `IrqOK`, `D` is
   exactly `OS` minus the IRQ node), so `DomQ` gives every child's `XQ`. State-free; the price is `DomQ` over all of
-  them at the revoke's start (every cap of a non-IRQ `OS` slot in the class `ZQ`).
-* **`IrqZ` at the revoke's start**: no IRQ-node slot holds a cap. Needed because every deletion top in the A64 chain
-  (QueueZombieQ's `cdt.delete.zqIGTME` and up) requires the deleted slot off the IRQ node (`¬ IslN`), and an
-  IRQ-node slot can be an MDB child: `SetIRQHandler` inserts the notification cap into the IRQ node as a child of the
-  invoked slot (interrupt.rs:81–83), so revoking a notification or an untyped cap deletes it. Kept through the loop by
-  `IrqK`. Discharging it needs a deletion top for an IRQ-node slot (handoff §97, plan).
+  them at the revoke's start (every cap of a non-IRQ `OS` slot in the class `ZQ`). Gen 94 (ruling item 2): this
+  `DomQ` is not derivable from `SysL` — `ZQ`'s `ObjOut Fp` clause fails at reachable states (a CNode whose slot 0
+  holds a frame cap; handoff §98).
 -/
 import Fl4ProofsA64.P1.MdbLiveX
 open Aeneas Aeneas.Std Result
@@ -56,20 +60,6 @@ structure DelQ (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS D V
   isc : L.mem s (scA I) = Is
   irq : IrqN st (L.ksb s0) s
 
-/-- **Every IRQ-node slot holds `Null`.** -/
-def IrqZ (st : machine.Store S) [L : LawfulStore st] (kb : U64) (s : S) : Prop :=
-  ∀ i : U64, i.val < 5376 → obj.Slot.cap st (irqSlotA kb i) s = ok .Null
-
-theorem IrqZ.of_k {kb : U64} {s s' : S} (h : IrqZ st kb s) (k : IrqK st kb s s') : IrqZ st kb s' := fun i hi => by
-  rcases k i hi with e | e
-  · rw [e]; exact h i hi
-  · exact e
-
-/-- A non-null slot is off the IRQ node when every IRQ-node slot is `Null`. -/
-theorem IrqZ.not_isl {kb y : U64} {s : S} (h : IrqZ st kb s) {c : capability.Cap}
-    (hc : obj.Slot.cap st y s = ok c) (hn : c ≠ .Null) : ¬ IslN kb y := fun ⟨i, hi, e⟩ => by
-  rw [e, h i hi] at hc; exact hn (okinj hc).symm
-
 /-! ## No cap is the parent of a `Null` slot -/
 
 theorem same_region_null (c : capability.Cap) : objects.same_region_as c .Null = ok false := by
@@ -85,6 +75,158 @@ theorem cdt.is_mdb_parent_of.null {s : S} {x y : U64} (hy : obj.Slot.cap st y s 
     rw [hca, bind_ok, hy, bind_ok, same_region_null, bind_ok]
     simp
   · exact (WP.spec_ok _).2 rfl
+
+/-! ## Deleting an IRQ-node slot (gen 94) -/
+
+/-- An IRQ-node cap (notification or `Null`) is a leaf. -/
+theorem zl_irqNt {c : capability.Cap} (h : IrqNt c) : ZL c := by
+  rcases h with ⟨n, b0, b1, b2, rfl⟩ | rfl
+  exacts [Or.inr (Or.inr (Or.inl ⟨n, b0, b1, b2, rfl⟩)), zl_null]
+
+/-- An IRQ-node cap is in every domain class. -/
+theorem zq_irqNt {K : capability.Cap → Prop} {Vc D Scs Fp : Set U64} {I Is y : U64} {c : capability.Cap}
+    (h : IrqNt c) : ZQ K Vc D Scs Fp I Is y c := by
+  refine Or.inl ⟨Or.inl (Or.inl (Or.inl (zl_irqNt h))), ?_⟩
+  rcases h with ⟨n, b0, b1, b2, rfl⟩ | rfl
+  · rintro p' (⟨r, g, b, e⟩ | e | ⟨t', n', e⟩) <;> cases e
+  · exact objout_null
+
+/-- The IRQ-node slots after emptying one of them, the other `OS` caps kept: `IrqN`. -/
+theorem IrqN.emp {D : Set U64} {kb x : U64} {s s' : S} (hIO : IrqOK OS D kb) (h : IrqN st kb s)
+    (k : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s' = obj.Slot.cap st y s) (hx : obj.Slot.cap st x s' = ok .Null) :
+    IrqN st kb s' := fun i hi c hc => by
+  by_cases e : irqSlotA kb i = x
+  · rw [e, hx] at hc; rw [← okinj hc]; exact Or.inr rfl
+  · rw [k _ (hIO.1 i hi) e] at hc; exact h i hi c hc
+
+/-- The IRQ-node slots after emptying one of them, the other `OS` caps kept: `IrqK`. -/
+theorem IrqK.emp {D : Set U64} {kb x : U64} {s s' : S} (hIO : IrqOK OS D kb)
+    (k : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s' = obj.Slot.cap st y s) (hx : obj.Slot.cap st x s' = ok .Null) :
+    IrqK st kb s s' := fun i hi => by
+  by_cases e : irqSlotA kb i = x
+  · rw [e]; exact Or.inr hx
+  · exact Or.inl (k _ (hIO.1 i hi) e)
+
+section irq
+variable {A : Type _} {ar : machine.Arch A} {D Fp Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+
+set_option maxHeartbeats 2000000 in
+/-- **The immediate finalisation of an IRQ-node slot** (a notification or `Null`, `IrqN`): one round — `Null` exits at
+once; a notification is finalised to `(Null, Null)` (QueueZombieV's `finL`), removable, so the loop exits with the
+`Null` cleanup. Facts as QueueZombieQ's `zqGTMEQ` (finalisation by `finXQG` and the field's `fin`). -/
+theorem cdt.finalise_slot_immediate.irqME {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) {a : A} {x I Is : U64}
+    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s)
+    (hxI : IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs Fp I Is s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop} {Em : S → U64 → Prop}
+    (hM : LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
+      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em M) (hm : M s) :
+    cdt.finalise_slot_immediate st ar s a x ⦃ r =>
+      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
+        M r.2.1 ∧ (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x) ∧ DomQ st K Vc D H.scs Fp I Is r.2.1 ∧
+        L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  obtain ⟨i, hi, rfl⟩ := hxI
+  have hx := E.irq.1 i hi
+  unfold cdt.finalise_slot_immediate cdt.finalise_slot_immediate_loop
+  apply loop.spec_decr_nat (measure := fun y => y.2.2.val) (inv := fun y => y.1 = s)
+  · rintro ⟨s1, a1, fuel⟩ e1
+    simp only at e1
+    subst s1
+    dsimp only
+    unfold cdt.finalise_slot_immediate_loop.body
+    split
+    swap
+    · exact (WP.spec_ok _).2 ⟨h, hY, hm, (by intro v hv; simp_all), hD, hI, hIs, hN, IrqK.refl s⟩
+    step as ⟨fuel1, hf1⟩
+    obtain ⟨c, hc⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st (irqSlotA (L.ksb s0) i) s hS)
+    rw [hc, bind_ok]
+    refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 c)) fun bn hbn => ?_
+    split
+    · rename_i hbt
+      have hc0 : obj.Slot.cap st (irqSlotA (L.ksb s0) i) s = ok .Null := by
+        rw [hc]; congr 1; subst hbt; cases c <;> first | rfl | (simp [capability.Cap.is_null] at hbn)
+      exact (WP.spec_ok _).2 ⟨h, hY, hm, (fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s _ hc0⟩), hD, hI, hIs,
+        hN, IrqK.refl s⟩
+    have hnt : IrqNt c := hN i hi c hc
+    refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s _ c hS)) fun fin hfe => ?_
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (finXQG E.arch E.os E.sca E.vc E.vr hK hTy h E.irq hN hY h.ksb hx hc
+      (zq_irqNt (Fp := Fp) hnt) a1 fin) (hM.fin s a1 _ c fin h hm hx hc ⟨zq_irqNt hnt, hY, hN⟩ hfe.1))
+      (finL E.arch E.os E.sca E.vc h hx hc (zl_irqNt hnt) a1 fin)) ?_
+    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨⟨hcl, h2, k2, -, j2', sc2, y2⟩, m2, -, e2⟩, e0, -⟩
+    simp only [Prod.mk.injEq] at e0
+    obtain ⟨rfl, rfl⟩ := e0
+    simp only at hcl h2 k2 j2' sc2 y2 m2 e2
+    have d2 : DomQ st K Vc D H.scs Fp I Is s2 := hD.oka E.irq.2 E.dom k2
+    have j2 : L.idleW s2 = I := j2'.trans hI
+    have js2 : L.mem s2 (scA I) = Is := by rw [hI] at sc2; exact sc2.trans hIs
+    have e2' := e2 rfl
+    first
+    | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte]
+       exact (WP.spec_ok _).2 ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2,
+         hN.oka E.irq k2, IrqK.oka E.irq k2⟩)
+    | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
+       exact ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2, hN.oka E.irq k2,
+         IrqK.oka E.irq k2⟩)
+    | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, y2, m2, hcl, e2', d2, j2, js2, hN.oka E.irq k2,
+         IrqK.oka E.irq k2⟩)
+  · rfl
+
+set_option maxHeartbeats 2000000 in
+/-- **The exposed deletion of an IRQ-node slot** (`finalise_slot_immediate.irqME`, then `empty_slot` of the slot:
+the other `OS` caps kept, the slot `Null`); facts as QueueZombieQ's `cdt.delete.zqIGTMEQ`. -/
+theorem cdt.delete.irqME {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) {a : A} {x I Is : U64}
+    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s)
+    (hxI : IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs Fp I Is s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop} {Em : S → U64 → Prop}
+    (hM : LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
+      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em M) (hm : M s) :
+    cdt.delete st ar s a x true ⦃ r =>
+      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
+        M r.2.1 ∧ DomQ st K Vc D H.scs Fp I Is r.2.1 ∧ L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧
+        IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  have hx : x ∈ OS := by obtain ⟨i, hi, rfl⟩ := hxI; exact E.irq.1 i hi
+  have hxD : x ∉ D := fun hd => E.irq.2 x hd hxI
+  unfold cdt.delete
+  simp only [↓reduceIte]
+  refine WP.spec_bind (cdt.finalise_slot_immediate.irqME (a := a) E hK hTy h hxI hD hI hIs hN hY hM hm) ?_
+  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1, d1, j1, js1, N1, q1⟩
+  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 d1 j1 js1 N1 q1 ⊢
+  rcases r with v | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs E.arch E.os E.vc h1 hx (hv1 v rfl).1 E.irqSt)
+      (cdt.empty_slot.vk E.arch E.os E.vr h1 hx (hv1 v rfl).1 h1.ksb))
+      (hM.emp s1 a1 x _ h1 m1 hx (hv1 v rfl).1 (hv1 v rfl).2)) ?_
+    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
+    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
+    obtain ⟨h2, k2, c2, i2, sc2⟩ := h2
+    have kc : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s2 = obj.Slot.cap st y s1 := fun y hy e => by
+      rw [DPF.slot_cap_dec, DPF.slot_cap_dec, (k2 y hy e).1, (k2 y hy e).2]
+    refine (WP.spec_ok _).2 ⟨h2, hTy _ _ y1 v2, m2, DomQ.upd d1 fun z hz => Or.inl (kc z (E.dom hz) fun e =>
+      hxD (e ▸ hz)), i2.trans j1, (sc2 I (j1 ▸ h1.idleT)).trans js1, N1.emp E.irq kc c2,
+      q1.trans (IrqK.emp E.irq kc c2)⟩
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 ⟨h1, y1, m1, d1, j1, js1, N1, q1⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The exposed deletion of an IRQ-node slot on a `DelQ` state keeps `DelQ`** (`cdt.delete.irqME`, field
+MdbLiveW's `DelS.fieldL`). -/
+theorem cdt.delete.irqQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c)
+    {a : A} {x I Is : U64} (Q : DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 s) (hxI : IslN (L.ksb s0) x) :
+    cdt.delete st ar s a x true ⦃ r =>
+      DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
+  WP.spec_mono (cdt.delete.irqME (a := a) E hK hTy Q.jv hxI Q.dom Q.idle Q.isc Q.irq Q.ty (E.fieldL hK hTy hKL s)
+      ⟨⟨Q.sys.sys.start, ⟨Q.sym, Q.sys.vr, Q.sys.ly⟩⟩, Q.sys.ln⟩)
+    fun _ ⟨j, y, ⟨⟨m, v⟩, ln⟩, d, i, is, n, k⟩ =>
+      ⟨⟨j, y, ⟨Q.sys.sys.fin E.heap Q.jv j E.ub m, ln, v.vr, v.ly⟩, v.sym, d, i, is, n⟩, k⟩
+
+end irq
 
 /-! ## The loop's steps -/
 
@@ -123,11 +265,11 @@ theorem sched.preemption_point.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
 
 set_option maxHeartbeats 2000000 in
 /-- **`cdt.revoke` of an `OS` slot keeps `DelQ`** (hence `SysL ∧ SymL`), the IRQ-node slots kept or emptied; case
-facts `hDall` and `IrqZ` at the start (module docstring). -/
+fact `hDall` (module docstring). -/
 theorem cdt.revoke.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c)
     (hDall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ D) {a : A} {x I Is : U64}
-    (Q : DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 s) (hZ : IrqZ st (L.ksb s0) s) (hx : x ∈ OS) :
+    (Q : DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r =>
       DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
@@ -151,16 +293,14 @@ theorem cdt.revoke.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
     rename_i hn0
     have hn0' : NxA st s1 x ≠ 0#u64 := by simpa using hn0
     have hnx : NxA st s1 x ∈ OS := (MdbS.lnk E.os Q1.sys.sys.stz.1.1.mdbS hx).2 hn0'
-    obtain ⟨c, hc⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st (NxA st s1 x) s1 hS)
-    by_cases hcn : c = .Null
-    · subst hcn
-      refine WP.spec_bind (cdt.is_mdb_parent_of.null hc) fun bp hbp => ?_
-      subst hbp
-      exact (WP.spec_ok _).2 ⟨Q1, k1⟩
-    have hnI : ¬ IslN (L.ksb s0) (NxA st s1 x) := (hZ.of_k k1).not_isl hc hcn
     refine WP.spec_bind (P0.cdt.is_mdb_parent_of.p0 st s1 x (NxA st s1 x) hS) fun bp _ => ?_
     split
-    · refine WP.spec_bind (cdt.delete.delQ E hK hTy hKL Q1 hnx hnI (hDall _ hnx hnI)) ?_
+    · have hdel : cdt.delete st ar s1 a1 (NxA st s1 x) true ⦃ r =>
+          DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s1 r.2.1 ⦄ := by
+        by_cases hnI : IslN (L.ksb s0) (NxA st s1 x)
+        · exact cdt.delete.irqQ E hK hTy hKL Q1 hnI
+        · exact cdt.delete.delQ E hK hTy hKL Q1 hnx hnI (hDall _ hnx hnI)
+      refine WP.spec_bind hdel ?_
       rintro ⟨r, s2, a2⟩ ⟨Q2, k2⟩
       try simp only [uncurry_apply_pair] at Q2 k2 ⊢
       rcases r with _ | e
@@ -188,9 +328,9 @@ theorem cdt.revoke.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
 theorem cdt.revoke.sysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c)
     (hDall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ D) {a : A} {x I Is : U64}
-    (Q : DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 s) (hZ : IrqZ st (L.ksb s0) s) (hx : x ∈ OS) :
+    (Q : DelQ st H Cs OS D Vc Ub Ac Fp K Ty ia ie I Is s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r => SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ :=
-  WP.spec_mono (cdt.revoke.delQ E hK hTy hKL hDall Q hZ hx) fun _ h => ⟨h.1.sys, h.1.sym⟩
+  WP.spec_mono (cdt.revoke.delQ E hK hTy hKL hDall Q hx) fun _ h => ⟨h.1.sys, h.1.sym⟩
 
 end rv
 
