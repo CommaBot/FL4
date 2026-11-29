@@ -1373,3 +1373,54 @@ fn guests_cannot_disable_the_cores_caches() {
     let (s, _, _, v) = fixture(2);
     assert_ne!(vcpu::get(&s, v, 8) & (SEL_CR0 << 32), 0);
 }
+
+/// `TCBSetEPTRoot` (seL4 `handleInvocation` order): every validation error
+/// leaves the caller as it was; once validation passes, the caller is
+/// `Restart` before the old root is deleted, so a deletion that is preempted
+/// restarts the invocation; on success the derived root is in `SLOT_EPT`.
+#[test]
+fn set_ept_root_restarts_the_caller_before_deleting_the_old_root() {
+    use fl4_core::tcb as tcb_inv;
+    let root = Cap::Ept { ptr: 0x90000, level: 0, mapped: true, asid: 3, vaddr: 0 };
+    let setup = |src: Cap| {
+        let (mut s, a, caller, _) = fixture(0);
+        sched::set_thread_state(&mut s, caller, sched::TS_RUNNING);
+        let target = Tcb(0x30000);
+        let extra = [Slot(0x50000), Slot(0x50020), Slot(0x50040)];
+        extra[0].set_cap(&mut s, src);
+        let invoked = Slot(0x50060);
+        invoked.set_cap(&mut s, Cap::Thread { ptr: target.0 });
+        (s, a, caller, target, extra, invoked)
+    };
+
+    // Validation errors: the caller is not restarted.
+    for (i, (src, err)) in [
+        (Cap::Null, Exc::Sys(SysError::TruncatedMessage)),
+        (Cap::Ept { ptr: 0x90000, level: 0, mapped: false, asid: 0, vaddr: 0 }, Exc::Sys(SysError::IllegalOperation)),
+        (Cap::Ept { ptr: 0x90000, level: 1, mapped: true, asid: 3, vaddr: 0 }, Exc::Sys(SysError::IllegalOperation)),
+    ].into_iter().enumerate() {
+        let (mut s, mut a, caller, target, mut extra, invoked) = setup(src);
+        if src.is_null() {
+            extra[0] = Slot(0);
+        }
+        let ctx = tcb_inv::Ctx { length: 0, buf: 0, call: false, slot: invoked, extra: &extra };
+        assert!(tcb_inv::decode(&mut s, &mut a, label::TCBSetEPTRoot, target, &ctx) == Err(err), "case {i}");
+        assert_eq!(caller.state(&s), sched::TS_RUNNING, "case {i}");
+        assert!(target.slot(tcb::SLOT_EPT).cap(&s).is_null());
+    }
+
+    // The old root's deletion is preempted: the caller is already Restart.
+    let (mut s, mut a, caller, target, extra, invoked) = setup(root);
+    target.slot(tcb::SLOT_EPT).set_cap(&mut s, Cap::CNode { ptr: 0x70000, radix: 0, guard: 0, guard_size: 0 });
+    ks_set(&mut s, ks::WORK_UNITS, sched::MAX_WORK_UNITS_PER_PREEMPTION - 1);
+    let ctx = tcb_inv::Ctx { length: 0, buf: 0, call: false, slot: invoked, extra: &extra };
+    assert!(tcb_inv::decode(&mut s, &mut a, label::TCBSetEPTRoot, target, &ctx) == Err(Exc::Preempted));
+    assert_eq!(caller.state(&s), sched::TS_RESTART, "a preempted delete must restart the invocation");
+
+    // Success: the derived root is installed and the caller is Restart.
+    let (mut s, mut a, caller, target, extra, invoked) = setup(root);
+    let ctx = tcb_inv::Ctx { length: 0, buf: 0, call: false, slot: invoked, extra: &extra };
+    assert!(tcb_inv::decode(&mut s, &mut a, label::TCBSetEPTRoot, target, &ctx).is_ok());
+    assert!(target.slot(tcb::SLOT_EPT).cap(&s) == root);
+    assert_eq!(caller.state(&s), sched::TS_RESTART);
+}
