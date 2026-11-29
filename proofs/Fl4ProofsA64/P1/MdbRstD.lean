@@ -475,8 +475,9 @@ theorem StZ.devRst (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS) {s : S} (hSt
     exact ⟨hux, by rw [← hk u hu hux]; exact hc⟩
   refine ⟨⟨⟨MdbST.of hO.nz hM ⟨G, par, hT'⟩, hR.recapU hut0 hk (fun y hy => (hl y hy).2),
     fun u hu p' b' i' hc => hV u hu p' b' i' (ram u hu p' b' i' hc).2, fun u hu p' b' i' hc a ha h1 h2 => ?_,
-    CoverR.recapU (R := CovBy) (fun _ _ h => h.ut) hC hut0 hk⟩, hz.recapU hut hk, fun u hu p' b' i' hc => ?_⟩,
-    fun y hy ptr size rights x1 x2 x3 x4 hc => ?_, CoverR.recapU (R := CovZ) (fun _ _ h => h.ut) hCZ hut0 hk⟩
+    CoverR.recapU (R := CovBy) (fun _ _ h => h.ut) hC hut0 hk (by simp only [L.ksb_wr])⟩, hz.recapU hut hk,
+    fun u hu p' b' i' hc => ?_⟩, fun y hy ptr size rights x1 x2 x3 x4 hc => ?_,
+    CoverR.recapU (R := CovZ) (fun _ _ h => h.ut) hCZ hut0 hk (by simp only [L.ksb_wr])⟩
   · obtain ⟨hux, hc0⟩ := ram u hu p' b' i' hc
     have a0 := hO.al0 hx
     have a8 := hO.al hx (k := 8#u64) (by simp) (by simp)

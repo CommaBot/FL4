@@ -77,7 +77,7 @@ theorem untyped.retype.stZFCA (hA : P0.ArchTotal ar) (hH : HeapOK H)
   refine WP.spec_mono (WP.spec_and (untyped.retype.stZFA hA hH hO hW hT0 hSt hF q hDb hrun e h0 a hx hsrc hcs hU
       hdev hal hfi hA0 hAw hH' hHH' hHn hinj hcan)
     (untyped.retype.covR (R := CovZ) CovZ.null (fun _ _ h => h.ut) hA hH hO ⟨hM, hTr, hUi⟩ hN hV2 hUZ2
-      (hCZ.keepO k) a hsrc (by rw [k.capA hsrc]; exact hcs) nt us dest off win aligned dev rfl hn
+      (hCZ.keepO k w.1) a hsrc (by rw [k.capA hsrc]; exact hcs) nt us dest off win aligned dev rfl hn
       (by rw [← hval]; exact hv64) hdev hal hfi hA0 hAw
       (nodeAt_aligned hN0 (by rw [debug_val]; omega) (by rw [debug_val]))
       (fun hb => capw_ne_node q2 hb h0 (by rw [debug_val]; omega) rfl)
@@ -137,7 +137,8 @@ theorem untyped.decode.stZFC (hA : P0.ArchTotal ar) {s : S} (hSt : StZ st H Cs O
   untyped.decode.decG (P := fun _ s' => ∃ H' : Heap, StZ st H' Cs OS s' ∧ FrameOK st H' OS s' ∧ CoverZ st OS s') hA
     a lbl len slot buf ptr sb fi dev (fun _ => ⟨H, hSt, hF, hCZ⟩) hsh fun s2 reset aligned nt us dest off win e hU =>
       hRet s2 reset aligned nt us dest off win e hU (StZ.restartEq hH hO q hSt e)
-        (hF.keepO (restart_frame hO q e).1) (hCZ.keepO (restart_frame hO q e).1)
+        (hF.keepO (restart_frame hO q e).1)
+        (hCZ.keepO (restart_frame hO q e).1 (restart_frame hO q e).2.1)
 
 end arch
 

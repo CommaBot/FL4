@@ -324,13 +324,19 @@ def EmC (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (x : 
   ∀ y ∈ OS, y ≠ x → capA st s y ≠ .Null → CovZ (capA st s x) y → ∃ z ∈ OS, z ≠ x ∧ CovZ (capA st s z) y
 
 /-- `ZrC` from the remainder covering what the slot's cap covers. -/
-theorem ZrC.of_tr {s : S} (h : CoverZ st OS s) {x p t n : U64} (hx : x ∈ OS) (hn : capA st s x ≠ .Null)
+theorem ZrC.of_tr {s : S} (h : CoverZ st OS s) {x p t n : U64} (hx : x ∈ OS) (hI : ¬ IslN (L.ksb s) x)
+    (hn : capA st s x ≠ .Null)
     (htr : ∀ y, CovZ (capA st s x) y → CovZ (.Zombie p (t &&& 255#u64) n) y) : ZrC st OS s x p t n := by
   refine ⟨fun y _ _ _ hc => htr y hc, ?_⟩
-  obtain ⟨z, hz, hc⟩ := h x hx hn
+  obtain ⟨z, hz, hc⟩ := h x hx hI hn
   by_cases e : z = x
   · subst e; exact Or.inr (htr _ hc)
   · exact Or.inl ⟨z, hz, e, hc⟩
+
+/-- (gen 117) **A slot holding no notification and no `Null` is no IRQ-node slot** (`IrqN`). -/
+theorem not_islN_of_irqN {kb : U64} {s : S} (hN : IrqN st kb s) {x : U64} (hn : ¬ IrqNt (capA st s x)) :
+    ¬ IslN kb x := by
+  rintro ⟨i, hi, rfl⟩; exact hn (hN i hi _ (capA_eq s _))
 
 /-- An `OKA` step keeps a cap that is no notification and not `Null`. -/
 theorem oka_keepN {kb : U64} {s s' : S} (hN : IrqN st kb s) (k : OKA st OS kb s s') {z : U64} (hz : z ∈ OS)
@@ -346,20 +352,21 @@ theorem oka_x {kb : U64} {s s' : S} (k : OKA st OS kb s s') {x : U64} (hx : x �
   · exact Or.inr (capA_okZ e)
 
 /-- **`CoverZ` along an `OKA` step** (module docstring). -/
-theorem CoverZ.oka {kb : U64} {s s' : S} (h : CoverZ st OS s) (hN : IrqN st kb s) (k : OKA st OS kb s s') :
-    CoverZ st OS s' :=
-  CoverR.step (R := CovZ) h (fun z hz ⟨_, hr⟩ => ⟨z, hz, oka_keepN hN k hz hr.nirq⟩) fun y hy hn => Or.inl (by
+theorem CoverZ.oka {kb : U64} {s s' : S} (h : CoverZ st OS s) (hN : IrqN st kb s) (k : OKA st OS kb s s')
+    (hks : L.ksb s' = L.ksb s) : CoverZ st OS s' :=
+  CoverR.step (R := CovZ) h hks (fun z hz ⟨_, hr⟩ => ⟨z, hz, oka_keepN hN k hz hr.nirq⟩) fun y hy _ hn => Or.inl (by
     rcases oka_x k hy with e | e
     · rw [← e]; exact hn
     · exact absurd e hn)
 
 /-- **`CoverZ` after emptying a slot that may be emptied** (`EmC`). -/
 theorem CoverZ.emptied {s s' : S} {x : U64} (h : CoverZ st OS s) (he : EmC st OS s x)
-    (hcr : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y) (hx0 : capA st s' x = .Null) : CoverZ st OS s' := by
-  intro y hy hn
+    (hcr : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y) (hx0 : capA st s' x = .Null)
+    (hks : L.ksb s' = L.ksb s) : CoverZ st OS s' := by
+  intro y hy hI hn
   have hyx : y ≠ x := fun e => by rw [e, hx0] at hn; exact hn rfl
   have hn0 : capA st s y ≠ .Null := by rw [← hcr y hy hyx]; exact hn
-  obtain ⟨z, hz, hcv⟩ := h y hy hn0
+  obtain ⟨z, hz, hcv⟩ := h y hy (hks ▸ hI) hn0
   by_cases hzx : z = x
   · subst hzx
     obtain ⟨z', hz', hzx', hcv'⟩ := he y hy hyx hn0 hcv
@@ -386,6 +393,8 @@ theorem finCZ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
   have hcx := capA_okZ hc
   have hN := hX.2.2
   have k0 := finXQG (a := a) (fin := f) hP hO hA hV hR hK hTy h hIO hN hX.2.1 h.ksb hx hc hX.1
+  have hIx : ¬ IrqNt (capA st s x) → ¬ IslN (L.ksb s) x := fun hn => by
+    rw [h.ksb]; exact not_islN_of_irqN hN hn
   obtain ⟨G, hML, -, -, -, -⟩ := hm.mdbS
   rcases cap_cls c with ⟨p, r, g, b, rfl⟩ | ⟨p, rfl⟩ | ⟨p, t, n, rfl⟩ | rfl | ⟨hc0, hnc⟩
   · -- a CNode cap
@@ -402,7 +411,8 @@ theorem finCZ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
       rw [e, WP.spec_ok]
       refine ⟨hC, fun p' t' n' e' => ?_, fun hrm y hy hyx _ hcv => ?_⟩
       · cases e'
-        exact ZrC.of_tr hC hx (by rw [hcx]; exact fun e => by cases e) fun y hcv => by
+        exact ZrC.of_tr hC hx (hIx (by rw [hcx]; rintro (⟨_, _, _, _, e⟩ | e) <;> cases e))
+          (by rw [hcx]; exact fun e => by cases e) fun y hcv => by
           rw [hcx] at hcv; rw [and255 (by omega)]; exact CovZ.cn_z hr hn hcv
       · rw [hcx] at hcv
         have hb : p.val ≤ y.val := by
@@ -422,15 +432,17 @@ theorem finCZ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     have hthn : ¬ IrqNt (capA st s x) := by
       rw [hcx]; rintro (⟨_, _, _, _, e⟩ | e) <;> cases e
     refine WP.spec_mono (WP.spec_and k0 R) ?_
-    rintro r ⟨⟨-, -, k, -⟩, e2⟩
+    rintro r ⟨⟨-, hj, k, -⟩, e2⟩
+    have hks : L.ksb r.2.1 = L.ksb s := hj.ksb.trans h.ksb.symm
     have hxk : capA st r.2.1 x = .Thread p := by rw [oka_keepN hN k hx hthn, hcx]
-    refine ⟨hC.oka hN k, fun p' t' n' e' => ?_, fun hrm y hy hyx _ hcv => ?_⟩
+    refine ⟨hC.oka hN k hks, fun p' t' n' e' => ?_, fun hrm y hy hyx _ hcv => ?_⟩
     · rw [e2] at e'
       cases f
       · simp at e'
       · simp only [↓reduceIte] at e'
         cases e'
-        exact ZrC.of_tr (hC.oka hN k) hx (by rw [hxk]; exact fun e => by cases e) fun y hcv => by
+        exact ZrC.of_tr (hC.oka hN k hks) hx (by rw [hks]; exact hIx hthn) (by rw [hxk]; exact fun e => by cases e)
+          fun y hcv => by
           rw [hxk] at hcv; rw [and255 (by simp [capability.ZOMBIE_TCB])]; exact CovZ.th_z hcv
     · rw [e2] at hrm
       rw [hxk] at hcv
@@ -451,7 +463,8 @@ theorem finCZ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     rw [fin_zombie.z, WP.spec_ok]
     refine ⟨hC, fun p' t' n' e' => ?_, fun hrm y hy hyx _ hcv => ?_⟩
     · cases e'
-      exact ZrC.of_tr hC hx (by rw [hcx]; exact fun e => by cases e) fun y hcv => by
+      exact ZrC.of_tr hC hx (hIx (by rw [hcx]; rintro (⟨_, _, _, _, e⟩ | e) <;> cases e))
+        (by rw [hcx]; exact fun e => by cases e) fun y hcv => by
         rw [hcx] at hcv; rw [and255 ht]; exact hcv
     · rw [hcx] at hcv
       have hb := baseA_zombie hcv
@@ -470,16 +483,29 @@ theorem finCZ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     rw [e, WP.spec_ok]
     exact ⟨hC, fun _ _ _ e => (by cases e), fun _ y _ _ _ hcv => by
       rw [hcx] at hcv; exact absurd hcv (CovZ.null y)⟩
-  · -- a cap covering no slot
-    refine WP.spec_mono k0 fun r hr => ?_
-    obtain ⟨_, _, k, _⟩ := hr
+  · -- a cap covering no slot; on an IRQ-node slot a notification, whose remainder is no `Zombie`
+    have hnZ : objects.finalise_cap st ar s a c f false ⦃ r => IslN (L.ksb s) x → ∀ p t n, r.1.1 ≠ .Zombie p t n ⦄ := by
+      by_cases hI : IslN (L.ksb s) x
+      · obtain ⟨i, hi, ex⟩ := hI
+        have hnt : IrqNt c := hN i hi c (by rw [← h.ksb, ← ex]; exact hc)
+        rcases hnt with ⟨n0, b0, b1, b2, rfl⟩ | e0
+        · rcases hX.1 with ⟨hz, -⟩ | hk'
+          · refine WP.spec_mono (remP hP hO hA hV h hIO hN hx hc hz a f) fun r hr _ p t n e => ?_
+            rcases hr p t n e with ⟨_, _, _, e'⟩ | e' | ⟨_, _, e'⟩ <;> cases e'
+          · exact WP.spec_mono (hK s a _ f hX.2.1 h.ksb hk') fun r hr _ p t n e => by simp [hr.1] at e
+        · exact absurd e0 hc0
+      · exact WP.spec_mono k0 fun _ _ h' => absurd h' hI
+    refine WP.spec_mono (WP.spec_and k0 hnZ) fun r ⟨hr, hz0⟩ => ?_
+    obtain ⟨_, hj, k, _⟩ := hr
+    have hks : L.ksb r.2.1 = L.ksb s := hj.ksb.trans h.ksb.symm
     have hnc' : ∀ y, ¬ CovZ (capA st r.2.1 x) y := fun y hy => by
       rcases oka_x k hx with e | e <;> rw [e] at hy
       · rw [hcx] at hy; exact hnc y hy
       · exact CovZ.null y hy
-    refine ⟨hC.oka hN k, fun p' t' n' _ => ⟨fun y _ _ _ hcv => absurd hcv (hnc' y), ?_⟩,
+    refine ⟨hC.oka hN k hks, fun p' t' n' ez => ⟨fun y _ _ _ hcv => absurd hcv (hnc' y), ?_⟩,
       fun _ y _ _ _ hcv => absurd hcv (hnc' y)⟩
-    obtain ⟨z, hz, hcv⟩ := hC x hx (by rw [hcx]; exact hc0)
+    have hI : ¬ IslN (L.ksb s) x := fun hI => hz0 hI p' t' n' ez
+    obtain ⟨z, hz, hcv⟩ := hC x hx hI (by rw [hcx]; exact hc0)
     have hzx : z ≠ x := fun e => by rw [e, hcx] at hcv; exact hnc x hcv
     exact Or.inl ⟨z, hz, hzx, by rw [oka_keepN hN k hz hcv.nirq]; exact hcv⟩
 
@@ -491,14 +517,15 @@ theorem obj.Slot.set_cap.covZ (hO : OSOK T Ω Sg OS) {s : S} {x p t n : U64} (hx
   have e0 := capA_wr2_self (st := st) (s := s) hO hx (decode_zw p t n hp)
   have eo : ∀ y ∈ OS, y ≠ x → capA st (L.wr (L.wr s x (zw p t)) (wa x 8#u64) n) y = capA st s y :=
     fun y hy hne => capA_wr2_other hO hx hy hne
-  intro y hy hn
+  intro y hy hI hn
+  simp only [L.ksb_wr] at hI
   by_cases hyx : y = x
   · subst hyx
     rcases hz.2 with ⟨z, hz', hzx, hc⟩ | hc
     · exact ⟨z, hz', by rw [eo z hz' hzx]; exact hc⟩
     · exact ⟨y, hy, by rw [e0]; exact hc⟩
   · have hn0 : capA st s y ≠ .Null := by rw [← eo y hy hyx]; exact hn
-    obtain ⟨z, hz', hc⟩ := h y hy hn0
+    obtain ⟨z, hz', hc⟩ := h y hy hI hn0
     by_cases hzx : z = x
     · subst hzx; exact ⟨z, hz', by rw [e0]; exact hz.1 y hy hyx hn0 hc⟩
     · exact ⟨z, hz', by rw [eo z hz' hzx]; exact hc⟩
@@ -582,15 +609,16 @@ theorem obj.Slot.set_cap.covZd (hO : OSOK T Ω Sg OS) {s : S} (hm : MdbST st OS 
           have hreg := hm.reg _ heO (by rw [hce]; exact physA_zombie _ _ _)
           rw [hce] at hreg
           exact CovZ.zbase hw.2 (by omega) (hO.fit _ heO) hreg
-  intro y hy hn
+  intro y hy hI hn
+  simp only [L.ksb_wr] at hI
   by_cases hyx : y = x
   · subst hyx
-    obtain ⟨z, hz, hcv⟩ := h y hy (by rw [hcx]; exact fun e => by cases e)
+    obtain ⟨z, hz, hcv⟩ := h y hy hI (by rw [hcx]; exact fun e => by cases e)
     by_cases hzx : z = y
     · subst hzx; rw [hcx] at hcv; exact key z hy (by rw [hcx]; exact fun e => by cases e) hcv
     · exact ⟨z, hz, by rw [eo z hz hzx]; exact hcv⟩
   · have hn0 : capA st s y ≠ .Null := by rw [← eo y hy hyx]; exact hn
-    obtain ⟨z, hz, hcv⟩ := h y hy hn0
+    obtain ⟨z, hz, hcv⟩ := h y hy hI hn0
     by_cases hzx : z = x
     · subst hzx; rw [hcx] at hcv; exact key y hy hn0 hcv
     · exact ⟨z, hz, by rw [eo z hz hzx]; exact hcv⟩
@@ -607,8 +635,8 @@ theorem cdt.cap_swap_for_delete.covZ (hO : OSOK T Ω Sg OS) (hDO : D ⊆ OS) (hD
   have hreg := hm.reg y (hDO hy) (by rw [hcy]; exact physA_zombie _ _ _)
   rw [hcy] at hreg
   exact cdt.cap_swap_for_delete.covR hO h hm.mdbS (hDO hp) (hDO hy) (hDC p hp) (hDC y hy)
-    (fun _ => ⟨y, hDO hy, by rw [hcy]; exact CovZ.zbase hw.2 hn (hO.fit p (hDO hp)) hreg⟩)
-    (fun _ => h y (hDO hy) (by rw [hcy]; exact fun e => by cases e))
+    (fun _ _ => ⟨y, hDO hy, by rw [hcy]; exact CovZ.zbase hw.2 hn (hO.fit p (hDO hp)) hreg⟩)
+    (fun hI _ => h y (hDO hy) hI (by rw [hcy]; exact fun e => by cases e))
 
 end steps
 
@@ -643,9 +671,11 @@ theorem LoopMZ.covZ {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop} (
     (hM.swap s p y hC m.1 hp hy hne (hz.elim fun t h' => h'.elim fun n h'' => ⟨p, t, n, h''.1⟩))
     (cdt.cap_swap_for_delete.covZ hO hDO hDC (hMS s m.1) m.2 hp hy hz)) fun _ h => h
   pre s a hC m := WP.spec_mono (WP.spec_and (hM.pre s a hC m.1)
-    (sched.preemption_point.jv hP hO hV hC (by rw [hC.ksb]; exact hW))) fun _ ⟨h1, ⟨_, k, _⟩⟩ => ⟨h1, m.2.keepO k⟩
-  emp s a x cl hC m hx hcl he := WP.spec_mono (WP.spec_and (hM.emp s a x cl hC m.1 hx hcl)
-    (cdt.empty_slot.capsJ hP hO hC hap (hMS s m.1).mdbS hx hcl)) fun _ ⟨h1, h2⟩ => ⟨h1, m.2.emptied he h2.1 h2.2⟩
+    (sched.preemption_point.jv hP hO hV hC (by rw [hC.ksb]; exact hW))) fun _ ⟨h1, ⟨hj, k, _⟩⟩ =>
+      ⟨h1, m.2.keepO k (hj.ksb.trans hC.ksb.symm)⟩
+  emp s a x cl hC m hx hcl he := WP.spec_mono (WP.spec_and (WP.spec_and (hM.emp s a x cl hC m.1 hx hcl)
+    (cdt.empty_slot.capsJ hP hO hC hap (hMS s m.1).mdbS hx hcl)) (cdt.empty_slot.fw hP hO hC hx hcl))
+    fun _ ⟨⟨h1, h2⟩, w⟩ => ⟨h1, m.2.emptied he h2.1 h2.2 w.1⟩
 
 end field
 

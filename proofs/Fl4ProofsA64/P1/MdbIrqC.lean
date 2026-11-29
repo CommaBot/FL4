@@ -113,7 +113,7 @@ theorem cdt.insert_with_cap.sysLI (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
       (fun _ _ _ _ h => by cases h))
       (WP.spec_and (cdt.insert_with_cap.cov hO hCA hS hx hy hxy hyc hsc hsc0 hw hy0 fun _ => ⟨z0, hz0, hcz.1⟩)
         (cdt.insert_with_cap.covR (R := CovZ) CovZ.null (fun _ _ h => h.ut) hO B.sys.cz hS hx hy hxy hyc hsc hsc0
-          hw hy0 fun _ => ⟨z0, hz0, hcz⟩))))
+          hw hy0 fun _ _ => ⟨z0, hz0, hcz⟩))))
     (spec_andA (cdt.insert_with_cap.lrF hO (LR.self s) hx hy hxy hyc hsc hsc0 hw nn)
       (cdt.insert_with_cap.srcU hO hx hy hxy hsc hw nn))) ?_
   rintro s' ⟨⟨⟨m1, t2⟩, ⟨hW, u⟩, c4, cz⟩, ⟨w, -, ed, -, -, ek, -⟩, hU⟩

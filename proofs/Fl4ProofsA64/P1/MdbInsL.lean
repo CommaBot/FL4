@@ -281,7 +281,7 @@ theorem cdt.insert_with_cap.sysLVE (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
         (IS (cdt.insert_with_cap.ubmS hO s) ⟨UBm.refl s, rfl⟩)))))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.frS hO) B.sys.fr)
       (WP.spec_and (cdt.insert_with_cap.covR (R := CovZ) CovZ.null (fun _ _ h => h.ut) hO B.sys.cz
-        ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0 fun _ => ⟨z0, hz0, hcz⟩)
+        ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0 fun _ _ => ⟨z0, hz0, hcz⟩)
         (IS (cdt.insert_with_cap.ciS (P := UtCP H) hO fun e h => UtCP.fe e h) B.sys.ur)))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.cnS hO s) ⟨NamesKept.refl s, WritesIn.refl s _⟩)
       (hyB.elim (fun hyB => cdt.insert_with_cap.bufS hO s nc sc x y hyB ⟨G, hM, hRO, hK, hN, hC⟩

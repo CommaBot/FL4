@@ -2710,7 +2710,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.CoverA.keepO
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.swap.cov
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.cov
-#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.covNN
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.move_cap.cov
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.cov
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_new_cap.cov

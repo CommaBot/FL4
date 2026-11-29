@@ -47,7 +47,7 @@ def OffR (lo hi : Nat) (OS : Set U64) : Set U64 := {x | x ∈ OS ∧ (x.val + 32
 /-- **l4v `if_unsafe_then_cap` / `ex_cte_cap_wp_to`, A64 form** (module docstring): every non-null `OS` slot lies
 inside the range of a physical non-untyped `OS` cap. -/
 def CoverA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
-  ∀ y ∈ OS, capA st s y ≠ .Null → ∃ z ∈ OS, physA (capA st s z) = true ∧ isUtA (capA st s z) = false ∧
+  ∀ y ∈ OS, ¬ IslN (L.ksb s) y → capA st s y ≠ .Null → ∃ z ∈ OS, physA (capA st s z) = true ∧ isUtA (capA st s z) = false ∧
     baseA (capA st s z) ≤ y.val ∧ y.val + 31 ≤ topA (capA st s z)
 
 variable {OS : Set U64} {par : U64 → Option U64}
@@ -60,13 +60,41 @@ theorem OSOK.offR {lo hi : Nat} (h : OSOK T Ω Sg OS) : OSOK T Ω Sg (OffR lo hi
 
 /-! ## The companion fact -/
 
+/-- (gen 117) **A slot meeting a range off the state block is no IRQ-node slot** (the IRQ node
+`kb + 43232 … kb + 215264` lies in the state block `[kb, kb + 223488)`). -/
+theorem not_islN_off {kb : U64} (hkb : kb.val + 223488 ≤ 2 ^ 64) {lo hi : Nat}
+    (hr : kb.val + 223488 ≤ lo ∨ hi ≤ kb.val) {y : U64} (hy : ¬ (y.val + 32 ≤ lo ∨ hi ≤ y.val)) :
+    ¬ IslN kb y := by
+  rintro ⟨j, hj, rfl⟩
+  have hiv : (irqSlotA kb j).val = kb.val + 43232 + j.val * 32 := by
+    unfold irqSlotA
+    simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+    omega
+  rw [hiv] at hy; omega
+
+/-- (gen 117) **The state block fits below `2^64`** (the current CPU's node above it). -/
+theorem ks_fit {Cs : Set U64} {H : Heap} {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S}
+    (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) : (L.ksb s).val + 223488 ≤ 2 ^ 64 := by
+  have := (q.nodes _ q.cur).fits
+  simp only [LawfulStore.nodeBase] at this
+  omega
+
+/-- (gen 117) **The slots meeting a region off the state block are no IRQ-node slots** (`not_islN_off`, the
+region from `RegionOffNodes`). -/
+theorem not_islN_region {Cs Cs' : Set U64} {H : Heap} {X : Set U64} {Q : U64 → U64 → List U64}
+    {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) {lo hi : Nat}
+    (hr : RegionOffNodes st Cs' s lo hi) {OS : Set U64} :
+    ∀ y ∈ OS, ¬ (y.val + 32 ≤ lo ∨ hi ≤ y.val) → ¬ IslN (L.ksb s) y :=
+  fun _ _ hy => not_islN_off (ks_fit q) hr.2 hy
+
 /-- **Every `OS` slot meeting a childless untyped's region is null** (module docstring). -/
 theorem reset_null {s : S} (hU : UtInvA st OS par s) (hC : CoverA st OS s) {u p b i : U64} {d : Bool}
-    (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d) (hnd : ∀ y, ¬ Mdb.Desc par y u) :
+    (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d) (hnd : ∀ y, ¬ Mdb.Desc par y u)
+    (hNI : ∀ y ∈ OS, ¬ (y.val + 32 ≤ p.val ∨ p.val + 2 ^ b.val ≤ y.val) → ¬ IslN (L.ksb s) y) :
     ∀ y ∈ OS, ¬ (y.val + 32 ≤ p.val ∨ p.val + 2 ^ b.val ≤ y.val) → capA st s y = .Null := by
   intro y hy hm
   by_contra hn
-  obtain ⟨z, hz, hp, hnu, h1, h2⟩ := hC y hy hn
+  obtain ⟨z, hz, hp, hnu, h1, h2⟩ := hC y hy (hNI y hy hm) hn
   obtain ⟨rb, rt, -⟩ := ut_rangeA (capA_ut_b hcu) (by
     have := hU.reg u hu (by rw [hcu]; exact physA_ut _ _ _ _); rwa [hcu] at this)
   have hb1 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
@@ -137,7 +165,8 @@ theorem OSKeep.clearR (hO : OSOK T Ω Sg OS) {lo hi : Nat} {s s' : S} {F : U64 �
 /-- **The reset's start over the shrunk sets** (module docstring): `OffR` of the region, the dropped heap. -/
 theorem reset_start {H : Heap} {s : S} (hS : MdbST st OS s) (hR : UtRev st OS s) (hV : ValidUntypedA st H OS s)
     (hC : CoverA st OS s) {u p b i : U64} {d : Bool} (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d)
-    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Mdb.Desc par y u) :
+    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Mdb.Desc par y u)
+    (hNI : ∀ y ∈ OS, ¬ (y.val + 32 ≤ p.val ∨ p.val + 2 ^ b.val ≤ y.val) → ¬ IslN (L.ksb s) y) :
     u ∈ OffR p.val (p.val + 2 ^ b.val) OS ∧
     MdbST st (OffR p.val (p.val + 2 ^ b.val) OS) s ∧ UtRev st (OffR p.val (p.val + 2 ^ b.val) OS) s ∧
     ValidUntypedA st (H.drop (RegionD H p.val (p.val + 2 ^ b.val))) (OffR p.val (p.val + 2 ^ b.val) OS) s ∧
@@ -145,7 +174,7 @@ theorem reset_start {H : Heap} {s : S} (hS : MdbST st OS s) (hR : UtRev st OS s)
   obtain ⟨G, par, hM, hRO, hK, hN, hC', hTr, hU⟩ := id hS
   have hnd' := hnd G par ⟨hM, hTr, hU⟩
   have hn : ∀ x ∈ OS, x ∉ OffR p.val (p.val + 2 ^ b.val) OS → capA st s x = .Null := fun x hx hx' =>
-    reset_null hU hC hu hcu hnd' x hx fun h => hx' ⟨hx, h⟩
+    reset_null hU hC hu hcu hnd' hNI x hx fun h => hx' ⟨hx, h⟩
   have huO : u ∈ OffR p.val (p.val + 2 ^ b.val) OS := by
     by_contra h'
     have := hn u hu h'

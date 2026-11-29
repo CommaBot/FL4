@@ -1924,7 +1924,7 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
   have hAr : UtAr H p sb fi dev aligned nt us dest off win := R.arith _ _ _ _ _ _ _ hU
   obtain ⟨hdev, -, -, hA0, hAw, -⟩ := id hAr
   have C : CrtP st H Cs H.frame OS s2 slot p sb fi dev aligned nt us dest off win :=
-    ⟨R.heap, R.os, hSt2, R.fr.keepO k, R.cz.keepO k, R.src, by rw [k.capA R.src]; exact R.cap, hn, hus,
+    ⟨R.heap, R.os, hSt2, R.fr.keepO k, R.cz.keepO k w.1, R.src, by rw [k.capA R.src]; exact R.cap, hn, hus,
       by rw [← hval]; exact hv64, hAr, R.core0, q2.nodes _ R.core0,
       fun hb' => capw_ne_node q2 hb' R.core0 (by rw [debug_val]; omega) rfl, hDb2.dh _ R.core0,
       fun j hj => (hdc' j hj).1, fun j hj => by rw [k.capA (hdc' j hj).1]; exact hdn j hj,
@@ -2031,6 +2031,7 @@ theorem untyped.decode.sysLI (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hnd0, -⟩ := R.restart e he
     have P0 := R.drop rfl he
     obtain ⟨hsrc1, -, -, -, -, -, hnull⟩ := reset_startS R.stz.1 R.src R.cap hnd0
+      (not_islN_region q (R.stz.2.2 slot R.src p sb fi R.cap))
     have hRT := RTgt.drop hb.2.2.1.2.1 P0
     have hBT : ∀ t ∈ H.tcbs, L.mem s0 (stA t) = sched.TS_BLOCKED_ON_REPLY →
         t ∈ (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs := fun t ht e =>

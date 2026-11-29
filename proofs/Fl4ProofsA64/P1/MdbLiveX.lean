@@ -212,9 +212,9 @@ theorem SysL.dfT {Ac : Set U64} {Ko : Set Nat} {Bw : U64 → Prop} {s s' : S} (h
   have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO hO hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
       UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (hw.elim DfW.hw fun hw =>
         (hBw w hw).elim (fun h => hw_omega h.1) fun ⟨y, hy, e⟩ => Or.inl ⟨y, hy, 3512#u64, by simp, e⟩)
-        y0 hy0 p b i hc) u, CoverA.keepO hC k⟩,
+        y0 hy0 p b i hc) u, CoverA.keepO hC k d.w.1⟩,
       ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
-    FrameOK.keepO hfr k, CoverZ.keepO hcz k, UtRV.keepO hur k⟩
+    FrameOK.keepO hfr k, CoverZ.keepO hcz k d.w.1, UtRV.keepO hur k⟩
   -- the liveness words
   have he : ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
     ep_kept h d.w fun b _ hb => by
