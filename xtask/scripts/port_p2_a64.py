@@ -1149,6 +1149,187 @@ MODULES['FootSlEntry'] = {
               '    (by unfold obj.Tcb.set_reg at h; simp only [lift, bind_ok, L.write_eq] at h; exact (ok_inj_ff h).symm :\n'
               '      s1 = L.wr s (regA (L.curW s) layout.reg.FAULT_IP) v)) es1  -- a64: x86_64 P1 `set_fip_wr`\n')],
 }
+# Gen 4 (the Sl* chain, step 2): `AccessSyscall`, `MoveSyscall`, `DecSl`. AArch64 deltas: the trap arm reads the
+# syscall number from the current thread's `X8` after the prefix (`PreAcc.x8`; x86_64: a cast of `n`), the prefix
+# writes `NEXT_IP - 4` at TCB offset 528; the trap arm takes the VM-fault line's `VmFootHyps` at the prefix's end
+# (`hF`, x86_64 `FaultEntAt` with `hrecv` / `TimerOK`) and both arms P1's `RunVcpuInv` (`hRV`), the hand-written
+# `P2/SlFaultA.lean`'s `fastpath.fault.guardS` / `rr_rv0`; `FltAcc` / `ScAcc` monotonicity is `P2/SlFaultA.lean`'s
+# (AArch64's `FltAcc`); `RrAcc`'s `uVr` / `uVc` / `uW1` for x86_64's `kr` / `tab` / `uVt`; `tr_bind_same` / `tr_ite`
+# from `P2/VmDec.lean` (x86_64 `AccessCSpace`).
+_SY_HYP = [
+    ('    (hrecv : SlTrap st s → ∀ X a1, LocalPre (st := st) ar s a (X, a1) → ∀ {ptr badge dest r : U64},\n'
+     '      FaultChecks st X (L.curW s) ptr badge dest r → L.mem X (stA dest) = sched.TS_BLOCKED_ON_RECV)\n'
+     '    (hF : SlTrap st s → ∀ X a1, LocalPre (st := st) ar s a (X, a1) →\n'
+     '      FaultEntAt (L := L) T Cs Ω U Sg Rp X (L.curW s))\n',
+     '    (hF : SlTrap st s → ∀ X a1, LocalPre (st := st) ar s a (X, a1) →\n'
+     '      VmFootHyps st T Cs Ω U Sg Rp Scs Nt Ac H Z X)  -- a64: x86_64 `hrecv`, `FaultEntAt`\n'),
+    ('    (hTm : SlTrap st s → ∀ X a1, LocalPre (st := st) ar s a (X, a1) → TimerOK st T Cs X)\n', ''),
+    ('    (hAs : ∀ X a1, LocalPre (st := st) ar s a (X, a1) → AsidOff (L := L) Ω Sg X)\n',
+     '    (hAs : ∀ X a1, LocalPre (st := st) ar s a (X, a1) → AsidOff (L := L) Ω Sg X)\n'
+     '    (hRV : ∀ X a1, LocalPre (st := st) ar s a (X, a1) → RunVcpuInv st T X)  -- a64: P1 `RunVcpuInv`\n'),
+]
+_SY_FIP = ('  have e1 := set_fip_wr (hT _ hcT) es1\n',
+           '  have e1 := (fun {v : U64} (h : obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP v = ok s1) =>\n'
+           '    (by unfold obj.Tcb.set_reg at h; simp only [lift, bind_ok, L.write_eq] at h; exact (ok_inj_ff h).symm :\n'
+           '      s1 = L.wr s (regA (L.curW s) layout.reg.FAULT_IP) v)) es1  -- a64: x86_64 P1 `set_fip_wr`\n')
+_SY_NOTE = ('\n\nAArch64 copy (P2-A64S): the trap arm reads the syscall number from `X8` (`PreAcc.x8`), `FAULT_IP :=\n'
+            '`NEXT_IP - 4`; the trap arm takes the VM-fault line\'s `VmFootHyps` [J] (`hF`, x86_64 `FaultEntAt` / `hrecv` /\n'
+            '`TimerOK`) and both arms P1\'s `RunVcpuInv` [J] (`hRV`), as `P2/SlFaultA.lean` states; a declaration\n'
+            'marked `-- a64: dropped` is AArch64\'s elsewhere (`xtask/scripts/port_p2_a64.py`).\n-/\n')
+MODULES['AccessSyscall'] = {
+    'imports': {'Fl4Proofs.P2.AccessFastRR': 'Fl4ProofsA64.P2.SlFaultA'},
+    'text': [('\n-/\nimport ', _SY_NOTE + 'import '),
+             ('  fi : W (regA (L.curW s) layout.reg.FAULT_IP)\n',
+              '  fi : W (regA (L.curW s) layout.reg.FAULT_IP)\n'
+              '  x8 : R (regA (L.curW s) layout.reg.X8)  -- a64: the trap arm reads the syscall number from `X8`\n'),
+             ('wrapping_sub nx 2#u64', 'wrapping_sub nx 4#u64'), _SY_FIP] + _SY_HYP + [
+             ('    simp only [↓reduceIte, if_pos hf] at h ⊢\n    try simp only [lift, bind_ok] at h ⊢\n'
+              '    rw [fastpath.fault.guard ar hA (hI _ _ hP) (hrecv hS _ _ hP) (hF hS _ _ hP) (hy0f hS _ _ hP)\n'
+              '      (hTm hS _ _ hP) (hAs _ _ hP) (hRWf hS _ _ hP) (hSWf hS _ _ hP) h]\n',
+              '    simp only [↓reduceIte, if_pos hf] at h ⊢\n    try simp only [lift, bind_ok] at h ⊢\n'
+              '    obtain ⟨i4, ei4, h⟩ := bind_eq_ok h  -- a64: the syscall number from `X8`\n'
+              '    rw [obj.Tcb.reg.guard _ _ _ hpre.x8, ei4]; simp only [bind_ok, bind_tc_ok]\n'
+              '    rw [fastpath.fault.guardS ar hA (lp_cur ar hA hT hN hcT hP) (hF hS _ _ hP) (hRV _ _ hP) hcT\n'
+              '      (hy0f hS _ _ hP) (hRWf hS _ _ hP) (hSWf hS _ _ hP) h]  -- a64: `VmFootHyps`, `RunVcpuInv`\n'),
+             ('(hy0r hS _ _ hP)\n      (hAs _ _ hP)',
+              '(hy0r hS _ _ hP)\n      (fun u usc C => rr_rv0 ar (hRV _ _ hP) (hPl hS _ _ hP u usc C).hu C)  -- a64: `hrv`\n'
+              '      (hAs _ _ hP)')],
+}
+_MV_HYP = [
+    ('    (hrecv : ∀ X a1, LocalPre (st := st) ar s a (X, a1) → ∀ {ptr badge dest r : U64},\n'
+     '      FaultChecks st X (L.curW s) ptr badge dest r → L.mem X (stA dest) = sched.TS_BLOCKED_ON_RECV)\n'
+     '    (hF : ∀ X a1, LocalPre (st := st) ar s a (X, a1) → FaultEntAt (L := L) T Cs Ω U Sg Rp X (L.curW s))\n',
+     '    (hF : ∀ X a1, LocalPre (st := st) ar s a (X, a1) →\n'
+     '      VmFootHyps st T Cs Ω U Sg Rp Scs Nt Ac H Z X)  -- a64: x86_64 `hrecv`, `FaultEntAt`\n'),
+    ('    (hTm : ∀ X a1, LocalPre (st := st) ar s a (X, a1) → TimerOK st T Cs X)\n', ''),
+    _SY_HYP[2],
+]
+MODULES['MoveSyscall'] = {
+    'drop': ['ScAcc.wmono', 'FltAcc.wmono'],
+    'text': [('\n-/\nimport ', _SY_NOTE + 'import '),
+             ('  fi := hW _ K.fi\n', '  fi := hW _ K.fi\n  x8 := K.x8  -- a64\n'),
+             ('  kr := K.kr\n  tab := K.tab\n', ''),
+             ('  uVt := K.uVt\n', '  uVr := K.uVr  -- a64: x86_64 `uVt`\n  uVc := K.uVc\n  uW1 := K.uW1\n')] + _MV_HYP + [
+             ('    (hpre.wmono wn) (fun _ _ _ _ _ => by unfold RdHead; exact ⟨trivial, trivial, trivial⟩) hI hAs\n'
+              '    (fun _ => hrecv) (fun _ => hF) (fun _ => hy0f) (fun _ => hTm)\n',
+              '    (hpre.wmono wn) (fun _ _ _ _ _ => by unfold RdHead; exact ⟨trivial, trivial, trivial⟩) hI hAs hRV\n'
+              '    (fun _ => hF) (fun _ => hy0f)  -- a64\n'),
+             ('    (hpre.wmono wn) (fun _ _ _ _ _ => by unfold RdHead; exact ⟨trivial, trivial, trivial⟩) hI hAs\n'
+              '    (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS)\n'
+              '    (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS)\n',
+              '    (hpre.wmono wn) (fun _ _ _ _ _ => by unfold RdHead; exact ⟨trivial, trivial, trivial⟩) hI hAs hRV\n'
+              '    (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS) (fun h\' => absurd h\' hS)  -- a64\n')],
+}
+MODULES['DecSl'] = {
+    'imports': {'Fl4Proofs.P2.AccessCSpace': 'Fl4ProofsA64.P2.VmDec'},
+    'text': [('\n-/\nimport ', _SY_NOTE + 'import '),
+             ('13568#u64', '223488#u64'),
+             ('theorem sl_arm_dec_m (h : SlRdEq st m) {x : S} {a : A} {n : I64} {rp ep : U64}',
+              'theorem sl_arm_dec_m (h : SlRdEq st m) {x : S} {a : A} {rp ep : U64}'),
+             ('wrapping_sub next 2#u64', 'wrapping_sub next 4#u64'),
+             ('wrapping_sub nx 2#u64', 'wrapping_sub nx 4#u64'),
+             ('          let i4 ← lift (IScalar.hcast .U64 n)\n          fastpath.fault st ar',
+              '          let i4 ← obj.Tcb.reg st (L.curW x) s2 layout.reg.X8  -- a64: x86_64 a cast of `n`\n'
+              '          fastpath.fault st ar'),
+             ('          let i4 ← lift (IScalar.hcast .U64 n)\n          fastpath.fault m ar',
+              '          let i4 ← obj.Tcb.reg m (L.curW x) s2 layout.reg.X8  -- a64\n          fastpath.fault m ar'),
+             ('  refine tr_ite (fun _ => tr_ite (fun _ ht => fault_dec_m h ht hn)\n    (fun _ ht => rr_dec_m h ht hn)) (fun _ h\' => h\')\n',
+              '  refine tr_ite (fun _ => tr_ite (fun _ => ?_) (fun _ ht => rr_dec_m h ht hn)) (fun _ h\' => h\')\n'
+              '  rw [h.ro s2 (fun n => obj.Tcb.reg n (L.curW x) s2 layout.reg.X8) (fun _ => rfl)]  -- a64: `X8`\n'
+              '  exact tr_bind_same (fun _ _ ht => fault_dec_m h ht hn)\n'),
+             ('  fi := by rw [hcur]; exact hpre.fi\n', '  fi := by rw [hcur]; exact hpre.fi\n  x8 := trivial  -- a64\n')] + _SY_HYP + [
+             ('hpre hI hAs\n        (hrecv hS) (hF hS) (hy0f hS) (hTm hS) (hRWf hS)',
+              'hpre hI hAs hRV\n        (hF hS) (hy0f hS) (hRWf hS)'),
+             ('hpre hI hAs\n        (hPl hS)', 'hpre hI hAs hRV\n        (hPl hS)')],
+}
+# `SlObl`: `SlPreB`'s trap-arm `hF` is the VM-fault line's `VmFootHyps` [J] (x86_64 `hrecv`, `FaultEntAt`; `TimerOK`
+# is not needed), and the new `hRV` [J] (P1's `RunVcpuInv`, both arms).
+MODULES['SlObl'] = {
+    'text': [('\n-/\nimport ', _SY_NOTE + 'import '),
+             ('  hAs : ∀ a X a1, LocalPre (st := st) ar s a (X, a1) → AsidOff (L := L) Ω Sg X\n',
+              '  hAs : ∀ a X a1, LocalPre (st := st) ar s a (X, a1) → AsidOff (L := L) Ω Sg X\n'
+              '  /-- (a64) [J] P1\'s `RunVcpuInv` at the prefix\'s end (`P1/RunVcpu.lean`, as the VM-fault line\'s\n'
+              '  `VmPre.rv`): the trap arm\'s handler and the ReplyRecv arm\'s receiver are blocked and run no VCPU. -/\n'
+              '  hRV : ∀ a X a1, LocalPre (st := st) ar s a (X, a1) → RunVcpuInv st T X\n'),
+             ('  hrecv : SlTrap st s → ∀ a X a1, LocalPre (st := st) ar s a (X, a1) → ∀ {ptr badge dest r : U64},\n'
+              '    FaultChecks st X (L.curW s) ptr badge dest r → L.mem X (stA dest) = sched.TS_BLOCKED_ON_RECV\n'
+              '  hF : SlTrap st s → ∀ a X a1, LocalPre (st := st) ar s a (X, a1) →\n'
+              '    FaultEntAt (L := L) T Cs Ω U Sg Rp X (L.curW s)\n',
+              '  /-- (a64) [J] the VM-fault line\'s `VmPre.hyp` bundle at the prefix\'s end (`VmFootHyps`: `BXI`, the\n'
+              '  handler cap typed, the user words and buffers placed, `AsidOff`; x86_64 `hrecv` and `FaultEntAt`, whose\n'
+              '  parts the chain uses are theorems of it, `P2/SlFaultA.lean`). -/\n'
+              '  hF : SlTrap st s → ∀ a X a1, LocalPre (st := st) ar s a (X, a1) →\n'
+              '    VmFootHyps st T Cs Ω U Sg Rp Scs Nt Ac H Z X\n'),
+             ('  hTm : SlTrap st s → ∀ a X a1, LocalPre (st := st) ar s a (X, a1) → TimerOK st T Cs X\n', ''),
+             ('(E.hI a) (E.hAs a)\n    (fun h\' => E.hrecv h\' a) (fun h\' => E.hF h\' a) (fun h\' => E.hy0f h\' a) (fun h\' => E.hTm h\' a)\n',
+              '(E.hI a) (E.hAs a) (E.hRV a)\n    (fun h\' => E.hF h\' a) (fun h\' => E.hy0f h\' a)  -- a64\n'),
+             ('(E.hI a) (E.hAs a)\n      E.hSt (fun h\' => E.hrecv h\' a) (fun h\' => E.hF h\' a) (fun h\' => E.hy0f h\' a) (fun h\' => E.hTm h\' a)\n',
+              '(E.hI a) (E.hAs a) (E.hRV a)\n      E.hSt (fun h\' => E.hF h\' a) (fun h\' => E.hy0f h\' a)  -- a64\n')],
+}
+# `SlThr`: the prefix's `FAULT_IP` at 528; the trap arm's `X8` read before `fastpath.fault`.
+MODULES['SlThr'] = {
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('  have e1 := set_fip_wr ht\' es1\n',
+              '  have e1 := (fun {v : U64} (h : obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP v = ok s1) =>\n'
+              '    (by unfold obj.Tcb.set_reg at h; simp only [lift, bind_ok, L.write_eq] at h; exact (ok_inj_ff h).symm :\n'
+              '      s1 = L.wr s (regA (L.curW s) layout.reg.FAULT_IP) v)) es1  -- a64: x86_64 P1 `set_fip_wr`\n'),
+             ('KF.val = 392', 'KF.val = 528'),
+             ('    try simp only [lift, bind_ok] at h\n    exact ⟨s2, a1, hP, Or.inl ⟨hS, _, h⟩⟩\n',
+              '    try simp only [lift, bind_ok] at h\n'
+              '    obtain ⟨i4, -, h4⟩ := bind_eq_ok h  -- a64: the syscall number from `X8`\n'
+              '    exact ⟨s2, a1, hP, Or.inl ⟨hS, i4, h4⟩⟩\n')],
+}
+# `SlDecG`: the declining arms on a store guarded to a read set. AArch64 deltas: the bound-VCPU declines (`fastpath.fault`
+# after `schedulable_here`, `reply_recv_found` after `sufficient`) read the thread's `VCPU` word (`DestDec.rest`,
+# `UDec.rest` gain it); the trap arm's `X8` read (`PreDec.x8`); `FAULT_IP := NEXT_IP - 4`.
+_VC = ('      rw [vcpu.bound.guard (gS := gS) X d (Dd.rest HF.aff).2.2.2.2]  -- a64: the bound-VCPU decline\n'
+       '      refine tr_bind_same (fun _ _ => ?_)\n'
+       '      refine tr_ite (fun _ h\' => h\') (fun _ => ?_)\n')
+MODULES['SlDecG'] = {
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('    R (core.num.U64.wrapping_add d 3432#u64) ∧ R (scA d) ∧ R (inqA d) ∧ R (prioA d)\n',
+              '    R (core.num.U64.wrapping_add d 3432#u64) ∧ R (scA d) ∧ R (inqA d) ∧ R (prioA d) ∧\n'
+              '      R (core.num.U64.wrapping_add d 3664#u64)  -- a64: the bound-VCPU decline\n'),
+             ('      have HF := here_facts (L := L) (show fastpath.schedulable_here st X d = ok true by rw [hb, hbt])\n',
+              '      have HF := here_facts (L := L) (show fastpath.schedulable_here st X d = ok true by rw [hb, hbt])\n' + _VC),
+             ('(Dd.rest HF.aff).2.2.2]', '(Dd.rest HF.aff).2.2.2.1]'),
+             ('      ∀ usc, obj.Tcb.sc st u X = ok usc → usc ≠ 0#u64 → RdHead (L := L) R X usc\n',
+              '      (∀ usc, obj.Tcb.sc st u X = ok usc → usc ≠ 0#u64 → RdHead (L := L) R X usc) ∧\n'
+              '      R (core.num.U64.wrapping_add u 3664#u64)  -- a64: the bound-VCPU decline\n'),
+             ('    obtain ⟨-, -, hpu, hhd⟩ := U.rest HF.aff\n', '    obtain ⟨-, -, hpu, hhd, huv⟩ := U.rest HF.aff\n'),
+             ('    rw [sporadic.sufficient.guard (gS := gS) ar X a i5 0#u64 (hhd i5 e5 hn5)]\n'
+              '    refine tr_bind_same (fun b6 _ => ?_)\n'
+              '    refine tr_ite (fun _ => ?_) (fun _ h\' => h\')\n',
+              '    rw [sporadic.sufficient.guard (gS := gS) ar X a i5 0#u64 (hhd i5 e5 hn5)]\n'
+              '    refine tr_bind_same (fun b6 _ => ?_)\n'
+              '    refine tr_ite (fun _ => ?_) (fun _ h\' => h\')\n'
+              '    rw [vcpu.bound.guard (gS := gS) X u huv]  -- a64: the bound-VCPU decline\n'
+              '    refine tr_bind_same (fun _ _ => ?_)\n'
+              '    refine tr_ite (fun _ h\' => h\') (fun _ => ?_)\n'),
+             ('  fi : W (regA (L.curW s) layout.reg.FAULT_IP)\n',
+              '  fi : W (regA (L.curW s) layout.reg.FAULT_IP)\n  x8 : R (regA (L.curW s) layout.reg.X8)  -- a64\n'),
+             ('theorem sl_pre_dec {T : Set U64} (hA : P0.ArchTotal ar) {s : S} {a : A} {n : I64} {rp ep : U64}',
+              'theorem sl_pre_dec {T : Set U64} (hA : P0.ArchTotal ar) {s : S} {a : A} {rp ep : U64}'),
+             ('wrapping_sub next 2#u64', 'wrapping_sub next 4#u64'),
+             ('          let i4 ← lift (IScalar.hcast .U64 n)\n          fastpath.fault st ar',
+              '          let i4 ← obj.Tcb.reg st (L.curW s) s2 layout.reg.X8  -- a64: x86_64 a cast of `n`\n'
+              '          fastpath.fault st ar'),
+             ('          let i4 ← lift (IScalar.hcast .U64 n)\n          fastpath.fault gS ar',
+              '          let i4 ← obj.Tcb.reg gS (L.curW s) s2 layout.reg.X8  -- a64\n          fastpath.fault gS ar'),
+             ('  exact tr_ite (fun _ => tr_ite (fun h1 => hfa h1 _ _ _ hP)\n    (fun h1 => hra h1 _ _ hP)) (fun _ h\' => h\')\n',
+              '  refine tr_ite (fun _ => tr_ite (fun h1 => ?_) (fun h1 => hra h1 _ _ hP)) (fun _ h\' => h\')\n'
+              '  rw [obj.Tcb.reg.guard (gS := gS) _ _ _ hp.x8]  -- a64: `X8`\n'
+              '  exact tr_bind_same (fun _ _ => hfa h1 _ _ _ hP)\n'),
+             ('hp hhd (n := n) (rp := rp)', 'hp hhd (rp := rp)')],
+}
+MODULES['SlHome'] = {
+    'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+             ('E.preG.fl, E.preG.nx,\n      Or.inl rfl⟩', 'E.preG.fl, E.preG.nx,\n      Or.inl rfl, E.preG.x8⟩'),
+             ('Or.inl (by rw [hcur]; exact E.preG.nx), trivial⟩',
+              'Or.inl (by rw [hcur]; exact E.preG.nx), trivial,\n      Or.inl (by rw [hcur]; exact E.preG.x8)⟩'),
+             ('(core.num.U64.wrapping_sub nx 2#u64) ht\'', '(core.num.U64.wrapping_sub nx 4#u64) ht\''),
+             ('KF.val = 392', 'KF.val = 528')],
+}
 # --- end P2-A64S ---
 
 if __name__ == '__main__':

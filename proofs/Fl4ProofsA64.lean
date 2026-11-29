@@ -495,3 +495,10 @@ import Fl4ProofsA64.P2.AccessTrapTail
 import Fl4ProofsA64.P2.AccessFastFaultU
 import Fl4ProofsA64.P2.FootSlEntry
 import Fl4ProofsA64.P2.SlFaultA
+import Fl4ProofsA64.P2.AccessSyscall
+import Fl4ProofsA64.P2.MoveSyscall
+import Fl4ProofsA64.P2.DecSl
+import Fl4ProofsA64.P2.SlObl
+import Fl4ProofsA64.P2.SlThr
+import Fl4ProofsA64.P2.SlDecG
+import Fl4ProofsA64.P2.SlHome
