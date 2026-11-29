@@ -2749,6 +2749,7 @@ import Fl4Proofs.P3.RetFoot
 import Fl4Proofs.P3.RetVm
 import Fl4Proofs.P3.RetVmAll
 import Fl4Proofs.P3.RetVmDec
+import Fl4Proofs.P3.RetVmReset
 import Fl4Proofs.P3.UtVcpuSpec
 import Fl4Proofs.P3.RetVm14
 import Fl4Proofs.P3.UtVcpuRet

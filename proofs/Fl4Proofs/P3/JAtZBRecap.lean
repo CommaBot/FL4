@@ -7,7 +7,8 @@ EnableIOPort `set_cap` (P3/JAtZV3SlotIo).
   `J : JAtZB`; none of them reads `JAtZ.ext`): `scOut`, `utFrom`, `sfree_keep`, `jcs_slot`, `mdbL`,
   `slotCapW`, `thOfTcb`, `tabNodeW`, `vsNodeWX`, `tabObjW`, `vsObjWX`, `vsW_alX`, `cslot_other`, `cslotW_val`, `cslotW_node`, `vsxNodeW`, `vsxNodeWX`,
   `cslotW_obj`, `vsxObjW`, `vsxObjWX`, `vsx_utcX` (from P3/JointAt, P3/DeadKeep, P3/XTopJointStep,
-  P3/XTopJointFinVs, P3/XTopJointVsMap); **`LiveDN.simXB`** (P3/LiveFrame's `LiveDN.simX`).
+  P3/XTopJointFinVs, P3/XTopJointVsMap) (gen 42b34: `LiveDN.simXB` moved to P3/LiveFrame, `LiveDN.simX` its
+  corollary).
   (Since mmuAD gen 42b3 `vsFr_node`, `vsNodeW`, `vobj_apart`, `vsFr_sc`, `vsObjW`, `vsW_al` are no longer copied
   here: P3/XTopJointFinVs states them over `JAtZB`, the `JAtZ` names as corollaries; likewise `utFrom`,
   `sfree_keep`, `jcs_slot`, `jcov_cover` (gen 42b4) (P3/DeadKeep), `slotCapW` (P3/JointAt) and `thOfTcb` (P3/XTopJointStep).)
@@ -36,72 +37,6 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
 set_option maxHeartbeats 4000000 in
-/-- **`LiveDN` across a step changing slots only up to `LSim`, at `JAtZB`** (P3/LiveFrame's `LiveDN.simX`, proof verbatim) (a frame cap's
-mapping, an untyped cap's free index; KENTRY-PLAN g2i): the debug words, the
-original bits and the spec's idle thread kept, the TCB zombies' TCBs dead
-after. -/
-theorem LiveDN.simXB {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
-    {Z' : XSets} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR Z' s' a' σ')
-    (hth : Z'.th = Z.th) (hT : Z'.T = Z.T) (hc : Z'.c = Z.c)
-    (hdead : ∀ p ∈ ZTcb (L := L) Z.th s, Sched.DeadP (L := L) H s' p)
-    (hid : σ'.idleThread = σ.idleThread) (hdk : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s')
-    (horig : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true)
-    (hsim : ∀ y, IsSlot Z.th y → LSim (capV (L.mem s') y) (capV (L.mem s) y)) :
-    LiveDN (L := L) Z.th H Cs Z'.G s' σ' ∧ ∀ p ∈ ZTcb (L := L) Z.th s', p ∈ ZTcb (L := L) Z.th s := by
-  obtain ⟨hL, ⟨lst, hDW⟩, hN⟩ := hLv
-  have hM := J.xtop.rel.2.1.2.2.1
-  have hM' : MdbLinks Z.th (L.mem s') Z'.G := by rw [← hth]; exact hX'.rel.2.1.2.2.1
-  have hks : L.ksb s' = L.ksb s := hdk.1
-  have hmemS : ∀ y ∈ Z.G.chains.flatten, IsSlot Z.th y := fun y hy => ((hM.members y).1 hy).1
-  have hmemN : ∀ y ∈ Z.G.chains.flatten, capV (L.mem s) y ≠ .Null := fun y hy => by
-    obtain ⟨-, c0, h0, hn0⟩ := (hM.members y).1 hy
-    rw [capV_of_capAt h0]; exact hn0
-  have hinG' : ∀ y, IsSlot Z.th y → capV (L.mem s') y ≠ .Null → y ∈ Z'.G.chains.flatten := fun y hy hn =>
-    (hM'.members y).2 ⟨hy, _, capAt_capV _ _, hn⟩
-  have hU : ∀ y, IsSlot Z.th y → InUse (L.mem s') σ' y → InUse (L.mem s) σ y := by
-    intro y hy hu
-    rcases hu with hu | ⟨x, hx, ho⟩
-    · exact Or.inl fun h => hu (((hsim y hy).1).2 h)
-    · exact Or.inr ⟨x, hx, horig x ho⟩
-  have hTz : P1.DbgTz st (P1.Heap.tcbs H) Cs s := ⟨J.blk.2.2.1.2.2.tm.dn, J.blk.2.2.1.2.2.tm.dp, J.blk.2.2.1.2.2.tm.dh⟩
-  have hc0 : 0#u64 ∈ Cs := J.kern.cs0
-  have hhd : dbgHead (L := L) s' = dbgHead (L := L) s := by
-    unfold dbgHead
-    rw [nodeAt_of_ksb hdk.1]
-    exact hdk.2 _ (Or.inr ⟨0#u64, hc0, rfl⟩)
-  have hNt : ∀ k, dbgNth (L.mem s') k (dbgHead (L := L) s') = dbgNth (L.mem s) k (dbgHead (L := L) s) :=
-    fun k => by
-      rw [hhd]
-      exact dbgNth_keep (fun y hy => hdk.2 _ (Or.inl ⟨y, hy, Or.inl rfl⟩)) (fun y hy => hTz.dn y hy) k _
-        (hTz.dh _ hc0)
-  have hZ : ∀ y, IsSlot Z.th y → ∀ p zt n, capV (L.mem s') y = .Zombie p zt n → capV (L.mem s) y = .Zombie p zt n :=
-    fun y hy p zt n h => ((hsim y hy).2.2.2 p zt n).1 h
-  have hL' : LiveJ (L := L) Z.th H Z'.G s' σ' := by
-    refine ⟨fun q i hqi hu => ?_, fun k hk hki => ?_, fun y hy p zt n hz i hpi hni hu => ?_,
-      fun y hy p zt n hz hzt => ?_⟩
-    · rcases hL.slots q i hqi (hU _ ⟨q, i, hqi, rfl⟩ hu) with ⟨y, hy, hr⟩ | hb
-      · have hyS := hmemS y hy
-        exact Or.inl ⟨y, hinG' y hyS (fun h => hmemN y hy (((hsim y hyS).1).1 h)), ((hsim y hyS).2.1 q).2 hr⟩
-      · exact Or.inr (by rw [hks]; exact hb)
-    · rw [hNt] at hk hki ⊢
-      obtain ⟨y, hy, hr⟩ := hL.dbg k hk (by rw [← hid]; exact hki)
-      have hyS := hmemS y hy
-      exact ⟨y, hinG' y hyS (fun h => hmemN y hy (((hsim y hyS).1).1 h)), ((hsim y hyS).2.2.1 _).2 hr⟩
-    · exact hL.zslots y hy p zt n (hZ y hy p zt n hz) i hpi hni (hU _ ⟨p, i, hpi, rfl⟩ hu)
-    · exact hdead p ⟨y, hy, zt, n, hZ y hy p zt n hz, hzt⟩
-  refine ⟨⟨hL', ⟨lst, ?_⟩, fun sl hA h => ?_⟩, fun p ⟨y, hy, zt, n, hz, h65⟩ => ⟨y, hy, zt, n, hZ y hy p zt n hz, h65⟩⟩
-  · obtain ⟨Q0, R0, hc0', -⟩ := J.xtop.fin.1.1.1.lists
-    obtain ⟨Q1, R1, hc1, -⟩ := hX'.fin.1.1.1.lists
-    have hTe : Z.T = P1.Heap.tcbs H := J.tcbs_eq.1
-    refine hDW.of_keep hdk fun y hy => ?_
-    rw [hc1.aff y (by rw [hT, hTe]; exact hy), hc0'.aff y (by rw [hTe]; exact hy), hc]
-  · cases ho : σ'.isOriginalCap sl
-    · rfl
-    · have h1 := horig sl ho
-      rw [hN sl hA (((hsim _ hA.isSlot).1).1 h)] at h1
-      cases h1
-
 
 set_option maxHeartbeats 16000000 in
 /-- **`JAtZB.vsStepJXB`: P3/XTopJointVsMap's `JAtZ.vsStepJX` at `JAtZB`** (proof verbatim, the `JExt` part and its `hvf` dropped). Its docstring: **`JAtZ` across a VSpace map, unmap or ASID assignment after the

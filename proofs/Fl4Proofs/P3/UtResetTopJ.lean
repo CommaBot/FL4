@@ -39,7 +39,7 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
 /-- **The dropped sets are clear of the region** (module docstring). -/
-theorem JAtZ.rgClear_drop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+theorem JAtZB.rgClear_drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
     (hsl : AbsSlot Z.th sl) {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false)) :
     RgClear ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
       (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) p sb := by
@@ -59,6 +59,13 @@ theorem JAtZ.rgClear_drop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl 
     · rcases h.2.1 with e | e <;> omega
     · rcases h.2.1 with e | e <;> omega
     · rcases h.2 with e | e <;> omega
+
+/-- `JAtZB.rgClear_drop` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.rgClear_drop (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+    (hsl : AbsSlot Z.th sl) {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false)) :
+    RgClear ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) p sb :=
+  Fl4Proofs.P3.JAtZB.rgClear_drop (J := J.toB) (hsl := hsl) (hcap := hcap)
 
 end
 

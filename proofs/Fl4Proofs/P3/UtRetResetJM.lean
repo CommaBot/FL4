@@ -190,8 +190,10 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {MR : A → Fl4Spec.MachineState → Prop}
 
 set_option maxHeartbeats 16000000 in
-/-- **FL4's `reset_untyped` at `J` under `MachPlat`** (module docstring). -/
-theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+/-- **FL4's `reset_untyped` at a `JAtZB` state carrying `Q`** (module docstring; gen 42b34: `JAtZ.reset_untypedJM` /
+`reset_untypedJMM` over `JAtZB`, `Q` given at the dropped state and kept by `ResetQObl`, the chunk loop by
+`JAtZB.reset_loopQ`, ending in `ResetPostQ`). -/
+theorem JAtZB.reset_untypedQ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {Q : S → A → Fl4Spec.State Unit → Prop}
     (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1) (hMP : MachPlat arI MR) (hPA : PPPlatA arI AR)
     (hrcb : Fl4Spec.resetChunkBits = 16) (hc0 : Z.c = 0#u64) (hR0 : PPR0 σ)
     (hres : σ.schedulerAction ≠ .chooseNewThread)
@@ -204,9 +206,12 @@ theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
     {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
     (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
     (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k)
-    (hMR : MR a σ.machineState) (hVT : ValidMachineTime σ) (hVIM : ValidIrqMasks σ) :
+    (hMR : MR a σ.machineState) (hVT : ValidMachineTime σ) (hVIM : ValidIrqMasks σ)
+    (O : ResetQObl (L := L) arI AR Q ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs p sb pp rs idx)
+    (hQD : Q s a (delSt p.bv sb.val σ)) :
     untyped.reset_untyped st arI s a (cslotAddr (pp.bv, idx)) ⦃ res =>
-      ResetJPostM (L := L) arI AR MR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      ResetPostQ (L := L) arI AR MR Q ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
         (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) σ (L.mem s) pp idx p sb res ⦄ := by
   set x := cslotAddr (pp.bv, idx) with hxdef
   set Z' := (Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s) with hZ'
@@ -300,7 +305,8 @@ theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
     simp only [lift, bind_ok, hi1, L.clear_free_eq]
     have hpal : P1.Aligned p := hp8
     have h8 : (2 : Nat) ^ sb.val % 8 = 0 := by obtain ⟨t, ht⟩ := h16; omega
-    have J1 := J'.zeroRg hRC hc0' hfit hpal (n := i1) (by rw [hi1v]; exact h8) (le_refl _) (by rw [hi1v])
+    obtain ⟨J1, hSSz, hvz⟩ := J'.zeroRg hRC hc0' hfit hpal (n := i1) (by rw [hi1v]; exact h8) (le_refl _) (by rw [hi1v])
+    have hQ1 := O.zero _ _ _ _ _ _ _ _ J' J1 hRC hSSz hvz hpal (by rw [hi1v]; exact h8) (le_refl _) (by rw [hi1v]) hQD
     set s1z := L.zr s p i1 with hs1z
     have hz1 : ∀ w : U64, P1.Aligned w → L.mem s1z w =
         if p.val ≤ w.val ∧ w.val < p.val + i1.val then 0#u64 else L.mem s w :=
@@ -314,8 +320,9 @@ theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
       intro w hw h1 h2
       rw [e0] at h1
       rw [hz1 w hw, if_pos (by rw [hi1v]; omega)]
-    obtain ⟨s2, hs2, cs2, hk2, hwf2, J2, hcap2, hks2, -, hfr2⟩ := spec_exists
+    obtain ⟨s2, hs2, cs2, hk2, hwf2, J2, hcap2, hks2, hcpu2, hfr2, hv2, hE2⟩ := spec_exists
       (J1.setFiJ hpp' hidx hcap1 hncD hfi0 hTh hfr hRM 0#u64 (by rw [e0]; omega) hZ1)
+    have hQ2 := O.setFi _ _ _ _ _ _ _ _ _ _ J1 J2 hk2 hwf2 hcap1 hcap2 hks2 hcpu2 hfr2 hv2 hE2 hQ1
     rw [← hxdef] at hs2 hcap2 hfr2
     rw [hs2]
     simp only [bind_ok]
@@ -325,9 +332,9 @@ theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
       rw [hfr2 w hw (by omega) (by omega), hz1 w hw, if_pos (by rw [hi1v]; omega)]
     have hmem := reset_smallX hk hwf hidx hg hfi0 hp8 hpb hrcb rfl (by rw [hrcb]; exact hsm') hfit
       (by have := U.sb4; omega) hyD hz hk2 hwf2
-    rw [e0] at J2
-    refine (WP.spec_ok _).2 (Or.inl ⟨rfl, _, Ac, Lst, D, hmem, J2, hcap2, by rw [hks2, hs1z, L.ksb_zr], hZ2,
-      hRM.setCn hk2 idx _, hncD, hR0D.setCn hk2 hwf2 hidx _, hz, fun y hy hne => by
+    rw [e0] at J2 hQ2
+    refine (WP.spec_ok _).2 (Or.inl ⟨rfl, _, Ac, Lst, D, hmem, J2, hQ2, hcap2, by rw [hks2, hs1z, L.ksb_zr], hZ2,
+      hRM.setCn hk2 idx _, hncD, hR0D.setCn hk2 hwf2 hidx _, hz, hMP.frame a _ _ hMR rfl rfl rfl rfl, fun y hy hne => by
         rw [capAt_frame2 hP' hxs' hy hne hfr2, hS1.capAt hy]⟩)
   · -- the chunked reset
     rw [if_neg hsm]
@@ -349,11 +356,34 @@ theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [
     have hqa := Nat.lt_div_mul_add (a := fi.val - 1) (b := 65536) (by decide)
     have hK := reset_initX hk hwf hidx hg hfi0 hp8 hpb hrcb (by rw [hrcb]; simp; omega) hfib hyD
     rw [hrcb] at hK
-    exact JAtZ.reset_loopJM hAK hA hnd hMP hPA hrcb hpp' hidx hTh hfr hRC hc0' (hmod 65536 ⟨t, ht⟩) hfit σ (L.mem s) s a
-      (i &&& ~~~i1) _ Ac Lst D fi (by rw [hov]; omega) (by rw [hov, ht]; nlinarith) J' hcap hfi0
+    exact JAtZB.reset_loopQ hAK hA hnd hMP hPA hrcb hpp' hidx hTh hfr hRC hc0' (hmod 65536 ⟨t, ht⟩) hfit O σ (L.mem s) s a
+      (i &&& ~~~i1) _ Ac Lst D fi (by rw [hov]; omega) (by rw [hov, ht]; nlinarith) J' hQD hcap hfi0
       (fun w hw h1 h2 => hZf w hw (by rw [hov] at h1; omega) h2)
       (by rw [hov, Nat.mul_div_cancel _ (by decide)]; simpa using hK) hRM hncD hR0D rfl hz (fun _ _ _ => rfl)
       (hMP.frame a _ _ hMR rfl rfl rfl rfl) hVT hVIM
+
+set_option maxHeartbeats 1000000 in
+/-- **FL4's `reset_untyped` at `J` under `MachPlat`** (module docstring; gen 42b34: `JAtZB.reset_untypedQ` for `JExt`). -/
+theorem JAtZ.reset_untypedJM (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+    (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1) (hMP : MachPlat arI MR) (hPA : PPPlatA arI AR)
+    (hrcb : Fl4Spec.resetChunkBits = 16) (hc0 : Z.c = 0#u64) (hR0 : PPR0 σ)
+    (hres : σ.schedulerAction ≠ .chooseNewThread)
+    {pp : U64} {rs : Nat} {idx : List Bool} (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs)
+    {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb fi false))
+    (hnc : ¬ ∃ y, σ.cdt y = some (pp.bv, idx)) (hfi0 : fi.val ≠ 0)
+    (hKR : KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s)
+    (hDT : DbgTimerKept (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) Cs s)
+    (hAF : ArchFitHyp H σ)
+    {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
+    (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
+    (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k)
+    (hMR : MR a σ.machineState) (hVT : ValidMachineTime σ) (hVIM : ValidIrqMasks σ) :
+    untyped.reset_untyped st arI s a (cslotAddr (pp.bv, idx)) ⦃ res =>
+      ResetJPostM (L := L) arI AR MR ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+        (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs (L.ksb s) σ (L.mem s) pp idx p sb res ⦄ :=
+  WP.spec_mono (J.toB.reset_untypedQ hAK hA hnd hMP hPA hrcb hc0 hR0 hres hpp hidx hcap hnc hfi0 hKR hDT hAF hXP hX4 hX3 hX2 hX1 hM hXc hMR hVT hVIM
+    (ResetQObl.ext arI AR _ _ Cs p sb pp rs idx) ⟨fun y hy => J.ext.nat y (IsSlot.of_restrict hy), fun t ht => J.ext.vw t (restrictTh_some ht).1⟩)
+    fun _ h => h.toM
 
 end ResetM
 

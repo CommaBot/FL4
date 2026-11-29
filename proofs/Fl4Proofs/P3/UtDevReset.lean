@@ -52,7 +52,7 @@ for `Untyped p sb f true`): the cap at a CNode slot `(pp, idx)`, no CDT
 child, the typed heap its own restriction to the range; no `ZeroRegion` and
 no `RgMiss` (the RAM caps' `UtCapP3`/`SpecFree` say nothing of a device
 cap). -/
-theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64} {rs : Nat} {idx : List Bool}
+theorem JAtZB.setFiJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64} {rs : Nat} {idx : List Bool}
     (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb f : U64}
     (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f true))
     (hnc : ¬ ∃ y, σ.cdt y = some (pp.bv, idx))
@@ -62,12 +62,13 @@ theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64
       (p.val ≤ q.val ∧ q.val + 2 ^ kd.bits ≤ p.val + f'.val ∧ ∃ z, kd = .other z)) :
     obj.Slot.set_cap st (cslotAddr (pp.bv, idx)) s (.Untyped p sb f' true) ⦃ s' =>
       ∃ cs, σ.kheap pp.bv = some (.cnode rs cs) ∧ Fl4Spec.wellFormedCnodeN rs cs ∧
-        JAtZ (L := L) arI AR Z H Cs Ac Lst D s' a
+        JAtZB (L := L) arI AR Z H Cs Ac Lst D s' a
           (setCnodeSlot σ pp.bv rs cs idx (.untypedCap true p.bv sb.val f'.val)) ∧
         capAt (L.mem s') (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f' true) ∧
         L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
         (∀ w : U64, P1.Aligned w → w.val ≠ (cslotAddr (pp.bv, idx)).val →
-          w.val ≠ (cslotAddr (pp.bv, idx)).val + 8 → L.mem s' w = L.mem s w) ⦄ := by
+          w.val ≠ (cslotAddr (pp.bv, idx)).val + 8 → L.mem s' w = L.mem s w) ∧
+        VKeep (L := L) Z.th s s' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th s') ⦄ := by
   set x := cslotAddr (pp.bv, idx) with hxdef
   obtain ⟨hP, ⟨hSR, hV, hM, hC, hI⟩, hFI, -, hMO, -⟩ := J.xtop.rel
   have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
@@ -88,7 +89,6 @@ theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64
   rw [hs'] at hs2 hs3; cases eq_of_ok_eq hs2; cases eq_of_ok_eq hs3
   rw [hs', WP.spec_ok]
   set σ' := setCnodeSlot σ pp.bv rs cs idx (.untypedCap true p.bv sb.val f'.val) with hσ'
-  refine ⟨cs, hk, hwf, ?_, by rw [capAt_capV, hRR'.cap], hks, hcpu, hfr2⟩
   -- FL4's writes: the slot's two words
   have hx8 := hxs.align hP
   have hxf := hxs.fit hP
@@ -96,6 +96,10 @@ theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64
     ⟨hks, hcpu, fun b hb hn => hfr2 b hb (fun e => hn ⟨x, hxs, by omega, by omega⟩)
       (fun e => hn ⟨x, hxs, by omega, by omega⟩)⟩
   have hcap' : capV (L.mem s') x = .Untyped p sb f' true := hRR'.cap
+  have hvT : Vs.VsSlotsT Z.th (L.mem s) (L.mem s') :=
+    Vs.VsSlotsT.of_some (· = x) (fun y hy e => hco y hy e)
+      (fun y _ e _ _ _ _ _ _ => by rw [e, hcap']; exact Vs.vcapW_ut rfl)
+      (fun y _ e _ _ => by rw [e, hcap']; trivial) (fun y _ e _ => by rw [e, hcap']; trivial) (fun y _ e _ _ => by rw [e, hcap']; trivial)
   have hshape : ∀ y, IsSlot Z.th y → shape (capV (L.mem s') y) = shape (capV (L.mem s) y) := by
     intro y hy
     by_cases e : y = x
@@ -158,7 +162,7 @@ theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64
   have hJC : JCs (L := L) { Z with G := Z.G } s' σ' :=
     ⟨DelInv.ofShape J.del hshape hlk, hRR'.U, fun G hG => FinM.of_links hP hRR'.M hG hFI'.fm, hSF⟩
   -- the rest (as XTopJointRest's `jowes_slotOf`)
-  obtain ⟨k1, k2, kb, k3, k4⟩ := inSlot_keeps arI J hw
+  obtain ⟨k1, k2, kb, k3, k4⟩ := inSlot_keepsB arI J hw
   have ck : Sched.CKeep σ σ' := ⟨fun q y n hq => ⟨y, hC'.sc.2 hq, rfl⟩,
     fun q x hq => ⟨x, (hC'.look (fun _ _ e => by cases e) (fun _ e => by cases e)).2 hq, rfl, rfl⟩,
     fun p x n hp => ⟨x, hC'.sc.1 hp⟩⟩
@@ -234,18 +238,38 @@ theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64
       J.apart.sc_frame hw.1 (SzKeep.of_keepC hkc), hjpl, hjc, hkern, hutc, J.nsc.cn hC'.toHStep, J.inv.cn hC',
       CurInvW.cn J.cur hC', J.own.cn hC'.toHStep, J.off.cn hC'.toHStep, J.act.cn hC', J.bsa.cn hC'.toHStep,
       J.isorted.cn hC'.toHStep, J.curRun.cn hC'.toHStep (Or.inr hC'.act), hblk⟩
-  have hLS := LiveDN.simX J J.live hX' rfl rfl rfl (fun p hp => R.jcov.dead p (J.zD p hp)) hC'.idle
+  have hLS := LiveDN.simXB J J.live hX' rfl rfl rfl (fun p hp => R.jcov.dead p (J.zD p hp)) hC'.idle
     hKd (fun sl h => h)
     (fun y hy => LSim.of_shape (hshape y hy))
+  refine ⟨cs, hk, hwf, ?_, by rw [capAt_capV, hRR'.cap], hks, hcpu, hfr2, J.vkeep_slot hw,
+    fun E => E.step hvT (J.vkeep_slot hw)⟩
   exact J.cs_frameD (G' := Z.G) (hvn := J.vsShr (G' := Z.G) hX' hks (Vs.VsKeep.of_nokey (W := (· = x)) (fun y hy e => hco y hy e)
       (fun y _ e => by subst e; rw [hcx]; rfl) (fun y _ e => by subst e; rw [hcap']; rfl))
       (Vs.ArchShr.of_objCn hcn.2 (ostep_of_cnk hcn hkc).2.2)) hks hX' (KBack.of_keepCT (KeepC.t hkc)) (IpcFrKeep.of_keepC hkc) (J.carry.of_keepC hkc)
     (fun hI => ⟨J.carry.devApart.setFi hks hI hxm hcx hcap' (fun y hy e => hco y ((hM.members y).1 hy).1 e) hHr,
       J.carry.devSep.frame hUF⟩) (DevSub.of_utFrom hUF) hJC R
-    (Vs.VsSlotsT.of_some (· = x) (fun y hy e => hco y hy e)
-      (fun y _ e _ _ _ _ _ _ => by rw [e, hcap']; exact Vs.vcapW_ut rfl)
-      (fun y _ e _ _ => by rw [e, hcap']; trivial) (fun y _ e _ => by rw [e, hcap']; trivial) (fun y _ e _ _ => by rw [e, hcap']; trivial)) (J.vkeep_slot hw)
+    hvT
     hLS.1 (fun p hp => J.zD p (hLS.2 p hp))
+
+/-- `JAtZB.setFiJD` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.setFiJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {pp : U64} {rs : Nat} {idx : List Bool}
+    (hpp : Z.th pp = some (.cnode rs)) (hidx : idx.length = rs) {p sb f : U64}
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f true))
+    (hnc : ¬ ∃ y, σ.cdt y = some (pp.bv, idx))
+    (hTh : restrictTh Z.th p.val (p.val + 2 ^ sb.val) = Z.th)
+    (f' : U64) (hf' : f'.val ≤ 2 ^ sb.val)
+    (hHr : ∀ q kd, H q = some kd → q.val + 2 ^ kd.bits ≤ p.val ∨ p.val + 2 ^ sb.val ≤ q.val ∨
+      (p.val ≤ q.val ∧ q.val + 2 ^ kd.bits ≤ p.val + f'.val ∧ ∃ z, kd = .other z)) :
+    obj.Slot.set_cap st (cslotAddr (pp.bv, idx)) s (.Untyped p sb f' true) ⦃ s' =>
+      ∃ cs, σ.kheap pp.bv = some (.cnode rs cs) ∧ Fl4Spec.wellFormedCnodeN rs cs ∧
+        JAtZ (L := L) arI AR Z H Cs Ac Lst D s' a
+          (setCnodeSlot σ pp.bv rs cs idx (.untypedCap true p.bv sb.val f'.val)) ∧
+        capAt (L.mem s') (cslotAddr (pp.bv, idx)) = ok (.Untyped p sb f' true) ∧
+        L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
+        (∀ w : U64, P1.Aligned w → w.val ≠ (cslotAddr (pp.bv, idx)).val →
+          w.val ≠ (cslotAddr (pp.bv, idx)).val + 8 → L.mem s' w = L.mem s w) ⦄ :=
+  WP.spec_mono (J.toB.setFiJD hpp hidx hcap hnc hTh f' hf' hHr)
+    fun _ ⟨cs, hk, hwf, B, hc, hks, hcpu, hfr, _, hE⟩ => ⟨cs, hk, hwf, B.toJAtZ (hE J.ext), hc, hks, hcpu, hfr⟩
 
 /-- **The `H` objects meeting a childless device cap's range are dead**
 (module docstring). -/

@@ -447,7 +447,7 @@ theorem JAtZ.tcbw_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L 
 
 /-- A kernel-state word (`KsW`) is no debug word: below the nodes, outside
 the TCBs (`ksOut`). -/
-theorem JAtZ.ksW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.ksW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {b : U64} (hb : KsW (L.ksb s) b) : ¬ P1.DbgW st (P1.Heap.tcbs H) Cs s b := by
   obtain ⟨K, h1, h2, -, e, -⟩ := hb
   refine J.notDbg' (fun p hp => ?_) (fun c _ => ?_)
@@ -457,6 +457,11 @@ theorem JAtZ.ksW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
     rcases hq.ksOut p hp with h | h <;> omega
   · have hnb : L.nodeBase s c = (L.ksb s).val + 13568 + c.val * 4288 := rfl
     rw [hnb]; omega
+
+/-- `JAtZB.ksW_notDbg` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.ksW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {b : U64} (hb : KsW (L.ksb s) b) : ¬ P1.DbgW st (P1.Heap.tcbs H) Cs s b :=
+  Fl4Proofs.P3.JAtZB.ksW_notDbg (J := J.toB) (hb := hb)
 
 /-- **A scheduler step's word is no debug word** (`SchW`: the TCBs' queue
 words, the current node but its debug head, the domain words). -/
@@ -917,8 +922,8 @@ set_option maxHeartbeats 4000000 in
 mapping, an untyped cap's free index; KENTRY-PLAN g2i): the debug words, the
 original bits and the spec's idle thread kept, the TCB zombies' TCBs dead
 after. -/
-theorem LiveDN.simX {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
+theorem LiveDN.simXB {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
     {Z' : XSets} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR Z' s' a' σ')
     (hth : Z'.th = Z.th) (hT : Z'.T = Z.T) (hc : Z'.c = Z.c)
     (hdead : ∀ p ∈ ZTcb (L := L) Z.th s, Sched.DeadP (L := L) H s' p)
@@ -978,6 +983,18 @@ theorem LiveDN.simX {s : S} {a : A} {σ : Fl4Spec.State Unit}
     · have h1 := horig sl ho
       rw [hN sl hA (((hsim _ hA.isSlot).1).1 h)] at h1
       cases h1
+
+/-- `LiveDN.simXB` at `JAtZ` (gen 42b34: via `JAtZ.toB`; the `JAtZB` statement moved here from P3/JAtZBRecap). -/
+theorem LiveDN.simX {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
+    {Z' : XSets} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR Z' s' a' σ')
+    (hth : Z'.th = Z.th) (hT : Z'.T = Z.T) (hc : Z'.c = Z.c)
+    (hdead : ∀ p ∈ ZTcb (L := L) Z.th s, Sched.DeadP (L := L) H s' p)
+    (hid : σ'.idleThread = σ.idleThread) (hdk : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s')
+    (horig : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true)
+    (hsim : ∀ y, IsSlot Z.th y → LSim (capV (L.mem s') y) (capV (L.mem s) y)) :
+    LiveDN (L := L) Z.th H Cs Z'.G s' σ' ∧ ∀ p ∈ ZTcb (L := L) Z.th s', p ∈ ZTcb (L := L) Z.th s :=
+  LiveDN.simXB J.toB hLv hX' hth hT hc hdead hid hdk horig hsim
 
 end
 

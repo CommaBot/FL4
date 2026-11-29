@@ -844,7 +844,7 @@ theorem vkeep_slot (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     (hw : P1.WritesIn st s s' (InSlot Z.th)) : VKeep (L := L) Z.th s s' :=
   Fl4Proofs.P3.JAtZB.vkeep_slot J.toB hw
 /-- **A kernel-state block word is no TCB's VCPU word** (P1's `ksOut`). -/
-theorem ks_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : (L.ksb s).val ≤ b.val)
+theorem _root_.Fl4Proofs.P3.JAtZB.ks_nv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : (L.ksb s).val ≤ b.val)
     (h2 : b.val < (L.ksb s).val + 13568) : ∀ t ∈ Z.T, b ≠ tVcpuA t := by
   intro t ht e
   obtain ⟨⟨Q, R, hq⟩, -⟩ := J.blk
@@ -852,10 +852,20 @@ theorem ks_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : 
   rw [e] at h1 h2
   rcases hq.ksOut t (J.zH.1 t ht) with h | h <;> omega
 
-theorem ksW_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : KsW (L.ksb s) b) :
+/-- `JAtZB.ks_nv` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem ks_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : (L.ksb s).val ≤ b.val)
+    (h2 : b.val < (L.ksb s).val + 13568) : ∀ t ∈ Z.T, b ≠ tVcpuA t :=
+  Fl4Proofs.P3.JAtZB.ks_nv (J := J.toB) (h1 := h1) (h2 := h2)
+
+theorem _root_.Fl4Proofs.P3.JAtZB.ksW_nv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : KsW (L.ksb s) b) :
     ∀ t ∈ Z.T, b ≠ tVcpuA t := by
   obtain ⟨K, h1, h2, -, e, -⟩ := hb
   exact J.ks_nv (by omega) (by omega)
+
+/-- `JAtZB.ksW_nv` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem ksW_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : KsW (L.ksb s) b) :
+    ∀ t ∈ Z.T, b ≠ tVcpuA t :=
+  Fl4Proofs.P3.JAtZB.ksW_nv (J := J.toB) (hb := hb)
 
 /-! ## The dead set's debug and deadline words (KENTRY-PLAN jc6e) -/
 
@@ -932,7 +942,7 @@ theorem tdkeep_slot (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     (hw : P1.WritesIn st s s' (InSlot Z.th)) : Sched.TdKeep (L := L) H s s' :=
   J.toB.tdkeep_slot hw
 /-- **A kernel-state block word is no TCB's deadline word.** -/
-theorem ks_ntd (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : (L.ksb s).val ≤ b.val)
+theorem _root_.Fl4Proofs.P3.JAtZB.ks_ntd (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : (L.ksb s).val ≤ b.val)
     (h2 : b.val < (L.ksb s).val + 13568) : ∀ t ∈ Z.T, b ≠ P1.tdA t := by
   intro t ht e
   obtain ⟨⟨Q, R, hq⟩, -⟩ := J.blk
@@ -940,10 +950,20 @@ theorem ks_ntd (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 :
   rw [e] at h1 h2
   rcases hq.ksOut t (J.zH.1 t ht) with h | h <;> omega
 
-theorem ksW_ntd (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : KsW (L.ksb s) b) :
+/-- `JAtZB.ks_ntd` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem ks_ntd (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h1 : (L.ksb s).val ≤ b.val)
+    (h2 : b.val < (L.ksb s).val + 13568) : ∀ t ∈ Z.T, b ≠ P1.tdA t :=
+  Fl4Proofs.P3.JAtZB.ks_ntd (J := J.toB) (h1 := h1) (h2 := h2)
+
+theorem _root_.Fl4Proofs.P3.JAtZB.ksW_ntd (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : KsW (L.ksb s) b) :
     ∀ t ∈ Z.T, b ≠ P1.tdA t := by
   obtain ⟨K, h1, h2, -, e, -⟩ := hb
   exact J.ks_ntd (by omega) (by omega)
+
+/-- `JAtZB.ksW_ntd` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem ksW_ntd (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : KsW (L.ksb s) b) :
+    ∀ t ∈ Z.T, b ≠ P1.tdA t :=
+  Fl4Proofs.P3.JAtZB.ksW_ntd (J := J.toB) (hb := hb)
 
 /-! ## The liveness bundle across a step (KENTRY-PLAN g2i) -/
 

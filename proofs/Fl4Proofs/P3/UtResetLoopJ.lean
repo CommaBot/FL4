@@ -64,10 +64,11 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
 /-- **A part of a clear region cleared at `J`** (`JAtZ.zeroJR`). -/
-theorem JAtZ.zeroRg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64}
+theorem JAtZB.zeroRg (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64}
     (hR : RgClear Z H Cs (L.ksb s) p sb) (hc0 : Z.c = 0#u64) (hpf : p.val + 2 ^ sb.val ≤ 2 ^ 64) {q n : U64}
     (hal : P1.Aligned q) (hn8 : n.val % 8 = 0) (h1 : p.val ≤ q.val) (h2 : q.val + n.val ≤ p.val + 2 ^ sb.val) :
-    JAtZ (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ := by
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ ∧ SlotsSame Z.th (L.mem s) (L.mem (L.zr s q n)) ∧
+      VKeep (L := L) Z.th s (L.zr s q n) := by
   refine J.zeroJR hal hn8 (by omega) hc0 (fun r k hr => ?_) (fun x hx => ?_) (fun wp hw => ?_) ?_ (fun c hc => ?_) ?_
   · rcases hR.h r k hr with e | e <;> omega
   · rcases hR.v x hx with e | e <;> omega
@@ -77,6 +78,14 @@ theorem JAtZ.zeroRg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U6
     show q.val + n.val ≤ (L.ksb s).val + 13568 + c.val * 4288 ∨ (L.ksb s).val + 13568 + c.val * 4288 + 4288 ≤ q.val
     omega
   · rcases hR.asid with e | e <;> omega
+
+/-- `JAtZB.zeroRg` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.zeroRg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64}
+    (hR : RgClear Z H Cs (L.ksb s) p sb) (hc0 : Z.c = 0#u64) (hpf : p.val + 2 ^ sb.val ≤ 2 ^ 64) {q n : U64}
+    (hal : P1.Aligned q) (hn8 : n.val % 8 = 0) (h1 : p.val ≤ q.val) (h2 : q.val + n.val ≤ p.val + 2 ^ sb.val) :
+    JAtZ (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ :=
+  let ⟨B, hSS, hv⟩ := J.toB.zeroRg hR hc0 hpf hal hn8 h1 h2
+  B.toJAtZ (J.ext.ss hSS hv)
 
 
 /-- A slot other than `x` keeps its cap across writes off `x`'s two words. -/

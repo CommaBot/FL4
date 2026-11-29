@@ -158,14 +158,15 @@ set_option maxHeartbeats 16000000 in
 kept): `[q, q+n)` holds user words only, no IPC-buffer word, meets no
 non-`other` object of `H`, and misses the kernel-state block and every
 core's node. -/
-theorem JAtZ.zeroJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64} (hal : P1.Aligned q)
+theorem JAtZB.zeroJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64} (hal : P1.Aligned q)
     (hn8 : n.val % 8 = 0) (hfit : q.val + n.val ≤ 2 ^ 64)
     (hu : ∀ b : U64, P1.Aligned b → q.val ≤ b.val → b.val < q.val + n.val → UserW (L := L) Z s σ b)
     (hnB : ∀ wp ∈ Z.B, ¬ (q.val ≤ wp.1.val ∧ wp.1.val < q.val + n.val))
     (hAp : ∀ r k, H r = some k → (∀ z, k ≠ .other z) → q.val + n.val ≤ r.val ∨ r.val + 2 ^ k.bits ≤ q.val)
     (hks : q.val + n.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ q.val)
     (hnd : ∀ c ∈ Cs, q.val + n.val ≤ L.nodeBase s c ∨ L.nodeBase s c + 4288 ≤ q.val) :
-    JAtZ (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ := by
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ ∧ SlotsSame Z.th (L.mem s) (L.mem (L.zr s q n)) ∧
+      VKeep (L := L) Z.th s (L.zr s q n) := by
   set s1 := L.zr s q n with hs1
   have F : ArFr σ σ := ⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hP := J.xtop.fin.1.2
@@ -334,14 +335,27 @@ theorem JAtZ.zeroJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64}
         (DXKeep.of_dbg hKd hTd), hkern,
       hutc, J.nsc.ar F, J.inv.ar F, CurInvW.ar J.cur F, J.own.ar F,
       J.off.ar F, hAI, J.bsa.ar F, J.isorted.ar F, J.curRun.ar F, hblk⟩
-  exact J.cs_frameK (hvn := J.vsSS (G' := Z.G) hX1 hkb hSS (Vs.ArchShr.refl _)) hkb hX1 F.kback F.ipcFr (J.carry.frame subset_rfl F.ipcFr F.ksz) (JCs.same J hSS F.ksz) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy) (J.vkeep_of hW fun b hb u hu' e => by
+  have hv : VKeep (L := L) Z.th s s1 := J.vkeep_of hW fun b hb u hu' e => by
     obtain ⟨-, h1, h2⟩ := hb
     have hv := Sched.tVcpuA_val J.ip.e.tcb hu'
     have := hAp u .tcb (J.zH.1 u hu') (fun z h => by cases h)
     rw [e] at h1 h2
     simp only [P1.HKind.bits] at this
-    omega)
-    hSS hKd F.idle
+    omega
+  exact ⟨J.cs_frameK (hvn := J.vsSS (G' := Z.G) hX1 hkb hSS (Vs.ArchShr.refl _)) hkb hX1 F.kback F.ipcFr (J.carry.frame subset_rfl F.ipcFr F.ksz) (JCs.sameB J hSS F.ksz) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
+    hSS hKd F.idle, hSS, hv⟩
+
+/-- `JAtZB.zeroJ` at `JAtZ` (gen 42b34: via `JAtZ.toB`, `ext` by the slots and the TCBs' VCPU words kept). -/
+theorem JAtZ.zeroJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64} (hal : P1.Aligned q)
+    (hn8 : n.val % 8 = 0) (hfit : q.val + n.val ≤ 2 ^ 64)
+    (hu : ∀ b : U64, P1.Aligned b → q.val ≤ b.val → b.val < q.val + n.val → UserW (L := L) Z s σ b)
+    (hnB : ∀ wp ∈ Z.B, ¬ (q.val ≤ wp.1.val ∧ wp.1.val < q.val + n.val))
+    (hAp : ∀ r k, H r = some k → (∀ z, k ≠ .other z) → q.val + n.val ≤ r.val ∨ r.val + 2 ^ k.bits ≤ q.val)
+    (hks : q.val + n.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ q.val)
+    (hnd : ∀ c ∈ Cs, q.val + n.val ≤ L.nodeBase s c ∨ L.nodeBase s c + 4288 ≤ q.val) :
+    JAtZ (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ :=
+  let ⟨B, hSS, hv⟩ := J.toB.zeroJ hal hn8 hfit hu hnB hAp hks hnd
+  B.toJAtZ (J.ext.ss hSS hv)
 
 end
 
@@ -403,7 +417,7 @@ sets and the typed heap), no VSpace table of the sets, no IPC-buffer word,
 neither the kernel-state block, nor any core's node, nor the ASID-table area;
 one core (`Z.c = 0`). After the drop step (`JAtZ.drop`) this holds of every
 part of the dropped region. -/
-theorem JAtZ.zeroJR (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64} (hal : P1.Aligned q)
+theorem JAtZB.zeroJR (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64} (hal : P1.Aligned q)
     (hn8 : n.val % 8 = 0) (hfit : q.val + n.val ≤ 2 ^ 64) (hc0 : Z.c = 0#u64)
     (hH : ∀ r k, H r = some k → q.val + n.val ≤ r.val ∨ r.val + 2 ^ k.bits ≤ q.val)
     (hV : ∀ x : U64, (x ∈ Z.P ∨ x ∈ Z.L4 ∨ x ∈ Z.L3 ∨ x ∈ Z.L2 ∨ x ∈ Z.L1) →
@@ -412,7 +426,8 @@ theorem JAtZ.zeroJR (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64
     (hks : q.val + n.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ q.val)
     (hnd : ∀ c ∈ Cs, q.val + n.val ≤ L.nodeBase s c ∨ L.nodeBase s c + 4288 ≤ q.val)
     (hasid : q.val + n.val ≤ (L.ksb s).val + 288000 ∨ (L.ksb s).val + 288000 + 16384 ≤ q.val) :
-    JAtZ (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ := by
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ ∧ SlotsSame Z.th (L.mem s) (L.mem (L.zr s q n)) ∧
+      VKeep (L := L) Z.th s (L.zr s q n) := by
   have hq8 : q.val % 8 = 0 := hal
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
   have hn0 : L.nodeBase s 0#u64 = (L.ksb s).val + 13568 := by
@@ -443,6 +458,20 @@ theorem JAtZ.zeroJR (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64
     · have e := hH m _ (J.zH.2.2.2 m hm)
       simp only [P1.HKind.bits, Nat.reducePow] at e; omega
   · have := hnB wp hwp; omega
+
+/-- `JAtZB.zeroJR` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
+theorem JAtZ.zeroJR (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q n : U64} (hal : P1.Aligned q)
+    (hn8 : n.val % 8 = 0) (hfit : q.val + n.val ≤ 2 ^ 64) (hc0 : Z.c = 0#u64)
+    (hH : ∀ r k, H r = some k → q.val + n.val ≤ r.val ∨ r.val + 2 ^ k.bits ≤ q.val)
+    (hV : ∀ x : U64, (x ∈ Z.P ∨ x ∈ Z.L4 ∨ x ∈ Z.L3 ∨ x ∈ Z.L2 ∨ x ∈ Z.L1) →
+      q.val + n.val ≤ x.val ∨ x.val + 4096 ≤ q.val)
+    (hnB : ∀ wp ∈ Z.B, wp.1.val + 8 ≤ q.val ∨ q.val + n.val ≤ wp.1.val)
+    (hks : q.val + n.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 13568 ≤ q.val)
+    (hnd : ∀ c ∈ Cs, q.val + n.val ≤ L.nodeBase s c ∨ L.nodeBase s c + 4288 ≤ q.val)
+    (hasid : q.val + n.val ≤ (L.ksb s).val + 288000 ∨ (L.ksb s).val + 288000 + 16384 ≤ q.val) :
+    JAtZ (L := L) arI AR Z H Cs Ac Lst D (L.zr s q n) a σ :=
+  let ⟨B, hSS, hv⟩ := J.toB.zeroJR hal hn8 hfit hc0 hH hV hnB hks hnd hasid
+  B.toJAtZ (J.ext.ss hSS hv)
 
 end
 

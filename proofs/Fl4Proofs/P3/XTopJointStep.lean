@@ -316,11 +316,18 @@ theorem JAtZ.ext_oobj {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
   J.ext.ss (J.xtop.slotsSame_of hW hWO) (J.vkeep_of hW hWV)
 
 /-- (F1 stage 5, item 4) `vsNamed` across a kernel-state block write (`KsW`). -/
+theorem JAtZB.vsKs {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (KsW (L.ksb s))) :
+    (Z.vx = ∅ → Vs.VsNamed Z.th (L.mem s') (L.ksb s')) :=
+  J.vsW hw fun b hb => by obtain ⟨K, h1, h2, -, e⟩ := hb; exact Or.inr (Or.inl ⟨by omega, by omega, by omega⟩)
+
+/-- `JAtZB.vsKs` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
 theorem JAtZ.vsKs {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (KsW (L.ksb s))) :
     (Z.vx = ∅ → Vs.VsNamed Z.th (L.mem s') (L.ksb s')) :=
-  J.vsW hw fun b hb => by obtain ⟨K, h1, h2, -, e⟩ := hb; exact Or.inr (Or.inl ⟨by omega, by omega, by omega⟩)
+  Fl4Proofs.P3.JAtZB.vsKs (J := J.toB) (hw := hw)
 
 set_option maxHeartbeats 1000000 in
 /-- **`JAtZ` across a CSpace-shaped step** (module docstring). -/
@@ -418,7 +425,24 @@ theorem JAtZ.cs_frame {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
     JAtZ (L := L) arI AR { Z with G := G' } H Cs Ac' Lst' D' s' a' σ' :=
   (J.toB.cs_frame hks hX hkb hfk hcy hdu hC R hvT hlv hzD hvn).toJAtZ (J.ext.step hvT hv)
 
-/-- `cs_frame` with the device facts after given (a free-index write). -/
+/-- `cs_frame` with the device facts after given (a free-index write; gen 42b34: over `JAtZB`). -/
+theorem JAtZB.cs_frameD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {G' : MdbGhost} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} (hks : L.ksb s' = L.ksb s)
+    (hX : XTopAt (L := L) AR { Z with G := G' } s' a' σ') (hkb : KBack σ σ') (hfk : IpcFrKeep σ σ') (hcy : JCarryS Z.B H σ')
+    (hdv : IdleH (L := L) H s' → DevApart (L := L) Z.th H G' Cs s' ∧ DevSep G' (L.mem s'))
+    (hdS : DevSub Z.G G' (L.mem s) (L.mem s'))
+    (hC : JCs (L := L) { Z with G := G' } s' σ') (R : JRest (L := L) arI { Z with G := G' } H Cs Ac' Lst' D' s' σ')
+    (hvT : Vs.VsSlotsT Z.th (L.mem s) (L.mem s'))
+    (hlv : LiveDN (L := L) Z.th H Cs G' s' σ') (hzD : ∀ p ∈ ZTcb (L := L) Z.th s', p ∈ D')
+    (hvn : (Z.vx = ∅ → Vs.VsNamed Z.th (L.mem s') (L.ksb s'))) :
+    JAtZB (L := L) arI AR { Z with G := G' } H Cs Ac' Lst' D' s' a' σ' :=
+  J.cs_frameVD (V' := Z.vs) (hvn := hvn) hks hX hkb (J.bfK hfk hvT) hC R (J.vsc.step hvT) hlv hzD hcy hdv
+    (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hks (ArchFwd.of_ipcFr hfk))
+    (J.carry.devTab.frame hdS (tabBack_of hkb (ArchFwd.of_ipcFr hfk)))
+
+/-- `JAtZB.cs_frameD` at `JAtZ` (gen 42b34: via `JAtZ.toB`). -/
 theorem JAtZ.cs_frameD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {G' : MdbGhost} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
@@ -431,9 +455,7 @@ theorem JAtZ.cs_frameD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
     (hlv : LiveDN (L := L) Z.th H Cs G' s' σ') (hzD : ∀ p ∈ ZTcb (L := L) Z.th s', p ∈ D')
     (hvn : (Z.vx = ∅ → Vs.VsNamed Z.th (L.mem s') (L.ksb s'))) :
     JAtZ (L := L) arI AR { Z with G := G' } H Cs Ac' Lst' D' s' a' σ' :=
-  J.cs_frameVD (V' := Z.vs) (hvn := hvn) hks hX hkb (J.bfK hfk hvT) hC R (J.vsc.step hvT) (J.ext.step hvT hv) hlv hzD hcy hdv
-    (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hks (ArchFwd.of_ipcFr hfk))
-    (J.carry.devTab.frame hdS (tabBack_of hkb (ArchFwd.of_ipcFr hfk)))
+  (J.toB.cs_frameD hks hX hkb hfk hcy hdv hdS hC R hvT hlv hzD hvn).toJAtZ (J.ext.step hvT hv)
 
 /-- **`cs_frameV` with the VSpace sets put back** (`XTopAt` at `Z`'s sets
 after; the CSpace fields and `JRest` from a post at any sets `V'`, which they
