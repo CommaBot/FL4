@@ -308,6 +308,7 @@ import Fl4ProofsA64.P1.MdbLiveM
 import Fl4ProofsA64.P1.MdbLiveP
 import Fl4ProofsA64.P1.MdbLiveQ
 import Fl4ProofsA64.P1.MdbLiveW
+import Fl4ProofsA64.P1.MdbLiveX
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3731,3 +3732,33 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.threadQETMsysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqETRMsysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.threadQETRMsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DfW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DfW.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DfW.hw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tc_le
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.ofKL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.ofKs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LiveAg.ofLvC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.smp.remote_tcb_stall.dfS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.dfR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Tcb.set_domain.kl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.reschedule_required.dfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_domain.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.ks_set.dfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_dom_sched.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DomKo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsLoApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.domain.decode.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lbl_ne_of_val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.ackDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqAck_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.tlsDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tls_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
