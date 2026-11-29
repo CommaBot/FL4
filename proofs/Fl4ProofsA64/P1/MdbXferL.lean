@@ -36,6 +36,14 @@ MdbLiveF `LvC.of_blkX`, MdbLiveT `ep_keptX`, MdbLiveM `ep_kept_kwdX`, MdbLiveW `
 `K8.schedcontext.update_consumed.blkX` — plus `blk_rfX` (QueueIpc's `xfer_all`) and `blk_fw1X` (the `FAULT_W1`
 write) here.
 
+(gen 124, Architect ruling of 21:42Z on the gen-123 finding) **`XJX.fr` / `XJX.act`**: the transfer keeps every TCB
+field from offset 3328 but `FAULT_W1` (3392) and the action word, since `s0` — what `send_ipc`'s tail reads at the
+post-transfer state (the sender's `inqA` / `STATE` words, the receiver's `runVcpuA`, `actionW`). Proved at each step:
+the registers by **`blk_rfXF`** (QueueIpc `xfer_all`'s frame, `blk_rfX` with it), the buffer words and the insert by
+QueueSlots7 `blk_of_capwX`'s frame, `FAULT_W1` by `field_ne` / `ani_field`, `update_consumed` by
+**`schedcontext.update_consumed.tfX`** (one SC word, outside the TCBs). `XJX.dfb` takes the step's frame;
+`XJ.toX` now restarts at `s` (`XJX … ∅ s s`), the `XJ` steps rejoin by **`XJ.cat`**.
+
 Named premises: none. **Case facts:** MdbDomQ's ruled `hTS` (`TcbSlotsOS H.tcbs OS`: the sender's and receiver's
 CSpace-root and buffer slots are `OS` slots); `ScApart H.scs H.scBits OS` (state-free placement, as MdbDfM's tops).
 No new case fact; `hSC` is derived.
@@ -416,6 +424,46 @@ theorem blk_rfX {T Ω Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {s s' : S}
   obtain ⟨q', hB', hX', hS', hSg', -⟩ := xfer_all (U := ∅) q hB hX hS hSg (fun b hb => absurd hb (by simp)) w
   exact ⟨⟨Q, R, q'⟩, hB', hX', hS', hSg'⟩
 
+/-- (gen 124) `blk_rfX` with QueueIpc `xfer_all`'s frame: the action word and the TCB fields from 3328 kept. -/
+theorem blk_rfXF {T Ω Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {s s' : S}
+    (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) (w : WritesIn st s s' (XferFoot T ∅)) :
+    BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s' ∧ L.actionW s' = L.actionW s ∧
+      ∀ y ∈ T, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → L.mem s' (wa y K) = L.mem s (wa y K) := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := h
+  obtain ⟨q', hB', hX', hS', hSg', ha, -, -, -, hf, -⟩ :=
+    xfer_all (U := ∅) q hB hX hS hSg (fun b hb => absurd hb (by simp)) w
+  exact ⟨⟨⟨Q, R, q'⟩, hB', hX', hS', hSg'⟩, ha, hf⟩
+
+/-- (gen 124) `update_consumed` writes one SC word: every TCB field kept. -/
+theorem schedcontext.update_consumed.tfX {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    {c : U64} (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) (hc : c ∈ H.scs) :
+    schedcontext.update_consumed st ar s a c ⦃ r => ∀ y ∈ H.tcbs, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      L.mem r.2 (wa y K) = L.mem s (wa y K) ⦄ := by
+  obtain ⟨⟨Q, R, h0⟩, -, hX, -, -⟩ := h
+  have hO := hX.1
+  obtain ⟨hP, hz⟩ := hO.sc c hc
+  obtain ⟨h8, h128, -⟩ := sc_lo hP hz
+  have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
+  have hcv : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
+  have hal : Aligned (wa c layout.sc.CONSUMED) := by unfold Aligned; rw [hv, hcv]; omega
+  have hin : InSC c (H.scBits c) (wa c layout.sc.CONSUMED) := ⟨by rw [hv]; omega, by rw [hv]; omega⟩
+  have ho := h0.omega _ (hO.scW c hc _ hal hin)
+  have e : ∀ v, ∀ y ∈ H.tcbs, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      L.mem (L.wr s (wa c layout.sc.CONSUMED) v) (wa y K) = L.mem s (wa y K) := fun _ y hy K hK h8' =>
+    L.mem_wr_ne hal (field_aligned (h0.tcbs y hy) hK h8') (fun e => out_ne_field ho hy (h0.tcbs y hy) hK e.symm)
+  unfold schedcontext.update_consumed
+  step with obj.Sc.consumed.spec as ⟨x, _hx⟩
+  split
+  · step as ⟨y, hy⟩
+    refine WP.spec_bind (obj.Sc.set_consumed.spec' s c y) fun s1 e1 => ?_
+    subst e1
+    refine WP.spec_bind (hA.ticks_to_us a _) fun i _ => ?_
+    exact (WP.spec_ok _).2 (e _)
+  · refine WP.spec_bind (obj.Sc.set_consumed.spec' s c 0#u64) fun s1 e1 => ?_
+    subst e1
+    refine WP.spec_bind (hA.ticks_to_us a _) fun i _ => ?_
+    exact (WP.spec_ok _).2 (e _)
+
 /-- (gen 120) A TCB's `FAULT_W1` word (offset 3392) keeps `BlkOKX` (QueueReplyX's `bxi_field` at that offset). -/
 theorem blk_fw1X {T Ω Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {s : S} {y v : U64}
     (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) (hy : y ∈ T) :
@@ -437,10 +485,15 @@ structure XJX (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Se
   sym : SymL st H Cs s
   blk : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s
   lv : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s0 s
+  /-- (gen 124) Every TCB field from 3328 but the sender's `FAULT_W1` (3392) kept since `s0`. -/
+  fr : ∀ y ∈ H.tcbs, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3392 →
+    L.mem s (wa y K) = L.mem s0 (wa y K)
+  /-- (gen 124) The action word kept since `s0`. -/
+  act : L.actionW s = L.actionW s0
 
 theorem XJX.start {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (b : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) : XJX st H Cs OS ia ie Ac Xq s s :=
-  ⟨B, Y, b, LvF.refl _ _⟩
+  ⟨B, Y, b, LvF.refl _ _, fun _ _ _ _ _ _ _ => rfl, rfl⟩
 
 /-- **A `DFB` step writing no liveness word keeps `SysL ∧ SymL`** (`SysL.dfT`; `IpcAl` by `IbK`). -/
 theorem SysL.dfNX {Bw : U64 → Prop} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
@@ -481,18 +534,22 @@ include hH hO
 theorem XJX.dfb {Bw : U64 → Prop} {s s' : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s)
     (hBw : ∀ b, Bw b → b ∈ H.omega ∧ b ∉ H.frame) (hBo : ∀ x ∈ OS, ∀ b, x.val ≤ b.val → b.val < x.val + 32 → ¬ Bw b)
     (d : DFB st H Cs (L.curW s) ∅ Bw s s') (l : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s')
-    (b : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s') :
+    (b : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s')
+    (fr : ∀ y ∈ H.tcbs, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3392 →
+      L.mem s' (wa y K) = L.mem s (wa y K)) (ac : L.actionW s' = L.actionW s) :
     XJX st H Cs OS ia ie Ac Xq s0 s' ∧ OSKeep st OS s s' :=
   have e := SysL.dfNX hH hO h.blk hBw hBo h.sys h.sym d l
-  ⟨⟨e.1, e.2, b, h.lv.trans0 l⟩, DFB.oskX hO h.blk hBo d⟩
+  ⟨⟨e.1, e.2, b, h.lv.trans0 l, fun y hy K k1 k2 k3 k4 => (fr y hy K k1 k2 k3 k4).trans (h.fr y hy K k1 k2 k3 k4),
+    ac.trans h.act⟩, DFB.oskX hO h.blk hBo d⟩
 
 /-- **A register of any thread** (module docstring). -/
 theorem XJX.reg {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t r v : U64} (ht : t ∈ H.tcbs) (hr : r.val < 384) :
     obj.Tcb.set_reg st t s r v ⦃ s' => XJX st H Cs OS ia ie Ac Xq s0 s' ∧ OSKeep st OS s s' ⦄ :=
   WP.spec_mono (WP.spec_and (obj.Tcb.set_reg.dfX (c := L.curW s) (Ko := ∅) (v := v) (LvC.of_blkX h.blk) ht hr)
     (regW_lv (LvC.of_blkX h.blk) (v := v) ht hr)) fun _ ⟨⟨d, w⟩, l⟩ =>
+    have e := blk_rfXF h.blk w
     XJX.dfb hH hO (Bw := fun _ => False) h (fun _ h => h.elim) (fun _ _ _ _ _ h => h) (DFB.ofDF d) l
-      (blk_rfX h.blk w)
+      e.1 (fun y hy K k1 k2 k3 _ => e.2.2 y hy K k1 k2 k3) e.2.1
 
 /-- **A word of a `BufIn` buffer** (module docstring). -/
 theorem XJX.buf {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {buf : U64} (hb : BufIn H OS buf) (h0 : buf ≠ 0#u64)
@@ -514,8 +571,10 @@ theorem XJX.buf {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {buf : U64} (hb : 
   have w : WritesIn st s (L.wr s (wa buf (core.num.U64.wrapping_mul j 8#u64)) v) (RRBw buf) :=
     (writesIn_wr (st := st) (s := s) (v := v) hW.2.1).mono fun b e => by subst e; exact hW
   have C := LvC.of_blkX h.blk
+  obtain ⟨b1, -, -, -, a1, f1, -⟩ := blk_of_capwX h.blk w fun b hb' => Or.inr (hBw b hb')
   exact XJX.dfb hH hO h hBw (fun x hx b h1 h2 hb' => (BufIn.word hH hb hb').2 x hx ⟨h1, h2⟩) (DFB.ofBw C w hBw)
-    (LvF.ofCwN C w fun b _ hb' => Or.inl (Or.inr (hBw b hb'))) (blk_of_capwX h.blk w fun b hb' => Or.inr (hBw b hb')).1
+    (LvF.ofCwN C w fun b _ hb' => Or.inl (Or.inr (hBw b hb'))) b1 (fun y hy K k1 k2 k3 _ => f1 y hy K (by omega) k2 k3)
+    a1
 
 /-- **A TCB's `FAULT_W1` word** (module docstring). -/
 theorem XJX.fw1 {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t v : U64} (ht : t ∈ H.tcbs) :
@@ -530,8 +589,13 @@ theorem XJX.fw1 {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t v : U64} (ht : 
         have hL : ¬ LvO (3392#u64).val := by unfold LvO; simp
         rw [e] at hO; exact hL hO)
       (fun _ _ h => False.elim h) (fun _ _ h => False.elim h) (fun _ _ h => False.elim h)
+  obtain ⟨Q, R, q⟩ := h.blk.1
+  have ha : Aligned (wa t 3392#u64) := field_aligned (q.tcbs t ht) (by simp) (by simp)
   exact (XJX.dfb hH hO (Bw := fun _ => False) h (fun _ h => h.elim) (fun _ _ _ _ _ h => h) (DFB.ofDF d) l
-    (blk_fw1X h.blk ht)).1
+    (blk_fw1X h.blk ht) (fun y hy K _ k2 k3 k4 => L.mem_wr_ne ha (field_aligned (q.tcbs y hy) k2 k3)
+      (fun e => field_ne (q.tcbs t ht) (q.tcbs y hy) (by simp) k2 (fun _ e' => k4 (by simp at e'; omega))
+        (UScalar.eq_of_val_eq e)))
+    (ani_field q.tcbs (q.nodes _ q.cur) ht (by simp) (by simp)).1).1
 
 end steps
 
@@ -541,16 +605,17 @@ theorem XJX.cons {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Rp N
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (hSA : ScApart H.scs H.scBits OS)
     (h : XJX st H Cs OS ia ie Ac Xq s s) {c : U64} (hc : c ∈ H.scs) :
     schedcontext.update_consumed st ar s a c ⦃ r => XJX st H Cs OS ia ie Ac Xq s r.2 ⦄ := by
-  refine WP.spec_mono (WP.spec_and (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc)
-    (schedcontext.update_consumed.lv hA s a c (LvC.of_blkX h.blk) hc)) ?_
-  rintro ⟨c1, s1⟩ ⟨⟨b1, f1, -⟩, g1⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc)
+    (schedcontext.update_consumed.lv hA s a c (LvC.of_blkX h.blk) hc))
+    (schedcontext.update_consumed.tfX hA s a h.blk hc)) ?_
+  rintro ⟨c1, s1⟩ ⟨⟨⟨b1, f1, n1⟩, g1⟩, t1⟩
   have hX := h.blk.2.2.1
   have d : DM st H Cs 0#u64 s s1 :=
     DM.ofLvX h.blk h.sys.ly.h0 h.sym (ValidReplies.lv h.sys.vr hX.2.1 g1 (fun _ _ hk => hk.elim)
       (fun _ _ hk => hk.elim) (BorK.of_lv g1 fun _ _ hk => hk.elim)) f1 g1 (fun _ _ hk => hk.elim)
       (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim)
   obtain ⟨B1, Y1⟩ := SysL.dfMDX P h.blk hSA (fun k hk => by rw [h.sys.ly.h0] at hk; cases hk) h.sys d.toDMD
-  exact ⟨B1, Y1, b1, g1⟩
+  exact ⟨B1, Y1, b1, g1, fun y hy K _ k2 k3 _ => t1 y hy K k2 k3, n1.1⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **`cdt.insert` of `derive_cap`'s result into the loop's destination** (module docstring). -/
@@ -571,8 +636,9 @@ theorem XJX.ins {s0 s : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
     (hO.canon hW hdO) rfl hdN (Or.inl hdB) (fun _ => hcv) hw hnc C (Or.inl hdE) hT hut)
     (cdt.insert_with_cap.lrF hO (LR.self s) hx hdO hxd (hO.canon hW hdO) rfl C.nn hw nn)) ?_
   rintro s' ⟨⟨B', Y', -⟩, w, -⟩
-  exact ⟨B', Y', (blk_of_capwX h.blk w fun b hb => hb).1,
-    h.lv.trans0 (LvF.ofCwN (LvC.of_blkX h.blk) w fun _ _ hb => Or.inl hb)⟩
+  obtain ⟨b1, -, -, -, a1, f1, -⟩ := blk_of_capwX h.blk w fun b hb => hb
+  exact ⟨B', Y', b1, h.lv.trans0 (LvF.ofCwN (LvC.of_blkX h.blk) w fun _ _ hb => Or.inl hb),
+    fun y hy K k1 k2 k3 k4 => (f1 y hy K (by omega) k2 k3).trans (h.fr y hy K k1 k2 k3 k4), a1.trans h.act⟩
 
 /-! ## `transfer_caps` and the normal transfer (over `Xq`) -/
 
@@ -735,12 +801,17 @@ structure XJ (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set
   blk : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
   lv : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s0 s
 
-/-- (gen 120) `XJ` is `XJX` with no queue exclusion. -/
-theorem XJ.toX {s0 s : S} (h : XJ st H Cs OS ia ie Ac s0 s) : XJX st H Cs OS ia ie Ac ∅ s0 s :=
-  ⟨h.sys, h.sym, h.blk, h.lv⟩
+/-- (gen 120) `XJ` is `XJX` with no queue exclusion; (gen 124) restarted at `s` (`XJX.fr` / `.act` from `s`). -/
+theorem XJ.toX {s0 s : S} (h : XJ st H Cs OS ia ie Ac s0 s) : XJX st H Cs OS ia ie Ac ∅ s s :=
+  ⟨h.sys, h.sym, h.blk, LvF.refl _ _, fun _ _ _ _ _ _ _ => rfl, rfl⟩
 
 theorem XJX.toJ {s0 s : S} (h : XJX st H Cs OS ia ie Ac ∅ s0 s) : XJ st H Cs OS ia ie Ac s0 s :=
   ⟨h.sys, h.sym, h.blk, h.lv⟩
+
+/-- (gen 124) An `XJ` run to `s`, then an `XJX` run from `s`. -/
+theorem XJ.cat {s0 s s' : S} (h : XJ st H Cs OS ia ie Ac s0 s) (e : XJX st H Cs OS ia ie Ac ∅ s s') :
+    XJ st H Cs OS ia ie Ac s0 s' :=
+  ⟨e.sys, e.sym, e.blk, h.lv.trans0 e.lv⟩
 
 theorem XJ.start {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (b : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) : XJ st H Cs OS ia ie Ac s s :=
@@ -772,24 +843,24 @@ theorem XJ.dfb {Bw : U64 → Prop} {s s' : S} (h : XJ st H Cs OS ia ie Ac s0 s)
     (d : DFB st H Cs (L.curW s) ∅ Bw s s') (l : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s')
     (b : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') :
     XJ st H Cs OS ia ie Ac s0 s' ∧ OSKeep st OS s s' :=
-  have e := XJX.dfb hH hO h.toX hBw hBo d l b
-  ⟨e.1.toJ, e.2⟩
+  have e := SysL.dfN hH hO h.blk hBw hBo h.sys h.sym d l
+  ⟨⟨e.1, e.2, b, h.lv.trans0 l⟩, DFB.osk hO h.blk hBo d⟩
 
 /-- **A register of any thread** (module docstring). -/
 theorem XJ.reg {s : S} (h : XJ st H Cs OS ia ie Ac s0 s) {t r v : U64} (ht : t ∈ H.tcbs) (hr : r.val < 384) :
     obj.Tcb.set_reg st t s r v ⦃ s' => XJ st H Cs OS ia ie Ac s0 s' ∧ OSKeep st OS s s' ⦄ :=
-  WP.spec_mono (XJX.reg hH hO h.toX ht hr) fun _ e => ⟨e.1.toJ, e.2⟩
+  WP.spec_mono (XJX.reg hH hO h.toX ht hr) fun _ e => ⟨h.cat e.1, e.2⟩
 
 /-- **A word of a `BufIn` buffer** (module docstring). -/
 theorem XJ.buf {s : S} (h : XJ st H Cs OS ia ie Ac s0 s) {buf : U64} (hb : BufIn H OS buf) (h0 : buf ≠ 0#u64)
     {j v : U64} (hj : j.val < 128) :
     msg.buf_set st s buf j v ⦃ s' => XJ st H Cs OS ia ie Ac s0 s' ∧ OSKeep st OS s s' ⦄ :=
-  WP.spec_mono (XJX.buf hH hO h.toX hb h0 hj) fun _ e => ⟨e.1.toJ, e.2⟩
+  WP.spec_mono (XJX.buf hH hO h.toX hb h0 hj) fun _ e => ⟨h.cat e.1, e.2⟩
 
 /-- **A TCB's `FAULT_W1` word** (module docstring). -/
 theorem XJ.fw1 {s : S} (h : XJ st H Cs OS ia ie Ac s0 s) {t v : U64} (ht : t ∈ H.tcbs) :
     XJ st H Cs OS ia ie Ac s0 (L.wr s (wa t 3392#u64) v) :=
-  (XJX.fw1 hH hO h.toX ht).toJ
+  h.cat (XJX.fw1 hH hO h.toX ht)
 
 end steps
 
@@ -809,7 +880,7 @@ theorem XJ.ins {s0 s : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) 
     (C : InsCU nc (capA st s x)) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
     (hut : isUtA (capA st s x) = true → ∀ z, ¬ Mdb.Desc par z x) :
     cdt.insert st s nc x d ⦃ s' => XJ st H Cs OS ia ie Ac s0 s' ⦄ :=
-  WP.spec_mono (XJX.ins hH hO hW h.toX hx hD hd0 hT C hw hnc hut) fun _ e => e.toJ
+  WP.spec_mono (XJX.ins hH hO hW h.toX hx hD hd0 hT C hw hnc hut) fun _ e => h.cat e
 
 /-! ## `transfer_caps` and the normal transfer -/
 
@@ -821,7 +892,7 @@ theorem ipc.transfer_caps_loop.xj {s0 s : S} (hH : HeapOK H) (hO : OSOK H.tcbs H
     {out : msginfo.MessageInfo} {dest i : U64} (h : XJ st H Cs OS ia ie Ac s0 s) (hD : XD st H OS s dest)
     (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hb : BufIn H OS rb) (h0 : rb ≠ 0#u64) :
     ipc.transfer_caps_loop st s extra ep rb out dest i ⦃ r => XJ st H Cs OS ia ie Ac s0 r.1 ⦄ :=
-  WP.spec_mono (ipc.transfer_caps_loop.xjX hH hO hW h.toX hD hx hb h0) fun _ e => e.toJ
+  WP.spec_mono (ipc.transfer_caps_loop.xjX hH hO hW h.toX hD hx hb h0) fun _ e => h.cat e
 
 /-- **The normal transfer's state facts besides `XJ`**: every `OS` word kept since `s1` (no insert yet). -/
 def XKo (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (ia ie : Nat) (Ac : Set U64)
