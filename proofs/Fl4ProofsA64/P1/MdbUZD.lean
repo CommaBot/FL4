@@ -13,21 +13,20 @@ state block off the RAM untypeds** (`KsOffA`, the fact the node-word case hypoth
 * **`cdt.empty_slot.uz`**: `empty_slot` keeps `UtZeroA` — its writes are cap-slot words (`cdt.empty_slot.gw`, off the
   free parts by `capw_off`) and `post_cap_deletion`'s, given off the free parts (`hPf`; the IRQ state words are
   `KsOffA.ks` words), its cap map `cdt.empty_slot.ubm` (MdbVUZ).
-* **The deletion tops.** `finalise_cap` has no write frame of its own here; the deletion's step relation `JV` carries
-  the cumulative frame from the decode start `s0` (`Cur0R.fr`: only `Cur0W s0` words change). So: the loop carries
-  the cap map from the deletion's start (`LoopMZ.mdbSTQ` at `Q := UBm st OS s`, MdbVUZ), and at the end
-  `ValidUntypedA` follows by `of_ub` and `UtZeroA` by `UtZeroA.ofJV` (`UtZeroA.writes` over the frame between the two
-  `JV` states, `WritesIn.base`) given **`hFw`: every `Cur0W s0` word is `NodeOffA` at the start**. Tops
+* **The deletion tops.** `finalise_cap` has no write frame of its own here. Gen 61 used the cumulative frame `JV`
+  carries from the decode start (`Cur0W s0` words) with the case hypothesis "every `Cur0W s0` word is `NodeOffA`",
+  whose `UserW` part is unsatisfiable when a RAM untyped has free space (MdbFw's `UserW.free`). **Gen 63**: the loop
+  carries, besides the cap map from the deletion's start (`Q := UBm st OS s`), MdbNH's `NHK s` field (only heap and
+  kernel words `HW` written since the start, `LoopMZ.nhQ`), and at the end `ValidUntypedA` follows by `of_ub` and
+  `UtZeroA` by MdbNH's `UtZeroA.ofNH`, given **`hFw`: every `HW` word at the start's `ks` base is `NodeOffA` at the
+  start** (no `UserW` part; discharged from the carried heap facts by MdbNHO's `HW.off`). Tops
   **`cdt.delete.zqIGTmdbSTVZ`**, **`cdt.delete_deferred.zqGmdbSTVZ`**, and the MdbFinR tops
   **`cdt.delete.zqETMVZ`** / **`threadQETMVZ`** / **`zqETRMVZ`** / **`threadQETRMVZ`** (instances of MdbFinR's
   field-generic `zqETG` …): `(MdbST ∧ UtRev) ∧ ValidUntypedA Hv ∧ UtZeroA` before ⇒ after.
-* `hFw`'s parts: the TCB / endpoint / frame / SC / `Ω` words are heap words (off by `ValidUntypedA`), the node and
-  state-block words `KsOffA` words; the user-memory words `UserW` (`vcpu.cancel_run`'s `RUN_CALLER` word in the run
-  buffer's frame) need a fact placing user frames off the free parts (l4v `valid_untyped` over frame caps) — owed.
 
 No named premise. New case hypotheses: `hFw` (above), `hPf` (`empty_slot.uz`).
 -/
-import Fl4ProofsA64.P1.MdbUZS
+import Fl4ProofsA64.P1.MdbNH
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -137,13 +136,13 @@ theorem cdt.delete.zqIGTmdbSTVZ {Hv : Heap} (hP : P0.ArchTotal ar)
     (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) (hz : UtZeroA st OS s)
-    (hFw : ∀ b, Cur0W st T Cs Ω H Sg Scs Z s0 b → NodeOffA st OS s b) :
+    (hFw : ∀ b, HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s) b → NodeOffA st OS s b) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1 ∧ UtZeroA st OS r.2.1) ⦄ :=
   WP.spec_mono (cdt.delete.zqIGTMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX hI hIs hN hY
-    (LoopMZ.mdbSTQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR hK hTy hW hIO hap fun _ _ h1 h2 => h1.trans h2)
-    ⟨hm, UBm.refl s⟩)
-    fun _ ⟨j, y, m, u⟩ => ⟨j, y, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofJV h j hz hFw u⟩
+    (LoopMZ.nhQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR hK hTy hW hIO hap (fun _ _ h1 h2 => h1.trans h2) s)
+    ⟨⟨hm, UBm.refl s⟩, WritesIn.refl _ _⟩)
+    fun _ ⟨j, y, ⟨m, u⟩, w⟩ => ⟨j, y, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **`(MdbST ∧ UtRev) ∧ ValidUntypedA ∧ UtZeroA` through gen 39's deferred deletion** (module docstring). -/
@@ -156,15 +155,15 @@ theorem cdt.delete_deferred.zqGmdbSTVZ {Hv : Heap} (hP : P0.ArchTotal ar)
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) (hz : UtZeroA st OS s)
-    (hFw : ∀ b, Cur0W st T Cs Ω H Sg Scs Z s0 b → NodeOffA st OS s b) :
+    (hFw : ∀ b, HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s) b → NodeOffA st OS s b) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1 ∧ UtZeroA st OS r.2.1) ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
-    (LoopMZ.mdbSTQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR hK hTy hW hIO hap fun _ _ h1 h2 => h1.trans h2)
-    ⟨hm, UBm.refl s⟩)
-    fun _ ⟨j, d, o, i, is, y, m, u⟩ => ⟨j, d, o, i, is, y, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofJV h j hz hFw u⟩
+    (LoopMZ.nhQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR hK hTy hW hIO hap (fun _ _ h1 h2 => h1.trans h2) s)
+    ⟨⟨hm, UBm.refl s⟩, WritesIn.refl _ _⟩)
+    fun _ ⟨j, d, o, i, is, y, ⟨m, u⟩, w⟩ => ⟨j, d, o, i, is, y, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u⟩
 
 end zq
 
@@ -185,14 +184,14 @@ theorem cdt.delete.zqETMVZ {Hv : Heap} (hP : P0.ArchTotal ar) (hPl : ArchPlat ar
     (hX : XQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) (hz : UtZeroA st OS s)
-    (hFw : ∀ b, Cur0W st T Cs Ω H Sg Scs Z s0 b → NodeOffA st OS s b) :
+    (hFw : ∀ b, HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s) b → NodeOffA st OS s b) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1 ∧ UtZeroA st OS r.2.1) ⦄ :=
   WP.spec_mono (cdt.delete.zqETG hP hPl hO hA hV hDO hDC hPp hTb hTe hR hH hS hW hIO hap h hx hxI hD hX hN hY h2
-    (LoopMZ.mdbSTQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR (finKT_s2 hP hPl hR hPp hTb hTe hH hS)
-      (tyk_s2 hPp hTb hTe hH hS) hW hIO hap fun _ _ h1 h2 => h1.trans h2) ⟨hm, UBm.refl s⟩)
-    fun _ ⟨j, y, z, m, u⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofJV h j hz hFw u⟩
+    (LoopMZ.nhQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR (finKT_s2 hP hPl hR hPp hTb hTe hH hS)
+      (tyk_s2 hPp hTb hTe hH hS) hW hIO hap (fun _ _ h1 h2 => h1.trans h2) s) ⟨⟨hm, UBm.refl s⟩, WritesIn.refl _ _⟩)
+    fun _ ⟨j, y, z, ⟨m, u⟩, w⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **MdbFinR's `threadQETM` with `(MdbST ∧ UtRev) ∧ ValidUntypedA ∧ UtZeroA`.** -/
@@ -208,15 +207,15 @@ theorem cdt.delete.threadQETMVZ {Hv : Heap} (hP : P0.ArchTotal ar) (hPl : ArchPl
     (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) (hz : UtZeroA st OS s)
-    (hFw : ∀ b, Cur0W st T Cs Ω H Sg Scs Z s0 b → NodeOffA st OS s b) :
+    (hFw : ∀ b, HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s) b → NodeOffA st OS s b) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1 ∧ UtZeroA st OS r.2.1) ⦄ :=
   WP.spec_mono (cdt.delete.threadQETG hP hPl hO hA hV hDO hDC hPp hTb hTe hR hH hS hW hIO hap h hx hxI hD hN hY h2
     hc hid hpF hcov
-    (LoopMZ.mdbSTQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR (finKT_s2 hP hPl hR hPp hTb hTe hH hS)
-      (tyk_s2 hPp hTb hTe hH hS) hW hIO hap fun _ _ h1 h2 => h1.trans h2) ⟨hm, UBm.refl s⟩)
-    fun _ ⟨j, y, z, m, u⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofJV h j hz hFw u⟩
+    (LoopMZ.nhQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR (finKT_s2 hP hPl hR hPp hTb hTe hH hS)
+      (tyk_s2 hPp hTb hTe hH hS) hW hIO hap (fun _ _ h1 h2 => h1.trans h2) s) ⟨⟨hm, UBm.refl s⟩, WritesIn.refl _ _⟩)
+    fun _ ⟨j, y, z, ⟨m, u⟩, w⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **MdbFinR's `zqETRM` with `(MdbST ∧ UtRev) ∧ ValidUntypedA ∧ UtZeroA`.** -/
@@ -231,17 +230,17 @@ theorem cdt.delete.zqETRMVZ {Hv : Heap} (hP : P0.ArchTotal ar) (hPl : ArchPlat a
     (hX : XQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s) (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) (hz : UtZeroA st OS s)
-    (hFw : ∀ b, Cur0W st T Cs Ω H Sg Scs Z s0 b → NodeOffA st OS s b) :
+    (hFw : ∀ b, HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s) b → NodeOffA st OS s b) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1 ∧ UtZeroA st OS r.2.1) ⦄ :=
   WP.spec_mono (cdt.delete.zqETRG hP hPl hO hA hV hDO hDC hPp hTb hTe hR hH hS hW hIO hap h hx hxI hD hX hN hY h2
-    (LoopMZ.mdbSTQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR
+    (LoopMZ.nhQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR
       (finKT_s2 hP hPl hR hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe) (hH.mono VsRt_sub (hr_rt hH.sub))
         (S2OK.sub hS S2Rt_sub))
       (tyk_s2 hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe) (hH.mono VsRt_sub (hr_rt hH.sub))
-        (S2OK.sub hS S2Rt_sub)) hW hIO hap fun _ _ h1 h2 => h1.trans h2) ⟨hm, UBm.refl s⟩)
-    fun _ ⟨j, y, z, m, u⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofJV h j hz hFw u⟩
+        (S2OK.sub hS S2Rt_sub)) hW hIO hap (fun _ _ h1 h2 => h1.trans h2) s) ⟨⟨hm, UBm.refl s⟩, WritesIn.refl _ _⟩)
+    fun _ ⟨j, y, z, ⟨m, u⟩, w⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **MdbFinR's `threadQETRM` with `(MdbST ∧ UtRev) ∧ ValidUntypedA ∧ UtZeroA`.** -/
@@ -257,18 +256,18 @@ theorem cdt.delete.threadQETRMVZ {Hv : Heap} (hP : P0.ArchTotal ar) (hPl : ArchP
     (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) (hz : UtZeroA st OS s)
-    (hFw : ∀ b, Cur0W st T Cs Ω H Sg Scs Z s0 b → NodeOffA st OS s b) :
+    (hFw : ∀ b, HW st T Cs Ω Sg Scs Z H Vc Ub (L.ksb s) b → NodeOffA st OS s b) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1 ∧ UtZeroA st OS r.2.1) ⦄ :=
   WP.spec_mono (cdt.delete.threadQETRG hP hPl hO hA hV hDO hDC hPp hTb hTe hR hH hS hW hIO hap h hx hxI hD hN hY h2
     hc hid hpF hcov
-    (LoopMZ.mdbSTQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR
+    (LoopMZ.nhQ (Q := UBm st OS s) hP hO hA hV hDO hDC hR
       (finKT_s2 hP hPl hR hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe) (hH.mono VsRt_sub (hr_rt hH.sub))
         (S2OK.sub hS S2Rt_sub))
       (tyk_s2 hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe) (hH.mono VsRt_sub (hr_rt hH.sub))
-        (S2OK.sub hS S2Rt_sub)) hW hIO hap fun _ _ h1 h2 => h1.trans h2) ⟨hm, UBm.refl s⟩)
-    fun _ ⟨j, y, z, m, u⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofJV h j hz hFw u⟩
+        (S2OK.sub hS S2Rt_sub)) hW hIO hap (fun _ _ h1 h2 => h1.trans h2) s) ⟨⟨hm, UBm.refl s⟩, WritesIn.refl _ _⟩)
+    fun _ ⟨j, y, z, ⟨m, u⟩, w⟩ => ⟨j, y, z, m, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u⟩
 
 end del
 

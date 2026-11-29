@@ -13,6 +13,11 @@ not kept by an abstract `VsZ` step; it is kept by a `VsKeep` step. This module r
 * `vsk_tw`, `vsk_cw`, `vsk_irq`, `sched.preemption_point.vk`, `cdt.delete_one.vk`, `finalise_cap.irq_vk`,
   **`finVK`** (every `ZS` cap's finalisation keeps every `VsR` word), `cdt.empty_slot.vk`.
 
+**Gen 63** (in place; every existing statement unchanged): the raw write sets `FWO` (QueueVsWs's `FW` or `OS`-slot
+words) of `cdt.delete_one.fw`, `finalise_cap.irq_fw`, **`finFW`** (every `ZS` cap's finalisation) and of
+`cdt.empty_slot.fw`; `delete_one.vk`, `irq_vk`, `finVK`, `empty_slot.vk` are read off them (`vsk_fwo`), and MdbNH
+reads its heap-word class off them too.
+
 No named premise; new definitions and theorems only.
 -/
 import Fl4ProofsA64.P1.QueueZombieP
@@ -88,22 +93,31 @@ theorem sched.preemption_point.vk (hP : P0.ArchTotal ar) (hR : VrOK Ω Sg Scs Z 
   · unfold LawfulStore.nodeA at e
     exact out_ne_node ho q.cur hN (o := layout.node.CONSUMED) (by simp [layout.node.CONSUMED]) (by rw [e])
 
+/-- **The non-VSpace finalisers' raw words** (gen 63): `FW` words or `OS`-slot / TCB-low words. -/
+abbrev FWO (st : machine.Store S) [L : LawfulStore st] (T Cs Sg Scs : Set U64) (Z : U64 → Nat) (H : Heap)
+    (Vc Ub OS : Set U64) (s : S) (b : U64) : Prop :=
+  FW st T Cs Sg Scs Z H Vc Ub s b ∨ W7.CapW T {b | InOS OS b} ∅ b
+
+/-- An `FWO` write set keeps every `VsR` word. -/
+theorem vsk_fwo {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s : S}
+    (q : SchedQueuesInvX st T Cs Ω H X s Q R) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s' : S}
+    (hw : WritesIn st s s' (FWO st T Cs Sg Scs Z H Vc Ub OS s)) : VsKeep st kb Pt s s' :=
+  VsKeep.of_w hR.al hw fun b hb hf => hf.elim (fun h => vsr_not_tw hR hb (fw_tw q h)) (vsr_not_cw q hR hb)
+
 set_option maxHeartbeats 4000000 in
-/-- **`delete_one` of an IRQ-node slot holding a notification or `Null`** keeps every `VsR` word. -/
-theorem cdt.delete_one.vk (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
-    (hV : VcOK T Scs Z OS Vc Ub) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} {a : A}
+/-- **`delete_one` of an IRQ-node slot holding a notification or `Null`** writes only `FWO` words (gen 63). -/
+theorem cdt.delete_one.fw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
+    (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S} {a : A}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {isl : U64} (hisl : isl ∈ OS)
     (hN : ∀ c, obj.Slot.cap st isl s = ok c → IrqNt c) :
-    cdt.delete_one st ar s a isl ⦃ r => VsKeep st kb Pt s r.1 ⦄ := by
+    cdt.delete_one st ar s a isl ⦃ r => WritesIn st s r.1 (FWO st T Cs Sg Scs Z H Vc Ub OS s) ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  obtain ⟨Ac', hb⟩ := h.1.parts
-  have q := hb.1.choose_spec.choose_spec
   unfold cdt.delete_one
   obtain ⟨c, hc⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st isl s hS)
   rw [hc, bind_ok]
   refine WP.spec_bind (P0.capability.Cap.is_null.p0 c) fun bn _ => ?_
   split
-  · exact (WP.spec_ok _).2 (VsKeep.refl _)
+  · exact (WP.spec_ok _).2 (WritesIn.refl _ _)
   refine WP.spec_bind (P0.cdt.is_final_capability_with_cap.p0 st s isl c hS) fun fin _ => ?_
   have hl : ZL c := by
     rcases hN c hc with ⟨n, b0, b1, b2, rfl⟩ | rfl
@@ -112,81 +126,135 @@ theorem cdt.delete_one.vk (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : Sc
   have hnI : ∀ i, c ≠ .IrqHandler i := by
     rcases hN c hc with ⟨n, b0, b1, b2, rfl⟩ | rfl <;> intro i e <;> cases e
   rw [← fc_eq_fco ar s a fin hnI]
-  refine WP.spec_bind (WP.spec_and (finL hP hO hA hV h hisl hc hl a fin) (finL.tw hP h hisl hc hl a fin)) ?_
+  refine WP.spec_bind (WP.spec_and (finL hP hO hA hV h hisl hc hl a fin) (finL.fw hP h hisl hc hl a fin)) ?_
   rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨e2, h2, k2⟩, w2⟩
   try simp only at e2 h2 k2 w2
   try dsimp only
   refine WP.spec_mono (cdt.empty_slot.os (P := fun _ => False) hO h2.1.2 hisl fun s1 a1 _ => by
     rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)) fun r w3 => ?_
-  exact (vsk_tw hR w2).trans (vsk_cw q hR (WritesIn.mono w3 fun b hb => hb.elim id False.elim))
+  exact (WritesIn.mono w2 fun b hb => Or.inl hb).trans1 (WritesIn.mono w3 fun b hb => Or.inr (hb.elim id False.elim))
+
+/-- **`delete_one` of an IRQ-node slot holding a notification or `Null`** keeps every `VsR` word (gen 63: read off
+`cdt.delete_one.fw`). -/
+theorem cdt.delete_one.vk (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
+    (hV : VcOK T Scs Z OS Vc Ub) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} {a : A}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {isl : U64} (hisl : isl ∈ OS)
+    (hN : ∀ c, obj.Slot.cap st isl s = ok c → IrqNt c) :
+    cdt.delete_one st ar s a isl ⦃ r => VsKeep st kb Pt s r.1 ⦄ := by
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  exact WP.spec_mono (cdt.delete_one.fw hP hO hA hV h hisl hN) fun r w =>
+    vsk_fwo hb.1.choose_spec.choose_spec hR w
 
 set_option maxHeartbeats 2000000 in
-/-- **A final IrqHandler cap's `finalise_cap`** (its node slot a notification or `Null`) keeps every `VsR` word. -/
-theorem finalise_cap.irq_vk (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
-    (hV : VcOK T Scs Z OS Vc Ub) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} {a : A}
+/-- **A final IrqHandler cap's `finalise_cap`** (its node slot a notification or `Null`) writes only `FWO` words
+(gen 63). -/
+theorem finalise_cap.irq_fw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
+    (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S} {a : A}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {irq kb' : U64} (hIO : irqSlotA kb' irq ∈ OS)
     (hN : ∀ c, obj.Slot.cap st (irqSlotA kb' irq) s = ok c → IrqNt c) (hk : L.ksb s = kb') :
-    objects.finalise_cap st ar s a (.IrqHandler irq) true false ⦃ r => VsKeep st kb Pt s r.2.1 ⦄ := by
+    objects.finalise_cap st ar s a (.IrqHandler irq) true false ⦃ r =>
+      WritesIn st s r.2.1 (FWO st T Cs Sg Scs Z H Vc Ub OS s) ⦄ := by
   unfold objects.finalise_cap
   simp only [↓reduceIte]
   unfold interrupt.deleting_irq_handler
-  refine WP.spec_bind (Pₘ := fun r : S × A => VsKeep st kb Pt s r.1) ?_ ?_
+  refine WP.spec_bind (Pₘ := fun r : S × A => WritesIn st s r.1 (FWO st T Cs Sg Scs Z H Vc Ub OS s)) ?_ ?_
   · refine WP.spec_bind (interrupt.irq_slot.val s irq) fun isl e => ?_
     subst e
     rw [hk]
-    exact cdt.delete_one.vk hP hO hA hV hR h hIO hN
+    exact cdt.delete_one.fw hP hO hA hV h hIO hN
   · rintro ⟨s2, a2⟩ h2
     first
     | (simp only [objects.finalise_cap_object, ↓reduceIte, WP.spec_ok]; exact h2)
     | (simp only [objects.finalise_cap_object, ↓reduceIte]; exact (WP.spec_ok _).2 h2)
     | (simp [objects.finalise_cap_object, WP.spec_ok]; exact h2)
 
+/-- **A final IrqHandler cap's `finalise_cap`** (its node slot a notification or `Null`) keeps every `VsR` word
+(gen 63: read off `finalise_cap.irq_fw`). -/
+theorem finalise_cap.irq_vk (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS)
+    (hV : VcOK T Scs Z OS Vc Ub) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} {a : A}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {irq kb' : U64} (hIO : irqSlotA kb' irq ∈ OS)
+    (hN : ∀ c, obj.Slot.cap st (irqSlotA kb' irq) s = ok c → IrqNt c) (hk : L.ksb s = kb') :
+    objects.finalise_cap st ar s a (.IrqHandler irq) true false ⦃ r => VsKeep st kb Pt s r.2.1 ⦄ := by
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  exact WP.spec_mono (finalise_cap.irq_fw hP hO hA hV h hIO hN hk) fun r w =>
+    vsk_fwo hb.1.choose_spec.choose_spec hR w
+
 set_option maxHeartbeats 4000000 in
-/-- **Every `ZS` cap's finalisation keeps every `VsR` word** (QueueZombieP's `finVZ` text). -/
+/-- **Every `ZS` cap's finalisation writes only `FWO` words** (gen 63; QueueZombieP's `finVZ` case split). -/
+theorem finFW (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub)
+    {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s)
+    (hIO : IrqOK OS D (L.ksb s0)) (hN : IrqN st (L.ksb s0) s) {x : U64} (hx : x ∈ OS) {c : capability.Cap}
+    (hc : obj.Slot.cap st x s = ok c) (hX : ZS Vc D Scs (L.idleW s) (L.mem s (scA (L.idleW s))) c) (a : A)
+    (fin : Bool) :
+    objects.finalise_cap st ar s a c fin false ⦃ r => WritesIn st s r.2.1 (FWO st T Cs Sg Scs Z H Vc Ub OS s) ⦄ := by
+  have hty := (h.1.2 x hx).1 _ (by rw [DPF.slot_cap_dec] at hc; exact hc)
+  rcases hX with ((hl | ⟨p, r, g, b, rfl, -⟩ | ⟨p, t, n, rfl, -⟩) | ⟨p, rfl, hid, -⟩ | ⟨v, rfl, hvV⟩) |
+    ⟨p, b, rfl, hp, hp0, hpI⟩ | ⟨irq, rfl⟩
+  · exact WP.spec_mono (finL.fw hP h hx hc hl a fin) fun r w => WritesIn.mono w fun b hb => Or.inl hb
+  · exact WP.spec_mono (fin_cnode.z ar s a p r g b fin) fun r hr => by rw [hr.1]; exact WritesIn.refl _ _
+  · rw [fin_zombie.z]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)
+  · have hp : p ∈ T := hty.1.2.2.2.2.2 p rfl
+    rw [fin_cap_eq_obj (by simp)]
+    exact WP.spec_mono (fin_thread.fw hP hO hV h.1.1.1 h.2 a p fin hp hid) fun r w =>
+      WritesIn.mono w fun b hb => Or.inl hb
+  · rw [fin_cap_eq_obj (by simp)]
+    exact WP.spec_mono (fin_vcpu.fw hP hO hV h.1.1.1 h.2 a v fin hvV) fun r w =>
+      WritesIn.mono w fun b hb => Or.inl hb
+  · have hk := scpl_of h hc hp hp0 hpI rfl
+    exact WP.spec_mono (fin_sc.fw hP h a fin hk hc) fun r w => WritesIn.mono w fun b hb => Or.inl hb
+  · have hi : irq.val < 5376 := hty.1.2.1 irq rfl
+    cases fin
+    · rw [finalise_cap.nonfin ar s a (irqH_nonfin irq), WP.spec_ok]; exact WritesIn.refl _ _
+    · exact finalise_cap.irq_fw hP hO hA hV h (hIO.1 irq hi) (hN irq hi) h.ksb
+
+/-- **Every `ZS` cap's finalisation keeps every `VsR` word** (QueueZombieP's `finVZ` text; gen 63: read off
+`finFW`). -/
 theorem finVK (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub)
     (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s)
     (hIO : IrqOK OS D (L.ksb s0)) (hN : IrqN st (L.ksb s0) s) {x : U64} (hx : x ∈ OS) {c : capability.Cap}
     (hc : obj.Slot.cap st x s = ok c) (hX : ZS Vc D Scs (L.idleW s) (L.mem s (scA (L.idleW s))) c) (a : A)
     (fin : Bool) :
     objects.finalise_cap st ar s a c fin false ⦃ r => VsKeep st kb Pt s r.2.1 ⦄ := by
-  have hty := (h.1.2 x hx).1 _ (by rw [DPF.slot_cap_dec] at hc; exact hc)
-  rcases hX with ((hl | ⟨p, r, g, b, rfl, -⟩ | ⟨p, t, n, rfl, -⟩) | ⟨p, rfl, hid, -⟩ | ⟨v, rfl, hvV⟩) |
-    ⟨p, b, rfl, hp, hp0, hpI⟩ | ⟨irq, rfl⟩
-  · exact WP.spec_mono (finL.tw hP h hx hc hl a fin) fun r hr => vsk_tw hR hr
-  · exact WP.spec_mono (fin_cnode.z ar s a p r g b fin) fun r hr => by rw [hr.1]; exact VsKeep.refl _
-  · rw [fin_zombie.z]; exact (WP.spec_ok _).2 (VsKeep.refl _)
-  · have hp : p ∈ T := hty.1.2.2.2.2.2 p rfl
-    rw [fin_cap_eq_obj (by simp)]
-    exact WP.spec_mono (fin_thread.tw hP hO hV h.1.1.1 h.2 a p fin hp hid) fun r hr => vsk_tw hR hr
-  · rw [fin_cap_eq_obj (by simp)]
-    exact WP.spec_mono (fin_vcpu.tw hP hO hV h.1.1.1 h.2 a v fin hvV) fun r hr => vsk_tw hR hr
-  · have hk := scpl_of h hc hp hp0 hpI rfl
-    exact WP.spec_mono (fin_sc.tw hP h a fin hk hc) fun r hr => vsk_tw hR hr
-  · have hi : irq.val < 5376 := hty.1.2.1 irq rfl
-    cases fin
-    · rw [finalise_cap.nonfin ar s a (irqH_nonfin irq), WP.spec_ok]; exact VsKeep.refl _
-    · exact finalise_cap.irq_vk hP hO hA hV hR h (hIO.1 irq hi) (hN irq hi) h.ksb
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  exact WP.spec_mono (finFW hP hO hA hV h hIO hN hx hc hX a fin) fun r w =>
+    vsk_fwo hb.1.choose_spec.choose_spec hR w
 
 set_option maxHeartbeats 2000000 in
-/-- **`empty_slot` of a slot of `OS` with a `ClOK` cleanup keeps every `VsR` word.** -/
+/-- **`empty_slot` of a slot of `OS` with a `ClOK` cleanup** writes `OS`-slot / TCB-low words and, for an
+`IrqHandler irq` cleanup, the IRQ's state word (gen 63). -/
+theorem cdt.empty_slot.fw (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS)
+    {s0 s : S} {a : A} {x : U64} {cl : capability.Cap} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s)
+    (hx : x ∈ OS) (hcl : ClOK cl) :
+    cdt.empty_slot st ar s a x cl ⦃ r => WritesIn st s r.1
+      (fun b => W7.CapW T {b | InOS OS b} ∅ b ∨ ∃ irq : U64, irq.val < 5376 ∧ IrqStW (L.ksb s) irq b) ⦄ := by
+  obtain ⟨Ac', hb⟩ := h.1.parts
+  have q := hb.1.choose_spec.choose_spec
+  rcases hcl with rfl | ⟨irq, rfl, hi⟩
+  · exact WP.spec_mono (cdt.empty_slot.os (P := fun _ => False) hO h.1.2 hx fun s1 a1 _ => by
+      rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)) fun r hr =>
+      WritesIn.mono hr fun b hb => hb.imp id False.elim
+  · have hpcd : ∀ (s1 : S) (a1 : A), L.ksb s1 = L.ksb s →
+        objects.post_cap_deletion st ar s1 a1 (.IrqHandler irq) ⦃ r => WritesIn st s1 r.1 (IrqStW (L.ksb s) irq) ⦄ :=
+      fun s1 a1 k1 => WP.spec_mono (pcd_irq.wr hP s1 a1 irq hi) fun r ⟨o, ho, v, e⟩ => by
+        rw [e]
+        have al := ks_aligned (o := o) q (by omega) (by omega)
+        rw [← k1] at al
+        exact (writesIn_wr al).mono fun b eb => ⟨o, ho, by rw [eb, k1]⟩
+    exact WP.spec_mono (cdt.empty_slot.os hO h.1.2 hx hpcd) fun r hr =>
+      WritesIn.mono hr fun b hb => hb.imp id fun e => ⟨irq, hi, e⟩
+
+/-- **`empty_slot` of a slot of `OS` with a `ClOK` cleanup keeps every `VsR` word** (gen 63: read off
+`cdt.empty_slot.fw`). -/
 theorem cdt.empty_slot.vk (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt)
     {s0 s : S} {a : A} {x : U64} {cl : capability.Cap} (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s)
     (hx : x ∈ OS) (hcl : ClOK cl) (hk : L.ksb s = kb) :
     cdt.empty_slot st ar s a x cl ⦃ r => VsKeep st kb Pt s r.1 ⦄ := by
   obtain ⟨Ac', hb⟩ := h.1.parts
   have q := hb.1.choose_spec.choose_spec
-  rcases hcl with rfl | ⟨irq, rfl, hi⟩
-  · exact WP.spec_mono (cdt.empty_slot.os (P := fun _ => False) hO h.1.2 hx fun s1 a1 _ => by
-      rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)) fun r hr =>
-      vsk_cw q hR (WritesIn.mono hr fun b hb => hb.elim id False.elim)
-  · have hpcd : ∀ (s1 : S) (a1 : A), L.ksb s1 = L.ksb s →
-        objects.post_cap_deletion st ar s1 a1 (.IrqHandler irq) ⦃ r => WritesIn st s1 r.1 (IrqStW kb irq) ⦄ :=
-      fun s1 a1 k1 => WP.spec_mono (pcd_irq.wr hP s1 a1 irq hi) fun r ⟨o, ho, v, e⟩ => by
-        rw [e]
-        have al := ks_aligned (o := o) q (by omega) (by omega)
-        rw [← k1] at al
-        exact (writesIn_wr al).mono fun b eb => ⟨o, ho, by rw [eb, k1, hk]⟩
-    exact WP.spec_mono (cdt.empty_slot.os hO h.1.2 hx hpcd) fun r hr => vsk_irq q hR hi hr
+  refine WP.spec_mono (cdt.empty_slot.fw hP hO h hx hcl) fun r hr => VsKeep.of_w hR.al hr fun b hb hf => ?_
+  rcases hf with hc | ⟨irq, hi, o, ho, e⟩
+  · exact vsr_not_cw q hR hb hc
+  · exact hR.ks b hb o (by omega) (by rw [← hk]; exact e.symm)
 
 end vk
 
