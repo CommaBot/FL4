@@ -19,6 +19,11 @@ restricted (`restrictTh`), the ghost tree kept, P1's heap without the region's o
 Here: `XOff`, `mmu_div_add_small`, `gIdx_ofNat`, **`GPath.ofReach`**, `baseF_threadV`, `baseF_eptV`,
 **`JAtZB.dropOff`**, **`VcpuCore.drop`**, **`EptCore.drop`**, **`VmEptState.drop`** (`JAtZB.dropA` with the two).
 
+Gen 42b36 (the ruling's item 2, the device drop): **`DropOff`** (`JAtZB.dropOff`'s conclusion, named),
+**`VcpuCore.dropR`** / **`EptCore.dropR`** (the bodies of `VcpuCore.drop` / `EptCore.drop` from `DropOff`, any device
+flag; the two are now corollaries, statements unchanged), **`JAtZB.dropOffD`** (the device region facts, from
+P3/UtDevDrop's `JAtZB.devOff` and `meet_reset`), **`VmEptState.dropD`** (`JAtZB.dropAD` with the two).
+
 No named premise. No `sorry`; only the three standard axioms. New file only; no existing statement changed.
 -/
 import Fl4Proofs.P3.RetVmReset
@@ -115,6 +120,17 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64} {XL : U64 → Nat}
 
+/-- **The drop's region facts** (gen 42b36: `JAtZB.dropOff`'s conclusion, named so that the RAM and the device drop
+share `VcpuCore.dropR` / `EptCore.dropR`): the bounds, the non-null slots kept by the restricted heap, the base of a
+physical non-untyped slot cap off the region, and a spec object off the region at an address off it. -/
+abbrev DropOff (th : TypedHeap) (m : U64 → U64) (σ : Fl4Spec.State Unit) (p sb : U64) : Prop :=
+  sb.val < 64 ∧ p.val + 2 ^ sb.val ≤ 2 ^ 64 ∧
+    (∀ y, IsSlot th y → capV m y ≠ .Null → IsSlot (restrictTh th p.val (p.val + 2 ^ sb.val)) y) ∧
+    (∀ y, IsSlot th y → ∀ c, capV m y = c → c ≠ .Null → physF c = true → isUt c = false →
+      ¬ (p.val ≤ baseF c ∧ baseF c < p.val + 2 ^ sb.val)) ∧
+    (∀ o ko, σ.kheap o = some ko → ¬ RgOf p sb o →
+      o.toNat + 2 ^ Fl4Spec.objBits ko ≤ p.val ∨ p.val + 2 ^ sb.val ≤ o.toNat)
+
 /-- **The region facts of the drop at a childless RAM untyped cap** (module docstring): the bounds, the MDB slots
 kept by the restricted heap, the base of a physical non-untyped slot cap off the region, and a spec object off the
 region at an address off it. -/
@@ -145,22 +161,44 @@ theorem JAtZB.dropOff (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : F
     · rw [e, hcx] at hu; simp [isUt] at hu
     · rw [hu] at e; cases e
 
+/-- **The region facts of the drop at a childless device untyped cap** (gen 42b36, the ruling's item 2): as
+`JAtZB.dropOff`, the bounds, the typed heap's straddling, the MDB slots and the spec objects from `DevApart` /
+`DevFreeT` (P3/UtDevDrop's `JAtZB.devOff`). -/
+theorem JAtZB.dropOffD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+    (hsl : AbsSlot Z.th sl) {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi true))
+    (hnc : ¬ ∃ y, σ.cdt y = some sl) (hDA : DevApart (L := L) Z.th H Z.G Cs s) (hDF : DevFreeT (L.mem s) Z.G σ) :
+    DropOff Z.th (L.mem s) σ p sb := by
+  obtain ⟨hsb, hfit, hN, hns, hSO⟩ := J.devOff hsl hcap hDA hDF
+  obtain ⟨hPl, ⟨-, -, hML, hC, hI⟩, -⟩ := J.xtop.rel
+  have hx : cslotAddr sl ∈ Z.G.chains.flatten := (hML.members _).2 ⟨hsl.isSlot, _, hcap, by simp⟩
+  have hcx : capV (L.mem s) (cslotAddr sl) = .Untyped p sb fi true := capV_of_capAt hcap
+  have hnd : ∀ y, ¬ Mdb.Desc Z.G.par y (cslotAddr sl) := fun y =>
+    Mdb.not_desc_of_no_child fun z hz => hnc ((hC.has_child_iff hPl hsl).2 ⟨z, hz⟩)
+  refine ⟨hsb, hfit, fun y hy hn => ?_, fun y hy c hc hn hp hu => ?_, hSO⟩
+  · exact IsSlot.restrict hPl hN hy (hns y ((hML.members y).2 ⟨hy, _, capAt_capV _ y, hn⟩))
+  · rintro ⟨h1, h2⟩
+    subst hc
+    have hym : y ∈ Z.G.chains.flatten := (hML.members y).2 ⟨hy, _, capAt_capV _ y, hn⟩
+    rcases meet_reset hML hI J.ut hx hcx hnd hym hp h1 h2 with e | e
+    · rw [e, hcx] at hu; simp [isUt] at hu
+    · rw [hu] at e; cases e
+
 /-! ## `VcpuCore` across the drop -/
 
 open Classical in
 set_option maxHeartbeats 4000000 in
-/-- **`VcpuCore` across the drop** (module docstring): `V` kept; the VCPUs (`vcap`) and the bound TCBs (`tcap`) are
-off the region, the slots of their caps kept. -/
-theorem VcpuCore.drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
-    {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl) {p sb fi : U64}
-    (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false)) (hnc : ¬ ∃ y, σ.cdt y = some sl)
-    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
+/-- **`VcpuCore` across the drop, from the region facts** (gen 42b36: `VcpuCore.drop`'s body, the source RAM or device,
+the region facts `DropOff` given). -/
+theorem VcpuCore.dropR (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
+    {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl) {p sb fi : U64} {d : Bool}
+    (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi d)) (hnc : ¬ ∃ y, σ.cdt y = some sl)
+    (hO : DropOff Z.th (L.mem s) σ p sb) {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
     VcpuCore (L := L) V ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
       (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) s σ' := by
-  obtain ⟨hsb, hfit, hkeep, hbase, -⟩ := J.dropOff hsl hcap hnc
+  obtain ⟨hsb, hfit, hkeep, hbase, -⟩ := hO
   obtain ⟨hPl, ⟨-, -, hML, hC, hI⟩, -⟩ := J.xtop.rel
   have hx : cslotAddr sl ∈ Z.G.chains.flatten := (hML.members _).2 ⟨hsl.isSlot, _, hcap, by simp⟩
-  have hcx : capV (L.mem s) (cslotAddr sl) = .Untyped p sb fi false := capV_of_capAt hcap
+  have hcx : capV (L.mem s) (cslotAddr sl) = .Untyped p sb fi d := capV_of_capAt hcap
   have hnd : ∀ y, ¬ Mdb.Desc Z.G.par y (cslotAddr sl) := fun y =>
     Mdb.not_desc_of_no_child fun z hz => hnc ((hC.has_child_iff hPl hsl).2 ⟨z, hz⟩)
   have Ly := J.jvLay C.vm
@@ -218,16 +256,24 @@ theorem VcpuCore.drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vc
       simp only [Option.elim, P1.HKind.bits, Nat.reducePow]
       rcases vOff v hv with h | h <;> omega
 
+/-- **`VcpuCore` across the drop** (module docstring): `V` kept; the VCPUs (`vcap`) and the bound TCBs (`tcap`) are
+off the region, the slots of their caps kept (gen 42b36: by `VcpuCore.dropR`). -/
+theorem VcpuCore.drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
+    {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl) {p sb fi : U64}
+    (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false)) (hnc : ¬ ∃ y, σ.cdt y = some sl)
+    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') :
+    VcpuCore (L := L) V ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) s σ' :=
+  C.dropR J hsl hcap hnc (J.dropOff hsl hcap hnc) hD
+
 /-! ## `EptCore` across the drop -/
 
 set_option maxHeartbeats 4000000 in
-/-- **`EptCore` across the drop, at the tables off the region** (module docstring). -/
-theorem EptCore.drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : EptCore (L := L) X XL Z.th s σ)
-    {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl) {p sb fi : U64}
-    (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false)) (hnc : ¬ ∃ y, σ.cdt y = some sl)
+/-- **`EptCore` across the drop, from the region facts** (gen 42b36: `EptCore.drop`'s body, `DropOff` given). -/
+theorem EptCore.dropR (C : EptCore (L := L) X XL Z.th s σ) {p sb : U64} (hO : DropOff Z.th (L.mem s) σ p sb)
     {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') (harch : σ'.archState = σ.archState) :
     EptCore (L := L) (XOff X p sb) XL (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) s σ' := by
-  obtain ⟨hsb, hfit, hkeep, hbase, hso⟩ := J.dropOff hsl hcap hnc
+  obtain ⟨hsb, hfit, hkeep, hbase, hso⟩ := hO
   set lo := p.val
   set hi := p.val + 2 ^ sb.val
   -- a table of `X` at an address off the region is in `XOff`
@@ -338,6 +384,15 @@ theorem EptCore.drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Ept
         (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hkeep y hy (by rw [hc]; exact ne _ _ _ _ _), hl, hc⟩)
         fun _ _ _ _ _ _ y' _ _ _ _ _ hy _ hc => ⟨y', hy.of_restrict, hc⟩)
 
+/-- **`EptCore` across the drop, at the tables off the region** (module docstring; gen 42b36: by
+`EptCore.dropR`). -/
+theorem EptCore.drop (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : EptCore (L := L) X XL Z.th s σ)
+    {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl) {p sb fi : U64}
+    (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi false)) (hnc : ¬ ∃ y, σ.cdt y = some sl)
+    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ') (harch : σ'.archState = σ.archState) :
+    EptCore (L := L) (XOff X p sb) XL (restrictTh Z.th p.val (p.val + 2 ^ sb.val)) s σ' :=
+  C.dropR (J.dropOff hsl hcap hnc) hD harch
+
 /-! ## `VmEptState` across the drop -/
 
 set_option maxHeartbeats 4000000 in
@@ -366,6 +421,36 @@ theorem VmEptState.drop (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s
   ⟨⟨J.1.1.dropA hres hsl hcap hnc hKR hDT hAF hD hcdt horig hrepr hcdom hdtime hist hinode harch hdl hdsi hum
       hXP hX4 hX3 hX2 hX1 hM hXc, J.1.2.drop J.1.1 hsl hcap hnc hD⟩,
     J.2.drop J.1.1 hsl hcap hnc hD harch⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`VmEptState` across the drop of a childless device untyped cap's region** (gen 42b36, the ruling's item 2):
+P3/UtDevDrop's `JAtZB.dropAD` with `VcpuCore.dropR` / `EptCore.dropR` at `JAtZB.dropOffD`'s region facts; `V`, `XL`
+kept, the tables off the region (`XOff`). -/
+theorem VmEptState.dropD (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    (hres : σ.schedulerAction ≠ .chooseNewThread) {sl : Fl4Spec.CslotPtr} (hsl : AbsSlot Z.th sl)
+    {p sb fi : U64} (hcap : capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi true))
+    (hnc : ¬ ∃ y, σ.cdt y = some sl)
+    (hDA : DevApart (L := L) Z.th H Z.G Cs s) (hDF : DevFreeT (L.mem s) Z.G σ) (hGP : DevGpm (L.mem s) Z.G σ)
+    (hKR : Sched.KeptRefsP3 (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) s)
+    (hDT : Sched.DbgTimerKept (L := L) H (P1.RegionD H p.val (p.val + 2 ^ sb.val)) Cs s)
+    (hAF : ArchFitHyp H σ)
+    {σ' : Fl4Spec.State Unit} (hD : SDrop (RgOf p sb) σ σ')
+    (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
+    (hrepr : σ'.reprogramTimer = σ.reprogramTimer) (hcdom : σ'.curDomain = σ.curDomain)
+    (hdtime : σ'.domainTime = σ.domainTime) (hist : σ'.interruptStates = σ.interruptStates)
+    (hinode : σ'.interruptIrqNode = σ.interruptIrqNode) (harch : σ'.archState = σ.archState)
+    (hdl : σ'.domainList = σ.domainList) (hdsi : σ'.domainStartIndex = σ.domainStartIndex)
+    (hum : ∀ x, ¬ RgOf p sb x → σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x)
+    {XP X4 X3 X2 X1 : Set U64} (hXP : XP ⊆ Z.P) (hX4 : X4 ⊆ Z.L4) (hX3 : X3 ⊆ Z.L3) (hX2 : X2 ⊆ Z.L2)
+    (hX1 : X1 ⊆ Z.L1) (hM : Vs.VsReachMiss p.val (p.val + 2 ^ sb.val) (L.mem s) (L.ksb s) XP X4 X3 X2 X1)
+    (hXc : ∀ y, IsSlot Z.th y → ∀ k q, Vs.VNeed (capV (L.mem s) y) k q → q ∈ Vs.lvlSet XP X4 X3 X2 X1 k) :
+    VmEptState (L := L) arI V (XOff X p sb) XL AR
+      ((Z.keep (KOff (RgOf p sb)) (KBOf p sb)).dropV p.val (p.val + 2 ^ sb.val) (L.mem s))
+      (H.drop (P1.RegionD H p.val (p.val + 2 ^ sb.val))) Cs Ac Lst D s a σ' :=
+  have hO := J.1.1.dropOffD hsl hcap hnc hDA hDF
+  ⟨⟨J.1.1.dropAD hres hsl hcap hnc hDA hDF hGP hKR hDT hAF hD hcdt horig hrepr hcdom hdtime hist hinode harch hdl
+      hdsi hum hXP hX4 hX3 hX2 hX1 hM hXc, J.1.2.dropR J.1.1 hsl hcap hnc hO hD⟩,
+    J.2.dropR hO hD harch⟩
 
 end
 

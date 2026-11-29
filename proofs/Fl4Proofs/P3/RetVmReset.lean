@@ -15,6 +15,10 @@ P3 (line mmuAD, gen 42b34): **the reset chunk loop at `VmEptState`, and `VmEptPr
 Not here (handoff `# gen 42b34`, What remains): the free-index write's and the preemption point's obligations, the
 drop at `VmEptState` (blocked: the gen 42b34 findings), the retype with a reset and the decode composition.
 
+Gen 42b36: **`VmQ.ofSS`** (`VcpuCore ∧ EptCore` across writes off the VCPUs, the list head and `X`, slots, spec
+objects and arch state kept), `VmQ.zero` its corollary (statement unchanged); P3/RetVmResetQ uses it for the
+preemption point.
+
 No named premise. No `sorry`; only the three standard axioms.
 -/
 import Fl4Proofs.P3.RetVmDec
@@ -59,6 +63,28 @@ theorem ResetPostQ.vmPre [VxE Z] {kb : U64} {σ0 : Fl4Spec.State Unit} {m0 : U64
   · exact ⟨σ', hm, Z, H, Cs, Ac, Lst, D, s0, a0, σ1, ⟨⟨⟨B, C⟩, E⟩, inferInstance, hR.1.2.1, hR, hMR, hVT, hVI⟩,
       hpp, hy⟩
 
+/-- **`VcpuCore ∧ EptCore` across writes off the VCPUs, the list head and the tables of `X`, slots kept, the spec's
+objects and arch state kept** (gen 42b36: the common step of the chunk clear's and the preemption point's
+`ResetQObl` obligations; P3/EptStep1's `VcpuCore.ofW`, P3/EptCore's `EptCore.frame`). -/
+theorem VmQ.ofSS {s s' : S} {a a' : A} {σ σ' : Fl4Spec.State Unit} {Ac Ac' : Set U64} {Lst Lst' : U64 → List U64}
+    {D D' : Set U64} (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s')) (hv : VKeep (L := L) Z.th s s')
+    (nV : ∀ u ∈ V, ∀ b, W b → b.val < u.val ∨ u.val + 32768 ≤ b.val) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (nX : ∀ b, W b → ∀ t ∈ X, b.val < t.val ∨ t.val + 4096 ≤ b.val)
+    (hk : σ'.kheap = σ.kheap) (har : σ'.archState = σ.archState)
+    (hQ : VcpuCore (L := L) V Z H s σ ∧ EptCore (L := L) X XL Z.th s σ) :
+    VcpuCore (L := L) V Z H s' σ' ∧ EptCore (L := L) X XL Z.th s' σ' := by
+  obtain ⟨C, E⟩ := hQ
+  refine ⟨C.ofW B B' hw hSS nV hh hv (fun u _ => by rw [hk]) (fun o ko h => ⟨ko, by rw [← hk]; exact h, rfl⟩)
+      (fun o x h hx => ⟨x, by rw [← hk]; exact h, hx⟩) (fun _ _ h => by rw [← hk]; exact h),
+    E.frame hw nX (fun y hy p l a v mm hc => ⟨hy, by rw [← hSS.capV hy]; exact hc⟩)
+      (E.exte.of_eq fun y hy => hSS.capV hy) (fun _ _ => by rw [hk])
+      (fun r l es h => ⟨l, es, by rw [← hk]; exact h⟩)
+      (fun _ ⟨hi, q, f, lo, h1, h2, h3⟩ => ⟨hi, q, f, lo, by rw [← har]; exact h1, by rw [← hk]; exact h2, h3⟩)
+      (fun o ko h => ⟨ko, by rw [← hk]; exact h, rfl⟩) (EptSlotStep.ofSS hSS)
+      (E.named.ofSS hSS (by rw [har]) fun _ _ h => by rw [← hk]; exact h)⟩
+
 open Classical Fl4Proofs.P3.Sched in
 /-- **The chunk clear's `ResetQObl` obligation for `VcpuCore ∧ EptCore`** (module docstring). -/
 theorem VmQ.zero {p sb : U64} (hpf : p.val + 2 ^ sb.val ≤ 2 ^ 64) {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -69,22 +95,17 @@ theorem VmQ.zero {p sb : U64} (hpf : p.val + 2 ^ sb.val ≤ 2 ^ 64) {s : S} {a :
     (h2 : q.val + n.val ≤ p.val + 2 ^ sb.val)
     (hQ : VcpuCore (L := L) V Z H s σ ∧ EptCore (L := L) X XL Z.th s σ) :
     VcpuCore (L := L) V Z H (L.zr s q n) σ ∧ EptCore (L := L) X XL Z.th (L.zr s q n) σ := by
-  obtain ⟨C, E⟩ := hQ
   have hw := P1.writesIn_zr (st := st) (s := s) hal hn8 (by omega)
   have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val B.kern.ksbFit
-  refine ⟨C.ofW B B' hw hSS (fun u hu b hb => ?_) (fun b hb e => ?_) hv (fun _ _ => rfl)
-      (fun o ko h => ⟨ko, h, rfl⟩) (fun o x h hx => ⟨x, h, hx⟩) (fun _ _ h => h),
-    E.frame hw (fun b hb t ht => ?_) (fun y hy p l a v mm hc => ⟨hy, by rw [← hSS.capV hy]; exact hc⟩)
-      (E.exte.of_eq fun y hy => hSS.capV hy) (fun _ _ => rfl) (fun r l es h => ⟨l, es, h⟩) (fun _ h => h)
-      (fun o ko h => ⟨ko, h, rfl⟩) (EptSlotStep.ofSS hSS) (E.named.ofSS hSS rfl fun _ _ h => h)⟩
-  · have := hRC.h u _ (C.vm.heap u hu)
+  refine VmQ.ofSS B B' hw hSS hv (fun u hu b hb => ?_) (fun b hb e => ?_) (fun b hb t ht => ?_) rfl rfl hQ
+  · have := hRC.h u _ (hQ.1.vm.heap u hu)
     simp only [P1.HKind.bits, Nat.reducePow] at this
     obtain ⟨g1, g2⟩ := hb
     omega
   · rw [e, hvh] at hb
     obtain ⟨g1, g2⟩ := hb
     rcases hRC.ks with h | h <;> omega
-  · have := hRC.h t _ (B.eptHeap E ht)
+  · have := hRC.h t _ (B.eptHeap hQ.2 ht)
     simp only [P1.HKind.bits, Nat.reducePow] at this
     obtain ⟨g1, g2⟩ := hb
     omega
