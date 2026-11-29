@@ -33,3 +33,4 @@ Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.zqGTMEQ
 Fl4ProofsA64.P1.W7.R.ST.LoopME.bufM
 Fl4ProofsA64.P1.W7.R.ST.LoopME.svM
 Fl4ProofsA64.P1.W7.R.ST.LoopME.lnM
+Fl4ProofsA64.P1.W7.R.ST.LoopMZ.covZ

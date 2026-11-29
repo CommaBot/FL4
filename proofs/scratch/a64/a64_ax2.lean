@@ -3958,3 +3958,4 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.bufM
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.svM
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.lnM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMZ.covZ
