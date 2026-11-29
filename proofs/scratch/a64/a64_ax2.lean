@@ -328,6 +328,8 @@ import Fl4ProofsA64.P1.MdbTcbCapL
 import Fl4ProofsA64.P1.MdbSetSpL
 import Fl4ProofsA64.P1.MdbIpcRR
 import Fl4ProofsA64.P1.MdbIpcBuf
+import Fl4ProofsA64.P1.MdbIrqC
+import Fl4ProofsA64.P1.MdbEptRL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4250,3 +4252,30 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD3
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.physA_irqH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.physA_irqC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.ins
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ZombiesFinal.insNK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.set_irq_state.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.invoke_irq_control.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.ensure_empty_slot.nullS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.extra0.held
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lookup_tgt_irq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotCov.covZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_control_msi.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_control.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqCtl_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.irqL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.clearL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqClear_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.eptF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLVE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.capK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setEptL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD5
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD5
