@@ -66,7 +66,7 @@ theorem UtCP.zombie (H : Heap) (p t n : U64) : UtCP H (.Zombie p t n) := fun _ _
 /-- `UtCP` is closed along MdbFrE's `FE`. -/
 theorem UtCP.fe {d c : capability.Cap} (e : FE d c) (h : UtCP H c) : UtCP H d := by
   intro p sb fi dev hd
-  obtain ⟨i0, hc⟩ := e.2.2 p sb fi dev hd
+  obtain ⟨i0, hc⟩ := e.2.2.1 p sb fi dev hd
   exact h p sb i0 dev hc
 
 /-- `UtCP` does not see the free index. -/
