@@ -524,3 +524,12 @@ import Fl4ProofsA64.P2.E2EVA
 import Fl4ProofsA64.P2.E2EVCutA
 import Fl4ProofsA64.P2.E2EFamVA
 import Fl4ProofsA64.P2.E2EFl4VA
+import Fl4ProofsA64.P2.VexitAMid
+import Fl4ProofsA64.P2.VexitASplit
+import Fl4ProofsA64.P2.VexitAHvc
+import Fl4ProofsA64.P2.VexitAR
+import Fl4ProofsA64.P2.VexitAFinR
+import Fl4ProofsA64.P2.VexitAHvcR
+import Fl4ProofsA64.P2.VexitALP
+import Fl4ProofsA64.P1.QueueUserWr
+import Fl4ProofsA64.P2.VexitAUserWr
