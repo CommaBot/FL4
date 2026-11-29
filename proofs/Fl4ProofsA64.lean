@@ -431,3 +431,4 @@ import Fl4ProofsA64.P2.ProgGenVr8
 import Fl4ProofsA64.P2.ProgGenVr9
 import Fl4ProofsA64.P2.ProgGenVrTop
 import Fl4ProofsA64.P2.VcpuRunProg
+import Fl4ProofsA64.P2.OwnMapVcpu
