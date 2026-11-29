@@ -2693,7 +2693,6 @@ import Fl4Proofs.P3.P3JInvCls
 import Fl4Proofs.P3.P3JInvLeaf
 import Fl4Proofs.P3.P3JStepFt
 import Fl4Proofs.P3.P3JCapDom
-import Fl4Proofs.P3.P3JCapDomW
 import Fl4Proofs.P3.P3JNtfnFt
 import Fl4Proofs.P3.P3JCapIrq
 import Fl4Proofs.P3.P3JCapIrqTop
@@ -2797,7 +2796,6 @@ import Fl4Proofs.P3.P3JThSsp
 import Fl4Proofs.P3.P3JThIns
 import Fl4Proofs.P3.P3JCnDelSt
 import Fl4Proofs.P3.P3JSspSt
-import Fl4Proofs.P3.P3JEptScope
 import Fl4Proofs.P3.P3JMidSpec
 import Fl4Proofs.P3.P3JLookFlat
 import Fl4Proofs.P3.P3JMidRecvSh
@@ -2807,6 +2805,10 @@ import Fl4Proofs.P3.P3JMidIpcSt
 import Fl4Proofs.P3.P3JMidIpcC
 import Fl4Proofs.P3.P3JSysLzzSat
 import Fl4Proofs.P3.P3JSysLzzW1
+import Fl4Proofs.P3.P3JSysLzzP
+import Fl4Proofs.P3.P3JSysLzzT1
+import Fl4Proofs.P3.P3JBootT1
+import Fl4Proofs.P3.P3JBootV15T1
 import Fl4Proofs.P2.E2EPV15PmK
 import Fl4Proofs.P2.InvPmAnnV
 import Fl4Proofs.P2.InvPmGdV
