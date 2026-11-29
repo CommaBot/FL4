@@ -813,6 +813,239 @@ MODULES.update({
 # `P1/FastRRFoot`).
 MODULES['../P1/FastRRSum'].setdefault('text', []).append(('sporadic.ready_of', 'sporadic.ready_of_rr'))
 MODULES['../P1/FastRRFoot'].setdefault('text', []).append(('sporadic.ready_of', 'sporadic.ready_of_rr'))
+
+# The accepted VM ReplyRecv fast path (x86_64 `P2/FootSlTail`, `FootSlDefs`, `FootSlRR`, `AccessFastRR`,
+# `AccessVmRR`), for the A64 VM ReplyRecv local path. AArch64 deltas: `reply_recv_found` / `reply_recv_vm_found`
+# decline on `vcpu.bound s u != 0` (`RRChecksG.vcpu`; the run's checks gain one leaf, `vcpu.bound.guard`);
+# `handle_fault_reply`'s UnknownSyscall arm ends with `trap_extra_reply`. `FootSlDefs` takes P1's local-path facts
+# from A64 `P1/LocalSys.lean` (x86_64 `FastLocalDecline` / `FastSysLocal`); `FootSlRR` needs only `FootSlDefs` /
+# `FootSlTail` of x86_64's `FootSyscall` chain (the trap arm's `FootSlFault` / `FootSyscall` are not ported).
+# `AccessFastRR` keeps `rrEnd` / `RrN5` / `rrEnd.guard` / `RrSW`; the non-VM `fastpath.reply_recv_found.guard` and
+# its `RrAcc` need the reply-copy guards (`handle_fault_reply.guardU`), which AArch64's `trap_extra_reply` changes,
+# and are left out; `obj.Ntfn.state.guard` is A64 `P2/AccessVcpu.lean`'s (same statement).
+_S_NOTE = ('\n\nAArch64 copy (P2-A64S): a declaration marked `-- a64: dropped` is not ported (its AArch64 statement or '
+           'body differs,\nor AArch64 has it elsewhere with the same statement; `xtask/scripts/port_p2_a64.py`).\n-/\n')
+MODULES.update({
+    'FootSlTail': {'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                            ('    (cN s5 w5.1 w5.2.1 _ (by simp [layout.node.IPI_PENDING, LowFree]))) ?_\n',
+                             '    (cN s5 w5.1 w5.2.1 _ (by simp [layout.node.IPI_PENDING, LowFree]))\n'
+                             '    (cN s5 w5.1 w5.2.1 _ (by simp [layout.node.IPI_PENDING_HI, LowFree]))) ?_  -- a64: IPI_PENDING_HI\n')]},
+    'FootSlDefs': {
+        'imports': {'Fl4Proofs.P1.FastLocalDecline': 'Fl4ProofsA64.P1.LocalSys', 'Fl4Proofs.P1.FastSysLocal': None},
+        'subs': [('392', '528')],  # 528: AArch64 `FAULT_IP` (register 34) at `256 + 8 r`
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('  have e1 := set_fip_wr ht\' es1\n',
+                  '  have e1 := (fun {v : U64} (h : obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP v = ok s1) =>\n'
+                  '    (by unfold obj.Tcb.set_reg at h; simp only [lift, bind_ok, L.write_eq] at h; exact (ok_inj_ff h).symm :\n'
+                  '      s1 = L.wr s (regA (L.curW s) layout.reg.FAULT_IP) v)) es1  -- a64: x86_64 P1 `set_fip_wr`\n')],
+    },
+    'FootSlRR': {
+        'imports': {'Fl4Proofs.P2.FootSyscall': 'Fl4ProofsA64.P2.FootSlDefs'},
+        'text': [('\n-/\nimport ', _S_NOTE + 'import ')],
+    },
+    'AccessFastRR': {
+        'imports': {'Fl4Proofs.P2.AccessFastFault': 'Fl4ProofsA64.P2.AccessFault'},
+        'drop': ['obj.Ntfn.state.guard', 'RrAcc', 'fastpath.reply_recv_found.guard'],
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.FootSlRR\n',
+                  'import Fl4Proofs.P2.FootSlRR\n'
+                  'import Fl4ProofsA64.P2.AccessSwitchTo  -- a64: x86_64 via AccessFastFault\n'
+                  'import Fl4ProofsA64.P2.AccessVcpu  -- a64: `obj.Ntfn.state.guard`\n')],
+    },
+    'AccessVmRR': {
+        'imports': {'Fl4Proofs.P1.FastVm': 'Fl4ProofsA64.P1.LocalRRVmAcc'},
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessFastRR\n',
+                  'import Fl4Proofs.P2.AccessFastRR\n'
+                  'import Fl4ProofsA64.P2.AccessVmTail  -- a64: `VmRootR.keep`, AArch64 `AsidOff`\n'
+                  'import Fl4ProofsA64.P2.FootTimerPre  -- a64: `msg.msg_info.guard` (x86_64 AccessIo)\n'),
+                 ('sporadic.sc_sporadic.guard X2 usc (fun _ => K.spo)', 'sporadic.sc_sporadic.guard X2 usc K.spo'),
+                 # AArch64's `switch_to` takes `VmRootR` (`set_vm_root` with the Stage-2 and high VSpace roots) where
+                 # x86_64 takes `RdVm`; it holds at the dispatch state and moves to the pre-switch state when the
+                 # receiver runs no VCPU (`hrv`, P1's `RunVcpuInv` for a thread blocked on a reply).
+                 ('  kr : R (krA (L := L) X0)\n  tab : RdTab (L := L) R X0\n', ''),
+                 ('  uVt : R (vtA u) ∧ R (core.num.U64.wrapping_add (vtA u) 8#u64)\n',
+                  '  uVr : VmRootR (L := L) R X0 u  -- a64: x86_64 `kr` / `tab` / `uVt` (`RdVm`)\n'
+                  '  uVc : R (core.num.U64.wrapping_add u 3664#u64)  -- a64: the bound-VCPU decline reads `u`\'s `VCPU`\n'),
+                 ('    (hy0 : ∀ u usc, RRChecksG st ar fl4_abi.consts.fault.VMFault X0 a t rptr ep u usc → L.mem X0 (yieldA u) = 0#u64)\n',
+                  '    (hy0 : ∀ u usc, RRChecksG st ar fl4_abi.consts.fault.VMFault X0 a t rptr ep u usc → L.mem X0 (yieldA u) = 0#u64)\n'
+                  '    (hrv : ∀ u usc, RRChecksG st ar fl4_abi.consts.fault.VMFault X0 a t rptr ep u usc →\n'
+                  '      L.mem X0 (runVcpuA u) = 0#u64)  -- a64: the receiver runs no VCPU\n'),
+                 ('''    have hRV : RdVm (L := L) R X15 u := by
+      refine ⟨K.uVt.1, K.uVt.2, ?_, ?_⟩
+      · show R (core.num.U64.wrapping_add (L.ksb X15) _); rw [k15]; exact K.kr
+      · refine fun hi hhi => ?_
+        have aT := hAs hi hhi
+        rw [k15, keepA _ aT.1 aT.2.1]
+        exact K.tab hi hhi
+''', '''    have hRV : VmRootR (L := L) R X15 u := by  -- a64: x86_64 `RdVm`
+      refine K.uVr.keep k15 ?_ fun hi hhi => ?_
+      · rw [show runVcpuA u = core.num.U64.wrapping_add u 3672#u64 from rfl,
+          w015.mem_eq (field_aligned hu' (by simp) (by simp))
+          (tN u 3672#u64 P.hu (by simp) (by simp) (fun e => absurd e P.hut) (fun _ => by simp))]
+        exact hrv u usc C
+      · have aT := hAs hi hhi
+        exact keepA _ aT.1 aT.2.1
+'''),
+                 ("    rw [if_pos hb5']\n    rw [obj.Tcb.bound_ntfn.guard t X0 K.tBn]\n",
+                  "    rw [if_pos hb5']\n"
+                  "    obtain ⟨i15, hv15, hv15'⟩ := C.vcpu  -- a64: the bound-VCPU decline\n"
+                  "    rw [vcpu.bound.guard X0 u K.uVc, hv15]; simp only [bind_ok]; rw [if_neg hv15']\n"
+                  "    rw [obj.Tcb.bound_ntfn.guard t X0 K.tBn]\n")],
+    },
+    # the local path's prefix writes `FAULT_IP := NEXT_IP - 4` on AArch64 (x86_64 `- 2`)
+    'AccessVmRRL': {
+        'imports': {'Fl4Proofs.P2.AccessVmF': 'Fl4ProofsA64.P2.VmDec'},
+        'subs': [('2#u64', '4#u64')],
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessVmRR\n',
+                  'import Fl4Proofs.P2.AccessVmRR\n'
+                  'import Fl4ProofsA64.P2.FootTimerDecPre  -- a64: `tr_bind` (x86_64 AccessCSpace)\n'),
+                 ('`NEXT_IP - 2`', '`NEXT_IP - 4`')],
+    },
+    # x86_64 `VmBase` over AArch64's `VmLayA` and `VmRS` / `VmWS` (the same definitions as x86_64 `IoRS` / `IoWS`);
+    # the owner lemmas are the hand-written `P2/VmRBase.lean`'s (x86_64 `P2/AccessIoOwn.lean`, over `IoLay`).
+    'AccessVmPre': {
+        'imports': {'Fl4Proofs.P2.AccessIoOwn': 'Fl4ProofsA64.P2.VmRBase', 'Fl4Proofs.P2.AccessVmF': None},
+        'drop': ['VmLay'],
+        'subs': [('13568', '223488')],
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('  lay : VmLay K\n', '  lay : VmLayA K  -- a64: x86_64 `VmLay` (`IoLay` + `epw` / `rpw`)\n'),
+                 ('obtain ⟨h8, hf⟩ := P.lay.io.slot8 sl h\n',
+                  'have h8 := P.lay.slot8 sl h\n  have hf := P.lay.slotf sl h  -- a64: `VmLayA` splits x86_64 `slot8`\n'),
+                 ('P.lay.io.', 'P.lay.'), ('P.lay.io', 'P.lay'), ('IoRS', 'VmRS'), ('IoWS', 'VmWS')],
+    },
+    # The VM ReplyRecv local path's accepted run over AArch64's sets (x86_64 `IoRS` / `IoWS` -> `VmRS` / `VmWS`,
+    # the same definitions). AArch64 deltas: `FAULT_IP := NEXT_IP - 4`; `VmRPre` gains `rv` [J] (P1's
+    # `RunVcpuInv`: the receiver, blocked on the reply, runs no VCPU), giving the guard's `hrv` (`VmRPre.rrRv`)
+    # and `RrAccV.uVr` (`set_vm_root u`'s words, `VmBase.vmRootR` of `P2/VmRBaseW.lean` at the entry, kept by the
+    # prefix); `RrAccV.uVc` (the receiver's `VCPU` word, a gate word); `TabRd` (128 ASID entries) for `RdTab`.
+    'AccessVmRRA': {
+        'imports': {'Fl4Proofs.P2.AccessVmTail': 'Fl4ProofsA64.P2.VmRBaseW'},
+        'subs': [('2#u64', '4#u64'), ('392', '528')],
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('IoRS', 'VmRS'), ('IoWS', 'VmWS'), ('RdTab', 'TabRd'),
+                 ('  nbt : L.mem s (boundA (L.curW s)) ≠ 0#u64 → L.mem s (fld (L.mem s (boundA (L.curW s))) 24#u64) = L.curW s\n',
+                  '  nbt : L.mem s (boundA (L.curW s)) ≠ 0#u64 → L.mem s (fld (L.mem s (boundA (L.curW s))) 24#u64) = L.curW s\n'
+                  '  /-- (a64) [J] P1\'s `RunVcpuInv` (`P1/RunVcpu.lean`, as the VM-fault path\'s `VmPre.rv`): a thread with a\n'
+                  '  nonzero `RUN_VCPU` is `TS_RUNNING_VM`, so the receiver (blocked on the reply) runs no VCPU. -/\n'
+                  '  rv : RunVcpuInv st T s\n'),
+                 ('/-- **`RrAccV` for the VM paths\' sets**',
+                  '/-- (a64) **The receiver runs no VCPU** at the dispatch state (`VmRPre.rv`; it is blocked on the reply). -/\n'
+                  'theorem VmRPre.rrRv {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s rptr ep)\n'
+                  '    {a2 : A} {v n u usc : U64}\n'
+                  '    (Pl : RRPl (L := L) T Cs Ω Sg Rp Scs Nt Z (rrX (L := L) s v n) (L.curW s) rptr ep u usc)\n'
+                  '    (C : RRChecksG st ar fl4_abi.consts.fault.VMFault (rrX (L := L) s v n) a2 (L.curW s) rptr ep u usc) :\n'
+                  '    L.mem (rrX (L := L) s v n) (runVcpuA u) = 0#u64 := by\n'
+                  '  have P := Q.base\n'
+                  '  rw [show runVcpuA u = core.num.U64.wrapping_add u 3672#u64 from rfl,\n'
+                  '    rrX_tcb P.np P.tp P.cT v n Pl.hu (Kx := 3672#u64) (by simp) (by simp) (fun h => absurd h Pl.hut)]\n'
+                  '  exact Q.rv.zero Pl.hu (by rw [(rr_u_home P Pl C).2]; simp [sched.TS_BLOCKED_ON_REPLY, sched.TS_RUNNING_VM])\n\n'
+                  '/-- **`RrAccV` for the VM paths\' sets**'),
+                 ('    kr := by unfold krA; rw [rrX_ksb]; exact P.ksw (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])\n    tab := ?_\n', ''),
+                 ('(lt384 (Or.inr (Or.inr (Or.inr rfl))))', '(by simp [layout.reg.MSG_INFO])'),
+                 ('    uVt := P.tslot hu (tcb_slot_eq u layout.tcb.SLOT_VTABLE) (by simp [layout.tcb.SLOT_VTABLE])\n',
+                  '    uVr := ?_  -- a64: `set_vm_root u`\'s words\n'
+                  '    uVc := P.gate (off := 3664#u64) hu (by simp) (by simp) (by simp) (by simp [GateField])\n'),
+                 ('  · -- the ASID words\n    intro hi hhi\n    have hA1 := hAs hi hhi\n    rw [rrX_ksb] at hA1 ⊢\n    have e : L.mem (rrX (L := L) s v n) (atAF (L.ksb s) hi) = L.mem s (atAF (L.ksb s) hi) :=\n      rrX_out hN hc hcT hcC v n (hq.omega _ hA1.1)\n    rw [e]\n    exact hTab hi hhi\n', ''),
+                 ('  · -- the current SC word of `usc`\'s core: this node\'s\n',
+                  '  · -- a64: `set_vm_root u`\'s words (`VmRootR`): read at the entry, kept by the prefix\n'
+                  '    have hAs0 : AsidOff (L := L) Ω Sg s := fun hi hhi => by\n'
+                  '      have h1 := hAs hi hhi\n'
+                  '      rw [rrX_ksb] at h1\n'
+                  '      rw [← rrX_out hN hc hcT hcC v n (hq.omega _ h1.1)]\n'
+                  '      exact h1\n'
+                  '    have hrv0 : L.mem s (runVcpuA u) = 0#u64 := Q.rv.zero hu (by\n'
+                  '      rw [(rr_u_home P Pl C).2]; simp [sched.TS_BLOCKED_ON_REPLY, sched.TS_RUNNING_VM])\n'
+                  '    exact (P.vmRootR hTab hAs0 hu haff hrv0).keep (rrX_ksb s v n) (Q.rrRv Pl C) fun hi hhi =>\n'
+                  '      rrX_out hN hc hcT hcC v n (hq.omega _ (hAs0 hi hhi).1)\n'
+                  '  · -- the current SC word of `usc`\'s core: this node\'s\n'),
+                 ('(fun u usc C => (hP2 u usc C).2) hAs2',
+                  '(fun u usc C => (hP2 u usc C).2)\n      (fun u usc C => Q.rrRv (hP2 u usc C).1 C) hAs2  -- a64: `hrv`')],
+    },
+    'AccessVmRRM': {
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '), ('IoRS', 'VmRS'), ('RdTab', 'TabRd')],
+    },
+    # The generic `Ag` / `cst` tools of x86_64's I/O-port declines (`Ag`, `ag_cst`, `here_ag`, `suff_ag`, `here_congr`,
+    # `suff_congr`, `Ag.wr`, `upd_eq`, `upd_fwd`), for the VM ReplyRecv declines; the I/O port path's own walk is
+    # not ported (AArch64 has no I/O ports).
+    'AccessIoAlt': {
+        'imports': {'Fl4Proofs.P2.AccessIoStep': 'Fl4ProofsA64.P2.VmRBase'},
+        'drop': ['lib_ag', 'lib_congr', 'CapBack', 'rab_body_back', 'rab_loop_back', 'lookup_back', 'inv_back',
+                 'ioTail_true'],
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64S): only the generic `Ag` / `cst` tools and `upd_eq` / `upd_fwd` (a64: dropped\n'
+                  'declarations are the I/O port path\'s CSpace walk and tail; AArch64 has no I/O ports).\n-/\nimport '),
+                 ('io_consumed_ok', 'consumed_ok')],
+    },
+    # The VM ReplyRecv declines (x86_64 `P2/AccessVmRRD.lean`) over AArch64's sets (`IoRS` -> `VmRS`, `IoDS` ->
+    # `RrDS`, `RdTab` -> `TabRd`). AArch64 delta: the fast path's bound-VCPU decline after `sufficient` (`RRChecksG.vcpu`)
+    # reads the receiver's `VCPU` word, a gate word (`RrDR.uV`), in `rr_found_chk`, `rr_found_guard_dec` and
+    # `rr_chk_back`; a declined run's writes are `StepOK` by `VmBase.dsNd` / `OwnMap.stepOK_nondec` (`P2/VmRDecBase.lean`;
+    # x86_64 `dsSafe` / `stepOK_safe` over `IoLayA`), so `rr_dec_alt` takes `UserOK` for x86_64's `IoLayA`.
+    'AccessVmRRD': {
+        'imports': {'Fl4Proofs.P2.AccessVmDec': 'Fl4ProofsA64.P2.VmRDecBase'},
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('IoRS', 'VmRS'), ('IoDS', 'RrDS'), ('RdTab', 'TabRd'),
+                 ('(lt384 (Or.inr (Or.inr (Or.inr rfl))))', '(by simp [layout.reg.MSG_INFO])'),
+                 ("    rw [if_pos hb5']\n    rcases C.ntfn",
+                  "    rw [if_pos hb5']\n"
+                  "    obtain ⟨i15, hv15, hv15'⟩ := C.vcpu  -- a64: the bound-VCPU decline\n"
+                  "    rw [hv15]; simp only [bind_ok]; rw [if_neg hv15']\n"
+                  "    rcases C.ntfn"),
+                 ('    RdHead (L := L) R X (L.mem X (scA u))\n\ntheorem rdHead_top',
+                  '    RdHead (L := L) R X (L.mem X (scA u))\n'
+                  '  /-- (a64) The receiver\'s `VCPU` word (a gate word), read by the bound-VCPU decline. -/\n'
+                  '  uV : ∀ u, L.mem X (rTcbA rptr) = u → u ≠ 0#u64 → R (core.num.U64.wrapping_add u 3664#u64)\n\n'
+                  'theorem rdHead_top'),
+                 ('    fun _ _ _ _ _ _ => rdHead_top X _⟩', '    fun _ _ _ _ _ _ => rdHead_top X _, fun _ _ _ => trivial⟩'),
+                 ('    fun u hu hu0 haff hst hsc => ?_⟩', '    fun u hu hu0 haff hst hsc => ?_, fun u hu hu0 => ?_⟩'),
+                 ('c)\n    unfold RdHead at h3 ⊢\n    exact ⟨hRR _ h3.1, hRR _ h3.2.1, hRR _ h3.2.2⟩\n' + '\nsection gen', 'c)\n    unfold RdHead at h3 ⊢\n    exact ⟨hRR _ h3.1, hRR _ h3.2.1, hRR _ h3.2.2⟩\n' + '  · rw [ert] at hu; exact hRR _ (D.uV u hu hu0)  -- a64\n\nsection gen'),
+                 ("    rw [sporadic.sufficient.guard (gS := gS) ar X a usc 0#u64 hH]\n"
+                  "    refine tr_bind_same (fun _ _ => ?_)\n"
+                  "    refine tr_ite (fun _ => ?_) (fun _ h' => h')\n",
+                  "    rw [sporadic.sufficient.guard (gS := gS) ar X a usc 0#u64 hH]\n"
+                  "    refine tr_bind_same (fun _ _ => ?_)\n"
+                  "    refine tr_ite (fun _ => ?_) (fun _ h' => h')\n"
+                  "    rw [vcpu.bound.guard (gS := gS) X u (D.uV u hu hu0)]  -- a64: the bound-VCPU decline\n"
+                  "    refine tr_bind_same (fun _ _ => ?_)\n"
+                  "    refine tr_ite (fun _ h' => h') (fun _ => ?_)\n"),
+                 ('((P.scacc (Locks := Locks) hcS hcore).head hWF) }',
+                  '((P.scacc (Locks := Locks) hcS hcore).head hWF)\n'
+                  '    uV := fun u hu hu0 => P.gate (off := 3664#u64) (uI u hu hu0) (by simp) (by simp) (by simp)\n'
+                  '      (by simp [GateField]) }  -- a64'),
+                 ('  refine ⟨?_, ?_, ?_, htcb, C.u0, ?_, ?_, ?_, ?_, C.sc0, ?_, ?_, ?_, ?_, ?_, ?_⟩\n',
+                  '  have evc : vcpu.bound st y u = vcpu.bound st X u :=  -- a64: the bound-VCPU decline\n'
+                  '    ro_congr G1 (fun m z => vcpu.bound m z u) (fun _ => rfl)\n'
+                  '      (vcpu.bound.guard (gS := PathObl.guard st R (fun _ => True)) X u (D.uV u hu hu0))\n'
+                  '      (vcpu.bound.guard (gS := PathObl.guard st R (fun _ => True)) y u (D.uV u hu hu0))\n'
+                  '  refine ⟨?_, ?_, ?_, htcb, C.u0, ?_, ?_, ?_, ?_, C.sc0, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩\n'),
+                 ('  · exact ⟨bh, by rw [← ehere]; exact hbh, hbt⟩\n',
+                  '  · exact ⟨bh, by rw [← ehere]; exact hbh, hbt⟩\n'
+                  '  · obtain ⟨i, h1, h2⟩ := C.vcpu; exact ⟨i, by rw [← evc]; exact h1, h2⟩  -- a64\n'),
+                 ('(hLA : IoLayA K)', '(hU : E2E.UserOK K)'),
+                 ('        obtain ⟨ha, hs⟩ := P.dsSafe hb\n', '        obtain ⟨ha, hs⟩ := P.dsNd hK hb  -- a64: x86_64 `dsSafe`\n'),
+                 ('(stepOK_safe (m0 := m0) hK hLA ha hs)', '(OwnMap.stepOK_nondec (m0 := m0) hK hU ha hs)  -- a64: x86_64 `stepOK_safe`')],
+    },
+    # `PathObl` / `PathSide` / `ReadOnce` of the VM ReplyRecv local path over AArch64's sets; `UserOK` for x86_64's
+    # `IoLayA` (`VmBase.dsNd`, `OwnMap.ko_aligned`), `once_of_guardG` (generated `P2/OnceGuard.lean`) for x86_64's
+    # `once_of_guard` (same statement).
+    'AccessVmRRO': {
+        'imports': {'Fl4Proofs.P2.AccessVmObl': 'Fl4ProofsA64.P2.OnceGuard'},
+        'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('(hU : E2E.UserOK K) (hLA : IoLayA K)', '(hU : E2E.UserOK K)'),
+                 ('(hK : RegionOK K) (hLA : IoLayA K)', '(hK : RegionOK K) (hU : E2E.UserOK K)'),
+                 ('rr_dec_alt hA hK hLA', 'rr_dec_alt hA hK hU'),
+                 ('rr_dec_alt (m0 := m0) hA hK hLA', 'rr_dec_alt (m0 := m0) hA hK hU'),
+                 ('(hE.1.base.dsSafe hx).1', '(hE.1.base.dsNd hK hx).1'),
+                 ('  · by_contra hn\n    exact hx (ko_unaligned hK hLA hn)\n', '  · exact OwnMap.ko_aligned hK hU m0 x hx  -- a64\n'),
+                 ('  have hU : ∀ q, IoRS (st := st) K Locks s q → ¬ q ∈ K.user := fun q hq => hq.2.1\n',
+                  '  have hUs : ∀ q, IoRS (st := st) K Locks s q → ¬ q ∈ K.user := fun q hq => hq.2.1\n'),
+                 ('once_of_guard hU p hz', 'once_of_guardG hUs p hz'),
+                 ('import Fl4Proofs.P2.AccessVmRRD\n',
+                  'import Fl4Proofs.P2.AccessVmRRD\nimport Fl4ProofsA64.P2.PathAgree  -- a64: `interp_agree`, `interp_mono`\n'),
+                 ('IoRS', 'VmRS'), ('IoWS', 'VmWS'), ('IoDS', 'RrDS')],
+    },
+})
 # --- end P2-A64S ---
 
 if __name__ == '__main__':
