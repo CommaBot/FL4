@@ -43,7 +43,8 @@ Named premises: none new. **New case fact (reported): `KsLoApart OS kb`** — no
 `kb + o` with `o < 224` (the low kernel-global words: domain schedule, `DOM_SCHED_START` / `_IDX`, `DOMAIN_TIME`,
 `WORK_UNITS`); the companion of QueueZombieV's `WuApart` (offset 40, which it implies) and QueueSlotTyIrq's
 `IrqStApart` (offsets 224 … 43232): FL4's state block is a kernel static, never a CNode or TCB (l4v
-`valid_global_refs`). Asked only by `domain_sysL`, at the decode's state.
+`valid_global_refs`). (gen 93) Now the field `A64Layout.kslo` of `SysL` (MdbLive); `domain_sysL` / `armL` no longer
+take it.
 -/
 import Fl4ProofsA64.P1.MdbLiveW
 open Aeneas Aeneas.Std Result
@@ -347,7 +348,8 @@ end steps
 schedule's entry 0. -/
 def DomKo : Set Nat := {16, 24, 32, 192, 200}
 
-/-- **Case fact (reported)**: no `OS` slot covers a low state-block word (module docstring). -/
+/-- **Case fact (reported gen 92)**: no `OS` slot covers a low state-block word (module docstring); (gen 93) the
+statement of `A64Layout.kslo`. -/
 def KsLoApart (OS : Set U64) (kb : U64) : Prop :=
   ∀ o : U64, o.val < 224 → ∀ y ∈ OS, ¬ (y.val ≤ (wa kb o).val ∧ (wa kb o).val < y.val + 32)
 
@@ -467,13 +469,13 @@ theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U
   rw [if_neg hl3]
   exact Er _
 
-/-- **The Domain arm of `decode_invocation` keeps `SysL ∧ SymL`** (`domain.decode.df`, `SysL.df`), with the case
-fact `KsLoApart` at the decode's state. -/
+/-- **The Domain arm of `decode_invocation` keeps `SysL ∧ SymL`** (`domain.decode.df`, `SysL.df`; gen 93: the
+state-block offsets off the `OS` slots from `A64Layout.kslo`). -/
 theorem syscall.decode_invocation.domain_sysL (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .Domain extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (hks : KsLoApart OS (L.ksb s)) (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
+    (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .Domain blk call don fp buf extra ⦃ r s' _ =>
       SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
   unfold syscall.decode_invocation
@@ -483,7 +485,7 @@ theorem syscall.decode_invocation.domain_sysL (hA : P0.ArchTotal ar) {s : S}
     exact (show SysL st H Cs OS ia ie s ∧ SymL st H Cs s from ⟨B, Y⟩)
   · exact WP.spec_mono (domain.decode.df hA s a lbl len buf extra D) fun r d => by
       obtain ⟨r, s', a'⟩ := r
-      exact SysL.df P D.bxi D.run (fun o _ hl y hy => hks o hl y hy) B Y d
+      exact SysL.df P D.bxi D.run (fun o _ hl y hy => B.ly.kslo o hl y hy) B Y d
 
 /-- **The rejected caps** (Null, Zombie, an Endpoint / Notification cap without send right): no write. -/
 theorem syscall.decode_invocation.rej_sysL {s : S} {cap : capability.Cap}
@@ -633,12 +635,12 @@ def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
 
 /-- **`decode_invocation` keeps `SysL ∧ SymL` on every covered arm** (`DecArmL`): MdbLiveD's `cnode_symL`, MdbLiveS's
 `untyped_symL` (the heap and slot set may grow), `domain_sysL`, `irqAck_sysL`, `tls_sysL`, `rej_sysL`; [P]
-`A64FrameMasks` (the untyped arm) and the case fact `KsLoApart` (the Domain arm) at the decode's state. -/
+`A64FrameMasks` (the untyped arm) at the decode's state (gen 93: `KsLoApart` is `A64Layout.kslo`). -/
 theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s) (hks : KsLoApart OS (L.ksb s))
+    (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s)
     (a : A) {lbl : U64} (hc : DecArmL cap lbl) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
@@ -651,7 +653,7 @@ theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : cap
   rcases hc with ⟨hf, hl⟩ | ⟨p, sb, fi, dev, rfl⟩ | rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | hr
   · exact toEx (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
   · exact syscall.decode_invocation.untyped_symL hA D P B Y hcap hfm a lbl len blk call don fp buf
-  · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y hks a lbl len blk call don fp buf)
+  · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y a lbl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.irqAck_sysL hA D P B Y a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.tls_sysL hA D P B Y a hl len blk call don fp buf)
   · exact toEx (syscall.decode_invocation.rej_sysL hr B Y a lbl len blk call don fp buf)

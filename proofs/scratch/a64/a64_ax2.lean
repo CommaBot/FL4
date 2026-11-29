@@ -309,6 +309,7 @@ import Fl4ProofsA64.P1.MdbLiveP
 import Fl4ProofsA64.P1.MdbLiveQ
 import Fl4ProofsA64.P1.MdbLiveW
 import Fl4ProofsA64.P1.MdbLiveX
+import Fl4ProofsA64.P1.MdbLiveY
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3762,3 +3763,36 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tls_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqK.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqK.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqK.oka
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqK.okd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqK.ck
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.zqGTMEQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.zqGTME
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTMEQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTME
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_deferred.zqGsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.xq_thread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqETMsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.threadQETMsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqETRMsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.threadQETRMsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.A64Layout
+#print axioms Fl4ProofsA64.P1.W7.R.ST.A64Layout.of_ub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.A64Layout.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.live_end
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqZ.of_k
+#print axioms Fl4ProofsA64.P1.W7.R.ST.IrqZ.not_isl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.same_region_null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.is_mdb_parent_of.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.sysL

@@ -1295,7 +1295,7 @@ theorem live_end {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : 
     have hp0 : dev = false → 0 < p.val := fun hd => by
       subst hd; exact LY.ut0 slot (hOS _ hsrc) p sb fi hc0
     refine ⟨?_, by rw [hN.ksb]; exact LY.ksw, by rw [hN.idle]; exact LY.idleIn, fun u hu p' b' i' hcu => ?_,
-      fun u hu p' b' i' hcu => ?_⟩
+      fun u hu p' b' i' hcu => ?_, fun o ho y hy => by rw [hN.ksb]; exact LY.kslo o ho y (hOS y hy)⟩
     · cases h : H' 0#u64 with
       | none => rfl
       | some k =>

@@ -552,13 +552,16 @@ theorem A64Layout.of_ub {ia ie : Nat} {s s' : S} (h : A64Layout st H OS ia ie s)
     obtain ⟨y0, hy0, hb⟩ := hc u hu
     obtain ⟨i0, hc0, -⟩ := hb p b i hcu
     exact h.ut0 y0 hy0 p b i0 hc0
+  kslo := by rw [hk]; exact h.kslo
 
-/-- **Boot**: null `OS` slots. -/
+/-- **Boot**: null `OS` slots, and (gen 93) no `OS` slot over a low state-block word. -/
 theorem A64Layout.empty {ia ie : Nat} {s : S} (h0 : H 0#u64 = none) (hks : (L.ksb s).val + 223488 ≤ 2 ^ 64)
-    (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie) (hn : ∀ x ∈ OS, capA st s x = .Null) :
+    (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie) (hn : ∀ x ∈ OS, capA st s x = .Null)
+    (hlo : ∀ o : U64, o.val < 224 → ∀ y ∈ OS,
+      ¬ (y.val ≤ (core.num.U64.wrapping_add (L.ksb s) o).val ∧ (core.num.U64.wrapping_add (L.ksb s) o).val < y.val + 32)) :
     A64Layout st H OS ia ie s :=
   ⟨h0, hks, hi, fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc),
-    fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc)⟩
+    fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc), hlo⟩
 
 /-! ## The CNode decode -/
 
