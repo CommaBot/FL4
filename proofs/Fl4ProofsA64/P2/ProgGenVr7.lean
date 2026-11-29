@@ -23,229 +23,335 @@ open fl4_core_a64
 section
 variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
 
-@[irreducible] noncomputable def R.smp.none_pending (cpu : Std.U64) : SProg Bool := do
-  let i ← R.obj.node_get cpu layout.node.IPI_PENDING
-  let i1 ← R.obj.node_get cpu layout.node.IPI_PENDING_HI
-  let i2 ← pure ((i ||| i1))
-  pure ((i2 = 0#u64))
-
-@[reif_simps] theorem R.smp.none_pending_eq (cpu : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.smp.none_pending cpu) sS aA =
-      (fl4_core_a64.smp.none_pending mS sS cpu >>= fun r => ok (r, sS, aA)) := by
-  unfold R.smp.none_pending
-  simp only [reif_simps, fl4_core_a64.smp.none_pending]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.smp.none_pending_nz (cpu : Std.U64) : NoZero (R.smp.none_pending cpu) := by
-  unfold R.smp.none_pending
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.node_get_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.tcbqueue.set_next (l : tcbqueue.Link) (t : obj.Tcb) (v : Std.U64) : SProg Unit := do
-  match l with
-  | tcbqueue.Link.Sched => do
-      R.obj.Tcb.set_sched_next t v
-  | tcbqueue.Link.Ep => do
-      R.obj.Tcb.set_ep_next t v
-
-@[reif_simps] theorem R.tcbqueue.set_next_eq (l : tcbqueue.Link) (t : obj.Tcb) (v : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.tcbqueue.set_next l t v) sS aA =
-      (fl4_core_a64.tcbqueue.set_next mS sS l t v >>= fun r => ok ((), r, aA)) := by
-  unfold R.tcbqueue.set_next
-  simp only [reif_simps, fl4_core_a64.tcbqueue.set_next]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.tcbqueue.set_next_nz (l : tcbqueue.Link) (t : obj.Tcb) (v : Std.U64) : NoZero (R.tcbqueue.set_next l t v) := by
-  unfold R.tcbqueue.set_next
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Tcb.set_ep_next_nz)
-    | (with_reducible apply R.obj.Tcb.set_sched_next_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.tcbqueue.set_prev (l : tcbqueue.Link) (t : obj.Tcb) (v : Std.U64) : SProg Unit := do
-  match l with
-  | tcbqueue.Link.Sched => do
-      R.obj.Tcb.set_sched_prev t v
-  | tcbqueue.Link.Ep => do
-      R.obj.Tcb.set_ep_prev t v
-
-@[reif_simps] theorem R.tcbqueue.set_prev_eq (l : tcbqueue.Link) (t : obj.Tcb) (v : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.tcbqueue.set_prev l t v) sS aA =
-      (fl4_core_a64.tcbqueue.set_prev mS sS l t v >>= fun r => ok ((), r, aA)) := by
-  unfold R.tcbqueue.set_prev
-  simp only [reif_simps, fl4_core_a64.tcbqueue.set_prev]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.tcbqueue.set_prev_nz (l : tcbqueue.Link) (t : obj.Tcb) (v : Std.U64) : NoZero (R.tcbqueue.set_prev l t v) := by
-  unfold R.tcbqueue.set_prev
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Tcb.set_ep_prev_nz)
-    | (with_reducible apply R.obj.Tcb.set_sched_prev_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.timer.root (cpu : Std.U64) : SProg obj.Tcb := do
-  let i ← R.obj.node_get cpu layout.node.TIMER_ROOT
-  pure (i)
-
-@[reif_simps] theorem R.timer.root_eq (cpu : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.timer.root cpu) sS aA =
-      (fl4_core_a64.timer.root mS sS cpu >>= fun r => ok (r, sS, aA)) := by
-  unfold R.timer.root
-  simp only [reif_simps, fl4_core_a64.timer.root]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.timer.root_nz (cpu : Std.U64) : NoZero (R.timer.root cpu) := by
-  unfold R.timer.root
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.node_get_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.timer.set_root (cpu : Std.U64) (t : obj.Tcb) : SProg Unit := do
-  R.obj.node_set cpu layout.node.TIMER_ROOT t
-
-@[reif_simps] theorem R.timer.set_root_eq (cpu : Std.U64) (t : obj.Tcb) (sS : S) (aA : A) :
-    interp mS mA (R.timer.set_root cpu t) sS aA =
-      (fl4_core_a64.timer.set_root mS sS cpu t >>= fun r => ok ((), r, aA)) := by
-  unfold R.timer.set_root
-  simp only [reif_simps, fl4_core_a64.timer.set_root]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.timer.set_root_nz (cpu : Std.U64) (t : obj.Tcb) : NoZero (R.timer.set_root cpu t) := by
-  unfold R.timer.set_root
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.node_set_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.vcpu.num_lrs  : SProg Std.U64 := do
-  let vtr ← AR.vcpu_vgic_vtr
-  if vtr = 0#u64 then do
-    pure (0#u64)
-  else do
-    let i ← AR.vcpu_gic_version
-    if i = 3#u64 then do
-      let i1 ← pure ((vtr &&& 31#u64))
-      let i2 ← SProg.liftR (i1 + 1#u64)
-      pure ((core.cmp.impls.OrdU64.min i2 16#u64))
+@[irreducible] noncomputable def R.vcpu.decode_run (vc : Std.U64) (length : Std.U64) (call : Bool) (buf : Std.U64) : SProg (core.result.Result Unit error.Exc) := do
+  if call then do
+    if length < 3#u64 then do
+      let r ← SProg.liftR (error.truncated Unit)
+      pure (r)
     else do
-      let i1 ← pure ((vtr &&& 63#u64))
-      let i2 ← SProg.liftR (i1 + 1#u64)
-      pure ((core.cmp.impls.OrdU64.min i2 16#u64))
+      let ct ← R.sched.cur_thread
+      let offset ← R.msg.syscall_arg ct buf 0#u64
+      let in_mask ← R.msg.syscall_arg ct buf 1#u64
+      let out_mask ← R.msg.syscall_arg ct buf 2#u64
+      let i ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.ALL)
+      let i1 ← pure ((~~~ i))
+      let i2 ← pure ((in_mask &&& i1))
+      if i2 != 0#u64 then do
+        let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
+        pure (r)
+      else do
+        let i3 ← pure ((~~~ i))
+        let i4 ← pure ((out_mask &&& i3))
+        if i4 != 0#u64 then do
+          let r ← SProg.liftR (error.invalid_arg Unit 2#u64)
+          pure (r)
+        else do
+          let s1 ← SProg.liftR (obj.Tcb.slot ct layout.tcb.SLOT_BUFFER)
+          let c ← R.obj.Slot.cap s1
+          match c with
+          | capability.Cap.Null => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Untyped _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Endpoint _ _ _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Notification _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Reply _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.CNode _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Thread _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.IrqControl => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.IrqHandler _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Zombie _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Domain => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.SchedContext _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.SchedControl _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Frame ptr size rights is_device _ _ _ _ => do
+              if is_device then do
+                let r ← SProg.liftR (error.illegal Unit)
+                pure (r)
+              else do
+                if rights != capability.VM_READ_WRITE then do
+                  let r ← SProg.liftR (error.illegal Unit)
+                  pure (r)
+                else do
+                  let i5 ← SProg.liftR (capability.FrameSize.bits size)
+                  let i6 ← pure ((i5 &&& 63#u64))
+                  let size1 ← SProg.liftR (1#u64 <<< i6)
+                  let i7 ← pure ((offset &&& 63#u64))
+                  if i7 != 0#u64 then do
+                    let r ← SProg.liftR (error.invalid_arg Unit 0#u64)
+                    pure (r)
+                  else do
+                    if offset >= size1 then do
+                      let r ← SProg.liftR (error.invalid_arg Unit 0#u64)
+                      pure (r)
+                    else do
+                      let i8 ← SProg.liftR (size1 - offset)
+                      if i8 < fl4_abi.consts.vcpu_state_mask.SIZE then do
+                        let r ← SProg.liftR (error.invalid_arg Unit 0#u64)
+                        pure (r)
+                      else do
+                        let i9 ← pure ((core.num.U64.wrapping_add vc vcpu.TCB))
+                        let v_tcb ← SProg.read i9
+                        if v_tcb = 0#u64 then do
+                          let r ← SProg.liftR (error.illegal Unit)
+                          pure (r)
+                        else do
+                          if v_tcb = ct then do
+                            let r ← SProg.liftR (error.illegal Unit)
+                            pure (r)
+                          else do
+                            let i10 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                            let i11 ← SProg.read i10
+                            if i11 != 0#u64 then do
+                              pure (core.result.Result.Err (error.Exc.Sys error.SysError.DeleteFirst))
+                            else do
+                              let frame ← pure ((core.num.U64.wrapping_add ptr offset))
+                              let lrs ← R.vcpu.num_lrs
+                              let i12 ← AR.vcpu_gic_version
+                              let i13 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC)
+                              let i14 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC_LR)
+                              let i15 ← pure ((i13 ||| i14))
+                              let i16 ← pure ((in_mask &&& i15))
+                              if i16 != 0#u64 then do
+                                let b ← R.vcpu.validate_vgic_lrs frame lrs (i12 = 3#u64)
+                                if b then do
+                                  let _ ← R.smp.remote_tcb_stall v_tcb
+                                  let i17 ← SProg.curCpu
+                                  let me ← pure ((core.num.U64.wrapping_add i17 1#u64))
+                                  let i18 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                  let prev ← SProg.read i18
+                                  let _ ← SProg.blk 2 (
+                                      if prev != 0#u64 then do
+                                        if prev != me then do
+                                          do
+                                            let _ ← AR.vcpu_flush vc
+                                            let _ ← AR.fpu_flush v_tcb
+                                            AR.fpu_release v_tcb
+                                        else do
+                                          do
+                                            let i19 ← pure ((in_mask &&& i13))
+                                            let flush_in ← SProg.blk 0 (
+                                                if i19 = 0#u64 then do
+                                                  do
+                                                    let i20 ← pure ((in_mask &&& i14))
+                                                    if i20 != 0#u64 then do
+                                                      let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
+                                                      let i22 ← pure ((core.num.U64.wrapping_add frame i21))
+                                                      let i23 ← SProg.read i22
+                                                      let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
+                                                      let i24 ← pure ((new_hcr &&& 240#u64))
+                                                      if i24 != 0#u64 then do
+                                                        pure ((in_mask ||| i13))
+                                                      else do
+                                                        pure (in_mask)
+                                                    else do
+                                                      pure (in_mask)
+                                                else do
+                                                  pure (in_mask))
+                                            AR.vcpu_flush_state vc flush_in
+                                      else do
+                                        do
+                                          let i19 ← pure ((in_mask &&& i13))
+                                          let flush_in ← SProg.blk 1 (
+                                              if i19 = 0#u64 then do
+                                                do
+                                                  let i20 ← pure ((in_mask &&& i14))
+                                                  if i20 != 0#u64 then do
+                                                    let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
+                                                    let i22 ← pure ((core.num.U64.wrapping_add frame i21))
+                                                    let i23 ← SProg.read i22
+                                                    let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
+                                                    let i24 ← pure ((new_hcr &&& 240#u64))
+                                                    if i24 != 0#u64 then do
+                                                      pure ((in_mask ||| i13))
+                                                    else do
+                                                      pure (in_mask)
+                                                  else do
+                                                    pure (in_mask)
+                                              else do
+                                                pure (in_mask))
+                                          AR.vcpu_flush_state vc flush_in)
+                                  let i19 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                  let _ ← SProg.write i19 me
+                                  let _ ← R.vcpu.write_state_from_frame vc frame in_mask
+                                  let i20 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                                  let _ ← SProg.write i20 ct
+                                  let i21 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OFFSET))
+                                  let _ ← SProg.write i21 offset
+                                  let i22 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OUT_MASK))
+                                  let _ ← SProg.write i22 out_mask
+                                  let i23 ← SProg.liftR (layout.tcb.RUN_VCPU)
+                                  let i24 ← pure ((core.num.U64.wrapping_add ct i23))
+                                  let _ ← SProg.write i24 vc
+                                  let _ ← R.vspace.set_stage2_root v_tcb
+                                  let _ ← R.sched.set_thread_state ct sched.TS_RUNNING_VM
+                                  let _ ← R.vcpu.check ct
+                                  pure (core.result.Result.Ok ())
+                                else do
+                                  let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
+                                  pure (r)
+                              else do
+                                let _ ← R.smp.remote_tcb_stall v_tcb
+                                let i17 ← SProg.curCpu
+                                let me ← pure ((core.num.U64.wrapping_add i17 1#u64))
+                                let i18 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                let prev ← SProg.read i18
+                                let _ ← SProg.blk 5 (
+                                    if prev != 0#u64 then do
+                                      if prev != me then do
+                                        do
+                                          let _ ← AR.vcpu_flush vc
+                                          let _ ← AR.fpu_flush v_tcb
+                                          AR.fpu_release v_tcb
+                                      else do
+                                        do
+                                          let i19 ← pure ((in_mask &&& i13))
+                                          let flush_in ← SProg.blk 3 (
+                                              if i19 = 0#u64 then do
+                                                do
+                                                  let i20 ← pure ((in_mask &&& i14))
+                                                  if i20 != 0#u64 then do
+                                                    let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
+                                                    let i22 ← pure ((core.num.U64.wrapping_add frame i21))
+                                                    let i23 ← SProg.read i22
+                                                    let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
+                                                    let i24 ← pure ((new_hcr &&& 240#u64))
+                                                    if i24 != 0#u64 then do
+                                                      pure ((in_mask ||| i13))
+                                                    else do
+                                                      pure (in_mask)
+                                                  else do
+                                                    pure (in_mask)
+                                              else do
+                                                pure (in_mask))
+                                          AR.vcpu_flush_state vc flush_in
+                                    else do
+                                      do
+                                        let i19 ← pure ((in_mask &&& i13))
+                                        let flush_in ← SProg.blk 4 (
+                                            if i19 = 0#u64 then do
+                                              do
+                                                let i20 ← pure ((in_mask &&& i14))
+                                                if i20 != 0#u64 then do
+                                                  let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
+                                                  let i22 ← pure ((core.num.U64.wrapping_add frame i21))
+                                                  let i23 ← SProg.read i22
+                                                  let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
+                                                  let i24 ← pure ((new_hcr &&& 240#u64))
+                                                  if i24 != 0#u64 then do
+                                                    pure ((in_mask ||| i13))
+                                                  else do
+                                                    pure (in_mask)
+                                                else do
+                                                  pure (in_mask)
+                                            else do
+                                              pure (in_mask))
+                                        AR.vcpu_flush_state vc flush_in)
+                                let i19 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                let _ ← SProg.write i19 me
+                                let _ ← R.vcpu.write_state_from_frame vc frame in_mask
+                                let i20 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                                let _ ← SProg.write i20 ct
+                                let i21 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OFFSET))
+                                let _ ← SProg.write i21 offset
+                                let i22 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OUT_MASK))
+                                let _ ← SProg.write i22 out_mask
+                                let i23 ← SProg.liftR (layout.tcb.RUN_VCPU)
+                                let i24 ← pure ((core.num.U64.wrapping_add ct i23))
+                                let _ ← SProg.write i24 vc
+                                let _ ← R.vspace.set_stage2_root v_tcb
+                                let _ ← R.sched.set_thread_state ct sched.TS_RUNNING_VM
+                                let _ ← R.vcpu.check ct
+                                pure (core.result.Result.Ok ())
+          | capability.Cap.PageTable _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.PageDirectory _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Pdpt _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Pml4 _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Vcpu _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.Ept _ _ _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.AsidControl => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.AsidPool _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.IoPortControl => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.IoPort _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.TdxControl => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+          | capability.Cap.HighVSpace _ _ _ => do
+              let r ← SProg.liftR (error.illegal Unit)
+              pure (r)
+  else do
+    let r ← SProg.liftR (error.illegal Unit)
+    pure (r)
 
-@[reif_simps] theorem R.vcpu.num_lrs_eq  (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.num_lrs ) sS aA =
-      (fl4_core_a64.vcpu.num_lrs mA aA >>= fun r => ok (r, sS, aA)) := by
-  unfold R.vcpu.num_lrs
-  simp only [reif_simps, fl4_core_a64.vcpu.num_lrs]
+@[reif_simps] theorem R.vcpu.decode_run_eq (vc : Std.U64) (length : Std.U64) (call : Bool) (buf : Std.U64) (sS : S) (aA : A) :
+    interp mS mA (R.vcpu.decode_run vc length call buf) sS aA =
+      (fl4_core_a64.vcpu.decode_run mS mA sS aA vc length call buf >>= fun r => ok (r.1, r.2.1, r.2.2)) := by
+  unfold R.vcpu.decode_run
+  simp only [reif_simps, fl4_core_a64.vcpu.decode_run]
   repeat' (first
     | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | (with_reducible refine ite_congr' (fun _ => ?_) (fun _ => ?_))
+    | (with_reducible refine ite_bind_congr' (fun _ => ?_) (fun _ => ?_))
+    | (simp only [reif_simps])
+    | ((with_reducible refine bind_cut mS mA ?sh ?_ (fun _ => ?_)); (case sh => first
+      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 1 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 2 _ _ from ?_)); exact (fun r sB aB => ((), sB, r)))
+      | ((refine (show BlkShape S A 3 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 4 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 5 _ _ from ?_)); exact (fun r sB aB => ((), sB, r)))
+      ))
     | reif_step)
   all_goals (try (simp_all only [reduceCtorEq]; done))
   all_goals (try (injections; subst_vars; (repeat' reif_step); done))
   all_goals (exfalso; simp only [*, reduceCtorEq] at *)
 
-@[reif_nz] theorem R.vcpu.num_lrs_nz  : NoZero (R.vcpu.num_lrs ) := by
-  unfold R.vcpu.num_lrs
+@[reif_nz] theorem R.vcpu.decode_run_nz (vc : Std.U64) (length : Std.U64) (call : Bool) (buf : Std.U64) : NoZero (R.vcpu.decode_run vc length call buf) := by
+  unfold R.vcpu.decode_run
   try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
   repeat' (first
     | (with_reducible apply NoZero.sbind)
@@ -259,258 +365,25 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible exact NoZero.curCpu)
     | (with_reducible exact NoZero.frameMasks)
     | (intro; try dsimp only)
+    | (with_reducible apply R.msg.syscall_arg_nz)
+    | (with_reducible apply R.obj.Slot.cap_nz)
+    | (with_reducible apply R.sched.cur_thread_nz)
+    | (with_reducible apply R.sched.set_thread_state_nz)
+    | (with_reducible apply R.smp.remote_tcb_stall_nz)
+    | (with_reducible apply R.vcpu.check_nz)
+    | (with_reducible apply R.vcpu.num_lrs_nz)
+    | (with_reducible apply R.vcpu.validate_vgic_lrs_nz)
+    | (with_reducible apply R.vcpu.write_state_from_frame_nz)
+    | (with_reducible apply R.vspace.set_stage2_root_nz)
+    | (with_reducible apply AR.fpu_flush_nz)
+    | (with_reducible apply AR.fpu_release_nz)
+    | (with_reducible apply AR.vcpu_flush_nz)
+    | (with_reducible apply AR.vcpu_flush_state_nz)
     | (with_reducible apply AR.vcpu_gic_version_nz)
-    | (with_reducible apply AR.vcpu_vgic_vtr_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)
     | (dsimp only))
-
-@[irreducible] noncomputable def R.vcpu.read_state_to_frame_loop2.body (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg (ControlFlow Std.U64 Unit) := do
-  if i < layout.reg.COUNT then do
-    let v ← SProg.blk 0 (
-        if t_ptr != 0#u64 then do
-          R.obj.Tcb.reg t_ptr i
-        else do
-          pure (0#u64))
-    let i1 ← SProg.liftR (i * 8#u64)
-    let i2 ← pure ((core.num.U64.wrapping_add gprs_base i1))
-    let _ ← SProg.write i2 v
-    let i3 ← SProg.liftR (i + 1#u64)
-    pure (.cont i3)
-  else do
-    pure (.done ())
-
-@[reif_simps] theorem R.vcpu.read_state_to_frame_loop2.body_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.read_state_to_frame_loop2.body gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.read_state_to_frame_loop2.body mS gprs_base t_ptr sS i >>= cfIn (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) aA) := by
-  unfold R.vcpu.read_state_to_frame_loop2.body
-  simp only [reif_simps, fl4_core_a64.vcpu.read_state_to_frame_loop2.body]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | (with_reducible refine ite_congr' (fun _ => ?_) (fun _ => ?_))
-    | (with_reducible refine ite_bind_congr' (fun _ => ?_) (fun _ => ?_))
-    | (simp only [reif_simps])
-    | ((with_reducible refine bind_cut mS mA ?sh ?_ (fun _ => ?_)); (case sh => first
-      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
-      ))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.vcpu.read_state_to_frame_loop2.body_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.read_state_to_frame_loop2.body gprs_base t_ptr i) := by
-  unfold R.vcpu.read_state_to_frame_loop2.body
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Tcb.reg_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-/-- The measure of `vcpu.read_state_to_frame_loop2` drops at every `cont` step, on every store. -/
-theorem R.vcpu.read_state_to_frame_loop2.body_dec (gprs_base : Std.U64) (t_ptr : Std.U64) (s : S) (i : Std.U64) {σ0}
-    (h : fl4_core_a64.vcpu.read_state_to_frame_loop2.body mS gprs_base t_ptr s i = ok (.cont σ0)) :
-    (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) ((fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) σ0).1 < (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i := by
-  simp only [fl4_core_a64.vcpu.read_state_to_frame_loop2.body] at h
-  dec_peel
-  all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
-  all_goals (try simp only at *)
-  all_goals first
-    | (apply ge_sub1_lt <;> assumption)
-    | (apply ge_sub1_lt' <;> assumption)
-    | (apply uadd_lt <;> first | assumption | scalar_tac)
-
-@[irreducible] noncomputable def R.vcpu.read_state_to_frame_loop2 (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg Unit :=
-  SProg.iter (fun xL => R.vcpu.read_state_to_frame_loop2.body gprs_base t_ptr xL) ((fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i + 1) i
-
-@[reif_simps] theorem R.vcpu.read_state_to_frame_loop2_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.read_state_to_frame_loop2 gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.read_state_to_frame_loop2 mS sS gprs_base t_ptr i >>= fun r => ok ((), r, aA)) := by
-  unfold R.vcpu.read_state_to_frame_loop2 fl4_core_a64.vcpu.read_state_to_frame_loop2
-  exact interp_iterS mS mA (fun (σ0 : S × Std.U64) => fl4_core_a64.vcpu.read_state_to_frame_loop2.body mS gprs_base t_ptr σ0.1 σ0.2) (fun xL => R.vcpu.read_state_to_frame_loop2.body gprs_base t_ptr xL) (fun (xL : Std.U64) (sL : S) => (sL, xL)) (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) (fun _ => rfl)
-    (fun xL sL aL => R.vcpu.read_state_to_frame_loop2.body_eq mS mA gprs_base t_ptr xL sL aL)
-    (fun xL sL cL h => R.vcpu.read_state_to_frame_loop2.body_dec mS gprs_base t_ptr sL xL h) _ _ _ _ (Nat.lt_succ_self _)
-
-@[reif_nz] theorem R.vcpu.read_state_to_frame_loop2_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.read_state_to_frame_loop2 gprs_base t_ptr i) := by
-  unfold R.vcpu.read_state_to_frame_loop2
-  exact NoZero.iter (fun x => R.vcpu.read_state_to_frame_loop2.body_nz _ _ _) _ _
-
-@[irreducible] noncomputable def R.vcpu.read_state_to_frame_loop4.body (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg (ControlFlow Std.U64 Unit) := do
-  if i < layout.reg.COUNT then do
-    let v ← SProg.blk 0 (
-        if t_ptr != 0#u64 then do
-          R.obj.Tcb.reg t_ptr i
-        else do
-          pure (0#u64))
-    let i1 ← SProg.liftR (i * 8#u64)
-    let i2 ← pure ((core.num.U64.wrapping_add gprs_base i1))
-    let _ ← SProg.write i2 v
-    let i3 ← SProg.liftR (i + 1#u64)
-    pure (.cont i3)
-  else do
-    pure (.done ())
-
-@[reif_simps] theorem R.vcpu.read_state_to_frame_loop4.body_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.read_state_to_frame_loop4.body gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.read_state_to_frame_loop4.body mS gprs_base t_ptr sS i >>= cfIn (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) aA) := by
-  unfold R.vcpu.read_state_to_frame_loop4.body
-  simp only [reif_simps, fl4_core_a64.vcpu.read_state_to_frame_loop4.body]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | (with_reducible refine ite_congr' (fun _ => ?_) (fun _ => ?_))
-    | (with_reducible refine ite_bind_congr' (fun _ => ?_) (fun _ => ?_))
-    | (simp only [reif_simps])
-    | ((with_reducible refine bind_cut mS mA ?sh ?_ (fun _ => ?_)); (case sh => first
-      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
-      ))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.vcpu.read_state_to_frame_loop4.body_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.read_state_to_frame_loop4.body gprs_base t_ptr i) := by
-  unfold R.vcpu.read_state_to_frame_loop4.body
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Tcb.reg_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-/-- The measure of `vcpu.read_state_to_frame_loop4` drops at every `cont` step, on every store. -/
-theorem R.vcpu.read_state_to_frame_loop4.body_dec (gprs_base : Std.U64) (t_ptr : Std.U64) (s : S) (i : Std.U64) {σ0}
-    (h : fl4_core_a64.vcpu.read_state_to_frame_loop4.body mS gprs_base t_ptr s i = ok (.cont σ0)) :
-    (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) ((fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) σ0).1 < (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i := by
-  simp only [fl4_core_a64.vcpu.read_state_to_frame_loop4.body] at h
-  dec_peel
-  all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
-  all_goals (try simp only at *)
-  all_goals first
-    | (apply ge_sub1_lt <;> assumption)
-    | (apply ge_sub1_lt' <;> assumption)
-    | (apply uadd_lt <;> first | assumption | scalar_tac)
-
-@[irreducible] noncomputable def R.vcpu.read_state_to_frame_loop4 (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg Unit :=
-  SProg.iter (fun xL => R.vcpu.read_state_to_frame_loop4.body gprs_base t_ptr xL) ((fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i + 1) i
-
-@[reif_simps] theorem R.vcpu.read_state_to_frame_loop4_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.read_state_to_frame_loop4 gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.read_state_to_frame_loop4 mS sS gprs_base t_ptr i >>= fun r => ok ((), r, aA)) := by
-  unfold R.vcpu.read_state_to_frame_loop4 fl4_core_a64.vcpu.read_state_to_frame_loop4
-  exact interp_iterS mS mA (fun (σ0 : S × Std.U64) => fl4_core_a64.vcpu.read_state_to_frame_loop4.body mS gprs_base t_ptr σ0.1 σ0.2) (fun xL => R.vcpu.read_state_to_frame_loop4.body gprs_base t_ptr xL) (fun (xL : Std.U64) (sL : S) => (sL, xL)) (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) (fun _ => rfl)
-    (fun xL sL aL => R.vcpu.read_state_to_frame_loop4.body_eq mS mA gprs_base t_ptr xL sL aL)
-    (fun xL sL cL h => R.vcpu.read_state_to_frame_loop4.body_dec mS gprs_base t_ptr sL xL h) _ _ _ _ (Nat.lt_succ_self _)
-
-@[reif_nz] theorem R.vcpu.read_state_to_frame_loop4_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.read_state_to_frame_loop4 gprs_base t_ptr i) := by
-  unfold R.vcpu.read_state_to_frame_loop4
-  exact NoZero.iter (fun x => R.vcpu.read_state_to_frame_loop4.body_nz _ _ _) _ _
-
-@[irreducible] noncomputable def R.vcpu.read_state_to_frame_loop5.body (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg (ControlFlow Std.U64 Unit) := do
-  if i < layout.reg.COUNT then do
-    let v ← SProg.blk 0 (
-        if t_ptr != 0#u64 then do
-          R.obj.Tcb.reg t_ptr i
-        else do
-          pure (0#u64))
-    let i1 ← SProg.liftR (i * 8#u64)
-    let i2 ← pure ((core.num.U64.wrapping_add gprs_base i1))
-    let _ ← SProg.write i2 v
-    let i3 ← SProg.liftR (i + 1#u64)
-    pure (.cont i3)
-  else do
-    pure (.done ())
-
-@[reif_simps] theorem R.vcpu.read_state_to_frame_loop5.body_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.read_state_to_frame_loop5.body gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.read_state_to_frame_loop5.body mS gprs_base t_ptr sS i >>= cfIn (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) aA) := by
-  unfold R.vcpu.read_state_to_frame_loop5.body
-  simp only [reif_simps, fl4_core_a64.vcpu.read_state_to_frame_loop5.body]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | (with_reducible refine ite_congr' (fun _ => ?_) (fun _ => ?_))
-    | (with_reducible refine ite_bind_congr' (fun _ => ?_) (fun _ => ?_))
-    | (simp only [reif_simps])
-    | ((with_reducible refine bind_cut mS mA ?sh ?_ (fun _ => ?_)); (case sh => first
-      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
-      ))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.vcpu.read_state_to_frame_loop5.body_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.read_state_to_frame_loop5.body gprs_base t_ptr i) := by
-  unfold R.vcpu.read_state_to_frame_loop5.body
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Tcb.reg_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-/-- The measure of `vcpu.read_state_to_frame_loop5` drops at every `cont` step, on every store. -/
-theorem R.vcpu.read_state_to_frame_loop5.body_dec (gprs_base : Std.U64) (t_ptr : Std.U64) (s : S) (i : Std.U64) {σ0}
-    (h : fl4_core_a64.vcpu.read_state_to_frame_loop5.body mS gprs_base t_ptr s i = ok (.cont σ0)) :
-    (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) ((fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) σ0).1 < (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i := by
-  simp only [fl4_core_a64.vcpu.read_state_to_frame_loop5.body] at h
-  dec_peel
-  all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
-  all_goals (try simp only at *)
-  all_goals first
-    | (apply ge_sub1_lt <;> assumption)
-    | (apply ge_sub1_lt' <;> assumption)
-    | (apply uadd_lt <;> first | assumption | scalar_tac)
-
-@[irreducible] noncomputable def R.vcpu.read_state_to_frame_loop5 (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg Unit :=
-  SProg.iter (fun xL => R.vcpu.read_state_to_frame_loop5.body gprs_base t_ptr xL) ((fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i + 1) i
-
-@[reif_simps] theorem R.vcpu.read_state_to_frame_loop5_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.read_state_to_frame_loop5 gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.read_state_to_frame_loop5 mS sS gprs_base t_ptr i >>= fun r => ok ((), r, aA)) := by
-  unfold R.vcpu.read_state_to_frame_loop5 fl4_core_a64.vcpu.read_state_to_frame_loop5
-  exact interp_iterS mS mA (fun (σ0 : S × Std.U64) => fl4_core_a64.vcpu.read_state_to_frame_loop5.body mS gprs_base t_ptr σ0.1 σ0.2) (fun xL => R.vcpu.read_state_to_frame_loop5.body gprs_base t_ptr xL) (fun (xL : Std.U64) (sL : S) => (sL, xL)) (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) (fun _ => rfl)
-    (fun xL sL aL => R.vcpu.read_state_to_frame_loop5.body_eq mS mA gprs_base t_ptr xL sL aL)
-    (fun xL sL cL h => R.vcpu.read_state_to_frame_loop5.body_dec mS gprs_base t_ptr sL xL h) _ _ _ _ (Nat.lt_succ_self _)
-
-@[reif_nz] theorem R.vcpu.read_state_to_frame_loop5_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.read_state_to_frame_loop5 gprs_base t_ptr i) := by
-  unfold R.vcpu.read_state_to_frame_loop5
-  exact NoZero.iter (fun x => R.vcpu.read_state_to_frame_loop5.body_nz _ _ _) _ _
 
 end
 

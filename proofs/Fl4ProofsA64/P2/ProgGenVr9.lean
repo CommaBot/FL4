@@ -23,27 +23,193 @@ open fl4_core_a64
 section
 variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
 
-@[irreducible] noncomputable def R.vcpu.write_state_from_frame_loop4.body (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg (ControlFlow Std.U64 Unit) := do
-  if i < layout.reg.COUNT then do
-    let i1 ← SProg.liftR (i * 8#u64)
-    let i2 ← pure ((core.num.U64.wrapping_add gprs_base i1))
-    let v ← SProg.read i2
-    let v1 ← SProg.blk 0 (
-        if i = layout.reg.SPSR_EL1 then do
-          SProg.liftR (regs.sanitise_vcpu_spsr v)
-        else do
-          pure (v))
-    let _ ← R.obj.Tcb.set_reg t_ptr i v1
-    let i3 ← SProg.liftR (i + 1#u64)
-    pure (.cont i3)
+@[irreducible] noncomputable def R.vcpu.decode (lbl : Std.U64) (length : Std.U64) (vc : Std.U64) (call : Bool) (buf : Std.U64) (ex : Array obj.Slot 3#usize) : SProg (core.result.Result Unit error.Exc) := do
+  if lbl = fl4_abi.label.ARMVCPUSetTCB then do
+    R.vcpu.decode_set_tcb vc ex
   else do
-    pure (.done ())
+    if lbl = fl4_abi.label.ARMVCPUInjectIRQ then do
+      R.vcpu.decode_inject_irq vc length buf
+    else do
+      if lbl = fl4_abi.label.ARMVCPUReadReg then do
+        R.vcpu.decode_read_reg vc length call buf
+      else do
+        if lbl = fl4_abi.label.ARMVCPUWriteReg then do
+          R.vcpu.decode_write_reg vc length buf
+        else do
+          if lbl = fl4_abi.label.ARMVCPUAckVPPI then do
+            R.vcpu.decode_ack_vppi vc length buf
+          else do
+            if lbl = fl4_abi.label.ARMVCPUReadState then do
+              R.vcpu.decode_state_transfer vc length buf ex true
+            else do
+              if lbl = fl4_abi.label.ARMVCPUWriteState then do
+                R.vcpu.decode_state_transfer vc length buf ex false
+              else do
+                if lbl = fl4_abi.label.ARMVCPURun then do
+                  R.vcpu.decode_run vc length call buf
+                else do
+                  let r ← SProg.liftR (error.illegal Unit)
+                  pure (r)
 
-@[reif_simps] theorem R.vcpu.write_state_from_frame_loop4.body_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.write_state_from_frame_loop4.body gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.write_state_from_frame_loop4.body mS gprs_base t_ptr sS i >>= cfIn (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) aA) := by
-  unfold R.vcpu.write_state_from_frame_loop4.body
-  simp only [reif_simps, fl4_core_a64.vcpu.write_state_from_frame_loop4.body]
+@[reif_simps] theorem R.vcpu.decode_eq (lbl : Std.U64) (length : Std.U64) (vc : Std.U64) (call : Bool) (buf : Std.U64) (ex : Array obj.Slot 3#usize) (sS : S) (aA : A) :
+    interp mS mA (R.vcpu.decode lbl length vc call buf ex) sS aA =
+      (fl4_core_a64.vcpu.decode mS mA sS aA lbl length vc call buf ex >>= fun r => ok (r.1, r.2.1, r.2.2)) := by
+  unfold R.vcpu.decode
+  simp only [reif_simps, fl4_core_a64.vcpu.decode]
+  repeat' (first
+    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | reif_step)
+  all_goals (try (simp_all only [reduceCtorEq]; done))
+  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
+  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
+
+@[reif_nz] theorem R.vcpu.decode_nz (lbl : Std.U64) (length : Std.U64) (vc : Std.U64) (call : Bool) (buf : Std.U64) (ex : Array obj.Slot 3#usize) : NoZero (R.vcpu.decode lbl length vc call buf ex) := by
+  unfold R.vcpu.decode
+  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
+  repeat' (first
+    | (with_reducible apply NoZero.sbind)
+    | (with_reducible apply NoZero.blk)
+    | (with_reducible apply NoZero.ite')
+    | (with_reducible exact NoZero.liftR _)
+    | (with_reducible exact NoZero.read _)
+    | (with_reducible exact NoZero.readPair _)
+    | (with_reducible exact NoZero.write _ _)
+    | (with_reducible exact NoZero.ksBase)
+    | (with_reducible exact NoZero.curCpu)
+    | (with_reducible exact NoZero.frameMasks)
+    | (intro; try dsimp only)
+    | (with_reducible apply R.vcpu.decode_ack_vppi_nz)
+    | (with_reducible apply R.vcpu.decode_inject_irq_nz)
+    | (with_reducible apply R.vcpu.decode_read_reg_nz)
+    | (with_reducible apply R.vcpu.decode_run_nz)
+    | (with_reducible apply R.vcpu.decode_set_tcb_nz)
+    | (with_reducible apply R.vcpu.decode_state_transfer_nz)
+    | (with_reducible apply R.vcpu.decode_write_reg_nz)
+    | (simp only [reif_nz])
+    | split
+    | (exact trivial)
+    | (dsimp only))
+
+@[irreducible] noncomputable def R.vrunBodyG (number : Std.I64) (slot : obj.Slot) (vc : Std.U64) (n : Std.U64) (hw_ok : Bool) : SProg Bool := do
+  let ct ← R.sched.cur_thread
+  let cpu ← SProg.curCpu
+  let info ← R.msg.msg_info ct
+  if layout.NUM_DOMAINS != 1#u64 then do
+    pure (false)
+  else do
+    if number != fl4_abi.syscall.SysCall then do
+      pure (false)
+    else do
+      let i ← R.obj.Tcb.flags ct
+      let i1 ← pure ((i &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS))
+      if i1 != 0#u64 then do
+        pure (false)
+      else do
+        if info.label != fl4_abi.label.ARMVCPURun then do
+          pure (false)
+        else do
+          if info.extra_caps != 0#u64 then do
+            pure (false)
+          else do
+            if vc = 0#u64 then do
+              pure (false)
+            else do
+              let c ← R.obj.Slot.cap slot
+              let b ← SProg.liftR (core.cmp.PartialEq.ne.trait_default capability.Cap.Insts.CoreCmpPartialEqCap c (capability.Cap.Vcpu vc))
+              if b then do
+                pure (false)
+              else do
+                let i2 ← R.obj.Tcb.bound_ntfn ct
+                if i2 != n then do
+                  pure (false)
+                else do
+                  let b1 ← R.localvm.ntfn_quiet n
+                  if b1 then do
+                    let guest ← R.localvm.vcpu_guest vc
+                    let b2 ← SProg.liftR (obj.Tcb.is_null guest)
+                    if b2 then do
+                      pure (false)
+                    else do
+                      let b3 ← SProg.liftR (obj.Tcb.Insts.CoreCmpPartialEqTcb.eq guest ct)
+                      if b3 then do
+                        pure (false)
+                      else do
+                        let i3 ← R.obj.Tcb.state guest
+                        if i3 != sched.TS_INACTIVE then do
+                          pure (false)
+                        else do
+                          let i4 ← R.vcpu.bound guest
+                          if i4 != vc then do
+                            pure (false)
+                          else do
+                            let i5 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                            let i6 ← SProg.read i5
+                            if i6 != 0#u64 then do
+                              pure (false)
+                            else do
+                              let i7 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                              let i8 ← SProg.read i7
+                              let i9 ← pure ((core.num.U64.wrapping_add cpu 1#u64))
+                              if i8 != i9 then do
+                                pure (false)
+                              else do
+                                if hw_ok then do
+                                  let csc ← R.sched.cur_sc
+                                  let b4 ← R.localtimer.current_ok cpu ct csc
+                                  if b4 then do
+                                    let i10 ← R.obj.Tcb.state ct
+                                    if i10 != sched.TS_RUNNING then do
+                                      pure (false)
+                                    else do
+                                      let b5 ← R.sched.is_schedulable ct
+                                      if b5 then do
+                                        let b6 ← R.localtimer.sched_quiet cpu
+                                        if b6 then do
+                                          let _ ← R.localvm.syscall_prefix ct
+                                          let now ← R.sched.cur_time
+                                          let i11 ← R.sched.consumed
+                                          let b7 ← R.sporadic.sufficient csc i11
+                                          if b7 then do
+                                            let b8 ← R.localvm.awaken_quiet cpu now
+                                            if b8 then do
+                                              let buf ← R.msg.lookup_ipc_buffer false ct
+                                              let r ← R.ipc.lookup_extra_caps ct buf info
+                                              match r with
+                                              | core.result.Result.Ok e => do
+                                                  let length ← SProg.blk 0 (
+                                                      if info.length > msg.N_MSG_REGISTERS then do
+                                                        if buf = 0#u64 then do
+                                                          pure (msg.N_MSG_REGISTERS)
+                                                        else do
+                                                          pure (info.length)
+                                                      else do
+                                                        pure (info.length))
+                                                  let r1 ← R.vcpu.decode info.label length vc true buf e
+                                                  let _ ← R.vrunPost ct r1
+                                                  let _ ← R.localvm.finish
+                                                  pure (true)
+                                              | core.result.Result.Err _ => do
+                                                  pure (false)
+                                            else do
+                                              pure (false)
+                                          else do
+                                            pure (false)
+                                        else do
+                                          pure (false)
+                                      else do
+                                        pure (false)
+                                  else do
+                                    pure (false)
+                                else do
+                                  pure (false)
+                  else do
+                    pure (false)
+
+@[reif_simps] theorem R.vrunBodyG_eq (number : Std.I64) (slot : obj.Slot) (vc : Std.U64) (n : Std.U64) (hw_ok : Bool) (sS : S) (aA : A) :
+    interp mS mA (R.vrunBodyG number slot vc n hw_ok) sS aA =
+      (Fl4ProofsA64.P2.PathObl.vrunBodyG mS mA sS aA number slot vc n hw_ok >>= fun r => ok (r.1, r.2.1, r.2.2)) := by
+  unfold R.vrunBodyG
+  simp only [reif_simps, Fl4ProofsA64.P2.PathObl.vrunBodyG]
   repeat' (first
     | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
     | (with_reducible refine ite_congr' (fun _ => ?_) (fun _ => ?_))
@@ -57,8 +223,8 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
   all_goals (try (injections; subst_vars; (repeat' reif_step); done))
   all_goals (exfalso; simp only [*, reduceCtorEq] at *)
 
-@[reif_nz] theorem R.vcpu.write_state_from_frame_loop4.body_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.write_state_from_frame_loop4.body gprs_base t_ptr i) := by
-  unfold R.vcpu.write_state_from_frame_loop4.body
+@[reif_nz] theorem R.vrunBodyG_nz (number : Std.I64) (slot : obj.Slot) (vc : Std.U64) (n : Std.U64) (hw_ok : Bool) : NoZero (R.vrunBodyG number slot vc n hw_ok) := by
+  unfold R.vrunBodyG
   try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
   repeat' (first
     | (with_reducible apply NoZero.sbind)
@@ -72,373 +238,29 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible exact NoZero.curCpu)
     | (with_reducible exact NoZero.frameMasks)
     | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Tcb.set_reg_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-/-- The measure of `vcpu.write_state_from_frame_loop4` drops at every `cont` step, on every store. -/
-theorem R.vcpu.write_state_from_frame_loop4.body_dec (gprs_base : Std.U64) (t_ptr : Std.U64) (s : S) (i : Std.U64) {σ0}
-    (h : fl4_core_a64.vcpu.write_state_from_frame_loop4.body mS gprs_base t_ptr s i = ok (.cont σ0)) :
-    (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) ((fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) σ0).1 < (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i := by
-  simp only [fl4_core_a64.vcpu.write_state_from_frame_loop4.body] at h
-  dec_peel
-  all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
-  all_goals (try simp only at *)
-  all_goals first
-    | (apply ge_sub1_lt <;> assumption)
-    | (apply ge_sub1_lt' <;> assumption)
-    | (apply uadd_lt <;> first | assumption | scalar_tac)
-
-@[irreducible] noncomputable def R.vcpu.write_state_from_frame_loop4 (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : SProg Unit :=
-  SProg.iter (fun xL => R.vcpu.write_state_from_frame_loop4.body gprs_base t_ptr xL) ((fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) i + 1) i
-
-@[reif_simps] theorem R.vcpu.write_state_from_frame_loop4_eq (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.write_state_from_frame_loop4 gprs_base t_ptr i) sS aA =
-      (fl4_core_a64.vcpu.write_state_from_frame_loop4 mS sS gprs_base t_ptr i >>= fun r => ok ((), r, aA)) := by
-  unfold R.vcpu.write_state_from_frame_loop4 fl4_core_a64.vcpu.write_state_from_frame_loop4
-  exact interp_iterS mS mA (fun (σ0 : S × Std.U64) => fl4_core_a64.vcpu.write_state_from_frame_loop4.body mS gprs_base t_ptr σ0.1 σ0.2) (fun xL => R.vcpu.write_state_from_frame_loop4.body gprs_base t_ptr xL) (fun (xL : Std.U64) (sL : S) => (sL, xL)) (fun (σ0 : S × Std.U64) => (σ0.2, σ0.1)) (fun (b : S) => ((), b)) (fun xL => 2 ^ UScalarTy.U64.numBits - xL.val) (fun _ => rfl)
-    (fun xL sL aL => R.vcpu.write_state_from_frame_loop4.body_eq mS mA gprs_base t_ptr xL sL aL)
-    (fun xL sL cL h => R.vcpu.write_state_from_frame_loop4.body_dec mS gprs_base t_ptr sL xL h) _ _ _ _ (Nat.lt_succ_self _)
-
-@[reif_nz] theorem R.vcpu.write_state_from_frame_loop4_nz (gprs_base : Std.U64) (t_ptr : Std.U64) (i : Std.U64) : NoZero (R.vcpu.write_state_from_frame_loop4 gprs_base t_ptr i) := by
-  unfold R.vcpu.write_state_from_frame_loop4
-  exact NoZero.iter (fun x => R.vcpu.write_state_from_frame_loop4.body_nz _ _ _) _ _
-
-@[irreducible] noncomputable def R.cdt.set_untyped_cap_as_full (src_cap : capability.Cap) (new_cap : capability.Cap) (src : obj.Slot) : SProg Unit := do
-  match src_cap with
-  | capability.Cap.Null => do
-      pure (())
-  | capability.Cap.Untyped p1 b1 _ is_device => do
-      match new_cap with
-      | capability.Cap.Null => do
-          pure (())
-      | capability.Cap.Untyped p2 b2 _ _ => do
-          if p1 = p2 then do
-            if b1 = b2 then do
-              let i ← pure ((b1 &&& 63#u64))
-              let i1 ← SProg.liftR (1#u64 <<< i)
-              R.obj.Slot.set_cap src (capability.Cap.Untyped p1 b1 i1 is_device)
-            else do
-              pure (())
-          else do
-            pure (())
-      | capability.Cap.Endpoint _ _ _ _ _ _ => do
-          pure (())
-      | capability.Cap.Notification _ _ _ _ => do
-          pure (())
-      | capability.Cap.Reply _ _ => do
-          pure (())
-      | capability.Cap.CNode _ _ _ _ => do
-          pure (())
-      | capability.Cap.Thread _ => do
-          pure (())
-      | capability.Cap.IrqControl => do
-          pure (())
-      | capability.Cap.IrqHandler _ => do
-          pure (())
-      | capability.Cap.Zombie _ _ _ => do
-          pure (())
-      | capability.Cap.Domain => do
-          pure (())
-      | capability.Cap.SchedContext _ _ => do
-          pure (())
-      | capability.Cap.SchedControl _ => do
-          pure (())
-      | capability.Cap.Frame _ _ _ _ _ _ _ _ => do
-          pure (())
-      | capability.Cap.PageTable _ _ _ _ => do
-          pure (())
-      | capability.Cap.PageDirectory _ _ _ _ => do
-          pure (())
-      | capability.Cap.Pdpt _ _ _ _ => do
-          pure (())
-      | capability.Cap.Pml4 _ _ _ => do
-          pure (())
-      | capability.Cap.Vcpu _ => do
-          pure (())
-      | capability.Cap.Ept _ _ _ _ _ => do
-          pure (())
-      | capability.Cap.AsidControl => do
-          pure (())
-      | capability.Cap.AsidPool _ _ => do
-          pure (())
-      | capability.Cap.IoPortControl => do
-          pure (())
-      | capability.Cap.IoPort _ _ _ => do
-          pure (())
-      | capability.Cap.TdxControl => do
-          pure (())
-      | capability.Cap.HighVSpace _ _ _ => do
-          pure (())
-  | capability.Cap.Endpoint _ _ _ _ _ _ => do
-      pure (())
-  | capability.Cap.Notification _ _ _ _ => do
-      pure (())
-  | capability.Cap.Reply _ _ => do
-      pure (())
-  | capability.Cap.CNode _ _ _ _ => do
-      pure (())
-  | capability.Cap.Thread _ => do
-      pure (())
-  | capability.Cap.IrqControl => do
-      pure (())
-  | capability.Cap.IrqHandler _ => do
-      pure (())
-  | capability.Cap.Zombie _ _ _ => do
-      pure (())
-  | capability.Cap.Domain => do
-      pure (())
-  | capability.Cap.SchedContext _ _ => do
-      pure (())
-  | capability.Cap.SchedControl _ => do
-      pure (())
-  | capability.Cap.Frame _ _ _ _ _ _ _ _ => do
-      pure (())
-  | capability.Cap.PageTable _ _ _ _ => do
-      pure (())
-  | capability.Cap.PageDirectory _ _ _ _ => do
-      pure (())
-  | capability.Cap.Pdpt _ _ _ _ => do
-      pure (())
-  | capability.Cap.Pml4 _ _ _ => do
-      pure (())
-  | capability.Cap.Vcpu _ => do
-      pure (())
-  | capability.Cap.Ept _ _ _ _ _ => do
-      pure (())
-  | capability.Cap.AsidControl => do
-      pure (())
-  | capability.Cap.AsidPool _ _ => do
-      pure (())
-  | capability.Cap.IoPortControl => do
-      pure (())
-  | capability.Cap.IoPort _ _ _ => do
-      pure (())
-  | capability.Cap.TdxControl => do
-      pure (())
-  | capability.Cap.HighVSpace _ _ _ => do
-      pure (())
-
-@[reif_simps] theorem R.cdt.set_untyped_cap_as_full_eq (src_cap : capability.Cap) (new_cap : capability.Cap) (src : obj.Slot) (sS : S) (aA : A) :
-    interp mS mA (R.cdt.set_untyped_cap_as_full src_cap new_cap src) sS aA =
-      (fl4_core_a64.cdt.set_untyped_cap_as_full mS sS src_cap new_cap src >>= fun r => ok ((), r, aA)) := by
-  unfold R.cdt.set_untyped_cap_as_full
-  simp only [reif_simps, fl4_core_a64.cdt.set_untyped_cap_as_full]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.cdt.set_untyped_cap_as_full_nz (src_cap : capability.Cap) (new_cap : capability.Cap) (src : obj.Slot) : NoZero (R.cdt.set_untyped_cap_as_full src_cap new_cap src) := by
-  unfold R.cdt.set_untyped_cap_as_full
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Slot.set_cap_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.cspace.resolve_address_bits (node_cap : capability.Cap) (cptr : Std.U64) (n_bits : Std.U64) : SProg (core.result.Result cspace.Resolved error.LookupFault) := do
-  R.cspace.resolve_address_bits_loop node_cap cptr n_bits 65#u64
-
-@[reif_simps] theorem R.cspace.resolve_address_bits_eq (node_cap : capability.Cap) (cptr : Std.U64) (n_bits : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.cspace.resolve_address_bits node_cap cptr n_bits) sS aA =
-      (fl4_core_a64.cspace.resolve_address_bits mS sS node_cap cptr n_bits >>= fun r => ok (r, sS, aA)) := by
-  unfold R.cspace.resolve_address_bits
-  simp only [reif_simps, fl4_core_a64.cspace.resolve_address_bits]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.cspace.resolve_address_bits_nz (node_cap : capability.Cap) (cptr : Std.U64) (n_bits : Std.U64) : NoZero (R.cspace.resolve_address_bits node_cap cptr n_bits) := by
-  unfold R.cspace.resolve_address_bits
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.cspace.resolve_address_bits_loop_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.localtimer.may_run_here (cpu : Std.U64) (t : obj.Tcb) : SProg Bool := do
-  let b ← SProg.liftR (obj.Tcb.is_null t)
-  if b then do
-    pure (false)
-  else do
-    let i ← R.obj.Tcb.affinity t
-    if i = cpu then do
-      let i1 ← R.obj.Tcb.state t
-      if i1 != sched.TS_RUNNING_VM then do
-        let i2 ← R.obj.Tcb.yield_to t
-        if i2 = 0#u64 then do
-          let i3 ← R.vcpu.bound t
-          if i3 = 0#u64 then do
-            let i4 ← R.obj.Tcb.sc t
-            if i4 = 0#u64 then do
-              pure (true)
-            else do
-              let i5 ← R.obj.Sc.cpu i4
-              pure ((i5 = cpu))
-          else do
-            pure (false)
-        else do
-          pure (false)
-      else do
-        pure (false)
-    else do
-      pure (false)
-
-@[reif_simps] theorem R.localtimer.may_run_here_eq (cpu : Std.U64) (t : obj.Tcb) (sS : S) (aA : A) :
-    interp mS mA (R.localtimer.may_run_here cpu t) sS aA =
-      (fl4_core_a64.localtimer.may_run_here mS sS cpu t >>= fun r => ok (r, sS, aA)) := by
-  unfold R.localtimer.may_run_here
-  simp only [reif_simps, fl4_core_a64.localtimer.may_run_here]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.localtimer.may_run_here_nz (cpu : Std.U64) (t : obj.Tcb) : NoZero (R.localtimer.may_run_here cpu t) := by
-  unfold R.localtimer.may_run_here
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.obj.Sc.cpu_nz)
-    | (with_reducible apply R.obj.Tcb.affinity_nz)
-    | (with_reducible apply R.obj.Tcb.sc_nz)
+    | (with_reducible apply R.ipc.lookup_extra_caps_nz)
+    | (with_reducible apply R.localtimer.current_ok_nz)
+    | (with_reducible apply R.localtimer.sched_quiet_nz)
+    | (with_reducible apply R.localvm.awaken_quiet_nz)
+    | (with_reducible apply R.localvm.finish_nz)
+    | (with_reducible apply R.localvm.ntfn_quiet_nz)
+    | (with_reducible apply R.localvm.syscall_prefix_nz)
+    | (with_reducible apply R.localvm.vcpu_guest_nz)
+    | (with_reducible apply R.msg.lookup_ipc_buffer_nz)
+    | (with_reducible apply R.msg.msg_info_nz)
+    | (with_reducible apply R.obj.Slot.cap_nz)
+    | (with_reducible apply R.obj.Tcb.bound_ntfn_nz)
+    | (with_reducible apply R.obj.Tcb.flags_nz)
     | (with_reducible apply R.obj.Tcb.state_nz)
-    | (with_reducible apply R.obj.Tcb.yield_to_nz)
+    | (with_reducible apply R.sched.consumed_nz)
+    | (with_reducible apply R.sched.cur_sc_nz)
+    | (with_reducible apply R.sched.cur_thread_nz)
+    | (with_reducible apply R.sched.cur_time_nz)
+    | (with_reducible apply R.sched.is_schedulable_nz)
+    | (with_reducible apply R.sporadic.sufficient_nz)
     | (with_reducible apply R.vcpu.bound_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.localtimer.sched_quiet (cpu : Std.U64) : SProg Bool := do
-  let i ← R.sched.action
-  if i = sched.ACTION_RESUME_CURRENT then do
-    let i1 ← R.sched.domain_time
-    if i1 != 0#u64 then do
-      R.smp.none_pending cpu
-    else do
-      pure (false)
-  else do
-    pure (false)
-
-@[reif_simps] theorem R.localtimer.sched_quiet_eq (cpu : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.localtimer.sched_quiet cpu) sS aA =
-      (fl4_core_a64.localtimer.sched_quiet mS sS cpu >>= fun r => ok (r, sS, aA)) := by
-  unfold R.localtimer.sched_quiet
-  simp only [reif_simps, fl4_core_a64.localtimer.sched_quiet]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.localtimer.sched_quiet_nz (cpu : Std.U64) : NoZero (R.localtimer.sched_quiet cpu) := by
-  unfold R.localtimer.sched_quiet
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.sched.action_nz)
-    | (with_reducible apply R.sched.domain_time_nz)
-    | (with_reducible apply R.smp.none_pending_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.localvm.awaken_quiet (cpu : Std.U64) (now : Std.U64) : SProg Bool := do
-  let b ← R.localtimer.timer_due cpu now
-  if b then do
-    pure (false)
-  else do
-    let b1 ← R.localtimer.release_due cpu
-    pure ((¬ b1))
-
-@[reif_simps] theorem R.localvm.awaken_quiet_eq (cpu : Std.U64) (now : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.localvm.awaken_quiet cpu now) sS aA =
-      (fl4_core_a64.localvm.awaken_quiet mS sS cpu now >>= fun r => ok (r, sS, aA)) := by
-  unfold R.localvm.awaken_quiet
-  simp only [reif_simps, fl4_core_a64.localvm.awaken_quiet]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.localvm.awaken_quiet_nz (cpu : Std.U64) (now : Std.U64) : NoZero (R.localvm.awaken_quiet cpu now) := by
-  unfold R.localvm.awaken_quiet
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.localtimer.release_due_nz)
-    | (with_reducible apply R.localtimer.timer_due_nz)
+    | (with_reducible apply R.vcpu.decode_nz)
+    | (with_reducible apply R.vrunPost_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)

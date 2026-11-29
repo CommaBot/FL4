@@ -11,16 +11,19 @@ for the VM fault:
 * `vexitA_isProg` / `vexitA_noZero`: the same for `localvm.handle_arm_vcpu_run_exit_local`
   (`R.localvm.handle_arm_vcpu_run_exit_local vc stop w1 w2 w3 hvc`).
 
-The trees are `P2/ProgGenVr*.lean`, on top of the `Vf` chain (`P2/ProgGenVf*.lean`). Regenerate (repo root):
+The trees are `P2/ProgGenVr*.lean`, last in the chain `Vf` → `Tm` → `St` → `Nb` → `Vr` (on top of
+`P2/ProgGenNbTop.lean`, so they import together with the timer / set-timer / NBWait trees). Regenerate (repo
+root):
 
 ```
-GEN_EXTRA="proofs/Fl4ProofsA64/P2/VcpuRunProgSrc.lean" GEN_BASE="syscall.handle_vm_fault_local" \
-  GEN_BASE_MOD=Fl4ProofsA64.P2.ProgGenVfTop GEN_IMPORTS="Fl4ProofsA64.P2.VcpuRunProgSrc" \
+GEN_EXTRA="proofs/Fl4ProofsA64/P2/VcpuRunProgSrc.lean" GEN_BASE="syscall.handle_vm_fault_local \
+  localtimer.handle_timer_irq_local localtimer.handle_set_timer_local syscall.handle_nbwait_local" \
+  GEN_BASE_MOD=Fl4ProofsA64.P2.ProgGenNbTop GEN_IMPORTS="Fl4ProofsA64.P2.VcpuRunProgSrc" \
   python3 xtask/scripts/gen_prog.py --arch aarch64 Vr vrunBodyG localvm.handle_arm_vcpu_run_exit_local
 ```
 
-(241 functions beyond `Vf`: `vcpu.decode` with every VCPU label, `complete_run`, `finish`, `check_budget`, the
-register-copy loops, whose measures `gen_prog.py`'s `MEASURE` names.)
+(38 functions beyond `Nb`: `vcpu.decode` with every VCPU label, `finish`, the VCPU register-copy loops not on
+the timer path, whose measures `gen_prog.py`'s `MEASURE` names.)
 
 So the [P] `IsProg` and [W] `NoZero` parts of the program premise of both paths hold for the concrete trees.
 
