@@ -23,7 +23,7 @@ Premises: `VmPre`'s; hypotheses `MasksWr` [P], `RegionOK` / `UserOK` [J], a tota
 (`PathObl.acc` of the path, Part B's `vm_acc`, as in `vm_pathSide`).
 -/
 import Fl4ProofsA64.P2.VmSide
-import Fl4ProofsA64.P2.OnceTree
+import Fl4ProofsA64.P2.OnceWithin
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl

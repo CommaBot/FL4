@@ -1,137 +1,26 @@
+-- GENERATED from Fl4Proofs/P2/OnceTree.lean by port_p2_a64.py (do not edit; rerun the script)
 /-
-# P2 (AArch64): `E2E.Once` along a concrete tree (generic, any local path)
+# P2: `E2E.Once` along a concrete tree, piece by piece (line hpzg)
 
-Ported from x86_64 `Fl4Proofs/P2/OnceGuard.lean` and `Fl4Proofs/P2/OnceTree.lean` (arch-independent text: both
-work on `SProg` / `interp` / `PathObl.guard` / `E2E.Once`, whose AArch64 definitions are the x86_64 ones), plus
-the two pure-step helpers of x86_64 `P2/VmOnce.lean` (`bind_shape`, `interp_liftR_ok`) and
-AArch64's own `once_of_within` / `once_ro`:
+With the local paths' trees now concrete (`P2/ProgGen*.lean`), `ReadOnce` can be shown by walking the tree:
+a guarded prefix makes no racy read and leaves the touched set `T` as it was, so `Once` of `p.sbind f` reduces
+to `Once` of the continuation; at the one racy read, `Once` asks only that the word was not touched before.
 
-* `once_of_guardG` (x86_64 `OnceGuard`): a run on `PathObl.guard st R W` (`R` without user words) is `Once`;
-* **`once_of_within`**: a run whose accesses lie in a user-free `R` (`Within`) is `Once` (by `interp_guard_of`);
-* `racy_mono` / `tch_mono` / `once_mono`, `once_sbind_guard`, `once_of_guardR`, `once_rd_first`, `once_step`,
-  `SProg.sbind_ret` / `sbind_assoc`, `interp_liftR_store` (x86_64 `OnceTree`): walking a tree piece by piece;
-* **`once_ro`**: one walk step over a read-only callee given by its `R.<f>_eq` lemma and its guard equation.
+* `racy_mono` / `tch_mono` / `once_mono`: `Once` is monotone (more written kernel words `Wd`, fewer touched
+  words `T`);
+* `once_sbind_guard`: if `p` runs on `PathObl.guard st R0 W0` (`R0` inside `R`, `R0` / `W0` without user
+  words), `Once` of `p.sbind f` follows from `Once` of `f` at `p`'s result, for every larger `Wd`;
+* `once_rd_first`: a read of a word not yet touched, then a guarded run: `Once`.
 
 No premises.
 -/
-import Fl4ProofsA64.P2.AgreeRun
+import Fl4ProofsA64.P2.OnceGuard
 import Fl4ProofsA64.P2.ProgReify
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
 open fl4_core_a64 Fl4ProofsA64.P1
 open Fl4ProofsA64.P2.E2E (Once)
-
-/-! ## A guarded run makes no racy read (x86_64 `P2/OnceGuard.lean`) -/
-
-
-section once
-open Classical
-variable {S A X : Type} {st : machine.Store S} {ar : machine.Arch A} {R W : U64 → Prop}
-
-/-- **A run on `PathObl.guard st R W` reads only `R` words**, so with no user word in `R` it reads no racy word. -/
-theorem once_of_guardG {User : U64 → Prop} (hU : ∀ q, R q → ¬ User q) (p : SProg X) (hz : NoZero p) :
-    ∀ (Wd T : Set U64) (s : S) (a : A) (r : X × S × A), interp (PathObl.guard st R W) ar p s a = ok r →
-      Once st ar R User Wd T p s a := by
-  induction p with
-  | ret x => intro Wd T s a r _; simp only [Once]
-  | err e => intro Wd T s a r h; exact absurd h fail_not_ok
-  | rd q k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨v, hv, hk⟩ := bok.mp h
-    by_cases hq : R q
-    · rw [guard_read hq] at hv
-      simp only [Once]
-      refine ⟨fun hr => absurd (show ¬ User q ∧ (R q ∨ q ∈ Wd) from ⟨hU q hq, Or.inl hq⟩) hr, fun v' hv' => ?_⟩
-      rw [hv] at hv'
-      have e := ok_inj_ff hv'
-      subst e
-      exact ih _ (hz _) _ _ s a r hk
-    · rw [guard_read_out hq] at hv; exact absurd hv fail_not_ok
-  | rdp q k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨v, hv, hk⟩ := bok.mp h
-    by_cases hq : R q ∧ R (core.num.U64.wrapping_add q 8#u64)
-    · rw [guard_read_pair hq.1 hq.2] at hv
-      simp only [Once]
-      refine ⟨fun hr => absurd (show ¬ User q ∧ (R q ∨ q ∈ Wd) from ⟨hU q hq.1, Or.inl hq.1⟩) hr,
-        fun hr => absurd (show ¬ User (core.num.U64.wrapping_add q 8#u64) ∧
-          (R (core.num.U64.wrapping_add q 8#u64) ∨ core.num.U64.wrapping_add q 8#u64 ∈ Wd) from
-            ⟨hU _ hq.2, Or.inl hq.2⟩) hr, fun v' hv' => ?_⟩
-      rw [hv] at hv'
-      have e := ok_inj_ff hv'
-      subst e
-      exact ih _ (hz _) _ _ s a r hk
-    · have : (PathObl.guard st R W).read_pair s q = fail .panic := by
-        show (if R q ∧ R (core.num.U64.wrapping_add q 8#u64) then st.read_pair s q else fail .panic) = _
-        rw [if_neg hq]
-      rw [this] at hv; exact absurd hv fail_not_ok
-  | wr q v k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨s', hv, hk⟩ := bok.mp h
-    by_cases hq : W q
-    · rw [guard_write hq] at hv
-      simp only [Once]
-      intro s'' hs''
-      rw [hv] at hs''
-      have e := ok_inj_ff hs''
-      subst e
-      exact ih hz _ _ _ a r hk
-    · rw [guard_write_out hq] at hv; exact absurd hv fail_not_ok
-  | zero q n k ih => exact absurd hz id
-  | clr q n k ih => exact absurd hz id
-  | ksb k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨v, hv, hk⟩ := bok.mp h
-    have hv2 : st.ks_base s = ok v := hv
-    simp only [Once]
-    intro v' hv'
-    rw [hv2] at hv'
-    have e := ok_inj_ff hv'
-    subst e
-    exact ih _ (hz _) _ _ s a r hk
-  | cpu k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨v, hv, hk⟩ := bok.mp h
-    have hv2 : st.cur_cpu s = ok v := hv
-    simp only [Once]
-    intro v' hv'
-    rw [hv2] at hv'
-    have e := ok_inj_ff hv'
-    subst e
-    exact ih _ (hz _) _ _ s a r hk
-  | masks k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨v, hv, hk⟩ := bok.mp h
-    have hv2 : st.frame_masks s = ok v := hv
-    simp only [Once]
-    intro v' hv'
-    rw [hv2] at hv'
-    have e := ok_inj_ff hv'
-    subst e
-    exact ih _ (hz _) _ _ s a r hk
-  | arch op k ih =>
-    intro Wd T s a r h
-    simp only [interp] at h
-    obtain ⟨⟨v, a'⟩, hv, hk⟩ := bok.mp h
-    simp only [Once]
-    intro v' a'' hv'
-    rw [hv] at hv'
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj_ff hv')
-    subst e1
-    subst e2
-    exact ih _ (hz _) _ _ s _ r hk
-
-end once
-
-
-/-! ## Walking a tree (x86_64 `P2/OnceTree.lean`) -/
 
 section
 open Classical
@@ -387,49 +276,5 @@ theorem once_step {X Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → R q
   exact once_sbind_guard hR0 hW0 q hz f Wd T s a r (hg r h1) (hk r h1 h2)
 
 end
-
-
-section ro
-open Classical
-variable {S A : Type} {st : machine.Store S} [L : LawfulStore st] {ar : machine.Arch A} {R User : U64 → Prop}
-
-/-- **A run whose accesses lie in a user-free `R` is `Once`** (any written set `W`). -/
-theorem once_of_within {X : Type} {W : U64 → Prop} (hU : ∀ q, R q → ¬ User q) (p : SProg X) (hz : NoZero p)
-    (Wd T : Set U64) (s : S) (a : A) (r : X × S × A) (hW : Within st ar R W p s a)
-    (h : interp st ar p s a = ok r) : Once st ar R User Wd T p s a :=
-  once_of_guardG (W := W) hU p hz Wd T s a r (interp_guard_of p hz s a r hW h)
-
-theorem bind_shape {T U : Type} {m : Result T} {g : T → U} {y : U} (h : (m >>= fun r => ok (g r)) = ok y) :
-    ∃ v, m = ok v ∧ g v = y := by
-  obtain ⟨v, hv, e⟩ := bind_eq_ok' h
-  exact ⟨v, hv, ok_inj_ff e⟩
-
-theorem interp_liftR_ok {X : Type} {m : machine.Store S} {e : Result X} {s : S} {a : A} {r : X × S × A}
-    (h : interp m ar (SProg.liftR e) s a = ok r) : e = ok r.1 ∧ r.2.1 = s ∧ r.2.2 = a := by
-  unfold SProg.liftR at h
-  split_ifs at h with h1 h2
-  · rw [interp_ret'] at h
-    have e := ok_inj_ff h
-    subst e
-    exact ⟨h1.choose_spec, rfl, rfl⟩
-  · rw [interp_err'] at h; exact absurd h fail_not_ok
-  · rw [interp_err'] at h; exact absurd h fail_not_ok
-
-/-- **One walk step over a read-only callee** `F` (its tree `q`, `R.<f>_eq`, and the guard equation at `s`):
-the continuation is walked at the same state, at the value `F st` answers. -/
-theorem once_ro {X Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → R q ∧ ¬ User q)
-    (hW0 : ∀ q, W0 q → ¬ User q) {q : SProg X} {F : machine.Store S → Result X} {s : S} {a : A}
-    (hq : ∀ m : machine.Store S, interp m ar q s a = (F m >>= fun v => ok (v, s, a))) (hz : NoZero q)
-    (hgF : F (guard st R0 W0) = F st) {f : X → SProg Y} {Wd T : Set U64} {r' : Y × S × A}
-    (h : interp st ar (q.sbind f) s a = ok r')
-    (hk : ∀ v, F st = ok v → interp st ar (f v) s a = ok r' →
-      ∀ Wd', Wd ⊆ Wd' → Once st ar R User Wd' T (f v) s a) :
-    Once st ar R User Wd T (q.sbind f) s a := by
-  refine once_step hR0 hW0 hz h (fun r h1 => by rw [hq] at h1 ⊢; rw [hgF]; exact h1) (fun r h1 h2 => ?_)
-  rw [hq] at h1
-  obtain ⟨v, hv, rfl⟩ := bind_shape h1
-  exact hk v hv h2
-
-end ro
 
 end Fl4ProofsA64.P2.PathObl
