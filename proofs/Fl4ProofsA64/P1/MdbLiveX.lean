@@ -623,43 +623,8 @@ theorem syscall.decode_invocation.tls_sysL (hA : P0.ArchTotal ar) {s : S}
       exact SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d
 
 
-/-! ## Every covered arm -/
-
-/-- **The `decode_invocation` arms on `SysL ∧ SymL` so far** (module docstring): CNode Copy / Mint / Move / Mutate /
-Rotate, Untyped, Domain, IRQ Ack, TCB SetTLSBase, and the rejected caps. -/
-def DecArmL (cap : capability.Cap) (lbl : U64) : Prop :=
-  (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨
-    lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)) ∨
-  (∃ p sb fi dev, cap = .Untyped p sb fi dev) ∨ cap = .Domain ∨
-  (∃ irq, cap = .IrqHandler irq ∧ lbl = fl4_abi.label.IRQAckIRQ) ∨
-  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetTLSBase) ∨
-  cap = .Null ∨ (∃ p t n, cap = .Zombie p t n) ∨ (∃ p b r g gr, cap = .Endpoint p b false r g gr) ∨
-  ∃ p b r, cap = .Notification p b false r
-
-/-- **`decode_invocation` keeps `SysL ∧ SymL` on every covered arm** (`DecArmL`): MdbLiveD's `cnode_symL`, MdbLiveS's
-`untyped_symL` (the heap and slot set may grow), `domain_sysL`, `irqAck_sysL`, `tls_sysL`, `rej_sysL`; [P]
-`A64FrameMasks` (the untyped arm) at the decode's state (gen 93: `KsLoApart` is `A64Layout.kslo`). -/
-theorem syscall.decode_invocation.armL (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64}
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s)
-    (a : A) {lbl : U64} (hc : DecArmL cap lbl) (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
-  have toEx : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ → syscall.decode_invocation st ar s a lbl len slot cap blk call
-        don fp buf extra ⦃ r s' _ => ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ :=
-    fun h => WP.spec_mono h fun r hr => by
-      obtain ⟨_, s', _⟩ := r
-      exact ⟨H, OS, hr⟩
-  rcases hc with ⟨hf, hl⟩ | ⟨p, sb, fi, dev, rfl⟩ | rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | hr
-  · exact toEx (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
-  · exact syscall.decode_invocation.untyped_symL hA D P B Y hcap hfm a lbl len blk call don fp buf
-  · exact toEx (syscall.decode_invocation.domain_sysL hA D P B Y a lbl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.irqAck_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.tls_sysL hA D P B Y a hl len blk call don fp buf)
-  · exact toEx (syscall.decode_invocation.rej_sysL hr B Y a lbl len blk call don fp buf)
+/-! (gen 105) `DecArmL` and `syscall.decode_invocation.armL` moved to MdbDfM (with the Suspend /
+UnbindNotification arms). -/
 
 end dom
 
