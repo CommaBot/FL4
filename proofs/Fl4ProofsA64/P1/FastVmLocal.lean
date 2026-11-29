@@ -47,10 +47,8 @@ theorem vm_fault_decline {s : S} {a : A} {t : obj.Tcb} {f : error.Fault} {s' : S
   revert h'
   repeat' (first
     | (with_reducible_and_instances refine spec_bind_imp (fun _ => ?_); try simp only [uncurry_eta_fd])
-    | (with_reducible_and_instances refine spec_bind_imp' (fun _ => ?_); try simp only [uncurry_eta_fd])
     | (with_reducible refine spec_ite_imp (fun _ => ?_) (fun _ => ?_))
-    | split
-    | (refine spec_bind_imp (fun _ => ?_); try simp only [uncurry_eta_fd]))
+    | split)
   all_goals (intro h'; rw [WP.spec_ok] at h')
   all_goals first
     | exact ⟨(congrArg (fun r => r.2.1) h').symm, (congrArg (fun r => r.2.2) h').symm⟩
@@ -151,6 +149,7 @@ theorem vm_local_same (hX : StoreExt st) {s : S} {a : A} {addr code : U64} {s' :
   rw [ehf]; simp only [bind_ok, uncurry_apply_pair]
   exact hs
 
+omit L in
 /-- **A declined `handle_vm_fault_local` has written at most its `update_timestamp`** (fl4-sync then runs
 the general entry, whose own `update_timestamp` follows it). -/
 theorem vm_local_decline {s : S} {a : A} {addr code : U64} {s' : S} {a' : A}
