@@ -41,7 +41,7 @@ theorem JAtZ.toVmState (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hN : E
     (hd : P1.Aligned (P1.vHeadA st s) ∧ ¬ JW ∅ Z.th (P1.vHeadA st s) ∧ ¬ SW Z.th (P1.vHeadA st s))
     (hO : VOnly ∅ σ) (hR : VirtRngOne.RngOne (L.mem s) Z.G) :
     VmState (L := L) arI ∅ AR Z H Cs Ac Lst D s a σ :=
-  (JAtZV3.of_native J (J.rvm_of_ns hN) (VList.empty h0 hd) hO).toVm J.noIoTcb hR (fun _ hv => hv.elim)
+  (JAtZV3.of_native J (J.rvm_of_ns hN) (VList.empty h0 hd) hO).toVm J.noIoTcb hR (fun _ hv => hv.elim) (fun _ hv => hv.elim)
 
 end
 

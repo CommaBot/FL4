@@ -277,7 +277,7 @@ theorem VcpuCore.ofSet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
     {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64}
     (hw : P1.WritesIn st s s' (SlotWd Z.th))
     (hcp : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y) (hx0 : capV (L.mem s') x = .Null ∨ ∃ p l mm a v, capV (L.mem s') x = .Ept p l mm a v)
-    (hxv : ∀ v, capV (L.mem s) x ≠ .Vcpu v)
+    (hxv : ∀ v, capV (L.mem s) x ≠ .Vcpu v) (hxt : ∀ t, capV (L.mem s) x ≠ .Thread t)
     (hmS : MdbStep (L.mem s) Z.G (L.mem s') G') (hcn : Ipc.CnK σ σ') :
     VcpuCore (L := L) V (Z.mv G' Z.vs) H s' σ' := by
   have Ly := B.jvLay C.vm
@@ -337,17 +337,18 @@ theorem VcpuCore.ofSet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
       · rw [e] at hc
         rcases hx0 with h | ⟨_, _, _, _, _, h⟩ <;> rw [h] at hc <;> cases hc
       · rw [hcp y (isSlot_thTcb hy) e] at hc; exact C.noIoTcb y hy f l o hc,
-    (VirtRngOne.mdbStep_rngOne hmS B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT, C.vcap.of_update hxv hcp⟩
+    (VirtRngOne.mdbStep_rngOne hmS B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT, C.vcap.of_update hxv hcp,
+    C.tcap.of_update kVT hxt hcp⟩
 
 /-- **`VcpuCore` across `empty_slot`** (module docstring). -/
 theorem VcpuCore.ofEmpty (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
     {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64}
     (hw : P1.WritesIn st s s' (SlotWd Z.th))
     (hcp : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y) (hx0 : capV (L.mem s') x = .Null)
-    (hxv : ∀ v, capV (L.mem s) x ≠ .Vcpu v)
+    (hxv : ∀ v, capV (L.mem s) x ≠ .Vcpu v) (hxt : ∀ t, capV (L.mem s) x ≠ .Thread t)
     (hmS : MdbStep (L.mem s) Z.G (L.mem s') G') (hcn : Ipc.CnK σ σ') :
     VcpuCore (L := L) V (Z.mv G' Z.vs) H s' σ' :=
-  C.ofSet B hw hcp (Or.inl hx0) hxv hmS hcn
+  C.ofSet B hw hcp (Or.inl hx0) hxv hxt hmS hcn
 
 set_option maxHeartbeats 4000000 in
 /-- A slot word misses every table of `X` (the slot lies in its CNode / TCB, a spec object apart from the tables:
@@ -665,7 +666,8 @@ theorem VmEptState.delEptStep [Fl4Proofs.P1.PlainStore st]
     exact (hoth y hy hne).trans (hSS.capV hy)
   exact ⟨by first | trivial | rfl, σ2, G2, Ac', Lst', D', capDeleteVF_ok hv,
     ⟨⟨B2, Cv1.ofEmpty B1 hw2 (fun y hy hne => hoth y hy hne) hnull
-        (fun v h => by rw [hcv1] at h; cases hSh <;> cases h) hmS hcn2⟩,
+        (fun v h => by rw [hcv1] at h; cases hSh <;> cases h)
+        (fun t h => by rw [hcv1] at h; cases hSh <;> cases h) hmS hcn2⟩,
       C1.ofEmpty B1 hw2 (fun y hy hne => hoth y hy hne) hnull hcn2
         (fun p' lv a' v' h hl => hxl p' lv a' v' (hcv1.symm.trans h) hl)
         (fun p' lv a' v' h hl => hxr p' lv a' v' (hcv1.symm.trans h) hl)⟩,

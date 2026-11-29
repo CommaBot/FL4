@@ -12,7 +12,7 @@ the bridge from `JAtZV3`, and the records' frame lemmas.
   `JAtZ.ext` says no slot holds a VCPU / EPT cap (`JExt`), false as soon as `V ≠ ∅` (P3/JAtZV's docstring), so
   `JAtZ ∧ VcpuCore` would only hold at `V = ∅`.
 * **The split (mmuAD 42b1, architect)**: `JExtV2 V X` = `JExtVcpu V` (here, `VcpuCore.extv`) ∧ `JExtEpt X` (`Ept` caps
-  into `X`, EPT-mapped frames need `X ≠ ∅`; `EptCore.exte`, P3/EptCore): **`jextV2_iff`**, via `vtxCap2_split`;
+  into `X`; `EptCore.exte`, P3/EptCore): **`jextV2_iff`**, via `vtxCap2_split`;
   `JExtVcpu.toV2u` (= `JExtV2 V univ`, so `JExtV2`'s step lemmas apply), `JExtEpt.of_eq`, `JExtEpt.of_jext`.
   `JExtV2` itself is unchanged.
 * Bridge: **`JAtZV3.toVm`** (`JAtZV3` + `NoIoTcb` + `RngOne` ⇒ `VmState`; `JExtV.toV2`, `jextV2_iff`),
@@ -50,6 +50,16 @@ l. 737-753), so P3/VirtResetV's `vcpu_out_of_reset` puts every VCPU of `V` off t
 Statements changed (this module's own): `structure VcpuCore` (+ `vcap`), `JAtZV3.toVm` (+ `hVC`), `vmState_iff`
 (`VCappedM` on the `JAtZV3` side). `VcpuCore.ofBS` / `ofB` / `ofTK` keep their statements (slots kept).
 
+Gen 42b35 (the Architect's ruling (A1) on mmuAD Finding A): `VcpuCore` gains the field **`tcap : TCappedM V Z.th
+(L.mem s)`** (a bound VCPU's TCB has a `Thread` cap in a slot; mirrors `vcap`), so the TCB of a bound VCPU lies off
+the region of a childless untyped. New: `TCappedM`, `TCappedM.of_caps` / `of_update` / `of_chains`. Statements
+changed (this module's own): `structure VcpuCore` (+ `tcap`), `JAtZV3.toVm` (+ `hTC`), `vmState_iff` (`TCappedM` on
+the `JAtZV3` side; `VtxFrX` on the `VmState` side). `VcpuCore.ofBS` keeps its statement.
+Ruling on Finding B: **`EptCapX`** (def body) loses its frame clause (`X ≠ ∅` for an EPT-mapped frame cap), as
+P3/JExtV2's `VtxCap2`; readers here: `vtxCap2_split`, `eptCapX_univ` (case removed), `JExtEpt.of_jext` (its `vtop`
+frame half from `JExt.nat` directly), **`VmState.toV3`** (+ `hF : VtxFrX X`, the clause `JAtZV3`'s `JExtV` still
+asks, P3/JExtV2's `jExtV_iff_v2`).
+
 No named premise in this module (the bridge's `NoIoTcb` / `RngOne` / `IoOwnV` are hypotheses of the bridge theorems).
 No JAtZV4 / V5 shell. gen 42b1 changed this module's own statements (VcpuCore / VmState lose `X`; the bridges take
 `JExtEpt X`); no statement outside mmuAD 42a–42b0 changed.
@@ -71,10 +81,10 @@ def VcpuCapV (V : Set U64) : capability.Cap → Prop
   | .Vcpu p => p ∈ V
   | _ => True
 
-/-- The EPT half of `VtxCap2`: an `Ept p …` cap points into `X`; an EPT-mapped frame cap needs `X ≠ ∅`. -/
+/-- The EPT half of `VtxCap2`: an `Ept p …` cap points into `X` (gen 42b35, the Architect's ruling on Finding B: no
+clause on EPT-mapped frame caps — a frame cap keeps its EPT mapping after its tables leave `X`). -/
 def EptCapX (X : Set U64) : capability.Cap → Prop
   | .Ept p _ _ _ _ => p ∈ X
-  | .Frame _ _ _ _ m e _ _ => m = true ∧ e = true → X.Nonempty
   | _ => True
 
 /-- **`VtxCap2` is its VCPU half and its EPT half.** -/
@@ -82,14 +92,12 @@ theorem vtxCap2_split {V X : Set U64} {c : capability.Cap} : VtxCap2 V X c ↔ V
   cases c with
   | Vcpu p => exact ⟨fun h => ⟨h, trivial⟩, fun h => h.1⟩
   | Ept p l m a v => exact ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
-  | Frame p sz r d m e a v => exact ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
   | _ => exact ⟨fun _ => ⟨trivial, trivial⟩, fun _ => trivial⟩
 
 /-- Every cap is an `EptCapX univ` cap. -/
 theorem eptCapX_univ (c : capability.Cap) : EptCapX Set.univ c := by
   cases c with
   | Ept p l m a v => exact Set.mem_univ p
-  | Frame p sz r d m e a v => exact fun _ => Set.univ_nonempty
   | _ => trivial
 
 /-- **A mapped `Ept` slot cap's guest address is below `2^47`, and so is an EPT-mapped frame cap's** (gen 42b12, the
@@ -123,8 +131,8 @@ structure JExtVcpu (V : Set U64) (th : TypedHeap) (s : S) : Prop where
     (th (L.mem s (vTcbA v)) = some .tcb ∧ L.mem s (tVcpuA (L.mem s (vTcbA v))) = v)
   nz : ∀ v ∈ V, v ≠ 0#u64
 
-/-- **The EPT half of `JExtV2`** (`EptCore`'s field): `Ept` slot caps point into `X`, EPT-mapped frame caps need
-`X ≠ ∅`. No `V`. -/
+/-- **The EPT half of `JExtV2`** (`EptCore`'s field): `Ept` slot caps point into `X`, mapped ones' guest address and
+ASID bounds. No `V`. -/
 structure JExtEpt (X : Set U64) (th : TypedHeap) (s : S) : Prop where
   cap : ∀ y, IsSlot th y → EptCapX X (capV (L.mem s) y)
   vtop : EptVTop th (L.mem s)
@@ -160,14 +168,53 @@ theorem JExtEpt.of_jext (E : JExt (L := L) th s) : JExtEpt (L := L) ∅ th s :=
     have h := (vtxCap2_split.1 ((JExtV2.of_jext E).cap y hy)).2
     rw [hc] at h
     exact (show p ∈ (∅ : Set U64) from h).elim, fun y hy p sz r d a v hc => by
-    have h := (vtxCap2_split.1 ((JExtV2.of_jext E).cap y hy)).2
+    have h := E.nat y hy
     rw [hc] at h
-    exact (Set.not_nonempty_empty ((show true = true ∧ true = true → (∅ : Set U64).Nonempty from h) ⟨rfl, rfl⟩)).elim⟩, fun y hy p l a v hc => by
+    exact (h ⟨rfl, rfl⟩).elim⟩, fun y hy p l a v hc => by
     have h := (vtxCap2_split.1 ((JExtV2.of_jext E).cap y hy)).2
     rw [hc] at h
     exact (show p ∈ (∅ : Set U64) from h).elim⟩
 
 end
+
+/-- **A bound VCPU's TCB has a `Thread` cap in a slot** (gen 42b35, the Architect's ruling (A1), `VcpuCore.tcap`;
+mirrors `VirtVCapped.VCappedM`): for every VCPU of `V` whose TCB word is nonzero, some slot of the typed heap holds
+`Thread` of that word. FL4: the bind (VCPUSetTCB) holds the TCB's cap, copies keep a cap, and the deletion of the
+last `Thread` cap runs `tcb_finalise` → `vcpu::detach` (objects.rs l. 361, vcpu.rs l. 723-736), which zeroes both
+words. -/
+def TCappedM (V : Set U64) (th : TypedHeap) (mem : U64 → U64) : Prop :=
+  ∀ v ∈ V, mem (vTcbA v) ≠ 0#u64 → ∃ y, IsSlot th y ∧ capV mem y = .Thread (mem (vTcbA v))
+
+/-- **`TCappedM`'s generic obligation**: the TCB words of the VCPUs kept (or zero after), every old `Thread` slot cap
+kept by some slot. -/
+theorem TCappedM.of_caps {V V' : Set U64} {th th' : TypedHeap} {m m' : U64 → U64} (h : TCappedM V th m)
+    (hw : ∀ v ∈ V', m' (vTcbA v) ≠ 0#u64 → v ∈ V ∧ m' (vTcbA v) = m (vTcbA v))
+    (hk : ∀ y, IsSlot th y → ∀ t, capV m y = .Thread t → ∃ y', IsSlot th' y' ∧ capV m' y' = .Thread t) :
+    TCappedM V' th' m' := fun v hv hn => by
+  obtain ⟨hv0, e⟩ := hw v hv hn
+  rw [e] at hn ⊢
+  obtain ⟨y, hy, hc⟩ := h v hv0 hn
+  exact hk y hy _ hc
+
+/-- **An in-place cap update** of slot `x` whose old cap is no `Thread` cap, the VCPUs' TCB words kept. -/
+theorem TCappedM.of_update {V : Set U64} {th : TypedHeap} {m m' : U64 → U64} {x : U64} (h : TCappedM V th m)
+    (hw : ∀ v ∈ V, m' (vTcbA v) = m (vTcbA v))
+    (hx : ∀ t, capV m x ≠ .Thread t) (hk : ∀ y, IsSlot th y → y ≠ x → capV m' y = capV m y) :
+    TCappedM V th m' :=
+  TCappedM.of_caps h (fun v hv _ => ⟨hv, hw v hv⟩) fun y hy t hc => by
+    have hyx : y ≠ x := by rintro rfl; exact hx t hc
+    exact ⟨y, hy, (hk y hy hyx).trans hc⟩
+
+/-- **`TCappedM` across an MDB step keeping every non-untyped MDB cap** (the retype's `RetExp.keep`). -/
+theorem TCappedM.of_chains {V V' : Set U64} {th th' : TypedHeap} {m m' : U64 → U64} {G G' : MdbGhost}
+    (hM : MdbLinks th m G) (hM' : MdbLinks th' m' G') (h : TCappedM V th m)
+    (hw : ∀ v ∈ V', m' (vTcbA v) ≠ 0#u64 → v ∈ V ∧ m' (vTcbA v) = m (vTcbA v))
+    (hk : ∀ y ∈ G.chains.flatten, isUt (capV m y) = false → y ∈ G'.chains.flatten ∧ capV m' y = capV m y) :
+    TCappedM V' th' m' :=
+  TCappedM.of_caps h hw fun y hy t hc => by
+    obtain ⟨hy', e⟩ := hk y ((hM.members y).2 ⟨hy, capV m y, capAt_capV m y, by rw [hc]; exact fun h => by cases h⟩)
+      (by rw [hc]; rfl)
+    exact ⟨y, ((hM'.members y).1 hy').1, e.trans hc⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
@@ -184,6 +231,7 @@ structure VcpuCore (V : Set U64) (Z : XSets) (H : P1.Heap) (s : S) (σ : Fl4Spec
   vl : VList st V Z.th s
   vb : VBind V σ (L.mem s)
   vcap : VirtVCapped.VCappedM V Z.th (L.mem s)
+  tcap : TCappedM V Z.th (L.mem s)
 
 /-- **The VM-epoch state: the native base without `JExt`, and the VCPU record** (module docstring). -/
 abbrev VmState (V : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64)
@@ -201,10 +249,11 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 /-- **`JAtZV3` with `NoIoTcb` and `RngOne` is a `VmState`** (module docstring; `X` goes to `JExtEpt`). -/
 theorem JAtZV3.toVm (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hN : NoIoTcb Z.th (L.mem s))
-    (hR : VirtRngOne.RngOne (L.mem s) Z.G) (hVC : VirtVCapped.VCappedM V Z.th (L.mem s)) :
+    (hR : VirtRngOne.RngOne (L.mem s) Z.G) (hVC : VirtVCapped.VCappedM V Z.th (L.mem s))
+    (hTC : TCappedM V Z.th (L.mem s)) :
     VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ :=
   ⟨J.z2.zv.base, J.z2.zv.extv.toV2.vcpu, J.vo, J.vr, hN, hR, J.z2.zv.rvm, J.z2.zv.vm, J.z2.zv.vl,
-    J.z2.vb, hVC⟩
+    J.z2.vb, hVC, hTC⟩
 
 /-- The EPT half of `JAtZV3`'s cap typing (gen 42b12: with `EptVTop`, which `JAtZV3` does not carry). -/
 theorem JAtZV3.eptExt (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hv : EptVTop Z.th (L.mem s))
@@ -214,16 +263,19 @@ theorem JAtZV3.eptExt (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (h
 /-- **A `VmState` with the EPT cap typing `JExtEpt X` and every IO-port owner word 0 or listed is a `JAtZV3`**
 (module docstring). -/
 theorem VmState.toV3 (J : VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ) (hX : JExtEpt (L := L) X Z.th s)
-    (hI : IoOwnV V Z.th (L.mem s)) : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ :=
-  ⟨⟨⟨J.1, jExtV_iff_v2.2 ⟨(jextV2_iff.2 ⟨J.2.extv, hX⟩).1, hI⟩, J.2.rvm, J.2.vm, J.2.vl⟩, J.2.vb⟩, J.2.vo, J.2.vr⟩
+    (hI : IoOwnV V Z.th (L.mem s)) (hF : VtxFrX X Z.th (L.mem s)) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ :=
+  ⟨⟨⟨J.1, jExtV_iff_v2.2 ⟨(jextV2_iff.2 ⟨J.2.extv, hX⟩).1, hI, hF⟩, J.2.rvm, J.2.vm, J.2.vl⟩, J.2.vb⟩, J.2.vo, J.2.vr⟩
 
 /-- **The bridge both ways.** -/
 theorem vmState_iff :
     (JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ ∧ NoIoTcb Z.th (L.mem s) ∧ VirtRngOne.RngOne (L.mem s) Z.G ∧
-        EptVTop Z.th (L.mem s) ∧ EptANz Z.th (L.mem s) ∧ VirtVCapped.VCappedM V Z.th (L.mem s)) ↔
-      (VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ ∧ JExtEpt (L := L) X Z.th s ∧ IoOwnV V Z.th (L.mem s)) :=
-  ⟨fun ⟨J, hN, hR, hv, hz, hVC⟩ => ⟨J.toVm hN hR hVC, J.eptExt hv hz, (jExtV_iff_v2.1 J.z2.zv.extv).2⟩,
-    fun ⟨J, hX, hI⟩ => ⟨J.toV3 hX hI, J.2.noIoTcb, J.2.rngOne, hX.vtop, hX.anz, J.2.vcap⟩⟩
+        EptVTop Z.th (L.mem s) ∧ EptANz Z.th (L.mem s) ∧ VirtVCapped.VCappedM V Z.th (L.mem s) ∧
+        TCappedM V Z.th (L.mem s)) ↔
+      (VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ ∧ JExtEpt (L := L) X Z.th s ∧ IoOwnV V Z.th (L.mem s) ∧
+        VtxFrX X Z.th (L.mem s)) :=
+  ⟨fun ⟨J, hN, hR, hv, hz, hVC, hTC⟩ => ⟨J.toVm hN hR hVC hTC, J.eptExt hv hz, (jExtV_iff_v2.1 J.z2.zv.extv).2⟩,
+    fun ⟨J, hX, hI, hF⟩ => ⟨J.toV3 hX hI hF, J.2.noIoTcb, J.2.rngOne, hX.vtop, hX.anz, J.2.vcap, J.2.tcap⟩⟩
 
 /-- `VcpuOneChain` at a `VmState` (`vcpuOneChain_of_rngOne`). -/
 theorem VmState.oneChain (J : VmState (L := L) arI V AR Z H Cs Ac Lst D s a σ) :
@@ -356,7 +408,8 @@ theorem VcpuCore.ofBS (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vc
     VirtRngOne.rngOne_congr C.rngOne fun z hz _ => by rw [hSS.capV (hsl z hz)]; exact NoA.refl _,
     R', Jv', Vl', C.vb.ofV hvk kV, fun v hv => by
       obtain ⟨y, hy, hc⟩ := C.vcap v hv
-      exact ⟨y, hy, (hSS.capV hy).trans hc⟩⟩
+      exact ⟨y, hy, (hSS.capV hy).trans hc⟩,
+    C.tcap.of_caps (fun v hv _ => ⟨hv, kV v hv⟩) fun y hy _ hc => ⟨y, hy, (hSS.capV hy).trans hc⟩⟩
 
 /-- **`VcpuCore` across a native step keeping the spec heap.** -/
 theorem VcpuCore.ofB (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)

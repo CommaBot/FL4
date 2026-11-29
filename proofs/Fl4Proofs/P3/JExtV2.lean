@@ -26,20 +26,28 @@ drops it: `VtxCap2 V X (.IoPort f l o) = True` (`vtxCap2_ioPort`).
 * **`JExtV2 V X th s`** (fields `cap` (`VtxCap2`), `bnd`, `back`, `nz` — `JExtV`'s last three verbatim),
   **`JExtV.toV2`** (`JExtV → JExtV2`), `JExtV2.of_jext`, `JAtZ.extV2`.
 * `IoOwnV V th m` (every IO-port owner word is 0 or in `V`, the dropped clause), **`jExtV_iff_v2`**
-  (`JExtV ↔ JExtV2 ∧ IoOwnV`), **`not_jextV_of_stale`** (a slot holding `IoPort f l o`, `o ≠ 0`, `o ∉ V` ⇒
+  (`JExtV ↔ JExtV2 ∧ IoOwnV ∧ VtxFrX`, gen 42b35), **`not_jextV_of_stale`** (a slot holding `IoPort f l o`, `o ≠ 0`, `o ∉ V` ⇒
   `¬ JExtV V X th s`).
 * Preservation, as P3/JExtV / JExtVSteps / JExtVSteps2: **`JExtV2.of_eq`**, **`JExtV2.of_writes`**,
   **`JExtV2.step`**, **`JExtV2.bind`**, **`JExtV2.unbind`**, `JExtV2.mono_X`, **`JExtV2.grow`**,
   **`JExtV2.shrink`** (deleting a VCPU needs only that no slot holds `Vcpu v`: owned IO ports may stay).
 * The TCB-only typed heap bridge: `thTcb th` (the TCBs of `th`, no CNodes), `thTcb_some`, `thTcb_tcb`,
   `isSlot_thTcb`, **`NoIoTcb th m`** (no TCB cap slot holds an IO-port cap with a nonzero owner),
-  **`JExtV2.toTcb`** (`JExtV2 V X th s ∧ NoIoTcb ⇒ JExtV V X (thTcb th) s`) and **`JExtV2.ofTcb`**
+  **`JExtV2.toTcb`** (`JExtV2 V X th s ∧ NoIoTcb ⇒ JExtV V univ (thTcb th) s`; gen 42b35: `univ`, was `X`) and **`JExtV2.ofTcb`**
   (`JExtV V' X (thTcb th) s'` + `VtxCap2` for every slot of `th` ⇒ `JExtV2 V' X th s'`): any `JExtV` step lemma
   whose hypotheses only weaken when CNodes are removed from the typed heap transfers to `JExtV2`
   (P3/VirtJExtV2Del uses it for `vcpu.finalise`).
 
 `NoIoTcb` is a state hypothesis of the bridge, discharged as the named premise of its users (P3/VirtJExtV2Del,
 [J]). No existing statement changed; new file only.
+
+Gen 42b35 (the Architect's ruling on mmuAD Finding B): `VtxCap2` loses its frame clause (`Frame … true true` ⇒
+`X ≠ ∅`; a frame cap keeps its EPT mapping after its tables leave `X`, so the clause is not kept by an untyped's
+reset). Its readers: `VtxCap.toV2`, `VtxCap2.mono` (case removed); **`jExtV_iff_v2`** (the clause is now its third
+part **`VtxFrX X th m`**: `JExtV ↔ JExtV2 ∧ IoOwnV ∧ VtxFrX`; `not_jextV_of_stale` reads `.2.1`); **`JExtV2.toTcb`**
+(concludes at `Set.univ`, which every user, `vcpu_finalise_vlW`, accepts) with **`JExtV2.ofTcb`** (takes `JExtV` at
+any `Y`). Statements changed (this module's own): `VtxCap2` (def body), `jExtV_iff_v2`, `JExtV2.toTcb`,
+`JExtV2.ofTcb`. New: `VtxFrX`.
 -/
 import Fl4Proofs.P3.JExtVSteps2
 open Aeneas Aeneas.Std Result
@@ -53,7 +61,6 @@ noncomputable section
 def VtxCap2 (V X : Set U64) : capability.Cap → Prop
   | .Vcpu p => p ∈ V
   | .Ept p _ _ _ _ => p ∈ X
-  | .Frame _ _ _ _ m e _ _ => m = true ∧ e = true → X.Nonempty
   | _ => True
 
 /-- An IO-port cap is a `VtxCap2` cap whatever its owner word (0, a listed VCPU, or a stale address). -/
@@ -63,7 +70,6 @@ theorem VtxCap.toV2 {V X : Set U64} {c : capability.Cap} (h : VtxCap V X c) : Vt
   cases c with
   | Vcpu p => exact h
   | Ept p l m a v => exact h
-  | Frame p sz r d m e a v => exact h
   | _ => trivial
 
 theorem VtxCap2.of_native {V X : Set U64} {c : capability.Cap} (h : Vs.NativeCap c) : VtxCap2 V X c :=
@@ -74,9 +80,6 @@ theorem VtxCap2.mono {V V' X X' : Set U64} (hV : V ⊆ V') (hX : X ⊆ X') {c : 
   cases c with
   | Vcpu p => exact hV h
   | Ept p l m a v => exact hX h
-  | Frame p sz r d m e a v =>
-    have h' : m = true ∧ e = true → X.Nonempty := h
-    exact fun hme => (h' hme).mono hX
   | _ => trivial
 
 section
@@ -100,6 +103,11 @@ structure JExtV2 (V X : Set U64) (th : TypedHeap) (s : S) : Prop where
 def IoOwnV (V : Set U64) (th : TypedHeap) (m : U64 → U64) : Prop :=
   ∀ y, IsSlot th y → ∀ f l o, capV m y = .IoPort f l o → o ≠ 0#u64 → o ∈ V
 
+/-- **The other dropped clause** (gen 42b35, the Architect's ruling on Finding B: `VtxCap2` no longer asks it): an
+EPT-mapped frame slot cap exists only with `X ≠ ∅` (`VtxCap`'s frame case, `JExtV`). -/
+def VtxFrX (X : Set U64) (th : TypedHeap) (m : U64 → U64) : Prop :=
+  ∀ y, IsSlot th y → ∀ p sz r d a v, capV m y = .Frame p sz r d true true a v → X.Nonempty
+
 variable {V X : Set U64} {th : TypedHeap} {s s' : S}
 
 /-- **`JExtV → JExtV2`.** -/
@@ -114,30 +122,38 @@ theorem JAtZ.extV2 {A : Type} {arI : machine.Arch A} {AR : A → Fl4Spec.Cr3 →
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : JExtV2 (L := L) ∅ ∅ Z.th s :=
   J.extV.toV2
 
-/-- **`JExtV` is `JExtV2` plus the IO-port owner clause.** -/
-theorem jExtV_iff_v2 : JExtV (L := L) V X th s ↔ JExtV2 (L := L) V X th s ∧ IoOwnV V th (L.mem s) := by
+/-- **`JExtV` is `JExtV2` plus the IO-port owner clause** (gen 42b35: and the frame clause `VtxFrX`, no longer in
+`VtxCap2`). -/
+theorem jExtV_iff_v2 : JExtV (L := L) V X th s ↔
+    JExtV2 (L := L) V X th s ∧ IoOwnV V th (L.mem s) ∧ VtxFrX X th (L.mem s) := by
   constructor
   · intro E
-    refine ⟨E.toV2, fun y hy f l o hc ho => ?_⟩
-    have h := E.cap y hy
-    rw [hc] at h
-    exact h ho
-  · rintro ⟨E2, hI⟩
+    refine ⟨E.toV2, fun y hy f l o hc ho => ?_, fun y hy p sz r d a v hc => ?_⟩
+    · have h := E.cap y hy
+      rw [hc] at h
+      exact h ho
+    · have h := E.cap y hy
+      rw [hc] at h
+      exact h ⟨rfl, rfl⟩
+  · rintro ⟨E2, hI, hF⟩
     refine ⟨fun y hy => ?_, E2.bnd, E2.back, E2.nz⟩
     have h2 := E2.cap y hy
     have hI' := hI y hy
-    revert h2 hI'
+    have hF' := hF y hy
+    revert h2 hI' hF'
     cases capV (L.mem s) y with
-    | IoPort f l o => intro _ hI'; exact fun ho => hI' f l o rfl ho
-    | Vcpu p => intro h _; exact h
-    | Ept p l m a v => intro h _; exact h
-    | Frame p sz r d m e a v => intro h _; exact h
-    | _ => intro _ _; trivial
+    | IoPort f l o => intro _ hI' _; exact fun ho => hI' f l o rfl ho
+    | Vcpu p => intro h _ _; exact h
+    | Ept p l m a v => intro h _ _; exact h
+    | Frame p sz r d m e a v =>
+      intro _ _ hF'
+      exact fun ⟨hm, he⟩ => hF' p sz r d a v (by rw [hm, he])
+    | _ => intro _ _ _; trivial
 
 /-- **A stale IO-port owner refutes `JExtV`** (gen 25's counterexample, cap level). -/
 theorem not_jextV_of_stale {y : U64} (hy : IsSlot th y) {f l o : U64} (hc : capV (L.mem s) y = .IoPort f l o)
     (ho : o ≠ 0#u64) (hoV : o ∉ V) : ¬ JExtV (L := L) V X th s := fun E =>
-  hoV ((jExtV_iff_v2.1 E).2 y hy f l o hc ho)
+  hoV ((jExtV_iff_v2.1 E).2.1 y hy f l o hc ho)
 
 /-! ## Preservation at the memory-effect level -/
 
@@ -351,9 +367,11 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
 variable {V X : Set U64} {th : TypedHeap} {s s' : S}
 
-/-- **`JExtV2` with no owned IO-port cap in a TCB slot is `JExtV` at the TCB-only heap.** -/
+/-- **`JExtV2` with no owned IO-port cap in a TCB slot is `JExtV` at the TCB-only heap**, at every table set
+(`Set.univ`; gen 42b35: `VtxCap2` has no frame clause any more, so `X` itself would need `X ≠ ∅` for an EPT-mapped
+frame cap in a TCB slot; the users read only `bnd` / `back` / `nz` back, `JExtV2.ofTcb`). -/
 theorem JExtV2.toTcb (E : JExtV2 (L := L) V X th s) (hT : NoIoTcb th (L.mem s)) :
-    JExtV (L := L) V X (thTcb th) s := by
+    JExtV (L := L) V Set.univ (thTcb th) s := by
   refine ⟨fun y hy => ?_, fun t ht => E.bnd t (thTcb_tcb.1 ht), fun v hv => ?_, E.nz⟩
   · have h2 := E.cap y (isSlot_thTcb hy)
     have hI := hT y hy
@@ -361,15 +379,15 @@ theorem JExtV2.toTcb (E : JExtV2 (L := L) V X th s) (hT : NoIoTcb th (L.mem s)) 
     cases capV (L.mem s) y with
     | IoPort f l o => intro _ hI ho; exact absurd (hI f l o rfl) ho
     | Vcpu p => intro h _; exact h
-    | Ept p l m a v => intro h _; exact h
-    | Frame p sz r d m e a v => intro h _; exact h
+    | Ept p l m a v => intro _ _; exact Set.mem_univ p
+    | Frame p sz r d m e a v => intro _ _; exact fun _ => Set.univ_nonempty
     | _ => intro _ _; trivial
   · rcases E.back v hv with h | ⟨h1, h2⟩
     · exact Or.inl h
     · exact Or.inr ⟨thTcb_tcb.2 h1, h2⟩
 
-/-- **Back from the TCB-only heap**: its `JExtV` and `VtxCap2` at every slot of `th`. -/
-theorem JExtV2.ofTcb {V' : Set U64} (E : JExtV (L := L) V' X (thTcb th) s')
+/-- **Back from the TCB-only heap**: its `JExtV` (at any table set `Y`) and `VtxCap2` at every slot of `th`. -/
+theorem JExtV2.ofTcb {V' Y : Set U64} (E : JExtV (L := L) V' Y (thTcb th) s')
     (hc : ∀ y, IsSlot th y → VtxCap2 V' X (capV (L.mem s') y)) : JExtV2 (L := L) V' X th s' := by
   refine ⟨hc, fun t ht => E.bnd t (thTcb_tcb.2 ht), fun v hv => ?_, E.nz⟩
   rcases E.back v hv with h | ⟨h1, h2⟩

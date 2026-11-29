@@ -938,10 +938,11 @@ theorem JAtZ.toVmEptState (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {XL 
     VmEptState (L := L) arI ∅ ∅ XL AR Z H Cs Ac Lst D s a σ :=
   (J.toVmState hN h0 hd hO hR).toEpt (JExtEpt.of_jext J.ext) hE hT h5 htab
 
-/-- **`VmEptState` + `IoOwnV` is a `JAtZV3`** (`VmState.toV3` with `EptCore.exte`). -/
+/-- **`VmEptState` + `IoOwnV` + `VtxFrX` is a `JAtZV3`** (`VmState.toV3` with `EptCore.exte`). -/
 theorem VmEptState.toV3 (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
-    (hI : IoOwnV V Z.th (L.mem s)) : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ :=
-  J.1.toV3 J.2.exte hI
+    (hI : IoOwnV V Z.th (L.mem s)) (hF : VtxFrX X Z.th (L.mem s)) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ :=
+  J.1.toV3 J.2.exte hI hF
 
 /-- `VmEptState` across a native step that may change the spec heap (`VmState.ofBS`, `EptCore.ofBS`). -/
 theorem VmEptState.ofBS (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)

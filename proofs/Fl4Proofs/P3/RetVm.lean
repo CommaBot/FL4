@@ -451,7 +451,8 @@ theorem VcpuCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
     VirtVCapped.VCapped.toM hM' fun v hv => by
       obtain ⟨y, hy, hc⟩ := C.vcap.toG hM v hv
       obtain ⟨hy', e⟩ := hE.keep y hy (by rw [hc]; rfl)
-      exact ⟨y, hy', e.trans hc⟩⟩
+      exact ⟨y, hy', e.trans hc⟩,
+    C.tcap.of_chains hM hM' (fun v hv _ => ⟨hv, kVT v hv⟩) hE.keep⟩
 
 end
 

@@ -421,7 +421,11 @@ theorem VcpuCore.ofWG (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vc
       refine ⟨y, hy, ?_⟩
       rcases hcs y hy with e | ⟨e, -⟩
       · rw [e]; exact hc
-      · rw [hc] at e; exact shape_vcpu e⟩
+      · rw [hc] at e; exact shape_vcpu e,
+    C.tcap.of_caps (fun v hv _ => ⟨hv, kV v hv⟩) fun y hy t hc => ⟨y, hy, by
+      rcases hcs y hy with e | ⟨e, -⟩
+      · rw [e]; exact hc
+      · rw [hc] at e; exact (shape_thread _ t).1 e⟩⟩
 
 /-- **`VcpuCore.ofW` with slot caps rewritten into `Ept` caps of the same shape** (gen 42b7, `ofW` generalised in
 place: each slot's cap kept, or rewritten into an `Ept` cap of the old cap's `shape` — the EPT pool assign's

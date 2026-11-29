@@ -148,8 +148,8 @@ variable {X : Set U64} {XL : U64 → Nat} {th : TypedHeap} {s : S} {σ : Fl4Spec
 
 /-- **`EptCore` across the frame cap's rewrite in one slot** (module docstring): FL4's writes miss the tables of `X`,
 `dest` holds a frame cap before and after, every other slot kept; the spec's step is a `CnK` step. -/
-theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4Spec.State Unit} {t : U64}
-    (ht : t ∈ X) {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
     (hW : ∀ b, W b → ∀ u ∈ X, b.val < u.val ∨ u.val + 4096 ≤ b.val)
     {dest : U64} {p0 a0 v0 r0 : U64} {sz0 : capability.FrameSize} {d0 m0 e0 : Bool}
     (hdc : capV (L.mem s) dest = .Frame p0 sz0 r0 d0 m0 e0 a0 v0)
@@ -169,7 +169,7 @@ theorem EptCore.frameSlot (C : EptCore (L := L) X XL th s σ) {s' : S} {σ' : Fl
     (fun u hu => ?_) (fun r l es hk => ⟨l, es, (cnK_arch hcn).1 hk⟩)
     (cnK_entry hcn) (cnK_size hcn) (fun t' ht' => ?_) ?_
   · by_cases e : y = dest
-    · rw [e, hcap']; exact fun _ => ⟨t, ht⟩
+    · rw [e, hcap']; trivial
     · rw [hcp y hy e]; exact C.exte.cap y hy
   · by_cases e : y = dest
     · rw [e, hcap'] at hc

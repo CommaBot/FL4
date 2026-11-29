@@ -186,10 +186,6 @@ theorem VmEptState.frameUnmapSlot (J : VmEptState (L := L) arI V X XL AR Z H Cs 
   have hP : Placed Z.th := B.xtop.rel.1
   have hA : AbsSlot Z.th (pc.bv, idx) := ⟨pc, rfl, Or.inl (by simpa [hidx] using hpc)⟩
   have hxs : IsSlot Z.th x := hA.isSlot
-  obtain ⟨t, ht⟩ : X.Nonempty := by
-    have h := C.exte.cap x hxs
-    rw [hcv] at h
-    exact h ⟨rfl, rfl⟩
   obtain ⟨cs, hkc, hwf, hsl⟩ := B.xtop.rel.2.1.1.cnode pc r hpc
   have hcx : capAt (L.mem s) x = ok (.Frame ptr size rights dev true true a0 v0) := by rw [capAt_capV, hcv]
   have hrw : 1 ≤ rights.val ∧ rights.val ≤ 3 := by
@@ -334,7 +330,7 @@ theorem VmEptState.frameUnmapSlot (J : VmEptState (L := L) arI V X XL AR Z H Cs 
   have hxa : ∀ b, (b = x ∨ b = wordOf x 8#u64) → ∀ u ∈ X, b.val < u.val ∨ u.val + 4096 ≤ b.val :=
     fun b hb => B.slotWd_ept C b (hSW b hb)
   have C2 : EptCore (L := L) X XL Z.th s2c (setCnodeSlot σ pc.bv r cs idx (.archObjectCap nc)) :=
-    C.frameSlot ht hW3 hxa hcv hcv3 (fun h => by cases h) hcap3 (cnK_setCnodeSlot hkc hwf hidx _)
+    C.frameSlot hW3 hxa hcv hcv3 (fun h => by cases h) hcap3 (cnK_setCnodeSlot hkc hwf hidx _)
   exact ⟨cs, hkc, hwf, ⟨B2, Cv2⟩, C2⟩
 
 set_option maxHeartbeats 4000000 in

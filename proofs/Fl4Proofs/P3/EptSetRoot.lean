@@ -182,7 +182,8 @@ theorem VmEptState.insEptRoot (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac L
     (fun R h => by rw [hdst, ← hsrc]; exact h _ hAsrc.isSlot)
     (fun hk => by rw [hdst] at hk; exact absurd rfl hk)
   have hqX : q ∈ X := by have h := C.exte.cap _ hAsrc.isSlot; rw [hsrc] at h; exact h
-  have Cv' := Cv.ofSet B hwS hcap (Or.inr ⟨_, _, _, _, _, hdst⟩) (fun v h => by rw [hroot] at h; cases h) hSt hcn
+  have Cv' := Cv.ofSet B hwS hcap (Or.inr ⟨_, _, _, _, _, hdst⟩) (fun v h => by rw [hroot] at h; cases h)
+    (fun t h => by rw [hroot] at h; cases h) hSt hcn
   have C' : EptCore (L := L) X XL Z.th s' σ' := by
     refine C.frameI hwS (B.slotWd_ept C) (fun y hy p l a' v mm hc => ?_) ⟨fun y hy => ?_, ⟨fun y hy p l a' v hc => ?_,
       fun y hy p sz r d a' v hc => ?_⟩, fun y hy p l a' v hc => ?_⟩ (fun t' ht' => ?_)
