@@ -422,3 +422,4 @@ import Fl4ProofsA64.P2.E2EFamA
 import Fl4ProofsA64.P2.E2EFl4A
 import Fl4ProofsA64.P2.AvoidWA
 import Fl4ProofsA64.P2.VmRunFrameA
+import Fl4ProofsA64.P2.AvoidWAVm
