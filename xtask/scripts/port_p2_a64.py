@@ -198,6 +198,170 @@ MODULES.update({
 })
 
 
+# AArch64 reads two more words on the SetTimer path: the target's VCPU link (TCB offset 3664, a gate field) in
+# `set_timer_target_ok`, and `IPI_PENDING_HI` (node offset 128) in `sched_quiet` (`smp.none_pending`).
+# `set_timer_target_ok.guard` / `sched_quiet.guard` take them as one more read premise each (`h4`), and
+# `StRd` holds the target's VCPU link beside its `AFFINITY` (one disjunct, so the other positions stay).
+_TGT_VC = 'core.num.U64.wrapping_add target 3664#u64'
+_IPI_HI_R = '(nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]))'
+MODULES.update({
+    'FootTimerSetG': {
+        'text': [
+            ('    PathObl.obj.Tcb.yield_to.guard t s h3, PathObl.obj.Tcb.sc.guard t s h5,\n',
+             '    PathObl.obj.Tcb.yield_to.guard t s h3, vcpu.bound.guardT s t h4, PathObl.obj.Tcb.sc.guard t s h5,  -- a64\n'),
+            ('    (h3 : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING)) :\n'
+             '    localtimer.sched_quiet gS s (L.cpu s) = localtimer.sched_quiet st s (L.cpu s) := by\n'
+             '  unfold localtimer.sched_quiet\n'
+             '  rw [PathObl.sched.action.guard s h1, PathObl.sched.domain_time.guard s h2, PathObl.obj.node_get.guard s _ _ h3]\n',
+             '    (h3 : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING))\n'
+             '    (h4 : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI)) :  -- a64: `smp.none_pending`\n'
+             '    localtimer.sched_quiet gS s (L.cpu s) = localtimer.sched_quiet st s (L.cpu s) := by\n'
+             '  unfold localtimer.sched_quiet smp.none_pending  -- a64\n'
+             '  rw [PathObl.sched.action.guard s h1, PathObl.sched.domain_time.guard s h2, PathObl.obj.node_get.guard s _ _ h3,\n'
+             '    PathObl.obj.node_get.guard s _ _ h4]  -- a64\n'),
+            ('    (h1 : R (affA target)) (h2 : R (tdA target)) (h3 : R (thA target))\n',
+             '    (h1 : R (affA target)) (h2 : R (tdA target)) (h3 : R (thA target))\n'
+             '    (h4 : R (core.num.U64.wrapping_add target 3664#u64))  -- a64: the target\'s VCPU link\n'),
+            ('  rw [if_neg hi] at h ⊢\n  obtain ⟨d, ed, h⟩ := bind_eq_ok h\n',
+             '  rw [if_neg hi] at h ⊢\n'
+             '  rw [vcpu.bound.guardT s target h4]  -- a64: the bound-VCPU check\n'
+             '  obtain ⟨v, ev, h⟩ := bind_eq_ok h\n'
+             '  rw [ev]; simp only [bind_ok]\n'
+             '  by_cases hv : (v != 0#u64) = true\n'
+             '  · rw [if_pos hv] at h ⊢; exact h\n'
+             '  rw [if_neg hv] at h ⊢\n'
+             '  obtain ⟨d, ed, h⟩ := bind_eq_ok h\n'),
+            ('  TW st s (L.cpu s) (StKeys st T s target) w ∨ CallerW (L.curW s) w ∨ w = affA target ∨\n',
+             '  TW st s (L.cpu s) (StKeys st T s target) w ∨ CallerW (L.curW s) w ∨\n'
+             '    (w = affA target ∨ w = core.num.U64.wrapping_add target 3664#u64) ∨  -- a64: + the target\'s VCPU link\n'),
+            ('No named premises.\n-/',
+             'No named premises.\n\n'
+             'AArch64 copy: `may_run_here` and `set_timer_target_ok` also read a VCPU link (TCB offset 3664),\n'
+             '`sched_quiet` also `IPI_PENDING_HI`; their guard lemmas take those words, and `StRd` holds the\n'
+             'target\'s VCPU link.\n-/'),
+        ],
+    },
+    'FootTimerSetR': {},
+    'FootTimerSetRe': {},
+    # `Serial.ClsOwner` resolves through x86_64's namespace `Fl4Proofs.P2`; spelled out on AArch64
+    'MoveTimer': {'text': [('{ko : U64 → Serial.ClsOwner U64}', '{ko : U64 → Fl4Proofs.P2.Serial.ClsOwner U64}')]},
+    'FootTimerSetAcc': {
+        'subs': _ST_SUBS,
+        'text': _ST_PREFIX + [
+            ('    sched_quiet.guard s (nR _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])) hD2\n'
+             '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n',
+             '    sched_quiet.guard s (nR _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])) hD2\n'
+             '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+             '      ' + _IPI_HI_R + '  -- a64\n'),
+            ('      (gRd _ (field_aligned (hT _ htg) (by simp) (by simp)) (Or.inr (Or.inr (Or.inl rfl))))\n'
+             '      (keyR _ tgK _ (by simp) (by simp) (by simp)).1 (keyR _ tgK _ (by simp) (by simp) (by simp)).1 eb\n',
+             '      (gRd _ (field_aligned (hT _ htg) (by simp) (by simp)) (Or.inr (Or.inr (Or.inl (Or.inl rfl)))))  -- a64\n'
+             '      (keyR _ tgK _ (by simp) (by simp) (by simp)).1 (keyR _ tgK _ (by simp) (by simp) (by simp)).1\n'
+             '      (gRd _ (field_aligned (hT _ htg) (by simp) (by simp)) (Or.inr (Or.inr (Or.inl (Or.inr rfl))))) eb  -- a64\n'),
+        ],
+    },
+    'FootTimerSetOwn': {
+        'text': [
+            ('  rcases h with h | ⟨k, h1, h2, -, h4, rfl⟩ | rfl | rfl | rfl | h | ⟨hne, rfl | h⟩\n'
+             '  · exact Or.inl (held_core (tw_own hL hT ho h))\n',
+             '  rcases h with h | ⟨k, h1, h2, -, h4, rfl⟩ | (rfl | rfl) | rfl | rfl | h | ⟨hne, rfl | h⟩  -- a64\n'
+             '  · exact Or.inl (held_core (tw_own hL hT ho h))\n'),
+            ('  · exact gate htg (by simp) (by simp) (Or.inl (by simp))\n',
+             '  · exact gate htg (by simp) (by simp) (Or.inl (by simp))\n'
+             '  · exact gate htg (by simp) (by simp) (by simp [GateField])  -- a64: the target\'s VCPU link\n'),
+            ('  rcases h with h | ⟨k, h1, h2, -, h4, rfl⟩ | rfl | rfl | rfl | h | ⟨hne, rfl | h⟩\n'
+             '  · exact hL.nu_own (m := L.mem s) (by rw [tw_own hL hT ho h]; intro e; cases e)\n'
+             '  · exact hL.nu_tcb h0.curT h1 h2\n'
+             '  · exact hL.nu_tcb htg (by simp) (by simp)\n',
+             '  rcases h with h | ⟨k, h1, h2, -, h4, rfl⟩ | (rfl | rfl) | rfl | rfl | h | ⟨hne, rfl | h⟩  -- a64\n'
+             '  · exact hL.nu_own (m := L.mem s) (by rw [tw_own hL hT ho h]; intro e; cases e)\n'
+             '  · exact hL.nu_tcb h0.curT h1 h2\n'
+             '  · exact hL.nu_tcb htg (by simp) (by simp)\n'
+             '  · exact hL.nu_tcb htg (by simp) (by simp)  -- a64: the target\'s VCPU link\n'),
+        ],
+    },
+})
+
+_SQ_OLD = ('(nR _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])) rD2\n'
+           '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n')
+MODULES.update({
+    'FootTimerSetDec': {
+        'imports': {'Fl4Proofs.P2.FootTimerSetOwn': 'Fl4ProofsA64.P2.FootTimerDecPre'},
+        'subs': _ST_SUBS,
+        'text': _ST_PREFIX + [
+            (_SQ_OLD, _SQ_OLD[:-2] + '\n      ' + _IPI_HI_R + ']  -- a64\n'),
+            ('        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp)) eb\n',
+             '        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp))\n'
+             '        (gateR htg (by simp) (by simp) (by simp) (by simp [GateField])) eb  -- a64: the VCPU link\n'),
+        ],
+    },
+    'FootTimerSetFar': {
+        'text': [
+            ('    split at e\n    · simp at e\n    obtain ⟨d, ed, e⟩ := bind_eq_ok e\n',
+             '    split at e\n    · simp at e\n'
+             '    obtain ⟨v, -, e⟩ := bind_eq_ok e  -- a64: the bound-VCPU check\n'
+             '    split at e\n    · simp at e\n'
+             '    obtain ⟨d, ed, e⟩ := bind_eq_ok e\n'),
+            ('      (fA htg (by simp) (by simp)) eb\n',
+             '      (fA htg (by simp) (by simp)) (fA htg (by simp) (by simp)) eb  -- a64: the VCPU link\n'),
+        ],
+    },
+})
+
+# The obligation, `LocalPath` and `move` of the SetTimer path (AArch64: `FAULT_IP` at 528).
+MODULES.update({
+    'FootTimerSetObl': {'subs': [('392', '528')]},
+    'FootTimerSetLP': {},
+    'FootTimerSetMv': {},
+})
+
+# `ReadOnce` of the SetTimer tree. `OnceWalk` (x86_64 line hpzg's walking steps) reads AArch64's trees
+# (`ProgGenTmTop` holds `R.obj.Slot.cap`); `ProgGenStLP`'s `st_isProg` / `st_noZero` are `P2/SetTimerProg.lean`'s;
+# `IoOnce`'s `once_ite0` is `P2/OnceIte.lean` (with `OnceWithin`'s `bind_shape`); x86_64 reaches `set_timer_localPathM`
+# through `ProgGenWire`, AArch64 imports `FootTimerSetMv`. `StOnce`'s walk takes AArch64's bound-VCPU check of
+# `set_timer_target_ok` (the target's VCPU link, a gate field, is in `MaxR`); its SlJ top-level member
+# (`tm_pathsKG2`, over x86_64's slot-lookup glue `SlJStLocTop`, which AArch64 lacks) is left out.
+MODULES.update({
+    'OnceWalk': {'imports': {'Fl4Proofs.P2.ProgGenL2': 'Fl4ProofsA64.P2.ProgGenTmTop'}},
+    'ProgGenStLP': {
+        'imports': {'Fl4Proofs.P2.ProgGenLTop': 'Fl4ProofsA64.P2.SetTimerProg'},
+        'drop': ['st_isProg', 'st_noZero'],
+    },
+    'StOnce': {
+        'imports': {'Fl4Proofs.P2.ProgGenWire': 'Fl4ProofsA64.P2.FootTimerSetMv',
+                    'Fl4Proofs.P2.IoOnce': 'Fl4ProofsA64.P2.OnceIte'},
+        'drop': ['tm_pathsKG2', 'tm_pathsKG2_startAt'],
+        'text': [
+            ('open Fl4Proofs.P2.PathObl (StEntKK lpRestrict SlJAt tm_pathsK)\n', ''),
+            ('  have keyR : ∀ y ∈ W0.keys, ∀ k : U64, 3528 ≤ k.val → k.val < 3576 → k.val % 8 = 0 →\n',
+             '  have rVc : R\' (core.num.U64.wrapping_add target 3664#u64) := ⟨Or.inr (by  -- a64: the VCPU link\n'
+             '      have e := hL.own_tcb hT (L.mem s) hE.tg (k := 3664#u64) (by simp) (by simp)\n'
+             '      unfold fld at e\n'
+             '      unfold GateOnly; rw [e, tcbOwner, if_pos (show GateField (3664#u64).val by simp [GateField])]),\n'
+             '    field_aligned (hT _ hE.tg) (by simp) (by simp), nuT hE.tg (by simp) (by simp)⟩\n'
+             '  have keyR : ∀ y ∈ W0.keys, ∀ k : U64, 3528 ≤ k.val → k.val < 3576 → k.val % 8 = 0 →\n'),
+            ('  -- the deadline: the one racy read\n',
+             '  -- a64: the bound-VCPU check\n'
+             '  refine once_gstep hR0 hW0 (R.vcpu.bound_nz _) h (fun r h1 => ?_) (fun r h1 hk1 Wd5\' _ => ?_)\n'
+             '  · rw [R.vcpu.bound_eq] at h1 ⊢\n'
+             '    rw [vcpu.bound.guardT (gS := guard st R\' R\') s\' target rVc]\n'
+             '    exact h1\n'
+             '  replace h := hk1\n'
+             '  rw [R.vcpu.bound_eq] at h1\n'
+             '  obtain ⟨i2, -, rfl⟩ := bind_shape h1\n'
+             '  dsimp only at h ⊢\n'
+             '  refine once_ite h (fun _ _ => by simp only [SProg.sbind, Bool.false_eq_true, ↓reduceIte, Once]) (fun _ h => ?_)\n'
+             '  try simp only [SProg.sbind_assoc, SProg.sbind] at h ⊢\n'
+             '  -- the deadline: the one racy read\n'),
+            ('`SlJAtZ.stLay`). Premises otherwise `set_timer_localPathG`\'s minus `hro`.\n-/',
+             '`SlJAtZ.stLay`). Premises otherwise `set_timer_localPathG`\'s minus `hro`.\n\n'
+             'AArch64 copy: the walk also passes `set_timer_target_ok`\'s bound-VCPU check (the target\'s VCPU link,\n'
+             'a gate field, is in `MaxR`); `tm_pathsKG2` / `tm_pathsKG2_startAt` are left out (x86_64\'s slot-lookup\n'
+             'glue `SlJStLocTop` has no AArch64 counterpart yet).\n-/'),
+        ],
+    },
+})
+
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
                  r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
 

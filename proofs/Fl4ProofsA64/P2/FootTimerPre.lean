@@ -10,7 +10,7 @@ AArch64's numbers:
   (`P1/LocalVcpuKeep.lean`); AArch64's `FAULT_IP` is TCB offset 528 (x86_64 392). x86_64's `lt_prefix` is
   replaced in the generated text by `lvr_prefix` itself (a `-- a64:` rule);
 * `schedule_tcb_sch` (x86_64 `P1/FastRR.lean`; `schedule_tcb`'s body is the same);
-* `PathObl.msg.msg_info.guard`, `msg_register_ok`, `msg.syscall_arg.guard_lt`, `n_msg_regs`,
+* `PathObl.set_state_ok'` (x86_64 `P2/AccessIo.lean`), `PathObl.msg.msg_info.guard`, `msg_register_ok`, `msg.syscall_arg.guard_lt`, `n_msg_regs`,
   `msg_register_zero` / `msg_register_one` (AArch64: `X2` / `X3`; x86_64 `R10` / `R8`),
   `msg.reply_success_empty.guard` (x86_64 `P2/AccessCSpace.lean`, `P2/AccessIo.lean`).
 
@@ -26,6 +26,9 @@ open fl4_core_a64 Fl4ProofsA64.P1
 section
 variable {S : Type} {st : machine.Store S} {R W : U64 → Prop} {gS : machine.Store S} [GRd gS st R] [GWr gS st W]
   [L : LawfulStore st]
+
+theorem set_state_ok' (s : S) (t v : U64) : obj.Tcb.set_state st t s v = ok (L.wr s (stA t) v) := by
+  unfold obj.Tcb.set_state stA; simp only [lift, bind_ok, L.write_eq]
 
 theorem msg.msg_info.guard (s : S) (t : obj.Tcb) (h : R (regA t layout.reg.MSG_INFO)) :
     msg.msg_info gS s t = msg.msg_info st s t := by
