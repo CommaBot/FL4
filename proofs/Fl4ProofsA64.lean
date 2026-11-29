@@ -312,3 +312,6 @@ import Fl4ProofsA64.P1.MdbLiveM
 import Fl4ProofsA64.P1.MdbLiveP
 import Fl4ProofsA64.P1.MdbLiveQ
 import Fl4ProofsA64.P1.MdbLiveW
+import Fl4ProofsA64.P1.FastVmLocal
+import Fl4ProofsA64.P2.OwnMap
+import Fl4ProofsA64.P2.E2E
