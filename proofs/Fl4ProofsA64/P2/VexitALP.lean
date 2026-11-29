@@ -20,7 +20,8 @@ Premises of `vxa_localPathA`: `WcetConst` [P]; `hg0` [P] (the reported HVC guest
 `RegionOKV` / `UserOKV` / `VxLay` [J]; `P0.ArchTotal`; `VxPreR`'s fields.
 
 Gen 7: `vxa_withinR` … `vxa_localPathR` are `P2/VexitAObl.lean`'s `…G` assembly at `Pre = VxPreR`
-(`hP = VxPreR.toVxPre`), statements unchanged.
+(`hP = VxPreR.toVxPre`), statements unchanged. **`vxa_vfit_of`**: `VxPreR.vfit` from P1's `VcOK.fit` and the
+`VcLink` convention [J] (`P2/VcpuLayJ.lean`'s `vfit_of`).
 -/
 import Fl4ProofsA64.P2.VexitAHvcR
 import Fl4ProofsA64.P2.VexitAObl
@@ -192,6 +193,14 @@ def vxa_localPathA (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hw : WcetConst
       VmDS (st := st) (L.wr s b v) = VmDS (st := st) s) :
     E2E.LocalPath (ownV K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) :=
   vxa_localPathR (stop := stop) (w1 := w1) (w2 := w2) (w3 := w3) hmk hA hK hU hLay m0 (vxa_accR hA hw hK hg0) (vxa_moveR hA hw hK hU hg0 hmA) huf
+
+
+/-- **`VxPreR.vfit` from P1** (gen 7; `vfit_of`: P1's `VcOK.fit` through the layout convention `VcLink` [J], the run
+VCPU a layout VCPU by `VxPre.vcK`): the field is no longer an independent premise once `VcLink` / `VcOK` hold. -/
+theorem vxa_vfit_of {OS Vc Ub : Set U64} {s : S}
+    (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hl : VcLink K Cs Nt OS Vc Ub) (hF : W7.R.ST.VcOK T Scs Z OS Vc Ub) : vc ≠ 0#u64 → vc.val + 4096 ≤ 2 ^ 64 :=
+  Fl4ProofsA64.P2.PathObl.vfit_of hl hF P.vcK
 
 end
 
