@@ -338,6 +338,7 @@ import Fl4ProofsA64.P1.MdbSendL
 import Fl4ProofsA64.P1.MdbSendR
 import Fl4ProofsA64.P1.MdbSendD
 import Fl4ProofsA64.P1.MdbSendB
+import Fl4ProofsA64.P1.MdbSendC
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4451,3 +4452,13 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ep_blockL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DonP.toX
 #print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.donate.donX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EpM.ofFootDX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DbgIT.live
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.donate.snd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RcvM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rcv_ok
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.rcv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.rcvI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.donate.rcv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_tail.rcv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.recvL
