@@ -7,8 +7,10 @@ gives, beside `OwnMap.own` (unchanged):
 * **rule 7**: every word of a VCPU object `v` (4 KiB, `InW v 0x1000`) other than its binding word `TCB` (offset 0,
   `VcpuGate o := o = 0`, the gate's) to `lock v`; under `own` every VCPU word is the gate's (region `.none`);
 * **rule 8**: of a TCB `t` with a bound VCPU (`vcpuOf t ≠ 0`), the guest registers `REGS[0 .. reg::COUNT)`
-  (offsets `0x100 ..< 0x100 + 37 * 8`, `ELR_EL1` 512 and `FAULT_IP` 528 among them) to `lock (vcpuOf t)`, and its
-  `STATE` (3328) to the gate; under `own` they are the home core's (`AFFINITY`).
+  (offsets `0x100 ..< 0x100 + 37 * 8`, `ELR_EL1` 512 and `FAULT_IP` 528 among them) and (the Architect's ruling of
+  21:29Z) its lazy FP/SIMD image `tcb::FPU ..< FPU_USE + 8` (`0x440 ..< 0x688`, `FpOffA`) to `lock (vcpuOf t)`, and
+  its `STATE` (3328) to the gate; under `own` they are the home core's (`AFFINITY`). (P2-A64V's `OwnMapVcpu`
+  rule 8 is to be widened by the FP/SIMD image at integration.)
 
 So an `own`-level local path lifts to `ownV` (P2-A64 gen 11 §3, `liftV`) only if its accepted runs write none of
 these words and read none of rule 8's lock words as the core's. The paths' sets are the maximal `own` ones
@@ -66,8 +68,14 @@ open Classical
 
 /-! ## Rule 7 / 8's words, over a gate-only `vcpuOf` -/
 
-/-- Rule 8's lock offsets of a TCB: the registers `REGS[0 .. reg::COUNT)` (`0x100 ..< 0x228`). -/
-def RegOffA (o : Nat) : Prop := 256 ≤ o ∧ o < 552
+/-- The lazy FP/SIMD image of a TCB: `tcb::FPU = 0x440`, `FPU_SIZE = 576`, `FPU_USE = 0x680`, i.e. `0x440 ..< 0x688`
+(`crates/fl4-core/src/arch/aarch64/layout.rs:28-32`, `crates/fl4-arch-aarch64/src/fpu.rs:21-27, :255-268`). -/
+def FpOffA (o : Nat) : Prop := 1088 ≤ o ∧ o < 1672
+
+/-- Rule 8's lock offsets of a TCB: the registers `REGS[0 .. reg::COUNT)` (`0x100 ..< 0x228`) and (the Architect's
+ruling of 21:29Z) the FP/SIMD image `FpOffA` (`0x440 ..< 0x688`), read and written for a bound guest only by the
+entry glue / trusted EL2 code (`VmRunFrameA`), never by a local path. -/
+def RegOffA (o : Nat) : Prop := (256 ≤ o ∧ o < 552) ∨ FpOffA o
 
 /-- Rule 8's offsets of a TCB: the registers and `STATE` (3328) (`OwnMapV.GuestOff`). -/
 def GuestOffA (o : Nat) : Prop := RegOffA o ∨ o = 3328
@@ -196,7 +204,7 @@ theorem ngR_none {b : U64} (h : region K b = .none) : ¬ GRegA K vcpuOf b :=
 theorem tw_ncW (hVn : VcNone K Vc) (hL : StLay K st T Scs Z s) (hT : TcbPlaced T) {target w : U64}
     (h : TW st s (L.cpu s) (StKeys st T s target) w) : NcW K Vc vcpuOf w := by
   rcases h with ⟨z, hz, k, h1, h2, -, rfl⟩ | ⟨o, ho, -, rfl⟩
-  · exact hL.ncW_tcb hVn hT hz.1 (by omega) (by omega) (Or.inr (by unfold GuestOffA RegOffA; omega))
+  · exact hL.ncW_tcb hVn hT hz.1 (by omega) (by omega) (Or.inr (by unfold GuestOffA RegOffA FpOffA; omega))
   · exact hL.ncW_node hVn ho
 
 end lay
@@ -219,13 +227,13 @@ theorem st_rd_ngR (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs N
   rcases h with h | ⟨k, h1, h2, -, -, rfl⟩ | (rfl | rfl) | rfl | rfl | h | ⟨hne, rfl | h⟩
   · exact ngR_of_ncW (tw_ncW (Vc := Vc) hVn hL hT h)
   · exact hL.ngR_tcb hT h0.curT h1 h2 (Or.inl hc)
-  · exact hL.ngR_tcb hT htg (by simp) (by simp) (Or.inr (by unfold RegOffA; simp))
-  · exact hL.ngR_tcb hT htg (by simp) (by simp) (Or.inr (by unfold RegOffA; simp))
+  · exact hL.ngR_tcb hT htg (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))
+  · exact hL.ngR_tcb hT htg (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))
   · exact ngR_none hL.dom
   · exact ngR_none hL.dtm
   · exact ngR_of_ncW (hL.ncW_sc (Vc := Vc) hVn ho.csc h)
   · obtain ⟨r1, -, -, -, -⟩ := rel_facts hI hne
-    exact hL.ngR_tcb hT r1 (by simp) (by simp) (Or.inr (by unfold RegOffA; simp))
+    exact hL.ngR_tcb hT r1 (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))
   · obtain ⟨-, -, -, r4, -⟩ := rel_facts hI hne
     exact ngR_of_ncW (hL.ncW_sc (Vc := Vc) hVn r4 h)
 
@@ -318,8 +326,8 @@ theorem tmw_ngR {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay 
   have hT : TcbPlaced T := h0.tcbs
   obtain ⟨q1, -⟩ := tmin_facts (BXI.blk hI) h0.cur hne
   rcases hw with ⟨k, hk, rfl⟩ | ⟨-, ⟨k, hk, rfl⟩ | ⟨hb, rfl | rfl⟩⟩
-  · exact hL.ngR_tcb hT q1 (by omega) (by omega) (Or.inr (by unfold RegOffA; omega))
-  · exact hL.ngR_tcb hT q1 (by omega) (by omega) (Or.inr (by unfold RegOffA; omega))
+  · exact hL.ngR_tcb hT q1 (by omega) (by omega) (Or.inr (by unfold RegOffA FpOffA; omega))
+  · exact hL.ngR_tcb hT q1 (by omega) (by omega) (Or.inr (by unfold RegOffA FpOffA; omega))
   all_goals
     have hNt := hI.2.2.1.2.2.bnd _ q1 hb
   · exact ngR_of_ne fun t => by
@@ -341,7 +349,7 @@ theorem irq_rd_ngR (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs 
   · exact hL.ngR_tcb hT hcT h1 h2 (Or.inl hc)
   · exact ngR_of_ncW (hL.ncW_sc (Vc := Vc) hVn hcs h)
   · obtain ⟨r1, -, -, -, -⟩ := rel_facts hI hne
-    exact hL.ngR_tcb hT r1 (by simp) (by simp) (Or.inr (by unfold RegOffA; simp))
+    exact hL.ngR_tcb hT r1 (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))
   · obtain ⟨-, -, -, r4, -⟩ := rel_facts hI hne
     exact ngR_of_ncW (hL.ncW_sc (Vc := Vc) hVn r4 h)
   · exact tmw_ngR hI hL hY hne hw

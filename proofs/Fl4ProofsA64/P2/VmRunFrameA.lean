@@ -12,9 +12,9 @@ trusted EL2 code saves or restores it), every changed word is
 1. a **user word** (the guest's and its VMM's memory; Stage-2 mapped frames), or
 2. a **rule-7 word of `v`**: a word of the VCPU object `v ∈ Vc` other than its binding word `TCB` (offset 0),
    i.e. one of `ownV`'s `lock v` words, or
-3. a **rule-8 register of `v`'s guest**: a word of a TCB `t` with `vcpuOf t = v ≠ 0` at a register offset
-   (`RegOffA`: `REGS[0 .. reg::COUNT)`, `0x100 ..< 0x228`), i.e. one of `ownV`'s `lock (vcpuOf t)` words. Never the
-   guest's `STATE` (rule 8's gate word) nor any other TCB word.
+3. a **rule-8 lock word of `v`'s guest**: a word of a TCB `t` with `vcpuOf t = v ≠ 0` at a register offset or in
+   its FP/SIMD image (`RegOffA`: `REGS[0 .. reg::COUNT)`, `0x100 ..< 0x228`, and `FpOffA`, `0x440 ..< 0x688`), i.e. one
+   of `ownV`'s `lock (vcpuOf t)` words. Never the guest's `STATE` (rule 8's gate word) nor any other TCB word.
 
 Code it is read off (file:line, at this branch's head):
 
@@ -42,9 +42,14 @@ Code it is read off (file:line, at this branch's head):
   (guest EL1 sysregs, timer, VGICv3 at `vcpu_pa + 0x40`).
 * Clause 1: the guest's Stage-2 memory and the VMM's run frame are user words (`E2E.UserOK`, `K.user`).
 
-Not in the frame, to be stated separately if at all: the lazy FP/SIMD image (`crates/fl4-arch-aarch64/src/fpu.rs`,
-`tcb::FPU = 0x440` .. `FPU_USE`, `layout.rs:28-32`), written by the entry glue for native and guest threads alike
-(not a VCPU / rule-8 word; x86_64's frame has no FPU clause either).
+* Clause 3, the guest's FP/SIMD image (the Architect's ruling of 21:29Z): `tcb::FPU = 0x440`, `FPU_SIZE = 576`,
+  `FPU_USE = 0x680`, so `[0x440, 0x688)` (`crates/fl4-core/src/arch/aarch64/layout.rs:28-32`), saved and restored
+  lazily by the entry glue (`crates/fl4-arch-aarch64/src/fpu.rs:21-27`, `:255-268`). For a guest bound to `v` the
+  image is in rule 8's lock words (`RegOffA` includes `FpOffA`), so it is in `AvoidW`'s read and write cut.
+  A **native** thread's (`vcpuOf t = 0`) `[0x440, 0x688)` stays core-owned (its home core's, `own`'s TCB rule); the
+  lazy FPU switch writes it only on that core, outside any local path; no local path's code accesses an FPU
+  offset (its word sets may name a native caller's whole home range, which is core-owned under both `own` and
+  `ownV`), so a native image needs no frame clause. x86_64's frame has no FPU clause.
 
 Why no other core holds `lock v` meanwhile (as x86_64's): a local path locks `v` only for the VCPU bound to or run
 by its own current thread (fl4-sync `vm_locks` / `vcpu_locks`, `crates/fl4-sync/src/lib.rs:904-987`), and a thread
@@ -63,7 +68,7 @@ open fl4_core_a64 Fl4ProofsA64.P1
 open Fl4ProofsA64.P2.OwnMap (KLayout region InW)
 
 /-- **`VmRunFrameA`** [P] (module docstring, with the code citations there): from `m` to `m'` only user words,
-`v`'s non-binding VCPU words and the registers of `v`'s bound guest change. -/
+`v`'s non-binding VCPU words and the registers and FP/SIMD image (`RegOffA`) of `v`'s bound guest change. -/
 def VmRunFrameA (K : KLayout) (Vc : Set U64) (vcpuOf : U64 → U64) (v : U64) (m m' : U64 → U64) : Prop :=
   ∀ b, m' b ≠ m b → b ∈ K.user ∨ (v ∈ Vc ∧ InW v 4096 b ∧ b.val - v.val ≠ 0) ∨
     (∃ t, region K b = .tcb t ∧ v ≠ 0#u64 ∧ vcpuOf t = v ∧ RegOffA (b.val - t.val))
