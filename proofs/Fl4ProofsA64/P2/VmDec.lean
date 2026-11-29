@@ -164,11 +164,15 @@ theorem HeadRd.of_all {R' : U64 → Prop} {X : S} (D : VmRd (st := st) R' T X)
     (hfor : ∀ d ∈ T, R' (replyA d) ∧ R' (inqA d)) : HeadRd (st := st) R' X :=
   fun sl ptr badge x y g gr hsl hcap hst => hfor _ ((D.ep sl ptr badge x y g gr hsl hcap).2.2 hst)
 
-/-- **A declined fast path runs the same on `gS`** (`R` holding `VmRd`'s words and the queue head's
-`REPLY_OBJ` / `IN_QUEUES`, `HeadRd`). -/
-theorem vm_fault_dec_gs' {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
+/-- **A fast path runs the same on `gS`** (`R` holding `VmRd`'s words and the queue head's `REPLY_OBJ` /
+`IN_QUEUES`, `HeadRd`) when its tail `faultTailG`, reached with the checks `FaultChecks` passed, does
+(`htail`; a declined run never reaches it). -/
+theorem vm_fault_gs_of {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
     (D : VmRd (st := st) R T X) (hH : HeadRd (st := st) R X)
-    (h : fastpath_vm.vm_fault st ar X a (L.curW X) f = ok r) (hn : r.1 ≠ true) :
+    (htail : ∀ ptr badge d rr, FaultChecks st X (L.curW X) ptr badge d rr →
+      faultTailG st ar X a (L.curW X) f fl4_abi.consts.fault.VMFault ptr badge d rr = ok r →
+      faultTailG gS ar X a (L.curW X) f fl4_abi.consts.fault.VMFault ptr badge d rr = ok r)
+    (h : fastpath_vm.vm_fault st ar X a (L.curW X) f = ok r) :
     fastpath_vm.vm_fault gS ar X a (L.curW X) f = ok r := by
   have nd := D.nd
   change fastFaultG st ar X a (L.curW X) f fl4_abi.consts.fault.VMFault = ok r at h
@@ -176,16 +180,19 @@ theorem vm_fault_dec_gs' {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
   unfold fastFaultG at h ⊢
   revert h
   rw [sched.action.guard (gS := gS) X (nd _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION]))]
-  refine tr_bind_same (fun _ _ => ?_)
-  refine tr_ite (fun _ h' => h') (fun _ => ?_)
+  refine tr_bind_same (fun i0 ei0 => ?_)
+  refine tr_ite (fun _ h' => h') (fun hi0 => ?_)
+  have hact : sched.action st X = ok sched.ACTION_RESUME_CURRENT := by
+    rw [ei0, Classical.not_not.mp (fun h => hi0 (bne_iff_ne.mpr h))]
   refine tr_bind_same (fun sl hsl => ?_)
   rw [obj.Slot.cap.guard (gS := gS) sl X (D.fh sl hsl).1 (D.fh sl hsl).2]
   refine tr_bind_same (fun c hc => ?_)
   cases c
   case Endpoint ptr badge x y g gr =>
     obtain ⟨hs, hh, hd⟩ := D.ep sl ptr badge x y g gr hsl hc
-    refine tr_ite (fun _ => ?_) (fun _ => tr_ite (fun _ => ?_) (fun _ h' => h'))
+    refine tr_ite (fun hg1 => ?_) (fun hg1 => tr_ite (fun hg2 => ?_) (fun _ h' => h'))
     all_goals
+      have hgg : g = true ∨ gr = true := by first | exact Or.inl hg1 | exact Or.inr hg2
       rw [obj.Ep.state.guard (gS := gS) ptr X hs]
       refine tr_bind_same (fun i1 ei1 => ?_)
       refine tr_ite (fun _ h' => h') (fun hne => ?_)
@@ -198,8 +205,8 @@ theorem vm_fault_dec_gs' {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
       have hdT : d ∈ T := by rw [e2]; exact hd hst
       have hfd : R (replyA d) ∧ R (inqA d) := by rw [e2]; exact hH sl ptr badge x y g gr hsl hc hst
       rw [obj.Tcb.reply_obj.guard (gS := gS) d X hfd.1]
-      refine tr_bind_same (fun i3 _ => ?_)
-      refine tr_ite (fun _ h' => h') (fun _ => ?_)
+      refine tr_bind_same (fun i3 ei3 => ?_)
+      refine tr_ite (fun _ h' => h') (fun hi3 => ?_)
       rw [fastpath.schedulable_here.guard (gS := gS) X d
         (nd _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]))
         (nd _ (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN]))
@@ -209,20 +216,31 @@ theorem vm_fault_dec_gs' {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
         (D.gate d hdT 3520#u64 (by simp) (by simp) (by simp) (by simp [GateField]))
         (D.gate d hdT 3432#u64 (by simp) (by simp) (by simp) (by simp [GateField]))
         (D.gate d hdT 3464#u64 (by simp) (by simp) (by simp) (by simp [GateField])) hfd.2]
-      refine tr_bind_same (fun b _ => ?_)
-      refine tr_ite (fun _ => ?_) (fun _ h' => h')
+      refine tr_bind_same (fun b eb => ?_)
+      refine tr_ite (fun hb => ?_) (fun _ h' => h')
       rw [vcpu.bound.guard (gS := gS) X d (D.gate d hdT 3664#u64 (by simp) (by simp) (by simp) (by simp [GateField]))]
-      refine tr_bind_same (fun _ _ => ?_)
-      refine tr_ite (fun _ h' => h') (fun _ => ?_)
+      refine tr_bind_same (fun iv eiv => ?_)
+      refine tr_ite (fun _ h' => h') (fun hiv => ?_)
       rw [sched.cur_domain.guard (gS := gS) X (D.ks _ (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])),
         obj.Tcb.prio.guard (gS := gS) d X (D.gate d hdT 3448#u64 (by simp) (by simp) (by simp) (by simp [GateField]))]
-      refine tr_bind_same (fun _ _ => ?_)
-      refine tr_bind_same (fun _ _ => ?_)
+      refine tr_bind_same (fun dm edm => ?_)
+      refine tr_bind_same (fun pr epr => ?_)
       rw [sched.is_highest_prio.guard (gS := gS) X _ _ ⟨nd l1Off (by simp [l1Off]) (by simp [l1Off]),
         fun inv hinv => nd _ (by simp only [w64_val]; omega) (by simp only [w64_val]; omega)⟩]
-      refine tr_bind_same (fun _ _ => ?_)
-      exact tr_ite (fun _ hk => absurd (faultTailG_fst hk) hn) (fun _ h' => h')
+      refine tr_bind_same (fun b1 eb1 => ?_)
+      refine tr_ite (fun hb1 hk => htail ptr badge d i3 ?_ hk) (fun _ h' => h')
+      refine ⟨hact, ⟨sl, x, y, g, gr, hsl, hc, hgg⟩, ?_, ed, ei3, hi3, by rw [eb, hb], ?_, ⟨dm, pr, edm, epr, by rw [eb1, hb1]⟩⟩
+      · rw [ei1, e1]
+      · rw [eiv, Classical.not_not.mp (fun h => hiv (bne_iff_ne.mpr h))]
   all_goals exact fun h' => h'
+
+/-- **A declined fast path runs the same on `gS`** (`vm_fault_gs_of`: a declined run never reaches its
+tail). -/
+theorem vm_fault_dec_gs' {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
+    (D : VmRd (st := st) R T X) (hH : HeadRd (st := st) R X)
+    (h : fastpath_vm.vm_fault st ar X a (L.curW X) f = ok r) (hn : r.1 ≠ true) :
+    fastpath_vm.vm_fault gS ar X a (L.curW X) f = ok r :=
+  vm_fault_gs_of D hH (fun _ _ _ _ _ hk => absurd (faultTailG_fst hk) hn) h
 
 /-- `vm_fault_dec_gs'` with every handler's `REPLY_OBJ` / `IN_QUEUES` in `R`. -/
 theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
@@ -231,14 +249,18 @@ theorem vm_fault_dec_gs {X : S} {a : A} {f : error.Fault} {r : Bool × S × A}
     fastpath_vm.vm_fault gS ar X a (L.curW X) f = ok r :=
   vm_fault_dec_gs' D (HeadRd.of_all D hfor) h hn
 
-/-- **A declined VM-fault local path runs the same on `gS`**: the timestamp words, then `VmRd` and `HeadRd`
-after `update_timestamp`. -/
-theorem vm_local_dec_gs' {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
+/-- **The VM-fault local path runs the same on `gS`**: the timestamp words, then `VmRd` and `HeadRd`
+after `update_timestamp`, when the fast path's tail does (`hfin`, as `vm_fault_gs_of`'s `htail`). -/
+theorem vm_local_gs_of {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
     (hct : R (ctA (L := L) X)) (hwct : W (ctA (L := L) X)) (hcn : R (cnA (L := L) X))
     (hwcn : W (cnA (L := L) X))
     (hmid : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → VmRd (st := st) R T X1)
     (hH : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → HeadRd (st := st) R X1)
-    (h : syscall.handle_vm_fault_local st ar X a addr code = ok r) (hn : r.1 ≠ true) :
+    (hfin : ∀ X1 a1 f, sched.update_timestamp st ar X a = ok (X1, a1) → ∀ ptr badge d rr,
+      FaultChecks st X1 (L.curW X1) ptr badge d rr →
+      faultTailG st ar X1 a1 (L.curW X1) f fl4_abi.consts.fault.VMFault ptr badge d rr = ok r →
+      faultTailG gS ar X1 a1 (L.curW X1) f fl4_abi.consts.fault.VMFault ptr badge d rr = ok r)
+    (h : syscall.handle_vm_fault_local st ar X a addr code = ok r) :
     syscall.handle_vm_fault_local gS ar X a addr code = ok r := by
   unfold syscall.handle_vm_fault_local at h ⊢
   revert h
@@ -264,8 +286,18 @@ theorem vm_local_dec_gs' {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
   subst e2
   refine tr_bind_same (fun _ _ => ?_)
   refine tr_bind_same (fun _ _ => ?_)
-  refine tr_bind_same (fun _ _ => ?_)
-  exact fun h' => vm_fault_dec_gs' D hH1 h' hn
+  refine tr_bind_same (fun f _ => ?_)
+  exact fun h' => vm_fault_gs_of D hH1 (hfin X1 a1 f eu) h'
+
+/-- **A declined VM-fault local path runs the same on `gS`** (`vm_local_gs_of`). -/
+theorem vm_local_dec_gs' {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
+    (hct : R (ctA (L := L) X)) (hwct : W (ctA (L := L) X)) (hcn : R (cnA (L := L) X))
+    (hwcn : W (cnA (L := L) X))
+    (hmid : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → VmRd (st := st) R T X1)
+    (hH : ∀ X1 a1, sched.update_timestamp st ar X a = ok (X1, a1) → HeadRd (st := st) R X1)
+    (h : syscall.handle_vm_fault_local st ar X a addr code = ok r) (hn : r.1 ≠ true) :
+    syscall.handle_vm_fault_local gS ar X a addr code = ok r :=
+  vm_local_gs_of hct hwct hcn hwcn hmid hH (fun _ _ _ _ _ _ _ _ _ hk => absurd (faultTailG_fst hk) hn) h
 
 /-- `vm_local_dec_gs'` with every handler's `REPLY_OBJ` / `IN_QUEUES` in `R`. -/
 theorem vm_local_dec_gs {X : S} {a : A} {addr code : U64} {r : Bool × S × A}
