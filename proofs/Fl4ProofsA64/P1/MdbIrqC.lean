@@ -424,13 +424,17 @@ theorem syscall.decode_invocation.irqCtl_sysL (hA : P0.ArchTotal ar) (hM : MaxSp
 /-! ## ClearIRQHandler -/
 
 set_option maxHeartbeats 2000000 in
-/-- **`delete_one` of an IRQ-node slot keeps `SysL ∧ SymL`** (from `DelR`): `Null` exits at once; a notification
+/-- (gen 117) **`delete_one` of an IRQ-node slot keeps `SysL ∧ SymL`, `JV`, `VcCap`, empties the slot and keeps every
+`OS` slot off the IRQ node** (gen 114's `irqL` proof, `irqL` its corollary) (from `DelR`): `Null` exits at once; a notification
 (`IrqN`) is finalised (QueueZombieQ's `finXQG`, the loop field MdbLiveW's `DelS.fieldI` at `fin`, QueueZombieV's
 `finL`: removable, `(Null, Null)`) and the slot emptied (QueueZombieS's `empty_slot.zs`, the field at `emp`); `SysL` out
 of the field as in MdbLiveW's `cdt.delete.zqIGTsysL`. -/
-theorem cdt.delete_one.irqL {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+theorem cdt.delete_one.irqLK {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (a : A) {i : U64} (hi : i.val < 5376) :
-    cdt.delete_one st ar s a (irqSlotA (L.ksb s0) i) ⦃ r => SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1 ⦄ := by
+    cdt.delete_one st ar s a (irqSlotA (L.ksb s0) i) ⦃ r => (SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1) ∧
+      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.1 ∧ VcCap st Vc OS r.1 ∧
+      capA st r.1 (irqSlotA (L.ksb s0) i) = .Null ∧
+      ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → capA st r.1 y = capA st s y ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have E := I.del
   have B := R.sys
@@ -441,10 +445,15 @@ theorem cdt.delete_one.irqL {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0
   unfold cdt.delete_one
   obtain ⟨c, hc⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st (irqSlotA (L.ksb s0) i) s hS)
   rw [hc, bind_ok]
-  refine WP.spec_bind (P0.capability.Cap.is_null.p0 c) fun bn _ => ?_
-  split
-  · exact (WP.spec_ok _).2 ⟨R.sys, R.sym⟩
   have hnt : IrqNt c := R.irq i hi c hc
+  refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 c)) fun bn hbn => ?_
+  split
+  · rename_i hbt
+    have hc0 : c = .Null := by
+      rcases hnt with ⟨n, b0, b1, b2, rfl⟩ | e
+      · simp_all [capability.Cap.is_null]
+      · exact e
+    exact (WP.spec_ok _).2 ⟨⟨R.sys, R.sym⟩, R.jv, R.vc, by rw [capA_okZ hc, hc0], fun _ _ _ => rfl⟩
   have hnI : ∀ j, c ≠ .IrqHandler j := by
     rcases hnt with ⟨n, b0, b1, b2, rfl⟩ | rfl <;> intro j e <;> cases e
   refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s _ c hS)) fun fin hfe => ?_
@@ -454,18 +463,34 @@ theorem cdt.delete_one.irqL {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0
     ⟨⟨⟨⟨⟨⟨⟨⟨B.sys.start, ⟨R.sym, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt rfl rfl).idSc B.sc⟩,
       CtOff.ks h.ksb.symm B.ct⟩, FrOff.ks h.ksb.symm B.fo⟩, B.ep⟩, B.ipc⟩ hx hc ⟨zq_irqNt hnt, R.ty, R.irq⟩ hfe.1))
     (finL E.arch E.os E.sca E.vc h hx hc (zl_irqNt hnt) a fin)) ?_
-  rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨⟨-, h2, -, -, j2, sc2, -⟩, m2, -, e2⟩, e0, -⟩
+  rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨⟨-, h2, k2, -, j2, sc2, -⟩, m2, -, e2⟩, e0, -⟩
   simp only [Prod.mk.injEq] at e0
   obtain ⟨rfl, rfl⟩ := e0
-  simp only at h2 j2 sc2 m2 e2 ⊢
+  simp only at h2 k2 j2 sc2 m2 e2 ⊢
   refine WP.spec_mono (WP.spec_and (cdt.empty_slot.zs E.arch E.os E.vc h2 hx (Or.inl rfl) E.irqSt)
     (hM.emp s2 a2 _ _ h2 m2 hx (Or.inl rfl) (e2 rfl))) ?_
-  rintro ⟨s3, a3⟩ ⟨⟨j3, -, -, i3, k3⟩, ⟨⟨⟨⟨⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, ct⟩, fo⟩, ep⟩, ia⟩⟩
+  rintro ⟨s3, a3⟩ ⟨⟨j3, ck3, n3, i3, k3⟩, ⟨⟨⟨⟨⟨⟨⟨⟨m, v⟩, ln⟩, bi⟩, ci⟩, ct⟩, fo⟩, ep⟩, ia⟩⟩
   have i3' : L.idleW s3 = L.idleW s := i3.trans j2
   have hiT : L.idleW s ∈ H.tcbs := by rw [← j2]; exact h2.idleT
   have is3 : L.mem s3 (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) := (k3 _ hiT).trans sc2
-  exact ⟨⟨B.sys.fin E.heap h j3 E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idP.idle i3' is3, ci.scP,
-    CtOff.ks j3.ksb ct, FrOff.ks j3.ksb fo, ep, ia⟩, v.sym⟩
+  have hc3 : ∀ y ∈ OS, y ≠ irqSlotA (L.ksb s0) i → capA st s3 y = capA st s2 y := fun y hy hne =>
+    capA_okZ ((ck3.cap hy hne).trans (capA_eq s2 y))
+  refine ⟨⟨⟨B.sys.fin E.heap h j3 E.ub m, ln, v.vr, v.ly, bi.cn, bi.bh, ci.idP.idle i3' is3, ci.scP,
+    CtOff.ks j3.ksb ct, FrOff.ks j3.ksb fo, ep, ia⟩, v.sym⟩, j3,
+    (R.vc.oka (VcCapP.null Vc) (VcCapP.zombie Vc) k2).emptied (VcCapP.null Vc) hc3 (capA_okZ n3), capA_okZ n3,
+    fun y hy hI => ?_⟩
+  have hne : y ≠ irqSlotA (L.ksb s0) i := fun e => hI ⟨i, hi, e⟩
+  rw [hc3 y hy hne]
+  rcases k2 y hy with e | ⟨hI', -⟩
+  · exact capA_okZ (e.trans (capA_eq s y))
+  · exact absurd hI' hI
+
+set_option maxHeartbeats 2000000 in
+/-- **`delete_one` of an IRQ-node slot keeps `SysL ∧ SymL`** (from `DelR`; gen 117: `irqLK`'s corollary). -/
+theorem cdt.delete_one.irqL {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (a : A) {i : U64} (hi : i.val < 5376) :
+    cdt.delete_one st ar s a (irqSlotA (L.ksb s0) i) ⦃ r => SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1 ⦄ :=
+  WP.spec_mono (cdt.delete_one.irqLK I R a hi) fun _ h => h.1
 
 set_option maxHeartbeats 2000000 in
 /-- **IRQ handler `ClearIRQHandler` keeps `SysL ∧ SymL`** (`DelIn`; the handler's IRQ below 5376, `hi`): the caller's

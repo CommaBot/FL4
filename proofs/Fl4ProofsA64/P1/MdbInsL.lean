@@ -245,15 +245,16 @@ theorem cdt.insert_with_cap.eptF (hO : OSOK T Ω Sg OS) {s : S} {nc sc : capabil
   · rw [ek z hz a2 a1]; exact hq z hz hzE
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 114) **`cdt.insert_with_cap.sysLVB` into a `SLOT_EPT` slot too** when the new cap is an `EptCap`
-(`cdt.insert_with_cap.eptF`; gen 113's proof of `sysLVB`, moved here). -/
-theorem cdt.insert_with_cap.sysLVE (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+/-- (gen 117) **`cdt.insert_with_cap.sysLVE` with the destination's cover owed only off the IRQ node** (`CoverR`
+off the IRQ node, ruling of 2026-11-29 17:09Z: SetIRQHandler inserts into an IRQ-node slot; gen 114's `sysLVE` proof,
+moved here, `sysLVE` its corollary). -/
+theorem cdt.insert_with_cap.sysLVN (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
     (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
     {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
     (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
-    (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc)
-    (hyE : y ∉ EptS H.tcbs ∨ EptCap nc) :
+    (hcd : ¬ IslN (L.ksb s) y → ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null)
+    (C : InsC nc sc) (hyE : y ∉ EptS H.tcbs ∨ EptCap nc) :
     cdt.insert_with_cap st s nc sc x y ⦃ s' =>
       SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ := by
   obtain ⟨Q, Rq, q⟩ := hb.1
@@ -269,19 +270,19 @@ theorem cdt.insert_with_cap.sysLVE (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
   have hsm : x ∈ G.flatten := (hM.members x).2 ⟨hx, by rw [hsc]; exact hsc0⟩
   obtain ⟨G', par, hT⟩ := hm.tu
   obtain ⟨⟨-, hR, hV, hZ, hCA⟩, hz, hks⟩ := B.sys.stz
-  obtain ⟨z0, hz0, hcz⟩ := hcd
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
     (cdt.insert_with_cap.mdbO hO hM hRO hK hN hC hsm hy hy0 hyc hsc hw hnc C.al)
     (cdt.insert_with_cap.tr hO hT hR hx (by rw [hsc]; exact hsc0) hy hy0 hyc hsc hw hnc C.ua
       fun h => absurd (h.symm.trans C.ut) (by decide)))
     (WP.spec_and (IS (cdt.insert_with_cap.vzS hH hO) ⟨hV, hZ⟩)
-      (WP.spec_and (cdt.insert_with_cap.cov hO hCA ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0
-        fun _ => ⟨z0, hz0, hcz.1⟩)
+      (WP.spec_and (cdt.insert_with_cap.covR (R := CovBy) CovBy.null (fun _ _ h => h.ut) hO hCA
+        ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0
+        fun hI _ => (hcd hI).elim fun z0 h0 => ⟨z0, h0.1, h0.2.1⟩)
       (WP.spec_and (IS (cdt.insert_with_cap.zfS hO) hz)
         (IS (cdt.insert_with_cap.ubmS hO s) ⟨UBm.refl s, rfl⟩)))))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.frS hO) B.sys.fr)
       (WP.spec_and (cdt.insert_with_cap.covR (R := CovZ) CovZ.null (fun _ _ h => h.ut) hO B.sys.cz
-        ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0 fun _ _ => ⟨z0, hz0, hcz⟩)
+        ⟨G, hM, hRO, hK, hN, hC⟩ hx hy hxy hyc hsc hsc0 hw hy0 fun hI _ => hcd hI)
         (IS (cdt.insert_with_cap.ciS (P := UtCP H) hO fun e h => UtCP.fe e h) B.sys.ur)))
     (WP.spec_and (WP.spec_and (IS (cdt.insert_with_cap.cnS hO s) ⟨NamesKept.refl s, WritesIn.refl s _⟩)
       (hyB.elim (fun hyB => cdt.insert_with_cap.bufS hO s nc sc x y hyB ⟨G, hM, hRO, hK, hN, hC⟩
@@ -304,6 +305,19 @@ theorem cdt.insert_with_cap.sysLVE (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.f
     B.ln.ag g n10.1, vr', ly', b11.cn, b11.bh, i12.idleMv g.idle (g.idleSc q.idleT), sc13,
     CtOff.ks w17.1.1 ct14, FrOff.ks w17.1.1 fo15, e18, B.ipc.keep (IbK.of_w q.tcbs w17.1 fun y hy => ib_not_cw q hy)⟩,
     y', vc16⟩
+
+/-- (gen 114) **`cdt.insert_with_cap.sysLVB` into a `SLOT_EPT` slot too** when the new cap is an `EptCap`
+(`cdt.insert_with_cap.eptF`; gen 113's proof of `sysLVB`, moved here; gen 117: `sysLVN`'s corollary). -/
+theorem cdt.insert_with_cap.sysLVE (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
+    (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (V : VcCap st Vc OS s)
+    {x y : U64} {nc sc : capability.Cap} (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y)
+    (hsc : capA st s x = sc) (hy0 : capA st s y = .Null) (hyB : y ∉ BufS H.tcbs ∨ (BufCap nc ∧ CnOP H nc))
+    (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) (hw : CapRt.EncWf nc) (hnc : nc ≠ .Null) (C : InsC nc sc)
+    (hyE : y ∉ EptS H.tcbs ∨ EptCap nc) :
+    cdt.insert_with_cap st s nc sc x y ⦃ s' =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s' ⦄ :=
+  cdt.insert_with_cap.sysLVN hH hO hb B Y V hx hy hxy hyc hsc hy0 hyB (fun _ => hcd) hw hnc C hyE
 
 /-- (gen 113) **`cdt.insert_with_cap.sysLV` into an IPC-buffer slot too** when the new cap is a non-device frame
 (`BufCap ∧ CnOP`; MdbBufH's `bufS` or `cdt.insert_with_cap.bufF`; gen 110's proof of `sysLV`, moved here). -/

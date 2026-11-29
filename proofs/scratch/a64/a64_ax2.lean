@@ -331,6 +331,7 @@ import Fl4ProofsA64.P1.MdbIpcBuf
 import Fl4ProofsA64.P1.MdbIrqC
 import Fl4ProofsA64.P1.MdbEptRL
 import Fl4ProofsA64.P1.MdbSigL
+import Fl4ProofsA64.P1.MdbIrqH
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4310,3 +4311,33 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ntfn_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD6
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD6
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.empty_slot.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_islN_off
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ks_fit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_islN_region
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_islN_of_irqN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.lookup_extra_caps.gen
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.irqLK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLVN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cspace.lookup_slot.cov
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.lookup_extra_caps.cov
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotCov.offs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.islN_offs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.setL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqSet_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD7
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD7
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CoverR.stepG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CoverA.cov
+#print axioms Fl4ProofsA64.P1.W7.R.ST.reset_startS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.reset_null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.swap.covR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.move_cap.covR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.covR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.covR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CoverZ.oka
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ZrC.of_tr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finCZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMZ.covZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RstF.bn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.reset_untyped.stZFC
