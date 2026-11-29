@@ -84,15 +84,19 @@ theorem obj.Slot.set_cap.ciZ (hO : OSOK T Ω Sg OS) {s : S} {x p t n : U64} (hx 
   · rw [e, capA_wr2_self hO hx (decode_zw p t n hp)]; exact Or.inr (Or.inl ⟨_, _, _, rfl⟩)
   · exact Or.inr (Or.inr ⟨y, hy, capA_wr2_other hO hx hy e⟩)
 
-/-- **`cap_swap_for_delete` keeps `CapInv`** (the two caps exchanged). -/
-theorem cdt.cap_swap_for_delete.ci (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x1 x2 : U64}
-    (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS) (hs1 : obj.sext48 x1 = ok x1) (hs2 : obj.sext48 x2 = ok x2)
-    (h : CapInv st P OS s) :
-    cdt.cap_swap_for_delete st s x1 x2 ⦃ s' => CapInv st P OS s' ⦄ := by
+/-- (gen 99) **`cap_swap_for_delete`'s exact cap map**: the two caps exchanged, every other `OS` slot's cap kept
+(`cdt.swap.lrWF`'s caps; `ci` and MdbBufH's `BufInv` step read it). -/
+theorem cdt.cap_swap_for_delete.capx (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x1 x2 : U64}
+    (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS) (hs1 : obj.sext48 x1 = ok x1) (hs2 : obj.sext48 x2 = ok x2) :
+    cdt.cap_swap_for_delete st s x1 x2 ⦃ s' => capA st s' x1 = capA st s x2 ∧ capA st s' x2 = capA st s x1 ∧
+      ∀ y ∈ OS, y ≠ x1 → y ≠ x2 → capA st s' y = capA st s y ⦄ := by
   unfold cdt.cap_swap_for_delete
   simp only [obj.Slot.Insts.CoreCmpPartialEqSlot.eq, bind_ok]
   split
-  · exact (WP.spec_ok _).2 h
+  · rename_i heq
+    have e : x1 = x2 := by simpa using heq
+    subst e
+    exact (WP.spec_ok _).2 ⟨rfl, rfl, fun _ _ _ _ => rfl⟩
   · rename_i hne'
     have hne : x1 ≠ x2 := by simpa using hne'
     rw [capA_eq, bind_ok, capA_eq, bind_ok]
@@ -101,7 +105,14 @@ theorem cdt.cap_swap_for_delete.ci (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st 
     refine WP.spec_mono (cdt.swap.lrWF hO (LR.self s) hx1 hx2 hne hs1 hs2 (CapRt.decodeF_encWf _ _)
       (CapRt.decodeF_encWf _ _) p1 n1 p2 n2) ?_
     rintro s' ⟨-, -, e1, e2, ek⟩
-    intro y hy
+    exact ⟨e1, e2, ek⟩
+
+/-- **`cap_swap_for_delete` keeps `CapInv`** (the two caps exchanged; (gen 99) from `capx`). -/
+theorem cdt.cap_swap_for_delete.ci (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x1 x2 : U64}
+    (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS) (hs1 : obj.sext48 x1 = ok x1) (hs2 : obj.sext48 x2 = ok x2)
+    (h : CapInv st P OS s) :
+    cdt.cap_swap_for_delete st s x1 x2 ⦃ s' => CapInv st P OS s' ⦄ :=
+  WP.spec_mono (cdt.cap_swap_for_delete.capx hO hS hx1 hx2 hs1 hs2) fun s' ⟨e1, e2, ek⟩ y hy => by
     by_cases a1 : y = x1
     · rw [a1, e1]; exact h x2 hx2
     · by_cases a2 : y = x2

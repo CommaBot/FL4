@@ -223,17 +223,45 @@ def SwStep (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (P : S →
     UB c1 (capA st a x1) → UB c2 (capA st a x2) → AlikeA c1 (capA st a x1) → AlikeA c2 (capA st a x2) →
     FE c1 (capA st a x1) → FE c2 (capA st a x2) → cdt.swap st a c1 x1 c2 x2 ⦃ s' => P s' ⦄
 
+/-- (gen 99) **`MvStep` at the slots of `W`** (the destination also `W`; `MvStep.w`). -/
+def MvStepW (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (W : U64 → Prop) (P : S → Prop) : Prop :=
+  ∀ (a : S) (nc : capability.Cap) (x y : U64), W y → MdbS st OS a → P a → x ∈ OS → y ∈ OS → x ≠ y →
+    obj.sext48 y = ok y → CapRt.EncWf nc → UB nc (capA st a x) → AlikeA nc (capA st a x) →
+    FE nc (capA st a x) → capA st a y = .Null → cdt.move_cap st a nc x y ⦃ s' => P s' ⦄
+
+/-- (gen 99) **`InsStep` at the slots of `W`.** -/
+def InsStepW (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (W : U64 → Prop) (P : S → Prop) : Prop :=
+  ∀ (a : S) (nc sc : capability.Cap) (x y : U64), W y → MdbS st OS a → P a → x ∈ OS → y ∈ OS → x ≠ y →
+    obj.sext48 y = ok y → capA st a x = sc → sc ≠ .Null → CapRt.EncWf nc → UB nc sc → AlikeA nc sc → NZA nc →
+    (∀ p b i e, sc = .Untyped p b i e → i.val ≤ 2 ^ b.val) → FE nc sc → capA st a y = .Null →
+    cdt.insert_with_cap st a nc sc x y ⦃ s' => P s' ⦄
+
+/-- (gen 99) **`SwStep` at the slots of `W`** (both slots `W`). -/
+def SwStepW (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (W : U64 → Prop) (P : S → Prop) : Prop :=
+  ∀ (a : S) (c1 c2 : capability.Cap) (x1 x2 : U64), W x1 → W x2 → MdbS st OS a → P a → x1 ∈ OS → x2 ∈ OS →
+    x1 ≠ x2 → obj.sext48 x1 = ok x1 → obj.sext48 x2 = ok x2 → CapRt.EncWf c1 → CapRt.EncWf c2 →
+    UB c1 (capA st a x1) → UB c2 (capA st a x2) → AlikeA c1 (capA st a x1) → AlikeA c2 (capA st a x2) →
+    FE c1 (capA st a x1) → FE c2 (capA st a x2) → cdt.swap st a c1 x1 c2 x2 ⦃ s' => P s' ⦄
+
+theorem MvStep.w {P : S → Prop} (h : MvStep st OS P) (W : U64 → Prop) : MvStepW st OS W P :=
+  fun a nc x y _ => h a nc x y
+theorem InsStep.w {P : S → Prop} (h : InsStep st OS P) (W : U64 → Prop) : InsStepW st OS W P :=
+  fun a nc sc x y _ => h a nc sc x y
+theorem SwStep.w {P : S → Prop} (h : SwStep st OS P) (W : U64 → Prop) : SwStepW st OS W P :=
+  fun a c1 c2 x1 x2 _ _ => h a c1 c2 x1 x2
+
 /-- (gen 62) **The decode's restart for an invariant `P`**: `P` after `set_thread_state` (`OSKeep`, its two words). -/
 def RsStep (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (P : S → Prop) : Prop :=
   ∀ s2 : S, OSKeep st OS s s2 →
     WritesIn st s s2 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) → P s2
 
-/-- (gen 62) **CNode Move / Mutate's `move_cap` step for any `P`** (gen 60's `mvVZ`, the invariant abstracted). -/
-theorem cnode.decode_copy.mvQ {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 : RsStep st OS s P)
-    (hmv : MvStep st OS P) {lbl len buf dest : U64}
+/-- (gen 99) **CNode Move / Mutate's `move_cap` step for any `P`, at a `W` destination** (gen 62's `mvQ` proof
+moved; `mvQ` is its instance). -/
+theorem cnode.decode_copy.mvQW {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 : RsStep st OS s P)
+    {W : U64 → Prop} (hmv : MvStepW st OS W P) {lbl len buf dest : U64}
     (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
       lbl = fl4_abi.label.CNodeMutate)
-    (hd : dest ∈ OS) (hdc : obj.sext48 dest = ok dest) :
+    (hd : dest ∈ OS) (hdW : W dest) (hdc : obj.sext48 dest = ok dest) :
     CpMv st OS s lbl len buf dest P := by
   intro s2 v nc k2 w2 hv hs0 hd0 he hn0
   have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
@@ -243,16 +271,27 @@ theorem cnode.decode_copy.mvQ {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 
   have hf2 := cnode.copied_cap.feM (st := st) s lbl len buf v (capA st s v) hlm
   rw [he, WP.spec_ok] at h2' hu2 hf2
   have hsd : v ≠ dest := fun e => hs0 (by rw [e]; exact hd0)
-  exact hmv s2 nc v dest (hm.mdbS.keep k2) (h2 s2 k2 w2) hv hd hsd hdc (h2' nc true rfl).2.2
+  exact hmv s2 nc v dest hdW (hm.mdbS.keep k2) (h2 s2 k2 w2) hv hd hsd hdc (h2' nc true rfl).2.2
     (by rw [k2.capA hv]; exact (hu2 nc true rfl).ub) (by rw [k2.capA hv]; exact (h2' nc true rfl).2.1.ne hn0)
     (by rw [k2.capA hv]; exact hf2 nc true rfl) (by rw [k2.capA hd]; exact hd0)
 
-/-- (gen 62) **CNode Copy / Mint's `insert_with_cap` step for any `P`** (gen 60's `insVZ` abstracted). -/
-theorem cnode.decode_copy.insQ {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 : RsStep st OS s P)
-    (hins : InsStep st OS P) {lbl len buf dest : U64}
+/-- (gen 62) **CNode Move / Mutate's `move_cap` step for any `P`** (gen 60's `mvVZ`, the invariant abstracted;
+(gen 99) `mvQW`'s instance). -/
+theorem cnode.decode_copy.mvQ {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 : RsStep st OS s P)
+    (hmv : MvStep st OS P) {lbl len buf dest : U64}
     (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
       lbl = fl4_abi.label.CNodeMutate)
     (hd : dest ∈ OS) (hdc : obj.sext48 dest = ok dest) :
+    CpMv st OS s lbl len buf dest P :=
+  cnode.decode_copy.mvQW (W := fun _ => True) hm h2 (hmv.w _) hl4 hd trivial hdc
+
+/-- (gen 99) **CNode Copy / Mint's `insert_with_cap` step for any `P`, at a `W` destination** (gen 62's `insQ`
+proof moved; `insQ` is its instance). -/
+theorem cnode.decode_copy.insQW {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 : RsStep st OS s P)
+    {W : U64 → Prop} (hins : InsStepW st OS W P) {lbl len buf dest : U64}
+    (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate)
+    (hd : dest ∈ OS) (hdW : W dest) (hdc : obj.sext48 dest = ok dest) :
     CpIns st OS s lbl len buf dest P := by
   intro s2 v nc k2 w2 hv hs0 hd0 he hn0
   have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
@@ -264,15 +303,27 @@ theorem cnode.decode_copy.insQ {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2
   have hf2 := cnode.copied_cap.fe (st := st) s lbl len buf v (capA st s v)
   rw [he, WP.spec_ok] at hw2 hu2 ha2 hz2 hf2
   have hsd : v ≠ dest := fun e => hs0 (by rw [e]; exact hd0)
-  exact hins s2 nc (capA st s v) v dest (hm.mdbS.keep k2) (h2 s2 k2 w2) hv hd hsd hdc (k2.capA hv) hs0
+  exact hins s2 nc (capA st s v) v dest hdW (hm.mdbS.keep k2) (h2 s2 k2 w2) hv hd hsd hdc (k2.capA hv) hs0
     (hw2 nc false rfl).2 (hu2 nc rfl).ub ((ha2 nc rfl).ne hn0) (hz2 nc rfl) (hm.fib hv) (hf2 nc rfl)
     (by rw [k2.capA hd]; exact hd0)
 
-/-- (gen 62) **CNode Rotate's `swap` step for any `P`** (gen 60's `swVZ` abstracted). -/
-theorem cnode.decode_rotate.swQ (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega) {s : S}
-    (hm : MdbST st OS s) {P : S → Prop} (h3 : RsStep st OS s P) (hsw : SwStep st OS P) {dest : U64} :
-    RtSw st OS s dest P := by
-  intro s3 src pv sd pd ns np k3 w3 hsrc hpv hps hpd hs0 hp0 hsd e1 e2 hns hnp
+/-- (gen 62) **CNode Copy / Mint's `insert_with_cap` step for any `P`** (gen 60's `insVZ` abstracted; (gen 99)
+`insQW`'s instance). -/
+theorem cnode.decode_copy.insQ {s : S} (hm : MdbST st OS s) {P : S → Prop} (h2 : RsStep st OS s P)
+    (hins : InsStep st OS P) {lbl len buf dest : U64}
+    (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate)
+    (hd : dest ∈ OS) (hdc : obj.sext48 dest = ok dest) :
+    CpIns st OS s lbl len buf dest P :=
+  cnode.decode_copy.insQW (W := fun _ => True) hm h2 (hins.w _) hl4 hd trivial hdc
+
+/-- (gen 99) **CNode Rotate's `swap` step for any `P`, the pivot and the destination `W`** (gen 62's `swQ` proof
+moved; `swQ` is its instance). -/
+theorem cnode.decode_rotate.swQW (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega) {s : S}
+    (hm : MdbST st OS s) {P : S → Prop} (h3 : RsStep st OS s P) {W : U64 → Prop} (hsw : SwStepW st OS W P)
+    {dest : U64} (hdW : W dest) :
+    RtSwP st OS s dest W P := by
+  intro s3 src pv sd pd ns np k3 w3 hsrc hpv hpW hps hpd hs0 hp0 hsd e1 e2 hns hnp
   have hus := objects.update_cap_data.ue true sd (capA st s src)
   have hwns := objects.update_cap_data.wf true sd (capA st s src) (CapRt.decodeF_encWf _ _)
   have has := objects.update_cap_data.al true sd (capA st s src)
@@ -283,18 +334,27 @@ theorem cnode.decode_rotate.swQ (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.t
   have hfp := objects.update_cap_data.fe true pd (capA st s pv)
   rw [e1, WP.spec_ok] at hus hwns has hfs
   rw [e2, WP.spec_ok] at hup hwnp hap hfp
-  exact hsw s3 ns np src pv (hm.mdbS.keep k3) (h3 s3 k3 w3) hsrc hpv (Ne.symm hps) (hO.canon hW hsrc)
+  exact hsw s3 ns np src pv (by rw [hsd]; exact hdW) hpW (hm.mdbS.keep k3) (h3 s3 k3 w3) hsrc hpv (Ne.symm hps) (hO.canon hW hsrc)
     (hO.canon hW hpv) hwns hwnp (by rw [k3.capA hsrc]; exact hus.ub) (by rw [k3.capA hpv]; exact hup.ub)
     (by rw [k3.capA hsrc]; exact has.ne hns) (by rw [k3.capA hpv]; exact hap.ne hnp)
     (by rw [k3.capA hsrc]; exact hfs) (by rw [k3.capA hpv]; exact hfp)
 
-/-- (gen 62) **CNode Rotate's two `move_cap` steps for any `P`** (gen 60's `mvVZ` abstracted; the first move's
-`MdbS` from `cdt.move_cap.mdbS`, the source's cap from `cdt.move_cap.lr`). -/
-theorem cnode.decode_rotate.mvQ (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega) {s : S}
-    (hm : MdbST st OS s) {P : S → Prop} (h3 : RsStep st OS s P) (hmv : MvStep st OS P) {dest : U64}
-    (hd : dest ∈ OS) :
-    RtMv st OS s dest P := by
-  intro s3 src pv sd pd ns np k3 w3 hsrc hpv hps hpd hs0 hp0 hsd hd0 e1 e2 hns hnp
+/-- (gen 62) **CNode Rotate's `swap` step for any `P`** (gen 60's `swVZ` abstracted; (gen 99) `swQW`'s
+instance). -/
+theorem cnode.decode_rotate.swQ (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega) {s : S}
+    (hm : MdbST st OS s) {P : S → Prop} (h3 : RsStep st OS s P) (hsw : SwStep st OS P) {dest : U64} :
+    RtSw st OS s dest P :=
+  fun s3 src pv sd pd ns np k3 w3 hsrc hpv =>
+    cnode.decode_rotate.swQW (W := fun _ => True) hO hW hm h3 (hsw.w _) trivial s3 src pv sd pd ns np k3 w3 hsrc
+      hpv trivial
+
+/-- (gen 99) **CNode Rotate's two `move_cap` steps for any `P`, the pivot and the destination `W`** (gen 62's
+rotate `mvQ` proof moved; `mvQ` is its instance). -/
+theorem cnode.decode_rotate.mvQW (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega) {s : S}
+    (hm : MdbST st OS s) {P : S → Prop} (h3 : RsStep st OS s P) {W : U64 → Prop} (hmv : MvStepW st OS W P)
+    {dest : U64} (hd : dest ∈ OS) (hdW : W dest) :
+    RtMvP st OS s dest W P := by
+  intro s3 src pv sd pd ns np k3 w3 hsrc hpv hpW hps hpd hs0 hp0 hsd hd0 e1 e2 hns hnp
   have hc3 : ∀ y ∈ OS, capA st s3 y = capA st s y := fun y hy => k3.capA hy
   have hus := objects.update_cap_data.ue true sd (capA st s src)
   have hwns := objects.update_cap_data.wf true sd (capA st s src) (CapRt.decodeF_encWf _ _)
@@ -314,14 +374,50 @@ theorem cnode.decode_rotate.mvQ (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.t
   refine WP.spec_mono (WP.spec_and (WP.spec_and
     (cdt.move_cap.mdbS hO m3 hpv (by rw [hc3 pv hpv]; exact hp0) hd (by rw [hc3 dest hd]; exact hd0)
       (hO.canon hW hd) hwnp hnp (by rw [hc3 pv hpv]; exact hapl.ne hnp))
-    (hmv s3 np pv dest m3 (h3 s3 k3 w3) hpv hd hpd (hO.canon hW hd) hwnp (by rw [hc3 pv hpv]; exact hup.ub)
+    (hmv s3 np pv dest hdW m3 (h3 s3 k3 w3) hpv hd hpd (hO.canon hW hd) hwnp (by rw [hc3 pv hpv]; exact hup.ub)
       (by rw [hc3 pv hpv]; exact hapl.ne hnp) (by rw [hc3 pv hpv]; exact hfp) (by rw [hc3 dest hd]; exact hd0)))
     (cdt.move_cap.lr hO (LR.self s3) hpv hd hpd (hO.canon hW hd) hwnp
       (fun h => inOS _ (F.pvm _ gp h)) (fun h => inOS _ (F.nxm _ gp h)))) fun s4 h4 => ?_
   obtain ⟨⟨m4, p4⟩, -, -, e4n, e4k⟩ := h4
   have c4s : capA st s4 src = capA st s src := by rw [e4k src hsrc hps.symm hsd, hc3 src hsrc]
-  exact hmv s4 ns src pv m4 p4 hsrc hpv (Ne.symm hps) (hO.canon hW hpv) hwns (by rw [c4s]; exact hus.ub)
+  exact hmv s4 ns src pv hpW m4 p4 hsrc hpv (Ne.symm hps) (hO.canon hW hpv) hwns (by rw [c4s]; exact hus.ub)
     (by rw [c4s]; exact has.ne hns) (by rw [c4s]; exact hfs) e4n
+
+/-- (gen 62) **CNode Rotate's two `move_cap` steps for any `P`** (gen 60's `mvVZ` abstracted; the first move's
+`MdbS` from `cdt.move_cap.mdbS`, the source's cap from `cdt.move_cap.lr`; (gen 99) `mvQW`'s instance). -/
+theorem cnode.decode_rotate.mvQ (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega) {s : S}
+    (hm : MdbST st OS s) {P : S → Prop} (h3 : RsStep st OS s P) (hmv : MvStep st OS P) {dest : U64}
+    (hd : dest ∈ OS) :
+    RtMv st OS s dest P :=
+  fun s3 src pv sd pd ns np k3 w3 hsrc hpv =>
+    cnode.decode_rotate.mvQW (W := fun _ => True) hO hW hm h3 (hmv.w _) hd trivial s3 src pv sd pd ns np k3 w3
+      hsrc hpv trivial
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 99) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps any invariant `P` with the four
+steps at the slots of `W`**: the target and the pivot lookups return `W` slots (`hlk`, `hpl`), the steps are
+`MvStepW` / `InsStepW` / `SwStepW` (MdbBufH's `BufInv` at `W = (· ∉ BufS)`). -/
+theorem cnode.decode.cnodeQW {A : Type _} {ar : machine.Arch A}
+    (hO : OSOK H.tcbs H.omega Sg OS) (hW : WinOK H.tcbs H.omega)
+    {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S}
+    (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q Rq) (hT : SlotTy st H.tcbs H.omega Sg H Rp Nt OS s)
+    (hm : MdbST st OS s) {P : S → Prop} (h0 : P s) (h2 : RsStep st OS s P) {W : U64 → Prop}
+    (hmv : MvStepW st OS W P) (hins : InsStepW st OS W P) (hsw : SwStepW st OS W P)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (a : A) {lbl len buf : U64}
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (c : capability.Cap) (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+    (hlk : ∀ i d : U64, cspace.lookup_target_slot st s c i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ∧ W x ⦄)
+    (hpl : ∀ e0 ∈ extra.val, e0 ≠ 0#u64 → ∀ i d : U64,
+      cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ∧ W x ⦄) :
+    cnode.decode st ar s a lbl len c buf extra ⦃ r s' _ => P s' ⦄ :=
+  cnode.decode.cnodeG (P := P) h0 a hl c hlk
+    (fun hl4 _ hd => cnode.decode_copy.gen hO q (P := P) h0
+      (fun sl hsl hs0 i d => lookup_src_in hT _ (RootOK.of_slot hT (hx sl hsl hs0) (capA_eq s sl)) i d)
+      (cnode.decode_copy.mvQW hm h2 hmv hl4 hd.1 hd.2 (hO.canon hW hd.1))
+      (cnode.decode_copy.insQW hm h2 hins hl4 hd.1 hd.2 (hO.canon hW hd.1)))
+    fun _ hd => cnode.decode_rotate.genP hO q hT (P := P) h0 hx hpl (cnode.decode_rotate.swQW hO hW hm h2 hsw hd.2)
+      (cnode.decode_rotate.mvQW hO hW hm h2 hmv hd.1 hd.2)
 
 set_option maxHeartbeats 1000000 in
 /-- (gen 62) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps any invariant `P` with the four

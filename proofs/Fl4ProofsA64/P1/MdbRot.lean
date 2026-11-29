@@ -113,13 +113,15 @@ local macro "rleaf" : tactic => `(tactic| first
      intro x y h; cases h))
 
 set_option maxHeartbeats 2000000 in
-/-- **`rotate_slots`'s slots** (module docstring). -/
-theorem cnode.rotate_slots.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (buf : U64)
+/-- (gen 99) **`rotate_slots`'s slots with a pivot property `Pv`** given by the pivot lookup (`hpl`; `inOS` is its
+`True` instance, MdbBufH's BufInv top its `∉ BufS` one). -/
+theorem cnode.rotate_slots.inP {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (buf : U64)
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {e0 e1 : U64}
     (h0e : Aeneas.Std.Array.index_usize extra 0#usize = ok e0) (h1e : Aeneas.Std.Array.index_usize extra 1#usize = ok e1)
-    (h0 : e0 ∈ OS) (h1 : e1 ∈ OS) (dest : U64) :
+    (h1 : e1 ∈ OS) (dest : U64) {Pv : U64 → Prop}
+    (hpl : ∀ i d : U64, cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ∧ Pv x ⦄) :
     cnode.rotate_slots st s buf extra dest ⦃ r => ∀ x y, r = .Ok (x, y) → x ∈ OS ∧ y ∈ OS ∧ y ≠ x ∧ y ≠ dest ∧
-      capA st s x ≠ .Null ∧ capA st s y ≠ .Null ∧ (x ≠ dest → capA st s dest = .Null) ⦄ := by
+      capA st s x ≠ .Null ∧ capA st s y ≠ .Null ∧ (x ≠ dest → capA st s dest = .Null) ∧ Pv y ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold cnode.rotate_slots
   refine WP.spec_bind (sched.cur_thread.spec s) fun ct _ => ?_
@@ -135,12 +137,13 @@ theorem cnode.rotate_slots.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (b
     rleaf
   have hv : v ∈ OS := hr v rfl
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_bind (lookup_piv_in hT _ (RootOK.of_slot hT h0 (capA_eq s e0)) pi pd) fun r1 hr1 => ?_
+  refine WP.spec_bind (hpl pi pd) fun r1 hr1 => ?_
   rcases r1 with p | e
   swap
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     rleaf
-  have hp : p ∈ OS := hr1 p rfl
+  have hp : p ∈ OS := (hr1 p rfl).1
+  have hpP : Pv p := (hr1 p rfl).2
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, obj.Slot.Insts.CoreCmpPartialEqSlot.eq, slot_ne]
   by_cases hpv : p = v
   · simp only [hpv, decide_true, ↓reduceIte]
@@ -163,7 +166,7 @@ theorem cnode.rotate_slots.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (b
           if b4
           then cnode.missing_source (obj.Slot × obj.Slot) pd false
           else ok (core.result.Result.Ok (v, p))) ⦃ r => ∀ x y, r = .Ok (x, y) → x ∈ OS ∧ y ∈ OS ∧ y ≠ x ∧
-            y ≠ dest ∧ capA st s x ≠ .Null ∧ capA st s y ≠ .Null ∧ (x ≠ dest → capA st s dest = .Null) ⦄ := by
+            y ≠ dest ∧ capA st s x ≠ .Null ∧ capA st s y ≠ .Null ∧ (x ≠ dest → capA st s dest = .Null) ∧ Pv y ⦄ := by
     intro hdn
     rw [capA_eq s v, bind_ok]
     by_cases hv0 : capA st s v = .Null
@@ -181,7 +184,7 @@ theorem cnode.rotate_slots.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (b
     simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
     intro x y h
     cases h
-    exact ⟨hv, hp, hpv, hpd, hv0, hp0, hdn⟩
+    exact ⟨hv, hp, hpv, hpd, hv0, hp0, hdn, hpP⟩
   by_cases hvd : v = dest
   · simp only [hvd, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
     subst hvd
@@ -199,6 +202,18 @@ theorem cnode.rotate_slots.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (b
   rw [ee, bind_ok]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   exact tail fun _ => hd0
+
+/-- **`rotate_slots`'s slots** (module docstring; (gen 99) `inP`'s `True` instance). -/
+theorem cnode.rotate_slots.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) (buf : U64)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {e0 e1 : U64}
+    (h0e : Aeneas.Std.Array.index_usize extra 0#usize = ok e0) (h1e : Aeneas.Std.Array.index_usize extra 1#usize = ok e1)
+    (h0 : e0 ∈ OS) (h1 : e1 ∈ OS) (dest : U64) :
+    cnode.rotate_slots st s buf extra dest ⦃ r => ∀ x y, r = .Ok (x, y) → x ∈ OS ∧ y ∈ OS ∧ y ≠ x ∧ y ≠ dest ∧
+      capA st s x ≠ .Null ∧ capA st s y ≠ .Null ∧ (x ≠ dest → capA st s dest = .Null) ⦄ :=
+  WP.spec_mono (cnode.rotate_slots.inP (Pv := fun _ => True) hT buf h0e h1e h1 dest fun i d =>
+      WP.spec_mono (lookup_piv_in hT _ (RootOK.of_slot hT h0 (capA_eq s e0)) i d) fun _ h x e => ⟨h x e, trivial⟩)
+    fun _ h x y e => (h x y e).imp_right fun h' => h'.imp_right fun h'' => h''.imp_right fun h3 =>
+      h3.imp_right fun h4 => h4.imp_right fun h5 => h5.imp_right fun h6 => h6.1
 
 set_option hygiene false in
 /-- An error leaf of the decode: the start state, `MdbS` held. -/
@@ -228,6 +243,35 @@ def RtMv (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (des
     ns ≠ .Null → np ≠ .Null →
     cdt.move_cap st s3 np pv dest ⦃ s4 => cdt.move_cap st s4 ns src pv ⦃ s5 => P s5 ⦄ ⦄
 
+/-- (gen 99) **`RtSw` with a pivot property `Pv`** (the pivot slot also `Pv`; `RtSw` gives it, `RtSw.toP`). -/
+def RtSwP (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (dest : U64) (Pv : U64 → Prop)
+    (P : S → Prop) : Prop :=
+  ∀ (s3 : S) (src pv sd pd : U64) (ns np : capability.Cap), OSKeep st OS s s3 →
+    WritesIn st s s3 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) →
+    src ∈ OS → pv ∈ OS → Pv pv → pv ≠ src →
+    pv ≠ dest → capA st s src ≠ .Null → capA st s pv ≠ .Null → src = dest →
+    objects.update_cap_data true sd (capA st s src) = ok ns → objects.update_cap_data true pd (capA st s pv) = ok np →
+    ns ≠ .Null → np ≠ .Null → cdt.swap st s3 ns src np pv ⦃ s4 => P s4 ⦄
+
+/-- (gen 99) **`RtMv` with a pivot property `Pv`.** -/
+def RtMvP (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (dest : U64) (Pv : U64 → Prop)
+    (P : S → Prop) : Prop :=
+  ∀ (s3 : S) (src pv sd pd : U64) (ns np : capability.Cap), OSKeep st OS s s3 →
+    WritesIn st s s3 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) →
+    src ∈ OS → pv ∈ OS → Pv pv → pv ≠ src →
+    pv ≠ dest → capA st s src ≠ .Null → capA st s pv ≠ .Null → src ≠ dest → capA st s dest = .Null →
+    objects.update_cap_data true sd (capA st s src) = ok ns → objects.update_cap_data true pd (capA st s pv) = ok np →
+    ns ≠ .Null → np ≠ .Null →
+    cdt.move_cap st s3 np pv dest ⦃ s4 => cdt.move_cap st s4 ns src pv ⦃ s5 => P s5 ⦄ ⦄
+
+theorem RtSw.toP {s : S} {dest : U64} {P : S → Prop} (h : RtSw st OS s dest P) (Pv : U64 → Prop) :
+    RtSwP st OS s dest Pv P :=
+  fun s3 src pv sd pd ns np k w a1 a2 _ => h s3 src pv sd pd ns np k w a1 a2
+
+theorem RtMv.toP {s : S} {dest : U64} {P : S → Prop} (h : RtMv st OS s dest P) (Pv : U64 → Prop) :
+    RtMvP st OS s dest Pv P :=
+  fun s3 src pv sd pd ns np k w a1 a2 _ => h s3 src pv sd pd ns np k w a1 a2
+
 theorem RtSw.and {s : S} {dest : U64} {P P' : S → Prop} (h : RtSw st OS s dest P) (h' : RtSw st OS s dest P') :
     RtSw st OS s dest fun x => P x ∧ P' x :=
   fun s3 src pv sd pd ns np k w a1 a2 a3 a4 a5 a6 a7 e1 e2 n1 n2 =>
@@ -241,14 +285,16 @@ theorem RtMv.and {s : S} {dest : U64} {P P' : S → Prop} (h : RtMv st OS s dest
       (h' s3 src pv sd pd ns np k w a1 a2 a3 a4 a5 a6 a7 a8 e1 e2 n1 n2)) fun _ h2 => WP.spec_and h2.1 h2.2
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 60) **The one CNode Rotate traversal at decode level** (gen 52's `decode_rotate.mdbS` proof, the steps
-abstracted): any invariant `P` of the start state kept by the `swap` step (`RtSw`) and the two `move_cap` steps
-(`RtMv`) holds at every outcome. -/
-theorem cnode.decode_rotate.gen (hO : OSOK T Ω Sg OS) {X : Set U64}
+/-- (gen 99) **The one CNode Rotate traversal with a pivot property `Pv`** (gen 60's `gen` proof moved; `gen` is
+its `True` instance): the pivot lookup from every extra slot returns `Pv` slots, the steps `RtSwP` / `RtMvP` see
+it. -/
+theorem cnode.decode_rotate.genP (hO : OSOK T Ω Sg OS) {X : Set U64}
     {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq)
     (hT : SlotTy st T Ω Sg H Rp Nt OS s) {P : S → Prop} (hm : P s) {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    {len buf dest : U64} (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
-    (hsw : RtSw st OS s dest P) (hmv : RtMv st OS s dest P) :
+    {len buf dest : U64} (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) {Pv : U64 → Prop}
+    (hpl : ∀ e0 ∈ extra.val, e0 ≠ 0#u64 → ∀ i d : U64,
+      cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ∧ Pv x ⦄)
+    (hsw : RtSwP st OS s dest Pv P) (hmv : RtMvP st OS s dest Pv P) :
     cnode.decode_rotate st s len buf extra dest ⦃ r => P r.2 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold cnode.decode_rotate
@@ -277,12 +323,12 @@ theorem cnode.decode_rotate.gen (hO : OSOK T Ω Sg OS) {X : Set U64}
   have hct : ct ∈ T := by rw [ect]; exact q.curT
   refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun pd _ => ?_
   refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun sd _ => ?_
-  refine WP.spec_bind (cnode.rotate_slots.inOS hT buf h0e h1e (hx e0 m0 n0) (hx e1 m1 n1) dest) fun r hr => ?_
+  refine WP.spec_bind (cnode.rotate_slots.inP hT buf h0e h1e (hx e1 m1 n1) dest (hpl e0 m0 n0)) fun r hr => ?_
   rcases r with ⟨src, pv⟩ | e
   swap
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     mleaf
-  obtain ⟨hsrc, hpv, hps, hpd, hs0, hp0, hdn⟩ := hr _ _ rfl
+  obtain ⟨hsrc, hpv, hps, hpd, hs0, hp0, hdn, hpP⟩ := hr _ _ rfl
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   try simp only [uncurry_apply_pair]
   rw [capA_eq s src, bind_ok]
@@ -314,14 +360,28 @@ theorem cnode.decode_rotate.gen (hO : OSOK T Ω Sg OS) {X : Set U64}
   by_cases hsd : src = dest
   · -- `swap`
     simp only [hsd, decide_true, ↓reduceIte]
-    have hsw' := hsw s3 _ _ sd pd ns np k3 w3 hsrc hpv hps hpd hs0 hp0 hsd u1.1 u2.1 hns hnp
+    have hsw' := hsw s3 _ _ sd pd ns np k3 w3 hsrc hpv hpP hps hpd hs0 hp0 hsd u1.1 u2.1 hns hnp
     subst hsd
     exact WP.spec_bind hsw' fun s4 h4 => (WP.spec_ok _).2 h4
   · -- two `move_cap`s: the pivot into `dest`, then the source into the pivot slot
     simp only [hsd, decide_false, Bool.false_eq_true, ↓reduceIte]
-    refine WP.spec_bind (hmv s3 src pv sd pd ns np k3 w3 hsrc hpv hps hpd hs0 hp0 hsd (hdn hsd) u1.1 u2.1 hns hnp)
+    refine WP.spec_bind (hmv s3 src pv sd pd ns np k3 w3 hsrc hpv hpP hps hpd hs0 hp0 hsd (hdn hsd) u1.1 u2.1 hns hnp)
       fun s4 h4 => ?_
     exact WP.spec_bind h4 fun s5 h5 => (WP.spec_ok _).2 h5
+
+/-- (gen 60) **The one CNode Rotate traversal at decode level** (gen 52's `decode_rotate.mdbS` proof, the steps
+abstracted): any invariant `P` of the start state kept by the `swap` step (`RtSw`) and the two `move_cap` steps
+(`RtMv`) holds at every outcome. (gen 99) `genP`'s instance with no pivot property. -/
+theorem cnode.decode_rotate.gen (hO : OSOK T Ω Sg OS) {X : Set U64}
+    {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq)
+    (hT : SlotTy st T Ω Sg H Rp Nt OS s) {P : S → Prop} (hm : P s) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {len buf dest : U64} (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS)
+    (hsw : RtSw st OS s dest P) (hmv : RtMv st OS s dest P) :
+    cnode.decode_rotate st s len buf extra dest ⦃ r => P r.2 ⦄ :=
+  cnode.decode_rotate.genP (Pv := fun _ => True) hO q hT hm hx
+    (fun e0 he hn i d => WP.spec_mono (lookup_piv_in hT _ (RootOK.of_slot hT (hx e0 he hn) (capA_eq s e0)) i d)
+      fun _ h x e => ⟨h x e, trivial⟩)
+    (hsw.toP _) (hmv.toP _)
 
 /-- (gen 60) **`MdbS`'s `swap` step** (gen 52's `decode_rotate.mdbS` swap branch). -/
 theorem cnode.decode_rotate.swS (hO : OSOK T Ω Sg OS) (hW : WinOK T Ω) {s : S} (hm : MdbS st OS s) {dest : U64} :

@@ -311,6 +311,7 @@ import Fl4ProofsA64.P1.MdbLiveW
 import Fl4ProofsA64.P1.MdbLiveX
 import Fl4ProofsA64.P1.MdbLiveY
 import Fl4ProofsA64.P1.QueueZombieB
+import Fl4ProofsA64.P1.MdbBufH
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -3768,3 +3769,14 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.jvB
 #print axioms Fl4ProofsA64.P1.W7.R.ST.swapB_of
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb_notBufS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CnOP.slot_omega
+#print axioms Fl4ProofsA64.P1.W7.R.ST.omega_notBufS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lookup_op_inB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lookup_tgt_inB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CnOP.reset
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.bufM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.capx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnodeQW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.genP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.rotate_slots.inP

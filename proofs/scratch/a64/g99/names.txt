@@ -1,0 +1,11 @@
+Fl4ProofsA64.P1.W7.R.ST.CnOP.slot_omega
+Fl4ProofsA64.P1.W7.R.ST.omega_notBufS
+Fl4ProofsA64.P1.W7.R.ST.lookup_op_inB
+Fl4ProofsA64.P1.W7.R.ST.lookup_tgt_inB
+Fl4ProofsA64.P1.W7.R.ST.CnOP.reset
+Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_buf
+Fl4ProofsA64.P1.W7.R.ST.LoopME.bufM
+Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.capx
+Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnodeQW
+Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.genP
+Fl4ProofsA64.P1.W7.R.ST.cnode.rotate_slots.inP
