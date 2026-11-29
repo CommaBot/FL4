@@ -711,7 +711,7 @@ end tailG
 /-! ## `VmTailAcc` for the VM path's sets, and `vm_acc` -/
 
 section acc
-open Fl4ProofsA64.P2.OwnMap (KLayout GateField TimerField GField fld)
+open Fl4ProofsA64.P2.OwnMap (KLayout GateField TimerField GField fld region)
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {A : Type} {ar : machine.Arch A}
 variable {K : KLayout} {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {Locks : S → U64 → Prop}
@@ -742,8 +742,8 @@ set_option maxHeartbeats 1000000 in
 theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {a a1 : A}
     {X : S} (eu : sched.update_timestamp st ar s a = ok (X, a1)) {d : U64} (hdT : d ∈ T)
     (haff : L.mem X (affA d) = L.cpu X) (hsc0 : L.mem X (scA d) ≠ 0#u64)
-    (hrv : L.mem X (runVcpuA d) = 0#u64) :
-    VmTailAcc (L := L) Z (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s) X d := by
+    (hrv : L.mem X (runVcpuA d) = 0#u64) {W : U64 → Prop} (hW : ∀ b, VmWd K b → VmWS (st := st) K Locks s b → W b) :
+    VmTailAcc (L := L) Z (VmRS (st := st) K Locks s) W X d := by
   have HY := P.hyp a X a1 eu
   obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
   rw [update_timestamp_ok ar P.np hn] at eu
@@ -766,13 +766,25 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
       ¬ TimerField off.val → ¬ GField off.val →
       VmRS (st := st) K Locks s (fld d off) ∧ VmWS (st := st) K Locks s (fld d off) :=
     fun off h1 h2 h8 hg htm hG => ⟨P.rdHome hdK haffs h1 h2 h8 hg htm hG, P.wsHome hdK haffs h1 h2 h8 hg htm hG⟩
-  have hreg : ∀ q : U64, q.val < 384 →
-      VmRS (st := st) K Locks s (regA d q) ∧ VmWS (st := st) K Locks s (regA d q) := by
+  have hreg : ∀ q : U64, q.val < 384 → VmRS (st := st) K Locks s (regA d q) ∧ W (regA d q) := by
     intro q hq
     obtain ⟨K', hK', e⟩ := regA_eq hdA hq
     rw [e]
-    exact hH K' (by omega) (by omega) (by omega) (by unfold GateField; omega) (by unfold TimerField; omega)
+    have := hH K' (by omega) (by omega) (by omega) (by unfold GateField; omega) (by unfold TimerField; omega)
       (by unfold GField; omega)
+    exact ⟨this.1, hW _ (P.wdTcb hdK (off := K') (by omega) (by omega)
+      ⟨by omega, by omega, by omega, by omega, by omega⟩) this.2⟩
+  have scW : ∀ c ∈ Scs, ScAcc (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s) c (Z c) →
+      ScAcc (VmRS (st := st) K Locks s) W c (Z c) := by
+    intro c hc hacc
+    have hr : ∀ b, InSC c (Z c) b → region K b = .sc c := fun b hb => P.lay.scw c (Z c) (P.hSc c hc) b hb
+    obtain ⟨hP, hz⟩ := hO.sc c hc
+    obtain ⟨-, h128, -⟩ := sc_lo hP hz
+    have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
+    have hcv : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
+    refine ⟨hacc.rd, fun b hb hin => hW _ (wdSc (hr b ⟨by have := hin.1; omega, hin.2⟩)
+      (by have := hin.1; omega)) (hacc.wr b hb hin), hW _ (wdSc (hr _ ⟨by rw [hv]; omega, by rw [hv, hcv]; omega⟩)
+      (by rw [hv, hcv]; omega)) hacc.cons⟩
   have etm : L.mem (utW (L := L) s n) (tmA (L := L) (utW (L := L) s n)) = L.mem s (tmA (L := L) s) := by
     show L.mem (utW (L := L) s n) (L.nodeAt (utW (L := L) s n) (L.cpu (utW (L := L) s n)) layout.node.TIMER_MIN) = _
     rw [ut_nodeAt]
@@ -849,7 +861,7 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
   have hsp8 : layout.sc.SPORADIC.val = 64 := by simp [layout.sc.SPORADIC]
   obtain ⟨hd8, hd128, -⟩ := sc_lo hPd hzd
   exact
-  { nd := fun o ho h8 => by rw [ut_nodeAt]; exact ⟨P.rdNode o ho h8, P.wsNode o ho h8⟩
+  { nd := fun o ho h8 => by rw [ut_nodeAt]; exact ⟨P.rdNode o ho h8, hW _ (P.wdNode o ho) (P.wsNode o ho h8)⟩
     dt := by rw [utW_ksb]; exact P.rdKs (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
     vr := vmRootR_of hrv ⟨nodeAt_aligned hN hct (by simp [layout.node.CUR_TIME]),
       fun b hb => (hRd b hb).2.2 _ hct⟩ fun b hb => ⟨(hRd b hb).1, (hRd b hb).2.1⟩
@@ -864,15 +876,17 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
         (by simp [GField])).1
     dfi := (hreg _ (by simp [layout.reg.FAULT_IP])).1
     dni := (hreg _ (by simp [layout.reg.NEXT_IP, layout.reg.ELR_EL1])).2
-    dsw := ⟨(hH 3480#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
-      (by simp [GField])).2, (hH 3488#u64 (by simp) (by simp) (by simp) (by simp [GateField])
+    dsw := ⟨hW _ (P.wdTcb hdK (off := 3480#u64) (by simp) (by simp) (by simp))
+      (hH 3480#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+      (by simp [GField])).2, hW _ (P.wdTcb hdK (off := 3488#u64) (by simp) (by simp) (by simp))
+      (hH 3488#u64 (by simp) (by simp) (by simp) (by simp [GateField])
       (by simp [TimerField]) (by simp [GField])).2⟩
     spo := by
       rw [esc]
       exact hdacc.rd _ (by unfold sporA Aligned; rw [hspv, hsp8]; omega)
         ⟨by unfold sporA; rw [hspv]; omega, by unfold sporA; rw [hspv, hsp8]; omega⟩
-    dsc := by rw [esc]; exact hdacc
-    csc := by rw [P.utCsc n]; exact P.scacc hX0.cur P.cscCore
+    dsc := by rw [esc]; exact scW _ hdsc hdacc
+    csc := by rw [P.utCsc n]; exact scW _ hX0.cur (P.scacc hX0.cur P.cscCore)
     tm := fun h0 => by rw [etm] at h0 ⊢; exact P.rdTd h0
     rh := fun h0 => by
       rw [erh] at h0 ⊢
@@ -884,15 +898,16 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
       exact ⟨P.rdGate (P.hT _ hrT) (off := 3464#u64) (by simp) (by simp) (by simp) (by simp [GateField]),
         (P.scacc hqS hqC).rd⟩ }
 
-/-- **The accepted VM-fault local path on the guarded store** (`PathObl.acc` for `handle_vm_fault_local`,
-x86_64 `vm_acc`): an accepted run on `guard st (VmRS K Locks s) (VmWS K Locks s)` ends exactly as the real run.
-Premises: `VmPre`'s (module docstring of `P2/VmPre.lean`, with gen 9's `tab` [J] and `rv` [J]). -/
-theorem vm_acc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {a : A}
+/-- **The accepted VM-fault local path on any store `gS`** (x86_64 `vm_accG`) answering `VmRS K Locks s` words
+as `st`, the `VmWd` words of `VmWS K Locks s` (`hW`) and the `STATE` writes (`VmSW`) as `st`: an accepted run on
+`gS` ends exactly as the real run (`vm_acc` for `guard`, `vm_acc_gd` for the checked store `gd`). Premises:
+`VmPre`'s (module docstring of `P2/VmPre.lean`, with gen 9's `tab` [J] and `rv` [J]). -/
+theorem vm_accG (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
+    {gS : machine.Store S} {W : U64 → Prop} [GRd gS st (VmRS (st := st) K Locks s)] [GWr gS st W]
+    (hW : ∀ b, VmWd K b → VmWS (st := st) K Locks s b → W b) (hSW : VmSW st gS T Locks s) {a : A}
     {addr code : U64} {r : Bool × S × A} (h : syscall.handle_vm_fault_local st ar s a addr code = ok r)
-    (hr : r.1 = true) :
-    syscall.handle_vm_fault_local (guard st (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s)) ar s a
-      addr code = ok r := by
-  refine vm_acc_of_tail hA P ?_ h hr
+    (hr : r.1 = true) : syscall.handle_vm_fault_local gS ar s a addr code = ok r := by
+  refine vm_acc_of_tailG hA P hW hSW ?_ h hr
   intro X1 a1 ptr badge d rr ins s14 eu C M h3
   have HY := P.hyp a X1 a1 eu
   have hy0 := P.hyt a X1 a1 ptr badge d rr eu C
@@ -904,7 +919,7 @@ theorem vm_acc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs N
   have hst1 : L.epState X1 ptr = obj.EP_RECV :=
     ok_inj_ff ((eq_of_spec_fd (obj.Ep.state.spec _ ptr)).symm.trans C.ep)
   have hhd : d = L.mem X1 (epHeadA ptr) := ok_inj_ff (C.head.symm.trans (ep_head_ok _ ptr))
-  obtain ⟨hdT, -, hds⟩ := vm_qf HY.bxi hpH hst1 hhd d (Or.inl rfl)
+  obtain ⟨hdT, hdb, hds⟩ := vm_qf HY.bxi hpH hst1 hhd d (Or.inl rfl)
   have HF := here_facts (L := L) C.here
   have hdK := P.hT d hdT
   obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
@@ -916,22 +931,36 @@ theorem vm_acc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs N
     rw [← eX]; exact P.utTcb n hdK h1 h2 h8
   have hy0X : L.mem X1 (yieldA d) = 0#u64 := by
     rw [show yieldA d = fld d 3472#u64 from rfl, uT 3472#u64 (by simp) (by simp) (by simp)]; exact hy0
+  have eSt : L.mem X1 (stA d) = L.mem s (stA d) := by rw [stA_eq]; exact uT 3328#u64 (by simp) (by simp) (by simp)
   have hrvX : L.mem X1 (runVcpuA d) = 0#u64 := by
-    have e : L.mem X1 (stA d) = L.mem s (stA d) := by rw [stA_eq]; exact uT 3328#u64 (by simp) (by simp) (by simp)
     have hb : L.mem s (stA d) ≠ sched.TS_RUNNING_VM := by
-      rw [← e]; exact blocked_ne_vm (Or.inr (Or.inl hds))
+      rw [← eSt]; exact blocked_ne_vm (Or.inr (Or.inl hds))
     rw [show runVcpuA d = fld d 3672#u64 from rfl, uT 3672#u64 (by simp) (by simp) (by simp)]
     exact P.rv.zero hdT hb
   have haffs : L.mem s (affA d) = L.cpu s := by
     have e : L.mem X1 (affA d) = L.mem s (affA d) := uT 3520#u64 (by simp) (by simp) (by simp)
     rw [← e, HF.aff, ← eX, utW_cpu]
-  exact faultTail3.guardVm (gS := guard st (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s)) ar hA HY.bxi
-    HY.asid hpH C hy0X hrvX (P.tailAcc hA eu hdT HF.aff HF.sc hrvX)
-    (SWr.of_W (by
-      show VmWS (st := st) K Locks s (stA d)
-      rw [stA_eq]
-      exact P.wsHome hdK haffs (off := 3328#u64) (by simp) (by simp) (by simp) (by simp [GateField])
-        (by simp [TimerField]) (by simp [GField]))) M h3
+  have hlk := P.lk a X1 a1 ptr badge d rr eu C
+  have hbl : L.mem s (blockA d) = ptr := by
+    have e : L.mem X1 (blockA d) = L.mem s (blockA d) := by
+      rw [blockA_eq]; exact uT 3336#u64 (by simp) (by simp) (by simp)
+    rw [← e, hdb]
+  exact faultTail3.guardVm (gS := gS) ar hA HY.bxi HY.asid hpH C hy0X hrvX (P.tailAcc hA eu hdT HF.aff HF.sc hrvX hW)
+    (hSW d _ hdT haffs (fun _ => by rw [hbl]; exact hlk.1) (Or.inr (Or.inl rfl))) M h3
+
+/-- **The accepted VM-fault local path on the guarded store** (`PathObl.acc` for `handle_vm_fault_local`,
+x86_64 `vm_acc`): an accepted run on `guard st (VmRS K Locks s) (VmWS K Locks s)` ends exactly as the real run.
+Premises: `VmPre`'s (module docstring of `P2/VmPre.lean`, with gen 9's `tab` [J] and `rv` [J]). -/
+theorem vm_acc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {a : A}
+    {addr code : U64} {r : Bool × S × A} (h : syscall.handle_vm_fault_local st ar s a addr code = ok r)
+    (hr : r.1 = true) :
+    syscall.handle_vm_fault_local (guard st (VmRS (st := st) K Locks s) (VmWS (st := st) K Locks s)) ar s a
+      addr code = ok r :=
+  vm_accG hA P (fun _ _ hb => hb) (fun d v hd haff _ _ => SWr.of_W (by
+    show VmWS (st := st) K Locks s (stA d)
+    rw [stA_eq]
+    exact P.wsHome (P.hT d hd) haff (off := 3328#u64) (by simp) (by simp) (by simp) (by simp [GateField])
+      (by simp [TimerField]) (by simp [GField]))) h hr
 
 end acc
 

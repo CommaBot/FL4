@@ -54,6 +54,18 @@ MODULES = {
     'OwnLayout': {'subs': [('13568', '223488')]},
     # `StepOK` by kind of write (TCB offsets are the same on AArch64).
     'MoveOwn': {},
+    # `PathObl.move` from a run on the checked store `gd` (`run_gd_mguard`, `gd_write_state`; no extracted code).
+    'MoveSl': {},
+    # `vmWd_notDecW` only (a `VmWd` word decides no owner; AArch64's `VmWd` in `P2/AccessVmAcc.lean` has x86_64's
+    # statement). The VM-path theorems over x86_64 `VmFPre` / `IoRS` are AArch64's own (`P2/AccessVmObl.lean`).
+    'AccessVmMv': {
+        'imports': {'Fl4Proofs.P2.AccessVmObl': 'Fl4ProofsA64.P2.AccessVmTail'},
+        'drop': ['vm_acc_gd', 'vm_move', 'vm_pathObl_mv'],
+        'text': [('Premises: `RegionOK` [J], `UserOK` [J] of the layout;',
+                  'AArch64 copy: `vmWd_notDecW` only; `vm_acc_gd`, `vm_move` and `vm_pathObl_mv` are AArch64\'s own\n'
+                  '(`P2/AccessVmObl.lean`, over AArch64\'s `VmPre` / `VmRS` / `VmWS`).\n\n'
+                  'Premises: `RegionOK` [J], `UserOK` [J] of the layout;')],
+    },
     # The fast paths' tail `switch_to` (its own body is identical). AArch64 deltas: `TailPld` from the
     # hand-written A64 `P1/TailPld.lean` (x86_64 `P1/FastTailNvm.lean`'s bundle); `set_vm_root`'s read set
     # `VmRootR` (`P2/AccessVmRoot.lean`, x86_64 `RdVm`); `send_pending` reads and clears the second word

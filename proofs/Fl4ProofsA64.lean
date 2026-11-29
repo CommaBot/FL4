@@ -342,3 +342,6 @@ import Fl4ProofsA64.P2.AccessSwitchTo
 import Fl4ProofsA64.P2.AccessVmF
 import Fl4ProofsA64.P2.AccessVmAcc
 import Fl4ProofsA64.P2.AccessVmTail
+import Fl4ProofsA64.P2.MoveSl
+import Fl4ProofsA64.P2.AccessVmMv
+import Fl4ProofsA64.P2.AccessVmObl
