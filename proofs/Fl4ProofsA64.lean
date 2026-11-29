@@ -441,3 +441,4 @@ import Fl4ProofsA64.P2.VcpuLayJ
 import Fl4ProofsA64.P2.VexitAAcc
 import Fl4ProofsA64.P2.VexitAFin
 import Fl4ProofsA64.P2.VexitASuf
+import Fl4ProofsA64.P2.VexitAMid

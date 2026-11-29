@@ -65,19 +65,22 @@ def CrF (U : Set U64) (vc ct n b : U64) : Prop :=
   CrW U vc ct b ∨ b = stA ct ∨ b = n
 
 set_option maxHeartbeats 4000000 in
-/-- **`complete_run ct`'s write set** (module docstring). -/
-theorem vxa_crun_fw (hA : P0.ArchTotal ar) {T U : Set U64} (X1 : S) (a1 : A) (ct stop w1 w2 w3 : U64)
-    (hta : TcbAddr ct) (hN : NodePlaced st T X1 (L.cpu X1)) (hbuf : RunBuf st U X1 ct)
-    (hal : ∀ b ∈ U, Aligned b)
-    (hcA : Aligned (core.num.U64.wrapping_add (L.mem X1 (runVcpuA ct)) vcpu.RUN_CALLER)) :
-    vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 ⦃ s' _ => WritesIn st X1 s'
-      (CrF U (L.mem X1 (runVcpuA ct)) ct (L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION)) ⦄ := by
+/-- **`complete_run ct`, generic in its last step**: any `P` that holds at `X1` (when `RUN_VCPU` is null) and after `set_thread_state ct
+RUNNING` at every state reached from `X1` by `CrW` writes holds after `complete_run` (`set_vm_root` keeps the
+store). -/
+theorem vxa_crun_fwG (hA : P0.ArchTotal ar) {U : Set U64} (X1 : S) (a1 : A) (ct stop w1 w2 w3 : U64)
+    (hta : TcbAddr ct) (hbuf : RunBuf st U X1 ct) (hal : ∀ b ∈ U, Aligned b)
+    (hcA : Aligned (core.num.U64.wrapping_add (L.mem X1 (runVcpuA ct)) vcpu.RUN_CALLER)) {P : S → Prop}
+    (h0 : L.mem X1 (runVcpuA ct) = 0#u64 → P X1)
+    (hP : ∀ s10, WritesIn st X1 s10 (CrW U (L.mem X1 (runVcpuA ct)) ct) →
+      sched.set_thread_state st s10 ct sched.TS_RUNNING ⦃ s11 => P s11 ⦄) :
+    vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 ⦃ s' _ => P s' ⦄ := by
   have aR : Aligned (core.num.U64.wrapping_add ct 3672#u64) := field_aligned hta (by simp) (by simp)
   unfold vcpu.complete_run
   rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
   simp only [lift, bind_ok, L.read_eq, L.write_eq]
   by_cases hv0 : L.mem X1 (core.num.U64.wrapping_add ct 3672#u64) = 0#u64
-  · rw [if_pos hv0]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)
+  · rw [if_pos hv0]; exact (WP.spec_ok _).2 (h0 hv0)
   rw [if_neg hv0]
   refine WP.spec_bind (hA.vcpu_flush_state _ _ _) fun a2 _ => ?_
   refine WP.spec_bind (Pₘ := fun s2 => WritesIn st X1 s2 (· ∈ U)) ?_ fun s2 wc => ?_
@@ -120,18 +123,31 @@ theorem vxa_crun_fw (hA : P0.ArchTotal ar) {T U : Set U64} (X1 : S) (a1 : A) (ct
   have wd := (wc.trans (writesIn_wr (v := 0#u64) hcA)).trans (writesIn_wr (v := 0#u64) aR)
   refine vck_regs _ ct stop w1 w2 w3 hta fun s10 w10 => ?_
   have w4 := wd.trans w10
-  have hN10 : NodePlaced st T s10 (L.cpu s10) := by rw [w4.2.1]; exact hN.ksb w4.1
-  refine WP.spec_bind (W7.R.ST.sts_fine s10 ct sched.TS_RUNNING hN10 hta) fun s11 w11 => ?_
-  have e10 : L.nodeAt s10 (L.cpu s10) layout.node.SCHED_ACTION = L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION := by
-    rw [w4.2.1, nodeAt_of_ksb w4.1]
-  refine vck_vm_tail hA s11 a2 ct ((w4.trans w11).mono fun b hb => ?_)
-  rcases hb with (((hu | e) | e) | hr) | (e | e)
-  · exact Or.inl (Or.inl hu)
-  · exact Or.inl (Or.inr (Or.inl e))
-  · exact Or.inl (Or.inr (Or.inr (Or.inl e)))
-  · exact Or.inl (Or.inr (Or.inr (Or.inr hr)))
+  refine WP.spec_bind (hP s10 (w4.mono fun b hb => ?_)) fun s11 h11 => vck_vm_tail hA s11 a2 ct h11
+  rcases hb with ((hu | e) | e) | hr
+  · exact Or.inl hu
   · exact Or.inr (Or.inl e)
-  · exact Or.inr (Or.inr (e.trans e10))
+  · exact Or.inr (Or.inr (Or.inl e))
+  · exact Or.inr (Or.inr (Or.inr hr))
+
+/-- **`complete_run ct`'s write set** (module docstring). -/
+theorem vxa_crun_fw (hA : P0.ArchTotal ar) {T U : Set U64} (X1 : S) (a1 : A) (ct stop w1 w2 w3 : U64)
+    (hta : TcbAddr ct) (hN : NodePlaced st T X1 (L.cpu X1)) (hbuf : RunBuf st U X1 ct)
+    (hal : ∀ b ∈ U, Aligned b)
+    (hcA : Aligned (core.num.U64.wrapping_add (L.mem X1 (runVcpuA ct)) vcpu.RUN_CALLER)) :
+    vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 ⦃ s' _ => WritesIn st X1 s'
+      (CrF U (L.mem X1 (runVcpuA ct)) ct (L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION)) ⦄ :=
+  vxa_crun_fwG ar hA X1 a1 ct stop w1 w2 w3 hta hbuf hal hcA (fun _ => WritesIn.refl _ _) fun s10 w10 => by
+    have hN10 : NodePlaced st T s10 (L.cpu s10) := by rw [w10.2.1]; exact hN.ksb w10.1
+    have e10 : L.nodeAt s10 (L.cpu s10) layout.node.SCHED_ACTION =
+        L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION := by
+      rw [w10.2.1, nodeAt_of_ksb w10.1]
+    refine WP.spec_mono (W7.R.ST.sts_fine s10 ct sched.TS_RUNNING hN10 hta) fun s11 w11 => ?_
+    refine (w10.trans w11).mono fun b hb => ?_
+    rcases hb with h | e | e
+    · exact Or.inl h
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr (e.trans e10))
 
 end fw
 
