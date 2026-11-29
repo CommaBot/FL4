@@ -315,3 +315,5 @@ import Fl4ProofsA64.P1.MdbLiveW
 import Fl4ProofsA64.P1.FastVmLocal
 import Fl4ProofsA64.P2.OwnMap
 import Fl4ProofsA64.P2.E2E
+import Fl4ProofsA64.P1.LocalVcpuKeep
+import Fl4ProofsA64.P1.LocalVcpuRun
