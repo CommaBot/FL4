@@ -121,7 +121,7 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBSetPACKeys, fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetEPTRoot, core.num.U64.MAX,
     U64.rMax]))
 
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 4000000 in
 /-- **TCB SetEPTRoot keeps `SysL ∧ SymL`** (module docstring; `DelIn`, the ruled `hXE`). -/
 theorem tcb.decode.setEptL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)

@@ -392,7 +392,7 @@ theorem interrupt.decode_irq_control_msi.sysL (hA : P0.ArchTotal ar) {Rp Nt : Se
     exact (WP.spec_ok _).2 h2
   all_goals errL
 
-set_option maxHeartbeats 16000000 in
+set_option maxHeartbeats 4000000 in
 /-- **`decode_irq_control` keeps `SysL ∧ SymL`** (module docstring; [P] `MaxSpi`). -/
 theorem interrupt.decode_irq_control.sysL (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {Rp Nt : Set U64} {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
