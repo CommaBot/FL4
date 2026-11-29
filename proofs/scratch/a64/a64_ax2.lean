@@ -320,6 +320,9 @@ import Fl4ProofsA64.P1.MdbDfM
 import Fl4ProofsA64.P1.MdbPacL
 import Fl4ProofsA64.P1.MdbRegL
 import Fl4ProofsA64.P1.MdbDomQ
+import Fl4ProofsA64.P1.MdbFrOff
+import Fl4ProofsA64.P1.MdbVcRdL
+import Fl4ProofsA64.P1.MdbFpuL
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4018,5 +4021,39 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.dfA
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.flagsDF
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Stalled.stallD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.stall_vcpu.stD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.reply1.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_read_reg.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcRead_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.consumedL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scConsumed_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.regOffK_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RegOffK.sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrOffP.al
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrOffP.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_frame_z
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capw_off_hole
+#print axioms Fl4ProofsA64.P1.W7.R.ST.OSOK.off8
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_fo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.fo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtDecP.fo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelS.fieldF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_deferred.zqGsysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.cwO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frame_words
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fpu_chkO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.fpu_transfer.readL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readFpuL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
