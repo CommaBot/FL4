@@ -510,3 +510,11 @@ import Fl4ProofsA64.P2.SlHereJ
 import Fl4ProofsA64.P2.SlEntJ
 import Fl4ProofsA64.P2.SlLP
 import Fl4ProofsA64.P2.ProgGenSyLP
+import Fl4ProofsA64.P2.SlOnceL
+import Fl4ProofsA64.P2.SlNUA
+import Fl4ProofsA64.P2.SlOnceN
+import Fl4ProofsA64.P2.SlNUF
+import Fl4ProofsA64.P2.SlOnceP
+import Fl4ProofsA64.P2.SlOnceA
+import Fl4ProofsA64.P2.SlOnceB
+import Fl4ProofsA64.P2.SlOnceT
