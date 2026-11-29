@@ -1,0 +1,181 @@
+/-
+# P2 (AArch64 top, stage 2): **end to end with rules 7 and 8 and the hardware step** (`serializable_e2eVA`)
+
+The AArch64 counterpart of x86_64's `P2/E2EV.lean` (`PathsV`, `MapsV`, `Fl4StepV`, `HwStepV`, `ExecV`,
+`serializable_e2eV`), stated over a **map instance** `M : VMapA` instead of P2-A64V's `KLayoutV` / `ownV` (not on
+this branch, `P2/OwnVA.lean`): `M` names the layout type, its `own` layout (`toK`), VCPU set, `vcpuOf` record, the
+ownership map `ow`, the layout facts `ROK` [J] and the facts the chain uses (`RegionOK` / `UserOK` / `VcNone` of
+the base layout, `OwnVSpec` of the map).
+
+**Integration instance** (`OwnMapV`): `KV := KLayoutV`, `toK := KLayoutV.toKLayout`, `Vc := vcpus`, `vcpuOf :=
+vcpuOf`, `ow := ownV`, `ROK K := RegionOKV K ∧ UserOKV K`; `base` / `user` / `vn` are `RegionOKV.base` /
+`UserOKV.base` / `RegionOKV.none`; `spec` is `OwnVA`'s list of `OwnMapVcpu` theorems (rule 8 widened by `FpOffA`).
+
+* `PathsVA M ι` / `MapsVA` / `Fl4StepVA`: `E2E.Paths` / `Maps` / `Fl4Step` for `M.ow` (`arm` [P], `start` [P],
+  `ser` [J], `keep`).
+* **`HwStepVA`** [P] (x86_64 `HwStepV` over `VmRunFrameA`, P2-A64E gen 2): while `v`'s bound guest runs, the
+  hardware writes the kernel word `a := x`, a change `VmRunFrameA` allows, and no core holds `lock v`.
+  `HwStepVA.vcpu` (the word is a rule-7 / rule-8 lock word, `lock v`'s, `VmRunFrameA.kernelV`), **`HwStepVA.hwWr`**
+  (a `Serial.HwWr`, `SerialHw` now in `Fl4P2Base`).
+* `ExecVA`: core steps and hardware steps; `maps_stepVA`, `maps_hwA`, `exec_safeRunVA`;
+* **`serializable_e2eVA`**: where an `ExecVA` reaches a state with no local path in progress, memory is the serial
+  run of the completed entries, hardware writes included, in completion order.
+
+Premises: `serializable_e2e`'s with `M.ROK` [J] for `RegionOK` / `UserOK`; `HwStepVA` [P] per hardware step
+(`VmRunFrameA`'s sources and that no core holds `lock v` while the guest runs, `SerialHw`'s module docstring); per
+path, `LocalPath`'s.
+-/
+import Fl4ProofsA64.P2.OwnVA
+import Fl4P2Base.SerialHw
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P2.E2EVA
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P2.PathObl Fl4ProofsA64.P2.E2E
+open Fl4ProofsA64.P2.AvoidWA
+open Fl4ProofsA64.P2.OwnMap (KLayout own RegionOK)
+open Fl4Proofs.P2.Serial (Owner ClsOwner Cfg Step Init ArmInv NoLoc RunAll PureGlue Allowed
+  HwWr hwCfg XSafeRun xsafeRun_greach serializable_safeX allowed_of_sinv)
+
+noncomputable section
+open Classical
+
+/-- **A map instance** (module docstring): the layouts with VCPUs, their `own` layout, VCPU set, `vcpuOf` record
+and rule-7/8 map, the layout facts `ROK` [J], and what the chain needs of them. -/
+structure VMapA : Type 1 where
+  KV : Type
+  toK : KV → KLayout
+  Vc : KV → Set U64
+  vcpuOf : KV → U64 → U64
+  ow : KV → (U64 → U64) → U64 → Owner U64 U64
+  /-- [J] the layout facts (`RegionOKV ∧ UserOKV` at integration). -/
+  ROK : KV → Prop
+  base : ∀ K, ROK K → RegionOK (toK K)
+  user : ∀ K, ROK K → UserOK (toK K)
+  vn : ∀ K, ROK K → VcNone (toK K) (Vc K)
+  spec : ∀ K, ROK K → OwnVSpec (toK K) (Vc K) (vcpuOf K) (ow K)
+
+variable (M : VMapA)
+
+/-- The local paths with their obligations for `M.ow`, for every layout. -/
+abbrev PathsVA (ι : Type) : Type 1 :=
+  ι → ∀ (K : M.KV) (m : U64 → U64), M.ROK K →
+    LocalPath (M.ow K) (OwnMap.cls (M.toK K)) (OwnMap.ko (M.toK K) m) (· ∈ (M.toK K).user)
+
+/-- Two families side by side. -/
+def PathsVA.sum {M : VMapA} {ι κ : Type} (LP : PathsVA M ι) (LQ : PathsVA M κ) : PathsVA M (ι ⊕ κ)
+  | .inl i => LP i
+  | .inr j => LQ j
+
+/-- The ghost maps are `M.ow`'s for the layout `K`. -/
+structure MapsVA (K : M.KV) (s : Cfg U64 U64 U64 U64) : Prop where
+  own : s.own = M.ow K
+  cls : s.cls = OwnMap.cls (M.toK K)
+  ko : s.ko = OwnMap.ko (M.toK K) s.mem
+
+/-- **A step of FL4 with rules 7 and 8**: `E2E.Fl4Step`'s fields for `M.ow` (`arm` [P], `start` [P], `ser` [J],
+`keep`). -/
+structure Fl4StepVA {ι : Type} (LP : PathsVA M ι) (s : Cfg U64 U64 U64 U64) (K : M.KV)
+    (c : U64) (s' : Cfg U64 U64 U64 U64) (K' : M.KV) : Prop where
+  arm : ∀ p, s'.ph c = .arm p → PureGlue p
+  start : ∀ p0 k W, s.ph c = .loc p0 (.start k) W → ∀ (hK : M.ROK K),
+    ∃ i, StartAt (LP i K s.mem hK) c (fun l => s.lk l = some c) s.mem k
+  ser : SerStep s c → M.ROK K' ∧ MapsVA M K' s'
+  keep : ¬ SerStep s c → K' = K
+
+/-- **A hardware step** [P] (module docstring): while `v`'s bound guest runs, the hardware writes the kernel word
+`a := x`, a change `VmRunFrameA` allows, and no core holds `lock v`. -/
+structure HwStepVA (K : M.KV) (s : Cfg U64 U64 U64 U64) (v a x : U64) : Prop where
+  frame : VmRunFrameA (M.toK K) (M.Vc K) (M.vcpuOf K) v s.mem (Function.update s.mem a x)
+  kern : a ∉ (M.toK K).user
+  chg : x ≠ s.mem a
+  free : s.lk v = none
+
+/-- **An execution of FL4 with rules 7 and 8**, from `s0` with layout `K0`: core steps and hardware steps. -/
+inductive ExecVA {ι : Type} (LP : PathsVA M ι) (s0 : Cfg U64 U64 U64 U64) (K0 : M.KV) :
+    Cfg U64 U64 U64 U64 → M.KV → Prop
+  | refl : ExecVA LP s0 K0 s0 K0
+  | step {s s' : Cfg U64 U64 U64 U64} {K K' : M.KV} {c : U64} :
+      ExecVA LP s0 K0 s K → Step s c s' → Fl4StepVA M LP s K c s' K' → ExecVA LP s0 K0 s' K'
+  | hw {s : Cfg U64 U64 U64 U64} {K : M.KV} {v a x : U64} :
+      ExecVA LP s0 K0 s K → HwStepVA M K s v a x → ExecVA LP s0 K0 (hwCfg s a x) K
+
+section exec
+variable {M}
+
+/-- The hardware's word is a rule-7 / rule-8 lock word, `lock v`'s. -/
+theorem HwStepVA.vcpu {K : M.KV} (hK : M.ROK K) {s : Cfg U64 U64 U64 U64} {v a x : U64}
+    (h : HwStepVA M K s v a x) :
+    (InVcA (M.Vc K) a ∨ GRegA (M.toK K) (M.vcpuOf K) a) ∧ M.ow K s.mem a = .lock v := by
+  have hb : Function.update s.mem a x a ≠ s.mem a := by rw [Function.update_self]; exact h.chg
+  exact h.frame.kernelV (M.spec K hK) hb h.kern
+
+/-- **A hardware step is a `Serial.HwWr`.** -/
+theorem HwStepVA.hwWr {K : M.KV} (hK : M.ROK K) {s : Cfg U64 U64 U64 U64} {v a x : U64}
+    (h : HwStepVA M K s v a x) (hM : MapsVA M K s) : HwWr s a x v where
+  own := by rw [hM.own]; exact (h.vcpu hK).2
+  free := h.free
+  keep := by rw [hM.own]; exact ownV_upd_vcpuA (M.spec K hK) (M.base K hK) (M.vn K hK) (h.vcpu hK).1 _ _
+  ko := by
+    rw [hM.ko]
+    exact OwnMap.ko_free_of_nondec (M.base K hK)
+      ((h.vcpu hK).1.elim (vc_nondec (M.base K hK) (M.vn K hK)) (greg_nondecA (M.base K hK))) _
+
+/-- A step other than a serial entry's body keeps the ghost maps `M.ow`'s. -/
+theorem maps_stepVA {K : M.KV} (hK : M.ROK K) {s s' : Cfg U64 U64 U64 U64}
+    {c : U64} (hM : MapsVA M K s) (hal : Allowed s c) (hst : Step s c s') (hn : ¬ SerStep s c) :
+    MapsVA M K s' := by
+  obtain ⟨h1, h2, h3⟩ := hM
+  cases hst with
+  | serial _ _ _ _ hh hg _ _ => exact absurd ⟨hg, hh⟩ hn
+  | @wr p0 a v k W hc =>
+    refine ⟨h1, h2, ?_⟩
+    simp only [Allowed, hc] at hal
+    have ha : M.ow K s.mem a ≠ .gate := by
+      rw [← h1]; intro e; have := hal.1; rw [e] at this; exact this
+    show s.ko = OwnMap.ko (M.toK K) (Function.update s.mem a v)
+    rw [ko_updVA (M.spec K hK) (M.base K hK) (M.vn K hK) ha]; exact h3
+  | _ => exact ⟨h1, h2, h3⟩
+
+/-- A hardware step keeps the ghost maps. -/
+theorem maps_hwA {K : M.KV} (hK : M.ROK K) {s : Cfg U64 U64 U64 U64} {v a x : U64} (hM : MapsVA M K s)
+    (h : HwStepVA M K s v a x) : MapsVA M K (hwCfg s a x) := by
+  refine ⟨hM.own, hM.cls, ?_⟩
+  show s.ko = OwnMap.ko (M.toK K) (Function.update s.mem a x)
+  rw [ko_updVA (M.spec K hK) (M.base K hK) (M.vn K hK) (by rw [(h.vcpu hK).2]; intro e; cases e)]
+  exact hM.ko
+
+theorem exec_safeRunVA {ι : Type} {LP : PathsVA M ι} {s0 s : Cfg U64 U64 U64 U64}
+    {K0 K : M.KV} (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : M.ROK K0) (hM0 : MapsVA M K0 s0)
+    (h : ExecVA M LP s0 K0 s K) : XSafeRun s0 s ∧ M.ROK K ∧ MapsVA M K s := by
+  induction h with
+  | refl => exact ⟨.refl, hK0, hM0⟩
+  | @step s s' K K' c _ hst hF ih =>
+    obtain ⟨hr, hK, hM⟩ := ih
+    obtain ⟨_, hS, _⟩ := xsafeRun_greach h0 hA0 hr
+    refine ⟨.step hr hst ⟨hF.arm, fun p0 k W hph => ?_⟩, ?_⟩
+    · obtain ⟨i, hP⟩ := hF.start p0 k W hph hK
+      rw [hM.own, hM.cls, hM.ko]
+      exact (LP i K s.mem hK).safe (M.spec K hK).mh (M.spec K hK).od hP
+    · by_cases hs : SerStep s c
+      · exact hF.ser hs
+      · rw [hF.keep hs]
+        exact ⟨hK, maps_stepVA hK hM (allowed_of_sinv hS c) hst hs⟩
+  | hw _ hh ih =>
+    obtain ⟨hr, hK, hM⟩ := ih
+    exact ⟨.hw hr (hh.hwWr hK hM), hK, maps_hwA hK hM hh⟩
+
+/-- **End to end with rules 7 and 8 and the hardware** (`serializable_e2e`'s statement for `ExecVA`): FL4's local
+paths `LP` (each with its `LocalPath` obligations for `M.ow`, for every layout) and the hardware's writes to running
+VCPUs and their bound guests run beside the serial gate exactly as some serial order of the completed entries.
+Premises: at the start `Init`, `ArmInv`, `M.ROK` [J] and the ghost maps; per core step `Fl4StepVA` (`arm`, `start`
+[P], `ser` [J]); per hardware step `HwStepVA` [P]; per path, `LocalPath`'s. -/
+theorem serializable_e2eVA {ι : Type} (LP : PathsVA M ι) {s0 s : Cfg U64 U64 U64 U64}
+    {K0 K : M.KV} (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : M.ROK K0) (hM0 : MapsVA M K0 s0)
+    (h : ExecVA M LP s0 K0 s K) (hq : NoLoc s) :
+    RunAll s.log s0.mem s.mem :=
+  serializable_safeX h0 hA0 (exec_safeRunVA h0 hA0 hK0 hM0 h).1 hq
+
+end exec
+
+end
+end Fl4ProofsA64.P2.E2EVA

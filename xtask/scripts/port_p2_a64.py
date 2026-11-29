@@ -611,6 +611,23 @@ MODULES.update({
     },
 })
 
+# --- P2-A64E ---
+# The generic cut tools of x86_64's `E2EVCut` (`AgOff`, `sim_off`, `sim_offM`, `sim_offO`, `guard_of_within`,
+# `mguard_of_withinM`; no extracted code, no VCPU word): the AArch64 cut lift `P2/E2EVCutA.lean` uses them.
+MODULES.update({
+    'E2EVCut': {
+        'imports': {'Fl4Proofs.P2.E2EVUser': 'Fl4ProofsA64.P2.E2E'},
+        'text': [
+            ('open fl4_core Fl4Proofs.P1 Fl4Proofs.P2.PathObl Fl4Proofs.P2.E2E Fl4Proofs.P2.OwnMapV\n',
+             'open fl4_core Fl4Proofs.P1 Fl4Proofs.P2.PathObl Fl4Proofs.P2.E2E\n'),
+            ('For an *accepting* entry the alternative\'s run is the accepted run\'s trace (it reads only `RS` words, equal at\n`s\'\'`), so `AvoidV` needs nothing about it.\n-/',
+             'For an *accepting* entry the alternative\'s run is the accepted run\'s trace (it reads only `RS` words, equal at\n`s\'\'`), so `AvoidV` needs nothing about it.\n\n'
+             'AArch64 copy: the generic part only (every declaration here is about `SProg` runs and `AgOff`, no ownership\n'
+             'map); the AArch64 cut lift over rules 7 and 8 is `P2/E2EVCutA.lean`.\n-/'),
+        ],
+    },
+})
+
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
                  r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
 
