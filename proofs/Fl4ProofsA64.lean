@@ -647,3 +647,4 @@ import Fl4ProofsA64.P2.VtTo
 import Fl4ProofsA64.P2.VtFWn
 import Fl4ProofsA64.P2.VtTd
 import Fl4ProofsA64.P2.VtMv
+import Fl4ProofsA64.P2.VtLP
