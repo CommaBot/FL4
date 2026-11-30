@@ -258,15 +258,113 @@ theorem VmEptState.vsPendFrame (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac 
 
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1 in
 set_option maxHeartbeats 4000000 in
+/-- **The finalisation of an EPT-related cap at `VmEptState`, with the emptying's facts** (gen 42b55: `delEpt`'s case
+analysis out of its proof, in `WP` form, for the deletion loop's finalisation step too): an `EptFinShape c` cap of a
+slot, finalised at a finality `fin` that is the spec's for an `Ept` cap (`hfe`; a frame cap's finalisation does not read
+it). FL4 returns `(Null, Null)`; the spec outcome `σ1` of `finaliseCapVF (absCap c) fin`, `VmEptState` there, the slots
+and `ksb` kept, and P3/EptDelRoot's `delEptStep` / `EptCore.ofEmpty` facts `hxl` / `hxr` at the state after. Cases as
+`delEpt`'s: an unmapped or non-final `Ept` cap does nothing (`ept_nonfinal_twin`), a final mapped root by
+`finEptRootAny`, a final mapped non-root cap by `finEptTblU` with `ept_final_uq`, the frames by `finFrameOffU` /
+`finEptFrameGU`. -/
+theorem VmEptState.finEptK [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} (hAs : AbsSlot Z.th sl)
+    {c : capability.Cap} (hSh : EptFinShape c) (hc : capAt (L.mem s) (cslotAddr sl) = ok c) (fin : Bool)
+    (hfe : ∀ p l m asid va, c = .Ept p l m asid va → fin = decide (Fl4Spec.isFinalCap' (absCap c) σ))
+    (hD : ∀ p sz r m e asid va, c = .Frame p sz r true m e asid va → fin = true →
+      P0.StoreTotal st ∧ P0.ArchTotal arI ∧ MRKeepD arI AR) :
+    objects.finalise_cap st arI s a c fin false ⦃ res => res.1 = (.Null, .Null) ∧ ∃ σ1 : Fl4Spec.State Unit,
+      ((.nullCap, .nullCap), σ1) ∈ (Fl4Spec.finaliseCapVF (Z := Unit) (absCap c) fin σ).1 ∧
+      VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D res.2.1 res.2.2 σ1 ∧
+      SlotsSame Z.th (L.mem s) (L.mem res.2.1) ∧ L.ksb res.2.1 = L.ksb s ∧
+      (∀ p l asid va, c = .Ept p l true asid va → l.val ≠ 0 →
+        (∀ hi lo gpa l', gpa.toNat < 2 ^ 47 → l' ≠ 0 → ¬ GPath σ1 hi lo gpa l' p.bv) ∨
+        ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64),
+          capV (L.mem res.2.1) y = .Ept p lv' mm a' v') ∧
+      (∀ p l asid va, c = .Ept p l true asid va → l.val = 0 →
+        (∀ hi lo e, PoolAt σ1 hi lo e → e &&& 1 = 1 → Fl4Spec.asidEntryRoot e ≠ p.bv) ∨
+        ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64),
+          capV (L.mem res.2.1) y = .Ept p lv' mm a' v') ⦄ := by
+  have B := J.1.1
+  have hP := B.xtop.rel.1
+  have hR := B.xtop.rel.2.1.1
+  have hDS : DState (L := L) Z.th s σ Z.G := ⟨B.xtop.rel.2.1, B.del, B.xtop.rel.2.2.1⟩
+  cases hSh with
+  | frameOff p sz r d e asid va =>
+    refine WP.spec_mono (J.finFrameOffU fin (fun hd hf => hD p sz r false e asid va (by rw [hd]) hf)) ?_
+    rintro res ⟨h1, σ1, hF, J1, hSS, hks⟩
+    refine ⟨h1, σ1, ?_, J1, hSS, hks, (fun _ _ _ _ h _ => by cases h), (fun _ _ _ _ h _ => by cases h)⟩
+    rw [finaliseCapVF_eptShape (.frameOff p sz r d e asid va), hF]
+    exact Set.mem_singleton _
+  | frameEpt p sz r d asid va =>
+    refine WP.spec_mono (J.finEptFrameGU hA hAs hc fin (fun hd hf => hD p sz r true true asid va (by rw [hd]) hf)) ?_
+    rintro res ⟨h1, σ1, hF, J1, hSS, hks⟩
+    refine ⟨h1, σ1, ?_, J1, hSS, hks, (fun _ _ _ _ h _ => by cases h), (fun _ _ _ _ h _ => by cases h)⟩
+    rw [finaliseCapVF_eptShape (.frameEpt p sz r d asid va), hF]
+    exact Set.mem_singleton _
+  | ept p l m asid va =>
+    have hfe' := hfe p l m asid va rfl
+    obtain ⟨fin0, hfin0, hNF, -⟩ := finalHyp_full Z.th hP s σ Z.G sl _ hDS hAs hc (fun h => by cases h)
+    have hf0 : fin0 = fin := (hNF (Or.inl ⟨trivial, rfl⟩)).trans hfe'.symm
+    subst hf0
+    have hfF : finF (L.mem s) (cslotAddr sl) = fin0 :=
+      eq_of_ok_eq ((is_final_eq (L := L) s (cslotAddr sl)).symm.trans hfin0)
+    by_cases hnop : m = false ∨ fin0 = false
+    · -- nothing to finalise
+      have htw : ∀ (p' l' asid' va' : U64), capability.Cap.Ept p l m asid va = .Ept p' l' true asid' va' →
+          ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64),
+            capV (L.mem s) y = .Ept p' lv' mm a' v' := by
+        intro _ _ _ _ h
+        obtain ⟨rfl, -, hm, -⟩ := capability.Cap.Ept.inj h
+        have hf0 : fin0 = false := hnop.resolve_left (by rw [hm]; decide)
+        exact ept_nonfinal_twin hP B.xtop.rel.2.1.2.2.1 hAs.isSlot hc (by rw [hfF, hf0])
+      rw [fl4_finEptNop s a hnop, WP.spec_ok]
+      refine ⟨rfl, σ, ?_, J, SlotsSame.refl _ _, rfl, fun p' l' a' v' h _ => Or.inr (htw p' l' a' v' h),
+        fun p' l' a' v' h _ => Or.inr (htw p' l' a' v' h)⟩
+      rw [finaliseCapVF_eptShape (.ept p l m asid va), finCapV_eptNop σ hnop]
+      exact Set.mem_singleton _
+    · have hm : m = true := by
+        cases m
+        · exact absurd (Or.inl rfl) hnop
+        · rfl
+      have hf1 : fin0 = true := by
+        cases fin0
+        · exact absurd (Or.inr rfl) hnop
+        · rfl
+      subst hm hf1
+      by_cases hl0 : l = 0#u64
+      · -- final mapped root
+        subst hl0
+        obtain ⟨fin1, s1, a1, σ1, hfin1, hf, hfc, J1, hSS, hks1, hgo⟩ := J.finEptRootAny hA hAs hc
+        obtain rfl : fin1 = true := eq_of_ok_eq (hfin1.symm.trans hfin0)
+        rw [hf, WP.spec_ok]
+        refine ⟨rfl, σ1, by rw [← hfe'] at hfc; exact hfc, J1, hSS, hks1, fun _ _ _ _ h hl => ?_, fun _ _ _ _ h _ => ?_⟩
+        · obtain ⟨-, rfl, -⟩ := capability.Cap.Ept.inj h
+          exact (hl rfl).elim
+        · obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
+          exact hgo
+      · -- final mapped non-root
+        have hfin' : Fl4Spec.isFinalCap' (absCap (.Ept p l true asid va)) σ := of_decide_eq_true hfe'.symm
+        refine WP.spec_mono (J.finEptTblU hA hAs hc hl0) ?_
+        rintro res ⟨h1, σ1, hF, J1, hSS, hks, hU⟩
+        refine ⟨h1, σ1, ?_, J1, hSS, hks, fun _ _ _ _ h _ => ?_, fun _ _ _ _ h hl => ?_⟩
+        · rw [finaliseCapVF_eptShape (.ept p l true asid va), hF]
+          exact Set.mem_singleton _
+        · obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
+          exact Or.inl (hU (ept_final_uq hR hP hAs hc hfin'))
+        · obtain ⟨-, rfl, -⟩ := capability.Cap.Ept.inj h
+          exact absurd (UScalar.eq_of_val_eq (by rw [hl]; rfl)) hl0
+
+open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1 in
+set_option maxHeartbeats 4000000 in
 /-- **The delete of a slot holding any `Ept` cap at `VmEptState`** (gen 42b19, the Architect's goal 2: root level 0,
 unmapped, non-final and final non-root caps through one `EptCore.ofEmpty`): FL4's `cdt::delete(slot, true)` of a
 slot holding `Ept p l m asid va` ends in `Ok ()` with an outcome of the spec's `capDeleteVF`, `VmEptState V X XL` at
 the new ghost, the slot null, every other slot's cap and `ksb` kept. Cases on FL4's finality (`finalHyp_full`):
-* mapped root (`l = 0`, `m`): `delEptRoot`;
+* mapped root (`l = 0`, `m`): `finEptRootAny` (as `delEptRoot`);
 * unmapped, or not final: both finalisations do nothing (`fl4_finEptNop`, `finCapV_eptNop`); `ofEmpty`'s `hxl` from
   `ept_nonfinal_twin` (only asked of a mapped non-root cap, which is then not final);
 * final mapped non-root: P3/EptFinUnmap's `finEptTblU`, `hxl` from its unreachability with `ept_final_uq`.
-Then P3/EptDelRoot's `delEptStep`. From `ArchRefines` [P] only. -/
+Then P3/EptDelRoot's `delEptStep`. From `ArchRefines` [P] only. (Gen 42b55: the case analysis is `finEptK`'s.) -/
 theorem VmEptState.delEpt [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
     {sl : Fl4Spec.CslotPtr} {p l asid va : U64} {m : Bool} (hAs : AbsSlot Z.th sl)
@@ -279,55 +377,15 @@ theorem VmEptState.delEpt [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
         (∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s) y) ∧
         L.ksb r.2.1 = L.ksb s ⦄ := by
   have B := J.1.1
-  have hP := B.xtop.rel.1
-  have hR := B.xtop.rel.2.1.1
   have hDS : DState (L := L) Z.th s σ Z.G := ⟨B.xtop.rel.2.1, B.del, B.xtop.rel.2.2.1⟩
-  by_cases hroot : m = true ∧ l = 0#u64
-  · obtain ⟨rfl, rfl⟩ := hroot
-    exact J.delEptRoot arI hA hAs hc
-  obtain ⟨fin, hfin, hNF, -⟩ := finalHyp_full Z.th hP s σ Z.G sl _ hDS hAs hc (fun h => by cases h)
+  obtain ⟨fin, hfin, hNF, -⟩ := finalHyp_full Z.th B.xtop.rel.1 s σ Z.G sl _ hDS hAs hc (fun h => by cases h)
   have hfe : fin = decide (Fl4Spec.isFinalCap' (absCap (.Ept p l m asid va)) σ) := hNF (Or.inl ⟨trivial, rfl⟩)
-  have hfF : finF (L.mem s) (cslotAddr sl) = fin := by
-    have e := (is_final_eq (L := L) s (cslotAddr sl)).symm.trans hfin
-    exact eq_of_ok_eq e
-  by_cases hnop : m = false ∨ fin = false
-  · -- nothing to finalise
-    have htw : ∀ (p' l' asid' va' : U64), capability.Cap.Ept p l m asid va = .Ept p' l' true asid' va' →
-        ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64),
-          capV (L.mem s) y = .Ept p' lv' mm a' v' := by
-      intro _ _ _ _ h
-      obtain ⟨rfl, -, hm, -⟩ := capability.Cap.Ept.inj h
-      have hf0 : fin = false := hnop.resolve_left (by rw [hm]; decide)
-      exact ept_nonfinal_twin hP B.xtop.rel.2.1.2.2.1 hAs.isSlot hc (by rw [hfF, hf0])
-    refine VmEptState.delEptStep arI (.ept p l m asid va) hAs hc hR hfin (fl4_finEptNop s a hnop) ?_ J
-      (SlotsSame.refl _ _) rfl (fun p' l' a' v' h _ => Or.inr (htw p' l' a' v' h))
-      (fun p' l' a' v' h _ => Or.inr (htw p' l' a' v' h))
-    rw [finaliseCapVF_eptShape (.ept p l m asid va), ← hfe, finCapV_eptNop σ hnop]
-    exact Set.mem_singleton _
-  · -- final, mapped, not the root
-    have hm : m = true := by
-      cases m
-      · exact absurd (Or.inl rfl) hnop
-      · rfl
-    have hf1 : fin = true := by
-      cases fin
-      · exact absurd (Or.inr rfl) hnop
-      · rfl
-    subst hm hf1
-    have hl0 : l ≠ 0#u64 := fun h => hroot ⟨rfl, h⟩
-    obtain ⟨⟨rc, s1, a1⟩, hr, h1, σ1, hF, J1, hSS, hks, hU⟩ := spec_exists (J.finEptTblU hA hAs hc hl0)
-    simp only at h1 hF J1 hSS hks hU
-    subst h1
-    have hfin' : Fl4Spec.isFinalCap' (absCap (.Ept p l true asid va)) σ := of_decide_eq_true hfe.symm
-    refine VmEptState.delEptStep arI (.ept p l true asid va) hAs hc hR hfin hr ?_ J1 hSS hks
-      (fun _ _ _ _ h _ => by
-        obtain ⟨rfl, -⟩ := capability.Cap.Ept.inj h
-        exact Or.inl (hU (ept_final_uq hR hP hAs hc hfin')))
-      (fun _ _ _ _ h hl => by
-        obtain ⟨-, rfl, -⟩ := capability.Cap.Ept.inj h
-        exact absurd (UScalar.eq_of_val_eq (by rw [hl]; rfl)) hl0)
-    rw [finaliseCapVF_eptShape (.ept p l true asid va), ← hfe, hF]
-    exact Set.mem_singleton _
+  obtain ⟨⟨rc, s1, a1⟩, hr, h1, σ1, hfc, J1, hSS, hks, hxl, hxr⟩ := spec_exists (J.finEptK hA hAs
+    (.ept p l m asid va) hc fin (fun _ _ _ _ _ _ => hfe) (fun _ _ _ _ _ _ _ h => by cases h))
+  simp only at h1 hfc J1 hSS hks hxl hxr
+  subst h1
+  exact VmEptState.delEptStep arI (.ept p l m asid va) hAs hc B.xtop.rel.2.1.1 hfin hr (by rw [← hfe]; exact hfc) J1
+    hSS hks hxl hxr
 
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1 in
 set_option maxHeartbeats 4000000 in

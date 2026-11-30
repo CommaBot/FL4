@@ -21,6 +21,7 @@ leave out the backend and length errors proved in `P3/JAtZV3VDecE2`.
 
 Premises: **[J] `VcpuNyp2 arI AR`** (new, above); the platform premises and scope of `vcpuDecodeJ` unchanged.
 No existing statement changed.
+mmuAD gen 42b41 (decision Q2): the post is stated at `exAt ex 0` (P3/JAtZV3VDisp's `VCaps` / `VDecPostC` take FL4's `ex[0]` address).
 -/
 import Fl4Proofs.P3.JAtZV3VDecE2
 import Fl4Proofs.P3.JAtZV3VInv
@@ -45,7 +46,7 @@ def VLabelOKN (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) (lbl : U6
     JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ → p ∈ V → σ.kheap p.bv = some (.archObj (.vcpu vs)) →
     ExtraSlot st s ex b c → Sc b c →
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄
 
 /-- **[J] The X86VCPU paths not yet proved at `JAtZV3`** (module docstring). -/
 structure VcpuNyp2 (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) : Prop where
@@ -115,7 +116,7 @@ theorem JAtZV3.vcpuDecodeJ2 (N : VcpuNyp2 (L := L) arI AR) (hK : ARKeep arI AR) 
     (hc : b = false → obj.Slot.cap st sl s = ok c) (hct : ∀ t, c = .Thread t → Z.th t = some .tcb)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c) :
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ :=
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ :=
   J.vcpuDecodeJ N.toNyp hK hSy hVA hCap hAT hp hk lbl len call hb ex hsl hbn hc hct hIo
 
 /-- **The VCPU-cap arm of the invocation step at `JAtZV3`, over `VcpuNyp2`** (module docstring). -/
@@ -128,7 +129,7 @@ theorem JAtZV3.vcpuInvJ2 (N : VcpuNyp2 (L := L) arI AR) (hK : ARKeep arI AR) (hS
     (hc : b = false → obj.Slot.cap st sl s = ok c) (hct : ∀ t, c = .Thread t → Z.th t = some .tcb)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c) :
     syscall.decode_invocation st arI s a lbl len slot (.Vcpu p) block call cd fp buf ex ⦃ r =>
-      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ :=
+      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ :=
   J.vcpuInvJ N.toNyp hK hSy hVA hCap hAT hp hk lbl len slot block call cd fp hb ex hsl hbn hc hct hIo
 
 end

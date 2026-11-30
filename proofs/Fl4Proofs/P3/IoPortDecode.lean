@@ -69,7 +69,7 @@ theorem assertE_run {σ' ε : Type} {P : Prop} (h : P) (s : σ') :
 /-- The spec's port check, for an ordered range and a port. -/
 theorem ensure_run (f l : U64) (hfl : f.val ≤ l.val) (hl : l.val < 65536) (port : U64) (hp : port.val < 65536)
     {sz : Nat} (hsz : sz = 1 ∨ sz = 2 ∨ sz = 4) (σ : Fl4Spec.State Unit) :
-    (Fl4Spec.ensurePortOperationAllowed (Z := Unit) (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val))
+    (Fl4Spec.ensurePortOperationAllowed (Z := Unit) (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val) none)
       (Fl4Spec.ucast 32 (BitVec.ofNat 16 port.val)) sz).run σ =
       ({(if port.val < f.val ∨ port.val + sz - 1 > l.val then .error .illegalOperation else .ok (), σ)}, False) := by
   unfold Fl4Spec.ensurePortOperationAllowed
@@ -163,7 +163,7 @@ theorem port_in_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ :
     (hin : ∀ (a : A) p z, ∃ v a', arI.port_in a p z = ok (v, a')) :
     ioport.decode st arI s ar lbl length (.IoPort first last 0#u64) false buf ⦃ res =>
       PortPost σ (Fl4Spec.decodePortInvocation slbl (args.map UScalar.bv)
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))) s ar
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)) s ar
         (fun inv s' a' => ∃ port : U64, port.val < 65536 ∧
           inv = .invokeIOPort (.ioPortInvocation (BitVec.ofNat 16 port.val) (inData (portSz lbl))) ∧
           (∃ v, arI.port_in ar port ⟨BitVec.ofNat 64 (portSz lbl)⟩ = ok (v, a')) ∧
@@ -255,7 +255,7 @@ theorem port_out_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ 
     (hout : ∀ (a : A) p z d, ∃ a', arI.port_out a p z d = ok a') :
     ioport.decode st arI s ar lbl length (.IoPort first last 0#u64) call buf ⦃ res =>
       PortPost σ (Fl4Spec.decodePortInvocation slbl (args.map UScalar.bv)
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))) s ar
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)) s ar
         (fun inv s' a' => ∃ port data raw : U64, port.val < 65536 ∧
           data.val = raw.val % 2 ^ (8 * portSz lbl) ∧
           inv = .invokeIOPort (.ioPortInvocation (BitVec.ofNat 16 port.val) (outData raw.bv (portSz lbl))) ∧
@@ -355,7 +355,7 @@ theorem port_other_refines (s : S) (ar : A) (σ : Fl4Spec.State Unit) (lbl : U64
     (first last : U64) (call : Bool) :
     ioport.decode st arI s ar lbl length (.IoPort first last 0#u64) call buf ⦃ res =>
       PortPost σ (Fl4Spec.decodePortInvocation slbl args
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))) s ar (fun _ _ _ => False) res ⦄ := by
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)) s ar (fun _ _ _ => False) res ⦄ := by
   have hz : ioport.port_size lbl = ok 0#u64 := by
     unfold ioport.port_size
     have e : ∀ k : U64, k.val ≠ lbl.val → ¬ lbl = k := fun k hk h => hk (by rw [h])

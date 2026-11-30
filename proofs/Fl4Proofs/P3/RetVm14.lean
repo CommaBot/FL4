@@ -225,9 +225,11 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
   have Vo : VOnly (VsI V rb.toNat w) σ' := by
     intro p vs hp
     rcases hback p _ hp with h | ⟨r, cs, cs', -, e⟩ | ⟨j, hj, rfl, -⟩
-    · obtain ⟨v, hv, e⟩ := C.vo p vs h; exact ⟨v, Or.inl hv, e⟩
+    · rcases C.vo p vs h with ⟨v, hv, e⟩ | h0
+      · exact Or.inl ⟨v, Or.inl hv, e⟩
+      · exact Or.inr h0
     · cases e
-    · exact ⟨_, Or.inr ⟨j, hj, rfl⟩, rfl⟩
+    · exact Or.inl ⟨_, Or.inr ⟨j, hj, rfl⟩, rfl⟩
   have Vr : VRel (VsI V rb.toNat w) σ' (L.mem s') := by
     rintro v (hv | ⟨j, hj, rfl⟩) vs hk'
     · rw [hvk' v hv] at hk'
@@ -243,21 +245,6 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
         · rcases (hFs _ hb).1 v hv with h | h <;> omega
       exact vcpuRel_congrAL (vmemW_agreeAL (m := L.mem s) (m' := L.mem s') hAL) (C.vr v hv vs hk')
     · exact vcpuRel_of_at (m := L.mem s') hvk (hfV _ (Or.inr ⟨j, hj, rfl⟩)).1 (hVR j hj) hk'
-  have hcap' : ∀ y, IsSlot Z.th y → capV (L.mem s') y = .Null ∨
-      (∀ f l o, capV (L.mem s') y ≠ .IoPort f l o) ∨ capV (L.mem s') y = capV (L.mem s) y := by
-    intro y hy
-    by_cases h0 : capV (L.mem s') y = .Null
-    · exact Or.inl h0
-    rcases hcaps y hy h0 with ⟨j, hj, rfl⟩ | ⟨-, e | ⟨-, p0, sb0, fi0, fi1, d0, -, e⟩⟩
-    · right; left; rw [hcw j hj, hcj]; simp [capsOf]
-    · exact Or.inr (Or.inr e)
-    · right; left; rw [e]; exact fun _ _ _ h => by cases h
-  have hNI : NoIoTcb Z.th (L.mem s') := by
-    intro y hy f l o' h
-    rcases hcap' y (isSlot_thTcb hy) with h0 | h0 | h0
-    · rw [h0] at h; cases h
-    · exact absurd h (h0 f l o')
-    · rw [h0] at h; exact C.noIoTcb y hy f l o' h
   have Rv : RunVmB (L := L) Z.th s' := by
     intro t ht h8
     rw [(kTV t ht).1]; exact C.rvm t ht (by rw [← (kTV t ht).2]; exact h8)
@@ -342,7 +329,7 @@ theorem VcpuCore.ofRet14 (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C :
   rw [hcv] at hE
   obtain ⟨-, ⟨-, -, hM, -, -⟩, -⟩ := B.xtop.rel
   obtain ⟨-, ⟨-, -, hM', -, -⟩, -⟩ := B'.xtop.rel
-  exact ⟨(by rw [hth]; exact E'), Vo, Vr, (by rw [hth]; exact hNI), (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2,
+  exact ⟨(by rw [hth]; exact E'), Vo, Vr, (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2,
     (by rw [hth]; exact Rv), Jv, (by rw [hth]; exact Vl'), Vb,
     VirtVCapped.VCapped.toM hM' (VirtVCapped.VCapped.of_retExp hE (C.vcap.toG hM)),
     C.tcap.of_chains hM hM' (fun v hv hn => by

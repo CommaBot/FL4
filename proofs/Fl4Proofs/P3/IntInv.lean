@@ -18,7 +18,7 @@ noncomputable section
 
 /-- l4v `valid_ioports`: every IO port cap's ports are allocated. -/
 def SpecIoPorts (σ : Fl4Spec.State Unit) : Prop :=
-  ∀ sl f l, Fl4Spec.getCap (Z := Unit) sl σ = ({(.archObjectCap (.ioPortCap f l), σ)}, False) →
+  ∀ sl f l o, Fl4Spec.getCap (Z := Unit) sl σ = ({(.archObjectCap (.ioPortCap f l o), σ)}, False) →
     f ≤ l ∧ ∀ p, f ≤ p → p ≤ l → σ.archState.x64AllocatedIoPorts p = true
 
 /-- The IRQ node's slots hold notification caps or nothing. -/
@@ -39,7 +39,7 @@ theorem ioPortsAlloc_of_spec {s : S} {kb : U64} {σ : Fl4Spec.State Unit} {G : M
   rw [capV_of_capAt hc] at hfl; subst hfl
   obtain ⟨hf, hl, -⟩ := hca.1
   rw [hca.abs] at hg
-  obtain ⟨h1, h2⟩ := hS ysl _ _ hg
+  obtain ⟨h1, h2⟩ := hS ysl _ _ _ hg
   have e : ∀ x : U64, x.val < 2 ^ 16 → (BitVec.ofNat 16 x.val : BitVec 16).toNat = x.val := fun x hx => by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hx
   have hle : f.val ≤ l.val := by

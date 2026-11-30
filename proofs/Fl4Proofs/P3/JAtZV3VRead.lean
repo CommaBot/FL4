@@ -14,6 +14,8 @@ At a `JAtZV3` state, for a VCPU `p ∈ V` whose spec object is `vs` (gen 30's `V
   **`rdCr2Svm`** (VMCB CR2 = `vs.get k (.msr msrCr2)`, its canonical place).
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3Gpr
 import Fl4Proofs.P3.JAtZV3Vmcs
@@ -76,18 +78,29 @@ theorem v3_rdw (m : U64 → U64) {p : U64} (hf : p.val % 32768 = 0 ∧ p.val + 3
 variable {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
+
+theorem VmBaseF.vfitV (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) :
+    p.val % 32768 = 0 ∧ p.val + 32768 ≤ 2 ^ 64 :=
+  (J.base.jvLay J.vm).vfit p hp
 
 theorem JAtZV3.vfitV (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) :
     p.val % 32768 = 0 ∧ p.val + 32768 ≤ 2 ^ 64 :=
-  (J.z2.zv.base.jvLay J.z2.zv.vm).vfit p hp
+  J.toF.vfitV hp
+
+/-- The word at offset `o` of a VCPU of `V`, as the relation's view (`v3_rdw` at a `JAtZV3` state). -/
+theorem VmBaseF.rdw (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) {o : U64}
+    (ho : o.val < 32768) (ha : o.val % 8 = 0) :
+    (L.mem s (core.num.U64.wrapping_add p o)).bv = vmemW (L.mem s) (p.bv + o.bv) :=
+  v3_rdw _ (J.vfitV hp) ho ha
 
 /-- The word at offset `o` of a VCPU of `V`, as the relation's view (`v3_rdw` at a `JAtZV3` state). -/
 theorem JAtZV3.rdw (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) {o : U64}
     (ho : o.val < 32768) (ha : o.val % 8 = 0) :
     (L.mem s (core.num.U64.wrapping_add p o)).bv = vmemW (L.mem s) (p.bv + o.bv) :=
-  v3_rdw _ (J.vfitV hp) ho ha
+  J.toF.rdw hp ho ha
 
-theorem JAtZV3.rdPend (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem VmBaseF.rdPend (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
     (L.mem s (core.num.U64.wrapping_add p vcpu.PENDING) != 0#u64) = vs.exit.pending := by
   have hC := v3_relC (J.vr p hp vs hk)
@@ -95,7 +108,12 @@ theorem JAtZV3.rdPend (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
   have hv : vcpu.PENDING.val = 20520 := by unfold vcpu.PENDING; rfl
   rw [v3_bne0, J.rdw hp (by rw [hv]; omega) (by rw [hv]), e, hC.pending]
 
-theorem JAtZV3.rdValid (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem JAtZV3.rdPend (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
+    (L.mem s (core.num.U64.wrapping_add p vcpu.PENDING) != 0#u64) = vs.exit.pending :=
+  J.toF.rdPend hp hk
+
+theorem VmBaseF.rdValid (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
     (L.mem s (core.num.U64.wrapping_add p vcpu.VALID) != 0#u64) = vs.exit.valid := by
   have hC := v3_relC (J.vr p hp vs hk)
@@ -103,14 +121,25 @@ theorem JAtZV3.rdValid (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
   have hv : vcpu.VALID.val = 20528 := by unfold vcpu.VALID; rfl
   rw [v3_bne0, J.rdw hp (by rw [hv]; omega) (by rw [hv]), e, hC.valid]
 
+theorem JAtZV3.rdValid (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
+    (L.mem s (core.num.U64.wrapping_add p vcpu.VALID) != 0#u64) = vs.exit.valid :=
+  J.toF.rdValid hp hk
+
 /-- `VALID` read as zero exactly when the spec has no saved exit. -/
-theorem JAtZV3.rdValid0 (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem VmBaseF.rdValid0 (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
     L.mem s (core.num.U64.wrapping_add p vcpu.VALID) = 0#u64 ↔ vs.exit.valid = false := by
   rw [← J.rdValid hp hk]
   simp
 
-theorem JAtZV3.rdExit (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+/-- `VALID` read as zero exactly when the spec has no saved exit. -/
+theorem JAtZV3.rdValid0 (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
+    L.mem s (core.num.U64.wrapping_add p vcpu.VALID) = 0#u64 ↔ vs.exit.valid = false :=
+  J.toF.rdValid0 hp hk
+
+theorem VmBaseF.rdExit (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (o : U64) (j : Fin 30)
     (ho : o.val = 20992 + 8 * j.val) :
     (L.mem s (core.num.U64.wrapping_add p o)).bv = vs.exit.mrs j := by
@@ -118,7 +147,13 @@ theorem JAtZV3.rdExit (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
   have e : o.bv = Fl4Spec.exitOff j := BitVec.eq_of_toNat_eq (by rw [v3_exit_val]; exact ho)
   rw [J.rdw hp (by have := j.isLt; omega) (by omega), e, hC.mrs]
 
-theorem JAtZV3.rdGpr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem JAtZV3.rdExit (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (o : U64) (j : Fin 30)
+    (ho : o.val = 20992 + 8 * j.val) :
+    (L.mem s (core.num.U64.wrapping_add p o)).bv = vs.exit.mrs j :=
+  J.toF.rdExit hp hk o j ho
+
+theorem VmBaseF.rdGpr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (o : U64) (j : Fin 15)
     (ho : o.val = 20736 + 8 * j.val) :
     (L.mem s (core.num.U64.wrapping_add p o)).bv = vs.get Fl4Spec.virtKind (.gpr j) := by
@@ -127,7 +162,13 @@ theorem JAtZV3.rdGpr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p 
   rw [J.rdw hp (by have := j.isLt; omega) (by omega), e, ← hC.gpr]
   rfl
 
-theorem JAtZV3.rdVmcs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem JAtZV3.rdGpr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (o : U64) (j : Fin 15)
+    (ho : o.val = 20736 + 8 * j.val) :
+    (L.mem s (core.num.U64.wrapping_add p o)).bv = vs.get Fl4Spec.virtKind (.gpr j) :=
+  J.toF.rdGpr hp hk o j ho
+
+theorem VmBaseF.rdVmcs (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .vmx)
     (f : U64) (hf : Fl4Spec.Vmx.readable f.bv = true) :
     (L.mem s ⟨p.bv + Fl4Spec.vmcsOff f.bv⟩).bv = vs.get Fl4Spec.virtKind (.vmcs f.bv) := by
@@ -145,7 +186,13 @@ theorem JAtZV3.rdVmcs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
   rw [← hw, ← R.vmcs f.bv (Or.inr hf), hvk]
   rfl
 
-theorem JAtZV3.rdCr2Vmx (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem JAtZV3.rdVmcs (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .vmx)
+    (f : U64) (hf : Fl4Spec.Vmx.readable f.bv = true) :
+    (L.mem s ⟨p.bv + Fl4Spec.vmcsOff f.bv⟩).bv = vs.get Fl4Spec.virtKind (.vmcs f.bv) :=
+  J.toF.rdVmcs hp hk hvk f hf
+
+theorem VmBaseF.rdCr2Vmx (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .vmx) :
     (L.mem s (core.num.U64.wrapping_add p vcpu.CR2)).bv = vs.get Fl4Spec.virtKind (.msr Fl4Spec.msrCr2) := by
   have R0 := J.vr p hp vs hk
@@ -156,7 +203,12 @@ theorem JAtZV3.rdCr2Vmx (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   rw [J.rdw hp (by rw [hv]; omega) (by rw [hv]), e, ← R.cr2, hvk]
   rfl
 
-theorem JAtZV3.rdVmcb (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem JAtZV3.rdCr2Vmx (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .vmx) :
+    (L.mem s (core.num.U64.wrapping_add p vcpu.CR2)).bv = vs.get Fl4Spec.virtKind (.msr Fl4Spec.msrCr2) :=
+  J.toF.rdCr2Vmx hp hk hvk
+
+theorem VmBaseF.rdVmcb (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .svm)
     (o : U64) (hr : Fl4Spec.Svm.readable o.bv = true) (hh : Fl4Spec.Svm.hiddenRead o.bv = false)
     (hx : o.bv ≠ Fl4Spec.Svm.rax) (ho : o.val < 20480) :
@@ -176,6 +228,13 @@ theorem JAtZV3.rdVmcb (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
   show _ = vs.fields (Fl4Spec.VField.canon .svm (.vmcb o.bv))
   simp [Fl4Spec.VField.canon, hx]
 
+theorem JAtZV3.rdVmcb (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .svm)
+    (o : U64) (hr : Fl4Spec.Svm.readable o.bv = true) (hh : Fl4Spec.Svm.hiddenRead o.bv = false)
+    (hx : o.bv ≠ Fl4Spec.Svm.rax) (ho : o.val < 20480) :
+    (L.mem s (core.num.U64.wrapping_add p o)).bv = vs.get Fl4Spec.virtKind (.vmcb o.bv) :=
+  J.toF.rdVmcb hp hk hvk o hr hh hx ho
+
 theorem v3_cr2_val : (Fl4Spec.Svm.cr2).toNat = 1600 := by decide
 theorem v3_cr2_rd : Fl4Spec.Svm.readable Fl4Spec.Svm.cr2 = true := by decide
 theorem v3_cr2_hid : Fl4Spec.Svm.hiddenRead Fl4Spec.Svm.cr2 = false := by decide
@@ -190,7 +249,7 @@ theorem v3_cr2_canon : Fl4Spec.VField.canon .svm (.msr Fl4Spec.msrCr2) = .vmcb F
 theorem v3_cr2_canon' : Fl4Spec.VField.canon .svm (.vmcb Fl4Spec.Svm.cr2) = .vmcb Fl4Spec.Svm.cr2 := by
   simp only [Fl4Spec.VField.canon, v3_cr2_rax, and_false, ↓reduceIte]
 
-theorem JAtZV3.rdCr2Svm (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem VmBaseF.rdCr2Svm (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .svm) :
     (L.mem s (core.num.U64.wrapping_add p 1600#u64)).bv = vs.get Fl4Spec.virtKind (.msr Fl4Spec.msrCr2) := by
   have e : (1600#u64 : U64) = ⟨Fl4Spec.Svm.cr2⟩ :=
@@ -200,6 +259,11 @@ theorem JAtZV3.rdCr2Svm (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   show vs.fields (Fl4Spec.VField.canon .svm (.vmcb Fl4Spec.Svm.cr2)) =
     vs.fields (Fl4Spec.VField.canon .svm (.msr Fl4Spec.msrCr2))
   rw [v3_cr2_canon, v3_cr2_canon']
+
+theorem JAtZV3.rdCr2Svm (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (hvk : Fl4Spec.virtKind = .svm) :
+    (L.mem s (core.num.U64.wrapping_add p 1600#u64)).bv = vs.get Fl4Spec.virtKind (.msr Fl4Spec.msrCr2) :=
+  J.toF.rdCr2Svm hp hk hvk
 
 end
 

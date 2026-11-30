@@ -1,0 +1,493 @@
+# Porting the seL4 abstract spec to Lean: AArch64
+
+`Fl4SpecA64` is the Lean port of seL4's Isabelle abstract specification, MCS
+version, for AArch64 (DESIGN.md §9, "The abstract spec"). It is a Lake library
+of its own (`lean_lib Fl4SpecA64`), independent of the x86 port: from `Fl4Spec`
+it imports only `Fl4Spec.Monad` (the nondeterministic monad, not duplicated),
+and nothing from `Fl4Proofs`, `Fl4Core` or `Fl4CoreA64`. Everything is in the
+namespace `Fl4SpecA64` (with `open Fl4Spec` for the monad), so the two ports can
+be imported together.
+
+## Source
+
+l4v branch `rt` at **f44de69e426184f5edff14aeb8d8e03385f33c01** (2026-11-06),
+the commit the x86 port names (`Fl4Spec/PORTING.md`); it is an ancestor of the
+`rt` tip (f3aa07fe, 2026-11-26, 5 commits ahead). Directories `spec/abstract`
+(generic), `spec/abstract/AARCH64`, `spec/machine`, `spec/machine/AARCH64`,
+`spec/design/m-skel/AARCH64`, `spec/design/skel`, `spec/design/skel/AARCH64`,
+and the Haskell they include (`spec/haskell/src/SEL4/...`).
+
+l4v's AArch64 spec is the hypervisor (EL2) configuration: VCPUs, the VGIC,
+virtual timer events and Stage-2-style VSpaces are part of it. On `rt` the
+AArch64 theories are MCS already, so, unlike the x86 port, nothing is taken
+from another architecture.
+
+## Rules
+
+The rules of `Fl4Spec/PORTING.md` apply unchanged (transliterate; cite every
+definition as `l4v: <Theory>.<name>`; Isabelle `snake_case` → Lean `camelCase`;
+the monad; words; underspecified machine operations stay underspecified;
+records → structures; arch locales → plain definitions; executable where
+deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
+
+- **Strict `Ext/` isolation.** `Fl4SpecA64/*` outside `Ext/` mirrors l4v
+  exactly. Every FL4-only feature, value or behaviour (FL4's label numbers,
+  ASID width, `MAX_PERIOD_US`, `ArmHighVSpace`, TCB timers, frame batches,
+  `ARMVCPURun`, multi-core idle threads and affinity, ...) goes in
+  `Fl4SpecA64/Ext/`, never into a ported file. The x86 port's FL4 deviations
+  inside ported files (its "FL4 deviation" items) are **not** carried over.
+  The **sole** in-port change is the uniform `ext` hook on l4v's closed
+  types (Architect's ruling of generation 3, decision 1 (i); "The `ext`
+  hook" below): one `| ext …` constructor or `ext` field per type, its
+  payload in `Ext/ArchTypes`, every ported function unchanged on every
+  non-`ext` value. One function also tests an `ext` value outside a match
+  (`end_timeslice`, Architect's ruling of generation 4; "In-port hooks"
+  below).
+- **Multi-core-ready.** Nothing in the port or in `Ext/` assumes a single core
+  (no x86 `only_idle`-style "every TCB's affinity is the current core"). The
+  ported state is l4v's single-core state, read as one core's view; the
+  per-core idle thread / SC and the per-TCB affinity are `Ext/MultiCore`'s
+  `McState`, beside the ported state.
+- **Flat state, minimal platform interface.** Records are l4v's (one
+  `extends` where l4v has a record extension, `vcpu = vcpu_state + ...`); the
+  platform is only `Kernel_Config`'s constants (one opaque `kernelConfig`).
+
+## Module map
+
+| Lean module                       | l4v theories                                                                 |
+|-----------------------------------|------------------------------------------------------------------------------|
+| `Fl4SpecA64/Machine.lean`         | Lib/Word_Lib helpers, Kernel_Config (+ Kernel_Config_Lemmas, AARCH64/Arch_Kernel_Config_Lemmas facts), machine/AARCH64/Platform, machine/Time, m-skel/AARCH64/MachineTypes (Haskell RegisterSet/AARCH64.hs, Structures/AARCH64.hs `VPPIEventIRQ`, Hardware/AARCH64.hs), machine/MachineMonad, machine/AARCH64/MachineOps, abstract/AARCH64/Machine_A, MiscMachine_A |
+| `Fl4SpecA64/Types.lean`           | CapRights_A, VMRights_A, ExceptionTypes_A, AARCH64/ArchInvocationLabels_H, InvocationLabels_H, AARCH64/ArchLabelFuns_H, InvocationLabels_A |
+| `Fl4SpecA64/AARCH64/Structs.lean` | AARCH64/ArchVMAttributes_A, Structs_B, AARCH64/Arch_Structs_B, AARCH64/Arch_Structs_A |
+| `Fl4SpecA64/Structures.lean`      | Structures_A                                                                 |
+| `Fl4SpecA64/Deterministic.lean`   | List_Lib helpers, Deterministic_A, Exceptions_A (KHeap_A imports them)       |
+| `Fl4SpecA64/KHeap.lean`           | KHeap_A, AARCH64/ArchVSpaceAcc_A (+ Reader_Option_Monad `oapply`, `oapply2`) |
+| `Fl4SpecA64/CSpaceAcc.lean`       | CSpaceAcc_A, Sporadic_A                                                      |
+| `Fl4SpecA64/Invocations.lean`     | AARCH64/ArchInvocation_A, Invocations_A                                      |
+| `Fl4SpecA64/Retype.lean`          | AARCH64/ArchRetype_A, AARCH64/ArchIpcCancel_A, Retype_A                      |
+| `Fl4SpecA64/AARCH64/VCPU.lean`    | AARCH64/FPU_A, AARCH64/ArchTcb_A, AARCH64/VCPUAcc_A                          |
+| `Fl4SpecA64/AARCH64/VSpace.lean`  | AARCH64/ArchVSpace_A, AARCH64/ArchCSpace_A                                   |
+| `Fl4SpecA64/TcbAcc.lean`          | TcbAcc_A                                                                     |
+| `Fl4SpecA64/IpcCancel.lean`       | IpcCancel_A                                                                  |
+| `Fl4SpecA64/SchedContext.lean`    | SchedContext_A                                                               |
+| `Fl4SpecA64/CSpace.lean`          | CSpace_A                                                                     |
+| `Fl4SpecA64/AARCH64/Arch.lean`    | AARCH64/VCPU_A, AARCH64/Arch_A                                               |
+| `Fl4SpecA64/Schedule.lean`        | Schedule_A                                                                   |
+| `Fl4SpecA64/Tcb.lean`             | Tcb_A, AARCH64/ArchFault_A                                                   |
+| `Fl4SpecA64/Ipc.lean`             | Ipc_A                                                                        |
+| `Fl4SpecA64/Interrupt.lean`       | AARCH64/ArchInterrupt_A, Interrupt_A                                         |
+| `Fl4SpecA64/Decode.lean`          | AARCH64/ArchDecode_A, Decode_A                                               |
+| `Fl4SpecA64/Init.lean`            | AARCH64/Init_A                                                               |
+| `Fl4SpecA64/Syscall.lean`         | Event_H (Haskell `SEL4/API/Syscall.lhs`), AARCH64/Hypervisor_A, Syscall_A    |
+| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode |
+
+The module order is l4v `rt`'s AARCH64 import graph: KHeap_A (with
+ArchVSpaceAcc_A) → CSpaceAcc_A → Sporadic_A → ArchInvocation_A/Invocations_A
+→ ArchRetype_A, ArchIpcCancel_A → Retype_A → FPU_A → ArchTcb_A → VCPUAcc_A →
+ArchVSpace_A → ArchCSpace_A → TcbAcc_A → IpcCancel_A → SchedContext_A →
+CSpace_A → VCPU_A → Arch_A → Schedule_A → Tcb_A → ArchFault_A → Ipc_A →
+ArchInterrupt_A → Interrupt_A → ArchDecode_A → Decode_A → Init_A →
+Hypervisor_A → Syscall_A. Unlike x86, ArchTcb_A comes before VCPUAcc_A (l4v
+imports FPU_A → ArchTcb_A → VCPUAcc_A), so it is in `AARCH64/VCPU`, and VCPU_A
+(which imports TcbAcc_A) is in `AARCH64/Arch`. IpcCancel_A imports Init_A in
+l4v only for `idle_sc_ptr`, which AARCH64 has in Machine_A (`Machine.lean`), so
+Init comes after Decode, as in the x86 port. The single entry point is
+`Fl4SpecA64.callKernel` (Syscall_A `call_kernel`); the dummy initial state is
+`Fl4SpecA64.initASt`.
+
+## Near-copies of x86 files
+
+The Architect ruled separate libraries, so these copies of the x86 port's
+generic parts are accepted (generic l4v theories at the same commit, which
+differ from the x86 port only in the arch types they mention):
+
+- `Machine.lean` §"Lib and Word_Lib helpers": verbatim from
+  `Fl4Spec/Machine.lean` (word operations, `undefined`, `the`, `The`,
+  `partialInv`, `setMax`, `theIndex`, `dom`, `ran`).
+- `Machine.lean` §"Time" and §"MachineMonad": from `Fl4Spec/Machine.lean`,
+  without the x86 `maxPeriodUs` field (see Deviations).
+- `Types.lean` §CapRights_A, §VMRights_A, §ExceptionTypes_A, §InvocationLabels_H:
+  verbatim from `Fl4Spec/Types.lean` (`Fault` carries the AArch64 `ArchFault`).
+- `AARCH64/Structs.lean` §Structs_B: verbatim from `Fl4Spec/X64/Structs.lean`.
+- `Structures.lean`: `Fl4Spec/Structures.lean` without the x86 port's three
+  in-port FL4 deviations, so l4v's Structures_A again: no `RunningVM` thread
+  state (and its `runnable` / `ipc_queued_thread_state` arms), no sixth TCB
+  slot `tcbEpt` (`tcb_cnode_map` has l4v's five slots), no state field
+  `idleSc` (the ported operations will read l4v's constant `idle_sc_ptr`,
+  `idleScPtr`; the per-core idle SC is `Ext/MultiCore`'s). Generation 4
+  adds the `ext` hook (below), which brings back a thread state and TCB
+  slots in l4v's own shape: one `ext` constructor and one `tcbExt` field.
+- `KHeap.lean` §KHeap_A: verbatim from `Fl4Spec/KHeap.lean`'s KHeap_A part.
+  Its ArchVSpaceAcc_A part is written from AARCH64/ArchVSpaceAcc_A.
+- `CSpaceAcc.lean`: `Fl4Spec/CSpaceAcc.lean` without the x86 `tcbEpt` arm of
+  `set_cap`, and with the `ext` hook's two slot arms (generation 4).
+- `Deterministic.lean`: verbatim from `Fl4Spec/Deterministic.lean` except
+  `free_asid_pool_select`, whose `ucast` is to l4v's `asid` (16 bits here; the
+  x86 port casts to its 64-bit `asid`).
+
+- `Invocations.lean` §Invocations_A, `Retype.lean` §Retype_A,
+  `Interrupt.lean` §Interrupt_A, `Decode.lean` (label enumerations and
+  §Decode_A), `Syscall.lean` (§Event_H and §Syscall_A), `TcbAcc.lean`,
+  `Schedule.lean`: verbatim from the x86 files, apart from the imports, the
+  namespace, and two x86 hard-codings: `decode_irq_control_invocation` casts
+  the IRQ word to `irq_len` (x86: `ucast 8`), and `Tcb.lean` qualifies
+  `Fl4SpecA64.setFlags`.
+- `IpcCancel.lean` (`sched_context_unbind_all_tcbs`), `SchedContext.lean`
+  (`commit_time`) and `Ipc.lean` (`charge_budget`) compare with l4v's
+  constant `idle_sc_ptr` (`idleScPtr`), where the x86 files read their FL4
+  state field `idleSc`.
+- `Ipc.lean`'s `end_timeslice` has the x86 file's FL4 case (no timeout
+  fault for a thread running a guest) as the `ext` guard of "In-port hooks"
+  (`.ext .runningVM`; x86: `.runningVM`).
+- `CSpace.lean`'s `finalise_cap` of a final thread cap returns a zombie of
+  `fl4TcbSlotCount` = 7 slots, l4v's 5 and the `ext` hook's 2 (x86: 6, its
+  `tcbEpt`).
+- `Tcb.lean` §Tcb_A: verbatim; its ArchTcb_A part is the AARCH64 one in
+  `AARCH64/VCPU.lean`.
+- `Init.lean`: the shape of the x86 file, the content from AARCH64/Init_A.
+- `Ext/Tick.lean`, `Ext/TcbSize.lean` and `Ext/Timer.lean` (the
+  `fl4TimerSignal` ... `fl4Awaken` part): verbatim from the x86 `Ext/` files
+  (FL4's clock reading, timer firing and TCB size are the same on both
+  architectures); `Ext/IrqNode.lean`: the x86 module with FL4's AArch64 IRQ
+  count, the 13-bit `irq` and the AArch64 initial heap.
+
+Everything else in these files is written from the AARCH64 sources.
+
+## Encodings (in addition to `Fl4Spec/PORTING.md`'s)
+
+- **Concrete widths** (Step 0 of generation 2, ruled by the Architect: no
+  opaque type widths). Every type width is a numeral the refinement can match
+  definitionally with `fl4-core`'s fixed AArch64 widths (as the x86 port's
+  `irq = BitVec 8`); only runtime/config *values* (`numDomains`,
+  `resetChunkBits`, `retypeFanOutLimit`, `maxIRQ`, `physBase`, the GIC
+  version, ...) stay in the opaque `kernelConfig`. `Machine.lean` and
+  `AARCH64/Structs.lean` check each width with `example : … := rfl`.
+  - `irqBits` (Kernel_Config) is `13`: `irq` is `BitVec 13`, the width of
+    FL4's AArch64 IRQ numbers (`fl4-core` `arch/aarch64/layout.rs` `irq`:
+    SPIs up to 1019, each core's banked SGIs/PPIs at `1024 + 32 * core` for
+    128 cores, 256 LPIs, `MAX = 5375 < 2^13`). `maxIRQ` is a value with
+    `maxIRQ < 2^13` (l4v `maxIRQ_less_2p_irqBits`).
+  - `config_ARM_PA_SIZE_BITS_40` is the concrete `false`: `vs_index` is
+    `BitVec 9` (512-entry top-level table), `vm_level` is `Fin 5` (four
+    page-table levels and the ASID pool level), `ipa_size = 44`, so `ppn` is
+    `BitVec 32`. This is FL4's 4 KiB-granule, 4-level VSpace. `pt_index` is
+    l4v's `BitVec 9` (always).
+  - `sgi_target` is `BitVec 32` (l4v: `gicNumTargets_bits` bits, 32 under
+    GICv3, 3 under GICv2). The GIC version stays a configured value
+    (`config_ARM_GIC_V3`; FL4 reads it at boot); under GICv2 the values
+    agree because `decode_sgi_signal_invocation` checks `target <
+    gicNumTargets` before the cast. FL4 has no SGI-signal caps.
+  - **The physical-memory bound (Architect's ruling, option (a)):** l4v's
+    AArch64 `ppn` has `ipa_size - pageBits = 32` bits, so a page-table
+    descriptor's output address is below 2^44 (16 TiB). FL4's descriptors
+    carry 48-bit output addresses (`vspace.rs` `ADDR_MASK`), and l4v has no
+    48-bit configuration (its `ipa_size` is 40 or 44). The port keeps l4v's
+    32-bit `ppn` untouched, and `paddr < 2^44` is a **[P]** platform premise
+    of P3: every physical address FL4's AArch64 kernel maps (RAM and device
+    frames, page tables) is below 2^44. No `Ext/` widening: it would replace
+    the `pte` type every VSpace function of the port reads, i.e. a second
+    copy of ArchVSpaceAcc_A / ArchVSpace_A, for machines no FL4 platform
+    has (every platform FL4 boots on has less than 16 TiB of physical
+    address space in use).
+- **`vm_level`** is `Fin vmLevelCount` (`vmLevelCount = 5`), with a `NeZero`
+  instance (Isabelle numeral types and `Fin` have the same modular arithmetic
+  and `maxBound`).
+- **`Kernel_Config.maxIRQ`** is a generic numeral in l4v; here
+  `maxIRQ {w} : BitVec w` (the configured number at every word length).
+- **Kernel_Config** is one opaque `kernelConfig : KernelConfig` carrying the
+  generated constants the spec uses (`numDomains`, `resetChunkBits`,
+  `retypeFanOutLimit`, `maxIRQ`, `physBase`, `config_ARM_GIC_V3`,
+  `config_DISABLE_WFI_WFE_TRAPS`, `CONFIG_L1_CACHE_LINE_SIZE_BITS`) and the
+  facts `Kernel_Config_Lemmas` / `Arch_Kernel_Config_Lemmas` prove of them by
+  unfolding (`numDomains_not_zero`, `numDomains_fits_domainBits`,
+  `maxIRQ_less_2p_irqBits`, `irqVTimerEvent_le_maxIRQ`, `cacheLineBits_sanity`);
+  the other lemmas of those files follow from these. The witness is a
+  GICv3, 44-bit-PA configuration. `config_HAVE_FPU` is `true` (every AArch64
+  configuration has an FPU).
+- **Axiomatizations** (`irq_oracle` with `irq_oracle_max_irq`; Time.thy's
+  `consts` and axioms) are opaque structures inhabited by a witness, the axioms
+  theorems projected from them, as in the x86 port. No Lean `axiom`.
+- **Name clashes.** MachineTypes and Arch_Structs_A both define
+  `default_gic_vcpu_interface` (MachineTypes' without `vgicHCRTALL0`): the
+  abstract spec's (Arch_Structs_A) is `defaultGicVcpuInterface`, MachineTypes'
+  is `MachineTypes.defaultGicVcpuInterface`. Arch_Structs_A's
+  `parse_time_arg` is `parseTimeArgA` (Arch_Structs_B's `parseTimeArg` keeps
+  the plain name). Machine_A's `pptr_base`, `kdev_base`, `kernel_elf_base`,
+  `msg_info_register`, ... keep their l4v names next to Platform's
+  `pptrBase`, `kdevBase`, `kernelELFBase` and the Haskell `msgInfoRegister`.
+- **Haskell `Enum` ranges** of registers (`[X0 .. X8]`, `[X9 .. X15]`, ...) are
+  explicit lists `Register.x0ToX8` etc.; `fromEnum` on `VCPUReg` is its
+  position in `VCPUReg.enum`.
+- **`discs_sels`** of `arch_kernel_obj`: the discriminators (`is_ASIDPool`,
+  ...) are ported as `ArchKernelObj.isAsidPool` etc.; the generated
+  selectors of its unnamed fields are not ported (l4v names none of them).
+- **Reader-option combinators** missing from `Fl4Spec.Monad` (which this
+  library may not edit): `oapply`, `oapply2` (KHeap). The existing ones are
+  `Lookup.oreturn`, `Lookup.oassert`, ... (qualified: they are in
+  `Fl4Spec.Lookup`).
+- **Recursion on `vm_level`.** `pt_walk` and `pt_lookup_from_level` (Isabelle
+  `fun`s recursing on `level - 1`) take a fuel argument equal to `level.val`
+  (`ptWalkN`, `ptLookupFromLevelN`; the module header of KHeap gives the
+  argument why this is l4v's function); `ptWalk` / `ptLookupFromLevel` are the
+  l4v functions.
+- **The `level_type` coercion** (`declare [[coercion level_type]]`) is not a
+  Lean coercion: later modules call `levelType` explicitly.
+
+## Deviations
+
+- **Not ported:** lemmas and sanity checks (`attribs_from_to_word`,
+  `ppn_len_def'`, `vs_index_ptTranslationBits`, `pt_index_ptTranslationBits`,
+  `ppn_len`, `loadWord_storeWord_is_return`, `upto0_7_def`, Time.thy's
+  lemmas, the Arch_Kernel_Config_Lemmas lemmas beyond the five facts above),
+  `translations`, code-equation declarations. MachineTypes' `ONLY` list
+  names `vmFaultTypeFSR`, which the Haskell at f44de69 does not define.
+- **Haskell types excluded by `#INCLUDE_HASKELL ... NOT`** (`FPUState`,
+  `UserContext`, `newContext`, ...) are not ported from the Haskell; their
+  Isabelle versions are (`fpu_state`, `user_context`, `new_context`).
+- **`vcpuRegNum`** (Haskell `Int`) is a `Nat`.
+- **rt AARCH64 gaps.** A few AARCH64 theories on `rt` still carry non-MCS
+  values; as in the x86 port (its "rt X64 gaps"), the port uses the MCS
+  values of C seL4 (and of RISCV64 / ARM `rt`), each marked "rt AARCH64 gap"
+  in its docstring:
+  - `lookup_ipc_buffer` (ArchVSpace_A) reads the non-MCS slot
+    `tcb_cnode_index 4`, which in the MCS TCB is the timeout handler; the IPC
+    frame cap is slot 2 (`tcb_cnode_map`, C MCS `tcbBuffer`), which
+    `lookupIpcBuffer` reads.
+  - `make_arch_fault_msg` (ArchFault_A) has the non-MCS labels (VMFault 5,
+    VGICMaintenance 6, VCPUFault 7, VPPIEvent 8); with `CONFIG_KERNEL_MCS`
+    C's ARM tags are 6, 7, 8, 9 (after `Timeout` 5; libsel4
+    `arch_include/arm/sel4/arch/shared_types.bf`, FL4's `fl4-abi`).
+  - `ntfn_bits` (Arch_Structs_A) is the non-MCS 5; the port has the MCS 6
+    (found by the audit below).
+
+### MCS audit of the AARCH64 theories (generation 3)
+
+Every AARCH64 theory on `rt` was checked for further non-MCS leftovers of
+the kind above, against C seL4 MCS at FL4's `vendor/seL4` pin (c98d70ad,
+files cited by path) and FL4's `fl4-abi`. Method: a diff against RISCV64
+`rt` (MCS, maintained) of each AARCH64 theory with a RISCV64 counterpart,
+then each item below against the C source.
+
+| item | l4v AARCH64 `rt` | C seL4 MCS / fl4-abi | result |
+|---|---|---|---|
+| TCB slot indices | `tcb_cnode_map` 0..4 (ctable, vtable, ipcframe, fault handler, timeout handler); Tcb_A `get_tcb_*_ptr` 0, 1, 3, 4, `set_ipc_buffer` 2; ArchVSpace_A `set_vm_root` 1; **`lookup_ipc_buffer` 4** | `include/object/structures.h` MCS `tcbCTable 0, tcbVTable 1, tcbBuffer 2, tcbFaultHandler 3, tcbTimeoutHandler 4` | gap 1 (gen 2, fixed: slot 2); the rest agree |
+| fault labels | **ArchFault_A 5/6/7/8**; generic `make_fault_msg` CapFault 1, UnknownSyscall 2, UserException 3, Timeout 5 | `libsel4/arch_include/arm/sel4/arch/shared_types.bf` MCS: VMFault 6, VGICMaintenance 7, VCPUFault 8, VPPIEvent 9; fl4-abi `fault` | gap 2 (gen 2, fixed: 6/7/8/9); generic labels agree |
+| fault message contents | VMFault `pc # addr # [0/1, fsr && mask 32]`; VGICMaintenance `[idx]` or `[-1]`; VCPUFault `[hsr]`; VPPIEvent `[irq]` | `src/arch/arm/api/faults.c` `Arch_setMRs_fault` (IP, Addr, PrefetchFault, FSR; idx or -1; hsr; irq) | agree |
+| MCS fault paths | ArchInterrupt_A `vgic_maintenance`, `vppi_event` return when the current thread is queued or not schedulable; Syscall_A `HypervisorEvent` runs `check_budget_restart` first | `src/arch/arm/object/vcpu.c` `VPPIEvent`, `VGICMaintenance` (`#ifdef CONFIG_KERNEL_MCS` queued / `isSchedulable`), `handleVCPUFault` (`MCS_DO_IF_BUDGET`) | agree |
+| message registers | `capRegister = badgeRegister = X0`, `msgInfoRegister = X1`, `msgRegisters = X2..X5`, `replyRegister = X6`, `nbsendRecvDest = X8`, `exceptionMessage` 3, `syscallMessage` 12, `timeoutMessage` 34 (`FaultIP, SP_EL0, SPSR_EL1, X0..X30`) | `include/arch/arm/arch/64/mode/machine/registerset.h` (MCS `replyRegister = 6`, `nbsendRecvDest = 8`, `n_exceptionMessage 3`, `n_syscallMessage 12`, `n_timeoutMessage 34`, `TIMEOUT_REPLY_MESSAGE`) | agree |
+| object sizes | `tcb_bits 11`, `endpoint_bits 4`, **`ntfn_bits 5`**, `reply_bits 5`, `vcpuBits 12`, page / page table / VSpace root (not PA40) / ASID pool 12, `min_sched_context_bits 7`, untyped 4..47, `sizeof_sched_context_t` 96 bytes | `libsel4/sel4_arch_include/aarch64/sel4/sel4_arch/constants.h` (`seL4_TCBBits 11` without `HARDWARE_DEBUG_API`, MCS `seL4_NotificationBits 6`, `seL4_ReplyBits 5`, `seL4_VCPUBits 12`, `seL4_VSpaceBits 12`); `libsel4/include/sel4/constants.h` (`seL4_MinSchedContextBits 7`, `seL4_CoreSchedContextBytes` minus two refills = 96) | **gap 3: `ntfn_bits`, fixed to 6** (`AARCH64/Structs.lean`); the rest agree (FL4's 4 KiB TCB is `Ext/TcbSize`) |
+| object type numbers | `arch_data_to_obj_type`: HugePage, VSpace, SmallPage, LargePage, PageTable, VCPU at 7..12 (Decode_A MCS `n - 7`) | `seL4_ARM_HugePageObject = seL4_NonArchObjectTypeCount` (7) ... `seL4_ARM_VCPUObject` (12); fl4-abi `object` | agree; FL4's 13 (`ArmStage2VSpace`) and 14 (`ArmHighVSpace`) are `Ext/` |
+| invocation labels | generic labels in the C MCS order without SMP or debug; arch labels VSpace flush ×4, SMCCall, PageTable ×2, Page ×7, ASIDControl, ASIDPool, VCPU ×5, IRQIssueIRQHandlerTrigger, IRQIssueSGISignal | `libsel4/include/interfaces/object-api.xml` and the ARM / aarch64 XML (non-SMP configuration) | agree with C; FL4's numbering (its own TCB/page/IRQ/VCPU methods, SMP `GetTriggerCore` instead of `IssueSGISignal`) is `Ext/Invocation`'s `Fl4Label` |
+| timer IRQ | Platform `timerIRQ = maxIRQ` | C `KERNEL_TIMER_IRQ` is a platform PPI | not an MCS leftover: kept (l4v's abstract placeholder); FL4's per-core timer PPI is platform data for P3 |
+
+No other AARCH64 theory has an MCS-specific definition that differs from C:
+ArchVSpace_A (but `lookup_ipc_buffer`), ArchCSpace_A, ArchRetype_A,
+ArchIpcCancel_A, ArchTcb_A, FPU_A, VCPUAcc_A, VCPU_A, Arch_A, ArchDecode_A,
+ArchInterrupt_A (above), Hypervisor_A, Init_A (MCS idle TCB and idle SC,
+`cur_sc`, `cur_time`) and Machine_A have the definition set of RISCV64
+`rt` plus the hypervisor parts (RISCV64 has three more, none of them MCS:
+the alias `timeout_message`, which Ipc_A does not use (it reads
+`timeoutMessage`), and the RISCV64-only helpers `page_bits` and
+`check_slot`).
+- **Recursion and partial functions** of the generic theories are encoded as
+  in the x86 port (`resolve_address_bits'` well-founded, `rec_del` and
+  `cap_revoke` least fixed points; `Fl4Spec/PORTING.md`).
+- **Discriminators of `arch_cap`** used by the spec (`is_FrameCap`,
+  `is_PageTableCap`, `is_SMCCap`, `is_SGISignalCap`) are defined in
+  `AARCH64/VSpace`; Isabelle `toEnum` / `[a .e. b]` on `vcpureg` are
+  `VCPUReg.toEnum` / `VCPUReg.uptoEnum`; Word_Lib's `word_ctz` is `wordCtz`
+  (Interrupt); Isabelle's interval `{a ..< b}` in `init_vspace_uses` is
+  written out (words have no `Preorder` instance here).
+- **Not ported:** `KernelInit_A` (unused and out of date in l4v), the
+  `msg_align_bits` lemma, `declare ... [simp]`.
+
+FL4 differences from l4v are not deviations of the port: they are `Ext/`
+modules. In particular the x86 port's in-port deviations do not apply here:
+`MAX_PERIOD_US` is l4v's one hour (x86: a platform constant), ASIDs are l4v's
+16 bits (`asid_high_len = 7`, which is also FL4's AArch64 value), labels are
+numbered by l4v's `Enum` (x86: FL4's ABI numbers), and `idle_sc_ptr` is l4v's
+constant (x86: a per-core state field).
+
+## The `ext` hook (generation 4)
+
+The Architect's ruling of generation 3 (decision 1, option (i)): each
+closed type of the port has **one** uniform hook, the sole in-port change,
+with its payload in the leaf module `Ext/ArchTypes` (which imports only
+`Machine` and `Types`; the x86 `Ext/VirtObj` layout):
+
+| port type (l4v) | hook | payload (`Ext/ArchTypes`) |
+|---|---|---|
+| `ArchCap` (`arch_cap`) | `ext (c : ExtArchCap)` | `stage2VSpaceCap obj mapData`, `highVSpaceCap obj mapData` (FL4 `Cap::Ept { level: 0 }`, `Cap::HighVSpace`) |
+| `ArchKernelObj` (`arch_kernel_obj`) | `ext (o : ExtArchObj PTE)` | `stage2Root` (1024 top entries), `highVSpace` (its level-1 table) |
+| `AObjectType` (`aobject_type`) | `ext (t : ExtAObjectType)` | FL4's object types 13 and 14 |
+| `AAType` (`aa_type`) | `ext (t : ExtAAType)` | `aStage2Root`, `aHighVSpace` (generation 5) |
+| `ThreadState` (`thread_state`) | `ext (st : ExtThreadState)` | `runningVM` (`TS_RUNNING_VM`) |
+| `Tcb` (`tcb`) | field `tcbExt : ExtTcb Cap` | the sixth and seventh slots (`SLOT_EPT` = 5, `SLOT_HIGH_VSPACE` = 6), `RUN_VCPU` |
+| `Vcpu` (`vcpu`) | field `vcpuExt : ExtVcpu` | FL4's register file indices 25..63 (only the FL4-only ones read), `OWNER_CPU`, `RUN_CALLER`, `RUN_OFFSET`, `RUN_OUT_MASK` |
+
+`ExtArchObj` and `ExtTcb` take the port's `PTE` and `Cap` as parameters
+(the leaf cannot name them). Every ported function is unchanged on every
+non-`ext` value. The `ext` arms, each marked `FL4 hook` in the source:
+
+| function (l4v) | `ext` arm | why |
+|---|---|---|
+| `acap_obj` | the cap's object (`ExtArchCap.objRef`) | total selector; `aobj_ref` (`c => some (acap_obj c)`) then gives the object |
+| `arch_obj_size`, `arch_kobj_size` | 13 (`extObjBits`) | total data functions; `obj_bits_api` of types 13 / 14 follows |
+| `arch_default_cap`, `default_arch_object` | `ExtAObjectType.defaultCap` / `defaultObject` (unassigned, all entries invalid) | total over `aobject_type`; retype of 13 / 14 |
+| `aa_type` | `.ext o.aaType` (`ExtArchObj.aaType`: `aStage2Root` / `aHighVSpace`) | no l4v case; invariants tell a Stage-2 root from a high window (Architect's ruling of generation 4) |
+| `runnable` | `ExtThreadState.runnable` (`runningVM` is runnable: FL4 `sched::is_runnable`) | no l4v case, total `Bool` function |
+| `ipc_queued_thread_state` | `false` | no l4v case: in no IPC queue |
+| `default_tcb`, `init_kheap`'s idle TCB (and `Ext/IrqNode`'s) | `ExtTcb.default NullCap` | record field |
+| `tcb_cnode_map` | slots 5 and 6 map to the two caps | the slots exist in FL4's TCB CNode (so they hold CDT caps and are deleted with the TCB) |
+| `set_cap` (CSpaceAcc_A) | writes slots 5 and 6 | as above; l4v's `fail` for other indices unchanged |
+| `finalise_cap` of a final thread cap (CSpace_A) | `Zombie r None 7` (`fl4TcbSlotCount`; l4v 5) | the zombie must clear all seven slots |
+| `arch_derive_cap` | assigned: the cap; unassigned: `IllegalOperation` | no l4v case; FL4 `derive_cap`, l4v's rule for page tables |
+| `arch_same_region_as` | same kind and object (`ExtArchCap.sameObject`) | no l4v case; FL4 `same_region_as`; `same_aobject_as` falls through to it |
+| `arch_decode_invocation` | the monad's failure | no l4v case; `Ext/Invocation` decodes FL4's caps |
+
+Every other match on these types has an l4v "other" case, which the `ext`
+value takes (e.g. `arch_finalise_cap`: `(NullCap, NullCap)`, whose FL4
+behaviour is `Ext/Finalise`'s; `arch_is_physical`: `True`;
+`is_valid_vtable_root`: `False`; `activate_thread`: `fail`, whose FL4
+behaviour is `Ext/Entry`'s `fl4ActivateThread`).
+
+Where l4v's function is a pure total function with a case per constructor
+("no l4v case" above), the ruling's "`fail` where l4v has no case" has no
+monadic failure to take; the `ext` arm is then the payload's own function
+in `Ext/ArchTypes` (FL4's value). The Architect confirmed this in
+generation 4; no arm is `undefined`.
+
+### In-port hooks (generation 5)
+
+One in-port change is not an `ext` arm of a match: **`end_timeslice`**
+(`Ipc.lean`, Architect's ruling of generation 4, option (a)). It reads the
+current thread's state and, for `.ext .runningVM` (`TS_RUNNING_VM`), takes
+`valid := false`, so a thread running a guest gets no timeout fault and is
+requeued or postponed (FL4 `sched.rs` `end_timeslice`, `ct.state !=
+TS_RUNNING_VM`; the x86 port's `Fl4Spec/Ipc.lean` has the same line). On
+every non-`ext` state it is l4v's `is_valid_timeout_handler` (the added
+`get_thread_state` of the current thread only reads).
+
+## Ext boundary
+
+`Fl4SpecA64/Ext/` holds FL4's differences, modelled on FL4's AArch64 Rust
+(`crates/fl4-core/src/arch/aarch64`, `crates/fl4-core/src/*.rs`) as the x86
+port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
+`Ext/ArchTypes` (the hook's payloads).
+
+| module | what it is | x86 counterpart |
+|---|---|---|
+| `Ext/ArchTypes` | the `ext` hook's payloads (above) | `Ext/VirtObj` |
+| `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
+| `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
+| `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
+| `Ext/IrqControl` | FL4's IRQControl: plain and `GetTrigger` with FL4's checks, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
+| `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
+| `Ext/Tcb` | `TCBReadFPU`/`WriteFPU` (520 bytes, l4v's AArch64 FPU state), `TCBSetTimer`, FL4's `TCBSetFlags`, `TCBSetPACKeys` | `Ext/Tcb` (no debug API on AArch64) |
+| `Ext/Stage2` | FL4's roots (`rootKindAt`: the kind of object an ASID pool entry names, FL4's `ROOT_*` tag), FL4's walk (`extLookupSlot`), unmapping; Stage-2 VSpaces: `ARMPageMap` / `ARMPageTableMap` into one, its cache invocations, `ARMASIDPoolAssign` of an FL4 root; frames in FL4 roots: the frame cache invocations and `ARMPageTestAndClearAccessed` (`decodeExtPageFlush`, `decodeExtTestAndClearAccessed`) | `Ext/VirtEpt`, `Ext/VirtEptInv` |
+| `Ext/ARMVCPURun` | FL4's 64-register view, the state window, `ARMVCPUReadState` / `WriteState` / `Run`, FL4's `ARMVCPUReadReg` / `WriteReg` / `InjectIRQ` / `AckVPPI`, `complete_run`, `vcpu::check`, `cancel_run`, guest exits, `vcpu::init` | `Ext/VirtVcpu`, `Ext/VirtEntry` |
+| `Ext/Finalise` | `fl4FinaliseCap` and the delete / revoke / TCB copies, suspension's `cancel_run`, retype with `vcpu::init` | `Ext/VirtFinalise` |
+| `Ext/ArmHighVSpace` | `ArmHighVSpace`: `ARMPageMap` / `ARMPageTableMap` into one, `TCBSetHighVSpace` | none (AArch64 only) |
+| `Ext/Invocation` | the dispatcher: `fl4DecodeInvocation`, `fl4PerformInvocation`, `fl4HandleInvocation` | `Ext/Invocation`, `Ext/VirtDispatch` |
+| `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
+| `Ext/Entry` | `fl4HandleEvent`, `fl4CallKernel` (with `fl4Awaken`), `fl4ActivateThread`, the guest-exit entry `fl4CallKernelRunExit`, the syscall entry's `FaultIP := NextIP - 4` | copy, `- 2` → `- 4` |
+| `Ext/Timer`, `Ext/Tick`, `Ext/TcbSize`, `Ext/IrqNode` | TCB timers, the clock tick, 4 KiB TCBs and FL4's object type numbers (`fl4DataToObjType`), the 5376-IRQ node | copies (gen 2) |
+
+**No frame batch on AArch64** (generation 3 finding, Architect's decision
+2 of generation 3): the only frame-batch method is `X86PML4FrameBatch`,
+whose condition in `interfaces/object-api-extensions.xml` is `not
+CONFIG_ARCH_AARCH64`, and `arch/aarch64/vspace.rs` has no batch path. The
+generation 1 stub `Ext/FrameBatch` was deleted in generation 4; the frame
+batch is x86-only.
+
+### The three extensions (generation 4)
+
+- **Stage-2 VSpaces** (`Ext/Stage2`): object 13 and its cap; an ASID pool
+  entry naming one is FL4's `ROOT_S2`. A guest thread's Stage-2 root is its
+  VSpace cap in slot 1 (FL4 `set_stage2_root` reads `SLOT_VTABLE`, as seL4's
+  ARM hypervisor mode); FL4's sixth slot `SLOT_EPT` is written only by the
+  x86-only `TCBSetEPTRoot`, so on AArch64 it stays null (it is still a slot
+  of the TCB). Tables below the root are l4v `PageTable` objects with l4v
+  `PTE`s (FL4 maps a `Cap::PageTable` into a Stage-2 VSpace); the geometry
+  is `ept::geom` of the platform's IPA size (`s2Geom`, `s2IpaLimit`).
+- **`ArmHighVSpace`** (`Ext/ArmHighVSpace`): object 14 and its cap, its
+  level-1 table the state; map and unmap in the window, ASID assignment,
+  `TCBSetHighVSpace` into the seventh slot, finalisation.
+- **`ARMVCPURun` / `ReadState` / `WriteState`** (`Ext/ARMVCPURun`):
+  `TS_RUNNING_VM`, the run links, the 64-register view over l4v's `vcpu`
+  record and `ExtVcpu`, the state window with FL4's sanitizing, the run's
+  end on a pending signal, a guest exit, an unbinding, a re-binding or a
+  suspension.
+
+The dispatcher no longer has `fl4NotModelled`: every FL4 AArch64 label is
+decoded.
+
+### Remaining, and not modelled
+
+Not modelled (no abstract effect; each named in its module): TLB and cache
+maintenance of FL4's roots, break-before-make, SMP remote stalls, the
+`OWNER_CPU` FPU hand-over, and the address-space registers of
+`set_vm_root` / `set_stage2_root` (`VTTBR_EL2`, the high window in TTBR1).
+
+Known differences from FL4 left for P3:
+
+1. **A frame's `is_ept`** is not a field of l4v's frame cap; the model
+   reads the kind of the root its ASID names (`extKindOfAsid`). They
+   differ only for a cap whose ASID was deleted and reassigned to a root
+   of another kind (FL4 then unmaps nothing; the model unmaps a frame at
+   the same address in the new root only if it maps this very frame).
+2. **`SLOT_EPT`** (FL4's sixth TCB slot) is null on AArch64: only the
+   x86-only `TCBSetEPTRoot` writes it; a guest's Stage-2 root is its
+   VSpace, slot 1.
+
+Resolved in generation 5 (Architect's rulings of generation 4):
+
+- **`end_timeslice`**: the in-port `ext` guard ("In-port hooks").
+- **`aa_type`**: `AAType.ext` (`ExtAAType`) in place of `undefined`.
+- **The VCPU register labels**: `ARMVCPUReadReg`, `WriteReg`, `InjectIRQ`
+  and `AckVPPI` are FL4's decoders (`Ext/ARMVCPURun`,
+  `decodeFl4VcpuReadReg` / `WriteReg` / `InjectIrq` / `AckVppi`, from
+  `vcpu.rs`), not l4v's: FL4's 64 registers; `ReadReg` and `WriteReg`
+  check the LR index against `num_lrs`; `WriteReg` refuses FL4's read-only
+  registers (`FAR_EL2`, `HPFAR_EL2`, `ESR_EL2`, `VGIC_VTR`, `MISR`,
+  `EISR`, `ELRSR`) and sanitizes `HCR_EL2`, the VGIC `HCR` and an LR
+  (`InvalidArgument 1` for an illegal INTID), then recomputes the derived
+  VGIC status; `ReadReg` of `VGIC_VTR` is the ABI value and a GICv2 VCPU's
+  `AP1R` reads 0 (writes ignored); `InjectIRQ` checks the LR index
+  (`RangeError 0 (num_lrs - 1)`), the group (`RangeError 0 1`) and the
+  INTID (`RangeError 0 1019`, LPIs from 8192 on a GICv3), flushes the VCPU
+  and refuses a non-empty LR (`DeleteFirst`) before writing FL4's LR
+  value; `AckVPPI` takes only the vTimer's INTID 27 (`InvalidArgument 0`).
+  The values are read and written in FL4's 64-register view after
+  `fl4VcpuFlush` (FL4 `stall_vcpu`), not in l4v's hardware registers of
+  the current VCPU.
+- **`TestAndClearAccessed` and the frame cache invocations of frames in
+  FL4 roots** (`Ext/Stage2`): a Stage-2 frame's `TestAndClearAccessed` is
+  `IllegalOperation`; a high-window frame's walks the window's tables. The
+  frame flush labels of a frame mapped in an FL4 root take FL4's checks
+  (`decodeExtPageFlush`: the mapping still in place at the cap's size,
+  `InvalidCapability 0`; `Invalidate` only of a writable mapping,
+  `IllegalOperation`); a device frame in a Stage-2 VSpace is not flushed
+  (FL4 `ept::flush_frame`).
+
+### Details of the generation 2 modules
+
+- **`Ext/Timer`**: an armed TCB timer (`Fl4TcbTimer`: deadline, badge) and
+  FL4's timer step `fl4Awaken` (fired timers signal through l4v's
+  `send_signal`), as on x86; `Ext/Entry`'s `fl4CallKernel` runs it before
+  `schedule`.
+- **`Ext/Tick`**: one clock-oracle reading as an environment step
+  (`fl4ClockTick`; a declined fl4-sync local entry), as on x86.
+- **`Ext/TcbSize`**: 4 KiB TCBs (`fl4TcbBits = 12`; l4v AARCH64 `tcb_bits =
+  11`): the untyped decode / retype / invoke functions with `obj_bits_api` as a
+  parameter, l4v's the `objBitsApi` instance (by `rfl`), as on x86.
+- **`Ext/IrqNode`**: the IRQ node covers FL4's 5376 AArch64 IRQs only
+  (`validIrqNodeFl4`, `irqNodeDomFl4`, `IrqNodeFl4`), and the initial state
+  with that node (`initAStAt`, `initAStFl4`; `initAStAt_l4v` gives l4v's at
+  all `2^13` IRQs). The x86 module's AArch64 counterpart.
+- `Ext/Finalise.lean` (generation 4): the x86 port's
+  `Fl4Spec/Ext/VirtFinalise.lean` layout and its copies of `rec_del`,
+  `cap_delete`, `cap_revoke`, `invoke_cnode`, `install_tcb_cap`,
+  `install_tcb_frame_cap` and `invoke_tcb`'s thread-control cases
+  (verbatim, with `fl4FinaliseCap` for `finaliseCap`); the hooks of
+  `fl4FinaliseCap` are AArch64's.

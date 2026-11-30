@@ -290,14 +290,15 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
-/-- **The EPT table-cap error arms at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.eptErrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+/-- **The EPT table-cap error arms over the base `JAtZB`** (mmuAD gen 42b38: `JAtZV3.eptErrJ`'s proof, which reads
+only the base's relation for the invoked cap's finality; `eptErrJ` its corollary, statement unchanged). -/
+theorem JAtZB.eptErr (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
     (hA : AbsSlot Z.th sl) {ptr level asid va : U64} {m : Bool}
     (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Ept ptr level m asid va)) (lbl len : U64) (block call cd fp : Bool)
     (buf : U64) (ex : Array obj.Slot 3#usize)
     (hE : EptErrArm lbl len level m (finF (L.mem s) (cslotAddr sl)) (decide (exAt ex 0 = 0#u64))) :
     ∃ e, syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Ept ptr level m asid va) block call cd fp
-        buf ex = ok (.Err e, s, a) ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ ∧
+        buf ex = ok (.Err e, s, a) ∧
       ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), args.length = len.val →
         (exAt ex 0 = 0#u64 → ec = []) → (exAt ex 0 ≠ 0#u64 → ec ≠ []) →
         ∀ (fp' : Bool) (cref : Fl4Spec.CapRef) (buffer : Option Fl4Spec.ObjRef), ∃ e', ErrRel e e' ∧
@@ -309,17 +310,16 @@ theorem JAtZV3.eptErrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
   rw [zv_sysdec_ept]
   rcases hE with h0 | ⟨h0, hu, hm⟩ | ⟨h0, hu, hf⟩ | ⟨h0, hu, hm, hE⟩
   · subst h0
-    refine ⟨_, zv_eptF_l0 s a lbl len ptr asid va m _ buf ex, J, fun args ec _ _ _ fp' cref buffer =>
+    refine ⟨_, zv_eptF_l0 s a lbl len ptr asid va m _ buf ex, fun args ec _ _ _ fp' cref buffer =>
       ⟨.illegalOperation, Or.inl trivial, ?_⟩⟩
     rw [habs, zv_decV_ept]
     exact run_liftME_err (by rw [show (0#u64 : U64).val = 0 from rfl, zv_eD_l0]; rfl)
-  · refine ⟨_, zv_eptF_other s a _ buf ex h0 hu hm, J, fun args ec _ _ _ fp' cref buffer =>
+  · refine ⟨_, zv_eptF_other s a _ buf ex h0 hu hm, fun args ec _ _ _ fp' cref buffer =>
       ⟨.illegalOperation, Or.inl trivial, ?_⟩⟩
     rw [habs, zv_decV_ept]
     exact run_liftME_err (by rw [zv_eD_other _ _ _ _ _ (hl0 h0) hu hm]; rfl)
-  · refine ⟨_, zv_eptF_unmapNF s a _ buf ex h0 hu hf, J, fun args ec _ _ _ fp' cref buffer =>
+  · refine ⟨_, zv_eptF_unmapNF s a _ buf ex h0 hu hf, fun args ec _ _ _ fp' cref buffer =>
       ⟨.revokeFirst, Or.inl trivial, ?_⟩⟩
-    have B := J.z2.zv.base
     have hfinR := fin_iff_of B.xtop.rel.1 B.xtop.rel.2.1 B.xtop.rel.2.2.1 hA hc (Or.inl ⟨trivial, rfl⟩) rfl
       (by simp)
       (fun h => by
@@ -340,7 +340,7 @@ theorem JAtZV3.eptErrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
       · exact absurd h h1
       · exact absurd (of_decide_eq_true h) h2
       · exact Or.inr (Or.inr ⟨by omega, h2, h⟩)
-    refine ⟨_, zv_eptF_map s a _ buf ex h0 hu hm hE', J, fun args ec hla hz hnz fp' cref buffer => ?_⟩
+    refine ⟨_, zv_eptF_map s a _ buf ex h0 hu hm hE', fun args ec hla hz hnz fp' cref buffer => ?_⟩
     rw [habs, zv_decV_ept]
     by_cases ht : len.val < 2 ∨ exAt ex 0 = 0#u64
     · rw [if_pos ht]
@@ -364,6 +364,22 @@ theorem JAtZV3.eptErrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
         · exact h
       subst hmt
       rw [zv_eD_mapped _ _ x rest (hl0 h0) hu hm (by omega) rfl]; rfl
+
+/-- **The EPT table-cap error arms at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.eptErrJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+    (hA : AbsSlot Z.th sl) {ptr level asid va : U64} {m : Bool}
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Ept ptr level m asid va)) (lbl len : U64) (block call cd fp : Bool)
+    (buf : U64) (ex : Array obj.Slot 3#usize)
+    (hE : EptErrArm lbl len level m (finF (L.mem s) (cslotAddr sl)) (decide (exAt ex 0 = 0#u64))) :
+    ∃ e, syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Ept ptr level m asid va) block call cd fp
+        buf ex = ok (.Err e, s, a) ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ ∧
+      ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), args.length = len.val →
+        (exAt ex 0 = 0#u64 → ec = []) → (exAt ex 0 ≠ 0#u64 → ec ≠ []) →
+        ∀ (fp' : Bool) (cref : Fl4Spec.CapRef) (buffer : Option Fl4Spec.ObjRef), ∃ e', ErrRel e e' ∧
+          ExceptT.run (Fl4Spec.fl4DecodeInvocationV (Z := Unit) fp' lbl.bv args cref sl
+            (absCap (.Ept ptr level m asid va)) ec buffer) σ = ({(.error e', σ)}, False) :=
+  let ⟨e, h1, h2⟩ := J.z2.zv.base.eptErr hA hc lbl len block call cd fp buf ex hE
+  ⟨e, h1, J, h2⟩
 
 end
 

@@ -18,6 +18,8 @@ left there).
   by `jFinAtL_ntfn`/`jFin_nonfinalLO`, every slot kept by `jFinNtfnK`; the
   slot emptied by `emptyHypJL` with `RdLO`; the handler's slot `RdLO` by
   `rdLO_noRef`: an IRQ handler cap is not physical and names nothing).
+* (gen 42b59) `finIrqG`: `jFinAtL_irq`'s spec half at any invariant `Q` (the
+  node's `delete_one` given at `Q`); `jFinAtL_irq` is it at `WJL`.
 -/
 import Fl4Proofs.P3.XTopJointWJLFin
 import Fl4Proofs.P3.XTopJointFinThreadU
@@ -252,27 +254,39 @@ theorem delete_oneJL [Fl4Proofs.P1.PlainStore st] (Z : XSets) (H : P1.Heap) (Cs 
   exact hes
 
 set_option maxHeartbeats 8000000 in
-/-- **A final IRQ handler cap's finalisation at `WJL`** (module docstring). -/
-theorem jFinAtL_irq [Fl4Proofs.P1.PlainStore st] : JFinAtL (L := L) arI AR th IrqK := by
-  intro Z H Cs kb hth s a σ G sl c hDS hW hA hc _ ⟨i, hci⟩ hfin
-  subst hci hth
-  obtain ⟨V, hX, hL⟩ : ∃ V, XTopAt (L := L) AR (Z.mv G V) s a σ ∧ IntLayout Z.th (L.ksb s) := by
-    obtain ⟨⟨V, Ac, Lst, D, J, -⟩, -⟩ := hW; exact ⟨V, J.xtop, J.intL⟩
+/-- **A final IRQ handler cap's finalisation at any invariant `Q`** (gen 42b59: `jFinAtL_irq`'s spec half, for the
+record P3/VmDelIrq too): FL4's `deleting_irq_handler` against the spec's, given `Q` at the start (a null node slot:
+nothing deleted) and `delete_one` of the node's notification cap with `Q` after (`hdel`). -/
+theorem finIrqG (Q : S → A → Fl4Spec.State Unit → MdbGhost → Prop) {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    {G : MdbGhost} {sl : Fl4Spec.CslotPtr} {i : U64} (hDS : DState (L := L) th s σ G) (hA : AbsSlot th sl)
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok (.IrqHandler i)) (hL : IntLayout th (L.ksb s))
+    (hIR : IrqRel (L.mem s) (L.ksb s) σ) (hok : IrqSlotOK (L.mem s) (nodeA (L.ksb s) i)) (hQ : Q s a σ G)
+    (hdel : AbsSlot th ((nodeA (L.ksb s) i).bv, []) → ∀ p b w r,
+      capV (L.mem s) (nodeA (L.ksb s) i) = .Notification p b w r →
+      cdt.delete_one st arI s a (nodeA (L.ksb s) i) ⦃ res =>
+        ∃ σ' G', ((), σ') ∈ (Fl4Spec.capDeleteOne (Z := Unit) ((nodeA (L.ksb s) i).bv, []) σ).1 ∧
+          DState (L := L) th res.1 σ' G' ∧ capV (L.mem res.1) (nodeA (L.ksb s) i) = .Null ∧
+          (∀ y, IsSlot th y → y ≠ nodeA (L.ksb s) i → capV (L.mem res.1) y = capV (L.mem s) y) ∧
+          MdbStep (L.mem s) G (L.mem res.1) G' ∧ Q res.1 res.2 σ' G' ⦄) :
+    objects.finalise_cap st arI s a (.IrqHandler i) true false ⦃ r =>
+      r.1.1 = .Null ∧ r.1.2 = .IrqHandler i ∧ ∃ σ' G', ((absCap r.1.1, absCap r.1.2), σ') ∈
+          (Fl4Spec.finaliseCap (Z := Unit) (absCap (.IrqHandler i)) true σ).1 ∧
+        DState (L := L) th r.2.1 σ' G' ∧ capV (L.mem r.2.1) (cslotAddr sl) = .IrqHandler i ∧
+        (∀ y, IsSlot th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s) y ∨
+          (capV (L.mem r.2.1) y = .Null ∧ isZb (capV (L.mem s) y) = false)) ∧
+        MdbStep (L.mem s) G (L.mem r.2.1) G' ∧ Q r.2.1 r.2.2 σ' G' ⦄ := by
   obtain ⟨c', ac, hc', hca, -⟩ := hDS.1.1.abs_cap hA
   rw [hc] at hc'; cases eq_of_ok_eq hc'
-  have hcw : CapWf (.IrqHandler i) := hca.1
-  have hi : i.val < 128 := hcw
-  rw [decide_eq_true hfin]
+  have hi : i.val < 128 := hca.1
   unfold objects.finalise_cap
   simp only [↓reduceIte]
   unfold interrupt.deleting_irq_handler
   rw [irq_slot_eq]; simp only [bind_ok]
-  have hA' : AbsSlot Z.th ((nodeA (L.ksb s) i).bv, []) := ⟨_, rfl, Or.inl (by simpa using hL.node i hi)⟩
+  have hA' : AbsSlot th ((nodeA (L.ksb s) i).bv, []) := ⟨_, rfl, Or.inl (by simpa using hL.node i hi)⟩
   set sl' : Fl4Spec.CslotPtr := ((nodeA (L.ksb s) i).bv, []) with hsl'
   have hcs : cslotAddr sl' = nodeA (L.ksb s) i := cslotAddr_nil _
   have hcv := capV_of_capAt hc
-  have hnode : σ.interruptIrqNode (BitVec.ofNat 8 i.val) = (nodeA (L.ksb s) i).bv :=
-    hX.fin.1.1.2.2.2.1.node i hi
+  have hnode : σ.interruptIrqNode (BitVec.ofNat 8 i.val) = (nodeA (L.ksb s) i).bv := hIR.node i hi
   have hfo : ∀ (s1 : S) (a1 : A), objects.finalise_cap_object st arI s1 a1 (.IrqHandler i) true =
       ok ((.Null, .IrqHandler i), s1, a1) := fun _ _ => rfl
   have hspec : ∀ σ1 : Fl4Spec.State Unit, ((), σ1) ∈ (Fl4Spec.capDeleteOne (Z := Unit) sl' σ).1 →
@@ -289,20 +303,11 @@ theorem jFinAtL_irq [Fl4Proofs.P1.PlainStore st] : JFinAtL (L := L) arI AR th Ir
     refine mem_bind_nd (x := (sl', σ)) (by
       show (((nodeA (L.ksb s) i).bv, []), σ) = ((σ.interruptIrqNode (BitVec.ofNat 8 i.val), []), σ)
       rw [hnode]) h1
-  have hok := jIrqSlotHyp arI (AR := AR) Z H Cs kb rfl s a σ G (hW.1.wj arI) i hi
   have hne : cslotAddr sl ≠ nodeA (L.ksb s) i := by
     intro e
     rcases hok with h | ⟨p, b, w, r, h⟩
     · rw [← e, hcv] at h; cases h
     · rw [← e, hcv] at h; cases h
-  have hphys : physF (.IrqHandler i) = false := ok_inj (phys_eq _).symm
-  have hrd : ∀ (s' : S) (a' : A) (σ' : Fl4Spec.State Unit) (G' : MdbGhost),
-      WJL (L := L) arI AR Z H Cs kb s' a' σ' G' →
-      capV (L.mem s') (cslotAddr sl) = .IrqHandler i → RdLO (L := L) (A := A) Z.th H s' a' σ' G' (cslotAddr sl) := by
-    intro s' a' σ' G' hW' h
-    obtain ⟨⟨V', Ac', Lst', D', J', -⟩, hL', -⟩ := hW'
-    exact rdLO_noRef arI J' hL' (fun hp => by rw [h, hphys] at hp; cases hp)
-      (fun q hr => by rw [h] at hr; exact hr) (TcbReady.of_nonphys (by rw [h]; exact hphys))
   rcases hok with hnull | ⟨p, b, w, r, hn⟩
   · -- a null node slot: nothing to delete
     obtain ⟨c0, ac0, hc0, hca0, hg0⟩ := hDS.1.1.abs_cap hA'
@@ -321,23 +326,44 @@ theorem jFinAtL_irq [Fl4Proofs.P1.PlainStore st] : JFinAtL (L := L) arI AR th Ir
     rw [e1]; simp only [bind_ok]
     show objects.finalise_cap_object st arI s a (.IrqHandler i) true ⦃ _ ⦄
     rw [hfo, WP.spec_ok]
-    exact ⟨rfl, trivial, hcw, σ, G, hspec σ (by rw [e2]; exact Set.mem_singleton _), hDS, hcv,
-      fun _ _ _ => Or.inl rfl, MdbStep.refl hDS.1.2.2.1, hW, fun _ => hrd s a σ G hW hcv,
-      fun _ _ _ e => by cases e⟩
-  · -- a notification cap: `delete_oneJL`
-    have hd := delete_oneJL arI Z H Cs kb rfl s a σ G hDS hW hA' (by rw [hcs]; exact hn)
-    rw [hcs] at hd
-    refine WP.spec_bind hd ?_
-    rintro ⟨s1, a1⟩ ⟨σ1, G1, hm1, hDS1, hx1, hoth1, hmS1, hW1⟩
+    exact ⟨rfl, rfl, σ, G, hspec σ (by rw [e2]; exact Set.mem_singleton _), hDS, hcv,
+      fun _ _ _ => Or.inl rfl, MdbStep.refl hDS.1.2.2.1, hQ⟩
+  · -- a notification cap: `hdel`
+    refine WP.spec_bind (hdel hA' p b w r hn) ?_
+    rintro ⟨s1, a1⟩ ⟨σ1, G1, hm1, hDS1, hx1, hoth1, hmS1, hQ1⟩
     show objects.finalise_cap_object st arI s1 a1 (.IrqHandler i) true ⦃ _ ⦄
     rw [hfo, WP.spec_ok]
     have hcv1 : capV (L.mem s1) (cslotAddr sl) = .IrqHandler i := by
       rw [hoth1 _ hA.isSlot hne]; exact hcv
-    refine ⟨rfl, trivial, hcw, σ1, G1, hspec σ1 hm1, hDS1, hcv1, fun y hy hyx => ?_, hmS1, hW1,
-      fun _ => hrd _ _ _ _ hW1 hcv1, fun _ _ _ e => by cases e⟩
+    refine ⟨rfl, rfl, σ1, G1, hspec σ1 hm1, hDS1, hcv1, fun y hy hyx => ?_, hmS1, hQ1⟩
     by_cases e : y = nodeA (L.ksb s) i
     · subst e; refine Or.inr ⟨hx1, ?_⟩; rw [hn]; rfl
     · exact Or.inl (hoth1 y hy e)
+
+set_option maxHeartbeats 8000000 in
+/-- **A final IRQ handler cap's finalisation at `WJL`** (module docstring; gen 42b59: `finIrqG` at `WJL`). -/
+theorem jFinAtL_irq [Fl4Proofs.P1.PlainStore st] : JFinAtL (L := L) arI AR th IrqK := by
+  intro Z H Cs kb hth s a σ G sl c hDS hW hA hc _ ⟨i, hci⟩ hfin
+  subst hci hth
+  obtain ⟨V, hX, hL⟩ : ∃ V, XTopAt (L := L) AR (Z.mv G V) s a σ ∧ IntLayout Z.th (L.ksb s) := by
+    obtain ⟨⟨V, Ac, Lst, D, J, -⟩, -⟩ := hW; exact ⟨V, J.xtop, J.intL⟩
+  obtain ⟨c', ac, hc', hca, -⟩ := hDS.1.1.abs_cap hA
+  rw [hc] at hc'; cases eq_of_ok_eq hc'
+  have hcw : CapWf (.IrqHandler i) := hca.1
+  have hi : i.val < 128 := hcw
+  rw [decide_eq_true hfin]
+  have hphys : physF (.IrqHandler i) = false := ok_inj (phys_eq _).symm
+  refine WP.spec_mono (finIrqG arI (WJL (L := L) arI AR Z H Cs kb) hDS hA hc hL hX.fin.1.1.2.2.2.1
+    (jIrqSlotHyp arI (AR := AR) Z H Cs kb rfl s a σ G (hW.1.wj arI) i hi) hW fun hA' p b w r hn => by
+      have hd := delete_oneJL arI Z H Cs kb rfl s a σ G hDS hW hA' (by rw [cslotAddr_nil]; exact hn)
+      rw [cslotAddr_nil] at hd
+      exact hd) ?_
+  rintro r ⟨h1, h2, σ', G', hm, hDS', hcv', hsl, hmS, hW'⟩
+  refine ⟨h1, by rw [h2]; trivial, by rw [h2]; exact hcw, σ', G', hm, hDS', hcv', hsl, hmS, hW', fun _ => ?_,
+    fun _ _ _ e => by rw [h1] at e; cases e⟩
+  obtain ⟨⟨V', Ac', Lst', D', J', -⟩, hL', -⟩ := hW'
+  exact rdLO_noRef arI J' hL' (fun hp => by rw [hcv', hphys] at hp; cases hp)
+    (fun q hr => by rw [hcv'] at hr; exact hr) (TcbReady.of_nonphys (by rw [hcv']; exact hphys))
 
 end
 

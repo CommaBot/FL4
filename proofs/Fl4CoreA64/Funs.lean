@@ -14159,7 +14159,7 @@ def sched.schedule
   smp.send_pending machineStoreInst machineArchInst s6 a4
 
 /-- [fl4_core::vcpu::copy_reg_range_to_frame]: loop body 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 550:4-553:5 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 563:4-566:5 -/
 @[rust_loop_body]
 def vcpu.copy_reg_range_to_frame_loop.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
@@ -14177,7 +14177,7 @@ def vcpu.copy_reg_range_to_frame_loop.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::copy_reg_range_to_frame]: loop 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 550:4-553:5 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 563:4-566:5 -/
 @[rust_loop]
 def vcpu.copy_reg_range_to_frame_loop
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -14190,7 +14190,7 @@ def vcpu.copy_reg_range_to_frame_loop
     (s, r)
 
 /-- [fl4_core::vcpu::copy_reg_range_to_frame]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 548:0-554:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 561:0-567:1 -/
 @[reducible]
 def vcpu.copy_reg_range_to_frame
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -14200,7 +14200,7 @@ def vcpu.copy_reg_range_to_frame
   vcpu.copy_reg_range_to_frame_loop machineStoreInst s vc frame end_incl start
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop body 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 591:8-595:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 604:8-608:9 -/
 @[rust_loop_body]
 def vcpu.read_state_to_frame_loop0.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
@@ -14221,7 +14221,7 @@ def vcpu.read_state_to_frame_loop0.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 591:8-595:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 604:8-608:9 -/
 @[rust_loop]
 def vcpu.read_state_to_frame_loop0
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -14234,7 +14234,7 @@ def vcpu.read_state_to_frame_loop0
     (s, r)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop body 1:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 597:8-602:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 610:8-615:9 -/
 @[rust_loop_body]
 def vcpu.read_state_to_frame_loop1.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
@@ -14257,7 +14257,7 @@ def vcpu.read_state_to_frame_loop1.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop 1:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 597:8-602:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 610:8-615:9 -/
 @[rust_loop]
 def vcpu.read_state_to_frame_loop1
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -14270,7 +14270,7 @@ def vcpu.read_state_to_frame_loop1
     (s, i)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop body 2:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 619:8-623:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 632:8-636:9 -/
 @[rust_loop_body]
 def vcpu.read_state_to_frame_loop2.body
   {S : Type _} (machineStoreInst : machine.Store S) (gprs_base : Std.U64)
@@ -14291,7 +14291,7 @@ def vcpu.read_state_to_frame_loop2.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop 2:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 619:8-623:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 632:8-636:9 -/
 @[rust_loop]
 def vcpu.read_state_to_frame_loop2
   {S : Type _} (machineStoreInst : machine.Store S) (s : S)
@@ -14304,7 +14304,7 @@ def vcpu.read_state_to_frame_loop2
     (s, i)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop body 3:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 608:8-613:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 621:8-626:9 -/
 @[rust_loop_body]
 def vcpu.read_state_to_frame_loop3.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
@@ -14327,7 +14327,7 @@ def vcpu.read_state_to_frame_loop3.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop 3:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 608:8-613:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 621:8-626:9 -/
 @[rust_loop]
 def vcpu.read_state_to_frame_loop3
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -14340,7 +14340,7 @@ def vcpu.read_state_to_frame_loop3
     (s, i)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop body 4:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 619:8-623:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 632:8-636:9 -/
 @[rust_loop_body]
 def vcpu.read_state_to_frame_loop4.body
   {S : Type _} (machineStoreInst : machine.Store S) (gprs_base : Std.U64)
@@ -14361,7 +14361,7 @@ def vcpu.read_state_to_frame_loop4.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop 4:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 619:8-623:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 632:8-636:9 -/
 @[rust_loop]
 def vcpu.read_state_to_frame_loop4
   {S : Type _} (machineStoreInst : machine.Store S) (s : S)
@@ -14374,7 +14374,7 @@ def vcpu.read_state_to_frame_loop4
     (s, i)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop body 5:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 619:8-623:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 632:8-636:9 -/
 @[rust_loop_body]
 def vcpu.read_state_to_frame_loop5.body
   {S : Type _} (machineStoreInst : machine.Store S) (gprs_base : Std.U64)
@@ -14395,7 +14395,7 @@ def vcpu.read_state_to_frame_loop5.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::read_state_to_frame]: loop 5:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 619:8-623:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 632:8-636:9 -/
 @[rust_loop]
 def vcpu.read_state_to_frame_loop5
   {S : Type _} (machineStoreInst : machine.Store S) (s : S)
@@ -14408,7 +14408,7 @@ def vcpu.read_state_to_frame_loop5
     (s, i)
 
 /-- [fl4_core::vcpu::read_state_to_frame]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 566:0-625:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 579:0-638:1 -/
 def vcpu.read_state_to_frame
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -14544,7 +14544,7 @@ def vcpu.read_state_to_frame
         else ok s3
 
 /-- [fl4_core::vcpu::complete_run]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 751:0-796:1
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 772:0-817:1
     Visibility: public -/
 def vcpu.complete_run
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
@@ -20516,7 +20516,7 @@ def vcpu.reply1
   sched.set_thread_state machineStoreInst s1 t sched.TS_RUNNING
 
 /-- [fl4_core::vcpu::decode_set_tcb]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 377:0-399:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 377:0-407:1 -/
 def vcpu.decode_set_tcb
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -20557,17 +20557,31 @@ def vcpu.decode_set_tcb
         else ok (s3, a1)
       let (s5, a3) ←
         smp.remote_tcb_stall machineStoreInst machineArchInst s4 a2 ptr
-      let i ← lift (core.num.U64.wrapping_add vc vcpu.TCB)
-      let s6 ← machineStoreInst.write s5 i ptr
-      let s7 ← vcpu.set_bound machineStoreInst s6 ptr vc
-      let t ← sched.cur_thread machineStoreInst s7
+      let i ← layout.tcb.RUN_VCPU
+      let i1 ← lift (core.num.U64.wrapping_add ptr i)
+      let i2 ← machineStoreInst.read s5 i1
+      let (s6, a4) ←
+        if i2 != 0#u64
+        then
+          do
+          let i3 ← obj.Tcb.state machineStoreInst ptr s5
+          if i3 = sched.TS_RUNNING_VM
+          then
+            vcpu.complete_run machineStoreInst machineArchInst s5 a3 ptr
+              fl4_abi.consts.vcpu_run_stop.INTERRUPT 0#u64 0#u64 0#u64
+          else vcpu.cancel_run machineStoreInst machineArchInst s5 a3 ptr
+        else ok (s5, a3)
+      let i3 ← lift (core.num.U64.wrapping_add vc vcpu.TCB)
+      let s7 ← machineStoreInst.write s6 i3 ptr
+      let s8 ← vcpu.set_bound machineStoreInst s7 ptr vc
+      let t ← sched.cur_thread machineStoreInst s8
       let b1 ← obj.Tcb.Insts.CoreCmpPartialEqTcb.eq ptr t
       if b1
       then
-        let (s8, a4) ←
-          vspace.set_vm_root machineStoreInst machineArchInst s7 a3 ptr
-        ok (core.result.Result.Ok (), s8, a4)
-      else ok (core.result.Result.Ok (), s7, a3)
+        let (s9, a5) ←
+          vspace.set_vm_root machineStoreInst machineArchInst s8 a4 ptr
+        ok (core.result.Result.Ok (), s9, a5)
+      else ok (core.result.Result.Ok (), s8, a4)
     | capability.Cap.IrqControl => let r ← error.illegal Unit
                                    ok (r, s, a)
     | capability.Cap.IrqHandler _ => let r ← error.illegal Unit
@@ -20614,7 +20628,7 @@ def vcpu.decode_set_tcb
       ok (r, s, a)
 
 /-- [fl4_core::vcpu::decode_inject_irq]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 401:0-438:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 409:0-446:1 -/
 def vcpu.decode_inject_irq
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -20750,14 +20764,14 @@ def vcpu.decode_inject_irq
               error.SysError.DeleteFirst), s1, a1)
 
 /-- [fl4_core::vcpu::is_vgic_ap1r]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 471:0-473:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 479:0-481:1 -/
 def vcpu.is_vgic_ap1r (field : Std.U64) : Result Bool := do
   if field >= fl4_abi.consts.vcpu_reg.VGIC_AP1R0
   then ok (field <= fl4_abi.consts.vcpu_reg.VGIC_AP1R3)
   else ok false
 
 /-- [fl4_core::vcpu::decode_read_reg]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 440:0-465:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 448:0-473:1 -/
 def vcpu.decode_read_reg
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -20829,7 +20843,7 @@ def vcpu.decode_read_reg
         ok (core.result.Result.Ok (), s3, a1)
 
 /-- [fl4_core::vcpu::decode_write_reg]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 475:0-517:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 483:0-525:1 -/
 def vcpu.decode_write_reg
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -20929,7 +20943,7 @@ def vcpu.decode_write_reg
                 else ok (core.result.Result.Ok (), s3, a1)
 
 /-- [fl4_core::vcpu::decode_ack_vppi]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 519:0-533:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 527:0-541:1 -/
 def vcpu.decode_ack_vppi
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -20956,54 +20970,77 @@ def vcpu.decode_ack_vppi
       let s3 ← machineStoreInst.write s2 i1 i3
       ok (core.result.Result.Ok (), s3, a1)
 
-/-- [fl4_core::vcpu::validate_vgic_lrs]: loop body 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 537:4-546:1 -/
+/-- [fl4_core::vcpu::read_vgic_frame]: loop body 0:
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 551:4-559:1 -/
 @[rust_loop_body]
-def vcpu.validate_vgic_lrs_loop.body
+def vcpu.read_vgic_frame_loop.body
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64)
-  (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) :
-  Result (ControlFlow Std.U64 Bool)
+  (lrs : Std.U64) (gic_v3 : Bool) (out : Array Std.U64 16#usize) (i : Std.U64)
+  :
+  Result (ControlFlow ((Array Std.U64 16#usize) × Std.U64) (Option (Std.U64 ×
+    (Array Std.U64 16#usize))))
   := do
   if i < lrs
   then
-    let r ←
-      lift (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i)
-    let i1 ← r * 8#u64
+    if i < 16#u64
+    then
+      let r ←
+        lift (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i)
+      let i1 ← r * 8#u64
+      let i2 ← lift (core.num.U64.wrapping_add frame i1)
+      let val ← machineStoreInst.read s i2
+      let o ← vcpu.sanitize_vgic_lr val gic_v3
+      let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let i3 ← lift (UScalar.cast .Usize i)
+        let a ← Array.update out i3 val1
+        let i4 ← i + 1#u64
+        ok (cont (a, i4))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let o1 ←
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            (Std.U64 × (Array Std.U64 16#usize)) residual
+        ok (done o1)
+    else
+      let i1 ← fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64
+      let i2 ← lift (core.num.U64.wrapping_add frame i1)
+      let i3 ← machineStoreInst.read s i2
+      let hcr ← vcpu.sanitize_vgic_hcr i3 gic_v3
+      ok (done (some (hcr, out)))
+  else
+    let i1 ← fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64
     let i2 ← lift (core.num.U64.wrapping_add frame i1)
-    let val ← machineStoreInst.read s i2
-    let o ← vcpu.sanitize_vgic_lr val gic_v3
-    let b := core.option.Option.is_none o
-    if b
-    then ok (done false)
-    else let i3 ← i + 1#u64
-         ok (cont i3)
-  else ok (done true)
+    let i3 ← machineStoreInst.read s i2
+    let hcr ← vcpu.sanitize_vgic_hcr i3 gic_v3
+    ok (done (some (hcr, out)))
 
-/-- [fl4_core::vcpu::validate_vgic_lrs]: loop 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 537:4-546:1 -/
+/-- [fl4_core::vcpu::read_vgic_frame]: loop 0:
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 551:4-559:1 -/
 @[rust_loop]
-def vcpu.validate_vgic_lrs_loop
+def vcpu.read_vgic_frame_loop
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64)
-  (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) :
-  Result Bool
+  (lrs : Std.U64) (gic_v3 : Bool) (out : Array Std.U64 16#usize) (i : Std.U64)
+  :
+  Result (Option (Std.U64 × (Array Std.U64 16#usize)))
   := do
   loop
-    (fun i1 => vcpu.validate_vgic_lrs_loop.body machineStoreInst s frame lrs
-      gic_v3 i1)
-    i
+    (fun (out1, i1) => vcpu.read_vgic_frame_loop.body machineStoreInst s frame
+      lrs gic_v3 out1 i1)
+    (out, i)
 
-/-- [fl4_core::vcpu::validate_vgic_lrs]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 535:0-546:1 -/
-@[reducible]
-def vcpu.validate_vgic_lrs
+/-- [fl4_core::vcpu::read_vgic_frame]:
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 548:0-559:1 -/
+def vcpu.read_vgic_frame
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64)
   (lrs : Std.U64) (gic_v3 : Bool) :
-  Result Bool
+  Result (Option (Std.U64 × (Array Std.U64 16#usize)))
   := do
-  vcpu.validate_vgic_lrs_loop machineStoreInst s frame lrs gic_v3 0#u64
+  let out := Array.repeat 16#usize 0#u64
+  vcpu.read_vgic_frame_loop machineStoreInst s frame lrs gic_v3 out 0#u64
 
 /-- [fl4_core::vcpu::copy_reg_range_from_frame]: loop body 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 558:4-562:5 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 571:4-575:5 -/
 @[rust_loop_body]
 def vcpu.copy_reg_range_from_frame_loop.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
@@ -21021,7 +21058,7 @@ def vcpu.copy_reg_range_from_frame_loop.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::copy_reg_range_from_frame]: loop 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 558:4-562:5 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 571:4-575:5 -/
 @[rust_loop]
 def vcpu.copy_reg_range_from_frame_loop
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -21034,7 +21071,7 @@ def vcpu.copy_reg_range_from_frame_loop
     (s, r)
 
 /-- [fl4_core::vcpu::copy_reg_range_from_frame]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 556:0-563:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 569:0-576:1 -/
 @[reducible]
 def vcpu.copy_reg_range_from_frame
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
@@ -21045,44 +21082,42 @@ def vcpu.copy_reg_range_from_frame
     start
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop body 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 660:8-667:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 685:8-688:9 -/
 @[rust_loop_body]
 def vcpu.write_state_from_frame_loop0.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
-  (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (s : S) (i : Std.U64) :
+  (a : Array Std.U64 16#usize) (lrs : Std.U64) (s : S) (i : Std.U64) :
   Result (ControlFlow (S × Std.U64) S)
   := do
   if i < lrs
   then
-    let r ←
-      lift (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i)
-    let i1 ← r * 8#u64
-    let i2 ← lift (core.num.U64.wrapping_add frame i1)
-    let val ← machineStoreInst.read s i2
-    let o ← vcpu.sanitize_vgic_lr val gic_v3
-    let s1 ←
-      match o with
-      | none => ok s
-      | some san => vcpu.reg_set machineStoreInst s vc r san
-    let i3 ← i + 1#u64
-    ok (cont (s1, i3))
+    if i < 16#u64
+    then
+      let i1 ←
+        lift (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i)
+      let i2 ← lift (UScalar.cast .Usize i)
+      let i3 ← Array.index_usize a i2
+      let s1 ← vcpu.reg_set machineStoreInst s vc i1 i3
+      let i4 ← i + 1#u64
+      ok (cont (s1, i4))
+    else ok (done s)
   else ok (done s)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop 0:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 660:8-667:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 685:8-688:9 -/
 @[rust_loop]
 def vcpu.write_state_from_frame_loop0
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
-  (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) :
+  (a : Array Std.U64 16#usize) (lrs : Std.U64) (i : Std.U64) :
   Result S
   := do
   loop
     (fun (s1, i1) => vcpu.write_state_from_frame_loop0.body machineStoreInst vc
-      frame lrs gic_v3 s1 i1)
+      a lrs s1 i1)
     (s, i)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop body 1:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 690:12-695:13 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 707:12-712:13 -/
 @[rust_loop_body]
 def vcpu.write_state_from_frame_loop1.body
   {S : Type _} (machineStoreInst : machine.Store S) (gprs_base : Std.U64)
@@ -21104,7 +21139,7 @@ def vcpu.write_state_from_frame_loop1.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop 1:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 690:12-695:13 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 707:12-712:13 -/
 @[rust_loop]
 def vcpu.write_state_from_frame_loop1
   {S : Type _} (machineStoreInst : machine.Store S) (s : S)
@@ -21117,44 +21152,42 @@ def vcpu.write_state_from_frame_loop1
     (s, i)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop body 2:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 674:8-681:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 695:8-698:9 -/
 @[rust_loop_body]
 def vcpu.write_state_from_frame_loop2.body
   {S : Type _} (machineStoreInst : machine.Store S) (vc : Std.U64)
-  (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (s : S) (i : Std.U64) :
+  (a : Array Std.U64 16#usize) (lrs : Std.U64) (s : S) (i : Std.U64) :
   Result (ControlFlow (S × Std.U64) S)
   := do
   if i < lrs
   then
-    let r ←
-      lift (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i)
-    let i1 ← r * 8#u64
-    let i2 ← lift (core.num.U64.wrapping_add frame i1)
-    let val ← machineStoreInst.read s i2
-    let o ← vcpu.sanitize_vgic_lr val gic_v3
-    let s1 ←
-      match o with
-      | none => ok s
-      | some san => vcpu.reg_set machineStoreInst s vc r san
-    let i3 ← i + 1#u64
-    ok (cont (s1, i3))
+    if i < 16#u64
+    then
+      let i1 ←
+        lift (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i)
+      let i2 ← lift (UScalar.cast .Usize i)
+      let i3 ← Array.index_usize a i2
+      let s1 ← vcpu.reg_set machineStoreInst s vc i1 i3
+      let i4 ← i + 1#u64
+      ok (cont (s1, i4))
+    else ok (done s)
   else ok (done s)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop 2:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 674:8-681:9 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 695:8-698:9 -/
 @[rust_loop]
 def vcpu.write_state_from_frame_loop2
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64)
-  (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) :
+  (a : Array Std.U64 16#usize) (lrs : Std.U64) (i : Std.U64) :
   Result S
   := do
   loop
     (fun (s1, i1) => vcpu.write_state_from_frame_loop2.body machineStoreInst vc
-      frame lrs gic_v3 s1 i1)
+      a lrs s1 i1)
     (s, i)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop body 3:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 690:12-695:13 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 707:12-712:13 -/
 @[rust_loop_body]
 def vcpu.write_state_from_frame_loop3.body
   {S : Type _} (machineStoreInst : machine.Store S) (gprs_base : Std.U64)
@@ -21176,7 +21209,7 @@ def vcpu.write_state_from_frame_loop3.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop 3:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 690:12-695:13 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 707:12-712:13 -/
 @[rust_loop]
 def vcpu.write_state_from_frame_loop3
   {S : Type _} (machineStoreInst : machine.Store S) (s : S)
@@ -21189,7 +21222,7 @@ def vcpu.write_state_from_frame_loop3
     (s, i)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop body 4:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 690:12-695:13 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 707:12-712:13 -/
 @[rust_loop_body]
 def vcpu.write_state_from_frame_loop4.body
   {S : Type _} (machineStoreInst : machine.Store S) (gprs_base : Std.U64)
@@ -21211,7 +21244,7 @@ def vcpu.write_state_from_frame_loop4.body
   else ok (done s)
 
 /-- [fl4_core::vcpu::write_state_from_frame]: loop 4:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 690:12-695:13 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 707:12-712:13 -/
 @[rust_loop]
 def vcpu.write_state_from_frame_loop4
   {S : Type _} (machineStoreInst : machine.Store S) (s : S)
@@ -21224,11 +21257,12 @@ def vcpu.write_state_from_frame_loop4
     (s, i)
 
 /-- [fl4_core::vcpu::write_state_from_frame]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 629:0-700:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 644:0-717:1 -/
 def vcpu.write_state_from_frame
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
-  (frame : Std.U64) (mask : Std.U64) :
+  (frame : Std.U64) (mask : Std.U64)
+  (vgic : (Std.U64 × (Array Std.U64 16#usize))) :
   Result S
   := do
   if mask = 0#u64
@@ -21252,36 +21286,41 @@ def vcpu.write_state_from_frame
       if i3 != 0#u64
       then
         do
-        let i4 ← fl4_abi.consts.vcpu_reg.VMPIDR_EL2 * 8#u64
-        let i5 ← lift (core.num.U64.wrapping_add frame i4)
-        let i6 ← machineStoreInst.read s1 i5
+        let i4 ← lift (mask &&& i)
         let s3 ←
-          vcpu.reg_set machineStoreInst s1 vc
-            fl4_abi.consts.vcpu_reg.VMPIDR_EL2 i6
-        let i7 ← fl4_abi.consts.vcpu_reg.VDISR_EL2 * 8#u64
-        let i8 ← lift (core.num.U64.wrapping_add frame i7)
-        let i9 ← machineStoreInst.read s3 i8
+          if i4 = 0#u64
+          then
+            do
+            let i5 ← fl4_abi.consts.vcpu_reg.VMPIDR_EL2 * 8#u64
+            let i6 ← lift (core.num.U64.wrapping_add frame i5)
+            let i7 ← machineStoreInst.read s1 i6
+            vcpu.reg_set machineStoreInst s1 vc
+              fl4_abi.consts.vcpu_reg.VMPIDR_EL2 i7
+          else ok s1
+        let i5 ← fl4_abi.consts.vcpu_reg.VDISR_EL2 * 8#u64
+        let i6 ← lift (core.num.U64.wrapping_add frame i5)
+        let i7 ← machineStoreInst.read s3 i6
         let s4 ←
           vcpu.reg_set machineStoreInst s3 vc fl4_abi.consts.vcpu_reg.VDISR_EL2
-            i9
-        let i10 ← fl4_abi.consts.vcpu_reg.VPIDR_EL2 * 8#u64
-        let i11 ← lift (core.num.U64.wrapping_add frame i10)
-        let i12 ← machineStoreInst.read s4 i11
+            i7
+        let i8 ← fl4_abi.consts.vcpu_reg.VPIDR_EL2 * 8#u64
+        let i9 ← lift (core.num.U64.wrapping_add frame i8)
+        let i10 ← machineStoreInst.read s4 i9
         let s5 ←
           vcpu.reg_set machineStoreInst s4 vc fl4_abi.consts.vcpu_reg.VPIDR_EL2
-            i12
-        let i13 ← fl4_abi.consts.vcpu_reg.HCR_EL2 * 8#u64
-        let i14 ← lift (core.num.U64.wrapping_add frame i13)
-        let i15 ← machineStoreInst.read s5 i14
-        let i16 ← vcpu.sanitize_hcr i15
+            i10
+        let i11 ← fl4_abi.consts.vcpu_reg.HCR_EL2 * 8#u64
+        let i12 ← lift (core.num.U64.wrapping_add frame i11)
+        let i13 ← machineStoreInst.read s5 i12
+        let i14 ← vcpu.sanitize_hcr i13
         let s6 ←
           vcpu.reg_set machineStoreInst s5 vc fl4_abi.consts.vcpu_reg.HCR_EL2
-            i16
-        let i17 ← fl4_abi.consts.vcpu_reg.VSESR_EL2 * 8#u64
-        let i18 ← lift (core.num.U64.wrapping_add frame i17)
-        let i19 ← machineStoreInst.read s6 i18
+            i14
+        let i15 ← fl4_abi.consts.vcpu_reg.VSESR_EL2 * 8#u64
+        let i16 ← lift (core.num.U64.wrapping_add frame i15)
+        let i17 ← machineStoreInst.read s6 i16
         vcpu.reg_set machineStoreInst s6 vc fl4_abi.consts.vcpu_reg.VSESR_EL2
-          i19
+          i17
       else ok s1
     let i4 ← fl4_abi.consts.vcpu_state_mask.TIMER
     let i5 ← lift (mask &&& i4)
@@ -21307,19 +21346,15 @@ def vcpu.write_state_from_frame
     then
       let lrs ← vcpu.num_lrs machineArchInst a
       let i8 ← machineArchInst.vcpu_gic_version a
-      let i9 ← fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64
-      let i10 ← lift (core.num.U64.wrapping_add frame i9)
-      let i11 ← machineStoreInst.read s3 i10
-      let i12 ← vcpu.sanitize_vgic_hcr i11 (i8 = 3#u64)
+      let (i9, a1) := vgic
       let s4 ←
-        vcpu.reg_set machineStoreInst s3 vc fl4_abi.consts.vcpu_reg.VGIC_HCR
-          i12
-      let i13 ← fl4_abi.consts.vcpu_reg.VGIC_VMCR * 8#u64
-      let i14 ← lift (core.num.U64.wrapping_add frame i13)
-      let i15 ← machineStoreInst.read s4 i14
+        vcpu.reg_set machineStoreInst s3 vc fl4_abi.consts.vcpu_reg.VGIC_HCR i9
+      let i10 ← fl4_abi.consts.vcpu_reg.VGIC_VMCR * 8#u64
+      let i11 ← lift (core.num.U64.wrapping_add frame i10)
+      let i12 ← machineStoreInst.read s4 i11
       let s5 ←
         vcpu.reg_set machineStoreInst s4 vc fl4_abi.consts.vcpu_reg.VGIC_VMCR
-          i15
+          i12
       let s6 ←
         vcpu.copy_reg_range_from_frame machineStoreInst s5 vc frame
           fl4_abi.consts.vcpu_reg.VGIC_AP0R0 fl4_abi.consts.vcpu_reg.VGIC_AP0R3
@@ -21331,17 +21366,16 @@ def vcpu.write_state_from_frame
             fl4_abi.consts.vcpu_reg.VGIC_AP1R3
         else ok s6
       let s8 ←
-        vcpu.write_state_from_frame_loop0 machineStoreInst s7 vc frame lrs (i8
-          = 3#u64) 0#u64
+        vcpu.write_state_from_frame_loop0 machineStoreInst s7 vc a1 lrs 0#u64
       let s9 ← vcpu.sync_vgic_status machineStoreInst s8 vc lrs (i8 = 3#u64)
-      let i16 ← fl4_abi.consts.vcpu_state_mask.GPRS
-      let i17 ← lift (mask &&& i16)
-      if i17 != 0#u64
+      let i13 ← fl4_abi.consts.vcpu_state_mask.GPRS
+      let i14 ← lift (mask &&& i13)
+      if i14 != 0#u64
       then
-        let i18 ← 64#u64 * 8#u64
-        let gprs_base ← lift (core.num.U64.wrapping_add frame i18)
-        let i19 ← lift (core.num.U64.wrapping_add vc vcpu.TCB)
-        let t_ptr ← machineStoreInst.read s9 i19
+        let i15 ← 64#u64 * 8#u64
+        let gprs_base ← lift (core.num.U64.wrapping_add frame i15)
+        let i16 ← lift (core.num.U64.wrapping_add vc vcpu.TCB)
+        let t_ptr ← machineStoreInst.read s9 i16
         if t_ptr != 0#u64
         then
           let s10 ←
@@ -21358,26 +21392,22 @@ def vcpu.write_state_from_frame
       then
         let lrs ← vcpu.num_lrs machineArchInst a
         let i10 ← machineArchInst.vcpu_gic_version a
-        let i11 ← fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64
-        let i12 ← lift (core.num.U64.wrapping_add frame i11)
-        let i13 ← machineStoreInst.read s3 i12
-        let i14 ← vcpu.sanitize_vgic_hcr i13 (i10 = 3#u64)
+        let (i11, a1) := vgic
         let s4 ←
           vcpu.reg_set machineStoreInst s3 vc fl4_abi.consts.vcpu_reg.VGIC_HCR
-            i14
+            i11
         let s5 ←
-          vcpu.write_state_from_frame_loop2 machineStoreInst s4 vc frame lrs
-            (i10 = 3#u64) 0#u64
+          vcpu.write_state_from_frame_loop2 machineStoreInst s4 vc a1 lrs 0#u64
         let s6 ←
           vcpu.sync_vgic_status machineStoreInst s5 vc lrs (i10 = 3#u64)
-        let i15 ← fl4_abi.consts.vcpu_state_mask.GPRS
-        let i16 ← lift (mask &&& i15)
-        if i16 != 0#u64
+        let i12 ← fl4_abi.consts.vcpu_state_mask.GPRS
+        let i13 ← lift (mask &&& i12)
+        if i13 != 0#u64
         then
-          let i17 ← 64#u64 * 8#u64
-          let gprs_base ← lift (core.num.U64.wrapping_add frame i17)
-          let i18 ← lift (core.num.U64.wrapping_add vc vcpu.TCB)
-          let t_ptr ← machineStoreInst.read s6 i18
+          let i14 ← 64#u64 * 8#u64
+          let gprs_base ← lift (core.num.U64.wrapping_add frame i14)
+          let i15 ← lift (core.num.U64.wrapping_add vc vcpu.TCB)
+          let t_ptr ← machineStoreInst.read s6 i15
           if t_ptr != 0#u64
           then
             let s7 ←
@@ -21407,7 +21437,7 @@ def vcpu.write_state_from_frame
         else ok s3
 
 /-- [fl4_core::vcpu::decode_state_transfer]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 702:0-747:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 719:0-768:1 -/
 def vcpu.decode_state_transfer
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -21512,9 +21542,10 @@ def vcpu.decode_state_transfer
                           lift (core.num.U64.wrapping_add ptr offset)
                         let lrs ← vcpu.num_lrs machineArchInst a
                         let i7 ← machineArchInst.vcpu_gic_version a
+                        let a1 := Array.repeat 16#usize 0#u64
                         if to_frame
                         then
-                          let (s2, a1) ←
+                          let (s2, a2) ←
                             vcpu.stall_vcpu machineStoreInst machineArchInst s
                               a vc
                           let s3 ←
@@ -21524,13 +21555,13 @@ def vcpu.decode_state_transfer
                           then
                             let s4 ←
                               vcpu.read_state_to_frame machineStoreInst
-                                machineArchInst s3 a1 vc frame mask
-                            ok (core.result.Result.Ok (), s4, a1)
+                                machineArchInst s3 a2 vc frame mask
+                            ok (core.result.Result.Ok (), s4, a2)
                           else
                             let s4 ←
                               vcpu.write_state_from_frame machineStoreInst
-                                machineArchInst s3 a1 vc frame mask
-                            ok (core.result.Result.Ok (), s4, a1)
+                                machineArchInst s3 a2 vc frame mask (0#u64, a1)
+                            ok (core.result.Result.Ok (), s4, a2)
                         else
                           let i8 ← fl4_abi.consts.vcpu_state_mask.VGIC
                           let i9 ← fl4_abi.consts.vcpu_state_mask.VGIC_LR
@@ -21538,12 +21569,15 @@ def vcpu.decode_state_transfer
                           let i11 ← lift (mask &&& i10)
                           if i11 != 0#u64
                           then
-                            let b1 ←
-                              vcpu.validate_vgic_lrs machineStoreInst s frame
-                                lrs (i7 = 3#u64)
-                            if b1
-                            then
-                              let (s2, a1) ←
+                            let o ←
+                              vcpu.read_vgic_frame machineStoreInst s frame lrs
+                                (i7 = 3#u64)
+                            match o with
+                            | none =>
+                              let r ← error.invalid_arg Unit 1#u64
+                              ok (r, s, a)
+                            | some v =>
+                              let (s2, a2) ←
                                 vcpu.stall_vcpu machineStoreInst
                                   machineArchInst s a vc
                               let s3 ←
@@ -21553,18 +21587,15 @@ def vcpu.decode_state_transfer
                               then
                                 let s4 ←
                                   vcpu.read_state_to_frame machineStoreInst
-                                    machineArchInst s3 a1 vc frame mask
-                                ok (core.result.Result.Ok (), s4, a1)
+                                    machineArchInst s3 a2 vc frame mask
+                                ok (core.result.Result.Ok (), s4, a2)
                               else
                                 let s4 ←
                                   vcpu.write_state_from_frame machineStoreInst
-                                    machineArchInst s3 a1 vc frame mask
-                                ok (core.result.Result.Ok (), s4, a1)
-                            else
-                              let r ← error.invalid_arg Unit 1#u64
-                              ok (r, s, a)
+                                    machineArchInst s3 a2 vc frame mask v
+                                ok (core.result.Result.Ok (), s4, a2)
                           else
-                            let (s2, a1) ←
+                            let (s2, a2) ←
                               vcpu.stall_vcpu machineStoreInst machineArchInst
                                 s a vc
                             let s3 ←
@@ -21574,13 +21605,14 @@ def vcpu.decode_state_transfer
                             then
                               let s4 ←
                                 vcpu.read_state_to_frame machineStoreInst
-                                  machineArchInst s3 a1 vc frame mask
-                              ok (core.result.Result.Ok (), s4, a1)
+                                  machineArchInst s3 a2 vc frame mask
+                              ok (core.result.Result.Ok (), s4, a2)
                             else
                               let s4 ←
                                 vcpu.write_state_from_frame machineStoreInst
-                                  machineArchInst s3 a1 vc frame mask
-                              ok (core.result.Result.Ok (), s4, a1)
+                                  machineArchInst s3 a2 vc frame mask (0#u64,
+                                  a1)
+                              ok (core.result.Result.Ok (), s4, a2)
               else
                 let i3 ← capability.FrameSize.bits size
                 let i4 ← lift (i3 &&& 63#u64)
@@ -21602,9 +21634,10 @@ def vcpu.decode_state_transfer
                       let frame ← lift (core.num.U64.wrapping_add ptr offset)
                       let lrs ← vcpu.num_lrs machineArchInst a
                       let i7 ← machineArchInst.vcpu_gic_version a
+                      let a1 := Array.repeat 16#usize 0#u64
                       if to_frame
                       then
-                        let (s2, a1) ←
+                        let (s2, a2) ←
                           vcpu.stall_vcpu machineStoreInst machineArchInst s a
                             vc
                         let s3 ←
@@ -21614,13 +21647,13 @@ def vcpu.decode_state_transfer
                         then
                           let s4 ←
                             vcpu.read_state_to_frame machineStoreInst
-                              machineArchInst s3 a1 vc frame mask
-                          ok (core.result.Result.Ok (), s4, a1)
+                              machineArchInst s3 a2 vc frame mask
+                          ok (core.result.Result.Ok (), s4, a2)
                         else
                           let s4 ←
                             vcpu.write_state_from_frame machineStoreInst
-                              machineArchInst s3 a1 vc frame mask
-                          ok (core.result.Result.Ok (), s4, a1)
+                              machineArchInst s3 a2 vc frame mask (0#u64, a1)
+                          ok (core.result.Result.Ok (), s4, a2)
                       else
                         let i8 ← fl4_abi.consts.vcpu_state_mask.VGIC
                         let i9 ← fl4_abi.consts.vcpu_state_mask.VGIC_LR
@@ -21628,12 +21661,15 @@ def vcpu.decode_state_transfer
                         let i11 ← lift (mask &&& i10)
                         if i11 != 0#u64
                         then
-                          let b1 ←
-                            vcpu.validate_vgic_lrs machineStoreInst s frame lrs
+                          let o ←
+                            vcpu.read_vgic_frame machineStoreInst s frame lrs
                               (i7 = 3#u64)
-                          if b1
-                          then
-                            let (s2, a1) ←
+                          match o with
+                          | none =>
+                            let r ← error.invalid_arg Unit 1#u64
+                            ok (r, s, a)
+                          | some v =>
+                            let (s2, a2) ←
                               vcpu.stall_vcpu machineStoreInst machineArchInst
                                 s a vc
                             let s3 ←
@@ -21643,18 +21679,15 @@ def vcpu.decode_state_transfer
                             then
                               let s4 ←
                                 vcpu.read_state_to_frame machineStoreInst
-                                  machineArchInst s3 a1 vc frame mask
-                              ok (core.result.Result.Ok (), s4, a1)
+                                  machineArchInst s3 a2 vc frame mask
+                              ok (core.result.Result.Ok (), s4, a2)
                             else
                               let s4 ←
                                 vcpu.write_state_from_frame machineStoreInst
-                                  machineArchInst s3 a1 vc frame mask
-                              ok (core.result.Result.Ok (), s4, a1)
-                          else
-                            let r ← error.invalid_arg Unit 1#u64
-                            ok (r, s, a)
+                                  machineArchInst s3 a2 vc frame mask v
+                              ok (core.result.Result.Ok (), s4, a2)
                         else
-                          let (s2, a1) ←
+                          let (s2, a2) ←
                             vcpu.stall_vcpu machineStoreInst machineArchInst s
                               a vc
                           let s3 ←
@@ -21664,13 +21697,13 @@ def vcpu.decode_state_transfer
                           then
                             let s4 ←
                               vcpu.read_state_to_frame machineStoreInst
-                                machineArchInst s3 a1 vc frame mask
-                            ok (core.result.Result.Ok (), s4, a1)
+                                machineArchInst s3 a2 vc frame mask
+                            ok (core.result.Result.Ok (), s4, a2)
                           else
                             let s4 ←
                               vcpu.write_state_from_frame machineStoreInst
-                                machineArchInst s3 a1 vc frame mask
-                            ok (core.result.Result.Ok (), s4, a1)
+                                machineArchInst s3 a2 vc frame mask (0#u64, a1)
+                            ok (core.result.Result.Ok (), s4, a2)
         | capability.Cap.PageTable _ _ _ _ =>
           let r ← error.invalid_cap Unit 1#u64
           ok (r, s, a)
@@ -21709,7 +21742,7 @@ def vcpu.decode_state_transfer
           ok (r, s, a)
 
 /-- [fl4_core::vcpu::decode_run]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 798:0-867:1 -/
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 819:0-896:1 -/
 def vcpu.decode_run
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
   (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64)
@@ -21815,260 +21848,250 @@ def vcpu.decode_run
                         then let r ← error.illegal Unit
                              ok (r, s, a)
                         else
-                          let i10 ←
-                            lift (core.num.U64.wrapping_add vc vcpu.RUN_CALLER)
-                          let i11 ← machineStoreInst.read s i10
-                          if i11 != 0#u64
-                          then
-                            ok (core.result.Result.Err (error.Exc.Sys
-                              error.SysError.DeleteFirst), s, a)
+                          let i10 ← vcpu.bound machineStoreInst s ct
+                          if i10 != 0#u64
+                          then let r ← error.illegal Unit
+                               ok (r, s, a)
                           else
-                            let frame ←
-                              lift (core.num.U64.wrapping_add ptr offset)
-                            let lrs ← vcpu.num_lrs machineArchInst a
-                            let i12 ← machineArchInst.vcpu_gic_version a
-                            let i13 ← fl4_abi.consts.vcpu_state_mask.VGIC
-                            let i14 ← fl4_abi.consts.vcpu_state_mask.VGIC_LR
-                            let i15 ← lift (i13 ||| i14)
-                            let i16 ← lift (in_mask &&& i15)
-                            if i16 != 0#u64
+                            let i11 ←
+                              lift (core.num.U64.wrapping_add vc
+                                vcpu.RUN_CALLER)
+                            let i12 ← machineStoreInst.read s i11
+                            if i12 != 0#u64
                             then
-                              let b ←
-                                vcpu.validate_vgic_lrs machineStoreInst s frame
-                                  lrs (i12 = 3#u64)
-                              if b
+                              ok (core.result.Result.Err (error.Exc.Sys
+                                error.SysError.DeleteFirst), s, a)
+                            else
+                              let frame ←
+                                lift (core.num.U64.wrapping_add ptr offset)
+                              let lrs ← vcpu.num_lrs machineArchInst a
+                              let i13 ← machineArchInst.vcpu_gic_version a
+                              let a1 := Array.repeat 16#usize 0#u64
+                              let i14 ← fl4_abi.consts.vcpu_state_mask.VGIC
+                              let i15 ←
+                                fl4_abi.consts.vcpu_state_mask.VGIC_LR
+                              let i16 ← lift (i14 ||| i15)
+                              let i17 ← lift (in_mask &&& i16)
+                              if i17 != 0#u64
                               then
-                                let (s2, a1) ←
-                                  smp.remote_tcb_stall machineStoreInst
-                                    machineArchInst s a v_tcb
-                                let i17 ← machineStoreInst.cur_cpu s2
-                                let me ←
-                                  lift (core.num.U64.wrapping_add i17 1#u64)
+                                let o ←
+                                  vcpu.read_vgic_frame machineStoreInst s frame
+                                    lrs (i13 = 3#u64)
+                                match o with
+                                | none =>
+                                  let r ← error.invalid_arg Unit 1#u64
+                                  ok (r, s, a)
+                                | some v =>
+                                  let i18 ←
+                                    obj.Tcb.state machineStoreInst v_tcb s
+                                  let (s2, a2) ←
+                                    if i18 != sched.TS_INACTIVE
+                                    then
+                                      smp.remote_tcb_stall machineStoreInst
+                                        machineArchInst s a v_tcb
+                                    else ok (s, a)
+                                  let i19 ← machineStoreInst.cur_cpu s2
+                                  let me ←
+                                    lift (core.num.U64.wrapping_add i19 1#u64)
+                                  let i20 ←
+                                    lift (core.num.U64.wrapping_add vc
+                                      vcpu.OWNER_CPU)
+                                  let prev ← machineStoreInst.read s2 i20
+                                  let (a3, vgic) ←
+                                    if prev != 0#u64
+                                    then
+                                      if prev != me
+                                      then
+                                        do
+                                        let a4 ←
+                                          machineArchInst.vcpu_flush a2 vc
+                                        let a5 ←
+                                          machineArchInst.fpu_flush a4 v_tcb
+                                        let a6 ←
+                                          machineArchInst.fpu_release a5 v_tcb
+                                        ok (a6, v)
+                                      else
+                                        do
+                                        let i21 ← lift (in_mask &&& i14)
+                                        let (vgic1, flush_in) ←
+                                          if i21 = 0#u64
+                                          then
+                                            do
+                                            let i22 ← lift (in_mask &&& i15)
+                                            if i22 != 0#u64
+                                            then
+                                              let (i23, _) := v
+                                              let i24 ←
+                                                lift (i23 &&& 240#u64)
+                                              let i25 ←
+                                                if i24 != 0#u64
+                                                then ok (in_mask ||| i14)
+                                                else ok in_mask
+                                              ok (v, i25)
+                                            else ok (v, in_mask)
+                                          else ok (v, in_mask)
+                                        let a4 ←
+                                          machineArchInst.vcpu_flush_state a2
+                                            vc flush_in
+                                        ok (a4, vgic1)
+                                    else
+                                      do
+                                      let i21 ← lift (in_mask &&& i14)
+                                      let (vgic1, flush_in) ←
+                                        if i21 = 0#u64
+                                        then
+                                          do
+                                          let i22 ← lift (in_mask &&& i15)
+                                          if i22 != 0#u64
+                                          then
+                                            let (i23, _) := v
+                                            let i24 ← lift (i23 &&& 240#u64)
+                                            let i25 ←
+                                              if i24 != 0#u64
+                                              then ok (in_mask ||| i14)
+                                              else ok in_mask
+                                            ok (v, i25)
+                                          else ok (v, in_mask)
+                                        else ok (v, in_mask)
+                                      let a4 ←
+                                        machineArchInst.vcpu_flush_state a2 vc
+                                          flush_in
+                                      ok (a4, vgic1)
+                                  let i21 ←
+                                    lift (core.num.U64.wrapping_add vc
+                                      vcpu.OWNER_CPU)
+                                  let s3 ← machineStoreInst.write s2 i21 me
+                                  let s4 ←
+                                    vcpu.write_state_from_frame
+                                      machineStoreInst machineArchInst s3 a3 vc
+                                      frame in_mask vgic
+                                  let i22 ←
+                                    lift (core.num.U64.wrapping_add vc
+                                      vcpu.RUN_CALLER)
+                                  let s5 ← machineStoreInst.write s4 i22 ct
+                                  let i23 ←
+                                    lift (core.num.U64.wrapping_add vc
+                                      vcpu.RUN_OFFSET)
+                                  let s6 ←
+                                    machineStoreInst.write s5 i23 offset
+                                  let i24 ←
+                                    lift (core.num.U64.wrapping_add vc
+                                      vcpu.RUN_OUT_MASK)
+                                  let s7 ←
+                                    machineStoreInst.write s6 i24 out_mask
+                                  let i25 ← layout.tcb.RUN_VCPU
+                                  let i26 ←
+                                    lift (core.num.U64.wrapping_add ct i25)
+                                  let s8 ← machineStoreInst.write s7 i26 vc
+                                  let (s9, a4) ←
+                                    vspace.set_stage2_root machineStoreInst
+                                      machineArchInst s8 a3 v_tcb
+                                  let s10 ←
+                                    sched.set_thread_state machineStoreInst s9
+                                      ct sched.TS_RUNNING_VM
+                                  let (s11, a5) ←
+                                    vcpu.check machineStoreInst machineArchInst
+                                      s10 a4 ct
+                                  ok (core.result.Result.Ok (), s11, a5)
+                              else
                                 let i18 ←
+                                  obj.Tcb.state machineStoreInst v_tcb s
+                                let (s2, a2) ←
+                                  if i18 != sched.TS_INACTIVE
+                                  then
+                                    smp.remote_tcb_stall machineStoreInst
+                                      machineArchInst s a v_tcb
+                                  else ok (s, a)
+                                let i19 ← machineStoreInst.cur_cpu s2
+                                let me ←
+                                  lift (core.num.U64.wrapping_add i19 1#u64)
+                                let i20 ←
                                   lift (core.num.U64.wrapping_add vc
                                     vcpu.OWNER_CPU)
-                                let prev ← machineStoreInst.read s2 i18
-                                let a2 ←
+                                let prev ← machineStoreInst.read s2 i20
+                                let a3 ←
                                   if prev != 0#u64
                                   then
                                     if prev != me
                                     then
                                       do
-                                      let a3 ←
-                                        machineArchInst.vcpu_flush a1 vc
                                       let a4 ←
-                                        machineArchInst.fpu_flush a3 v_tcb
-                                      machineArchInst.fpu_release a4 v_tcb
+                                        machineArchInst.vcpu_flush a2 vc
+                                      let a5 ←
+                                        machineArchInst.fpu_flush a4 v_tcb
+                                      machineArchInst.fpu_release a5 v_tcb
                                     else
                                       do
-                                      let i19 ← lift (in_mask &&& i13)
+                                      let i21 ← lift (in_mask &&& i14)
                                       let flush_in ←
-                                        if i19 = 0#u64
+                                        if i21 = 0#u64
                                         then
                                           do
-                                          let i20 ← lift (in_mask &&& i14)
-                                          if i20 != 0#u64
+                                          let i22 ← lift (in_mask &&& i15)
+                                          if i22 != 0#u64
                                           then
-                                            let i21 ←
-                                              fl4_abi.consts.vcpu_reg.VGIC_HCR
-                                                * 8#u64
-                                            let i22 ←
-                                              lift (core.num.U64.wrapping_add
-                                                frame i21)
                                             let i23 ←
-                                              machineStoreInst.read s2 i22
-                                            let new_hcr ←
-                                              vcpu.sanitize_vgic_hcr i23 (i12 =
-                                                3#u64)
-                                            let i24 ←
-                                              lift (new_hcr &&& 240#u64)
-                                            if i24 != 0#u64
-                                            then ok (in_mask ||| i13)
+                                              lift (0#u64 &&& 240#u64)
+                                            if i23 != 0#u64
+                                            then ok (in_mask ||| i14)
                                             else ok in_mask
                                           else ok in_mask
                                         else ok in_mask
-                                      machineArchInst.vcpu_flush_state a1 vc
+                                      machineArchInst.vcpu_flush_state a2 vc
                                         flush_in
                                   else
                                     do
-                                    let i19 ← lift (in_mask &&& i13)
+                                    let i21 ← lift (in_mask &&& i14)
                                     let flush_in ←
-                                      if i19 = 0#u64
+                                      if i21 = 0#u64
                                       then
                                         do
-                                        let i20 ← lift (in_mask &&& i14)
-                                        if i20 != 0#u64
+                                        let i22 ← lift (in_mask &&& i15)
+                                        if i22 != 0#u64
                                         then
-                                          let i21 ←
-                                            fl4_abi.consts.vcpu_reg.VGIC_HCR *
-                                              8#u64
-                                          let i22 ←
-                                            lift (core.num.U64.wrapping_add
-                                              frame i21)
-                                          let i23 ←
-                                            machineStoreInst.read s2 i22
-                                          let new_hcr ←
-                                            vcpu.sanitize_vgic_hcr i23 (i12 =
-                                              3#u64)
-                                          let i24 ←
-                                            lift (new_hcr &&& 240#u64)
-                                          if i24 != 0#u64
-                                          then ok (in_mask ||| i13)
+                                          let i23 ← lift (0#u64 &&& 240#u64)
+                                          if i23 != 0#u64
+                                          then ok (in_mask ||| i14)
                                           else ok in_mask
                                         else ok in_mask
                                       else ok in_mask
-                                    machineArchInst.vcpu_flush_state a1 vc
+                                    machineArchInst.vcpu_flush_state a2 vc
                                       flush_in
-                                let i19 ←
-                                  lift (core.num.U64.wrapping_add vc
-                                    vcpu.OWNER_CPU)
-                                let s3 ← machineStoreInst.write s2 i19 me
-                                let s4 ←
-                                  vcpu.write_state_from_frame machineStoreInst
-                                    machineArchInst s3 a2 vc frame in_mask
-                                let i20 ←
-                                  lift (core.num.U64.wrapping_add vc
-                                    vcpu.RUN_CALLER)
-                                let s5 ← machineStoreInst.write s4 i20 ct
                                 let i21 ←
                                   lift (core.num.U64.wrapping_add vc
-                                    vcpu.RUN_OFFSET)
-                                let s6 ← machineStoreInst.write s5 i21 offset
+                                    vcpu.OWNER_CPU)
+                                let s3 ← machineStoreInst.write s2 i21 me
+                                let s4 ←
+                                  vcpu.write_state_from_frame machineStoreInst
+                                    machineArchInst s3 a3 vc frame in_mask
+                                    (0#u64, a1)
                                 let i22 ←
+                                  lift (core.num.U64.wrapping_add vc
+                                    vcpu.RUN_CALLER)
+                                let s5 ← machineStoreInst.write s4 i22 ct
+                                let i23 ←
+                                  lift (core.num.U64.wrapping_add vc
+                                    vcpu.RUN_OFFSET)
+                                let s6 ← machineStoreInst.write s5 i23 offset
+                                let i24 ←
                                   lift (core.num.U64.wrapping_add vc
                                     vcpu.RUN_OUT_MASK)
                                 let s7 ←
-                                  machineStoreInst.write s6 i22 out_mask
-                                let i23 ← layout.tcb.RUN_VCPU
-                                let i24 ←
-                                  lift (core.num.U64.wrapping_add ct i23)
-                                let s8 ← machineStoreInst.write s7 i24 vc
-                                let (s9, a3) ←
+                                  machineStoreInst.write s6 i24 out_mask
+                                let i25 ← layout.tcb.RUN_VCPU
+                                let i26 ←
+                                  lift (core.num.U64.wrapping_add ct i25)
+                                let s8 ← machineStoreInst.write s7 i26 vc
+                                let (s9, a4) ←
                                   vspace.set_stage2_root machineStoreInst
-                                    machineArchInst s8 a2 v_tcb
+                                    machineArchInst s8 a3 v_tcb
                                 let s10 ←
                                   sched.set_thread_state machineStoreInst s9 ct
                                     sched.TS_RUNNING_VM
-                                let (s11, a4) ←
+                                let (s11, a5) ←
                                   vcpu.check machineStoreInst machineArchInst
-                                    s10 a3 ct
-                                ok (core.result.Result.Ok (), s11, a4)
-                              else
-                                let r ← error.invalid_arg Unit 1#u64
-                                ok (r, s, a)
-                            else
-                              let (s2, a1) ←
-                                smp.remote_tcb_stall machineStoreInst
-                                  machineArchInst s a v_tcb
-                              let i17 ← machineStoreInst.cur_cpu s2
-                              let me ←
-                                lift (core.num.U64.wrapping_add i17 1#u64)
-                              let i18 ←
-                                lift (core.num.U64.wrapping_add vc
-                                  vcpu.OWNER_CPU)
-                              let prev ← machineStoreInst.read s2 i18
-                              let a2 ←
-                                if prev != 0#u64
-                                then
-                                  if prev != me
-                                  then
-                                    do
-                                    let a3 ← machineArchInst.vcpu_flush a1 vc
-                                    let a4 ←
-                                      machineArchInst.fpu_flush a3 v_tcb
-                                    machineArchInst.fpu_release a4 v_tcb
-                                  else
-                                    do
-                                    let i19 ← lift (in_mask &&& i13)
-                                    let flush_in ←
-                                      if i19 = 0#u64
-                                      then
-                                        do
-                                        let i20 ← lift (in_mask &&& i14)
-                                        if i20 != 0#u64
-                                        then
-                                          let i21 ←
-                                            fl4_abi.consts.vcpu_reg.VGIC_HCR *
-                                              8#u64
-                                          let i22 ←
-                                            lift (core.num.U64.wrapping_add
-                                              frame i21)
-                                          let i23 ←
-                                            machineStoreInst.read s2 i22
-                                          let new_hcr ←
-                                            vcpu.sanitize_vgic_hcr i23 (i12 =
-                                              3#u64)
-                                          let i24 ←
-                                            lift (new_hcr &&& 240#u64)
-                                          if i24 != 0#u64
-                                          then ok (in_mask ||| i13)
-                                          else ok in_mask
-                                        else ok in_mask
-                                      else ok in_mask
-                                    machineArchInst.vcpu_flush_state a1 vc
-                                      flush_in
-                                else
-                                  do
-                                  let i19 ← lift (in_mask &&& i13)
-                                  let flush_in ←
-                                    if i19 = 0#u64
-                                    then
-                                      do
-                                      let i20 ← lift (in_mask &&& i14)
-                                      if i20 != 0#u64
-                                      then
-                                        let i21 ←
-                                          fl4_abi.consts.vcpu_reg.VGIC_HCR *
-                                            8#u64
-                                        let i22 ←
-                                          lift (core.num.U64.wrapping_add frame
-                                            i21)
-                                        let i23 ←
-                                          machineStoreInst.read s2 i22
-                                        let new_hcr ←
-                                          vcpu.sanitize_vgic_hcr i23 (i12 =
-                                            3#u64)
-                                        let i24 ← lift (new_hcr &&& 240#u64)
-                                        if i24 != 0#u64
-                                        then ok (in_mask ||| i13)
-                                        else ok in_mask
-                                      else ok in_mask
-                                    else ok in_mask
-                                  machineArchInst.vcpu_flush_state a1 vc
-                                    flush_in
-                              let i19 ←
-                                lift (core.num.U64.wrapping_add vc
-                                  vcpu.OWNER_CPU)
-                              let s3 ← machineStoreInst.write s2 i19 me
-                              let s4 ←
-                                vcpu.write_state_from_frame machineStoreInst
-                                  machineArchInst s3 a2 vc frame in_mask
-                              let i20 ←
-                                lift (core.num.U64.wrapping_add vc
-                                  vcpu.RUN_CALLER)
-                              let s5 ← machineStoreInst.write s4 i20 ct
-                              let i21 ←
-                                lift (core.num.U64.wrapping_add vc
-                                  vcpu.RUN_OFFSET)
-                              let s6 ← machineStoreInst.write s5 i21 offset
-                              let i22 ←
-                                lift (core.num.U64.wrapping_add vc
-                                  vcpu.RUN_OUT_MASK)
-                              let s7 ← machineStoreInst.write s6 i22 out_mask
-                              let i23 ← layout.tcb.RUN_VCPU
-                              let i24 ←
-                                lift (core.num.U64.wrapping_add ct i23)
-                              let s8 ← machineStoreInst.write s7 i24 vc
-                              let (s9, a3) ←
-                                vspace.set_stage2_root machineStoreInst
-                                  machineArchInst s8 a2 v_tcb
-                              let s10 ←
-                                sched.set_thread_state machineStoreInst s9 ct
-                                  sched.TS_RUNNING_VM
-                              let (s11, a4) ←
-                                vcpu.check machineStoreInst machineArchInst s10
-                                  a3 ct
-                              ok (core.result.Result.Ok (), s11, a4)
+                                    s10 a4 ct
+                                ok (core.result.Result.Ok (), s11, a5)
           | capability.Cap.PageTable _ _ _ _ =>
             let r ← error.illegal Unit
             ok (r, s, a)
@@ -22108,7 +22131,7 @@ def vcpu.decode_run
        ok (r, s, a)
 
 /-- [fl4_core::vcpu::decode]:
-    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 871:0-900:1
+    Source: 'crates/fl4-core/src/arch/aarch64/vcpu.rs', lines 900:0-929:1
     Visibility: public -/
 def vcpu.decode
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
@@ -37092,7 +37115,7 @@ def localvm.vcpu_guest
     ok i1
 
 /-- [fl4_core::syscall::DEBUG_MESSAGE_START]
-    Source: 'crates/fl4-core/src/syscall.rs', lines 219:0-219:35 -/
+    Source: 'crates/fl4-core/src/syscall.rs', lines 219:0-219:46 -/
 @[global_simps, irreducible] def syscall.DEBUG_MESSAGE_START : Std.U64 := 6#u64
 
 /-- [fl4_core::syscall::error_mrs]:
@@ -37155,8 +37178,68 @@ def syscall.reply_error
   let mi ← msginfo.MessageInfo.new i 0#u64 0#u64 len1
   msg.set_msg_info machineStoreInst s3 t mi
 
+/-- [fl4_core::localvm::lr_error_overlap]:
+    Source: 'crates/fl4-core/src/localvm.rs', lines 645:0-659:1 -/
+def localvm.lr_error_overlap
+  {S : Type _} (machineStoreInst : machine.Store S) (s : S) (ct : obj.Tcb)
+  (buf : Std.U64) :
+  Result Bool
+  := do
+  if buf = 0#u64
+  then ok false
+  else
+    let i ← msg.msg_register 1#u64
+    let i1 ← obj.Tcb.reg machineStoreInst ct s i
+    let i2 ← fl4_abi.consts.vcpu_state_mask.VGIC
+    let i3 ← fl4_abi.consts.vcpu_state_mask.VGIC_LR
+    let i4 ← lift (i2 ||| i3)
+    let i5 ← lift (i1 &&& i4)
+    if i5 = 0#u64
+    then ok false
+    else
+      let s1 ← obj.Tcb.slot ct layout.tcb.SLOT_BUFFER
+      let c ← obj.Slot.cap machineStoreInst s1 s
+      match c with
+      | capability.Cap.Null => ok false
+      | capability.Cap.Untyped _ _ _ _ => ok false
+      | capability.Cap.Endpoint _ _ _ _ _ _ => ok false
+      | capability.Cap.Notification _ _ _ _ => ok false
+      | capability.Cap.Reply _ _ => ok false
+      | capability.Cap.CNode _ _ _ _ => ok false
+      | capability.Cap.Thread _ => ok false
+      | capability.Cap.IrqControl => ok false
+      | capability.Cap.IrqHandler _ => ok false
+      | capability.Cap.Zombie _ _ _ => ok false
+      | capability.Cap.Domain => ok false
+      | capability.Cap.SchedContext _ _ => ok false
+      | capability.Cap.SchedControl _ => ok false
+      | capability.Cap.Frame ptr _ _ _ _ _ _ _ =>
+        let i6 ← msg.msg_register 0#u64
+        let i7 ← obj.Tcb.reg machineStoreInst ct s i6
+        let frame ← lift (core.num.U64.wrapping_add ptr i7)
+        let i8 ← fl4_abi.consts.vcpu_reg.VGIC_LR0 * 8#u64
+        let lr0 ← lift (core.num.U64.wrapping_add frame i8)
+        let i9 ← syscall.DEBUG_MESSAGE_START + 1#u64
+        let i10 ← i9 * 8#u64
+        let word ← lift (core.num.U64.wrapping_add buf i10)
+        let i11 ← lift (core.num.U64.wrapping_sub word lr0)
+        let i12 ← 16#u64 * 8#u64
+        ok (i11 < i12)
+      | capability.Cap.PageTable _ _ _ _ => ok false
+      | capability.Cap.PageDirectory _ _ _ _ => ok false
+      | capability.Cap.Pdpt _ _ _ _ => ok false
+      | capability.Cap.Pml4 _ _ _ => ok false
+      | capability.Cap.Vcpu _ => ok false
+      | capability.Cap.Ept _ _ _ _ _ => ok false
+      | capability.Cap.AsidControl => ok false
+      | capability.Cap.AsidPool _ _ => ok false
+      | capability.Cap.IoPortControl => ok false
+      | capability.Cap.IoPort _ _ _ => ok false
+      | capability.Cap.TdxControl => ok false
+      | capability.Cap.HighVSpace _ _ _ => ok false
+
 /-- [fl4_core::localvm::handle_arm_vcpu_run_local]:
-    Source: 'crates/fl4-core/src/localvm.rs', lines 559:0-630:1
+    Source: 'crates/fl4-core/src/localvm.rs', lines 561:0-635:1
     Visibility: public -/
 def localvm.handle_arm_vcpu_run_local
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)
@@ -37280,68 +37363,80 @@ def localvm.handle_arm_vcpu_run_local
                                               let buf ←
                                                 msg.lookup_ipc_buffer
                                                   machineStoreInst s1 false ct
-                                              let r ←
-                                                ipc.lookup_extra_caps
+                                              let b9 ←
+                                                localvm.lr_error_overlap
                                                   machineStoreInst s1 ct buf
-                                                  info
-                                              match r with
-                                              | core.result.Result.Ok e =>
-                                                let length ←
-                                                  if info.length >
-                                                    msg.N_MSG_REGISTERS
-                                                  then
-                                                    if buf = 0#u64
-                                                    then ok msg.N_MSG_REGISTERS
-                                                    else ok info.length
-                                                  else ok info.length
-                                                let (r1, s2, a2) ←
-                                                  vcpu.decode machineStoreInst
-                                                    machineArchInst s1 a1
-                                                    info.label length vc true
-                                                    buf e
-                                                let (s3, a3) ←
-                                                  match r1 with
-                                                  | core.result.Result.Ok _ =>
-                                                    do
-                                                    let i12 ←
-                                                      obj.Tcb.state
-                                                        machineStoreInst ct s2
-                                                    let t ←
-                                                      if i12 = sched.TS_RESTART
+                                              if b9
+                                              then ok (false, s1, a1)
+                                              else
+                                                let r ←
+                                                  ipc.lookup_extra_caps
+                                                    machineStoreInst s1 ct buf
+                                                    info
+                                                match r with
+                                                | core.result.Result.Ok e =>
+                                                  let length ←
+                                                    if info.length >
+                                                      msg.N_MSG_REGISTERS
+                                                    then
+                                                      if buf = 0#u64
                                                       then
-                                                        do
-                                                        let s4 ←
-                                                          msg.reply_success_empty
+                                                        ok msg.N_MSG_REGISTERS
+                                                      else ok info.length
+                                                    else ok info.length
+                                                  let (r1, s2, a2) ←
+                                                    vcpu.decode
+                                                      machineStoreInst
+                                                      machineArchInst s1 a1
+                                                      info.label length vc true
+                                                      buf e
+                                                  let (s3, a3) ←
+                                                    match r1 with
+                                                    | core.result.Result.Ok _
+                                                      =>
+                                                      do
+                                                      let i12 ←
+                                                        obj.Tcb.state
+                                                          machineStoreInst ct
+                                                          s2
+                                                      let t ←
+                                                        if i12 =
+                                                          sched.TS_RESTART
+                                                        then
+                                                          do
+                                                          let s4 ←
+                                                            msg.reply_success_empty
+                                                              machineStoreInst
+                                                              s2 ct
+                                                          sched.set_thread_state
+                                                            machineStoreInst s4
+                                                            ct sched.TS_RUNNING
+                                                        else ok s2
+                                                      ok (t, a2)
+                                                    | core.result.Result.Err e1
+                                                      =>
+                                                      do
+                                                      let t ←
+                                                        match e1 with
+                                                        | error.Exc.Fault _ =>
+                                                          ok s2
+                                                        | error.Exc.Lookup _ =>
+                                                          ok s2
+                                                        | error.Exc.Sys e2 =>
+                                                          syscall.reply_error
                                                             machineStoreInst s2
-                                                            ct
-                                                        sched.set_thread_state
-                                                          machineStoreInst s4
-                                                          ct sched.TS_RUNNING
-                                                      else ok s2
-                                                    ok (t, a2)
-                                                  | core.result.Result.Err e1
-                                                    =>
-                                                    do
-                                                    let t ←
-                                                      match e1 with
-                                                      | error.Exc.Fault _ =>
-                                                        ok s2
-                                                      | error.Exc.Lookup _ =>
-                                                        ok s2
-                                                      | error.Exc.Sys e2 =>
-                                                        syscall.reply_error
-                                                          machineStoreInst s2
-                                                          ct e2
-                                                      | error.Exc.Preempted =>
-                                                        ok s2
-                                                    ok (t, a2)
-                                                let (s4, a4) ←
-                                                  localvm.finish
-                                                    machineStoreInst
-                                                    machineArchInst s3 a3
-                                                ok (true, s4, a4)
-                                              | core.result.Result.Err _ =>
-                                                ok (false, s1, a1)
+                                                            ct e2
+                                                        | error.Exc.Preempted
+                                                          =>
+                                                          ok s2
+                                                      ok (t, a2)
+                                                  let (s4, a4) ←
+                                                    localvm.finish
+                                                      machineStoreInst
+                                                      machineArchInst s3 a3
+                                                  ok (true, s4, a4)
+                                                | core.result.Result.Err _ =>
+                                                  ok (false, s1, a1)
                                             else ok (false, s1, a1)
                                           else ok (false, s1, a1)
                                         else ok (false, s, a)
@@ -37351,7 +37446,7 @@ def localvm.handle_arm_vcpu_run_local
                   else ok (false, s, a)
 
 /-- [fl4_core::localvm::arm_vm_entry_ready]:
-    Source: 'crates/fl4-core/src/localvm.rs', lines 640:0-643:1
+    Source: 'crates/fl4-core/src/localvm.rs', lines 669:0-672:1
     Visibility: public -/
 def localvm.arm_vm_entry_ready
   {S : Type _} (machineStoreInst : machine.Store S) (s : S) (n : Std.U64) :
@@ -37372,7 +37467,7 @@ def localvm.arm_vm_entry_ready
   else ok false
 
 /-- [fl4_core::localvm::handle_arm_vcpu_run_exit_local]:
-    Source: 'crates/fl4-core/src/localvm.rs', lines 657:0-699:1
+    Source: 'crates/fl4-core/src/localvm.rs', lines 686:0-728:1
     Visibility: public -/
 def localvm.handle_arm_vcpu_run_exit_local
   {S : Type _} {A : Type _} (machineStoreInst : machine.Store S)

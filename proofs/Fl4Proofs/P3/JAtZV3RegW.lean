@@ -18,6 +18,8 @@ No named premise. No existing statement changed.
 
 (mmuAD gen 42b18) Removed (the originals are stated over `JAtZB` in place, the `JAtZ` names their corollaries with
 `ext` rebuilt): P3/XTopJointData `userWrJ`.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3Sched
 import Fl4Proofs.P3.XTopJointData
@@ -33,6 +35,7 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 section
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
@@ -85,11 +88,11 @@ section
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
 
 /-- **A register write of a thread at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.regWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem VmBaseF.regWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (Endp.regA t (regIdx r)) v) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s (Endp.regA t (regIdx r)) v) a
       (Notif.updK σ t.bv (.tcb (Notif.setReg x r v.bv))) := by
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hX2 := reg_wr_irelN B.ip (B.xtop.irelK B.ks B.buf) ht hk r v
   obtain ⟨hwF, B'⟩ := B.regWrJZ ht hk r v hX2
@@ -98,20 +101,27 @@ theorem JAtZV3.regWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t 
     by_cases hp : p = t.bv
     · subst hp; exact Or.inr (Or.inl ⟨x, Notif.setReg x r v.bv, hk, by simp [Notif.updK], rfl⟩)
     · exact Or.inl (by simp [Notif.updK, hp])
-  obtain ⟨h1, h2, h3, h4⟩ := zv_qky hA
+  obtain ⟨h1, -, h3, h4⟩ := zv_qky hA
   exact J.ofBS B' hwF (fun b hb => Ipc.FinW.oobj hS hb) (fun b hb => B.finW_nh hb)
     (B.vkeep_of hwF fun b hb => Ipc.FinW.nv hS hb)
-    (fun u hu => by obtain ⟨vu, hvu⟩ := J.z2.zv.vm.spec u hu; exact h1 _ _ hvu) h2 h3 h4
+    (fun u hu => by obtain ⟨vu, hvu⟩ := J.vm.spec u hu; exact h1 _ _ hvu) h3 h4 (zv_qky_k hA)
+
+/-- **A register write of a thread at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.regWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (Endp.regA t (regIdx r)) v) a
+      (Notif.updK σ t.bv (.tcb (Notif.setReg x r v.bv))) :=
+  J.ofF (J.toF.regWr ht hk r v)
 
 /-- **An IPC-buffer word written at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.userWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
+theorem VmBaseF.userWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ)
     (hBP : BufPlaced (L := L) Z.N Z.C Z.B Z.c s σ) {wp : U64 × Fl4Spec.Word} (hwB : wp ∈ Z.B)
     (hAp : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → wp.1.val + 8 ≤ q.val ∨ q.val + 2 ^ k.bits ≤ wp.1.val)
     (hObj : ∃ o ko, σ.kheap o = some ko ∧ o.toNat ≤ wp.1.val ∧ wp.1.val < o.toNat + 2 ^ Fl4Spec.objBits ko)
     (v : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s wp.1 v) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s wp.1 v) a
       (Endp.setUm σ (Endp.storeMem σ.machineState.underlyingMemory wp.2 v.bv)) := by
-  have B := J.z2.zv.base
+  have B := J.base
   have hP := B.xtop.fin.1.2
   have hS := B.xtop.fin.1.1.1
   have hal : P1.Aligned wp.1 := (hP.ep.balign wp hwB).1
@@ -134,6 +144,16 @@ theorem JAtZV3.userWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
     rcases hAp t .tcb (B.zH.1 t ht) (fun _ e => by cases e) with e' | e'
     · omega
     · simp only [P1.HKind.bits] at e'; omega
+
+/-- **An IPC-buffer word written at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.userWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
+    (hBP : BufPlaced (L := L) Z.N Z.C Z.B Z.c s σ) {wp : U64 × Fl4Spec.Word} (hwB : wp ∈ Z.B)
+    (hAp : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → wp.1.val + 8 ≤ q.val ∨ q.val + 2 ^ k.bits ≤ wp.1.val)
+    (hObj : ∃ o ko, σ.kheap o = some ko ∧ o.toNat ≤ wp.1.val ∧ wp.1.val < o.toNat + 2 ^ Fl4Spec.objBits ko)
+    (v : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s wp.1 v) a
+      (Endp.setUm σ (Endp.storeMem σ.machineState.underlyingMemory wp.2 v.bv)) :=
+  J.ofF (J.toF.userWr hBP hwB hAp hObj v)
 
 end
 

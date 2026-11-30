@@ -16,6 +16,8 @@ P3 (DESIGN.md §9), CSpace: **the finalisations at `WJL`**, toward
   dead set grown by the TCB zombies' TCBs, P1's `fin_endpoint.dbgKeep`).
 
 (mmuAD gen 42b3) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `rdLO_noRef` (as `rdLO_noRefB`); each `JAtZ` name (or the unsuffixed name) is a one-line corollary via `JAtZ.toB` with its statement unchanged.
+(mmuAD gen 42b57) `JAtZ.vs_tcbReady` likewise, as **`JAtZB.vs_tcbReady`** (for P3/VmDelFinVs).
+(mmuAD gen 42b59) **`JAtZB.rdLX_key`**: `jFin_nonfinalLO`'s readiness out of its proof (for P3/VmDelTriv).
 -/
 import Fl4Proofs.P3.XTopJointWJLPP
 import Fl4Proofs.P3.XTopJointFinVtJD
@@ -320,9 +322,9 @@ theorem jFinAtL_sc (hT : P0.ArchTotal arI)
 `JAtZ.vs_ready`): a table cap's range meets no object of `H` but `other`
 ones (`JPlaced.cobj`, PML4 caps included since F1 stage 1); a pool cap's
 frame, a VSpace frame of the sets, holds no TCB (`JAtZ.vsc`, the TCB's word at offset 256 no VSpace word). -/
-theorem JAtZ.vs_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+theorem JAtZB.vs_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
     {c : capability.Cap} (hcv : capV (L.mem s) x = c)
     (hv : (∃ p m a v, c = .PageTable p m a v) ∨ (∃ p m a v, c = .PageDirectory p m a v) ∨
       (∃ p m a v, c = .Pdpt p m a v) ∨ (∃ p m a, c = .Pml4 p m a) ∨ ∃ p b, c = .AsidPool p b) {s' : S}
@@ -375,6 +377,16 @@ theorem JAtZ.vs_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   exact hS.2.disj (core.num.U64.wrapping_add q 256#u64)
     (Or.inr (Or.inr (Or.inl ⟨q, hqT, by omega, by omega⟩))) (hVq _ (by omega) (by omega))
+
+/-- `JAtZB.vs_tcbReady` at `JAtZ` (gen 42b57: generalised in place to `JAtZB`, this its projection via `JAtZ.toB`). -/
+theorem JAtZ.vs_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
+    {c : capability.Cap} (hcv : capV (L.mem s) x = c)
+    (hv : (∃ p m a v, c = .PageTable p m a v) ∨ (∃ p m a v, c = .PageDirectory p m a v) ∨
+      (∃ p m a v, c = .Pdpt p m a v) ∨ (∃ p m a, c = .Pml4 p m a) ∨ ∃ p b, c = .AsidPool p b) {s' : S}
+    (hcv' : capV (L.mem s') x = c) : TcbReady (L := L) th H Z.G s' x :=
+  JAtZB.vs_tcbReady arI J.toB hx hcv hv hcv'
 
 set_option maxHeartbeats 4000000 in
 /-- **A final native VSpace cap's finalisation at `WJL`** (XTopJointDelR's
@@ -512,6 +524,30 @@ theorem jFinAtL_vt (hAR : ArchRefines arI AR) (hK : ARKeep arI AR) (hV : JVtHyps
         exact TcbReady.of_apartO (by rw [hcv1]; exact hap)),
     fun _ _ _ _ q h => absurd (hcv1.symm.trans h) (hnt q)⟩
 
+/-- **`RdLX` at a slot whose object cap has another cap of its key in the MDB** (gen 42b59: `jFin_nonfinalLO`'s
+readiness, at `JAtZB`, for the record): `EmptyReady` / `TcbReady` by the other cap's cover, `ReadyLive` /
+`LiveOther` by the key (`JAtZB.readyLive_key`, `LiveJ.liveOther_key`), `VsPend` by the copy (`VsPend.of_copy`). -/
+theorem JAtZB.rdLX_key {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} {G : MdbGhost} {V : XVs}
+    (J : JAtZB (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hL : LiveJ (L := L) Z.th H G s σ)
+    (hDS : DState (L := L) Z.th s σ G) {x : U64} {c : capability.Cap} (hcv : capV (L.mem s) x = c)
+    (hk : FinObjKind c) {y : U64} (hy : y ∈ G.chains.flatten) (hne : y ≠ x)
+    (hky : okey (capV (L.mem s) y) = okey c) :
+    RdLX (L := L) (A := A) Z.th H Z.vx s a σ G x := by
+  have hn : okey c ≠ none := okey_of_finObj hk
+  have hsh : shape (capV (L.mem s) y) = shape c := shape_of_key hky (by rw [hky]; exact hn)
+  obtain ⟨eb, et, ep⟩ := range_of_shape hsh
+  have hut : isUt (capV (L.mem s) y) = false := by
+    rw [isUt_of_shape hsh]; exact isUt_of_finObj hk
+  exact ⟨⟨⟨EmptyReady.of_cover (x := x) hy hne (fun h => by rw [ep]; rw [hcv] at h; exact h) hut
+      (by rw [eb, hcv]) (by rw [et, hcv]),
+      J.readyLive_key hL hy hne (by rw [hky, hcv]) (by rw [hcv]; exact hn)⟩,
+      hL.liveOther_key hy hne (by rw [hky, hcv]) (by rw [hcv]; exact hn),
+      TcbReady.of_cover (x := x) hy hne (fun h => by rw [ep]; rw [hcv] at h; exact h) hut
+        (by rw [eb, hcv]) (by rw [et, hcv])⟩,
+    fun hvx => Vs.VsPend.of_copy (J.carry.vsNamed hvx) ((hDS.1.2.2.1.members y).1 hy).1 hne
+      (by rw [hcv]; exact vkey_of_okey hky (by rw [hky]; exact hn))⟩
+
 set_option maxHeartbeats 4000000 in
 /-- **A non-final object cap's finalisation at `WJL`**, but a frame's or an
 IO port's (XTopJointDelR's `jFin_nonfinalL`, its `LiveJHyp` replaced by
@@ -546,22 +582,10 @@ theorem jFin_nonfinalLO [Fl4Proofs.P1.PlainStore st] (Z : XSets) (H : P1.Heap) (
   have hcl0 : cl = .Null := hnio (fun f l e => hio f l 0#u64 e)
   subst hcl0
   obtain ⟨y, hy, hne, hky⟩ := other_key hP hDS hA hcv hk hf hfin
-  have hn : okey c ≠ none := okey_of_finObj hk
-  have hsh : shape (capV (L.mem s) y) = shape c := shape_of_key hky (by rw [hky]; exact hn)
-  obtain ⟨eb, et, ep⟩ := range_of_shape hsh
-  have hut : isUt (capV (L.mem s) y) = false := by
-    rw [isUt_of_shape hsh]; exact isUt_of_finObj hk
+  obtain ⟨hRd, hPd⟩ := J.toB.rdLX_key arI hL hDS hcv hk hy hne hky
   rw [he, WP.spec_ok]
   exact ⟨⟨hrem.symm, trivial, trivial, σ, G, hmem, hDS, hcv, fun y _ _ => Or.inl rfl, MdbStep.refl hDS.1.2.2.1,
-    hW, fun _ => ⟨⟨EmptyReady.of_cover (x := cslotAddr sl) hy hne (fun h => by rw [ep]; rw [hcv] at h; exact h) hut
-      (by rw [eb, hcv]) (by rw [et, hcv]),
-      J.readyLive_key hL hy hne (by rw [hky, hcv]) (by rw [hcv]; exact hn)⟩,
-      hL.liveOther_key hy hne (by rw [hky, hcv]) (by rw [hcv]; exact hn),
-      TcbReady.of_cover (x := cslotAddr sl) hy hne (fun h => by rw [ep]; rw [hcv] at h; exact h) hut
-        (by rw [eb, hcv]) (by rw [et, hcv])⟩,
-    fun _ _ _ e => by cases e⟩,
-    fun hvx => Vs.VsPend.of_copy (J.carry.vsNamed hvx) ((hDS.1.2.2.1.members y).1 hy).1 hne
-      (by rw [hcv]; exact vkey_of_okey hky (by rw [hky]; exact hn))⟩
+    hW, fun _ => hRd, fun _ _ _ e => by cases e⟩, hPd⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **A VSpace-mapped frame cap's finalisation at `WJL`** (XTopJointDelR's

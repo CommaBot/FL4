@@ -29,15 +29,29 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
 
+/-- Writes missing every VCPU image of `V` keep every VCPU's `TCB` word (gen 42b46: `JAtZB.kVv`'s proof with the
+writes' VCPU apartness `nV` as the premise; `kVv` its corollary). -/
+theorem JAtZB.kVn (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {s' : S}
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (nV : ∀ u ∈ V, ∀ b, W b → b.val < u.val ∨ u.val + 32768 ≤ b.val) :
+    ∀ u ∈ V, L.mem s' (vTcbA u) = L.mem s (vTcbA u) := by
+  intro u hu
+  have hf := (B.jvLay Jv).vfit u hu
+  have e := lay_vTcb_val hf.2
+  exact hw.mem_eq (by unfold P1.Aligned; rw [e]; omega) fun hb => by
+    rcases nV u hu _ hb with h | h <;> omega
+
+/-- `OObj` writes keep every VCPU's `TCB` word (gen 42b42: `JAtZV.kV`'s proof, moved here from P3/VmState; `JAtZV.kV` its corollary). -/
+theorem JAtZB.kVv (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {s' : S}
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W) (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) :
+    ∀ u ∈ V, L.mem s' (vTcbA u) = L.mem s (vTcbA u) :=
+  B.kVn Jv hw fun u hu b hb => B.oobjV Jv hu (hO b hb)
+
 /-- **`OObj` writes keep every VCPU's `TCB` word.** -/
 theorem JAtZV.kV (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {s' : S} {W : U64 → Prop}
     (hw : P1.WritesIn st s s' W) (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) :
-    ∀ u ∈ V, L.mem s' (vTcbA u) = L.mem s (vTcbA u) := by
-  intro u hu
-  have hf := (J.base.jvLay J.vm).vfit u hu
-  have e := lay_vTcb_val hf.2
-  exact hw.mem_eq (by unfold P1.Aligned; rw [e]; omega) fun hb => by
-    rcases J.oobj_v hu (hO _ hb) with h | h <;> omega
+    ∀ u ∈ V, L.mem s' (vTcbA u) = L.mem s (vTcbA u) :=
+  J.base.kVv J.vm hw hO
 
 set_option maxHeartbeats 4000000 in
 /-- **The VM-epoch frame for a native step that changes the spec heap** (module docstring). -/

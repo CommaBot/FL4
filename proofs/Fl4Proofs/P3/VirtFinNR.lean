@@ -63,9 +63,9 @@ theorem finF_asidPool (p : ObjRef) (b : Asid) (f : Bool) :
 theorem finF_asidControl (f : Bool) :
     finaliseCapVF (Z := Unit) (.archObjectCap .asidControlCap) f = finaliseCapV (.archObjectCap .asidControlCap) f :=
   rfl
-theorem finF_ioPort (a b : IoPort) (f : Bool) :
-    finaliseCapVF (Z := Unit) (.archObjectCap (.ioPortCap a b)) f =
-      finaliseCapV (.archObjectCap (.ioPortCap a b)) f := rfl
+theorem finF_ioPort (a b : IoPort) (o : Option ObjRef) (f : Bool) :
+    finaliseCapVF (Z := Unit) (.archObjectCap (.ioPortCap a b o)) f =
+      finaliseCapV (.archObjectCap (.ioPortCap a b o)) f := rfl
 theorem finF_ioPortControl (f : Bool) :
     finaliseCapVF (Z := Unit) (.archObjectCap .ioPortControlCap) f =
       finaliseCapV (.archObjectCap .ioPortControlCap) f := rfl
@@ -153,7 +153,7 @@ theorem finaliseCapVF_eq_nr {σ : State Unit} (hn : NoRunVM σ) (c : Cap) (f : B
       · rw [finF_ept_some]
     | asidPoolCap p b => rw [finF_asidPool]
     | asidControlCap => rw [finF_asidControl]
-    | ioPortCap a b => rw [finF_ioPort]
+    | ioPortCap a b o => rw [finF_ioPort]
     | ioPortControlCap => rw [finF_ioPortControl]
     | pageCap d r ri mt sz m =>
       rcases m with _ | ⟨a, g⟩

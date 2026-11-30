@@ -27,6 +27,8 @@ finalisation premises are re-scoped to the states the deletion loop carries.
 (mmuAD gen 42b17) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `slotE`; each
 `JAtZ` name is a one-line corollary via `JAtZ.toB` with its statement unchanged (the `JAtZB` copies of gens 24-39
 deleted).
+
+(mmuAD gen 42b56) Stated over `JAtZB` in place: `epFinPre`.
 -/
 import Fl4Proofs.P3.XTopJointFin
 import Fl4Proofs.P3.IpcCancelAllIpc
@@ -100,11 +102,15 @@ theorem JAtZ.ntfnFinPre (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : Ntfn
   obtain ⟨xn, hkn, -⟩ := J.xtop.ipc.ntfn n hn
   exact ntfnPre_of_valid J.inv J.inv.actReady J.sv ⟨xn, hkn⟩
 
-/-- **`EpFinPre` from `JAtZ`**. -/
-theorem JAtZ.epFinPre (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : EpFinPre (L := L) Z s σ := by
+/-- **`EpFinPre` from `JAtZB`**. -/
+theorem JAtZB.epFinPre (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) : EpFinPre (L := L) Z s σ := by
   refine ⟨J.buf, J.ip, fun e he => ?_, fun _ _ _ _ _ _ _ hA hc => J.slotE hA hc⟩
   obtain ⟨x, hk, -⟩ := J.xtop.ipc.ep e he
   exact epPre_of_valid J.inv J.inv.actReady J.sv ⟨x, hk⟩
+
+/-- `JAtZB.epFinPre` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.epFinPre (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : EpFinPre (L := L) Z s σ :=
+  J.toB.epFinPre
 
 /-- **`ReplyFinPre` from `JAtZ`**, but for its two parts quantified over
 every `IRel` state (`RemoveOK`, `BlockedScActive` there), which are not

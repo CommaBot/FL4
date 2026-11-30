@@ -24,6 +24,8 @@ footprint); P3/JAtZV3Sched's `setConsumedJV` (post at `Z` with `QKY` and the `Fi
 place generalisation of `setConsumedJ`; new `JAtZB.completeYieldJDW`: `completeYieldJD` with `JExt` carried (`JExt
 Z.th s → JExt Z.th r.1`); `JAtZB.setConsumedJ`, `completeYieldJD`, `completeYieldJ` and the `JAtZ` names are
 corollaries. Copies in P3/JAtZBYield, P3/JAtZV3Sched deleted.
+
+(mmuAD gen 42b45) `JAtZB.completeYieldJDN` (`NatFoot` in the post); `completeYieldJDW` its corollary (`JAtZB.extN`), statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointRegFrame
 import Fl4Proofs.P3.XTopYield
@@ -275,16 +277,16 @@ theorem JAtZ.cancelYieldJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {y p
   WP.spec_mono (J.cancelYieldJD hy hp hp0) fun _ ⟨σ', he, Ac', Lst', J'⟩ => ⟨σ', he, Ac', Lst', D, J'⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **The yielder's `complete_yield_to` at `J`** (module docstring), the dead set kept, with `JAtZ.ext` carried
-over (mmuAD gen 42b18: `setConsumedJV`'s `FinW`, then `cancelYieldJD`'s `TFoot`). -/
-theorem JAtZB.completeYieldJDW (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
+/-- **The yielder's `complete_yield_to` at `J`** (module docstring), the dead set kept, with the native footprint
+(gen 42b45, P3/NatFoot: `setConsumedJV`'s `FinW` and `QKY`, then `cancelYieldJD`'s `TFoot` and `ScTKw`). -/
+theorem JAtZB.completeYieldJDN (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
     (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) {y : U64} (hy : y ∈ Z.T) :
     schedcontext.complete_yield_to st arI s a y ⦃ r => ∃ σ',
       Fl4Spec.completeYieldTo (Z := Unit) y.bv σ = ({((), σ')}, False) ∧
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
         JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧
-          (JExt (L := L) Z.th s → JExt (L := L) Z.th r.1) ⦄ := by
+          NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   obtain ⟨Q, R0, hc, hs⟩ := J.xtop.fin.1.1.1.lists
   have hy0 : y ≠ 0#u64 := fun e => (hc.tcbs y hy).ne0 (by rw [e]; rfl)
   obtain ⟨xy, hky, eyt⟩ := J.yld.tcb y hy
@@ -298,7 +300,7 @@ theorem JAtZB.completeYieldJDW (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ
   by_cases hi0 : L.mem s (yieldA y) = 0#u64
   · have : (L.mem s (yieldA y) != 0#u64) = false := by simp [hi0]
     simp only [this, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ, completeYieldTo_none hky (by rw [eyt, hi0, Notif.optRef_zero]), Z.vs, Ac, Lst, J, id⟩
+    exact ⟨σ, completeYieldTo_none hky (by rw [eyt, hi0, Notif.optRef_zero]), Z.vs, Ac, Lst, J, NatFoot.refl Z s σ⟩
   obtain ⟨p, hp⟩ : ∃ p, L.mem s (yieldA y) = p := ⟨_, rfl⟩
   rw [hp] at hi0 eyt ⊢
   have hb' : (p != 0#u64) = true := by simp [hi0]
@@ -306,7 +308,7 @@ theorem JAtZB.completeYieldJDW (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ
   obtain ⟨hpC, -⟩ := J.yld.toSc y hy (by rw [hp]; exact hi0)
   rw [hp] at hpC
   refine WP.spec_bind (J.setConsumedJV hAT hmax htu hpC hy) ?_
-  rintro s1 ⟨σ1, he1, hyk, -, hwF1, J1⟩
+  rintro s1 ⟨σ1, he1, hyk, hq1, hwF1, J1⟩
   have hm1 : L.mem s1 (yieldA y) = p := by
     obtain ⟨x1, hk1, e1⟩ := J1.yld.tcb y hy
     obtain ⟨x1', hk1', e1'⟩ := hyk.1 _ xy hky
@@ -315,12 +317,24 @@ theorem JAtZB.completeYieldJDW (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ
     rw [e1'] at e1
     exact P1.eq_of_bv (Notif.optRef_some e1.symm).2
   refine WP.spec_bind (J1.cancelYieldJD hy hm1 hi0) ?_
-  rintro s2 ⟨σ2, he2, -, hw2, Ac2, Lst2, J2⟩
-  refine (WP.spec_ok _).2 ⟨σ2, ?_, Z.vs, Ac2, Lst2, J2, fun E =>
-    (J1.toJAtZ ((J.toJAtZ E).ext_oobj hwF1 (fun _ hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb)
-      (fun _ hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb))).ext_tfoot hw2⟩
+  rintro s2 ⟨σ2, he2, hk2, hw2, Ac2, Lst2, J2⟩
+  refine (WP.spec_ok _).2 ⟨σ2, ?_, Z.vs, Ac2, Lst2, J2,
+    J.natTrans (NatFoot.ofW J.xtop hwF1 (fun _ hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb)
+      (fun _ hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb) (fun _ hb => J.finW_nh hb) (natK_qky hq1))
+      (NatFoot.ofT J1.xtop hw2 (fun _ h => J1.tfoot_nh h) (natK_tk hk2))⟩
   rw [completeYieldTo_some hky (by rw [eyt, Notif.optRef_ne hi0]), nd_bind_one he1]
   exact he2
+
+/-- `JAtZB.completeYieldJDN` with `JAtZ.ext` carried over (mmuAD gen 42b18; gen 42b45: `JAtZB.extN`). -/
+theorem JAtZB.completeYieldJDW (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) {y : U64} (hy : y ∈ Z.T) :
+    schedcontext.complete_yield_to st arI s a y ⦃ r => ∃ σ',
+      Fl4Spec.completeYieldTo (Z := Unit) y.bv σ = ({((), σ')}, False) ∧
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧
+          (JExt (L := L) Z.th s → JExt (L := L) Z.th r.1) ⦄ :=
+  WP.spec_mono (J.completeYieldJDN hAT hmax htu hy) fun _ ⟨σ', he, V, Ac', Lst', B, F⟩ => ⟨σ', he, V, Ac', Lst', B, J.extN F⟩
 
 /-- `JAtZB.completeYieldJDW` without the `ext` transfer. -/
 theorem JAtZB.completeYieldJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)

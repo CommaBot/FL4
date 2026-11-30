@@ -1,5 +1,3 @@
--- AArch64 port of Fl4Proofs.P2.Serial (proofs/scratch/a64/port.py): the x86_64 text, re-checked
--- over Fl4CoreA64. Edits beyond the renaming are marked `-- a64:`.
 /-
 P2 part (3) (DESIGN.md §9 "From serial to concurrent", §7): **the serial gate
 and local paths serialize**, at the abstract level, once for the runtime.
@@ -104,7 +102,7 @@ and local paths serialize**, at the abstract level, once for the runtime.
 import Mathlib.Logic.Function.Basic
 import Mathlib.Data.Set.Lattice
 
-namespace Fl4ProofsA64.P2.Serial
+namespace Fl4Proofs.P2.Serial
 
 noncomputable section
 
@@ -1106,4 +1104,4 @@ theorem denotational_insufficient :
 
 end
 
-end Fl4ProofsA64.P2.Serial
+end Fl4Proofs.P2.Serial

@@ -25,6 +25,11 @@ perform from the decode's state `σ`.
   `fl4HandleInvocationVF` reads.
 
 No named premise. No existing statement changed.
+
+mmuAD gen 42b41 (decision Q2, VIRT-PLAN.md §3.3.1: the I/O-port cap's owner, written by EnableIOPort's spec perform): `zc_ioPortRevoke` re-proved (a live owner's `vcpuUpdate`); new `zc_fail_bind`, `zc_setCap` (a slot outside
+the caller's TCB), `zc_ioPortSetOwner`. Statements changed: `zc_aType_nsc` / `zc_setObject` (the object may also be a
+well-formed CNode), **`zc_perform`** and **`zc_restart_perform`** (+ `hsl`: EnableIOPort's owner write misses the
+caller's TCB; without it `zc_perform` is false, the write changing `c`'s object).
 -/
 import Fl4Proofs.P3.JAtZV3VFront
 open Classical
@@ -331,8 +336,9 @@ theorem zcR_updK (h : zcDom c σ) {p : ObjRef} (hp : p ≠ c) {o : KernelObject}
     · simp only [scsOfKh, optMap, Notif.updK_kheap, Function.update_of_ne e]
 
 theorem zc_aType_nsc {k o : KernelObject} (ht : aType k = aType o)
-    (ho : (∃ y, o = .tcb y) ∨ (∃ ao, o = .archObj ao)) : scOf k = none := by
-  rcases ho with ⟨y, rfl⟩ | ⟨ao, rfl⟩ <;> cases k <;> simp_all [aType, scOf] <;> split_ifs at ht
+    (ho : (∃ y, o = .tcb y) ∨ (∃ ao, o = .archObj ao) ∨ (∃ n cs, o = .cnode n cs ∧ wellFormedCnodeN n cs)) :
+    scOf k = none := by
+  rcases ho with ⟨y, rfl⟩ | ⟨ao, rfl⟩ | ⟨n, cs, rfl, hw⟩ <;> cases k <;> simp_all [aType, scOf] <;> split_ifs at ht
 
 theorem zc_aType_tcb {k o : KernelObject} (ht : aType k = aType o) (hk : ∃ y, k = .tcb y)
     (ho : ∀ y, o ≠ .tcb y) : False := by
@@ -363,7 +369,8 @@ theorem zc_setObject_eq (σ : State Unit) (p : ObjRef) (o : KernelObject) :
       rw [nd_bind_apply, h1]
       simp
 
-theorem zc_setObject {p : ObjRef} {o : KernelObject} (ho : (∃ y, o = .tcb y) ∨ (∃ ao, o = .archObj ao))
+theorem zc_setObject {p : ObjRef} {o : KernelObject}
+    (ho : (∃ y, o = .tcb y) ∨ (∃ ao, o = .archObj ao) ∨ (∃ n cs, o = .cnode n cs ∧ wellFormedCnodeN n cs))
     (hp : p ≠ c ∨ ∀ y, o ≠ .tcb y) : ZcComm c (setObject (Z := Unit) p o) := by
   intro σ h
   obtain ⟨hc, x, hkc, hx⟩ := h
@@ -385,7 +392,7 @@ theorem zc_setObject {p : ObjRef} {o : KernelObject} (ho : (∃ y, o = .tcb y) �
       obtain ⟨k, hk, ht⟩ := hh
       have hsk : ∀ k', σ.kheap p = some k' → scOf k' = none := by
         intro k' hk'; rw [hk] at hk'; cases hk'; exact zc_aType_nsc ht ho
-      have hso : scOf o = none := by rcases ho with ⟨y, rfl⟩ | ⟨ao, rfl⟩ <;> rfl
+      have hso : scOf o = none := by rcases ho with ⟨y, rfl⟩ | ⟨ao, rfl⟩ | ⟨n, cs, rfl, -⟩ <;> rfl
       refine ⟨by rw [zcR_updK h' hpc hsk hso]; simp, fun q hq => ?_⟩
       simp only [Set.mem_singleton_iff] at hq
       subst hq
@@ -500,7 +507,7 @@ theorem zc_getVcpu (v : ObjRef) : ZcComm c (getVcpu (Z := Unit) v) := by
     · exact zc_fail
 
 theorem zc_setVcpu (v : ObjRef) (st : VcpuState) : ZcComm c (setVcpu (Z := Unit) v st) :=
-  zc_setObject (Or.inr ⟨_, rfl⟩) (Or.inr fun y e => by cases e)
+  zc_setObject (Or.inr (Or.inl ⟨_, rfl⟩)) (Or.inr fun y e => by cases e)
 
 theorem zc_vcpuUpdate (v : ObjRef) (f : VcpuState → VcpuState) : ZcComm c (vcpuUpdate (Z := Unit) v f) := by
   unfold vcpuUpdate
@@ -606,26 +613,70 @@ theorem zc_associate (v t : ObjRef) : ZcComm c (associateVcpuTcbF (Z := Unit) v 
   zc_tac
 
 theorem zc_ioPortRevoke (a : ArchCap) : ZcComm c (ioPortRevoke (Z := Unit) a) := by
-  unfold ioPortRevoke ioPortOwner
-  exact zc_pure' _
+  unfold ioPortRevoke
+  cases a with
+  | ioPortCap f l o =>
+    cases o with
+    | none => exact zc_pure' _
+    | some w =>
+      exact zc_bind (zc_gets fun σ h => by simp only [zc_vcpuAt h]) fun _ => zc_when (zc_vcpuUpdate _ _)
+  | _ => exact zc_pure' _
 
-/-- **Every VCPU invocation commutes with the caller's restart** (module docstring). -/
-theorem zc_perform (i : VcpuInvocation) : ZcComm c (performVcpuInvocationF (Z := Unit) i) := by
+theorem zc_fail_bind {α β : Type} {f : α → NonDet (State Unit) β} :
+    ZcComm c ((NonDet.fail : NonDet (State Unit) α) >>= f) :=
+  zc_congr zc_fail fun σ _ => by rw [nd_bind_apply]; simp [NonDet.fail]
+
+/-- `set_cap` of a slot outside the caller's TCB (EnableIOPort's owner write). -/
+theorem zc_setCap {sl : CslotPtr} (hs : sl.1 ≠ c) (cap : Cap) : ZcComm c (setCap (Z := Unit) cap sl) := by
+  obtain ⟨o, r⟩ := sl
+  have ho : o ≠ c := hs
+  unfold setCap
+  refine zc_bind (zc_getObject ho) fun obj => ?_
+  cases obj with
+  | cnode sz cn =>
+    try dsimp only
+    split
+    · rename_i h
+      have hl : r.length = sz := by have h1 := h.1; rw [show dom cn = _ from h.2] at h1; exact h1
+      exact zc_pure_bind (zc_setObject (Or.inr (Or.inr ⟨_, _, rfl, wf_update cap h.2 hl⟩)) (Or.inl ho))
+    · exact zc_fail_bind
+  | tcb y =>
+    try dsimp only
+    repeat' (first | exact zc_pure_bind (zc_setObject (Or.inl ⟨_, rfl⟩) (Or.inl ho)) | exact zc_fail_bind | split)
+  | _ => exact zc_fail_bind
+
+theorem zc_ioPortSetOwner {sl : CslotPtr} (hs : sl.1 ≠ c) (a : ArchCap) (v : ObjRef) :
+    ZcComm c (ioPortSetOwner (Z := Unit) a v sl) := by
+  unfold ioPortSetOwner
+  cases a with
+  | ioPortCap f l o => exact zc_setCap hs _
+  | _ => exact zc_pure' _
+
+/-- **Every VCPU invocation commutes with the caller's restart** (module docstring): EnableIOPort's owner write
+must miss the caller's TCB (`hsl`). -/
+theorem zc_perform (i : VcpuInvocation) (hsl : ∀ v lo hi a sl, i = .enableIoPort v lo hi a sl → sl.1 ≠ c) :
+    ZcComm c (performVcpuInvocationF (Z := Unit) i) := by
   have h1 : ∀ v t, ZcComm c (associateVcpuTcbF (Z := Unit) v t) := zc_associate
   have h2 : ∀ a, ZcComm c (ioPortRevoke (Z := Unit) a) := zc_ioPortRevoke
-  cases i <;> (unfold performVcpuInvocationF; zc_tac)
+  cases i with
+  | enableIoPort v lo hi a sl =>
+    unfold performVcpuInvocationF
+    exact zc_bind (h2 a) fun _ => zc_bind (zc_ioPortSetOwner (hsl v lo hi a sl rfl) a v) fun _ =>
+      zc_bind (zc_vcpuUpdate _ _) fun _ => zc_pure' _
+  | _ => clear hsl; unfold performVcpuInvocationF; zc_tac
 
 /-- **The restart before the perform** (module docstring). -/
 theorem zc_restart_perform {i : VcpuInvocation} {rep : List Data} {σ' : State Unit}
     (hp : performVcpuInvocationF (Z := Unit) i σ = ({(rep, σ')}, False)) {x : Tcb}
     (hk : σ.kheap σ.curThread = some (.tcb x)) (hx : x.tcbState ≠ .runningVM)
+    (hsl : ∀ v lo hi a sl, i = .enableIoPort v lo hi a sl → sl.1 ≠ σ.curThread)
     (onCore remoteCur : ObjRef → Bool) (bl ca cd : Bool) :
     setThreadState (Z := Unit) σ.curThread .restart σ = ({((), zcR σ.curThread σ)}, False) ∧
       ExceptT.run (fl4PerformInvocationVF (Z := Unit) onCore remoteCur bl ca cd (.vcpu i)) (zcR σ.curThread σ) =
         ({(.ok rep, zcR σ.curThread σ')}, False) ∧
       σ'.kheap σ.curThread = some (.tcb x) ∧ σ'.curThread = σ.curThread := by
   have hD : zcDom σ.curThread σ := ⟨rfl, x, hk, hx⟩
-  obtain ⟨e1, d1⟩ := zc_perform (c := σ.curThread) i σ hD
+  obtain ⟨e1, d1⟩ := zc_perform (c := σ.curThread) i hsl σ hD
   have hmem : (rep, σ') ∈ (performVcpuInvocationF (Z := Unit) i σ).1 := by rw [hp]; exact Set.mem_singleton _
   obtain ⟨⟨hc', -⟩, hk'⟩ := d1 _ hmem
   refine ⟨?_, ?_, by rw [hk']; exact hk, hc'⟩

@@ -37,6 +37,11 @@ perform `performVcpuInvocationF` (Ext/VirtKernelF), in the post `VDecPostC` (= g
 Premises: **[J] `VcpuNyp arI AR`** (new, above); [P] `ZvVirtAgree`, [P] `ZvSyncKeep`, [P] `∀ a, CapAgree arI a`,
 `P0.ArchTotal`, `ARKeep` (existing). Scope: `BufOut V buf` (WriteRegisters, as `writeRegsJ`), the slot facts and
 `hct` (SetTCB, as `setTcbJ`), `lbl = EnableIOPort → IoFresh b c`. No existing statement changed.
+
+mmuAD gen 42b41 (decision Q2, VIRT-PLAN.md §3.3.1: the I/O-port cap's owner, written by EnableIOPort's spec perform): `VCaps th x b c ec` (def body and parameters) also says the spec's first extra cap's slot is a slot of `th`
+at FL4's `ex[0]` address `x`, and `VDecPostC` takes `x` (the spec writes that slot, so EnableIOPort needs it).
+`VLabelOK` and the dispatchers state their post at `x = Ipc.exAt ex 0`; `VDecPost.toC` at any `x`. The [J] `VcpuNyp`'s
+fields are `VLabelOK`, so their post changed with it (weaker: one more hypothesis).
 -/
 import Fl4Proofs.P3.JAtZV3VDecE
 open Aeneas Aeneas.Std Result
@@ -46,14 +51,16 @@ open fl4_core
 
 noncomputable section
 
-/-- FL4's first extra-cap slot against the spec's extra caps (module docstring). -/
-def VCaps (b : Bool) (c : capability.Cap) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) : Prop :=
-  (b = true → ec = []) ∧ (b = false → ∃ cp rest, ec = (absCap c, cp) :: rest)
+/-- FL4's first extra-cap slot `x` against the spec's extra caps (module docstring): the spec's first extra cap's
+slot is a slot of `th` at `x` (decision Q2: EnableIOPort writes it). -/
+def VCaps (th : TypedHeap) (x : U64) (b : Bool) (c : capability.Cap) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) :
+    Prop :=
+  (b = true → ec = []) ∧ (b = false → ∃ cp rest, ec = (absCap c, cp) :: rest ∧ AbsSlot th cp ∧ cslotAddr cp = x)
 
-theorem VCaps.stcb {b : Bool} {c : capability.Cap} {ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)}
-    (h : VCaps b c ec) : StcbCaps b c ec := by
+theorem VCaps.stcb {th : TypedHeap} {x : U64} {b : Bool} {c : capability.Cap}
+    {ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)} (h : VCaps th x b c ec) : StcbCaps b c ec := by
   refine ⟨h.1, fun hb => ?_⟩
-  obtain ⟨cp, rest, e⟩ := h.2 hb
+  obtain ⟨cp, rest, e, -⟩ := h.2 hb
   refine ⟨absCap c, cp, rest, e, ?_⟩
   cases c
   case Thread t => exact Or.inl ⟨t, rfl, rfl⟩
@@ -73,11 +80,11 @@ def ExtraSlot (st : machine.Store S) (s : S) (ex : Array obj.Slot 3#usize) (b : 
 /-- `VDecPost` with the full extra-cap agreement `VCaps` (module docstring). -/
 def VDecPostC (arI : machine.Arch A) (V X : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap)
     (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s : S) (σ : Fl4Spec.State Unit)
-    (lbl len p : U64) (call : Bool) (buf : U64) (b : Bool) (c : capability.Cap)
+    (lbl len p : U64) (call : Bool) (buf : U64) (b : Bool) (c : capability.Cap) (x : U64)
     (r : core.result.Result Unit error.Exc × S × A) : Prop :=
   ∃ ct : U64, sched.cur_thread st s = ok ct ∧
     ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), VArgs st s ct buf len args →
-      VCaps b c ec →
+      VCaps Z.th x b c ec →
       (∃ e e', r.1 = .Err e ∧ SysErrRel e e' ∧
         ExceptT.run (Fl4Spec.decodeVcpuInvocation (Z := Unit) lbl.bv args p.bv ec) σ =
           ExceptT.run (Fl4Spec.NonDetE.throwError (σ := Fl4Spec.State Unit) (α := Fl4Spec.VcpuInvocation) e') σ ∧
@@ -91,10 +98,10 @@ def VDecPostC (arI : machine.Arch A) (V X : Set U64) (AR : A → Fl4Spec.Cr3 →
 
 theorem VDecPost.toC {arI : machine.Arch A} {V X : Set U64} {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets}
     {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64} {s : S} {σ : Fl4Spec.State Unit}
-    {lbl len p : U64} {call : Bool} {buf : U64} {b : Bool} {c : capability.Cap}
+    {lbl len p : U64} {call : Bool} {buf : U64} {b : Bool} {c : capability.Cap} {x : U64}
     {r : core.result.Result Unit error.Exc × S × A}
     (h : VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r) :
-    VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r := by
+    VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c x r := by
   obtain ⟨ct, hct, HH⟩ := h
   exact ⟨ct, hct, fun args ec hA hC => HH args ec hA hC.stcb⟩
 
@@ -108,7 +115,7 @@ def VLabelOK (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) (lbl : U64
     JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ → p ∈ V → σ.kheap p.bv = some (.archObj (.vcpu vs)) →
     ExtraSlot st s ex b c → Sc b c →
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄
 
 /-- **[J] The X86VCPU labels not yet proved at `JAtZV3`** (module docstring: what each field claims, why it is
 not false on reachable states, and why `enableIoPort` is narrowed by `IoFresh`). -/
@@ -147,7 +154,7 @@ theorem JAtZV3.vcpuDecodeJ (N : VcpuNyp (L := L) arI AR) (hK : ARKeep arI AR) (h
     (hc : b = false → obj.Slot.cap st sl s = ok c) (hct : ∀ t, c = .Thread t → Z.th t = some .tcb)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c) :
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ := by
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ := by
   have hX : ExtraSlot st s ex b c := ⟨sl, hsl, hbn, hc⟩
   have hvk : Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm := by
     have R := J.vr p hp vs hk
