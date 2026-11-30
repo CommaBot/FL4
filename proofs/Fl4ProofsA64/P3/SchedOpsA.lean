@@ -22,7 +22,11 @@ Notification, Endpoint, Reply and Timer leaves alike.
     `unblock_sporadic`) against `specWakeTail`;
   - `cancelIpc`: `ipc::cancel_ipc t` of a receive-blocked TCB against `cancel_ipc t` (single outcome, TCB inactive);
   - `recvTail` / `completeTail`: the SC tails of `receive_signal` / `complete_signal` on an active notification;
-  - `returnSc`: `maybe_return_sched_context` against `maybe_return_sc` after a block (`BlockStep`, `ActReady`).
+  - `returnSc`: `maybe_return_sched_context` against `maybe_return_sc` after a block (`BlockStep`, `ActReady`);
+  - (gen 5) `restartTail`: `notification::unblock_sporadic t` then `possible_switch_to t` (`rustRestartTailN`)
+    against the spec's sporadic check then `possible_switch_to t` (`Endp.specRestartTail`), for a restarted TCB in no
+    notification queue (`cancel_all_signals`);
+  - (gen 5) `reschedule`: `reschedule_required` against `reschedule_required`.
 
 * `SchedOpsEA st T E R Bf SR` (namespace `Endp`): the same for the endpoint paths, over `EpStateRel` (x86
   `P3/EpSched`'s `EpHyps`, plus the scheduler steps of `restart_thread_if_no_fault` / `cancel_badged_sends`):
@@ -228,6 +232,12 @@ def rustRecvTail (s : S) (a : A) (t : obj.Tcb) (n : U64) : Result (S × A) := do
     else ok (s3, a1)
   else ok (s3, a1)
 
+/-- (gen 5) FL4's restart tail of a notification waiter (notification.rs `cancel_all_signals`' loop, after the state
+word): the sporadic unblock, then the switch. -/
+def rustRestartTailN (s : S) (t : obj.Tcb) : Result S := do
+  let s2 ← notification.unblock_sporadic st s t
+  sched.possible_switch_to st s2 t
+
 /-- FL4's tail of `complete_signal`. -/
 def rustCompleteTail (s : S) (a : A) (t : obj.Tcb) (n : U64) : Result (S × A) := do
   let (s3, a1) ← notification.maybe_donate_sched_context st ar s a t n
@@ -252,6 +262,13 @@ end Defs
 
 section SpecDefs
 open Fl4SpecA64 Fl4Spec
+
+/-- The spec's restart after `set_thread_state t Restart` (IpcCancel_A `restart_thread_if_no_fault`,
+`remove_and_restart_ntfn_queued_thread`; gen 5: defined here, used by `SchedOpsA.restartTail` too). -/
+def _root_.Fl4ProofsA64.P3.Endp.specRestartTail (t : ObjRef) : SMonad Unit Unit := do
+  let scOpt ← getTcbObjRef Tcb.tcbSchedContext t
+  ifSporadicCurScAssertRefillUnblockCheck scOpt
+  possibleSwitchTo t
 
 /-- The spec's tail of `complete_signal`. -/
 def specCompleteTail (tptr ntfnptr : ObjRef) : SMonad Unit Unit := do
@@ -343,6 +360,16 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
     ActReady σ0 → BlockStep σ0 σ (specPtr t) (specPtr n) → (specPtr t) ≠ σ.idleThread →
     TailRef st N T SR id s σ (notification.maybe_return_sched_context st s n t)
       (Fl4SpecA64.maybeReturnSc (specPtr n) (specPtr t))
+  /-- (gen 5, ruling Q4a) The sporadic unblock and the switch of a TCB restarted out of a notification queue
+  (`cancel_all_signals`' per-waiter tail; the twin of `Endp.SchedOpsEA.restartTail`). `KView` keeps every TCB's
+  state, so the other TCBs' states (`KeepO`) too. -/
+  restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
+    σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
+    (∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → specPtr t ∉ z.ntfnObj.ntfnQueue) →
+    TailRef st N T SR id s σ (rustRestartTailN st s t) (Endp.specRestartTail (specPtr t))
+  /-- (gen 5, ruling Q4a) `sched::reschedule_required` refines `reschedule_required`. -/
+  reschedule : ∀ s σ, NtfnStateRel N T (L.mem s) σ → SR s σ →
+    TailRef st N T SR id s σ (sched.reschedule_required st s) Fl4SpecA64.rescheduleRequired
 
 end Hyps
 
@@ -504,12 +531,6 @@ end Defs
 
 section SpecDefs
 open Fl4SpecA64 Fl4Spec
-
-/-- The spec's restart after `set_thread_state t Restart` (IpcCancel_A `restart_thread_if_no_fault`). -/
-def specRestartTail (t : ObjRef) : SMonad Unit Unit := do
-  let scOpt ← getTcbObjRef Tcb.tcbSchedContext t
-  ifSporadicCurScAssertRefillUnblockCheck scOpt
-  possibleSwitchTo t
 
 /-- (gen 5, Architect ruling Q1) **An endpoint step that blocks no thread**: each TCB keeps its state (and stays out
 of `inClassR` if it was out), or becomes runnable from a non-idle state of `inClassR` or with a released SC, or

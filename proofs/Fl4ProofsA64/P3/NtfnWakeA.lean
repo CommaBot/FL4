@@ -41,6 +41,37 @@ section Wake
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
   {SR : S → Fl4SpecA64.State Unit → Prop}
 
+/-- (gen 5) The state word of a TCB in no notification queue, set to a state blocked on no notification (`code`),
+for a step that blocks no thread: related, and `SR` kept. -/
+theorem set_thread_state_ntfn (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S)
+    (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
+    {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue)
+    (ts : Fl4SpecA64.ThreadState) (hts : ∀ n, ts ≠ .blockedOnNotification n) (code : U64)
+    (hcode : code.val = tsCode ts) (hNB : NoBlock σ (updK σ (specPtr t) (.tcb { x with tcbState := ts }))) :
+    sched.set_thread_state st s t code ⦃ s' =>
+      NtfnStateRel N T (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
+      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ := by
+  unfold sched.set_thread_state
+  step
+  subst s1_post
+  have hx := hR.at_tcb ht hk
+  obtain ⟨hw, hoth⟩ := twr_wr (st := st) hP ht (K := 3328#u64) (Or.inl rfl) s code
+  rw [← stA_eq] at hw hoth
+  have hR1 : NtfnStateRel N T (L.mem (L.wr s (stA t) code))
+      (updK σ (specPtr t) (.tcb { x with tcbState := ts })) := by
+    refine hR.upd_tcb ht _ hw.ntfn hw.tcb hw.links (Or.inl hq) ⟨?_, ?_, ?_, ?_⟩
+    · rw [rd_wr_eq (foot_st hP ht).1]; exact hcode
+    · intro n hn; exact absurd hn (hts n)
+    · show (L.mem _ (badgeRegA t)).bv = badgeOf x
+      rw [badgeRegA_eq, hoth _ (by simp) (by simp) (by simp), ← badgeRegA_eq]; exact hx.badge
+    · show (L.mem _ (prioA t)).val = x.tcbPriority.toNat
+      rw [prioA_eq', hoth _ (by simp) (by simp) (by simp), ← prioA_eq']; exact hx.prio
+  have hSR1 := hH.stable _ _ _ _ hSR hw.foot (NtfnStep.tcb hk ts x.tcbArch) hNB
+  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 hSR1 ht) ?_
+  rintro s2 ⟨hf, hS⟩
+  exact ⟨hR1.frame hP hf (KView.stsAct _ _), hS⟩
+
 /-- The state word of a TCB in no notification queue, set to running:
 related, and `SR` kept. -/
 theorem set_thread_state_running (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S)
@@ -50,27 +81,9 @@ theorem set_thread_state_running (hH : SchedHypsA st N T SR) (hO : SchedOpsA st 
     (hcls : inClassR x.tcbState x.tcbFault ∨ RelIfBound σ (specPtr t)) (hni : x.tcbState ≠ .idleThreadState) :
     sched.set_thread_state st s t sched.TS_RUNNING ⦃ s' =>
       NtfnStateRel N T (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) ∧
-      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) ⦄ := by
-  unfold sched.set_thread_state
-  step
-  subst s1_post
-  have hx := hR.at_tcb ht hk
-  obtain ⟨hw, hoth⟩ := twr_wr (st := st) hP ht (K := 3328#u64) (Or.inl rfl) s sched.TS_RUNNING
-  rw [← stA_eq] at hw hoth
-  have hR1 : NtfnStateRel N T (L.mem (L.wr s (stA t) sched.TS_RUNNING))
-      (updK σ (specPtr t) (.tcb { x with tcbState := .running })) := by
-    refine hR.upd_tcb ht _ hw.ntfn hw.tcb hw.links (Or.inl hq) ⟨?_, ?_, ?_, ?_⟩
-    · rw [rd_wr_eq (foot_st hP ht).1, tsVals.1]; rfl
-    · intro n hn; cases hn
-    · show (L.mem _ (badgeRegA t)).bv = badgeOf x
-      rw [badgeRegA_eq, hoth _ (by simp) (by simp) (by simp), ← badgeRegA_eq]; exact hx.badge
-    · show (L.mem _ (prioA t)).val = x.tcbPriority.toNat
-      rw [prioA_eq', hoth _ (by simp) (by simp) (by simp), ← prioA_eq']; exact hx.prio
-  have hSR1 := hH.stable _ _ _ _ hSR hw.foot (NtfnStep.tcb hk .running x.tcbArch)
-    (NoBlock.tcbUpd hk _ _ (Or.inr ⟨rfl, hni, hcls⟩))
-  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 hSR1 ht) ?_
-  rintro s2 ⟨hf, hS⟩
-  exact ⟨hR1.frame hP hf (KView.stsAct _ _), hS⟩
+      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) ⦄ :=
+  set_thread_state_ntfn hH hO hP s σ hR hSR ht hk hq .running (fun _ h => by cases h) sched.TS_RUNNING
+    (by rw [tsVals.1]; rfl) (NoBlock.tcbUpd hk .running x.tcbArch (Or.inr ⟨rfl, hni, hcls⟩))
 
 /-- The wake-up after the state word: the badge register, then the scheduler tail (`σ2`: the spec state after
 `set_thread_state t Running`). -/
