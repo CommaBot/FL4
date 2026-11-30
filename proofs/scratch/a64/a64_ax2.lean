@@ -369,6 +369,8 @@ import Fl4ProofsA64.P1.MdbArmDm
 import Fl4ProofsA64.P1.MdbRtBlk
 import Fl4ProofsA64.P1.MdbTabKeep
 import Fl4ProofsA64.P1.MdbRtArm
+import Fl4ProofsA64.P1.MdbPoolDelR
+import Fl4ProofsA64.P1.MdbHiVsArm
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4963,3 +4965,51 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.apBack
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.armQIV
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_armQIV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.toDel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.old
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.ofOld
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.nz
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.at
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_pool.goneT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_pool.gone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofPR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TcbK.noAp
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.poolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.delRP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.delRP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofStall
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_high_vspace.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.highVSQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.highVS_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolOff.ofTZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.ofTZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed.of_map
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApP.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApP.zombie
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoAp
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolCN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolR.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolR.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolEm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FinKZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.soa_pool_l
+#print axioms Fl4ProofsA64.P1.W7.R.ST.soa_pool_r
+#print axioms Fl4ProofsA64.P1.W7.R.ST.is_final.pool_alt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finKZ_s2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tabKZ_cw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.capxW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.poolC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.poolC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.poolC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.empty_slot.poolC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.poolM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.poolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.delRP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDelR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armQI
