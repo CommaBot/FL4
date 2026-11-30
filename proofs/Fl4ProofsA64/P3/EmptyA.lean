@@ -140,7 +140,8 @@ theorem SlotVA.inj {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y q q' : U6
 
 /-- A slot address by value. -/
 theorem slotAddrA_valN {p : U64} {j : Nat} (h : p.val + 32 * j < 2 ^ 64) :
-    (slotAddrA p.bv (BitVec.ofNat 64 j)).val = p.val + 32 * j := by
+    (slotAddrA (specPtr p) (BitVec.ofNat 64 j)).val = p.val + 32 * j := by
+  rw [slotAddrA_sp]
   show (p.bv + BitVec.ofNat 64 j * 32#64).toNat = _
   have e : p.bv.toNat = p.val := rfl
   simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat, e]
@@ -149,7 +150,7 @@ theorem slotAddrA_valN {p : U64} {j : Nat} (h : p.val + 32 * j < 2 ^ 64) :
   omega
 
 theorem slotVA_of {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {p : U64} {k : ObjKindA} (hp : th p = some k)
-    {j : Nat} (hj : 32 * (j + 1) ≤ k.size) : SlotVA th (slotAddrA p.bv (BitVec.ofNat 64 j)) p j :=
+    {j : Nat} (hj : 32 * (j + 1) ≤ k.size) : SlotVA th (slotAddrA (specPtr p) (BitVec.ofNat 64 j)) p j :=
   ⟨k, hp, hj, slotAddrA_valN (by have := hP.fit p k hp; omega)⟩
 
 theorem cnode_size (r : Nat) : (ObjKindA.cnode r).size = 32 * 2 ^ r := by
@@ -168,10 +169,10 @@ theorem cnode_r {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {p : U64} {r : 
 /-- **A CNode slot named by an index** is slot `blvA idx` (x86 `slotAddr_ofBl`). -/
 theorem cn_slotV {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {p : U64} {r : Nat} (hp : th p = some (.cnode r))
     {idx : List Bool} (hl : idx.length = r) :
-    slotAddrA p.bv (ofBl idx) = slotAddrA p.bv (BitVec.ofNat 64 (blvA idx)) ∧ blvA idx < 2 ^ r ∧
-      SlotVA th (slotAddrA p.bv (ofBl idx)) p (blvA idx) := by
+    slotAddrA (specPtr p) (ofBl idx) = slotAddrA (specPtr p) (BitVec.ofNat 64 (blvA idx)) ∧ blvA idx < 2 ^ r ∧
+      SlotVA th (slotAddrA (specPtr p) (ofBl idx)) p (blvA idx) := by
   have hr := cnode_r hP hp
-  have e : slotAddrA p.bv (ofBl idx) = slotAddrA p.bv (BitVec.ofNat 64 (blvA idx)) := by
+  have e : slotAddrA (specPtr p) (ofBl idx) = slotAddrA (specPtr p) (BitVec.ofNat 64 (blvA idx)) := by
     rw [ofBlA_eq (by omega)]
   have hb : blvA idx < 2 ^ r := hl ▸ blvA_lt idx
   refine ⟨e, hb, ?_⟩
@@ -179,7 +180,7 @@ theorem cn_slotV {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {p : U64} {r :
   exact slotVA_of hP hp (by rw [cnode_size]; omega)
 
 theorem tcb_slotV {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {t : U64} (ht : th t = some .tcb) {i : Nat}
-    (hi : i < tcbSlotsA) : SlotVA th (slotAddrA t.bv (BitVec.ofNat 64 i)) t i :=
+    (hi : i < tcbSlotsA) : SlotVA th (slotAddrA (specPtr t) (BitVec.ofNat 64 i)) t i :=
   slotVA_of hP ht (by show 32 * (i + 1) ≤ 4096; unfold tcbSlotsA at hi; omega)
 
 /-- Every slot of `th` is a slot by value. -/
@@ -191,7 +192,7 @@ theorem IsSlotA.v {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y : U64} (h 
 
 /-- An abstract slot of `th` is a slot by value: a CNode's at `blvA idx`, a TCB's at its index. -/
 theorem AbsSlotA.v {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {sl : CslotPtr} (h : AbsSlotA th sl) :
-    ∃ p, sl.1 = p.bv ∧ ((th p = some (.cnode sl.2.length) ∧ SlotVA th (cslotAddrA sl) p (blvA sl.2)) ∨
+    ∃ p, sl.1 = (specPtr p) ∧ ((th p = some (.cnode sl.2.length) ∧ SlotVA th (cslotAddrA sl) p (blvA sl.2)) ∨
       (th p = some .tcb ∧ ∃ i < tcbSlotsA, sl.2 = tcbCnodeIndex i ∧ SlotVA th (cslotAddrA sl) p i)) := by
   obtain ⟨p, e1, hc | ⟨ht, i, hi, e2⟩⟩ := h
   · refine ⟨p, e1, Or.inl ⟨hc, ?_⟩⟩
@@ -308,7 +309,7 @@ theorem CapRelA.ne_null {c : capability.Cap} {a : Cap} (h : CapRelA c a) (hc : c
   obtain ⟨hw, rfl⟩ := h
   cases c <;> simp_all [absCapA, CapWfA]
 
-theorem bv_ne {p q : U64} (h : p ≠ q) : p.bv ≠ q.bv := fun e => h (UScalar.eq_of_val_eq (congrArg BitVec.toNat e))
+theorem bv_ne {p q : U64} (h : p ≠ q) : specPtr p ≠ specPtr q := fun e => h (specPtr_inj e)
 
 /-- (gen 5) **A CNode's contents replaced is a slot-only spec step** (`SpecSlotA`). -/
 theorem SpecSlotA.setCn {σ σ' : State Unit} {p : ObjRef} {r : Nat} {cs cs' : CnodeContents}
@@ -324,13 +325,13 @@ theorem SpecSlotA.setCn {σ σ' : State Unit} {p : ObjRef} {r : Nat} {cs cs' : C
 `StateRel.update_cnode_slot`). -/
 theorem StateRelA.setCn {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {σ σ' : State Unit}
     (hR : StateRelA th mem σ) (hP : PlaceA th kb) {p : U64} {r : Nat} (hp : th p = some (.cnode r))
-    {cs : CnodeContents} (hk : σ.kheap p.bv = some (.cnode r cs)) {idx : List Bool} (hl : idx.length = r) {a : Cap}
-    (hca : CapRelA (capAtA mem' (cslotAddrA (p.bv, idx))) a)
-    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA (p.bv, idx) → capAtA mem' y = capAtA mem y)
-    (hk' : σ'.kheap = Function.update σ.kheap p.bv (some (.cnode r (Function.update cs idx (some a))))) :
+    {cs : CnodeContents} (hk : σ.kheap (specPtr p) = some (.cnode r cs)) {idx : List Bool} (hl : idx.length = r) {a : Cap}
+    (hca : CapRelA (capAtA mem' (cslotAddrA ((specPtr p), idx))) a)
+    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA ((specPtr p), idx) → capAtA mem' y = capAtA mem y)
+    (hk' : σ'.kheap = Function.update σ.kheap (specPtr p) (some (.cnode r (Function.update cs idx (some a))))) :
     StateRelA th mem' σ' := by
   have hx := (cn_slotV hP hp hl).2.2
-  have ne : ∀ y q j, SlotVA th y q j → ¬ (q = p ∧ j = blvA idx) → y ≠ cslotAddrA (p.bv, idx) := by
+  have ne : ∀ y q j, SlotVA th y q j → ¬ (q = p ∧ j = blvA idx) → y ≠ cslotAddrA ((specPtr p), idx) := by
     rintro y q j hy hn rfl
     exact hn (hy.inj hP hx)
   refine ⟨fun q r' hq => ?_, fun t ht => ?_⟩
@@ -425,7 +426,7 @@ theorem setCap_tcb_memA {σ : State Unit} {t : ObjRef} {x : Tcb} {i : Nat} (a : 
 /-- (gen 8) A TCB's cap slot replaced is a slot-only spec step. -/
 theorem SpecSlotA.setTcbA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (i : Nat)
     (a : Cap) : SpecSlotA σ (setObjA σ t (.tcb (tcbSetA x i a))) := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_⟩
   by_cases e : q = t
   · subst e; exact Or.inr (Or.inr ⟨x, tcbSetA x i a, hk, by simp [setObjA], tcbNcA_setA x i a⟩)
   · exact Or.inl (by simp [setObjA, Function.update_of_ne e])
@@ -434,17 +435,17 @@ theorem SpecSlotA.setTcbA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.khea
 `StateRel.update_tcb_slot`). -/
 theorem StateRelA.setTcbA {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {σ σ' : State Unit}
     (hR : StateRelA th mem σ) (hP : PlaceA th kb) {t : U64} (ht : th t = some .tcb) {x : Tcb}
-    (hk : σ.kheap t.bv = some (.tcb x)) {i : Nat} (hi : i < tcbSlotsA) {a : Cap}
-    (hca : CapRelA (capAtA mem' (cslotAddrA (t.bv, tcbCnodeIndex i))) a)
-    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA (t.bv, tcbCnodeIndex i) → capAtA mem' y = capAtA mem y)
-    (hk' : σ'.kheap = Function.update σ.kheap t.bv (some (.tcb (tcbSetA x i a)))) :
+    (hk : σ.kheap (specPtr t) = some (.tcb x)) {i : Nat} (hi : i < tcbSlotsA) {a : Cap}
+    (hca : CapRelA (capAtA mem' (cslotAddrA ((specPtr t), tcbCnodeIndex i))) a)
+    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA ((specPtr t), tcbCnodeIndex i) → capAtA mem' y = capAtA mem y)
+    (hk' : σ'.kheap = Function.update σ.kheap (specPtr t) (some (.tcb (tcbSetA x i a)))) :
     StateRelA th mem' σ' := by
   have hi8 : i < 8 := by unfold tcbSlotsA at hi; omega
-  have ea : cslotAddrA (t.bv, tcbCnodeIndex i) = slotAddrA t.bv (BitVec.ofNat 64 i) := by
+  have ea : cslotAddrA ((specPtr t), tcbCnodeIndex i) = slotAddrA (specPtr t) (BitVec.ofNat 64 i) := by
     unfold cslotAddrA; rw [ofBl_tcbIdx i hi8]
   rw [ea] at hca hcap
   have hx := tcb_slotV hP ht hi
-  have ne : ∀ y q j, SlotVA th y q j → ¬ (q = t ∧ j = i) → y ≠ slotAddrA t.bv (BitVec.ofNat 64 i) := by
+  have ne : ∀ y q j, SlotVA th y q j → ¬ (q = t ∧ j = i) → y ≠ slotAddrA (specPtr t) (BitVec.ofNat 64 i) := by
     rintro y q j hy hn rfl
     exact hn (hy.inj hP hx)
   refine ⟨fun q r' hq => ?_, fun q hq => ?_⟩
@@ -509,7 +510,7 @@ theorem StateRelA.setAbsA {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} 
   · simp only at e1 hc; subst e1
     obtain ⟨cs, hk, hwf, -⟩ := hR.cnode p _ hc
     exact ⟨.cnode idx.length (Function.update cs idx (some a)), setCap_cnode_memA a hk hwf rfl, StateRelA.setCn hR hP hc hk rfl hca hcap rfl,
-      SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   · simp only at e1 e2; subst e1 e2
     obtain ⟨x, hk, -⟩ := hR.tcb p ht
     exact ⟨.tcb (tcbSetA x i a), setCap_tcb_memA a hk hi, StateRelA.setTcbA hR hP ht hk hi hca hcap rfl, SpecSlotA.setTcbA hk i a⟩
@@ -691,7 +692,7 @@ theorem empty_slot_refinesA {A : Type} {ar : machine.Arch A} {T Ω Sg OS : Set U
   obtain ⟨o, hm, hR', hS'⟩ := StateRelA.setAbsA (σ := emptySlotCdtStateA σ xs) (hR.of_kheap rfl) hP hxs hnull hcap
   refine ⟨har, _, emptySlot_memA hg hacn hm, hR', CdtRelA.removeA hP hC hxs ?_ rfl rfl ?_, hT', hRO', hK',
     (SpecSlotA.ofKh (σ := σ) (σ' := emptySlotCdtStateA σ xs) rfl
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans hS', fun y hy => ?_⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans hS', fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn => ?_
     rw [hcr y hy (fun e => hn (e ▸ hxS))]; exact hnul y hy hn
   · intro sl hsl

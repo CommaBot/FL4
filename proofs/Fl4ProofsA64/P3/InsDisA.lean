@@ -27,7 +27,8 @@ hypotheses** `hub` / `hsib` / `hno` (`CapObjOkA`) / `CapOkA` — the A64 counter
 
 * (gen 8, ruling 12:48Z item 2) **`same_region_as` from the shape** (x86 `MdbSem.shape` / `srB_spec_self`): `shapeA`
   (the fields `same_region_as` ignores reset), `NoOvA` (an untyped's / frame's range does not wrap, as the spec
-  states it) with **`noOvA_of`** (from A64 P1's `UtInvA.reg` and `EncWf`; `nowrapA`, `fbitsA`, `pbfsA`), and
+  states it) with **`noOvA_of_wf`** (gen 12: from `CapWfA`'s `SpNoOvA`; gen 8's `noOvA_of` read A64 P1's
+  `UtInvA.reg` at the identity naming), and
   **`srA_shape`**: `shapeA d = shapeA c` ⇒ `same_region_as (absCapA c) (absCapA d)` for a non-null, non-zombie,
   `CapWfA` source with `NoOvA`. `cap_insert_dA` (statement changed) now takes `hsh : shapeA nc = shapeA src_cap`
   and `hz` (source not a zombie) instead of `hsr`, and any `AbsSlotA` source / destination (gen 8, TCB slots);
@@ -137,69 +138,18 @@ def shapeA : capability.Cap → capability.Cap
   | c => c
 
 /-- **The no-overflow facts `same_region_as` of a cap with itself needs** (x86 `srB c c = true`): an untyped's and a
-frame's last byte does not wrap, as the spec states it. -/
+frame's last byte does not wrap, as the spec states it (gen 12: at the spec name `specPtr p`, `SpNoOvA`). -/
 def NoOvA : capability.Cap → Prop
-  | .Untyped p sb _ _ => p.bv ≤ p.bv + ((1 : BitVec 64) <<< sb.val) - 1
-  | .Frame p sz _ _ _ _ _ _ =>
-    p.bv ≤ p.bv + ((1 : BitVec 64) <<< Fl4SpecA64.pageBitsForSize (frameSizeOfA sz)) - 1
+  | .Untyped p sb _ _ => SpNoOvA p sb.val
+  | .Frame p sz _ _ _ _ _ _ => SpNoOvA p (Fl4SpecA64.pageBitsForSize (frameSizeOfA sz))
   | _ => True
 
-/-- No wrap: `p ≤ p + (2^n - 1)` as words is the spec's `r ≤ r + (1 << n) - 1` (x86 `nowrap_spec`). -/
-theorem nowrapA {p m : U64} {n : Nat} (hn : n < 64) (hm : m.val = 2 ^ n - 1)
-    (h : p.val ≤ (core.num.U64.wrapping_add p m).val) : p.bv ≤ p.bv + ((1 : BitVec 64) <<< n) - 1 := by
-  have h2 : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  have hp : 2 ^ n < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hn
-  have e : p.bv + ((1 : BitVec 64) <<< n) - 1 = (core.num.U64.wrapping_add p m).bv := by
-    apply BitVec.eq_of_toNat_eq
-    rw [core.num.U64.wrapping_add_bv_eq]
-    simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_shiftLeft]
-    simp only [show BitVec.toNat (1 : BitVec 64) = 1 from rfl, Nat.one_shiftLeft, Nat.mod_eq_of_lt hp]
-    have hmv : m.bv.toNat = 2 ^ n - 1 := hm
-    rw [hmv]
-    have := p.bv.isLt
-    omega
-  rw [e]; exact h
-
-/-- FL4's frame size bits (`FrameSize::bits`). -/
-def fbitsA : capability.FrameSize → U64
-  | .Small => 12#u64
-  | .Large => 21#u64
-  | .Huge => 30#u64
-
-theorem fbitsA_lt (sz : capability.FrameSize) : (fbitsA sz).val < 64 := by
-  cases sz <;> simp [fbitsA]
-
-theorem pbfsA (sz : capability.FrameSize) : Fl4SpecA64.pageBitsForSize (frameSizeOfA sz) = (fbitsA sz).val := by
-  cases sz <;> simp [fbitsA, frameSizeOfA, Fl4SpecA64.pageBitsForSize, Fl4SpecA64.pageBits,
-    Fl4SpecA64.ptTranslationBits]
-
-theorem physA_frA (p : U64) (sz : capability.FrameSize) (r : U64) (d m e : Bool) (asid va : U64) :
-    physA (.Frame p sz r d m e asid va) = true := by
-  have h := physA_eq (.Frame p sz r d m e asid va); simp only [objects.cap_is_physical] at h; exact (okinj h).symm
-
-theorem ptrA_frA (p : U64) (sz : capability.FrameSize) (r : U64) (d m e : Bool) (asid va : U64) :
-    ptrA (.Frame p sz r d m e asid va) = p := (okinj (ptrA_eq (.Frame p sz r d m e asid va))).symm
-
-theorem sizeA_frA (p : U64) (sz : capability.FrameSize) (r : U64) (d m e : Bool) (asid va : U64) :
-    sizeA (.Frame p sz r d m e asid va) = fbitsA sz := by
-  have h := sizeA_eq (.Frame p sz r d m e asid va)
-  cases sz <;> simp only [objects.cap_size_bits, capability.FrameSize.bits] at h <;> exact (okinj h).symm
-
-/-- **`NoOvA` from A64 P1's `UtInvA.reg`** (a physical cap's range does not wrap) and the decoded cap's `EncWf`. -/
-theorem noOvA_of {c : capability.Cap} (hw : CapRt.EncWf c) (hr : physA c = true → baseA c ≤ topA c) : NoOvA c := by
+/-- (gen 12) **`NoOvA` from `CapWfA`** (gen 8's `noOvA_of` read it off A64 P1's `UtInvA.reg` at the identity naming;
+under `specPtr` the spec's range is the shifted one, which `CapWfA` carries as `SpNoOvA`). -/
+theorem noOvA_of_wf {c : capability.Cap} (hw : CapWfA c) : NoOvA c := by
   cases c with
-  | Untyped p b i d =>
-    have h := hr (physA_ut p b i d)
-    unfold baseA topA at h
-    rw [ptrA_ut, sizeA_ut] at h
-    exact nowrapA hw.2 (mskA_val hw.2) h
-  | Frame p sz r d m e asid va =>
-    have h := hr (physA_frA p sz r d m e asid va)
-    unfold baseA topA at h
-    rw [ptrA_frA, sizeA_frA] at h
-    show p.bv ≤ p.bv + ((1 : BitVec 64) <<< Fl4SpecA64.pageBitsForSize (frameSizeOfA sz)) - 1
-    rw [pbfsA sz]
-    exact nowrapA (fbitsA_lt sz) (mskA_val (fbitsA_lt sz)) h
+  | Untyped p b i d => exact hw
+  | Frame p sz r d m e asid va => exact hw.2.2.2
   | _ => trivial
 
 set_option maxHeartbeats 4000000 in
@@ -219,7 +169,7 @@ theorem srA_shape {c d : capability.Cap} (hsh : shapeA d = shapeA c) (hov : NoOv
     | (simp only [absCapA, Fl4SpecA64.sameRegionAs, Fl4SpecA64.objSize, Fl4SpecA64.isPhysical,
         Fl4SpecA64.objRefOf]
        exact ⟨trivial, BitVec.le_refl _, hov, BitVec.le_refl _⟩)
-    | simpa [NoOvA, absCapA, Fl4SpecA64.sameRegionAs, Fl4SpecA64.archSameRegionAs,
+    | simpa [NoOvA, SpNoOvA, absCapA, Fl4SpecA64.sameRegionAs, Fl4SpecA64.archSameRegionAs,
         Fl4SpecA64.ArchCap.isFrameCap, Fl4SpecA64.ArchCap.acapObj, Fl4SpecA64.ArchCap.acapFsize] using hov
     | simp [absCapA, Fl4SpecA64.sameRegionAs, Fl4SpecA64.isEpCap, Fl4SpecA64.isNtfnCap, Fl4SpecA64.objRefOf,
         Fl4SpecA64.isCnodeCap, Fl4SpecA64.bitsOf, Fl4SpecA64.isThreadCap, Fl4SpecA64.isSchedContextCap,
@@ -293,7 +243,7 @@ theorem NodeOffA.of_shapeA {kb : U64} {d c : capability.Cap} (hsh : shapeA d = s
 
 /-- **A pointer off FL4's IRQ-node slots is off the spec's IRQ node** (`IrqRelA.node`). -/
 theorem offNode_ofA {mem : U64 → U64} {ksb : U64} {σ : State Unit} (hI : IrqRelA mem ksb σ) {p : U64}
-    (h : ¬ IrqNodeA ksb p) : OffNodeA σ.interruptIrqNode p.bv := by
+    (h : ¬ IrqNodeA ksb p) : OffNodeA σ.interruptIrqNode (specPtr p) := by
   intro irq hirq e
   have h1 : irq.toNat < 5376 := hirq
   have h2 : irq.toNat < 8192 := irq.isLt
@@ -310,16 +260,16 @@ theorem offNode_ofA {mem : U64 → U64} {ksb : U64} {σ : State Unit} (hI : IrqR
     | (simp only [UScalar.val] at hiv ⊢; rw [hiv]; exact Nat.mod_eq_of_lt h2)
     | (have := hiv; simp at this ⊢; omega)
   rw [hb] at hn
-  exact h ⟨i, by rw [hiv]; exact h1, (UScalar.eq_equiv_bv_eq _ _).2 (e.trans hn)⟩
+  exact h ⟨i, by rw [hiv]; exact h1, specPtr_inj (e.trans hn)⟩
 
 /-- **`CapOkA` for an inserted cap** (module docstring): the destination's object is off FL4's IRQ-node slots or the
-cap is an IRQ cap, and the cap names no IRQ-node CNode (gen 8: any destination slot `sd`, its object `⟨sd.1⟩`). -/
+cap is an IRQ cap, and the cap names no IRQ-node CNode (gen 8: any destination slot `sd`, its object `fl4Ptr sd.1`, gen 12). -/
 theorem capOk_insA {mem : U64 → U64} {ksb : U64} {σ : State Unit} (hI : IrqRelA mem ksb σ) {sd : CslotPtr}
-    {nc : capability.Cap} (hdo : ¬ IrqNodeA ksb ⟨sd.1⟩ ∨ IrqCapA (absCapA nc))
+    {nc : capability.Cap} (hdo : ¬ IrqNodeA ksb (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
     (hno : NodeOffA ksb nc) : CapOkA σ.interruptIrqNode sd (absCapA nc) := by
   refine ⟨fun irq hirq e => ?_, fun ⟨irq, hirq, n, g, e⟩ => ?_⟩
   · rcases hdo with h | h
-    · exact absurd e (offNode_ofA hI h irq hirq)
+    · exact absurd ((specPtr_fl4Ptr _).trans e) (offNode_ofA hI h irq hirq)
     · exact h
   · cases nc with
     | CNode p r gs g' =>
@@ -348,7 +298,7 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
       absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
       Fl4SpecA64.capEpBadge (absCapA nc) = b)
-    (hdo : ¬ IrqNodeA (L.ksb s) ⟨sd.1⟩ ∨ IrqCapA (absCapA nc)) :
+    (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc)) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
@@ -359,9 +309,7 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
         ∀ n, SInvXA σ m n → SInvXA σ' m n ⦄ := by
   have hsS : IsSlotA Z.th (cslotAddrA ss) := AbsSlotA.isSlot E.j.1.place hAs
   obtain ⟨_, -, hcr⟩ := E.j.1.st.getAbsA hAs
-  have hov : NoOvA (capA st s (cslotAddrA ss)) :=
-    noOvA_of (CapRt.decodeF_encWf (L.mem s (cslotAddrA ss)).bv
-      (L.mem s (core.num.U64.wrapping_add (cslotAddrA ss) 8#u64)).bv) (E.j.1.cdt.tree.ut.reg _ hsS)
+  have hov : NoOvA (capA st s (cslotAddrA ss)) := noOvA_of_wf hcr.1
   have hd := derivA_of _ _ (srA_shape hsh hov hcr.1 hsn hz) hbd
   have hno : CapObjOkA Z nc := (E.j.capObj hsS).of_shapeA hsh
   have hoff : NodeOffA (L.ksb s) nc :=

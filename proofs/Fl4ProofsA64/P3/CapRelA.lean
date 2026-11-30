@@ -26,10 +26,14 @@ Losses, deliberate as on x86: `SchedControl { cpu }` is `schedControlCap` (the p
 `{AllowGrant, AllowWrite}` or `{AllowWrite}`; a mapped cap's 64-bit ASID word is cut to l4v's 16-bit `asid`
 (`CapWfA`: below `2^16`).
 
+**Gen 12 (ruling 15:01Z item 2): pointers are named by `specPtr`** (`P3/PtrA`, the uniform shift of FL4's kernel
+window into l4v's): every object pointer of `absCapA` is `specPtr p` (was `p.bv`); badges, guards, virtual addresses
+and ASIDs are unchanged. `CapWfA` gains `SpNoOvA` for untyped and frame caps (the region does not wrap at the shifted
+name; it held for free under the identity naming via A64 P1's `UtInvA.reg`).
+
 No named premise. New definitions only.
 -/
-import Fl4ProofsA64.P1.QueueCapRt
-import Fl4SpecA64
+import Fl4ProofsA64.P3.PtrA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -81,43 +85,52 @@ def asidDataA (m : Bool) (asid : U64) : Option Fl4SpecA64.Asid := if m then some
 /-- **The abstract cap of a decoded FL4 AArch64 cap** (module docstring's table). Faithful under `CapWfA`. -/
 def absCapA : capability.Cap → Fl4SpecA64.Cap
   | .Null => .nullCap
-  | .Untyped p sb fi dev => .untypedCap dev p.bv sb.val fi.val
-  | .Endpoint p b s r g gr => .endpointCap p.bv b.bv (rightsOfA s r g gr)
-  | .Notification p b s r => .notificationCap p.bv b.bv (rightsOfA s r false false)
-  | .Reply p g => .replyCap p.bv (replyRightsA g)
-  | .CNode p r gs g => .cnodeCap p.bv r.val (bitsOfA g.val gs.val)
-  | .Thread p => .threadCap p.bv
+  | .Untyped p sb fi dev => .untypedCap dev (specPtr p) sb.val fi.val
+  | .Endpoint p b s r g gr => .endpointCap (specPtr p) b.bv (rightsOfA s r g gr)
+  | .Notification p b s r => .notificationCap (specPtr p) b.bv (rightsOfA s r false false)
+  | .Reply p g => .replyCap (specPtr p) (replyRightsA g)
+  | .CNode p r gs g => .cnodeCap (specPtr p) r.val (bitsOfA g.val gs.val)
+  | .Thread p => .threadCap (specPtr p)
   | .IrqControl => .irqControlCap
   | .IrqHandler i => .irqHandlerCap (BitVec.ofNat 13 i.val)
-  | .Zombie p zt n => .zombie p.bv (zombieBitsA zt) n.val
+  | .Zombie p zt n => .zombie (specPtr p) (zombieBitsA zt) n.val
   | .Domain => .domainCap
-  | .SchedContext p sb => .schedContextCap p.bv (sb.val - Fl4SpecA64.minSchedContextBits)
+  | .SchedContext p sb => .schedContextCap (specPtr p) (sb.val - Fl4SpecA64.minSchedContextBits)
   | .SchedControl _ => .schedControlCap
   | .Frame p sz r dev m _ asid va =>
-    .archObjectCap (.frameCap p.bv (vmRightsOfA r) (frameSizeOfA sz) dev (mapDataA m asid va))
-  | .PageTable p m asid va => .archObjectCap (.pageTableCap p.bv .normalPtT (mapDataA m asid va))
-  | .Pml4 p m asid => .archObjectCap (.pageTableCap p.bv .vsRootPtT (mapDataA m asid 0#u64))
-  | .Vcpu p => .archObjectCap (.vcpuCap p.bv)
-  | .Ept p _ m asid _ => .archObjectCap (.ext (.stage2VSpaceCap p.bv (asidDataA m asid)))
-  | .HighVSpace p m asid => .archObjectCap (.ext (.highVSpaceCap p.bv (asidDataA m asid)))
+    .archObjectCap (.frameCap (specPtr p) (vmRightsOfA r) (frameSizeOfA sz) dev (mapDataA m asid va))
+  | .PageTable p m asid va => .archObjectCap (.pageTableCap (specPtr p) .normalPtT (mapDataA m asid va))
+  | .Pml4 p m asid => .archObjectCap (.pageTableCap (specPtr p) .vsRootPtT (mapDataA m asid 0#u64))
+  | .Vcpu p => .archObjectCap (.vcpuCap (specPtr p))
+  | .Ept p _ m asid _ => .archObjectCap (.ext (.stage2VSpaceCap (specPtr p) (asidDataA m asid)))
+  | .HighVSpace p m asid => .archObjectCap (.ext (.highVSpaceCap (specPtr p) (asidDataA m asid)))
   | .AsidControl => .archObjectCap .asidControlCap
-  | .AsidPool p base => .archObjectCap (.asidPoolCap p.bv (asidOfA base))
+  | .AsidPool p base => .archObjectCap (.asidPoolCap (specPtr p) (asidOfA base))
   | .PageDirectory .. => .nullCap
   | .Pdpt .. => .nullCap
   | .IoPortControl => .nullCap
   | .IoPort .. => .nullCap
   | .TdxControl => .nullCap
 
+/-- (gen 12) **A region's last byte does not wrap under the spec naming** (`specPtr`): l4v's `r ≤ r + (1 << n) - 1`
+at `r = specPtr p`. It holds for every region inside FL4's kernel window (`specPtr` maps the window into
+`[2^39, 2^47 + 2^39)`); `CapWfA` asks it of untyped and frame caps, so `same_region_as` of such a cap with itself is
+l4v's (`InsDisA.srA_shape`). -/
+def SpNoOvA (p : U64) (n : Nat) : Prop := specPtr p ≤ specPtr p + ((1 : BitVec 64) <<< n) - 1
+
 /-- **The well-formedness under which `absCapA` is faithful** (x86 `CapWf`, plus the AArch64 cuts): a CNode cap's
 radix, guard size and guard fit; an IRQ handler is one of FL4's 5376 IRQs; an SC cap is at least
-`min_sched_context_bits`; a frame's rights word is 1..3; a mapped cap's ASID fits l4v's 16 bits; a Stage-2 cap is
+`min_sched_context_bits`; a frame's rights word is 1..3; a mapped cap's ASID fits l4v's 16 bits; (gen 12) an untyped's or a frame's range
+does not wrap under `specPtr` (`SpNoOvA`); a Stage-2 cap is
 level 0 (FL4's AArch64 kernel makes no other level); the x86-only caps never occur. -/
 def CapWfA : capability.Cap → Prop
   | .CNode _ r gs g => r.val < 64 ∧ gs.val < 64 ∧ g.val < 2 ^ gs.val
   | .IrqHandler i => i.val < Fl4SpecA64.fl4IrqCount
   | .Zombie _ zt _ => zt.val ≤ 64 ∨ zt.val = 65
   | .SchedContext _ sb => Fl4SpecA64.minSchedContextBits ≤ sb.val
-  | .Frame _ _ r _ _ _ asid _ => 1 ≤ r.val ∧ r.val ≤ 3 ∧ asid.val < 2 ^ 16
+  | .Untyped p sb _ _ => SpNoOvA p sb.val
+  | .Frame p sz r _ _ _ asid _ => 1 ≤ r.val ∧ r.val ≤ 3 ∧ asid.val < 2 ^ 16 ∧
+    SpNoOvA p (Fl4SpecA64.pageBitsForSize (frameSizeOfA sz))
   | .PageTable _ _ asid _ => asid.val < 2 ^ 16
   | .Pml4 _ _ asid => asid.val < 2 ^ 16
   | .Ept _ level _ asid _ => level.val = 0 ∧ asid.val < 2 ^ 16

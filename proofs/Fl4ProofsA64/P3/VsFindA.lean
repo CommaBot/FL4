@@ -16,7 +16,7 @@ P3 (aarch64, A64-P3 VS gen 1, gen 2): **the first VSpace lookup's correspondence
 
 No named premise (`hX` is `Stage2CoreA.obj` of the joint relation). No `Fl4SpecA64` edit.
 -/
-import Fl4ProofsA64.P3.VsRelA
+import Fl4ProofsA64.P3.VsTieA
 import Mathlib.Tactic.NormNum
 open Aeneas Aeneas.Std Result
 

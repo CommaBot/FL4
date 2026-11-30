@@ -25,7 +25,8 @@ ruling's figure `0x0001_0080_0000_0000` is 2^48 + 2^39, which would be the shift
 
 No named premise. No `Fl4SpecA64` edit.
 -/
-import Fl4ProofsA64.P3.FrameA
+import Fl4ProofsA64.P1.QueueCapRt
+import Fl4SpecA64
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -34,6 +35,11 @@ open fl4_core_a64
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
+
+/-- `wrapping_add` by value (gen 12: here, so that `CapRelA` can import this module; `FrameA.wa_valm` is this lemma). -/
+theorem wa_valP (x k : U64) : (wa x k).val = (x.val + k.val) % 2 ^ 64 := by
+  simp only [core.num.U64.wrapping_add_val_eq, UScalar.size_UScalarTyU64, U64.size_def, U64.numBits,
+    UScalarTy.U64_numBits_eq]
 
 /-- FL4's `PPTR_BASE` as a spec word. -/
 def fl4PptrBaseA : Fl4SpecA64.Word := 0xffff800000000000#64
@@ -59,6 +65,10 @@ def specPtr (p : U64) : Fl4SpecA64.Word := p.bv + pptrShiftA
 /-- **l4v's pointer as FL4's** (module docstring). -/
 def fl4Ptr (q : Fl4SpecA64.Word) : U64 := ⟨q - pptrShiftA⟩
 
+theorem specPtr_def (p : U64) : specPtr p = p.bv + pptrShiftA := rfl
+
+theorem fl4Ptr_def (q : Fl4SpecA64.Word) : fl4Ptr q = ⟨q - pptrShiftA⟩ := rfl
+
 theorem fl4Ptr_specPtr (p : U64) : fl4Ptr (specPtr p) = p := by
   apply UScalar.eq_of_val_eq
   show (p.bv + pptrShiftA - pptrShiftA).toNat = p.bv.toNat
@@ -78,10 +88,25 @@ theorem specPtr_toNat (p : U64) : (specPtr p).toNat = (p.val + 141287244169216) 
   rw [BitVec.toNat_add, pptrShiftA_toNat]
   rfl
 
+/-- (gen 12) The shift commutes with a spec-side offset of a raw word. -/
+theorem specPtr_mk_add (x k : BitVec 64) : specPtr ⟨x + k⟩ = specPtr ⟨x⟩ + k := by
+  show x + k + pptrShiftA = x + pptrShiftA + k
+  rw [BitVec.add_assoc, BitVec.add_comm k, ← BitVec.add_assoc]
+
+/-- (gen 12) **The FL4 pointer l4v's `idle_sc_ptr` names**: `0xffff_8000_0000_3000` (physical `0x3000`). -/
+theorem fl4Ptr_idleSc : (fl4Ptr Fl4SpecA64.idleScPtr).val = 18446603336221208576 := by decide
+
+theorem specPtr_eq_idleSc {p : U64} : specPtr p = Fl4SpecA64.idleScPtr ↔ p.val = 18446603336221208576 := by
+  constructor
+  · intro h; rw [← fl4Ptr_specPtr p, h]; exact fl4Ptr_idleSc
+  · intro h
+    rw [show p = fl4Ptr Fl4SpecA64.idleScPtr from UScalar.eq_of_val_eq (h.trans fl4Ptr_idleSc.symm),
+      specPtr_fl4Ptr]
+
 /-- **The shift commutes with offsets** (module docstring). -/
 theorem specPtr_wa (p k : U64) : specPtr (wa p k) = specPtr p + k.bv := by
   apply BitVec.eq_of_toNat_eq
-  rw [specPtr_toNat, BitVec.toNat_add, specPtr_toNat, wa_valm]
+  rw [specPtr_toNat, BitVec.toNat_add, specPtr_toNat, wa_valP]
   have : k.bv.toNat = k.val := rfl
   rw [this]
   omega
@@ -119,7 +144,7 @@ theorem ptrFromPAddr_wa (pa : U64) :
   rw [ptrFromPAddr_eq]
   apply congrArg specPtr
   apply UScalar.eq_of_val_eq
-  rw [wa_valm]
+  rw [wa_valP]
   show (pa.bv + fl4PptrBaseA).toNat = _
   rw [BitVec.toNat_add, ← pptrBase_fl4A]
   rfl
@@ -143,6 +168,11 @@ theorem specPtr_window_not :
       (⟨fl4PptrBaseA + 548682072064#64⟩ : U64).val < 18446742974197923840 := by
   rw [specPtr_toNat, pptrTop_toNatA]
   exact ⟨by decide, by decide⟩
+
+/-! (gen 12) `specPtr` / `fl4Ptr` are opaque to the unifier: a `kheap` lookup or a `Function.update` at a shifted
+pointer would otherwise evaluate `(p + shift) % 2^64` symbolically (maximum recursion); proofs use the lemmas above
+(`specPtr_def`, `fl4Ptr_def`). -/
+attribute [irreducible] specPtr fl4Ptr
 
 end
 

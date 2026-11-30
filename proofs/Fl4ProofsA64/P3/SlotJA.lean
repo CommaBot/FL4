@@ -154,6 +154,13 @@ theorem footN_offA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U A
   | sc2 c hc' =>
     obtain ⟨z, hz⟩ := sH c hc'
     exact sc_offA q hH E.ap.sca hz (by simp) (hal _ (.sc2 _ hc')) hw
+  | vs w hw' =>
+    obtain ⟨h1, h2⟩ := E.ap.vs _ hw'
+    rcases hw with hl | ⟨hi, -⟩
+    · obtain ⟨t, ht, K, hK, rfl⟩ := hl
+      have e := field_val (q.tcbs t ht) (K := K) (by omega)
+      rcases h2 t ht with h | h <;> omega
+    · exact h1 hi
 
 set_option maxHeartbeats 1000000 in
 /-- **`empty_slot`'s write set with a `Null` cleanup** (module docstring; A64 P1's `cdt.empty_slot.os`, the slot's

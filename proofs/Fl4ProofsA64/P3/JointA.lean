@@ -31,8 +31,8 @@ typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 0
   business"; ruling 08:46Z item 2 approves it). **Injectivity is explicit**: `SchedRelA.scOff` (SCs) and
   `JAtZA.scOffD` (`th`, `V`, `X`, `Y`) ask that nothing but the view's idle SC `m.idleScOf m.curCore` lie at
   `idle_sc_ptr` (`idle_sc_ptr ∉ dom \ {m.idleScOf m.curCore}`), so no two objects alias in `σ.kheap` (`scRenA_inj`).
-  It holds for FL4, whose kernel objects lie above `PPTR_BASE = 0xffff800000000000` (l4v's `pptr_base` is
-  `0x8000000000`).
+  (Gen 12: under `specPtr` naming, `idle_sc_ptr` names FL4's `0xffff_8000_0000_3000`, physical page 3, which no
+  object but the view's idle SC may occupy.)
 * **`MachPlatCA arI MR`** [P] (x86 `MachPlatC`, minimal): `now` is l4v's `getCurrentTime` (`gctValA`, `gctStateA`),
   and `MR` reads only the masks, the oracle positions and the last machine time. Only `now` and `frame`: the S3
   lemmas read nothing else; x86's `irqPending` / `mask1` come with the interrupt relation (S4).
@@ -62,6 +62,15 @@ typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 0
   The entries of the roots and windows (their PTE relation) are S4.
 * `JAtZAX := JAtZA ∧ VcpuCoreA ∧ Stage2CoreA ∧ HighVSpaceCoreA` (x86 `VmEptState`'s shape, flat).
 
+**Gen 12 (ruling 15:01Z items 2–3, 15:08Z).** Every object is named in the spec by **`specPtr p`** (`P3/PtrA`;
+was `p.bv`): `optRefA`, `scRenA`, `actOfA`, the scheduler relation's thread / SC / affinity names, the queues
+(`map specPtr`), the IRQ node, `scOffD`, and the extension records. `idle_sc_ptr` is then the name of the FL4
+pointer `0xffff_8000_0000_3000` (`specPtr_eq_idleSc`), which `scOff` / `scOffD` keep free. `XSetsA` gains the VSpace
+ghosts `Pp` (pools), `S1` (Stage-1 tables, VS gen 2 Q2's subset of A64 P1's `Tb`) and `Lv`, and **`JAtZA.vs :
+VsRelA`** (`P3/VsRelA`) is a field (x86: `VsRel` / `PtRel` inside `JAtZ`), so `JAtZAX` carries the VSpace relation
+and every leaf keeps it through `FootNA.vs` / `SpecGlobA.asid` (`P3/FrameA`). `HwTieA` stays a flat predicate
+beside `JAtZA` (`P3/VsTieA`, `s2` a parameter).
+
 FL4-only invariants (A64 P1's `BXI`, `EntryInvA`, `SysL`) are not repeated here (ruling item 5): they stay beside
 `JAtZA` and are combined at entry level as `SysInvA ∧ JAtZAX` (`P3/EntryA`).
 
@@ -69,6 +78,7 @@ Named premises: `MachPlatCA` [P] (a structure, not taken by any theorem here). N
 changed.
 -/
 import Fl4ProofsA64.P3.StateRelA
+import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P1.QueueSchedStep
 import Fl4ProofsA64.P1.QueueSchedInv
 import Fl4ProofsA64.P1.QueueCancel
@@ -110,6 +120,13 @@ structure XSetsA where
   Q : U64 → U64 → List U64
   /-- (gen 3) The release queue of each core (A64 P1's `SchedQueuesInv` `R`). -/
   R : U64 → List U64
+  /-- (gen 12) The ASID pools `VsRelA` relates (A64 P1's `VsTy` `Pp`). -/
+  Pp : Set U64
+  /-- (gen 12) The Stage-1 page tables `VsRelA` relates (VS gen 2 Q2: a subset of A64 P1's `VsTy` `Tb`, which also
+  holds the high windows' level-0 tables and kernel tables). -/
+  S1 : Set U64
+  /-- (gen 12) Their depths (0 = a root, 3 = the last level; A64 P1's `Lv`). -/
+  Lv : U64 → Nat
 
 /-! ## The scheduler relation -/
 
@@ -127,26 +144,26 @@ def tsCodeA : Fl4SpecA64.ThreadState → Nat
   | .ext .runningVM => 8
 
 /-- An FL4 pointer word as an optional spec reference (`0` is `none`; x86 `Notif.optRef`). -/
-def optRefA (w : U64) : Option Fl4SpecA64.ObjRef := if w = 0#u64 then none else some w.bv
+def optRefA (w : U64) : Option Fl4SpecA64.ObjRef := if w = 0#u64 then none else some (specPtr w)
 
 /-- **The spec name of an FL4 SC in the view of core `m.curCore`** (module docstring): that core's idle SC is l4v's
 `idle_sc_ptr`, every other SC its address. -/
 def scRenA (m : Fl4SpecA64.McState) (p : U64) : Fl4SpecA64.ObjRef :=
-  if p.bv = m.idleScOf m.curCore then Fl4SpecA64.idleScPtr else p.bv
+  if specPtr p = m.idleScOf m.curCore then Fl4SpecA64.idleScPtr else specPtr p
 
 /-- **The renaming is injective** off `idle_sc_ptr` (ruling 08:46Z item 2): two FL4 pointers, each the view's idle SC
 or off `idle_sc_ptr`, with the same spec name are equal. -/
 theorem scRenA_inj (m : Fl4SpecA64.McState) {p q : U64}
-    (hp : p.bv ≠ m.idleScOf m.curCore → p.bv ≠ Fl4SpecA64.idleScPtr)
-    (hq : q.bv ≠ m.idleScOf m.curCore → q.bv ≠ Fl4SpecA64.idleScPtr) (h : scRenA m p = scRenA m q) : p = q := by
+    (hp : specPtr p ≠ m.idleScOf m.curCore → specPtr p ≠ Fl4SpecA64.idleScPtr)
+    (hq : specPtr q ≠ m.idleScOf m.curCore → specPtr q ≠ Fl4SpecA64.idleScPtr) (h : scRenA m p = scRenA m q) : p = q := by
   unfold scRenA at h
-  by_cases ep : p.bv = m.idleScOf m.curCore
-  · by_cases eq : q.bv = m.idleScOf m.curCore
-    · exact UScalar.eq_of_val_eq (congrArg BitVec.toNat (ep.trans eq.symm))
+  by_cases ep : specPtr p = m.idleScOf m.curCore
+  · by_cases eq : specPtr q = m.idleScOf m.curCore
+    · exact specPtr_inj (ep.trans eq.symm)
     · rw [if_pos ep, if_neg eq] at h; exact absurd h.symm (hq eq)
-  · by_cases eq : q.bv = m.idleScOf m.curCore
+  · by_cases eq : specPtr q = m.idleScOf m.curCore
     · rw [if_neg ep, if_pos eq] at h; exact absurd h (hp ep)
-    · rw [if_neg ep, if_neg eq] at h; exact UScalar.eq_of_val_eq (congrArg BitVec.toNat h)
+    · rw [if_neg ep, if_neg eq] at h; exact specPtr_inj h
 
 /-- An FL4 SC word as an optional spec SC reference, renamed. -/
 def optScA (m : Fl4SpecA64.McState) (w : U64) : Option Fl4SpecA64.ObjRef :=
@@ -155,7 +172,7 @@ def optScA (m : Fl4SpecA64.McState) (w : U64) : Option Fl4SpecA64.ObjRef :=
 /-- FL4's `SCHED_ACTION` word (`ACTION_RESUME_CURRENT = 0`, `ACTION_CHOOSE_NEW = 1`, else the thread to switch to)
 as the spec's `scheduler_action`. -/
 def actOfA (w : U64) : Fl4SpecA64.SchedulerAction :=
-  if w = 0#u64 then .resumeCurThread else if w = 1#u64 then .chooseNewThread else .switchThread w.bv
+  if w = 0#u64 then .resumeCurThread else if w = 1#u64 then .chooseNewThread else .switchThread (specPtr w)
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -167,34 +184,34 @@ structure SchedRelA (T C Cs : Set U64) (curOf curScOf : Fl4SpecA64.CoreId → Fl
   core : m.curCore = (L.cpu s).val
   cpuCs : L.cpu s ∈ Cs
   /-- Every core's current thread is its node's `CUR_THREAD` (ruling 08:46Z item 1). -/
-  curOfW : ∀ c ∈ Cs, curOf c.val = (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)).bv
+  curOfW : ∀ c ∈ Cs, curOf c.val = specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD))
   /-- Every core's current SC is its node's `CUR_SC`, renamed. -/
   curScOfW : ∀ c ∈ Cs, curScOf c.val = scRenA m (L.mem s (L.nodeAt s c layout.node.CUR_SC))
   /-- The view's current thread and SC are its core's. -/
   cur : curOf m.curCore = σ.curThread
   csc : curScOf m.curCore = σ.curSc
-  idle : σ.idleThread = (L.idleW s).bv
+  idle : σ.idleThread = specPtr (L.idleW s)
   /-- Every core's idle thread is `m`'s (FL4 node `IDLE_THREAD`). -/
-  idleOf : ∀ c ∈ Cs, m.idleThreadOf c.val = (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD)).bv
+  idleOf : ∀ c ∈ Cs, m.idleThreadOf c.val = specPtr (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD))
   /-- Every core's idle SC is `m`'s (FL4 node `IDLE_SC`). -/
-  idleScOf : ∀ c ∈ Cs, m.idleScOf c.val = (L.mem s (L.nodeAt s c layout.node.IDLE_SC)).bv
+  idleScOf : ∀ c ∈ Cs, m.idleScOf c.val = specPtr (L.mem s (L.nodeAt s c layout.node.IDLE_SC))
   act : σ.schedulerAction = actOfA (L.actionW s)
   time : σ.curTime = (L.curTime s).bv
   /-- Every TCB's affinity is its `AFFINITY` word, and only TCBs have one. -/
-  aff : ∀ t ∈ T, m.tcbAffinity t.bv = some (L.mem s (affA t)).val
-  affT : ∀ p c, m.tcbAffinity p = some c → ∃ t ∈ T, t.bv = p
+  aff : ∀ t ∈ T, m.tcbAffinity (specPtr t) = some (L.mem s (affA t)).val
+  affT : ∀ p c, m.tcbAffinity p = some c → ∃ t ∈ T, specPtr t = p
   /-- Every TCB of `T` is a spec TCB with FL4's state code and SC (renamed). -/
-  tcb : ∀ t ∈ T, ∃ x, σ.kheap t.bv = some (.tcb x) ∧ (L.mem s (stA t)).val = tsCodeA x.tcbState ∧
+  tcb : ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ (L.mem s (stA t)).val = tsCodeA x.tcbState ∧
     x.tcbSchedContext = optScA m (L.mem s (scA t))
   /-- Every SC of `C` is a spec SC (renamed) whose `scTcb` is FL4's `TCB` word. -/
   sc : ∀ c ∈ C, ∃ y n, σ.kheap (scRenA m c) = some (.schedContext y n) ∧ y.scTcb = optRefA (L.mem s (wa c 24#u64))
   /-- No SC but the view's idle SC is at `idle_sc_ptr` (the renaming is injective on `C`; ruling 08:46Z item 2). -/
-  scOff : ∀ c ∈ C, c.bv ≠ m.idleScOf m.curCore → c.bv ≠ Fl4SpecA64.idleScPtr
+  scOff : ∀ c ∈ C, specPtr c ≠ m.idleScOf m.curCore → specPtr c ≠ Fl4SpecA64.idleScPtr
 
 /-- The view's current thread is the current core's `CUR_THREAD` (x86 `SchedRel.cur`). -/
 theorem SchedRelA.curThread {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef} {s : S}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (h : SchedRelA (L := L) T C Cs curOf curScOf s σ m) :
-    σ.curThread = (L.curW s).bv := by
+    σ.curThread = specPtr (L.curW s) := by
   rw [← h.cur, h.core]; exact h.curOfW _ h.cpuCs
 
 /-- The view's current SC is the current core's `CUR_SC`, renamed. -/
@@ -214,14 +231,14 @@ priority FL4's `PRIO` word; a TCB's nonzero SC word names an SC of `C`; each SC'
 `REFILL_MAX` word (+72). The ghost lists are tied to FL4's queue words by A64 P1's `SchedQueuesInv` at entry level
 (`JEntA.sq`). -/
 structure SchedRestA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
-  rq : ∀ p : U64, p.val < 256 → σ.readyQueues 0 (BitVec.ofNat 8 p.val) = (Z.Q (L.cpu s) p).map UScalar.bv
+  rq : ∀ p : U64, p.val < 256 → σ.readyQueues 0 (BitVec.ofNat 8 p.val) = (Z.Q (L.cpu s) p).map specPtr
   rqDom : ∀ d p, d ≠ 0 → σ.readyQueues d p = []
-  rel : σ.releaseQueue = (Z.R (L.cpu s)).map UScalar.bv
+  rel : σ.releaseQueue = (Z.R (L.cpu s)).map specPtr
   consumed : σ.consumedTime = (L.mem s (L.nodeAt s (L.cpu s) layout.node.CONSUMED)).bv
   repr : σ.reprogramTimer = decide (L.mem s (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ≠ 0#u64)
   curDom : σ.curDomain = 0 ∧ L.mem s (wa (L.ksb s) 8#u64) = 0#u64
   domTime : σ.domainTime = (L.mem s (wa (L.ksb s) 16#u64)).bv
-  prio : ∀ t ∈ Z.T, ∃ x, σ.kheap t.bv = some (.tcb x) ∧ x.tcbDomain = 0 ∧ L.mem s (domA t) = 0#u64 ∧
+  prio : ∀ t ∈ Z.T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ x.tcbDomain = 0 ∧ L.mem s (domA t) = 0#u64 ∧
     (L.mem s (prioA t)).val = x.tcbPriority.toNat
   scMem : ∀ t ∈ Z.T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Z.C
   refillMax : ∀ c ∈ Z.C, ∃ y n, σ.kheap (scRenA m c) = some (.schedContext y n) ∧
@@ -277,7 +294,7 @@ is the 13-bit `irq` of `i`. -/
 structure IrqRelA (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit) : Prop where
   st : ∀ i : U64, i.val < 5376 → σ.interruptStates (BitVec.ofNat 13 i.val) = irqStOfA (mem (irqWordA ksb i))
   node : ∀ i : U64, i.val < 5376 →
-    σ.interruptIrqNode (BitVec.ofNat 13 i.val) = (Fl4ProofsA64.P1.irqSlotA ksb i).bv
+    σ.interruptIrqNode (BitVec.ofNat 13 i.val) = specPtr (Fl4ProofsA64.P1.irqSlotA ksb i)
 
 theorem irqStOfA_inactive (w : U64) : irqStOfA w = .irqInactive ↔ w = 0#u64 := by
   unfold irqStOfA; split_ifs <;> simp_all
@@ -328,32 +345,36 @@ structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   ksFit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64
   /-- No object of `th`, `V`, `X` or `Y` but the view's idle SC is at `idle_sc_ptr` (ruling 08:46Z item 2: with
   `SchedRelA.scOff`, `idle_sc_ptr ∉ dom \ {m.idleScOf m.curCore}`, so no two objects alias in `σ.kheap`). -/
-  scOffD : ∀ p, InDomA Z p → p.bv ≠ m.idleScOf m.curCore → p.bv ≠ Fl4SpecA64.idleScPtr
+  scOffD : ∀ p, InDomA Z p → specPtr p ≠ m.idleScOf m.curCore → specPtr p ≠ Fl4SpecA64.idleScPtr
   /-- (gen 9) **Every slot's CNode / thread cap names a CNode / TCB of `th`** (`CapValidA`; x86 `SlotsValid`): what
   the CSpace walk (`P3/LookupA`) needs to read the CNodes it reaches through the CSpace relation. -/
   cv : ∀ y, IsSlotA Z.th y → CapValidA Z.th (capAtA (L.mem s) y)
+  /-- (gen 12, ruling 15:01Z item 3 / 15:08Z) **The VSpace relation** (`P3/VsRelA`, VS gens 1–4; x86 `VsRel` +
+  `PtRel` inside x86's `JAtZ`): FL4's ASID table, pools `Z.Pp`, Stage-1 tables `Z.S1` (depths `Z.Lv`) and the high
+  windows `Z.Y` against the spec's ASID table, `ASIDPool` / `PageTable` objects and `ext (highVSpace _)` windows. -/
+  vs : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s) (L.ksb s) σ
 
 /-! ## The extension records -/
 
 /-- **The VCPU record** (module docstring; x86 `VcpuCore`'s core). -/
 structure VcpuCoreA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
-  obj : ∀ v ∈ Z.V, ∃ x, σ.kheap v.bv = some (.archObj (.vcpu x)) ∧ x.vcpuTcb = optRefA (L.mem s v) ∧
+  obj : ∀ v ∈ Z.V, ∃ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) ∧ x.vcpuTcb = optRefA (L.mem s v) ∧
     x.vcpuExt.runCaller = optRefA (L.mem s (wa v 24#u64))
-  back : ∀ p x, σ.kheap p = some (.archObj (.vcpu x)) → ∃ v ∈ Z.V, v.bv = p
-  tcb : ∀ t ∈ Z.T, ∃ x, σ.kheap t.bv = some (.tcb x) ∧ x.tcbArch.tcbVcpu = optRefA (L.mem s (wa t 3664#u64)) ∧
+  back : ∀ p x, σ.kheap p = some (.archObj (.vcpu x)) → ∃ v ∈ Z.V, specPtr v = p
+  tcb : ∀ t ∈ Z.T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ x.tcbArch.tcbVcpu = optRefA (L.mem s (wa t 3664#u64)) ∧
     x.tcbExt.tcbRunVcpu = optRefA (L.mem s (runVcpuA t))
   cap : ∀ y, IsSlotA Z.th y → ∀ p, capAtA (L.mem s) y = .Vcpu p → p ∈ Z.V
 
 /-- **The Stage-2 record** (module docstring; x86 `EptCore`'s object part). -/
 structure Stage2CoreA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
-  obj : ∀ r ∈ Z.X, ∃ es, σ.kheap r.bv = some (.archObj (.ext (.stage2Root es)))
-  back : ∀ p es, σ.kheap p = some (.archObj (.ext (.stage2Root es))) → ∃ r ∈ Z.X, r.bv = p
+  obj : ∀ r ∈ Z.X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es)))
+  back : ∀ p es, σ.kheap p = some (.archObj (.ext (.stage2Root es))) → ∃ r ∈ Z.X, specPtr r = p
   cap : ∀ y, IsSlotA Z.th y → ∀ p l mp asid va, capAtA (L.mem s) y = .Ept p l mp asid va → p ∈ Z.X
 
 /-- **The `ArmHighVSpace` record** (module docstring; no x86 counterpart). -/
 structure HighVSpaceCoreA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
-  obj : ∀ r ∈ Z.Y, ∃ l1, σ.kheap r.bv = some (.archObj (.ext (.highVSpace l1)))
-  back : ∀ p l1, σ.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, r.bv = p
+  obj : ∀ r ∈ Z.Y, ∃ l1, σ.kheap (specPtr r) = some (.archObj (.ext (.highVSpace l1)))
+  back : ∀ p l1, σ.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, specPtr r = p
   cap : ∀ y, IsSlotA Z.th y → ∀ p mp asid, capAtA (L.mem s) y = .HighVSpace p mp asid → p ∈ Z.Y
 
 /-- **`JAtZA` with the three extension records** (module docstring; x86 `VmEptState`'s shape). -/

@@ -5,7 +5,8 @@ A64-Boot's `w0` (`P1/BootWit`, merged from `par/a64-boot` `951b366d8`) is the ke
 that build the idle threads: the store `bst` / `bL` and the state `bootS kb ib nc r now mt` (memory `bootM`, core 0),
 under the layout `BootLay kb ib nc`. This module proves
 
-* **`bootLayA_of`**: `BootLay kb ib nc` and the idle area's distance from l4v's `idle_sc_ptr` (`hsc`) give
+* **`bootLayA_of`**: `BootLay kb ib nc` and the idle area's distance from the FL4 pointer of l4v's `idle_sc_ptr` (`hsc`; gen 12:
+  `fl4Ptr idle_sc_ptr = 0xffff_8000_0000_3000`, was `idle_sc_ptr` itself) give
   `BootLayA ib nc` (`BootLay` has no `scOff`: it is about FL4's own constants, `hsc` about l4v's);
 * **`bootWordsA_w0`**: `BootWordsA bst (bootS kb ib nc r now mt) ib now nc`, every field read from `bootM` (the
   node words `nodeW`, the idle TCB words `tcbW`, the idle SC words `scW`: `nodeM`, `tcbM`, `tcbV`, `scM`);
@@ -41,7 +42,7 @@ section
 variable {kb ib r now mt : U64} {nc : Nat}
 
 /-- **`BootLay` gives `BootLayA`** (module docstring), with the idle area off l4v's `idle_sc_ptr`. -/
-theorem bootLayA_of (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176) :
+theorem bootLayA_of (P : BootLay kb ib nc) (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576) :
     BootLayA ib nc :=
   ⟨P.ib4k, P.ib0, P.nc0, P.nc128, P.ibw, hsc⟩
 
@@ -65,7 +66,8 @@ theorem idleSA_val' (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
 
 /-- A slot address by value. -/
 theorem slotAddrA_val {p : U64} {i : Nat} (h : p.val + i * 32 < 2 ^ 64) :
-    (slotAddrA p.bv (BitVec.ofNat 64 i)).val = p.val + i * 32 := by
+    (slotAddrA (specPtr p) (BitVec.ofNat 64 i)).val = p.val + i * 32 := by
+  rw [slotAddrA_sp]
   show (p.bv + BitVec.ofNat 64 i * 32#64).toNat = _
   have e : p.bv.toNat = p.val := rfl
   simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat, e]
@@ -90,13 +92,22 @@ theorem ksW_zero {o : Nat} (h1 : o < 223488) (h2 : 224 ≤ o) : ksW ib nc r now 
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 /-- (gen 3) **The block's layout at `w0`**, with its distance from l4v's `idle_sc_ptr` (`hsk`). -/
-theorem bootKsA_of (P : BootLay kb ib nc) (hsk : 549755826176 < kb.val ∨ kb.val + 788736 ≤ 549755826176) :
+theorem bootKsA_of (P : BootLay kb ib nc) (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576) :
     BootKsA kb ib nc :=
   ⟨P.kbw, P.apart, by have := P.kb64; omega, hsk⟩
 
+/-- **The ASID table at `w0` is zero** (VS gen 1, `P3/VsBootA`; gen 12: here, for `BootWordsA.asid`). -/
+theorem boot_asidW (P : BootLay kb ib nc) {hi : U64} (hh : hi.val < 128) :
+    bootM kb ib nc r now mt (atAF kb hi) = 0#u64 := by
+  have hv := atAF_valA (kb := kb) P.kbw hh
+  have h128 := P.nc128
+  rw [bootM_ks P.kbw (o := 772352 + 8 * hi.val) (by omega) (by omega)]
+  unfold ksW
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
 /-- **The boot words at `w0`** (module docstring). -/
-theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176)
-    (hsk : 549755826176 < kb.val ∨ kb.val + 788736 ≤ 549755826176) :
+theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576)
+    (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576) :
     BootWordsA bst (bootS kb ib nc r now mt) kb ib now nc := by
   have hL := bootLayA_of P hsc
   have hw := P.ibw
@@ -142,11 +153,11 @@ theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib
         unfold tcbSlotsA at hi
         have ht := idleTA_val' hL hc
         have hv := slotAddrA_val (p := idleTA ib c) (i := i) (by omega)
-        have e : bootM kb ib nc r now mt (wa (slotAddrA (idleTA ib c).bv (BitVec.ofNat 64 i)) 24#u64) = 0#u64 := by
+        have e : bootM kb ib nc r now mt (wa (slotAddrA (specPtr (idleTA ib c)) (BitVec.ofNat 64 i)) 24#u64) = 0#u64 := by
           rw [tcbV (r := r) (now := now) (mt := mt) P hc (o := i * 32 + 24) (by omega)
             (by rw [wa_lit (show (24#u64 : U64).val = 24 from rfl) (by omega), hv, ht]; omega)]
           exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
-        show ((bootM kb ib nc r now mt (wa (slotAddrA (idleTA ib c).bv (BitVec.ofNat 64 i)) 24#u64) &&&
+        show ((bootM kb ib nc r now mt (wa (slotAddrA (specPtr (idleTA ib c)) (BitVec.ofNat 64 i)) 24#u64) &&&
           281474976710656#u64) != 0#u64) = false
         rw [e]; first | decide | rfl | simp
       scTcb := fun c hc => by
@@ -198,13 +209,14 @@ theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib
           (tcbW_zero (by simp [TZ]))
       rmax := fun c hc =>
         (scM (r := r) (now := now) (mt := mt) P hc (idleSA_val' hL hc) (K := 72#u64) (by simp)).trans
-          (by simp [scW]) }
+          (by simp [scW])
+      asid := fun hi hh => boot_asidW P hh }
 
 /-- **`jbootA` at `w0`** (module docstring): `JAtZAX ∧ SInvXA` at A64-Boot's boot state, with the arch relation at
 boot `hAR` [P]. -/
 theorem jbootA_w0 {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay kb ib nc)
-    (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176)
-    (hsk : 549755826176 < kb.val ∨ kb.val + 788736 ≤ 549755826176) (hAR : AR a bootHwA) :
+    (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576)
+    (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576) (hAR : AR a bootHwA) :
     JAtZAX (L := bL) AR (bootZA kb ib nc) (bootS kb ib nc r now mt) a (bootSA kb ib nc now) (bootMA ib nc) ∧
       SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc :=
   jbootA AR (bootLayA_of P hsc) (bootWordsA_w0 P hsc hsk) hAR

@@ -21,7 +21,8 @@ P3 (aarch64, A64-P3 S3 gens 1–2): **the CSpace and CDT parts of the A64 state 
   IRQ-node slots** (`IrqNodeA`), and FL4's 5376 IRQ-node slots `ksb + 43232 + 32 i` are one-slot CNodes of `th`
   (`irq`), so they join `th` and the CSpace / CDT relations cover them.
 
-Pointers are the identity (`U64.bv`), as on x86. No named premise; new definitions, `capAtA_eq` and the boot-form
+Pointers are named by `specPtr` (gen 12, ruling 15:01Z item 2: every object kind shares the shift of `P3/PtrA`;
+x86 names them by the identity). No named premise; new definitions, `capAtA_eq` and the boot-form
 lemma `CdtRelA.empty` only.
 -/
 import Fl4ProofsA64.P3.CapRelA
@@ -54,8 +55,13 @@ def ObjKindA.size : ObjKindA → Nat
   | .tcb => 4096
   | .other z => z
 
-/-- Address of slot `i` of the object at `p` (`Slot::index`, `Tcb::slot`: `p + 32 i`, wrapping). -/
-def slotAddrA (p i : BitVec 64) : U64 := ⟨p + i * 32#64⟩
+/-- Address of slot `i` of the object the spec names `p` (`Slot::index`, `Tcb::slot`: `p + 32 i`, wrapping; gen 12:
+`p` is the spec name `specPtr q` of the FL4 object `q`, so the slot is `q + 32 i`, `slotAddrA_sp`). -/
+def slotAddrA (p i : BitVec 64) : U64 := ⟨p - pptrShiftA + i * 32#64⟩
+
+/-- (gen 12) The slot address of a spec-named FL4 object (`specPtr`) is FL4's `q + 32 i`. -/
+theorem slotAddrA_sp (q : U64) (i : BitVec 64) : slotAddrA (specPtr q) i = ⟨q.bv + i * 32#64⟩ := by
+  unfold slotAddrA; rw [specPtr_def, BitVec.add_sub_cancel]
 
 /-- The address of an abstract slot (x86 `cslotAddr`). -/
 def cslotAddrA (sl : Fl4SpecA64.CslotPtr) : U64 := slotAddrA sl.1 (Fl4SpecA64.ofBl sl.2)
@@ -76,12 +82,12 @@ def SlotRelA (mem : U64 → U64) (a : U64) (oc : Option Fl4SpecA64.Cap) : Prop :
 
 /-- A slot address of an object of `th` (x86 `IsSlot`). -/
 def IsSlotA (th : TypedHeapA) (a : U64) : Prop :=
-  ∃ p, (∃ r, th p = some (.cnode r) ∧ ∃ i < 2 ^ r, a = slotAddrA p.bv (BitVec.ofNat 64 i)) ∨
-    (th p = some .tcb ∧ ∃ i < tcbSlotsA, a = slotAddrA p.bv (BitVec.ofNat 64 i))
+  ∃ p, (∃ r, th p = some (.cnode r) ∧ ∃ i < 2 ^ r, a = slotAddrA (specPtr p) (BitVec.ofNat 64 i)) ∨
+    (th p = some .tcb ∧ ∃ i < tcbSlotsA, a = slotAddrA (specPtr p) (BitVec.ofNat 64 i))
 
 /-- A slot of the typed heap, as the spec names it (x86 `AbsSlot`). -/
 def AbsSlotA (th : TypedHeapA) (sl : Fl4SpecA64.CslotPtr) : Prop :=
-  ∃ p, sl.1 = p.bv ∧ (th p = some (.cnode sl.2.length) ∨
+  ∃ p, sl.1 = specPtr p ∧ (th p = some (.cnode sl.2.length) ∨
     (th p = some .tcb ∧ ∃ i, i < tcbSlotsA ∧ sl.2 = Fl4SpecA64.tcbCnodeIndex i))
 
 /-- The TCB slot indices are distinct (seven of FL4's, in a 3-bit index). -/
@@ -109,12 +115,12 @@ def CapValidA (th : TypedHeapA) : capability.Cap → Prop
 
 /-- **The CSpace part of the state relation** (module docstring; x86 `StateRel`). -/
 structure StateRelA (th : TypedHeapA) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) : Prop where
-  cnode : ∀ p r, th p = some (.cnode r) → ∃ cs, σ.kheap p.bv = some (.cnode r cs) ∧
+  cnode : ∀ p r, th p = some (.cnode r) → ∃ cs, σ.kheap (specPtr p) = some (.cnode r cs) ∧
     Fl4SpecA64.wellFormedCnodeN r cs ∧
-    ∀ idx : List Bool, idx.length = r → SlotRelA mem (slotAddrA p.bv (Fl4SpecA64.ofBl idx)) (cs idx)
-  tcb : ∀ t, th t = some .tcb → ∃ x, σ.kheap t.bv = some (.tcb x) ∧
+    ∀ idx : List Bool, idx.length = r → SlotRelA mem (slotAddrA (specPtr p) (Fl4SpecA64.ofBl idx)) (cs idx)
+  tcb : ∀ t, th t = some .tcb → ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧
     ∀ i : Nat, i < tcbSlotsA →
-      SlotRelA mem (slotAddrA t.bv (BitVec.ofNat 64 i)) (Fl4SpecA64.tcbCnodeMap x (Fl4SpecA64.tcbCnodeIndex i))
+      SlotRelA mem (slotAddrA (specPtr t) (BitVec.ofNat 64 i)) (Fl4SpecA64.tcbCnodeMap x (Fl4SpecA64.tcbCnodeIndex i))
 
 /-! ## The CDT relation -/
 

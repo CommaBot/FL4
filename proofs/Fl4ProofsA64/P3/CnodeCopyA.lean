@@ -163,7 +163,7 @@ theorem ut_of_absA {d c : capability.Cap} (hsh : shapeA d = shapeA c) (hc : isUt
   obtain ⟨p', b', i', e', rfl⟩ := isUtA_ut hd
   simp only [absCapA, Fl4SpecA64.Cap.untypedCap.injEq] at ha
   obtain ⟨h1, h2, h3, h4⟩ := ha
-  rw [UScalar.eq_of_val_eq (congrArg BitVec.toNat h2), UScalar.eq_of_val_eq h3, UScalar.eq_of_val_eq h4, h1]
+  rw [specPtr_inj h2, UScalar.eq_of_val_eq h3, UScalar.eq_of_val_eq h4, h1]
 
 /-! ## `copied_cap` -/
 
@@ -228,7 +228,7 @@ theorem copied_relA (s : S) (σ : Fl4SpecA64.State Unit) (lbl : U64) (slbl : Fl4
         · have hc := hok a' rfl (by rw [← ha']; exact fun e => hn' ((absA_null_iff hw').1 e))
           obtain ⟨p, b, i, e, hsr⟩ := isUtA_ut hu
           rw [ha']
-          exact (hc.2.2 e p.bv b.val i.val (by rw [hsr]; rfl)).1
+          exact (hc.2.2 e (specPtr p) b.val i.val (by rw [hsr]; rfl)).1
         · rw [ha']; exact hok a' rfl (by rw [← ha']; exact fun e => hn' ((absA_null_iff hw').1 e))
     | Err e =>
       cases r' with
@@ -365,7 +365,7 @@ theorem liftE_memA {α : Type} {m : Fl4Spec.NonDet (Fl4SpecA64.State Unit) α} {
 
 /-- A CNode slot's cap and its single `get_cap` outcome (x86 `StateRel.slot_cap`). -/
 theorem StateRelA.slot_capA {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit}
-    (hR : StateRelA th mem σ) {sl : Fl4SpecA64.CslotPtr} {p : U64} (h1 : sl.1 = p.bv)
+    (hR : StateRelA th mem σ) {sl : Fl4SpecA64.CslotPtr} {p : U64} (h1 : sl.1 = (specPtr p))
     (hp : th p = some (.cnode sl.2.length)) :
     ∃ a, CapRelA (capAtA mem (cslotAddrA sl)) a ∧ Fl4SpecA64.getCap (Z := Unit) sl σ = ({(a, σ)}, False) := by
   obtain ⟨cs, hk, hwf, hs⟩ := hR.cnode p _ hp
@@ -429,7 +429,7 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
     (excaps : List Fl4SpecA64.Cap) (hex : ExtraRelA Z.th (L.mem s) x0 excaps)
-    (dsl : Fl4SpecA64.CslotPtr) (pd : U64) (hpd1 : dsl.1 = pd.bv) (hpd : Z.th pd = some (.cnode dsl.2.length))
+    (dsl : Fl4SpecA64.CslotPtr) (pd : U64) (hpd1 : dsl.1 = (specPtr pd)) (hpd : Z.th pd = some (.cnode dsl.2.length))
     (hpdn : ¬ IrqNodeA (L.ksb s) pd) :
     cnode.decode_copy st s lbl length buf extra (cslotAddrA dsl) ⦃ res =>
       InvPostA (L := L) AR Z OS σ m (copyTailA slbl ((args.map UScalar.bv).drop 2) excaps dsl) s a res ⦄ := by
@@ -588,9 +588,9 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
           rw [hsc2]; exact hsh' hnn
         have hal : UA nc (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA sl)) := by
           rw [hsc2]; exact UA.of_shapeA (hsh' hnn) (fun hu => ut_of_absA (hsh' hnn) hu (hut' hu hnn))
-        have hdo : ¬ IrqNodeA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) ⟨dsl.1⟩ ∨
+        have hdo : ¬ IrqNodeA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (fl4Ptr dsl.1) ∨
             IrqCapA (absCapA nc) := by
-          left; rw [L.ksb_wr, hpd1]; exact hpdn
+          left; rw [L.ksb_wr, hpd1, fl4Ptr_specPtr]; exact hpdn
         cases mv
         · -- insert
           have hok := hok' rfl hnn
@@ -605,9 +605,9 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
             (fun hu y hy => by
               rw [hsc2] at hu
               obtain ⟨p, b, i, e, hcu⟩ := isUtA_ut hu
-              exact (hok.2.2 e p.bv b.val i.val (by rw [hcu]; rfl)).2
+              exact (hok.2.2 e (specPtr p) b.val i.val (by rw [hcu]; rfl)).2
                 ((E.j.1.cdt.hasChildA hP hAs).2 (has_child_desc.2 ⟨y, hy⟩)))
-            hsh2 (by rw [hsc2]; intro p t n e; exact hok.1 p.bv (zombieBitsA t) n.val (by rw [e]; rfl))
+            hsh2 (by rw [hsc2]; intro p t n e; exact hok.1 (specPtr p) (zombieBitsA t) n.val (by rw [e]; rfl))
             (by rw [hsc2]; exact hok.2.1) hdo)
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
@@ -626,6 +626,22 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
             fun n h => (hSI n h).capMove (capOk_insA E2.j.1.irq hdo hoff) hm⟩
           rw [run_ofExceptA]; simp [finishResA, hann]
 
+
+/-- **A CNode reached from a valid root is off FL4's IRQ-node slots** (gen 11, `CnodeRotA`; gen 12: here, also for `cnode_copy_refinesA`'s destination). -/
+theorem noIrq_of_cnRefA {th : TypedHeapA} {kb : U64} {mem : U64 → U64} (hP : PlaceA th kb)
+    (hV : SlotsValidA th mem) {c0 : capability.Cap} (hcv : CapValidA th c0) {p : U64} (h : CnRefA th mem c0 p) :
+    ¬ IrqNodeA kb p := by
+  intro hn
+  obtain ⟨r, gs, g, hrc⟩ := h
+  have hv : CapValidA th (.CNode p r gs g) := by
+    rcases hrc with ⟨q, r', idx, hq, hl', he⟩ | he
+    · rw [← he]
+      exact hV _ (AbsSlotA.isSlot hP ⟨q, rfl, Or.inl (by rw [hl']; exact hq)⟩)
+    · rw [he]; exact hcv
+  obtain ⟨h1, h2⟩ := hv
+  have := hP.irqK h1 hn
+  injection this with e
+  exact h2 e
 
 /-- **FL4's CNode Copy, Mint, Move and Mutate refine l4v's** (x86 `cnode_copy_refines`): for labels 24..27,
 `cnode::decode` ends with the error `decode_cnode_invocation` throws (state unchanged), or, when the spec decodes an
@@ -695,18 +711,7 @@ theorem cnode_copy_refinesA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS
       have g1 : lbl ≥ fl4_abi.label.CNodeCopy := by have := lblA_copy; scalar_tac
       have g2 : lbl ≤ fl4_abi.label.CNodeMutate := by have := lblA_mutate; scalar_tac
       simp only [g1, g2, ↓reduceIte, bind_ok]
-      have hpdn : ¬ IrqNodeA (L.ksb s) pd := by
-        intro hn
-        obtain ⟨r, gs, g, hrc⟩ := hcrd
-        have hv : CapValidA Z.th (.CNode pd r gs g) := by
-          rcases hrc with ⟨p, r', idx, hp, hl', he⟩ | he
-          · rw [← he]
-            exact E.j.1.cv _ (AbsSlotA.isSlot E.j.1.place ⟨p, rfl, Or.inl (by rw [hl']; exact hp)⟩)
-          · rw [he]; exact hcv
-        obtain ⟨h1, h2⟩ := hv
-        have := E.j.1.place.irqK h1 hn
-        injection this with e
-        exact h2 e
+      have hpdn : ¬ IrqNodeA (L.ksb s) pd := noIrq_of_cnRefA E.j.1.place E.j.1.cv hcv hcrd
       obtain ⟨⟨r2, s2⟩, hdc, hpost⟩ := spec_existsA
         (decode_copy_relA E P Y hrun hcur hvs hvc hT hsub hnul lbl slbl hlbl hl length buf (y0 :: y1 :: rest) hlen
           (by simp) hargs x0 hx0 excaps hex dsl pd hpd1 hpd hpdn)

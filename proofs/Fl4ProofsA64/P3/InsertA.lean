@@ -80,7 +80,7 @@ theorem utCondA_iff (sc nc : capability.Cap) :
     | Untyped p b i d =>
       cases nc with
       | Untyped p' b' i' d' =>
-        have e1 : p = p' := UScalar.eq_of_val_eq (congrArg BitVec.toNat h3)
+        have e1 : p = p' := specPtr_inj h3
         have e2 : b = b' := UScalar.eq_of_val_eq h4
         subst e1 e2; exact ⟨p, b, i, d, i', d', rfl, rfl⟩
       | _ => simp [absCapA, Fl4SpecA64.isUntypedCap] at h2
@@ -470,7 +470,7 @@ theorem capInsert_memA {σ σ1 σ2 : State Unit} {a asc : Fl4SpecA64.Cap} {src d
   exact mem_bindA.2 ⟨(_, _), rfl, rfl⟩
 
 theorem SpecSlotA.insFin (σ : State Unit) (src dst : CslotPtr) (b v : Bool) : SpecSlotA σ (insFinA σ src dst b v) :=
-  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => Or.inl rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => Or.inl rfl⟩
 
 /-- `StateRelA` across a memory with the same caps at every slot word. -/
 theorem StateRelA.congrA {th : TypedHeapA} {mem mem' : U64 → U64} {σ : State Unit} (h : StateRelA th mem σ)
@@ -642,7 +642,9 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
       have hcf : CapRelA (capAtA (mixA (L.mem s) (L.mem s') (cslotAddrA sd)) (cslotAddrA ss))
           (Fl4SpecA64.maxFreeIndexUpdate (absCapA (capA st s (cslotAddrA ss)))) := by
         rw [hms, e2, e1]
-        exact ⟨trivial, by simp only [absCapA, Fl4SpecA64.maxFreeIndexUpdate, Fl4SpecA64.freeIndexUpdate, Fl4SpecA64.maxFreeIndex,
+        have hwu : CapWfA (capA st s (cslotAddrA ss)) := hsrel.1
+        rw [e1] at hwu
+        exact ⟨hwu, by simp only [absCapA, Fl4SpecA64.maxFreeIndexUpdate, Fl4SpecA64.freeIndexUpdate, Fl4SpecA64.maxFreeIndex,
           Fl4SpecA64.untypedSzBits, e3]⟩
       obtain ⟨o, hm, hRx, hSx⟩ := StateRelA.setAbsA hR hP hAs hcf hm1
       refine ⟨_, ?_, hRx, hSx, rfl, rfl⟩

@@ -157,12 +157,6 @@ theorem peAF_injA {p q i j : U64} (hp : p.val % 4096 = 0) (hq : q.val % 4096 = 0
   rw [peAF_valA (by omega) hi, peAF_valA (by omega) hj] at e
   exact ⟨UScalar.eq_of_val_eq (by omega), UScalar.eq_of_val_eq (by omega)⟩
 
-theorem peAF_alignedA {p i : U64} (hp : p.val % 4096 = 0) (hi : i.val < 512) : Aligned (peAF p i) := by
-  have bp : p.val < 2 ^ 64 := p.bv.isLt
-  show _ % 8 = 0
-  rw [peAF_valA (by omega) hi]
-  omega
-
 section frame
 variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {ksb : U64} {σ : Fl4SpecA64.State Unit}
 
@@ -171,35 +165,6 @@ theorem atAF_asWA {kb hi : U64} (hh : hi.val < 128) : AsW kb (atAF kb hi) := by
   refine ⟨core.num.U64.wrapping_add 772352#u64 (core.num.U64.wrapping_mul hi 8#u64), ?_, ?_, ?_, rfl⟩ <;>
     simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits] <;>
     omega
-
-/-- A window's level-1 table `y + 4096` does not wrap (gen 4: windows are 8 KiB-aligned, `VsRelA.yal`). -/
-theorem waWin_valA {y : U64} (h : 8192 ∣ y.val) : (core.num.U64.wrapping_add y 4096#u64).val = y.val + 4096 := by
-  have hb : y.val < 2 ^ 64 := y.bv.isLt
-  rw [wa_valm]
-  have e : (4096#u64 : U64).val = 4096 := rfl
-  rw [e]
-  omega
-
-theorem waWin_modA {y : U64} (h : 8192 ∣ y.val) : (core.num.U64.wrapping_add y 4096#u64).val % 4096 = 0 := by
-  rw [waWin_valA h]; omega
-
-/-- **The footprint is aligned** (gen 4) at an aligned kernel-state base: pools, tables and windows by `VsRelA`'s
-fields `pal` / `al` / `yal`, with no bound on the objects (`4096 ∣ 2^64`). -/
-theorem VsRelA.foot_alignedA {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) (hk : Aligned ksb) :
-    ∀ b, VsFootA Pp Tb Y ksb b → Aligned b := by
-  intro b h
-  cases h with
-  | asid hi hh =>
-    have hk' : ksb.val % 8 = 0 := hk
-    show _ % 8 = 0
-    unfold atAF
-    rw [wa_valm, wa_valm, wm8_valA (by omega)]
-    have e : (772352#u64 : U64).val = 772352 := rfl
-    rw [e]
-    omega
-  | pool p lo hp hl => exact peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hl
-  | pt p i hp hi => exact peAF_alignedA (R.al_mod hp) hi
-  | high y i hy hi => exact peAF_alignedA (waWin_modA (R.yal y hy)) hi
 
 /-- **A table's word is no other footprint word** (gen 4) unless it is an ASID-table word: a pool word would make
 the pool and the table one object (page alignment, `peAF_injA`) of two kinds; a window word would put the window's

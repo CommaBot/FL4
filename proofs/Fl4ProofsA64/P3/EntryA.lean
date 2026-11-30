@@ -58,6 +58,11 @@ structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
   irqSt : IrqStApart OS kb
   vcAl : ∀ v ∈ Z.V, Aligned v
   vc : ∀ v ∈ Z.V, ∀ b, (b = v ∨ b = core.num.U64.wrapping_add v 24#u64) → ¬ InOS OS b ∧ ¬ W7.TLow H.tcbs b
+  /-- (gen 12, ruling 15:01Z item 3) **The VSpace relation's words lie in no `OS` slot and in no TCB** (the ASID
+  table, the pools, the Stage-1 tables and the windows' level-1 tables: `VsFootA`; x86: `TopPlaced.disj` for
+  `VsLay`). As `vc`, a placement fact the entry relation does not otherwise carry (A64 P1's `VsTy` does not place
+  its tables against the heap). -/
+  vs : ∀ b, VsFootA Z.Pp Z.S1 Z.Y kb b → ¬ InOS OS b ∧ ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val
 
 /-- **The entry-level relation `SysInvA ∧ JAtZAX`** (module docstring). -/
 structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)

@@ -28,33 +28,11 @@ noncomputable section
 section
 variable {kb ib r now mt : U64} {nc : Nat}
 
-/-- **The ASID table at `w0` is zero** (module docstring). -/
-theorem boot_asidW (P : BootLay kb ib nc) {hi : U64} (hh : hi.val < 128) :
-    bootM kb ib nc r now mt (atAF kb hi) = 0#u64 := by
-  have hv := atAF_valA (kb := kb) P.kbw hh
-  have h128 := P.nc128
-  rw [bootM_ks P.kbw (o := 772352 + 8 * hi.val) (by omega) (by omega)]
-  unfold ksW
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
-
-/-- **`VsRelA` at `w0`** (module docstring). -/
+/-- **`VsRelA` at `w0`** (module docstring; gen 12: `JBootA.boot_vsRelA_of` at `boot_asidW`, both moved upstream for
+`JAtZA.vs`). -/
 theorem boot_vsRelA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
-    VsRelA ∅ ∅ Lv ∅ ∅ (bootM kb ib nc r now mt) kb (bootSA kb ib nc now) where
-  table hi hh := by
-    show (none : Option Fl4SpecA64.ObjRef) = _
-    rw [boot_asidW P hh]
-    unfold optPtrA; rw [if_pos rfl]
-  tmem hi hh h0 := absurd (boot_asidW P hh) h0
-  asid0 h0 := absurd (boot_asidW P (hi := 0#u64) (by decide)) h0
-  pool p hp := by simp at hp
-  kind p hp := by simp at hp
-  pt p hp := by simp at hp
-  high y hy := by simp at hy
-  lv p hp := by simp at hp
-  al p hp := by simp at hp
-  pal p hp := by simp at hp
-  yal y hy := by simp at hy
-  ytb y hy := by simp at hy
+    VsRelA ∅ ∅ Lv ∅ ∅ (bootM kb ib nc r now mt) kb (bootSA kb ib nc now) :=
+  boot_vsRelA_of (fun _ hh => boot_asidW P hh) Lv
 
 /-- **`VsRelA` at the store state `bootS`** (its memory and kernel base are `bootM` and `kb`). -/
 theorem boot_vsRelA_s (P : BootLay kb ib nc) (Lv : U64 → Nat) :
@@ -80,25 +58,45 @@ theorem boot_specVsA (hL : BootLayA ib nc) : SpecVsA (bootSA kb ib nc now) where
   hpte p l1 i ppn hk := by
     rcases bootSA_cases hL hk with ⟨c, -, -, sc, e'⟩ | ⟨t, e'⟩ | e' <;> cases e'
 
+/-- Core `c`'s idle TCB in the boot state. -/
+theorem bootSA_tcbA (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
+    (bootSA kb ib nc now).kheap (specPtr (idleTA ib c)) =
+      some (.tcb (idleTcbA (scRenA (bootMA ib nc) (idleSA ib c)))) := by
+  rw [bootSA_kheap]; exact bootKA_tcb hL hc
+
+theorem vtCapA_of {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : σ.kheap t = some (.tcb x)) : vtCapA σ t = Fl4SpecA64.tcbCnodeMap x (Fl4SpecA64.tcbCnodeIndex 1) := by
+  unfold vtCapA; rw [h]
+
+theorem vcpuOfA_of {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : σ.kheap t = some (.tcb x)) : vcpuOfA σ t = x.tcbArch.tcbVcpu := by
+  unfold vcpuOfA; rw [h]
+
+theorem idleTcbA_vcpu (sc : Fl4SpecA64.ObjRef) : (idleTcbA sc).tcbArch.tcbVcpu = none := rfl
+
+/-- Core `c`'s idle thread holds a null cap in slot 1. -/
+theorem boot_vtCapA_c (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
+    vtCapA (bootSA kb ib nc now) (specPtr (idleTA ib c)) = some .nullCap :=
+  (vtCapA_of (bootSA_tcbA hL hc)).trans (idleTcbA_slot _ (by decide))
+
 /-- Core 0's idle thread holds a null cap in slot 1. -/
 theorem boot_vtCapA (hL : BootLayA ib nc) :
-    vtCapA (bootSA kb ib nc now) (idleTA ib 0).bv = some .nullCap := by
-  unfold vtCapA
-  rw [bootSA_kheap, bootKA_tcb hL hL.nc0]
-  exact idleTcbA_slot _ (by decide)
+    vtCapA (bootSA kb ib nc now) (specPtr (idleTA ib 0)) = some .nullCap := boot_vtCapA_c hL hL.nc0
 
 /-- **The hardware-root tie at boot** (module docstring). -/
 theorem boot_hwS1TieA (hL : BootLayA ib nc) : HwS1TieA (bootZA kb ib nc) (bootSA kb ib nc now) := by
   unfold HwS1TieA
-  show bootHwA = vmRootA (bootSA kb ib nc now) (idleTA ib 0).bv
-  exact (vmRootA_global (σ := bootSA kb ib nc now) (t := (idleTA ib 0).bv)
+  show bootHwA = vmRootA (bootSA kb ib nc now) (specPtr (idleTA ib 0))
+  exact (vmRootA_global (σ := bootSA kb ib nc now) (t := (specPtr (idleTA ib 0)))
     (fun pt asid v => by rw [boot_vtCapA hL]; exact fun e => by cases e)).symm
 
 /-- Core 0's idle thread has no VCPU. -/
-theorem boot_vcpuOfA (hL : BootLayA ib nc) : vcpuOfA (bootSA kb ib nc now) (idleTA ib 0).bv = none := by
-  unfold vcpuOfA
-  rw [bootSA_kheap, bootKA_tcb hL hL.nc0]
-  rfl
+theorem boot_vcpuOfA_c (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
+    vcpuOfA (bootSA kb ib nc now) (specPtr (idleTA ib c)) = none :=
+  (vcpuOfA_of (bootSA_tcbA hL hc)).trans (idleTcbA_vcpu _)
+
+theorem boot_vcpuOfA (hL : BootLayA ib nc) : vcpuOfA (bootSA kb ib nc now) (specPtr (idleTA ib 0)) = none :=
+  boot_vcpuOfA_c hL hL.nc0
 
 /-- **The hardware-root tie at boot** (module docstring; gen 2: Stage-1 and the vacuous Stage-2 part, any `s2`). -/
 theorem boot_hwTieA (hL : BootLayA ib nc) (s2 : Option HwRootA) :

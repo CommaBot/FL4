@@ -174,6 +174,8 @@ structure StOffA (Z : XSetsA) (s : S) (t : U64) : Prop where
     ∃ c ∈ Z.C, b = wa c 24#u64 ∨ b = wa c 72#u64) → b ≠ stA t
   slot : ∀ y, SlotWA Z.th y → ∀ K : U64, K.val < 32 → wa y K ≠ stA t
   vc : ∀ v ∈ Z.V, v ≠ stA t ∧ wa v 24#u64 ≠ stA t
+  /-- (gen 12) The VSpace relation's words. -/
+  vs : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → b ≠ stA t
 
 /-- A slot word of a placed typed heap by value, with its object. -/
 theorem slotW_valA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y : U64} (hy : SlotWA th y) :
@@ -203,7 +205,8 @@ theorem JEntA.stOffA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     rw [← hst, e] at this; exact this rfl
   have hks : ∀ o : U64, o.val < 223488 → o.val % 8 = 0 → wa (L.ksb s) o ≠ stA (L.curW s) :=
     fun o h1 h2 => hΩ _ (hS.ksΩ o h1 h2)
-  refine ⟨fun c hc o ho => ?_, fun y hy K hK hne => ?_, fun b hb => ?_, fun y hy K hK => ?_, fun v hv => ?_⟩
+  refine ⟨fun c hc o ho => ?_, fun y hy K hK hne => ?_, fun b hb => ?_, fun y hy K hK => ?_, fun v hv => ?_,
+    fun b hb => ?_⟩
   · rw [hst]; exact node_ne_field (q.nodes c hc) ho hct hta (by simp)
   · rw [hst]; exact field_ne (q.tcbs _ (hT y hy)) hta hK (by simp) (fun e => hne e)
   · rcases hb with rfl | rfl | ⟨i, hi, rfl⟩ | ⟨c, hc, rfl | rfl⟩
@@ -231,15 +234,21 @@ theorem JEntA.stOffA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     · have hsz : (ObjKindA.tcb).size = 4096 := rfl
       rcases E.j.1.place.apart p (L.curW s) k .tcb hp ht ep with h | h <;> omega
   · obtain ⟨h1, h2⟩ := hvc v hv; exact ⟨fun e => h1 e.symm, fun e => h2 e.symm⟩
+  · intro e
+    have ev := tcb_wadd_val hta (o := 3328#u64) (by simp)
+    rw [← hst, ← e] at ev
+    have h3328 : (3328#u64 : U64).val = 3328 := by simp
+    rw [h3328] at ev
+    rcases (E.ap.vs b hb).2 _ hct with h | h <;> omega
 
 /-- `JAtZAX` across the restart's `STATE` write and its spec update (module docstring). -/
 theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA (L := L) Z s t) (ht : t ∈ Z.T)
-    {x : Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {ts : ThreadState} {v : U64} (hv : v.val = tsCodeA ts)
+    {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) {ts : ThreadState} {v : U64} (hv : v.val = tsCodeA ts)
     (hal : ∀ b, FootA (L := L) Z s b → Aligned b) (sA : Aligned (stA t)) :
-    JAtZAX (L := L) AR Z (L.wr s (stA t) v) a (stUpdA σ t.bv x ts) m := by
+    JAtZAX (L := L) AR Z (L.wr s (stA t) v) a (stUpdA σ (specPtr t) x ts) m := by
   obtain ⟨J, V, X, Y⟩ := J
   set s2 := L.wr s (stA t) v
-  set σ1 := stUpdA σ t.bv x ts
+  set σ1 := stUpdA σ (specPtr t) x ts
   have kb : L.ksb s2 = L.ksb s := L.ksb_wr _ _ _
   have kc : L.cpu s2 = L.cpu s := L.cpu_wr _ _ _
   have hm : ∀ w, FootA (L := L) Z s w → w ≠ stA t → L.mem s2 w = L.mem s w :=
@@ -298,13 +307,13 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
     exact hm _ (.slot _ _ hy (Or.inl rfl)) (by have := O.slot y hy 0#u64 (by simp); rwa [e0] at this)
   have hcap : ∀ y, SlotWA Z.th y → capAtA (L.mem s2) y = capAtA (L.mem s) y := fun y hy => by
     obtain ⟨e1, e2, -, -⟩ := hSl y hy; unfold capAtA; rw [e1, e2]
-  have hkt : σ1.kheap t.bv = some (.tcb { x with tcbState := ts }) := by simp [σ1, setObjA]
-  have hkn : ∀ y, y ≠ t → σ1.kheap y.bv = σ.kheap y.bv := fun y hy => by
+  have hkt : σ1.kheap (specPtr t) = some (.tcb { x with tcbState := ts }) := by simp [σ1, setObjA]
+  have hkn : ∀ y, y ≠ t → σ1.kheap (specPtr y) = σ.kheap (specPtr y) := fun y hy => by
     simp [σ1, setObjA, Function.update_of_ne (bv_ne hy)]
   have hsc : ∀ c ∈ Z.C, σ1.kheap (scRenA m c) = σ.kheap (scRenA m c) := fun c hc => by
     obtain ⟨y, n, e, -⟩ := J.sch.sc c hc
     rw [e]; exact stUpd_keep hk e (fun _ h => by cases h)
-  have hTk : ∀ y ∈ Z.T, ∀ x', σ.kheap y.bv = some (.tcb x') → ∃ x'', σ1.kheap y.bv = some (.tcb x'') ∧
+  have hTk : ∀ y ∈ Z.T, ∀ x', σ.kheap (specPtr y) = some (.tcb x') → ∃ x'', σ1.kheap (specPtr y) = some (.tcb x'') ∧
       x''.tcbSchedContext = x'.tcbSchedContext ∧ x''.tcbDomain = x'.tcbDomain ∧
       x''.tcbPriority = x'.tcbPriority ∧ x''.tcbArch = x'.tcbArch ∧ x''.tcbExt = x'.tcbExt ∧
       (y ≠ t → x'' = x') := fun y hy x' e => by
@@ -399,7 +408,13 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
       cscC := fun c hc => by rw [(hN c hc).2.2.1]; exact J.cscC c hc
       ksFit := by rw [kb]; exact J.ksFit
       scOffD := J.scOffD
-      cv := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.cv y hy }
+      cv := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.cv y hy
+      vs := by
+        rw [kb]
+        refine (J.vs.of_mem fun b hb => hm b (.nslot _ (.vs b hb)) (O.vs b hb)).of_spec rfl fun p hp => ?_
+        by_cases ep : p = specPtr t
+        · subst ep; exact absurd hk (J.vs.not_tcb hp)
+        · simp [σ1, setObjA, Function.update_of_ne ep] }
   have hVw : ∀ w ∈ Z.V, L.mem s2 w = L.mem s w ∧ L.mem s2 (wa w 24#u64) = L.mem s (wa w 24#u64) := fun w hw =>
     ⟨hm _ (.nslot _ (.vcpu _ _ hw (Or.inl rfl))) (O.vc w hw).1,
       hm _ (.nslot _ (.vcpu _ _ hw (Or.inr rfl))) (O.vc w hw).2⟩
@@ -530,7 +545,7 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
   have hct : t ∈ H.tcbs := q.curT
   have hta : TcbAddr t := q.tcbs t hct
   have htZ : t ∈ Z.T := by rw [← E.tcbs]; exact hct
-  have hcT : σ.curThread = t.bv := E.j.1.sch.curThread
+  have hcT : σ.curThread = (specPtr t) := E.j.1.sch.curThread
   obtain ⟨x, hk, hst, hscx⟩ := E.j.1.sch.tcb t htZ
   have O := E.stOffA hvc
   have sA : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
@@ -545,17 +560,17 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
   have hmx : stA t ≠ maxA w := fun e => O.om _ (Or.inr (Or.inr (Or.inr ⟨w, hwC, Or.inr (maxA_eqA w)⟩))) e.symm
   have heq := restart_wrA (L := L) hta hw0 hrm hcur.1 hma hmx
   -- the spec
-  have hq : t.bv ∉ σ.releaseQueue := by
+  have hq : (specPtr t) ∉ σ.releaseQueue := by
     rw [E.j.1.rest.rel]
     intro hm
     obtain ⟨r, hr, er⟩ := List.mem_map.1 hm
-    have e : r = t := UScalar.eq_of_val_eq (congrArg BitVec.toNat er)
+    have e : r = t := specPtr_inj er
     subst e
     have hcpu : L.cpu s ∈ Z.Cs := q.cur
     have haf := q.inR _ hcpu _ hr
     exact ((q.released _ hct).2 (by rw [haf]; exact hr)) hcur.1
   obtain ⟨y, n, ey, eyr⟩ := E.j.1.rest.refillMax w hwC
-  have hsch : schedulable t.bv (stUpdA σ t.bv x .restart) = true := by
+  have hsch : schedulable (specPtr t) (stUpdA σ (specPtr t) x .restart) = true := by
     refine schedulable_ofA (x := { x with tcbState := .restart }) (by simp [setObjA]) rfl
       (sc := scRenA m w) (by show x.tcbSchedContext = _; rw [hscx]; unfold optScA; simp [hw0])
       (stUpd_keep hk ey (fun _ h => by cases h)) ?_ hq
@@ -563,7 +578,7 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
     have e2 : L.rmax s w = L.mem s (wa w 72#u64) := by unfold LawfulStore.rmax; rw [maxA_eqA]
     rw [e2] at hrm
     exact Nat.pos_of_ne_zero (fun e => hrm (UScalar.eq_of_val_eq (by simpa using e)))
-  have hset := setThreadState_eqA σ t.bv x hk .restart (fun _ _ => hsch)
+  have hset := setThreadState_eqA σ (specPtr t) x hk .restart (fun _ _ => hsch)
   -- FL4 invariants
   have hnb := runnable_ok hrun
   have hall := sts_all (Sg := H.frame) s t sched.TS_RESTART Z.Q Z.R q hB hX hS hSg hct not_blocked_restart

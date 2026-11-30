@@ -937,6 +937,7 @@ import Fl4ProofsA64.P1.BootSysL1
 import Fl4ProofsA64.P1.BootScAp
 import Fl4ProofsA64.P2.BootSysA
 import Fl4ProofsA64.P3.VsRelA
+import Fl4ProofsA64.P3.VsTieA
 import Fl4ProofsA64.P3.VsInvA
 import Fl4ProofsA64.P3.VsBootA
 import Fl4ProofsA64.P3.VsFindA

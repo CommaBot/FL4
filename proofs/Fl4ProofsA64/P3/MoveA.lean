@@ -220,10 +220,10 @@ theorem capMove_memA {σ σ1 σ2 : State Unit} {a : Cap} {src dst : CslotPtr}
 
 theorem SpecSlotA.ofSetCnA {σ : State Unit} {p : ObjRef} {r : Nat} {cs : CnodeContents} (idx : List Bool) (a : Cap)
     (hk : σ.kheap p = some (.cnode r cs)) : SpecSlotA σ (setCnA σ p r cs idx a) :=
-  SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SpecSlotA.fin (σ : State Unit) (src dst : CslotPtr) : SpecSlotA σ (moveFinA σ src dst) :=
-  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => Or.inl rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => Or.inl rfl⟩
 
 /-! ## Two slots updated -/
 

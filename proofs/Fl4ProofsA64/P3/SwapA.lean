@@ -209,7 +209,7 @@ theorem swap_io_eqA (σ : State Unit) (s1 s2 : CslotPtr) (hne : s1 ≠ s2) :
     · simp [Function.update_of_ne h1, Function.update_of_ne h2, Equiv.swap_apply_of_ne_of_ne h1 h2]
 
 theorem SpecSlotA.swFin (σ : State Unit) (s1 s2 : CslotPtr) : SpecSlotA σ (swapFinA σ s1 s2) :=
-  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => Or.inl rfl⟩
+  ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => Or.inl rfl⟩
 
 /-! ## The CDT after `cap_swap` -/
 

@@ -59,14 +59,13 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-! ## Word arithmetic -/
 
-theorem wa_valm (x k : U64) : (wa x k).val = (x.val + k.val) % 2 ^ 64 := by
-  simp only [core.num.U64.wrapping_add_val_eq, UScalar.size_UScalarTyU64, U64.size_def, U64.numBits,
-    UScalarTy.U64_numBits_eq]
+theorem wa_valm (x k : U64) : (wa x k).val = (x.val + k.val) % 2 ^ 64 := wa_valP x k
 
 theorem wa_al {x k : U64} (hx : Aligned x) (hk : k.val % 8 = 0) : Aligned (wa x k) := by
   unfold Aligned at hx ⊢; rw [wa_valm]; omega
 
-theorem slotAddrA_al {p : U64} (hp : p.val % 8 = 0) (i : BitVec 64) : Aligned (slotAddrA p.bv i) := by
+theorem slotAddrA_al {p : U64} (hp : p.val % 8 = 0) (i : BitVec 64) : Aligned (slotAddrA (specPtr p) i) := by
+  rw [slotAddrA_sp]
   show (p.bv + i * 32#64).toNat % 8 = 0
   have e : p.bv.toNat = p.val := rfl
   simp only [BitVec.toNat_add, BitVec.toNat_mul, e]
@@ -85,7 +84,7 @@ theorem mem_of_getLast' {l : List U64} {a : U64} (h : l.getLast? = some a) : a �
 
 /-- A CNode slot as `StateRelA` names it (by an `ofBl` index of the radix's length). -/
 def CnSlotA (th : TypedHeapA) (y : U64) : Prop :=
-  ∃ p r, th p = some (.cnode r) ∧ ∃ idx : List Bool, idx.length = r ∧ y = slotAddrA p.bv (Fl4SpecA64.ofBl idx)
+  ∃ p r, th p = some (.cnode r) ∧ ∃ idx : List Bool, idx.length = r ∧ y = slotAddrA (specPtr p) (Fl4SpecA64.ofBl idx)
 
 /-- A slot the relation reads. -/
 def SlotWA (th : TypedHeapA) (y : U64) : Prop := IsSlotA th y ∨ CnSlotA th y
@@ -120,6 +119,9 @@ inductive FootNA (Z : XSetsA) (s : S) : U64 → Prop
   | glob (w : U64) : (w = wa (L.ksb s) 8#u64 ∨ w = wa (L.ksb s) 16#u64) → FootNA Z s w
   | tcb2 (t w : U64) : t ∈ Z.T → (w = prioA t ∨ w = domA t) → FootNA Z s w
   | sc2 (c : U64) : c ∈ Z.C → FootNA Z s (wa c 72#u64)
+  /-- (gen 12, ruling 15:01Z item 3) The VSpace relation's words (`VsFootA`: the ASID table, the pools, the Stage-1
+  tables and the windows' level-1 tables), all outside the slots. -/
+  | vs (w : U64) : VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) w → FootNA Z s w
 
 /-- **The words the relation reads** (module docstring; gen 3: an inductive, one constructor per kind of word, with
 the IRQ state words; gen 5: the four words of the slots, or a `FootNA` word). -/
@@ -217,6 +219,11 @@ theorem SameNA.restW :
   rw [H.cpu]; simp only [nodeAt_ksb H.ksb]; rw [H.ksb]
   exact ⟨H.mem _ (.cur2 _ (Or.inl rfl)), H.mem _ (.cur2 _ (Or.inr rfl)), H.mem _ (.glob _ (Or.inl rfl)),
     H.mem _ (.glob _ (Or.inr rfl))⟩
+
+/-- (gen 12) `VsRelA` carried by a state agreeing on the footprint outside the slots. -/
+theorem SameNA.vs {X : Set U64} {σ : Fl4SpecA64.State Unit} (h : VsRelA Z.Pp Z.S1 Z.Lv X Z.Y (L.mem s) (L.ksb s) σ) :
+    VsRelA Z.Pp Z.S1 Z.Lv X Z.Y (L.mem s') (L.ksb s') σ := by
+  rw [H.ksb]; exact h.of_mem fun b hb => H.mem b (.vs b hb)
 
 theorem SameNA.tcb2W {t : U64} (ht : t ∈ Z.T) :
     L.mem s' (prioA t) = L.mem s (prioA t) ∧ L.mem s' (domA t) = L.mem s (domA t) :=
@@ -379,6 +386,8 @@ theorem FootNA.aligned {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L)
     · exact wa_al (t8 _ ht) (by simp)
     · exact wa_al (t8 _ ht) (by simp)
   | sc2 c hc => exact wa_al (hC _ hc) (by simp)
+  | vs w hw =>
+    exact J.vs.foot_alignedA (show (L.ksb s).val % 8 = 0 by omega) _ hw
 
 /-- **The footprint is aligned** (module docstring; gen 5: the slot words, then `FootNA.aligned`). -/
 theorem FootA.aligned {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) AR Z s a σ m)
@@ -406,8 +415,9 @@ end mem
 
 /-- The spec names of the related objects (module docstring). -/
 def RelPA (Z : XSetsA) (m : Fl4SpecA64.McState) (p : Fl4SpecA64.ObjRef) : Prop :=
-  (∃ q, Z.th q ≠ none ∧ q.bv = p) ∨ (∃ t ∈ Z.T, t.bv = p) ∨ (∃ c ∈ Z.C, scRenA m c = p) ∨
-    (∃ v ∈ Z.V, v.bv = p) ∨ (∃ r ∈ Z.X, r.bv = p) ∨ (∃ r ∈ Z.Y, r.bv = p)
+  (∃ q, Z.th q ≠ none ∧ (specPtr q) = p) ∨ (∃ t ∈ Z.T, (specPtr t) = p) ∨ (∃ c ∈ Z.C, scRenA m c = p) ∨
+    (∃ v ∈ Z.V, (specPtr v) = p) ∨ (∃ r ∈ Z.X, (specPtr r) = p) ∨ (∃ r ∈ Z.Y, (specPtr r) = p) ∨
+    (∃ q ∈ Z.Pp, specPtr q = p) ∨ (∃ q ∈ Z.S1, specPtr q = p)
 
 /-- A VCPU, a Stage-2 root or a high window (the objects the extension records' `back` fields count). -/
 def ExtObjA (ko : Fl4SpecA64.KernelObject) : Prop :=
@@ -431,6 +441,8 @@ structure SpecGlobA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   repr : σ'.reprogramTimer = σ.reprogramTimer
   dom : σ'.curDomain = σ.curDomain
   domT : σ'.domainTime = σ.domainTime
+  /-- (gen 12, ruling 15:01Z item 3) The ASID table is kept (`VsRelA.table`). -/
+  asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
 
 /-- **A spec update outside the related objects** (module docstring; gen 5: the globals as `SpecGlobA`). -/
 structure SpecSameA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ σ' : Fl4SpecA64.State Unit) : Prop
@@ -472,7 +484,7 @@ section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
 theorem SpecGlobA.refl (σ : Fl4SpecA64.State Unit) : SpecGlobA σ σ :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SpecSlotA.refl (σ : Fl4SpecA64.State Unit) : SpecSlotA σ σ := ⟨SpecGlobA.refl σ, fun _ => Or.inl rfl⟩
 
@@ -502,11 +514,23 @@ theorem SpecSlotA.tcb (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {x : Fl4Spe
     obtain rfl : x = y := by injection e1 with e1; injection e1
     exact ⟨y', e2, hy⟩
 
+/-- (VS gen 1, in `P3/VsRelA`; gen 12: moved here with `SpecSlotA`'s TCB case) **`VsRelA` across a slot-only spec
+step** (`SpecSlotA`: every object kept, a CNode or a TCB up to its caps before and after) with the ASID table kept. -/
+theorem VsRelA.of_specSlot {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {ksb : U64} {mem : U64 → U64}
+    {σ σ' : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ)
+    (HS : SpecSlotA σ σ') (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable) :
+    VsRelA Pp Tb Lv X Y mem ksb σ' :=
+  R.of_spec ht fun p hp => by
+    rcases HS.kh p with e | ⟨r, cs, cs', h1, -⟩ | ⟨x, x', h1, -⟩
+    · exact e
+    · exact absurd h1 (R.not_cnode hp)
+    · exact absurd h1 (R.not_tcb hp)
+
 theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ1 σ2) (h2 : SpecGlobA σ2 σ3) :
     SpecGlobA σ1 σ3 :=
   ⟨h2.cur.trans h1.cur, h2.idle.trans h1.idle, h2.csc.trans h1.csc, h2.act.trans h1.act, h2.time.trans h1.time,
     h2.irqS.trans h1.irqS, h2.irqN.trans h1.irqN, h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cons.trans h1.cons,
-    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT⟩
+    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT, h2.asid.trans h1.asid⟩
 
 /-- Slot-only spec steps compose (gen 5, `MoveA`; gen 8: moved here, with the TCB case). -/
 theorem SpecSlotA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSlotA σ1 σ2) (h2 : SpecSlotA σ2 σ3) :
@@ -532,15 +556,15 @@ theorem SpecSlotA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSlotA σ
 
 /-- (gen 8) The TCBs kept up to their caps (`SchedRelA.of_spec` / `SchedRestA.of_spec`'s hypothesis). -/
 def TcbKeepA (T : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
-  ∀ t ∈ T, ∀ x, σ.kheap t.bv = some (.tcb x) → ∃ x', σ'.kheap t.bv = some (.tcb x') ∧ tcbNcA x' = tcbNcA x
+  ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧ tcbNcA x' = tcbNcA x
 
-theorem TcbKeepA.of_eq {T : Set U64} (hT : ∀ t ∈ T, σ'.kheap t.bv = σ.kheap t.bv) : TcbKeepA T σ σ' :=
+theorem TcbKeepA.of_eq {T : Set U64} (hT : ∀ t ∈ T, σ'.kheap (specPtr t) = σ.kheap (specPtr t)) : TcbKeepA T σ σ' :=
   fun t ht x e => ⟨x, by rw [hT t ht]; exact e, rfl⟩
 
 theorem SpecSameA.th (H : SpecSameA Z m σ σ') {q : U64} {k : ObjKindA} (h : Z.th q = some k) :
-    σ'.kheap q.bv = σ.kheap q.bv := H.kh _ (Or.inl ⟨q, by rw [h]; exact Option.some_ne_none _, rfl⟩)
+    σ'.kheap (specPtr q) = σ.kheap (specPtr q) := H.kh _ (Or.inl ⟨q, by rw [h]; exact Option.some_ne_none _, rfl⟩)
 
-theorem SpecSameA.t (H : SpecSameA Z m σ σ') {t : U64} (h : t ∈ Z.T) : σ'.kheap t.bv = σ.kheap t.bv :=
+theorem SpecSameA.t (H : SpecSameA Z m σ σ') {t : U64} (h : t ∈ Z.T) : σ'.kheap (specPtr t) = σ.kheap (specPtr t) :=
   H.kh _ (Or.inr (Or.inl ⟨t, h, rfl⟩))
 
 theorem SpecSameA.c (H : SpecSameA Z m σ σ') {c : U64} (h : c ∈ Z.C) :
@@ -623,13 +647,18 @@ theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       cdt := J.cdt.of_spec H
       sch := J.sch.of_spec hT hC H.toSpecGlobA
       irq := J.irq.of_spec H.toSpecGlobA
-      rest := J.rest.of_spec hT hC H.toSpecGlobA }
+      rest := J.rest.of_spec hT hC H.toSpecGlobA
+      vs := J.vs.of_spec H.asid fun p hp => H.kh p (by
+        rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨q, hq, rfl⟩))))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩)))))) }
   refine ⟨J', ?_, ?_, ?_⟩
   · exact ⟨fun v hv => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, hv, rfl⟩))))]; exact V.obj v hv,
       fun p x e => V.back p x (H.ext p _ e (Or.inl ⟨x, rfl⟩)), fun t ht => by rw [H.t ht]; exact V.tcb t ht, V.cap⟩
   · exact ⟨fun r hr => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, rfl⟩)))))]; exact X.obj r hr,
       fun p es e => X.back p es (H.ext p _ e (Or.inr (Or.inl ⟨es, rfl⟩))), X.cap⟩
-  · exact ⟨fun r hr => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨r, hr, rfl⟩)))))]; exact Y.obj r hr,
+  · exact ⟨fun r hr => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, rfl⟩))))))]; exact Y.obj r hr,
       fun p l1 e => Y.back p l1 (H.ext p _ e (Or.inr (Or.inr ⟨l1, rfl⟩))), Y.cap⟩
 
 end spec
@@ -684,7 +713,8 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       cscC := fun c hc => by rw [(H.node hc).2.2.1]; exact J.cscC c hc
       ksFit := by rw [H.ksb]; exact J.ksFit
       scOffD := J.scOffD
-      cv := fun y hy => (hcap y hy).2.2.2 }
+      cv := fun y hy => (hcap y hy).2.2.2
+      vs := (H.vs J.vs).of_specSlot HS HS.asid }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
       fun t ht => ?_, fun y hy p e => (hcap y hy).1 p e⟩

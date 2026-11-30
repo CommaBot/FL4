@@ -105,10 +105,10 @@ theorem mask_relA (r : capability.Rights) (c : capability.Cap) (hc : CapWfA c) :
       shapeA c' = shapeA c ∧ (c' = .Null ↔ c = .Null) := by
   cases c
   case Frame p sz v dev m ept asid va =>
-    obtain ⟨hv1, hv3, ha⟩ := hc
+    obtain ⟨hv1, hv3, ha, hov⟩ := hc
     obtain ⟨mv, hm, h1, h2, hmv⟩ := vm_maskA v ⟨hv1, hv3⟩ r
     refine ⟨.Frame p sz mv dev m ept asid va, by simp [capability.mask_cap_rights, hm],
-      ⟨h1, h2, ha⟩, ?_, ?_, fun _ h => h, trivial, by simp [shapeA], by simp⟩
+      ⟨h1, h2, ha, hov⟩, ?_, ?_, fun _ h => h, trivial, by simp [shapeA], by simp⟩
     · simp [absCapA, Fl4SpecA64.maskCap, Fl4SpecA64.capRights, Fl4SpecA64.capRightsUpdate,
         Fl4SpecA64.acapRightsUpdate, Fl4SpecA64.ArchCap.acapRights, hmv]
     · intro h
@@ -137,7 +137,7 @@ theorem maskCap_allA (c : capability.Cap) (hc : CapWfA c) :
     Fl4SpecA64.maskCap Fl4SpecA64.allRights (absCapA c) = absCapA c := by
   cases c
   case Frame p sz v dev m ept asid va =>
-    have h3 : v.val = 1 ∨ v.val = 2 ∨ v.val = 3 := by simp only [CapWfA] at hc; omega
+    have h3 : v.val = 1 ∨ v.val = 2 ∨ v.val = 3 := by obtain ⟨h1, h2, -⟩ := hc; omega
     simp only [absCapA, Fl4SpecA64.maskCap, Fl4SpecA64.capRights, Fl4SpecA64.capRightsUpdate,
       Fl4SpecA64.acapRightsUpdate, Fl4SpecA64.ArchCap.acapRights, Fl4SpecA64.allRights, Set.inter_univ]
     rcases h3 with h | h | h <;>
@@ -247,7 +247,7 @@ theorem update_relA (pr : Bool) (w : U64) (c : capability.Cap) (hc : CapWfA c) (
     have hGl : (w &&& 63#u64).val < 64 := by rw [hG]; omega
     have hsum : (core.num.U64.wrapping_add (w &&& 63#u64) radix).val = w.val % 64 + radix.val := by
       rw [core.num.U64.wrapping_add_val_eq, hG]; simp [U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits]; omega
-    have hspec := update_cnode_specA pr w ptr.bv radix.val (bitsOfA g.val gs.val)
+    have hspec := update_cnode_specA pr w (specPtr ptr) radix.val (bitsOfA g.val gs.val)
     unfold objects.update_cap_data
     simp only [lift, bind_ok, absCapA]
     rw [hspec]
@@ -333,8 +333,8 @@ theorem derive_relA (s : S) (σ : Fl4SpecA64.State Unit) (slot : obj.Slot) (sl :
       exact ⟨_, rfl, _, rfl, hc, rfl, he, fun _ h => h, trivial, fun _ => rfl⟩
   case Frame p sz v dev m ept asid va =>
     refine ⟨_, rfl, _, rfl, ?_⟩
-    obtain ⟨h1, h2, h3⟩ := hc
-    refine ⟨⟨h1, h2, by simp⟩, ?_, ?_, fun _ h => h, trivial, fun _ => by simp [shapeA]⟩
+    obtain ⟨h1, h2, h3, h4⟩ := hc
+    refine ⟨⟨h1, h2, by simp, h4⟩, ?_, ?_, fun _ h => h, trivial, fun _ => by simp [shapeA]⟩
     · simp [absCapA, mapDataA]
     · cases ept <;> (simp only [CapRt.EncWf] at he ⊢; obtain ⟨a, b, -, -⟩ := he; exact ⟨a, b, by simp, Or.inl fun j hj _ => by simp⟩)
   case PageTable p m asid va =>

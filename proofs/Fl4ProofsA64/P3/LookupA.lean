@@ -296,9 +296,10 @@ theorem mask_specA (bits : U64) (h : bits.val < 64) :
   simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits, hi]
   omega
 
-theorem slot_index_specA (p i : U64) : obj.Slot.index p i ⦃ sl => sl = slotAddrA p.bv i.bv ⦄ := by
+theorem slot_index_specA (p i : U64) : obj.Slot.index p i ⦃ sl => sl = slotAddrA (specPtr p) i.bv ⦄ := by
+  rw [slotAddrA_sp]
   unfold obj.Slot.index
-  simp only [lift, bind_ok, WP.spec_ok, slotAddrA, UScalar.eq_equiv_bv_eq]
+  simp only [lift, bind_ok, WP.spec_ok, UScalar.eq_equiv_bv_eq]
   simp [layout.cte.SIZE]
 
 end Concrete
@@ -329,7 +330,7 @@ def ResRelA : core.result.Result cspace.Resolved error.LookupFault → Except Lo
 
 /-- A cap the walk reaches from the root `c0`: the root, or a cap held in a CNode slot of `th` (x86 `RefCap`). -/
 def RefCapA (th : TypedHeapA) (mem : U64 → U64) (c0 c : capability.Cap) : Prop :=
-  (∃ p r idx, th p = some (.cnode r) ∧ idx.length = r ∧ capAtA mem (cslotAddrA (p.bv, idx)) = c) ∨ c = c0
+  (∃ p r idx, th p = some (.cnode r) ∧ idx.length = r ∧ capAtA mem (cslotAddrA ((specPtr p), idx)) = c) ∨ c = c0
 
 /-- A CNode named by a cap the walk reaches (x86 `CnRef`). -/
 def CnRefA (th : TypedHeapA) (mem : U64 → U64) (c0 : capability.Cap) (p : U64) : Prop :=
@@ -338,7 +339,7 @@ def CnRefA (th : TypedHeapA) (mem : U64 → U64) (c0 : capability.Cap) (p : U64)
 /-- A slot the walk returns is a slot of a CNode of `th` reached from the root (x86 `SlotOk`). -/
 def SlotOkA (th : TypedHeapA) (mem : U64 → U64) (c0 : capability.Cap) :
     Except LookupFailure (CslotPtr × CapRef) → Prop
-  | .ok (sl, _) => ∃ p, sl.1 = p.bv ∧ th p = some (.cnode sl.2.length) ∧ CnRefA th mem c0 p
+  | .ok (sl, _) => ∃ p, sl.1 = (specPtr p) ∧ th p = some (.cnode sl.2.length) ∧ CnRefA th mem c0 p
   | .error _ => True
 
 /-- The walk's results against the spec's outcomes (x86 `WalkRel`). -/
@@ -361,9 +362,9 @@ def WalkInvA (th : TypedHeapA) (mem : U64 → U64) (σ : State Unit) (cptr : U64
 /-- Slot `bitsOfA v r` of a related CNode (x86 `StateRel.cnode_slot`): the cap there is related and valid. -/
 theorem StateRelA.cnode_slotA {th : TypedHeapA} {mem : U64 → U64} {σ : State Unit} (hR : StateRelA th mem σ)
     (hV : SlotsValidA th mem) {p : U64} {r : Nat} (hp : th p = some (.cnode r)) (hr : r ≤ 64) (v : Nat) :
-    ∃ cs a, σ.kheap p.bv = some (.cnode r cs) ∧ wellFormedCnodeN r cs ∧ cs (bitsOfA v r) = some a ∧
-      CapRelA (capAtA mem (slotAddrA p.bv (BitVec.ofNat 64 (v % 2 ^ r)))) a ∧
-      CapValidA th (capAtA mem (slotAddrA p.bv (BitVec.ofNat 64 (v % 2 ^ r)))) := by
+    ∃ cs a, σ.kheap (specPtr p) = some (.cnode r cs) ∧ wellFormedCnodeN r cs ∧ cs (bitsOfA v r) = some a ∧
+      CapRelA (capAtA mem (slotAddrA (specPtr p) (BitVec.ofNat 64 (v % 2 ^ r)))) a ∧
+      CapValidA th (capAtA mem (slotAddrA (specPtr p) (BitVec.ofNat 64 (v % 2 ^ r)))) := by
   obtain ⟨cs, hk, hwf, hs⟩ := hR.cnode p r hp
   obtain ⟨a, ha, hca⟩ := hs (bitsOfA v r) (by simp)
   rw [ofBl_bitsOfA _ _ hr] at hca
@@ -455,10 +456,10 @@ theorem body_specA (th : TypedHeapA) (s : S) (σ : State Unit) (hR : StateRelA t
     have hoffL : ((bitsOfA cptr.val n.val).drop (bitsOfA guard.val gs.val).length).take radix.val =
         bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val))) radix.val := by
       rw [length_bitsOfA]; exact offset_listA _ _ _ _ (by omega)
-    have hslotN : slot = slotAddrA ptr.bv
+    have hslotN : slot = slotAddrA (specPtr ptr)
         (BitVec.ofNat 64 (cptr.val / 2 ^ (n.val - (radix.val + gs.val)) % 2 ^ radix.val)) := by
       rw [hslot, bv_eq_ofNatA offset, hofv]
-    have hslot' : slot = cslotAddrA (ptr.bv, bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val))) radix.val) := by
+    have hslot' : slot = cslotAddrA ((specPtr ptr), bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val))) radix.val) := by
       rw [hslotN, cslotAddrA, ofBl_bitsOfA _ _ (by omega)]
     split
     · -- all bits resolved
@@ -475,7 +476,7 @@ theorem body_specA (th : TypedHeapA) (s : S) (σ : State Unit) (hR : StateRelA t
     obtain ⟨cs, a', hk, hwf, hca', hrel, hval⟩ :=
       hR.cnode_slotA hV hth (by omega) (cptr.val / 2 ^ (n.val - (radix.val + gs.val)))
     rw [← hslotN] at hrel hval
-    have hget : getCap (Z := Unit) (ptr.bv,
+    have hget : getCap (Z := Unit) ((specPtr ptr),
         ((bitsOfA cptr.val n.val).drop (bitsOfA guard.val gs.val).length).take radix.val) σ = ({(a', σ)}, False) := by
       rw [hoffL]; exact getCap_cnodeA hk hwf hca'
     have hrest : (bitsOfA cptr.val n.val).drop (radix.val + (bitsOfA guard.val gs.val).length) =
@@ -483,17 +484,17 @@ theorem body_specA (th : TypedHeapA) (s : S) (σ : State Unit) (hR : StateRelA t
       rw [length_bitsOfA, bitsOfA_drop _ (by omega), hi3, hl]
     have hnil : (bitsOfA cptr.val n.val).drop (radix.val + (bitsOfA guard.val gs.val).length) ≠ [] := by
       rw [hrest, ne_eq, bitsOfA_eq_nil]; omega
-    have hstep := rab_nextA ptr.bv radix.val (bitsOfA guard.val gs.val) (bitsOfA cptr.val n.val) σ a' h0 hp
+    have hstep := rab_nextA (specPtr ptr) radix.val (bitsOfA guard.val gs.val) (bitsOfA cptr.val n.val) σ a' h0 hp
       (by simp; omega) hnil hget
     rw [hrest, hoffL] at hstep
     have hdone : isCnodeCap a' = false →
         SingleA (rabA (absCapA (.CNode ptr radix gs guard), bitsOfA cptr.val n.val) σ) σ
           (WalkRelA th (L.mem s) c0 (.Ok { slot := slot, bits_left := i3 })) := by
       intro hc
-      refine ⟨.ok ((ptr.bv, bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val))) radix.val),
+      refine ⟨.ok (((specPtr ptr), bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val))) radix.val),
         bitsOfA cptr.val i3.val), ?_, ?_⟩
       · show (resolveAddressBits' _).run σ = _
-        rw [show absCapA (.CNode ptr radix gs guard) = .cnodeCap ptr.bv radix.val (bitsOfA guard.val gs.val) from rfl,
+        rw [show absCapA (.CNode ptr radix gs guard) = .cnodeCap (specPtr ptr) radix.val (bitsOfA guard.val gs.val) from rfl,
           hstep, hc]
         rfl
       · exact ⟨⟨hslot', by simp⟩, ptr, rfl, by simpa using hth, radix, gs, guard, hrf⟩
@@ -501,12 +502,12 @@ theorem body_specA (th : TypedHeapA) (s : S) (σ : State Unit) (hR : StateRelA t
       intro hc
       rw [← hrab]
       show _ = (resolveAddressBits' _).run σ
-      rw [show absCapA (.CNode ptr radix gs guard) = .cnodeCap ptr.bv radix.val (bitsOfA guard.val gs.val) from rfl,
+      rw [show absCapA (.CNode ptr radix gs guard) = .cnodeCap (specPtr ptr) radix.val (bitsOfA guard.val gs.val) from rfl,
         hstep, hc]
       rfl
     rw [capA_eq, bind_ok]
     have ha' := hrel.2
-    have hsl : capAtA (L.mem s) (cslotAddrA (ptr.bv, bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val)))
+    have hsl : capAtA (L.mem s) (cslotAddrA ((specPtr ptr), bitsOfA (cptr.val / 2 ^ (n.val - (radix.val + gs.val)))
         radix.val)) = capA st s slot := by rw [← hslot']; rfl
     generalize hnx : capA st s slot = next at hsl
     have hnx' : capAtA (L.mem s) slot = next := hnx
@@ -607,7 +608,7 @@ def SysErrRelA : error.Exc → SyscallError → Prop
 from the root, or the corresponding syscall error. -/
 def SlotResRelA (th : TypedHeapA) (mem : U64 → U64) (root : capability.Cap) :
     core.result.Result obj.Slot error.Exc → Except SyscallError CslotPtr → Prop
-  | .Ok sl, .ok sl' => sl = cslotAddrA sl' ∧ ∃ p, sl'.1 = p.bv ∧ th p = some (.cnode sl'.2.length) ∧
+  | .Ok sl, .ok sl' => sl = cslotAddrA sl' ∧ ∃ p, sl'.1 = (specPtr p) ∧ th p = some (.cnode sl'.2.length) ∧
       CnRefA th mem root p
   | .Err e, .error e' => SysErrRelA e e'
   | _, _ => False

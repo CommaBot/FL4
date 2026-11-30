@@ -20,8 +20,7 @@ and `invoke_cnode` (`cap_swap` when the source is the destination, otherwise two
 * **`decode_rotate_relA`** (x86 `decode_rotate_rel`), **`cnode_rotate_refinesA`** (x86 `cnode_rotate_refines`), and
   **`cnode_decode_refinesA`** (moved here from `CnodeCopyA` and extended in place, ruling 14:30Z item 1: label 28
   added; the extra caps now `ExtraRel2A`, from which the Copy labels' `ExtraRelA` follows, `ExtraRel2A.one`).
-* `noIrq_of_cnRefA`: a CNode the lookup reaches from a valid root is off FL4's IRQ-node slots (`JAtZA.cv`,
-  `PlaceA.irqK`; the argument `cnode_copy_refinesA` makes inline, here for the three Rotate slots).
+* (`noIrq_of_cnRefA`, gen 11 here; gen 12: moved to `CnodeCopyA` and used by `cnode_copy_refinesA` too.)
 
 Case hypotheses (decode-site facts, not premises): those of `decode_copy_relA` (`JEntA.restartA`'s `P`, `Y`, `hrun`,
 `hcur`, `hvs`, `hvc`; the tree `hT`, `hsub`, `hnul`; `hargs`), the extra caps (`ExtraRel2A`, x86 `ExtraRel2`), the
@@ -214,22 +213,6 @@ theorem ExtraRel2A.one {th : TypedHeapA} {mem : U64 → U64} {x0 x1 : U64} {exca
   · exact Or.inr ⟨h1, h2, a, [], ha, rfl⟩
   · exact Or.inr ⟨h1, h2, a, a' :: rest, ha, rfl⟩
 
-/-- **A CNode reached from a valid root is off FL4's IRQ-node slots** (module docstring). -/
-theorem noIrq_of_cnRefA {th : TypedHeapA} {kb : U64} {mem : U64 → U64} (hP : PlaceA th kb)
-    (hV : SlotsValidA th mem) {c0 : capability.Cap} (hcv : CapValidA th c0) {p : U64} (h : CnRefA th mem c0 p) :
-    ¬ IrqNodeA kb p := by
-  intro hn
-  obtain ⟨r, gs, g, hrc⟩ := h
-  have hv : CapValidA th (.CNode p r gs g) := by
-    rcases hrc with ⟨q, r', idx, hq, hl', he⟩ | he
-    · rw [← he]
-      exact hV _ (AbsSlotA.isSlot hP ⟨q, rfl, Or.inl (by rw [hl']; exact hq)⟩)
-    · rw [he]; exact hcv
-  obtain ⟨h1, h2⟩ := hv
-  have := hP.irqK h1 hn
-  injection this with e
-  exact h2 e
-
 /-- FL4's `rotate_slots` outcome against the spec's `rotSpecA` with tail `K` (module docstring). -/
 def RotRelA (th : TypedHeapA) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (c0 c1 : capability.Cap)
     (dsl : Fl4SpecA64.CslotPtr) (msp : Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation)
@@ -270,7 +253,7 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
     (a3 a4 a6 a7 : U64)
     (h3 : msg.syscall_arg st s (L.curW s) buf 3#u64 = ok a3) (h4 : msg.syscall_arg st s (L.curW s) buf 4#u64 = ok a4)
     (h6 : msg.syscall_arg st s (L.curW s) buf 6#u64 = ok a6) (h7 : msg.syscall_arg st s (L.curW s) buf 7#u64 = ok a7)
-    (dsl : Fl4SpecA64.CslotPtr) (pd : U64) (hpd1 : dsl.1 = pd.bv) (hpd : th pd = some (.cnode dsl.2.length))
+    (dsl : Fl4SpecA64.CslotPtr) (pd : U64) (hpd1 : dsl.1 = (specPtr pd)) (hpd : th pd = some (.cnode dsl.2.length))
     (K : Fl4SpecA64.CslotPtr → Fl4SpecA64.CslotPtr → Fl4SpecA64.Cap → Fl4SpecA64.Cap →
       Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation) :
     cnode.rotate_slots st s buf extra (cslotAddrA dsl) ⦃ r =>
@@ -295,7 +278,7 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
     | ok _ => exact hrel1.elim
     | error e' =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from, bind_ok, bind_tc_ok]
       rw [WP.spec_ok]
       exact ⟨e', run_bind_errorA hls _, hrel1⟩
@@ -320,8 +303,7 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
         cases ee2 with
         | ok _ => exact hrel2.elim
         | error e' =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+          simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, bind_ok, bind_tc_ok]
           rw [WP.spec_ok]
           exact ⟨e', run_bind_errorA hlp _, hrel2⟩
@@ -462,7 +444,7 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
     (x0 x1 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
     (hx1 : Aeneas.Std.Array.index_usize extra 1#usize = ok x1)
     (excaps : List Fl4SpecA64.Cap) (hex : ExtraRel2A Z.th (L.mem s) x0 x1 excaps)
-    (dsl : Fl4SpecA64.CslotPtr) (pd : U64) (hpd1 : dsl.1 = pd.bv) (hpd : Z.th pd = some (.cnode dsl.2.length))
+    (dsl : Fl4SpecA64.CslotPtr) (pd : U64) (hpd1 : dsl.1 = (specPtr pd)) (hpd : Z.th pd = some (.cnode dsl.2.length))
     (hpdn : ¬ IrqNodeA (L.ksb s) pd) :
     cnode.decode_rotate st s length buf extra (cslotAddrA dsl) ⦃ res =>
       InvPostA (L := L) AR Z OS σ m (copyTailA slbl ((args.map UScalar.bv).drop 2) excaps dsl) s a res ⦄ := by
@@ -587,9 +569,9 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
       (NodeOffA.of_ctOff (E2.sys.sysl.ct _ hsO)).of_shapeA hshs
     have hofp : NodeOffA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) np :=
       (NodeOffA.of_ctOff (E2.sys.sysl.ct _ hpO)).of_shapeA hshp
-    have hirq : ∀ (sl' : Fl4SpecA64.CslotPtr) (p : U64), sl'.1 = p.bv → ¬ IrqNodeA (L.ksb s) p →
-        ¬ IrqNodeA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) ⟨sl'.1⟩ :=
-      fun sl' p h1 hn => by rw [L.ksb_wr, h1]; exact hn
+    have hirq : ∀ (sl' : Fl4SpecA64.CslotPtr) (p : U64), sl'.1 = (specPtr p) → ¬ IrqNodeA (L.ksb s) p →
+        ¬ IrqNodeA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (fl4Ptr sl'.1) :=
+      fun sl' p h1 hn => by rw [L.ksb_wr, h1, fl4Ptr_specPtr]; exact hn
     have hsI := hirq sl ps hps1 (noIrq_of_cnRefA hP hV (hV x1 hx1s) hcr1)
     have hpI := hirq pl pp hpl1 (noIrq_of_cnRefA hP hV (hV x0 hx0s) hcr2)
     have hdI := hirq dsl pd hpd1 hpdn

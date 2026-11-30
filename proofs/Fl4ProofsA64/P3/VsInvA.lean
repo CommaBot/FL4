@@ -24,7 +24,7 @@ sit at `specPtr p` and FL4's `table_of` is `ptrFromPAddr` there (`ptrFromPAddr_w
 
 No named premise. No `Fl4SpecA64` edit.
 -/
-import Fl4ProofsA64.P3.VsRelA
+import Fl4ProofsA64.P3.VsTieA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3

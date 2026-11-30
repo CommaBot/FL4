@@ -37,8 +37,8 @@ roots `X` and high windows `Y` (`XSetsA`).
   vocabulary they are **non-slot** words: `VsRelA` adds one `FootNA` constructor (`vs`) at integration.
 * **Frame lemmas**: `VsRelA.of_mem` (the footprint's words kept), **`VsRelA.of_writesIn`** (a step whose `WritesIn`
   set misses the footprint: the implementation-side frame), `VsFootA.aligned` (the footprint is aligned at aligned
-  objects); spec side `VsRelA.of_spec` (the ASID table and the related objects kept) and `VsRelA.of_specSlot` (a
-  `SpecSlotA` step, which changes only CNodes, keeps every related object).
+  objects); spec side `VsRelA.of_spec` (the ASID table and the related objects kept) and (`P3/VsTieA`, gen 12)
+  `VsRelA.of_specSlot` (a `SpecSlotA` step, which changes only CNodes and TCB cap fields, keeps every related object).
 * **`vmRootA σ t`** (l4v `set_vm_root`'s choice, x86 `Cr3`'s spec field): the root and ASID `set_vm_root t` installs
   — the thread's slot-1 cap a mapped `VSRootPT_T` page-table cap whose ASID's `vspace_for_asid` is its table: that
   table and ASID; else the global user VSpace with no ASID. **`HwTieA Z s2 σ`** (gen 2, ruling Q3 / Q4): the
@@ -223,7 +223,7 @@ theorem VsFootA.vsR {Pp Tb Y : Set U64} {ksb b : U64} (h : VsFootA Pp Tb Y ksb b
 theorem peAF_valA {p lo : U64} (hp : p.val + 4096 ≤ 2 ^ 64) (hl : lo.val < 512) :
     (peAF p lo).val = p.val + 8 * lo.val := by
   unfold peAF
-  rw [wa_valm, wm8_valA hl]
+  rw [wa_valP, wm8_valA hl]
   omega
 
 theorem atAF_valA {kb hi : U64} (hk : kb.val + 788736 ≤ 2 ^ 64) (hh : hi.val < 128) :
@@ -251,11 +251,51 @@ theorem VsFootA.aligned {Pp Tb Y : Set U64} {ksb : U64} (hk : ksb.val % 8 = 0 �
   | high y i hy hi =>
     have := hY y hy
     have e : (wa y 4096#u64).val = y.val + 4096 := by
-      rw [wa_valm]
+      rw [wa_valP]
       have : (4096#u64 : U64).val = 4096 := rfl
       rw [this]; omega
     show _ % 8 = 0
     rw [peAF_valA (by omega) hi, e]; omega
+
+theorem peAF_alignedA {p i : U64} (hp : p.val % 4096 = 0) (hi : i.val < 512) : Aligned (peAF p i) := by
+  have bp : p.val < 2 ^ 64 := p.bv.isLt
+  show _ % 8 = 0
+  rw [peAF_valA (by omega) hi]
+  omega
+
+section al
+variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {ksb : U64} {σ : Fl4SpecA64.State Unit}
+
+/-- A window's level-1 table `y + 4096` does not wrap (gen 4: windows are 8 KiB-aligned, `VsRelA.yal`). -/
+theorem waWin_valA {y : U64} (h : 8192 ∣ y.val) : (core.num.U64.wrapping_add y 4096#u64).val = y.val + 4096 := by
+  have hb : y.val < 2 ^ 64 := y.bv.isLt
+  rw [wa_valP]
+  have e : (4096#u64 : U64).val = 4096 := rfl
+  rw [e]
+  omega
+
+theorem waWin_modA {y : U64} (h : 8192 ∣ y.val) : (core.num.U64.wrapping_add y 4096#u64).val % 4096 = 0 := by
+  rw [waWin_valA h]; omega
+
+/-- **The footprint is aligned** (VS gen 4; gen 12: moved here from `P3/VsLeafA` for `FrameA`) at an aligned kernel-state base: pools, tables and windows by `VsRelA`'s
+fields `pal` / `al` / `yal`, with no bound on the objects (`4096 ∣ 2^64`). -/
+theorem VsRelA.foot_alignedA {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) (hk : Aligned ksb) :
+    ∀ b, VsFootA Pp Tb Y ksb b → Aligned b := by
+  intro b h
+  cases h with
+  | asid hi hh =>
+    have hk' : ksb.val % 8 = 0 := hk
+    show _ % 8 = 0
+    unfold atAF
+    rw [wa_valP, wa_valP, wm8_valA (by omega)]
+    have e : (772352#u64 : U64).val = 772352 := rfl
+    rw [e]
+    omega
+  | pool p lo hp hl => exact peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hl
+  | pt p i hp hi => exact peAF_alignedA (R.al_mod hp) hi
+  | high y i hy hi => exact peAF_alignedA (waWin_modA (R.yal y hy)) hi
+
+end al
 
 /-! ## Frame lemmas, implementation side -/
 
@@ -342,118 +382,7 @@ theorem VsRelA.not_tcb {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) 
   · obtain ⟨t, hk, -⟩ := R.pt q hq; rw [hk] at e; cases e
   · obtain ⟨l1, hk, -⟩ := R.high q hq; rw [hk] at e; cases e
 
-/-- **`VsRelA` across a slot-only spec step** (`SpecSlotA`, `FrameA`: every object kept or a CNode before and after;
-the ASID table kept, which `SpecSlotA` does not record). -/
-theorem VsRelA.of_specSlot {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ)
-    (HS : SpecSlotA σ σ') (ht : σ'.archState.armAsidTable = σ.archState.armAsidTable) :
-    VsRelA Pp Tb Lv X Y mem ksb σ' :=
-  R.of_spec ht fun p hp => by
-    rcases HS.kh p with e | ⟨r, cs, cs', h1, -⟩ | ⟨x, x', h1, -⟩
-    · exact e
-    · exact absurd h1 (R.not_cnode hp)
-    · exact absurd h1 (R.not_tcb hp)
-
 end frame
-
-/-! ## The hardware-root tie -/
-
-/-- The cap in a thread's slot 1 (`tcb_vtable`), if the thread is a TCB. -/
-def vtCapA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : Option Fl4SpecA64.Cap :=
-  match σ.kheap t with
-  | some (.tcb x) => Fl4SpecA64.tcbCnodeMap x (Fl4SpecA64.tcbCnodeIndex 1)
-  | _ => none
-
-/-- **The root `set_vm_root t` installs** (module docstring; l4v `set_vm_root`: `arm_context_switch pt asid` for a
-mapped `VSRootPT_T` cap whose ASID's `vspace_for_asid` is its table, else `set_global_user_vspace`). -/
-def vmRootA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : HwRootA :=
-  match vtCapA σ t with
-  | some (.archObjectCap (.pageTableCap pt .vsRootPtT (some (asid, _)))) =>
-      if Fl4SpecA64.vspaceForAsid asid σ = some pt then ⟨pt, some asid⟩
-      else ⟨σ.archState.armUsGlobalVspace, none⟩
-  | _ => ⟨σ.archState.armUsGlobalVspace, none⟩
-
-/-- **The Stage-1 tie** (module docstring; x86 `x64_current_cr3`): the ghost root is what `set_vm_root` of the
-current thread installs. -/
-def HwS1TieA (Z : XSetsA) (σ : Fl4SpecA64.State Unit) : Prop := Z.hw = vmRootA σ σ.curThread
-
-/-- The VCPU bound to a thread (l4v `tcb_vcpu`), if the thread is a TCB. -/
-def vcpuOfA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : Option Fl4SpecA64.ObjRef :=
-  match σ.kheap t with
-  | some (.tcb x) => x.tcbArch.tcbVcpu
-  | _ => none
-
-/-- **The Stage-2 root `set_vm_root t` installs for a VCPU thread** (gen 2, ruling Q4; FL4 `set_stage2_root`,
-`vspace.rs` 345–353): the thread's slot-1 cap an assigned Stage-2 VSpace cap whose ASID still names it as a
-Stage-2 root (`ept::find`, `Ext/Stage2` `findExtRoot .stage2`): that root and ASID; else `none` (VTTBR_EL2 `0`,
-VMID `0`). -/
-def vmS2RootA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : Option HwRootA :=
-  match vtCapA σ t with
-  | some (.archObjectCap (.ext (.stage2VSpaceCap r (some asid)))) =>
-      if Fl4SpecA64.vspaceForAsid asid σ = some r ∧ Fl4SpecA64.rootKindAt σ r = .stage2 then some ⟨r, some asid⟩
-      else none
-  | _ => none
-
-/-- **The Stage-2 tie** (gen 2, ruling Q4): when the current thread has a bound VCPU, the ghost Stage-2 root `s2`
-(VTTBR_EL2: `none` for `0`) is what FL4's `set_vm_root` installs (`set_kernel_vm_root` + `set_stage2_root`); vacuous
-for a thread with no VCPU (every thread at `w0` / `w1`, where `Z.V = ∅`). The ghost `s2` is not a field of
-`XSetsA` (JointA is not edited): a parameter until the merge (handoff). The `TS_RUNNING_VM` case (a native thread
-running a guest's Stage-2 root, `vspace.rs` 394–402) is not covered: no Stage-2 operation yet. -/
-def HwS2TieA (s2 : Option HwRootA) (σ : Fl4SpecA64.State Unit) : Prop :=
-  vcpuOfA σ σ.curThread ≠ none → s2 = vmS2RootA σ σ.curThread
-
-/-- **The hardware-root tie** (module docstring; gen 2: the Stage-1 / Stage-2 split of ruling Q4). -/
-def HwTieA (Z : XSetsA) (s2 : Option HwRootA) (σ : Fl4SpecA64.State Unit) : Prop :=
-  HwS1TieA Z σ ∧ HwS2TieA s2 σ
-
-/-- A thread without a VCPU makes the Stage-2 tie vacuous. -/
-theorem HwS2TieA.of_none {s2 : Option HwRootA} {σ : Fl4SpecA64.State Unit} (h : vcpuOfA σ σ.curThread = none) :
-    HwS2TieA s2 σ := fun h' => absurd h h'
-
-/-- A thread whose slot 1 holds no mapped `VSRootPT_T` cap runs on the global user VSpace. -/
-theorem vmRootA_global {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef}
-    (h : ∀ pt asid v, vtCapA σ t ≠ some (.archObjectCap (.pageTableCap pt .vsRootPtT (some (asid, v))))) :
-    vmRootA σ t = ⟨σ.archState.armUsGlobalVspace, none⟩ := by
-  unfold vmRootA
-  split
-  next pt asid v heq => exact absurd heq (h pt asid v)
-  next => rfl
-
-/-- The Stage-1 tie across a spec step that keeps the current thread's TCB, the global VSpace, and
-`vspace_for_asid`. -/
-theorem HwS1TieA.of_spec {Z : XSetsA} {σ σ' : Fl4SpecA64.State Unit} (h : HwS1TieA Z σ)
-    (hc : σ'.curThread = σ.curThread) (hk : σ'.kheap σ.curThread = σ.kheap σ.curThread)
-    (hg : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace)
-    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ) : HwS1TieA Z σ' := by
-  unfold HwS1TieA at h ⊢
-  rw [h, hc]
-  have e : vtCapA σ' σ.curThread = vtCapA σ σ.curThread := by unfold vtCapA; rw [hk]
-  unfold vmRootA
-  rw [e, hg]
-  simp only [hv]
-
-/-- The Stage-2 tie across the same steps, the root kinds kept. -/
-theorem HwS2TieA.of_spec {s2 : Option HwRootA} {σ σ' : Fl4SpecA64.State Unit} (h : HwS2TieA s2 σ)
-    (hc : σ'.curThread = σ.curThread) (hk : σ'.kheap σ.curThread = σ.kheap σ.curThread)
-    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ)
-    (hr : ∀ r, Fl4SpecA64.rootKindAt σ' r = Fl4SpecA64.rootKindAt σ r) : HwS2TieA s2 σ' := by
-  unfold HwS2TieA at h ⊢
-  have e : vtCapA σ' σ.curThread = vtCapA σ σ.curThread := by unfold vtCapA; rw [hk]
-  have ev : vcpuOfA σ' σ.curThread = vcpuOfA σ σ.curThread := by unfold vcpuOfA; rw [hk]
-  rw [hc, ev]
-  intro hn
-  rw [h hn]
-  unfold vmS2RootA
-  rw [e]
-  simp only [hv, hr]
-
-/-- **The tie across a spec step** keeping the current thread's TCB, the global VSpace, `vspace_for_asid` and the
-root kinds. -/
-theorem HwTieA.of_spec {Z : XSetsA} {s2 : Option HwRootA} {σ σ' : Fl4SpecA64.State Unit} (h : HwTieA Z s2 σ)
-    (hc : σ'.curThread = σ.curThread) (hk : σ'.kheap σ.curThread = σ.kheap σ.curThread)
-    (hg : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace)
-    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ)
-    (hr : ∀ r, Fl4SpecA64.rootKindAt σ' r = Fl4SpecA64.rootKindAt σ r) : HwTieA Z s2 σ' :=
-  ⟨h.1.of_spec hc hk hg hv, h.2.of_spec hc hk hv hr⟩
 
 end
 
