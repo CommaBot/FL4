@@ -409,6 +409,7 @@ import Fl4ProofsA64.P1.MdbVsMapC
 import Fl4ProofsA64.P1.MdbPtCapA
 import Fl4ProofsA64.P1.MdbEptQ
 import Fl4ProofsA64.P1.MdbEptUnmQ
+import Fl4ProofsA64.P1.MdbEptMapQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5595,3 +5596,35 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.CapRt.rt_FrameE
+#print axioms Fl4ProofsA64.P1.CapRt.rt_FrameB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps.vs1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2DecTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsDecS2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pgMapE_set
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.install_s2_leaf.ptw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pgMapE_tailQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.root.d
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.map_frame.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.map_table.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ex0_ept
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgMapS_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ptMapS_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ptUnmapS_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgUnmapE_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_sched_params.armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.sspQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_test_and_clear_accessed.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tca_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_high_page_map.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_map.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgMap_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.map_high_page_table.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ptMap_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ptUnmap_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgUnmap_armQIAt
