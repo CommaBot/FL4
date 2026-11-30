@@ -32,6 +32,12 @@ Gen 21: `PtHG`, `HiCap511`, `S1aPtCol` and `PtHG.ofVcH` / `.mono` / `.fit`, `HiC
 `PtCap ∧ PtHG` across Retype, MakePool and Assign. Not here: `HiCap511` across the `ArmQIAt` arms and the S1a arms
 (deferred, Architect 16:30Z); the `vs` witness across MakePool / Retype / Assign (deferred as ruled).
 
+Gen 22 (Architect 17:45Z, merge of a64 gens 161–163): `ArmDecHyps.vs` is a64's `VsDecS2 st Pt n s` (Stage-1 `VsDecTy`
+plus the Stage-2 granule typing `S2DecTy` at the IPA width `n`); `S1aDecHyps.of` takes `n` and its `hvs` witness adds
+`Te ⊆ Pt` and `S2DecTy st Pp Te Re n s` (an explicit per-step input, as ruled); `armQH_s1aPt` / `s1aStepPt` take the
+[P] record `hPl : ArchPlat ar` (QueueS2Ty) with `n := hPl.ipa`. S1aS2Dec's `S2DecTy.ofS2Ty` gives the Stage-2 part
+from QueueS2Ty's `S2Ty` + `S2OK` under two further facts (stop-first, not wired).
+
 Named premises: none new (`mcp`, `cs`, `fh` are QueueDecTcb's [P] `TcbPlace.mcp` / `TcbPlace.curSc` / `SspHyps.fh`,
 a64's ruled `ArmDecHyps` fields). Case facts: none new (`HeapKsOff`, S1aPlace).
 -/
@@ -115,17 +121,19 @@ section dec
 variable {Rp Nt : Set U64} {ia ie : Nat}
 
 /-- **The S1a decode-hypothesis record from S1A's facts** (module docstring). -/
-theorem S1aDecHyps.of {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+theorem S1aDecHyps.of {n : U64} {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧
-      NoTag3 st Pp s ∧ HighRoot511 st Pp s)
+    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
+      Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
+      S2DecTy st Pp Te Re n s)
     (C : S1aPtCol st H OS Pt s) (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok cap) : S1aDecHyps st H Pt s cap where
+    (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok cap) : S1aDecHyps st H Pt n s cap where
   mcp := mcp
   cs := cs
   fh := fh
-  vs := let ⟨Pp, Tb, Lv, h1, h2, ty, hN, hH⟩ := hvs; ⟨Pp, Tb, Lv, h1, h2, VsDecTy.ofS1a ty hN hH⟩
+  vs := let ⟨Pp, Tb, Lv, Te, Re, h1, h2, h3, ty, hN, hH, h2t⟩ := hvs
+    ⟨Pp, Tb, Lv, Te, Re, h1, h2, h3, VsDecTy.ofS1a ty hN hH, h2t⟩
   ptCap := C.ptCapB P.heap P.src hcap
   ptKs := C.ptKs P.heap hks B.ly.ksw
 
@@ -138,26 +146,27 @@ variable {Vq Vc Ub : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A} {
   {Ty : S → Prop}
 
 /-- **`armQH_s1a` with its decode-hypothesis record built from S1A's facts** (module docstring). -/
-theorem syscall.decode_invocation.armQH_s1aPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S}
+theorem syscall.decode_invocation.armQH_s1aPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Ub' : Set U64}
     (I : DelIn st ar H Cs OS Vq Ub' Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
+    {lbl : U64} (hc : DecArmQH cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧
-      NoTag3 st Pp s ∧ HighRoot511 st Pp s)
+    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
+      Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
+      S2DecTy st Pp Te Re hPl.ipa s)
     (C : S1aPtCol st H OS Pt s) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aZ2 st H Cs OS Vq Vc Ub ia ie (DecArmKK3 cap lbl) s s' ∧
         (HiCap511 st OS s' → S1aPtCol st H OS Pt s') ⦄ :=
-  WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM I hKZ hPI D P B Y hcap hks a hc hIq
+  WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM hPl I hKZ hPI D P B Y hcap hks a hc hIq
     hSC (S1aDecHyps.of mcp cs fh hvs C P B hks hcap) len blk call don fp buf)
     fun _ d => ⟨d, S1aPtCol.ofArmQIAt d.1 C⟩
 
@@ -165,27 +174,29 @@ variable {Uq : Set U64}
 
 /-- (gen 21) **`s1aStepH` with its decode-hypothesis record built from the column** (`S1aDecHyps.of`; the column's
 `PtCap ∧ PtHG` is `s1aStepH`'s `Cp`, and the post `S1aStep` carries it to the end). -/
-theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
+    {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b) (a : A)
-    {lbl : U64} (hc : DecArmS1aH st s cap lbl extra)
+    {lbl : U64} (hc : DecArmS1aH cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧
-      NoTag3 st Pp s ∧ HighRoot511 st Pp s)
+    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
+      Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
+      S2DecTy st Pp Te Re hPl.ipa s)
     (Cq : S1aPtCol st H OS Pt s) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ :=
-  syscall.decode_invocation.s1aStepH hA hM I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ a hc hIq hSC
-    (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap) len blk call don fp buf
+  syscall.decode_invocation.s1aStepH hA hM hPl I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ a hc hIq
+    hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap) len blk call don fp buf
 
 end top
 

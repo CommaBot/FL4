@@ -19,6 +19,12 @@ page-map / page-table arms read the decode state and the extra caps). Threaded h
 (`Pt` the one passed to `DelIn`), `DecArmS1aH st s cap lbl extra`, the `hc` binders of `armQH_s1a` / `s1aStepH`; no
 proof body changed. The producer of the three new fields from S1A's invariants is S1aPtCol's `S1aDecHyps.of`.
 
+Gen 22 (Architect 17:45Z, merge of a64 gens 161–163): `ArmDecHyps st H Pt n s cap` gained the IPA-width binder `n`
+(`vs` is now `VsDecS2 st Pt n s`) and `armQHAt` the [P] record `hPl : ArchPlat ar` (QueueS2Ty) with `n := hPl.ipa`;
+`DecArmQH` is now `DecArmQH cap lbl`. Threaded here: `S1aDecHyps st H Pt n s cap`, `hPl` on `armQH_s1a` /
+`s1aStepH` (after `hM`), `Hy` at `hPl.ipa`, and `DecArmS1aH cap lbl` (its now unused binders `st`, `s`, `extra`
+dropped as a64 did for `DecArmQH`).
+
 Gen 21 (Architect 16:30Z): S1aStep's `S1aStep` post carries `PtCap ∧ PtHG`; `S1aZ2.toStep` and `s1aStepH` take
 `Cp : PtCap st Pt OS s ∧ PtHG H Pt` (the `DecArmQH` arms keep it by a64's `ArmQIAt.ptCap`, same `H`).
 
@@ -66,23 +72,24 @@ def DecArmKK3 (cap : capability.Cap) (lbl : U64) : Prop :=
 
 /-- **The S1a decode hypotheses discharged at the entry layer** (module docstring; a64's `ArmDecHyps`, no S1a-specific
 field so far). -/
-structure S1aDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Pt : Set U64) (s : S)
-    (cap : capability.Cap) : Prop extends ArmDecHyps st H Pt s cap
+structure S1aDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Pt : Set U64) (n : U64) (s : S)
+    (cap : capability.Cap) : Prop extends ArmDecHyps st H Pt n s cap
 
 variable {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The dispatcher-level S1a top over a64's `armQHAt`** (module docstring). -/
-theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
+theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
+    {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Ub' : Set U64}
     (I : DelIn st ar H Cs OS Vq Ub' Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
+    {lbl : U64} (hc : DecArmQH cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H Pt s cap)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H Pt hPl.ipa s cap)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aZ2 st H Cs OS Vq Vc Ub ia ie (DecArmKK3 cap lbl) s s' ⦄ := by
@@ -98,8 +105,8 @@ theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi 
         obtain ⟨_, _, _⟩ := r
         exact S1aZ2.ofK d
   · exact WP.spec_mono
-      (syscall.decode_invocation.armQHAt hA hM I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy.toArmDecHyps len blk call don
-        fp buf)
+      (syscall.decode_invocation.armQHAt hA hM hPl I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy.toArmDecHyps len blk call
+        don fp buf)
       fun r d => by
         obtain ⟨_, _, _⟩ := r
         exact S1aZ2.ofZ d fun h => h.elim hk hp
@@ -111,31 +118,32 @@ theorem S1aZ2.toStep {kk : Prop} {s s' : S} (d : S1aZ2 st H Cs OS Vc Vc Ub ia ie
   have ⟨Ub', hsub, hC, hK⟩ := (d.2.2.1 C).2
   ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 hv, hC, hK, ArmQIAt.ptCap d.1 Cp.1, Cp.2⟩
 
-variable (st) in
-/-- **The arms of the evolving S1a step top** (module docstring; extended in place). -/
-def DecArmS1aH (s : S) (cap : capability.Cap) (lbl : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) : Prop :=
-  DecArmQH st s cap lbl extra ∨ DecArmS1a cap lbl
+/-- **The arms of the evolving S1a step top** (module docstring; extended in place; gen 22: the binders `st`, `s`,
+`extra` dropped with a64's `DecArmQH cap lbl`). -/
+def DecArmS1aH (cap : capability.Cap) (lbl : U64) : Prop :=
+  DecArmQH cap lbl ∨ DecArmS1a cap lbl
 
 variable {Uq : Set U64}
 
 /-- **The evolving S1a step top over the entry-hypothesis record** (module docstring). -/
-theorem syscall.decode_invocation.s1aStepH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+theorem syscall.decode_invocation.s1aStepH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
+    {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b)
-    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (a : A) {lbl : U64} (hc : DecArmS1aH st s cap lbl extra)
+    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (a : A) {lbl : U64} (hc : DecArmS1aH cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H Pt s cap)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H Pt hPl.ipa s cap)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ := by
   rcases hc with hc | hc
-  · exact WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM I hKZ hPI D P B Y hcap hks
+  · exact WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM hPl I hKZ hPI D P B Y hcap hks
       a hc hIq hSC Hy len blk call don fp buf) fun _ d => d.toStep I.vcc C Cp
   · exact syscall.decode_invocation.s1aStep hA I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal Cp a hc hIq hSC len blk
       call don fp buf

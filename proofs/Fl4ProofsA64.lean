@@ -928,6 +928,8 @@ import Fl4ProofsA64.P1.S1aPtCap
 import Fl4ProofsA64.P1.S1aPtStep
 import Fl4ProofsA64.P1.S1aVsDec
 import Fl4ProofsA64.P1.S1aPtCol
+import Fl4ProofsA64.P1.S1aBootW1
+import Fl4ProofsA64.P1.S1aS2Dec
 import Fl4ProofsA64.P1.MdbRunF
 import Fl4ProofsA64.P1.MdbRunW
 import Fl4ProofsA64.P1.MdbRunQ

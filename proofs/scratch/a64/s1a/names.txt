@@ -295,3 +295,16 @@ Fl4ProofsA64.P1.W7.R.ST.PtHG.poolEnd
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aPt
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtVJ
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepPt
+Fl4ProofsA64.P1.W7.R.ST.s2g_sub
+Fl4ProofsA64.P1.W7.R.ST.s2g_assoc
+Fl4ProofsA64.P1.W7.R.ST.s2gRe
+Fl4ProofsA64.P1.W7.R.ST.s2gRe_in
+Fl4ProofsA64.P1.W7.R.ST.s2gRe_up
+Fl4ProofsA64.P1.W7.R.ST.S2DecTy.ofS2Ty
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Pt_l1
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Pt_l2
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Pt_l3
+Fl4ProofsA64.P1.W7.R.ST.BootWit.capOf_ptK
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptCapK
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptHG
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_s1aPtCol

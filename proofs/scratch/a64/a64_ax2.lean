@@ -456,6 +456,8 @@ import Fl4ProofsA64.P2.BootStartP
 import Fl4ProofsA64.P1.BootScAp
 import Fl4ProofsA64.P2.BootSysA
 import Fl4ProofsA64.P1.BootW1Win
+import Fl4ProofsA64.P1.S1aBootW1
+import Fl4ProofsA64.P1.S1aS2Dec
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6537,3 +6539,24 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.addr_lt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.pg_lt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.tab_eq
+-- A64-S1A gen 22
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1aH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1aPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2g_sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2g_assoc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2gRe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2gRe_in
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2gRe_up
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2DecTy.ofS2Ty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Pt_l1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Pt_l2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Pt_l3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.capOf_ptK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptCapK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptHG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_s1aPtCol
