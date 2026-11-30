@@ -362,6 +362,7 @@ import Fl4ProofsA64.P1.S1aTcbRt
 import Fl4ProofsA64.P1.S1aPoolRt
 import Fl4ProofsA64.P1.S1aPoolOff
 import Fl4ProofsA64.P1.S1aBoot
+import Fl4ProofsA64.P1.S1aUbRt
 import Fl4ProofsA64.P1.MdbCnArmQ
 import Fl4ProofsA64.P1.S1aFrW
 open Lean Elab Command in
@@ -4771,3 +4772,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffUt.mono
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.toUb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.toFw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcKept
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcHA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbPoolT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbPoolT.set
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbPoolT.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.ubPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.offNoCh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ubPoolT

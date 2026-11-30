@@ -69,6 +69,25 @@ theorem UtArgs.dev12 {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot 
   · exfalso
     rcases UtArgs.devK hU with h | h | h | h <;> omega
 
+/-- (A64-S1A gen 3) **The kept VCPUs at a creation's end** (`UtEnd.vcH`'s first case, moved). -/
+theorem UtEnd.vcKept {Vc : Set U64} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb : U64}
+    {dev : Bool} {aligned nt us dest off win : U64}
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) (X : UtX H H1 lo hi us)
+    (h : VcH H Vc) : VcH H' (VcKeptR H Vc lo hi) := by
+  rintro v ⟨hv, hD⟩
+  rcases X.kept v _ (h v hv) with h1 | ⟨i1, i2⟩
+  · exact U.grow _ _ h1
+  · exfalso
+    apply hD
+    have hb : (HKind.other 12).bits = 12 := rfl
+    rw [hb] at i2
+    unfold RegionD MeetsR
+    rw [h v hv]
+    show ¬ (v.val + 2 ^ 12 ≤ lo ∨ hi ≤ v.val)
+    have e2 : (2 : Nat) ^ 12 = 4096 := by norm_num
+    rw [e2] at i2 ⊢
+    omega
+
 /-- **`VcH` at a creation's end** over the kept and the new VCPUs (module docstring; mirrors `UtEnd.vc`). -/
 theorem UtEnd.vcH {Vc : Set U64} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb : U64}
     {dev : Bool} {aligned nt us dest off win : U64}
@@ -77,19 +96,8 @@ theorem UtEnd.vcH {Vc : Set U64} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s
     (hHn : dev = false →
       ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k)
     (h : VcH H Vc) : VcH H' (VcKeptR H Vc lo hi ∪ NewVc nt aligned us win) := by
-  rintro v (⟨hv, hD⟩ | ⟨h12, j, hj, rfl⟩)
-  · rcases X.kept v _ (h v hv) with h1 | ⟨i1, i2⟩
-    · exact U.grow _ _ h1
-    · exfalso
-      apply hD
-      have hb : (HKind.other 12).bits = 12 := rfl
-      rw [hb] at i2
-      unfold RegionD MeetsR
-      rw [h v hv]
-      show ¬ (v.val + 2 ^ 12 ≤ lo ∨ hi ≤ v.val)
-      have e2 : (2 : Nat) ^ 12 = 4096 := by norm_num
-      rw [e2] at i2 ⊢
-      omega
+  rintro v (hk | ⟨h12, j, hj, rfl⟩)
+  · exact UtEnd.vcKept U X h v hk
   · exact hHn (hd12 h12) j hj _ (by rw [h12]; simp [newKind])
 
 end ST

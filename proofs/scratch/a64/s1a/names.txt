@@ -43,3 +43,12 @@ Fl4ProofsA64.P1.W7.R.ST.NtOffU.empty
 Fl4ProofsA64.P1.W7.R.ST.VcOK.boot
 Fl4ProofsA64.P1.W7.R.ST.VcTy.boot
 Fl4ProofsA64.P1.W7.R.ST.KsBridge.boot
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcKept
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcHA
+Fl4ProofsA64.P1.W7.R.ST.UbPoolT
+Fl4ProofsA64.P1.W7.R.ST.UbPoolT.set
+Fl4ProofsA64.P1.W7.R.ST.UbPoolT.keep
+Fl4ProofsA64.P1.W7.R.ST.PoolPost.ubPool
+Fl4ProofsA64.P1.W7.R.ST.UserOffFr.offNoCh
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUb
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ubPoolT
