@@ -38,6 +38,7 @@ namespace R
 namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **A nonzero `sched_params_sc` result is the SC slot's `SchedContext` cap** (module docstring). -/
@@ -119,7 +120,7 @@ theorem tcb.decode_set_sched_params.armQIAt {s s1 : S} {a1 : A} {t len buf : U64
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
-    (Hy : ArmDecHyps st H Pt s (.Thread t))
+    (Hy : ArmDecHyps st H Pt n s (.Thread t))
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_set_sched_params st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
@@ -341,7 +342,7 @@ theorem tcb.decode.sspQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf 
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
-    (Hy : ArmDecHyps st H Pt s (.Thread t)) (hl : lbl = fl4_abi.label.TCBSetSchedParams) :
+    (Hy : ArmDecHyps st H Pt n s (.Thread t)) (hl : lbl = fl4_abi.label.TCBSetSchedParams) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
       ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   unfold tcb.decode
@@ -361,7 +362,7 @@ theorem syscall.decode_invocation.ssp_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
-    (Hy : ArmDecHyps st H Pt s (.Thread t)) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSchedParams)
+    (Hy : ArmDecHyps st H Pt n s (.Thread t)) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSchedParams)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=

@@ -42,6 +42,7 @@ namespace R
 namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-! ## The Stage-2 exclusions of `DecArmQH` -/
@@ -244,13 +245,13 @@ theorem vspace.decode_test_and_clear_accessed.armQ (hA : P0.ArchTotal ar) {s : S
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap0 extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s cap0) (a : A)
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s cap0) (a : A)
     (fp : U64) (fsz : capability.FrameSize) (fr : U64) (fd fm fe : Bool) (fa fv : U64) (call : Bool) :
     vspace.decode_test_and_clear_accessed st ar s a ⟨fp, fsz, fr, fd, fm, fe, fa, fv⟩ call ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hBw : ∀ b, PtW Pt b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb =>
     ⟨I.del.vr.om b (Or.inl hb), I.del.vr.sg b (Or.inl hb)⟩
@@ -327,7 +328,7 @@ theorem syscall.decode_invocation.tca_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
       (.Frame fp fsz fr fd fm fe fa fv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.Frame fp fsz fr fd fm fe fa fv)) (a : A) {lbl : U64}
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s (.Frame fp fsz fr fd fm fe fa fv)) (a : A) {lbl : U64}
     (hl : lbl = fl4_abi.label.ARMPageTestAndClearAccessed)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm fe fa fv) blk call don fp' buf extra

@@ -37,6 +37,7 @@ namespace R
 namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 set_option maxHeartbeats 4000000 in
@@ -158,7 +159,7 @@ theorem syscall.decode_invocation.ptUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
       (.PageTable ptr mp ma mv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.PageTable ptr mp ma mv))
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s (.PageTable ptr mp ma mv))
     (hcap : obj.Slot.cap st slot s = ok (.PageTable ptr mp ma mv)) (hn : mp = true → NoS2At st s ma) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMPageTableUnmap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.PageTable ptr mp ma mv) blk call don fp' buf extra
@@ -168,7 +169,7 @@ theorem syscall.decode_invocation.ptUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
   have hcs : capA st s slot = .PageTable ptr mp ma mv := okinj ((capA_eq s slot).symm.trans hcap)
   obtain ⟨hpt, hpw⟩ := Hy.ptCap ptr mp ma mv rfl
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   have hw : CapRt.EncWf (capA st s slot) := CapRt.decodeF_encWf _ _
   rw [hcs] at hw
   obtain ⟨a', v', hdc⟩ := CapRt.rt_PageTableA ptr false 0#u64 0#u64 hw.1

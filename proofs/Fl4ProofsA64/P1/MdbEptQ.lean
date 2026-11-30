@@ -21,14 +21,15 @@ Source (crates/fl4-core/src/arch/aarch64/ept.rs; vspace.rs):
     covers both granules by one `.other 13` object);
   - `desc`: in a granule of `Te` with `Re > 0`, a descriptor with `e & 3 = 3` names a granule of `Te` one level
     down. Leaf descriptors with `e & 3 = 3` sit at `Re = 0` (shift 12), where nothing is asked; blocks have `e & 3 = 1`.
-  It reads only `PtW Pp` and `PtW Te` words: `S2DecTy.keep` along a `VsKeep` step.
+  It reads only `PtW Pp` and `PtW Te` words: `S2DecTy.keep` along a `VsKeep` step. (gen 162) The structure itself
+  moved unchanged to MdbArmQH (it is part of `ArmDecHyps.vs`, F4).
 * Walks (geometry `n` the arch's, QueueS2Ty's [P] `ArchPlat`): `s2_slot` (an entry of the 8 KiB root is a word of one
   of its granules), **`ept.find.d`**, **`ept.lookup_slot_loop.d`** / **`ept.lookup_slot.d`** (invariant `EkS`),
   **`ept.unmap_table_loop.d`** (invariant `UtS`), **`ept.unmap.zD`**, **`ept.unmap_table.zD`** (unchanged, or one
   `PtW Te` word written `0`), **`vspace.unmap_page_table.zS`** (all three branches, tag 1 included: one `PtW (Tb ∪ Te)`
   word written `0`).
 
-Why the typing is stated at a geometry `n` (stop-first finding F4 of gen 161): a 4-level walk over a 3-level tree
+Why the typing is stated at a geometry `n` (finding F4 of gen 161, ruled 17:09Z: `ArmDecHyps` gained the binder `n`): a 4-level walk over a 3-level tree
 follows a level-3 page descriptor (`e & 3 = 3`) at shift 21 and ends in a frame, so no geometry-free clause both holds
 on reachable states and keeps the walk in `Pt`; the walk reads `Arch::s2_ipa_bits`, so the arm needs the platform
 constant ([P] `ArchPlat ar`) and the clause at that constant.
@@ -125,17 +126,6 @@ theorem syscall.decode_invocation.ept_armQIAt (hA : P0.ArchTotal ar) {s : S}
   exact ept.decode.armQ hA I D P B Y hks a lbl len _ slot buf
 
 /-! ## The Stage-2 typing at the decode state -/
-
-/-- **The Stage-2 table typing at geometry `n`** (module docstring; ruling item 1). -/
-structure S2DecTy (st : machine.Store S) [L : LawfulStore st] (Pp Te : Set U64) (Re : U64 → Nat) (n : U64) (s : S) :
-    Prop where
-  root : ∀ p ∈ Pp, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → (L.mem s (wa p o) &&& 3#u64) = 1#u64 →
-    (L.mem s (wa p o) &&& ~~~3#u64) ∈ Te ∧ Re (L.mem s (wa p o) &&& ~~~3#u64) + 1 = s2lv n ∧
-      wa (L.mem s (wa p o) &&& ~~~3#u64) 4096#u64 ∈ Te ∧
-      Re (wa (L.mem s (wa p o) &&& ~~~3#u64) 4096#u64) + 1 = s2lv n
-  desc : ∀ p ∈ Te, 0 < Re p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → (L.mem s (wa p o) &&& 3#u64) = 3#u64 →
-    wa (L.mem s (wa p o) &&& ept.ADDR_MASK) layout.PPTR_BASE ∈ Te ∧
-      Re (wa (L.mem s (wa p o) &&& ept.ADDR_MASK) layout.PPTR_BASE) + 1 = Re p
 
 section s2
 variable {kb n : U64} {Pp Tb Te : Set U64} {Lv Re : U64 → Nat}

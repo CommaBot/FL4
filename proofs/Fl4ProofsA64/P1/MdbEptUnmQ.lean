@@ -8,14 +8,13 @@ Source (crates/fl4-core/src/arch/aarch64/vspace.rs `decode_frame` 687–728, `de
 (MdbVsUnmQ's `pgUnmap_armQIAt`, MdbVsMapC's `ptUnmap_armQIAt`) with the Stage-2 walk in place of the Stage-1 one;
 each walk writes at most one `0` into a word of a granule of `Te ⊆ Pt` (`UnmMid.wr0`).
 
-* **`VsDecS2 st Pt n s`**: MdbArmQH's `VsDecTy` (pools `Pp`, tables `Tb`, inside `Pt`) together with MdbEptQ's
-  `S2DecTy` at geometry `n` over granules `Te ⊆ Pt` — the form proposed for `ArmDecHyps.vs` (finding F4 below).
+* **`VsDecS2 st Pt n s`**: MdbArmQH's `VsDecTy` (pools `Pp`, tables `Tb`, inside `Pt`) together with
+  `S2DecTy` at geometry `n` over granules `Te ⊆ Pt` — (gen 162, F4 ruled 17:09Z) now `ArmDecHyps.vs`; the definition
+  moved unchanged to MdbArmQH.
 * **`syscall.decode_invocation.pgUnmapE_armQIAt`** (a `Frame … true …` cap at `ARMPageUnmap`) and
   **`syscall.decode_invocation.ptUnmapS_armQIAt`** (a `PageTable` cap at `ARMPageTableUnmap`, every pool tag; no
-  `NoS2At`). Both take QueueS2Ty's [P] `hPl : ArchPlat ar` and `VsDecS2 st Pt hPl.ipa s` as hypotheses and are
-  **not dispatched** by `armQHAt` (stop-first finding F4 of gen 161): `ArmDecHyps` / `VsDecTy` see neither the arch
-  nor the IPA width, so the Stage-2 clause cannot be stated at the geometry the walk reads without a statement
-  change outside `VsDecTy` (the arch's constant reaching `armQHAt`, and the clause tied to it).
+  `NoS2At`). Both take QueueS2Ty's [P] `hPl : ArchPlat ar` and `VsDecS2 st Pt hPl.ipa s` as hypotheses; (gen 162,
+  F4 ruled 17:09Z) MdbArmQHD dispatches both with `n := hPl.ipa` and `hV := Hy.vs`.
 
 Named premises: QueueS2Ty's [P] `ArchPlat.s2_ipa_bits_const` (existing, as `hPl`). Case facts: none new.
 -/
@@ -36,13 +35,8 @@ namespace R
 namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
-
-/-- **`VsDecTy` with the Stage-2 clause at geometry `n`** (module docstring; the form proposed for
-`ArmDecHyps.vs`). -/
-def VsDecS2 (st : machine.Store S) [L : LawfulStore st] (Pt : Set U64) (n : U64) (s : S) : Prop :=
-  ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧ Te ⊆ Pt ∧
-    VsDecTy st (L.ksb s) Pp Tb Lv s ∧ S2DecTy st Pp Te Re n s
 
 set_option hygiene false in
 local macro "lbl_neU" : tactic => `(tactic| exact lbl_ne_of_val (by
@@ -114,7 +108,7 @@ theorem syscall.decode_invocation.ptUnmapS_armQIAt (hA : P0.ArchTotal ar) (hPl :
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
       (.PageTable ptr mp ma mv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.PageTable ptr mp ma mv)) (hV : VsDecS2 st Pt hPl.ipa s)
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s (.PageTable ptr mp ma mv)) (hV : VsDecS2 st Pt hPl.ipa s)
     (hcap : obj.Slot.cap st slot s = ok (.PageTable ptr mp ma mv)) (a : A) {lbl : U64}
     (hl : lbl = fl4_abi.label.ARMPageTableUnmap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
