@@ -380,6 +380,8 @@ import Fl4ProofsA64.P1.MdbArmDfB
 import Fl4ProofsA64.P1.MdbArmDm
 import Fl4ProofsA64.P1.S1aArmCol
 import Fl4ProofsA64.P1.S1aBootV
+import Fl4ProofsA64.P1.S1aArmTop
+import Fl4ProofsA64.P1.S1aRtCol
 import Fl4ProofsA64.P1.MdbRtBlk
 import Fl4ProofsA64.P1.MdbTabKeep
 import Fl4ProofsA64.P1.MdbRtArm
@@ -5113,3 +5115,27 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.apBack
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.armQIV
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_armQIV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrameOK.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrameWords.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffUt.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCapCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCapCol.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqAck_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tls_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcRead_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scConsumed_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newSl_in
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotPlacedN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotKsN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapHN
