@@ -126,26 +126,30 @@ theorem error_mrs_il (m : machine.Store S) (x : S) (t buf : U64) :
   unfold syscall.error_mrs; rfl
 
 set_option maxHeartbeats 4000000 in
-/-- **`Once` through an error reply** whose error writes no message register (`he`): the receiver's buffer lookup
-and `BADGE` on `guard st R0 W0`, then, with the buffer set, one read of the buffer word `DEBUG_MESSAGE_START + 1`
-from the empty touched set, then writes only (on `guard st R0 ⊤`); the continuation holds for every touched set. -/
-theorem once_postErr {Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → Rd q ∧ ¬ User q)
+/-- **`Once` through `syscall.reply_error t e`** (gen P2-LVM 6, `once_postErr` generalised): the receiver's buffer
+lookup and `BADGE` on `guard st R0 W0`, the error words by `hem` (from the empty touched set; afterwards the touched
+set is at most `U b`, which misses the buffer word `DEBUG_MESSAGE_START + 1`), then, with the buffer set, one read of
+that word, then writes only (on `guard st R0 ⊤`); the continuation holds for every touched set. -/
+theorem once_replyErrG {Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → Rd q ∧ ¬ User q)
     (hW0 : ∀ q, W0 q → ¬ User q) {t sl : U64} {e : error.SysError}
-    (he : ∀ (m : machine.Store S) x b, syscall.error_mrs m x t b e = ok (0#u64, x))
     (hsl : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok sl)
     (hI : R0 (core.num.U64.wrapping_add t 3512#u64)) (h0 : R0 sl) (h8 : R0 (core.num.U64.wrapping_add sl 8#u64))
-    (hB : W0 (regA t layout.reg.BADGE))
-    {K : core.result.Result Unit error.Exc → SProg Y} {x : S} {a : A} {Wd : Set U64} {r' : Y × S × A}
-    {w : core.result.Result Unit error.Exc × S × A}
-    (h : interp st ar ((R.invPostG t (.Err (.Sys e))).sbind K) x a = ok r')
-    (hd : interp st ar (R.invPostG t (.Err (.Sys e))) x a = ok w)
-    (hK : interp st ar (K w.1) w.2.1 w.2.2 = ok r' → ∀ Wd' T', Once st ar Rd User Wd' T' (K w.1) w.2.1 w.2.2) :
-    Once st ar Rd User Wd ∅ ((R.invPostG t (.Err (.Sys e))).sbind K) x a := by
-  have hd' : interp st ar ((R.invPostG t (.Err (.Sys e))).sbind SProg.ret) x a = ok w := by
+    (hB : W0 (regA t layout.reg.BADGE)) (U : U64 → Set U64)
+    (hU : ∀ b i, syscall.DEBUG_MESSAGE_START + 1#u64 = ok i →
+      core.num.U64.wrapping_add b (core.num.U64.wrapping_mul i 8#u64) ∉ U b)
+    (hem : ∀ {Z : Type} (b : U64) (x1 : S) (a1 : A) (k : U64 → SProg Z) (Wd1 : Set U64) (r1 : Z × S × A)
+      (r0 : U64 × S × A), interp st ar ((R.syscall.error_mrs t b e).sbind k) x1 a1 = ok r1 →
+      interp st ar (R.syscall.error_mrs t b e) x1 a1 = ok r0 →
+      (interp st ar (k r0.1) r0.2.1 r0.2.2 = ok r1 → ∀ Wd', Once st ar Rd User Wd' (U b) (k r0.1) r0.2.1 r0.2.2) →
+      Once st ar Rd User Wd1 ∅ ((R.syscall.error_mrs t b e).sbind k) x1 a1)
+    {K : Unit → SProg Y} {x : S} {a : A} {Wd : Set U64} {r' : Y × S × A} {w : Unit × S × A}
+    (h : interp st ar ((R.syscall.reply_error t e).sbind K) x a = ok r')
+    (hd : interp st ar (R.syscall.reply_error t e) x a = ok w)
+    (hK : interp st ar (K ()) w.2.1 w.2.2 = ok r' → ∀ Wd' T', Once st ar Rd User Wd' T' (K ()) w.2.1 w.2.2) :
+    Once st ar Rd User Wd ∅ ((R.syscall.reply_error t e).sbind K) x a := by
+  have hd' : interp st ar ((R.syscall.reply_error t e).sbind SProg.ret) x a = ok w := by
     rw [SProg.sbind_ret]; exact hd
   clear hd
-  unfold R.invPostG at h hd' ⊢
-  simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret, SProg.blk, SProg.sbind_assoc, SProg.sbind] at h hd' ⊢
   unfold R.syscall.reply_error at h hd' ⊢
   simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret, SProg.blk, SProg.sbind_assoc, SProg.sbind] at h hd' ⊢
   -- the buffer lookup
@@ -168,29 +172,25 @@ theorem once_postErr {Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → Rd
   rw [R.obj.Tcb.set_reg_eq] at h1
   obtain ⟨x1, -, rfl⟩ := bind_shape h1
   dsimp only at h hd2 ⊢
-  -- the error words: none
-  refine once_gstep hR0 hW0 (R.syscall.error_mrs_nz _ _ _) h (fun r h1 => ?_) (fun r h1 hk Wd3 _ => ?_)
-  · rw [R.syscall.error_mrs_eq] at h1 ⊢
-    rw [he] at h1 ⊢
-    exact h1
+  -- the error words
+  obtain ⟨r, h1, -⟩ := bind_eq_ok' ((interp_sbind _ _ _ _ _ _).symm.trans h)
+  refine hem b x1 a _ Wd2 r' r h h1 (fun h Wd3 => ?_)
   have hd3 := hd_step hd2 h1
-  replace h := hk
-  rw [R.syscall.error_mrs_eq, he] at h1
-  obtain ⟨v, ev, rfl⟩ := bind_shape h1
-  cases ok_inj_ff ev
+  rw [R.syscall.error_mrs_eq] at h1
+  obtain ⟨⟨len, x2⟩, -, rfl⟩ := bind_shape h1
   dsimp only at h hd3 ⊢
   simp only [fl4_abi.config.KERNEL_INVOCATION_REPORT_ERROR_IPC, ↓reduceIte] at h hd3 ⊢
   -- after the buffer word: writes only, for every touched set
   have tail : ∀ (x4 : S) (a : A) (len1 : U64) Wd4 T4,
       interp st ar (((SProg.liftR (error.SysError.code e)).sbind fun i =>
         (SProg.liftR (msginfo.MessageInfo.new i 0#u64 0#u64 len1)).sbind fun mi =>
-          (R.msg.set_msg_info t mi).sbind fun _ => K (core.result.Result.Ok ()))) x4 a = ok r' →
+          (R.msg.set_msg_info t mi).sbind fun _ => K ())) x4 a = ok r' →
       interp st ar (((SProg.liftR (error.SysError.code e)).sbind fun i =>
         (SProg.liftR (msginfo.MessageInfo.new i 0#u64 0#u64 len1)).sbind fun mi =>
-          (R.msg.set_msg_info t mi).sbind fun _ => SProg.ret (core.result.Result.Ok ()))) x4 a = ok w →
+          (R.msg.set_msg_info t mi).sbind fun _ => SProg.ret ())) x4 a = ok w →
       Once st ar Rd User Wd4 T4 ((SProg.liftR (error.SysError.code e)).sbind fun i =>
         (SProg.liftR (msginfo.MessageInfo.new i 0#u64 0#u64 len1)).sbind fun mi =>
-          (R.msg.set_msg_info t mi).sbind fun _ => K (core.result.Result.Ok ())) x4 a := by
+          (R.msg.set_msg_info t mi).sbind fun _ => K ()) x4 a := by
     intro x4 a len1 Wd4 T4 h hd
     refine once_liftR h (fun i ei h => ?_)
     replace hd := hd_liftR hd ei
@@ -212,7 +212,7 @@ theorem once_postErr {Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → Rd
     refine once_liftR h (fun i ei h => ?_)
     have hd3' := hd_liftR hd3 ei
     clear hd3
-    refine once_bufget h (fun hq => by simp at hq) (fun v hrv h => ?_)
+    refine once_bufget h (hU b i ei) (fun v hrv h => ?_)
     have hd4 := interp_bufget hd3' hrv
     try simp only [SProg.sbind] at h hd4 ⊢
     refine once_gstepW (W0 := fun _ => True) hR0 (R.msg.buf_set_nz _ _ _) h (fun r h1 => ?_)
@@ -225,6 +225,37 @@ theorem once_postErr {Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → Rd
   · rw [if_neg hb0] at h hd3 ⊢
     try simp only [SProg.sbind_assoc, SProg.sbind] at h hd3 ⊢
     exact tail _ _ _ _ _ h hd3
+
+set_option maxHeartbeats 4000000 in
+/-- **`Once` through an error reply** whose error writes no message register (`he`): the receiver's buffer lookup
+and `BADGE` on `guard st R0 W0`, then, with the buffer set, one read of the buffer word `DEBUG_MESSAGE_START + 1`
+from the empty touched set, then writes only (on `guard st R0 ⊤`); the continuation holds for every touched set. -/
+theorem once_postErr {Y : Type} {R0 W0 : U64 → Prop} (hR0 : ∀ q, R0 q → Rd q ∧ ¬ User q)
+    (hW0 : ∀ q, W0 q → ¬ User q) {t sl : U64} {e : error.SysError}
+    (he : ∀ (m : machine.Store S) x b, syscall.error_mrs m x t b e = ok (0#u64, x))
+    (hsl : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok sl)
+    (hI : R0 (core.num.U64.wrapping_add t 3512#u64)) (h0 : R0 sl) (h8 : R0 (core.num.U64.wrapping_add sl 8#u64))
+    (hB : W0 (regA t layout.reg.BADGE))
+    {K : core.result.Result Unit error.Exc → SProg Y} {x : S} {a : A} {Wd : Set U64} {r' : Y × S × A}
+    {w : core.result.Result Unit error.Exc × S × A}
+    (h : interp st ar ((R.invPostG t (.Err (.Sys e))).sbind K) x a = ok r')
+    (hd : interp st ar (R.invPostG t (.Err (.Sys e))) x a = ok w)
+    (hK : interp st ar (K w.1) w.2.1 w.2.2 = ok r' → ∀ Wd' T', Once st ar Rd User Wd' T' (K w.1) w.2.1 w.2.2) :
+    Once st ar Rd User Wd ∅ ((R.invPostG t (.Err (.Sys e))).sbind K) x a := by
+  have hd' : interp st ar ((R.invPostG t (.Err (.Sys e))).sbind SProg.ret) x a = ok w := by
+    rw [SProg.sbind_ret]; exact hd
+  clear hd
+  unfold R.invPostG at h hd' ⊢
+  simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret, SProg.blk, SProg.sbind_assoc, SProg.sbind] at h hd' ⊢
+  rw [interp_sbind] at hd'
+  obtain ⟨w0, hw0, hd'⟩ := bind_eq_ok' hd'
+  rw [interp_ret'] at hd'
+  have ew := ok_inj_ff hd'
+  subst ew
+  exact once_replyErrG hR0 hW0 hsl hI h0 h8 hB (fun _ => ∅) (fun _ _ _ => Set.notMem_empty _)
+    (fun b x1 a1 k Wd1 r1 r0 h hd hk => once_gstep hR0 hW0 (R.syscall.error_mrs_nz _ _ _) h
+      (fun r h1 => by rw [R.syscall.error_mrs_eq] at h1 ⊢; rw [he] at h1 ⊢; exact h1)
+      (fun r h1 h2 Wd' _ => by rw [h1] at hd; cases ok_inj_ff hd; exact hk h2 Wd')) h hw0 hK
 
 end post
 

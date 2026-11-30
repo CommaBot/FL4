@@ -239,8 +239,8 @@ def performIoportControlInvocation (i : IoPortControlInvocation) : SMonad Z Unit
   match i with
   | .ioPortControlInvocation f l destSlot controlSlot => do
     setIoportMask f l true
-    let _c ← pure (Cap.archObjectCap (.ioPortCap f l))
-    capInsert (.archObjectCap (.ioPortCap f l)) controlSlot destSlot
+    let _c ← pure (Cap.archObjectCap (.ioPortCap f l none))
+    capInsert (.archObjectCap (.ioPortCap f l none)) controlSlot destSlot
 
 /-- l4v: Arch_A.X64_A.arch_no_return (`abbreviation`). -/
 abbrev archNoReturn (oper : SMonad Z Unit) : SMonad Z (List Data) := do

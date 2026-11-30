@@ -28,7 +28,9 @@ Where the abstraction loses information, it is deliberate and listed here:
   unchecked state write stays in the 128-entry IRQ table).
 - `IoPort { first, last }`: `CapWf` also orders the range (`first ≤ last`,
   l4v `valid_cap`; FL4's IOPortControl issue rejects `last < first`), so
-  `free_ioports` clears exactly the spec's `free_ioport_range`.
+  `free_ioports` clears exactly the spec's `free_ioport_range`. Its owner
+  word `vcpu` is the spec's `acapIoPortVcpu` (`ioOwnerOf`: `0` is `none`,
+  a nonzero word `w` is `some w`; decision Q2, VIRT-PLAN.md §3.3.1).
 - `SchedContext { size_bits }` is absolute in FL4 and relative to
   `min_sched_context_bits` in the spec (`Retype_A.default_cap`), so the
   abstraction subtracts it (`CapWf`: `size_bits ≥ 7`).
@@ -244,6 +246,11 @@ def frameSizeOf : capability.FrameSize → Fl4Spec.VMPageSize
 CNode radix. -/
 def zombieBits (zt : U64) : Option Nat := if zt.val = 65 then none else some zt.val
 
+/-- The I/O-port owner of FL4's `Cap::IoPort.vcpu` word (decision Q2): `0` is no owner. -/
+def ioOwnerOf (w : U64) : Option Fl4Spec.ObjRef := if w.val = 0 then none else some w.bv
+
+@[simp] theorem ioOwnerOf_zero : ioOwnerOf 0#u64 = none := rfl
+
 /-- The abstract cap of a decoded FL4 cap. Faithful under `CapWf`. -/
 def absCap : capability.Cap → Fl4Spec.Cap
   | .Null => .nullCap
@@ -272,7 +279,7 @@ def absCap : capability.Cap → Fl4Spec.Cap
   | .AsidControl => .archObjectCap .asidControlCap
   | .AsidPool p base => .archObjectCap (.asidPoolCap p.bv base.bv)
   | .IoPortControl => .archObjectCap .ioPortControlCap
-  | .IoPort f l _ => .archObjectCap (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val))
+  | .IoPort f l w => .archObjectCap (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val) (ioOwnerOf w))
   -- #68: the FL4 extension cap of the spec (`Fl4Spec/Ext/Tdx`).
   | .TdxControl => .archObjectCap .tdxControlCap
 

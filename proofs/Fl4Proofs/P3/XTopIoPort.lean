@@ -100,12 +100,12 @@ theorem decode_invocation_ioportXS {AR : A → Fl4Spec.Cr3 → Prop}
   obtain ⟨-, hlO, hlX⟩ := hlbl
   have herr : ∀ {Q : Fl4Spec.ArchInvocation → S → A → Prop} (res : core.result.Result Unit error.Exc × S × A),
       (∀ inv s' a', (Fl4Spec.decodePortInvocation (Z := Unit) slbl (args.map UScalar.bv)
-          (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))).run σ = ({(.ok inv, σ)}, False) →
+          (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)).run σ = ({(.ok inv, σ)}, False) →
         Q inv s' a' → TopPostDMX (L := L) X σ blk call don
           (specDec fp slbl (args.map UScalar.bv) ci sl (.IoPort first last 0#u64) excaps buffer) s
           (.Ok (), s', a')) →
       PortPost σ (Fl4Spec.decodePortInvocation slbl (args.map UScalar.bv)
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))) s ar Q res →
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)) s ar Q res →
       TopPostDMX (L := L) X σ blk call don
         (specDec fp slbl (args.map UScalar.bv) ci sl (.IoPort first last 0#u64) excaps buffer) s res := by
     intro Q res hok h
@@ -170,12 +170,12 @@ theorem decode_invocation_ioportX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMas
   obtain ⟨-, hlO, hlX⟩ := hlbl
   have herr : ∀ {Q : Fl4Spec.ArchInvocation → S → A → Prop} (res : core.result.Result Unit error.Exc × S × A),
       (∀ inv s' a', (Fl4Spec.decodePortInvocation (Z := Unit) slbl (args.map UScalar.bv)
-          (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))).run σ = ({(.ok inv, σ)}, False) →
+          (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)).run σ = ({(.ok inv, σ)}, False) →
         Q inv s' a' → TopPostDMX (L := L) (XTop (L := L) AR) σ blk call don
           (specDec fp slbl (args.map UScalar.bv) ci sl (.IoPort first last 0#u64) excaps buffer) s
           (.Ok (), s', a')) →
       PortPost σ (Fl4Spec.decodePortInvocation slbl (args.map UScalar.bv)
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))) s ar Q res →
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)) s ar Q res →
       TopPostDMX (L := L) (XTop (L := L) AR) σ blk call don
         (specDec fp slbl (args.map UScalar.bv) ci sl (.IoPort first last 0#u64) excaps buffer) s res := by
     intro Q res hok h

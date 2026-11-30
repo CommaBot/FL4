@@ -2,6 +2,9 @@
 P3 (DESIGN.md §9), KENTRY-PLAN g2i: **`ZNoBlk` from `SpecGlob` at a `JAtZ`**
 (moved unchanged from XTopJointLiveCn, so that the `Steps.jat` callers with
 `SpecGlob` at hand supply XTopJointStep's `ZNoBlk` premise).
+
+(mmuAD gen 42b63) Stated over `JAtZB` in place (`JAtZB.zNoBlk`; it reads no `ext`), `JAtZ.zNoBlk` its corollary,
+statement unchanged.
 -/
 import Fl4Proofs.P3.SpecGlob
 open Aeneas Aeneas.Std Result
@@ -18,7 +21,7 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 
 set_option maxHeartbeats 4000000 in
 /-- **`ZNoBlk` from `SpecGlob` at `J`** (module docstring). -/
-theorem JAtZ.zNoBlk {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.zNoBlk {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hsg : SpecGlob σ) : ZNoBlk Z.th (L.mem s) (L.ksb s) := by
   intro y hy p zt n hz k hk hb
   obtain ⟨hb1, hb2⟩ := hb
@@ -61,6 +64,11 @@ theorem JAtZ.zNoBlk {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L)
       apply hsg.ref sl.1 sl.2 _ ha0 (by simp [IsPageCap, absCap]) (BitVec.ofNat 8 i.val)
       rw [J.xtop.fin.1.1.2.2.2.1.node i hi128, ← hpn]
       simp [absCap, Fl4Spec.objRefs]
+
+/-- `JAtZB.zNoBlk` at `JAtZ` (mmuAD gen 42b63: via `JAtZ.toB`). -/
+theorem JAtZ.zNoBlk {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hsg : SpecGlob σ) : ZNoBlk Z.th (L.mem s) (L.ksb s) :=
+  J.toB.zNoBlk hsg
 
 end
 

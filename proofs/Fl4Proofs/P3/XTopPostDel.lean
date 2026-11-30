@@ -8,6 +8,9 @@ StepSem's `Steps.irqWr` and IoControl's `Steps.mask`).
 
 The cleanup caps are well formed (`CapWf`): an IRQ handler's number is below
 128 (FL4's IRQ count), an IO port cap's range is ordered.
+
+(mmuAD gen 42b59) `post_irqXW`: `post_irqX` with its one written word (the
+IRQ's state word) and the spec's outcome; `post_irqX` its projection.
 -/
 import Fl4Proofs.P3.XTopTcbData
 import Fl4Proofs.P3.IoControl
@@ -34,8 +37,9 @@ theorem deleted_irq_handler_eq (s : S) (a : A) (irq : U64) {a1 a2 : A}
   simp [hf, bind_ok]
 
 set_option maxHeartbeats 4000000 in
-/-- **The IRQ handler cleanup at `XTop`.** -/
-theorem post_irqX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {Z : XSets} {s : S} {a : A}
+/-- **The IRQ handler cleanup at `XTop`, with its one written word and the spec's outcome** (gen 42b59, for
+P3/EptDelIo's `JAtZB.postIrq`; `post_irqX` is its projection). -/
+theorem post_irqXW {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {Z : XSets} {s : S} {a : A}
     {σ : Fl4Spec.State Unit} (hX : XTopAt (L := L) AR Z s a σ) (hK : KsApart Z.N Z.T Z.E Z.R Z.B (L.ksb s))
     (hL : IntLayout Z.th (L.ksb s)) (hmask : ∀ (a : A) (irq : U64) (b : Bool), ∃ a', arI.mask_irq a irq b = ok a')
     (hfree : ∀ (a : A) (irq : U64), ∃ a', arI.irq_free a irq = ok a')
@@ -44,7 +48,8 @@ theorem post_irqX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {Z : X
       SlotsSame Z.th (L.mem s) (L.mem r.1) ∧ L.ksb r.1 = L.ksb s ∧ ∃ σ',
         ((), σ') ∈ (Fl4Spec.postCapDeletion (Z := Unit) (absCap (.IrqHandler irq)) σ).1 ∧
         CRel Z.th (L.mem r.1) σ' Z.G ∧ P1.WritesIn st s r.1 (KsW (L.ksb s)) ∧ KsStep σ σ' ∧
-        XTopAt (L := L) AR Z r.1 r.2 σ' ⦄ := by
+        XTopAt (L := L) AR Z r.1 r.2 σ' ∧ P1.WritesIn st s r.1 (fun b => b = irqStA (L.ksb s) irq) ∧
+        σ' = setIrqSt .irqInactive (BitVec.ofNat 8 irq.val) σ ⦄ := by
   unfold objects.post_cap_deletion
   simp only
   obtain ⟨a1, hm⟩ := hmask a irq (decide (interrupt.IRQ_INACTIVE = interrupt.IRQ_INACTIVE))
@@ -54,8 +59,10 @@ theorem post_irqX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {Z : X
   have ha8 : (L.ksb s).val % 8 = 0 := by have := hL.align; omega
   set s' := L.wr s (irqStA (L.ksb s) irq) interrupt.IRQ_INACTIVE
   set σ' := setIrqSt .irqInactive (BitVec.ofNat 8 irq.val) σ
+  have hw1 : P1.WritesIn st s s' (fun b => b = irqStA (L.ksb s) irq) :=
+    P1.writesIn_wr (by unfold P1.Aligned; rw [hv]; omega)
   have hw : P1.WritesIn st s s' (KsW (L.ksb s)) := by
-    refine (P1.writesIn_wr (by unfold P1.Aligned; rw [hv]; omega)).mono fun b e => ?_
+    refine hw1.mono fun b e => ?_
     subst e
     have hK : (⟨BitVec.ofNat 64 (224 + 8 * irq.val)⟩ : U64).val = 224 + 8 * irq.val := by
       show (BitVec.ofNat 64 _).toNat = _; simp; omega
@@ -69,10 +76,24 @@ theorem post_irqX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {Z : X
       (hX.rel.2.2.2.1.frame (fun o ho => (DK4.irqSt hL.fit ha8 hirq interrupt.IRQ_INACTIVE).2 o ho) rfl rfl)
       (hAM _ _ _ (hAM _ _ _ hX.fin.1.1.2.2.2.2.2.2 (Or.inr (Or.inl ⟨irq, _, hm⟩)))
         (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨irq, hf⟩))))))))
-  refine ⟨hX.slotsSame_of hw (fun b hb => ?_), hw.1, σ', ?_, hX'.rel.2.1, hw, by constructor <;> rfl, hX'⟩
+  refine ⟨hX.slotsSame_of hw (fun b hb => ?_), hw.1, σ', ?_, hX'.rel.2.1, hw, by constructor <;> rfl, hX', hw1, rfl⟩
   · obtain ⟨K, h1, h2, -, e⟩ := hb
     exact Or.inr (Or.inl ⟨by omega, by omega, by omega⟩)
   · exact setIrqState_mem' _ _ _
+
+/-- **The IRQ handler cleanup at `XTop`** (`post_irqXW`'s projection). -/
+theorem post_irqX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {Z : XSets} {s : S} {a : A}
+    {σ : Fl4Spec.State Unit} (hX : XTopAt (L := L) AR Z s a σ) (hK : KsApart Z.N Z.T Z.E Z.R Z.B (L.ksb s))
+    (hL : IntLayout Z.th (L.ksb s)) (hmask : ∀ (a : A) (irq : U64) (b : Bool), ∃ a', arI.mask_irq a irq b = ok a')
+    (hfree : ∀ (a : A) (irq : U64), ∃ a', arI.irq_free a irq = ok a')
+    (irq : U64) (hirq : irq.val < 128) :
+    objects.post_cap_deletion st arI s a (.IrqHandler irq) ⦃ r =>
+      SlotsSame Z.th (L.mem s) (L.mem r.1) ∧ L.ksb r.1 = L.ksb s ∧ ∃ σ',
+        ((), σ') ∈ (Fl4Spec.postCapDeletion (Z := Unit) (absCap (.IrqHandler irq)) σ).1 ∧
+        CRel Z.th (L.mem r.1) σ' Z.G ∧ P1.WritesIn st s r.1 (KsW (L.ksb s)) ∧ KsStep σ σ' ∧
+        XTopAt (L := L) AR Z r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (post_irqXW arI hAM hX hK hL hmask hfree irq hirq)
+    fun _ ⟨h1, h2, σ', h3, h4, h5, h6, h7, _⟩ => ⟨h1, h2, σ', h3, h4, h5, h6, h7⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The IO port cleanup at `XTop`.** -/

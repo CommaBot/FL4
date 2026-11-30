@@ -398,7 +398,7 @@ def archDeriveCap (c : ArchCap) : SEMonad Z Cap :=
   | .pageCap dev r R _ pgs _ => NonDetE.returnOk (.archObjectCap (.pageCap dev r R .vmNoMap pgs none))
   | .asidControlCap => NonDetE.returnOk (.archObjectCap c)
   | .asidPoolCap _ _ => NonDetE.returnOk (.archObjectCap c)
-  | .ioPortCap _ _ => NonDetE.returnOk (.archObjectCap c)
+  | .ioPortCap _ _ _ => NonDetE.returnOk (.archObjectCap c)
   | .ioPortControlCap => NonDetE.returnOk .nullCap
   -- FL4 extension (#68): FL4's `derive_cap` keeps a TDX control cap (copyable).
   | .tdxControlCap => NonDetE.returnOk (.archObjectCap c)
@@ -442,7 +442,7 @@ def archFinaliseCap (c : ArchCap) (x : Bool) : SMonad Z (Cap × Cap) :=
   | .pageCap _ ptr _ _ s (some (a, v)), _ => do
       unmapPage s a v ptr
       return (.nullCap, .nullCap)
-  | .ioPortCap f l, true => return (.nullCap, .archObjectCap (.ioPortCap f l))
+  | .ioPortCap f l o, true => return (.nullCap, .archObjectCap (.ioPortCap f l o))
   | .eptCap ptr level (some (a, _)), true => do
       NonDet.when (level = 0) (deleteAsid a ptr)
       return (.nullCap, .nullCap)
@@ -507,7 +507,7 @@ physical object. -/
 def archIsPhysical (cap : ArchCap) : Bool :=
   match cap with
   | .asidControlCap => false
-  | .ioPortCap _ _ => false
+  | .ioPortCap _ _ _ => false
   | .ioPortControlCap => false
   | .tdxControlCap => false
   | _ => true
@@ -529,8 +529,8 @@ def archSameRegionAs : ArchCap → ArchCap → Prop
   | .pml4Cap r _, c' => ∃ r' d', c' = .pml4Cap r' d' ∧ r = r'
   | .asidControlCap, c' => c' = .asidControlCap
   | .asidPoolCap r _, c' => ∃ r' d', c' = .asidPoolCap r' d' ∧ r = r'
-  | .ioPortCap frst lst, c' => ∃ frst' lst', c' = .ioPortCap frst' lst' ∧ frst' = frst ∧ lst' = lst
-  | .ioPortControlCap, c' => c' = .ioPortControlCap ∨ ∃ f l, c' = .ioPortCap f l
+  | .ioPortCap frst lst _, c' => ∃ frst' lst' o', c' = .ioPortCap frst' lst' o' ∧ frst' = frst ∧ lst' = lst
+  | .ioPortControlCap, c' => c' = .ioPortControlCap ∨ ∃ f l o, c' = .ioPortCap f l o
   -- FL4 extension (#68): every copy of the TDX control cap is one region
   -- (FL4's `same_region_as`, objects.rs:125).
   | .tdxControlCap, c' => c' = .tdxControlCap
@@ -544,12 +544,12 @@ def sameAobjectAs (cp cp' : ArchCap) : Prop :=
   match cp, cp' with
   | .pageCap dev ref _ _ pgsz _, .pageCap dev' ref' _ _ pgsz' _ =>
       (dev, ref, pgsz) = (dev', ref', pgsz') ∧ ref ≤ ref + 2 ^ pageBitsForSize pgsz - 1
-  | .ioPortControlCap, .ioPortCap _ _ => False
+  | .ioPortControlCap, .ioPortCap _ _ _ => False
   | _, _ => archSameRegionAs cp cp'
 
 /-- l4v: ArchCSpace_A.X64_A.arch_is_cap_revocable. -/
 def archIsCapRevocable (newCap srcCap : Cap) : Prop :=
-  if ∃ f l, newCap = .archObjectCap (.ioPortCap f l)
+  if ∃ f l o, newCap = .archObjectCap (.ioPortCap f l o)
   then srcCap = .archObjectCap .ioPortControlCap
   else False
 

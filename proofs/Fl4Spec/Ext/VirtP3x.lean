@@ -29,7 +29,7 @@ every ported operation's preservation of `NoVirtObjects`) is VIRT-PLAN.md
    objects `vcpuDetach` and a thread cap's hook do nothing
    (`vcpuDetach_noVirt`, `finaliseCapV_thread_noVirt`); `vmCheck` of a
    thread not `runningVM` does nothing (`vmCheck_not_runningVM`);
-   `ioPortRevoke` does nothing with the owner adapter (`ioPortRevoke_eq`).
+   `ioPortRevoke` does nothing without a live owner (`ioPortRevoke_eq`).
 
 The ported modules are not changed.
 -/
@@ -154,7 +154,7 @@ def FinaliseHooked : Cap → Prop
   | .archObjectCap (.vcpuCap _) => True
   | .archObjectCap (.eptCap _ _ (some _)) => True
   | .archObjectCap (.pageCap _ _ _ .vmEptMap _ (some _)) => True
-  | .archObjectCap (.ioPortCap _ _) => True
+  | .archObjectCap (.ioPortCap _ _ _) => True
   | .threadCap _ => True
   | _ => False
 
@@ -177,7 +177,7 @@ theorem finaliseCapV_eq (cap : Cap) (final : Bool) (h : ¬ FinaliseHooked cap) :
         | none => rfl
         | some _ => exact absurd trivial h
       | _ => rfl
-    | ioPortCap _ _ => exact absurd trivial h
+    | ioPortCap _ _ _ => exact absurd trivial h
     | _ => rfl
   | threadCap _ => exact absurd trivial h
   | _ => rfl
@@ -226,11 +226,25 @@ theorem vmCheck_not_runningVM {σ : State Z} {t : ObjRef} {tcb : Tcb}
   rw [if_neg hs]
   rfl
 
-/-- With the owner adapter, revoking an I/O-port grant does nothing
-(decision Q2; this lemma goes when the owner field arrives). -/
-theorem ioPortRevoke_eq (c : ArchCap) : ioPortRevoke (Z := Z) c = NonDet.pure () := by
-  unfold ioPortRevoke ioPortOwner
-  rfl
+/-- Revoking an I/O-port grant without a live owner does nothing (decision
+Q2, VIRT-PLAN.md §3.3.1). -/
+theorem ioPortRevoke_eq {c : ArchCap} {σ : State Z} (h : ∀ w, ioPortOwner c = some w → vcpuAt σ w = none) :
+    ioPortRevoke (Z := Z) c σ = ({((), σ)}, False) := by
+  unfold ioPortRevoke
+  cases c with
+  | ioPortCap f l o =>
+    cases o with
+    | none => rfl
+    | some w =>
+      have hv : vcpuAt σ w = none := h w rfl
+      show (NonDet.gets (fun σ : State Z => (vcpuAt σ w).isSome) >>= fun live =>
+        NonDet.when live (vcpuUpdate w (VcpuState.setPorts (BitVec.setWidth 64 f) (BitVec.setWidth 64 l) true))) σ = _
+      rw [nd_bind_det _ _ σ _ rfl]
+      show NonDet.when ((vcpuAt σ w).isSome = true) _ σ = _
+      unfold NonDet.when
+      rw [if_neg (by simp [hv])]
+      all_goals rfl
+  | _ => rfl
 
 end
 

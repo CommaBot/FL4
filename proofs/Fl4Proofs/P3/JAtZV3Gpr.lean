@@ -22,6 +22,8 @@ Aeneas loop over `i`), whose WP composes 15 `gprWr` + `raxWr` + `vsSetGpr_fold`;
 `a.virtualization() = 2 ↔ virtKind = .svm` is not needed for these two lemmas (RAX is unread on both backends).
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3
 open Aeneas Aeneas.Std Result
@@ -187,14 +189,15 @@ open Classical Fl4Proofs.P3.Vs Fl4Proofs.P1
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 /-- **FL4's write of GPR word `i` paired with the spec's GPR update** (module docstring). -/
-theorem JAtZV3.gprWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+theorem VmBaseF.gprWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
     (i : Fin 15) (hwi : w.val = p.val + 20736 + 8 * i.val) (x : U64)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s w x) a
       (Notif.updK σ p.bv (.archObj (.vcpu (vsSetGpr i x.bv vs)))) := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+  have Ly := J.base.jvLay J.vm
   have hf := Ly.vfit p hp
   have hfu := hf.2
   have hil := i.isLt
@@ -218,27 +221,34 @@ theorem JAtZV3.gprWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p 
   rw [hx] at hR
   exact J.vcpuStep hp hal (by omega) (by omega) ⟨by omega, by omega, by omega⟩ x hk _ rfl hR
 
+/-- **FL4's write of GPR word `i` paired with the spec's GPR update** (module docstring). -/
+theorem JAtZV3.gprWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+    (i : Fin 15) (hwi : w.val = p.val + 20736 + 8 * i.val) (x : U64)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a
+      (Notif.updK σ p.bv (.archObj (.vcpu (vsSetGpr i x.bv vs)))) :=
+  J.ofF (J.toF.gprWr hp i hwi x hk)
+
 /-- **FL4's write of the VMCB RAX word** keeps `JAtZV3` with the spec unchanged (module docstring). -/
-theorem JAtZV3.raxWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+theorem VmBaseF.raxWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
     (hwi : w.val = p.val + 1528) (x : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a σ := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s w x) a σ := by
+  have Ly := J.base.jvLay J.vm
   have hf := Ly.vfit p hp
   have hal : P1.Aligned w := by
     show w.val % 8 = 0
     have : p.val % 32768 = 0 := hf.1
     omega
   have hW : P1.WritesIn st s (L.wr s w x) (· = w) := P1.writesIn_wr hal
-  refine ⟨J.z2.vcpuWr hp hal (by omega) (by have := hf.2; omega) ⟨by omega, by omega, by omega⟩ x, J.vo, ?_⟩
-  intro u hu vs hk
-  have R0 := J.vr u hu vs hk
-  have hfu := (Ly.vfit u hu).2
-  by_cases e : u = p
-  · rw [e] at R0 hfu ⊢
-    exact v3_raxR (v3_agree hfu fun b hb _ _ hne => hW.mem_eq hb fun e' => hne (by rw [e', v3_rax_val]; omega)) R0
-  · refine VirtVcpuRel.VcpuRel.congr (v3_agreeAll hfu fun b hb b1 b2 => hW.mem_eq hb fun e' => ?_) R0
-    rw [e'] at b1 b2
-    rcases Ly.vv u hu p hp e with h | h <;> omega
+  refine J.vcpuWrR hp hal (by omega) (by have := hf.2; omega) ⟨by omega, by omega, by omega⟩ x fun vs hk => ?_
+  exact v3_raxR (v3_agree hf.2 fun b hb _ _ hne => hW.mem_eq hb fun e' => hne (by rw [e', v3_rax_val]; omega))
+    (J.vr p hp vs hk)
+
+/-- **FL4's write of the VMCB RAX word** keeps `JAtZV3` with the spec unchanged (module docstring). -/
+theorem JAtZV3.raxWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+    (hwi : w.val = p.val + 1528) (x : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a σ :=
+  J.ofF (J.toF.raxWr hp hwi x)
 
 end
 

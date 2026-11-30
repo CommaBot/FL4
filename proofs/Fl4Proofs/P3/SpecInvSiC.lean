@@ -113,7 +113,7 @@ theorem hv_insertCtlSI {c0 c : Cap} (hR : RefRel c0 c) (src dest : CslotPtr) :
     Or.inl (notIV_of_destRef h.1.2.1 h.2.2)⟩
 
 macro "iwctl_auto" : tactic => `(tactic| repeat' (first
-  | exact hv_insertCtlSI (refRel_irq _) _ _ | exact hv_insertCtlSI (refRel_ioport _ _) _ _
+  | exact hv_insertCtlSI (refRel_irq _) _ _ | exact hv_insertCtlSI (refRel_ioport _ _ _) _ _
   | (refine hv_pure_bind ?_) | (dsimp only)
   | (refine hv_bind (hv_uk fun _ => by uk_auto) fun _ => ?_)))
 

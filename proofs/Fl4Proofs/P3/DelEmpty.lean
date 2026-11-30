@@ -155,11 +155,19 @@ theorem DelInv.empty {th : TypedHeap} {mem mem' : U64 → U64} {G : MdbGhost} (h
       rw [e1, e2]; exact hD.nc y hy h
 
 /-- **`empty_slot slot cl`** for a slot of the typed heap and a cleanup cap
-(the cleanup's premise only for a cleanup cap), the slot ready (`Rd`) when
-not null. -/
-theorem empty_stepWR' (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+(the cleanup's premise only for a non-null cleanup cap, and only for `cl` itself: `PostDelHypW` at `cl`), the slot
+ready (`Rd`) when not null. (mmuAD gen 42b46: `empty_stepWR'`'s proof, its premise `hPD` narrowed to the one cleanup
+cap; `empty_stepWR'` its corollary.) -/
+theorem empty_stepWR1 (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (Rd : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
-    {cl : capability.Cap} (hPD : cl ≠ .Null → PostDelHypW (L := L) arI W th) (hE : EmptyHypWR (L := L) W Wx Rd th)
+    {cl : capability.Cap}
+    (hPD : cl ≠ .Null → ∀ (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost),
+      DState (L := L) th s σ G → W s a σ G →
+      objects.post_cap_deletion st arI s a cl ⦃ r =>
+        SlotsSame th (L.mem s) (L.mem r.1) ∧ ∃ σ',
+          ((), σ') ∈ (Fl4Spec.postCapDeletion (Z := Unit) (absCap cl) σ).1 ∧ CRel th (L.mem r.1) σ' G ∧
+          W r.1 r.2 σ' G ⦄)
+    (hE : EmptyHypWR (L := L) W Wx Rd th)
     (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost) (hDS : DState (L := L) th s σ G) (hW : Wx s a σ G)
     {sl : Fl4Spec.CslotPtr} (hWn : capV (L.mem s) (cslotAddr sl) = .Null → W s a σ G) (hA : AbsSlot th sl)
     (hRd : capV (L.mem s) (cslotAddr sl) ≠ .Null → Rd s a σ G (cslotAddr sl)) (hcl : CleanCap cl) (hclw : CapWf cl) :
@@ -232,12 +240,25 @@ theorem empty_stepWR' (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Pr
     refine ⟨σ1, G1, ?_, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, hx1, hoth, hps1, hcd.le, fun _ => ⟨hcd, hpslt⟩, hst1,
       hW1⟩
     rw [hcl']; rfl
-  · refine WP.spec_mono (hPD hcln s1 a σ1 G1 cl ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩ hW1 hcl hcln hclw) ?_
+  · refine WP.spec_mono (hPD hcln s1 a σ1 G1 ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩ hW1) ?_
     rintro ⟨s2, a2⟩ ⟨hS2, σ2, hpd, hCR2, hW2⟩
     simp only at hS2 hpd hCR2 hW2 ⊢
     refine ⟨σ2, G1, by rw [hcl']; exact hpd, ⟨hCR2, hD1.of_same hS2, hFI1.of_same hM1 hS2 (postCapDeletion_nks _ σ1 _ hpd)⟩, by rw [hS2.capV hxs]; exact hx1,
       fun y hy hyx => by rw [hS2.capV hy]; exact hoth y hy hyx, by rw [psiD_same hM1 hCR2.2.2.1 hS2]; exact hps1,
       hcd.le, fun _ => ⟨hcd, by rw [psiD_same hM1 hCR2.2.2.1 hS2]; exact hpslt⟩, hst1.same_right hM1 hS2, hW2⟩
+
+/-- **`empty_slot slot cl`** for a slot of the typed heap and a cleanup cap
+(the cleanup's premise only for a cleanup cap), the slot ready (`Rd`) when
+not null. -/
+theorem empty_stepWR' (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
+    {cl : capability.Cap} (hPD : cl ≠ .Null → PostDelHypW (L := L) arI W th) (hE : EmptyHypWR (L := L) W Wx Rd th)
+    (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost) (hDS : DState (L := L) th s σ G) (hW : Wx s a σ G)
+    {sl : Fl4Spec.CslotPtr} (hWn : capV (L.mem s) (cslotAddr sl) = .Null → W s a σ G) (hA : AbsSlot th sl)
+    (hRd : capV (L.mem s) (cslotAddr sl) ≠ .Null → Rd s a σ G (cslotAddr sl)) (hcl : CleanCap cl) (hclw : CapWf cl) :
+    cdt.empty_slot st arI s a (cslotAddr sl) cl ⦃ r => EmptyPostW (L := L) W th s σ G sl cl r ⦄ :=
+  empty_stepWR1 arI W Wx Rd th hP (fun hn s a σ G hD hW => hPD hn s a σ G cl hD hW hcl hn hclw) hE s a σ G hDS hW
+    hWn hA hRd hcl hclw
 
 /-- **`empty_slot slot cl`** for a slot of the typed heap and a cleanup cap
 (the cleanup's premise only for a cleanup cap). -/

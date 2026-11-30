@@ -25,6 +25,10 @@ unchanged.
 
 (mmuAD gen 42b18) `sc_frameS` stated over `JAtZB` in place; `JAtZ.sc_frameS` rebuilds `ext` from its `hSS` / `hv`.
 P3/JAtZV3FaultDon's copy deleted.
+
+(mmuAD gen 42b56) Stated over `JAtZB` in place: `sc_jcovS`, `sc_utcR`, `deadP_stepG`, and `unbindReplyJD` with
+`NatFoot` (P3/NatFoot; `JAtZB.rw_rmW`: its words are P3/XTopJointRemove's `RmW`). The `JAtZ` names corollaries,
+statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointFinScNtfn
 import Fl4Proofs.P3.ScDecodeAll
@@ -330,9 +334,9 @@ theorem JAtZ.sc_kernW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
 
 /-- **`JCovD` after a step keeping the slots and the base** (as `JAtZ.sc_jcov`), the dead set shrinking to `D'`: the dead
 of `D'` dead after (`hdead`), the others of `D` covered after (`hcov`). -/
-theorem JAtZ.sc_jcovS {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.sc_jcovS {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {D' : Set U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {D' : Set U64}
     (hks : L.ksb s' = L.ksb s) (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
     (hdead : ∀ q ∈ D', Sched.DeadP (L := L) H s' q)
     (hcov : ∀ q ∈ D, q ∉ D' →
@@ -364,6 +368,20 @@ theorem JAtZ.sc_jcovS {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
       · exact Or.inl ((hcov q hd h).2 k hq)
     · exact Or.inr (Or.inr ((Sched.exAt_of hidl hks).2 hi))
 
+/-- `JAtZB.sc_jcovS` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.sc_jcovS {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {D' : Set U64}
+    (hks : L.ksb s' = L.ksb s) (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
+    (hdead : ∀ q ∈ D', Sched.DeadP (L := L) H s' q)
+    (hcov : ∀ q ∈ D, q ∉ D' →
+      (∀ k, Z.th q = some k → Sched.Covered (L.mem s') Z.G q.val (q.val + max (objSize k) 1)) ∧
+      (∀ k, H q = some k → Sched.Covered (L.mem s') Z.G q.val (q.val + 2 ^ k.bits)))
+    (hidl : Sched.IdleKeep (L := L) s s')
+    (hDX : Sched.DXKeep (L := L) H Cs s s') (hDD : D' ⊆ D) :
+    Sched.JCovD (L := L) Z.th H Z.G D' Cs s' :=
+  Fl4Proofs.P3.JAtZB.sc_jcovS (J := J.toB) (hks := hks) (hSS := hSS) (hdead := hdead) (hcov := hcov) (hidl := hidl) (hDX := hDX) (hDD := hDD)
+
 set_option maxHeartbeats 1000000 in
 /-- **The untyped caps' facts after a call-stack step** (as `JAtZ.sc_utc`,
 FL4 writing replies' `NEXT` words and SCs' `REPLY` words, `RW`; the replies
@@ -372,9 +390,9 @@ apart), the free parts zero (no SC-step word there: the TCBs are typed, the
 notifications and SCs are spec objects outside it, `SpecFree`, the node is
 outside every untyped cap, `JCovD`), the rest by the kept kernel state and
 the node-0 `DEBUG_TCBS` word (`hDbg`, P1-supplied). -/
-theorem JAtZ.sc_utcR {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.sc_utcR {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {P : Fl4Spec.ObjRef → Prop}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {P : Fl4Spec.ObjRef → Prop}
     (hw : P1.WritesIn st s s' (Sched.RW Z.R Z.C)) (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
     (hK : Sched.ScTKw P σ σ')
     (hDbg : L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)) :
@@ -423,14 +441,24 @@ theorem JAtZ.sc_utcR {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
     obtain ⟨r1, r3⟩ := U.rst (B g) h0 hf0
     exact ⟨fun sl' h => r1 sl' (by rw [← hK.orig]; exact h), by rw [hna, hDbg]; exact r3⟩
 
+/-- `JAtZB.sc_utcR` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.sc_utcR {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {P : Fl4Spec.ObjRef → Prop}
+    (hw : P1.WritesIn st s s' (Sched.RW Z.R Z.C)) (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
+    (hK : Sched.ScTKw P σ σ')
+    (hDbg : L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = L.mem s (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)) :
+    ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s') (cslotAddr sl) = ok (.Untyped p sb fi dev) → dev = false →
+      Sched.UtCapP3 (L := L) arI Z.th s' σ' Z.G sl p sb fi :=
+  Fl4Proofs.P3.JAtZB.sc_utcR (J := J.toB) (hw := hw) (hSS := hSS) (hK := hK) (hDbg := hDbg)
 
 set_option maxHeartbeats 4000000 in
 /-- **The dead stay dead across an SC step**, with the writes' facts given
 (as `JAtZ.deadP_sc_step`): a dead SC of `Z.C` keeps its `REPLY` word null
 (`hrep`), an SC of `H` outside `Z.C` keeps its words (`hout`). -/
-theorem JAtZ.deadP_stepG {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.deadP_stepG {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
     (hX' : XTopAt (L := L) AR Z s' a' σ')
     {P : Fl4Spec.ObjRef → Prop} (hK : ScTKw P σ σ')
     (hP : ∀ p x, P p → σ.kheap p = some (.tcb x) → Fl4Spec.runnable x.tcbState = true)
@@ -566,20 +594,51 @@ theorem JAtZ.deadP_stepG {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.H
       · rw [← scW_ntfn, hout q z hq hqC _ (by decide) (by decide), scW_ntfn]; exact d3
       · rw [scYieldFromA_eq, hout q z hq hqC _ (by decide) (by decide), ← scYieldFromA_eq]; exact d4
 
+/-- `JAtZB.deadP_stepG` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.deadP_stepG {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (hX' : XTopAt (L := L) AR Z s' a' σ')
+    {P : Fl4Spec.ObjRef → Prop} (hK : ScTKw P σ σ')
+    (hP : ∀ p x, P p → σ.kheap p = some (.tcb x) → Fl4Spec.runnable x.tcbState = true)
+    {W : Fl4Spec.ObjRef → Prop} (hL : LK W σ σ') (hF : FK σ σ') (hAS : ActSched σ')
+    (hrep : ∀ q ∈ Z.C, L.mem s (P1.scReplyA q) = 0#u64 → L.mem s' (P1.scReplyA q) = 0#u64)
+    (hout : ∀ q z, H q = some (.sc z) → q ∉ Z.C → ∀ K : U64, K.val % 8 = 0 → K.val < 128 →
+      L.mem s' (scW q K) = L.mem s (scW q K))
+    {q : U64} (hYm : YMemDead (L := L) H Z.C s s' q) (hW : ¬ W q.bv) (hd : DeadP (L := L) H s q) :
+    DeadP (L := L) H s' q :=
+  Fl4Proofs.P3.JAtZB.deadP_stepG (J := J.toB) (hX' := hX') (hK := hK) (hP := hP) (hL := hL) (hF := hF) (hAS := hAS) (hrep := hrep) (hout := hout) (hYm := hYm) (hW := hW) (hd := hd)
+
 end
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
+/-- **A reply-stack word is an `RmW` word** (gen 42b56; P3/XTopJointRemove's footprint, for `NatFoot`): a reply's
+`NEXT` word lies in the reply, an SC's `REPLY` word in the SC. -/
+theorem JAtZB.rw_rmW {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h : Sched.RW Z.R Z.C b) :
+    RmW (st := st) Z.T Z.N Z.C Z.R Z.c s σ b := by
+  rcases h with ⟨r, hr, rfl⟩ | ⟨q, hq, rfl⟩
+  · have hv := Sched.rNextA_val (J.rp.align r hr)
+    exact Or.inr (Or.inl ⟨r, hr, by omega, by omega⟩)
+  · obtain ⟨Q, R0, hc, hs⟩ := J.xtop.fin.1.1.1.lists
+    obtain ⟨x, n, hk, -⟩ := hs.scs q hq
+    obtain ⟨-, hvq, hsz⟩ := sc_reply_word J.xtop.fin.1.1.1 hq
+    have := hsz x n hk
+    exact Or.inr (Or.inr ⟨q, hq, x, n, hk, by unfold Sched.ScObj; omega⟩)
+
 set_option maxHeartbeats 16000000 in
 /-- **`unbind_reply` of an SC at `J`** (module docstring): XTopJointFinSc's
 a step of XTopJointFinSc's `JAtZ.finScJ`, proved (for any SC of the SCs, non-null). -/
-theorem JAtZ.unbindReplyJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.unbindReplyJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64) :
     schedcontext.unbind_reply st s p ⦃ s' => ∃ σ',
       Fl4Spec.schedContextUnbindReply (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
-      JTPD (L := L) arI AR Z H Cs D s' a σ' ⦄ := by
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   have hS := J.xtop.fin.1.1.1
   have hR := J.xtop.fin.1.1.2.2.1
   obtain ⟨Q, R0, hc, hs⟩ := hS.lists
@@ -699,8 +758,19 @@ theorem JAtZ.unbindReplyJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1
       (DXKeep.of_dbg hKd (J.tdkeep_of hwR fun b hb u hu => Sched.RW.ne_tcbw hS J.rp hb hu (K := 3528#u64) (by simp))) subset_rfl)
     (J.sc_kernW hw hK hF.fk hX' hDbg fun _ h => h) (J.sc_utcR hwR hSS hK hDbg) hN' hI'
     (J.cur.imp (fun e => by rw [hF.act]; exact e) hF.curInv) (hF.own J.own) (hF.off J.off) hact'
-    (hF.bsa J.bsa) (hF.curRun J.curRun) hblk hKd (J.idleW_keep hX'.fin.1.1.1 hF.fk.2.1 hF.fk.2.2).1 J.zD⟩
+    (hF.bsa J.bsa) (hF.curRun J.curRun) hblk hKd (J.idleW_keep hX'.fin.1.1.1 hF.fk.2.1 hF.fk.2.2).1 J.zD,
+    NatFoot.ofWS hSS hwR (fun b hb => Or.inl (RmW.oobj hS (J.rw_rmW arI hb))) (fun b hb => J.rmW_nv (J.rw_rmW arI hb))
+      (fun b hb => J.rmW_nh (J.rw_rmW arI hb)) (natK_tk hK)⟩
 
+/-- `JAtZB.unbindReplyJD` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.unbindReplyJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64) :
+    schedcontext.unbind_reply st s p ⦃ s' => ∃ σ',
+      Fl4Spec.schedContextUnbindReply (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
+      JTPD (L := L) arI AR Z H Cs D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.unbindReplyJD arI hpC hp0) fun _ ⟨σ', he, V, Ac', Lst', B, F⟩ =>
+    ⟨σ', he, V, Ac', Lst', B.toJN J F⟩
 
 set_option maxHeartbeats 4000000 in
 /-- `JAtZ.unbindReplyJD` with the dead set existential. -/

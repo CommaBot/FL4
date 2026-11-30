@@ -38,6 +38,10 @@ preservation, in the shape of the SC family's `sched_controlJ_step`).
 `JAtZ` name is a one-line corollary via `JAtZ.toB` with its statement unchanged (the `JAtZB` copies of gens 24-39
 deleted).
 
+(mmuAD gen 42b63, the Architect's ruling 08:57Z item 2) **`JAtZB.cslotB`**: `stepClosed_jat`'s CNode-only (`cslot`)
+branch moved in place over `JAtZB` (the step's `JCs` / `JRest` as the argument `hR`); the branch now calls it at
+`J.toB` with `hJ.cslot` and rebuilds `ext` (`JExt.step`, `vkeep_slot`). `stepClosed_jat`'s statement unchanged.
+
 (mmuAD gen 42b18) `cs_frameI` stated over `JAtZB` in place; `JAtZ.cs_frameI` rebuilds `ext` from `hSS` / `vkeep_of`.
 New `JAtZ.ext_oobj`: `ext` across any step writing `OObj` words that miss the TCBs' VCPU words (the shared `ext`
 rebuild of the frames over `JAtZB`, one per footprint by its `oobj` / `nv` facts). P3/JAtZV3Sched's copy deleted.
@@ -804,6 +808,64 @@ theorem JAtZ.restartSJ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
       (XTopAt.idleW_eqS J.xtop hX1 hid) fun p hp => R.jcov.dead p (J.zD p hp))
     (J.zDX hSS J.zD)⟩
 
+variable {arI} in
+set_option maxHeartbeats 4000000 in
+/-- **A CNode-only step at `JAtZB`** (mmuAD gen 42b63, the Architect's ruling 08:57Z item 2: `stepClosed_jat`'s `cslot`
+branch moved in place, with the step's `JCs` / `JRest` given as `hR`; the branch is its `JAtZ.toB` instance, the
+`JExt` rebuilt there). -/
+theorem JAtZB.cslotB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
+    {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64} {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit}
+    {G' : MdbGhost} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hZ : ZNoBlk Z.th (L.mem s) (L.ksb s))
+    (hcn : Ipc.CnK σ σ') (hkc : KeepC σ σ') (hUK : UtKept Z.th (L.mem s) (L.mem s'))
+    (hw : P1.WritesIn st s s' (InSlot Z.th)) (hCR : CRel Z.th (L.mem s') σ' G') (hFI : FinInv Z.th (L.mem s') σ' G')
+    (hMO : MdbOKV (L.ksb s) (L.mem s') G')
+    (hTS : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 1) = capAt (L.mem s) (slotOf t 1))
+    (hkz : KSz σ σ') (W : List Fl4Spec.CslotPtr)
+    (hW : ∀ sl ∈ W, ∃ p r, sl.1 = p.bv ∧ Z.th p = some (.cnode r) ∧ sl.2.length = r ∧
+      DestLive Z.th (L.mem s) (L.ksb s) p)
+    (hcW : ∀ y, IsSlot Z.th y → (∀ sl ∈ W, y ≠ cslotAddr sl) → capV (L.mem s') y = capV (L.mem s) y)
+    (hoW : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ sl ∈ W)
+    (hVT : Vs.VsSlotsT Z.th (L.mem s) (L.mem s')) (hLW : CnLive (L.mem s) (L.mem s') W)
+    (hNO : ∀ sl ∈ W, capV (L.mem s') (cslotAddr sl) = .Null → σ'.isOriginalCap sl = false)
+    (hVK : Vs.VsKeep Z.th Z.th (L.mem s) (L.mem s'))
+    (hR : XTopAt (L := L) AR { Z with G := G' } s' a σ' → JCs (L := L) { Z with G := G' } s' σ' ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JRest (L := L) arI { Z with G := G' } H Cs Ac' Lst' D s' σ') :
+    ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+      JAtZB (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D s' a σ' ∧ ZNoBlk Z.th (L.mem s') (L.ksb s') := by
+  have hX := J.xtop
+  have hPl := hX.rel.1
+  have hw' : P1.WritesIn st s s' (Sched.SlotWd Z.th) :=
+    ⟨hw.1, hw.2.1, fun b hb hn => hw.2.2 b hb fun h => hn (Sched.slotSpan_wd hPl hb h)⟩
+  have hX1 := XTopAt.slotStep hX hw' hcn hkc hCR hFI hMO hTS
+  obtain ⟨hC, Ac', Lst', R⟩ := hR hX1
+  have hX1' : XTopAt (L := L) AR (Z.mv G' Z.vs) s' a σ' := hX1
+  have hWs : ∀ sl ∈ W, IsSlot Z.th (cslotAddr sl) := fun sl hsl => by
+    obtain ⟨p, r, h1, hp, hl, -⟩ := hW sl hsl
+    exact (show AbsSlot Z.th sl from ⟨p, h1, Or.inl (by rw [hl]; exact hp)⟩).isSlot
+  have hZf : ∀ y, IsSlot Z.th y → ∀ p zt n, capV (L.mem s') y = .Zombie p zt n →
+      ∃ y0, IsSlot Z.th y0 ∧ capV (L.mem s) y0 = .Zombie p zt n := fun y hy p zt n h => by
+    by_cases hyW : ∀ sl ∈ W, y ≠ cslotAddr sl
+    · exact ⟨y, hy, by rw [← hcW y hy hyW]; exact h⟩
+    · push_neg at hyW
+      obtain ⟨sl, hsl, rfl⟩ := hyW
+      obtain ⟨sl0, hsl0, -, hsh⟩ := hLW.1 sl hsl (by rw [h]; exact fun h' => by cases h')
+      rw [h] at hsh
+      have hsh' : shape (capV (L.mem s) (cslotAddr sl0)) = .Zombie p zt n := hsh.symm
+      exact ⟨_, hWs sl0 hsl0, (shape_zombie _ p zt n).1 hsh'⟩
+  obtain ⟨hL1, hZ1⟩ := LiveDN.wstepXB J J.live hZ hX1' (fun p hp => R.jcov.dead p (J.zD p hp)) hcn.idle hw W hW
+    hcW hoW hNO hZf
+    (fun y0 hy0 hn => by
+      by_cases hyW : ∀ sl ∈ W, y0 ≠ cslotAddr sl
+      · exact ⟨y0, hy0, by rw [hcW y0 hy0 hyW]; exact hn, by rw [hcW y0 hy0 hyW]⟩
+      · push_neg at hyW
+        obtain ⟨sl0, hsl0, rfl⟩ := hyW
+        obtain ⟨sl, hsl, hn', hsh⟩ := hLW.2 sl0 hsl0 hn
+        exact ⟨_, hWs sl hsl, hn', hsh⟩)
+  exact ⟨Ac', Lst', J.cs_frame (hvn := J.vsShr (G' := G') hX1 hw.1 hVK
+    (Vs.ArchShr.of_objCn hcn.2 (ostep_of_cnk hcn hkc).2.2)) hw.1 hX1 (KBack.of_keepC hkc) (IpcFrKeep.of_keepC hkc) (J.carry.frame subset_rfl (IpcFrKeep.of_keepC hkc) hkz)
+    (devFrom_kept J.mdbL hX1.rel.2.1.2.2.1 J.ut hUK) hC R hVT
+    hL1 (fun p hp => J.zD p (ZTcb.of_zombies hZf hp)), hZ1⟩
+
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` (with `ZNoBlk`) is closed under the primitive steps** (module
 docstring; each kind's `JRest` at the dead set before, `JAtZ.live` after by
@@ -906,41 +968,12 @@ theorem stepClosed_jat {AR : A → Fl4Spec.Cr3 → Prop} (hAM : ARMask arI AR) {
         (orig_eq_of_slots J.xtop.rel.2.1.2.2.2.1 hX1.rel.2.1.2.2.2.1 J.kern.orig R.kern.orig hSS)
         (XTopAt.idleW_eqS hX hX1 hS.1.idle) fun p hp => R.jcov.dead p (J.zD p hp))
       (J.zDX hSS J.zD), hZ.of_same hSS hW.1⟩
-  · -- a CNode-only step
+  · -- a CNode-only step (mmuAD gen 42b63: `JAtZB.cslotB`)
     subst hth
-    have hX := J.xtop
-    have hPl := hX.rel.1
-    have hw' : P1.WritesIn st s s' (Sched.SlotWd Z.th) :=
-      ⟨hw.1, hw.2.1, fun b hb hn => hw.2.2 b hb fun h => hn (Sched.slotSpan_wd hPl hb h)⟩
-    have hX1 := XTopAt.slotStep hX hw' hcn hkc hCR hFI hMO hTS
-    obtain ⟨hC, Ac', Lst', R⟩ := hJ.cslot s s' a σ σ' G' hcn hkc hCK hUK horig hw hCR hFI hMO hTS hTK hT3 hkz hDl W hW hcW hoW hUS Z H Cs Ac Lst D rfl J hX1
-    have hX1' : XTopAt (L := L) AR (Z.mv G' Z.vs) s' a σ' := hX1
-    have hWs : ∀ sl ∈ W, IsSlot Z.th (cslotAddr sl) := fun sl hsl => by
-      obtain ⟨p, r, h1, hp, hl, -⟩ := hW sl hsl
-      exact (show AbsSlot Z.th sl from ⟨p, h1, Or.inl (by rw [hl]; exact hp)⟩).isSlot
-    have hZf : ∀ y, IsSlot Z.th y → ∀ p zt n, capV (L.mem s') y = .Zombie p zt n →
-        ∃ y0, IsSlot Z.th y0 ∧ capV (L.mem s) y0 = .Zombie p zt n := fun y hy p zt n h => by
-      by_cases hyW : ∀ sl ∈ W, y ≠ cslotAddr sl
-      · exact ⟨y, hy, by rw [← hcW y hy hyW]; exact h⟩
-      · push_neg at hyW
-        obtain ⟨sl, hsl, rfl⟩ := hyW
-        obtain ⟨sl0, hsl0, -, hsh⟩ := hLW.1 sl hsl (by rw [h]; exact fun h' => by cases h')
-        rw [h] at hsh
-        have hsh' : shape (capV (L.mem s) (cslotAddr sl0)) = .Zombie p zt n := hsh.symm
-        exact ⟨_, hWs sl0 hsl0, (shape_zombie _ p zt n).1 hsh'⟩
-    obtain ⟨hL1, hZ1⟩ := LiveDN.wstepX J J.live hZ hX1' (fun p hp => R.jcov.dead p (J.zD p hp)) hcn.idle hw W hW
-      hcW hoW hNO hZf
-      (fun y0 hy0 hn => by
-        by_cases hyW : ∀ sl ∈ W, y0 ≠ cslotAddr sl
-        · exact ⟨y0, hy0, by rw [hcW y0 hy0 hyW]; exact hn, by rw [hcW y0 hy0 hyW]⟩
-        · push_neg at hyW
-          obtain ⟨sl0, hsl0, rfl⟩ := hyW
-          obtain ⟨sl, hsl, hn', hsh⟩ := hLW.2 sl0 hsl0 hn
-          exact ⟨_, hWs sl hsl, hn', hsh⟩)
-    exact ⟨G', Z.vs, Ac', Lst', D, J.cs_frame (hvn := J.vsShr (G' := G') hX1 hw.1 hVK
-      (Vs.ArchShr.of_objCn hcn.2 (ostep_of_cnk hcn hkc).2.2)) hw.1 hX1 (KBack.of_keepC hkc) (IpcFrKeep.of_keepC hkc) (J.carry.frame subset_rfl (IpcFrKeep.of_keepC hkc) hkz)
-      (devFrom_kept J.mdbL hX1.rel.2.1.2.2.1 J.ut hUK) hC R hVT
-      (J.vkeep_slot hw) hL1 (fun p hp => J.zD p (ZTcb.of_zombies hZf hp)), hZ1⟩
+    obtain ⟨Ac', Lst', J', hZ1⟩ := J.toB.cslotB hZ hcn hkc hUK hw hCR hFI hMO hTS hkz W hW hcW hoW hVT hLW hNO
+      hVK (hJ.cslot s s' a σ σ' G' hcn hkc hCK hUK horig hw hCR hFI hMO hTS hTK hT3 hkz hDl W hW hcW hoW hUS Z H Cs Ac
+        Lst D rfl J)
+    exact ⟨G', Z.vs, Ac', Lst', D, J'.toJAtZ (J.ext.step hVT (J.vkeep_slot hw)), hZ1⟩
 
 /-- **`JAtZ` after a run of primitive steps** (from `ZNoBlk` at the start:
 XTopJointLiveCn's `JAtZ.zNoBlk` from `SpecGlob`). -/
@@ -977,9 +1010,10 @@ variable {arI} in
 /-- **The IO-port bitmap words outside the typed heap's objects at `J`**
 (`IoLayout`): a TCB lies off the kernel-state block (`JKern.hks` through
 `JPlaced.tcb`); a CNode covering a bitmap word would have a slot holding it,
-and the block outside the IRQ node holds no slot (`IpcApart.ks`). -/
-theorem JAtZ.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) : IoLayout Z.th (L.ksb s) := by
+and the block outside the IRQ node holds no slot (`IpcApart.ks`). (mmuAD gen 42b46: stated over `JAtZB` in place,
+`JAtZ.ioLay` its corollary.) -/
+theorem JAtZB.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) : IoLayout Z.th (L.ksb s) := by
   have hf := J.kern.ksbFit
   have hal := J.kern.ksbAl
   have hPl := J.xtop.rel.1
@@ -999,6 +1033,12 @@ theorem JAtZ.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
           p.val + 32 * (((ioA (L.ksb s) w).val - p.val) / 32) := slotOf_val (by omega)
       exact hIA.ks (ioA (L.ksb s) w) (by omega) (by omega) (Or.inr (by omega)) _
         ⟨p, _, Or.inl ⟨r, hp, hir⟩, rfl⟩ ⟨by rw [hsv]; omega, by rw [hsv]; omega⟩
+
+variable {arI} in
+/-- `JAtZB.ioLay` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) : IoLayout Z.th (L.ksb s) :=
+  J.toB.ioLay
 
 set_option maxHeartbeats 4000000 in
 /-- **The IRQ control cap, `JAt` after** (`decode_invocation_irq_controlJAt`'s

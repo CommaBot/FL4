@@ -61,18 +61,20 @@ theorem arFr_vcpu {σ : Fl4Spec.State Unit} {p : Fl4Spec.ObjRef} {vs : Fl4Spec.V
     (hk : σ.kheap p = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState) :
     ArFr σ (Notif.updK σ p (.archObj (.vcpu vs'))) := arFr_arch hk _ rfl
 
-/-- **A spec VCPU-object step at `JAtZV`** (module docstring); `hX` [J]: `XTopAt` at the updated spec state. -/
-theorem JAtZV.vcpuSpec (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
-    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState) {a' : A}
-    (hX : XTopAt (L := L) AR Z s a' (Notif.updK σ p.bv (.archObj (.vcpu vs')))) :
-    JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a' (Notif.updK σ p.bv (.archObj (.vcpu vs'))) := by
+/-- **A spec VCPU-object step at `JAtZB` and `JVm`** (gen 42b42: `JAtZV.vcpuSpec`'s proof without the unchanged
+extension parts, shared with P3/JAtZV3's `VmBase.vcpuSpec`; `JAtZV.vcpuSpec` is its corollary). -/
+theorem JAtZB.vcpuSpecV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {p : U64}
+    (hp : p ∈ V) {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    {a' : A} (hX : XTopAt (L := L) AR Z s a' (Notif.updK σ p.bv (.archObj (.vcpu vs')))) :
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D s a' (Notif.updK σ p.bv (.archObj (.vcpu vs'))) ∧
+      JVm (L := L) V H s (Notif.updK σ p.bv (.archObj (.vcpu vs'))) := by
   have F := arFr_vcpu hk vs'
-  have B' := J.base.arFrS F hX
+  have B' := B.arFrS F hX
   have Jv' : JVm (L := L) V H s (Notif.updK σ p.bv (.archObj (.vcpu vs'))) := by
-    refine J.vm.step (fun _ h => h) (fun _ _ => rfl) rfl (fun v hv => ?_) (fun o ko' ho => ?_)
+    refine Jv.step (fun _ h => h) (fun _ _ => rfl) rfl (fun v hv => ?_) (fun o ko' ho => ?_)
     · by_cases e : v.bv = p.bv
       · exact ⟨vs', by simp [Notif.updK, e]⟩
-      · obtain ⟨x, hx⟩ := J.vm.spec v hv
+      · obtain ⟨x, hx⟩ := Jv.spec v hv
         exact ⟨x, by simp [Notif.updK, e, hx]⟩
     · by_cases e : o = p.bv
       · subst e
@@ -80,7 +82,15 @@ theorem JAtZV.vcpuSpec (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
         subst ho
         exact Or.inl ⟨_, hk, rfl⟩
       · exact Or.inl ⟨ko', by simpa [Notif.updK, e] using ho, rfl⟩
-  exact ⟨B', J.extv, J.rvm, Jv', J.vl⟩
+  exact ⟨B', Jv'⟩
+
+/-- **A spec VCPU-object step at `JAtZV`** (module docstring); `hX` [J]: `XTopAt` at the updated spec state. -/
+theorem JAtZV.vcpuSpec (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState) {a' : A}
+    (hX : XTopAt (L := L) AR Z s a' (Notif.updK σ p.bv (.archObj (.vcpu vs')))) :
+    JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a' (Notif.updK σ p.bv (.archObj (.vcpu vs'))) :=
+  let ⟨B', Jv'⟩ := J.base.vcpuSpecV J.vm hp hk vs' hX
+  ⟨B', J.extv, J.rvm, Jv', J.vl⟩
 
 /-- **The binding half of the spec–FL4 VCPU relation** (module docstring). -/
 def VBind (V : Set U64) (σ : Fl4Spec.State Unit) (m : U64 → U64) : Prop :=

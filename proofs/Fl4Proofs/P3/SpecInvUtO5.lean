@@ -41,14 +41,14 @@ theorem refRel_irq (irq : Irq) : RefRel .irqControlCap (.irqHandlerCap irq) :=
   ⟨fun _ h => by simp [capRng, objRefs] at h, rfl, fun _ _ _ e => (by cases e), fun _ _ _ e => (by cases e),
     fun _ _ _ _ e => (by cases e)⟩
 
-theorem refRel_ioport (f l : IoPort) :
-    RefRel (.archObjectCap .ioPortControlCap) (.archObjectCap (.ioPortCap f l)) :=
+theorem refRel_ioport (f l : IoPort) (o : Option ObjRef) :
+    RefRel (.archObjectCap .ioPortControlCap) (.archObjectCap (.ioPortCap f l o)) :=
   ⟨fun _ h => by simp [capRng, acRng, aobjRef] at h, rfl, fun _ _ _ e => (by cases e),
     fun _ _ _ e => (by cases e), fun _ _ _ _ e => (by cases e)⟩
 
 /-- A UK prefix before an issue insert. -/
 macro "ctl_auto" : tactic => `(tactic| repeat' (first
-  | exact hv_insertCtl (refRel_irq _) _ _ | exact hv_insertCtl (refRel_ioport _ _) _ _
+  | exact hv_insertCtl (refRel_irq _) _ _ | exact hv_insertCtl (refRel_ioport _ _ _) _ _
   | (refine hv_pure_bind ?_) | (dsimp only)
   | (refine hv_bind (hv_uk fun _ => by uk_auto) fun _ => ?_)))
 

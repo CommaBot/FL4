@@ -20,6 +20,8 @@ deletion's last slot edit at `J`.
   (`JCovD.delete`).
 
 (mmuAD gen 42b3) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `emptyJCoreD`, `emptyJRD`, `emptyJRTD`; each `JAtZ` name (or the unsuffixed name) is a one-line corollary via `JAtZ.toB` with its statement unchanged.
+
+(mmuAD gen 42b56) `ntfn_ready` over `JAtZB` in place; the `JAtZ` name its corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointDel
 open Aeneas Aeneas.Std Result
@@ -534,9 +536,9 @@ theorem EmptyReady.of_cover {H : P1.Heap} {G : MdbGhost} {s : S} {x y : U64} (hy
 notification is dead (after a final cap's finalisation, P1's
 `fin_cap_ntfn.dead`) or another cap to it is in the MDB (a non-final cap,
 `other_ntfn`): no other object of `H` meets the notification's 64 bytes. -/
-theorem JAtZ.ntfn_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.ntfn_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p b : U64} {w r : Bool}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p b : U64} {w r : Bool}
     (hcv : capV (L.mem s) x = .Notification p b w r)
     (hpd : DeadP (L := L) H s p ∨
       ∃ y ∈ Z.G.chains.flatten, y ≠ x ∧ ∃ b' w' r', capV (L.mem s) y = .Notification p b' w' r') :
@@ -573,6 +575,16 @@ theorem JAtZ.ntfn_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.He
           have : 1 ≤ 2 ^ k.bits := Nat.one_le_two_pow
           rcases hout q k hk e with h | h <;> omega
     · exact Or.inl (hoc ho lo hi h1 h2)
+
+/-- `JAtZB.ntfn_ready` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.ntfn_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p b : U64} {w r : Bool}
+    (hcv : capV (L.mem s) x = .Notification p b w r)
+    (hpd : DeadP (L := L) H s p ∨
+      ∃ y ∈ Z.G.chains.flatten, y ≠ x ∧ ∃ b' w' r', capV (L.mem s) y = .Notification p b' w' r') :
+    EmptyReady (L := L) H Z.G s x :=
+  Fl4Proofs.P3.JAtZB.ntfn_ready (J := J.toB) (hx := hx) (hcv := hcv) (hpd := hpd)
 
 end
 

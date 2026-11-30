@@ -29,6 +29,12 @@ Gen 42b33: **`ept_deleteAsid_out`** / **`ept_finRoot_out`** (`ept_deleteAsid_shr
 place, those now their first halves, statements unchanged): after `deleteAsid a r` the entry at the ASID `a` names no
 `r` (**`PoolClr`**). `finEptRoot` proves `EptNamed.root` through `frameA` (slots kept), statement unchanged.
 
+Gen 42b57 (the Architect's ruling 02:11Z, step 4): **`VsShr σ σ'`** (`PoolShr` with ASID-table entries cleared and
+native page-table objects (`PgT`) rewritten: the VSpace finalisations' spec frame, P3/VsShrSpec), its readings
+(`VsShr.arch` / `back` / `size` / `entry` / `poolAt`, `PoolShr.vsShr`), **`VcpuCore.vxE`** (`VcpuCore` at another exempt
+set) and **`VmEptState.ofVsW`**: `finEptRoot`'s second half out of its proof, at any exempt set after and `VsShr`
+(`EptNamed` by P3/EptCore's `EptNamed.frameT`); `finEptRoot` is `finVsJb` then `ofVsW`, statement unchanged.
+
 Premises: `ArchRefines arI AR` [P] (as `JAtZ.finVsJb`). No new named premise. New file only.
 -/
 import Fl4Proofs.P3.EptStep3
@@ -261,6 +267,82 @@ theorem PoolShr.poolAt (h : PoolShr σ σ') : ∀ hi lo e, PoolAt σ' hi lo e �
   · exact ⟨q, f', h1, by rw [← e']; exact h2, h3⟩
   · rw [h2] at k2; cases k2; exact ⟨q, f, h1, k1, hf lo e h3⟩
 
+/-! ### (gen 42b57) The VSpace finalisations' spec frame -/
+
+/-- A native page-table object (a page table, page directory, PDPT or PML4). -/
+def PgT : ArchKernelObj → Prop
+  | .pageTable _ | .pageDirectory _ | .pdPointerTable _ | .pageMapL4 _ => True
+  | _ => False
+
+/-- **The VSpace finalisations' spec frame** (gen 42b57; `PoolShr` with ASID-table entries cleared and native page-table
+objects rewritten): every ASID-table entry after is an old one, and every object is kept, an ASID pool with only
+entries removed, or a native page-table object rewritten into one of the same type. -/
+def VsShr (σ σ' : State Unit) : Prop :=
+  (∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p) ∧
+  ∀ q, σ'.kheap q = σ.kheap q ∨
+    (∃ f f', σ.kheap q = some (.archObj (.asidPool f)) ∧ σ'.kheap q = some (.archObj (.asidPool f')) ∧
+      ∀ lo e, f' lo = some e → f lo = some e) ∨
+    ∃ a a', σ.kheap q = some (.archObj a) ∧ σ'.kheap q = some (.archObj a') ∧ PgT a ∧ PgT a' ∧
+      aaType a' = aaType a
+
+theorem PoolShr.vsShr (h : PoolShr σ σ') : VsShr σ σ' :=
+  ⟨fun _ _ e => by rw [← h.1]; exact e, fun q => (h.2 q).imp id Or.inl⟩
+
+theorem VsShr.refl (σ : State Unit) : VsShr σ σ := (PoolShr.refl σ).vsShr
+
+theorem VsShr.trans {σ1 σ2 σ3 : State Unit} (h1 : VsShr σ1 σ2) (h2 : VsShr σ2 σ3) : VsShr σ1 σ3 := by
+  refine ⟨fun hi p e => h1.1 hi p (h2.1 hi p e), fun q => ?_⟩
+  rcases h1.2 q with e1 | ⟨f, f', k1, k2, hf⟩ | ⟨a, a', k1, k2, p1, p2, t1⟩ <;>
+    rcases h2.2 q with e2 | ⟨g, g', l1, l2, hg⟩ | ⟨b, b', l1, l2, q1, q2, t2⟩
+  · exact Or.inl (e2.trans e1)
+  · exact Or.inr (Or.inl ⟨g, g', by rw [← e1]; exact l1, l2, hg⟩)
+  · exact Or.inr (Or.inr ⟨b, b', by rw [← e1]; exact l1, l2, q1, q2, t2⟩)
+  · exact Or.inr (Or.inl ⟨f, f', k1, by rw [e2]; exact k2, hf⟩)
+  · rw [k2] at l1; cases l1; exact Or.inr (Or.inl ⟨f, g', k1, l2, fun lo e h => hf lo e (hg lo e h)⟩)
+  · rw [k2] at l1; cases l1; exact q1.elim
+  · exact Or.inr (Or.inr ⟨a, a', k1, by rw [e2]; exact k2, p1, p2, t1⟩)
+  · rw [k2] at l1; cases l1; exact p2.elim
+  · rw [k2] at l1; cases l1; exact Or.inr (Or.inr ⟨a, b', k1, l2, p1, q2, t2.trans t1⟩)
+
+theorem VsShr.arch (h : VsShr σ σ') {o : ObjRef} {ao : ArchKernelObj} (hk : σ.kheap o = some (.archObj ao))
+    (hp : ∀ f, ao ≠ .asidPool f) (hg : ¬ PgT ao) : σ'.kheap o = σ.kheap o := by
+  rcases h.2 o with e | ⟨f, f', k1, -, -⟩ | ⟨a, a', k1, -, p1, -⟩
+  · exact e
+  · rw [hk] at k1; cases k1; exact absurd rfl (hp f)
+  · rw [hk] at k1; cases k1; exact absurd p1 hg
+
+theorem VsShr.back (h : VsShr σ σ') {o : ObjRef} {ko' : KernelObject} (hk : σ'.kheap o = some ko')
+    (hp : ∀ f', ko' ≠ .archObj (.asidPool f')) (hg : ∀ a', ko' = .archObj a' → ¬ PgT a') :
+    σ.kheap o = some ko' := by
+  rcases h.2 o with e | ⟨f, f', -, k2, -⟩ | ⟨a, a', -, k2, -, p2, -⟩
+  · rw [← e]; exact hk
+  · rw [hk] at k2; cases k2; exact absurd rfl (hp f')
+  · rw [hk] at k2; cases k2; exact absurd p2 (hg a' rfl)
+
+theorem VsShr.size (h : VsShr σ σ') :
+    ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ objBits ko' = objBits ko := by
+  intro o ko' hk
+  rcases h.2 o with e | ⟨f, f', k1, k2, -⟩ | ⟨a, a', k1, k2, p1, p2, -⟩
+  · exact ⟨ko', by rw [← e]; exact hk, rfl⟩
+  · rw [hk] at k2; cases k2; exact ⟨_, k1, rfl⟩
+  · rw [hk] at k2; cases k2
+    refine ⟨_, k1, ?_⟩
+    cases a <;> cases a' <;> first | exact p1.elim | exact p2.elim | rfl
+
+theorem VsShr.entry (h : VsShr σ σ') : ∀ e, GuestEntry σ' e → GuestEntry σ e := by
+  rintro e ⟨hi, q, f', lo, h1, h2, h3⟩
+  rcases h.2 q with e' | ⟨f, g', k1, k2, hf⟩ | ⟨a, a', -, k2, -, p2, -⟩
+  · exact ⟨hi, q, f', lo, h.1 _ _ h1, by rw [← e']; exact h2, h3⟩
+  · rw [h2] at k2; cases k2; exact ⟨hi, q, f, lo, h.1 _ _ h1, k1, hf lo e h3⟩
+  · rw [h2] at k2; cases k2; exact p2.elim
+
+theorem VsShr.poolAt (h : VsShr σ σ') : ∀ hi lo e, PoolAt σ' hi lo e → e &&& 1 = 1 → PoolAt σ hi lo e := by
+  rintro hi lo e ⟨q, f', h1, h2, h3⟩ -
+  rcases h.2 q with e' | ⟨f, g', k1, k2, hf⟩ | ⟨a, a', -, k2, -, p2, -⟩
+  · exact ⟨q, f', h.1 _ _ h1, by rw [← e']; exact h2, h3⟩
+  · rw [h2] at k2; cases k2; exact ⟨q, f, h.1 _ _ h1, k1, hf lo e h3⟩
+  · rw [h2] at k2; cases k2; exact p2.elim
+
 end
 
 /-! ## The `VsW` words against the VCPUs, the tables and the list head -/
@@ -330,29 +412,23 @@ end
 variable {V X : Set U64} {XL : U64 → Nat}
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Sched
 
+/-- (gen 42b57) `VcpuCore` reads the sets' typed heap and ghost only, so it moves to another exempt set. -/
+theorem VcpuCore.vxE {E E' : Set U64} {H : P1.Heap} {s : S} {σ : Fl4Spec.State Unit}
+    (C : VcpuCore (L := L) V { Z with vx := E } H s σ) : VcpuCore (L := L) V { Z with vx := E' } H s σ :=
+  ⟨C.extv, C.vo, C.vr, C.rngOne, C.rvm, C.vm, C.vl, C.vb, C.vcap, C.tcap⟩
+
 set_option maxHeartbeats 4000000 in
-/-- **A final mapped EPT root cap's finalisation at `VmEptState`** (module docstring). From `ArchRefines` [P]. -/
-theorem VmEptState.finEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
-    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
-    {sl : Fl4Spec.CslotPtr} {p asid va : U64} (hDS : DState (L := L) Z.th s σ Z.G) (hAs : AbsSlot Z.th sl)
-    (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Ept p 0#u64 true asid va)) :
-    objects.finalise_cap st arI s a (.Ept p 0#u64 true asid va) true false ⦃ r =>
-      r.1.1 = finRem (.Ept p 0#u64 true asid va) true ∧ CleanCap r.1.2 ∧ CapWf r.1.2 ∧ ∃ σ',
-        ((absCap r.1.1, absCap r.1.2), σ') ∈
-          (Fl4Spec.finaliseCap (Z := Unit) (absCap (.Ept p 0#u64 true asid va)) true σ).1 ∧
-        VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D r.2.1 r.2.2 σ' ∧
-        SlotsSame Z.th (L.mem s) (L.mem r.2.1) ∧ L.ksb r.2.1 = L.ksb s ⦄ := by
+/-- **`VmEptState` after a VSpace finalisation's step** (gen 42b57: `finEptRoot`'s second half, out of its proof, at
+any exempt set after and the spec frame `VsShr`): from `VmEptState`, `JAtZB` after at `{Z with vx := E}` (XTopJointFinVs's
+`JAtZB.finVsJb` post), the slots kept, the writes in `VsW`, the TCB VCPU words kept (`VKeep`) and `VsShr`: `VmEptState`
+after at `{Z with vx := E}`. `VcpuCore` by `VcpuCore.ofW` (at the exempt set `univ`, where `JAtZB.vxSet` moves both
+states), `EptCore` by `EptCore.frame` with `EptNamed.frameT`. -/
+theorem VmEptState.ofVsW (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) {E : Set U64} {s1 : S}
+    {a1 : A} {σ1 : Fl4Spec.State Unit} (B1 : JAtZB (L := L) arI AR { Z with vx := E } H Cs Ac Lst D s1 a1 σ1)
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s1)) (hW : P1.WritesIn st s s1 (VsW Z (L.ksb s)))
+    (hVK : VKeep (L := L) Z.th s s1) (hP : VsShr σ σ1) :
+    VmEptState (L := L) arI V X XL AR { Z with vx := E } H Cs Ac Lst D s1 a1 σ1 := by
   obtain ⟨⟨B, Cv⟩, C⟩ := J
-  have hp0 := B.ept_ne0 hAs.isSlot (capV_of_capAt hc)
-  have Ap : VsApart (L := L) Z H Cs s := ⟨fun q z hq hqC => absurd (B.hscC q z hq) hqC⟩
-  refine WP.spec_mono (B.finVsJb hA Ap hDS hAs hc (fun _ _ h => by cases h) ⟨rfl, rfl, hp0⟩ ⟨_, rfl⟩ true
-    (Or.inl ⟨Or.inl rfl, rfl, fun f l e => by cases e⟩)) ?_
-  rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨h1, h2, h3, σ1, hm, ⟨E, B1, hE⟩, -, hSS, hkb, hW, hVK⟩
-  simp only at h1 h2 h3 hm B1 hSS hkb hW hVK ⊢
-  have hE' : E = Z.vx := hE.resolve_right (by rintro ⟨_, _, h⟩; cases h)
-  subst hE'
-  replace B1 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s1 a1 σ1 := B1
-  have hP : PoolShr σ σ1 := ept_finRoot_shr hm
   -- the `VsW` words miss the VCPUs of `V` and the tables of `X`
   have nV : ∀ u ∈ V, ∀ b, VsW Z (L.ksb s) b → b.val < u.val ∨ u.val + 32768 ≤ b.val := by
     intro u hu b hb
@@ -372,22 +448,51 @@ theorem VmEptState.finEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI
     omega
   have hvk : ∀ u ∈ V, σ1.kheap u.bv = σ.kheap u.bv := fun u hu => by
     obtain ⟨x, hx⟩ := Cv.vm.spec u hu
-    exact hP.arch hx (by intro f h; cases h)
+    exact hP.arch hx (by intro f h; cases h) id
   have hrv : ∀ o x', σ1.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
       ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM := fun o x' ho hx =>
-    ⟨x', ⟨hP.back ho (by intro f h; cases h), hx⟩⟩
+    ⟨x', ⟨hP.back ho (by intro f h; cases h) (fun _ h => by cases h), hx⟩⟩
   have hnv : ∀ q (vs : Fl4Spec.VcpuState), σ1.kheap q = some (.archObj (.vcpu vs)) →
-      σ.kheap q = some (.archObj (.vcpu vs)) := fun q vs hq => hP.back hq (by intro f h; cases h)
-  refine ⟨h1, h2, h3, σ1, hm, ⟨⟨B1, Cv.ofW B B1 hW hSS nV (fun b hb => B.vsW_head hb) hVK hvk hP.size hrv hnv⟩,
+      σ.kheap q = some (.archObj (.vcpu vs)) := fun q vs hq =>
+    hP.back hq (by intro f h; cases h) (fun _ h => by cases h; exact id)
+  have hne : Set.univ ≠ (∅ : Set U64) := Set.univ_nonempty.ne_empty
+  have Cu : VcpuCore (L := L) V { Z with vx := Set.univ } H s1 σ1 :=
+    (Cv.vxE (E := Z.vx) (E' := Set.univ)).ofW (B.vxSet fun h => absurd h hne) (B1.vxSet fun h => absurd h hne) hW
+      hSS nV (fun b hb => B.vsW_head hb) hVK hvk hP.size hrv hnv
+  refine ⟨⟨B1, Cu.vxE⟩,
     C.frame hW nX (fun y hy p l a v mm hc => ⟨hy, by rw [← hSS.capV hy]; exact hc⟩)
-      (C.exte.of_eq fun y hy => hSS.capV hy) (fun t ht => ?_) (fun r l es hk => ⟨l, es, hP.back hk (by intro f h; cases h)⟩)
+      (C.exte.of_eq fun y hy => hSS.capV hy) (fun t ht => ?_)
+      (fun r l es hk => ⟨l, es, hP.back hk (by intro f h; cases h) (fun _ h => by cases h; exact id)⟩)
       hP.entry hP.size (EptSlotStep.ofSS hSS)
-      (C.named.frameA hP.1 hP.poolAt (fun r l es hk => hP.back hk (by intro f h; cases h))
+      (C.named.frameT hP.1 hP.poolAt (fun r l es hk => hP.back hk (by intro f h; cases h) (fun _ h => by cases h; exact id))
         (fun y p lv a v hy hc _ => ⟨y, hy, by rw [hSS.capV hy]; exact hc⟩)
         (fun y p lv mm a v hy hc => ⟨y, hy, by rw [← hSS.capV hy]; exact hc⟩)
-        (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩))⟩, hSS, hkb⟩
+        (fun _ _ _ _ _ _ y _ _ _ _ hy _ hl hc => ⟨y, _, _, _, hy, hl, by rw [hSS.capV hy]; exact hc⟩))⟩
   obtain ⟨es, hx, -⟩ := C.rel.obj t ht
-  exact hP.arch hx (by intro f h; cases h)
+  exact hP.arch hx (by intro f h; cases h) id
+
+set_option maxHeartbeats 4000000 in
+/-- **A final mapped EPT root cap's finalisation at `VmEptState`** (module docstring). From `ArchRefines` [P]. -/
+theorem VmEptState.finEptRoot [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR)
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {sl : Fl4Spec.CslotPtr} {p asid va : U64} (hDS : DState (L := L) Z.th s σ Z.G) (hAs : AbsSlot Z.th sl)
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Ept p 0#u64 true asid va)) :
+    objects.finalise_cap st arI s a (.Ept p 0#u64 true asid va) true false ⦃ r =>
+      r.1.1 = finRem (.Ept p 0#u64 true asid va) true ∧ CleanCap r.1.2 ∧ CapWf r.1.2 ∧ ∃ σ',
+        ((absCap r.1.1, absCap r.1.2), σ') ∈
+          (Fl4Spec.finaliseCap (Z := Unit) (absCap (.Ept p 0#u64 true asid va)) true σ).1 ∧
+        VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D r.2.1 r.2.2 σ' ∧
+        SlotsSame Z.th (L.mem s) (L.mem r.2.1) ∧ L.ksb r.2.1 = L.ksb s ⦄ := by
+  have B := J.1.1
+  have hp0 := B.ept_ne0 hAs.isSlot (capV_of_capAt hc)
+  have Ap : VsApart (L := L) Z H Cs s := ⟨fun q z hq hqC => absurd (B.hscC q z hq) hqC⟩
+  refine WP.spec_mono (B.finVsJb hA Ap hDS hAs hc (fun _ _ h => by cases h) ⟨rfl, rfl, hp0⟩ ⟨_, rfl⟩ true
+    (Or.inl ⟨Or.inl rfl, rfl, fun f l e => by cases e⟩)) ?_
+  rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨h1, h2, h3, σ1, hm, ⟨E, B1, hE⟩, -, hSS, hkb, hW, hVK⟩
+  simp only at h1 h2 h3 hm B1 hSS hkb hW hVK ⊢
+  have hE' : E = Z.vx := hE.resolve_right (by rintro ⟨_, _, h⟩; cases h)
+  subst hE'
+  exact ⟨h1, h2, h3, σ1, hm, J.ofVsW B1 hSS hW hVK (ept_finRoot_shr hm).vsShr, hSS, hkb⟩
 
 end
 

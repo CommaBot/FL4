@@ -1,0 +1,303 @@
+-- GENERATED from Fl4Proofs/P2/InvPmU.lean by port_p2_a64.py (do not edit; rerun the script)
+/-
+# P2 (line pte, generation 12): the PageMap slot over the user-word sets (option (a) of the `acc` finding)
+
+Gen 11 found `PmAccW` false: `decode_page_map` can still fail after the plan's checks (a mapped frame with another
+ASID / `vaddr`, `vaddr + 4096 > USER_TOP`, an unaligned `vaddr`, `check_vspace` finding another root), and the error
+reply `syscall.reply_error` (`KERNEL_INVOCATION_REPORT_ERROR_IPC`) then reads and writes the caller's IPC-buffer
+word `DEBUG_MESSAGE_START + 1`, a user word outside `PmRS` / `PmWS`. Coordinator's decision: keep every accepted
+run and add the user words to the sets, as the uncut CNodeDelete path (`InvCMRS` / `InvCMWS`, `P2/InvCMSets.lean`)
+and invj's ownP Delete path (`InvRSP` / `InvWSP`) do:
+
+* **`PmRSU` / `PmWSU`**: aligned user words or `PmRS` / `PmWS`. **Ownership** (`PathObl.read_own` / `write_own`
+  constrain only non-user words, `x ∉ User`): a non-user word of `PmRSU` / `PmWSU` is a `PmRS` / `PmWS` word
+  (`pmRSU_nu`, `pmWSU_nu`), so `RPerm` / `WPerm` under `ownP K` hold as before — no conflict with `ownP`;
+* `alt_pmU` / `altOf_pmU` (an alternative over `PmRSU` is one over `PmRS`), so gen 11's declining-side theorems
+  (`pm_dec`, `pm_ra`, `pm_ro`, `pm_isProgOn`) carry over; `onceU_monoR` lifts `pm_ro`'s `Once` to `PmRSU`;
+* `pmWS_of_ptU` (`IoWS (ptU K) ⊆ PmWS K`), `pmRSU_ioRS`, `pmWSU_ioWS`;
+* `PmAccUW` [W] (`acc` at the new sets), `PmRoAccW` [W] (**`ReadOnce` of accepting runs**: before, accepted runs
+  read no user word on the guarded store, so `once_of_guardG` gave it from `acc`; an accepted run whose decode
+  errors now reads the buffer word once, then writes it — `Once` allows that, but it has to be shown along the
+  tree, as invj gen 2's `invURoTrW_of` does for truncated Deletes). This is the obligation option (a) moves out of
+  the old (false) `acc`, not a new claim;
+* `PmBlkUW` (the decode block on `guard st (PmRSU s) (PmWSU s)`, `InvBlkW`'s shape at `ptU K`) and
+  **`pm_accU_of_blk`**: `PmAccUW` from it (`inv_acc_gen` at `ptU K`: the entry reads, prefix, checks,
+  `still_holds`, the slot cap, `after_invocation` and `finish` proved; seen words and slot words by `pm_seen` /
+  `pm_slotRS`);
+* `pm_pathOblU`, `pm_pathSideU`, `pm_readOnceU`, **`pm_localPathU`**, `pm_hufU`;
+* **`pm_iw`**: gen 11's [J] `PmIw` from iolay's `ioPre_wr_hIw` at a core set below 64 ([P] `hCs`, a fact of the
+  fixed core set: P3's `JKern.csLt` at every bundle state with that ghost, `IoPremW9.hCs`);
+* `PmObl3`, `pmPathsU`, `StartPmU`, `pm_hSFQU`, **`serializable_fl4_localW11PRIPmU`**.
+
+Premises of `serializable_fl4_localW11PRIPmU` beyond `serializable_fl4_localW11PR`'s (`B : PmObl3`): [W] `blk`
+(`PmBlkUW`, the decode block — what remains of `acc`), [W] `mv`, [W] `roA` (`PmRoAccW`), [P] `cs`, [J] `pdw`,
+[P] `lk`.
+
+**Leaf address 0 (gen 11's question)**: `table_of e = (e &&& ADDR_MASK) + PPTR_BASE` wraps (`PPTR_BASE = 2^64 − 2^39`,
+`ADDR_MASK` reaches `2^52`), so `lookup_pt_slot` returns `0` exactly when the PD entry names physical page `2^39`
+and the PT index of `vaddr` is 0. At such a state the plan takes no lock on the leaf (`Plan.add` skips `0`) and the
+decode writes word `0` unlocked. At P3 states the leaf is a word of a page table of `Zx.L1` (`walk3_leaf`), and those
+are 4 KiB-aligned (`PtPlaced`) but P3 carries no fact that they are non-zero (`JKern.h0` is about the P1 heap, which
+has no page tables; `UtCapP3.high` puts RAM untyped regions at `≥ 2^64 − 2^47`, so a table retyped from one is
+non-zero, but no invariant on `Zx.L1` records it). So `e ≠ 0` is true at reachable states (tables come from RAM
+untypeds or boot memory in the kernel window) but not derivable here; it is not used yet (it enters with `blk`).
+
+No existing statement or file changed.
+
+AArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `pm_pathOblU` / `pm_localPathU` take the shared **[P]
+`hub`** (`CurUnbound K.vcpuOf (L.curW s)`) and write the declined prefix words through `IoPre.ds_notSpecial`
+(as `P2/InvPmLP.lean`); left out (`-- a64: not ported`): `pmWS_of_ptU`, `pmRSU_ioRS`, `pmWSU_ioWS` (the whole
+`IoRS` / `IoWS` of `ptU K`: false under rule 8, the tagged inclusions are `P2/InvPmUA.lean`'s), `PmBlkUW` (superseded
+by `PmBlkUW2`, ruling 03:19Z), `pm_iw` (x86_64 P3 `ioPre_wr_hIw`), `PmObl3` (chain state). Named premises of
+`pm_localPathU`: [W] `hacc` (`PmAccUW`), `hdec`, `hmv`, `hra`, `hroA` (`PmRoAccW`), `hro`; [J] `huf`; [P] `hm`, `hub`.
+-/
+import Fl4ProofsA64.P2.InvPmDecR  -- a64: x86_64 P2.InvPmTop2
+import Fl4ProofsA64.P2.InvCMSets
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P2.E2EP
+open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4ProofsA64.P1 Fl4ProofsA64.P2 Fl4ProofsA64.P2.PathObl Fl4ProofsA64.P2.OwnMapV
+  Fl4ProofsA64.P2.OwnMapP
+open Fl4ProofsA64.P2.E2E (Once ReadOnce StartAt SP)
+open Fl4Proofs.P2.Serial (Cfg Init ArmInv NoLoc RunAll)
+
+noncomputable section
+
+/-! ## The sets -/
+
+section sets
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+variable (st) in
+/-- **What the PageMap path may read**: aligned user words (the caller's IPC buffer among them) and `PmRS`. -/
+def PmRSU (K : KLayoutP) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
+  Aligned x ∧ (x ∈ K.user ∨ PmRS st K Locks s x)
+
+variable (st) in
+/-- **What an accepted PageMap run may write**: aligned user words (an error reply writes the caller's buffer) and
+`PmWS`. -/
+def PmWSU (K : KLayoutP) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
+  Aligned x ∧ (x ∈ K.user ∨ PmWS st K Locks s x)
+
+variable {K : KLayoutP} {Locks : S → U64 → Prop} {s : S} {x : U64}
+
+theorem pmRS_U (h : PmRS st K Locks s x) : PmRSU st K Locks s x := ⟨h.1, Or.inr h⟩
+
+theorem pmWS_U (h : PmWS st K Locks s x) : PmWSU st K Locks s x := ⟨h.1, Or.inr h⟩
+
+theorem pmRSU_nu (h : PmRSU st K Locks s x) (hu : x ∉ K.user) : PmRS st K Locks s x := h.2.resolve_left hu
+
+theorem pmWSU_nu (h : PmWSU st K Locks s x) (hu : x ∉ K.user) : PmWS st K Locks s x := h.2.resolve_left hu
+
+/-- **An alternative over `PmRSU` is one over `PmRS`.** -/
+theorem alt_pmU {cls : U64 → U64 → U64} {ko : U64 → Fl4Proofs.P2.Serial.ClsOwner U64} {s' : S}
+    (Al : Alt st (PmRSU st K Locks s) cls ko (· ∈ K.user) s s') :
+    Alt st (PmRS st K Locks s) cls ko (· ∈ K.user) s s' :=
+  ⟨Al.cpu, Al.ksb, Al.masks, fun y hy => Al.read y (pmRS_U hy),
+    fun y hy hu ho => Al.clsEq y (fun h => hy (pmRSU_nu h hu)) hu ho⟩
+
+-- a64: not ported pmWS_of_ptU
+
+-- a64: not ported pmRSU_ioRS
+
+-- a64: not ported pmWSU_ioWS
+
+end sets
+
+/-! ## The obligations at the new sets -/
+
+section obl
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+variable (st) in
+/-- [W] **`acc`** of the PageMap path at the user-word sets. -/
+def PmAccUW {A : Type} (ar : machine.Arch A) (number : I64) (p : localinv.Plan) (K : KLayoutP)
+    (Locks : S → U64 → Prop) (P : S → Prop) : Prop :=
+  ∀ s a s1 a1, P s → syscall.handle_invocation_local st ar s a number p = ok (true, s1, a1) →
+    syscall.handle_invocation_local (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) ar s a number p =
+      ok (true, s1, a1)
+
+variable (st) in
+/-- [W] **`ReadOnce` at accepting PageMap entries**, of the tree `q`, for `PmRSU` (module docstring). -/
+def PmRoAccW {A : Type} (ar : machine.Arch A) (number : I64) (p : localinv.Plan) (K : KLayoutP)
+    (Locks : S → U64 → Prop) (m0 : U64 → U64) (q : SProg Bool) (P : S → Prop) : Prop :=
+  ∀ s s' a r, P s → (∃ s1 a1, syscall.handle_invocation_local st ar s a number p = ok (true, s1, a1)) →
+    Alt st (PmRSU st K Locks s) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) s s' →
+    interp st ar q s' a = ok r → Once st ar (PmRSU st K Locks s) (· ∈ K.user) ∅ ∅ q s' a
+
+-- a64: not ported PmBlkUW
+
+variable {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP} {μ : U64 → U64}
+variable {A : Type} {ar : machine.Arch A}
+
+end obl
+
+/-! ## The path -/
+
+section path
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayoutP}
+variable {Locks : S → U64 → Prop} {m0 : U64 → U64}
+variable {A : Type} {ar : machine.Arch A} {number : I64} {p : localinv.Plan}
+
+/-- **`PathObl` of the PageMap path at the user-word sets**: `read_own`, `write_own` (non-user words are `PmRS` /
+`PmWS` words), `aligned` proved; `dec_alt` from `hdec` over `PmRS` (`alt_pmU`). -/
+theorem pm_pathOblU (hK : RegionOKP K) {P : S → Prop}
+    (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hub : ∀ s, P s → CurUnbound K.vcpuOf (L.curW s))  -- a64: [P] the invoking thread is unbound
+    (hacc : PmAccUW st ar number p K Locks P) (hdec : PmDecW st ar number p K Locks m0 P)
+    (hmv : PmMoveW st ar number p K Locks m0 P) :
+    PathObl st (fun m s a => syscall.handle_invocation_local m ar s a number p) (fun b => b = true)
+      (ownP K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) Locks P
+      (PmRSU st K Locks) (PmWSU st K Locks) (IoDS (st := st)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rintro s a ⟨b, s1, a1⟩ hE h hb
+    subst hb
+    exact hacc s a s1 a1 hE h
+  · intro s a r hE h hn s' r' Al h'
+    exact hdec s a r hE h hn s' r' (alt_pmU Al) h'
+  · intro s x _ hx hu; exact (pmRSU_nu hx hu).2.2
+  · intro s x hE hx hu
+    rcases hx with hx | hx
+    · exact (pmWSU_nu hx hu).2
+    · -- a64: rule 8: the declined words are no `Special` words of an unbound caller (x86_64 `wpermV_of_own'`)
+      refine wpermP_of_V hK (OwnMapV.wpermV_of_own ((hPE s hE).ds_notSpecial hK.base (hub s hE) hx) ?_)
+      rcases hx with rfl | rfl | rfl
+      · exact ((hPE s hE).reg (Locks := Locks) (by simp [layout.reg.FAULT_IP])).2.2
+      · exact ((hPE s hE).nd (Locks := Locks) _ (by simp [layout.node.CUR_TIME])
+          (by simp [layout.node.CUR_TIME])).2.2
+      · exact ((hPE s hE).nd (Locks := Locks) _ (by simp [layout.node.CONSUMED])
+          (by simp [layout.node.CONSUMED])).2.2
+  · intro s x hE hx
+    rcases hx with hx | hx
+    · exact hx.1
+    · exact (IoDS.safe (hPE s hE) hx).1
+  · rintro s a ⟨b, s1, a1⟩ hE h
+    cases b
+    · exact (hdec s a _ hE h Bool.false_ne_true s _ (Alt.refl s) h).2.2
+    · exact hmv s a s1 a1 hE h
+
+/-- **`PathSide` of the PageMap path at the user-word sets** (as `pm_pathSide`). -/
+theorem pm_pathSideU (hK : RegionOKP K) (hU : UserOKP K) {P : S → Prop} {q : SProg Bool}
+    (hacc : PmAccUW st ar number p K Locks P)
+    (hp : IsProgOn (fun m s a => syscall.handle_invocation_local m ar s a number p) ar st
+      (AltOf st P (PmRSU st K Locks) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)) q)
+    (hz : NoZero q) (hm : ∀ s a v, st.frame_masks (L.wr s a v) = st.frame_masks s)
+    (hra : PmRaW st ar number p K Locks m0 P) (hA : P0.ArchTotal ar)
+    (huf : ∀ s b v, P s → b ∈ K.user → Aligned b →
+      P (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+        PmRSU st K Locks (L.wr s b v) = PmRSU st K Locks s ∧
+        PmWSU st K Locks (L.wr s b v) = PmWSU st K Locks s ∧
+        IoDS (st := st) (L.wr s b v) = IoDS (st := st) s) :
+    PathSide st (fun m s a => syscall.handle_invocation_local m ar s a number p)
+      (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) Locks P
+      (PmRSU st K Locks) (PmWSU st K Locks) (IoDS (st := st)) := by
+  refine ⟨?_, fun s x _ hx => hx.1,
+    fun x hx => Fl4ProofsA64.P2.ko_aligned hK.base.base hU.base.base x hx, huf⟩
+  intro s s' a r hE Al h
+  by_cases hac : ∃ s1 a1, syscall.handle_invocation_local st ar s a number p = ok (true, s1, a1)
+  · obtain ⟨s1, a1, h0⟩ := hac
+    have hg := hacc s a s1 a1 hE h0
+    rw [inv_hp hp (Narrow.guard _ _ _) (AltOf.pre hE) a] at hg
+    obtain ⟨s1', hg'⟩ := interp_agree hm (fun w hw => hw.1) (fun w hw => hw.1) q hz s s' a true s1 a1
+      Al.ksb Al.cpu Al.masks Al.read hg
+    have hs := interp_to (st := st) (st' := st) (fun _ _ _ => rfl)
+      (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl)
+      rfl rfl rfl q hz s' a _ hg'
+    show syscall.handle_invocation_local _ ar s' a number p = ok r
+    rw [inv_hp hp (Narrow.self st) ⟨s, hE, Al⟩ a] at h
+    rw [inv_hp hp (Narrow.guard _ _ _) ⟨s, hE, Al⟩ a]
+    rw [hs] at h
+    rw [← h]
+    exact interp_mono (fun _ hw => hw.1) (fun _ _ => trivial) q hz s' a _ hg'
+  · obtain ⟨r0, h0⟩ := inv_total (st := st) hA number p s a
+    have hr0 : r0.1 ≠ true := by
+      obtain ⟨b, z, c⟩ := r0
+      intro e
+      change b = true at e
+      subst e
+      exact hac ⟨z, c, h0⟩
+    exact hra s s' a r0 r hE (alt_pmU Al) h0 hr0 h
+
+/-- **`ReadOnce` of the PageMap path at `PmRSU`**: accepting entries `hroA` [W], declining ones from `hro` (over
+`PmRS`) by `onceU_monoR`. -/
+theorem pm_readOnceU {P : S → Prop} {q : SProg Bool} (hroA : PmRoAccW st ar number p K Locks m0 q P)
+    (hro : PmRoW st ar number p K Locks m0 q P) :
+    ReadOnce st ar q (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) P (PmRSU st K Locks) := by
+  intro s s' a r hE Al h
+  by_cases hac : ∃ s1 a1, syscall.handle_invocation_local st ar s a number p = ok (true, s1, a1)
+  · exact hroA s s' a r hE hac Al h
+  · exact onceU_monoR (fun _ hb => pmRS_U hb) q ∅ ∅ ∅ s' a (hro s s' a r hE hac (alt_pmU Al) h) subset_rfl
+
+/-- **The PageMap invocation local path under `ownP` at the user-word sets**, for the tree `q`. -/
+def pm_localPathU (ar : machine.Arch A) (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hU : UserOKP K)
+    (number : I64) (p : localinv.Plan) (hm : E2E.MasksWr st)
+    {P : S → Prop} (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hub : ∀ s, P s → CurUnbound K.vcpuOf (L.curW s))  -- a64: [P] the invoking thread is unbound
+    (hacc : PmAccUW st ar number p K Locks P) (hdec : PmDecW st ar number p K Locks m0 P)
+    (hmv : PmMoveW st ar number p K Locks m0 P) (hra : PmRaW st ar number p K Locks m0 P)
+    (huf : ∀ s b v, P s → b ∈ K.user → Aligned b →
+      P (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+        PmRSU st K Locks (L.wr s b v) = PmRSU st K Locks s ∧
+        PmWSU st K Locks (L.wr s b v) = PmWSU st K Locks s ∧
+        IoDS (st := st) (L.wr s b v) = IoDS (st := st) s)
+    (q : SProg Bool)
+    (hp : IsProgOn (fun m s a => syscall.handle_invocation_local m ar s a number p) ar st
+      (AltOf st P (PmRSU st K Locks) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)) q)
+    (hz : NoZero q) (hroA : PmRoAccW st ar number p K Locks m0 q P) (hro : PmRoW st ar number p K Locks m0 q P) :
+    E2E.LocalPath (ownP K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) where
+  S := S
+  A := A
+  X := Bool
+  st := st
+  L := L
+  ar := ar
+  F := invBody S number p
+  p := q
+  Acc := fun b => b = true
+  Locks := Locks
+  Pre := P
+  RS := PmRSU st K Locks
+  WS := PmWSU st K Locks
+  DS := IoDS (st := st)
+  isProg := hp
+  obl := pm_pathOblU hK hPE hub hacc hdec hmv
+  side := pm_pathSideU hK hU hacc hp hz hm hra hA huf
+  once := pm_readOnceU hroA hro
+  total := fun s a => inv_total hA number p s a
+  masks := hm
+
+end path
+
+/-! ## `uf` and `iw` -/
+
+section huf
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop}
+
+-- a64: not ported pm_iw
+
+end huf
+
+/-! ## The slot -/
+
+section slot
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
+variable {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st)
+
+-- a64: not ported PmObl3
+
+variable {st ar}
+
+
+end slot
+
+section top
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] [Fl4ProofsA64.P1.PlainStore st]
+variable {A : Type} (ar : machine.Arch A)
+variable (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (hSt : P0.StoreTotal st) (a0 : A)
+
+end top
+
+end
+end Fl4ProofsA64.P2.E2EP

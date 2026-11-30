@@ -73,7 +73,6 @@ theorem JAtZB.idleThread_bv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) :
   unfold nodeW at h2
   rw [hc.cur, ← h2]
 
-
 /-- `JAtZB.idleThread_bv` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.idleThread_bv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
     σ.idleThread = (L.idleW s).bv :=
@@ -81,7 +80,6 @@ theorem JAtZ.idleThread_bv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
 /-- A word other than the idle word is not the spec's idle thread. -/
 theorem JAtZB.bv_ne_idleThread (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U64} (h : w ≠ L.idleW s) :
     w.bv ≠ σ.idleThread := fun e => h (P1.eq_of_bv (e.trans J.idleThread_bv))
-
 
 /-- `JAtZB.bv_ne_idleThread` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.bv_ne_idleThread (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {w : U64} (h : w ≠ L.idleW s) :
@@ -154,7 +152,6 @@ theorem JAtZB.ref_cover (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {y : 
     · exact cnCase _ zt (Or.inr ⟨n, rfl⟩) hth
   | _ => simp [RefsObj] at hr
 
-
 /-- `JAtZB.ref_cover` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.ref_cover (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {y : U64}
     (hy : y ∈ Z.G.chains.flatten) {q : U64} (hr : RefsObj q (capV (L.mem s) y)) {i : Nat}
@@ -178,7 +175,6 @@ theorem JAtZB.thread_coverF (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {
   obtain ⟨h1, h2, h3, h4⟩ := J.ref_cover hy (q := w) (by rw [hT]; rfl) hqi
   rw [hv] at h3 h4
   exact ⟨h1, h2, h3, h4⟩
-
 
 /-- `JAtZB.thread_coverF` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.thread_coverF (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {y : U64}
@@ -222,7 +218,6 @@ theorem JAtZB.readyLive (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hL :
     obtain ⟨h1, h2, h3, h4⟩ := J.thread_coverF hy'' hT''
     exact ⟨y'', hy'', hne, h1, h2, h3, h4⟩
 
-
 /-- `JAtZB.readyLive` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.readyLive (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hL : LiveJ (L := L) Z.th H Z.G s σ)
     {x : U64}
@@ -237,15 +232,14 @@ theorem JAtZB.readyLive_noRef (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     ReadyLive (L := L) Z.th s σ Z.G x :=
   J.readyLive hL (fun q _ _ _ _ h => absurd h (hn q)) (fun w h => absurd (by rw [h]; rfl) (hn w))
 
-
 /-- `JAtZB.readyLive_noRef` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.readyLive_noRef (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hL : LiveJ (L := L) Z.th H Z.G s σ) {x : U64} (hn : ∀ q, ¬ RefsObj q (capV (L.mem s) x)) :
     ReadyLive (L := L) Z.th s σ Z.G x :=
   J.toB.readyLive_noRef hL hn
 /-- `ReadyLive` when another cap of the MDB has `x`'s cap's key (`okey`;
-a CNode or thread cap not final). -/
-theorem JAtZ.readyLive_key (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+a CNode or thread cap not final; gen 42b59: at `JAtZB`, for the record). -/
+theorem JAtZB.readyLive_key (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hL : LiveJ (L := L) Z.th H Z.G s σ) {x y : U64} (hy : y ∈ Z.G.chains.flatten) (hne : y ≠ x)
     (hk : okey (capV (L.mem s) y) = okey (capV (L.mem s) x)) (hkn : okey (capV (L.mem s) x) ≠ none) :
     ReadyLive (L := L) Z.th s σ Z.G x := by
@@ -257,9 +251,16 @@ theorem JAtZ.readyLive_key (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     generalize capV (L.mem s) y = d at hk ⊢
     cases d <;> simp_all [okey]
 
+/-- `JAtZB.readyLive_key` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.readyLive_key (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hL : LiveJ (L := L) Z.th H Z.G s σ) {x y : U64} (hy : y ∈ Z.G.chains.flatten) (hne : y ≠ x)
+    (hk : okey (capV (L.mem s) y) = okey (capV (L.mem s) x)) (hkn : okey (capV (L.mem s) x) ≠ none) :
+    ReadyLive (L := L) Z.th s σ Z.G x :=
+  J.toB.readyLive_key hL hy hne hk hkn
+
 /-- `ReadyLive` at a removable zombie (its count `0`, or `1` at its own first
 slot): its object's slots unused but its own (`zslots`). -/
-theorem JAtZ.readyLive_zombie (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.readyLive_zombie (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hL : LiveJ (L := L) Z.th H Z.G s σ) {x : U64} (hx : IsSlot Z.th x) {p zt n : U64}
     (hz : capV (L.mem s) x = .Zombie p zt n) (hrm : n.val = 0 ∨ (n.val = 1 ∧ p = x)) :
     ReadyLive (L := L) Z.th s σ Z.G x := by
@@ -279,6 +280,12 @@ theorem JAtZ.readyLive_zombie (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     apply UScalar.eq_of_val_eq
     rw [hv, ← hpx]; simp
 
+/-- `JAtZB.readyLive_zombie` at `JAtZ` (via `JAtZ.toB`; gen 42b59). -/
+theorem JAtZ.readyLive_zombie (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hL : LiveJ (L := L) Z.th H Z.G s σ) {x : U64} (hx : IsSlot Z.th x) {p zt n : U64}
+    (hz : capV (L.mem s) x = .Zombie p zt n) (hrm : n.val = 0 ∨ (n.val = 1 ∧ p = x)) :
+    ReadyLive (L := L) Z.th s σ Z.G x :=
+  JAtZB.readyLive_zombie (arI := arI) (J := J.toB) (hL := hL) (hx := hx) (hz := hz) (hrm := hrm)
 
 /-- **`other_key` for any cap needing a finalisation decision**, not a
 zombie (a CNode cap too): a non-final one has another cap of its key in the

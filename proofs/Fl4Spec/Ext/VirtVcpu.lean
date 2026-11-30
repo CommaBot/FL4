@@ -28,9 +28,9 @@ in the VCPU), FlushTLB's `SVM_CPU := 0` (the SVM ASID retention), the
 ASID flush requests of WriteVMCB to CR0/CR3/CR4/EFER/G_PAT.
 
 The I/O-port owner of a cap (FL4 `Cap::IoPort.vcpu`, seL4
-`capIOPortVPID`) is read through the adapter `ioPortOwner`, `none` for now
-(decision Q2 of 2026-11-21: the `ArchCap.ioPortCap` shape change waits for
-the IO-port invariant work; VIRT-PLAN.md §3.3.1 lists the change).
+`capIOPortVPID`) is the field `acapIoPortVcpu` of `ArchCap.ioPortCap`
+(decision Q2 of 2026-11-21, made by VIRT-PLAN.md §3.3.1), read by
+`ioPortOwner`; EnableIOPort writes it (FL4 `ex[0].set_cap`).
 
 Decision Q4 (2026-11-21): ReadVMCB reads the SVM host-cache words 0x058
 and 0x0c0 as 0 (`Svm.hiddenRead`). -- FL4 code differs until V3.
@@ -69,11 +69,12 @@ def vcpuLabelOf (label : Data) : Option VcpuLabel :=
   [VcpuLabel.setTcb, .readVmcs, .writeVmcs, .flushTlb, .readVmcb, .writeVmcb, .enableIoPort,
     .disableIoPort, .writeRegisters, .readMsr, .writeMsr].find? fun l => decide (dataToNat label = l.num)
 
-/-- **The I/O-port owner adapter** (module docstring): the VCPU an I/O
-port cap's range was granted to. `none` until `ArchCap.ioPortCap` gets
-its owner field (VIRT-PLAN.md §3.3.1, decision Q2): then this becomes the
-field's projection. -/
-def ioPortOwner (_c : ArchCap) : Option ObjRef := none
+/-- **The I/O-port owner** (module docstring): the VCPU an I/O port cap's
+range was granted to, the projection of `acapIoPortVcpu` (VIRT-PLAN.md
+§3.3.1, decision Q2). -/
+def ioPortOwner : ArchCap → Option ObjRef
+  | .ioPortCap _ _ o => o
+  | _ => none
 
 /-- The I/O bitmap with the ports `lo..hi` set to `deny` (FL4
 `vcpu::ports`; `lo`, `hi` below 2^16). -/
@@ -152,13 +153,20 @@ def associateVcpuTcb (v t : ObjRef) : SMonad Z Unit := do
   | none => pure ()
   vcpuUpdate v fun s => { s with tcb := some t }
 
+/-- EnableIOPort's owner write (FL4 `ex[0].set_cap(IoPort { first, last,
+vcpu: v })`, VIRT-PLAN.md §3.3.1): the I/O-port cap `c` in `slot` gets the
+owner `v`. -/
+def ioPortSetOwner (c : ArchCap) (v : ObjRef) (slot : CslotPtr) : SMonad Z Unit :=
+  match c with
+  | .ioPortCap first last _ => setCap (.archObjectCap (.ioPortCap first last (some v))) slot
+  | _ => return ()
+
 /-- The revocation of an I/O-port cap's grant (FL4 `vcpu::revoke_ports`,
 seL4 `clearVPIDIOPortMappings`): if the cap's owner (`ioPortOwner`) is a
-live VCPU, its range is denied there. With the adapter's `none` it does
-nothing (decision Q2). -/
+live VCPU, its range is denied there (decision Q2). -/
 def ioPortRevoke (c : ArchCap) : SMonad Z Unit :=
   match ioPortOwner c, c with
-  | some w, .ioPortCap first last => do
+  | some w, .ioPortCap first last _ => do
     let live ← NonDet.gets fun σ : State Z => (vcpuAt σ w).isSome
     NonDet.when live <| vcpuUpdate w (VcpuState.setPorts (BitVec.setWidth 64 first)
       (BitVec.setWidth 64 last) true)
@@ -226,10 +234,10 @@ def decodeVcpuInvocation (label : Data) (args : List Data) (v : ObjRef)
     else match extraCaps with
       | [] => NonDetE.throwError .truncatedMessage
       | (c, slot) :: _ => match c with
-        | .archObjectCap (.ioPortCap first last) =>
+        | .archObjectCap (.ioPortCap first last o) =>
           if f &&& 0xffff < BitVec.setWidth 64 first ∨ x &&& 0xffff > BitVec.setWidth 64 last then
             NonDetE.throwError (.invalidArgument 0)
-          else NonDetE.returnOk (.enableIoPort v (f &&& 0xffff) (x &&& 0xffff) (.ioPortCap first last) slot)
+          else NonDetE.returnOk (.enableIoPort v (f &&& 0xffff) (x &&& 0xffff) (.ioPortCap first last o) slot)
         | _ => NonDetE.throwError .illegalOperation
   | some .disableIoPort =>
     if amd then NonDetE.throwError .illegalOperation
@@ -270,11 +278,11 @@ def performVcpuInvocation : VcpuInvocation → SMonad Z (List Data)
   | .writeMsr v m val => do
     vcpuUpdate v fun s => s.set virtKind (.msr m) val
     return [val]
-  | .enableIoPort v lo hi c _slot => do
+  | .enableIoPort v lo hi c slot => do
     -- The cap's previous grant is revoked; the cap's owner then becomes
-    -- `v` (FL4 `ex[0].set_cap`), which needs the shape change of
-    -- VIRT-PLAN.md §3.3.1 (decision Q2): until then the cap is unchanged.
+    -- `v` (FL4 `ex[0].set_cap`; VIRT-PLAN.md §3.3.1, decision Q2).
     ioPortRevoke c
+    ioPortSetOwner c v slot
     vcpuUpdate v (VcpuState.setPorts lo hi false)
     return []
   | .disableIoPort v lo hi => do

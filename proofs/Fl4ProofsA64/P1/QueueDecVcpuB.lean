@@ -9,7 +9,8 @@ P1 (aarch64): **`ARMVCPUSetTCB`** over the corrected placements (QueueUnbindB), 
   388 with a thread cap's TCB and by `unbind` 306 / `init` with 0; `RUN_CALLER` by `decode_run` 861 with the
   current thread and by `cancel_run` / `complete_run` / `unbind` with 0).
 * **`vcpu.decode_set_tcb.dec`**: the restart, `unbind vc` (`vcpu.unbind.ub`, from `VcpuObjA`), `unbind` of the
-  target's old VCPU (`VcPl.vcb`), the stall, `vc + TCB := target` (a word of `Ω \ Sg`), `set_bound target vc`
+  target's old VCPU (`VcPl.vcb`), the stall, the end of the target's run in flight (#134: `complete_run.ub` /
+  `cancel_run`, with `VcPl.rcv` / `VcPl.rbuf`), `vc + TCB := target` (a word of `Ω \ Sg`), `set_bound target vc`
   (`UbF.bnd0`), the VM-root reload (no store write).
 * `VcpuGapsC` (`run` only), **`decGap_vcpuC`** (seven labels proved; [P] `VcpuW`, [P] `VcpuStA`, [P] `VcpuObjA`,
   and `B.DelPlace`'s [P] `vc` for the unbinds).
@@ -53,7 +54,7 @@ theorem vcpu.decode_set_tcb.dec (hA : P0.ArchTotal ar) {s : S} {vc : U64} {extra
     vcpu.decode_set_tcb st ar s a vc extra ⦃ r s' _ => DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold vcpu.decode_set_tcb vcpu.set_bound
-  rw [eq_of_spec_fd P0.Consts.layout.tcb.VCPU.spec]
+  rw [eq_of_spec_fd P0.Consts.layout.tcb.VCPU.spec, eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
   have hl0 : (0#usize).val < extra.val.length := by rw [extra.property]; simp
   refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra 0#usize hl0) fun sl hsl => ?_
   simp only [obj.Slot.is_null, bind_ok]
@@ -90,10 +91,39 @@ theorem vcpu.decode_set_tcb.dec (hA : P0.ArchTotal ar) {s : S} {vc : U64} {extra
   refine WP.spec_bind (smp.remote_tcb_stall.ub hA F3.cur a2 ptr) ?_
   rintro ⟨s4, a3⟩ ⟨F4, -, -⟩
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
+  simp only [lift, bind_ok, L.read_eq]
+  -- #134: the target's run in flight ends first (`complete_run` in `TS_RUNNING_VM`, else `cancel_run`),
+  -- as in `vcpu.unbind.ub` / `vcpu.detach.ub`
+  refine WP.spec_bind (Pₘ := fun r : S × A => UbF st T Cs Ω H Sg Rp Scs Nt Z Ac s s4 r.1) ?_ ?_
+  · split
+    · rename_i hne
+      have hv : L.mem s4 (runVcpuA ptr) ≠ 0#u64 := by simpa [runVcpuA] using hne
+      obtain ⟨Ac4, hb4⟩ := F4.cur.bxi
+      step with obj.Tcb.state.spec as ⟨i3, ei3⟩
+      split
+      · rename_i hvm
+        refine WP.spec_mono (vcpu.complete_run.ub hA F4.cur a3 _ _ _ _ _ hp (by rw [← ei3]; exact hvm)
+          (fun h0 => Pl.rcv Ac4 s4 _ F4.cur.fr hb4 hp h0) (fun b hb => hb) (Pl.rbuf Ac4 s4 _ F4.cur.fr hb4 hp)) ?_
+        rintro ⟨s5, a5⟩ ⟨F5, -⟩
+        exact F5
+      · unfold vcpu.cancel_run
+        rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
+        simp only [lift, bind_ok, L.read_eq, L.write_eq]
+        split
+        · have hw := Pl.rcv Ac4 s4 ptr F4.cur.fr hb4 hp hv
+          have hx := hw vcpu.RUN_CALLER (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER])
+          obtain ⟨F5, -, -⟩ := UbF.omega (v := 0#u64) F4.cur hx.1 hx.2.1 hx.2.2
+          obtain ⟨F6, -, -, -⟩ := UbF.rv0w F5.cur hp
+          exact (WP.spec_ok _).2 (F5.trans F6)
+        · rename_i hn; exact absurd hne hn
+    · exact (WP.spec_ok _).2 (UbF.refl F4.cur)
+  rintro ⟨s5, a3⟩ F45
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   simp only [lift, bind_ok, L.write_eq]
-  have hw := (vU s4 F4.cur).1
+  have F5' := F4.trans F45
+  have hw := (vU s5 F5'.cur).1
   have hx0 := hw vcpu.TCB (by simp [vcpu.TCB]) (by simp [vcpu.TCB])
-  obtain ⟨F5, -, -⟩ := UbF.omega (v := ptr) F4.cur hx0.1 hx0.2.1 hx0.2.2
+  obtain ⟨F5, -, -⟩ := UbF.omega (v := ptr) F5'.cur hx0.1 hx0.2.1 hx0.2.2
   obtain ⟨F6, -⟩ := UbF.bnd0 (v := vc) F5.cur hp
   refine WP.spec_bind (sched.cur_thread.spec _) fun t _ => ?_
   refine WP.spec_bind (tcb_eq.blk ptr t) fun b _ => ?_

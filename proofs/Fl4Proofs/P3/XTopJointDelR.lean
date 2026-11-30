@@ -107,6 +107,9 @@ some of them proved here.
   `jPostDelHyp_of`); `PPR0` kept by the slot edits
   (`PPK.of_cnK`) and by the finalisations (`jFinPPHyp`: SpecPPR's
   `ppr0_finaliseCap`, the spec's `finalise_cap` keeps it from `Inv`).
+
+(mmuAD gen 42b56) Over `JAtZB` in place: `ep_ready`, `reply_ready`, `epQB`, and **`JAtZB.finPP`** (`jFinPPHyp`'s proof:
+`finalise_cap` keeps `PPR0` from a `JAtZB` state); `jFinPPHyp` is its corollary. Statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointStep
 import Fl4Proofs.P3.XTopJointEmptyUt
@@ -234,18 +237,31 @@ def JFinPPHyp (AR : A → Fl4Spec.Cr3 → Prop) (th : TypedHeap) : Prop :=
       PPR0 σ → PPR0 σ'
 
 /-- The endpoints' queue facts of a `JAtZ` state (SpecPPRC's `EpQB`). -/
-theorem JAtZ.epQB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.epQB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : PPS.EpQB σ := by
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) : PPS.EpQB σ := by
   intro e x hk
   obtain ⟨e', he', rfl⟩ := J.obj.ep _ x hk
   exact ⟨J.epFinPre.2.2.1 e' he', fun u hu => ep_queue_blocked J.ip (J.xtop.irelK J.ks J.buf) he' hk hu⟩
 
-theorem jFinPPHyp {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} : JFinPPHyp (L := L) arI AR th :=
-  fun _ _ _ _ _ _ _ _ σ _ J _ _ _ _ _ x σ' hx hP => PPS.ppr0_finaliseCap (x := (x, σ')) J.inv hx hP
+/-- `JAtZB.epQB` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.epQB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : PPS.EpQB σ :=
+  J.toB.epQB arI
+
+/-- **`finalise_cap` keeps `PPR0` from a `JAtZB` state** (`jFinPPHyp`'s proof over `JAtZB`, gen 42b56). -/
+theorem JAtZB.finPP {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {c : Fl4Spec.Cap} {b : Bool} {x : Fl4Spec.Cap × Fl4Spec.Cap}
+    {σ' : Fl4Spec.State Unit} (hx : (x, σ') ∈ (Fl4Spec.finaliseCap (Z := Unit) c b σ).1) (hP : PPR0 σ) : PPR0 σ' :=
+  PPS.ppr0_finaliseCap (x := (x, σ')) J.inv hx hP
     ((Vs.dk_finaliseCap _ _).ct hx) ((Vs.gk_finaliseCap _ _).idle hx) (fun hn => Vs.ak_finaliseCap_ns hx hn)
-    (PPS.chg_finaliseCap (x := (x, σ')) J.inv J.bsa J.sv J.epQB hP.1.2.2.2.1 hx)
-    (PPNQ.ctnq_finaliseCap (x := (x, σ')) J.inv J.sv J.epQB hP hx)
+    (PPS.chg_finaliseCap (x := (x, σ')) J.inv J.bsa J.sv (J.epQB arI) hP.1.2.2.2.1 hx)
+    (PPNQ.ctnq_finaliseCap (x := (x, σ')) J.inv J.sv (J.epQB arI) hP hx)
+
+theorem jFinPPHyp {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} : JFinPPHyp (L := L) arI AR th :=
+  fun _ _ _ _ _ _ _ _ _ _ J _ _ _ _ _ _ _ hx hP => J.toB.finPP arI hx hP
 
 /-! ## The named steps -/
 
@@ -504,9 +520,9 @@ theorem jFinAt_ntfn [Fl4Proofs.P1.PlainStore st] : JFinAt (L := L) arI AR th Ntf
 
 /-- **An endpoint cap's slot is ready once the endpoint is dead** (as
 XTopJointEmpty's `JAtZ.ntfn_ready`). -/
-theorem JAtZ.ep_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.ep_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p b : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p b : U64}
     {x1 x2 x3 x4 : Bool} (hcv : capV (L.mem s) x = .Endpoint p b x1 x2 x3 x4) (hd : DeadP (L := L) H s p) :
     EmptyReady (L := L) H Z.G s x := by
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
@@ -531,6 +547,14 @@ theorem JAtZ.ep_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
         exfalso
         have : 1 ≤ 2 ^ k.bits := Nat.one_le_two_pow
         rcases hout q k hk e with h | h <;> omega
+
+/-- `JAtZB.ep_ready` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.ep_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p b : U64}
+    {x1 x2 x3 x4 : Bool} (hcv : capV (L.mem s) x = .Endpoint p b x1 x2 x3 x4) (hd : DeadP (L := L) H s p) :
+    EmptyReady (L := L) H Z.G s x :=
+  Fl4Proofs.P3.JAtZB.ep_ready (J := J.toB) (hx := hx) (hcv := hcv) (hd := hd)
 
 set_option maxHeartbeats 4000000 in
 /-- **A final endpoint cap's finalisation at `J`** (XTopJointFinEp's
@@ -563,9 +587,9 @@ theorem jFinAt_ep :
 
 /-- **A reply cap's slot is ready once the reply is dead** (as
 `JAtZ.ep_ready`). -/
-theorem JAtZ.reply_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.reply_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p : U64} {g : Bool}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p : U64} {g : Bool}
     (hcv : capV (L.mem s) x = .Reply p g) (hd : DeadP (L := L) H s p) :
     EmptyReady (L := L) H Z.G s x := by
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
@@ -590,6 +614,14 @@ theorem JAtZ.reply_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
         exfalso
         have : 1 ≤ 2 ^ k.bits := Nat.one_le_two_pow
         rcases hout q k hk e with h | h <;> omega
+
+/-- `JAtZB.reply_ready` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.reply_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x) {p : U64} {g : Bool}
+    (hcv : capV (L.mem s) x = .Reply p g) (hd : DeadP (L := L) H s p) :
+    EmptyReady (L := L) H Z.G s x :=
+  Fl4Proofs.P3.JAtZB.reply_ready (J := J.toB) (hx := hx) (hcv := hcv) (hd := hd)
 
 set_option maxHeartbeats 4000000 in
 /-- **A final reply cap's finalisation at `J`** (XTopJointFinReply's
@@ -918,9 +950,9 @@ theorem deadP_other {H : P1.Heap} {s : S} {q : U64} {z : Nat} (h : H q = some (.
 
 /-- **A CNode cap's slot is ready to be emptied**: the only object of `H`
 in its range is its CNode (`other`, dead for `DeadP`). -/
-theorem JAtZ.cnode_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.cnode_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {q r gs g : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {q r gs g : U64}
     (hcv : capV (L.mem s) x = .CNode q r gs g) (hth : Z.th q = some (.cnode r.val)) :
     EmptyReady (L := L) H Z.G s x := by
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
@@ -947,6 +979,14 @@ theorem JAtZ.cnode_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
         exfalso
         have : 1 ≤ 2 ^ k.bits := Nat.one_le_two_pow
         rcases hout q' k hk e with h | h <;> omega
+
+/-- `JAtZB.cnode_ready` at `JAtZ` (via `JAtZ.toB`; gen 42b59). -/
+theorem JAtZ.cnode_ready {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {q r gs g : U64}
+    (hcv : capV (L.mem s) x = .CNode q r gs g) (hth : Z.th q = some (.cnode r.val)) :
+    EmptyReady (L := L) H Z.G s x :=
+  JAtZB.cnode_ready (arI := arI) (J := J.toB) (hcv := hcv) (hth := hth)
 
 /-- **The readiness at `J` of a cap finalised without effect** (`RdTrivHyp`
 at `WJ`): the trivial caps cover nothing, a CNode cap's CNode is dead for

@@ -27,6 +27,8 @@ Scope hypothesis (not a premise about the world): **`BufOut V buf`** — when `b
 IPC buffer is 512-byte aligned in a frame cap's page, VCPUs are kernel objects; the caller gets it from
 `lookup_ipc_buffer`). ARKeep (`stall`) and `P0.ArchTotal arI` (`virtualization` returns) as elsewhere.
 No named premise; no existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3Vmcs
 open Aeneas Aeneas.Std Result
@@ -89,6 +91,7 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 /-- **Scope**: the IPC-buffer words of MRs 0..14 are aligned and outside every VCPU of `V` (module docstring). -/
 def BufOut (V : Set U64) (buf : U64) : Prop :=
@@ -136,19 +139,19 @@ theorem zv_u64_ofNat {k : U64} (h : k.val < 15) : (⟨BitVec.ofNat 64 k.val⟩ :
 
 set_option maxHeartbeats 8000000 in
 /-- **FL4's WriteRegisters loop at `JAtZV3`, paired with the spec's GPR updates** (module docstring). -/
-theorem JAtZV3.wrLoop {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
+theorem VmBaseF.wrLoop {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {ct buf : U64} (hct : P1.TcbAddr ct)
     (hth : Z.th ct = some .tcb) (hb : BufOut V buf) (s0 : S) (vals : Fin 15 → U64)
     (hvals : ∀ i : Fin 15, msg.syscall_arg st s0 ct buf ⟨BitVec.ofNat 64 i.val⟩ = ok (vals i))
     (k : U64) (hk15 : k.val ≤ 15) (s1 : S)
-    (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+    (J1 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a
       (Notif.updK σ p.bv (.archObj (.vcpu (gprPre (fun i => (vals i).bv) vs k.val)))))
     (hK1 : RBKeep (L := L) ct buf s0 s1) :
-    vcpu.decode_loop0 st s1 p buf ct k ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+    vcpu.decode_loop0 st s1 p buf ct k ⦃ s2 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s2 a
       (Notif.updK σ p.bv (.archObj (.vcpu (vs.setGprs fun i => (vals i).bv)))) ∧ RBKeep (L := L) ct buf s0 s2 ⦄ := by
   unfold vcpu.decode_loop0
   apply loop.spec_decr_nat (measure := fun y : S × U64 => 15 - y.2.val)
-    (inv := fun y => y.2.val ≤ 15 ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D y.1 a
+    (inv := fun y => y.2.val ≤ 15 ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D y.1 a
       (Notif.updK σ p.bv (.archObj (.vcpu (gprPre (fun i => (vals i).bv) vs y.2.val)))) ∧
       RBKeep (L := L) ct buf s0 y.1)
   · rintro ⟨s2, j⟩ ⟨hj, J2, K2⟩
@@ -170,7 +173,7 @@ theorem JAtZV3.wrLoop {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
       refine WP.spec_bind (P1.LawfulStore.write_spec _ _ _) fun s3 e3 => ?_
       subst e3
       step as ⟨j1, hj1⟩
-      have Ly := J2.z2.zv.base.jvLay J2.z2.zv.vm
+      have Ly := J2.base.jvLay J2.vm
       have hf := Ly.vfit p hp
       have hwv : (core.num.U64.wrapping_add p i2).val = p.val + 20736 + 8 * j.val := by
         have h2 := hf.2
@@ -199,6 +202,20 @@ theorem JAtZV3.wrLoop {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
       exact (WP.spec_ok _).2 ⟨J2, K2⟩
   · exact ⟨hk15, J1, hK1⟩
 
+set_option maxHeartbeats 8000000 in
+/-- **FL4's WriteRegisters loop at `JAtZV3`, paired with the spec's GPR updates** (module docstring). -/
+theorem JAtZV3.wrLoop {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {ct buf : U64} (hct : P1.TcbAddr ct)
+    (hth : Z.th ct = some .tcb) (hb : BufOut V buf) (s0 : S) (vals : Fin 15 → U64)
+    (hvals : ∀ i : Fin 15, msg.syscall_arg st s0 ct buf ⟨BitVec.ofNat 64 i.val⟩ = ok (vals i))
+    (k : U64) (hk15 : k.val ≤ 15) (s1 : S)
+    (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+      (Notif.updK σ p.bv (.archObj (.vcpu (gprPre (fun i => (vals i).bv) vs k.val)))))
+    (hK1 : RBKeep (L := L) ct buf s0 s1) :
+    vcpu.decode_loop0 st s1 p buf ct k ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+      (Notif.updK σ p.bv (.archObj (.vcpu (vs.setGprs fun i => (vals i).bv)))) ∧ RBKeep (L := L) ct buf s0 s2 ⦄ :=
+  WP.spec_mono (J1.toF.wrLoop hp hk hct hth hb s0 vals hvals k hk15 s1 hK1) fun _ ⟨J', h⟩ => ⟨J1.ofF J', h⟩
+
 /-! ## The invocation -/
 
 theorem zv_wregs_bv : fl4_abi.label.X86VCPUWriteRegisters.bv = (81 : Fl4Spec.Data) := by
@@ -208,7 +225,7 @@ theorem zv_RAX_eq : vcpu.svm.RAX = ok 1528#u64 := P1.eq_of_spec_fd P0.Consts.vcp
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteRegisters at `JAtZV3`, paired with the spec's decode and perform** (module docstring). -/
-theorem JAtZV3.writeRegsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBaseF.writeRegsJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     (hAT : P0.ArchTotal arI) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 15 ≤ len.val) (call : Bool) {buf : U64}
     (hb : BufOut V buf) (ex : Array obj.Slot 3#usize) :
@@ -222,12 +239,12 @@ theorem JAtZV3.writeRegsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
       ∃ (s3 : S) (σ' : Fl4Spec.State Unit),
         Fl4Spec.performVcpuInvocation (Z := Unit) (.writeRegisters p.bv fun i => (vals i).bv) σ =
           ({([], σ')}, False) ∧
-        JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s3 r.2.2 σ' ∧
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s3 r.2.2 σ' ∧
         sched.set_thread_state st s3 ct sched.TS_RESTART = ok r.2.1 ⦄ := by
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   obtain ⟨Q, R, hc, -⟩ := hS.lists
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
@@ -259,16 +276,16 @@ theorem JAtZV3.writeRegsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
       (P0.msg.syscall_arg.p0 st s ct buf ⟨BitVec.ofNat 64 j.val⟩ (P1.LawfulStore.total (st := st)))
     exact ⟨y, hy⟩
   choose vals hvals using hv
-  have J0 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a1
+  have J0 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a1
       (Notif.updK σ p.bv (.archObj (.vcpu (gprPre (fun i => (vals i).bv) vs (0#u64 : U64).val)))) := by
     rw [show (0#u64 : U64).val = 0 from rfl, show gprPre (fun i => (vals i).bv) vs 0 = vs from rfl, zv_updK_self hk]
     exact J1
-  refine WP.spec_bind (JAtZV3.wrLoop (L := L) (arI := arI) (X := X) (AR := AR) (H := H) (Cs := Cs) (Ac := Ac)
+  refine WP.spec_bind (VmBaseF.wrLoop (L := L) (arI := arI) (sA := sA) (σA := σA) (AR := AR) (H := H) (Cs := Cs) (Ac := Ac)
     (Lst := Lst) (D := D) (a := a1) hp hk hctA hcth hb s vals hvals 0#u64 (by simp) s J0 (RBKeep.refl ct buf s)) ?_
   rintro s2 ⟨J2, -⟩
   have hk2 : (Notif.updK σ p.bv (.archObj (.vcpu (vs.setGprs fun i => (vals i).bv)))).kheap p.bv =
       some (.archObj (.vcpu (vs.setGprs fun i => (vals i).bv))) := by simp [Notif.updK]
-  refine WP.spec_bind (Pₘ := fun s3 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s3 a1
+  refine WP.spec_bind (Pₘ := fun s3 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s3 a1
     (Notif.updK σ p.bv (.archObj (.vcpu (vs.setGprs fun i => (vals i).bv))))) ?_ ?_
   · split
     · simp only [vcpu.get, lift, bind_ok]
@@ -277,7 +294,7 @@ theorem JAtZV3.writeRegsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
       simp only [vcpu.set, lift, bind_ok]
       refine WP.spec_mono (P1.LawfulStore.write_spec _ _ _) fun s3 e3 => ?_
       rw [e3]
-      have hf := (J2.z2.zv.base.jvLay J2.z2.zv.vm).vfit p hp
+      have hf := (J2.base.jvLay J2.vm).vfit p hp
       have h2 := hf.2
       have hs : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
       exact J2.raxWr hp (by
@@ -292,6 +309,27 @@ theorem JAtZV3.writeRegsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
       s3, _, zv_perform_wregs hk _, J3, h4⟩
     rw [zv_wregs_bv, zv_decode_wregs (by omega),
       show (fun i : Fin 15 => args.getD i.val 0) = (fun i => (vals i).bv) from funext hargs]
+
+set_option maxHeartbeats 16000000 in
+/-- **X86VCPUWriteRegisters at `JAtZV3`, paired with the spec's decode and perform** (module docstring). -/
+theorem JAtZV3.writeRegsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hAT : P0.ArchTotal arI) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 15 ≤ len.val) (call : Bool) {buf : U64}
+    (hb : BufOut V buf) (ex : Array obj.Slot 3#usize) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteRegisters len p call buf ex ⦃ r =>
+      ∃ (ct : U64) (vals : Fin 15 → U64), sched.cur_thread st s = ok ct ∧
+      (∀ i : Fin 15, msg.syscall_arg st s ct buf ⟨BitVec.ofNat 64 i.val⟩ = ok (vals i)) ∧ r.1 = .Ok () ∧
+      (∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), args.length = len.val →
+        (∀ i : Fin 15, args.getD i.val 0 = (vals i).bv) →
+        Fl4Spec.decodeVcpuInvocation (Z := Unit) fl4_abi.label.X86VCPUWriteRegisters.bv args p.bv ec =
+          Fl4Spec.NonDetE.returnOk (.writeRegisters p.bv fun i => (vals i).bv)) ∧
+      ∃ (s3 : S) (σ' : Fl4Spec.State Unit),
+        Fl4Spec.performVcpuInvocation (Z := Unit) (.writeRegisters p.bv fun i => (vals i).bv) σ =
+          ({([], σ')}, False) ∧
+        JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s3 r.2.2 σ' ∧
+        sched.set_thread_state st s3 ct sched.TS_RESTART = ok r.2.1 ⦄ :=
+  WP.spec_mono (J.toF.writeRegsJ hK hAT hp hk hlen call hb ex)
+    fun _ ⟨ct, vals, h1, h2, h3, h4, s3, σ', h5, J', h6⟩ => ⟨ct, vals, h1, h2, h3, h4, s3, σ', h5, J.ofF J', h6⟩
 
 end
 

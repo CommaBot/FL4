@@ -134,6 +134,34 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
+/-- **The EPT map arm's guest-address bound, at any state** (mmuAD gen 42b38: `JAtZV3.eptGpaJ`'s proof, which reads no
+invariant; `eptGpaJ` its corollary, statement unchanged). -/
+theorem eptGpaE {sl : Fl4Spec.CslotPtr}
+    {ptr level asid va : U64} (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Ept ptr level false asid va))
+    (lbl len : U64) (block call cd fp : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (h0 : level ≠ 0#u64)
+    (hu : lbl.val ≠ (Fl4Spec.eptTableLabels level.val).2) (hm : lbl.val = (Fl4Spec.eptTableLabels level.val).1)
+    (hl : ¬ len.val < 2) (hz : exAt ex 0 ≠ 0#u64) {ct : U64} (hct : sched.cur_thread st s = ok ct) {i : U64}
+    (hsa : msg.syscall_arg st s ct buf 0#u64 = ok i)
+    (hg : (i.bv &&& ~~~((1#64 <<< level.val) - 1)) ≥ Fl4Spec.guestGpaLimit) :
+    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Ept ptr level false asid va) block call cd fp
+        buf ex = ok (.Err (.Sys (.InvalidArgument 0#u64)), s, a) ∧
+      ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), VArgs st s ct buf len args →
+        ec ≠ [] → ∀ (fp' : Bool) (cref : Fl4Spec.CapRef) (buffer : Option Fl4Spec.ObjRef),
+          ErrRel (.Sys (.InvalidArgument 0#u64)) (.invalidArgument 0) ∧
+          ExceptT.run (Fl4Spec.fl4DecodeInvocationV (Z := Unit) fp' lbl.bv args cref sl
+            (absCap (.Ept ptr level false asid va)) ec buffer) σ = ({(.error (.invalidArgument 0), σ)}, False) := by
+  have hl64 : level.val < 64 := capV_ept_level (m := L.mem s) (y := cslotAddr sl) (by
+    rw [capAt_capV] at hc; exact ok_inj hc)
+  have hl0 : level.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
+  refine ⟨by rw [zv_sysdec_ept]; exact zv_eptF_gpa s a _ buf ex h0 hl64 hu hm hl hz hct hsa hg,
+    fun args ec hA hne fp' cref buffer => ⟨Or.inl rfl, ?_⟩⟩
+  obtain ⟨x, rest, rfl⟩ := List.exists_cons_of_ne_nil hne
+  have ha0 : args.getD 0 0 = i.bv := hA.a0 (by omega) hsa
+  have habs : absCap (.Ept ptr level false asid va) =
+      .archObjectCap (.eptCap ptr.bv level.val none) := rfl
+  rw [habs, zv_decV_ept]
+  exact run_liftME_err (zv_eD_gpa _ _ x rest hl0 hu hm (by rw [hA.1]; exact hl) (by rw [ha0]; exact hg) σ)
+
 /-- **The EPT map arm's guest-address bound at `JAtZV3`** (module docstring). -/
 theorem JAtZV3.eptGpaJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
     {ptr level asid va : U64} (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Ept ptr level false asid va))
@@ -148,18 +176,9 @@ theorem JAtZV3.eptGpaJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
         ec ≠ [] → ∀ (fp' : Bool) (cref : Fl4Spec.CapRef) (buffer : Option Fl4Spec.ObjRef),
           ErrRel (.Sys (.InvalidArgument 0#u64)) (.invalidArgument 0) ∧
           ExceptT.run (Fl4Spec.fl4DecodeInvocationV (Z := Unit) fp' lbl.bv args cref sl
-            (absCap (.Ept ptr level false asid va)) ec buffer) σ = ({(.error (.invalidArgument 0), σ)}, False) := by
-  have hl64 : level.val < 64 := capV_ept_level (m := L.mem s) (y := cslotAddr sl) (by
-    rw [capAt_capV] at hc; exact ok_inj hc)
-  have hl0 : level.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-  refine ⟨by rw [zv_sysdec_ept]; exact zv_eptF_gpa s a _ buf ex h0 hl64 hu hm hl hz hct hsa hg, J,
-    fun args ec hA hne fp' cref buffer => ⟨Or.inl rfl, ?_⟩⟩
-  obtain ⟨x, rest, rfl⟩ := List.exists_cons_of_ne_nil hne
-  have ha0 : args.getD 0 0 = i.bv := hA.a0 (by omega) hsa
-  have habs : absCap (.Ept ptr level false asid va) =
-      .archObjectCap (.eptCap ptr.bv level.val none) := rfl
-  rw [habs, zv_decV_ept]
-  exact run_liftME_err (zv_eD_gpa _ _ x rest hl0 hu hm (by rw [hA.1]; exact hl) (by rw [ha0]; exact hg) σ)
+            (absCap (.Ept ptr level false asid va)) ec buffer) σ = ({(.error (.invalidArgument 0), σ)}, False) :=
+  let ⟨h1, h2⟩ := eptGpaE (st := st) (arI := arI) (σ := σ) hc lbl len block call cd fp buf ex h0 hu hm hl hz hct hsa hg
+  ⟨h1, J, h2⟩
 
 end
 

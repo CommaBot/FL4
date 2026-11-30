@@ -5,6 +5,8 @@ round finalises the cap; a zombie that is not removable and not cyclic is
 swapped into its first slot (`reduce_zombie slot False`), then the
 preemption point. The fuel never runs out: each such round takes a slot out
 of `mzS` (`psiD` decreases).
+(gen 42b49) `deferred_loopZG` / `DefInvG` / `DefPostG`: over a spec finaliser `Fn` (`DelHypsWRZG`); the `Z` form its
+instance at `finaliseCap`.
 -/
 import Fl4Proofs.P3.DelFinStep
 open Aeneas Aeneas.Std Result
@@ -196,6 +198,16 @@ end
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
+/-- `DefInv` over a spec finaliser `Fn` (gen 42b49). -/
+def DefInvG (Fn : FinFn) (W : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (x : S × A × U64) : Prop :=
+  ∃ σ G, DState (L := L) th x.1 σ G ∧ psiD (L.mem x.1) G < x.2.2.val ∧ (nnS G).card ≤ (nnS G0).card ∧
+    psiD (L.mem x.1) G ≤ psiD (L.mem s0) G0 ∧
+    (∀ y, RDG Fn (.finaliseSlotCall sl false) σ y → RDG Fn (.finaliseSlotCall sl false) σ0 y) ∧
+    (∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgOK (L.mem s0) (L.mem x.1) y) ∧
+    StrictChg th (L.mem s0) (L.mem x.1) G0 G (cslotAddr sl) ∧ MdbStep (L.mem s0) G0 (L.mem x.1) G ∧
+    W x.1 x.2.1 σ G
+
 /-- The deferred loop's invariant, from `s0`/`σ0`/`G0`. -/
 def DefInv (W : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
     (x : S × A × U64) : Prop :=
@@ -205,6 +217,24 @@ def DefInv (W : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (th : Type
     (∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgOK (L.mem s0) (L.mem x.1) y) ∧
     StrictChg th (L.mem s0) (L.mem x.1) G0 G (cslotAddr sl) ∧ MdbStep (L.mem s0) G0 (L.mem x.1) G ∧
     W x.1 x.2.1 σ G
+
+/-- `DefPost` over a spec finaliser `Fn` (gen 42b49). -/
+def DefPostG (Fn : FinFn) (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (res : core.result.Result cdt.Finalised error.Exc × S × A) : Prop :=
+  ∃ σ' G', DState (L := L) th res.2.1 σ' G' ∧ (nnS G').card ≤ (nnS G0).card ∧
+    psiD (L.mem res.2.1) G' ≤ psiD (L.mem s0) G0 ∧
+    (∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgOK (L.mem s0) (L.mem res.2.1) y) ∧
+    StrictChg th (L.mem s0) (L.mem res.2.1) G0 G' (cslotAddr sl) ∧ MdbStep (L.mem s0) G0 (L.mem res.2.1) G' ∧
+    ((∃ f, res.1 = .Ok f ∧ CleanCap f.cleanup ∧ CapWf f.cleanup ∧
+        (f.success = false → HomeZ (L.mem res.2.1) (cslotAddr sl)) ∧
+        (f.success = true → capV (L.mem res.2.1) (cslotAddr sl) ≠ .Null →
+          Rd res.2.1 res.2.2 σ' G' (cslotAddr sl)) ∧
+        (f.success = false ∨ capV (L.mem res.2.1) (cslotAddr sl) = .Null → W res.2.1 res.2.2 σ' G') ∧
+        RDG Fn (.finaliseSlotCall sl false) σ0
+          (.ok (f.success, if f.success then absCap f.cleanup else .nullCap), σ')) ∨
+      (res.1 = .Err .Preempted ∧ RDG Fn (.finaliseSlotCall sl false) σ0 (.error (), σ'))) ∧
+    WPost Wx Wp res.1 res.2.1 res.2.2 σ' G'
 
 /-- What `finalise_slot_deferred` ends with. -/
 def DefPost (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
@@ -224,16 +254,16 @@ def DefPost (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
       (res.1 = .Err .Preempted ∧ RD (.finaliseSlotCall sl false) σ0 (.error (), σ'))) ∧
     WPost Wx Wp res.1 res.2.1 res.2.2 σ' G'
 
-/-- **FL4's deferred finalisation loop refines `finalise_slot slot False`.** -/
-theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+/-- `deferred_loopZ` over a spec finaliser `Fn` (gen 42b49). -/
+theorem deferred_loopZG [Fl4Proofs.P1.PlainStore st] (Fn : FinFn) (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
-    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th)
+    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZG (L := L) arI Fn W Wx Wp Rd Rz th)
     (sl : Fl4Spec.CslotPtr) (hA : AbsSlot th sl) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
-    (s : S) (a : A) (fuel : U64) (hinv : DefInv (L := L) W th sl s0 σ0 G0 (s, a, fuel)) :
+    (s : S) (a : A) (fuel : U64) (hinv : DefInvG (L := L) Fn W th sl s0 σ0 G0 (s, a, fuel)) :
     cdt.finalise_slot_deferred_loop st arI s a (cslotAddr sl) fuel ⦃ res =>
-      DefPost (L := L) W Wx Wp Rd th sl s0 σ0 G0 res ⦄ := by
+      DefPostG (L := L) Fn W Wx Wp Rd th sl s0 σ0 G0 res ⦄ := by
   unfold cdt.finalise_slot_deferred_loop
-  refine loop.spec_decr_nat (fun x => x.2.2.val) (DefInv (L := L) W th sl s0 σ0 G0) _ _ _ ?_ hinv
+  refine loop.spec_decr_nat (fun x => x.2.2.val) (DefInvG (L := L) Fn W th sl s0 σ0 G0) _ _ _ ?_ hinv
   rintro ⟨s, a, fuel⟩ ⟨σ, G, hDS, hlt, hcd, hps, htr, hch, hsc, hmS, hW⟩
   simp only at hlt hcd hps htr hch hsc hmS hW ⊢
   unfold cdt.finalise_slot_deferred_loop.body
@@ -251,13 +281,13 @@ theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
     have ha : ac = .nullCap := hca.abs
     subst ha
     refine ⟨σ, G, ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩, hcd, hps, hch, hsc, hmS, Or.inl ⟨_, rfl, trivial, trivial,
-      fun h => by simp at h, fun _ h => absurd (capV_of_capAt hc) h, fun _ => hW, htr _ (rd_fin_null hg)⟩, hH.wx _ _ _ _ hW⟩
+      fun h => by simp at h, fun _ h => absurd (capV_of_capAt hc) h, fun _ => hW, htr _ (rd_fin_nullG hg)⟩, hH.wx _ _ _ _ hW⟩
   rw [cap_is_null_ne hcn]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨bf, hbf1, hbf2, -⟩ := hF s σ G sl c ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hA hc hcn
   rw [is_final_with_cap_eq _ _ _ hc, hbf1]; simp only [bind_ok]
   rw [hca.abs] at hg
   have hcan : absCap c ≠ .nullCap := fun h => hcn ((absCap_eq_null hca.1).1 h)
-  apply WP.spec_bind (fin_stepZ arI W Wx Rd Rz th hH.fin hH.wx hH.triv hF hP s a σ G ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hW hA hc hcn
+  apply WP.spec_bind (fin_stepZG arI Fn hH.agree W Wx Rd Rz th hH.fin hH.wx hH.triv hF hP s a σ G ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hW hA hc hcn
     bf hbf2)
   rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨σ1, G1, hmem, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, hx1, hch1, hcl, hclw, hzr, hrem,
     hfs1, hW1, hRd1, hRz1, hZF1⟩
@@ -275,7 +305,7 @@ theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
     refine ⟨σ1, G1, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, by dsimp only at *; omega, by dsimp only at *; omega, hch1', hsc1, hmS1, Or.inl ⟨_, rfl, hcl, hclw,
       fun h => by simp at h, fun _ _ => hRd1 (Or.inl rfl),
       fun h => h.elim (fun e => by simp at e) (fun e => absurd (hx1.symm.trans e) hcn),
-      htr _ (rd_fin_removable hg hcan hmem trivial)⟩, hW1.2 (Or.inl rfl)⟩
+      htr _ (rd_fin_removableG hg hcan hmem trivial)⟩, hW1.2 (Or.inl rfl)⟩
   -- a zombie remains
   obtain ⟨hrm, hrmS⟩ := removable_zombie hP hz.zok hA
   rw [hrm]; simp only [bind_ok]
@@ -284,7 +314,7 @@ theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
     refine ⟨σ1, G1, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, by dsimp only at *; omega, by dsimp only at *; omega, hch1', hsc1, hmS1, Or.inl ⟨_, rfl, hcl, hclw,
       fun h => by simp at h, fun _ _ => hRd1 (Or.inr ⟨p, zt, n, rfl, hrmv⟩),
       fun h => h.elim (fun e => by simp at e) (fun e => absurd (hx1.symm.trans e) hcn),
-      htr _ (rd_fin_removable hg hcan hmem (hrmS.2 hrmv))⟩, hW1.2 (Or.inr ⟨p, zt, n, rfl, hrmv⟩)⟩
+      htr _ (rd_fin_removableG hg hcan hmem (hrmS.2 hrmv))⟩, hW1.2 (Or.inr ⟨p, zt, n, rfl, hrmv⟩)⟩
   simp only [hrmv, decide_false, Bool.false_eq_true, ↓reduceIte]
   replace hW1 := hW1.1 (fun h => by
     rcases h with e | ⟨p', zt', n', e, h⟩
@@ -324,7 +354,7 @@ theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
     simp only [hpx, decide_true, ↓reduceIte, WP.spec_ok]
     refine ⟨σ2, G1, ⟨⟨hR2, hV2, hM2, hC2, hI2⟩, hD2, hFI2⟩, by dsimp only at *; omega, by dsimp only at *; omega, hch2, hsc2', hmS2, Or.inl ⟨_, rfl, hcl, hclw,
       fun _ => ⟨zt, n, by rw [hx2, hpx]⟩, fun h => by simp at h, fun _ => hW2,
-      htr _ (rd_fin_cyclic hg hcan hmem hnrm (hcyS.2 hpx) hsc2)⟩, hH.wx _ _ _ _ hW2⟩
+      htr _ (rd_fin_cyclicG hg hcan hmem hnrm (hcyS.2 hpx) hsc2)⟩, hH.wx _ _ _ _ hW2⟩
   simp only [hpx, decide_false, Bool.false_eq_true, ↓reduceIte]
   -- swap the zombie into its first slot
   have hx2a : capAt (L.mem s2) (cslotAddr sl) = ok (.Zombie p zt n) := by rw [capAt_capV, hx2]
@@ -341,7 +371,7 @@ theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
     hsc2'.trans (StrictChg.of_lt hps3) (le_trans hps2 (le_trans hps1 hps)) hps3.le
   have hch3' : ∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgOK (L.mem s0) (L.mem s3) y :=
     fun y hy hyx => (hch2 y hy hyx).trans (hch3 y hy hyx)
-  obtain ⟨v, hrz⟩ := rd_reduce_false (ptr := p.bv) (bits := zombieBits zt) (n := n.val - 1) (sl := sl)
+  obtain ⟨v, hrz⟩ := rd_reduce_falseG (ptr := p.bv) (bits := zombieBits zt) (n := n.val - 1) (sl := sl)
     (σ := σ2) (σ' := σ3) (by
       rw [show n.val - 1 + 1 = n.val by dsimp only at *; omega]
       intro h; exact hpx ((homeSl_eq_iff hP hz.zok hA).1 h))
@@ -364,12 +394,22 @@ theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
   rcases hcase with ⟨rfl, hpm⟩ | ⟨rfl, hpm⟩
   · simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     refine ⟨⟨σ4, G3, ⟨hCR4, hD4, hFI4⟩, by dsimp only at *; omega, by dsimp only at *; omega, by dsimp only at *; omega, fun y hy => ?_, hch4, hsc4, hmS4, hW4⟩, by dsimp only at *; omega⟩
-    exact htr _ (rd_fin_reduce hg hcan hmem hnrm hcy' hsc2 hrz hpm hy)
+    exact htr _ (rd_fin_reduceG hg hcan hmem hnrm hcy' hsc2 hrz hpm hy)
   · simp only [uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_ok, bind_tc_ok, WP.spec_ok]
     exact ⟨σ4, G3, ⟨hCR4, hD4, hFI4⟩, by dsimp only at *; omega, by dsimp only at *; omega, hch4, hsc4, hmS4, Or.inr ⟨rfl,
-      htr _ (rd_fin_pp_err hg hcan hmem hnrm hcy' hsc2 hrz hpm)⟩, hW4⟩
+      htr _ (rd_fin_pp_errG hg hcan hmem hnrm hcy' hsc2 hrz hpm)⟩, hW4⟩
+
+/-- **FL4's deferred finalisation loop refines `finalise_slot slot False`.** -/
+theorem deferred_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
+    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th)
+    (sl : Fl4Spec.CslotPtr) (hA : AbsSlot th sl) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (s : S) (a : A) (fuel : U64) (hinv : DefInv (L := L) W th sl s0 σ0 G0 (s, a, fuel)) :
+    cdt.finalise_slot_deferred_loop st arI s a (cslotAddr sl) fuel ⦃ res =>
+      DefPost (L := L) W Wx Wp Rd th sl s0 σ0 G0 res ⦄ :=
+  deferred_loopZG arI Fl4Spec.finaliseCap W Wx Wp Rd Rz th hP hF (hH.g arI) sl hA s0 σ0 G0 s a fuel hinv
 
 /-- `deferred_loopZ` at `Rz := True`. -/
 theorem deferred_loop [Fl4Proofs.P1.PlainStore st] (W Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)

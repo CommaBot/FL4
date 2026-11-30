@@ -15,7 +15,8 @@ the caller's restart) against the extension spec's `invokeSetEptRootF` (Ext/Virt
   mapped; `UnmappedEmpty.keepI`): the new cap is the source's mapped cap, so `capL`, `exte` and `UnmappedEmpty` hold
   (the source slot names its table, so no unmapped cap does), the slot words miss the tables (`JAtZB.slotWd_ept`).
 * **The delete half** is P3/EptDelRoot's `VmEptState.delEptRoot` (old cap a mapped level-0 `Ept` cap) or a no-op on
-  both sides (old slot empty: `delete_null_eq`, **`capDeleteVF_null`** via **`rdvf_fin_null`**).
+  both sides (old slot empty: `delete_null_eq`, **`capDeleteVF_null`** via **`rdvf_fin_null`**, since gen 42b62
+  P3/DelSpec's `rd_fin_nullG` at `finaliseCapVF`).
 * **`VmEptState.restart`**: the caller's restart (`tcb::restart_caller` / `sched::set_thread_state(ct, Restart)`)
   against the spec's `setThreadState curThread Restart` at `VmEptState`, on an `Entered` spec state (the base by
   P3/JAtZV3HiRun's `JAtZB.restartJB`, the records by `VmEptState.ofBS`).
@@ -57,12 +58,8 @@ open Fl4Spec Classical
 /-- `FinaliseSlotCall` on an empty slot (`recDelFVF`'s first branch). -/
 theorem rdvf_fin_null {sl : CslotPtr} {e : Bool} {σ : State Unit}
     (hg : getCap (Z := Unit) sl σ = ({(.nullCap, σ)}, False)) :
-    RDVF (.finaliseSlotCall sl e) σ (.ok (true, .nullCap), σ) := by
-  refine rdvf_of_F fun f _ _ => ?_
-  unfold recDelFVF withoutPreemption
-  refine mem_bindE_ok (mem_of_run (run_liftE hg)) ?_
-  simp only [↓reduceIte]
-  exact mem_of_run (run_returnOk _ σ)
+    RDVF (.finaliseSlotCall sl e) σ (.ok (true, .nullCap), σ) :=
+  rd_fin_nullG (Fn := finaliseCapVF) hg
 
 /-- `capDeleteVF` of an empty slot returns with the state unchanged. -/
 theorem capDeleteVF_null {sl : CslotPtr} {σ : State Unit}

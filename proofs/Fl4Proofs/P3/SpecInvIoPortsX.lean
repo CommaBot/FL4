@@ -53,29 +53,29 @@ macro_rules | `(tactic| ioi_leaf) => `(tactic| with_reducible exact ik_getObject
 
 /-- Only `sl` holds an IO-port cap with first port `f`. -/
 def UniqIo (f : IoPort) (sl : CslotPtr) (σ : State Unit) : Prop :=
-  ∀ p cref l, capOpt (σ.kheap p) cref = some (.archObjectCap (.ioPortCap f l)) → (p, cref) = sl
+  ∀ p cref l o, capOpt (σ.kheap p) cref = some (.archObjectCap (.ioPortCap f l o)) → (p, cref) = sl
 
-theorem io_mem_gen (f l : IoPort) :
-    GenObjRef.archRef (.ioPortRef f) ∈ genObjRefs (.archObjectCap (.ioPortCap f l)) := by
+theorem io_mem_gen (f l : IoPort) (o : Option ObjRef) :
+    GenObjRef.archRef (.ioPortRef f) ∈ genObjRefs (.archObjectCap (.ioPortCap f l o)) := by
   simp [genObjRefs, archCapSetMap, archGenObjRefs]
 
 /-- **A final IO-port cap is the only cap with its first port.** -/
-theorem final_io_unique {σ : State Unit} {f l : IoPort} {sl : CslotPtr}
-    (hf : isFinalCap' (Z := Unit) (.archObjectCap (.ioPortCap f l)) σ)
-    (hs : capOpt (σ.kheap sl.1) sl.2 = some (.archObjectCap (.ioPortCap f l))) : UniqIo f sl σ := by
+theorem final_io_unique {σ : State Unit} {f l : IoPort} {o : Option ObjRef} {sl : CslotPtr}
+    (hf : isFinalCap' (Z := Unit) (.archObjectCap (.ioPortCap f l o)) σ)
+    (hs : capOpt (σ.kheap sl.1) sl.2 = some (.archObjectCap (.ioPortCap f l o))) : UniqIo f sl σ := by
   obtain ⟨c0, hc0⟩ := hf
-  have mem : ∀ p cref l', capOpt (σ.kheap p) cref = some (.archObjectCap (.ioPortCap f l')) →
+  have mem : ∀ p cref l' o', capOpt (σ.kheap p) cref = some (.archObjectCap (.ioPortCap f l' o')) →
       (p, cref) ∈ {cref | ∃ cap', ((getCap cref : SMonad Unit Cap) σ).1 = {(cap', σ)} ∧
-        genObjRefs (.archObjectCap (.ioPortCap f l)) ∩ genObjRefs cap' ≠ ∅} := by
-    intro p cref l' h
+        genObjRefs (.archObjectCap (.ioPortCap f l o)) ∩ genObjRefs cap' ≠ ∅} := by
+    intro p cref l' o' h
     refine ⟨_, (getCap_set_iff σ p cref _).2 h, fun e => ?_⟩
     have : GenObjRef.archRef (.ioPortRef f) ∈
-        genObjRefs (.archObjectCap (.ioPortCap f l)) ∩ genObjRefs (.archObjectCap (.ioPortCap f l')) :=
-      ⟨io_mem_gen f l, io_mem_gen f l'⟩
+        genObjRefs (.archObjectCap (.ioPortCap f l o)) ∩ genObjRefs (.archObjectCap (.ioPortCap f l' o')) :=
+      ⟨io_mem_gen f l o, io_mem_gen f l' o'⟩
     rw [e] at this; exact this
-  intro p cref l' h
-  have m1 := mem p cref l' h
-  have m2 := mem sl.1 sl.2 l hs
+  intro p cref l' o' h
+  have m1 := mem p cref l' o' h
+  have m2 := mem sl.1 sl.2 l o hs
   rw [hc0] at m1 m2
   rw [Set.mem_singleton_iff.1 m1]
   exact (Set.mem_singleton_iff.1 m2).symm
@@ -83,14 +83,14 @@ theorem final_io_unique {σ : State Unit} {f l : IoPort} {sl : CslotPtr}
 /-- The cleanup cap of an emptied slot is fine: an IO-port cleanup cap is a cap of the state whose
 first port only the slot holds. -/
 def ClOk (c : Cap) (sl : CslotPtr) (σ : State Unit) : Prop :=
-  ∀ f l, c = .archObjectCap (.ioPortCap f l) → Has σ f l ∧ UniqIo f sl σ
+  ∀ f l o, c = .archObjectCap (.ioPortCap f l o) → Has σ f l ∧ UniqIo f sl σ
 
 instance (c : Cap) (sl : CslotPtr) : WLH (ClOk c sl) :=
-  wlh_of_hV fun _ _ e h f l hc => ⟨by rw [has_of_hV e]; exact (h f l hc).1,
-    fun p cref l' h' => (h f l hc).2 p cref l' (by rw [← hV_cap e]; exact h')⟩
+  wlh_of_hV fun _ _ e h f l o hc => ⟨by rw [has_of_hV e]; exact (h f l o hc).1,
+    fun p cref l' o' h' => (h f l o hc).2 p cref l' o' (by rw [← hV_cap e]; exact h')⟩
 
-theorem clOk_noIo {c : Cap} (h : ∀ f l, c ≠ .archObjectCap (.ioPortCap f l)) (sl : CslotPtr) (σ : State Unit) :
-    ClOk c sl σ := fun f l e => absurd e (h f l)
+theorem clOk_noIo {c : Cap} (h : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o)) (sl : CslotPtr) (σ : State Unit) :
+    ClOk c sl σ := fun f l o e => absurd e (h f l o)
 
 /-! ## `empty_slot` -/
 
@@ -115,14 +115,14 @@ theorem ioi_tail {c : Cap} {sl : CslotPtr} {σ : State Unit} (h : IOI σ) (hu : 
   cases c with
   | archObjectCap a =>
     cases a with
-    | ioPortCap f l =>
-      obtain ⟨hhas, hun⟩ := hu f l rfl
+    | ioPortCap f l ow =>
+      obtain ⟨hhas, hun⟩ := hu f l ow rfl
       have hnone : ∀ l', ¬ Has y.2 f l' := by
-        rintro l' ⟨p, cref, hc⟩
+        rintro l' ⟨p, cref, o', hc⟩
         obtain ⟨o, r⟩ := sl
         rcases (vih_setCap_out hy).2 p cref _ hc with ⟨-, -, e⟩ | ⟨hne, h0⟩
         · cases e
-        · obtain ⟨e1, e2⟩ := Prod.mk.inj (hun p cref l' h0)
+        · obtain ⟨e1, e2⟩ := Prod.mk.inj (hun p cref l' o' h0)
           rcases hne with e | e
           · exact e e1
           · exact e e2
@@ -182,17 +182,17 @@ theorem ioi_emptySlot_p (sl : CslotPtr) (c : Cap) (σ : State Unit) (hu : ClOk c
 /-! ## `finalise_cap`'s results -/
 
 abbrev PrIo (c : Cap) (fin : Bool) (r : Cap × Cap) : Prop :=
-  (∀ f l, r.1 ≠ .archObjectCap (.ioPortCap f l)) ∧
-    (∀ f l, r.2 = .archObjectCap (.ioPortCap f l) → c = .archObjectCap (.ioPortCap f l) ∧ fin = true)
+  (∀ f l o, r.1 ≠ .archObjectCap (.ioPortCap f l o)) ∧
+    (∀ f l o, r.2 = .archObjectCap (.ioPortCap f l o) → c = .archObjectCap (.ioPortCap f l o) ∧ fin = true)
 
-theorem rv_fc_pure_io {c : Cap} {fin : Bool} {a : Cap × Cap} (h1 : ∀ f l, a.1 ≠ .archObjectCap (.ioPortCap f l))
-    (h2 : ∀ f l, a.2 = .archObjectCap (.ioPortCap f l) → c = .archObjectCap (.ioPortCap f l) ∧ fin = true) :
+theorem rv_fc_pure_io {c : Cap} {fin : Bool} {a : Cap × Cap} (h1 : ∀ f l o, a.1 ≠ .archObjectCap (.ioPortCap f l o))
+    (h2 : ∀ f l o, a.2 = .archObjectCap (.ioPortCap f l o) → c = .archObjectCap (.ioPortCap f l o) ∧ fin = true) :
     RV (PrIo c fin) (pure a : NonDet (State Unit) (Cap × Cap)) :=
   rv_pure (And.intro h1 h2)
 
 macro "rv_auto_io" : tactic => `(tactic| repeat' (first
-  | (with_reducible refine rv_fc_pure_io (fun _ _ h => ?_) (fun _ _ h => ?_) <;> (try split at h) <;> simp_all; done)
-  | (with_reducible refine rv_liftM (fun _ => And.intro (fun _ _ h => ?_) (fun _ _ h => ?_)) <;> simp_all; done)
+  | (with_reducible refine rv_fc_pure_io (fun _ _ _ h => ?_) (fun _ _ _ h => ?_) <;> (try split at h) <;> simp_all; done)
+  | (with_reducible refine rv_liftM (fun _ => And.intro (fun _ _ _ h => ?_) (fun _ _ _ h => ?_)) <;> simp_all; done)
   | (with_reducible exact rv_fail)
   | (with_reducible refine rv_bind fun _ => ?_)
   | split))
@@ -218,7 +218,7 @@ theorem ht_of_ik_rdio {k : RecDelCall} {m : NonDet (State Unit) (Except Unit (Bo
     (hk : ∀ sl e, k ≠ .finaliseSlotCall sl e) : HT IOI (RDPostIo k) m :=
   fun σ hσ x hx => ⟨h σ hσ x hx, fun sl e e' => absurd e' (hk sl e)⟩
 
-theorem ioi_setCap_noIo (c : Cap) (sl : CslotPtr) (h : ∀ f l, c ≠ .archObjectCap (.ioPortCap f l)) :
+theorem ioi_setCap_noIo (c : Cap) (sl : CslotPtr) (h : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o)) :
     IKH IOI (setCap (Z := Unit) c sl) :=
   ik_ioi (fun S => hi_setCap c sl (ioIn_noIo h S)) (fun _ => iok_setCap _ _)
 
@@ -249,7 +249,7 @@ theorem ht_recDelF_fin_io {f : RecDelCall → NonDet (State Unit) (Except Unit (
   refine ht_mono (Q := fun s => IOI s ∧ capOpt (s.kheap slot.1) slot.2 = some cap) ?_
     (fun s ⟨c, hc, h, hs⟩ => by cases hc; exact ⟨h, hs⟩) (fun _ _ h => h)
   split
-  · exact hte_returnOk fun s h => post_ok s _ _ h.1 (clOk_noIo (fun _ _ h' => by cases h') _ _)
+  · exact hte_returnOk fun s h => post_ok s _ _ h.1 (clOk_noIo (fun _ _ _ h' => by cases h') _ _)
   -- finality
   refine hte_bind (Q' := fun r s => ∃ b, r = .ok b ∧ IOI s ∧ capOpt (s.kheap slot.1) slot.2 = some cap ∧
       (b = true → isFinalCap' (Z := Unit) cap s))
@@ -263,21 +263,21 @@ theorem ht_recDelF_fin_io {f : RecDelCall → NonDet (State Unit) (Except Unit (
       (fin = true → isFinalCap' (Z := Unit) cap s)) ?_
     (fun s ⟨c, hc, h⟩ => by cases hc; exact h) (fun _ _ h => h)
   -- finalise_cap: remainder no IO-port cap, cleanup cap fine at `slot`
-  refine hte_bind (Q' := fun r s => ∃ rc, r = .ok rc ∧ IOI s ∧ (∀ f l, rc.1 ≠ .archObjectCap (.ioPortCap f l)) ∧
+  refine hte_bind (Q' := fun r s => ∃ rc, r = .ok rc ∧ IOI s ∧ (∀ f l o, rc.1 ≠ .archObjectCap (.ioPortCap f l o)) ∧
       ClOk rc.2 slot s) ?_ (fun rc => ?_)
     (fun e s ⟨_, he, _⟩ => by cases he)
   · intro σ h x hx
     obtain ⟨y, hy, rfl⟩ := mem_liftE_inv' hx
     refine ⟨y.1, rfl, ik_ioi (fun _ => hi_finaliseCap cap fin) (fun _ => iok_finaliseCap cap fin) σ h.1 y hy,
-      (rv_finaliseCap_io cap fin σ y hy).1, fun f l hc => ?_⟩
-    obtain ⟨hcap, hfin⟩ := (rv_finaliseCap_io cap fin σ y hy).2 f l hc
+      (rv_finaliseCap_io cap fin σ y hy).1, fun f l o hc => ?_⟩
+    obtain ⟨hcap, hfin⟩ := (rv_finaliseCap_io cap fin σ y hy).2 f l o hc
     subst hcap; subst hfin
     have hu := final_io_unique (h.2.2 rfl) h.2.1
     simp only [finaliseCap, archFinaliseCap] at hy
     rw [Set.mem_singleton_iff.1 hy]
-    exact ⟨⟨slot.1, slot.2, h.2.1⟩, hu⟩
+    exact ⟨⟨slot.1, slot.2, o, h.2.1⟩, hu⟩
   obtain ⟨rem, cl⟩ := rc
-  refine ht_mono (Q := fun s => IOI s ∧ (∀ f l, rem ≠ .archObjectCap (.ioPortCap f l)) ∧ ClOk cl slot s) ?_
+  refine ht_mono (Q := fun s => IOI s ∧ (∀ f l o, rem ≠ .archObjectCap (.ioPortCap f l o)) ∧ ClOk cl slot s) ?_
     (fun s ⟨c, hc, h⟩ => by cases hc; exact h) (fun _ _ h => h)
   dsimp only
   split
@@ -288,7 +288,7 @@ theorem ht_recDelF_fin_io {f : RecDelCall → NonDet (State Unit) (Except Unit (
     · intro σ h x hx
       obtain ⟨y, hy, rfl⟩ := mem_liftE_inv' hx
       exact ⟨_, rfl, ioi_setCap_noIo rem slot h.2.1 σ h.1 y hy⟩
-    · exact ht_mono (hte_returnOk (Q := IOI) fun s h => post_ok s _ _ h (clOk_noIo (fun _ _ h' => by cases h') _ _))
+    · exact ht_mono (hte_returnOk (Q := IOI) fun s h => post_ok s _ _ h (clOk_noIo (fun _ _ _ h' => by cases h') _ _))
         (fun s ⟨_, hc, h⟩ => h) (fun _ _ h => h)
   · refine hte_bind (Q' := fun r s => ∃ u, r = .ok u ∧ IOI s) ?_ (fun _ => ?_)
       (fun e s ⟨_, he, _⟩ => by cases he)

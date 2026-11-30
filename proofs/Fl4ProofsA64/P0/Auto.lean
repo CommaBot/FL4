@@ -3153,18 +3153,18 @@ theorem vcpu.sanitize_vgic_lr.MASK_V3.p0  :
     vcpu.decode_ack_vppi machineStoreInst machineArchInst s a vc length buf ⦃ _ => True ⦄ := by
   unfold vcpu.decode_ack_vppi; p0_auto
 
-@[step] theorem vcpu.validate_vgic_lrs_loop.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) (hS : StoreTotal machineStoreInst) (hl : lrs.val ≤ 64) :
-    vcpu.validate_vgic_lrs_loop machineStoreInst s frame lrs gic_v3 i ⦃ _ => True ⦄ := by
-  unfold vcpu.validate_vgic_lrs_loop
-  apply loop.spec_decr_nat (measure := fun x => lrs.val - x.val) (inv := fun _ => True)
-  · rintro x0 -
-    unfold vcpu.validate_vgic_lrs_loop.body
+@[step] theorem vcpu.read_vgic_frame_loop.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (out : Array Std.U64 16#usize) (i : Std.U64) (hS : StoreTotal machineStoreInst) :
+    vcpu.read_vgic_frame_loop machineStoreInst s frame lrs gic_v3 out i ⦃ _ => True ⦄ := by
+  unfold vcpu.read_vgic_frame_loop
+  apply loop.spec_decr_nat (measure := fun x => match x with | (_, x1) => 16 - x1.val) (inv := fun _ => True)
+  · rintro ⟨x0, x1⟩ -
+    unfold vcpu.read_vgic_frame_loop.body
     p0_body
   · trivial
 
-@[step] theorem vcpu.validate_vgic_lrs.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (hS : StoreTotal machineStoreInst) (hl : lrs.val ≤ 64) :
-    vcpu.validate_vgic_lrs machineStoreInst s frame lrs gic_v3 ⦃ _ => True ⦄ := by
-  unfold vcpu.validate_vgic_lrs; p0_auto
+@[step] theorem vcpu.read_vgic_frame.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (hS : StoreTotal machineStoreInst) :
+    vcpu.read_vgic_frame machineStoreInst s frame lrs gic_v3 ⦃ _ => True ⦄ := by
+  unfold vcpu.read_vgic_frame; p0_auto
 
 @[step] theorem vcpu.copy_reg_range_from_frame_loop.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64) (frame : Std.U64) (end_incl : Std.U64) (r : Std.U64) (hS : StoreTotal machineStoreInst) (he : end_incl.val < 2 ^ 61) :
     vcpu.copy_reg_range_from_frame_loop machineStoreInst s vc frame end_incl r ⦃ _ => True ⦄ := by
@@ -3179,12 +3179,14 @@ theorem vcpu.sanitize_vgic_lr.MASK_V3.p0  :
     vcpu.copy_reg_range_from_frame machineStoreInst s vc frame start end_incl ⦃ _ => True ⦄ := by
   unfold vcpu.copy_reg_range_from_frame; p0_auto
 
--- List-register loops: `lrs` is `num_lrs` (≤ 16) at every call site.
+-- List-register loops (#130): each also stops at 16 (`i < 16`, the length
+-- of the `[u64; 16]` of sanitised list registers), which bounds
+-- `(VGIC_LR0 + i) * 8` and the array index for any `lrs`.
 
-@[step] theorem vcpu.write_state_from_frame_loop0.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64) (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) (hS : StoreTotal machineStoreInst) (hl : lrs.val ≤ 64) :
-    vcpu.write_state_from_frame_loop0 machineStoreInst s vc frame lrs gic_v3 i ⦃ _ => True ⦄ := by
+@[step] theorem vcpu.write_state_from_frame_loop0.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64) (a : Array Std.U64 16#usize) (lrs : Std.U64) (i : Std.U64) (hS : StoreTotal machineStoreInst) :
+    vcpu.write_state_from_frame_loop0 machineStoreInst s vc a lrs i ⦃ _ => True ⦄ := by
   unfold vcpu.write_state_from_frame_loop0
-  apply loop.spec_decr_nat (measure := fun x => match x with | (_, x1) => lrs.val - x1.val) (inv := fun _ => True)
+  apply loop.spec_decr_nat (measure := fun x => match x with | (_, x1) => 16 - x1.val) (inv := fun _ => True)
   · rintro ⟨x0, x1⟩ -
     unfold vcpu.write_state_from_frame_loop0.body
     p0_body
@@ -3199,10 +3201,10 @@ theorem vcpu.sanitize_vgic_lr.MASK_V3.p0  :
     p0_body
   · trivial
 
-@[step] theorem vcpu.write_state_from_frame_loop2.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64) (frame : Std.U64) (lrs : Std.U64) (gic_v3 : Bool) (i : Std.U64) (hS : StoreTotal machineStoreInst) (hl : lrs.val ≤ 64) :
-    vcpu.write_state_from_frame_loop2 machineStoreInst s vc frame lrs gic_v3 i ⦃ _ => True ⦄ := by
+@[step] theorem vcpu.write_state_from_frame_loop2.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (vc : Std.U64) (a : Array Std.U64 16#usize) (lrs : Std.U64) (i : Std.U64) (hS : StoreTotal machineStoreInst) :
+    vcpu.write_state_from_frame_loop2 machineStoreInst s vc a lrs i ⦃ _ => True ⦄ := by
   unfold vcpu.write_state_from_frame_loop2
-  apply loop.spec_decr_nat (measure := fun x => match x with | (_, x1) => lrs.val - x1.val) (inv := fun _ => True)
+  apply loop.spec_decr_nat (measure := fun x => match x with | (_, x1) => 16 - x1.val) (inv := fun _ => True)
   · rintro ⟨x0, x1⟩ -
     unfold vcpu.write_state_from_frame_loop2.body
     p0_body
@@ -3229,8 +3231,8 @@ theorem vcpu.sanitize_vgic_lr.MASK_V3.p0  :
     p0_body
   · trivial
 
-@[step] theorem vcpu.write_state_from_frame.p0 {S : Type _} {A : Type _} (machineStoreInst : machine.Store S) (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64) (frame : Std.U64) (mask : Std.U64) (hS : StoreTotal machineStoreInst) (hA : ArchTotal machineArchInst) :
-    vcpu.write_state_from_frame machineStoreInst machineArchInst s a vc frame mask ⦃ _ => True ⦄ := by
+@[step] theorem vcpu.write_state_from_frame.p0 {S : Type _} {A : Type _} (machineStoreInst : machine.Store S) (machineArchInst : machine.Arch A) (s : S) (a : A) (vc : Std.U64) (frame : Std.U64) (mask : Std.U64) (vgic : (Std.U64 × (Array Std.U64 16#usize))) (hS : StoreTotal machineStoreInst) (hA : ArchTotal machineArchInst) :
+    vcpu.write_state_from_frame machineStoreInst machineArchInst s a vc frame mask vgic ⦃ _ => True ⦄ := by
   set_option maxHeartbeats 4000000 in
   unfold vcpu.write_state_from_frame
   p0_structural
@@ -4534,6 +4536,10 @@ theorem localvm.MAX_VM_LOCKS.p0  :
 @[step] theorem syscall.reply_error.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (t : obj.Tcb) (e : error.SysError) (hS : StoreTotal machineStoreInst) :
     syscall.reply_error machineStoreInst s t e ⦃ _ => True ⦄ := by
   unfold syscall.reply_error; p0_split
+
+@[step] theorem localvm.lr_error_overlap.p0 {S : Type _} (machineStoreInst : machine.Store S) (s : S) (ct : obj.Tcb) (buf : Std.U64) (hS : StoreTotal machineStoreInst) :
+    localvm.lr_error_overlap machineStoreInst s ct buf ⦃ _ => True ⦄ := by
+  unfold localvm.lr_error_overlap; p0_auto
 
 @[step] theorem localvm.handle_arm_vcpu_run_local.p0 {S : Type _} {A : Type _} (machineStoreInst : machine.Store S) (machineArchInst : machine.Arch A) (s : S) (a : A) (number : Std.I64) (slot : obj.Slot) (vc : Std.U64) (n : Std.U64) (hw_ok : Bool) (hS : StoreTotal machineStoreInst) (hA : ArchTotal machineArchInst) :
     localvm.handle_arm_vcpu_run_local machineStoreInst machineArchInst s a number slot vc n hw_ok ⦃ _ => True ⦄ := by

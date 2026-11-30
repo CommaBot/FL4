@@ -408,10 +408,6 @@ theorem VcpuCore.ofWG (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : Vc
       rcases nV u hu _ hW with h | h <;> omega
   exact ⟨E', C.vo.frame hnv,
     C.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV),
-    fun y hy f l o hc => by
-      rcases hcs y (isSlot_thTcb hy) with e | ⟨-, -, hn⟩
-      · rw [e] at hc; exact C.noIoTcb y hy f l o hc
-      · exact absurd hc (hn f l o),
     VirtRngOne.rngOne_congr C.rngOne fun z hz _ => by
       rcases hcs z (hsl z hz) with e | ⟨e, -⟩
       · rw [e]; exact NoA.refl _
