@@ -510,3 +510,7 @@ import Fl4ProofsA64.P2.SlHereJ
 import Fl4ProofsA64.P2.SlEntJ
 import Fl4ProofsA64.P2.SlLP
 import Fl4ProofsA64.P2.ProgGenSyLP
+import Fl4ProofsA64.P2.SlJLayA
+import Fl4ProofsA64.P2.S1bLay
+import Fl4ProofsA64.P2.S1bIrq
+import Fl4ProofsA64.P2.S1bVcpu
