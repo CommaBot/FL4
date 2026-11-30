@@ -13,6 +13,10 @@
   the timestamp (`IrqDec`), `release_due`, the budget / due checks and `round_robin_ok` (after `current_ok`, every
   read is `IrqRd`'s, readable by `irq_rd_own`), and a declined `fire_ok` (`fire_rd`: the plan's notification is
   the due thread's bound one, its words that thread's home core's; no lock needed).
+* `IrqDRd`, **`irq_dec_guardR`** / **`irq_dec_guardS`** (line x86-decg): the words a declined run reads (`IrqRd`,
+  `FireDRd`, `DOMAIN_TIME`, the IRQ state word) and the walk on any store answering the `MaxR ∩ IrqDRd` words
+  (the declined `fire_ok` by `fire_rdS`); `irq_dec_guard` (`R := MaxR`) and `irq_dec_guardS`
+  (`R := MaxR ∩ IrqDRd`, so a caller narrows further by `run_mono`) are its corollaries.
 
 Premises: `StLay` [J], `IrqLay` [J], `hAff` [J] (p2j `AffSc`); `hNt` (P1's `Nt` are notifications of its heap `H`,
 `fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).
@@ -89,15 +93,23 @@ variable {A : Type} (ar : machine.Arch A)
 def IrqDec (st : machine.Store S) [L : LawfulStore st] (s : S) (w : U64) : Prop :=
   w = ctA (L := L) s ∨ w = cnA (L := L) s
 
+/-- What a declined timer interrupt reads at its entry state `s` (module docstring). -/
+def IrqDRd (st : machine.Store S) [L : LawfulStore st] (T Nt Scs : Set U64) (Z : U64 → Nat) (irq : U64) (s : S)
+    (w : U64) : Prop :=
+  IrqRd st Z s w ∨ FireDRd st T Nt Scs s w ∨
+    w = core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME ∨
+    (∃ i, interrupt.state_off irq = ok i ∧ w = core.num.U64.wrapping_add (L.ksb s) i)
+
 set_option maxHeartbeats 32000000 in
-/-- **A declined timer interrupt on the guarded store** (module docstring). -/
-theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' : A} {irq : U64}
+/-- **A declined timer interrupt on any store answering the `MaxR ∩ IrqDRd` words** (module docstring). -/
+theorem irq_dec_guardR {R : U64 → Prop} (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' : A} {irq : U64}
     {p : localtimer.TimerIrqPlan} {lk : S → U64 → Prop}
     (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s) (hY : IrqLay K st Nt irq s)
     (hAff : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
     (hNt : ∀ n ∈ Nt, H n = some .ntfn)
+    (hR : ∀ w, MaxR K st lk s w → IrqDRd st T Nt Scs Z irq s w → R w)
     (h : localtimer.handle_timer_irq_local st ar s a irq p = ok (false, s', a')) :
-    localtimer.handle_timer_irq_local (guard st (MaxR K st lk s) (IrqDec st s)) ar s a irq p =
+    localtimer.handle_timer_irq_local (guard st R (IrqDec st s)) ar s a irq p =
       ok (false, s', a') := by
   have h0 := hI.1.choose_spec.choose_spec
   have hT : TcbPlaced T := h0.tcbs
@@ -111,20 +123,23 @@ theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' 
   have hcs : L.cscW s ∈ Scs := hX.2.2.cur
   have hcq : SCq st s Ω (L.cscW s) (Z (L.cscW s)) := scq_of hO hS hcs
   have hmaxΩ : maxA (L.cscW s) ∈ Ω := hcq.2.1 _ hcq.2.2.2.2 hcq.2.2.2.1
-  set R : U64 → Prop := MaxR K st lk s with eR
+  have mk : ∀ {w : U64}, MaxR K st lk s w → IrqDRd st T Nt Scs Z irq s w → R w := fun h1 h2 => hR _ h1 h2
   set W : U64 → Prop := IrqDec st s with eW
   have nR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s (L.cpu s) o) := fun o h1 h2 =>
-    ⟨Or.inl (held_core (hL.own_node _ h1)), nodeAt_aligned hN h1 h2, hL.nu_node h1⟩
+    mk ⟨Or.inl (held_core (hL.own_node _ h1)), nodeAt_aligned hN h1 h2, hL.nu_node h1⟩
+      (Or.inl (Or.inl ⟨o, h1, h2, rfl⟩))
   have gateR : ∀ {x : U64} {k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →
       R (core.num.U64.wrapping_add x k) := fun hx h1 h2 h8 hg =>
-    ⟨Or.inr (by
+    mk ⟨Or.inr (by
       have e := hL.own_tcb hT (L.mem s) hx h1 h2
       unfold fld at e
       unfold GateOnly; rw [e, tcbOwner, if_pos hg]), field_aligned (hT _ hx) h2 h8, hL.nu_tcb hx h1 h2⟩
+      (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl ⟨_, hx, _, by unfold GateField at hg; omega, h2, rfl⟩)))))
   have homeR : ∀ k : U64, 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → (k.val < 3528 ∨ 3576 ≤ k.val) →
       k.val ≠ 3496 → k.val ≠ 3504 → L.mem s (affA (L.curW s)) = L.cpu s →
       R (core.num.U64.wrapping_add (L.curW s) k) := fun k h1 h2 h3 h4 h5 h6 ha => by
-    refine ⟨?_, field_aligned ht' h2 h3, hL.nu_tcb hcT h1 h2⟩
+    refine mk ⟨?_, field_aligned ht' h2 h3, hL.nu_tcb hcT h1 h2⟩
+      (Or.inl (Or.inr (Or.inl ⟨k, h1, h2, h3, h4, h5, h6, rfl⟩)))
     have e := hL.own_tcb hT (L.mem s) hcT h1 h2
     unfold fld at e
     unfold RPerm GateOnly
@@ -145,14 +160,18 @@ theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' 
     have e : own K (L.mem s) (scCoreA q) = .gate := by
       simp only [own, hL.sc q hq _ hin]
       rw [if_pos (by unfold scCoreA; rw [hv, hcv])]
-    exact ⟨Or.inr e, by unfold Aligned scCoreA; rw [hv, hcv]; omega, hL.nu_sc hq hin⟩
-  have rD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN) := ⟨rperm_none hL.dom _, hL.domA, hL.domU⟩
-  have rD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME) := ⟨rperm_none hL.dtm _, hL.dtmA, hL.dtmU⟩
+    exact mk ⟨Or.inr e, by unfold Aligned scCoreA; rw [hv, hcv]; omega, hL.nu_sc hq hin⟩
+      (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
+  have rD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN) :=
+    mk ⟨rperm_none hL.dom _, hL.domA, hL.domU⟩ (Or.inr (Or.inl (Or.inr (Or.inl rfl))))
+  have rD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME) :=
+    mk ⟨rperm_none hL.dtm _, hL.dtmA, hL.dtmU⟩ (Or.inr (Or.inr (Or.inl rfl)))
   have rAff : R (affA (L.curW s)) := gateR hcT (by simp) (by simp) (by simp) (Or.inl (by simp))
   -- the earliest armed thread (no `current_ok` needed)
   have tR : ∀ w, L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN) ≠ 0#u64 → Aligned w →
       TmWords st s (L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN)) w → R w :=
-    fun w hne ha hw => ⟨tmw_own hK hI hL hY hne hw, ha, tmw_nu hI hL hY hne hw⟩
+    fun w hne ha hw => mk ⟨tmw_own hK hI hL hY hne hw, ha, tmw_nu hI hL hY hne hw⟩
+      (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hne, hw⟩))))))
   have tmF : L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN) ≠ 0#u64 →
       L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN) ∈ T ∧
       (∀ K : U64, (K.val = 3520 ∨ K.val = 3528 ∨ K.val = 3568 ∨ K.val = 3368) →
@@ -218,7 +237,8 @@ theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' 
     simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits,
       UScalar.size]
     try omega
-  rw [interrupt.irq_state.guard (gS := guard st R W) s irq hi ⟨rperm_none (hY.iq (by omega) i hi).2 _, (hY.iq (by omega) i hi).1, hY.iqU (by omega) i hi⟩]
+  rw [interrupt.irq_state.guard (gS := guard st R W) s irq hi (mk ⟨rperm_none (hY.iq (by omega) i hi).2 _,
+    (hY.iq (by omega) i hi).1, hY.iqU (by omega) i hi⟩ (Or.inr (Or.inr (Or.inr ⟨i, hi, rfl⟩))))]
   refine tr_bind_same (fun i1 _ => ?_)
   refine tr_ite (fun _ h => h) (fun _ => ?_)
   rw [gtip]
@@ -249,7 +269,8 @@ theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' 
   obtain ⟨hmr, hsct, hcore⟩ := current_ok_true eb1
   obtain ⟨-, haff, -, -⟩ := may_run_here_true hmr
   have hok : IrqOk st s := ⟨haff, hsct, hcore⟩
-  have gRd : ∀ w, Aligned w → IrqRd st Z s w → R w := fun w ha hw => ⟨irq_rd_own hK hI hL hY hAff hok hw, ha, irq_rd_nu hI hL hY hw⟩
+  have gRd : ∀ w, Aligned w → IrqRd st Z s w → R w := fun w ha hw =>
+    mk ⟨irq_rd_own hK hI hL hY hAff hok hw, ha, irq_rd_nu hI hL hY hw⟩ (Or.inl hw)
   have cR : ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → (K.val < 3528 ∨ 3576 ≤ K.val) →
       K.val ≠ 3496 → K.val ≠ 3504 → R (core.num.U64.wrapping_add (L.curW s) K) := fun K h1 h2 h3 h4 h5 h6 =>
     gRd _ (field_aligned ht' h2 h3) (Or.inr (Or.inl ⟨K, h1, h2, h3, h4, h5, h6, rfl⟩))
@@ -379,7 +400,8 @@ theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' 
     rwa [c1] at this
   have gfire : localtimer.fire_ok (guard st R W) s1 (L.cpu s) (L.curW s) p now =
       localtimer.fire_ok st s1 (L.cpu s) (L.curW s) p now :=
-    fire_rd hK hI hL hY hNt k1 c1 m1 etip eb (L.curW s) now
+    fire_rdS hK hI hL hY.ntw (fun _ hp ha hr _ hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf))) rD1 hNt k1 c1 m1
+      etip eb (L.curW s) now
   refine tr_bind (fun ok1 e1 _ => ?_) (fun ok1 _ hk => ?_)
   · cases b4 <;> cases due
     · simp only [Bool.false_eq_true, not_false_eq_true, ↓reduceIte] at e1 ⊢
@@ -408,6 +430,29 @@ theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' 
       try simp only [uncurry_apply_pair] at hk
       have e := ok_inj_ff hk
       simp at e
+
+/-- **A declined timer interrupt on the guarded store** (module docstring). -/
+theorem irq_dec_guard (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' : A} {irq : U64}
+    {p : localtimer.TimerIrqPlan} {lk : S → U64 → Prop}
+    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s) (hY : IrqLay K st Nt irq s)
+    (hAff : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
+    (hNt : ∀ n ∈ Nt, H n = some .ntfn)
+    (h : localtimer.handle_timer_irq_local st ar s a irq p = ok (false, s', a')) :
+    localtimer.handle_timer_irq_local (guard st (MaxR K st lk s) (IrqDec st s)) ar s a irq p =
+      ok (false, s', a') :=
+  irq_dec_guardR ar hA hK hI hL hY hAff hNt (fun _ h1 _ => h1) h
+
+/-- **A declined timer interrupt on the store guarded by `MaxR ∩ IrqDRd`** (module docstring). -/
+theorem irq_dec_guardS (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a' : A} {irq : U64}
+    {p : localtimer.TimerIrqPlan} {lk : S → U64 → Prop}
+    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s) (hY : IrqLay K st Nt irq s)
+    (hAff : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
+    (hNt : ∀ n ∈ Nt, H n = some .ntfn)
+    (h : localtimer.handle_timer_irq_local st ar s a irq p = ok (false, s', a')) :
+    localtimer.handle_timer_irq_local
+        (guard st (fun w => MaxR K st lk s w ∧ IrqDRd st T Nt Scs Z irq s w) (IrqDec st s)) ar s a irq p =
+      ok (false, s', a') :=
+  irq_dec_guardR ar hA hK hI hL hY hAff hNt (fun _ h1 h2 => ⟨h1, h2⟩) h
 
 end dec
 
