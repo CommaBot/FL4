@@ -368,13 +368,14 @@ structure PoolIns (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : S
   zfr : ∀ z ∈ OS, ∀ q t n, capA st s z = .Zombie q t n → p ≠ q
 
 set_option maxHeartbeats 4000000 in
-/-- **MakePool's insert keeps `SysL ∧ SymL`** (module docstring; MdbIrqC's `sysLI` with `stK` for the MDB and the
+/-- **MakePool's insert keeps `SysL ∧ SymL` and `BlkOK`** (module docstring; MdbIrqC's `sysLI` with `stK` for the MDB and the
 tree, `ZombiesFinal.insK`). -/
 theorem cdt.insert_with_cap.sysLP (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
     (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) {x y p sb i base : U64} (I : PoolIns st H OS s x y p sb i) :
     cdt.insert_with_cap st s (.AsidPool p base) (.Untyped p sb i false) x y ⦃ s' =>
-      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
+      (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s') ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ⦄ := by
   obtain ⟨hx, hy, hyc, hsc, hfull, hsb, hy0, hyB, hyE, hcd, hnd, hfr, hzp⟩ := I
   obtain ⟨Q, Rq, q⟩ := hb.1
   have hm := B.sys.stz.1.1
@@ -415,7 +416,7 @@ theorem cdt.insert_with_cap.sysLP (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
     by_cases e : z = y
     · subst e; exact Or.inr (Or.inr hyE)
     · exact Or.inr (Or.inl (hk z hz e))
-  refine ⟨⟨⟨⟨⟨m1, hR', (vzW hH ⟨hV, hZ⟩ hW u).1, (vzW hH ⟨hV, hZ⟩ hW u).2, c4⟩,
+  refine ⟨⟨⟨⟨⟨⟨m1, hR', (vzW hH ⟨hV, hZ⟩ hW u).1, (vzW hH ⟨hV, hZ⟩ hW u).2, c4⟩,
       hz.insK hnz ed hk (fun z hz q t n h => by rw [ptrA_ap]; exact hzp z hz q t n h), hks.of_ub ksk u⟩,
       CapInv.ins (P := FrP H) B.sys.fr (fun _ _ _ _ _ _ _ h => by cases h) ed hk, cz,
       CapInv.ins (P := UtCP H) B.sys.ur (fun _ _ _ _ h => by cases h) ed hk⟩,
@@ -426,13 +427,14 @@ theorem cdt.insert_with_cap.sysLP (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.fr
     CtOff.ks ksk (CapInv.ins B.ct (CtOffP.of_not (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) ed hk),
     FrOff.ks ksk (CapInv.ins B.fo (fun _ _ _ _ _ _ _ h => by cases h) ed hk),
     ep',
-    B.ipc.keep (IbK.of_w q.tcbs w fun y hy => ib_not_cw q hy)⟩, y'⟩
+    B.ipc.keep (IbK.of_w q.tcbs w fun y hy => ib_not_cw q hy)⟩, y'⟩, (blk_of_capw hb.blk w fun _ h => h).1⟩
 
 /-- **`cdt::insert` of the pool cap** (cdt.rs 28–31: the source cap read from `x`). -/
 theorem cdt.insert.sysLP (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s : S}
     (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) {x y p sb i base : U64} (I : PoolIns st H OS s x y p sb i) :
-    cdt.insert st s (.AsidPool p base) x y ⦃ s' => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
+    cdt.insert st s (.AsidPool p base) x y ⦃ s' => (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s') ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ⦄ := by
   unfold cdt.insert
   rw [capA_eq, bind_ok, I.cap]
   exact cdt.insert_with_cap.sysLP hH hO hb B Y I
