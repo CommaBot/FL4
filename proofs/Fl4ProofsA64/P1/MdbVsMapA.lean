@@ -6,11 +6,13 @@ Source (crates/fl4-core/src/arch/aarch64/vspace.rs): `frame_root` (the ASID's po
 `mapped_entry` (`lookup_pt_slot` from that root, a page descriptor of the frame), `decode_test_and_clear_accessed`
 (970–989: `fetch_and(!AF)` of that descriptor, then `reply1` of the caller, which is not restarted).
 
-* **`NotEptC`**, **`Ex0NoEpt`** (extra slot 0 null, or its cap not an `Ept` cap), **`NoS2At`** (the ASID's pool
-  entry has no `ROOT_S2` tag): the temporary Stage-2 exclusions MdbArmQHD's `DecArmQH` reads (ruling item 2; never on
-  `ArmDecHyps`).
+* **`NotEptC`**, **`Ex0NoEpt`** (extra slot 0 null, or its cap not an `Ept` cap): the gen-159 Stage-2 exclusion of
+  Page Map / PageTable Map (ruling item 2; never on `ArmDecHyps`). Since gen 162 `DecArmQH` no longer reads it; it
+  stays as the case split of MdbEptMapQ's `pgMapS_armQIAt` / `ptMapS_armQIAt` (hypothesis `hEx` of MdbVsMapB's
+  Stage-1 `pgMap_armQIAt` / `ptMap_armQIAt` and their `decode_*` walks). (gen 163 clean-up) `NoS2At` /
+  `NoS2At.keep` retired (their only user was MdbVsMapC's retired `ptUnmap_armQIAt`).
 * **`VsDecTy.keep`** (`VsDecTy` along a `VsKeep` step), **`vspace.find_asid_raw.keep`** (`find_asid_raw` reads only
-  `VsR` words: equal at two states with the same `VsR` words), **`NoS2At.keep`**.
+  `VsR` words: equal at two states with the same `VsR` words; unused since gen 163, kept as a general lemma).
 * **`vspace.frame_root.ty`** (a returned root is a level-0 table of `Tb`, as QueueS1Map's `check_vspace.ty`).
 * **`ArmQIAt.ofDFBp`** (close a `DFB (curW s) ∅ (PtW Pt)` step from the decode's state: `SysL.dfB` with the `PtW Pt`
   words placed by `DelIn.del.vr`, the table words kept by `ptKs`; MdbArmDfB's `ofDFBK` with `ptKs` for the frame
@@ -45,7 +47,7 @@ variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-! ## The Stage-2 exclusions of `DecArmQH` -/
+/-! ## The Stage-2 exclusion of the Stage-1 Page Map / PageTable Map arms -/
 
 /-- A cap that is not a Stage-2 (`Ept`) cap. -/
 def NotEptC (c : capability.Cap) : Prop := ∀ p l m a v, c ≠ .Ept p l m a v
@@ -54,10 +56,6 @@ def NotEptC (c : capability.Cap) : Prop := ∀ p l m a v, c ≠ .Ept p l m a v
 `none` for a null slot). -/
 def Ex0NoEpt (st : machine.Store S) (s : S) (extra : Aeneas.Std.Array obj.Slot 3#usize) : Prop :=
   ∀ x, vspace.extra extra 0#usize = ok (some x) → ∀ c, obj.Slot.cap st x s = ok c → NotEptC c
-
-/-- (ruling item 2) **The ASID's pool entry at `s` is no `ROOT_S2` (tag 1) entry.** -/
-def NoS2At (st : machine.Store S) (s : S) (asid : U64) : Prop :=
-  ∀ raw, vspace.find_asid_raw st s asid = ok (core.result.Result.Ok raw) → (raw &&& 3#u64) ≠ 1#u64
 
 /-! ## `VsDecTy` and `find_asid_raw` across a `VsKeep` step -/
 
@@ -103,11 +101,6 @@ theorem vspace.find_asid_raw.keep (hPp : Pp ⊆ Pt) {s s' : S} (h : VsTy st kb P
   by_cases hz : L.mem s (wa (L.ksb s) (AtOff i1)) = 0#u64
   · simp only [hz, ↓reduceIte]
   · simp only [hz, ↓reduceIte, hp i1 hz]
-
-/-- **`NoS2At` along a `VsKeep` step.** -/
-theorem NoS2At.keep (hPp : Pp ⊆ Pt) {s s' : S} (h : VsTy st kb Pp Tb Lv s) (hk : L.ksb s = kb)
-    (hk' : L.ksb s' = kb) (k : VsKeep st kb Pt s s') {asid : U64} (hn : NoS2At st s asid) : NoS2At st s' asid :=
-  fun raw e => hn raw (by rw [← vspace.find_asid_raw.keep hPp h hk hk' k asid]; exact e)
 
 set_option maxHeartbeats 2000000 in
 /-- **`frame_root`** (vspace.rs) returns a level-0 root of `Tb` (a tag-0 or tag-2 pool entry). -/
