@@ -26,6 +26,17 @@ the gen-144 recipe of MdbHiVsArm: `ArmQI.ofPR`, `ArmQI.ofStall`, `install_tcb_ca
 
 Every post is `ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s'` from the decode's state `s`.
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`tcb.decode_set_space.armQIAt`**,
+**`tcb.decode.setSpaceQAt`**, **`syscall.decode_invocation.setSpace_armQIAt`**, **`tcb.install_buffer.armQIAt`**,
+**`tcb.decode_set_ipc_buffer.armQIAt`**, **`tcb.decode_configure.armQIAt`**, **`tcb.decode.setIpcBufQAt`**,
+**`tcb.decode.configureQAt`**, **`syscall.decode_invocation.setIpcBuf_armQIAt`**,
+**`syscall.decode_invocation.configure_armQIAt`**, **`tcb.decode.setEptQAt`**,
+**`syscall.decode_invocation.setEpt_armQIAt`**, **`interrupt.decode_irq_handler.clearQAt`**,
+**`syscall.decode_invocation.irqClear_armQIAt`**, **`interrupt.decode_irq_handler.setQAt`**,
+**`syscall.decode_invocation.irqSet_armQIAt`** post MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H,
+OS)`); each is the body of the name without `At`, moved, and that name is now its `ArmQIAt.toQI` projection (statement
+unchanged).
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state (`hPI`); the
 class fact `FinKZ` (`hKZ`, MdbPoolDelR, discharged for `S2Q` by `finKZ_s2`); `hXE` (SetEPTRoot) and `hSC`
 (SetIRQHandler) as ruled for the `SysL` tops; the handler's IRQ below 5376 (`hi`, as `irqClear_sysL` / `irqSet_sysL`).
@@ -92,15 +103,15 @@ theorem PoolR.keepT {s0 s s' : S} (Q : PoolR st OS s0 s) (k : OSKeep st OS s s')
   PoolR.keep Q k t.1 fun j => by have e := t.2 j; rwa [t.1] at e
 
 set_option hygiene false in
-/-- An error leaf at the stalled state (`SysL.df`, `ArmQI.ofStall`). -/
+/-- An error leaf at the stalled state (`SysL.df`, `ArmQIAt.ofStall`). -/
 local macro "qleaf" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 (ArmQI.ofStall I h1 d1 ds1 vk1
+  | exact (WP.spec_ok _).2 (ArmQIAt.ofStall I h1 d1 ds1 vk1
       (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1))
   | (simp only [error.invalid_cap, error.truncated, error.illegal, bind_ok,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
-     exact (WP.spec_ok _).2 (ArmQI.ofStall I h1 d1 ds1 vk1
+     exact (WP.spec_ok _).2 (ArmQIAt.ofStall I h1 d1 ds1 vk1
       (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1))))
 
 set_option hygiene false in
@@ -149,8 +160,9 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
 /-! ## SetSpace -/
 
 set_option maxHeartbeats 4000000 in
-/-- **SetSpace after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbSetSpL's `tcb.decode_set_space.sysL` text). -/
-theorem tcb.decode_set_space.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+/-- (gen 147, ruling (a)) **`tcb.decode_set_space.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved
+here, `tcb.decode_set_space.armQI` its projection). -/
+theorem tcb.decode_set_space.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
@@ -158,7 +170,7 @@ theorem tcb.decode_set_space.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call :
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_set_space st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   unfold tcb.decode_set_space
@@ -192,7 +204,7 @@ theorem tcb.decode_set_space.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call :
     ⟨vfh_tk (hbt ▸ hb.1) hn, CapRt.decodeF_encWf _ _⟩
   refine WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2⟩ => ?_
   refine WP.spec_mono (P₀ := fun r => DelR st H Cs OS Vc Ub Ac Ty ia ie s r.2.1 ∧ PoolR st OS s r.2.1) ?_
-    fun r hr => ArmQI.ofDelR hr.1 hr.2
+    fun r hr => ArmQIAt.ofDelR hr.1 hr.2
   simp only [lift, bind_ok]
   unfold tcb.thread_control_caps
   simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
@@ -213,6 +225,45 @@ theorem tcb.decode_set_space.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call :
     (by simp [layout.tcb.SLOT_VTABLE]) P.src (fun _ => hO2) (fun _ => hvc) (by simp [layout.tcb.SLOT_VTABLE]))
     (fun s5 a5 R5 => (WP.spec_ok _).2 R5) fun _ h => h
 
+set_option maxHeartbeats 4000000 in
+/-- **SetSpace after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbSetSpL's `tcb.decode_set_space.sysL` text). -/
+theorem tcb.decode_set_space.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    tcb.decode_set_space st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  exact WP.spec_mono (tcb.decode_set_space.armQIAt I hKZ hPI D P B Y h1 d1 ds1 vk1) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+set_option maxHeartbeats 2000000 in
+/-- (gen 147, ruling (a)) **`tcb.decode.setSpaceQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
+`tcb.decode.setSpaceQ` its projection). -/
+theorem tcb.decode.setSpaceQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetSpace) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  unfold tcb.decode
+  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
+  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
+  try simp only [uncurry_apply_pair]
+  iterate 13
+    refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
+    · lbl_ne
+  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+  exact tcb.decode_set_space.armQIAt I hKZ hPI D P B Y h1 d1 ds1 vk1
+
 set_option maxHeartbeats 2000000 in
 /-- **TCB SetSpace to `ArmQI ∧ TabKeepOrZero`** (MdbSetSpL's `tcb.decode.setSpaceL` text). -/
 theorem tcb.decode.setSpaceQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
@@ -223,15 +274,27 @@ theorem tcb.decode.setSpaceQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len b
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetSpace) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
       ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
-  unfold tcb.decode
-  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
-  try simp only [uncurry_apply_pair]
-  iterate 13
-    refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
-    · lbl_ne
-  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact tcb.decode_set_space.armQI I hKZ hPI D P B Y h1 d1 ds1 vk1
+  exact WP.spec_mono (tcb.decode.setSpaceQAt hA I hKZ hPI D P B Y hl) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.setSpace_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the
+body moved here, `syscall.decode_invocation.setSpace_armQI` its projection). -/
+theorem syscall.decode_invocation.setSpace_armQIAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSpace) (len : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
+  syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
+    fun _ _ e => tcb.decode.setSpaceQAt hA I hKZ hPI D P B Y (e.trans hl)
 
 /-- **The Thread arm of `decode_invocation` at SetSpace to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.setSpace_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -242,10 +305,13 @@ theorem syscall.decode_invocation.setSpace_armQI (hA : P0.ArchTotal ar) {s : S}
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSpace) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.tcbG (Φ := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQI.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
-    fun _ _ e => tcb.decode.setSpaceQ hA I hKZ hPI D P B Y (e.trans hl)
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  exact WP.spec_mono (syscall.decode_invocation.setSpace_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 /-! ## SetIPCBuffer / Configure -/
 
@@ -267,16 +333,16 @@ theorem obj.Tcb.set_ipc_buffer.poolR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub P
   exact PoolR.keep Q k (L.ksb_wr _ _ _) fun j => vk _ (Or.inr (by rw [← R.jv.ksb]; exact asW_at _ j))
 
 set_option maxHeartbeats 4000000 in
-/-- **`install_buffer` from `DelR ∧ PoolR` to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.install_buffer.sysL`
-text). -/
-theorem tcb.install_buffer.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+/-- (gen 147, ruling (a)) **`tcb.install_buffer.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved
+here, `tcb.install_buffer.armQI` its projection). -/
+theorem tcb.install_buffer.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hPI : PoolIdx st OS s0) (h0 : 0#u64 ∈ Cs)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot baddr : U64}
     {buffer : capability.Cap × obj.Slot} (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hba : baddr.val % 1024 = 0)
     (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ ptr size rights x1 x2 x3 x4,
       buffer.1 = .Frame ptr size rights false x1 x2 x3 x4) ∧ CapRt.EncWf buffer.1) :
     tcb.install_buffer st ar s a target slot baddr buffer ⦃ r =>
-      ArmQI st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
   have hi : layout.tcb.SLOT_BUFFER.val < 7 := by simp [layout.tcb.SLOT_BUFFER]
   have hx := R.slot I ht hi
   unfold tcb.install_buffer
@@ -290,7 +356,7 @@ theorem tcb.install_buffer.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K 
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
-    exact (WP.spec_ok _).2 (ArmQI.ofDelR R1 Q1)
+    exact (WP.spec_ok _).2 (ArmQIAt.ofDelR R1 Q1)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have hy0 : capA st s1 (slotIdx target layout.tcb.SLOT_BUFFER) = .Null := okinj ((capA_eq s1 _).symm.trans (n1 v rfl))
   refine WP.spec_bind (WP.spec_and (obj.Tcb.set_ipc_buffer.delR I R1 ht hba)
@@ -344,8 +410,54 @@ theorem tcb.install_buffer.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K 
         hSg.sub (fun e he => absurd he (Set.notMem_empty e)) hy (Or.inl hk)))
     obtain ⟨k4, t4⟩ := DF.osTab I.del.heap I.del.os hb3 B3 (by rw [kb3]; exact I.del.vr) h0
       (DF.ofKL (c := L.curW s3) (Ko := ∅) f4 l4 (LvF.none_le _))
-    exact ArmQI.ofPR hS4 ⟨Ac3, bk4⟩ (fun _ => V3.keepO k4) (Q3.keepT k4 t4)
-  · exact (WP.spec_ok _).2 (ArmQI.ofPR ⟨B3, Y3⟩ ⟨Ac3, hb3.blk⟩ (fun _ => V3) Q3)
+    exact ArmQIAt.ofPR hS4 ⟨Ac3, bk4⟩ (fun _ => V3.keepO k4) (Q3.keepT k4 t4)
+  · exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨B3, Y3⟩ ⟨Ac3, hb3.blk⟩ (fun _ => V3) Q3)
+
+set_option maxHeartbeats 4000000 in
+/-- **`install_buffer` from `DelR ∧ PoolR` to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.install_buffer.sysL`
+text). -/
+theorem tcb.install_buffer.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hPI : PoolIdx st OS s0) (h0 : 0#u64 ∈ Cs)
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot baddr : U64}
+    {buffer : capability.Cap × obj.Slot} (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hba : baddr.val % 1024 = 0)
+    (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ ptr size rights x1 x2 x3 x4,
+      buffer.1 = .Frame ptr size rights false x1 x2 x3 x4) ∧ CapRt.EncWf buffer.1) :
+    tcb.install_buffer st ar s a target slot baddr buffer ⦃ r =>
+      ArmQI st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
+  exact WP.spec_mono (tcb.install_buffer.armQIAt I hKZ hPI h0 R Q ht hslot hba hbuf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+set_option maxHeartbeats 4000000 in
+/-- (gen 147, ruling (a)) **`tcb.decode_set_ipc_buffer.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
+moved here, `tcb.decode_set_ipc_buffer.armQI` its projection). -/
+theorem tcb.decode_set_ipc_buffer.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    tcb.decode_set_ipc_buffer st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
+  unfold tcb.decode_set_ipc_buffer
+  xslotOQ 0#usize as x0, hO0
+  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun baddr _ => ?_
+  dbufQ s1, baddr, x0
+  refine WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2⟩ => ?_
+  unfold tcb.thread_control_caps
+  simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
+  simp
+  exact qq_bind (Q1 := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (Q2 := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (tcb.install_buffer.armQIAt (buffer := (bc, bs)) I hKZ hPI P.core0 R2 Q2 ht P.src hba fun h => by
+      obtain ⟨e, hf, hw⟩ := hbs h; exact ⟨e ▸ hO0, hf, hw⟩)
+    (fun _ _ h => (WP.spec_ok _).2 h) fun _ h => h
 
 set_option maxHeartbeats 4000000 in
 /-- **SetIPCBuffer after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode_set_ipc_buffer.sysL`
@@ -359,25 +471,17 @@ theorem tcb.decode_set_ipc_buffer.armQI {s s1 : S} {a1 : A} {t len buf : U64} {c
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_set_ipc_buffer st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
       ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
-  unfold tcb.decode_set_ipc_buffer
-  xslotOQ 0#usize as x0, hO0
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun baddr _ => ?_
-  dbufQ s1, baddr, x0
-  refine WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2⟩ => ?_
-  unfold tcb.thread_control_caps
-  simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
-  simp
-  exact qq_bind (Q1 := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (Q2 := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (tcb.install_buffer.armQI (buffer := (bc, bs)) I hKZ hPI P.core0 R2 Q2 ht P.src hba fun h => by
-      obtain ⟨e, hf, hw⟩ := hbs h; exact ⟨e ▸ hO0, hf, hw⟩)
-    (fun _ _ h => (WP.spec_ok _).2 h) fun _ h => h
+  exact WP.spec_mono (tcb.decode_set_ipc_buffer.armQIAt I hKZ hPI D P B Y h1 d1 ds1 vk1) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 set_option maxHeartbeats 4000000 in
-/-- **Configure after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode_configure.sysL` text). -/
-theorem tcb.decode_configure.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+/-- (gen 147, ruling (a)) **`tcb.decode_configure.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved
+here, `tcb.decode_configure.armQI` its projection). -/
+theorem tcb.decode_configure.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
@@ -385,7 +489,7 @@ theorem tcb.decode_configure.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call :
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_configure st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   unfold tcb.decode_configure
@@ -409,22 +513,61 @@ theorem tcb.decode_configure.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call :
   simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
   simp
   have sl : ∀ s', DelR st H Cs OS Vc Ub Ac Ty ia ie s s' ∧ PoolR st OS s s' →
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' := fun _ R => ArmQI.ofDelR R.1 R.2
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' := fun _ R => ArmQIAt.ofDelR R.1 R.2
   refine qq_bind (Q1 := fun x => DelR st H Cs OS Vc Ub Ac Ty ia ie s x ∧ PoolR st OS s x)
-    (Q2 := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (Q2 := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
     (tcb.install_tcb_cap.delRP I hKZ hPI R2 Q2 ht (by simp [layout.tcb.SLOT_CTABLE])
     (by simp [layout.tcb.SLOT_CTABLE]) P.src (fun _ => hO0) (fun _ => hcc) (by simp [layout.tcb.SLOT_CTABLE]))
     (fun s3 a3 R3 => ?_) sl
   refine qq_bind (Q1 := fun x => DelR st H Cs OS Vc Ub Ac Ty ia ie s x ∧ PoolR st OS s x)
-    (Q2 := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (Q2 := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
     (tcb.install_tcb_cap.delRP I hKZ hPI R3.1 R3.2 ht (by simp [layout.tcb.SLOT_VTABLE])
     (by simp [layout.tcb.SLOT_VTABLE]) P.src (fun _ => hO1) (fun _ => hvc) (by simp [layout.tcb.SLOT_VTABLE]))
     (fun s4 a4 R4 => ?_) sl
-  exact qq_bind (Q1 := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (Q2 := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (tcb.install_buffer.armQI (buffer := (bc, bs)) I hKZ hPI P.core0 R4.1 R4.2 ht P.src hba fun h => by
+  exact qq_bind (Q1 := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (Q2 := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (tcb.install_buffer.armQIAt (buffer := (bc, bs)) I hKZ hPI P.core0 R4.1 R4.2 ht P.src hba fun h => by
       obtain ⟨e, hf, hw⟩ := hbs h; exact ⟨e ▸ hO2, hf, hw⟩)
     (fun _ _ h => (WP.spec_ok _).2 h) fun _ h => h
+
+set_option maxHeartbeats 4000000 in
+/-- **Configure after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode_configure.sysL` text). -/
+theorem tcb.decode_configure.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    tcb.decode_configure st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  exact WP.spec_mono (tcb.decode_configure.armQIAt I hKZ hPI D P B Y h1 d1 ds1 vk1) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+set_option maxHeartbeats 2000000 in
+/-- (gen 147, ruling (a)) **`tcb.decode.setIpcBufQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
+`tcb.decode.setIpcBufQ` its projection). -/
+theorem tcb.decode.setIpcBufQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  unfold tcb.decode
+  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
+  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
+  try simp only [uncurry_apply_pair]
+  iterate 12
+    refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
+    · lbl_ne
+  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+  exact tcb.decode_set_ipc_buffer.armQIAt I hKZ hPI D P B Y h1 d1 ds1 vk1
 
 set_option maxHeartbeats 2000000 in
 /-- **TCB SetIPCBuffer to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode.setIpcBufL` text). -/
@@ -436,15 +579,33 @@ theorem tcb.decode.setIpcBufQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
       ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  exact WP.spec_mono (tcb.decode.setIpcBufQAt hA I hKZ hPI D P B Y hl) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+set_option maxHeartbeats 2000000 in
+/-- (gen 147, ruling (a)) **`tcb.decode.configureQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
+`tcb.decode.configureQ` its projection). -/
+theorem tcb.decode.configureQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBConfigure) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   unfold tcb.decode
   refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
   rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
   try simp only [uncurry_apply_pair]
-  iterate 12
+  iterate 8
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
     · lbl_ne
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact tcb.decode_set_ipc_buffer.armQI I hKZ hPI D P B Y h1 d1 ds1 vk1
+  exact tcb.decode_configure.armQIAt I hKZ hPI D P B Y h1 d1 ds1 vk1
 
 set_option maxHeartbeats 2000000 in
 /-- **TCB Configure to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode.configureL` text). -/
@@ -456,15 +617,27 @@ theorem tcb.decode.configureQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBConfigure) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
       ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
-  unfold tcb.decode
-  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
-  try simp only [uncurry_apply_pair]
-  iterate 8
-    refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
-    · lbl_ne
-  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact tcb.decode_configure.armQI I hKZ hPI D P B Y h1 d1 ds1 vk1
+  exact WP.spec_mono (tcb.decode.configureQAt hA I hKZ hPI D P B Y hl) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.setIpcBuf_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`;
+the body moved here, `syscall.decode_invocation.setIpcBuf_armQI` its projection). -/
+theorem syscall.decode_invocation.setIpcBuf_armQIAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) (len : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
+  syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
+    fun _ _ e => tcb.decode.setIpcBufQAt hA I hKZ hPI D P B Y (e.trans hl)
 
 /-- **The Thread arm of `decode_invocation` at SetIPCBuffer to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.setIpcBuf_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -475,10 +648,28 @@ theorem syscall.decode_invocation.setIpcBuf_armQI (hA : P0.ArchTotal ar) {s : S}
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.tcbG (Φ := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQI.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
-    fun _ _ e => tcb.decode.setIpcBufQ hA I hKZ hPI D P B Y (e.trans hl)
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  exact WP.spec_mono (syscall.decode_invocation.setIpcBuf_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.configure_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`;
+the body moved here, `syscall.decode_invocation.configure_armQI` its projection). -/
+theorem syscall.decode_invocation.configure_armQIAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBConfigure) (len : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
+  syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
+    fun _ _ e => tcb.decode.configureQAt hA I hKZ hPI D P B Y (e.trans hl)
 
 /-- **The Thread arm of `decode_invocation` at Configure to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.configure_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -489,10 +680,13 @@ theorem syscall.decode_invocation.configure_armQI (hA : P0.ArchTotal ar) {s : S}
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBConfigure) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.tcbG (Φ := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQI.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
-    fun _ _ e => tcb.decode.configureQ hA I hKZ hPI D P B Y (e.trans hl)
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  exact WP.spec_mono (syscall.decode_invocation.configure_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 /-! ## SetEPTRoot -/
 
@@ -501,8 +695,9 @@ local macro "lbl_neE" : tactic => `(tactic| exact lbl_ne_of_val (by
     U64.rMax]))
 
 set_option maxHeartbeats 4000000 in
-/-- **TCB SetEPTRoot to `ArmQI ∧ TabKeepOrZero`** (MdbEptRL's `tcb.decode.setEptL` text; the ruled `hXE`). -/
-theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+/-- (gen 147, ruling (a)) **`tcb.decode.setEptQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
+`tcb.decode.setEptQ` its projection). -/
+theorem tcb.decode.setEptQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
@@ -510,7 +705,7 @@ theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (hXE : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∉ EptS H.tcbs) (hl : lbl = fl4_abi.label.TCBSetEPTRoot) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hn1 : fl4_abi.label.TCBSetEPTRoot ≠ fl4_abi.label.TCBSetPACKeys := by lbl_neE
   have hn2 : fl4_abi.label.TCBSetEPTRoot ≠ fl4_abi.label.TCBSetHighVSpace := by lbl_neE
@@ -572,7 +767,7 @@ theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
-    exact (WP.spec_ok _).2 (ArmQI.ofDelR R5 Q5)
+    exact (WP.spec_ok _).2 (ArmQIAt.ofDelR R5 Q5)
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have hy0 : capA st s5 (slotIdx t layout.tcb.SLOT_EPT) = .Null := okinj ((capA_eq s5 _).symm.trans (n5 v rfl))
   have hx5 : capA st s5 x = capA st s1 x := by rw [k5 x hxO hxy, k2.capA hxO]
@@ -594,9 +789,43 @@ theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R5.jv.ksb R5.sys.sys.stz.1.1.mdbS hxO hy.1 hxy (I.del.dcan _ hy)
       (hx5.trans hc) (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h) hy0 Q5))
     fun s6 ⟨⟨h6, w6, _⟩, q6⟩ => ?_
-  exact (WP.spec_ok _).2 (ArmQI.ofPR ⟨h6.1, h6.2.1⟩
+  exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨h6.1, h6.2.1⟩
     ((Cur0R.capw7 R5.jv.1.1 w6 fun _ h => h).bxi.elim fun A' hb => ⟨A', hb.blk⟩)
     (fun _ => h6.2.2) q6)
+
+set_option maxHeartbeats 4000000 in
+/-- **TCB SetEPTRoot to `ArmQI ∧ TabKeepOrZero`** (MdbEptRL's `tcb.decode.setEptL` text; the ruled `hXE`). -/
+theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (hXE : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∉ EptS H.tcbs) (hl : lbl = fl4_abi.label.TCBSetEPTRoot) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  exact WP.spec_mono (tcb.decode.setEptQAt hA I hKZ hPI D P B Y hcap hXE hl) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.setEpt_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the
+body moved here, `syscall.decode_invocation.setEpt_armQI` its projection). -/
+theorem syscall.decode_invocation.setEpt_armQIAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (hXE : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∉ EptS H.tcbs) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.TCBSetEPTRoot) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
+  syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
+    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
+    fun _ _ e => tcb.decode.setEptQAt hA I hKZ hPI D P B Y hcap hXE (e.trans hl)
 
 /-- **The Thread arm of `decode_invocation` at SetEPTRoot to `ArmQI ∧ TabKeepOrZero`** (`hXE`). -/
 theorem syscall.decode_invocation.setEpt_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -608,10 +837,13 @@ theorem syscall.decode_invocation.setEpt_armQI (hA : P0.ArchTotal ar) {s : S}
     (hXE : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∉ EptS H.tcbs) (a : A) {lbl : U64}
     (hl : lbl = fl4_abi.label.TCBSetEPTRoot) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.tcbG (Φ := fun x => ArmQI st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQI.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
-    fun _ _ e => tcb.decode.setEptQ hA I hKZ hPI D P B Y hcap hXE (e.trans hl)
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  exact WP.spec_mono (syscall.decode_invocation.setEpt_armQIAt hA I hKZ hPI D P B Y hcap hXE a hl len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 /-! ## The IRQ-node slot's deletion with the pool carry -/
 
@@ -659,9 +891,9 @@ theorem cdt.delete_one.irqP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0
 /-! ## IRQ handler ClearIRQHandler / SetIRQHandler -/
 
 set_option maxHeartbeats 2000000 in
-/-- **IRQ handler `ClearIRQHandler` to `ArmQI ∧ TabKeepOrZero`** (MdbIrqC's `interrupt.decode_irq_handler.clearL`
-text: the restart, `irqLK` ∧ `irqP`). -/
-theorem interrupt.decode_irq_handler.clearQ {s : S} {cap : capability.Cap}
+/-- (gen 147, ruling (a)) **`interrupt.decode_irq_handler.clearQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
+moved here, `interrupt.decode_irq_handler.clearQ` its projection). -/
+theorem interrupt.decode_irq_handler.clearQAt {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
@@ -669,7 +901,7 @@ theorem interrupt.decode_irq_handler.clearQ {s : S} {cap : capability.Cap}
     (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler)
     (hi : irq.val < 5376) :
     interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
-      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   have er : tcb.restart_caller st s = sched.set_thread_state st s (L.curW s) sched.TS_RESTART := by
     unfold tcb.restart_caller; rw [cur_thread_ok, bind_ok]
   unfold interrupt.decode_irq_handler
@@ -684,7 +916,43 @@ theorem interrupt.decode_irq_handler.clearQ {s : S} {cap : capability.Cap}
   refine WP.spec_bind (WP.spec_and (cdt.delete_one.irqLK I R1 a hi) (cdt.delete_one.irqP I hKZ hPI R1 Q1 a hi)) ?_
   rintro ⟨s2, a2⟩ ⟨⟨B2, j2, v2, -⟩, Q2⟩
   obtain ⟨Ac2, hb2⟩ := j2.1.parts
-  exact (WP.spec_ok _).2 (ArmQI.ofPR B2 ⟨Ac2, hb2.blk⟩ (fun _ => v2) Q2)
+  exact (WP.spec_ok _).2 (ArmQIAt.ofPR B2 ⟨Ac2, hb2.blk⟩ (fun _ => v2) Q2)
+
+set_option maxHeartbeats 2000000 in
+/-- **IRQ handler `ClearIRQHandler` to `ArmQI ∧ TabKeepOrZero`** (MdbIrqC's `interrupt.decode_irq_handler.clearL`
+text: the restart, `irqLK` ∧ `irqP`). -/
+theorem interrupt.decode_irq_handler.clearQ {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler)
+    (hi : irq.val < 5376) :
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
+      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  exact WP.spec_mono (interrupt.decode_irq_handler.clearQAt I hKZ hPI D P B Y a hl hi) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.irqClear_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the
+body moved here, `syscall.decode_invocation.irqClear_armQI` its projection). -/
+theorem syscall.decode_invocation.irqClear_armQIAt {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K)
+    (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler) (hi : irq.val < 5376)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.IrqHandler irq) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  unfold syscall.decode_invocation
+  rw [cur_thread_ok, bind_ok]
+  exact WP.spec_mono (interrupt.decode_irq_handler.clearQAt I hKZ hPI D P B Y a hl hi) fun r d => by
+    obtain ⟨_, s', a'⟩ := r
+    exact d
 
 /-- **The IrqHandler arm of `decode_invocation` at ClearIRQHandler to `ArmQI ∧ TabKeepOrZero`** (`hi`). -/
 theorem syscall.decode_invocation.irqClear_armQI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
@@ -696,23 +964,24 @@ theorem syscall.decode_invocation.irqClear_armQI {s : S} {extra : Aeneas.Std.Arr
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.IrqHandler irq) blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  unfold syscall.decode_invocation
-  rw [cur_thread_ok, bind_ok]
-  exact WP.spec_mono (interrupt.decode_irq_handler.clearQ I hKZ hPI D P B Y a hl hi) fun r d => by
-    obtain ⟨_, s', a'⟩ := r
-    exact d
+  exact WP.spec_mono (syscall.decode_invocation.irqClear_armQIAt I hKZ hPI D P B Y a hl hi len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 set_option hygiene false in
 /-- An error leaf at the decode's state. -/
 local macro "sleafQ" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 (ArmQI.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))
+  | exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))
   | (simp only [error.invalid_cap, error.truncated, bind_ok]
-     exact (WP.spec_ok _).2 (ArmQI.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))))
+     exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))))
 
 set_option maxHeartbeats 4000000 in
-/-- **IRQ handler `SetIRQHandler` to `ArmQI ∧ TabKeepOrZero`** (MdbIrqH's `interrupt.decode_irq_handler.setL` text;
-`hi`, `hSC`). -/
-theorem interrupt.decode_irq_handler.setQ {s : S} {cap : capability.Cap}
+/-- (gen 147, ruling (a)) **`interrupt.decode_irq_handler.setQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
+moved here, `interrupt.decode_irq_handler.setQ` its projection). -/
+theorem interrupt.decode_irq_handler.setQAt {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
@@ -720,7 +989,7 @@ theorem interrupt.decode_irq_handler.setQ {s : S} {cap : capability.Cap}
     (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler)
     (hi : irq.val < 5376) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
     interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
-      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   have er : tcb.restart_caller st s = sched.set_thread_state st s (L.curW s) sched.TS_RESTART := by
     unfold tcb.restart_caller; rw [cur_thread_ok, bind_ok]
   unfold interrupt.decode_irq_handler
@@ -780,9 +1049,46 @@ theorem interrupt.decode_irq_handler.setQ {s : S} {cap : capability.Cap}
     (cdt.insert_with_cap.poolR I.del.os I.del.vr j2.ksb B2.sys.stz.1.1.mdbS hxO hy hxy (P.os.canon P.win hy) hx2
       (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h) n2 Q2))
     fun s3 ⟨⟨h3, w3, _⟩, q3⟩ => ?_
-  exact (WP.spec_ok _).2 (ArmQI.ofPR ⟨h3.1, h3.2.1⟩
+  exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨h3.1, h3.2.1⟩
     ((Cur0R.capw7 j2.1.1 w3 fun _ h => h).bxi.elim fun A' hb => ⟨A', hb.blk⟩)
     (fun _ => h3.2.2) q3)
+
+set_option maxHeartbeats 4000000 in
+/-- **IRQ handler `SetIRQHandler` to `ArmQI ∧ TabKeepOrZero`** (MdbIrqH's `interrupt.decode_irq_handler.setL` text;
+`hi`, `hSC`). -/
+theorem interrupt.decode_irq_handler.setQ {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler)
+    (hi : irq.val < 5376) (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
+      ArmQI st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+  exact WP.spec_mono (interrupt.decode_irq_handler.setQAt I hKZ hPI D P B Y a hl hi hSC) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.irqSet_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the
+body moved here, `syscall.decode_invocation.irqSet_armQI` its projection). -/
+theorem syscall.decode_invocation.irqSet_armQIAt {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K)
+    (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler) (hi : irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.IrqHandler irq) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  unfold syscall.decode_invocation
+  rw [cur_thread_ok, bind_ok]
+  exact WP.spec_mono (interrupt.decode_irq_handler.setQAt I hKZ hPI D P B Y a hl hi hSC) fun r d => by
+    obtain ⟨_, s', a'⟩ := r
+    exact d
 
 /-- **The IrqHandler arm of `decode_invocation` at SetIRQHandler to `ArmQI ∧ TabKeepOrZero`** (`hi`, `hSC`). -/
 theorem syscall.decode_invocation.irqSet_armQI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
@@ -795,11 +1101,12 @@ theorem syscall.decode_invocation.irqSet_armQI {s : S} {extra : Aeneas.Std.Array
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.IrqHandler irq) blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  unfold syscall.decode_invocation
-  rw [cur_thread_ok, bind_ok]
-  exact WP.spec_mono (interrupt.decode_irq_handler.setQ I hKZ hPI D P B Y a hl hi hSC) fun r d => by
-    obtain ⟨_, s', a'⟩ := r
-    exact d
+  exact WP.spec_mono (syscall.decode_invocation.irqSet_armQIAt I hKZ hPI D P B Y a hl hi hSC len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 end ST
 end R

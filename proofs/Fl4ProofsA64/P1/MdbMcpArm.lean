@@ -14,6 +14,10 @@ write by MdbPacL's `tcb_wr_df`) whose end keeps `BlkOK` (QueueTcbInv's `obj.Tcb.
 * **`tcb.decode_set_priority.mcpDFK`** (after the stall, `prio = false`), **`tcb.decode.mcpDFK`** (label 11 of
   `tcb.decode`'s chain: `iterate 10`), **`syscall.decode_invocation.mcp_armQIK`**.
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`syscall.decode_invocation.mcp_armQIKAt`** post
+MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved,
+and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
+
 Named premises: none. Case facts: none (`hvr` is the entry record's `DelIn.del.vr`, as the other `…_armQIK` tops).
 -/
 import Fl4ProofsA64.P1.MdbArmDf
@@ -128,6 +132,27 @@ theorem tcb.decode.mcpDFK (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf 
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
   exact tcb.decode_set_priority.mcpDFK D h1 d1 (by rw [hl]; exact decide_eq_false (by lbl_neM))
 
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.mcp_armQIK` at the decode's own `(H, OS)`** (`ArmQIAt`; the
+body moved here, `syscall.decode_invocation.mcp_armQIK` its projection). -/
+theorem syscall.decode_invocation.mcp_armQIKAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {t : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetMCPriority) (len : U64) (blk call don fp : Bool)
+    (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  split
+  · refine (WP.spec_ok _).mpr ?_
+    exact (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
+      ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+  · exact WP.spec_mono (tcb.decode.mcpDFK hA D hl) fun r d => by
+      obtain ⟨_, s', a'⟩ := r
+      exact ArmQIAt.ofDFK D P B Y hvr d.1 d.2
+
 /-- **The Thread arm at SetMCPriority to `ArmQI ∧ TabKeep ∧ OSKeep`** (module docstring; MdbArmDf's
 `flags_armQIK` recipe). -/
 theorem syscall.decode_invocation.mcp_armQIK (hA : P0.ArchTotal ar) {s : S}
@@ -139,15 +164,12 @@ theorem syscall.decode_invocation.mcp_armQIK (hA : P0.ArchTotal ar) {s : S}
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
-  unfold syscall.decode_invocation
-  step with sched.cur_thread.spec as ⟨ct, _⟩
-  split
-  · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQI st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
-      ⟨ArmQI.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
-  · exact WP.spec_mono (tcb.decode.mcpDFK hA D hl) fun r d => by
-      obtain ⟨_, s', a'⟩ := r
-      exact ArmQI.ofDFK D P B Y hvr d.1 d.2
+  exact WP.spec_mono (syscall.decode_invocation.mcp_armQIKAt hA D P B Y hvr a hl len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 end ST
 end R

@@ -23,6 +23,10 @@ slot) deletes: it had no `SysL` top (not in `DecArmLD10`); MdbTmoArmQ gives it `
 `SCHED_UPDATE_PRIO` / `SCHED_UPDATE_MCP` only); these arms have no `SysL` top and need the scheduler steps
 (`set_priority`, `set_mcp`, `bind_tcb` / `unbind_tcb`), so they are not in `DecArmDelQ` (still owed).
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`syscall.decode_invocation.del_armQIAt`** post
+MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved,
+and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state (`hPI`); the
 class fact `FinKZ` (`hKZ`, MdbPoolDelR); `hSC` and `hIq` as in MdbIrqH's `armLD7`.
 -/
@@ -58,6 +62,35 @@ def DecArmDelQ (cap : capability.Cap) (lbl : U64) : Prop :=
   (∃ irq, cap = .IrqHandler irq ∧ lbl = fl4_abi.label.IRQSetIRQHandler) ∨
   (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeRevoke ∨ lbl = fl4_abi.label.CNodeDelete))
 
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.del_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
+moved here, `syscall.decode_invocation.del_armQI` its projection). -/
+theorem syscall.decode_invocation.del_armQIAt (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (a : A) {lbl : U64} (hc : DecArmDelQ cap lbl)
+    (hIq : ∀ irq, cap = .IrqHandler irq →
+      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  rcases hc with ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
+    ⟨t, rfl, hl⟩ | ⟨irq, rfl, hl⟩ | ⟨irq, rfl, hl⟩ | ⟨hf, hl⟩
+  · exact syscall.decode_invocation.highVS_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf
+  · exact syscall.decode_invocation.setSpace_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf
+  · exact syscall.decode_invocation.setIpcBuf_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf
+  · exact syscall.decode_invocation.configure_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf
+  · exact syscall.decode_invocation.setEpt_armQIAt hA I hKZ hPI D P B Y hcap
+      (fun x hx h0 => (SlotCov.offs P.heap B (hSC x hx h0)).2.1) a hl len blk call don fp buf
+  · exact syscall.decode_invocation.setTmo_armQIAt hA I hKZ hPI D P B Y a hl len blk call don fp buf
+  · exact syscall.decode_invocation.irqClear_armQIAt I hKZ hPI D P B Y a hl (hIq irq rfl (Or.inl hl)) len blk call
+      don fp buf
+  · exact syscall.decode_invocation.irqSet_armQIAt I hKZ hPI D P B Y a hl (hIq irq rfl (Or.inr hl)) hSC len blk call
+      don fp buf
+  · exact syscall.decode_invocation.cnodeRvDel_armQIAt I hKZ hPI D P B Y hcap hf a hl len blk call don fp buf
+
 /-- **`decode_invocation` to `ArmQI ∧ TabKeepOrZero` on every deletion-family arm** (module docstring): one case per
 arm, each the existing per-arm top (`highVS_armQI`, `setSpace_armQI`, `setIpcBuf_armQI`, `configure_armQI`,
 `setEpt_armQI` with `hXE` from `hSC` by `SlotCov.offs`, `setTmo_armQI`, `irqClear_armQI`, `irqSet_armQI`,
@@ -74,20 +107,12 @@ theorem syscall.decode_invocation.del_armQI (hA : P0.ArchTotal ar) {s : S} {cap 
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  rcases hc with ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩ | ⟨irq, rfl, hl⟩ | ⟨irq, rfl, hl⟩ | ⟨hf, hl⟩
-  · exact syscall.decode_invocation.highVS_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
-  · exact syscall.decode_invocation.setSpace_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
-  · exact syscall.decode_invocation.setIpcBuf_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
-  · exact syscall.decode_invocation.configure_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
-  · exact syscall.decode_invocation.setEpt_armQI hA I hKZ hPI D P B Y hcap
-      (fun x hx h0 => (SlotCov.offs P.heap B (hSC x hx h0)).2.1) a hl len blk call don fp buf
-  · exact syscall.decode_invocation.setTmo_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
-  · exact syscall.decode_invocation.irqClear_armQI I hKZ hPI D P B Y a hl (hIq irq rfl (Or.inl hl)) len blk call
-      don fp buf
-  · exact syscall.decode_invocation.irqSet_armQI I hKZ hPI D P B Y a hl (hIq irq rfl (Or.inr hl)) hSC len blk call
-      don fp buf
-  · exact syscall.decode_invocation.cnodeRvDel_armQI I hKZ hPI D P B Y hcap hf a hl len blk call don fp buf
+  exact WP.spec_mono (syscall.decode_invocation.del_armQIAt hA I hKZ hPI D P B Y hcap a hc hIq hSC len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 end ST
 end R

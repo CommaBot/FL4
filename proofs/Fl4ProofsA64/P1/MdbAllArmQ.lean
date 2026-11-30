@@ -20,6 +20,10 @@ IRQ control, the Signal / Endpoint / Reply sends, TCB Suspend / ReadRegisters (`
 SetMCPriority / SetSchedParams / WriteRegisters / CopyRegisters / Resume / BindNotification and
 the remaining SchedContext / SchedControl / VSpace / VCPU / EPT arms.
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`syscall.decode_invocation.armKQAt`**,
+**`syscall.decode_invocation.armQZAt`** post MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each
+is the body of the name without `At`, moved, and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
+
 Named premises: none. Case facts: as MdbDelArmQ, plus `hks` (S1aPlace's `HeapKsOff`, as the `…armQIK` tops).
 -/
 import Fl4ProofsA64.P1.MdbDelArmQ
@@ -63,6 +67,50 @@ def DecArmKQ (cap : capability.Cap) (lbl : U64) : Prop :=
 def DecArmQZ (cap : capability.Cap) (lbl : U64) : Prop :=
   DecArmDelQ cap lbl ∨ DecArmKQ cap lbl
 
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.armKQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
+moved here, `syscall.decode_invocation.armKQ` its projection). -/
+theorem syscall.decode_invocation.armKQAt (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
+    {lbl : U64} (hc : DecArmKQ cap lbl) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  have hvr := I.del.vr
+  have hSA := I.del.sca
+  rcases hc with rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
+    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨hf, hl⟩ | hr
+  · exact WP.spec_mono (syscall.decode_invocation.domain_armQIKAt hA D P B Y hvr a lbl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.irqAck_armQIKAt hA D P B Y hvr a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.tls_armQIKAt hA D P B Y hvr a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.pac_armQIKAt hA D P B Y hvr a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.flags_armQIKAt hA D P B Y hvr a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.vcRead_armQIKAt hA D P B Y hvr a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.readFpu_armQIKAt hA D P B Y hvr hks a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono
+      (syscall.decode_invocation.unbindN_armQIKAt hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono
+      (syscall.decode_invocation.scUnbind_armQIKAt hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono
+      (syscall.decode_invocation.scConsumed_armQIKAt hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.cnode_armQIKAt D P B Y hvr a len blk call don fp buf hl hf hcap)
+      fun _ h => ⟨h.1, h.2.toDel⟩
+  · exact WP.spec_mono (syscall.decode_invocation.rej_eq hr a lbl len blk call don fp buf)
+      fun ⟨_, s', _⟩ e => by
+        subst e
+        exact ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeepOrZero.refl _⟩
+
 /-- **`decode_invocation` to `ArmQI ∧ TabKeepOrZero` on every non-deleting `DecArmKQ` arm** (module docstring). -/
 theorem syscall.decode_invocation.armKQ (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -72,39 +120,31 @@ theorem syscall.decode_invocation.armKQ (hA : P0.ArchTotal ar) {s : S} {cap : ca
     {lbl : U64} (hc : DecArmKQ cap lbl) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  have hvr := I.del.vr
-  have hSA := I.del.sca
-  rcases hc with rfl | ⟨irq, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨hf, hl⟩ | hr
-  · exact WP.spec_mono (syscall.decode_invocation.domain_armQIK hA D P B Y hvr a lbl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.irqAck_armQIK hA D P B Y hvr a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.tls_armQIK hA D P B Y hvr a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.pac_armQIK hA D P B Y hvr a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.flags_armQIK hA D P B Y hvr a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.vcRead_armQIK hA D P B Y hvr a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.readFpu_armQIK hA D P B Y hvr hks a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono
-      (syscall.decode_invocation.unbindN_armQIK hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono
-      (syscall.decode_invocation.scUnbind_armQIK hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono
-      (syscall.decode_invocation.scConsumed_armQIK hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
-      fun _ h => ⟨h.1, h.2.1.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.cnode_armQIK D P B Y hvr a len blk call don fp buf hl hf hcap)
-      fun _ h => ⟨h.1, h.2.toDel⟩
-  · exact WP.spec_mono (syscall.decode_invocation.rej_eq hr a lbl len blk call don fp buf)
-      fun ⟨_, s', _⟩ e => by
-        subst e
-        exact ⟨ArmQI.refl B Y D.bxi.blk, TabKeepOrZero.refl _⟩
+  exact WP.spec_mono (syscall.decode_invocation.armKQAt hA I D P B Y hcap hks a hc len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.armQZ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
+moved here, `syscall.decode_invocation.armQZ` its projection). -/
+theorem syscall.decode_invocation.armQZAt (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
+    {lbl : U64} (hc : DecArmQZ cap lbl)
+    (hIq : ∀ irq, cap = .IrqHandler irq →
+      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  rcases hc with hc | hc
+  · exact syscall.decode_invocation.del_armQIAt hA I hKZ hPI D P B Y hcap a hc hIq hSC len blk call don fp buf
+  · exact syscall.decode_invocation.armKQAt hA I D P B Y hcap hks a hc len blk call don fp buf
 
 /-- **`decode_invocation` to `ArmQI ∧ TabKeepOrZero` on every `DecArmQZ` arm** (module docstring): MdbDelArmQ's
 `del_armQI` on the deletion-family arms, `armKQ` on the others. -/
@@ -121,9 +161,12 @@ theorem syscall.decode_invocation.armQZ (hA : P0.ArchTotal ar) {s : S} {cap : ca
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  rcases hc with hc | hc
-  · exact syscall.decode_invocation.del_armQI hA I hKZ hPI D P B Y hcap a hc hIq hSC len blk call don fp buf
-  · exact syscall.decode_invocation.armKQ hA I D P B Y hcap hks a hc len blk call don fp buf
+  exact WP.spec_mono (syscall.decode_invocation.armQZAt hA I hKZ hPI D P B Y hcap hks a hc hIq hSC len blk call don fp buf) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 end ST
 end R

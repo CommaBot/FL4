@@ -15,6 +15,10 @@ every DF-family `ArmQ` top).
 * (gen 143) **`TabKeep.ofW`** (the shared MdbTabKeep frame from such a footprint; S1A gen 7's statement, moved here)
   and **`ArmQI.ofWK`** (`ArmQI ∧ TabKeep` from `ofW`'s hypotheses).
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`ArmQIAt.ofW`**, **`ArmQIAt.ofWK`** post MdbPoolA's
+`ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved, and that
+name is now its `ArmQIAt.toQI` projection (statement unchanged).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbArmQR
@@ -87,6 +91,18 @@ theorem DfW.notAsW {Ko : Set Nat} {Vc' Ub Pt : Set U64} {s0 : S} (hH : HeapOK H)
   · exact absurd he (Set.notMem_empty e0)
   · exact hvr.ks b (Or.inr hb) o (by omega) e.symm
 
+/-- (gen 147, ruling (a)) **`ArmQI.ofW` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here, `ArmQI.ofW`
+its projection). -/
+theorem ArmQIAt.ofW {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {Ac' : Set U64} {s s' : S}
+    (hvr : VrOK Ω Sg Scs Z OS Vc' Ub (L.ksb s) Pt) (w : WritesIn st s s' W)
+    (hW : ∀ b, W b → ¬ AsW (L.ksb s) b) (k : OSKeep st OS s s')
+    (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQIAt st H Cs OS Vc ia ie s s' :=
+  have ht := tab_of_w hvr w hW
+  ⟨hS.1, hS.2, ⟨Ac', hb⟩, fun h => CapInv.keepO h k, PoolOff.ofTab w.1 ht, PoolNamed.ofTab w.1 ht k,
+    fun _ => PoolIdx.ofTab w.1 ht k⟩
+
 /-- **The generic wrapper's core** (module docstring): `ArmQI` at the decode's own heap and slots from the arm's
 `SysL ∧ SymL`, its end `BlkOK`, and a footprint with no table word that keeps every `OS` word. -/
 theorem ArmQI.ofW {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {Ac' : Set U64} {s s' : S}
@@ -95,15 +111,23 @@ theorem ArmQI.ofW {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 →
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQI st H Cs OS Vc ia ie s s' :=
-  have ht := tab_of_w hvr w hW
-  ⟨H, OS, hS.1, hS.2, ⟨Ac', hb⟩, fun h => CapInv.keepO h k, PoolOff.ofTab w.1 ht, PoolNamed.ofTab w.1 ht k,
-    fun _ => PoolIdx.ofTab w.1 ht k⟩
+  (ArmQIAt.ofW hvr w hW k hS hb).toQI
 
 /-- **`TabKeep` from a footprint with no table word** (MdbArmTab's `tab_of_w`). -/
 theorem TabKeep.ofW {Ω Sg Scs Vc' Ub' Pt' : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {s s' : S}
     (hvr : VrOK Ω Sg Scs Z OS Vc' Ub' (L.ksb s) Pt') (w : WritesIn st s s' W) (hW : ∀ b, W b → ¬ AsW (L.ksb s) b) :
     TabKeep st s s' :=
   ⟨w.1, tab_of_w hvr w hW⟩
+
+/-- (gen 147, ruling (a)) **`ArmQI.ofWK` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here, `ArmQI.ofWK`
+its projection). -/
+theorem ArmQIAt.ofWK {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {Ac' : Set U64} {s s' : S}
+    (hvr : VrOK Ω Sg Scs Z OS Vc' Ub (L.ksb s) Pt) (w : WritesIn st s s' W)
+    (hW : ∀ b, W b → ¬ AsW (L.ksb s) b) (k : OSKeep st OS s s')
+    (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' :=
+  ⟨ArmQIAt.ofW hvr w hW k hS hb, TabKeep.ofW hvr w hW⟩
 
 /-- (gen 143) **`ArmQI.ofW` with the table frame exported**: the same hypotheses give `ArmQI ∧ TabKeep`. -/
 theorem ArmQI.ofWK {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {Ac' : Set U64} {s s' : S}
@@ -112,7 +136,7 @@ theorem ArmQI.ofWK {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 �
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' :=
-  ⟨ArmQI.ofW hvr w hW k hS hb, TabKeep.ofW hvr w hW⟩
+  (fun h => ⟨h.1.toQI, h.2⟩) (ArmQIAt.ofWK hvr w hW k hS hb)
 
 end ST
 end R

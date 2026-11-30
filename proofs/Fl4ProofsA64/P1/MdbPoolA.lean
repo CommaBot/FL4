@@ -32,6 +32,8 @@ false)`, `s3 = clear_free s2 p 4096`, `s4 = cdt.insert (AsidPool p base) x v`, `
   disjunct (`vspace.makePool.finEIP`: `finEI`'s body, moved, posting `finWI`'s `PoolPost`; `finEI` its projection,
   statement unchanged).
 
+(gen 147, ruling (a)) **`ArmQIAt`** (`ArmQI`'s body at the decode's own `(H, OS)`) and **`ArmQIAt.toQI`**.
+
 Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpuInv` as in `armLD9`). Case facts:
 none new (`hSC`, `DelIn` as in `armLD9`).
 -/
@@ -372,6 +374,22 @@ def ArmQI (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc : Set
 theorem ArmQI.q {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQI st H Cs OS Vc ia ie s0 s) :
     ArmQ st H Cs OS Vc ia ie s0 s :=
   let ⟨H', OS', h1, h2, h3, h4, h5, h6, _⟩ := h; ⟨H', OS', h1, h2, h3, h4, h5, h6⟩
+
+/-- (gen 147, Architect 09:13Z, ruling (a)) **`ArmQI`'s body at the decode's own heap `H` and slots `OS`**: the
+same-heap export of the deletion / non-retype spine (every `ArmQI` wrapper of the spine picks `H' = H`, `OS' = OS`),
+so S1b / `EpochA` keep one `(H, OS)` across every serial step. `ArmQI` is its existential (`ArmQIAt.toQI`). -/
+def ArmQIAt (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc : Set U64) (ia ie : Nat) (s0 s : S) :
+    Prop :=
+  SysL st H Cs OS ia ie s ∧ SymL st H Cs s ∧
+    (∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s) ∧
+    (VcCap st Vc OS s0 → VcCap st Vc OS s) ∧
+    (PoolOff st H Cs OS s0 → PoolOff st H Cs OS s) ∧ (PoolNamed st OS s0 → PoolNamed st OS s) ∧
+    (PoolNamed st OS s0 → PoolIdx st OS s0 → PoolIdx st OS s)
+
+/-- (gen 147) `ArmQIAt` gives `ArmQI` (witnesses `H`, `OS`). -/
+theorem ArmQIAt.toQI {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s) :
+    ArmQI st H Cs OS Vc ia ie s0 s :=
+  ⟨H, OS, h⟩
 
 /-- (gen 132) **MakePool from the caller's restart on, to `ArmQ`** (`finWE` with MdbPoolN's `PoolPost` lemmas). -/
 theorem vspace.makePool.finE {s0 : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
