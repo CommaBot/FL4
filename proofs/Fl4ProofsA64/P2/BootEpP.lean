@@ -16,9 +16,10 @@ four rule-9 conjuncts: `RegionOKP K`, `UserOKP K`, `KsNoEA (· ∈ K.ptes) K`, `
     whose 512 words are off `l3`.
 * `boot_epochAP_ex` / `w1_epochAP_ex`: at the concrete layout (`kb = 2^30`, `ib = 2^31`, 128 cores).
 
-**Owed** (A64I's definitions, not on this branch; Architect ruling 10:46Z: X's final `EpochAP` adds exactly these
-two conjuncts, `VcKsA` / `VcTabA` become lemmas of `EpochA`): `K.ptes = ptesR K e` (at `w0`: `ptesR` is empty, no
-pool; at `w1`: `ptesR` should be `w1Pte`, the `l3` entries) and `VsLayA`, at `w0` and `w1`.
+(A64-Boot gen 6, P2-A64X gen 24's 7-conjunct `EpochAP`) The two last conjuncts from `BootVsL`: **`K.ptes = ptesR K e`**
+(`w0`: `ptesR = ∅`, `boot_ptesR`; `w1`: `ptesR` = the `l3` entries = `w1Pte`, `w1_ptesR`, by a run of the walk) and
+**`VsLayA`** with `0 ∉ Tb` at the witness state itself (`boot_vsLay`: no pool, no table; `w1_vsLay`: the root pool,
+the four tables). Only the proofs of `boot_epochAP` / `w1_epochAP` changed (their statements are unchanged).
 
 Named premises: none. Case facts: none new. New module; no existing statement changed.
 -/
