@@ -24,6 +24,7 @@ Named premises: none. Case facts: none new. New module; no existing statement ch
 -/
 import Fl4ProofsA64.P2.BootEpB
 import Fl4ProofsA64.P2.E2EPTopA
+import Fl4ProofsA64.P2.BootVsL
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -31,12 +32,13 @@ set_option autoImplicit false
 namespace Fl4ProofsA64.P2.BootEpP
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit
 open Fl4ProofsA64.P2.BootEp (bootK boot_epochA boot_rok)
-open Fl4ProofsA64.P2.BootEpB (w1K w1_epochA w1_rok bootLay1_ex)
+open Fl4ProofsA64.P2.BootEpB (w1K w1Pp w1_epochA w1_rok bootLay1_ex)
 open Fl4ProofsA64.P2.E2EVA (EpochAP)
 open Fl4ProofsA64.P2.AvoidWA (KsNoEA TabNoEA ksNoEA_empty)
 open Fl4ProofsA64.P2.OwnMap (region InW InNode)
 open Fl4ProofsA64.P2.OwnMapV (KLayoutV InVcpu)
 open Fl4ProofsA64.P2.OwnMapP (KLayoutP RegionOKP UserOKP regionOKP_empty userOKP_empty)
+open Fl4ProofsA64.P2.BootVsL (boot_vsLay boot_ptesR w1_vsLay w1_ptesR)
 
 local notation "wa" => core.num.U64.wrapping_add
 
@@ -54,7 +56,8 @@ abbrev bootKP (kb ib : U64) (nc : Nat) (r now mt : U64) : KLayoutP :=
 /-- **`EpochAP` at `w0`.** -/
 theorem boot_epochAP (P : BootLay kb ib nc) : EpochAP bst (bootKP kb ib nc r now mt) (bootS kb ib nc r now mt).m :=
   ⟨boot_epochA P, regionOKP_empty rfl (boot_rok P).1, userOKP_empty rfl (boot_rok P).2, ksNoEA_empty rfl,
-    fun _ _ => ⟨fun h => Set.notMem_empty _ h, fun _ _ _ h => Set.notMem_empty _ h⟩⟩
+    fun _ _ => ⟨fun h => Set.notMem_empty _ h, fun _ _ _ h => Set.notMem_empty _ h⟩, (boot_ptesR P ∅).symm,
+    bootS kb ib nc r now mt, ∅, ∅, fun _ => 0, boot_vsLay P ∅, fun h => h, fun _ _ _ => rfl⟩
 
 end w0
 
@@ -142,7 +145,9 @@ theorem w1_atM {hi : U64} (hh : hi.val < 128) :
 theorem w1_epochAP : EpochAP bst (w1KP kb ib nc r now mt sl uw) (w1S kb ib nc r now mt sl uw).m := by
   have := P.kbR; have hk := P.w0.kbw
   refine ⟨w1_epochA P, ⟨(w1_rok P).1, fun e he => w1_pte_none P he, fun e _ h => by obtain ⟨v, hv, -⟩ := h; exact Set.notMem_empty v hv⟩,
-    ⟨(w1_rok P).2, fun e he => ⟨he.1, fun hu => ?_⟩⟩, fun o ho he => ?_, fun hi hh => ⟨fun he => ?_, ?_⟩⟩
+    ⟨(w1_rok P).2, fun e he => ⟨he.1, fun hu => ?_⟩⟩, fun o ho he => ?_, fun hi hh => ⟨fun he => ?_, ?_⟩,
+    (w1_ptesR P w1Pte).symm, w1S kb ib nc r now mt sl uw, w1Pp kb ib nc r now mt sl uw, w1Tb, w1Lv, w1_vsLay P w1Pte,
+    fun h => by rcases h with e | e | e | e <;> simp at e, fun _ _ _ => rfl⟩
   · obtain ⟨-, h1, h2⟩ := he
     obtain ⟨-, ⟨j, j1, j2, j3, g1, g2⟩ | ⟨g1, g2⟩⟩ := Fl4ProofsA64.P2.BootEpB.ub_pos (b := e) hu <;> omega
   · change wa kb o ∈ w1Pte at he
