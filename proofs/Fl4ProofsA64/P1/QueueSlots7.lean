@@ -226,13 +226,10 @@ theorem BoundInv.capw {Ω : Set U64} (h : SchedQueuesInvX st T Cs Ω H X s Q R) 
   · rw [ei]; exact ⟨h.idleT, hB.idle⟩
   · rw [ea] at h0; rw [ec]; exact ⟨h.curT, hB.resume h0⟩
 
-/-- **Writes confined to cap-slot words keep `BlkOK`**, with every TCB field
-from offset 224, every node word of the cores and every frame word `Sg`
-unchanged (so `PFr`, the current and idle threads, the current SC and the
-scheduler action hold). -/
-theorem blk_of_capw {s s' : S} {B : U64 → Prop} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+/-- (gen 120) `blk_of_capw` from a `BlkOKX` state, keeping it (its proof, moved; `inv_of_capw` / `BoundInv.capw` read no queue exclusion). -/
+theorem blk_of_capwX {Xq : Set U64} {s s' : S} {B : U64 → Prop} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s)
     (hw : WritesIn st s s' B) (hB : ∀ b, B b → CapW T Ω Sg b) :
-    BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ PFr st T Sg s s' ∧
+    BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s' ∧ PFr st T Sg s s' ∧
       L.curW s' = L.curW s ∧ L.cscW s' = L.cscW s ∧ L.actionW s' = L.actionW s ∧
       (∀ y ∈ T, ∀ K : U64, 224 ≤ K.val → K.val < 4096 → K.val % 8 = 0 →
         L.mem s' (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) ∧
@@ -311,6 +308,20 @@ theorem blk_of_capw {s s' : S} {B : U64 → Prop} (h : BlkOK st T Cs Ω H Sg Rp 
   exact ⟨⟨⟨Q, R, inv_of_capw h0 hw hBw⟩, BoundInv.capw h0 hBd hw hBw, hX', hS',
       ⟨hSg.sub, fun b hb => by rw [hw.1]; exact hSg.ks b hb, fun o h1 h2 => by rw [hw.1]; exact hSg.ksΩ o h1 h2⟩⟩,
     ⟨hsc, hst, sig, ei, Or.inl ea⟩, ec, ecs, ea, fld, nod, sig⟩
+
+/-- **Writes confined to cap-slot words keep `BlkOK`**, with every TCB field
+from offset 224, every node word of the cores and every frame word `Sg`
+unchanged (so `PFr`, the current and idle threads, the current SC and the
+scheduler action hold). -/
+theorem blk_of_capw {s s' : S} {B : U64 → Prop} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hw : WritesIn st s s' B) (hB : ∀ b, B b → CapW T Ω Sg b) :
+    BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ PFr st T Sg s s' ∧
+      L.curW s' = L.curW s ∧ L.cscW s' = L.cscW s ∧ L.actionW s' = L.actionW s ∧
+      (∀ y ∈ T, ∀ K : U64, 224 ≤ K.val → K.val < 4096 → K.val % 8 = 0 →
+        L.mem s' (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) ∧
+      (∀ c ∈ Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o)) ∧
+      (∀ b ∈ Sg, L.mem s' b = L.mem s b) :=
+  blk_of_capwX h hw hB
 
 /-- One write of a cap-slot word. -/
 theorem blk_capw_wr {s : S} {b v : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (ha : Aligned b)

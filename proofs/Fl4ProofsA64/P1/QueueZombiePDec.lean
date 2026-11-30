@@ -147,7 +147,7 @@ theorem syscall.decode_invocation.del_genS {A : Type _} {ar : machine.Arch A} (h
 
 /-! ## The `ZS` and `ZP` loops at decode level -/
 
-variable {Dm Fp : Set U64}
+variable {Dm : Set U64}
 
 /-- **The `ZS` loop at decode level**: the CNode `Delete` of a target slot of `OS` (no IRQ-node slot) whose cap is
 `ZS` over a canonical domain `Dm ⊆ OS` of `ZS` caps, both stated at the decode's start state (its idle word and the
@@ -183,9 +183,9 @@ theorem syscall.decode_invocation.del_zp {A : Type _} {ar : machine.Arch A} (hP 
     (hv : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s) Pt)
     (hW : WuApart OS (L.ksb s)) (hIO : IrqOK OS Dm (L.ksb s))
     (hap : IrqStApart OS (L.ksb s)) (hN : IrqN st (L.ksb s) s) (hY : VsTy st (L.ksb s) Pp Tb Lv s)
-    (hD : DomP st Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hD : DomP st Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
     (hf : capFam cap = .cnode) (hslot : slot ∈ OS) (hcap : obj.Slot.cap st slot s = ok cap)
-    (hk : TgtP st (fun x => XP st Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
+    (hk : TgtP st (fun x => XP st Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
       ¬ IslN (L.ksb s) x) s cap buf) :
     syscall.decode_invocation st ar s a fl4_abi.label.CNodeDelete len slot cap blk call don fp buf extra ⦃ r s' _ =>
       DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ∧ SlotTy st T Ω Sg H Rp Nt OS s' ∧

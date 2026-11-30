@@ -5,6 +5,10 @@ same `ptr` and `size` (the rights and the mapping fields may differ); and if `d`
 `Zombie` (item 2: the decode makes no `Zombie` and changes none, so `CoverZ`'s `ZIdx` passes it, MdbCovZ); (gen 70)
 and if `d` is an `Untyped p b i e`, `c` is an `Untyped` of the same base, size and device bit (the decode keeps an
 untyped's `(p, b, dev)`, changing at most its free index), so MdbUtV's untyped-cap invariant passes it.
+(gen 102, Architect ruling of 2026-11-29 04:12Z, item 1) and a non-null `d` has `c`'s kind (`kindA d ≠ 0 → kindA d =
+kindA c`, **`FE.kind`**): `mask_cap_rights` / `update_cap_data` / `derive_cap` (capability.rs:360, objects.rs:156 /
+208) return their argument's constructor or `Null`, never a cap of another kind; this closes `CapInv` predicates such
+as "no `IoPort` cap" along the CNode decode.
 
 * `mask_cap_rights` masks a frame's rights and keeps `(ptr, size, is_device)` (objects.rs: `mask_vm_rights`),
   `update_cap_data` returns a frame unchanged, `derive_cap` clears the mapping (`mapped`, `is_ept`, `asid`,
@@ -39,31 +43,45 @@ def FE (d c : capability.Cap) : Prop :=
   (∀ ptr size rights x1 x2 x3 x4, d = .Frame ptr size rights false x1 x2 x3 x4 →
     ∃ r y1 y2 y3 y4, c = .Frame ptr size r false y1 y2 y3 y4) ∧
   (∀ p t n, d = .Zombie p t n → c = .Zombie p t n) ∧
-  ∀ p b i e, d = .Untyped p b i e → ∃ i0, c = .Untyped p b i0 e
+  (∀ p b i e, d = .Untyped p b i e → ∃ i0, c = .Untyped p b i0 e) ∧
+  (kindA d ≠ 0 → kindA d = kindA c)
 
 theorem FE.refl (c : capability.Cap) : FE c c :=
-  ⟨fun _ _ r x1 x2 x3 x4 h => ⟨r, x1, x2, x3, x4, h⟩, fun _ _ _ h => h, fun _ _ i _ h => ⟨i, h⟩⟩
+  ⟨fun _ _ r x1 x2 x3 x4 h => ⟨r, x1, x2, x3, x4, h⟩, fun _ _ _ h => h, fun _ _ i _ h => ⟨i, h⟩, fun _ => rfl⟩
+
+/-- (gen 102) **A non-null `FE` result keeps its source's kind** (the last conjunct). -/
+theorem FE.kind {d c : capability.Cap} (h : FE d c) (hd : kindA d ≠ 0) : kindA d = kindA c := h.2.2.2 hd
 
 theorem FE.trans {a b c : capability.Cap} (h1 : FE a b) (h2 : FE b c) : FE a c := by
-  refine ⟨fun ptr size r x1 x2 x3 x4 h => ?_, fun p t n h => h2.2.1 p t n (h1.2.1 p t n h), fun p b i e h => ?_⟩
+  refine ⟨fun ptr size r x1 x2 x3 x4 h => ?_, fun p t n h => h2.2.1 p t n (h1.2.1 p t n h), fun p b i e h => ?_,
+    fun hd => ?_⟩
   · obtain ⟨r', y1, y2, y3, y4, e⟩ := h1.1 ptr size r x1 x2 x3 x4 h
     exact h2.1 ptr size r' y1 y2 y3 y4 e
-  · obtain ⟨i0, e0⟩ := h1.2.2 p b i e h
-    exact h2.2.2 p b i0 e e0
+  · obtain ⟨i0, e0⟩ := h1.2.2.1 p b i e h
+    exact h2.2.2.1 p b i0 e e0
+  · have e1 := h1.2.2.2 hd
+    exact e1.trans (h2.2.2.2 (e1 ▸ hd))
 
-/-- A cap that is neither a non-device frame nor a `Zombie` nor an untyped stands for anything. -/
+/-- A cap that is neither a non-device frame nor a `Zombie` nor an untyped stands for any cap of its kind (gen 102:
+`hk`, any cap if it is `Null`). -/
 theorem FE.nf {d : capability.Cap} (h : ∀ ptr size rights x1 x2 x3 x4, d ≠ .Frame ptr size rights false x1 x2 x3 x4)
-    (hz : ∀ p t n, d ≠ .Zombie p t n) (hu : ∀ p b i e, d ≠ .Untyped p b i e) (c : capability.Cap) : FE d c :=
+    (hz : ∀ p t n, d ≠ .Zombie p t n) (hu : ∀ p b i e, d ≠ .Untyped p b i e) (c : capability.Cap)
+    (hk : kindA d ≠ 0 → kindA d = kindA c) : FE d c :=
   ⟨fun ptr size rights x1 x2 x3 x4 e => absurd e (h ptr size rights x1 x2 x3 x4), fun p t n e => absurd e (hz p t n),
-    fun p b i e he => absurd he (hu p b i e)⟩
+    fun p b i e he => absurd he (hu p b i e), hk⟩
 
 theorem FE.null (c : capability.Cap) : FE .Null c :=
   FE.nf (fun _ _ _ _ _ _ _ e => by cases e) (fun _ _ _ e => by cases e) (fun _ _ _ _ e => by cases e) c
+    (fun h => absurd rfl h)
 
 /-- An untyped cap stands for an untyped cap of the same base, size and device bit (gen 70). -/
 theorem FE.ut {d : capability.Cap} (h : isUtA d = true) {c : capability.Cap}
     (hu : ∀ p b i e, d = .Untyped p b i e → ∃ i0, c = .Untyped p b i0 e) : FE d c :=
-  ⟨fun _ _ _ _ _ _ _ e => by rw [e] at h; simp [isUtA] at h, fun _ _ _ e => by rw [e] at h; simp [isUtA] at h, hu⟩
+  ⟨fun _ _ _ _ _ _ _ e => by rw [e] at h; simp [isUtA] at h, fun _ _ _ e => by rw [e] at h; simp [isUtA] at h, hu,
+    fun _ => by
+      cases d <;> simp [isUtA] at h
+      obtain ⟨i0, e⟩ := hu _ _ _ _ rfl
+      rw [e]; rfl⟩
 
 /-- An untyped cap stands for the same untyped with another free index. -/
 theorem FE.utI (p b i i0 : U64) (e : Bool) : FE (.Untyped p b i e) (.Untyped p b i0 e) :=
@@ -75,7 +93,7 @@ local macro "fe" : tactic => `(tactic| (
   first
   | exact FE.refl _
   | exact ⟨fun _ _ _ _ _ _ _ h => by cases h <;> exact ⟨_, _, _, _, _, rfl⟩, fun _ _ _ h => by cases h <;> rfl,
-      fun _ _ _ _ h => by cases h <;> exact ⟨_, rfl⟩⟩))
+      fun _ _ _ _ h => by cases h <;> exact ⟨_, rfl⟩, fun h => by first | rfl | exact absurd rfl h⟩))
 
 /-- **`mask_cap_rights` keeps a frame's base, size and device bit, and makes no frame of another kind.** -/
 theorem capability.mask_cap_rights.fe (r : capability.Rights) (c : capability.Cap) :

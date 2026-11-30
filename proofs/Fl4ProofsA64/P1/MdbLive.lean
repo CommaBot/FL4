@@ -40,7 +40,19 @@ holds no key cap (MdbUt's `cdt.ensure_no_children.noKey`).
   `ValidReplies` and `A64Layout`. **`UtDecP.of_live`**: MdbUtR's `UtDecP` with no `drop` case fact left.
 
 Named premises: none. Case facts: `SysPlace`, `LiveNamed`, `ValidReplies`, `A64Layout` (definitions here). (gen 75)
-`A64Layout` gained the field `ut0` (def body, in place; see its source above).
+`A64Layout` gained the field `ut0` (def body, in place; see its source above). (gen 93, Architect ruling of
+2026-11-29 00:42Z, item 1) `A64Layout` gained the field **`kslo`** (MdbLiveX's gen-92 case fact `KsLoApart`: no `OS`
+slot covers a state-block word `ksb + o`, `o < 224`; `StZ`'s `KsOffA` does not imply it — it places the RAM
+untyped regions, not the `OS` slots). Source: the state block `KS` is a kernel static (`KsArea`,
+`crates/fl4-kernel-aarch64/src/lib.rs`), never a CNode or TCB, whose slots are the only `OS` slots (`OSOK.slot`);
+l4v `valid_global_refs`. Kept along cap maps (`OS` fixed) and by retype (`OS` only shrinks, MdbLiveU `live_end`).
+
+(gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) `A64Layout` gained the field **`idleScIn`**: the idle
+thread's SC (the word `scA (idleW s)`) lies in `[ia, ie)`. Source: `crates/fl4-kernel-aarch64/src/lib.rs:55–73`
+(`IdleArea`: each 8192-byte stride holds the idle TCB at `base` and the idle SC at `base + 4096`,
+`crates/fl4-core/src/boot.rs:677–705` `create_idle_threads` / `create_idle_thread` binding the two); no syscall
+writes the idle thread's `SC` word (every `SC`-field write is to another thread, or clears a word `BoundInv.idle`
+keeps non-null).
 
 (gen 80, Architect ruling of 2026-11-28 16:57Z, form (B)) **`ValidReplies` strengthened in place** to l4v's
 `valid_replies`: every reply an SC's `REPLY` word, a reply's `NEXT` (head bit clear) or `PREV` word names is a
@@ -390,11 +402,18 @@ theorem ValidReplies.tr {H' : Heap} {Ks Kr : Set U64} {s s' : S} (VR : ValidRepl
 structure A64Layout (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S) :
     Prop where
   h0 : H 0#u64 = none
-  ksw : (L.ksb s).val + 223488 ≤ 2 ^ 64
+  /-- (gen 129, Architect ruling 23:39Z item 4) The whole state block `[ksb, ksb + ks::SIZE)` does not wrap. -/
+  ksw : (L.ksb s).val + 788736 ≤ 2 ^ 64
   idleIn : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie
+  /-- (gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) The idle thread's SC (its `SC` field word) lies in the
+  idle area too (module docstring). -/
+  idleScIn : ia ≤ (L.mem s (scA (L.idleW s))).val ∧ (L.mem s (scA (L.idleW s))).val < ie
   idleOff : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false → ie ≤ p.val ∨ p.val + 2 ^ b.val ≤ ia
   /-- (gen 75) No RAM untyped region starts at the null address (module docstring). -/
   ut0 : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false → 0 < p.val
+  /-- (gen 93) No `OS` slot covers a low state-block word `ksb + o`, `o < 224` (MdbLiveX's `KsLoApart`; module
+  docstring). -/
+  kslo : ∀ o : U64, o.val < 224 → ∀ y ∈ OS, ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32)
 
 /-- **The invoked slot's placement and lookup facts** (`UtDecP.of_bundle`'s, module docstring). -/
 structure SysPlace (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Sg Rp Nt OS : Set U64) (s : S)

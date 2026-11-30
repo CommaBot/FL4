@@ -102,9 +102,8 @@ theorem EpM.ofFoot {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (f : 
     EpM st H s s' :=
   EpM.ofK fun e he => (f.epQ h.1.choose_spec.choose_spec h.2.2.1.1 h.2.2.2.2.sub he).2
 
-/-- **A step writing words of `Ω`, TCB words, node words and words apart from every endpoint / notification keeps
-the endpoint / notification state words** (module docstring). -/
-theorem ep_kept {B : U64 → Prop} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (w : WritesIn st s s' B)
+/-- (gen 120) `ep_kept` from a `BlkOKX` state (its proof, moved). -/
+theorem ep_keptX {Xq : Set U64} {B : U64 → Prop} {s s' : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) (w : WritesIn st s s' B)
     (hB : ∀ b, Aligned b → B b → b ∈ Ω ∨ (∃ t ∈ T, ∃ K : U64, K.val < 4096 ∧ b = wa t K) ∨
       (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ ∃ s1 : S, L.ksb s1 = L.ksb s ∧ b = L.nodeAt s1 c o) ∨
       ∀ e, (H e = some .ep ∨ H e = some .ntfn) → b.val + 8 ≤ e.val ∨ e.val + 16 ≤ b.val) :
@@ -129,6 +128,15 @@ theorem ep_kept {B : U64 → Prop} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs 
     rw [hv, nodeAt_val (hQ.nodes c hc) ho] at h1
     rcases hon.1 c hc with g | g <;> omega
   · rcases hap e he with g | g <;> omega
+
+/-- **A step writing words of `Ω`, TCB words, node words and words apart from every endpoint / notification keeps
+the endpoint / notification state words** (module docstring). -/
+theorem ep_kept {B : U64 → Prop} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (w : WritesIn st s s' B)
+    (hB : ∀ b, Aligned b → B b → b ∈ Ω ∨ (∃ t ∈ T, ∃ K : U64, K.val < 4096 ∧ b = wa t K) ∨
+      (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ ∃ s1 : S, L.ksb s1 = L.ksb s ∧ b = L.nodeAt s1 c o) ∨
+      ∀ e, (H e = some .ep ∨ H e = some .ntfn) → b.val + 8 ≤ e.val ∨ e.val + 16 ≤ b.val) :
+    ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e) :=
+  ep_keptX h w hB
 
 /-- (gen 90) **Live by own words**: MdbLive's `LiveQ` read off the TCB / SC / reply words alone (no endpoint or
 notification state, no notification, no incoming yield link). -/
@@ -870,12 +878,13 @@ theorem fin_tcb.live (hA : P0.ArchTotal ar) (s : S) (a : A) (p : U64)
     (Y : SymL st H Cs s) (VR : ValidReplies st H s) (Ly : A64Layout st H OS ia ie s) :
     objects.finalise_cap_object st ar s a (.Thread p) true ⦃ r =>
       SymL st H Cs r.2.1 ∧ ValidReplies st H r.2.1 ∧ A64Layout st H OS ia ie r.2.1 ∧ ¬ LiveQ st H Cs r.2.1 p ⦄ := by
-  refine WP.spec_mono (WP.spec_and (fin_tcb.lv hA s a p h hp hna hidle hv0 hrv0 Ly.h0 Y VR)
-    (K8.fin_thread.blk hA s a p true h hp hna hidle hv0 hrv0)) ?_
-  rintro r ⟨⟨sy, vr, hk, hi, dead⟩, -, fk⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (fin_tcb.lv hA s a p h hp hna hidle hv0 hrv0 Ly.h0 Y VR)
+    (K8.fin_thread.blk hA s a p true h hp hna hidle hv0 hrv0))
+    (fin_thread.curR hA s a p (L.idleW s) true h hp hna hidle hv0 h.1.choose_spec.choose_spec.idleT hrv0)) ?_
+  rintro r ⟨⟨⟨sy, vr, hk, hi, dead⟩, hb', fk⟩, -, -, si, -⟩
   have kO : OSKeep st OS s r.2.1 := OSKeep.of_kwd7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA
     (fun e he => he) (WritesIn.mono fk fun _ hb => hb.imp_left K8.KW.to7)
-  refine ⟨sy, vr, Ly.of_ub hk hi (UBm.keepO kO), ?_⟩
+  refine ⟨sy, vr, Ly.of_ub hk hi (idleSc_of_or hi si hb'.2.1.idle) (UBm.keepO kO), ?_⟩
   rintro (⟨-, hl⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨hk, -⟩ | ⟨⟨w, hk⟩, -⟩)
   · exact dead hl
   · rw [show H p = some .tcb from hp] at hk; cases hk

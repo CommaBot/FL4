@@ -70,7 +70,7 @@ theorem cnode.decode_copy.mvRA (hR0 : ∀ y, ¬ R .Null y)
       lbl = fl4_abi.label.CNodeMutate)
     (hd : dest ∈ OS) (hdc : obj.sext48 dest = ok dest) (hcd : ∃ z ∈ OS, R (capA st s z) dest) :
     CpMv st OS s lbl len buf dest (CoverR R st OS) := by
-  intro s2 v nc k2 _ hv hs0 hd0 he hn0
+  intro s2 v nc k2 w2 hv hs0 hd0 he hn0
   have hc2 : ∀ y ∈ OS, capA st s2 y = capA st s y := fun y hy => by
     unfold capA; rw [(k2 y hy).1, (k2 y hy).2.1]
   have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
@@ -84,9 +84,9 @@ theorem cnode.decode_copy.mvRA (hR0 : ∀ y, ¬ R .Null y)
   have hal := (h2 nc true rfl).2.1.ne hn0
   have hsd : v ≠ dest := fun e => hs0 (by rw [e]; exact hd0)
   obtain ⟨z, hz, hcz⟩ := hcd
-  exact cdt.move_cap.covR hR0 hO (hC.keepO k2) (hm.keep k2) hv hd hsd hdc (by rw [hc2 dest hd]; exact hd0) hwn
+  exact cdt.move_cap.covR hR0 hO (hC.keepO k2 w2.1) (hm.keep k2) hv hd hsd hdc (by rw [hc2 dest hd]; exact hd0) hwn
     (fun y hy => hRua hua (hf2 nc true rfl) hal (by rw [hc2 v hv] at hy; exact hy))
-    (fun _ => ⟨z, hz, by rw [hc2 z hz]; exact hcz⟩)
+    (fun _ _ => ⟨z, hz, by rw [hc2 z hz]; exact hcz⟩)
 
 /-- (gen 65) **`CoverR`'s `move_cap` step** of CNode Move / Mutate (gen 60's `mvC` proof; the new cap `UA` and `FE`
 the source's, `hRua`). -/
@@ -108,7 +108,7 @@ theorem cnode.decode_copy.insR (hR0 : ∀ y, ¬ R .Null y) (hRu : ∀ c y, R c y
       lbl = fl4_abi.label.CNodeMutate)
     (hd : dest ∈ OS) (hdc : obj.sext48 dest = ok dest) (hcd : ∃ z ∈ OS, R (capA st s z) dest) :
     CpIns st OS s lbl len buf dest (CoverR R st OS) := by
-  intro s2 v nc k2 _ hv hs0 hd0 he hn0
+  intro s2 v nc k2 w2 hv hs0 hd0 he hn0
   have hc2 : ∀ y ∈ OS, capA st s2 y = capA st s y := fun y hy => by
     unfold capA; rw [(k2 y hy).1, (k2 y hy).2.1]
   have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
@@ -118,14 +118,14 @@ theorem cnode.decode_copy.insR (hR0 : ∀ y, ¬ R .Null y) (hRu : ∀ c y, R c y
   have hwn := (hw2 nc false rfl).2
   have hsd : v ≠ dest := fun e => hs0 (by rw [e]; exact hd0)
   obtain ⟨z, hz, hcz⟩ := hcd
-  exact cdt.insert_with_cap.covR hR0 hRu hO (hC.keepO k2) (hm.keep k2) hv hd hsd hdc (hc2 v hv) hs0 hwn
-    (by rw [hc2 dest hd]; exact hd0) (fun _ => ⟨z, hz, by rw [hc2 z hz]; exact hcz⟩)
+  exact cdt.insert_with_cap.covR hR0 hRu hO (hC.keepO k2 w2.1) (hm.keep k2) hv hd hsd hdc (hc2 v hv) hs0 hwn
+    (by rw [hc2 dest hd]; exact hd0) (fun _ _ => ⟨z, hz, by rw [hc2 z hz]; exact hcz⟩)
 
 /-- (gen 66) **`CoverR`'s `swap` step** of CNode Rotate (gen 60's `swC` proof; `hRua` also given `AlikeA`). -/
 theorem cnode.decode_rotate.swRA (hRua : ∀ {d c : capability.Cap} {y : U64}, UA d c → FE d c → AlikeA d c → R c y → R d y)
     (hO : OSOK T Ω Sg OS) (hW : WinOK T Ω) {s : S} (hm : MdbS st OS s)
     (hC : CoverR R st OS s) {dest : U64} : RtSw st OS s dest (CoverR R st OS) := by
-  intro s3 src pv sd pd ns np k3 _ hsrc hpv hps hpd hs0 hp0 hsd e1 e2 hns hnp
+  intro s3 src pv sd pd ns np k3 w3 hsrc hpv hps hpd hs0 hp0 hsd e1 e2 hns hnp
   have hc3 : ∀ y ∈ OS, capA st s3 y = capA st s y := fun y hy => by
     unfold capA; rw [(k3 y hy).1, (k3 y hy).2.1]
   have has := objects.update_cap_data.ua true sd (capA st s src)
@@ -138,11 +138,12 @@ theorem cnode.decode_rotate.swRA (hRua : ∀ {d c : capability.Cap} {y : U64}, U
   have hlp := objects.update_cap_data.al true pd (capA st s pv)
   rw [e1, WP.spec_ok] at has hwns hfs hls
   rw [e2, WP.spec_ok] at hap hwnp hfp hlp
-  have C3 := hC.keepO k3
+  have C3 := hC.keepO k3 w3.1
   exact cdt.swap.covR hO C3 (hm.keep k3) hsrc hpv (Ne.symm hps) (hO.canon hW hsrc) (hO.canon hW hpv) hwns hwnp
     (fun y hy => hRua (has.ne hns) hfs (hls.ne hns) (by rw [hc3 src hsrc] at hy; exact hy))
     (fun y hy => hRua (hap.ne hnp) hfp (hlp.ne hnp) (by rw [hc3 pv hpv] at hy; exact hy))
-    (fun _ => C3 src hsrc (by rw [hc3 src hsrc]; exact hs0)) (fun _ => C3 pv hpv (by rw [hc3 pv hpv]; exact hp0))
+    (fun hI _ => C3 src hsrc hI (by rw [hc3 src hsrc]; exact hs0))
+    (fun hI _ => C3 pv hpv hI (by rw [hc3 pv hpv]; exact hp0))
 
 /-- (gen 65) **`CoverR`'s `swap` step** of CNode Rotate (gen 60's `swC` proof). -/
 theorem cnode.decode_rotate.swR (hRua : ∀ {d c : capability.Cap} {y : U64}, UA d c → FE d c → R c y → R d y)
@@ -158,7 +159,7 @@ theorem cnode.decode_rotate.mvRA (hR0 : ∀ y, ¬ R .Null y)
     (hO : OSOK T Ω Sg OS) (hW : WinOK T Ω) {s : S} (hm : MdbS st OS s)
     (hC : CoverR R st OS s) {dest : U64} (hd : dest ∈ OS) (hcd : ∃ z ∈ OS, R (capA st s z) dest) :
     RtMv st OS s dest fun x => MdbS st OS x ∧ CoverR R st OS x := by
-  intro s3 src pv sd pd ns np k3 _ hsrc hpv hps hpd hs0 hp0 hsd hd0 e1 e2 hns hnp
+  intro s3 src pv sd pd ns np k3 w3 hsrc hpv hps hpd hs0 hp0 hsd hd0 e1 e2 hns hnp
   have hc3 : ∀ y ∈ OS, capA st s3 y = capA st s y := fun y hy => by
     unfold capA; rw [(k3 y hy).1, (k3 y hy).2.1]
   have hal := objects.update_cap_data.al true sd (capA st s src)
@@ -172,7 +173,7 @@ theorem cnode.decode_rotate.mvRA (hR0 : ∀ y, ¬ R .Null y)
   rw [e1, WP.spec_ok] at hal has hwns hfs
   rw [e2, WP.spec_ok] at hapl hap hwnp hfp
   have m3 := hm.keep k3
-  have C3 := hC.keepO k3
+  have C3 := hC.keepO k3 w3.1
   obtain ⟨G, hM, -, -, -, -⟩ := id m3
   have F := hM.lkF hO.nz
   have inOS : ∀ y ∈ G.flatten, y ∈ OS := fun y hy => ((hM.members y).1 hy).1
@@ -183,14 +184,15 @@ theorem cnode.decode_rotate.mvRA (hR0 : ∀ y, ¬ R .Null y)
       (hO.canon hW hd) hwnp hnp (by rw [hc3 pv hpv]; exact hapl.ne hnp))
     (cdt.move_cap.covR hR0 hO C3 m3 hpv hd hpd (hO.canon hW hd) (by rw [hc3 dest hd]; exact hd0) hwnp
       (fun y hy => hRua (hap.ne hnp) hfp (hapl.ne hnp) (by rw [hc3 pv hpv] at hy; exact hy))
-      (fun _ => ⟨z, hz, by rw [hc3 z hz]; exact hcz⟩)))
-    (cdt.move_cap.lr hO (LR.self s3) hpv hd hpd (hO.canon hW hd) hwnp
+      (fun _ _ => ⟨z, hz, by rw [hc3 z hz]; exact hcz⟩)))
+    (cdt.move_cap.lrF hO (LR.self s3) hpv hd hpd (hO.canon hW hd) hwnp
       (fun h => inOS _ (F.pvm _ gp h)) (fun h => inOS _ (F.nxm _ gp h)))) fun s4 h4 => ?_
-  obtain ⟨⟨m4, C4⟩, -, e4d, e4p, e4k⟩ := h4
+  obtain ⟨⟨m4, C4⟩, hW4, -, e4d, e4p, e4k⟩ := h4
   have c4s : capA st s4 src = capA st s src := by rw [e4k src hsrc hps.symm hsd, hc3 src hsrc]
   -- the emptied pivot slot is covered at `s4`
-  have hcp : ∃ z ∈ OS, R (capA st s4 z) pv := by
-    obtain ⟨w, hw, hcw⟩ := C3 pv hpv (by rw [hc3 pv hpv]; exact hp0)
+  have hcp : ¬ IslN (L.ksb s4) pv → ∃ z ∈ OS, R (capA st s4 z) pv := by
+    intro hI4
+    obtain ⟨w, hw, hcw⟩ := C3 pv hpv (hW4.1 ▸ hI4) (by rw [hc3 pv hpv]; exact hp0)
     by_cases a1 : w = pv
     · refine ⟨dest, hd, ?_⟩
       rw [e4d]
@@ -204,7 +206,7 @@ theorem cnode.decode_rotate.mvRA (hR0 : ∀ y, ¬ R .Null y)
     (cdt.move_cap.mdbS hO m4 hsrc (by rw [c4s]; exact hs0) hpv e4p (hO.canon hW hpv) hwns hns
       (by rw [c4s]; exact hal.ne hns))
     (cdt.move_cap.covR hR0 hO C4 m4 hsrc hpv (Ne.symm hps) (hO.canon hW hpv) e4p hwns
-      (fun y hy => hRua (has.ne hns) hfs (hal.ne hns) (by rw [c4s] at hy; exact hy)) fun _ => hcp)
+      (fun y hy => hRua (has.ne hns) hfs (hal.ne hns) (by rw [c4s] at hy; exact hy)) fun hI4 _ => hcp hI4)
 
 /-- (gen 65) **`MdbS ∧ CoverR`'s two `move_cap` steps** of CNode Rotate (gen 60's `mvC` proof). -/
 theorem cnode.decode_rotate.mvR (hR0 : ∀ y, ¬ R .Null y)

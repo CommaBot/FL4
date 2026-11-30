@@ -142,7 +142,7 @@ theorem cdt.cap_swap_for_delete.zf (hO : OSOK T Ω Sg OS) {s : S} (h : ZombiesFi
         · rw [f3 y a b]; exact ek y hy a b
 
 section zq
-variable {Vc Ub D Fp : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {Vc Ub D : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- **`empty_slot` with a `ClOK` cleanup cap under `JV` keeps `ZombiesFinal`** (MdbVUZ's `capsJ`). -/
@@ -162,9 +162,9 @@ theorem LoopMZ.zfM {M : S → Prop} (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS
     (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t) M) (hMS : ∀ s, M s → MdbS st OS s) :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t) (fun s => M s ∧ ZombiesFinal st OS s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and (hM.fin s a x c f hC m.1 hx hc hX hf)
     (finXQG hP hO hA hV hR hK hTy hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f))
@@ -189,11 +189,11 @@ theorem LoopMZ.mdbSTZF (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApa
     (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
       (fun s => (MdbST st OS s ∧ UtRev st OS s) ∧ ZombiesFinal st OS s) :=
   LoopMZ.zfM hP hO hA hV hDO hDC hR hK hTy hW hIO hap
-    (LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap) fun _ m => m.1.mdbS
+    (LoopMZ.mdbSTR (T := T) hP hO hA hV hDO hDC hR hK hW hIO hap) fun _ m => m.1.mdbS
 
 set_option maxHeartbeats 1000000 in
 /-- **`MdbST ∧ UtRev ∧ ZombiesFinal` through gen 41's exposed deletion** (`cdt.delete.zqIGTMZ`). -/
@@ -204,7 +204,7 @@ theorem cdt.delete.zqIGTmdbSTZF (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hz : ZombiesFinal st OS s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
@@ -220,11 +220,11 @@ theorem cdt.delete_deferred.zqGmdbSTZF (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hz : ZombiesFinal st OS s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ZombiesFinal st OS r.2.1) ⦄ :=
   cdt.delete_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
     (LoopMZ.mdbSTZF hP hO hA hV hDO hDC hR hK hTy hW hIO hap) ⟨hm, hz⟩

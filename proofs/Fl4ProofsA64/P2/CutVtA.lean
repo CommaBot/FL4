@@ -433,10 +433,16 @@ theorem LayVb.wrA (h : LayVb st i K) {irq : U64} {s : S}
 words), `s` agrees with the epoch's typing state `τ` on the TCBs' `SC` / `AFFINITY` (`GateField`), the SCs' `CORE`
 (rule 5) and the ASID table's words (region `.none`, in no VCPU: `EpochA.tabV`), all aligned and no user words
 (`LayVb.sl`'s `StLay`, S1b's `asidTab_of_P1` / `ubTab`). So `aff` is `ScAff` at `τ` (`EntryInvA.bxi`), and `tbP` is
-S1b's `asidPool_of_P1` / `ubPool` at `τ` (same kernel base, `VBase.kb`). -/
-theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayVb st i K) {irq : U64} {s : S}
+S1b's `asidPool_of_P1` / `ubPool` at `τ` (same kernel base, `VBase.kb`).
+
+P2-A64X gen 22 (`epochG`): stated over the agreement on those words only (the gate words of a region other than
+`.none`, and the ASID table's), so a PTE-excluding agreement (`GateEpPA`, `P2/CutVtP.lean`) gives it too;
+`VtEntB.epoch` is its `GateEpA` instance (statement unchanged). -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epochG (hK : RegionOKV K) (h : LayVb st i K) {irq : U64} {s : S}
     (E : VtEntB st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac irq s)
-    (G : GateEpA st vmapV (EpochA st) K s) : ScAff st i.T s ∧ TbPA st K s := by
+    (G : ∃ e, EpochA st K e ∧ ∀ x, ownV K e x = .gate → Aligned x → x ∉ K.user →
+      (region K.toKLayout x ≠ .none ∨ ∃ hi : U64, hi.val < 128 ∧ x = atAF (L.ksb s) hi) → L.mem s x = e x) :
+    ScAff st i.T s ∧ TbPA st K s := by
   obtain ⟨e, ⟨τ, H, Cs, OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, m, hKe, EI, PL, UB, hcs, hn, hVH, hag⟩, hg⟩ := G
   have hsa : ScAff st H.tcbs τ := EI.bxi.2.2.1.2.2.aff
   have hex : ∀ hi : U64, hi.val < 128 → ¬ ∃ v, OwnMapV.InVcpu K v (atAF (L.ksb τ) hi) := by
@@ -445,8 +451,9 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayV
     exact EpochA.tabV EI PL hVH hhi v hv hw
   have Y := h.sl E.toVBase
   have hTP : TcbPlaced i.T := E.bxi.1.choose_spec.choose_spec.tcbs
-  have ag : ∀ x, ownV K e x = .gate → Aligned x → x ∉ K.user → L.mem s x = L.mem τ x :=
-    fun x hx ha hu => (hg x hx ha hu).trans (hag x ha hu).symm
+  have ag : ∀ x, ownV K e x = .gate → Aligned x → x ∉ K.user →
+      (region K.toKLayout x ≠ .none ∨ ∃ hi : U64, hi.val < 128 ∧ x = atAF (L.ksb s) hi) → L.mem s x = L.mem τ x :=
+    fun x hx ha hu hw => (hg x hx ha hu hw).trans (hag x ha hu).symm
   have tg : ∀ t ∈ i.T, ∀ k : U64, k.val < 4096 → 256 ≤ k.val → k.val % 8 = 0 → OwnMap.GateField k.val →
       ¬ OwnMapV.GuestOff k.val →
       L.mem s (core.num.U64.wrapping_add t k) = L.mem τ (core.num.U64.wrapping_add t k) := by
@@ -454,6 +461,7 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayV
     have hr : region K.toKLayout (core.num.U64.wrapping_add t k) = .tcb t := Y.tcb t ht k h2 h1
     have hv : (core.num.U64.wrapping_add t k).val - t.val = k.val := by rw [field_val (hTP t ht) h1]; omega
     refine ag _ ?_ (field_aligned (hTP t ht) h1 h8) (Y.nu (by rw [hr]; intro c; cases c))
+      (Or.inl (by rw [hr]; intro c; cases c))
     have hns : ¬ OwnMapV.Special K (core.num.U64.wrapping_add t k) := by
       rintro (⟨v, hv'⟩ | ⟨t', hr', -, ho⟩)
       · rw [hK.none v _ hv'] at hr; cases hr
@@ -476,6 +484,7 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayV
     have e16 : (scCoreA c).val = c.val + 16 := by unfold scCoreA; rw [hv, hcv]
     have hr : region K.toKLayout (scCoreA c) = .sc c := Y.sc c hc _ ⟨by omega, by omega⟩
     refine ag _ ?_ (by unfold Aligned; rw [e16]; omega) (Y.nu (by rw [hr]; intro c; cases c))
+      (Or.inl (by rw [hr]; intro c; cases c))
     have hns : ¬ OwnMapV.Special K (scCoreA c) := by
       rintro (⟨v, hv'⟩ | ⟨t', hr', -⟩)
       · rw [hK.none v _ hv'] at hr; cases hr
@@ -491,6 +500,7 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayV
     rw [kb]
     have hr : region K.toKLayout (atAF (L.ksb τ) hi) = .none := by rw [hKe]; exact (tA hi hhi).1
     refine ag _ ?_ (tA hi hhi).2 (by rw [hKe]; exact S1b.ubTab EI PL UB hhi)
+      (Or.inr ⟨hi, hhi, by rw [kb]⟩)
     have hns : ¬ OwnMapV.Special K (atAF (L.ksb τ) hi) := by
       rintro (hv | ⟨t', hr', -⟩)
       · exact hex hi hhi hv
@@ -504,6 +514,13 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayV
   · rw [eT hi hhi] at h1 ⊢
     obtain ⟨a1, a2, -⟩ := S1b.asidPool_of_P1 (Sl := OS) (U := ∅) EI.nil PL.nil hcs hn (fun _ h => h) hi hhi h1 lo hlo
     exact ⟨⟨a1, by rw [hKe]; exact a2⟩, by rw [hKe]; exact S1b.ubPool EI PL UB hhi h1 hlo⟩
+
+/-- **`aff` and `tbP` at a VM-timer entry from the epoch** (gen 14; gen 22: `epochG`'s `GateEpA` instance). -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.epoch (hK : RegionOKV K) (h : LayVb st i K) {irq : U64} {s : S}
+    (E : VtEntB st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac irq s)
+    (G : GateEpA st vmapV (EpochA st) K s) : ScAff st i.T s ∧ TbPA st K s :=
+  let ⟨e, hq, hg⟩ := G
+  E.epochG hK h ⟨e, hq, fun x hx ha hu _ => hg x hx ha hu⟩
 
 /-- **`VtEntB` with the epoch gives `VtEntA` at `LayVb`** (gen 14): `VtEntB.toA'` with `aff` / `tbP` from
 `VtEntB.epoch`. -/

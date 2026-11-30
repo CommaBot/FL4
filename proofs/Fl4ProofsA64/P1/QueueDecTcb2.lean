@@ -155,13 +155,17 @@ theorem tcb_wr_rf {s : S} {t K v : U64} (hT : TcbPlaced T) (ht : t ∈ T) (hK : 
 
 /-! ## `SetPACKeys` -/
 
-/-- `write_pac_keys`' loop: the ten key words (TCB offsets 1696..1768). -/
-theorem tcb.write_pac_keys_loop.rf {s0 s : S} {t i : U64} {keys : Aeneas.Std.Array U64 10#usize}
-    (hT : TcbPlaced T) (ht : t ∈ T) (h : WritesIn st s0 s (XferFoot T ∅)) :
-    tcb.write_pac_keys_loop st s t keys i ⦃ s' => WritesIn st s0 s' (XferFoot T ∅) ⦄ := by
+/-- `write_pac_keys`' loop: the ten key words (TCB offsets 1696..1768). (gen 106, Architect ruling of 2026-11-29
+06:21Z, item 3: generalised in place from the `XferFoot` footprint to any state predicate `R` kept by a write of a key
+word, e.g. a `K8` footprint with its liveness frame, MdbPacL's `tcb.decode.pacDF`; the `XferFoot` use below is its
+instance.) -/
+theorem tcb.write_pac_keys_loop.rf {R : S → Prop} {s : S} {t i : U64} {keys : Aeneas.Std.Array U64 10#usize}
+    (hR : ∀ (s' : S) (K v : U64), 1696 ≤ K.val → K.val < 1776 → K.val % 8 = 0 → R s' →
+      R (L.wr s' (core.num.U64.wrapping_add t K) v)) (h : R s) :
+    tcb.write_pac_keys_loop st s t keys i ⦃ s' => R s' ⦄ := by
   unfold tcb.write_pac_keys_loop
   apply loop.spec_decr_nat (measure := fun y => 10 - y.2.2.val)
-    (inv := fun y => y.2.1 = t ∧ WritesIn st s0 y.1 (XferFoot T ∅))
+    (inv := fun y => y.2.1 = t ∧ R y.1)
   · rintro ⟨s1, t1, j⟩ ⟨e1, h1⟩
     simp only at e1 h1
     subst t1
@@ -189,8 +193,8 @@ theorem tcb.write_pac_keys_loop.rf {s0 s : S} {t i : U64} {keys : Aeneas.Std.Arr
       omega
     have hKv : (core.num.U64.wrapping_add layout.tcb.PAC_KEYS i2).val = 1696 + j.val * 8 := by
       simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-    have W : WritesIn st s0 (L.wr s1 (core.num.U64.wrapping_add (core.num.U64.wrapping_add t layout.tcb.PAC_KEYS) i2) v)
-        (XferFoot T ∅) := rf_trans h1 (by rw [eK]; exact tcb_wr_rf hT ht (by omega) (by omega))
+    have W : R (L.wr s1 (core.num.U64.wrapping_add (core.num.U64.wrapping_add t layout.tcb.PAC_KEYS) i2) v) := by
+      rw [eK]; exact hR _ _ v (by omega) (by omega) (by omega) h1
     first
       | exact ⟨⟨rfl, W⟩, by omega⟩
       | exact ⟨W, by omega⟩
@@ -202,7 +206,8 @@ set_option hygiene false in
 /-- `SetPACKeys`' tail after the caller's restart (`h2 : BlkOK … s2`, arch state `a1`). -/
 local macro "pacTail" : tactic => `(tactic| (
   repeat (refine WP.spec_bind (P0.tcb.arg.p0 st s2 _ _ hS) fun _ _ => ?_)
-  refine WP.spec_bind (tcb.write_pac_keys_loop.rf (s0 := s2) hT ht (WritesIn.refl _ _)) fun s3 w3 => ?_
+  refine WP.spec_bind (tcb.write_pac_keys_loop.rf (R := fun s' => WritesIn st s2 s' (XferFoot T ∅))
+    (fun _ _ _ _ hK h8 hw => rf_trans hw (tcb_wr_rf hT ht (by omega) h8)) (WritesIn.refl _ _)) fun s3 w3 => ?_
   try simp only [lift, bind_ok]
   refine WP.spec_bind (LawfulStore.write_spec s3 _ flags) fun s4 e4 => ?_
   subst e4

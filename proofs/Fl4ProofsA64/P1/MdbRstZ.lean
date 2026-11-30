@@ -171,8 +171,8 @@ theorem RstF.region {OS' : Set U64} (hs : OS' ⊆ OS) {s0 s : S} (hK : KsOffA st
 /-- **Coverage by `R` over `OS` shrunk by null slots** (`reset_startS`'s argument for any `R` no `Null` satisfies). -/
 theorem CoverR.sub {R : capability.Cap → U64 → Prop} (hR0 : ∀ y, ¬ R .Null y) {OS' : Set U64} {s : S}
     (h : CoverR R st OS s) (hs : OS' ⊆ OS) (hn : ∀ x ∈ OS, x ∉ OS' → capA st s x = .Null) : CoverR R st OS' s := by
-  intro y hy hny
-  obtain ⟨z, hz, hc⟩ := h y (hs hy) hny
+  intro y hy hI hny
+  obtain ⟨z, hz, hc⟩ := h y (hs hy) hI hny
   by_cases hzO : z ∈ OS'
   · exact ⟨z, hzO, hc⟩
   · rw [hn z hz hzO] at hc; exact (hR0 y hc).elim
@@ -180,13 +180,13 @@ theorem CoverR.sub {R : capability.Cap → U64 → Prop} (hR0 : ∀ y, ¬ R .Nul
 /-- **Coverage with every cap but an `Untyped` at `x` kept** (no untyped cap covers). -/
 theorem CoverR.recapU {R : capability.Cap → U64 → Prop} (hR : ∀ c y, R c y → isUtA c = false) {s s' : S}
     {x : U64} (h : CoverR R st OS s) (hx : isUtA (capA st s x) = true)
-    (hk : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y) : CoverR R st OS s' := by
-  intro y hy hn
+    (hk : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y) (hks : L.ksb s' = L.ksb s) : CoverR R st OS s' := by
+  intro y hy hI hn
   have hn0 : capA st s y ≠ .Null := by
     by_cases e : y = x
     · rw [e]; intro h0; rw [h0] at hx; simp [isUtA] at hx
     · rwa [← hk y hy e]
-  obtain ⟨z, hz, hc⟩ := h y hy hn0
+  obtain ⟨z, hz, hc⟩ := h y hy (hks ▸ hI) hn0
   have hzx : z ≠ x := fun e => by rw [e] at hc; have := hR _ _ hc; rw [hx] at this; cases this
   exact ⟨z, hz, by rw [hk z hz hzx]; exact hc⟩
 
@@ -279,12 +279,13 @@ theorem RstF.bn (hO : OSOK T Ω Sg OS) {s0 s : S} (hSt : StZ st H Cs OS s0) (hF 
     (hCZ : CoverZ st OS s0) {x p b i i' : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s0 x = .Untyped p b i d)
     (hnd : ∀ G par, TreeA st OS G par s0 → ∀ y, ¬ Mdb.Desc par y x)
     (hf : RstF st (OffR p.val (p.val + 2 ^ b.val) OS) x s0 s) (hcx' : capA st s x = .Untyped p b i' d)
-    (hi' : i'.val ≤ 2 ^ b.val) (hUZ : UtZeroA st (OffR p.val (p.val + 2 ^ b.val) OS) s) :
+    (hi' : i'.val ≤ 2 ^ b.val) (hUZ : UtZeroA st (OffR p.val (p.val + 2 ^ b.val) OS) s)
+    (hNI : ∀ y ∈ OS, ¬ (y.val + 32 ≤ p.val ∨ p.val + 2 ^ b.val ≤ y.val) → ¬ IslN (L.ksb s0) y) :
     StZ st (H.drop (RegionD H p.val (p.val + 2 ^ b.val))) Cs (OffR p.val (p.val + 2 ^ b.val) OS) s ∧
       FrameOK st (H.drop (RegionD H p.val (p.val + 2 ^ b.val))) (OffR p.val (p.val + 2 ^ b.val) OS) s ∧
       CoverZ st (OffR p.val (p.val + 2 ^ b.val) OS) s := by
   obtain ⟨hA, hz, hK⟩ := hSt
-  obtain ⟨hxO, hS', hR', -, -, hC', hn⟩ := reset_startS hA hx hcx hnd
+  obtain ⟨hxO, hS', hR', -, -, hC', hn⟩ := reset_startS hA hx hcx hnd hNI
   obtain ⟨hS, -, hV, -, -⟩ := hA
   obtain ⟨G, par, hT, -, -⟩ := hS.tree
   have hnd' := hnd G par hT
@@ -301,10 +302,10 @@ theorem RstF.bn (hO : OSOK T Ω Sg OS) {s0 s : S} (hSt : StZ st H Cs OS s0) (hF 
       · rw [e, hcx, hcx']; exact AlikeA.ut _ _ _ _ _ _ _ _
       · rw [hk y hy e]; exact AlikeA.refl _
   refine ⟨⟨⟨MdbST.of hO.offR.nz hM ⟨G, par, hT'⟩, hR'.recapU hut0 hk (fun y hy => (hl y hy).2),
-    ValidUntypedA.reset hV OffR.sub hcx' hk, hUZ, CoverR.recapU (R := CovBy) (fun _ _ h => h.ut) hC' hut0 hk⟩,
+    ValidUntypedA.reset hV OffR.sub hcx' hk, hUZ, CoverR.recapU (R := CovBy) (fun _ _ h => h.ut) hC' hut0 hk hks⟩,
     ((hz.sub OffR.sub).recapU hut hk), fun u hu p' b' i'' hc => ?_⟩,
     hF.reset hT.ut hx hcx hnd' OffR.sub hcx' hk,
-    CoverR.recapU (R := CovZ) (fun _ _ h => h.ut) (CoverR.sub CovZ.null hCZ OffR.sub hn) hut0 hk⟩
+    CoverR.recapU (R := CovZ) (fun _ _ h => h.ut) (CoverR.sub CovZ.null hCZ OffR.sub hn) hut0 hk hks⟩
   have g := RstF.region (OS := OS) OffR.sub hK hcx hcx' hk u hu p' b' i'' hc
   unfold RegionOffNodes LawfulStore.nodeBase at g ⊢
   rw [hks]; exact g
@@ -431,10 +432,12 @@ theorem untyped.reset_untyped.stZFC (hA : P0.ArchTotal ar) (hH : HeapOK H)
       ∃ i : U64, capA st r.2.1 x = .Untyped p sb i dev ∧ (r.1 = .Ok () → i = 0#u64) ⦄ := by
   obtain ⟨hcap, hpal, hfit, P, hnode, hfi, hsb4, hsb64⟩ := hRk
   have hcx : capA st s x = .Untyped p sb fi dev := okinj ((capA_eq s x).symm.trans hcap)
-  obtain ⟨hxO, -, -, -, hUZ0, -, -⟩ := reset_startS hSt.1 hx hcx hnd
-  have hV0 := hSt.1.2.2.1
   have q0 := hb.1.choose_spec.choose_spec
-  have EX := fun (s' : S) (i' : U64) hf hc hi hz => RstF.bn hO hSt hF hCZ hx hcx hnd (s := s') (i' := i') hf hc hi hz
+  have hNI := not_islN_region (OS := OS) q0 hnode
+  obtain ⟨hxO, -, -, -, hUZ0, -, -⟩ := reset_startS hSt.1 hx hcx hnd hNI
+  have hV0 := hSt.1.2.2.1
+  have EX := fun (s' : S) (i' : U64) hf hc hi hz =>
+    RstF.bn hO hSt hF hCZ hx hcx hnd (s := s') (i' := i') hf hc hi hz hNI
   have hcn : untyped.RESET_CHUNK.val = 65536 := by simp [untyped.RESET_CHUNK]
   have hdv : 8 ∣ 2 ^ sb.val := by
     have : 2 ^ sb.val = 2 ^ 3 * 2 ^ (sb.val - 3) := by rw [← Nat.pow_add]; congr 1; omega

@@ -134,13 +134,17 @@ theorem set_cap_eq {s : S} {x : U64} {c : capability.Cap} {a b : U64} (he : capa
   simp only [L.write_eq, lift, bind_ok]
   all_goals rfl
 
+/-- (gen 97) **The IPC-buffer slots** of the threads `T`: TCB slot index 2 (`sbWordA t = t + 64`). The only slots
+`VcTy.buf` (`RunBuf`) reads. -/
+def BufS (T : Set U64) : Set U64 := {x | ∃ t ∈ T, sbWordA t = x}
+
 set_option maxHeartbeats 4000000 in
-/-- **`set_cap` of a typed non-frame cap that decodes back, into a slot of `OS`, keeps `JV`**, keeps every other
-`OS` slot's words, and the slot then reads the cap. -/
-theorem JV.setc (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+/-- (gen 97) **`JV.setc` with the frame condition relaxed**: the cap is no frame cap, or the slot is no IPC-buffer
+slot (`x ∉ BufS T`; `VcTy.buf` reads only those). Gen 34's proof, moved here; `JV.setc` is the `NoFrame` instance. -/
+theorem JV.setcB (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64} {c : capability.Cap} {w0 w1 : U64}
     (hx : x ∈ OS) (he : capability.Cap.encode c = ok (w0, w1)) (hd : capability.Cap.decode w0 w1 = ok c)
-    (hty : CapTy T Ω Sg H Rp Nt OS c) (hnf : NoFrame c) :
+    (hty : CapTy T Ω Sg H Rp Nt OS c) (hnf : NoFrame c ∨ x ∉ BufS T) :
     obj.Slot.set_cap st x s c ⦃ s' => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s' ∧
       (∀ y ∈ OS, y ≠ x → L.mem s' y = L.mem s y ∧ L.mem s' (wa y 8#u64) = L.mem s (wa y 8#u64) ∧
         L.mem s' (wa y 16#u64) = L.mem s (wa y 16#u64) ∧ L.mem s' (wa y 24#u64) = L.mem s (wa y 24#u64)) ∧
@@ -171,13 +175,27 @@ theorem JV.setc (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
   · refine VcTy.of_capw h.2 kk kv (fun t' ht => kt t' ht _ (by simp) (by simp) (by simp))
       (fun t' ht => kt t' ht 3672#u64 (by simp) (by simp) (by simp)) fun t' ht => ?_
     by_cases e : sbWordA t' = x
-    · right
-      rw [e]
-      exact ⟨_, hcap, hnf⟩
+    · rcases hnf with hnf | hnf
+      · right
+        rw [e]
+        exact ⟨_, hcap, hnf⟩
+      · exact absurd ⟨t', ht, e⟩ hnf
     · left
       have hy := hV.bcov t' ht
       obtain ⟨e0, e8, -, -⟩ := ko _ hy e
       rw [DPF.slot_cap_dec, DPF.slot_cap_dec, e0, e8]
+
+/-- **`set_cap` of a typed non-frame cap that decodes back, into a slot of `OS`, keeps `JV`**, keeps every other
+`OS` slot's words, and the slot then reads the cap. -/
+theorem JV.setc (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x : U64} {c : capability.Cap} {w0 w1 : U64}
+    (hx : x ∈ OS) (he : capability.Cap.encode c = ok (w0, w1)) (hd : capability.Cap.decode w0 w1 = ok c)
+    (hty : CapTy T Ω Sg H Rp Nt OS c) (hnf : NoFrame c) :
+    obj.Slot.set_cap st x s c ⦃ s' => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s' ∧
+      (∀ y ∈ OS, y ≠ x → L.mem s' y = L.mem s y ∧ L.mem s' (wa y 8#u64) = L.mem s (wa y 8#u64) ∧
+        L.mem s' (wa y 16#u64) = L.mem s (wa y 16#u64) ∧ L.mem s' (wa y 24#u64) = L.mem s (wa y 24#u64)) ∧
+      obj.Slot.cap st x s' = ok c ⦄ :=
+  JV.setcB hO hV h hx he hd hty (Or.inl hnf)
 
 /-! ## The link writes of `swap` -/
 

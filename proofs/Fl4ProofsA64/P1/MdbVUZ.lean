@@ -89,7 +89,7 @@ theorem cdt.cap_swap_for_delete.ubF (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st
       (UB.refl _) (UB.refl _)
 
 section zq
-variable {Vc Ub D Fp : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {Vc Ub D : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- (gen 61) **`empty_slot`'s caps**: the slot emptied, the other `OS` slots kept (`cdt.empty_slot.mdbFLG`). -/
@@ -164,27 +164,27 @@ theorem LoopMZ.mdbSTQ {Q : S → Prop} (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg
     (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) (hQ : ∀ s s', Q s → UBm st OS s s' → Q s') :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
       (fun s => (MdbST st OS s ∧ UtRev st OS s) ∧ Q s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).fin s a x c f hC m.1 hx hc hX hf)
+    ((LoopMZ.mdbSTR (T := T) hP hO hA hV hDO hDC hR hK hW hIO hap).fin s a x c f hC m.1 hx hc hX hf)
     (finXQG hP hO hA hV hR hK hTy hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f))
     fun r ⟨⟨m1, z1⟩, ⟨_, _, k, _⟩⟩ => ⟨⟨m1, hQ s r.2.1 m.2 (UBm.oka k)⟩, z1⟩
   zz _ _ _ _ _ hc := ⟨zr_z hc, Or.inr (Or.inr ⟨_, okinj ((capA_eq _ _).symm.trans hc)⟩)⟩
   setz s x p t n hC m hx hp hz := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).setz s x p t n hC m.1 hx hp hz)
+    ((LoopMZ.mdbSTR (T := T) hP hO hA hV hDO hDC hR hK hW hIO hap).setz s x p t n hC m.1 hx hp hz)
     (obj.Slot.set_cap.ubmZ hO hx hp)) fun s' ⟨h1, h2⟩ => ⟨h1, hQ s s' m.2 h2⟩
   swap s p y hC m hp hy hne hz := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).swap s p y hC m.1 hp hy hne hz)
+    ((LoopMZ.mdbSTR (T := T) hP hO hA hV hDO hDC hR hK hW hIO hap).swap s p y hC m.1 hp hy hne hz)
     (cdt.cap_swap_for_delete.ubF hO m.1.1.mdbS (hDO hp) (hDO hy) (hDC p hp) (hDC y hy)))
     fun s' ⟨h1, h2⟩ => ⟨h1, hQ s s' m.2 h2.2⟩
   pre s a hC m := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).pre s a hC m.1)
+    ((LoopMZ.mdbSTR (T := T) hP hO hA hV hDO hDC hR hK hW hIO hap).pre s a hC m.1)
     (sched.preemption_point.jv hP hO hV hC (by rw [hC.ksb]; exact hW)))
     fun r ⟨h1, ⟨_, k, _⟩⟩ => ⟨h1, hQ s r.2.1 m.2 (UBm.keepO k)⟩
   emp s a x cl hC m hx hcl := WP.spec_mono (WP.spec_and
-    ((LoopMZ.mdbSTR (Fp := Fp) hP hO hA hV hDO hDC hR hK hW hIO hap).emp s a x cl hC m.1 hx hcl)
+    ((LoopMZ.mdbSTR (T := T) hP hO hA hV hDO hDC hR hK hW hIO hap).emp s a x cl hC m.1 hx hcl)
     (cdt.empty_slot.ubmJ hP hO hC hap m.1.1.mdbS hx hcl)) fun r ⟨h1, h2⟩ => ⟨h1, hQ s r.1 m.2 h2⟩
 
 /-- **The `LoopMZ` field for `(MdbST ∧ UtRev) ∧ ValidUntypedA Hv`** (module docstring). -/
@@ -192,7 +192,7 @@ theorem LoopMZ.mdbSTV {Hv : Heap} (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) 
     (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hW : WuApart OS (L.ksb s0))
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
       (fun s => (MdbST st OS s ∧ UtRev st OS s) ∧ ValidUntypedA st Hv OS s) :=
   LoopMZ.mdbSTQ hP hO hA hV hDO hDC hR hK hTy hW hIO hap fun _ _ h k => h.of_ub (fun _ _ e => e) k
@@ -206,7 +206,7 @@ theorem cdt.delete.zqIGTmdbSTV {Hv : Heap} (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
@@ -222,11 +222,11 @@ theorem cdt.delete_deferred.zqGmdbSTV {Hv : Heap} (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbST st OS s ∧ UtRev st OS s) (hv : ValidUntypedA st Hv OS s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧
       ((MdbST st OS r.2.1 ∧ UtRev st OS r.2.1) ∧ ValidUntypedA st Hv OS r.2.1) ⦄ :=
   cdt.delete_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY

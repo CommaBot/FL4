@@ -280,12 +280,25 @@ theorem nvd_rslot (hVn : VcNone K Vc) {b p : U64} (hr : region K b = .slot p) : 
 theorem nvd_rsc (hVn : VcNone K Vc) {b p : U64} (hr : region K b = .sc p) : ¬ VDataA K Vc vcpuOf b :=
   nvd_of (ngR_rsc hr) (n7_of_ne hVn (by rw [hr]; intro e; cases e))
 
+/-- **A read cut below the words outside `VDataA`** (P2-A64X gen 19: the excluded-set generalisation of the
+route-C word lemmas, x86_64 `P2/E2EPSl.lean`'s pattern): `R` holds every word outside `VDataA` that lies in a region
+other than `.none`, and every such word of the kernel-state globals `[ksb, ksb + 223488)`. Instances: the words
+outside `VDataA` (`rdCutA_nv`) and, for an excluded set `Ex` with `ExOKA Ex`, the words outside `VDataA ∨ Ex`
+(`P2/AvoidPA.lean`'s `exOKA_rdCut`). -/
+structure RdCutA (K : KLayout) (Vc : Set U64) (vcpuOf : U64 → U64) (R : U64 → Prop) : Prop where
+  reg : ∀ b, ¬ VDataA K Vc vcpuOf b → region K b ≠ .none → R b
+  ks : ∀ o : U64, o.val < 223488 → ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add K.ksb o) →
+    R (core.num.U64.wrapping_add K.ksb o)
+
+theorem rdCutA_nv : RdCutA K Vc vcpuOf (fun b => ¬ VDataA K Vc vcpuOf b) :=
+  ⟨fun _ h _ => h, fun _ _ h => h⟩
+
 end words
 
 section vm
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout}
-variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64}
+variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64} {R : U64 → Prop}
 variable {A : Type} {ar : machine.Arch A} {s : S}
 
 theorem vnd_fld (hVn : VcNone K Vc) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y off : U64}
@@ -309,11 +322,38 @@ theorem vnd_rdHead (hVn : VcNone K Vc) {c : U64} (h : ScRd (st := st) K s c) :
   exact ⟨nvd_rsc hVn (hw _ (Or.inl rfl)).2, nvd_rsc hVn (hw _ (Or.inr (Or.inl rfl))).2,
     nvd_rsc hVn (hw _ (Or.inr (Or.inr rfl))).2⟩
 
-/-- **`VmRdH` outside `VDataA`** after the entry's `update_timestamp` (module docstring). -/
-theorem vm_rdCutH (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
+/-! The same words in a read cut `R` (`RdCutA`, P2-A64X gen 19). -/
+
+theorem vnd_fldR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc)
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y off : U64}
+    (hy : K.heap y = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
+    (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) : R (fld y off) :=
+  hR.reg _ (vnd_fld hVn P hy h1 h2 h) (by rw [P.lay.tcbw y hy off h1 h2]; intro e; cases e)
+
+theorem vnd_tslotR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc)
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y i sl : U64}
+    (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :
+    R sl ∧ R (core.num.U64.wrapping_add sl 8#u64) := by
+  obtain ⟨hs, -⟩ := P.lay.tslot _ hy _ sl h hi
+  have hf := P.lay.slotf sl hs
+  have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  obtain ⟨n0, n8⟩ := vnd_tslot (vcpuOf := vcpuOf) hVn P hy h hi
+  exact ⟨hR.reg _ n0 (by rw [P.lay.slotw sl hs sl ⟨le_refl _, by omega⟩]; intro e; cases e),
+    hR.reg _ n8 (by rw [P.lay.slotw sl hs _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩]; intro e; cases e)⟩
+
+theorem vnd_rdHeadR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) {c : U64} (h : ScRd (st := st) K s c) :
+    RdHead (L := L) R s c := by
+  obtain ⟨-, hw⟩ := h
+  have g : ∀ b, (b = headA c ∨ b = rtA c (L.rhead s c) ∨ b = raA c (L.rhead s c)) → R b := fun b hb =>
+    hR.reg _ (nvd_rsc hVn (hw b hb).2) (by rw [(hw b hb).2]; intro e; cases e)
+  exact ⟨g _ (Or.inl rfl), g _ (Or.inr (Or.inl rfl)), g _ (Or.inr (Or.inr rfl))⟩
+
+/-- **`VmRdH` in a read cut `R`** (`RdCutA`) after the entry's `update_timestamp` (module docstring). -/
+theorem vm_rdCutHR (hA : P0.ArchTotal ar) (hR : RdCutA K Vc vcpuOf R) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
     (hVn : VcNone K Vc) (hO : VcOut Vc (L.ksb s) (L.mem s)) {a a1 : A} {X : S}
     (eu : sched.update_timestamp st ar s a = ok (X, a1)) :
-    VmRdH (st := st) (fun b => ¬ VDataA K Vc vcpuOf b) T X := by
+    VmRdH (st := st) R T X := by
   have D := vm_rdOf hA P eu
   have eu0 := eu
   obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
@@ -332,22 +372,28 @@ theorem vm_rdCutH (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Sc
       (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
       (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
   refine
-    { nd := fun o ho h8 => by rw [ut_nodeAt]; exact nvd_rnode hVn (P.lay.node _ _ (P.inNode o ho))
-      ks := fun o ho h8 => by rw [utW_ksb]; exact nvd_of (vngR_ks P ho h8) (hO.n7 (by omega))
+    { nd := fun o ho h8 => by
+        rw [ut_nodeAt]
+        exact hR.reg _ (nvd_rnode hVn (P.lay.node _ _ (P.inNode o ho)))
+          (by rw [P.lay.node _ _ (P.inNode o ho)]; intro e; cases e)
+      ks := fun o ho h8 => by
+        rw [utW_ksb, ← P.kb]
+        exact hR.ks o (by omega) (by rw [P.kb]; exact nvd_of (vngR_ks P ho h8) (hO.n7 (by omega)))
       fh := fun sl hsl => by
         rw [P.utCur n] at hsl
-        exact vnd_tslot hVn P (P.hT _ P.cT) hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+        exact vnd_tslotR hR hVn P (P.hT _ P.cT) hsl (by simp [layout.tcb.SLOT_FAULT_HANDLER])
       ep := fun sl ptr badge x y g gr hsl hcap => ?_
-      gate := fun d hd off h1 h2 h8 hg => vnd_fld hVn P (P.hT d hd) h1 h2
+      gate := fun d hd off h1 h2 h8 hg => vnd_fldR hR hVn P (P.hT d hd) h1 h2
         (Or.inr (by unfold GateField at hg; unfold RegOffA FpOffA; omega))
-      home := fun d hd haff off h1 h2 h8 hg htm hG hr => vnd_fld hVn P (P.hT d hd) h1 h2 (Or.inr hr)
+      home := fun d hd haff off h1 h2 h8 hg htm hG hr => vnd_fldR hR hVn P (P.hT d hd) h1 h2 (Or.inr hr)
       td := fun h0 => ?_
       rs := fun h0 => ?_
-      suf := by rw [P.utCsc n]; exact P.utRdHead n P.cscR (vnd_rdHead hVn P.cscR) }
+      suf := by rw [P.utCsc n]; exact P.utRdHead n P.cscR (vnd_rdHeadR hR hVn P.cscR) }
   · obtain ⟨-, -, -, -, rTS, rHd, -⟩ := P.epAt eu0 hsl hcap
-    exact ⟨nvd_robj hVn rTS, nvd_robj hVn rHd, (D.ep sl ptr badge x y g gr hsl hcap).2.2⟩
+    exact ⟨hR.reg _ (nvd_robj hVn rTS) (by rw [rTS]; intro e; cases e),
+      hR.reg _ (nvd_robj hVn rHd) (by rw [rHd]; intro e; cases e), (D.ep sl ptr badge x y g gr hsl hcap).2.2⟩
   · rw [etm] at h0 ⊢
-    exact vnd_fld hVn P (P.hT _ (P.tmcT h0).1) (off := 3528#u64) (by simp) (by simp)
+    exact vnd_fldR hR hVn P (P.hT _ (P.tmcT h0).1) (off := 3528#u64) (by simp) (by simp)
       (Or.inr (by unfold RegOffA FpOffA; simp))
   · rw [erh] at h0 ⊢
     obtain ⟨hT, hsc⟩ := P.rhR h0
@@ -355,16 +401,23 @@ theorem vm_rdCutH (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Sc
         L.mem s (scA (L.mem s (rhA (L := L) s))) :=
       P.utTcb n (off := 3464#u64) (P.hT _ hT) (by simp) (by simp) (by simp)
     rw [esc]
-    exact ⟨vnd_fld hVn P (P.hT _ hT) (off := 3464#u64) (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp)),
-      P.utRdHead n hsc (vnd_rdHead hVn hsc)⟩
+    exact ⟨vnd_fldR hR hVn P (P.hT _ hT) (off := 3464#u64) (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp)),
+      P.utRdHead n hsc (vnd_rdHeadR hR hVn hsc)⟩
 
-/-- **`VmRdH` outside `VDataA` at an alternative's post-`update_timestamp` state** (`VmRdH.agr` of `vm_rdCutH`,
+/-- **`VmRdH` outside `VDataA`** after the entry's `update_timestamp` (module docstring). -/
+theorem vm_rdCutH (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
+    (hVn : VcNone K Vc) (hO : VcOut Vc (L.ksb s) (L.mem s)) {a a1 : A} {X : S}
+    (eu : sched.update_timestamp st ar s a = ok (X, a1)) :
+    VmRdH (st := st) (fun b => ¬ VDataA K Vc vcpuOf b) T X :=
+  vm_rdCutHR hA rdCutA_nv P hVn hO eu
+
+/-- **`VmRdH` in a read cut `R` at an alternative's post-`update_timestamp` state** (`VmRdH.agr` of `vm_rdCutH`,
 the alternative equal to the entry on `VmRS`). -/
-theorem vm_rdH_alt (hm : E2E.MasksWr st) (hA : P0.ArchTotal ar)
+theorem vm_rdH_altR (hm : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hR : RdCutA K Vc vcpuOf R)
     (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (hVn : VcNone K Vc)
     (hO : VcOut Vc (L.ksb s) (L.mem s)) {s' X1' : S} {a a1' : A}
     (G : Agr st (VmRS (st := st) K Locks s) s s') (eu' : sched.update_timestamp st ar s' a = ok (X1', a1')) :
-    VmRdH (st := st) (fun b => ¬ VDataA K Vc vcpuOf b) T X1' := by
+    VmRdH (st := st) R T X1' := by
   have hRa : ∀ b, VmRS (st := st) K Locks s b → Aligned b := fun _ hb => hb.1
   obtain ⟨⟨n, a2⟩, hn, -⟩ := spec_ex_fd (hA.now a)
   have hN' : NodePlaced st T s' (L.cpu s') := by rw [G.cpu]; exact np_of_ksb P.np G.ksb
@@ -375,7 +428,40 @@ theorem vm_rdH_alt (hm : E2E.MasksWr st) (hA : P0.ArchTotal ar)
   have G1 : Agr st (VmRS (st := st) K Locks s) (utW (L := L) s n) (utW (L := L) s' n) :=
     agr_ut hm hRa G (P.rdNode _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]))
       (P.rdNode _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])) n
-  exact VmRdH.agr (vm_rdOf hA P eu0) G1 (vm_rdCutH hA P hVn hO eu0)
+  exact VmRdH.agr (vm_rdOf hA P eu0) G1 (vm_rdCutHR hA hR P hVn hO eu0)
+
+/-- **`VmRdH` outside `VDataA` at an alternative's post-`update_timestamp` state** (`VmRdH.agr` of `vm_rdCutH`,
+the alternative equal to the entry on `VmRS`). -/
+theorem vm_rdH_alt (hm : E2E.MasksWr st) (hA : P0.ArchTotal ar)
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (hVn : VcNone K Vc)
+    (hO : VcOut Vc (L.ksb s) (L.mem s)) {s' X1' : S} {a a1' : A}
+    (G : Agr st (VmRS (st := st) K Locks s) s s') (eu' : sched.update_timestamp st ar s' a = ok (X1', a1')) :
+    VmRdH (st := st) (fun b => ¬ VDataA K Vc vcpuOf b) T X1' :=
+  vm_rdH_altR hm hA rdCutA_nv P hVn hO G eu'
+
+/-- **A declining VM-fault run at an alternative, on the guard to a read cut `R`** (`RdCutA`; P2-A64X gen 19:
+`vm_avDecA`'s walk at `R`). -/
+theorem vm_decR (hm : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hR : RdCutA K Vc vcpuOf R)
+    (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (hVn : VcNone K Vc)
+    (hO : VcOut Vc (L.ksb s) (L.mem s)) {s' : S} {a : A} {addr code : U64} {r r' : Bool × S × A}
+    (G : Agr st (VmRS (st := st) K Locks s) s s') (h : syscall.handle_vm_fault_local st ar s a addr code = ok r)
+    (hr : r.1 ≠ true) (h' : syscall.handle_vm_fault_local st ar s' a addr code = ok r') :
+    syscall.handle_vm_fault_local (guard st R (fun _ => True)) ar s' a addr code = ok r' := by
+  have hna := vm_alt_not_acc hm hA P G h hr h'
+  have eT : ctA (L := L) s' = ctA (L := L) s := G.node _
+  have eN : cnA (L := L) s' = cnA (L := L) s := G.node _
+  have rnd : ∀ o : U64, o.val < 4288 → R (L.nodeAt s (L.cpu s) o) := fun o ho =>
+    hR.reg _ (nvd_rnode hVn (P.lay.node _ _ (P.inNode o ho))) (by rw [P.lay.node _ _ (P.inNode o ho)]; intro e; cases e)
+  refine vm_local_dec_gsH' (R := R) (W := fun _ => True) (T := T)
+    (by rw [eT]; exact rnd _ (by simp [layout.node.CUR_TIME])) trivial
+    (by rw [eN]; exact rnd _ (by simp [layout.node.CONSUMED])) trivial
+    (fun X1 a1 eu => vm_rdH_altR hm hA hR P hVn hO G eu) (fun X1 a1 eu => ?_) h' hna
+  have E := vm_rdH_altR hm hA hR P hVn hO G eu
+  intro sl ptr badge x y g gr hsl hcap hst
+  have hd := (E.ep sl ptr badge x y g gr hsl hcap).2.2 hst
+  exact ⟨vnd_fldR hR hVn P (P.hT _ hd) (off := 3360#u64) (by simp) (by simp)
+      (Or.inr (by unfold RegOffA FpOffA; simp)),
+    vnd_fldR hR hVn P (P.hT _ hd) (off := 3592#u64) (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))⟩
 
 end vm
 
@@ -410,20 +496,7 @@ theorem vm_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K) (
   have hAlt' : Alt st (VmRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s' := hAlt
   have G : Agr st (VmRS (st := st) K Locks s) s s' := ⟨hAlt'.cpu, hAlt'.ksb, hAlt'.masks, hAlt'.read⟩
   have hr' : r.1 ≠ true := hr
-  have hna := vm_alt_not_acc hm hA P G h hr' h'
-  have eT : ctA (L := L) s' = ctA (L := L) s := G.node _
-  have eN : cnA (L := L) s' = cnA (L := L) s := G.node _
-  have hnd : ∀ o : U64, o.val < 4288 → region K (L.nodeAt s (L.cpu s) o) = .node (L.cpu s) :=
-    fun o ho => P.lay.node _ _ (P.inNode o ho)
-  refine vm_local_dec_gsH' (R := fun b => ¬ VDataA K Vc vcpuOf b) (W := fun _ => True) (T := T)
-    (by rw [eT]; exact nvd_rnode hVn (hnd _ (by simp [layout.node.CUR_TIME]))) trivial
-    (by rw [eN]; exact nvd_rnode hVn (hnd _ (by simp [layout.node.CONSUMED]))) trivial
-    (fun X1 a1 eu => vm_rdH_alt hm hA P hVn hO' G eu) (fun X1 a1 eu => ?_) h' hna
-  have E := vm_rdH_alt (vcpuOf := vcpuOf) hm hA P hVn hO' G eu
-  intro sl ptr badge x y g gr hsl hcap hst
-  have hd := (E.ep sl ptr badge x y g gr hsl hcap).2.2 hst
-  exact ⟨vnd_fld hVn P (P.hT _ hd) (off := 3360#u64) (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp)),
-    vnd_fld hVn P (P.hT _ hd) (off := 3592#u64) (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))⟩
+  exact vm_decR hm hA rdCutA_nv P hVn hO' G h hr' h'
 
 end path
 

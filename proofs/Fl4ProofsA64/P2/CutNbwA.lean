@@ -16,6 +16,10 @@ words; no other thread's register. So:
 * **`nbw_avDecA`**: `nbw_dec_on` (the set-generic decline walk) at `R := NvA`, `W := ⊤`;
 * **`NbwPremVA`**, **`nbw_cutOK`**, **`nbw_cutV`**.
 
+(P2-A64X gen 19) The word bundles and the decline are stated once over a read cut `R` (`RdCutA`, `P2/AvDecA.lean`):
+`nv_slotR`, `nbw_ioNarR`, `nbw_nbwNarR`, `nbw_midCutR`, `nbw_decR`; `nbw_ioNar` / `nbw_nbwNar` / `nbw_midCut` (same
+statements) are their instances at `R := NvA` (`rdCutA_nvA`), `P2/CutNbwP.lean`'s at the joint cut `NvP Ex`.
+
 Premises: `VcNone` [J], `VcEnt.ctub` [P] and `VcOut` [J] at the entry, `VcUF` [J]; `nbw_localPathG`'s own. `vof` and
 `hTT` are not used (no other thread's register is read; no `Ω` word is read). No [W].
 -/
@@ -45,7 +49,7 @@ theorem nc_ntfnW {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} (hVn : VcNo
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {s : S} {K : KLayout}
-variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64} {n : U64}
+variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64} {n : U64} {R : U64 → Prop}
 
 /-- `IoPre`'s `VmBase` part. -/
 theorem ioBase (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s :=
@@ -61,37 +65,59 @@ theorem nv_slot (hVn : VcNone K Vc) (hl : VmLayA K) {sl : U64} (h : sl ∈ K.slo
   exact ⟨nvd_rslot hVn (hl.slotw sl h sl ⟨le_refl _, by omega⟩),
     nvd_rslot hVn (hl.slotw sl h _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩)⟩
 
-/-- **`IoNar` at the cut** (`NvA` read, `NcW` written): the caller's words (no bound VCPU), node, slot, kernel-global,
-SC and timer / release-head words by region. -/
-theorem nbw_ioNar (hVn : VcNone K Vc) (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+/-- A capability slot's two cap words are in a read cut `R` (`RdCutA`). -/
+theorem nv_slotR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (hl : VmLayA K) {sl : U64} (h : sl ∈ K.slots) :
+    R sl ∧ R (core.num.U64.wrapping_add sl 8#u64) := by
+  have hf := hl.slotf sl h
+  have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  obtain ⟨n0, n8⟩ := nv_slot (vcpuOf := vcpuOf) hVn hl h
+  exact ⟨hR.reg _ n0 (by rw [hl.slotw sl h sl ⟨le_refl _, by omega⟩]; intro e; cases e),
+    hR.reg _ n8 (by rw [hl.slotw sl h _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩]; intro e; cases e)⟩
+
+/-- **`IoNar` at a read cut `R`** (`RdCutA`; `NcW` written): the caller's words (no bound VCPU), node, slot,
+kernel-global, SC and timer / release-head words by region. -/
+theorem nbw_ioNarR (hVn : VcNone K Vc) (hR : RdCutA K Vc vcpuOf R) (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
     (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s)) :
-    IoNar (L := L) K Z (NvA K Vc vcpuOf) (NcW K Vc vcpuOf) s := by
+    IoNar (L := L) K Z R (NcW K Vc vcpuOf) s := by
   have B := ioBase P
   have ct0 : vcpuOf (L.curW s) = 0#u64 := hE.ctub
   obtain ⟨⟨Qs, Rq, hq⟩, -, ⟨-, -, hX⟩, -, -⟩ := P.bxi
   have oR : ∀ {o : U64}, o.val < 4096 → 1672 ≤ o.val → ¬ RegOffA o.val := fun h1 h2 => by
     unfold RegOffA FpOffA; omega
   exact
-  { nd := fun o h1 _ => ⟨rb_nvNode hVn B h1, rb_ncNode hVn B h1⟩
-    cur := fun off h1 h2 => rb_nvT hVn B (off := off) P.cT h1 h2 ct0
+  { nd := fun o h1 _ => ⟨rb_nvNodeR hR hVn B h1, rb_ncNode hVn B h1⟩
+    cur := fun off h1 h2 => rb_nvTR hR hVn B (off := off) P.cT h1 h2 ct0
     curW := fun off h1 h2 _ => rb_ncT hVn B (off := off) P.cT h1 h2 ct0
-    slot := fun sl h => nv_slot hVn P.lay h
-    ks := fun o ho h8 => rb_nvKs B hO ho h8
-    csc := fun _ => rb_scCut hVn B P.cscS
-    td := fun h0 => rb_nv hVn B (off := 3528#u64) ((hX.tm.min _ hq.cur).resolve_left h0) (by simp) (by simp)
+    slot := fun sl h => nv_slotR hR hVn P.lay h
+    ks := fun o ho h8 => rb_nvKsR hR B hO ho h8
+    csc := fun _ => rb_scCutR hR hVn B P.cscS
+    td := fun h0 => rb_nvR hR hVn B (off := 3528#u64) ((hX.tm.min _ hq.cur).resolve_left h0) (by simp) (by simp)
       (Or.inr (oR (by simp) (by simp)))
     rs := fun h0 => by
       obtain ⟨hrT, hsc, -⟩ := bxi_rh P.bxi h0
-      exact ⟨rb_nv hVn B (off := 3464#u64) hrT (by simp) (by simp) (Or.inr (oR (by simp) (by simp))),
-        fun b _ hb => nvd_rsc hVn (rb_scReg B hsc hb)⟩ }
+      exact ⟨rb_nvR hR hVn B (off := 3464#u64) hrT (by simp) (by simp) (Or.inr (oR (by simp) (by simp))),
+        fun b _ hb => nvd_rscR hR hVn (rb_scReg B hsc hb)⟩ }
+
+/-- **`IoNar` at the cut** (`NvA` read, `NcW` written): the caller's words (no bound VCPU), node, slot, kernel-global,
+SC and timer / release-head words by region. -/
+theorem nbw_ioNar (hVn : VcNone K Vc) (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s)) :
+    IoNar (L := L) K Z (NvA K Vc vcpuOf) (NcW K Vc vcpuOf) s :=
+  nbw_ioNarR hVn rdCutA_nvA P hE hO
+
+/-- **`NbwNar` at a read cut `R`**: the notification's words. -/
+theorem nbw_nbwNarR (hVn : VcNone K Vc) (hR : RdCutA K Vc vcpuOf R) (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s) :
+    NbwNar (L := L) R (NcW K Vc vcpuOf) n s := by
+  obtain ⟨-, nf⟩ := P.nfit
+  exact ⟨nv_ntfnWR hR hVn P.nreg nf (by simp [layout.ntfn.BOUND_TCB]), fun _ =>
+    ⟨nv_ntfnWR hR hVn P.nreg nf (by simp [layout.ntfn.SC]), nv_ntfnWR hR hVn P.nreg nf (by simp [layout.ntfn.TAIL_STATE]),
+      nc_ntfnW hVn P.nreg nf (by simp [layout.ntfn.TAIL_STATE]), nv_ntfnWR hR hVn P.nreg nf (by simp [layout.ntfn.BADGE])⟩⟩
 
 /-- **`NbwNar` at the cut**: the notification's words. -/
 theorem nbw_nbwNar (hVn : VcNone K Vc) (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s) :
-    NbwNar (L := L) (NvA K Vc vcpuOf) (NcW K Vc vcpuOf) n s := by
-  obtain ⟨-, nf⟩ := P.nfit
-  exact ⟨nv_ntfnW hVn P.nreg nf (by simp [layout.ntfn.BOUND_TCB]), fun _ =>
-    ⟨nv_ntfnW hVn P.nreg nf (by simp [layout.ntfn.SC]), nv_ntfnW hVn P.nreg nf (by simp [layout.ntfn.TAIL_STATE]),
-      nc_ntfnW hVn P.nreg nf (by simp [layout.ntfn.TAIL_STATE]), nv_ntfnW hVn P.nreg nf (by simp [layout.ntfn.BADGE])⟩⟩
+    NbwNar (L := L) (NvA K Vc vcpuOf) (NcW K Vc vcpuOf) n s :=
+  nbw_nbwNarR hVn rdCutA_nvA P
 
 /-- **The slot the post-prefix lookup of the caller's `CAP` register finds is a capability slot** (`NbwPre.found_lk`'s
 walk back to the entry, then `IoPre.fin`). -/
@@ -117,14 +143,15 @@ theorem nbw_found_in (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s) {s2
 variable {A : Type} {ar : machine.Arch A} {m0 : U64 → U64} {s' : S}
 
 set_option maxHeartbeats 4000000 in
-/-- **`NbwMidD` outside the cut at an alternative's post-prefix state** (module docstring). -/
-theorem nbw_midCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s)
+/-- **`NbwMidD` in a read cut `R` at an alternative's post-prefix state** (module docstring; `RdCutA`). -/
+theorem nbw_midCutR (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (hR : RdCutA K Vc vcpuOf R)
+    (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s)
     (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s))
     (Al : Alt st (IoRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s')
     {a : A} {nx : U64} {s1' s2' : S} {a1 : A}
     (hs1 : obj.Tcb.set_reg st (L.curW s) s' layout.reg.FAULT_IP (core.num.U64.wrapping_sub nx 4#u64) = ok s1')
     (hu : sched.update_timestamp st ar s1' a = ok (s2', a1)) :
-    ∃ C sl, NbwMidD (L := L) (NvA K Vc vcpuOf) s2' (L.curW s) n C sl := by
+    ∃ C sl, NbwMidD (L := L) R s2' (L.curW s) n C sl := by
   have Pi := P.io
   have B := ioBase Pi
   have ct0 : vcpuOf (L.curW s) = 0#u64 := hE.ctub
@@ -154,7 +181,7 @@ theorem nbw_midCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (P : NbwPre st K T
     rw [pre_out w hN' hcC' hcT' Pi.tp (hb.ksb Al.ksb)]
     exact G.m _ hr
   have rdT : ∀ sc, OutsideObjs st T Cs s (headA sc) → IoRS (st := st) K Locks s (headA sc) →
-      RdHead (L := L) (NvA K Vc vcpuOf) s sc → RdHead (L := L) (NvA K Vc vcpuOf) s2' sc := by
+      RdHead (L := L) R s sc → RdHead (L := L) R s2' sc := by
     intro sc ho hr h
     have e := po _ ho hr
     unfold RdHead LawfulStore.rhead at h ⊢
@@ -199,14 +226,14 @@ theorem nbw_midCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (P : NbwPre st K T
   obtain ⟨-, nf⟩ := P.nfit
   refine ⟨C, L.curW s,
     { nd := fun o h1 h2 => by
-        rw [w.2.1, nodeAt_of_ksb w.1, G.node]; exact rb_nvNode hVn B h1
+        rw [w.2.1, nodeAt_of_ksb w.1, G.node]; exact rb_nvNodeR hR hVn B h1
       cur := M.cur
-      cap := rb_nvReg hVn B Pi.cT ct0 (by simp [layout.reg.CAP])
-      yld := rb_nv hVn B (off := 3472#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
+      cap := rb_nvRegR hR hVn B Pi.cT ct0 (by simp [layout.reg.CAP])
+      yld := rb_nvR hR hVn B (off := 3472#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
       hsl := tcb_slot_ctable _
-      hR0 := (nv_slot hVn Pi.lay hsl0).1
-      hR8 := (nv_slot hVn Pi.lay hsl0).2
-      hRc := fun p r m y _ _ _ _ hp hm _ => nv_slot hVn Pi.lay (hC p r m y hp hm).1
+      hR0 := (nv_slotR hR hVn Pi.lay hsl0).1
+      hR8 := (nv_slotR hR hVn Pi.lay hsl0).2
+      hRc := fun p r m y _ _ _ _ hp hm _ => nv_slotR hR hVn Pi.lay (hC p r m y hp hm).1
       hcl := fun p r m y p' r' gs' g' hp hm hc => by
         have hs := (hC p r m y hp hm).1
         rw [sk _ hs] at hc
@@ -216,18 +243,18 @@ theorem nbw_midCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (P : NbwPre st K T
         exact hroot p r gs g (slot_back Pi Al hsl0 hc (Or.inl ⟨_, _, _, _, rfl⟩))
       hRf := fun y hy => by
         rw [G2.m _ (Pi.reg (Locks := Locks) (by simp [layout.reg.CAP])).1] at hy
-        exact nv_slot hVn Pi.lay (nbw_found_in P w0 (Pi.lookup_alt Al G2 w0 keep' hy))
+        exact nv_slotR hR hVn Pi.lay (nbw_found_in P w0 (Pi.lookup_alt Al G2 w0 keep' hy))
       rh := fun _ => by
         rw [ecs]
         exact rdT _ (hd Pi.cscS) ((Pi.cscacc (Locks := Locks)).head Pi.cscwf).1
-          ((rb_scCut hVn B Pi.cscS).head Pi.cscwf)
-      af := rb_nv hVn B (off := 3520#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
-      dom := rb_nv hVn B (off := 3432#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
-      sc := rb_nv hVn B (off := 3464#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
-      inq := rb_nv hVn B (off := 3592#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
+          ((rb_scCutR hR hVn B Pi.cscS).head Pi.cscwf)
+      af := rb_nvR hR hVn B (off := 3520#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
+      dom := rb_nvR hR hVn B (off := 3432#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
+      sc := rb_nvR hR hVn B (off := 3464#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
+      inq := rb_nvR hR hVn B (off := 3592#u64) Pi.cT (by simp) (by simp) (Or.inl ct0)
       td := fun h0 => by
         rw [etm] at h0 ⊢
-        exact rb_nv hVn B (off := 3528#u64) ((hX.tm.min _ hq.cur).resolve_left h0) (by simp) (by simp)
+        exact rb_nvR hR hVn B (off := 3528#u64) ((hX.tm.min _ hq.cur).resolve_left h0) (by simp) (by simp)
           (Or.inr (oR (by simp) (by simp)))
       rs := fun h0 => by
         rw [erh] at h0 ⊢
@@ -244,16 +271,42 @@ theorem nbw_midCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (P : NbwPre st K T
           · exact tcb_node_ne hN' hxT (Pi.tp _ hxT) (by simp) (by simp [layout.node.CUR_TIME]) e
           · exact tcb_node_ne hN' hxT (Pi.tp _ hxT) (by simp) (by simp [layout.node.CONSUMED]) e
         rw [e1]
-        exact ⟨rb_nv hVn B (off := 3464#u64) hxT (by simp) (by simp) (Or.inr (oR (by simp) (by simp))),
-          rdT _ (hd hxS) r2.1 ((rb_scCut hVn B hxS).head hW)⟩
+        exact ⟨rb_nvR hR hVn B (off := 3464#u64) hxT (by simp) (by simp) (Or.inr (oR (by simp) (by simp))),
+          rdT _ (hd hxS) r2.1 ((rb_scCutR hR hVn B hxS).head hW)⟩
       dt := by
         rw [w.1, Al.ksb]
-        exact rb_nvKs B hO (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
+        exact rb_nvKsR hR B hO (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
       cd := by
         rw [w.1, Al.ksb]
-        exact rb_nvKs B hO (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])
-      bt := nv_ntfnW hVn P.nreg nf (by simp [layout.ntfn.BOUND_TCB])
-      ns := fun _ => nv_ntfnW hVn P.nreg nf (by simp [layout.ntfn.SC]) }⟩
+        exact rb_nvKsR hR B hO (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])
+      bt := nv_ntfnWR hR hVn P.nreg nf (by simp [layout.ntfn.BOUND_TCB])
+      ns := fun _ => nv_ntfnWR hR hVn P.nreg nf (by simp [layout.ntfn.SC]) }⟩
+
+/-- **`NbwMidD` outside the cut at an alternative's post-prefix state** (module docstring). -/
+theorem nbw_midCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s)
+    (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s))
+    (Al : Alt st (IoRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s')
+    {a : A} {nx : U64} {s1' s2' : S} {a1 : A}
+    (hs1 : obj.Tcb.set_reg st (L.curW s) s' layout.reg.FAULT_IP (core.num.U64.wrapping_sub nx 4#u64) = ok s1')
+    (hu : sched.update_timestamp st ar s1' a = ok (s2', a1)) :
+    ∃ C sl, NbwMidD (L := L) (NvA K Vc vcpuOf) s2' (L.curW s) n C sl :=
+  nbw_midCutR hA hVn rdCutA_nvA P hE hO Al hs1 hu
+
+/-- **A declining NBWait run at an alternative, on the guard to a read cut `R`** (`RdCutA`): `nbw_dec_on` at
+`W := ⊤` with `nbw_midCutR`. -/
+theorem nbw_decR (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (hR : RdCutA K Vc vcpuOf R)
+    (P : NbwPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks n s)
+    (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s))
+    (Al : Alt st (IoRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s')
+    {number : I64} {a : A} {r0 r : Bool × S × A} (h0 : syscall.handle_nbwait_local st ar s a number n = ok r0)
+    (hr0 : r0.1 ≠ true) (h : syscall.handle_nbwait_local st ar s' a number n = ok r) :
+    syscall.handle_nbwait_local (guard st R (fun _ => True)) ar s' a number n = ok r := by
+  have B := ioBase P.io
+  exact nbw_dec_on hA P Al h0 hr0 h (R := R) (W := fun _ => True)
+    (fun o h1 _ => ⟨rb_nvNodeR hR hVn B h1, trivial⟩)
+    (rb_nvR hR hVn B (off := 3456#u64) P.io.cT (by simp) (by simp) (Or.inl hE.ctub))
+    (rb_nvRegR hR hVn B P.io.cT hE.ctub (by simp [layout.reg.NEXT_IP])) trivial
+    (fun nx s1 s2 a1 e1 e2 => nbw_midCutR hA hVn hR P hE hO Al e1 e2)
 
 end
 
@@ -309,19 +362,9 @@ theorem nbw_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hU : E2E.UserOK K) 
     (hVn : VcNone K Vc) :
     AvDecA K Vc vcpuOf (nbw_localPathG ar hA hK hU hLA number n hm hPE hmA huf) := by
   intro s a r hE hQ hO h hr s' r' hAlt h'
-  have Pn := hPE s hE
-  have hQ' : VcEnt K vcpuOf (L.mem s) (L.curW s) := hQ
-  have hO' : VcOut Vc (L.ksb s) (L.mem s) := hO
-  have B := ioBase Pn.io
-  have ct0 : vcpuOf (L.curW s) = 0#u64 := hQ'.ctub
   change syscall.handle_nbwait_local st ar s a number n = ok r at h
   change syscall.handle_nbwait_local st ar s' a number n = ok r' at h'
-  have hAlt' : Alt st (IoRS (st := st) K Locks s) (OwnMap.cls K) (OwnMap.ko K m0) (· ∈ K.user) s s' := hAlt
-  exact nbw_dec_on hA Pn hAlt' h hr h' (R := NvA K Vc vcpuOf) (W := fun _ => True)
-    (fun o h1 _ => ⟨rb_nvNode hVn B h1, trivial⟩)
-    (rb_nv hVn B (off := 3456#u64) Pn.io.cT (by simp) (by simp) (Or.inl ct0))
-    (rb_nvReg hVn B Pn.io.cT ct0 (by simp [layout.reg.NEXT_IP])) trivial
-    (fun nx s1 s2 a1 e1 e2 => nbw_midCut hA hVn Pn hQ' hO' hAlt' e1 e2)
+  exact nbw_decR hA hVn rdCutA_nvA (hPE s hE) hQ hO hAlt h hr h'
 
 /-- **The NBWait path's stage-2 premises** (beside `nbw_localPathG`'s own). -/
 structure NbwPremVA (K : KLayout) (Vc : Set U64) (vcpuOf : U64 → U64) (Pre : S → Prop) : Prop where

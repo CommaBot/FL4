@@ -440,7 +440,7 @@ end rebR
 /-! ## The deletion keeps the narrowed typings -/
 
 section delR
-variable {OS Vc Ub D Fp : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+variable {OS Vc Ub D : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- **The exposed `cdt.delete` of a `ZQ S2Q` slot keeps `JV` and the narrowed typings** (gen 41's
@@ -452,8 +452,8 @@ theorem cdt.delete.zqETR (hP : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st S2Q Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s) (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ⦄ :=
@@ -470,15 +470,15 @@ theorem cdt.delete.threadQETR (hP : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x p : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s) (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ BufS T) (hxB : x ∉ BufS T)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.threadQET hP hPl hO hA hV hDO hDC hPp (VsRt_sub.trans hTb)
     ((gran_mono S2Rt_sub).trans hTe) hR (hH.mono VsRt_sub (hr_rt hH.sub)) (S2OK.sub hS S2Rt_sub) hW hIO hap h hx hxI hD
-    hN hY.sub h2.sub hc hid hpF hcov)
+    hN hY.sub h2.sub hc hid hpF hxB hcov)
     fun _ ⟨j, y, z⟩ => ⟨j, y.toRsub VsRt_sub (hr_rt hH.sub), z.toRsub S2Rt_sub⟩
 
 end delR

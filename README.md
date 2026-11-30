@@ -197,7 +197,11 @@ the serial gate and the local paths that run SMP today
 `proofs/Fl4P2Base`): the VM fault, VM ReplyRecv, `TCB_SetTimer`, the
 timer interrupt, the local syscall path, NBWait, the `ARMVCPURun` exit,
 the VM-timer interrupt and `arm_vm_entry_ready`, from named premises
-(DESIGN.md §9). `cargo xtask gate` checks the x86_64
+(DESIGN.md §9). `serializable_fl4_localVP` extends it to the leaf
+page-table entries (`KLayoutP` / `ownP`), adding the frame-cap PageMap and
+the Delete of a mapped frame cap, under the epoch contract `EpochAP`,
+which is proved at the two boot witnesses `w0` and `w1` (`w0_serial`,
+`w1_serial`). `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT

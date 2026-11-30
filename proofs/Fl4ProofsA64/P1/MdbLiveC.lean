@@ -42,8 +42,28 @@ word is the current thread's, not blocked on reply); `cnode.decode.cnode_live` t
 blocked on reply (`cnode_sysL` from `DecPre.run`).
 
 (gen 82) `ValidReplies.ag` through MdbLive's `ValidReplies.tr` (proof only).
+
+(gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) `A64Layout.of_ub` takes the idle thread's `SC` word kept
+(for MdbLive's new field `idleScIn`), `A64Layout.empty` its placement at boot; **`LiveAg.idleSc`** (the word across a
+`LiveAg` step), **`idleSc_of_or`** (kept or cleared, and non-null after by `BoundInv.idle`: kept).
+
+(gen 102, Architect ruling of 2026-11-29 04:12Z, item 2) `SysL` gains **`ci`**: MdbIdP's `IdP` (no cap to the idle
+thread, none to the idle SC, no `IoPort` cap) at every `OS` slot, at the state's idle word and idle `SC` field.
+**`cnode.decode.cnode_idc`** (MdbCapI's `cnode_ciA` at `IdP.al`, the idle words kept by `LiveAg.cnW`) gives it to
+`cnode_sysL`.
+
+(gen 104, Architect ruling of 2026-11-29 05:03Z, G2) `SysL` gains **`ct`**: MdbCtOff's `CtOff` (CNode slots and a
+`Zombie`'s first `n` slots off the IRQ node) at the state's state-block base. **`cnode.decode.cnode_ct`** (`cnode_ciA`
+at `CtOffP.al`, the base kept by `cnode_cn`'s `WritesIn`) gives it to `cnode_sysL`.
 -/
 import Fl4ProofsA64.P1.MdbLive
+import Fl4ProofsA64.P1.MdbBufH
+import Fl4ProofsA64.P1.MdbIdP
+import Fl4ProofsA64.P1.MdbScP
+import Fl4ProofsA64.P1.MdbCtOff
+import Fl4ProofsA64.P1.MdbFrOff
+import Fl4ProofsA64.P1.MdbEptS
+import Fl4ProofsA64.P1.MdbIpcAl
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -540,10 +560,12 @@ theorem BorK.cnW {Ac : Set U64} {s0 s' : S}
 /-! ## `A64Layout` along cap maps and at boot -/
 
 theorem A64Layout.of_ub {ia ie : Nat} {s s' : S} (h : A64Layout st H OS ia ie s) (hk : L.ksb s' = L.ksb s)
-    (hi : L.idleW s' = L.idleW s) (hc : UBm st OS s s') : A64Layout st H OS ia ie s' where
+    (hi : L.idleW s' = L.idleW s) (hs : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)))
+    (hc : UBm st OS s s') : A64Layout st H OS ia ie s' where
   h0 := h.h0
   ksw := by rw [hk]; exact h.ksw
   idleIn := by rw [hi]; exact h.idleIn
+  idleScIn := by rw [hs]; exact h.idleScIn
   idleOff u hu p b i hcu := by
     obtain ⟨y0, hy0, hb⟩ := hc u hu
     obtain ⟨i0, hc0, -⟩ := hb p b i hcu
@@ -552,13 +574,30 @@ theorem A64Layout.of_ub {ia ie : Nat} {s s' : S} (h : A64Layout st H OS ia ie s)
     obtain ⟨y0, hy0, hb⟩ := hc u hu
     obtain ⟨i0, hc0, -⟩ := hb p b i hcu
     exact h.ut0 y0 hy0 p b i0 hc0
+  kslo := by rw [hk]; exact h.kslo
 
-/-- **Boot**: null `OS` slots. -/
-theorem A64Layout.empty {ia ie : Nat} {s : S} (h0 : H 0#u64 = none) (hks : (L.ksb s).val + 223488 ≤ 2 ^ 64)
-    (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie) (hn : ∀ x ∈ OS, capA st s x = .Null) :
+/-- **Boot**: null `OS` slots, and (gen 93) no `OS` slot over a low state-block word. -/
+theorem A64Layout.empty {ia ie : Nat} {s : S} (h0 : H 0#u64 = none) (hks : (L.ksb s).val + 788736 ≤ 2 ^ 64)
+    (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie)
+    (hsi : ia ≤ (L.mem s (scA (L.idleW s))).val ∧ (L.mem s (scA (L.idleW s))).val < ie)
+    (hn : ∀ x ∈ OS, capA st s x = .Null)
+    (hlo : ∀ o : U64, o.val < 224 → ∀ y ∈ OS,
+      ¬ (y.val ≤ (core.num.U64.wrapping_add (L.ksb s) o).val ∧ (core.num.U64.wrapping_add (L.ksb s) o).val < y.val + 32)) :
     A64Layout st H OS ia ie s :=
-  ⟨h0, hks, hi, fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc),
-    fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc)⟩
+  ⟨h0, hks, hi, hsi, fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc),
+    fun u hu p b i hc => (by rw [hn u hu] at hc; cases hc), hlo⟩
+
+/-- (gen 101) **The idle thread's `SC` word across a `LiveAg` step** (the idle thread a heap TCB). -/
+theorem LiveAg.idleSc {s s' : S} (g : LiveAg st H Cs s s') (hi : L.idleW s ∈ H.tcbs) :
+    L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)) := by
+  rw [g.idle]; exact (g.tcb _ hi).1
+
+/-- (gen 101) **The idle thread's `SC` word kept or cleared, and non-null after** (`BoundInv.idle`): kept. -/
+theorem idleSc_of_or {s s' : S} (hi : L.idleW s' = L.idleW s)
+    (k : L.mem s' (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) ∨ L.mem s' (scA (L.idleW s)) = 0#u64)
+    (h0 : L.mem s' (scA (L.idleW s')) ≠ 0#u64) : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)) := by
+  rw [hi] at h0 ⊢
+  exact k.resolve_right h0
 
 /-! ## The CNode decode -/
 
@@ -585,23 +624,100 @@ theorem cnode.decode.cnode_live {Ac : Set U64} {ia ie : Nat} (hO : OSOK H.tcbs H
     (cnode.decode.cnode_ubm hO hW q hT hm a hl c hc hx)) ?_
   rintro ⟨_, _, _⟩ ⟨⟨hk, hw⟩, hu, -⟩
   have g := LiveAg.cnW (Cs := Cs) hB hcur hw
-  exact ⟨LN.ag g hk, VR.ag g hB.2.2.1.2.1 (BorK.cnW hB hcur hcr hw), LY.of_ub g.ksb g.idle hu⟩
+  exact ⟨LN.ag g hk, VR.ag g hB.2.2.1.2.1 (BorK.cnW hB hcur hcr hw), LY.of_ub g.ksb g.idle (g.idleSc q.idleT) hu⟩
+
+/-- (gen 102) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps MdbIdP's `IdP` at every `OS`
+slot** (`cnode_ciA` at `IdP.al`; the idle word and its `SC` field kept, `LiveAg.cnW`). -/
+theorem cnode.decode.cnode_idc {Ac : Set U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega) {s : S}
+    (hB : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hcur : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
+    (hT : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hm : MdbST st OS s)
+    (hI : CapInv st (IdP (L.idleW s) (L.mem s (scA (L.idleW s)))) OS s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (a : A) {lbl len buf : U64}
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (c : capability.Cap) (hc : RootOK OS c) (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) :
+    cnode.decode st ar s a lbl len c buf extra ⦃ r s' _ =>
+      CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS s' ⦄ := by
+  obtain ⟨Q, Rq, q⟩ := hB.1
+  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_cn hO hW q hT hm a hl c hc hx)
+    (cnode.decode.cnode_ciA (fun ha hf h => IdP.al ha hf h) hO hW q hT hm hI a hl c hc hx)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨-, hw⟩, hci⟩
+  have g := LiveAg.cnW (Cs := Cs) hB hcur hw
+  exact hci.idleMv g.idle (g.idleSc q.idleT)
+
+/-- (gen 104) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps MdbCtOff's `CtOff` at the state
+block's base** (`cnode_ciA` at `CtOffP.al`; the base kept, `cnode_cn`'s `WritesIn`). -/
+theorem cnode.decode.cnode_ct (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega)
+    {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S}
+    (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q Rq)
+    (hT : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hm : MdbST st OS s) (hC : CtOff st (L.ksb s) OS s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (a : A) {lbl len buf : U64}
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (c : capability.Cap) (hc : RootOK OS c) (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) :
+    cnode.decode st ar s a lbl len c buf extra ⦃ r s' _ => CtOff st (L.ksb s') OS s' ⦄ := by
+  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_cn hO hW q hT hm a hl c hc hx)
+    (cnode.decode.cnode_ciA (fun ha hf h => CtOffP.al ha hf h) hO hW q hT hm hC a hl c hc hx)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨-, hw⟩, hci⟩
+  exact CtOff.ks hw.1 hci
+
+/-- (gen 108) **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps MdbFrOff's `FrOff` at the state
+block's base** (`cnode_ciA` at `FrOffP.al`; the base kept, `cnode_cn`'s `WritesIn`). -/
+theorem cnode.decode.cnode_fo (hO : OSOK H.tcbs H.omega H.frame OS) (hW : WinOK H.tcbs H.omega)
+    {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S}
+    (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q Rq)
+    (hT : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hm : MdbST st OS s) (hC : FrOff st Cs OS (L.ksb s) s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (a : A) {lbl len buf : U64}
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (c : capability.Cap) (hc : RootOK OS c) (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) :
+    cnode.decode st ar s a lbl len c buf extra ⦃ r s' _ => FrOff st Cs OS (L.ksb s') s' ⦄ := by
+  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_cn hO hW q hT hm a hl c hc hx)
+    (cnode.decode.cnode_ciA (fun ha hf h => FrOffP.al ha hf h) hO hW q hT hm hC a hl c hc hx)) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨-, hw⟩, hci⟩
+  exact FrOff.ks hw.1 hci
 
 end cn
 
 /-! ## The syscall-level bundle -/
 
 /-- **The syscall-level bundle with liveness**: `SysZ`, `LiveNamed`, `ValidReplies`, `A64Layout` over the same heap,
-slot set and idle area. -/
+slot set and idle area; (gen 99, Architect ruling of 2026-11-29 02:27Z item 2) MdbBufH's `CnOmega` and `BufHold`. -/
 structure SysL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (ia ie : Nat) (s : S) :
     Prop where
   sys : SysZ st H Cs OS s
   ln : LiveNamed st H Cs OS ia ie s
   vr : ValidReplies st H s
   ly : A64Layout st H OS ia ie s
+  /-- (gen 99) Every CNode cap names a CNode object, every `Zombie`'s base an `Ω` word or a TCB (MdbBufH). -/
+  cn : CnOmega st H OS s
+  /-- (gen 99) Every IPC-buffer slot holds `Null` or a non-device frame (MdbBufH). -/
+  bh : BufHold st H OS s
+  /-- (gen 102) No cap to the idle thread or the idle SC, no `IoPort` cap (MdbIdP). -/
+  ci : CapInv st (IdP (L.idleW s) (L.mem s (scA (L.idleW s)))) OS s
+  /-- (gen 103) Every SC cap names a non-null SC of the heap (MdbScP). -/
+  sc : CapInv st (ScCapP H.scs) OS s
+  /-- (gen 104) Every CNode cap's slots and every `Zombie`'s first `n` slots are off the IRQ node (MdbCtOff). -/
+  ct : CtOff st (L.ksb s) OS s
+  /-- (gen 108) Every non-device frame cap's object is off the `OS` slots, the state block and the nodes (MdbFrOff). -/
+  fo : FrOff st Cs OS (L.ksb s) s
+  /-- (gen 111) Every TCB's `SLOT_EPT` (slot 5) holds `Null` or an `Ept` cap (MdbEptS). -/
+  ep : EptSlot st H OS s
+  /-- (gen 112) Every TCB's `IPC_BUFFER` word (offset 3512) is 1024-aligned (MdbIpcAl). -/
+  ipc : IpcAl st H s
 
 section cn2
 variable {A : Type _} {ar : machine.Arch A}
+
+/-- (gen 112) A `CnW` step keeps every `IPC_BUFFER` word (cap-slot words, the current thread's `STATE`, a node word). -/
+theorem IbK.of_cnW {T Ω : Set U64} {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s s' : S}
+    (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) (w : WritesIn st s s' (CnW st T Ω Sg s)) : IbK st T s s' :=
+  IbK.of_w q.tcbs w fun y hy hb => by
+    rcases hb with hc | e | e
+    · exact ib_not_cw q hy hc
+    · rw [stA_eq] at e; exact ib_ne_fld q hy q.curT (by simp) (by simp) e
+    · exact ib_ne_node q hy q.cur (by rw [act_val]; omega) e
 
 /-- **CNode Copy / Mint / Move / Mutate / Rotate at `decode_invocation` keep `SysL`**, over the decode's entry
 record `DecPre` and the invoked CNode slot's placement `SysPlace`. -/
@@ -619,11 +735,18 @@ theorem syscall.decode_invocation.cnode_sysL {U Ac : Set U64} {ia ie : Nat} {s :
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have hh : Held st OS s cap := ⟨slot, P.src, okinj ((capA_eq s slot).symm.trans hcap)⟩
   refine syscall.decode_invocation.cnodeG B a len slot cap blk call don fp buf extra hf ?_
-  refine WP.spec_mono (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (cnode.decode.cnode_sysZ P.heap P.os P.win q P.ty B.sys a hl cap hc hh P.ext)
     (cnode.decode.cnode_live P.os P.win D.bxi (runnable_ne_inactive D.run) (runnable_ne_reply D.run) P.ty B.sys.stz.1.1 B.ln B.vr B.ly a hl
-      cap hc P.ext)) ?_
-  rintro ⟨_, _, _⟩ ⟨h1, h2, h3, h4⟩
-  exact ⟨h1, h2, h3, h4⟩
+      cap hc P.ext)) (WP.spec_and (cnode.decode.cnode_buf P.heap P.os P.win q P.ty B.sys.stz.1.1 (BufInv.of B.cn B.bh) a
+        hl cap hc hh P.ext) (cnode.decode.cnode_idc P.os P.win D.bxi (runnable_ne_inactive D.run) P.ty B.sys.stz.1.1
+        B.ci a hl cap hc P.ext)))
+    (WP.spec_and (cnode.decode.cnode_ciA (fun ha hf h => ScCapP.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 B.sc a hl
+      cap hc P.ext) (WP.spec_and (cnode.decode.cnode_ct P.os P.win q P.ty B.sys.stz.1.1 B.ct a hl cap hc P.ext)
+        (WP.spec_and (cnode.decode.cnode_fo P.os P.win q P.ty B.sys.stz.1.1 B.fo a hl cap hc P.ext)
+          (WP.spec_and (cnode.decode.cnode_ept P.heap P.os P.win q P.ty B.sys.stz.1.1 B.cn B.ep a hl cap hc hh P.ext)
+            (cnode.decode.cnode_cn P.os P.win q P.ty B.sys.stz.1.1 a hl cap hc P.ext)))))) ?_
+  rintro ⟨_, _, _⟩ ⟨⟨⟨h1, h2, h3, h4⟩, h5, h6⟩, h7, h8, h9, h10, h11⟩
+  exact ⟨h1, h2, h3, h4, h5.cn, h5.bh, h6, h7, h8, h9, h10, B.ipc.keep (IbK.of_cnW q h11.2)⟩
 
 end cn2
 
