@@ -31,6 +31,18 @@ the two views explicitly: **`RegViewA`** (the current TCB's message-info and mes
 aligned buffer words). When the IPC relation enters `JAtZA` both become projections of it. The conversions take
 `PlaceA` (for `IsSlotA`) and **`hnz`** (no slot of `th` is at address 0: x86 has it from `Placed`, A64's `PlaceA` does
 not carry it). No named premise; no existing statement changed. New module.
+
+**Decode-site hypotheses, for the premise accounting** (gen 17, ruling 17:58Z; AGENTS.md "named premises"): these are
+not named premises of the refinement but case hypotheses of the decode-site theorems, listed here so the accounting is
+transparent.
+* **`RegViewA`** [J-side, decode-site] (`JAtZA.curViewA`, `frontJ`, `extraJ`, `argsJ`, and P3/CnodeFrontA's
+  `cnode_decode_frontA`): x86's `XTopAt.irelK` register half. Discharged when S4's unified IPC relation enters
+  `JAtZA` (a TCB's message-info / message registers are the spec TCB's `userRegs`).
+* **`BufViewA`** [J-side, decode-site] (`lookup_extra_relA`, `frontJ`, `extraJ`, `argsJ`, `syscall_arg_relA`,
+  `cnode_decode_frontA`): x86's `lookup_buf_full` / `BufCover`. Discharged when S4's IPC relation enters `JAtZA` (the
+  IPC-buffer words of every TCB).
+* **`hnz`** (`ExtraOKA.rel1` / `rel2` / `relS` / `xc`, `cnode_decode_frontA`): stays on the four conversions for now;
+  folded into `PlaceA` at the `par/a64-p3del` merge.
 -/
 import Fl4ProofsA64.P3.CnodeRotA
 open Aeneas Aeneas.Std Result
