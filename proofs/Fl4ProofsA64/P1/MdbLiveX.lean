@@ -42,6 +42,10 @@ IPC buffer (TCB ReadRegisters / SetFlags / GetBreakpoint / ReadFPU, SchedContext
 class off the RAM free parts); the page-table / VCPU-object writers (VSpace / Ept map and unmap, VCPU WriteReg /
 InjectIRQ / AckVPPI); TCB SetPACKeys (a `K8` footprint of `write_pac_keys`' loop).
 
+(gen 140) `sched.set_dom_sched.dfK`, `domain.decode.dfK`, `interrupt.decode_irq_handler.ackDFK`, `tcb.decode.tlsDFK`:
+the `DF` lemmas' bodies, moved, with `BlkOK` at the end (for MdbArmDf's `ArmQI` tops); the `DF` lemmas their
+projections, statements unchanged.
+
 Named premises: none new. **New case fact (reported): `KsLoApart OS kb`** — no `OS` slot covers a state-block word
 `kb + o` with `o < 224` (the low kernel-global words: domain schedule, `DOM_SCHED_START` / `_IDX`, `DOMAIN_TIME`,
 `WORK_UNITS`); the companion of QueueZombieV's `WuApart` (offset 40, which it implies) and QueueSlotTyIrq's
@@ -414,11 +418,12 @@ theorem obj.ks_set.dfK (s : S) (o v : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt 
     (fun c hc o' hO _ => far _ (C.sgC c hc o' hO)) (fun n hn o' hO _ => far _ (C.sgN n hn o' hO))
     (fun r hr o' hO _ => far _ (C.obj.rword hr hO.lt.1 hO.lt.2))⟩
 
-/-- **`set_dom_sched` at index 0**: the two state-block words 192 / 200. -/
-theorem sched.set_dom_sched.df {c : U64} {Ko : Set Nat} (s : S) (i d du : U64)
+/-- (gen 140) **`set_dom_sched` at index 0** with `BlkOK` carried (`set_dom_sched.df`'s body, moved). -/
+theorem sched.set_dom_sched.dfK {c : U64} {Ko : Set Nat} (s : S) (i d du : U64)
     (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hi : i.val < 1)
     (k1 : 192 ∈ Ko) (k2 : 200 ∈ Ko) :
-    sched.set_dom_sched st s i d du ⦃ s' => DF st H Cs c Ko s s' ⦄ := by
+    sched.set_dom_sched st s i d du ⦃ s' => DF st H Cs c Ko s s' ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ⦄ := by
   have hi0 : i = 0#u64 := UScalar.eq_of_val_eq (by simp; omega)
   subst hi0
   unfold sched.set_dom_sched layout.ks.DOM_SCHEDULE
@@ -430,9 +435,16 @@ theorem sched.set_dom_sched.df {c : U64} {Ko : Set Nat} (s : S) (i d du : U64)
       8#u64).val = 200 := by
     simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, hw]
   refine WP.spec_bind (obj.ks_set.dfK s _ d h (by rw [o1]; omega) (by rw [o1])) fun s1 ⟨b1, w1, l1⟩ => ?_
-  exact WP.spec_mono (obj.ks_set.dfK s1 _ du b1 (by rw [o2]; omega) (by rw [o2])) fun s2 ⟨_, w2, l2⟩ =>
-    (DF.ofKs w1 (by rw [o1]; exact k1) (by rw [o1]; omega) (by rw [o1]) l1).trans
-      (DF.ofKs w2 (by rw [o2]; exact k2) (by rw [o2]; omega) (by rw [o2]) l2)
+  exact WP.spec_mono (obj.ks_set.dfK s1 _ du b1 (by rw [o2]; omega) (by rw [o2])) fun s2 ⟨b2, w2, l2⟩ =>
+    ⟨(DF.ofKs w1 (by rw [o1]; exact k1) (by rw [o1]; omega) (by rw [o1]) l1).trans
+      (DF.ofKs w2 (by rw [o2]; exact k2) (by rw [o2]; omega) (by rw [o2]) l2), b2⟩
+
+/-- **`set_dom_sched` at index 0**: the two state-block words 192 / 200. -/
+theorem sched.set_dom_sched.df {c : U64} {Ko : Set Nat} (s : S) (i d du : U64)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hi : i.val < 1)
+    (k1 : 192 ∈ Ko) (k2 : 200 ∈ Ko) :
+    sched.set_dom_sched st s i d du ⦃ s' => DF st H Cs c Ko s s' ⦄ :=
+  WP.spec_mono (sched.set_dom_sched.dfK (c := c) s i d du h hi k1 k2) fun _ h => h.1
 
 end steps
 
@@ -451,17 +463,22 @@ section dom
 variable {A : Type _} {ar : machine.Arch A} {U : Set U64}
 
 set_option maxHeartbeats 2000000 in
-/-- **`domain::decode` is a `DF` step** (every arm; QueueDecDom's `domain.decode.dec` for the shape). -/
-theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U64)
+/-- (gen 140) **`domain::decode` is a `DF` step that keeps `BlkOK`** (`domain.decode.df`'s body, moved; every leaf
+carries the step lemmas' `BlkOK`). -/
+theorem domain.decode.dfK (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U64)
     (extra : Aeneas.Std.Array obj.Slot 3#usize)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .Domain extra) :
-    domain.decode st ar s a lbl len buf extra ⦃ r => DF st H Cs (L.curW s) DomKo s r.2.1 ⦄ := by
+    domain.decode st ar s a lbl len buf extra ⦃ r => DF st H Cs (L.curW s) DomKo s r.2.1 ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have h := D.bxi
   have hct : L.curW s ∈ H.tcbs := h.1.choose_spec.choose_spec.curT
+  have R0 : DF st H Cs (L.curW s) DomKo s s ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s := ⟨DF.refl s, h.blk⟩
   have Er : ∀ e : error.SysError, (ok ((core.result.Result.Err (error.Exc.Sys e) : core.result.Result Unit error.Exc),
-      s, a) : Result _) ⦃ r => DF st H Cs (L.curW s) DomKo s r.2.1 ⦄ := fun _ =>
-    (WP.spec_ok _).2 (DF.refl s)
+      s, a) : Result _) ⦃ r => DF st H Cs (L.curW s) DomKo s r.2.1 ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := fun _ =>
+    (WP.spec_ok _).2 R0
   have RS := sched.set_thread_state.dfR s (L.curW s) h.blk hct D.run
   unfold domain.decode
   step with sched.cur_thread.spec as ⟨ct, ect⟩
@@ -489,18 +506,20 @@ theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U
     have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
       rw [stA_eq, f1 _ hct _ (by simp) (by simp), ← stA_eq]; exact D.run
     refine WP.spec_bind (sched.set_thread_state.dfR s1 (L.curW s) h1.blk hct run1) fun s2 ⟨h2, fw2, l2⟩ => ?_
-    refine WP.spec_bind (sched.set_domain.df s2 ptr dom h2 hpT) fun s3 ⟨_, fw3, l3⟩ => ?_
-    exact (WP.spec_ok _).2 ((DF.ofKL fw1 l1 (LvF.none_le _)).trans
-      ((DF.ofKL fw2 l2 (tc_le _ _)).trans (DF.ofKL fw3 l3 (LvF.none_le _))))
+    refine WP.spec_bind (sched.set_domain.df s2 ptr dom h2 hpT) fun s3 ⟨b3, fw3, l3⟩ => ?_
+    exact (WP.spec_ok _).2 ⟨(DF.ofKL fw1 l1 (LvF.none_le _)).trans
+      ((DF.ofKL fw2 l2 (tc_le _ _)).trans (DF.ofKL fw3 l3 (LvF.none_le _))), b3⟩
   rw [if_neg hl1]
   have CF : ∀ index dom du : U64, index.val < 1 → (do
       let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
       let s2 ← sched.set_dom_sched st s1 index dom du
       ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s2, a)) ⦃ r =>
-        DF st H Cs (L.curW s) DomKo s r.2.1 ⦄ := fun index dom du hi =>
+        DF st H Cs (L.curW s) DomKo s r.2.1 ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := fun index dom du hi =>
     WP.spec_bind RS fun s2 ⟨h2, fw2, l2⟩ =>
-      WP.spec_bind (sched.set_dom_sched.df s2 index dom du h2 hi (by simp [DomKo]) (by simp [DomKo])) fun s3 d3 =>
-        (WP.spec_ok _).2 ((DF.ofKL fw2 l2 (tc_le _ _)).trans d3)
+      WP.spec_bind (sched.set_dom_sched.dfK (c := L.curW s) s2 index dom du h2 hi (by simp [DomKo])
+        (by simp [DomKo])) fun s3 ⟨d3, b3⟩ =>
+        (WP.spec_ok _).2 ⟨(DF.ofKL fw2 l2 (tc_le _ _)).trans d3, b3⟩
   by_cases hl2 : lbl = fl4_abi.label.DomainScheduleConfigure
   · -- ScheduleConfigure
     rw [if_pos hl2]
@@ -513,19 +532,19 @@ theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U
     step as ⟨i, hi⟩
     split
     · step*
-      all_goals first | exact Er _ | exact DF.refl s
+      all_goals first | exact Er _ | exact R0
     rename_i hix
     have hix' : index.val < 1 := by simp at hix hi; omega
     -- the remaining checks: every leaf is an error (`Er`, `DF.refl`) or the restart and `set_dom_sched` (`CF`)
     split
     · step as ⟨i1, _⟩
-      exact DF.refl s
+      exact R0
     unfold domain.MAX_DURATION
     step as ⟨m1, _⟩
     step as ⟨m2, _⟩
     repeat' first
       | exact Er _
-      | exact DF.refl s
+      | exact R0
       | exact CF _ _ _ hix'
       | refine WP.spec_bind (P0.obj.ks_get.p0 st s _ hS) fun _ _ => ?_
       | split
@@ -540,7 +559,7 @@ theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U
     simp only [layout.NUM_DOMAIN_SCHEDULES, fl4_abi.config.NUM_DOMAIN_SCHEDULES]
     split
     · step as ⟨i, _⟩
-      exact DF.refl s
+      exact R0
     refine WP.spec_bind (sched.dom_sched_duration.spec s index) fun i _ => ?_
     split
     · exact Er _
@@ -552,16 +571,23 @@ theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U
     step as ⟨i1, _⟩
     refine WP.spec_bind (obj.ks_set.dfK s4 _ i1 h4 (by simp [layout.ks.DOM_SCHED_IDX])
       (by simp [layout.ks.DOM_SCHED_IDX])) fun s5 ⟨h5, w5, l5⟩ => ?_
-    refine WP.spec_bind (sched.reschedule_required.dfK s5 h5) fun s6 ⟨_, f6, l6⟩ => ?_
-    exact (WP.spec_ok _).2 (((((DF.ofKL fw2 l2 (tc_le _ _)).trans
+    refine WP.spec_bind (sched.reschedule_required.dfK s5 h5) fun s6 ⟨b6, f6, l6⟩ => ?_
+    exact (WP.spec_ok _).2 ⟨((((DF.ofKL fw2 l2 (tc_le _ _)).trans
       (DF.ofKs w3 (by simp [DomKo, layout.ks.DOM_SCHED_START]) (by simp [layout.ks.DOM_SCHED_START])
         (by simp [layout.ks.DOM_SCHED_START]) l3)).trans
       (DF.ofKs w4 (by simp [DomKo, layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
         (by simp [layout.ks.DOMAIN_TIME]) l4)).trans
       (DF.ofKs w5 (by simp [DomKo, layout.ks.DOM_SCHED_IDX]) (by simp [layout.ks.DOM_SCHED_IDX])
-        (by simp [layout.ks.DOM_SCHED_IDX]) l5)).trans (DF.ofKL f6 l6 (LvF.none_le _)))
+        (by simp [layout.ks.DOM_SCHED_IDX]) l5)).trans (DF.ofKL f6 l6 (LvF.none_le _)), b6⟩
   rw [if_neg hl3]
   exact Er _
+
+/-- **`domain::decode` is a `DF` step** (every arm; QueueDecDom's `domain.decode.dec` for the shape). -/
+theorem domain.decode.df (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len buf : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .Domain extra) :
+    domain.decode st ar s a lbl len buf extra ⦃ r => DF st H Cs (L.curW s) DomKo s r.2.1 ⦄ :=
+  WP.spec_mono (domain.decode.dfK hA s a lbl len buf extra D) fun _ h => h.1
 
 /-- **The Domain arm of `decode_invocation` keeps `SysL ∧ SymL`** (`domain.decode.df`, `SysL.df`; gen 93: the
 state-block offsets off the `OS` slots from `A64Layout.kslo`). -/
@@ -613,20 +639,29 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
     core.num.U64.MAX, U64.rMax]))
 
-/-- **IRQ Ack is a `DF` step** (the restart; the mask is arch state). -/
-theorem interrupt.decode_irq_handler.ackDF (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+/-- (gen 140) **IRQ Ack is a `DF` step that keeps `BlkOK`** (`ackDF`'s body, moved). -/
+theorem interrupt.decode_irq_handler.ackDFK (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) (a : A)
     {lbl : U64} (irq : U64) (hl : lbl = fl4_abi.label.IRQAckIRQ) :
-    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r => DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ := by
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r => DF st H Cs (L.curW s) ∅ s r.2.1 ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := by
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   unfold interrupt.decode_irq_handler
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have e : ct = L.curW s := ect
   subst e
   rw [if_pos hl]
-  refine WP.spec_bind (sched.set_thread_state.dfR s (L.curW s) D.bxi.blk hct D.run) fun s1 ⟨_, f1, l1⟩ => ?_
-  exact WP.spec_bind (hA.mask_irq a irq false) fun _ _ => (WP.spec_ok _).2 (DF.ofKL f1 l1 (tc_le _ _))
+  refine WP.spec_bind (sched.set_thread_state.dfR s (L.curW s) D.bxi.blk hct D.run) fun s1 ⟨b1, f1, l1⟩ => ?_
+  exact WP.spec_bind (hA.mask_irq a irq false) fun _ _ => (WP.spec_ok _).2 ⟨DF.ofKL f1 l1 (tc_le _ _), b1⟩
+
+/-- **IRQ Ack is a `DF` step** (the restart; the mask is arch state). -/
+theorem interrupt.decode_irq_handler.ackDF (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) (a : A)
+    {lbl : U64} (irq : U64) (hl : lbl = fl4_abi.label.IRQAckIRQ) :
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r => DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ :=
+  WP.spec_mono (interrupt.decode_irq_handler.ackDFK hA D a irq hl) fun _ h => h.1
 
 /-- **The IrqHandler arm of `decode_invocation` at Ack keeps `SysL ∧ SymL`.** -/
 theorem syscall.decode_invocation.irqAck_sysL (hA : P0.ArchTotal ar) {s : S}
@@ -643,14 +678,15 @@ theorem syscall.decode_invocation.irqAck_sysL (hA : P0.ArchTotal ar) {s : S}
     exact SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d
 
 set_option maxHeartbeats 1000000 in
-/-- **TCB SetTLSBase is a `DF` step** (the target's stall, the restart, the `TLS_BASE` register word, the
-reschedule). -/
-theorem tcb.decode.tlsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+/-- (gen 140) **TCB SetTLSBase is a `DF` step that keeps `BlkOK`** (`tlsDF`'s body, moved; the target's stall,
+the restart, the `TLS_BASE` register word, the reschedule). -/
+theorem tcb.decode.tlsDFK (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (hl : lbl = fl4_abi.label.TCBSetTLSBase) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ := by
+      DF st H Cs (L.curW s) ∅ s r.2.1 ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := by
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hS : P0.StoreTotal st := L.total
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
@@ -665,11 +701,12 @@ theorem tcb.decode.tlsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf :
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
   have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
     rw [stA_eq, f1 _ hct _ (by simp) (by simp), ← stA_eq]; exact D.run
-  refine WP.spec_bind (Pₘ := fun r : (core.result.Result Unit error.Exc) × S => DF st H Cs (L.curW s) ∅ s1 r.2) ?_
-    fun r d2 => (WP.spec_ok _).2 (d1.trans d2)
+  refine WP.spec_bind (Pₘ := fun r : (core.result.Result Unit error.Exc) × S => DF st H Cs (L.curW s) ∅ s1 r.2 ∧
+    BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2) ?_
+    fun r d2 => (WP.spec_ok _).2 ⟨d1.trans d2.1, d2.2⟩
   unfold tcb.decode_set_tls_base
   split
-  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 (DF.refl _)
+  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 ⟨DF.refl _, h1.blk⟩
   refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun base _ => ?_
   unfold tcb.restart_caller
   step with sched.cur_thread.spec as ⟨ct, ect⟩
@@ -692,9 +729,19 @@ theorem tcb.decode.tlsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf :
   refine WP.spec_bind (sched.cur_thread.spec s3) fun ct _ => ?_
   simp only [obj.Tcb.Insts.CoreCmpPartialEqTcb.eq, bind_ok]
   split
-  · exact WP.spec_bind (sched.reschedule_required.dfK s3 h3) fun s4 ⟨_, f4, l4⟩ =>
-      (WP.spec_ok _).2 (d3.trans (DF.ofKL f4 l4 (LvF.none_le _)))
-  · exact (WP.spec_ok _).2 d3
+  · exact WP.spec_bind (sched.reschedule_required.dfK s3 h3) fun s4 ⟨b4, f4, l4⟩ =>
+      (WP.spec_ok _).2 ⟨d3.trans (DF.ofKL f4 l4 (LvF.none_le _)), b4⟩
+  · exact (WP.spec_ok _).2 ⟨d3, h3⟩
+
+/-- **TCB SetTLSBase is a `DF` step** (the target's stall, the restart, the `TLS_BASE` register word, the
+reschedule). -/
+theorem tcb.decode.tlsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (hl : lbl = fl4_abi.label.TCBSetTLSBase) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode.tlsDFK hA D hl) fun _ h => h.1
 
 /-- **The Thread arm of `decode_invocation` at SetTLSBase keeps `SysL ∧ SymL`.** -/
 theorem syscall.decode_invocation.tls_sysL (hA : P0.ArchTotal ar) {s : S}

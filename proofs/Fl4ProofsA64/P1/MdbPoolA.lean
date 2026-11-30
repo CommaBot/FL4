@@ -25,6 +25,9 @@ false)`, `s3 = clear_free s2 p 4096`, `s4 = cdt.insert (AsidPool p base) x v`, `
   (`finW`'s body, plus `BlkOK` after the table write by QueueSlots7's `blk_capw_wr` and `VcCap` by MdbPoolN's
   `cdt.insert.osKU`), **`finE`**, **`vspace.decode.makePoolLE`**, **`syscall.decode_invocation.makePoolLE`**;
   `finW` / `makePoolLP` are now projections (statements byte-identical).
+* (gen 140, Architect ruling of 05:38Z) **`vspace.decode.makePoolLIE`** / **`syscall.decode_invocation.makePoolLIE`**:
+  `ArmQI` and, unless the state is unchanged (the error leaves), the source `Untyped` slot of the pool's size that
+  passed `ensure_no_children` (for A64-S1A's `UbA.pool`); `makePoolLI` its projection, statement unchanged.
 
 Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpuInv` as in `armLD9`). Case facts:
 none new (`hSC`, `DelIn` as in `armLD9`).
@@ -418,25 +421,28 @@ theorem vspace.makePool.finEI {s0 : S} {cap : capability.Cap} {extra : Aeneas.St
         fun hPN hPI => h5.2.2.1.poolIdx h5.2.2.2.2.2 hfr hi hb hPN hPI⟩
 
 set_option hygiene false in
-/-- An error leaf at the decode's state. -/
-local macro "pleaf" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 ⟨H, OS, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id⟩
+/-- An error leaf at the decode's state (gen 140: with the state unchanged). -/
+local macro "pleafE" : tactic => `(tactic| first
+  | exact (WP.spec_ok _).2 ⟨⟨H, OS, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id⟩, Or.inl rfl⟩
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
-     exact (WP.spec_ok _).2 ⟨H, OS, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id⟩))
+     exact (WP.spec_ok _).2 ⟨⟨H, OS, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id⟩, Or.inl rfl⟩))
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 134) **ASIDControl MakePool to `ArmQI`** (gen 132's `makePoolLE` body, widened: the free entry `i < 128` by
-`decode_loop0.le` and the `N_ASID_POOLS` check, the base `i <<< 9` by `shl9_val`). -/
-theorem vspace.decode.makePoolLI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+/-- (gen 140, Architect ruling of 05:38Z) **ASIDControl MakePool to `ArmQI`, with the source's childlessness**:
+`makePoolLI`'s body, moved; every exit other than the error leaves (the state unchanged) has passed
+`ensure_no_children` on the `Untyped` source `x` of the pool's size (for A64-S1A's `UbA.pool`). -/
+theorem vspace.decode.makePoolLIE {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (a : A) {lbl : U64}
     (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (call : Bool) (buf : U64) :
     vspace.decode st ar s a lbl len slot .AsidControl call buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
+      ArmQI st H Cs OS Vc ia ie s s' ∧ (s' = s ∨ ∃ x ∈ OS, x ∈ extra.val ∧ ∃ p sb fi,
+        capA st s x = .Untyped p sb fi false ∧ sb = fl4_abi.consts.bits.ASID_POOL ∧
+        cdt.ensure_no_children st s x = ok (core.result.Result.Ok ())) ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold vspace.decode
   rw [cur_thread_ok, bind_ok]
@@ -446,23 +452,23 @@ theorem vspace.decode.makePoolLI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#us
   refine WP.spec_bind (vspace.extra.memA extra 0#usize) fun o ho => ?_
   refine WP.spec_bind (vspace.extra.memA extra 1#usize) fun o1 ho1 => ?_
   rcases o with _ | x
-  · pleaf
+  · pleafE
   obtain ⟨hxm, hx0⟩ := ho x rfl
   have hxO : x ∈ OS := P.ext x hxm hx0
   try dsimp only
   rcases o1 with _ | y
-  · pleaf
+  · pleafE
   obtain ⟨hym, hy0⟩ := ho1 y rfl
   have hyO : y ∈ OS := P.ext y hym hy0
   try dsimp only
-  refine spec_ite (fun _ => ?_) (fun _ => by pleaf)
+  refine spec_ite (fun _ => ?_) (fun _ => by pleafE)
   refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun idx _ => ?_
   refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun dep _ => ?_
   rw [capA_eq, bind_ok, capA_eq, bind_ok]
   refine WP.spec_bind (vspace.decode_loop0.le s) fun i hi => ?_
   refine WP.spec_bind P0.Consts.vspace.N_ASID_POOLS.spec fun np hnp => ?_
   subst hnp
-  refine spec_ite (fun _ => by pleaf) (fun hne => ?_)
+  refine spec_ite (fun _ => by pleafE) (fun hne => ?_)
   have hi' : i.val < 128 := by
     have : i.val ≠ 128 := fun e => hne (UScalar.eq_of_val_eq (by rw [e]; rfl))
     omega
@@ -473,25 +479,25 @@ theorem vspace.decode.makePoolLI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#us
     try dsimp only
     cases dev
     · refine spec_ite (fun h => by simp at h) (fun _ => ?_)
-      refine spec_ite (fun hsb => ?_) (fun _ => by pleaf)
+      refine spec_ite (fun hsb => ?_) (fun _ => by pleafE)
       obtain ⟨r, er, -⟩ := spec_existsU (P0.cdt.ensure_no_children.p0 st s x hS)
       rw [er, bind_ok]
       rcases r with u | e
       swap
-      · pleaf
+      · pleafE
       cases u
       simp only [irq_branch_ok, bind_ok]
       refine WP.spec_bind (lookup_tgt_irq P.heap P.ty B.cn _ (RootOK.of_slot P.ty hyO (capA_eq s y))
         ⟨y, hyO, rfl⟩ _ _) fun r hr => ?_
       rcases r with v | e
       swap
-      · pleaf
+      · pleafE
       obtain ⟨hv, hvc, hvB, hvE⟩ := hr v rfl
       simp only [irq_branch_ok, bind_ok]
       refine WP.spec_bind (cdt.ensure_empty_slot.nullS s v) fun r1 hr1 => ?_
       rcases r1 with u1 | e
       swap
-      · pleaf
+      · pleafE
       cases u1
       have hv0 := hr1 rfl
       simp only [irq_branch_ok, bind_ok]
@@ -507,9 +513,21 @@ theorem vspace.decode.makePoolLI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#us
       refine WP.spec_bind h2 fun s3 h3 => ?_
       refine WP.spec_bind h3 fun s4 h4 => ?_
       refine WP.spec_bind h4 fun s5 h5 => ?_
-      exact (WP.spec_ok _).2 h5
-    · refine spec_ite (fun _ => by pleaf) (fun h => by simp at h)
-  all_goals pleaf
+      exact (WP.spec_ok _).2 ⟨h5, Or.inr ⟨x, hxO, hxm, p, sb, fi, hc, hsb, er⟩⟩
+    · refine spec_ite (fun _ => by pleafE) (fun h => by simp at h)
+  all_goals pleafE
+
+/-- (gen 134) **ASIDControl MakePool to `ArmQI`** (gen 132's `makePoolLE` body, widened: the free entry `i < 128` by
+`decode_loop0.le` and the `N_ASID_POOLS` check, the base `i <<< 9` by `shl9_val`). -/
+theorem vspace.decode.makePoolLI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (call : Bool) (buf : U64) :
+    vspace.decode st ar s a lbl len slot .AsidControl call buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (vspace.decode.makePoolLIE D P B Y hvr hSC a hl len call buf) fun _ h => h.1
 
 /-- (gen 132) **ASIDControl MakePool to `ArmQ`**: `SysL ∧ SymL ∧ BlkOK` over some heap and slot set carrying the
 decode state's `VcCap`, `PoolOff` and `PoolNamed` (the error leaves at the decode's own heap, slots and `Ac`; gen 134:
@@ -574,6 +592,22 @@ theorem syscall.decode_invocation.makePoolLI {s : S} {extra : Aeneas.Std.Array o
   unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
   exact vspace.decode.makePoolLI D P B Y hvr hSC a hl len call buf
+
+/-- (gen 140) **The `AsidControl` arm of `decode_invocation` at MakePool to `ArmQI`, with the source's
+childlessness** (`vspace.decode.makePoolLIE`). -/
+theorem syscall.decode_invocation.makePoolLIE {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot .AsidControl blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ (s' = s ∨ ∃ x ∈ OS, x ∈ extra.val ∧ ∃ p sb fi,
+        capA st s x = .Untyped p sb fi false ∧ sb = fl4_abi.consts.bits.ASID_POOL ∧
+        cdt.ensure_no_children st s x = ok (core.result.Result.Ok ())) ⦄ := by
+  unfold syscall.decode_invocation
+  rw [cur_thread_ok, bind_ok]
+  exact vspace.decode.makePoolLIE D P B Y hvr hSC a hl len call buf
 
 /-- (gen 131) **The `AsidControl` arm of `decode_invocation` at MakePool to `MkPoolQ`.** -/
 theorem syscall.decode_invocation.makePoolLP {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
