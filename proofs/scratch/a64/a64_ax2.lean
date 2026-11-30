@@ -397,6 +397,7 @@ import Fl4ProofsA64.P1.MdbRegRQ
 import Fl4ProofsA64.P1.MdbRunF
 import Fl4ProofsA64.P1.MdbRunQ
 import Fl4ProofsA64.P1.MdbVcArmQ
+import Fl4ProofsA64.P1.MdbVcStQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5391,3 +5392,31 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_inject_irq.vq
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ackVppi_armQIAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcWr_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VFW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DFB.bw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.dfbf_runW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofDFBf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frU_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.readFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VJ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VJ.wsfH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_state_transfer.vq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcSt_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RunB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RunB.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RunB.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMU.toB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMB.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RunB.osk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofRunBK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofRunW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofRunB0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofRunW0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.reg_set.of_wr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.regSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.regSet
