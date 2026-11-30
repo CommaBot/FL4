@@ -4491,7 +4491,19 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LiveQ.monoK
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PoolH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.growO
-#print axioms Fl4ProofsA64.P1.W7.R.ST.physA_ap ptrA_ap sizeA_ap RngKeyA.ap UtInvA.insK SrcU.full cdt.insert_with_cap.stK ZombiesFinal.insK pool_zfr pool_fresh PoolIns cdt.insert_with_cap.sysLP cdt.insert.sysLP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.physA_ap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ptrA_ap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sizeA_ap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RngKeyA.ap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtInvA.insK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SrcU.full
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.stK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ZombiesFinal.insK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_zfr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_fresh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIns
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.sysLP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert.sysLP
 #print axioms Fl4ProofsA64.P1.W7.R.ST.word_write.sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.set_asid_table.sysL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.AsW.poolH
