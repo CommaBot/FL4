@@ -49,7 +49,8 @@ variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The arms of the entry-hypothesis dispatcher** (module docstring; extended in place). -/
-def DecArmQH (cap : capability.Cap) (lbl : U64) : Prop :=
+def DecArmQH (st : machine.Store S) [L : LawfulStore st] (s : S) (cap : capability.Cap) (lbl : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) : Prop :=
   (DecArmDelQ cap lbl ∨ DecArmKQ3 cap lbl) ∨ (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetSchedParams) ∨ cap = .IrqControl ∨
     (∃ n b sd rv, cap = .Notification n b sd rv) ∨ (∃ e b sd rv g gr, cap = .Endpoint e b sd rv g gr) ∨
     (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
@@ -74,7 +75,7 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
+    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H Pt s cap)
@@ -112,7 +113,7 @@ theorem syscall.decode_invocation.armQH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
+    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H Pt s cap)

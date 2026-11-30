@@ -338,7 +338,7 @@ theorem syscall.decode_invocation.pgUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
   refine spec_ite (fun _ => ?_) (fun hc => absurd hl hc)
   refine WP.spec_bind (sched.set_thread_state.unmMid I D) fun s1 ⟨M1, vk1⟩ => ?_
   refine WP.spec_bind (Pₘ := fun r => UnmMid st H Cs OS Pt Ac s r.1) ?_ fun r M2 => ?_
-  · have hv1 : VsTy st (L.ksb s) Pp Tb Lv s1 := VsTy.keepZ hPp hTb hvs vk1.vsz
+  · have hv1 : VsTy st (L.ksb s) Pp Tb Lv s1 := VsTy.keepZ hPp hTb hvs.ty vk1.vsz
     have hk1 : L.ksb s1 = L.ksb s := M1.tz.1
     refine spec_ite (fun _ => spec_ite (fun _ => ?_) (fun _ => (WP.spec_ok _).2 M1)) (fun _ => (WP.spec_ok _).2 M1)
     simp only [Bool.false_eq_true, ↓reduceIte]
