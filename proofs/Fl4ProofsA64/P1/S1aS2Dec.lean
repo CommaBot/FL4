@@ -17,6 +17,11 @@ object, `Re r + 1 = s2lv n`, has 13 bits) and **`hD`** (no object of `Te` starts
 of **`S2DecTy.ofS2Ty`**; neither is wired into S1A's entry inputs (that needs a ruling: they would be new case facts
 of S1A's `hvs` witness, or come from an exact heap form of `Te`).
 
+Gen 23 (Architect 19:53Z, S2a decision rule): `hR` / `hD` do not follow from `HeapOK` / `H` alone — `Te` and `bits`
+are ghost data with no link to the typed heap (no `HKind` names Stage-2 objects), so a further case fact would be
+needed. As ruled, `S2DecTy` stays inside S1A's per-step input `hvs` beside `HiCap511`, and this lemma is kept for the
+later `KTab` / `HiCap511` / `S1aVsUnm` closure pass, which discharges `hR` / `hD`.
+
 Named premises: none. Case facts: none (`hR`, `hD` are hypotheses of the one lemma, reported, not wired).
 -/
 import Fl4ProofsA64.P1.MdbArmQH

@@ -189,7 +189,11 @@ implementations are grouped by subsystem under `src/arch/x86_64` and
 items to the same public modules, preserving the paths used by the backends
 and by the proof extractions (`proofs/Fl4Core` for x86_64,
 `proofs/Fl4CoreA64` for AArch64). P0 (no failure) covers both builds;
-P1 and P3 are about the x86_64 build, one serial kernel entry at a time.
+P3 is about the x86_64 build, one serial kernel entry at a time; P1 covers
+the x86_64 entries and, on AArch64, each capability invocation's decode step
+(`armQHAt`, `s1aStepH`: every CNode, TCB, VCPU, Stage-1, `HighVSpace` and
+Stage-2 arm plus Untyped Retype, ASID Assign and MakePool) from named
+premises and two per-step inputs (DESIGN.md §9).
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
 the serial gate and the local paths that run SMP today
