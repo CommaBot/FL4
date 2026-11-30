@@ -532,17 +532,22 @@ fn decode_ack_vppi<S: Store, A: Arch>(s: &mut S, a: &mut A, vc: u64, length: u64
     Ok(())
 }
 
-fn validate_vgic_lrs<S: Store>(s: &S, frame: u64, lrs: u64, gic_v3: bool) -> bool {
+/// The VGIC words a `write_state_from_frame` of `VGIC` or `VGIC_LR` takes
+/// from `frame`, each read from it once and sanitized: `VGIC_HCR`, then
+/// LRs `0..lrs` (the rest 0). `None` when an LR is illegal, having read
+/// only LRs. Reading each user word once keeps the check and the copy on
+/// the same value when another core writes the frame meanwhile.
+fn read_vgic_frame<S: Store>(s: &S, frame: u64, lrs: u64, gic_v3: bool) -> Option<(u64, [u64; 16])> {
+    let mut out = [0u64; 16];
     let mut i = 0u64;
-    while i < lrs {
+    while i < lrs && i < 16 {
         let r = vr::VGIC_LR0.wrapping_add(i);
         let val = s.read(frame.wrapping_add(r * 8));
-        if sanitize_vgic_lr(val, gic_v3).is_none() {
-            return false;
-        }
+        out[i as usize] = sanitize_vgic_lr(val, gic_v3)?;
         i += 1;
     }
-    true
+    let hcr = sanitize_vgic_hcr(s.read(frame.wrapping_add(vr::VGIC_HCR * 8)), gic_v3);
+    Some((hcr, out))
 }
 
 fn copy_reg_range_to_frame<S: Store>(s: &mut S, vc: u64, frame: u64, start: u64, end_incl: u64) {
@@ -624,9 +629,18 @@ fn read_state_to_frame<S: Store, A: Arch>(s: &mut S, a: &A, vc: u64, frame: u64,
     }
 }
 
-/// Copy selected state groups from `frame` into `vc` (and its bound TCB).
-/// Callers must have validated LRs via `validate_vgic_lrs` when `mask & sm::VGIC != 0`.
-fn write_state_from_frame<S: Store, A: Arch>(s: &mut S, a: &A, vc: u64, frame: u64, mask: u64) {
+/// Copy selected state groups from `frame` into `vc` (and its bound TCB),
+/// reading each word of `frame` at most once. For `VGIC` or `VGIC_LR`,
+/// `vgic` is `read_vgic_frame`'s result (sanitized `VGIC_HCR` and LRs),
+/// which this does not read from `frame` again.
+fn write_state_from_frame<S: Store, A: Arch>(
+    s: &mut S,
+    a: &A,
+    vc: u64,
+    frame: u64,
+    mask: u64,
+    vgic: &(u64, [u64; 16]),
+) {
     if mask == 0 {
         return;
     }
@@ -635,7 +649,10 @@ fn write_state_from_frame<S: Store, A: Arch>(s: &mut S, a: &A, vc: u64, frame: u
         copy_reg_range_from_frame(s, vc, frame, vr::ACTLR_EL1, vr::MDCCINT_EL1);
     }
     if mask & sm::HYP != 0 {
-        reg_set(s, vc, vr::VMPIDR_EL2, s.read(frame.wrapping_add(vr::VMPIDR_EL2 * 8)));
+        // `EL1_SYSREGS` (`0..=CSSELR_EL1`) has copied `VMPIDR_EL2` already.
+        if mask & sm::EL1_SYSREGS == 0 {
+            reg_set(s, vc, vr::VMPIDR_EL2, s.read(frame.wrapping_add(vr::VMPIDR_EL2 * 8)));
+        }
         reg_set(s, vc, vr::VDISR_EL2, s.read(frame.wrapping_add(vr::VDISR_EL2 * 8)));
         reg_set(s, vc, vr::VPIDR_EL2, s.read(frame.wrapping_add(vr::VPIDR_EL2 * 8)));
         reg_set(s, vc, vr::HCR_EL2, sanitize_hcr(s.read(frame.wrapping_add(vr::HCR_EL2 * 8))));
@@ -650,33 +667,25 @@ fn write_state_from_frame<S: Store, A: Arch>(s: &mut S, a: &A, vc: u64, frame: u
     if mask & sm::VGIC != 0 {
         let lrs = num_lrs(a);
         let gic_v3 = a.vcpu_gic_version() == 3;
-        reg_set(s, vc, vr::VGIC_HCR, sanitize_vgic_hcr(s.read(frame.wrapping_add(vr::VGIC_HCR * 8)), gic_v3));
+        reg_set(s, vc, vr::VGIC_HCR, vgic.0);
         reg_set(s, vc, vr::VGIC_VMCR, s.read(frame.wrapping_add(vr::VGIC_VMCR * 8)));
         copy_reg_range_from_frame(s, vc, frame, vr::VGIC_AP0R0, vr::VGIC_AP0R3);
         if gic_v3 {
             copy_reg_range_from_frame(s, vc, frame, vr::VGIC_AP1R0, vr::VGIC_AP1R3);
         }
         let mut i = 0u64;
-        while i < lrs {
-            let r = vr::VGIC_LR0.wrapping_add(i);
-            let val = s.read(frame.wrapping_add(r * 8));
-            if let Some(san) = sanitize_vgic_lr(val, gic_v3) {
-                reg_set(s, vc, r, san);
-            }
+        while i < lrs && i < 16 {
+            reg_set(s, vc, vr::VGIC_LR0.wrapping_add(i), vgic.1[i as usize]);
             i += 1;
         }
         sync_vgic_status(s, vc, lrs, gic_v3);
     } else if mask & sm::VGIC_LR != 0 {
         let lrs = num_lrs(a);
         let gic_v3 = a.vcpu_gic_version() == 3;
-        reg_set(s, vc, vr::VGIC_HCR, sanitize_vgic_hcr(s.read(frame.wrapping_add(vr::VGIC_HCR * 8)), gic_v3));
+        reg_set(s, vc, vr::VGIC_HCR, vgic.0);
         let mut i = 0u64;
-        while i < lrs {
-            let r = vr::VGIC_LR0.wrapping_add(i);
-            let val = s.read(frame.wrapping_add(r * 8));
-            if let Some(san) = sanitize_vgic_lr(val, gic_v3) {
-                reg_set(s, vc, r, san);
-            }
+        while i < lrs && i < 16 {
+            reg_set(s, vc, vr::VGIC_LR0.wrapping_add(i), vgic.1[i as usize]);
             i += 1;
         }
         sync_vgic_status(s, vc, lrs, gic_v3);
@@ -732,16 +741,20 @@ fn decode_state_transfer<S: Store, A: Arch>(
     let frame = base.wrapping_add(offset);
     let lrs = num_lrs(a);
     let gic_v3 = a.vcpu_gic_version() == 3;
-    // Validate LRs before mutating state on WriteState.
-    if !to_frame && mask & (sm::VGIC | sm::VGIC_LR) != 0 && !validate_vgic_lrs(s, frame, lrs, gic_v3) {
-        return invalid_arg(1);
+    // Read and validate the VGIC words before mutating state on WriteState.
+    let mut vgic = (0u64, [0u64; 16]);
+    if !to_frame && mask & (sm::VGIC | sm::VGIC_LR) != 0 {
+        match read_vgic_frame(s, frame, lrs, gic_v3) {
+            Some(v) => vgic = v,
+            None => return invalid_arg(1),
+        }
     }
     stall_vcpu(s, a, vc);
     sched::set_thread_state(s, ct, sched::TS_RESTART);
     if to_frame {
         read_state_to_frame(s, a, vc, frame, mask);
     } else {
-        write_state_from_frame(s, a, vc, frame, mask);
+        write_state_from_frame(s, a, vc, frame, mask, &vgic);
     }
     Ok(())
 }
@@ -834,10 +847,21 @@ fn decode_run<S: Store, A: Arch>(s: &mut S, a: &mut A, vc: u64, length: u64, cal
     let frame = base.wrapping_add(offset);
     let lrs = num_lrs(a);
     let gic_v3 = a.vcpu_gic_version() == 3;
-    if in_mask & (sm::VGIC | sm::VGIC_LR) != 0 && !validate_vgic_lrs(s, frame, lrs, gic_v3) {
-        return invalid_arg(1);
+    let mut vgic = (0u64, [0u64; 16]);
+    if in_mask & (sm::VGIC | sm::VGIC_LR) != 0 {
+        match read_vgic_frame(s, frame, lrs, gic_v3) {
+            Some(v) => vgic = v,
+            None => return invalid_arg(1),
+        }
     }
-    smp::remote_tcb_stall(s, a, Tcb(v_tcb));
+    // An inactive guest is no core's current thread, and no run of `vc` is
+    // in flight (checked above), so the stall would stall nothing. Skip it:
+    // it reads `CUR_THREAD` of the core the guest's `AFFINITY` names, which
+    // that core's local paths write beside the gate (`ARMVCPURun` runs
+    // there too, `localvm::handle_arm_vcpu_run_local`).
+    if Tcb(v_tcb).state(s) != sched::TS_INACTIVE {
+        smp::remote_tcb_stall(s, a, Tcb(v_tcb));
+    }
     let me = s.cur_cpu().wrapping_add(1);
     let prev = s.read(vc.wrapping_add(OWNER_CPU));
     if prev != 0 && prev != me {
@@ -846,16 +870,13 @@ fn decode_run<S: Store, A: Arch>(s: &mut S, a: &mut A, vc: u64, length: u64, cal
         a.fpu_release(v_tcb);
     } else {
         let mut flush_in = in_mask;
-        if in_mask & sm::VGIC == 0 && in_mask & sm::VGIC_LR != 0 {
-            let new_hcr = sanitize_vgic_hcr(s.read(frame.wrapping_add(vr::VGIC_HCR * 8)), gic_v3);
-            if new_hcr & 0xf0 != 0 {
-                flush_in |= sm::VGIC;
-            }
+        if in_mask & sm::VGIC == 0 && in_mask & sm::VGIC_LR != 0 && vgic.0 & 0xf0 != 0 {
+            flush_in |= sm::VGIC;
         }
         a.vcpu_flush_state(vc, flush_in);
     }
     s.write(vc.wrapping_add(OWNER_CPU), me);
-    write_state_from_frame(s, a, vc, frame, in_mask);
+    write_state_from_frame(s, a, vc, frame, in_mask, &vgic);
     s.write(vc.wrapping_add(RUN_CALLER), ct.0);
     s.write(vc.wrapping_add(RUN_OFFSET), offset);
     s.write(vc.wrapping_add(RUN_OUT_MASK), out_mask);
@@ -1083,6 +1104,88 @@ mod tests {
         fn putc(&mut self, _: u64) {}
         fn get_char(&mut self) -> u64 { 0 }
         fn halt(&mut self) {}
+    }
+
+    /// `Mem` counting the reads of each word in `lo..lo + 4096`.
+    struct Counted(Mem, u64, core::cell::RefCell<BTreeMap<u64, u32>>);
+    impl Counted {
+        fn count(&self, a: u64) {
+            if a >= self.1 && a < self.1 + 4096 {
+                *self.2.borrow_mut().entry(a).or_insert(0) += 1;
+            }
+        }
+        fn twice(&self) -> std::vec::Vec<u64> {
+            self.2.borrow().iter().filter(|(_, n)| **n > 1).map(|(a, _)| (*a - self.1) / 8).collect()
+        }
+    }
+    impl Store for Counted {
+        fn fetch_and(&mut self, a: u64, m: u64) -> u64 { self.count(a); self.0.fetch_and(a, m) }
+        fn read(&self, a: u64) -> u64 { self.count(a); self.0.read(a) }
+        fn write(&mut self, a: u64, v: u64) { self.0.write(a, v) }
+        fn zero(&mut self, a: u64, len: u64) { self.0.zero(a, len) }
+        fn clear_free(&mut self, a: u64, len: u64) { self.0.clear_free(a, len) }
+        fn ks_base(&self) -> u64 { self.0.ks_base() }
+        fn cur_cpu(&self) -> u64 { 0 }
+    }
+
+    /// `WriteState` reads each word of the frame at most once (the LR check
+    /// and the copy, `EL1_SYSREGS` and `HYP` on `VMPIDR_EL2`), and an
+    /// illegal LR still refuses it before any state changes.
+    #[test]
+    fn write_state_reads_each_frame_word_once() {
+        use crate::capability::FrameSize;
+        use crate::layout::node;
+        use crate::obj::node_set;
+
+        for gic_v3 in [true, false] {
+            let frame = 0x40_0000;
+            let mut s = Counted(Mem(BTreeMap::new()), frame, Default::default());
+            let mut a = VgicArch::new(gic_v3, 8);
+            let ct = Tcb(0x20_0000);
+            node_set(&mut s, 0, node::CUR_THREAD, ct.0);
+            let v = 0x30_0000;
+            let slot = Slot(0x50_0000);
+            slot.set_cap(&mut s, Cap::Frame {
+                ptr: frame,
+                size: FrameSize::Small,
+                rights: VM_READ_WRITE,
+                is_device: false,
+                mapped: false,
+                is_ept: false,
+                asid: 0,
+                vaddr: 0,
+            });
+            let ex = [slot, Slot(0), Slot(0)];
+            init(&mut s, &a, v);
+            let lr = if gic_v3 { (1u64 << 62) | (0x80 << 48) | 40 } else { (1u64 << 28) | (0x10 << 23) | 40 };
+            for r in 0..vr::VGIC_LR0 {
+                s.write(frame + r * 8, 0x100 + r);
+            }
+            for i in 0..8 {
+                s.write(frame + (vr::VGIC_LR0 + i) * 8, lr + i);
+            }
+            for mask in [sm::ALL, sm::VGIC_LR | sm::HYP | sm::EL1_SYSREGS, sm::EL1_SYSREGS | sm::HYP, sm::HYP] {
+                s.2.borrow_mut().clear();
+                ct.set_reg(&mut s, msg::msg_register(0), 0);
+                ct.set_reg(&mut s, msg::msg_register(1), mask);
+                assert!(decode_state_transfer(&mut s, &mut a, v, 2, 0, &ex, false).is_ok());
+                assert_eq!(s.twice(), std::vec::Vec::<u64>::new(), "frame words read twice, mask {mask:#x}");
+                assert_eq!(reg_get(&s, v, vr::VMPIDR_EL2), 0x100 + vr::VMPIDR_EL2);
+                if mask & (sm::VGIC | sm::VGIC_LR) != 0 {
+                    assert_eq!(reg_get(&s, v, vr::VGIC_LR0 + 7), sanitize_vgic_lr(lr + 7, gic_v3).unwrap());
+                    assert_eq!(reg_get(&s, v, vr::VGIC_HCR), sanitize_vgic_hcr(0x100 + vr::VGIC_HCR, gic_v3));
+                }
+            }
+            // An illegal LR5: refused, the VCPU unchanged.
+            s.write(frame + (vr::VGIC_LR0 + 5) * 8, if gic_v3 { (1u64 << 62) | 2000 } else { (1u64 << 28) | 1020 });
+            s.write(frame + vr::VGIC_HCR * 8, 0);
+            s.2.borrow_mut().clear();
+            ct.set_reg(&mut s, msg::msg_register(1), sm::VGIC_LR);
+            let before = reg_get(&s, v, vr::VGIC_HCR);
+            assert!(decode_state_transfer(&mut s, &mut a, v, 2, 0, &ex, false).is_err());
+            assert_eq!(s.twice(), std::vec::Vec::<u64>::new());
+            assert_eq!(reg_get(&s, v, vr::VGIC_HCR), before);
+        }
     }
 
     #[test]

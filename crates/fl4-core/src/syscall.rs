@@ -216,7 +216,7 @@ fn handle_invocation<S: Store, A: Arch>(s: &mut S, a: &mut A, is_call: bool, blo
 
 /// Where KernelInvocationReportErrorIPC puts the error string (seL4
 /// DEBUG_MESSAGE_START).
-const DEBUG_MESSAGE_START: u64 = 6;
+pub(crate) const DEBUG_MESSAGE_START: u64 = 6;
 
 fn cap_fault_recv<S: Store, A: Arch>(s: &mut S, a: &mut A, cptr: u64, lf: LookupFault) {
     let t = sched::cur_thread(s);
