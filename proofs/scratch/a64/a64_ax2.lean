@@ -373,6 +373,7 @@ import Fl4ProofsA64.P1.MdbArmQR
 import Fl4ProofsA64.P1.MdbFrUt
 import Fl4ProofsA64.P1.MdbGrowO
 import Fl4ProofsA64.P1.S1aUbW
+import Fl4ProofsA64.P1.S1aBootU
 import Fl4ProofsA64.P1.MdbArmTab
 import Fl4ProofsA64.P1.MdbArmDf
 open Lean Elab Command in
@@ -4939,3 +4940,23 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
+
+-- A64-S1A gen 6
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.tcbSlotsN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapOK.off12
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapOK.otherW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.inOther
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.offObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NtOffU.ofFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsU.ofFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserKsOff.ofKsU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtW.obj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsr_empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VrOK.toEmpty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VrOK.bootU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootPool.of_heapOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootTab.monoU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsG.toU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU.toG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU.column
