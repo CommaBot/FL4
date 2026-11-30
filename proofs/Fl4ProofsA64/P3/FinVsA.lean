@@ -77,7 +77,7 @@ theorem ExtUnmapRelE.finVsA {A : Type} {s : S} {a : A} {fk : S → Result (S × 
     (h : ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk u ({((), σ1)}, False)) :
     FinVsA Pp Tb Lv X Y T2 Sh2 σ st s a u
       ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap), σ1)}, False) := by
-  rcases h with ⟨hu, hW⟩ | ⟨slot, σ', hu, hW, hR, hE⟩
+  rcases h with ⟨hu, hW⟩ | ⟨slot, σ', hu, hW, hR, hE, -⟩
   · have e := congrArg Prod.fst hW
     simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e
     exact Or.inl ⟨hu, by rw [e]⟩

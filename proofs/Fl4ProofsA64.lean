@@ -967,5 +967,6 @@ import Fl4ProofsA64.P3.ExtVsTopA
 import Fl4ProofsA64.P3.ExtVsHitA
 import Fl4ProofsA64.P3.FinVsA
 import Fl4ProofsA64.P3.FinVsJA
+import Fl4ProofsA64.P3.FinVsXA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA

@@ -192,7 +192,7 @@ theorem ept_unmapE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     simp only [ept_is_leafE, ept_leaf_baseE]
     exact pageTailE (sz := sz) (pptr := ptr) (a := a)
       (fun s1 => do let a1 ← ar.invalidate_stage2_page a asid va; ok (s1, a1)) E.goodE (topOkS2E E)
-      (fun x sl sh h => writeS2E R E hK hT h) (Or.inl (fun h => by cases h)) hv hkd rfl hpost
+      (fun x sl sh h => writeS2E R E hK hT h) (fun x sl sh h => wrS2E E h) (Or.inl (fun h => by cases h)) hv hkd rfl hpost
   · exact Or.inl ⟨rfl, extUnmapPage_errE (herr e rfl)⟩
 
 set_option maxHeartbeats 4000000 in
@@ -225,7 +225,7 @@ theorem ept_unmap_tableE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
         Or.inr ⟨w, _, hwX, hj, rfl, hsl, rfl⟩⟩)
     rw [hres', bind_ok]
     exact tableTailE (a := a) (fun s1 => do let a1 ← ar.invalidate_stage2_vmid a asid; ok (s1, a1))
-      (fun x sl sh h => writeS2E R E hK hT h) hv hkd rfl hpost
+      (fun x sl sh h => writeS2E R E hK hT h) (fun x sl sh h => wrS2E E h) hv hkd rfl hpost
   · exact Or.inl ⟨rfl, extUnmapTable_errE (herr e rfl)⟩
 
 set_option maxHeartbeats 4000000 in
@@ -278,7 +278,7 @@ theorem unmap_page_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   have hk2 : Fl4SpecA64.rootKindAt σ (specPtr (untagA w)) = .high := hk0
   exact pageTailE (sz := sz) (pptr := ptr) (a := a)
     (fun s1 => do let a1 ← ar.invalidate_high_page a va; ok (s1, a1)) R.goodE (topOkHiE R)
-    (fun x sl sh h => writeHiE R E hK hT h) (extVaOk_hiE hva) hv hk2 rfl hpost
+    (fun x sl sh h => writeHiE R E hK hT h) (fun x sl sh h => wrHiE R h) (extVaOk_hiE hva) hv hk2 rfl hpost
 
 set_option maxHeartbeats 4000000 in
 /-- **`vspace::unmap_page_table` at a `ROOT_HIGH` ASID against `extUnmapTable .high`** (module docstring). -/
@@ -343,7 +343,7 @@ theorem unmap_page_table_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   rw [hres', bind_ok]
   have hk2 : Fl4SpecA64.rootKindAt σ (specPtr (untagA w)) = .high := hk0
   exact tableTailE (a := a) (fun s1 => do let a1 ← ar.invalidate_high_vspace a (untagA w); ok (s1, a1))
-    (fun x sl sh h => writeHiE R E hK hT h) hv hk2 rfl hpost
+    (fun x sl sh h => writeHiE R E hK hT h) (fun x sl sh h => wrHiE R h) hv hk2 rfl hpost
 
 set_option maxHeartbeats 2000000 in
 /-- **`vspace::unmap_page_table` at a `ROOT_S2` ASID is `ept::unmap_table`.** -/

@@ -13,6 +13,8 @@ three-way tops (Stage-1 / Stage-2 / high) against `fl4FinaliseCap`, without VS g
 * **`ExtUnmapRelE`** (the Ext `UnmapRelA`): FL4 returns its inputs and the spec's run is `{((), σ)}`, or FL4 writes 0
   at one word, then runs its flush `fl`, and the spec's run is the single `{((), σ')}` with `VsRelA` and `ExtVsRelA`
   at the written memory and `σ'` (`Ext/Stage2` models no TLB operation, so there is no machine-state outcome).
+  (S3 gen 25, ruling 22:14Z item 1, forced strengthening) and **`ExtWrE`**: where the word lies and which spec object
+  changes (`wrS2E` / `wrHiE`, a hypothesis `hwe` of `pageTailE` / `tableTailE`), for `P3/FinVsXA`'s `JAtZAX` lift.
 * **Ext tops**: **`ept_unmapE`** (`ept::unmap` ↔ `extUnmapPage .stage2`, any ASID), **`ept_unmap_tableE`**
   (`ept::unmap_table` ↔ `extUnmapTable .stage2`), **`unmap_page_hiE`** (`vspace::unmap_page` at a `ROOT_HIGH` ASID ↔
   `extUnmapPage .high`), **`unmap_page_table_hiE`** / **`unmap_page_table_s2E`** (`vspace::unmap_page_table` at a
@@ -323,6 +325,53 @@ theorem writeHiE {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
 
 end wr
 
+/-! ## Where the write lands (S3 gen 25) -/
+
+/-- (S3 gen 25, ruling 22:14Z item 1) **Where an Ext unmap's zero write lands**: word `j < 512` of a page-aligned
+page `q` that is a Stage-2 page (`S2PgE`), a window's level-1 page or a Stage-1 table of `Tb`; and the spec's outcome
+changes only the heap, and there only the object `specPtr p0` of a Stage-2 root, a window, a Stage-2 table or a
+Stage-1 table. -/
+def ExtWrE (Tb X Y T2 : Set U64) (σ : Fl4SpecA64.State Unit) (slot : U64) (σ' : Fl4SpecA64.State Unit) : Prop :=
+  (∃ q j : U64, j.val < 512 ∧ slot = peAF q j ∧ 4096 ∣ q.val ∧
+    (q ∈ S2PgE X T2 ∨ (∃ y ∈ Y, q = wa y 4096#u64) ∨ q ∈ Tb)) ∧
+  ∃ p0 : U64, (p0 ∈ X ∨ p0 ∈ Y ∨ p0 ∈ T2 ∨ p0 ∈ Tb) ∧
+    ∃ kh, σ' = { σ with kheap := kh } ∧ ∀ p, p ≠ specPtr p0 → kh p = σ.kheap p
+
+section wrl
+variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y T2 : Set U64} {Sh2 : U64 → Nat} {σ : Fl4SpecA64.State Unit}
+
+/-- (S3 gen 25) **A Stage-2 slot's write lands in a Stage-2 page and changes its table or root.** -/
+theorem wrS2E {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {a : U64} {sl : Fl4SpecA64.ExtSlot}
+    {sh : Nat} (h : SlotRelE (G2E T2 Sh2) (TopS2E X) a sl sh) :
+    ExtWrE Tb X Y T2 σ a (extSlotWriteX σ sl .invalidPTE) := by
+  rcases h with ⟨t, i, ⟨ht, -⟩, hi, rfl, rfl⟩ | ⟨r, j, hr, hj, rfl, rfl, -⟩
+  · refine ⟨⟨t, i, hi, rfl, E.tal t ht, Or.inl (Or.inl ht)⟩, t, Or.inr (Or.inr (Or.inl ht)),
+      extSlotKhX σ _ .invalidPTE, rfl, fun p hp => kheap_writeX (σ := σ) (sl := .pt (specPtr (peAF t i))) (pte := .invalidPTE) (x := p) ?_⟩
+    rw [slotObjPtE (Nat.mod_eq_zero_of_dvd (E.tal t ht)) hi]
+    exact hp
+  · have hj1 : j.val < 1024 := by have := s2GeomNumE.2.2.1; omega
+    obtain ⟨q, j', hq, hj', e⟩ := rootWordE (E.xal r hr) hj1
+    refine ⟨⟨q, j', hj', e, ?_, Or.inl (Or.inr ⟨r, hr, hq⟩)⟩, r, Or.inl hr, extSlotKhX σ _ .invalidPTE, rfl,
+      fun p hp => kheap_writeX (σ := σ) (sl := .root (specPtr r) j.val) (pte := .invalidPTE) (x := p) hp⟩
+    rcases hq with h | h <;> rw [h]
+    · exact al4kE (E.xal r hr)
+    · exact al4kHiE (E.xal r hr)
+
+/-- (S3 gen 25) **A window slot's write lands in a window's level-1 page or a Stage-1 table below it.** -/
+theorem wrHiE {mem : U64 → U64} {ksb : U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {a : U64}
+    {sl : Fl4SpecA64.ExtSlot} {sh : Nat} (h : SlotRelE (G1E Tb Lv) (TopHiE Y) a sl sh) :
+    ExtWrE Tb X Y T2 σ a (extSlotWriteX σ sl .invalidPTE) := by
+  rcases h with ⟨t, i, ⟨ht, -, -⟩, hi, rfl, rfl⟩ | ⟨y, j, hy, hj, rfl, rfl, -⟩
+  · refine ⟨⟨t, i, hi, rfl, R.al t ht, Or.inr (Or.inr ht)⟩, t, Or.inr (Or.inr (Or.inr ht)),
+      extSlotKhX σ _ .invalidPTE, rfl, fun p hp => kheap_writeX (σ := σ) (sl := .pt (specPtr (peAF t i))) (pte := .invalidPTE) (x := p) ?_⟩
+    rw [slotObjPtE (R.al_mod ht) hi]
+    exact hp
+  · exact ⟨⟨_, j, hj, rfl, al4kHiE (R.yal y hy), Or.inr (Or.inl ⟨y, hy, rfl⟩)⟩, y, Or.inr (Or.inl hy),
+      extSlotKhX σ _ .invalidPTE, rfl,
+      fun p hp => kheap_writeX (σ := σ) (sl := .root (specPtr y) j.val) (pte := .invalidPTE) (x := p) hp⟩
+
+end wrl
+
 /-! ## The post -/
 
 /-- **The post of the Ext unmaps** (module docstring); `fk` is FL4's continuation after the write (its flush). -/
@@ -332,7 +381,7 @@ abbrev ExtUnmapRelE (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y T2 : Set U64) (Sh2
   (r = ok (s, a) ∧ W = ({((), σ)}, False)) ∨
     ∃ slot σ', r = fk (L.wr s slot 0#u64) ∧ W = ({((), σ')}, False) ∧
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) σ' ∧
-      ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s slot 0#u64)) σ'
+      ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s slot 0#u64)) σ' ∧ ExtWrE Tb X Y T2 σ slot σ'
 
 section spec
 variable {σ : Fl4SpecA64.State Unit} {k : Fl4SpecA64.ExtRootKind} {r : Fl4SpecA64.ObjRef}
@@ -393,6 +442,7 @@ theorem pageTailE {A : Type} {s : S} {a : A} (fk : S → Result (S × A)) (hG : 
     (hwr : ∀ x sl sh, SlotRelE G Top x sl sh →
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s x 0#u64)) (L.ksb (L.wr s x 0#u64)) (extSlotWriteX σ sl .invalidPTE) ∧
       ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s x 0#u64)) (extSlotWriteX σ sl .invalidPTE))
+    (hwe : ∀ x sl sh, SlotRelE G Top x sl sh → ExtWrE Tb X Y T2 σ x (extSlotWriteX σ sl .invalidPTE))
     {k : Fl4SpecA64.ExtRootKind} {r : Fl4SpecA64.ObjRef} {asid : Fl4SpecA64.Asid} {va pptr : U64}
     {sz : capability.FrameSize} (hg : Fl4SpecA64.extVaOk k va.bv) (hv : Fl4SpecA64.vspaceForAsid asid σ = some r)
     (hk : Fl4SpecA64.rootKindAt σ r = k)
@@ -434,13 +484,14 @@ theorem pageTailE {A : Type} {s : S} {a : A} (fk : S → Result (S × A)) (hG : 
     exact Or.inl ⟨rfl, hspec.1 fun h => hq (hm.1 h.2).2⟩
   rw [if_neg (by rw [hq, bne_self_eq_false]; exact Bool.false_ne_true), L.write_eq, bind_ok]
   obtain ⟨R1, E1⟩ := hwr _ _ _ hsr
-  exact Or.inr ⟨lsl, _, rfl, hspec.2 ⟨by rw [hs, pbfs_eqA], hm.2 ⟨hb, hq⟩⟩, R1, E1⟩
+  exact Or.inr ⟨lsl, _, rfl, hspec.2 ⟨by rw [hs, pbfs_eqA], hm.2 ⟨hb, hq⟩⟩, R1, E1, hwe _ _ _ hsr⟩
 
 /-- **The write after the table search** (`ept::unmap_table` / `unmap_page_table` after their loops). -/
 theorem tableTailE {A : Type} {s : S} {a : A} (fk : S → Result (S × A))
     (hwr : ∀ x sl sh, SlotRelE G Top x sl sh →
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s x 0#u64)) (L.ksb (L.wr s x 0#u64)) (extSlotWriteX σ sl .invalidPTE) ∧
       ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s x 0#u64)) (extSlotWriteX σ sl .invalidPTE))
+    (hwe : ∀ x sl sh, SlotRelE G Top x sl sh → ExtWrE Tb X Y T2 σ x (extSlotWriteX σ sl .invalidPTE))
     {k : Fl4SpecA64.ExtRootKind} {r : Fl4SpecA64.ObjRef} {asid : Fl4SpecA64.Asid} {va pt : U64}
     (hv : Fl4SpecA64.vspaceForAsid asid σ = some r) (hk : Fl4SpecA64.rootKindAt σ r = k)
     {Wt : Option Fl4SpecA64.ExtSlot} (hW : Fl4SpecA64.extFindTableSlot σ k.geom r va.bv (specPtr pt) = Wt)
@@ -458,7 +509,7 @@ theorem tableTailE {A : Type} {s : S} {a : A} (fk : S → Result (S × A))
   | some x =>
     obtain ⟨sl, sh, hWt, hsr⟩ := hp
     obtain ⟨R1, E1⟩ := hwr _ _ _ hsr
-    refine Or.inr ⟨x, _, ?_, hspec.2 sl hWt, R1, E1⟩
+    refine Or.inr ⟨x, _, ?_, hspec.2 sl hWt, R1, E1, hwe _ _ _ hsr⟩
     simp only [L.write_eq, bind_ok] <;> rfl
 
 end tails
