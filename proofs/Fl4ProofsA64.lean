@@ -585,3 +585,15 @@ import Fl4ProofsA64.P2.MoveSlS
 import Fl4ProofsA64.P2.InvMove
 import Fl4ProofsA64.P2.InvSCA
 import Fl4ProofsA64.P2.InvLPG3
+import Fl4ProofsA64.P2.SlOnceL
+import Fl4ProofsA64.P2.SlNUA
+import Fl4ProofsA64.P2.SlOnceN
+import Fl4ProofsA64.P2.SlNUF
+import Fl4ProofsA64.P2.SlOnceP
+import Fl4ProofsA64.P2.SlOnceA
+import Fl4ProofsA64.P2.SlOnceB
+import Fl4ProofsA64.P2.SlOnceT
+import Fl4ProofsA64.P2.SlOnceU
+import Fl4ProofsA64.P2.SlOnceR1
+import Fl4ProofsA64.P2.SlOnceR2
+import Fl4ProofsA64.P2.SlOnceT2
