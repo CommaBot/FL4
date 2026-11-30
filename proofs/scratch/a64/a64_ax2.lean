@@ -367,6 +367,8 @@ import Fl4ProofsA64.P1.MdbArmDf
 import Fl4ProofsA64.P1.MdbArmDfB
 import Fl4ProofsA64.P1.MdbArmDm
 import Fl4ProofsA64.P1.MdbRtBlk
+import Fl4ProofsA64.P1.MdbTabKeep
+import Fl4ProofsA64.P1.MdbRtArm
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4919,3 +4921,45 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.blk
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.blkI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.blkN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.ofW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofWK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDFK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqAck_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqAck_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tls_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tls_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcRead_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcRead_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDFBK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDFB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDMK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scConsumed_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scConsumed_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIV.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.poolW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.apFwd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_ne_ap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.apBack
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.armQIV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_armQIV
