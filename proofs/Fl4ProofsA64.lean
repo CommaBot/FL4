@@ -642,3 +642,8 @@ import Fl4ProofsA64.P2.InvDelPteRaR
 import Fl4ProofsA64.P2.InvPmDecR
 import Fl4ProofsA64.P2.InvPmLPG6
 import Fl4ProofsA64.P2.PteReachV
+import Fl4ProofsA64.P2.InvPmU
+import Fl4ProofsA64.P2.InvPmPdw
+import Fl4ProofsA64.P2.InvPmRoot
+import Fl4ProofsA64.P2.InvPmDecRd
+import Fl4ProofsA64.P2.InvPmWalkA

@@ -3080,6 +3080,116 @@ MODULES.update({
                (r'-- a64: not ported (?!pmRS_of_ptU )([^\n]*)', r'-- a64: in P2/InvPmDec.lean: \1')],
     },
 })
+# P2-A64I gen 7 (stage 2, ruled 03:19Z: drop the false `PmAccW` route, port x86_64's user-word route): the PageMap
+# path at the user-word sets `PmRSU` / `PmWSU` (x86_64 pte gen 12 `InvPmU`: an accepted run whose decode errors writes the
+# caller's IPC-buffer word, so `acc` is asked at aligned user words too). AArch64 deltas: `pm_pathOblU` /
+# `pm_localPathU` take the shared [P] `hub` (`CurUnbound`) and write the declined words through `IoPre.ds_notSpecial`
+# (as gen 5's `InvPmLP`); x86_64's `pmWS_of_ptU` / `pmRSU_ioRS` / `pmWSU_ioWS` (whole `IoRS` / `IoWS` of `ptU K`, false
+# under rule 8), the superseded `PmBlkUW`, `pm_iw` (P3 `ioPre_wr_hIw`) and `PmObl3` (chain state) are left out: the
+# AArch64 inclusions are the tagged ones of `P2/InvPmUA.lean`.
+_I7_U_NOTE = ('\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `pm_pathOblU` / `pm_localPathU` take the '
+              'shared **[P]\n`hub`** (`CurUnbound K.vcpuOf (L.curW s)`) and write the declined prefix words through '
+              '`IoPre.ds_notSpecial`\n(as `P2/InvPmLP.lean`); left out (`-- a64: not ported`): `pmWS_of_ptU`, '
+              '`pmRSU_ioRS`, `pmWSU_ioWS` (the whole\n`IoRS` / `IoWS` of `ptU K`: false under rule 8, the tagged '
+              'inclusions are `P2/InvPmUA.lean`\'s), `PmBlkUW` (superseded\nby `PmBlkUW2`, ruling 03:19Z), `pm_iw` '
+              '(x86_64 P3 `ioPre_wr_hIw`), `PmObl3` (chain state). Named premises of\n`pm_localPathU`: [W] `hacc` '
+              '(`PmAccUW`), `hdec`, `hmv`, `hra`, `hroA` (`PmRoAccW`), `hro`; [J] `huf`; [P] `hm`, `hub`.\n-/\n')
+# x86_64's chain-state sections' `Fl4Spec` variables (no `Fl4Spec` on AArch64).
+_I7_CR3 = (r'(?m)^variable \{A3 : Type\} \{arI : machine\.Arch A3\} \{AR : A3 → Fl4Spec\.Cr3 → Prop\}.*\n', '')
+MODULES.update({
+    'InvPmU': {
+        'keep': ['PmRSU', 'PmWSU', 'pmRS_U', 'pmWS_U', 'pmRSU_nu', 'pmWSU_nu', 'alt_pmU', 'PmAccUW', 'PmRoAccW',
+                 'pm_pathOblU', 'pm_pathSideU', 'pm_readOnceU', 'pm_localPathU'],
+        'imports': {'Fl4Proofs.P2.InvPmTop2': 'Fl4ProofsA64.P2.InvPmDecR', 'Fl4Proofs.P2.E2EVFl4W9': None},
+        'text': [('\n-/\nimport ', _I7_U_NOTE + 'import '),
+                 ('theorem pm_pathOblU (hK : RegionOKP K) {P : S → Prop}\n'
+                  '    (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n',
+                  'theorem pm_pathOblU (hK : RegionOKP K) {P : S → Prop}\n'
+                  '    (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n'
+                  '    (hub : ∀ s, P s → CurUnbound K.vcpuOf (L.curW s))  -- a64: [P] the invoking thread is unbound\n'),
+                 (_I5_OBL_X86, _I5_OBL_A64),
+                 ('    {P : S → Prop} (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n'
+                  '    (hacc : PmAccUW st ar number p K Locks P)',
+                  '    {P : S → Prop} (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n'
+                  '    (hub : ∀ s, P s → CurUnbound K.vcpuOf (L.curW s))  -- a64: [P] the invoking thread is unbound\n'
+                  '    (hacc : PmAccUW st ar number p K Locks P)'),
+                 ('  obl := pm_pathOblU hK hPE hacc hdec hmv\n', '  obl := pm_pathOblU hK hPE hub hacc hdec hmv\n')],
+        're': [(r'\bko : U64 → Serial\.ClsOwner U64\b', 'ko : U64 → Fl4Proofs.P2.Serial.ClsOwner U64'),
+               (r'open Fl4ProofsA64\.P2\.E2EV\n', ''), _I7_CR3],
+    },
+})
+# The start fact `PmPreG` (x86_64 pte gens 13-14 `InvPmPdw` / `InvPmRoot`: `PmEx`, `PmRoot`, `plan_with_mapR`,
+# `pmRoot_of_planD` / `pmRoot_of_qf`). AArch64 delta: `PmPreG` also holds [J] `PmVs` (the VSpace layout `VsLayA` at the
+# start state, `P2/PteReachV.lean`, with no page table at address 0: x86_64 reads both off its P3 bundle, `SlJAtZ` and
+# `SlJAtZ.spe_ne0`). The user-write stability half (`pmEx_wr`, `pmRoot_wr`, `planMap_userWr`, `pm_pdwG`: P3
+# `SlJAt` / `VsAg` facts) and `pmEx_of_plan` (P3 `Ipc.exAt` helpers) are left out: the AArch64 path keeps `huf` [J].
+_I7_PDW_NOTE = ('\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `PmEx`, `pmEx_slots`, `PmRoot`, `PmPreG` '
+                'only; `PmPreG`\nalso holds **[J] `PmVs`** (the VSpace layout `VsLayA` at the start state, '
+                '`P2/PteReachV.lean`, and no page table\nat address 0; x86_64 reads both off its P3 bundle). Left out '
+                '(`-- a64: not ported`): the user-write stability\nhalf (`pmEx_wr`, `vsAg_userWr`, `pageEntry_userWr`, '
+                '`pmRoot_wr`, `planMap_userWr`, `pm_pdwG`: P3 `SlJAt` / `VsAg`\nfacts; the AArch64 path keeps `huf` '
+                '[J]) and `LkOr0` / `lookup_extra_*` / `pmEx_of_plan` (P3 `Ipc.exAt` helpers).\n-/\n')
+_I7_PMVS = """variable (st) in
+/-- (a64) [J] **The VSpace layout at the start state** (`VsLayA`, `P2/PteReachV.lean`; x86_64 reads it off its P3
+bundle `SlJAtZ`), with no page table at address 0 (x86_64: `SlJAtZ.spe_ne0`; the plan locks no leaf at 0). -/
+def PmVs (K : KLayoutP) (s : S) : Prop :=
+  ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), VsLayA st K Pp Tb Lv s ∧ 0#u64 ∉ Tb
+
+variable (st) in
+/-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`). -/
+"""
+MODULES.update({
+    'InvPmPdw': {
+        'keep': ['PmEx', 'pmEx_slots', 'PmRoot', 'PmPreG'],
+        'imports': {'Fl4Proofs.P2.InvPD': None, 'Fl4Proofs.P3.IpcGrant': 'Fl4ProofsA64.P2.PteReachV'},
+        'text': [('\n-/\nimport ', _I7_PDW_NOTE + 'import '),
+                 ('variable (st) in\n/-- **The PageMap path\'s start fact with `PmEx` and `PmRoot`** (module docstring). -/\n',
+                  _I7_PMVS),
+                 ('  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s\n',
+                  '  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s  -- a64: [J] `PmVs`\n')],
+        're': [_I7_CR3],
+    },
+    'InvPmRoot': {
+        'keep': ['plan_with_mapR', 'pmRoot_of_planD', 'pmRoot_of_qf'],
+        'imports': {'Fl4Proofs.P2.InvPmTop3': 'Fl4ProofsA64.P2.InvPmPdw'},
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `plan_with_mapR`, '
+                  '`pmRoot_of_planD`,\n`pmRoot_of_qf` only (the AArch64 `plan_with` checks `find_vspace_for_asid` as '
+                  'x86_64\'s #109 arm, before\n`map_attr_local`); `pmPreG_of` / `pm_pdwF` (over x86_64\'s three-part '
+                  '`PmPreG` and `pm_pdwG`) are left out.\n-/\nimport ')],
+        're': [_I7_CR3, (r'open Fl4ProofsA64\.P2\.E2EV\n', ''), (r'\bX86PageMap\b', 'ARMPageMap')],
+    },
+})
+# The decode's first reads (x86_64 pte gen 14 `InvPmDecRd`: `msgReg_lt`, `decode_nof`, `cap_pml4_nof`, `pm_decRdC`,
+# `pm_decRd`) over the AArch64 region-tagged read set `IoRSR (ptU K)` (rule 8: `IoRS (ptU K)` holds another bound
+# thread's registers, no `PmRSU` words), so every read word comes from the tagged `IoPre` lemmas (`ndR`, `regR`,
+# `slotR`). The walk half (`pm_decWalkC`, `pm_decWalk`) is AArch64's own (`P2/InvPmWalkA.lean`).
+_I7_OB = "    obtain ⟨_, -, h'⟩ := bind_eq_ok h'\n"
+_I7_DEC13_X86 = ('      let i4 ← capability.unpack_asid w0 54#u64 w1\n      let i5 ← lift (w1 &&& capability.PTR_MASK)\n'
+                 "      ok (capability.Cap.Frame p fs i3 b b1 b2 i4 i5)) = ok c := h\n" + _I7_OB * 10 +
+                 "    cases ok_inj_ff h'\n    exact fun _ _ _ e => by simp at e\n")
+_I7_DEC13_A64 = ('      let i4 ← capability.unpack_asid w0 54#u64 w1\n      if b2\n      then\n'
+                 '        let i5 ← lift (w1 &&& capability.PTR_MASK)\n        ok (capability.Cap.Frame p fs i3 b b1 b2 i4 i5)\n'
+                 '      else\n        let i5 ← capability.unpack_ptr w1\n'
+                 "        ok (capability.Cap.Frame p fs i3 b b1 b2 i4 i5)) = ok c := h  -- a64: the `b2` choice of the pointer word\n"
+                 + _I7_OB * 9 + "    split at h' <;>  -- a64: both pointer choices give a frame cap\n"
+                 "      (obtain ⟨_, -, h'⟩ := bind_eq_ok h'\n       cases ok_inj_ff h'\n       exact fun _ _ _ e => by simp at e)\n")
+_I7_RS = [(r'IoRS \(st := st\) K\.ptU Locks s\b', 'IoRSR st K.ptU Locks s'), (r'\(P\.nd layout', '(P.ndR layout'),
+          (r'\(P\.reg \(', '(P.regR ('), (r'\bP\.slot \(Locks := Locks\)', 'P.slotR (Locks := Locks)')]
+MODULES.update({
+    'InvPmDecRd': _i4(
+        keep=['msgReg_lt', 'decode_nof', 'cap_pml4_nof', 'pm_decRdC', 'pm_decRd'],
+        imports={'Fl4Proofs.P2.InvPmDecG': 'Fl4ProofsA64.P2.InvPmRoot'},
+        extra_text=[('import Fl4ProofsA64.P2.InvPmRoot  -- a64: x86_64 P2.InvPmDecG\n',
+                     'import Fl4ProofsA64.P2.InvPmRoot  -- a64: x86_64 P2.InvPmDecG\n'
+                     'import Fl4ProofsA64.P2.InvDelPteIoR  -- a64: `IoRSR` and the tagged `IoPre` lemmas\n'),
+                    ('No named premise. New module;',
+                     'AArch64 (P2-A64I gen 7): the read hypothesis is over `IoRSR (ptU K) s` (`P2/InvDelPteIoR.lean`, '
+                     'rule 8),\nnot `IoRS (ptU K) s`; `pm_decWalkC` / `pm_decWalk` are left out (the AArch64 walk: '
+                     '`P2/InvPmWalkA.lean`).\n\nNo named premise. New module;'),
+                    ('  obtain ⟨⟨hJ, hq, hG⟩, hEx, hRt⟩ := hE\n', '  obtain ⟨⟨hJ, hq, hG⟩, hEx, hRt, -⟩ := hE  -- a64: `PmVs`\n'),
+                    (_I7_DEC13_X86, _I7_DEC13_A64)],
+        re=_I4_RE + _I7_RS),
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
