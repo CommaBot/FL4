@@ -1,5 +1,9 @@
 /-
-P1 (aarch64, A64-Boot gen 1): **a concrete boot-state witness for the S1a boot column** (Architect ruling 04:19Z).
+P1 (aarch64, A64-Boot gens 1–2): **the minimal idle-only boot witness `w0`** (Architect rulings 04:19Z, 05:13Z).
+
+`w0` proves that the A64 P1 + P2 hypotheses are jointly consistent (not vacuous). It is **not** the output of
+`create_root_task`: it is the kernel state after the steps of boot that build the idle threads, with no root task
+(gen 3's `w1` is the post-`create_root_task` state). `BootBxi` proves `BXI` at it, `P2/BootEpA` the epoch contract.
 
 S1aBoot (A64-S1A gen 3) proves the S1a boot column from nine boot-state facts taken as hypotheses (A64-S1A gen 3
 handoff, items 1–9). This module bundles them as **`BootItems st H OS s`** (a record of exactly those nine facts, no
@@ -9,42 +13,44 @@ new invariant) and builds one state that satisfies all nine, over a concrete sto
   `S1aCase`, `PlaceNU`, `PoolNamed`, `PoolIdx`, `VsTy`, `VcOK`, `VcTy`, `KsBridge`.
 * **The store `bst` / `bL`**: memory a function from words to words, `write` as `Function.update`, `zero` /
   `clear_free` as the range clear. **`bL : LawfulStore bst`** holds every law, so the class is satisfiable.
-* **The boot state** (crates/fl4-kernel-aarch64/src/lib.rs:734–738): the kernel-state block at `kb`, cleared by
-  `s.zero(ks_base, ks::SIZE)`, then `ks_set(KERNEL_ROOT, empty_root)`. **`bootS kb r`** is the zero memory with `r` at
-  `kb + 48` (`ks::KERNEL_ROOT` = 48).
+* **The boot state `bootS kb ib nc r now mt`** (memory `bootM`, core 0), word for word what boot writes:
+  * crates/fl4-kernel-aarch64/src/lib.rs:734–738: the block at `kb` cleared (`s.zero(ks_base, ks::SIZE)`), then
+    `KERNEL_ROOT` (`kb + 48`) `= r`;
+  * `create_idle_threads` / `create_idle_thread` (crates/fl4-core/src/boot.rs:677–704), per core `c < nc`, at
+    `now = a.now()` and `mt = us_to_ticks(max_period_us)`: node `CUR_TIME = now`; the idle TCB (`idle_base +
+    8192·c`) and SC (`+ 4096`) zeroed; `regs::init_context` (every register 0, `SPSR_EL1 = PSTATE_USER`); `FLAGS =
+    FPU_DISABLED`; `STATE = TS_IDLE`; `AFFINITY = c`; the name `"idle_thread"`; node `IDLE_THREAD`;
+    `configure_sched_context` (TCB `SC`, `refill_new` at period 0 with `MIN_REFILLS`: head 0, tail 1, refills
+    `(now, mt), (now, 0)`, SC `TCB`); SC `CORE = c`; node `IDLE_SC`, `CUR_THREAD`, `CUR_SC`, `REPROGRAM = 1`,
+    `SCHED_ACTION = ACTION_RESUME_CURRENT`;
+  * `init_core_state` (boot.rs:733–750) without the root task: each idle thread on its own core's debug list
+    (`DEBUG_BUILD`, `debug_append` by affinity: `DEBUG_TCBS` = the idle TCB, links null), `CUR_DOMAIN = 0`,
+    `DOMAIN_TIME = 2^56 - 1`, the domain schedule's entry 0 `(0, 2^56 - 1)`, `NUM_NODES = nc`.
 * **The heap `bootH kb ib nc`**:
-  * the idle area (boot.rs:65–66, lib.rs:55–63: per core a 4 KiB TCB and then a 256-byte SC, stride 8192, from
-    `idle_base` = `ib`): `nc` idle TCBs (`.tcb`) at `ib + 8192·c` and their SCs (`.sc 8`) at `+ 4096`;
-  * S1aKsGlob's `ksWitH kb`, the static `other` tiles of the globals and the ASID table (the `HeapKsOff`
-    model).
+  * `nc` idle TCBs (`.tcb`) at `ib + 8192·c` and their SCs (`.sc 8`) at `+ 4096`, the IdleArea layout (lib.rs:55–63);
+  * **`ks64H kb`**: 64-byte `other 6` tiles of the globals and the ASID table (S1aKsGlob's `HeapKsOff` model at
+    `KsArea`'s `align(64)`).
 * **The slot set `bootOS ib nc`**: the seven slots of every idle TCB.
 * **`BootLay kb ib nc`**, the layout facts:
-  * `kb` is 256-aligned and the block does not wrap;
-  * `ib` is 4096-aligned and nonzero, and the idle area does not wrap;
+  * `kb` is 64-aligned and nonzero and the block does not wrap;
+  * `ib` is 4096-aligned and nonzero, `0 < nc ≤ 128`, and the idle area does not wrap;
   * the idle area lies apart from the block.
 * **`bootItems`**: `BootLay` gives `BootItems bst (bootH …) (bootOS …) (bootS …)`, every item proved
   (`boot_asZero`, `boot_slotPlaced`, `boot_tcbSlots`, `bootH_ksOff`, `boot_slotKs`, `boot_vrOK`, `boot_sbW`,
   `boot_vcW`, `boot_null`). Item 6 is stated at `Sg = H.frame`, `Scs = H.scs`, `Z = H.scBits` (`EntryInvA.bxi`'s
   instantiation), with `Vc = Pt = ∅`.
-* **`bootEpochP1`** gives the EpochA / `BootVb` conjuncts that P1 can state at the same witness:
+* **`bootEpochP1`** gives the EpochA conjuncts that P1 can state at the same witness:
   * `HeapOK`, `OSOK` (`EntryInvA.os`), `UserOK` at `U = ∅` (`EntryInvA.user`), and `ksw`;
-  * `ScAff` (the source of `VtEntB.aff`);
+  * `ScAff` (the source of `VtEntB.aff`: each idle SC's `CORE` is its thread's affinity);
   * the ASID table off `K0.vcpus` (`Vc = ∅`);
   * `KsU`, `UserKsOff` and `NtOffU` at `Ub = U = ∅`.
-* **`boot_witness`**: one concrete instance, with `kb = 2^30`, `ib = 2^31`, 128 cores, nonempty (the core-0 idle
-  TCB is in the heap).
+* **`boot_witness`**: one concrete instance, with `kb = 2^30`, `ib = 2^31`, 128 cores, nonempty.
 
-**Idealised** (what the witness does not model faithfully):
-* The state is the one **before `create_root_task`** (lib.rs:742). Items 1 and 9 are false after it:
-  `init_asid_pool` writes the ASID-table entry of the root pool (boot.rs:668–673), and the root CNode / root TCB
-  slots hold caps.
-* The idle TCBs are typed but still zero; `create_idle_threads` runs inside `create_root_task`.
-* `kb` is taken 256-aligned to reuse `ksWitH`. The real `KsArea` is only `align(64)` (lib.rs:59); 64-byte tiles
-  would cover it.
+**Idealised** (what `w0` does not model):
+* No root task (`rootserver_objects` … `init_root_thread`, `init_asid_pool`, `create_untypeds`, the root thread
+  as `SCHED_ACTION`, the IRQ states of `init_root_cnode` and of lib.rs:756–767): items 1 and 9 hold because of it.
 * Memory outside the block and the idle area is zero, where the real kernel holds the image, the root task and
-  the modules. No item reads it.
-* `BXI` (`EntryInvA.bxi`) is not proved here, so `EntryInvA` / `BootVb` / `EpochA` are not built in full (handoff
-  gen-2 plan).
+  the modules. Nothing reads it.
 
 Named premises: none. Case facts: none new.
 -/
@@ -158,33 +164,150 @@ instance bL : LawfulStore bst where
 
 /-! ## The boot state, heap and slot set -/
 
+/-- A number as a word. -/
+def bwv (n : Nat) : U64 := ⟨BitVec.ofNat 64 n⟩
+
+theorem bwv_val {n : Nat} (h : n < 2 ^ 64) : (bwv n).val = n := by
+  show (BitVec.ofNat 64 n).toNat = n
+  simp only [BitVec.toNat_ofNat]; omega
+
 /-- The idle TCB of core `c < nc`. -/
 def IdleT (ib : U64) (nc : Nat) (t : U64) : Prop := ∃ c, c < nc ∧ t.val = ib.val + c * 8192
 
 /-- The idle SC of core `c < nc`. -/
 def IdleS (ib : U64) (nc : Nat) (p : U64) : Prop := ∃ c, c < nc ∧ p.val = ib.val + c * 8192 + 4096
 
+/-- **The kernel-state block's static objects** (gen 2): 64-byte `other 6` tiles over the globals
+`[kb, kb + 223488)` and the ASID table `[kb + 772352, kb + 773376)`, the 128 nodes in between object-free
+(S1aKsGlob's `ksWitH` model at `KsArea`'s `align(64)`, lib.rs:59). -/
+def ks64H (kb : U64) : Heap := fun q =>
+  if q.val % 64 = 0 ∧ kb.val ≤ q.val ∧
+      (q.val < kb.val + 223488 ∨ (kb.val + 772352 ≤ q.val ∧ q.val < kb.val + 773376)) then some (.other 6)
+  else none
+
+theorem ks64H_eq {kb q : U64} {k : HKind} (h : ks64H kb q = some k) :
+    k = .other 6 ∧ q.val % 64 = 0 ∧ kb.val ≤ q.val ∧
+      (q.val < kb.val + 223488 ∨ (kb.val + 772352 ≤ q.val ∧ q.val < kb.val + 773376)) := by
+  unfold ks64H at h
+  by_cases hc : q.val % 64 = 0 ∧ kb.val ≤ q.val ∧
+      (q.val < kb.val + 223488 ∨ (kb.val + 772352 ≤ q.val ∧ q.val < kb.val + 773376))
+  · rw [if_pos hc] at h
+    cases h
+    exact ⟨rfl, hc⟩
+  · rw [if_neg hc] at h
+    cases h
+
+theorem bw_two6 : (2 : Nat) ^ 6 = 64 := by norm_num
+
+/-- An aligned word of the two static regions is a word of a tile. -/
+theorem ks64H_omega {kb b : U64} (hb8 : b.val % 8 = 0) (h1 : kb.val ≤ b.val)
+    (h2 : b.val < kb.val + 223488 ∨ (kb.val + 772352 ≤ b.val ∧ b.val < kb.val + 773376)) (h64 : kb.val % 64 = 0) :
+    b ∈ (ks64H kb).omega := by
+  have hbb : b.val < 2 ^ 64 := by have := b.hBounds; simpa [U64.size_def, U64.numBits] using this
+  have hp : (bwv (b.val / 64 * 64)).val = b.val / 64 * 64 := bwv_val (by omega)
+  refine ⟨hb8, bwv (b.val / 64 * 64), .other 6, ?_, Or.inr (Or.inr (Or.inl ⟨6, rfl⟩)), ?_⟩
+  · unfold ks64H
+    rw [if_pos (by rw [hp]; omega)]
+  · unfold InObj
+    simp only [HKind.bits, bw_two6]
+    rw [hp]; omega
+
+/-- **The tiles' heap facts**: `HeapOK`, `HeapKsOff`, every aligned global word and every ASID-table word a tile word
+(S1aKsGlob's `heapKsOff_witness` at 64-byte tiles). -/
+theorem ks64H_ok (kb : U64) (h64 : kb.val % 64 = 0) (hkw : kb.val + 788736 ≤ 2 ^ 64) :
+    HeapOK (ks64H kb) ∧ HeapKsOff (ks64H kb) kb ∧
+      (∀ o : U64, o.val < 223488 → o.val % 8 = 0 → wa kb o ∈ (ks64H kb).omega) ∧
+      (∀ b, AsW kb b → b ∈ (ks64H kb).omega) := by
+  refine ⟨⟨fun q k hq => ?_, fun q k hq => ?_, fun q k hq => ?_, fun q z hq => ?_, fun q k q' k' hq hq' hne => ?_⟩,
+    ⟨fun q k hq hk => ?_, fun q z hq => ?_⟩, fun o ho h8 => ?_, fun b hb => ?_⟩
+  · obtain ⟨rfl, h⟩ := ks64H_eq hq
+    simp only [HKind.bits, bw_two6]; omega
+  · obtain ⟨rfl, h⟩ := ks64H_eq hq
+    simp only [HKind.bits, bw_two6]; omega
+  · obtain ⟨rfl, -⟩ := ks64H_eq hq
+    simp only [HKind.bits]; omega
+  · cases (ks64H_eq hq).1
+  · obtain ⟨rfl, h⟩ := ks64H_eq hq
+    obtain ⟨rfl, h'⟩ := ks64H_eq hq'
+    have hv : q.val ≠ q'.val := fun e => hne (UScalar.eq_of_val_eq e)
+    simp only [HKind.bits, bw_two6]; omega
+  · obtain ⟨rfl, -⟩ := ks64H_eq hq
+    exact absurd rfl (hk 6)
+  · obtain ⟨e, h⟩ := ks64H_eq hq
+    cases e
+    rw [bw_two6]
+    rcases h.2.2 with g | g
+    · exact Or.inr (Or.inr (Or.inl ⟨h.2.1, by omega⟩))
+    · exact Or.inr (Or.inr (Or.inr ⟨g.1, by omega⟩))
+  · have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+    exact ks64H_omega (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega) h64
+  · obtain ⟨o, h1, h2, h8, rfl⟩ := hb
+    have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+    exact ks64H_omega (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega) h64
+
 open Classical in
 /-- **The boot heap** (module docstring). -/
 def bootH (kb ib : U64) (nc : Nat) : Heap := fun q =>
-  if IdleT ib nc q then some .tcb else if IdleS ib nc q then some (.sc 8) else ksWitH kb q
+  if IdleT ib nc q then some .tcb else if IdleS ib nc q then some (.sc 8) else ks64H kb q
 
 /-- **The boot slot set**: the seven slots of every idle TCB. -/
 def bootOS (ib : U64) (nc : Nat) : Set U64 := {x | ∃ t, IdleT ib nc t ∧ ∃ i : U64, i.val < 7 ∧ x = slotIdx t i}
 
-/-- **The boot memory**: zero but `KERNEL_ROOT` (`kb + 48`). -/
-def bootS (kb r : U64) : BS := ⟨fun b => if b.val = kb.val + 48 then r else 0#u64, kb, 0#u64⟩
+/-! ### The memory `create_idle_threads` leaves (module docstring), by object and byte offset -/
+
+/-- Word `o` of core `c`'s idle TCB: `SPSR_EL1` (register 33, `REGS + 264`) = `PSTATE_USER`, `STATE` = `TS_IDLE`,
+`FLAGS` = `FPU_DISABLED`, `SC` = the idle SC, `AFFINITY` = `c`, the name `"idle_thread"` (two words). -/
+def tcbW (ib : U64) (c o : Nat) : U64 :=
+  if o = 520 then 320#u64 else if o = 3328 then 7#u64 else if o = 3456 then 1#u64 else
+  if o = 3464 then bwv (ib.val + c * 8192 + 4096) else if o = 3520 then bwv c else
+  if o = 3600 then 8243967070974010473#u64 else if o = 3608 then 6578533#u64 else 0#u64
+
+/-- Word `o` of core `c`'s idle SC: `CORE` = `c`, `TCB` = the idle TCB, `REFILL_MAX` = 2, head 0, tail 1, refills
+`(now, mt), (now, 0)` (`refill_new` at period 0, `maybe_add_empty_tail`). -/
+def scW (ib : U64) (c : Nat) (now mt : U64) (o : Nat) : U64 :=
+  if o = 16 then bwv c else if o = 24 then bwv (ib.val + c * 8192) else if o = 72 then 2#u64 else
+  if o = 88 then 1#u64 else if o = 96 then now else if o = 104 then mt else if o = 112 then now else 0#u64
+
+/-- Word `o` of core `c`'s node: `CUR_THREAD`, `IDLE_THREAD`, `DEBUG_TCBS` = the idle TCB, `CUR_SC`, `IDLE_SC` = the
+idle SC, `CUR_TIME` = `now`, `REPROGRAM` = 1, `SCHED_ACTION` = 0 (resume). -/
+def nodeW (ib : U64) (c : Nat) (now : U64) (o : Nat) : U64 :=
+  if o = 0 ∨ o = 8 ∨ o = 88 then bwv (ib.val + c * 8192) else
+  if o = 24 ∨ o = 32 then bwv (ib.val + c * 8192 + 4096) else
+  if o = 48 then now else if o = 56 then 1#u64 else 0#u64
+
+/-- Word `o` of the kernel-state block: the nodes of the `nc` cores, `NUM_NODES` = `nc`, `CUR_DOMAIN` = 0,
+`DOMAIN_TIME` = `2^56 - 1`, `KERNEL_ROOT` = `r`, the domain schedule's entry 0 = `(0, 2^56 - 1)`. -/
+def ksW (ib : U64) (nc : Nat) (r now : U64) (o : Nat) : U64 :=
+  if 223488 ≤ o ∧ o < 223488 + nc * 4288 then nodeW ib ((o - 223488) / 4288) now ((o - 223488) % 4288) else
+  if o = 0 then bwv nc else if o = 16 then 72057594037927935#u64 else if o = 48 then r else
+  if o = 200 then 72057594037927935#u64 else 0#u64
+
+/-- **The boot memory** (module docstring). -/
+def bootM (kb ib : U64) (nc : Nat) (r now mt : U64) (b : U64) : U64 :=
+  if kb.val ≤ b.val ∧ b.val < kb.val + 788736 then ksW ib nc r now (b.val - kb.val) else
+  if ib.val ≤ b.val ∧ b.val < ib.val + nc * 8192 then
+    (if (b.val - ib.val) % 8192 < 4096 then tcbW ib ((b.val - ib.val) / 8192) ((b.val - ib.val) % 8192)
+     else if (b.val - ib.val) % 8192 < 4352 then
+       scW ib ((b.val - ib.val) / 8192) now mt ((b.val - ib.val) % 8192 - 4096)
+     else 0#u64)
+  else 0#u64
+
+/-- **The boot state** (module docstring): the memory `bootM`, the block at `kb`, core 0. -/
+def bootS (kb ib : U64) (nc : Nat) (r now mt : U64) : BS := ⟨bootM kb ib nc r now mt, kb, 0#u64⟩
 
 /-- **The boot layout facts** (module docstring). -/
 structure BootLay (kb ib : U64) (nc : Nat) : Prop where
-  kb256 : kb.val % 256 = 0
+  kb64 : kb.val % 64 = 0
+  kb0 : 0 < kb.val
   kbw : kb.val + 788736 ≤ 2 ^ 64
   ib4k : ib.val % 4096 = 0
   ib0 : 0 < ib.val
+  nc0 : 0 < nc
+  nc128 : nc ≤ 128
   ibw : ib.val + nc * 8192 ≤ 2 ^ 64
   apart : ib.val + nc * 8192 ≤ kb.val ∨ kb.val + 788736 ≤ ib.val
 
-variable {kb ib r : U64} {nc : Nat}
+variable {kb ib r now mt : U64} {nc : Nat}
 
 theorem bw_two12 : (2 : Nat) ^ 12 = 4096 := by norm_num
 theorem bw_two8 : (2 : Nat) ^ 8 = 256 := by norm_num
@@ -193,9 +316,85 @@ theorem wa_lit {t y : U64} {n : Nat} (hy : y.val = n) (h : t.val + n < 2 ^ 64) :
   have e : (wa t y).val = t.val + y.val := wadd_val (by omega)
   omega
 
-theorem bootS_zero {b : U64} (h : b.val ≠ kb.val + 48) : (bootS kb r).m b = 0#u64 := by
-  show (if b.val = kb.val + 48 then r else 0#u64) = 0#u64
-  rw [if_neg h]
+/-! ### Reading the memory -/
+
+/-- The offsets of the idle TCB's nonzero words. -/
+def TZ (o : Nat) : Prop := o ≠ 520 ∧ o ≠ 3328 ∧ o ≠ 3456 ∧ o ≠ 3464 ∧ o ≠ 3520 ∧ o ≠ 3600 ∧ o ≠ 3608
+/-- The offsets of the idle SC's nonzero words. -/
+def SZ (o : Nat) : Prop := o ≠ 16 ∧ o ≠ 24 ∧ o ≠ 72 ∧ o ≠ 88 ∧ o ≠ 96 ∧ o ≠ 104 ∧ o ≠ 112
+/-- The offsets of a node's nonzero words. -/
+def NZ (o : Nat) : Prop := o ≠ 0 ∧ o ≠ 8 ∧ o ≠ 88 ∧ o ≠ 24 ∧ o ≠ 32 ∧ o ≠ 48 ∧ o ≠ 56
+
+theorem tcbW_zero {c o : Nat} (h : TZ o) : tcbW ib c o = 0#u64 := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  unfold tcbW; rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6, if_neg h7]
+
+theorem scW_zero {c o : Nat} (h : SZ o) : scW ib c now mt o = 0#u64 := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  unfold scW; rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6, if_neg h7]
+
+theorem nodeW_zero {c o : Nat} (h : NZ o) : nodeW ib c now o = 0#u64 := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+  unfold nodeW
+  rw [if_neg (by omega), if_neg (by omega), if_neg h6, if_neg h7]
+
+/-- A word of the block, by offset. -/
+theorem bootM_ks (hk : kb.val + 788736 ≤ 2 ^ 64) {b : U64} {o : Nat} (ho : o < 788736) (hb : b.val = kb.val + o) :
+    bootM kb ib nc r now mt b = ksW ib nc r now o := by
+  unfold bootM
+  rw [if_pos (by omega), show b.val - kb.val = o by omega]
+
+/-- A word of the idle area, by core and offset. -/
+theorem bootM_idle (P : BootLay kb ib nc) {b : U64} {c o : Nat} (hc : c < nc) (ho : o < 8192)
+    (hb : b.val = ib.val + c * 8192 + o) :
+    bootM kb ib nc r now mt b =
+      if o < 4096 then tcbW ib c o else if o < 4352 then scW ib c now mt (o - 4096) else 0#u64 := by
+  have hA := P.apart
+  have e1 : (b.val - ib.val) / 8192 = c := by omega
+  have e2 : (b.val - ib.val) % 8192 = o := by omega
+  unfold bootM
+  rw [if_neg (by omega), if_pos (by omega), e1, e2]
+
+/-- A word of core `c`'s idle TCB, by value. -/
+theorem tcbV (P : BootLay kb ib nc) {b : U64} {c o : Nat} (hc : c < nc) (ho : o < 4096)
+    (hb : b.val = ib.val + c * 8192 + o) : bootM kb ib nc r now mt b = tcbW ib c o := by
+  rw [bootM_idle P hc (by omega) hb, if_pos ho]
+
+/-- A word of core `c`'s idle TCB `t`, by offset. -/
+theorem tcbM (P : BootLay kb ib nc) {t K : U64} {c : Nat} (hc : c < nc) (ht : t.val = ib.val + c * 8192)
+    (hK : K.val < 4096) : bootM kb ib nc r now mt (wa t K) = tcbW ib c K.val := by
+  have hw := P.ibw
+  have hv : (wa t K).val = ib.val + c * 8192 + K.val := by rw [wa_lit rfl (by omega), ht]
+  exact tcbV P hc hK hv
+
+/-- A word of core `c`'s idle SC `p`, by offset. -/
+theorem scM (P : BootLay kb ib nc) {p K : U64} {c : Nat} (hc : c < nc) (hp : p.val = ib.val + c * 8192 + 4096)
+    (hK : K.val < 256) : bootM kb ib nc r now mt (wa p K) = scW ib c now mt K.val := by
+  have hw := P.ibw
+  have hv : (wa p K).val = ib.val + c * 8192 + (4096 + K.val) := by rw [wa_lit rfl (by omega), hp]; omega
+  rw [bootM_idle P hc (by omega) hv, if_neg (by omega), if_pos (by omega), show 4096 + K.val - 4096 = K.val by omega]
+
+/-- The address of a node word. -/
+theorem nodeAt_bv (P : BootLay kb ib nc) {c o : U64} (hc : c.val ≤ 128) (ho : o.val < 4288) :
+    (bL.nodeAt (bootS kb ib nc r now mt) c o).val = kb.val + 223488 + c.val * 4288 + o.val := by
+  have hk := P.kbw
+  have hkb := kb.hBounds
+  have hcb := c.hBounds
+  show (wa (wa (wa kb 223488#u64) (core.num.U64.wrapping_mul c 4288#u64)) o).val = _
+  simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits,
+    UScalar.size] at hkb hcb ⊢
+  omega
+
+/-- **A word of core `c`'s node**, by offset. -/
+theorem nodeM (P : BootLay kb ib nc) {c o : U64} (hc : c.val < nc) (ho : o.val < 4288) :
+    bootM kb ib nc r now mt (bL.nodeAt (bootS kb ib nc r now mt) c o) = nodeW ib c.val now o.val := by
+  have h128 := P.nc128
+  have hv := nodeAt_bv (r := r) (now := now) (mt := mt) P (c := c) (by omega) ho
+  have hk := P.kbw
+  rw [bootM_ks (o := 223488 + c.val * 4288 + o.val) hk (by omega) (by rw [hv]; omega)]
+  unfold ksW
+  rw [if_pos (by omega), show (223488 + c.val * 4288 + o.val - 223488) / 4288 = c.val by omega,
+    show (223488 + c.val * 4288 + o.val - 223488) % 4288 = o.val by omega]
 
 /-- A slot word `0` decodes to `Null`. -/
 theorem capA_null {s : BS} {x : U64} (h : s.m x = 0#u64) : capA bst s x = .Null := by
@@ -204,8 +403,7 @@ theorem capA_null {s : BS} {x : U64} (h : s.m x = 0#u64) : capA bst s x = .Null 
   rw [h]; exact okinj e
 
 theorem bootH_some {q : U64} {k : HKind} (h : bootH kb ib nc q = some k) :
-    (IdleT ib nc q ∧ k = .tcb) ∨ (IdleS ib nc q ∧ k = .sc 8) ∨
-      (k = .other 8 ∧ kb.val ≤ q.val ∧ q.val < kb.val + 773376 ∧ ksWitH kb q = some k) := by
+    (IdleT ib nc q ∧ k = .tcb) ∨ (IdleS ib nc q ∧ k = .sc 8) ∨ (k = .other 6 ∧ ks64H kb q = some k) := by
   by_cases h1 : IdleT ib nc q
   · simp only [bootH, h1, ↓reduceIte] at h
     cases h
@@ -215,8 +413,7 @@ theorem bootH_some {q : U64} {k : HKind} (h : bootH kb ib nc q = some k) :
       cases h
       exact Or.inr (Or.inl ⟨h2, rfl⟩)
     · simp only [bootH, h1, h2, ↓reduceIte] at h
-      obtain ⟨e, -, h3, h4⟩ := ksWitH_eq h
-      exact Or.inr (Or.inr ⟨e, h3, by omega, h⟩)
+      exact Or.inr (Or.inr ⟨(ks64H_eq h).1, h⟩)
 
 theorem bootH_tcb {t : U64} (hT : IdleT ib nc t) : bootH kb ib nc t = some .tcb := by
   simp only [bootH, hT, ↓reduceIte]
@@ -227,27 +424,31 @@ theorem bootH_tcbs {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) : IdleT ib nc t 
   · cases e
   · cases e
 
-/-- On the block the boot heap is `ksWitH`. -/
+/-- On the block the boot heap is the tiles'. -/
 theorem bootH_tile (P : BootLay kb ib nc) {q : U64} (hq1 : kb.val ≤ q.val) (hq2 : q.val < kb.val + 788736) :
-    bootH kb ib nc q = ksWitH kb q := by
+    bootH kb ib nc q = ks64H kb q := by
   have := P.apart
   have h1 : ¬ IdleT ib nc q := fun ⟨c, hc, e⟩ => by omega
   have h2 : ¬ IdleS ib nc q := fun ⟨c, hc, e⟩ => by omega
   simp only [bootH, h1, h2, ↓reduceIte]
 
-/-- Where a boot-heap object lies: a tile in the block, or an idle TCB / SC. -/
+/-- Where a boot-heap object lies: a tile in one of the block's two static regions, or an idle TCB / SC. -/
 theorem bootH_pos (P : BootLay kb ib nc) {q : U64} {k : HKind} (h : bootH kb ib nc q = some k) :
-    (ksWitH kb q = some k ∧ kb.val ≤ q.val ∧ q.val + 2 ^ k.bits ≤ kb.val + 773376) ∨
-    ∃ c, c < nc ∧ ((q.val = ib.val + c * 8192 ∧ 2 ^ k.bits = 4096) ∨
-      (q.val = ib.val + c * 8192 + 4096 ∧ 2 ^ k.bits = 256)) := by
-  rcases bootH_some h with ⟨⟨c, hc, e⟩, rfl⟩ | ⟨⟨c, hc, e⟩, rfl⟩ | ⟨rfl, h1, h2, h3⟩
-  · exact Or.inr ⟨c, hc, Or.inl ⟨e, bw_two12⟩⟩
-  · exact Or.inr ⟨c, hc, Or.inr ⟨e, bw_two8⟩⟩
-  · have := P.kb256
-    have h4 := (ksWitH_eq h3).2
-    refine Or.inl ⟨h3, h1, ?_⟩
-    show q.val + 2 ^ 8 ≤ _
-    rw [bw_two8]; omega
+    (ks64H kb q = some k ∧ k = .other 6 ∧ q.val % 64 = 0 ∧ kb.val ≤ q.val ∧
+      (q.val + 64 ≤ kb.val + 223488 ∨ (kb.val + 772352 ≤ q.val ∧ q.val + 64 ≤ kb.val + 773376))) ∨
+    ∃ c, c < nc ∧ ((q.val = ib.val + c * 8192 ∧ k = .tcb) ∨ (q.val = ib.val + c * 8192 + 4096 ∧ k = .sc 8)) := by
+  rcases bootH_some h with ⟨⟨c, hc, e⟩, rfl⟩ | ⟨⟨c, hc, e⟩, rfl⟩ | ⟨rfl, h3⟩
+  · exact Or.inr ⟨c, hc, Or.inl ⟨e, rfl⟩⟩
+  · exact Or.inr ⟨c, hc, Or.inr ⟨e, rfl⟩⟩
+  · have := P.kb64
+    obtain ⟨-, h1, h2, h4⟩ := ks64H_eq h3
+    exact Or.inl ⟨h3, rfl, h1, h2, by omega⟩
+
+/-- A tile word is a boot-heap word. -/
+theorem ks_omega (P : BootLay kb ib nc) {b : U64} (h : b ∈ (ks64H kb).omega) : b ∈ (bootH kb ib nc).omega := by
+  obtain ⟨ha, p, k, hp, hk, hin⟩ := h
+  obtain ⟨-, -, h1, h2⟩ := ks64H_eq hp
+  exact ⟨ha, p, k, by rw [bootH_tile P h1 (by omega)]; exact hp, hk, hin⟩
 
 /-- The slots of `bootOS`. -/
 theorem bootOS_val (P : BootLay kb ib nc) {x : U64} (hx : x ∈ bootOS ib nc) :
@@ -261,52 +462,47 @@ theorem bootOS_val (P : BootLay kb ib nc) {x : U64} (hx : x ∈ bootOS ib nc) :
 
 /-- **`HeapOK`** of the boot heap. -/
 theorem bootH_ok (P : BootLay kb ib nc) : HeapOK (bootH kb ib nc) := by
-  have W := (heapKsOff_witness kb P.kb256 P.kbw).1
+  have W := (ks64H_ok kb P.kb64 P.kbw).1
   have hA := P.apart
   have hb := P.ib4k
   have hw := P.ibw
   have hk := P.kbw
+  have h64 := P.kb64
   refine ⟨fun q k hq => ?_, fun q k hq => ?_, fun q k hq => ?_, fun q z hq => ?_,
     fun q k q' k' hq hq' hne => ?_⟩
-  · rcases bootH_some hq with ⟨⟨c, hc, e⟩, rfl⟩ | ⟨⟨c, hc, e⟩, rfl⟩ | ⟨-, -, -, h⟩
-    · show q.val % 2 ^ 12 = 0
-      rw [bw_two12]; omega
-    · show q.val % 2 ^ 8 = 0
-      rw [bw_two8]; omega
-    · exact W.align q k h
-  · rcases bootH_some hq with ⟨⟨c, hc, e⟩, rfl⟩ | ⟨⟨c, hc, e⟩, rfl⟩ | ⟨-, -, -, h⟩
-    · show q.val + 2 ^ 12 ≤ 2 ^ 64
-      rw [bw_two12]; omega
-    · show q.val + 2 ^ 8 ≤ 2 ^ 64
-      rw [bw_two8]; omega
-    · exact W.fits q k h
-  · rcases bootH_some hq with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, -, -, h⟩
-    · show 12 < 64
-      omega
-    · show 8 < 64
-      omega
-    · exact W.lt64 q k h
+  · rcases bootH_pos P hq with ⟨t1, -⟩ | ⟨c, hc, ⟨e, rfl⟩ | ⟨e, rfl⟩⟩
+    · exact W.align q k t1
+    · simp only [HKind.bits, bw_two12]; omega
+    · simp only [HKind.bits, bw_two8]; omega
+  · rcases bootH_pos P hq with ⟨t1, -⟩ | ⟨c, hc, ⟨e, rfl⟩ | ⟨e, rfl⟩⟩
+    · exact W.fits q k t1
+    · simp only [HKind.bits, bw_two12]; omega
+    · simp only [HKind.bits, bw_two8]; omega
+  · rcases bootH_pos P hq with ⟨t1, -⟩ | ⟨c, hc, ⟨e, rfl⟩ | ⟨e, rfl⟩⟩
+    · exact W.lt64 q k t1
+    · simp only [HKind.bits]; omega
+    · simp only [HKind.bits]; omega
   · rcases bootH_some hq with ⟨-, e⟩ | ⟨-, e⟩ | ⟨e, -⟩
     · cases e
     · cases e
       omega
     · cases e
   · have hv : q.val ≠ q'.val := fun e => hne (UScalar.eq_of_val_eq e)
-    rcases bootH_pos P hq with ⟨t1, a1, b1⟩ | ⟨c, hc, ⟨e1, s1⟩ | ⟨e1, s1⟩⟩ <;>
-      rcases bootH_pos P hq' with ⟨t2, a2, b2⟩ | ⟨c', hc', ⟨e2, s2⟩ | ⟨e2, s2⟩⟩
-    · exact W.disj q k q' k' t1 t2 hne
-    all_goals first | (rw [s1, s2]; omega) | (rw [s1]; omega) | (rw [s2]; omega)
+    rcases bootH_pos P hq with ⟨t1, rfl, a1, b1, c1⟩ | ⟨c, hc, ⟨e1, rfl⟩ | ⟨e1, rfl⟩⟩ <;>
+      rcases bootH_pos P hq' with ⟨t2, rfl, a2, b2, c2⟩ | ⟨c', hc', ⟨e2, rfl⟩ | ⟨e2, rfl⟩⟩
+    · exact W.disj q _ q' _ t1 t2 hne
+    all_goals (simp only [HKind.bits, bw_two12, bw_two8, bw_two6]; omega)
 
 /-- **Item 4: `HeapKsOff`** of the boot heap. -/
 theorem bootH_ksOff (P : BootLay kb ib nc) : HeapKsOff (bootH kb ib nc) kb := by
-  have W := (heapKsOff_witness kb P.kb256 P.kbw).2.1
+  have W := (ks64H_ok kb P.kb64 P.kbw).2.1
   have hA := P.apart
   refine ⟨fun q k hq hk => ?_, fun q z hq => ?_⟩
-  · rcases bootH_pos P hq with ⟨t1, -, -⟩ | ⟨c, hc, ⟨e1, s1⟩ | ⟨e1, s1⟩⟩
-    · exact W.1 q k t1 hk
-    · rw [s1]; omega
-    · rw [s1]; omega
-  · rcases bootH_some hq with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h⟩
+  · rcases bootH_pos P hq with ⟨-, rfl, -⟩ | ⟨c, hc, ⟨e1, rfl⟩ | ⟨e1, rfl⟩⟩
+    · exact absurd rfl (hk 6)
+    · simp only [HKind.bits, bw_two12]; omega
+    · simp only [HKind.bits, bw_two8]; omega
+  · rcases bootH_some hq with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, h⟩
     · cases e
     · cases e
     · exact W.2 q z h
@@ -371,43 +567,54 @@ theorem boot_osOK (P : BootLay kb ib nc) :
     rw [e, z0] at ex
     omega
 
-/-- **Item 9: the boot slots are `Null`.** -/
-theorem boot_null (P : BootLay kb ib nc) : ∀ x ∈ bootOS ib nc, capA bst (bootS kb r) x = .Null := by
+/-- **Item 9: the boot slots are `Null`** (a slot's first word is below the registers, so zero). -/
+theorem boot_null (P : BootLay kb ib nc) : ∀ x ∈ bootOS ib nc, capA bst (bootS kb ib nc r now mt) x = .Null := by
   intro x hx
   obtain ⟨t, c, i, -, hc, et, hi, -, ex⟩ := bootOS_val P hx
-  have hA := P.apart
-  exact capA_null (bootS_zero (by omega))
+  refine capA_null ?_
+  show bootM kb ib nc r now mt x = 0#u64
+  rw [tcbV P hc (o := i.val * 32) (by omega) (by omega)]
+  exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
 
 /-! ## The memory facts -/
 
 /-- **Item 1: the ASID table is zero.** -/
-theorem boot_asZero (hk : kb.val + 788736 ≤ 2 ^ 64) : ∀ b, AsW kb b → (bootS kb r).m b = 0#u64 := by
+theorem boot_asZero (P : BootLay kb ib nc) : ∀ b, AsW kb b → (bootS kb ib nc r now mt).m b = 0#u64 := by
   rintro b ⟨o, h1, h2, h8, rfl⟩
+  have hk := P.kbw
+  have h128 := P.nc128
   have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
-  apply bootS_zero
-  rw [hv]; omega
+  show bootM kb ib nc r now mt (wa kb o) = 0#u64
+  rw [bootM_ks hk (o := o.val) (by omega) hv]
+  unfold ksW
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
 /-- **Item 8: the bound-VCPU and `RUN_VCPU` words are zero.** -/
 theorem boot_vcW (P : BootLay kb ib nc) : ∀ t ∈ (bootH kb ib nc).tcbs,
-    (bootS kb r).m (wa t 3664#u64) = 0#u64 ∧ (bootS kb r).m (runVcpuA t) = 0#u64 := by
+    (bootS kb ib nc r now mt).m (wa t 3664#u64) = 0#u64 ∧ (bootS kb ib nc r now mt).m (runVcpuA t) = 0#u64 := by
   intro t ht
   obtain ⟨c, hc, e⟩ := bootH_tcbs ht
-  have hA := P.apart
-  have hw := P.ibw
-  have e1 : (wa t 3664#u64).val = t.val + 3664 := wa_lit (by simp) (by omega)
-  have e2 : (runVcpuA t).val = t.val + 3672 := by
-    unfold runVcpuA; exact wa_lit (by simp) (by omega)
-  exact ⟨bootS_zero (by omega), bootS_zero (by omega)⟩
+  exact ⟨(tcbM (K := 3664#u64) P hc e (by simp)).trans (tcbW_zero (by simp [TZ])),
+    (tcbM (K := 3672#u64) P hc e (by simp)).trans (tcbW_zero (by simp [TZ]))⟩
 
-/-- **`ScAff`** at the boot state (every TCB's `SC` word is zero). -/
-theorem boot_scAff (P : BootLay kb ib nc) : ScAff bst (bootH kb ib nc).tcbs (bootS kb r) := by
-  intro t ht h0
+/-- The idle TCB `t` of core `c` holds its idle SC and the affinity `c`. -/
+theorem boot_tcbSc (P : BootLay kb ib nc) {t : U64} {c : Nat} (hc : c < nc) (e : t.val = ib.val + c * 8192) :
+    bootM kb ib nc r now mt (scA t) = bwv (ib.val + c * 8192 + 4096) ∧ bootM kb ib nc r now mt (affA t) = bwv c :=
+  ⟨(tcbM (K := 3464#u64) P hc e (by simp)).trans (by simp [tcbW]),
+    (tcbM (K := 3520#u64) P hc e (by simp)).trans (by simp [tcbW])⟩
+
+/-- **`ScAff`** at the boot state (an idle thread's SC is on its core). -/
+theorem boot_scAff (P : BootLay kb ib nc) : ScAff bst (bootH kb ib nc).tcbs (bootS kb ib nc r now mt) := by
+  intro t ht _
   obtain ⟨c, hc, e⟩ := bootH_tcbs ht
-  have hA := P.apart
+  obtain ⟨h1, h2⟩ := boot_tcbSc (r := r) (now := now) (mt := mt) P hc e
   have hw := P.ibw
-  have e1 : (scA t).val = t.val + 3464 := by
-    unfold scA; exact wa_lit (by simp) (by omega)
-  exact (h0 (bootS_zero (by omega))).elim
+  show bootM kb ib nc r now mt (scCoreA (bootM kb ib nc r now mt (scA t))) = bootM kb ib nc r now mt (affA t)
+  rw [h1, h2]
+  unfold scCoreA
+  rw [scM (K := layout.sc.CORE) (p := bwv (ib.val + c * 8192 + 4096)) P hc (bwv_val (by omega))
+    (by simp [layout.sc.CORE])]
+  simp [scW, layout.sc.CORE]
 
 /-- **Item 6: `VrOK`** at the boot slots, with no VCPUs, user frames or page tables. -/
 theorem boot_vrOK (P : BootLay kb ib nc) :
@@ -415,7 +622,7 @@ theorem boot_vrOK (P : BootLay kb ib nc) :
       (bootOS ib nc) ∅ ∅ kb ∅ := by
   have hA := P.apart
   have hk := P.kbw
-  have h256 := P.kb256
+  have h64 := P.kb64
   have hR : ∀ b, VsR kb ∅ b → ∃ o : U64, 772352 ≤ o.val ∧ o.val < 773376 ∧ o.val % 8 = 0 ∧ b = wa kb o ∧
       b.val = kb.val + o.val := by
     rintro b (⟨p, hp, -⟩ | ⟨o, h1, h2, h8, rfl⟩)
@@ -427,26 +634,23 @@ theorem boot_vrOK (P : BootLay kb ib nc) :
     show b.val % 8 = 0
     omega
   · obtain ⟨o, h1, h2, h8, e, -⟩ := hR b hb
-    obtain ⟨ha, p, k, hp, hk', hin⟩ := (heapKsOff_witness kb h256 hk).2.2.2 b ⟨o, h1, h2, h8, e⟩
-    obtain ⟨-, -, hp1, hp2⟩ := ksWitH_eq hp
-    exact ⟨ha, p, k, by rw [bootH_tile P hp1 (by omega)]; exact hp, hk', hin⟩
+    exact ks_omega P ((ks64H_ok kb h64 hk).2.2.2 b ⟨o, h1, h2, h8, e⟩)
   · rintro ⟨-, p, k, hp, hk', h1', h2'⟩
     obtain ⟨o, -, h2, -, -, hv⟩ := hR b hb
-    rcases bootH_pos P hp with ⟨t1, -, -⟩ | ⟨c, hc, ⟨e1, s1⟩ | ⟨e1, s1⟩⟩
-    · obtain ⟨e, -⟩ := ksWitH_eq t1
-      subst e
-      rcases hk' with e | ⟨z, e⟩ | ⟨e, -⟩ <;> cases e
-    · rw [s1] at h2'; omega
-    · rw [s1] at h2'; omega
+    rcases bootH_pos P hp with ⟨-, rfl, -⟩ | ⟨c, hc, ⟨e1, rfl⟩ | ⟨e1, rfl⟩⟩
+    · rcases hk' with e | ⟨z, e⟩ | ⟨e, -⟩ <;> cases e
+    · rcases hk' with e | ⟨z, e⟩ | ⟨e, -⟩ <;> cases e
+    · simp only [HKind.bits, bw_two8] at h2'; omega
   · rintro ⟨h1', h2'⟩
     obtain ⟨z, hz⟩ := hc
     obtain ⟨o, -, h2, -, -, hv⟩ := hR b hb
     have hsb : (bootH kb ib nc).scBits c = z := by simp only [Heap.scBits, hz]
     rw [hsb] at h2'
-    rcases bootH_pos P hz with ⟨t1, -, -⟩ | ⟨c', hc', ⟨e1, s1⟩ | ⟨e1, s1⟩⟩
-    · cases (ksWitH_eq t1).1
-    · rw [show (2 : Nat) ^ z = 4096 from s1] at h2'; omega
-    · rw [show (2 : Nat) ^ z = 256 from s1] at h2'; omega
+    rcases bootH_pos P hz with ⟨-, e, -⟩ | ⟨c', hc', ⟨e1, e⟩ | ⟨e1, e⟩⟩
+    · cases e
+    · cases e
+    · cases e
+      rw [bw_two8] at h2'; omega
   · rintro ⟨y, hy, h1', h2'⟩
     obtain ⟨o, -, h2, -, -, hv⟩ := hR b hb
     obtain ⟨t, c, i, -, hc, et, hi, -, ex⟩ := bootOS_val P hy
@@ -463,8 +667,9 @@ theorem boot_vrOK (P : BootLay kb ib nc) :
 /-! ## The witness -/
 
 /-- **The nine boot facts at the boot state** (module docstring). -/
-theorem bootItems (P : BootLay kb ib nc) : BootItems bst (bootH kb ib nc) (bootOS ib nc) (bootS kb r) :=
-  { zt := boot_asZero P.kbw
+theorem bootItems (P : BootLay kb ib nc) :
+    BootItems bst (bootH kb ib nc) (bootOS ib nc) (bootS kb ib nc r now mt) :=
+  { zt := boot_asZero P
     sp := boot_slotPlaced P
     ts := boot_tcbSlots
     hk := bootH_ksOff P
@@ -477,9 +682,10 @@ theorem bootItems (P : BootLay kb ib nc) : BootItems bst (bootH kb ib nc) (bootO
 /-- **The EpochA / `BootVb` conjuncts P1 states at the same witness** (module docstring). -/
 theorem bootEpochP1 (P : BootLay kb ib nc) (Cs : Set U64) :
     HeapOK (bootH kb ib nc) ∧ OSOK (bootH kb ib nc).tcbs (bootH kb ib nc).omega (bootH kb ib nc).frame (bootOS ib nc) ∧
-      Fl4ProofsA64.P1.UserOK bst (bootH kb ib nc).tcbs Cs (bootH kb ib nc).omega (bootH kb ib nc) ∅ (bootS kb r) ∧
-      (LawfulStore.ksb (st := bst) (bootS kb r)).val + 788736 ≤ 2 ^ 64 ∧
-      ScAff bst (bootH kb ib nc).tcbs (bootS kb r) ∧ (∀ b, AsW kb b → ¬ VcW ∅ b) ∧
+      Fl4ProofsA64.P1.UserOK bst (bootH kb ib nc).tcbs Cs (bootH kb ib nc).omega (bootH kb ib nc) ∅
+        (bootS kb ib nc r now mt) ∧
+      (LawfulStore.ksb (st := bst) (bootS kb ib nc r now mt)).val + 788736 ≤ 2 ^ 64 ∧
+      ScAff bst (bootH kb ib nc).tcbs (bootS kb ib nc r now mt) ∧ (∀ b, AsW kb b → ¬ VcW ∅ b) ∧
       KsU ∅ kb ∧ UserKsOff ∅ kb ∧ NtOffU (bootH kb ib nc) ∅ :=
   ⟨bootH_ok P, boot_osOK P, fun b hb => absurd hb (Set.notMem_empty b), P.kbw, boot_scAff P,
     fun _ _ hw => by obtain ⟨v, hv, -⟩ := hw; exact absurd hv (Set.notMem_empty v), KsU.empty kb, UserKsOff.empty kb, NtOffU.empty _⟩
@@ -491,22 +697,23 @@ theorem bootH_idle0 (h : 0 < nc) : bootH kb ib nc ib = some .tcb := bootH_tcb �
 theorem bootLay_ex : BootLay (1073741824#u64) (2147483648#u64) 128 := by
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
   have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp only [hk, hi] <;> omega
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (try simp only [hk, hi]) <;> omega
 
 /-- **One concrete boot witness** (module docstring): the nine facts, the P1 EpochA conjuncts, and a nonempty set of
-TCBs. -/
+TCBs, at `KERNEL_ROOT` = 4096 and `now` = 0, `mt` = `2^20`. -/
 theorem boot_witness (Cs : Set U64) :
     BootItems bst (bootH 1073741824#u64 2147483648#u64 128) (bootOS 2147483648#u64 128)
-      (bootS 1073741824#u64 4096#u64) ∧
+      (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64) ∧
     HeapOK (bootH 1073741824#u64 2147483648#u64 128) ∧
     OSOK (bootH 1073741824#u64 2147483648#u64 128).tcbs (bootH 1073741824#u64 2147483648#u64 128).omega
       (bootH 1073741824#u64 2147483648#u64 128).frame (bootOS 2147483648#u64 128) ∧
     Fl4ProofsA64.P1.UserOK bst (bootH 1073741824#u64 2147483648#u64 128).tcbs Cs
       (bootH 1073741824#u64 2147483648#u64 128).omega (bootH 1073741824#u64 2147483648#u64 128) ∅
-      (bootS 1073741824#u64 4096#u64) ∧
-    ScAff bst (bootH 1073741824#u64 2147483648#u64 128).tcbs (bootS 1073741824#u64 4096#u64) ∧
+      (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64) ∧
+    ScAff bst (bootH 1073741824#u64 2147483648#u64 128).tcbs
+      (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64) ∧
     2147483648#u64 ∈ (bootH 1073741824#u64 2147483648#u64 128).tcbs :=
-  have E := bootEpochP1 (r := 4096#u64) bootLay_ex Cs
+  have E := bootEpochP1 (r := 4096#u64) (now := 0#u64) (mt := 1048576#u64) bootLay_ex Cs
   ⟨bootItems bootLay_ex, E.1, E.2.1, E.2.2.1, E.2.2.2.2.1, bootH_idle0 (by omega)⟩
 
 end
