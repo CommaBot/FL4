@@ -14,9 +14,15 @@ NBWait) by `SlotCPG` (`P2/E2EPCutVA.lean`) with their `*_cutOKP`, the three `vq`
   - `KsNoEA (· ∈ K.ptes)` (no PTE word in the kernel-state globals `[ksb, ksb + 223488)`; `ksNoEA_empty`),
   - `TabNoEA (· ∈ K.ptes) K.ksb e` (no ASID-table word, and no pool word of a nonzero table entry at `e`, is a PTE
     word; `tabNoEA` at `K.ptes = ∅` is trivial).
-  The contract's PageMap / Delete-with-PTE conjuncts (`K.ptes = ptesR K e`, `VsLayA`, `VcKsA`, `VcTabA`) belong to
-  A64I's definitions, which are not on this branch until its gen-12 tip is merged (a later step); none of the nine
-  slots reads them, so they join `EpochAP` with the PTE-writing slots. `EpochAP.rok`: `ROKP`.
+  - (gen 24, new) `K.ptes = ptesR K e` (A64I's reachability convention at the epoch memory),
+  - (gen 24, new) `VsLayA K Pp Tb Lv σ` with `0 ∉ Tb` at a state `σ` agreeing with `e` on the aligned non-user words
+    (A64I's `PmVs` shape at the epoch; A64-S1A takes `σ` = `EpochA`'s typing state).
+  `EpochAP.rok`: `ROKP`. A64I's [J]s `VcKsA` / `VcTabA` are lemmas of `EpochA` (`EpochA.vcKs`, `EpochA.vcTab`).
+* (gen 24) **A64I's entry facts from the epoch data**: `gateEp_of_gateEpPA` (A64I's `GateEp`, `m1 := e`: a `GateW` word
+  is `GateOnly (ownP K) e`; [P] `CurUnbound` from the start), **`pmVs_of_gateEpPA`** (A64I's `PmVs` at the entry: the
+  words `VsTy` reads, the ASID-table words, the pools' words and the tables' words below level 3, are gate words off
+  the PTEs, so the entry agrees with the epoch's `VsLayA` state on them; `asW_entry`, `vsTy_congrG`),
+  `pmPreG_of_gateEpPA`, `prePA_of_gateEpPA`.
 * **The epoch→entry carry**: `gateEpPA_ks` (`KsNoEA` from the epoch), `ksNoEAt_carry` (its entry form at a state
   whose base is the layout's, `L.ksb s = K.ksb`: `VBase.kb` on the `vq` paths, `LayWbAt.ksb` on the route-C ones),
   `EpochA.tabW` (the ASID table's words at the epoch layout: aligned, no user words, region `.none`, in no VCPU) and
@@ -34,13 +40,16 @@ NBWait) by `SlotCPG` (`P2/E2EPCutVA.lean`) with their `*_cutOKP`, the three `vq`
 Premises of `serializable_fl4_localVP`: at the start `Init`, `ArmInv`, `EpochAP st K0 s0.mem` [J], the ghost maps
 (`MapsPA`); per core step `Fl4StepPA` (`arm`, `start` [P], `ser` [J] with `EpochAP` at the serial state); per hardware
 step `HwStepPA` [P]; per slot its record's (`*PremVB`, `VxPremVB`, `VtPremVB`, `VrePremVB`, unchanged). **No [W].**
-New module; no existing statement changes.
+Gen 24: `EpochAP` restated in place (two conjuncts added, last); the statement text of `serializable_fl4_localVP` is
+unchanged.
 -/
 import Fl4ProofsA64.P2.CutVxP
 import Fl4ProofsA64.P2.CutNbwP
 import Fl4ProofsA64.P2.CutSlP
 import Fl4ProofsA64.P2.CutRrP
 import Fl4ProofsA64.P2.E2EFl4VXS
+import Fl4ProofsA64.P2.InvPmLPG8
+import Fl4ProofsA64.P2.InvDelPteLPA
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -53,6 +62,8 @@ open Fl4ProofsA64.P2.OwnMapV (KLayoutV ownV RegionOKV UserOKV InVcpu vmapV)
 open Fl4ProofsA64.P2.OwnMapP (KLayoutP RegionOKP UserOKP ownP ownP_off ko_pte)
 open Fl4ProofsA64.P2.E2EPA (GateEpPA ROKP PathsPA MapsPA ExecPA SlotCPG CutOKG AvoidE AvoidP serializable_e2ePA)
 open Fl4Proofs.P2.Serial (Owner ClsOwner Cfg Init ArmInv NoLoc RunAll)
+open Fl4ProofsA64.P2.E2EP (ptesR VsLayA GateEp GateW gateW_of_region GateAgT ptesR_subT page_ne vsW_ptw vsW_atW PmVs
+  PmPreG PrePA VcKsA VcTabA PmQF PmEx PmRoot PmHufG DelPteHufA pm_localPathA inv_localPathPA)
 
 noncomputable section
 open Classical
@@ -63,10 +74,14 @@ section ep
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 
 /-- **[J] (A64-S1A + A64-Boot) the epoch contract at `KLayoutP`** (module docstring): `EpochA` and the rule-9
-conjuncts `RegionOKP`, `UserOKP`, `KsNoEA`, `TabNoEA` at the epoch memory. -/
+conjuncts `RegionOKP`, `UserOKP`, `KsNoEA`, `TabNoEA` at the epoch memory; (gen 24) A64I's reachability convention
+`K.ptes = ptesR K e` and the VSpace layout `VsLayA` (with no table at `0`, A64I's `PmVs` shape) at a state agreeing
+with `e` on the aligned non-user words. -/
 def EpochAP (K : KLayoutP) (e : U64 → U64) : Prop :=
   EpochA st K.toKLayoutV e ∧ RegionOKP K ∧ UserOKP K ∧ KsNoEA (· ∈ K.ptes) K.toKLayout ∧
-    TabNoEA (· ∈ K.ptes) K.ksb e
+    TabNoEA (· ∈ K.ptes) K.ksb e ∧ K.ptes = ptesR K e ∧
+    ∃ (σ : S) (Pp Tb : Set U64) (Lv : U64 → Nat), VsLayA st K Pp Tb Lv σ ∧ 0#u64 ∉ Tb ∧
+      ∀ x, Aligned x → x ∉ K.user → L.mem σ x = e x
 
 variable {st}
 
@@ -96,7 +111,7 @@ theorem EpochA.tabW {K : KLayoutV} {e : U64 → U64} (h : EpochA st K e) {hi : U
 /-- **`TabNoEA` at an entry state with the epoch data whose kernel base is the layout's** (module docstring). -/
 theorem tabNoEA_carry {K : KLayoutP} {s : S} (G : GateEpPA st (EpochAP st) K s) (hkb : K.ksb = L.ksb s) :
     TabNoEA (· ∈ K.ptes) (L.ksb s) (L.mem s) := by
-  obtain ⟨e, ⟨hE, -, -, -, hT⟩, hg⟩ := G
+  obtain ⟨e, ⟨hE, -, -, -, hT, -, -⟩, hg⟩ := G
   rw [← hkb]
   intro hi hhi
   obtain ⟨ha, hu, hr, hv⟩ := hE.tabW hhi
@@ -111,6 +126,128 @@ theorem tabNoEA_carry {K : KLayoutP} {s : S} (G : GateEpPA st (EpochAP st) K s) 
     rw [ownP_off hp, OwnMapV.ownV_off hns]
     simp only [OwnMap.own, hr]
   exact ⟨hp, fun lo hlo hne => by rw [ag] at hne ⊢; exact (hT hi hhi).2 lo hlo hne⟩
+
+/-- **`VcKsA` from the epoch** (A64I's [J] `VcKsA`, a lemma of `EpochA`): P1's VCPU typing at the epoch's typing state
+(`UbA.vty.ks`) and the VCPUs' alignment (`vxLay_Ub`'s `vA`). -/
+theorem EpochA.vcKs {K : KLayoutV} {e : U64 → U64} (h : EpochA st K e) : VcKsA K := by
+  obtain ⟨σ, H, Cs, OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, m, rfl, E, P, W, hcs, hn, -, -⟩ := h
+  exact ⟨W.vty.ks, (S1b.vxLay_Ub E P W hcs hn m).vA⟩
+
+/-- **`VcTabA` from the epoch** (A64I's [J] `VcTabA`, a lemma of `EpochA`): `EpochA.tabW`'s VCPU part. -/
+theorem EpochA.vcTab {K : KLayoutV} {e : U64 → U64} (h : EpochA st K e) : VcTabA K :=
+  fun _ hhi v hv hw => (h.tabW hhi).2.2.2 ⟨v, hv, hw⟩
+
+/-- **A64I's `GateEp` from the epoch data** (Architect 10:46Z, the bridge; `m1 := e`): the epoch's convention
+`K.ptes = ptesR K e`, and a `GateW` word is `GateOnly (ownP K) e` (it is the gate's at every memory), so the entry
+agrees with `e` on it. `CurUnbound` is the start's [P] (A64I's `GateEp.ub`). -/
+theorem gateEp_of_gateEpPA {Q : KLayoutP → (U64 → U64) → Prop} (hQ : ∀ K e, Q K e → K.ptes = ptesR K e)
+    {K : KLayoutP} {s : S} (G : GateEpPA st Q K s) (hub : CurUnbound K.vcpuOf (L.curW s)) : GateEp st K s := by
+  obtain ⟨e, hq, hg⟩ := G
+  exact ⟨hub, e, hQ K e hq, fun x hx ha hu => hg x (hx e) ha hu⟩
+
+/-- An ASID-table offset `o` of the kernel-state block at `kb` is the table entry `j = (o - 772352) / 8`. -/
+theorem asW_entry {kb o : U64} (hk : kb.val + 773376 ≤ 2 ^ 64) (h1 : 772352 ≤ o.val) (h2 : o.val < 773376)
+    (h3 : o.val % 8 = 0) :
+    ∃ j : U64, j.val < 128 ∧ (core.num.U64.wrapping_add kb o).val = kb.val + 772352 + 8 * j.val ∧
+      (atAF kb j).val = (core.num.U64.wrapping_add kb o).val := by
+  have hv : (⟨BitVec.ofNat 64 ((o.val - 772352) / 8)⟩ : U64).val = (o.val - 772352) / 8 := by
+    show (BitVec.ofNat 64 ((o.val - 772352) / 8)).toNat = _
+    simp; omega
+  obtain ⟨j, hj⟩ : ∃ j : U64, j.val = (o.val - 772352) / 8 := ⟨_, hv⟩
+  have hw : (core.num.U64.wrapping_add kb o).val = kb.val + o.val := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  refine ⟨j, by omega, by omega, ?_⟩
+  rw [hw]
+  unfold atAF
+  simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, hj]; omega
+
+/-- **`VsTy` read off the words it reads**: the ASID-table words, the pools' words and the words of the tables below
+level 3 (`desc` reads no leaf table). -/
+theorem vsTy_congrG {kb : U64} {Pp Tb : Set U64} {Lv : U64 → Nat} {s s' : S} (h : VsTy st kb Pp Tb Lv s')
+    (ha : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 →
+      L.mem s (core.num.U64.wrapping_add kb o) = L.mem s' (core.num.U64.wrapping_add kb o))
+    (hp : ∀ p ∈ Pp, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s (core.num.U64.wrapping_add p o) = L.mem s' (core.num.U64.wrapping_add p o))
+    (ht : ∀ p ∈ Tb, Lv p < 3 → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s (core.num.U64.wrapping_add p o) = L.mem s' (core.num.U64.wrapping_add p o)) :
+    VsTy st kb Pp Tb Lv s where
+  tbl o h1 h2 h3 := by rw [ha o h1 h2 h3]; exact h.tbl o h1 h2 h3
+  pool p hp' o h1 h2 := by rw [hp p hp' o h1 h2]; exact h.pool p hp' o h1 h2
+  desc p hp' hl o h1 h2 := by rw [ht p hp' hl o h1 h2]; exact h.desc p hp' hl o h1 h2
+
+/-- **A64I's [J] `PmVs` at an entry state from the epoch data** (stop-first check of gen 24: `VsTy` reads only gate
+words). The epoch's `VsLayA` conjunct holds at a state `σ` agreeing with `e` on the kernel words; every word `VsTy`
+reads (the ASID-table words, the pools' words, the words of the tables below level 3) is region `.none`, no user
+word, in no VCPU (`VsLayA.tab` / `.gate`, `VcTabA` from the epoch) and no PTE word (a convention word is a leaf
+table's, `ptesR_subT`; pages are disjoint, `page_ne`; the table is no table word, `VsLayA.asw`), hence `GateW`, so the
+entry agrees with `e`, hence with `σ`, there. The entry's base is the layout's (`hkb`). -/
+theorem pmVs_of_gateEpPA {K : KLayoutP} {s : S} (G : GateEpPA st (EpochAP st) K s) (hkb : K.ksb = L.ksb s) :
+    PmVs st K s := by
+  obtain ⟨e, ⟨hE, -, -, -, -, hpt, σ, Pp, Tb, Lv, hV, h0, hσ⟩, hg⟩ := G
+  have hag : GateAgT st K Pp Tb e σ :=
+    ⟨fun b hb _ => hσ b (vsW_ptw hV hb).1 (hV.gate b hb).2.1,
+     fun i => hσ _ (vsW_atW (m1 := e) hV i).1.1 (vsW_atW (m1 := e) hV i).1.2.2⟩
+  have hleaf : ∀ b ∈ K.ptes, ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧
+      b = core.num.U64.wrapping_add q o := by
+    intro b hb; rw [hpt] at hb; exact ptesR_subT hV hag b hb
+  have key : ∀ b, region K.toKLayout b = .none → b ∉ K.ptes → (¬ ∃ v, InVcpu K.toKLayoutV v b) →
+      Aligned b → b ∉ K.user → L.mem s b = L.mem σ b := fun b hr hp hv ha hu =>
+    (hg b (gateW_of_region hr hp hv e) ha hu).trans (hσ b ha hu).symm
+  have hpg : ∀ p, p ∈ Pp ∨ p ∈ Tb → (p ∈ Tb → Lv p < 3) → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s (core.num.U64.wrapping_add p o) = L.mem σ (core.num.U64.wrapping_add p o) := by
+    intro p hp hl o ho h8
+    have hb : PtW (Pp ∪ Tb) (core.num.U64.wrapping_add p o) := ⟨p, hp, o, ho, h8, rfl⟩
+    obtain ⟨hr, hu, hv⟩ := hV.gate _ hb
+    refine key _ hr ?_ hv (vsW_ptw hV hb).1 hu
+    intro hpe
+    obtain ⟨q, hq, hq3, o', ho', -, e'⟩ := hleaf _ hpe
+    refine page_ne hV hp (Or.inr hq) ?_ ho ho' e'
+    rintro rfl
+    rcases hp with hp | hp
+    · exact hV.pt _ hp hq
+    · have := hl hp; omega
+  have hks := hV.ksf
+  have ha : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 →
+      L.mem s (core.num.U64.wrapping_add K.ksb o) = L.mem σ (core.num.U64.wrapping_add K.ksb o) := by
+    intro o h1 h2 h3
+    obtain ⟨j, hj, hjv, hat⟩ := asW_entry hks.2 h1 h2 h3
+    obtain ⟨hr, hu⟩ := hV.tab _ ⟨j, hj, hjv⟩
+    refine key _ hr ?_ ?_ ?_ hu
+    · intro hpe
+      obtain ⟨q, hq, -, o', ho', h8', e'⟩ := hleaf _ hpe
+      exact hV.asw _ ⟨q, Or.inr hq, o', ho', h8', e'⟩ ⟨j, hj, hjv⟩
+    · rintro ⟨v, hv, h1', h2'⟩
+      refine hE.vcTab j hj v hv ?_
+      show _ ≤ _ ∧ _ < _
+      rw [hat]
+      exact ⟨h1', h2'⟩
+    · unfold Aligned; rw [hjv]; have := hks.1; omega
+  exact ⟨Pp, Tb, Lv,
+    { hV with
+      ty := vsTy_congrG hV.ty ha (fun p hp => hpg p (Or.inl hp) (fun h => absurd h (hV.pt p hp)))
+        (fun p hp hl => hpg p (Or.inr hp) (fun _ => hl))
+      ksb := hkb.symm }, h0⟩
+
+/-- **The PageMap path's `PmPreG` at a start with the epoch data** (Architect 10:46Z): A64I's `GateEp` by the bridge,
+`PmVs` by `pmVs_of_gateEpPA` (the entry's base from `IoPre.kb`), `VcKsA` / `VcTabA` from `EpochA`; the start gives
+the rest (`InvJA`, `PmQF`, `PmEx`, `PmRoot`, and [P] `CurUnbound`). -/
+theorem pmPreG_of_gateEpPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
+    {m : U64 → U64} {s : S} (G : GateEpPA st (EpochAP st) K s) (hJ : InvJA (L := L) K.toKLayout s)
+    (hQ : PmQF st Cs Ω Sg Ac Locks p K m s) (hub : CurUnbound K.vcpuOf (L.curW s)) (hEx : PmEx st p s)
+    (hRt : PmRoot st p s) : PmPreG st Cs Ω Sg Ac Locks p K m s :=
+  let ⟨_, hE, _⟩ := G
+  ⟨⟨hJ, hQ, gateEp_of_gateEpPA (fun _ _ h => h.2.2.2.2.2.1) G hub⟩, hEx, hRt, pmVs_of_gateEpPA G hQ.1.1.1.kb,
+    hE.1.vcKs, hE.1.vcTab⟩
+
+/-- **The Delete-with-PTE path's `PrePA` at a start with the epoch data**: as `pmPreG_of_gateEpPA`; the start gives
+`InvJA`, `InvQFP` and [P] `CurUnbound`. -/
+theorem prePA_of_gateEpPA {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP}
+    {m : U64 → U64} {s : S} (G : GateEpPA st (EpochAP st) K s) (hJ : InvJA (L := L) K.toKLayout s)
+    (hQ : InvQFP st Cs Ω Sg Ac Locks p K.toKLayout m s) (hub : CurUnbound K.vcpuOf (L.curW s)) :
+    PrePA st Cs Ω Sg Ac Locks p K m s :=
+  let ⟨_, hE, _⟩ := G
+  ⟨hJ, hQ, gateEp_of_gateEpPA (fun _ _ h => h.2.2.2.2.2.1) G hub, pmVs_of_gateEpPA G hQ.1.1.1.kb,
+    hE.1.vcKs, hE.1.vcTab⟩
 
 /-- A state of which `K` is the bridge layout has `K`'s kernel base. -/
 theorem LayWbAt.ksb {Vc : Set U64} {K : KLayout} {x : S} (h : LayWbAt st Vc K x) : K.ksb = L.ksb x := by
