@@ -372,6 +372,7 @@ import Fl4ProofsA64.P1.MdbGrowN
 import Fl4ProofsA64.P1.MdbArmQR
 import Fl4ProofsA64.P1.MdbFrUt
 import Fl4ProofsA64.P1.MdbGrowO
+import Fl4ProofsA64.P1.S1aUbW
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4896,3 +4897,5 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0I
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.drop0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.offNoCh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUbS

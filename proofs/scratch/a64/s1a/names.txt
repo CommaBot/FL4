@@ -84,3 +84,5 @@ Fl4ProofsA64.P1.W7.R.ST.PoolIdx.bootG
 Fl4ProofsA64.P1.W7.R.ST.VcCap.bootG
 Fl4ProofsA64.P1.W7.R.ST.BootItemsG
 Fl4ProofsA64.P1.W7.R.ST.BootItemsG.column
+Fl4ProofsA64.P1.W7.R.ST.SysL.offNoCh
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUbS
