@@ -29,8 +29,8 @@ core step `Fl4StepVA`, per hardware step `HwStepVA` [P]; per slot the records of
   (`SlNUK`), `vqU` [J] (`VcUF`, i.e. `VcEnt` / `VcOut` kept by user writes);
 * VM fault (`VmFPremVA`): stage-1 `lay` / `mA` / `uf` [J];
 * VM ReplyRecv (`RrPremVX`): `hmA` [J], `huf` [J];
-* `TCB_SetTimer` (`StPremVA`): stage-1 `eu` / `nu` [J], `lk` [P]; `dec` (`AvDecA`, hypothesis until #133);
-* timer interrupt (`IrqPremVA`): `eu` [J], `lk` [P], `pl` [P], `ol` [J], `ub` [J], `sl` [J]; `dec` (as above);
+* `TCB_SetTimer` (`StPremVA`): stage-1 `eu` / `nu` [J], `lk` [P] (P2-A64X gen 15: `dec` proved, `set_timer_avDecA`);
+* timer interrupt (`IrqPremVA`): `eu` [J], `lk` [P], `pl` [P], `ol` [J], `ub` [J], `sl` [J] (gen 15: `irq_avDecA`);
 * syscall_local (`SlPremVX`): `hSt` [P], `hX` [J], `hSe` [J], `hUu` [J], `huf` [J];
 * NBWait (`NbwPremVX`): `hLA` [J], `hmA` [J], `huf` [J];
 * `vq` (`VxPremVA`): `hw` [P], `lay` [J], `link` [J], `vok` (P1's `VcOK`), `g0` [P], `hmA` [J], `hlk` [P].

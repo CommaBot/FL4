@@ -218,9 +218,10 @@ variable {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {target : U64} {m : U64 → U64} {lk : S → U64 → Prop}
 variable {A : Type} (ar : machine.Arch A) (n : I64)
 
-/-- **No word of `StRd` is a rule-8 lock word** (the case split of `st_rd_own`; the caller unbound). -/
+/-- **No word of `StRd` is a rule-8 lock word** (the case split of `st_rd_own`; the caller unbound; P2-A64X gen 15:
+`hcs` (the current SC is P1's) in place of `StOk`, for the declines). -/
 theorem st_rd_ngR (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
-    (hL : StLay K st T Scs Z s) {w : U64} (htg : target ∈ T) (ho : StOk st Scs s target)
+    (hL : StLay K st T Scs Z s) {w : U64} (htg : target ∈ T) (hcs : L.cscW s ∈ Scs)
     (hc : vcpuOf (L.curW s) = 0#u64) (h : StRd st T Z s target w) : ¬ GRegA K vcpuOf w := by
   have h0 := hI.1.choose_spec.choose_spec
   have hT : TcbPlaced T := h0.tcbs
@@ -231,7 +232,7 @@ theorem st_rd_ngR (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs N
   · exact hL.ngR_tcb hT htg (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))
   · exact ngR_none hL.dom
   · exact ngR_none hL.dtm
-  · exact ngR_of_ncW (hL.ncW_sc (Vc := Vc) hVn ho.csc h)
+  · exact ngR_of_ncW (hL.ncW_sc (Vc := Vc) hVn hcs h)
   · obtain ⟨r1, -, -, -, -⟩ := rel_facts hI hne
     exact hL.ngR_tcb hT r1 (by simp) (by simp) (Or.inr (by unfold RegOffA FpOffA; simp))
   · obtain ⟨-, -, -, r4, -⟩ := rel_facts hI hne
@@ -295,7 +296,7 @@ theorem set_timer_avoidW (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Use
     have hAff := hE'.ent.aff
     exact set_timer_acc ar hA hI htg
       (fun ho _ ha hw => ⟨⟨st_rd_own hI hL hAff htg ho hw, ha, st_rd_nu hI hL htg ho hw⟩,
-        st_rd_ngR hVn hI hL htg ho hc hw⟩)
+        st_rd_ngR hVn hI hL htg ho.csc hc hw⟩)
       (fun ho _ ha hw => ⟨⟨st_wr_own hI hL ho hw, ha⟩, st_wr_ncW hVn hI hL ho hc hw⟩)
       (fun ho => ⟨⟨st_rd_own hI hL hAff htg ho (Or.inr (Or.inr (Or.inr (Or.inl rfl)))), hL.domA, hL.domU⟩,
         ngR_none hL.dom⟩)

@@ -2505,6 +2505,37 @@ def keep_decls(text, names):
     return ''.join(out)
 
 
+# --- P2-A64X gen 15: `set_timer_dec_guardS` (x86_64 line p3mc's `P2/StDecG.lean`) for `TCB_SetTimer`'s `AvDecA` ---
+# Only `set_timer_dec_guardS` (the declined run on `MaxR ∩ StRd`); `st_tok_run` / `withinM_of_within` (over x86_64
+# `StFhCert`) are not ported. AArch64 deltas as `FootTimerSetDec`'s (`_ST_SUBS`, `sched_quiet`'s
+# `IPI_PENDING_HI`, the target's VCPU link in `set_timer_target_ok`), plus AArch64 `StRd`'s target disjunct
+# (`affA target ∨ target + 3664`).
+_STG_NOTE = ('\n\nAArch64 copy (P2-A64X gen 15, `xtask/scripts/port_p2_a64.py`): `set_timer_dec_guardS` only (`st_tok_run` /\n'
+             '`withinM_of_within` are not ported); AArch64 `StRd` also holds the target\'s VCPU link (offset 3664), read\n'
+             'by `set_timer_target_ok`.\n-/\n')
+MODULES.update({
+    'StDecG': {
+        'keep': ['set_timer_dec_guardS'],
+        'imports': {'Fl4Proofs.P2.StFhCert': None},
+        'subs': _ST_SUBS,
+        'text': [
+            ('\n-/\nimport ', _STG_NOTE + 'import '),
+            ('open Fl4Proofs.P2.PathObl (GRd stfh_bind stfh_ite stfh_ret)\n', ''),  # a64: `StFhCert`'s, not ported
+            ('open Fl4Proofs.P2.PathObl (Within WithinM SProg)\n', ''),  # a64: its section ports nothing
+            ('(Or.inl (by simp))) (Or.inr (Or.inr (Or.inl rfl)))\n',
+             '(Or.inl (by simp)))\n    (Or.inr (Or.inr (Or.inl (Or.inl rfl))))  -- a64: StRd\'s target disjunct\n'),
+            ('        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp)) eb\n',
+             '        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp))\n'
+             '        (mk (gateR htg (by simp) (by simp) (by simp) (by simp [GateField]))\n'
+             '          (Or.inr (Or.inr (Or.inl (Or.inr rfl))))) eb  -- a64: the VCPU link\n'),
+            ('      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
+             '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+             '      ' + _IPI_HI_R + ']  -- a64\n'),
+        ],
+    },
+})
+# --- end P2-A64X gen 15 ---
+
 _generate_s = generate
 
 

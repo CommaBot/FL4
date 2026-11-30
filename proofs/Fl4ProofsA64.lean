@@ -645,6 +645,8 @@ import Fl4ProofsA64.P2.SlOnceT2
 import Fl4ProofsA64.P2.FireVcpu
 import Fl4ProofsA64.P2.CutRrA
 import Fl4ProofsA64.P2.CutNbwA
+import Fl4ProofsA64.P2.StDecG
+import Fl4ProofsA64.P2.AvDecTmA
 import Fl4ProofsA64.P2.CutSlA
 import Fl4ProofsA64.P2.VreA
 import Fl4ProofsA64.P2.ProgGenVt0
