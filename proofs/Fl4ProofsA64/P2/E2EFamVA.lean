@@ -12,8 +12,10 @@ The AArch64 counterpart of x86_64's `P2/E2EVFam.lean`, over a map instance `M : 
   `ARMVCPURun` exit as `E2E.LocalPath (ownV K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m) (· ∈ K.user)`
   over `VxPreV`) is the `path` of a `SlotNA` for the `OwnMapV` instance (`M.ow K = ownV K` by definition), with
   `Prem` its premise record (`VxLay` / `VcLink` / `hmA` [J], `VcOK`, `WcetConst` / `hg0` / `hlk` [P]);
-* **`Fl4LocVA`**: the six route-C slots (`vmF vmR io st irq sl`, x86_64's order) and `vq`; `Fl4IxVA`,
-  `Fl4LocVA.paths : PathsVA M (Fl4IxVA …)`;
+* **`VcUF`** [J] (moved here from `P2/E2EFl4VA.lean` in P2-A64X gen 4, statement unchanged): an aligned user write
+  keeps `VcEnt` / `VcOut` at a path's entry states;
+* **`Fl4LocVA`**: the route-C slots (`vmF vmR io st irq sl`, x86_64's order, then `nbw`, AArch64's NBWait: P2-A64X
+  gen 4) and `vq`; `Fl4IxVA`, `Fl4LocVA.paths : PathsVA M (Fl4IxVA …)`;
 * **`serializable_fl4_localGVA`**: every `ExecVA` over `Fl4LocVA.paths` (core steps and hardware steps) that
   reaches a state with no local path in progress is serializable.
 
@@ -43,6 +45,12 @@ structure CutOK {cls : U64 → U64 → U64} {ko : U64 → ClsOwner U64} {User : 
     (@AltOf P.S P.st P.L (PreQ P.Pre (VQ K Vc vcpuOf P)) (rsE (VDataA K Vc vcpuOf) P.RS) cls ko User) P.p
   /-- [J] an aligned user write keeps `VcEnt` / `VcOut`. -/
   vqU : ∀ s b v, P.Pre s → VQ K Vc vcpuOf P s → User b → Aligned b → VQ K Vc vcpuOf P (P.L.wr s b v)
+
+/-- **`VcUF`** [J]: at the entry states `Pre`, an aligned user write keeps `VcEnt` and `VcOut`. -/
+def VcUF {S : Type} (st : machine.Store S) [L : LawfulStore st] (K : KLayout) (Vc : Set U64) (vcpuOf : U64 → U64)
+    (Pre : S → Prop) : Prop :=
+  ∀ s b v, Pre s → VcEnt K vcpuOf (L.mem s) (L.curW s) → VcOut Vc (L.ksb s) (L.mem s) → b ∈ K.user → Aligned b →
+    VcEnt K vcpuOf (L.mem (L.wr s b v)) (L.curW (L.wr s b v)) ∧ VcOut Vc (L.ksb (L.wr s b v)) (L.mem (L.wr s b v))
 
 variable {M : VMapA}
 
@@ -124,7 +132,7 @@ def SlotNA.none : SlotNA M Empty where
 /-! ## FL4's local paths -/
 
 /-- **FL4's AArch64 local-path family under rules 7 and 8** (module docstring). -/
-structure Fl4LocVA (M : VMapA) (ιF ιR ιI ιS ιT ιL ν : Type) : Type 1 where
+structure Fl4LocVA (M : VMapA) (ιF ιR ιI ιS ιT ιL ιN ν : Type) : Type 1 where
   /-- VM fault (`handle_vm_fault_local`). -/
   vmF : SlotCA M ιF
   /-- VM ReplyRecv (`handle_reply_recv_vm_local`). -/
@@ -137,26 +145,30 @@ structure Fl4LocVA (M : VMapA) (ιF ιR ιI ιS ιT ιL ν : Type) : Type 1 wher
   irq : SlotCA M ιT
   /-- syscall_local (`handle_syscall_local`). -/
   sl : SlotCA M ιL
+  /-- NBWait (`handle_nbwait_local`; AArch64). -/
+  nbw : SlotCA M ιN
   /-- Paths stated for `M.ow` (P2-A64V's `vxa_localPathV` at integration). -/
   vq : SlotNA M ν
 
 /-- Which local path, with which arguments. -/
-inductive Fl4IxVA (ιF ιR ιI ιS ιT ιL ν : Type) : Type where
-  | vmF (i : ιF) | vmR (i : ιR) | io (i : ιI) | st (i : ιS) | irq (i : ιT) | sl (i : ιL) | vq (j : ν)
+inductive Fl4IxVA (ιF ιR ιI ιS ιT ιL ιN ν : Type) : Type where
+  | vmF (i : ιF) | vmR (i : ιR) | io (i : ιI) | st (i : ιS) | irq (i : ιT) | sl (i : ιL) | nbw (i : ιN) | vq (j : ν)
 
 /-- **The family**: every route-C slot cut and lifted, `vq` as it is. -/
-def Fl4LocVA.paths {ιF ιR ιI ιS ιT ιL ν : Type} (D : DfltA) (F : Fl4LocVA M ιF ιR ιI ιS ιT ιL ν) :
-    PathsVA M (Fl4IxVA ιF ιR ιI ιS ιT ιL ν)
+def Fl4LocVA.paths {ιF ιR ιI ιS ιT ιL ιN ν : Type} (D : DfltA) (F : Fl4LocVA M ιF ιR ιI ιS ιT ιL ιN ν) :
+    PathsVA M (Fl4IxVA ιF ιR ιI ιS ιT ιL ιN ν)
   | .vmF i => F.vmF.lift D i
   | .vmR i => F.vmR.lift D i
   | .io i => F.io.lift D i
   | .st i => F.st.lift D i
   | .irq i => F.irq.lift D i
   | .sl i => F.sl.lift D i
+  | .nbw i => F.nbw.lift D i
   | .vq j => F.vq.fam D j
 
 /-- **End to end over FL4's AArch64 local-path family under rules 7 and 8** (generic in the slots). -/
-theorem serializable_fl4_localGVA {ιF ιR ιI ιS ιT ιL ν : Type} (D : DfltA) (F : Fl4LocVA M ιF ιR ιI ιS ιT ιL ν)
+theorem serializable_fl4_localGVA {ιF ιR ιI ιS ιT ιL ιN ν : Type} (D : DfltA)
+    (F : Fl4LocVA M ιF ιR ιI ιS ιT ιL ιN ν)
     {s0 s : Cfg U64 U64 U64 U64} {K0 K : M.KV} (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : M.ROK K0)
     (hM0 : MapsVA M K0 s0) (h : ExecVA M (F.paths D) s0 K0 s K) (hq : NoLoc s) :
     RunAll s.log s0.mem s.mem :=

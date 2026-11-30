@@ -11,13 +11,29 @@ slot (`SlotNA M ν`: paths stated directly for `M.ow`). This module fixes both:
   **`VxArgA S`** (P1's sets, the locks, the run VCPU `vc`, the exit's arguments `stop w1 w2 w3 hvc`), where
   **`VxPremVA`** holds;
 * **`vxSlotVA_startAt`**: a `VxPreV` state is a start of the slot (the glue's `Fl4StepVA.start` [P] for this slot);
-* **`serializable_fl4_localVX`**: `serializable_fl4_localVA` at `vmapV` and `vxSlotVA` (the old top is kept).
+* **`serializable_fl4_localVX`**: `serializable_fl4_localVA` at `vmapV` and `vxSlotVA` (the old top is kept); since
+  P2-A64X gen 4 its family has six route-C paths (VM fault, VM ReplyRecv, `TCB_SetTimer`, timer interrupt,
+  syscall_local, NBWait) and the exit in `vq`.
 
 Premises of `VxPremVA` (all `vxa_localPathV`'s; nothing new): `hw` (`WcetConst ar`) [P], `lay` (`VxLay`) [J], `link`
 (`VcLink`) [J] (layout convention), `vok` (P1's `VcOK`, state-free placement), `g0` (the HVC exit's guest is
 non-zero) [P], `hmA` [J] (the `ko` snapshot agrees with the entry state on every TCB's `AFFINITY`), `hlk` [P] (a
 user write keeps the glue's locks). The top's own: `serializable_fl4_localVA`'s (`hA`, `hm` [P]; `ROK` [J]; per
 core step `Fl4StepVA`, per hardware step `HwStepVA` [P]; per slot the records of `E2EFl4VA`).
+
+**The premise set of `serializable_fl4_localVX`** (P2-A64X gen 4; no [W]):
+* section / top: `hA` (`P0.ArchTotal`), `hm` [P] (`MasksWr`); `ROK` = `RegionOKV ∧ UserOKV` [J]; `ExecVA`'s
+  `Fl4StepVA` per core step (`arm` [P], `start` [P] with `VcEnt` (`vof` [J], `ctub` [P]) and `VcOut` [J] at a
+  start, `ser` [J], `keep`) and `HwStepVA` [P] per hardware step;
+* shared by every route-C slot, `VcPremA` (`vc`): `vu` [J] (`VcU`), `tt` [J], `rve` [J] (`RunVcpuInv`), `nuk` [J]
+  (`SlNUK`), `vqU` [J] (`VcUF`, i.e. `VcEnt` / `VcOut` kept by user writes);
+* VM fault (`VmFPremVA`): stage-1 `lay` / `mA` / `uf` [J];
+* VM ReplyRecv (`RrPremVX`): `hmA` [J], `huf` [J];
+* `TCB_SetTimer` (`StPremVA`): stage-1 `eu` / `nu` [J], `lk` [P]; `dec` (`AvDecA`, hypothesis until #133);
+* timer interrupt (`IrqPremVA`): `eu` [J], `lk` [P], `pl` [P], `ol` [J], `ub` [J], `sl` [J]; `dec` (as above);
+* syscall_local (`SlPremVX`): `hSt` [P], `hX` [J], `hSe` [J], `hUu` [J], `huf` [J];
+* NBWait (`NbwPremVX`): `hLA` [J], `hmA` [J], `huf` [J];
+* `vq` (`VxPremVA`): `hw` [P], `lay` [J], `link` [J], `vok` (P1's `VcOK`), `g0` [P], `hmA` [J], `hlk` [P].
 -/
 import Fl4ProofsA64.P2.E2EFl4VA
 import Fl4ProofsA64.P2.OwnVInstA

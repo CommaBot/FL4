@@ -30,7 +30,10 @@ and `VcOut` [J] at the entry, `VcUF` [J]; `rr_localPathG2`'s own. No [W].
 -/
 import Fl4ProofsA64.P2.RrOnce
 import Fl4ProofsA64.P2.SlOnceR1
-import Fl4ProofsA64.P2.E2EFl4VA
+import Fl4ProofsA64.P2.E2EFamVA
+import Fl4ProofsA64.P2.E2EFl4A
+import Fl4ProofsA64.P2.AvoidW7AVm
+import Fl4ProofsA64.P2.AvoidW7Fire
 open Aeneas Aeneas.Std Result
 set_option autoImplicit false
 
