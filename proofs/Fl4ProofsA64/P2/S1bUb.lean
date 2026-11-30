@@ -31,7 +31,13 @@ free: `EntryInvA.nil` / `PlaceA.nil` move them to `∅`, and the region facts of
   same five facts as `LayW.lay`), `LayWb.nodeNU`, `LayWb.vcU`; **`LayIxb`** (index sets P1's), `LayIxb.usrW`,
   **`stEuUb_of`**, **`irqEuUb_of`** (`StPremA.eu`, `IrqPremA.eu` at `Ub`).
 
-Named premises: `UbA` [J] (its fields are S1a facts; `nt`, `pool` new). No existing statement changed.
+Gen 10 (the Architect's ruling of 02:37Z): `PlaceA.ksIn` lets static `other` objects lie in the block, so `Ub ⊆
+H.omega` no longer puts `Ub` off it; **`UbA.ksU`** states it explicitly (new S1a obligation 3; `UbA.ksOff` keeps its
+statement and now reads `ksU`). **`omegaUb_eq`**: `OmegaUb H Ub kb = H.omega \ Ub` given the table words are `H.omega`
+words (`hT`, the ruled static-object model).
+
+Named premises: `UbA` [J] (its fields are S1a facts; `nt`, `pool`, `ksU` new); `omegaUb_eq`'s `hT` [J] (S1a: the ASID
+table is a static `other` object of `H`).
 -/
 import Fl4ProofsA64.P2.S1bE2EU
 import Fl4ProofsA64.P2.E2EFl4VA
@@ -71,6 +77,11 @@ structure UbA (H : Heap) (Cs OS Vc Pp Ub : Set U64) (s : S) : Prop where
   nt : ∀ b ∈ Ub, ∀ p, H p = some .ntfn → ¬ (p.val ≤ b.val ∧ b.val < p.val + 64)
   /-- [J] (new S1a obligation 2) `Ub` is off the ASID pools (`PlaceA.poolU`'s shape at `Ub`). -/
   pool : ∀ p ∈ Pp, ∀ b ∈ Ub, ¬ InW p 4096 b
+  /-- [J] (gen 10, new S1a obligation 3; the Architect's A64 guardrail of 02:37Z) **`Ub` is off the kernel-state
+  block** `[ksb, ksb + 788736)`, stated explicitly: since `PlaceA.ksIn` lets static `other` objects lie in the block,
+  `ub` (`Ub ⊆ H.omega`) no longer gives it (user frames are untyped-allocated: a64's `UtEnd.heapKsOff`, the RAM
+  untypeds' `KsOffA`; x86_64: `KsApart.buf`). -/
+  ksU : ∀ b ∈ Ub, b.val < (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ b.val
 
 /-- The 128 ASID-table words of the kernel-state block at `kb`. -/
 abbrev AsidTableW (kb : U64) : Set U64 := {b | ∃ hi : U64, hi.val < 128 ∧ b = atAF kb hi}
@@ -97,13 +108,11 @@ theorem region_user (ksb : U64) (Sl U U' : Set U64) (b : U64) :
 
 /-! ## Where `Ub` lies -/
 
-/-- **`Ub` is off the kernel-state block** (`DelS.ub` + `PlaceA.ks`: an `Ω` word lies in a heap object). -/
+/-- **`Ub` is off the kernel-state block** (gen 10: `UbA.ksU`, the explicit placement; statement unchanged, `P`
+no longer read). -/
 theorem UbA.ksOff (W : UbA st H Cs OS Vc Pp Ub s) (P : PlaceA st H OS U Pp s) {b : U64} (hb : b ∈ Ub) :
-    b.val < (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ b.val := by
-  obtain ⟨-, p, k, hp, -, h1, h2⟩ := W.ub b hb
-  rcases P.ks p k hp with e | e
-  · left; omega
-  · right; omega
+    b.val < (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ b.val :=
+  W.ksU b hb
 
 /-- A word of the block below the nodes is no `Ub` word (`UsrW.ks`). -/
 theorem ubLow (W : UbA st H Cs OS Vc Pp Ub s) {o : U64} (ho : o.val < 223488) (h8 : o.val % 8 = 0) :
@@ -114,6 +123,15 @@ theorem ubTab (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U P
     (W : UbA st H Cs OS Vc Pp Ub s) {hi : U64} (hhi : hi.val < 128) : atAF (L.ksb s) hi ∉ Ub := fun hu => by
   have hv := atAF_val E.ksw hhi
   rcases W.ksOff P hu with e | e <;> omega
+
+/-- (gen 10) **`OmegaUb = H.omega \ Ub`** (the Architect's ruling of 02:37Z): with `Ub` off the block (`UbA.ksU`)
+the ASID-table words are no `Ub` words, so once they are `H.omega` words (`hT` [J]: the table is a static `other`
+object of `H`, the ruled model behind `PlaceA.ksIn`; an S1a obligation of the a64 line's `HeapKsOff` fix) the
+union adds nothing. -/
+theorem omegaUb_eq (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
+    (W : UbA st H Cs OS Vc Pp Ub s) (hT : ∀ hi : U64, hi.val < 128 → atAF (L.ksb s) hi ∈ H.omega) :
+    OmegaUb H Ub (L.ksb s) = H.omega \ Ub :=
+  Set.ext fun b => ⟨fun h => h.elim id fun ⟨hi, hhi, e⟩ => by subst e; exact ⟨hT hi hhi, ubTab E P W hhi⟩, Or.inl⟩
 
 /-- A pool word the table names is no `Ub` word. -/
 theorem ubPool (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)

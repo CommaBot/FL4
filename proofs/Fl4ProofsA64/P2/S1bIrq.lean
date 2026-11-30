@@ -51,18 +51,20 @@ theorem state_off_val {irq i : U64} (hb : irq.val < 5376) (h : interrupt.state_o
     try omega
   rw [← Result.ok_injective (hj.symm.trans h), hjv]
 
-/-- A word of the block below the nodes (offset `< 223488`): region `.none`, aligned when its offset is, no user
-word. -/
+/-- A word of the block below the IRQ node (offset `< 43232`; gen 10: below the nodes the IRQ node's slots are
+`OS` slots, `PlaceA.slotKs`): region `.none`, aligned when its offset is, no user word. -/
 theorem lowW_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {o : U64} (ho : o.val < 223488) (h8 : o.val % 8 = 0) :
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {o : U64} (ho : o.val < 43232) (h8 : o.val % 8 = 0) :
     Aligned (core.num.U64.wrapping_add (L.ksb s) o) ∧
       region (layoutA H (L.ksb s) n OS U) (core.num.U64.wrapping_add (L.ksb s) o) = .none ∧
       core.num.U64.wrapping_add (L.ksb s) o ∉ U := by
   have hv := ks_off_val E.ksw (o := o) (by omega)
   have hk := E.ksb8
   refine ⟨by unfold Aligned; omega,
-    none_of_block E P hcs hn (fun _ h => h) (by omega) (by omega) fun c ⟨_, g1, _⟩ => ?_, fun hu => ?_⟩
+    none_of_block P (fun _ h => h) (by omega) (by omega) (fun c ⟨_, g1, _⟩ => ?_)
+      (fun x hx ⟨g1, g2⟩ => ?_), fun hu => ?_⟩
   · simp only [layoutAS] at g1; omega
+  · rcases (P.slotKs x hx).1 with e | e <;> omega
   · rcases P.userKs _ hu with e | e <;> omega
 
 /-- (gen 3) **The first 16 bytes of each of the current thread's seven slots lie in that TCB slot** at `layoutA`

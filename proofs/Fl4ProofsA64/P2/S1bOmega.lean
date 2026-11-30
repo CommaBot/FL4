@@ -45,7 +45,7 @@ theorem tabW_out (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS 
   have hv := atAF_val E.ksw hhi
   have h8 := E.ksb8
   refine ⟨⟨by unfold Aligned; omega, fun t ht => ?_, fun c hc => ?_⟩, fun e he => ?_⟩
-  · rcases P.ks t .tcb ht with g | g
+  · rcases P.ks t .tcb ht (by intro z e; cases e) with g | g
     · have g' : t.val + 4096 ≤ (L.ksb s).val := g
       omega
     · omega
@@ -53,11 +53,11 @@ theorem tabW_out (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS 
     simp only [LawfulStore.nodeBase]
     omega
   · rcases he with he | he
-    · rcases P.ks e .ep he with g | g
+    · rcases P.ks e .ep he (by intro z e; cases e) with g | g
       · have g' : e.val + 16 ≤ (L.ksb s).val := g
         omega
       · omega
-    · rcases P.ks e .ntfn he with g | g
+    · rcases P.ks e .ntfn he (by intro z e; cases e) with g | g
       · have g' : e.val + 64 ≤ (L.ksb s).val := g
         omega
       · omega
