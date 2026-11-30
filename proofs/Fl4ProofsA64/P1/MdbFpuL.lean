@@ -18,6 +18,10 @@ off every other heap object (`HeapOK.disj`) and off the `OS` slots, the state bl
   (MdbLiveX's `set_thread_state.dfR` with QueueInvoke's `restart_blk`), `SysL.df`; the copy (QueueFpu's
   `copy_words_loop.w`), `SysL.cwO`.
 * **`tcb.decode.readFpuL`**, **`syscall.decode_invocation.readFpu_sysL`**. MdbDfM's `DecArmL` / `armL` take the arm.
+* (gen 141) **`FrBw`**, **`tcb.fpu_transfer.readLK`**, **`tcb.decode.readFpuLK`**: the bodies of `readL` /
+  `readFpuL`, moved, posting also the end's `BlkOK` (the copy by QueueSlots7's `blk_of_capw`) and the exact frame
+  (`DFB` with `FrBw` extra words); the old lemmas are their projections, statements unchanged (MdbArmDfB's
+  `readFpu_armQI`).
 
 Named premises: none. No case fact. Not covered here: TCB GetBreakpoint / ReadRegisters (the IPC-buffer writes,
 which need the buffer word's alignment, handoff §112).
@@ -152,22 +156,35 @@ theorem fpu_chkO {A : Type _} (s : S) (a : A) (sz : capability.FrameSize) (offse
 section dec
 variable {A : Type _} {ar : machine.Arch A}
 
+/-- (gen 141) **A word of a frame object of `H` off the `OS` slots**: a word of `Ω \ Sg` inside an `other` object of
+size at least `2 ^ 12`, off every `OS` slot (the extra words of a `DFB` step writing a frame, e.g. ReadFPU's copy). -/
+def FrBw (H : Heap) (OS : Set U64) (b : U64) : Prop :=
+  (b ∈ H.omega ∧ b ∉ H.frame) ∧
+    (∃ ptr z, H ptr = some (.other z) ∧ 12 ≤ z ∧ ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ z) ∧
+    ∀ y ∈ OS, ¬ (y.val ≤ b.val ∧ b.val < y.val + 32)
+
 set_option maxHeartbeats 4000000 in
-/-- **`fpu_transfer` to the frame after the stall keeps `SysL ∧ SymL`** (module docstring). -/
-theorem tcb.fpu_transfer.readL (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool}
+/-- (gen 141) **`readL` with the end's `BlkOK` and the exact frame** (the body of `readL`, moved): a `DFB` step from
+the decode's start whose extra words are `FrBw` words (the frame's 65 words). -/
+theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {Rp Nt : Set U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) :
     tcb.fpu_transfer st ar s1 a1 t { length := len, buf, call, slot, extra } true ⦃ r =>
-      SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ := by
+      (SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1) ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
+        DFB st H Cs (L.curW s) ∅ (FrBw H OS) s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hKo : ∀ o : U64, o.val ∈ (∅ : Set Nat) → o.val < 224 → ∀ y ∈ OS,
       ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32) :=
     fun _ h => absurd h (Set.notMem_empty _)
-  have E1 : SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1 := SysL.df (Ko := ∅) P D.bxi D.run hKo B Y d1
+  have E1 : (SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1) ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 ∧
+      DFB st H Cs (L.curW s) ∅ (FrBw H OS) s s1 :=
+    ⟨SysL.df (Ko := ∅) P D.bxi D.run hKo B Y d1, h1.bxi.blk, DFB.ofDF d1⟩
   have osk : ∀ {s' : S}, DF st H Cs (L.curW s) ∅ s s' → OSKeep st OS s s' := fun {s'} d => by
     have h := D.bxi.blk
     obtain ⟨Q, R, q⟩ := h.1
@@ -180,7 +197,9 @@ theorem tcb.fpu_transfer.readL (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t len
   have k1 := osk d1
   unfold tcb.fpu_transfer
   have E : ∀ (m : Result (core.result.Result Unit error.Exc)), m ⦃ _ => True ⦄ →
-      (do let r ← m; ok (r, s1, a1)) ⦃ r => SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ :=
+      (do let r ← m; ok (r, s1, a1)) ⦃ r => (SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1) ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
+        DFB st H Cs (L.curW s) ∅ (FrBw H OS) s r.2.1 ⦄ :=
     fun m hm => WP.spec_bind hm fun _ _ => (WP.spec_ok _).2 E1
   refine WP.spec_bind (tcb.extra.mem0 _) fun o ho => ?_
   rcases o with _ | x
@@ -251,9 +270,31 @@ theorem tcb.fpu_transfer.readL (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t len
   simp only [lift, bind_ok, obj.Tcb.fpu_addr, ite_true]
   unfold tcb.copy_words
   refine WP.spec_bind (tcb.copy_words_loop.w s2 _ _ _ 0#u64 hfa hff) fun s3 w3 => ?_
-  refine (WP.spec_ok _).2 (SysL.cwO P2 h2.bxi run2 w3 (fun b hb => (hW b hb).2) (fun y hy b h1 h2 hb => ?_) B2 Y2)
-  have hin := (hW b hb).1
-  rcases hFo y hy with g | g <;> omega
+  have hBo : ∀ b, CWW (wa ptr off) 65#u64 b → FrBw H OS b := fun b hb => by
+    have hin := (hW b hb).1
+    refine ⟨(hW b hb).2, ⟨ptr, bits.val, hH, h12, hin⟩, fun y hy g => ?_⟩
+    rcases hFo y hy with g' | g' <;> omega
+  have X3 := SysL.cwO P2 h2.bxi run2 w3 (fun b hb => (hW b hb).2)
+    (fun y hy b g1 g2 hb => (hBo b hb).2.2 y hy ⟨g1, g2⟩) B2 Y2
+  have K3 := (blk_of_capw h2 w3 fun b hb => Or.inr (hW b hb).2).1
+  have F3 : DFB st H Cs (L.curW s) ∅ (FrBw H OS) s s3 :=
+    (DFB.ofDF d2).trans (DFB.ofBw (LvC.of_blk h2) (w3.mono hBo) fun b hb => hb.1)
+  refine (WP.spec_ok _).2 ?_
+  first
+    | exact ⟨X3, K3, F3⟩
+    | exact ⟨X3.1, X3.2, K3, F3⟩
+
+/-- **`fpu_transfer` to the frame after the stall keeps `SysL ∧ SymL`** (module docstring; gen 141: `readLK`'s
+projection). -/
+theorem tcb.fpu_transfer.readL (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {Rp Nt : Set U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) :
+    tcb.fpu_transfer st ar s1 a1 t { length := len, buf, call, slot, extra } true ⦃ r =>
+      SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ :=
+  WP.spec_mono (tcb.fpu_transfer.readLK hA D P B Y h1 d1) fun _ h => h.1
 
 local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
@@ -266,14 +307,17 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
 
 set_option maxHeartbeats 2000000 in
-/-- **TCB ReadFPU keeps `SysL ∧ SymL`** (module docstring). -/
-theorem tcb.decode.readFpuL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+/-- (gen 141) **TCB ReadFPU with the end's `BlkOK` and the exact frame** (the body of `readFpuL`, moved;
+`readLK`). -/
+theorem tcb.decode.readFpuLK (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize} {Rp Nt : Set U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hl : lbl = fl4_abi.label.TCBReadFPU) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ := by
+      (SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1) ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
+        DFB st H Cs (L.curW s) ∅ (FrBw H OS) s r.2.1 ⦄ := by
   unfold tcb.decode
   refine WP.spec_bind (Stalled.stallD hA (Stalled.refl0 D) (DF.refl s)) ?_
   rintro ⟨s1, a1⟩ ⟨h1, d1⟩
@@ -282,7 +326,17 @@ theorem tcb.decode.readFpuL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len bu
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
     · lbl_ne
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact tcb.fpu_transfer.readL hA D P B Y h1 d1
+  exact tcb.fpu_transfer.readLK hA D P B Y h1 d1
+
+/-- **TCB ReadFPU keeps `SysL ∧ SymL`** (module docstring; gen 141: `readFpuLK`'s projection). -/
+theorem tcb.decode.readFpuL (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize} {Rp Nt : Set U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hl : lbl = fl4_abi.label.TCBReadFPU) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode.readFpuLK hA D P B Y hl) fun _ h => h.1
 
 /-- **The Thread arm of `decode_invocation` at ReadFPU keeps `SysL ∧ SymL`.** -/
 theorem syscall.decode_invocation.readFpu_sysL (hA : P0.ArchTotal ar) {s : S}
