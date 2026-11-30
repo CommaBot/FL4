@@ -283,7 +283,7 @@ def decodeVsInvFlush : ArchDecoder Z := fun label args _cte cap _extraCaps =>
         let «end» := the args[1]?
         do
           NonDetE.whenE («end» ≤ start) <| NonDetE.throwError (.invalidArgument 1)
-          NonDetE.whenE («end» > pptrUserTop) <| NonDetE.throwError .illegalOperation
+          NonDetE.whenE («end» > userVtop) <| NonDetE.throwError .illegalOperation -- FL4 hook (generation 8): l4v writes `pptrUserTop`; FL4 `vspace.rs` 933 compares with `USER_TOP`
           let (vspace, asid) ← checkVspaceRoot (.archObjectCap cap) 0
           let vspace' ← lookupErrorOnFailure false <| findVspaceForAsid asid
           NonDetE.whenE (vspace' ≠ vspace) <| NonDetE.throwError (.invalidCapability 0)

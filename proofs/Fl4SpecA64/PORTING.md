@@ -425,9 +425,10 @@ that has no FL4 object:
   `decode_fr_inv_map` (`vtop > user_vtop`) and `decode_pt_inv_map`
   (`user_vtop < vaddr`) then reject exactly what FL4's `decode_page_map`
   (`vspace.rs` 771, `last > USER_TOP`) and `decode_page_table` (1131,
-  `vaddr > USER_TOP`) reject. (Not changed: `decode_vs_inv_flush`'s
-  `end > pptrUserTop`, which l4v states with `pptrUserTop` directly; FL4's
-  `vspace.rs` 933 compares with `USER_TOP` — open for a later ruling.)
+  `vaddr > USER_TOP`) reject. (Generation 8, third hook, Architect's ruling
+  of A64-P3 S3 gen 19: `decode_vs_inv_flush`'s `end > pptrUserTop`, which l4v
+  states with `pptrUserTop` directly, reads `userVtop` (`Decode.lean`, one
+  `-- FL4 hook` line), as FL4's `vspace.rs` 933 compares with `USER_TOP`.)
   This is a difference in value, not in shape: FL4's AArch64 kernel runs at
   EL1 with a 48-bit Stage-1 user half, l4v's AARCH64 at EL2.
 - **`findVspaceForAsid`** (`AARCH64/VSpace.lean`,
