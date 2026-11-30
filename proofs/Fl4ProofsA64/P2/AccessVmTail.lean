@@ -754,7 +754,7 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
   have hdA := P.lay.tcbA d hdK
   obtain ⟨⟨Q, Rq, hSQ⟩, -, ⟨hO, -, hXe⟩, hSg, -⟩ := P.bxi
   have hX0 := hXe.toScExtra0
-  have uT : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+  have uT : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
       L.mem (utW (L := L) s n) (fld d off) = L.mem s (fld d off) := fun off h1 h2 h8 => P.utTcb n hdK h1 h2 h8
   have haffs : L.mem s (affA d) = L.cpu s := by
     rw [← utW_cpu s n, ← haff]; exact (uT 3520#u64 (by simp) (by simp) (by simp)).symm
@@ -762,7 +762,7 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
   have hne : L.mem s (scA d) ≠ 0#u64 := by rw [← esc]; exact hsc0
   have hdsc : L.mem s (scA d) ∈ Scs := (hX0.bound d hdT hne).1
   have hdacc := P.scacc hdsc ((P.affSc d hdT hne).trans haffs)
-  have hH : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have hH : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VmRS (st := st) K Locks s (fld d off) ∧ VmWS (st := st) K Locks s (fld d off) :=
     fun off h1 h2 h8 hg htm hG => ⟨P.rdHome hdK haffs h1 h2 h8 hg htm hG, P.wsHome hdK haffs h1 h2 h8 hg htm hG⟩
@@ -826,6 +826,8 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
     have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
       rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
     have hvt := P.rdTslot hdK (slot_vt d) (by simp [layout.tcb.SLOT_VTABLE])
+    -- gen 12: slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s
+    have hhv := P.rdTslot hdK (slot_hv d) (by simp [layout.tcb.SLOT_HIGH_VSPACE])
     rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
     · exact fT 3664#u64 (by simp)
         (P.rdGate hdK (off := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField]))
@@ -835,12 +837,12 @@ theorem VmPre.tailAcc (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg R
     · have h1 := hvt.2
       rw [hv8] at h1 ⊢
       exact fT 40#u64 (by simp) h1
-    · rw [hvA_eq]
-      exact fT 192#u64 (by simp) (hH 192#u64 (by simp) (by simp) (by simp) (by simp [GateField])
-        (by simp [TimerField]) (by simp [GField])).1
-    · rw [hh8]
-      exact fT 200#u64 (by simp) (hH 200#u64 (by simp) (by simp) (by simp) (by simp [GateField])
-        (by simp [TimerField]) (by simp [GField])).1
+    · have h1 := hhv.1
+      rw [hvA_eq] at h1 ⊢
+      exact fT 192#u64 (by simp) h1
+    · have h1 := hhv.2
+      rw [hh8] at h1 ⊢
+      exact fT 200#u64 (by simp) h1
     · unfold krA; rw [utW_ksb]
       exact fΩ _ hkr (P.rdKs (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT]))
     · rw [stA_eq]
@@ -926,7 +928,7 @@ theorem vm_accG (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs 
   have eu' := eu
   rw [update_timestamp_ok ar P.np hn] at eu'
   obtain ⟨eX, -⟩ := Prod.mk.inj (ok_inj_ff eu')
-  have uT : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+  have uT : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
       L.mem X1 (fld d off) = L.mem s (fld d off) := fun off h1 h2 h8 => by
     rw [← eX]; exact P.utTcb n hdK h1 h2 h8
   have hy0X : L.mem X1 (yieldA d) = 0#u64 := by

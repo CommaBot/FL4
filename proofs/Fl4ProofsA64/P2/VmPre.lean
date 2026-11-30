@@ -27,6 +27,10 @@ AArch64's own statement of the sets and the entry facts of `E2E.LocalPath` for
   typed in the layout) and `hyt` (the dequeued handler's `YIELD_TO` is 0); `VmPre` gained x86_64's user-word
   set parameter `U` (after `Ω`, as `VmFPre`).
 
+Gen 12 (the Architect's ruling of 2026-11-30 00:08Z): an AArch64 TCB has seven cap slots (`SLOT_HIGH_VSPACE` = 6,
+`NUM_SLOTS` = 7, `arch/aarch64/layout.rs`), so `VmLayA.tcbw` starts at offset 224 (x86_64: 192) and `tslot` covers
+`i < 7`; slot 6's words 192..223 are slot words (the path reads the HighVSpace slot through `rdTslot`).
+
 Proved here (Part A, steps 1–2 and the set-only part of `PathSide`): `vm_read_own`, `vm_write_own`,
 `vm_aligned`, `vm_rs_aligned`, `vm_ko_aligned`, `vm_total`.
 
@@ -68,7 +72,9 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 reply objects are distinct regions; user memory lies in none of them nor in the kernel globals). -/
 structure VmLayA (K : KLayout) : Prop where
   node : ∀ c b, InNode K c b → region K b = .node c
-  tcbw : ∀ t, K.heap t = some .tcb → ∀ off : U64, 192 ≤ off.val → off.val < 4096 → region K (fld t off) = .tcb t
+  /-- (gen 12) A TCB's words from offset 224 (past its seven cap slots, AArch64 `NUM_SLOTS` = 7; x86_64: 192) are
+  its TCB words. -/
+  tcbw : ∀ t, K.heap t = some .tcb → ∀ off : U64, 224 ≤ off.val → off.val < 4096 → region K (fld t off) = .tcb t
   epw : ∀ p, K.heap p = some .ep → ∀ b, InW p 16 b → region K b = .obj p
   rpw : ∀ p, K.heap p = some .reply → ∀ b, InW p 32 b → region K b = .obj p
   slot8 : ∀ p ∈ K.slots, p.val % 8 = 0
@@ -77,8 +83,9 @@ structure VmLayA (K : KLayout) : Prop where
   /-- Part A step 3: a capability slot's 32 bytes are its region, and do not wrap. -/
   slotw : ∀ p ∈ K.slots, ∀ b, InW p 32 b → region K b = .slot p
   slotf : ∀ p ∈ K.slots, p.val + 32 ≤ 2 ^ 64
-  /-- A TCB's own slots `i < 6` are capability slots of that TCB. -/
-  tslot : ∀ t, K.heap t = some .tcb → ∀ i sl, obj.Tcb.slot t i = ok sl → i.val < 6 → sl ∈ K.slots ∧ TcbSlot K sl
+  /-- A TCB's own slots `i < 7` (AArch64 `NUM_SLOTS` = 7, with `SLOT_HIGH_VSPACE` = 6; TCB offsets below 224) are
+  capability slots of that TCB. -/
+  tslot : ∀ t, K.heap t = some .tcb → ∀ i sl, obj.Tcb.slot t i = ok sl → i.val < 7 → sl ∈ K.slots ∧ TcbSlot K sl
   /-- The kernel globals in the first 256 bytes of the kernel-state block lie in no region (the path reads
   `CUR_DOMAIN` 8 and `DOMAIN_TIME` 16 there), and the block is aligned and does not wrap. -/
   ks : ∀ b : U64, Aligned b → K.ksb.val ≤ b.val → b.val < K.ksb.val + 256 → region K b = .none

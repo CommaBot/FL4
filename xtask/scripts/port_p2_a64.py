@@ -50,8 +50,15 @@ MODULES = {
                   'AArch64 copy: the `copy_mrs_fault_reply` / `handle_fault_reply` lemmas are left out (their\n'
                   'AArch64 bodies differ: `SYSCALL_MESSAGE`, `msg_register`, the loop bodies).')],
     },
-    # `RegionOK` / `UserOK` from P1's placement (AArch64 `ks::NODES` = 223488).
-    'OwnLayout': {'subs': [('13568', '223488')]},
+    # `RegionOK` / `UserOK` from P1's placement (AArch64 `ks::NODES` = 223488). AArch64 TCBs have seven cap slots
+    # (`arch/aarch64/layout.rs`: `SLOT_HIGH_VSPACE` = 6, `NUM_SLOTS` = 7), so the TCB-slot / TCB-word boundary is
+    # 224 (`7 * 32`; x86_64: 192, six slots): slot 6's words 192..223 are slot words, not TCB words.
+    'OwnLayout': {
+        'subs': [('13568', '223488'), ('192', '224')],
+        'text': [('aligned inside TCBs (below offset 224) and `other` objects, and user memory off  -- a64: 192->224\n',
+                  'aligned inside TCBs (below offset 224: seven slots on AArch64; x86_64: 192) and `other`\n'
+                  'objects, and user memory off\n')],
+    },
     # `StepOK` by kind of write (TCB offsets are the same on AArch64).
     'MoveOwn': {},
     # `PathObl.move` from a run on the checked store `gd` (`run_gd_mguard`, `gd_write_state`; no extracted code).

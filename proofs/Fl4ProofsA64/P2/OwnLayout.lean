@@ -5,7 +5,8 @@ P2: **`RegionOK` and `UserOK` from P1's placement facts** (the [J] premises of
 
 `LayP K` states, for a layout `K`, the placement P1 carries: the typed heap
 (`HeapOK`), the nodes outside every object, the capability slots 32-byte
-aligned inside TCBs (below offset 192) and `other` objects, and user memory off
+aligned inside TCBs (below offset 224: seven slots on AArch64; x86_64: 192) and `other`
+objects, and user memory off
 the TCBs, notifications, SCs and slots. `regionOK_of` and `userOK_of` derive the
 two premises; `P2/OwnJAtZ.lean` derives `LayP` from the joint invariant `JAtZ`.
 
@@ -32,7 +33,7 @@ structure LayP (K : KLayout) : Prop where
     p.val + 2 ^ k.bits ≤ K.ksb.val + 223488 + c.val * 4288 ∨  -- a64: 13568->223488
       K.ksb.val + 223488 + c.val * 4288 + 4288 ≤ p.val  -- a64: 13568->223488
   slot : ∀ p ∈ K.slots, p.val % 32 = 0 ∧ ∃ q k, K.heap q = some k ∧ q.val ≤ p.val ∧
-    p.val + 32 ≤ q.val + 2 ^ k.bits ∧ (k = .tcb → p.val + 32 ≤ q.val + 192) ∧
+    p.val + 32 ≤ q.val + 2 ^ k.bits ∧ (k = .tcb → p.val + 32 ≤ q.val + 224) ∧  -- a64: 192->224
     (k = .tcb ∨ ∃ z, k = .other z)
   user : ∀ x ∈ K.user, ∀ p k, K.heap p = some k → (k = .tcb ∨ k = .ntfn ∨ ∃ z, k = .sc z) →
     ¬ InW p (2 ^ k.bits) x
@@ -62,15 +63,15 @@ theorem LayP.no_node (h : LayP K) {p : U64} {k : HKind} {b : U64} (hp : K.heap p
 
 /-- A word of a slot lies in the slot's object. -/
 theorem LayP.slot_obj (h : LayP K) {p b : U64} (hp : p ∈ K.slots) (hb : InW p 32 b) :
-    ∃ q k, K.heap q = some k ∧ InW q (2 ^ k.bits) b ∧ (k = .tcb → b.val < q.val + 192) ∧
+    ∃ q k, K.heap q = some k ∧ InW q (2 ^ k.bits) b ∧ (k = .tcb → b.val < q.val + 224) ∧  -- a64: 192->224
       (k = .tcb ∨ ∃ z, k = .other z) := by
   obtain ⟨-, q, k, hq, h1, h2, h3, h4⟩ := h.slot p hp
   obtain ⟨b1, b2⟩ := hb
   exact ⟨q, k, hq, ⟨by omega, by omega⟩, fun e => by have := h3 e; omega, h4⟩
 
-/-- A word of an object that is neither a TCB (below 192) nor `other` is in no slot. -/
+/-- A word of an object that is neither a TCB (below 224) nor `other` is in no slot. -/
 theorem LayP.no_slot (h : LayP K) {p : U64} {k : HKind} {b : U64} (hp : K.heap p = some k)
-    (hb : InW p (2 ^ k.bits) b) (hk : ∀ z, k ≠ .other z) (ht : k = .tcb → p.val + 192 ≤ b.val) :
+    (hb : InW p (2 ^ k.bits) b) (hk : ∀ z, k ≠ .other z) (ht : k = .tcb → p.val + 224 ≤ b.val) :  -- a64: 192->224
     ¬ ∃ q ∈ K.slots, InW q 32 b := by
   rintro ⟨q, hq, hqb⟩
   obtain ⟨q', k', hq', hb', h1, h2⟩ := h.slot_obj hq hqb
@@ -108,7 +109,7 @@ theorem region_sc_inv {b p : U64} (h : region K b = .sc p) :
   cases h; exact Classical.choose_spec h6
 
 theorem LayP.region_tcb (h : LayP K) {t b : U64} (ht : K.heap t = some .tcb)
-    (hb : InW t (2 ^ 12) b) (h192 : t.val + 192 ≤ b.val) : region K b = .tcb t := by
+    (hb : InW t (2 ^ 12) b) (h192 : t.val + 224 ≤ b.val) : region K b = .tcb t := by  -- a64: 192->224
   have hex : ∃ t, K.heap t = some .tcb ∧ InW t (2 ^ 12) b := ⟨t, ht, hb⟩
   unfold region
   rw [dif_neg (h.no_node ht hb), dif_neg (h.no_slot ht hb (by intro z e; cases e) fun _ => h192),
@@ -160,7 +161,7 @@ theorem LayP.region_slot (h : LayP K) {p : U64} (hp : p ∈ K.slots) : region K 
 
 theorem tcb_off {off : U64} (h : off = oAFFINITY ∨ off = oSTATE ∨ off = oBLOCK_OBJ ∨
     off = oREPLY_OBJ ∨ off = oTIMER_DEADLINE ∨ off = oTIMER_HEIGHT) :
-    192 ≤ off.val ∧ off.val < 4096 ∧ off.val % 8 = 0 := by
+    224 ≤ off.val ∧ off.val < 4096 ∧ off.val % 8 = 0 := by  -- a64: 192->224
   rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [oAFFINITY, oSTATE, oBLOCK_OBJ, oREPLY_OBJ, oTIMER_DEADLINE, oTIMER_HEIGHT]
 
