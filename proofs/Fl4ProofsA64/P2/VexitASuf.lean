@@ -19,6 +19,9 @@ The exit checks `sporadic.sufficient st ar X1 a1 csc (consumed X1)` after `updat
 
 Premise: `WcetConst` [P] (only `vxa_suff_congr` / `vxa_hsuf` use it: the exit's accepted half). Everything else is
 hypotheses (`VBase`, `XKeep`, the run frame `U` in user memory, `vc` a VCPU of the layout).
+
+Gen 7: `vxa_hsufK2` (gen 6, moved here from `P2/VexitAHvcR.lean`, statement unchanged) is the keep-fact form;
+`vxa_hsuf` is its corollary (`vxa_crf_node` / `vxa_crf_keep` give the keeps).
 -/
 import Fl4ProofsA64.P2.VexitAFin
 import Fl4ProofsA64.P1.QueueSlotTyDec
@@ -65,19 +68,22 @@ def CrF (U : Set U64) (vc ct n b : U64) : Prop :=
   CrW U vc ct b ∨ b = stA ct ∨ b = n
 
 set_option maxHeartbeats 4000000 in
-/-- **`complete_run ct`'s write set** (module docstring). -/
-theorem vxa_crun_fw (hA : P0.ArchTotal ar) {T U : Set U64} (X1 : S) (a1 : A) (ct stop w1 w2 w3 : U64)
-    (hta : TcbAddr ct) (hN : NodePlaced st T X1 (L.cpu X1)) (hbuf : RunBuf st U X1 ct)
-    (hal : ∀ b ∈ U, Aligned b)
-    (hcA : Aligned (core.num.U64.wrapping_add (L.mem X1 (runVcpuA ct)) vcpu.RUN_CALLER)) :
-    vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 ⦃ s' _ => WritesIn st X1 s'
-      (CrF U (L.mem X1 (runVcpuA ct)) ct (L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION)) ⦄ := by
+/-- **`complete_run ct`, generic in its last step**: any `P` that holds at `X1` (when `RUN_VCPU` is null) and after `set_thread_state ct
+RUNNING` at every state reached from `X1` by `CrW` writes holds after `complete_run` (`set_vm_root` keeps the
+store). -/
+theorem vxa_crun_fwG (hA : P0.ArchTotal ar) {U : Set U64} (X1 : S) (a1 : A) (ct stop w1 w2 w3 : U64)
+    (hta : TcbAddr ct) (hbuf : RunBuf st U X1 ct) (hal : ∀ b ∈ U, Aligned b)
+    (hcA : Aligned (core.num.U64.wrapping_add (L.mem X1 (runVcpuA ct)) vcpu.RUN_CALLER)) {P : S → Prop}
+    (h0 : L.mem X1 (runVcpuA ct) = 0#u64 → P X1)
+    (hP : ∀ s10, WritesIn st X1 s10 (CrW U (L.mem X1 (runVcpuA ct)) ct) →
+      sched.set_thread_state st s10 ct sched.TS_RUNNING ⦃ s11 => P s11 ⦄) :
+    vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 ⦃ s' _ => P s' ⦄ := by
   have aR : Aligned (core.num.U64.wrapping_add ct 3672#u64) := field_aligned hta (by simp) (by simp)
   unfold vcpu.complete_run
   rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
   simp only [lift, bind_ok, L.read_eq, L.write_eq]
   by_cases hv0 : L.mem X1 (core.num.U64.wrapping_add ct 3672#u64) = 0#u64
-  · rw [if_pos hv0]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)
+  · rw [if_pos hv0]; exact (WP.spec_ok _).2 (h0 hv0)
   rw [if_neg hv0]
   refine WP.spec_bind (hA.vcpu_flush_state _ _ _) fun a2 _ => ?_
   refine WP.spec_bind (Pₘ := fun s2 => WritesIn st X1 s2 (· ∈ U)) ?_ fun s2 wc => ?_
@@ -120,18 +126,31 @@ theorem vxa_crun_fw (hA : P0.ArchTotal ar) {T U : Set U64} (X1 : S) (a1 : A) (ct
   have wd := (wc.trans (writesIn_wr (v := 0#u64) hcA)).trans (writesIn_wr (v := 0#u64) aR)
   refine vck_regs _ ct stop w1 w2 w3 hta fun s10 w10 => ?_
   have w4 := wd.trans w10
-  have hN10 : NodePlaced st T s10 (L.cpu s10) := by rw [w4.2.1]; exact hN.ksb w4.1
-  refine WP.spec_bind (W7.R.ST.sts_fine s10 ct sched.TS_RUNNING hN10 hta) fun s11 w11 => ?_
-  have e10 : L.nodeAt s10 (L.cpu s10) layout.node.SCHED_ACTION = L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION := by
-    rw [w4.2.1, nodeAt_of_ksb w4.1]
-  refine vck_vm_tail hA s11 a2 ct ((w4.trans w11).mono fun b hb => ?_)
-  rcases hb with (((hu | e) | e) | hr) | (e | e)
-  · exact Or.inl (Or.inl hu)
-  · exact Or.inl (Or.inr (Or.inl e))
-  · exact Or.inl (Or.inr (Or.inr (Or.inl e)))
-  · exact Or.inl (Or.inr (Or.inr (Or.inr hr)))
+  refine WP.spec_bind (hP s10 (w4.mono fun b hb => ?_)) fun s11 h11 => vck_vm_tail hA s11 a2 ct h11
+  rcases hb with ((hu | e) | e) | hr
+  · exact Or.inl hu
   · exact Or.inr (Or.inl e)
-  · exact Or.inr (Or.inr (e.trans e10))
+  · exact Or.inr (Or.inr (Or.inl e))
+  · exact Or.inr (Or.inr (Or.inr hr))
+
+/-- **`complete_run ct`'s write set** (module docstring). -/
+theorem vxa_crun_fw (hA : P0.ArchTotal ar) {T U : Set U64} (X1 : S) (a1 : A) (ct stop w1 w2 w3 : U64)
+    (hta : TcbAddr ct) (hN : NodePlaced st T X1 (L.cpu X1)) (hbuf : RunBuf st U X1 ct)
+    (hal : ∀ b ∈ U, Aligned b)
+    (hcA : Aligned (core.num.U64.wrapping_add (L.mem X1 (runVcpuA ct)) vcpu.RUN_CALLER)) :
+    vcpu.complete_run st ar X1 a1 ct stop w1 w2 w3 ⦃ s' _ => WritesIn st X1 s'
+      (CrF U (L.mem X1 (runVcpuA ct)) ct (L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION)) ⦄ :=
+  vxa_crun_fwG ar hA X1 a1 ct stop w1 w2 w3 hta hbuf hal hcA (fun _ => WritesIn.refl _ _) fun s10 w10 => by
+    have hN10 : NodePlaced st T s10 (L.cpu s10) := by rw [w10.2.1]; exact hN.ksb w10.1
+    have e10 : L.nodeAt s10 (L.cpu s10) layout.node.SCHED_ACTION =
+        L.nodeAt X1 (L.cpu X1) layout.node.SCHED_ACTION := by
+      rw [w10.2.1, nodeAt_of_ksb w10.1]
+    refine WP.spec_mono (W7.R.ST.sts_fine s10 ct sched.TS_RUNNING hN10 hta) fun s11 w11 => ?_
+    refine (w10.trans w11).mono fun b hb => ?_
+    rcases hb with h | e | e
+    · exact Or.inl h
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr (e.trans e10))
 
 end fw
 
@@ -188,6 +207,50 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {K : KLayoutV} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {s : S}
 variable {A : Type} {ar : machine.Arch A}
 
+/-- **The budget is still sufficient after `complete_run`**, from keep facts: the `CUR_SC` / `CONSUMED` node
+words and the current SC's words (gen 6's `vxa_hsufK2`, moved here in gen 7; gen 5's `vxa_hsuf` and gen 6's
+`vxa_hsufK` are its corollaries). -/
+theorem vxa_hsufK2 (hw : WcetConst ar) (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {X1 s2 : S} {a1 a2 : A} (hk : XKeep (st := st) (K := K) s X1)
+    (k2 : L.ksb s2 = L.ksb s) (c2 : L.cpu s2 = L.cpu s)
+    (kC : L.mem s2 (L.nodeAt s (L.cpu s) layout.node.CUR_SC) = L.mem X1 (L.nodeAt s (L.cpu s) layout.node.CUR_SC))
+    (kM : L.mem s2 (L.nodeAt s (L.cpu s) layout.node.CONSUMED) =
+      L.mem X1 (L.nodeAt s (L.cpu s) layout.node.CONSUMED))
+    (kS : ∀ b, Aligned b → region K.toKLayout b = .sc (L.cscW s) → L.mem s2 b = L.mem X1 b)
+    (hs1 : sporadic.sufficient st ar X1 a1 (L.cscW s) (L.mem X1 (cnA (L := L) X1)) = ok true) :
+    ∀ sc c, sched.cur_sc st s2 = ok sc → sched.consumed st s2 = ok c →
+      sporadic.sufficient st ar s2 a2 sc c = ok true := by
+  intro sc c esc ec
+  have hsc : sc = L.cscW s2 := ok_inj_ff (esc.symm.trans (eq_of_spec_fd (sched.cur_sc.spec (L := L) s2)))
+  have hc : c = L.mem s2 (cnA (L := L) s2) := ok_inj_ff (ec.symm.trans (consumed_ok s2))
+  subst hsc hc
+  have e2 : ∀ o, L.nodeAt s2 (L.cpu s2) o = L.nodeAt s (L.cpu s) o := fun o => by rw [c2, nodeAt_of_ksb k2]
+  have ecs : L.cscW s2 = L.cscW s := by
+    unfold LawfulStore.cscW LawfulStore.nodeA
+    rw [e2, kC]
+    exact hk.node _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+      (by simp [layout.node.CUR_SC, layout.node.CUR_TIME]) (by simp [layout.node.CUR_SC, layout.node.CONSUMED])
+  have ecn : L.mem s2 (cnA (L := L) s2) = L.mem X1 (cnA (L := L) X1) := by
+    show L.mem s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) = L.mem X1 (L.nodeAt X1 (L.cpu X1) layout.node.CONSUMED)
+    rw [e2, hk.nodeAt]
+    exact kM
+  rw [ecs, ecn]
+  have hcur : L.cscW s ∈ Scs := P.bxi.2.2.1.2.2.cur
+  obtain ⟨-, hwd⟩ := P.scHead hK (Locks := fun _ _ => False) hcur ((P.bxi.2.2.2.2.act _ hcur).1 P.csc)
+    (by rw [← scCore_fld]; exact P.cscCore)
+  have kp : ∀ b, (b = headA (L.cscW s) ∨ b = rtA (L.cscW s) (L.rhead s (L.cscW s)) ∨
+      b = raA (L.cscW s) (L.rhead s (L.cscW s))) → L.mem s2 b = L.mem X1 b ∧ L.mem X1 b = L.mem s b := by
+    intro b hb
+    obtain ⟨ha, hr⟩ := hwd b hb
+    exact ⟨kS b ha hr, hk.far b ha (by rw [hr]; simp) (by rw [hr]; simp)⟩
+  have eh1 : L.rhead X1 (L.cscW s) = L.rhead s (L.cscW s) := (kp _ (Or.inl rfl)).2
+  have eh2 : L.rhead s2 (L.cscW s) = L.rhead X1 (L.cscW s) := (kp _ (Or.inl rfl)).1
+  have erf : L.refill s2 (L.cscW s) (L.rhead X1 (L.cscW s)) = L.refill X1 (L.cscW s) (L.rhead X1 (L.cscW s)) := by
+    unfold LawfulStore.refill
+    rw [eh1, (kp _ (Or.inr (Or.inl rfl))).1, (kp _ (Or.inr (Or.inr rfl))).1]
+  rw [vxa_suff_congr hw a1 a2 _ _ eh2 erf]
+  exact hs1
+
 /-- **The budget is still sufficient after `complete_run`** (`guard_suf`'s `hsuf` at `(s2, a2)`), from the exit's
 own check at `(X1, a1)` and `WcetConst` [P]. -/
 theorem vxa_hsuf (hw : WcetConst ar) (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
@@ -197,45 +260,21 @@ theorem vxa_hsuf (hw : WcetConst ar) (hK : RegionOKV K) (P : VBase st K T Cs Ω 
     (hs1 : sporadic.sufficient st ar X1 a1 (L.cscW s) (L.mem X1 (cnA (L := L) X1)) = ok true) :
     ∀ sc c, sched.cur_sc st s2 = ok sc → sched.consumed st s2 = ok c →
       sporadic.sufficient st ar s2 a2 sc c = ok true := by
-  intro sc c esc ec
-  have hsc : sc = L.cscW s2 := ok_inj_ff (esc.symm.trans (eq_of_spec_fd (sched.cur_sc.spec (L := L) s2)))
-  have hc : c = L.mem s2 (cnA (L := L) s2) := ok_inj_ff (ec.symm.trans (consumed_ok s2))
-  subst hsc hc
-  have nk := fun (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) (hsa : o.val ≠ layout.node.SCHED_ACTION.val) =>
-    vxa_crf_node hK P hUu hvK hf hk w ho h8 hsa
-  -- the current SC and the consumed time are the ones the exit checked
-  have ecs : L.cscW s2 = L.cscW s := by
-    have e := nk layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
-      (by simp [layout.node.CUR_SC, layout.node.SCHED_ACTION])
-    unfold LawfulStore.cscW LawfulStore.nodeA
-    rw [e, hk.nodeAt]
-    exact hk.node _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
-      (by simp [layout.node.CUR_SC, layout.node.CUR_TIME]) (by simp [layout.node.CUR_SC, layout.node.CONSUMED])
-  have ecn : L.mem s2 (cnA (L := L) s2) = L.mem X1 (cnA (L := L) X1) :=
-    nk layout.node.CONSUMED (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
-      (by simp [layout.node.CONSUMED, layout.node.SCHED_ACTION])
-  rw [ecs, ecn]
-  -- the current SC's head words: SC words, kept by `update_timestamp` and by `complete_run`
-  have hcur : L.cscW s ∈ Scs := P.bxi.2.2.1.2.2.cur
-  obtain ⟨-, hwd⟩ := P.scHead hK (Locks := fun _ _ => False) hcur ((P.bxi.2.2.2.2.act _ hcur).1 P.csc)
-    (by rw [← scCore_fld]; exact P.cscCore)
-  have kp : ∀ b, (b = headA (L.cscW s) ∨ b = rtA (L.cscW s) (L.rhead s (L.cscW s)) ∨
-      b = raA (L.cscW s) (L.rhead s (L.cscW s))) → L.mem s2 b = L.mem X1 b ∧ L.mem X1 b = L.mem s b := by
-    intro b hb
-    obtain ⟨ha, hr⟩ := hwd b hb
-    refine ⟨vxa_crf_keep hK P hUu hvK hf w ha (by rw [hr]; simp) (by rw [hr]; simp) ?_,
-      hk.far b ha (by rw [hr]; simp) (by rw [hr]; simp)⟩
-    intro e
-    rw [e, hk.nodeAt] at hr
-    rw [P.nodeReg _ (by simp [layout.node.SCHED_ACTION])] at hr
-    cases hr
-  have eh1 : L.rhead X1 (L.cscW s) = L.rhead s (L.cscW s) := (kp _ (Or.inl rfl)).2
-  have eh2 : L.rhead s2 (L.cscW s) = L.rhead X1 (L.cscW s) := (kp _ (Or.inl rfl)).1
-  have erf : L.refill s2 (L.cscW s) (L.rhead X1 (L.cscW s)) = L.refill X1 (L.cscW s) (L.rhead X1 (L.cscW s)) := by
-    unfold LawfulStore.refill
-    rw [eh1, (kp _ (Or.inr (Or.inl rfl))).1, (kp _ (Or.inr (Or.inr rfl))).1]
-  rw [vxa_suff_congr hw a1 a2 _ _ eh2 erf]
-  exact hs1
+  have kN : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ layout.node.SCHED_ACTION.val →
+      L.mem s2 (L.nodeAt s (L.cpu s) o) = L.mem X1 (L.nodeAt s (L.cpu s) o) := by
+    intro o ho h8 hsa
+    have e := vxa_crf_node hK P hUu hvK hf hk w ho h8 hsa
+    rwa [w.2.1, nodeAt_of_ksb w.1, hk.nodeAt] at e
+  refine vxa_hsufK2 hw hK P hk (w.1.trans hk.ksb) (w.2.1.trans hk.cpu)
+    (kN _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+      (by simp [layout.node.CUR_SC, layout.node.SCHED_ACTION]))
+    (kN _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
+      (by simp [layout.node.CONSUMED, layout.node.SCHED_ACTION])) ?_ hs1
+  intro b ha hr
+  refine vxa_crf_keep hK P hUu hvK hf w ha (by rw [hr]; simp) (by rw [hr]; simp) ?_
+  intro e
+  rw [e, hk.nodeAt, P.nodeReg _ (by simp [layout.node.SCHED_ACTION])] at hr
+  cases hr
 
 end hsuf
 

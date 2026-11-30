@@ -21,7 +21,10 @@ Gen 9 (the tail, `htail` discharged):
 
 * `t3Pre_inv`, `midW_out` / `midW_tcb` / `midW_node` (what is no `MidW` word), `KeepOff`;
 * `VmRdW`, `vmOff_of`, `vmRootR_of`, `VmRootR.keep` (`set_vm_root`'s read set for a handler that runs no VCPU);
-* `VmTailAcc` (x86_64's, AArch64: `VmRootR`) and **`faultTail3.guardVm`**: the tail on any store answering
+* `faultTail3.guardW` (P2-A64S gen 3, moved here from `P2/AccessTrapTail.lean` by P2-A64X, statement unchanged):
+  the tail with the fast path's writes up to `s14` given as a hypothesis (`MidW` and extra words `Ex`);
+* `VmTailAcc` (x86_64's, AArch64: `VmRootR`) and **`faultTail3.guardVm`** (a corollary of `guardW` at `Ex := fun _ =>
+  False`, `W14` from `vmMid14_wi`): the tail on any store answering
   `VmTailAcc`'s words as `st`, under `BXI` / `AsidOff` at the post-`update_timestamp` state (the keeps to the
   pre-switch state are `vmMid14_wi`, `unblock_check.fr` / `.wf` and the two link writes);
 * `wadd_wadd`, `vtA_eq`, `hvA_eq`, `VmPre.tailAcc` (`VmTailAcc` for `VmRS` / `VmWS`) and **`vm_acc`**
@@ -411,18 +414,20 @@ structure VmTailAcc (Z : U64 → Nat) (R W : U64 → Prop) (s : S) (dest : U64) 
 variable {A : Type} (ar : machine.Arch A)
 
 set_option maxHeartbeats 4000000 in
-/-- **The VM-fault fast path's tail on `gS`** (x86_64 `faultTail3.guardVm`, AArch64's own text): from the state
-`s14` with the handler `d` `Running` (`VmMid14` from the post-`update_timestamp` state `X`), `faultTail3` on `gS` is
-the real run, when `gS` answers `VmTailAcc`'s words as `st` and the handler's `STATE` write (`SWr`), under `BXI` and
-`AsidOff` at `X`, the handler yielding to no SC and running no VCPU. -/
-theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat}
-    (hA : P0.ArchTotal ar) {X s14 : S} {a : A} {addr code : U64} {ins : Bool} {ptr badge d rr : U64}
+/-- **The fault fast path's tail on `gS`, its writes up to `s14` given** (`faultTail3.guardVm` with `VmMid14`
+replaced by `W14`: `MidW` and words `Ex` off `Ω`, the TCBs and this core's node). -/
+theorem faultTail3.guardW {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat}
+    (hA : P0.ArchTotal ar) {X s14 : S} {a : A} {t ptr badge d rr : U64}
     {r : Bool × S × A}
     (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hAs : AsidOff (L := L) Ω Sg X) (hpH : H ptr = some .ep)
-    (hc : FaultChecks st X (L.curW X) ptr badge d rr)
+    (htT : t ∈ T) (hc : FaultChecks st X t ptr badge d rr)
     (hy0 : L.mem X (yieldA d) = 0#u64) (hrv : L.mem X (runVcpuA d) = 0#u64)
     (K : VmTailAcc (L := L) Z R W X d) (hSW : SWr gS st d sched.TS_RUNNING)
-    (hM : VmMid14 st ar X a (L.curW X) (error.Fault.VmFault addr code ins) ptr badge d rr s14)
+    {Ex : U64 → Prop}
+    (W14 : WritesIn st X s14 (fun b => MidW ((L.epQ X ptr).end ≠ d) t ptr d (L.mem X (nextA .Ep d)) rr b ∨ Ex b))
+    (hEo : ∀ b ∈ Ω, ¬ Ex b)
+    (hEt : ∀ y ∈ T, ∀ K' : U64, K'.val < 4096 → ¬ Ex (core.num.U64.wrapping_add y K'))
+    (hEn : ∀ o : U64, o.val < 4288 → ¬ Ex (L.nodeAt X (L.cpu X) o))
     (h : faultTail3 st ar s14 a d = ok r) :
     faultTail3 gS ar s14 a d = ok r := by
   -- the queue, the reply object and the endpoint at `X`
@@ -441,7 +446,6 @@ theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U
   have hN := hSQ.nodes _ hSQ.cur
   have hcC := hSQ.cur
   have hΩ := hSQ.omega
-  have htT : L.curW X ∈ T := hSQ.curT
   have htA := hT _ htT
   have hdA := hT d hdT
   obtain ⟨E, EQ, w1, -, w3, -, -, w6⟩ := hSQ.eps
@@ -471,26 +475,14 @@ theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U
     fun y hy K' hK e => out_ne_field (hΩ _ hrΩ) hy (hT y hy) hK (congrArg UScalar.val e).symm
   -- the fast path's writes up to `s14`
   have hnxT : (L.epQ X ptr).end ≠ d → L.mem X (nextA .Ep d) ∈ T := fun hq => (Qf _ (Or.inr ⟨hq, rfl⟩)).1
-  have hh : (epHeadA ptr).val = ptr.val := epHeadA_val
-  have htv : (epTSA ptr).val = ptr.val + 8 := epTSA_val hEP
-  have ah : Aligned (epHeadA ptr) := by unfold Aligned; rw [hh]; exact hEP.align
-  have aT : Aligned (epTSA ptr) := by unfold Aligned; rw [htv]; have := hEP.align; omega
-  have nE : ∀ v : U64, (v.val = ptr.val ∨ v.val = ptr.val + 8) → ∀ K : U64, K.val < 4096 →
-      v ≠ core.num.U64.wrapping_add (L.curW X) K := by
-    intro v hv K hK e
-    have := congrArg UScalar.val e
-    rw [field_val htA hK] at this
-    rcases hEP.disj _ htT with h | h <;> omega
-  have W14 := vmMid14_wi htA hdA ah aT ar0 (nE _ (Or.inl hh)) (nE _ (Or.inr htv))
-    (fun hq => hT _ (hnxT hq)) hM
   have k14 : L.ksb s14 = L.ksb X := W14.1
   have c14 : L.cpu s14 = L.cpu X := W14.2.1
   have kΩ14 : ∀ b ∈ Ω, b ≠ rTcbA rr → L.mem s14 b = L.mem X b := fun b hb hr =>
-    W14.mem_eq (hΩ b hb).1 (midW_out hT htT hdT hnxT (hΩ b hb) (hEΩ b hb) hEP hr)
+    W14.mem_eq (hΩ b hb).1 fun hm => hm.elim (midW_out hT htT hdT hnxT (hΩ b hb) (hEΩ b hb) hEP hr) (hEo b hb)
   have kT14 : ∀ y ∈ T, ∀ K' : U64, K'.val < 4096 → K'.val % 8 = 0 → KeepOff K'.val →
       L.mem s14 (core.num.U64.wrapping_add y K') = L.mem X (core.num.U64.wrapping_add y K') :=
     fun y hy K' hK h8 ho => W14.mem_eq (field_aligned (hT y hy) hK h8)
-      (midW_tcb hT htT hdT hnxT hy hEP (hroT y hy K' hK) hK ho)
+      fun hm => hm.elim (midW_tcb hT htT hdT hnxT hy hEP (hroT y hy K' hK) hK ho) (hEt y hy K' hK)
   have esc14 : L.mem s14 (scA d) = L.mem X (scA d) := by
     rw [scA_eq]; exact kT14 d hdT 3464#u64 (by simp) (by simp) (by simp [KeepOff])
   have hW14 : RefillsWF st s14 (L.mem X (scA d)) (Z (L.mem X (scA d))) :=
@@ -524,8 +516,9 @@ theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U
   -- what `Y` keeps
   have kΩY : ∀ b ∈ Ω, b ≠ rTcbA rr → ¬ InRing (L.mem X (scA d)) (Z (L.mem X (scA d))) b →
       L.mem Y b = L.mem X b := fun b hb hr hR => WXY.mem_eq (hΩ b hb).1 (by
-    rintro ((hm | hR' | e) | e | e)
+    rintro (((hm | hm) | hR' | e) | e | e)
     · exact midW_out hT htT hdT hnxT (hΩ b hb) (hEΩ b hb) hEP hr hm
+    · exact hEo b hb hm
     · exact hR hR'
     · rw [nA14] at e
       exact out_ne_node (hΩ b hb) hcC hN (by simp [layout.node.REPROGRAM]) (congrArg UScalar.val e).symm
@@ -536,8 +529,9 @@ theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U
     intro y hy K' hK h8 ho
     have hyA := hT y hy
     refine WXY.mem_eq (field_aligned hyA hK h8) ?_
-    rintro ((hm | hR | e) | e | e)
+    rintro (((hm | hm) | hR | e) | e | e)
     · exact midW_tcb hT htT hdT hnxT hy hEP (hroT y hy K' hK) hK ho hm
+    · exact hEt y hy K' hK hm
     · exact out_ne_field (hΩ _ (scΩ _ hdsc _ (field_aligned hyA hK h8) ⟨by have := hR.1; omega, hR.2⟩)) hy hyA hK rfl
     · rw [nA14] at e
       exact node_ne_field hN (by simp [layout.node.REPROGRAM]) hy hyA hK e.symm
@@ -547,9 +541,10 @@ theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U
       L.mem Y (L.nodeAt X (L.cpu X) o) = L.mem X (L.nodeAt X (L.cpu X) o) := by
     intro o ho h8 h56
     refine WXY.mem_eq (nodeAt_aligned hN ho h8) ?_
-    rintro ((hm | hR | e) | e | e)
+    rintro (((hm | hm) | hR | e) | e | e)
     · exact midW_node hT htT hdT hnxT hN ho hEN hcC hEP
         (fun e => out_ne_node (hΩ _ hrΩ) hcC hN ho (congrArg UScalar.val e.symm)) hm
+    · exact hEn o ho hm
     · exact out_ne_node (hΩ _ (scΩ _ hdsc _ (nodeAt_aligned hN ho h8) ⟨by have := hR.1; omega, hR.2⟩)) hcC hN ho rfl
     · rw [nA14] at e
       have := congrArg UScalar.val e
@@ -705,6 +700,52 @@ theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U
   refine (faultTail3.guard_eq (gS := gS) ar s14 a d hpre fun s17 h17 => ?_).trans h0
   obtain rfl : s17 = Y := ok_inj_ff (h17.symm.trans hY)
   exact hSw
+
+set_option maxHeartbeats 4000000 in
+/-- **The VM-fault fast path's tail on `gS`** (x86_64 `faultTail3.guardVm`, AArch64's own text): from the state
+`s14` with the handler `d` `Running` (`VmMid14` from the post-`update_timestamp` state `X`), `faultTail3` on `gS` is
+the real run, when `gS` answers `VmTailAcc`'s words as `st` and the handler's `STATE` write (`SWr`), under `BXI` and
+`AsidOff` at `X`, the handler yielding to no SC and running no VCPU. -/
+theorem faultTail3.guardVm {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat}
+    (hA : P0.ArchTotal ar) {X s14 : S} {a : A} {addr code : U64} {ins : Bool} {ptr badge d rr : U64}
+    {r : Bool × S × A}
+    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac X) (hAs : AsidOff (L := L) Ω Sg X) (hpH : H ptr = some .ep)
+    (hc : FaultChecks st X (L.curW X) ptr badge d rr)
+    (hy0 : L.mem X (yieldA d) = 0#u64) (hrv : L.mem X (runVcpuA d) = 0#u64)
+    (K : VmTailAcc (L := L) Z R W X d) (hSW : SWr gS st d sched.TS_RUNNING)
+    (hM : VmMid14 st ar X a (L.curW X) (error.Fault.VmFault addr code ins) ptr badge d rr s14)
+    (h : faultTail3 st ar s14 a d = ok r) :
+    faultTail3 gS ar s14 a d = ok r := by
+  have hst1 : L.epState X ptr = obj.EP_RECV :=
+    ok_inj_ff ((eq_of_spec_fd (obj.Ep.state.spec _ ptr)).symm.trans hc.ep)
+  have hhd : d = L.mem X (epHeadA ptr) := ok_inj_ff (hc.head.symm.trans (ep_head_ok _ ptr))
+  have Qf := vm_qf hI hpH hst1 hhd
+  obtain ⟨hdT, -, hds⟩ := Qf d (Or.inl rfl)
+  have hrr : rr = L.mem X (replyA d) :=
+    ok_inj_ff (hc.reply.symm.trans (eq_of_spec_fd (obj.Tcb.reply_obj.spec _ d)))
+  have hEP := vm_epPl hI hpH
+  have hI' := hI
+  obtain ⟨⟨Q, RQ, hSQ⟩, -, ⟨hO, hRI, -⟩, -, -⟩ := hI'
+  have hrR : rr ∈ Rp := by rw [hrr]; exact (hRI.recv d hdT hds (by rw [← hrr]; exact hc.r0)).1
+  have hrv' : (rTcbA rr).val = rr.val := rTcbA_val (hO.rp rr hrR)
+  have ar0 : Aligned (rTcbA rr) := by unfold Aligned; rw [hrv']; have := hO.rp rr hrR; omega
+  have hT := hSQ.tcbs
+  have htT : L.curW X ∈ T := hSQ.curT
+  have hnxT : (L.epQ X ptr).end ≠ d → L.mem X (nextA .Ep d) ∈ T := fun hq => (Qf _ (Or.inr ⟨hq, rfl⟩)).1
+  have hh : (epHeadA ptr).val = ptr.val := epHeadA_val
+  have htv : (epTSA ptr).val = ptr.val + 8 := epTSA_val hEP
+  have ah : Aligned (epHeadA ptr) := by unfold Aligned; rw [hh]; exact hEP.align
+  have aT : Aligned (epTSA ptr) := by unfold Aligned; rw [htv]; have := hEP.align; omega
+  have nE : ∀ v : U64, (v.val = ptr.val ∨ v.val = ptr.val + 8) → ∀ K : U64, K.val < 4096 →
+      v ≠ core.num.U64.wrapping_add (L.curW X) K := by
+    intro v hv K hK e
+    have := congrArg UScalar.val e
+    rw [field_val (hT _ htT) hK] at this
+    rcases hEP.disj _ htT with h | h <;> omega
+  have W14 := vmMid14_wi (hT _ htT) (hT d hdT) ah aT ar0 (nE _ (Or.inl hh)) (nE _ (Or.inr htv))
+    (fun hq => hT _ (hnxT hq)) hM
+  exact faultTail3.guardW (gS := gS) ar hA hI hAs hpH htT hc hy0 hrv K hSW (Ex := fun _ => False)
+    (W14.mono fun _ hb => Or.inl hb) (fun _ _ h => h) (fun _ _ _ _ h => h) (fun _ _ h => h) h
 
 end tailG
 

@@ -181,7 +181,8 @@ theorem VBase.ownTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off
   simp only [own, P.lay.base.tcbw t ht off h1 h2, hv]
 
 theorem VBase.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.val) (h2 : off.val < 4096)
-    (h8 : off.val % 8 = 0) (hp : RPerm (own K.toKLayout) (L.cpu s) (Locks s) (L.mem s) (fld t off)) :
+    (h8 : off.val % 8 = 0) (hp : RPerm (own K.toKLayout) (L.cpu s) (Locks s) (L.mem s) (fld t off))
+    (hfp : ¬ OwnMapV.FpOff off.val) :
     VxRS (st := st) K Locks s (core.num.U64.wrapping_add t off) := by
   have hta := P.lay.base.tcbA t ht
   have hr : region K.toKLayout (fld t off) = .tcb t := P.lay.base.tcbw t ht off (by omega) h2
@@ -193,8 +194,9 @@ theorem VBase.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.
     · rw [hr] at hr'
       cases hr'
       have h33 : (fld t off).val - t.val = 3328 := by
-        rcases ho with ho | ho
+        rcases ho with (ho | ho) | ho
         · rw [hv] at ho; omega
+        · rw [hv] at ho; exact absurd ho hfp
         · exact ho
       refine ⟨ha, P.notUser hK (b := fld t off) (by rw [hr]; simp), Or.inr ?_⟩
       show ownV K (L.mem s) (fld t off) = .gate
@@ -205,7 +207,7 @@ theorem VBase.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.
 /-- A TCB's gate field. -/
 theorem VBase.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hg : GateField off.val) : VxRS (st := st) K Locks s (core.num.U64.wrapping_add t off) := by
-  refine P.rdTcb hK ht h1 h2 h8 (Or.inr ?_)
+  refine P.rdTcb hK ht h1 h2 h8 (Or.inr ?_) (by unfold OwnMapV.FpOff; unfold GateField at hg; omega)
   show own K.toKLayout (L.mem s) (fld t off) = .gate
   rw [P.ownTcb hK ht (by omega) h2]
   simp only [tcbOwner, if_pos hg]
@@ -213,9 +215,9 @@ theorem VBase.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 552 ≤ off
 /-- A home field of a TCB homed on this core. -/
 theorem VBase.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (affA t) = L.cpu s)
     (h1 : 552 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
-    (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) :
+    (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) (hfp : ¬ OwnMapV.FpOff off.val) :
     VxRS (st := st) K Locks s (core.num.U64.wrapping_add t off) := by
-  refine P.rdTcb hK ht h1 h2 h8 (Or.inl ?_)
+  refine P.rdTcb hK ht h1 h2 h8 (Or.inl ?_) hfp
   show HeldBy (L.cpu s) (Locks s) (own K.toKLayout (L.mem s) (fld t off))
   rw [P.ownTcb hK ht (by omega) h2]
   simp only [tcbOwner, if_neg hg, if_neg htm, if_neg hG]
@@ -278,16 +280,16 @@ theorem vxa_rd0 (hvK : vc ≠ 0#u64 → vc ∈ K.vcpus) : XRd0 (st := st) (VxRS 
     { nd := fun o ho h8 => P.rdNode hK o ho h8
       ks := fun o ho h8 => P.rdKs hK ho h8
       sta := P.rdHome hK (off := layout.tcb.STATE) ht haff (by simp) (by simp) (by simp)
-        (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
+        (by simp [GateField]) (by simp [TimerField]) (by simp [GField]) (by simp [OwnMapV.FpOff])
       rv := P.rdHome hK (off := 3672#u64) ht haff (by simp) (by simp) (by simp)
-        (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
+        (by simp [GateField]) (by simp [TimerField]) (by simp [GField]) (by simp [OwnMapV.FpOff])
       aff := P.rdGate hK (off := 3520#u64) ht (by simp) (by simp) (by simp) (by simp [GateField])
       yt := P.rdHome hK (off := 3472#u64) ht haff (by simp) (by simp) (by simp)
-        (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
+        (by simp [GateField]) (by simp [TimerField]) (by simp [GField]) (by simp [OwnMapV.FpOff])
       sc := P.rdGate hK (off := 3464#u64) ht (by simp) (by simp) (by simp) (by simp [GateField])
       dom := P.rdGate hK (off := 3432#u64) ht (by simp) (by simp) (by simp) (by simp [GateField])
       inq := P.rdHome hK (off := 3592#u64) ht haff (by simp) (by simp) (by simp)
-        (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
+        (by simp [GateField]) (by simp [TimerField]) (by simp [GField]) (by simp [OwnMapV.FpOff])
       smax := fun hne => by
         obtain ⟨h1, h2⟩ := P.boundSc hK P.cT haff hne
         exact P.rdMax hK h1 h2
@@ -376,7 +378,7 @@ theorem vxa_rd1K {X1 : S} (hk : XKeep (st := st) (K := K) s X1) :
     revert hd hc ht
     generalize L.mem s (tmA (L := L) s) = y
     intro hd hc ht
-    refine P.rdTcb hK (off := 3528#u64) ht (by simp) (by simp) (by simp) (Or.inl ?_)
+    refine P.rdTcb hK (off := 3528#u64) ht (by simp) (by simp) (by simp) (Or.inl ?_) (by simp [OwnMapV.FpOff])
     show HeldBy (L.cpu s) (Locks s) (own K.toKLayout (L.mem s) (fld y 3528#u64))
     rw [P.ownTcb hK ht (by simp) (by simp)]
     have hd' : (L.mem s (fld y OwnMap.oTIMER_DEADLINE)).val ≠ 0 := by
