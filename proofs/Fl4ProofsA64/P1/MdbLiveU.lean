@@ -69,6 +69,12 @@ is its projection (statement byte-identical).
 (gen 136) **`CrtP.of0`** (the no-reset creation's start record after the restart, moved out of `live0I`) and
 **`untyped.decode.sysLZ`** (`sysLY`'s body, moved; `hI` also receives the kept heap's provenance: the decode's heap,
 or a RAM reset's dropped region of a childless source); `sysLY` is now its projection (statements unchanged).
+
+(gen 138, Architect ruling R2 of 2026-11-30 03:36Z) `DbgX` (def body, in place) also records each new TCB's words
+below offset 224 as 0 (its seven cap slots; MdbUZ's `create_object.tcbVL`, the zero window); `UtEnd` +2 fields
+**`whR`** (a RAM creation's window in the hole) and **`fr1`** (with a nonempty window, `FrameOK` over the kept heap at
+the creation's start, `CrtP.fr`), for MdbGrowN's `UtEnd.freshN`. Proof bodies only elsewhere (the five `UtEnd`
+constructor sites, `DbgX.capw`, `create_object.dbgX`, `UtEnd.ipc`).
 -/
 import Fl4ProofsA64.P1.MdbLiveC
 open Aeneas Aeneas.Std Result
@@ -424,7 +430,8 @@ def DbgX (st : machine.Store S) [L : LawfulStore st] (H1 : Heap) (s1 : S) (nt ba
     L.mem s (dnA (bjA base z i)) = (if i = 0 then L.mem s1 (nwA st s1) else bjA base z (i - 1)) ∧
     L.mem s (dpA (bjA base z i)) = (if i + 1 < j then bjA base z (i + 1) else 0#u64) ∧
     L.mem s (affA (bjA base z i)) = 0#u64 ∧ L.mem s (yieldA (bjA base z i)) = 0#u64 ∧
-    L.mem s (wa (bjA base z i) 3512#u64) = 0#u64)
+    L.mem s (wa (bjA base z i) 3512#u64) = 0#u64 ∧
+    ∀ K : U64, K.val < 224 → K.val % 8 = 0 → L.mem s (wa (bjA base z i) K) = 0#u64)
 
 theorem DbgX.start (H1 : Heap) (s1 : S) (nt base z : U64) : DbgX st H1 s1 nt base z s1 0 :=
   ⟨by unfold hdX; rw [if_neg (fun h => absurd h.2 (lt_irrefl 0))],
@@ -478,7 +485,9 @@ theorem DbgX.capw {H1 : Heap} {OS1 : Set U64} {s1 : S} {slot p sb fi1 aligned nt
       fr 3520#u64 (by simp) (by simp)
     have e4 : L.mem s'' (yieldA (bjA aligned (zA nt.val us) i)) =
         L.mem s (yieldA (bjA aligned (zA nt.val us) i)) := fr 3472#u64 (by simp) (by simp)
-    rw [e1, e2, e3, e4, fr 3512#u64 (by simp) (by simp)]; exact X3 i hi h1
+    obtain ⟨a1, a2, a3, a4, a5, a6⟩ := X3 i hi h1
+    exact ⟨by rw [e1]; exact a1, by rw [e2]; exact a2, by rw [e3]; exact a3, by rw [e4]; exact a4,
+      by rw [fr 3512#u64 (by simp) (by simp)]; exact a5, fun K hK hK8 => by rw [fr K (by omega) hK8]; exact a6 K hK hK8⟩
 
 section arch
 variable {A : Type _} {ar : machine.Arch A}
@@ -603,6 +612,11 @@ theorem create_object.dbgX (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s
     have g1 : aligned.val + j * 4096 ≤ (wa b 3512#u64).val := by rw [e, hbj]; exact Nat.le_add_right _ _
     have g2 : (wa b 3512#u64).val < aligned.val + win.val * 4096 := by rw [e]; omega
     exact hzero _ (by show _ % 8 = 0; rw [e]; omega) g1 g2
+  have hlz : ∀ K : U64, K.val < 224 → K.val % 8 = 0 → L.mem s' (wa b K) = 0#u64 := fun K hK hK8 => by
+    have e : (wa b K).val = b.val + K.val := tw_val (by omega) (Nat.lt_of_lt_of_le hK (by norm_num))
+    have g1 : aligned.val + j * 4096 ≤ (wa b K).val := by rw [e, hbj]; exact Nat.le_add_right _ _
+    have g2 : (wa b K).val < aligned.val + win.val * 4096 := by rw [e]; omega
+    exact hzero _ (by show _ % 8 = 0; rw [e]; omega) g1 g2
   have hnW : ¬ InWin b 4096 (nwA st s') := fun g => by
     rw [hnw] at g; unfold InWin at g; rcases hnf with g' | g' <;> omega
   have hh8 : L.mem s' (nwA st s') ≠ 0#u64 → (L.mem s' (nwA st s')).val % 8 = 0 := fun g => by
@@ -620,10 +634,10 @@ theorem create_object.dbgX (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s
       · omega
       · omega
       · rw [hnv] at hnf; rcases hnf with g3 | g3 <;> omega
-  refine WP.spec_mono (create_object.tcbV (ar := ar) s' a' nt b us false h1 (by omega) (by omega) haf
+  refine WP.spec_mono (create_object.tcbVL (ar := ar) s' a' nt b us false h1 (by omega) (by omega) haf
     (by rw [hnw]; exact hnA) hnW hh8) ?_
   rintro r ⟨-, hw, hm, hval⟩
-  obtain ⟨vdn, vdp, vhp, vy, va, vib⟩ := hval hsep
+  obtain ⟨vdn, vdp, vhp, vy, va, vib, vlo⟩ := hval hsep
   rw [hdv] at vdn vhp
   rw [hnw] at hm
   -- a word off the new TCB, the head word and the head's `DEBUG_PREV` keeps its value
@@ -666,7 +680,8 @@ theorem create_object.dbgX (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s
     by_cases hij : i = j
     · subst hij
       rw [hb]
-      refine ⟨?_, by rw [vdp, if_neg (lt_irrefl _)], va, by rw [vy]; exact hyz, ?_⟩
+      refine ⟨?_, by rw [vdp, if_neg (lt_irrefl _)], va, by rw [vy]; exact hyz, ?_,
+        fun K hK hK8 => by rw [vlo K hK hK8]; exact hlz K hK hK8⟩
       · rw [vdn]
         rcases hdc with ⟨hj0, hdh⟩ | ⟨hj0, hdh⟩
         · rw [hdh, if_pos hj0]
@@ -674,7 +689,7 @@ theorem create_object.dbgX (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s
       · rw [vib]; exact hibz
     have hi' : i < j := by omega
     have hvi := bv i (by omega)
-    obtain ⟨Dn, Dp, Da, Dy, Di⟩ := X3 i hi' h1
+    obtain ⟨Dn, Dp, Da, Dy, Di, DK⟩ := X3 i hi' h1
     have hlti : (i + 1) * 4096 ≤ j * 4096 := Nat.mul_le_mul_right _ hi'
     -- a word `b_i + K` of an earlier new TCB
     have keepB : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
@@ -706,7 +721,8 @@ theorem create_object.dbgX (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s
     have e5 : L.mem r.2.1 (wa (bjA aligned (zA nt.val us) i) 3512#u64) =
         L.mem s' (wa (bjA aligned (zA nt.val us) i) 3512#u64) :=
       keepB 3512#u64 (by simp) (by simp) (offK _ (by simp) (by simp))
-    refine ⟨by rw [e1, Dn], ?_, by rw [e3, Da], by rw [e4, Dy], by rw [e5, Di]⟩
+    refine ⟨by rw [e1, Dn], ?_, by rw [e3, Da], by rw [e4, Dy], by rw [e5, Di], fun K hK hK8 => by
+      rw [keepB K (by omega) hK8 (offK K (by omega) (by omega)), DK K hK hK8]⟩
     by_cases hij1 : i + 1 = j
     · -- the previous head: its `debug_prev` is the new TCB
       have hdi : hd = bjA aligned (zA nt.val us) i := by
@@ -1387,6 +1403,10 @@ structure UtEnd (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : 
   /-- (gen 137, Architect ruling R3 of 03:36Z) **Every new object is in the grown heap** at its kind (a RAM retype;
   `newo` is its CNode case). -/
   hn : dev = false → ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k
+  /-- (gen 138, Architect ruling R2 of 03:36Z) A RAM creation's window lies in the hole. -/
+  whR : dev = false → lo ≤ aligned.val ∧ aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ hi
+  /-- (gen 138, R2) With a nonempty window, the live frames at the creation's start are kept-heap objects (`CrtP.fr`). -/
+  fr1 : 0 < win.val → FrameOK st H1 OS1 s1
 
 /-- (gen 77) `live_end` over `UtEnd`, with a further invariant `I` from the same record. -/
 theorem UtEnd.live {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : S}
@@ -1660,7 +1680,7 @@ theorem UtEnd.ipc {Ac : Set U64} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s
   · rw [K t h1]; exact I0 t (U.sub t _ h1)
   · have hn1 : nt.val = 1 := (newKind_kind hk).1 rfl
     rw [show ibWordA (bjA aligned (zA nt.val us) j) = wa (bjA aligned (zA nt.val us) j) 3512#u64 from rfl,
-      (U.X.2.2 j hj hn1).2.2.2.2]
+      (U.X.2.2 j hj hn1).2.2.2.2.1]
     simp
 
 set_option maxHeartbeats 1000000 in
@@ -1973,7 +1993,8 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
       fun _ h => h, fun x hx _ => hx, R.src, hw1 (p.val + fi.val) (p.val + 2 ^ sb.val), fun y hy _ => k.capA hy,
       C.dO, E, X, fun _ => ⟨hA0, hAw⟩, hHH', hEx, UtArgs.dcv R.ty R.ext hU,
       fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩,
-      OSOK.off_hole R.heap R.os (R.stz.1.2.2.1 slot R.src p sb fi R.cap), fun _ _ _ h => h, q.idleT, hHn⟩
+      OSOK.off_hole R.heap R.os (R.stz.1.2.2.1 slot R.src p sb fi R.cap), fun _ _ _ h => h, q.idleT, hHn,
+      fun _ => ⟨hA0, hAw⟩, fun _ => C.fr⟩
   · refine WP.spec_mono (untyped.retype.liveD C a) fun r ⟨E, X⟩ => ?_
     obtain ⟨a1, a2, a3⟩ := hdev rfl
     exact UtEnd.live R LN VR LY (hI _ _ 0 0) (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
@@ -1981,7 +2002,7 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
       fun _ h => h, fun x hx _ => hx, R.src, hw1 0 0, fun y hy _ => k.capA hy, C.dO, E, X,
       fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
       fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h, q.idleT,
-      fun h => absurd h (by simp)⟩
+      fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr⟩
 
 /-- **The decode's retype without a reset keeps `LiveNamed ∧ ValidReplies ∧ A64Layout`** over the grown heap of
 `UtAr`, RAM (`liveR`, the hole the source's free part) and device (`liveD`, no hole); (gen 77) `live0I` with no
@@ -2092,7 +2113,8 @@ theorem UtEnd.drop0 {s0 s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slo
     hw1, keep, fun j hj => absurd hj (by simp), CrtE.none hci 4#u64 0#u64 0#u64,
     DbgX.start _ _ _ _ _, fun h => absurd h (by unfold WKA; simp), fun _ _ h => h, fun _ _ h => Or.inl h,
     fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), F.off, F.kp, F.idl,
-    fun _ j hj => absurd hj (by simp)⟩
+    fun _ j hj => absurd hj (by simp), fun _ => ⟨le_refl _, by
+      rw [show (0#u64 : U64).val = 0 from rfl, Nat.zero_mul]; exact Nat.add_le_add_left (Nat.zero_le _) _⟩, fun h => absurd h (by simp)⟩
 
 set_option maxHeartbeats 1000000 in
 /-- (gen 126) **`SysL`'s liveness, layout and cap fields at the reset's preempted exit** (`sysLI`'s, moved): from
@@ -2226,7 +2248,8 @@ theorem untyped.decode.sysLZ (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
           ⟨CrtA.of_args R hU, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
             hHH', hEx, UtArgs.dcv R.ty R.ext hU,
-            fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp, hIT, hHn⟩)) ?_
+            fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp, hIT, hHn,
+            fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩, fun _ => C.fr⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2⟩, h9⟩
   · -- a device reset: the cap only, `H` / `OS`
@@ -2255,7 +2278,7 @@ theorem untyped.decode.sysLZ (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
               · exact Or.inl (Or.inl (hsw b h)),
             keep, C.dO, E, X, fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
             fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h,
-            q.idleT, fun h => absurd h (by simp)⟩)) ?_
+            q.idleT, fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2⟩, h9⟩
 
