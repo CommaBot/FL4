@@ -397,6 +397,7 @@ import Fl4ProofsA64.P2.BootVsL
 import Fl4ProofsA64.P2.BootStartP
 import Fl4ProofsA64.P1.BootScAp
 import Fl4ProofsA64.P2.BootSysA
+import Fl4ProofsA64.P1.BootW1Win
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5239,3 +5240,13 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P2.BootSysA.w1_slotAp
 #print axioms Fl4ProofsA64.P2.BootSysA.w1_bxiQ
 #print axioms Fl4ProofsA64.P2.BootSysA.w1_sys_ex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.sx_rt0w
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.sx_rt1w
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.sx_rt2w
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_win
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_paddr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_tabE_addr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_l3W_addr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.addr_lt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.pg_lt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.tab_eq
