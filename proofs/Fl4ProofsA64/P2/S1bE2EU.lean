@@ -21,6 +21,7 @@ are `bxi_wrU`, `runVcpuInv_wrU`). No existing statement changed.
 -/
 import Fl4ProofsA64.P2.S1bE2E
 import Fl4ProofsA64.P2.S1bUserWr
+import Fl4ProofsA64.P2.S1bVcpu
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -169,6 +170,23 @@ theorem irqSlotU_startAtP1 {irq : U64} {pl : localtimer.TimerIrqPlan} {H : Heap}
     (show IrqEntM _ st _ _ _ _ _ _ _ _ _ _ _ _ σ from ⟨irqEnt_of_P1 E P hcs hn hrv haff, hμm⟩) hc hl hμ
 
 end fam
+
+/-! ## The user set of the VCPU layout (gen 5 finding) -/
+
+section vu
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} {n : Nat}
+
+/-- **The VCPU layout's user words against the a64 line's `Ub`**: `VcLink`'s convention `K.user = Ub` at
+`layoutVA … U …` (user words `U` of the S1a interface, P1's `UserOK`: off `H.omega`) together with the a64 line's
+`DelS.ub` shape (`∀ b ∈ Ub, b ∈ H.omega`: P1's user-frame words are `Ω` words) leaves no user word. So stage 2
+cannot take `Ub := U` from the a64 line's `VcTy` / `VcOK` (gen-5 handoff, finding). -/
+theorem vcLink_U_empty {Vc Ub Nt : Set U64} {m : U64 → U64} (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s)
+    (hl : PathObl.VcLink (layoutVA H (L.ksb s) n OS U Vc m) Cs Nt OS Vc Ub) (hub : ∀ b ∈ Ub, b ∈ H.omega) :
+    U = ∅ :=
+  Set.ext fun b => iff_of_false (fun hb => (E.uw hb).2 (hub b (by rw [← hl.user]; exact hb))) (fun h => by simp at h)
+
+end vu
 
 end
 
