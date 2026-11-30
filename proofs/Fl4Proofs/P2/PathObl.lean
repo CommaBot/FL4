@@ -300,6 +300,14 @@ inductive ArchCall where
   | virtualization
   | vcpu_capability (x : U64)
   | vcpu_barrier
+  /-- (P2-LVM gen 1, Architect ruling 2026-11-29: a trusted-backend call, as `vcpu_release`) `machine.Arch.vcpu_sync`
+  (Fl4Core/Types.lean, field `vcpu_sync : Self → Std.U64 → Std.U64 → Result Self`; Rust
+  `fl4_core::machine::Arch::vcpu_sync`, crates/fl4-core/src/machine.rs l.62–66, default body
+  `machine.Arch.vcpu_sync.default` in Fl4Core/Funs.lean): before `vcpu::decode` reads or writes field `f` of VCPU
+  `v`'s software VMCS image, the backend brings it up to date with the hardware VMCS (`v` stalled, or its lock
+  held). Like every Arch method here it returns only the arch state; the image word it refreshes is the trusted
+  backend's effect (P1's `Cur0.vcpu_sync` contract), outside the call tree. -/
+  | vcpu_sync (x y : U64)
   /-- (hpzg gen 6) `machine.Arch.vcpu_release` (Fl4Core/Types.lean, field `vcpu_release : Self → Std.U64 →
   Result Self`; Rust `fl4_core::machine::Arch::vcpu_release`, crates/fl4-core/src/machine.rs l.62–64, default body
   `machine.Arch.vcpu_release.default` in Fl4Core/Funs.lean): VCPU `v` is being deleted (`vcpu::finalise`, reached by
@@ -349,6 +357,7 @@ def callArch {A : Type} (ar : machine.Arch A) : ArchCall → A → Result (AV ×
   | .virtualization, a => do let r ← ar.virtualization a; ok (.u r, a)
   | .vcpu_capability x, a => do let r ← ar.vcpu_capability a x; ok (.u r, a)
   | .vcpu_barrier, a => do let a' ← ar.vcpu_barrier a; ok (.none, a')
+  | .vcpu_sync x y, a => do let a' ← ar.vcpu_sync a x y; ok (.none, a')
   | .vcpu_release x, a => do let a' ← ar.vcpu_release a x; ok (.none, a')
   | .invalidate_ept x y, a => do let a' ← ar.invalidate_ept a x y; ok (.none, a')
   | .tdx_active, a => do let r ← ar.tdx_active a; ok (.b r, a)
