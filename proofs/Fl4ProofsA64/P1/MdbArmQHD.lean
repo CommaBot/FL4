@@ -6,7 +6,11 @@ dispatcher over MdbArmQH's `ArmDecHyps`, extended in place by new arms while `pa
 * **`DecArmQH`**: MdbArmQZ2's `DecArmDelQ`, MdbArmQZ3's `DecArmKQ3` (gen 151: inlined, `DecArmQZ3` retired) and (gen 149) TCB SetSchedParams (MdbSspArm); (gen 150) IRQ control,
   every label (MdbIrqCQ's `irqCtl_armQIAt`), Notification send (MdbSigQ's `ntfn_armQIAt`) and Endpoint send
   (MdbSendQ's `ep_armQIAt`); (gen 152) TCB Suspend with `vcpu::cancel_run` (MdbSusQ's `suspend_armQIAt`) and TCB
-  ReadRegisters (MdbRegRQ's `readRegs_armQIAt`).
+  ReadRegisters (MdbRegRQ's `readRegs_armQIAt`); (gen 154) VCPU Run (MdbRunQ's `run_armQIAt`), VCPU
+  AckVPPI / WriteReg / InjectIRQ (MdbVcArmQ's `ackVppi_armQIAt`, `vcWr_armQIAt`); (gen 155) VCPU ReadState /
+  WriteState (MdbVcStQ's `vcSt_armQIAt`); (gen 156) VCPU SetTCB (MdbSetTcbQ's `setTcb_armQIAt`), the read-only page-table arms (MdbVsFlQ's
+  `vsFl_armQIAt`: a `Pml4` cap; `pgFl_armQIAt`: a `Frame` cap at the page cache labels; `pdInv_armQIAt`: a
+  `PageDirectory` / `Pdpt` cap).
 * Top **`syscall.decode_invocation.armQHAt`** (post `ArmQIAt ∧ TabKeepOrZero`), its `ArmQI` form **`armQH`**. Each
   case is an existing top (`armQZ2At`, `armKQ3At`, `ssp_armQIAt`, `irqCtl_armQIAt`, `ntfn_armQIAt`, `ep_armQIAt`; no
   body copied). (gen 151, Architect 11:49Z) `DecArmQZ3` / `armQZ3At` / `armQZ3` / `ArmDecHyps.armQZ3At` retired. (gen 150) `armQHAt` / `armQH` take QueueDecIrq's [P] **`MaxSpi ar`** beside `P0.ArchTotal ar` (a pure
@@ -18,6 +22,11 @@ Named premises: QueueDecIrq's [P] `MaxSpi` (gen 150, as the arch hypothesis `hM`
 import Fl4ProofsA64.P1.MdbSspArm
 import Fl4ProofsA64.P1.MdbSendQ
 import Fl4ProofsA64.P1.MdbRegRQ
+import Fl4ProofsA64.P1.MdbRunQ
+import Fl4ProofsA64.P1.MdbVcArmQ
+import Fl4ProofsA64.P1.MdbVcStQ
+import Fl4ProofsA64.P1.MdbSetTcbQ
+import Fl4ProofsA64.P1.MdbVsFlQ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -41,7 +50,17 @@ def DecArmQH (cap : capability.Cap) (lbl : U64) : Prop :=
   (DecArmDelQ cap lbl ∨ DecArmKQ3 cap lbl) ∨ (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetSchedParams) ∨ cap = .IrqControl ∨
     (∃ n b sd rv, cap = .Notification n b sd rv) ∨ (∃ e b sd rv g gr, cap = .Endpoint e b sd rv g gr) ∨
     (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
-    (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBReadRegisters)
+    (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBReadRegisters) ∨
+    (∃ v, cap = .Vcpu v ∧ lbl = fl4_abi.label.ARMVCPURun) ∨
+    (∃ v, cap = .Vcpu v ∧ lbl = fl4_abi.label.ARMVCPUAckVPPI) ∨
+    (∃ v, cap = .Vcpu v ∧ (lbl = fl4_abi.label.ARMVCPUWriteReg ∨ lbl = fl4_abi.label.ARMVCPUInjectIRQ)) ∨
+    (∃ v, cap = .Vcpu v ∧ (lbl = fl4_abi.label.ARMVCPUReadState ∨ lbl = fl4_abi.label.ARMVCPUWriteState)) ∨
+    (∃ v, cap = .Vcpu v ∧ lbl = fl4_abi.label.ARMVCPUSetTCB) ∨
+    (∃ p m x, cap = .Pml4 p m x) ∨
+    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧
+      (lbl = fl4_abi.label.ARMPageClean_Data ∨ lbl = fl4_abi.label.ARMPageInvalidate_Data ∨
+        lbl = fl4_abi.label.ARMPageCleanInvalidate_Data ∨ lbl = fl4_abi.label.ARMPageUnify_Instruction)) ∨
+    ((∃ p m x v, cap = .PageDirectory p m x v) ∨ (∃ p m x v, cap = .Pdpt p m x v))
 
 /-- **`decode_invocation` to `ArmQIAt ∧ TabKeepOrZero` on every `DecArmQH` arm** (module docstring). -/
 theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
@@ -58,7 +77,8 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   rcases hc with (hc | hc) | ⟨t, rfl, hl⟩ | rfl | ⟨n, b, sd, rv, rfl⟩ | ⟨e, b, sd, rv, g, gr, rfl⟩ | ⟨t, rfl, hl⟩ |
-    ⟨t, rfl, hl⟩
+    ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
+    ⟨p, m, x, rfl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc
   · exact syscall.decode_invocation.armQZ2At hA I hKZ hPI D P B Y hcap hks a (Or.inl hc) hIq hSC len blk call don
       fp buf
   · exact syscall.decode_invocation.armKQ3At hA I D P B Y hcap hks Hy.mcp Hy.cs a hc len blk call don fp buf
@@ -68,6 +88,14 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
   · exact syscall.decode_invocation.ep_armQIAt hA I D P B Y hks hcap a lbl len blk call don fp buf
   · exact syscall.decode_invocation.suspend_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
   · exact syscall.decode_invocation.readRegs_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.run_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.ackVppi_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.vcWr_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.vcSt_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.setTcb_armQIAt hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.vsFl_armQIAt hA I D P B Y hks a lbl len blk call don fp buf
+  · exact syscall.decode_invocation.pgFl_armQIAt hA I D P B Y hks a hl len blk call don fp buf
+  · exact syscall.decode_invocation.pdInv_armQIAt D B Y a hc lbl len blk call don fp buf
 
 /-- **`armQHAt` in `ArmQI` form** (`ArmQIAt.toQI`). -/
 theorem syscall.decode_invocation.armQH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
