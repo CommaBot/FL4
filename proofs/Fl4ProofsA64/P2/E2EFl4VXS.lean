@@ -222,9 +222,10 @@ theorem slPrem_of_LayWV {i : SlArgA S A} {K : M.KV} {m : U64 → U64} (hP : P0.S
 docstring): `serializable_fl4_localVX` with `SlPremVX.hX` and every slot's `VcPremA.vu` replaced by `LayWV`. -/
 theorem serializable_fl4_localVXS {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
     (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : RegionOKV K0 ∧ UserOKV K0) (hM0 : MapsVA vmapV K0 s0)
-    (h : ExecVA vmapV ((fl4LocVS st ar hA hm vmapV (vxSlotVA st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (h : ExecVA vmapV (fun _ _ => True) ((fl4LocVS st ar hA hm vmapV (vxSlotVA st ar hA hm)).paths
+      (fl4DfltA st ar hm)) s0 K0 s K)
     (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
-  serializable_fl4_localGVA _ _ h0 hA0 hK0 hM0 h hq
+  serializable_fl4_localGVA _ _ h0 hA0 hK0 hM0 trivial h hq
 
 end fam
 
@@ -315,17 +316,10 @@ theorem userOKV_Ub (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H O
     UserOKV (layoutVA H (L.ksb s) n OS Ub Vc m) :=
   ⟨userOK_Ub E P W hcs hn⟩
 
-variable (st) in
-/-- **The boot layout is a bridge layout at `Ub` with heap VCPUs**: `K0 = layoutVA … Ub Vc m` of a state with
-`EntryInvA ∧ PlaceA ∧ UbA` [J] (S1a), its VCPUs 4 KiB `other` heap objects (`hVH`, `VcHeapA` [J]). -/
-def BootVb (K : KLayoutV) : Prop :=
-  ∃ (s : S) (H : Heap) (Cs OS U Ac Pp Tb Vc Ub : Set U64) (Lv : U64 → Nat) (n : Nat) (m : U64 → U64),
-    K = layoutVA H (L.ksb s) n OS Ub Vc m ∧ EntryInvA st H Cs OS U Ac Pp Tb Lv s ∧ PlaceA st H OS U Pp s ∧
-      UbA st H Cs OS Vc Pp Ub s ∧ (∀ c : U64, c ∈ Cs ↔ c.val < n) ∧ n ≤ 128 ∧ ∀ v ∈ Vc, H v = some (.other 12)
-
-/-- **The boot `ROK` of `vmapV`** (`RegionOKV ∧ UserOKV`) from `BootVb` (`regionOKV_Ub`, `userOKV_Ub`). -/
-theorem BootVb.rok {K0 : KLayoutV} (h : BootVb st K0) : RegionOKV K0 ∧ UserOKV K0 := by
-  obtain ⟨s, H, Cs, OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, m, rfl, E, P, W, hcs, hn, hVH⟩ := h
+/-- **The boot `ROK` of `vmapV`** (`RegionOKV ∧ UserOKV`) at an epoch start (gen 14: `EpochA` [J] replaces gen 6's
+`BootVb`; `regionOKV_Ub`, `userOKV_Ub`). -/
+theorem EpochA.rok {K : KLayoutV} {e : U64 → U64} (h : EpochA st K e) : RegionOKV K ∧ UserOKV K := by
+  obtain ⟨s, H, Cs, OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, m, rfl, E, P, W, hcs, hn, hVH, -⟩ := h
   exact ⟨regionOKV_Ub E P W hcs hn m hVH, userOKV_Ub E P W hcs hn m⟩
 
 /-- **A user write keeps the locks at a bridge layout** (gen 12): `KernDetA` from `LkKernelReadsA` [P] at the
@@ -603,14 +597,16 @@ def fl4LocVB {ν : Type} (vq : SlotNA M ν) :
   vq := vq
 
 /-- **FL4 (AArch64) end to end under rules 7 and 8, with the `ARMVCPURun` exit, at the `Ub` bridge** (module
-docstring, gens 6–12): `serializable_fl4_localVX`'s conclusion with the boot `ROK` from `BootVb`, every route-C
+docstring, gens 6–14): `serializable_fl4_localVX`'s conclusion with the boot `ROK` from `EpochA` (gen 14: the
+epoch contract at `s0.mem`, also the execution's epoch predicate, `Fl4StepVA.ser`), every route-C
 slot's record at the bridge (`*PremVB`; VM fault from S1b's `VmFPremAc`) and `vqSlotVB` in `vq`: the `ARMVCPURun`
 exit (`vxSlotVB`), the VM-timer interrupt (`vtSlotVB`) and `arm_vm_entry_ready` (`vreSlotVB`). -/
 theorem serializable_fl4_localVXb {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
-    (h0 : Init s0) (hA0 : ArmInv s0) (hB0 : BootVb st K0) (hM0 : MapsVA vmapV K0 s0)
-    (h : ExecVA vmapV ((fl4LocVB st ar vmapV hA hm (vqSlotVB st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (h0 : Init s0) (hA0 : ArmInv s0) (hB0 : EpochA st K0 s0.mem) (hM0 : MapsVA vmapV K0 s0)
+    (h : ExecVA vmapV (EpochA st) ((fl4LocVB st ar vmapV hA hm (vqSlotVB st ar hA hm)).paths (fl4DfltA st ar hm))
+      s0 K0 s K)
     (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
-  serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 h hq
+  serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 hB0 h hq
 
 end famC
 

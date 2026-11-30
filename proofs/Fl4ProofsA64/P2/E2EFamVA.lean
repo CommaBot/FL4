@@ -17,7 +17,8 @@ The AArch64 counterpart of x86_64's `P2/E2EVFam.lean`, over a map instance `M : 
 * **`Fl4LocVA`**: the route-C slots (`vmF vmR io st irq sl`, x86_64's order, then `nbw`, AArch64's NBWait: P2-A64X
   gen 4) and `vq`; `Fl4IxVA`, `Fl4LocVA.paths : PathsVA M (Fl4IxVA …)`;
 * **`serializable_fl4_localGVA`**: every `ExecVA` over `Fl4LocVA.paths` (core steps and hardware steps) that
-  reaches a state with no local path in progress is serializable.
+  reaches a state with no local path in progress is serializable (gen 14: under an epoch predicate `Q` that holds
+  at boot, `hQ0`).
 
 Premises: `serializable_e2eVA`'s; per slot its `Prem` (asked only where the slot's path starts) and `CutOK` under
 it.
@@ -167,12 +168,12 @@ def Fl4LocVA.paths {ιF ιR ιI ιS ιT ιL ιN ν : Type} (D : DfltA) (F : Fl4L
   | .vq j => F.vq.fam D j
 
 /-- **End to end over FL4's AArch64 local-path family under rules 7 and 8** (generic in the slots). -/
-theorem serializable_fl4_localGVA {ιF ιR ιI ιS ιT ιL ιN ν : Type} (D : DfltA)
+theorem serializable_fl4_localGVA {Q : M.KV → (U64 → U64) → Prop} {ιF ιR ιI ιS ιT ιL ιN ν : Type} (D : DfltA)
     (F : Fl4LocVA M ιF ιR ιI ιS ιT ιL ιN ν)
     {s0 s : Cfg U64 U64 U64 U64} {K0 K : M.KV} (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : M.ROK K0)
-    (hM0 : MapsVA M K0 s0) (h : ExecVA M (F.paths D) s0 K0 s K) (hq : NoLoc s) :
+    (hM0 : MapsVA M K0 s0) (hQ0 : Q K0 s0.mem) (h : ExecVA M Q (F.paths D) s0 K0 s K) (hq : NoLoc s) :
     RunAll s.log s0.mem s.mem :=
-  serializable_e2eVA _ h0 hA0 hK0 hM0 h hq
+  serializable_e2eVA _ h0 hA0 hK0 hM0 hQ0 h hq
 
 end
 end Fl4ProofsA64.P2.E2EVA

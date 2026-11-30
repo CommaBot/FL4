@@ -45,9 +45,10 @@ Premise records (beside the stage-1 ones, `E2EFl4A`'s `VmFPremA` / `StPremA`, ke
 ```
 theorem serializable_fl4_localVA {ν} (vq : SlotNA M ν) {s0 s} {K0 K : M.KV}
     (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : M.ROK K0) (hM0 : MapsVA M K0 s0)
-    (h : ExecVA M ((fl4LocVA st ar hA hm M vq).paths (fl4DfltA st ar hm)) s0 K0 s K) (hq : NoLoc s) :
-    RunAll s.log s0.mem s.mem
+    (h : ExecVA M (fun _ _ => True) ((fl4LocVA st ar hA hm M vq).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (hq : NoLoc s) : RunAll s.log s0.mem s.mem
 ```
+(P2-A64X gen 14: the trivial epoch predicate `fun _ _ => True`, `E2EVA`'s module docstring.)
 Premises: `hA`, `hm` [P]; the map instance `M` (`ROK` [J], its `base` / `user` / `vn` [J] facts and `OwnVSpec`, all
 theorems of P2-A64V's `OwnMapVcpu` once rule 8 is widened by `FpOffA`); `ExecVA`'s `Fl4StepVA` per core step (`arm`
 [P], `start` [P]: a start of a slot is at a state with the path's `Pre`, `VcEnt` (`vof` [J], `ctub` [P]) and `VcOut`
@@ -404,9 +405,9 @@ starts of `fl4LocVA`'s paths (VM fault, `TCB_SetTimer`, timer interrupt, each cu
 hardware writes included. -/
 theorem serializable_fl4_localVA {ν : Type} (vq : SlotNA M ν) {s0 s : Cfg U64 U64 U64 U64} {K0 K : M.KV}
     (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : M.ROK K0) (hM0 : MapsVA M K0 s0)
-    (h : ExecVA M ((fl4LocVA st ar hA hm M vq).paths (fl4DfltA st ar hm)) s0 K0 s K) (hq : NoLoc s) :
-    RunAll s.log s0.mem s.mem :=
-  serializable_fl4_localGVA _ _ h0 hA0 hK0 hM0 h hq
+    (h : ExecVA M (fun _ _ => True) ((fl4LocVA st ar hA hm M vq).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
+  serializable_fl4_localGVA _ _ h0 hA0 hK0 hM0 trivial h hq
 
 end fam
 

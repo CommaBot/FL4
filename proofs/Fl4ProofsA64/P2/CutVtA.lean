@@ -206,6 +206,19 @@ def LayVb (i : VxArgA S) (K : KLayoutV) : Prop :=
       PlaceA st i.H i.OS U Pp s ∧ UbA st i.H i.Cs i.OS i.Vc Pp i.Ub s ∧ (∀ c : U64, c ∈ i.Cs ↔ c.val < n) ∧
       n ≤ 128 ∧ i.Nt = i.H.ntfns ∧ i.T = i.H.tcbs ∧ i.Scs = i.H.scs ∧ i.Z = i.H.scBits ∧ i.Sg = i.H.frame
 
+/-- **[J] (S1a) the epoch contract `EpochA K e`** (P2-A64X gen 14, the Architect's ruling of 04:17Z; the serial-state
+contract asked at boot, `EpochA K0 s0.mem`, and after every serial entry, `Fl4StepVA.ser`): `K` is the bridge layout
+at `Ub` of a typing state `σ` (`EntryInvA ∧ PlaceA ∧ UbA`, its VCPUs 4 KiB `other` heap objects: gen 6's `BootVb`)
+**linked to the epoch's memory `e`** (every aligned non-user word of `σ` holds `e`'s value), with P1's `ScAff` at
+`σ` (the bound SCs' `CORE` words are their threads' `AFFINITY`) and the ASID table's 128 words
+(`[ksb + 772352, ksb + 773376)`, `atAF`) in no VCPU of `K` (P1's `VcTy.ks` covers the block below `223488` only). -/
+def EpochA (K : KLayoutV) (e : U64 → U64) : Prop :=
+  ∃ (σ : S) (H : Heap) (Cs OS U Ac Pp Tb Vc Ub : Set U64) (Lv : U64 → Nat) (n : Nat) (m : U64 → U64),
+    K = layoutVA H (L.ksb σ) n OS Ub Vc m ∧ EntryInvA st H Cs OS U Ac Pp Tb Lv σ ∧ PlaceA st H OS U Pp σ ∧
+      UbA st H Cs OS Vc Pp Ub σ ∧ (∀ c : U64, c ∈ Cs ↔ c.val < n) ∧ n ≤ 128 ∧ (∀ v ∈ Vc, H v = some (.other 12)) ∧
+      (∀ x, Aligned x → x ∉ K.user → L.mem σ x = e x) ∧ ScAff st H.tcbs σ ∧
+      ∀ hi : U64, hi.val < 128 → ¬ ∃ v, OwnMapV.InVcpu K v (atAF (L.ksb σ) hi)
+
 variable {st}
 
 /-- **What `LayVb` gives** (module docstring): `VxLay` (`vxLay_Ub`), a `LayIxb` (`LayIxb.of`), `Nt` typed in `i.H`,

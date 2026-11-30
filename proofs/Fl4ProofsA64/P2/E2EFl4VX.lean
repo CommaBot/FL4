@@ -116,7 +116,8 @@ theorem vxSlotVA_startAt {i : VxArgA S} {K : KLayoutV} {m : U64 → U64} {hK : v
 `serializable_fl4_localVA` at the `ownV` instance with the exit in the `vq` slot. -/
 theorem serializable_fl4_localVX {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
     (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : RegionOKV K0 ∧ UserOKV K0) (hM0 : MapsVA vmapV K0 s0)
-    (h : ExecVA vmapV ((fl4LocVA st ar hA hm vmapV (vxSlotVA st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (h : ExecVA vmapV (fun _ _ => True) ((fl4LocVA st ar hA hm vmapV (vxSlotVA st ar hA hm)).paths
+      (fl4DfltA st ar hm)) s0 K0 s K)
     (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
   serializable_fl4_localVA st ar hA hm vmapV (vxSlotVA st ar hA hm) h0 hA0 hK0 hM0 h hq
 
