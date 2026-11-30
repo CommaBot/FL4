@@ -13,7 +13,8 @@ needs P3's bundle (`SlJAt`) for each frame (`bxi_userJ`, `nuNodeAt`, `nuAsid`). 
 it. Every frame then follows from `UsrW` (as gen 5's `S1bUserWr`) and from the read set of the entry state
 (`vm_rdOf`'s `VmRd`, whose words are off `K.user`, hence `Nb b`: `agr_rsU`).
 
-* **Locks** by the record's new **`kd`** [P] (`KernDetA K.user i.Locks s`, x86_64's `KernDetS`): `KernDetA.wr`.
+* **Locks** by the record's new **`kd`** [P] (`KernDetA K.user i.Locks s`, x86_64's `KernDetS`): `KernDetA.wr` (both in
+  `P2/KernDetA.lean` since gen 8, with `kd`'s discharge `kd_of_reads_Ub`).
 * **`VmRS` / `VmWS` / `VmDS`** (in `vmPre_wrUb`): `own` reads no user word (P2's `own_wr_user`, with the layout's
   `RegionOK` / `UserOK` from `LayWb.lay`), the core and kernel base are kept.
 * **`VmPre`'s fields at the written state** (`vmPre_wrUb`): `bxi` (`bxi_wrU`), `rv` (`runVcpuInv_wrU`), `curAff` /
@@ -36,6 +37,7 @@ import Fl4ProofsA64.P2.S1bUb
 import Fl4ProofsA64.P2.VmDec
 import Fl4ProofsA64.P2.AccessVcpuRun
 import Fl4ProofsA64.P2.E2EFl4A
+import Fl4ProofsA64.P2.KernDetA
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -260,17 +262,6 @@ end
 
 section uf
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
-
-/-- **`Locks` determined at `s` by the core, the kernel base and the aligned words outside `U`** (x86_64
-`Fl4Proofs/P2/SlJLk.lean`'s `KernDetS`). -/
-def KernDetA (U : Set U64) (Locks : S → U64 → Prop) (s : S) : Prop :=
-  ∀ s' : S, L.cpu s' = L.cpu s → L.ksb s' = L.ksb s → (∀ x, Aligned x → x ∉ U → L.mem s' x = L.mem s x) →
-    Locks s' = Locks s
-
-/-- **The lock lemma**: a write of an aligned word of `U` keeps the locks (x86_64 `hlk_of_lkDetS`). -/
-theorem KernDetA.wr {U : Set U64} {Locks : S → U64 → Prop} {s : S} (h : KernDetA (L := L) U Locks s) {b : U64}
-    (hb : b ∈ U) (hba : Aligned b) (v : U64) : Locks (L.wr s b v) = Locks s :=
-  h _ (L.cpu_wr _ _ _) (L.ksb_wr _ _ _) (fun x hx hxu => mem_wr_ne' hba hx (fun e => hxu (e ▸ hb)))
 
 variable {T Cs Sg Scs : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout}
 
