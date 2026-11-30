@@ -1412,6 +1412,9 @@ structure UtEnd (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : 
   os1 : OSOK H1.tcbs H1.omega H.frame OS1
   /-- (gen 139, item 3) The kept heap is well formed (`CrtP.heap`; the reset's preempted exit: `HeapOK.drop`). -/
   hp1 : HeapOK H1
+  /-- (gen 140, Architect ruling of 05:38Z) **Every decode slot off the hole is kept** (null or not: `nn` covers
+  non-null slots only). `OS1 = OS` without a RAM reset; `OffR` at the RAM reset and its preempted exit. -/
+  kin : ∀ x ∈ OS, (x.val + 32 ≤ lo ∨ hi ≤ x.val) → x ∈ OS1
 
 /-- (gen 77) `live_end` over `UtEnd`, with a further invariant `I` from the same record. -/
 theorem UtEnd.live {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : S}
@@ -1999,7 +2002,8 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
       C.dO, E, X, fun _ => ⟨hA0, hAw⟩, hHH', hEx, UtArgs.dcv R.ty R.ext hU,
       fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩,
       OSOK.off_hole R.heap R.os (R.stz.1.2.2.1 slot R.src p sb fi R.cap), fun _ _ _ h => h, q.idleT, hHn,
-      fun _ => ⟨hA0, hAw⟩, fun _ => C.fr, C.os, C.heap⟩
+      fun _ => ⟨hA0, hAw⟩, fun _ => C.fr, C.os, C.heap,
+      fun x hx _ => hx⟩
   · refine WP.spec_mono (untyped.retype.liveD C a) fun r ⟨E, X⟩ => ?_
     obtain ⟨a1, a2, a3⟩ := hdev rfl
     exact UtEnd.live R LN VR LY (hI _ _ 0 0) (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
@@ -2007,7 +2011,8 @@ theorem untyped.retype.live0I (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas
       fun _ h => h, fun x hx _ => hx, R.src, hw1 0 0, fun y hy _ => k.capA hy, C.dO, E, X,
       fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
       fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h, q.idleT,
-      fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr, C.os, C.heap⟩
+      fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr, C.os, C.heap,
+      fun x hx _ => hx⟩
 
 /-- **The decode's retype without a reset keeps `LiveNamed ∧ ValidReplies ∧ A64Layout`** over the grown heap of
 `UtAr`, RAM (`liveR`, the hole the source's free part) and device (`liveD`, no hole); (gen 77) `live0I` with no
@@ -2120,7 +2125,7 @@ theorem UtEnd.drop0 {s0 s1 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slo
     fun j hj => absurd hj (by simp), fun j hj => absurd hj (by simp), F.off, F.kp, F.idl,
     fun _ j hj => absurd hj (by simp), fun _ => ⟨le_refl _, by
       rw [show (0#u64 : U64).val = 0 from rfl, Nat.zero_mul]; exact Nat.add_le_add_left (Nat.zero_le _) _⟩, fun h => absurd h (by simp),
-    OSOK.dropR R.heap R.os (R.ur.rin R.src R.cap), R.heap.drop⟩
+    OSOK.dropR R.heap R.os (R.ur.rin R.src R.cap), R.heap.drop, fun x hx h => ⟨hx, h⟩⟩
 
 set_option maxHeartbeats 1000000 in
 /-- (gen 126) **`SysL`'s liveness, layout and cap fields at the reset's preempted exit** (`sysLI`'s, moved): from
@@ -2255,7 +2260,8 @@ theorem untyped.decode.sysLZ (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
             hHH', hEx, UtArgs.dcv R.ty R.ext hU,
             fun j hj h4 => ⟨rfl, hHn rfl j hj _ (by rw [h4]; simp [newKind])⟩, hoff, hkp, hIT, hHn,
-            fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩, fun _ => C.fr, C.os, C.heap⟩)) ?_
+            fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩, fun _ => C.fr, C.os, C.heap,
+            fun x hx h => ⟨hx, h⟩⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2⟩, h9⟩
   · -- a device reset: the cap only, `H` / `OS`
@@ -2284,7 +2290,8 @@ theorem untyped.decode.sysLZ (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
               · exact Or.inl (Or.inl (hsw b h)),
             keep, C.dO, E, X, fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
             fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h,
-            q.idleT, fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr, C.os, C.heap⟩)) ?_
+            q.idleT, fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr, C.os, C.heap,
+            fun x hx _ => hx⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2⟩, h9⟩
 
