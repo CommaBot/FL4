@@ -144,8 +144,9 @@ theorem asW_set (kb : U64) : {b | AsW kb b} = {b | ∃ hi : U64, hi.val < 128 �
 /-! ## The a64-owned block facts as a thin bridge (Architect ruling 02:53Z; S1b gen 10 `6115a910a`) -/
 
 variable (st) in
-/-- **[J] The kernel-state-block facts owned by the a64 line** (Architect ruling 02:53Z: a64 proves them at boot
-and keeps them; S1a only consumes them), each field verbatim its S1b gen-10 target. A thin bridge premise until a64's
+/-- **The kernel-state-block facts owned by the a64 line** (Architect ruling 02:53Z: a64 proves them at boot
+and keeps them; S1a only consumes them), each field verbatim its S1b gen-10 target. ([J] in gen 1; since A64-S1A
+gen 2 built from a64's `HeapKsOff`, `SlotKs`, `KsU`, `TabOm` by S1aKsBr's `KsBridge.of`, no longer a premise.) A thin bridge premise until a64's
 two-region `HeapKsOff`, `slotKs`, `ksU` and the table fact land; it duplicates none of their proofs.
 * `ks`, `ksIn` [J] — S1b `PlaceA.ks` / `PlaceA.ksIn` (x86 `JKern.hks` / `hksIn`; a64's restated `HeapKsOff`).
 * `slotKs` [J] — S1b `PlaceA.slotKs` (a64's `IrqStApart` widened to offset 0 and the ASID table).

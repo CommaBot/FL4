@@ -19,3 +19,6 @@ Fl4ProofsA64.P1.W7.R.ST.VcH.grow
 Fl4ProofsA64.P1.W7.R.ST.VcH.drop
 Fl4ProofsA64.P1.W7.R.ST.UtArgs.dev12
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcH
+Fl4ProofsA64.P1.W7.R.ST.KsBridge.of
+Fl4ProofsA64.P1.W7.R.ST.KsBridge.of_vrOK
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlots_new

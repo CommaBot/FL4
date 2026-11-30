@@ -357,6 +357,8 @@ import Fl4ProofsA64.P1.S1aUser
 import Fl4ProofsA64.P1.S1aKsGlob
 import Fl4ProofsA64.P1.S1aNonUser
 import Fl4ProofsA64.P1.S1aVcH
+import Fl4ProofsA64.P1.S1aKsBr
+import Fl4ProofsA64.P1.S1aTcbRt
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4661,3 +4663,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VcH.drop
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtArgs.dev12
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.of_vrOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlots_new
