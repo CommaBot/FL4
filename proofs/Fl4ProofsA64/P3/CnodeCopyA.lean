@@ -21,8 +21,8 @@ dispatch), on the A64 leaves: `cap_insert_dA` (Copy, Mint) and `cap_move_jA` (Mo
   and `invoke_cnode` (`cap_insert_dA` / `cap_move_jA`) end in a `JAtZAX`-related state, with the MDB tree and
   `SInvXA` carried.
 * **`cnode_copy_refinesA`** (x86 `cnode_copy_refines`): `cnode::decode` for labels 24..27 (the target lookup,
-  `lookup_slot_for_cnode_op_refinesA`, then `decode_copy_relA`); **`cnode_decode_refinesA`** (x86
-  `cnode_decode_refines` for these labels): the four labels and every label outside 21..28 (`IllegalOperation`).
+  `lookup_slot_for_cnode_op_refinesA`, then `decode_copy_relA`); `cnode_illegal_refinesA`: every label outside 21..28
+  (`IllegalOperation`). (Gen 11: the dispatch `cnode_decode_refinesA` moved to `P3/CnodeRotA`, extended with Rotate.)
 
 Case hypotheses (decode-site facts, not premises): those of `JEntA.restartA` (`P`, `Y`, `hrun`, `hcur`, `hvs`,
 `hvc`), A64 P1's tree at `OS` with `th`'s slots in it and its other slots null (`hT`, `hsub`, `hnul`, as
@@ -743,35 +743,6 @@ theorem cnode_illegal_refinesA (arI : machine.Arch A) (lbl : U64) (slbl : Fl4Spe
     simp only [error.illegal, bind_ok]
     rw [WP.spec_ok]
     exact ⟨⟨rfl, .illegalOperation, hd, trivial⟩, rfl⟩
-
-/-- **`cnode::decode` refines l4v's CNode decode** for the labels this gen covers (x86 `cnode_decode_refines`,
-restricted): Copy, Mint, Move, Mutate (24..27) and every label outside 21..28. Revoke, Delete, CancelBadgedSends
-and Rotate (21..23, 28) are sized for gen 11. -/
-theorem cnode_decode_refinesA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
-    {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (P : SysPlace st H Z.Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Z.Cs s)
-    (hrun : Runnable (L.mem s (stA (L.curW s))))
-    (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
-      L.mem s (scA (L.curW s)) ∈ Ac)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hvc : ∀ v ∈ Z.V, stA (L.curW s) ≠ v ∧ stA (L.curW s) ≠ wa v 24#u64)
-    (hT : TreeA st OS Z.G.chains Z.G.par s) (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
-    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    (lbl : U64) (slbl : Fl4SpecA64.Data) (hlbl : Fl4SpecA64.genInvocationType slbl = cnodeLabelOfA lbl)
-    (hl : lbl.val < 21 ∨ 28 < lbl.val ∨ (24 ≤ lbl.val ∧ lbl.val ≤ 27)) (length buf : U64) (args : List U64)
-    (hlen : length.val = args.length)
-    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-    (cap : capability.Cap) (ac : Fl4SpecA64.Cap) (hca : CapRelA cap ac) (hcv : CapValidA Z.th cap)
-    (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
-    (excaps : List Fl4SpecA64.Cap) (hex : ExtraRelA Z.th (L.mem s) x0 excaps) :
-    cnode.decode st arI s a lbl length cap buf extra ⦃ res =>
-      InvPostA (L := L) AR Z OS σ m (Fl4SpecA64.decodeCnodeInvocation slbl (args.map UScalar.bv) ac excaps) s a
-        (res.1, res.2.1) ∧ res.2.2 = a ⦄ := by
-  rcases hl with h | h | h
-  · exact cnode_illegal_refinesA arI lbl slbl hlbl (Or.inl h) length buf _ cap ac extra excaps
-  · exact cnode_illegal_refinesA arI lbl slbl hlbl (Or.inr h) length buf _ cap ac extra excaps
-  · exact cnode_copy_refinesA arI E P Y hrun hcur hvs hvc hT hsub hnul lbl slbl hlbl h length buf args hlen hargs
-      cap ac hca hcv x0 hx0 excaps hex
 
 end
 
