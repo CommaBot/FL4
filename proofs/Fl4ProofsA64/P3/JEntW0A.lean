@@ -79,6 +79,10 @@ theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay
   scs := (bootCA_eq (bootLayA_of P hsc)).symm
   sq := boot_sqi P
   ap := boot_slotApA P
+  pp := rfl
+  s1 := fun _ h => h
+  ko := bootH_ksOff P
+  ptH := fun _ h => by rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
 
 /-- **`JEntA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores), with `SInvXA`. -/
 theorem boot_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (Lv : U64 → Nat) (hAR : AR a bootHwA) :

@@ -26,12 +26,19 @@ Bridges (each a `JAtZA` / `FrameA` clause from the P1 fact that mirrors it; x86:
 * `JEntA.writesIn` — `JAtZAX` across a P1 step writing off the footprint (`JAtZAX.of_writesIn`), the nodes' alignment
   from `BXI`, the SCs' from `JEntA.scs` (gen 3).
 
+(gen 13, ruling 15:58Z item 1) **`JEntA` gains `pp` (`Z.Pp = Pp`), `s1` (`Z.S1 ⊆ Tb`), `ko` (A64 P1's `HeapKsOff`)
+and `ptH` (`PtHA H (Z.Pp ∪ Z.S1)`: every pool / Stage-1 table page inside an `other` object of `H`, the generalised
+`PtH` of A64-S1A)**, so the VS leaves' placement hypotheses discharge from `JEntA`: **`JEntA.vsLeafA`** gives `hK`
+(`Aligned ksb`, from `JAtZA.ksbAl`) and `hT` / `hA` (no Stage-1 table or pool entry is an ASID-table word,
+`ptHA_not_asW`). `JAtZA` / `JAtZAX` unchanged.
+
 No named premise. New definitions and lemmas only.
 -/
 import Fl4ProofsA64.P3.FrameA
 import Fl4ProofsA64.P2.S1bLay
 import Fl4ProofsA64.P1.MdbLiveC
 import Fl4ProofsA64.P1.MdbRstZ
+import Fl4ProofsA64.P1.S1aPlace
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -64,6 +71,13 @@ structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
   its tables against the heap). -/
   vs : ∀ b, VsFootA Z.Pp Z.S1 Z.Y kb b → ¬ InOS OS b ∧ ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val
 
+/-- (gen 13, ruling 15:58Z item 1) **Every page of `P` lies inside an `other` object of the heap** (the generalised
+`PtH`, the shape A64-S1A's `S1aPtCol` uses: a 4 KiB page `[p, p + 4096)` inside `[q, q + 2^z)`, so the 8 KiB
+`other 13` high windows and Stage-2 roots fit later). At `JEntA` it is stated for the P3 pools and Stage-1 tables
+`Z.Pp ∪ Z.S1`. -/
+def PtHA (H : Heap) (P : Set U64) : Prop :=
+  ∀ p ∈ P, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z
+
 /-- **The entry-level relation `SysInvA ∧ JAtZAX`** (module docstring). -/
 structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
@@ -77,6 +91,15 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s Z.Q Z.R
   /-- (gen 7, ruling 12:26Z item 1) The slot apartness facts (`SlotApA`; x86: inside `JAtZ` / `TopPlaced`). -/
   ap : SlotApA Z H OS (L.ksb s)
+  /-- (gen 13, ruling 15:58Z item 1) The relation's ASID pools are A64 P1's (`VsTy`'s `Pp`). -/
+  pp : Z.Pp = Pp
+  /-- (gen 13) The relation's Stage-1 tables are among A64 P1's tables (`VsTy`'s `Tb`; VS gen 2 Q2). -/
+  s1 : Z.S1 ⊆ Tb
+  /-- (gen 13) A64 P1's `HeapKsOff` (S1a fact 1): heap objects off the kernel-state block, `other` ones possibly in
+  its two static regions (x86 `JKern.hks` / `hksIn`). -/
+  ko : HeapKsOff H (L.ksb s)
+  /-- (gen 13) The pools' and Stage-1 tables' pages lie inside `other` objects of `H` (`PtHA`). -/
+  ptH : PtHA H (Z.Pp ∪ Z.S1)
 
 /-! ## Bridges from `BXI` -/
 
@@ -170,6 +193,46 @@ theorem ks_of_s1b {H : Heap} {OS U Pp : Set U64} {s : S}
     (e : H p = some hk) (hs : k.size = 2 ^ hk.bits) (ho : ∀ z, hk ≠ .other z) :
     p.val + k.size ≤ (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ p.val := by
   rw [hs]; exact hP.ks p hk e ho
+
+/-! ## (gen 13) The VSpace leaves' placement hypotheses from `JEntA` -/
+
+/-- **A page inside an `other` object is off the ASID table** (`HeapKsOff`: an `other` object inside the block is in
+the globals or inside the 1 KiB table, too small for a 4 KiB page): no entry of the page is an `AsW` word. -/
+theorem ptHA_not_asW {H : Heap} {kb : U64} {P : Set U64} (hH : HeapOK H) (hK : HeapKsOff H kb)
+    (hw : kb.val + 788736 ≤ 2 ^ 64) (hP : PtHA H P) {p : U64} (hp : p ∈ P) {i : U64} (hi : i.val < 512) :
+    ¬ AsW kb (peAF p i) := by
+  obtain ⟨q, z, hq, h1, h2⟩ := hP p hp
+  have hf := hH.fits q _ hq
+  simp only [HKind.bits] at hf
+  have hpv := peAF_valA (p := p) (by omega) hi
+  rintro ⟨o, o1, o2, -, e⟩
+  have : (peAF p i).val = kb.val + o.val := by
+    rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+  rcases hK.2 q z hq with h | h | h | h <;> omega
+
+/-- **The kernel-state block is aligned** (`JAtZA.place`: the first IRQ-node slot is a 32-byte CNode at
+`ksb + 43232`). -/
+theorem JAtZA.ksbAl {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+    {m : Fl4SpecA64.McState} (J : JAtZA (L := L) AR Z s a σ m) : (L.ksb s).val % 32 = 0 := by
+  have h0 : (0#u64 : U64).val < 5376 := by simp
+  have h1 := J.place.align _ _ (J.place.irq 0#u64 h0)
+  rw [irqSlotA_val J.ksFit h0, show ObjKindA.size (.cnode 0) = 32 from rfl,
+    show (0#u64 : U64).val = 0 from rfl] at h1
+  omega
+
+/-- **The VS leaves' `hK` / `hT` (and so `hA`) from `JEntA`** (gen 13, ruling 15:58Z item 1): the block is aligned,
+and no entry of a Stage-1 table of `Z.S1` (nor of a pool of `Z.Pp`) is an ASID-table word. These are exactly the
+hypotheses `hK`, `hT` of `unmap_pageA` / `unmap_page_tableA` and `hA`, `hK` of `write_storePteA` /
+`write_clearPteA` at `Tb := Z.S1`. -/
+theorem JEntA.vsLeafA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) :
+    Aligned (L.ksb s) ∧ (∀ p ∈ Z.S1, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i)) ∧
+      (∀ p ∈ Z.Pp, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i)) := by
+  have h32 := J.j.1.ksbAl
+  refine ⟨show (L.ksb s).val % 8 = 0 by omega, fun p hp i hi => ?_, fun p hp i hi => ?_⟩
+  · exact ptHA_not_asW J.sys.ent.heap J.ko J.sys.ent.ksw J.ptH (Or.inr hp) hi
+  · exact ptHA_not_asW J.sys.ent.heap J.ko J.sys.ent.ksw J.ptH (Or.inl hp) hi
 
 /-! ## The entry-level frame -/
 
