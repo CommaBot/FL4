@@ -20,6 +20,10 @@ AArch64 copy: the waking signal's `send_signal.tagree` / `tinvF` take P1's [J] `
 thread runs no VCPU, for AArch64's SC donation), a hypothesis here beside `BufAt` (`hBA`).
 
 AArch64 (P2-A64X gen 3): `fire_wk_step` also returns the woken thread's `VCPU` word as zero at `X`.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireWa
 open Aeneas Aeneas.Std Result
@@ -88,9 +92,11 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
     (rN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k))
     (wN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → k.val ≠ 24 → W (core.num.U64.wrapping_add N k))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -166,7 +172,7 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
     intro X1' e1'
     rw [eX1] at e1'
     obtain rfl := ok_inj_ff e1'
-    refine ⟨rL TM ⟨hTMT, hTMl⟩ 3368#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]),
+    refine ⟨rL TM ⟨hTMT, hTMl⟩ 3368#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]) (by simp),
       fun _ => by rw [bX1]; exact gsig, fun X2' a2' e2' => ?_⟩
     rw [hsg] at e2'
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj_ff e2')

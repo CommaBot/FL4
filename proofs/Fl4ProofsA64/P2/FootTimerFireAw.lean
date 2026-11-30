@@ -28,6 +28,10 @@ AArch64 (P2-A64X gen 3): `WkCase.tr` keeps the `VCPU` word too (its thread-word 
 offsets `3576 ..< 4096`); `AwFacts` also carries, at the entry state `s`, the `VCPU` word of the woken
 thread (from `fire_wk_step`) and of the head of the highest ready queue (`top_ok_head`,
 `may_run_here_trueV`) as zero.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireWe
 import Fl4ProofsA64.P2.FootTimerFireRs
@@ -378,9 +382,11 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     (hWk : ¬ NoWake st s) {Lk : U64 → Prop} {U : Set U64}
     (hAffSc : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -960,9 +966,11 @@ theorem fire_wk_aw {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GWr gS 
     (hWk : ¬ NoWake st s) {Lk : U64 → Prop} {U : Set U64}
     (hAffSc : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)

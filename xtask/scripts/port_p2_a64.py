@@ -2819,6 +2819,133 @@ _GEN3 = {
     ],
 }
 
+# Step 1 (the narrowing): `rL` / `wL` at a register offset (the guest registers `256 ..< 552` and the FP/SIMD image
+# `1088 ..< 1672`, AArch64's rule-8 lock offsets `RegOffA`) and every `StW` write (`STATE`, rule 8's) ask that the
+# thread's `VCPU` word be zero at the entry state or that it be the current thread; the consumers pass it (the woken
+# thread `w` / the receiver `t` from `WkCase`, the switch tail's new current thread `d` from `AwFacts` or the current
+# thread itself), the producers take it unused.
+_G3_VC = '(K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s)'
+_G3_RL = ('    (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →\n'
+          '      ¬ GField K.val → R (core.num.U64.wrapping_add y K))\n',
+          '    (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →\n'
+          '      ¬ GField K.val → ' + _G3_VC + ' →  -- a64\n'
+          '      R (core.num.U64.wrapping_add y K))\n')
+_G3_WL = ('      ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+          '      W (core.num.U64.wrapping_add y K))\n',
+          '      ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+          '      ' + _G3_VC + ' →  -- a64\n'
+          '      W (core.num.U64.wrapping_add y K))\n')
+_G3_SIG = [_G3_RL, _G3_WL]
+_G3_NDOC = ('AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:\n'
+            'rule 8\'s lock offsets) and every `StW` write ask that the thread\'s `VCPU` word (P1 `vcA`) be zero at the\n'
+            'entry state or that it be the current thread.')
+# the MaxR / `StWrOK` producers: one more (unused) argument
+_G3_PACC = [
+    ('      (fun y hy K h1 h2 h3 ht hg => ⟨loc_rd_own', '      (fun y hy K h1 h2 h3 ht hg _ => ⟨loc_rd_own'),
+    ('      (fun y hy K h1 h2 h3 hga ht hg _ _ =>\n', '      (fun y hy K h1 h2 h3 hga ht hg _ _ _ =>\n'),
+    ('      (fun X y v hy _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))\n',
+     '      (fun X y v hy _ _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))\n'),
+]
+_G3_PMOV = [
+    ('  have hSW : StW st gS T (lk s) s := fun X y v hy haff hq0 hv => gd_write (by\n',
+     '  have hSW : StW st gS T (lk s) s := fun X y v hy _ haff hq0 hv => gd_write (by\n'),
+    ('hW hAff (fun _ _ _ _ _ _ _ _ => trivial)\n', 'hW hAff (fun _ _ _ _ _ _ _ _ _ => trivial)\n'),
+    ('(fun y hy k h1 h2 h3 hga ht _ n1 n2 x v =>', '(fun y hy k h1 h2 h3 hga ht _ n1 n2 _ x v =>'),
+]
+_GEN3B = {
+    'FootTimerFireWf': [
+        ('DOC', _G3_NDOC + ' `wake_wait_fire` takes the woken head\'s `VCPU` word at `X` (`hvw`, from `WkCase`).'),
+        ('  ∀ X y v, LocT st T s y → L.mem X (affA y) = L.cpu s →\n',
+         '  ∀ X y v, LocT st T s y → (L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) → L.mem X (affA y) = L.cpu s →  -- a64\n'),
+        ('    (hnd : L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n',
+         '    (hnd : L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n'
+         '    (hvw : L.mem X (vcA (L.epQ X N).head) = 0#u64)  -- a64\n'),
+        ('  rw [ew] at hcur haf hdom hnd\n', '  rw [ew] at hcur haf hdom hnd hvw\n'),
+        ('  have qS : ∀ z ∈ EQ N,',
+         '  have hvs : L.mem s (vcA w) = 0#u64 ∨ w = L.curW s :=  -- a64\n'
+         '    Or.inl ((kT w hwT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans hvw)\n'
+         '  have qS : ∀ z ∈ EQ N,'),
+        ('      R (core.num.U64.wrapping_add w K) := rL w hloc\n',
+         '      R (core.num.U64.wrapping_add w K) := fun K h1 h2 h3 h4 h5 => rL w hloc K h1 h2 h3 h4 h5 (fun _ => hvs)\n'),
+        ('gB1 gB2 gB3 (by omega) (by omega)) hac ?_ P\n', 'gB1 gB2 gB3 (by omega) (by omega) (fun _ => hvs)) hac ?_ P\n'),
+        ('  refine hSW Y w _ hloc ?_', '  refine hSW Y w _ hloc hvs ?_'),
+    ] + _G3_SIG,
+    'FootTimerFireWr': [
+        ('DOC', _G3_NDOC + ' `wake_recv_fire` takes the receiver\'s `VCPU` word at `X` (`hvt`, from `WkCase`).'),
+        ('    (hnd : L.mem X (scA t) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n',
+         '    (hnd : L.mem X (scA t) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n'
+         '    (hvt : L.mem X (vcA t) = 0#u64)  -- a64\n'),
+        ('  -- the endpoint queue\'s members',
+         '  have hvs : L.mem s (vcA t) = 0#u64 ∨ t = L.curW s :=  -- a64\n'
+         '    Or.inl ((kT t htT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans hvt)\n'
+         '  -- the endpoint queue\'s members'),
+        ('      R (core.num.U64.wrapping_add t K) := rL t hloc\n',
+         '      R (core.num.U64.wrapping_add t K) := fun K h1 h2 h3 h4 h5 => rL t hloc K h1 h2 h3 h4 h5 (fun _ => hvs)\n'),
+        ('      (by simp [GField]) (by simp) (by simp))\n', '      (by simp [GField]) (by simp) (by simp) (fun _ => hvs))\n'),
+        ('gB1 gB2 gB3 (by omega) (by omega)) hac\n', 'gB1 gB2 gB3 (by omega) (by omega) (fun _ => hvs)) hac\n'),
+        ('    refine hSW Y t v hloc ?_', '    refine hSW Y t v hloc hvs ?_'),
+    ] + _G3_SIG,
+    'FootTimerFireWa': [
+        ('DOC', _G3_NDOC),
+        ('kX cX kT hcur hac hwt haf hdom hnd rN wN rL wL', 'kX cX kT hcur hac hwt haf hdom hnd hvc rN wN rL wL'),
+        ('hcur hac haf hdom hnd rN\n      rL wL', 'hcur hac haf hdom hnd hvt rN\n      rL wL'),
+    ] + _G3_SIG,
+    'FootTimerFireWe': [
+        ('DOC', _G3_NDOC),
+        ('(by simp [TimerField]) (by simp [GField]),\n', '(by simp [TimerField]) (by simp [GField]) (by simp),\n'),
+    ] + _G3_SIG,
+    'FootTimerFireAw': [('DOC', _G3_NDOC)] + _G3_SIG,
+    'FootTimerFireTk': [('DOC', _G3_NDOC)] + _G3_SIG,
+    'FootTimerFireSy': [
+        ('DOC', _G3_NDOC + ' The switch tail\'s new current thread `d` (`key`) is the current thread, the woken\n'
+                'thread or the head of the highest ready queue, whose `VCPU` words `AwFacts` carries.'),
+        ('      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → R (core.num.U64.wrapping_add y K) :=\n'
+         '    fun y hy K h1 h2 h3 h4 h5 h6 => rL y hy K h1 h2 h3 (by unfold TimerField; exact h4) (by unfold GField; omega)\n',
+         '      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 →\n'
+         '      ' + _G3_VC + ' → R (core.num.U64.wrapping_add y K) :=  -- a64\n'
+         '    fun y hy K h1 h2 h3 h4 h5 h6 h7 =>\n'
+         '      rL y hy K h1 h2 h3 (by unfold TimerField; exact h4) (by unfold GField; omega) h7\n'),
+        ('      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+         '      W (core.num.U64.wrapping_add y K) :=\n'
+         '    fun y hy K h1 h2 h3 hg h4 h5 h6 h7 h8 =>\n'
+         '      wL y hy K h1 h2 h3 hg (by unfold TimerField; exact h4) (by unfold GField; omega) h7 h8\n',
+         '      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+         '      ' + _G3_VC + ' → W (core.num.U64.wrapping_add y K) :=  -- a64\n'
+         '    fun y hy K h1 h2 h3 hg h4 h5 h6 h7 h8 h9 =>\n'
+         '      wL y hy K h1 h2 h3 hg (by unfold TimerField; exact h4) (by unfold GField; omega) h7 h8 h9\n'),
+        ('(by simp) (by simp) (by simp) (by simp) (by simp) (by simp)',
+         '(by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)'),
+        ('(by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n',
+         '(by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n          (by simp [nextOff])\n'),
+        ('(by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n',
+         '(by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n          (by simp [prevOff])\n'),
+        ('          (by simp [nextOff]) (by simp [nextOff])\n      have p1', '          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n      have p1'),
+        ('          (by simp [prevOff]) (by simp [prevOff])\n      have i1', '          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n      have i1'),
+        ('      have i2 : W (inqA y) := wK y hl 3592#u64 (by simp) (by simp) (by simp) (by unfold GateField; simp) (by simp)\n'
+         '        (by simp) (by simp) (by simp) (by simp)\n',
+         '      have i2 : W (inqA y) := wK y hl 3592#u64 (by simp) (by simp) (by simp) (by unfold GateField; simp) (by simp)\n'
+         '        (by simp) (by simp) (by simp) (by simp) (by simp)\n'),
+        ('      (L.mem s (scA d) = L.cscW s ∨ L.rmax Y (L.mem s (scA d)) ≠ 0#u64) → SwTail st gS ar X a\' := by\n'
+         '    intro X a\' d hW hcur hd d2 d3 d4 d5 d6\n',
+         '      (L.mem s (scA d) = L.cscW s ∨ L.rmax Y (L.mem s (scA d)) ≠ 0#u64) →\n'
+         '      (L.mem s (vcA d) = 0#u64 ∨ d = L.curW s) → SwTail st gS ar X a\' := by  -- a64\n'
+         '    intro X a\' d hW hcur hd d2 d3 d4 d5 d6 d7\n'),
+        ('(by omega) (by omega) (by omega) (by omega) (by omega) (by omega)\n',
+         '(by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (fun _ => d7)\n'),
+        ('        (by omega) (by omega) (by omega)\n', '        (by omega) (by omega) (by omega) (fun _ => d7)\n'),
+        ('      exact hSW X\' d sched.TS_RUNNING hl (by rw [h2, cX])', '      exact hSW X\' d sched.TS_RUNNING hl d7 (by rw [h2, cX])'),
+        ('    refine key X a\' _ hW hc hcT haff ?_ ?_ hsc0 (Or.inl hsct)\n',
+         '    refine key X a\' _ hW hc hcT haff ?_ ?_ hsc0 (Or.inl hsct) (Or.inr rfl)\n'),
+        ('      (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_)\n', '      (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_) (Or.inl hvw)\n'),
+        ('      (by rw [← scaY _ hd]; exact hdY0) (Or.inr ?_)\n', '      (by rw [← scaY _ hd]; exact hdY0) (Or.inr ?_) (Or.inl t4)\n'),
+    ] + _G3_SIG,
+    'FootTimerFireAk': [('DOC', _G3_NDOC)] + _G3_PACC,
+    'FootTimerFireMk': [('DOC', _G3_NDOC)] + _G3_PMOV,
+    'FootTimerIrqLPP2': [('DOC', _G3_NDOC)] + _G3_PACC + _G3_PMOV,
+}
+for _m, _r in _GEN3B.items():
+    _GEN3.setdefault(_m, []).extend(_r)
+
 _generate_g3 = generate
 
 

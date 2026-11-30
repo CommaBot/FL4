@@ -24,6 +24,11 @@ queue is not `TS_RUNNING_VM` at `s`, and `AwFacts` keeps every `RUN_VCPU` word),
 (the current thread runs no VCPU, `IrqLay.rv`; `aw_tail_sw` derives it from `may_run_here`); `fire_tail_wk2`
 takes `hRV` at `s3` for `fire_wk_aw`. The ASID table is `TabRd` (128 entries). `fire_tail_wk2_core` (x86_64
 lvm gen 10, used only by x86_64's VM-exit timer path) is left out.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread. The switch tail's new current thread `d` (`key`) is the current thread, the woken
+thread or the head of the highest ready queue, whose `VCPU` words `AwFacts` carries.
 -/
 import Fl4ProofsA64.P2.FootTimerFireSy2
 import Fl4ProofsA64.P2.FootTimerIrqVr  -- a64: `irq_vmRootR`
@@ -63,9 +68,11 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     (hD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME))
     (hAffSc : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -112,13 +119,15 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     gWr _ (nodeAt_aligned hN h1 h2) (Or.inl (Or.inl ⟨o, h1, h2, rfl⟩)) (fun e => by
       rw [stA_eq] at e; exact node_ne_field hN h1 hcT ht' (by simp) e)
   have rK : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 →
-      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → R (core.num.U64.wrapping_add y K) :=
-    fun y hy K h1 h2 h3 h4 h5 h6 => rL y hy K h1 h2 h3 (by unfold TimerField; exact h4) (by unfold GField; omega)
+      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) → R (core.num.U64.wrapping_add y K) :=  -- a64
+    fun y hy K h1 h2 h3 h4 h5 h6 h7 =>
+      rL y hy K h1 h2 h3 (by unfold TimerField; exact h4) (by unfold GField; omega) h7
   have wK : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3328 → K.val ≠ 3336 →
-      W (core.num.U64.wrapping_add y K) :=
-    fun y hy K h1 h2 h3 hg h4 h5 h6 h7 h8 =>
-      wL y hy K h1 h2 h3 hg (by unfold TimerField; exact h4) (by unfold GField; omega) h7 h8
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) → W (core.num.U64.wrapping_add y K) :=  -- a64
+    fun y hy K h1 h2 h3 hg h4 h5 h6 h7 h8 h9 =>
+      wL y hy K h1 h2 h3 hg (by unfold TimerField; exact h4) (by unfold GField; omega) h7 h8 h9
   have coreS : ∀ y ∈ T, L.mem s (affA y) = L.cpu s → L.mem s (scA y) ≠ 0#u64 →
       L.mem s (scCoreA (L.mem s (scA y))) = L.cpu s := fun y hy ha h0' => (hAffSc y hy h0').trans ha
   -- frames from `AwFacts`
@@ -192,33 +201,35 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
         rw [nextA_eq']
         exact rK y hl (nextOff .Sched) (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])
           (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])
+          (by simp [nextOff])
       have n2 : W (nextA .Sched y) := by
         rw [nextA_eq']
         exact wK y hl (nextOff .Sched) (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])
           (by unfold GateField; simp [nextOff]) (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])
-          (by simp [nextOff]) (by simp [nextOff])
+          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])
       have p1 : R (prevA .Sched y) := by
         rw [prevA_eq']
         exact rK y hl (prevOff .Sched) (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])
           (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])
+          (by simp [prevOff])
       have p2 : W (prevA .Sched y) := by
         rw [prevA_eq']
         exact wK y hl (prevOff .Sched) (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])
           (by unfold GateField; simp [prevOff]) (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])
-          (by simp [prevOff]) (by simp [prevOff])
-      have i1 : R (inqA y) := rK y hl 3592#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])
+      have i1 : R (inqA y) := rK y hl 3592#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
       have i2 : W (inqA y) := wK y hl 3592#u64 (by simp) (by simp) (by simp) (by unfold GateField; simp) (by simp)
-        (by simp) (by simp) (by simp) (by simp)
-      have a1 : R (affA y) := rK y hl 3520#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-      have d1 : R (domA y) := rK y hl 3432#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-      have q1 : R (prioA y) := rK y hl 3448#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+        (by simp) (by simp) (by simp) (by simp) (by simp)
+      have a1 : R (affA y) := rK y hl 3520#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+      have d1 : R (domA y) := rK y hl 3432#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+      have q1 : R (prioA y) := rK y hl 3448#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
       exact ⟨i1, i2, a1, d1, q1, n1, n2, p1, p2, (hSlot y hl).1, (hSlot y hl).2, fun hrvY =>  -- a64: VmRootR
         irq_vmRootR hT hy hN hcC h0.omega
           (hS.ksΩ _ (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])) hAs kY hAtE hrvY
-          (rK y hl 3664#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)) (hSlot y hl)
+          (rK y hl 3664#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)) (hSlot y hl)
           (hSlotH y hl)
-          (by rw [stA_eq]; exact rK y hl 3328#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp))
-          (rK y hl 3672#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)) hKr hTab⟩
+          (by rw [stA_eq]; exact rK y hl 3328#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp))
+          (rK y hl 3672#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)) hKr hTab⟩
     · rw [kY, hAtE hi hhi]
       refine ⟨(hTab hi hhi).1, fun lo hlo hne => (hTab hi hhi).2 lo hlo hne⟩
   have rMc : R (maxA (L.cscW s)) := rS _ hcs hcore _ hcq.2.2.2.2 hcq.2.2.2.1
@@ -227,8 +238,8 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     rw [hact]
     refine schedSw_guard hA Y aY hq hwT hwaY hact hcaY hwc hwq hdtY hAtY hacc ?_ ?_ ?_ ?_
     · rw [hcurY, stA_eq]
-      exact rK _ hlct _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-    · rw [hcurY]; exact rK _ hlct _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+      exact rK _ hlct _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    · rw [hcurY]; exact rK _ hlct _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     · rw [hcurY, scaY _ hcT, hsct]; exact rMc
     · -- a64: the threads switched to run no VCPU (`RunVcpuInv` at `s`, `RUN_VCPU` kept to `Y`)
       intro x hx
@@ -242,8 +253,9 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
   have key : ∀ X a' d, WritesIn st Y X (SWN st T Y) → L.curW X = d → d ∈ T → L.mem s (affA d) = L.cpu s →
       L.mem Y (yieldA d) = 0#u64 → (L.mem Y (stA d) = sched.TS_RUNNING_VM → d = L.curW s) →
       L.mem s (scA d) ≠ 0#u64 →
-      (L.mem s (scA d) = L.cscW s ∨ L.rmax Y (L.mem s (scA d)) ≠ 0#u64) → SwTail st gS ar X a' := by
-    intro X a' d hW hcur hd d2 d3 d4 d5 d6
+      (L.mem s (scA d) = L.cscW s ∨ L.rmax Y (L.mem s (scA d)) ≠ 0#u64) →
+      (L.mem s (vcA d) = 0#u64 ∨ d = L.curW s) → SwTail st gS ar X a' := by  -- a64
+    intro X a' d hW hcur hd d2 d3 d4 d5 d6 d7
     have hd' := hT d hd
     have hl : LocT st T s d := ⟨hd, d2⟩
     have eXN : ∀ o, L.nodeAt X (L.cpu X) o = L.nodeAt Y (L.cpu Y) o := fun o => by
@@ -304,7 +316,7 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
       have hrl : LocT st T s rh := hlocY rh r1 r2
       have r3s : L.mem s (scA rh) ≠ 0#u64 := by rw [← scaY rh r1]; exact r3
       rw [prX, pX, hcsX]
-      refine ⟨r1, by rw [scA_eq]; exact rK _ hrl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      refine ⟨r1, by rw [scA_eq]; exact rK _ hrl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
         Z (L.mem Y (scA rh)), scinX _ r4 r5, fun b hb hin => ?_, fun hne b hb => outS _ r4 _ hcs hne b hb,
         fun hne _ b hb => outS _ r4 _ hpS hne b hb⟩
       rw [scaY rh r1] at hin
@@ -330,24 +342,24 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     · unfold affA; rw [kXt d hd _ (by simp) (by simp) (by simp) (by simp) (by simp)]
       change L.mem Y (affA d) = _
       rw [affY d hd, d2, cX]
-    · exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-    · rw [stA_eq]; exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    · exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    · rw [stA_eq]; exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     · obtain ⟨K, hK, e⟩ := regA_eq hd' (r := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])
       have hr : layout.reg.FAULT_IP.val < 384 := by simp [layout.reg.FAULT_IP]
       have : K.val < 3328 := by omega
-      rw [e]; exact rK _ hl K (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+      rw [e]; exact rK _ hl K (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (fun _ => d7)
     · obtain ⟨K, hK, e⟩ := regA_eq hd' (r := layout.reg.NEXT_IP) (by simp [layout.reg.NEXT_IP])
       have hr : layout.reg.NEXT_IP.val < 384 := by simp [layout.reg.NEXT_IP]
       have : K.val < 3328 := by omega
       rw [e]; exact wK _ hl K (by omega) (by omega) (by omega) (by unfold GateField; omega) (by omega) (by omega)
-        (by omega) (by omega) (by omega)
-    · rw [scA_eq]; exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-    · exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+        (by omega) (by omega) (by omega) (fun _ => d7)
+    · rw [scA_eq]; exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    · exact rK _ hl _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     · rw [pX]
       obtain ⟨m1, m2, m3⟩ := maxA_facts hO hpS
       exact rS _ hpS (coreS d hd d2 d5) _ m1 ⟨m2, m3⟩
     · intro X' h1 h2
-      exact hSW X' d sched.TS_RUNNING hl (by rw [h2, cX]) (fun hq' => absurd hq' (by
+      exact hSW X' d sched.TS_RUNNING hl d7 (by rw [h2, cX]) (fun hq' => absurd hq' (by
         rw [h1]; unfold QueuedState; simp [sched.TS_RESTART])) (by unfold QueuedState; simp [sched.TS_RUNNING])
     · -- lvm gen 10: `d` runs a VM, so it is the entry's current thread (`d4`), and `VcG` applies
       intro hvm s4 a4 w4 hc4 s5 a5 eac
@@ -388,7 +400,7 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
   rcases hcases with hc | hc | ⟨h, hh, hne, hmax, hc⟩
   · -- the current thread stays
     rw [hcurY] at hc
-    refine key X a' _ hW hc hcT haff ?_ ?_ hsc0 (Or.inl hsct)
+    refine key X a' _ hW hc hcT haff ?_ ?_ hsc0 (Or.inl hsct) (Or.inr rfl)
     · rw [yldY _ hcT]; exact hy0
     · exact fun _ => rfl
   · -- the woken thread
@@ -398,7 +410,7 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     have hwS : L.mem Y (scA w) ∈ Scs := (hXY.2.2.bound w hwT hwY0).1
     refine key X a' w hW hc hwT waff (by rw [yldY _ hwT]; exact hyw)
       (fun h => absurd (hstw.symm.trans h) (by simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]))
-      (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_)
+      (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_) (Or.inl hvw)
     rw [← scaY _ hwT]; exact (hSY.act _ hwS).1 hAcw
   · -- the old head of the highest ready queue
     obtain ⟨t1, t2, t3, t4⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax  -- a64: t4
@@ -413,7 +425,7 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     have hdS : L.mem Y (scA d) ∈ Scs := (hXY.2.2.bound d hd hdY0).1
     refine key X a' d hW hc hd t3 (by rw [yldY _ hd]; exact t1)
       (fun h => absurd (by rw [← stY _ hd hdw]; exact h) t2)
-      (by rw [← scaY _ hd]; exact hdY0) (Or.inr ?_)
+      (by rw [← scaY _ hd]; exact hdY0) (Or.inr ?_) (Or.inl t4)
     rw [← scaY _ hd]; exact (hSY.act _ hdS).1 hAcd
 
 /-- **The waking tail when the action is the woken thread** (module docstring). -/
@@ -425,9 +437,11 @@ theorem aw_tail_sw {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GWr gS 
     (hD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME))
     (hAffSc : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -469,9 +483,11 @@ theorem fire_tail_wk2 {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GWr 
     (hWk : ¬ NoWake st s) {Lk : U64 → Prop} {U : Set U64}
     (hAffSc : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)

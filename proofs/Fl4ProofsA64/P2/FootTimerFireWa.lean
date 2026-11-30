@@ -24,6 +24,10 @@ thread runs no VCPU, for AArch64's SC donation), a hypothesis here beside `BufAt
 
 AArch64 (P2-A64X gen 3): `WkCase` also carries the woken thread's `VCPU` word (P1 `vcA`, TCB offset 3664) as
 zero at its state (`may_run_here_vcpu`, `P2/FootTimerMay.lean`); `wk_sig` returns it for the woken thread.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireWp
 import Fl4ProofsA64.P2.FootTimerFireWs
@@ -220,9 +224,11 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     (rN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k))
     (wN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → k.val ≠ 24 → W (core.num.U64.wrapping_add N k))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -289,7 +295,7 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
   rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl, hvc⟩ |
     ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl, hvt⟩  -- a64: hvc, hvt
   · -- `WAITING`
-    refine ⟨wake_wait_fire ar a hTX' hNN hHN hAffSc kX cX kT hcur hac hwt haf hdom hnd rN wN rL wL rS wS lkL hLk
+    refine ⟨wake_wait_fire ar a hTX' hNN hHN hAffSc kX cX kT hcur hac hwt haf hdom hnd hvc rN wN rL wL rS wS lkL hLk
       nRW rCD hSW, fun X2 a2 hr => ?_⟩
     obtain ⟨p1, p2, p3⟩ := post X2 a2 hr
     obtain ⟨hE, -, hqr⟩ := hEW.1 N he
@@ -324,7 +330,7 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     obtain ⟨r, hr⟩ : ∃ r, L.mem X (replyA t) = r := ⟨_, rfl⟩
     rw [heq] at hLkE rwE
     rw [hr] at wRt
-    refine ⟨wake_recv_fire ar a hTX' hNN hHN hAffSc kX cX kT hidle hbt ht0 hrecv heq hr hcur hac haf hdom hnd rN
+    refine ⟨wake_recv_fire ar a hTX' hNN hHN hAffSc kX cX kT hidle hbt ht0 hrecv heq hr hcur hac haf hdom hnd hvt rN
       rL wL rS wS lkL hLkE rwE wRt nRW rCD hSW, fun X2 a2 hrun => ?_⟩
     obtain ⟨p1, p2, p3⟩ := post X2 a2 hrun
     have htT : t ∈ T := by
