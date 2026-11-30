@@ -952,3 +952,10 @@ import Fl4ProofsA64.P3.VsWalkA
 import Fl4ProofsA64.P3.VsLeafA
 import Fl4ProofsA64.P3.VsUnmapA
 import Fl4ProofsA64.P1.BootW1Win
+import Fl4ProofsA64.P3.NtfnRelA
+import Fl4ProofsA64.P3.NtfnSpecA
+import Fl4ProofsA64.P3.NtfnWriteA
+import Fl4ProofsA64.P3.NtfnSendA
+import Fl4ProofsA64.P3.NtfnQueueA
+import Fl4ProofsA64.P3.NtfnRecvA
+import Fl4ProofsA64.P3.NtfnJoinA
