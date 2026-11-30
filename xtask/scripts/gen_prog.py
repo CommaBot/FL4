@@ -148,6 +148,10 @@ for m in DEFRE.finditer(src):
         FUNCS[name] = parse_header(name, m.group(2))
     except Exception:
         pass
+# P2-A64I (AArch64 only): trait-instance defs (`ept.root.closure.Insts...`: a structure, no `Result`) are pure
+for _f in (FUNCS.values() if A64 else ()):
+    if not _f.ret.strip().startswith('Result'):
+        _f.eff = False
 
 # Extra (hand-written, extracted-style) definitions: GEN_EXTRA="file.lean ...", resolved in the generated
 # modules' namespace (no `fl4_core.` prefix); GEN_RENAME="old=new ..." renames callees inside their bodies.
@@ -502,6 +506,13 @@ def ind(lines, n=1):
     return [IND * n + l for l in lines]
 
 
+def inst_vars(t):
+    """AArch64 only (P2-A64I): the instance names inside a pure term are the files' section variables."""
+    if not A64:
+        return t
+    return re.sub(r'\bmachineArchInst\b', 'mA', re.sub(r'\bmachineStoreInst\b', 'mS', t))
+
+
 def tr_seq(seq, env, K, ctx):
     out = []
     for it in seq:
@@ -525,7 +536,7 @@ def tr_seq(seq, env, K, ctx):
                     for t in toks:
                         assert t.t not in env, ('state var in pure step', ttext(toks))
                     ctx.pure.add(ttext(toks))
-                    out.append(f'let {ttext(ptoks)} ← SProg.liftR ({ttext(toks)})')
+                    out.append(f'let {ttext(ptoks)} ← SProg.liftR ({inst_vars(ttext(toks))})')
             else:
                 Kb = infer_kinds(rhs, env)
                 sub = tr_expr(rhs, env, Kb, ctx)
@@ -574,7 +585,7 @@ def tr_expr(node, env, K, ctx):
         return [call]
     assert not isinstance(K, tuple) and len(K) == 1 and K[0][0] == 'V', ('pure tail', ttext(toks), K)
     ctx.pure.add(ttext(toks))
-    return [f'SProg.liftR ({ttext(toks)})']
+    return [f'SProg.liftR ({inst_vars(ttext(toks))})']
 
 
 # ---------------------------------------------------------------- loops
@@ -757,7 +768,7 @@ def gen_loop(L, out):
     Kc, Kd = cf_kinds(B.ret)
     kc = [k for k, _ in Kc]
     kd = [k for k, _ in Kd]
-    mode = 'R' if not ({'S', 'A'} & set(kc + kd)) else 'SA' if 'A' in kc else 'S'
+    mode = 'R' if not ({'S', 'A'} & set(kc + kd)) else ('SA' if 'S' in kc or not A64 else 'A') if 'A' in kc else 'S'
     if mode == 'R':
         Kc, Kd = [('V', ' × '.join(t for _, t in Kc))], [('V', ' × '.join(t for _, t in Kd))]
         Kc2 = split_top(strip_parens(Kc[0][1]), '×')
@@ -790,13 +801,17 @@ def gen_loop(L, out):
     else:
         sp = projs('σ0', len(Kc))
         xs = [p for p, k in zip(sp, kc) if k == 'V']
-        S_ = [p for p, k in zip(sp, kc) if k == 'S'][0]
+        S_ = ([p for p, k in zip(sp, kc) if k == 'S'] or ['sS'])[0]
         A_ = [p for p, k in zip(sp, kc) if k == 'A']
         bp = projs('b', len(Kd))
         ys = [p for p, k in zip(bp, kd) if k == 'V']
-        Sb = [p for p, k in zip(bp, kd) if k == 'S'][0]
+        Sb = ([p for p, k in zip(bp, kd) if k == 'S'] or ['sS'])[0]
         Ab = [p for p, k in zip(bp, kd) if k == 'A']
-        if mode == 'S':
+        if mode == 'A':
+            unmk = f'(fun (σ0 : {tc}) => ({tup(xs)}, {A_[0]}))'
+            unfin = f'(fun (b : {td}) => ({tup(ys)}, {Ab[0]}))'
+            shapeB = f'cfInAo {unmk} {unfin} sS'
+        elif mode == 'S':
             unmk = f'(fun (σ0 : {tc}) => ({tup(xs)}, {S_}))'
             unfin = f'(fun (b : {td}) => ({tup(ys)}, {Sb}))'
             shapeB = f'cfIn {unmk} {unfin} aA'
@@ -873,7 +888,12 @@ def gen_loop(L, out):
         mkt = [('sL' if k == 'S' else 'aL' if k == 'A' else None) for k in kc]
         xi = iter(xp)
         mkt = [m if m else next(xi) for m in mkt]
-        if mode == 'S':
+        if mode == 'A':
+            mk = f'(fun (xL : {vx}) (aL : A) => {tup(mkt)})'
+            out.append(f'  exact interp_iterA mS mA {bodyA} {bodyP} {mk} {unmk} {unfin} {mfun} sS (fun _ => rfl)')
+            out.append(f'    (fun xL aL => R.{B.name}_eq mS mA {treeargs} sS aL)')
+            out.append(f'    (fun xL aL cL h => R.{B.name}_dec {sta} {decargs("sS", "aL")} h) _ _ _ (Nat.lt_succ_self _)')
+        elif mode == 'S':
             mk = f'(fun (xL : {vx}) (sL : S) => {tup(mkt)})'
             out.append(f'  exact interp_iterS mS mA {bodyA} {bodyP} {mk} {unmk} {unfin} {mfun} (fun _ => rfl)')
             out.append(f'    (fun xL sL aL => R.{B.name}_eq mS mA {treeargs} sL aL)')
@@ -959,6 +979,19 @@ all_goals first
 MEASURE.update({L: ('2 ^ UScalarTy.U64.numBits - xL.val', DEC_DEFAULT) for L in (
     'vcpu.copy_reg_range_from_frame_loop', 'vcpu.copy_reg_range_to_frame_loop', 'vcpu.read_state_to_frame_loop0')})
 
+# AArch64 page-table / stage-2 walks (line P2-A64I): `rem` / `level` drop by a checked `- 1`, or `level` counts up
+# to 3 (`unmap_page_table`)
+_DEC_SUB = """dec_peel
+all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
+all_goals (try simp only at *)
+all_goals (apply usub_lt <;> first | assumption | scalar_tac)"""
+MEASURE.update({} if not A64 else {
+    'ept.lookup_slot_loop': ('xL.2.2.val', _DEC_SUB),
+    'ept.unmap_table_loop': ('xL.2.2.2.val', _DEC_SUB),
+    'vspace.lookup_pt_slot_loop': ('xL.2.2.val', _DEC_SUB),
+    'vspace.unmap_page_table_loop': ('2 ^ UScalarTy.U64.numBits - xL.2.2.val', DEC_DEFAULT),
+})
+
 SCALAR_BITS = {'Std.U64': '2 ^ UScalarTy.U64.numBits', 'U64': '2 ^ UScalarTy.U64.numBits',
                'Std.Usize': '2 ^ UScalarTy.Usize.numBits', 'Usize': '2 ^ UScalarTy.Usize.numBits',
                'Std.U32': '2 ^ UScalarTy.U32.numBits'}
@@ -1037,6 +1070,26 @@ def inst_lemmas(insts):
     return out
 
 
+MAPERR_RE = re.compile(r'core\.result\.Result\.map_err \(([\w.]+\.closure\.Insts\.[\w]+)')
+# closure instance -> (P0 totality spec, takes the Arch instance, error type of the mapped Result)
+MAPERR = {
+    'ept.root.closure.Insts.CoreOpsFunctionFnOnceTupleLookupFaultExc': ('root_map_total', False),
+    'ept.flush_frame.closure.Insts.CoreOpsFunctionFnOnceTupleLookupFaultExc': ('flush_frame_map_total', True),
+}
+
+
+def maperr_lemmas(insts):
+    out = []
+    for i in sorted(insts):
+        spec, ar = MAPERR[i]
+        ia = 'mS mA' if ar else 'mS'
+        out.append(f'@[reif_simps] theorem nd.{i}.map_err (r : core.result.Result Std.U64 error.LookupFault) :')
+        out.append(f'    core.result.Result.map_err ({CORE}.{i} {ia}) r () ≠ div :=')
+        out.append(f'  ne_div_of_spec ({PROOFS}.P0.{spec} {ia} r)')
+        out.append('')
+    return out
+
+
 def main():
     prefix = sys.argv[1]
     roots = sys.argv[2:]
@@ -1075,7 +1128,11 @@ def main():
         heads |= pure_heads(pure)
         for t in pure:
             insts |= set(INSTRE.findall(t))
-    ndl = nd_lemmas(heads - have) + inst_lemmas(insts - have)
+    merr = set()
+    for _, _, _, pure in (chunks if A64 else ()):
+        for t in pure:
+            merr |= set(MAPERR_RE.findall(t))
+    ndl = nd_lemmas(heads - have) + inst_lemmas(insts - have) + maperr_lemmas(merr - have)
     # split into files of ~LIMIT lines, respecting level order
     LIMIT = int(os.environ.get('GEN_LIMIT', '400'))
     files = [[]]

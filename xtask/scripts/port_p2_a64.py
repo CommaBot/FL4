@@ -2045,5 +2045,71 @@ MODULES.update({
 })
 # --- end P2-A64NB ---
 
+# --- P2-A64I ---
+# The frame-cap invocation local path `handle_invocation_local` (line P2-A64I), stage 1 (CNode Copy / Mint / Delete
+# without a page-table entry). AArch64 deltas: the prefix writes `FAULT_IP := NEXT_IP - 4` (x86_64 `- 2`); the pruned
+# body's generator input `InvProgSrc` carries the Arch-only loop lemma `interp_iterA` (`vspace.delete_asid_pool_loop`
+# threads `A × U64` over a fixed store state; `gen_prog.py`'s AArch64 loop mode `'A'`); x86_64's `nd_ept_CORES` is not
+# needed (no `ept.CORES` in the AArch64 closure). The base is P2-A64NB's (`IoPre` with `lay : VmLayA`, `IoRS` / `IoWS`
+# / `IoDS`, the walk / fin / slot lemmas).
+_I_NOTE = ('\n\nAArch64 copy (P2-A64I, `xtask/scripts/port_p2_a64.py`): the prefix writes `NEXT_IP - 4`; other deltas '
+           'are marked\n`-- a64:` or named here.\n-/\n')
+_I_NOTE_CUT = ('\n\nAArch64 copy (P2-A64I, `xtask/scripts/port_p2_a64.py`): the P2 part only; the chain-state members '
+               '(`InvQ`, `inv_pathsK*`:\nx86_64\'s `SlJAt` / `loc_chain_all` glue, P3-side) are left out, each marked '
+               '`-- a64: not ported`; the\nprefix writes `NEXT_IP - 4`; other deltas are marked `-- a64:`.\n-/\n')
+_I_NOTE_SRC = ('\n\nAArch64 copy (P2-A64I, `xtask/scripts/port_p2_a64.py`): the prefix writes `NEXT_IP - 4`; x86_64\'s '
+               '`nd_ept_CORES`\nis not needed; `cfInAo` / `interp_iterA` (the Arch-only loops of the generated trees) are '
+               'AArch64\'s.\n-/\n')
+# a64 (hand, P2-A64I): Arch-only loops over a fixed store state (`gen_prog.py` loop mode `'A'`).
+_I_ITERA = """
+/-- (a64) A loop step's outcome in tree form when the loop threads only the Arch state (the store state `s` is a
+fixed parameter: AArch64 `vspace.delete_asid_pool_loop`, `Result (ControlFlow (A × U64) A)`). -/
+def cfInAo {S A X Y σ β : Type} (unmk : σ → X × A) (unfin : β → Y × A) (s : S) :
+    ControlFlow σ β → Result (ControlFlow X Y × S × A)
+  | .cont c => ok (.cont (unmk c).1, s, (unmk c).2)
+  | .done b => ok (.done (unfin b).1, s, (unfin b).2)
+
+attribute [reif_simps] cfInAo
+
+/-- (a64) **Arch-state loops over a fixed store state** (`ProgGenBase.interp_iterSA` with the store state fixed). -/
+theorem interp_iterA {S A X Y σ β : Type} (st : machine.Store S) (ar : machine.Arch A)
+    (body : σ → Result (ControlFlow σ β)) (bodyP : X → SProg (ControlFlow X Y))
+    (mk : X → A → σ) (unmk : σ → X × A) (unfin : β → Y × A) (μ : X → Nat) (s : S)
+    (hmk : ∀ c, mk (unmk c).1 (unmk c).2 = c)
+    (hb : ∀ x a, interp st ar (bodyP x) s a = (body (mk x a) >>= cfInAo unmk unfin s))
+    (hμ : ∀ x a c, body (mk x a) = ok (.cont c) → μ (unmk c).1 < μ x) :
+    ∀ n x a, μ x < n →
+      interp st ar (SProg.iter bodyP n x) s a =
+        (loop body (mk x a) >>= fun b => ok ((unfin b).1, s, (unfin b).2))
+  | 0, _, _, h => absurd h (Nat.not_lt_zero _)
+  | n + 1, x, a, h => by
+    rw [SProg.iter, interp_sbind, hb, loop]
+    rcases result_trichotomy (body (mk x a)) with ⟨c, e⟩ | ⟨er, e⟩ | e
+    · rw [e]
+      cases c with
+      | cont c =>
+        have ih := interp_iterA st ar body bodyP mk unmk unfin μ s hmk hb hμ n (unmk c).1 (unmk c).2
+          (Nat.lt_of_lt_of_le (hμ x a c e) (Nat.le_of_lt_succ h))
+        rw [hmk] at ih
+        simp only [bind_tc_eq, bind_ok, cfInAo] at ih ⊢
+        exact ih
+      | done b => simp only [bind_tc_eq, bind_ok, cfInAo, interp]
+    · rw [e]; simp only [bind_tc_eq, bind_fail]
+    · rw [e]; simp only [bind_tc_eq, bind_div]
+
+end Fl4Proofs.P2.PathObl
+"""
+MODULES.update({
+    # The pruned body (generator input of the `Cd` trees) + `interp_iterA`.
+    'InvProgSrc': {
+        'imports': {'Fl4Proofs.P2.IoProgSrc': 'Fl4Proofs.P2.ProgGenBase'},
+        'drop': ['nd_ept_CORES'],
+        'text': [('\nNo premises.\n-/\n', '\nNo premises.' + _I_NOTE_SRC),
+                 ('lift (core.num.U64.wrapping_sub next 2#u64)', 'lift (core.num.U64.wrapping_sub next 4#u64)'),
+                 ('\nend Fl4Proofs.P2.PathObl\n', _I_ITERA)],
+    },
+})
+# --- end P2-A64I ---
+
 if __name__ == '__main__':
     main()
