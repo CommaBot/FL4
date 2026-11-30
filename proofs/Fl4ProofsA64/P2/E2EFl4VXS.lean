@@ -76,11 +76,20 @@ The Architect's ruling of 02:45Z, gen 7's `VxPremVB'` updated in place: **`VxPre
 K.toKLayout i.Locks` in place of `hlk` [P]; **`LayVb'.ix`** (`LayVb'` gives a `LayIxb` at its typing heap);
 **`VxPremVB'.toB`** derives `hlk` as `KernDetA.wr` of `kd_of_kernelReads_Ub`. `vxSlotVB'`, `fl4LocVB'`,
 `serializable_fl4_localVXb'` are textually unchanged.
+
+## gen 10: the VM-timer and VM-entry-ready paths in `vq` (P2-A64VT gen 5, `P2/CutVtA.lean`)
+
+The Architect's CutVtA plan: **`SlotNA.sum`** (two `vq` slots side by side, index `ν ⊕ μ`); **`vtSlotVB`**
+(`vt_localPathX` over `VtPremVB`: `lv : LayVt` [J] S1a, `hmA` [J], `hEU` [J], `rd` [P] = `LkKernelReadsA`; entry
+states `VtEntB`), **`vreSlotVB`** (`vre_localPathX` over `VrePremVB`: `lv` [J], `hEU` [J], `rd` [P]; entry states
+`VrePre`); **`vqSlotVB`** = `vxSlotVB'` ⊕ (`vtSlotVB` ⊕ `vreSlotVB`). `serializable_fl4_localVXb'` is updated in
+place: its `vq` slot is `vqSlotVB` (statement otherwise unchanged; proof unchanged). No [W].
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
 import Fl4ProofsA64.P2.S1bUb
 import Fl4ProofsA64.P2.S1bUf
+import Fl4ProofsA64.P2.CutVtA
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -240,6 +249,14 @@ theorem SlotNA.via_startAt {ν : Type} (D : DfltA) (X : SlotNA M ν) {P : ν →
     (hμ : ∀ x, Aligned x → x ∉ (M.toK K).user → (X.path j K m hK (f j K m h)).L.mem σ x = μ x) :
     ∃ q, E2E.StartAt ((X.via P f).fam D j K m hK) c hs μ q :=
   SlotNA.startAt D (X.via P f) (j := j) (K := K) (m := m) (hK := hK) h σ a hP hc hl hμ
+
+/-- **Two `vq` slots side by side** (gen 10): the index `ν ⊕ μ`, each side's record and paths. A start of a side is
+one of the sum by `SlotNA.startAt` (the record at `.inl` / `.inr` is the side's). -/
+def SlotNA.sum {ν μ : Type} (X : SlotNA M ν) (Y : SlotNA M μ) : SlotNA M (ν ⊕ μ) where
+  Prem j K m := Sum.elim (fun a => X.Prem a K m) (fun b => Y.Prem b K m) j
+  path
+    | .inl a, K, m, hK, h => X.path a K m hK h
+    | .inr b, K, m, hK, h => Y.path b K m hK h
 
 end via
 
@@ -608,6 +625,23 @@ variable (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st)
 def vxSlotVB' : SlotNA vmapV (VxArgA S) :=
   (vxSlotVA st ar hA hm).via (VxPremVB' st ar) (fun _ _ _ h => h.toB.toA)
 
+/-- **The VM-timer slot** (gen 10): `vt_localPathX` (`P2/CutVtA.lean`) over `VtPremVB`. -/
+def vtSlotVB : SlotNA vmapV (VtArgA S) where
+  Prem j K m := VtPremVB st j K m
+  path _ K _ hK h :=
+    vt_localPathX ar hm hA (show RegionOKV K ∧ UserOKV K from hK).1 (show RegionOKV K ∧ UserOKV K from hK).2 h
+
+/-- **The `arm_vm_entry_ready` slot** (gen 10): `vre_localPathX` over `VrePremVB`. -/
+def vreSlotVB : SlotNA vmapV (VreArgA S) where
+  Prem j K m := VrePremVB st j K m
+  path _ K _ hK h :=
+    vre_localPathX ar hm (show RegionOKV K ∧ UserOKV K from hK).1 (show RegionOKV K ∧ UserOKV K from hK).2 h
+
+/-- **The `vq` slot of the top** (gen 10): the `ARMVCPURun` exit (`vxSlotVB'`), the VM-timer interrupt (`vtSlotVB`)
+and `arm_vm_entry_ready` (`vreSlotVB`). -/
+def vqSlotVB : SlotNA vmapV (VxArgA S ⊕ (VtArgA S ⊕ VreArgA S)) :=
+  (vxSlotVB' st ar hA hm).sum ((vtSlotVB st ar hA hm).sum (vreSlotVB st ar hm))
+
 /-- **`fl4LocVB` with the VM-fault slot over `VmFPremVB'`** (its start facts through `VmFPremAc.toA`). -/
 def fl4LocVB' {ν : Type} (vq : SlotNA M ν) :
     Fl4LocVA M (VmFArgA S) (RrArgA S) Empty (StArgA S) (IrqArgA S) (SlArgA S A) (NbwArgA S) ν :=
@@ -616,10 +650,12 @@ def fl4LocVB' {ν : Type} (vq : SlotNA M ν) :
 
 /-- **FL4 (AArch64) end to end under rules 7 and 8, with the `ARMVCPURun` exit, at the `Ub` bridge, the VM-fault
 slot from S1b's `VmFPremAc`** (module docstring, gens 7–8): `serializable_fl4_localVXb` over `fl4LocVB'` (VM fault:
-`rd` [P] = `LkKernelReadsA` and `mA` [J] for `lay` / `uf`; `vc.tt` discharged) with `vxSlotVB'` (`vok` discharged). -/
+`rd` [P] = `LkKernelReadsA` and `mA` [J] for `lay` / `uf`; `vc.tt` discharged) with, since gen 10, `vqSlotVB` in `vq`:
+the `ARMVCPURun` exit (`vxSlotVB'`, `vok` discharged), the VM-timer interrupt (`vtSlotVB`) and `arm_vm_entry_ready`
+(`vreSlotVB`). -/
 theorem serializable_fl4_localVXb' {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
     (h0 : Init s0) (hA0 : ArmInv s0) (hB0 : BootVb st K0) (hM0 : MapsVA vmapV K0 s0)
-    (h : ExecVA vmapV ((fl4LocVB' st ar vmapV hA hm (vxSlotVB' st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (h : ExecVA vmapV ((fl4LocVB' st ar vmapV hA hm (vqSlotVB st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
     (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
   serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 h hq
 
