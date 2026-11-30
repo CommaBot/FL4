@@ -22,11 +22,11 @@ x86 counterpart: `P3/EptRel` (`EptRel`, the EPT tables) and the EPT half of `VmE
   `s2Geom.topMask + 1` entries `DescRelE` / `S2AttrE` at `s2Geom.topShift`), `s2pt` (each table of `T2` a spec
   normal `PageTable` with `DescRelE` / `S2AttrE` entries at `Sh2 t`), `tsh` (`12 ≤ Sh2 t ≤ 39`), `wl0` (each window's
   level-0 entry `HIGH_L0_INDEX = 511` is the table descriptor of its level-1 table `y + 4096`, as
-  `init_high_vspace` writes it), `xal` / `tal` (roots 8 KiB-, tables 4 KiB-aligned: `bits::STAGE2_VSPACE = 13`),
+  `init_high_vspace` writes it), `wlo` (gen 3: its level-0 entries `0..255` are zero), `xal` / `tal` (roots 8 KiB-, tables 4 KiB-aligned: `bits::STAGE2_VSPACE = 13`),
   and the page disjointness `pgd` / `t2x` / `ypg` (a Stage-2 page is no pool, Stage-1 table, window level-1 table or
   window; a Stage-2 table is no page of a root; a window's level-0 page is no `VsRelA` page).
 * **Footprint `ExtFootE X Y T2`** — the two pages of every root, every Stage-2 table's 512 words, every window's
-  level-0 entry: all **non-slot** words of `FrameA`'s vocabulary (at integration one `FootNA.ext` constructor, beside
+  level-0 entry `511` and (gen 3) entries `0..255`: all **non-slot** words of `FrameA`'s vocabulary (at integration one `FootNA.ext` constructor, beside
   `FootNA.vs`). `ExtFootE.pgE`: each is a word `peAF q j` of a page-aligned page `q` of `S2PgE X T2` or a window.
 * **Frame lemmas**: `ExtVsRelA.of_mem` (footprint words kept), **`ExtVsRelA.of_writesIn`** (a step whose `WritesIn`
   set misses the footprint), `ExtVsRelA.of_spec` (the roots and Stage-2 tables kept), `ExtVsRelA.foot_alignedE`;
@@ -131,6 +131,9 @@ structure ExtVsRelA (Pp Tb X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → 
   tsh : ∀ t ∈ T2, 12 ≤ Sh2 t ∧ Sh2 t ≤ 39
   wl0 : ∀ y ∈ Y, dBitA (mem (peAF y 511#u64)) 0 = true ∧ dBitA (mem (peAF y 511#u64)) 1 = true ∧
     dTabA (mem (peAF y 511#u64)) = wa y 4096#u64
+  /-- (ExtVsA gen 3) the window's level-0 entries `0..255` are zero (`init_high_vspace` copies the kernel's TTBR1
+  level-0 entries, which map nothing below index 256). -/
+  wlo : ∀ y ∈ Y, ∀ i : U64, i.val < 256 → mem (peAF y i) = 0#u64
   xal : ∀ r ∈ X, 8192 ∣ r.val
   tal : ∀ t ∈ T2, 4096 ∣ t.val
   pgd : ∀ q ∈ S2PgE X T2, q ∉ VsPtA Pp Tb Y ∧ q ∉ Y
@@ -208,6 +211,7 @@ inductive ExtFootE (X Y T2 : Set U64) : U64 → Prop
   | s2hi (r i : U64) : r ∈ X → i.val < 512 → ExtFootE X Y T2 (peAF (wa r 4096#u64) i)
   | s2pt (t i : U64) : t ∈ T2 → i.val < 512 → ExtFootE X Y T2 (peAF t i)
   | wl0 (y : U64) : y ∈ Y → ExtFootE X Y T2 (peAF y 511#u64)
+  | wlo (y i : U64) : y ∈ Y → i.val < 256 → ExtFootE X Y T2 (peAF y i)
 
 theorem rootFootE {X Y T2 : Set U64} {r i : U64} (hX : r ∈ X) (hr : 8192 ∣ r.val) (hi : i.val < 1024) :
     ExtFootE X Y T2 (peAF r i) := by
@@ -227,6 +231,7 @@ theorem ExtFootE.pgE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
   | s2hi r i hr hi => exact ⟨_, i, hi, rfl, al4kHiE (E.xal r hr), Or.inl (Or.inr ⟨r, hr, Or.inr rfl⟩)⟩
   | s2pt t i ht hi => exact ⟨t, i, hi, rfl, E.tal t ht, Or.inl (Or.inl ht)⟩
   | wl0 y hy => exact ⟨y, 511#u64, by decide, rfl, al4kE (hY y hy), Or.inr hy⟩
+  | wlo y i hy hi => exact ⟨y, i, by omega, rfl, al4kE (hY y hy), Or.inr hy⟩
 
 /-- **The footprint is aligned** (roots, tables and windows page-aligned). -/
 theorem ExtVsRelA.foot_alignedE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
@@ -246,6 +251,7 @@ theorem ExtVsRelA.of_mem {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh
     exact ⟨pt, hk, hty, fun i hi => by rw [h _ (.s2pt t i ht hi)]; exact he i hi⟩
   tsh := E.tsh
   wl0 y hy := by rw [h _ (.wl0 y hy)]; exact E.wl0 y hy
+  wlo y hy i hi := by rw [h _ (.wlo y i hy hi)]; exact E.wlo y hy i hi
   xal := E.xal
   tal := E.tal
   pgd := E.pgd
@@ -261,6 +267,7 @@ theorem ExtVsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (E :
   s2pt t ht := by rw [hk t (Or.inr ht)]; exact E.s2pt t ht
   tsh := E.tsh
   wl0 := E.wl0
+  wlo := E.wlo
   xal := E.xal
   tal := E.tal
   pgd := E.pgd

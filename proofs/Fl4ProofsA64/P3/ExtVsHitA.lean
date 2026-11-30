@@ -147,18 +147,19 @@ theorem extMappedEntry_clearX {σ : Fl4SpecA64.State Unit} {k : Fl4SpecA64.ExtRo
   simp [Fl4SpecA64.PTE.isPagePTE]
 
 /-- **After `extUnmapPage` the frame is not mapped at the address** in the ASID's root of that kind (hit: the
-cleared slot, `extMappedEntry_clearX`; miss: nothing changed and nothing was mapped). -/
+cleared slot, `extMappedEntry_clearX`; miss: nothing changed and nothing was mapped), at an address the unmap
+looks at (`extVaOk`: in a high window, `HIGH_L0_INDEX`; ExtVsA gen 3). -/
 theorem extUnmapPage_unmappedX {σ : Fl4SpecA64.State Unit} {k : Fl4SpecA64.ExtRootKind} {sz : Fl4SpecA64.VMPageSize}
-    {asid : Fl4SpecA64.Asid} {va : Fl4SpecA64.VSpaceRef} {p r : Fl4SpecA64.ObjRef}
+    {asid : Fl4SpecA64.Asid} {va : Fl4SpecA64.VSpaceRef} {p r : Fl4SpecA64.ObjRef} (hg : Fl4SpecA64.extVaOk k va)
     (hr : Fl4SpecA64.vspaceForAsid asid σ = some r) (hk : Fl4SpecA64.rootKindAt σ r = k) :
     Fl4SpecA64.extMappedEntry (extUnmapPageStX σ k sz asid va p) k r p sz va = none := by
   cases hm : Fl4SpecA64.extMappedEntry σ k r p sz va with
   | none =>
-    rw [extUnmapPageStX_missX (fun r' hr' _ => by rw [hr] at hr'; cases hr'; exact hm)]
+    rw [extUnmapPageStX_missX (fun _ r' hr' _ => by rw [hr] at hr'; cases hr'; exact hm)]
     exact hm
   | some x =>
     obtain ⟨pos, pte⟩ := x
-    rw [extUnmapPageStX_hitX hr hk hm]
+    rw [extUnmapPageStX_hitX hg hr hk hm]
     exact extMappedEntry_clearX hm
 
 end

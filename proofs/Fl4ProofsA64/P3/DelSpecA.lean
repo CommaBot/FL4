@@ -26,7 +26,8 @@ spec monad lemmas are restated here (suffix `D`) so the module stays file-disjoi
   walk, or nothing), the `mapM_x` steps (`mapMx_nil_memA`, `mapMx_cons_memA`), `removeAndRestartBadgedThread_matchA` /
   `_skipA`, `restartThreadIfNoFault_okA` / `_faultA`.
 * **`fl4FinaliseCap` dispatch** (`Ext/Finalise`): `extKindOfAsid_eqA` and its cases (`.high` / `.stage2` stay,
-  `.stage1` / no root give `none`); a mapped frame → `extUnmapPage` (an FL4 root) or l4v's `unmap_page`; a mapped
+  `.stage1` / no root give `none`); a mapped plain frame → `extUnmapPage .high` (a high window), nothing (a
+  Stage-2 root) or l4v's `unmap_page`, a mapped Stage-2 frame cap → `extUnmapPage .stage2` (ExtVsA gen 3); a mapped
   normal page table → `extUnmapTable` (final, FL4 root) or l4v's `unmap_page_table`; an assigned FL4 root →
   `delete_asid`; VCPU / thread caps → FL4's hook then l4v's; every other cap → l4v's `finalise_cap`
   (`fl4FinaliseCap_plainA`).
@@ -855,14 +856,32 @@ theorem extKindOfAsid_noneA {asid : Asid} {σ : State Unit}
 section
 variable {σ : State Unit} {asid : Asid} {va : VSpaceRef} {p : ObjRef}
 
-/-- A mapped frame in an FL4 root: `extUnmapPage` (FL4 `ept::unmap` / `unmap_page`), final or not. -/
-theorem fl4FinaliseCap_frame_extA {r : CapRights} {sz : VMPageSize} {dev final : Bool} {k : ExtRootKind}
-    (hk : extKindOfAsid (Z := Unit) asid σ = ({(some k, σ)}, False)) :
+/-- (ExtVsA gen 3) A mapped plain frame whose ASID names a high window: `extUnmapPage .high` (FL4 `unmap_page`'s
+`ROOT_HIGH` walk), final or not. -/
+theorem fl4FinaliseCap_frame_hiA {r : CapRights} {sz : VMPageSize} {dev final : Bool}
+    (hk : extKindOfAsid (Z := Unit) asid σ = ({(some .high, σ)}, False)) :
     fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p r sz dev (some (asid, va)))) final σ = (do
-      extUnmapPage k sz asid va p
+      extUnmapPage .high sz asid va p
       return (Cap.nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap)) σ := by
   simp only [fl4FinaliseCap]
   rw [nd_bind_oneD hk]
+  all_goals rfl
+
+/-- (ExtVsA gen 3) A mapped plain frame whose ASID names a Stage-2 root: nothing (FL4 `unmap_page` finds no root). -/
+theorem fl4FinaliseCap_frame_s2A {r : CapRights} {sz : VMPageSize} {dev final : Bool}
+    (hk : extKindOfAsid (Z := Unit) asid σ = ({(some .stage2, σ)}, False)) :
+    fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p r sz dev (some (asid, va)))) final σ =
+      ({((Cap.nullCap, Cap.nullCap), σ)}, False) := by
+  simp only [fl4FinaliseCap]
+  rw [nd_bind_oneD hk]
+  all_goals rfl
+
+/-- (ExtVsA gen 3) A mapped Stage-2 frame cap (`stage2FrameCap`): `extUnmapPage .stage2` (FL4 `ept::unmap`), final or
+not. -/
+theorem fl4FinaliseCap_s2frameA {r : CapRights} {sz : VMPageSize} {dev final : Bool} :
+    fl4FinaliseCap (Z := Unit) (.archObjectCap (.ext (.stage2FrameCap p r sz dev (some (asid, va))))) final = (do
+      extUnmapPage .stage2 sz asid va p
+      return (Cap.nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap)) := rfl
 
 /-- A mapped frame in an l4v root: l4v's `unmap_page`. -/
 theorem fl4FinaliseCap_frame_l4vA {r : CapRights} {sz : VMPageSize} {dev final : Bool}
@@ -907,16 +926,27 @@ theorem fl4FinaliseCap_root_finalA {c : ExtArchCap} (hm : c.mapData = some asid)
     fl4FinaliseCap (Z := Unit) (.archObjectCap (.ext c)) true = (do
       deleteAsid asid c.objRef
       return (Cap.nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap)) := by
-  simp only [fl4FinaliseCap, hm]
-  rfl
+  cases c with
+  | stage2VSpaceCap q m => simp only [ExtArchCap.mapData] at hm; subst hm; rfl
+  | highVSpaceCap q m => simp only [ExtArchCap.mapData] at hm; subst hm; rfl
+  | stage2FrameCap => simp [ExtArchCap.mapData] at hm
 
-/-- Any other Stage-2 VSpace / `ArmHighVSpace` cap: nothing. -/
-theorem fl4FinaliseCap_root_otherA {c : ExtArchCap} {final : Bool} (h : c.mapData = none ∨ final = false) :
+/-- Any other Stage-2 VSpace / `ArmHighVSpace` cap: nothing (ExtVsA gen 3: a root cap, `isRoot`). -/
+theorem fl4FinaliseCap_root_otherA {c : ExtArchCap} {final : Bool} (hr : c.isRoot = true)
+    (h : c.mapData = none ∨ final = false) :
     fl4FinaliseCap (Z := Unit) (.archObjectCap (.ext c)) final = return (Cap.nullCap, Cap.nullCap) := by
-  simp only [fl4FinaliseCap]
-  rcases h with h | h
-  · rw [h]
-  · subst h; cases c.mapData <;> rfl
+  cases c with
+  | stage2FrameCap => cases hr
+  | stage2VSpaceCap q m =>
+    simp only [ExtArchCap.mapData] at h
+    rcases h with h | h
+    · subst h; rfl
+    · subst h; cases m <;> rfl
+  | highVSpaceCap q m =>
+    simp only [ExtArchCap.mapData] at h
+    rcases h with h | h
+    · subst h; rfl
+    · subst h; cases m <;> rfl
 
 end
 

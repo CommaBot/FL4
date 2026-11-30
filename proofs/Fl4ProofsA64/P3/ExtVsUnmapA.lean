@@ -21,14 +21,12 @@ three-way tops (Stage-1 / Stage-2 / high) against `fl4FinaliseCap`, without VS g
   `finalise_cap_object`) against `fl4FinaliseCap` of the final mapped table cap, split by
   `fl4FinaliseCap_pt_splitX`: Stage-1 / no root → VS gen 4's `unmap_page_tableA` (its `hS1` discharged from the root's
   kind), Stage-2 / high → the Ext tops. **`unmap_frameXE`** — the `Cap::Frame` arm's unmap (`is_ept ? ept::unmap :
-  unmap_page`) against `fl4FinaliseCap` of the mapped frame cap, split by `fl4FinaliseCap_frame_splitX`.
+  unmap_page`) against `fl4FinaliseCap` of the frame's abstract cap (`P3/ExtVsTopA`, gen 3).
 
 **Named premises**: `S2IpaE ar a` **[P]** (`Arch::s2_ipa_bits` is the platform's IPA size, `fl4A64Platform.s2IpaBits`:
 FL4 reads it from the arch state, the spec from the platform; A64 P1's `ArchPlat.s2_ipa_bits_const` [P] is its
-constancy); `FrameKindE` **[J]** (the frame cap's `is_ept` agrees with its ASID's root kind, and a frame whose ASID
-names a high window has a window address, level-0 index `HIGH_L0_INDEX = 511`): PORTING.md "Known differences" 1 —
-false only for a stale cap whose ASID was deleted and reassigned to a root of another kind (FL4 then unmaps nothing
-or walks the window's other level-0 entries; the spec unmaps a matching entry). See the handoff's open question 1.
+constancy). (Gen 1's [J] `FrameKindE` was eliminated in gen 3: the spec's `stage2FrameCap`, `P3/ExtVsTopA`; the
+page tails take the spec's high-window guard `extVaOk`.)
 Lemma hypotheses (not premises): `hK` (aligned kernel-state base), `hT` (the VSpace pages' words are off the ASID-table
 block, VS gen 4's `hT` widened to the Stage-2 pages), `hX` (`Stage2CoreA.obj`). No [W]. No `Fl4SpecA64` edit.
 -/
@@ -87,7 +85,7 @@ theorem ExtVsRelA.of_ptClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y 
       σ.kheap (specPtr q) := fun q hq => by rw [ptSetA_kheap, if_neg (fun e => hq (specPtr_inj e))]
   have hw : ∀ b, ExtFootE X Y T2 b → b ≠ peAF t0 i0 → mem' b = mem b := fun b hb hne => by
     rw [hm b (E.foot_alignedE hY b hb), if_neg (Ne.symm hne)]
-  refine ⟨?_, ?_, E.tsh, ?_, E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
+  refine ⟨?_, ?_, E.tsh, ?_, ?_, E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
   · intro r hr
     obtain ⟨es, hk, he⟩ := E.s2root r hr
     obtain ⟨n1, n2⟩ := E.t2x t0 ht0 r hr
@@ -114,6 +112,10 @@ theorem ExtVsRelA.of_ptClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y 
     have hne : y ≠ t0 := fun e => (E.pgd t0 (Or.inl ht0)).2 (e ▸ hy)
     rw [hw _ (.wl0 y hy) (pgNeE (al4kE (hY y hy)) ha0 (by decide) hi0 hne)]
     exact E.wl0 y hy
+  · intro y hy i hi
+    have hne : y ≠ t0 := fun e => (E.pgd t0 (Or.inl ht0)).2 (e ▸ hy)
+    rw [hw _ (.wlo y i hy hi) (pgNeE (al4kE (hY y hy)) ha0 (by omega) hi0 hne)]
+    exact E.wlo y hy i hi
 
 theorem peAF_1kInjE {r i j : U64} (hr : 8192 ∣ r.val) (hi : i.val < 1024) (hj : j.val < 1024)
     (h : peAF r i = peAF r j) : i = j := by
@@ -139,7 +141,7 @@ theorem ExtVsRelA.of_rootClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X 
       σ.kheap (specPtr q) := fun q hq => kheap_writeX (fun e => hq (specPtr_inj e))
   have hw : ∀ b, ExtFootE X Y T2 b → b ≠ peAF r0 j0 → mem' b = mem b := fun b hb hne => by
     rw [hm b (E.foot_alignedE hY b hb), if_neg (Ne.symm hne)]
-  refine ⟨?_, ?_, E.tsh, ?_, E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
+  refine ⟨?_, ?_, E.tsh, ?_, ?_, E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
   · intro r hr
     by_cases hrr : r = r0
     · subst hrr
@@ -168,6 +170,12 @@ theorem ExtVsRelA.of_rootClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X 
     rw [hw _ (.wl0 y hy) (rootNeE ha0 hj0 (al4kE (hY y hy)) (by decide) (fun e => h1 (e ▸ hy))
       (fun e => h2 (e ▸ hy)))]
     exact E.wl0 y hy
+  · intro y hy i hi
+    have h1 := (E.pgd r0 (Or.inr ⟨r0, hr0, Or.inl rfl⟩)).2
+    have h2 := (E.pgd _ (Or.inr ⟨r0, hr0, Or.inr rfl⟩)).2
+    rw [hw _ (.wlo y i hy hi) (rootNeE ha0 hj0 (al4kE (hY y hy)) (by omega) (fun e => h1 (e ▸ hy))
+      (fun e => h2 (e ▸ hy)))]
+    exact E.wlo y hy i hi
 
 end s2
 
@@ -333,7 +341,7 @@ variable {σ : Fl4SpecA64.State Unit} {k : Fl4SpecA64.ExtRootKind} {r : Fl4SpecA
 /-- The spec's page unmap from the lookup's position `W`: no-op unless the frame is there, else `W`'s slot
 cleared. -/
 theorem extPageStE {pptr : Fl4SpecA64.ObjRef} {sz : Fl4SpecA64.VMPageSize} {W : Fl4SpecA64.ExtPos}
-    (hv : Fl4SpecA64.vspaceForAsid asid σ = some r) (hk : Fl4SpecA64.rootKindAt σ r = k)
+    (hg : Fl4SpecA64.extVaOk k va) (hv : Fl4SpecA64.vspaceForAsid asid σ = some r) (hk : Fl4SpecA64.rootKindAt σ r = k)
     (hW : Fl4SpecA64.extLookupSlot σ k.geom r va = W) :
     (¬ (W.shift = Fl4SpecA64.pageBitsForSize sz ∧ (Fl4SpecA64.ExtSlot.read σ W.slot).isPagePTE = true ∧
         Fl4SpecA64.pptrFromPte (Fl4SpecA64.ExtSlot.read σ W.slot) = pptr) →
@@ -343,9 +351,9 @@ theorem extPageStE {pptr : Fl4SpecA64.ObjRef} {sz : Fl4SpecA64.VMPageSize} {W : 
       Fl4SpecA64.extUnmapPage (Z := Unit) k sz asid va pptr σ = ({((), extSlotWriteX σ W.slot .invalidPTE)}, False)) := by
   subst hW
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · rw [extUnmapPage_runX, extUnmapPageStX_missX (fun r' hv' hk' => by
+  · rw [extUnmapPage_runX, extUnmapPageStX_missX (fun _ r' hv' hk' => by
       rw [hv] at hv'; cases hv'; exact extMappedEntry_noneX h)]
-  · rw [extUnmapPage_runX, extUnmapPageStX_hitX hv hk (extMappedEntry_of_condX h)]
+  · rw [extUnmapPage_runX, extUnmapPageStX_hitX hg hv hk (extMappedEntry_of_condX h)]
 
 /-- The spec's table unmap from the search's result. -/
 theorem extTableStE {pt : Fl4SpecA64.ObjRef} {Wt : Option Fl4SpecA64.ExtSlot}
@@ -362,7 +370,7 @@ theorem extTableStE {pt : Fl4SpecA64.ObjRef} {Wt : Option Fl4SpecA64.ExtSlot}
 theorem extUnmapPage_errE {pptr : Fl4SpecA64.ObjRef} {sz : Fl4SpecA64.VMPageSize} {e : Fl4SpecA64.LookupFailure}
     (h : extRootResX σ k asid = .error e) :
     Fl4SpecA64.extUnmapPage (Z := Unit) k sz asid va pptr σ = ({((), σ)}, False) := by
-  rw [extUnmapPage_runX, extUnmapPageStX_noneX (by simp only [extPageSlotX, h])]
+  rw [extUnmapPage_runX, extUnmapPageStX_noneX (by simp only [extPageSlotX, h, ite_self])]
 
 theorem extUnmapTable_errE {pt : Fl4SpecA64.ObjRef} {e : Fl4SpecA64.LookupFailure}
     (h : extRootResX σ k asid = .error e) :
@@ -386,7 +394,8 @@ theorem pageTailE {A : Type} {s : S} {a : A} (fk : S → Result (S × A)) (hG : 
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s x 0#u64)) (L.ksb (L.wr s x 0#u64)) (extSlotWriteX σ sl .invalidPTE) ∧
       ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s x 0#u64)) (extSlotWriteX σ sl .invalidPTE))
     {k : Fl4SpecA64.ExtRootKind} {r : Fl4SpecA64.ObjRef} {asid : Fl4SpecA64.Asid} {va pptr : U64}
-    {sz : capability.FrameSize} (hv : Fl4SpecA64.vspaceForAsid asid σ = some r) (hk : Fl4SpecA64.rootKindAt σ r = k)
+    {sz : capability.FrameSize} (hg : Fl4SpecA64.extVaOk k va.bv) (hv : Fl4SpecA64.vspaceForAsid asid σ = some r)
+    (hk : Fl4SpecA64.rootKindAt σ r = k)
     {W : Fl4SpecA64.ExtPos} (hW : Fl4SpecA64.extLookupSlot σ k.geom r va.bv = W) {lsh lsl : U64}
     (hp : WkPostE G Top W (lsh, lsl)) :
     ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk
@@ -406,7 +415,7 @@ theorem pageTailE {A : Type} {s : S} {a : A} (fk : S → Result (S × A)) (hG : 
   obtain ⟨h12, h39, hd⟩ := descAtE hG hTo hsr
   rw [hWs] at h12 h39 hd
   have hm := pageMatchE hd pptr
-  have hspec := extPageStE (sz := frameSizeOfA sz) (pptr := specPtr pptr) hv hk hW
+  have hspec := extPageStE (sz := frameSizeOfA sz) (pptr := specPtr pptr) hg hv hk hW
   rw [hWs] at hspec
   by_cases hs : lsh = psA sz
   swap

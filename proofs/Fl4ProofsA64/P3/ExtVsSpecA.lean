@@ -37,7 +37,10 @@ This module imports only `Fl4SpecA64` and `Fl4ProofsA64.P3.DelSpecA` (for its mo
 * **Dispatch** (`fl4FinaliseCap`): `fl4FinaliseCap_frame_runX` / `fl4FinaliseCap_pt_runX` (a mapped frame /
   final mapped table cap whose ASID names an FL4 root: the single outcome `(nullCap, nullCap)` at the unmap's
   state), and `fl4FinaliseCap_frame_splitX` / `fl4FinaliseCap_pt_splitX` (the three-way split: FL4 root → the
-  Ext unmap; l4v root or none → l4v's `unmap_page` / `unmap_page_table`).
+  Ext unmap; l4v root or none → l4v's `unmap_page` / `unmap_page_table`). ExtVsA gen 3 (the spec's
+  `stage2FrameCap`): a plain frame cap goes to the Ext unmap only in a high window (`fl4FinaliseCap_frame_runX`),
+  to nothing at a Stage-2 root (`fl4FinaliseCap_frame_s2X`); a Stage-2 frame cap to `extUnmapPage .stage2`
+  (`fl4FinaliseCap_s2frame_runX`); `extPageSlotX` / `extUnmapPage_runX` carry the high-window guard `extVaOk`.
 
 No named premise ([J] / [P] / [W]): every statement is about the spec alone. New module.
 -/
@@ -694,12 +697,15 @@ theorem extMappedEntry_someX {σ : State Unit} {k : ExtRootKind} {r p : ObjRef} 
 
 /-! ## The unmaps -/
 
-/-- The slot `ept::unmap` / `unmap_page` clears, if any. -/
+/-- The slot `ept::unmap` / `unmap_page` clears, if any (ExtVsA gen 3: none at a high-window address outside
+`HIGH_L0_INDEX`, `extVaOk`). -/
 def extPageSlotX (σ : State Unit) (k : ExtRootKind) (sz : VMPageSize) (asid : Asid) (va : VSpaceRef) (p : ObjRef) :
     Option ExtSlot :=
-  match extRootResX σ k asid with
-  | .ok r => (extMappedEntry σ k r p sz va).map fun x => x.1.slot
-  | .error _ => none
+  if extVaOk k va then
+    match extRootResX σ k asid with
+    | .ok r => (extMappedEntry σ k r p sz va).map fun x => x.1.slot
+    | .error _ => none
+  else none
 
 /-- **The state `extUnmapPage` leaves.** -/
 def extUnmapPageStX (σ : State Unit) (k : ExtRootKind) (sz : VMPageSize) (asid : Asid) (va : VSpaceRef)
@@ -740,25 +746,30 @@ theorem extUnmapTableStX_noneX (h : extTableSlotX σ k asid va p = none) : extUn
   simp only [extUnmapTableStX, h]
 
 /-- **The hit**: the ASID names a root of kind `k` and `mapped_entry` finds the frame: its slot is cleared. -/
-theorem extUnmapPageStX_hitX {r : ObjRef} {pos : ExtPos} {pte : PTE} (hr : vspaceForAsid asid σ = some r)
+theorem extUnmapPageStX_hitX {r : ObjRef} {pos : ExtPos} {pte : PTE} (hg : extVaOk k va)
+    (hr : vspaceForAsid asid σ = some r)
     (hk : rootKindAt σ r = k) (hm : extMappedEntry σ k r p sz va = some (pos, pte)) :
     extUnmapPageStX σ k sz asid va p = extSlotWriteX σ pos.slot .invalidPTE := by
   apply extUnmapPageStX_someX
-  simp only [extPageSlotX, extRootResX_okX hr hk, hm]
+  simp only [extPageSlotX, if_pos hg, extRootResX_okX hr hk, hm]
   rfl
 
-/-- **The miss**: no root of kind `k`, or the frame is not mapped there: nothing changes. -/
+/-- **The miss**: a high-window address outside `HIGH_L0_INDEX`, no root of kind `k`, or the frame is not mapped
+there: nothing changes. -/
 theorem extUnmapPageStX_missX
-    (h : ∀ r, vspaceForAsid asid σ = some r → rootKindAt σ r = k → extMappedEntry σ k r p sz va = none) :
+    (h : extVaOk k va → ∀ r, vspaceForAsid asid σ = some r → rootKindAt σ r = k → extMappedEntry σ k r p sz va = none) :
     extUnmapPageStX σ k sz asid va p = σ := by
   apply extUnmapPageStX_noneX
   unfold extPageSlotX
-  cases hr : extRootResX σ k asid with
-  | error e => rfl
-  | ok r =>
-    obtain ⟨h1, h2⟩ := extRootResX_okE hr
-    simp only [h r h1 h2]
-    rfl
+  by_cases hg : extVaOk k va
+  · rw [if_pos hg]
+    cases hr : extRootResX σ k asid with
+    | error e => rfl
+    | ok r =>
+      obtain ⟨h1, h2⟩ := extRootResX_okE hr
+      simp only [h hg r h1 h2]
+      rfl
+  · rw [if_neg hg]
 
 theorem extUnmapTableStX_hitX {r : ObjRef} {sl : ExtSlot} (hr : vspaceForAsid asid σ = some r)
     (hk : rootKindAt σ r = k) (hs : extFindTableSlot σ k.geom r va p = some sl) :
@@ -796,11 +807,16 @@ theorem extUnmapPage_runX (k : ExtRootKind) (sz : VMPageSize) (asid : Asid) (va 
     (σ : State Unit) :
     extUnmapPage (Z := Unit) k sz asid va p σ = ({((), extUnmapPageStX σ k sz asid va p)}, False) := by
   unfold extUnmapPage
+  by_cases hg : extVaOk k va
+  swap
+  · rw [extUnmapPageStX_noneX (by simp only [extPageSlotX, if_neg hg])]
+    exact (catch_errX (e := LookupFailure.invalidRoot) (s' := σ) (unlessE_neg_runX hg _ _ _)).trans rfl
+  rw [unlessE_pos_bindX hg]
   cases hr : extRootResX σ k asid with
   | error e =>
     have hst : extUnmapPageStX σ k sz asid va p = σ := by
       apply extUnmapPageStX_noneX
-      simp only [extPageSlotX, hr]
+      simp only [extPageSlotX, if_pos hg, hr]
     rw [hst]
     refine (catch_errX (e := e) (s' := σ) ?_).trans rfl
     exact run_bind_errorD (by rw [findExtRoot_runX, hr]) _
@@ -810,7 +826,7 @@ theorem extUnmapPage_runX (k : ExtRootKind) (sz : VMPageSize) (asid : Asid) (va 
     by_cases hm : (extLookupSlot σ k.geom r va).shift = pageBitsForSize sz ∧
         (ExtSlot.read σ (extLookupSlot σ k.geom r va).slot).isPagePTE = true ∧
         pptrFromPte (ExtSlot.read σ (extLookupSlot σ k.geom r va).slot) = p
-    · rw [extUnmapPageStX_hitX hv hk (extMappedEntry_of_condX hm)]
+    · rw [extUnmapPageStX_hitX hg hv hk (extMappedEntry_of_condX hm)]
       have hok : ExtSlotOkX σ (extLookupSlot σ k.geom r va).slot := by
         apply okOfReadX
         intro e
@@ -820,7 +836,7 @@ theorem extUnmapPage_runX (k : ExtRootKind) (sz : VMPageSize) (asid : Asid) (va 
       refine catch_okX ?_
       rw [run_bind_okD hf, run_bind_getsX, unlessE_pos_bindX hm.1, run_bind_getsX, unlessE_pos_bindX hm.2]
       exact run_liftE_stD (storeExtSlot_runX hok .invalidPTE)
-    · rw [extUnmapPageStX_missX (fun r' hv' hk' => by
+    · rw [extUnmapPageStX_missX (fun _ r' hv' hk' => by
         rw [hv] at hv'
         cases hv'
         exact extMappedEntry_noneX hm)]
@@ -890,13 +906,30 @@ theorem asidRootKind_someX {σ : State Unit} {asid : Asid} {k : ExtRootKind} (h 
 section dispatch
 variable {σ : State Unit} {asid : Asid} {va : VSpaceRef} {p : ObjRef}
 
-/-- **A mapped frame in an FL4 root**: `fl4FinaliseCap`'s single outcome is `(nullCap, nullCap)` at the state
-`ept::unmap` / `unmap_page` leaves, final or not. -/
-theorem fl4FinaliseCap_frame_runX {R : CapRights} {sz : VMPageSize} {dev final : Bool} {k : ExtRootKind}
-    (hk : asidRootKind σ asid = some k) (hk1 : k ≠ .stage1) :
+/-- **A mapped plain frame whose ASID names a high window** (ExtVsA gen 3): `fl4FinaliseCap`'s single outcome is
+`(nullCap, nullCap)` at the state `unmap_page`'s `ROOT_HIGH` walk leaves, final or not. -/
+theorem fl4FinaliseCap_frame_runX {R : CapRights} {sz : VMPageSize} {dev final : Bool}
+    (hk : asidRootKind σ asid = some .high) :
     fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p R sz dev (some (asid, va)))) final σ =
-      ({((Cap.nullCap, Cap.nullCap), extUnmapPageStX σ k sz asid va p)}, False) := by
-  rw [fl4FinaliseCap_frame_extA (extKindOfAsid_someA hk hk1), nd_bind_oneD (extUnmapPage_runX k sz asid va p σ)]
+      ({((Cap.nullCap, Cap.nullCap), extUnmapPageStX σ .high sz asid va p)}, False) := by
+  rw [fl4FinaliseCap_frame_hiA (extKindOfAsid_someA hk (by decide)),
+    nd_bind_oneD (extUnmapPage_runX .high sz asid va p σ)]
+  all_goals rfl
+
+/-- **A mapped plain frame whose ASID names a Stage-2 root** (ExtVsA gen 3): nothing (FL4 `unmap_page`'s
+`unmap_root` finds no Stage-1 or high root). -/
+theorem fl4FinaliseCap_frame_s2X {R : CapRights} {sz : VMPageSize} {dev final : Bool}
+    (hk : asidRootKind σ asid = some .stage2) :
+    fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p R sz dev (some (asid, va)))) final σ =
+      ({((Cap.nullCap, Cap.nullCap), σ)}, False) :=
+  fl4FinaliseCap_frame_s2A (extKindOfAsid_someA hk (by decide))
+
+/-- **A mapped Stage-2 frame cap** (ExtVsA gen 3, `stage2FrameCap`): the single outcome `(nullCap, nullCap)` at the
+state `ept::unmap` leaves, whatever its ASID names. -/
+theorem fl4FinaliseCap_s2frame_runX {R : CapRights} {sz : VMPageSize} {dev final : Bool} :
+    fl4FinaliseCap (Z := Unit) (.archObjectCap (.ext (.stage2FrameCap p R sz dev (some (asid, va))))) final σ =
+      ({((Cap.nullCap, Cap.nullCap), extUnmapPageStX σ .stage2 sz asid va p)}, False) := by
+  rw [fl4FinaliseCap_s2frameA, nd_bind_oneD (extUnmapPage_runX .stage2 sz asid va p σ)]
   all_goals rfl
 
 /-- **The final cap of a mapped page table in an FL4 root**: the single outcome `(nullCap, nullCap)` at the
@@ -907,24 +940,27 @@ theorem fl4FinaliseCap_pt_runX {k : ExtRootKind} (hk : asidRootKind σ asid = so
   rw [fl4FinaliseCap_pt_extA (extKindOfAsid_someA hk hk1), nd_bind_oneD (extUnmapTable_runX k asid va p σ)]
   all_goals rfl
 
-/-- **The three-way split of a mapped frame's finalisation**: an FL4 root (Stage-2 or high) goes to the Ext
-unmap; an l4v root, or no root, to l4v's `unmap_page`. -/
+/-- **The three-way split of a mapped plain frame's finalisation** (ExtVsA gen 3): a high window goes to the Ext
+unmap, a Stage-2 root to nothing, an l4v root or no root to l4v's `unmap_page`. -/
 theorem fl4FinaliseCap_frame_splitX {R : CapRights} {sz : VMPageSize} {dev final : Bool} :
-    (∃ k r, vspaceForAsid asid σ = some r ∧ rootKindAt σ r = k ∧ k ≠ .stage1 ∧
+    (∃ r, vspaceForAsid asid σ = some r ∧ rootKindAt σ r = .high ∧
         fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p R sz dev (some (asid, va)))) final σ =
-          ({((Cap.nullCap, Cap.nullCap), extUnmapPageStX σ k sz asid va p)}, False)) ∨
+          ({((Cap.nullCap, Cap.nullCap), extUnmapPageStX σ .high sz asid va p)}, False)) ∨
+      (∃ r, vspaceForAsid asid σ = some r ∧ rootKindAt σ r = .stage2 ∧
+        fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p R sz dev (some (asid, va)))) final σ =
+          ({((Cap.nullCap, Cap.nullCap), σ)}, False)) ∨
       (asidRootKind σ asid = none ∨ asidRootKind σ asid = some .stage1) ∧
         fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap p R sz dev (some (asid, va)))) final σ = (do
           unmapPage sz asid va p
           return (Cap.nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap)) σ := by
   cases h : asidRootKind σ asid with
-  | none => exact Or.inr ⟨Or.inl rfl, fl4FinaliseCap_frame_l4vA (extKindOfAsid_noneA (Or.inl h))⟩
+  | none => exact Or.inr (Or.inr ⟨Or.inl rfl, fl4FinaliseCap_frame_l4vA (extKindOfAsid_noneA (Or.inl h))⟩)
   | some k =>
-    by_cases hk1 : k = .stage1
-    · subst hk1
-      exact Or.inr ⟨Or.inr rfl, fl4FinaliseCap_frame_l4vA (extKindOfAsid_noneA (Or.inr h))⟩
-    · obtain ⟨r, hv, hk⟩ := asidRootKind_someX h
-      exact Or.inl ⟨k, r, hv, hk, hk1, fl4FinaliseCap_frame_runX h hk1⟩
+    obtain ⟨r, hv, hk⟩ := asidRootKind_someX h
+    cases k with
+    | stage1 => exact Or.inr (Or.inr ⟨Or.inr rfl, fl4FinaliseCap_frame_l4vA (extKindOfAsid_noneA (Or.inr h))⟩)
+    | stage2 => exact Or.inr (Or.inl ⟨r, hv, hk, fl4FinaliseCap_frame_s2X h⟩)
+    | high => exact Or.inl ⟨r, hv, hk, fl4FinaliseCap_frame_runX h⟩
 
 /-- **The three-way split of a final mapped page table's finalisation.** -/
 theorem fl4FinaliseCap_pt_splitX :
