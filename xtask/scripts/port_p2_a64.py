@@ -2481,6 +2481,28 @@ MODULES.update({
         're': _I3_RE,
     },
 })
+
+# P2-A64I gen 4: the CNodeCopy / CNodeMint arms (x86_64 slhuf gen 9 `InvCMSets` / `InvCM`): the user-word read / write
+# sets `InvCMRS` / `InvCMWS` and `inv_localPathCM` (`InvCMAccW` from `invCMAccW_of` + [W] `InvCMBlkW`, `InvCMRoAccW` [W]),
+# with `once_monoR` from P2-A64S's `SlOnceL`. The chain-state member `inv_pathsKCM` (x86_64 `SlJAt` / `E2E.Paths`) is
+# left out; `InvQCM` uses `IoQ` (`P2/InvJA.lean`).
+_I4_NOTE = ('\n\nAArch64 copy (P2-A64I gen 4, `xtask/scripts/port_p2_a64.py`): the chain-state member `inv_pathsKCM` '
+            '(x86_64\'s\n`SlJAt` / `E2E.Paths` glue) is left out (`-- a64: dropped`); `IoQ` is `P2/InvJA.lean`\'s. No '
+            'other delta:\nthe path is stated over `handle_invocation_local` (AArch64\'s, `NEXT_IP - 4`) and the AArch64 '
+            'base.\n-/\n')
+MODULES.update({
+    'InvCMSets': {
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64I gen 4, `xtask/scripts/port_p2_a64.py`): no delta; '
+                  '`racyU_monoR` / `tchU_monoR` /\n`onceU_monoR` keep their names (P2-A64S\'s `SlOnceL` declares '
+                  '`racy_monoR` / `tch_monoR` / `once_monoR`).\n-/\nimport ')],
+        're': [(r'\bko : U64 → Serial\.ClsOwner U64\b', 'ko : U64 → Fl4Proofs.P2.Serial.ClsOwner U64')],
+    },
+    'InvCM': {
+        'drop': ['inv_pathsKCM'],
+        'text': [('\n-/\nimport ', _I4_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.SlOnceL\n', 'import Fl4Proofs.P2.SlOnceL\nimport Fl4ProofsA64.P2.InvJA  -- a64: `IoQ`\n')],
+    },
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
