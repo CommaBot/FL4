@@ -971,3 +971,5 @@ import Fl4ProofsA64.P3.NtfnBlockA
 import Fl4ProofsA64.P3.EpCancelA
 import Fl4ProofsA64.P3.SpecDetA
 import Fl4ProofsA64.P3.EpBufA
+import Fl4ProofsA64.P3.EpCancelAllA
+import Fl4ProofsA64.P3.EpCancelBadgedTopA

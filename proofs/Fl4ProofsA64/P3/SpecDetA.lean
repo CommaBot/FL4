@@ -3,7 +3,8 @@ P3 (aarch64, A64-P3-IPC gen 4): **determinism of spec computations** (`Det`; x86
 verbatim on the shared `Fl4Spec.NonDet` monad): at every state, at most one outcome. The combinators (`det_bind`,
 `det_when`, `det_maybeM`, `det_mapMx`, `det_whileLoop`, …) and the `det` tactic, then the `Fl4SpecA64` functions of the
 endpoint and notification cancellation paths (`restart_thread_if_no_fault`, `remove_and_restart_badged_thread`,
-`remove_and_restart_ntfn_queued_thread`, `reschedule_required`, `possible_switch_to`, the sporadic unblock check, …).
+`remove_and_restart_ep_queued_thread` (with `reply_unlink_tcb`), `remove_and_restart_ntfn_queued_thread`,
+`reschedule_required`, `possible_switch_to`, the sporadic unblock check, …).
 
 Used to turn the non-failure of the one outcome FL4's run is related to into the non-failure of a whole `mapM_x` loop
 (`detAt_bind_fail`: with one outcome, a bind fails only where that outcome's continuation fails). No hypothesis.
@@ -215,6 +216,21 @@ theorem det_removeAndRestartBadged (t e : ObjRef) (b : Badge) :
 theorem det_removeAndRestartNtfn (t n : ObjRef) : Det (removeAndRestartNtfnQueuedThread (Z := Unit) t n) := by
   unfold removeAndRestartNtfnQueuedThread getTcbObjRef; det
   all_goals first | exact det_tcbNtfnDequeue _ _ | exact det_setThreadState _ _ | exact det_threadGet _ _ | exact det_ifCondRefillUnblockCheck _ _ _ | exact det_possibleSwitchTo _
+
+theorem det_updateSkObjRef {α : Type} [Nonempty α] (C : α → KernelObject)
+    (f : (Option ObjRef → Option ObjRef) → α → α) (p : ObjRef) (n : Option ObjRef) :
+    Det (updateSkObjRef (Z := Unit) C f p n) := by
+  unfold updateSkObjRef; det
+  all_goals first | exact det_getSimpleKo _ _ | exact det_setSimpleKo _ _ _
+
+theorem det_replyUnlinkTcb (t r : ObjRef) : Det (replyUnlinkTcb (Z := Unit) t r) := by
+  unfold replyUnlinkTcb getThreadState; det
+  all_goals first | exact det_getSimpleKo _ _ | exact det_threadGet _ _ | exact det_updateSkObjRef _ _ _ _ | exact det_setThreadState _ _
+
+/-- `remove_and_restart_ep_queued_thread` has one outcome. -/
+theorem det_removeAndRestartEp (t e : ObjRef) : Det (removeAndRestartEpQueuedThread (Z := Unit) t e) := by
+  unfold removeAndRestartEpQueuedThread getThreadState; det
+  all_goals first | exact det_tcbEpDequeue _ _ | exact det_threadGet _ _ | exact det_replyUnlinkTcb _ _ | exact det_restartThreadIfNoFault _
 
 end Spec
 
