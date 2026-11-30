@@ -2723,5 +2723,117 @@ MODULES.update({
 })
 # --- end P2-A64NB ---
 
+# --- P2-A64X gen 3 (`FW7`) ---
+# Post rules on the generated text (after every rule above and the namespace renaming): each `(old, new)` is a
+# literal replacement that must match; `('DOC', para)` inserts `para` before the module docstring's closing `-/`.
+# Step 2 (the VCPU facts): `WkCase` carries the woken thread's `VCPU` word (P1 `vcA`, TCB offset 3664) at its state,
+# from `may_run_here_vcpu` (`P2/FootTimerMay.lean`); `wk_sig` / `fire_wk_step` return it; `WkCase.tr` keeps it (its
+# thread-word keep `kT` widened to `3576 ..< 4096`); `AwFacts` carries it for the woken thread and the head of the
+# highest ready queue at the entry state.
+_G3_WKDOC = ('AArch64 (P2-A64X gen 3): `WkCase` also carries the woken thread\'s `VCPU` word (P1 `vcA`, TCB offset 3664) as\n'
+             'zero at its state (`may_run_here_vcpu`, `P2/FootTimerMay.lean`); `wk_sig` returns it for the woken thread.')
+_GEN3 = {
+    'FootTimerFireWa': [
+        ('DOC', _G3_WKDOC),
+        ('    (L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64) ∧\n'
+         '    L.mem X (yieldA (L.epQ X N).head) = 0#u64) ∨\n',
+         '    (L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64) ∧\n'
+         '    L.mem X (yieldA (L.epQ X N).head) = 0#u64 ∧ L.mem X (vcA (L.epQ X N).head) = 0#u64) ∨  -- a64\n'),
+        ('    (L.mem X (replyA t) ≠ 0#u64 → W (rTcbA (L.mem X (replyA t)))) ∧ L.mem X (yieldA t) = 0#u64)\n',
+         '    (L.mem X (replyA t) ≠ 0#u64 → W (rTcbA (L.mem X (replyA t)))) ∧ L.mem X (yieldA t) = 0#u64 ∧\n'
+         '    L.mem X (vcA t) = 0#u64)  -- a64\n'),
+        ('        L.mem X2 (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X X2 N := by\n',
+         '        L.mem X2 (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X X2 N ∧\n'
+         '        L.mem X (vcA w) = 0#u64 := by  -- a64\n'),
+        ('  rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl⟩ | ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl⟩\n',
+         '  rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl, hvc⟩ |\n'
+         '    ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl, hvt⟩  -- a64: hvc, hvt\n'),
+        ('    rw [ew] at hcur haf hdom hnd hyl\n', '    rw [ew] at hcur haf hdom hnd hyl hvc\n'),
+        ('      hbl, haf, hcur, wrun, hyl, fun b hb ho hΩ h1 h2 _ => wi.mem_eq hb ?_,\n'
+         '      fun _ => wna (fun h0 => by unfold scSb; rw [if_pos h0])⟩\n',
+         '      hbl, haf, hcur, wrun, hyl, ⟨fun b hb ho hΩ h1 h2 _ => wi.mem_eq hb ?_,\n'
+         '      fun _ => wna (fun h0 => by unfold scSb; rw [if_pos h0])⟩, hvc⟩  -- a64\n'),
+        ('      fun b hb ho hΩ _ _ h3 => wi.mem_eq hb ?_,\n'
+         '      fun hw => absurd (hidle.symm.trans hw) (by unfold obj.NTFN_IDLE obj.NTFN_WAITING; decide)⟩\n',
+         '      ⟨fun b hb ho hΩ _ _ h3 => wi.mem_eq hb ?_,\n'
+         '      fun hw => absurd (hidle.symm.trans hw) (by unfold obj.NTFN_IDLE obj.NTFN_WAITING; decide)⟩, hvt⟩  -- a64\n'),
+    ],
+    'FootTimerFireWe': [
+        ('DOC', 'AArch64 (P2-A64X gen 3): `fire_wk_step` also returns the woken thread\'s `VCPU` word as zero at `X`.'),
+        ('        L.mem Y (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X Y N := by\n',
+         '        L.mem Y (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X Y N ∧\n'
+         '        L.mem X (vcA w) = 0#u64 := by  -- a64\n'),
+        ('  obtain ⟨T2, -, k2, c2, w, hwT, act2, kp, wbl, waf, wcur, wrun, wyl, kv⟩ := ssig X2 a2 eX2\n',
+         '  obtain ⟨T2, -, k2, c2, w, hwT, act2, kp, wbl, waf, wcur, wrun, wyl, kv, wvc⟩ := ssig X2 a2 eX2  -- a64: wvc\n'),
+        ('    wfacts.2.1, wfacts.2.2, rY, ?_, kV⟩\n',
+         '    wfacts.2.1, wfacts.2.2, rY, ?_, kV,\n'
+         '    (tk1 w hwT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans wvc⟩  -- a64\n'),
+    ],
+    'FootTimerFireAw': [
+        ('DOC', 'AArch64 (P2-A64X gen 3): `WkCase.tr` keeps the `VCPU` word too (its thread-word keep `kT` also covers\n'
+                'offsets `3576 ..< 4096`); `AwFacts` also carries, at the entry state `s`, the `VCPU` word of the woken\n'
+                'thread (from `fire_wk_step`) and of the head of the highest ready queue (`top_ok_head`,\n'
+                '`may_run_here_trueV`) as zero.'),
+        ('    (kT : ∀ y ∈ T, ∀ K : U64, K.val < 3528 → K.val % 8 = 0 →\n',
+         '    (kT : ∀ y ∈ T, ∀ K : U64, (K.val < 3528 ∨ (3576 ≤ K.val ∧ K.val < 4096)) → K.val % 8 = 0 →  -- a64\n'),
+        ('  have kYl : ∀ y ∈ T, L.mem X\' (yieldA y) = L.mem X (yieldA y) := fun y hy => kT y hy 3472#u64 (by simp) (by simp)\n',
+         '  have kYl : ∀ y ∈ T, L.mem X\' (yieldA y) = L.mem X (yieldA y) := fun y hy => kT y hy 3472#u64 (by simp) (by simp)\n'
+         '  have kVc : ∀ y ∈ T, L.mem X\' (vcA y) = L.mem X (vcA y) := fun y hy => kT y hy 3664#u64 (by simp) (by simp)  -- a64\n'),
+        ('  rcases h with ⟨h1, h2, h3, h4, h5, h6⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩\n',
+         '  rcases h with ⟨h1, h2, h3, h4, h5, h6, h7⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩  -- a64\n'),
+        ('    rw [eS, eQ, kC, kD, kA _ hy, kDm _ hy, kSc _ hy, eNs, kYl _ hy]\n    exact ⟨h1, h2, h3, h4, h5, h6⟩\n',
+         '    rw [eS, eQ, kC, kD, kA _ hy, kDm _ hy, kSc _ hy, eNs, kYl _ hy, kVc _ hy]\n'
+         '    exact ⟨h1, h2, h3, h4, h5, h6, h7⟩\n'),
+        ('kRp _ ht, kYl _ ht]\n    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩\n',
+         'kRp _ ht, kYl _ ht, kVc _ ht]\n    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩\n'),
+        ('    L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s) ∧\n  (∀ b, Aligned b → b ∈ Ω → b ∉ Sg → L.mem Y b = L.mem s b)\n',
+         '    L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s ∧ L.mem s (vcA ((Q h).headD 0#u64)) = 0#u64) ∧  -- a64\n'
+         '  (∀ b, Aligned b → b ∈ Ω → b ∉ Sg → L.mem Y b = L.mem s b) ∧\n'
+         '  L.mem s (vcA w) = 0#u64  -- a64\n'),
+        ('    have kT : ∀ y ∈ T, ∀ K : U64, K.val < 3528 → K.val % 8 = 0 →\n',
+         '    have kT : ∀ y ∈ T, ∀ K : U64, (K.val < 3528 ∨ (3576 ≤ K.val ∧ K.val < 4096)) → K.val % 8 = 0 →  -- a64\n'),
+        ('      have yl := mrh_yield mrh\n      rw [hpN, eN] at hwt wne aff dom scn yl\n'
+         '      exact Or.inl ⟨hwt, by rw [hcur1]; exact wne, aff, dom, scn, yl⟩\n',
+         '      have yl := mrh_yield mrh\n      have vc := may_run_here_vcpu mrh  -- a64\n'
+         '      rw [hpN, eN] at hwt wne aff dom scn yl vc\n'
+         '      exact Or.inl ⟨hwt, by rw [hcur1]; exact wne, aff, dom, scn, yl, vc⟩\n'),
+        ('        mrh_yield mrh⟩\n', '        mrh_yield mrh, may_run_here_vcpu mrh⟩  -- a64\n'),
+        ('      L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s := by\n',
+         '      L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s ∧ L.mem s (vcA ((Q h).headD 0#u64)) = 0#u64 := by  -- a64\n'),
+        ('    obtain ⟨-, haf, hvm, -⟩ := may_run_here_true mrh\n    have hyl := mrh_yield mrh\n    refine ⟨?_, ?_, ?_⟩\n',
+         '    obtain ⟨-, haf, hvm, hvc, -⟩ := may_run_here_trueV mrh  -- a64\n    have hyl := mrh_yield mrh\n'
+         '    refine ⟨?_, ?_, ?_, ?_⟩\n'),
+        ('    · exact (htcb1 hdT (K := 3520#u64) (by simp) (by simp)).symm.trans (haf.trans c1)\n',
+         '    · exact (htcb1 hdT (K := 3520#u64) (by simp) (by simp)).symm.trans (haf.trans c1)\n'
+         '    · exact (htcb1 hdT (K := 3664#u64) (by simp) (by simp)).symm.trans hvc  -- a64\n'),
+        ('wbl, waf, wcur, wrun, wyl, kV⟩ :=\n', 'wbl, waf, wcur, wrun, wyl, kV, wvc⟩ :=  -- a64: wvc\n'),
+        ('    fun b hb hΩ hSg => (fk.2.2.2 b hb hΩ hSg).trans (hout3 b (h0.omega b hΩ))⟩ aV)\n',
+         '    fun b hb hΩ hSg => (fk.2.2.2 b hb hΩ hSg).trans (hout3 b (h0.omega b hΩ)),\n'
+         '    (htcb3 hwT (K := 3664#u64) (by simp) (by simp)).symm.trans wvc⟩ aV)  -- a64\n'),
+    ],
+    'FootTimerFireSy': [
+        ('htop, hout⟩ := hF\n', 'htop, hout, hvw⟩ := hF  -- a64: hvw\n'),
+        ('    obtain ⟨t1, t2, t3⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax\n',
+         '    obtain ⟨t1, t2, t3, t4⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax  -- a64: t4\n'),
+        ('= d at t1 t2 t3 hm hc\n', '= d at t1 t2 t3 t4 hm hc\n'),
+    ],
+}
+
+_generate_g3 = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_g3(root, mod)
+    for old, new in _GEN3.get(mod, []):
+        if old == 'DOC':
+            i = t.index('\n-/\n')
+            t = t[:i] + '\n\n' + new + t[i:]
+            continue
+        if old not in t:
+            raise SystemExit('port_p2_a64: gen-3 rule not found in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end P2-A64X gen 3 ---
+
 if __name__ == '__main__':
     main()

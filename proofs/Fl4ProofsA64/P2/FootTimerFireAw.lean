@@ -23,6 +23,11 @@ No named premises.
 
 AArch64 copy: the waking signal's `send_signal.tagree` / `tinvF` take P1's [J] `RunVcpuInv` (`hRV`: the woken
 thread runs no VCPU, for AArch64's SC donation), a hypothesis here beside `BufAt` (`hBA`).
+
+AArch64 (P2-A64X gen 3): `WkCase.tr` keeps the `VCPU` word too (its thread-word keep `kT` also covers
+offsets `3576 ..< 4096`); `AwFacts` also carries, at the entry state `s`, the `VCPU` word of the woken
+thread (from `fire_wk_step`) and of the head of the highest ready queue (`top_ok_head`,
+`may_run_here_trueV`) as zero.
 -/
 import Fl4ProofsA64.P2.FootTimerFireWe
 import Fl4ProofsA64.P2.FootTimerFireRs
@@ -169,7 +174,7 @@ theorem WkCase.tr {R W Lk : U64 → Prop} {cpu : U64} {X X' : S} {N t : U64}
     (oB : OutsideObjs st T Cs X (ntfnBtA N)) (oC : OutsideObjs st T Cs X (ntfnScA N))
     (hwT : L.epState X N = obj.NTFN_WAITING → (L.epQ X N).head ∈ T)
     (kO : ∀ b, OutsideObjs st T Cs X b → L.mem X' b = L.mem X b)
-    (kT : ∀ y ∈ T, ∀ K : U64, K.val < 3528 → K.val % 8 = 0 →
+    (kT : ∀ y ∈ T, ∀ K : U64, (K.val < 3528 ∨ (3576 ≤ K.val ∧ K.val < 4096)) → K.val % 8 = 0 →  -- a64
       L.mem X' (core.num.U64.wrapping_add y K) = L.mem X (core.num.U64.wrapping_add y K))
     (kD : L.mem X' (core.num.U64.wrapping_add (L.ksb X') layout.ks.CUR_DOMAIN) =
       L.mem X (core.num.U64.wrapping_add (L.ksb X) layout.ks.CUR_DOMAIN))
@@ -187,15 +192,16 @@ theorem WkCase.tr {R W Lk : U64 → Prop} {cpu : U64} {X X' : S} {N t : U64}
   have kBl : ∀ y ∈ T, L.mem X' (blockA y) = L.mem X (blockA y) := fun y hy => kT y hy 3336#u64 (by simp) (by simp)
   have kRp : ∀ y ∈ T, L.mem X' (replyA y) = L.mem X (replyA y) := fun y hy => kT y hy 3360#u64 (by simp) (by simp)
   have kYl : ∀ y ∈ T, L.mem X' (yieldA y) = L.mem X (yieldA y) := fun y hy => kT y hy 3472#u64 (by simp) (by simp)
-  rcases h with ⟨h1, h2, h3, h4, h5, h6⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+  have kVc : ∀ y ∈ T, L.mem X' (vcA y) = L.mem X (vcA y) := fun y hy => kT y hy 3664#u64 (by simp) (by simp)  -- a64
+  rcases h with ⟨h1, h2, h3, h4, h5, h6, h7⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩  -- a64
   · have hy := hwT h1
     left
-    rw [eS, eQ, kC, kD, kA _ hy, kDm _ hy, kSc _ hy, eNs, kYl _ hy]
-    exact ⟨h1, h2, h3, h4, h5, h6⟩
+    rw [eS, eQ, kC, kD, kA _ hy, kDm _ hy, kSc _ hy, eNs, kYl _ hy, kVc _ hy]
+    exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
   · have ht := htT h3
     right
-    rw [eS, eB, kC, kD, kA _ ht, kDm _ ht, kSc _ ht, eNs, kSt _ ht, kBl _ ht, kRp _ ht, kYl _ ht]
-    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+    rw [eS, eB, kC, kD, kA _ ht, kDm _ ht, kSc _ ht, eNs, kSt _ ht, kBl _ ht, kRp _ ht, kYl _ ht, kVc _ ht]
+    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩
 
 /-- The release head is runnable. -/
 theorem rel_head_run {X : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac X)
@@ -338,8 +344,9 @@ def AwFacts (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H :
   (∀ Q : U64 → List U64, ReadyQueues st T Y (L.cpu Y) Q → ∀ h : U64, h.val < 256 → Q h ≠ [] →
     (∀ p : U64, p.val < 256 → Q p ≠ [] → p.val ≤ h.val) →
     L.mem s (yieldA ((Q h).headD 0#u64)) = 0#u64 ∧ L.mem s (stA ((Q h).headD 0#u64)) ≠ sched.TS_RUNNING_VM ∧
-    L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s) ∧
-  (∀ b, Aligned b → b ∈ Ω → b ∉ Sg → L.mem Y b = L.mem s b)
+    L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s ∧ L.mem s (vcA ((Q h).headD 0#u64)) = 0#u64) ∧  -- a64
+  (∀ b, Aligned b → b ∈ Ω → b ∉ Sg → L.mem Y b = L.mem s b) ∧
+  L.mem s (vcA w) = 0#u64  -- a64
 
 end help
 
@@ -703,8 +710,9 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     · obtain ⟨wne, mrh, dom, -, scn, -⟩ := wake_ok_true wok
       obtain ⟨-, aff, -, -⟩ := may_run_here_true mrh
       have yl := mrh_yield mrh
-      rw [hpN, eN] at hwt wne aff dom scn yl
-      exact Or.inl ⟨hwt, by rw [hcur1]; exact wne, aff, dom, scn, yl⟩
+      have vc := may_run_here_vcpu mrh  -- a64
+      rw [hpN, eN] at hwt wne aff dom scn yl vc
+      exact Or.inl ⟨hwt, by rw [hcur1]; exact wne, aff, dom, scn, yl, vc⟩
     · rw [hpTM] at hbt hrv wok
       obtain ⟨wne, mrh, dom, -, scn, -⟩ := wake_ok_true wok
       obtain ⟨-, aff, -, -⟩ := may_run_here_true mrh
@@ -718,7 +726,7 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
         rw [← tp5, pe2]; unfold replyA; exact htcb1 hTMs.1 (K := 3360#u64) (by simp) (by simp)
       refine Or.inr ⟨hi, hbt, hne, hrv, by rw [hcur1]; exact wne, aff, dom, scn, by rw [eBl]; exact hLkE hep,
         fun k hk h8 => by rw [eBl]; exact rwE hep k hk h8, fun h => by rw [eRp] at h ⊢; exact wRt h,
-        mrh_yield mrh⟩
+        mrh_yield mrh, may_run_here_vcpu mrh⟩  -- a64
   have htop1 : localtimer.top_ok st s1 (L.cpu s1) = ok true := by
     rw [c1]
     rcases fireTail_wake (fire_ok_tail efo) pn0 hw1 with ⟨-, wok⟩ | ⟨-, -, -, -, -, wok⟩
@@ -748,7 +756,7 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     have kX1 : L.ksb X1 = L.ksb s := w.1.trans k3
     have kO : ∀ b, OutsideObjs st T Cs s b → L.mem X1 b = L.mem s b := fun b hb =>
       (w.mem_eq hb.1 (out_not_tw hT hN3a (hb.ksb k3))).trans (hout3 b hb)
-    have kT : ∀ y ∈ T, ∀ K : U64, K.val < 3528 → K.val % 8 = 0 →
+    have kT : ∀ y ∈ T, ∀ K : U64, (K.val < 3528 ∨ (3576 ≤ K.val ∧ K.val < 4096)) → K.val % 8 = 0 →  -- a64
         L.mem X1 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K) := by
       intro y hy K hK h8
       refine (w.mem_eq (field_aligned (hT y hy) (by omega) h8) ?_).trans (htcb3 hy (by omega) h8)
@@ -804,7 +812,7 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
       (by rw [act_val]; omega) (by rw [act_val]; omega)]
     exact hact0
   have eN3 : L.mem s3 (boundA TM) = N := by rw [← eN]; exact htcb3 hTMs.1 (K := 3368#u64) (by simp) (by simp)
-  obtain ⟨Y, aY, hfire, gfire, TY, hstY, kY, cY, w, hwT, actY, fk, wbl, waf, wcur, wrun, wyl, kV⟩ :=
+  obtain ⟨Y, aY, hfire, gfire, TY, hstY, kY, cY, w, hwT, actY, fk, wbl, waf, wcur, wrun, wyl, kV, wvc⟩ :=  -- a64: wvc
     fire_wk_step ar hA (s := s) a3 (t := TM) (Lk := Lk) (U := U) (s1 := s1) (cpu := L.cpu s) (ct := L.curW s)
       (p := p) hT3 hBA hRV hNt hAffSc k3 c3 (fun y hy K hK h8 _ => htcb3 hy hK h8) tm3 hne hTMs.1 haffTM ct3
       (by rw [d3]; exact not_lt.mpr hdue1) eN3 hN0 hac3 hwk hpTM
@@ -905,7 +913,7 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
   have htopY : ∀ Q : U64 → List U64, ReadyQueues st T Y (L.cpu Y) Q → ∀ h : U64, h.val < 256 → Q h ≠ [] →
       (∀ p : U64, p.val < 256 → Q p ≠ [] → p.val ≤ h.val) →
       L.mem s (yieldA ((Q h).headD 0#u64)) = 0#u64 ∧ L.mem s (stA ((Q h).headD 0#u64)) ≠ sched.TS_RUNNING_VM ∧
-      L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s := by
+      L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s ∧ L.mem s (vcA ((Q h).headD 0#u64)) = 0#u64 := by  -- a64
     intro Q hRQ h hh hne hmax
     have hdT : (Q h).headD 0#u64 ∈ T := (hRQ.1.rel h hh).mem _ (headD_mem hne _)
     obtain ⟨Q1, R1, hq1⟩ := hB1.1
@@ -915,12 +923,13 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
       rw [e1N, nY o h2 h3 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
         hnode1 o h2 h3 (by omega) (by omega)]
     have mrh := top_ok_head htop1 hN1 (hq1.ready _ hq1.cur) hRQ (kY.trans k1.symm) (cY.trans c1.symm) nY' hh hne hmax
-    obtain ⟨-, haf, hvm, -⟩ := may_run_here_true mrh
+    obtain ⟨-, haf, hvm, hvc, -⟩ := may_run_here_trueV mrh  -- a64
     have hyl := mrh_yield mrh
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
     · exact (htcb1 hdT (K := 3472#u64) (by simp) (by simp)).symm.trans hyl
     · rw [stA_eq, ← htcb1 hdT (K := 3328#u64) (by simp) (by simp), ← stA_eq]; exact hvm
     · exact (htcb1 hdT (K := 3520#u64) (by simp) (by simp)).symm.trans (haf.trans c1)
+    · exact (htcb1 hdT (K := 3664#u64) (by simp) (by simp)).symm.trans hvc  -- a64
   have aV : WkV st T Cs Ω H s Y (L.mem s (boundA (L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN)))) := by
     rw [eTM, eN]
     refine ⟨fun b hb ho hΩ h1 h2 h3 => (kV.1 b hb (ho.ksb k3) hΩ h1 h2 h3).trans (hout3 b ho), fun hw => ?_⟩
@@ -928,7 +937,8 @@ theorem fire_wk_aw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     exact kV.2 (by rw [e3]; exact hw)
   exact fire_tail_of_aw ar hawg haw (hTail Y aY w haw ⟨TY, kY, cY, nY, tY, scY, relY, hstY, ctY, hwT, wbl', waf',
     wcur', actY, wrun, by rw [← wyl]; exact (htcb3 hwT (K := 3472#u64) (by simp) (by simp)).symm, htopY,
-    fun b hb hΩ hSg => (fk.2.2.2 b hb hΩ hSg).trans (hout3 b (h0.omega b hΩ))⟩ aV)
+    fun b hb hΩ hSg => (fk.2.2.2 b hb hΩ hSg).trans (hout3 b (h0.omega b hΩ)),
+    (htcb3 hwT (K := 3664#u64) (by simp) (by simp)).symm.trans wvc⟩ aV)  -- a64
 
 /-- **The waking fire case up to `awaken`** (module docstring). -/
 theorem fire_wk_aw {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GWr gS st W]

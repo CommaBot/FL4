@@ -99,7 +99,7 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
     rw [← hsct]
     exact hI.2.1.sact _ hcT (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hact0.trans resume_val, rfl⟩))))) hsc0
   have hmx0 : L.rmax s (L.cscW s) ≠ 0#u64 := (hS.act _ hcs).1 hAc
-  obtain ⟨TY, kY, cY, nY, tY, scY, -, hstY, -, hwT, wbl, waff, wcur, -, hstw, hyw, htop, hout⟩ := hF
+  obtain ⟨TY, kY, cY, nY, tY, scY, -, hstY, -, hwT, wbl, waff, wcur, -, hstw, hyw, htop, hout, hvw⟩ := hF  -- a64: hvw
   have hBY := TY.bxi
   obtain ⟨⟨Q, Rq, hq⟩, hBd, hXY, -, hSY⟩ := hBY
   have eYN : ∀ o, L.nodeAt Y (L.cpu Y) o = L.nodeAt s (L.cpu s) o := fun o => by rw [cY, nodeAt_of_ksb kY]
@@ -401,9 +401,9 @@ theorem aw_tail_sw_core {gS : machine.Store S} [PathObl.GRd gS st R] [PathObl.GW
       (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_)
     rw [← scaY _ hwT]; exact (hSY.act _ hwS).1 hAcw
   · -- the old head of the highest ready queue
-    obtain ⟨t1, t2, t3⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax
+    obtain ⟨t1, t2, t3, t4⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax  -- a64: t4
     have hm := headD_mem hne 0#u64
-    generalize (Q (L.cpu Y) h).headD 0#u64 = d at t1 t2 t3 hm hc
+    generalize (Q (L.cpu Y) h).headD 0#u64 = d at t1 t2 t3 t4 hm hc
     have hd : d ∈ T := hq.memT hq.cur hh hm
     obtain ⟨i1, i2⟩ := hq.inQ _ hq.cur h hh d hm
     have hqd : (L.mem Y (inqA d) &&& sched.Q_QUEUED) ≠ 0#u64 := (hq.queued d hd).2 (by rw [i1, i2]; exact hm)
