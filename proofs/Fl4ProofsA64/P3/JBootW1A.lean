@@ -24,6 +24,15 @@ mt sl uw`, memory `w1M`, under `BootLay1`). The x86 counterpart is `JBoot`'s CSp
 
 Hypotheses: `BootLayA ib nc` / `BootKsA kb ib nc` (the w0 layouts, carrying `hsc` / `hsk`, closed at the concrete
 layout as at `w0`) and `BootLay1`. Named premises: none. New module; no existing statement changed.
+
+Note (gen 14, ruling 16:30Z Q4): the spec `cdt` at `w1` is empty (`W1CsA.cdt`), unlike l4v's `init_cdt`, which makes
+the root TCB's caps CDT children of the root CNode's: FL4's `boot.rs` (`cdt::insert` with `is_cap_revocable` false) and
+A64-Boot's `BootMdb1.w1_treeA` have no parent-child link.
+
+**(gen 14) Stop-first finding: `w1_not_vsRelA` / `w1_not_jAtZA`.** No `VsRelA`, hence no `JAtZA` / `JEntA`, holds
+at A64-Boot's `w1` for any ghosts and spec state: its objects are at addresses below FL4's kernel window
+(`RR = 2^40`), so the physical addresses `create_it_address_space` writes into the tables (`paddr p = p -
+PPTR_BASE = p + 2^47`) exceed `PteRelA`'s `2^44` bound (section `nogo`).
 -/
 import Fl4ProofsA64.P3.JBootW0A
 import Fl4ProofsA64.P3.EmptyA
@@ -468,6 +477,74 @@ theorem w1_cvA : ∀ y, IsSlotA (w1ThA kb ib nc) y →
   · exact trivial
 
 end rel
+
+/-! ## (gen 14) No VSpace relation at `w1`: the stop-first finding
+
+`w1`'s objects sit at A64-Boot's addresses (`RR = 2^40`, …), below FL4's kernel window `PPTR_BASE =
+0xffff_8000_0000_0000`, while `create_it_address_space` writes their **physical** addresses `paddr p = p - PPTR_BASE`
+(`it_table_entry (paddr l_k)`, `tabE`): `paddr L1 = L1 + 2^47`. So `pml4[0]`'s address bits are `0x8100_0006_5000`,
+above `PteRelA`'s `2^44` (l4v's 32-bit `ppn`, PORTING.md's [P]), and no descriptor relation holds for it.
+`w1_not_vsRelA`: **no `VsRelA` holds at `w1`'s memory, for any ghosts and any spec state** (the nonzero ASID-table
+entry forces the pool into `Pp`, its entry 1 the VSpace root into `Tb` at depth 0, whose entry 0 is that
+descriptor); hence **`w1_not_jAtZA`**: no `JAtZA` (so no `JEntA`) holds at `w1`. -/
+
+section nogo
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+/-- `pml4[0]` at `w1` is no descriptor l4v can express (its address bits are `L1 + 2^47 ≥ 2^44`). -/
+theorem w1_tabE_bad {Tb : Set U64} {Lv : U64 → Nat} {pte : Fl4SpecA64.PTE} : ¬ PteRelA Tb Lv 0 (bwv (tabE L1b)) pte := by
+  cases pte with
+  | invalidPTE =>
+    intro h
+    have e : dBitA (bwv (tabE L1b)) 0 = true := by unfold dBitA; rfl
+    have h' : dBitA (bwv (tabE L1b)) 0 = false := h
+    rw [e] at h'; cases h'
+  | pageTablePTE _ =>
+    intro h
+    have e : (dAddrA (bwv (tabE L1b))).val = 141837000396800 := by unfold dAddrA; rfl
+    have := h.2.2.2.1
+    rw [e] at this; norm_num at this
+  | pagePTE _ _ _ _ => exact fun h => absurd h.1 (by decide)
+
+/-- **No `VsRelA` at `w1`** (section docstring). -/
+theorem w1_not_vsRelA (P : BootLay1 kb ib nc) (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64)
+    (σ : Fl4SpecA64.State Unit) : ¬ VsRelA Pp Tb Lv X Y (w1M kb ib nc r now mt sl uw) kb σ := by
+  intro R
+  have hk := P.w0.kbw
+  have m0 : w1M kb ib nc r now mt sl uw (atAF kb 0#u64) = bwv PLb := by
+    rw [w1M_ks P (o := 772352) (by omega) (by rw [atAF_valA (by omega) (by decide)]; simp)]
+    unfold ksW1; rw [if_neg (by omega), if_pos rfl]
+  have hne : w1M kb ib nc r now mt sl uw (atAF kb 0#u64) ≠ 0#u64 := by
+    rw [m0]; intro e; have := congrArg UScalar.val e; rw [vPL] at this; simp at this
+  have hPp := R.tmem 0#u64 (by decide) hne
+  rw [m0] at hPp
+  have m1 : w1M kb ib nc r now mt sl uw (peAF (bwv PLb) 1#u64) = bwv VSb := by
+    rw [w1M_root P (o := 397312 + 8) (by omega)
+      (by rw [peAF_valA (by rw [vPL]; omega) (by decide), vPL]; simp), rootW_pl (by omega), if_pos rfl]
+  have hK := R.kind _ hPp 1#u64 (by decide)
+  rw [m1] at hK
+  have u : untagA (bwv VSb) = bwv VSb := by unfold untagA; rfl
+  have t0 : tagA (bwv VSb) = 0 := by simp [tagA, vVS]
+  rcases hK with e | ⟨-, hT, hL⟩ | ⟨e, -⟩ | ⟨e, -⟩
+  · have := congrArg UScalar.val e; rw [vVS] at this; simp at this
+  · rw [u] at hT hL
+    obtain ⟨t, -, -, hpt⟩ := R.pt _ hT
+    have h0 := hpt 0#u64 (by decide)
+    have m2 : w1M kb ib nc r now mt sl uw (peAF (bwv VSb) 0#u64) = bwv (tabE L1b) := by
+      rw [w1M_root P (o := 393216 + 0) (by omega)
+        (by rw [peAF_valA (by rw [vVS]; omega) (by decide), vVS]; simp), rootW_vs (by omega), if_pos rfl]
+    rw [m2, hL] at h0
+    exact w1_tabE_bad h0
+  · rw [t0] at e; cases e
+  · rw [t0] at e; cases e
+
+/-- **No joint relation at `w1`** (section docstring): `JAtZA.vs` is a `VsRelA` at `w1`'s memory and block. -/
+theorem w1_not_jAtZA {A : Type} (AR : A → HwRootA → Prop) (P : BootLay1 kb ib nc) (Z : XSetsA) (a : A)
+    (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
+    ¬ JAtZA (L := bL) AR Z (w1S kb ib nc r now mt sl uw) a σ m :=
+  fun J => w1_not_vsRelA P _ _ _ _ _ σ J.vs
+
+end nogo
 
 end
 
