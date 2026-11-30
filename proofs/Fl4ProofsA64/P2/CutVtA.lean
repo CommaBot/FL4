@@ -148,7 +148,12 @@ structure VtEntB (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : S
   aff : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t)
   /-- [J] (S1a) the ASID pools' words the entry's table names (`IrqLayC.tab` / `tabU`'s second halves): aligned, in
   region `.none`, no user words (S1b's `poolW_of_P1` / `ubPool` at a typing state: `EntryInvA.vs` / `PlaceA.pool` /
-  `UbA.pool` at the entry). -/
+  `UbA.pool` at the entry). Not derivable here (gen 12): of `poolW_of_P1`'s inputs only `EntryInvA.vs.tbl` (a
+  non-zero table word names a pool of `Pp`) reads memory, and it reads the table words `atAF ksb hi` at the state it
+  holds at; `LayVt`'s typing state is an existential witness tied to `s` only by the kernel base (`VBase.kb`), and
+  `hmA` relates the snapshot to `s` only on TCB `AFFINITY` words, so nothing here equates `s`'s table words with
+  the typing state's. That no local path writes the table or a pool word is a fact about the run from the typing
+  state to `s` (S1a: `VsTy` at every entry state). -/
   tbP : ∀ hi : U64, hi.val < 128 → ∀ lo : U64, lo.val < 512 → L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 →
     (Aligned (peAF (L.mem s (atAF (L.ksb s) hi)) lo) ∧
       region K.toKLayout (peAF (L.mem s (atAF (L.ksb s) hi)) lo) = .none) ∧
