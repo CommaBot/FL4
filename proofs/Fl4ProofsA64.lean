@@ -770,3 +770,4 @@ import Fl4ProofsA64.P3.EmptyA
 import Fl4ProofsA64.P3.SlotJA
 import Fl4ProofsA64.P3.MoveA
 import Fl4ProofsA64.P3.SwapA
+import Fl4ProofsA64.P3.InsertA
