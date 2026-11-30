@@ -18,6 +18,12 @@ No named premises.
 
 AArch64 copy: the waking signal's `send_signal.tagree` / `tinvF` take P1's [J] `RunVcpuInv` (`hRV`: the woken
 thread runs no VCPU, for AArch64's SC donation), a hypothesis here beside `BufAt` (`hBA`).
+
+AArch64 (P2-A64X gen 3): `fire_wk_step` also returns the woken thread's `VCPU` word as zero at `X`.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireWa
 open Aeneas Aeneas.Std Result
@@ -86,9 +92,11 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
     (rN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k))
     (wN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → k.val ≠ 24 → W (core.num.U64.wrapping_add N k))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -105,7 +113,8 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
       TInv st T Cs Ω H Sg Rp Scs Nt Z Ac Y ∧ FireStop st R Y now ∧ L.ksb Y = L.ksb s ∧ L.cpu Y = L.cpu s ∧
       ∃ w ∈ T, (L.actionW Y = sched.ACTION_RESUME_CURRENT ∨ L.actionW Y = w) ∧ FwKeep st T Ω Sg Scs Z X Y w ∧
         Blocked (L.mem X (stA w)) ∧ L.mem X (affA w) = L.cpu s ∧ w ≠ L.curW X ∧
-        L.mem Y (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X Y N := by
+        L.mem Y (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X Y N ∧
+        L.mem X (vcA w) = 0#u64 := by  -- a64
   have hTX' := hTX
   obtain ⟨⟨Q, Rq, hq⟩, -, hXX, -, -⟩ := hTX
   have hN := hq.nodes _ hq.cur
@@ -137,7 +146,7 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
     hac1 (hwk X1 w31) rN wN rL wL rS wS lkL hLk nRW rCD hSW
   obtain ⟨⟨X2, a2⟩, eX2, -⟩ := spec_ex_fd
     (notification.send_signal.tagree hA X1 a N (L.mem X (tbA TM)) hT1 hNN (hNt N hNN) BA1.1 BA1.2 RV1)
-  obtain ⟨T2, -, k2, c2, w, hwT, act2, kp, wbl, waf, wcur, wrun, wyl, kv⟩ := ssig X2 a2 eX2
+  obtain ⟨T2, -, k2, c2, w, hwT, act2, kp, wbl, waf, wcur, wrun, wyl, kv, wvc⟩ := ssig X2 a2 eX2  -- a64: wvc
   have hsg : (if L.mem X1 (boundA TM) != 0#u64 then
       notification.send_signal st ar X1 a (L.mem X1 (boundA TM)) (L.mem X (tbA TM)) else ok (X1, a)) =
       ok (X2, a2) := by
@@ -163,7 +172,7 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
     intro X1' e1'
     rw [eX1] at e1'
     obtain rfl := ok_inj_ff e1'
-    refine ⟨rL TM ⟨hTMT, hTMl⟩ 3368#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]),
+    refine ⟨rL TM ⟨hTMT, hTMl⟩ 3368#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]) (by simp),
       fun _ => by rw [bX1]; exact gsig, fun X2' a2' e2' => ?_⟩
     rw [hsg] at e2'
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj_ff e2')
@@ -243,7 +252,8 @@ theorem fire_wk_step {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s 
           (by simp [layout.node.REPROGRAM]) (by rw [← eRP', e]))]
       exact hna
   refine ⟨_, a2, hfire, gfire, reprogram.tinv T2, hst, ?_, ?_, w, hwT, by rw [eA]; exact act2, kY, wfacts.1,
-    wfacts.2.1, wfacts.2.2, rY, ?_, kV⟩
+    wfacts.2.1, wfacts.2.2, rY, ?_, kV,
+    (tk1 w hwT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans wvc⟩  -- a64
   · rw [L.ksb_wr]; exact k2.trans kX1
   · rw [LawfulStore.cpu_wr]; exact c2.trans cX1
   · rw [← wyl]; exact (tk1 w hwT 3472#u64 (by simp) (by simp) (Or.inl (by simp))).symm

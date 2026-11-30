@@ -400,7 +400,7 @@ theorem irq_dec_guardR {R : U64 → Prop} (hA : P0.ArchTotal ar) (hK : RegionOK 
     rwa [c1] at this
   have gfire : localtimer.fire_ok (guard st R W) s1 (L.cpu s) (L.curW s) p now =
       localtimer.fire_ok st s1 (L.cpu s) (L.curW s) p now :=
-    fire_rdS hK hI hL hY.ntw (fun _ hp ha hr hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf))) rD1 hNt k1 c1 m1
+    fire_rdS hK hI hL hY.ntw (fun _ hp ha hr _ hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf))) rD1 hNt k1 c1 m1
       etip eb (L.curW s) now
   refine tr_bind (fun ok1 e1 _ => ?_) (fun ok1 _ hk => ?_)
   · cases b4 <;> cases due
