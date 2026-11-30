@@ -628,3 +628,6 @@ import Fl4ProofsA64.P2.SlOnceR1
 import Fl4ProofsA64.P2.SlOnceR2
 import Fl4ProofsA64.P2.SlOnceT2
 import Fl4ProofsA64.P2.FireVcpu
+import Fl4ProofsA64.P2.CutRrA
+import Fl4ProofsA64.P2.CutNbwA
+import Fl4ProofsA64.P2.CutSlA
