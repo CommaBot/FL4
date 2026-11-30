@@ -8,23 +8,33 @@ the A64 top already carries:
 * **`E2E.LocalPath.restrict`**: a local path with its entry states narrowed to `Q ⊆ Pre` (`Q` kept by aligned user
   writes); same body, sets and obligations.
 * **`vfar_ntfnA`** (x86_64 `vfar_ntfn`, `P2/E2EVHeap.lean`): a notification's `TAIL_STATE` is `VFar`, from P1's `BXI`.
-* **`VtEntB`**: `VtEntA` less **`iqV`** and **`nfar`**; **`VtEntB.toA`** derives both:
+* **`VtEntB`** (gen 11): `VBase` + `hub` [P] + `aff` [J] (S1a) + `tbP` [J] (S1a, the ASID pools' words the entry's
+  table names); **`VtEntB.toA h`** derives the rest of `VtEntA` at `h : LayVt`:
+  - `ntw` (**`LayVt.ntw`**: `LayP.region_ntfn` at the typing state, `i.Nt = i.H.ntfns`);
+  - `sl` (**`LayVt.sl`**: S1b's `stLay_Ub` at the typing state, same kernel base `VBase.kb`; this core's node by
+    `VBase.nodeReg`);
+  - `ly` (**`LayVt.ly`**: S1b's `lowW_of_P1` / `asidTab_of_P1` / `ubLow` / `ubTab` / `tslots_of_P1` at the typing
+    state, `ntw`, the pools' half by `tbP`);
   - `iqV` (the IRQ's state word, `ksb + 224 + 8 irq`, is in no VCPU) from P1's VCPU typing at the layout's typing
-    state (`VcTy.ks`: no VCPU word is a word of the first 223488 bytes of the kernel-state block; `VcOK.fit`), with
-    `VxLay.vA` and `IrqLayC.iq`'s alignment (`vlj_down`);
+    state (`VcTy.ks`; `VcOK.fit`), with `VxLay.vA` and `IrqLayC.iq`'s alignment (`vlj_down`);
   - `nfar` from the entry's `BXI` (`vfar_ntfnA`; the bound notification is in `Nt`, `XInv`'s `bnd`) and `Nt` typed
     in the heap.
 * **`LayVt`** [J] (S1a): `E2EFl4VXS`'s `LayVb'` with the index heap `i.H` as the typing heap (so `Nt = H.ntfns` types
-  P1's notifications in `i.H`); **`LayVt.facts`**: `VxLay`, `LayIxb`, `hNt`, `VcTy.ks`, `VcOK.fit`.
-* **`VtPremVB`** / **`vt_localPathX`**: `vt_localPathG` with `hLay` / `hNt` / `iqV` / `nfar` from `LayVt`,
+  P1's notifications in `i.H`; gen 11: also `i.Sg = i.H.frame`, as `LayIxb`); **`LayVt.facts`**: `VxLay`, `LayIxb`,
+  `hNt`, `VcTy.ks`, `VcOK.fit`.
+* (gen 11) **`LayVt.wrB`** / **`LayVt.wrT`**: `VBase` / `VtEntB` survive an aligned user write (the word is a `UsrW`
+  word by `LayIxb.usrW`; S1b's `bxi_wrU`, `usr_node`, `usr_tcb`, `usr_scCore`), so `hEU` is discharged.
+* **`VtPremVB`** / **`vt_localPathX`**: `vt_localPathG` with `hLay` / `hNt` from `LayVt`, `hEU` by `LayVt.wrT`,
   **`hlk`** from **`rd : LkKernelReadsA`** [P] (`kd_of_kernelReads_Ub` at `LayVt`'s `LayIxb`), `MasksWr` the top's,
   entry states `VtEntB`;
-  **`VrePremVB`** / **`vre_localPathX`**: `vre_localPathG` likewise (`hLay` from `LayVt`, `hlk` from `rd`).
+  **`VrePremVB`** / **`vre_localPathX`**: `vre_localPathG` likewise (`hLay` from `LayVt`, `hEU` by `LayVt.wrB`,
+  `hlk` from `rd`), entry states narrowed to `VBase` (`ntw` by `LayVt.ntw`).
 
 Premises of `vt_localPathX` (no [W]): `hm` [P] (`MasksWr`, the top's), `hA`, `RegionOKV` / `UserOKV` (the map
-instance's `ROK`); `VtPremVB`: `lv : LayVt` [J] (S1a), `hmA` [J], `hEU` [J] (at `VtEntB`), `rd` [P]
-(`LkKernelReadsA`); entry states `VtEntB`: `VrePre`'s (`VBase`, `ntw` [J]), `hub` [P], `sl` / `ly` / `aff` [J].
-`iqV`, `nfar`, `hLay`, `hNt`, `hlk` discharged. `vre_localPathX`: `lv` [J], `hEU` [J], `rd` [P]; entry states `VrePre`.
+instance's `ROK`); `VtPremVB`: `lv : LayVt` [J] (S1a), `hmA` [J], `rd` [P] (`LkKernelReadsA`); entry states
+`VtEntB`: `VBase`'s, `hub` [P] (PR #134), `aff` [J] (S1a), `tbP` [J] (S1a). Discharged: `iqV`, `nfar`, `hLay`, `hNt`,
+`hlk` (gen 10); `ntw`, `sl`, `ly` (but its pools' half, `tbP`), `hEU` (gen 11). `vre_localPathX`: `lv` [J], `rd` [P];
+entry states `VBase`.
 -/
 import Fl4ProofsA64.P2.VtLP
 import Fl4ProofsA64.P2.E2EFl4VX
@@ -128,46 +138,27 @@ theorem vfar_ntfnA (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) {n : U64} (hn : n
     omega
 
 variable (st) in
-/-- **The VM-timer entry facts less `iqV` and `nfar`** (module docstring; fields as `VtEntA`'s). -/
+/-- **The VM-timer entry facts the integration still asks** (gen 11: `VtEntA` less every fact `LayVt` gives; module
+docstring): `VBase`, `hub` [P], `aff` [J] (S1a) and `tbP` [J] (S1a). -/
 structure VtEntB (K : KLayoutV) (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat)
-    (Ac : Set U64) (irq : U64) (s : S) : Prop extends VrePre st K T Cs Ω H Sg Rp Scs Nt Z Ac s where
+    (Ac : Set U64) (irq : U64) (s : S) : Prop extends VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s where
   /-- [P] the current thread has no bound VCPU (FL4 PR #134; `VtEntA.hub`). -/
   hub : CurUnbound K.vcpuOf (L.curW s)
-  /-- [J] P2-A64T's timer-path layout facts (`VtEntA.sl`). -/
-  sl : StLay K.toKLayout st T Scs Z s
-  /-- [J] the IRQ layout without `RUN_VCPU = 0` (`VtEntA.ly`). -/
-  ly : IrqLayC K.toKLayout st Nt irq s
-  /-- [J] p2j `AffSc` (`VtEntA.aff`). -/
+  /-- [J] (S1a) p2j `AffSc` (`VtEntA.aff`; S1b's J5, a fact of P1's state at the entry). -/
   aff : ∀ t ∈ T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.mem s (affA t)
+  /-- [J] (S1a) the ASID pools' words the entry's table names (`IrqLayC.tab` / `tabU`'s second halves): aligned, in
+  region `.none`, no user words (S1b's `poolW_of_P1` / `ubPool` at a typing state: `EntryInvA.vs` / `PlaceA.pool` /
+  `UbA.pool` at the entry). -/
+  tbP : ∀ hi : U64, hi.val < 128 → ∀ lo : U64, lo.val < 512 → L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 →
+    (Aligned (peAF (L.mem s (atAF (L.ksb s) hi)) lo) ∧
+      region K.toKLayout (peAF (L.mem s (atAF (L.ksb s) hi)) lo) = .none) ∧
+      peAF (L.mem s (atAF (L.ksb s) hi)) lo ∉ K.user
 
-/-- `VtEntA` gives `VtEntB` (forgetting `iqV`, `nfar`). -/
+/-- `VtEntA` gives `VtEntB`. -/
 theorem VtEntA.toB (E : VtEntA st K T Cs Ω H Sg Rp Scs Nt Z Ac irq s) :
     VtEntB st K T Cs Ω H Sg Rp Scs Nt Z Ac irq s :=
-  ⟨E.toVrePre, E.hub, E.sl, E.ly, E.aff⟩
-
-/-- **`VtEntB` gives `VtEntA`** (module docstring): `iqV` from `VcTy.ks` / `VcOK.fit` at the layout's base, `nfar`
-from `BXI` (`vfar_ntfnA`) and `Nt` typed in `H`. -/
-theorem VtEntB.toA
-    (hks : ∀ b, VcW K.vcpus b → ∀ o : U64, o.val < 223488 → core.num.U64.wrapping_add K.ksb o ≠ b)
-    (hfit : ∀ v ∈ K.vcpus, v.val + 4096 ≤ 2 ^ 64) (hNt : ∀ q ∈ Nt, H q = some .ntfn)
-    (E : VtEntB st K T Cs Ω H Sg Rp Scs Nt Z Ac irq s) : VtEntA st K T Cs Ω H Sg Rp Scs Nt Z Ac irq s where
-  toVrePre := E.toVrePre
-  hub := E.hub
-  sl := E.sl
-  ly := E.ly
-  aff := E.aff
-  iqV := by
-    rintro hb i hi ⟨v, hv, h1, h2⟩
-    obtain ⟨q1, -⟩ := E.ly.iq hb i hi
-    have hvA : v.val % 8 = 0 := E.lay.vA v hv
-    obtain ⟨a, ha, hW⟩ := vlj_down hv (hfit v hv) hvA h1 h2
-    have hiv := S1b.state_off_val hb hi
-    have q1' : (core.num.U64.wrapping_add (L.ksb s) i).val % 8 = 0 := q1
-    have e : a = core.num.U64.wrapping_add (L.ksb s) i := UScalar.eq_of_val_eq (by omega)
-    exact hks a hW i (by omega) (by rw [E.kb, e])
-  nfar := fun hb =>
-    have hn := E.bxi.2.2.1.2.2.bnd _ E.toVBase.cT hb
-    vfar_ntfnA E.bxi hn (hNt _ hn)
+  ⟨E.toVBase, E.hub, E.aff, fun hi hhi lo hlo h0 =>
+    ⟨(E.ly.tab hi hhi).2 lo hlo h0, (E.ly.tabU hi hhi).2 lo hlo h0⟩⟩
 
 end
 
@@ -200,50 +191,214 @@ section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
 
 /-- **[J] (S1a) the layout is the bridge layout at `i.Ub` of a typing state whose heap is `i.H`** (`LayVb'` with the
-heap fixed to the index's: P1's sets `i.Nt` / `i.T` / `i.Scs` / `i.Z` are `i.H`'s). -/
+heap fixed to the index's: P1's sets `i.Nt` / `i.T` / `i.Sg` / `i.Scs` / `i.Z` are `i.H`'s; gen 11: `i.Sg`, as
+`LayIxb`'s). -/
 def LayVt (i : VxArgA S) (K : KLayoutV) : Prop :=
   ∃ (s : S) (U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (n : Nat) (m : U64 → U64),
     K = layoutVA i.H (L.ksb s) n i.OS i.Ub i.Vc m ∧ EntryInvA st i.H i.Cs i.OS U Ac Pp Tb Lv s ∧
       PlaceA st i.H i.OS U Pp s ∧ UbA st i.H i.Cs i.OS i.Vc Pp i.Ub s ∧ (∀ c : U64, c ∈ i.Cs ↔ c.val < n) ∧
-      n ≤ 128 ∧ i.Nt = i.H.ntfns ∧ i.T = i.H.tcbs ∧ i.Scs = i.H.scs ∧ i.Z = i.H.scBits
+      n ≤ 128 ∧ i.Nt = i.H.ntfns ∧ i.T = i.H.tcbs ∧ i.Scs = i.H.scs ∧ i.Z = i.H.scBits ∧ i.Sg = i.H.frame
 
 variable {st}
 
 /-- **What `LayVt` gives** (module docstring): `VxLay` (`vxLay_Ub`), a `LayIxb` (`LayIxb.of`), `Nt` typed in `i.H`,
 and P1's VCPU typing at the layout's base (`VcTy.ks`, `VcOK.fit`). -/
 theorem LayVt.facts {i : VxArgA S} {K : KLayoutV} (h : LayVt st i K) :
-    VxLay K ∧ LayIxb st K.toKLayout i.T i.Cs i.H i.H.frame i.Scs i.Z ∧ (∀ q ∈ i.Nt, i.H q = some .ntfn) ∧
+    VxLay K ∧ LayIxb st K.toKLayout i.T i.Cs i.H i.Sg i.Scs i.Z ∧ (∀ q ∈ i.Nt, i.H q = some .ntfn) ∧
       (∀ b, VcW K.vcpus b → ∀ o : U64, o.val < 223488 → core.num.U64.wrapping_add K.ksb o ≠ b) ∧
       ∀ v ∈ K.vcpus, v.val + 4096 ≤ 2 ^ 64 := by
-  obtain ⟨s, U, Ac, Pp, Tb, Lv, n, m, rfl, E, P, W, hcs, hn, hN, hT, hS, hZ⟩ := h
+  obtain ⟨s, U, Ac, Pp, Tb, Lv, n, m, rfl, E, P, W, hcs, hn, hN, hT, hS, hZ, hG⟩ := h
   refine ⟨vxLay_Ub E P W hcs hn m, ?_, fun q hq => by rw [hN] at hq; exact hq, W.vty.ks, W.vc.fit⟩
-  rw [hT, hS, hZ]
+  rw [hT, hS, hZ, hG]
   exact Fl4ProofsA64.P2.S1b.LayIxb.of E P W hcs hn
+
+section ent
+open Fl4ProofsA64.P0.Consts
+open Fl4ProofsA64.P2.OwnMap (region fld_val)
+variable {i : VxArgA S} {K : KLayoutV}
+
+/-- **`VrePre.ntw` from `LayVt`**: a notification's 64 bytes are words of its region (`LayP.region_ntfn` at the
+typing state, `i.Nt = i.H.ntfns`). -/
+theorem LayVt.ntw (h : LayVt st i K) :
+    ∀ p ∈ i.Nt, ∀ k : U64, k.val < 64 → region K.toKLayout (core.num.U64.wrapping_add p k) = .ntfn p := by
+  obtain ⟨s0, U, Ac, Pp, Tb, Lv, n, m, rfl, E, P, W, hcs, hn, hN, -⟩ := h
+  intro p hp k hk
+  rw [hN] at hp
+  have hl := S1b.layP_Ub E P W hcs hn (Sl := i.OS) fun _ h => h
+  have hf := E.heap.fits p _ hp
+  simp only [HKind.bits] at hf
+  have hv' : (core.num.U64.wrapping_add p k).val = p.val + k.val := fld_val (by omega)
+  exact hl.region_ntfn hp ⟨by omega, by omega⟩
+
+/-- **`VtEntA.sl` (`StLay`) from `LayVt`** at a `VBase` state: this core's node by `VBase.nodeReg`, the rest
+(`stLay_Ub` at the typing state) reads only the kernel base (`VBase.kb`). -/
+theorem LayVt.sl (h : LayVt st i K) {s : S}
+    (B : VBase st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac s) : StLay K.toKLayout st i.T i.Scs i.Z s := by
+  have nd := B.nodeReg
+  have kb := B.kb
+  obtain ⟨s0, U, Ac, Pp, Tb, Lv, n, m, rfl, E, P, W, hcs, hn, -, hT, hS, hZ, -⟩ := h
+  have ek : L.ksb s = L.ksb s0 := kb.symm
+  have v := S1b.stLay_Ub E P W hcs hn
+  rw [hT, hS, hZ]
+  exact ⟨nd, v.tcb, v.sc, (by rw [ek]; exact v.dom), (by rw [ek]; exact v.dtm), (by rw [ek]; exact v.domA),
+    (by rw [ek]; exact v.dtmA), v.user, (by rw [ek]; exact v.domU), (by rw [ek]; exact v.dtmU)⟩
+
+/-- **`VtEntA.ly` (`IrqLayC`) from `LayVt`** at a `VBase` state with `tbP`: the IRQ state, kernel-root and ASID-table
+words by S1b's `lowW_of_P1` / `asidTab_of_P1` / `ubLow` / `ubTab` at the typing state (same kernel base), the
+notifications by `LayVt.ntw`, the current thread's slot words by `tslots_of_P1` (`i.T = i.H.tcbs`), the pools'
+words by `tbP`. -/
+theorem LayVt.ly (h : LayVt st i K) {irq : U64} {s : S}
+    (B : VBase st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac s)
+    (tbP : ∀ hi : U64, hi.val < 128 → ∀ lo : U64, lo.val < 512 → L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 →
+      (Aligned (peAF (L.mem s (atAF (L.ksb s) hi)) lo) ∧
+        region K.toKLayout (peAF (L.mem s (atAF (L.ksb s) hi)) lo) = .none) ∧
+        peAF (L.mem s (atAF (L.ksb s) hi)) lo ∉ K.user) :
+    IrqLayC K.toKLayout st i.Nt irq s := by
+  have hcT := B.cT
+  have kb := B.kb
+  have hNw := h.ntw
+  obtain ⟨s0, U, Ac, Pp, Tb, Lv, n, m, rfl, E, P, W, hcs, hn, -, hT, -, -, -⟩ := h
+  have ek : L.ksb s = L.ksb s0 := kb.symm
+  have ekr : krA (L := L) s = krA (L := L) s0 := by unfold krA; rw [ek]
+  have hkr : layout.ks.KERNEL_ROOT.val = 48 := by simp [layout.ks.KERNEL_ROOT]
+  have wkr := S1b.lowW_of_P1 E.nil P.nil hcs hn (o := layout.ks.KERNEL_ROOT) (by omega) (by omega)
+  have tA := S1b.asidTab_of_P1 (Sl := i.OS) (U := ∅) E.nil P.nil hcs hn fun _ h => h
+  have hcH : i.H (L.curW s) = some .tcb := by rw [hT] at hcT; exact hcT
+  have hl := S1b.layP_Ub E P W hcs hn (Sl := i.OS) fun _ h => h
+  refine
+    { iq := fun hb j hj => ?_
+      kr := (by rw [ekr]; exact ⟨wkr.1, wkr.2.1⟩)
+      tab := fun hi hhi => ⟨(by rw [ek]; exact ⟨(tA hi hhi).2, (tA hi hhi).1⟩),
+        fun lo hlo h0 => (tbP hi hhi lo hlo h0).1⟩
+      ntw := hNw
+      cs := fun k hk h16 => ?_
+      iqU := fun hb j hj => ?_
+      krU := (by rw [ekr]; exact S1b.ubLow W (o := layout.ks.KERNEL_ROOT) (by omega) (by omega))
+      tabU := fun hi hhi => ⟨(by rw [ek]; exact S1b.ubTab E P W hhi), fun lo hlo h0 => (tbP hi hhi lo hlo h0).2⟩ }
+  · have := S1b.state_off_val hb hj
+    have w := S1b.lowW_of_P1 E.nil P.nil hcs hn (o := j) (by omega) (by omega)
+    rw [ek]
+    exact ⟨w.1, w.2.1⟩
+  · let i' : U64 := ⟨BitVec.ofNat 64 (k.val / 32)⟩
+    have hiv : i'.val = k.val / 32 := by
+      show (BitVec.ofNat 64 (k.val / 32)).toNat = _
+      simp only [BitVec.toNat_ofNat]; omega
+    obtain ⟨hsv, -, hf⟩ := S1b.slotIdx_in E hcH (i := i') (by omega)
+    obtain ⟨hsl, hts⟩ := S1b.tslots_of_P1 (n := n) E P hcH (i := i') (by omega)
+    have hkv : (core.num.U64.wrapping_add (L.curW s) k).val = (L.curW s).val + k.val := fld_val (by omega)
+    exact ⟨slotIdx (L.curW s) i', hl.slj_region_slot hsl ⟨by omega, by omega⟩, hts, by omega⟩
+  · have := S1b.state_off_val hb hj
+    rw [ek]
+    exact S1b.ubLow W (by omega) (by omega)
+
+/-- **`VBase` across an aligned user write** at `LayVt` (`VtPremVB.hEU` / `VrePremVB.hEU`'s base, gen 11): the
+written word is a `UsrW` word (`LayIxb.usrW`); `bxi` by `bxi_wrU`, every other field reads node, TCB or SC words
+(`usr_node`, `usr_tcb`, `usr_scCore`). -/
+theorem LayVt.wrB (h : LayVt st i K) {s : S} (B : VBase st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac s)
+    {b : U64} (hb : b ∈ K.user) (v : U64) :
+    VBase st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac (L.wr s b v) ∧
+      UsrW st i.T i.Cs i.H i.Sg i.Scs i.Z s b := by
+  have hU : UsrW st i.T i.Cs i.H i.Sg i.Scs i.Z s b := h.facts.2.1.usrW B.kb.symm hb
+  have h0 := B.bxi.1.choose_spec.choose_spec
+  have hTP : TcbPlaced i.T := h0.tcbs
+  obtain ⟨ec, es⟩ := S1b.cur_wrU B.bxi hU v
+  have etm : L.mem (L.wr s b v) (tmA (L := L) (L.wr s b v)) = L.mem s (tmA (L := L) s) := by
+    show L.mem _ (L.nodeAt _ (L.cpu _) _) = _
+    rw [nodeAt_wr, L.cpu_wr]
+    exact S1b.usr_node hU (h0.nodes _ h0.cur) h0.cur (by simp [layout.node.TIMER_MIN])
+      (by simp [layout.node.TIMER_MIN]) v
+  refine ⟨
+    { bxi := S1b.bxi_wrU B.bxi hU v
+      lay := B.lay
+      kb := by rw [L.ksb_wr]; exact B.kb
+      nc := by rw [L.cpu_wr]; exact B.nc
+      hT := B.hT
+      curAff := ?_
+      csc := by rw [es]; exact B.csc
+      hSc := B.hSc
+      cscCore := ?_
+      tmc := ?_ }, hU⟩
+  · have e : L.mem (L.wr s b v) (affA (L.curW s)) = L.mem s (affA (L.curW s)) :=
+      S1b.usr_tcb hU hTP h0.curT (o := 3520#u64) (by simp) (by simp) v
+    rw [ec, L.cpu_wr, e]; exact B.curAff
+  · rw [es, L.cpu_wr, S1b.usr_scCore hU B.bxi.2.2.1.1 B.bxi.2.2.1.2.2.cur v]; exact B.cscCore
+  · intro h1
+    rw [etm] at h1 ⊢
+    have hm : L.mem s (tmA (L := L) s) ∈ i.T := (B.bxi.2.2.1.2.2.tm.min _ h0.cur).resolve_left h1
+    have ed : L.mem (L.wr s b v) (tdA (L.mem s (tmA (L := L) s))) = L.mem s (tdA (L.mem s (tmA (L := L) s))) :=
+      S1b.usr_tcb hU hTP hm (o := 3528#u64) (by simp) (by simp) v
+    have eh : L.mem (L.wr s b v) (thA (L.mem s (tmA (L := L) s))) = L.mem s (thA (L.mem s (tmA (L := L) s))) :=
+      S1b.usr_tcb hU hTP hm (o := 3568#u64) (by simp) (by simp) v
+    rw [ed, eh, L.cpu_wr]; exact B.tmc h1
+
+/-- **`VtEntB` across an aligned user write** at `LayVt` (`VtPremVB.hEU` [J] discharged, gen 11): `LayVt.wrB`, `hub`
+by the kept current thread, `aff` as S1b's `irqEnt_wrU`, `tbP` by the kept ASID-table words (aligned, no user
+words: `LayVt.ly`). -/
+theorem LayVt.wrT (h : LayVt st i K) {irq : U64} {s : S}
+    (E : VtEntB st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac irq s) {b : U64} (hb : b ∈ K.user)
+    (hba : Aligned b) (v : U64) : VtEntB st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac irq (L.wr s b v) := by
+  obtain ⟨B', hU⟩ := h.wrB E.toVBase hb v
+  have Y := h.ly (irq := irq) E.toVBase E.tbP
+  have h0 := E.bxi.1.choose_spec.choose_spec
+  have hTP : TcbPlaced i.T := h0.tcbs
+  have ec := (S1b.cur_wrU E.bxi hU v).1
+  have et : ∀ hi : U64, hi.val < 128 →
+      L.mem (L.wr s b v) (atAF (L.ksb s) hi) = L.mem s (atAF (L.ksb s) hi) := fun hi hhi =>
+    mem_wr_ne' hba (Y.tab hi hhi).1.1 fun e => (Y.tabU hi hhi).1 (e ▸ hb)
+  refine ⟨B', (by unfold CurUnbound; rw [ec]; exact E.hub), fun t ht h1 => ?_, fun hi hhi lo hlo h0' => ?_⟩
+  · have hS : L.mem (L.wr s b v) (scA t) = L.mem s (scA t) :=
+      S1b.usr_tcb hU hTP ht (o := 3464#u64) (by simp) (by simp) v
+    rw [hS] at h1 ⊢
+    rw [S1b.usr_scCore hU E.bxi.2.2.1.1 (E.bxi.2.2.1.2.2.bound t ht h1).1 v,
+      show L.mem (L.wr s b v) (affA t) = L.mem s (affA t) from
+        S1b.usr_tcb hU hTP ht (o := 3520#u64) (by simp) (by simp) v]
+    exact E.aff t ht h1
+  · rw [L.ksb_wr, et hi hhi] at h0' ⊢
+    exact E.tbP hi hhi lo hlo h0'
+
+/-- **`VtEntB` gives `VtEntA` at `LayVt`** (module docstring): `ntw` / `sl` / `ly` by `LayVt.ntw` / `.sl` / `.ly`,
+`iqV` from `VcTy.ks` / `VcOK.fit` at the layout's base (`vlj_down`), `nfar` from `BXI` (`vfar_ntfnA`) and `Nt` typed
+in `i.H`. -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.VtEntB.toA (h : LayVt st i K) {irq : U64} {s : S}
+    (E : VtEntB st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac irq s) :
+    VtEntA st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac irq s where
+  toVrePre := ⟨E.toVBase, h.ntw⟩
+  hub := E.hub
+  sl := h.sl E.toVBase
+  ly := h.ly E.toVBase E.tbP
+  aff := E.aff
+  iqV := by
+    rintro hb j hj ⟨v, hv, h1, h2⟩
+    obtain ⟨q1, -⟩ := (h.ly (irq := irq) E.toVBase E.tbP).iq hb j hj
+    have hvA : v.val % 8 = 0 := E.lay.vA v hv
+    obtain ⟨a, ha, hW⟩ := vlj_down hv (h.facts.2.2.2.2 v hv) hvA h1 h2
+    have hiv := S1b.state_off_val hb hj
+    have q1' : (core.num.U64.wrapping_add (L.ksb s) j).val % 8 = 0 := q1
+    have e : a = core.num.U64.wrapping_add (L.ksb s) j := UScalar.eq_of_val_eq (by omega)
+    exact h.facts.2.2.2.1 a hW j (by omega) (by rw [E.kb, e])
+  nfar := fun hb =>
+    have hn := E.bxi.2.2.1.2.2.bnd _ E.toVBase.cT hb
+    vfar_ntfnA E.bxi hn (h.facts.2.2.1 _ hn)
+
+end ent
 
 variable (st)
 
-/-- **The VM-timer path's premises at `(K, m)`** (module docstring). -/
+/-- **The VM-timer path's premises at `(K, m)`** (module docstring; gen 11: `hEU` discharged, `LayVt.wrT`). -/
 structure VtPremVB (j : VtArgA S) (K : KLayoutV) (m : U64 → U64) : Prop where
   /-- [J] (S1a) the layout is the bridge layout of a typing state with heap `j.x.H` (`LayVt`). -/
   lv : LayVt st j.x K
-  /-- [J] the snapshot's `AFFINITY` words (`vt_localPathG`'s `hmA`, at `VtEntB` states). -/
+  /-- [J] the snapshot's `AFFINITY` words (`vt_localPathG`'s `hmA`, at `VtEntB` states; the map instance's snapshot,
+  as `VxPremVB'.hmA` / `RrPremVB.hmA`). -/
   hmA : ∀ s, VtEntB st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac j.irq s →
     ∀ d, K.heap d = some .tcb → m (fld d oAFFINITY) = L.mem s (fld d oAFFINITY)
-  /-- [J] an aligned user write keeps the entry facts (`vt_localPathG`'s `hEU`, at `VtEntB`). -/
-  hEU : ∀ s b v, VtEntB st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac j.irq s →
-    b ∈ K.user → Aligned b →
-    VtEntB st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac j.irq (L.wr s b v)
   /-- [P] the lock map reads only aligned kernel words (the shared `LkKernelReadsA`; `hlk` from it). -/
   rd : LkKernelReadsA (L := L) K.toKLayout j.x.Locks
 
-/-- **`arm_vm_entry_ready`'s premises at `(K, m)`** (module docstring). -/
+/-- **`arm_vm_entry_ready`'s premises at `(K, m)`** (module docstring; gen 11: `hEU` discharged, `LayVt.wrB`). -/
 structure VrePremVB (j : VreArgA S) (K : KLayoutV) (m : U64 → U64) : Prop where
   /-- [J] (S1a) `LayVt`. -/
   lv : LayVt st j.x K
-  /-- [J] an aligned user write keeps the entry facts (`vre_localPathG`'s `hEU`). -/
-  hEU : ∀ s b v, VrePre st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac s →
-    b ∈ K.user → Aligned b →
-    VrePre st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac (L.wr s b v)
   /-- [P] `LkKernelReadsA`. -/
   rd : LkKernelReadsA (L := L) K.toKLayout j.x.Locks
 
@@ -251,7 +406,7 @@ variable {st}
 variable (hm : E2E.MasksWr st) (hA : P0.ArchTotal ar)
 
 /-- **The VM-timer run as a local path at the integration's premises** (module docstring): `vt_localPathG` with
-`hLay` / `hNt` / `hlk` from `VtPremVB`, entry states narrowed to `VtEntB` (`iqV`, `nfar` by `VtEntB.toA`). -/
+`hLay` / `hNt` / `hlk` from `VtPremVB`, `hEU` from `LayVt.wrT`, entry states narrowed to `VtEntB` (`VtEntB.toA`). -/
 def vt_localPathX {j : VtArgA S} {K : KLayoutV} {m : U64 → U64} (hK : RegionOKV K) (hU : UserOKV K)
     (h : VtPremVB st j K m) :
     E2E.LocalPath (ownV K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m) (· ∈ K.user) :=
@@ -259,20 +414,23 @@ def vt_localPathX {j : VtArgA S} {K : KLayoutV} {m : U64 → U64} (hK : RegionOK
   (vt_localPathG (st := st) (T := j.x.T) (Cs := j.x.Cs) (Ω := j.x.Ω) (H := j.x.H) (Sg := j.x.Sg) (Rp := j.x.Rp)
       (Scs := j.x.Scs) (Nt := j.x.Nt) (Z := j.x.Z) (Ac := j.x.Ac) (Locks := j.x.Locks)
       ar hm hA hK hU F.1 F.2.2.1 m j.irq j.pl j.n (fun s E => h.hmA s E.toB)
-      (fun s b v E hb hba => (h.hEU s b v E.toB hb hba).toA F.2.2.2.1 F.2.2.2.2 F.2.2.1)
+      (fun _ _ v E hb hba => (h.lv.wrT E.toB hb hba v).toA h.lv)
       (fun s _ v hb hba => (kd_of_kernelReads_Ub F.2.1 h.rd s).wr hb hba v)).restrict
     (VtEntB (L := L) st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac j.irq)
-    (fun _ E => E.toA F.2.2.2.1 F.2.2.2.2 F.2.2.1) h.hEU
+    (fun _ E => E.toA h.lv) (fun _ _ v E hb hba => h.lv.wrT E hb hba v)
 
 /-- **`arm_vm_entry_ready` as a local path at the integration's premises** (`vre_localPathG`, `hLay` / `hlk` from
-`VrePremVB`). -/
+`VrePremVB`, `hEU` from `LayVt.wrB`; gen 11: entry states narrowed to `VBase`, `ntw` by `LayVt.ntw`). -/
 def vre_localPathX {j : VreArgA S} {K : KLayoutV} {m : U64 → U64} (hK : RegionOKV K) (hU : UserOKV K)
     (h : VrePremVB st j K m) :
     E2E.LocalPath (ownV K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m) (· ∈ K.user) :=
   have F := h.lv.facts
-  vre_localPathG (st := st) (T := j.x.T) (Cs := j.x.Cs) (Ω := j.x.Ω) (H := j.x.H) (Sg := j.x.Sg) (Rp := j.x.Rp)
-    (Scs := j.x.Scs) (Nt := j.x.Nt) (Z := j.x.Z) (Ac := j.x.Ac) (Locks := j.x.Locks)
-    ar j.n hK hU F.1 hm m h.hEU (fun s _ v hb hba => (kd_of_kernelReads_Ub F.2.1 h.rd s).wr hb hba v)
+  (vre_localPathG (st := st) (T := j.x.T) (Cs := j.x.Cs) (Ω := j.x.Ω) (H := j.x.H) (Sg := j.x.Sg) (Rp := j.x.Rp)
+      (Scs := j.x.Scs) (Nt := j.x.Nt) (Z := j.x.Z) (Ac := j.x.Ac) (Locks := j.x.Locks)
+      ar j.n hK hU F.1 hm m (fun _ _ v E hb _ => ⟨(h.lv.wrB E.toVBase hb v).1, h.lv.ntw⟩)
+      (fun s _ v hb hba => (kd_of_kernelReads_Ub F.2.1 h.rd s).wr hb hba v)).restrict
+    (VBase (L := L) st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac)
+    (fun _ B => ⟨B, h.lv.ntw⟩) (fun _ _ v B hb _ => (h.lv.wrB B hb v).1)
 
 end
 
