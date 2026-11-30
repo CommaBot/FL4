@@ -392,6 +392,8 @@ import Fl4ProofsA64.P1.MdbIrqCQ
 import Fl4ProofsA64.P1.MdbSigQ
 import Fl4ProofsA64.P1.MdbXferQ
 import Fl4ProofsA64.P1.MdbSendQ
+import Fl4ProofsA64.P1.MdbSusQ
+import Fl4ProofsA64.P1.MdbRegRQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5300,3 +5302,33 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKQ3
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ3At
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SusW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SusW.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SusW.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofSusW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofSspW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMV.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMR.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDOV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMR.ofNoneE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.cancel_run.wi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.cancel_run.dmr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.suspend.dmr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.suspendQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.suspend_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SusW.osk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofDFBs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRQ.reg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRQ.buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRQ.run
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RRQ.tail
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.read_registers.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_read_registers.armQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readRegsQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readRegs_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
