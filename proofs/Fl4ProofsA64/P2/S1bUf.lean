@@ -28,6 +28,8 @@ it. Every frame then follows from `UsrW` (as gen 5's `S1bUserWr`) and from the r
   **`vm_checks_back`** (the A64 `vm_chk_back`) along the `VmRS`-agreement; the handler's `YIELD_TO` is a TCB word.
 * **`vmF_uf_Ub`**: `VmFPremA.uf` at a `LayIxb` index (`Ub` bridge layout, the index's sets P1's) from `kd`;
   **`VmFPremAb`** (`ix` [J], `mA` [J], `kd` [P]; no `lay`, no `uf`) and **`VmFPremAb.toA`**.
+* Gen 9: **`VmFPremAc`** (`ix` [J], `mA` [J], `rd` [P] = `LkKernelReadsA K i.Locks`, the ruled read-locality, in
+  place of `kd`), **`VmFPremAc.toB : VmFPremAb`** (`kd_of_kernelReads_Ub`) and `VmFPremAc.toA`.
 
 Premises: `VmFPremAb.kd` [P] (new; the docstring argues it), `VmFPremAb.ix` [J] (`LayIxb`: S1a's `EntryInvA`,
 `PlaceA`, `UbA`), `VmFPremAb.mA` [J] (as `VmFPremA.mA`), and the global `MasksWr` [P] (`P2/E2E.lean`, the top's
@@ -310,6 +312,30 @@ structure VmFPremAb (i : E2EA.VmFArgA S) (K : KLayout) (m : U64 → U64) : Prop 
 theorem VmFPremAb.toA (hA : P0.ArchTotal ar) (hm : Fl4ProofsA64.P2.E2E.MasksWr st) {i : E2EA.VmFArgA S}
     {m : U64 → U64} (h : VmFPremAb st ar i K m) : E2EA.VmFPremA st ar i K m :=
   ⟨(Classical.choose_spec h.ix.layWb).lay.2.2.1, h.mA, vmF_uf_Ub hA hm h.ix h.kd⟩
+
+variable (st ar) in
+/-- **vmF's record at a `Ub` bridge layout, `kd` replaced by the read-locality** (A64-P3 gen 9; module docstring):
+`VmFPremAb` with `kd` [P] replaced by `rd` [P] (`LkKernelReadsA`, `P2/KernDetA.lean`). -/
+structure VmFPremAc (i : E2EA.VmFArgA S) (K : KLayout) (m : U64 → U64) : Prop where
+  /-- [J] (S1a: `EntryInvA`, `PlaceA`, `UbA` at some state) the layout is the `Ub` bridge layout and the index's sets
+  are P1's (`VmFPremAb.ix`, verbatim). -/
+  ix : LayIxb st K i.T i.Cs i.H i.Sg i.Scs i.Z
+  /-- [J] `ko`'s memory agrees on TCB affinity words (`VmFPremA.mA`, verbatim). -/
+  mA : ∀ s, VmPre st ar K i.T i.Cs i.Ω i.U i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks s →
+    ∀ d, K.heap d = some .tcb → m (fld d oAFFINITY) = L.mem s (fld d oAFFINITY)
+  /-- **`rd`** [P] (ruled 2026-11-30): the lock map reads only aligned kernel words, off P1's object memory or in the
+  kernel-state block (`LkKernelReadsA`, whose docstring gives the justification: fl4-store's lock `static TABLE` is
+  kernel-image static data outside `K.heap.omega`; `LkKernelReadsA.ghost` for a ghost lock map). -/
+  rd : LkKernelReadsA (L := L) K i.Locks
+
+/-- **`VmFPremAb` from `VmFPremAc`** (`kd` from `rd` by `kd_of_kernelReads_Ub`). -/
+theorem VmFPremAc.toB {i : E2EA.VmFArgA S} {m : U64 → U64} (h : VmFPremAc st ar i K m) : VmFPremAb st ar i K m :=
+  ⟨h.ix, h.mA, kd_of_kernelReads_Ub h.ix h.rd⟩
+
+/-- **`VmFPremA` from `VmFPremAc`** (`VmFPremAc.toB`, then `VmFPremAb.toA`). -/
+theorem VmFPremAc.toA (hA : P0.ArchTotal ar) (hm : Fl4ProofsA64.P2.E2E.MasksWr st) {i : E2EA.VmFArgA S}
+    {m : U64 → U64} (h : VmFPremAc st ar i K m) : E2EA.VmFPremA st ar i K m :=
+  h.toB.toA hA hm
 
 end uf
 

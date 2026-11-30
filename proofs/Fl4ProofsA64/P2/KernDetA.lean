@@ -25,6 +25,12 @@ over `L.mem`. So "the lock map reads only aligned kernel words outside `Ub`" is 
 it is the proposed [P] `hR : LkReadsA R i.Locks` (with `hRa`, `hRk` as in `kd_of_reads_Ub`), the A64 form of the
 glue fact that fl4-sync's held set lives in kernel memory. `R := ∅` is admissible (a ghost lock set determined by
 the core and the kernel base). No existing statement changed (the move is verbatim).
+
+## Gen 9: the approved read-locality [P]
+* **`LkKernelReadsA K Locks`** [P] (ruled 2026-11-30): the shared name of the read-locality premise,
+  `∃ R, LkReadsA R Locks ∧ (∀ x ∈ R, Aligned x) ∧ ∀ x ∈ R, x ∉ K.heap.omega ∨ InW K.ksb 788736 x`; every A64 slot
+  takes it by this name. **`LkKernelReadsA.ghost`**: `R := ∅` for a ghost lock map. **`kd_of_kernelReads_Ub`**:
+  vmF's `kd` from it (`P2/S1bUf.lean`'s `VmFPremAc.toB`).
 -/
 import Fl4ProofsA64.P2.S1bUb
 open Aeneas Aeneas.Std Result
@@ -91,6 +97,29 @@ theorem kd_of_reads_Ub (hI : LayIxb st K T Cs H Sg Scs Z) {R : Set U64} {Locks :
     (hR : LkReadsA (L := L) R Locks) (hRa : ∀ x ∈ R, Aligned x)
     (hRk : ∀ x ∈ R, x ∉ K.heap.omega ∨ InW K.ksb 788736 x) : ∀ s, KernDetA (L := L) K.user Locks s :=
   kernelDetA_of_reads hR hRa (reads_offUb hI hRk)
+
+variable (K) in
+/-- **The lock map reads only kernel words** [P] (architect ruling 2026-11-30 02:19Z, A64-P3 gen 9): `Locks` reads
+only (the core, the kernel base and) aligned words `R`, each either outside P1's object memory `K.heap.omega` or in
+the kernel-state block `[K.ksb, K.ksb + 788736)`. Why: A64's `Locks` is a ghost tied to the model only by
+`E2E.StartAt` [P] (module docstring), so the fact is not derivable; fl4-sync's held set lives in kernel memory —
+fl4-store's lock `static TABLE` is kernel-image static data outside `K.heap.omega`, the per-core held records are
+node words of the kernel-state block — never in user frames. `R := ∅` witnesses any ghost lock map determined by the
+core and the kernel base (`LkKernelReadsA.ghost`). -/
+def LkKernelReadsA (Locks : S → U64 → Prop) : Prop :=
+  ∃ R : Set U64, LkReadsA (L := L) R Locks ∧ (∀ x ∈ R, Aligned x) ∧
+    ∀ x ∈ R, x ∉ K.heap.omega ∨ InW K.ksb 788736 x
+
+/-- A ghost lock map (reading no memory word) satisfies `LkKernelReadsA`, with `R := ∅`. -/
+theorem LkKernelReadsA.ghost {Locks : S → U64 → Prop} (h : LkReadsA (L := L) ∅ Locks) :
+    LkKernelReadsA (L := L) K Locks := ⟨∅, h, fun _ hx => ((Set.mem_empty_iff_false _).1 hx).elim,
+      fun _ hx => ((Set.mem_empty_iff_false _).1 hx).elim⟩
+
+/-- **vmF's `kd`** at a gen-6 bridge layout from `LkKernelReadsA` [P] (`kd_of_reads_Ub` on its witness). -/
+theorem kd_of_kernelReads_Ub (hI : LayIxb st K T Cs H Sg Scs Z) {Locks : S → U64 → Prop}
+    (h : LkKernelReadsA (L := L) K Locks) : ∀ s, KernDetA (L := L) K.user Locks s :=
+  let ⟨_, hR, hRa, hRk⟩ := h
+  kd_of_reads_Ub hI hR hRa hRk
 
 end uf
 
