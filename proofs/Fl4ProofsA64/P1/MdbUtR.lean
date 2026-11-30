@@ -57,6 +57,10 @@ object of `H'` is old or, for a RAM retype, a new object at a creation base; `ut
 creation's start facts are the record **`CrtP`**; **`untyped.retype.stZFCRUG`** / **`stZFCRdUG`** are the reset tops
 with a further fact `K` of the sets and state (at the RAM reset's preempted exit and at the creation's end);
 `stZFCRU` / `stZFCRdU` are their instances at `K := True` (proofs only).
+
+(gen 142) **`untyped.retype.stZFCRUGB`** (`stZFCRUG`'s body, moved): QueueReset's `resetP1Step_holds` at the restart
+state (`ResetOK` as for `reset_untyped.wr`) gives `BlkOK` over the dropped heap at the reset's end to both further
+facts; `stZFCRUG` is its projection (statement unchanged).
 -/
 import Fl4ProofsA64.P1.MdbRstD
 import Fl4ProofsA64.P1.MdbUtC
@@ -341,13 +345,10 @@ theorem untyped.retype.stZFCK (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
     fun _ ⟨H', OS', h1, h2, h3, _⟩ => ⟨H', OS', h1, h2, h3⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **The reset branch of the untyped decode for a RAM untyped** (module docstring): the reset over the restart
-state's facts (`ResetOK` / `BlkOK` / `WuApart` derived from the decode's start), then the creation over the shrunk
-sets; (gen 70) with `UtRV` carried (MdbUtV: kept along the reset's drop, then `untyped.retype.ur`); (gen 75) with any
-further fact `K` of the sets and state: at the reset's preempted exit (`hK`, from the slot's cap, the reset's words
-`RstW` and the kept caps) and at the creation's end (`hI`, from the same facts, the creation's start record `CrtP`
-and the grown heap's facts). -/
-theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+/-- (gen 142) **`stZFCRUG` with `BlkOK` over the dropped heap at the reset's end** (QueueReset's `resetP1Step_holds`
+from the restart state's `BlkOK` / `ResetOK`, given to both further facts; `stZFCRUG`'s body, moved); `stZFCRUG` is
+its projection. -/
+theorem untyped.retype.stZFCRUGB (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot p sb fi : U64} (R : UtDecP st H Cs Sg Rp Nt OS s0 extra slot p sb fi false)
     (e : sched.set_thread_state st s0 (L.curW s0) sched.TS_RESTART = ok s2) (a : A)
     {aligned nt us dest off win : U64} (hU : UtArgs st s0 extra slot p sb fi false true aligned nt us dest off win)
@@ -355,9 +356,19 @@ theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aene
     (hK : ∀ (s1 : S) (i : U64), capA st s1 slot = .Untyped p sb i false →
       WritesIn st s2 s1 (RstW st s2 slot p sb) →
       (∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ slot → capA st s1 y = capA st s0 y) →
+      (∃ Ac1, BlkOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs Cs
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).omega (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).frame (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).replies
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).ntfns
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scBits Ac1 s1) →
       K (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1)
     (hI : ∀ (s1 : S) (a1 : A), WritesIn st s2 s1 (RstW st s2 slot p sb) →
       (∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ slot → capA st s1 y = capA st s0 y) →
+      (∃ Ac1, BlkOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs Cs
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).omega (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).frame (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).replies
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).ntfns
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scBits Ac1 s1) →
       CrtP st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs Sg (OffR p.val (p.val + 2 ^ sb.val) OS) s1 slot p sb
         0#u64 false aligned nt us dest off win → ∀ H' : Heap,
       (∀ q k, H' q = some k → (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k ∨
@@ -396,9 +407,12 @@ theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aene
   have hdn0 := UtArgs.hdn R.ty R.ext hU
   apply untyped.retype.resetT
   refine WP.spec_mono (WP.spec_and (untyped.reset_untyped.stZFC hA hH hO hb2 R.slotw hRk2 hSt2 hF2 hCZ2 hsrc hnd2
-    hW2 a) (untyped.reset_untyped.wr hA hb2 R.slotw hRk2 a)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨⟨⟨hS1, hF1, hC1⟩, i, hci, hi0⟩, hw1⟩
-  dsimp only at hS1 hF1 hC1 hci hw1 ⊢
+    hW2 a) (WP.spec_and (untyped.reset_untyped.wr hA hb2 R.slotw hRk2 a)
+    (resetP1Step_holds (st := st) hA H Cs Ac s2 a slot p sb fi false hb2 hRk2.1 R.slotw hpal hfit P2 hnode2 hsz))) ?_
+  rintro ⟨r, s1, a1⟩ ⟨⟨⟨hS1, hF1, hC1⟩, i, hci, hi0⟩, hw1, H2, Ac2, hbR, hsh, -, -⟩
+  dsimp only at hS1 hF1 hC1 hci hw1 hbR ⊢
+  have e2 := reset_heap_eq hsh
+  subst e2
   have keep : ∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ slot → capA st s1 y = capA st s0 y :=
     fun y hy hyx => (capA_keepRst hO q2 hW2 hsrc hw1 hy hyx).trans (k.capA hy.1)
   have hR1 : UtRV st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1 := by
@@ -409,7 +423,7 @@ theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aene
       rw [hcs] at h1
       exact h1.fi
     · rw [keep y hy hyx]; exact R.ur y hy.1
-  refine ⟨fun hok => ?_, fun e' _ => ⟨_, _, hS1, hF1, hC1, hR1, hK s1 i hci hw1 keep⟩⟩
+  refine ⟨fun hok => ?_, fun e' _ => ⟨_, _, hS1, hF1, hC1, hR1, hK s1 i hci hw1 keep ⟨Ac2, hbR⟩⟩⟩
   have hi := hi0 hok
   subst hi
   have hHd : HeapOK (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) := hH.drop
@@ -478,8 +492,42 @@ theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aene
       (untyped.retype.ur hA hHd hOd hS1 hR1 a1 hxO hci nt us
       dest off win aligned false rfl hn hz hdev hal hfi hA0 hAw hH' hzl.1 hzl.2
       (by rw [← hval]; exact untyped.retype_size.ge4 ers) R.core0 hN0 hnC hhd0 hdO hdn hdc hinj hcan hus)
-      (hI s1 a1 hw1 keep ⟨hHd, hOd, hS1, hF1, hC1, hxO, hci, hn, hus, hz, hAr, R.core0, hN0, hnC, hhd0, hdO, hdn,
+      (hI s1 a1 hw1 keep ⟨Ac2, hbR⟩ ⟨hHd, hOd, hS1, hF1, hC1, hxO, hci, hn, hus, hz, hAr, R.core0, hN0, hnC, hhd0, hdO, hdn,
         hdc, hzO⟩ H' hH' hHH' hHn hEx)
+
+set_option maxHeartbeats 4000000 in
+/-- **The reset branch of the untyped decode for a RAM untyped** (module docstring): the reset over the restart
+state's facts (`ResetOK` / `BlkOK` / `WuApart` derived from the decode's start), then the creation over the shrunk
+sets; (gen 70) with `UtRV` carried (MdbUtV: kept along the reset's drop, then `untyped.retype.ur`); (gen 75) with any
+further fact `K` of the sets and state: at the reset's preempted exit (`hK`, from the slot's cap, the reset's words
+`RstW` and the kept caps) and at the creation's end (`hI`, from the same facts, the creation's start record `CrtP`
+and the grown heap's facts). -/
+theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} (R : UtDecP st H Cs Sg Rp Nt OS s0 extra slot p sb fi false)
+    (e : sched.set_thread_state st s0 (L.curW s0) sched.TS_RESTART = ok s2) (a : A)
+    {aligned nt us dest off win : U64} (hU : UtArgs st s0 extra slot p sb fi false true aligned nt us dest off win)
+    (K : Heap → Set U64 → S → Prop)
+    (hK : ∀ (s1 : S) (i : U64), capA st s1 slot = .Untyped p sb i false →
+      WritesIn st s2 s1 (RstW st s2 slot p sb) →
+      (∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ slot → capA st s1 y = capA st s0 y) →
+      K (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s1)
+    (hI : ∀ (s1 : S) (a1 : A), WritesIn st s2 s1 (RstW st s2 slot p sb) →
+      (∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ slot → capA st s1 y = capA st s0 y) →
+      CrtP st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs Sg (OffR p.val (p.val + 2 ^ sb.val) OS) s1 slot p sb
+        0#u64 false aligned nt us dest off win → ∀ H' : Heap,
+      (∀ q k, H' q = some k → (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k ∨
+        (nt.val ≠ 0 ∧ aligned.val ≤ q.val ∧ q.val + 2 ^ k.bits ≤ aligned.val + win.val * 2 ^ (zA nt.val us).val)) →
+      (∀ q k, (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k → H' q = some k) →
+      (false = false →
+        ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k) →
+      (∀ q k, H' q = some k → (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) q = some k ∨
+        (false = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k)) →
+      untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
+        K H' (OffR p.val (p.val + 2 ^ sb.val) OS) r.2.1 ⦄) :
+    untyped.retype st ar s2 a slot true aligned nt us dest off win false ⦃ r =>
+      ∃ (H' : Heap) (OS' : Set U64), StZ st H' Cs OS' r.2.1 ∧ FrameOK st H' OS' r.2.1 ∧ CoverZ st OS' r.2.1 ∧
+        UtRV st H' OS' r.2.1 ∧ K H' OS' r.2.1 ⦄ :=
+  untyped.retype.stZFCRUGB hA R e a hU K (fun s1 i h1 h2 h3 _ => hK s1 i h1 h2 h3) fun s1 a1 h1 h2 _ => hI s1 a1 h1 h2
 
 /-- **The reset branch of the untyped decode for a RAM untyped** (module docstring): the reset over the restart
 state's facts (`ResetOK` / `BlkOK` / `WuApart` derived from the decode's start), then the creation over the shrunk
