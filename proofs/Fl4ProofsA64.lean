@@ -569,3 +569,4 @@ import Fl4ProofsA64.P2.E2EVA
 import Fl4ProofsA64.P2.E2EVCutA
 import Fl4ProofsA64.P2.E2EFamVA
 import Fl4ProofsA64.P2.E2EFl4VA
+import Fl4ProofsA64.P2.CutRrA
