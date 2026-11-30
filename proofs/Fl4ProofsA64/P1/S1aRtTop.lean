@@ -33,6 +33,12 @@ a64's `untyped.decode.armQIV` (without `SymL` / `PoolObj`, which the column carr
 `S1aCapCol` at the start, aligned `Ub` and `VcCap Vc OS s0`, and post `SysL`, the ruled `Vc'`, the column at `H'`,
 `OS'`, `Vc'` and `S1aCapCol` at `H'`, `OS'`.
 
+(gen 11, item 3) **The hook factored** (as a64's MdbRtArm gen 147), so S1aRtV's shared-`Vn` top reuses it:
+**`S1aEnd0`** (the hook's `Vn`-free fields), **`S1aEndV`** (`S1aEnd0` and one `Vn` carrying both `VcCap` over `V ∪ Vn`
+and the ruled `VcH` witness), **`S1aEndV.init`** (`hI0`), **`UtEnd.s1aEndV`** (`hI`, the former lambda),
+**`S1aEndV.fin`** (the former end). `untyped.decode.s1aColV`'s body now uses them (statement unchanged; `S1aEndI`
+kept, no longer used here).
+
 Named premises: none new (MdbSysZ's [P] `A64FrameMasks`, as `blkI`). Case facts: none new (MdbPoolN's `PoolNamed`
 as read by S1aPoolOff's top).
 -/
