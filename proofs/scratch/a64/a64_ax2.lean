@@ -405,6 +405,13 @@ import Fl4ProofsA64.P1.MdbPrioArm
 import Fl4ProofsA64.P1.MdbArmQZ3
 import Fl4ProofsA64.P1.S1aPoolEnd
 import Fl4ProofsA64.P1.S1aStep3
+import Fl4ProofsA64.P1.MdbArmQH
+import Fl4ProofsA64.P1.MdbSspIns
+import Fl4ProofsA64.P1.MdbSspTail
+import Fl4ProofsA64.P1.MdbSspMig
+import Fl4ProofsA64.P1.MdbSspBind
+import Fl4ProofsA64.P1.MdbSspArm
+import Fl4ProofsA64.P1.MdbArmQHD
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5440,3 +5447,39 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3_s1a
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1a3
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps
+#print axioms Fl4ProofsA64.P1.CaiFr.of_capw7
+#print axioms Fl4ProofsA64.P1.cdt.finalise_slot_immediate.ep8
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.ep8
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.delRC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.transZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SspW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SspW.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SspW.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SspW.ofD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofSspW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SspT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM.relabel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcs_tailQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.smp.migrate_tcb.symV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMD.toV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMV.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMV.thenD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDOV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LvK.of_migV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DonK.of_migV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.bind_tcb.dmv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.sched_params_sc.capS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_tk_thread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_tk_sc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_noe_thread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.not_noe_sc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_sched_params.armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.sspQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps.armQZ3At
