@@ -3470,6 +3470,131 @@ MODULES.update({
                     re=_I4_RE + _I7_RSB + _I8_RS
                     + [(r'(?s)\nsection slot\n.*?\nend top\n', '\n-- a64: not ported section slot / top (`PmObl6`, chain state)\n')]),
 })
+# P2-A64I gen 8, step 2: `roA` of the PageMap slot (x86_64 pte gen 16 `InvPmRoA..E`: `syscall.error_mrs.guardN`,
+# `pmAccN`, `pmRest`, `PmRN`, `PmWN`, `pm_replyOnce`, `pm_tailOnce`, `pm_decOnce`, `pm_entOnce`, `pm_roAG`; slhuf's
+# `invCM_hmid` as `invCM_hmidR`). AArch64 deltas: the decode's named errors are `dpm_runA2` (`P2/InvPmRunA.lean`,
+# with `PmNoLk`, `DpmOutA2`, `dpmOut_ofA2`); rule 8: every walk step reads the tagged `IoRSR (ptU K) s`
+# (`pmRSU_ioRSR`, the `…R` `IoPre` lemmas, `IoPre.midR`), so the guard stores of the walk are
+# `guard st (IoRSR …) (…)`; `pmFinG` takes the [J] premise `hbuf : InvBufJ8`, so `pm_tailOnce` / `pm_decOnce` /
+# `pm_entOnce` / `pm_roAG` take it too; x86_64's `once_agreeJ` is P2-A64S's `once_agree` (`P2/SlOnceL.lean`, same
+# statement).
+_I8_RO_NOTE = ('\n\nAArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArch64\'s (`dpm_runA2`, '
+               '`P2/InvPmRunA.lean`);\nrule 8: the walk reads the tagged `IoRSR (ptU K) s` (`pmRSU_ioRSR`, the `…R` '
+               '`IoPre` lemmas, `invCM_hmidR`);\n`pmFinG`\'s buffer words are the [J] premise `hbuf : InvBufJ8` (x86_64: '
+               'P3 `invBufJ8_of`). A line\n`-- a64: not ported` marks a declaration left out; other deltas are marked '
+               '`-- a64:`.\n-/\n')
+_I8_RS = _I8_RS + [(r'\bP\.(nd|reg|home) \(Locks := Locks\)', r'P.\1R (Locks := Locks)'),
+                   (r'\binvCM_hmid\b', 'invCM_hmidR'), (r'\bdpm_run2\b', 'dpm_runA2'),
+                   (r'\bdpmOut_of2 hout2\b', 'dpmOut_ofA2 ar hout2'), (r'\bpm_s2\b', 'pm_s2A')]
+_I8_ACCN_TEXT = [t for t in _I7_ACC_TEXT if not t[0].startswith(('    (hW : IoWr st W K.heap.scBits s) (hWs',
+                                                                 '      hWk.1 hpeg', '      have hbuf0', 'invRep.guard_errPm'))]
+_I8_ACCN_TEXT += [
+    ('    (hW : IoWr st W K.heap.scBits s) (hWs : ∀ b, IoWS (st := st) K.ptU Locks s b → W b)\n',
+     '    (hW : IoWr st W K.heap.scBits s)\n'
+     '    (hWs : ∀ b, IoWS (st := st) K.ptU Locks s b → ¬ Special K.toKLayoutV b → W b)  -- a64: rule 8\n'),
+    ('      hWk.1 hpeg hpe2\' (fun f => vspace.frame_address.guardK ar s2 a1 f) (vspace.make_user_page.guardF s2 hFt)\n'
+     '      (vspace.huge_pages.guardF s2 hFt) hst (fun y c => obj.Slot.set_cap.guard p.slot y c hW0 hW8)\n'
+     '      (fun y a\' as\' va\' d => funext fun dd => vspace.write_mapping.guard ar y a\' e as\' va\' d dd (hRe _ hRS) (hWe _ hWS hRS.2.1))]\n',
+     '      hcvg hcv2 hpeg hpe2\' hst (fun y c => obj.Slot.set_cap.guard p.slot y c hW0 hW8)  -- a64: `dpm_congrA`\n'
+     '      (fun y a\' e\' as\' va\' f\' at\' => vspace.install_page.guardA ar y a\' _ e\' root as\' va\' f\' at\' false\n'
+     '        (hRe _ hRS) (hWe _ hWS hRS.2.1))]\n'),
+]
+_I8_HB = '    (hbuf : InvBufJ8 st K.toKLayout s)  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'
+_I8_HBA = '    (hbuf : ∀ s, PmPreG st Cs Ω Sg Ac Locks p K μ s → InvBufJ8 st K.toKLayout s)  -- a64: [J]\n'
+_I8_ROC_TEXT = [
+    ('    fun q hq => ⟨pmRSU_ioRS hG hq, fun hu => hq.2.1 (Or.inl hu)⟩\n',
+     '    fun q hq => ⟨pmRSU_ioRS hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`\n'),
+    ('    (fun q hq => ⟨pmRSU_ioRS hG hq, fun hu => hq.2.1 (Or.inl hu)⟩) (fun q hq hu => P.ioWS_nu hq (Or.inl hu))\n',
+     '    (fun q hq => ⟨pmRSU_ioRS hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩) (fun q hq hu => P.ioWS_nu hq (Or.inl hu))\n'),
+    ('    · exact ⟨pmRSU_ioRS hG hq\', fun hu => hq\'.2.1 (Or.inl hu)⟩\n',
+     '    · exact ⟨pmRSU_ioRS hG hq\', fun hu => hq\'.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`\n'),
+    ('    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)\n    (emi :', '    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)\n' + _I8_HB + '    (emi :'),
+    ('    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)\n    (hac :', '    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)\n' + _I8_HB + '    (hac :'),
+    ('(SWr.of_W (P.stw (Locks := Locks)).2)\n    emi C hcap hy hz', '(SWr.of_W (P.stw (Locks := Locks)).2)\n    hbuf emi C hcap hy hz'),
+    ('(SWr.of_W (P.stw (Locks := Locks)).2) emi C ecap hy hz\'', '(SWr.of_W (P.stw (Locks := Locks)).2) hbuf emi C ecap hy hz\''),
+    ('pm_tailOnce hA hE emi C', 'pm_tailOnce hA hE hbuf emi C'),
+    ('(z := (x5, ya, .Ok ())) hA hE emi C', '(z := (x5, ya, .Ok ())) hA hE hbuf emi C'),
+    ('      (fun _ h => Or.inr h) hW (fun b hb => ⟨Or.inl hb, fun hu => P.ioWS_nu hb (Or.inl hu)⟩)\n',
+     '      (fun _ h => Or.inr h) hW (fun b hb _ => ⟨Or.inl hb, fun hu => P.ioWS_nu hb (Or.inl hu)⟩)  -- a64: rule 8\n'),
+]
+_I8_ROD_X86 = """  obtain ⟨-, -, -, -, -, -, hsl, -, -, -⟩ := pm_core hq
+  obtain ⟨-, hf⟩ := P.lay.slot8 _ hsl
+  have r0 : IoRS (st := st) K.ptU Locks s p.slot := by
+    have := pm_slotRS hJ hq P (o := 0#u64) (by simp) (by simp)
+    rwa [wadd_zero hf] at this
+  have r8 := pm_slotRS hJ hq P (o := 8#u64) (by simp) (by simp)
+"""
+_I8_ROD_A64 = """  obtain ⟨-, -, -, -, -, -, hsl, -, hlk, -⟩ := pm_core hq
+  have hf := P.lay.slotf _ hsl  -- a64: `VmLayA` splits x86_64 `slot8`
+  have h0s : p.slot ≠ 0#u64 := fun e => hJ.slots0 (e ▸ hsl)
+  -- a64: rule 8: the tagged slot words (x86_64 `pm_slotRS`)
+  have r0 : IoRSR st K.ptU Locks s p.slot := by
+    have := P.lockSlotR (p := p.slot) hsl (hlk h0s) (o := 0#u64) (by simp) (by simp)
+    rwa [wadd_zero hf] at this
+  have r8 := P.lockSlotR (p := p.slot) hsl (hlk h0s) (o := 8#u64) (by simp) (by simp)
+"""
+_I8_ROD_TEXT = [
+    ('theorem pm_entOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ : U64 → U64} :\n',
+     'theorem pm_entOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ : U64 → U64}\n' + _I8_HBA[:-1].replace(')  --', ') :  --') + '\n'),
+    ('  have hW0 : ∀ q, IoRS (st := st) K.ptU Locks s q → q ∉ K.user := fun q hq hu => hq.2.1 (Or.inl hu)\n',
+     '  have hW0 : ∀ q, IoRS (st := st) K.ptU Locks s q → q ∉ K.user := fun q hq hu => hq.1.2.1 (Or.inl hu)  -- a64\n'),
+    (_I8_ROD_X86, _I8_ROD_A64),
+    ('    fun q hq => ⟨pmRSU_ioRS hG hq, fun hu => hq.2.1 (Or.inl hu)⟩\n',
+     '    fun q hq => ⟨pmRSU_ioRS hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`\n'),
+    ('import Fl4Proofs.P2.InvPmRoC\n', 'import Fl4Proofs.P2.InvPmRoC\nimport Fl4ProofsA64.P2.OnceIte  -- a64: `once_ite0`\n'
+     'import Fl4ProofsA64.P2.IoOnceCC  -- a64: `ite_ret`\n'),
+    ('fun w hw => pm_seen hJ hq P w hw', 'fun w hw => pm_seenR hJ hq P w hw'),
+    ('exact pm_decOnce hA hE ⟨sA, aA, h0⟩', 'exact pm_decOnce hA hE (hbuf s hE) ⟨sA, aA, h0⟩'),
+]
+_I8_ROE_TEXT = [
+    ('theorem pm_roAG (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (hK : RegionOKP K) {number : I64} {m : U64 → U64} :\n',
+     'theorem pm_roAG (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (hK : RegionOKP K) {number : I64} {m : U64 → U64}\n'
+     '    (hbuf : ∀ s, PmPreG st Cs Ω Sg Ac Locks p K m s → InvBufJ8 st K.toKLayout s) :  -- a64: [J]\n'),
+    ('(pm_blkG hA hK)', '(pm_blkG hA hK hbuf)'),
+    ('pm_entOnce (number := number) hA s a', 'pm_entOnce (number := number) hA hbuf s a'),
+    ('exact once_agreeJ hm', 'exact once_agree hm  -- a64: P2-A64S `SlOnceL` (x86_64 `once_agreeJ`)\n   '),
+    ('import Fl4Proofs.P2.InvPmMvC\n', 'import Fl4Proofs.P2.InvPmMvC\nimport Fl4ProofsA64.P2.InvPmLPG7  -- a64: `pm_blkG`\n'),
+]
+_I8_DROP_SL = [(r'(?s)\nsection slot\n.*?\nend top\n', '\n-- a64: not ported section slot / top (`PmObl7`, chain state)\n')]
+MODULES.update({
+    'InvCMOnce@InvCMMidR': _i4(keep=['invCM_hmid'], subs=_I3_PRE,
+                               imports={'Fl4Proofs.P2.IoOnce': 'Fl4ProofsA64.P2.InvDelPteIoR'},
+                               extra_text=[('\n-/\nimport ', '\n\nAArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): '
+                                            '`invCM_hmid` only, as `invCM_hmidR` over the rule-8-tagged\n`IoRSR` '
+                                            '(`IoPre.midR`, `P2/InvDelPteIoR.lean`).\n-/\nimport ')],
+                               re=_I4_RE + [(r'\binvCM_hmid\b', 'invCM_hmidR'), (r'\bP\.mid \(Locks', 'P.midR (Locks'),
+                                            (r'IoRS \(st := st\) K Locks s\b', 'IoRSR st K Locks s')]),
+    'InvURoTr@InvURoNu': _i4(keep=['IoPre.ioWS_nu'], subs=_I3_PRE,
+                             imports={'Fl4Proofs.P2.InvJ': None, 'Fl4Proofs.P2.E2EVFl4W9': None,
+                                      'Fl4Proofs.P2.InvCMOnce': 'Fl4ProofsA64.P2.InvCMMidR'},
+                             extra_text=[('\n-/\nimport ', '\n\nAArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): '
+                                          '`IoPre.ioWS_nu` only.\n-/\nimport '),
+                                         ('import Fl4ProofsA64.P2.InvCMMidR  -- a64: x86_64 P2.InvCMOnce\n',
+                                          'import Fl4ProofsA64.P2.InvCMMidR  -- a64: x86_64 P2.InvCMOnce\n'
+                                          'import Fl4ProofsA64.P2.InvTruncU  -- a64: `IoPre.user_none`\n')],
+                             re=_I4_RE + [(r'(?s)\n/-! ## The entry walk.*?(?=\n/-! ## The truncated rest)', '')]),
+    'InvPmRoA': _i4(keep=['syscall.error_mrs.guardN'],
+                    imports={'Fl4Proofs.P2.InvPmBlkB': 'Fl4ProofsA64.P2.InvPmBlkE'},
+                    extra_text=[('\n-/\nimport ', _I8_RO_NOTE + 'import ')],
+                    re=_I4_RE + [(r'(?s)\nsection run2\n.*?\nend run3\n',
+                                  '\n-- a64: not ported section run2 / run3 (`PmNoLk`, `DpmOutA2`, `dpm_runA2`, `dpmOut_ofA2`: '
+                                  '`P2/InvPmRunA.lean`)\n')]),
+    'InvPmRoB': _i4(keep=['pmAccN'], subs=_I3_PRE,
+                    extra_text=[('\n-/\nimport ', _I8_RO_NOTE + 'import '),
+                                ('      exact ⟨hx, ha, se, rfl, hnl⟩\n',
+                                 '      exact ⟨hx, ha, se, rfl, hnl rfl⟩  -- a64: a page leaf (`dpm_runA2`)\n')] + _I8_ACCN_TEXT,
+                    re=_I4_RE + _I7_RSB + _I7_KSU + _I8_RS),
+    'InvPmRoC': _i4(subs=_I3_PRE,
+                    imports={'Fl4Proofs.P2.InvURoTr': 'Fl4ProofsA64.P2.InvURoNu'},
+                    extra_text=[('\n-/\nimport ', _I8_RO_NOTE + 'import ')] + _I8_ROC_TEXT,
+                    re=_I4_RE + _I7_RSB + _I8_RS),
+    'InvPmRoD': _i4(subs=_I3_PRE,
+                    extra_text=[('\n-/\nimport ', _I8_RO_NOTE + 'import ')] + _I8_ROD_TEXT,
+                    re=_I4_RE + _I7_RSB + _I8_RS),
+    'InvPmRoE': _i4(keep=['pm_roAG'], subs=_I3_PRE,
+                    extra_text=[('\n-/\nimport ', _I8_RO_NOTE + 'import ')] + _I8_ROE_TEXT,
+                    re=_I4_RE + _I7_RSB + _I8_RS + _I8_DROP_SL),
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':

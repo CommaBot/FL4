@@ -659,4 +659,11 @@ import Fl4ProofsA64.P2.InvPmMvA
 import Fl4ProofsA64.P2.InvPmMvB
 import Fl4ProofsA64.P2.E2EVMono
 import Fl4ProofsA64.P2.InvPmMvC
+import Fl4ProofsA64.P2.InvCMMidR
+import Fl4ProofsA64.P2.InvURoNu
+import Fl4ProofsA64.P2.InvPmRoA
+import Fl4ProofsA64.P2.InvPmRoB
+import Fl4ProofsA64.P2.InvPmRoC
+import Fl4ProofsA64.P2.InvPmRoD
+import Fl4ProofsA64.P2.InvPmRoE
 import Fl4ProofsA64.P2.InvPmLPG8
