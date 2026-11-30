@@ -352,6 +352,9 @@ import Fl4ProofsA64.P1.MdbArmQ
 import Fl4ProofsA64.P1.MdbPoolDel
 import Fl4ProofsA64.P1.S1aKeep
 import Fl4ProofsA64.P1.S1aRetype
+import Fl4ProofsA64.P1.MdbPoolIdx
+import Fl4ProofsA64.P1.S1aUser
+import Fl4ProofsA64.P1.S1aKsGlob
 import Fl4ProofsA64.P1.S1aNonUser
 import Fl4ProofsA64.P1.S1aVcH
 open Lean Elab Command in
@@ -4603,6 +4606,40 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ksb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1a
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nand127
+#print axioms Fl4ProofsA64.P1.W7.R.ST.and127_val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AtOff.val_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AtOff.mask
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AtOff.eq_iff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.get
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.mk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.at_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.of_frame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop0.le
+#print axioms Fl4ProofsA64.P1.W7.R.ST.shl9_val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.poolIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finWI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.q
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_asid_table.poolIdx0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.poolIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_pool.poolIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.gone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_pool.gone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed.of_gone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.empty_slot.poolNamed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLY
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffUt.noCh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ntOffU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_ntOffU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCase
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PoolSet
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PlaceNU

@@ -235,6 +235,152 @@ theorem cdt.insert.osK (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x y :
       ∀ z ∈ OS, z ≠ x → z ≠ y → capA st s' z = capA st s z ⦄ :=
   WP.spec_mono (cdt.insert.osKU hO hS hx hy hxy hyc hsc0 hw) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
+/-! ## `PoolIdx` (gen 134) -/
+
+/-- **[case fact, ruled 2026-11-30 01:52Z, gen 134 item 1, form (b)] `PoolIdx`**: every `AsidPool p base` cap of an
+`OS` slot has `base >>> 9 < 128`, and a table entry `i < 128` holding a nonzero `p` is entry `base >>> 9` (the
+guard `p ≠ 0`: empty entries are 0; gen 133's counterexample with `AsidPool 0 b`). -/
+def PoolIdx (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
+  ∀ y ∈ OS, ∀ p base, capA st s y = .AsidPool p base → base.val >>> 9 < 128 ∧
+    ∀ i : U64, i.val < 128 → vspace.asid_table st s i ⦃ e => e = p → p ≠ 0#u64 → i.val = base.val >>> 9 ⦄
+
+theorem nand127 (x : Nat) : x &&& 127 = x % 128 := Nat.and_two_pow_sub_one_eq_mod x 7
+
+theorem and127_val (j : U64) : (j &&& 127#u64).val = j.val % 128 := by
+  rw [UScalar.val_and, show (127#u64).val = 127 from rfl, nand127]
+
+/-- The table offset's value (`AtOff` reads index `i mod 128`). -/
+theorem AtOff.val_eq (i : U64) : (AtOff i).val = 772352 + i.val % 128 * 8 := by
+  have h := (AtOff.v i).2.1
+  unfold AtOff at h ⊢
+  have : (i.val &&& 127) ≤ 127 := Nat.and_le_right
+  have e := nand127 i.val
+  simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits] at h ⊢
+  omega
+
+theorem AtOff.mask (j : U64) : AtOff (j &&& 127#u64) = AtOff j :=
+  UScalar.eq_of_val_eq (by rw [AtOff.val_eq, AtOff.val_eq, and127_val]; omega)
+
+theorem AtOff.eq_iff {i j : U64} : AtOff i = AtOff j ↔ i.val % 128 = j.val % 128 := by
+  constructor
+  · intro e; have := congrArg UScalar.val e; rw [AtOff.val_eq, AtOff.val_eq] at this; omega
+  · intro e; exact UScalar.eq_of_val_eq (by rw [AtOff.val_eq, AtOff.val_eq]; omega)
+
+/-- `PoolIdx`'s clause for one cap, on the raw table words. -/
+theorem PoolIdx.get {s : S} (h : PoolIdx st OS s) {y p base : U64} (hy : y ∈ OS)
+    (hc : capA st s y = .AsidPool p base) : base.val >>> 9 < 128 ∧ ∀ i : U64, i.val < 128 →
+      L.mem s (wa (L.ksb s) (AtOff i)) = p → p ≠ 0#u64 → i.val = base.val >>> 9 := by
+  obtain ⟨h1, h2⟩ := h y hy p base hc
+  refine ⟨h1, fun i hi => ?_⟩
+  have h3 := h2 i hi
+  rw [vspace.asid_table.eq] at h3
+  exact (WP.spec_ok _).1 h3
+
+/-- `PoolIdx` from its clause on the raw table words. -/
+theorem PoolIdx.mk {s : S} (h : ∀ y ∈ OS, ∀ p base, capA st s y = .AsidPool p base → base.val >>> 9 < 128 ∧
+    ∀ i : U64, i.val < 128 → L.mem s (wa (L.ksb s) (AtOff i)) = p → p ≠ 0#u64 → i.val = base.val >>> 9) :
+    PoolIdx st OS s := fun y hy p base hc => by
+  obtain ⟨h1, h2⟩ := h y hy p base hc
+  refine ⟨h1, fun i hi => ?_⟩
+  rw [vspace.asid_table.eq]
+  exact (WP.spec_ok _).2 (h2 i hi)
+
+/-- **The entry holding a nonzero pool** is entry `base >>> 9` (any index, read mod 128). -/
+theorem PoolIdx.at_eq {s : S} {pool base i0 : U64}
+    (hI : ∀ i : U64, i.val < 128 → L.mem s (wa (L.ksb s) (AtOff i)) = pool → pool ≠ 0#u64 → i.val = base.val >>> 9)
+    (hi0 : i0.val = base.val >>> 9) (j : U64) (hj : L.mem s (wa (L.ksb s) (AtOff j)) = pool) (hp : pool ≠ 0#u64) :
+    AtOff j = AtOff i0 := by
+  have h := hI (j &&& 127#u64) (by rw [and127_val]; omega) (by rw [AtOff.mask]; exact hj) hp
+  rw [and127_val] at h
+  exact AtOff.eq_iff.2 (by omega)
+
+/-- **`PoolIdx` along a frame**: the base kept, every table word kept or zero, every `AsidPool` cap of `OS'` an
+`AsidPool` cap of `OS` before (deletion, copies, moves, Assign). -/
+theorem PoolIdx.of_frame {OS' : Set U64} {s s' : S} (hk : L.ksb s' = L.ksb s)
+    (ht : ∀ j, L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) ∨
+      L.mem s' (wa (L.ksb s) (AtOff j)) = 0#u64)
+    (hc : ∀ y ∈ OS', ∀ p b, capA st s' y = .AsidPool p b → ∃ y0 ∈ OS, capA st s y0 = .AsidPool p b)
+    (h : PoolIdx st OS s) : PoolIdx st OS' s' := by
+  refine PoolIdx.mk fun y hy p b hcy => ?_
+  obtain ⟨y0, hy0, hc0⟩ := hc y hy p b hcy
+  obtain ⟨h1, h2⟩ := h.get hy0 hc0
+  refine ⟨h1, fun i hi he hp => ?_⟩
+  rw [hk] at he
+  rcases ht i with e | e
+  · rw [e] at he; exact h2 i hi he hp
+  · rw [e] at he; exact absurd he.symm hp
+
+/-- **`decode_loop0`** (the free-entry search from 0) returns an index `≤ 128`. -/
+theorem vspace.decode_loop0.le (s : S) : vspace.decode_loop0 st s 0#u64 ⦃ i => i.val ≤ 128 ⦄ := by
+  unfold vspace.decode_loop0
+  apply loop.spec_decr_nat (measure := fun x => 128 - x.val) (inv := fun x => x.val ≤ 128)
+  · rintro x0 h0
+    unfold vspace.decode_loop0.body
+    rw [eq_of_spec_fd P0.Consts.vspace.N_ASID_POOLS.spec, bind_ok]
+    split
+    · rename_i hlt
+      have hlt' : x0.val < 128 := by scalar_tac
+      rw [vspace.asid_table.eq, bind_ok]
+      split
+      · step as ⟨i3, hi3⟩
+        exact ⟨by omega, by omega⟩
+      · exact (WP.spec_ok _).2 h0
+    · exact (WP.spec_ok _).2 h0
+  · simp
+
+/-- The pool base `i <<< 9`. -/
+theorem shl9_val {i : U64} (h : i.val < 128) :
+    (i <<< vspace.ASID_LOW_BITS : Result U64) ⦃ z => z.val = i.val * 512 ⦄ := by
+  refine WP.spec_mono (U64.ShiftLeft_spec i vspace.ASID_LOW_BITS (by simp)) fun z hz => ?_
+  rw [hz.1]
+  simp only [vspace.ASID_LOW_BITS.val_eq, Nat.shiftLeft_eq, U64.size, U64.numBits]
+  have e64 : (2 : Nat) ^ UScalarTy.U64.numBits = 2 ^ 64 := rfl
+  rw [e64]
+  exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
+
+/-- **`PoolIdx` after MakePool** over `OffR` (the gen-134 ruling: `PoolNamed` and the untyped's childlessness, no
+`PoolObj`): the new cap's base is `i <<< 9` with `i < 128`; an old nonzero entry is no longer `p` (its pool is named
+by an old cap, whose pointer is off the region), and an old cap's pool is not `p`. -/
+theorem PoolPost.poolIdx {s0 s : S} {x v p sb i base : U64} (Pp : PoolPost st H OS s0 s x v p sb i base)
+    (hcap : ∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ v →
+      capA st s y = capA st s0 y ∨ ∃ p' b' i' d', capA st s y = .Untyped p' b' i' d')
+    (hfr : ∀ c ∈ OS, ∀ q b, capA st s0 c = .AsidPool q b → q ≠ p)
+    (hi : i.val < 128) (hb : base.val = i.val * 512) (hPN : PoolNamed st OS s0) (hPI : PoolIdx st OS s0) :
+    PoolIdx st (OffR p.val (p.val + 2 ^ sb.val) OS) s := by
+  have hb9 : base.val >>> 9 = i.val := by rw [Nat.shiftRight_eq_div_pow, hb]; omega
+  have hold : ∀ j : U64, AtOff j ≠ AtOff i → L.mem s0 (wa (L.ksb s0) (AtOff j)) ≠ p ∨ p = 0#u64 := by
+    intro j _
+    by_cases hp : p = 0#u64
+    · exact Or.inr hp
+    left; intro e
+    have h0 := hPN j
+    rw [vspace.asid_table.eq] at h0
+    obtain ⟨y, hy, b, hc⟩ := (WP.spec_ok _).1 h0 (by rw [e]; exact hp)
+    rw [e] at hc
+    exact hfr y hy p b hc rfl
+  refine PoolIdx.mk fun y hy q b hcy => ?_
+  rw [Pp.ksb]
+  by_cases hyv : y = v
+  · rw [hyv, Pp.capV] at hcy
+    injection hcy with e1 e2
+    subst e1 e2
+    refine ⟨by omega, fun j hj he hp => ?_⟩
+    by_cases e : AtOff j = AtOff i
+    · have := AtOff.eq_iff.1 e; omega
+    · rw [Pp.tab j e] at he
+      rcases hold j e with h | h
+      · exact absurd he h
+      · exact absurd h hp
+  · rcases hcap y hy hyv with e | ⟨_, _, _, _, e⟩
+    · rw [e] at hcy
+      obtain ⟨h1, h2⟩ := hPI.get hy.1 hcy
+      have hqp := hfr y hy.1 q b hcy
+      refine ⟨h1, fun j hj he hp => ?_⟩
+      by_cases e' : AtOff j = AtOff i
+      · rw [e', Pp.tabI] at he; exact absurd he.symm hqp
+      · rw [Pp.tab j e'] at he; exact h2 j hj he hp
+    · rw [e] at hcy; cases hcy
+
 end ST
 end R
 end W7

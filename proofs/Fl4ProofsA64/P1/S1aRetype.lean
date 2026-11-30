@@ -5,7 +5,8 @@ of gen 133, item 3: the owed retype preservation of the gen-132 S1a facts; crate
 Every creation end of MdbLiveU's `untyped.decode.sysLX` hands over `UtEnd` and (gen 133) `UtX`: the decode's heap
 objects kept or inside the reset's hole, the user size bound.
 
-* **`UtEnd.heapKsOff`**: a kept object by the decode's `HeapKsOff` (`UtEnd.sub`); a new object (RAM only,
+* **`UtEnd.heapKsOff`** (gen 136: both clauses of the restated body): a kept object by the decode's `HeapKsOff`
+  (`UtEnd.sub`); a new object (RAM only,
   `UtEnd.ex`) lies in the source untyped's region (`CrtA.pa` / `aw`, `bj_facts`, size `newKind_bitsA` under
   `UtX.us64`), which MdbUZD's `KsOffA` keeps off the state block.
 * **`UtEnd.slotPlaced`**: a kept slot (`UtEnd.os`) lies in an object of the decode's heap; that object is kept
@@ -46,10 +47,12 @@ theorem UtEnd.heapKsOff {kb : U64}
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) (X : UtX H H1 lo hi us)
     (hks : dev = false → kb.val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ kb.val) (h : HeapKsOff H kb) :
     HeapKsOff H' kb := by
-  intro q k hq
-  rcases U.ex q k hq with h1 | ⟨hd, j, hj, rfl, hk⟩
-  · exact h q k (U.sub q k h1)
-  · have hb := newKind_bitsA hk U.A.hn X.us64
+  have off : ∀ q k, H' q = some k → H q = some k ∨ (q.val + 2 ^ k.bits ≤ kb.val ∨ kb.val + 788736 ≤ q.val) := by
+    intro q k hq
+    rcases U.ex q k hq with h1 | ⟨hd, j, hj, rfl, hk⟩
+    · exact Or.inl (U.sub q k h1)
+    right
+    have hb := newKind_bitsA hk U.A.hn X.us64
     have hfit : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := le_trans U.A.aw U.A.pf
     obtain ⟨e1, e2⟩ := bj_facts hj hfit
     have e3 : aligned.val ≤ (bjA aligned (zA nt.val us) j).val := by rw [e1]; exact Nat.le_add_right _ _
@@ -58,6 +61,16 @@ theorem UtEnd.heapKsOff {kb : U64}
     have g3 := U.A.aw
     rw [hb]
     omega
+  refine ⟨fun q k hq hk => ?_, fun q z hq => ?_⟩
+  · rcases off q k hq with h1 | h1
+    · exact h.1 q k h1 hk
+    · exact h1
+  · rcases off q _ hq with h1 | h1
+    · exact h.2 q z h1
+    · simp only [HKind.bits] at h1
+      rcases h1 with g | g
+      · exact Or.inl g
+      · exact Or.inr (Or.inl g)
 
 /-- **`SlotPlaced` at a creation's end** (module docstring). -/
 theorem UtEnd.slotPlaced
