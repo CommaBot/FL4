@@ -959,3 +959,9 @@ import Fl4ProofsA64.P3.NtfnSendA
 import Fl4ProofsA64.P3.NtfnQueueA
 import Fl4ProofsA64.P3.NtfnRecvA
 import Fl4ProofsA64.P3.NtfnJoinA
+import Fl4ProofsA64.P3.EpRelA
+import Fl4ProofsA64.P3.EpSpecA
+import Fl4ProofsA64.P3.EpWriteA
+import Fl4ProofsA64.P3.EpQueueA
+import Fl4ProofsA64.P3.EpRegsA
+import Fl4ProofsA64.P3.EpMrsA
