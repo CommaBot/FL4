@@ -70,6 +70,9 @@ structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
   `VsLay`). As `vc`, a placement fact the entry relation does not otherwise carry (A64 P1's `VsTy` does not place
   its tables against the heap). -/
   vs : ∀ b, VsFootA Z.Pp Z.S1 Z.Y kb b → ¬ InOS OS b ∧ ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val
+  /-- (gen 18, ruling 18:13Z item 4) **The Stage-2 / high-window relation's words lie in no `OS` slot and in no TCB**
+  (`ExtFootE`), as `vs`. -/
+  ext : ∀ b, ExtFootE Z.X Z.Y Z.T2 b → ¬ InOS OS b ∧ ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val
 
 /-- (gen 13, ruling 15:58Z item 1) **Every page of `P` lies inside an `other` object of the heap** (the generalised
 `PtH`, the shape A64-S1A's `S1aPtCol` uses: a 4 KiB page `[p, p + 4096)` inside `[q, q + 2^z)`, so the 8 KiB
@@ -148,12 +151,13 @@ end ent
 /-- **`PlaceA` from `HeapOK`** (module docstring): every object of `th` but an IRQ-node slot is an object of `H` of
 the same size and apart from the kernel-state block (S1b's `PlaceA.ks` gives it for an object of `H` that is not
 `other`), and the IRQ-node slots are one-slot CNodes of `th` (gen 3: `PlaceA.ks` relaxed, `PlaceA.irq`; their
-alignment, fit and apartness come from the block's). -/
+alignment, fit and apartness come from the block's); (S3 gen 18) no object of `th` is at 0 (`hnz`, `PlaceA.nz`). -/
 theorem place_of {th : TypedHeapA} {H : Heap} {kb : U64} (hH : HeapOK H)
     (hth : ∀ p k, th p = some k → ¬ IrqNodeA kb p → ∃ hk, H p = some hk ∧ k.size = 2 ^ hk.bits)
     (hks : ∀ p k, th p = some k → ¬ IrqNodeA kb p → p.val + k.size ≤ kb.val ∨ kb.val + ksSizeA ≤ p.val)
     (hirq : ∀ i : U64, i.val < 5376 → th (irqSlotA kb i) = some (.cnode 0))
-    (hkb : kb.val % 32 = 0) (hkf : kb.val + ksSizeA ≤ 2 ^ 64) : PlaceA th kb := by
+    (hkb : kb.val % 32 = 0) (hkf : kb.val + ksSizeA ≤ 2 ^ 64) (hnz : ∀ p k, th p = some k → p ≠ 0#u64) :
+    PlaceA th kb := by
   have hI : ∀ p k, th p = some k → IrqNodeA kb p → k.size = 32 ∧ ∃ i : U64, i.val < 5376 ∧
       p.val = kb.val + 43232 + 32 * i.val := by
     rintro p k hp ⟨i, hi, rfl⟩
@@ -161,7 +165,7 @@ theorem place_of {th : TypedHeapA} {H : Heap} {kb : U64} (hH : HeapOK H)
     cases hp
     exact ⟨rfl, i, hi, irqSlotA_val hkf hi⟩
   have hf : ksSizeA = 788736 := rfl
-  refine ⟨fun p k hp => ?_, fun p k hp => ?_, fun p q kp kq hp hq hne => ?_, hks, hirq⟩
+  refine ⟨fun p k hp => ?_, fun p k hp => ?_, fun p q kp kq hp hq hne => ?_, hks, hirq, hnz⟩
   · by_cases hn : IrqNodeA kb p
     · obtain ⟨e, i, hi, hv⟩ := hI p k hp hn
       rw [e, hv]; omega

@@ -190,6 +190,16 @@ theorem IsSlotA.v {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y : U64} (h 
   · exact ⟨p, i, slotVA_of hP hr (by rw [cnode_size]; omega)⟩
   · exact ⟨p, i, tcb_slotV hP ht hi⟩
 
+/-- (S3 gen 18) **No slot of `th` is at address 0** (`PlaceA.nz`: its object is not, and the slot lies inside it;
+gen 16's decode-site hypothesis `hnz`). -/
+theorem PlaceA.slot_ne0 {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y : U64} (h : IsSlotA th y) :
+    y ≠ 0#u64 := by
+  obtain ⟨q, j, k, hk, -, hv⟩ := IsSlotA.v hP h
+  intro e
+  have h0 : (0#u64 : U64).val = 0 := by simp
+  rw [e, h0] at hv
+  exact hP.nz q k hk (UScalar.eq_of_val_eq (by rw [h0]; omega))
+
 /-- An abstract slot of `th` is a slot by value: a CNode's at `blvA idx`, a TCB's at its index. -/
 theorem AbsSlotA.v {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {sl : CslotPtr} (h : AbsSlotA th sl) :
     ∃ p, sl.1 = (specPtr p) ∧ ((th p = some (.cnode sl.2.length) ∧ SlotVA th (cslotAddrA sl) p (blvA sl.2)) ∨

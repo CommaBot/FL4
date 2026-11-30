@@ -176,6 +176,8 @@ structure StOffA (Z : XSetsA) (s : S) (t : U64) : Prop where
   vc : ∀ v ∈ Z.V, v ≠ stA t ∧ wa v 24#u64 ≠ stA t
   /-- (gen 12) The VSpace relation's words. -/
   vs : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → b ≠ stA t
+  /-- (S3 gen 18) The Stage-2 / high-window relation's words. -/
+  ext : ∀ b, ExtFootE Z.X Z.Y Z.T2 b → b ≠ stA t
 
 /-- A slot word of a placed typed heap by value, with its object. -/
 theorem slotW_valA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {y : U64} (hy : SlotWA th y) :
@@ -206,7 +208,7 @@ theorem JEntA.stOffA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
   have hks : ∀ o : U64, o.val < 223488 → o.val % 8 = 0 → wa (L.ksb s) o ≠ stA (L.curW s) :=
     fun o h1 h2 => hΩ _ (hS.ksΩ o h1 h2)
   refine ⟨fun c hc o ho => ?_, fun y hy K hK hne => ?_, fun b hb => ?_, fun y hy K hK => ?_, fun v hv => ?_,
-    fun b hb => ?_⟩
+    fun b hb => ?_, fun b hb => ?_⟩
   · rw [hst]; exact node_ne_field (q.nodes c hc) ho hct hta (by simp)
   · rw [hst]; exact field_ne (q.tcbs _ (hT y hy)) hta hK (by simp) (fun e => hne e)
   · rcases hb with rfl | rfl | ⟨i, hi, rfl⟩ | ⟨c, hc, rfl | rfl⟩
@@ -240,6 +242,12 @@ theorem JEntA.stOffA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     have h3328 : (3328#u64 : U64).val = 3328 := by simp
     rw [h3328] at ev
     rcases (E.ap.vs b hb).2 _ hct with h | h <;> omega
+  · intro e
+    have ev := tcb_wadd_val hta (o := 3328#u64) (by simp)
+    rw [← hst, ← e] at ev
+    have h3328 : (3328#u64 : U64).val = 3328 := by simp
+    rw [h3328] at ev
+    rcases (E.ap.ext b hb).2 _ hct with h | h <;> omega
 
 /-- `JAtZAX` across the restart's `STATE` write and its spec update (module docstring). -/
 theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA (L := L) Z s t) (ht : t ∈ Z.T)
@@ -414,6 +422,11 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
         refine (J.vs.of_mem fun b hb => hm b (.nslot _ (.vs b hb)) (O.vs b hb)).of_spec rfl fun p hp => ?_
         by_cases ep : p = specPtr t
         · subst ep; exact absurd hk (J.vs.not_tcb hp)
+        · simp [σ1, setObjA, Function.update_of_ne ep]
+      ext := by
+        refine (J.ext.of_mem fun b hb => hm b (.nslot _ (.ext b hb)) (O.ext b hb)).of_spec fun q hq => ?_
+        by_cases ep : specPtr q = specPtr t
+        · exact absurd (by rw [ep]; exact hk) (J.ext.not_tcb hq x)
         · simp [σ1, setObjA, Function.update_of_ne ep] }
   have hVw : ∀ w ∈ Z.V, L.mem s2 w = L.mem s w ∧ L.mem s2 (wa w 24#u64) = L.mem s (wa w 24#u64) := fun w hw =>
     ⟨hm _ (.nslot _ (.vcpu _ _ hw (Or.inl rfl))) (O.vc w hw).1,

@@ -62,7 +62,7 @@ set_option maxHeartbeats 4000000 in
 /-- **FL4's revocable bit is l4v's `is_cap_revocable`** (x86 `revF_spec`). -/
 theorem revFA_spec (d s : capability.Cap) (hk : SameBadgeKindA d s) (hd : CapWfA d) :
     (revFA d s = true ↔ Fl4SpecA64.isCapRevocable (absCapA d) (absCapA s)) := by
-  cases d <;> cases s <;> simp_all [SameBadgeKindA, revFA, Fl4SpecA64.isCapRevocable, absCapA, CapWfA,
+  cases d <;> cases s <;> simp only [absCapA, absFrameE] <;> (try split_ifs) <;> simp_all [SameBadgeKindA, revFA, Fl4SpecA64.isCapRevocable, absCapA, CapWfA,
     Fl4SpecA64.archIsCapRevocable, Fl4SpecA64.capEpBadge, UScalar.eq_equiv_bv_eq, bne_iff_ne]
 
 /-- FL4's `set_untyped_cap_as_full` test: both untyped, same region and size. -/

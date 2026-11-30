@@ -65,7 +65,7 @@ theorem boot_slotApA (P : BootLay kb ib nc) :
     SlotApA (bootZA kb ib nc) (bootH kb ib nc) (bootOS kb ib nc)
       (LawfulStore.ksb (st := bst) (bootS kb ib nc r now mt)) :=
   ⟨boot_scApart P, boot_irqStApartK P, (boot_vcApart (kb := kb) (ib := ib) (nc := nc)).1, boot_vcApart.2,
-    boot_vsApA P⟩
+    boot_vsApA P, fun _ hb => (extFoot_emptyE hb).elim⟩
 
 /-- **`JEntA` at `w0`** (module docstring). -/
 theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay kb ib nc) (Lv : U64 → Nat)

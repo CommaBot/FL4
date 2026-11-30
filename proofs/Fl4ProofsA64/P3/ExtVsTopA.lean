@@ -15,7 +15,8 @@ docstring of `P3/ExtVsUnmapA` for the parts; this module puts them together).
   `unmap_page_hiLoE` — FL4's walk stops at the zero level-0 entry, `ExtVsRelA.wlo`, the spec's `extVaOk` guard finds
   nothing; a Stage-2 root by `unmap_page_s2E` — FL4's `unmap_root` takes no `ROOT_S2`, the spec does nothing).
   The plain frame's address is a Stage-1 or a window address (`VaOkE`, a lemma hypothesis from the map checks, as
-  `hX` / `hT`), so its level-0 index is `< 256` or `511` (`vaIdxE`).
+  `hX` / `hT`), so its level-0 index is `< 256` or `511` (`vaIdxE`). (S3 gen 18: `VaOkE` and `absFrameE` moved to
+  `P3/StateRelA` / `P3/CapRelA`; at `JAtZA` the hypothesis is `JAtZA.vaOkE`, and `absCapA` of a frame is `absFrameE`.)
 
 Named premises: **`S2IpaE ar a` [P]** (`Arch::s2_ipa_bits` returns the platform's IPA size). No [J], no [W]
 (gen 1's [J] `FrameKindE` was eliminated in gen 3 by the Architect's ruling (b′): the spec's `stage2FrameCap`).
@@ -35,13 +36,6 @@ local notation "wa" => core.num.U64.wrapping_add
 constancy). -/
 abbrev S2IpaE {A : Type} (ar : machine.Arch A) (a : A) : Prop :=
   ∃ n : U64, ar.s2_ipa_bits a = ok n ∧ n.val = Fl4SpecA64.fl4A64Platform.s2IpaBits
-
-/-- **The address of a mapped plain frame cap** (an invariant, discharged at the `JAtZA` integration from the map
-checks that wrote it: `decode_page_map`'s `last > USER_TOP` and `decode_high_page_map`'s window check): a Stage-1
-address (`va ≤ USER_TOP`, `consts.rs:129`) or one in the high window (`HIGH_VSPACE_BASE ≤ va < HIGH_VSPACE_TOP`,
-`consts.rs:265`). Not a premise: a hypothesis of the frame top, as `hX` / `hT`. -/
-abbrev VaOkE (va : U64) : Prop :=
-  va.val ≤ 0x7fffffffffff ∨ (0xffffffe000000000 ≤ va.val ∧ va.val < 0xfffffffc00000000)
 
 /-- Such an address has level-0 index `< 256` (Stage-1) or `HIGH_L0_INDEX = 511` (the window). -/
 theorem vaIdxE {va : U64} (h : VaOkE va) : (idxA va 39#u64).val < 256 ∨ idxA va 39#u64 = 511#u64 := by
@@ -558,12 +552,6 @@ theorem unmap_frame_s1XE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     have hT1 : ∀ p ∈ Tb, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i) :=
       fun p hp i hi => hT p i hi (Or.inr (Or.inr (Or.inl hp)))
     exact ⟨hn, hF, unmap_pageA R hK hT1 hX sz h16 (hs1_ofE hn) va pptr⟩
-
-/-- The abstract cap of a mapped FL4 frame (`Cap::Frame { is_ept, mapped: true, .. }`): a Stage-2 frame cap if
-`is_ept`, else l4v's frame cap (the `absCapA` arm the S3 merge adds; PORTING.md "The `ext` hook"). -/
-def absFrameE (isEpt : Bool) (p : Fl4SpecA64.ObjRef) (Rt : Fl4SpecA64.CapRights) (sz : Fl4SpecA64.VMPageSize)
-    (dev : Bool) (m : Option (Fl4SpecA64.Asid × Fl4SpecA64.VSpaceRef)) : Fl4SpecA64.ArchCap :=
-  if isEpt then .ext (.stage2FrameCap p Rt sz dev m) else .frameCap p Rt sz dev m
 
 /-- **The `Cap::Frame` arm's unmap** (`objects.rs` `finalise_cap_object`: `is_ept ? ept::unmap : unmap_page`)
 against `fl4FinaliseCap` of the frame's abstract cap (`absFrameE`), final or not, all root kinds, **no premise**

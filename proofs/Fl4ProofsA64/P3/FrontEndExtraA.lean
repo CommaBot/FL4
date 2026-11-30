@@ -29,8 +29,8 @@ Case hypotheses (not named premises): x86 reads the current thread's registers a
 the two views explicitly: **`RegViewA`** (the current TCB's message-info and message registers are the spec TCB's) and
 **`BufViewA`** (FL4's buffer word `buf` is 0 exactly when the spec has no buffer, else its 128 words are the spec's
 aligned buffer words). When the IPC relation enters `JAtZA` both become projections of it. The conversions take
-`PlaceA` (for `IsSlotA`) and **`hnz`** (no slot of `th` is at address 0: x86 has it from `Placed`, A64's `PlaceA` does
-not carry it). No named premise; no existing statement changed. New module.
+`PlaceA` (for `IsSlotA`, and since S3 gen 18 for "no slot of `th` is at address 0", `PlaceA.slot_ne0`, as x86 from
+`Placed`). No named premise; no existing statement changed. New module.
 
 **Decode-site hypotheses, for the premise accounting** (gen 17, ruling 17:58Z; AGENTS.md "named premises"): these are
 not named premises of the refinement but case hypotheses of the decode-site theorems, listed here so the accounting is
@@ -41,8 +41,9 @@ transparent.
 * **`BufViewA`** [J-side, decode-site] (`lookup_extra_relA`, `frontJ`, `extraJ`, `argsJ`, `syscall_arg_relA`,
   `cnode_decode_frontA`): x86's `lookup_buf_full` / `BufCover`. Discharged when S4's IPC relation enters `JAtZA` (the
   IPC-buffer words of every TCB).
-* **`hnz`** (`ExtraOKA.rel1` / `rel2` / `relS` / `xc`, `cnode_decode_frontA`): stays on the four conversions for now;
-  folded into `PlaceA` at the `par/a64-p3del` merge.
+* (gen 18, ruling 18:13Z item 2) gen 16's **`hnz`** is gone: `PlaceA.nz` (no object of `th` at 0) gives it
+  (`PlaceA.slot_ne0`); `srcOK_factsA`, `ExtraOKA.rel1` / `rel2` / `relS` / `xc` and `cnode_decode_frontA` no longer
+  take it (statements changed).
 -/
 import Fl4ProofsA64.P3.CnodeRotA
 open Aeneas Aeneas.Std Result
@@ -744,45 +745,45 @@ def XcRelA (th : TypedHeapA) (mem : U64 → U64) (x0 x1 x2 : U64)
       x = cslotAddrA y.2 ∧ y.1 = absCapA (capAtA mem x) ∧ ∃ ps, th ps = some (.cnode y.2.2.length) ∧ y.2.1 = specPtr ps
 
 /-- A source slot of `ExtraOKA` (x86 `srcOK_facts`). -/
-theorem srcOK_factsA (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0#u64) {x : U64}
+theorem srcOK_factsA (hP : PlaceA th kb) {x : U64}
     {y : Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr} (h : SrcOKA th m x y) :
     x ≠ 0#u64 ∧ IsSlotA th x ∧ x = cslotAddrA y.2 ∧ CapRelA (capAtA m x) y.1 ∧
       ∃ ps, th ps = some (.cnode y.2.2.length) ∧ y.2.1 = specPtr ps := by
   obtain ⟨ps, hth, hy1, hx, hcr⟩ := h
   have hS : IsSlotA th x := by rw [hx]; exact AbsSlotA.isSlot hP ⟨ps, hy1, Or.inl hth⟩
-  exact ⟨hnz x hS, hS, hx, hcr, ps, hth, hy1⟩
+  exact ⟨hP.slot_ne0 hS, hS, hx, hcr, ps, hth, hy1⟩
 
-theorem ExtraOKA.rel1 (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0#u64) (h : ExtraOKA th m e caps) :
+theorem ExtraOKA.rel1 (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     ExtraRelA th m (exAtA e 0) (caps.map Prod.fst) := by
   obtain ⟨-, hs, hz⟩ := h
   cases caps with
   | nil => exact Or.inl ⟨hz 0 (by simp) (by omega), rfl⟩
   | cons y rest =>
-    obtain ⟨hne, hS, -, hcr, -⟩ := srcOK_factsA hP hnz (hs 0 (by simp))
+    obtain ⟨hne, hS, -, hcr, -⟩ := srcOK_factsA hP (hs 0 (by simp))
     exact Or.inr ⟨hne, hS, y.1, rest.map Prod.fst, hcr, rfl⟩
 
-theorem ExtraOKA.rel2 (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0#u64) (h : ExtraOKA th m e caps) :
+theorem ExtraOKA.rel2 (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     ExtraRel2A th m (exAtA e 0) (exAtA e 1) (caps.map Prod.fst) := by
   obtain ⟨-, hs, hz⟩ := h
   cases caps with
   | nil => exact Or.inl ⟨hz 0 (by simp) (by omega), rfl⟩
   | cons y rest =>
-    obtain ⟨hne, hS, -, hcr, -⟩ := srcOK_factsA hP hnz (hs 0 (by simp))
+    obtain ⟨hne, hS, -, hcr, -⟩ := srcOK_factsA hP (hs 0 (by simp))
     refine Or.inr ⟨hne, hS, y.1, hcr, ?_⟩
     cases rest with
     | nil => exact Or.inl ⟨hz 1 (by simp) (by omega), rfl⟩
     | cons y' rest' =>
-      obtain ⟨hne', hS', -, hcr', -⟩ := srcOK_factsA hP hnz (hs 1 (by simp))
+      obtain ⟨hne', hS', -, hcr', -⟩ := srcOK_factsA hP (hs 1 (by simp))
       exact Or.inr ⟨hne', hS', y'.1, rest'.map Prod.fst, hcr', rfl⟩
 
-theorem ExtraOKA.relS (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0#u64) (h : ExtraOKA th m e caps) :
+theorem ExtraOKA.relS (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     ExtraSRelA th m (exAtA e 0) caps := by
   obtain ⟨-, hs, hz⟩ := h
   cases caps with
   | nil => exact Or.inl ⟨hz 0 (by simp) (by omega), rfl⟩
   | cons y rest =>
     have h0 := hs 0 (by simp)
-    obtain ⟨hne, -, -, -⟩ := srcOK_factsA hP hnz h0
+    obtain ⟨hne, -, -, -⟩ := srcOK_factsA hP h0
     obtain ⟨ps, hth, hy1, hx, hcr⟩ := h0
     obtain ⟨y1, y2a, y2b⟩ := y
     simp only [List.getElem_cons_zero] at hth hy1 hx hcr
@@ -790,7 +791,7 @@ theorem ExtraOKA.relS (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0
     refine Or.inr ⟨hne, ps, y2b, rest, hth, hx, ?_⟩
     rw [hcr.2]
 
-theorem ExtraOKA.xc (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0#u64) (h : ExtraOKA th m e caps) :
+theorem ExtraOKA.xc (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     XcRelA th m (exAtA e 0) (exAtA e 1) (exAtA e 2) caps := by
   obtain ⟨hl, hs, hz⟩ := h
   suffices H : ∀ i < 3, (exAtA e i = 0#u64 ↔ caps.length ≤ i) ∧ ∀ y, caps[i]? = some y →
@@ -802,7 +803,7 @@ theorem ExtraOKA.xc (hP : PlaceA th kb) (hnz : ∀ y, IsSlotA th y → y ≠ 0#u
     all_goals (subst hx; exact H _ (by omega))
   intro i hi
   by_cases hlt : i < caps.length
-  · obtain ⟨hne, -, hxa, hcr, hps⟩ := srcOK_factsA hP hnz (hs i hlt)
+  · obtain ⟨hne, -, hxa, hcr, hps⟩ := srcOK_factsA hP (hs i hlt)
     refine ⟨⟨fun h0 => absurd h0 hne, fun h => by omega⟩, fun y hy => ?_⟩
     rw [List.getElem?_eq_getElem hlt] at hy
     cases hy

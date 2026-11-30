@@ -11,7 +11,7 @@ the `ext` hook (`Fl4SpecA64/Ext/ArchTypes`):
 |---|---|---|
 | `Pml4 p m asid` | `pageTableCap p VSRootPT_T (asid, 0)` | `pml4Cap` |
 | `PageTable p m asid va` | `pageTableCap p NormalPT_T (asid, va)` | `pageTableCap` |
-| `Frame p sz r dev m _ asid va` | `frameCap p (vm rights) sz dev (asid, va)` (`is_ept` not a spec field: PORTING.md "Remaining" 1) | `pageCap` |
+| `Frame p sz r dev m ept asid va` | `absFrameE ept …`: `frameCap p (vm rights) sz dev (asid, va)`, or (S3 gen 18) `ext (stage2FrameCap …)` if `ept` | `pageCap` |
 | `Vcpu p` | `vcpuCap p` | `vcpuCap` |
 | `Ept p 0 m asid _` | `ext (stage2VSpaceCap p asid)` | `eptCap` |
 | `HighVSpace p m asid` | `ext (highVSpaceCap p asid)` | none |
@@ -82,6 +82,13 @@ def mapDataA (m : Bool) (asid va : U64) : Option (Fl4SpecA64.Asid × Fl4SpecA64.
 /-- A root cap's assignment: the ASID (`ExtArchCap` map data). -/
 def asidDataA (m : Bool) (asid : U64) : Option Fl4SpecA64.Asid := if m then some (asidOfA asid) else none
 
+/-- The abstract cap of an FL4 frame (`Cap::Frame { is_ept, .. }`): the spec's Stage-2 frame cap if `is_ept`
+(`Ext/ArchTypes` `stage2FrameCap`, ExtVsA gen 3), else l4v's frame cap (ExtVsA gen 3's `P3/ExtVsTopA` definition,
+moved here at S3 gen 18 for `absCapA`). -/
+def absFrameE (isEpt : Bool) (p : Fl4SpecA64.ObjRef) (Rt : Fl4SpecA64.CapRights) (sz : Fl4SpecA64.VMPageSize)
+    (dev : Bool) (m : Option (Fl4SpecA64.Asid × Fl4SpecA64.VSpaceRef)) : Fl4SpecA64.ArchCap :=
+  if isEpt then .ext (.stage2FrameCap p Rt sz dev m) else .frameCap p Rt sz dev m
+
 /-- **The abstract cap of a decoded FL4 AArch64 cap** (module docstring's table). Faithful under `CapWfA`. -/
 def absCapA : capability.Cap → Fl4SpecA64.Cap
   | .Null => .nullCap
@@ -97,8 +104,8 @@ def absCapA : capability.Cap → Fl4SpecA64.Cap
   | .Domain => .domainCap
   | .SchedContext p sb => .schedContextCap (specPtr p) (sb.val - Fl4SpecA64.minSchedContextBits)
   | .SchedControl _ => .schedControlCap
-  | .Frame p sz r dev m _ asid va =>
-    .archObjectCap (.frameCap (specPtr p) (vmRightsOfA r) (frameSizeOfA sz) dev (mapDataA m asid va))
+  | .Frame p sz r dev m ept asid va =>
+    .archObjectCap (absFrameE ept (specPtr p) (vmRightsOfA r) (frameSizeOfA sz) dev (mapDataA m asid va))
   | .PageTable p m asid va => .archObjectCap (.pageTableCap (specPtr p) .normalPtT (mapDataA m asid va))
   | .Pml4 p m asid => .archObjectCap (.pageTableCap (specPtr p) .vsRootPtT (mapDataA m asid 0#u64))
   | .Vcpu p => .archObjectCap (.vcpuCap (specPtr p))

@@ -29,6 +29,7 @@ import Fl4SpecA64.Decode
 import Fl4SpecA64.Init
 import Fl4SpecA64.Syscall
 import Fl4SpecA64.Ext.ArchTypes
+import Fl4SpecA64.Ext.UserTop
 import Fl4SpecA64.Ext.MultiCore
 import Fl4SpecA64.Ext.ArmHighVSpace
 import Fl4SpecA64.Ext.Timer

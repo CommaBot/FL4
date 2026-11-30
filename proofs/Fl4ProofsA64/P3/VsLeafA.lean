@@ -251,10 +251,12 @@ theorem write_storePteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
     (hA : ¬ AsW (L.ksb s) (peAF p i)) (hK : Aligned (L.ksb s)) :
     st.write s (peAF p i) w = ok (L.wr s (peAF p i) w) ∧ ∃ σ',
       Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) pte σ = ({((), σ')}, False) ∧
-      VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) w)) (L.ksb (L.wr s (peAF p i) w)) σ' := by
+      VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) w)) (L.ksb (L.wr s (peAF p i) w)) σ' ∧
+      ∀ q, q ≠ specPtr p → σ'.kheap q = σ.kheap q := by
   obtain ⟨t, hk, ht, -⟩ := R.pt p hp
   have hsa := peAF_alignedA (R.al_mod hp) hi
-  refine ⟨L.write_eq _ _ _, _, storePte_runA hk ht (R.al_mod hp) hi pte, ?_⟩
+  refine ⟨L.write_eq _ _ _, _, storePte_runA hk ht (R.al_mod hp) hi pte, ?_,
+    fun q hq => by rw [ptSetA_kheap, if_neg hq]⟩
   rw [L.ksb_wr]
   exact R.of_storePteA hp hi hk hw hA
     (fun b hb hne => by rw [L.mem_wr _ _ _ _ hsa (R.foot_alignedA hK b hb), if_neg (Ne.symm hne)])
@@ -265,7 +267,8 @@ theorem write_clearPteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
     (hi : i.val < 512) (hA : ¬ AsW (L.ksb s) (peAF p i)) (hK : Aligned (L.ksb s)) :
     st.write s (peAF p i) 0#u64 = ok (L.wr s (peAF p i) 0#u64) ∧ ∃ σ',
       Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) .invalidPTE σ = ({((), σ')}, False) ∧
-      VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) 0#u64)) (L.ksb (L.wr s (peAF p i) 0#u64)) σ' :=
+      VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) 0#u64)) (L.ksb (L.wr s (peAF p i) 0#u64)) σ' ∧
+      ∀ q, q ≠ specPtr p → σ'.kheap q = σ.kheap q :=
   write_storePteA R hp hi (pteRelA_zero_inv Tb Lv (Lv p)) hA hK
 
 end

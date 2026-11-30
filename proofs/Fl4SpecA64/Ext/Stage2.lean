@@ -195,10 +195,18 @@ def storeExtSlot (sl : ExtSlot) (pte : PTE) : SMonad Z Unit :=
     setObject r (.archObj (.ext (o.setEntry i pte)))
   | .pt p => storePte .normalPtT p pte
 
+/-- The root the ASID's pool entry names, of any kind (`InvalidRoot` if
+none): l4v's `find_vspace_for_asid` without the generation-7 hook, which
+hides FL4's roots from l4v's Stage-1 code (`AARCH64/VSpace`); FL4's
+`find_asid_raw`. -/
+def findAnyRootForAsid (asid : Asid) : LFMonad Z ObjRef := do
+  let vspaceOpt ← NonDetE.liftE (NonDet.gets (vspaceForAsid asid))
+  NonDetE.throwOpt .invalidRoot vspaceOpt
+
 /-- **`ept::find` / `find_high_asid`**: the root of kind `k` the ASID
 names. -/
 def findExtRoot (k : ExtRootKind) (asid : Asid) : LFMonad Z ObjRef := do
-  let r ← findVspaceForAsid asid
+  let r ← findAnyRootForAsid asid
   let kind ← NonDetE.liftE <| NonDet.gets fun s : State Z => rootKindAt s r
   NonDetE.unlessE (kind = k) <| NonDetE.throwError .invalidRoot
   NonDetE.returnOk r

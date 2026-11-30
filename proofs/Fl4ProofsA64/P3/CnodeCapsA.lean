@@ -109,7 +109,7 @@ theorem mask_relA (r : capability.Rights) (c : capability.Cap) (hc : CapWfA c) :
     obtain ⟨mv, hm, h1, h2, hmv⟩ := vm_maskA v ⟨hv1, hv3⟩ r
     refine ⟨.Frame p sz mv dev m ept asid va, by simp [capability.mask_cap_rights, hm],
       ⟨h1, h2, ha, hov⟩, ?_, ?_, fun _ h => h, trivial, by simp [shapeA], by simp⟩
-    · simp [absCapA, Fl4SpecA64.maskCap, Fl4SpecA64.capRights, Fl4SpecA64.capRightsUpdate,
+    · cases ept <;> simp [absCapA, absFrameE, Fl4SpecA64.maskCap, Fl4SpecA64.capRights, Fl4SpecA64.capRightsUpdate,
         Fl4SpecA64.acapRightsUpdate, Fl4SpecA64.ArchCap.acapRights, hmv]
     · intro h
       cases ept <;> (simp only [CapRt.EncWf] at h ⊢; obtain ⟨a, b, c, d⟩ := h; exact ⟨a, by omega, c, d⟩)
@@ -138,8 +138,10 @@ theorem maskCap_allA (c : capability.Cap) (hc : CapWfA c) :
   cases c
   case Frame p sz v dev m ept asid va =>
     have h3 : v.val = 1 ∨ v.val = 2 ∨ v.val = 3 := by obtain ⟨h1, h2, -⟩ := hc; omega
-    simp only [absCapA, Fl4SpecA64.maskCap, Fl4SpecA64.capRights, Fl4SpecA64.capRightsUpdate,
-      Fl4SpecA64.acapRightsUpdate, Fl4SpecA64.ArchCap.acapRights, Fl4SpecA64.allRights, Set.inter_univ]
+    cases ept <;>
+    simp only [absCapA, absFrameE, Bool.false_eq_true, ↓reduceIte, Fl4SpecA64.maskCap, Fl4SpecA64.capRights,
+      Fl4SpecA64.capRightsUpdate, Fl4SpecA64.acapRightsUpdate, Fl4SpecA64.ArchCap.acapRights,
+      Fl4SpecA64.ExtArchCap.rights, Fl4SpecA64.ExtArchCap.rightsUpdate, Fl4SpecA64.allRights, Set.inter_univ] <;>
     rcases h3 with h | h | h <;>
       simp [vmRightsOfA, h, Fl4SpecA64.validateVmRights, Fl4SpecA64.vmReadWrite, Fl4SpecA64.vmReadOnly,
         Fl4SpecA64.vmKernelOnly]
@@ -279,7 +281,8 @@ theorem update_relA (pr : Bool) (w : U64) (c : capability.Cap) (hc : CapWfA c) (
         exact lt_of_le_of_lt (Nat.mod_le _ _) this
   all_goals
     refine ⟨_, rfl, hc, ?_, he, fun _ h => h, by simp [SameBadgeKindA], fun _ => rfl⟩
-    simp [absCapA, Fl4SpecA64.updateCapData, Fl4SpecA64.isEpCap, Fl4SpecA64.isNtfnCap, Fl4SpecA64.isCnodeCap,
+    try (simp only [absCapA, absFrameE]; split_ifs)
+    all_goals simp [absCapA, Fl4SpecA64.updateCapData, Fl4SpecA64.isEpCap, Fl4SpecA64.isNtfnCap, Fl4SpecA64.isCnodeCap,
       Fl4SpecA64.isArchCap, Fl4SpecA64.archUpdateCapData, Fl4SpecA64.Cap.theArchCap, Fl4SpecA64.ArchCap.isSMCCap]
 
 /-! ## `derive_cap` -/
@@ -332,11 +335,13 @@ theorem derive_relA (s : S) (σ : Fl4SpecA64.State Unit) (slot : obj.Slot) (sl :
     · simp only [hx, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       exact ⟨_, rfl, _, rfl, hc, rfl, he, fun _ h => h, trivial, fun _ => rfl⟩
   case Frame p sz v dev m ept asid va =>
-    refine ⟨_, rfl, _, rfl, ?_⟩
     obtain ⟨h1, h2, h3, h4⟩ := hc
-    refine ⟨⟨h1, h2, by simp, h4⟩, ?_, ?_, fun _ h => h, trivial, fun _ => by simp [shapeA]⟩
-    · simp [absCapA, mapDataA]
-    · cases ept <;> (simp only [CapRt.EncWf] at he ⊢; obtain ⟨a, b, -, -⟩ := he; exact ⟨a, b, by simp, Or.inl fun j hj _ => by simp⟩)
+    cases ept <;> refine ⟨_, rfl, _, rfl, ?_⟩ <;>
+      refine ⟨⟨h1, h2, by simp, h4⟩, ?_, ?_, fun _ _ => by simp [CapValidA], trivial, fun _ => by simp [shapeA]⟩
+    · simp [absCapA, absFrameE, mapDataA]
+    · simp only [CapRt.EncWf] at he ⊢; obtain ⟨a, b, -, -⟩ := he; exact ⟨a, b, by simp, Or.inl fun j hj _ => by simp⟩
+    · simp [absCapA, absFrameE, mapDataA]
+    · simp only [CapRt.EncWf] at he ⊢; obtain ⟨a, b, -, -⟩ := he; exact ⟨a, b, by simp, Or.inl fun j hj _ => by simp⟩
   case PageTable p m asid va =>
     cases m
     · exact ⟨_, rfl, _, rfl, trivial⟩

@@ -412,16 +412,49 @@ TS_RUNNING_VM`; the x86 port's `Fl4Spec/Ipc.lean` has the same line). On
 every non-`ext` state it is l4v's `is_valid_timeout_handler` (the added
 `get_thread_state` of the current thread only reads).
 
+### Two FL4 hooks (generation 7, Architect's ruling of A64-P3 S3 gen 18)
+
+Two one-line `-- FL4 hook` lines, each identical to l4v on every l4v state
+that has no FL4 object:
+
+- **`userVtop`** (`Machine.lean`, `Machine_A.user_vtop`) is
+  **`fl4UserVtop`** (`Ext/UserTop`, a leaf module `Machine.lean` imports):
+  FL4's `fl4_abi::consts::USER_TOP = 0x0000_7fff_ffff_ffff` (2^47 - 1,
+  `crates/fl4-abi/src/consts.rs:126-129`, "AArch64 without EL2 has the same
+  value"), not l4v's hypervisor-mode `pptrUserTop` (`mask 44`). l4v's
+  `decode_fr_inv_map` (`vtop > user_vtop`) and `decode_pt_inv_map`
+  (`user_vtop < vaddr`) then reject exactly what FL4's `decode_page_map`
+  (`vspace.rs` 771, `last > USER_TOP`) and `decode_page_table` (1131,
+  `vaddr > USER_TOP`) reject. (Not changed: `decode_vs_inv_flush`'s
+  `end > pptrUserTop`, which l4v states with `pptrUserTop` directly; FL4's
+  `vspace.rs` 933 compares with `USER_TOP` — open for a later ruling.)
+  This is a difference in value, not in shape: FL4's AArch64 kernel runs at
+  EL1 with a 48-bit Stage-1 user half, l4v's AARCH64 at EL2.
+- **`findVspaceForAsid`** (`AARCH64/VSpace.lean`,
+  `ArchVSpace_A.find_vspace_for_asid`) hides FL4's roots: the pool entry's
+  root is dropped (`InvalidRoot`) when it is a Stage-2 root or an
+  `ArmHighVSpace` (an `ext` object), as FL4's `find_asid` answers
+  `FailedLookup false InvalidRoot` for a `ROOT_S2` / `ROOT_HIGH` tag. So a
+  stale Stage-1 cap whose ASID now names an FL4 root fails as in FL4
+  (`check_vspace`, `unmap_page`, `unmap_page_table`, `set_vm_root`), not
+  with `InvalidCapability` or a walk of the FL4 root. The ruling named
+  `vspace_for_asid`; the hook sits one function later because
+  `Ext/Stage2.asidRootKind` reads `vspace_for_asid` to find FL4's roots.
+  FL4's own lookups use **`findAnyRootForAsid`** (`Ext/Stage2`, l4v's
+  `find_vspace_for_asid` body, FL4's `find_asid_raw`): `findExtRoot` calls
+  it instead of `findVspaceForAsid`.
+
 ## Ext boundary
 
 `Fl4SpecA64/Ext/` holds FL4's differences, modelled on FL4's AArch64 Rust
 (`crates/fl4-core/src/arch/aarch64`, `crates/fl4-core/src/*.rs`) as the x86
 port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
-`Ext/ArchTypes` (the hook's payloads).
+`Ext/ArchTypes` (the hook's payloads) and (generation 7) `Ext/UserTop`.
 
 | module | what it is | x86 counterpart |
 |---|---|---|
 | `Ext/ArchTypes` | the `ext` hook's payloads (above) | `Ext/VirtObj` |
+| `Ext/UserTop` | (generation 7) FL4's `USER_TOP`, `fl4UserVtop` (the `userVtop` hook, above) | none |
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |

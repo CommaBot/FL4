@@ -119,6 +119,7 @@ variable {Z : Type} [StateExt Z]
 a virtual ASID. -/
 def findVspaceForAsid (asid : Asid) : LFMonad Z ObjRef := do
   let vspaceOpt ← NonDetE.liftE (NonDet.gets (vspaceForAsid asid))
+  let vspaceOpt ← NonDetE.liftE (NonDet.gets fun s : State Z => vspaceOpt.filter fun r => match s.kheap r with | some (.archObj (.ext _)) => false | _ => true) -- FL4 hook (generation 7): a Stage-2 / `ArmHighVSpace` root is no l4v VSpace (FL4 `find_asid`: `InvalidRoot`)
   NonDetE.throwOpt .invalidRoot vspaceOpt
 
 /-- l4v: ArchVSpace_A.AARCH64_A.load_vmid. -/

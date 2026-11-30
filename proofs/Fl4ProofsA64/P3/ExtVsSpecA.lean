@@ -25,7 +25,7 @@ This module imports only `Fl4SpecA64` and `Fl4ProofsA64.P3.DelSpecA` (for its mo
   changes; every other state field is unchanged by `extSlotWriteX`'s definition), the read-after-write lemmas
   `read_write_rootX`, `read_write_ptX`, `read_write_invalidX`, `read_write_otherX`, and the entry lemmas
   `entry_setEntry_selfX` / `_neX` / `_invX`.
-* **`find_ext_root`** (`findVspaceForAsid_runX`, `findExtRoot_runX`, `extRootResX`): deterministic, no failure.
+* **`find_ext_root`** (`findAnyRoot_runX`, `findExtRoot_runX`, `extRootResX`): deterministic, no failure.
 * **The unmaps** (the Ext analogue of `UnmapRelA`'s two cases): **`extUnmapPage_runX`** /
   **`extUnmapTable_runX`** — never fail, a single outcome `extUnmapPageStX` / `extUnmapTableStX`, which is the
   state unchanged (`_missX`: no such root, or no matching entry / table) or the one entry cleared
@@ -615,12 +615,13 @@ theorem extRootResX_errX {σ : State Unit} {k : ExtRootKind} {asid : Asid} {r : 
     extRootResX σ k asid = .error .invalidRoot := by
   simp [extRootResX, hr, hk]
 
-theorem findVspaceForAsid_runX (asid : Asid) (σ : State Unit) :
-    (findVspaceForAsid (Z := Unit) asid).run σ =
+/-- (S3 gen 18: `findAnyRootForAsid`, the unhooked lookup `findExtRoot` now uses) -/
+theorem findAnyRoot_runX (asid : Asid) (σ : State Unit) :
+    (findAnyRootForAsid (Z := Unit) asid).run σ =
       ({((match vspaceForAsid asid σ with
           | some r => .ok r
           | none => .error .invalidRoot : Except LookupFailure ObjRef), σ)}, False) := by
-  unfold findVspaceForAsid
+  unfold findAnyRootForAsid
   rw [run_bind_getsX]
   cases vspaceForAsid asid σ <;> rfl
 
@@ -630,13 +631,13 @@ theorem findExtRoot_runX (k : ExtRootKind) (asid : Asid) (σ : State Unit) :
   unfold findExtRoot
   cases hv : vspaceForAsid asid σ with
   | none =>
-    have h0 : (findVspaceForAsid (Z := Unit) asid).run σ = ({(.error .invalidRoot, σ)}, False) := by
-      rw [findVspaceForAsid_runX, hv]
+    have h0 : (findAnyRootForAsid (Z := Unit) asid).run σ = ({(.error .invalidRoot, σ)}, False) := by
+      rw [findAnyRoot_runX, hv]
     rw [run_bind_errorD h0]
     simp only [extRootResX, hv]
   | some r =>
-    have h0 : (findVspaceForAsid (Z := Unit) asid).run σ = ({(.ok r, σ)}, False) := by
-      rw [findVspaceForAsid_runX, hv]
+    have h0 : (findAnyRootForAsid (Z := Unit) asid).run σ = ({(.ok r, σ)}, False) := by
+      rw [findAnyRoot_runX, hv]
     rw [run_bind_okD h0, run_bind_getsX]
     by_cases hk : rootKindAt σ r = k
     · rw [unlessE_pos_bindX hk, extRootResX_okX hv hk]

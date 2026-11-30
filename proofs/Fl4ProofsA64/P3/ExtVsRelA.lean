@@ -39,10 +39,16 @@ in no slot / TCB, as `SlotApA.vs`); `of_slot` / `of_spec` carry it by `ExtVsRelA
 step touches a root or a page table). The fields `xal` / `tal` / `pgd` / `t2x` / `ypg` / `wl0` come from A64 P1's
 `S2Ty` / `VsTy` / `HiTy` typing at that point.
 
+**S3 gen 18.** The definitions, the footprint and `of_mem` / `of_spec` moved to `P3/ExtVsDefA` (imported by
+`P3/JointA`: **`JAtZA.ext`**, `FootNA.ext`, `SlotApA.ext`); new **`UnmapRelA.extE`**: `ExtVsRelA` at every l4v
+outcome of a Stage-1 unmap (`unmap_pageA`, `unmap_page_tableA`, the Stage-1 branches of the combined tops), from
+`SpecOkA`'s `KeepTbA` and the page disjointness `pgd` / `ypg`.
+
 No named premise (definitions and frame lemmas). No `Fl4SpecA64` edit.
 -/
 import Fl4ProofsA64.P3.VsUnmapA
 import Fl4ProofsA64.P3.ExtVsSpecA
+import Fl4ProofsA64.P3.ExtVsDefA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -51,45 +57,6 @@ open fl4_core_a64 Fl4ProofsA64.P1
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-/-! ## Descriptors at a shift -/
-
-/-- The output address of a leaf at shift `sh` (`page_base` / `leaf_base`). -/
-def baseShE (w : U64) (sh : Nat) : Fl4SpecA64.Paddr := (dAddrA w).bv &&& ~~~(BitVec.ofNat 64 (2 ^ sh - 1))
-
-/-- **A descriptor at a slot of shift `sh`** (module docstring). -/
-abbrev DescRelE (G : U64 → Nat → Prop) (sh : Nat) (w : U64) : Fl4SpecA64.PTE → Prop
-  | .invalidPTE => dBitA w 0 = false
-  | .pageTablePTE ppn => 12 < sh ∧ dBitA w 0 = true ∧ dBitA w 1 = true ∧ (dAddrA w).val < 2 ^ 44 ∧ ppn = ppnA w ∧
-      G (dTabA w) (sh - 9)
-  | .pagePTE a _ _ _ => dBitA w 0 = true ∧ (dBitA w 1 = true ↔ sh = 12) ∧ a = baseShE w sh ∧ (dAddrA w).val < 2 ^ 44
-
-theorem descRelE_zero (G : U64 → Nat → Prop) (sh : Nat) : DescRelE G sh 0#u64 .invalidPTE := by
-  show dBitA 0#u64 0 = false; decide
-
-/-- A Stage-2 leaf's rights (`s2_rights_of`: `S2AP` 3 read-write, 1 read-only, else none). -/
-def s2RightsE (w : U64) : Fl4SpecA64.VMRights :=
-  if apA w = 3 then Fl4SpecA64.vmReadWrite else if apA w = 1 then Fl4SpecA64.vmReadOnly else Fl4SpecA64.vmKernelOnly
-
-/-- **A Stage-2 leaf's attributes** (`make_s2_leaf`): small iff the page level, the rights `s2RightsE`, `Execute`
-iff `XN` (bit 54) clear, `Device` iff `MemAttr` (bits 2–5) is not normal write-back, never `Global`. -/
-abbrev S2AttrE (sh : Nat) (w : U64) : Fl4SpecA64.PTE → Prop
-  | .pagePTE _ small attrs rights => small = decide (sh = 12) ∧ rights = s2RightsE w ∧
-      (Fl4SpecA64.VMAttribute.execute ∈ attrs ↔ dBitA w 54 = false) ∧
-      (Fl4SpecA64.VMAttribute.device ∈ attrs ↔ (w.val / 4) % 16 ≠ 15) ∧ Fl4SpecA64.VMAttribute.global ∉ attrs
-  | _ => True
-
-/-- The Stage-1 tables below a window: a table of `Tb` below the root level, at its depth's shift. -/
-abbrev G1E (Tb : Set U64) (Lv : U64 → Nat) (t : U64) (sh : Nat) : Prop := t ∈ Tb ∧ 1 ≤ Lv t ∧ sh = 39 - 9 * Lv t
-
-/-- The Stage-2 tables at their shift. -/
-abbrev G2E (T2 : Set U64) (Sh2 : U64 → Nat) (t : U64) (sh : Nat) : Prop := t ∈ T2 ∧ Sh2 t = sh
-
-/-- **The tables below a root are walkable** (module docstring). -/
-abbrev GoodTabE (G : U64 → Nat → Prop) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) : Prop :=
-  ∀ t sh, G t sh → 12 ≤ sh ∧ sh ≤ 39 ∧ t.val % 4096 = 0 ∧ ∃ pt, σ.kheap (specPtr t) = some (.archObj (.pageTable pt)) ∧
-    Fl4SpecA64.ptType pt = .normalPtT ∧ ∀ i : U64, i.val < 512 →
-      DescRelE G sh (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv)
 
 /-- **A Stage-1 descriptor below the root is a `DescRelE` at its depth's shift** (module docstring). -/
 theorem descE_of_pteRel {Tb : Set U64} {Lv : U64 → Nat} {k : Nat} {w : U64} {pte : Fl4SpecA64.PTE} (hk1 : 1 ≤ k)
@@ -112,168 +79,14 @@ theorem VsRelA.goodE {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem :
   refine ⟨by omega, by omega, R.al_mod ht, pt, hk, ?_, fun i hi => descE_of_pteRel h1 h3 (he i hi)⟩
   rw [hty]; unfold ptTyA; rw [if_neg (by omega)]
 
-/-! ## The relation -/
-
-/-- The pages of the Stage-2 objects: every table of `T2`, both pages of every root of `X`. -/
-def S2PgE (X T2 : Set U64) : Set U64 := {q | q ∈ T2 ∨ ∃ r ∈ X, q = r ∨ q = wa r 4096#u64}
-
-/-- **The Stage-2 / high-window relation** (module docstring). -/
-structure ExtVsRelA (Pp Tb X Y T2 : Set U64) (Sh2 : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) :
-    Prop where
-  s2root : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))) ∧
-    ∀ i : U64, (h : i.val < 1024) → i.val < Fl4SpecA64.s2Geom.topMask + 1 →
-      DescRelE (G2E T2 Sh2) Fl4SpecA64.s2Geom.topShift (mem (peAF r i)) (es ⟨i.val, h⟩) ∧
-      S2AttrE Fl4SpecA64.s2Geom.topShift (mem (peAF r i)) (es ⟨i.val, h⟩)
-  s2pt : ∀ t ∈ T2, ∃ pt, σ.kheap (specPtr t) = some (.archObj (.pageTable pt)) ∧
-    Fl4SpecA64.ptType pt = .normalPtT ∧ ∀ i : U64, i.val < 512 →
-      DescRelE (G2E T2 Sh2) (Sh2 t) (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv) ∧
-      S2AttrE (Sh2 t) (mem (peAF t i)) (Fl4SpecA64.ptApply pt i.bv)
-  tsh : ∀ t ∈ T2, 12 ≤ Sh2 t ∧ Sh2 t ≤ 39
-  wl0 : ∀ y ∈ Y, dBitA (mem (peAF y 511#u64)) 0 = true ∧ dBitA (mem (peAF y 511#u64)) 1 = true ∧
-    dTabA (mem (peAF y 511#u64)) = wa y 4096#u64
-  /-- (ExtVsA gen 3) the window's level-0 entries `0..255` are zero (`init_high_vspace` copies the kernel's TTBR1
-  level-0 entries, which map nothing below index 256). -/
-  wlo : ∀ y ∈ Y, ∀ i : U64, i.val < 256 → mem (peAF y i) = 0#u64
-  xal : ∀ r ∈ X, 8192 ∣ r.val
-  tal : ∀ t ∈ T2, 4096 ∣ t.val
-  pgd : ∀ q ∈ S2PgE X T2, q ∉ VsPtA Pp Tb Y ∧ q ∉ Y
-  t2x : ∀ t ∈ T2, ∀ r ∈ X, t ≠ r ∧ t ≠ wa r 4096#u64
-  ypg : ∀ y ∈ Y, y ∉ VsPtA Pp Tb Y
-  ypp : ∀ y ∈ Y, wa y 4096#u64 ∉ Pp
-
-section rel
-variable {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {σ : Fl4SpecA64.State Unit}
-
-/-- **The Stage-2 tables are walkable** (module docstring). -/
-theorem ExtVsRelA.goodE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) : GoodTabE (G2E T2 Sh2) mem σ := by
-  rintro t sh ⟨ht, rfl⟩
-  obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
-  exact ⟨(E.tsh t ht).1, (E.tsh t ht).2, Nat.mod_eq_zero_of_dvd (E.tal t ht), pt, hk, hty, fun i hi => (he i hi).1⟩
-
-end rel
-
-/-! ## Words and pages -/
-
-theorem peAF_val1kE {p i : U64} (hp : p.val + 8192 ≤ 2 ^ 64) (hi : i.val < 1024) :
-    (peAF p i).val = p.val + 8 * i.val := by
-  unfold peAF
-  rw [wa_valP]
-  have e : (core.num.U64.wrapping_mul i 8#u64).val = 8 * i.val := by
-    simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
-    omega
-  rw [e]
-  simp only [Nat.reducePow] at hp ⊢
-  omega
-
-theorem al8kE {r : U64} (hr : 8192 ∣ r.val) : r.val + 8192 ≤ 2 ^ 64 := by
-  have hb : r.val < 2 ^ 64 := r.bv.isLt
-  simp only [Nat.reducePow] at hb ⊢
-  omega
-
-/-- **A root's word lies in one of its two pages** (`bits::STAGE2_VSPACE = 13`: 1024 entries). -/
-theorem rootWordE {r i : U64} (hr : 8192 ∣ r.val) (hi : i.val < 1024) :
-    ∃ q j : U64, (q = r ∨ q = wa r 4096#u64) ∧ j.val < 512 ∧ peAF r i = peAF q j := by
-  by_cases h : i.val < 512
-  · exact ⟨r, i, Or.inl rfl, h, rfl⟩
-  · have hj : (⟨BitVec.ofNat 64 (i.val - 512)⟩ : U64).val = i.val - 512 := by
-      show (BitVec.ofNat 64 (i.val - 512)).toNat = _
-      rw [BitVec.toNat_ofNat]
-      apply Nat.mod_eq_of_lt
-      simp only [Nat.reducePow]
-      omega
-    refine ⟨wa r 4096#u64, ⟨BitVec.ofNat 64 (i.val - 512)⟩, Or.inr rfl, by rw [hj]; omega, ?_⟩
-    apply UScalar.eq_of_val_eq
-    have h8 := al8kE hr
-    rw [peAF_val1kE h8 hi, peAF_valA (by rw [waWin_valA hr]; omega) (by rw [hj]; omega), waWin_valA hr, hj]
-    omega
-
 /-- Words of two different page-aligned pages differ. -/
 theorem pgNeE {p q i j : U64} (hp : 4096 ∣ p.val) (hq : 4096 ∣ q.val) (hi : i.val < 512) (hj : j.val < 512)
     (hne : p ≠ q) : peAF p i ≠ peAF q j :=
   fun e => hne (peAF_injA (Nat.mod_eq_zero_of_dvd hp) (Nat.mod_eq_zero_of_dvd hq) hi hj e).1
 
-theorem al4kE {r : U64} (hr : 8192 ∣ r.val) : 4096 ∣ r.val := Nat.dvd_trans (by decide) hr
-
-theorem al4kHiE {r : U64} (hr : 8192 ∣ r.val) : 4096 ∣ (wa r 4096#u64).val :=
-  Nat.dvd_of_mod_eq_zero (waWin_modA hr)
-
-/-- Two windows (or roots) never share a page: `y + 4096 ≠ y'` for 8 KiB-aligned objects. -/
-theorem hiNeE {y y' : U64} (hy : 8192 ∣ y.val) (hy' : 8192 ∣ y'.val) : wa y 4096#u64 ≠ y' := fun e => by
-  have := congrArg UScalar.val e
-  rw [waWin_valA hy] at this
-  omega
-
-/-! ## The footprint -/
-
-/-- **The words `ExtVsRelA` reads** (module docstring). -/
-inductive ExtFootE (X Y T2 : Set U64) : U64 → Prop
-  | s2lo (r i : U64) : r ∈ X → i.val < 512 → ExtFootE X Y T2 (peAF r i)
-  | s2hi (r i : U64) : r ∈ X → i.val < 512 → ExtFootE X Y T2 (peAF (wa r 4096#u64) i)
-  | s2pt (t i : U64) : t ∈ T2 → i.val < 512 → ExtFootE X Y T2 (peAF t i)
-  | wl0 (y : U64) : y ∈ Y → ExtFootE X Y T2 (peAF y 511#u64)
-  | wlo (y i : U64) : y ∈ Y → i.val < 256 → ExtFootE X Y T2 (peAF y i)
-
-theorem rootFootE {X Y T2 : Set U64} {r i : U64} (hX : r ∈ X) (hr : 8192 ∣ r.val) (hi : i.val < 1024) :
-    ExtFootE X Y T2 (peAF r i) := by
-  obtain ⟨q, j, hq | hq, hj, e⟩ := rootWordE hr hi <;> rw [e, hq]
-  · exact .s2lo r j hX hj
-  · exact .s2hi r j hX hj
 
 section foot
 variable {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {σ : Fl4SpecA64.State Unit}
-
-/-- **Every footprint word is a word of a page-aligned Stage-2 page or of a window's level-0 page.** -/
-theorem ExtFootE.pgE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) (hY : ∀ y ∈ Y, 8192 ∣ y.val)
-    {b : U64} (h : ExtFootE X Y T2 b) :
-    ∃ q j : U64, j.val < 512 ∧ b = peAF q j ∧ 4096 ∣ q.val ∧ (q ∈ S2PgE X T2 ∨ q ∈ Y) := by
-  cases h with
-  | s2lo r i hr hi => exact ⟨r, i, hi, rfl, al4kE (E.xal r hr), Or.inl (Or.inr ⟨r, hr, Or.inl rfl⟩)⟩
-  | s2hi r i hr hi => exact ⟨_, i, hi, rfl, al4kHiE (E.xal r hr), Or.inl (Or.inr ⟨r, hr, Or.inr rfl⟩)⟩
-  | s2pt t i ht hi => exact ⟨t, i, hi, rfl, E.tal t ht, Or.inl (Or.inl ht)⟩
-  | wl0 y hy => exact ⟨y, 511#u64, by decide, rfl, al4kE (hY y hy), Or.inr hy⟩
-  | wlo y i hy hi => exact ⟨y, i, by omega, rfl, al4kE (hY y hy), Or.inr hy⟩
-
-/-- **The footprint is aligned** (roots, tables and windows page-aligned). -/
-theorem ExtVsRelA.foot_alignedE {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
-    (hY : ∀ y ∈ Y, 8192 ∣ y.val) : ∀ b, ExtFootE X Y T2 b → Aligned b := by
-  intro b h
-  obtain ⟨q, j, hj, rfl, hq, -⟩ := ExtFootE.pgE E hY h
-  exact peAF_alignedA (Nat.mod_eq_zero_of_dvd hq) hj
-
-/-- **`ExtVsRelA` reads only its footprint.** -/
-theorem ExtVsRelA.of_mem {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
-    (h : ∀ b, ExtFootE X Y T2 b → mem' b = mem b) : ExtVsRelA Pp Tb X Y T2 Sh2 mem' σ where
-  s2root r hr := by
-    obtain ⟨es, hk, he⟩ := E.s2root r hr
-    exact ⟨es, hk, fun i hi hm => by rw [h _ (rootFootE hr (E.xal r hr) hi)]; exact he i hi hm⟩
-  s2pt t ht := by
-    obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
-    exact ⟨pt, hk, hty, fun i hi => by rw [h _ (.s2pt t i ht hi)]; exact he i hi⟩
-  tsh := E.tsh
-  wl0 y hy := by rw [h _ (.wl0 y hy)]; exact E.wl0 y hy
-  wlo y hy i hi := by rw [h _ (.wlo y i hy hi)]; exact E.wlo y hy i hi
-  xal := E.xal
-  tal := E.tal
-  pgd := E.pgd
-  t2x := E.t2x
-  ypg := E.ypg
-  ypp := E.ypp
-
-/-- **The spec-side frame**: the roots and the Stage-2 tables kept. -/
-theorem ExtVsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ)
-    (hk : ∀ q, q ∈ X ∨ q ∈ T2 → σ'.kheap (specPtr q) = σ.kheap (specPtr q)) :
-    ExtVsRelA Pp Tb X Y T2 Sh2 mem σ' where
-  s2root r hr := by rw [hk r (Or.inl hr)]; exact E.s2root r hr
-  s2pt t ht := by rw [hk t (Or.inr ht)]; exact E.s2pt t ht
-  tsh := E.tsh
-  wl0 := E.wl0
-  wlo := E.wlo
-  xal := E.xal
-  tal := E.tal
-  pgd := E.pgd
-  t2x := E.t2x
-  ypg := E.ypg
-  ypp := E.ypp
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -345,6 +158,49 @@ theorem ExtVsRelA.of_vsWriteE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y 
   rcases hq with h | h
   · exact (E.pgd _ h2).1 (Or.inr (Or.inl h))
   · exact (E.pgd _ h2).2 h
+
+/-! ## (S3 gen 18) `ExtVsRelA` at l4v's Stage-1 unmap outcomes -/
+
+section s1
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- (S3 gen 18, ruling 18:13Z item 4) **`ExtVsRelA` across a Stage-1 unmap** (VS gen 4's `unmap_pageA` /
+`unmap_page_tableA` and the combined tops' Stage-1 branches, all concluding `UnmapRelA`): FL4's zero write lands in
+a Stage-1 table of `Tb`, a page no Stage-2 page or window shares (`pgd`, `ypg`), and l4v's outcomes change only
+Stage-1 tables (`SpecOkA`'s `KeepTbA`), so every outcome is also `ExtVsRelA`-related to the written memory. -/
+theorem UnmapRelA.extE {A : Type} {Lv : U64 → Nat} {s : S} {a : A} {fl : Result A} {r : Result (S × A)}
+    {W : Set (Unit × Fl4SpecA64.State Unit) × Prop}
+    (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    (h : UnmapRelA Pp Tb Lv X Y σ st s a fl r W) :
+    (r = ok (s, a) ∧ W = ({((), σ)}, False)) ∨
+    ∃ slot, (∃ p ∈ Tb, ∃ i : U64, i.val < 512 ∧ slot = peAF p i) ∧
+      r = (do let a1 ← fl; ok (L.wr s slot 0#u64, a1)) ∧
+      SpecOkA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) σ W ∧
+      ∀ x ∈ W.1, ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s slot 0#u64)) x.2 := by
+  rcases h with h | ⟨slot, ⟨p, hp, i, hi, rfl⟩, hr, hS⟩
+  · exact Or.inl h
+  refine Or.inr ⟨_, ⟨p, hp, i, hi, rfl⟩, hr, hS, fun x hx => ?_⟩
+  have hpa : 4096 ∣ p.val := Nat.dvd_of_mod_eq_zero (R.al_mod hp)
+  have hPV : p ∈ VsPtA Pp Tb Y := Or.inr (Or.inl hp)
+  have hsa := peAF_alignedA (R.al_mod hp) hi
+  have hnp : ∀ q, (q ∈ S2PgE X T2 ∨ q ∈ Y) → q ≠ p := by
+    rintro q (hq | hq) rfl
+    · exact (E.pgd _ hq).1 hPV
+    · exact E.ypg _ hq hPV
+  have E1 : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem (L.wr s (peAF p i) 0#u64)) σ := E.of_mem fun b hb => by
+    rw [L.mem_wr _ _ _ _ hsa (E.foot_alignedE R.yal b hb), if_neg ?_]
+    obtain ⟨q, j, hj, rfl, hq, hc⟩ := ExtFootE.pgE E R.yal hb
+    exact pgNeE hpa hq hi hj (fun e => hnp q hc e.symm)
+  refine E1.of_spec fun q hq => (hS.2.2 x hx).2 _ fun p' hp' e => ?_
+  have e' := specPtr_inj e
+  subst e'
+  have hq' : q ∈ S2PgE X T2 := by
+    rcases hq with hq | hq
+    · exact Or.inr ⟨q, hq, Or.inl rfl⟩
+    · exact Or.inl hq
+  exact (E.pgd _ hq').1 (Or.inr (Or.inl hp'))
+
+end s1
 
 end foot
 

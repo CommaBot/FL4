@@ -196,7 +196,7 @@ def w1MA (ib : U64) (nc : Nat) : Fl4SpecA64.McState :=
 def w1ZA (kb ib : U64) (nc : Nat) : XSetsA :=
   ⟨w1ThA kb ib nc, ⟨w1G nc, fun _ => none⟩, (w1H kb ib nc).tcbs, (w1H kb ib nc).scs, bootCs nc, ∅, ∅, ∅,
     fun c => specPtr (idleTA ib c), fun c => scRenA (w1MA ib nc) (idleSA ib c), bootHwA,
-    fun _ _ => [], fun _ => [], w1Pp, w1Tb, w1Lv⟩
+    fun _ _ => [], fun _ => [], w1Pp, w1Tb, w1Lv, ∅, fun _ => 0⟩
 
 /-! ## The heap -/
 
