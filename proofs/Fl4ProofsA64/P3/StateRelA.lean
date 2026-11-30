@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 S3 gen 1): **the CSpace and CDT parts of the A64 state relation** — the twins of x86's
+P3 (aarch64, A64-P3 S3 gens 1–2): **the CSpace and CDT parts of the A64 state relation** — the twins of x86's
 `P3/StateRel` (`TypedHeap`, `StateRel`), `P3/Mdb` (`MdbGhost`, `AbsSlot`, `CdtRel`) and the placement part of
 `P3/Layout`, between FL4's AArch64 memory (a `LawfulStore` view `mem : U64 → U64`) and `Fl4SpecA64.State Unit`.
 
@@ -10,20 +10,20 @@ P3 (aarch64, A64-P3 S3 gen 1): **the CSpace and CDT parts of the A64 state relat
   pointer, slot `idx` the 32-byte slot at `p + 32 · of_bl idx`, `CapRelA`-related; every TCB of `th` is a spec TCB
   whose **seven** cap slots (`tcb_cnode_map` with the `ext` hook's slots 5 and 6, `fl4TcbSlotCount`) are related to
   FL4's seven (`layout.tcb::SLOT_*`, at `t + 32 i`). x86 has six.
-* `MdbGhostA` (x86 `MdbGhost`): chains of slot addresses in `NEXT` order and the parent map. **`CdtRelA th mem σ G`**
-  (x86 `CdtRel`, plus x86 `MdbLinks.tree` / `members`): the ghost is `Mdb.MdbOK` (x86 `MdbTree`, memory-free, as
-  A64 P1's `TreeA` uses it), its members are the non-null slots of `th`, the spec's `cdt` is the ghost parent map
-  through `cslotAddrA`, `is_original_cap` is the slot's `MDB_REVOCABLE` bit (`NEXT` word bit 48, `obj.rs`). The
-  `PREV` / `NEXT` link words are A64 P1's `MdbLk` (same ghost; not duplicated here).
+* `MdbGhostA` (x86 `MdbGhost`): chains of slot addresses in `NEXT` order and the parent map. **`CdtRelA st th s σ G`**
+  (x86 `CdtRel`, plus x86 `MdbLinks`): **A64 P1's `TreeA` directly** (Architect's ruling 08:46Z item 4) over the slot
+  set `{a | IsSlotA th a}` with the ghost's chains and parent map (`MdbLk`: the `PREV` / `NEXT` link words and the
+  members, `Mdb.MdbOK`, `UtInvA`), the spec's `cdt` is the ghost parent map through `cslotAddrA`, `is_original_cap`
+  is the slot's `MDB_REVOCABLE` bit (`NEXT` word bit 48, `obj.rs`). `capAtA (L.mem s) = capA st s` by `rfl`.
 * **`PlaceA th ksb`** (x86 `Placed` with `TopPlaced.tko`): `th`'s objects aligned to their size, inside the address
   space, pairwise apart and apart from the kernel-state block `[ksb, ksb + 788736)` (`ks::SIZE` on AArch64, 128
   nodes; A64-Boot's `BootLay`).
 
-Pointers are the identity (`U64.bv`), as on x86. No named premise; new definitions and the boot-form lemma
-`CdtRelA.empty` only.
+Pointers are the identity (`U64.bv`), as on x86. No named premise; new definitions, `capAtA_eq` and the boot-form
+lemma `CdtRelA.empty` only.
 -/
 import Fl4ProofsA64.P3.CapRelA
-import Fl4Proofs.P3.MdbTree
+import Fl4ProofsA64.P1.MdbTreeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -82,6 +82,18 @@ def AbsSlotA (th : TypedHeapA) (sl : Fl4SpecA64.CslotPtr) : Prop :=
   ∃ p, sl.1 = p.bv ∧ (th p = some (.cnode sl.2.length) ∨
     (th p = some .tcb ∧ ∃ i, i < tcbSlotsA ∧ sl.2 = Fl4SpecA64.tcbCnodeIndex i))
 
+/-- The TCB slot indices are distinct (seven of FL4's, in a 3-bit index). -/
+theorem tcbIdx_inj : ∀ i < 8, ∀ j < 8, Fl4SpecA64.tcbCnodeIndex i = Fl4SpecA64.tcbCnodeIndex j → i = j := by
+  decide
+
+theorem tcbIdx_eq {i j : Nat} (hi : i < 8) (hj : j < 8) :
+    Fl4SpecA64.tcbCnodeIndex i = Fl4SpecA64.tcbCnodeIndex j ↔ i = j :=
+  ⟨tcbIdx_inj i hi j hj, fun h => h ▸ rfl⟩
+
+/-- A TCB slot index read back as a slot number. -/
+theorem ofBl_tcbIdx : ∀ i < 8, (Fl4SpecA64.ofBl (Fl4SpecA64.tcbCnodeIndex i) : BitVec 64) = BitVec.ofNat 64 i := by
+  decide
+
 /-! ## The CSpace relation -/
 
 /-- **The CSpace part of the state relation** (module docstring; x86 `StateRel`). -/
@@ -100,14 +112,22 @@ structure MdbGhostA where
   chains : List (List U64)
   par : U64 → Option U64
 
-/-- **The CDT relation** (module docstring; x86 `CdtRel` with `MdbLinks.tree` / `members`). -/
-structure CdtRelA (th : TypedHeapA) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (G : MdbGhostA) : Prop where
-  tree : Fl4Proofs.P3.Mdb.MdbOK G.par G.chains
-  members : ∀ a, a ∈ G.chains.flatten ↔ IsSlotA th a ∧ capAtA mem a ≠ .Null
+section cdt
+variable {S : Type} (st : machine.Store S) [L : Fl4ProofsA64.P1.LawfulStore st]
+
+/-- **The CDT relation** (module docstring; x86 `CdtRel` with `MdbLinks`): A64 P1's `TreeA` over the slots of `th`. -/
+structure CdtRelA (th : TypedHeapA) (s : S) (σ : Fl4SpecA64.State Unit) (G : MdbGhostA) : Prop where
+  tree : Fl4ProofsA64.P1.W7.R.ST.TreeA st {a | IsSlotA th a} G.chains G.par s
   cdt : ∀ sl, AbsSlotA th sl → (σ.cdt sl).map cslotAddrA = G.par (cslotAddrA sl)
   cdt_slot : ∀ sl q, σ.cdt sl = some q → AbsSlotA th sl ∧ AbsSlotA th q
-  orig : ∀ sl, AbsSlotA th sl → σ.isOriginalCap sl = revA mem (cslotAddrA sl)
+  orig : ∀ sl, AbsSlotA th sl → σ.isOriginalCap sl = revA (L.mem s) (cslotAddrA sl)
   par_slot : ∀ a b, G.par a = some b → ∃ sl, AbsSlotA th sl ∧ cslotAddrA sl = a
+
+end cdt
+
+/-- `capAtA` at a store state is A64 P1's `capA` (definitionally). -/
+theorem capAtA_eq {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.LawfulStore st] (s : S) (a : U64) :
+    capAtA (L.mem s) a = Fl4ProofsA64.P1.W7.R.ST.capA st s a := rfl
 
 /-! ## Placement -/
 
@@ -125,14 +145,12 @@ structure PlaceA (th : TypedHeapA) (ksb : U64) : Prop where
 
 /-- **`CdtRelA` with the empty ghost**: no non-null slot of `th`, no spec `cdt` edge, no original cap and every
 slot's revocable bit clear (the boot state). -/
-theorem CdtRelA.empty {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit}
-    (hnull : ∀ a, IsSlotA th a → capAtA mem a = .Null) (hcdt : ∀ sl, σ.cdt sl = none)
-    (horig : ∀ sl, AbsSlotA th sl → σ.isOriginalCap sl = revA mem (cslotAddrA sl)) :
-    CdtRelA th mem σ ⟨[], fun _ => none⟩ where
-  tree := ⟨by simp, by simp, fun a b e => by cases e⟩
-  members a := by
-    simp only [List.flatten_nil, List.not_mem_nil, false_iff, not_and, not_not]
-    exact hnull a
+theorem CdtRelA.empty {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.LawfulStore st] {th : TypedHeapA}
+    {s : S} {σ : Fl4SpecA64.State Unit}
+    (hnull : ∀ a, IsSlotA th a → capAtA (L.mem s) a = .Null) (hcdt : ∀ sl, σ.cdt sl = none)
+    (horig : ∀ sl, AbsSlotA th sl → σ.isOriginalCap sl = revA (L.mem s) (cslotAddrA sl)) :
+    CdtRelA st th s σ ⟨[], fun _ => none⟩ where
+  tree := Fl4ProofsA64.P1.W7.R.ST.TreeA.empty fun a ha => hnull a ha
   cdt sl _ := by rw [hcdt sl]; rfl
   cdt_slot sl q h := by rw [hcdt sl] at h; cases h
   orig := horig

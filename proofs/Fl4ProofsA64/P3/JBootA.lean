@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 S3 gen 1): **the early non-vacuity witness `jbootA`**: `JAtZAX` (the joint relation with its
+P3 (aarch64, A64-P3 S3 gens 1–2): **the early non-vacuity witness `jbootA`**: `JAtZAX` (the joint relation with its
 three extension records) and `SInvXA` hold **jointly**, at `nc` cores (`0 < nc ≤ 128`), at the pair
 
 * implementation: any `LawfulStore` state `s` whose words are A64-Boot's `w0` (`BootWordsA`, below), and
@@ -13,20 +13,16 @@ So the relation is not vacuous at FL4's boot layout **with any number of cores**
 the reason x86 found (JBootInitA `initASt_not_jAtZ`: l4v's fixed `idle_thread_ptr` is not FL4's idle TCB); `bootSA`
 keeps every other field of `initASt`.
 
-**Not visible from this branch**: A64-Boot's `w0` (`par/a64-boot`, `P1/BootWit.lean`: `bootS kb ib nc r now mt` over
-the store `bst` / `bL`) is not an ancestor of `par/a64-p3s3` (`a17703031`), so the witness is stated against a
-parameterised state. **To plug `w0` in** (after both branches meet): prove `BootWordsA bst (bootS kb ib nc r now mt)
-ib now nc` from `bootM`'s word lemmas (every field is a word `create_idle_threads` / `create_idle_thread` /
-`init_core_state` writes, or a zero of the cleared block / idle area: BootWit's docstring list), and `BootLayA ib nc`
-from `BootLay kb ib nc` (`ib4k`, `ib0`, `nc0`, `nc128`, `ibw`; `scOff` at the concrete `ib = 2^31`); `BootLayA`'s
-satisfiability is `bootLayA_ex` (A64-Boot's `boot_witness` constants). `w1` (post-`create_root_task`) needs the
-CNode, untyped and VSpace rows of S4 and is not attempted.
+**Plugged into A64-Boot's `w0`** (gen 2, after `par/a64-boot` was merged): `P3/JBootW0A` proves `BootWordsA` at
+`bootS kb ib nc r now mt` from `bootM`'s word lemmas and `BootLayA` from `BootLay` (with the distance from
+`idle_sc_ptr`), so `jbootA_w0` / `jbootA_w0_ex` state the witness at the concrete `w0`. `w1` (post-`create_root_task`)
+needs the CNode, untyped and VSpace rows of S4 and is not attempted.
 
 Named premises of `jbootA`:
 * `hW : BootWordsA st s ib now nc` **[J]** — the boot state's words (discharged by A64-Boot's `w0`, above);
 * `hL : BootLayA ib nc` **[J]** — the idle area's layout (A64-Boot's `BootLay`, plus `scOff`);
-* `hAR : AR a (bootSA ib nc now).archState` **[P]** — the platform's arch state at boot is related to l4v's
-  `init_arch_state` (the arch relation is a parameter of `XTopAtA`).
+* `hAR : AR a (bootZA ib nc).hw` **[P]** — the platform's hardware root at boot is related to l4v's global user
+  VSpace (`init_arch_state`'s `arm_us_global_vspace`, no ASID: `bootHwA`; the arch relation is a parameter).
 
 Not covered (S4): the IRQ node (`bootSA` has no IRQ CNodes; no IRQ relation yet), the global page table, the root
 task (`w1`).
@@ -167,16 +163,21 @@ def bootCA (ib : U64) (nc : Nat) : Set U64 := {x | ∃ c < nc, x = idleSA ib c}
 /-- The typed heap at boot: the idle TCBs. -/
 def bootThA (ib : U64) (nc : Nat) : TypedHeapA := fun p => if p ∈ bootTA ib nc then some .tcb else none
 
-/-- The ghost sets at boot (no CNode, no CDT edge, no VCPU, no FL4 root). -/
-def bootZA (ib : U64) (nc : Nat) : XSetsA :=
-  ⟨bootThA ib nc, ⟨[], fun _ => none⟩, bootTA ib nc, bootCA ib nc, {c | c.val < nc}, ∅, ∅, ∅⟩
-
 /-- The multi-core state at boot, core 0's view. -/
 def bootMA (ib : U64) (nc : Nat) : Fl4SpecA64.McState where
   curCore := 0
   idleThreadOf c := (idleTA ib c).bv
   idleScOf c := (idleSA ib c).bv
   tcbAffinity p := if h : ∃ c, c < nc ∧ p = (idleTA ib c).bv then some (Classical.choose h) else none
+
+/-- The hardware root at boot: l4v's global user VSpace (`init_arch_state`), no ASID. -/
+def bootHwA : HwRootA := ⟨(Fl4SpecA64.initASt (Z := Unit)).archState.armUsGlobalVspace, none⟩
+
+/-- The ghost sets at boot (no CNode, no CDT edge, no VCPU, no FL4 root; each core runs its idle thread on its idle
+SC). -/
+def bootZA (ib : U64) (nc : Nat) : XSetsA :=
+  ⟨bootThA ib nc, ⟨[], fun _ => none⟩, bootTA ib nc, bootCA ib nc, {c | c.val < nc}, ∅, ∅, ∅,
+    fun c => (idleTA ib c).bv, fun c => scRenA (bootMA ib nc) (idleSA ib c), bootHwA⟩
 
 /-- An idle TCB: l4v's `init_kheap` idle TCB (`default_tcb` in `IdleThreadState`) with its SC. -/
 def idleTcbA (sc : Fl4SpecA64.ObjRef) : Fl4SpecA64.Tcb :=
@@ -235,18 +236,6 @@ structure BootWordsA (st : machine.Store S) [L : LawfulStore st] (s : S) (ib now
 end
 
 /-! ## Facts of the boot state -/
-
-/-- The TCB slot indices are distinct (seven of FL4's, in a 3-bit index). -/
-theorem tcbIdx_inj : ∀ i < 8, ∀ j < 8, Fl4SpecA64.tcbCnodeIndex i = Fl4SpecA64.tcbCnodeIndex j → i = j := by
-  decide
-
-theorem tcbIdx_eq {i j : Nat} (hi : i < 8) (hj : j < 8) :
-    Fl4SpecA64.tcbCnodeIndex i = Fl4SpecA64.tcbCnodeIndex j ↔ i = j :=
-  ⟨tcbIdx_inj i hi j hj, fun h => h ▸ rfl⟩
-
-/-- A TCB slot index read back as a slot number. -/
-theorem ofBl_tcbIdx : ∀ i < 8, (Fl4SpecA64.ofBl (Fl4SpecA64.tcbCnodeIndex i) : BitVec 64) = BitVec.ofNat 64 i := by
-  decide
 
 /-- Every one of an idle TCB's seven slots is a null cap. -/
 theorem idleTcbA_slot (sc : Fl4SpecA64.ObjRef) {i : Nat} (hi : i < tcbSlotsA) :
@@ -338,7 +327,7 @@ theorem boot_stateRel (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) :
 
 /-- **`CdtRelA` at boot** (the empty ghost). -/
 theorem boot_cdtRel (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) :
-    CdtRelA (bootThA ib nc) (L.mem s) (bootSA ib nc now) ⟨[], fun _ => none⟩ := by
+    CdtRelA st (bootThA ib nc) s (bootSA ib nc now) ⟨[], fun _ => none⟩ := by
   refine CdtRelA.empty (fun y hy => boot_null hL hW hy) (fun _ => rfl) ?_
   rintro ⟨q, idx⟩ ⟨p, e1, hcn | ⟨ht, i, hi, e2⟩⟩
   · exact absurd (bootThA_eq hL hcn).2 (by simp)
@@ -352,22 +341,27 @@ theorem boot_cdtRel (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) :
 theorem boot_node0 (hW : BootWordsA st s ib now nc) (off : U64) : L.nodeAt s (L.cpu s) off = L.nodeAt s 0#u64 off := by
   rw [hW.cpu]
 
+/-- The boot ghost's current SC of core `c`: its idle SC, renamed. -/
+theorem bootZA_curSc (c : Nat) : (bootZA ib nc).curScOf c = scRenA (bootMA ib nc) (idleSA ib c) := by
+  simp only [bootZA]
+
 /-- **`SchedRelA` at boot.** -/
 theorem boot_schedRel (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) :
-    SchedRelA (L := L) (bootTA ib nc) (bootCA ib nc) {c | c.val < nc} s (bootSA ib nc now) (bootMA ib nc) where
+    SchedRelA (L := L) (bootTA ib nc) (bootCA ib nc) {c | c.val < nc} (bootZA ib nc).curOf (bootZA ib nc).curScOf s
+      (bootSA ib nc now) (bootMA ib nc) where
   core := by rw [hW.cpu]; rfl
   cpuCs := by rw [hW.cpu]; exact hL.nc0
-  cur := by
-    show (idleTA ib 0).bv = (L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_THREAD)).bv
-    rw [boot_node0 hW, hW.curT 0#u64 hL.nc0]; rfl
+  curOfW c hc := by
+    show (idleTA ib c.val).bv = _
+    rw [hW.curT c hc]
+  curScOfW c hc := by rw [bootZA_curSc, hW.curS c hc]
+  cur := rfl
+  csc := by rw [bootZA_curSc]; exact bootRen0 hL
   idle := by
     show (idleTA ib 0).bv = (L.mem s (L.nodeAt s (L.cpu s) layout.node.IDLE_THREAD)).bv
     rw [boot_node0 hW, hW.idleT 0#u64 hL.nc0]; rfl
   idleOf c hc := by rw [hW.idleT c hc]; rfl
   idleScOf c hc := by rw [hW.idleS c hc]; rfl
-  csc := by
-    show Fl4SpecA64.idleScPtr = scRenA _ (L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_SC))
-    rw [boot_node0 hW, hW.curS 0#u64 hL.nc0]; exact (bootRen0 hL).symm
   act := by
     show Fl4SpecA64.SchedulerAction.resumeCurThread = actOfA (L.mem s (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
     rw [boot_node0 hW, hW.act]; rfl
@@ -400,7 +394,7 @@ theorem boot_schedRel (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) :
       rw [idleScObjA_tcb, h0]
     · rw [bootRen hL h0 hc]
       exact ⟨_, _, bootKA_sc hL h0 hc, idleScObjA_tcb _⟩
-  scOff x hx := by
+  scOff x hx _ := by
     obtain ⟨c, hc, rfl⟩ := hx
     exact idleSA_ne_sc hL hc
 
@@ -426,8 +420,8 @@ theorem boot_place (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) : Plac
     rw [idleTA_val hL hc]; have := hW.ksApart; omega
 
 /-- **`JAtZA` at boot.** -/
-theorem boot_jAtZA (AR : A → Fl4SpecA64.ArchState → Prop) {a : A} (hL : BootLayA ib nc)
-    (hW : BootWordsA st s ib now nc) (hAR : AR a (bootSA ib nc now).archState) :
+theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
+    (hW : BootWordsA st s ib now nc) (hAR : AR a (bootZA ib nc).hw) :
     JAtZA (L := L) AR (bootZA ib nc) s a (bootSA ib nc now) (bootMA ib nc) where
   st := boot_stateRel hL hW
   cdt := boot_cdtRel hL hW
@@ -441,6 +435,15 @@ theorem boot_jAtZA (AR : A → Fl4SpecA64.ArchState → Prop) {a : A} (hL : Boot
   curT c hc := by rw [hW.curT c hc]; exact ⟨_, hc, rfl⟩
   cscC c hc := by rw [hW.curS c hc]; exact ⟨_, hc, rfl⟩
   ksFit := hW.ksFit
+  scOffD p hp _ := by
+    rcases hp with hp | hp | hp | hp
+    · obtain ⟨k, hk⟩ : ∃ k, bootThA ib nc p = some k := by
+        cases e : bootThA ib nc p with
+        | none => exact absurd e hp
+        | some k => exact ⟨k, rfl⟩
+      obtain ⟨⟨c, hc, rfl⟩, -⟩ := bootThA_eq hL hk
+      exact idleTA_ne_sc hL hc
+    all_goals exact absurd hp (Set.notMem_empty _)
 
 /-- **The extension records at boot** (no VCPU, Stage-2 root or high window; every slot null). -/
 theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s ib now nc) :
@@ -487,8 +490,8 @@ theorem boot_sinvXA (hL : BootLayA ib nc) : SInvXA (bootSA ib nc now) (bootMA ib
 
 /-- **The early non-vacuity witness** (module docstring): at FL4's boot words `hW` [J] and layout `hL` [J], with
 the arch relation at boot `hAR` [P], `JAtZAX ∧ SInvXA` hold jointly at `nc` cores. -/
-theorem jbootA (AR : A → Fl4SpecA64.ArchState → Prop) {a : A} (hL : BootLayA ib nc)
-    (hW : BootWordsA st s ib now nc) (hAR : AR a (bootSA ib nc now).archState) :
+theorem jbootA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
+    (hW : BootWordsA st s ib now nc) (hAR : AR a (bootZA ib nc).hw) :
     JAtZAX (L := L) AR (bootZA ib nc) s a (bootSA ib nc now) (bootMA ib nc) ∧
       SInvXA (bootSA ib nc now) (bootMA ib nc) nc :=
   ⟨⟨boot_jAtZA AR hL hW hAR, boot_ext hL hW⟩, boot_sinvXA hL⟩

@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 S3 gen 1): **the A64 joint relation `JAtZA`** between FL4's AArch64 kernel state (a
+P3 (aarch64, A64-P3 S3 gens 1–2): **the A64 joint relation `JAtZA`** between FL4's AArch64 kernel state (a
 `LawfulStore` state `s`, an arch state `a`) and the abstract state (`σ : Fl4SpecA64.State Unit`, the view of one
 core, with the multi-core part `m : McState` beside it, `Ext/MultiCore`), and the three extension records beside it.
 
@@ -7,30 +7,39 @@ core, with the multi-core part `m : McState` beside it, `Ext/MultiCore`), and th
 the ghost sets `XSetsA` (one record of sets, as x86's `XSets`); `JAtZA` `extends` `XTopAtA`, so its fields are
 read directly (`J.st`, `J.sch`, …). Nothing assumes one core: the spec state is the view of core `L.cpu s`
 (`SchedRelA.core`), each core's idle thread and idle SC are `m`'s (`idleOf`, `idleScOf`), every TCB's affinity is
-`m`'s (`aff`, `affT`), and each core's current thread and SC are typed (`JAtZA.curT`, `cscC`).
+`m`'s (`aff`, `affT`), and each core's current thread and SC are the ghosts `curOf` / `curScOf` (`SchedRelA`) and
+typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 08:46Z item 1): `σ` is core
+`m.curCore`'s view; `Fl4SpecA64` is not edited.
 
 * `XSetsA` (x86 `XSets`): the typed heap `th`, the CDT ghost `G`, the TCBs `T`, SCs `C`, cores `Cs`, VCPUs `V`,
-  Stage-2 roots `X`, `ArmHighVSpace`s `Y`.
-* **`SchedRelA T C Cs s σ m`** (x86 `Sched.SchedRel`'s current-thread / SC / TCB-state part, `JKern.cur`, and
-  `McState` for the per-core facts x86 has no field for): current thread, idle thread, current SC, scheduler
-  action and clock are the current core's node words; each TCB of `T` is a spec TCB with FL4's `STATE` code and `SC`
-  word; each SC of `C` is a spec SC whose `scTcb` is FL4's `TCB` word.
+  Stage-2 roots `X`, `ArmHighVSpace`s `Y`; the per-core ghosts `curOf` / `curScOf` and the hardware root `hw`.
+* **`SchedRelA T C Cs curOf curScOf s σ m`** (x86 `Sched.SchedRel`'s current-thread / SC / TCB-state part,
+  `JKern.cur`, and `McState` for the per-core facts x86 has no field for): **each core's** current thread and SC are
+  the ghosts `curOf c` / `curScOf c`, its node's `CUR_THREAD` / `CUR_SC` (renamed), with `curOf m.curCore =
+  σ.curThread` and `curScOf m.curCore = σ.curSc` (`SchedRelA.curThread` / `curScW` derive x86's `cur` / `csc`); idle
+  thread, scheduler action and clock are the current core's node words; each TCB of `T` is a spec TCB with FL4's
+  `STATE` code and `SC` word; each SC of `C` is a spec SC whose `scTcb` is FL4's `TCB` word.
   **The idle-SC renaming `scRenA m`**: l4v's idle SC is the constant `idle_sc_ptr` (`Machine_A`, `pptr_base +
   0x3000`), FL4's are per core; in the view of core `m.curCore` that core's idle SC is named `idle_sc_ptr` and every
   other SC by its address (`Ext/MultiCore`: "the view of another core renames it, which is the refinement's
-  business"). `scOff`: no FL4 SC lies at `idle_sc_ptr` (FL4's kernel objects lie above FL4's `PPTR_BASE =
-  0xffff800000000000`, l4v's `pptr_base` is `0x8000000000`), so the renaming is injective.
+  business"; ruling 08:46Z item 2 approves it). **Injectivity is explicit**: `SchedRelA.scOff` (SCs) and
+  `JAtZA.scOffD` (`th`, `V`, `X`, `Y`) ask that nothing but the view's idle SC `m.idleScOf m.curCore` lie at
+  `idle_sc_ptr` (`idle_sc_ptr ∉ dom \ {m.idleScOf m.curCore}`), so no two objects alias in `σ.kheap` (`scRenA_inj`).
+  It holds for FL4, whose kernel objects lie above `PPTR_BASE = 0xffff800000000000` (l4v's `pptr_base` is
+  `0x8000000000`).
 * **`MachPlatCA arI MR`** [P] (x86 `MachPlatC`, minimal): `now` is l4v's `getCurrentTime` (`gctValA`, `gctStateA`),
   and `MR` reads only the masks, the oracle positions and the last machine time. Only `now` and `frame`: the S3
   lemmas read nothing else; x86's `irqPending` / `mask1` come with the interrupt relation (S4).
-* `AR : A → Fl4SpecA64.ArchState → Prop` (x86 `AR : A → Cr3 → Prop`): the arch relation, a parameter;
-  `XTopAtA.ar` asks it of `σ.archState` (AArch64 has no single `Cr3`: the address-space registers of
-  `set_vm_root` / `set_stage2_root` are not modelled by the spec, PORTING.md "Remaining").
-* **`XTopAtA`** (x86 `XTopAt`, its CSpace / scheduler / placement core): `st` (`StateRelA`), `cdt` (`CdtRelA`),
-  `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`).
+* **`AR : A → HwRootA → Prop`** (x86 `AR : A → Cr3 → Prop`; ruling 08:46Z item 3): the arch relation on a narrow
+  hardware-root view, the active Stage-1 root and ASID (`HwRootA`). The spec does not record it (`setVSpaceRoot`
+  is a machine op, PORTING.md "Remaining"; x86's spec has `x64_current_cr3`), so it is the ghost `Z.hw`;
+  `XTopAtA.ar : AR a Z.hw`. The ASID tables stay with the VSpace relation (S4), the VCPU / Stage-2 / high-window
+  roots with the sibling records; the whole `ArchState` is not related.
+* **`XTopAtA`** (x86 `XTopAt`, its CSpace / scheduler / placement core): `st` (`StateRelA`), `cdt` (`CdtRelA`,
+  A64 P1's `TreeA` inside, ruling item 4), `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`).
 * **`JAtZA`** (x86 `JAtZB`'s core): `XTopAtA` and the joint facts: `thT` (the typed heap's TCBs are `T`, x86
   `thT` both ways), `csN` (cores `0 .. n-1`, `n ≤ 128`, x86 `JKern.csN` / `csLt` / `cs0`), each core's idle
-  thread, idle SC, current thread and current SC in the sets, `ksFit` (x86 `JKern.ksbFit`).
+  thread, idle SC, current thread and current SC in the sets, `ksFit` (x86 `JKern.ksbFit`), `scOffD` (above).
 * **The extension records, flat siblings of `JAtZA`** (as x86's `VcpuCore` / `EptCore` beside `JAtZB`), each
   relating `Fl4SpecA64`'s `ext` / VCPU parts to FL4's objects:
   - `VcpuCoreA V` (x86 `VcpuCore`'s `vo` / `vr` / `vb` core): every VCPU of `V` is a spec `vcpu` whose `vcpuTcb`
@@ -43,8 +52,8 @@ read directly (`J.st`, `J.sch`, …). Nothing assumes one core: the spec state i
   The entries of the roots and windows (their PTE relation) are S4.
 * `JAtZAX := JAtZA ∧ VcpuCoreA ∧ Stage2CoreA ∧ HighVSpaceCoreA` (x86 `VmEptState`'s shape, flat).
 
-FL4-only invariants (A64 P1's `BXI`, `EntryInvA`, `PlaceA` of S1b, `UbA`) are not repeated here: they are
-conjoined beside `JAtZA` (A64-P3 gen 1's R3, `JAtZA := SysInvA ∧ XRelA`); `JAtZA` is the relation half.
+FL4-only invariants (A64 P1's `BXI`, `EntryInvA`, `SysL`) are not repeated here (ruling item 5): they stay beside
+`JAtZA` and are combined at entry level as `SysInvA ∧ JAtZAX` (`P3/EntryA`).
 
 Named premises: `MachPlatCA` [P] (a structure, not taken by any theorem here). No definition is an existing one
 changed.
@@ -64,7 +73,14 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-! ## The ghost sets -/
 
-/-- The typed heap, CDT ghost and object sets of the A64 relation (module docstring; x86 `XSets`). -/
+/-- **The hardware-root view** (module docstring; x86 `Cr3`): the active Stage-1 root and its ASID (`none` for the
+global user VSpace with the reserved VMID, `set_global_user_vspace`), as `set_vm_root` / `arm_context_switch` install
+them (`setVSpaceRoot`). -/
+structure HwRootA where
+  root : Fl4SpecA64.ObjRef
+  asid : Option Fl4SpecA64.Asid
+
+/-- The typed heap, CDT ghost, object sets and per-core ghosts of the A64 relation (module docstring; x86 `XSets`). -/
 structure XSetsA where
   th : TypedHeapA
   G : MdbGhostA
@@ -74,6 +90,12 @@ structure XSetsA where
   V : Set U64
   X : Set U64
   Y : Set U64
+  /-- Each core's current thread (node `CUR_THREAD`; ruling 08:46Z item 1). -/
+  curOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef
+  /-- Each core's current SC, named in the view (`scRenA`) (node `CUR_SC`). -/
+  curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef
+  /-- The hardware root installed last (the spec does not model it: `setVSpaceRoot` is a machine op). -/
+  hw : HwRootA
 
 /-! ## The scheduler relation -/
 
@@ -98,6 +120,20 @@ def optRefA (w : U64) : Option Fl4SpecA64.ObjRef := if w = 0#u64 then none else 
 def scRenA (m : Fl4SpecA64.McState) (p : U64) : Fl4SpecA64.ObjRef :=
   if p.bv = m.idleScOf m.curCore then Fl4SpecA64.idleScPtr else p.bv
 
+/-- **The renaming is injective** off `idle_sc_ptr` (ruling 08:46Z item 2): two FL4 pointers, each the view's idle SC
+or off `idle_sc_ptr`, with the same spec name are equal. -/
+theorem scRenA_inj (m : Fl4SpecA64.McState) {p q : U64}
+    (hp : p.bv ≠ m.idleScOf m.curCore → p.bv ≠ Fl4SpecA64.idleScPtr)
+    (hq : q.bv ≠ m.idleScOf m.curCore → q.bv ≠ Fl4SpecA64.idleScPtr) (h : scRenA m p = scRenA m q) : p = q := by
+  unfold scRenA at h
+  by_cases ep : p.bv = m.idleScOf m.curCore
+  · by_cases eq : q.bv = m.idleScOf m.curCore
+    · exact UScalar.eq_of_val_eq (congrArg BitVec.toNat (ep.trans eq.symm))
+    · rw [if_pos ep, if_neg eq] at h; exact absurd h.symm (hq eq)
+  · by_cases eq : q.bv = m.idleScOf m.curCore
+    · rw [if_neg ep, if_pos eq] at h; exact absurd h (hp ep)
+    · rw [if_neg ep, if_neg eq] at h; exact UScalar.eq_of_val_eq (congrArg BitVec.toNat h)
+
 /-- An FL4 SC word as an optional spec SC reference, renamed. -/
 def optScA (m : Fl4SpecA64.McState) (w : U64) : Option Fl4SpecA64.ObjRef :=
   if w = 0#u64 then none else some (scRenA m w)
@@ -111,17 +147,23 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **The scheduler relation, multi-core form** (module docstring). -/
-structure SchedRelA (T C Cs : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
+structure SchedRelA (T C Cs : Set U64) (curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef) (s : S)
+    (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
   /-- The view is the current core's. -/
   core : m.curCore = (L.cpu s).val
   cpuCs : L.cpu s ∈ Cs
-  cur : σ.curThread = (L.curW s).bv
+  /-- Every core's current thread is its node's `CUR_THREAD` (ruling 08:46Z item 1). -/
+  curOfW : ∀ c ∈ Cs, curOf c.val = (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)).bv
+  /-- Every core's current SC is its node's `CUR_SC`, renamed. -/
+  curScOfW : ∀ c ∈ Cs, curScOf c.val = scRenA m (L.mem s (L.nodeAt s c layout.node.CUR_SC))
+  /-- The view's current thread and SC are its core's. -/
+  cur : curOf m.curCore = σ.curThread
+  csc : curScOf m.curCore = σ.curSc
   idle : σ.idleThread = (L.idleW s).bv
   /-- Every core's idle thread is `m`'s (FL4 node `IDLE_THREAD`). -/
   idleOf : ∀ c ∈ Cs, m.idleThreadOf c.val = (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD)).bv
   /-- Every core's idle SC is `m`'s (FL4 node `IDLE_SC`). -/
   idleScOf : ∀ c ∈ Cs, m.idleScOf c.val = (L.mem s (L.nodeAt s c layout.node.IDLE_SC)).bv
-  csc : σ.curSc = scRenA m (L.cscW s)
   act : σ.schedulerAction = actOfA (L.actionW s)
   time : σ.curTime = (L.curTime s).bv
   /-- Every TCB's affinity is its `AFFINITY` word, and only TCBs have one. -/
@@ -132,8 +174,20 @@ structure SchedRelA (T C Cs : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) (m :
     x.tcbSchedContext = optScA m (L.mem s (scA t))
   /-- Every SC of `C` is a spec SC (renamed) whose `scTcb` is FL4's `TCB` word. -/
   sc : ∀ c ∈ C, ∃ y n, σ.kheap (scRenA m c) = some (.schedContext y n) ∧ y.scTcb = optRefA (L.mem s (wa c 24#u64))
-  /-- No FL4 SC at `idle_sc_ptr` (the renaming is injective). -/
-  scOff : ∀ c ∈ C, c.bv ≠ Fl4SpecA64.idleScPtr
+  /-- No SC but the view's idle SC is at `idle_sc_ptr` (the renaming is injective on `C`; ruling 08:46Z item 2). -/
+  scOff : ∀ c ∈ C, c.bv ≠ m.idleScOf m.curCore → c.bv ≠ Fl4SpecA64.idleScPtr
+
+/-- The view's current thread is the current core's `CUR_THREAD` (x86 `SchedRel.cur`). -/
+theorem SchedRelA.curThread {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef} {s : S}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (h : SchedRelA (L := L) T C Cs curOf curScOf s σ m) :
+    σ.curThread = (L.curW s).bv := by
+  rw [← h.cur, h.core]; exact h.curOfW _ h.cpuCs
+
+/-- The view's current SC is the current core's `CUR_SC`, renamed. -/
+theorem SchedRelA.curScW {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef} {s : S}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (h : SchedRelA (L := L) T C Cs curOf curScOf s σ m) :
+    σ.curSc = scRenA m (L.cscW s) := by
+  rw [← h.csc, h.core]; exact h.curScOfW _ h.cpuCs
 
 end
 
@@ -168,17 +222,21 @@ end
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
+/-- A pointer of the related objects other than the SCs: `th`'s objects (so `T`'s, `thT`), the VCPUs, the Stage-2
+roots and the high windows. -/
+def InDomA (Z : XSetsA) (p : U64) : Prop := Z.th p ≠ none ∨ p ∈ Z.V ∨ p ∈ Z.X ∨ p ∈ Z.Y
+
 /-- **The composite relation at the sets `Z`** (module docstring; x86 `XTopAt`'s core). -/
-structure XTopAtA (AR : A → Fl4SpecA64.ArchState → Prop) (Z : XSetsA) (s : S) (a : A)
+structure XTopAtA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
   st : StateRelA Z.th (L.mem s) σ
-  cdt : CdtRelA Z.th (L.mem s) σ Z.G
-  sch : SchedRelA (L := L) Z.T Z.C Z.Cs s σ m
-  ar : AR a σ.archState
+  cdt : CdtRelA (L := L) _ Z.th s σ Z.G
+  sch : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m
+  ar : AR a Z.hw
   place : PlaceA Z.th (L.ksb s)
 
 /-- **The A64 joint relation at the ghosts** (module docstring; x86 `JAtZB`'s core, flat). -/
-structure JAtZA (AR : A → Fl4SpecA64.ArchState → Prop) (Z : XSetsA) (s : S) (a : A)
+structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop extends XTopAtA (L := L) AR Z s a σ m where
   /-- The typed heap's TCBs are the scheduler's (x86 `thT`, both ways). -/
   thT : ∀ t, Z.th t = some .tcb ↔ t ∈ Z.T
@@ -191,6 +249,9 @@ structure JAtZA (AR : A → Fl4SpecA64.ArchState → Prop) (Z : XSetsA) (s : S) 
   cscC : ∀ c ∈ Z.Cs, L.mem s (L.nodeAt s c layout.node.CUR_SC) ∈ Z.C
   /-- The kernel-state block does not wrap (x86 `JKern.ksbFit`). -/
   ksFit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64
+  /-- No object of `th`, `V`, `X` or `Y` but the view's idle SC is at `idle_sc_ptr` (ruling 08:46Z item 2: with
+  `SchedRelA.scOff`, `idle_sc_ptr ∉ dom \ {m.idleScOf m.curCore}`, so no two objects alias in `σ.kheap`). -/
+  scOffD : ∀ p, InDomA Z p → p.bv ≠ m.idleScOf m.curCore → p.bv ≠ Fl4SpecA64.idleScPtr
 
 /-! ## The extension records -/
 
@@ -216,7 +277,7 @@ structure HighVSpaceCoreA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) : Pr
   cap : ∀ y, IsSlotA Z.th y → ∀ p mp asid, capAtA (L.mem s) y = .HighVSpace p mp asid → p ∈ Z.Y
 
 /-- **`JAtZA` with the three extension records** (module docstring; x86 `VmEptState`'s shape). -/
-abbrev JAtZAX (AR : A → Fl4SpecA64.ArchState → Prop) (Z : XSetsA) (s : S) (a : A)
+abbrev JAtZAX (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop :=
   JAtZA (L := L) AR Z s a σ m ∧ VcpuCoreA (L := L) Z s σ ∧ Stage2CoreA (L := L) Z s σ ∧
     HighVSpaceCoreA (L := L) Z s σ
