@@ -366,6 +366,7 @@ import Fl4ProofsA64.P1.MdbArmTab
 import Fl4ProofsA64.P1.MdbArmDf
 import Fl4ProofsA64.P1.MdbArmDfB
 import Fl4ProofsA64.P1.MdbArmDm
+import Fl4ProofsA64.P1.MdbRtBlk
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4882,3 +4883,39 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.wr_tfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_reg_tfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.init_context_tfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_domain_tfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.child_names_tfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_child_name_tfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_reg_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.init_context_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_child_name_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbVK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbVL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.dbgXW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.dbgX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WinT.zero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WinT.capw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.liveRW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.liveR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtDecP.blk2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0IB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0I
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.stZFCRUGB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.stZFCRUG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLNB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Heap.frame_sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Heap.drop_eq_self
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DropOK.ofNo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.mem_allW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.wrB1_spec
+#print axioms Fl4ProofsA64.P1.W7.R.ST.wrB_spec
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WritesIn.split
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.blk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.blkI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.blkN
