@@ -390,6 +390,14 @@ fn decode_set_tcb<S: Store, A: Arch>(s: &mut S, a: &mut A, vc: u64, ex: &[Slot; 
         unbind(s, a, old_v);
     }
     smp::remote_tcb_stall(s, a, target);
+    // A thread in an `ARMVCPURun` is never also bound: end its run first.
+    if s.read(target.0.wrapping_add(tl::RUN_VCPU)) != 0 {
+        if target.state(s) == sched::TS_RUNNING_VM {
+            complete_run(s, a, target, vcpu_run_stop::INTERRUPT, 0, 0, 0);
+        } else {
+            cancel_run(s, a, target);
+        }
+    }
     s.write(vc.wrapping_add(TCB), target.0);
     set_bound(s, target, vc);
     if target == sched::cur_thread(s) {
@@ -838,7 +846,7 @@ fn decode_run<S: Store, A: Arch>(s: &mut S, a: &mut A, vc: u64, length: u64, cal
         return invalid_arg(0);
     }
     let v_tcb = s.read(vc.wrapping_add(TCB));
-    if v_tcb == 0 || v_tcb == ct.0 {
+    if v_tcb == 0 || v_tcb == ct.0 || bound(s, ct) != 0 {
         return illegal();
     }
     if s.read(vc.wrapping_add(RUN_CALLER)) != 0 {
