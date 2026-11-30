@@ -77,13 +77,13 @@ theorem omega_obj_frame (hH : HeapOK H) {e b : U64} {k : HKind} (he : H e = some
     simp only [InObj] at hin
     omega
 
-/-- **No `DmW` word is a placed `Pt` word** (module docstring). -/
-theorem DmW.notPtW {Vc' Ub Pt X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64}
+/-- (gen 28) **No `K8.KW` word with endpoints and notifications is a placed `Pt` word** (TCB / node words by
+`out_ne_field` / `out_ne_node`, `Sg` and SC words by `VrOK.sg` / `.sc`, endpoint / notification head and tail words
+by `omega_obj_frame`). -/
+theorem K8.KW.notPtWE {Vc' Ub Pt X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64}
     {s0 : S} (hH : HeapOK H) (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s0 Q Rq)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s0) Pt) {b : U64}
-    (h : DmW st H Cs s0 b) : ¬ PtW Pt b := by
-  rcases h with h | h
-  · exact DfW.notPtW q hvr h
+    (h : K8.KW st H.tcbs Cs H.frame H.scs H.scBits (EH H) s0 b) : ¬ PtW Pt b := by
   intro hp
   have hO := q.omega b (hvr.om b (Or.inl hp))
   rcases h with ⟨y, hy, K, -, hK, -, -, e⟩ | ⟨c, hc, o, ho, -, e⟩ | h | ⟨c, hc, h⟩ | ⟨e0, he, e⟩
@@ -100,6 +100,13 @@ theorem DmW.notPtW {Vc' Ub Pt X : Set U64} {Q : U64 → U64 → List U64} {Rq : 
       rcases e with e | e <;> rw [e] <;> simp only [epHeadA, epTSA, layout.ep.HEAD, layout.ep.TAIL_STATE] <;>
         rw [wadd_val (by simp; omega)] <;> simp
     exact hvr.sg b (Or.inl hp) (omega_obj_frame hH hk hkk (by omega) (by omega) (hvr.om b (Or.inl hp)))
+
+/-- **No `DmW` word is a placed `Pt` word** (module docstring). -/
+theorem DmW.notPtW {Vc' Ub Pt X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64}
+    {s0 : S} (hH : HeapOK H) (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s0 Q Rq)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s0) Pt) {b : U64}
+    (h : DmW st H Cs s0 b) : ¬ PtW Pt b :=
+  Or.elim h (DfW.notPtW q hvr) (K8.KW.notPtWE hH q hvr)
 
 /-- **A `DmW` step keeps every placed `VsR` word**, given its footprint's `¬ AsW` (module docstring). -/
 theorem ArmVsK.ofDM {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s0 s : S} (hH : HeapOK H)
