@@ -21,7 +21,8 @@ other than its binding word `TCB` (offset 0, the gate's), `V7A` (= `OwnMapV.InVc
 * **`set_timer_avoidW7`**, **`irq_avoidW7`**: `set_timer_avoidW` / `irq_avoidW` re-run at the cut (`st_rd_n7`,
   `irq_rd_n7`, `tmw_n7`: each read word placed in a region, or a kernel-state / ASID word by `VcOut`); the timer
   IRQ's fire case relies on **`FW7` [W]**, `irq_avoidW`'s `FW` [W] at the cut sets. The VM-fault path:
-  `P2/AvoidW7AVm.lean`.
+  `P2/AvoidW7AVm.lean`. (P2-A64X gen 3: `FW7` is proved for `irq_localPathG4`'s fire case, `irq_fw7` /
+  `irq_avoidW7G4` in `P2/AvoidW7Fire.lean`; the stage-2 top uses that.)
 
 Premises: `VcOut` [J] (an entry fact), with `AvoidWA`'s `VcNone` [J] / `VcEnt` (`vof` [J], `ctub` [P]); irq `FW7` [W];
 the paths' own.

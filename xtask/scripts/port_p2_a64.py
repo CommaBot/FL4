@@ -2946,6 +2946,52 @@ _GEN3B = {
 for _m, _r in _GEN3B.items():
     _GEN3.setdefault(_m, []).extend(_r)
 
+# Step 3 (the cut): `fire_rdG`'s read premise `hR` is asked only for words that, if TCB words, lie at offset 1672 or
+# above (every TCB word `fire_ok` reads does: `STATE`, `YIELD`, gate fields, timer fields), so it also holds at the
+# rule-7 / rule-8 read cut `rs7 ∘ rsW` (`P2/AvoidW7Fire.lean`).
+_GEN3C = {
+    'FootTimerIrqFC': [
+        ('DOC', 'AArch64 (P2-A64X gen 3): `fire_rdG`\'s `hR` is asked only for words that, when TCB words, lie at offset\n'
+                '1672 or above (outside rule 8\'s register and FP/SIMD offsets), so `fire_rdG` also runs at the rule-7 /\n'
+                'rule-8 read cut (`P2/AvoidW7Fire.lean`); `homeX` takes its offset at 1672 or above.'),
+        ('    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)\n',
+         '    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →\n'
+         '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64\n'),
+        ('    rw [e]; intro e; cases e\n  obtain ⟨TM, eTM⟩',
+         '    rw [e]; intro e; cases e\n'
+         '  have tcbO : ∀ {x k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → 1672 ≤ k.val → ∀ t,  -- a64\n'
+         '      region K (core.num.U64.wrapping_add x k) = .tcb t → 1672 ≤ (core.num.U64.wrapping_add x k).val - t.val :=\n'
+         '    fun hx h1 h2 h3 t et => by\n'
+         '    have e := hL.tcb _ hx _ h1 h2\n'
+         '    unfold fld at e\n'
+         '    rw [e] at et\n'
+         '    obtain rfl := Region.tcb.inj et\n'
+         '    rw [field_val (hT _ hx) h2]; omega\n'
+         '  obtain ⟨TM, eTM⟩'),
+        ('(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)\n',
+         '(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)\n'
+         '      (fun t e => by rw [hL.nd _ h1] at e; cases e)  -- a64\n'),
+        ('(field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)\n',
+         '(field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)\n'
+         '      (tcbO hx h1 h2 (by unfold GateField at hg; omega))  -- a64\n'),
+        ('(k.val < 3528 ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 → L.mem s (affA x) = L.cpu s →\n',
+         '((1672 ≤ k.val ∧ k.val < 3528) ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 →  -- a64: 1672 ≤\n'
+         '      L.mem s (affA x) = L.cpu s →\n'),
+        ('    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2)\n',
+         '    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2) (tcbO hx h1 h2 (by omega))  -- a64\n'),
+        ('(treg hyT (by omega) (by omega))\n',
+         '(treg hyT (by omega) (by omega))\n      (tcbO hyT (by omega) (by omega) (by omega))  -- a64\n'),
+        ('(by rw [hL.sc q hq _ hin]; intro e; cases e)\n',
+         '(by rw [hL.sc q hq _ hin]; intro e; cases e)\n'
+         '      (fun t e => by rw [hL.sc q hq _ hin] at e; cases e)  -- a64\n'),
+        ('          (by rw [ntw _ hNN k hk]; intro e; cases e)\n',
+         '          (by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)  -- a64\n'),
+        ('(fun _ hp ha hr => ⟨hp, ha, hL.nu hr⟩)', '(fun _ hp ha hr _ => ⟨hp, ha, hL.nu hr⟩)'),
+    ],
+}
+for _m, _r in _GEN3C.items():
+    _GEN3.setdefault(_m, []).extend(_r)
+
 _generate_g3 = generate
 
 

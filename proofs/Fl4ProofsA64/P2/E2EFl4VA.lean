@@ -9,7 +9,7 @@ paths stated for `M.ow` (P2-A64V's `vxa_localPathV` at integration), executions 
 |---|---|---|
 | `vmF` | `vm_localPath` (`VmFPremA`) | `av` = **`vm_avoidW7`**, `dec` = **`vm_avDecA`** (proved), `prog` = `IsProg.on vm_isProg` (proved) |
 | `st` | `set_timer_localPathG2` (`StPremA`) | `av` = **`set_timer_avoidW7`** (proved), `dec` = `StPremVA.dec` (hypothesis, ruling), `prog` = `IsProg.on st_isProg` (proved) |
-| `irq` | `irq_localPathG2` (`IrqPremA`) | `av` = **`irq_avoidW7`** (with `FW7` [W]), `dec` = `IrqPremVA.dec` (hypothesis, ruling), `prog` = `IsProg.on irq_isProg` (proved) |
+| `irq` | `irq_localPathG4` (`IrqPremVA`, the fire case folded in) | `av` = **`irq_avoidW7G4`** (proved, no [W]), `dec` = `IrqPremVA.dec` (hypothesis, ruling), `prog` = `IsProg.on irq_isProg` (proved) |
 | `vmR`, `io`, `sl` | none (A64 has no such `LocalPath` on this base; `io` is x86_64 only) | — |
 | `vq` | any `SlotNA M ν` (`vxa_localPathV` at integration) | none (stated for `M.ow`) |
 
@@ -22,7 +22,10 @@ Premise records (beside the stage-1 ones, `E2EFl4A`'s `VmFPremA` / `StPremA` / `
 * `StPremVA`: `vqU` [J], **`dec`**: `AvDecA` of the path — a hypothesis of the lift for now (the Architect's ruling of
   22:13Z: it becomes a theorem once #133, the x86_64 decline walks over narrowed read sets, merges and the
   generator regenerates their A64 copies; P2-A64E gen 4's stop-first finding);
-* `IrqPremVA`: `FW7` [W] (`irq_avoidW7`'s fire case at the cut sets), `vqU` [J], **`dec`** (as `StPremVA.dec`).
+* `IrqPremVA` (P2-A64X gen 3: no stage-1 `IrqPremA` base, whose fire-case premises `F` / `Fm` [W]
+  `irq_localPathG4` discharges, and no `FW7` [W], now the theorem `irq_fw7`, `P2/AvoidW7Fire.lean`):
+  `irq_localPathG4`'s entry premises `eu` [J], `lk` [P], `pl` [P] (`PlanLk`), `ol` [J] (`ObjLay`), `ub` [J]
+  (IPC buffers), `sl` [J] (`SlotLay`), `rve` [J] (`RunVcpuInv`); `vqU` [J], **`dec`** (as `StPremVA.dec`).
 
 **`serializable_fl4_localVA`** (section variables `st` [L], `ar`, `hA : P0.ArchTotal ar`, `hm : MasksWr st` [P], `M`):
 
@@ -36,11 +39,13 @@ Premises: `hA`, `hm` [P]; the map instance `M` (`ROK` [J], its `base` / `user` /
 theorems of P2-A64V's `OwnMapVcpu` once rule 8 is widened by `FpOffA`); `ExecVA`'s `Fl4StepVA` per core step (`arm`
 [P], `start` [P]: a start of a slot is at a state with the path's `Pre`, `VcEnt` (`vof` [J], `ctub` [P]) and `VcOut`
 [J], `vmFSlotVA_startAt` etc.; `ser` [J]; `keep`) and `HwStepVA` [P] per hardware step; per slot the records above
-and the stage-1 ones (`lay` / `mA` / `uf` / `eu` / `nu` [J], `lk` [P], irq `F` / `Fm` [W]); `vq`'s own.
+and the stage-1 ones of the VM-fault / `TCB_SetTimer` slots (`lay` / `mA` / `uf` / `eu` / `nu` [J], `lk` [P]);
+`vq`'s own. No [W] (P2-A64X gen 3).
 -/
 import Fl4ProofsA64.P2.E2EFamVA
 import Fl4ProofsA64.P2.E2EFl4A
 import Fl4ProofsA64.P2.AvoidW7AVm
+import Fl4ProofsA64.P2.AvoidW7Fire
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.E2EVA
@@ -86,24 +91,33 @@ structure StPremVA (i : StArgA S) (K : M.KV) (m : U64 → U64) : Prop where
       (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (target := i.target) (m := m) (lk := i.lk)
       ar i.n hA (M.base K hK) (M.user K hK) hm base.eu base.lk base.nu)
 
-/-- **The timer interrupt's stage-2 premises at `(K, m)`**. -/
+/-- **The timer interrupt's stage-2 premises at `(K, m)`** (`irq_localPathG4`'s entry premises; P2-A64X gen 3). -/
 structure IrqPremVA (i : IrqArgA S) (K : M.KV) (m : U64 → U64) : Prop where
-  base : IrqPremA st ar i (M.toK K) m
-  /-- [W] the fire case at the cut sets (`irq_avoidW7`'s `FW7`). -/
-  FW7 : ∀ s a s1 a1, IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m s →
-    VcEnt (M.toK K) (M.vcpuOf K) (L.mem s) (L.curW s) → VcOut (M.Vc K) (L.ksb s) (L.mem s) → IrqFire st ar s a →
-    localtimer.handle_timer_irq_local st ar s a i.irq i.pl = ok (true, s1, a1) →
-    localtimer.handle_timer_irq_local
-      (guard st (rs7 (M.Vc K) (rsW (M.toK K) (M.vcpuOf K) (MaxR (M.toK K) st i.lk s)))
-        (wsW (M.toK K) (M.Vc K) (M.vcpuOf K) (MaxW (M.toK K) st i.lk s))) ar s a i.irq i.pl = ok (true, s1, a1)
+  /-- [J] `IrqEnt` kept by aligned user writes. -/
+  eu : ∀ s b v, IrqEnt (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq s → b ∈ (M.toK K).user →
+    Aligned b → IrqEnt (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq (L.wr s b v)
+  /-- [P] the locks are kept by user writes. -/
+  lk : ∀ s b v, b ∈ (M.toK K).user → i.lk (L.wr s b v) = i.lk s
+  /-- [P] the plan's notification / endpoint / reply locks are held (`PlanLk`). -/
+  pl : PlanLk i.lk i.pl
+  /-- [J] endpoints and replies lie in their object regions (`ObjLay`). -/
+  ol : ObjLay (M.toK K) i.H i.Rp
+  /-- [J] at every entry state, a user-word set with P1 `UserOK` holding every TCB's IPC buffer. -/
+  ub : ∀ s, IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m s →
+    ∃ U : Set U64, UserOK st i.T i.Cs i.Ω i.H U s ∧
+      ∀ y ∈ i.T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄
+  /-- [J] the slot words of this core's threads lie in TCB slot regions (`SlotLay`). -/
+  sl : ∀ s, IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m s → SlotLay (M.toK K) st i.T s
+  /-- [J] P1's `RunVcpuInv` at every entry state. -/
+  rve : ∀ s, IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m s → RunVcpuInv st i.T s
   /-- [J] `VcEnt` / `VcOut` kept by aligned user writes. -/
   vqU : VcUF st (M.toK K) (M.Vc K) (M.vcpuOf K) (IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac
     i.irq m)
   /-- The declines at the cut (`AvDecA`): a hypothesis of the lift until #133 (as `StPremVA.dec`). -/
   dec : ∀ hK : M.ROK K, AvDecA (M.toK K) (M.Vc K) (M.vcpuOf K)
-    (irq_localPathG2 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
+    (irq_localPathG4 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
       (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (irq := i.irq) (m := m) (pl := i.pl) (lk := i.lk)
-      ar hA (M.base K hK) (M.user K hK) hm base.eu base.lk base.F base.Fm)
+      ar hA (M.base K hK) (M.user K hK) hm eu lk pl ol ub sl rve)
 
 /-! ## The slots -/
 
@@ -133,16 +147,16 @@ def stSlotVA : SlotCA M (StArgA S) where
       prog := IsProg.on (st_isProg S i.n i.target) _ _ _
       vqU := fun s b v hp hq hb ha => h.vqU s b v hp hq.1 hq.2 hb ha }
 
-/-- **Timer interrupt slot, lifted** (`irq_avoidW7` with `FW7` [W]; `AvDecA` from the premise record). -/
+/-- **Timer interrupt slot, lifted** (`irq_localPathG4`, `irq_avoidW7G4`: no [W]; `AvDecA` from the premise
+record). -/
 def irqSlotVA : SlotCA M (IrqArgA S) where
   Prem i K m := IrqPremVA st ar hA hm M i K m
   path i K m hK h :=
-    irq_localPathG2 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
+    irq_localPathG4 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
       (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (irq := i.irq) (m := m) (pl := i.pl) (lk := i.lk)
-      ar hA (M.base K hK) (M.user K hK) hm h.base.eu h.base.lk h.base.F h.base.Fm
+      ar hA (M.base K hK) (M.user K hK) hm h.eu h.lk h.pl h.ol h.ub h.sl h.rve
   C i K m hK h :=
-    { av := irq_avoidW7 ar hA (M.base K hK) (M.user K hK) hm h.base.eu h.base.lk h.base.F h.base.Fm (M.vn K hK)
-        h.FW7
+    { av := irq_avoidW7G4 ar hA (M.base K hK) (M.user K hK) hm h.eu h.lk h.pl h.ol h.ub h.sl h.rve (M.vn K hK)
       dec := h.dec hK
       prog := IsProg.on (irq_isProg S i.irq i.pl) _ _ _
       vqU := fun s b v hp hq hb ha => h.vqU s b v hp hq.1 hq.2 hb ha }

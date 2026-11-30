@@ -23,6 +23,10 @@ Premises: `StLay` [J], `IrqLay` [J] (as `irq_rd_own`); `hNt` (P1's notifications
 
 AArch64 copy: `may_run_here` also reads the bound-VCPU word (in the read sets already), `sched_quiet` also
 `IPI_PENDING_HI`; `irqn::MAX` = 5375, `READY_QUEUES` at node offset 176.
+
+AArch64 (P2-A64X gen 3): `fire_rdG`'s `hR` is asked only for words that, when TCB words, lie at offset
+1672 or above (outside rule 8's register and FP/SIMD offsets), so `fire_rdG` also runs at the rule-7 /
+rule-8 read cut (`P2/AvoidW7Fire.lean`); `homeX` takes its offset at 1672 or above.
 -/
 import Fl4ProofsA64.P2.FootTimerIrqOwn
 open Aeneas Aeneas.Std Result
@@ -375,7 +379,8 @@ read at `s` in a region other than `.none` (`hR`) and the `CUR_DOMAIN` word (`hR
 theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 → Prop}
     (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s)
     (ntw : ∀ n ∈ Nt, ∀ k : U64, k.val < 64 → region K (core.num.U64.wrapping_add n k) = .ntfn n)
-    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)
+    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →
+      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64
     (hRD : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN))
     (hNt : ∀ n ∈ Nt, H n = some .ntfn)
     (k1 : L.ksb s1 = L.ksb s) (c1 : L.cpu s1 = L.cpu s)
@@ -399,6 +404,14 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
     have e := hL.tcb _ hx _ h1 h2
     unfold fld at e
     rw [e]; intro e; cases e
+  have tcbO : ∀ {x k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → 1672 ≤ k.val → ∀ t,  -- a64
+      region K (core.num.U64.wrapping_add x k) = .tcb t → 1672 ≤ (core.num.U64.wrapping_add x k).val - t.val :=
+    fun hx h1 h2 h3 t et => by
+    have e := hL.tcb _ hx _ h1 h2
+    unfold fld at e
+    rw [e] at et
+    obtain rfl := Region.tcb.inj et
+    rw [field_val (hT _ hx) h2]; omega
   obtain ⟨TM, eTM⟩ : ∃ x, L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN) = x := ⟨_, rfl⟩
   have hpt : p.tm = TM := by rw [← hsp.1, t1, eTM]
   have hne : TM ≠ 0#u64 := by rw [← hpt, ← hsp.1]; exact t2
@@ -451,6 +464,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
   -- readable words
   have nR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s (L.cpu s) o) := fun o h1 h2 =>
     hR _ (Or.inl (held_core (hL.own_node _ h1))) (nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)
+      (fun t e => by rw [hL.nd _ h1] at e; cases e)  -- a64
   have ndR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s1 (L.cpu s1) o) := fun o h1 h2 => by
     rw [e1N]; exact nR o h1 h2
   have gateR : ∀ {x : U64} {k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →
@@ -459,10 +473,12 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       have e := hL.own_tcb hT (L.mem s) hx h1 h2
       unfold fld at e
       unfold GateOnly; rw [e, tcbOwner, if_pos hg])) (field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)
+      (tcbO hx h1 h2 (by unfold GateField at hg; omega))  -- a64
   have homeX : ∀ {x k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →
-      (k.val < 3528 ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 → L.mem s (affA x) = L.cpu s →
+      ((1672 ≤ k.val ∧ k.val < 3528) ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 →  -- a64: 1672 ≤
+      L.mem s (affA x) = L.cpu s →
       R (core.num.U64.wrapping_add x k) := @fun x k hx h1 h2 h3 h4 h5 h6 hax => by
-    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2)
+    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2) (tcbO hx h1 h2 (by omega))  -- a64
     have e := hL.own_tcb hT (L.mem s) hx h1 h2
     unfold fld at e
     unfold RPerm GateOnly
@@ -477,6 +493,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       R (core.num.U64.wrapping_add y k) := @fun y k hy h1 h2 h3 => by
     have hyT := ctr.inT y hy
     refine hR _ (Or.inl ?_) (field_aligned (hT _ hyT) (by omega) h3) (treg hyT (by omega) (by omega))
+      (tcbO hyT (by omega) (by omega) (by omega))  -- a64
     have e := hL.own_tcb hT (L.mem s) hyT (k := k) (by omega) (by omega)
     unfold fld at e
     rw [e, tcbOwner, if_neg (show ¬ GateField k.val by unfold GateField; omega),
@@ -496,6 +513,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       simp only [own, hL.sc q hq _ hin]
       rw [if_pos (by unfold scCoreA; rw [hv, hcv])]
     exact hR _ (Or.inr e) (by unfold Aligned scCoreA; rw [hv, hcv]; omega) (by rw [hL.sc q hq _ hin]; intro e; cases e)
+      (fun t e => by rw [hL.sc q hq _ hin] at e; cases e)  -- a64
   have rD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN) := hRD
   -- what `may_run_here` reads of a null thread or a TCB, at `s1`
   have mayZ : ∀ x : U64, (x = 0#u64 ∨ x ∈ T) → MayRdC st R s1 (L.cpu s1) x ∧
@@ -603,7 +621,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       have ht : K.heap TM = some .tcb := hK.tcbOf _ _ (hL.tcb _ q1 3328#u64 (by simp) (by simp))
       have ntR : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k) := fun k hk h8 => by
         refine hR _ ?_ (by unfold Aligned; rw [ntfn_word_val p1 p2 hk]; omega)
-          (by rw [ntw _ hNN k hk]; intro e; cases e)
+          (by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)  -- a64
         have e : own K (L.mem s) (core.num.U64.wrapping_add N k) = ntfnOwner K (L.mem s) N k.val := by
           simp only [own, ntw _ hNN k hk]
           rw [ntfn_word_val p1 p2 hk, Nat.add_sub_cancel_left]
@@ -656,7 +674,7 @@ theorem fire_rd (hK : RegionOK K) {irq : U64} {s s1 : S} {lk : S → U64 → Pro
     (esp : localtimer.same_plan tip p = ok true) (ct : obj.Tcb) (now : U64) :
     localtimer.fire_ok (guard st (MaxR K st lk s) W) s1 (L.cpu s) ct p now =
       localtimer.fire_ok st s1 (L.cpu s) ct p now :=
-  fire_rdG hK hI hL hY.ntw (fun _ hp ha hr => ⟨hp, ha, hL.nu hr⟩) ⟨rperm_none hL.dom _, hL.domA, hL.domU⟩ hNt k1 c1
+  fire_rdG hK hI hL hY.ntw (fun _ hp ha hr _ => ⟨hp, ha, hL.nu hr⟩) ⟨rperm_none hL.dom _, hL.domA, hL.domU⟩ hNt k1 c1
     m1 etip esp ct now
 
 end own

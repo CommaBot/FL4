@@ -516,6 +516,7 @@ import Fl4ProofsA64.P2.AvoidWA
 import Fl4ProofsA64.P2.VmRunFrameA
 import Fl4ProofsA64.P2.AvoidWAVm
 import Fl4ProofsA64.P2.AvoidW7A
+import Fl4ProofsA64.P2.AvoidW7Fire
 import Fl4ProofsA64.P2.AvoidW7AVm
 import Fl4ProofsA64.P2.AvDecA
 import Fl4ProofsA64.P2.E2EVCut
