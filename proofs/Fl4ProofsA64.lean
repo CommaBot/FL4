@@ -630,3 +630,4 @@ import Fl4ProofsA64.P2.FireVcpu
 import Fl4ProofsA64.P2.VreA
 import Fl4ProofsA64.P2.ProgGenVt0
 import Fl4ProofsA64.P2.ProgGenVtTop
+import Fl4ProofsA64.P2.VreLP
