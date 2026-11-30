@@ -3230,6 +3230,101 @@ _VT_POST['FootTimerIrqFC@VtFC'] = [
 ]
 _VT_REN['FootTimerIrqFC@VtFC'] = [(r'\bfire_rdG\b', 'fire_rdGV')]
 
+# gen 5: `move`'s non-deciding fire writes over the cut-down layout (x86_64 `FootTimerFireOwn`'s `fire_wr_nondec`, which
+# uses only `IrqLay.ntw`), renamed `fire_wr_nondecC` over `IrqLayC`.
+_VT_FWN_NOTE = ('\n\nAArch64 cut-down copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fire_wr_nondecC` is '
+                '`P2/FootTimerFireOwn.lean`\'s\nnon-deciding-writes lemma over `IrqLayC` (`P2/VtOwn.lean`), for the VM-timer '
+                'path\'s `move`.\n-/\n')
+MODULES.update({
+    'FootTimerFireOwn@VtFWn': {
+        'keep': ['fire_wr_nondec'],
+        'imports': {'Fl4Proofs.P2.FootTimerFireNw': 'Fl4ProofsA64.P2.FootTimerFireOwn'},
+        'text': [('\n-/\nimport ', _VT_FWN_NOTE + 'import Fl4ProofsA64.P2.VtOwn\nimport ')],
+    },
+})
+_VT_REN['FootTimerFireOwn@VtFWn'] = [(r'\bIrqLay\b', 'IrqLayC'), (r'\bfire_wr_nondec\b', 'fire_wr_nondecC')]
+
+# gen 5: the decline walk (x86_64 `AccessLvmTd`'s `vtimer_decG`).
+_VT_TD_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `vtimer_decG` for the AArch64 body. '
+               'Deltas (`-- a64:`): the\nhead\'s reads before `current_vm_ok` are `hR0 : XRd0` (no `IrqOk` there: the '
+               'run may decline first) and `rBn0`;\n`IrqRd` is asked under `IrqOk` (from `current_vm_ok`); `vm_running` '
+               'reads `RUN_VCPU`; `sched_quiet` reads\n`IPI_PENDING_HI`; IRQ bound 5375; `ok1` declines an expired budget '
+               'and reads, when the timer fires, the plan\'s\nnotification state (a `TmWords` word: `plan_ntfn`, '
+               '`fire_tmHere`); no `vcpu::check` before `check_budget`.\n-/\n')
+MODULES.update({
+    'AccessLvmTd@VtTd': {
+        'keep': ['vtimer_decG'],
+        'imports': {'Fl4Proofs.P2.AccessLvmTo': 'Fl4ProofsA64.P2.VtTf'},
+        'text': [('\n-/\nimport ', _VT_TD_NOTE + 'import ')],
+    },
+})
+
+_VT_POST['AccessLvmTd@VtTd'] = [
+    ('    (gRd : ∀ w, Aligned w → IrqRd st Z s w → R w)\n'
+     '    (hD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN))\n'
+     '    (hD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME))\n'
+     '    (hIq : irq.val < 128 → ',
+     '    (hR0 : PathObl.XRd0 (st := st) R 0#u64 s)  -- a64: the head\'s reads before `current_vm_ok`\n'
+     '    (rBn0 : R (core.num.U64.wrapping_add (L.curW s) 3368#u64))  -- a64\n'
+     '    (gRd : IrqOk st s → ∀ w, Aligned w → IrqRd st Z s w → R w)  -- a64: after `current_vm_ok`\n'
+     '    (hIq : irq.val < 5376 → '),
+    ('    (hRp : vOf st s ≠ 0#u64 → R (core.num.U64.wrapping_add (vOf st s) vcpu.PENDING))\n', ''),
+    ('RE', r'  have nR : ∀ o : U64, o\.val < 4288 → o\.val % 8 = 0 → R \(L\.nodeAt s \(L\.cpu s\) o\) := fun o h1 h2 =>\n'
+     r'.*?\(by unfold Aligned scCoreA; rw \[hv, hcv\]; omega\)\n',
+     '  have nR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s (L.cpu s) o) := hR0.nd  -- a64: `XRd0`\n'
+     '  have hD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN) :=\n'
+     '    hR0.ks _ (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])\n'
+     '  have hD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME) :=\n'
+     '    hR0.ks _ (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])\n'
+     '  have rSt : R (stA (L.curW s)) := hR0.sta\n'
+     '  have rSc : R (scA (L.curW s)) := hR0.sc\n'
+     '  have rYt : R (yieldA (L.curW s)) := hR0.yt\n'
+     '  have rAf : R (affA (L.curW s)) := hR0.aff\n'
+     '  have rDm : R (domA (L.curW s)) := hR0.dom\n'
+     '  have rVc : R (runVcpuA (L.curW s)) := hR0.rv  -- a64: `vm_running` reads `RUN_VCPU`\n'
+     '  have rBn : R (core.num.U64.wrapping_add (L.curW s) 3368#u64) := rBn0\n'
+     '  have rCore : R (scCoreA (L.cscW s)) := hR0.ccore\n'),
+    ('  have hirq : irq.val ≤ 127 := by\n', '  have hirq : irq.val ≤ 5375 := by  -- a64\n'),
+    ('  rw [ntfn_quiet.guard (gS := gS) s n (hRn n hbn\')]\n',
+     '  rw [PathObl.localvm.ntfn_quiet.guard (gS := gS) s n (hRn n hbn\')]  -- a64\n'),
+    ('  rw [vm_running.guard (gS := gS) s _ rVc (fun hv => hRp hv)]\n',
+     '  rw [vm_running.guard (gS := gS) s _ rVc]  -- a64\n'),
+    ('  rw [current_vm_ok.guard (gS := gS) s _ _ _ rAf rYt rSc rCore\n'
+     '    (nR _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])) rDm hD1]\n',
+     '  rw [PathObl.localvm.current_vm_ok.guard (gS := gS) s _ _ _\n'
+     '    (nR _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])) rAf rYt rSc rCore rDm hD1]  -- a64\n'),
+    ('  obtain ⟨-, -, hsct, -⟩ := current_vm_ok_true eb3\n',
+     '  obtain ⟨haff0, -, hsct, hcore0⟩ := PathObl.vxa_current_vm_ok_true eb3  -- a64\n'
+     '  -- a64: `IrqRd` under `IrqOk`, which `current_vm_ok` checked\n'
+     '  have hok : IrqOk st s := ⟨haff0, hsct, hcore0⟩\n'
+     '  have scR : ∀ b, InSC (L.cscW s) (Z (L.cscW s)) b → Aligned b → R b := fun b hb ha =>\n'
+     '    gRd hok _ ha (Or.inr (Or.inr (Or.inl hb)))\n'
+     '  have hSc : ScAcc R (fun _ => True) (L.cscW s) (Z (L.cscW s)) :=\n'
+     '    ⟨fun b ha hb => scR b hb ha, fun _ _ _ => trivial, trivial⟩\n'),
+    ('    hD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
+     '    hD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+     '    (nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]))]  -- a64\n'),
+    ('gRd _ ', 'gRd hok _ '),
+    ('RE', r'  have grr : localtimer\.round_robin_ok .*?    rwa \[c1\] at this\n', ''),
+    ('      rw [grr]; exact e1\n', '      exact e1  -- a64: an expired budget declines\n'),
+    ('      rw [gfire1]; exact e1\n',
+     '      rw [gfire1]  -- a64: and the plan\'s notification state, a `TmWords` word\n'
+     '      revert e1\n'
+     '      refine tr_bind_same (fun b7 eb7 => ?_)\n'
+     '      refine tr_ite (fun hb7 => ?_) (fun _ h => h)\n'
+     '      refine tr_ite (fun _ => ?_) (fun _ h => h)\n'
+     '      refine tr_ite (fun _ h => h) (fun hn0 => ?_)\n'
+     '      have efo : localtimer.fire_ok st s1 (L.cpu s) (L.curW s) p now = ok true := by rw [← hb7]; exact eb7\n'
+     '      obtain ⟨hTM0, hpN⟩ := plan_ntfn etip eb efo\n'
+     '      have hb0 : L.mem s (boundA (L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN))) ≠ 0#u64 := by\n'
+     '        rw [← hpN]; exact hn0\n'
+     '      rw [hpN, PathObl.obj.Ntfn.state.guard (gS := gS) _ s1\n'
+     '        (((tmF hTM0).2.2 (fire_tmHere etip eb efo hTM0)).2 hb0).1]\n'
+     '      exact id\n'),
+    ('      obtain ⟨⟨s2, a2⟩, -, hk⟩ := bind_eq_ok hk\n      try simp only [uncurry_apply_pair] at hk\n'
+     '      obtain ⟨⟨x3', '      obtain ⟨⟨x3'),
+]
+
 _generate_vt = generate
 
 
