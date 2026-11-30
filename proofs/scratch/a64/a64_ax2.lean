@@ -403,6 +403,8 @@ import Fl4ProofsA64.P1.S1aRtV
 import Fl4ProofsA64.P1.S1aStep
 import Fl4ProofsA64.P1.MdbPrioArm
 import Fl4ProofsA64.P1.MdbArmQZ3
+import Fl4ProofsA64.P1.S1aPoolEnd
+import Fl4ProofsA64.P1.S1aStep3
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5431,3 +5433,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIEAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
+-- A64-S1A gen 13
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKK3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1a3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep3
