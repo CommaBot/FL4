@@ -38,7 +38,7 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 set_option hygiene false in
 local notation "H1" => w1H kb ib nc
 set_option hygiene false in
-local notation "OS1" => w1OS ib nc
+local notation "OS1" => w1OS kb ib nc
 
 theorem vL1 : (bwv L1b).val = L1b := wv (by norm_num)
 theorem vL2 : (bwv L2b).val = L2b := wv (by norm_num)
@@ -155,7 +155,8 @@ theorem w1_pool : BootPool bst H1 (bootCs nc) OS1 ∅ w1Ub w1Tb w1Lv S1 (bwv PLb
   · show kb.val + 788736 ≤ (bwv PLb).val ∨ _
     rw [vPL]; omega
   · rw [vPL]
-    rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;> omega
+    rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+      omega
   · rw [vPL]; obtain ⟨-, hb⟩ := hb; omega
   · rw [cap_root P (by omega) (slotN (i := 6) (by omega)), capOf_lo (by omega)]; rfl
   · have hv := pgv vPL (by norm_num) ho
@@ -395,7 +396,8 @@ theorem w1_vr0 : VrOK (H1).omega (H1).frame (H1).scs (H1).scBits OS1 ∅ ∅ kb 
       obtain ⟨o, o1, o2, -, -, hv⟩ := asW_v P hb; omega
   · rintro ⟨y, hy, g1, g2⟩
     obtain ⟨o, o1, h2, -, -, hv⟩ := asW_v P hb
-    rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;> omega
+    rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+      omega
   · rintro ⟨v, hv, -⟩; exact absurd hv (Set.notMem_empty v)
 
 /-- **(6') `VrOK` at `w1`'s `Ub` and `Pt`** (S1A gen 6's `VrOK.bootU`). -/
@@ -404,7 +406,8 @@ theorem w1_vrOK : VrOK (H1).omega (H1).frame (H1).scs (H1).scBits OS1 ∅ w1Ub k
   refine VrOK.bootU (w1H_ok P) (w1_vr0 P) P.w0.kbw (w1_pt (kb := kb) (ib := ib) (nc := nc)) (fun p hp y hy => ?_)
     (fun p hp => ?_) (w1_ksU P) (fun b hb hpt => ?_)
   · obtain ⟨j, hj, e⟩ := w1_ptPos hp
-    rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;> omega
+    rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+      omega
   · obtain ⟨j, hj, e⟩ := w1_ptPos hp; omega
   · obtain ⟨p, hp, o, ho, -, rfl⟩ := hpt
     obtain ⟨j, hj, e⟩ := w1_ptPos hp

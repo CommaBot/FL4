@@ -58,7 +58,7 @@ set_option hygiene false in
 local notation "H0" => bootH kb ib nc
 
 /-- **`LayVb` at `w0`.** -/
-theorem boot_layVb (x : VxArgA BS) : LayVb bst (bootIx H0 (bootCs nc) (bootOS ib nc) ∅ x) (bootK kb ib nc r now mt) :=
+theorem boot_layVb (x : VxArgA BS) : LayVb bst (bootIx H0 (bootCs nc) (bootOS kb ib nc) ∅ x) (bootK kb ib nc r now mt) :=
   ⟨S0, ∅, (H0).scs, ∅, ∅, fun _ => 0, nc, (S0).m, rfl, boot_entryInvA (r := r) (now := now) (mt := mt) P _,
     boot_placeA (r := r) (now := now) (mt := mt) P, boot_ubA (r := r) (now := now) (mt := mt) P,
     fun _ => Iff.rfl, P.nc128, rfl, rfl, rfl, rfl, rfl⟩
@@ -137,7 +137,7 @@ local notation "H1" => w1H kb ib nc
 
 /-- **`LayVb` at `w1`.** -/
 theorem w1_layVb (x : VxArgA BS) :
-    LayVb bst (bootIx H1 (bootCs nc) (w1OS ib nc) w1Ub x) (w1K kb ib nc r now mt sl uw) :=
+    LayVb bst (bootIx H1 (bootCs nc) (w1OS kb ib nc) w1Ub x) (w1K kb ib nc r now mt sl uw) :=
   ⟨S1, w1U, (H1).scs, w1Pp kb ib nc r now mt sl uw, w1Tb, w1Lv, nc, (S1).m, rfl,
     w1_entryInvA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,
     w1_placeA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P,

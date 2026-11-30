@@ -43,7 +43,7 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 set_option hygiene false in
 local notation "H1" => w1H kb ib nc
 set_option hygiene false in
-local notation "OS1" => w1OS ib nc
+local notation "OS1" => w1OS kb ib nc
 
 /-- The root pools: the ASID table's nonzero entries. -/
 abbrev w1Pp (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : Set U64 :=
@@ -126,7 +126,8 @@ theorem w1_frOff : FrOff bst (bootCs nc) OS1 (LawfulStore.ksb (st := bst) S1) S1
   have := P.kbR; have := P.ibR; have := P.w0.nc128; have := P.w0.apart
   unfold FrPg at hF
   refine ⟨fun y' hy' => ?_, fun c hc => ?_, ?_⟩
-  · rcases w1OS_val P hy' with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;>
+  · rcases w1OS_val P hy' with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ |
+      ⟨j, hj, -, ex⟩ <;>
       rcases hF with ⟨f1, f2, -⟩ | e | e | e <;> omega
   · have hc' : c.val < nc := hc
     show kb.val + 223488 + c.val * 4288 + 4288 ≤ ptr.val ∨ _
@@ -160,7 +161,7 @@ end
 
 /-- The layout `K1`. -/
 abbrev w1K (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : KLayoutV :=
-  layoutVA (w1H kb ib nc) kb nc (w1OS ib nc) w1Ub ∅ (w1S kb ib nc r now mt sl uw).m
+  layoutVA (w1H kb ib nc) kb nc (w1OS kb ib nc) w1Ub ∅ (w1S kb ib nc r now mt sl uw).m
 
 /-- **`EpochA K1 s1.mem` at `w1`** (module docstring). -/
 theorem w1_epochA (P : BootLay1 kb ib nc) : EpochA bst (w1K kb ib nc r now mt sl uw) (S1).m :=
@@ -197,12 +198,12 @@ def W1All (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : Prop
   BXI bst (w1H kb ib nc).tcbs (bootCs nc) (w1H kb ib nc).omega (w1H kb ib nc) (w1H kb ib nc).frame
       (w1H kb ib nc).replies (w1H kb ib nc).scs (w1H kb ib nc).ntfns (w1H kb ib nc).scBits (w1H kb ib nc).scs
       (w1S kb ib nc r now mt sl uw) ∧
-    BootItemsU bst (w1H kb ib nc) (bootCs nc) (w1OS ib nc) w1Ub w1Tb w1Pt w1Lv (fun _ => True)
+    BootItemsU bst (w1H kb ib nc) (bootCs nc) (w1OS kb ib nc) w1Ub w1Tb w1Pt w1Lv (fun _ => True)
       (w1S kb ib nc r now mt sl uw) ∧
-    EntryInvA bst (w1H kb ib nc) (bootCs nc) (w1OS ib nc) w1U (w1H kb ib nc).scs (w1Pp kb ib nc r now mt sl uw)
+    EntryInvA bst (w1H kb ib nc) (bootCs nc) (w1OS kb ib nc) w1U (w1H kb ib nc).scs (w1Pp kb ib nc r now mt sl uw)
       w1Tb w1Lv (w1S kb ib nc r now mt sl uw) ∧
-    PlaceA bst (w1H kb ib nc) (w1OS ib nc) w1U (w1Pp kb ib nc r now mt sl uw) (w1S kb ib nc r now mt sl uw) ∧
-    UbA bst (w1H kb ib nc) (bootCs nc) (w1OS ib nc) ∅ (w1Pp kb ib nc r now mt sl uw) w1Ub
+    PlaceA bst (w1H kb ib nc) (w1OS kb ib nc) w1U (w1Pp kb ib nc r now mt sl uw) (w1S kb ib nc r now mt sl uw) ∧
+    UbA bst (w1H kb ib nc) (bootCs nc) (w1OS kb ib nc) ∅ (w1Pp kb ib nc r now mt sl uw) w1Ub
       (w1S kb ib nc r now mt sl uw) ∧
     EpochA bst (w1K kb ib nc r now mt sl uw) (w1S kb ib nc r now mt sl uw).m ∧
     RegionOKV (w1K kb ib nc r now mt sl uw) ∧ UserOKV (w1K kb ib nc r now mt sl uw) ∧

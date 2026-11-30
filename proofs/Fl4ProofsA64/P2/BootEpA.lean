@@ -35,7 +35,7 @@ variable {kb ib r now mt : U64} {nc : Nat}
 
 /-- **`EntryInvA` at `w0`.** -/
 theorem boot_entryInvA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
-    EntryInvA bst (bootH kb ib nc) (bootCs nc) (bootOS ib nc) ∅ (bootH kb ib nc).scs ∅ ∅ Lv
+    EntryInvA bst (bootH kb ib nc) (bootCs nc) (bootOS kb ib nc) ∅ (bootH kb ib nc).scs ∅ ∅ Lv
       (bootS kb ib nc r now mt) where
   heap := bootH_ok P
   bxi := boot_bxi P
@@ -46,7 +46,7 @@ theorem boot_entryInvA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
 
 /-- **`PlaceA` at `w0`.** -/
 theorem boot_placeA (P : BootLay kb ib nc) :
-    PlaceA bst (bootH kb ib nc) (bootOS ib nc) ∅ ∅ (bootS kb ib nc r now mt) where
+    PlaceA bst (bootH kb ib nc) (bootOS kb ib nc) ∅ ∅ (bootS kb ib nc r now mt) where
   ks := (bootH_ksOff P).1
   ksIn := (bootH_ksOff P).2
   slotKs := boot_slotKs P
@@ -60,7 +60,7 @@ theorem boot_placeA (P : BootLay kb ib nc) :
 
 /-- **`UbA` at `w0`** (no VCPU, pool or user frame). -/
 theorem boot_ubA (P : BootLay kb ib nc) :
-    UbA bst (bootH kb ib nc) (bootCs nc) (bootOS ib nc) ∅ ∅ ∅ (bootS kb ib nc r now mt) where
+    UbA bst (bootH kb ib nc) (bootCs nc) (bootOS kb ib nc) ∅ ∅ ∅ (bootS kb ib nc r now mt) where
   vty := VcTy.boot (fun t ht => (boot_vcW P t ht).1) (fun t ht => (boot_vcW P t ht).2)
   vc := VcOK.boot boot_sbW
   ub := fun b hb => absurd hb (Set.notMem_empty b)
@@ -70,12 +70,12 @@ theorem boot_ubA (P : BootLay kb ib nc) :
 
 /-- The boot layout `K0`. -/
 abbrev bootK (kb ib : U64) (nc : Nat) (r now mt : U64) : KLayoutV :=
-  layoutVA (bootH kb ib nc) kb nc (bootOS ib nc) ∅ ∅ (bootS kb ib nc r now mt).m
+  layoutVA (bootH kb ib nc) kb nc (bootOS kb ib nc) ∅ ∅ (bootS kb ib nc r now mt).m
 
 /-- **`EpochA K0 s0.mem` at `w0`** (module docstring). -/
 theorem boot_epochA (P : BootLay kb ib nc) :
     EpochA bst (bootK kb ib nc r now mt) (bootS kb ib nc r now mt).m :=
-  ⟨bootS kb ib nc r now mt, bootH kb ib nc, bootCs nc, bootOS ib nc, ∅, (bootH kb ib nc).scs, ∅, ∅, ∅, ∅,
+  ⟨bootS kb ib nc r now mt, bootH kb ib nc, bootCs nc, bootOS kb ib nc, ∅, (bootH kb ib nc).scs, ∅, ∅, ∅, ∅,
     fun _ => 0, nc, (bootS kb ib nc r now mt).m, rfl, boot_entryInvA P _, boot_placeA P, boot_ubA P,
     fun _ => Iff.rfl, P.nc128, fun v hv => absurd hv (Set.notMem_empty v), fun _ _ _ => rfl⟩
 
@@ -92,9 +92,9 @@ theorem boot_w0 :
       (bootH 1073741824#u64 2147483648#u64 128).scs (bootH 1073741824#u64 2147483648#u64 128).ntfns
       (bootH 1073741824#u64 2147483648#u64 128).scBits (bootH 1073741824#u64 2147483648#u64 128).scs
       (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64) ∧
-    PlaceA bst (bootH 1073741824#u64 2147483648#u64 128) (bootOS 2147483648#u64 128) ∅ ∅
+    PlaceA bst (bootH 1073741824#u64 2147483648#u64 128) (bootOS 1073741824#u64 2147483648#u64 128) ∅ ∅
       (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64) ∧
-    UbA bst (bootH 1073741824#u64 2147483648#u64 128) (bootCs 128) (bootOS 2147483648#u64 128) ∅ ∅ ∅
+    UbA bst (bootH 1073741824#u64 2147483648#u64 128) (bootCs 128) (bootOS 1073741824#u64 2147483648#u64 128) ∅ ∅ ∅
       (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64) ∧
     EpochA bst (bootK 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64)
       (bootS 1073741824#u64 2147483648#u64 128 4096#u64 0#u64 1048576#u64).m ∧

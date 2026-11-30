@@ -263,9 +263,10 @@ def w1H (kb ib : U64) (nc : Nat) : Heap := fun q =>
   else if q.val = IMb then some (.other 12)
   else bootH kb ib nc q
 
-/-- **The slots after `create_root_task`**: the idle threads', the root TCB's seven, the root CNode's 8192. -/
-def w1OS (ib : U64) (nc : Nat) : Set U64 :=
-  bootOS ib nc ∪ {x | ∃ i : U64, i.val < 7 ∧ x = slotIdx (bwv RTb) i} ∪ {x | ∃ i, i < 8192 ∧ x.val = RRb + 32 * i}
+/-- **The slots after `create_root_task`**: the idle threads' and (gen 5) the IRQ node's (`bootOS`), the root TCB's
+seven, the root CNode's 8192. -/
+def w1OS (kb ib : U64) (nc : Nat) : Set U64 :=
+  bootOS kb ib nc ∪ {x | ∃ i : U64, i.val < 7 ∧ x = slotIdx (bwv RTb) i} ∪ {x | ∃ i, i < 8192 ∧ x.val = RRb + 32 * i}
 
 /-- **The user-frame words `Ub`**: the extra BootInfo, the IPC buffer, the BootInfo frame and the image page. -/
 def w1Ub : Set U64 := {b | Aligned b ∧ ((EFb ≤ b.val ∧ b.val < EFb + 131072) ∨ (IPb ≤ b.val ∧ b.val < BIb + 4096) ∨
@@ -528,23 +529,29 @@ theorem w1_idleS (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (bootH kb ib nc).
 theorem slotRT {i : U64} (hi : i.val < 7) : (slotIdx (bwv RTb) i).val = RTb + i.val * 32 := by
   rw [slotIdx_val (by rw [vRT]; norm_num) hi, vRT]
 
-/-- The slots of `w1OS`, by kind. -/
-theorem w1OS_val (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS ib nc) :
+/-- The slots of `w1OS`, by kind (gen 5: and the IRQ node's, last). -/
+theorem w1OS_val (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc) :
     (∃ t c i, IdleT ib nc t ∧ c < nc ∧ t.val = ib.val + c * 8192 ∧ i.val < 7 ∧ x = slotIdx t i ∧
       x.val = t.val + i.val * 32) ∨
     (∃ i : U64, i.val < 7 ∧ x = slotIdx (bwv RTb) i ∧ x.val = RTb + i.val * 32) ∨
-    (∃ i, i < 8192 ∧ x.val = RRb + 32 * i) := by
+    (∃ i, i < 8192 ∧ x.val = RRb + 32 * i) ∨
+    (∃ j : U64, j.val < 5376 ∧ x = irqSlotA kb j ∧ x.val = kb.val + 43232 + 32 * j.val) := by
   rcases hx with (hx | ⟨i, hi, rfl⟩) | hx
-  · exact Or.inl (bootOS_val P.w0 hx)
+  · rcases bootOS_val P.w0 hx with h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inr (Or.inr h))
   · exact Or.inr (Or.inl ⟨i, hi, rfl, slotRT hi⟩)
-  · exact Or.inr (Or.inr hx)
+  · exact Or.inr (Or.inr (Or.inl hx))
 
 /-- **`SlotPlaced` of `w1`.** -/
-theorem w1_slotPlaced (P : BootLay1 kb ib nc) : SlotPlaced (w1H kb ib nc) (w1OS ib nc) := by
+theorem w1_slotPlaced (P : BootLay1 kb ib nc) : SlotPlaced (w1H kb ib nc) (w1OS kb ib nc) := by
   intro x hx
   have hb := P.w0.ib4k
   have := P.ibR
-  rcases w1OS_val P hx with ⟨t, c, i, hT, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩
+  have := P.kbR
+  have h64 := P.w0.kb64
+  have hk := P.w0.kbw
+  rcases w1OS_val P hx with ⟨t, c, i, hT, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩
   · refine ⟨by omega, t, .tcb, w1_idleT P hT, by omega, ?_, fun _ => by omega, Or.inl rfl⟩
     show x.val + 32 ≤ t.val + 2 ^ 12
     rw [bw_two12]; omega
@@ -556,26 +563,32 @@ theorem w1_slotPlaced (P : BootLay1 kb ib nc) : SlotPlaced (w1H kb ib nc) (w1OS 
     · show x.val + 32 ≤ (bwv RRb).val + 2 ^ 18
       rw [vRR, bw_two18]; omega
     · intro h; cases h
+  · obtain ⟨hq, hp, -⟩ := boot_irqTile P.w0 (b := x) (by omega) (by omega) (by omega)
+    refine ⟨by omega, bwv (x.val / 64 * 64), .other 6, by rw [w1H_old (by rw [hp]; omega)]; exact hq,
+      by rw [hp]; omega, ?_,
+      (fun h => by cases h), Or.inr ⟨6, rfl⟩⟩
+    show x.val + 32 ≤ (bwv (x.val / 64 * 64)).val + 2 ^ 6
+    rw [hp, bw_two6]; omega
 
 /-- **`TcbSlotsOS` of `w1`.** -/
-theorem w1_tcbSlots (P : BootLay1 kb ib nc) : TcbSlotsOS (w1H kb ib nc).tcbs (w1OS ib nc) := by
+theorem w1_tcbSlots (P : BootLay1 kb ib nc) : TcbSlotsOS (w1H kb ib nc).tcbs (w1OS kb ib nc) := by
   intro t ht i hi
   rcases w1H_tcbs P ht with hT | e
-  · exact Or.inl (Or.inl ⟨t, hT, i, hi, rfl⟩)
+  · exact Or.inl (Or.inl (Or.inl ⟨t, hT, i, hi, rfl⟩))
   · have : t = bwv RTb := UScalar.eq_of_val_eq (by rw [e, vRT])
     subst this
     exact Or.inl (Or.inr ⟨i, hi, rfl⟩)
 
 /-- **`SlotKs` of `w1`.** -/
-theorem w1_slotKs (P : BootLay1 kb ib nc) : SlotKs (w1OS ib nc) kb := by
+theorem w1_slotKs (P : BootLay1 kb ib nc) : SlotKs (w1OS kb ib nc) kb := by
   intro x hx
   have hA := P.w0.apart
   have := P.kbR
-  rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;>
+  rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
     (constructor <;> omega)
 
 /-- **Each TCB's buffer slot is in `w1OS`.** -/
-theorem w1_sbW (P : BootLay1 kb ib nc) : ∀ t ∈ (w1H kb ib nc).tcbs, sbWordA t ∈ w1OS ib nc := by
+theorem w1_sbW (P : BootLay1 kb ib nc) : ∀ t ∈ (w1H kb ib nc).tcbs, sbWordA t ∈ w1OS kb ib nc := by
   intro t ht
   have e2 : sbWordA t = slotIdx t 2#u64 := by
     rw [sbWordA_eq]; apply UScalar.eq_of_val_eq
@@ -586,15 +599,20 @@ theorem w1_sbW (P : BootLay1 kb ib nc) : ∀ t ∈ (w1H kb ib nc).tcbs, sbWordA 
 
 /-- **`OSOK` of `w1`.** -/
 theorem w1_osOK (P : BootLay1 kb ib nc) :
-    OSOK (w1H kb ib nc).tcbs (w1H kb ib nc).omega (w1H kb ib nc).frame (w1OS ib nc) := by
+    OSOK (w1H kb ib nc).tcbs (w1H kb ib nc).omega (w1H kb ib nc).frame (w1OS kb ib nc) := by
   have hb := P.w0.ib4k
   have hw := P.w0.ibw
   have h0 := P.w0.ib0
   have := P.ibR
+  have := P.kbR
+  have hk := P.w0.kbw
+  have h64 := P.w0.kb64
+  have hA := P.w0.apart
+  have hk0 := P.w0.kb0
   have hH := w1H_ok P
   have z0 : (0#u64 : U64).val = 0 := by first | rfl | simp
   refine ⟨fun x hx => ?_, fun x hx => ?_, fun x hx y hy hne => ?_, fun x hx => ?_⟩
-  · rcases w1OS_val P hx with ⟨t, c, i, hT, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩
+  · rcases w1OS_val P hx with ⟨t, c, i, hT, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩
     · refine ⟨show x.val % 8 = 0 by omega, fun o ho h8 => Or.inl ⟨t, w1_idleT P hT,
         ⟨BitVec.ofNat 64 (i.val * 32 + o.val)⟩, ?_⟩⟩
       have hK : (⟨BitVec.ofNat 64 (i.val * 32 + o.val)⟩ : U64).val = i.val * 32 + o.val := wv (by omega)
@@ -618,12 +636,21 @@ theorem w1_osOK (P : BootLay1 kb ib nc) :
       exact HeapOK.otherW hH (w1H_cn (q := bwv RRb) vRR)
         (show (wa x o).val % 8 = 0 by rw [hv]; omega) (by rw [hv, vRR]; omega)
         (by rw [hv, vRR, bw_two18]; omega)
-  · rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;> omega
+    · refine ⟨show x.val % 8 = 0 by omega, fun o ho h8 => Or.inr ?_⟩
+      have hv : (wa x o).val = x.val + o.val := wadd_val (by omega)
+      obtain ⟨hq, hp, -⟩ := boot_irqTile P.w0 (b := wa x o) (by rw [hv]; omega) (by rw [hv]; omega)
+        (by rw [hv]; omega)
+      exact HeapOK.otherW (p := bwv ((wa x o).val / 64 * 64)) (z := 6) hH
+        (by rw [w1H_old (by rw [hp]; omega)]; exact hq)
+        (show (wa x o).val % 8 = 0 by rw [hv]; omega) (by rw [hp]; omega) (by rw [hp, bw_two6]; omega)
+  · rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+      omega
   · have hv : x.val ≠ y.val := fun e => hne (UScalar.eq_of_val_eq e)
-    rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;>
-      rcases w1OS_val P hy with ⟨t', c', i', -, hc', et', hi', -, ey⟩ | ⟨i', hi', -, ey⟩ | ⟨i', hi', ey⟩ <;> omega
+    rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+      rcases w1OS_val P hy with ⟨t', c', i', -, hc', et', hi', -, ey⟩ | ⟨i', hi', -, ey⟩ | ⟨i', hi', ey⟩ |
+        ⟨j', hj', -, ey⟩ <;> omega
   · intro e
-    rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;>
+    rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
       (rw [e, z0] at ex; omega)
 
 /-! ## Every slot's cap -/
@@ -673,15 +700,17 @@ theorem cap_rt (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) :
   have : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨ i.val = 5 ∨ i.val = 6 := by omega
   rcases this with e | e | e | e | e | e | e <;> (simp [e, rtW] <;> rfl)
 
-/-- **An idle TCB's slots are `Null`.** -/
-theorem cap_idle (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ bootOS ib nc) :
+/-- **An idle TCB's slots and (gen 5) the IRQ node's are `Null`.** -/
+theorem cap_idle (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ bootOS kb ib nc) :
     capA bst (w1S kb ib nc r now mt sl uw) x = .Null := by
-  obtain ⟨t, c, i, -, hc, et, hi, -, ex⟩ := bootOS_val P.w0 hx
   refine capA_null ?_
   show w1M kb ib nc r now mt sl uw x = 0#u64
   have hw := P.w0.ibw
-  rw [w1M_idle P (by omega) (by omega) (by omega), tcbV P.w0 hc (o := i.val * 32) (by omega) (by omega)]
-  exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+  rcases bootOS_val P.w0 hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩
+  · rw [w1M_idle P (by omega) (by omega) (by omega), tcbV P.w0 hc (o := i.val * 32) (by omega) (by omega)]
+    exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+  · rw [w1M_ksOld P (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    exact bootM_irqZ P.w0 (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega)
 
 end
 
