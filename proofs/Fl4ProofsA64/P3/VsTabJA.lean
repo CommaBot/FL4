@@ -268,26 +268,29 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
 
 /-! ## Small frames (gen 22) -/
 
-/-- The footprint reads the state only through `ksb` and `cpu`. -/
+/-- (gen 25) The outside-the-slots footprint reads the state only through `ksb` and `cpu`. -/
+theorem FootNA.of_ksA {Z : XSetsA} {s s' : S} (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s) {w : U64}
+    (h : FootNA (L := L) Z s w) : FootNA (L := L) Z s' w := by
+  cases h with
+  | node c w hc hw => exact .node c w hc (by simpa only [nodeAt_ksb hks] using hw)
+  | cur w hw => exact .cur w (by simpa only [nodeAt_ksb hks, hcpu] using hw)
+  | tcb t w ht hw => exact .tcb t w ht hw
+  | sc c hc => exact .sc c hc
+  | vcpu v w hv hw => exact .vcpu v w hv hw
+  | irq i hi => rw [← hks]; exact .irq i hi
+  | cur2 w hw => exact .cur2 w (by simpa only [nodeAt_ksb hks, hcpu] using hw)
+  | glob w hw => exact .glob w (by rw [hks]; exact hw)
+  | tcb2 t w ht hw => exact .tcb2 t w ht hw
+  | sc2 c hc => exact .sc2 c hc
+  | vs w hw => exact .vs w (by rw [hks]; exact hw)
+  | ext w hw => exact .ext w hw
+
+/-- The footprint reads the state only through `ksb` and `cpu` (gen 25: through `FootNA.of_ksA`). -/
 theorem FootA.of_ksA {Z : XSetsA} {s s' : S} (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s) {w : U64}
     (h : FootA (L := L) Z s w) : FootA (L := L) Z s' w := by
   cases h with
   | slot y w hy hw => exact .slot y w hy hw
-  | nslot w h =>
-    refine .nslot w ?_
-    cases h with
-    | node c w hc hw => exact .node c w hc (by simpa only [nodeAt_ksb hks] using hw)
-    | cur w hw => exact .cur w (by simpa only [nodeAt_ksb hks, hcpu] using hw)
-    | tcb t w ht hw => exact .tcb t w ht hw
-    | sc c hc => exact .sc c hc
-    | vcpu v w hv hw => exact .vcpu v w hv hw
-    | irq i hi => rw [← hks]; exact .irq i hi
-    | cur2 w hw => exact .cur2 w (by simpa only [nodeAt_ksb hks, hcpu] using hw)
-    | glob w hw => exact .glob w (by rw [hks]; exact hw)
-    | tcb2 t w ht hw => exact .tcb2 t w ht hw
-    | sc2 c hc => exact .sc2 c hc
-    | vs w hw => exact .vs w (by rw [hks]; exact hw)
-    | ext w hw => exact .ext w hw
+  | nslot w h => exact .nslot w (FootNA.of_ksA hks hcpu h)
 
 /-- The footprint without the Stage-1 tables is part of the footprint. -/
 theorem FootA.s1_monoA {Z : XSetsA} {s : S} {w : U64} (h : FootA (L := L) { Z with S1 := ∅ } s w) :
