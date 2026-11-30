@@ -73,9 +73,108 @@ def RunQA (σ : State Unit) : Prop :=
 
 end Spec
 
+section SpecRd
+open Fl4SpecA64 Fl4Spec
+
+/-- The IPC line's `released` (l4v `released_sc`), identical body (gen 4: moved here from `ScStableA`). -/
+def releasedSc (σ : State Unit) (y : SchedContext) : Prop :=
+  refillReady σ.curTime (refillHd y) = true ∧ refillSufficient 0 (refillHd y) = true
+
+/-- The IPC line's `inClassR`, identical body. -/
+def inClassRSc (ts : ThreadState) (f : Option Fault) : Prop :=
+  runnable ts = true ∨ (∃ n, ts = .blockedOnNotification n) ∨
+    (∃ e d, ts = .blockedOnSend e d ∧ ∀ b, f ≠ some (.timeout b)) ∨ (∃ e r d, ts = .blockedOnReceive e r d)
+
+/-- The IPC line's `RelIfBound`, identical body. -/
+def RelIfBoundSc (σ : State Unit) (p : ObjRef) : Prop :=
+  ∀ x scp y n, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some scp →
+    σ.kheap scp = some (.schedContext y n) → scActive y = true → p ∉ σ.releaseQueue → releasedSc σ y
+
+/-- (gen 3, a `SchedSRA` field since gen 4; the IPC line's gen-6 `SchedOpsEA.rd`, x86 `ScInv.Inv.rd`, l4v
+`released_ipc_queues`) A TCB in `inClassR` has a released SC if bound to an active one and not released. -/
+def RdA (σ : State Unit) : Prop :=
+  ∀ u x, σ.kheap u = some (.tcb x) → inClassRSc x.tcbState x.tcbFault → RelIfBoundSc σ u
+
+/-- (gen 4) `RdA` reads the heap, the release queue and the clock only. -/
+theorem RdA.of_eq {σ σ' : State Unit} (h : RdA σ) (hk : σ'.kheap = σ.kheap) (ht : σ'.curTime = σ.curTime)
+    (hr : σ'.releaseQueue = σ.releaseQueue) : RdA σ' := by
+  intro u x hx hc x' scp y n h1 h2 h3 h4 h5
+  rw [hk] at hx h1 h3
+  rw [hr] at h5
+  have := h u x hx hc x' scp y n h1 h2 h3 h4 h5
+  unfold releasedSc at this ⊢
+  rw [ht]; exact this
+
+end SpecRd
+
 theorem mem_map_specPtrSc {xs : List U64} {t : U64} : specPtr t ∈ xs.map specPtr ↔ t ∈ xs := by
   rw [List.mem_map]
   exact ⟨fun ⟨y, hy, e⟩ => (specPtr_inj e) ▸ hy, fun h => ⟨t, h, rfl⟩⟩
+
+/-! ## The state-free scheduler relation (gen 4, ruling 22:45Z item 3) -/
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- **`SchedRelA` without the thread-state code** (gen 4, ruling 22:45Z item 3; the A64 twin of x86
+`SchedSpec.tcb`, `SchedRel.lean:98`, which relates domain, SC and priority but not the state): `JointA`'s
+`SchedRelA` with its `tcb` field's `stA ↔ tsCodeA` conjunct left out (that conjunct is the IPC relations'
+`EpStateRel` / `NtfnStateRel` content; `StEqA`). `SchedRelA.noSt` projects to it, `SchedRelNoStA.withSt` rebuilds
+`SchedRelA` from it and `StEqA`. -/
+structure SchedRelNoStA (T C Cs : Set U64) (curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef) (s : S)
+    (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
+  core : m.curCore = (L.cpu s).val
+  cpuCs : L.cpu s ∈ Cs
+  curOfW : ∀ c ∈ Cs, curOf c.val = specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD))
+  curScOfW : ∀ c ∈ Cs, curScOf c.val = scRenA m (L.mem s (L.nodeAt s c layout.node.CUR_SC))
+  cur : curOf m.curCore = σ.curThread
+  csc : curScOf m.curCore = σ.curSc
+  idle : σ.idleThread = specPtr (L.idleW s)
+  idleOf : ∀ c ∈ Cs, m.idleThreadOf c.val = specPtr (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD))
+  idleScOf : ∀ c ∈ Cs, m.idleScOf c.val = specPtr (L.mem s (L.nodeAt s c layout.node.IDLE_SC))
+  act : σ.schedulerAction = actOfA (L.actionW s)
+  time : σ.curTime = (L.curTime s).bv
+  aff : ∀ t ∈ T, m.tcbAffinity (specPtr t) = some (L.mem s (affA t)).val
+  affT : ∀ p c, m.tcbAffinity p = some c → ∃ t ∈ T, specPtr t = p
+  /-- Every TCB of `T` is a spec TCB with FL4's SC (renamed); its state is `StEqA`'s. -/
+  tcb : ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ x.tcbSchedContext = optScA m (L.mem s (scA t))
+  sc : ∀ c ∈ C, ∃ y n, σ.kheap (scRenA m c) = some (.schedContext y n) ∧ y.scTcb = optRefA (L.mem s (wa c 24#u64))
+  scOff : ∀ c ∈ C, specPtr c ≠ m.idleScOf m.curCore → specPtr c ≠ Fl4SpecA64.idleScPtr
+
+/-- **FL4's state words are the spec's thread states** (gen 4, ruling 22:45Z item 3): the conjunct `SchedRelNoStA`
+leaves out, a projection of `EpStateRel` / `NtfnStateRel` / `SchedRelA`. -/
+def StEqA (T : Set U64) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) : Prop :=
+  ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → (mem (stA t)).val = tsCodeA x.tcbState
+
+variable {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef} {s : S}
+  {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+
+/-- `SchedRelA` projects to `SchedRelNoStA`. -/
+theorem SchedRelA.noSt (h : SchedRelA (L := L) T C Cs curOf curScOf s σ m) :
+    SchedRelNoStA (L := L) T C Cs curOf curScOf s σ m :=
+  ⟨h.core, h.cpuCs, h.curOfW, h.curScOfW, h.cur, h.csc, h.idle, h.idleOf, h.idleScOf, h.act, h.time, h.aff, h.affT,
+    fun t ht => let ⟨x, a, _, c⟩ := h.tcb t ht; ⟨x, a, c⟩, h.sc, h.scOff⟩
+
+/-- `SchedRelA` is `SchedRelNoStA` with `StEqA`. -/
+theorem SchedRelNoStA.withSt (h : SchedRelNoStA (L := L) T C Cs curOf curScOf s σ m) (hst : StEqA T (L.mem s) σ) :
+    SchedRelA (L := L) T C Cs curOf curScOf s σ m :=
+  ⟨h.core, h.cpuCs, h.curOfW, h.curScOfW, h.cur, h.csc, h.idle, h.idleOf, h.idleScOf, h.act, h.time, h.aff, h.affT,
+    fun t ht => let ⟨x, a, c⟩ := h.tcb t ht; ⟨x, a, hst t ht x a, c⟩, h.sc, h.scOff⟩
+
+/-- `StEqA` is a projection of `SchedRelA`. -/
+theorem SchedRelA.stEq (h : SchedRelA (L := L) T C Cs curOf curScOf s σ m) : StEqA T (L.mem s) σ :=
+  fun t ht x hx => by
+    obtain ⟨x', h1, h2, -⟩ := h.tcb t ht
+    rw [hx] at h1
+    injection h1 with h1; injection h1 with h1
+    subst h1; exact h2
+
+/-- The view's current thread is the current core's `CUR_THREAD` (`SchedRelA.curThread`). -/
+theorem SchedRelNoStA.curThread (h : SchedRelNoStA (L := L) T C Cs curOf curScOf s σ m) :
+    σ.curThread = specPtr (L.curW s) := by
+  rw [← h.cur, h.core]; exact h.curOfW _ h.cpuCs
+
+end
 
 /-! ## The relation -/
 
@@ -84,7 +183,8 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 
 /-- **The scheduler relation with the SC relation** (module docstring; the `SR` of `SchedOpsA`). -/
 structure SchedSRA (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
-  sch : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m
+  /-- (gen 4: the state-free `SchedRelNoStA`, ruling 22:45Z item 3) -/
+  sch : SchedRelNoStA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m
   rest : SchedRestA (L := L) Z s σ m
   scr : ScStateRelA st Z.C m s σ
   scp : ScPlacedA Z.th (L.ksb s) Z.C m σ
@@ -104,6 +204,11 @@ structure SchedSRA (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA6
   curOn : L.mem s (affA (L.curW s)) = L.cpu s
   /-- (gen 3) The spec's queues hold runnable TCBs (A64 P1 `runQ` / `runR` through `SchedRelA.tcb`). -/
   run : RunQA σ
+  /-- (gen 4, ruling 22:35Z / 22:45Z) l4v `released_ipc_queues` (x86 `ScInv.Inv.rd`; the IPC line's `rd`). -/
+  rd : RdA σ
+  /-- (gen 4, ruling 22:45Z item 2) A switch target is a TCB of the current core (FL4's `possible_switch_to` writes
+  the action only for a target with `affinity = cur_cpu`). -/
+  actOn : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s
 
 end
 
@@ -116,8 +221,16 @@ theorem JAtZA.toSchedSRA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
     {m : Fl4SpecA64.McState} (J : JAtZA (L := L) AR Z s a σ m) (h : ScStateRelA st Z.C m s σ)
     (P : ScPlacedA Z.th (L.ksb s) Z.C m σ) {Ω X : Set U64} {H : Heap}
     (hq : SchedQueuesInvX st Z.T Z.Cs Ω H X s Z.Q Z.R) (hon : L.mem s (affA (L.curW s)) = L.cpu s)
-    (hrun : RunQA σ) : SchedSRA st Z m s σ :=
-  ⟨J.sch, J.rest, h, P, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs, hq.toCoreA, hon, hrun⟩
+    (hrun : RunQA σ) (hrd : RdA σ)
+    (hact : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s) :
+    SchedSRA st Z m s σ :=
+  ⟨SchedRelA.noSt J.sch, J.rest, h, P, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs, hq.toCoreA, hon, hrun, hrd, hact⟩
+
+/-- (gen 4) The action word, when it names a thread, names a TCB of the current core (`actOn`, read at the word). -/
+theorem SchedSRA.hsw {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m s σ) :
+    L.actionW s ≠ 0#u64 → L.actionW s ≠ 1#u64 → L.actionW s ∈ Z.T ∧ L.mem s (affA (L.actionW s)) = L.cpu s :=
+  fun e0 e1 => H.actOn _ (by rw [H.sch.act]; simp [actOfA, e0, e1])
 
 /-- **A thread on the current core has its release bit iff it is in the spec's release queue.** -/
 theorem SchedSRA.relOn {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
@@ -146,10 +259,11 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
     (hsc : ∀ a, Aligned a → ScFootA Z.C m σ a → L.mem s' a = L.mem s a)
     (hkc : ∀ c ∈ Z.C, σ'.kheap (scNameA m c) = σ.kheap (scNameA m c))
     (htcb : ∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧
-      y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority ∧
-      (L.mem s' (stA t)).val = tsCodeA y.tcbState)
+      y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority)
     (hfix : SFixA σ σ')
     (hact : σ'.schedulerAction = actOfA (L.mem s' (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)))
+    (hactOn : ∀ u, σ'.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s)
+    (hrd : RdA σ')
     (hcore : SchedCoreA st Z.T Z.Cs s' Q' Z.R)
     (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
     (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
@@ -167,7 +281,7 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
   refine
     { sch := ?_, rest := ?_, scr := hscS, scp := ?_, thT := H.thT, place := by rw [hks]; exact H.place,
       csN := H.csN, ksFit := by rw [hks]; exact H.ksFit, curT := by rw [hct]; exact H.curT, core := hcore,
-      curOn := ?_, run := hrun }
+      curOn := ?_, run := hrun, rd := hrd, actOn := fun u hu => ?_ }
   · exact
       { core := by rw [hcpu]; exact H.sch.core
         cpuCs := by rw [hcpu]; exact H.sch.cpuCs
@@ -206,9 +320,9 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
           rw [show affA t = wa t 3520#u64 from rfl, htf t ht 3520#u64 (by simp)]; exact H.sch.aff t ht
         affT := H.sch.affT
         tcb := fun t ht => by
-          obtain ⟨x, h1, h2, h3⟩ := H.sch.tcb t ht
-          obtain ⟨y, hy, e1, -, -, e4⟩ := htcb t ht x h1
-          exact ⟨y, hy, e4, by rw [scK t ht, e1]; exact h3⟩
+          obtain ⟨x, h1, h3⟩ := H.sch.tcb t ht
+          obtain ⟨y, hy, e1, -, -⟩ := htcb t ht x h1
+          exact ⟨y, hy, by rw [scK t ht, e1]; exact h3⟩
         sc := ScStateRelA.schedSc hscS
         scOff := H.sch.scOff }
   · exact
@@ -227,7 +341,7 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
         domTime := by rw [hks, hglob 16#u64 (Or.inr rfl), hfix.domainTime]; exact H.rest.domTime
         prio := fun t ht => by
           obtain ⟨x, h1, h2, h3, h4⟩ := H.rest.prio t ht
-          obtain ⟨y, hy, -, e2, e3, -⟩ := htcb t ht x h1
+          obtain ⟨y, hy, -, e2, e3⟩ := htcb t ht x h1
           refine ⟨y, hy, by rw [e2]; exact h2, ?_, ?_⟩
           · rw [show domA t = wa t 3432#u64 from rfl, htf t ht 3432#u64 (by simp)]; exact h3
           · rw [show prioA t = wa t 3448#u64 from rfl, htf t ht 3448#u64 (by simp), e3]; exact h4
@@ -236,6 +350,8 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
   · rw [hks]; exact ScPlacedA.of_kheap H.scp hkc
   · rw [hct, hcpu, show affA (L.curW s) = wa (L.curW s) 3520#u64 from rfl, htf _ H.curT 3520#u64 (by simp)]
     exact H.curOn
+  · obtain ⟨hu1, hu2⟩ := hactOn u hu
+    exact ⟨hu1, by rw [hcpu, show affA u = wa u 3520#u64 from rfl, htf _ hu1 3520#u64 (by simp)]; exact hu2⟩
 
 /-! ## `is_schedulable` is `schedulable` -/
 
@@ -294,32 +410,39 @@ theorem is_schedulable_eqA (s : S) (t : U64) :
     simp [h1']
 
 open Fl4Spec Fl4SpecA64 in
+/-- (gen 4) `schedulable`'s SC part of a thread of `Z.T` is FL4's (no state word read). -/
+theorem SchedSRA.scPart {Z : XSetsA} {m : McState} {s : S} {σ : State Unit} (H : SchedSRA st Z m s σ) {t : U64}
+    (ht : t ∈ Z.T) : optPred (fun sc => scActive sc = true)
+      (optMap (optMap (tcbsOf σ) Tcb.tcbSchedContext) (scsOf σ)) (specPtr t) ↔
+      (L.mem s (scA t) ≠ 0#u64 ∧ L.rmax s (L.mem s (scA t)) > 0#u64) := by
+  obtain ⟨x, hk, h3⟩ := H.sch.tcb t ht
+  by_cases h0 : L.mem s (scA t) = 0#u64
+  · have h3' : x.tcbSchedContext = none := by rw [h3, h0]; simp [optScA]
+    simp [optPred, optMap, tcbsOfKh, tcbOf, hk, h3', h0]
+  · have h3' : x.tcbSchedContext = some (scRenA m (L.mem s (scA t))) := by rw [h3]; simp [optScA, h0]
+    obtain ⟨y, n, hky, e⟩ := H.rest.refillMax _ (H.rest.scMem t ht h0)
+    have hr : L.rmax s (L.mem s (scA t)) > 0#u64 ↔ 0 < y.scRefillMax := by
+      rw [e, GT.gt, UScalar.lt_equiv, LawfulStore.rmax, maxA_eqSc]; simp
+    rw [hr]
+    simp [optPred, optMap, tcbsOfKh, tcbOf, hk, h3', scsOfKh, hky, scOf, scActive, activeSc, h0]
+
+open Fl4Spec Fl4SpecA64 in
 /-- **`is_schedulable` computes `schedulable`** (x86 `schedulable_eq`), for a thread of `Z.T` whose release bit is
-its membership of the release queue. -/
+its membership of the release queue (gen 4: the state words from `StEqA`). -/
 theorem schedulable_eqA {Z : XSetsA} {m : McState} {s : S} {σ : State Unit} (H : SchedSRA st Z m s σ) {t : U64}
-    (ht : t ∈ Z.T) (hrel : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 ↔ specPtr t ∉ σ.releaseQueue) :
+    (ht : t ∈ Z.T) (hrel : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 ↔ specPtr t ∉ σ.releaseQueue)
+    (hst : StEqA Z.T (L.mem s) σ) :
     decide ((L.mem s (stA t) = sched.TS_RUNNING ∨ L.mem s (stA t) = sched.TS_RESTART ∨
       L.mem s (stA t) = sched.TS_RUNNING_VM) ∧ L.mem s (scA t) ≠ 0#u64 ∧ L.rmax s (L.mem s (scA t)) > 0#u64 ∧
       (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) = schedulable (specPtr t) σ := by
-  obtain ⟨x, hk, h1, h3⟩ := H.sch.tcb t ht
+  obtain ⟨x, hk, -⟩ := H.sch.tcb t ht
+  have h1 := hst t ht x hk
   unfold schedulable
   apply decide_eq_decide.2
   have p1 : optPred (fun ts => runnable ts = true) (optMapSome (tcbsOf σ) Tcb.tcbState) (specPtr t) ↔
       runnable x.tcbState = true := by
     simp [optPred, optMapSome, optMap, tcbsOfKh, tcbOf, hk]
-  have p2 : optPred (fun sc => scActive sc = true)
-      (optMap (optMap (tcbsOf σ) Tcb.tcbSchedContext) (scsOf σ)) (specPtr t) ↔
-      (L.mem s (scA t) ≠ 0#u64 ∧ L.rmax s (L.mem s (scA t)) > 0#u64) := by
-    by_cases h0 : L.mem s (scA t) = 0#u64
-    · have h3' : x.tcbSchedContext = none := by rw [h3, h0]; simp [optScA]
-      simp [optPred, optMap, tcbsOfKh, tcbOf, hk, h3', h0]
-    · have h3' : x.tcbSchedContext = some (scRenA m (L.mem s (scA t))) := by rw [h3]; simp [optScA, h0]
-      obtain ⟨y, n, hky, e⟩ := H.rest.refillMax _ (H.rest.scMem t ht h0)
-      have hr : L.rmax s (L.mem s (scA t)) > 0#u64 ↔ 0 < y.scRefillMax := by
-        rw [e, GT.gt, UScalar.lt_equiv, LawfulStore.rmax, maxA_eqSc]; simp
-      rw [hr]
-      simp [optPred, optMap, tcbsOfKh, tcbOf, hk, h3', scsOfKh, hky, scOf, scActive, activeSc, h0]
-  rw [p1, p2, ← hrel, ← runnable_iffA h1]
+  rw [p1, H.scPart ht, ← hrel, ← runnable_iffA h1]
   exact ⟨fun ⟨a, b, c, d⟩ => ⟨a, ⟨b, c⟩, d⟩, fun ⟨a, ⟨b, c⟩, d⟩ => ⟨a, b, c, d⟩⟩
 
 /-! ## Writing the action word -/
@@ -354,23 +477,17 @@ theorem SchedSRA.tcb_ks {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4S
     cases h2)
   simpa [ObjKindA.size] using hout
 
-/-- The TCB facts `rebuild` needs, when the spec heap and FL4's state words are kept. -/
-theorem SchedSRA.tcb_keep {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (hk : σ'.kheap = σ.kheap) (hst : ∀ t ∈ Z.T, L.mem s' (stA t) = L.mem s (stA t)) :
+/-- The TCB facts `rebuild` needs, when the spec heap is kept (gen 4: no state word). -/
+theorem SchedSRA.tcb_keep {Z : XSetsA} {σ σ' : Fl4SpecA64.State Unit} (hk : σ'.kheap = σ.kheap) :
     ∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧
-      y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority ∧
-      (L.mem s' (stA t)).val = tsCodeA y.tcbState := by
-  intro t ht x hx
-  obtain ⟨x', h1, h2, -⟩ := H.sch.tcb t ht
-  rw [hx] at h1
-  injection h1 with h1; injection h1 with h1
-  subst h1
-  exact ⟨x, by rw [hk]; exact hx, rfl, rfl, rfl, by rw [hst t ht]; exact h2⟩
+      y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority :=
+  fun _ _ x hx => ⟨x, by rw [hk]; exact hx, rfl, rfl, rfl⟩
 
 /-- **Writing the current core's action word keeps `SchedSRA`** (x86 `SchedRel.set_action`), the spec's action
 being the word's. -/
 theorem SchedSRA.set_action {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (w : U64) {a : Fl4SpecA64.SchedulerAction} (ha : a = actOfA w) :
+    (H : SchedSRA st Z m s σ) (w : U64) {a : Fl4SpecA64.SchedulerAction} (ha : a = actOfA w)
+    (hon : ∀ u, a = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s) :
     SchedSRA st Z m (L.wr s (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) w)
       { σ with schedulerAction := a } := by
   obtain ⟨n, -, hn, hcs⟩ := H.csN
@@ -433,9 +550,8 @@ theorem SchedSRA.set_action {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : 
     (fun K hK => by rcases hK with rfl | rfl <;> exact ksbK _ (by simp) (by simp))
     (fun t ht K hK => by rcases hK with rfl | rfl | rfl | rfl <;> exact tcbK t ht _ (by simp) (by simp))
     hsc (fun _ _ => rfl)
-    (H.tcb_keep rfl fun t ht => by rw [stA_eq]; exact tcbK t ht 3328#u64 (by simp) (by simp))
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (by show a = _; rw [L.mem_wr_same hA]; exact ha) hcore
+    (SchedSRA.tcb_keep rfl) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (by show a = _; rw [L.mem_wr_same hA]; exact ha) hon (RdA.of_eq H.rd rfl rfl rfl) hcore
     (fun p hp => H.rest.rq p hp) H.rest.rqDom rfl ⟨H.run.1, H.run.2⟩
 
 /-! ## `schedule_tcb` -/
@@ -443,7 +559,7 @@ theorem SchedSRA.set_action {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : 
 /-- **`schedule_tcb` refines `set_thread_state_act`** (x86 `schedule_tcb_refines`; `SchedOpsA.scheduleTcb` /
 `SchedOpsEA.scheduleTcb` with `SR := SchedSRA`): FL4 writes at most the current core's action word. -/
 theorem schedule_tcb_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (t : U64) :
+    (H : SchedSRA st Z m s σ) (t : U64) (hst : StEqA Z.T (L.mem s) σ) :
     sched.schedule_tcb st s t ⦃ s' => WritesIn st s s' (· = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ∧
       SchedSRA st Z m s' (stsActA σ (specPtr t)) ⦄ := by
   have hcur : σ.curThread = specPtr (L.curW s) := H.sch.curThread
@@ -463,7 +579,7 @@ theorem schedule_tcb_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ 
     · have hres : σ.schedulerAction = .resumeCurThread := by
         rw [H.sch.act, e2, hres0]; simp [actOfA]
       simp only [e2, ↓reduceIte]
-      rw [is_schedulable_eqA, bind_ok, schedulable_eqA H H.curT H.relCur]
+      rw [is_schedulable_eqA, bind_ok, schedulable_eqA H H.curT H.relCur hst]
       by_cases e3 : Fl4SpecA64.schedulable (specPtr (L.curW s)) σ = true
       · simp only [e3, ↓reduceIte, WP.spec_ok]
         refine ⟨WritesIn.refl _ _, ?_⟩
@@ -475,7 +591,7 @@ theorem schedule_tcb_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ 
           unfold stsActA
           rw [if_pos ⟨hcur.symm, hres, e3⟩]
         rw [e4]
-        refine ⟨writesIn_wr (s := s) (v := sched.ACTION_CHOOSE_NEW) ?_, H.set_action _ ?_⟩
+        refine ⟨writesIn_wr (s := s) (v := sched.ACTION_CHOOSE_NEW) ?_, H.set_action _ ?_ fun u h => by cases h⟩
         · obtain ⟨n, -, hn, hcs⟩ := H.csN
           have hc := (hcs _).1 H.sch.cpuCs
           unfold Aligned

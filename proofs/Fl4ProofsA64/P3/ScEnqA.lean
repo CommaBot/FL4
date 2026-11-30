@@ -96,7 +96,7 @@ theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' 
   have hcur := H.sch.cpuCs
   have hN := H.core.nodes c hc
   have hN' := H.core.nodes _ hcur
-  obtain ⟨hst, -, out⟩ := ext_qfoot hT hW hN hN' ht hc hcur hw
+  obtain ⟨-, -, out⟩ := ext_qfoot hT hW hN hN' ht hc hcur hw
   obtain ⟨n, -, hn, hcs⟩ := H.csN
   have hcl : ∀ c ∈ Z.Cs, c.val < 128 := fun c hc => by have := (hcs c).1 hc; omega
   have hf := H.ksFit
@@ -118,7 +118,8 @@ theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' 
     exact field_qfoot hT hW hN hN' ht hw hy (by omega) (by omega) (by omega) (fun _ => by omega)
   refine H.rebuild hw.1 hw.2.1 (fun c' hc' o h1 h2 _ => nK c' hc' o h1 h2) (fun K hK => ?_) tK
     (fun a ha hfa => out a ⟨ha, fun y hy => ?_, fun c' hc' => ?_⟩)
-    (fun c' _ => by rw [hk]) (H.tcb_keep hk fun y hy => (hst y hy).1) hfix ?_ hcore hrq hrqd hrel hrun
+    (fun c' _ => by rw [hk]) (SchedSRA.tcb_keep hk) hfix ?_
+    (fun u hu => H.actOn u (by rw [← hact]; exact hu)) (RdA.of_eq H.rd hk hfix.curTime hrel) hcore hrq hrqd hrel hrun
   · have hK' : K.val = 8 ∨ K.val = 16 := by rcases hK with rfl | rfl <;> simp
     have hv : (wa (L.ksb s) K).val = (L.ksb s).val + K.val := by rw [wa_valm]; unfold ksSizeA at hf; omega
     refine out _ ⟨by unfold Aligned; rw [hv]; omega, fun y hy => ?_, fun c' hc' => ?_⟩

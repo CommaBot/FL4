@@ -122,6 +122,43 @@ end Spec
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
+theorem actOfA_switchA {w : U64} {t : Fl4SpecA64.ObjRef} (h : actOfA w = .switchThread t) :
+    w ≠ 0#u64 ∧ w ≠ 1#u64 ∧ t = specPtr w := by
+  unfold actOfA at h
+  split_ifs at h with h0 h1
+  injection h with h
+  exact ⟨h0, h1, h.symm⟩
+
+open Fl4Spec Fl4SpecA64 in
+/-- **`ActReadyA` from `SchedSRA`** (gen 4, ruling 22:45Z item 2; x86 `ActReady` was a hypothesis): the switch
+target is a TCB of `Z.T` (`actOn`); `schedulable` gives it runnable (so `inClassR`), not released, with an active SC
+(`scPart`), which `RdA` (`rd`) makes released; the SC's refills are non-empty (`ScStateRelA`, `ScRel1A.refills`). -/
+theorem SchedSRA.actReady {Z : XSetsA} {m : McState} {s : S} {σ : State Unit} (H : SchedSRA st Z m s σ) :
+    ActReadyA σ := by
+  intro t hact hs
+  have hact0 := hact
+  rw [H.sch.act] at hact
+  obtain ⟨-, -, rfl⟩ := actOfA_switchA hact
+  obtain ⟨hwT, -⟩ := H.actOn _ hact0
+  obtain ⟨x, hk, hsc⟩ := H.sch.tcb _ hwT
+  obtain ⟨hrun, hnr⟩ := schedulable_partsA hs
+  have hs' := hs
+  unfold schedulable at hs'
+  simp only [decide_eq_true_eq] at hs'
+  obtain ⟨h0, hpos⟩ := (H.scPart hwT).1 hs'.2.1
+  have hC := H.rest.scMem _ hwT h0
+  obtain ⟨y, n, hky, hr⟩ := H.scr.sc _ hC
+  have h3 : x.tcbSchedContext = some (scNameA m (L.mem s (scA (L.actionW s)))) := by
+    rw [hsc]; unfold optScA; rw [if_neg h0]; rfl
+  have hyA : 0 < y.scRefillMax := by
+    simpa [optPred, optMap, tcbsOfKh, tcbOf, hk, h3, scsOfKh, hky, scOf, scActive, activeSc] using hs'.2.1
+  have hya : scActive y = true := by simp [scActive, activeSc, hyA]
+  have hm : (L.rmax s (L.mem s (scA (L.actionW s)))).val ≠ 0 := by rw [hr.max]; omega
+  have hne : y.scRefills ≠ [] := by rw [(hr.act hm).refills]; exact refills_neA (hr.act hm).wf
+  obtain ⟨e1, e2⟩ := H.rd _ x hk (Or.inl (hrun x hk)) x _ y n hk h3 hky hya hnr
+  exact ⟨x, _, hk, h3, by rw [getScRefillSufficient_eqA hky hne, e2],
+    by rw [getScRefillReady_eqA hky hne, e1]⟩
+
 theorem sched.cur_domain.specA (s : S) :
     sched.cur_domain st s ⦃ v => v = L.mem s (wa (L.ksb s) 8#u64) ⦄ := by
   unfold sched.cur_domain
@@ -148,10 +185,7 @@ theorem SchedSRA.cpu_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ 
 
 /-- **`reschedule_required` refines `reschedule_required`** (x86 `reschedule_required_refines`). -/
 theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ)
-    (hsw : L.actionW s ≠ 0#u64 → L.actionW s ≠ 1#u64 →
-      L.actionW s ∈ Z.T ∧ L.mem s (affA (L.actionW s)) = L.cpu s)
-    (hready : ActReadyA σ) :
+    (H : SchedSRA st Z m s σ) (hst : StEqA Z.T (L.mem s) σ) :
     sched.reschedule_required st s ⦃ s' => ∃ σ' Q', Fl4SpecA64.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
       σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
   have fin : ∀ s1 (σ1 : Fl4SpecA64.State Unit) Q1, SchedSRA st { Z with Q := Q1 } m s1 σ1 →
@@ -164,7 +198,7 @@ theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : 
     intro s1 σ1 Q1 H1 hs hk hr
     refine WP.spec_mono (sched.set_action.spec s1 _) ?_
     rintro s' rfl
-    exact ⟨_, Q1, hs, hk, hr, H1.set_action _ (by rw [choose_valSc]; simp [actOfA])⟩
+    exact ⟨_, Q1, hs, hk, hr, H1.set_action _ (by rw [choose_valSc]; simp [actOfA]) fun u h => by cases h⟩
   unfold sched.reschedule_required
   refine WP.spec_bind (sched.action.spec s) ?_
   rintro i rfl
@@ -180,16 +214,16 @@ theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : 
       rw [if_neg (by rw [e1, choose_valSc]; simp), bind_ok]
       exact fin s σ Z.Q H (rescheduleRequired_noswitchA hn) rfl rfl
     · rw [if_pos (bne_iff_ne.2 (by rwa [choose_valSc]))]
-      obtain ⟨hwT, hon⟩ := hsw e0 e1
+      obtain ⟨hwT, hon⟩ := H.hsw e0 e1
       have hact : σ.schedulerAction = .switchThread (specPtr (L.actionW s)) := by
         rw [H.sch.act]; simp [actOfA, e0, e1]
-      rw [is_schedulable_eqA, bind_ok, schedulable_eqA H hwT (H.relOn hwT hon)]
+      rw [is_schedulable_eqA, bind_ok, schedulable_eqA H hwT (H.relOn hwT hon) hst]
       by_cases hs : Fl4SpecA64.schedulable (specPtr (L.actionW s)) σ = true
       · rw [if_pos hs]
         obtain ⟨hrun, hnr⟩ := schedulable_partsA hs
         refine WP.spec_bind (enqueue_refines_localA H _ hwT hon (fun _ => (H.relOn hwT hon).2 hnr) hrun) ?_
         rintro s1 ⟨σ1, hspec, hk1, hr1, -, -, H1⟩
-        exact fin s1 σ1 _ H1 (rescheduleRequired_schedA hact hs hready hspec) hk1 hr1
+        exact fin s1 σ1 _ H1 (rescheduleRequired_schedA hact hs H.actReady hspec) hk1 hr1
       · rw [if_neg hs, bind_ok]
         exact fin s σ Z.Q H (rescheduleRequired_notschedA hact (by simpa using hs)) rfl rfl
 
@@ -202,13 +236,11 @@ theorem tcb_ne01Sc {t : U64} (h : TcbAddr t) : t ≠ 0#u64 ∧ t ≠ 1#u64 := by
 theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
-    (hsw : L.actionW s ≠ 0#u64 → L.actionW s ≠ 1#u64 →
-      L.actionW s ∈ Z.T ∧ L.mem s (affA (L.actionW s)) = L.cpu s)
-    (hready : ActReadyA σ) :
+    (hst : StEqA Z.T (L.mem s) σ) :
     sched.possible_switch_to st s t ⦃ s' => ∃ σ' Q',
       Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧
       SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
-  obtain ⟨x, hk, -, hsc⟩ := H.sch.tcb t ht
+  obtain ⟨x, hk, hsc⟩ := H.sch.tcb t ht
   obtain ⟨x', hk', hd, hdw, -⟩ := H.rest.prio t ht
   rw [hk] at hk'
   injection hk' with hk'; injection hk' with hk'
@@ -258,7 +290,8 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S
         rintro s' rfl
         obtain ⟨n0, n1⟩ := tcb_ne01Sc (H.core.tcbs t ht)
         refine ⟨{ σ with schedulerAction := .switchThread (specPtr t) }, Z.Q, ?_, rfl,
-          H.set_action t (a := .switchThread (specPtr t)) (by simp [actOfA, n0, n1])⟩
+          H.set_action t (a := .switchThread (specPtr t)) (by simp [actOfA, n0, n1])
+            fun u h => by injection h with h; rw [← specPtr_inj h]; exact ⟨ht, hon⟩⟩
         rw [hspec, if_pos hcond, if_neg hdom, if_neg (by rw [hres]; exact fun h => h rfl)]
         rfl
       · have hnres : σ.schedulerAction ≠ .resumeCurThread := by
@@ -268,7 +301,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S
           · exact w0
           · rw [if_neg w0] at e; split_ifs at e
         rw [if_pos (bne_iff_ne.2 (by rwa [resume_valSc]))]
-        refine WP.spec_bind (reschedule_required_refinesA H hsw hready) ?_
+        refine WP.spec_bind (reschedule_required_refinesA H hst) ?_
         rintro s1 ⟨σ1, Q1, hrr, hk1, hr1, H1⟩
         have hon1 : L.mem s1 (affA t) = L.cpu s1 := by rw [H.aff_eq H1 ht ht, H.cpu_eq H1]; exact hon
         have hrel1 : (L.mem s1 (inqA t) &&& sched.Q_RELEASE) = 0#u64 :=
@@ -339,7 +372,7 @@ theorem possible_switch_to_remote_not_specA {Z : XSetsA} {m : Fl4SpecA64.McState
     (hnR : specPtr t ∉ σ.releaseQueue) :
     sched.possible_switch_to st s t ⦃ s' => ∀ (Z' : XSetsA) σ', ((), σ') ∈ (Fl4SpecA64.possibleSwitchTo (Z := Unit)
       (specPtr t) σ).1 → ¬ SchedSRA st Z' m s' σ' ⦄ := by
-  obtain ⟨x, hk, -, hsc⟩ := H.sch.tcb t ht
+  obtain ⟨x, hk, hsc⟩ := H.sch.tcb t ht
   obtain ⟨x', hk', hd, -, -⟩ := H.rest.prio t ht
   rw [hk] at hk'
   injection hk' with hk'; injection hk' with hk'

@@ -41,19 +41,7 @@ local notation "wa" => core.num.U64.wrapping_add
 section SpecDefs
 open Fl4SpecA64 Fl4Spec
 
-/-- The IPC line's `released` (l4v `released_sc`), identical body. -/
-def releasedSc (σ : State Unit) (y : SchedContext) : Prop :=
-  refillReady σ.curTime (refillHd y) = true ∧ refillSufficient 0 (refillHd y) = true
-
-/-- The IPC line's `inClassR`, identical body. -/
-def inClassRSc (ts : ThreadState) (f : Option Fault) : Prop :=
-  runnable ts = true ∨ (∃ n, ts = .blockedOnNotification n) ∨
-    (∃ e d, ts = .blockedOnSend e d ∧ ∀ b, f ≠ some (.timeout b)) ∨ (∃ e r d, ts = .blockedOnReceive e r d)
-
-/-- The IPC line's `RelIfBound`, identical body. -/
-def RelIfBoundSc (σ : State Unit) (p : ObjRef) : Prop :=
-  ∀ x scp y n, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some scp →
-    σ.kheap scp = some (.schedContext y n) → scActive y = true → p ∉ σ.releaseQueue → releasedSc σ y
+/- `releasedSc` / `inClassRSc` / `RelIfBoundSc` / `RdA` are in `ScSchedA` since gen 4 (`RdA` is a `SchedSRA` field). -/
 
 /-- **The IPC line's gen-5 `NoBlockE`** (ruling 22:14Z, the agreed 3-branch body). -/
 def NoBlockESc (σ σ' : State Unit) : Prop :=
@@ -111,11 +99,6 @@ theorem RelIfBoundSc.step {σ σ' : State Unit} {p : ObjRef} {x0 : Tcb} (h : Rel
   unfold releasedSc at this ⊢
   rw [hS.fix.curTime]; exact this
 
-/-- (gen 3, for the IPC line's gen-6 `SchedOpsEA.rd`; x86 `ScInv.Inv.rd`, l4v `released_ipc_queues`) A TCB in
-`inClassR` has a released SC if bound to an active one and not released. -/
-def RdA (σ : State Unit) : Prop :=
-  ∀ u x, σ.kheap u = some (.tcb x) → inClassRSc x.tcbState x.tcbFault → RelIfBoundSc σ u
-
 /-- **`RdA` survives an `SStepA` step that blocks no thread** (`NoBlockESc`'s three branches: the state kept with
 `inClassR` reflected back, a wake from `inClassR` or with a released SC, a fall to `Inactive`, outside `inClassR`). -/
 theorem RdA.step {σ σ' : State Unit} (h : RdA σ) (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : RdA σ' := by
@@ -153,9 +136,7 @@ docstring): FL4 writes outside `SReadA`, the spec takes an `SStepA` step blockin
 the spec's states after. -/
 theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ a, W a → ¬ SReadA st Z m s σ a)
-    (hS : SStepA σ σ') (hb : NoBlockESc σ σ')
-    (hst : ∀ t ∈ Z.T, ∀ y, σ'.kheap (specPtr t) = some (.tcb y) → (L.mem s' (stA t)).val = tsCodeA y.tcbState) :
-    SchedSRA st Z m s' σ' := by
+    (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : SchedSRA st Z m s' σ' := by
   have keep : ∀ a, Aligned a → SReadA st Z m s σ a → L.mem s' a = L.mem s a :=
     fun a ha hr => hw.mem_eq ha (fun h => hW a h hr)
   have hT := H.core.tcbs
@@ -188,14 +169,12 @@ theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ'
     (fun t ht K hK => tK t ht K (by rcases hK with h | h | h | h <;> simp [h]))
     (fun a ha hf => keep a ha (Or.inr (Or.inr (Or.inr (Or.inr hf)))))
     hkc
-    (fun t ht x hx => by
-      obtain ⟨y, hy, e1, e2, e3⟩ := hS.tcb _ x hx
-      exact ⟨y, hy, e1, e2, e3, hst t ht y hy⟩)
-    hS.fix
+    (fun _ _ x hx => hS.tcb _ x hx) hS.fix
     (by
       rw [hS.act, nK _ H.sch.cpuCs layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
         (by simp [layout.node.SCHED_ACTION])]
       exact H.sch.act)
+    (fun u hu => H.actOn u (by rw [← hS.act]; exact hu)) (H.rd.step hS hb)
     hcore (fun p hp => by rw [hS.rq]; exact H.rest.rq p hp) (fun d p hd => by rw [hS.rq]; exact H.rest.rqDom d p hd)
     hS.rel (H.run.step hS hb)
 
