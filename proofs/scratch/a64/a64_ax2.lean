@@ -434,6 +434,7 @@ import Fl4ProofsA64.P1.MdbVsMapA
 import Fl4ProofsA64.P1.MdbVsMapB
 import Fl4ProofsA64.P1.MdbVsMapC
 import Fl4ProofsA64.P1.MdbPtCapA
+import Fl4ProofsA64.P1.S1aPtStep
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5880,3 +5881,26 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1a
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1aH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtOffR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.grow
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.union
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.offR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.offR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.offNC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptCapHG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtVJ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2.toStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol

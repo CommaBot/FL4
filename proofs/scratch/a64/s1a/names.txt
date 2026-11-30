@@ -281,3 +281,17 @@ Fl4ProofsA64.P1.W7.R.ST.S1aPtCol.ptKs
 Fl4ProofsA64.P1.W7.R.ST.VsDecTy.ofS1a
 Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps.of
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1aPt
+Fl4ProofsA64.P1.W7.R.ST.PtOffR
+Fl4ProofsA64.P1.W7.R.ST.PtHG.grow
+Fl4ProofsA64.P1.W7.R.ST.PtHG.union
+Fl4ProofsA64.P1.W7.R.ST.PtHG.offR
+Fl4ProofsA64.P1.W7.R.ST.PtCap.offR
+Fl4ProofsA64.P1.W7.R.ST.PtCap.offNC
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptOff
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptCapHG
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVPt
+Fl4ProofsA64.P1.W7.R.ST.PtCap.poolEnd
+Fl4ProofsA64.P1.W7.R.ST.PtHG.poolEnd
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aPt
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtVJ
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepPt

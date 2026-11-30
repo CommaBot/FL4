@@ -22,6 +22,8 @@ fields** (Architect ruling 16:13Z, items 2 and 3, after the merge of a64 gens 15
   **`S1aDecHyps.of`** builds S1aStepH's record from QueueDecTcb's three [P] facts (`mcp`, `cs`, `fh`), the
   `VsTy ∧ NoTag3 ∧ HighRoot511` witness over pools / tables inside `Pt`, the column, and the decode's `SysPlace` /
   `SysL` / `HeapKsOff`.
+* (gen 21) Top **`syscall.decode_invocation.s1aStepPt`**: S1aStepH's `s1aStepH` over the column (its `Cp` the
+  column's `cap` / `ph`, its record by `S1aDecHyps.of`), post S1aStep's `S1aStep` (which carries `PtCap ∧ PtHG`).
 * Top **`syscall.decode_invocation.armQH_s1aPt`**: `armQH_s1a` with its `S1aDecHyps` built by `S1aDecHyps.of`, post
   `S1aZ2 … ∧ (HiCap511 st OS s' → S1aPtCol st H OS Pt s')`.
 
@@ -158,6 +160,32 @@ theorem syscall.decode_invocation.armQH_s1aPt (hA : P0.ArchTotal ar) (hM : MaxSp
   WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM I hKZ hPI D P B Y hcap hks a hc hIq
     hSC (S1aDecHyps.of mcp cs fh hvs C P B hks hcap) len blk call don fp buf)
     fun _ d => ⟨d, S1aPtCol.ofArmQIAt d.1 C⟩
+
+variable {Uq : Set U64}
+
+/-- (gen 21) **`s1aStepH` with its decode-hypothesis record built from the column** (`S1aDecHyps.of`; the column's
+`PtCap ∧ PtHG` is `s1aStepH`'s `Cp`, and the post `S1aStep` carries it to the end). -/
+theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
+    (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b) (a : A)
+    {lbl : U64} (hc : DecArmS1aH st s cap lbl extra)
+    (hIq : ∀ irq, cap = .IrqHandler irq →
+      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
+    (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧
+      NoTag3 st Pp s ∧ HighRoot511 st Pp s)
+    (Cq : S1aPtCol st H OS Pt s) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      S1aStep st Cs Ub ia ie s' ⦄ :=
+  syscall.decode_invocation.s1aStepH hA hM I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ a hc hIq hSC
+    (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap) len blk call don fp buf
 
 end top
 
