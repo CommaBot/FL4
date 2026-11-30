@@ -545,6 +545,7 @@ import Fl4ProofsA64.P2.VexitAUserWr
 import Fl4ProofsA64.P1.LocalInvDec
 import Fl4ProofsA64.P2.OwnVInstA
 import Fl4ProofsA64.P2.E2EFl4VX
+import Fl4ProofsA64.P2.E2EFl4VXS
 import Fl4ProofsA64.P1.LocalDecGen
 import Fl4ProofsA64.P2.FootTimerFirePre
 import Fl4ProofsA64.P2.FootTimerFireQ
