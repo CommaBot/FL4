@@ -395,6 +395,8 @@ import Fl4ProofsA64.P1.MdbSendQ
 import Fl4ProofsA64.P1.MdbSusQ
 import Fl4ProofsA64.P1.MdbRegRQ
 import Fl4ProofsA64.P1.MdbRunF
+import Fl4ProofsA64.P1.MdbRunQ
+import Fl4ProofsA64.P1.MdbVcArmQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5342,3 +5344,50 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DMU.ofTc
 #print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.dfMDU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofRunW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.regSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.sync
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.copyFrom
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.lrLoop0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.gprLoop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.write_state_from_frame.gen
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WsfW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.write_state_from_frame.vcjw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RnV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RnV.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_vw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_wr_vc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_wr_rv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_regs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_node
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_sts
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnv_wsf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.smp.remote_tcb_stall.rnv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.complete_run.rnv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RnN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RQ.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RQ.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RQ.ofV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.epTSA_wr_ne
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RQ.ofN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rnn_runW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RunW.osk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofRunW0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.runBuf_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.vm_cur0I
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.check.rq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_run.runQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.run_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.dfbv_runW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofDFBv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_ack_vppi.vq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.fin
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.wr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.regSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.sync
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_write_reg.vq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_inject_irq.vq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ackVppi_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcWr_armQIAt
