@@ -365,6 +365,7 @@ import Fl4ProofsA64.P1.S1aBoot
 import Fl4ProofsA64.P1.S1aUbRt
 import Fl4ProofsA64.P1.MdbCnArmQ
 import Fl4ProofsA64.P1.S1aFrW
+import Fl4ProofsA64.P1.BootWit
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4781,3 +4782,28 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.offNoCh
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ubPoolT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.BootItems.column
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_some
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_tcbs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_tile
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_pos
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootOS_val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.capA_null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_ok
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_ksOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_slotPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_tcbSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_slotKs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_sbW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_osOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_asZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_vcW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_scAff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_vrOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootItems
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootEpochP1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootH_idle0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootLay_ex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_witness
