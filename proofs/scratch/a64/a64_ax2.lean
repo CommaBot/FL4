@@ -364,6 +364,8 @@ import Fl4ProofsA64.P1.MdbFrUt
 import Fl4ProofsA64.P1.MdbGrowO
 import Fl4ProofsA64.P1.MdbArmTab
 import Fl4ProofsA64.P1.MdbArmDf
+import Fl4ProofsA64.P1.MdbArmDfB
+import Fl4ProofsA64.P1.MdbArmDm
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4837,6 +4839,46 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0I
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.drop0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrBw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.fpu_transfer.readLK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.fpu_transfer.readL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readFpuLK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readFpuL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frObj_notAsW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDFB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readFpu_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmW.ofDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmW.ofDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmW.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmPost
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmPost.mk'
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartRK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.restartRK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.restartR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.unbind_notification.dmK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.notification.unbind_notification.dm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.unbindNLK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.unbindNL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.unbindLK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.unbindL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.consumedLK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.consumedL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.K8.KW.notAsWE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scConsumed_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unbindN_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scUnbind_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.scConsumed_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEIP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
