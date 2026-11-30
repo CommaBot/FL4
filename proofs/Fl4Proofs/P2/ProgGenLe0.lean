@@ -7,7 +7,7 @@ the call closure: the tree `R.f` (the body with the store / Arch threading remov
 `R.f_nz` (`NoZero`). Loops: `R.<loop>.body` with its equation, the measure lemma `_dec`, the wrapper through
 `interp_iterS`. No premises.
 -/
-import Fl4Proofs.P2.ProgGenPmTop
+import Fl4Proofs.P2.ProgGenNbTop
 open Aeneas Aeneas.Std Result
 
 set_option maxHeartbeats 2000000
@@ -88,78 +88,6 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible apply R.obj.Tcb.reg_nz)
     | (with_reducible apply R.obj.Tcb.set_reg_nz)
     | (with_reducible apply R.sched.update_timestamp_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.notification.complete_signal (n : obj.Ntfn) (t : obj.Tcb) : SProg Unit := do
-  let b ← SProg.liftR (obj.Tcb.is_null t)
-  if b then do
-    pure (())
-  else do
-    let i ← R.obj.Ntfn.state n
-    if i != obj.NTFN_ACTIVE then do
-      pure (())
-    else do
-      let b1 ← R.obj.Ntfn.badge n
-      let _ ← R.obj.Tcb.set_reg t layout.reg.BADGE b1
-      let _ ← R.obj.Ntfn.set_state n obj.NTFN_IDLE
-      let _ ← R.notification.maybe_donate_sched_context t n
-      let i1 ← R.obj.Tcb.sc t
-      let b2 ← R.sporadic.sc_sporadic i1
-      if b2 then do
-        let i2 ← R.obj.Ntfn.sc n
-        if i1 = i2 then do
-          let s4 ← R.sched.cur_sc
-          let b3 ← SProg.liftR (core.cmp.PartialEq.ne.trait_default obj.Sc.Insts.CoreCmpPartialEqSc i1 s4)
-          if b3 then do
-            let _ ← R.sporadic.unblock_check i1
-            pure (())
-          else do
-            pure (())
-        else do
-          pure (())
-      else do
-        pure (())
-
-@[reif_simps] theorem R.notification.complete_signal_eq (n : obj.Ntfn) (t : obj.Tcb) (sS : S) (aA : A) :
-    interp mS mA (R.notification.complete_signal n t) sS aA =
-      (fl4_core.notification.complete_signal mS mA sS aA n t >>= fun r => ok ((), r.1, r.2)) := by
-  unfold R.notification.complete_signal
-  simp only [reif_simps, fl4_core.notification.complete_signal]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.notification.complete_signal_nz (n : obj.Ntfn) (t : obj.Tcb) : NoZero (R.notification.complete_signal n t) := by
-  unfold R.notification.complete_signal
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.notification.maybe_donate_sched_context_nz)
-    | (with_reducible apply R.obj.Ntfn.badge_nz)
-    | (with_reducible apply R.obj.Ntfn.sc_nz)
-    | (with_reducible apply R.obj.Ntfn.set_state_nz)
-    | (with_reducible apply R.obj.Ntfn.state_nz)
-    | (with_reducible apply R.obj.Tcb.sc_nz)
-    | (with_reducible apply R.obj.Tcb.set_reg_nz)
-    | (with_reducible apply R.sched.cur_sc_nz)
-    | (with_reducible apply R.sporadic.sc_sporadic_nz)
-    | (with_reducible apply R.sporadic.unblock_check_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)
