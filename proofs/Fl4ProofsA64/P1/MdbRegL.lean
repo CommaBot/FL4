@@ -16,6 +16,9 @@ ruling (item 2), which needs **no buffer word**: `decode_set_flags` (tcb.rs:737�
 * **`syscall.decode_invocation.flags_sysL`**: the Thread arm at SetFlags keeps `SysL ∧ SymL` (`SysL.df`).
   MdbDfM's `DecArmL` / `armL` take the arm.
 
+(gen 140) **`tcb.decode.flagsDFK`** (`flagsDF`'s body, moved, `BlkOK` carried: the restart's `STATE` equation by
+`restart_blk`, kept by the flags write (`field_ne`) and the reply words (`blk_rf`), then `running_bxi`).
+
 Named premises: none. No case fact.
 -/
 import Fl4ProofsA64.P1.MdbPacL
@@ -99,13 +102,15 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBSetFlags, core.num.U64.MAX, U64.rMax]))
 
 set_option maxHeartbeats 2000000 in
-/-- **TCB SetFlags is a `DF` step** (module docstring). -/
-theorem tcb.decode.flagsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+/-- (gen 140) **TCB SetFlags is a `DF` step that keeps `BlkOK`** (`flagsDF`'s body, moved; the caller's `RESTART`
+kept to the final `RUNNING` write, QueueInvAll's `running_bxi`). -/
+theorem tcb.decode.flagsDFK (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (hl : lbl = fl4_abi.label.TCBSetFlags) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ := by
+      DF st H Cs (L.curW s) ∅ s r.2.1 ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := by
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hS : P0.StoreTotal st := L.total
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
@@ -121,10 +126,11 @@ theorem tcb.decode.flagsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
   have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
     rw [stA_eq, f1 _ hct _ (by simp) (by simp), ← stA_eq]; exact D.run
   suffices K : tcb.decode_set_flags st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      DF st H Cs (L.curW s) ∅ s1 r.2.1 ⦄ from WP.spec_mono K fun r d2 => d1.trans d2
+      DF st H Cs (L.curW s) ∅ s1 r.2.1 ∧ BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ from
+    WP.spec_mono K fun r d2 => ⟨d1.trans d2.1, d2.2⟩
   unfold tcb.decode_set_flags
   split
-  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 (DF.refl _)
+  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 ⟨DF.refl _, h1.blk⟩
   refine WP.spec_bind (sched.cur_thread.spec s1) fun ct ect => ?_
   have e : ct = L.curW s := (show ct = L.curW s1 from ect).trans ec1
   subst e
@@ -134,7 +140,9 @@ theorem tcb.decode.flagsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
   step with sched.cur_thread.spec as ⟨ct', ect'⟩
   have e' : ct' = L.curW s := (show ct' = L.curW s1 from ect').trans ec1
   subst e'
-  refine WP.spec_bind (sched.set_thread_state.dfR s1 (L.curW s) h1.blk hct run1) fun s2 ⟨h2, fw2, l2⟩ => ?_
+  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.dfR s1 (L.curW s) h1.blk hct run1)
+    (sched.set_thread_state.restart_blk (Es := ∅) s1 (L.curW s) h1.blk hct (runnable_ok run1).1
+      (runnable_ok run1).2)) fun s2 ⟨⟨h2, fw2, l2⟩, _, _, est2, _⟩ => ?_
   have d2 : DF st H Cs (L.curW s) ∅ s1 s2 := DF.ofKL fw2 l2 (tc_le _ _)
   have C2 := LvC.of_blk h2
   refine WP.spec_bind (P0.obj.Tcb.flags.p0 st t s2 hS) fun f _ => ?_
@@ -146,15 +154,25 @@ theorem tcb.decode.flagsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
   have h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s3 := by
     rw [e3]; exact (bxi_field (BlkOK.bxi h2) ht (by simp) (by simp) (by simp) (by simp)).blk
   have C3 := LvC.of_blk h3
+  have est3 : L.mem s3 (stA (L.curW s)) = sched.TS_RESTART := by
+    have hne : wa t 3456#u64 ≠ wa (L.curW s) 3328#u64 :=
+      field_ne (C2.tcb t ht) (C2.tcb _ hct) (by simp) (by simp) (fun _ => by simp)
+    rw [e3, stA_eq, L.mem_wr_ne (field_aligned (C2.tcb t ht) (by simp) (by simp))
+      (field_aligned (C2.tcb _ hct) (by simp) (by simp))
+      (fun e => by first | exact hne (UScalar.eq_of_val_eq e) | exact hne (UScalar.eq_of_val_eq e).symm),
+      ← stA_eq, est2]
   -- the tail: the optional reply words, then running
   have TL : ∀ (s4 : S) (a2 : A), DF st H Cs (L.curW s) ∅ s3 s4 → WritesIn st s3 s4 (XferFoot H.tcbs ∅) →
       (do
         let s5 ← sched.set_thread_state st s4 (L.curW s) sched.TS_RUNNING
         ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a2)) ⦃ r =>
-          DF st H Cs (L.curW s) ∅ s1 r.2.1 ⦄ := fun s4 a2 d4 w4 => by
-    have b4 := (blk_rf h3 w4).1
-    refine WP.spec_bind (sched.set_thread_state.dfA s4 (L.curW s) _ b4 hct) fun s5 ⟨f5, l5⟩ => ?_
-    exact (WP.spec_ok _).2 (d3.trans (d4.trans (DF.ofKL f5 l5 (tc_le _ _))))
+          DF st H Cs (L.curW s) ∅ s1 r.2.1 ∧ BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := fun s4 a2 d4 w4 => by
+    obtain ⟨b4, -, -, f4⟩ := blk_rf h3 w4
+    have e4 : L.mem s4 (stA (L.curW s)) = sched.TS_RESTART := by
+      rw [stA_eq, f4 _ hct _ (by simp) (by simp) (by simp), ← stA_eq, est3]
+    refine WP.spec_bind (WP.spec_and (sched.set_thread_state.dfA s4 (L.curW s) _ b4 hct)
+      (sched.set_thread_state.running_bxi (BlkOK.bxi b4) hct e4)) fun s5 ⟨⟨f5, l5⟩, h5⟩ => ?_
+    exact (WP.spec_ok _).2 ⟨d3.trans (d4.trans (DF.ofKL f5 l5 (tc_le _ _))), h5.blk⟩
   split
   · refine WP.spec_bind (hA.fpu_release a1 t) fun a2 _ => ?_
     split
@@ -173,6 +191,15 @@ theorem tcb.decode.flagsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
       refine WP.spec_bind (tcb.reply_words.df (c := L.curW s) (Ko := ∅) (C3.of_lv d4.lv) hct) fun s5 ⟨d5, w5⟩ => ?_
       exact TL s5 _ (d4.trans d5) (rf_trans w4 w5)
     · exact TL s3 _ (DF.refl _) (WritesIn.refl _ _)
+
+/-- **TCB SetFlags is a `DF` step** (module docstring). -/
+theorem tcb.decode.flagsDF (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (hl : lbl = fl4_abi.label.TCBSetFlags) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode.flagsDFK hA D hl) fun _ h => h.1
 
 /-- **The Thread arm of `decode_invocation` at SetFlags keeps `SysL ∧ SymL`.** -/
 theorem syscall.decode_invocation.flags_sysL (hA : P0.ArchTotal ar) {s : S}

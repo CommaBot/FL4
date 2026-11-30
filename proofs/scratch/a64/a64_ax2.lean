@@ -368,6 +368,17 @@ import Fl4ProofsA64.P1.S1aFrW
 import Fl4ProofsA64.P1.BootWit
 import Fl4ProofsA64.P1.BootBxi
 import Fl4ProofsA64.P2.BootEpA
+import Fl4ProofsA64.P1.S1aEpoch
+import Fl4ProofsA64.P1.S1aTcbN
+import Fl4ProofsA64.P1.S1aBootG
+import Fl4ProofsA64.P1.MdbGrowN
+import Fl4ProofsA64.P1.MdbArmQR
+import Fl4ProofsA64.P1.MdbFrUt
+import Fl4ProofsA64.P1.MdbGrowO
+import Fl4ProofsA64.P1.S1aUbW
+import Fl4ProofsA64.P1.S1aBootU
+import Fl4ProofsA64.P1.MdbArmTab
+import Fl4ProofsA64.P1.MdbArmDf
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4941,3 +4952,171 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P2.BootEp.boot_epochA
 #print axioms Fl4ProofsA64.P2.BootEp.boot_rok
 #print axioms Fl4ProofsA64.P2.BootEp.boot_w0
+#print axioms Fl4ProofsA64.P1.BXI.scAff
+#print axioms Fl4ProofsA64.P1.BXI.scAffSc
+#print axioms Fl4ProofsA64.P1.BXI.scAffTo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcTabB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcAsW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcAtAF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcTyAs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcCap.keptR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcFresh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.vcCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_vcCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TFwL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.wr_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_reg_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.init_context_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_domain_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.child_names_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_child_name_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbVL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DbgX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DbgX.capw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.dbgX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FreshN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FreshN.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FreshN.os
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_key
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_phys
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_isUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_ut
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_fr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_zb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MdbLk.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NullLk.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KindA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ClsA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtInvA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MdbST.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtRev.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ValidUntypedA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtZeroA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CoverR.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ZombiesFinal.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsOffA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrameOK.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LiveNamed.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.A64Layout.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BufHold.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptSlot.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrOff.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NewSl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.freshN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newKind_tcb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlotsN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootTab.ofZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbPoolT.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolSet.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootPool.poolW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolOff.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCase.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.placeNU_bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootCaps.ofNull
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcCap.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsG.column
+
+-- gen 139
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cap_rangeA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.isFrA_phys
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frA_size
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TreeA.desc_of_meet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TreeA.path_of_desc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TreeA.physOrd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUtOrd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TreeA.frUtOrd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MdbST.frUtOrd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TreeA.userOffFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MdbST.userOffFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.frUtOrd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.userOffFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.userOffUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.spec_userOffFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.userOffFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_ntOffF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.wordOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.osok
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.osokN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0I
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.drop0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.offNoCh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUbS
+
+-- gen 140
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tab_of_w
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolOff.ofTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed.ofTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.ofTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DfW.notAsW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_dom_sched.dfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_dom_sched.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.domain.decode.dfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.domain.decode.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.domain_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.ackDFK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.ackDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.tlsDFK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.tlsDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqAck_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tls_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.blk_wrT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.pacDFK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.pacDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.flagsDFK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.flagsDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.reply1.dfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_read_reg.dfK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_read_reg.df
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcRead_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0I
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.drop0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
+
+-- A64-S1A gen 6
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.tcbSlotsN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapOK.off12
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapOK.otherW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.inOther
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.offObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NtOffU.ofFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsU.ofFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserKsOff.ofKsU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtW.obj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsr_empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VrOK.toEmpty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VrOK.bootU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootPool.of_heapOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootTab.monoU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsG.toU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU.toG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU.column
