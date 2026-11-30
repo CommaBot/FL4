@@ -920,6 +920,7 @@ import Fl4ProofsA64.P3.CnodeRotA
 import Fl4ProofsA64.P3.FrontEndExtraA
 import Fl4ProofsA64.P3.CnodeFrontA
 import Fl4ProofsA64.P3.VsMapA
+import Fl4ProofsA64.P3.VsMapPageA
 import Fl4ProofsA64.P2.E2EPCutA
 import Fl4ProofsA64.P2.E2EPA
 import Fl4ProofsA64.P2.E2EPCutVA
