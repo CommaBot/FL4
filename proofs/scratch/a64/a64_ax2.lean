@@ -374,6 +374,9 @@ import Fl4ProofsA64.P1.MdbHiVsArm
 import Fl4ProofsA64.P1.MdbTcbArmQ
 import Fl4ProofsA64.P1.MdbRvPool
 import Fl4ProofsA64.P1.MdbCnDelArm
+import Fl4ProofsA64.P1.MdbDelArmQ
+import Fl4ProofsA64.P1.MdbAllArmQ
+import Fl4ProofsA64.P1.MdbTmoArmQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5048,3 +5051,13 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.lbl_rv_c
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.rvDelQ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_armQI
+-- gen 146
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmDelQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.del_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_timeout_endpoint.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setTmoQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setTmo_armQI
