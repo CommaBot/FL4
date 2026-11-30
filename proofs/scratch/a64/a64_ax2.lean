@@ -398,6 +398,8 @@ import Fl4ProofsA64.P1.MdbRunF
 import Fl4ProofsA64.P1.MdbRunQ
 import Fl4ProofsA64.P1.MdbVcArmQ
 import Fl4ProofsA64.P1.MdbVcStQ
+import Fl4ProofsA64.P1.MdbSetTcbQ
+import Fl4ProofsA64.P1.MdbVsFlQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5420,3 +5422,18 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.reg_set.of_wr
 #print axioms Fl4ProofsA64.P1.W7.R.ST.WsfH.regSet
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VQ.regSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vw_runB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMB.ofCw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DMB.ofVW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_set_tcb.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setTcb_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restart_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_vspace_flush.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_flush.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vsFl_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.is_cache_label.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgFl_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pdInv_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
