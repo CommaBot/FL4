@@ -372,6 +372,7 @@ import Fl4ProofsA64.P1.BootW1
 import Fl4ProofsA64.P1.BootW1Bxi
 import Fl4ProofsA64.P1.BootW1Items
 import Fl4ProofsA64.P2.BootEpB
+import Fl4ProofsA64.P2.BootVt
 import Fl4ProofsA64.P1.S1aEpoch
 import Fl4ProofsA64.P1.S1aTcbN
 import Fl4ProofsA64.P1.S1aBootG
@@ -5026,3 +5027,24 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VcOK.bootU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VcTy.bootU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU.columnV
+-- A64-Boot gen 4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.mdbR
+#print axioms Fl4ProofsA64.P2.BootEpB.w1_frOff
+#print axioms Fl4ProofsA64.P2.BootVt.bootIx
+#print axioms Fl4ProofsA64.P2.BootVt.bwv0
+#print axioms Fl4ProofsA64.P2.BootVt.boot_layVb
+#print axioms Fl4ProofsA64.P2.BootVt.b0_cur
+#print axioms Fl4ProofsA64.P2.BootVt.b0_aff
+#print axioms Fl4ProofsA64.P2.BootVt.b0_tm
+#print axioms Fl4ProofsA64.P2.BootVt.boot_vBase
+#print axioms Fl4ProofsA64.P2.BootVt.boot_vtEntB
+#print axioms Fl4ProofsA64.P2.BootVt.boot_gateEp
+#print axioms Fl4ProofsA64.P2.BootVt.boot_vtEntA
+#print axioms Fl4ProofsA64.P2.BootVt.boot_vxPre
+#print axioms Fl4ProofsA64.P2.BootVt.w1_layVb
+#print axioms Fl4ProofsA64.P2.BootVt.w1_cscI
+#print axioms Fl4ProofsA64.P2.BootVt.w1_vBase
+#print axioms Fl4ProofsA64.P2.BootVt.w1_vtEntB
+#print axioms Fl4ProofsA64.P2.BootVt.w1_gateEp
+#print axioms Fl4ProofsA64.P2.BootVt.w1_vtEntA
+#print axioms Fl4ProofsA64.P2.BootVt.w1_vxPre
