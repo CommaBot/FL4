@@ -406,6 +406,11 @@ theorem ArmQIAt.toQI {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st 
     ArmQI st H Cs OS Vc ia ie s0 s :=
   let ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := h; ⟨H, OS, h1, h2, h3, h4, h5, h6, h7⟩
 
+/-- (gen 160) **`ArmQIAt`'s `PtCap` clause** at a given `Pt` (S1A's `Pt`, the one it passes `DelIn`). -/
+theorem ArmQIAt.ptCap {H : Heap} {Cs OS Vc Pt : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s)
+    (hP : PtCap st Pt OS s0) : PtCap st Pt OS s :=
+  h.2.2.2.2.2.2.2 Pt hP
+
 /-- (gen 148, Architect 09:51Z) **`ArmQI`'s body at named end witnesses `H'`, `OS'`** (MakePool's end exposed, so
 S1A does not restate its spine): `ArmQI` is `∃ H' OS', ArmQIEnd …` (`ArmQI.iff_end`), `ArmQIAt` is `ArmQIEnd` at
 `(H, OS)` (`ArmQIAt.iff_end`). -/
