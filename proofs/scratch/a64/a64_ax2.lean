@@ -351,6 +351,7 @@ import Fl4ProofsA64.P1.S1aPlace
 import Fl4ProofsA64.P1.MdbArmQ
 import Fl4ProofsA64.P1.MdbPoolDel
 import Fl4ProofsA64.P1.S1aKeep
+import Fl4ProofsA64.P1.S1aRetype
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4590,3 +4591,13 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolObj
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.of_tab
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.poolObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtX.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtX.drop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.heapKsOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1a
