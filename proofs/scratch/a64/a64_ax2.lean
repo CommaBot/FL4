@@ -388,6 +388,8 @@ import Fl4ProofsA64.P1.MdbArmDfB
 import Fl4ProofsA64.P1.MdbArmDm
 import Fl4ProofsA64.P1.S1aArmCol
 import Fl4ProofsA64.P1.S1aBootV
+import Fl4ProofsA64.P1.BootIrq
+import Fl4ProofsA64.P2.BootEpP
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5048,3 +5050,21 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P2.BootVt.w1_gateEp
 #print axioms Fl4ProofsA64.P2.BootVt.w1_vtEntA
 #print axioms Fl4ProofsA64.P2.BootVt.w1_vxPre
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.irqSlot_val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqTile
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.bootM_irqZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqIn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_irqOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_irqN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqStApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_irqStApart
+#print axioms Fl4ProofsA64.P2.BootEpP.boot_epochAP
+#print axioms Fl4ProofsA64.P2.BootEpP.w1_l3obj
+#print axioms Fl4ProofsA64.P2.BootEpP.w1_pte_none
+#print axioms Fl4ProofsA64.P2.BootEpP.atAF_v
+#print axioms Fl4ProofsA64.P2.BootEpP.w1_atM
+#print axioms Fl4ProofsA64.P2.BootEpP.w1_epochAP
+#print axioms Fl4ProofsA64.P2.BootEpP.boot_epochAP_ex
+#print axioms Fl4ProofsA64.P2.BootEpP.w1_epochAP_ex
