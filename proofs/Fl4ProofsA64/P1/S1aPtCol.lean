@@ -25,10 +25,10 @@ fields** (Architect ruling 16:13Z, items 2 and 3, after the merge of a64 gens 15
 * Top **`syscall.decode_invocation.armQH_s1aPt`**: `armQH_s1a` with its `S1aDecHyps` built by `S1aDecHyps.of`, post
   `S1aZ2 … ∧ (HiCap511 st OS s' → S1aPtCol st H OS Pt s')`.
 
-Not here (handoff gen 20): `S1aPtCol` across the `s1aStep` arms (retype: S1aPtCap's `UtEnd.ptCapH` at `PtHG`;
-MakePool: `PtHG` grows with the heap; Assign: `AsgPost.ptCap`) and in S1aStep's `S1aStep` post; `HiCap511` across
-the `ArmQIAt` arms (needs a footprint for the `+ 4088` words, a64-owned); the `vs` witness across MakePool / Retype /
-Assign (deferred as ruled).
+Gen 21: `PtHG`, `HiCap511`, `S1aPtCol` and `PtHG.ofVcH` / `.mono` / `.fit`, `HiCap511.invoked` / `.keep` /
+`.ofNoHv` moved (statements unchanged) to S1aPtStep, upstream of S1aStep, whose `S1aStep` post now carries
+`PtCap ∧ PtHG` across Retype, MakePool and Assign. Not here: `HiCap511` across the `ArmQIAt` arms and the S1a arms
+(deferred, Architect 16:30Z); the `vs` witness across MakePool / Retype / Assign (deferred as ruled).
 
 Named premises: none new (`mcp`, `cs`, `fh` are QueueDecTcb's [P] `TcbPlace.mcp` / `TcbPlace.curSc` / `SspHyps.fh`,
 a64's ruled `ArmDecHyps` fields). Case facts: none new (`HeapKsOff`, S1aPlace).
@@ -52,38 +52,7 @@ namespace ST
 
 variable {OS Pt : Set U64} {kb : U64}
 
-/-! ## The clauses -/
-
-/-- **Every table of `Pt` lies inside one `other` heap object** (module docstring; the generalised `PtH`). -/
-def PtHG (H : Heap) (Pt : Set U64) : Prop :=
-  ∀ p ∈ Pt, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z
-
-variable (st) in
-/-- **A `HighVSpace` cap's root has a table descriptor at entry 511** (module docstring). -/
-def HiCap511 (OS : Set U64) (s : S) : Prop :=
-  ∀ y ∈ OS, ∀ p m a, capA st s y = .HighVSpace p m a → (L.mem s (wa p 4088#u64) &&& 3#u64) = 3#u64
-
-variable (st) in
-/-- **The S1a page-table column** (module docstring; beside `S1aArmCol`). -/
-structure S1aPtCol (H : Heap) (OS Pt : Set U64) (s : S) : Prop where
-  cap : PtCap st Pt OS s
-  ph : PtHG H Pt
-  hi : HiCap511 st OS s
-
-/-! ## `PtHG` -/
-
-/-- The gen-19 `PtH` (`VcH H Pt`: every table a 4 KiB `other` object) is a `PtHG`. -/
-theorem PtHG.ofVcH (h : VcH H Pt) : PtHG H Pt :=
-  fun p hp => ⟨p, 12, h p hp, le_refl _, by norm_num⟩
-
-theorem PtHG.mono {Pt' : Set U64} (hs : Pt' ⊆ Pt) (h : PtHG H Pt) : PtHG H Pt' := fun p hp => h p (hs hp)
-
-/-- **No table of `Pt` wraps** (`HeapOK.fits` on the enclosing object). -/
-theorem PtHG.fit (hH : HeapOK H) (h : PtHG H Pt) : ∀ p ∈ Pt, p.val + 4096 ≤ 2 ^ 64 := fun p hp => by
-  obtain ⟨q, z, hq, -, h2⟩ := h p hp
-  have hf := hH.fits q _ hq
-  simp only [HKind.bits] at hf
-  omega
+/-! ## The clauses: S1aPtStep (`PtHG`, `HiCap511`, `S1aPtCol` and their basic lemmas, moved there in gen 21) -/
 
 /-- **No `PtW Pt` word is an ASID-table word** (module docstring; S1aVsDec's `HeapKsOff.ptAsW` at `PtHG`). -/
 theorem HeapKsOff.ptAsWG (hK : HeapKsOff H kb) (hP : PtHG H Pt) (hkw : kb.val + 788736 ≤ 2 ^ 64)
@@ -97,25 +66,6 @@ theorem HeapKsOff.ptAsWG (hK : HeapKsOff H kb) (hP : PtHG H Pt) (hkw : kb.val + 
   have hk := hK.2 q z hq
   generalize (2 : Nat) ^ z = Z at hk g2
   rcases hk with hk | hk | ⟨hk1, hk2⟩ | ⟨hk1, hk2⟩ <;> omega
-
-/-! ## `HiCap511` -/
-
-/-- The root of an `OS` slot's `HighVSpace` cap has a table descriptor at entry 511. -/
-theorem HiCap511.invoked {s : S} (h : HiCap511 st OS s) {slot : U64} (hx : slot ∈ OS) {p : U64} {m : Bool} {a : U64}
-    (hcap : obj.Slot.cap st slot s = ok (.HighVSpace p m a)) : (L.mem s (wa p 4088#u64) &&& 3#u64) = 3#u64 :=
-  h slot hx p m a (okinj ((capA_eq s slot).symm.trans hcap))
-
-/-- **`HiCap511` along a step keeping the `OS` caps and their `HighVSpace` roots' `+ 4088` words.** -/
-theorem HiCap511.keep {s s' : S} (h : HiCap511 st OS s) (hc : ∀ y ∈ OS, capA st s' y = capA st s y)
-    (hm : ∀ y ∈ OS, ∀ p m a, capA st s y = .HighVSpace p m a → L.mem s' (wa p 4088#u64) = L.mem s (wa p 4088#u64)) :
-    HiCap511 st OS s' := fun y hy p m a e => by
-  rw [hc y hy] at e
-  rw [hm y hy p m a e]
-  exact h y hy p m a e
-
-/-- **No `HighVSpace` cap in `OS`** (null boot slots). -/
-theorem HiCap511.ofNoHv {s : S} (h : ∀ y ∈ OS, ∀ p m a, capA st s y ≠ .HighVSpace p m a) : HiCap511 st OS s :=
-  fun y hy p m a e => absurd e (h y hy p m a)
 
 /-! ## The column across the a64 arms -/
 
