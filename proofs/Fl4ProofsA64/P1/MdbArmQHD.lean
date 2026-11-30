@@ -10,7 +10,8 @@ dispatcher over MdbArmQH's `ArmDecHyps`, extended in place by new arms while `pa
   AckVPPI / WriteReg / InjectIRQ (MdbVcArmQ's `ackVppi_armQIAt`, `vcWr_armQIAt`); (gen 155) VCPU ReadState /
   WriteState (MdbVcStQ's `vcSt_armQIAt`); (gen 156) VCPU SetTCB (MdbSetTcbQ's `setTcb_armQIAt`), the read-only page-table arms (MdbVsFlQ's
   `vsFl_armQIAt`: a `Pml4` cap; `pgFl_armQIAt`: a `Frame` cap at the page cache labels; `pdInv_armQIAt`: a
-  `PageDirectory` / `Pdpt` cap); (gen 157) Page GetAddress (MdbVsGaQ's `getAddr_armQIAt`).
+  `PageDirectory` / `Pdpt` cap); (gen 157) Page GetAddress (MdbVsGaQ's `getAddr_armQIAt`); (gen 158) Page Unmap of a Stage-1 frame
+  (`is_ept = false`; MdbVsUnmQ's `pgUnmap_armQIAt`, on `ArmDecHyps.vs`).
 * Top **`syscall.decode_invocation.armQHAt`** (post `ArmQIAt ∧ TabKeepOrZero`), its `ArmQI` form **`armQH`**. Each
   case is an existing top (`armQZ2At`, `armKQ3At`, `ssp_armQIAt`, `irqCtl_armQIAt`, `ntfn_armQIAt`, `ep_armQIAt`; no
   body copied). (gen 151, Architect 11:49Z) `DecArmQZ3` / `armQZ3At` / `armQZ3` / `ArmDecHyps.armQZ3At` retired. (gen 150) `armQHAt` / `armQH` take QueueDecIrq's [P] **`MaxSpi ar`** beside `P0.ArchTotal ar` (a pure
@@ -28,6 +29,7 @@ import Fl4ProofsA64.P1.MdbVcStQ
 import Fl4ProofsA64.P1.MdbSetTcbQ
 import Fl4ProofsA64.P1.MdbVsFlQ
 import Fl4ProofsA64.P1.MdbVsGaQ
+import Fl4ProofsA64.P1.MdbVsUnmQ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -62,7 +64,8 @@ def DecArmQH (cap : capability.Cap) (lbl : U64) : Prop :=
       (lbl = fl4_abi.label.ARMPageClean_Data ∨ lbl = fl4_abi.label.ARMPageInvalidate_Data ∨
         lbl = fl4_abi.label.ARMPageCleanInvalidate_Data ∨ lbl = fl4_abi.label.ARMPageUnify_Instruction)) ∨
     ((∃ p m x v, cap = .PageDirectory p m x v) ∨ (∃ p m x v, cap = .Pdpt p m x v)) ∨
-    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageGetAddress)
+    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageGetAddress) ∨
+    (∃ fp fsz fr fd fm fa fv, cap = .Frame fp fsz fr fd fm false fa fv ∧ lbl = fl4_abi.label.ARMPageUnmap)
 
 /-- **`decode_invocation` to `ArmQIAt ∧ TabKeepOrZero` on every `DecArmQH` arm** (module docstring). -/
 theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
@@ -80,7 +83,8 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   rcases hc with (hc | hc) | ⟨t, rfl, hl⟩ | rfl | ⟨n, b, sd, rv, rfl⟩ | ⟨e, b, sd, rv, g, gr, rfl⟩ | ⟨t, rfl, hl⟩ |
     ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
-    ⟨p, m, x, rfl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩
+    ⟨p, m, x, rfl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ |
+    ⟨fp', fsz, fr, fd, fm, fa, fv, rfl, hl⟩
   · exact syscall.decode_invocation.armQZ2At hA I hKZ hPI D P B Y hcap hks a (Or.inl hc) hIq hSC len blk call don
       fp buf
   · exact syscall.decode_invocation.armKQ3At hA I D P B Y hcap hks Hy.mcp Hy.cs a hc len blk call don fp buf
@@ -99,6 +103,7 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
   · exact syscall.decode_invocation.pgFl_armQIAt hA I D P B Y hks a hl len blk call don fp buf
   · exact syscall.decode_invocation.pdInv_armQIAt D B Y a hc lbl len blk call don fp buf
   · exact syscall.decode_invocation.getAddr_armQIAt I D P B Y hks a hl len blk call don fp buf
+  · exact syscall.decode_invocation.pgUnmap_armQIAt hA I D P B Y Hy hcap a hl len blk call don fp buf
 
 /-- **`armQHAt` in `ArmQI` form** (`ArmQIAt.toQI`). -/
 theorem syscall.decode_invocation.armQH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
