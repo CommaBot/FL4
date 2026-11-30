@@ -955,6 +955,10 @@ all_goals first
   | (apply ge_sub1_lt' <;> assumption)
   | (apply uadd_lt <;> first | assumption | scalar_tac)"""
 
+# AArch64 VCPU register-copy loops count a register index `r` upwards (line P2-A64V): the default measure
+MEASURE.update({L: ('2 ^ UScalarTy.U64.numBits - xL.val', DEC_DEFAULT) for L in (
+    'vcpu.copy_reg_range_from_frame_loop', 'vcpu.copy_reg_range_to_frame_loop', 'vcpu.read_state_to_frame_loop0')})
+
 SCALAR_BITS = {'Std.U64': '2 ^ UScalarTy.U64.numBits', 'U64': '2 ^ UScalarTy.U64.numBits',
                'Std.Usize': '2 ^ UScalarTy.Usize.numBits', 'Usize': '2 ^ UScalarTy.Usize.numBits',
                'Std.U32': '2 ^ UScalarTy.U32.numBits'}
