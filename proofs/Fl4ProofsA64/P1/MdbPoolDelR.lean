@@ -23,6 +23,9 @@ move, vanish, become `Zombie`s), so `ArmQI.ofW` does not apply. Its frame is Mdb
 * **`LoopME.poolM`**: `PoolCN` added to a `LoopME` field giving `MdbS` and `CapInv (ApP s0)` (`Zr` gains `NoAp`, `Em`
   gains `PoolEm`); **`cdt.delete.poolR`** (MdbDelIn's `cdt.delete.frUb` text over `LoopME.poolM` ∘ `LoopME.ciM`),
   **`cdt.delete.delRP`** (`DelR ∧ PoolR`).
+* (gen 145) **`cdt.delete.poolG`**: `cdt.delete.poolR`'s body generalised to any domain `D` and idle facts (from the
+  raw state facts of MdbLiveW's `cdt.delete.zqIGTsysL`), for MdbRvPool's revoke loop; `cdt.delete.poolR` is now its
+  instance (body changed, statement unchanged).
 * **`ArmQI.ofDelR`** (the deletion family's wrapper): `DelR ∧ PoolR` at a state give `ArmQI ∧ TabKeepOrZero` from
   the decode's state; **`cdt.delete.armQI`** (the exposed deletion from `DelR ∧ PoolR` to `ArmQI ∧ TabKeepOrZero`).
 
@@ -432,6 +435,29 @@ end steps
 /-! ## The exposed deletion and the wrapper -/
 
 set_option maxHeartbeats 1000000 in
+/-- (gen 145) **One deletion off the IRQ node keeps `PoolR`**, from the raw state facts of MdbLiveW's
+`cdt.delete.zqIGTsysL` (`cdt.delete.poolR`'s body, generalised to any domain `D` and idle facts `I`, `Is`, so that
+MdbRvPool's revoke loop uses it from a `DelQ` state). -/
+theorem cdt.delete.poolG {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+    (hPI : PoolIdx st OS s0) {a : A} {x I Is : U64}
+    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
+    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs H.tcbs I Is s) (hX : XQ st K Vc D H.scs H.tcbs I Is x s)
+    (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (Q : PoolR st OS s0 s) :
+    cdt.delete st ar s a x true ⦃ r => PoolR st OS s0 r.2.1 ⦄ := by
+  have hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64 := by rw [← h.ksb]; exact B.ly.ksw
+  exact WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
+    E.irqSt h hx hxI hD hX hI hIs hN hY
+    (LoopME.poolM E hK hTy hKZ hkw hPI
+      (LoopME.ciM (ApP.null s0) (ApP.zombie s0) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
+        E.irqSt (E.fieldI hK hTy hKL s I Is) fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.mdbS)
+      (fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.mdbS) fun _ m => m.2)
+    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨B.sys.start, ⟨Y, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt hI hIs).idSc B.sc⟩,
+      CtOff.ks h.ksb.symm B.ct⟩, FrOff.ks h.ksb.symm B.fo⟩, B.ep⟩, B.ipc⟩, Q.1⟩, Q.2⟩)
+    fun _ h => ⟨h.2.2.1.1.2, h.2.2.1.2⟩
+
+set_option maxHeartbeats 1000000 in
 /-- **The exposed deletion keeps `PoolR`** (MdbDelIn's `cdt.delete.frUb` text over `LoopME.poolM` ∘
 `LoopME.ciM`). -/
 theorem cdt.delete.poolR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
@@ -440,18 +466,8 @@ theorem cdt.delete.poolR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (
     cdt.delete st ar s a x true ⦃ r => PoolR st OS s0 r.2.1 ⦄ := by
   have hD := DomQ.of_sysL (K := K) I.del.heap R.jv R.sys R.vc I.ts I.s2
   rw [R.jv.ksb] at hD
-  have E := I.del
-  have B := R.sys
-  have hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64 := by rw [← R.jv.ksb]; exact B.ly.ksw
-  exact WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr I.fin I.tyk E.wu E.irq
-    E.irqSt R.jv hx.1 hx.2 hD (fun c hc => hD x hx c hc) rfl rfl R.irq R.ty
-    (LoopME.poolM E I.fin I.tyk hKZ hkw hPI
-      (LoopME.ciM (ApP.null s0) (ApP.zombie s0) E.arch E.os E.sca E.vc E.dom E.dcan E.vr I.fin I.tyk E.wu E.irq
-        E.irqSt (E.fieldI I.fin I.tyk I.kl s _ _) fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.mdbS)
-      (fun _ m => m.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.mdbS) fun _ m => m.2)
-    ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨B.sys.start, ⟨R.sym, B.vr, B.ly⟩⟩, B.ln⟩, BufInv.of B.cn B.bh⟩, (B.ci.idleAt rfl rfl).idSc B.sc⟩,
-      CtOff.ks R.jv.ksb.symm B.ct⟩, FrOff.ks R.jv.ksb.symm B.fo⟩, B.ep⟩, B.ipc⟩, Q.1⟩, Q.2⟩)
-    fun _ h => ⟨h.2.2.1.1.2, h.2.2.1.2⟩
+  exact cdt.delete.poolG I.del I.fin I.tyk I.kl hKZ hPI R.jv hx.1 hx.2 hD (fun c hc => hD x hx c hc) rfl rfl R.irq
+    R.ty R.sys R.sym Q
 
 /-- **The exposed deletion keeps `DelR ∧ PoolR`.** -/
 theorem cdt.delete.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
