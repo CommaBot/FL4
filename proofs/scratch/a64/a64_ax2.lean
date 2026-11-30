@@ -460,6 +460,8 @@ import Fl4ProofsA64.P1.S1aBootW1
 import Fl4ProofsA64.P1.S1aS2Dec
 import Fl4ProofsA64.P1.S1aKTab
 import Fl4ProofsA64.P1.S1aBootK
+import Fl4ProofsA64.P1.S1aVsUnm
+import Fl4ProofsA64.P1.S1aVsUnmB
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6603,3 +6605,24 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_bundleOf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_vs
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_assign2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MapV.names
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UnmCap.names
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UnmC.capA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmR1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCR1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.back
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.back
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.capOf_vs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.vs_triv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_capV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_slotCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.capOf_tail
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_backed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vsLk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_vsLk
