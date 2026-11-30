@@ -371,6 +371,9 @@ import Fl4ProofsA64.P1.MdbTabKeep
 import Fl4ProofsA64.P1.MdbRtArm
 import Fl4ProofsA64.P1.MdbPoolDelR
 import Fl4ProofsA64.P1.MdbHiVsArm
+import Fl4ProofsA64.P1.MdbTcbArmQ
+import Fl4ProofsA64.P1.MdbRvPool
+import Fl4ProofsA64.P1.MdbCnDelArm
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5013,3 +5016,35 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.delRP
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDelR
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.osTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolR.keepT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_space.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setSpaceQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setSpace_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Tcb.set_ipc_buffer.poolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_buffer.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_ipc_buffer.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_configure.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setIpcBufQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.configureQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setIpcBuf_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.configure_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setEptQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.irqP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.clearQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqClear_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.setQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqSet_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.gen
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.delQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.poolG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.poolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.poolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.poolI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.poolR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lbl_rv_c
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.rvDelQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_armQI
