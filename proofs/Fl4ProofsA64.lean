@@ -962,3 +962,6 @@ import Fl4ProofsA64.P3.ExtVsTopA
 import Fl4ProofsA64.P3.ExtVsHitA
 import Fl4ProofsA64.P3.ExtVsDefA
 import Fl4ProofsA64.P3.ScRelA
+import Fl4ProofsA64.P3.ScSpecA
+import Fl4ProofsA64.P3.ScRefillA
+import Fl4ProofsA64.P3.ScJoinA
