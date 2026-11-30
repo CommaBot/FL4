@@ -936,3 +936,11 @@ import Fl4ProofsA64.P1.BootMdb1
 import Fl4ProofsA64.P1.BootSysL1
 import Fl4ProofsA64.P1.BootScAp
 import Fl4ProofsA64.P2.BootSysA
+import Fl4ProofsA64.P3.VsRelA
+import Fl4ProofsA64.P3.VsInvA
+import Fl4ProofsA64.P3.VsBootA
+import Fl4ProofsA64.P3.VsFindA
+import Fl4ProofsA64.P3.PtrA
+import Fl4ProofsA64.P3.VsWalkA
+import Fl4ProofsA64.P3.VsLeafA
+import Fl4ProofsA64.P3.VsUnmapA
