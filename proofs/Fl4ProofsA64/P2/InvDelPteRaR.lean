@@ -181,7 +181,7 @@ theorem io_alt_midDR {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     unfold LawfulStore.curW
     exact nk _ (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
       (by simp [layout.node.CUR_THREAD, layout.node.CUR_TIME]) (by simp [layout.node.CUR_THREAD, layout.node.CONSUMED])
-  have hsl : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hsl : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       Aligned sl ∧ Aligned (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi =>
     slA _ (P.lay.tslot _ (P.hT _ P.cT) i sl h hi).1
   refine ⟨C, L.curW s,
@@ -353,7 +353,7 @@ theorem io_alt_midRR {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     intro p r gs g hc
     rw [sk _ hsl0] at hc
     exact hroot p r gs g (slot_backR P Al hsl0 hc (Or.inl ⟨_, _, _, _, rfl⟩))
-  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       IoRSR st K Locks s sl ∧ IoRSR st K Locks s (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi => by
     obtain ⟨h1, h2⟩ := P.lay.tslot _ (P.hT _ P.cT) i sl h hi
     exact P.slotR (Locks := Locks) h1 (Or.inl h2)

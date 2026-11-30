@@ -37,7 +37,7 @@ def KeepSX (K : KLayout) (X : U64 → Prop) (s0 : S) (t : U64) (x : S) : Prop :=
 /-- The words `KeepSX`'s slot writes must miss, at `s0`. -/
 structure SlotOKX (K : KLayout) (X : U64 → Prop) (s0 : S) (t : U64) : Prop where
   nd : ∀ o : U64, o.val < 4288 → ¬ SlotWX K X (L.nodeAt s0 (L.cpu s0) o)
-  tf : ∀ k : U64, 192 ≤ k.val → k.val < 4096 → ¬ SlotWX K X (core.num.U64.wrapping_add t k)
+  tf : ∀ k : U64, 224 ≤ k.val → k.val < 4096 → ¬ SlotWX K X (core.num.U64.wrapping_add t k)
   mx : ¬ SlotWX K X (maxA (L.mem s0 (scA t)))
 
 theorem KeepSX.of_keepA (h : KeepA (L := L) s0 t x) : KeepSX st K X s0 t x :=

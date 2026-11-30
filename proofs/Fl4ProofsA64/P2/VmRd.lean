@@ -135,17 +135,17 @@ theorem VmPre.fldv {t off : U64} (ht : K.heap t = some .tcb) (h2 : off.val < 409
     (fld t off).val - t.val = off.val := by
   unfold fld; rw [tcb_wadd_val (P.lay.tcbA t ht) h2]; omega
 
-theorem VmPre.own_tcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VmPre.own_tcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (m : U64 → U64) : own K m (fld t off) = tcbOwner m t off.val := by
   simp only [own, P.lay.tcbw t ht off h1 h2, P.fldv ht h2]
 
-theorem VmPre.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VmPre.rdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hp : RPerm (own K) (L.cpu s) (Locks s) (L.mem s) (fld t off)) :
     VmRS (st := st) K Locks s (fld t off) :=
   ⟨field_aligned (P.lay.tcbA t ht) h2 h8, P.notUser (by rw [P.lay.tcbw t ht off h1 h2]; simp), hp⟩
 
 /-- A TCB's gate field. -/
-theorem VmPre.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VmPre.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hg : GateField off.val) : VmRS (st := st) K Locks s (fld t off) :=
   P.rdTcb ht h1 h2 h8 (Or.inr (by
     show own K (L.mem s) (fld t off) = .gate
@@ -153,7 +153,7 @@ theorem VmPre.rdGate {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off
 
 /-- A home field of a TCB homed on this core. -/
 theorem VmPre.rdHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (affA t) = L.cpu s)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
     (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) : VmRS (st := st) K Locks s (fld t off) :=
   P.rdTcb ht h1 h2 h8 (Or.inl (by
     show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) (fld t off))
@@ -219,8 +219,8 @@ theorem VmPre.rdEp {p b : U64} (hp : K.heap p = some .ep) (hb : InW p 16 b) (ha 
   show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) b)
   simp only [own, hr]; exact hl
 
-/-- A TCB's own slot `i < 6` (gate-owned): its two cap words. -/
-theorem VmPre.rdTslot {y i sl : U64} (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :
+/-- A TCB's own slot `i < 7` (gate-owned): its two cap words. -/
+theorem VmPre.rdTslot {y i sl : U64} (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :
     VmRS (st := st) K Locks s sl ∧ VmRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) := by
   obtain ⟨hs, hts⟩ := P.lay.tslot _ hy _ sl h hi
   have h8 := P.lay.slot8 sl hs
@@ -286,7 +286,7 @@ theorem VmPre.utRdHead (n : U64) {R : U64 → Prop} {c : U64} (h : ScRd (st := s
   unfold RdHead at *
   rw [P.utRhead n h]; exact hR
 
-theorem VmPre.utTcb (n : U64) {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val)
+theorem VmPre.utTcb (n : U64) {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val)
     (h2 : off.val < 4096) (h8 : off.val % 8 = 0) :
     L.mem (utW (L := L) s n) (fld t off) = L.mem s (fld t off) :=
   P.utFar n (field_aligned (P.lay.tcbA t ht) h2 h8) (by rw [P.lay.tcbw t ht off h1 h2]; simp)
@@ -400,9 +400,9 @@ structure VmRd (R : U64 → Prop) (T : Set U64) (X : S) : Prop where
   ep : ∀ sl ptr badge x y g gr, obj.Tcb.slot (L.curW X) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
     obj.Slot.cap st sl X = ok (capability.Cap.Endpoint ptr badge x y g gr) →
     R (epTSA ptr) ∧ R (epHeadA ptr) ∧ (L.epState X ptr = obj.EP_RECV → L.mem X (epHeadA ptr) ∈ T)
-  gate : ∀ d ∈ T, ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → GateField off.val →
+  gate : ∀ d ∈ T, ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → GateField off.val →
     R (fld d off)
-  home : ∀ d ∈ T, L.mem X (affA d) = L.cpu X → ∀ off : U64, 192 ≤ off.val → off.val < 4096 →
+  home : ∀ d ∈ T, L.mem X (affA d) = L.cpu X → ∀ off : U64, 224 ≤ off.val → off.val < 4096 →
     off.val % 8 = 0 → ¬ GateField off.val → ¬ TimerField off.val → ¬ GField off.val → R (fld d off)
   td : L.mem X (tmA (L := L) X) ≠ 0#u64 →
     R (core.num.U64.wrapping_add (L.mem X (tmA (L := L) X)) 3528#u64)

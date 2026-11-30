@@ -381,7 +381,7 @@ theorem vm_checks_back (hmk : E2E.MasksWr st) {R : U64 → Prop} (hRa : ∀ b, R
   have haff : L.mem X (affA dest) = L.cpu X := by
     have e : L.mem X' (affA dest) = L.mem X (affA dest) := G.mem _ raff
     rw [← e, HF.aff, G.cpu]
-  have hhome := fun (off : U64) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+  have hhome := fun (off : U64) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) =>
       D.home dest hdT haff off h1 h2 h8 hg htm hG
   have hrep : R (replyA dest) :=

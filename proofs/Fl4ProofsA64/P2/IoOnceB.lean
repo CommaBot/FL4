@@ -150,7 +150,7 @@ theorem io_alt_midR {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     intro p r gs g hc
     rw [sk _ hsl0] at hc
     exact hroot p r gs g (slot_back P Al hsl0 hc (Or.inl ⟨_, _, _, _, rfl⟩))
-  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       IoRS (st := st) K Locks s sl ∧ IoRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi => by
     obtain ⟨h1, h2⟩ := P.lay.tslot _ (P.hT _ P.cT) i sl h hi
     exact P.slot h1 (Or.inl h2)

@@ -9,6 +9,10 @@
   words only for a non-null one), `fire_ok_loop.guardK` / `fire_ok.guardK` (links read only of non-null threads).
 * `plan_facts`, `same_plan_tm`: a plan's due thread is null, or `TIMER_MIN` homed here (`TmHere`), its notification
   null or the thread's bound one.
+* `FireDRd`, **`fire_rdS`** (line x86-decg): the words a declined `fire_ok` reads at the entry state (this core's
+  node words, `CUR_DOMAIN`, a TCB's words at offsets 3328 and above (no register), an SC's `CORE`, a
+  notification's words), and the walk on any store answering those of them `own` lets the path read;
+  `fire_rdG` (every such word asked) is its corollary.
 * `fire_rd`: at the entry state `s` of the timer interrupt (P1's invariant, `StLay`, `IrqLay`, the notifications
   `Nt` typed in P1's heap `H`) and a state `s1` differing from `s` only at the node's `CUR_TIME` / `CONSUMED`,
   `fire_ok` at `s1` for the plan agreeing with `plan_objects s` is the same on `guard st (MaxR …) W`: the due
@@ -368,14 +372,22 @@ theorem headD_tz {T : Set U64} (l : List U64) (hl : ∀ t ∈ l, t ∈ T) :
   | nil => exact Or.inl rfl
   | cons a l => exact Or.inr (hl a List.mem_cons_self)
 
+/-- What a declined `fire_ok` reads at the entry state `s` (module docstring). -/
+def FireDRd (st : machine.Store S) [L : LawfulStore st] (T Nt Scs : Set U64) (s : S) (w : U64) : Prop :=
+  (∃ o : U64, o.val < 4288 ∧ o.val % 8 = 0 ∧ w = L.nodeAt s (L.cpu s) o) ∨
+    w = core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN ∨
+    (∃ x ∈ T, ∃ k : U64, 3328 ≤ k.val ∧ k.val < 4096 ∧ w = core.num.U64.wrapping_add x k) ∨
+    (∃ q ∈ Scs, w = scCoreA q) ∨
+    (∃ n ∈ Nt, ∃ k : U64, k.val < 64 ∧ w = core.num.U64.wrapping_add n k)
+
 set_option maxHeartbeats 32000000 in
-/-- **A declined `fire_ok` on a guarded store, any read set `R`** that contains every word `own K` lets the path
-read at `s` in a region other than `.none` (`hR`) and the `CUR_DOMAIN` word (`hRD`); the layout facts are
-`StLay` and the notification regions `ntw` (`IrqLay.ntw`). `fire_rd` is `R = MaxR`. -/
-theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 → Prop}
+/-- **A declined `fire_ok` on a guarded store whose read set need only hold the `FireDRd` words** (module
+docstring); `fire_rdG` is its corollary. -/
+theorem fire_rdS (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 → Prop}
     (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s)
     (ntw : ∀ n ∈ Nt, ∀ k : U64, k.val < 64 → region K (core.num.U64.wrapping_add n k) = .ntfn n)
-    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)
+    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →
+      FireDRd st T Nt Scs s w → R w)
     (hRD : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN))
     (hNt : ∀ n ∈ Nt, H n = some .ntfn)
     (k1 : L.ksb s1 = L.ksb s) (c1 : L.cpu s1 = L.cpu s)
@@ -451,6 +463,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
   -- readable words
   have nR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s (L.cpu s) o) := fun o h1 h2 =>
     hR _ (Or.inl (held_core (hL.own_node _ h1))) (nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)
+      (Or.inl ⟨o, h1, h2, rfl⟩)
   have ndR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s1 (L.cpu s1) o) := fun o h1 h2 => by
     rw [e1N]; exact nR o h1 h2
   have gateR : ∀ {x : U64} {k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →
@@ -459,11 +472,13 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       have e := hL.own_tcb hT (L.mem s) hx h1 h2
       unfold fld at e
       unfold GateOnly; rw [e, tcbOwner, if_pos hg])) (field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)
-  have homeX : ∀ {x k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →
+      (Or.inr (Or.inr (Or.inl ⟨_, hx, _, by unfold GateField at hg; omega, h2, rfl⟩)))
+  have homeX : ∀ {x k : U64}, x ∈ T → 3328 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →
       (k.val < 3528 ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 → L.mem s (affA x) = L.cpu s →
       R (core.num.U64.wrapping_add x k) := @fun x k hx h1 h2 h3 h4 h5 h6 hax => by
-    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2)
-    have e := hL.own_tcb hT (L.mem s) hx h1 h2
+    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx (by omega) h2)
+      (Or.inr (Or.inr (Or.inl ⟨_, hx, k, h1, h2, rfl⟩)))
+    have e := hL.own_tcb hT (L.mem s) hx (by omega) h2
     unfold fld at e
     unfold RPerm GateOnly
     rw [e]
@@ -477,6 +492,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       R (core.num.U64.wrapping_add y k) := @fun y k hy h1 h2 h3 => by
     have hyT := ctr.inT y hy
     refine hR _ (Or.inl ?_) (field_aligned (hT _ hyT) (by omega) h3) (treg hyT (by omega) (by omega))
+      (Or.inr (Or.inr (Or.inl ⟨_, hyT, k, by omega, by omega, rfl⟩)))
     have e := hL.own_tcb hT (L.mem s) hyT (k := k) (by omega) (by omega)
     unfold fld at e
     rw [e, tcbOwner, if_neg (show ¬ GateField k.val by unfold GateField; omega),
@@ -496,6 +512,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       simp only [own, hL.sc q hq _ hin]
       rw [if_pos (by unfold scCoreA; rw [hv, hcv])]
     exact hR _ (Or.inr e) (by unfold Aligned scCoreA; rw [hv, hcv]; omega) (by rw [hL.sc q hq _ hin]; intro e; cases e)
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))
   have rD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN) := hRD
   -- what `may_run_here` reads of a null thread or a TCB, at `s1`
   have mayZ : ∀ x : U64, (x = 0#u64 ∨ x ∈ T) → MayRdC st R s1 (L.cpu s1) x ∧
@@ -603,7 +620,7 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
       have ht : K.heap TM = some .tcb := hK.tcbOf _ _ (hL.tcb _ q1 3328#u64 (by simp) (by simp))
       have ntR : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k) := fun k hk h8 => by
         refine hR _ ?_ (by unfold Aligned; rw [ntfn_word_val p1 p2 hk]; omega)
-          (by rw [ntw _ hNN k hk]; intro e; cases e)
+          (by rw [ntw _ hNN k hk]; intro e; cases e) (Or.inr (Or.inr (Or.inr (Or.inr ⟨N, hNN, k, hk, rfl⟩))))
         have e : own K (L.mem s) (core.num.U64.wrapping_add N k) = ntfnOwner K (L.mem s) N k.val := by
           simp only [own, ntw _ hNN k hk]
           rw [ntfn_word_val p1 p2 hk, Nat.add_sub_cancel_left]
@@ -644,6 +661,24 @@ theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 →
     (fun _ => by rw [hpt]; exact keyR hk (by simp) (by simp) (by simp))
     hd1 hP0 hP (fun x hx => keyR hx (by simp) (by simp) (by simp)) hTl
   rwa [c1] at g
+
+/-- **A declined `fire_ok` on a guarded store, any read set `R`** that contains every word `own K` lets the path
+read at `s` in a region other than `.none` (`hR`) and the `CUR_DOMAIN` word (`hRD`); the layout facts are
+`StLay` and the notification regions `ntw` (`IrqLay.ntw`). `fire_rd` is `R = MaxR`. `fire_rdS` with the
+class dropped. -/
+theorem fire_rdG (hK : RegionOK K) {s s1 : S} {lk : U64 → Prop} {R W : U64 → Prop}
+    (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hL : StLay K st T Scs Z s)
+    (ntw : ∀ n ∈ Nt, ∀ k : U64, k.val < 64 → region K (core.num.U64.wrapping_add n k) = .ntfn n)
+    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)
+    (hRD : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN))
+    (hNt : ∀ n ∈ Nt, H n = some .ntfn)
+    (k1 : L.ksb s1 = L.ksb s) (c1 : L.cpu s1 = L.cpu s)
+    (m1 : ∀ b, Aligned b → b ≠ ctA (L := L) s → b ≠ cnA (L := L) s → L.mem s1 b = L.mem s b)
+    {tip p : localtimer.TimerIrqPlan} (etip : localtimer.plan_objects st s = ok tip)
+    (esp : localtimer.same_plan tip p = ok true) (ct : obj.Tcb) (now : U64) :
+    localtimer.fire_ok (guard st R W) s1 (L.cpu s) ct p now =
+      localtimer.fire_ok st s1 (L.cpu s) ct p now :=
+  fire_rdS hK hI hL ntw (fun w h1 h2 h3 _ => hR w h1 h2 h3) hRD hNt k1 c1 m1 etip esp ct now
 
 
 /-- **A declined `fire_ok` on the guarded store** (module docstring): `fire_rdG` at `R = MaxR`. -/

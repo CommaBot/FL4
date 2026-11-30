@@ -74,7 +74,7 @@ theorem delAcc2X {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
   have nXs : ∀ b, SlotW K b → ¬ X b := fun b hs hx => P.vs_notSlot (hXv _ hx) hs
   have nXn : ∀ o : U64, o.val < 4288 → ¬ X (L.nodeAt s (L.cpu s) o) := fun o ho hx =>
     P.node_notSlotX hXv ho (Or.inr hx)
-  have nXt : ∀ k : U64, 192 ≤ k.val → k.val < 4096 → ¬ X (core.num.U64.wrapping_add (L.curW s) k) :=
+  have nXt : ∀ k : U64, 224 ≤ k.val → k.val < 4096 → ¬ X (core.num.U64.wrapping_add (L.curW s) k) :=
     fun k h1 h2 hx => P.tcb_notSlotX hXv (P.hT _ P.cT) h1 h2 (Or.inr hx)
   have nXr : ∀ r : U64, r.val < 384 → ¬ X (regA (L.curW s) r) := fun r hr hx => by
     obtain ⟨k, hk, ek⟩ := regA_eq P.tA hr

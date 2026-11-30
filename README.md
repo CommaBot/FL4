@@ -192,7 +192,9 @@ and by the proof extractions (`proofs/Fl4Core` for x86_64,
 P1 and P3 are about the x86_64 build, one serial kernel entry at a time.
 The existing P2 theorem is about the transactional runtime that was
 removed; nothing is proved yet about the serial gate and local paths
-that run SMP today (DESIGN.md §9). `cargo xtask gate` checks the x86_64
+that run SMP today (DESIGN.md §9). On AArch64 the shared gate model
+(`proofs/Fl4P2Base`) and the VM-fault local path (`vm_localPath`) are
+proved, from named premises. `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`).
 

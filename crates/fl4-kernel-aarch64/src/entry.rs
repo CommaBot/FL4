@@ -377,7 +377,9 @@ fn fl4_entry_vcpu_run(
             && gic::highest_pending() == timer::timer_irq_id()
         {
             timer_irq_local_or_serial_with(
-                |s, a, irq| fl4_sync::local_vm_timer_irq(s, a, &Phys, irq, |_, _| {}),
+                // A bound caller is a VCPU's thread, not a host VMM thread:
+                // serial path.
+                |s, a, irq| fl4_core::vcpu::bound(s, caller) == 0 && fl4_sync::local_vm_timer_irq(s, a, &Phys, irq, |_, _| {}),
                 serial,
             );
         } else {
@@ -436,7 +438,11 @@ fn vcpu_run_exit(stop: u64, w: (u64, u64, u64), hvc: Option<(Tcb, u64)>) {
         }
         syscall::handle_vcpu_run_exit(s, a, stop, w.0, w.1, w.2)
     };
-    let local = |s: &mut PhysStore, a: &mut PhysArch| fl4_sync::local_arm_vcpu_run_exit(s, a, &Phys, stop, w, hvc, |_, _| {});
+    // A bound caller is a VCPU's thread, not a host VMM thread: serial path.
+    let local = |s: &mut PhysStore, a: &mut PhysArch| {
+        fl4_core::vcpu::bound(s, sched::cur_thread(s)) == 0
+            && fl4_sync::local_arm_vcpu_run_exit(s, a, &Phys, stop, w, hvc, |_, _| {})
+    };
     // As a syscall's local path: a stall while it waits for the gate to
     // open cancels the entry (the caller stays `TS_RUNNING_VM`, the guest
     // re-raises its exit, an HVC's PC still rewound).

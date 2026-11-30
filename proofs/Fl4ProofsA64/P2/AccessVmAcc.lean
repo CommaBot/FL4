@@ -102,7 +102,7 @@ theorem VmPre.wsNode (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
 
 /-- A home field of a TCB homed on this core. -/
 theorem VmPre.wsHome {t off : U64} (ht : K.heap t = some .tcb) (haff : L.mem s (affA t) = L.cpu s)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val)
     (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) : VmWS (st := st) K Locks s (fld t off) := by
   refine ⟨field_aligned (P.lay.tcbA t ht) h2 h8, ?_⟩
   show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) (fld t off))
@@ -138,7 +138,7 @@ theorem VmPre.rwLink {y off : U64} (hy : K.heap y = some .tcb) (ho : off.val = 3
 
 /-- A word of an object region is no TCB word. -/
 theorem VmPre.objNeTcb {p b t off : U64} (hr : region K b = .obj p) (ht : K.heap t = some .tcb)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) : b ≠ fld t off := fun e => by
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) : b ≠ fld t off := fun e => by
   rw [e, P.lay.tcbw t ht off h1 h2] at hr; cases hr
 
 /-- (gen 9) A node word is a `VmWd` word. -/
@@ -146,7 +146,7 @@ theorem VmPre.wdNode (o : U64) (ho : o.val < 4288) : VmWd K (L.nodeAt s (L.cpu s
   Or.inl ⟨_, P.lay.node _ _ (P.inNode o ho)⟩
 
 /-- (gen 9) A TCB word off the deciding offsets is a `VmWd` word. -/
-theorem VmPre.wdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VmPre.wdTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (hn : off.val ≠ 3520 ∧ off.val ≠ 3328 ∧ off.val ≠ 3336 ∧ off.val ≠ 3528 ∧ off.val ≠ 3568) :
     VmWd K (fld t off) := by
   have e := P.fldv ht h2
@@ -239,7 +239,7 @@ theorem vm_acc_of_tailG (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg
   have htA := P.lay.tcbA _ ht
   have hdK := P.hT d hdT
   have hdA := P.lay.tcbA d hdK
-  have hTk : ∀ y ∈ T, ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+  have hTk : ∀ y ∈ T, ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
       L.mem (utW (L := L) s n) (fld y off) = L.mem s (fld y off) :=
     fun y hy off h1 h2 h8 => P.utTcb n (P.hT y hy) h1 h2 h8
   have hdaff : L.mem s (affA d) = L.cpu s := by
@@ -270,11 +270,11 @@ theorem vm_acc_of_tailG (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg
       exact Or.inr (Or.inl (UScalar.eq_of_val_eq (by rw [hq, e])))
     · have e : sched.TS_BLOCKED_ON_NTFN.val = 6 := by simp [sched.TS_BLOCKED_ON_NTFN]
       exact Or.inr (Or.inr (UScalar.eq_of_val_eq (by rw [hq, e])))
-  have wH : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have wH : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VmRS (st := st) K Locks s (fld (L.curW s) off) ∧ VmWS (st := st) K Locks s (fld (L.curW s) off) :=
     fun off h1 h2 h8 hg htm hG => ⟨P.rdHome ht P.curAff h1 h2 h8 hg htm hG, P.wsHome ht P.curAff h1 h2 h8 hg htm hG⟩
-  have wD : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have wD : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VmRS (st := st) K Locks s (fld d off) ∧ VmWS (st := st) K Locks s (fld d off) :=
     fun off h1 h2 h8 hg htm hG => ⟨P.rdHome hdK hdaff h1 h2 h8 hg htm hG, P.wsHome hdK hdaff h1 h2 h8 hg htm hG⟩
@@ -309,7 +309,7 @@ theorem vm_acc_of_tailG (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg
     rw [eNx]
     obtain ⟨hyT, hyb, hys⟩ := Q _ (Or.inr ⟨hne, rfl⟩)
     exact ⟨hyT, qst _ hyT hys hyb⟩
-  have wWH : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have wWH : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val → off.val ≠ 3328 → off.val ≠ 3336 → W (fld (L.curW s) off) :=
     fun off h1 h2 h8 hg htm hG h28 h36 => hW _ (P.wdTcb ht h1 h2 ⟨by unfold GateField at hg; omega, h28, h36,
       by unfold TimerField at htm; omega, by unfold TimerField at htm; omega⟩) (wH off h1 h2 h8 hg htm hG).2

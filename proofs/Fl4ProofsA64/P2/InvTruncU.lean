@@ -55,7 +55,7 @@ def KeepU (K : KLayout) (s0 : S) (t : U64) (x : S) : Prop :=
 /-- The words `KeepU`'s slot writes must miss, at `s0`. -/
 structure UsrOK (K : KLayout) (s0 : S) (t : U64) : Prop where
   nd : ∀ o : U64, o.val < 4288 → ¬ UserW K (L.nodeAt s0 (L.cpu s0) o)
-  tf : ∀ k : U64, 192 ≤ k.val → k.val < 4096 → ¬ UserW K (core.num.U64.wrapping_add t k)
+  tf : ∀ k : U64, 224 ≤ k.val → k.val < 4096 → ¬ UserW K (core.num.U64.wrapping_add t k)
   mx : ¬ UserW K (maxA (L.mem s0 (scA t)))
 
 theorem KeepU.of_keepA (h : KeepA (L := L) s0 t x) : KeepU st K s0 t x :=
@@ -296,7 +296,7 @@ theorem IoPre.node_notUser (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {o : U
   rw [P.lay.node _ _ (P.inNode o ho)] at hq; cases hq
 
 theorem IoPre.tcb_notUser (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {t k : U64} (ht : K.heap t = some .tcb)
-    (h1 : 192 ≤ k.val) (h2 : k.val < 4096) : ¬ UserW K (core.num.U64.wrapping_add t k) := fun hs => by
+    (h1 : 224 ≤ k.val) (h2 : k.val < 4096) : ¬ UserW K (core.num.U64.wrapping_add t k) := fun hs => by
   have hq := P.user_none hs
   have := P.lay.tcbw t ht k h1 h2
   unfold fld at this

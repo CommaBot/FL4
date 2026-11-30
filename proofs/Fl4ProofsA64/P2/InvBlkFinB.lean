@@ -5,11 +5,11 @@
 The I/O port's `io_hfin` route (AccessIoEnt) for the frame-cap invocation's Delete arm. The I/O port's
 invocation writes only the caller's register / `STATE` words (`KeepA`); the Delete arm also writes capability-slot
 words (the target's four words, its `PREV` neighbour's `NEXT` word, its `NEXT` neighbour's `PREV` / `NEXT` words).
-Those lie in `region … = .slot q`, disjoint from the node, the TCB fields from offset 192 and the SC words, so every
+Those lie in `region … = .slot q`, disjoint from the node, the TCB fields from offset 224 (AArch64) and the SC words, so every
 fact `finish` needs survives them.
 
 * `SlotW K b` (a word of a capability slot), `KeepS K s0 t x` (`KeepA` with slot-word writes too), `SlotOK`
-  (the node words and `t`'s TCB fields from offset 192 are no slot words, nor `t`'s SC's `REFILL_MAX`);
+  (the node words and `t`'s TCB fields from offset 224 (AArch64) are no slot words, nor `t`'s SC's `REFILL_MAX`);
 * `KeepS.mem`, `KeepS.cur`, `KeepS.sched` (`SchedOK` carried to a `KeepS` state), `KeepS.keepA` (then a `KeepA`
   step), `KeepS.slots` (then slot writes), `KeepS.fin` (`KeepA.fin` with slot writes);
 * `SwOK.frameE` (`SwOK.frame` for the prefix writes and slot writes, given the slot words miss the node, the TCB
@@ -460,7 +460,7 @@ theorem IoPre.node_notSlot (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {o : U
   rw [P.lay.node _ _ (P.inNode o ho)] at hq; cases hq
 
 theorem IoPre.tcb_notSlot (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {t k : U64} (ht : K.heap t = some .tcb)
-    (h1 : 192 ≤ k.val) (h2 : k.val < 4096) : ¬ SlotW K (core.num.U64.wrapping_add t k) := fun hs => by
+    (h1 : 224 ≤ k.val) (h2 : k.val < 4096) : ¬ SlotW K (core.num.U64.wrapping_add t k) := fun hs => by
   obtain ⟨q, hq⟩ := P.slotW_region hs
   have := P.lay.tcbw t ht k h1 h2
   unfold fld at this

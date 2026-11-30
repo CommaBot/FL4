@@ -150,7 +150,7 @@ theorem IoPre.node_notSlotX (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) (hX :
     rw [(hX _ hx).2.1] at hn; cases hn
 
 theorem IoPre.tcb_notSlotX (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z Ac s) (hX : ∀ b, X b → VsW K b) {t k : U64}
-    (ht : K.heap t = some .tcb) (h1 : 192 ≤ k.val) (h2 : k.val < 4096) :
+    (ht : K.heap t = some .tcb) (h1 : 224 ≤ k.val) (h2 : k.val < 4096) :
     ¬ SlotWX K X (core.num.U64.wrapping_add t k) := by
   rintro (hs | hx)
   · exact P.tcb_notSlot ht h1 h2 hs

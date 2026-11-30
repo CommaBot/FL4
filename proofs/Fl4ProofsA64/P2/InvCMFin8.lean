@@ -723,7 +723,7 @@ theorem cmFin8 {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
   have hmx : ¬ UserW (KSU8 K) (maxA (L.mem s2 (scA (L.curW s)))) := by
     rw [← hct, I.F.i]
     exact not_usu8 (P.sc_notUser (P.hSc _ P.cscS) I.F.q.2.2.2.1) (P.sc_notSlot (P.hSc _ P.cscS) I.F.q.2.2.2.1)
-  have htU : ∀ t, K.heap t = some .tcb → ∀ k : U64, 192 ≤ k.val → k.val < 4096 →
+  have htU : ∀ t, K.heap t = some .tcb → ∀ k : U64, 224 ≤ k.val → k.val < 4096 →
       ¬ UserW (KSU8 K) (core.num.U64.wrapping_add t k) := fun t ht k h1 h2 =>
     not_usu8 (P.tcb_notUser ht h1 h2) (P.tcb_notSlot ht h1 h2)
   have O : UsrOK (L := L) (KSU8 K) s2 (L.curW s) :=

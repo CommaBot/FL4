@@ -57,13 +57,13 @@ theorem IoPre.ndR (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
     IoRSR st K Locks s (L.nodeAt s (L.cpu s) o) ∧ IoWS (st := st) K Locks s (L.nodeAt s (L.cpu s) o) :=
   ⟨ioRSR_of (P.nd o ho h8).1 (by rw [P.lay.node _ _ (P.inNode o ho)]; simp), (P.nd o ho h8).2⟩
 
-theorem IoPre.homeR {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+theorem IoPre.homeR {off : U64} (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) :
     IoRSR st K Locks s (fld (L.curW s) off) ∧ IoWS (st := st) K Locks s (fld (L.curW s) off) :=
   ⟨ioRSR_of (P.home h1 h2 h8 hg htm).1 (regG_cur (P.lay.tcbw _ (P.hT _ P.cT) off h1 h2)),  -- a64
     (P.home h1 h2 h8 hg htm).2⟩
 
-theorem IoPre.gateR {t off : U64} (ht : t ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+theorem IoPre.gateR {t off : U64} (ht : t ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : GateField off.val) : IoRSR st K Locks s (fld t off) :=
   ioRSR_of (P.gate ht h1 h2 h8 hg) (regG_tcb (P.lay.tcbA _ (P.hT _ ht)) (P.lay.tcbw _ (P.hT _ ht) off h1 h2) h2
     (by unfold GateField at hg; unfold OwnMapV.GuestOff; omega))  -- a64: a gate field is no rule-8 offset
@@ -168,7 +168,7 @@ theorem IoPre.midR {W : U64 → Prop} (hW : IoWr st W Z s) {C : U64 → U64 → 
     (info : msginfo.MessageInfo) (emi : msg.msg_info st s (L.curW s) = ok info) :
     IoMid (L := L) (IoRSR st K Locks s) W s s (L.curW s) info
       (L.mem s (regA (L.curW s) layout.reg.CAP)) C (L.curW s) := by
-  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       IoRSR st K Locks s sl ∧ IoRSR st K Locks s (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi => by
     obtain ⟨h1, h2⟩ := P.lay.tslot _ (P.hT _ P.cT) i sl h hi
     exact P.slotR h1 (Or.inl h2)
