@@ -392,8 +392,11 @@ import Fl4ProofsA64.P1.BootIrq
 import Fl4ProofsA64.P2.BootEpP
 import Fl4ProofsA64.P1.BootSysL0
 import Fl4ProofsA64.P1.BootMdb1
+import Fl4ProofsA64.P1.BootSysL1
 import Fl4ProofsA64.P2.BootVsL
 import Fl4ProofsA64.P2.BootStartP
+import Fl4ProofsA64.P1.BootScAp
+import Fl4ProofsA64.P2.BootSysA
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5188,3 +5191,51 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P2.BootStartP.w1_serial
 #print axioms Fl4ProofsA64.P2.BootStartP.w1_vreStart
 #print axioms Fl4ProofsA64.P2.BootStartP.w1_vreStart_ex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.rootK_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.rootK_null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.rootK_buf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.cap1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.cap14
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.slotIdx_valG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.covBy_ofA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.ts0v
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.ts1v
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.ts2v
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_capK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_idleV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_idleScV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_tcbV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1H_offUT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_utRev
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vu
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_uz
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_zf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ksOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.cov_ts
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_coverZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_utRV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_sysZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_liveNamed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_validReplies
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_a64Layout
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_cnOmega
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_bufHold
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ept
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_idP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_scCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ctOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ipcAl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ScApart.ofPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_scApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_scApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqStApartK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_irqStApartK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_vcApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vcApart
+#print axioms Fl4ProofsA64.P2.BootSysA.boot_sysParts
+#print axioms Fl4ProofsA64.P2.BootSysA.boot_slotAp
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_sysParts
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_slotAp
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_bxiQ
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_sys_ex
