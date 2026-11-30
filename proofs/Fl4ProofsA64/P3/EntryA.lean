@@ -49,6 +49,8 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s
   j : JAtZAX (L := L) AR Z s a σ m
   tcbs : H.tcbs = Z.T
+  /-- (gen 3, ruling 09:59Z item 1) The P1 heap's SCs are the relation's (x86 `JAtZB.zH`'s SC half). -/
+  scs : H.scs = Z.C
 
 /-! ## Bridges from `BXI` -/
 
@@ -120,14 +122,28 @@ theorem ks_of_s1b {H : Heap} {OS U Pp : Set U64} {s : S}
 
 /-! ## The entry-level frame -/
 
+/-- (gen 3) **The relation's SCs are aligned**: they are `H`'s (`JEntA.scs`), whose SCs are at least 128 bytes
+(`HeapOK.scmin`) and aligned to their size. -/
+theorem JEntA.scAl {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) : ∀ c ∈ Z.C, Aligned c := by
+  intro c hc
+  rw [← J.scs] at hc
+  obtain ⟨z, hz⟩ := hc
+  have h1 := J.sys.ent.heap.align c _ hz
+  have h2 := J.sys.ent.heap.scmin c z hz
+  simp only [HKind.bits] at h1
+  have : 8 ∣ 2 ^ z := ⟨2 ^ (z - 3), by rw [show z = 3 + (z - 3) by omega, pow_add]; simp⟩
+  exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans this (Nat.dvd_of_mod_eq_zero h1))
+
 /-- **`JEntA`'s relation across a P1 step writing off the footprint** (module docstring), the nodes' alignment from
-`BXI`. -/
+`BXI`, the SCs' from `JEntA.scs` (gen 3: the SC hypothesis is gone). -/
 theorem JEntA.writesIn {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {s s' : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {W : U64 → Prop} (hw : WritesIn st s s' W)
-    (hW : ∀ b, W b → ¬ FootA (L := L) Z s b) (hC : ∀ c ∈ Z.C, Aligned c) (hV : ∀ v ∈ Z.V, Aligned v) :
+    (hW : ∀ b, W b → ¬ FootA (L := L) Z s b) (hV : ∀ v ∈ Z.V, Aligned v) :
     JAtZAX (L := L) AR Z s' a σ m :=
-  J.j.of_writesIn hw hW (FootA.aligned J.j.1 (bxi_nodes J.sys.ent.bxi) hC hV)
+  J.j.of_writesIn hw hW (FootA.aligned J.j.1 (bxi_nodes J.sys.ent.bxi) J.scAl hV)
 
 end
 

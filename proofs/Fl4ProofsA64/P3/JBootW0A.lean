@@ -167,6 +167,22 @@ theorem bootTA_eq (hL : BootLayA ib nc) : bootTA ib nc = (bootH kb ib nc).tcbs :
     obtain ⟨c, hc, e⟩ := bootH_tcbs ht
     exact ⟨c, hc, UScalar.eq_of_val_eq (by rw [e, idleTA_val' hL hc])⟩
 
+/-- (gen 3, with `JEntA.scs`) The boot SCs are `bootH`'s. -/
+theorem bootCA_eq (hL : BootLayA ib nc) : bootCA ib nc = (bootH kb ib nc).scs := by
+  ext x
+  constructor
+  · rintro ⟨c, hc, rfl⟩
+    refine ⟨8, ?_⟩
+    have hT : ¬ IdleT ib nc (idleSA ib c) := by
+      rintro ⟨d, hd, e⟩; rw [idleSA_val' hL hc] at e; omega
+    have hS : IdleS ib nc (idleSA ib c) := ⟨c, hc, idleSA_val' hL hc⟩
+    simp only [bootH, hT, hS, ↓reduceIte]
+  · rintro ⟨z, hz⟩
+    rcases bootH_some hz with ⟨-, e⟩ | ⟨⟨c, hc, e⟩, -⟩ | ⟨e, -⟩
+    · cases e
+    · exact ⟨c, hc, UScalar.eq_of_val_eq (by rw [e, idleSA_val' hL hc])⟩
+    · cases e
+
 /-- The slots of the boot typed heap are `bootOS` (`slotAddrA` is `slotIdx`). -/
 theorem bootOS_eq (hL : BootLayA ib nc) : {a | IsSlotA (bootThA ib nc) a} = bootOS ib nc := by
   have hw := hL.fit
