@@ -20,6 +20,8 @@ proved from `irq_localPathG4`'s entry premises (`P2/TmFireLP4.lean`), re-running
 * **`irq_fw7`**: `irq_avoidW7`'s `FW7` for `irq_localPathG4`'s fire case;
 * **`irq_avoidW7G4`**: `AvoidW7` for `irq_localPathG4` (= `irq_avoidW7` with `FW7 := irq_fw7`).
 
+(P2-A64X gen 21) **`irq_fw7P`**: `irq_fw7`'s body at one entry state (for `P2/CutTmP.lean`); `irq_fw7` is its instance.
+
 Premises: `irq_localPathG4`'s (`hA`, `hK`, `hUO`, `hm` [P], `hEU` [J], `hlk` [P], `hPL` [P], `hOL` [J], `hUB` [J],
 `hSL` [J], `hRVe` [J]), `VcNone` [J], and at each entry `VcEnt` (`vof` [J], `ctub` [P]) and `VcOut` [J]. No [W].
 -/
@@ -399,6 +401,24 @@ variable {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {irq : U64} {m : U64 → U64} {pl : localtimer.TimerIrqPlan} {lk : S → U64 → Prop}
 variable {A : Type} (ar : machine.Arch A)
 
+/-- **An accepted fire-case run on the cut guard**, at one entry state (P2-A64X gen 21: the body of `irq_fw7`,
+stated pointwise so that it can be taken at another layout, `P2/CutTmP.lean`). -/
+theorem irq_fw7P (hA : P0.ArchTotal ar) (hK : RegionOK K) (hVn : VcNone K Vc) (hPL : PlanLk lk pl)
+    (hOL : ObjLay K H Rp) {s s1 : S} {a a1 : A} (hE : IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s)
+    (hUB : ∃ U : Set U64, UserOK st T Cs Ω H U s ∧ ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
+    (hSL : SlotLay K st T s) (hRV : RunVcpuInv st T s) (hQ : VcEnt K vcpuOf (L.mem s) (L.curW s))
+    (hVo : VcOut Vc (L.ksb s) (L.mem s)) (hf : IrqFire st ar s a)
+    (h : localtimer.handle_timer_irq_local st ar s a irq pl = ok (true, s1, a1)) :
+    localtimer.handle_timer_irq_local
+      (guard st (rs7 Vc (rsW K vcpuOf (MaxR K st lk s))) (wsW K Vc vcpuOf (MaxW K st lk s))) ar s a irq pl =
+        ok (true, s1, a1) := by
+  by_cases hnw : NoWake st s
+  · exact irq_acc_fire_nwC ar hA hK hVn hE.k hE.ent.ly hE.ent.aff hE.ent.nth hQ hVo hf hnw h
+  · obtain ⟨U, hU, hb⟩ := hUB
+    exact irq_acc_fire_wk2C ar hA hK hVn hE.k hE.ent.ly hE.ent.aff hE.ent.nth hOL hPL
+      (irq_bufAt_run ar hA hE.ent.inv hU hb hf h) hSL.v hSL.h
+      (irq_rvi_run ar hA hE.ent.inv hRV hf h) hRV hQ hVo hf hnw h
+
 /-- **`FW7` for `irq_localPathG4`** (module docstring): an accepted fire-case run is the run on the cut guard. -/
 theorem irq_fw7 (hA : P0.ArchTotal ar) (hK : RegionOK K) (hVn : VcNone K Vc) (hPL : PlanLk lk pl)
     (hOL : ObjLay K H Rp)
@@ -413,12 +433,7 @@ theorem irq_fw7 (hA : P0.ArchTotal ar) (hK : RegionOK K) (hVn : VcNone K Vc) (hP
         (guard st (rs7 Vc (rsW K vcpuOf (MaxR K st lk s))) (wsW K Vc vcpuOf (MaxW K st lk s))) ar s a irq pl =
           ok (true, s1, a1) := by
   intro s a s1 a1 hE hQ hVo hf h
-  by_cases hnw : NoWake st s
-  · exact irq_acc_fire_nwC ar hA hK hVn hE.k hE.ent.ly hE.ent.aff hE.ent.nth hQ hVo hf hnw h
-  · obtain ⟨U, hU, hb⟩ := hUB s hE
-    exact irq_acc_fire_wk2C ar hA hK hVn hE.k hE.ent.ly hE.ent.aff hE.ent.nth hOL hPL
-      (irq_bufAt_run ar hA hE.ent.inv hU hb hf h) (hSL s hE).v (hSL s hE).h
-      (irq_rvi_run ar hA hE.ent.inv (hRVe s hE) hf h) (hRVe s hE) hQ hVo hf hnw h
+  exact irq_fw7P ar hA hK hVn hPL hOL hE (hUB s hE) (hSL s hE) (hRVe s hE) hQ hVo hf h
 
 /-- **`AvoidW7` for `irq_localPathG4`**: `irq_avoidW7` with its fire case `FW7` proved (`irq_fw7`). No [W]. -/
 theorem irq_avoidW7G4 (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K) (hm : E2E.MasksWr st)
