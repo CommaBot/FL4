@@ -10,9 +10,8 @@ is local).
   - `cs` (`TcbPlace.curSc`): the current thread's `SC` word is nonzero (ruled gen 148);
   - `fh` (`SspHyps.fh`, at the decode state itself, `s1 := s`): the fault-handler slot (TCB slot 3) of an invoked
     thread holds `Null` or an endpoint cap of the heap (ruled gen 149, SetSchedParams).
-* **`DecArmQH`**: the arms the dispatcher covers (gen 149: MdbArmQZ3's `DecArmQZ3`; later arms are added here in
-  place). Top **`syscall.decode_invocation.armQHAt`** (post `ArmQIAt ∧ TabKeepOrZero`, as `armQZ3At`), its `ArmQI` form
-  **`armQH`**, and **`ArmDecHyps.armQZ3At`** (`armQZ3At` re-derived from the bundle; `armQZ3At` itself is unchanged).
+* The dispatcher over it (**`DecArmQH`**, **`syscall.decode_invocation.armQHAt`**) is in MdbArmQHD, downstream of
+  the arms that read the bundle.
 
 Named premises: none. The record's fields are hypotheses discharged at the entry layer (above).
 -/
@@ -45,59 +44,6 @@ structure ArmDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s :
   /-- An invoked thread's fault-handler slot holds `Null` or a heap endpoint cap (QueueDecTcb's [P] `SspHyps.fh` at
   `s1 := s`; ruled gen 149). -/
   fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
-
-/-- **The arms of the entry-hypothesis dispatcher** (module docstring; extended in place). -/
-def DecArmQH (cap : capability.Cap) (lbl : U64) : Prop :=
-  DecArmQZ3 cap lbl
-
-/-- **`decode_invocation` to `ArmQIAt ∧ TabKeepOrZero` on every `DecArmQH` arm** (module docstring). -/
-theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
-    (hIq : ∀ irq, cap = .IrqHandler irq →
-      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H s cap)
-    (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.armQZ3At hA I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy.mcp Hy.cs len blk call don fp buf
-
-/-- **`armQHAt` in `ArmQI` form** (`ArmQIAt.toQI`). -/
-theorem syscall.decode_invocation.armQH (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
-    (hIq : ∀ irq, cap = .IrqHandler irq →
-      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H s cap)
-    (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  WP.spec_mono (syscall.decode_invocation.armQHAt hA I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy len blk call don fp
-    buf) fun _ h => ⟨h.1.toQI, h.2⟩
-
-/-- **`armQZ3At` from the bundle**: its two hypotheses are the bundle's `mcp` / `cs`. -/
-theorem ArmDecHyps.armQZ3At (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQZ3 cap lbl)
-    (hIq : ∀ irq, cap = .IrqHandler irq →
-      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H s cap)
-    (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.armQHAt hA I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy len blk call don fp buf
 
 end ST
 end R
