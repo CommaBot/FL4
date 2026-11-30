@@ -3140,7 +3140,31 @@ _VT_POST['AccessLvmTf@VtTf'] = [
     ('    (fun _ => by rw [ebv]; exact hRp) hRn', '    hRn'),
 ]
 
-_VT_REN = {}
+# gen 3: the cut-down-layout copy of x86_64 `FootTimerIrqOwn` (Architect ruling 02:01Z): `IrqLayC` is AArch64's
+# `IrqLay` without `hv` / `rv` (`RUN_VCPU = 0` is false on the VM-timer path, which checked `RUN_VCPU ≠ 0`); the
+# read lemmas over it are renamed with a `C` suffix (P2-A64T's `FootTimerIrqOwn` keeps the originals).
+_VT_OWN_NOTE = ('\n\nAArch64 cut-down copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `IrqLayC` is P2-A64T\'s IRQ layout '
+                '(IRQ range\n`irq < 5376`, 128-entry ASID table) without its `hv` / `rv` fields, for the VM-timer path '
+                '(whose current\nthread runs a VCPU); `tmw_ownC` / `irq_rd_ownC` / `tmw_nuC` / `irq_rd_nuC` are '
+                '`P2/FootTimerIrqOwn.lean`\'s four\nread lemmas over it.\n-/\n')
+MODULES.update({
+    'FootTimerIrqOwn@VtOwn': {
+        'keep': ['IrqLay', 'tmw_own', 'irq_rd_own', 'tmw_nu', 'irq_rd_nu'],
+        'imports': {'Fl4Proofs.P2.FootTimerIrqLP': 'Fl4ProofsA64.P2.FootTimerIrqOwn'},
+        'text': [
+            ('iq : irq.val < 128', 'iq : irq.val < 5376'),
+            ('iqU : irq.val < 128', 'iqU : irq.val < 5376'),
+            ('tab : ∀ hi : U64, hi.val < 2048', 'tab : ∀ hi : U64, hi.val < 128'),
+            ('tabU : ∀ hi : U64, hi.val < 2048', 'tabU : ∀ hi : U64, hi.val < 128'),
+            ('\n-/\nimport ', _VT_OWN_NOTE + 'import '),
+        ],
+    },
+})
+_VT_REN = {
+    'FootTimerIrqOwn@VtOwn': [(r'\bIrqLay\b', 'IrqLayC'), (r'\btmw_own\b', 'tmw_ownC'),
+                              (r'\birq_rd_own\b', 'irq_rd_ownC'), (r'\btmw_nu\b', 'tmw_nuC'),
+                              (r'\birq_rd_nu\b', 'irq_rd_nuC')],
+}
 
 _generate_vt = generate
 
