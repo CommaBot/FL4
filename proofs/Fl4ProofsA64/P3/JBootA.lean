@@ -720,6 +720,7 @@ theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
       · exact idleTA_ne_sc hL hc
       · exact irqN_ne_sc hW.ks hn
     all_goals exact absurd hp (Set.notMem_empty _)
+  cv y hy := by rw [boot_null hL hW hy]; trivial
 
 /-- **The extension records at boot** (no VCPU, Stage-2 root or high window; every slot null). -/
 theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :

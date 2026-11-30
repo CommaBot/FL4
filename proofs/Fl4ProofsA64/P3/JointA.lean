@@ -48,7 +48,8 @@ typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 0
   A64 P1's `TreeA` inside, ruling item 4), `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`), `irq` (`IrqRelA`, gen 3), `rest` (`SchedRestA`, gen 3).
 * **`JAtZA`** (x86 `JAtZB`'s core): `XTopAtA` and the joint facts: `thT` (the typed heap's TCBs are `T`, x86
   `thT` both ways), `csN` (cores `0 .. n-1`, `n ≤ 128`, x86 `JKern.csN` / `csLt` / `cs0`), each core's idle
-  thread, idle SC, current thread and current SC in the sets, `ksFit` (x86 `JKern.ksbFit`), `scOffD` (above).
+  thread, idle SC, current thread and current SC in the sets, `ksFit` (x86 `JKern.ksbFit`), `scOffD` (above),
+  (gen 9) `cv` (every slot's CNode / thread cap names a CNode / TCB of `th`, `CapValidA`; x86 `SlotsValid`).
 * **The extension records, flat siblings of `JAtZA`** (as x86's `VcpuCore` / `EptCore` beside `JAtZB`), each
   relating `Fl4SpecA64`'s `ext` / VCPU parts to FL4's objects:
   - `VcpuCoreA V` (x86 `VcpuCore`'s `vo` / `vr` / `vb` core): every VCPU of `V` is a spec `vcpu` whose `vcpuTcb`
@@ -328,6 +329,9 @@ structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   /-- No object of `th`, `V`, `X` or `Y` but the view's idle SC is at `idle_sc_ptr` (ruling 08:46Z item 2: with
   `SchedRelA.scOff`, `idle_sc_ptr ∉ dom \ {m.idleScOf m.curCore}`, so no two objects alias in `σ.kheap`). -/
   scOffD : ∀ p, InDomA Z p → p.bv ≠ m.idleScOf m.curCore → p.bv ≠ Fl4SpecA64.idleScPtr
+  /-- (gen 9) **Every slot's CNode / thread cap names a CNode / TCB of `th`** (`CapValidA`; x86 `SlotsValid`): what
+  the CSpace walk (`P3/LookupA`) needs to read the CNodes it reaches through the CSpace relation. -/
+  cv : ∀ y, IsSlotA Z.th y → CapValidA Z.th (capAtA (L.mem s) y)
 
 /-! ## The extension records -/
 

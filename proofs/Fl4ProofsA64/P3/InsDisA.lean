@@ -15,8 +15,9 @@ hypotheses** `hub` / `hsib` / `hno` (`CapObjOkA`) / `CapOkA` — the A64 counter
   SMC cap.
 * **`hsib_ofA`** (x86 `MdbInv.sib`): in the sibling case the source has no descendants. **`hub_ofA`**: an untyped
   source makes `dest` its child (A64 P1's `UtRev` in `SysL`: untyped slots are revocable, so original).
-* **`CapObjOkA.of_kindA`**: a cap of the source's kind and pointer names counted objects (from `JAtZAX.capObj`).
-* `NodeOffA` / `NodeOffA.of_ctOff` (A64 P1's `CtOff` in `SysL`, slot 0) / `.of_kindA`, **`offNode_ofA`** (a pointer
+* **`CapObjOkA.of_shapeA`** (gen 9; gen 7's `of_kindA`): a cap of the source's shape names counted objects (from
+  `JAtZAX.capObj`), including (gen 9) a CNode / thread cap naming a CNode of its radix / a TCB of `th` (`CapValidA`).
+* `NodeOffA` / `NodeOffA.of_ctOff` (A64 P1's `CtOff` in `SysL`, slot 0) / `.of_shapeA`, **`offNode_ofA`** (a pointer
   off FL4's IRQ-node slots is off the spec's IRQ node, `IrqRelA.node`), **`capOk_insA`** (`CapOkA` for the
   destination: off the IRQ node or an IRQ cap, and the new cap names no IRQ-node CNode).
 * **`cap_insert_dA`**: `cap_insert_jA` with `hub`, `hsib`, `hno` and `CapOkA` discharged from `JEntA`, the spec
@@ -31,6 +32,9 @@ hypotheses** `hub` / `hsib` / `hno` (`CapObjOkA`) / `CapOkA` — the A64 counter
   `CapWfA` source with `NoOvA`. `cap_insert_dA` (statement changed) now takes `hsh : shapeA nc = shapeA src_cap`
   and `hz` (source not a zombie) instead of `hsr`, and any `AbsSlotA` source / destination (gen 8, TCB slots);
   `capOk_insA` takes any destination slot.
+* (gen 9, ruling 13:20Z item 1) `cap_insert_dA` (statement changed): **`hkd` (`kindA nc = kindA src`) removed** —
+  `hno` and `NodeOffA` now follow from `hsh` (`CapObjOkA.of_shapeA`, `NodeOffA.of_shapeA`); the decode call sites
+  supply `hsh`, `hz`, `hbd`, `hdo` (+ the leaf's `hk`, `hwf`, `hw`, `hut`).
 
 No named premise. New module.
 -/
@@ -246,23 +250,30 @@ theorem ptrA_highA (p : U64) (mp : Bool) (asid : U64) : ptrA (.HighVSpace p mp a
   (okinj (ptrA_eq (.HighVSpace p mp asid))).symm
 theorem ptrA_cnodeA (p r g b : U64) : ptrA (.CNode p r g b) = p := (okinj (ptrA_eq (.CNode p r g b))).symm
 
-/-- **A cap of the source's kind and pointer names counted objects** (`hno` of `cap_insert_jA`, from
-`JAtZAX.capObj` of the source). -/
-theorem CapObjOkA.of_kindA {Z : XSetsA} {d c : capability.Cap} (hk : kindA d = kindA c) (hp : ptrA d = ptrA c)
+/-- **A cap of the source's shape names counted objects** (`hno` of `cap_insert_jA`, from `JAtZAX.capObj` of the
+source; gen 9: from `shapeA`, which keeps the constructor, the pointer and a CNode's radix, so `CapValidA` carries
+over; gen 7–8's `of_kindA` asked the kind and pointer). -/
+theorem CapObjOkA.of_shapeA {Z : XSetsA} {d c : capability.Cap} (hsh : shapeA d = shapeA c)
     (h : CapObjOkA Z c) : CapObjOkA Z d := by
-  refine ⟨fun p e => ?_, fun p l mp asid va e => ?_, fun p mp asid e => ?_⟩
+  obtain ⟨h1, h2, h3, h4⟩ := h
+  refine ⟨fun p e => ?_, fun p l mp asid va e => ?_, fun p mp asid e => ?_, ?_⟩
   · subst e
-    cases c with
-    | Vcpu q => rw [ptrA_vcpuA, ptrA_vcpuA] at hp; subst hp; exact h.1 _ rfl
-    | _ => simp [kindA] at hk
+    cases c <;> simp [shapeA] at hsh
+    subst hsh; exact h1 _ rfl
   · subst e
-    cases c with
-    | Ept q l' mp' asid' va' => rw [ptrA_eptA, ptrA_eptA] at hp; subst hp; exact h.2.1 _ _ _ _ _ rfl
-    | _ => simp [kindA] at hk
+    cases c <;> simp [shapeA] at hsh
+    obtain ⟨rfl, rfl⟩ := hsh; exact h2 _ _ _ _ _ rfl
   · subst e
-    cases c with
-    | HighVSpace q mp' asid' => rw [ptrA_highA, ptrA_highA] at hp; subst hp; exact h.2.2 _ _ _ rfl
-    | _ => simp [kindA] at hk
+    cases c <;> simp [shapeA] at hsh
+    subst hsh; exact h3 _ _ _ rfl
+  · cases d with
+    | CNode p r g b =>
+      cases c <;> simp [shapeA] at hsh
+      obtain ⟨rfl, rfl⟩ := hsh; exact h4
+    | Thread p =>
+      cases c <;> simp [shapeA] at hsh
+      subst hsh; exact h4
+    | _ => trivial
 
 /-- A CNode cap off FL4's IRQ-node slots (A64 P1's `CtOffP` at slot 0). -/
 def NodeOffA (kb : U64) (c : capability.Cap) : Prop := ∀ p r g b, c = .CNode p r g b → ¬ IslN kb p
@@ -272,13 +283,13 @@ theorem NodeOffA.of_ctOff {kb : U64} {c : capability.Cap} (h : CtOffP kb c) : No
   have := h.1 p r g b e 0#u64 (by simp)
   rwa [slotIdx0] at this
 
-theorem NodeOffA.of_kindA {kb : U64} {d c : capability.Cap} (hk : kindA d = kindA c) (hp : ptrA d = ptrA c)
+/-- (gen 9: from the shape; gen 7–8's `of_kindA` asked the kind and pointer) -/
+theorem NodeOffA.of_shapeA {kb : U64} {d c : capability.Cap} (hsh : shapeA d = shapeA c)
     (h : NodeOffA kb c) : NodeOffA kb d := by
   intro p r g b e
   subst e
-  cases c with
-  | CNode q r' g' b' => rw [ptrA_cnodeA, ptrA_cnodeA] at hp; subst hp; exact h _ _ _ _ rfl
-  | _ => simp [kindA] at hk
+  cases c <;> simp [shapeA] at hsh
+  obtain ⟨rfl, rfl⟩ := hsh; exact h _ _ _ _ rfl
 
 /-- **A pointer off FL4's IRQ-node slots is off the spec's IRQ node** (`IrqRelA.node`). -/
 theorem offNode_ofA {mem : U64 → U64} {ksb : U64} {σ : State Unit} (hI : IrqRelA mem ksb σ) {p : U64}
@@ -337,7 +348,6 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
       absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
       Fl4SpecA64.capEpBadge (absCapA nc) = b)
-    (hkd : kindA nc = kindA (capA st s (cslotAddrA ss)))
     (hdo : ¬ IrqNodeA (L.ksb s) ⟨sd.1⟩ ∨ IrqCapA (absCapA nc)) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
@@ -353,9 +363,9 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     noOvA_of (CapRt.decodeF_encWf (L.mem s (cslotAddrA ss)).bv
       (L.mem s (core.num.U64.wrapping_add (cslotAddrA ss) 8#u64)).bv) (E.j.1.cdt.tree.ut.reg _ hsS)
   have hd := derivA_of _ _ (srA_shape hsh hov hcr.1 hsn hz) hbd
-  have hno : CapObjOkA Z nc := (E.j.capObj hsS).of_kindA hkd hal.ptr
+  have hno : CapObjOkA Z nc := (E.j.capObj hsS).of_shapeA hsh
   have hoff : NodeOffA (L.ksb s) nc :=
-    (NodeOffA.of_ctOff (E.sys.sysl.ct _ (hsub _ hsS))).of_kindA hkd hal.ptr
+    (NodeOffA.of_ctOff (E.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh
   refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf hw hn hal hk hut
     (hub_ofA E hAs (hsub _ hsS) hd) (hsib_ofA E.j.1.cdt hAs hd) hno) ?_
   rintro s' ⟨σ', hm, hJ, hT', hI⟩

@@ -96,6 +96,15 @@ theorem tcbIdx_eq {i j : Nat} (hi : i < 8) (hj : j < 8) :
 theorem ofBl_tcbIdx : ∀ i < 8, (Fl4SpecA64.ofBl (Fl4SpecA64.tcbCnodeIndex i) : BitVec 64) = BitVec.ofNat 64 i := by
   decide
 
+/-- (gen 9) **A cap names the typed-heap object the CSpace walk reads** (x86 `CapValid`'s CNode / thread part): a
+CNode cap names a CNode of `th` of its radix, and the radix is at least 1 (as on x86: the walk and the spec disagree
+only on a radix-0, guard-0 CNode cap; FL4's radix-0 CNodes are the IRQ-node slots, which no CNode cap names); a
+thread cap names a TCB of `th`. -/
+def CapValidA (th : TypedHeapA) : capability.Cap → Prop
+  | .CNode p r _ _ => th p = some (.cnode r.val) ∧ r.val ≠ 0
+  | .Thread p => th p = some .tcb
+  | _ => True
+
 /-! ## The CSpace relation -/
 
 /-- **The CSpace part of the state relation** (module docstring; x86 `StateRel`). -/

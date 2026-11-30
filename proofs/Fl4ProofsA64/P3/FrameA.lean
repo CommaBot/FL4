@@ -637,13 +637,14 @@ end spec
 /-! ## Slot-word steps (gen 5, ruling 11:09Z item 3) -/
 
 /-- The objects a cap names that the extension records count: a `Vcpu` cap's VCPU is in `V`, an `Ept` cap's root
-in `X`, a `HighVSpace` cap's window in `Y`. -/
+in `X`, a `HighVSpace` cap's window in `Y`; (gen 9) and a CNode / thread cap names a CNode / TCB of `th`
+(`CapValidA`, `JAtZA.cv`). -/
 def CapObjOkA (Z : XSetsA) (c : capability.Cap) : Prop :=
   (∀ p, c = .Vcpu p → p ∈ Z.V) ∧ (∀ p l mp asid va, c = .Ept p l mp asid va → p ∈ Z.X) ∧
-    (∀ p mp asid, c = .HighVSpace p mp asid → p ∈ Z.Y)
+    (∀ p mp asid, c = .HighVSpace p mp asid → p ∈ Z.Y) ∧ CapValidA Z.th c
 
 theorem CapObjOkA.null (Z : XSetsA) : CapObjOkA Z .Null :=
-  ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h)⟩
+  ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
 
 section slotw
 variable {Z : XSetsA} {s s' : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -651,7 +652,7 @@ variable {Z : XSetsA} {s s' : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA6
 /-- Every slot's cap names counted objects (the extension records' `cap` fields). -/
 theorem JAtZAX.capObj {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m) {y : U64}
     (hy : IsSlotA Z.th y) : CapObjOkA Z (capAtA (L.mem s) y) :=
-  ⟨J.2.1.cap y hy, J.2.2.1.cap y hy, J.2.2.2.cap y hy⟩
+  ⟨J.2.1.cap y hy, J.2.2.1.cap y hy, J.2.2.2.cap y hy, J.1.cv y hy⟩
 
 /-- **`JAtZAX` across a slot-only step** (gen 5, ruling 11:09Z item 3): the words outside the slots are kept
 (`SameNA`), the spec changes only CNode contents, the CDT and the original-cap map (`SpecSlotA`), the CSpace and CDT
@@ -682,7 +683,8 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       curT := fun c hc => by rw [(H.node hc).1]; exact J.curT c hc
       cscC := fun c hc => by rw [(H.node hc).2.2.1]; exact J.cscC c hc
       ksFit := by rw [H.ksb]; exact J.ksFit
-      scOffD := J.scOffD }
+      scOffD := J.scOffD
+      cv := fun y hy => (hcap y hy).2.2.2 }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
       fun t ht => ?_, fun y hy p e => (hcap y hy).1 p e⟩
@@ -699,7 +701,7 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
     obtain ⟨es, e⟩ := X.obj r hr
     exact ⟨es, HS.keep e (fun _ _ h => by cases h) (fun _ h => by cases h)⟩
   · refine ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
-      fun y hy p mp asid e => (hcap y hy).2.2 p mp asid e⟩
+      fun y hy p mp asid e => (hcap y hy).2.2.1 p mp asid e⟩
     obtain ⟨l1, e⟩ := Y.obj r hr
     exact ⟨l1, HS.keep e (fun _ _ h => by cases h) (fun _ h => by cases h)⟩
 
