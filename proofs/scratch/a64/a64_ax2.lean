@@ -400,6 +400,7 @@ import Fl4ProofsA64.P1.MdbVcArmQ
 import Fl4ProofsA64.P1.MdbVcStQ
 import Fl4ProofsA64.P1.MdbSetTcbQ
 import Fl4ProofsA64.P1.MdbVsFlQ
+import Fl4ProofsA64.P1.MdbVsGaQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5434,6 +5435,17 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.is_cache_label.of
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgFl_armQIAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pdInv_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.reply1_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restart_reply_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.is_cache_label.getAddr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.getAddr_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrameOK.sub_false
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.sub_false
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.sub_false
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.sub_false
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
