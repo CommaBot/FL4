@@ -971,6 +971,8 @@ import Fl4ProofsA64.P3.FinVsXA
 import Fl4ProofsA64.P3.TabZeroA
 import Fl4ProofsA64.P3.SetCapJA
 import Fl4ProofsA64.P3.UnmapTopJA
+import Fl4ProofsA64.P3.FinDefsA
+import Fl4ProofsA64.P3.FinBootA
 import Fl4ProofsA64.P3.UnmapDecJA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA

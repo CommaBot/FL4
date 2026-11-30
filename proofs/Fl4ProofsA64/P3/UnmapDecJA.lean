@@ -29,12 +29,21 @@ The x86 counterparts are `EptCore.frameUnmapF` / `P3/EptTableUnmapDec` (`VmEptSt
   `ExtTabOffA.of_emptyA`, **`extTabOff_w0A`**, **`extTabOff_w1A`**); `VsPgOffOSA` at `w0` is vacuous
   (**`vsPgOffOS_w0A`**) and at `w1` follows from `w1_jEntA_ex`'s `SlotApA` (**`vsPgOffOS_w1A`**).
 
+**S3 gen 27 (ruling 23:23Z items 1–3).** `hp` stays a hypothesis of `pt_unmap_decJA` (no `CapObjOkA` change).
+**Changed statement**: `pt_unmap_decJA`'s two finality hypotheses (FL4's `hf` and the spec's `hfS`) are joined into
+the carried invariant `hFI : FinInvA Z.th (L.mem s) σ Z.G` (`P3/FinDefsA`) and FL4's `hf`; the spec's finality is
+derived (`fin_iff_ofA`). Item 3, a **non-final** page-table cap: **`dec_ptUnmap_nfA`** (the spec's decoder is
+`RevokeFirst` at the unchanged state, any mapping, any root kind; `dec_ptUnmapSpec_nfA` for l4v's arm),
+**`decode_pt_nfA`** (FL4's `decode_page_table` returns `RevokeFirst`, nothing written) and **`pt_unmap_nfJA`** (both
+with `FinInvA`, the error relation and `JAtZAX` as at the entry).
+
 Named premises: `ArchKeepsA` [P] and `S2IpaE` [P] (as `P3/UnmapTopJA`). Decode-site hypotheses `TabOffA`,
 `ExtTabOffA`, `RsSiteA` (standing). No new named premise. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.UnmapTopJA
 import Fl4ProofsA64.P3.CnodeFrontA
 import Fl4ProofsA64.P3.JEntW1A
+import Fl4ProofsA64.P3.FinDefsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -172,6 +181,132 @@ theorem dec_ptUnmapA (p : ObjRef) (asid : Asid) (va : VSpaceRef) {k : ExtRootKin
   refine (run_bind_okD (run_liftE_stD hF) _).trans ?_
   simp only [Fl4Spec.NonDetE.unlessE, eq_self_iff_true, if_true, ndE_pure_bindD]
   rfl
+
+/-! ### Item 3 (gen 27): a non-final page-table cap, on any root and any mapping -/
+
+theorem invType_ptUnmapA :
+    invocationType (specLabelWord (archL .armPageTableUnmap)) = .archInvocationLabel .armPageTableUnmap := by
+  show invocationType (BitVec.ofNat 64 (InvocationLabel.archInvocationLabel .armPageTableUnmap).fromEnum) = _
+  exact invocationType_fromEnumA _
+
+theorem isFinalCap_falseA {c : Cap} (h : ¬ isFinalCap' (Z := Unit) c σ) :
+    isFinalCap (Z := Unit) c σ = ({(false, σ)}, False) := by
+  show ({(decide (isFinalCap' (Z := Unit) c σ), σ)}, False) = _
+  rw [decide_eq_false h]
+
+/-- l4v's `decode_page_table_invocation` at `ARMPageTableUnmap` of a non-final cap: `RevokeFirst`. -/
+theorem dec_ptUnmapSpec_nfA (p : ObjRef) (mp : Option (Asid × VSpaceRef))
+    (hnf : ¬ isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap p .normalPtT mp)) σ) :
+    (Fl4Spec.NonDetE.liftME Fl4ArchInvocation.spec (archDecodeInvocation (Z := Unit) (specLabelWord (archL .armPageTableUnmap))
+      args xSlot cte (.pageTableCap p .normalPtT mp) exs)).run σ = ({(.error .revokeFirst, σ)}, False) := by
+  unfold Fl4Spec.NonDetE.liftME
+  refine run_bind_errorD ?_ _
+  unfold archDecodeInvocation
+  dsimp only
+  unfold decodePageTableInvocation
+  try dsimp only
+  rw [invType_ptUnmapA, if_neg (fun h => by cases h), if_pos rfl]
+  refine (run_bind_okD (run_liftE_stD (isFinalCap_falseA hnf)) _).trans ?_
+  exact unlessE_neg_runX (by simp) _ _ _
+
+/-- **The spec's `ARMPageTableUnmap` of a non-final page-table cap** (item 3): `RevokeFirst`, the state unchanged,
+whatever the cap's mapping and root kind. -/
+theorem dec_ptUnmap_nfA (p : ObjRef) (mp : Option (Asid × VSpaceRef))
+    (hnf : ¬ isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap p .normalPtT mp)) σ) :
+    (fl4ArchDecodeInvocation (Z := Unit) calling (archL .armPageTableUnmap) args xSlot cte
+        (.pageTableCap p .normalPtT mp) exs).run σ = ({(.error .revokeFirst, σ)}, False) := by
+  have hsp := dec_ptUnmapSpec_nfA args xSlot cte exs p mp hnf
+  have h4 : ¬ (archL .armPageTableUnmap = archL .armPageTableMap ∧ args.length > 1 ∧ exs.length > 0) :=
+    fun h => by cases h.1
+  unfold fl4ArchDecodeInvocation
+  dsimp only
+  rw [if_neg h4, if_pos rfl]
+  rcases mp with _ | ⟨asid, va⟩
+  · exact hsp
+  dsimp only
+  rcases hk : asidRootKind σ asid with _ | k
+  · exact (run_bind_okD (run_liftE_stD (extKindOfAsid_noneA (Or.inl hk))) _).trans hsp
+  by_cases hk1 : k = .stage1
+  · subst hk1
+    exact (run_bind_okD (run_liftE_stD (extKindOfAsid_noneA (Or.inr hk))) _).trans hsp
+  refine (run_bind_okD (run_liftE_stD (extKindOfAsid_someA hk hk1)) _).trans ?_
+  dsimp only
+  refine (run_bind_okD (run_liftE_stD (isFinalCap_falseA hnf)) _).trans ?_
+  exact unlessE_neg_runX (by simp) _ _ _
+
+/-! ### Item 3 (gen 27): the l4v arms (unmapped caps, caps on a Stage-1 root or on no root) -/
+
+/-- The cap's mapping names no FL4 root: unmapped, or mapped on a Stage-1 root or on none. -/
+def NoExtMapA (σ : State Unit) : Option (Asid × VSpaceRef) → Prop
+  | none => True
+  | some (asid, _) => asidRootKind σ asid = none ∨ asidRootKind σ asid = some .stage1
+
+theorem invType_pgUnmapA :
+    invocationType (specLabelWord (archL .armPageUnmap)) = .archInvocationLabel .armPageUnmap := by
+  show invocationType (BitVec.ofNat 64 (InvocationLabel.archInvocationLabel .armPageUnmap).fromEnum) = _
+  exact invocationType_fromEnumA _
+
+/-- **The spec's `ARMPageUnmap` of a plain frame cap on no FL4 root** (item 3): l4v's `PageUnmap` invocation. -/
+theorem dec_pgUnmap_specA (p : ObjRef) (R : CapRights) (sz : VMPageSize) (dev : Bool)
+    (mp : Option (Asid × VSpaceRef)) (hk : NoExtMapA σ mp) :
+    (fl4ArchDecodeInvocation (Z := Unit) calling (archL .armPageUnmap) args xSlot cte
+        (.frameCap p R sz dev mp) exs).run σ =
+      ({(.ok (.spec (.invokePage (.pageUnmap (.frameCap p R sz dev mp) cte))), σ)}, False) := by
+  have hsp : (Fl4Spec.NonDetE.liftME Fl4ArchInvocation.spec (archDecodeInvocation (Z := Unit)
+      (specLabelWord (archL .armPageUnmap)) args xSlot cte (.frameCap p R sz dev mp) exs)).run σ =
+      ({(.ok (.spec (.invokePage (.pageUnmap (.frameCap p R sz dev mp) cte))), σ)}, False) := by
+    unfold Fl4Spec.NonDetE.liftME
+    refine (run_bind_okD ?_ _).trans rfl
+    unfold archDecodeInvocation
+    dsimp only
+    unfold decodeFrameInvocation
+    try dsimp only
+    rw [invType_pgUnmapA, if_neg (fun h => by cases h), if_pos rfl]
+    rfl
+  have h1 : ¬ (archL .armPageUnmap = Fl4Label.ext .armPageDeriveSubframe) := fun h => by cases h
+  have h2 : ¬ (archL .armPageUnmap = Fl4Label.ext .armPageTestAndClearAccessed) := fun h => by cases h
+  have h4 : ¬ (archL .armPageUnmap = archL .armPageMap ∧ args.length > 2 ∧ exs.length > 0) :=
+    fun h => by cases h.1
+  unfold fl4ArchDecodeInvocation
+  dsimp only
+  rw [if_neg h1, if_neg h2, flushLbl_unmapA, if_neg Bool.false_ne_true, if_neg h4, if_pos rfl]
+  rcases mp with _ | ⟨asid, va⟩
+  · exact hsp
+  · exact (run_bind_okD (run_liftE_stD (extKindOfAsid_noneA hk)) _).trans hsp
+
+theorem isFinalCap_trueA {c : Cap} (h : isFinalCap' (Z := Unit) c σ) :
+    isFinalCap (Z := Unit) c σ = ({(true, σ)}, False) := by
+  show ({(decide (isFinalCap' (Z := Unit) c σ), σ)}, False) = _
+  rw [decide_eq_true h]
+
+/-- **The spec's `ARMPageTableUnmap` of a final page-table cap on no FL4 root** (item 3): l4v's
+`PageTableUnmap` invocation. -/
+theorem dec_ptUnmap_specA (p : ObjRef) (mp : Option (Asid × VSpaceRef)) (hk : NoExtMapA σ mp)
+    (hf : isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap p .normalPtT mp)) σ) :
+    (fl4ArchDecodeInvocation (Z := Unit) calling (archL .armPageTableUnmap) args xSlot cte
+        (.pageTableCap p .normalPtT mp) exs).run σ =
+      ({(.ok (.spec (.invokePageTable (.pageTableUnmap (.pageTableCap p .normalPtT mp) cte))), σ)}, False) := by
+  have hsp : (Fl4Spec.NonDetE.liftME Fl4ArchInvocation.spec (archDecodeInvocation (Z := Unit)
+      (specLabelWord (archL .armPageTableUnmap)) args xSlot cte (.pageTableCap p .normalPtT mp) exs)).run σ =
+      ({(.ok (.spec (.invokePageTable (.pageTableUnmap (.pageTableCap p .normalPtT mp) cte))), σ)}, False) := by
+    unfold Fl4Spec.NonDetE.liftME
+    refine (run_bind_okD ?_ _).trans rfl
+    unfold archDecodeInvocation
+    dsimp only
+    unfold decodePageTableInvocation
+    try dsimp only
+    rw [invType_ptUnmapA, if_neg (fun h => by cases h), if_pos rfl]
+    refine (run_bind_okD (run_liftE_stD (isFinalCap_trueA hf)) _).trans ?_
+    simp only [Fl4Spec.NonDetE.unlessE, eq_self_iff_true, if_true, ndE_pure_bindD]
+    rfl
+  have h4 : ¬ (archL .armPageTableUnmap = archL .armPageTableMap ∧ args.length > 1 ∧ exs.length > 0) :=
+    fun h => by cases h.1
+  unfold fl4ArchDecodeInvocation
+  dsimp only
+  rw [if_neg h4, if_pos rfl]
+  rcases mp with _ | ⟨asid, va⟩
+  · exact hsp
+  · exact (run_bind_okD (run_liftE_stD (extKindOfAsid_noneA hk)) _).trans hsp
 
 end dec
 
@@ -314,9 +449,7 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (ptr asid va : U64) (hp : (ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr) ∨ ptr ∈ Z.T2)
     (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
-    (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
-    (hfS : Fl4SpecA64.isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
-      (some (BitVec.ofNat 16 asid.val, va.bv)))) σ)
+    (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
     (k : Fl4SpecA64.ExtRootKind) (hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
     (hk1 : k ≠ .stage1) :
     (Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling (Fl4SpecA64.archL .armPageTableUnmap) args xSlot cte
@@ -336,6 +469,11 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
             (stUpdA σ σ.curThread x .restart)).1 ∧
           fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr true asid va := hcap
+  have hfS : Fl4SpecA64.isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
+      (some (BitVec.ofNat 16 asid.val, va.bv)))) σ := by
+    have := (fin_iff_ofA E.j.1.place E.j.1.st E.j.1.cdt.tree.lk hFI hab
+      (by rw [hcap']; exact pt_needsFinA _ _ _ _) (by rw [hcap']; rfl)).1 hf
+    rw [hcap'] at this; exact this
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA E.j.1.st hab
   rw [hcap'] at hrel0
   obtain ⟨h16a, -⟩ := hrel0
@@ -353,6 +491,43 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
     hab ptr asid va (lt_of_lt_of_eq h16a (by norm_num)) hp hf hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok
   exact ⟨dec_ptUnmapA calling args xSlot cte exs _ _ _ hk hk1 hfS, x, hkx, hset, fun hTr hnul =>
     hrest k (by rw [asidRootKind_stUpdA hkx]; exact hk) hk1 hTr hnul⟩
+
+
+/-- FL4's `decode_page_table` at `ARMPageTableUnmap` of a non-final cap: `RevokeFirst`, nothing written. -/
+theorem decode_pt_nfA {ar : machine.Arch A} (lbl0 length buf : U64) (slot : U64) (ex : Aeneas.Std.Array obj.Slot 3#usize)
+    (ptr asid va : U64) (mp : Bool) (hl : lbl0 = fl4_abi.label.ARMPageTableUnmap)
+    (hf : cdt.is_final_capability st s slot = ok false) :
+    vspace.decode_page_table st ar s a lbl0 length slot (.PageTable ptr mp asid va) buf ex =
+      ok (.Err (.Sys .RevokeFirst), s, a) := by
+  subst hl
+  have hct : sched.cur_thread st s = ok (L.curW s) := cur_thread_ok s
+  unfold vspace.decode_page_table
+  simp only [hct, hf, bind_ok, ↓reduceIte, Bool.false_eq_true]
+
+/-- **`ARMPageTableUnmap` of a non-final page-table cap** (item 3): with `FinInvA`, FL4's `is_final_capability =
+false` makes the spec's decoder `RevokeFirst` at the unchanged state (any mapping, any root kind), FL4 returns
+`RevokeFirst` with its state and arch state unchanged, the two errors are related and `JAtZAX` holds as at the entry. -/
+theorem pt_unmap_nfJA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hFI : FinInvA Z.th (L.mem s) σ Z.G)
+    (length buf : U64) (calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)
+    (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
+    (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (ptr asid va : U64) (mp : Bool)
+    (hcap : capA st s (cslotAddrA cte) = .PageTable ptr mp asid va)
+    (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok false) :
+    (Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling (Fl4SpecA64.archL .armPageTableUnmap) args xSlot cte
+        (.pageTableCap (specPtr ptr) .normalPtT (mapDataA mp asid va)) exs).run σ =
+      ({(.error .revokeFirst, σ)}, False) ∧
+    vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte)
+        (.PageTable ptr mp asid va) buf ex = ok (.Err (.Sys .RevokeFirst), s, a) ∧
+    SysErrRelA (.Sys .RevokeFirst) .revokeFirst ∧ JAtZAX (L := L) AR Z s a σ m := by
+  have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr mp asid va := hcap
+  have hnf : ¬ Fl4SpecA64.isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
+      (mapDataA mp asid va))) σ := fun h => by
+    have := (fin_iff_ofA E.j.1.place E.j.1.st E.j.1.cdt.tree.lk hFI hab
+      (by rw [hcap']; exact pt_needsFinA _ _ _ _) (by rw [hcap']; rfl)).2 (by rw [hcap']; exact h)
+    exact Bool.false_ne_true (okinj (hf.symm.trans this))
+  exact ⟨dec_ptUnmap_nfA calling args xSlot cte exs _ _ hnf, decode_pt_nfA _ length buf _ ex ptr asid va mp rfl hf,
+    trivial, E.j⟩
 
 end
 
