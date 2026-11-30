@@ -16,9 +16,9 @@ the `Ub`-compatible free-region form; crates/fl4-core/src/untyped.rs).
   decode's `NtOffU`; a new notification lies in `[aligned, aligned + win·2^z) ⊆ [p + (reset ? 0 : fi), p + 2^sb)`
   (`UtArgs.arithA`, `CrtA.aw`, `bj_facts`): without a reset (i), with a reset (`ensure_no_children` = Ok) (ii).
 * Tops **`untyped.decode.ntOffU`** / **`syscall.decode_invocation.untyped_ntOffU`**.
-* (gen 134 finding) **`vrOK_heapKsOff_false`**: `VrOK H.omega …` at the state block `kb` (the decode's / `DelIn`'s
-  `hvr`) and `HeapKsOff H kb` (`PlaceA.ks`, gen 132) contradict each other: `VrOK.om` puts the ASID-table words
-  (inside `[kb, kb + 788736)`) into `H.omega`, i.e. inside a heap object.
+* (gen 134 finding, retired gen 136) `vrOK_heapKsOff_false` (`VrOK H.omega …` against gen 132's `HeapKsOff`) is
+  false under the gen-136 restated `HeapKsOff` (the ASID table is an `other`-object region inside the block) and was
+  removed; S1aKsGlob's `heapKsOff_witness` replaces it.
 
 Named premises: none new (MdbSysZ's [P] `A64FrameMasks`, as `untyped.decode.s1a`). Case facts: **`UserOffUt`**
 (ruled, gen 134 item 2), S1aPlace's `NtOffU` (ruled gen 132).
@@ -121,21 +121,6 @@ theorem syscall.decode_invocation.untyped_ntOffU (hA : P0.ArchTotal ar) {U Ac : 
   exact untyped.decode.ntOffU hA D P B hcap hfm a lbl len buf hUO
 
 end top
-
-/-! ## Finding (gen 134): `HeapKsOff` contradicts `VrOK` at the heap's `Ω` -/
-
-/-- (gen 134 finding) **`VrOK` over `H.omega` and `HeapKsOff H kb` cannot both hold** (with the block in range):
-`VrOK.om` puts the ASID-table words (`AsW kb`, offsets 772352..773376 of the state block) into `H.omega`, i.e. inside
-a heap object, which `HeapKsOff` (`PlaceA.ks`) keeps off `[kb, kb + 788736)`. Every lemma taking `DelIn`'s / the
-decode's `VrOK H.omega …` together with `HeapKsOff` is vacuous. -/
-theorem vrOK_heapKsOff_false {Sg Scs Vc Ub Pt : Set U64} {Z : U64 → Nat} {kb : U64}
-    (hvr : VrOK H.omega Sg Scs Z OS Vc Ub kb Pt) (hks : HeapKsOff H kb) (hkw : kb.val + 788736 ≤ 2 ^ 64) : False := by
-  obtain ⟨-, p, k, hp, -, hin⟩ := hvr.om _ (Or.inr (asW_at kb 0#u64))
-  have h1 := (AtOff.v 0#u64).1
-  have h2 := (AtOff.v 0#u64).2.1
-  have hv : (wa kb (AtOff 0#u64)).val = kb.val + (AtOff 0#u64).val := wadd_val (by omega)
-  obtain ⟨i1, i2⟩ := hin
-  rcases hks p k hp with h | h <;> omega
 
 end ST
 end R

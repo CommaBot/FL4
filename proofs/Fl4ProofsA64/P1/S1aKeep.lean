@@ -34,11 +34,15 @@ variable {OS Vc Ub Pt : Set U64} {A : Type _} {ar : machine.Arch A}
 
 theorem HeapKsOff.poolH {kb p : U64} {n : Nat} {D : U64 → Prop} (h : HeapKsOff H kb)
     (hks : kb.val + 788736 ≤ p.val ∨ p.val + 2 ^ n ≤ kb.val) : HeapKsOff (PoolH (H.drop D) p n) kb := by
-  intro q k hq
-  rcases Heap.add_eq_some.1 hq with ⟨e, rfl⟩ | ⟨-, hq'⟩
-  · have e' : q = p := e
-    rw [e']; simp only [HKind.bits]; rcases hks with g | g <;> omega
-  · exact h q k (Heap.drop_eq_some.1 hq').2
+  refine ⟨fun q k hq hk => ?_, fun q z hq => ?_⟩
+  · rcases Heap.add_eq_some.1 hq with ⟨-, rfl⟩ | ⟨-, hq'⟩
+    · exact absurd rfl (hk n)
+    · exact h.1 q k (Heap.drop_eq_some.1 hq').2 hk
+  · rcases Heap.add_eq_some.1 hq with ⟨e, he⟩ | ⟨-, hq'⟩
+    · have e' : q = p := e
+      cases he
+      rw [e']; rcases hks with g | g <;> omega
+    · exact h.2 q z (Heap.drop_eq_some.1 hq').2
 
 theorem NtOffU.poolH {p : U64} {n : Nat} {D : U64 → Prop} (h : NtOffU H U) : NtOffU (PoolH (H.drop D) p n) U := by
   intro b hb q hq
