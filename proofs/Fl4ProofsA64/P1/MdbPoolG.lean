@@ -234,7 +234,7 @@ theorem SysL.growO {H1 : Heap} {OS1 : Set U64} {s : S} (hH : HeapOK H1) (hO : OS
       ks := fun q e => by
         rw [show q = p from e]
         rcases hro.2 with g | g
-        · right; exact g
+        · right; omega
         · left; exact g }
   have eT : (PoolH H1 p sb.val).tcbs = H1.tcbs := A.tcbs_eq (by simp)
   have eS : (PoolH H1 p sb.val).scs = H1.scs := A.scs_eq (by simp)

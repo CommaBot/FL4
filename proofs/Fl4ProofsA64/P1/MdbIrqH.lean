@@ -137,7 +137,7 @@ theorem interrupt.decode_irq_handler.setL {s : S} {cap : capability.Cap}
   have hy : irqSlotA (L.ksb s) irq ∈ OS := I.del.irq.1 irq hi
   have hxy : x ≠ irqSlotA (L.ksb s) irq := fun e' => hxI ⟨irq, hi, e'⟩
   obtain ⟨Ac2, hb2⟩ := j2.1.parts
-  have hBE := islN_offs P.heap D.bxi.blk.2.2.2.2 B.ly.ksw (y := irqSlotA (L.ksb s) irq) ⟨irq, hi, rfl⟩
+  have hBE := islN_offs P.heap D.bxi.blk.2.2.2.2 (by have := B.ly.ksw; omega) (y := irqSlotA (L.ksb s) irq) ⟨irq, hi, rfl⟩
   have C : InsC (.Notification n b0 b1 b2) (.Notification n b0 b1 b2) :=
     insC_of rfl rfl rfl rfl rfl rfl rfl rfl (fun _ _ _ h => by cases h) (by simp [kindA])
   unfold cdt.insert

@@ -402,7 +402,8 @@ theorem ValidReplies.tr {H' : Heap} {Ks Kr : Set U64} {s s' : S} (VR : ValidRepl
 structure A64Layout (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S) :
     Prop where
   h0 : H 0#u64 = none
-  ksw : (L.ksb s).val + 223488 ≤ 2 ^ 64
+  /-- (gen 129, Architect ruling 23:39Z item 4) The whole state block `[ksb, ksb + ks::SIZE)` does not wrap. -/
+  ksw : (L.ksb s).val + 788736 ≤ 2 ^ 64
   idleIn : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie
   /-- (gen 101, Architect ruling of 2026-11-29 03:48Z, item 1) The idle thread's SC (its `SC` field word) lies in the
   idle area too (module docstring). -/

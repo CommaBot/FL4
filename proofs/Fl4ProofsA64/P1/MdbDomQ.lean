@@ -152,7 +152,7 @@ theorem DomQ.of_sysL {s0 s : S} (hH : HeapOK H)
   | Thread p =>
     have hp : p ∈ H.tcbs := hT.1.2.2.2.2.2 p rfl
     refine Or.inl ⟨Or.inl (Or.inr (Or.inl ⟨p, rfl, fun e' => hci.1 (by rw [e']), fun i hi =>
-      ⟨hTS p hp i hi, tcb_slot_notIslN hH hSg B.ly.ksw hp hi⟩⟩)), ?_⟩
+      ⟨hTS p hp i hi, tcb_slot_notIslN hH hSg (by have := B.ly.ksw; omega) hp hi⟩⟩)), ?_⟩
     rintro p' (⟨r', g', b', e'⟩ | e' | ⟨t', n', e'⟩) <;> cases e'
     exact ⟨tcb_notBufS hH hp, B.bh.notBuf hy hc bufCap_thread⟩
   | IrqControl => exact zq_zl (Or.inl (Or.inr (Or.inr (Or.inl rfl)))) (by simp) (by simp) (by simp)

@@ -577,7 +577,7 @@ theorem A64Layout.of_ub {ia ie : Nat} {s s' : S} (h : A64Layout st H OS ia ie s)
   kslo := by rw [hk]; exact h.kslo
 
 /-- **Boot**: null `OS` slots, and (gen 93) no `OS` slot over a low state-block word. -/
-theorem A64Layout.empty {ia ie : Nat} {s : S} (h0 : H 0#u64 = none) (hks : (L.ksb s).val + 223488 ≤ 2 ^ 64)
+theorem A64Layout.empty {ia ie : Nat} {s : S} (h0 : H 0#u64 = none) (hks : (L.ksb s).val + 788736 ≤ 2 ^ 64)
     (hi : ia ≤ (L.idleW s).val ∧ (L.idleW s).val < ie)
     (hsi : ia ≤ (L.mem s (scA (L.idleW s))).val ∧ (L.mem s (scA (L.idleW s))).val < ie)
     (hn : ∀ x ∈ OS, capA st s x = .Null)

@@ -85,7 +85,7 @@ theorem not_islN_region {Cs Cs' : Set U64} {H : Heap} {X : Set U64} {Q : U64 →
     {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) {lo hi : Nat}
     (hr : RegionOffNodes st Cs' s lo hi) {OS : Set U64} :
     ∀ y ∈ OS, ¬ (y.val + 32 ≤ lo ∨ hi ≤ y.val) → ¬ IslN (L.ksb s) y :=
-  fun _ _ hy => not_islN_off (ks_fit q) hr.2 hy
+  fun _ _ hy => not_islN_off (ks_fit q) (hr.2.imp_left fun g => by omega) hy
 
 /-- **Every `OS` slot meeting a childless untyped's region is null** (module docstring). -/
 theorem reset_null {s : S} (hU : UtInvA st OS par s) (hC : CoverA st OS s) {u p b i : U64} {d : Bool}

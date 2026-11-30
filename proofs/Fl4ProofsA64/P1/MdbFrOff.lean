@@ -43,7 +43,7 @@ def RegOffK (Cs : Set U64) (kb : U64) (lo hi : Nat) : Prop :=
     (kb.val + 223488 ≤ lo ∨ hi ≤ kb.val)
 
 theorem regOffK_of {s : S} {lo hi : Nat} (h : RegionOffNodes st Cs s lo hi) : RegOffK Cs (L.ksb s) lo hi := by
-  unfold RegionOffNodes LawfulStore.nodeBase at h; exact h
+  unfold RegionOffNodes LawfulStore.nodeBase at h; exact ⟨h.1, h.2.imp_left fun g => by omega⟩
 
 theorem RegOffK.sub {kb : U64} {lo hi lo' hi' : Nat} (h : RegOffK Cs kb lo hi) (h1 : lo ≤ lo') (h2 : hi' ≤ hi) :
     RegOffK Cs kb lo' hi' :=

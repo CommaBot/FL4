@@ -83,7 +83,7 @@ theorem DelR.slot {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (R : Del
     {t i : U64} (ht : t ∈ H.tcbs) (hi : i.val < 7) : slotIdx t i ∈ OSN OS (L.ksb s0) := by
   obtain ⟨Ac', hb⟩ := R.jv.1.parts
   refine ⟨I.ts t ht i hi, ?_⟩
-  have h := tcb_slot_notIslN I.del.heap hb.blk.2.2.2.2 R.sys.ly.ksw ht hi
+  have h := tcb_slot_notIslN I.del.heap hb.blk.2.2.2.2 (by have := R.sys.ly.ksw; omega) ht hi
   rwa [R.jv.ksb] at h
 
 set_option maxHeartbeats 1000000 in
