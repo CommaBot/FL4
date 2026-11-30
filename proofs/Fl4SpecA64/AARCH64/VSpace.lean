@@ -35,6 +35,7 @@ noncomputable section
 /-- l4v: Arch_Structs_A.AARCH64_A.is_FrameCap (datatype discriminator). -/
 def ArchCap.isFrameCap : ArchCap → Bool
   | .frameCap .. => true
+  | .ext e => e.isFrame -- FL4 hook (generation 6): a Stage-2 frame cap is a frame
   | _ => false
 /-- l4v: Arch_Structs_A.AARCH64_A.is_PageTableCap (datatype discriminator). -/
 def ArchCap.isPageTableCap : ArchCap → Bool
@@ -358,11 +359,9 @@ def archDeriveCap (c : ArchCap) : SEMonad Z Cap :=
   | .vcpuCap _ => NonDetE.returnOk (.archObjectCap c)
   | .sgiSignalCap _ _ => NonDetE.returnOk (.archObjectCap c)
   | .smcCap _ => NonDetE.returnOk (.archObjectCap c)
-  -- FL4 hook (no l4v case): FL4's `derive_cap`, l4v's page table rule
-  -- (an unassigned Stage-2 VSpace or `ArmHighVSpace` cap cannot be copied)
-  | .ext e =>
-      if e.mapData.isSome then NonDetE.returnOk (.archObjectCap c)
-      else NonDetE.throwError .illegalOperation
+  -- FL4 hook (no l4v case): FL4's `derive_cap` (a Stage-2 frame: an unmapped plain frame), l4v's page
+  -- table rule (an unassigned Stage-2 VSpace or `ArmHighVSpace` cap cannot be copied)
+  | .ext e => e.deriveWith (fun r R sz d => NonDetE.returnOk (.archObjectCap (.frameCap r R sz d none))) (NonDetE.returnOk (.archObjectCap c)) (NonDetE.throwError .illegalOperation)
 
 end
 
@@ -473,8 +472,8 @@ def archSameRegionAs : ArchCap → ArchCap → Prop
   | .vcpuCap r, c' => ∃ r', c' = .vcpuCap r' ∧ r = r'
   | .sgiSignalCap irq target, c' => c' = .sgiSignalCap irq target
   | .smcCap _, c' => c'.isSMCCap = true
-  -- FL4 hook (no l4v case): FL4's `same_region_as`, the same kind and object
-  | .ext e, c' => ∃ e', c' = .ext e' ∧ e.sameObject e'
+  -- FL4 hook (no l4v case): FL4's `same_region_as`, a frame's region, a root's kind and object
+  | .ext e, c' => e.sameRegionWith c'.isFrameCap c'.acapObj c'.acapFsize (∃ e', c' = .ext e' ∧ e.sameObject e')
 
 /-- l4v: ArchCSpace_A.AARCH64_A.is_irq_control_descendant: whether the cap is a
 descendant of the IRQ control cap. -/
@@ -487,6 +486,7 @@ def sameAobjectAs (cp cp' : ArchCap) : Prop :=
   | .frameCap ref _ sz dev _, .frameCap ref' _ sz' dev' _ =>
       (dev, ref, sz) = (dev', ref', sz') ∧ ref ≤ ref + 2 ^ pageBitsForSize sz - 1
   | .sgiSignalCap _ _, _ => False
+  | .ext e, c' => e.sameAobjectWith c'.isFrameCap c'.acapObj c'.acapFsize (archCapIsDevice c') (archSameRegionAs cp cp') -- FL4 hook (generation 6)
   | _, _ => archSameRegionAs cp cp'
 
 /-- l4v: ArchCSpace_A.AARCH64_A.arch_is_cap_revocable. -/

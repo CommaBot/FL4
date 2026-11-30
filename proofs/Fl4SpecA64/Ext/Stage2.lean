@@ -45,6 +45,15 @@ or an `ArmHighVSpace` (`decode_page_flush`), with FL4's "still mapped" and
 frame (a Stage-2 one is `IllegalOperation`, a high-window one walks the
 window's tables).
 
+**Stage-2 frame caps** (generation 6, Architect's ruling (b′)): a frame
+mapped by `decodeS2PageMap` is the cap `stage2FrameCap` (FL4's
+`Cap::Frame { is_ept: true }`); the frame invocations, `ARMPageUnmap` and
+finalisation dispatch on it as FL4 on `is_ept` (`decodeExtPageFlush`,
+`decodeExtTestAndClearAccessed`, `performExtVSpace`, `Ext/Finalise`). A
+plain frame cap whose ASID names a Stage-2 root is no Stage-2 mapping (FL4
+`unmap_page` / `frame_root` find no root for it). In a high window a frame's
+address outside `HIGH_L0_INDEX` maps nothing (`extVaOk`).
+
 The invocations decode into `ExtVSpaceInvocation` (`performExtVSpace`).
 
 Not modelled (no abstract effect): the TLB invalidations by VMID and the
@@ -198,6 +207,7 @@ def findExtRoot (k : ExtRootKind) (asid : Asid) : LFMonad Z ObjRef := do
 def ExtArchCap.rootKind : ExtArchCap → ExtRootKind
   | .stage2VSpaceCap _ _ => .stage2
   | .highVSpaceCap _ _ => .high
+  | .stage2FrameCap _ _ _ _ _ => .stage2
 
 /-- **`ept::root` / `check_high_vspace`**: an assigned FL4 root cap whose ASID
 still names it (`InvalidCapability argNo` otherwise; a failed ASID lookup
@@ -244,15 +254,31 @@ def ExtRootKind.geom (k : ExtRootKind) : ExtGeom :=
 
 /-! ## Unmapping -/
 
+/-- FL4: the level-0 index of the high window (`vspace.rs` `HIGH_L0_INDEX`). -/
+def highL0Index : Nat := 511
+
+/-- **The high-window address guard** (generation 6): FL4 walks a frame's
+address in an `ArmHighVSpace` from the window's level-0 table, whose only
+entry not the kernel's is `HIGH_L0_INDEX` (`init_high_vspace`); the model's
+walk starts at the level-1 table (`ExtRootKind.high.geom`, which reads
+only bits 12..38). An address of another level-0 index maps nothing of the
+window: the model's high-window lookups of a frame (`extUnmapPage`,
+`decodeExtPageFlush`, `decodeExtTestAndClearAccessed`) find nothing there.
+A Stage-2 walk reads the whole IPA, so no guard. -/
+def extVaOk (k : ExtRootKind) (va : Word) : Prop :=
+  k ≠ .high ∨ (va.toNat >>> 39) % 512 = highL0Index
+
 section
 variable {Z : Type} [StateExt Z]
 
 /-- **`ept::unmap` / `unmap_page` in a high window**: clear the page or
 block descriptor of `pptr` at `va` in the FL4 root the ASID names, if it
-still maps it (otherwise nothing). -/
+still maps it (otherwise nothing; in a high window, nothing outside
+`HIGH_L0_INDEX`, `extVaOk`). -/
 def extUnmapPage (k : ExtRootKind) (pgsz : VMPageSize) (asid : Asid) (va : VSpaceRef)
     (pptr : ObjRef) : SMonad Z Unit :=
   NonDetE.catch (do
+      NonDetE.unlessE (extVaOk k va) <| NonDetE.throwError .invalidRoot
       let r ← findExtRoot k asid
       let pos ← NonDetE.liftE <| NonDet.gets fun s : State Z => extLookupSlot s k.geom r va
       NonDetE.unlessE (pos.shift = pageBitsForSize pgsz) <| NonDetE.throwError .invalidRoot
@@ -331,86 +357,116 @@ def extMappedEntry {Z : Type} (s : State Z) (k : ExtRootKind) (r : ObjRef) (p : 
   if pos.shift = pageBitsForSize sz ∧ pte.isPagePTE = true ∧ pptrFromPte pte = p then some (pos, pte)
   else none
 
-/-- **The frame cache invocations of a frame mapped in an FL4 root** (FL4
-`vspace.rs` `decode_page_flush`: for a Stage-2 frame, `f.is_ept`,
+/-- **The frame cache invocations of a frame mapped in an FL4 root of kind
+`k`** (FL4 `vspace.rs` `decode_page_flush`: for a Stage-2 frame,
 `ept::flush_frame`; for a high-window frame, its `frame_root` path), in
 place of l4v's `decode_fr_inv_flush`: the arguments (`TruncatedMessage`),
 an assigned cap (`IllegalOperation`), `start < end` (`InvalidArgument 1`)
 within the frame (`InvalidArgument 0`); the ASID's root (`FailedLookup`);
-the mapping still in place at the cap's size (`InvalidCapability 0`); for
-`Invalidate`, writable (`IllegalOperation`). The flush is l4v's
-`perform_flush` over the frame's range; FL4 does no cache maintenance on a
-device frame in a Stage-2 VSpace. `label` is l4v's flush label. -/
-def decodeExtPageFlush (k : ExtRootKind) (label : Data) (args : List Data) (cap : ArchCap) :
+the mapping still in place at the cap's size (`InvalidCapability 0`; none
+in a high window outside `HIGH_L0_INDEX`, `extVaOk`); for `Invalidate`,
+writable (`IllegalOperation`). The flush is l4v's `perform_flush` over the
+frame's range; FL4 does no cache maintenance on a device frame in a
+Stage-2 VSpace. `label` is l4v's flush label. -/
+def decodeExtPageFlushAt (k : ExtRootKind) (label : Data) (args : List Data) (p : ObjRef)
+    (sz : VMPageSize) (dev : Bool) (mapped : Option (Asid × VSpaceRef)) :
+    SEMonad Z ExtVSpaceInvocation := do
+  NonDetE.whenE (args.length < 2) <| NonDetE.throwError .truncatedMessage
+  let (asid, va) ← match mapped with
+    | some (asid, va) => if asid = 0 then NonDetE.throwError .illegalOperation else NonDetE.returnOk (asid, va)
+    | none => NonDetE.throwError .illegalOperation
+  let start := the args[0]?
+  let «end» := the args[1]?
+  NonDetE.whenE («end» ≤ start) <| NonDetE.throwError (.invalidArgument 1)
+  let size : Word := (1 : Word) <<< pageBitsForSize sz
+  NonDetE.whenE (start ≥ size ∨ «end» > size) <| NonDetE.throwError (.invalidArgument 0)
+  let r ← lookupErrorOnFailure false <| findExtRoot k asid
+  let me ← NonDetE.liftE <| NonDet.gets fun s : State Z =>
+    if extVaOk k va then extMappedEntry s k r p sz va else none
+  match me with
+  | none => NonDetE.throwError (.invalidCapability 0)
+  | some (_, pte) => do
+    NonDetE.whenE (labelToFlushType label = .invalidate ∧ pte.pteRights ≠ vmReadWrite) <|
+      NonDetE.throwError .illegalOperation
+    if k = .stage2 ∧ dev then NonDetE.returnOk (.flush .vspaceNothing)
+    else NonDetE.returnOk <| .flush <|
+      .vspaceFlush (labelToFlushType label) (va + start) (va + «end» - 1) (addrFromPPtr p + start) r asid
+
+/-- **The frame cache invocations of a frame whose ASID names an FL4 root**
+(generation 6: by the cap's kind, FL4's `is_ept`): a Stage-2 frame cap is
+`ept::flush_frame` (`decodeExtPageFlushAt .stage2`); a plain frame cap is
+the `frame_root` path, whose root must be a high window (a Stage-2 root is
+`FailedLookup` `InvalidRoot`, as `findExtRoot .high` gives it). -/
+def decodeExtPageFlush (label : Data) (args : List Data) (cap : ArchCap) :
     SEMonad Z ExtVSpaceInvocation :=
   match cap with
-  | .frameCap p _ sz dev mapped => do
-    NonDetE.whenE (args.length < 2) <| NonDetE.throwError .truncatedMessage
-    let (asid, va) ← match mapped with
-      | some (asid, va) => if asid = 0 then NonDetE.throwError .illegalOperation else NonDetE.returnOk (asid, va)
-      | none => NonDetE.throwError .illegalOperation
-    let start := the args[0]?
-    let «end» := the args[1]?
-    NonDetE.whenE («end» ≤ start) <| NonDetE.throwError (.invalidArgument 1)
-    let size : Word := (1 : Word) <<< pageBitsForSize sz
-    NonDetE.whenE (start ≥ size ∨ «end» > size) <| NonDetE.throwError (.invalidArgument 0)
-    let r ← lookupErrorOnFailure false <| findExtRoot k asid
-    let me ← NonDetE.liftE <| NonDet.gets fun s : State Z => extMappedEntry s k r p sz va
-    match me with
-    | none => NonDetE.throwError (.invalidCapability 0)
-    | some (_, pte) => do
-      NonDetE.whenE (labelToFlushType label = .invalidate ∧ pte.pteRights ≠ vmReadWrite) <|
-        NonDetE.throwError .illegalOperation
-      if k = .stage2 ∧ dev then NonDetE.returnOk (.flush .vspaceNothing)
-      else NonDetE.returnOk <| .flush <|
-        .vspaceFlush (labelToFlushType label) (va + start) (va + «end» - 1) (addrFromPPtr p + start) r asid
+  | .ext (.stage2FrameCap p _ sz dev mapped) => decodeExtPageFlushAt .stage2 label args p sz dev mapped
+  | .frameCap p _ sz dev mapped => decodeExtPageFlushAt .high label args p sz dev mapped
   | _ => NonDetE.liftE NonDet.fail
 
-/-- **`ARMPageTestAndClearAccessed` of a frame mapped in an FL4 root** (FL4
-`vspace.rs` `decode_test_and_clear_accessed`), in place of `Ext/VSpace`'s
-l4v-table walk: a Stage-2 frame (`f.is_ept`), a huge frame, ASID 0 or no
-hardware access-flag updates is `IllegalOperation`; the root of a
-high-window frame (`frame_root`) and its mapping still in place
-(`mapped_entry`), else `InvalidCapability 0`. The result is the frame
-(`performTestAndClearAccessed`: either answer). -/
-def decodeExtTestAndClearAccessed (k : ExtRootKind) (cap : ArchCap) : SEMonad Z ObjRef :=
+/-- **`ARMPageTestAndClearAccessed` of a frame whose ASID names an FL4 root**
+(FL4 `vspace.rs` `decode_test_and_clear_accessed`), in place of
+`Ext/VSpace`'s l4v-table walk: a Stage-2 frame cap (`f.is_ept`), an
+unmapped one, a huge frame, ASID 0 or no hardware access-flag updates is
+`IllegalOperation`; then the root (`frame_root`: a high window, else
+`InvalidCapability 0`) and the mapping still in place (`mapped_entry`; none
+outside `HIGH_L0_INDEX`), else `InvalidCapability 0`. The result is the
+frame (`performTestAndClearAccessed`: either answer). -/
+def decodeExtTestAndClearAccessed (cap : ArchCap) : SEMonad Z ObjRef :=
   match cap with
   | .frameCap p _ sz _ (some (asid, va)) =>
-    if k = .stage2 ∨ sz = .armHugePage ∨ asid = 0 ∨ fl4A64Platform.hwAccessFlag = false
+    if sz = .armHugePage ∨ asid = 0 ∨ fl4A64Platform.hwAccessFlag = false
     then NonDetE.throwError .illegalOperation
     else do
-      let r ← NonDetE.handleE (findExtRoot k asid) fun _ => NonDetE.throwError (.invalidCapability 0)
-      let me ← NonDetE.liftE <| NonDet.gets fun s : State Z => extMappedEntry s k r p sz va
+      let r ← NonDetE.handleE (findExtRoot .high asid) fun _ => NonDetE.throwError (.invalidCapability 0)
+      let me ← NonDetE.liftE <| NonDet.gets fun s : State Z =>
+        if extVaOk .high va then extMappedEntry s .high r p sz va else none
       match me with
       | some _ => NonDetE.returnOk p
       | none => NonDetE.throwError (.invalidCapability 0)
   | _ => NonDetE.throwError .illegalOperation
 
+/-- **`ept::map_frame`**'s checks and result for the frame `p` (rights
+`R`, size `pgsz`, device `dev`, current mapping `mapped`) into the Stage-2
+root `r` of ASID `asid` at the IPA `vaddr`: an unmapped frame comes out a
+plain frame cap when the rights mask leaves no rights (FL4 `e == 0`:
+`mapped: false, is_ept: false`), else a Stage-2 frame cap (`is_ept: true`). -/
+def decodeS2PageMapAt (cte : CslotPtr) (p : ObjRef) (R : CapRights) (pgsz : VMPageSize) (dev : Bool)
+    (mapped : Option (Asid × VSpaceRef)) (r : ObjRef) (asid : Asid) (vaddr rightsMask attr : Data) :
+    SEMonad Z ExtVSpaceInvocation := do
+  checkVpAlignment pgsz vaddr
+  let shift := pageBitsForSize pgsz
+  match mapped with
+  | some (asid', vaddr') => do
+    NonDetE.whenE (asid' ≠ asid) <| NonDetE.throwError (.invalidCapability 1)
+    NonDetE.whenE (vaddr' ≠ vaddr) <| NonDetE.throwError (.invalidArgument 0)
+  | none => do
+    let last := vaddr + mask shift
+    NonDetE.whenE (last > s2IpaLimit ∨ last < vaddr) <| NonDetE.throwError (.invalidArgument 0)
+  let pos ← NonDetE.liftE <| NonDet.gets fun s : State Z => extLookupSlot s s2Geom r vaddr
+  NonDetE.unlessE (pos.shift = shift) <|
+    NonDetE.throwError (.failedLookup false (.missingCapability pos.shift))
+  let vm := maskVmRights R (dataToRights rightsMask)
+  if vm = ∅ then
+    NonDetE.returnOk <| .map (.frameCap p R pgsz dev none) cte .invalidPTE pos.slot
+  else
+    NonDetE.returnOk <| .map (.ext (.stage2FrameCap p R pgsz dev (some (asid, vaddr)))) cte
+      (makeUserPte (addrFromPPtr p) (attribsFromWord attr) vm R pgsz) pos.slot
+
 /-- **`ept::map_frame`** (`ARMPageMap` into a Stage-2 VSpace): `vcap` is the
-extra cap, `vaddr` the IPA. -/
+extra cap, `vaddr` the IPA. A plain frame cap mapped elsewhere is
+`InvalidCapability 1` (FL4 `decode_page_map`: `f.asid != 0 && !f.is_ept`);
+a Stage-2 frame cap may be remapped at its own ASID and IPA. -/
 def decodeS2PageMap (cte : CslotPtr) (frame : ArchCap) (vcap : Cap) (vaddr rightsMask attr : Data) :
     SEMonad Z ExtVSpaceInvocation :=
   match frame with
   | .frameCap p R pgsz dev mapped => do
     let (r, asid) ← checkExtRoot .stage2 vcap 1
-    checkVpAlignment pgsz vaddr
-    let shift := pageBitsForSize pgsz
-    match mapped with
-    | some (asid', vaddr') => do
-      NonDetE.whenE (asid' ≠ asid) <| NonDetE.throwError (.invalidCapability 1)
-      NonDetE.whenE (vaddr' ≠ vaddr) <| NonDetE.throwError (.invalidArgument 0)
-    | none => do
-      let last := vaddr + mask shift
-      NonDetE.whenE (last > s2IpaLimit ∨ last < vaddr) <| NonDetE.throwError (.invalidArgument 0)
-    let pos ← NonDetE.liftE <| NonDet.gets fun s : State Z => extLookupSlot s s2Geom r vaddr
-    NonDetE.unlessE (pos.shift = shift) <|
-      NonDetE.throwError (.failedLookup false (.missingCapability pos.shift))
-    let vm := maskVmRights R (dataToRights rightsMask)
-    if vm = ∅ then
-      NonDetE.returnOk <| .map (.frameCap p R pgsz dev none) cte .invalidPTE pos.slot
-    else
-      NonDetE.returnOk <| .map (.frameCap p R pgsz dev (some (asid, vaddr))) cte
-        (makeUserPte (addrFromPPtr p) (attribsFromWord attr) vm R pgsz) pos.slot
+    NonDetE.whenE (mapped ≠ none) <| NonDetE.throwError (.invalidCapability 1)
+    decodeS2PageMapAt cte p R pgsz dev none r asid vaddr rightsMask attr
+  | .ext (.stage2FrameCap p R pgsz dev mapped) => do
+    let (r, asid) ← checkExtRoot .stage2 vcap 1
+    decodeS2PageMapAt cte p R pgsz dev mapped r asid vaddr rightsMask attr
   | _ => NonDetE.liftE NonDet.fail
 
 /-- **`ept::map_table`** (`ARMPageTableMap` into a Stage-2 VSpace; the
@@ -438,7 +494,7 @@ def decodeExtAsidPoolAssign (pool : ArchCap) (extraCaps : List (Cap × CslotPtr)
   | (vcap, vslot) :: _ =>
     match vcap with
     | .archObjectCap (.ext c) =>
-      if c.mapData = none then do
+      if c.isRoot ∧ c.mapData = none then do
         let p := pool.acapObj
         let base := pool.acapAsidBase
         let asidTable ← NonDetE.liftE <| NonDet.gets fun s : State Z => asidTable s
@@ -453,8 +509,16 @@ def decodeExtAsidPoolAssign (pool : ArchCap) (extraCaps : List (Cap × CslotPtr)
       else NonDetE.throwError (.invalidCapability 1)
     | _ => NonDetE.throwError (.invalidCapability 1)
 
+/-- FL4 `unmapped_frame`: the cap of an unmapped plain frame (`mapped:
+false, is_ept: false`). -/
+def extUnmappedFrame : ArchCap → ArchCap
+  | .ext (.stage2FrameCap p R sz d _) => .frameCap p R sz d none
+  | c => updateMapData c none
+
 /-- **The effects** (FL4's `slot.set_cap` then the descriptor write; the
-unmaps of `ARMPageUnmap` / `ARMPageTableUnmap`, the latter clearing the
+unmaps of `ARMPageUnmap` (by the cap's kind: a Stage-2 frame cap in its
+Stage-2 root, a plain one only in a high window; the cap left an unmapped
+plain frame, `unmapped_frame`) / `ARMPageTableUnmap`, the latter clearing the
 table, FL4 `s.zero(ptr, 4096)`; FL4's ASID assignment, the pool entry
 naming the root). -/
 def performExtVSpace (i : ExtVSpaceInvocation) : SMonad Z (List Data) :=
@@ -465,9 +529,10 @@ def performExtVSpace (i : ExtVSpaceInvocation) : SMonad Z (List Data) :=
     return []
   | .pageUnmap k cap slot => do
     match cap with
-    | .frameCap p _ sz _ (some (asid, va)) => extUnmapPage k sz asid va p
+    | .ext (.stage2FrameCap p _ sz _ (some (asid, va))) => extUnmapPage .stage2 sz asid va p
+    | .frameCap p _ sz _ (some (asid, va)) => NonDet.when (k = .high) <| extUnmapPage .high sz asid va p
     | _ => pure ()
-    setCap (.archObjectCap (updateMapData cap none)) slot
+    setCap (.archObjectCap (extUnmappedFrame cap)) slot
     return []
   | .tableUnmap k cap slot => do
     match cap with

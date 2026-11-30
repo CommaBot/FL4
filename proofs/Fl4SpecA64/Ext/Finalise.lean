@@ -7,9 +7,14 @@ Finalisation (FL4 `objects.rs` `finalise_cap_object`): `fl4FinaliseCap` is
 l4v's `finalise_cap` (CSpace_A, ported unchanged as `finaliseCap`) with these
 hooks, the ported behaviour otherwise:
 
-* a frame cap mapped in a Stage-2 VSpace or an `ArmHighVSpace` (final or
-  not): `extUnmapPage` of its entry (FL4 `ept::unmap` / `unmap_page`; the
-  ported `unmap_page` walks only l4v's page tables and would find none);
+* (generation 6, by the cap's kind as FL4's `is_ept`) a Stage-2 frame cap
+  (`stage2FrameCap`, final or not): `extUnmapPage .stage2` of its entry
+  (FL4 `ept::unmap`, a no-op unless its ASID still names a Stage-2 root); a
+  plain frame cap whose ASID names an `ArmHighVSpace`: `extUnmapPage .high`
+  (FL4 `unmap_page`'s `ROOT_HIGH` walk), one whose ASID names a Stage-2
+  root: nothing (FL4 `unmap_page`'s `unmap_root` finds no Stage-1 or high
+  root); otherwise l4v's (the ported `unmap_page` walks only l4v's page
+  tables);
 * a final page table cap mapped in one: `extUnmapTable` (FL4
   `vspace::unmap_page_table`, which dispatches on the root's kind);
 * a final assigned Stage-2 VSpace or `ArmHighVSpace` cap: l4v's
@@ -63,10 +68,14 @@ def fl4FinaliseCap (cap : Cap) (final : Bool) : SMonad Z (Cap × Cap) :=
   | .archObjectCap (.frameCap p _ sz _ (some (asid, va))) => do
     let k ← extKindOfAsid asid
     match k with
-    | some k => do
-      extUnmapPage k sz asid va p
+    | some .high => do
+      extUnmapPage .high sz asid va p
       return (.nullCap, .nullCap)
+    | some _ => return (.nullCap, .nullCap)
     | none => finaliseCap cap final
+  | .archObjectCap (.ext (.stage2FrameCap p _ sz _ (some (asid, va)))) => do
+    extUnmapPage .stage2 sz asid va p
+    return (.nullCap, .nullCap)
   | .archObjectCap (.pageTableCap p .normalPtT (some (asid, va))) => do
     let k ← extKindOfAsid asid
     match k with
