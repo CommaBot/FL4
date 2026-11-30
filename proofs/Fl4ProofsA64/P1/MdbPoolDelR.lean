@@ -41,6 +41,12 @@ pool cap's `empty_slot` needs it.
 MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved,
 and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 
+(gen 160, Architect 15:34Z, item 1) **`ApP` widened in place**: it also asks a `PageTable p …` cap to name a table
+some `OS` slot's `PageTable` cap named at `s0` (MdbPtCapA's `PtSrc`), so `PoolR` carries `ArmQIAt`'s `PtCap` clause
+through every `PoolR` step: the deletion loop (`LoopME.ciM` needs only `ApP.null` / `ApP.zombie`), `cdt.revoke`
+(MdbRvPool), the `OSKeep` steps and the inserts (MdbHiVsArm's `insert_with_cap.poolR`, which takes the new cap's
+`PtSrc`). **`ApP.of_slot`**, **`PoolR.ap`** (the `AsidPool` half), **`PoolR.ptCap`** (the clause).
+
 Named premises: none. Case facts: none new (`PoolIdx` read).
 -/
 import Fl4ProofsA64.P1.MdbDelIn
@@ -103,13 +109,20 @@ theorem PoolNamed.of_map {s s' : S} (ht : TabKeepOrZero st s s')
 
 /-! ## The carry -/
 
-/-- **An `AsidPool` cap that is one of `OS` at `s0`** (the cap predicate `CapInv` carries). -/
+/-- **An `AsidPool` cap that is one of `OS` at `s0`** (the cap predicate `CapInv` carries); (gen 160, ruling item 1)
+**and a `PageTable` cap naming a table some `OS` slot's `PageTable` cap named at `s0`** (MdbPtCapA's `PtSrc`, so
+`PoolR` carries `ArmQIAt`'s `PtCap` clause through the deletion family and `cdt.revoke`). -/
 def ApP (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s0 : S) (c : capability.Cap) : Prop :=
-  ∀ p b, c = .AsidPool p b → ∃ y0 ∈ OS, capA st s0 y0 = .AsidPool p b
+  (∀ p b, c = .AsidPool p b → ∃ y0 ∈ OS, capA st s0 y0 = .AsidPool p b) ∧ PtSrc st OS s0 c
 
-theorem ApP.null (s0 : S) : ApP st OS s0 .Null := fun _ _ h => by cases h
+theorem ApP.null (s0 : S) : ApP st OS s0 .Null := ⟨fun _ _ h => (by cases h), PtSrc.null s0⟩
 
-theorem ApP.zombie (s0 : S) (p t n : U64) : ApP st OS s0 (.Zombie p t n) := fun _ _ h => by cases h
+theorem ApP.zombie (s0 : S) (p t n : U64) : ApP st OS s0 (.Zombie p t n) :=
+  ⟨fun _ _ h => (by cases h), PtSrc.zombie s0 p t n⟩
+
+/-- (gen 160) An `OS` slot's cap at `s0` satisfies `ApP s0`. -/
+theorem ApP.of_slot {s0 : S} {y : U64} (hy : y ∈ OS) : ApP st OS s0 (capA st s0 y) :=
+  ⟨fun _ _ hc => ⟨y, hy, hc⟩, PtSrc.of_slot hy rfl⟩
 
 /-- **No `AsidPool` cap.** -/
 def NoAp (c : capability.Cap) : Prop := ∀ p b, c ≠ .AsidPool p b
@@ -123,7 +136,16 @@ def PoolR (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s0 s : S) 
   CapInv st (ApP st OS s0) OS s ∧ PoolCN st OS s0 s
 
 theorem PoolR.refl (s0 : S) : PoolR st OS s0 s0 :=
-  ⟨fun y hy _ _ hc => ⟨y, hy, hc⟩, TabKeepOrZero.refl s0, id⟩
+  ⟨fun y hy => ApP.of_slot hy, TabKeepOrZero.refl s0, id⟩
+
+/-- (gen 160) `PoolR`'s `AsidPool` half. -/
+theorem PoolR.ap {s0 s : S} (Q : PoolR st OS s0 s) :
+    ∀ y ∈ OS, ∀ p b, capA st s y = .AsidPool p b → ∃ y0 ∈ OS, capA st s0 y0 = .AsidPool p b :=
+  fun y hy => (Q.1 y hy).1
+
+/-- (gen 160) **`PoolR` gives `ArmQIAt`'s `PtCap` clause** (`PtSrc.ptCap`). -/
+theorem PoolR.ptCap {s0 s : S} (Q : PoolR st OS s0 s) : ∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s :=
+  PtSrc.ptCap fun y hy => (Q.1 y hy).2
 
 /-- **`PoolR` along a step keeping every `OS` word and every table word.** -/
 theorem PoolR.keep {s0 s s' : S} (Q : PoolR st OS s0 s) (k : OSKeep st OS s s') (hk : L.ksb s' = L.ksb s)
@@ -357,7 +379,7 @@ theorem finPool (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ks
   by_cases hap : ∃ p b, c = .AsidPool p b
   · obtain ⟨p, b, rfl⟩ := hap
     rw [fin_cap_eq_obj (by simp)]
-    have hPIs : PoolIdx st OS s := PoolIdx.of_frame hk hC.1.old (fun y hy q b' hcy => hA y hy q b' hcy) hPI
+    have hPIs : PoolIdx st OS s := PoolIdx.of_frame hk hC.1.old (fun y hy q b' hcy => (hA y hy).1 q b' hcy) hPI
     cases f
     · have e0 : objects.finalise_cap_object st ar s a (.AsidPool p b) false = ok ((.Null, .Null), s, a) := by
         unfold objects.finalise_cap_object; rfl
@@ -486,8 +508,8 @@ theorem ArmQIAt.ofDelR {s0 s : S} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (
     ArmQIAt st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
   have ht := Q.2.1
   ⟨⟨R.sys, R.sym, by obtain ⟨Ac', hb⟩ := R.jv.1.parts; exact ⟨Ac', hb.blk⟩, fun _ => R.vc,
-    PoolOff.ofTZ ht, Q.2.2, fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.1 y hy p b hc) hPI0⟩,
-    ht⟩
+    PoolOff.ofTZ ht, Q.2.2, fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0,
+    Q.ptCap⟩, ht⟩
 
 /-- **The deletion family's wrapper** (module docstring): `DelR ∧ PoolR` at `s` give `ArmQI` at the decode's own heap
 and slots, and the table kept or zeroed, from the decode's state `s0`. -/

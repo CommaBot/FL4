@@ -100,7 +100,7 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (cdt.insert_with_cap.lrF (nc := .IrqHandler irq) hO (LR.self s1) hx hy hxy hyc hsc' (fun h => by cases h)
       trivial (hm.lnk hO hx).2))
     (cdt.insert_with_cap.poolR (nc := .IrqHandler irq) hO hvr hk1 hm hx hy hxy hyc hsc' (fun h => by cases h)
-      trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) hy0' Q1)) ?_
+      trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h) hy0' Q1)) ?_
   rintro s2 ⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩
   refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2⟩
   by_cases e1 : z = y

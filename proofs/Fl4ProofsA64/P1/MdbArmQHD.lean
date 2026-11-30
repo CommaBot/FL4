@@ -10,7 +10,14 @@ dispatcher over MdbArmQH's `ArmDecHyps`, extended in place by new arms while `pa
   AckVPPI / WriteReg / InjectIRQ (MdbVcArmQ's `ackVppi_armQIAt`, `vcWr_armQIAt`); (gen 155) VCPU ReadState /
   WriteState (MdbVcStQ's `vcSt_armQIAt`); (gen 156) VCPU SetTCB (MdbSetTcbQ's `setTcb_armQIAt`), the read-only page-table arms (MdbVsFlQ's
   `vsFl_armQIAt`: a `Pml4` cap; `pgFl_armQIAt`: a `Frame` cap at the page cache labels; `pdInv_armQIAt`: a
-  `PageDirectory` / `Pdpt` cap).
+  `PageDirectory` / `Pdpt` cap); (gen 157) Page GetAddress (MdbVsGaQ's `getAddr_armQIAt`); (gen 158) Page Unmap of a Stage-1 frame
+  (`is_ept = false`; MdbVsUnmQ's `pgUnmap_armQIAt`, on `ArmDecHyps.vs`); (gen 159, Architect 15:01Z) Page
+  TestAndClearAccessed (MdbVsMapA's `tca_armQIAt`), Page Map and PageTable Map into a Stage-1 or `HighVSpace` VSpace
+  (MdbVsMapB's `pgMap_armQIAt`, `ptMap_armQIAt`, on `ArmDecHyps.vs` / `ptKs`). (gen 159, ruling item 2) `DecArmQH`
+  sees the state and the extra caps (`DecArmQH st s cap lbl extra`); the temporary Stage-2 exclusions stay inside it:
+  `is_ept = false` at Page Unmap, MdbVsMapA's `Ex0NoEpt` (extra slot 0 null or not an `Ept` cap) at Page Map /
+  PageTable Map. (gen 160, Architect 15:34Z, F3) PageTable Unmap (MdbVsMapC's `ptUnmap_armQIAt`, the mapped
+  ASID's entry not tag 1 by MdbVsMapA's `NoS2At`; the no-wrap bound from the widened `ArmDecHyps.ptCap`).
 * Top **`syscall.decode_invocation.armQHAt`** (post `ArmQIAt ∧ TabKeepOrZero`), its `ArmQI` form **`armQH`**. Each
   case is an existing top (`armQZ2At`, `armKQ3At`, `ssp_armQIAt`, `irqCtl_armQIAt`, `ntfn_armQIAt`, `ep_armQIAt`; no
   body copied). (gen 151, Architect 11:49Z) `DecArmQZ3` / `armQZ3At` / `armQZ3` / `ArmDecHyps.armQZ3At` retired. (gen 150) `armQHAt` / `armQH` take QueueDecIrq's [P] **`MaxSpi ar`** beside `P0.ArchTotal ar` (a pure
@@ -27,6 +34,10 @@ import Fl4ProofsA64.P1.MdbVcArmQ
 import Fl4ProofsA64.P1.MdbVcStQ
 import Fl4ProofsA64.P1.MdbSetTcbQ
 import Fl4ProofsA64.P1.MdbVsFlQ
+import Fl4ProofsA64.P1.MdbVsGaQ
+import Fl4ProofsA64.P1.MdbVsUnmQ
+import Fl4ProofsA64.P1.MdbVsMapB
+import Fl4ProofsA64.P1.MdbVsMapC
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -46,7 +57,8 @@ variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The arms of the entry-hypothesis dispatcher** (module docstring; extended in place). -/
-def DecArmQH (cap : capability.Cap) (lbl : U64) : Prop :=
+def DecArmQH (st : machine.Store S) [L : LawfulStore st] (s : S) (cap : capability.Cap) (lbl : U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) : Prop :=
   (DecArmDelQ cap lbl ∨ DecArmKQ3 cap lbl) ∨ (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetSchedParams) ∨ cap = .IrqControl ∨
     (∃ n b sd rv, cap = .Notification n b sd rv) ∨ (∃ e b sd rv g gr, cap = .Endpoint e b sd rv g gr) ∨
     (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
@@ -60,7 +72,15 @@ def DecArmQH (cap : capability.Cap) (lbl : U64) : Prop :=
     (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧
       (lbl = fl4_abi.label.ARMPageClean_Data ∨ lbl = fl4_abi.label.ARMPageInvalidate_Data ∨
         lbl = fl4_abi.label.ARMPageCleanInvalidate_Data ∨ lbl = fl4_abi.label.ARMPageUnify_Instruction)) ∨
-    ((∃ p m x v, cap = .PageDirectory p m x v) ∨ (∃ p m x v, cap = .Pdpt p m x v))
+    ((∃ p m x v, cap = .PageDirectory p m x v) ∨ (∃ p m x v, cap = .Pdpt p m x v)) ∨
+    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageGetAddress) ∨
+    (∃ fp fsz fr fd fm fa fv, cap = .Frame fp fsz fr fd fm false fa fv ∧ lbl = fl4_abi.label.ARMPageUnmap) ∨
+    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧
+      lbl = fl4_abi.label.ARMPageTestAndClearAccessed) ∨
+    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageMap ∧
+      Ex0NoEpt st s extra) ∨
+    (∃ p m a v, cap = .PageTable p m a v ∧ lbl = fl4_abi.label.ARMPageTableMap ∧ Ex0NoEpt st s extra) ∨
+    (∃ p m a v, cap = .PageTable p m a v ∧ lbl = fl4_abi.label.ARMPageTableUnmap ∧ (m = true → NoS2At st s a))
 
 /-- **`decode_invocation` to `ArmQIAt ∧ TabKeepOrZero` on every `DecArmQH` arm** (module docstring). -/
 theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
@@ -69,16 +89,18 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
+    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H s cap)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H Pt s cap)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   rcases hc with (hc | hc) | ⟨t, rfl, hl⟩ | rfl | ⟨n, b, sd, rv, rfl⟩ | ⟨e, b, sd, rv, g, gr, rfl⟩ | ⟨t, rfl, hl⟩ |
     ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
-    ⟨p, m, x, rfl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc
+    ⟨p, m, x, rfl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ |
+    ⟨fp', fsz, fr, fd, fm, fa, fv, rfl, hl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ |
+    ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl, hEx⟩ | ⟨p, m, x, v, rfl, hl, hEx⟩ | ⟨p, m, x, v, rfl, hl, hn⟩
   · exact syscall.decode_invocation.armQZ2At hA I hKZ hPI D P B Y hcap hks a (Or.inl hc) hIq hSC len blk call don
       fp buf
   · exact syscall.decode_invocation.armKQ3At hA I D P B Y hcap hks Hy.mcp Hy.cs a hc len blk call don fp buf
@@ -96,6 +118,12 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
   · exact syscall.decode_invocation.vsFl_armQIAt hA I D P B Y hks a lbl len blk call don fp buf
   · exact syscall.decode_invocation.pgFl_armQIAt hA I D P B Y hks a hl len blk call don fp buf
   · exact syscall.decode_invocation.pdInv_armQIAt D B Y a hc lbl len blk call don fp buf
+  · exact syscall.decode_invocation.getAddr_armQIAt I D P B Y hks a hl len blk call don fp buf
+  · exact syscall.decode_invocation.pgUnmap_armQIAt hA I D P B Y Hy hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.tca_armQIAt hA I D P B Y Hy a hl len blk call don fp buf
+  · exact syscall.decode_invocation.pgMap_armQIAt hA I D P B Y Hy hcap hEx a hl len blk call don fp buf
+  · exact syscall.decode_invocation.ptMap_armQIAt hA I D P B Y Hy hcap hEx a hl len blk call don fp buf
+  · exact syscall.decode_invocation.ptUnmap_armQIAt hA I D P B Y Hy hcap hn a hl len blk call don fp buf
 
 /-- **`armQHAt` in `ArmQI` form** (`ArmQIAt.toQI`). -/
 theorem syscall.decode_invocation.armQH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
@@ -104,10 +132,10 @@ theorem syscall.decode_invocation.armQH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) 
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
+    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H s cap)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : ArmDecHyps st H Pt s cap)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=

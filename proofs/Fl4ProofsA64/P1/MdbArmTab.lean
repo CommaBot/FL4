@@ -101,7 +101,7 @@ theorem ArmQIAt.ofW {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 �
     ArmQIAt st H Cs OS Vc ia ie s s' :=
   have ht := tab_of_w hvr w hW
   ⟨hS.1, hS.2, ⟨Ac', hb⟩, fun h => CapInv.keepO h k, PoolOff.ofTab w.1 ht, PoolNamed.ofTab w.1 ht k,
-    fun _ => PoolIdx.ofTab w.1 ht k⟩
+    fun _ => PoolIdx.ofTab w.1 ht k, fun _ h => PtCap.ofOSK k h⟩
 
 /-- **The generic wrapper's core** (module docstring): `ArmQI` at the decode's own heap and slots from the arm's
 `SysL ∧ SymL`, its end `BlkOK`, and a footprint with no table word that keeps every `OS` word. -/
