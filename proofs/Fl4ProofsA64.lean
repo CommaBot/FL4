@@ -736,6 +736,7 @@ import Fl4ProofsA64.P2.CutVtA
 import Fl4ProofsA64.P2.GateAgA
 import Fl4ProofsA64.P2.BootEpA
 import Fl4ProofsA64.P1.BootW1
+import Fl4ProofsA64.P1.BootW1Bxi
 import Fl4ProofsA64.P1.S1aEpoch
 import Fl4ProofsA64.P1.MdbGrowN
 import Fl4ProofsA64.P1.S1aTcbN
