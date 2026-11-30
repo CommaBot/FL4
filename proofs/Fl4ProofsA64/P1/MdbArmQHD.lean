@@ -22,7 +22,9 @@ dispatcher over MdbArmQH's `ArmDecHyps`, extended in place by new arms while `pa
   Architect 17:09Z, F4) `armQHAt` / `armQH` take QueueS2Ty's [P] **`hPl : ArchPlat ar`** and the bundle at
   `n := hPl.ipa` (`ArmDecHyps st H Pt hPl.ipa s cap`); Page Unmap of any frame (a Stage-2 one, `is_ept = true`, by
   MdbEptUnmQ's `pgUnmapE_armQIAt`) and PageTable Unmap of every pool tag (MdbEptUnmQ's `ptUnmapS_armQIAt`; `NoS2At`
-  lifted).
+  lifted); (gen 162, item 2) Page Map and PageTable Map with any extra cap (MdbEptMapQ's `pgMapS_armQIAt`,
+  `ptMapS_armQIAt`: an `Ept` cap in extra slot 0 by `ept::map_frame` / `ept::map_table`; `Ex0NoEpt` lifted) — every
+  Stage-2 EPT arm. `DecArmQH`'s binders `s` / `extra` are kept (statement unchanged) though no arm reads them now.
 * Top **`syscall.decode_invocation.armQHAt`** (post `ArmQIAt ∧ TabKeepOrZero`), its `ArmQI` form **`armQH`**. Each
   case is an existing top (`armQZ2At`, `armKQ3At`, `ssp_armQIAt`, `irqCtl_armQIAt`, `ntfn_armQIAt`, `ep_armQIAt`; no
   body copied). (gen 151, Architect 11:49Z) `DecArmQZ3` / `armQZ3At` / `armQZ3` / `ArmDecHyps.armQZ3At` retired. (gen 150) `armQHAt` / `armQH` take QueueDecIrq's [P] **`MaxSpi ar`** beside `P0.ArchTotal ar` (a pure
@@ -45,6 +47,7 @@ import Fl4ProofsA64.P1.MdbVsUnmQ
 import Fl4ProofsA64.P1.MdbVsMapB
 import Fl4ProofsA64.P1.MdbVsMapC
 import Fl4ProofsA64.P1.MdbEptUnmQ
+import Fl4ProofsA64.P1.MdbEptMapQ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -84,9 +87,8 @@ def DecArmQH (st : machine.Store S) [L : LawfulStore st] (s : S) (cap : capabili
     (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageUnmap) ∨
     (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧
       lbl = fl4_abi.label.ARMPageTestAndClearAccessed) ∨
-    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageMap ∧
-      Ex0NoEpt st s extra) ∨
-    (∃ p m a v, cap = .PageTable p m a v ∧ lbl = fl4_abi.label.ARMPageTableMap ∧ Ex0NoEpt st s extra) ∨
+    (∃ fp fsz fr fd fm fe fa fv, cap = .Frame fp fsz fr fd fm fe fa fv ∧ lbl = fl4_abi.label.ARMPageMap) ∨
+    (∃ p m a v, cap = .PageTable p m a v ∧ lbl = fl4_abi.label.ARMPageTableMap) ∨
     (∃ p m a v, cap = .PageTable p m a v ∧ lbl = fl4_abi.label.ARMPageTableUnmap) ∨
     (∃ p l m a v, cap = .Ept p l m a v)
 
@@ -108,7 +110,7 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
     ⟨p, m, x, rfl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ |
     ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ |
-    ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl, hEx⟩ | ⟨p, m, x, v, rfl, hl, hEx⟩ | ⟨p, m, x, v, rfl, hl⟩ |
+    ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | ⟨p, m, x, v, rfl, hl⟩ | ⟨p, m, x, v, rfl, hl⟩ |
     ⟨p, l, m, x, v, rfl⟩
   · exact syscall.decode_invocation.armQZ2At hA I hKZ hPI D P B Y hcap hks a (Or.inl hc) hIq hSC len blk call don
       fp buf
@@ -132,8 +134,8 @@ theorem syscall.decode_invocation.armQHAt (hA : P0.ArchTotal ar) (hM : MaxSpi ar
     · exact syscall.decode_invocation.pgUnmap_armQIAt hA I D P B Y Hy hcap a hl len blk call don fp buf
     · exact syscall.decode_invocation.pgUnmapE_armQIAt hA hPl I D P B Y Hy.vs hcap a hl len blk call don fp buf
   · exact syscall.decode_invocation.tca_armQIAt hA I D P B Y Hy a hl len blk call don fp buf
-  · exact syscall.decode_invocation.pgMap_armQIAt hA I D P B Y Hy hcap hEx a hl len blk call don fp buf
-  · exact syscall.decode_invocation.ptMap_armQIAt hA I D P B Y Hy hcap hEx a hl len blk call don fp buf
+  · exact syscall.decode_invocation.pgMapS_armQIAt hA hPl I D P B Y Hy hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.ptMapS_armQIAt hA hPl I D P B Y Hy hcap a hl len blk call don fp buf
   · exact syscall.decode_invocation.ptUnmapS_armQIAt hA hPl I D P B Y Hy Hy.vs hcap a hl len blk call don fp buf
   · exact syscall.decode_invocation.ept_armQIAt hA I D P B Y hks a lbl len blk call don fp buf
 
