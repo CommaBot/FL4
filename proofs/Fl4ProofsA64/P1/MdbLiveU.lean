@@ -62,6 +62,10 @@ CNode in the RAM source region, which `KsOffA` keeps off the state block holding
 (gen 133) **`UtX`** (the user size bound and the kept heap's relation to the decode's: kept or inside the hole) at each
 creation end: `sysLI`'s body moved to **`untyped.decode.sysLX`**, whose `hI` also receives `UtX` (`UtX.refl` without a
 reset and at a device reset, `UtX.drop` at a RAM reset); `sysLI` is its projection (statement byte-identical).
+
+(gen 134) **`untyped.decode.sysLY`**: `sysLX`'s body moved, its `hI` also receives the creation's arguments (`UtArgs`
+of the decode, or `win = 0` at the reset's preempted exit; S1aUser's `NtOffU` reads where the new objects lie); `sysLX`
+is its projection (statement byte-identical).
 -/
 import Fl4ProofsA64.P1.MdbLiveC
 open Aeneas Aeneas.Std Result
@@ -2115,9 +2119,9 @@ theorem UtX.drop {lo hi : Nat} {us : U64} (hR : RegionIn H lo hi) (h : us.val < 
     · exact Or.inl ((Heap.drop_of_not hD).trans hq)⟩
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 133) **`sysLI` with `UtX` at every creation's end** (`sysLI`'s gen-77 body, moved; `sysLI` is now its
-projection). -/
-theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+/-- (gen 134) **`sysLX` with the creation's arguments at every end** (`UtArgs` of the decode, or an empty window at the
+reset's preempted exit; gen 133's `sysLX` body, moved; `sysLX` is now its projection). -/
+theorem untyped.decode.sysLY (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
@@ -2125,6 +2129,7 @@ theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
     (lbl len buf : U64) (I : Heap → Set U64 → S → Prop) (hI0 : I H OS s0)
     (hI : ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
       UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
         I H' OS1 s') :
     untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
       ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ := by
@@ -2152,7 +2157,7 @@ theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
           ⟨U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
             (fun j hj h5 => ⟨us.val, hHn (UtArgs.dev5 hU h5) j hj _ (by rw [h5]; simp [newKind])⟩),
             U.ct R B.ly B.ct (UtArgs.us64 hU), ⟨U.fo R B.fo (UtDecP.fo R hal hA0 hAw), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
-          hI H H' OS s1 s' lo hi aligned nt us dest off win U (UtX.refl (UtArgs.us64 hU))⟩)) ?_
+          hI H H' OS s1 s' lo hi aligned nt us dest off win U (UtX.refl (UtArgs.us64 hU)) (Or.inr ⟨_, hU⟩)⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨⟨⟨-, h1, h2, h3⟩, h4⟩, ⟨h5, h6, h7⟩, h8⟩
     exact ⟨H', OS, ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.1.cn, h8.1.1.bh, h8.1.2.1, h8.1.2.2.1, h8.1.2.2.2.1,
       h8.1.2.2.2.2.1, h8.1.2.2.2.2.2.1, h8.1.2.2.2.2.2.2⟩, h8.2⟩
@@ -2180,7 +2185,7 @@ theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
         have U := UtEnd.drop0 R F (rst_words w hsw hw1) keep hci
         ⟨(UtEnd.sysL0 R B F U).1, (UtEnd.sysL0 R B F U).2,
           hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64 U
-          (UtX.drop (R.ur.rin R.src R.cap) (by first | decide | simp))⟩)
+          (UtX.drop (R.ur.rin R.src R.cap) (by first | decide | simp)) (Or.inl rfl)⟩)
       (fun s1 a1 hw1 keep C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveR hA C hb0 a1) fun r ⟨E, X⟩ =>
         UtEnd.live (I := fun H2 O2 s2 =>
         (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
@@ -2193,7 +2198,7 @@ theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
                 have := (CrtA.of_args R hU).aw
                 rcases hx.2 with h | h <;> omega), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
             hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) aligned nt us dest off win U
-              (UtX.drop (R.ur.rin R.src R.cap) (UtArgs.us64 hU))⟩) hBT
+              (UtX.drop (R.ur.rin R.src R.cap) (UtArgs.us64 hU)) (Or.inr ⟨_, hU⟩)⟩) hBT
           ⟨CrtA.of_args R hU, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
             hHH', hEx, UtArgs.dcv R.ty R.ext hU,
@@ -2216,7 +2221,7 @@ theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
             ⟨U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
               (fun j hj h5 => absurd (UtArgs.dev5 hU h5) (by simp)),
               U.ct R B.ly B.ct (UtArgs.us64 hU), ⟨U.fo R B.fo (fun h => absurd h (by simp)), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
-            hI _ _ _ _ _ 0 0 aligned nt us dest off win U (UtX.refl (UtArgs.us64 hU))⟩) (fun _ h _ => h)
+            hI _ _ _ _ _ 0 0 aligned nt us dest off win U (UtX.refl (UtArgs.us64 hU)) (Or.inr ⟨_, hU⟩)⟩) (fun _ h _ => h)
           ⟨CrtA.of_args R hU, fun _ _ h => h, fun _ _ _ => Or.inr (Nat.zero_le _),
             ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT, fun _ h => h, fun x hx _ => hx,
             R.src, (w.trans hw1).mono fun b hb' => by
@@ -2228,6 +2233,21 @@ theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
             q.idleT⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2⟩, h9⟩
+
+/-- (gen 133) **`sysLI` with `UtX` at every creation's end** (gen 134: a projection of `sysLY`). -/
+theorem untyped.decode.sysLX (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s0) (a : A)
+    (lbl len buf : U64) (I : Heap → Set U64 → S → Prop) (hI0 : I H OS s0)
+    (hI : ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
+      UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        I H' OS1 s') :
+    untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ :=
+  untyped.decode.sysLY hA D P B hcap hfm a lbl len buf I hI0
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X _ => hI H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X
 
 /-- (gen 77) **`untyped.decode.sysL` with a further invariant `I`** of the heap and slots after: `I` at the decode's
 start (its error exits) and from every creation's end facts `UtEnd` (the reset's preempted exit, a creation with or
