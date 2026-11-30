@@ -97,6 +97,58 @@ theorem jStab_toR {s : S} {a : A} {σ : Fl4Spec.State Unit} (h : JStab (L := L) 
   obtain ⟨G, V, Ac, Lst, D, J⟩ := h
   exact ⟨G, V, Ac, Lst, D, J.toR⟩
 
+set_option maxHeartbeats 4000000 in
+/-- (P2-NBW gen 3) **`handle_recv` at a `JAtZ` state for any relation `Rel` its three leaves end in** (the shell of
+`handle_recvJStL` with `RecvRelSF` generalised to `Rel`: the registers, the lookup, the looked-up caps' objects and the
+bound TCB read from `J`; the endpoint, notification and cap-fault leaves at `Rel` named). `handle_recvJStL` is its
+instance at `Rel := RecvRelSF Z H Cs s`. -/
+theorem handle_recvJStG (hAT : P0.ArchTotal arI) (Rel : S → A → Fl4Spec.State Unit → Prop) (s : S) (a : A)
+    (σ : Fl4Spec.State Unit) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64}
+    (hct : sched.cur_thread st s = ok ct) (blocking canReply : Bool)
+    (hIpc : ∀ p b sd g gr rc rc', (∃ x, σ.kheap p.bv = some (.endpoint x)) →
+      ((rc = .Null ∧ rc' = .nullCap) ∨
+        (CapRel rc rc' ∧ ∃ q g', rc = .Reply q g' ∧ ∃ x, σ.kheap q.bv = some (.reply x))) →
+      JHeld (L := L) Z.th s (.Endpoint p b sd true g gr) → (∀ q g', rc = .Reply q g' → JHeld (L := L) Z.th s rc) →
+      endpoint.receive_ipc st arI s a ct (.Endpoint p b sd true g gr) blocking rc ⦃ r =>
+        ∃ z ∈ (Fl4Spec.receiveIpc (Z := Unit) ct.bv (absCap (.Endpoint p b sd true g gr)) blocking rc' σ).1,
+          Rel r.1 r.2 z.2 ⦄)
+    (hSig : ∀ p b w rd ac, CapRel (.Notification p b w rd) ac → (∃ x, σ.kheap p.bv = some (.notification x)) →
+      JHeld (L := L) Z.th s (.Notification p b w rd) →
+      notification.receive_signal st arI s a ct p blocking ⦃ r =>
+        ∃ z ∈ (Fl4Spec.receiveSignal (Z := Unit) ct.bv ac blocking σ).1, Rel r.1 r.2 z.2 ⦄)
+    (hFlt : ∀ cptr lf lf', LookupFaultRel lf lf' →
+      faults.handle_fault st arI s a ct (.Cap cptr true lf) ⦃ r =>
+        ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv
+          (.capFault (Fl4Spec.ofBl (Fl4Spec.toBl cptr.bv)) true lf') σ).1, Rel r.1 r.2 z.2 ⦄) :
+    syscall.handle_recv st arI s a blocking canReply ⦃ r =>
+      ∃ z ∈ (Fl4Spec.handleRecv (Z := Unit) blocking canReply σ).1, Rel r.1 r.2 z.2 ⦄ := by
+  obtain ⟨hcur, -⟩ := J.curEq hct
+  obtain ⟨htcb, xs, hks⟩ := J.xtop.curTcb hcur
+  have hctT : ct ∈ Z.T := TopSR.cur_mem J.xtop.fin.1 hcur.symm
+  have hI := J.xtop.irelK J.ks J.buf
+  have hxs := hI.1.toE.at_tcb hctT hks
+  have hR := J.xtop.rel.2.1.1
+  have hV := J.xtop.rel.2.1.2.1
+  refine handle_recv_refinesH Rel (JHeld (L := L) Z.th s) s a σ blocking canReply
+    ct hct hcur hks
+    (by rw [← regIdx_cap]; exact hxs.regs _) (by rw [← regIdx_reply]; exact hxs.regs _)
+    (fun cptr => lookup_cap_refines Z.th s σ hR hV ct htcb cptr)
+    (fun cptr => WP.spec_mono (lookup_cap_held Z.th s σ hR hV ct htcb cptr) fun r hr c hc => ⟨?_, hr c hc⟩)
+    ⟨hIpc, hSig, recv_bound_leaf hI.1 J.obj, hFlt⟩
+  obtain ⟨y, hy, hcv⟩ := hr c hc
+  obtain ⟨Tr, Cq, hJ⟩ := J.jpl
+  cases c with
+  | Endpoint p b x1 x2 x3 x4 =>
+    obtain ⟨xe, hke, -⟩ := hI.1.ep p (J.hset.1 p ((hJ.typed _ hy).1 p b x1 x2 x3 x4 hcv))
+    exact ⟨xe, hke⟩
+  | Reply p g =>
+    obtain ⟨xr, hkr, -⟩ := hI.1.reply p (J.hset.2.2 p ((hJ.typed _ hy).2.2 p g hcv))
+    exact ⟨xr, hkr⟩
+  | Notification p b w r =>
+    obtain ⟨xn, hkn, -⟩ := hI.1.ntfn p (J.capN ⟨y, b, w, r, hy, hcv⟩).1
+    exact ⟨xn, hkn⟩
+  | _ => trivial
+
 set_option maxHeartbeats 8000000 in
 /-- (p3J gen 51) **`handle_recv` at a dispatch state, stable, with its footprint, all three leaves named** (the
 shell of `handle_recvJSt` without `Entered`: the notification leaf `hSig` and the cap-fault leaf `hFlt` at
@@ -119,32 +171,7 @@ theorem handle_recvJStL (hAT : P0.ArchTotal arI) {V : XVs} (s : S) (a : A) (σ :
     syscall.handle_recv st arI s a blocking canReply ⦃ r =>
       ∃ z ∈ (Fl4Spec.handleRecv (Z := Unit) blocking canReply σ).1,
         RecvRelSF (L := L) arI AR Z H Cs s r.1 r.2 z.2 ⦄ := by
-  obtain ⟨hcur, -⟩ := J.curEq hct
-  obtain ⟨htcb, xs, hks⟩ := J.xtop.curTcb hcur
-  have hctT : ct ∈ (Z.mv Z.G V).T := TopSR.cur_mem J.xtop.fin.1 hcur.symm
-  have hI := J.xtop.irelK J.ks J.buf
-  have hxs := hI.1.toE.at_tcb hctT hks
-  have hR := J.xtop.rel.2.1.1
-  have hV := J.xtop.rel.2.1.2.1
-  refine handle_recv_refinesH (RecvRelSF (L := L) arI AR Z H Cs s) (JHeld (L := L) Z.th s) s a σ blocking canReply
-    ct hct hcur hks
-    (by rw [← regIdx_cap]; exact hxs.regs _) (by rw [← regIdx_reply]; exact hxs.regs _)
-    (fun cptr => lookup_cap_refines Z.th s σ hR hV ct htcb cptr)
-    (fun cptr => WP.spec_mono (lookup_cap_held Z.th s σ hR hV ct htcb cptr) fun r hr c hc => ⟨?_, hr c hc⟩)
-    ⟨hIpc, hSig, recv_bound_leaf hI.1 J.obj, hFlt⟩
-  obtain ⟨y, hy, hcv⟩ := hr c hc
-  obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-  cases c with
-  | Endpoint p b x1 x2 x3 x4 =>
-    obtain ⟨xe, hke, -⟩ := hI.1.ep p (J.hset.1 p ((hJ.typed _ hy).1 p b x1 x2 x3 x4 hcv))
-    exact ⟨xe, hke⟩
-  | Reply p g =>
-    obtain ⟨xr, hkr, -⟩ := hI.1.reply p (J.hset.2.2 p ((hJ.typed _ hy).2.2 p g hcv))
-    exact ⟨xr, hkr⟩
-  | Notification p b w r =>
-    obtain ⟨xn, hkn, -⟩ := hI.1.ntfn p (J.capN ⟨y, b, w, r, hy, hcv⟩).1
-    exact ⟨xn, hkn⟩
-  | _ => trivial
+  exact handle_recvJStG hAT (RecvRelSF (L := L) arI AR Z H Cs s) s a σ J hct blocking canReply hIpc hSig hFlt
 
 set_option maxHeartbeats 8000000 in
 /-- (p3J gen 30) **`handle_recv` at a dispatch state, stable, with its footprint, the endpoint leaf named**
@@ -179,17 +206,11 @@ theorem handle_recvJSt (hAT : P0.ArchTotal arI) {V : XVs} (s : S) (a : A) (σ : 
       (fun r ⟨⟨z, hz, hr1, hr2⟩, hW⟩ => ⟨z, hz, hr1, jStab_toR (JStab.mv hr2), hW⟩)) hFlt
 
 set_option maxHeartbeats 4000000 in
-/-- (p3J gen 30) **`dispatch_syscall` for the receiving syscalls at a dispatch state, stable, with its
-footprint** (`handle_recvJSt`; the if-chain as XTopJointDispatch's `dispatch_recvJ`). -/
-theorem dispatch_recvJSt (hAT : P0.ArchTotal arI) {V : XVs} (s : S) (a : A) (σ : Fl4Spec.State Unit)
-    (J : JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s a σ) [VxE (Z.mv Z.G V)] (hni : Entered σ) {ct : U64}
-    (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
-    (hvfh : ∀ x, σ.kheap σ.curThread = some (.tcb x) → Fl4Spec.validFaultHandler x.tcbFaultHandler)
-    (hC : SInvCk.CKI σ) (number : I64) (bl cr : Bool) (hn : RecvSys number bl cr)
-    (hIpc : RecvIpcLeafSF (L := L) arI AR Z H Cs ct bl s a σ) :
-    syscall.dispatch_syscall st arI s a number ⦃ r =>
-      ∃ z ∈ (Fl4Spec.handleRecv (Z := Unit) bl cr σ).1, RecvRelSF (L := L) arI AR Z H Cs s r.1 r.2 z.2 ⦄ := by
-  have h := handle_recvJSt hAT s a σ J hni hct hnq hvfh hC bl cr hIpc
+/-- (P2-NBW gen 3) **`dispatch_syscall` of a receiving syscall is its `handle_recv`** (the if-chain of
+`dispatch_recvJSt`, for any postcondition). -/
+theorem dispatch_of_recv {P : S × A → Prop} (s : S) (a : A) {ct : U64} (hct : sched.cur_thread st s = ok ct)
+    (number : I64) (bl cr : Bool) (hn : RecvSys number bl cr)
+    (h : syscall.handle_recv st arI s a bl cr ⦃ P ⦄) : syscall.dispatch_syscall st arI s a number ⦃ P ⦄ := by
   unfold syscall.dispatch_syscall
   rw [hct]; simp only [bind_ok]
   refine WP.spec_bind (Endp.obj.Tcb.reg.spec s ct layout.reg.CAP) ?_
@@ -219,6 +240,19 @@ theorem dispatch_recvJSt (hAT : P0.ArchTotal arI) {V : XVs} (s : S) (a : A) (σ 
     rw [if_neg (show fl4_abi.syscall.SysNBWait ≠ fl4_abi.syscall.SysNBRecv by unfold fl4_abi.syscall.SysNBWait fl4_abi.syscall.SysNBRecv; decide)]
     rw [if_neg (show fl4_abi.syscall.SysNBWait ≠ fl4_abi.syscall.SysWait by unfold fl4_abi.syscall.SysNBWait fl4_abi.syscall.SysWait; decide)]
     rw [if_pos rfl]; exact h
+
+set_option maxHeartbeats 4000000 in
+/-- (p3J gen 30) **`dispatch_syscall` for the receiving syscalls at a dispatch state, stable, with its
+footprint** (`handle_recvJSt`; the if-chain as XTopJointDispatch's `dispatch_recvJ`). -/
+theorem dispatch_recvJSt (hAT : P0.ArchTotal arI) {V : XVs} (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (J : JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s a σ) [VxE (Z.mv Z.G V)] (hni : Entered σ) {ct : U64}
+    (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (hvfh : ∀ x, σ.kheap σ.curThread = some (.tcb x) → Fl4Spec.validFaultHandler x.tcbFaultHandler)
+    (hC : SInvCk.CKI σ) (number : I64) (bl cr : Bool) (hn : RecvSys number bl cr)
+    (hIpc : RecvIpcLeafSF (L := L) arI AR Z H Cs ct bl s a σ) :
+    syscall.dispatch_syscall st arI s a number ⦃ r =>
+      ∃ z ∈ (Fl4Spec.handleRecv (Z := Unit) bl cr σ).1, RecvRelSF (L := L) arI AR Z H Cs s r.1 r.2 z.2 ⦄ := by
+  exact dispatch_of_recv s a hct number bl cr hn (handle_recvJSt hAT s a σ J hni hct hnq hvfh hC bl cr hIpc)
 
 end
 

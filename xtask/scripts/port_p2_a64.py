@@ -2195,5 +2195,366 @@ MODULES['ProgGenSyLP'] = {
 }
 # --- end P2-A64S ---
 
+# --- P2-A64NB ---
+# The NBWait local path's base (x86_64 `par/p2-nbw`'s closure, traced by line P2-A64T gen 10): the x86_64 I/O-port /
+# invocation modules `AccessIo*`, `IoOnceB`, `ViewSafeIoAcc`, `InvBlkFin`, `InvDelEnt` (and single declarations of
+# `AccessIo`, `AccessCSpace`, `FootVm`) cut to the declarations the NBWait path uses. A key's `keep` lists the
+# declarations kept (every other declaration's paragraph becomes one `-- a64: not ported` line; a paragraph declaring a
+# kept and a left-out name is an error); `re` lists regex substitutions applied after the other rules. AArch64 deltas:
+# `IoPre.lay` is AArch64's `VmLayA` (`P2/VmPre.lean`; P2-A64S's `own_*` lemmas of `P2/VmRBase.lean` serve unchanged);
+# the registers `CAP` / `MSG_INFO` / `R10` are `X0` / `X1` / `X2` (`RDI` / `RSI` -> `X0` / `X1`); `FAULT_IP` is TCB
+# offset 528 (x86_64 392) and the prefix writes `NEXT_IP - 4`; `ks::NODES` 223488; `Cap.decode`'s extra
+# `HighVSpace` arm; the `finish` lemmas x86_64 `FootTimerFin` copies are AArch64's `PathObl.LT.*`.
+_NB_LT = ['schedRes', 'check_domain_time_any', 'schedule_res_eq', 'running_ne_vm', r'vcpu\.check\.guard_running',
+          'nd_at']
+_NB_LT_RE = [(r"(?<![\w.'])(" + '|'.join(_NB_LT) + r")(?![\w'])", r'LT.\1')]
+_NB_NOTE = ('\n\nAArch64 copy (P2-A64NB): the declarations the NBWait / invocation local paths use; a line '
+            '`-- a64: not ported`\nmarks one left out (`xtask/scripts/port_p2_a64.py`).\n-/\n')
+_NB_REG = [(r'\blayout\.reg\.R10\b', 'layout.reg.X2'), (r'\blayout\.reg\.RDI\b', 'layout.reg.X0'),
+           (r'\blayout\.reg\.RSI\b', 'layout.reg.X1')]
+
+
+def keep_decls(text, names):
+    paras = re.split(r'(\n\s*\n)', text)
+    left = set(names)
+    out = []
+    dropped = False
+    for p in paras:
+        decl = HDR.findall(p)
+        if decl:
+            hit = [n for n in decl if n in left]
+            if hit and len(hit) != len(decl):
+                raise SystemExit('port_p2_a64: keep block declares %r, keeps only %r' % (decl, hit))
+            if not hit:
+                p = '-- a64: not ported %s' % ', '.join(decl)
+                dropped = True
+            else:
+                left.difference_update(hit)
+                dropped = False
+        elif dropped and p.strip() and p[:1] in ' \t':
+            raise SystemExit('port_p2_a64: indented paragraph after a left-out declaration: %r' % p[:60])
+        out.append(p)
+    if left:
+        raise SystemExit('port_p2_a64: keep target not found: %r' % sorted(left))
+    return ''.join(out)
+
+
+_generate_s = generate
+
+
+def generate(root, mod):
+    rules = MODULES[mod]
+    if 'keep' not in rules and 're' not in rules:
+        return _generate_s(root, mod)
+    src_mod, dst_mod = mod.split('@') if '@' in mod else (mod, mod)
+    src = os.path.join(root, 'Fl4Proofs', 'P2', src_mod + '.lean')
+    dst = os.path.join(root, 'Fl4ProofsA64', 'P2', dst_mod + '.lean')
+    with open(src, encoding='utf-8') as f:
+        text = f.read()
+    if 'keep' in rules:
+        text = keep_decls(text, rules['keep'])
+    t = port_text(text, {k: v for k, v in rules.items() if k not in ('keep', 're')})
+    for pat, rep in rules.get('re', []):
+        t = re.sub(pat, rep, t)
+    return dst, STAMP % src_mod + t
+
+
+MODULES.update({
+    # `rab_body_nonCN` only (the rest is x86_64's p2sl walk; AArch64's syscall line uses `P2/VmDec.lean`).
+    'AccessCSpace': {
+        'keep': ['rab_body_nonCN'],
+        'imports': {'Fl4Proofs.P1.RabCongr': None},
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+    },
+    # `state_ok'`, `IoRd`, `ActDisj` (AArch64 `P2/AccessVcpu.lean` holds the rest of x86_64 `AccessIo`).
+    'AccessIo': {
+        'keep': ["state_ok'", 'IoRd', 'ActDisj'],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessCSpace\n',
+                  'import Fl4Proofs.P2.AccessCSpace\nimport Fl4ProofsA64.P2.AccessVcpu  -- a64: `nd_wr`, `NodeSt`\n')],
+    },
+    'AccessIoWalk': {'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                              ('import Fl4Proofs.P1.FastRRLk\n',
+                               'import Fl4Proofs.P1.FastRRLk\nimport Fl4ProofsA64.P2.FootTimerDecPre  -- a64: `tr_bind` (and via VmDec `tr_ite` / `tr_bind_same`)\n')]},
+    'AccessIoDec': {'keep': ['IoSW'], 'text': [('\n-/\nimport ', _NB_NOTE + 'import ')]},
+    'AccessIoInv': {'keep': ['IoK'], 'text': [('\n-/\nimport ', _NB_NOTE + 'import ')]},
+    # `finish` with nothing due: the three `guard_nd` lemmas and `guard_resume`; the rest is AArch64's
+    # `PathObl.LT` (`P2/FootTimerFin.lean`, x86_64 `FootTimerFin`'s copy of this module).
+    'AccessIoFin': {
+        'keep': ['timer.fire.guard_nd', 'sched.awaken_loop.guard_nd', 'sched.awaken.guard_nd',
+                 'syscall.finish.guard_resume'],
+        'imports': {'Fl4Proofs.P1.FastFin': None},
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessTail\n',
+                  'import Fl4Proofs.P2.AccessTail\nimport Fl4ProofsA64.P2.FootTimerFin  -- a64: `PathObl.LT`\n')],
+        're': _NB_LT_RE,
+    },
+    'FootVm': {
+        'keep': ['utW_writes'],
+        'imports': {'Fl4Proofs.P1.FastLocalDecline': 'Fl4ProofsA64.P1.LocalVcpuKeep', 'Fl4Proofs.P1.FastIoLocal': None},
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+    },
+    'AccessIoPath': {
+        'keep': ['IoMid', 'FinOK'],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+        're': _NB_REG + _NB_LT_RE,
+    },
+    'AccessIoKeep': {
+        'keep': ['IoTW', 'iotw_field', 'iotw_aligned', 'SchedOK', 'iotw_tcb', 'QOK'],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessIoPath\n',
+                  'import Fl4Proofs.P2.AccessIoPath\nimport Fl4ProofsA64.P2.VmRBase  -- a64: `st_val` (P2-A64S)\n')],
+    },
+})
+_NB_DEC13_X86 = """    have h' : (do
+      let i ← w0 >>> 48#i32
+      let i1 ← lift (i &&& 3#u64)
+      let fs ← capability.FrameSize.from_code i1
+      let i2 ← w0 >>> 50#i32
+      let i3 ← lift (i2 &&& 3#u64)
+      let b ← capability.bit w0 52#u64
+      let b1 ← capability.bit w0 53#u64
+      let b2 ← capability.bit w0 58#u64
+      let i4 ← capability.unpack_asid w0 54#u64 w1
+      let i5 ← lift (w1 &&& capability.PTR_MASK)
+      ok (capability.Cap.Frame p fs i3 b b1 b2 i4 i5)) = ok c := h
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    cases ok_inj_ff h'
+    exact ⟨fun _ _ _ _ e => by simp at e, fun _ _ _ e => by simp at e⟩
+"""
+# a64 (hand): AArch64's frame arm picks the second word's pointer by the `b2` bit (`PTR_MASK` or `unpack_ptr`).
+_NB_DEC13_A64 = """    have h' : (do
+      let i ← w0 >>> 48#i32
+      let i1 ← lift (i &&& 3#u64)
+      let fs ← capability.FrameSize.from_code i1
+      let i2 ← w0 >>> 50#i32
+      let i3 ← lift (i2 &&& 3#u64)
+      let b ← capability.bit w0 52#u64
+      let b1 ← capability.bit w0 53#u64
+      let b2 ← capability.bit w0 58#u64
+      let i4 ← capability.unpack_asid w0 54#u64 w1
+      if b2
+      then
+        let i5 ← lift (w1 &&& capability.PTR_MASK)
+        ok (capability.Cap.Frame p fs i3 b b1 b2 i4 i5)
+      else
+        let i5 ← capability.unpack_ptr w1
+        ok (capability.Cap.Frame p fs i3 b b1 b2 i4 i5)) = ok c := h  -- a64: the `b2` choice of the pointer word
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+    split at h' <;>  -- a64: both pointer choices give a frame cap
+      (obtain ⟨_, -, h'⟩ := bind_eq_ok h'
+       cases ok_inj_ff h'
+       exact ⟨fun _ _ _ _ e => by simp at e, fun _ _ _ e => by simp at e⟩)
+"""
+MODULES.update({
+    # `schedRes` (AArch64 `PathObl.LT`): `send_pending` also writes `IPI_PENDING_HI` (node offset 128), a `SwNode`.
+    'AccessIoSw': {
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('  o.val = 16 ∨ o.val = 24 ∨ o.val = 40 ∨ o.val = 56 ∨ o.val = 80 ∨ o.val = 120\n',
+                  '  o.val = 16 ∨ o.val = 24 ∨ o.val = 40 ∨ o.val = 56 ∨ o.val = 80 ∨ o.val = 120 ∨ o.val = 128  -- a64: IPI_PENDING_HI\n'),
+                 ('`CONSUMED`, `REPROGRAM`, `ARMED`, `IPI_PENDING`. -/', '`CONSUMED`, `REPROGRAM`, `ARMED`, `IPI_PENDING` (AArch64: and `IPI_PENDING_HI`). -/'),
+                 ('  unfold PathObl.schedRes at h\n', '  unfold PathObl.LT.schedRes at h  -- a64: `PathObl.LT`\n'),
+                 ('    (nB w6 _ (by simp [SwNode, layout.node.IPI_PENDING]))) h)\n',
+                  '    (nB w6 _ (by simp [SwNode, layout.node.IPI_PENDING]))\n'
+                  '    (nB w6 _ (by simp [SwNode, layout.node.IPI_PENDING_HI]))) h)  -- a64: IPI_PENDING_HI\n')],
+        're': _NB_LT_RE,
+    },
+    # The prefix writes `FAULT_IP` (offset 528, register 34) := `NEXT_IP - 4`; x86_64 P1 `inv_prefix` is AArch64's
+    # `lvr_prefix` / `lvr_tK` (`P1/LocalVcpuKeep.lean`).
+    'AccessIoMid': {
+        'subs': [('392', '528'), ('17', '34'), ('2#u64', '4#u64')],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('  obtain ⟨ecur, tK, -⟩ := inv_prefix ar hT hN hcC (cur_thread_ok s) hcT es1 eu hA\n',
+                  '  obtain ⟨-, wP, ecur⟩ := lvr_prefix ar hT hN (cur_thread_ok s) hcT es1 eu hA  -- a64: x86_64 `inv_prefix`\n'
+                  '  have tK := lvr_tK hN hcT (hT _ hcT) wP\n')],
+        're': _NB_REG,
+    },
+    'AccessIoEnt': {
+        'keep': ['RhSc', 'RhSc.of_bxi', 'IoAcc', 'SwOK.of_bxi', 'SwOK.omT', 'SwOK.ndT', 'SchedOK.of_sw', 'RhSc.frame',
+                 'QOK.of_sw', 'IoEnt', 'preW_ioPW', 'preW_tcb', 'IoS2', 'IoS2.of_ent'],
+        'subs': [('392', '528'), ('17#u64', '34#u64')],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P1.QueueInvAll\n',
+                  'import Fl4Proofs.P1.QueueInvAll\nimport Fl4ProofsA64.P2.VmRBase  -- a64: `bxi_rh`, `bxi_scin` (P2-A64S)\n')],
+    },
+    # `IoPre.lay` is AArch64's `VmLayA` (`P2/VmPre.lean`): P2-A64S's `own_*` (`P2/VmRBase.lean`) serve unchanged;
+    # `flags_ok` is A64 P1's (`P1/LocalVcpuKeep.lean`, same statement); `decode_tag`'s frame arm is AArch64's.
+    'AccessIoOwn': {
+        'keep': ['decode_tag', 'cap_not_nof', 'IoRS', 'IoWS', 'IoDS', 'IoPre', 'IoWr', 'IoPre.tp', 'IoPre.cT',
+                 'IoPre.tA', 'IoPre.np', 'IoPre.region_kernel', 'IoPre.inNode', 'IoPre.nd', 'IoPre.home', 'IoPre.gate',
+                 'IoPre.reg', 'IoPre.stw', 'IoPre.scacc', 'IoPre.slot', 'IoPre.ksw', 'IoPre.td', 'IoPre.rs',
+                 'IoPre.cscS', 'IoPre.cscacc', 'IoPre.cscwf', 'IoPre.iacc', 'IoPre.ent', 'IoPre.mid',
+                 'io_consumed_ok'],
+        'subs': [('13568', '223488')],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.PathBridge\n',
+                  'import Fl4Proofs.P2.PathBridge\nimport Fl4ProofsA64.P2.VmPre  -- a64: `VmLayA`\n'),
+                 ('  lay : IoLay K\n', '  lay : VmLayA K  -- a64: x86_64 `IoLay` (P2-A64S `VmLayA`, `P2/VmPre.lean`)\n'),
+                 ('  obtain ⟨h8, hf⟩ := P.lay.slot8 sl h\n',
+                  '  have h8 := P.lay.slot8 sl h\n  have hf := P.lay.slotf sl h  -- a64: `VmLayA` splits x86_64 `slot8`\n'),
+                 (_NB_DEC13_X86, _NB_DEC13_A64)],
+        're': _NB_REG,
+    },
+})
+# `VmLayA` splits x86_64 `IoLay.slot8` into `slot8` (alignment) and `slotf` (no wrap).
+_NB_SLOT8 = [(r'(?m)^(\s*)obtain ⟨(\w+), (\w+)⟩ := ([\w.]+)\.lay\.slot8 (\S+) (\S+)$',
+              r'\1have \2 := \4.lay.slot8 \5 \6\n\1have \3 := \4.lay.slotf \5 \6  -- a64: `VmLayA` splits x86_64 `slot8`')]
+_NB_PRE = [('392', '528'), ('2#u64', '4#u64')]  # `FAULT_IP` offset; the prefix's `NEXT_IP - 4`
+MODULES.update({
+    'AccessIoStep': {
+        'keep': ['IoLayA', 'DecOff', 'Dec', 'Calm', 'Calm.val', 'gOwner_calm', 'own_congr', 'DecOff.lt',
+                 'Dec.aligned', 'SafeW', 'DecOff.mem', 'SafeW.notDec', 'st_region', 'SafeW.notSt', 'ko_unaligned',
+                 'SafeW.ko', 'own_wr_safe', 'stepOK_safe'],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('{home : Serial.Owner U64 U64}', '{home : Fl4Proofs.P2.Serial.Owner U64 U64}')],  # the shared model
+    },
+    'ViewSafeIoAcc': {
+        'keep': ['IoNar', 'IoNar.reg', 'IoPre.rsN', 'IoPre.cscaccN', 'IoPre.ioWrN', 'IoPre.iaccN', 'IoPre.entN',
+                 'IoPre.midN'],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+        're': _NB_REG,
+    },
+    'AccessIoDecl': {
+        'keep': ['slot_back', 'prefix_slot'],
+        'subs': [('17', '34')],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessIoAlt\n',
+                  'import Fl4Proofs.P2.AccessIoAlt\nimport Fl4ProofsA64.P2.AccessIoOwn  -- a64: `IoPre` (x86_64 via AccessIoAlt)\n')],
+        're': _NB_SLOT8,
+    },
+    'AccessIoDec2': {
+        'keep': ['RdEq', 'RdEq.cstE', 'RdEq.ro', 'PreOK', 'node_base_ok', 'node_set_m', 'upd_m'],
+        'subs': [('13568', '223488')],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+    },
+    'AccessIoDecA': {
+        'keep': ['IoDS.safe'],
+        'subs': [('392', '528')],
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.AccessIoDec2\n',
+                  'import Fl4Proofs.P2.AccessIoDec2\nimport Fl4ProofsA64.P2.AccessIoStep  -- a64: `SafeW` (x86_64 via AccessIoAlt)\n')],
+    },
+    'AccessIoRa': {
+        'keep': ['IoMidD', 'io_alt_midD'],
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+        're': _NB_REG + _NB_SLOT8,
+    },
+    'AccessIoRaU': {
+        'keep': ['io_alt_midDU'],
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+        're': _NB_REG + _NB_SLOT8,
+    },
+    'IoOnceB': {
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+        're': _NB_REG + _NB_SLOT8,
+    },
+    'AccessIoMv': {
+        'keep': ['safe_notDecW', 'wall_safe', 'IoPre.mvWr', 'IoPre.mvSW'],
+        'imports': {'Fl4Proofs.P2.AccessIoObl': 'Fl4ProofsA64.P2.AccessIoStep'},
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+    },
+    # P3-free cuts: `slot_word_val` is A64 P1's (`P1/QueueSlots.lean`, same statement).
+    'InvDelEnt': {
+        'keep': ['IoPre.slot_notPreW', 'IoPre.slot_keep', 'slot_inW'],
+        'imports': {'Fl4Proofs.P2.InvVs': 'Fl4ProofsA64.P2.AccessIoOwn', 'Fl4Proofs.P3.Encode': None},
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+    },
+    'InvBlkFin': {
+        'keep': ['SlotW', 'KeepS', 'SlotOK', 'KeepS.node', 'KeepS.mem', 'KeepS.nd', 'KeepS.cur', 'KeepS.tcbF',
+                 'KeepS.fin', 'SwOK.nodeE', 'SwOK.tcbE', 'SwOK.omE', 'SwOK.frameE', 'SwOK.shrink', 'Slot8',
+                 'slotW_of', 'slot_al', 'cap_agree'],
+        'imports': {'Fl4Proofs.P3.StPostInvAcc': None},
+        'text': [('\n-/\nimport ', _NB_NOTE + 'import ')],
+    },
+})
+# P2-A64NB gen 2: the NBWait chain `AccessNbw*` (x86_64 PR #129's line P2-NBW) -> `nbw_localPathG`. AArch64 deltas:
+# the prefix writes `FAULT_IP := NEXT_IP - 4`; `may_receive`'s cap match has the `HighVSpace` arm; `VmLayA` splits
+# x86_64 `IoLay.slot8` (`slot8` alignment, `slotf` no wrap); x86_64 `FootTimerFireQ`'s `Ntfn.state.guardQ` /
+# `Ntfn.tail.guard` are AArch64 `AccessVcpu`'s `obj.Ntfn.state.guard` / `AccessLeaf`'s `tail_state.guard`;
+# x86_64 `FootTimerFireW`'s `maybe_donate_sched_context.guard_nd` is generated alone (`NbwDonate`, renamed
+# `guard_ndN`: line P2-A64T's full `FootTimerFireW` declares the x86_64 name); x86_64 `AccessIoLP` / `AccessVmDec` /
+# `ProgGenNbLP` imports are AArch64's `AccessIoPath` / `VmRDecBase` (`vm_ag_upd`) / `NbwProg`; the LocalPath value is
+# `nbw_localPathG` (x86_64 `nbw_localPath`).
+_NB_SL8F = [(r"fun q hq' => ([\w.]+)\.lay\.slot8 q hq'",
+             r"fun q hq' => ⟨\1.lay.slot8 q hq', \1.lay.slotf q hq'⟩  -- a64: `VmLayA` splits x86_64 `slot8`"),
+            (r'(?m)^(\s*)obtain ⟨-, (\w+)⟩ := ([\w.]+)\.lay\.slot8 (\S+) (\S+)$',
+             r'\1have \2 := \3.lay.slotf \4 \5  -- a64: `VmLayA` splits x86_64 `slot8`')]
+_NB_FIP = [('2#u64', '4#u64')]  # the prefix's `NEXT_IP - 4`
+_NB_NOTE2 = ('\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): the prefix writes `NEXT_IP - 4`; '
+             'other deltas are\nmarked `-- a64:`.\n-/\n')
+MODULES.update({
+    # `maybe_donate_sched_context.guard_nd` alone (renamed `guard_ndN`, see above).
+    'FootTimerFireW@NbwDonate': {
+        'keep': ['notification.maybe_donate_sched_context.guard_nd'],
+        'imports': {'Fl4Proofs.P2.FootTimerFireQ': 'Fl4ProofsA64.P2.AccessSched'},
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2): `maybe_donate_sched_context.guard_nd` only, '
+                  'renamed `guard_ndN`\n(line P2-A64T\'s full copy of this module declares the x86_64 name); a line '
+                  '`-- a64: not ported`\nmarks one left out (`xtask/scripts/port_p2_a64.py`).\n-/\nimport '),
+                 ('open Fl4Proofs.P2.PathObl (bind_guard_congr NodeSt ScAcc SWr)\n',
+                  'open Fl4Proofs.P2.PathObl (bind_guard_congr)  -- a64: the kept lemma uses no other name\n')],
+        're': [(r'\bnotification\.maybe_donate_sched_context\.guard_nd\b', 'notification.maybe_donate_sched_context.guard_ndN')],
+    },
+    'AccessNbwRecv': {
+        'imports': {'Fl4Proofs.P2.AccessIoLP': 'Fl4ProofsA64.P2.AccessIoPath',
+                    'Fl4Proofs.P2.FootTimerFireW': 'Fl4ProofsA64.P2.NbwDonate'},
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): x86_64 '
+                  '`FootTimerFireQ`\'s notification\nleaves are AArch64 `AccessVcpu`\'s `obj.Ntfn.state.guard` and '
+                  '`AccessLeaf`\'s `tail_state.guard`.\n-/\nimport '),
+                 ('  rw [Fl4Proofs.P2.obj.Ntfn.state.guardQ (gS := gS) n X rts]\n',
+                  '  rw [obj.Ntfn.state.guard (gS := gS) n X rts]  -- a64: x86_64 `FootTimerFireQ` `state.guardQ`\n'),
+                 ('    unfold obj.Ntfn.set_state\n    rw [Fl4Proofs.P2.obj.Ntfn.tail.guard (gS := gS) n _ rts]\n',
+                  '    unfold obj.Ntfn.set_state obj.Ntfn.tail  -- a64: x86_64 `FootTimerFireQ` `Ntfn.tail.guard`\n'
+                  '    rw [obj.Ntfn.tail_state.guard (gS := gS) n _ rts]\n'),
+                 ('Fl4Proofs.P2.notification.maybe_donate_sched_context.guard_nd (gS := gS)',
+                  'Fl4Proofs.P2.notification.maybe_donate_sched_context.guard_ndN (gS := gS)')],
+    },
+    'AccessNbwPath': {
+        'subs': _NB_FIP,
+        'text': [('\n-/\nimport ', _NB_NOTE2 + 'import '),
+                 ('        | capability.Cap.TdxControl => ok (t, false)\n',
+                  '        | capability.Cap.TdxControl => ok (t, false)\n'
+                  '        | capability.Cap.HighVSpace _ _ _ => ok (t, false)  -- a64: the extra cap arm\n')],
+        're': _NB_LT_RE,
+    },
+    'AccessNbwOwn': {'re': _NB_SLOT8 + _NB_SL8F},
+    'AccessNbwAcc': {'subs': _NB_FIP, 'text': [('\n-/\nimport ', _NB_NOTE2 + 'import ')], 're': _NB_SL8F},
+    'AccessNbwDec': {
+        'subs': _NB_FIP,
+        'imports': {'Fl4Proofs.P2.AccessVmDec': 'Fl4ProofsA64.P2.VmRDecBase'},
+        'text': [('\n-/\nimport ', _NB_NOTE2 + 'import ')],
+        're': _NB_SLOT8 + _NB_SL8F,
+    },
+    'AccessNbwRa': {'subs': _NB_FIP, 'text': [('\n-/\nimport ', _NB_NOTE2 + 'import ')], 're': _NB_LT_RE},
+    'AccessNbwMv': {'imports': {'Fl4Proofs.P2.ProgGenNbLP': 'Fl4ProofsA64.P2.NbwProg'}},
+    'AccessNbwLP': {
+        'subs': _NB_FIP,
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): the value is '
+                  '`nbw_localPathG`; the prefix\nwrites `NEXT_IP - 4`; the program premise is `P2/NbwProg.lean` '
+                  '(line P2-A64T).\n-/\nimport ')],
+        're': [(r'\bnbw_localPath\b', 'nbw_localPathG')],
+    },
+})
+# --- end P2-A64NB ---
+
 if __name__ == '__main__':
     main()
