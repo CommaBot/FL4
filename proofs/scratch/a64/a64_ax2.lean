@@ -466,6 +466,7 @@ import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
 import Fl4ProofsA64.P1.MdbArmVsW
+import Fl4ProofsA64.P1.MdbDelVsZ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6680,3 +6681,33 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UnmMid.armVsZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.unmMidZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.armVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frame_off_words
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finKZ_s2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsZG.step
+#print axioms Fl4ProofsA64.P1.W7.R.ST.spec_vsZG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsk_cw0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsz_finK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VrOK.ofUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcOK.inter
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RunBuf.frUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.JV.inter
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.vsZG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.cap_swap_for_delete.vsZG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.preemption_point.vsZG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.vzM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsZG_self
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.vsZG0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.vsZI0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.vsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.vsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbA.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrUbA.zombie
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrC.ci
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrC.of_ci
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsZ.toG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsZ.ofG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PlG.plW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.armVsZ

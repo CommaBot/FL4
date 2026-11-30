@@ -23,6 +23,9 @@ off every other heap object (`HeapOK.disj`) and off the `OS` slots, the state bl
   (`DFB` with `FrBw` extra words); the old lemmas are their projections, statements unchanged (MdbArmDfB's
   `readFpu_armQI`).
 
+(A64-S1A gen 29) **`frame_off_words`**: the 128 words at a checked offset of a frame object, aligned and inside it
+(shared by MdbRunQ's `runBuf_of`, MdbVcStQ's `frU_of`, MdbDelVsZ's `RunBuf.frUb`; those two proof bodies now read it).
+
 Named premises: none. No case fact. Not covered here: TCB GetBreakpoint / ReadRegisters (the IPC-buffer writes,
 which need the buffer word's alignment, handoff §112).
 -/
@@ -96,6 +99,42 @@ theorem frame_words (hH : HeapOK H) {ptr offset bits : U64} (hp : H ptr = some (
   rw [hfv] at e
   have hin : ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val := by omega
   exact ⟨hin, frame_word hH hp (by unfold Aligned; omega) hin⟩
+
+/-- (A64-S1A gen 29) **The 128 words at a checked offset of a frame object** (the common part of MdbRunQ's
+`runBuf_of`, MdbVcStQ's `frU_of` and MdbDelVsZ's `RunBuf.frUb`): each aligned and inside the object. -/
+theorem frame_off_words (hH : HeapOK H) {ptr bits sz off : U64} {size : capability.FrameSize}
+    (hp : H ptr = some (.other bits.val)) (hbits : capability.FrameSize.bits size = ok bits)
+    (hsz : (1#u64 <<< (bits &&& 63#u64) : Result U64) = ok sz)
+    (h63 : (off &&& 63#u64) = 0#u64) (hlt : off.val < sz.val) (hge : 1024 ≤ sz.val - off.val)
+    {i : U64} (hi : i.val < 128) :
+    Aligned (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)) ∧
+      ptr.val ≤ (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val ∧
+      (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val < ptr.val + 2 ^ bits.val := by
+  have hb64 : bits.val < 64 ∧ 12 ≤ bits.val := by
+    cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
+  have hszv : sz.val = 2 ^ bits.val := by
+    have := shl1_val hb64.1
+    rw [hsz, WP.spec_ok] at this
+    exact this
+  have ho : off.val % 64 = 0 := by
+    have e := congrArg UScalar.val h63
+    rw [UScalar.val_and, show (63#u64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod] at e
+    simpa using e
+  rw [hszv] at hlt hge
+  obtain ⟨hal, -, -⟩ := frame_words hH hp hb64.2 ho (by omega)
+  have hf := hH.fits ptr _ hp
+  simp only [HKind.bits] at hf
+  have hpo : (wa ptr off).val = ptr.val + off.val := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hv : (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val = ptr.val + off.val + 8 * i.val := by
+    have : (core.num.U64.wrapping_mul i 8#u64).val = i.val * 8 := by
+      simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
+    rw [core.num.U64.wrapping_add_val_eq, this, hpo]
+    simp [U64.size_def, U64.numBits]; omega
+  refine ⟨?_, ?_, ?_⟩
+  · unfold Aligned at hal ⊢; rw [hv]; rw [hpo] at hal; omega
+  · rw [hv]; omega
+  · rw [hv]; omega
 
 /-- **`fpu_transfer`'s size and offset checks with their facts** (QueueFpu's `fpu_chk`, which drops them). -/
 theorem fpu_chkO {A : Type _} (s : S) (a : A) (sz : capability.FrameSize) (offset : U64)

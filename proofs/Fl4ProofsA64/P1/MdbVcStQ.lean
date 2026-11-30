@@ -83,35 +83,12 @@ theorem frU_of {s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL st H 
   have hH := I.del.heap
   have hp : H ptr = some (.other bits.val) := B.sys.fr _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits
   have hFo := (B.fo _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits).1
-  have hb64 : bits.val < 64 ∧ 12 ≤ bits.val := by
+  have hb64 : 12 ≤ bits.val := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
-  have hszv : sz.val = 2 ^ bits.val := by
-    have := shl1_val hb64.1
-    rw [hsz, WP.spec_ok] at this
-    exact this
-  have ho : off.val % 64 = 0 := by
-    have e := congrArg UScalar.val h63
-    rw [UScalar.val_and, show (63#u64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod] at e
-    simpa using e
-  rw [hszv] at hlt hge
-  obtain ⟨hal, -, -⟩ := frame_words hH hp hb64.2 ho (by omega)
-  have hf := hH.fits ptr _ hp
-  simp only [HKind.bits] at hf
-  have hpo : (wa ptr off).val = ptr.val + off.val := by
-    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   intro i hi
-  have hv : (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val = ptr.val + off.val + 8 * i.val := by
-    have : (core.num.U64.wrapping_mul i 8#u64).val = i.val * 8 := by
-      simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
-    rw [core.num.U64.wrapping_add_val_eq, this, hpo]
-    simp [U64.size_def, U64.numBits]; omega
-  have hal' : Aligned (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)) := by
-    unfold Aligned at hal ⊢; rw [hv]; rw [hpo] at hal; omega
-  have hin : ptr.val ≤ (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val ∧
-      (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val < ptr.val + 2 ^ bits.val := by
-    rw [hv]; omega
+  obtain ⟨hal', hin⟩ := frame_off_words hH hp hbits hsz h63 hlt hge hi
   show FrBw H OS _
-  refine And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64.2, hin⟩ fun z hz g => ?_)
+  refine And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_)
   rcases hFo z hz with g' | g' <;> omega
 
 /-- **`read_state_to_frame` into `FrBw` words from a `VQ` state** (module docstring). -/
