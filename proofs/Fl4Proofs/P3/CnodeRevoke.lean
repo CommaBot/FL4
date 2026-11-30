@@ -16,6 +16,13 @@ The deletes of the children and the preemption points are hypotheses
 `psiD`. The fuel never runs out: each delete makes a measure `μ` of the
 CSpace smaller (`DelHyp`), the preemption points keep the cap slots, and
 `μ` starts below `WALK_FUEL` (`u64::MAX`).
+
+(gen 42b62) Over a spec deletion `Dl` (for `cap_delete`): `capRevokeFG Dl` / `capRevokeG Dl` (l4v's `cap_revoke`
+equation with `Dl`; at `capDelete` they are `capRevokeF` / `capRevoke`, at `capDeleteVF` `capRevokeFVF` /
+`capRevokeVF` (P3/DelVF), by `rfl`), the `capRevokeG_*` steps, `DelHypWG Dl`, `RevPostWG Dl`, `RevInvG Dl`,
+`revoke_loop_refinesWG` / `revoke_refinesWG`, and over an `invoke_cnode` `Inv` too `PInvPostWG Inv`,
+`cnode_revoke_refinesWG` / `cnode_delete_refinesWG` (an empty slot by `hDn`). The old forms are their instances at
+`capDelete` / `invokeCnode`, statements unchanged.
 -/
 import Fl4Proofs.P3.CnodeOther
 import Fl4Proofs.P3.UntypedResetSpec
@@ -97,6 +104,30 @@ end
 section
 open Fl4Spec
 
+/-- **`capRevokeF` over a spec deletion `Dl`** (gen 42b62): l4v's `cap_revoke` equation with `Dl` for `cap_delete`;
+`capRevokeFG capDelete` is `capRevokeF` and `capRevokeFG capDeleteVF` is `capRevokeFVF` (P3/DelVF), by `rfl`. -/
+def capRevokeFG (Dl : CslotPtr → PMonad Unit Unit) (capRevoke : CslotPtr → PMonad Unit Unit) (slot : CslotPtr) :
+    PMonad Unit Unit := do
+  let cap ← withoutPreemption <| getCap slot
+  let cdt ← withoutPreemption <| NonDet.gets fun s : State Unit => s.cdt
+  let descendants ← NonDetE.returnOk (descendantsOf slot cdt)
+  NonDetE.whenE (cap ≠ .nullCap ∧ descendants ≠ ∅) (do
+    let child ← withoutPreemption <| selectExt (nextRevokeCap slot) descendants
+    let cap ← withoutPreemption <| getCap child
+    NonDetE.assertE (cap ≠ .nullCap)
+    Dl child
+    preemptionPoint
+    capRevoke slot)
+
+/-- `capRevoke` over a spec deletion `Dl` (the least fixed point of `capRevokeFG Dl`). -/
+def capRevokeG (Dl : CslotPtr → PMonad Unit Unit) : CslotPtr → PMonad Unit Unit :=
+  NonDet.lfp (σ := State Unit) (α := Except Unit Unit) fun r c => capRevokeFG Dl r c
+
+theorem capRevokeG_cap : capRevokeG capDelete = capRevoke (Z := Unit) := rfl
+
+theorem capRevokeG_run (Dl : CslotPtr → PMonad Unit Unit) (sl : CslotPtr) (σ : State Unit) :
+    (capRevokeG Dl sl).run σ = NonDet.lfp (fun r c => capRevokeFG Dl r c) sl σ := rfl
+
 theorem capRevoke_run (sl : CslotPtr) (σ : State Unit) :
     (capRevoke (Z := Unit) sl).run σ = NonDet.lfp (fun r c => capRevokeF (Z := Unit) r c) sl σ := rfl
 
@@ -108,12 +139,12 @@ theorem selectExt_mem {D : Type} (a : State DetExt → D) {A : Set D} {x : D} (h
   refine mem_bind_nd (x := ((), σ)) ⟨hx, rfl⟩ ?_
   rfl
 
-/-- The stop case: a null cap, or no children. -/
-theorem capRevokeF_stop (f : CslotPtr → NonDet (State Unit) (Except Unit Unit)) (sl : CslotPtr)
-    (σ : State Unit) {a : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False))
+/-- `capRevokeF_stop` over `Dl`. -/
+theorem capRevokeFG_stop (Dl : CslotPtr → PMonad Unit Unit) (f : CslotPtr → NonDet (State Unit) (Except Unit Unit))
+    (sl : CslotPtr) (σ : State Unit) {a : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False))
     (hn : a = .nullCap ∨ ¬ ∃ c, σ.cdt c = some sl) :
-    (.ok (), σ) ∈ ((capRevokeF (Z := Unit) f sl).run σ).1 := by
-  unfold capRevokeF withoutPreemption
+    (.ok (), σ) ∈ ((capRevokeFG Dl f sl).run σ).1 := by
+  unfold capRevokeFG withoutPreemption
   refine mem_bindE_ok (mem_of_run (run_liftE hg)) ?_
   refine mem_bindE_ok (mem_of_run (run_liftE (m := NonDet.gets fun s : State Unit => s.cdt) rfl)) ?_
   refine mem_bindE_ok (mem_of_run (run_returnOk _ σ)) ?_
@@ -126,15 +157,21 @@ theorem capRevokeF_stop (f : CslotPtr → NonDet (State Unit) (Except Unit Unit)
   rw [if_neg this]
   rfl
 
-/-- The step: delete a child `child`, then the preemption point, then
-the rest (`k`). -/
-theorem capRevokeF_step (f : CslotPtr → NonDet (State Unit) (Except Unit Unit)) (sl child : CslotPtr)
-    (σ : State Unit) {a ac : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (ha : a ≠ .nullCap)
-    (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
-    (hac : ac ≠ .nullCap) {y : Except Unit Unit × State Unit}
-    (hy : y ∈ ((capDelete (Z := Unit) child >>= fun _ => preemptionPoint >>= fun _ => f sl).run σ).1) :
-    y ∈ ((capRevokeF (Z := Unit) f sl).run σ).1 := by
-  unfold capRevokeF withoutPreemption
+/-- The stop case: a null cap, or no children. -/
+theorem capRevokeF_stop (f : CslotPtr → NonDet (State Unit) (Except Unit Unit)) (sl : CslotPtr)
+    (σ : State Unit) {a : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False))
+    (hn : a = .nullCap ∨ ¬ ∃ c, σ.cdt c = some sl) :
+    (.ok (), σ) ∈ ((capRevokeF (Z := Unit) f sl).run σ).1 :=
+  capRevokeFG_stop capDelete f sl σ hg hn
+
+/-- `capRevokeF_step` over `Dl`. -/
+theorem capRevokeFG_step (Dl : CslotPtr → PMonad Unit Unit) (f : CslotPtr → NonDet (State Unit) (Except Unit Unit))
+    (sl child : CslotPtr) (σ : State Unit) {a ac : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False))
+    (ha : a ≠ .nullCap) (hch : child ∈ descendantsOf sl σ.cdt)
+    (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False)) (hac : ac ≠ .nullCap) {y : Except Unit Unit × State Unit}
+    (hy : y ∈ ((Dl child >>= fun _ => preemptionPoint >>= fun _ => f sl).run σ).1) :
+    y ∈ ((capRevokeFG Dl f sl).run σ).1 := by
+  unfold capRevokeFG withoutPreemption
   refine mem_bindE_ok (mem_of_run (run_liftE hg)) ?_
   refine mem_bindE_ok (mem_of_run (run_liftE (m := NonDet.gets fun s : State Unit => s.cdt) rfl)) ?_
   refine mem_bindE_ok (mem_of_run (run_returnOk _ σ)) ?_
@@ -149,6 +186,28 @@ theorem capRevokeF_step (f : CslotPtr → NonDet (State Unit) (Except Unit Unit)
   rw [NonDetE.assertE, liftE_run]
   exact mem_bind_nd (x := ((), σ)) ⟨hac, rfl⟩ rfl
 
+/-- The step: delete a child `child`, then the preemption point, then
+the rest (`k`). -/
+theorem capRevokeF_step (f : CslotPtr → NonDet (State Unit) (Except Unit Unit)) (sl child : CslotPtr)
+    (σ : State Unit) {a ac : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (ha : a ≠ .nullCap)
+    (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
+    (hac : ac ≠ .nullCap) {y : Except Unit Unit × State Unit}
+    (hy : y ∈ ((capDelete (Z := Unit) child >>= fun _ => preemptionPoint >>= fun _ => f sl).run σ).1) :
+    y ∈ ((capRevokeF (Z := Unit) f sl).run σ).1 :=
+  capRevokeFG_step capDelete f sl child σ hg ha hch hgc hac hy
+
+/-- `capRevoke_step` over `Dl`. -/
+theorem capRevokeG_step {Dl : CslotPtr → PMonad Unit Unit} {sl child : CslotPtr} {σ σd σp : State Unit} {a ac : Cap}
+    (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (ha : a ≠ .nullCap)
+    (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
+    (hac : ac ≠ .nullCap) (hd : (.ok (), σd) ∈ ((Dl child).run σ).1)
+    (hp : (.ok (), σp) ∈ ((preemptionPoint (Z := Unit)).run σd).1) {x : Except Unit Unit × State Unit}
+    (hx : x ∈ ((capRevokeG Dl sl).run σp).1) : x ∈ ((capRevokeG Dl sl).run σ).1 := by
+  rw [capRevokeG_run]
+  refine lfp_mem _ fun f hf => capRevokeFG_step Dl f sl child σ hg ha hch hgc hac ?_
+  refine mem_bindE_ok hd (mem_bindE_ok hp ?_)
+  exact (lfp_le_prefixed _ f hf sl σp).1 hx
+
 /-- **One round of `cap_revoke`**: from the deletion of a child and a
 preemption point that do not preempt, an outcome of the rest is one of
 `cap_revoke`'s. -/
@@ -157,20 +216,35 @@ theorem capRevoke_step {sl child : CslotPtr} {σ σd σp : State Unit} {a ac : C
     (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
     (hac : ac ≠ .nullCap) (hd : (.ok (), σd) ∈ ((capDelete (Z := Unit) child).run σ).1)
     (hp : (.ok (), σp) ∈ ((preemptionPoint (Z := Unit)).run σd).1) {x : Except Unit Unit × State Unit}
-    (hx : x ∈ ((capRevoke (Z := Unit) sl).run σp).1) : x ∈ ((capRevoke (Z := Unit) sl).run σ).1 := by
-  rw [capRevoke_run]
-  refine lfp_mem _ fun f hf => capRevokeF_step f sl child σ hg ha hch hgc hac ?_
-  refine mem_bindE_ok hd (mem_bindE_ok hp ?_)
-  exact (lfp_le_prefixed _ f hf sl σp).1 hx
+    (hx : x ∈ ((capRevoke (Z := Unit) sl).run σp).1) : x ∈ ((capRevoke (Z := Unit) sl).run σ).1 :=
+  capRevokeG_step (Dl := capDelete) hg ha hch hgc hac hd hp hx
+
+/-- `capRevoke_del_preempt` over `Dl`. -/
+theorem capRevokeG_del_preempt {Dl : CslotPtr → PMonad Unit Unit} {sl child : CslotPtr} {σ σd : State Unit}
+    {a ac : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (ha : a ≠ .nullCap)
+    (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
+    (hac : ac ≠ .nullCap) (hd : (.error (), σd) ∈ ((Dl child).run σ).1) :
+    (.error (), σd) ∈ ((capRevokeG Dl sl).run σ).1 := by
+  rw [capRevokeG_run]
+  exact lfp_mem _ fun f _ => capRevokeFG_step Dl f sl child σ hg ha hch hgc hac (mem_bindE_err hd)
 
 /-- The deletion of a child preempts. -/
 theorem capRevoke_del_preempt {sl child : CslotPtr} {σ σd : State Unit} {a ac : Cap}
     (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (ha : a ≠ .nullCap)
     (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
     (hac : ac ≠ .nullCap) (hd : (.error (), σd) ∈ ((capDelete (Z := Unit) child).run σ).1) :
-    (.error (), σd) ∈ ((capRevoke (Z := Unit) sl).run σ).1 := by
-  rw [capRevoke_run]
-  exact lfp_mem _ fun f _ => capRevokeF_step f sl child σ hg ha hch hgc hac (mem_bindE_err hd)
+    (.error (), σd) ∈ ((capRevoke (Z := Unit) sl).run σ).1 :=
+  capRevokeG_del_preempt (Dl := capDelete) hg ha hch hgc hac hd
+
+/-- `capRevoke_pp_preempt` over `Dl`. -/
+theorem capRevokeG_pp_preempt {Dl : CslotPtr → PMonad Unit Unit} {sl child : CslotPtr} {σ σd σp : State Unit}
+    {a ac : Cap} (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (ha : a ≠ .nullCap)
+    (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
+    (hac : ac ≠ .nullCap) (hd : (.ok (), σd) ∈ ((Dl child).run σ).1)
+    (hp : (.error (), σp) ∈ ((preemptionPoint (Z := Unit)).run σd).1) :
+    (.error (), σp) ∈ ((capRevokeG Dl sl).run σ).1 := by
+  rw [capRevokeG_run]
+  exact lfp_mem _ fun f _ => capRevokeFG_step Dl f sl child σ hg ha hch hgc hac (mem_bindE_ok hd (mem_bindE_err hp))
 
 /-- The preemption point after the deletion of a child preempts. -/
 theorem capRevoke_pp_preempt {sl child : CslotPtr} {σ σd σp : State Unit} {a ac : Cap}
@@ -178,16 +252,21 @@ theorem capRevoke_pp_preempt {sl child : CslotPtr} {σ σd σp : State Unit} {a 
     (hch : child ∈ descendantsOf sl σ.cdt) (hgc : getCap (Z := Unit) child σ = ({(ac, σ)}, False))
     (hac : ac ≠ .nullCap) (hd : (.ok (), σd) ∈ ((capDelete (Z := Unit) child).run σ).1)
     (hp : (.error (), σp) ∈ ((preemptionPoint (Z := Unit)).run σd).1) :
-    (.error (), σp) ∈ ((capRevoke (Z := Unit) sl).run σ).1 := by
-  rw [capRevoke_run]
-  exact lfp_mem _ fun f _ => capRevokeF_step f sl child σ hg ha hch hgc hac (mem_bindE_ok hd (mem_bindE_err hp))
+    (.error (), σp) ∈ ((capRevoke (Z := Unit) sl).run σ).1 :=
+  capRevokeG_pp_preempt (Dl := capDelete) hg ha hch hgc hac hd hp
+
+/-- `capRevoke_stop` over `Dl`. -/
+theorem capRevokeG_stop {Dl : CslotPtr → PMonad Unit Unit} {sl : CslotPtr} {σ : State Unit} {a : Cap}
+    (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (hn : a = .nullCap ∨ ¬ ∃ c, σ.cdt c = some sl) :
+    (.ok (), σ) ∈ ((capRevokeG Dl sl).run σ).1 := by
+  rw [capRevokeG_run]
+  exact lfp_mem _ fun f _ => capRevokeFG_stop Dl f sl σ hg hn
 
 /-- `cap_revoke` stops at a null cap or a slot without children. -/
 theorem capRevoke_stop {sl : CslotPtr} {σ : State Unit} {a : Cap}
     (hg : getCap (Z := Unit) sl σ = ({(a, σ)}, False)) (hn : a = .nullCap ∨ ¬ ∃ c, σ.cdt c = some sl) :
-    (.ok (), σ) ∈ ((capRevoke (Z := Unit) sl).run σ).1 := by
-  rw [capRevoke_run]
-  exact lfp_mem _ fun f _ => capRevokeF_stop f sl σ hg hn
+    (.ok (), σ) ∈ ((capRevoke (Z := Unit) sl).run σ).1 :=
+  capRevokeG_stop (Dl := capDelete) hg hn
 
 end
 
@@ -343,6 +422,16 @@ def RevPost (th : TypedHeap) (E : S → Fl4Spec.State Unit → Prop) (sl : Fl4Sp
       (res.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.capRevoke (Z := Unit) sl).run σ).1)) ∧
     CRel th (L.mem res.2.1) σ' G' ∧ E res.2.1 σ' ∧ MdbStep m0 G0 (L.mem res.2.1) G'
 
+/-- **`DelHypW` over a spec deletion `Dl`** (gen 42b62; `DelHypW` is `DelHypWG capDelete`). -/
+def DelHypWG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit) (μ : (U64 → U64) → MdbGhost → Nat) (th : TypedHeap)
+    (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) : Prop :=
+  ∀ (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost) (c : Fl4Spec.CslotPtr),
+    CRel th (L.mem s) σ G → E s a σ G → AbsSlot th c → cslotAddr c ∈ G.chains.flatten →
+    cdt.delete st arI s a (cslotAddr c) true ⦃ r => ∃ σ' G',
+      ((r.1 = .Ok () ∧ (.ok (), σ') ∈ ((Dl c).run σ).1 ∧ μ (L.mem r.2.1) G' < μ (L.mem s) G) ∨
+        (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Dl c).run σ).1)) ∧
+      CRel th (L.mem r.2.1) σ' G' ∧ WPost E EP r.1 r.2.1 r.2.2 σ' G' ∧ MdbStep (L.mem s) G (L.mem r.2.1) G' ⦄
+
 /-- **`DelHyp` with an invariant `E` that sees the arch state and the ghost
 tree** (the W-threading: `DelHyp` is the instance ignoring them). -/
 def DelHypW (μ : (U64 → U64) → MdbGhost → Nat) (th : TypedHeap)
@@ -364,6 +453,15 @@ def RPPHypW (th : TypedHeap) (E EP : S → A → Fl4Spec.State Unit → MdbGhost
         (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1)) ∧
       CRel th (L.mem r.2.1) σ' G ∧ WPost E EP r.1 r.2.1 r.2.2 σ' G ⦄
 
+/-- **`RevPostW` over a spec deletion `Dl`** (gen 42b62; against `capRevokeG Dl`). -/
+def RevPostWG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit) (th : TypedHeap)
+    (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (sl : Fl4Spec.CslotPtr)
+    (σ : Fl4Spec.State Unit) (m0 : U64 → U64) (G0 : MdbGhost) (res : core.result.Result Unit error.Exc × S × A) :
+    Prop :=
+  ∃ σ' G', ((res.1 = .Ok () ∧ (.ok (), σ') ∈ ((capRevokeG Dl sl).run σ).1) ∨
+      (res.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((capRevokeG Dl sl).run σ).1)) ∧
+    CRel th (L.mem res.2.1) σ' G' ∧ WPost E EP res.1 res.2.1 res.2.2 σ' G' ∧ MdbStep m0 G0 (L.mem res.2.1) G'
+
 /-- `RevPost` with `E` seeing the arch state and the ghost tree. -/
 def RevPostW (th : TypedHeap) (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (sl : Fl4Spec.CslotPtr)
     (σ : Fl4Spec.State Unit) (m0 : U64 → U64) (G0 : MdbGhost) (res : core.result.Result Unit error.Exc × S × A) :
@@ -382,6 +480,13 @@ theorem RPPHyp.w {th : TypedHeap} {E : S → Fl4Spec.State Unit → Prop}
   fun s a σ G h1 h2 => WP.spec_mono (h s a σ G h1 h2)
     fun _ ⟨h3, σ', h4, h5, h6⟩ => ⟨h3, σ', h4, h5, WPost_self.2 h6⟩
 
+/-- `RevInv` over a spec deletion `Dl` (gen 42b62; against `capRevokeG Dl`). -/
+def RevInvG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit) (μ : (U64 → U64) → MdbGhost → Nat) (th : TypedHeap)
+    (E : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (sl : Fl4Spec.CslotPtr) (σ0 : Fl4Spec.State Unit) (m0 : U64 → U64) (G0 : MdbGhost) (x : S × A × U64) : Prop :=
+  ∃ σ G, CRel th (L.mem x.1) σ G ∧ E x.1 x.2.1 σ G ∧ μ (L.mem x.1) G < x.2.2.val ∧ MdbStep m0 G0 (L.mem x.1) G ∧
+    ∀ y, y ∈ ((capRevokeG Dl sl).run σ).1 → y ∈ ((capRevokeG Dl sl).run σ0).1
+
 /-- The revoke loop's invariant from `σ0`: related to a spec state `σ`
 from which every outcome of `cap_revoke` is one from `σ0`, fuel above the
 measure. -/
@@ -390,20 +495,20 @@ def RevInv (μ : (U64 → U64) → MdbGhost → Nat) (th : TypedHeap) (E : S →
   ∃ σ G, CRel th (L.mem x.1) σ G ∧ E x.1 x.2.1 σ G ∧ μ (L.mem x.1) G < x.2.2.val ∧ MdbStep m0 G0 (L.mem x.1) G ∧
     ∀ y, y ∈ ((Fl4Spec.capRevoke (Z := Unit) sl).run σ).1 → y ∈ ((Fl4Spec.capRevoke (Z := Unit) sl).run σ0).1
 
-/-- **FL4's revoke loop refines l4v's `cap_revoke`**, with fuel above the
-measure, with an invariant `E` (W-threading). -/
-theorem revoke_loop_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+/-- **FL4's revoke loop refines `capRevokeG Dl`** (gen 42b62: `revoke_loop_refinesW` over a spec deletion `Dl`). -/
+theorem revoke_loop_refinesWG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit) (th : TypedHeap) (hP : Placed th)
+    (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (μ : (U64 → U64) → MdbGhost → Nat)
     (hμ : ∀ m m' G, MdbLinks th m G → SlotsSame th m m' → μ m' G = μ m G)
-    (hD : DelHypW (L := L) arI μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
+    (hD : DelHypWG (L := L) arI Dl μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
     (sl : Fl4Spec.CslotPtr) (hs : AbsSlot th sl) (s : S) (a : A) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
     (fuel : U64) (hCR0 : CRel th (L.mem s) σ0 G0) (hE0 : E s a σ0 G0) (hlen0 : μ (L.mem s) G0 < fuel.val) :
-    cdt.revoke_loop st arI s a (cslotAddr sl) fuel ⦃ res => RevPostW (L := L) th E EP sl σ0 (L.mem s) G0 res ⦄ := by
+    cdt.revoke_loop st arI s a (cslotAddr sl) fuel ⦃ res => RevPostWG (L := L) Dl th E EP sl σ0 (L.mem s) G0 res ⦄ := by
   obtain ⟨m0, hm0⟩ : ∃ m0, m0 = L.mem s := ⟨_, rfl⟩
   have hmS0 : MdbStep m0 G0 (L.mem s) G0 := by rw [hm0]; exact MdbStep.refl hCR0.2.2.1
   rw [← hm0]
   unfold cdt.revoke_loop
-  refine loop.spec_decr_nat (fun x => x.2.2.val) (RevInv (L := L) μ th E sl σ0 m0 G0) _ _ _ ?_
+  refine loop.spec_decr_nat (fun x => x.2.2.val) (RevInvG (L := L) Dl μ th E sl σ0 m0 G0) _ _ _ ?_
     ⟨σ0, G0, hCR0, hE0, hlen0, hmS0, fun _ h => h⟩
   rintro ⟨s, a, fuel⟩ ⟨σ, G, ⟨hR, hV, hM, hC, hI⟩, hE, hlen, hmS, htr⟩
   simp only at hlen htr ⊢
@@ -414,8 +519,8 @@ theorem revoke_loop_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A �
   obtain ⟨c, ac, hc, hca, hg⟩ := hR.abs_cap hs
   have hCR : CRel th (L.mem s) σ G := ⟨hR, hV, hM, hC, hI⟩
   have stop : (ac = .nullCap ∨ ¬ ∃ c, σ.cdt c = some sl) →
-      RevPostW (L := L) th E EP sl σ0 m0 G0 (core.result.Result.Ok (), s, a) := fun h =>
-    ⟨σ, G, Or.inl ⟨rfl, htr _ (capRevoke_stop hg h)⟩, hCR, hE, hmS⟩
+      RevPostWG (L := L) Dl th E EP sl σ0 m0 G0 (core.result.Result.Ok (), s, a) := fun h =>
+    ⟨σ, G, Or.inl ⟨rfl, htr _ (capRevokeG_stop hg h)⟩, hCR, hE, hmS⟩
   by_cases hcn : c = .Null
   · subst hcn
     have hacn : ac = .nullCap := hca.null_iff.2 rfl
@@ -465,7 +570,7 @@ theorem revoke_loop_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A �
   · simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact ⟨σd, Gd, Or.inr ⟨rfl, htr _ (capRevoke_del_preempt hg hacn hcdesc hgc haccn hdm)⟩, hCR1, hE1, hmS.trans hmD⟩
+    exact ⟨σd, Gd, Or.inr ⟨rfl, htr _ (capRevokeG_del_preempt hg hacn hcdesc hgc haccn hdm)⟩, hCR1, hE1, hmS.trans hmD⟩
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   obtain ⟨⟨r2, s2, a2⟩, hpp, hS2, σp, hcase2, hCR2, hE2⟩ := spec_exists (hPP s1 a1 σd Gd hCR1 hE1)
   have hμ2 : μ (L.mem s2) Gd = μ (L.mem s1) Gd := hμ _ _ _ hCR1.2.2.1 hS2
@@ -474,12 +579,23 @@ theorem revoke_loop_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A �
   rcases hcase2 with ⟨rfl, hpm⟩ | ⟨rfl, hpm⟩
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
     refine ⟨⟨σp, Gd, hCR2, hE2, by simp only at hμ2 hlt ⊢; rw [hμ2]; scalar_tac,
-      (hmS.trans hmD).same_right hCR1.2.2.1 hS2, fun y hy => htr _ (capRevoke_step hg hacn hcdesc hgc haccn hdm hpm hy)⟩, by scalar_tac⟩
+      (hmS.trans hmD).same_right hCR1.2.2.1 hS2, fun y hy => htr _ (capRevokeG_step hg hacn hcdesc hgc haccn hdm hpm hy)⟩, by scalar_tac⟩
   · simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    exact ⟨σp, Gd, Or.inr ⟨rfl, htr _ (capRevoke_pp_preempt hg hacn hcdesc hgc haccn hdm hpm)⟩, hCR2, hE2,
+    exact ⟨σp, Gd, Or.inr ⟨rfl, htr _ (capRevokeG_pp_preempt hg hacn hcdesc hgc haccn hdm hpm)⟩, hCR2, hE2,
       (hmS.trans hmD).same_right hCR1.2.2.1 hS2⟩
+
+/-- **FL4's revoke loop refines l4v's `cap_revoke`**, with fuel above the
+measure, with an invariant `E` (W-threading). -/
+theorem revoke_loop_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (μ : (U64 → U64) → MdbGhost → Nat)
+    (hμ : ∀ m m' G, MdbLinks th m G → SlotsSame th m m' → μ m' G = μ m G)
+    (hD : DelHypW (L := L) arI μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
+    (sl : Fl4Spec.CslotPtr) (hs : AbsSlot th sl) (s : S) (a : A) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (fuel : U64) (hCR0 : CRel th (L.mem s) σ0 G0) (hE0 : E s a σ0 G0) (hlen0 : μ (L.mem s) G0 < fuel.val) :
+    cdt.revoke_loop st arI s a (cslotAddr sl) fuel ⦃ res => RevPostW (L := L) th E EP sl σ0 (L.mem s) G0 res ⦄ :=
+  revoke_loop_refinesWG arI Fl4Spec.capDelete th hP E EP μ hμ hD hPP sl hs s a σ0 G0 fuel hCR0 hE0 hlen0
 
 /-- **FL4's revoke loop refines l4v's `cap_revoke`**, with fuel above the
 measure. -/
@@ -494,6 +610,19 @@ theorem revoke_loop_refines (th : TypedHeap) (hP : Placed th) (E : S → Fl4Spec
     (hPP.w arI) sl hs s a σ0 G0 fuel hCR0 hE0 hlen0)
     fun _ ⟨σ', G', h1, h2, h3, h4⟩ => ⟨σ', G', h1, h2, WPost_self.1 h3, h4⟩
 
+/-- **FL4's `revoke` refines `capRevokeG Dl`** (gen 42b62: `revoke_refinesW` over a spec deletion `Dl`). -/
+theorem revoke_refinesWG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit) (th : TypedHeap) (hP : Placed th)
+    (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (μ : (U64 → U64) → MdbGhost → Nat)
+    (hμ : ∀ m m' G, MdbLinks th m G → SlotsSame th m m' → μ m' G = μ m G)
+    (hD : DelHypWG (L := L) arI Dl μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
+    (sl : Fl4Spec.CslotPtr) (hs : AbsSlot th sl) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hCR : CRel th (L.mem s) σ G) (hE : E s a σ G) (hfew : μ (L.mem s) G < 2 ^ 64 - 1) :
+    cdt.revoke st arI s a (cslotAddr sl) ⦃ res => RevPostWG (L := L) Dl th E EP sl σ (L.mem s) G res ⦄ := by
+  unfold cdt.revoke
+  have : layout.WALK_FUEL.val = 2 ^ 64 - 1 := by simp [layout.WALK_FUEL, U64.rMax]
+  exact revoke_loop_refinesWG arI Dl th hP E EP μ hμ hD hPP sl hs s a σ G _ hCR hE (by rw [this]; exact hfew)
+
 /-- **FL4's `revoke` refines l4v's `cap_revoke`**, given the measure below
 `WALK_FUEL` (`u64::MAX`), with an invariant `E` (W-threading). -/
 theorem revoke_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
@@ -502,10 +631,8 @@ theorem revoke_refinesW (th : TypedHeap) (hP : Placed th) (E EP : S → A → Fl
     (hD : DelHypW (L := L) arI μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
     (sl : Fl4Spec.CslotPtr) (hs : AbsSlot th sl) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hCR : CRel th (L.mem s) σ G) (hE : E s a σ G) (hfew : μ (L.mem s) G < 2 ^ 64 - 1) :
-    cdt.revoke st arI s a (cslotAddr sl) ⦃ res => RevPostW (L := L) th E EP sl σ (L.mem s) G res ⦄ := by
-  unfold cdt.revoke
-  have : layout.WALK_FUEL.val = 2 ^ 64 - 1 := by simp [layout.WALK_FUEL, U64.rMax]
-  exact revoke_loop_refinesW arI th hP E EP μ hμ hD hPP sl hs s a σ G _ hCR hE (by rw [this]; exact hfew)
+    cdt.revoke st arI s a (cslotAddr sl) ⦃ res => RevPostW (L := L) th E EP sl σ (L.mem s) G res ⦄ :=
+  revoke_refinesWG arI Fl4Spec.capDelete th hP E EP μ hμ hD hPP sl hs s a σ G hCR hE hfew
 
 /-- **FL4's `revoke` refines l4v's `cap_revoke`**, given the measure below
 `WALK_FUEL` (`u64::MAX`). -/
@@ -536,6 +663,19 @@ def PInvPost (th : TypedHeap) (σ : Fl4Spec.State Unit) (G : MdbGhost)
             (r = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.invokeCnode (Z := Unit) inv).run σ1).1)) ∧
           CRel th (L.mem s') σ' G' ∧ FinInv th (L.mem s') σ' G' ∧
           MdbStep (L.mem s) G (L.mem s') G'
+
+/-- **`PInvPostW` over a spec `invoke_cnode` `Inv`** (gen 42b62; `PInvPostW` is `PInvPostWG invokeCnode`). -/
+def PInvPostWG (Inv : Fl4Spec.CnodeInvocation → Fl4Spec.PMonad Unit Unit) (th : TypedHeap) (σ : Fl4Spec.State Unit)
+    (G : MdbGhost)
+    (m : Fl4Spec.SEMonad Unit Fl4Spec.CnodeInvocation) (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (s : S) (ar : A) : core.result.Result Unit error.Exc × S × A → Prop
+  | (r, s', a') => (∃ e, r = .Err e ∧ s' = s ∧ a' = ar ∧ ∃ e', m.run σ = ({(.error e', σ)}, False) ∧ SysErrRel e e') ∨
+      ∃ inv, m.run σ = ({(.ok inv, σ)}, False) ∧ ∃ σ1,
+        Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧ ∃ σ' G',
+          ((r = .Ok () ∧ (.ok (), σ') ∈ ((Inv inv).run σ1).1) ∨
+            (r = .Err .Preempted ∧ (.error (), σ') ∈ ((Inv inv).run σ1).1)) ∧
+          CRel th (L.mem s') σ' G' ∧ FinInv th (L.mem s') σ' G' ∧
+          MdbStep (L.mem s) G (L.mem s') G' ∧ WPost E EP r s' a' σ' G'
 
 /-- `PInvPost` with the arch state and an invariant `E` after: the error
 with the state and arch state unchanged, or the invocation's outcome with
@@ -570,13 +710,16 @@ theorem delete_null_ok (σ : Fl4Spec.State Unit) (s : S) (a : A) (x : U64) (hc :
   rw [empty_slot_null arI s a _ hc]
   simp only [bind_ok]; rfl
 
-/-- **CNode Revoke at an invariant `E`** (W-threading), decode and invoke: FL4's `cnode::decode` at label
+/-- **`cnode_revoke_refinesW` over a spec deletion `Dl`** and an `invoke_cnode` `Inv` that revokes by
+`capRevokeG Dl` (gen 42b62). CNode Revoke at an invariant `E` (W-threading), decode and invoke: FL4's `cnode::decode` at label
 `CNodeRevoke` against l4v's `decode_cnode_invocation`, then
 `set_thread_state Restart` and `invoke_cnode` (`cap_revoke`), given the
 deletes and preemption points (`DelHyp`, `RPPHyp`, with an invariant `E`
 that holds after the restart) and a measure `μ` of the CSpace below
 `u64::MAX`. -/
-theorem cnode_revoke_refinesW (th : TypedHeap) (s : S) (ar : A)
+theorem cnode_revoke_refinesWG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit)
+    (Inv : Fl4Spec.CnodeInvocation → Fl4Spec.PMonad Unit Unit) (hInv : ∀ d, Inv (.revokeCall d) = capRevokeG Dl d)
+    (th : TypedHeap) (s : S) (ar : A)
     (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
     (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G)
@@ -591,14 +734,14 @@ theorem cnode_revoke_refinesW (th : TypedHeap) (s : S) (ar : A)
     (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
     (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (μ : (U64 → U64) → MdbGhost → Nat)
     (hμ : ∀ m m' G, MdbLinks th m G → SlotsSame th m m' → μ m' G = μ m G)
-    (hD : DelHypW (L := L) arI μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
+    (hD : DelHypWG (L := L) arI Dl μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
     (hE : ∀ s1 σ1, sched.set_thread_state st s ct sched.TS_RESTART = ok s1 → SlotsSame th (L.mem s) (L.mem s1) →
       Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) → E s1 ar σ1 G)
     (hEF : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → E s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1)
     (hEFP : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → EP s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1)
     (hfew : μ (L.mem s) G < 2 ^ 64 - 1) :
     cnode.decode st arI s ar fl4_abi.label.CNodeRevoke length cap buf extra ⦃ res =>
-      PInvPostW (L := L) th σ G (Fl4Spec.decodeCnodeInvocation slbl (args.map UScalar.bv) a excaps) E EP s ar res ⦄ := by
+      PInvPostWG (L := L) Inv th σ G (Fl4Spec.decodeCnodeInvocation slbl (args.map UScalar.bv) a excaps) E EP s ar res ⦄ := by
   have hin : Fl4Spec.genInvocationType slbl ∈
       Fl4Spec.GenInvocationLabels.uptoEnum .cnodeRevoke .cnodeRotate := by rw [hlbl]; decide
   unfold cnode.decode
@@ -654,14 +797,48 @@ theorem cnode_revoke_refinesW (th : TypedHeap) (s : S) (ar : A)
       have hI1 := MdbInv.of_same hM hI hS
       rw [hs2]; simp only [bind_ok]
       have hfew' : μ (L.mem s2) G < 2 ^ 64 - 1 := by rw [hμ _ _ _ hM hS]; exact hfew
-      refine WP.spec_mono (revoke_refinesW arI th hP E EP μ hμ hD hPP dsl hAd s2 ar σ1 G ⟨hR1, hV1, hM1, hC1, hI1⟩
+      refine WP.spec_mono (revoke_refinesWG arI Dl th hP E EP μ hμ hD hPP dsl hAd s2 ar σ1 G ⟨hR1, hV1, hM1, hC1, hI1⟩
         (hE s2 σ1 hs2 hS hst) hfew') ?_
       rintro ⟨r, s', a'⟩ ⟨σ', G', hk', hCR', hE', hmR⟩
       refine Or.inr ⟨.revokeCall dsl, ?_, σ1, hst, σ', G', ?_, hCR',
         hE'.or.elim (hEF _ _ _ _ hCR') (hEFP _ _ _ _ hCR'),
         (MdbStep.same_left hM hS hmR), hE'⟩
       · rw [run_bind_ok hlt, copyTail_revoke _ _ _ _ hlbl]; rfl
-      · exact hk'
+      · rw [hInv]; exact hk'
+
+/-- **CNode Revoke at an invariant `E`** (W-threading), decode and invoke: FL4's `cnode::decode` at label
+`CNodeRevoke` against l4v's `decode_cnode_invocation`, then
+`set_thread_state Restart` and `invoke_cnode` (`cap_revoke`), given the
+deletes and preemption points (`DelHyp`, `RPPHyp`, with an invariant `E`
+that holds after the restart) and a measure `μ` of the CSpace below
+`u64::MAX`. -/
+theorem cnode_revoke_refinesW (th : TypedHeap) (s : S) (ar : A)
+    (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
+    (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G)
+    (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.genInvocationType slbl = .cnodeRevoke)
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (cap : capability.Cap) (a : Fl4Spec.Cap) (hca : CapRel cap a) (hcv : CapValid th cap)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (excaps : List Fl4Spec.Cap)
+    (hI : MdbInv (L.mem s) G)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (μ : (U64 → U64) → MdbGhost → Nat)
+    (hμ : ∀ m m' G, MdbLinks th m G → SlotsSame th m m' → μ m' G = μ m G)
+    (hD : DelHypW (L := L) arI μ th E EP) (hPP : RPPHypW (L := L) arI th E EP)
+    (hE : ∀ s1 σ1, sched.set_thread_state st s ct sched.TS_RESTART = ok s1 → SlotsSame th (L.mem s) (L.mem s1) →
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) → E s1 ar σ1 G)
+    (hEF : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → E s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1)
+    (hEFP : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → EP s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1)
+    (hfew : μ (L.mem s) G < 2 ^ 64 - 1) :
+    cnode.decode st arI s ar fl4_abi.label.CNodeRevoke length cap buf extra ⦃ res =>
+      PInvPostW (L := L) th σ G (Fl4Spec.decodeCnodeInvocation slbl (args.map UScalar.bv) a excaps) E EP s ar res ⦄ :=
+  WP.spec_mono (cnode_revoke_refinesWG arI Fl4Spec.capDelete Fl4Spec.invokeCnode (fun _ => rfl) th s ar σ G hR hV hP hM
+    hC slbl hlbl length buf ct hct args hlen hargs cap a hca hcv extra excaps hI hact hcur htcb E EP μ hμ hD hPP hE hEF
+    hEFP hfew)
+    fun ⟨_, _, _⟩ h => h
 
 /-- **CNode Revoke**, decode and invoke (`cnode_revoke_refinesW` with `E`
 ignoring the arch state and the ghost tree). -/
@@ -693,12 +870,17 @@ theorem cnode_revoke_refines (th : TypedHeap) (s : S) (ar : A)
     (hPP.w arI) (fun s1 σ1 _ hS h => hE s1 σ1 hS h) (fun s1 _ σ1 G1 h1 h2 => hEF s1 σ1 G1 h1 h2)
     (fun s1 _ σ1 G1 h1 h2 => hEF s1 σ1 G1 h1 h2) hfew) fun _ h => h.toP
 
-/-- **CNode Delete at an invariant `E`** (W-threading), decode and invoke, for any cap: FL4's `cnode::decode`
+/-- **`cnode_delete_refinesW` over a spec deletion `Dl`** (empty slots by `hDn`) and an `invoke_cnode` `Inv` that
+deletes by `Dl` (gen 42b62). CNode Delete at an invariant `E` (W-threading), decode and invoke, for any cap: FL4's `cnode::decode`
 at label `CNodeDelete` against l4v's `decode_cnode_invocation`, then
 `set_thread_state Restart` and `invoke_cnode` (`cap_delete`). An empty
 slot is `delete_refines`; any other cap is `DelHyp` (`cnode_other_refines`
 covers the trivially finalised ones without it). -/
-theorem cnode_delete_refinesW (th : TypedHeap) (s : S) (ar : A)
+theorem cnode_delete_refinesWG (Dl : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit)
+    (Inv : Fl4Spec.CnodeInvocation → Fl4Spec.PMonad Unit Unit) (hInv : ∀ d, Inv (.deleteCall d) = Dl d)
+    (hDn : ∀ (sl : Fl4Spec.CslotPtr) (σ : Fl4Spec.State Unit),
+      Fl4Spec.getCap (Z := Unit) sl σ = ({(.nullCap, σ)}, False) → (.ok (), σ) ∈ ((Dl sl).run σ).1)
+    (th : TypedHeap) (s : S) (ar : A)
     (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
     (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G)
@@ -712,13 +894,13 @@ theorem cnode_delete_refinesW (th : TypedHeap) (s : S) (ar : A)
     (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
     (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
     (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (μ : (U64 → U64) → MdbGhost → Nat)
-    (hD : DelHypW (L := L) arI μ th E EP)
+    (hD : DelHypWG (L := L) arI Dl μ th E EP)
     (hE : ∀ s1 σ1, sched.set_thread_state st s ct sched.TS_RESTART = ok s1 → SlotsSame th (L.mem s) (L.mem s1) →
       Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) → E s1 ar σ1 G)
     (hEF : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → E s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1)
     (hEFP : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → EP s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1) :
     cnode.decode st arI s ar fl4_abi.label.CNodeDelete length cap buf extra ⦃ res =>
-      PInvPostW (L := L) th σ G (Fl4Spec.decodeCnodeInvocation slbl (args.map UScalar.bv) a excaps) E EP s ar res ⦄ := by
+      PInvPostWG (L := L) Inv th σ G (Fl4Spec.decodeCnodeInvocation slbl (args.map UScalar.bv) a excaps) E EP s ar res ⦄ := by
   have hin : Fl4Spec.genInvocationType slbl ∈
       Fl4Spec.GenInvocationLabels.uptoEnum .cnodeRevoke .cnodeRotate := by rw [hlbl]; decide
   unfold cnode.decode
@@ -789,12 +971,8 @@ theorem cnode_delete_refinesW (th : TypedHeap) (s : S) (ar : A)
         rw [hc2] at hc1
         cases eq_of_ok_eq hc1
         rw [hca1.abs] at hg1'
-        have he : Fl4Spec.emptySlot (Z := Unit) dsl .nullCap σ1 = ({((), σ1)}, False) := by
-          unfold Fl4Spec.emptySlot
-          rw [nd_bind_single hg1']; simp [absCap]
-        have hcd := capDelete_triv dsl σ1 σ1 hg1' (Or.inl rfl) he
         rw [delete_null_ok arI σ1 s2 ar _ hc2, WP.spec_ok]
-        exact Or.inr ⟨.deleteCall dsl, hdc, σ1, hst, σ1, G, Or.inl ⟨rfl, mem_of_run hcd⟩,
+        exact Or.inr ⟨.deleteCall dsl, hdc, σ1, hst, σ1, G, Or.inl ⟨rfl, by rw [hInv]; exact hDn dsl σ1 hg1'⟩,
           ⟨hR1, hV1, hM1, hC1, hI1⟩, hFI1, (MdbStep.same_left hM hS (MdbStep.refl hM1)), hE1⟩
       · have hx : cslotAddr dsl ∈ G.chains.flatten := (hM1.members _).2 ⟨hAd.isSlot, c, hc2, hcn⟩
         refine WP.spec_mono (hD s2 ar σ1 G dsl ⟨hR1, hV1, hM1, hC1, hI1⟩ (hE s2 σ1 hs2 hS hst) hAd hx) ?_
@@ -802,9 +980,43 @@ theorem cnode_delete_refinesW (th : TypedHeap) (s : S) (ar : A)
         refine Or.inr ⟨.deleteCall dsl, hdc, σ1, hst, σ', G', ?_, hCR',
           hE'.or.elim (hEF _ _ _ _ hCR') (hEFP _ _ _ _ hCR'),
           (MdbStep.same_left hM hS hmD), hE'⟩
+        rw [hInv]
         rcases hk' with ⟨h1, h2, -⟩ | ⟨h1, h2⟩
         · exact Or.inl ⟨h1, h2⟩
         · exact Or.inr ⟨h1, h2⟩
+
+/-- **CNode Delete at an invariant `E`** (W-threading), decode and invoke, for any cap: FL4's `cnode::decode`
+at label `CNodeDelete` against l4v's `decode_cnode_invocation`, then
+`set_thread_state Restart` and `invoke_cnode` (`cap_delete`). An empty
+slot is `delete_refines`; any other cap is `DelHyp` (`cnode_other_refines`
+covers the trivially finalised ones without it). -/
+theorem cnode_delete_refinesW (th : TypedHeap) (s : S) (ar : A)
+    (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s)) (hP : Placed th)
+    (hM : MdbLinks th (L.mem s) G) (hC : CdtRel th (L.mem s) σ G)
+    (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.genInvocationType slbl = .cnodeDelete)
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (cap : capability.Cap) (a : Fl4Spec.Cap) (hca : CapRel cap a) (hcv : CapValid th cap)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (excaps : List Fl4Spec.Cap)
+    (hI : MdbInv (L.mem s) G)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (E EP : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (μ : (U64 → U64) → MdbGhost → Nat)
+    (hD : DelHypW (L := L) arI μ th E EP)
+    (hE : ∀ s1 σ1, sched.set_thread_state st s ct sched.TS_RESTART = ok s1 → SlotsSame th (L.mem s) (L.mem s1) →
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) → E s1 ar σ1 G)
+    (hEF : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → E s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1)
+    (hEFP : ∀ s1 a1 σ1 G1, CRel th (L.mem s1) σ1 G1 → EP s1 a1 σ1 G1 → FinInv th (L.mem s1) σ1 G1) :
+    cnode.decode st arI s ar fl4_abi.label.CNodeDelete length cap buf extra ⦃ res =>
+      PInvPostW (L := L) th σ G (Fl4Spec.decodeCnodeInvocation slbl (args.map UScalar.bv) a excaps) E EP s ar res ⦄ :=
+  WP.spec_mono (cnode_delete_refinesWG arI Fl4Spec.capDelete Fl4Spec.invokeCnode (fun _ => rfl)
+    (fun sl σ hg => mem_of_run (capDelete_triv sl σ σ hg (Or.inl rfl) (by
+      unfold Fl4Spec.emptySlot; rw [nd_bind_single hg]; simp))) th s ar σ G hR hV hP hM hC slbl hlbl
+    length buf ct hct args hlen hargs cap a hca hcv extra excaps hI hact hcur htcb E EP μ hD hE hEF hEFP)
+    fun ⟨_, _, _⟩ h => h
+
 /-- **CNode Delete**, decode and invoke, for any cap (`cnode_delete_refinesW`
 with `E` ignoring the arch state and the ghost tree). -/
 theorem cnode_delete_refines (th : TypedHeap) (s : S) (ar : A)

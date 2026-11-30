@@ -551,3 +551,13 @@ Fl4ProofsA64.P2.BootSysA.w1_sysParts
 Fl4ProofsA64.P2.BootSysA.w1_slotAp
 Fl4ProofsA64.P2.BootSysA.w1_bxiQ
 Fl4ProofsA64.P2.BootSysA.w1_sys_ex
+Fl4ProofsA64.P1.W7.R.ST.BootWit.sx_rt0w
+Fl4ProofsA64.P1.W7.R.ST.BootWit.sx_rt1w
+Fl4ProofsA64.P1.W7.R.ST.BootWit.sx_rt2w
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_win
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_paddr
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_tabE_addr
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_l3W_addr
+Fl4ProofsA64.P1.W7.R.ST.BootWit.addr_lt
+Fl4ProofsA64.P1.W7.R.ST.BootWit.pg_lt
+Fl4ProofsA64.P1.W7.R.ST.BootWit.tab_eq

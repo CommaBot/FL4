@@ -13,7 +13,8 @@ MDB slots need not be: deleting a zombie stored in its own CNode can move
 it to the CNode's first slot and leave every other slot as it was.
 
 (gen 42b49) `delete_fullWRZG`: `delete_fullWRZ` over a spec finaliser `Fn` against `capDeleteG Fn` (P3/DelVF: at
-`finaliseCapVF`, `capDeleteVF`); `delete_fullWRZ` is its instance at `finaliseCap`.
+`finaliseCapVF`, `capDeleteVF`); `delete_fullWRZ` is its instance at `finaliseCap`. (gen 42b62) `delHyp_fullWRZG`:
+`delHyp_fullWRZ` over `Fn` (`DelHypWG (capDeleteG Fn)`); `delHyp_fullWRZ` is its instance at `finaliseCap`.
 -/
 import Fl4Proofs.P3.DelImm
 open Aeneas Aeneas.Std Result
@@ -234,17 +235,18 @@ theorem delHyp_full [Fl4Proofs.P1.PlainStore st] (th : TypedHeap) (hP : Placed t
     rw [psiD_links_eq hM'' hCR'.2.2.1]
     omega
 
-/-- **`DelHypW` holds** for the measure `psiD` and the invariant `DelE` with
-`W` (W-threading, with the readiness `Rd`). -/
-theorem delHyp_fullWRZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+/-- **`delHyp_fullWRZ` over a spec finaliser `Fn`** (gen 42b62): `DelHypWG (capDeleteG Fn)` from a
+`DelHypsWRZG Fn` bundle, by `delete_fullWRZG`. -/
+theorem delHyp_fullWRZG [Fl4Proofs.P1.PlainStore st] (Fn : FinFn)
+    (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
-    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th)
+    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZG (L := L) arI Fn W Wx Wp Rd Rz th)
     (K : Nat) (hK : ∀ p r, th p = some (.cnode r) → 2 ^ r ≤ K) (hK6 : 6 ≤ K) :
-    DelHypW (L := L) arI psiD th (fun s a σ G => DelE (L := L) th K s σ ∧ W s a σ G)
+    DelHypWG (L := L) arI (capDeleteG Fn) psiD th (fun s a σ G => DelE (L := L) th K s σ ∧ W s a σ G)
       (fun s a σ G => DelE (L := L) th K s σ ∧ Wp s a σ G) := by
   intro s a σ G c hCR ⟨⟨hD, hB, hKT, hFM⟩, hWs⟩ hA hxm
   have hxn : capV (L.mem s) (cslotAddr c) ≠ .Null := ((mem_nnS hCR.2.2.1 _).1 (List.mem_toFinset.2 hxm)).2
-  refine WP.spec_mono (delete_fullWRZ arI W Wx Wp Rd Rz th hP hF hH K hK hK6 c hA s a σ G
+  refine WP.spec_mono (delete_fullWRZG arI Fn W Wx Wp Rd Rz th hP hF hH K hK hK6 c hA s a σ G
     ⟨hCR, hD, hKT, hFM G hCR.2.2.1⟩ hWs hxn (hB G hCR.2.2.1)) ?_
   rintro r ⟨σ', G', ⟨hCR', hD', hFI'⟩, hps', -, hmS', hcase, hW'⟩
   refine ⟨σ', G', ?_, hCR', WPost.andL (P := fun s _ σ _ => DelE (L := L) th K s σ) ⟨hD', fun G'' hM'' => ?_, hFI'.kt,
@@ -255,6 +257,16 @@ theorem delHyp_fullWRZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Sp
   · have := hB G hCR.2.2.1
     rw [psiD_links_eq hM'' hCR'.2.2.1]
     omega
+
+/-- **`DelHypW` holds** for the measure `psiD` and the invariant `DelE` with
+`W` (W-threading, with the readiness `Rd`). -/
+theorem delHyp_fullWRZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
+    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th)
+    (K : Nat) (hK : ∀ p r, th p = some (.cnode r) → 2 ^ r ≤ K) (hK6 : 6 ≤ K) :
+    DelHypW (L := L) arI psiD th (fun s a σ G => DelE (L := L) th K s σ ∧ W s a σ G)
+      (fun s a σ G => DelE (L := L) th K s σ ∧ Wp s a σ G) :=
+  delHyp_fullWRZG arI Fl4Spec.finaliseCap W Wx Wp Rd Rz th hP hF (hH.g arI) K hK hK6
 
 /-- `delHyp_fullWRZ` at `Rz := True`. -/
 theorem delHyp_fullWR [Fl4Proofs.P1.PlainStore st] (W Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)

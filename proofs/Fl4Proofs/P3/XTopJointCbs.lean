@@ -14,7 +14,9 @@ labels with `JAt` after** (discharging XTopJointStep's per-op premise
   `inv_badged_iter` (the dequeue, `Inv.updEp`; `rtinf_inv`).
 * `JAtZ.cancelBadgedJ`: `JAtZ` across `cancel_badged_sends`, as
   XTopJointFinEp's `JAtZ.finEpJ` (no reply freed, so no `RecvReplyHyp`), P1's
-  `BlkOK` by `cancel_badged_sends.blkF`.
+  `BlkOK` by `cancel_badged_sends.blkF`. (mmuAD gen 42b63: proved over `JAtZB` in
+  place, `JAtZB.cancelBadgedJ`, with its footprint `NatFoot`, as `JAtZB.finEpJ`;
+  `JAtZ.cancelBadgedJ` its corollary, statement unchanged.)
 * `decode_invocation_cnode_cancelJ`: the CancelBadgedSends label at `JAt`
   (the caller's restart by `stepClosed_jat` from `JStepHyps`, then
   `JAtZ.cancelBadgedJ`); `decode_invocation_cnode_illegalJ`: the invalid
@@ -427,12 +429,12 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` across `cancel_badged_sends`** (module docstring): at
 `Z.mv Z.G V'`, the dead set and P1's sets kept. -/
-theorem JAtZ.cancelBadgedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {e : U64} (b : U64) (he : e ∈ Z.E)
+theorem JAtZB.cancelBadgedJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {e : U64} (b : U64) (he : e ∈ Z.E)
     (hpre : EpQPre σ e.bv) :
     endpoint.cancel_badged_sends st s e b ⦃ s3 => ∃ σ3 V',
       ((), σ3) ∈ (Fl4Spec.cancelBadgedSends (Z := Unit) e.bv b.bv σ).1 ∧
-      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s3 a σ3 ∧ SlotsSame Z.th (L.mem s) (L.mem s3) ∧
-      L.ksb s3 = L.ksb s ⦄ := by
+      JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s3 a σ3 ∧ SlotsSame Z.th (L.mem s) (L.mem s3) ∧
+      L.ksb s3 = L.ksb s ∧ NatFoot (L := L) Z s σ s3 σ3 ⦄ := by
   have hpH : H e = some .ep := J.zH.2.1 e he
   have hI := J.xtop.irelK J.ks J.buf
   refine WP.spec_mono (WP.spec_and (cancel_badged_irelF J.ip s σ hI he b hpre)
@@ -498,10 +500,21 @@ theorem JAtZ.cancelBadgedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {e 
         (DXKeep.of_dbg hKd (J.cnW_td hw)), hkern,
       J.cnW_utc hw hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, B3, F.isorted J.isorted, hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hC : JCs (L := L) (Z.mv Z.G V') s3 σ3 := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
   exact ⟨σ3, Z.vs, hm3, J.cs_frameI hks hX3 hw (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) F.sk.arch (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)
-      (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD, hF.1, hks⟩
+      (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD, hF.1, hks,
+    NatFoot.ofW J.xtop hw (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb)
+      (fun b hb => J.cnW_nh hb) (efr_zvk F)⟩
+
+/-- `JAtZB.cancelBadgedJ` at `JAtZ` (mmuAD gen 42b63: via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.cancelBadgedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {e : U64} (b : U64) (he : e ∈ Z.E)
+    (hpre : EpQPre σ e.bv) :
+    endpoint.cancel_badged_sends st s e b ⦃ s3 => ∃ σ3 V',
+      ((), σ3) ∈ (Fl4Spec.cancelBadgedSends (Z := Unit) e.bv b.bv σ).1 ∧
+      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s3 a σ3 ∧ SlotsSame Z.th (L.mem s) (L.mem s3) ∧
+      L.ksb s3 = L.ksb s ⦄ :=
+  WP.spec_mono (J.toB.cancelBadgedJ b he hpre) fun _ ⟨σ3, V', hm, B', hS, hb, F⟩ => ⟨σ3, V', hm, B'.toJN J F, hS, hb⟩
 
 end
 

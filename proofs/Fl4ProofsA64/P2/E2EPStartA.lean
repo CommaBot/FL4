@@ -26,6 +26,9 @@ does not give of A64I's `PmPreG` / `PrePA` (`InvJA`, `PmQF` or `InvQFP`, `PmEx` 
 `CurUnbound`); `GateEp`, `PmVs`, `VcKsA`, `VcTabA` come from `GateEpPA (EpochAP st)` (`pmPreG_of_gateEpPA`,
 `prePA_of_gateEpPA`). `vreSlotP_startAt`'s index is re-indexed (`(.inr (.inr j))` → `(.inr (.inr (.inl j)))`), the
 new slots following it in `LocIdxP`; nothing else changes.
+
+Gen 26: the two start lemmas' statements are unchanged; their proofs name the slots' new `huf` (`pm_hufPA` /
+`del_hufPA` from the records' `rd`, `cs` and `ep`, `P2/E2EPTopA.lean`).
 -/
 import Fl4ProofsA64.P2.E2EPTopA
 open Aeneas Aeneas.Std Result
@@ -202,7 +205,8 @@ theorem pmSlotP_startAt {i : InvArgP S} (h : PmPremP st i K m) (σ : S) (a : A)
     ∃ q, StartAtEP (EpochAP st)
       (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl i)))))))))) K m hK)
       c hs μ q := by
-  have e : pmSlotP st ar hA hm i K m hK = pm_localPathA ar hA hK.1 hK.2 i.number i.p hm h.1 h.2 := dif_pos h
+  have e : pmSlotP st ar hA hm i K m hK = pm_localPathA ar hA hK.1 hK.2 i.number i.p hm h.hbuf
+      (pm_hufPA h.ul hK.1 hK.2 h.cs (kd_of_kernelReadsU h.ul h.rd)) := dif_pos h
   show ∃ q, StartAtEP (EpochAP st) (pmSlotP st ar hA hm i K m hK) c hs μ q
   rw [e]
   exact ⟨_, σ, a, fun G => pmPreG_of_gateEpPA G hJ hQ hub hEx hRt, hc, hl, hμ, rfl⟩
@@ -216,7 +220,8 @@ theorem delSlotP_startAt {i : InvArgP S} (h : DelPremP st i K m) (σ : S) (a : A
     ∃ q, StartAtEP (EpochAP st)
       (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr i)))))))))) K m hK)
       c hs μ q := by
-  have e : delSlotP st ar hA hm i K m hK = inv_localPathPA ar hA i.number i.p hm K m hK.1 hK.2 h.1 h.2.1 h.2.2 :=
+  have e : delSlotP st ar hA hm i K m hK = inv_localPathPA ar hA i.number i.p hm K m hK.1 hK.2 h.hcdt h.hbuf
+      (del_hufPA h.ul h.cs (kd_of_kernelReadsU h.ul h.rd)) :=
     dif_pos h
   show ∃ q, StartAtEP (EpochAP st) (delSlotP st ar hA hm i K m hK) c hs μ q
   rw [e]

@@ -15,6 +15,9 @@ REVOCABLE | FIRST_BADGED`, whose 48-bit link is null). The parent map is empty (
   RAM untyped meets its own region), **`w1_treeA`** (`TreeA bst (w1OS …) (w1G nc) (fun _ => none)`), and
   **`w1_mdbST`**.
 
+(gen 9, window placement) The `NEXT` links now store the root TCB slot's low 48 bits (`RTb % 2^48`, `MDB_PTR_MASK`);
+`sx_rt0w` / `sx_rt1w` / `sx_rt2w` read them back (the gen-6 `sx_rt0` … stay, true at the window address too).
+
 Named premises: none. Case facts: none new. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P1.BootSysL0
@@ -107,6 +110,10 @@ theorem sx_rt0 : sxF (bwv (3 * P48b + RTb)) = ts 0#u64 := by decide
 theorem sx_rt1 : sxF (bwv (3 * P48b + RTb + 32)) = ts 1#u64 := by decide
 theorem sx_rt2 : sxF (bwv (3 * P48b + RTb + 64)) = ts 2#u64 := by decide
 theorem sx_flag : sxF (bwv (3 * P48b)) = 0#u64 := by decide
+/-- (gen 9) The `NEXT` words as `mdbR` writes them: the link's low 48 bits (`MDB_PTR_MASK`), sign-extended back. -/
+theorem sx_rt0w : sxF (bwv (3 * P48b + RTb % P48b)) = ts 0#u64 := by decide
+theorem sx_rt1w : sxF (bwv (3 * P48b + RTb % P48b + 32)) = ts 1#u64 := by decide
+theorem sx_rt2w : sxF (bwv (3 * P48b + RTb % P48b + 64)) = ts 2#u64 := by decide
 theorem sx_zero : sxF 0#u64 = 0#u64 := by decide
 
 theorem cw0_2 (nc : Nat) : cw0 nc 2 ≠ 0 := by unfold cw0; rw [slotC_lo (by omega)]; simp [fixC]
@@ -148,12 +155,12 @@ theorem rs_nx {i : Nat} (hi : i < 8192) : NxA bst S1 (rs i) = sxF (mdbR nc i 24)
   unfold NxA; rw [rs_md P hi (k := 24) rfl (by omega) (by omega)]
 
 theorem nx_2 : NxA bst S1 (rs 2) = ts 0#u64 := by
-  rw [rs_nx P (by omega)]; unfold mdbR; rw [if_neg (by have := cw0_2 nc; omega), if_pos rfl, sx_rt0]
+  rw [rs_nx P (by omega)]; unfold mdbR; rw [if_neg (by have := cw0_2 nc; omega), if_pos rfl, sx_rt0w]
 theorem nx_3 : NxA bst S1 (rs 3) = ts 1#u64 := by
-  rw [rs_nx P (by omega)]; unfold mdbR; rw [if_neg (by have := cw0_3 nc; omega), if_neg (by omega), if_pos rfl, sx_rt1]
+  rw [rs_nx P (by omega)]; unfold mdbR; rw [if_neg (by have := cw0_3 nc; omega), if_neg (by omega), if_pos rfl, sx_rt1w]
 theorem nx_10 : NxA bst S1 (rs 10) = ts 2#u64 := by
   rw [rs_nx P (by omega)]; unfold mdbR
-  rw [if_neg (by have := cw0_10 nc; omega), if_neg (by omega), if_neg (by omega), if_pos rfl, sx_rt2]
+  rw [if_neg (by have := cw0_10 nc; omega), if_neg (by omega), if_neg (by omega), if_pos rfl, sx_rt2w]
 
 theorem nx_single {i : Nat} (hi : i ∈ w1Single nc) : NxA bst S1 (rs i) = 0#u64 := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := w1Single_mem.1 hi

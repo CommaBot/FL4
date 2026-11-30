@@ -927,6 +927,7 @@ import Fl4ProofsA64.P2.CutTmP
 import Fl4ProofsA64.P2.CutVqP
 import Fl4ProofsA64.P2.CutVtP
 import Fl4ProofsA64.P2.CutVxP
+import Fl4ProofsA64.P2.HufPA
 import Fl4ProofsA64.P2.E2EPTopA
 import Fl4ProofsA64.P2.E2EPStartA
 import Fl4ProofsA64.P2.BootVsL
@@ -946,3 +947,4 @@ import Fl4ProofsA64.P3.PtrA
 import Fl4ProofsA64.P3.VsWalkA
 import Fl4ProofsA64.P3.VsLeafA
 import Fl4ProofsA64.P3.VsUnmapA
+import Fl4ProofsA64.P1.BootW1Win

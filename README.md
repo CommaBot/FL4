@@ -197,14 +197,21 @@ the serial gate and the local paths that run SMP today
 `proofs/Fl4P2Base`): the VM fault, VM ReplyRecv, `TCB_SetTimer`, the
 timer interrupt, the local syscall path, NBWait, the `ARMVCPURun` exit,
 the VM-timer interrupt and `arm_vm_entry_ready`, from named premises
-(DESIGN.md §9). `cargo xtask gate` checks the x86_64
+(DESIGN.md §9). `serializable_fl4_localVP` extends it to the leaf
+page-table entries (`KLayoutP` / `ownP`), adding the frame-cap PageMap and
+the Delete of a mapped frame cap, under the epoch contract `EpochAP`,
+which is proved at the two boot witnesses `w0` and `w1` (`w0_serial`,
+`w1_serial`). `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
 syscalls through the dispatcher, the VCPU report and detach, the IO-port
-cap's owner, revoke and delete, and capability delete of every cap
-(`VmEptState.capDelete`); revoke and the CNode invocations at that state
-are not proved yet (DESIGN.md §9).
+cap's owner, revoke and delete, capability delete of every cap
+(`VmEptState.capDelete`), and every CNode invocation (labels 25–32:
+Revoke, Delete, CancelBadgedSends, Copy, Mint, Move, Mutate, Rotate) at
+that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`); the
+VM-side `kernel_entry` wiring of that dispatcher top is not proved yet
+(DESIGN.md §9).
 
 ## x86 virtualization
 
