@@ -58,7 +58,7 @@ theorem ArmQIAt.ofDFBK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) (hks : HeapKsOff H (L.ksb s))
-    (d : DFB st H Cs (L.curW s) Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b)
+    (d : DFB st H Cs (L.curW s) Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s b)
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' := by
@@ -71,11 +71,11 @@ theorem ArmQIAt.ofDFBK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra
         (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1 h2
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
-    · exact (hBw b hw).2.2 x hx ⟨h1, h2⟩
+    · exact (hBw b hw).1.2.2 x hx ⟨h1, h2⟩
   refine (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr d.w (fun b hd => ?_) k hS hb)
   rcases hd with hd | hw
   · exact DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
-  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := (hBw b hw).2.1
+  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := (hBw b hw).1.2.1
     exact fun ha => frObj_notAsW hks F.ksw hp hz h1 h2 ha
 
 /-- (gen 143) **`ofDFB` with `TabKeep ∧ OSKeep` exported** (the body of `ofDFB`, moved). -/
@@ -84,7 +84,7 @@ theorem ArmQI.ofDFBK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra :
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) (hks : HeapKsOff H (L.ksb s))
-    (d : DFB st H Cs (L.curW s) Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b)
+    (d : DFB st H Cs (L.curW s) Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s b)
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' :=
@@ -96,7 +96,7 @@ theorem ArmQI.ofDFB {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : 
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) (hks : HeapKsOff H (L.ksb s))
-    (d : DFB st H Cs (L.curW s) Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b)
+    (d : DFB st H Cs (L.curW s) Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s b)
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQI st H Cs OS Vc ia ie s s' :=

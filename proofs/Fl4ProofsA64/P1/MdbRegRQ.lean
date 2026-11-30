@@ -62,7 +62,7 @@ theorem ArmQIAt.ofDFBs {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array o
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac3 s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt') (hks : HeapKsOff H (L.ksb s))
-    (d : DFB st H Cs c Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b)
+    (d : DFB st H Cs c Ko Bw s s') (hBw : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s b)
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' := by
@@ -75,11 +75,11 @@ theorem ArmQIAt.ofDFBs {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array o
         (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1 h2
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
-    · exact (hBw b hw).2.2 x hx ⟨h1, h2⟩
+    · exact (hBw b hw).1.2.2 x hx ⟨h1, h2⟩
   refine (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr d.w (fun b hd => ?_) k hS hb)
   rcases hd with hd | hw
   · exact DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
-  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := (hBw b hw).2.1
+  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := (hBw b hw).1.2.1
     exact fun ha => frObj_notAsW hks F.ksw hp hz h1 h2 ha
 
 /-! ## The write phase with the caller's state -/
@@ -125,7 +125,7 @@ theorem RRQ.run {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s3) Pt') (hks : HeapKsOff H (L.ksb s3))
     (P3 : SysPlace st H Cs H.frame Rp Nt OS s3 extra slot) (h3 : BK s3) (hc3 : L.curW s3 = c)
     (hrun : Runnable (L.mem s3 (stA c))) (B3 : SysL st H Cs OS ia ie s3) (Y3 : SymL st H Cs s3)
-    (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b) (h : RRQ st H Cs Ac c Bw s3 s5) :
+    (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s3 b) (h : RRQ st H Cs Ac c Bw s3 s5) :
     sched.set_thread_state st s5 c sched.TS_RUNNING ⦃ s6 =>
       ArmQIAt st H Cs OS Vc ia ie s3 s6 ∧ TabKeep st s3 s6 ⦄ := by
   refine WP.spec_mono (WP.spec_and (sched.set_thread_state.dfA s5 c _ h.1.2 hc)
@@ -133,8 +133,8 @@ theorem RRQ.run {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot
   rintro s6 ⟨⟨f6, l6⟩, b6⟩
   have d : DFB st H Cs c ∅ Bw s3 s6 := h.1.1.trans (DFB.ofDF (DF.ofKL f6 l6 (tc_le _ _)))
   subst hc3
-  have hS := SysL.dfB P3 h3.bxi hrun (fun _ h => absurd h (Set.notMem_empty _)) (fun b hb => (hFr b hb).1)
-    (fun x hx b h1 h2 hb => (hFr b hb).2.2 x hx ⟨h1, h2⟩) B3 Y3 d
+  have hS := SysL.dfB P3 h3.bxi hrun (fun _ h => absurd h (Set.notMem_empty _)) (fun b hb => (hFr b hb).1.1)
+    (fun x hx b h1 h2 hb => (hFr b hb).1.2.2 x hx ⟨h1, h2⟩) B3 Y3 d
   have X := ArmQIAt.ofDFBs (Vc := Vc) P3 B3 h3 hvr hks d hFr hS b6.blk
   exact ⟨X.1, X.2.1⟩
 
@@ -145,7 +145,7 @@ theorem RRQ.tail {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slo
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s3) Pt') (hks : HeapKsOff H (L.ksb s3))
     (P3 : SysPlace st H Cs H.frame Rp Nt OS s3 extra slot) (h3 : BK s3) (hc3 : L.curW s3 = c)
     (hrun : Runnable (L.mem s3 (stA c))) (B3 : SysL st H Cs OS ia ie s3) (Y3 : SymL st H Cs s3)
-    (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b) (h : RRQ st H Cs Ac c Bw s3 s') (x y : U64) :
+    (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s3 b) (h : RRQ st H Cs Ac c Bw s3 s') (x y : U64) :
     (do
       let i ← lift (wa x y)
       let mi ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 i
@@ -171,7 +171,7 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
     (hc2 : L.curW s2 = L.curW s0) (hst : L.mem s2 (stA (L.curW s0)) = sched.TS_RESTART)
     (hsrc : src ∈ H.tcbs) (hne : src ≠ L.curW s0)
     (hnm : ∀ k, H src = some k → ∃ x ∈ OS, NamesA (capA st s2 x) src k)
-    (hL : msg.lookup_ipc_buffer st s2 true (L.curW s0) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ⦄) :
+    (hL : msg.lookup_ipc_buffer st s2 true (L.curW s0) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ∧ BufCw st OS s2 b ⦄) :
     tcb.read_registers st ar s2 a src sus n call ⦃ r =>
       ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1 ⦄ := by
   have hct : L.curW s0 ∈ H.tcbs := by rw [← hc2]; exact R.blk.1.choose_spec.choose_spec.curT
@@ -188,7 +188,7 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
       SysPlace st H Cs H.frame H.replies H.ntfns OS r.1 extra slot ∧ (BK r.1) ∧ L.curW r.1 = L.curW s0 ∧
       L.mem r.1 (stA (L.curW s0)) = sched.TS_RESTART ∧
       msg.lookup_ipc_buffer st r.1 true (L.curW s0) = msg.lookup_ipc_buffer st s2 true (L.curW s0) ∧
-      L.ksb r.1 = L.ksb s0 ∧ (ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1)) ?_ ?_
+      L.ksb r.1 = L.ksb s0 ∧ OSKeep st OS s2 r.1 ∧ (ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1)) ?_ ?_
   · split
     · refine WP.spec_mono (sched.suspend.dmr a src R.blk hsrc R.sys.ly.h0 R.sys.vr R.sym (R.na src hsrc)
         (fun hnz => (R2.jv.2.run src hsrc).resolve_left hnz) hW hct) ?_
@@ -201,15 +201,15 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
       have ko : ∀ K : U64, (K.val = 3328 ∨ K.val = 3512 ∨ K.val = 64 ∨ K.val = 72) →
           L.mem s3 (wa (L.curW s0) K) = L.mem s2 (wa (L.curW s0) K) := fun K hK =>
         o3 _ hct hne' K (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-      refine ⟨hS3.1, hS3.2, R.pl.keepO k d3.w.1, b3, c3.trans hc2, ?_, ?_, d3.w.1.trans kb2,
+      refine ⟨hS3.1, hS3.2, R.pl.keepO k d3.w.1, b3, c3.trans hc2, ?_, ?_, d3.w.1.trans kb2, k,
         ArmQIAt.ofSusW I R2 hks R.pl.core0 R.blk d3.w hS3 b3⟩
       · rw [stA_eq, ko 3328#u64 (by simp), ← stA_eq]; exact hst
       · exact lookup_buf_agree (ko 3512#u64 (by simp))
           (by rw [sbA_field (hT _ hct)]; exact ko 64#u64 (by simp))
           (by rw [sbA8_field (hT _ hct)]; exact ko 72#u64 (by simp))
-    · exact (WP.spec_ok _).2 ⟨R.sys, R.sym, R.pl, R.blk, hc2, hst, rfl, kb2,
+    · exact (WP.spec_ok _).2 ⟨R.sys, R.sym, R.pl, R.blk, hc2, hst, rfl, kb2, OSKeep.rfl' s2,
         ArmQIAt.ofSusW I R2 hks R.pl.core0 R.blk (WritesIn.refl _ _) ⟨R.sys, R.sym⟩ R.blk⟩
-  rintro ⟨s3, a1⟩ ⟨B3, Y3, P3, b3, ec3, st3, lk3, kb3, A23⟩
+  rintro ⟨s3, a1⟩ ⟨B3, Y3, P3, b3, ec3, st3, lk3, kb3, k23, A23⟩
   try simp only [uncurry_apply_pair]
   have hvr3 : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := by rw [kb3]; exact I.del.vr
   have hks3 : HeapKsOff H (L.ksb s3) := by rw [kb3]; exact hks
@@ -222,11 +222,11 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
       (fun b hb => absurd rfl hb.1) I0) fun s4 h4 => (WP.spec_ok _).2 ⟨A23.1.trans h4.1, A23.2.trans h4.2⟩
   rw [lk3]
   refine WP.spec_bind hL fun buf hbuf => ?_
-  have hFr : ∀ b, RRBw buf b → FrBw H OS b := fun b hb => by
-    obtain ⟨hI, ptr, z, hp, hz, g1, g2⟩ := hbuf hb.1
+  have hFr : ∀ b, RRBw buf b → FrBw H OS b ∧ FrCw st OS s3 b := fun b hb => by
+    obtain ⟨hI, ⟨ptr, z, hp, hz, g1, g2⟩, hC⟩ := hbuf hb.1
     have hw := BufIn.word hH hI hb
     obtain ⟨-, -, g3, g4⟩ := hb
-    exact ⟨hw.1, ⟨ptr, z, hp, hz, by omega, by omega⟩, hw.2⟩
+    exact ⟨⟨hw.1, ⟨ptr, z, hp, hz, by omega, by omega⟩, hw.2⟩, FrCw.keepO k23 (hC b g3 g4)⟩
   have hRg : ∀ s1 r v, RRQ st H Cs Ac (L.curW s0) (RRBw buf) s3 s1 → r.val < 384 →
       obj.Tcb.set_reg st (L.curW s0) s1 r v ⦃ RRQ st H Cs Ac (L.curW s0) (RRBw buf) s3 ⦄ :=
     fun _ _ _ h hr => RRQ.reg h hct hr
@@ -302,18 +302,12 @@ theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {
   refine WP.spec_bind (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1)
     (WP.spec_and (Stalled.restart D h1)
       (tcb.restart_caller.blk (Es := ∅) s1 h1.bxi.blk (est ▸ hr.1) (est ▸ hr.2)))) ?_
-  rintro s2 ⟨⟨⟨RS2, R2⟩, Q2⟩, ⟨-, -, ec2, -⟩, ⟨-, -, est2, k2⟩⟩
+  rintro s2 ⟨⟨⟨RS2, R2⟩, Q2⟩, ⟨-, -, ec2, -⟩, ⟨-, -, est2, -⟩⟩
   rw [h1.cur] at est2
-  have kb : ∀ K : U64, (K.val = 3512 ∨ K.val = 64 ∨ K.val = 72) →
-      L.mem s2 (wa (L.curW s) K) = L.mem s (wa (L.curW s) K) := fun K hK =>
-    (k2.fld _ hct K (by omega) (by omega) (by omega) (by omega) (fun _ => ⟨by omega, by omega⟩)).trans
-      (h1.fld _ hct K (by omega) (by omega))
-  have hlk : msg.lookup_ipc_buffer st s2 true (L.curW s) = msg.lookup_ipc_buffer st s true (L.curW s) :=
-    lookup_buf_agree (kb 3512#u64 (by simp)) (by rw [sbA_field (hT _ hct)]; exact kb 64#u64 (by simp))
-      (by rw [sbA8_field (hT _ hct)]; exact kb 72#u64 (by simp))
   have hx : sbA (L.curW s) ∈ OS := by rw [sbA_slotIdx]; exact I.ts _ hct 2#u64 (by simp)
-  have hL : msg.lookup_ipc_buffer st s2 true (L.curW s) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ⦄ := by
-    rw [hlk]; exact lookup_bufK B P.heap hx (B.ipc _ hct)
+  have hL : msg.lookup_ipc_buffer st s2 true (L.curW s) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ∧
+      BufCw st OS s2 b ⦄ :=
+    lookup_bufKC R2.sys P.heap hx (R2.sys.ipc _ hct)
   simp only [lift, bind_ok]
   refine WP.spec_bind (tcb.read_registers.armQ (ar := ar) I R2 RS2 hks ec2 est2 ht hne' (RS2.namedT hcap ht) hL) ?_
   rintro ⟨s3, a3⟩ h3

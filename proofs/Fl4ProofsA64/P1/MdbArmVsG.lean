@@ -8,7 +8,8 @@ senders, and (FrBw finding, approved) the buffer words as the object of a non-de
   `wa y K` (`K < 4096`: the `RUN_VCPU` word 3672 of `SusW`, the bound-VCPU word 3664 of `RunB`, …).
   **`TkW.notPtW`**: none is a placed `Pt` word (MdbArmVsF's `K8.KW.notPtWE`, `out_ne_field` / `out_ne_node`
   through `VrOK.om`, `VrOK.vc`).
-* **`FrCw st OS s0 b`**: `b` lies in the object of a non-device `Frame` cap held by an `OS` slot at `s0` (the IPC
+* **`FrCw st OS s0 b`** (A64-S1A gen 30: the def and `FrCw.keepO` moved to MdbFpuL, beside `FrBw`, for the
+  producers' export): `b` lies in the object of a non-device `Frame` cap held by an `OS` slot at `s0` (the IPC
   buffer / ReadFPU / VCPU-state frame; FL4's `lookup_ipc_buffer` returns `0` for a device frame, msg.rs:28–34).
   **`FrCw.notVsR`**: such a word is no placed `VsR` word (`FrUb` puts its aligned words in `Ub`, `VrOK.ub`; an
   unaligned word is no `VsR` word, `VrOK.al`).
@@ -58,23 +59,12 @@ theorem TkW.notPtW {Ub Pt X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 
   · intro hp
     exact out_ne_field (q.omega b (hvr.om b (Or.inl hp))) hy (q.tcbs y hy) hK (by rw [e])
 
-variable (st) in
-/-- **A word of the object of a non-device `Frame` cap of an `OS` slot** (module docstring). -/
-def FrCw (OS : Set U64) (s0 : S) (b : U64) : Prop :=
-  ∃ y ∈ OS, ∃ ptr size rights x1 x2 x3 x4 bits, capA st s0 y = .Frame ptr size rights false x1 x2 x3 x4 ∧
-    capability.FrameSize.bits size = ok bits ∧ ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val
-
 /-- **No `FrCw` word is a placed `VsR` word** (module docstring). -/
 theorem FrCw.notVsR {Ub Pt : Set U64} {kb : U64} {s0 : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub kb Pt) (hf : FrUb st Ub OS s0) {b : U64}
     (h : FrCw st OS s0 b) : ¬ VsR kb Pt b := fun hv => by
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, h1, h2⟩ := h
   exact hvr.ub b hv (hf y hy ptr size rights x1 x2 x3 x4 hc bits hb b (hvr.al b hv) h1 h2)
-
-/-- `FrCw` read at a later state keeping the caps of `OS`. -/
-theorem FrCw.keepO {s0 s1 : S} (k : OSKeep st OS s0 s1) {b : U64} (h : FrCw st OS s0 b) : FrCw st OS s1 b := by
-  obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, h1, h2⟩ := h
-  exact ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, by rw [k.capA hy]; exact hc, hb, h1, h2⟩
 
 /-- **A footprint inside `DfW ∨ TkW ∨ FrCw` keeps every placed `VsR` word**, given its `¬ AsW` (module docstring). -/
 theorem ArmVsK.ofFoot {Ko : Set Nat} {X : Set U64} {Q : U64 → U64 → List U64} {Rq : U64 → List U64}

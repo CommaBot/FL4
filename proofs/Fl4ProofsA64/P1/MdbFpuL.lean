@@ -202,6 +202,17 @@ def FrBw (H : Heap) (OS : Set U64) (b : U64) : Prop :=
     (∃ ptr z, H ptr = some (.other z) ∧ 12 ≤ z ∧ ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ z) ∧
     ∀ y ∈ OS, ¬ (y.val ≤ b.val ∧ b.val < y.val + 32)
 
+variable (st) in
+/-- **A word of the object of a non-device `Frame` cap of an `OS` slot** (MdbArmVsG; A64-S1A gen 30: moved here, beside `FrBw`). -/
+def FrCw (OS : Set U64) (s0 : S) (b : U64) : Prop :=
+  ∃ y ∈ OS, ∃ ptr size rights x1 x2 x3 x4 bits, capA st s0 y = .Frame ptr size rights false x1 x2 x3 x4 ∧
+    capability.FrameSize.bits size = ok bits ∧ ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val
+
+/-- `FrCw` read at a later state keeping the caps of `OS`. -/
+theorem FrCw.keepO {s0 s1 : S} (k : OSKeep st OS s0 s1) {b : U64} (h : FrCw st OS s0 b) : FrCw st OS s1 b := by
+  obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, h1, h2⟩ := h
+  exact ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, by rw [k.capA hy]; exact hc, hb, h1, h2⟩
+
 set_option maxHeartbeats 4000000 in
 /-- (gen 141) **`readL` with the end's `BlkOK` and the exact frame** (the body of `readL`, moved): a `DFB` step from
 the decode's start whose extra words are `FrBw` words (the frame's 65 words). -/
@@ -214,7 +225,7 @@ theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t le
     tcb.fpu_transfer st ar s1 a1 t { length := len, buf, call, slot, extra } true ⦃ r =>
       (SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1) ∧
         BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
-        DFB st H Cs (L.curW s) ∅ (FrBw H OS) s r.2.1 ⦄ := by
+        DFB st H Cs (L.curW s) ∅ (fun b => FrBw H OS b ∧ FrCw st OS s b) s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hKo : ∀ o : U64, o.val ∈ (∅ : Set Nat) → o.val < 224 → ∀ y ∈ OS,
@@ -222,7 +233,7 @@ theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t le
     fun _ h => absurd h (Set.notMem_empty _)
   have E1 : (SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1) ∧
       BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 ∧
-      DFB st H Cs (L.curW s) ∅ (FrBw H OS) s s1 :=
+      DFB st H Cs (L.curW s) ∅ (fun b => FrBw H OS b ∧ FrCw st OS s b) s s1 :=
     ⟨SysL.df (Ko := ∅) P D.bxi D.run hKo B Y d1, h1.bxi.blk, DFB.ofDF d1⟩
   have osk : ∀ {s' : S}, DF st H Cs (L.curW s) ∅ s s' → OSKeep st OS s s' := fun {s'} d => by
     have h := D.bxi.blk
@@ -238,7 +249,7 @@ theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t le
   have E : ∀ (m : Result (core.result.Result Unit error.Exc)), m ⦃ _ => True ⦄ →
       (do let r ← m; ok (r, s1, a1)) ⦃ r => (SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1) ∧
         BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
-        DFB st H Cs (L.curW s) ∅ (FrBw H OS) s r.2.1 ⦄ :=
+        DFB st H Cs (L.curW s) ∅ (fun b => FrBw H OS b ∧ FrCw st OS s b) s r.2.1 ⦄ :=
     fun m hm => WP.spec_bind hm fun _ _ => (WP.spec_ok _).2 E1
   refine WP.spec_bind (tcb.extra.mem0 _) fun o ho => ?_
   rcases o with _ | x
@@ -309,15 +320,16 @@ theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t le
   simp only [lift, bind_ok, obj.Tcb.fpu_addr, ite_true]
   unfold tcb.copy_words
   refine WP.spec_bind (tcb.copy_words_loop.w s2 _ _ _ 0#u64 hfa hff) fun s3 w3 => ?_
-  have hBo : ∀ b, CWW (wa ptr off) 65#u64 b → FrBw H OS b := fun b hb => by
-    have hin := (hW b hb).1
-    refine ⟨(hW b hb).2, ⟨ptr, bits.val, hH, h12, hin⟩, fun y hy g => ?_⟩
+  have hBo : ∀ b, CWW (wa ptr off) 65#u64 b → FrBw H OS b ∧ FrCw st OS s b := fun b hw' => by
+    have hin := (hW b hw').1
+    refine ⟨⟨(hW b hw').2, ⟨ptr, bits.val, hH, h12, hin⟩, fun y hy g => ?_⟩,
+      x, hxO, ptr, sz, r, m, ep, asid, va, bits, hcap0, hb, hin⟩
     rcases hFo y hy with g' | g' <;> omega
   have X3 := SysL.cwO P2 h2.bxi run2 w3 (fun b hb => (hW b hb).2)
-    (fun y hy b g1 g2 hb => (hBo b hb).2.2 y hy ⟨g1, g2⟩) B2 Y2
+    (fun y hy b g1 g2 hb => (hBo b hb).1.2.2 y hy ⟨g1, g2⟩) B2 Y2
   have K3 := (blk_of_capw h2 w3 fun b hb => Or.inr (hW b hb).2).1
-  have F3 : DFB st H Cs (L.curW s) ∅ (FrBw H OS) s s3 :=
-    (DFB.ofDF d2).trans (DFB.ofBw (LvC.of_blk h2) (w3.mono hBo) fun b hb => hb.1)
+  have F3 : DFB st H Cs (L.curW s) ∅ (fun b => FrBw H OS b ∧ FrCw st OS s b) s s3 :=
+    (DFB.ofDF d2).trans (DFB.ofBw (LvC.of_blk h2) (w3.mono hBo) fun b hb => hb.1.1)
   refine (WP.spec_ok _).2 ?_
   first
     | exact ⟨X3, K3, F3⟩
@@ -356,7 +368,7 @@ theorem tcb.decode.readFpuLK (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len b
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
       (SysL st H Cs OS ia ie r.2.1 ∧ SymL st H Cs r.2.1) ∧
         BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
-        DFB st H Cs (L.curW s) ∅ (FrBw H OS) s r.2.1 ⦄ := by
+        DFB st H Cs (L.curW s) ∅ (fun b => FrBw H OS b ∧ FrCw st OS s b) s r.2.1 ⦄ := by
   unfold tcb.decode
   refine WP.spec_bind (Stalled.stallD hA (Stalled.refl0 D) (DF.refl s)) ?_
   rintro ⟨s1, a1⟩ ⟨h1, d1⟩

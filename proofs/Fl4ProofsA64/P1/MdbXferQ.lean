@@ -8,6 +8,8 @@ Endpoint send, part 1): `do_ipc_transfer` keeps MdbXferL's `XJX` and the carry *
 * **`FootD.oskTab`**: a QueueFoot8 `K8.FootD` footprint (the `DMD` steps' words: `K8.KW` words with endpoints and
   notifications, debug-list words) keeps every `OS` word and the table (MdbSspTail's `ofSspW` argument, from any
   `SchedQueuesInvX` state).
+* (A64-S1A gen 30) **`BufCw`** / **`lookup_bufKC`**: the buffer's words are MdbFpuL `FrCw` words at the lookup's
+  state (the buffer slot's non-device frame cap); `lookup_bufK` is now its projection (statement unchanged).
 * **`BufK`** / **`lookup_bufK`**: MdbRegRL's `lookup_bufIn` with the buffer's frame object kept (an `other z`
   object, `12 ≤ z`, by the frame cap's size), so a buffer word is no table word (MdbArmDfB's `frObj_notAsW`).
 * Steps (each `XJX` step beside its `XC` frame): **`XJX.regQ`** (`DfW` words, MdbArmTab's `DfW.notAsW`),
@@ -97,12 +99,18 @@ theorem FootD.oskTab {X Es Vc' Ub Pt : Set U64} {Q : U64 → U64 → List U64} {
 def BufK (H : Heap) (b : U64) : Prop :=
   ∃ ptr : U64, ∃ z : Nat, H ptr = some (.other z) ∧ 12 ≤ z ∧ ptr.val ≤ b.val ∧ b.val + 1024 ≤ ptr.val + 2 ^ z
 
+variable (st) in
+/-- (A64-S1A gen 30) **The buffer's 1024 bytes are words of the object of a non-device `Frame` cap of an `OS` slot at
+`s`** (MdbFpuL's `FrCw`; module docstring). -/
+def BufCw (OS : Set U64) (s : S) (b : U64) : Prop :=
+  ∀ v : U64, b.val ≤ v.val → v.val < b.val + 1024 → FrCw st OS s v
+
 set_option maxHeartbeats 2000000 in
-/-- **`lookup_ipc_buffer` of a thread on `SysL`: `0` or a `BufIn ∧ BufK` buffer** (MdbRegRL's `lookup_bufIn` text,
-the frame object's size kept). -/
-theorem lookup_bufK {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct : U64} (hx : sbA ct ∈ OS)
+/-- (A64-S1A gen 30) **`lookup_bufK` with the buffer slot's frame cap exported** (`BufCw`; the body of `lookup_bufK`,
+moved; `lookup_bufK` its projection, statement unchanged). -/
+theorem lookup_bufKC {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct : U64} (hx : sbA ct ∈ OS)
     (hia : (L.mem s (ibA ct)).val % 1024 = 0) :
-    msg.lookup_ipc_buffer st s true ct ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ⦄ := by
+    msg.lookup_ipc_buffer st s true ct ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ∧ BufCw st OS s b ⦄ := by
   unfold msg.lookup_ipc_buffer
   have hs : obj.Tcb.slot ct layout.tcb.SLOT_BUFFER = ok (sbA ct) := by simp [obj.Tcb.slot, lift, sbA]
   rw [ipc_buffer_ok, hs]
@@ -162,8 +170,17 @@ theorem lookup_bufK {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct : 
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have hQ : o.val + 1024 ≤ 1024 * Q := by omega
   refine ⟨⟨by rw [hv]; omega, ptr, bits.val, hp, by rw [hv]; omega, by rw [hv, hP]; omega, fun y hy => ?_⟩,
-    ptr, bits.val, hp, h12, by rw [hv]; omega, by rw [hv, hP]; omega⟩
+    ⟨ptr, bits.val, hp, h12, by rw [hv]; omega, by rw [hv, hP]; omega⟩,
+    fun v g1 g2 => ⟨sbA ct, hx, ptr, sz, r, m, ep, asid, va, bits, hcp, hb, by rw [hv] at g1; omega,
+      by rw [hv] at g2; rw [hP]; omega⟩⟩
   rw [hP]; exact hFo y hy
+
+/-- **`lookup_ipc_buffer` of a thread on `SysL`: `0` or a `BufIn ∧ BufK` buffer** (MdbRegRL's `lookup_bufIn` text,
+the frame object's size kept; A64-S1A gen 30: `lookup_bufKC`'s projection). -/
+theorem lookup_bufK {s : S} (B : SysL st H Cs OS ia ie s) (hH : HeapOK H) {ct : U64} (hx : sbA ct ∈ OS)
+    (hia : (L.mem s (ibA ct)).val % 1024 = 0) :
+    msg.lookup_ipc_buffer st s true ct ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ⦄ :=
+  WP.spec_mono (lookup_bufKC B hH hx hia) fun _ h hb => ⟨(h hb).1, (h hb).2.1⟩
 
 /-- **A buffer word keeps the table** (module docstring). -/
 theorem msg.buf_set.tabK {Ω' Sg' Scs' Vc' Ub' Pt' : Set U64} {Z' : U64 → Nat} {s : S} (hH : HeapOK H)

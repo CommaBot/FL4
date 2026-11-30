@@ -4,7 +4,7 @@ P1 (aarch64, gen 154): **VCPU Run (`decode_run`) to `ArmQIAt ∧ TabKeepOrZero`*
 [P] `VcPl` / `VcpuW` / `VcpuStA` / `VcpuObjA`; no `ArmVcHyps`, no `RunVcpuAt`).
 
 * **The carry `RQ s x`** from the decode's state `s`: only **`RnN`** words written (MdbRunW's `RnV` words with the run
-  frame `U0 = Ub ∩ FrBw H OS`, or a notification's state word), the liveness frame `LvX.tc ct 3328`, `EpM`.
+  frame `U0 = Ub ∩ FrBw H OS` (A64-S1A gen 30: `∩ FrCw st OS s`, the decode's buffer cap), or a notification's state word), the liveness frame `LvX.tc ct 3328`, `EpM`.
   `RQ.trans`; **`RQ.ofV`** (an `RnV` step: MdbLiveV's `LvF.ofVW`, MdbLiveT's `ep_kept`), **`RQ.ofN`** (the
   notification's `ACTIVE → IDLE` write: MdbSigL's `LvF.wrE`; `EpM` by its new state `IDLE`).
 * **`rnn_runW`**: an `RnN` word is a MdbRunF `RunW` word; **`RunW.osk`** (every `OS` word kept, MdbRunF's
@@ -43,7 +43,7 @@ namespace W7
 namespace R
 namespace ST
 
-variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {sd : S}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
@@ -123,8 +123,8 @@ theorem RQ.ofN {x : S} (h : BK x) {n : U64} (hn : H n = some .ntfn) :
       rwa [epTSA_wr_ne h (Or.inr hm) hn hne] at hs
 
 /-- **An `RnN` word is a `RunW` word** (module docstring). -/
-theorem rnn_runW {s0 : S} {b : U64} (hU : ∀ b ∈ U, FrBw H OS b) (hct : ct ∈ H.tcbs)
-    (h : RnN st H Cs Vc U ct (L.ksb s0) b) : RunW st H Cs Vc OS s0 b := by
+theorem rnn_runW {s0 : S} {b : U64} (hU : ∀ b ∈ U, FrBw H OS b ∧ FrCw st OS sd b) (hct : ct ∈ H.tcbs)
+    (h : RnN st H Cs Vc U ct (L.ksb s0) b) : RunW st H Cs Vc OS sd s0 b := by
   rcases h with (hb | hv | ⟨y, hy, ⟨K, k1, k2, -, e⟩ | e⟩ | e | ⟨c, hc, o, ho, h88, s1, e1, e⟩) | ⟨n, hn, e⟩
   · exact Or.inr (hU b hb)
   · exact Or.inl (Or.inl (Or.inr (Or.inr hv)))
@@ -142,7 +142,7 @@ end rq
 
 /-- **A `RunW` footprint from the decode's state keeps every `OS` word** (MdbRunF's `ofRunW` argument). -/
 theorem RunW.osk {s s' : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (h : BK s)
-    (w : WritesIn st s s' (RunW st H Cs Vc OS s)) : OSKeep st OS s s' := by
+    (w : WritesIn st s s' (RunW st H Cs Vc OS sd s)) : OSKeep st OS s s' := by
   obtain ⟨Q, Rq, q⟩ := h.1
   have hSg := h.2.2.2.2
   exact OSKeep.of_in I.del.os w fun x hx b hb h1 h2 hF => by
@@ -152,13 +152,13 @@ theorem RunW.osk {s s' : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (h : BK s)
     · exact I.del.vc.os b hv ⟨x, hx, h1, h2⟩
     · exact kw7_not_os (Es := EH H) q hSg.sub I.del.sca (fun _ he => he) hx hb h1 h2
         (Or.inl ⟨y, hy, 3672#u64, by simp, by simp, by simp, by simp, e⟩)
-    · exact hf.2.2 x hx ⟨h1, h2⟩
+    · exact hf.1.2.2 x hx ⟨h1, h2⟩
 
 /-- **(gen 155) `ArmQIAt ∧ TabKeep` from the decode's state across a `RunB` footprint** (MdbRunF's `ofRunBK` with
 the decode's `DelIn` / `SysL` facts). -/
 theorem ArmQIAt.ofRunB0 {s s' : S} {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (B : SysL st H Cs OS ia ie s) (hks : HeapKsOff H (L.ksb s)) (hc0 : 0#u64 ∈ Cs) (h : BK s)
-    (w : WritesIn st s s' (RunB st H Cs Vc OS s)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (w : WritesIn st s s' (RunB st H Cs Vc OS s s)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' := by
   obtain ⟨Q, Rq, q⟩ := h.1
@@ -169,7 +169,7 @@ theorem ArmQIAt.ofRunB0 {s s' : S} {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc U
 `ofRunW` with the decode's `DelIn` / `SysL` in place of a `DelR`; gen 155: a projection of `ofRunB0`). -/
 theorem ArmQIAt.ofRunW0 {s s' : S} {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (B : SysL st H Cs OS ia ie s) (hks : HeapKsOff H (L.ksb s)) (hc0 : 0#u64 ∈ Cs) (h : BK s)
-    (w : WritesIn st s s' (RunW st H Cs Vc OS s)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (w : WritesIn st s s' (RunW st H Cs Vc OS s s)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' :=
   ArmQIAt.ofRunB0 I B hks hc0 h (w.mono fun _ h => Or.inl h) hS hb
@@ -179,7 +179,7 @@ theorem ArmQIAt.ofRunW0 {s s' : S} {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc U
 /-- **The caller's run frame is in `Ub ∩ FrBw`** at any state keeping its buffer slot (module docstring). -/
 theorem runBuf_of {s x : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL st H Cs OS ia ie s) {y : U64}
     (hx : sbWordA y ∈ OS) (hc : capA st x (sbWordA y) = capA st s (sbWordA y)) :
-    RunBuf st {b | b ∈ Ub ∧ FrBw H OS b} x y := by
+    RunBuf st {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b} x y := by
   intro ptr size rights dev x1 x2 x3 x4 bits sz hcap hdev hrw hbits hsz h63 hlt hge
   subst hdev
   rw [capA_eq, hc] at hcap
@@ -191,9 +191,10 @@ theorem runBuf_of {s x : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL 
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
   intro i hi
   obtain ⟨hal', hin⟩ := frame_off_words hH hp hbits hsz h63 hlt hge hi
-  show _ ∈ Ub ∧ FrBw H OS _
+  show _ ∈ Ub ∧ FrBw H OS _ ∧ FrCw st OS s _
   refine And.intro (I.fu _ hx ptr size rights x1 x2 x3 x4 hcap0 bits hbits _ hal' hin.1 hin.2)
-    (And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_))
+    (And.intro (And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_))
+      ⟨_, hx, ptr, size, rights, x1, x2, x3, x4, bits, hcap0, hbits, hin⟩)
   rcases hFo z hz with g' | g' <;> omega
 
 /-! ## The steps -/
@@ -419,9 +420,9 @@ theorem vcpu.decode_run.runQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, hb0⟩ id (PoolR.refl s)
   -- the run frame
-  let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b}
+  let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b}
   have hUs : ∀ b ∈ U0, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b := fun b hb => I.vty.usr b hb.1
-  have hUF : ∀ b ∈ U0, FrBw H OS b := fun b hb => hb.2
+  have hUF : ∀ b ∈ U0, FrBw H OS b ∧ FrCw st OS s b := fun b hb => hb.2
   have stp : ∀ {x x' : S}, (C0 s x) → RQ st H Cs Vc U0 (L.curW s) s x →
       WritesIn st x x' (RnV st H.tcbs Cs Vc U0 (L.curW s) (L.ksb x)) → L.idleW x' = L.idleW x →
       RQ st H Cs Vc U0 (L.curW s) s x' := fun {x x'} c d w hi => by
@@ -433,10 +434,10 @@ theorem vcpu.decode_run.runQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U
   -- the close
   have fin : ∀ {x : S}, (C0 s x) → RQ st H Cs Vc U0 (L.curW s) s x →
       ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x := fun {x} c d => by
-    have f : WritesIn st s x (RunW st H Cs Vc OS s) := d.w.mono fun b hb => rnn_runW hUF hct hb
-    have dm : DMU st H Cs Vc OS (L.curW s) 0#u64 s x :=
+    have f : WritesIn st s x (RunW st H Cs Vc OS s s) := d.w.mono fun b hb => rnn_runW hUF hct hb
+    have dm : DMU st H Cs Vc OS s (L.curW s) 0#u64 s x :=
       DMU.ofTc hb0 B.ly.h0 Y B.vr f d.lv d.ep (runnable_ne_reply D.run)
-    have d0 : DMU st H Cs Vc OS 0#u64 0#u64 s x := ⟨dm.w, fun z hp _ hl => by
+    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := ⟨dm.w, fun z hp _ hl => by
       by_cases hz : z = L.curW s
       · subst hz; exact Or.inl ⟨hct, Or.inl (runnable_ne_inactive D.run)⟩
       · exact dm.lv z hz hp hl, dm.idle, dm.isc, dm.vr, dm.sym⟩

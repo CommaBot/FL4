@@ -132,7 +132,7 @@ theorem sched.set_thread_state.unmMid {s : S} {cap : capability.Cap} {extra : Ae
     (sts_fine s _ sched.TS_RESTART (q0.nodes _ q0.cur) (q0.tcbs _ hct))) fun s1 ⟨⟨h1, fw, l⟩, w1⟩ => ?_
   have df : DF st H Cs (L.curW s) ∅ s s1 := DF.ofKL fw l (tc_le _ _)
   have vk1 := vsk_sts I.del.vr q0 hct w1
-  exact ⟨⟨h1, DFB.ofDF df, RunW.osk I D.bxi.blk (df.w.mono fun b hb => dfbv_runW (Vc := Vc) (Or.inl hb)),
+  exact ⟨⟨h1, DFB.ofDF df, RunW.osk I D.bxi.blk (df.w.mono fun b hb => dfbv_runW (Vc := Vc) (sd := s) (Or.inl hb)),
     TabKeepOrZero.ofOld w1.1 fun j => Or.inl (vk1 _ (Or.inr (asW_at _ j)))⟩, vk1⟩
 
 /-- **A `Wr0 Pt` step keeps `UnmMid`** (module docstring). -/

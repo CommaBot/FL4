@@ -38,12 +38,14 @@ namespace W7
 namespace R
 namespace ST
 
-variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {sd : S}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **A VCPU word or a frame-object word** (module docstring). -/
-def VFW (H : Heap) (Vc OS : Set U64) (b : U64) : Prop :=
-  VcW Vc b ∨ FrBw H OS b
+variable (st) in
+/-- **A VCPU word or a frame-object word** (module docstring; A64-S1A gen 30: the frame word also an `FrCw` word at
+the decode's state `sd`). -/
+def VFW (H : Heap) (Vc OS : Set U64) (sd : S) (b : U64) : Prop :=
+  VcW Vc b ∨ (FrBw H OS b ∧ FrCw st OS sd b)
 
 /-- A `DFB` step over a smaller extra-word set. -/
 theorem DFB.bw {c : U64} {Ko : Set Nat} {Bw Bw' : U64 → Prop} {s s' : S} (d : DFB st H Cs c Ko Bw s s')
@@ -52,7 +54,7 @@ theorem DFB.bw {c : U64} {Ko : Set Nat} {Bw Bw' : U64 → Prop} {s s' : S} (d : 
 
 /-- **A `DFB c ∅ VFW` word is a `RunW` word.** -/
 theorem dfbf_runW {s0 : S} {b : U64}
-    (h : DfW st H.tcbs Cs H.frame H.scBits ∅ s0 b ∨ VFW H Vc OS b) : RunW st H Cs Vc OS s0 b := by
+    (h : DfW st H.tcbs Cs H.frame H.scBits ∅ s0 b ∨ VFW st H Vc OS sd b) : RunW st H Cs Vc OS sd s0 b := by
   rcases h with h | hv | hf
   · exact dfbv_runW (Or.inl h)
   · exact dfbv_runW (Or.inr hv)
@@ -63,12 +65,12 @@ theorem ArmQIAt.ofDFBf {s s' : S} {cap : capability.Cap} {slot : U64} {extra : A
     {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (d : DFB st H Cs (L.curW s) ∅ (VFW H Vc OS) s s')
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (d : DFB st H Cs (L.curW s) ∅ (VFW st H Vc OS s) s s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' := by
   have hS := SysL.dfB P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _))
-    (fun b hb => hb.elim (fun hv => (I.vty.w hv).2) fun hf => hf.1)
-    (fun x hx b h1 h2 hb => hb.elim (fun hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) fun hf => hf.2.2 x hx ⟨h1, h2⟩)
+    (fun b hb => hb.elim (fun hv => (I.vty.w hv).2) fun hf => hf.1.1)
+    (fun x hx b h1 h2 hb => hb.elim (fun hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) fun hf => hf.1.2.2 x hx ⟨h1, h2⟩)
     B Y d
   have A' := ArmQIAt.ofRunW0 I B hks P.core0 D.bxi.blk (d.w.mono fun b hb => dfbf_runW hb) hS hb
   exact ⟨A'.1, A'.2.toDel⟩
@@ -79,7 +81,7 @@ theorem frU_of {s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL st H 
     (hcap : capA st s x = .Frame ptr size rights false x1 x2 x3 x4)
     (hbits : capability.FrameSize.bits size = ok bits) (hsz : (1#u64 <<< (bits &&& 63#u64) : Result U64) = ok sz)
     (h63 : (off &&& 63#u64) = 0#u64) (hlt : off.val < sz.val) (hge : 1024 ≤ sz.val - off.val) :
-    FrU {b | FrBw H OS b} (wa ptr off) := by
+    FrU {b | FrBw H OS b ∧ FrCw st OS s b} (wa ptr off) := by
   have hH := I.del.heap
   have hp : H ptr = some (.other bits.val) := B.sys.fr _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits
   have hFo := (B.fo _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits).1
@@ -87,19 +89,20 @@ theorem frU_of {s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL st H 
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
   intro i hi
   obtain ⟨hal', hin⟩ := frame_off_words hH hp hbits hsz h63 hlt hge hi
-  show FrBw H OS _
-  refine And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_)
+  show FrBw H OS _ ∧ FrCw st OS s _
+  refine And.intro (And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_))
+    ⟨x, hx, ptr, size, rights, x1, x2, x3, x4, bits, hcap, hbits, hin⟩
   rcases hFo z hz with g' | g' <;> omega
 
 /-- **`read_state_to_frame` into `FrBw` words from a `VQ` state** (module docstring). -/
 theorem VQ.readFr (hA : P0.ArchTotal ar) {c : U64} {s x : S} (p : VQ st H Cs Vc Ac c s x) {vc f mask : U64}
-    (a : A) (hfr : FrU {b | FrBw H OS b} f) :
-    vcpu.read_state_to_frame st ar x a vc f mask ⦃ x' => DFB st H Cs c ∅ (VFW H Vc OS) s x' ∧
+    (a : A) (hfr : FrU {b | FrBw H OS b ∧ FrCw st OS s b} f) :
+    vcpu.read_state_to_frame st ar x a vc f mask ⦃ x' => DFB st H Cs c ∅ (VFW st H Vc OS s) s x' ∧
       ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' x' ⦄ :=
-  WP.spec_mono (vcpu.read_state_to_frame.fw hA x a vc f mask hfr fun b hb => hb.1.1.1) fun x' w =>
+  WP.spec_mono (vcpu.read_state_to_frame.fw hA x a vc f mask hfr fun b hb => hb.1.1.1.1) fun x' w =>
     ⟨(DFB.bw p.2 fun _ h => Or.inl h).trans
-      (DFB.bw (DFB.ofBw (LvC.of_blk p.1) w fun b hb => hb.1) fun _ h => Or.inr h),
-      Ac, (blk_of_capw p.1 w fun b hb => Or.inr hb.1).1⟩
+      (DFB.bw (DFB.ofBw (LvC.of_blk p.1) w fun b hb => hb.1.1) fun _ h => Or.inr h),
+      Ac, (blk_of_capw p.1 w fun b hb => Or.inr hb.1.1).1⟩
 
 /-! ## WriteState -/
 
@@ -184,14 +187,14 @@ theorem vcpu.decode_state_transfer.vq (hA : P0.ArchTotal ar) {s : S} {vc slot : 
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (hvc : vc ∈ Vc) (a : A) (len buf : U64) (rd : Bool) :
     vcpu.decode_state_transfer st ar s a vc len buf extra rd ⦃ r =>
-      DFB st H Cs (L.curW s) ∅ (VFW H Vc OS) s r.2.1 ∧
+      DFB st H Cs (L.curW s) ∅ (VFW st H Vc OS s) s r.2.1 ∧
         ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hw : VcWords H.omega H.frame vc := (I.vty.obj vc hvc).1
   have hT0 := (I.vty.obj vc hvc).2.1
   have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => (I.vty.w hb).2
-  have E0 : DFB st H Cs (L.curW s) ∅ (VFW H Vc OS) s s ∧
+  have E0 : DFB st H Cs (L.curW s) ∅ (VFW st H Vc OS s) s s ∧
       ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s :=
     ⟨DFB.ofDF (DF.refl _), Ac, D.bxi.blk⟩
   unfold vcpu.decode_state_transfer
@@ -229,7 +232,7 @@ theorem vcpu.decode_state_transfer.vq (hA : P0.ArchTotal ar) {s : S} {vc slot : 
     refine spec_ite (fun _ => by errT) (fun hlt => ?_)
     step as ⟨i6, hi6⟩
     refine spec_ite (fun _ => by errT) (fun hsz => ?_)
-    have hfr : FrU {b | FrBw H OS b} (wa ptr off) :=
+    have hfr : FrU {b | FrBw H OS b ∧ FrCw st OS s b} (wa ptr off) :=
       frU_of I B hsl hc.symm eb es (by apply UScalar.eq_of_val_eq; simpa using ha) (by scalar_tac)
         (vcpu.size_ok (by scalar_tac) hsz)
     refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
@@ -272,7 +275,7 @@ theorem syscall.decode_invocation.vcSt_armQIAt (hA : P0.ArchTotal ar) {s : S}
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
   have cl : ∀ (r : (core.result.Result Unit error.Exc) × S × A),
-      (DFB st H Cs (L.curW s) ∅ (VFW H Vc OS) s r.2.1 ∧
+      (DFB st H Cs (L.curW s) ∅ (VFW st H Vc OS s) s r.2.1 ∧
         ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.2.1) →
       ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 := fun r d => by
     obtain ⟨Ac', hb'⟩ := d.2

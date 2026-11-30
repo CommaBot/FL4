@@ -30,12 +30,12 @@ namespace W7
 namespace R
 namespace ST
 
-variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {sd : S}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **A `DFB c ∅ (VcW Vc)` word is a `RunW` word.** -/
 theorem dfbv_runW {s0 : S} {b : U64}
-    (h : DfW st H.tcbs Cs H.frame H.scBits ∅ s0 b ∨ VcW Vc b) : RunW st H Cs Vc OS s0 b := by
+    (h : DfW st H.tcbs Cs H.frame H.scBits ∅ s0 b ∨ VcW Vc b) : RunW st H Cs Vc OS sd s0 b := by
   rcases h with ((⟨y, hy, K, h1, h2, h3, h4, e⟩ | hn | hs | ⟨c, hc, -⟩ | ⟨e, he, -⟩) | ⟨o, ho, -⟩) | hv
   · exact Or.inl (Or.inl (Or.inl (Or.inl ⟨y, hy, K, h1, h2, h3, h4, e⟩)))
   · exact Or.inl (Or.inl (Or.inl (Or.inr (Or.inl hn))))

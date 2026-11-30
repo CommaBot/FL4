@@ -4,8 +4,8 @@ a64 producers' own footprints and carries** (downstream of them; the ruled `ArmQ
 handoff's stop-first finding on the deletion family).
 
 * **`SusW.tk`** (Suspend / SetSchedParams' `SusW`, hence `SspW`) and **`RunB.tk`** (the Run / VCPU family's `RunB`,
-  hence `RunW`): every word is a `TkW` word, or for `RunB` a MdbFpuL `FrBw` word (the buffer frame, which the
-  approved FrBw strengthening turns into an `FrCw` word).
+  hence `RunW`): every word is a `TkW` word, or for `RunB` an `FrCw` word at the decode's state `sd` (A64-S1A gen 30:
+  `RunB`'s frame disjunct is `FrBw ∧ FrCw st OS sd`, the FrBw export).
 * **`UnmMid.armVsZ`**: MdbVsUnmQ's `UnmMid` carry (Page / PageTable Unmap, Stage 1 and 2, PageTable Map's
   restart) with its `PtW Pt` words kept or zeroed (`PtZ`) is a zero step at every placement (`ArmVsZ.ofDZ`, the
   `DfW` half's `¬ AsW` by MdbArmTab's `DfW.notAsW`).
@@ -34,7 +34,7 @@ namespace W7
 namespace R
 namespace ST
 
-variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {sd : S}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-! ## The non-VSpace footprints -/
@@ -47,11 +47,11 @@ theorem SusW.tk {s0 : S} {b : U64} (h : SusW st H Cs Vc s0 b) : TkW st H Cs Vc s
   · exact Or.inr (Or.inr (Or.inl h))
   · exact Or.inr (Or.inr (Or.inr ⟨y, hy, 3672#u64, by simp, e⟩))
 
-/-- **A `RunB` word is a `TkW` word or an `FrBw` word** (module docstring). -/
-theorem RunB.tk {s0 : S} {b : U64} (h : RunB st H Cs Vc OS s0 b) : TkW st H Cs Vc s0 b ∨ FrBw H OS b := by
+/-- **A `RunB` word is a `TkW` word or an `FrCw` word at the decode's state** (module docstring). -/
+theorem RunB.tk {s0 : S} {b : U64} (h : RunB st H Cs Vc OS sd s0 b) : TkW st H Cs Vc s0 b ∨ FrCw st OS sd b := by
   rcases h with (h | h) | ⟨y, hy, e⟩
   · exact Or.inl (SusW.tk h)
-  · exact Or.inr h
+  · exact Or.inr h.2
   · exact Or.inl (Or.inr (Or.inr (Or.inr ⟨y, hy, 3664#u64, by simp, e⟩)))
 
 /-! ## The unmapping carry -/

@@ -42,7 +42,7 @@ namespace W7
 namespace R
 namespace ST
 
-variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {sd : S}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
@@ -51,8 +51,8 @@ local notation "C0" s0:max s:max => Cur0 st H.tcbs Cs H.omega H H.frame H.replie
 /-! ## The frame -/
 
 /-- **A `VW` word with the run frame inside `FrBw` is a `RunB` word** (module docstring). -/
-theorem vw_runB {s0 : S} {Cw : U64 → Prop} {b : U64} (hU : ∀ b ∈ U, FrBw H OS b)
-    (h : VW st H.tcbs Cs Vc U (L.ksb s0) Cw b) : RunB st H Cs Vc OS s0 b := by
+theorem vw_runB {s0 : S} {Cw : U64 → Prop} {b : U64} (hU : ∀ b ∈ U, FrBw H OS b ∧ FrCw st OS sd b)
+    (h : VW st H.tcbs Cs Vc U (L.ksb s0) Cw b) : RunB st H Cs Vc OS sd s0 b := by
   rcases h with hb | hv | ⟨y, hy, ⟨K, k1, k2, -, e⟩ | e | e | ⟨-, e⟩⟩ | ⟨c, hc, o, ho, h88, s1, e1, e⟩
   · exact Or.inl (Or.inr (hU b hb))
   · exact Or.inl (Or.inl (Or.inl (Or.inr (Or.inr hv))))
@@ -67,11 +67,11 @@ theorem vw_runB {s0 : S} {Cw : U64 → Prop} {b : U64} (hU : ∀ b ∈ U, FrBw H
 /-- **A `RunB` step writing only `STATE` words of live-and-not-reply-blocked threads is a `DMB 0 0` step**
 (module docstring). -/
 theorem DMB.ofCw {Cw : U64 → Prop} {s s' : S} (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s)
-    (VR : ValidReplies st H s) (f : WritesIn st s s' (RunB st H Cs Vc OS s))
+    (VR : ValidReplies st H s) (f : WritesIn st s s' (RunB st H Cs Vc OS sd s))
     (g : LvF st H.tcbs Cs H.replies H.scs H.ntfns (LvX.cw Cw) s s')
     (he : ∀ e, (H e = some .ep ∨ H e = some .ntfn) → L.mem s' (epTSA e) = L.mem s (epTSA e))
     (hc : ∀ y, Cw y → L.mem s (stA y) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem s (stA y) ≠ sched.TS_INACTIVE) :
-    DMB st H Cs Vc OS 0#u64 0#u64 s s' := by
+    DMB st H Cs Vc OS sd 0#u64 0#u64 s s' := by
   have hX := h.2.2.1
   have hz : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
   have hI : L.idleW s ∈ H.tcbs := h.1.choose_spec.choose_spec.idleT
@@ -88,10 +88,10 @@ theorem DMB.ofCw {Cw : U64 → Prop} {s s' : S} (h : BK s) (h0 : H 0#u64 = none)
 /-- **A `VW` step with the run frame inside `FrBw`** (module docstring). -/
 theorem DMB.ofVW {Cw : U64 → Prop} {s s' : S} (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s)
     (VR : ValidReplies st H s) (hU : ∀ b ∈ U, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b)
-    (hUF : ∀ b ∈ U, FrBw H OS b) (hW : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame)
+    (hUF : ∀ b ∈ U, FrBw H OS b ∧ FrCw st OS sd b) (hW : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame)
     (w : WritesIn st s s' (VW st H.tcbs Cs Vc U (L.ksb s) Cw)) (hi : L.idleW s' = L.idleW s)
     (hc : ∀ y, Cw y → L.mem s (stA y) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem s (stA y) ≠ sched.TS_INACTIVE) :
-    DMB st H Cs Vc OS 0#u64 0#u64 s s' := by
+    DMB st H Cs Vc OS sd 0#u64 0#u64 s s' := by
   have g := LvF.ofVW (LvC.of_blk h) (fun b hb => ⟨(hU b hb).out, (hU b hb).sg⟩) hW w hi
   refine DMB.ofCw h h0 Y VR (w.mono fun _ hb => vw_runB hUF hb) g (ep_kept h w fun b _ hb => ?_) hc
   rcases hb with hb | hb | ⟨y, hy, ⟨K, -, k2, -, rfl⟩ | rfl | rfl | ⟨-, rfl⟩⟩ | ⟨c, hc, o, ho, -, s1, e1, rfl⟩
@@ -133,27 +133,27 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, hb0⟩ id (PoolR.refl s)
   -- the run frame and the VCPU typing on it
-  let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b}
+  let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b}
   have hUs : ∀ b ∈ U0, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b := fun b hb => I.vty.usr b hb.1
-  have hUF : ∀ b ∈ U0, FrBw H OS b := fun b hb => hb.2
+  have hUF : ∀ b ∈ U0, FrBw H OS b ∧ FrCw st OS s b := fun b hb => hb.2
   have hV0 : VcOK H.tcbs H.scs H.scBits OS Vc U0 := ⟨I.del.vc.os, I.del.vc.sc,
     fun b hb => I.del.vc.ubos b hb.1, fun b hb => I.del.vc.ubv b hb.1, I.del.vc.bcov, I.del.vc.fit, I.del.vc.disj⟩
   have hv0 : VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc U0 s :=
     ⟨I.vty.obj, I.vty.bnd, I.vty.run, hUs, fun t ht _ => runBuf_of I B (I.del.vc.bcov t ht) rfl, I.vty.ks⟩
   -- one `VW` step
-  have stp : ∀ {x x' : S} {Cw : U64 → Prop}, (C0 s x) → DMB st H Cs Vc OS 0#u64 0#u64 s x →
+  have stp : ∀ {x x' : S} {Cw : U64 → Prop}, (C0 s x) → DMB st H Cs Vc OS s 0#u64 0#u64 s x →
       WritesIn st x x' (VW st H.tcbs Cs Vc U0 (L.ksb x) Cw) → L.idleW x' = L.idleW x →
       (∀ y, Cw y → L.mem x (stA y) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem x (stA y) ≠ sched.TS_INACTIVE) →
-      DMB st H Cs Vc OS 0#u64 0#u64 s x' := fun {x x' Cw} c d w hi hc => by
+      DMB st H Cs Vc OS s 0#u64 0#u64 s x' := fun {x x' Cw} c d w hi hc => by
     obtain ⟨Ac', hb⟩ := c.bxi
     exact d.trans (DMB.ofVW hb.blk B.ly.h0 d.sym d.vr (fun b hb' => (hUs b hb').ksb d.w.1) hUF hWv w hi hc)
   have vm : ∀ {x : S} {y : U64}, L.mem x (stA y) = sched.TS_RUNNING_VM →
       L.mem x (stA y) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem x (stA y) ≠ sched.TS_INACTIVE := fun e => by
     rw [e]; exact ⟨runnable_ne_reply (Or.inr (Or.inr rfl)), runnable_ne_inactive (Or.inr (Or.inr rfl))⟩
-  have d0 : DMB st H Cs Vc OS 0#u64 0#u64 s s :=
+  have d0 : DMB st H Cs Vc OS s 0#u64 0#u64 s s :=
     ⟨WritesIn.refl _ _, fun _ _ _ h => h, rfl, rfl, B.vr, Y⟩
   -- the close
-  have fin : ∀ {x : S}, (C0 s x) → DMB st H Cs Vc OS 0#u64 0#u64 s x →
+  have fin : ∀ {x : S}, (C0 s x) → DMB st H Cs Vc OS s 0#u64 0#u64 s x →
       ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x := fun {x} c d => by
     have hp0 : ∀ k, H 0#u64 = some k → ∃ y ∈ OS, NamesA (capA st s y) 0#u64 k := fun k hk => by
       rw [B.ly.h0] at hk; cases hk
@@ -196,7 +196,7 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
   have d2 := stp c1 d1 w2 F2.idle fun y e => vm e.2
   -- `unbind old_v`
   step with vcpu.bound.spec as ⟨ov, eov⟩
-  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS 0#u64 0#u64 s r.1 ∧
+  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS s 0#u64 0#u64 s r.1 ∧
       VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc U0 r.1) ?_ ?_
   · split
     · rename_i hov
@@ -220,7 +220,7 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
   have hv4 := hv3.keepZ D4.2
   -- #134: the target's run in flight ends first (`complete_run` in `TS_RUNNING_VM`, else `cancel_run`)
   simp only [lift, bind_ok, L.read_eq]
-  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS 0#u64 0#u64 s r.1) ?_ ?_
+  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS s 0#u64 0#u64 s r.1) ?_ ?_
   · split
     · rename_i hne
       have hv : L.mem s4 (runVcpuA ptr) ≠ 0#u64 := by simpa [runVcpuA] using hne
