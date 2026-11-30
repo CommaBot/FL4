@@ -155,7 +155,8 @@ theorem UnmMid.set_armQ {s s1 : S} {cap : capability.Cap} {slot : U64} {extra : 
   have tz : TabKeepOrZero st s s3 := M.tz.trans tk.toDel
   have hcO : ∀ y ∈ OS, y ≠ slot → capA st s3 y = capA st s y := fun y hy e => (hk y hy e).trans (M.k.capA hy)
   refine ⟨⟨B3, Y3, ⟨Ac, h3⟩, fun _ => V3, PoolOff.ofTZ tz, PoolNamed.of_map tz ?_,
-    fun _ hPI => PoolIdx.of_frame tz.1 tz.old ?_ hPI⟩, tz⟩
+    fun _ hPI => PoolIdx.of_frame tz.1 tz.old ?_ hPI,
+    PtSrc.ptCap (PtSrc.setc (PtSrc.refl s) ed (PtSrc.al (Or.inl C.al) C.fe (PtSrc.of_slot P.src hcs)) hcO)⟩, tz⟩
   · intro y hy p' b' hc _ _
     by_cases e : y = slot
     · subst e; rw [hcs] at hc; exact absurd hc (hpo _ _)

@@ -44,7 +44,8 @@ theorem ArmQIAt.trans {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1)
     (h2 : ArmQIAt st H Cs OS Vc ia ie s1 s2) : ArmQIAt st H Cs OS Vc ia ie s0 s2 :=
   ⟨h2.1, h2.2.1, h2.2.2.1, fun v => h2.2.2.2.1 (h1.2.2.2.1 v), fun p => h2.2.2.2.2.1 (h1.2.2.2.2.1 p),
     fun n => h2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 n),
-    fun n i => h2.2.2.2.2.2.2 (h1.2.2.2.2.2.1 n) (h1.2.2.2.2.2.2 n i)⟩
+    fun n i => h2.2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 n) (h1.2.2.2.2.2.2.1 n i),
+    fun Pt p => h2.2.2.2.2.2.2.2 Pt (h1.2.2.2.2.2.2.2 Pt p)⟩
 
 /-- `ArmQIAt ∧ TabKeepOrZero` then `ArmQIAt ∧ TabKeep`. -/
 theorem ArmQIAt.transZ {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1 ∧ TabKeepOrZero st s0 s1)

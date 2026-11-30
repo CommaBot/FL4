@@ -26,6 +26,9 @@ gen 137: CNode Copy / Mint / Move / Mutate / Rotate; crates/fl4-core/src/cnode.r
 MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved,
 and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 
+(gen 160) `cnode_armQIKAt` gives `ArmQIAt`'s `PtCap` clause by MdbCapI's `cnode_ciA` at MdbPtCapA's `PtSrc s`
+(`PtSrc.al`), as S1A's `cnode_ptc` at `PtCapP`.
+
 Named premises: none. Case facts: none new (`PoolOff`, `PoolNamed`, `PoolIdx` as ruled).
 -/
 import Fl4ProofsA64.P1.S1aPoolRt
@@ -399,13 +402,18 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
         fun _ h _ => h
     · exact WP.spec_mono (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
         fun _ _ h => absurd h hV
-  refine WP.spec_mono (WP.spec_and (WP.spec_and
+  have hpt : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      CapInv st (PtSrc st OS s) OS s' ⦄ :=
+    syscall.decode_invocation.cnodeG (PtSrc.refl s) a len slot cap blk call don fp buf extra hf
+      (cnode.decode.cnode_ciA (fun ha hf h => PtSrc.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 (PtSrc.refl s) a hl
+        cap hc P.ext)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
     (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap) hvc)
     (syscall.decode_invocation.cnodeG
       (P := CnPQ st H Cs Ac OS s)
       ⟨⟨NamesKept.refl s, WritesIn.refl s _⟩, ApMap.refl s, D.bxi.blk⟩ a len slot cap blk call don fp buf extra hf
-      (cnode.decode.cnode_q P.os P.win q P.ty B.sys.stz.1.1 D.bxi.blk D.run P.ext a hl cap hc))) ?_
-  rintro ⟨_, s', _⟩ ⟨⟨⟨h1, h2⟩, h3⟩, ⟨-, hW⟩, hA, hBk⟩
+      (cnode.decode.cnode_q P.os P.win q P.ty B.sys.stz.1.1 D.bxi.blk D.run P.ext a hl cap hc))) hpt) ?_
+  rintro ⟨_, s', _⟩ ⟨⟨⟨⟨h1, h2⟩, h3⟩, ⟨-, hW⟩, hA, hBk⟩, hP⟩
   have htab : ∀ i, L.mem s' (wa (L.ksb s') (AtOff i)) = L.mem s (wa (L.ksb s) (AtOff i)) := fun i => by
     rw [hW.1]
     have hT := asW_at (L.ksb s) i
@@ -415,7 +423,7 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
     · exact F.os _ hT hb
     · exact F.tcb P.heap q.curT (K := layout.tcb.STATE) (by simp) hT e.symm
     · exact F.node rfl F.cur F.ncur (by simp) hT e.symm
-  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_⟩, hW.1, htab⟩
+  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_, PtSrc.ptCap hP⟩, hW.1, htab⟩
   · have h0 := hPO j
     rw [vspace.asid_table.eq] at h0 ⊢
     rw [htab j]

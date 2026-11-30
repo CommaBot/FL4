@@ -195,7 +195,7 @@ theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
     ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty
     (tcb_slot_notEptS I.del.heap ht hi hi5))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R1.jv.ksb hm1 hsO hx.1 hxy
-      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp hy0 Q1))
+      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp hK.ptSrc hy0 Q1))
     (cdt.insert_with_cap.lrF hO (LR.self s1) hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw
       (hm1.lnk hO hsO).2)) fun s2 h2 => ?_
   obtain ⟨⟨R2, Q2⟩, w2, -, -, -, -, ek, -⟩ := h2

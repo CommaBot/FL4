@@ -34,6 +34,11 @@ false)`, `s3 = clear_free s2 p 4096`, `s4 = cdt.insert (AsidPool p base) x v`, `
   statement unchanged).
 
 (gen 147, ruling (a)) **`ArmQIAt`** (`ArmQI`'s body at the decode's own `(H, OS)`) and **`ArmQIAt.toQI`**.
+(gen 160, Architect 15:34Z, item 1, in place) `ArmQIAt` gains the last clause `∀ Pt, PtCap st Pt OS s0 → PtCap st Pt
+OS s` (MdbPtCapA's `PtCap`; stated for every `Pt`, so no new binder: S1A instantiates the `Pt` it passes `DelIn`; last,
+so the existing projections of the other clauses are unchanged). `ArmQI` / `ArmQIEnd` are unchanged (a type-11
+retype, MdbRtArm's `ArmQIV.armQI`, makes new page-table caps); hence `ArmQIAt.toQI` drops the clause and
+`ArmQIAt.iff_end`'s statement carries it beside `ArmQIEnd` (the one forced statement change).
 
 (gen 148, Architect 09:51Z) **MakePool's end exposed**: **`ArmQIEnd … s0 H' OS' s`** (`ArmQI`'s body at named end
 witnesses; `ArmQI.iff_end`, `ArmQIAt.iff_end`, `ArmQIEnd.toQI`); **`vspace.makePool.finEIPAt`** (`finEIP`'s body,
@@ -46,6 +51,7 @@ Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpu
 none new (`hSC`, `DelIn` as in `armLD9`).
 -/
 import Fl4ProofsA64.P1.MdbPoolN
+import Fl4ProofsA64.P1.MdbPtCapA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -392,12 +398,13 @@ def ArmQIAt (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc : S
     (∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s) ∧
     (VcCap st Vc OS s0 → VcCap st Vc OS s) ∧
     (PoolOff st H Cs OS s0 → PoolOff st H Cs OS s) ∧ (PoolNamed st OS s0 → PoolNamed st OS s) ∧
-    (PoolNamed st OS s0 → PoolIdx st OS s0 → PoolIdx st OS s)
+    (PoolNamed st OS s0 → PoolIdx st OS s0 → PoolIdx st OS s) ∧
+    (∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s)
 
 /-- (gen 147) `ArmQIAt` gives `ArmQI` (witnesses `H`, `OS`). -/
 theorem ArmQIAt.toQI {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s) :
     ArmQI st H Cs OS Vc ia ie s0 s :=
-  ⟨H, OS, h⟩
+  let ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := h; ⟨H, OS, h1, h2, h3, h4, h5, h6, h7⟩
 
 /-- (gen 148, Architect 09:51Z) **`ArmQI`'s body at named end witnesses `H'`, `OS'`** (MakePool's end exposed, so
 S1A does not restate its spine): `ArmQI` is `∃ H' OS', ArmQIEnd …` (`ArmQI.iff_end`), `ArmQIAt` is `ArmQIEnd` at
@@ -417,8 +424,10 @@ theorem ArmQI.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
 
 /-- (gen 148) `ArmQIAt` is `ArmQIEnd` at the decode's own `(H, OS)`. -/
 theorem ArmQIAt.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
-    ArmQIAt st H Cs OS Vc ia ie s0 s ↔ ArmQIEnd st H Cs OS Vc ia ie s0 H OS s :=
-  Iff.rfl
+    ArmQIAt st H Cs OS Vc ia ie s0 s ↔
+      ArmQIEnd st H Cs OS Vc ia ie s0 H OS s ∧ ∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s :=
+  ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ => ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8⟩,
+    fun ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8⟩ => ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩⟩
 
 /-- (gen 148) `ArmQIEnd` gives `ArmQI`. -/
 theorem ArmQIEnd.toQI {H H' : Heap} {Cs OS OS' Vc : Set U64} {s0 s : S}
@@ -531,11 +540,11 @@ local macro "pleafE" : tactic => `(tactic| first
 set_option hygiene false in
 /-- (gen 148) An error leaf at the decode's state, the state unchanged, `ArmQIAt` (`makePoolLIEAt`). -/
 local macro "pleafA" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id⟩)
+  | exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id⟩)
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
-     exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id⟩)))
+     exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id⟩)))
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 148, Architect 09:51Z) **`makePoolLIE` with MakePool's end exposed** (the body of `makePoolLIE`, moved): the

@@ -12,7 +12,8 @@ is local).
     thread holds `Null` or an endpoint cap of the heap (ruled gen 149, SetSchedParams).
   - (gen 158, Architect 14:29Z, option (A): one more binder `Pt`, the `Pt` of `DelIn`) `vs`: QueueVsTy's `VsTy` at
     the decode state over ghost pools `Pp ⊆ Pt` and tables `Tb ⊆ Pt` (S1a's `EntryInvA.vs`);
-  - (gen 158) `ptCap`: an invoked `PageTable p …` cap has `p ∈ Pt` (S1a: from an `OS`-wide `PtCap` invariant).
+  - (gen 158) `ptCap`: an invoked `PageTable p …` cap has `p ∈ Pt` (S1a: from an `OS`-wide `PtCap` invariant);
+    (gen 160, F3) and `p.val + 4096 ≤ 2 ^ 64`.
   - (gen 159, Architect 15:01Z, F2) `vs` bundles QueueVsTy's `VsTy` with `noTag3` (no ASID-pool entry has tag 3) and
     `high511` (a tag-2 / `HighVSpace` root's entry 511 is the table descriptor `init_high_vspace` writes) as the local
     record **`VsDecTy`** (QueuePtTy's `PtTy.high` and the tag-3 half of `PtTy.tag`; the Stage-2 tag 1 stays allowed);
@@ -69,8 +70,9 @@ structure ArmDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Pt 
   `noTag3` / `high511` as `VsDecTy`. -/
   vs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧ VsDecTy st (L.ksb s) Pp Tb Lv s
   /-- (gen 158, Architect 14:29Z) An invoked `PageTable` cap names a table of `Pt` (S1a discharges it from an
-  `OS`-wide `PtCap` invariant at its entry layer). -/
-  ptCap : ∀ p m a v, cap = .PageTable p m a v → p ∈ Pt
+  `OS`-wide `PtCap` invariant at its entry layer); (gen 160, Architect 15:34Z, F3) and the table does not wrap
+  (`zero(ptr, 4096)`; S1a: from `PtH` and `HeapOK.fits`). -/
+  ptCap : ∀ p m a v, cap = .PageTable p m a v → p ∈ Pt ∧ p.val + 4096 ≤ 2 ^ 64
   /-- (gen 159, Architect 15:01Z, F1a) No `PtW Pt` word is an ASID-table word of the decode's state block (S1A: from
   `PtH : ∀ p ∈ Pt, H p = some (.other 12)` and `HeapKsOff`, as `HeapKsOff.vcAsW`). -/
   ptKs : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b

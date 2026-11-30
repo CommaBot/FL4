@@ -14,12 +14,11 @@ slot written `0`) and `zero(ptr, 4096)`; then the slot rewritten with the unmapp
 * **`syscall.decode_invocation.ptUnmap_armQIAt`** (a `PageTable` cap at `ARMPageTableUnmap`, the ASID's entry not
   tag 1 when mapped).
 
-**Stop-first (not in `DecArmQH`)**: the `zero(ptr, 4096)` step needs `ptr.val + 4096 ≤ 2^64` (the store's `zero` is
-specified for non-wrapping ranges only, `LawfulStore.mem_zr`), which neither `ptCap` (`ptr ∈ Pt`) nor `VrOK`
-gives. The top takes it as the explicit hypothesis `hpw` (pending the Architect's call: e.g. `ptCap` widened to
-`H ptr = some (.other 12)`, which gives it by `HeapOK.fits`); `armQHAt` does not dispatch this arm yet.
+(gen 159) The `zero(ptr, 4096)` step needs `ptr.val + 4096 ≤ 2^64` (the store's `zero` is specified for
+non-wrapping ranges only, `LawfulStore.mem_zr`). (gen 160, Architect 15:34Z, F3) `ArmDecHyps.ptCap` now gives it
+(widened in place); the former explicit hypothesis `hpw` is dropped and `armQHAt` dispatches the arm (MdbArmQHD).
 
-Named premises: none. Case facts: none new (`hpw` is the pending hypothesis of the stop-first finding above).
+Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbVsMapB
 open Aeneas Aeneas.Std Result
@@ -151,8 +150,8 @@ local macro "errQ" : tactic => `(tactic| first
      first | exact E0 | exact (WP.spec_ok _).2 E0))
 
 set_option maxHeartbeats 4000000 in
-/-- **A `PageTable` cap at `ARMPageTableUnmap` (entry not tag 1; `hpw` pending) to `ArmQIAt ∧ TabKeepOrZero`**
-(module docstring). -/
+/-- **A `PageTable` cap at `ARMPageTableUnmap` (entry not tag 1) to `ArmQIAt ∧ TabKeepOrZero`** (module docstring;
+(gen 160, F3) the no-wrap bound from `ArmDecHyps.ptCap`, the former hypothesis `hpw` dropped). -/
 theorem syscall.decode_invocation.ptUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {ptr : U64} {mp : Bool} {ma mv : U64}
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -160,8 +159,7 @@ theorem syscall.decode_invocation.ptUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
       (.PageTable ptr mp ma mv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.PageTable ptr mp ma mv))
-    (hcap : obj.Slot.cap st slot s = ok (.PageTable ptr mp ma mv)) (hn : mp = true → NoS2At st s ma)
-    (hpw : ptr.val + 4096 ≤ 2 ^ 64) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMPageTableUnmap)
+    (hcap : obj.Slot.cap st slot s = ok (.PageTable ptr mp ma mv)) (hn : mp = true → NoS2At st s ma) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMPageTableUnmap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.PageTable ptr mp ma mv) blk call don fp' buf extra
       ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
@@ -169,7 +167,7 @@ theorem syscall.decode_invocation.ptUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
   have hcs : capA st s slot = .PageTable ptr mp ma mv := okinj ((capA_eq s slot).symm.trans hcap)
-  have hpt : ptr ∈ Pt := Hy.ptCap ptr mp ma mv rfl
+  obtain ⟨hpt, hpw⟩ := Hy.ptCap ptr mp ma mv rfl
   obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
   have hw : CapRt.EncWf (capA st s slot) := CapRt.decodeF_encWf _ _
   rw [hcs] at hw

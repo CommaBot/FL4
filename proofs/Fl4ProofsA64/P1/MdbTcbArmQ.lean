@@ -391,7 +391,8 @@ theorem tcb.install_buffer.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt 
       (tcb_slot_notEptS I.del.heap ht hi (by simp [layout.tcb.SLOT_BUFFER])))
       (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw nn))
       (cdt.insert_with_cap.poolR I.del.os I.del.vr R2.jv.ksb R2.sys.sys.stz.1.1.mdbS hsO hx.1 hxy
-        (I.del.dcan _ hx) rfl C.nn hw (fun p b e => by rw [hsc] at e; cases e) (fun _ _ h => by cases h) hy2 Q2))
+        (I.del.dcan _ hx) rfl C.nn hw (fun p b e => by rw [hsc] at e; cases e) (fun _ _ h => by cases h)
+        (fun _ _ _ _ h => by cases h) hy2 Q2))
       ?_
     rintro s3 ⟨⟨⟨b3, y3, v3⟩, w3, -⟩, q3⟩
     exact ⟨⟨b3, y3⟩, (Cur0R.capw7 R2.jv.1.1 w3 fun _ h => h).bxi, v3, q3, w3.1.trans R2.jv.ksb⟩
@@ -787,7 +788,8 @@ theorem tcb.decode.setEptQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len b
     (cdt.insert_with_cap.lrF I.del.os (LR.self s5) hxO hy.1 hxy (I.del.dcan _ hy) (hx5.trans hc)
       (fun h => by cases h) hwf nn))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R5.jv.ksb R5.sys.sys.stz.1.1.mdbS hxO hy.1 hxy (I.del.dcan _ hy)
-      (hx5.trans hc) (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h) hy0 Q5))
+      (hx5.trans hc) (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+      (fun _ _ _ _ h => by cases h) hy0 Q5))
     fun s6 ⟨⟨h6, w6, _⟩, q6⟩ => ?_
   exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨h6.1, h6.2.1⟩
     ((Cur0R.capw7 R5.jv.1.1 w6 fun _ h => h).bxi.elim fun A' hb => ⟨A', hb.blk⟩)
@@ -1047,7 +1049,8 @@ theorem interrupt.decode_irq_handler.setQAt {s : S} {cap : capability.Cap}
     (fun h => by cases h) C (Or.inl hBE.2))
     (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hxO hy hxy (P.os.canon P.win hy) hx2 (fun h => by cases h) hwf nn))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr j2.ksb B2.sys.stz.1.1.mdbS hxO hy hxy (P.os.canon P.win hy) hx2
-      (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h) n2 Q2))
+      (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h)
+      n2 Q2))
     fun s3 ⟨⟨h3, w3, _⟩, q3⟩ => ?_
   exact (WP.spec_ok _).2 (ArmQIAt.ofPR ⟨h3.1, h3.2.1⟩
     ((Cur0R.capw7 j2.1.1 w3 fun _ h => h).bxi.elim fun A' hb => ⟨A', hb.blk⟩)
