@@ -35,7 +35,10 @@ Notification, Endpoint, Reply and Timer leaves alike.
   - `scheduleTcb`: `schedule_tcb t` against `set_thread_state_act t`, keeping `EpStateRel`'s footprint;
   - `restartTail`: `endpoint::unblock_sporadic t` then `possible_switch_to t` against the spec's sporadic check
     then `possible_switch_to t`, for a restarted TCB in no endpoint queue (`rustRestartTail` / `specRestartTail`);
-  - `reschedule`: `reschedule_required` against `reschedule_required`.
+  - `reschedule`: `reschedule_required` against `reschedule_required`;
+  - (gen 6, ruling (a)) `rd`: a thread whose state and fault are in `inClassR` has `RelIfBound` (l4v
+    `released_ipc_queues`; x86 `ScInv.Inv.rd`) — a law of `SR`, not a premise; the MCS line discharges it from
+    `SchedSRA`. Used for the `Inactive → Restart` of a receiver after `reply_unlink` (`P3/EpCancelAllA`).
 
 Objects are named by `specPtr` (`P3/PtrA`). Also the spec-side lemmas of the wake / block paths
 (`setThreadState_eq`, `tcbNtfnDequeue_eq`, `removeAll_map`, `NoBlock`). No named premise.
@@ -627,6 +630,10 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
   /-- `sched::reschedule_required` refines `reschedule_required`. -/
   reschedule : ∀ s σ, EpStateRel T E R Bf (L.mem s) σ → SR s σ →
     TailRefE st T E R Bf SR s σ (sched.reschedule_required st s) Fl4SpecA64.rescheduleRequired
+  /-- (gen 6, ruling (a)) A thread whose state and fault are in `inClassR` has a released SC if it is bound to an
+  active one outside the release queue (l4v `released_ipc_queues` / `valid_sched`; x86 `ScInv.Inv.rd`). -/
+  rd : ∀ s σ u (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap u = some (.tcb x) → inClassR x.tcbState x.tcbFault →
+    RelIfBound σ u
 
 end Hyps
 

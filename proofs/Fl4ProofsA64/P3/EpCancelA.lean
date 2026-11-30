@@ -31,6 +31,11 @@ thread's state blocked on an endpoint (`hblk : inClass ∧ ¬ runnable`, from th
 (`P3/EpCancelIpcA`): `set_thread_state_from` (one `stable` step for endpoint writes since an earlier state;
 `set_thread_state_rel` is its instance) and `ep_dequeue_raw` (`ep_dequeue_rel` without `SR`: its writes and spec step).
 
+(gen 6, ruling (a)) `restart_spine` / **`restart_relO`** take `RestartOK` (not runnable, not idle, and without a
+fault `inClassR` or `RelIfBound`) instead of `hblk`; `restart_rel` (statement unchanged) is `restart_relO` with
+`RestartOK.of_blk`. `KeepO` also keeps the replies not pointing to the restarted thread (`KeepO.trans`, `.of_kview`,
+`.updE`); `RelIfBound.keep`.
+
 Kernel cost: the restart (`restart_spine` / `restart_cut` / `restart_cutI` / `restart_from_state`) and the loop's
 dequeue step (`badged_deq`, `rrb_deq_mem`, `epDeq_send_rm`) are separate declarations: checked inside one proof
 (as x86's), the kernel check ran away in memory (> 20 GiB).
@@ -285,9 +290,61 @@ theorem restartThreadIfNoFault_fault {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA6
   simp only [hf, ↓reduceIte]
   exact setThreadState_eq .inactive hk
 
-/-- (gen 4) The other TCBs keep their thread states (for `cancel_all_ipc`'s loop). -/
+/-- (gen 4) The other TCBs keep their thread states (for `cancel_all_ipc`'s loop); (gen 6) and the replies not
+pointing to `t` keep their TCB (for `RepOKA` of the threads still queued). -/
 def KeepO (σ σ' : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : Prop :=
-  ∀ p x, p ≠ t → σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbState = x.tcbState
+  (∀ p x, p ≠ t → σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧ y.tcbState = x.tcbState) ∧
+  (∀ p x, σ.kheap p = some (.reply x) → x.replyTcb ≠ some t →
+    ∃ y, σ'.kheap p = some (.reply y) ∧ y.replyTcb = x.replyTcb)
+
+theorem KeepO.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} (h1 : KeepO σ1 σ2 t)
+    (h2 : KeepO σ2 σ3 t) : KeepO σ1 σ3 t := by
+  refine ⟨fun p x hp hx => ?_, fun p x hx hn => ?_⟩
+  · obtain ⟨y, hy, e1⟩ := h1.1 p x hp hx
+    obtain ⟨z, hz, e2⟩ := h2.1 p y hp hy
+    exact ⟨z, hz, e2.trans e1⟩
+  · obtain ⟨y, hy, e1⟩ := h1.2 p x hx hn
+    obtain ⟨z, hz, e2⟩ := h2.2 p y hy (by rw [e1]; exact hn)
+    exact ⟨z, hz, e2.trans e1⟩
+
+theorem KeepO.of_kview {σ σ' : Fl4SpecA64.State Unit} (h : KView σ σ') (t : Fl4SpecA64.ObjRef) : KeepO σ σ' t :=
+  ⟨fun p x _ hx => by obtain ⟨y, hy, e, -⟩ := h.2.2.1 p x hx; exact ⟨y, hy, e⟩,
+    fun p x hx _ => h.2.1 p x hx⟩
+
+/-- (gen 6) Writing an endpoint keeps the TCBs and replies. -/
+theorem KeepO.updE {σ : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {z : Fl4SpecA64.Endpoint}
+    (hq : σ.kheap q = some (.endpoint z)) (z' : Fl4SpecA64.Endpoint) (t : Fl4SpecA64.ObjRef) :
+    KeepO σ (updK σ q (.endpoint z')) t := by
+  refine ⟨fun p x _ hx => ⟨x, ?_, rfl⟩, fun p x hx _ => ⟨x, ?_, rfl⟩⟩
+  · have hpq : p ≠ q := fun e => by rw [e, hq] at hx; cases hx
+    rw [updK_kheap, Function.update_of_ne hpq, hx]
+  · have hpq : p ≠ q := fun e => by rw [e, hq] at hx; cases hx
+    rw [updK_kheap, Function.update_of_ne hpq, hx]
+
+/-- (gen 6) `RelIfBound` only reads the TCB's SC pointer, the SC objects, the release queue and the time. -/
+theorem RelIfBound.keep {σ σ' : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} (h : RelIfBound σ p)
+    (hrq : σ'.releaseQueue = σ.releaseQueue) (hct : σ'.curTime = σ.curTime)
+    (hp : ∀ x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧
+      x.tcbSchedContext = x'.tcbSchedContext)
+    (hsc : ∀ q y n, σ'.kheap q = some (.schedContext y n) → σ.kheap q = some (.schedContext y n)) :
+    RelIfBound σ' p := by
+  intro x' scp y n hx' hs hy hact hnr
+  obtain ⟨x, hx, e⟩ := hp x' hx'
+  have := h x scp y n hx (e.trans hs) (hsc _ _ _ hy) hact (by rw [← hrq]; exact hnr)
+  unfold released at this ⊢
+  rw [hct]; exact this
+
+/-- (gen 6, ruling (a)) **What the restart of `restart_thread_if_no_fault` needs of the thread**: not runnable, not
+idle (the faulted branch: `NoBlockE`'s branch 3), and, without a fault, `inClassR` or a released SC (branch 2). An
+endpoint-blocked thread has it (`RestartOK.of_blk`); so has a receiver that `reply_unlink` made `Inactive`, from
+`SchedOpsEA.rd` before the unlink (`P3/EpCancelAllA`). -/
+def RestartOK (σ : Fl4SpecA64.State Unit) (p : Fl4SpecA64.ObjRef) (x : Fl4SpecA64.Tcb) : Prop :=
+  Fl4SpecA64.runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState ∧
+    (x.tcbFault = none → inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p)
+
+theorem RestartOK.of_blk {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : inClass x.tcbState ∧ Fl4SpecA64.runnable x.tcbState = false) : RestartOK σ p x :=
+  ⟨h.2, h.1.ne_idle h.2, fun hf => Or.inl (inClassR_nf h.1 fun b e => by rw [hf] at e; cases e)⟩
 
 /-- The restart tail from the state `σ1` that `set_thread_state t Restart` leaves. -/
 theorem restart_from_state (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s1 : S)
@@ -302,10 +359,7 @@ theorem restart_from_state (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R 
       (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ := by
   refine WP.spec_mono (hO.restartTail s1 σ1 t _ hR1 hS1 ht hk1 rfl hq1) ?_
   rintro s2 ⟨hnf, σ', hm, hf2, hv, hS2⟩
-  refine ⟨hnf, σ', hm, hR1.frame hP hf2 hv, hS2, fun p y hy => hv.1 _ _ (hkeep p y hy), fun p z hp hz => ?_⟩
-  obtain ⟨z1, hz1, e1⟩ := hkT p z hp hz
-  obtain ⟨z2, hz2, e2, -⟩ := hv.2.2.1 p z1 hz1
-  exact ⟨z2, hz2, e2.trans e1⟩
+  exact ⟨hnf, σ', hm, hR1.frame hP hf2 hv, hS2, fun p y hy => hv.1 _ _ (hkeep p y hy), hkT.trans (KeepO.of_kview hv _)⟩
 
 /-- The facts at the state `set_thread_state t ts` leaves, for a TCB in no endpoint queue. -/
 theorem sts_facts {σ : Fl4SpecA64.State Unit} {t : U64} {x : Fl4SpecA64.Tcb}
@@ -322,19 +376,22 @@ theorem sts_facts {σ : Fl4SpecA64.State Unit} {t : U64} {x : Fl4SpecA64.Tcb}
   have hkp : ∀ p y, σ.kheap p = some (.endpoint y) → p ≠ specPtr t := fun p y hy e => by
     rw [e, hk] at hy; cases hy
   refine ⟨by rw [stsAct_kheap, updK_kheap, Function.update_self], fun e he z hz => ?_, fun p y hy => ?_,
-    fun p z hp hz => ⟨z, by rw [stsAct_kheap, updK_kheap, Function.update_of_ne hp, hz], rfl⟩⟩
+    fun p z hp hz => ⟨z, by rw [stsAct_kheap, updK_kheap, Function.update_of_ne hp, hz], rfl⟩,
+    fun p z hz _ => ⟨z, ?_, rfl⟩⟩
   · rw [stsAct_kheap, updK_kheap] at hz
     by_cases hne : specPtr e = specPtr t
     · rw [hne, Function.update_self] at hz; cases hz
     · rw [Function.update_of_ne hne] at hz; exact hq e he z hz
   · rw [stsAct_kheap, updK_kheap, Function.update_of_ne (hkp p y hy), hy]
+  · have hp : p ≠ specPtr t := fun e => by rw [e, hk] at hz; cases hz
+    rw [stsAct_kheap, updK_kheap, Function.update_of_ne hp, hz]
 
 /-- The restart up to the state word, the rest a parameter. -/
 theorem restart_spine (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
-    (hblk : inClass x.tcbState ∧ Fl4SpecA64.runnable x.tcbState = false)
+    (hblk : RestartOK σ (specPtr t) x)
     (hcut : x.tcbFault = none → ∀ s1, EpStateRel T E R Bf (L.mem s1)
       (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)) →
       SR s1 (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)) →
@@ -360,15 +417,14 @@ theorem restart_spine (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (
     have hf : x.tcbFault = none := hx.fault0.1 (by rw [← hi, h0]; unfold fl4_abi.consts.fault.NullFault; rfl)
     have hcode : sched.TS_RESTART.val = tsCode .restart := by unfold sched.TS_RESTART; rfl
     refine WP.spec_bind (set_thread_state_rel hO hP s σ hR hSR ht hk hq .restart (by decide) sched.TS_RESTART
-      hcode (NoBlockE.updT hk _ (Or.inr (Or.inl ⟨rfl, hblk.1.ne_idle hblk.2,
-        Or.inl (inClassR_nf hblk.1 fun b h => by rw [hf] at h; cases h)⟩)))) ?_
+      hcode (NoBlockE.updT hk _ (Or.inr (Or.inl ⟨rfl, hblk.2.1, hblk.2.2 hf⟩)))) ?_
     rintro s1 ⟨hR1, hS1⟩
     exact hcut hf s1 hR1 hS1
   · rw [if_neg h0]
     have hf : x.tcbFault ≠ none := fun e => h0 (by rw [hi, hx.fault0.2 e]; unfold fl4_abi.consts.fault.NullFault; rfl)
     have hcode : sched.TS_INACTIVE.val = tsCode .inactive := by unfold sched.TS_INACTIVE; rfl
     refine WP.spec_mono (set_thread_state_rel hO hP s σ hR hSR ht hk hq .inactive (by decide) sched.TS_INACTIVE
-      hcode (NoBlockE.updT hk _ (Or.inr (Or.inr ⟨rfl, hblk.2, hblk.1.ne_idle hblk.2⟩)))) ?_
+      hcode (NoBlockE.updT hk _ (Or.inr (Or.inr ⟨rfl, hblk.1, hblk.2.1⟩)))) ?_
     rintro s1 ⟨hR1, hS1⟩
     exact hcutI hf s1 hR1 hS1
 
@@ -401,6 +457,19 @@ theorem restart_cutI {σ : Fl4SpecA64.State Unit} {t : U64} {x : Fl4SpecA64.Tcb}
   rw [restartThreadIfNoFault_fault hk hf]
   exact ⟨fun h => h, _, rfl, hR1, hS1, hkeep, hkT⟩
 
+/-- (gen 6) **`restart_thread_if_no_fault`** of a TCB in no endpoint queue with `RestartOK` refines
+`restart_thread_if_no_fault`, keeping the endpoints (and `KeepO`). -/
+theorem restart_relO (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
+    (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb}
+    (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (hblk : RestartOK σ (specPtr t) x) :
+    endpoint.restart_thread_if_no_fault st s t ⦃ s' => ¬ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).2 ∧
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).1 ∧
+      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
+      (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ :=
+  restart_spine hO hP s σ hR hSR ht hk hq hblk (restart_cut hO hP ht hk hq) (restart_cutI hk hq)
+
 /-- **`restart_thread_if_no_fault`** of a TCB in no endpoint queue refines `restart_thread_if_no_fault`, keeping the
 endpoints. -/
 theorem restart_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
@@ -412,7 +481,7 @@ theorem restart_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s 
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).1 ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
       (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ :=
-  restart_spine hO hP s σ hR hSR ht hk hq hblk (restart_cut hO hP ht hk hq) (restart_cutI hk hq)
+  restart_relO hO hP s σ hR hSR ht hk hq (RestartOK.of_blk hblk)
 
 end
 

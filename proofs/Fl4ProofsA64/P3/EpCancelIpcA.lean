@@ -23,11 +23,14 @@ reply object is set `Inactive` a second time (blocked_cancel_ipc's own `set_thre
   placement hypotheses `he`, `hkz`, `hq`, as `ep_dequeue_rel`'s) and `RepOKA σ t`,
   `ipc.cancel_ipc st ar s a t ⦃ r => r.2 = a ∧ ∃ σ', cancelIpc (specPtr t) σ = {((), σ')} ∧ EpStateRel … ∧ SR … ⦄`.
 
-Not covered (gen 6): the `BlockedOnNotification` arm (`cancel_signal`, on `NtfnStateRel`; its fault clear is
+(gen 6) `reply_unlink_rel` (`reply_unlink` alone, factored out of `reply_arm`; `P3/EpCancelAllA` uses it, and now
+imports this module: `epDeq_queue`, `tsCode_three` moved here), `notq_updR`, `RepOKA.of_keepO`.
+
+Not covered (gen 5): the `BlockedOnNotification` arm (`cancel_signal`, on `NtfnStateRel`; its fault clear is
 outside `NWrite` / `NtfnStep`, `SchedHypsA.stable` cannot take it) and the `BlockedOnReply` arm (`reply_remove_tcb`,
 the SC reply stack); and the threads in no IPC state (only the fault clear). No named premise.
 -/
-import Fl4ProofsA64.P3.EpCancelAllA
+import Fl4ProofsA64.P3.EpCancelA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Endp
@@ -37,6 +40,19 @@ noncomputable section
 
 section Spec
 open Fl4SpecA64
+
+/-- (gen 6: moved here from `P3/EpCancelAllA`, which now imports this module.) -/
+theorem epDeq_queue (y : Endpoint) (t : ObjRef) : (epDeq y t).epQueue = removeAll t y.epQueue := by
+  unfold epDeq
+  split
+  · rename_i h; rw [h]; rfl
+  · cases y with
+    | idleEP => rename_i h; exact absurd rfl h
+    | sendEP q => rfl
+    | recvEP q => rfl
+
+theorem tsCode_three {ts : ThreadState} (h : tsCode ts = 3) : ∃ e r d, ts = .blockedOnReceive e r d := by
+  rcases ts with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> simp [tsCode] at h ⊢
 
 /-- (ruling Q3) **A receiver's reply object points back to it** (l4v `sym_refs` for `reply_tcb`; x86
 `SpecFinOutEp.RepOK`): a spec-level fact of the thread `t`. -/
@@ -121,6 +137,17 @@ theorem OnlyT.updO {σ σ' : State Unit} {p : ObjRef} (h : OnlyT σ σ' p) (q : 
 theorem OnlyT.updP {σ σ' : State Unit} {p : ObjRef} (h : OnlyT σ σ' p) (y : Tcb) : OnlyT σ (updK σ' p (.tcb y)) p := by
   intro q' hq' x' y' h1 h2
   rw [updK_kheap, Function.update_of_ne hq'] at h2; exact h q' hq' x' y' h1 h2
+
+/-- (gen 6) `RepOKA` of a thread `p ≠ t` across a step that keeps the other TCBs' states and the replies not
+pointing to `t` (`KeepO`). -/
+theorem RepOKA.of_keepO {σ σ' : State Unit} {p t : ObjRef} (h : RepOKA σ p) (hk : KeepO σ σ' t) (hpt : p ≠ t)
+    {x : Tcb} (hx : σ.kheap p = some (.tcb x)) : RepOKA σ' p := by
+  intro x' hx' ep r d hs
+  obtain ⟨y, hy, e⟩ := hk.1 p x hpt hx
+  rw [hx'] at hy; injection hy with hy; injection hy with hy; subst hy
+  obtain ⟨xr, hkr, hb⟩ := h x hx ep r d (e.symm.trans hs)
+  obtain ⟨yr, hyr, e2⟩ := hk.2 r xr hkr (by rw [hb]; exact fun h' => hpt (Option.some.inj h'))
+  exact ⟨yr, hyr, e2.trans hb⟩
 
 end Spec
 
@@ -212,8 +239,51 @@ theorem reply_second (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (a
   rw [WP.spec_ok]
   exact ⟨rfl, hR5, hS5⟩
 
-/-- The receive arm with a reply object, after the dequeue: `reply_unlink` (the reply's TCB word, then
-`set_thread_state Inactive`, one `stable` step from `(s0, σ0)`), then the second `set_thread_state Inactive`. -/
+/-- (gen 6) Writing a reply keeps a thread out of the endpoint queues. -/
+theorem notq_updR {σ : Fl4SpecA64.State Unit} {t : U64}
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) (i : U64)
+    (o : Fl4SpecA64.Reply) :
+    ∀ e ∈ E, ∀ z, (updK σ (specPtr i) (.reply o)).kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue := by
+  intro e he z hz
+  have hne : specPtr e ≠ specPtr i := by
+    intro h; rw [h, updK_kheap, Function.update_self] at hz; cases hz
+  rw [updK_kheap, Function.update_of_ne hne] at hz
+  exact hq e he z hz
+
+/-- (gen 6) **`reply_unlink` of a receiver whose reply points back to it**, after endpoint writes from `(s0, σ0)` that
+changed no other TCB: the reply's TCB word, then `set_thread_state Inactive` (one `stable` step from `(s0, σ0)`). -/
+theorem reply_unlink_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
+    {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
+    (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hW02 : WritesIn st s0 s2 (EWrite T E R Bf)) (hS02 : EpStep σ0 σ2)
+    {t : U64} (ht : t ∈ T) {x0 x1 : Fl4SpecA64.Tcb} (hk0 : σ0.kheap (specPtr t) = some (.tcb x0))
+    (hk2 : σ2.kheap (specPtr t) = some (.tcb x1)) (hO2 : OnlyT σ0 σ2 (specPtr t))
+    (hblk : Fl4SpecA64.runnable x0.tcbState = false ∧ x0.tcbState ≠ .idleThreadState)
+    (hq2 : ∀ e ∈ E, ∀ z, σ2.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    {i : U64} (hiR : i ∈ R) {xr : Fl4SpecA64.Reply} (hkr2 : σ2.kheap (specPtr i) = some (.reply xr)) :
+    ipc.reply_unlink st s2 i t ⦃ s3 =>
+      EpStateRel T E R Bf (L.mem s3) (stsAct (updK (updK σ2 (specPtr i) (.reply { xr with replyTcb := none }))
+        (specPtr t) (.tcb { x1 with tcbState := .inactive })) (specPtr t)) ∧
+      SR s3 (stsAct (updK (updK σ2 (specPtr i) (.reply { xr with replyTcb := none }))
+        (specPtr t) (.tcb { x1 with tcbState := .inactive })) (specPtr t)) ⦄ := by
+  have hit : specPtr i ≠ specPtr t := by intro h; rw [h, hk2] at hkr2; cases hkr2
+  have hal := (a_rtcb hP hiR).1
+  have hag := agree_wr (L := L) (s := s2) (v := 0#u64) hal
+  have hR3 : EpStateRel T E R Bf (L.mem (L.wr s2 (rTcbA i) 0#u64))
+      (updK σ2 (specPtr i) (.reply { xr with replyTcb := none })) :=
+    hR2.upd_reply hP hiR _ (hag.mono fun b hb => by rw [rTcbA_val]; exact hb.2) (by rw [rd_wr_eq hal, optRef_zero])
+  have hW3 : WritesIn st s2 (L.wr s2 (rTcbA i) 0#u64) (EWrite T E R Bf) :=
+    (writesIn_wr hal).mono fun b hb => by subst hb; exact Or.inr (Or.inl ⟨i, hiR, rTcbA_val i⟩)
+  have hk3 : (updK σ2 (specPtr i) (.reply { xr with replyTcb := none })).kheap (specPtr t) = some (.tcb x1) := by
+    rw [updK_kheap, Function.update_of_ne hit.symm, hk2]
+  have hq3 := notq_updR (E := E) hq2 i { xr with replyTcb := none }
+  unfold ipc.reply_unlink
+  step with obj.Reply.set_tcb.spec as ⟨s3, hs3⟩
+  subst hs3
+  exact final_inactive hO hP hSR0 _ _ hR3 (WritesIn.ew hW02 hW3) (hS02.trans (EpStep.reply hkr2 none))
+    ht hk0 hk3 (hO2.updO _ fun _ h => by cases h) hblk hq3
+
+/-- The receive arm with a reply object, after the dequeue: `reply_unlink` (`reply_unlink_rel`), then the second
+`set_thread_state Inactive`. -/
 theorem reply_arm (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (a : A) {s0 : S}
     {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hW02 : WritesIn st s0 s2 (EWrite T E R Bf)) (hS02 : EpStep σ0 σ2)
@@ -233,27 +303,10 @@ theorem reply_arm (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (a : 
         EpStateRel T E R Bf (L.mem r.1) (stsAct (updK σ4 (specPtr t) (.tcb { x4 with tcbState := .inactive })) (specPtr t)) ∧
         SR r.1 (stsAct (updK σ4 (specPtr t) (.tcb { x4 with tcbState := .inactive })) (specPtr t)) ⦄ := by
   have hit : specPtr i ≠ specPtr t := by intro h; rw [h, hk2] at hkr2; cases hkr2
-  have hal := (a_rtcb hP hiR).1
-  have hag := agree_wr (L := L) (s := s2) (v := 0#u64) hal
-  have hR3 : EpStateRel T E R Bf (L.mem (L.wr s2 (rTcbA i) 0#u64))
-      (updK σ2 (specPtr i) (.reply { xr with replyTcb := none })) :=
-    hR2.upd_reply hP hiR _ (hag.mono fun b hb => by rw [rTcbA_val]; exact hb.2) (by rw [rd_wr_eq hal, optRef_zero])
-  have hW3 : WritesIn st s2 (L.wr s2 (rTcbA i) 0#u64) (EWrite T E R Bf) :=
-    (writesIn_wr hal).mono fun b hb => by subst hb; exact Or.inr (Or.inl ⟨i, hiR, rTcbA_val i⟩)
   have hk3 : (updK σ2 (specPtr i) (.reply { xr with replyTcb := none })).kheap (specPtr t) = some (.tcb x1) := by
     rw [updK_kheap, Function.update_of_ne hit.symm, hk2]
-  have hq3 : ∀ e ∈ E, ∀ z, (updK σ2 (specPtr i) (.reply { xr with replyTcb := none })).kheap (specPtr e) =
-      some (.endpoint z) → specPtr t ∉ z.epQueue := by
-    intro e he z hz
-    have hne : specPtr e ≠ specPtr i := by
-      intro h; rw [h, updK_kheap, Function.update_self] at hz; cases hz
-    rw [updK_kheap, Function.update_of_ne hne] at hz
-    exact hq2 e he z hz
-  unfold ipc.reply_unlink
-  step with obj.Reply.set_tcb.spec as ⟨s3, hs3⟩
-  subst hs3
-  refine WP.spec_bind (final_inactive hO hP hSR0 _ _ hR3 (WritesIn.ew hW02 hW3) (hS02.trans (EpStep.reply hkr2 none))
-    ht hk0 hk3 (hO2.updO _ fun _ h => by cases h) hblk hq3) ?_
+  have hq3 := notq_updR (E := E) hq2 i { xr with replyTcb := none }
+  refine WP.spec_bind (reply_unlink_rel hO hP hSR0 hR2 hW02 hS02 ht hk0 hk2 hO2 hblk hq2 hiR hkr2) ?_
   rintro s4 ⟨hR4, hS4⟩
   refine WP.spec_mono (reply_second hO hP a ht hk3 hq3 hR4 hS4) ?_
   rintro r ⟨h1, h2, h3⟩
