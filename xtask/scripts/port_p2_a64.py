@@ -3166,6 +3166,70 @@ _VT_REN = {
                               (r'\birq_rd_nu\b', 'irq_rd_nuC')],
 }
 
+# gen 4: the fire case's read lemmas over the cut-down layout (x86_64 `FootTimerFireOwn`'s `fnt_ownE` / `fnt_own` /
+# `fire_rd_own` / `fire_rd_nu`, which use only `IrqLay.ntw`), renamed with a `C` suffix over `IrqLayC`.
+_VT_FOWN_NOTE = ('\n\nAArch64 cut-down copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fnt_ownEC` / `fnt_ownC` / '
+                 '`fire_rd_ownC` /\n`fire_rd_nuC` are `P2/FootTimerFireOwn.lean`\'s read lemmas over `IrqLayC` '
+                 '(`P2/VtOwn.lean`), for the\nVM-timer path.\n-/\n')
+MODULES.update({
+    'FootTimerFireOwn@VtFOwn': {
+        'keep': ['fnt_ownE', 'fnt_own', 'fire_rd_own', 'fire_rd_nu'],
+        'imports': {'Fl4Proofs.P2.FootTimerFireNw': 'Fl4ProofsA64.P2.FootTimerFireOwn'},
+        'text': [('\n-/\nimport ', _VT_FOWN_NOTE + 'import Fl4ProofsA64.P2.VtOwn\nimport ')],
+    },
+})
+_VT_REN['FootTimerFireOwn@VtFOwn'] = [
+    (r'\bIrqLay\b', 'IrqLayC'), (r'\birq_rd_own\b', 'irq_rd_ownC'), (r'\birq_rd_nu\b', 'irq_rd_nuC'),
+    (r'\bfnt_ownE\b', 'fnt_ownEC'), (r'\bfnt_own\b', 'fnt_ownC'), (r'\bfire_rd_own\b', 'fire_rd_ownC'),
+    (r'\bfire_rd_nu\b', 'fire_rd_nuC')]
+
+# gen 4: `fire_rdG` with its read set asked only for words outside rule 8's offsets (x86_64 `FootTimerIrqFC`'s
+# `fire_rdG`, renamed `fire_rdGV`): `hR` gains `∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val` (a TCB word past the
+# registers and the FP/SIMD image), since under `ownV` a bound guest's registers are its VCPU lock's; `fire_ok` reads
+# only TCB fields from offset 3328 (`gateR` / `homeX` now ask `1672 ≤ k`, `tregV` the offset fact).
+_VT_FC_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fire_rdGV` is `P2/FootTimerIrqFC.lean`\'s '
+               'declined-`fire_ok`\nlemma with its read set `R` asked only for TCB words from offset 1672 (past the registers and the '
+               'FP/SIMD image, rule 8),\nfor the VM-timer path under `ownV`.\n-/\n')
+MODULES.update({
+    'FootTimerIrqFC@VtFC': {
+        'keep': ['fire_rdG'],
+        'subs': [('168', '176')],
+        'imports': {'Fl4Proofs.P2.FootTimerIrqOwn': 'Fl4ProofsA64.P2.FootTimerIrqFC'},
+        'text': [('\n-/\nimport ', _VT_FC_NOTE + 'import ')],
+    },
+})
+_VT_POST['FootTimerIrqFC@VtFC'] = [
+    ('    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)\n',
+     '    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →\n'
+     '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64: rule 8\n'),
+    ('    rw [e]; intro e; cases e\n  obtain ⟨TM, eTM⟩',
+     '    rw [e]; intro e; cases e\n'
+     '  have tregV : ∀ {x k : U64}, x ∈ T → 1672 ≤ k.val → k.val < 4096 → ∀ t,\n'
+     '      region K (core.num.U64.wrapping_add x k) = .tcb t → 1672 ≤ (core.num.U64.wrapping_add x k).val - t.val :=\n'
+     '    fun hx h1 h2 t et => by  -- a64\n'
+     '      have e := hL.tcb _ hx _ (by omega) h2\n'
+     '      unfold fld at e\n'
+     '      rw [e] at et\n'
+     '      cases et\n'
+     '      rw [field_val (hT _ hx) h2]; omega\n'
+     '  obtain ⟨TM, eTM⟩'),
+    ('(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)',
+     '(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)\n'
+     '      (fun t e => by rw [hL.nd _ h1] at e; cases e)'),
+    ('x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →',
+     'x ∈ T → 1672 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →'),
+    ('x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →\n      (k.val < 3528',
+     'x ∈ T → 1672 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →\n      (k.val < 3528'),
+    ('hL.own_tcb hT (L.mem s) hx h1 h2', 'hL.own_tcb hT (L.mem s) hx (by omega) h2'),
+    ('(treg hx h1 h2)', '(treg hx (by omega) h2) (tregV hx h1 h2)'),
+    ('(treg hyT (by omega) (by omega))', '(treg hyT (by omega) (by omega)) (tregV hyT (by omega) (by omega))'),
+    ('(by rw [hL.sc q hq _ hin]; intro e; cases e)',
+     '(by rw [hL.sc q hq _ hin]; intro e; cases e)\n      (fun t e => by rw [hL.sc q hq _ hin] at e; cases e)'),
+    ('(by rw [ntw _ hNN k hk]; intro e; cases e)',
+     '(by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)'),
+]
+_VT_REN['FootTimerIrqFC@VtFC'] = [(r'\bfire_rdG\b', 'fire_rdGV')]
+
 _generate_vt = generate
 
 

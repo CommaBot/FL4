@@ -640,3 +640,7 @@ import Fl4ProofsA64.P2.VtTf
 import Fl4ProofsA64.P2.VtF
 import Fl4ProofsA64.P2.CurUnbound
 import Fl4ProofsA64.P2.VtOwn
+import Fl4ProofsA64.P2.VtFOwn
+import Fl4ProofsA64.P2.VtFC
+import Fl4ProofsA64.P2.VtEnt
+import Fl4ProofsA64.P2.VtTo
