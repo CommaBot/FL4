@@ -402,8 +402,8 @@ theorem σ1_sinvX : SInvR.G4.SInvX σ1 := ⟨σ1_sinvW, σ1_rpos⟩
 /-! ## The other spec facts of `JReachU17`'s start -/
 
 theorem σ1_sinvIP : SInvR.G5.SInvIP σ1 where
-  ioP := fun _ _ _ hc => by rcases capAt1_cases' hc with e | e | e | e <;> cases e
-  ioN := fun _ _ _ _ _ _ hc _ _ => by rcases capAt1_cases' hc with e | e | e | e <;> cases e
+  ioP := fun _ _ _ _ hc => by rcases capAt1_cases' hc with e | e | e | e <;> cases e
+  ioN := fun _ _ _ _ _ _ _ _ hc _ _ => by rcases capAt1_cases' hc with e | e | e | e <;> cases e
   utZ := fun _ _ _ _ hc => (capAt1_ut hc).elim
 
 theorem σ1_utPgR : SInvUZ.UtPgR σ1 :=

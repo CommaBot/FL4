@@ -10,8 +10,8 @@ difference in deletion is `finaliseCapVF` vs `finaliseCapV` (equal on `NoRunVM` 
 kept by the `V` ops:
 
 * `NoRunVM` frames of the extended ops (the `ns_*` family, `ns_auto`): `ns_getEpt`, `ns_storeGuestEntry`,
-  `ns_findGuestRoot`, `ns_guestLookupSlot`, `ns_guestUnmap`, `ns_getVcpu`, `ns_setVcpu`, `ns_vcpuUpdate`,
-  `ns_vcpuDetach` (gen 15's `noRunVM_vcpuDetach`), `ns_ioPortRevoke`, **`ns_finaliseCapV`**, `ns_recDelFV`,
+  `ns_findGuestRoot`, `ns_guestLookupSlot` (mmuAD gen 42b53: a projection of `ik_guestLookupSlot`, any `P`), `ns_guestUnmap`, `ns_getVcpu`, `ns_setVcpu`, `ns_vcpuUpdate`,
+  `ns_vcpuDetach` (gen 15's `noRunVM_vcpuDetach`), `ns_ioPortRevoke`, `ns_ioPortSetOwner` (mmuAD gen 42b41), **`ns_finaliseCapV`**, `ns_recDelFV`,
   **`ns_recDelV`**, `ns_capDeleteV`, `ns_capRevokeFV`, **`ns_capRevokeV`**, `ns_invokeCnodeV`, `ns_installTcbCapV`,
   `ns_installTcbFrameCapV`, `ns_invokeTcbV`, `ns_invokeSetEptRoot`.
 * F = V (every `NoRunVM` state; no `NV`, no `hvk`): `recDel_agreeVF`, **`recDelVF_eq_nr`**, **`capDeleteVF_eq_nr`**,
@@ -46,8 +46,10 @@ theorem ns_findGuestRoot (asid : Asid) : SInv.NSKE (findGuestRoot (Z := Unit) as
   unfold findGuestRoot; ns_auto
 macro_rules | `(tactic| ns_leaf) => `(tactic| with_reducible exact ns_findGuestRoot _)
 
-theorem ns_guestLookupSlot (root : ObjRef) (gpa : Word) (level : Nat) :
-    SInv.NSKE (guestLookupSlot (Z := Unit) root gpa level) := by
+/-- **`guestLookupSlot` keeps any `P` its `getEpt` steps keep** (mmuAD gen 42b53: `ns_guestLookupSlot`'s proof,
+generalised in place; P3/VmDelFinSpec uses it for `P = (· = σ0)`). -/
+theorem ik_guestLookupSlot {P : State Unit → Prop} (hE : ∀ t, SInv.IK P (getEpt (Z := Unit) t)) (root : ObjRef)
+    (gpa : Word) (level : Nat) : SInv.IKE P (guestLookupSlot (Z := Unit) root gpa level) := by
   unfold guestLookupSlot
   generalize ([39, 30, 21] : List Nat) = l
   induction l generalizing root with
@@ -55,13 +57,17 @@ theorem ns_guestLookupSlot (root : ObjRef) (gpa : Word) (level : Nat) :
   | cons s rest ih =>
     unfold guestLookupSlot.go
     split
-    · refine ike_bind (ike_liftE (ns_getEpt _)) fun p => ?_
+    · refine ike_bind (ike_liftE (hE _)) fun p => ?_
       obtain ⟨_, es⟩ := p
       dsimp only
       split
       · exact ike_throw _
       · exact ih _
     · exact ike_returnOk _
+
+theorem ns_guestLookupSlot (root : ObjRef) (gpa : Word) (level : Nat) :
+    SInv.NSKE (guestLookupSlot (Z := Unit) root gpa level) :=
+  ik_guestLookupSlot ns_getEpt root gpa level
 macro_rules | `(tactic| ns_leaf) => `(tactic| with_reducible exact ns_guestLookupSlot _ _ _)
 
 theorem ns_guestUnmap (asid : Asid) (gpa : Word) (ptr : ObjRef) (level : Nat) (table : Bool) :
@@ -89,6 +95,11 @@ theorem ns_ioPortRevoke (c : ArchCap) : SInv.NSK (ioPortRevoke (Z := Unit) c) :=
   unfold ioPortRevoke; ns_auto
 macro_rules | `(tactic| ns_leaf) => `(tactic| with_reducible exact ns_ioPortRevoke _)
 
+theorem ns_ioPortSetOwner (c : ArchCap) (v : ObjRef) (sl : CslotPtr) :
+    SInv.NSK (ioPortSetOwner (Z := Unit) c v sl) := by
+  unfold ioPortSetOwner; ns_auto
+macro_rules | `(tactic| ns_leaf) => `(tactic| with_reducible exact ns_ioPortSetOwner _ _ _)
+
 /-- **`finaliseCapV` keeps `NoRunVM`** (arm by arm). -/
 theorem ns_finaliseCapV (c : Cap) (fin : Bool) : SInv.NSK (finaliseCapV (Z := Unit) c fin) := by
   cases c with
@@ -106,7 +117,7 @@ theorem ns_finaliseCapV (c : Cap) (fin : Bool) : SInv.NSK (finaliseCapV (Z := Un
       · cases mt with
         | vmEptMap => unfold finaliseCapV; dsimp only; ns_auto
         | _ => exact ns_finaliseCap _ _
-    | ioPortCap f l => unfold finaliseCapV; dsimp only; ns_auto
+    | ioPortCap f l o => unfold finaliseCapV; dsimp only; ns_auto
     | _ => exact ns_finaliseCap _ _
   | _ => exact ns_finaliseCap _ _
 macro_rules | `(tactic| ns_leaf) => `(tactic| with_reducible exact ns_finaliseCapV _ _)

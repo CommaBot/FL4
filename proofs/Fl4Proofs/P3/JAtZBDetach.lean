@@ -39,10 +39,12 @@ proof modules too); no spec file is changed.
 
 ## Named premises
 
-* **`VOnly V σ` [J]**: every spec VCPU object is at the address of some `v ∈ V`. P2 instantiates `V` with the
-  layout's VCPUs (all of them); `JAtZV` carries `JVm` (every `v ∈ V` is a spec VCPU) but not this converse.
-  It is needed because `vcpuDetach` reads `tcbVcpuOf`, a choice over *all* spec VCPU objects: without it a spec
-  VCPU outside `V` bound to `t` could be the one chosen. Kept by every step proved here (`VOnly.ofDet`).
+* **`VOnly V σ` [J]**: every spec VCPU object is at the address of some `v ∈ V`, or detached (`tcb = none`; mmuAD gen
+  42b41, ruling (A): a finally deleted VCPU stays in the spec heap, detached, until a retype covers it). P2
+  instantiates `V` with the layout's VCPUs (all of them); `JAtZV` carries `JVm` (every `v ∈ V` is a spec VCPU) but
+  not this converse. It is needed because `vcpuDetach` reads `tcbVcpuOf`, a choice over *all* spec VCPU objects:
+  without it a spec VCPU outside `V` bound to `t` could be the one chosen; a detached one is bound to nothing
+  (`JAtZV2.specBound`). Kept by every step proved here (`VOnly.ofDet`).
 
 * **`ReportJ … s a σ t` [J]** (`JAtZV2.detach` only): FL4's `vcpu.report t 0` refines the spec's `vmReport t 0` at a
   `JAtZV2` state — one spec outcome, `JAtZV2` after, the state word no longer 8, no `JW` word written. Not
@@ -133,9 +135,9 @@ theorem zv_vcpuDetach_bound {σ : State Unit} {t v : ObjRef} {vs : VcpuState} {x
 
 end
 
-/-- **Every spec VCPU object is one of `V`'s** [J] (module docstring). -/
+/-- **Every spec VCPU object is one of `V`'s, or detached** [J] (module docstring; gen 42b41 ruling (A)). -/
 def VOnly (V : Set U64) (σ : Fl4Spec.State Unit) : Prop :=
-  ∀ p vs, σ.kheap p = some (.archObj (.vcpu vs)) → ∃ v ∈ V, p = v.bv
+  ∀ p vs, σ.kheap p = some (.archObj (.vcpu vs)) → (∃ v ∈ V, p = v.bv) ∨ vs.tcb = none
 
 /-- The spec heap after a detach: each object kept, or a VCPU object with `tcb := none`. -/
 def DetSpec (σ σ' : Fl4Spec.State Unit) : Prop :=
@@ -144,9 +146,9 @@ def DetSpec (σ σ' : Fl4Spec.State Unit) : Prop :=
 
 theorem VOnly.ofDet {V : Set U64} {σ σ' : Fl4Spec.State Unit} (h : VOnly V σ) (D : DetSpec σ σ') : VOnly V σ' :=
   fun p vs hp => by
-    rcases D p with e | ⟨vs', h1, -⟩
+    rcases D p with e | ⟨vs', -, h2⟩
     · rw [e] at hp; exact h p vs hp
-    · exact h p vs' h1
+    · rw [h2] at hp; cases hp; exact Or.inr rfl
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
@@ -213,13 +215,16 @@ theorem JAtZB.st8 (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (
   refine hst x hk ?_
   cases hx : x.tcbState <;> rw [hx] at hw <;> simp_all [Notif.tsCode]
 
-/-- **A spec VCPU bound to `t` is the `V` VCPU named by `t`'s VCPU word** (under `VOnly`). -/
-theorem JAtZV2.specBound (J : JAtZV2 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hO : VOnly V σ) {t : U64}
-    (ht : Z.th t = some .tcb) {w : Fl4Spec.ObjRef} {ws : Fl4Spec.VcpuState}
+/-- **A spec VCPU bound to `t` is the `V` VCPU named by `t`'s VCPU word** (under `VOnly`; gen 42b42: `JAtZV2.specBound`'s
+proof from `VBind` and the extension's `back` clause alone, shared with P3/JAtZV3's `VmBase`; `JAtZV2.specBound` is
+its corollary). -/
+theorem VBind.specBound {th : TypedHeap} {m : U64 → U64} (Vb : VBind V σ m)
+    (hback : ∀ v ∈ V, m (vTcbA v) = 0#u64 ∨ (th (m (vTcbA v)) = some .tcb ∧ m (tVcpuA (m (vTcbA v))) = v))
+    (hO : VOnly V σ) {t : U64} {w : Fl4Spec.ObjRef} {ws : Fl4Spec.VcpuState}
     (hw : σ.kheap w = some (.archObj (.vcpu ws))) (hwt : ws.tcb = some t.bv) :
-    ∃ u ∈ V, w = u.bv ∧ L.mem s (tVcpuA t) = u ∧ L.mem s (vTcbA u) = t := by
-  obtain ⟨u, hu, rfl⟩ := hO w ws hw
-  obtain ⟨vs, hk, hb⟩ := J.vb u hu
+    ∃ u ∈ V, w = u.bv ∧ m (tVcpuA t) = u ∧ m (vTcbA u) = t := by
+  obtain ⟨u, hu, rfl⟩ := (hO w ws hw).resolve_right (by rw [hwt]; exact Option.some_ne_none _)
+  obtain ⟨vs, hk, hb⟩ := Vb u hu
   rw [hw] at hk
   cases hk
   rcases hb with ⟨h0, -⟩ | ⟨t', ht0, ht', hm⟩
@@ -227,10 +232,17 @@ theorem JAtZV2.specBound (J : JAtZV2 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)
   · rw [hwt] at ht'
     have e : t = t' := (UScalar.eq_equiv_bv_eq t t').2 (Option.some.inj ht')
     subst e
-    rcases J.zv.extv.back u hu with h | ⟨-, h⟩
+    rcases hback u hu with h | ⟨-, h⟩
     · exact absurd (hm.symm.trans h) ht0
     · rw [hm] at h
       exact ⟨u, hu, rfl, h, hm⟩
+
+/-- **A spec VCPU bound to `t` is the `V` VCPU named by `t`'s VCPU word** (under `VOnly`). -/
+theorem JAtZV2.specBound (J : JAtZV2 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hO : VOnly V σ) {t : U64}
+    (ht : Z.th t = some .tcb) {w : Fl4Spec.ObjRef} {ws : Fl4Spec.VcpuState}
+    (hw : σ.kheap w = some (.archObj (.vcpu ws))) (hwt : ws.tcb = some t.bv) :
+    ∃ u ∈ V, w = u.bv ∧ L.mem s (tVcpuA t) = u ∧ L.mem s (vTcbA u) = t :=
+  J.vb.specBound J.zv.extv.back hO hw hwt
 
 set_option maxHeartbeats 16000000 in
 /-- **`vcpu.detach` at `JAtZV2`, paired with the spec's `vcpuDetach`** (module docstring). -/

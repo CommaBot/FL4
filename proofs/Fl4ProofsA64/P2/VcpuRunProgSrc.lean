@@ -9,7 +9,10 @@ match a function of its own on a parameter:
 
 * `vrunPost`: the match on the decoded result (the reply and `set_thread_state` of a restarted caller, or the
   error reply);
-* `vrunBodyG` / **`vrun_eq_G`**: the body, equal to `localvm.handle_arm_vcpu_run_local` by definition.
+* `vrunBodyG` / **`vrun_eq_G`**: the body, equal to `localvm.handle_arm_vcpu_run_local` by definition (with
+  #130's `lr_error_overlap` decline after the buffer lookup, as P1's `lvrTail`);
+* `nd_option_branch` / `nd_option_from_residual`: `?` on an `Option` never diverges (`reif_simps`, for the
+  generated `vcpu.read_vgic_frame_loop`).
 
 No premises.
 -/
@@ -18,6 +21,17 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
 open fl4_core_a64
+
+/-! `?` on an `Option` (`FunsExternal`; `vcpu.read_vgic_frame_loop`, #139) never diverges: `interp_liftR`'s side
+condition for the generated trees. -/
+
+@[reif_simps] theorem nd_option_branch {T : Type} (o : Option T) :
+    core.option.Option.Insts.CoreOpsTry_traitTry.branch o ≠ div := by
+  cases o <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch, ok_not_div]
+
+@[reif_simps] theorem nd_option_from_residual (T : Type) (r : Option Never) :
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual T r ≠ div := by
+  simp [core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, ok_not_div]
 
 section
 variable {S : Type}
@@ -167,33 +181,39 @@ def vrunBodyG {A : Type} (machineStoreInst : machine.Store S) (machineArchInst :
                                               let buf ←
                                                 msg.lookup_ipc_buffer
                                                   machineStoreInst s1 false ct
-                                              let r ←
-                                                ipc.lookup_extra_caps
+                                              let b9 ←
+                                                localvm.lr_error_overlap
                                                   machineStoreInst s1 ct buf
-                                                  info
-                                              match r with
-                                              | core.result.Result.Ok e =>
-                                                let length ←
-                                                  if info.length >
-                                                    msg.N_MSG_REGISTERS
-                                                  then
-                                                    if buf = 0#u64
-                                                    then ok msg.N_MSG_REGISTERS
+                                              if b9
+                                              then ok (false, s1, a1)
+                                              else
+                                                let r ←
+                                                  ipc.lookup_extra_caps
+                                                    machineStoreInst s1 ct buf
+                                                    info
+                                                match r with
+                                                | core.result.Result.Ok e =>
+                                                  let length ←
+                                                    if info.length >
+                                                      msg.N_MSG_REGISTERS
+                                                    then
+                                                      if buf = 0#u64
+                                                      then ok msg.N_MSG_REGISTERS
+                                                      else ok info.length
                                                     else ok info.length
-                                                  else ok info.length
-                                                let (r1, s2, a2) ←
-                                                  vcpu.decode machineStoreInst
-                                                    machineArchInst s1 a1
-                                                    info.label length vc true
-                                                    buf e
-                                                let (s3, a3) ← vrunPost machineStoreInst s2 a2 ct r1
-                                                let (s4, a4) ←
-                                                  localvm.finish
-                                                    machineStoreInst
-                                                    machineArchInst s3 a3
-                                                ok (true, s4, a4)
-                                              | core.result.Result.Err _ =>
-                                                ok (false, s1, a1)
+                                                  let (r1, s2, a2) ←
+                                                    vcpu.decode machineStoreInst
+                                                      machineArchInst s1 a1
+                                                      info.label length vc true
+                                                      buf e
+                                                  let (s3, a3) ← vrunPost machineStoreInst s2 a2 ct r1
+                                                  let (s4, a4) ←
+                                                    localvm.finish
+                                                      machineStoreInst
+                                                      machineArchInst s3 a3
+                                                  ok (true, s4, a4)
+                                                | core.result.Result.Err _ =>
+                                                  ok (false, s1, a1)
                                             else ok (false, s1, a1)
                                           else ok (false, s1, a1)
                                         else ok (false, s, a)

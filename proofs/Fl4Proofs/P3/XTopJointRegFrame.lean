@@ -29,6 +29,7 @@ in-place generalisation of `reg_frameF`; `JAtZB.reg_frameF` / `JAtZ.reg_frameF` 
 import Fl4Proofs.P3.XTopJointFinThreadSc
 import Fl4Proofs.P3.BufFr
 import Fl4Proofs.P3.BufFrA
+import Fl4Proofs.P3.NatFoot
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3.Sched
@@ -471,6 +472,82 @@ theorem JAtZ.reg_frame (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S
   J.reg_frameF hI3 (hw.mono fun _ h => Or.inl h) hA hyk hInv hblk hfoot
 
 end
+
+end
+
+/-- **What a `QKY` spec step keeps of the VM epoch** (`ZvK`; gen 42b45: moved here from P3/JAtZV3Sched). -/
+theorem zv_qky {σ σ' : Fl4Spec.State Unit} (h : Sched.QKY σ σ') :
+    (∀ p ao, σ.kheap p = some (.archObj ao) → σ'.kheap p = σ.kheap p) ∧
+    (∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko) ∧
+    (∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
+      ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM) ∧
+    (∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
+      σ.kheap p = some (.archObj (.vcpu vs))) := by
+  refine ⟨fun p ao hp => ?_, fun o ko' ho => ?_, fun o x' ho hx => ?_, fun p vs hp => ?_⟩
+  · rcases h.kh p with k | ⟨x, y, h1, -⟩ | ⟨z, w, n, h1, -⟩
+    · exact k
+    · rw [hp] at h1; cases h1
+    · rw [hp] at h1; cases h1
+  · rcases h.kh o with k | ⟨x, y, h1, h2, -⟩ | ⟨z, w, n, h1, h2, -⟩
+    · exact ⟨ko', by rw [← k]; exact ho, rfl⟩
+    · rw [ho] at h2; cases h2
+      exact ⟨_, h1, rfl⟩
+    · rw [ho] at h2; cases h2
+      exact ⟨_, h1, rfl⟩
+  · rcases h.kh o with k | ⟨x, y, h1, h2, h3⟩ | ⟨z, w, n, h1, h2, -⟩
+    · exact ⟨x', by rw [← k]; exact ho, hx⟩
+    · have e : (some (Fl4Spec.KernelObject.tcb x') : Option Fl4Spec.KernelObject) = some (.tcb y) :=
+        ho.symm.trans h2
+      simp only [Option.some.injEq, Fl4Spec.KernelObject.tcb.injEq] at e
+      subst e
+      refine ⟨x, h1, ?_⟩
+      rw [← hx, h3]
+    · rw [ho] at h2; cases h2
+  · rcases h.kh p with k | ⟨x, y, h1, h2, -⟩ | ⟨z, w, n, h1, h2, -⟩
+    · rw [← k]; exact hp
+    · rw [hp] at h2; cases h2
+    · rw [hp] at h2; cases h2
+
+/-- **A `QKY` spec step is a native spec step** (`NatK`: `zv_qky`, and it changes TCBs and SCs only). -/
+theorem natK_qky {σ σ' : Fl4Spec.State Unit} (h : Sched.QKY σ σ') : NatK σ σ' :=
+  ⟨zv_qky h, fun p ao hp => by
+    rcases h.kh p with k | ⟨x, y, h1, h2, -⟩ | ⟨z, w, n, h1, h2, -⟩
+    · rw [← k]; exact hp
+    · rw [hp] at h2; cases h2
+    · rw [hp] at h2; cases h2⟩
+
+section
+open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1
+variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
+variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+  {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+
+/-- **`JAtZB.reg_frameF` with the native footprint** (gen 42b45, P3/NatFoot: `FinW` and `zv_qky`). -/
+theorem JAtZB.reg_frameN (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    {Ac' : Set U64}
+    (hI3 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s' σ')
+    (hw : P1.WritesIn st s s' (RegFW Z.T Z.C)) (hA : QKY σ σ') (hyk : YKeep σ σ') (hInv : Inv σ')
+    (hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+      (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac' s')
+    (hfoot : P1.WritesIn st s s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
+      (P1.Heap.scBits H) ∅ s)) :
+    ∃ V', JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' :=
+  have hS := J.xtop.fin.1.1.1
+  have h := J.reg_frameFZ hI3 hw hA hyk hInv hblk hfoot
+  ⟨Z.vs, h.2, NatFoot.ofW J.xtop h.1 (fun _ hb => Ipc.FinW.oobj hS hb) (fun _ hb => Ipc.FinW.nv hS hb)
+    (fun _ hb => J.finW_nh hb) (natK_qky hA)⟩
+
+/-- `JAtZB.reg_frame` with the native footprint (`JAtZB.reg_frameN`). -/
+theorem JAtZB.reg_frameNC (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    {Ac' : Set U64}
+    (hI3 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s' σ')
+    (hw : P1.WritesIn st s s' (RegCW Z.T Z.C)) (hA : QKY σ σ') (hyk : YKeep σ σ') (hInv : Inv σ')
+    (hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+      (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac' s')
+    (hfoot : P1.WritesIn st s s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
+      (P1.Heap.scBits H) ∅ s)) :
+    ∃ V', JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' :=
+  J.reg_frameN hI3 (hw.mono fun _ h => Or.inl h) hA hyk hInv hblk hfoot
 
 end
 

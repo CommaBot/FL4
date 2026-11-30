@@ -958,6 +958,17 @@ all_goals first
 # AArch64 VCPU register-copy loops count a register index `r` upwards (line P2-A64V): the default measure
 MEASURE.update({L: ('2 ^ UScalarTy.U64.numBits - xL.val', DEC_DEFAULT) for L in (
     'vcpu.copy_reg_range_from_frame_loop', 'vcpu.copy_reg_range_to_frame_loop', 'vcpu.read_state_to_frame_loop0')})
+# `read_vgic_frame_loop` (#139) counts `i` upwards; its `?` on `sanitize_vgic_lr`'s `Option` returns at once
+# (`from_residual`), so that `done` branch is closed by unfolding `from_residual`
+MEASURE['vcpu.read_vgic_frame_loop'] = ('2 ^ UScalarTy.U64.numBits - xL.2.val', """dec_peel
+all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
+all_goals (try (simp only [core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, bind_ok,
+  ok_eq_ok_iff, reduceCtorEq] at h; done))
+all_goals (try simp only at *)
+all_goals first
+  | (apply ge_sub1_lt <;> assumption)
+  | (apply ge_sub1_lt' <;> assumption)
+  | (apply uadd_lt <;> first | assumption | scalar_tac)""")
 
 SCALAR_BITS = {'Std.U64': '2 ^ UScalarTy.U64.numBits', 'U64': '2 ^ UScalarTy.U64.numBits',
                'Std.Usize': '2 ^ UScalarTy.Usize.numBits', 'Usize': '2 ^ UScalarTy.Usize.numBits',

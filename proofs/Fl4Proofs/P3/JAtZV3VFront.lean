@@ -247,7 +247,7 @@ theorem JAtZV3.vcpuFrontJ (hK : ARKeep arI AR) (hSy : ZvSyncKeep arI AR)
     exact hIo hl hne f l q hq
   have hEs : info.label = fl4_abi.label.X86VCPUEnableIOPort → EioScope Z.th e p :=
     fun _ => ExtraOK.eioScope hP hX hcx
-  have hVC : VCaps (decide (exAt e 0 = 0#u64))
+  have hVC : VCaps Z.th (exAt e 0) (decide (exAt e 0 = 0#u64))
       (if exAt e 0 = 0#u64 then .Null else capV (L.mem s) (exAt e 0)) exs := by
     have h := ExtraOK.vcaps hP hX hsl hbn
     refine ⟨h.1, fun hb => ?_⟩

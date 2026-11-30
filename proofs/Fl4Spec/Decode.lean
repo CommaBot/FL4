@@ -130,7 +130,7 @@ abbrev argsAtLeast (n : Nat) (args : List Data) : SEMonad Z Unit :=
 `startPort ..< startPort + sz` are in the range of the IO port cap. -/
 def ensurePortOperationAllowed (cap : ArchCap) (startPort : Word32) (sz : Nat) : SEMonad Z Unit :=
   match cap with
-  | .ioPortCap firstAllowed lastAllowed => do
+  | .ioPortCap firstAllowed lastAllowed _ => do
     let endPort ← NonDetE.returnOk (startPort + BitVec.ofNat 32 sz - 1)
     NonDetE.assertE (firstAllowed ≤ lastAllowed)
     NonDetE.assertE (startPort ≤ endPort)
@@ -450,7 +450,7 @@ def archDecodeInvocation (label : Data) (args : List Data) (_xSlot : CapRef) (ct
       | _ => NonDetE.throwError (.invalidCapability 1)
     else NonDetE.throwError .truncatedMessage
     else NonDetE.throwError .illegalOperation
-  | .ioPortCap f l => decodePortInvocation label args (.ioPortCap f l)
+  | .ioPortCap f l o => decodePortInvocation label args (.ioPortCap f l o)
   | .ioPortControlCap => decodeIoportControlInvocation label args cte cap (extraCaps.map Prod.fst)
   | .pml4Cap _a _b => NonDetE.throwError .illegalOperation
   -- FL4 extension (#68): decoded by `Ext/Tdx` (`fl4ArchDecodeInvocation`), never here.

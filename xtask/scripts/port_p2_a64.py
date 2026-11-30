@@ -309,8 +309,9 @@ MODULES.update({
              '    obtain ⟨v, -, e⟩ := bind_eq_ok e  -- a64: the bound-VCPU check\n'
              '    split at e\n    · simp at e\n'
              '    obtain ⟨d, ed, e⟩ := bind_eq_ok e\n'),
-            ('      (fA htg (by simp) (by simp)) eb\n',
-             '      (fA htg (by simp) (by simp)) (fA htg (by simp) (by simp)) eb  -- a64: the VCPU link\n'),
+            ('      (hfR htg (by simp) (by simp) (Or.inl (by simp))) eb\n',
+             '      (hfR htg (by simp) (by simp) (Or.inl (by simp))) (hfR htg (by simp) (by simp) (Or.inl (by simp))) eb'
+             '  -- a64: the VCPU link\n'),
         ],
     },
 })
@@ -584,6 +585,8 @@ MODULES.update({
             ('    rD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
              '    rD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
              '    ' + _IPI_HI_R + ']  -- a64\n'),
+            ('(fun _ hp ha hr hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf)))',
+             '(fun _ hp ha hr _ hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf)))'),
             ('`fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n-/',
              '`fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n\n' + _IRQ_DECDOC),
         ],
@@ -1130,7 +1133,8 @@ MODULES.update({
 })
 
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
-                 r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
+                 r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S*[^\s.])(?!\S)', re.M)
+# (a name never ends with `.`: a docstring line `class dropped.` is no header)
 
 
 def drop_decls(text, names):
@@ -2501,6 +2505,37 @@ def keep_decls(text, names):
     return ''.join(out)
 
 
+# --- P2-A64X gen 15: `set_timer_dec_guardS` (x86_64 line p3mc's `P2/StDecG.lean`) for `TCB_SetTimer`'s `AvDecA` ---
+# Only `set_timer_dec_guardS` (the declined run on `MaxR ∩ StRd`); `st_tok_run` / `withinM_of_within` (over x86_64
+# `StFhCert`) are not ported. AArch64 deltas as `FootTimerSetDec`'s (`_ST_SUBS`, `sched_quiet`'s
+# `IPI_PENDING_HI`, the target's VCPU link in `set_timer_target_ok`), plus AArch64 `StRd`'s target disjunct
+# (`affA target ∨ target + 3664`).
+_STG_NOTE = ('\n\nAArch64 copy (P2-A64X gen 15, `xtask/scripts/port_p2_a64.py`): `set_timer_dec_guardS` only (`st_tok_run` /\n'
+             '`withinM_of_within` are not ported); AArch64 `StRd` also holds the target\'s VCPU link (offset 3664), read\n'
+             'by `set_timer_target_ok`.\n-/\n')
+MODULES.update({
+    'StDecG': {
+        'keep': ['set_timer_dec_guardS'],
+        'imports': {'Fl4Proofs.P2.StFhCert': None},
+        'subs': _ST_SUBS,
+        'text': [
+            ('\n-/\nimport ', _STG_NOTE + 'import '),
+            ('open Fl4Proofs.P2.PathObl (GRd stfh_bind stfh_ite stfh_ret)\n', ''),  # a64: `StFhCert`'s, not ported
+            ('open Fl4Proofs.P2.PathObl (Within WithinM SProg)\n', ''),  # a64: its section ports nothing
+            ('(Or.inl (by simp))) (Or.inr (Or.inr (Or.inl rfl)))\n',
+             '(Or.inl (by simp)))\n    (Or.inr (Or.inr (Or.inl (Or.inl rfl))))  -- a64: StRd\'s target disjunct\n'),
+            ('        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp)) eb\n',
+             '        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp))\n'
+             '        (mk (gateR htg (by simp) (by simp) (by simp) (by simp [GateField]))\n'
+             '          (Or.inr (Or.inr (Or.inl (Or.inr rfl))))) eb  -- a64: the VCPU link\n'),
+            ('      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
+             '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+             '      ' + _IPI_HI_R + ']  -- a64\n'),
+        ],
+    },
+})
+# --- end P2-A64X gen 15 ---
+
 _generate_s = generate
 
 
@@ -3032,12 +3067,17 @@ for _m, _r in _GEN3B.items():
 # rule-7 / rule-8 read cut `rs7 ∘ rsW` (`P2/AvoidW7Fire.lean`).
 _GEN3C = {
     'FootTimerIrqFC': [
-        ('DOC', 'AArch64 (P2-A64X gen 3): `fire_rdG`\'s `hR` is asked only for words that, when TCB words, lie at offset\n'
-                '1672 or above (outside rule 8\'s register and FP/SIMD offsets), so `fire_rdG` also runs at the rule-7 /\n'
-                'rule-8 read cut (`P2/AvoidW7Fire.lean`); `homeX` takes its offset at 1672 or above.'),
+        ('DOC', 'AArch64 (P2-A64X gen 3): `fire_rdS` / `fire_rdG`\'s `hR` is asked only for words that, when TCB words,\n'
+                'lie at offset 1672 or above (outside rule 8\'s register and FP/SIMD offsets), so `fire_rdG` also runs at\n'
+                'the rule-7 / rule-8 read cut (`P2/AvoidW7Fire.lean`).'),
         ('    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)\n',
          '    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →\n'
          '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64\n'),
+        # P2-A64X gen 15 (after #133): `fire_rdS`'s `hR` (the offset fact before the `FireDRd` class).
+        ('      FireDRd st T Nt Scs s w → R w)\n',
+         '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → FireDRd st T Nt Scs s w → R w)  -- a64\n'),
+        ('  fire_rdS hK hI hL ntw (fun w h1 h2 h3 _ => hR w h1 h2 h3)',
+         '  fire_rdS hK hI hL ntw (fun w h1 h2 h3 h4 _ => hR w h1 h2 h3 h4)'),
         ('    rw [e]; intro e; cases e\n  obtain ⟨TM, eTM⟩',
          '    rw [e]; intro e; cases e\n'
          '  have tcbO : ∀ {x k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → 1672 ≤ k.val → ∀ t,  -- a64\n'
@@ -3055,18 +3095,17 @@ _GEN3C = {
         ('(field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)\n',
          '(field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)\n'
          '      (tcbO hx h1 h2 (by unfold GateField at hg; omega))  -- a64\n'),
-        ('(k.val < 3528 ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 → L.mem s (affA x) = L.cpu s →\n',
-         '((1672 ≤ k.val ∧ k.val < 3528) ∨ 3576 ≤ k.val) → k.val ≠ 3496 → k.val ≠ 3504 →  -- a64: 1672 ≤\n'
-         '      L.mem s (affA x) = L.cpu s →\n'),
-        ('    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2)\n',
-         '    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx h1 h2) (tcbO hx h1 h2 (by omega))  -- a64\n'),
+        ('    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx (by omega) h2)\n',
+         '    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx (by omega) h2)\n'
+         '      (tcbO hx (by omega) h2 (by omega))  -- a64\n'),
         ('(treg hyT (by omega) (by omega))\n',
          '(treg hyT (by omega) (by omega))\n      (tcbO hyT (by omega) (by omega) (by omega))  -- a64\n'),
         ('(by rw [hL.sc q hq _ hin]; intro e; cases e)\n',
          '(by rw [hL.sc q hq _ hin]; intro e; cases e)\n'
          '      (fun t e => by rw [hL.sc q hq _ hin] at e; cases e)  -- a64\n'),
-        ('          (by rw [ntw _ hNN k hk]; intro e; cases e)\n',
-         '          (by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)  -- a64\n'),
+        ('          (by rw [ntw _ hNN k hk]; intro e; cases e) (Or.inr',
+         '          (by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)  -- a64\n'
+         '          (Or.inr'),
         ('(fun _ hp ha hr => ⟨hp, ha, hL.nu hr⟩)', '(fun _ hp ha hr _ => ⟨hp, ha, hL.nu hr⟩)'),
     ],
 }
@@ -3423,7 +3462,7 @@ _VT_FC_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fi
                'FP/SIMD image, rule 8),\nfor the VM-timer path under `ownV`.\n-/\n')
 MODULES.update({
     'FootTimerIrqFC@VtFC': {
-        'keep': ['fire_rdG'],
+        'keep': ['fire_rdS', 'fire_rdG'],  # gen 15 (after #133): `fire_rdG` is `fire_rdS`'s corollary
         'subs': [('168', '176')],
         'imports': {'Fl4Proofs.P2.FootTimerIrqOwn': 'Fl4ProofsA64.P2.FootTimerIrqFC'},
         'text': [('\n-/\nimport ', _VT_FC_NOTE + 'import ')],
@@ -3433,6 +3472,12 @@ _VT_POST['FootTimerIrqFC@VtFC'] = [
     ('    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)\n',
      '    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →\n'
      '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64: rule 8\n'),
+    # P2-A64X gen 15 (after #133): `fire_rdS`'s `hR` (the offset fact before the `FireDRd` class), its corollary.
+    ('      FireDRd st T Nt Scs s w → R w)\n',
+     '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → FireDRd st T Nt Scs s w → R w)  -- a64: rule 8\n'),
+    ('  fire_rdS hK hI hL ntw (fun w h1 h2 h3 _ => hR w h1 h2 h3)',
+     '  fire_rdS hK hI hL ntw (fun w h1 h2 h3 h4 _ => hR w h1 h2 h3 h4)'),
+    ('(treg hx (by omega) h2)\n      (Or.inr', '(treg hx (by omega) h2) (tregV hx (by omega) h2)\n      (Or.inr'),
     ('    rw [e]; intro e; cases e\n  obtain ⟨TM, eTM⟩',
      '    rw [e]; intro e; cases e\n'
      '  have tregV : ∀ {x k : U64}, x ∈ T → 1672 ≤ k.val → k.val < 4096 → ∀ t,\n'
@@ -3449,8 +3494,6 @@ _VT_POST['FootTimerIrqFC@VtFC'] = [
      '      (fun t e => by rw [hL.nd _ h1] at e; cases e)'),
     ('x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →',
      'x ∈ T → 1672 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →'),
-    ('x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →\n      (k.val < 3528',
-     'x ∈ T → 1672 ≤ k.val → k.val < 4096 → k.val % 8 = 0 →\n      (k.val < 3528'),
     ('hL.own_tcb hT (L.mem s) hx h1 h2', 'hL.own_tcb hT (L.mem s) hx (by omega) h2'),
     ('(treg hx h1 h2)', '(treg hx (by omega) h2) (tregV hx h1 h2)'),
     ('(treg hyT (by omega) (by omega))', '(treg hyT (by omega) (by omega)) (tregV hyT (by omega) (by omega))'),
@@ -3459,7 +3502,7 @@ _VT_POST['FootTimerIrqFC@VtFC'] = [
     ('(by rw [ntw _ hNN k hk]; intro e; cases e)',
      '(by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)'),
 ]
-_VT_REN['FootTimerIrqFC@VtFC'] = [(r'\bfire_rdG\b', 'fire_rdGV')]
+_VT_REN['FootTimerIrqFC@VtFC'] = [(r'\bfire_rdG\b', 'fire_rdGV'), (r'\bfire_rdS\b', 'fire_rdSV')]
 
 # gen 5: `move`'s non-deciding fire writes over the cut-down layout (x86_64 `FootTimerFireOwn`'s `fire_wr_nondec`, which
 # uses only `IrqLay.ntw`), renamed `fire_wr_nondecC` over `IrqLayC`.

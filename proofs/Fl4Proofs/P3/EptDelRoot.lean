@@ -57,6 +57,26 @@ passes it (+ `hxr`); **`VmEptState.finEptRootAny`**'s post gains that disjunctio
 `EptNamed.root`'s ASID half; not final: `ept_nonfinal_twin`); `delEptRoot` unchanged. `VcpuCore.ofSet` / `ofEmpty`
 take `hxv` (the written slot held no `Vcpu` cap; `VcpuCore.vcap` by `VCappedM.of_update`). `shape_eq_ept`,
 `soB_ept`, `ept_nonfinal_twin` moved here from P3/EptFinAll (unchanged).
+
+(gen 42b43, the Architect's ruling item 1) **`VcpuCore.ofSetW`**: `ofSet`'s proof generalised in place (`V` shrunk to
+`V' ⊆ V`, extra written words `U` none of which is a `JW` / `SW` word, a `Vcpu` cap allowed in the written slot when
+every VCPU of `V'` keeps a cap elsewhere; the list, `VRel` and `RngOne` after given); `ofSet` its corollary (statement
+unchanged), with **`JAtZB.vlSlot`** (the list across slot writes) out of its proof. **`JAtZB.delStep`**: `delEptStep`'s
+emptying and spec delete out of its proof, for any cap naming no container, with no VSpace key and apart from `H`'s
+non-`other` objects; `delEptStep` (statement unchanged) and the new **`VmEptState.delVcpuStep`** (the delete of a
+`Vcpu` cap from its finalisation, `VmEptState V'` after) both use it; **`JAtZB.vcpuApart`** (a VCPU's range).
+P3/EptDelVcpu's `VmEptState.delVcpu` is the `Vcpu`-slot delete through `delVcpuStep`.
+
+(gen 42b50, the Architect's ruling item 2) **`VcpuCore.ofSlots`**: `ofSetW`'s proof generalised in place to any slot changes, the caps' facts after (`VcpuCapV` per slot, `NoIoTcb`, `VCappedM`, the bound VCPUs' thread caps) given; `ofSetW` its corollary, statement unchanged (P3/VmDelSlot's zombie write and swap use it).
+
+(gen 42b51, ruling item 0, option (b): `VcpuCore` has no `noIoTcb` field) `VcpuCore.ofSlots` loses its hypothesis
+`hio : NoIoTcb` (statement changed); `ofSetW`'s proof loses the matching branch (statement unchanged).
+
+(gen 42b58, the Architect's order item 7a) **`VcpuCore.ofSetWT`**: `ofSetW`'s proof generalised in place, its `hxt` (no
+`Thread` cap at the written slot) weakened to a `Thread` cap there having a twin in another slot; `ofSetW` its corollary,
+statement unchanged. **`VmEptState.emptyCores`**: `delVcpuStep`'s emptying half out of its proof, from the
+post-finalisation state (the cores after `empty_slot`, at any `V' ⊆ V`, any slot cap with `ofSetWT`'s and
+`EptCore.ofEmpty`'s side facts); `delVcpuStep` (statement unchanged) uses it, as does P3/VmDelEmpty's loop emptying.
 -/
 import Fl4Proofs.P3.EptFinRoot
 import Fl4Proofs.P3.XTopJointWJLEmpty
@@ -270,9 +290,165 @@ theorem JAtZB.slotWd_tcb (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b :
     exact slot_word_aligned B.xtop.rel.1 hy' hk
   rcases (B.apart y hy).1 t (B.thT t ht) with h | h <;> subst e <;> omega
 
+/-- The VCPU list across slot-word writes (gen 42b43: out of `VcpuCore.ofSet`'s proof; any `V'' ⊆ V`). -/
+theorem JAtZB.vlSlot (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {V'' : Set U64}
+    (hV : V'' ⊆ V) (Vl : VList st V'' Z.th s) {s' : S} (hw : P1.WritesIn st s s' (SlotWd Z.th)) :
+    VList st V'' Z.th s' := by
+  have Ly := B.jvLay Jv
+  exact Vl.writes hw fun b hb => by
+    refine ⟨Vl.lw_al (fun u hu => Ly.vfit u (hV hu)) hb, fun hWb => ?_⟩
+    rcases hb with rfl | ⟨u, hu, rfl | rfl⟩
+    · exact B.slotWd_head hWb rfl
+    · have := lay_next_val (Ly.vfit u (hV hu)).2
+      rcases B.slotWd_vcpu Jv hWb u (hV hu) with h | h <;> omega
+    · have := lay_prev_val (Ly.vfit u (hV hu)).2
+      rcases B.slotWd_vcpu Jv hWb u (hV hu) with h | h <;> omega
+
+set_option maxHeartbeats 4000000 in
+/-- **`VcpuCore` across slot-word writes and words `U` no VCPU field reads, `V` shrunk to `V'`, any slots changed**
+(gen 42b50: `ofSetW`'s proof generalised in place, for the deletion loop's zombie write and swap; `ofSetW` is its
+corollary). The caps after are the caller's through their facts: every slot cap typed (`hcV`), every VCPU of `V'` capped (`hvc`), every bound VCPU's TCB named by a thread cap (`htc`); a
+dropped VCPU's `TCB` word is 0; the list, the field relation and `RngOne` after are the caller's. -/
+theorem VcpuCore.ofSlots (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
+    {V' : Set U64} (hV' : V' ⊆ V) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {U : U64 → Prop}
+    (hw : P1.WritesIn st s s' (fun b => SlotWd Z.th b ∨ U b))
+    (hUj : ∀ b, U b → ¬ JW V Z.th b ∧ ¬ SW Z.th b)
+    (hcV : ∀ y, IsSlot Z.th y → VcpuCapV V' (capV (L.mem s') y))
+    (hvc : VirtVCapped.VCappedM V' Z.th (L.mem s'))
+    (htc : ∀ v ∈ V', L.mem s (vTcbA v) ≠ 0#u64 → ∃ y, IsSlot Z.th y ∧ capV (L.mem s') y = .Thread (L.mem s (vTcbA v)))
+    (hdead : ∀ w ∈ V, w ∉ V' → L.mem s (vTcbA w) = 0#u64)
+    (hRO : VirtRngOne.RngOne (L.mem s') G') (Vl' : VList st V' Z.th s') (Vr' : VRel V' σ' (L.mem s'))
+    (hcn : Ipc.CnK σ σ') :
+    VcpuCore (L := L) V' (Z.mv G' Z.vs) H s' σ' := by
+  have Ly := B.jvLay C.vm
+  have Pw := B.jwPl C.vm
+  have h0 : Z.th 0#u64 ≠ some .tcb := (B.detPl C.vm).h0
+  have nV : ∀ u ∈ V, ∀ b, SlotWd Z.th b → b.val < u.val ∨ u.val + 32768 ≤ b.val :=
+    fun u hu b hb => B.slotWd_vcpu C.vm hb u hu
+  have hTc := B.ip.e.tcb
+  have kTV : ∀ t, Z.th t = some .tcb → L.mem s' (tVcpuA t) = L.mem s (tVcpuA t) := fun t ht =>
+    hw.mem_eq (Pw.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))) fun hb => hb.elim (fun hb => B.slotWd_tcb hb ht
+      (by rw [Sched.tVcpuA_val hTc (B.thT t ht)]; omega) (by rw [Sched.tVcpuA_val hTc (B.thT t ht)]; omega) rfl)
+      fun hu => (hUj _ hu).1 (Or.inr (Or.inl ⟨t, ht, rfl⟩))
+  have kVT : ∀ v ∈ V, L.mem s' (vTcbA v) = L.mem s (vTcbA v) := fun v hv =>
+    hw.mem_eq (Pw.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))) fun hb => hb.elim (fun hb => by
+      have e := lay_vTcb_val (Ly.vfit v hv).2
+      rcases nV v hv _ hb with h | h <;> omega) fun hu => (hUj _ hu).1 (Or.inr (Or.inr ⟨v, hv, rfl⟩))
+  have kSt : ∀ t, Z.th t = some .tcb → L.mem s' (P1.stA t) = L.mem s (P1.stA t) := fun t ht =>
+    hw.mem_eq (Pw.sw _ ⟨t, ht, rfl⟩) fun hb => hb.elim (fun hb => B.slotWd_tcb hb ht
+      (by rw [Sched.stA_tStA, Sched.tStA_val' (hTc t (B.thT t ht))]; omega)
+      (by rw [Sched.stA_tStA, Sched.tStA_val' (hTc t (B.thT t ht))]; omega) rfl)
+      fun hu => (hUj _ hu).2 ⟨t, ht, rfl⟩
+  have hvk : ∀ u ∈ V', σ'.kheap u.bv = σ.kheap u.bv := fun u hu => by
+    obtain ⟨vs, hvs⟩ := C.vm.spec u (hV' hu)
+    rw [hvs]; exact (cnK_arch hcn).2 hvs
+  have E0 := C.extv
+  have E' : JExtVcpu (L := L) V' Z.th s' :=
+    { cap := hcV
+      bnd := fun t ht => by
+        rcases E0.bnd t ht with h | ⟨h1, h2⟩
+        · left; rw [kTV t ht]; exact h
+        · right
+          rw [kTV t ht]
+          refine ⟨?_, by rw [kVT _ h1]; exact h2⟩
+          by_contra hn
+          have e : t = 0#u64 := h2.symm.trans (hdead _ h1 hn)
+          subst e
+          exact h0 ht
+      back := fun v hv => by
+        rcases E0.back v (hV' hv) with h | ⟨h1, h2⟩
+        · left; rw [kVT v (hV' hv)]; exact h
+        · right; rw [kVT v (hV' hv)]; exact ⟨h1, by rw [kTV _ h1]; exact h2⟩
+      nz := fun v hv => E0.nz v (hV' hv) }
+  have R' : RunVmB (L := L) Z.th s' := fun t ht h8' => by
+    rw [kTV t ht]; exact C.rvm t ht (by rw [← kSt t ht]; exact h8')
+  have Jv' : JVm (L := L) V' H s' σ' :=
+    C.vm.step hV' (fun _ _ => rfl) hw.1 (fun u hu => by rw [hvk u hu]; exact C.vm.spec u (hV' hu))
+      (fun o ko' ho => Or.inl (cnK_size hcn o ko' ho))
+  have Vo' : VOnly V' σ' := fun p vs hp => by
+    have hp0 := (cnK_arch hcn).1 hp
+    rcases C.vo p vs hp0 with ⟨w, hw', rfl⟩ | h
+    · by_cases hwV : w ∈ V'
+      · exact Or.inl ⟨w, hwV, rfl⟩
+      · right
+        obtain ⟨vs0, hk0, hb⟩ := C.vb w hw'
+        rw [hp0] at hk0
+        cases hk0
+        rcases hb with ⟨h1, -⟩ | ⟨t, ht0, -, ht⟩
+        · exact h1
+        · exact absurd (ht.symm.trans (hdead w hw' hwV)) ht0
+    · exact Or.inr h
+  have Vb' : VBind V' σ (L.mem s) := fun v hv => C.vb v (hV' hv)
+  exact ⟨E', Vo', Vr', hRO, R', Jv', Vl', Vb'.ofV hvk fun v hv => kVT v (hV' hv), hvc,
+    fun v hv hn => by rw [kVT v (hV' hv)] at hn ⊢; exact htc v hv hn⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`VcpuCore` across a write of one slot `x` and of words `U` no VCPU field reads, `V` shrunk to `V'`, a `Thread`
+cap at `x` with a twin** (gen 42b58: `ofSetW`'s proof generalised in place, `hxt` weakened to a `Thread` cap at `x` having
+another slot's twin; `ofSetW` its corollary). Gen 42b43:
+`ofSet`'s proof generalised in place, for the delete of a `Vcpu` cap; `ofSet` is its corollary at `V' = V`, `U = ∅`).
+The slot words and the words `U` (none a `JW` / `SW` word: `vcpu::finalise`'s list-link words) are written, every other
+slot's cap kept, `x` null or an `Ept` cap after; every VCPU of `V'` keeps a `Vcpu` cap in a slot other than `x`, no slot
+but `x` names a VCPU dropped from `V`, and a dropped VCPU's `TCB` word is 0 (so its spec object is detached, `VOnly`).
+The list, the field relation and `RngOne` after are the caller's (`Vl'`, `Vr'`, `hRO`). -/
+theorem VcpuCore.ofSetWT (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
+    {V' : Set U64} (hV' : V' ⊆ V) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64} {U : U64 → Prop}
+    (hw : P1.WritesIn st s s' (fun b => SlotWd Z.th b ∨ U b))
+    (hUj : ∀ b, U b → ¬ JW V Z.th b ∧ ¬ SW Z.th b)
+    (hcp : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y)
+    (hx0 : capV (L.mem s') x = .Null ∨ ∃ p l mm a v, capV (L.mem s') x = .Ept p l mm a v)
+    (hxv : ∀ w ∈ V', ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ capV (L.mem s) y = .Vcpu w)
+    (hdc : ∀ y, IsSlot Z.th y → y ≠ x → ∀ w ∈ V, w ∉ V' → capV (L.mem s) y ≠ .Vcpu w)
+    (hdead : ∀ w ∈ V, w ∉ V' → L.mem s (vTcbA w) = 0#u64)
+    (hxt : ∀ t, capV (L.mem s) x = .Thread t → ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ capV (L.mem s) y = .Thread t)
+    (hRO : VirtRngOne.RngOne (L.mem s') G') (Vl' : VList st V' Z.th s') (Vr' : VRel V' σ' (L.mem s'))
+    (hcn : Ipc.CnK σ σ') :
+    VcpuCore (L := L) V' (Z.mv G' Z.vs) H s' σ' := by
+  refine C.ofSlots B hV' hw hUj (fun y hy => ?_) (fun w hw' => ?_) (fun v hv hn => ?_)
+    hdead hRO Vl' Vr' hcn
+  · by_cases e : y = x
+    · rw [e]
+      rcases hx0 with h | ⟨_, _, _, _, _, h⟩ <;> rw [h] <;> trivial
+    · rw [hcp y hy e]
+      have h1 := C.extv.cap y hy
+      generalize hcy : capV (L.mem s) y = c at h1 ⊢
+      cases c <;> try trivial
+      rename_i w
+      by_contra hn
+      exact hdc y hy e w h1 hn hcy
+  · obtain ⟨y, hy, hne, hc⟩ := hxv w hw'
+    exact ⟨y, hy, by rw [hcp y hy hne]; exact hc⟩
+  · obtain ⟨y, hy, hc⟩ := C.tcap v (hV' hv) hn
+    by_cases hyx : y = x
+    · subst hyx
+      obtain ⟨y', hy', hne, hc'⟩ := hxt _ hc
+      exact ⟨y', hy', by rw [hcp y' hy' hne]; exact hc'⟩
+    · exact ⟨y, hy, by rw [hcp y hy hyx]; exact hc⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`VcpuCore` across a write of one slot `x` and of words `U` no VCPU field reads, `V` shrunk to `V'`** (gen 42b43:
+`ofSet`'s proof generalised in place, for the delete of a `Vcpu` cap; `ofSet` is its corollary at `V' = V`, `U = ∅`).
+The slot words and the words `U` (none a `JW` / `SW` word: `vcpu::finalise`'s list-link words) are written, every other
+slot's cap kept, `x` null or an `Ept` cap after; every VCPU of `V'` keeps a `Vcpu` cap in a slot other than `x`, no slot
+but `x` names a VCPU dropped from `V`, and a dropped VCPU's `TCB` word is 0 (so its spec object is detached, `VOnly`).
+The list, the field relation and `RngOne` after are the caller's (`Vl'`, `Vr'`, `hRO`). -/
+theorem VcpuCore.ofSetW (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
+    {V' : Set U64} (hV' : V' ⊆ V) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64} {U : U64 → Prop}
+    (hw : P1.WritesIn st s s' (fun b => SlotWd Z.th b ∨ U b))
+    (hUj : ∀ b, U b → ¬ JW V Z.th b ∧ ¬ SW Z.th b)
+    (hcp : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y)
+    (hx0 : capV (L.mem s') x = .Null ∨ ∃ p l mm a v, capV (L.mem s') x = .Ept p l mm a v)
+    (hxv : ∀ w ∈ V', ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ capV (L.mem s) y = .Vcpu w)
+    (hdc : ∀ y, IsSlot Z.th y → y ≠ x → ∀ w ∈ V, w ∉ V' → capV (L.mem s) y ≠ .Vcpu w)
+    (hdead : ∀ w ∈ V, w ∉ V' → L.mem s (vTcbA w) = 0#u64) (hxt : ∀ t, capV (L.mem s) x ≠ .Thread t)
+    (hRO : VirtRngOne.RngOne (L.mem s') G') (Vl' : VList st V' Z.th s') (Vr' : VRel V' σ' (L.mem s'))
+    (hcn : Ipc.CnK σ σ') :
+    VcpuCore (L := L) V' (Z.mv G' Z.vs) H s' σ' :=
+  C.ofSetWT B hV' hw hUj hcp hx0 hxv hdc hdead (fun t h => (hxt t h).elim) hRO Vl' Vr' hcn
+
 set_option maxHeartbeats 4000000 in
 /-- **`VcpuCore` across a write of one slot `x`** (gen 42b4: `empty_slot`, or `cdt::insert` of an `Ept` cap): the
-slot words written, every other slot's cap kept, `x` null or an `Ept` cap after. -/
+slot words written, every other slot's cap kept, `x` null or an `Ept` cap after (gen 42b43: `ofSetW` at `V' = V`). -/
 theorem VcpuCore.ofSet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
     {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost} {x : U64}
     (hw : P1.WritesIn st s s' (SlotWd Z.th))
@@ -281,64 +457,14 @@ theorem VcpuCore.ofSet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
     (hmS : MdbStep (L.mem s) Z.G (L.mem s') G') (hcn : Ipc.CnK σ σ') :
     VcpuCore (L := L) V (Z.mv G' Z.vs) H s' σ' := by
   have Ly := B.jvLay C.vm
-  have Pw := B.jwPl C.vm
   have nV : ∀ u ∈ V, ∀ b, SlotWd Z.th b → b.val < u.val ∨ u.val + 32768 ≤ b.val :=
     fun u hu b hb => B.slotWd_vcpu C.vm hb u hu
-  have hTc := B.ip.e.tcb
-  have kTV : ∀ t, Z.th t = some .tcb → L.mem s' (tVcpuA t) = L.mem s (tVcpuA t) := fun t ht =>
-    hw.mem_eq (Pw.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))) fun hb => B.slotWd_tcb hb ht
-      (by rw [Sched.tVcpuA_val hTc (B.thT t ht)]; omega) (by rw [Sched.tVcpuA_val hTc (B.thT t ht)]; omega) rfl
-  have kVT : ∀ v ∈ V, L.mem s' (vTcbA v) = L.mem s (vTcbA v) := fun v hv =>
-    hw.mem_eq (Pw.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))) fun hb => by
-      have e := lay_vTcb_val (Ly.vfit v hv).2
-      rcases nV v hv _ hb with h | h <;> omega
-  have kSt : ∀ t, Z.th t = some .tcb → L.mem s' (P1.stA t) = L.mem s (P1.stA t) := fun t ht =>
-    hw.mem_eq (Pw.sw _ ⟨t, ht, rfl⟩) fun hb => B.slotWd_tcb hb ht
-      (by rw [Sched.stA_tStA, Sched.tStA_val' (hTc t (B.thT t ht))]; omega)
-      (by rw [Sched.stA_tStA, Sched.tStA_val' (hTc t (B.thT t ht))]; omega) rfl
-  have hvk : ∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv := fun u hu => by
-    obtain ⟨vs, hvs⟩ := C.vm.spec u hu
-    rw [hvs]; exact (cnK_arch hcn).2 hvs
-  have hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
-      σ.kheap p = some (.archObj (.vcpu vs)) := fun p vs hp => (cnK_arch hcn).1 hp
-  have E0 := C.extv
-  have E' : JExtVcpu (L := L) V Z.th s' :=
-    { cap := fun y hy => by
-        by_cases e : y = x
-        · rw [e]
-          rcases hx0 with h | ⟨_, _, _, _, _, h⟩ <;> rw [h] <;> trivial
-        · rw [hcp y hy e]; exact E0.cap y hy
-      bnd := fun t ht => by
-        rcases E0.bnd t ht with h | ⟨h1, h2⟩
-        · left; rw [kTV t ht]; exact h
-        · right; rw [kTV t ht]; exact ⟨h1, by rw [kVT _ h1]; exact h2⟩
-      back := fun v hv => by
-        rcases E0.back v hv with h | ⟨h1, h2⟩
-        · left; rw [kVT v hv]; exact h
-        · right; rw [kVT v hv]; exact ⟨h1, by rw [kTV _ h1]; exact h2⟩
-      nz := E0.nz }
-  have R' : RunVmB (L := L) Z.th s' := fun t ht h8' => by
-    rw [kTV t ht]; exact C.rvm t ht (by rw [← kSt t ht]; exact h8')
-  have Jv' : JVm (L := L) V H s' σ' :=
-    C.vm.step (fun _ h => h) (fun _ _ => rfl) hw.1 (fun u hu => by rw [hvk u hu]; exact C.vm.spec u hu)
-      (fun o ko' ho => Or.inl (cnK_size hcn o ko' ho))
-  have Vl' : VList st V Z.th s' := C.vl.writes hw fun b hb => by
-    refine ⟨C.vl.lw_al Ly.vfit hb, fun hWb => ?_⟩
-    rcases hb with rfl | ⟨u, hu, rfl | rfl⟩
-    · exact B.slotWd_head hWb rfl
-    · have := lay_next_val (Ly.vfit u hu).2
-      rcases nV u hu _ hWb with h | h <;> omega
-    · have := lay_prev_val (Ly.vfit u hu).2
-      rcases nV u hu _ hWb with h | h <;> omega
-  exact ⟨E', C.vo.frame hnv,
-    C.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV),
-    fun y hy f l o hc => by
-      by_cases e : y = x
-      · rw [e] at hc
-        rcases hx0 with h | ⟨_, _, _, _, _, h⟩ <;> rw [h] at hc <;> cases hc
-      · rw [hcp y (isSlot_thTcb hy) e] at hc; exact C.noIoTcb y hy f l o hc,
-    (VirtRngOne.mdbStep_rngOne hmS B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT, C.vcap.of_update hxv hcp,
-    C.tcap.of_update kVT hxt hcp⟩
+  refine C.ofSetW B subset_rfl (U := fun _ => False) (hw.mono fun b h => Or.inl h) (fun b h => h.elim) hcp hx0
+    (fun w hw' => ?_) (fun y _ _ w hw' hn => (hn hw').elim) (fun w hw' hn => (hn hw').elim) hxt
+    (VirtRngOne.mdbStep_rngOne hmS B.ut C.rngOne).2 (B.vlSlot C.vm subset_rfl C.vl hw)
+    (C.vr.frame (fun u _ vs hu => (cnK_arch hcn).1 hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV)) hcn
+  obtain ⟨y, hy, hc⟩ := C.vcap w hw'
+  exact ⟨y, hy, fun e => hxv w (by rw [← e]; exact hc), hc⟩
 
 /-- **`VcpuCore` across `empty_slot`** (module docstring). -/
 theorem VcpuCore.ofEmpty (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : VcpuCore (L := L) V Z H s σ)
@@ -581,6 +707,87 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1
 
+variable {arI} in
+/-- **A slot is ready for its emptying at `JAtZB`** (gen 42b46, out of `JAtZB.delStep`'s proof): its cap `c` names no
+container, has no VSpace key, and is not physical (an IO-port cap) or its range meets no object of `H` but `other` ones. -/
+theorem JAtZB.rdOf (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {c : capability.Cap}
+    (hcv : capV (L.mem s) x = c) (hap0 : physF c = false ∨ FrApartH H c) (hn : ∀ q, ¬ RefsObj q c)
+    (hk : VKey c = none) : RdLX (L := L) (A := A) Z.th H Z.vx s a σ Z.G x := by
+  subst hcv
+  refine ⟨rdLO_noRefB arI (Z := Z) (G := Z.G) (V := Z.vs) B B.live.1 ?_ hn ?_,
+    fun h => VsPend.of_nokey (B.carry.vsNamed h) hk⟩
+  · rcases hap0 with hp | hp
+    · exact EmptyReady.of_nonphys hp
+    · exact EmptyReady.of_apartO hp
+  · rcases hap0 with hp | hp
+    · exact TcbReady.of_nonphys hp
+    · exact TcbReady.of_apartO hp
+
+set_option maxHeartbeats 4000000 in
+/-- **The emptying of a finalised slot at `JAtZB`, with the spec's delete** (gen 42b43: `delEptStep`'s body out of its
+proof, shared by `delEptStep` and `delVcpuStep`): a cap `c` whose finalisation `finalise_cap … fin false = ok ((Null,
+Null), s1, a1)` has the spec outcome `σ1` of `finaliseCapVF` at the spec's finality, `JAtZB` at `s1` / `σ1` with the slots
+kept, and that names no container, has no VSpace key and whose range meets no object of `H` but `other` ones: FL4's
+delete ends in `Ok ()`, an outcome of `capDeleteVF`, `JAtZB` at the new ghost, the slot null, the slot words the only
+writes, a `CnK` spec step and an `MdbStep`. (gen 42b46: `hap0` widened to `physF c = false ∨ FrApartH H c`, so an
+IO-port cap, a non-physical cap, also qualifies; the slot's readiness is **`JAtZB.rdOf`**.) -/
+theorem JAtZB.delStep [Fl4Proofs.P1.PlainStore st]
+    {sl : Fl4Spec.CslotPtr} {c : capability.Cap} (hAs : AbsSlot Z.th sl)
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok c) (hR : StateRel Z.th (L.mem s) σ)
+    (hcn : c ≠ .Null) (hcN : absCap c ≠ .nullCap) (hap0 : physF c = false ∨ FrApartH H c) (hn : ∀ q, ¬ RefsObj q c)
+    (hk : VKey c = none)
+    {fin : Bool} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit}
+    (hfin : cdt.is_final_capability st s (cslotAddr sl) = ok fin)
+    (hf : objects.finalise_cap st arI s a c fin false = ok ((.Null, .Null), s1, a1))
+    (hfc : ((.nullCap, .nullCap), σ1) ∈ (Fl4Spec.finaliseCapVF (Z := Unit) (absCap c)
+      (decide (Fl4Spec.isFinalCap' (absCap c) σ)) σ).1)
+    {Ac1 : Set U64} {Lst1 : U64 → List U64} {D1 : Set U64}
+    (B1 : JAtZB (L := L) arI AR Z H Cs Ac1 Lst1 D1 s1 a1 σ1) (hSS : SlotsSame Z.th (L.mem s) (L.mem s1)) :
+    cdt.delete st arI s a (cslotAddr sl) true ⦃ r => r.1 = .Ok () ∧
+      ∃ (σ' : Fl4Spec.State Unit) (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+        (.ok (), σ') ∈ ((Fl4Spec.capDeleteVF (Z := Unit) sl).run σ).1 ∧
+        JAtZB (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' r.2.1 r.2.2 σ' ∧ L.ksb r.2.1 = L.ksb s1 ∧
+        P1.WritesIn st s1 r.2.1 (SlotWd Z.th) ∧ Ipc.CnK σ1 σ' ∧ MdbStep (L.mem s1) Z.G (L.mem r.2.1) G' ∧
+        capV (L.mem r.2.1) (cslotAddr sl) = .Null ∧
+        (∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s1) y) ⦄ := by
+  have hP := B1.xtop.rel.1
+  have hcv1 : capV (L.mem s1) (cslotAddr sl) = c := by
+    rw [hSS.capV hAs.isSlot]; exact capV_of_capAt hc
+  have hDS1 : DState (L := L) Z.th s1 σ1 Z.G := ⟨B1.xtop.rel.2.1, B1.del, B1.xtop.rel.2.2.1⟩
+  -- the slot is ready
+  have hRd : RdLX (L := L) (A := A) Z.th H Z.vx s1 a1 σ1 Z.G (cslotAddr sl) := B1.rdOf hcv1 hap0 hn hk
+  -- the emptying, at `JAtZB` (`JAtZB.emptyL`)
+  let W : S → A → Fl4Spec.State Unit → MdbGhost → Prop := fun s2 a2 σ2 G2 =>
+    ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+      JAtZB (L := L) arI AR (Z.mv G2 Z.vs) H Cs Ac' Lst' D' s2 a2 σ2 ∧ L.ksb s2 = L.ksb s1 ∧
+      P1.WritesIn st s1 s2 (SlotWd Z.th) ∧ Ipc.CnK σ1 σ2
+  let Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop := fun s2 a2 σ2 G2 =>
+    s2 = s1 ∧ a2 = a1 ∧ σ2 = σ1 ∧ G2 = Z.G
+  have hE : EmptyHypWR (L := L) W Wx (RdLX (L := L) (A := A) Z.th H Z.vx) Z.th := by
+    intro s2 s3 a2 σ2 σ3 G2 G3 sl3 hWx hRd3 hD2 hD3 hF hes hA3 hxn hx0 hoth hmS
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hWx
+    obtain ⟨Ac', Lst', D', B', hks, -, -, -, -⟩ :=
+      JAtZB.emptyL arI (E0 := Z.vx) (V := Z.vs) B1 B1.live.1 B1.live.2.1 B1.live.2.2 hRd3 hD2 hD3 hF hes hA3 hxn
+        hx0 hoth hmS
+    exact ⟨Ac', Lst', D', B', hks, SlotFrame2.writesIn hF, emptySlot_null_nkn _ _ _ hes⟩
+  have hEmp := empty_stepWR' arI W Wx (RdLX (L := L) (A := A) Z.th H Z.vx) Z.th hP (cl := .Null)
+    (fun h => absurd rfl h) hE s1 a1 σ1 Z.G hDS1 ⟨rfl, rfl, rfl, rfl⟩
+    (fun h => absurd (hcv1.symm.trans h) hcn) hAs (fun _ => hRd) trivial trivial
+  apply delete_rm arI hc hcn hfin hf
+  refine WP.spec_mono hEmp ?_
+  rintro ⟨s2, a2⟩ ⟨σ2, G2, hes, hDS2, hnull, hoth, -, -, -, hmS, Ac', Lst', D', B2, hks2, hw2, hcn2⟩
+  simp only at hes hDS2 hnull hoth hmS B2 hks2 hw2 hcn2 ⊢
+  -- the spec's delete
+  obtain ⟨c0, ac, hc0, hca, hg⟩ := hR.abs_cap hAs
+  rw [hc] at hc0
+  obtain rfl : c = c0 := eq_of_ok_eq hc0
+  rw [hca.abs] at hg
+  have hfr := rdvf_fin_removable (e := true) hg hcN hfc (by simp [Fl4Spec.capRemoveable])
+  obtain ⟨v, hv⟩ := rdvf_cte_ok hfr (σ2 := σ2) (by
+    simp only [Fl4Spec.NonDet.when, true_or, ↓reduceIte]; exact hes)
+  exact ⟨by first | trivial | rfl, σ2, G2, Ac', Lst', D', capDeleteVF_ok hv, B2, hks2, hw2, hcn2, hmS, hnull,
+    fun y hy hne => hoth y hy hne⟩
+
 set_option maxHeartbeats 4000000 in
 /-- **The delete of a slot holding an EPT-related cap at `VmEptState`, from its finalisation** (gen 42b19: the body
 of `delEptRoot`, generalised to any `Ept p l m asid va` cap; gen 42b20: to any `EptFinShape` cap, so also an
@@ -615,56 +822,22 @@ theorem VmEptState.delEptStep [Fl4Proofs.P1.PlainStore st]
         (∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s) y) ∧
         L.ksb r.2.1 = L.ksb s ⦄ := by
   obtain ⟨⟨B1, Cv1⟩, C1⟩ := J1
-  have hP := B1.xtop.rel.1
   have hcv1 : capV (L.mem s1) (cslotAddr sl) = c := by
     rw [hSS.capV hAs.isSlot]; exact capV_of_capAt hc
-  have hDS1 : DState (L := L) Z.th s1 σ1 Z.G := ⟨B1.xtop.rel.2.1, B1.del, B1.xtop.rel.2.2.1⟩
-  -- the slot is ready
-  have hap0 : FrApartH H c := by
+  have hap0 : physF c = false ∨ FrApartH H c := by
     have h := B1.cobj hAs.isSlot
     rw [hcv1] at h
     cases hSh with
-    | ept => exact h.2
-    | frameEpt => exact h
-    | frameOff => exact h
-  have hn : ∀ q, ¬ RefsObj q (capV (L.mem s1) (cslotAddr sl)) := fun q h => by
-    rw [hcv1] at h; cases hSh <;> exact h
-  have hRd : RdLX (L := L) (A := A) Z.th H Z.vx s1 a1 σ1 Z.G (cslotAddr sl) :=
-    ⟨rdLO_noRefB arI (Z := Z) (G := Z.G) (V := Z.vs) B1 B1.live.1
-      (EmptyReady.of_apartO (by rw [hcv1]; exact hap0)) hn (TcbReady.of_apartO (by rw [hcv1]; exact hap0)),
-      fun h => VsPend.of_nokey (B1.carry.vsNamed h) (by rw [hcv1]; cases hSh <;> rfl)⟩
-  -- the emptying, at `JAtZB` (`JAtZB.emptyL`)
-  let W : S → A → Fl4Spec.State Unit → MdbGhost → Prop := fun s2 a2 σ2 G2 =>
-    ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-      JAtZB (L := L) arI AR (Z.mv G2 Z.vs) H Cs Ac' Lst' D' s2 a2 σ2 ∧ L.ksb s2 = L.ksb s1 ∧
-      P1.WritesIn st s1 s2 (SlotWd Z.th) ∧ Ipc.CnK σ1 σ2
-  let Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop := fun s2 a2 σ2 G2 =>
-    s2 = s1 ∧ a2 = a1 ∧ σ2 = σ1 ∧ G2 = Z.G
-  have hE : EmptyHypWR (L := L) W Wx (RdLX (L := L) (A := A) Z.th H Z.vx) Z.th := by
-    intro s2 s3 a2 σ2 σ3 G2 G3 sl3 hWx hRd3 hD2 hD3 hF hes hA3 hxn hx0 hoth hmS
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hWx
-    obtain ⟨Ac', Lst', D', B', hks, -, -, -, -⟩ :=
-      JAtZB.emptyL arI (E0 := Z.vx) (V := Z.vs) B1 B1.live.1 B1.live.2.1 B1.live.2.2 hRd3 hD2 hD3 hF hes hA3 hxn
-        hx0 hoth hmS
-    exact ⟨Ac', Lst', D', B', hks, SlotFrame2.writesIn hF, emptySlot_null_nkn _ _ _ hes⟩
-  have hEmp := empty_stepWR' arI W Wx (RdLX (L := L) (A := A) Z.th H Z.vx) Z.th hP (cl := .Null)
-    (fun h => absurd rfl h) hE s1 a1 σ1 Z.G hDS1 ⟨rfl, rfl, rfl, rfl⟩
-    (fun h => by rw [hcv1] at h; cases hSh <;> cases h) hAs (fun _ => hRd) trivial trivial
-  apply delete_rm arI hc (by intro h; cases hSh <;> cases h) hfin hf
-  refine WP.spec_mono hEmp ?_
-  rintro ⟨s2, a2⟩ ⟨σ2, G2, hes, hDS2, hnull, hoth, -, -, -, hmS, Ac', Lst', D', B2, hks2, hw2, hcn2⟩
-  simp only at hes hDS2 hnull hoth hmS B2 hks2 hw2 hcn2 ⊢
-  -- the spec's delete
-  obtain ⟨c0, ac, hc0, hca, hg⟩ := hR.abs_cap hAs
-  rw [hc] at hc0
-  obtain rfl : c = c0 := eq_of_ok_eq hc0
-  rw [hca.abs] at hg
-  have hfr := rdvf_fin_removable (e := true) hg (by cases hSh <;> simp [absCap]) hfc (by simp [Fl4Spec.capRemoveable])
-  obtain ⟨v, hv⟩ := rdvf_cte_ok hfr (σ2 := σ2) (by
-    simp only [Fl4Spec.NonDet.when, true_or, ↓reduceIte]; exact hes)
+    | ept => exact Or.inr h.2
+    | frameEpt => exact Or.inr h
+    | frameOff => exact Or.inr h
+  refine WP.spec_mono (JAtZB.delStep arI hAs hc hR (by intro h; cases hSh <;> cases h)
+    (by cases hSh <;> simp [absCap]) hap0 (fun q h => by cases hSh <;> exact h) (by cases hSh <;> rfl)
+    hfin hf hfc B1 hSS) ?_
+  rintro ⟨r1, s2, a2⟩ ⟨hr, σ2, G2, Ac', Lst', D', hdel, B2, hks2, hw2, hcn2, hmS, hnull, hoth⟩
   have hoth' : ∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem s2) y = capV (L.mem s) y := fun y hy hne => by
     exact (hoth y hy hne).trans (hSS.capV hy)
-  exact ⟨by first | trivial | rfl, σ2, G2, Ac', Lst', D', capDeleteVF_ok hv,
+  exact ⟨hr, σ2, G2, Ac', Lst', D', hdel,
     ⟨⟨B2, Cv1.ofEmpty B1 hw2 (fun y hy hne => hoth y hy hne) hnull
         (fun v h => by rw [hcv1] at h; cases hSh <;> cases h)
         (fun t h => by rw [hcv1] at h; cases hSh <;> cases h) hmS hcn2⟩,
@@ -672,6 +845,128 @@ theorem VmEptState.delEptStep [Fl4Proofs.P1.PlainStore st]
         (fun p' lv a' v' h hl => hxl p' lv a' v' (hcv1.symm.trans h) hl)
         (fun p' lv a' v' h hl => hxr p' lv a' v' (hcv1.symm.trans h) hl)⟩,
     hnull, hoth', hks2.trans hks1⟩
+
+/-- **A VCPU's range meets no object of `H` but `other` ones** (gen 42b43: the VCPU is an `.other 15` object of `H`,
+`JVm.heap`, and `H`'s objects are disjoint). -/
+theorem JAtZB.vcpuApart (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {v : U64}
+    (hv : v ∈ V) : FrApartH H (.Vcpu v) := by
+  intro q k hq hk
+  have hH := Jv.heap v hv
+  have hne : q ≠ v := fun e => by
+    subst e; rw [hH] at hq; exact hk 15 (Option.some.inj hq).symm
+  have hfit := (B.jvLay Jv).vfit v hv
+  rw [VirtLoopFrame.baseF_vcpu, VirtLoopFrame.topF_vcpu hfit.2]
+  rcases B.kern.heap.disj q k v _ hq hH hne with h | h
+  · exact Or.inl h
+  · simp only [P1.HKind.bits, Nat.reducePow] at h
+    right; omega
+
+set_option maxHeartbeats 4000000 in
+/-- **The cores across the emptying of a finalised slot `x`** (gen 42b58: `delVcpuStep`'s emptying half out of its proof,
+from the post-finalisation state; for P3/VmDelEmpty's loop emptying): a state `sd` with `JAtZB` / `VcpuCore V` from
+which the finalisation's last part wrote only words `U` none of which a VCPU field reads, `JAtZB` / `EptCore` /
+`VList V'` / `VRel V'` at `s1`, the slots kept from `sd`; every VCPU of `V'` with a `Vcpu` cap in a slot other than `x`,
+no other slot naming a VCPU dropped from `V`, a dropped VCPU's `TCB` word 0 at `sd`, a `Thread` cap at `x` with a twin,
+and `EptCore.ofEmpty`'s `hxl` / `hxr` at `x`. Across `empty_slot`'s slot-word writes (the slot null after, the other
+slots kept, a `CnK` spec step, an `MdbStep`): `VcpuCore V'` and `EptCore` after. -/
+theorem VmEptState.emptyCores {sd s1 : S} {ad a1 : A} {σ1 : Fl4Spec.State Unit} {Acd : Set U64}
+    {Lstd : U64 → List U64} {Dd : Set U64}
+    (Bd : JAtZB (L := L) arI AR Z H Cs Acd Lstd Dd sd ad σ1) (Cd : VcpuCore (L := L) V Z H sd σ1)
+    {V' : Set U64} (hV' : V' ⊆ V) {U : U64 → Prop} (hwU : P1.WritesIn st sd s1 U)
+    (hUj : ∀ b, U b → ¬ JW V Z.th b ∧ ¬ SW Z.th b)
+    (B1 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s1 a1 σ1) (E1 : EptCore (L := L) X XL Z.th s1 σ1)
+    (Vl1 : VList st V' Z.th s1) (Vr1 : VRel V' σ1 (L.mem s1)) (hSSd : SlotsSame Z.th (L.mem sd) (L.mem s1))
+    {x : U64} (hx : IsSlot Z.th x)
+    (hxv : ∀ w ∈ V', ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ capV (L.mem s1) y = .Vcpu w)
+    (hdc : ∀ y, IsSlot Z.th y → y ≠ x → ∀ w ∈ V, w ∉ V' → capV (L.mem s1) y ≠ .Vcpu w)
+    (hdead : ∀ w ∈ V, w ∉ V' → L.mem sd (vTcbA w) = 0#u64)
+    (hxt : ∀ t, capV (L.mem s1) x = .Thread t → ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ capV (L.mem s1) y = .Thread t)
+    (hxl : ∀ p lv a v, capV (L.mem s1) x = .Ept p lv true a v → lv.val ≠ 0 →
+      (∀ hi lo gpa l, gpa.toNat < 2 ^ 47 → l ≠ 0 → ¬ GPath σ1 hi lo gpa l p.bv) ∨
+      ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64), capV (L.mem s1) y = .Ept p lv' mm a' v')
+    (hxr : ∀ p lv a v, capV (L.mem s1) x = .Ept p lv true a v → lv.val = 0 →
+      (∀ hi lo e, PoolAt σ1 hi lo e → e &&& 1 = 1 → Fl4Spec.asidEntryRoot e ≠ p.bv) ∨
+      ∃ y, IsSlot Z.th y ∧ y ≠ x ∧ ∃ (lv' : U64) (mm : Bool) (a' v' : U64), capV (L.mem s1) y = .Ept p lv' mm a' v')
+    {s2 : S} {σ2 : Fl4Spec.State Unit} {G2 : MdbGhost} (hw2 : P1.WritesIn st s1 s2 (SlotWd Z.th))
+    (hcn2 : Ipc.CnK σ1 σ2) (hmS : MdbStep (L.mem s1) Z.G (L.mem s2) G2) (hnull : capV (L.mem s2) x = .Null)
+    (hoth : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s2) y = capV (L.mem s1) y) :
+    VcpuCore (L := L) V' (Z.mv G2 Z.vs) H s2 σ2 ∧ EptCore (L := L) X XL Z.th s2 σ2 := by
+  have Jv1 : JVm (L := L) V H s1 σ1 :=
+    ⟨Cd.vm.spec, Cd.vm.heap, fun u hu => by rw [hwU.1]; exact Cd.vm.ks u hu, Cd.vm.sep⟩
+  have Ly1 := B1.jvLay Jv1
+  have Vl2 : VList st V' Z.th s2 := B1.vlSlot Jv1 hV' Vl1 hw2
+  have Vr2 : VRel V' σ2 (L.mem s2) := Vr1.frame (fun u _ vs hu => (cnK_arch hcn2).1 hu)
+    (v3_agreeW (L := L) hw2 (fun u hu => (Ly1.vfit u (hV' hu)).2) fun u hu b hb => B1.slotWd_vcpu Jv1 hb u (hV' hu))
+  obtain ⟨-, ⟨-, -, hM1, -, -⟩, -⟩ := B1.xtop.rel
+  have hRO : VirtRngOne.RngOne (L.mem s2) G2 :=
+    (VirtRngOne.mdbStep_rngOne hmS B1.ut (VirtRngOne.rngOne_congr Cd.rngOne fun z hz _ => by
+      rw [hSSd.capV ((hM1.members z).1 hz).1]; exact NoA.refl _)).2
+  have Cd2 := Cd.ofSetWT Bd hV' (U := U) ((hwU.trans hw2).mono fun b h => h.elim Or.inr Or.inl) hUj
+    (fun y hy hne => (hoth y hy hne).trans (hSSd.capV hy)) (Or.inl hnull)
+    (fun w hw => by
+      obtain ⟨y, hy, hne, hcy⟩ := hxv w hw
+      exact ⟨y, hy, hne, by rw [← hSSd.capV hy]; exact hcy⟩)
+    (fun y hy hne w hw hn h => hdc y hy hne w hw hn (by rw [hSSd.capV hy]; exact h))
+    hdead (fun t h => by
+      obtain ⟨y, hy, hne, hcy⟩ := hxt t (by rw [hSSd.capV hx]; exact h)
+      exact ⟨y, hy, hne, by rw [← hSSd.capV hy]; exact hcy⟩) hRO Vl2 Vr2 hcn2
+  exact ⟨Cd2, E1.ofEmpty B1 hw2 hoth hnull hcn2 hxl hxr⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The delete of a slot holding a `Vcpu v` cap at `VmEptState`, from its finalisation** (gen 42b43, beside
+`delEptStep`; module docstring): FL4's finality `fin`, a finalisation `finalise_cap … (Vcpu v) fin false = ok ((Null,
+Null), s1, a1)` whose spec outcome `σ1` is one of `finaliseCapVF`; a state `sd` with `JAtZB` / `VcpuCore V` at `σ1` from
+which the finalisation's last part wrote only words `U` none of which a VCPU field reads (`vcpu::finalise`'s list
+unlink; nothing when not final), `JAtZB` / `EptCore` / `VList V'` / `VRel V'` at `s1`, the slots kept; every VCPU of
+`V'` with a `Vcpu` cap in another slot, no other slot naming a VCPU dropped from `V`, a dropped VCPU's `TCB` word 0 at
+`sd`. FL4's delete ends in `Ok ()`, an outcome of `capDeleteVF`, `VmEptState V'` at the new ghost, the slot null, the
+other slots and `ksb` kept. -/
+theorem VmEptState.delVcpuStep [Fl4Proofs.P1.PlainStore st]
+    {sl : Fl4Spec.CslotPtr} {v : U64} (hAs : AbsSlot Z.th sl)
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Vcpu v)) (hR : StateRel Z.th (L.mem s) σ)
+    {fin : Bool} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit}
+    (hfin : cdt.is_final_capability st s (cslotAddr sl) = ok fin)
+    (hf : objects.finalise_cap st arI s a (.Vcpu v) fin false = ok ((.Null, .Null), s1, a1))
+    (hfc : ((.nullCap, .nullCap), σ1) ∈ (Fl4Spec.finaliseCapVF (Z := Unit) (absCap (.Vcpu v))
+      (decide (Fl4Spec.isFinalCap' (absCap (.Vcpu v)) σ)) σ).1)
+    {sd : S} {ad : A} {Acd : Set U64} {Lstd : U64 → List U64} {Dd : Set U64}
+    (Bd : JAtZB (L := L) arI AR Z H Cs Acd Lstd Dd sd ad σ1) (Cd : VcpuCore (L := L) V Z H sd σ1)
+    {V' : Set U64} (hV' : V' ⊆ V) {U : U64 → Prop} (hwU : P1.WritesIn st sd s1 U)
+    (hUj : ∀ b, U b → ¬ JW V Z.th b ∧ ¬ SW Z.th b)
+    (B1 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s1 a1 σ1) (E1 : EptCore (L := L) X XL Z.th s1 σ1)
+    (Vl1 : VList st V' Z.th s1) (Vr1 : VRel V' σ1 (L.mem s1))
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s1)) (hSSd : SlotsSame Z.th (L.mem sd) (L.mem s1))
+    (hks1 : L.ksb s1 = L.ksb s)
+    (hxv : ∀ w ∈ V', ∃ y, IsSlot Z.th y ∧ y ≠ cslotAddr sl ∧ capV (L.mem s) y = .Vcpu w)
+    (hdc : ∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → ∀ w ∈ V, w ∉ V' → capV (L.mem s) y ≠ .Vcpu w)
+    (hdead : ∀ w ∈ V, w ∉ V' → L.mem sd (vTcbA w) = 0#u64) :
+    cdt.delete st arI s a (cslotAddr sl) true ⦃ r => r.1 = .Ok () ∧
+      ∃ (σ' : Fl4Spec.State Unit) (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+        (.ok (), σ') ∈ ((Fl4Spec.capDeleteVF (Z := Unit) sl).run σ).1 ∧
+        VmEptState (L := L) arI V' X XL AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' r.2.1 r.2.2 σ' ∧
+        capV (L.mem r.2.1) (cslotAddr sl) = .Null ∧
+        (∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s) y) ∧
+        L.ksb r.2.1 = L.ksb s ⦄ := by
+  have Jv1 : JVm (L := L) V H s1 σ1 :=
+    ⟨Cd.vm.spec, Cd.vm.heap, fun u hu => by rw [hwU.1]; exact Cd.vm.ks u hu, Cd.vm.sep⟩
+  have hcv1 : capV (L.mem s1) (cslotAddr sl) = .Vcpu v := by
+    rw [hSS.capV hAs.isSlot]; exact capV_of_capAt hc
+  have hcvd : capV (L.mem sd) (cslotAddr sl) = .Vcpu v := (hSSd.capV hAs.isSlot).symm.trans hcv1
+  have hvV : v ∈ V := by
+    have h := Cd.extv.cap _ hAs.isSlot
+    rw [hcvd] at h; exact h
+  refine WP.spec_mono (JAtZB.delStep arI hAs hc hR (by intro h; cases h) (by simp [absCap])
+    (Or.inr (JAtZB.vcpuApart arI B1 Jv1 hvV)) (fun q h => h) rfl hfin hf hfc B1 hSS) ?_
+  rintro ⟨r1, s2, a2⟩ ⟨hr, σ2, G2, Ac', Lst', D', hdel, B2, hks2, hw2, hcn2, hmS, hnull, hoth⟩
+  obtain ⟨Cd2, E2⟩ := VmEptState.emptyCores arI Bd Cd hV' hwU hUj B1 E1 Vl1 Vr1 hSSd hAs.isSlot
+    (fun w hw => by
+      obtain ⟨y, hy, hne, hcy⟩ := hxv w hw
+      exact ⟨y, hy, hne, by rw [hSS.capV hy]; exact hcy⟩)
+    (fun y hy hne w hw hn h => hdc y hy hne w hw hn (by rw [← hSS.capV hy]; exact h))
+    hdead (fun t h => by rw [hcv1] at h; cases h) (fun p lv a' v' h _ => by rw [hcv1] at h; cases h)
+    (fun p lv a' v' h _ => by rw [hcv1] at h; cases h) hw2 hcn2 hmS hnull hoth
+  exact ⟨hr, σ2, G2, Ac', Lst', D', hdel, ⟨⟨B2, Cd2⟩, E2⟩, hnull,
+    fun y hy hne => (hoth y hy hne).trans (hSS.capV hy), hks2.trans hks1⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The delete of a slot holding a mapped EPT root cap at `VmEptState`** (module docstring). From

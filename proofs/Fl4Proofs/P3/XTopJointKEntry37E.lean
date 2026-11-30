@@ -29,23 +29,23 @@ open Fl4Spec Fl4Proofs.P3
 /-! ## `IOI` as g5a's `SpecIoP` with `IoNoOverlap` -/
 
 theorem has_iff_capAt {σ : State Unit} {f l : IoPort} :
-    Has σ f l ↔ ∃ sl, SInvU.capAt σ sl = some (.archObjectCap (.ioPortCap f l)) := by
+    Has σ f l ↔ ∃ sl o, SInvU.capAt σ sl = some (.archObjectCap (.ioPortCap f l o)) := by
   unfold Has
   constructor
-  · rintro ⟨p, cref, h⟩; exact ⟨(p, cref), by rw [SInv.vfh_capAt]; exact h⟩
-  · rintro ⟨⟨p, cref⟩, h⟩; exact ⟨p, cref, by rw [SInv.vfh_capAt] at h; exact h⟩
+  · rintro ⟨p, cref, o, h⟩; exact ⟨(p, cref), o, by rw [SInv.vfh_capAt]; exact h⟩
+  · rintro ⟨⟨p, cref⟩, o, h⟩; exact ⟨p, cref, o, by rw [SInv.vfh_capAt] at h; exact h⟩
 
 theorem ioi_iff {σ : State Unit} : IOI σ ↔ SInvR.G5.SpecIoP σ ∧ IoNoOverlap σ := by
   constructor
   · intro h
-    refine ⟨fun sl f l hc => h.1 f l (has_iff_capAt.2 ⟨sl, hc⟩), fun sl sl' f l f' l' h1 h2 ho =>
-      h.2 f l f' l' (has_iff_capAt.2 ⟨sl, h1⟩) (has_iff_capAt.2 ⟨sl', h2⟩) ho⟩
+    refine ⟨fun sl f l o hc => h.1 f l (has_iff_capAt.2 ⟨sl, o, hc⟩), fun sl sl' f l o f' l' o' h1 h2 ho =>
+      h.2 f l f' l' (has_iff_capAt.2 ⟨sl, o, h1⟩) (has_iff_capAt.2 ⟨sl', o', h2⟩) ho⟩
   · rintro ⟨h1, h2⟩
     refine ⟨fun f l hh => ?_, fun f l f' l' a b ho => ?_⟩
-    · obtain ⟨sl, hc⟩ := has_iff_capAt.1 hh; exact h1 sl f l hc
-    · obtain ⟨sl, hc⟩ := has_iff_capAt.1 a
-      obtain ⟨sl', hc'⟩ := has_iff_capAt.1 b
-      exact h2 sl sl' f l f' l' hc hc' ho
+    · obtain ⟨sl, o, hc⟩ := has_iff_capAt.1 hh; exact h1 sl f l o hc
+    · obtain ⟨sl, o, hc⟩ := has_iff_capAt.1 a
+      obtain ⟨sl', o', hc'⟩ := has_iff_capAt.1 b
+      exact h2 sl sl' f l o f' l' o' hc hc' ho
 
 /-- **`SpecIoP ∧ IoNoOverlap` across a whole syscall entry** (no side condition). -/
 theorem kentry_ioi {rep : Bool} {c : Syscall} {σ : State Unit} (h : SInvR.G5.SpecIoP σ ∧ IoNoOverlap σ) :

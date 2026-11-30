@@ -12,6 +12,9 @@ names the SC back (P1's `ScExtra.tsc`), so its spec SC field is the SC (the
 IPC relation's `sc`); not the switch target nor the idle thread by the
 action and idle words (`JAtZ.spec_of_words`; P1's `unbind_all_tcbs.blk`
 preconditions).
+
+(mmuAD gen 42b56) `unbindAllJD` over `JAtZB` in place, the post with `NatFoot` (P3/NatFoot); the `JAtZ` name its
+corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointFinThreadSc
 import Fl4Proofs.P3.XTopJointFinScReply
@@ -29,15 +32,16 @@ set_option maxHeartbeats 8000000 in
 /-- **`unbind_all_tcbs` of an SC at `J`** (module docstring): for an SC of
 the SCs, non-null, not the idle SC, its thread (if any) neither the
 scheduler action nor the idle thread. -/
-theorem JAtZ.unbindAllJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.unbindAllJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64)
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64)
     (hpi : p.bv ≠ σ.idleSc)
     (hna : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (P1.scTcbA p))
     (hidle : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (P1.scTcbA p)) :
     schedcontext.unbind_all_tcbs st arI s a p ⦃ r => ∃ σ',
       Fl4Spec.schedContextUnbindAllTcbs (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
-      JTPD (L := L) arI AR Z H Cs D r.1 r.2 σ' ⦄ := by
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   have hS := J.xtop.fin.1.1.1
   obtain ⟨Q, R, hc, hs⟩ := hS.lists
   obtain ⟨y, n, hk, hx⟩ := hs.scs p hpC
@@ -51,7 +55,7 @@ theorem JAtZ.unbindAllJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.H
   by_cases hi0 : i = 0#u64
   · subst hi0
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    refine ⟨σ, ?_, Z.vs, Ac, Lst, J⟩
+    refine ⟨σ, ?_, Z.vs, Ac, Lst, J, NatFoot.refl Z s σ⟩
     unfold Fl4Spec.schedContextUnbindAllTcbs
     rw [nd_bind_one (getSchedContext_eq hk), hyi, optRef_zero, Notif.nd_gets_bind]
     unfold Fl4Spec.NonDet.when; rw [if_neg (by simp)]; rfl
@@ -73,13 +77,25 @@ theorem JAtZ.unbindAllJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.H
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
     refine WP.spec_bind (J.unbindTcbJD hiT hpC hkx hsp hsa hid) ?_
-    rintro s2 ⟨σ2, h2, Ac2, Lst2, J2⟩
+    rintro s2 ⟨σ2, h2, Ac2, Lst2, J2, F2⟩
     rw [WP.spec_ok]
-    refine ⟨σ2, ?_, Z.vs, Ac2, Lst2, J2⟩
+    refine ⟨σ2, ?_, Z.vs, Ac2, Lst2, J2, F2⟩
     unfold Fl4Spec.schedContextUnbindAllTcbs
     rw [nd_bind_one (getSchedContext_eq hk), Notif.nd_gets_bind]
     unfold Fl4Spec.NonDet.when; rw [if_pos ⟨by rw [hyt]; simp, hpi⟩]; exact h2
 
+/-- `JAtZB.unbindAllJD` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.unbindAllJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64)
+    (hpi : p.bv ≠ σ.idleSc)
+    (hna : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (P1.scTcbA p))
+    (hidle : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (P1.scTcbA p)) :
+    schedcontext.unbind_all_tcbs st arI s a p ⦃ r => ∃ σ',
+      Fl4Spec.schedContextUnbindAllTcbs (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
+      JTPD (L := L) arI AR Z H Cs D r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toB.unbindAllJD arI hpC hp0 hpi hna hidle) fun _ ⟨σ', he, V, Ac', Lst', B, F⟩ =>
+    ⟨σ', he, V, Ac', Lst', B.toJN J F⟩
 
 set_option maxHeartbeats 4000000 in
 /-- `JAtZ.unbindAllJD` with the dead set existential. -/

@@ -113,6 +113,17 @@ after every serial entry (`P2/E2EVA.lean`). `Fl4StepVA.start` asserts `StartAtE`
 `GateEpA`); the VM-timer path's entry set is `VtEntB ∧ GateEpA … EpochA` with `VtEntB` restated without `aff` /
 `tbP`, which `VtEntB.epoch` derives (**`vtSlotVB_startAt`**: a start asserts `VtEntB`). The older tops
 (`serializable_fl4_localVA` / `VX` / `VXS`) run under `fun _ _ => True`.
+
+## gen 15: `AvDecA` and the timer slots' locks after #133; `VcPremB` folded
+
+The Architect's ruling of 04:34Z. `StPremVA.dec` / `IrqPremVA.dec` (`P2/E2EFl4VA.lean`) are gone: the slots take
+**`set_timer_avDecA`** / **`irq_avDecA`** (`P2/AvDecTmA.lean`, from #133's narrowed decline walks; `VcPremA.tt` for
+`TCB_SetTimer`), so `StPremVB` / `IrqPremVB` lose `dec` too, and their `lk` [P] is **`rd : LkKernelReadsA`** [P]
+(the shared name), `lk` derived by **`lk_of_kernelReads_Ub`** (`KernDetA.wr` with **`layIxb_userAligned`**).
+**`VcPremB`** is one record (`rve` [J], `ent` [J] S1a; gen 7's `VcPremB'` folded in, removed); `VcPremB.toA` takes
+`tt`: from `layIxb_tt` for the VM-fault / `TCB_SetTimer` / timer-interrupt slots (`LayIxb` indices), a record field
+`tt` [J] for `RrPremVB` / `SlPremVB` / `NbwPremVB` (unchanged as a premise, moved out of `vc`). Every slot's lock
+premise is now `rd : LkKernelReadsA` [P].
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
@@ -341,14 +352,36 @@ theorem LayWb.kd {K : KLayout} (G : LayWb st Vc K) {Locks : S → U64 → Prop}
 
 end ubw
 
+section ix
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {K : KLayout} {T Cs Sg Scs : Set U64} {H : Heap} {Z : U64 → Nat}
+
+/-- **`VcPremA.tt` at a `LayIxb` index**: the layout's heap is `H` and `T = H.tcbs`. -/
+theorem layIxb_tt (h : LayIxb st K T Cs H Sg Scs Z) : ∀ t, K.heap t = some .tcb → t ∈ T := by
+  obtain ⟨σ, Cs', OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, rfl, -, -, -, -, -, rfl, -⟩ := h
+  exact fun _ ht => ht
+
+/-- A user word of a `LayIxb` layout is aligned (`LayIxb.usrW` at the index's typing state). -/
+theorem layIxb_userAligned (h : LayIxb st K T Cs H Sg Scs Z) {b : U64} (hb : b ∈ K.user) : Aligned b := by
+  have h' := h
+  obtain ⟨σ, Cs', OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, rfl, -⟩ := h
+  exact (h'.usrW (X := σ) rfl hb).out.1
+
+/-- **User writes keep the locks** at a `LayIxb` layout, from `LkKernelReadsA` [P] (gen 15: the `TCB_SetTimer` /
+timer-interrupt records' `lk`). -/
+theorem lk_of_kernelReads_Ub (hI : LayIxb st K T Cs H Sg Scs Z) {Locks : S → U64 → Prop}
+    (h : LkKernelReadsA (L := L) K Locks) : ∀ s b v, b ∈ K.user → Locks (L.wr s b v) = Locks s :=
+  fun s b v hb => (kd_of_kernelReads_Ub hI h s).wr hb (layIxb_userAligned hI hb) v
+
+end ix
+
 section famB
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
 variable (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (M : VMapA)
 
-/-- **The VCPU premises every slot shares, at the `Ub` bridge** (`VcPremA` less `vu`, `nuk`, `vqU`). -/
+/-- **The VCPU premises every slot shares, at the `Ub` bridge** (`VcPremA` less `vu`, `nuk`, `vqU`, `tt`; gen 15:
+gen 7's `VcPremB'` folded in, `tt` a field of the records whose index is no `LayIxb`). -/
 structure VcPremB (T : Set U64) (K : M.KV) (Pre : S → Prop) : Prop where
-  /-- [J] the layout's TCBs are P1's (`vm_avoidW`'s `hTT`). -/
-  tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ T
   /-- [J] P1's `RunVcpuInv` at every entry state. -/
   rve : ∀ s, Pre s → RunVcpuInv st T s
   /-- [J] (S1a) every entry state is a typing state of the layout at `Ub` (`LayWbAt`). -/
@@ -356,36 +389,33 @@ structure VcPremB (T : Set U64) (K : M.KV) (Pre : S → Prop) : Prop where
 
 variable {st M}
 
-/-- **`VcPremA` from the `Ub` bridge**: `vu` by `LayWb.vcU`, `nuk` by `slNUK_Ub`, `vqU` by `vcUF_Ub`. -/
+/-- **`VcPremA` from the `Ub` bridge**: `vu` by `LayWb.vcU`, `nuk` by `slNUK_Ub`, `vqU` by `vcUF_Ub`, `tt` given. -/
 theorem VcPremB.toA {T : Set U64} {K : M.KV} {Pre : S → Prop} (G : LayWb st (M.Vc K) (M.toK K))
-    (h : VcPremB st M T K Pre) : VcPremA st M T K Pre :=
-  ⟨G.vcU, h.tt, h.rve, fun s hs => slNUK_of_at (h.ent s hs), vcUF_of_at h.ent⟩
+    (tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ T) (h : VcPremB st M T K Pre) : VcPremA st M T K Pre :=
+  ⟨G.vcU, tt, h.rve, fun s hs => slNUK_of_at (h.ent s hs), vcUF_of_at h.ent⟩
 
 variable (st M)
 
-/-- **`TCB_SetTimer` at the `Ub` bridge**: `eu` (`stEuUb_of`), `nu` (`LayWb.nodeNU`) and `vc` derived. -/
+/-- **`TCB_SetTimer` at the `Ub` bridge**: `eu` (`stEuUb_of`), `nu` (`LayWb.nodeNU`), `lk` (`lk_of_kernelReads_Ub`),
+`vc.tt` (`layIxb_tt`) derived (gen 15: `dec` is `set_timer_avDecA`). -/
 structure StPremVB (i : StArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   /-- [J] (S1a) the slot's layout is the bridge layout at `Ub`. -/
   lw : LayWb st (M.Vc K) (M.toK K)
   /-- [J] (S1a) the slot's P1 sets are the bridge layout's (`LayIxb`). -/
   ix : LayIxb st (M.toK K) i.T i.Cs i.H i.Sg i.Scs i.Z
-  /-- [P] user writes keep the locks. -/
-  lk : ∀ s b v, b ∈ (M.toK K).user → i.lk (L.wr s b v) = i.lk s
+  /-- [P] the lock map reads only aligned kernel words (the shared `LkKernelReadsA`, gen 15). -/
+  rd : LkKernelReadsA (L := L) (M.toK K) i.lk
   vc : VcPremB st M i.T K (StEntK (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.target m)
-  /-- `AvDecA` of the path (hypothesis until #133, as `StPremVA.dec`). -/
-  dec : ∀ hK : M.ROK K, AvDecA (M.toK K) (M.Vc K) (M.vcpuOf K)
-    (set_timer_localPathG2 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
-      (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (target := i.target) (m := m) (lk := i.lk)
-      ar i.n hA (M.base K hK) (M.user K hK) hm (stEuUb_of ix) lk (fun _ hE => lw.nodeNU hE.lay))
 
-/-- **The timer interrupt at the `Ub` bridge**: `eu` (`irqEuUb_of`) and `vc` derived. -/
+/-- **The timer interrupt at the `Ub` bridge**: `eu` (`irqEuUb_of`), `lk` (`lk_of_kernelReads_Ub`), `vc.tt`
+(`layIxb_tt`) derived (gen 15: `dec` is `irq_avDecA`). -/
 structure IrqPremVB (i : IrqArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   /-- [J] (S1a) the slot's layout is the bridge layout at `Ub`. -/
   lw : LayWb st (M.Vc K) (M.toK K)
   /-- [J] (S1a) the slot's P1 sets are the bridge layout's (`LayIxb`). -/
   ix : LayIxb st (M.toK K) i.T i.Cs i.H i.Sg i.Scs i.Z
-  /-- [P] user writes keep the locks. -/
-  lk : ∀ s b v, b ∈ (M.toK K).user → i.lk (L.wr s b v) = i.lk s
+  /-- [P] the lock map reads only aligned kernel words (the shared `LkKernelReadsA`, gen 15). -/
+  rd : LkKernelReadsA (L := L) (M.toK K) i.lk
   /-- [P] `PlanLk`: the plan's locks are held. -/
   pl : PlanLk i.lk i.pl
   /-- [J] `ObjLay`: endpoints and replies in their regions. -/
@@ -397,11 +427,6 @@ structure IrqPremVB (i : IrqArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   /-- [J] `SlotLay` at every entry state. -/
   sl : ∀ s, IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m s → SlotLay (M.toK K) st i.T s
   vc : VcPremB st M i.T K (IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m)
-  /-- `AvDecA` of the path (hypothesis until #133, as `IrqPremVA.dec`). -/
-  dec : ∀ hK : M.ROK K, AvDecA (M.toK K) (M.Vc K) (M.vcpuOf K)
-    (irq_localPathG4 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
-      (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (irq := i.irq) (m := m) (pl := i.pl) (lk := i.lk)
-      ar hA (M.base K hK) (M.user K hK) hm (irqEuUb_of ix) lk pl ol ub sl vc.rve)
 
 /-- **VM ReplyRecv at the `Ub` bridge**: `vc` derived. -/
 structure RrPremVB (i : RrArgA S) (K : M.KV) (m : U64 → U64) : Prop where
@@ -419,6 +444,8 @@ structure RrPremVB (i : RrArgA S) (K : M.KV) (m : U64 → U64) : Prop where
       RrDS (st := st) (L.wr s b v) = RrDS (st := st) s
   /-- [P] the lock map reads only aligned kernel words (the shared `LkKernelReadsA`, gen 12). -/
   rd : LkKernelReadsA (L := L) (M.toK K) i.Locks
+  /-- [J] the layout's TCBs are P1's (`vm_avoidW`'s `hTT`; gen 15: from `VcPremB`). -/
+  tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ i.T
   vc : VcPremB st M i.T K (VmRRPre st ar (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.rptr
     i.ep)
 
@@ -440,6 +467,8 @@ structure SlPremVB (i : SlArgA S A) (K : M.KV) (m : U64 → U64) : Prop where
       SlDS (L := L) (L.wr s b v) = SlDS (L := L) s
   /-- [P] `LkKernelReadsA` (gen 12). -/
   rd : LkKernelReadsA (L := L) (M.toK K) i.Locks
+  /-- [J] the layout's TCBs are P1's (`vm_avoidW`'s `hTT`; gen 15: from `VcPremB`). -/
+  tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ i.T
   vc : VcPremB st M i.T K (SlEntA st ar i (M.toK K) m)
 
 /-- **NBWait at the `Ub` bridge**: `vc` derived. -/
@@ -460,60 +489,45 @@ structure NbwPremVB (i : NbwArgA S) (K : M.KV) (m : U64 → U64) : Prop where
       IoDS (st := st) (L.wr s b v) = IoDS (st := st) s
   /-- [P] `LkKernelReadsA` (gen 12). -/
   rd : LkKernelReadsA (L := L) (M.toK K) i.Locks
+  /-- [J] the layout's TCBs are P1's (`vm_avoidW`'s `hTT`; gen 15: from `VcPremB`). -/
+  tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ i.T
   vc : VcPremB st M i.T K (NbwPre st (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.n)
 
 variable {st ar hA hm M}
 
-theorem StPremVB.toA {i : StArgA S} {K : M.KV} {m : U64 → U64} (h : StPremVB st ar hA hm M i K m) :
-    StPremVA st ar hA hm M i K m :=
-  { base := ⟨stEuUb_of h.ix, h.lk, fun _ hE => h.lw.nodeNU hE.lay⟩, vc := h.vc.toA h.lw, dec := h.dec }
+theorem StPremVB.toA {i : StArgA S} {K : M.KV} {m : U64 → U64} (h : StPremVB st M i K m) :
+    StPremVA st M i K m :=
+  { base := ⟨stEuUb_of h.ix, lk_of_kernelReads_Ub h.ix h.rd, fun _ hE => h.lw.nodeNU hE.lay⟩,
+    vc := h.vc.toA h.lw (layIxb_tt h.ix) }
 
-theorem IrqPremVB.toA {i : IrqArgA S} {K : M.KV} {m : U64 → U64} (h : IrqPremVB st ar hA hm M i K m) :
-    IrqPremVA st ar hA hm M i K m :=
-  { eu := irqEuUb_of h.ix, lk := h.lk, pl := h.pl, ol := h.ol, ub := h.ub, sl := h.sl, vc := h.vc.toA h.lw,
-    dec := h.dec }
+theorem IrqPremVB.toA {i : IrqArgA S} {K : M.KV} {m : U64 → U64} (h : IrqPremVB st M i K m) :
+    IrqPremVA st M i K m :=
+  { eu := irqEuUb_of h.ix, lk := lk_of_kernelReads_Ub h.ix h.rd, pl := h.pl, ol := h.ol, ub := h.ub, sl := h.sl,
+    vc := h.vc.toA h.lw (layIxb_tt h.ix) }
 
 theorem RrPremVB.toA {i : RrArgA S} {K : M.KV} {m : U64 → U64} (h : RrPremVB st ar M i K m) :
     RrPremVX st ar M i K m :=
   ⟨h.hmA, fun s b v hE hb hba => let ⟨a, r, w, d⟩ := h.huf s b v hE hb hba
-    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw⟩
+    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw h.tt⟩
 
 theorem SlPremVB.toA {i : SlArgA S A} {K : M.KV} {m : U64 → U64} (h : SlPremVB st ar M i K m) :
     SlPremVX st ar M i K m :=
   ⟨h.hSt, h.lw.lay.2.2.2.1, h.hSe, h.hUu, fun s b v hE hb hba => let ⟨a, r, w, d⟩ := h.huf s b v hE hb hba
-    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw⟩
+    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw h.tt⟩
 
 theorem NbwPremVB.toA {i : NbwArgA S} {K : M.KV} {m : U64 → U64} (h : NbwPremVB st M i K m) :
     NbwPremVX st M i K m :=
   ⟨h.hLA, h.hmA, fun s b v hE hb hba => let ⟨a, r, w, d⟩ := h.huf s b v hE hb hba
-    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw⟩
+    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw h.tt⟩
 
 end famB
 
 
 /-! ## gen 7: the VM-fault slot from S1b's `VmFPremAb` (A64-S1b gen 7, `P2/S1bUf.lean`) -/
 
-section ix
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
-variable {K : KLayout} {T Cs Sg Scs : Set U64} {H : Heap} {Z : U64 → Nat}
-
-/-- **`VcPremB.tt` at a `LayIxb` index**: the layout's heap is `H` and `T = H.tcbs`. -/
-theorem layIxb_tt (h : LayIxb st K T Cs H Sg Scs Z) : ∀ t, K.heap t = some .tcb → t ∈ T := by
-  obtain ⟨σ, Cs', OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, rfl, -, -, -, -, -, rfl, -⟩ := h
-  exact fun _ ht => ht
-
-end ix
-
 section famC
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
 variable (M : VMapA)
-
-/-- **`VcPremB` less `tt`** (for slots whose index is a `LayIxb` one, where `tt` is `layIxb_tt`). -/
-structure VcPremB' (T : Set U64) (K : M.KV) (Pre : S → Prop) : Prop where
-  /-- [J] P1's `RunVcpuInv` at every entry state. -/
-  rve : ∀ s, Pre s → RunVcpuInv st T s
-  /-- [J] (S1a) every entry state is a typing state of the layout at `Ub` (`LayWbAt`). -/
-  ent : ∀ s, Pre s → LayWbAt st (M.Vc K) (M.toK K) s
 
 /-- **VM fault from S1b's `VmFPremAc`** (gen 7, record switched gen 8; gen 12: the gen-6 record of this name
 dropped, this one renamed from `VmFPremVB'`): gen 6's record with `base` (`lay` / `mA` /
@@ -524,7 +538,7 @@ structure VmFPremVB (i : VmFArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   lw : LayWb st (M.Vc K) (M.toK K)
   /-- S1b's record: `ix` [J] (`LayIxb`), `mA` [J], `rd` [P] (`LkKernelReadsA`, the lock map's read-locality). -/
   ac : VmFPremAc st ar i (M.toK K) m
-  vc : VcPremB' st M i.T K (VmPre st ar (M.toK K) i.T i.Cs i.Ω i.U i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks)
+  vc : VcPremB st M i.T K (VmPre st ar (M.toK K) i.T i.Cs i.Ω i.U i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks)
 
 /-- **The `ARMVCPURun` exit at the `Ub` bridge** (gen 6; gen 7: `vok` from `UbA.vc`; gen 9: `hlk` from `rd`; gen 12:
 `lv` the VM-timer slot's `LayVb`, folded): `VxPremVA` with `lay` / `link` / `vok` from `lv`, `hlk` from `rd`. -/
@@ -544,16 +558,11 @@ structure VxPremVB (i : VxArgA S) (K : KLayoutV) (m : U64 → U64) : Prop where
 
 variable {st ar M}
 
-/-- `VcPremB` from `VcPremB'` and `tt`. -/
-theorem VcPremB'.toB {T : Set U64} {K : M.KV} {Pre : S → Prop}
-    (tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ T) (h : VcPremB' st M T K Pre) : VcPremB st M T K Pre :=
-  ⟨tt, h.rve, h.ent⟩
-
 /-- **`VmFPremVB` gives `VmFPremVA`**: `base` by `VmFPremAc.toA` (`kd` from `rd` by `kd_of_kernelReads_Ub`, then
 `lay` from `LayWb.lay`, `uf` from `vmF_uf_Ub`), `vc` by `VcPremB.toA` with `tt` from `layIxb_tt`. -/
 theorem VmFPremVB.toA (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) {i : VmFArgA S} {K : M.KV} {m : U64 → U64}
     (h : VmFPremVB st ar M i K m) : VmFPremVA st ar M i K m :=
-  ⟨h.ac.toA hA hm, (h.vc.toB (layIxb_tt h.ac.ix)).toA h.lw⟩
+  ⟨h.ac.toA hA hm, h.vc.toA h.lw (layIxb_tt h.ac.ix)⟩
 
 /-- **`VcLink` and `vok` from `LayVb`** (`vcLink_Ub`, `UbA.vc`; the heap is `i.H`). -/
 theorem LayVb.link {i : VxArgA S} {K : KLayoutV} (h : LayVb st i K) :
@@ -613,8 +622,8 @@ def fl4LocVB {ν : Type} (vq : SlotNA M ν) :
   vmF := (vmFSlotVA st ar hA hm M).via (VmFPremVB st ar M) (fun _ _ _ h => h.toA hA hm)
   vmR := (rrSlotVA st ar hA hm M).via (RrPremVB st ar M) (fun _ _ _ h => h.toA)
   io := SlotCA.none
-  st := (stSlotVA st ar hA hm M).via (StPremVB st ar hA hm M) (fun _ _ _ h => h.toA)
-  irq := (irqSlotVA st ar hA hm M).via (IrqPremVB st ar hA hm M) (fun _ _ _ h => h.toA)
+  st := (stSlotVA st ar hA hm M).via (StPremVB st M) (fun _ _ _ h => h.toA)
+  irq := (irqSlotVA st ar hA hm M).via (IrqPremVB st M) (fun _ _ _ h => h.toA)
   sl := (slSlotVA st ar hA hm M).via (SlPremVB st ar M) (fun _ _ _ h => h.toA)
   nbw := (nbwSlotVA st ar hA hm M).via (NbwPremVB st M) (fun _ _ _ h => h.toA)
   vq := vq

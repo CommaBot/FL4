@@ -19,6 +19,10 @@ extended spec's `decodeVcpuInvocation` (`.disableIoPort v (f &&& 0xffff) (x &&& 
   `disableIoPort` field, proved.
 
 Premises: [P] `ZvVirtAgree arI`, `ARKeep arI AR` (existing). No new premise; no existing statement changed.
+mmuAD gen 42b44 (in place, for P3/EptFinIo's IO-port finalisation at `VmEptState`): **`VmBaseF.ioWr`** and
+**`VmBaseF.portsLoop`** are `JAtZV3.ioWr`'s / `JAtZV3.portsLoopJ`'s proofs over the shared record `VmBaseF` (anchored
+at any `(sA, σA)`) on every backend (**`zv_ioStore_svm`**: the SVM relation reads no IO bitmap word and no
+`ioDenied`); `JAtZV3.ioWr` / `JAtZV3.portsLoopJ` are their corollaries, statements unchanged (their `hvk` now unused).
 -/
 import Fl4Proofs.P3.JAtZV3VDisp3
 open Aeneas Aeneas.Std Result
@@ -93,6 +97,28 @@ theorem zv_ioStore_vmx {mem mem' : Word → Word} {v : Word} {vs : VcpuState} {Q
       rw [hw.keep hP.2.1 hP.2.2 hne, if_neg (fun e => hs (by rw [e]))]
       exact h.io P
 
+/-- **A store into port `Q`'s bitmap word keeps the SVM relation** with any new `ioDenied` (mmuAD gen 42b44: the
+SVM relation reads no word at or above `IO`, and no `ioDenied`; with `zv_ioStore_vmx` for `VmBaseF.ioWr` on every
+backend). -/
+theorem zv_ioStore_svm {mem mem' : Word → Word} {v : Word} {vs : VcpuState} {Q : BitVec 16} {w : Word}
+    (h : VcpuRelSvm mem v vs) (hw : VirtMsrStore.WrAt mem mem' v (vcpuIoOff Q) w) (g : BitVec 16 → Bool) :
+    VcpuRelSvm mem' v { vs with ioDenied := g } := by
+  have hQ := VirtMsrStore.ioOff_nat Q
+  have hk : ∀ off : Word, off.toNat < 24576 → off.toNat % 8 = 0 → mem' (v + off) = mem (v + off) :=
+    fun off h1 h2 => hw.keep (by omega) h2 (by omega)
+  refine ⟨⟨?_, ?_, ?_, fun i => ?_, fun i => ?_, ?_, ?_⟩, fun off hr hh hx => ?_⟩
+  · rw [hk VcpuLay.TCB (by decide) (by decide)]; exact h.tcb
+  · rw [hk VcpuLay.VALID (by decide) (by decide)]; exact h.valid
+  · rw [hk VcpuLay.PENDING (by decide) (by decide)]; exact h.pending
+  · have e := VirtMsrStore.exitOff_nat i
+    rw [hk (exitOff i) (by omega) (by omega)]; exact h.mrs i
+  · have e := VirtMsrStore.gprOff_nat i
+    rw [hk (gprOff i) (by omega) (by omega)]; exact h.gpr i
+  · rw [hk VcpuLay.XCR0 (by decide) (by decide)]; exact h.xcr0
+  · rw [hk VcpuLay.VM_IBPB_DEFER (by decide) (by decide)]; exact h.ibpb
+  · have := VirtInitWalk.readable_nat hr
+    rw [hk off (by omega) this.1]; exact h.vmcb off hr hh hx
+
 end
 
 section
@@ -101,15 +127,17 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
 set_option maxHeartbeats 4000000 in
-/-- **FL4's store into port `Q`'s bitmap word, paired with the spec's `ioDenied Q := d`** (module docstring). -/
-theorem JAtZV3.ioWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hvk : Fl4Spec.virtKind ≠ .svm)
+/-- **FL4's store into port `Q`'s bitmap word, paired with the spec's `ioDenied Q := d`, at `VmBaseF`** (mmuAD gen
+42b44: `JAtZV3.ioWr`'s proof over the shared record, on every backend — VMX by `zv_ioStore_vmx`, SVM by
+`zv_ioStore_svm`; `JAtZV3.ioWr` its corollary). -/
+theorem VmBaseF.ioWr {sA : S} {σA : Fl4Spec.State Unit} (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ)
     {p : U64} (hp : p ∈ V) {Q : BitVec 16} {x : U64} (hx : x.bv = p.bv + Fl4Spec.vcpuIoOff Q) {d : Bool}
     (w : U64) (hb : ∀ j, w.bv.getLsbD j = if j = Q.toNat % 64 then d else (L.mem s x).bv.getLsbD j)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs)))
     (g : BitVec 16 → Bool) (hg : ∀ P, g P = if P = Q then d else vs.ioDenied P) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s x w) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s x w) a
       (Notif.updK σ p.bv (.archObj (.vcpu { vs with ioDenied := g }))) := by
-  have hfv := (J.z2.zv.base.jvLay J.z2.zv.vm).vfit p hp
+  have hfv := (J.base.jvLay J.vm).vfit p hp
   have hv : VFits p := ⟨hfv.1, hfv.2⟩
   have hQ := VirtMsrStore.ioOff_nat Q
   have h1 : (Fl4Spec.vcpuIoOff Q).toNat < 32768 := hQ.2.1
@@ -132,10 +160,22 @@ theorem JAtZV3.ioWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hvk
     · intro R0; exact (show False from R0).elim
     · intro R0
       exact zv_ioStore_vmx R0 hW (fun j => by rw [hb j, hold]) g hg
-    · exact absurd hvk' hvk
+    · intro R0
+      exact zv_ioStore_svm R0 hW g
     · intro R0; exact (show False from R0).elim
   exact J.vcpuStep hp hal (by rw [hxv]; omega) (by rw [hxv]; omega)
     ⟨by rw [hxv]; omega, by rw [hxv]; omega, by rw [hxv]; omega⟩ w hk _ rfl hR
+
+/-- **FL4's store into port `Q`'s bitmap word, paired with the spec's `ioDenied Q := d`** (module docstring; mmuAD
+gen 42b44: a corollary of `VmBaseF.ioWr`, statement unchanged). -/
+theorem JAtZV3.ioWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hvk : Fl4Spec.virtKind ≠ .svm)
+    {p : U64} (hp : p ∈ V) {Q : BitVec 16} {x : U64} (hx : x.bv = p.bv + Fl4Spec.vcpuIoOff Q) {d : Bool}
+    (w : U64) (hb : ∀ j, w.bv.getLsbD j = if j = Q.toNat % 64 then d else (L.mem s x).bv.getLsbD j)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs)))
+    (g : BitVec 16 → Bool) (hg : ∀ P, g P = if P = Q then d else vs.ioDenied P) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s x w) a
+      (Notif.updK σ p.bv (.archObj (.vcpu { vs with ioDenied := g }))) :=
+  J.ofF (J.toF.ioWr hp hx w hb hk g hg)
 
 end
 
@@ -171,20 +211,22 @@ theorem zv_and63 (q : U64) : (q &&& 63#u64).val = q.val % 64 := by
   rw [UScalar.val_and, show (63#u64 : U64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
 
 set_option maxHeartbeats 16000000 in
-/-- **FL4's `ports_loop` against the spec's bitmap update** (module docstring). -/
-theorem JAtZV3.portsLoopJ (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) {high : U64}
+/-- **FL4's `ports_loop` against the spec's bitmap update, at `VmBaseF`** (mmuAD gen 42b44: `JAtZV3.portsLoopJ`'s
+proof over the shared record anchored at `(sA, σA)`, on every backend (`VmBaseF.ioWr`); `JAtZV3.portsLoopJ` its
+corollary). -/
+theorem VmBaseF.portsLoop {sA : S} {σA : Fl4Spec.State Unit} {p : U64} (hp : p ∈ V) {high : U64}
     (hh : high.val < 65536) (d : Bool) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (lo : Nat) (s1 : S) (port : U64)
     (h1 : lo ≤ port.val) (h2 : port.val ≤ high.val + 1)
-    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a
       (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo port.val d))))) :
     vcpu.ports_loop st s1 p high d port ⦃ s' =>
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s' a
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s' a
         (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo (high.val + 1) d)))) ⦄ := by
   unfold vcpu.ports_loop
   apply loop.spec_decr_nat (measure := fun y : S × U64 => 65536 - y.2.val)
     (inv := fun y => lo ≤ y.2.val ∧ y.2.val ≤ high.val + 1 ∧
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D y.1 a
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D y.1 a
         (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo y.2.val d)))))
   · rintro ⟨s2, q⟩ ⟨g1, g2, J2⟩
     simp only at g1 g2 J2 ⊢
@@ -249,13 +291,13 @@ theorem JAtZV3.portsLoopJ (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p �
         by_cases e : j = q.val % 64
         · rw [if_pos e, e]; simp
         · rw [if_neg e]; simp [e]
-      have J3 := J2.ioWr hvk hp hx (old ||| bit) hb hk2 _ hg
+      have J3 := J2.ioWr hp hx (old ||| bit) hb hk2 _ hg
       rw [Vs.updK_updK] at J3
       try rw [WP.spec_ok]
       refine ⟨?_, ?_, ?_, ?_⟩
       · show lo ≤ q1.val; omega
       · show q1.val ≤ high.val + 1; omega
-      · show JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D _ a
+      · show VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D _ a
           (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo q1.val d))))
         rw [hq1v]; exact J3
       · show 65536 - q1.val < 65536 - q.val; omega
@@ -273,17 +315,30 @@ theorem JAtZV3.portsLoopJ (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p �
         by_cases e : j = q.val % 64
         · rw [if_pos e, e]; simp
         · rw [if_neg e]; simp [e]
-      have J3 := J2.ioWr hvk hp hx (old &&& ~~~bit) hb hk2 _ hg
+      have J3 := J2.ioWr hp hx (old &&& ~~~bit) hb hk2 _ hg
       rw [Vs.updK_updK] at J3
       try rw [WP.spec_ok]
       refine ⟨?_, ?_, ?_, ?_⟩
       · show lo ≤ q1.val; omega
       · show q1.val ≤ high.val + 1; omega
-      · show JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D _ a
+      · show VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D _ a
           (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo q1.val d))))
         rw [hq1v]; exact J3
       · show 65536 - q1.val < 65536 - q.val; omega
   · exact ⟨h1, h2, J⟩
+
+/-- **FL4's `ports_loop` against the spec's bitmap update** (module docstring; mmuAD gen 42b44: a corollary of
+`VmBaseF.portsLoop`, statement unchanged). -/
+theorem JAtZV3.portsLoopJ (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) {high : U64}
+    (hh : high.val < 65536) (d : Bool) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (lo : Nat) (s1 : S) (port : U64)
+    (h1 : lo ≤ port.val) (h2 : port.val ≤ high.val + 1)
+    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+      (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo port.val d))))) :
+    vcpu.ports_loop st s1 p high d port ⦃ s' =>
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s' a
+        (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs lo (high.val + 1) d)))) ⦄ :=
+  WP.spec_mono (VmBaseF.portsLoop hp hh d hk lo s1 port h1 h2 J.toF) fun _ J' => J.ofF J'
 
 end
 

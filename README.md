@@ -190,11 +190,21 @@ items to the same public modules, preserving the paths used by the backends
 and by the proof extractions (`proofs/Fl4Core` for x86_64,
 `proofs/Fl4CoreA64` for AArch64). P0 (no failure) covers both builds;
 P1 and P3 are about the x86_64 build, one serial kernel entry at a time.
-The existing P2 theorem is about the transactional runtime that was
-removed; nothing is proved yet about the serial gate and local paths
-that run SMP today (DESIGN.md §9). `cargo xtask gate` checks the x86_64
+The existing x86_64 P2 theorem is about the transactional runtime that
+was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
+the serial gate and the local paths that run SMP today
+(`serializable_fl4_localVXb`, over the shared gate model in
+`proofs/Fl4P2Base`): the VM fault, VM ReplyRecv, `TCB_SetTimer`, the
+timer interrupt, the local syscall path, NBWait, the `ARMVCPURun` exit,
+the VM-timer interrupt and `arm_vm_entry_ready`, from named premises
+(DESIGN.md §9). `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
-(`lake build Fl4ProofsA64`).
+(`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
+extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
+syscalls through the dispatcher, the VCPU report and detach, the IO-port
+cap's owner, revoke and delete, and capability delete of every cap
+(`VmEptState.capDelete`); revoke and the CNode invocations at that state
+are not proved yet (DESIGN.md §9).
 
 ## x86 virtualization
 

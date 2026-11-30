@@ -159,10 +159,11 @@ variable {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {target : U64} {m : U64 → U64} {lk : S → U64 → Prop}
 variable {A : Type} (ar : machine.Arch A) (n : I64)
 
-/-- **No word of `StRd` is a rule-7 lock word** (`st_rd_ngR`'s case split; the domain words by `VcOut`). -/
+/-- **No word of `StRd` is a rule-7 lock word** (`st_rd_ngR`'s case split; the domain words by `VcOut`; P2-A64X
+gen 15: `hcs` in place of `StOk`). -/
 theorem st_rd_n7 (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
     (hL : StLay K st T Scs Z s) (hO : VcOut Vc (L.ksb s) (L.mem s)) {w : U64} (htg : target ∈ T)
-    (ho : StOk st Scs s target) (h : StRd st T Z s target w) : ¬ V7A Vc w := by
+    (hcs : L.cscW s ∈ Scs) (h : StRd st T Z s target w) : ¬ V7A Vc w := by
   have h0 := hI.1.choose_spec.choose_spec
   have hT : TcbPlaced T := h0.tcbs
   rcases h with h | ⟨k, h1, h2, -, -, rfl⟩ | (rfl | rfl) | rfl | rfl | h | ⟨hne, rfl | h⟩
@@ -172,7 +173,7 @@ theorem st_rd_n7 (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt
   · exact hL.n7_tcb hVn htg (by simp) (by simp)
   · exact hO.n7 (by simp [layout.ks.CUR_DOMAIN])
   · exact hO.n7 (by simp [layout.ks.DOMAIN_TIME])
-  · exact n7_of_ncW (hL.ncW_sc (vcpuOf := fun _ => 0#u64) hVn ho.csc h)
+  · exact n7_of_ncW (hL.ncW_sc (vcpuOf := fun _ => 0#u64) hVn hcs h)
   · obtain ⟨r1, -, -, -, -⟩ := rel_facts hI hne
     exact hL.n7_tcb hVn r1 (by simp) (by simp)
   · obtain ⟨-, -, -, r4, -⟩ := rel_facts hI hne
@@ -209,7 +210,7 @@ theorem set_timer_avoidW7 (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Us
     have hAff := hE'.ent.aff
     exact set_timer_acc ar hA hI htg
       (fun ho _ ha hw => ⟨⟨⟨st_rd_own hI hL hAff htg ho hw, ha, st_rd_nu hI hL htg ho hw⟩,
-        st_rd_ngR hVn hI hL htg ho hc hw⟩, st_rd_n7 hVn hI hL hO' htg ho hw⟩)
+        st_rd_ngR hVn hI hL htg ho.csc hc hw⟩, st_rd_n7 hVn hI hL hO' htg ho.csc hw⟩)
       (fun ho _ ha hw => ⟨⟨st_wr_own hI hL ho hw, ha⟩, st_wr_ncW hVn hI hL ho hc hw⟩)
       (fun ho => ⟨⟨⟨st_rd_own hI hL hAff htg ho (Or.inr (Or.inr (Or.inr (Or.inl rfl)))), hL.domA, hL.domU⟩,
         ngR_none hL.dom⟩, hO'.n7 (by simp [layout.ks.CUR_DOMAIN])⟩)

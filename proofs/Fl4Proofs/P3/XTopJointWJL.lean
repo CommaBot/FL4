@@ -21,6 +21,8 @@ P3 (DESIGN.md §9), CSpace: **the deletion loop's invariant with liveness at
   replaces no zombie, else as before, the slot just deleted null and so not
   in use by `NullOrig`), `DbgWF` (`slotFrame_dbgKeep`), `NullOrig`
   (`NullOrig.setCap`).
+
+(mmuAD gen 42b50) `JAtZB.zombieWD` (`JAtZ.zombieWD`'s proof moved, the `JExt` carried as an implication; the `JAtZ` name its corollary) and **`JAtZB.zombieWL`** (`jZombieHypL`'s proof moved: the loop's zombie write at `JAtZB`, `LiveJ` / `DbgWF` / `NullOrig` from and into `JAtZB.live`, `NoSwitch` / `SpecGlob` / `PPR0` carried); `jZombieHypL` is a wrapper, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointNullOrig
 open Aeneas Aeneas.Std Result
@@ -73,10 +75,10 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap}
 
 set_option maxHeartbeats 4000000 in
 /-- **`jZombieHyp` keeping the dead set** (XTopJointDelR's proof, with
-`zombieJCoreD`). -/
-theorem JAtZ.zombieWD {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+`zombieJCoreD`; gen 42b50: at `JAtZB`, the `JExt` carried as an implication). -/
+theorem JAtZB.zombieWD {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit} {G : MdbGhost} {V : XVs}
-    (J : JAtZ (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hns : Vs.NoSwitch σ) (hsg : SpecGlob σ)
+    (J : JAtZB (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hns : Vs.NoSwitch σ) (hsg : SpecGlob σ)
     {sl : Fl4Spec.CslotPtr} {p zt n : U64}
     (hD1 : DState (L := L) Z.th s σ G) (hD2 : DState (L := L) Z.th s' σ' G) (hF : Vs.SlotFrame2 (L := L) Z.th s s')
     (hsc : Fl4Spec.setCap (Z := Unit) (absCap (.Zombie p zt n)) sl σ = ({((), σ')}, False)) (hA : AbsSlot Z.th sl)
@@ -87,8 +89,8 @@ theorem JAtZ.zombieWD {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 →
     ∃ V2 Ac' Lst', XTopAt (L := L) AR ((Z.mv G V).mv G (Z.mv G V).vs) s' a σ' ∧
       (∀ q ∈ D, DeadP (L := L) H s' q) ∧
       (LiveDN (L := L) Z.th H Cs G s' σ' → (∀ p ∈ ZTcb (L := L) Z.th s', p ∈ D) →
-        JAtZ (L := L) arI AR (Z.mv G V2) H Cs Ac' Lst' D s' a σ') ∧ L.ksb s' = L.ksb s ∧
-      Vs.NoSwitch σ' ∧ SpecGlob σ' := by
+        JAtZB (L := L) arI AR (Z.mv G V2) H Cs Ac' Lst' D s' a σ') ∧ L.ksb s' = L.ksb s ∧
+      Vs.NoSwitch σ' ∧ SpecGlob σ' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th s') := by
   have hnk := Ipc.nkn_setCap _ _ σ ((), σ') (mem_of_single hsc)
   obtain ⟨⟨V2, hX2⟩, -, -, -⟩ := slotHypW_XZ AR (Z.mv G V) (L.ksb s) s s' a σ σ' G G
     ⟨⟨V, J.xtop⟩, J.ks, J.thT, rfl⟩ hD1 hD2 hF hnk hmS
@@ -128,28 +130,63 @@ theorem JAtZ.zombieWD {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 →
       (Vs.VsKeep.of_nokey (W := (· = cslotAddr sl)) (fun y hy hn => hoth y hy hn) (fun y _ e => by rw [e]; exact hxk)
         (fun y _ e => by rw [e, hz]; rfl))
       (Vs.ArchShr.of_objCn hnk.2 (by have e := congrArg Fl4Spec.AbstractState.archState hnk.1; exact e))) hks (J.xtop.vs_backC hX2 (SlotFrame2.writesIn hF) hnk) hkb2 (J.bfK hfk2 hvT) hC R
-    (J.vsc.step hvT) (J.ext.step hvT (J.vkeep_slot ((SlotFrame2.writesIn hF).mono fun b hb => slotWd_range J.xtop.rel.1 hb)))
+    (J.vsc.step hvT)
     hlv hzD (J.carry.of_objCn hnk.2)
     (devFrom_kept hD1.1.2.2.1 hD2.1.2.2.1 J.ut (utKept_ins hoth fun p0 sb0 fi0 d0 h => by rw [hz] at h; cases h))
-    (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hks (ArchFwd.of_objCn hnk.2)) (ArchFwd.of_objCn hnk.2), hks, (ak_setCap' _ _).noSwitch (mem_of_single hsc) hns, hsg2⟩
+    (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hks (ArchFwd.of_objCn hnk.2)) (ArchFwd.of_objCn hnk.2), hks, (ak_setCap' _ _).noSwitch (mem_of_single hsc) hns, hsg2,
+    fun E => E.step hvT (J.vkeep_slot ((SlotFrame2.writesIn hF).mono fun b hb => slotWd_range J.xtop.rel.1 hb))⟩
+
+/-- `JAtZB.zombieWD` at `JAtZ` (gen 42b50: via `JAtZ.toB`). -/
+theorem JAtZ.zombieWD {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit} {G : MdbGhost} {V : XVs}
+    (J : JAtZ (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hns : Vs.NoSwitch σ) (hsg : SpecGlob σ)
+    {sl : Fl4Spec.CslotPtr} {p zt n : U64}
+    (hD1 : DState (L := L) Z.th s σ G) (hD2 : DState (L := L) Z.th s' σ' G) (hF : Vs.SlotFrame2 (L := L) Z.th s s')
+    (hsc : Fl4Spec.setCap (Z := Unit) (absCap (.Zombie p zt n)) sl σ = ({((), σ')}, False)) (hA : AbsSlot Z.th sl)
+    (hxn : capV (L.mem s) (cslotAddr sl) ≠ .Null) (hz : capV (L.mem s') (cslotAddr sl) = .Zombie p zt n)
+    (hal : CapAlike (.Zombie p zt n) (capV (L.mem s) (cslotAddr sl)))
+    (hoth : ∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem s') y = capV (L.mem s) y)
+    (hmS : MdbStep (L.mem s) G (L.mem s') G) (hxk : Vs.VKey (capV (L.mem s) (cslotAddr sl)) = none) :
+    ∃ V2 Ac' Lst', XTopAt (L := L) AR ((Z.mv G V).mv G (Z.mv G V).vs) s' a σ' ∧
+      (∀ q ∈ D, DeadP (L := L) H s' q) ∧
+      (LiveDN (L := L) Z.th H Cs G s' σ' → (∀ p ∈ ZTcb (L := L) Z.th s', p ∈ D) →
+        JAtZ (L := L) arI AR (Z.mv G V2) H Cs Ac' Lst' D s' a σ') ∧ L.ksb s' = L.ksb s ∧
+      Vs.NoSwitch σ' ∧ SpecGlob σ' := by
+  obtain ⟨V2, Ac', Lst', hX, hd, mk, hks, hns', hsg', hE⟩ :=
+    J.toB.zombieWD arI hns hsg hD1 hD2 hF hsc hA hxn hz hal hoth hmS hxk
+  exact ⟨V2, Ac', Lst', hX, hd, fun hlv hzD => (mk hlv hzD).toJAtZ (hE J.ext), hks, hns', hsg'⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **A zombie written over a cap alike it keeps `WJL`** (module docstring). -/
-theorem jZombieHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
-    ZombieHypWZ (L := L) (A := A) (WJL (L := L) arI AR Z H Cs kb) (RzJ (L := L) (A := A) H Cs) th := by
-  intro s s' a σ σ' G sl p zt n hW hRz0 hcd hZF hD1 hD2 hF hsc hA hxn hz hal hoth hmS
-  subst hth
-  have hRz : ∀ q, capV (L.mem s) (cslotAddr sl) = .Thread q →
-      DeadP (L := L) H s q ∧ (∀ k, dbgNth (L.mem s) k (dbgHead (L := L) s) ≠ q) ∧ DeadX (L := L) H Cs s q :=
-    fun q h => hRz0 q h q h
-  obtain ⟨⟨V, Ac, Lst, D, J, hkb, hns, hsg, hp0⟩, hL, ⟨lst, hDW⟩, hN⟩ := hW
+/-- **The loop's zombie write at `JAtZB`** (gen 42b50: `jZombieHypL`'s proof moved in place; `LiveJ`, `DbgWF`,
+`NullOrig` read from and rebuilt into `JAtZB.live`): the post at a dead set holding the TCB zombies' TCBs and the
+thread's, `NoSwitch`, `SpecGlob` and `PPR0` carried, the `JExt` carried as an implication. -/
+theorem JAtZB.zombieWL {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit} {G : MdbGhost} {V : XVs}
+    (J : JAtZB (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hns : Vs.NoSwitch σ) (hsg : SpecGlob σ)
+    (hp0 : PPR0 σ) {sl : Fl4Spec.CslotPtr} {p zt n : U64}
+    (hRz : ∀ q, capV (L.mem s) (cslotAddr sl) = .Thread q →
+      DeadP (L := L) H s q ∧ (∀ k, dbgNth (L.mem s) k (dbgHead (L := L) s) ≠ q) ∧ DeadX (L := L) H Cs s q)
+    (hcd : ∀ p' zt' n', capV (L.mem s) (cslotAddr sl) = .Zombie p' zt' n' → p' = p ∧ zt' = zt ∧
+      (n'.val = n.val ∨ (n'.val = n.val + 1 ∧ capV (L.mem s) (cslotAddr (zSlot p zt n.val)) = .Null)))
+    (hZF : isZb (capV (L.mem s) (cslotAddr sl)) = false → (∀ i, IsSlotAt Z.th p i → i < n.val) ∧
+      ((∃ q, capV (L.mem s) (cslotAddr sl) = .Thread q) ∨ ∃ q r gs g, capV (L.mem s) (cslotAddr sl) = .CNode q r gs g))
+    (hD1 : DState (L := L) Z.th s σ G) (hD2 : DState (L := L) Z.th s' σ' G) (hF : Vs.SlotFrame2 (L := L) Z.th s s')
+    (hsc : Fl4Spec.setCap (Z := Unit) (absCap (.Zombie p zt n)) sl σ = ({((), σ')}, False)) (hA : AbsSlot Z.th sl)
+    (hxn : capV (L.mem s) (cslotAddr sl) ≠ .Null) (hz : capV (L.mem s') (cslotAddr sl) = .Zombie p zt n)
+    (hal : CapAlike (.Zombie p zt n) (capV (L.mem s) (cslotAddr sl)))
+    (hoth : ∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem s') y = capV (L.mem s) y)
+    (hmS : MdbStep (L.mem s) G (L.mem s') G) :
+    ∃ (V2 : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+      JAtZB (L := L) arI AR (Z.mv G V2) H Cs Ac' Lst' D' s' a σ' ∧ L.ksb s' = L.ksb s ∧
+      Vs.NoSwitch σ' ∧ SpecGlob σ' ∧ PPR0 σ' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th s') := by
+  obtain ⟨hL, ⟨lst, hDW⟩, hN⟩ := J.live
   have hP := J.xtop.rel.1
   have hxs := hA.isSlot
   -- the dead set: the TCB zombies' TCBs and the thread's
   set E : Set U64 := ZTcb (L := L) Z.th s ∪ {q | capV (L.mem s) (cslotAddr sl) = .Thread q} with hE
   have J0 := J.addDeadSet (E := E) (fun q hq => hq.elim (hL.ztcb q) (fun h => (hRz q h).1))
     (fun q hq => hq.elim (fun h => J.jcov.dx q (J.zD q h)) (fun h => (hRz q h).2.2))
-  obtain ⟨V2, Ac', Lst', hXb, hdead0, mk, hks, hns', hsg'⟩ :=
+  obtain ⟨V2, Ac', Lst', hXb, hdead0, mk, hks, hns', hsg', hEx⟩ :=
     J0.zombieWD arI hns hsg hD1 hD2 hF hsc hA hxn hz hal hoth hmS (by
       cases hzb : isZb (capV (L.mem s) (cslotAddr sl))
       · rcases (hZF hzb).2 with ⟨q, hq⟩ | ⟨q, r, gs, g, hq⟩ <;> rw [hq] <;> rfl
@@ -251,7 +288,18 @@ theorem jZombieHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z
   have hDW' := dbgWFL_step J.xtop hXb rfl rfl J.tcbs_eq.1 hDW hdk
   have hN' := hN.setCap hP hA hsc hzn hoth
   have J' := mk ⟨hL', ⟨lst, hDW'⟩, hN'⟩ (fun p' hp' => Or.inr (hzE p' hp'))
-  exact ⟨⟨V2, Ac', Lst', D ∪ E, J', hks.trans hkb, hns', hsg', hpp⟩, hL', ⟨lst, hDW'⟩, hN'⟩
+  exact ⟨V2, Ac', Lst', D ∪ E, J', hks, hns', hsg', hpp, hEx⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **A zombie written over a cap alike it keeps `WJL`** (module docstring). -/
+theorem jZombieHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
+    ZombieHypWZ (L := L) (A := A) (WJL (L := L) arI AR Z H Cs kb) (RzJ (L := L) (A := A) H Cs) th := by
+  intro s s' a σ σ' G sl p zt n hW hRz0 hcd hZF hD1 hD2 hF hsc hA hxn hz hal hoth hmS
+  subst hth
+  obtain ⟨⟨V, Ac, Lst, D, J, hkb, hns, hsg, hp0⟩, -, -, -⟩ := hW
+  obtain ⟨V2, Ac', Lst', D', J', hks, hns', hsg', hpp, hEx⟩ :=
+    J.toB.zombieWL arI hns hsg hp0 (fun q h => hRz0 q h q h) hcd hZF hD1 hD2 hF hsc hA hxn hz hal hoth hmS
+  exact ⟨⟨V2, Ac', Lst', D', J'.toJAtZ (hEx J.ext), hks.trans hkb, hns', hsg', hpp⟩, J'.live⟩
 
 end
 

@@ -19,10 +19,15 @@ at the sets `Z.mv Z.G V'` (the slots kept, the VSpace sets fresh).
 (mmuAD gen 42b17) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `deadP_nfr`,
 `ntfn_link`; each `JAtZ` name is a one-line corollary via `JAtZ.toB` with its statement unchanged (the `JAtZB` copies
 of gens 24-39 deleted).
+
+(mmuAD gen 42b56) Stated over `JAtZB` in place, the post with `NatFoot` (P3/NatFoot): `finNtfn_p3`, `finNtfnJ`;
+`tchg_runVM`, `nchg_zv` (from P3/ScSignalBoundJ) and `nfr_zvk` (from P3/XTopJointFinThread) moved here, statements
+unchanged. The `JAtZ` names corollaries, statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointFinW
 import Fl4Proofs.P3.IpcFinNtfnInv
 import Fl4Proofs.P3.BufFrN
+import Fl4Proofs.P3.NatFoot
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
@@ -81,6 +86,29 @@ theorem Sched.NFr.ksub (h : NFr q r σ σ') : KSub σ σ' := by
 
 end Spec
 
+/-! ## The spec side as `NatK` (gen 42b56: moved here from P3/ScSignalBoundJ, P3/XTopJointFinThread) -/
+
+/-- A `TChg` change makes no `runningVM` thread. -/
+theorem tchg_runVM {q : Bool} {r : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb} {st : Fl4Spec.ThreadState}
+    {ar : Fl4Spec.ArchTcb} (h : TChg q r x st ar) (hs : st = .runningVM) : x.tcbState = .runningVM := by
+  subst hs
+  rcases h with ⟨e, -⟩ | ⟨-, -, h | h⟩
+  · exact e.symm
+  · cases h
+  · cases h
+
+/-- An `NChg` change is a `ZvChg` change. -/
+theorem nchg_zv {q : Bool} {r cur p : Fl4Spec.ObjRef} {o o' : Fl4Spec.KernelObject} (h : NChg q r cur p o o') :
+    ZvChg o o' := by
+  rcases h with ⟨x, st, bn, ar, rfl, rfl, hc, -⟩ | ⟨y, n, rf, nt, rfl, rfl, -⟩ | ⟨x, y, rfl, rfl, -⟩
+  · exact zvChg_tcb fun hs => tchg_runVM hc hs
+  · exact zvChg_sc
+  · exact zvChg_ntfn
+
+/-- **An `NFr` step is a `ZvK` step** (gen 42b45, P3/NatFoot). -/
+theorem nfr_zvk {q : Bool} {r : Fl4Spec.ObjRef} {σ σ' : Fl4Spec.State Unit} (F : Sched.NFr q r σ σ') : NatK σ σ' :=
+  natK_kh (R := Sched.NChg q r σ.curSc) (fun _ _ _ h => nchg_zv h) F.kh
+
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 
@@ -120,9 +148,9 @@ set_option maxHeartbeats 4000000 in
 /-- **A final notification cap's finalisation on `IRel`** (the three steps
 of IpcFinNtfn, from `JAtZ`): the spec's three steps, `IRel` after, the slots
 kept, the footprint. -/
-theorem JAtZ.finNtfn_p3 {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.finNtfn_p3 {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p b : U64} {w r : Bool} (hp : p ∈ Z.N) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p b : U64} {w r : Bool} (hp : p ∈ Z.N) :
     objects.finalise_cap st arI s a (.Notification p b w r) true false ⦃ res =>
       res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧ ∃ σ1 σ2 σ3,
         ((), σ1) ∈ (Fl4Spec.schedContextMaybeUnbindNtfn (Z := Unit) p.bv σ).1 ∧
@@ -145,6 +173,19 @@ theorem JAtZ.finNtfn_p3 {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.He
   rw [WP.spec_ok]
   exact ⟨rfl, rfl, σ1, σ2, σ3, by rw [he1]; exact Set.mem_singleton _, by rw [he2]; exact Set.mem_singleton _, hm3,
     hI3, (hk1.trans hk2).trans hk3, (hf1.trans hf2).trans hf3⟩
+
+/-- `JAtZB.finNtfn_p3` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.finNtfn_p3 {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p b : U64} {w r : Bool} (hp : p ∈ Z.N) :
+    objects.finalise_cap st arI s a (.Notification p b w r) true false ⦃ res =>
+      res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧ ∃ σ1 σ2 σ3,
+        ((), σ1) ∈ (Fl4Spec.schedContextMaybeUnbindNtfn (Z := Unit) p.bv σ).1 ∧
+        ((), σ2) ∈ (Fl4Spec.unbindMaybeNotification (Z := Unit) p.bv σ1).1 ∧
+        ((), σ3) ∈ (Fl4Spec.cancelAllSignals (Z := Unit) p.bv σ2).1 ∧
+        IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c res.2.1 σ3 ∧
+        IFrame (L := L) Z.th s res.2.1 ∧ FinStep (st := st) Z.T Z.N Z.C Z.c s σ res.2.1 σ3 ⦄ :=
+  J.toB.finNtfn_p3 hp
 
 
 set_option maxHeartbeats 4000000 in
@@ -224,15 +265,16 @@ theorem JAtZ.deadP_nfr {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` across a final notification cap's finalisation** (module
 docstring): at `Z.mv Z.G V'`, the dead set and P1's sets kept. -/
-theorem JAtZ.finNtfnJ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.finNtfnJ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p b : U64} {w r : Bool} (hp : p ∈ Z.N) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p b : U64} {w r : Bool} (hp : p ∈ Z.N) :
     objects.finalise_cap st arI s a (.Notification p b w r) true false ⦃ res =>
       res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧ ∃ σ' V',
         ((absCap capability.Cap.Null, absCap capability.Cap.Null), σ') ∈
           (Fl4Spec.finaliseCap (Z := Unit) (absCap (.Notification p b w r)) true σ).1 ∧
-        JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D res.2.1 res.2.2 σ' ∧ KBack σ σ' ∧ IpcFrKeep σ σ' ∧
-        SlotsSame Z.th (L.mem s) (L.mem res.2.1) ∧ L.ksb res.2.1 = L.ksb s ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D res.2.1 res.2.2 σ' ∧ KBack σ σ' ∧ IpcFrKeep σ σ' ∧
+        SlotsSame Z.th (L.mem s) (L.mem res.2.1) ∧ L.ksb res.2.1 = L.ksb s ∧
+        NatFoot (L := L) Z s σ res.2.1 σ' ⦄ := by
   have hpH : H p = some .ntfn := J.zH.2.2.2 p hp
   refine WP.spec_mono (WP.spec_and (J.finNtfn_p3 hp)
     (P1.fin_cap_ntfn.slots (ar := arI) s a p b w r true false J.blk hpH hpH)) ?_
@@ -309,9 +351,24 @@ theorem JAtZ.finNtfnJ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
         (DXKeep.of_dbg hKd (J.tdkeep_of hw fun _ hb => Ipc.FinW.ntd J.xtop.fin.1.1.1 hb)), hkern,
       J.finW_utc hw hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, B3, F.isorted J.isorted, hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hC : JCs (L := L) (Z.mv Z.G V') s3 σ3 := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
-  exact ⟨e1, e2, σ3, Z.vs, hmem, J.cs_frameI hks hX3 hw (fun b hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb) F.sk.arch (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD, F.kback, F.ipcFr, hF.1, hks⟩
+  exact ⟨e1, e2, σ3, Z.vs, hmem, J.cs_frameI hks hX3 hw (fun b hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb) F.sk.arch (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD, F.kback, F.ipcFr, hF.1, hks,
+    NatFoot.ofW J.xtop hw (fun b hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb)
+      (fun b hb => J.finW_nh hb) (nfr_zvk F)⟩
+
+/-- `JAtZB.finNtfnJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.finNtfnJ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p b : U64} {w r : Bool} (hp : p ∈ Z.N) :
+    objects.finalise_cap st arI s a (.Notification p b w r) true false ⦃ res =>
+      res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧ ∃ σ' V',
+        ((absCap capability.Cap.Null, absCap capability.Cap.Null), σ') ∈
+          (Fl4Spec.finaliseCap (Z := Unit) (absCap (.Notification p b w r)) true σ).1 ∧
+        JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D res.2.1 res.2.2 σ' ∧ KBack σ σ' ∧ IpcFrKeep σ σ' ∧
+        SlotsSame Z.th (L.mem s) (L.mem res.2.1) ∧ L.ksb res.2.1 = L.ksb s ⦄ :=
+  WP.spec_mono (J.toB.finNtfnJ hp) fun _ ⟨h1, h2, σ', V', hm, B', hk, hf, hS, hb, F⟩ =>
+    ⟨h1, h2, σ', V', hm, B'.toJN J F, hk, hf, hS, hb⟩
 
 end
 

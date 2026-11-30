@@ -11,6 +11,8 @@ keep `WJL`** (XTopJointWJL).
   (`orig_eq_of_slots`), so `LiveJ` by `LiveJ.of_sameZ`, `NullOrig` by
   `NullOrig.of_same`, `DbgWF` by `JAtZ.ppDbg` / `JAtZ.postDbg` and
   `JAtZ.dbgWF_keep`.
+* (mmuAD gen 42b60) `JAtZB.ppSlots`: the preemption point's `SlotsSame` (out of `jPreemptHypL`'s proof, at `JAtZB`;
+  statement unchanged).
 -/
 import Fl4Proofs.P3.XTopJointWJLRd
 open Aeneas Aeneas.Std Result
@@ -24,24 +26,16 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 variable {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap}
 
-set_option maxHeartbeats 4000000 in
-/-- **The preemption point keeps `WJL`** (module docstring). -/
-theorem jPreemptHypL (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1)
-    (hP : PPPlat arI AR) (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
-    PPHypDW (L := L) arI (WJL (L := L) arI AR Z H Cs kb) (WJP (L := L) arI AR Z H Cs kb) th := by
-  intro s a σ G hDS ⟨⟨V, Ac, Lst, D, J, hkb, hns, hsg, hp0⟩, hL, ⟨lst, hDW⟩, hN⟩
-  subst hth
-  have J0 := J.addDeadSet (E := ZTcb (L := L) Z.th s) hL.ztcb (fun p hp => J.jcov.dx p (J.zD p hp))
-  obtain ⟨⟨r1, s', a'⟩, hr, ⟨⟨σ', hcase, hX', hJ'⟩, -, hw⟩, hK⟩ :=
-    spec_exists (WP.spec_and (WP.spec_and (J0.ppJD arI hAK hA hnd hP hp0)
-      (P1.sched.preemption_point.pp hA s a J.blk)) (J.ppDbg hA))
-  rw [hr, WP.spec_ok]
-  simp only at hcase hX' hJ' hw hK ⊢
+/-- **The preemption point's writes keep the slots** (gen 42b60: `jPreemptHypL`'s `SlotsSame` out of its proof, at
+`JAtZB`): the `WORK_UNITS` word is a kernel-state word, `CUR_TIME` / `CONSUMED` the current core's node words. -/
+theorem JAtZB.ppSlots {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s s' : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hw : P1.WritesIn st s s' (P1.PPW st s)) : SlotsSame Z.th (L.mem s) (L.mem s') := by
   have hX := J.xtop
   obtain ⟨Q, R0, hc, -⟩ := hX.fin.1.1.1.lists
-  have hN' : P1.NodePlaced st (Z.mv G V).T s (L.cpu s) := by
+  have hN' : P1.NodePlaced st Z.T s (L.cpu s) := by
     rw [hc.cur, J.tcbs_eq.1]; exact P1.TInv.nodes J.blk _ (hc.cur ▸ J.kern.cpuCs)
-  have hSS : SlotsSame (Z.mv G V).th (L.mem s) (L.mem s') := hX.slotsSame_of hw fun b hb => by
+  exact hX.slotsSame_of hw fun b hb => by
     have hf := J.kern.ksbFit
     rcases hb with rfl | rfl | rfl
     · have := workUnits_val hf; exact Or.inr (Or.inl ⟨by omega, by omega⟩)
@@ -57,6 +51,21 @@ theorem jPreemptHypL (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spe
       show L.nodeBase s _ ≤ (L.nodeAt s (L.cpu s) layout.node.CONSUMED).val ∧
         (L.nodeAt s (L.cpu s) layout.node.CONSUMED).val < L.nodeBase s _ + 4288
       rw [e, hc.cur]; omega
+
+set_option maxHeartbeats 4000000 in
+/-- **The preemption point keeps `WJL`** (module docstring). -/
+theorem jPreemptHypL (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1)
+    (hP : PPPlat arI AR) (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
+    PPHypDW (L := L) arI (WJL (L := L) arI AR Z H Cs kb) (WJP (L := L) arI AR Z H Cs kb) th := by
+  intro s a σ G hDS ⟨⟨V, Ac, Lst, D, J, hkb, hns, hsg, hp0⟩, hL, ⟨lst, hDW⟩, hN⟩
+  subst hth
+  have J0 := J.addDeadSet (E := ZTcb (L := L) Z.th s) hL.ztcb (fun p hp => J.jcov.dx p (J.zD p hp))
+  obtain ⟨⟨r1, s', a'⟩, hr, ⟨⟨σ', hcase, hX', hJ'⟩, -, hw⟩, hK⟩ :=
+    spec_exists (WP.spec_and (WP.spec_and (J0.ppJD arI hAK hA hnd hP hp0)
+      (P1.sched.preemption_point.pp hA s a J.blk)) (J.ppDbg hA))
+  rw [hr, WP.spec_ok]
+  simp only at hcase hX' hJ' hw hK ⊢
+  have hSS : SlotsSame (Z.mv G V).th (L.mem s) (L.mem s') := J.toB.ppSlots arI hw
   have hks : L.ksb s' = L.ksb s := hw.1
   refine ⟨hSS, σ', hcase, hX'.rel.2.1, ?_⟩
   rcases hcase with ⟨rfl, hm0⟩ | ⟨rfl, hm⟩

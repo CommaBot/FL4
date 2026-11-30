@@ -7,6 +7,12 @@ being a thread cap, has another such cap elsewhere), in the same three cases
 `rdTrivJLO`: `RdTrivHyp` at `WJL` with `RdLO` (XTopJointDelR's `rdTrivJ` and
 `rdTrivJL` with `LiveJ` from `WJL` in place of `LiveJHyp`; a zombie's TCB
 dead by `LiveJ.zdead`).
+
+(mmuAD gen 42b59) **`JAtZB.rdTrivB`**: `rdTrivJLO`'s proof at `JAtZB` (for the
+record); `JAtZ.cnode_tcbReady` / `zombie_tcbReady` (and XTopJointDelR's
+`cnode_ready`, XTopJointZombie's `obj_ready` / `zombie_ready`, XTopJointLive's
+`readyLive_zombie`) generalised in place to `JAtZB`, the `JAtZ` names
+projections via `JAtZ.toB`.
 -/
 import Fl4Proofs.P3.XTopJointWJLEmpty
 open Aeneas Aeneas.Std Result
@@ -82,8 +88,8 @@ variable (arI : machine.Arch A) {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHea
 
 /-- **A CNode cap's range holds no TCB** (`TcbReady`; as XTopJointDelR's
 `JAtZ.cnode_ready`: the only object of `H` in it is the CNode). -/
-theorem JAtZ.cnode_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
-    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.cnode_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {G : MdbGhost} {x : U64} {q r gs g : U64}
     (hcv : capV (L.mem s) x = .CNode q r gs g) (hth : Z.th q = some (.cnode r.val)) :
     TcbReady (L := L) Z.th H G s x := by
@@ -98,11 +104,19 @@ theorem JAtZ.cnode_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U
     (fun q' hq' hne => J.kern.heap.disj q' _ q _ hq' hHq hne) Nat.one_le_two_pow
     (by rw [hcv]; exact r1) (by rw [hcv, r2, e5])
 
+/-- `JAtZB.cnode_tcbReady` at `JAtZ` (via `JAtZ.toB`; gen 42b59). -/
+theorem JAtZ.cnode_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {G : MdbGhost} {x : U64} {q r gs g : U64}
+    (hcv : capV (L.mem s) x = .CNode q r gs g) (hth : Z.th q = some (.cnode r.val)) :
+    TcbReady (L := L) Z.th H G s x :=
+  JAtZB.cnode_tcbReady (arI := arI) (J := J.toB) (hcv := hcv) (hth := hth)
+
 /-- **A zombie's range holds no live TCB** (`TcbReady`; as XTopJointZombie's
 `JAtZ.zombie_ready`): a TCB zombie's range is its TCB, a TCB zombie's
 (`ZTcb`); a CNode zombie's is its CNode. -/
-theorem JAtZ.zombie_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
-    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.zombie_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {G : MdbGhost} {x : U64} (hx : IsSlot Z.th x) {p zt n : U64} (hcv : capV (L.mem s) x = .Zombie p zt n) :
     TcbReady (L := L) Z.th H G s x := by
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
@@ -132,15 +146,24 @@ theorem JAtZ.zombie_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : 
       (fun q hq hne' => J.kern.heap.disj q _ p _ hq hHp hne') Nat.one_le_two_pow
       (by rw [hcv]; exact r1) (by rw [hcv]; exact r2)
 
+/-- `JAtZB.zombie_tcbReady` at `JAtZ` (via `JAtZ.toB`; gen 42b59). -/
+theorem JAtZ.zombie_tcbReady {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {G : MdbGhost} {x : U64} (hx : IsSlot Z.th x) {p zt n : U64} (hcv : capV (L.mem s) x = .Zombie p zt n) :
+    TcbReady (L := L) Z.th H G s x :=
+  JAtZB.zombie_tcbReady (arI := arI) (J := J.toB) (hx := hx) (hcv := hcv)
+
 set_option maxHeartbeats 4000000 in
-/-- **The readiness at `WJL` of a cap finalised without effect** (module
-docstring). -/
-theorem rdTrivJLO [Fl4Proofs.P1.PlainStore st] (Z : XSets) (H : P1.Heap)
-    (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
-    RdTrivHyp (L := L) (WJL (L := L) arI AR Z H Cs kb) (RdLO (L := L) (A := A) th H) th := by
-  intro s a σ G sl c hDS hW hA hc hcn hnk hCN hZ
-  subst hth
-  obtain ⟨⟨V, Ac, Lst, D, J, -, -, -, -⟩, hL, -, -⟩ := hW
+/-- **The readiness at `JAtZB` of a cap finalised without effect** (gen 42b59: `rdTrivJLO`'s proof at `JAtZB` with
+`LiveJ`, for the record P3/VmDelHyps' `rdTrivVE`). -/
+theorem JAtZB.rdTrivB [Fl4Proofs.P1.PlainStore st] {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {G : MdbGhost} {V : XVs}
+    (J : JAtZB (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hL : LiveJ (L := L) Z.th H G s σ)
+    {sl : Fl4Spec.CslotPtr} {c : capability.Cap} (hDS : DState (L := L) Z.th s σ G) (hA : AbsSlot Z.th sl)
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok c) (hcn : c ≠ .Null) (hnk : ¬ FinObjKind c)
+    (hCN : ∀ p r gs g, c = .CNode p r gs g → Fl4Spec.isFinalCap' (absCap c) σ → r.val = 0 ∧ p = cslotAddr sl)
+    (hZ : ∀ p zt n, c = .Zombie p zt n → n.val = 0 ∨ (n.val = 1 ∧ p = cslotAddr sl)) :
+    RdLO (L := L) (A := A) Z.th H s a σ G (cslotAddr sl) := by
   have hcv := capV_of_capAt hc
   rcases cap_cases c hcn with ht | ⟨q, r, gs, g, rfl⟩ | ⟨p, zt, n, rfl⟩ | ho
   · have hn : ∀ q, ¬ RefsObj q (capV (L.mem s) (cslotAddr sl)) := fun q h => by
@@ -158,16 +181,26 @@ theorem rdTrivJLO [Fl4Proofs.P1.PlainStore st] (Z : XSets) (H : P1.Heap)
     have hfin : ¬ Fl4Spec.isFinalCap' (absCap (.CNode q r gs g)) σ := fun hf =>
       (show Z.th q = some (.cnode r.val) ∧ r.val ≠ 0 from hcvd).2 (hCN q r gs g rfl hf).1
     obtain ⟨y, hy, hne, hky⟩ := other_keyN J.xtop.rel.1 hDS hA hcv (Or.inr (Or.inl ⟨_, _, _, _, rfl⟩)) rfl hfin
-    refine ⟨⟨JAtZ.cnode_ready arI J hcv (show Z.th q = some (.cnode r.val) ∧ r.val ≠ 0 from hcvd).1,
+    refine ⟨⟨JAtZB.cnode_ready arI J hcv (show Z.th q = some (.cnode r.val) ∧ r.val ≠ 0 from hcvd).1,
       J.readyLive_key hL hy hne (by rw [hky, hcv]) (by rw [hcv]; simp [okey])⟩,
       hL.liveOther_key hy hne (by rw [hky, hcv]) (by rw [hcv]; simp [okey]),
-      JAtZ.cnode_tcbReady arI J hcv (show Z.th q = some (.cnode r.val) ∧ r.val ≠ 0 from hcvd).1⟩
+      JAtZB.cnode_tcbReady arI J hcv (show Z.th q = some (.cnode r.val) ∧ r.val ≠ 0 from hcvd).1⟩
   · exact ⟨⟨J.zombie_ready hA.isSlot hcv (hL.zdead _ hA.isSlot p zt n hcv),
       J.readyLive_zombie hL hA.isSlot hcv (hZ p zt n rfl)⟩,
       hL.liveOther_zombie J.xtop.rel.1 hA.isSlot hcv (hZ p zt n rfl),
-      JAtZ.zombie_tcbReady arI J hA.isSlot hcv⟩
+      JAtZB.zombie_tcbReady arI J hA.isSlot hcv⟩
   · exact absurd ho hnk
 
+
+/-- **The readiness at `WJL` of a cap finalised without effect** (module
+docstring; gen 42b59: `JAtZB.rdTrivB` via `JAtZ.toB`). -/
+theorem rdTrivJLO [Fl4Proofs.P1.PlainStore st] (Z : XSets) (H : P1.Heap)
+    (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
+    RdTrivHyp (L := L) (WJL (L := L) arI AR Z H Cs kb) (RdLO (L := L) (A := A) th H) th := by
+  intro s a σ G sl c hDS hW hA hc hcn hnk hCN hZ
+  subst hth
+  obtain ⟨⟨V, Ac, Lst, D, J, -, -, -, -⟩, hL, -, -⟩ := hW
+  exact J.toB.rdTrivB arI hL hDS hA hc hcn hnk hCN hZ
 end
 
 end

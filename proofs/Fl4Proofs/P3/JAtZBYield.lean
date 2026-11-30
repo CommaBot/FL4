@@ -80,29 +80,6 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
-/-- **A `TFoot` word is not the VCPU-list head word** (module docstring). -/
-theorem JAtZB.tfoot_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
-    (h : Sched.TFoot st Z.T Z.N Z.C Z.c s σ b) : b ≠ P1.vHeadA st s := by
-  intro e
-  subst e
-  have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
-  rcases Sched.tfoot_tcb J.xtop.fin.1.1.1 h with ⟨y, hy, g1, g2⟩ | ⟨g1, g2⟩ | ⟨n, hn, g1, g2⟩ |
-      ⟨sc, hsc, x, n, hk, hso⟩
-  · have d := J.kern.hks y _ (J.zH.1 y hy) (fun _ h => by cases h)
-    simp only [P1.HKind.bits, Nat.reducePow] at d
-    omega
-  · have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
-    omega
-  · have d := J.kern.hks n _ (J.zH.2.2.2 n hn) (fun _ h => by cases h)
-    simp only [P1.HKind.bits, Nat.reducePow] at d
-    omega
-  · obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-    have hH := (hJ.sc sc x n (J.c0 sc hsc) hk).2
-    have d := J.kern.hks sc _ hH (fun _ h => by cases h)
-    simp only [P1.HKind.bits, Nat.reducePow] at d
-    unfold Sched.ScObj at hso
-    omega
-
 /-- **The VM-epoch frame of an SC-code step** (module docstring). -/
 theorem JAtZV2.ofTK (J : JAtZV2 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
     {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}

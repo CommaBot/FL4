@@ -11,6 +11,7 @@ P3 (line mmuAD, gen 37): **the VCPU dispatcher at `JAtZV3` with ReadMSR proved**
 
 Premises: **[J] `VcpuNyp3 arI AR`** (new, replaces `VcpuNyp2` as the open premise); the platform premises and scope
 of `vcpuDecodeJ` unchanged. No existing statement changed.
+mmuAD gen 42b41 (decision Q2): the post is stated at `exAt ex 0` (P3/JAtZV3VDisp's `VCaps` / `VDecPostC` take FL4's `ex[0]` address).
 -/
 import Fl4Proofs.P3.JAtZV3VRmsr
 open Aeneas Aeneas.Std Result
@@ -61,7 +62,7 @@ theorem JAtZV3.vcpuDecodeJ3 (N : VcpuNyp3 (L := L) arI AR) (hK : ARKeep arI AR) 
     (hc : b = false → obj.Slot.cap st sl s = ok c) (hct : ∀ t, c = .Thread t → Z.th t = some .tcb)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c) :
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ :=
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ :=
   J.vcpuDecodeJ2 N.toNyp2 hK hSy hVA hCap hAT hp hk lbl len call hb ex hsl hbn hc hct hIo
 
 /-- **The VCPU-cap arm of the invocation step at `JAtZV3`, over `VcpuNyp3`** (module docstring). -/
@@ -74,7 +75,7 @@ theorem JAtZV3.vcpuInvJ3 (N : VcpuNyp3 (L := L) arI AR) (hK : ARKeep arI AR) (hS
     (hc : b = false → obj.Slot.cap st sl s = ok c) (hct : ∀ t, c = .Thread t → Z.th t = some .tcb)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c) :
     syscall.decode_invocation st arI s a lbl len slot (.Vcpu p) block call cd fp buf ex ⦃ r =>
-      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ :=
+      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ :=
   J.vcpuInvJ2 N.toNyp2 hK hSy hVA hCap hAT hp hk lbl len slot block call cd fp hb ex hsl hbn hc hct hIo
 
 end

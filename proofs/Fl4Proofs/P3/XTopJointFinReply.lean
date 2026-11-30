@@ -13,6 +13,10 @@ P3 (DESIGN.md §9), IPC: **`JAtZ` across a final reply cap's finalisation**
   (the freed reply by `RecvReplyHyp` (`recvReplyHyp_holds`));
 * blocked on the reply: `reply_remove`, given by the caller (`hRm`; the
   [J] premise `JReplyRemoveHyp` of XTopJointDelR).
+
+(mmuAD gen 42b56) `JAtZB.finReplyQ`: `JAtZ.finReplyJD`'s proof over `JAtZB` in place, at any post `Q` that a
+`JAtZB` state with the native footprint `NatFoot` gives (`reply_remove`'s case given at `Q`); `JAtZ.finReplyJD` is
+it at `Q := JAtZ` (`JAtZB.toJN`), statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointFinEp
 import Fl4Proofs.P3.IpcFinReply
@@ -174,17 +178,22 @@ def FinRPostD (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs D 
 
 set_option maxHeartbeats 16000000 in
 /-- `JAtZ.finReplyJ` at the same dead set (`reply_remove`'s case given at `D`, XTopJointRemove's
-`JAtZ.replyRemoveJD`; the receive case keeps `D`). -/
-theorem JAtZ.finReplyJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+`JAtZ.replyRemoveJD`; the receive case keeps `D`), over `JAtZB` at any post `Q` given by a `JAtZB` state and the
+native footprint `NatFoot` (gen 42b56). -/
+theorem JAtZB.finReplyQ (hT : P0.ArchTotal arI) (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {Q : XVs → Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (hQ : ∀ V' Ac' Lst' s' a' σ', JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D s' a' σ' →
+      NatFoot (L := L) Z s σ s' σ' → Q V' Ac' Lst' s' a' σ')
     (hRm : ∀ (r t : U64) (x : Fl4Spec.Tcb), r ∈ Z.R → t ∈ Z.T → σ.kheap t.bv = some (.tcb x) →
       x.tcbState = .blockedOnReply r.bv → ipc.reply_remove st arI s a r t ⦃ res => res.2 = a ∧ ∃ σ' V' Ac' Lst',
-        Fl4Spec.replyRemove (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧
-        JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D res.1 res.2 σ' ∧
+        Fl4Spec.replyRemove (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧ Q V' Ac' Lst' res.1 res.2 σ' ∧
         SlotsSame Z.th (L.mem s) (L.mem res.1) ∧ L.ksb res.1 = L.ksb s ⦄)
     {p : U64} {g : Bool} (hp : p ∈ Z.R) :
     objects.finalise_cap st arI s a (.Reply p g) true false ⦃ res =>
       res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧
-      FinRPostD (L := L) (arI := arI) AR Z H Cs D s a σ (.Reply p g) res.2.1 res.2.2 ⦄ := by
+      ∃ σ' V' Ac' Lst', ((absCap capability.Cap.Null, absCap capability.Cap.Null), σ') ∈
+          (Fl4Spec.finaliseCap (Z := Unit) (absCap (.Reply p g)) true σ).1 ∧
+        Q V' Ac' Lst' res.2.1 res.2.2 σ' ∧ SlotsSame Z.th (L.mem s) (L.mem res.2.1) ∧ L.ksb res.2.1 = L.ksb s ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hpH : H p = some .reply := J.zH.2.2.1 p hp
   obtain ⟨xr, hkr, hxr⟩ := hI.1.toE.reply p hp
@@ -192,7 +201,9 @@ theorem JAtZ.finReplyJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs
   -- the receive case's raw outcome, before P1's `BlkOK` after
   have main : objects.finalise_cap st arI s a (.Reply p g) true false ⦃ res =>
       res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧
-      (FinRPostD (L := L) (arI := arI) AR Z H Cs D s a σ (.Reply p g) res.2.1 res.2.2 ∨
+      ((∃ σ' V' Ac' Lst', ((absCap capability.Cap.Null, absCap capability.Cap.Null), σ') ∈
+          (Fl4Spec.finaliseCap (Z := Unit) (absCap (.Reply p g)) true σ).1 ∧
+        Q V' Ac' Lst' res.2.1 res.2.2 σ' ∧ SlotsSame Z.th (L.mem s) (L.mem res.2.1) ∧ L.ksb res.2.1 = L.ksb s) ∨
         ∃ (t : U64) (xt : Fl4Spec.Tcb) (σ1 : Fl4Spec.State Unit), t ∈ Z.T ∧ σ.kheap t.bv = some (.tcb xt) ∧
           xr.replyTcb = some t.bv ∧ (∃ e d, xt.tcbState = .blockedOnReceive e (some p.bv) d) ∧
           Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ1)}, False) ∧
@@ -211,7 +222,7 @@ theorem JAtZ.finReplyJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs
     by_cases h0 : i = 0#u64
     · have hb : b0 = true := by rw [hb0, h0]; rfl
       simp only [hb, ↓reduceIte]; rw [WP.spec_ok]
-      refine ⟨rfl, rfl, Or.inl ⟨σ, Z.vs, Ac, Lst, ?_, J, SlotsSame.refl _ _, rfl⟩⟩
+      refine ⟨rfl, rfl, Or.inl ⟨σ, Z.vs, Ac, Lst, ?_, hQ _ _ _ _ _ _ J (NatFoot.refl Z s σ), SlotsSame.refl _ _, rfl⟩⟩
       exact finReply_mem_none hkr (by rw [hxr, ← hi, h0, Notif.optRef_zero])
     have hb : b0 = false := by rw [hb0]; simp [h0]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
@@ -291,11 +302,25 @@ theorem JAtZ.finReplyJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs
     rw [← stA_tStA, hd.1, hst] at h3
     unfold sched.TS_INACTIVE at h3
     simp [tsCode] at h3
-  obtain ⟨V', J'⟩ := J.wake_postB hI1 hF hw hblk hfoot F I3 B3 hAI3 hcur3 hrun3
-    (fun d hd xr' hx hxt => recvReplyHyp_holds Z Ac Lst D s _ σ J d hd xr' t.bv xt hx hxt hkt hrb) ht'
-  refine ⟨σ1, V', Ac, Lst, ?_, J', hF.1, hF.2⟩
+  obtain ⟨V', J', F'⟩ := J.wake_postB hI1 hF hw hblk hfoot F I3 B3 hAI3 hcur3 hrun3
+    (fun d hd xr' hx hxt => J.recvReplyB d hd xr' t.bv xt hx hxt hkt hrb) ht'
+  refine ⟨σ1, V', Ac, Lst, ?_, hQ _ _ _ _ _ _ J' F', hF.1, hF.2⟩
   refine finReply_mem_some hkr htp hkt ?_
   rw [hst]; exact hm1
+
+/-- `JAtZB.finReplyQ` at `JAtZ` and `FinRPostD` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.finReplyJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hRm : ∀ (r t : U64) (x : Fl4Spec.Tcb), r ∈ Z.R → t ∈ Z.T → σ.kheap t.bv = some (.tcb x) →
+      x.tcbState = .blockedOnReply r.bv → ipc.reply_remove st arI s a r t ⦃ res => res.2 = a ∧ ∃ σ' V' Ac' Lst',
+        Fl4Spec.replyRemove (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧
+        JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D res.1 res.2 σ' ∧
+        SlotsSame Z.th (L.mem s) (L.mem res.1) ∧ L.ksb res.1 = L.ksb s ⦄)
+    {p : U64} {g : Bool} (hp : p ∈ Z.R) :
+    objects.finalise_cap st arI s a (.Reply p g) true false ⦃ res =>
+      res.1 = (capability.Cap.Null, capability.Cap.Null) ∧ res.2.2 = a ∧
+      FinRPostD (L := L) (arI := arI) AR Z H Cs D s a σ (.Reply p g) res.2.1 res.2.2 ⦄ :=
+  J.toB.finReplyQ hT (Q := fun V' Ac' Lst' s' a' σ' => JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D s' a' σ')
+    (fun _ _ _ _ _ _ B' F => B'.toJN J F) hRm hp
 
 end
 

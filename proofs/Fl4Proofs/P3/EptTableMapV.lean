@@ -8,7 +8,8 @@ EptAssignV).
 
 * Spec: **`performTableMap_eq`** (the perform's single outcome: the guest-table object `t` with the entry written,
   then the CNode slot), `EptTableMapSpec` (restart, then perform), `vsSFr_setCnodeSlot` / `keepC_setCnodeSlot` /
-  `cnK_setCnodeSlot` (one CNode slot rewritten is a `VsSFr` / `KeepC` / `CnK` step), `GPath.ofArch` (walk paths kept
+  `cnK_setCnodeSlot` (one CNode slot rewritten is a `VsSFr` / `KeepC` / `CnK` step; gen 42b41: moved to
+  P3/JAtZV3SlotIo, statements and proofs unchanged), `GPath.ofArch` (walk paths kept
   by a step keeping the ASID table and every arch object, the restart), `tblEntry_ptr` (`ptrFromPAddr` of the table
   entry's address bits is `ptr` when `PaM ptr` holds).
 * **Base half** (inside `VmEptState.tableMap`): after P3/EptSetRoot's `VmEptState.restart` (`s1`, `σ1`):
@@ -92,33 +93,6 @@ def EptTableMapSpec (σ : State Unit) (ptr : ObjRef) (lv : Nat) (sl : CslotPtr) 
     (asid gpa : ObjRef) (σ' : State Unit) : Prop :=
   (setThreadState (Z := Unit) σ.curThread .restart >>= fun _ =>
     performEptInvocation (.tableMap ptr lv sl t i asid gpa)) σ = ({((), σ')}, False)
-
-/-- One CNode slot rewritten is a `VsSFr` step. -/
-theorem vsSFr_setCnodeSlot {σ : State Unit} {pc : ObjRef} {r : Nat} {cs : CnodeContents} {idx : List Bool}
-    (hk : σ.kheap pc = some (.cnode r cs)) (hwf : wellFormedCnodeN r cs) (hidx : idx.length = r) (a : Cap) :
-    VsSFr σ (setCnodeSlot σ pc r cs idx a) := by
-  apply VsSFr.of_eq
-  unfold setCnodeSlot
-  refine vsF_upd hk ?_ ?_
-  · simp [aType, hwf, wf_update _ hwf hidx]
-  · rfl
-
-/-- One CNode slot rewritten is a `KeepC` step. -/
-theorem keepC_setCnodeSlot {σ : State Unit} {pc : ObjRef} {r : Nat} {cs : CnodeContents} {idx : List Bool}
-    (hk : σ.kheap pc = some (.cnode r cs)) (a : Cap) : Ipc.KeepC σ (setCnodeSlot σ pc r cs idx a) := by
-  intro q
-  by_cases e : q = pc
-  · subst e
-    exact Or.inr ⟨r, cs, Function.update cs idx (some a), hk, by simp [setCnodeSlot]⟩
-  · exact Or.inl (by simp [setCnodeSlot, e])
-
-/-- One CNode slot rewritten by `setCap` is a `CnK` step. -/
-theorem cnK_setCnodeSlot {σ : State Unit} {pc : ObjRef} {r : Nat} {cs : CnodeContents} {idx : List Bool}
-    (hk : σ.kheap pc = some (.cnode r cs)) (hwf : wellFormedCnodeN r cs) (hidx : idx.length = r) (a : Cap) :
-    Ipc.CnK σ (setCnodeSlot σ pc r cs idx a) := by
-  have h := Ipc.nkn_setCap a (pc, idx) σ ((), setCnodeSlot σ pc r cs idx a)
-    (by rw [setCap_cnode a hk hwf hidx]; exact Set.mem_singleton _)
-  exact h
 
 end Spec
 

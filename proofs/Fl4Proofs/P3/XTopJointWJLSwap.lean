@@ -15,6 +15,8 @@ P3 (DESIGN.md §9), CSpace: **the deletion loop's zombie swap keeps `WJL`**
   the moved zombie (count `≥ 1`) and no other (`DelInv.zu`). TCB zombies'
   TCBs dead by the dead set.
 * `DbgWF` (`slotFrame_dbgKeep`), `NullOrig` (`NullOrig.swap`).
+
+(mmuAD gen 42b50) **`JAtZB.swapWL`**: `jSwapHypL`'s proof moved in place (the loop's swap at `JAtZB`, the extras carried, the `JExt` as an implication); `jSwapHypL` is a wrapper, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointWJL
 open Aeneas Aeneas.Std Result
@@ -29,12 +31,24 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap}
 
 set_option maxHeartbeats 4000000 in
-/-- **A zombie swapped with its first slot keeps `WJL`** (module docstring). -/
-theorem jSwapHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
-    SwapHypWZ (L := L) (A := A) (WJL (L := L) arI AR Z H Cs kb) th := by
-  intro s s' a σ σ' G G' sl p zt n hW hn1 hD1 hD2 hF hsw hA hz hpx hG' hcap hmS
-  subst hth hG'
-  obtain ⟨⟨V, Ac, Lst, D, J, hkb, hns, hsg, hp0⟩, hL, ⟨lst, hDW⟩, hN⟩ := hW
+/-- **The loop's zombie swap at `JAtZB`** (gen 42b50: `jSwapHypL`'s proof moved in place; `LiveJ`, `DbgWF`,
+`NullOrig` read from and rebuilt into `JAtZB.live`): the post at the renamed ghost and a dead set holding the TCB
+zombies' TCBs, `NoSwitch`, `SpecGlob` and `PPR0` carried, the `JExt` carried as an implication. -/
+theorem JAtZB.swapWL {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit} {G : MdbGhost} {V : XVs}
+    (J : JAtZB (L := L) arI AR (Z.mv G V) H Cs Ac Lst D s a σ) (hns : Vs.NoSwitch σ) (hsg : SpecGlob σ)
+    (hp0 : PPR0 σ) {sl : Fl4Spec.CslotPtr} {p zt n : U64} (hn1 : 1 ≤ n.val)
+    (hD1 : DState (L := L) Z.th s σ G) (hD2 : DState (L := L) Z.th s' σ' (renG G (Equiv.swap p (cslotAddr sl))))
+    (hF : Vs.SlotFrame2 (L := L) Z.th s s')
+    (hsw : Fl4Spec.capSwapForDelete (Z := Unit) (homeSl p zt) sl σ = ({((), σ')}, False)) (hA : AbsSlot Z.th sl)
+    (hz : capV (L.mem s) (cslotAddr sl) = .Zombie p zt n) (hpx : p ≠ cslotAddr sl)
+    (hcap : ∀ y, IsSlot Z.th y → capV (L.mem s') y = if y = cslotAddr sl then capV (L.mem s) p
+      else if y = p then capV (L.mem s) (cslotAddr sl) else capV (L.mem s) y)
+    (hmS : MdbStep (L.mem s) G (L.mem s') (renG G (Equiv.swap p (cslotAddr sl)))) :
+    ∃ (V2 : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+      JAtZB (L := L) arI AR (Z.mv (renG G (Equiv.swap p (cslotAddr sl))) V2) H Cs Ac' Lst' D' s' a σ' ∧
+      L.ksb s' = L.ksb s ∧ Vs.NoSwitch σ' ∧ SpecGlob σ' ∧ PPR0 σ' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th s') := by
+  obtain ⟨hL, ⟨lst, hDW⟩, hN⟩ := J.live
   have hP := J.xtop.rel.1
   have hxs := hA.isSlot
   have hnk := capSwapForDelete_nkn _ _ σ ((), σ') (mem_of_single hsw)
@@ -42,8 +56,8 @@ theorem jSwapHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.t
   -- the dead set: the TCB zombies' TCBs
   set E : Set U64 := ZTcb (L := L) Z.th s with hE
   have J0 := J.addDeadSet (E := E) hL.ztcb (fun p hp => J.jcov.dx p (J.zD p hp))
-  obtain ⟨⟨V2, hX2⟩, -, -, -⟩ := slotHypW_XZ AR (Z.mv G V) kb s s' a σ σ' G _
-    ⟨⟨V, J0.xtop⟩, J0.ks, J0.thT, hkb⟩ hD1 hD2 hF hnk hmS
+  obtain ⟨⟨V2, hX2⟩, -, -, -⟩ := slotHypW_XZ AR (Z.mv G V) (L.ksb s) s s' a σ σ' G _
+    ⟨⟨V, J0.xtop⟩, J0.ks, J0.thT, rfl⟩ hD1 hD2 hF hnk hmS
   obtain ⟨hks, hkb2, hfk2, hC, Ac', Lst', R⟩ := J0.swapJCoreD hA hz hpx hsw hD2 hcap hX2
     (SlotFrame2.writesIn hF) hnk
   have hsg2 : SpecGlob σ' := by
@@ -172,12 +186,23 @@ theorem jSwapHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.t
   have J' := J0.cs_frameB (hvn := J0.vsShr (J0.xtop.vs_backC hX2 (SlotFrame2.writesIn hF) hnk) hks
       (Vs.vsKeep_swap hxs hpS hpx.symm (fun y hy h1 h2 => by rw [hcap y hy, if_neg h1, if_neg h2])
         (by rw [hcap p hpS, if_neg hpx, if_pos rfl]) (by rw [hcap x hxs, if_pos rfl]) (fun _ => rfl) (fun _ => rfl))
-      (Vs.ArchShr.of_objCn hnk.2 (by have e := congrArg Fl4Spec.AbstractState.archState hnk.1; exact e))) hks (J0.xtop.vs_backC hX2 (SlotFrame2.writesIn hF) hnk) hkb2 (J0.bfK hfk2 hvT) hC R (J0.vsc.step hvT) (J0.ext.step hvT (J0.vkeep_slot ((SlotFrame2.writesIn hF).mono fun b hb => slotWd_range J0.xtop.rel.1 hb)))
+      (Vs.ArchShr.of_objCn hnk.2 (by have e := congrArg Fl4Spec.AbstractState.archState hnk.1; exact e))) hks (J0.xtop.vs_backC hX2 (SlotFrame2.writesIn hF) hnk) hkb2 (J0.bfK hfk2 hvT) hC R (J0.vsc.step hvT)
     ⟨hL', ⟨lst, hDW'⟩, hN'⟩ hZf (J0.carry.of_objCn hnk.2)
     (devFrom_kept hD1.1.2.2.1 hD2.1.2.2.1 J0.ut fun y hy p0 sb0 fi0 d0 h => ⟨e y, heS y hy, fi0, by rw [← hcap' y hy]; exact h, Or.inl le_rfl⟩)
     (J0.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hks (ArchFwd.of_objCn hnk.2)) (ArchFwd.of_objCn hnk.2)
-  exact ⟨⟨V, Ac', Lst', D ∪ E, J', hks.trans hkb, (ak_capSwapForDelete' _ _).noSwitch (mem_of_single hsw) hns,
-    hsg2, hpp⟩, hL', ⟨lst, hDW'⟩, hN'⟩
+  exact ⟨V, Ac', Lst', D ∪ E, J', hks, (ak_capSwapForDelete' _ _).noSwitch (mem_of_single hsw) hns, hsg2, hpp,
+    fun E => E.step hvT (J0.vkeep_slot ((SlotFrame2.writesIn hF).mono fun b hb => slotWd_range J0.xtop.rel.1 hb))⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **A zombie swapped with its first slot keeps `WJL`** (module docstring). -/
+theorem jSwapHypL (Z : XSets) (H : P1.Heap) (Cs : Set U64) (kb : U64) (hth : Z.th = th) :
+    SwapHypWZ (L := L) (A := A) (WJL (L := L) arI AR Z H Cs kb) th := by
+  intro s s' a σ σ' G G' sl p zt n hW hn1 hD1 hD2 hF hsw hA hz hpx hG' hcap hmS
+  subst hth hG'
+  obtain ⟨⟨V, Ac, Lst, D, J, hkb, hns, hsg, hp0⟩, -, -, -⟩ := hW
+  obtain ⟨V2, Ac', Lst', D', J', hks, hns', hsg', hpp, hEx⟩ :=
+    J.toB.swapWL arI hns hsg hp0 hn1 hD1 hD2 hF hsw hA hz hpx hcap hmS
+  exact ⟨⟨V2, Ac', Lst', D', J'.toJAtZ (hEx J.ext), hks.trans hkb, hns', hsg', hpp⟩, J'.live⟩
 
 end
 

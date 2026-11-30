@@ -10,8 +10,8 @@ paths stated for `M.ow` (P2-A64V's `vxa_localPathV` at integration), executions 
 | `vmF` | `vm_localPath` (`VmFPremVA`) | `av` = **`vm_avoidW7`**, `dec` = **`vm_avDecA`** (proved), `prog` = `IsProg.on vm_isProg` (proved) |
 | `vmR` | `rr_localPathG2` (`RrPremVX`) | **`rr_cutOK`** (`P2/CutRrA.lean`: `rr_avoidW7`, `rr_avDecA`, `prog`; proved, no [W]) |
 | `io` | none (x86_64 only) | — |
-| `st` | `set_timer_localPathG2` (`StPremVA`) | `av` = **`set_timer_avoidW7`** (proved), `dec` = `StPremVA.dec` (hypothesis, ruling), `prog` = `IsProg.on st_isProg` (proved) |
-| `irq` | `irq_localPathG4` (`IrqPremVA`, the fire case folded in) | `av` = **`irq_avoidW7G4`** (proved, no [W]), `dec` = `IrqPremVA.dec` (hypothesis, ruling), `prog` = `IsProg.on irq_isProg` (proved) |
+| `st` | `set_timer_localPathG2` (`StPremVA`) | `av` = **`set_timer_avoidW7`** (proved), `dec` = **`set_timer_avDecA`** (proved, P2-A64X gen 15, `P2/AvDecTmA.lean`), `prog` = `IsProg.on st_isProg` (proved) |
+| `irq` | `irq_localPathG4` (`IrqPremVA`, the fire case folded in) | `av` = **`irq_avoidW7G4`** (proved, no [W]), `dec` = **`irq_avDecA`** (proved, gen 15), `prog` = `IsProg.on irq_isProg` (proved) |
 | `sl` | `sl_localPathG2` (`SlPremVX`, entry states `SlEntA`) | **`sl_cutOK`** (`P2/CutSlA.lean`: `sl_avoidW7`, `sl_avDecA`, `prog`; proved, no [W]) |
 | `nbw` | `nbw_localPathG` (`NbwPremVX`, entry states `NbwPre`) | **`nbw_cutOK`** (`P2/CutNbwA.lean`: `nbw_avoidW7`, `nbw_avDecA`, `prog`; proved, no [W]) |
 | `vq` | any `SlotNA M ν` (`vxa_localPathV` at integration, `P2/E2EFl4VX.lean`) | none (stated for `M.ow`) |
@@ -25,14 +25,13 @@ table / pools, which P1's typed heap places outside user memory). `VcNone` [J] i
 
 Premise records (beside the stage-1 ones, `E2EFl4A`'s `VmFPremA` / `StPremA`, kept as `base`):
 * `VmFPremVA`: `base`, `vc`;
-* `StPremVA`: `base`, `vc`, **`dec`**: `AvDecA` of the path — a hypothesis of the lift for now (the Architect's
-  ruling of 22:13Z: it becomes a theorem once #133, the x86_64 decline walks over narrowed read sets, merges and the
-  generator regenerates their A64 copies; P2-A64E gen 4's stop-first finding);
+* `StPremVA`: `base`, `vc` (P2-A64X gen 15: `dec`, a hypothesis until #133, dropped: `set_timer_avDecA` from #133's
+  narrowed decline walks, `P2/AvDecTmA.lean`);
 * `IrqPremVA` (P2-A64X gen 3: no stage-1 `IrqPremA` base, whose fire-case premises `F` / `Fm` [W]
   `irq_localPathG4` discharges, and no `FW7` [W], now the theorem `irq_fw7`, `P2/AvoidW7Fire.lean`):
   `irq_localPathG4`'s entry premises `eu` [J], `lk` [P], `pl` [P] (`PlanLk`), `ol` [J] (`ObjLay`), `ub` [J]
-  (IPC buffers), `sl` [J] (`SlotLay`), `vc` (its `rve` is `irq_localPathG4`'s `RunVcpuInv`), **`dec`** (as
-  `StPremVA.dec`);
+  (IPC buffers), `sl` [J] (`SlotLay`), `vc` (its `rve` is `irq_localPathG4`'s `RunVcpuInv`) (gen 15: `dec` dropped,
+  `irq_avDecA`);
 * `RrPremVX` (P2-A64X gen 4): `rr_localPathG2`'s `hmA` [J], `huf` [J]; `vc`;
 * `SlPremVX` (P2-A64X gen 4): `sl_localPathG2`'s `hSt` [P], `hX` [J] (`RegionOKX`), `hSe` [J] (`SlSets`), `hUu` [J],
   `huf` [J]; `vc` (its `nuk` is `hNk`, its `vu` is `VcU`); the entry bundles `SlPreB` / `SlEntJ` / `SlHereJ` /
@@ -63,6 +62,7 @@ import Fl4ProofsA64.P2.AvoidW7AVm
 import Fl4ProofsA64.P2.AvoidW7Fire
 import Fl4ProofsA64.P2.CutSlA
 import Fl4ProofsA64.P2.CutNbwA
+import Fl4ProofsA64.P2.AvDecTmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.E2EVA
@@ -165,12 +165,6 @@ structure StPremVA (i : StArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   base : StPremA st i (M.toK K) m
   /-- The shared VCPU premises (`VcPremA`). -/
   vc : VcPremA st M i.T K (StEntK (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.target m)
-  /-- The declines at the cut (`AvDecA`): a hypothesis of the lift until #133's narrowed decline walks are
-  regenerated for AArch64 (module docstring). -/
-  dec : ∀ hK : M.ROK K, AvDecA (M.toK K) (M.Vc K) (M.vcpuOf K)
-    (set_timer_localPathG2 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
-      (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (target := i.target) (m := m) (lk := i.lk)
-      ar i.n hA (M.base K hK) (M.user K hK) hm base.eu base.lk base.nu)
 
 /-- **The timer interrupt's stage-2 premises at `(K, m)`** (`irq_localPathG4`'s entry premises; P2-A64X gen 3). -/
 structure IrqPremVA (i : IrqArgA S) (K : M.KV) (m : U64 → U64) : Prop where
@@ -191,11 +185,6 @@ structure IrqPremVA (i : IrqArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   sl : ∀ s, IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m s → SlotLay (M.toK K) st i.T s
   /-- The shared VCPU premises (`VcPremA`; `RunVcpuInv` is its `rve`). -/
   vc : VcPremA st M i.T K (IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m)
-  /-- The declines at the cut (`AvDecA`): a hypothesis of the lift until #133 (as `StPremVA.dec`). -/
-  dec : ∀ hK : M.ROK K, AvDecA (M.toK K) (M.Vc K) (M.vcpuOf K)
-    (irq_localPathG4 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
-      (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (irq := i.irq) (m := m) (pl := i.pl) (lk := i.lk)
-      ar hA (M.base K hK) (M.user K hK) hm eu lk pl ol ub sl vc.rve)
 
 /-! ## The slots -/
 
@@ -212,30 +201,30 @@ def vmFSlotVA : SlotCA M (VmFArgA S) where
       prog := IsProg.on (vm_isProg S i.addr i.code) _ _ _
       vqU := fun s b v hp hq hb ha => h.vc.vqU s b v hp hq.1 hq.2 hb ha }
 
-/-- **`TCB_SetTimer` slot, lifted** (`set_timer_avoidW7`: no [W]; `AvDecA` from the premise record). -/
+/-- **`TCB_SetTimer` slot, lifted** (`set_timer_avoidW7`, `set_timer_avDecA`: no [W]). -/
 def stSlotVA : SlotCA M (StArgA S) where
-  Prem i K m := StPremVA st ar hA hm M i K m
+  Prem i K m := StPremVA st M i K m
   path i K m hK h :=
     set_timer_localPathG2 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
       (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (target := i.target) (m := m) (lk := i.lk)
       ar i.n hA (M.base K hK) (M.user K hK) hm h.base.eu h.base.lk h.base.nu
   C i K m hK h :=
     { av := set_timer_avoidW7 ar i.n hA (M.base K hK) (M.user K hK) hm h.base.eu h.base.lk h.base.nu (M.vn K hK)
-      dec := h.dec hK
+      dec := set_timer_avDecA ar i.n hA (M.base K hK) (M.user K hK) hm h.base.eu h.base.lk h.base.nu (M.vn K hK)
+        h.vc.tt
       prog := IsProg.on (st_isProg S i.n i.target) _ _ _
       vqU := fun s b v hp hq hb ha => h.vc.vqU s b v hp hq.1 hq.2 hb ha }
 
-/-- **Timer interrupt slot, lifted** (`irq_localPathG4`, `irq_avoidW7G4`: no [W]; `AvDecA` from the premise
-record). -/
+/-- **Timer interrupt slot, lifted** (`irq_localPathG4`, `irq_avoidW7G4`, `irq_avDecA`: no [W]). -/
 def irqSlotVA : SlotCA M (IrqArgA S) where
-  Prem i K m := IrqPremVA st ar hA hm M i K m
+  Prem i K m := IrqPremVA st M i K m
   path i K m hK h :=
     irq_localPathG4 (T := i.T) (Cs := i.Cs) (Ω := i.Ω) (H := i.H) (Sg := i.Sg) (Rp := i.Rp)
       (Scs := i.Scs) (Nt := i.Nt) (Z := i.Z) (Ac := i.Ac) (irq := i.irq) (m := m) (pl := i.pl) (lk := i.lk)
       ar hA (M.base K hK) (M.user K hK) hm h.eu h.lk h.pl h.ol h.ub h.sl h.vc.rve
   C i K m hK h :=
     { av := irq_avoidW7G4 ar hA (M.base K hK) (M.user K hK) hm h.eu h.lk h.pl h.ol h.ub h.sl h.vc.rve (M.vn K hK)
-      dec := h.dec hK
+      dec := irq_avDecA ar hA (M.base K hK) (M.user K hK) hm h.eu h.lk h.pl h.ol h.ub h.sl h.vc.rve (M.vn K hK)
       prog := IsProg.on (irq_isProg S i.irq i.pl) _ _ _
       vqU := fun s b v hp hq hb ha => h.vc.vqU s b v hp hq.1 hq.2 hb ha }
 
@@ -353,7 +342,7 @@ theorem vmFSlotVA_startAt {ν : Type} (vq : SlotNA M ν) {i : VmFArgA S} {K : M.
 
 /-- **Starting the `TCB_SetTimer` slot**: at a `StEntK` state with `VcEnt` / `VcOut`, under `StPremVA`. -/
 theorem stSlotVA_startAt {ν : Type} (vq : SlotNA M ν) {i : StArgA S} {K : M.KV} {m : U64 → U64} {hK : M.ROK K}
-    (h : StPremVA st ar hA hm M i K m) {c : U64} {hs : U64 → Prop} {μ : U64 → U64} (σ : S) (a : A)
+    (h : StPremVA st M i K m) {c : U64} {hs : U64 → Prop} {μ : U64 → U64} (σ : S) (a : A)
     (hP : StEntK (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.target m σ)
     (hE : VcEnt (M.toK K) (M.vcpuOf K) (L.mem σ) (L.curW σ)) (hO : VcOut (M.Vc K) (L.ksb σ) (L.mem σ))
     (hc : L.cpu σ = c) (hl : i.lk σ = hs) (hμ : ∀ x, Aligned x → x ∉ (M.toK K).user → L.mem σ x = μ x) :
@@ -362,7 +351,7 @@ theorem stSlotVA_startAt {ν : Type} (vq : SlotNA M ν) {i : StArgA S} {K : M.KV
 
 /-- **Starting the timer-interrupt slot**: at an `IrqEntM` state with `VcEnt` / `VcOut`, under `IrqPremVA`. -/
 theorem irqSlotVA_startAt {ν : Type} (vq : SlotNA M ν) {i : IrqArgA S} {K : M.KV} {m : U64 → U64} {hK : M.ROK K}
-    (h : IrqPremVA st ar hA hm M i K m) {c : U64} {hs : U64 → Prop} {μ : U64 → U64} (σ : S) (a : A)
+    (h : IrqPremVA st M i K m) {c : U64} {hs : U64 → Prop} {μ : U64 → U64} (σ : S) (a : A)
     (hP : IrqEntM (M.toK K) st i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.irq m σ)
     (hE : VcEnt (M.toK K) (M.vcpuOf K) (L.mem σ) (L.curW σ)) (hO : VcOut (M.Vc K) (L.ksb σ) (L.mem σ))
     (hc : L.cpu σ = c) (hl : i.lk σ = hs) (hμ : ∀ x, Aligned x → x ∉ (M.toK K).user → L.mem σ x = μ x) :

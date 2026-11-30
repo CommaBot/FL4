@@ -1275,7 +1275,7 @@ open Fl4Spec Fl4Proofs.P3 Fl4Proofs.P3.SInv Fl4Proofs.P3.SInvV Fl4Proofs.P3.SInv
 section
 set_option maxHeartbeats 1000000
 theorem boot_noIo_B (f l : IoPort) : ¬ Has (σB (Z := Unit)) f l := by
-  rintro ⟨p, cref, hc⟩
+  rintro ⟨p, cref, o, hc⟩
   simp only [σB, kheapB, Function.update_apply] at hc
   split_ifs at hc <;>
     first
