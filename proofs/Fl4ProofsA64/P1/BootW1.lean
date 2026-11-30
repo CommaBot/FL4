@@ -33,6 +33,11 @@ are `w0`'s, with the words `create_root_task` writes there changed, and the root
 * `create_untypeds`: no device region; the free regions are `[UT, UT + 2^20)` (`UT = 2^41`) and the root-server block
   (which `take_rootserver_mem` takes whole), so one RAM untyped `Untyped (UT, 20, 0, false)` in slot `52 + nc`, its
   memory cleared (`clear_dirty`).
+* (gen 4) **the slots' CDT (MDB) words** (`mdbR`, `rtW` at 16 / 48 / 80): every root CNode slot `write_slot` fills
+  (boot.rs l.127–132: `clear`, `set_cap`, `set_revocable`, `set_first_badged`) has `PREV = 0`, `NEXT =
+  REVOCABLE | FIRST_BADGED`; `init_root_thread`'s three `cdt::insert`s (l.714–716; `is_cap_revocable` false for a
+  CNode / PML4 / frame cap, `src.next` null) set the TCB slots' `PREV` to the source slots 2 / 3 / 10, their `NEXT`
+  to 0, and the sources' `NEXT` link to the TCB slots (flags kept).
 
 **Fixed small counts** (what this witness fixes): one image page (at `IM = 2^42`, virtual `V0 = 2^22`), so one
 table per level; one RAM untyped; no device untyped; `v_entry = V0`. The cores `nc ≤ 128`, the block `kb`, the idle
@@ -40,8 +45,7 @@ area `ib`, `now`, the idle period `mt`, the time slice `sl` and `KERNEL_ROOT = r
 
 **Idealised** (no fact this line closes reads them):
 * the user frames' contents (the image, the IPC buffer, the BootInfo and extra BootInfo records) are an arbitrary
-  function `uw`; the CDT (MDB) words of the slots (`write_slot`'s revocable / first-badged bits, `cdt::insert`'s
-  links) are zero;
+  function `uw`;
 * the `EL2` re-labelling of IRQ states after `create_root_task` (aarch64 lib.rs:756–767) is not applied (the EL1
   case);
 * memory outside the objects is zero, as in `w0`.
@@ -199,7 +203,8 @@ def rtW (ib : U64) (o : Nat) : U64 :=
   if o = 64 then bwv (13 * TGb + 3 * 1125899906842624 + IPb) else if o = 256 then bwv 4202496 else
   if o = 512 ∨ o = 528 then bwv 4194304 else if o = 520 then 320#u64 else if o = 3328 then 1#u64 else
   if o = 3440 ∨ o = 3448 then 255#u64 else if o = 3464 then bwv SCb else if o = 3512 then bwv 4198400 else
-  if o = 3584 then ib else if o = 3600 then 8534995790369615730#u64 else if o = 3608 then 29285#u64 else 0#u64
+  if o = 3584 then ib else if o = 3600 then 8534995790369615730#u64 else if o = 3608 then 29285#u64 else
+  if o = 16 then bwv (RRb + 64) else if o = 48 then bwv (RRb + 96) else if o = 80 then bwv (RRb + 320) else 0#u64
 
 /-- The root SC's word `o`: `TCB`, `REFILL_MAX` 2, tail 1, refills `(now, sl), (now, 0)`. -/
 def rscW (now sl : U64) (o : Nat) : U64 :=
@@ -211,10 +216,19 @@ def l3W (o : Nat) : U64 :=
   if o = 0 then bwv (pgE IMb) else if o = 8 then bwv (pgE IPb) else if o = 16 then bwv (pgE BIb) else
   if 24 ≤ o ∧ o < 280 then bwv (pgE (EFb + 4096 * ((o - 24) / 8))) else 0#u64
 
+/-- **Root CNode slot `i`'s MDB word at `o ∈ [16, 32)`** (gen 4): `PREV` (16) zero; `NEXT` (24) of a written slot
+(`write_slot`: `set_revocable` / `set_first_badged`) `REVOCABLE | FIRST_BADGED` (`3 · 2^48`), and for slots 2 / 3 / 10
+(`InitThreadCNode` / `InitThreadVSpace` / `InitThreadIPCBuffer`) also the link `cdt::insert` sets to the root TCB's
+`CTABLE` / `VTABLE` / `BUFFER` slot (`src.set_next(dest)`); a `Null` slot (first cap word 0) is never written. -/
+def mdbR (nc i o : Nat) : U64 :=
+  if o < 24 ∨ cw0 nc i = 0 then 0#u64 else if i = 2 then bwv (3 * P48b + RTb) else
+  if i = 3 then bwv (3 * P48b + RTb + 32) else if i = 10 then bwv (3 * P48b + RTb + 64) else bwv (3 * P48b)
+
 /-- **Word `o` of the root-server block** (module docstring); `b` its address, for the user frames' `uw`. -/
 def rootW (ib : U64) (nc : Nat) (now sl : U64) (uw : U64 → U64) (o : Nat) (b : U64) : U64 :=
   if o < 262144 then
-    (if o % 32 < 8 then bwv (cw0 nc (o / 32)) else if o % 32 < 16 then bwv (cw1 nc (o / 32)) else 0#u64)
+    (if o % 32 < 8 then bwv (cw0 nc (o / 32)) else if o % 32 < 16 then bwv (cw1 nc (o / 32)) else
+      mdbR nc (o / 32) (o % 32))
   else if o < 393216 then uw b
   else if o = 393216 then bwv (tabE L1b)
   else if o = 397320 then bwv VSb
