@@ -2946,6 +2946,140 @@ MODULES.update({
            for n in ['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro']],
         re=_I4_RE + [(r'\bX86PageMap\b', 'ARMPageMap')]),
 })
+# P2-A64I gen 6 (stage 1b / 2: the rule-8 decline package). x86_64 invj gens 7-8's `IoRSR` package
+# (`InvDelPteIoR`, `InvDelPteDecR`, `InvDelPteRaR`: the CNode-arm declines over a region-tagged read set) with the
+# AArch64 `IoRSR` also tagged `NoGuestO` (hand `P2/IoRSRA.lean`: a rule-8 offset of a TCB only for the current
+# thread), so that `IoRSR (ptU K) ⊆ PmRS K` for an unbound caller at a layout without VCPUs and `PmDecW` / `PmRaW` /
+# `PmRoW` are discharged as on x86_64 (`InvPmDecR`). Delete-with-PTE (`InvDelPte*`) reuses the package verbatim.
+_I6_NOTE = ('\n\nAArch64 copy (P2-A64I gen 6, `xtask/scripts/port_p2_a64.py`): `IoRSR` also carries the rule-8 tag '
+            '`NoGuestO` (hand\n`P2/IoRSRA.lean`: a register / `STATE` offset of a TCB is read only for the current '
+            'thread), so `ioRSR_of` takes\n`RegG` (region not `.none`, and the tag); the kernel-state block is 223488 '
+            'bytes; the message register `R10` is `X2`;\nthe prefix writes `NEXT_IP - 4`; pte\'s `ioRSR_P` / '
+            '`ksNoE_conv` (x86_64 `IoRSP`) are not ported. Other deltas are marked `-- a64:`.\n-/\n')
+_I6_NOTE_D = ('\n\nAArch64 copy (P2-A64I gen 6, `xtask/scripts/port_p2_a64.py`): over the AArch64 `IoRSR` '
+              '(`P2/InvDelPteIoR.lean`, with\nthe rule-8 tag); the prefix writes `NEXT_IP - 4`; the message register '
+              '`R10` is `X2`; other deltas are marked `-- a64:`.\n-/\n')
+_I6_RE = _NB_REG + _NB_SLOT8 + _NB_LT_RE
+MODULES.update({
+    'InvDelPteIoR': {
+        'imports': {'Fl4Proofs.P2.InvDelPteP': 'Fl4ProofsA64.P2.IoRSRA'},
+        'text': [('\n-/\nimport ', _I6_NOTE + 'import '),
+                 ('import Fl4ProofsA64.P2.IoRSRA  -- a64: x86_64 P2.InvDelPteP\n',
+                  'import Fl4ProofsA64.P2.IoRSRA  -- a64: x86_64 P2.InvDelPteP\n'
+                  'import Fl4ProofsA64.P2.InvDelEntB  -- a64: `IoPre.lockSlot` (x86_64 via InvDelPteP)\n'),
+                 ('`o < 13568`', '`o < 223488`'),
+                 ('    (region K x ≠ .none ∨ ∃ o : U64, o.val < 13568 ∧ x = core.num.U64.wrapping_add K.ksb o)\n',
+                  '    (region K x ≠ .none ∨ ∃ o : U64, o.val < 223488 ∧ x = core.num.U64.wrapping_add K.ksb o) ∧\n'
+                  '    NoGuestO (L := L) K s x  -- a64: the rule-8 tag (`P2/IoRSRA.lean`)\n'),
+                 ('theorem ioRSR_of {x : U64} (h : IoRS (st := st) K Locks s x) (hr : region K x ≠ .none) : '
+                  'IoRSR st K Locks s x :=\n  ⟨h, Or.inl hr⟩\n',
+                  'theorem ioRSR_of {x : U64} (h : IoRS (st := st) K Locks s x)\n'
+                  '    (hr : region K x ≠ .none ∧ ∀ t, region K x = .tcb t → OwnMapV.GuestOff (x.val - t.val) → '
+                  't = L.curW s) :  -- a64: `RegG`\n    IoRSR st K Locks s x :=\n  ⟨h, Or.inl hr.1, hr.2⟩\n'),
+                 ('  ⟨ioRSR_of (P.home h1 h2 h8 hg htm).1 (by rw [P.lay.tcbw _ (P.hT _ P.cT) off h1 h2]; simp),\n',
+                  '  ⟨ioRSR_of (P.home h1 h2 h8 hg htm).1 (regG_cur (P.lay.tcbw _ (P.hT _ P.cT) off h1 h2)),  -- a64\n'),
+                 ('  ioRSR_of (P.gate ht h1 h2 h8 hg) (by rw [P.lay.tcbw _ (P.hT _ ht) off h1 h2]; simp)\n',
+                  '  ioRSR_of (P.gate ht h1 h2 h8 hg) (regG_tcb (P.lay.tcbA _ (P.hT _ ht)) (P.lay.tcbw _ (P.hT _ ht) off h1 h2) h2\n'
+                  '    (by unfold GateField at hg; unfold OwnMapV.GuestOff; omega))  -- a64: a gate field is no rule-8 offset\n'),
+                 ('  ⟨P.ksw ho h8, Or.inr ⟨o, by omega, by rw [P.kb]⟩⟩\n',
+                  '  ⟨P.ksw ho h8, Or.inr ⟨o, by omega, by rw [P.kb]⟩, fun t ht _ => by  -- a64: a kernel-global word is region `.none`\n'
+                  '    have kf := P.lay.ksf.2\n'
+                  '    rw [P.kb] at kf\n'
+                  '    have hv : (core.num.U64.wrapping_add (L.ksb s) o).val = (L.ksb s).val + o.val := by\n'
+                  '      simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega\n'
+                  '    rw [P.lay.ks _ (P.ksw (Locks := Locks) ho h8).1 (by rw [hv, P.kb]; omega) (by rw [hv, P.kb]; omega)] at ht\n'
+                  '    cases ht⟩\n'),
+                 ('  have := P.lay.tcbw _ (P.hT _ hT) 3528#u64 (by simp) (by simp)\n  unfold fld at this; rw [this]; simp\n',
+                  '  exact regG_tcb (P.lay.tcbA _ (P.hT _ hT)) (P.lay.tcbw _ (P.hT _ hT) 3528#u64 (by simp) (by simp)) (by simp)\n'
+                  '    (by unfold OwnMapV.GuestOff; simp)  -- a64: `TIMER_DEADLINE` is no rule-8 offset\n')],
+        're': _I6_RE + [(r'(?s)\nnamespace Fl4ProofsA64\.P2\.E2EP\n.*\Z',
+                         '\n-- a64: not ported ioRSR_P, ksNoE_conv (x86_64 pte\'s `IoRSP`)\n')],
+    },
+    'InvDelPteDecR': {
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _I6_NOTE_D + 'import '),
+                 ('import Fl4Proofs.P2.InvDelPteIoR\n',
+                  'import Fl4Proofs.P2.InvDelPteIoR\nimport Fl4ProofsA64.P2.InvDec  -- a64: the decline lemmas (x86_64 via InvDelPteP)\n')],
+        're': _I6_RE,
+    },
+    'InvDelPteRaR': {
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _I6_NOTE_D + 'import '),
+                 ('import Fl4Proofs.P2.InvOnce\n',
+                  'import Fl4Proofs.P2.InvOnce\nimport Fl4ProofsA64.P2.InvPrune  -- a64: `InvSlotCN`, `hil_eq_G` (x86_64 via InvDelPteP)\n')],
+        're': _I6_RE,
+    },
+})
+# `dec`, `ra`, `ro` of the PageMap slot (x86_64 pte gen 11's `alt_ptU`, `pm_dec`, `pm_ra`, `pm_ro`) over the AArch64
+# `IoRSR (ptU K)`: `pmRS_of_ptUR` (tagged words are no `Special` words, `notSpecial_of_noGuestO`), `alt_ptUR`,
+# `pm_seenR` (the seen words by `lockSlotR`), the CNode-arm declines `inv_alt_not_accR` / `inv_ra_decR` /
+# `inv_dec_guardRSR`. `pm_dec`'s `mguard` conjunct lifts the declined writes by `stepOKV_of_stepOK` at the [J]
+# `RegionOKP K`'s `base` (x86_64: `regionOKV_of_empty`, `K.vcpus = ∅`).
+_I6_PMR_NOTE = """/-
+# P2 (line P2-A64I, generation 6): `dec`, `ra`, `ro` of the AArch64 PageMap slot (x86_64 pte gen 11)
+
+Generated from x86_64's `P2/InvPmDec.lean` (`alt_ptU`, `pm_dec`, `pm_ra`, `pm_ro`; the rest of that module is AArch64
+`P2/InvPmDec.lean`). x86_64 reads the declining run's alternative through the whole `IoRS (ptU K)` (`alt_ptU`), which
+AArch64's rule 8 breaks (another bound thread's registers are `own`-readable but owned by its VCPU's lock under
+`ownV`). Here the declines go through the region-tagged read set with the rule-8 tag (`P2/InvDelPteIoR.lean`,
+`P2/IoRSRA.lean`): the declining path reads the caller's registers only (unbound: `GateEp`'s [P] `CurUnbound`), other
+TCBs' non-register fields, node, kernel-global, SC and slot words, and no VCPU word.
+
+* **`pmRS_of_ptUR`**: `IoRSR (ptU K) s ⊆ PmRS K s` at a `GateEp` state (`notSpecial_of_noGuestO`, `pmRS_of_ptUS`);
+* **`alt_ptUR`**: an alternative over `PmRS K` is one over `IoRSR (ptU K)`;
+* `pm_seenR`: the plan's seen words are in `IoRSR (ptU K)` (`IoPre.lockSlotR`);
+* **`pm_dec`** (`PmDecW`), **`pm_ra`** (`PmRaW`), **`pm_ro`** (`PmRoW` of `R.invBodyPmG`): x86_64's proofs over
+  `inv_alt_not_accR`, `inv_ra_decR`, `inv_dec_guardRSR` (`P2/InvDelPteDecR.lean`, `P2/InvDelPteRaR.lean`). `pm_dec`
+  takes [J] `hK : RegionOKP K`: its `mguard` conjunct lifts the declined prefix writes to `ownV` by
+  `stepOKV_of_stepOK` at `hK.base` (x86_64 used `regionOKV_of_empty`, i.e. `K.vcpus = ∅`; VCPUs stay allowed here).
+
+Premises: `hA`; `pm_dec` also [J] `hK`. No existing statement changes. AArch64 copy (`xtask/scripts/port_p2_a64.py`):
+other deltas are marked `-- a64:`.
+-/
+import Fl4ProofsA64.P2.InvPmDec
+import Fl4ProofsA64.P2.InvDelPteRaR
+"""
+_I6_SEENR = """
+/-- (a64) **The plan's seen words are in `IoRSR (ptU K)`** (`pm_seen` over the tagged read set; no premise). -/
+theorem pm_seenR (hJ : InvJA (L := L) K.toKLayout s) (hq : PmQF st Cs Ω Sg Ac Locks p K μ s)
+    (P : IoPre st K.ptU T Cs Ω H Sg Rp Scs Nt Z Ac s) :
+    ∀ x, SeenW p x → IoRSR st K.ptU Locks s x := by
+  intro x hx
+  obtain ⟨-, -, -, -, -, -, hsl, -, hlk, hSn⟩ := pm_core hq
+  have h0 : p.slot ≠ 0#u64 := fun e => hJ.slots0 (e ▸ hsl)
+  rcases hSn x hx with rfl | rfl
+  · exact P.lockSlotR hsl (hlk h0) (by simp [layout.cte.CAP0]) (by simp [layout.cte.CAP0])
+  · exact P.lockSlotR hsl (hlk h0) (by simp [layout.cte.CAP1]) (by simp [layout.cte.CAP1])
+"""
+_I6_RSR = """/-- (a64) **`IoRSR (ptU K) ⊆ PmRS K`** at a state with the epoch data: a tagged word is no `Special` word for the
+unbound caller at a layout without VCPUs (x86_64 `pmRS_of_ptU` over `IoRS`). -/
+theorem pmRS_of_ptUR (h : GateEp st K s) {x : U64} (hx : IoRSR st K.ptU Locks s x) : PmRS st K Locks s x :=
+  pmRS_of_ptUS hx.1 (notSpecial_of_noGuestO h.nv h.ub hx.2.2)
+
+"""
+MODULES.update({
+    'InvPmDec@InvPmDecR': {
+        'keep': ['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro'],
+        'text': [('theorem pm_dec (hA : P0.ArchTotal ar) (number : I64) :\n',
+                  'theorem pm_dec (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`\n'),
+                 ('/-- **`dec` of the PageMap slot** (`PmDecW`; no premise beyond `hA`). -/',
+                  '/-- **`dec` of the PageMap slot** (`PmDecW`; a64: [J] `hK`, the layout facts of `mguard`\'s lift). -/'),
+                 ('    have hKV := E2EV.regionOKV_of_empty hJ.regionOK hG.nv (K := K.toKLayoutV)\n',
+                  '    have hKV : OwnMapV.RegionOKV K.toKLayoutV := hK.base  -- a64: x86_64 `regionOKV_of_empty` (`K.vcpus = ∅`)\n'),
+                 ('/-- **An alternative over `PmRS K` is one over `IoRS (ptU K)`.** -/\ntheorem alt_ptU ',
+                  _I6_RSR + '/-- **An alternative over `PmRS K` is one over `IoRSR (ptU K)`** (a64: x86_64 `alt_ptU` over '
+                  '`IoRS`). -/\ntheorem alt_ptUR ')],
+        're': [(r'(?s)\A/-.*?\n-/\n(import [^\n]*\n)+', _I6_PMR_NOTE.replace('\\', '\\\\')),
+               (r'\balt_ptU hG\b', 'alt_ptUR hG'), (r'\bpm_seen hJ\b', 'pm_seenR hJ'),
+               (r'IoRS \(st := st\) K\.ptU Locks s\b', 'IoRSR st K.ptU Locks s'),
+               (r'\binv_alt_not_acc hA\b', 'inv_alt_not_accR hA'), (r'\binv_ra_dec hA\b', 'inv_ra_decR hA'),
+               (r'\binv_dec_guardRS hA\b', 'inv_dec_guardRSR hA'), (r"\bpmRS_of_ptU (h|hG) hx\b", r"pmRS_of_ptUR \1 hx"),
+               (r'\(P\.nd \(Locks := Locks\) layout', '(P.ndR (Locks := Locks) layout'),
+               (r'-- a64: not ported (pm_seen)\n', r'-- a64: in P2/InvPmDec.lean: \1\n' + _I6_SEENR.replace('\\', '\\\\')),
+               (r'-- a64: not ported pmRS_of_ptU\n', '-- a64: not ported pmRS_of_ptU (false under rule 8: `pmRS_of_ptUS`, `pmRS_of_ptUR`)\n'),
+               (r'-- a64: not ported (?!pmRS_of_ptU )([^\n]*)', r'-- a64: in P2/InvPmDec.lean: \1')],
+    },
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
