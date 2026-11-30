@@ -9,8 +9,9 @@ and S1A gen 7's `VcOK` / `VcTy` in a follow-up pass), with non-vacuous user and 
   `Tb = w1Tb` (`VsTy`), no VCPU (`Vc = ∅`).
 
 * **`w1_entryInvA`** (`EntryInvA`: `HeapOK`, `BXI`, `OSOK`, `UserOK` at `U`, `VsTy` at the root pool and tables, `ksw`),
-  **`w1_placeA`** (`PlaceA` [J]), **`w1_ubA`** (`UbA` [J] at `Ub`: `VcTy` / `VcOK` at `Vc = ∅` and the user frames
-  proved at this state — S1A gen 7 owes the general boot form);
+  **`w1_placeA`** (`PlaceA` [J]), **`w1_ubA`** (`UbA` [J] at `Ub`: `VcTy` / `VcOK` at `Vc = ∅` from S1A gen 7's
+  general boot lemmas `BootItemsU.columnV` (`UbFr.offOS`, `UbFr.usrW`, `VcOK.bootU`, `VcTy.bootU`), with `FrOff` at
+  this state, **`w1_frOff`**);
 * **`w1_epochA`**: **`EpochA bst K1 (w1S …).m`** at `K1 = layoutVA H kb nc OS Ub ∅ (w1S …).m`; **`w1_rok`**:
   `RegionOKV K1 ∧ UserOKV K1`;
 * **`w1_ex`**: one concrete instance (`kb = 2^30`, `ib = 2^31`, 128 cores): `BXI`, `BootItemsU`, `EntryInvA ∧ PlaceA ∧
@@ -19,6 +20,7 @@ and S1A gen 7's `VcOK` / `VcTy` in a follow-up pass), with non-vacuous user and 
 Named premises: none. Case facts: none new. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P1.BootW1Items
+import Fl4ProofsA64.P1.S1aBootV
 import Fl4ProofsA64.P2.BootEpA
 open Aeneas Aeneas.Std Result
 
@@ -115,56 +117,30 @@ theorem w1_placeA : PlaceA bst H1 OS1 w1U (w1Pp kb ib nc r now mt sl uw) S1 wher
     obtain ⟨g1, g2⟩ := hin
     rw [w1_pp P hp] at g1 g2; rw [vPL] at g1 g2; obtain ⟨-, h1, -⟩ := hb; omega
 
-/-- **`UbA` at `w1`** (no VCPU; the user frames). -/
+/-- **`FrOff` at `w1`**: every frame cap's page is off the `OS` slots, the nodes and the globals (S1A's
+`UbFr.offOS` / `UbFr.usrW` read it). -/
+theorem w1_frOff : FrOff bst (bootCs nc) OS1 (LawfulStore.ksb (st := bst) S1) S1 := by
+  intro y hy ptr size rights x1 x2 x3 x4 hc bits hbits
+  obtain ⟨rfl, hF⟩ := (w1_rootCap P hy).fr _ _ _ _ _ _ _ _ hc
+  rw [small_bits hbits, bw_two12]
+  have := P.kbR; have := P.ibR; have := P.w0.nc128; have := P.w0.apart
+  unfold FrPg at hF
+  refine ⟨fun y' hy' => ?_, fun c hc => ?_, ?_⟩
+  · rcases w1OS_val P hy' with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;>
+      rcases hF with ⟨f1, f2, -⟩ | e | e | e <;> omega
+  · have hc' : c.val < nc := hc
+    show kb.val + 223488 + c.val * 4288 + 4288 ≤ ptr.val ∨ _
+    left; rcases hF with ⟨f1, f2, -⟩ | e | e | e <;> omega
+  · show kb.val + 223488 ≤ ptr.val ∨ _
+    left; rcases hF with ⟨f1, f2, -⟩ | e | e | e <;> omega
+
+/-- **`UbA` at `w1`** (no VCPU; the user frames). `vty` / `vc` are S1A's boot column at `Ub`
+(`BootItemsU.columnV`, from `w1_items` and `w1_frOff`). -/
 theorem w1_ubA : UbA bst H1 (bootCs nc) OS1 ∅ (w1Pp kb ib nc r now mt sl uw) w1Ub S1 where
-  vty := {
-    obj := fun v hv => absurd hv (Set.notMem_empty v)
-    bnd := fun t ht => Or.inl (m1_vc P ht)
-    run := fun t ht => Or.inl (m1_run P ht)
-    usr := fun b hb => by
-      have := P.kbR; have := P.ibR; have := P.w0.nc128
-      obtain ⟨hal, hp⟩ := ub_pos hb
-      have hR : RRb ≤ b.val ∧ (b.val < RTb ∨ RTb + 4096 ≤ b.val) ∧ (b.val < SCb ∨ SCb + 128 ≤ b.val) := by
-        rcases hp with ⟨j, j1, j2, j3, g1, g2⟩ | ⟨g1, g2⟩ <;> omega
-      refine ⟨⟨hal, fun t ht => ?_, fun c hc => ?_⟩, fun e he => ?_, fun hf => ?_, fun o ho _ e => ?_,
-        fun c hc hin => ?_⟩
-      · rcases w1T P ht with h | rfl
-        · obtain ⟨c, hc, e⟩ := bootH_tcbs h; rw [bw_two12]; omega
-        · rw [vRT, bw_two12]; omega
-      · have hc' : c.val < nc := hc
-        show b.val < kb.val + 223488 + c.val * 4288 ∨ kb.val + 223488 + c.val * 4288 + 4288 ≤ b.val
-        omega
-      · rcases he with h | h
-        · exact (noK1 P h (Or.inl rfl)).elim
-        · exact (noK1 P h (Or.inr rfl)).elim
-      · rcases frame1_pos P hf with h | ⟨g1, g2⟩
-        · obtain ⟨c, hc, g1, g2⟩ := frame_pos P.w0 h; omega
-        · omega
-      · have hk := P.w0.kbw
-        have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
-        have e' : wa kb o = b := e
-        have := congrArg UScalar.val e'
-        rw [hv] at this; omega
-      · obtain ⟨g1, g2⟩ := hin
-        rcases w1Sc P hc with ⟨h, hz⟩ | ⟨rfl, hz⟩
-        · obtain ⟨c', hc', e, -⟩ := memS P.w0 h
-          rw [hz, bw_two8] at g2; omega
-        · rw [hz, bw_two7, vSC] at g2; rw [vSC] at g1; omega
-    buf := fun t ht h => absurd (m1_run P ht) h
-    ks := fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v) }
-  vc := {
-    os := fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v)
-    sc := fun b hb => by obtain ⟨v, hv, -⟩ := hb; exact absurd hv (Set.notMem_empty v)
-    ubos := fun b hb hin => by
-      obtain ⟨y, hy, g1, g2⟩ := hin
-      have := P.ibR; have := P.w0.apart
-      obtain ⟨-, hp⟩ := ub_pos hb
-      rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ <;>
-        rcases hp with ⟨j, j1, j2, j3, h1, h2⟩ | ⟨h1, h2⟩ <;> omega
-    ubv := fun b _ hv => by obtain ⟨v, hv, -⟩ := hv; exact absurd hv (Set.notMem_empty v)
-    bcov := w1_sbW P
-    fit := fun v hv => absurd hv (Set.notMem_empty v)
-    disj := fun v hv => absurd hv (Set.notMem_empty v) }
+  vty := (BootItemsU.columnV (w1_items P) (w1H_ok P) (w1_frameOK P) (w1_frOff P) (fun b hb => (ub_pos hb).1)
+    P.w0.kbw).2
+  vc := (BootItemsU.columnV (s := S1) (w1_items P) (w1H_ok P) (w1_frameOK P) (w1_frOff P)
+    (fun b hb => (ub_pos hb).1) P.w0.kbw).1
   ub := fun b hb => by
     obtain ⟨hal, ⟨j, j1, j2, j3, g1, g2⟩ | ⟨g1, g2⟩⟩ := ub_pos hb
     · have hv : (bwv (RRb + 4096 * j)).val = RRb + 4096 * j := wv (by omega)
