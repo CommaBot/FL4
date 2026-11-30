@@ -84,6 +84,14 @@ The Architect's CutVtA plan: **`SlotNA.sum`** (two `vq` slots side by side, inde
 states `VtEntB`), **`vreSlotVB`** (`vre_localPathX` over `VrePremVB`: `lv` [J], `hEU` [J], `rd` [P]; entry states
 `VrePre`); **`vqSlotVB`** = `vxSlotVB'` ⊕ (`vtSlotVB` ⊕ `vreSlotVB`). `serializable_fl4_localVXb'` is updated in
 place: its `vq` slot is `vqSlotVB` (statement otherwise unchanged; proof unchanged). No [W].
+
+## gen 11: the VM-timer entry facts from `LayVt` (`P2/CutVtA.lean`)
+
+The Architect's ruling of 03:20Z (option (a)), CutVtA's records updated in place: `VtEntB` is `VBase` + `hub` [P]
+(PR #134) + `aff` [J] (S1a) + `tbP` [J] (S1a); `ntw`, `sl`, `ly` (but its pools' half `tbP`) come from `LayVt`
+(`LayVt.ntw` / `.sl` / `.ly`, in `VtEntB.toA`); `hEU` is discharged in both records (`LayVt.wrT` / `.wrB`); the
+`arm_vm_entry_ready` slot's entry states are `VBase`. `LayVt` [J] (S1a) gains `i.Sg = i.H.frame`. So `vtSlotVB` asks
+`lv` [J], `hmA` [J], `rd` [P] and `vreSlotVB` `lv` [J], `rd` [P]. This module's statements are textually unchanged.
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
