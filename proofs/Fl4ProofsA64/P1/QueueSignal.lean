@@ -13,7 +13,8 @@ signal's state (P3: `JAtZ.bufOK`, `JAtZ.bufU_out`; P1's entry: `XferHyps.buf`).
 a64 (AArch64 rework):
 * `vcpu.signal_completes` is `ok false` on AArch64 (`vcpu.signal_completes.never`), so the report branch of
   `send_signal` (x86_64's `vcpu.report.xf` / `.blk`, `signal_vm`, `maybe_donate_sched_context.tinvB`,
-  `vcpu.signal_completes.blk`) is dead and left out; `hU` / `hbuf` of `send_signal.tinv` are kept but unused.
+  `vcpu.signal_completes.blk`) is dead and left out; `hU` / `hbuf` of `send_signal.tinv` are kept but unused
+  (gen 150: its body is `send_signal.tinv0`, the same statement without `U`, `hU`, `hbuf`; `tinv` a one-line wrapper).
 * `kick_guest` is `remote_tcb_stall` (IPI writes): `notification.kick_guest.tinv` replaces x86_64's
   `kick_guest.same`.
 * The SC donation's `migrate_tcb` needs the donee's `RUN_VCPU` 0: `maybe_donate_sched_context.tinv` and
@@ -635,19 +636,12 @@ theorem notification.kick_guest.tinv {A : Type _} {ar : machine.Arch A} (hA : P0
   simp only [WP.uncurry'_pair] at hh ⊢
   exact ⟨⟨Q, R, hh.1⟩, hh.2.1, hh.2.2.1, hh.2.2.2.1, hh.2.2.2.2.1⟩
 
-/-- seL4 `sendSignal`: an idle notification with a bound thread blocked on
-receive wakes it (its receive is cancelled), otherwise it becomes active; a
-waiting notification wakes its first waiter; an active one accumulates the
-badge.  The woken thread gets the badge, the notification's SC (if unbound),
-and is a switch candidate.  (int6, FL4 #80 / #85) A bound `TS_RUNNING_VM`
-thread whose VMEnter `signal_completes` has it completed by `vcpu.report`,
-which for a full-state caller writes words of its IPC buffer: hence the
-placement of the threads' IPC buffers in the user words `U` (`hU`, `hbuf`). -/
-theorem notification.send_signal.tinv {U : Set U64} {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+/-- (a64, gen 150) **`send_signal.tinv`'s body without the IPC-buffer placement** (`U`, `hU`, `hbuf`): the
+VM-report branch that read them is dead on AArch64 (`vcpu.signal_completes.never_spec`), so `send_signal` keeps
+`TInv` from `TInv`, the signalled notification and [J] `RunVcpuInv` alone. -/
+theorem notification.send_signal.tinv0 {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (s : S) (a : A) (n badge : U64) (h : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hn : n ∈ Nt)
-    (hH : H n = some .ntfn) (hU : ∀ b ∈ U, UsrW st T Cs H Sg Scs Z s b)
-    (hbuf : ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
-    (hRV : RunVcpuInv st T s) :
+    (hH : H n = some .ntfn) (hRV : RunVcpuInv st T s) :
     notification.send_signal st ar s a n badge ⦃ s' _ => TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
   have hI := h
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
@@ -781,6 +775,24 @@ theorem notification.send_signal.tinv {U : Set U64} {A : Type _} {ar : machine.A
       obtain ⟨b1, tm1⟩ := ntfn_badge_all (v := i ||| badge)
         (⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) hn
       exact (WP.spec_ok _).2 (hI.of_tmfr b1 tm1)
+
+/-- seL4 `sendSignal`: an idle notification with a bound thread blocked on
+receive wakes it (its receive is cancelled), otherwise it becomes active; a
+waiting notification wakes its first waiter; an active one accumulates the
+badge.  The woken thread gets the badge, the notification's SC (if unbound),
+and is a switch candidate.  (int6, FL4 #80 / #85) A bound `TS_RUNNING_VM`
+thread whose VMEnter `signal_completes` has it completed by `vcpu.report`,
+which for a full-state caller writes words of its IPC buffer: hence the
+placement of the threads' IPC buffers in the user words `U` (`hU`, `hbuf`).  (a64, gen 150) The body is
+`send_signal.tinv0`'s: on AArch64 that branch is dead (`vcpu.signal_completes.never_spec`), so `hU` / `hbuf` are
+unused. -/
+theorem notification.send_signal.tinv {U : Set U64} {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (s : S) (a : A) (n badge : U64) (h : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hn : n ∈ Nt)
+    (hH : H n = some .ntfn) (hU : ∀ b ∈ U, UsrW st T Cs H Sg Scs Z s b)
+    (hbuf : ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
+    (hRV : RunVcpuInv st T s) :
+    notification.send_signal st ar s a n badge ⦃ s' _ => TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
+  notification.send_signal.tinv0 hA s a n badge h hn hH hRV
 
 
 /-! ## (int6) The IPC-buffer placement and the words `lookup_ipc_buffer` reads -/
