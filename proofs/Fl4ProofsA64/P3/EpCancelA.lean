@@ -27,7 +27,9 @@ interface; no named premise.
 (gen 5, ruling Q1) `SchedOpsEA.stable` takes `NoBlockE`: `set_thread_state_rel` takes the step's `NoBlockE` (`hNB`),
 `ep_dequeue_rel` gives it by `NoBlockE.updO` (no TCB changes), and `restart_spine` / `restart_rel` take the restarted
 thread's state blocked on an endpoint (`hblk : inClass ∧ ¬ runnable`, from the queue): `Restart` without a fault is
-`NoBlockE`'s branch 2 (`inClassR` with no fault), `Inactive` with one its branch 3.
+`NoBlockE`'s branch 2 (`inClassR` with no fault), `Inactive` with one its branch 3. For `cancel_ipc`
+(`P3/EpCancelIpcA`): `set_thread_state_from` (one `stable` step for endpoint writes since an earlier state;
+`set_thread_state_rel` is its instance) and `ep_dequeue_raw` (`ep_dequeue_rel` without `SR`: its writes and spec step).
 
 Kernel cost: the restart (`restart_spine` / `restart_cut` / `restart_cutI` / `restart_from_state`) and the loop's
 dequeue step (`badged_deq`, `rrb_deq_mem`, `epDeq_send_rm`) are separate declarations: checked inside one proof
@@ -114,6 +116,31 @@ theorem write_state_rel (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State U
   refine Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inl ⟨ha.2.1, ?_⟩⟩))
   rw [val_st hta]; unfold TWOffN; omega
 
+/-- (gen 5) Two endpoint write sets compose. -/
+theorem WritesIn.ew {s1 s2 s3 : S} (h1 : WritesIn st s1 s2 (EWrite T E R Bf)) (h2 : WritesIn st s2 s3 (EWrite T E R Bf)) :
+    WritesIn st s1 s3 (EWrite T E R Bf) :=
+  (h1.trans h2).mono fun _ h => h.elim id id
+
+/-- (gen 5) **`set_thread_state t ts`** after endpoint writes / spec steps from `(s0, σ0)`, with one `stable` step for
+the whole (ruling Q4b: `cancel_ipc`'s fault clear, dequeue and state write before `schedule_tcb`). -/
+theorem set_thread_state_from (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s0 : S}
+    {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) (s : S) (σ : Fl4SpecA64.State Unit)
+    (hR : EpStateRel T E R Bf (L.mem s) σ) (hW0 : WritesIn st s0 s (EWrite T E R Bf)) (hS0 : EpStep σ0 σ)
+    {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (ts : Fl4SpecA64.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts)
+    (hNB : NoBlockE σ0 (updK σ (specPtr t) (.tcb { x with tcbState := ts }))) :
+    sched.set_thread_state st s t code ⦃ s' =>
+      EpStateRel T E R Bf (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
+      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ := by
+  unfold sched.set_thread_state
+  step with obj.Tcb.set_state.spec as ⟨s1, hs1⟩
+  subst hs1
+  obtain ⟨hR1, hW1, hS1⟩ := write_state_rel hP s σ hR ht hk hq ts hts code hcode
+  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 (hO.stable _ _ _ _ hSR0 (WritesIn.ew hW0 hW1) (hS0.trans hS1) hNB) ht) ?_
+  rintro s2 ⟨hf, hS⟩
+  exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS⟩
+
 /-- **`set_thread_state t ts`** for a thread in no endpoint queue and a state that is `Inactive`, `Running` or
 `Restart`. -/
 theorem set_thread_state_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
@@ -124,29 +151,23 @@ theorem set_thread_state_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E 
     (hNB : NoBlockE σ (updK σ (specPtr t) (.tcb { x with tcbState := ts }))) :
     sched.set_thread_state st s t code ⦃ s' =>
       EpStateRel T E R Bf (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
-      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ := by
-  unfold sched.set_thread_state
-  step with obj.Tcb.set_state.spec as ⟨s1, hs1⟩
-  subst hs1
-  obtain ⟨hR1, hW1, hS1⟩ := write_state_rel hP s σ hR ht hk hq ts hts code hcode
-  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 (hO.stable _ _ _ _ hSR hW1 hS1 hNB) ht) ?_
-  rintro s2 ⟨hf, hS⟩
-  exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS⟩
+      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ :=
+  set_thread_state_from hO hP hSR s σ hR (WritesIn.refl _ _) (EpStep.refl _) ht hk hq ts hts code hcode hNB
 
 /-! ## The dequeue -/
 
 /-- The TCB fields of all TCBs. -/
 def AllTF (T : Set U64) (b : U64) : Prop := ∃ y ∈ T, TF y b
 
-/-- **`ep_dequeue` of a queued thread refines `tcb_ep_dequeue`** (x86 `P3/EpDeq`). -/
-theorem ep_dequeue_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
-    (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {e : U64} (he : e ∈ E) {x : Fl4SpecA64.Endpoint}
+/-- (gen 5) `ep_dequeue` of a queued thread against `tcb_ep_dequeue`, its writes and spec step (no `SR`). -/
+theorem ep_dequeue_raw (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
+    (hR : EpStateRel T E R Bf (L.mem s) σ) {e : U64} (he : e ∈ E) {x : Fl4SpecA64.Endpoint}
     (hk : σ.kheap (specPtr e) = some (.endpoint x)) {d : U64} (hd : specPtr d ∈ x.epQueue) :
     endpoint.ep_dequeue st s e d ⦃ s' =>
       Fl4SpecA64.tcbEpDequeue (Z := Unit) (specPtr d) (specPtr e) σ =
         ({((), updK σ (specPtr e) (.endpoint (epDeq x (specPtr d))))}, False) ∧
       EpStateRel T E R Bf (L.mem s') (updK σ (specPtr e) (.endpoint (epDeq x (specPtr d)))) ∧
-      SR s' (updK σ (specPtr e) (.endpoint (epDeq x (specPtr d)))) ∧
+      WritesIn st s s' (EWrite T E R Bf) ∧ EpStep σ (updK σ (specPtr e) (.endpoint (epDeq x (specPtr d)))) ∧
       Agree (L.mem s) (L.mem s') (AllTF T) ⦄ := by
   have hx := hR.at_ep he hk
   obtain ⟨xs, hQ, hxs, hB⟩ := hx.queue
@@ -164,7 +185,7 @@ theorem ep_dequeue_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
       by_cases ew : w = y
       · subst ew; exact hl.not_tf hf
       · exact notTF_tcb hP hy hwT ew (Or.inr hl) hf
-  refine ⟨tcbEpDequeue_eq hk hd, ?_, hO.stable _ _ _ _ hSR hW (EpStep.ep hk) (NoBlockE.updO _ _ fun _ h => by cases h), hfield⟩
+  refine ⟨tcbEpDequeue_eq hk hd, ?_, hW, EpStep.ep hk, hfield⟩
   refine hR.upd_ep hP he _ (hA.mono fun b ⟨h1, h2, h3⟩ => ⟨h2, fun ⟨w, hw, hl⟩ => h3 ⟨w, hQ.mem w hw, (hB w hw).1, hl⟩⟩) ?_
   have hrm : Fl4SpecA64.removeAll (specPtr d) x.epQueue = (xs.erase d).map specPtr := by
     rw [hxs]; exact removeAll_map hQ.nodup d
@@ -212,6 +233,19 @@ theorem ep_dequeue_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
       refine ⟨by rw [hst', if_neg hemp]; exact hx1, xs'.erase d, hemp, rfl, hQ', fun y hy => ?_⟩
       obtain ⟨c1, c2⟩ := h3 y (List.erase_subset hy)
       exact ⟨by rw [(hmem y hy).1]; exact c1, by rw [(hmem y hy).2]; exact c2⟩
+
+/-- **`ep_dequeue` of a queued thread refines `tcb_ep_dequeue`** (x86 `P3/EpDeq`). -/
+theorem ep_dequeue_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
+    (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {e : U64} (he : e ∈ E) {x : Fl4SpecA64.Endpoint}
+    (hk : σ.kheap (specPtr e) = some (.endpoint x)) {d : U64} (hd : specPtr d ∈ x.epQueue) :
+    endpoint.ep_dequeue st s e d ⦃ s' =>
+      Fl4SpecA64.tcbEpDequeue (Z := Unit) (specPtr d) (specPtr e) σ =
+        ({((), updK σ (specPtr e) (.endpoint (epDeq x (specPtr d))))}, False) ∧
+      EpStateRel T E R Bf (L.mem s') (updK σ (specPtr e) (.endpoint (epDeq x (specPtr d)))) ∧
+      SR s' (updK σ (specPtr e) (.endpoint (epDeq x (specPtr d)))) ∧
+      Agree (L.mem s) (L.mem s') (AllTF T) ⦄ :=
+  WP.spec_mono (ep_dequeue_raw hP s σ hR he hk hd) fun _ ⟨h1, h2, hW, hS, h5⟩ =>
+    ⟨h1, h2, hO.stable _ _ _ _ hSR hW hS (NoBlockE.updO _ _ fun _ h => by cases h), h5⟩
 
 /-- After its dequeue, a thread blocked on `e` is in no endpoint queue. -/
 theorem dequeued_not_queued {m : U64 → U64} {σ : Fl4SpecA64.State Unit} (hR : EpStateRel T E R Bf m σ)
