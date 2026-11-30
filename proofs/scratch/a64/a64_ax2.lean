@@ -462,6 +462,8 @@ import Fl4ProofsA64.P1.S1aKTab
 import Fl4ProofsA64.P1.S1aBootK
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aVsUnmB
+import Fl4ProofsA64.P1.MdbArmVs
+import Fl4ProofsA64.P1.MdbArmVsF
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6633,3 +6635,20 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCTZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KtH.kt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Tb_h
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVs.get
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.vsKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.toVs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVs.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofWA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsWr.keepL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVs.keepL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsWr.keepR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVs.keepR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DfW.notPtW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.omega_obj_frame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DmW.notPtW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofDM
