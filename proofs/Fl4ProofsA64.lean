@@ -372,3 +372,5 @@ import Fl4ProofsA64.P1.MdbGrowN
 import Fl4ProofsA64.P1.MdbArmQR
 import Fl4ProofsA64.P1.MdbFrUt
 import Fl4ProofsA64.P1.MdbGrowO
+import Fl4ProofsA64.P1.MdbArmTab
+import Fl4ProofsA64.P1.MdbArmDf

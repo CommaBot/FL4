@@ -15,6 +15,8 @@ read (`reg_get`, `stall_vcpu`'s `TCB` / `RUN_CALLER` words), so the arm is a Mdb
   MdbDfM's `DecArmL` / `armL` take the arm.
 
 Named premises: none. No case fact.
+(gen 140) **`vcpu.reply1.dfK`** (a restarted thread's reply keeps `BlkOK`, `running_bxi`) and
+**`vcpu.decode_read_reg.dfK`** (`decode_read_reg.df`'s body, moved, `BlkOK` carried; `df` its projection).
 -/
 import Fl4ProofsA64.P1.MdbRegL
 open Aeneas Aeneas.Std Result
@@ -106,9 +108,40 @@ theorem vcpu.reply1.df {Ko : Set Nat} {s : S}
   exact WP.spec_mono (sched.set_thread_state.dfA s1 t _ b1 ht) fun s2 ⟨f2, l2⟩ =>
     d1.trans (DF.ofKL f2 l2 (tc_le _ _))
 
+/-- (gen 140) **`vcpu.reply1`** of a restarted thread keeps `BlkOK` (`reply1.df` with the final `RUNNING` write by
+QueueInvAll's `running_bxi`: the reply words are `XferFoot` words, so `STATE` is kept). -/
+theorem vcpu.reply1.dfK {Ko : Set Nat} {s : S}
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) {t : U64} (ht : t ∈ H.tcbs)
+    (hr : L.mem s (stA t) = sched.TS_RESTART) (call : Bool) (v : U64) :
+    vcpu.reply1 st s t call v ⦃ s' => DF st H Cs t Ko s s' ∧ BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ⦄ := by
+  have C := LvC.of_blk h
+  unfold vcpu.reply1
+  refine WP.spec_bind (Pₘ := fun s1 => DF st H Cs t Ko s s1 ∧ WritesIn st s s1 (XferFoot H.tcbs ∅)) ?_ ?_
+  · split
+    · refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s true _ L.total) fun b _ => ?_
+      refine WP.spec_bind (obj.Tcb.set_reg.dfX (c := t) (Ko := Ko) (v := 0#u64) C ht
+        (by simp [layout.reg.BADGE, layout.reg.X0])) fun s2 ⟨d2, w2⟩ => ?_
+      refine WP.spec_bind (msg.set_mr.df0 (c := t) (Ko := Ko) (v := v) (C.of_lv d2.lv) ht) ?_
+      rintro ⟨n, s3⟩ ⟨d3, w3⟩
+      try simp only [uncurry_apply_pair]
+      refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun mi _ => ?_
+      unfold msg.set_msg_info
+      refine WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 mi) fun w _ => ?_
+      exact WP.spec_mono (obj.Tcb.set_reg.dfX (c := t) (Ko := Ko) (v := w) ((C.of_lv d2.lv).of_lv d3.lv) ht
+        (by simp [layout.reg.MSG_INFO, layout.reg.X1])) fun s4 ⟨d4, w4⟩ =>
+          ⟨d2.trans (d3.trans d4), rf_trans w2 (rf_trans w3 w4)⟩
+    · exact (WP.spec_ok _).2 ⟨DF.refl _, WritesIn.refl _ _⟩
+  rintro s1 ⟨d1, w1⟩
+  obtain ⟨b1, -, -, f1⟩ := blk_rf h w1
+  have e1 : L.mem s1 (stA t) = sched.TS_RESTART := by
+    rw [stA_eq, f1 _ ht _ (by simp) (by simp) (by simp), ← stA_eq, hr]
+  exact WP.spec_mono (WP.spec_and (sched.set_thread_state.dfA s1 t _ b1 ht)
+    (sched.set_thread_state.running_bxi (BlkOK.bxi b1) ht e1)) fun s2 ⟨⟨f2, l2⟩, h2⟩ =>
+    ⟨d1.trans (DF.ofKL f2 l2 (tc_le _ _)), h2.blk⟩
+
 set_option hygiene false in
-/-- ReadReg's body after the checks: the stall, the value, the restart, the reply. -/
-local macro "rdBodyD" : tactic => `(tactic| (
+/-- ReadReg's body after the checks: the stall, the value, the restart, the reply (gen 140: `BlkOK` carried). -/
+local macro "rdBodyDK" : tactic => `(tactic| (
   refine WP.spec_bind (vcpu.stall_vcpu.stD hA (Stalled.refl0 D) (DF.refl s)) ?_
   rintro ⟨s1, a1⟩ ⟨h1, d1⟩
   try simp only [uncurry_apply_pair]
@@ -116,35 +149,46 @@ local macro "rdBodyD" : tactic => `(tactic| (
   refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) fun val _ => ?_
   have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
     rw [stA_eq, h1.fld _ hct _ (by simp) (by simp), ← stA_eq]; exact D.run
-  refine WP.spec_bind (sched.set_thread_state.dfR s1 (L.curW s) h1.bxi.blk hct run1) fun s2 ⟨h2, fw2, l2⟩ => ?_
+  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.dfR s1 (L.curW s) h1.bxi.blk hct run1)
+    (sched.set_thread_state.restart_blk (Es := ∅) s1 (L.curW s) h1.bxi.blk hct (runnable_ok run1).1
+      (runnable_ok run1).2)) fun s2 ⟨⟨h2, fw2, l2⟩, _, _, est2, _⟩ => ?_
   have d2 : DF st H Cs (L.curW s) ∅ s s2 := d1.trans (DF.ofKL fw2 l2 (tc_le _ _))
-  refine WP.spec_bind (vcpu.reply1.df (Ko := ∅) h2 hct call val) fun s3 d3 => ?_
-  exact (WP.spec_ok _).2 (d2.trans d3)))
+  refine WP.spec_bind (vcpu.reply1.dfK (Ko := ∅) h2 hct est2 call val) fun s3 ⟨d3, b3⟩ => ?_
+  exact (WP.spec_ok _).2 ⟨d2.trans d3, b3⟩))
 
 set_option maxHeartbeats 2000000 in
-/-- **VCPU ReadReg is a `DF` step** (module docstring). -/
-theorem vcpu.decode_read_reg.df (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+/-- (gen 140) **VCPU ReadReg is a `DF` step that keeps `BlkOK`** (`decode_read_reg.df`'s body, moved). -/
+theorem vcpu.decode_read_reg.dfK (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) (a : A)
     (vc len : U64) (call : Bool) (buf : U64) :
-    vcpu.decode_read_reg st ar s a vc len call buf ⦃ r => DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ := by
+    vcpu.decode_read_reg st ar s a vc len call buf ⦃ r => DF st H Cs (L.curW s) ∅ s r.2.1 ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   unfold vcpu.decode_read_reg
   refine spec_ite (fun _ => ?_) (fun _ => ?_)
-  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 (DF.refl _)
+  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 ⟨DF.refl _, D.bxi.blk⟩
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have e : ct = L.curW s := ect
   subst e
   refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun field _ => ?_
   refine spec_ite (fun _ => ?_) (fun _ => ?_)
-  · simp only [error.invalid_arg, bind_ok]; exact (WP.spec_ok _).2 (DF.refl _)
+  · simp only [error.invalid_arg, bind_ok]; exact (WP.spec_ok _).2 ⟨DF.refl _, D.bxi.blk⟩
   refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs _ => ?_
-  refine spec_ite (fun hge => ?_) (fun _ => by rdBodyD)
+  refine spec_ite (fun hge => ?_) (fun _ => by rdBodyDK)
   refine WP.spec_bind (Pₘ := fun _ => True)
     (WP.spec_mono (UScalar.sub_spec (by scalar_tac)) fun _ _ => trivial) fun i _ => ?_
-  refine spec_ite (fun _ => ?_) (fun _ => by rdBodyD)
-  simp only [error.invalid_arg, bind_ok]; exact (WP.spec_ok _).2 (DF.refl _)
+  refine spec_ite (fun _ => ?_) (fun _ => by rdBodyDK)
+  simp only [error.invalid_arg, bind_ok]; exact (WP.spec_ok _).2 ⟨DF.refl _, D.bxi.blk⟩
+
+/-- **VCPU ReadReg is a `DF` step** (module docstring). -/
+theorem vcpu.decode_read_reg.df (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) (a : A)
+    (vc len : U64) (call : Bool) (buf : U64) :
+    vcpu.decode_read_reg st ar s a vc len call buf ⦃ r => DF st H Cs (L.curW s) ∅ s r.2.1 ⦄ :=
+  WP.spec_mono (vcpu.decode_read_reg.dfK hA D a vc len call buf) fun _ h => h.1
 
 /-- **The `Vcpu` arm of `decode_invocation` at ReadReg keeps `SysL ∧ SymL`.** -/
 theorem syscall.decode_invocation.vcRead_sysL (hA : P0.ArchTotal ar) {s : S}
