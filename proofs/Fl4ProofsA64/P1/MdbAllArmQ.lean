@@ -17,7 +17,7 @@ copied: every arm is an existing per-arm top, its `TabKeep` weakened by MdbTabKe
 Not in `DecArmQZ` (their tops post another form or are not yet proved): Untyped (`untyped_armQIV`, `ArmQIV`),
 ASIDPool Assign (`assignQI`) and ASIDControl MakePool (`makePoolLI`) (they write the pool / table: `ArmQI` only),
 IRQ control, the Signal / Endpoint / Reply sends, TCB Suspend / ReadRegisters (`hrv`), SetPriority /
-SetMCPriority / SetSchedParams / SetTimeoutEndpoint / WriteRegisters / CopyRegisters / Resume / BindNotification and
+SetMCPriority / SetSchedParams / WriteRegisters / CopyRegisters / Resume / BindNotification and
 the remaining SchedContext / SchedControl / VSpace / VCPU / EPT arms.
 
 Named premises: none. Case facts: as MdbDelArmQ, plus `hks` (S1aPlace's `HeapKsOff`, as the `…armQIK` tops).

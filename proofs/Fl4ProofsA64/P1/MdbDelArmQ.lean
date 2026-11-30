@@ -6,7 +6,7 @@ per-arm `…_armQI` top.
 * **`DecArmDelQ cap lbl`**: the `decode_invocation` arms that reach a deletion (`cdt.delete` / `cdt.revoke` /
   `cdt.delete_one`) and already have an `ArmQI ∧ TabKeepOrZero` top: TCB SetHighVSpace (MdbHiVsArm), SetSpace,
   SetIPCBuffer, Configure, SetEPTRoot, IRQ handler ClearIRQHandler, SetIRQHandler (MdbTcbArmQ), CNode Revoke / Delete
-  (MdbCnDelArm).
+  (MdbCnDelArm), and (found by the item-2 check) TCB SetTimeoutEndpoint (MdbTmoArmQ).
 * Top **`syscall.decode_invocation.del_armQI`**: post `ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s'` on
   every `DecArmDelQ` arm. The arm-specific inputs are taken in the `armLD7` form: `hSC` (every nonzero extra slot is
   covered by a held CNode cap, the ruled `SetIRQHandler` fact) gives SetEPTRoot's ruled `hXE` by MdbIrqH's
@@ -16,15 +16,18 @@ Item 2 (gen-146 check, by the call graph of `proofs/Fl4CoreA64/Funs.lean`): the 
 Endpoint (`endpoint.send_ipc`) and Reply (`ipc.do_reply_transfer`) arms reach no deletion, nor do the untyped,
 domain, SchedContext, SchedControl, VSpace / ASID, VCPU, EPT, IO-port, TDX and IRQ-control decoders. The only
 deleting decoders are `tcb.decode`, `cnode.decode` and `interrupt.decode_irq_handler`. Inside `tcb.decode`, besides
-the arms above, `tcb.decode_set_sched_params` / `decode_set_priority` (via `thread_control_sched`'s fault-handler
-`install_tcb_cap`, taken only when `SCHED_UPDATE_FAULT` is set: SetSchedParams) and
-`tcb.decode_set_timeout_endpoint` (via `thread_control_caps`' `install_tcb_cap`) delete; these arms have no `SysL`
-top yet (not in `DecArmLD10`), so they are not in `DecArmDelQ` (still owed).
+the arms above, `tcb.decode_set_timeout_endpoint` (via `thread_control_caps`' `install_tcb_cap` into the timeout
+slot) deletes: it had no `SysL` top (not in `DecArmLD10`); MdbTmoArmQ gives it `setTmo_armQI` and it is in
+`DecArmDelQ`. `tcb.decode_set_sched_params` / `decode_set_priority` share `thread_control_sched`, whose fault-handler
+`install_tcb_cap` is taken only when `SCHED_UPDATE_FAULT` is set (SetSchedParams; SetPriority / SetMCPriority pass
+`SCHED_UPDATE_PRIO` / `SCHED_UPDATE_MCP` only); these arms have no `SysL` top and need the scheduler steps
+(`set_priority`, `set_mcp`, `bind_tcb` / `unbind_tcb`), so they are not in `DecArmDelQ` (still owed).
 
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state (`hPI`); the
 class fact `FinKZ` (`hKZ`, MdbPoolDelR); `hSC` and `hIq` as in MdbIrqH's `armLD7`.
 -/
 import Fl4ProofsA64.P1.MdbCnDelArm
+import Fl4ProofsA64.P1.MdbTmoArmQ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -42,20 +45,23 @@ variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The deletion-family arms of `decode_invocation`** (module docstring): TCB SetHighVSpace, SetSpace,
-SetIPCBuffer, Configure, SetEPTRoot; IRQ handler ClearIRQHandler, SetIRQHandler; CNode Revoke, Delete. -/
+SetIPCBuffer, Configure, SetEPTRoot, SetTimeoutEndpoint; IRQ handler ClearIRQHandler, SetIRQHandler; CNode Revoke,
+Delete. -/
 def DecArmDelQ (cap : capability.Cap) (lbl : U64) : Prop :=
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetHighVSpace) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetSpace) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetIPCBuffer) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBConfigure) ∨
   (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetEPTRoot) ∨
+  (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetTimeoutEndpoint) ∨
   (∃ irq, cap = .IrqHandler irq ∧ lbl = fl4_abi.label.IRQClearIRQHandler) ∨
   (∃ irq, cap = .IrqHandler irq ∧ lbl = fl4_abi.label.IRQSetIRQHandler) ∨
   (capFam cap = .cnode ∧ (lbl = fl4_abi.label.CNodeRevoke ∨ lbl = fl4_abi.label.CNodeDelete))
 
 /-- **`decode_invocation` to `ArmQI ∧ TabKeepOrZero` on every deletion-family arm** (module docstring): one case per
 arm, each the existing per-arm top (`highVS_armQI`, `setSpace_armQI`, `setIpcBuf_armQI`, `configure_armQI`,
-`setEpt_armQI` with `hXE` from `hSC` by `SlotCov.offs`, `irqClear_armQI`, `irqSet_armQI`, `cnodeRvDel_armQI`). -/
+`setEpt_armQI` with `hXE` from `hSC` by `SlotCov.offs`, `setTmo_armQI`, `irqClear_armQI`, `irqSet_armQI`,
+`cnodeRvDel_armQI`). -/
 theorem syscall.decode_invocation.del_armQI (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
@@ -68,14 +74,15 @@ theorem syscall.decode_invocation.del_armQI (hA : P0.ArchTotal ar) {s : S} {cap 
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  rcases hc with ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨irq, rfl, hl⟩ |
-    ⟨irq, rfl, hl⟩ | ⟨hf, hl⟩
+  rcases hc with ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ |
+    ⟨t, rfl, hl⟩ | ⟨irq, rfl, hl⟩ | ⟨irq, rfl, hl⟩ | ⟨hf, hl⟩
   · exact syscall.decode_invocation.highVS_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
   · exact syscall.decode_invocation.setSpace_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
   · exact syscall.decode_invocation.setIpcBuf_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
   · exact syscall.decode_invocation.configure_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
   · exact syscall.decode_invocation.setEpt_armQI hA I hKZ hPI D P B Y hcap
       (fun x hx h0 => (SlotCov.offs P.heap B (hSC x hx h0)).2.1) a hl len blk call don fp buf
+  · exact syscall.decode_invocation.setTmo_armQI hA I hKZ hPI D P B Y a hl len blk call don fp buf
   · exact syscall.decode_invocation.irqClear_armQI I hKZ hPI D P B Y a hl (hIq irq rfl (Or.inl hl)) len blk call
       don fp buf
   · exact syscall.decode_invocation.irqSet_armQI I hKZ hPI D P B Y a hl (hIq irq rfl (Or.inr hl)) hSC len blk call
