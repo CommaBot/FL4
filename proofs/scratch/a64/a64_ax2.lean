@@ -5197,10 +5197,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.prio_armQIKAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.prio_armQIK
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKQ3
-#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQZ3
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ3At
-#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3At
-#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIEnd
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.iff_end
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.iff_end
@@ -5246,7 +5243,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
-#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps.armQZ3At
 #print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.set_irq_state.tabK
 #print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.invoke_irq_control.armQ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartQ
@@ -5282,4 +5278,3 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
-#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps.armQZ3At
