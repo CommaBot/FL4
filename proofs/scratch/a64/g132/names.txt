@@ -21,3 +21,9 @@ Fl4ProofsA64.P1.W7.R.ST.AsgPost.vcCap
 Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolOff
 Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolNamed
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignQ
+Fl4ProofsA64.P1.W7.R.ST.PoolKeep
+Fl4ProofsA64.P1.W7.R.ST.poolKeep_of
+Fl4ProofsA64.P1.W7.R.ST.set_asid_table.zeroF
+Fl4ProofsA64.P1.W7.R.ST.set_asid_table.poolKeep0
+Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.poolKeep
+Fl4ProofsA64.P1.W7.R.ST.fin_pool.poolKeep

@@ -349,6 +349,7 @@ import Fl4ProofsA64.P1.MdbPoolA
 import Fl4ProofsA64.P1.MdbPoolN
 import Fl4ProofsA64.P1.S1aPlace
 import Fl4ProofsA64.P1.MdbArmQ
+import Fl4ProofsA64.P1.MdbPoolDel
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4567,3 +4568,9 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolOff
 #print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolNamed
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.poolKeep_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_asid_table.zeroF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_asid_table.poolKeep0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.poolKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.fin_pool.poolKeep
