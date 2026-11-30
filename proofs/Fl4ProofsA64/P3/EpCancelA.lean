@@ -24,6 +24,11 @@ interface; no named premise.
 `det_removeAndRestartBadged`, and does not fail; `rrb_deq_eq` / `rrb_keep_eq`), so `badged_loop` and
 **`cancel_badged_rel`** state `¬ (cancelBadgedSends …).2` (the reschedule's by `Det.detAt_bind_fail`).
 
+(gen 5, ruling Q1) `SchedOpsEA.stable` takes `NoBlockE`: `set_thread_state_rel` takes the step's `NoBlockE` (`hNB`),
+`ep_dequeue_rel` gives it by `NoBlockE.updO` (no TCB changes), and `restart_spine` / `restart_rel` take the restarted
+thread's state blocked on an endpoint (`hblk : inClass ∧ ¬ runnable`, from the queue): `Restart` without a fault is
+`NoBlockE`'s branch 2 (`inClassR` with no fault), `Inactive` with one its branch 3.
+
 Kernel cost: the restart (`restart_spine` / `restart_cut` / `restart_cutI` / `restart_from_state`) and the loop's
 dequeue step (`badged_deq`, `rrb_deq_mem`, `epDeq_send_rm`) are separate declarations: checked inside one proof
 (as x86's), the kernel check ran away in memory (> 20 GiB).
@@ -115,7 +120,8 @@ theorem set_thread_state_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E 
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
-    (ts : Fl4SpecA64.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts) :
+    (ts : Fl4SpecA64.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts)
+    (hNB : NoBlockE σ (updK σ (specPtr t) (.tcb { x with tcbState := ts }))) :
     sched.set_thread_state st s t code ⦃ s' =>
       EpStateRel T E R Bf (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
       SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ := by
@@ -123,7 +129,7 @@ theorem set_thread_state_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E 
   step with obj.Tcb.set_state.spec as ⟨s1, hs1⟩
   subst hs1
   obtain ⟨hR1, hW1, hS1⟩ := write_state_rel hP s σ hR ht hk hq ts hts code hcode
-  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 (hO.stable _ _ _ _ hSR hW1 hS1) ht) ?_
+  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 (hO.stable _ _ _ _ hSR hW1 hS1 hNB) ht) ?_
   rintro s2 ⟨hf, hS⟩
   exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS⟩
 
@@ -158,7 +164,7 @@ theorem ep_dequeue_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
       by_cases ew : w = y
       · subst ew; exact hl.not_tf hf
       · exact notTF_tcb hP hy hwT ew (Or.inr hl) hf
-  refine ⟨tcbEpDequeue_eq hk hd, ?_, hO.stable _ _ _ _ hSR hW (EpStep.ep hk), hfield⟩
+  refine ⟨tcbEpDequeue_eq hk hd, ?_, hO.stable _ _ _ _ hSR hW (EpStep.ep hk) (NoBlockE.updO _ _ fun _ h => by cases h), hfield⟩
   refine hR.upd_ep hP he _ (hA.mono fun b ⟨h1, h2, h3⟩ => ⟨h2, fun ⟨w, hw, hl⟩ => h3 ⟨w, hQ.mem w hw, (hB w hw).1, hl⟩⟩) ?_
   have hrm : Fl4SpecA64.removeAll (specPtr d) x.epQueue = (xs.erase d).map specPtr := by
     rw [hxs]; exact removeAll_map hQ.nodup d
@@ -294,6 +300,7 @@ theorem restart_spine (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (hblk : inClass x.tcbState ∧ Fl4SpecA64.runnable x.tcbState = false)
     (hcut : x.tcbFault = none → ∀ s1, EpStateRel T E R Bf (L.mem s1)
       (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)) →
       SR s1 (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)) →
@@ -319,14 +326,15 @@ theorem restart_spine (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (
     have hf : x.tcbFault = none := hx.fault0.1 (by rw [← hi, h0]; unfold fl4_abi.consts.fault.NullFault; rfl)
     have hcode : sched.TS_RESTART.val = tsCode .restart := by unfold sched.TS_RESTART; rfl
     refine WP.spec_bind (set_thread_state_rel hO hP s σ hR hSR ht hk hq .restart (by decide) sched.TS_RESTART
-      hcode) ?_
+      hcode (NoBlockE.updT hk _ (Or.inr (Or.inl ⟨rfl, hblk.1.ne_idle hblk.2,
+        Or.inl (inClassR_nf hblk.1 fun b h => by rw [hf] at h; cases h)⟩)))) ?_
     rintro s1 ⟨hR1, hS1⟩
     exact hcut hf s1 hR1 hS1
   · rw [if_neg h0]
     have hf : x.tcbFault ≠ none := fun e => h0 (by rw [hi, hx.fault0.2 e]; unfold fl4_abi.consts.fault.NullFault; rfl)
     have hcode : sched.TS_INACTIVE.val = tsCode .inactive := by unfold sched.TS_INACTIVE; rfl
     refine WP.spec_mono (set_thread_state_rel hO hP s σ hR hSR ht hk hq .inactive (by decide) sched.TS_INACTIVE
-      hcode) ?_
+      hcode (NoBlockE.updT hk _ (Or.inr (Or.inr ⟨rfl, hblk.2, hblk.1.ne_idle hblk.2⟩)))) ?_
     rintro s1 ⟨hR1, hS1⟩
     exact hcutI hf s1 hR1 hS1
 
@@ -364,12 +372,13 @@ endpoints. -/
 theorem restart_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
-    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) :
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (hblk : inClass x.tcbState ∧ Fl4SpecA64.runnable x.tcbState = false) :
     endpoint.restart_thread_if_no_fault st s t ⦃ s' => ¬ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).1 ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
       (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ :=
-  restart_spine hO hP s σ hR hSR ht hk hq (restart_cut hO hP ht hk hq) (restart_cutI hk hq)
+  restart_spine hO hP s σ hR hSR ht hk hq hblk (restart_cut hO hP ht hk hq) (restart_cutI hk hq)
 
 end
 
@@ -536,7 +545,8 @@ theorem badged_deq (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e b
   have hb1 : L.mem s1 (tBlockA t0) = e := (hA1 _ (a_blk hta).1 ⟨t0, ht0T, (a_blk hta).2⟩).trans hbe
   obtain ⟨hrq, hnq, hdnr⟩ := epDeq_send_rm hnr hq hQ.nodup
   have hq1 := dequeued_not_queued hR1 he hb1 hkyd hnq
-  refine WP.spec_bind (restart_rel hO hP s1 _ hR1 hS1 ht0T hktd hq1) ?_
+  refine WP.spec_bind (restart_rel hO hP s1 _ hR1 hS1 ht0T hktd hq1
+    ⟨Or.inr (Or.inr (Or.inl ⟨_, _, hst⟩)), by rw [hst]; rfl⟩) ?_
   rintro s2 ⟨hnf, σ'', hres, hR2, hS2, hkeep, -⟩
   rw [WP.spec_ok]
   have heq : rrb e b (specPtr t0) σ' = _ := rrb_deq_eq hkt hst hb hdq

@@ -298,6 +298,16 @@ theorem EpStep.tcb {σ : State Z} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some
   · subst e; exact Or.inr (Or.inr (Or.inr ⟨x, { x with tcbState := ts, tcbArch := a }, hk, by simp, rfl⟩))
   · exact Or.inl (by simp [e])
 
+/-- (gen 5) Writing a TCB's state, user context and fault (`cancel_ipc`'s fault clear). -/
+theorem EpStep.tcbF {σ : State Z} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (ts : ThreadState)
+    (a : ArchTcb) (f : Option Fault) :
+    EpStep σ (updK σ p (.tcb { x with tcbState := ts, tcbArch := a, tcbFault := f })) := by
+  refine ⟨rfl, rfl, fun q => ?_⟩
+  by_cases e : q = p
+  · subst e
+    exact Or.inr (Or.inr (Or.inr ⟨x, { x with tcbState := ts, tcbArch := a, tcbFault := f }, hk, by simp, rfl⟩))
+  · exact Or.inl (by simp [e])
+
 end Upd
 
 end

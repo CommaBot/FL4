@@ -9,8 +9,8 @@ numbering, `.cnodeCancelBadgedSends`), as a standalone adapter in the shape of x
 * **`restart_cancel_badged_rel`**: the restart, then gen 4's `cancel_badged_rel` (spec not failing).
 
 Not wired into `JAtZA` / `CnodeFrontA` (ruling: held until the coordinated S3/IPC merge); the wiring then instantiates
-`SR` with `JAtZA`'s scheduler part and takes the caller running (`hrun`) from the decode site, as x86's
-`cn_cancel_topX`. Hypotheses: `EPlaced`, the caller in `T`, the endpoint in `E`, `hrun`, the spec's restart outcome
+`SR` with `JAtZA`'s scheduler part and takes the caller running (`hrun`, gen 5: `Running`, for `NoBlockE`) from the
+decode site, as x86's `cn_cancel_topX`. Hypotheses: `EPlaced`, the caller in `T`, the endpoint in `E`, `hrun`, the spec's restart outcome
 `hst`; the interface. No named premise.
 -/
 import Fl4ProofsA64.P3.EpCancelA
@@ -43,7 +43,7 @@ set_option maxHeartbeats 4000000 in
 spec does not fail. -/
 theorem restart_cancel_badged_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {ct : U64} (hct : ct ∈ T)
-    {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr ct) = some (.tcb xt)) (hrun : tsCode xt.tcbState < 3)
+    {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr ct) = some (.tcb xt)) (hrun : xt.tcbState = .running)
     {p : U64} (hp : p ∈ E) (b : U64) {σ1 : Fl4SpecA64.State Unit}
     (hst : Fl4SpecA64.setThreadState (Z := Unit) (specPtr ct) .restart σ = ({((), σ1)}, False)) :
     (do
@@ -57,8 +57,10 @@ theorem restart_cancel_badged_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced
     (congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hst))).symm
   subst hσ1
   have hcode : sched.TS_RESTART.val = tsCode .restart := by unfold sched.TS_RESTART; rfl
-  refine WP.spec_bind (set_thread_state_rel hO hP s σ hR hSR hct hkt (not_ep_queued hR hct hkt hrun) .restart
-    (by decide) sched.TS_RESTART hcode) ?_
+  refine WP.spec_bind (set_thread_state_rel hO hP s σ hR hSR hct hkt
+    (not_ep_queued hR hct hkt (by rw [hrun]; decide)) .restart (by decide) sched.TS_RESTART hcode
+    (NoBlockE.updT hkt _ (Or.inr (Or.inl ⟨rfl, (by rw [hrun]; exact fun h => by cases h),
+      Or.inl (Or.inl (by rw [hrun]; rfl))⟩)))) ?_
   rintro s1 ⟨hR1, hS1⟩
   exact cancel_badged_rel hO hP s1 _ hR1 hS1 hp b
 

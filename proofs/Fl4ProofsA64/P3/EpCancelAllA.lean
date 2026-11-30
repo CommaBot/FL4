@@ -18,7 +18,8 @@ queue (`mapM_x`), then `reschedule_required`.
 `reply_object`; vacuous for a send queue and for receivers without a reply). The case of a receiver with a reply
 (FL4's `reply_unlink`, the spec's `reply_unlink_tcb`) needs l4v's reply back-pointer (`sym_refs`: the reply's
 `reply_tcb` is the receiver) which `EpStateRel` does not carry: open, see the handoff. Other hypotheses: `EPlaced`,
-`e ∈ E`, the interface.
+`e ∈ E`, the interface. (gen 5) `blk_of_code`: a queued thread's state is blocked on an endpoint, the `hblk` of
+`restart_rel` (`NoBlockE`), passed through `all_deq` / `all_tail`.
 -/
 import Fl4ProofsA64.P3.EpCancelA
 open Aeneas Aeneas.Std Result
@@ -45,6 +46,12 @@ theorem epDeq_queue (y : Endpoint) (t : ObjRef) : (epDeq y t).epQueue = removeAl
 
 theorem tsCode_three {ts : ThreadState} (h : tsCode ts = 3) : ∃ e r d, ts = .blockedOnReceive e r d := by
   rcases ts with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> simp [tsCode] at h ⊢
+
+/-- (gen 5) A queued thread's state (code 3 or 4) is blocked on an endpoint: in `inClass`, not runnable. -/
+theorem blk_of_code {ts : ThreadState} (h : tsCode ts = 3 ∨ tsCode ts = 4) : inClass ts ∧ runnable ts = false := by
+  rcases h with h | h
+  · obtain ⟨e, r, d, rfl⟩ := tsCode_three h; exact ⟨Or.inr (Or.inr (Or.inr ⟨e, r, d, rfl⟩)), rfl⟩
+  · obtain ⟨e, d, rfl⟩ := tsCode_four h; exact ⟨Or.inr (Or.inr (Or.inl ⟨e, d, rfl⟩)), rfl⟩
 
 /-- **The spec's step on a thread with no reply object**: the restart from the dequeued state. -/
 theorem rra_eq {σ' σd : State Unit} {t e : ObjRef} {xt : Tcb}
@@ -90,6 +97,7 @@ theorem all_tail (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U
     (hR : EpStateRel T E R Bf (L.mem s) σ') (hky : σ'.kheap (specPtr e) = some (.endpoint y))
     (hq : y.epQueue = (t0 :: rest').map specPtr) (hnd : (t0 :: rest').Nodup) (ht0T : t0 ∈ T)
     {xt : Fl4SpecA64.Tcb} (hkt : σ'.kheap (specPtr t0) = some (.tcb xt))
+    (hblk : inClass xt.tcbState ∧ Fl4SpecA64.runnable xt.tcbState = false)
     (hR1 : EpStateRel T E R Bf (L.mem s1) (updK σ' (specPtr e) (.endpoint (epDeq y (specPtr t0)))))
     (hS1 : SR s1 (updK σ' (specPtr e) (.endpoint (epDeq y (specPtr t0)))))
     (hb1 : L.mem s1 (tBlockA t0) = e)
@@ -122,7 +130,7 @@ theorem all_tail (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U
   have hq1 := dequeued_not_queued hR1 he hb1 hkyd hnq
   have hrr : Fl4SpecA64.removeAndRestartEpQueuedThread (Z := Unit) (specPtr t0) (specPtr e) σ' = _ :=
     rra_eq hdq hktd (hrep t0 (by simp) xt hkt)
-  refine WP.spec_bind (restart_rel hO hP s1 _ hR1 hS1 ht0T hktd hq1) ?_
+  refine WP.spec_bind (restart_rel hO hP s1 _ hR1 hS1 ht0T hktd hq1 hblk) ?_
   rintro s2 ⟨hnf, σ'', hres, hR2, hS2, hkeep, hkT⟩
   rw [WP.spec_ok]
   refine ⟨_, rfl, ⟨σ'', epDeq y (specPtr t0), rest', hR2, hS2, hkeep _ _ hkyd, hrq, hnx, hlen, ?_,
@@ -148,6 +156,7 @@ theorem all_deq (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U6
     (hq : y.epQueue = (t0 :: rest').map specPtr)
     (hQ : QueueRel (L.mem s) T .Ep (qOf (L.mem s) e) (t0 :: rest')) (ht0T : t0 ∈ T) {xt : Fl4SpecA64.Tcb}
     (hkt : σ'.kheap (specPtr t0) = some (.tcb xt)) (hbe : L.mem s (tBlockA t0) = e)
+    (hblk : inClass xt.tcbState ∧ Fl4SpecA64.runnable xt.tcbState = false)
     (hrep : ∀ t ∈ t0 :: rest', ∀ x, σ'.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.replyObject x.tcbState = none)
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rra e) ((t0 :: rest').map specPtr) σ').1 →
@@ -179,7 +188,7 @@ theorem all_deq (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U6
   have hta := hP.tcb t0 ht0T
   have hb1 : L.mem s1 (tBlockA t0) = e := (hA1 _ (a_blk hta).1 ⟨t0, ht0T, (a_blk hta).2⟩).trans hbe
   have hx1 := hR1.at_tcb ht0T hktd
-  have hcont := all_tail hO hP he σ0 q0 hR hky hq hQ.nodup ht0T hkt hR1 hS1 hb1 hdq hrep hnx hlen hinc hfail
+  have hcont := all_tail hO hP he σ0 q0 hR hky hq hQ.nodup ht0T hkt hblk hR1 hS1 hb1 hdq hrep hnx hlen hinc hfail
   step with obj.Tcb.state.spec as ⟨i, hi⟩
   by_cases hr : i = sched.TS_BLOCKED_ON_RECV
   · simp only [hr, ↓reduceIte]
@@ -246,9 +255,10 @@ theorem all_loop (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
     unfold tcbqueue.next_of
     step with tcbqueue.next.spec as ⟨nx, hnx⟩
     try simp only [bind_ok]
-    obtain ⟨hbe, -⟩ := hB t0 (by simp)
-    obtain ⟨xt, hkt, -⟩ := hR.tcb t0 ht0T
-    refine WP.spec_mono (all_deq hO hP he σ0 q0 hR hSR hky hq hQ ht0T hkt hbe hrep (by rw [hnx, hnext])
+    obtain ⟨hbe, hc⟩ := hB t0 (by simp)
+    obtain ⟨xt, hkt, hxt⟩ := hR.tcb t0 ht0T
+    have hblk := blk_of_code (by rw [← hxt.st]; exact hc)
+    refine WP.spec_mono (all_deq hO hP he σ0 q0 hR hSR hky hq hQ ht0T hkt hbe hblk hrep (by rw [hnx, hnext])
       (by rw [hfuel1]; simp only [List.length_cons] at hlen; scalar_tac) hinc hfail) ?_
     rintro r ⟨x', rfl, hI, hf⟩
     exact ⟨hI, by rw [hf, hfuel1]; scalar_tac⟩

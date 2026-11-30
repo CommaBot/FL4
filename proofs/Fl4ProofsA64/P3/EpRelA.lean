@@ -224,9 +224,10 @@ def TOffN (k : Nat) : Prop :=
   k = 3328 ∨ k = 3336 ∨ k = 3344 ∨ k = 3352 ∨ k = 3360 ∨ k = 3368 ∨ k = 3376 ∨ k = 3448 ∨
     (256 ≤ k ∧ k < 552) ∨ k = 3384 ∨ k = 3392 ∨ k = 3400 ∨ k = 3408 ∨ k = 3416 ∨ k = 3424
 
-/-- The words of a TCB the endpoint code writes (not the bound notification, the fault and the priority). -/
+/-- The words of a TCB the endpoint code writes (not the bound notification, the priority and the fault payload
+words; (gen 5) the fault-type word `FAULT_TYPE` +3376, which `cancel_ipc`'s `clear_fault` writes). -/
 def TWOffN (k : Nat) : Prop :=
-  k = 3328 ∨ k = 3336 ∨ k = 3344 ∨ k = 3352 ∨ k = 3360 ∨ (256 ≤ k ∧ k < 552)
+  k = 3328 ∨ k = 3336 ∨ k = 3344 ∨ k = 3352 ∨ k = 3360 ∨ (256 ≤ k ∧ k < 552) ∨ k = 3376
 
 /-- A field word (not a link) of the TCB at `t`. -/
 def TF (t a : U64) : Prop := t.val ≤ a.val ∧ TOffN (a.val - t.val)
@@ -358,8 +359,8 @@ def KView {Z : Type} (σ σ' : State Z) : Prop :=
 def withKM (a : AbstractState) (kh : ObjRef → Option KernelObject) (um : Word → Word8) : AbstractState :=
   { a with kheap := kh, machineState := { a.machineState with underlyingMemory := um } }
 
-/-- What the endpoint code changes in the spec's state: endpoints, the TCB of replies, the state and user context
-of TCBs, and user memory; nothing else. -/
+/-- What the endpoint code changes in the spec's state: endpoints, the TCB of replies, the state, user context and
+(gen 5, `cancel_ipc`'s fault clear) fault of TCBs, and user memory; nothing else. -/
 def EpStep {Z : Type} (σ σ' : State Z) : Prop :=
   σ'.exst = σ.exst ∧
   σ'.toAbstractState = withKM σ.toAbstractState σ'.kheap σ'.machineState.underlyingMemory ∧
@@ -367,7 +368,7 @@ def EpStep {Z : Type} (σ σ' : State Z) : Prop :=
     (∃ x y, σ.kheap p = some (.endpoint x) ∧ σ'.kheap p = some (.endpoint y)) ∨
     (∃ x y, σ.kheap p = some (.reply x) ∧ σ'.kheap p = some (.reply y) ∧ y.replySc = x.replySc) ∨
     (∃ x y, σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb y) ∧
-      y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch })
+      y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch, tcbFault := y.tcbFault })
 
 end Rel
 

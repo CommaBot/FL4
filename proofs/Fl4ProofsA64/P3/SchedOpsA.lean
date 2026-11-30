@@ -26,7 +26,8 @@ Notification, Endpoint, Reply and Timer leaves alike.
 
 * `SchedOpsEA st T E R Bf SR` (namespace `Endp`): the same for the endpoint paths, over `EpStateRel` (x86
   `P3/EpSched`'s `EpHyps`, plus the scheduler steps of `restart_thread_if_no_fault` / `cancel_badged_sends`):
-  - `stable`: `SR` ignores the endpoint code's own writes (`EWrite`) and spec steps (`EpStep`) (x86 `EpHyps.stable`);
+  - `stable`: `SR` ignores the endpoint code's own writes (`EWrite`) and spec steps (`EpStep`) that block no thread
+    (gen 5, `NoBlockE`; x86 `EpHyps.stable` with `ScInv.Inv.stable`'s side condition);
   - `scheduleTcb`: `schedule_tcb t` against `set_thread_state_act t`, keeping `EpStateRel`'s footprint;
   - `restartTail`: `endpoint::unblock_sporadic t` then `possible_switch_to t` against the spec's sporadic check
     then `possible_switch_to t`, for a restarted TCB in no endpoint queue (`rustRestartTail` / `specRestartTail`);
@@ -510,6 +511,73 @@ def specRestartTail (t : ObjRef) : SMonad Unit Unit := do
   ifSporadicCurScAssertRefillUnblockCheck scOpt
   possibleSwitchTo t
 
+/-- (gen 5, Architect ruling Q1) **An endpoint step that blocks no thread**: each TCB keeps its state (and stays out
+of `inClassR` if it was out), or becomes runnable from a non-idle state of `inClassR` or with a released SC, or
+becomes `Inactive` from a non-runnable non-idle state (`restart_thread_if_no_fault` of a faulted thread,
+`reply_unlink_tcb`, `blocked_cancel_ipc`, `cancel_signal`, `reply_remove_tcb`); mirrors x86 `ScInv.Inv.stable`. -/
+def NoBlockE (σ σ' : State Unit) : Prop :=
+  ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
+    (y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) ∨
+    (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
+      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p)) ∨
+    (y.tcbState = .inactive ∧ runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
+
+/-- `NoBlockE` of a step that keeps every TCB's state and fault. -/
+theorem NoBlockE.of {σ σ' : State Unit}
+    (h : ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
+      y.tcbState = x.tcbState ∧ y.tcbFault = x.tcbFault) : NoBlockE σ σ' := fun p x y h1 h2 =>
+  Or.inl ⟨(h p x y h1 h2).1, fun hc => hc.congr (h p x y h1 h2).1.symm fun _ => (h p x y h1 h2).2.symm⟩
+
+/-- `NoBlockE` of a step that changes the TCB at `p` only (among TCBs), by one of the three branches. -/
+theorem NoBlockE.only {σ σ' : State Unit} {p : ObjRef} {x y : Tcb} (hk : σ.kheap p = some (.tcb x))
+    (hk' : σ'.kheap p = some (.tcb y))
+    (ho : ∀ q, q ≠ p → ∀ x' y', σ.kheap q = some (.tcb x') → σ'.kheap q = some (.tcb y') → y' = x')
+    (h : (y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) ∨
+      (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
+        (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p)) ∨
+      (y.tcbState = .inactive ∧ runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)) :
+    NoBlockE σ σ' := by
+  intro q x' y' h1 h2
+  by_cases e : q = p
+  · subst e
+    rw [hk] at h1; rw [hk'] at h2
+    injection h1 with h1; injection h1 with h1
+    injection h2 with h2; injection h2 with h2
+    subst h1; subst h2; exact h
+  · have := ho q e x' y' h1 h2
+    subst this
+    exact Or.inl ⟨rfl, id⟩
+
+/-- `NoBlockE` of writing the TCB at `p`. -/
+theorem NoBlockE.updT {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (y : Tcb)
+    (h : (y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) ∨
+      (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
+        (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p)) ∨
+      (y.tcbState = .inactive ∧ runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)) :
+    NoBlockE σ (updK σ p (.tcb y)) := by
+  refine NoBlockE.only hk (by rw [updK_kheap, Function.update_self]) (fun q hq x' y' h1 h2 => ?_) h
+  rw [updK_kheap, Function.update_of_ne hq, h1] at h2
+  injection h2 with h2; injection h2 with h2
+  exact h2.symm
+
+/-- `NoBlockE` of writing a non-TCB object. -/
+theorem NoBlockE.updO (σ : State Unit) (p : ObjRef) {o' : KernelObject} (ho' : ∀ x, o' ≠ .tcb x) :
+    NoBlockE σ (updK σ p o') := by
+  refine NoBlockE.of fun q x y h1 h2 => ?_
+  by_cases e : q = p
+  · subst e; rw [updK_kheap, Function.update_self] at h2
+    injection h2 with h2; exact absurd h2 (ho' y)
+  · rw [updK_kheap, Function.update_of_ne e, h1] at h2
+    injection h2 with h2; injection h2 with h2
+    subst h2; exact ⟨rfl, rfl⟩
+
+/-- A state of `inClass` that is not runnable is not idle. -/
+theorem _root_.Fl4ProofsA64.P3.Notif.inClass.ne_idle {ts : ThreadState} (h : inClass ts) (hr : runnable ts = false) : ts ≠ .idleThreadState := by
+  rintro rfl
+  rcases h with h | ⟨n, h⟩ | ⟨e, d, h⟩ | ⟨e, r, d, h⟩
+  · simp [runnable] at h
+  all_goals cases h
+
 end SpecDefs
 
 section Hyps
@@ -525,8 +593,8 @@ def TailRefE (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → F
 x86 `EpHyps` plus the restart / reschedule steps). -/
 structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → Fl4SpecA64.State Unit → Prop) :
     Prop where
-  /-- `SR` ignores the endpoint code's own writes and spec steps. -/
-  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (EWrite T E R Bf) → EpStep σ σ' → SR s' σ'
+  /-- `SR` ignores the endpoint code's own writes and spec steps that block no thread (gen 5: `NoBlockE`). -/
+  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (EWrite T E R Bf) → EpStep σ σ' → NoBlockE σ σ' → SR s' σ'
   /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
   scheduleTcb : ∀ s σ (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
     sched.schedule_tcb st s t ⦃ s' => FootEq T E R Bf (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
