@@ -17,6 +17,11 @@ item 1) on MdbRunF's `RunB` frame, reusing the deletion line's exact `unbind` wa
   reload (no store write, `set_vm_root_ok_s`). Each step is a `DMB 0 0` step by `DMB.ofVW` (`DMB.trans`); closed by
   MdbRunF's `SysL.dfMDB` (`p = q = 0`) and MdbRunQ's `ArmQIAt.ofRunB0`. The target `ptr ∈ H.tcbs` by `DecPre.extra`.
 * **`syscall.decode_invocation.setTcb_armQIAt`**.
+* (gen 164, main #139 re-extraction after #134) after the stall of the target, its run in flight ends first:
+  `complete_run ptr` in `TS_RUNNING_VM` (QueueVcTyThr's `complete_run.ubV` + QueueVsWs's `complete_run.vw` with
+  `Cw = {ptr}`), else `cancel_run ptr` (the run VCPU's `RUN_CALLER` and `ptr`'s `RUN_VCPU` := 0, `vw_wr_vc` /
+  `vw_wr_lnk`; the run VCPU in `Vc` by `VcTy.run`) — each a `DMB 0 0` step by `DMB.ofVW`; `VcTy … U0` is carried
+  through the second unbind and the stall (`DS` / `keepZ`) for it.
 
 Named premises: none. Case facts: none new (`DelIn`, `HeapKsOff` as the other arms; `vc ∈ Vc` by `DelIn.vcc` at the
 invoked slot). QueueDecVcpuB's [P] `VcpuObjA` and QueueUnbindB's [P] `VcPl` are not read.
@@ -157,7 +162,7 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
     have A' := ArmQIAt.ofRunB0 I B hks P.core0 hb0 d.w hS' hb'.blk
     exact ⟨A'.1, A'.2.toDel⟩
   unfold vcpu.decode_set_tcb vcpu.set_bound
-  rw [eq_of_spec_fd P0.Consts.layout.tcb.VCPU.spec]
+  rw [eq_of_spec_fd P0.Consts.layout.tcb.VCPU.spec, eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
   have hl0 : (0#usize).val < extra.val.length := by rw [extra.property]; simp
   refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra 0#usize hl0) fun sl hsl => ?_
   simp only [obj.Slot.is_null, bind_ok]
@@ -191,7 +196,8 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
   have d2 := stp c1 d1 w2 F2.idle fun y e => vm e.2
   -- `unbind old_v`
   step with vcpu.bound.spec as ⟨ov, eov⟩
-  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS 0#u64 0#u64 s r.1) ?_ ?_
+  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS 0#u64 0#u64 s r.1 ∧
+      VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc U0 r.1) ?_ ?_
   · split
     · rename_i hov
       have hov0 : ov ≠ 0#u64 := by simpa using hov
@@ -199,31 +205,64 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
         rw [eov]; exact (hv2.bnd ptr hp).resolve_left (by rw [← eov]; exact hov0)
       refine WP.spec_mono (WP.spec_and (vcpu.unbind.ubV hA I.del.os hV0 F2.cur hv2 a1 ov hovV)
         (vcpu.unbind.vw hA I.del.os hV0 F2.cur hv2 a1 ov hovV)) ?_
-      rintro ⟨s3, a2⟩ ⟨⟨F3, -⟩, w3⟩
-      exact ⟨F3.cur, stp F2.cur d2 w3 F3.idle fun y e => vm e.2⟩
-    · exact (WP.spec_ok _).2 ⟨F2.cur, d2⟩
-  rintro ⟨s3, a2⟩ ⟨c3, d3⟩
+      rintro ⟨s3, a2⟩ ⟨⟨F3, D3⟩, w3⟩
+      exact ⟨F3.cur, stp F2.cur d2 w3 F3.idle fun y e => vm e.2, hv2.keepZ D3.2⟩
+    · exact (WP.spec_ok _).2 ⟨F2.cur, d2, hv2⟩
+  rintro ⟨s3, a2⟩ ⟨c3, d3, hv3⟩
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   -- the stall of the target
-  refine WP.spec_bind (WP.spec_and (smp.remote_tcb_stall.ub hA c3 a2 ptr)
-    (smp.remote_tcb_stall.vw (Vc := Vc) (Ub := U0) hA c3 a2 ptr)) ?_
-  rintro ⟨s4, a3⟩ ⟨⟨F4, -, -⟩, w4⟩
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (smp.remote_tcb_stall.ub hA c3 a2 ptr)
+    (smp.remote_tcb_stall.vw (Vc := Vc) (Ub := U0) hA c3 a2 ptr))
+    (smp.remote_tcb_stall.ds hA I.del.os hV0 hW c3 a2 ptr)) ?_
+  rintro ⟨s4, a3⟩ ⟨⟨⟨F4, -, -⟩, w4⟩, D4⟩
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   have d4 := stp c3 d3 w4 F4.idle fun _ e => e.elim
+  have hv4 := hv3.keepZ D4.2
+  -- #134: the target's run in flight ends first (`complete_run` in `TS_RUNNING_VM`, else `cancel_run`)
+  simp only [lift, bind_ok, L.read_eq]
+  refine WP.spec_bind (Pₘ := fun r : S × A => (C0 s r.1) ∧ DMB st H Cs Vc OS 0#u64 0#u64 s r.1) ?_ ?_
+  · split
+    · rename_i hne
+      have hv : L.mem s4 (runVcpuA ptr) ≠ 0#u64 := by simpa [runVcpuA] using hne
+      step with obj.Tcb.state.spec as ⟨i3, ei3⟩
+      split
+      · rename_i hvm
+        have hvm' : L.mem s4 (stA ptr) = sched.TS_RUNNING_VM := by rw [← ei3]; exact hvm
+        refine WP.spec_mono (WP.spec_and (vcpu.complete_run.ubV hA I.del.os hV0 F4.cur hv4 a3 _ _ _ _ _ hp hvm')
+          (vcpu.complete_run.vw hA I.del.os hV0 F4.cur hv4 a3 _ _ _ _ _ hp hvm' (Cw := fun z => z = ptr) rfl)) ?_
+        rintro ⟨s5, a5⟩ ⟨⟨F5, -⟩, w5⟩
+        exact ⟨F5.cur, stp F4.cur d4 w5 F5.idle fun y e => by rw [e]; exact vm hvm'⟩
+      · unfold vcpu.cancel_run
+        rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
+        simp only [lift, bind_ok, L.read_eq, L.write_eq]
+        split
+        · have hvV : L.mem s4 (core.num.U64.wrapping_add ptr 3672#u64) ∈ Vc := (hv4.run ptr hp).resolve_left hv
+          have hx := hW _ hvV vcpu.RUN_CALLER (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER])
+          obtain ⟨F5, -, -⟩ := UbF.omega (v := 0#u64) F4.cur hx.1 hx.2.1 hx.2.2
+          have d5 := stp F4.cur d4 (vw_wr_vc (Cw := fun _ => False) (val := 0#u64) hvV (o := vcpu.RUN_CALLER)
+            (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER]) hx.1) F5.idle fun _ e => e.elim
+          obtain ⟨F6, -, -, -⟩ := UbF.rv0w F5.cur hp
+          have d6 := stp F5.cur d5 (vw_wr_lnk (Cw := fun _ => False) (v := 0#u64) (K := 3672#u64) q0 hp
+            (Or.inr rfl)) F6.idle fun _ e => e.elim
+          exact (WP.spec_ok _).2 ⟨F6.cur, d6⟩
+        · rename_i hn; exact absurd hne hn
+    · exact (WP.spec_ok _).2 ⟨F4.cur, d4⟩
+  rintro ⟨s5, a4⟩ ⟨c5, d5⟩
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   -- `vc + TCB := ptr`, `set_bound ptr vc`
   simp only [lift, bind_ok, L.write_eq]
   have hx0 := hW vc hvc vcpu.TCB (by simp [vcpu.TCB]) (by simp [vcpu.TCB])
-  obtain ⟨F5, -, -⟩ := UbF.omega (v := ptr) F4.cur hx0.1 hx0.2.1 hx0.2.2
-  have d5 := stp F4.cur d4 (vw_wr_vc (Cw := fun _ => False) (val := ptr) hvc (o := vcpu.TCB) (by simp [vcpu.TCB])
+  obtain ⟨F5, -, -⟩ := UbF.omega (v := ptr) c5 hx0.1 hx0.2.1 hx0.2.2
+  have d5' := stp c5 d5 (vw_wr_vc (Cw := fun _ => False) (val := ptr) hvc (o := vcpu.TCB) (by simp [vcpu.TCB])
     (by simp [vcpu.TCB]) hx0.1) F5.idle fun _ e => e.elim
   obtain ⟨F6, -⟩ := UbF.bnd0 (v := vc) F5.cur hp
-  have d6 := stp F5.cur d5 (vw_wr_lnk (Cw := fun _ => False) (v := vc) q0 hp (Or.inl rfl)) F6.idle
+  have d6 := stp F5.cur d5' (vw_wr_lnk (Cw := fun _ => False) (v := vc) q0 hp (Or.inl rfl)) F6.idle
     fun _ e => e.elim
   -- the VM-root reload
   refine WP.spec_bind (sched.cur_thread.spec _) fun t _ => ?_
   refine WP.spec_bind (tcb_eq.blk ptr t) fun b _ => ?_
   split
-  · refine WP.spec_bind (spec_eq' (P0.vspace.set_vm_root.p0 st ar _ a3 ptr L.total hA)) fun r hr => ?_
+  · refine WP.spec_bind (spec_eq' (P0.vspace.set_vm_root.p0 st ar _ a4 ptr L.total hA)) fun r hr => ?_
     obtain ⟨s8, a4⟩ := r
     have e8 : s8 = _ := set_vm_root_ok_s ar hr.1
     try simp only [WP.uncurry'_pair, uncurry_apply_pair]
