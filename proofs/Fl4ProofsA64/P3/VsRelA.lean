@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 VS gen 1, gen 2): **the A64 VSpace relation `VsRelA`** — FL4's AArch64 ASID table, ASID pools and
+P3 (aarch64, A64-P3 VS gen 1–3): **the A64 VSpace relation `VsRelA`** — FL4's AArch64 ASID table, ASID pools and
 Stage-1 page tables against `Fl4SpecA64`'s `arm_asid_table`, `ASIDPool` objects and 4-level `PageTable` objects
 (`AARCH64/VSpace`, `AARCH64/Structs`), with the `ArmHighVSpace` windows' level-1 tables (`Ext/ArmHighVSpace`), and
 the hardware-root tie `HwTieA` of the ghost `Z.hw`. The twin of x86's `P3/VsRel` (`VsRel`: ASID table and pools) and
@@ -26,7 +26,8 @@ roots `X` and high windows `Y` (`XSetsA`).
   depth 0, a Stage-2 root of `X` or a high window of `Y`: `EntKindA`), `pt` (each table of `Tb` is a spec `PageTable`
   of type `VSRootPT_T` at depth 0, `NormalPT_T` below, whose 512 entries are `PteRelA` at its depth), `high` (each
   window of `Y` is the spec's `ext (highVSpace l1)` whose 512 entries are its level-1 table's, `y + 4096`, at depth
-  1), `lv` (depths at most 3). Stage-2 roots' own entries are the next step (Stage-2 descriptor format, P1's
+  1), `lv` (depths at most 3), `al` (gen 3: every table of `Tb`, the Stage-1 roots included, is page-aligned,
+  `4096 ∣ p`; A64 P2's `VsLayA` alignment). Stage-2 roots' own entries are the next step (Stage-2 descriptor format, P1's
   `QueueS2Ty`); `Stage2CoreA` already relates the objects.
 * **The footprint `VsFootA Pp Tb Y ksb`** (x86 `VsLay`'s words): the 128 ASID-table words, the 512 words of every
   pool, every table, and every window's level-1 table. Every such word is a word of A64 P1's `VsR ksb (VsPtA Pp Tb Y)`
@@ -48,6 +49,11 @@ roots `X` and high windows `Y` (`XSetsA`).
 entry 0 has entry 0 empty); `HwTieA` split (Q4). `Tb` here is the P3 Stage-1 ghost subset of A64 P1's `Tb` (Q2:
 P1's `Tb` also holds the windows' level-0 tables and kernel tables, which are no spec `PageTable`s); integration
 passes it as a separate ghost `S1Tb ⊆ Tb`.
+
+**Gen 3 (Architect ruling 14:12Z)**: new field **`al`** (every table of `Tb`, the Stage-1 roots included, is
+page-aligned; `VsRelA.al_mod`), so the walk lemmas (`VsWalkA`) and the leaf helpers (`VsLeafA`) need no external
+alignment hypothesis. No statement here assumes FL4's RAM below l4v's 511 GiB window (ruling: relations are relative
+to `specPtr`'s image).
 
 No named premise (definitions and lemmas only; the physical-memory bound `paddr < 2^44`, PORTING.md's **[P]**, is a
 field of `PteRelA` to be established, not assumed). No `Fl4SpecA64` edit.
@@ -168,6 +174,12 @@ structure VsRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (mem : U64
   high : ∀ y ∈ Y, ∃ l1, σ.kheap (specPtr y) = some (.archObj (.ext (.highVSpace l1))) ∧
     ∀ i : U64, (h : i.val < 512) → PteRelA Tb Lv 1 (mem (peAF (wa y 4096#u64) i)) (l1 ⟨i.val, h⟩)
   lv : ∀ p ∈ Tb, Lv p ≤ 3
+  al : ∀ p ∈ Tb, 4096 ∣ p.val
+
+/-- A related table is page-aligned (the field `al`, as a remainder). -/
+theorem VsRelA.al_mod {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
+    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {p : U64} (hp : p ∈ Tb) : p.val % 4096 = 0 :=
+  Nat.mod_eq_zero_of_dvd (R.al p hp)
 
 /-! ## The footprint -/
 
@@ -262,6 +274,7 @@ theorem VsRelA.of_mem {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb 
     obtain ⟨l1, hk, he⟩ := R.high y hy
     exact ⟨l1, hk, fun i hi => by rw [h _ (.high y i hy hi)]; exact he i hi⟩
   lv := R.lv
+  al := R.al
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -294,6 +307,7 @@ theorem VsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (R : Vs
   pt p hp := by rw [hk _ (Or.inr (Or.inl ⟨p, hp, rfl⟩))]; exact R.pt p hp
   high y hy := by rw [hk _ (Or.inr (Or.inr ⟨y, hy, rfl⟩))]; exact R.high y hy
   lv := R.lv
+  al := R.al
 
 /-- The related objects are no CNodes. -/
 theorem VsRelA.not_cnode {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {p : Fl4SpecA64.ObjRef}

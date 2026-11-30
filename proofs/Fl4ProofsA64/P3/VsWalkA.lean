@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 VS gen 2): **the 4-level Stage-1 page-table walk refinement** — FL4's `lookup_pt_slot`
+P3 (aarch64, A64-P3 VS gen 2, gen 3): **the 4-level Stage-1 page-table walk refinement** — FL4's `lookup_pt_slot`
 (`vspace.rs` 120–130) against l4v's `pt_walk` / `pt_lookup_slot` (`ArchVSpaceAcc_A`, ported as `ptWalk` /
 `ptLookupSlot` in `Fl4SpecA64/KHeap`), under `VsRelA`, through the pointer shift `specPtr` (`PtrA`). The twin of
 x86's `lookup_pt_slot_rel` (`P3/VsPt`; x86 walks one function per level, l4v AArch64 one recursive walk).
@@ -22,8 +22,22 @@ x86's `lookup_pt_slot_rel` (`P3/VsPt`; x86 walks one function per level, l4v AAr
   at level `l` in the table `specPtr p` whose word `lu.slot` is, and **`pt_lookup_slot (specPtr root) vaddr =
   Some (l, specPtr lu.slot)`**.
 
-Hypotheses: `VsRelA` and the page alignment of the tables (`hal`, A64 P2's `VsLayA` alignment as in
-`VsFootA.aligned`). No named premise. No `Fl4SpecA64` edit.
+**Gen 3**: the tables' page alignment is `VsRelA`'s field `al` (the gen 2 hypothesis `hal` is gone), and
+**`pt_lookup_from_level`** (l4v `pt_lookup_from_level`, ported `ptLookupFromLevel`, the walk of `unmap_page_table` to
+the slot naming a given table) against FL4's `unmap_page_table` loop (`vspace.rs` 495–508):
+* l4v's exception monad at one state: `lfA_bind_one`, `lfA_run_bind_ok` / `_err`, `lfA_run_returnOk_bind`,
+  `lfA_run_getsThe_bind`; **`ptLookupFromLevelN_zeroA`** (level 0 throws `InvalidRoot`) and
+  **`ptLookupFromLevelN_succA`** (one step: not a table, `InvalidRoot`; a table naming the target, the slot; else one
+  level down);
+* **`unmap_page_table_loopA`** (invariant `LfWA`: FL4's `(table, shift, level)`, `level` the depth, against l4v's
+  lookup from `specPtr table` at level `3 - level`, which is the whole lookup `W`; post `LfPostA`: FL4's `None` is l4v's
+  `InvalidRoot`, FL4's `Some slot` a slot of a table of `Tb` at level `l > 0` whose descriptor's `table_of` is the
+  target, and l4v returns `(specPtr slot, l)`) and **`pt_lookup_from_levelA`** (from a Stage-1 root: l4v's
+  `pt_lookup_from_level max_pt_level (specPtr root) vaddr (specPtr pt)`, deterministic, no failure). The loop lemma
+  is stated from any depth of a `Tb` table; FL4's high-window start (shift 30 from the window's level-1 table, not
+  a `Tb` table: an `ArmHighVSpace` object) is not covered.
+
+Hypotheses: `VsRelA` only. No named premise. No `Fl4SpecA64` edit.
 -/
 import Fl4ProofsA64.P3.VsFindA
 open Aeneas Aeneas.Std Result
@@ -230,11 +244,12 @@ theorem ptsOf_eqA {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {t : Fl4S
 theorem rbindA {ρ α β : Type} (x : Fl4Spec.Lookup ρ α) (f : α → Fl4Spec.Lookup ρ β) (r : ρ) :
     (x >>= f) r = Option.bind (x r) (fun a => f a r) := rfl
 
-/-- **l4v's `ptes_of` at a related table's shifted slot** (module docstring). -/
-theorem ptesOf_atA {σ : Fl4SpecA64.State Unit} {p i : U64} {t : Fl4SpecA64.PT} {ptT : Fl4SpecA64.PtType}
-    (hk : σ.kheap (specPtr p) = some (.archObj (.pageTable t))) (ht : Fl4SpecA64.ptType t = ptT)
-    (hp : p.val % 4096 = 0) (hi : i.val < 512) :
-    Fl4SpecA64.ptesOf σ ptT (specPtr (peAF p i)) = some (Fl4SpecA64.ptApply t i.bv) := by
+/-- **The geometry of a shifted slot** (gen 3): l4v's `is_aligned`, `table_base` and `table_index` at the shifted
+slot `i` of a page-aligned table `p`. -/
+theorem slot_geomA {p i : U64} (ptT : Fl4SpecA64.PtType) (hp : p.val % 4096 = 0) (hi : i.val < 512) :
+    Fl4SpecA64.isAligned (specPtr (peAF p i)) Fl4SpecA64.pteBits ∧
+      Fl4SpecA64.tableBase ptT (specPtr (peAF p i)) = specPtr p ∧
+      Fl4SpecA64.tableIndex ptT (specPtr (peAF p i)) = i.bv := by
   obtain ⟨e, hm⟩ := slot_toNatA hp hi
   have hsl := (specPtr (peAF p i)).isLt
   have hal : Fl4SpecA64.isAligned (specPtr (peAF p i)) Fl4SpecA64.pteBits := by
@@ -256,6 +271,14 @@ theorem ptesOf_atA {σ : Fl4SpecA64.State Unit} {p i : U64} {t : Fl4SpecA64.PT} 
       Nat.shiftRight_eq_div_pow, show (4095 : Nat) = 2 ^ 12 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
     simp only [Nat.reducePow]
     omega
+  exact ⟨hal, hb, hx⟩
+
+/-- **l4v's `ptes_of` at a related table's shifted slot** (module docstring). -/
+theorem ptesOf_atA {σ : Fl4SpecA64.State Unit} {p i : U64} {t : Fl4SpecA64.PT} {ptT : Fl4SpecA64.PtType}
+    (hk : σ.kheap (specPtr p) = some (.archObj (.pageTable t))) (ht : Fl4SpecA64.ptType t = ptT)
+    (hp : p.val % 4096 = 0) (hi : i.val < 512) :
+    Fl4SpecA64.ptesOf σ ptT (specPtr (peAF p i)) = some (Fl4SpecA64.ptApply t i.bv) := by
+  obtain ⟨hal, hb, hx⟩ := slot_geomA ptT hp hi
   have hpt := ptsOf_eqA hk
   show Fl4SpecA64.levelPteOf ptT (specPtr (peAF p i)) (Fl4SpecA64.ptsOf σ) = _
   unfold Fl4SpecA64.levelPteOf Fl4Spec.Lookup.oassert
@@ -275,6 +298,95 @@ theorem ptWalkN_succA (n : Nat) (ℓ : Fl4SpecA64.VmLevel) (P v : Fl4SpecA64.Wor
   rw [if_pos hl]
   simp only [rbindA, Fl4SpecA64.oapply2, he, Option.bind]
   by_cases hc : pte.isPageTablePTE = true <;> simp only [hc, ↓reduceIte, Bool.false_eq_true] <;> rfl
+
+/-! ## l4v's exception monad at one state -/
+
+section ndrun
+open Fl4Spec
+variable {σ ε α β : Type}
+
+theorem lfA_bind_one {m : NonDet σ α} {s s' : σ} {a : α} (h : m s = ({(a, s')}, False)) (f : α → NonDet σ β) :
+    (m >>= f) s = f a s' := by
+  show ({r | ∃ x ∈ (m s).1, r ∈ (f x.1 x.2).1}, (m s).2 ∨ ∃ x ∈ (m s).1, (f x.1 x.2).2) = _
+  simp only [h, Set.mem_singleton_iff, exists_eq_left, false_or]
+  ext <;> simp
+
+theorem lfA_run_bind_ok {m : NonDetE σ ε α} {s : σ} {a : α} (h : m.run s = ({(.ok a, s)}, False))
+    (f : α → NonDetE σ ε β) : (m >>= f).run s = (f a).run s := by
+  rw [ExceptT.run_bind, lfA_bind_one h]
+
+theorem lfA_run_bind_err {m : NonDetE σ ε α} {s : σ} {e : ε} (h : m.run s = ({(.error e, s)}, False))
+    (f : α → NonDetE σ ε β) : (m >>= f).run s = ({(.error e, s)}, False) := by
+  rw [ExceptT.run_bind, lfA_bind_one h]; rfl
+
+theorem lfA_run_returnOk_bind {s : σ} (a : α) (f : α → NonDetE σ ε β) :
+    (NonDetE.returnOk a >>= f).run s = (f a).run s :=
+  lfA_run_bind_ok (m := NonDetE.returnOk a) (s := s) (a := a) rfl f
+
+theorem lfA_run_getsThe_bind {f : σ → Option α} {s : σ} {a : α} (h : f s = some a) (g : α → NonDetE σ ε β) :
+    (NonDetE.liftE (NonDet.getsThe f) >>= g).run s = (g a).run s := by
+  refine lfA_run_bind_ok ?_ g
+  unfold NonDetE.liftE
+  rw [ExceptT.run_lift]
+  show (NonDet.getsThe f >>= _) s = _
+  rw [lfA_bind_one (show NonDet.getsThe f s = ({(a, s)}, False) by
+    show NonDet.assertOpt (f s) s = _; rw [h]; rfl)]
+  rfl
+
+end ndrun
+
+/-! ## l4v's `pt_lookup_from_level` -/
+
+/-- **`pt_lookup_from_level` at level 0** throws `InvalidRoot` (both fuel arms start with `unlessE (0 < level)`). -/
+theorem ptLookupFromLevelN_zeroA (n : Nat) (P v T : Fl4SpecA64.Word) (σ : Fl4SpecA64.State Unit) :
+    (Fl4SpecA64.ptLookupFromLevelN (Z := Unit) n (lvA 0) P v T).run σ = ({(.error .invalidRoot, σ)}, False) := by
+  have h0 : ¬ ((0 : Fl4SpecA64.VmLevel) < lvA 0) := by rw [Fin.lt_def, lvA_val (by omega)]; exact Nat.lt_irrefl 0
+  have hu : (Fl4Spec.NonDetE.unlessE ((0 : Fl4SpecA64.VmLevel) < lvA 0)
+      (Fl4Spec.NonDetE.throwError Fl4SpecA64.LookupFailure.invalidRoot) :
+        Fl4SpecA64.LFMonad Unit Unit).run σ = ({(.error .invalidRoot, σ)}, False) := by
+    unfold Fl4Spec.NonDetE.unlessE; rw [if_neg h0]; rfl
+  cases n with
+  | zero => simp only [Fl4SpecA64.ptLookupFromLevelN]; exact lfA_run_bind_err hu _
+  | succ n => simp only [Fl4SpecA64.ptLookupFromLevelN]; exact lfA_run_bind_err hu _
+
+/-- **One step of l4v's `pt_lookup_from_level`** (module docstring): above level 0, the entry at the slot decides: not
+a table, `InvalidRoot`; a table naming the target, the slot and level; else the walk goes one level down. -/
+theorem ptLookupFromLevelN_succA (n : Nat) (ℓ : Fl4SpecA64.VmLevel) (P v T : Fl4SpecA64.Word)
+    (σ : Fl4SpecA64.State Unit) (pte : Fl4SpecA64.PTE) (hl : (0 : Fl4SpecA64.VmLevel) < ℓ)
+    (he : Fl4SpecA64.ptesOf σ (Fl4SpecA64.levelType ℓ) (Fl4SpecA64.ptSlotOffset ℓ P v) = some pte) :
+    (Fl4SpecA64.ptLookupFromLevelN (Z := Unit) (n + 1) ℓ P v T).run σ =
+      if pte.isPageTablePTE then
+        (if Fl4SpecA64.pptrFromPte pte = T then ({(.ok (Fl4SpecA64.ptSlotOffset ℓ P v, ℓ), σ)}, False)
+        else (Fl4SpecA64.ptLookupFromLevelN (Z := Unit) n (ℓ - 1) (Fl4SpecA64.pptrFromPte pte) v T).run σ)
+      else ({(.error .invalidRoot, σ)}, False) := by
+  simp only [Fl4SpecA64.ptLookupFromLevelN]
+  have hu : (Fl4Spec.NonDetE.unlessE ((0 : Fl4SpecA64.VmLevel) < ℓ)
+      (Fl4Spec.NonDetE.throwError Fl4SpecA64.LookupFailure.invalidRoot) :
+        Fl4SpecA64.LFMonad Unit Unit).run σ = ({(.ok (), σ)}, False) := by
+    unfold Fl4Spec.NonDetE.unlessE; rw [if_pos hl]; rfl
+  rw [lfA_run_bind_ok hu]
+  try beta_reduce
+  rw [lfA_run_returnOk_bind]
+  try beta_reduce
+  rw [lfA_run_getsThe_bind (f := fun s : Fl4SpecA64.State Unit =>
+    Fl4SpecA64.ptesOf s (Fl4SpecA64.levelType ℓ) (Fl4SpecA64.ptSlotOffset ℓ P v)) he]
+  by_cases hc : pte.isPageTablePTE = true
+  · have hu' : (Fl4Spec.NonDetE.unlessE (pte.isPageTablePTE = true)
+        (Fl4Spec.NonDetE.throwError Fl4SpecA64.LookupFailure.invalidRoot) :
+          Fl4SpecA64.LFMonad Unit Unit).run σ = ({(.ok (), σ)}, False) := by
+      unfold Fl4Spec.NonDetE.unlessE; rw [if_pos hc]; rfl
+    rw [lfA_run_bind_ok hu']
+    try beta_reduce
+    rw [lfA_run_returnOk_bind, if_pos hc]
+    try beta_reduce
+    by_cases ht : Fl4SpecA64.pptrFromPte pte = T
+    · rw [if_pos ht, if_pos ht]; rfl
+    · rw [if_neg ht, if_neg ht]
+  · have hu' : (Fl4Spec.NonDetE.unlessE (pte.isPageTablePTE = true)
+        (Fl4Spec.NonDetE.throwError Fl4SpecA64.LookupFailure.invalidRoot) :
+          Fl4SpecA64.LFMonad Unit Unit).run σ = ({(.error .invalidRoot, σ)}, False) := by
+      unfold Fl4Spec.NonDetE.unlessE; rw [if_neg hc]; rfl
+    rw [lfA_run_bind_err hu', if_neg hc]
 
 /-! ## The walk refinement -/
 
@@ -297,7 +409,7 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 set_option maxHeartbeats 4000000 in
 /-- **The loop against l4v's walk** (module docstring). -/
 theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
-    (hal : ∀ p ∈ Tb, p.val % 4096 = 0) (vaddr : U64) (W : Option (Fl4SpecA64.VmLevel × Fl4SpecA64.ObjRef))
+    (vaddr : U64) (W : Option (Fl4SpecA64.VmLevel × Fl4SpecA64.ObjRef))
     (shift slot level : U64) (hi : LkWA Tb Lv σ vaddr W (shift, slot, level)) :
     vspace.lookup_pt_slot_loop st s vaddr shift slot level ⦃ r => LkPostA Tb Lv vaddr W r ⦄ := by
   unfold vspace.lookup_pt_slot_loop
@@ -315,7 +427,7 @@ theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb 
       have hidx := idxA_lt vaddr sh
       have hpre := hrel _ hidx
       have hread := ptesOf_atA hk (ptT := Fl4SpecA64.levelType (lvA lv.val))
-        (by rw [hty, levelType_lvA hl3]; congr 1; omega) (hal p hp) hidx
+        (by rw [hty, levelType_lvA hl3]; congr 1; omega) (hR.al_mod hp) hidx
       rw [← slotOffA vaddr p sh hl3 hsh] at hread
       obtain ⟨m, hm⟩ : ∃ m, lv.val = m + 1 := ⟨lv.val - 1, by omega⟩
       rw [hm] at hw hread
@@ -372,7 +484,7 @@ theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb 
 set_option maxHeartbeats 2000000 in
 /-- **`lookup_pt_slot` against l4v's `pt_walk` / `pt_lookup_slot`** (module docstring). -/
 theorem lookup_pt_slotA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
-    (hal : ∀ p ∈ Tb, p.val % 4096 = 0) {root : U64} (hr : root ∈ Tb) (h0 : Lv root = 0) (vaddr : U64) :
+    {root : U64} (hr : root ∈ Tb) (h0 : Lv root = 0) (vaddr : U64) :
     vspace.lookup_pt_slot st s root vaddr ⦃ lu => ∃ p ∈ Tb, ∃ l, l ≤ 3 ∧ lu.shift.val = 12 + 9 * l ∧
       Lv p + l = 3 ∧ lu.slot = peAF p (idxA vaddr lu.shift) ∧
       Fl4SpecA64.ptWalk Fl4SpecA64.maxPtLevel 0 (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ) =
@@ -381,7 +493,7 @@ theorem lookup_pt_slotA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ
   unfold vspace.lookup_pt_slot
   rw [entry_addr_eqA _ _ _ (by simp)]
   simp only [bind_ok]
-  refine WP.spec_bind (lookup_pt_slot_loopA hR hal vaddr
+  refine WP.spec_bind (lookup_pt_slot_loopA hR vaddr
     (Fl4SpecA64.ptWalk Fl4SpecA64.maxPtLevel 0 (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ)) vspace.TOP_LEVEL_SHIFT
     (peAF root (idxA vaddr vspace.TOP_LEVEL_SHIFT)) 3#u64
     ⟨by simp, by simp, root, hr, by rw [h0]; rfl, rfl, by
@@ -394,6 +506,129 @@ theorem lookup_pt_slotA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ
   simp only [rbindA, hW, Option.bind, Fl4Spec.Lookup.oreturn]
   show some (lvA l, Fl4SpecA64.ptSlotOffset (lvA l) (specPtr p) vaddr.bv) = _
   rw [slotOffA vaddr p sh hl hsh, e']
+
+end
+
+
+/-! ## `pt_lookup_from_level` -/
+
+/-- The value of l4v's `pt_lookup_from_level` at one state (deterministic, no failure). -/
+abbrev LfResA := Set (Except Fl4SpecA64.LookupFailure (Fl4SpecA64.Word × Fl4SpecA64.VmLevel) ×
+  Fl4SpecA64.State Unit) × Prop
+
+/-- **The loop invariant of `unmap_page_table`'s walk** (module docstring): FL4's loop state `(table, shift,
+level)`, `level` FL4's depth (0 at a root), against l4v's `pt_lookup_from_level` from `table` at level
+`3 - level`, which is the whole lookup `W`. -/
+def LfWA (Tb : Set U64) (Lv : U64 → Nat) (σ : Fl4SpecA64.State Unit) (v pt : U64) (W : LfResA)
+    (x : U64 × U64 × U64) : Prop :=
+  x.2.2.val ≤ 3 ∧ x.2.1.val = 39 - 9 * x.2.2.val ∧ x.1 ∈ Tb ∧ Lv x.1 = x.2.2.val ∧
+    (Fl4SpecA64.ptLookupFromLevelN (Z := Unit) (3 - x.2.2.val) (lvA (3 - x.2.2.val)) (specPtr x.1) v.bv
+      (specPtr pt)).run σ = W
+
+/-- **Where `unmap_page_table`'s walk stops** (module docstring): `none` is l4v's `InvalidRoot`; `some slot` is a slot
+of a table of `Tb` at l4v's level `l > 0` whose descriptor names `pt`, and l4v's result is its shifted pointer and
+`l`. -/
+def LfPostA (Tb : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (v pt : U64)
+    (W : LfResA) : Option U64 → Prop
+  | none => W = ({(.error .invalidRoot, σ)}, False)
+  | some slot => ∃ p ∈ Tb, ∃ l, 0 < l ∧ l ≤ 3 ∧ Lv p + l = 3 ∧ (∃ sh : U64, sh.val = 12 + 9 * l ∧
+      slot = peAF p (idxA v sh)) ∧ dTabA (mem slot) = pt ∧ W = ({(.ok (specPtr slot, lvA l), σ)}, False)
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.State Unit}
+
+set_option maxHeartbeats 4000000 in
+/-- **`unmap_page_table`'s walk against l4v's `pt_lookup_from_level`** (module docstring). -/
+theorem unmap_page_table_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (vaddr pt : U64)
+    (W : LfResA) (table shift level : U64) (hi : LfWA Tb Lv σ vaddr pt W (table, shift, level)) :
+    vspace.unmap_page_table_loop st s vaddr pt table shift level ⦃ r => LfPostA Tb Lv (L.mem s) σ vaddr pt W r ⦄ := by
+  unfold vspace.unmap_page_table_loop
+  apply loop.spec_decr_nat (measure := fun x => 3 - x.2.2.val) (inv := LfWA Tb Lv σ vaddr pt W)
+  · rintro ⟨tb, sh, lv⟩ ⟨hl3, hsh, htb, hlv, hw⟩
+    simp only at hl3 hsh htb hlv hw
+    dsimp only
+    unfold vspace.unmap_page_table_loop.body
+    split
+    · rename_i hlt
+      have hlt' : lv.val < 3 := by scalar_tac
+      rw [entry_addr_eqA _ _ _ (by omega), bind_ok, L.read_eq, bind_ok, is_table_eqA _ _ (by omega), bind_ok]
+      obtain ⟨m, hm⟩ : ∃ m, 3 - lv.val = m + 1 := ⟨2 - lv.val, by omega⟩
+      have hsh' : sh.val = 12 + 9 * (m + 1) := by omega
+      obtain ⟨t, hk, hty, hrel⟩ := hR.pt tb htb
+      have hidx := idxA_lt vaddr sh
+      have hpre := hrel _ hidx
+      have hread := ptesOf_atA hk (ptT := Fl4SpecA64.levelType (lvA (m + 1)))
+        (by rw [hty, levelType_lvA (by omega)]; congr 1; omega) (hR.al_mod htb) hidx
+      have hso := slotOffA vaddr tb sh (l := m + 1) (by omega) hsh'
+      rw [← hso] at hread
+      rw [hm] at hw
+      generalize hpe : Fl4SpecA64.ptApply t (idxA vaddr sh).bv = pte at hpre hread
+      rw [ptLookupFromLevelN_succA m (lvA (m + 1)) _ _ _ σ pte (lvA_pos (by omega) (by omega)) hread, hso] at hw
+      generalize hew : L.mem s (peAF tb (idxA vaddr sh)) = w at hpre ⊢
+      by_cases ht3 : (w &&& 3#u64) = 3#u64
+      · rw [if_pos (by simp [ht3])]
+        obtain ⟨hb0, hb1⟩ := (and3_bitsA w).1 ht3
+        cases pte with
+        | invalidPTE => exact absurd (hpre.symm.trans hb0) Bool.false_ne_true
+        | pagePTE pa sm pat prt =>
+          exfalso
+          obtain ⟨-, -, -, hk3, -⟩ := hpre
+          have := hk3.1 hb1
+          omega
+        | pageTablePTE ppn =>
+          obtain ⟨-, -, -, h44, hppn, hT, hL⟩ := hpre
+          subst hppn
+          rw [if_pos (show (Fl4SpecA64.PTE.pageTablePTE (ppnA w)).isPageTablePTE = true from rfl),
+            pptrFromPte_tabA w h44] at hw
+          rw [table_of_eqA, bind_ok]
+          by_cases hq : dTabA w = pt
+          · rw [if_pos hq]
+            rw [if_pos (show specPtr (dTabA w) = specPtr pt by rw [hq])] at hw
+            refine (WP.spec_ok _).2 ⟨tb, htb, m + 1, by omega, by omega, by omega, ⟨sh, hsh', rfl⟩, ?_, hw.symm⟩
+            rw [hew]; exact hq
+          · rw [if_neg hq]
+            rw [if_neg (show ¬ specPtr (dTabA w) = specPtr pt from fun e => hq (specPtr_inj e)), lvA_pred (by omega) (by omega), Nat.add_sub_cancel] at hw
+            simp only [lift, bind_ok]
+            step as ⟨lv1, hlv1⟩
+            have h9 : (core.num.U64.wrapping_sub sh 9#u64).val = sh.val - 9 := by
+              simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
+            first
+              | refine (WP.spec_ok _).2 ⟨⟨?_, ?_, hT, ?_, ?_⟩, ?_⟩
+              | refine ⟨⟨?_, ?_, hT, ?_, ?_⟩, ?_⟩
+            · (try simp only); omega
+            · (try simp only); rw [h9]; omega
+            · (try simp only); rw [hL]; omega
+            · (try simp only)
+              rw [show 3 - lv1.val = m by omega]
+              exact hw
+            · show 3 - lv1.val < 3 - lv.val
+              omega
+      · rw [if_neg (by simp [ht3])]
+        have hnt : pte.isPageTablePTE = false := by
+          cases pte with
+          | pageTablePTE ppn =>
+            exact absurd ((and3_bitsA w).2 ⟨hpre.2.1, hpre.2.2.1⟩) ht3
+          | _ => rfl
+        simp only [hnt, Bool.false_eq_true, ↓reduceIte] at hw
+        exact (WP.spec_ok _).2 hw.symm
+    · rename_i hge
+      have h3 : lv.val = 3 := by scalar_tac
+      rw [h3] at hw
+      exact (WP.spec_ok _).2 (hw.symm.trans (ptLookupFromLevelN_zeroA _ _ _ _ σ))
+  · exact hi
+
+set_option maxHeartbeats 2000000 in
+/-- **`pt_lookup_from_level` from a Stage-1 root** (module docstring): FL4's `unmap_page_table` walk from a root of
+`Tb` (shift `TOP_LEVEL_SHIFT`, depth 0) against l4v's `pt_lookup_from_level max_pt_level (specPtr root) vaddr
+(specPtr pt)`, the call in l4v's `unmap_page_table`. -/
+theorem pt_lookup_from_levelA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {root : U64}
+    (hr : root ∈ Tb) (h0 : Lv root = 0) (vaddr pt : U64) :
+    vspace.unmap_page_table_loop st s vaddr pt root vspace.TOP_LEVEL_SHIFT 0#u64 ⦃ r => LfPostA Tb Lv (L.mem s) σ
+      vaddr pt ((Fl4SpecA64.ptLookupFromLevel (Z := Unit) Fl4SpecA64.maxPtLevel (specPtr root) vaddr.bv
+        (specPtr pt)).run σ) r ⦄ :=
+  unmap_page_table_loopA hR vaddr pt _ root _ _ ⟨by simp, by simp, hr, by rw [h0]; rfl, by
+    unfold Fl4SpecA64.ptLookupFromLevel; rw [maxPtLevel_eqA]; rfl⟩
 
 end
 

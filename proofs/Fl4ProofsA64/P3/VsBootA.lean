@@ -51,6 +51,7 @@ theorem boot_vsRelA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
   pt p hp := by simp at hp
   high y hy := by simp at hy
   lv p hp := by simp at hp
+  al p hp := by simp at hp
 
 /-- **`VsRelA` at the store state `bootS`** (its memory and kernel base are `bootM` and `kb`). -/
 theorem boot_vsRelA_s (P : BootLay kb ib nc) (Lv : U64 → Nat) :
