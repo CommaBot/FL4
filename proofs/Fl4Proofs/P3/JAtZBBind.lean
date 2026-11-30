@@ -351,16 +351,14 @@ theorem link_writes {v t x y : U64} (hv : P1.Aligned (vTcbA v)) (ht : P1.Aligned
   (P1.writesIn_wr hv).trans (P1.writesIn_wr ht)
 
 set_option maxHeartbeats 8000000 in
-/-- **The link words written at `JAtZV`**: FL4's writes of a VCPU's `TCB` word and a TCB's VCPU word keep
-`JAtZB` (`JAtZB.vcpuWrJ`, `JAtZB.tvcpuWrJ`), `VList` (neither is a list word) and `JVm`; the extension's two
-remaining parts (`JExtV`, `RunVmB`), which do read these words, are given at the post-state. -/
-theorem JAtZV.linkWr (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v : U64}
-    (ht : Z.th t = some .tcb) (hv : v ∈ V) (x y : U64)
-    (E' : JExtV (L := L) V X Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y))
-    (R' : RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y)) :
-    JAtZV (L := L) arI V X AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) a σ := by
-  have B := J.base
-  have Ly := B.jvLay J.vm
+/-- **The link words written at `JAtZB`, `JVm` and `VList`** (gen 42b42: `JAtZV.linkWr`'s proof without the two
+given extension parts, shared with P3/JAtZV3's `VmBase.bind` / `unbind`; `JAtZV.linkWr` is its corollary). -/
+theorem JAtZB.linkWrV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ)
+    (Vl : VList st V Z.th s) {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V) (x y : U64) :
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) a σ ∧
+      JVm (L := L) V H (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) σ ∧
+      VList st V Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) := by
+  have Ly := B.jvLay Jv
   have hf := Ly.vfit v hv
   have hvt := lay_vTcb_val hf.2
   have halv : P1.Aligned (vTcbA v) := by unfold P1.Aligned; rw [hvt]; omega
@@ -371,22 +369,22 @@ theorem JAtZV.linkWr (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v
   have hnB : ∀ wp ∈ Z.B, wp.1 ≠ vTcbA v := by
     intro wp hwp e
     obtain ⟨q, vms, hq, q1, q2⟩ := B.carry.bufPg wp hwp
-    obtain ⟨y', hy⟩ := J.vm.spec v hv
+    obtain ⟨y', hy⟩ := Jv.spec v hv
     have hne : q ≠ v.bv := fun e' => by rw [e', hy] at hq; cases hq
     have eb : Fl4Spec.objBits (.archObj (.dataPage false vms)) = Fl4Spec.pageBitsForSize vms := by
       simp [Fl4Spec.objBits, Fl4Spec.archKobjSize]
     have ev : wp.1.val = (vTcbA v).val := by rw [e]
-    rcases J.vm.sep v hv q _ hq hne with e1 | e1
+    rcases Jv.sep v hv q _ hq hne with e1 | e1
     · rw [eb] at e1; omega
     · omega
-  have B1 := B.vcpuWrJ (J.vm.spec v hv) (J.vm.heap v hv) (J.vm.ks v hv) halv (by omega) (by omega) hnB x
+  have B1 := B.vcpuWrJ (Jv.spec v hv) (Jv.heap v hv) (Jv.ks v hv) halv (by omega) (by omega) hnB x
   have B2 := B1.tvcpuWrJ (B.thT t ht) y
   have hW := link_writes (st := st) (s := s) (x := x) (y := y) halv halt
-  have Vl' : VList st V Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) := J.vl.writes hW fun b hb => by
-    refine ⟨J.vl.lw_al Ly.vfit hb, ?_⟩
+  have Vl' : VList st V Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) := Vl.writes hW fun b hb => by
+    refine ⟨Vl.lw_al Ly.vfit hb, ?_⟩
     rintro (e | e) <;> subst e
     · rcases hb with e | ⟨u, hu, e | e⟩
-      · exact J.vl.hd.2.1 (by rw [← e]; exact Or.inr (Or.inr ⟨v, hv, rfl⟩))
+      · exact Vl.hd.2.1 (by rw [← e]; exact Or.inr (Or.inr ⟨v, hv, rfl⟩))
       · have ew := congrArg UScalar.val e
         rw [hvt, lay_next_val (Ly.vfit u hu).2] at ew
         by_cases hu' : u = v
@@ -398,7 +396,7 @@ theorem JAtZV.linkWr (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v
         · subst hu'; omega
         · rcases Ly.vv u hu v hv hu' with h | h <;> omega
     · rcases hb with e | ⟨u, hu, e | e⟩
-      · exact J.vl.hd.2.1 (by rw [← e]; exact Or.inr (Or.inl ⟨t, ht, rfl⟩))
+      · exact Vl.hd.2.1 (by rw [← e]; exact Or.inr (Or.inl ⟨t, ht, rfl⟩))
       · have ew := congrArg UScalar.val e
         rw [htv, lay_next_val (Ly.vfit u hu).2] at ew
         have d := Ly.vap u hu t _ ht
@@ -410,8 +408,63 @@ theorem JAtZV.linkWr (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v
         simp only [objSize] at d
         omega
   have Jv' : JVm (L := L) V H (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) σ :=
-    ⟨J.vm.spec, J.vm.heap, fun v hv => by rw [hW.1]; exact J.vm.ks v hv, J.vm.sep⟩
-  exact ⟨B2, E', R', Jv', Vl'⟩
+    ⟨Jv.spec, Jv.heap, fun v hv => by rw [hW.1]; exact Jv.ks v hv, Jv.sep⟩
+  exact ⟨B2, Jv', Vl'⟩
+
+set_option maxHeartbeats 8000000 in
+/-- **The link words written at `JAtZV`**: FL4's writes of a VCPU's `TCB` word and a TCB's VCPU word keep
+`JAtZB` (`JAtZB.vcpuWrJ`, `JAtZB.tvcpuWrJ`), `VList` (neither is a list word) and `JVm`; the extension's two
+remaining parts (`JExtV`, `RunVmB`), which do read these words, are given at the post-state. -/
+theorem JAtZV.linkWr (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) (x y : U64)
+    (E' : JExtV (L := L) V X Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y))
+    (R' : RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y)) :
+    JAtZV (L := L) arI V X AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y) a σ :=
+  let ⟨B2, Jv', Vl'⟩ := J.base.linkWrV J.vm J.vl ht hv x y
+  ⟨B2, E', R', Jv', Vl'⟩
+
+set_option maxHeartbeats 8000000 in
+/-- **Binding at `JAtZB` with `RunVmB`, `JVm`, `VList`, `VBind`** (gen 42b42: `JAtZV2.bind`'s proof without its
+`JExtV` step, shared with P3/JAtZV3's `VmBase.bind`; `JAtZV2.bind` is its corollary). -/
+theorem JAtZB.bindV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ)
+    (R : RunVmB (L := L) Z.th s) (Vl : VList st V Z.th s) (Vb : VBind V σ (L.mem s)) (hnz : ∀ v ∈ V, v ≠ 0#u64)
+    {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    (htcb : Fl4Spec.VcpuState.tcb vs' = some t.bv) :
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) a
+        (Notif.updK σ v.bv (.archObj (.vcpu vs'))) ∧
+      RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) ∧
+      JVm (L := L) V H (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) (Notif.updK σ v.bv (.archObj (.vcpu vs'))) ∧
+      VList st V Z.th (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) ∧
+      VBind V (Notif.updK σ v.bv (.archObj (.vcpu vs'))) (L.mem (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v)) := by
+  have P := B.jwPl Jv
+  have h0 : Z.th 0#u64 ≠ some .tcb := (B.detPl Jv).h0
+  have halv : P1.Aligned (vTcbA v) := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
+  have halt : P1.Aligned (tVcpuA t) := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
+  have hW := link_writes (st := st) (s := s) (x := t) (y := v) halv halt
+  have hne : tVcpuA t ≠ vTcbA v := P.vb t ht v hv
+  have h1 : L.mem (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) (tVcpuA t) = v := L.mem_wr_same halt
+  have h2 : L.mem (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) (vTcbA v) = t := by
+    rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv]
+  have R' : RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) := by
+    refine R.of_foot P hW (fun t' ht' hw => ?_) (fun t' ht' hw => ?_)
+    · exfalso
+      exact P.swjw _ ⟨t', ht', rfl⟩ (by
+        rcases hw with e | e
+        · rw [e]; exact Or.inr (Or.inr ⟨v, hv, rfl⟩)
+        · rw [e]; exact Or.inr (Or.inl ⟨t, ht, rfl⟩))
+    · right
+      rcases hw with e | e
+      · exact absurd e (P.vb t' ht' v hv)
+      · rw [tVcpuA_inj e, h1]; exact hnz v hv
+  obtain ⟨B2, Jv2, Vl2⟩ := B.linkWrV Jv Vl ht hv t v
+  obtain ⟨B3, Jv3⟩ := B2.vcpuSpecV Jv2 hv hk vs' (B2.xtop.vcpuSpec hk vs')
+  have ht0 : t ≠ 0#u64 := fun e => h0 (by rw [← e]; exact ht)
+  refine ⟨B3, R', Jv3, Vl2, Vb.set vs' (fun w hw hwv => ?_) (Or.inr ⟨t, ht0, htcb, h2⟩)⟩
+  exact hW.mem_eq (P.jw _ (Or.inr (Or.inr ⟨w, hw, rfl⟩))) (by
+    rintro (e | e)
+    · exact hwv (vTcbA_inj e)
+    · exact P.vb t ht w hw e.symm)
 
 set_option maxHeartbeats 8000000 in
 /-- **Binding at `JAtZV2`** (module docstring): an unbound TCB `t` of the typed heap and an unbound VCPU `v ∈ V`;
@@ -425,29 +478,49 @@ theorem JAtZV2.bind (J : JAtZV2 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v
       (Notif.updK σ v.bv (.archObj (.vcpu vs'))) := by
   have Jz := J.zv
   have P := Jz.base.jwPl Jz.vm
-  have h0 : Z.th 0#u64 ≠ some .tcb := (Jz.base.detPl Jz.vm).h0
   have halv : P1.Aligned (vTcbA v) := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
   have halt : P1.Aligned (tVcpuA t) := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
-  have hW := link_writes (st := st) (s := s) (x := t) (y := v) halv halt
   have hne : tVcpuA t ≠ vTcbA v := P.vb t ht v hv
-  have h1 : L.mem (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) (tVcpuA t) = v := L.mem_wr_same halt
-  have h2 : L.mem (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) (vTcbA v) = t := by
+  obtain ⟨B3, R', Jv3, Vl2, Vb'⟩ := Jz.base.bindV Jz.vm Jz.rvm Jz.vl J.vb Jz.extv.nz ht hv hk vs' htcb
+  exact ⟨⟨B3, Jz.extv.bind_w P ht hv hw0 hb0 (Jz.base.detPl Jz.vm).h0
+    (link_writes (st := st) (s := s) (x := t) (y := v) halv halt) (L.mem_wr_same halt)
+    (by rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv]), R', Jv3, Vl2⟩, Vb'⟩
+
+set_option maxHeartbeats 8000000 in
+/-- **Unbinding at `JAtZB` with `RunVmB`, `JVm`, `VList`, `VBind`** (gen 42b42: `JAtZV2.unbind`'s proof without
+its `JExtV` step, shared with P3/JAtZV3's `VmBase.unbind`; `JAtZV2.unbind` is its corollary). -/
+theorem JAtZB.unbindV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ)
+    (R : RunVmB (L := L) Z.th s) (Vl : VList st V Z.th s) (Vb : VBind V σ (L.mem s)) {t v : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) (hst : L.mem s (P1.stA t) ≠ 8#u64)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    (htcb : Fl4Spec.VcpuState.tcb vs' = none) :
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) a
+        (Notif.updK σ v.bv (.archObj (.vcpu vs'))) ∧
+      RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) ∧
+      JVm (L := L) V H (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) (Notif.updK σ v.bv (.archObj (.vcpu vs'))) ∧
+      VList st V Z.th (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) ∧
+      VBind V (Notif.updK σ v.bv (.archObj (.vcpu vs'))) (L.mem (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64)) := by
+  have P := B.jwPl Jv
+  have halv : P1.Aligned (vTcbA v) := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
+  have halt : P1.Aligned (tVcpuA t) := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
+  have hW := link_writes (st := st) (s := s) (x := 0#u64) (y := 0#u64) halv halt
+  have hne : tVcpuA t ≠ vTcbA v := P.vb t ht v hv
+  have h2 : L.mem (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) (vTcbA v) = 0#u64 := by
     rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv]
-  have E' := Jz.extv.bind_w P ht hv hw0 hb0 h0 hW h1 h2
-  have R' : RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) := by
-    refine Jz.rvm.of_foot P hW (fun t' ht' hw => ?_) (fun t' ht' hw => ?_)
+  have R' : RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) := by
+    refine R.of_foot P hW (fun t' ht' hw => ?_) (fun t' ht' hw => ?_)
     · exfalso
       exact P.swjw _ ⟨t', ht', rfl⟩ (by
         rcases hw with e | e
         · rw [e]; exact Or.inr (Or.inr ⟨v, hv, rfl⟩)
         · rw [e]; exact Or.inr (Or.inl ⟨t, ht, rfl⟩))
-    · right
+    · left
       rcases hw with e | e
       · exact absurd e (P.vb t' ht' v hv)
-      · rw [tVcpuA_inj e, h1]; exact Jz.extv.nz v hv
-  have Z0 := Jz.linkWr ht hv t v E' R'
-  have ht0 : t ≠ 0#u64 := fun e => h0 (by rw [← e]; exact ht)
-  refine ⟨Z0.vcpuSpec' hv hk vs', J.vb.set vs' (fun w hw hwv => ?_) (Or.inr ⟨t, ht0, htcb, h2⟩)⟩
+      · rw [tVcpuA_inj e]; exact hst
+  obtain ⟨B2, Jv2, Vl2⟩ := B.linkWrV Jv Vl ht hv 0#u64 0#u64
+  obtain ⟨B3, Jv3⟩ := B2.vcpuSpecV Jv2 hv hk vs' (B2.xtop.vcpuSpec hk vs')
+  refine ⟨B3, R', Jv3, Vl2, Vb.set vs' (fun w hw hwv => ?_) (Or.inl ⟨htcb, h2⟩)⟩
   exact hW.mem_eq (P.jw _ (Or.inr (Or.inr ⟨w, hw, rfl⟩))) (by
     rintro (e | e)
     · exact hwv (vTcbA_inj e)
@@ -470,29 +543,11 @@ theorem JAtZV2.unbind (J : JAtZV2 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t
   have P := Jz.base.jwPl Jz.vm
   have halv : P1.Aligned (vTcbA v) := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
   have halt : P1.Aligned (tVcpuA t) := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
-  have hW := link_writes (st := st) (s := s) (x := 0#u64) (y := 0#u64) halv halt
   have hne : tVcpuA t ≠ vTcbA v := P.vb t ht v hv
-  have h1 : L.mem (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) (tVcpuA t) = 0#u64 := L.mem_wr_same halt
-  have h2 : L.mem (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) (vTcbA v) = 0#u64 := by
-    rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv]
-  have E' := Jz.extv.unbind_w P ht hv htv hvt hW h1 h2
-  have R' : RunVmB (L := L) Z.th (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) := by
-    refine Jz.rvm.of_foot P hW (fun t' ht' hw => ?_) (fun t' ht' hw => ?_)
-    · exfalso
-      exact P.swjw _ ⟨t', ht', rfl⟩ (by
-        rcases hw with e | e
-        · rw [e]; exact Or.inr (Or.inr ⟨v, hv, rfl⟩)
-        · rw [e]; exact Or.inr (Or.inl ⟨t, ht, rfl⟩))
-    · left
-      rcases hw with e | e
-      · exact absurd e (P.vb t' ht' v hv)
-      · rw [tVcpuA_inj e]; exact hst
-  have Z0 := Jz.linkWr ht hv 0#u64 0#u64 E' R'
-  refine ⟨Z0.vcpuSpec' hv hk vs', J.vb.set vs' (fun w hw hwv => ?_) (Or.inl ⟨htcb, h2⟩)⟩
-  exact hW.mem_eq (P.jw _ (Or.inr (Or.inr ⟨w, hw, rfl⟩))) (by
-    rintro (e | e)
-    · exact hwv (vTcbA_inj e)
-    · exact P.vb t ht w hw e.symm)
+  obtain ⟨B3, R', Jv3, Vl2, Vb'⟩ := Jz.base.unbindV Jz.vm Jz.rvm Jz.vl J.vb ht hv hst hk vs' htcb
+  exact ⟨⟨B3, Jz.extv.unbind_w P ht hv htv hvt (link_writes (st := st) (s := s) (x := 0#u64) (y := 0#u64) halv halt)
+    (L.mem_wr_same halt)
+    (by rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv]), R', Jv3, Vl2⟩, Vb'⟩
 
 end
 

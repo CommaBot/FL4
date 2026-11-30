@@ -149,7 +149,7 @@ structure SInvIR (σ : Fl4Spec.State Unit) : Prop where
 theorem SInvIR.frame {σ σ' : Fl4Spec.State Unit} (h : SInvIR σ) (hcap : ∀ sl, SInvU.capAt σ' sl = SInvU.capAt σ sl)
     (ha : σ'.archState.x64AllocatedIoPorts = σ.archState.x64AllocatedIoPorts)
     (hm : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) : SInvIR σ' where
-  ioP sl f l hc := by rw [ha]; exact h.ioP sl f l (by rw [← hcap]; exact hc)
+  ioP sl f l o hc := by rw [ha]; exact h.ioP sl f l o (by rw [← hcap]; exact hc)
   utZ sl ptr sz fi hc a h1 h2 := by rw [hm]; exact h.utZ sl ptr sz fi (by rw [← hcap]; exact hc) a h1 h2
 
 /-- **`SInvIR` from the entry state to the dispatch state** (as g5a's

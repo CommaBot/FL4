@@ -9,6 +9,8 @@ VcpuState.reported` (Ext/VirtReport; `reported` clears `exit.pending`, Ext/VirtS
   vs.reported)` keeps `JAtZV3` (via gen 30's `JAtZV3.vcpuStep`).
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3Gpr
 open Aeneas Aeneas.Std Result
@@ -66,14 +68,15 @@ open Classical Fl4Proofs.P3.Vs Fl4Proofs.P1
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 /-- **FL4's `PENDING := 0` paired with the spec's `VcpuState.reported`** (module docstring). -/
-theorem JAtZV3.pendClr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+theorem VmBaseF.pendClr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
     (hwp : w.val = p.val + 20520)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w 0#u64) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s w 0#u64) a
       (Notif.updK σ p.bv (.archObj (.vcpu vs.reported))) := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+  have Ly := J.base.jvLay J.vm
   have hf := Ly.vfit p hp
   have hfu := hf.2
   have hal : P1.Aligned w := by
@@ -95,6 +98,14 @@ theorem JAtZV3.pendClr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
   have hR := v3_pendR (k := Fl4Spec.virtKind) (mem := vmemW (L.mem s)) (mem' := vmemW (L.mem (L.wr s w 0#u64)))
     (v3_agree hfu fun b hb _ _ hne => hW.mem_eq hb fun e' => hne (by rw [e', hpv]; omega)) h0 R0
   exact J.vcpuStep hp hal (by omega) (by omega) ⟨by omega, by omega, by omega⟩ 0#u64 hk _ rfl hR
+
+/-- **FL4's `PENDING := 0` paired with the spec's `VcpuState.reported`** (module docstring). -/
+theorem JAtZV3.pendClr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+    (hwp : w.val = p.val + 20520)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w 0#u64) a
+      (Notif.updK σ p.bv (.archObj (.vcpu vs.reported))) :=
+  J.ofF (J.toF.pendClr hp hwp hk)
 
 end
 

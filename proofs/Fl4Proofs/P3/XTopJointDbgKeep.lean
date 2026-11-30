@@ -38,6 +38,8 @@ loop (only a thread cap's finalisation, by `debug_remove`, changes them).
   then an empty).
 
 (mmuAD gen 42b3) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `slotFrame_dbgKeep`; each `JAtZ` name (or the unsuffixed name) is a one-line corollary via `JAtZ.toB` with its statement unchanged.
+(mmuAD gen 42b53) Likewise `JAtZB.dbgWF_thread` (for P3/EptFinThread's `VmEptState.finThreadZ_rz`, which has only
+`JAtZB`); `JAtZ.dbgWF_thread` is its one-line corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointDelR
 import Fl4Proofs.P3.XTopJointPP
@@ -366,13 +368,13 @@ theorem JAtZ.finThreadDbgPre {s : S} {a : A} {σ : Fl4Spec.State Unit}
   rw [P1.fin_cap_eq_obj (by simp)]
   exact WP.spec_mono (fin_thread.dbgPre hT s a p true J.blk hpH hna hidle hv0) fun _ h => h rfl
 
-/-- **The debug lists after a thread's finalisation at `J`**: `JAtZ` before
+/-- **The debug lists after a thread's finalisation at `J`**, over `JAtZB` (mmuAD gen 42b53): `JAtZB` before
 and after (at the same TCBs and core) keep every affinity (`SchedCore.aff`:
 all the current core), so `dbgWF_thread` applies. -/
-theorem JAtZ.dbgWF_thread {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {Z' : XSets} {Ac' : Set U64} {Lst' : U64 → List U64}
+theorem JAtZB.dbgWF_thread {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {Z' : XSets} {Ac' : Set U64} {Lst' : U64 → List U64}
     {D' : Set U64} {r s5 : S} {a' : A} {σ' : Fl4Spec.State Unit}
-    (J' : JAtZ (L := L) arI AR Z' H Cs Ac' Lst' D' r a' σ') (hZT : Z'.T = Z.T) (hZc : Z'.c = Z.c)
+    (J' : JAtZB (L := L) arI AR Z' H Cs Ac' Lst' D' r a' σ') (hZT : Z'.T = Z.T) (hZc : Z'.c = Z.c)
     {p : U64} {lst : U64 → List U64} (hW : DbgWFL (P1.Heap.tcbs H) Cs (L.mem s) (dbgHd (L := L) s) lst)
     (hpH : H p = some .tcb)
     (hpre : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s5 ∧ (∀ c ∈ Cs, P1.NodePlaced st (P1.Heap.tcbs H) s5 c) ∧
@@ -386,6 +388,21 @@ theorem JAtZ.dbgWF_thread {s : S} {a : A} {σ : Fl4Spec.State Unit}
   have hTe : Z.T = P1.Heap.tcbs H := J.tcbs_eq.1
   refine Fl4Proofs.P3.dbgWF_thread hq.tcbs hW hK hN5 hpH hc5 hD5 hkr hm fun y hy => ?_
   rw [hc1.aff y (by rw [hZT, hTe]; exact hy), hc0.aff y (by rw [hTe]; exact hy), hZc]
+
+/-- **The debug lists after a thread's finalisation at `J`**: `JAtZ` before
+and after (at the same TCBs and core) keep every affinity (`SchedCore.aff`:
+all the current core), so `dbgWF_thread` applies. -/
+theorem JAtZ.dbgWF_thread {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {Z' : XSets} {Ac' : Set U64} {Lst' : U64 → List U64}
+    {D' : Set U64} {r s5 : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J' : JAtZ (L := L) arI AR Z' H Cs Ac' Lst' D' r a' σ') (hZT : Z'.T = Z.T) (hZc : Z'.c = Z.c)
+    {p : U64} {lst : U64 → List U64} (hW : DbgWFL (P1.Heap.tcbs H) Cs (L.mem s) (dbgHd (L := L) s) lst)
+    (hpH : H p = some .tcb)
+    (hpre : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s5 ∧ (∀ c ∈ Cs, P1.NodePlaced st (P1.Heap.tcbs H) s5 c) ∧
+      L.mem s5 (P1.affA p) ∈ Cs ∧ P1.DbgTz st (P1.Heap.tcbs H) Cs s5 ∧ L.ksb r = L.ksb s5 ∧
+      ∀ b, P1.Aligned b → L.mem r b = dbgRmM (L.mem s5) (dbgHd (L := L) s5 (L.mem s5 (P1.affA p))) p b) :
+    DbgWFL (P1.Heap.tcbs H) Cs (L.mem r) (dbgHd (L := L) r) (fun c => (lst c).erase p) :=
+  J.toB.dbgWF_thread J'.toB hZT hZc hW hpH hpre
 
 end ThrJ
 

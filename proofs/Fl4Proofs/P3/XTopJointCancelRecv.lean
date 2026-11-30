@@ -11,6 +11,8 @@ the frame `CFr` (IpcSignalBoundSpec's `cancelIpc_recv_cfr`,
 `cancel_recv_inv`); `JAtZ` after by ScSignalBoundJ's `JAtZ.wake_postB` (used
 here without a wake: its post state is any `CFr` step), the unlinked reply's
 links by `recvReplyHyp_holds` (l4v `valid_replies`, from `JAtZ.rrecv`).
+
+(mmuAD gen 42b45) `cancelRecvJ` over `JAtZB` with `NatFoot` (the `JAtZ` name a corollary); `jCancelB_recv`, `jCancel_recv` its corollary.
 -/
 import Fl4Proofs.P3.XTopJointSuspend
 import Fl4Proofs.P3.XTopJointFinReply
@@ -29,12 +31,12 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 set_option maxHeartbeats 16000000 in
 /-- **`cancel_ipc` of a thread blocked receiving, at `J`** (module
 docstring). -/
-theorem JAtZ.cancelRecvJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) {xt : Fl4Spec.Tcb}
+theorem JAtZB.cancelRecvJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) {xt : Fl4Spec.Tcb}
     (hkt : σ.kheap t.bv = some (.tcb xt)) {ep : Fl4Spec.ObjRef} {ro : Option Fl4Spec.ObjRef}
     {d : Fl4Spec.ReceiverPayload} (hst : xt.tcbState = .blockedOnReceive ep ro d) :
     ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hP0 := J.ip
   have hrb : Fl4Spec.receiveBlocked xt.tcbState = true := by rw [hst]; rfl
@@ -82,22 +84,37 @@ theorem JAtZ.cancelRecvJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     rw [← stA_tStA, hd.1, hst] at h3
     unfold sched.TS_INACTIVE at h3
     simp [tsCode] at h3
-  obtain ⟨V', J'⟩ := J.wake_postB hI1 hF hw hblk hfoot F I3 B3 hAI3 hcur3 hrun3
-    (fun d hd xr' hx hxt => recvReplyHyp_holds Z Ac Lst D s _ σ J d hd xr' t.bv xt hx hxt hkt hrb) ht'
-  exact ⟨V', Ac, Lst, J'⟩
+  obtain ⟨V', J', F'⟩ := J.wake_postB hI1 hF hw hblk hfoot F I3 B3 hAI3 hcur3 hrun3
+    (fun d hd xr' hx hxt => J.recvReplyB d hd xr' t.bv xt hx hxt hkt hrb) ht'
+  exact ⟨V', Ac, Lst, J', F'⟩
+
+/-- `JAtZB.cancelRecvJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.cancelRecvJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) {xt : Fl4Spec.Tcb}
+    (hkt : σ.kheap t.bv = some (.tcb xt)) {ep : Fl4Spec.ObjRef} {ro : Option Fl4Spec.ObjRef}
+    {d : Fl4Spec.ReceiverPayload} (hst : xt.tcbState = .blockedOnReceive ep ro d) :
+    ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toB.cancelRecvJ ht hkt hst) fun _ ⟨h1, σ', h2, V, Ac', Lst', B', F⟩ =>
+    ⟨h1, σ', h2, V, Ac', Lst', B'.toJN J F⟩
 
 end
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
-/-- **`JCancelAt` for a thread blocked receiving** (module docstring), from
-`RecvReplyHyp` (`recvReplyHyp_holds`) at every heap. -/
-theorem jCancel_recv {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap}
-    :
-    JCancelAt (L := L) arI AR th fun ts => ∃ e r d, ts = .blockedOnReceive e r d := by
+/-- **`JCancelAtB` for a thread blocked receiving** (module docstring), from
+`JAtZB.recvReplyB`. -/
+theorem jCancelB_recv {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} :
+    JCancelAtB (L := L) arI AR th fun ts => ∃ e r d, ts = .blockedOnReceive e r d := by
   intro Z H Cs Ac Lst D s a σ _ J t ht x hk ⟨e, r, d, hst⟩
   exact J.cancelRecvJ ht hk hst
+
+/-- `jCancelB_recv` as `JCancelAt` (`jCancelAt_of_B`). -/
+theorem jCancel_recv {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap}
+    :
+    JCancelAt (L := L) arI AR th fun ts => ∃ e r d, ts = .blockedOnReceive e r d :=
+  jCancelAt_of_B arI (jCancelB_recv arI)
 
 end
 

@@ -51,18 +51,18 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 section
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Sched
 
-/-- **The other subsystems' words lie outside every VCPU** (module docstring). -/
-theorem JAtZV.oobj_v (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {v : U64} (hv : v ∈ V) {b : U64}
-    (hb : OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) : b.val < v.val ∨ v.val + 32768 ≤ b.val := by
-  have B := J.base
-  have hvH := J.vm.heap v hv
+/-- `OObj` words miss every VCPU of `V` (gen 42b42: `JAtZV.oobj_v`'s proof, moved here from P3/VmState; `JAtZV.oobj_v` its corollary). -/
+theorem JAtZB.oobjV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {v : U64}
+    (hv : v ∈ V) {b : U64} (hb : OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) :
+    b.val < v.val ∨ v.val + 32768 ≤ b.val := by
+  have hvH := Jv.heap v hv
   have dH : ∀ p k, H p = some k → k ≠ .other 15 → p.val + 2 ^ k.bits ≤ v.val ∨ v.val + 32768 ≤ p.val := by
     intro p k hp hk
     have hne : p ≠ v := fun e => by subst e; rw [hvH] at hp; cases hp; exact hk rfl
     rcases B.kern.heap.disj p k v _ hp hvH hne with h | h
     · exact Or.inl h
     · simp only [P1.HKind.bits, Nat.reducePow] at h; exact Or.inr h
-  have hks := J.vm.ks v hv
+  have hks := Jv.ks v hv
   rcases hb with ⟨g1, g2⟩ | ⟨g1, g2, -⟩ | ⟨t, ht, g1, g2⟩ | ⟨e, he, g1, g2⟩ | ⟨r, hr, g1, g2⟩ | ⟨n, hn, g1, g2⟩ |
       ⟨sc, hsc, x, n, hk, hso⟩ | ⟨wp, hwp, g1, g2⟩
   · obtain ⟨Q, R0, hcq, -⟩ := B.xtop.fin.1.1.1.lists
@@ -87,13 +87,18 @@ theorem JAtZV.oobj_v (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {v :
     unfold Sched.ScObj at hso
     omega
   · obtain ⟨q, vms, hq, q1, q2⟩ := B.carry.bufPg wp hwp
-    obtain ⟨y, hy⟩ := J.vm.spec v hv
+    obtain ⟨y, hy⟩ := Jv.spec v hv
     have hne : q ≠ v.bv := fun e' => by rw [e', hy] at hq; cases hq
     have eb : Fl4Spec.objBits (.archObj (.dataPage false vms)) = Fl4Spec.pageBitsForSize vms := by
       simp [Fl4Spec.objBits, Fl4Spec.archKobjSize]
-    rcases J.vm.sep v hv q _ hq hne with e1 | e1
+    rcases Jv.sep v hv q _ hq hne with e1 | e1
     · rw [eb] at e1; omega
     · omega
+
+/-- **The other subsystems' words lie outside every VCPU** (module docstring). -/
+theorem JAtZV.oobj_v (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {v : U64} (hv : v ∈ V) {b : U64}
+    (hb : OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) : b.val < v.val ∨ v.val + 32768 ≤ b.val :=
+  J.base.oobjV J.vm hv hb
 
 /-- **The VM-epoch frame of a native step** (module docstring). -/
 theorem JAtZV.ofB (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64} {Lst' : U64 → List U64}

@@ -78,7 +78,7 @@ theorem okv_archNC {w : UView} (label : Data) (args : List Data) (xs : CapRef) (
   case ioPortControlCap =>
     simp only [archDecodeInvocation]
     exact okv_mono (okv_decodeIoportControlN label args cte _ _ hc hcps) fun i ⟨j, e, _⟩ => by subst e; trivial
-  case ioPortCap f l =>
+  case ioPortCap f l o =>
     simp only [archDecodeInvocation]
     unfold decodePortInvocation
     split <;> okv_noasid

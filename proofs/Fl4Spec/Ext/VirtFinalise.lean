@@ -15,8 +15,8 @@ Finalisation (FL4 `objects.rs` `finalise_cap` / `finalise_cap_object`):
 * an EPT-mapped frame cap (final or not, FL4 `is_ept`): `guestUnmap` of
   its entry (the ported `unmapPage` looks for a native root and would find
   none);
-* an I/O-port cap (final or not): `ioPortRevoke` (`Ext/VirtVcpu`, the
-  owner adapter of decision Q2), then the ported behaviour;
+* an I/O-port cap (final or not): `ioPortRevoke` (`Ext/VirtVcpu`: the
+  owner's grant, decision Q2), then the ported behaviour;
 * a final thread cap: `vcpuDetach` of the thread first (FL4
   `objects.rs:336`), then the ported thread finalisation.
 
@@ -80,8 +80,8 @@ def finaliseCapV (cap : Cap) (final : Bool) : SMonad Z (Cap × Cap) :=
   | .archObjectCap (.pageCap _ p _ .vmEptMap sz (some (a, gpa))) => do
     NonDet.when (a ≠ 0) <| guestUnmap a gpa p (pageBitsForSize sz) false
     return (.nullCap, .nullCap)
-  | .archObjectCap (.ioPortCap f l) => do
-    ioPortRevoke (.ioPortCap f l)
+  | .archObjectCap (.ioPortCap f l o) => do
+    ioPortRevoke (.ioPortCap f l o)
     finaliseCap cap final
   | .threadCap t => do
     NonDet.when final <| vcpuDetach t

@@ -96,13 +96,13 @@ theorem invIo_of {σ σ' : State Unit} (e : hV σ' = hV σ) (ea : ioA σ' = ioA 
   | _ => trivial
 
 theorem ioIn_maskCap {S : IoSet} {c : Cap} (h : IoIn S c) (r : CapRights) : IoIn S (maskCap r c) := by
-  intro f l e; apply h f l
+  intro f l o e; apply h f l o
   cases c <;> simp_all [maskCap, capRightsUpdate]
   all_goals first | done | (rename_i a; cases a <;> simp_all [acapRightsUpdate])
 
 theorem ioIn_updateCapData {S : IoSet} {c : Cap} (h : IoIn S c) (p : Bool) (w : Data) :
     IoIn S (updateCapData p w c) := by
-  intro f l e; apply h f l
+  intro f l o e; apply h f l o
   unfold updateCapData at e
   split_ifs at e <;> first
     | (cases c <;> simp_all [badgeUpdate]; done)
@@ -168,7 +168,7 @@ theorem okd_decodeIrqHandler_io (label : Data) (irq : Irq) (cps : List (Cap × C
   repeat' (first
     | exact okdAt_throw _
     | exact okdAt_returnOk trivial
-    | exact okdAt_returnOk (ioIn_noIo (fun f l e => by simp_all [isNtfnCap]) _)
+    | exact okdAt_returnOk (ioIn_noIo (fun f l _ e => by simp_all [isNtfnCap]) _)
     | split)
 
 /-- `when_E c (throw e)` then a continuation from `¬ c`. -/
@@ -333,8 +333,8 @@ theorem ioi_ioCtl (f l : IoPort) (d c : CslotPtr) (σ : State Unit) (h : IOI σ)
       · exfalso; have := (h.1 f1 l1 h1).2 q a1 a2; rw [hfree q a3 a4] at this; cases this
       · exfalso; have := (h.1 f2 l2 h2).2 q a3 a4; rw [hfree q a1 a2] at this; cases this
       · exact ⟨rfl, rfl⟩
-  have := ik_vs (S := S') (hi_capInsert _ _ _ (fun f' l' e => Or.inr (by
-    simp only [Cap.archObjectCap.injEq, ArchCap.ioPortCap.injEq] at e; exact ⟨e.1.symm, e.2.symm⟩)))
+  have := ik_vs (S := S') (hi_capInsert _ _ _ (fun f' l' o' e => Or.inr (by
+    simp only [Cap.archObjectCap.injEq, ArchCap.ioPortCap.injEq] at e; exact ⟨e.1.symm, e.2.1.symm⟩)))
     (fun a => iok_capInsert _ _ _) y.2 hS x hx
   exact ioi_of_vs this
 
@@ -381,8 +381,8 @@ theorem ioi_capAt_capOpt (σ : State Unit) (sl : CslotPtr) : SInvU.capAt σ sl =
   | some o => cases o <;> first | rfl | (simp only [SInvU.capView, capOpt]; split <;> rfl)
 
 theorem ioi_noIo_frame {c : Cap} (hc : Fl4Proofs.P3.SInv.IsFrameCap c) :
-    ∀ f l, c ≠ .archObjectCap (.ioPortCap f l) :=
-  fun f l e => by subst e; exact hc
+    ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o) :=
+  fun f l o e => by subst e; exact hc
 
 /-- fb3e: **the frame batch keeps `IOI`** (`SInv.ik_fbEntryX_of`): it inserts and writes frame caps only, its
 maps are decoded `ArchSpecOKN` page invocations (an unmap's slot holds its cap), its deletes empty frame slots. -/
@@ -413,10 +413,10 @@ theorem ioi_performFrameBatch (b : Fl4FrameBatchInvocation) : IKH IOI (performFr
       split
       · exact ik_bind (Fl4Proofs.P3.SInv.fbx_isFinalCap _) fun _ =>
           ik_bind (ik_ioi (fun _ => hv_archFinaliseCap _ _) (fun _ => iok_archFinaliseCap _ _)) fun _ =>
-            fun s hs x hx => ioi_emptySlot_p sl .nullCap s (clOk_noIo (fun f l e => by cases e) sl s) hs x hx
+            fun s hs x hx => ioi_emptySlot_p sl .nullCap s (clOk_noIo (fun f l _ e => by cases e) sl s) hs x hx
       · exact ik_fail)
     (fun _ _ _ _ => by unfold unmapPageUnflushed; ioi_auto)
-    (fun s _ _ _ _ _ _ sl hs _ x hx => ioi_setCap_noIo _ sl (fun f l e => by cases e) s hs x hx))
+    (fun s _ _ _ _ _ _ sl hs _ x hx => ioi_setCap_noIo _ sl (fun f l _ e => by cases e) s hs x hx))
     (ik_ioi (fun _ => hv_flushAll _ _) (fun _ => iok_flushAll _ _))
 
 theorem ioi_fl4ArchPerform (fa : Fl4ArchInvocation) (σ : State Unit) (h : IOI σ)
@@ -585,11 +585,11 @@ theorem ioi_fl4KernelEntrySyscall (rep : Bool) (c : Syscall) :
 /-- **[J] spec** (l4v `ioports_no_overlap`): two IO-port caps with overlapping
 ranges have equal ranges. -/
 def IoNoOverlap (σ : State Unit) : Prop :=
-  ∀ sl sl' f l f' l', SInvU.capAt σ sl = some (.archObjectCap (.ioPortCap f l)) →
-    SInvU.capAt σ sl' = some (.archObjectCap (.ioPortCap f' l')) → Ovl f l f' l' → f = f' ∧ l = l'
+  ∀ sl sl' f l o f' l' o', SInvU.capAt σ sl = some (.archObjectCap (.ioPortCap f l o)) →
+    SInvU.capAt σ sl' = some (.archObjectCap (.ioPortCap f' l' o')) → Ovl f l f' l' → f = f' ∧ l = l'
 
 theorem boot_noIo (f l : IoPort) : ¬ Has (initASt (Z := Unit)) f l := by
-  rintro ⟨p, cref, hc⟩
+  rintro ⟨p, cref, o, hc⟩
   simp only [initASt, initKheap, Function.update_apply] at hc
   split_ifs at hc <;>
     first

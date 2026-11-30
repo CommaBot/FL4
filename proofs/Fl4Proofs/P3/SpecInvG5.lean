@@ -38,7 +38,7 @@ noncomputable section
 
 /-- **[J] spec** (l4v `valid_ioports`): every IO-port cap's ports allocated. -/
 def SpecIoP (σ : State Unit) : Prop :=
-  ∀ sl f l, SInvU.capAt σ sl = some (.archObjectCap (.ioPortCap f l)) →
+  ∀ sl f l o, SInvU.capAt σ sl = some (.archObjectCap (.ioPortCap f l o)) →
     f ≤ l ∧ ∀ p, f ≤ p → p ≤ l → σ.archState.x64AllocatedIoPorts p = true
 
 /-- **[J] spec** (l4v `untyped_ranges_zero`): the memory is zero in the free

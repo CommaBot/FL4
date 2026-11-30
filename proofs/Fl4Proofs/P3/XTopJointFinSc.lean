@@ -47,6 +47,10 @@ What the finalisation reads of the SC cap's SC is derived:
 * `JYieldToHyp`, the yielder's `complete_yield_to` of an SC of the set:
   proved (`jYieldToHyp_of`, XTopJointYield's `JAtZ.completeYieldJ`) from the
   platform's `ticks_to_us` [P] (`JThreadFinHyps.ticks`, `yieldToH`).
+
+(mmuAD gen 42b56) Over `JAtZB` in place: `scCap`, `scCapFacts`, `sc_ready`; **`JAtZB.finScQ`** is `JAtZ.finScJD`'s proof
+over `JAtZB` with a predicate `P` carried across each step's `NatFoot` (the yielder's step given at `P`);
+`JAtZ.finScJD` is it at `P := JExt` (`JAtZB.extN`). The `JAtZ` names corollaries, statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointEmpty
 import Fl4Proofs.P3.ScDeadStep
@@ -79,9 +83,9 @@ def JScCapHyp (AR : A → Fl4Spec.Cr3 → Prop) (th : TypedHeap) : Prop :=
 and not the idle SC (`JPlaced.cobj`), one of `Z.C` (`JAtZ.hscC`), so the
 spec's (the scheduler relation's `scs`), whose size is `H`'s
 (`JPlaced.sc`). -/
-theorem JAtZ.scCap {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.scCap {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} {p sb : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} {p sb : U64}
     (hA : AbsSlot Z.th sl) (hc : capAt (L.mem s) (cslotAddr sl) = ok (.SchedContext p sb)) :
     (∃ y n, σ.kheap p.bv = some (.schedContext y n) ∧ n + Fl4Spec.minSchedContextBits = sb.val) ∧
       p.bv ≠ σ.idleSc := by
@@ -97,6 +101,15 @@ theorem JAtZ.scCap {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {
   rw [hH] at hH'
   exact ⟨⟨y, n, hk, (HKind.sc.inj (Option.some.inj hH')).symm⟩, hpi⟩
 
+/-- `JAtZB.scCap` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.scCap {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} {p sb : U64}
+    (hA : AbsSlot Z.th sl) (hc : capAt (L.mem s) (cslotAddr sl) = ok (.SchedContext p sb)) :
+    (∃ y n, σ.kheap p.bv = some (.schedContext y n) ∧ n + Fl4Spec.minSchedContextBits = sb.val) ∧
+      p.bv ≠ σ.idleSc :=
+  Fl4Proofs.P3.JAtZB.scCap (J := J.toB) (hA := hA) (hc := hc)
+
 /-- **`JScCapHyp` holds** (`JAtZ.scCap`). -/
 theorem jScCapHyp_of (AR : A → Fl4Spec.Cr3 → Prop) (th : TypedHeap) : JScCapHyp (L := L) arI AR th :=
   fun _ _ _ _ _ _ _ _ _ _ J _ _ _ hA hc => J.scCap arI hA hc
@@ -107,9 +120,9 @@ pointer non-null by `CapValid`) and one of `Z.C` (`ObjCover`); its bound
 thread (one of `Z.T`, an SC's thread holding it: `scBack_of`) is not the
 idle thread (`IdleOK`: the idle thread holds the idle SC) and, by the
 switch-target clause, not the action word (`JAtZ.words_of_spec`). -/
-theorem JAtZ.scCapFacts {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.scCapFacts {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} {p sb : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} {p sb : U64}
     (hA : AbsSlot Z.th sl) (hc : capAt (L.mem s) (cslotAddr sl) = ok (.SchedContext p sb))
     (hC : (∃ y n, σ.kheap p.bv = some (.schedContext y n) ∧ n + Fl4Spec.minSchedContextBits = sb.val) ∧
       p.bv ≠ σ.idleSc ∧
@@ -145,6 +158,21 @@ theorem JAtZ.scCapFacts {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.He
     rw [hxs] at hsci
     exact hpi (Option.some.inj hsci)
   exact ⟨hHp, hpC, hp0, fun h => (hw h).1, fun h => (hw h).2, ⟨y, n, hk⟩, hpi⟩
+
+/-- `JAtZB.scCapFacts` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.scCapFacts {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr} {p sb : U64}
+    (hA : AbsSlot Z.th sl) (hc : capAt (L.mem s) (cslotAddr sl) = ok (.SchedContext p sb))
+    (hC : (∃ y n, σ.kheap p.bv = some (.schedContext y n) ∧ n + Fl4Spec.minSchedContextBits = sb.val) ∧
+      p.bv ≠ σ.idleSc ∧
+      ∀ y n t, σ.kheap p.bv = some (.schedContext y n) → y.scTcb = some t →
+        ∀ u, σ.schedulerAction = .switchThread u → u ≠ t) :
+    H p = some (.sc sb.val) ∧ p ∈ Z.C ∧ p ≠ 0#u64 ∧
+      (L.mem s (P1.scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (P1.scTcbA p)) ∧
+      (L.mem s (P1.scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (P1.scTcbA p)) ∧
+      (∃ y n, σ.kheap p.bv = some (.schedContext y n)) ∧ p.bv ≠ σ.idleSc :=
+  Fl4Proofs.P3.JAtZB.scCapFacts (J := J.toB) (hA := hA) (hc := hc) (hC := hC)
 
 /-- **An SC cap in a slot, as SchedControl's decode reads it** (l4v
 `valid_cap`, `sym_refs`, `valid_global_refs`), from `JAtZ` (the slot any
@@ -310,9 +338,9 @@ theorem jYieldToHypD_of {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (hT :
 
 /-- **An SC cap's slot is ready once the SC is dead** (as `JAtZ.ep_ready`),
 the cap of the SC's size. -/
-theorem JAtZ.sc_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.sc_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {p sb : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {p sb : U64}
     (hcv : capV (L.mem s) x = .SchedContext p sb) (hHp : H p = some (.sc sb.val)) (hd : DeadP (L := L) H s p) :
     EmptyReady (L := L) H Z.G s x := by
   have hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := by
@@ -347,6 +375,14 @@ theorem JAtZ.sc_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
         exfalso
         have : 1 ≤ 2 ^ k.bits := Nat.one_le_two_pow
         rcases hout q k hk e with h | h <;> omega
+
+/-- `JAtZB.sc_ready` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.sc_ready {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {p sb : U64}
+    (hcv : capV (L.mem s) x = .SchedContext p sb) (hHp : H p = some (.sc sb.val)) (hd : DeadP (L := L) H s p) :
+    EmptyReady (L := L) H Z.G s x :=
+  Fl4Proofs.P3.JAtZB.sc_ready (J := J.toB) (hcv := hcv) (hHp := hHp) (hd := hd)
 
 set_option maxHeartbeats 16000000 in
 /-- **`JAtZ` across a final SC cap's finalisation** (as XTop's `xFinSc_of`),
@@ -462,37 +498,54 @@ theorem JAtZ.finScJ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} 
 
 
 set_option maxHeartbeats 16000000 in
-/-- `JAtZ.finScJ` at the same dead set (each step's `…JD`, the yielder by `JYieldToHypD`). -/
-theorem JAtZ.finScJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+/-- `JAtZ.finScJ` at the same dead set (each step's `…JD`), over `JAtZB` (gen 42b56): a predicate `P` of the start
+kept across each step's native footprint `NatFoot` (`hP`) is carried to the end, the yielder's `complete_yield_to`
+given at it (`hY`). -/
+theorem JAtZB.finScQ {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (hT : P0.ArchTotal arI) (hY : JYieldToHypD (L := L) arI AR Z.th)
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64)
-    (hpi : p.bv ≠ σ.idleSc) (hpS : p ∈ P1.Heap.scs H)
+    (hT : P0.ArchTotal arI) (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64} (hpC : p ∈ Z.C)
+    (hp0 : p ≠ 0#u64) (hpi : p.bv ≠ σ.idleSc) (hpS : p ∈ P1.Heap.scs H)
     (hna : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (P1.scTcbA p))
-    (hidle : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (P1.scTcbA p)) :
+    (hidle : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (P1.scTcbA p))
+    {P : S → Fl4Spec.State Unit → Prop}
+    (hP : ∀ {V1 : XVs} {Ac1 : Set U64} {Lst1 : U64 → List U64} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} {s2 : S}
+      {σ2 : Fl4Spec.State Unit}, JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D s1 a1 σ1 → P s1 σ1 →
+      NatFoot (L := L) (Z.mv Z.G V1) s1 σ1 s2 σ2 → P s2 σ2) (hP0 : P s σ)
+    (hY : ∀ (V3 : XVs) (Ac3 : Set U64) (Lst3 : U64 → List U64) (s3 : S) (a3 : A) (σ3 : Fl4Spec.State Unit),
+      JAtZB (L := L) arI AR (Z.mv Z.G V3) H Cs Ac3 Lst3 D s3 a3 σ3 → P s3 σ3 → ∀ q ∈ Z.C,
+      L.mem s3 (scYieldFromA q) ≠ 0#u64 →
+      schedcontext.complete_yield_to st arI s3 a3 (L.mem s3 (scYieldFromA q)) ⦃ r => ∃ σ',
+        Fl4Spec.completeYieldTo (Z := Unit) (L.mem s3 (scYieldFromA q)).bv σ3 = ({((), σ')}, False) ∧
+        ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+          JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ P r.1 σ' ⦄) :
     objects.finalise_cap st arI s a (.SchedContext p sb) true false ⦃ r => ∃ σ',
       ((Fl4Spec.Cap.nullCap, Fl4Spec.Cap.nullCap), σ') ∈
         (Fl4Spec.finaliseCap (Z := Unit) (absCap (.SchedContext p sb)) true σ).1 ∧
-      JTPD (L := L) arI AR Z H Cs D r.2.1 r.2.2 σ' ∧ L.mem r.2.1 (scYieldFromA p) = 0#u64 ⦄ := by
+      (∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.2.1 r.2.2 σ' ∧ P r.2.1 σ') ∧
+      L.mem r.2.1 (scYieldFromA p) = 0#u64 ⦄ := by
   rw [P1.fin_cap_eq_obj (by simp)]
   unfold objects.finalise_cap_object
   simp only [↓reduceIte]
   -- `unbind_all_tcbs`
-  refine WP.spec_bind (WP.spec_and (JAtZ.unbindAllJD arI J hpC hp0 hpi hna hidle)
+  refine WP.spec_bind (WP.spec_and (JAtZB.unbindAllJD arI J hpC hp0 hpi hna hidle)
     (P1.schedcontext.unbind_all_tcbs.blk hT s a p J.blk hpS hp0 hna hidle)) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨σ1, he1, V1, Ac1, Lst1, J1⟩, hP1⟩
+  rintro ⟨s1, a1⟩ ⟨⟨σ1, he1, V1, Ac1, Lst1, J1, F1⟩, hP1⟩
+  have P1' : P s1 σ1 := hP (V1 := Z.vs) J hP0 F1
   try simp only [WP.uncurry'_pair] at hP1
   obtain ⟨-, -, -, -, t1, -⟩ := hP1
   -- `unbind_ntfn`
-  refine WP.spec_bind (WP.spec_and (JAtZ.unbindNtfnJD arI J1 hpC hp0)
+  refine WP.spec_bind (WP.spec_and (JAtZB.unbindNtfnJD arI J1 hpC hp0)
     (P1.schedcontext.unbind_ntfn.blk s1 p J1.blk fun _ => hpS)) ?_
-  rintro s2 ⟨⟨σ2, he2, V2, Ac2, Lst2, J2⟩, -, -, t2, -, n2⟩
+  rintro s2 ⟨⟨σ2, he2, V2, Ac2, Lst2, J2, F2⟩, -, -, t2, -, n2⟩
+  have P2' : P s2 σ2 := hP J1 P1' F2
   have t2' : L.mem s2 (P1.scTcbA p) = 0#u64 := by rw [t2, t1]
   -- `unbind_reply`
   refine WP.spec_bind (WP.spec_and
-    (JAtZ.unbindReplyJD arI J2 hpC hp0)
+    (JAtZB.unbindReplyJD arI J2 hpC hp0)
     (P1.schedcontext.unbind_reply.blk s2 p p J2.blk (fun _ => hpS) hpS)) ?_
-  rintro s3 ⟨⟨σ3, he3, V3, Ac3, Lst3, J3⟩, -, -, k3, r3⟩
+  rintro s3 ⟨⟨σ3, he3, V3, Ac3, Lst3, J3, F3⟩, -, -, k3, r3⟩
+  have P3' : P s3 σ3 := hP J2 P2' F3
   have t3 : L.mem s3 (P1.scTcbA p) = 0#u64 := by rw [k3.1, t2']
   have n3 : L.mem s3 (P1.scNtfnA p) = 0#u64 := by rw [k3.2.1, n2 hp0]
   have r3' : L.mem s3 (P1.scReplyA p) = 0#u64 := r3 hp0
@@ -500,7 +553,7 @@ theorem JAtZ.finScJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
   obtain ⟨y3, n3', hk3, hx3⟩ := hs3.scs p hpC
   -- the inactive SC and the post
   have fin5 : ∀ (s4 : S) (a4 : A) (σ4 : Fl4Spec.State Unit) (V4 : XVs) (Ac4 : Set U64) (Lst4 : U64 → List U64),
-      JAtZ (L := L) arI AR (Z.mv Z.G V4) H Cs Ac4 Lst4 D s4 a4 σ4 →
+      JAtZB (L := L) arI AR (Z.mv Z.G V4) H Cs Ac4 Lst4 D s4 a4 σ4 → P s4 σ4 →
       L.mem s4 (P1.scTcbA p) = 0#u64 → L.mem s4 (P1.scNtfnA p) = 0#u64 → L.mem s4 (P1.scReplyA p) = 0#u64 →
       L.mem s4 (scYieldFromA p) = 0#u64 →
       Fl4Spec.schedContextUnbindYieldFrom (Z := Unit) p.bv σ3 = ({((), σ4)}, False) →
@@ -510,8 +563,10 @@ theorem JAtZ.finScJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
         ok ((capability.Cap.Null, capability.Cap.Null), s6, a4)) ⦃ r => ∃ σ',
           ((Fl4Spec.Cap.nullCap, Fl4Spec.Cap.nullCap), σ') ∈
             (Fl4Spec.finaliseCap (Z := Unit) (absCap (.SchedContext p sb)) true σ).1 ∧
-          JTPD (L := L) arI AR Z H Cs D r.2.1 r.2.2 σ' ∧ L.mem r.2.1 (scYieldFromA p) = 0#u64 ⦄ := by
-    intro s4 a4 σ4 V4 Ac4 Lst4 J4 t4 n4 r4 y4 he4
+          (∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+            JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.2.1 r.2.2 σ' ∧ P r.2.1 σ') ∧
+          L.mem r.2.1 (scYieldFromA p) = 0#u64 ⦄ := by
+    intro s4 a4 σ4 V4 Ac4 Lst4 J4 P4' t4 n4 r4 y4 he4
     step with obj.Sc.set_refill_max.spec as ⟨s5, hs5⟩
     step with obj.Sc.set_sporadic.spec2 as ⟨s6, hs6⟩
     subst hs5 hs6
@@ -534,15 +589,15 @@ theorem JAtZ.finScJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
         ((pres_schedContextUnbindNtfn (f := (true, true)) p.bv).of_eq he2).isc,
         ((pres_schedContextUnbindAllTcbs (f := (true, true)) p.bv).of_eq he1).isc]
       exact hpi
-    obtain ⟨σ5, he5, V5, Ac5, Lst5, J5⟩ := JAtZ.setInactiveJD arI J4 hpC hp0 hpi4 t4 n4 r4
-    exact ⟨σ5, finSc_mem he1 he2 he3 he4 he5, ⟨V5, Ac5, Lst5, J5⟩, y6⟩
+    obtain ⟨σ5, he5, V5, Ac5, Lst5, J5, F5⟩ := JAtZB.setInactiveJD arI J4 hpC hp0 hpi4 t4 n4 r4
+    exact ⟨σ5, finSc_mem he1 he2 he3 he4 he5, ⟨V5, Ac5, Lst5, J5, hP J4 P4' F5⟩, y6⟩
   -- the yielder
   step with obj.Sc.yield_from.spec' as ⟨i, hi⟩
   step with obj.Tcb.is_null.spec as ⟨b0, hb0⟩
   by_cases h0 : i = 0#u64
   · have hb : b0 = true := by rw [hb0, h0]; rfl
     simp only [hb, ↓reduceIte, bind_ok]
-    refine fin5 s3 a1 σ3 V3 Ac3 Lst3 J3 t3 n3 r3' (by rw [← hi, h0]) (unbindYieldFrom_none hk3 ?_)
+    refine fin5 s3 a1 σ3 V3 Ac3 Lst3 J3 P3' t3 n3 r3' (by rw [← hi, h0]) (unbindYieldFrom_none hk3 ?_)
     rw [hx3.yieldFrom, ← scYieldFromA_eq, ← hi, h0, Notif.optRef_zero]
   · have hb : b0 = false := by rw [hb0]; simp [h0]
     simp only [hb, Bool.false_eq_true, ↓reduceIte]
@@ -557,15 +612,34 @@ theorem JAtZ.finScJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
       obtain ⟨t, -, et, ht⟩ := J3.yld.frm p hpC y3 n3' hk3 _ e3
       rw [← P1.eq_of_bv et]; exact ht
     refine WP.spec_bind (WP.spec_and (WP.spec_and
-      (hY (Z.mv Z.G V3) H Cs Ac3 Lst3 D s3 a1 σ3 rfl J3 p hpC hy0)
+      (hY V3 Ac3 Lst3 s3 a1 σ3 J3 P3' p hpC hy0)
       (P1.schedcontext.complete_yield_to.blkS hT s3 a1 _ p J3.blk hy hpS))
       (P1.schedcontext.complete_yield_to.yfZ hT s3 a1 _ p J3.blk (hy hy0) hyp hp0)) ?_
-    rintro ⟨s4, a4⟩ ⟨⟨⟨σ4, e4, V4, Ac4, Lst4, J4⟩, hP4⟩, y4⟩
+    rintro ⟨s4, a4⟩ ⟨⟨⟨σ4, e4, V4, Ac4, Lst4, J4, P4'⟩, hP4⟩, y4⟩
     try simp only [WP.uncurry'_pair] at hP4 y4
     obtain ⟨-, -, -, k4⟩ := hP4
-    refine fin5 s4 a4 σ4 V4 Ac4 Lst4 J4 (by rw [k4.1, t3])
+    refine fin5 s4 a4 σ4 V4 Ac4 Lst4 J4 P4' (by rw [k4.1, t3])
       (by rw [k4.2.1, n3]) (k4.2.2.2 r3') y4 (unbindYieldFrom_some hk3 ?_ e4)
     rw [hx3.yieldFrom, ← scYieldFromA_eq, Notif.optRef_ne (by rw [← hi]; exact h0)]
+
+/-- `JAtZB.finScQ` at `JAtZ` (`P := JExt`, carried by `JAtZB.extN`; the yielder by `JYieldToHypD`). -/
+theorem JAtZ.finScJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (hT : P0.ArchTotal arI) (hY : JYieldToHypD (L := L) arI AR Z.th)
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p sb : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64)
+    (hpi : p.bv ≠ σ.idleSc) (hpS : p ∈ P1.Heap.scs H)
+    (hna : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.actionW s ≠ L.mem s (P1.scTcbA p))
+    (hidle : L.mem s (P1.scTcbA p) ≠ 0#u64 → L.idleW s ≠ L.mem s (P1.scTcbA p)) :
+    objects.finalise_cap st arI s a (.SchedContext p sb) true false ⦃ r => ∃ σ',
+      ((Fl4Spec.Cap.nullCap, Fl4Spec.Cap.nullCap), σ') ∈
+        (Fl4Spec.finaliseCap (Z := Unit) (absCap (.SchedContext p sb)) true σ).1 ∧
+      JTPD (L := L) arI AR Z H Cs D r.2.1 r.2.2 σ' ∧ L.mem r.2.1 (scYieldFromA p) = 0#u64 ⦄ :=
+  WP.spec_mono (J.toB.finScQ arI hT hpC hp0 hpi hpS hna hidle (P := fun s' _ => JExt (L := L) Z.th s')
+    (fun J1 hE F => J1.extN F hE) J.ext
+    (fun V3 Ac3 Lst3 s3 a3 σ3 J3 hE q hq h0 => WP.spec_mono
+      (hY (Z.mv Z.G V3) H Cs Ac3 Lst3 D s3 a3 σ3 rfl (J3.toJAtZ hE) q hq h0)
+      fun _ ⟨σ', he, V, Ac', Lst', B⟩ => ⟨σ', he, V, Ac', Lst', B.toB, B.ext⟩))
+    fun _ ⟨σ', hm, ⟨V, Ac', Lst', B, hE⟩, hy⟩ => ⟨σ', hm, ⟨V, Ac', Lst', B.toJAtZ hE⟩, hy⟩
 
 /-- **`JScFinHyp` from the SC steps** (`JAtZ.finScJ`), the slots and the
 kernel-state base kept by P1's `fin_cap_sc.slots`. -/

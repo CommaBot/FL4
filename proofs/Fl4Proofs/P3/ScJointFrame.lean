@@ -218,15 +218,21 @@ theorem JAtZ.tcbs_eq {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : Z.T = P1.Heap.tcbs H ∧ Z.R = P1.Heap.replies H :=
   J.toB.tcbs_eq
 
+/-- A `TFoot` word is no TCB's VCPU word (the scheduler's offsets, `KFoot.ne_vcpu`, and the `YIELD_TO` words, 3472;
+gen 42b45: out of `VKeep.of_tfoot`'s proof). -/
+theorem tfoot_nv {N T C : Set U64} {c : U64} {s : S} {σ : Fl4Spec.State Unit}
+    (hS : Sched.SchedRel st N T C c s σ) {b : U64} (hb : Sched.TFoot st T N C c s σ b) : ∀ u ∈ T, b ≠ tVcpuA u :=
+  fun u hu => by
+    rcases hb with hb | ⟨y, hy, rfl⟩
+    · exact Sched.KFoot.ne_vcpu hS hb hu
+    · exact Sched.tVcpuA_ne (K := 3472) hS.placed.tcb hy hu (Sched.yieldA_val hS.placed.tcb hy) (by omega) (by omega)
+
 /-- `VKeep` across a `TFoot` step, from the scheduler relation alone (for
 `JAtZ` / `JAtZR` alike). -/
 theorem VKeep.of_tfoot {th : TypedHeap} {N T C : Set U64} {c : U64} {s s' : S} {σ : Fl4Spec.State Unit}
     (hS : Sched.SchedRel st N T C c s σ) (hth : ∀ t, th t = some .tcb → t ∈ T)
     (hw : P1.WritesIn st s s' (Sched.TFoot st T N C c s σ)) : VKeep (L := L) th s s' :=
-  VKeep.of_writes hS.placed.tcb hth hw fun b hb u hu => by
-    rcases hb with hb | ⟨y, hy, rfl⟩
-    · exact Sched.KFoot.ne_vcpu hS hb hu
-    · exact Sched.tVcpuA_ne (K := 3472) hS.placed.tcb hy hu (Sched.yieldA_val hS.placed.tcb hy) (by omega) (by omega)
+  VKeep.of_writes hS.placed.tcb hth hw fun _ hb => tfoot_nv hS hb
 
 /-- **A `TFoot` step keeps every TCB's VCPU word** (KENTRY-PLAN g2b): the
 scheduler's offsets (`KFoot.ne_vcpu`) and the `YIELD_TO` words (3472). -/

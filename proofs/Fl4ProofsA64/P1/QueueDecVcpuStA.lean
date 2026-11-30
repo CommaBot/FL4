@@ -151,12 +151,12 @@ theorem VcJ.copyFrom {s0 : S} {vc : U64} (hw : VcWords Ω Sg vc) {f lo e : U64} 
     · rw [if_neg hr, WP.spec_ok]; exact w1
   · exact h
 
-/-- The list-register copy from a frame (`write_state_from_frame`'s loop 0) keeps `VcJ`. -/
-theorem VcJ.lrLoop0 {s0 : S} {vc : U64} (hw : VcWords Ω Sg vc) {f lrs : U64} {g : Bool} (hl : lrs.val ≤ 16)
+/-- The list-register copy from the sanitised array (`write_state_from_frame`'s loop 0, #130) keeps `VcJ`. -/
+theorem VcJ.lrLoop0 {s0 : S} {vc : U64} (hw : VcWords Ω Sg vc) {lrs : U64} (arr : Aeneas.Std.Array U64 16#usize)
     (s : S) (r : U64) (h : VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s) :
-    vcpu.write_state_from_frame_loop0 st s vc f lrs g r ⦃ s' => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s' ⦄ := by
+    vcpu.write_state_from_frame_loop0 st s vc arr lrs r ⦃ s' => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s' ⦄ := by
   unfold vcpu.write_state_from_frame_loop0
-  apply loop.spec_decr_nat (measure := fun x : S × U64 => lrs.val - x.2.val)
+  apply loop.spec_decr_nat (measure := fun x : S × U64 => 16 - x.2.val)
     (inv := fun x : S × U64 => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc x.1)
   · rintro ⟨s1, r1⟩ w1
     dsimp only at w1 ⊢
@@ -164,18 +164,19 @@ theorem VcJ.lrLoop0 {s0 : S} {vc : U64} (hw : VcWords Ω Sg vc) {f lrs : U64} {g
     simp only [lift, bind_ok, L.read_eq, fl4_abi.consts.vcpu_reg.VGIC_LR0]
     by_cases hr : r1 < lrs
     · rw [if_pos hr]
-      have hr' : r1.val < lrs.val := hr
-      have hx : (core.num.U64.wrapping_add 48#u64 r1).val = 48 + r1.val := by
-        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      step as ⟨i, hi⟩
-      refine WP.spec_bind (P0.vcpu.sanitize_vgic_lr.p0 _ _) fun o _ => ?_
-      refine WP.spec_bind (Pₘ := fun x => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc x) ?_ fun s2 h2 => ?_
-      · rcases o with _ | san
-        · exact (WP.spec_ok _).2 w1
-        · exact VcJ.regSet w1 hw (by rw [hx]; omega)
-      step as ⟨r2, hr2⟩
-      try rw [WP.spec_ok]
-      exact ⟨h2, by first | omega | (dsimp only; omega)⟩
+      by_cases h16 : r1 < 16#u64
+      · rw [if_pos h16]
+        have hr' : r1.val < 16 := h16
+        have hx : (core.num.U64.wrapping_add 48#u64 r1).val = 48 + r1.val := by
+          simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+        have hl : (UScalar.cast .Usize r1 : Usize).val < arr.val.length := by
+          rw [arr.property, cast_usize_small (by omega)]; simp; omega
+        refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec _ _ hl) fun i3 _ => ?_
+        refine WP.spec_bind (VcJ.regSet w1 hw (by rw [hx]; omega)) fun s2 h2 => ?_
+        step as ⟨r2, hr2⟩
+        try rw [WP.spec_ok]
+        exact ⟨h2, by first | omega | (dsimp only; omega)⟩
+      · rw [if_neg h16, WP.spec_ok]; exact w1
     · rw [if_neg hr, WP.spec_ok]; exact w1
   · exact h
 
@@ -220,8 +221,8 @@ theorem VcJ.gprLoop {s0 : S} {vc : U64} (hw : VcWords Ω Sg vc) (hU0 : UserOK st
     · rw [if_neg hr, WP.spec_ok]; exact w1
   · exact h
 
-theorem wloop2_eq (s : S) (vc f lrs : U64) (g : Bool) (r : U64) :
-    vcpu.write_state_from_frame_loop2 st s vc f lrs g r = vcpu.write_state_from_frame_loop0 st s vc f lrs g r := by
+theorem wloop2_eq (s : S) (vc : U64) (arr : Aeneas.Std.Array U64 16#usize) (lrs r : U64) :
+    vcpu.write_state_from_frame_loop2 st s vc arr lrs r = vcpu.write_state_from_frame_loop0 st s vc arr lrs r := by
   unfold vcpu.write_state_from_frame_loop2 vcpu.write_state_from_frame_loop0
   rfl
 
@@ -257,8 +258,9 @@ set_option maxHeartbeats 4000000 in
 GPRs and `FAULT_IP`. -/
 theorem vcpu.write_state_from_frame.vcj (hA : P0.ArchTotal ar) {s0 : S} (hU0 : UserOK st T Cs Ω H U s0)
     {vc : U64} (hw : VcWords Ω Sg vc) (s : S) (a : A) (f mask : U64)
-    (h : VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s) :
-    vcpu.write_state_from_frame st ar s a vc f mask ⦃ s' => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s' ⦄ := by
+    {vgic : U64 × Aeneas.Std.Array U64 16#usize} (h : VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s) :
+    vcpu.write_state_from_frame st ar s a vc f mask vgic ⦃ s' => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s' ⦄ := by
+  obtain ⟨hcr, arr⟩ := vgic
   unfold vcpu.write_state_from_frame
   rw [eq_of_spec_fd P0.Consts.fl4_abi.consts.vcpu_state_mask.EL1_SYSREGS.spec,
     eq_of_spec_fd P0.Consts.fl4_abi.consts.vcpu_state_mask.HYP.spec,
@@ -284,8 +286,12 @@ theorem vcpu.write_state_from_frame.vcj (hA : P0.ArchTotal ar) {s0 : S} (hU0 : U
   -- hypervisor registers
   refine WP.spec_bind (Pₘ := fun x => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc x) ?_ fun s2 h2 => ?_
   · split
-    · step as ⟨i4, _⟩
-      refine WP.spec_bind (VcJ.regSet h1 hw (by simp)) fun s3 h3 => ?_
+    · -- #130: VMPIDR_EL2 only when EL1_SYSREGS is not also written
+      refine WP.spec_bind (Pₘ := fun x => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc x) ?_ fun s3 h3 => ?_
+      · split
+        · step as ⟨i4, _⟩
+          exact VcJ.regSet h1 hw (by simp)
+        · exact (WP.spec_ok _).2 h1
       step as ⟨i7, _⟩
       refine WP.spec_bind (VcJ.regSet h3 hw (by simp)) fun s4 h4 => ?_
       step as ⟨i10, _⟩
@@ -310,8 +316,7 @@ theorem vcpu.write_state_from_frame.vcj (hA : P0.ArchTotal ar) {s0 : S} (hU0 : U
   split
   · refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
     refine WP.spec_bind (hA.vcpu_gic_version a) fun i8 _ => ?_
-    step as ⟨i9, _⟩
-    refine WP.spec_bind (P0.vcpu.sanitize_vgic_hcr.p0 _ _) fun i12 _ => ?_
+    try simp only [uncurry_apply_pair]
     refine WP.spec_bind (VcJ.regSet h3 hw (by simp)) fun s4 h4 => ?_
     step as ⟨i13, _⟩
     refine WP.spec_bind (VcJ.regSet h4 hw (by simp)) fun s5 h5 => ?_
@@ -320,16 +325,15 @@ theorem vcpu.write_state_from_frame.vcj (hA : P0.ArchTotal ar) {s0 : S} (hU0 : U
     · split
       · exact VcJ.copyFrom hw (by simp) h6
       · exact (WP.spec_ok _).2 h6
-    refine WP.spec_bind (VcJ.lrLoop0 hw hl _ _ h7) fun s8 h8 => ?_
+    refine WP.spec_bind (VcJ.lrLoop0 hw _ _ _ h7) fun s8 h8 => ?_
     refine WP.spec_bind (VcJ.sync h8 hw (by omega)) fun s9 h9 => ?_
     gprT h9
   · split
     · refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
       refine WP.spec_bind (hA.vcpu_gic_version a) fun i10 _ => ?_
-      step as ⟨i11, _⟩
-      refine WP.spec_bind (P0.vcpu.sanitize_vgic_hcr.p0 _ _) fun i14 _ => ?_
+      try simp only [uncurry_apply_pair]
       refine WP.spec_bind (VcJ.regSet h3 hw (by simp)) fun s4 h4 => ?_
-      refine WP.spec_bind (VcJ.lrLoop0 hw hl _ _ h4) fun s5 h5 => ?_
+      refine WP.spec_bind (VcJ.lrLoop0 hw _ _ _ h4) fun s5 h5 => ?_
       refine WP.spec_bind (VcJ.sync h5 hw (by omega)) fun s6 h6 => ?_
       gprT h6
     · gprT h3
@@ -478,8 +482,12 @@ theorem vcpu.decode_state_transfer.dec (hA : P0.ArchTotal ar) (Pl : VcpuStA st T
     tbS
     tbS
     refine spec_ite (fun _ => ?_) (fun _ => by stW)
-    refine WP.spec_bind (P0.vcpu.validate_vgic_lrs.p0 st s _ lrs _ hS (by omega)) fun b1 _ => ?_
-    refine spec_ite (fun _ => by stW) (fun _ => by errS)
+    refine WP.spec_bind (P0.vcpu.read_vgic_frame.p0 st s _ lrs _ hS) fun o _ => ?_
+    rcases o with _ | v
+    · try dsimp only
+      errS
+    · try dsimp only
+      stW
 
 end
 

@@ -140,7 +140,7 @@ theorem okv_archDecodeSl {w : UView} (label : Data) (args : List Data) (xs : Cap
     simp only [archDecodeInvocation, decodePageInvocation]
     repeat' okva_step
     all_goals first | exact okv_returnOk trivial | exact okv_returnOk ⟨_, hc⟩
-  case ioPortCap f l =>
+  case ioPortCap f l o =>
     simp only [archDecodeInvocation]
     unfold decodePortInvocation
     split <;> okv_noasid

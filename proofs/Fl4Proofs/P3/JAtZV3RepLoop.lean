@@ -13,6 +13,8 @@ At every step gen 34's `setMrJ3` (P3/JAtZV3MrJ) and the VCPU reads of P3/JAtZV3V
 (the VCPU object is the spec's `vs` throughout: `jMrSt` changes only the thread's TCB and user memory).
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3MrJ
 import Fl4Proofs.P3.JAtZV3VRead
@@ -57,6 +59,7 @@ open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 variable {σ0 : Fl4Spec.State Unit} {t : U64} {x0 : Fl4Spec.Tcb} {pb : Option Fl4Spec.ObjRef} {rw : U64}
 
 theorem v3_kv {ms : List Fl4Spec.Word} {v : U64} {vs : Fl4Spec.VcpuState}
@@ -69,19 +72,19 @@ theorem v3_exit_off {j i1 i2 : U64} (hlt : j.val < 30) (hi1 : i1.val = j.val * 8
 
 set_option maxHeartbeats 8000000 in
 /-- **`report_loop0` at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+theorem VmBaseF.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
     (hb : JBufR Z.B rw pb) {v : U64} {pending saved : Bool} {vs : Fl4Spec.VcpuState}
     (hv : (pending || saved) = true → v ∈ V ∧ σ0.kheap v.bv = some (.archObj (.vcpu vs)) ∧ v.bv ≠ t.bv)
     (i : U64) (hi : i.val ≤ 30) (s1 : S)
-    (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+    (J1 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a
       (jMrSt σ0 t.bv x0 pb ((List.range i.val).map (exitMrN (pending || saved) vs)))) :
-    vcpu.report_loop0 st s1 t v pending rw saved i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+    vcpu.report_loop0 st s1 t v pending rw saved i ⦃ s2 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s2 a
       (jMrSt σ0 t.bv x0 pb ((List.range 30).map (exitMrN (pending || saved) vs))) ⦄ := by
   unfold vcpu.report_loop0
   have hE : vcpu.EXIT.val = 20992 := by unfold vcpu.EXIT; rfl
   have hR : vcpu.REGS.val = 20736 := by unfold vcpu.REGS; rfl
   apply loop.spec_decr_nat (measure := fun y : S × U64 => 30 - y.2.val)
-    (inv := fun y => y.2.val ≤ 30 ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D y.1 a
+    (inv := fun y => y.2.val ≤ 30 ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D y.1 a
       (jMrSt σ0 t.bv x0 pb ((List.range y.2.val).map (exitMrN (pending || saved) vs))))
   · rintro ⟨s2, j⟩ ⟨hj, J2⟩
     try simp only at hj J2
@@ -100,7 +103,7 @@ theorem JAtZV3.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
         step as ⟨i2, hi2⟩
         rw [v3_get_eq, bind_ok]
         have hw := J2.rdExit hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
-        refine WP.spec_bind (setMrJ3 J2 hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
+        refine WP.spec_bind (J2.setMr hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
         rintro ⟨_, s3⟩ J3
         try simp only [uncurry_apply_pair]
         step as ⟨j1, hj1⟩
@@ -118,7 +121,7 @@ theorem JAtZV3.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
           step as ⟨i2, hi2⟩
           rw [v3_get_eq, bind_ok]
           have hw := J2.rdExit hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
-          refine WP.spec_bind (setMrJ3 J2 hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
+          refine WP.spec_bind (J2.setMr hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
           rintro ⟨_, s3⟩ J3
           try simp only [uncurry_apply_pair]
           step as ⟨j1, hj1⟩
@@ -128,7 +131,7 @@ theorem JAtZV3.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
             (by rw [hw]; simp [exitMrN, hlt', hs])
           rw [hj1', ← e]; exact J3
         · rename_i hs
-          refine WP.spec_bind (setMrJ3 J2 hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
+          refine WP.spec_bind (J2.setMr hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
           rintro ⟨_, s3⟩ J3
           try simp only [uncurry_apply_pair]
           step as ⟨j1, hj1⟩
@@ -147,22 +150,35 @@ theorem JAtZV3.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
       exact (WP.spec_ok _).2 J2
   · exact ⟨hi, J1⟩
 
-
 set_option maxHeartbeats 8000000 in
-/-- **`report_loop2` at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+/-- **`report_loop0` at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.repLoop0 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
     (hb : JBufR Z.B rw pb) {v : U64} {pending saved : Bool} {vs : Fl4Spec.VcpuState}
     (hv : (pending || saved) = true → v ∈ V ∧ σ0.kheap v.bv = some (.archObj (.vcpu vs)) ∧ v.bv ≠ t.bv)
     (i : U64) (hi : i.val ≤ 30) (s1 : S)
     (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
       (jMrSt σ0 t.bv x0 pb ((List.range i.val).map (exitMrN (pending || saved) vs)))) :
-    vcpu.report_loop2 st s1 t v pending rw saved i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+    vcpu.report_loop0 st s1 t v pending rw saved i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (exitMrN (pending || saved) vs))) ⦄ :=
+  WP.spec_mono (J1.toF.repLoop0 hr hq hb hv i hi s1)
+    fun _ J' => J1.ofF J'
+
+
+set_option maxHeartbeats 8000000 in
+/-- **`report_loop2` at `JAtZV3`** (module docstring). -/
+theorem VmBaseF.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+    (hb : JBufR Z.B rw pb) {v : U64} {pending saved : Bool} {vs : Fl4Spec.VcpuState}
+    (hv : (pending || saved) = true → v ∈ V ∧ σ0.kheap v.bv = some (.archObj (.vcpu vs)) ∧ v.bv ≠ t.bv)
+    (i : U64) (hi : i.val ≤ 30) (s1 : S)
+    (J1 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a
+      (jMrSt σ0 t.bv x0 pb ((List.range i.val).map (exitMrN (pending || saved) vs)))) :
+    vcpu.report_loop2 st s1 t v pending rw saved i ⦃ s2 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s2 a
       (jMrSt σ0 t.bv x0 pb ((List.range 30).map (exitMrN (pending || saved) vs))) ⦄ := by
   unfold vcpu.report_loop2
   have hE : vcpu.EXIT.val = 20992 := by unfold vcpu.EXIT; rfl
   have hR : vcpu.REGS.val = 20736 := by unfold vcpu.REGS; rfl
   apply loop.spec_decr_nat (measure := fun y : S × U64 => 30 - y.2.val)
-    (inv := fun y => y.2.val ≤ 30 ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D y.1 a
+    (inv := fun y => y.2.val ≤ 30 ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D y.1 a
       (jMrSt σ0 t.bv x0 pb ((List.range y.2.val).map (exitMrN (pending || saved) vs))))
   · rintro ⟨s2, j⟩ ⟨hj, J2⟩
     try simp only at hj J2
@@ -181,7 +197,7 @@ theorem JAtZV3.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
         step as ⟨i2, hi2⟩
         rw [v3_get_eq, bind_ok]
         have hw := J2.rdExit hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
-        refine WP.spec_bind (setMrJ3 J2 hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
+        refine WP.spec_bind (J2.setMr hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
         rintro ⟨_, s3⟩ J3
         try simp only [uncurry_apply_pair]
         step as ⟨j1, hj1⟩
@@ -199,7 +215,7 @@ theorem JAtZV3.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
           step as ⟨i2, hi2⟩
           rw [v3_get_eq, bind_ok]
           have hw := J2.rdExit hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
-          refine WP.spec_bind (setMrJ3 J2 hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
+          refine WP.spec_bind (J2.setMr hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
           rintro ⟨_, s3⟩ J3
           try simp only [uncurry_apply_pair]
           step as ⟨j1, hj1⟩
@@ -209,7 +225,7 @@ theorem JAtZV3.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
             (by rw [hw]; simp [exitMrN, hlt', hs])
           rw [hj1', ← e]; exact J3
         · rename_i hs
-          refine WP.spec_bind (setMrJ3 J2 hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
+          refine WP.spec_bind (J2.setMr hr hq hb j (by rw [hlen]) (by rw [hlen]; omega) _) ?_
           rintro ⟨_, s3⟩ J3
           try simp only [uncurry_apply_pair]
           step as ⟨j1, hj1⟩
@@ -228,6 +244,19 @@ theorem JAtZV3.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
       exact (WP.spec_ok _).2 J2
   · exact ⟨hi, J1⟩
 
+set_option maxHeartbeats 8000000 in
+/-- **`report_loop2` at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.repLoop2 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+    (hb : JBufR Z.B rw pb) {v : U64} {pending saved : Bool} {vs : Fl4Spec.VcpuState}
+    (hv : (pending || saved) = true → v ∈ V ∧ σ0.kheap v.bv = some (.archObj (.vcpu vs)) ∧ v.bv ≠ t.bv)
+    (i : U64) (hi : i.val ≤ 30) (s1 : S)
+    (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+      (jMrSt σ0 t.bv x0 pb ((List.range i.val).map (exitMrN (pending || saved) vs)))) :
+    vcpu.report_loop2 st s1 t v pending rw saved i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (exitMrN (pending || saved) vs))) ⦄ :=
+  WP.spec_mono (J1.toF.repLoop2 hr hq hb hv i hi s1)
+    fun _ J' => J1.ofF J'
+
 
 theorem v3_gprOv_succ (vs : Fl4Spec.VcpuState) (F0 : Nat → Fl4Spec.Word) {n : Nat} (hn : n < 15) (k : Nat)
     (w : Fl4Spec.Word) (hw : w = vs.get Fl4Spec.virtKind (.gpr ⟨n, hn⟩)) :
@@ -244,19 +273,19 @@ theorem v3_gprOv_succ (vs : Fl4Spec.VcpuState) (F0 : Nat → Fl4Spec.Word) {n : 
 
 set_option maxHeartbeats 8000000 in
 /-- **`report_loop1` at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.repLoop1 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+theorem VmBaseF.repLoop1 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
     (hb : JBufR Z.B rw pb) {v : U64} {vs : Fl4Spec.VcpuState} (hvV : v ∈ V)
     (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs))) (hvt : v.bv ≠ t.bv) (F0 : Nat → Fl4Spec.Word)
     (i : U64) (hi : i.val ≤ 15) (s1 : S)
-    (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+    (J1 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a
       (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 i.val)))) :
-    vcpu.report_loop1 st s1 t v rw i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+    vcpu.report_loop1 st s1 t v rw i ⦃ s2 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s2 a
       (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 15))) ⦄ := by
   unfold vcpu.report_loop1
   have hE : vcpu.EXIT.val = 20992 := by unfold vcpu.EXIT; rfl
   have hR : vcpu.REGS.val = 20736 := by unfold vcpu.REGS; rfl
   apply loop.spec_decr_nat (measure := fun y : S × U64 => 15 - y.2.val)
-    (inv := fun y => y.2.val ≤ 15 ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D y.1 a
+    (inv := fun y => y.2.val ≤ 15 ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D y.1 a
       (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 y.2.val))))
   · rintro ⟨s2, j⟩ ⟨hj, J2⟩
     try simp only at hj J2
@@ -273,7 +302,71 @@ theorem JAtZV3.repLoop1 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
       rw [v3_get_eq, bind_ok]
       have hk' : k.val = 10 + j.val := by first | omega | (simp at hk; omega)
       have hw := J2.rdGpr hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
-      refine WP.spec_bind (setMrJ3 J2 hr hq hb k (by rw [hlen]; omega) (by rw [hlen]; omega) _) ?_
+      refine WP.spec_bind (J2.setMr hr hq hb k (by rw [hlen]; omega) (by rw [hlen]; omega) _) ?_
+      rintro ⟨_, s3⟩ J3
+      try simp only [uncurry_apply_pair]
+      step as ⟨j1, hj1⟩
+      have hj1' : j1.val = j.val + 1 := by first | omega | (simp at hj1; omega)
+      refine ⟨by omega, ?_, by omega⟩
+      rw [v3_mrUpd_set _ (by omega : k.val < 30), hk'] at J3
+      have e : (List.range 30).map (fun m => if m = 10 + j.val then (L.mem s2 (core.num.U64.wrapping_add v i2)).bv
+          else gprOv vs F0 j.val m) = (List.range 30).map (gprOv vs F0 (j.val + 1)) :=
+        v3_map_congr 30 fun m _ => v3_gprOv_succ vs F0 hlt' m _ hw
+      rw [hj1', ← e]
+      exact J3
+    · rename_i hge
+      have h15 : j.val = 15 := by
+        have : ¬ j.val < 15 := by intro h; apply hge; first | scalar_tac | simpa using h
+        omega
+      rw [h15] at J2
+      exact (WP.spec_ok _).2 J2
+  · exact ⟨hi, J1⟩
+
+set_option maxHeartbeats 8000000 in
+/-- **`report_loop1` at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.repLoop1 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+    (hb : JBufR Z.B rw pb) {v : U64} {vs : Fl4Spec.VcpuState} (hvV : v ∈ V)
+    (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs))) (hvt : v.bv ≠ t.bv) (F0 : Nat → Fl4Spec.Word)
+    (i : U64) (hi : i.val ≤ 15) (s1 : S)
+    (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 i.val)))) :
+    vcpu.report_loop1 st s1 t v rw i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 15))) ⦄ :=
+  WP.spec_mono (J1.toF.repLoop1 hr hq hb hvV hkv hvt F0 i hi s1)
+    fun _ J' => J1.ofF J'
+
+set_option maxHeartbeats 8000000 in
+/-- **`report_loop3` at `JAtZV3`** (module docstring). -/
+theorem VmBaseF.repLoop3 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p)
+    (hb : JBufR Z.B rw pb) {v : U64} {vs : Fl4Spec.VcpuState} (hvV : v ∈ V)
+    (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs))) (hvt : v.bv ≠ t.bv) (F0 : Nat → Fl4Spec.Word)
+    (i : U64) (hi : i.val ≤ 15) (s1 : S)
+    (J1 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 i.val)))) :
+    vcpu.report_loop3 st s1 t v rw i ⦃ s2 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s2 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 15))) ⦄ := by
+  unfold vcpu.report_loop3
+  have hE : vcpu.EXIT.val = 20992 := by unfold vcpu.EXIT; rfl
+  have hR : vcpu.REGS.val = 20736 := by unfold vcpu.REGS; rfl
+  apply loop.spec_decr_nat (measure := fun y : S × U64 => 15 - y.2.val)
+    (inv := fun y => y.2.val ≤ 15 ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D y.1 a
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 y.2.val))))
+  · rintro ⟨s2, j⟩ ⟨hj, J2⟩
+    try simp only at hj J2
+    unfold vcpu.report_loop3.body
+    dsimp only
+    split
+    · rename_i hlt
+      have hlt' : j.val < 15 := by first | scalar_tac | (simpa using hlt)
+      have hlen : ((List.range 30).map (gprOv vs F0 j.val)).length = 30 := by simp
+      step as ⟨k, hk⟩
+      step as ⟨i1, hi1⟩
+      try simp only [vcpu.REGS]
+      step as ⟨i2, hi2⟩
+      rw [v3_get_eq, bind_ok]
+      have hk' : k.val = 10 + j.val := by first | omega | (simp at hk; omega)
+      have hw := J2.rdGpr hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
+      refine WP.spec_bind (J2.setMr hr hq hb k (by rw [hlen]; omega) (by rw [hlen]; omega) _) ?_
       rintro ⟨_, s3⟩ J3
       try simp only [uncurry_apply_pair]
       step as ⟨j1, hj1⟩
@@ -302,47 +395,9 @@ theorem JAtZV3.repLoop3 (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBu
     (J1 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a
       (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 i.val)))) :
     vcpu.report_loop3 st s1 t v rw i ⦃ s2 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a
-      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 15))) ⦄ := by
-  unfold vcpu.report_loop3
-  have hE : vcpu.EXIT.val = 20992 := by unfold vcpu.EXIT; rfl
-  have hR : vcpu.REGS.val = 20736 := by unfold vcpu.REGS; rfl
-  apply loop.spec_decr_nat (measure := fun y : S × U64 => 15 - y.2.val)
-    (inv := fun y => y.2.val ≤ 15 ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D y.1 a
-      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 y.2.val))))
-  · rintro ⟨s2, j⟩ ⟨hj, J2⟩
-    try simp only at hj J2
-    unfold vcpu.report_loop3.body
-    dsimp only
-    split
-    · rename_i hlt
-      have hlt' : j.val < 15 := by first | scalar_tac | (simpa using hlt)
-      have hlen : ((List.range 30).map (gprOv vs F0 j.val)).length = 30 := by simp
-      step as ⟨k, hk⟩
-      step as ⟨i1, hi1⟩
-      try simp only [vcpu.REGS]
-      step as ⟨i2, hi2⟩
-      rw [v3_get_eq, bind_ok]
-      have hk' : k.val = 10 + j.val := by first | omega | (simp at hk; omega)
-      have hw := J2.rdGpr hvV (v3_kv hkv hvt) i2 ⟨j.val, hlt'⟩ (by first | omega | scalar_tac | (simp at hi2; omega) | (simp at hi1; omega) | (simp at hi2 hi1; omega) | (simp_all; omega))
-      refine WP.spec_bind (setMrJ3 J2 hr hq hb k (by rw [hlen]; omega) (by rw [hlen]; omega) _) ?_
-      rintro ⟨_, s3⟩ J3
-      try simp only [uncurry_apply_pair]
-      step as ⟨j1, hj1⟩
-      have hj1' : j1.val = j.val + 1 := by first | omega | (simp at hj1; omega)
-      refine ⟨by omega, ?_, by omega⟩
-      rw [v3_mrUpd_set _ (by omega : k.val < 30), hk'] at J3
-      have e : (List.range 30).map (fun m => if m = 10 + j.val then (L.mem s2 (core.num.U64.wrapping_add v i2)).bv
-          else gprOv vs F0 j.val m) = (List.range 30).map (gprOv vs F0 (j.val + 1)) :=
-        v3_map_congr 30 fun m _ => v3_gprOv_succ vs F0 hlt' m _ hw
-      rw [hj1', ← e]
-      exact J3
-    · rename_i hge
-      have h15 : j.val = 15 := by
-        have : ¬ j.val < 15 := by intro h; apply hge; first | scalar_tac | simpa using h
-        omega
-      rw [h15] at J2
-      exact (WP.spec_ok _).2 J2
-  · exact ⟨hi, J1⟩
+      (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs F0 15))) ⦄ :=
+  WP.spec_mono (J1.toF.repLoop3 hr hq hb hvV hkv hvt F0 i hi s1)
+    fun _ J' => J1.ofF J'
 
 end
 

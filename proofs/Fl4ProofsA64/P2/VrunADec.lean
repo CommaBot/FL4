@@ -168,6 +168,8 @@ theorem vra_rd0 : YRd0 (st := st) (VxRS (st := st) K Locks s) vc n slot s := by
     { nd := fun o ho h8 => B.rdNode hK o ho h8
       ks := fun o ho h8 => B.rdKs hK ho h8
       mi := P.rdReg hK (by simp)
+      x2 := P.rdReg hK (by simp)
+      x3 := P.rdReg hK (by simp)
       nip := P.rdReg hK (by simp)
       fl := B.rdHome hK (off := 3456#u64) ht haff (by simp) (by simp) (by simp)
         (by simp [GateField]) (by simp [TimerField]) (by simp [GField]) (by simp [OwnMapV.FpOff])

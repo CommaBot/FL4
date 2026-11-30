@@ -23,6 +23,8 @@ No named premise. No existing statement changed.
 
 (mmuAD gen 42b17, second pass) Copies removed (originals generalised in place): P3/FrontEndExtra `frontJ`; P3/ScJoint
 `curEq`.
+
+mmuAD gen 42b41 (decision Q2, VIRT-PLAN.md §3.3.1: the I/O-port cap's owner, written by EnableIOPort's spec perform): `ExtraOK.vcaps` states the new `VCaps th sl …` (the spec slot is `ex[0]`'s CNode slot).
 -/
 import Fl4Proofs.P3.JAtZV3VDisp5
 import Fl4Proofs.P3.FrontEndExtra
@@ -97,17 +99,19 @@ theorem ExtraOK.eioScope (hP : Placed th) (h : ExtraOK th m e caps) {y p : U64} 
 
 /-- **`VCaps` at `ex[0]` from the front end** (module docstring). -/
 theorem ExtraOK.vcaps (hP : Placed th) (h : ExtraOK th m e caps) {sl : obj.Slot} {b : Bool}
-    (hsl : Array.index_usize e 0#usize = ok sl) (hbn : obj.Slot.is_null sl = ok b) : VCaps b (capV m sl) caps := by
+    (hsl : Array.index_usize e 0#usize = ok sl) (hbn : obj.Slot.is_null sl = ok b) :
+    VCaps th sl b (capV m sl) caps := by
   have e0 := zv_ex0 hsl
   have hb := zv_isnull hbn
-  rcases ExtraOK.relS hP h with ⟨hz, hc⟩ | ⟨hnz, ps, rs, idxs, rest, -, -, -, hc⟩
+  rcases ExtraOK.relS hP h with ⟨hz, hc⟩ | ⟨hnz, ps, rs, idxs, rest, hth, hl, hx, hc⟩
   · rw [← e0] at hz
     refine ⟨fun _ => hc, fun hf => ?_⟩
     rw [hz] at hb
     rw [hf] at hb
     simp at hb
   · rw [← e0] at hnz hc
-    refine ⟨fun ht => ?_, fun _ => ⟨(ps.bv, idxs), rest, hc⟩⟩
+    refine ⟨fun ht => ?_, fun _ => ⟨(ps.bv, idxs), rest, hc, ⟨ps, rfl, Or.inl (by simpa [hl] using hth)⟩,
+      by rw [e0]; exact hx.symm⟩⟩
     rw [ht] at hb
     exact absurd (of_decide_eq_true hb.symm) hnz
 

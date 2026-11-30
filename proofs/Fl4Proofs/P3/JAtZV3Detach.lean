@@ -15,6 +15,8 @@ handoff notes; FL4's `vcpu::report` sets `FAULT_IP := NEXT_IP` and has a full-st
 stay.
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3
 open Aeneas Aeneas.Std Result
@@ -28,15 +30,16 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 set_option maxHeartbeats 16000000 in
 /-- **`vcpu.detach` at `JAtZV3`, paired with the spec's `vcpuDetach`** (module docstring). -/
-theorem JAtZV3.detachN (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBaseF.detachN (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     {t : U64} (ht : Z.th t = some .tcb)
     (hst : ∀ x, σ.kheap t.bv = some (.tcb x) → x.tcbState ≠ .runningVM) :
     vcpu.detach st arI s a t ⦃ r => ∃ σ', Fl4Spec.vcpuDetach (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
-      DetSpec σ σ' ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.1 r.2 σ' ∧ DetMem st V Z.th t s r.1 ⦄ := by
-  have Jz := J.z2.zv
+      DetSpec σ σ' ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D r.1 r.2 σ' ∧ DetMem st V Z.th t s r.1 ⦄ := by
+  have Jz := J.toVmBase
   have hO := J.vo
   have B := Jz.base
   have P := B.jwPl Jz.vm
@@ -57,7 +60,7 @@ theorem JAtZV3.detachN (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
     refine (WP.spec_ok _).2 ⟨σ, zv_vcpuDetach_none (zv_tcbVcpuOf_none fun w ws hw hwt => ?_),
       fun p => Or.inl rfl, J, ⟨h0, fun w hw e => absurd (e.symm.trans h0) (Jz.extv.nz w hw),
         fun b _ _ _ => rfl⟩⟩
-    obtain ⟨u, hu, -, h1, -⟩ := J.z2.specBound hO ht hw hwt
+    obtain ⟨u, hu, -, h1, -⟩ := J.specBound hO ht hw hwt
     exact Jz.extv.nz u hu (h1.symm.trans h0)
   rename_i hv0
   have hvne : L.mem s (tVcpuA t) ≠ 0#u64 := by rw [← ev']; exact hv0
@@ -93,7 +96,7 @@ theorem JAtZV3.detachN (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
   subst e5
   refine (WP.spec_ok _).2 ?_
   -- the spec side
-  obtain ⟨vs, hk, hb⟩ := J.z2.vb v hvV
+  obtain ⟨vs, hk, hb⟩ := J.vb v hvV
   have hvs : Fl4Spec.VcpuState.tcb vs = some t.bv := by
     rcases hb with ⟨-, h0⟩ | ⟨t', -, h1, h2⟩
     · have e : t = 0#u64 := hvt.symm.trans h0
@@ -102,7 +105,7 @@ theorem JAtZV3.detachN (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
     · have e : t' = t := h2.symm.trans hvt
       rw [h1, e]
   have hTV : Fl4Spec.tcbVcpuOf σ t.bv = some v.bv := zv_tcbVcpuOf_eq hk hvs fun w ws hw hwt => by
-    obtain ⟨u, hu, rfl, h1, -⟩ := J.z2.specBound hO ht hw hwt
+    obtain ⟨u, hu, rfl, h1, -⟩ := J.specBound hO ht hw hwt
     rw [← h1, ← ev']
   obtain ⟨xt, hkt, -⟩ := B.specTcb ht
   have hD := zv_vcpuDetach_bound hk hTV hkt (hst xt hkt)
@@ -134,8 +137,18 @@ theorem JAtZV3.detachN (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
     · exact nJ (e ▸ hb)
 
 set_option maxHeartbeats 16000000 in
+/-- **`vcpu.detach` at `JAtZV3`, paired with the spec's `vcpuDetach`** (module docstring). -/
+theorem JAtZV3.detachN (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    {t : U64} (ht : Z.th t = some .tcb)
+    (hst : ∀ x, σ.kheap t.bv = some (.tcb x) → x.tcbState ≠ .runningVM) :
+    vcpu.detach st arI s a t ⦃ r => ∃ σ', Fl4Spec.vcpuDetach (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      DetSpec σ σ' ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.1 r.2 σ' ∧ DetMem st V Z.th t s r.1 ⦄ :=
+  WP.spec_mono (J.toF.detachN hK ht hst)
+    fun _ ⟨σ', h1, h2, J', h3⟩ => ⟨σ', h1, h2, J.ofF J', h3⟩
+
+set_option maxHeartbeats 16000000 in
 /-- **The binding core of `X86VCPUSetTCB` at `JAtZV3`, paired with `associateVcpuTcb`** (module docstring). -/
-theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBaseF.setTcbCore (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V)
     (hst : ∀ x, σ.kheap t.bv = some (.tcb x) → x.tcbState ≠ .runningVM)
     (hso : ∀ vs o x, σ.kheap v.bv = some (.archObj (.vcpu vs)) → Fl4Spec.VcpuState.tcb vs = some o →
@@ -151,8 +164,8 @@ theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
       let i3 ← lift (core.num.U64.wrapping_add t i2)
       let s7 ← st.write s6 i3 v
       ok (s7, a4)) ⦃ r => ∃ σ', Fl4Spec.associateVcpuTcb (Z := Unit) v.bv t.bv σ = ({((), σ')}, False) ∧
-        JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.1 r.2 σ' ⦄ := by
-  have Jz := J.z2.zv
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D r.1 r.2 σ' ⦄ := by
+  have Jz := J.toVmBase
   have B := Jz.base
   have P := B.jwPl Jz.vm
   have hS := B.xtop.fin.1.1.1
@@ -168,7 +181,7 @@ theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
   refine WP.spec_bind (J.detachN hK ht hst) ?_
   rintro ⟨s4, a3⟩ ⟨σ1, hD1, DS1, J1, DM1⟩
   try simp only [uncurry_apply_pair]
-  obtain ⟨vs1, hk1, hb1⟩ := J1.z2.vb v hv
+  obtain ⟨vs1, hk1, hb1⟩ := J1.vb v hv
   unfold vcpu.get
   simp only [lift, bind_ok]
   refine WP.spec_bind (P1.LawfulStore.read_spec s4 _) fun i1 ei1 => ?_
@@ -176,7 +189,7 @@ theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
   refine WP.spec_bind (P1.obj.Tcb.is_null.spec i1) fun b1 eb1 => ?_
   refine WP.spec_bind (Pₘ := fun r => ∃ σ2, Fl4Spec.associateVcpuTcb (Z := Unit) v.bv t.bv σ =
       Fl4Spec.vcpuUpdate (Z := Unit) v.bv (fun x : Fl4Spec.VcpuState => { x with tcb := some t.bv }) σ2 ∧
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.1 r.2 σ2 ∧ L.mem r.1 (tVcpuA t) = 0#u64 ∧
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D r.1 r.2 σ2 ∧ L.mem r.1 (tVcpuA t) = 0#u64 ∧
       L.mem r.1 (vTcbA v) = 0#u64) ?_ ?_
   · split
     · rename_i hb
@@ -199,7 +212,7 @@ theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
         · exact h
       have eio : o = i1 := (ei1'.trans hm).symm
       rw [eio] at ho0 htc hm
-      obtain ⟨hto, hov⟩ := (J1.z2.zv.extv.back v hv).resolve_left (by rw [hm]; exact ho0)
+      obtain ⟨hto, hov⟩ := (J1.extv.back v hv).resolve_left (by rw [hm]; exact ho0)
       rw [hm] at hto hov
       have hne : t ≠ i1 := fun e => hv0 (by rw [← hov, ← e]; exact DM1.w0)
       -- the old thread is not in `runningVM`
@@ -225,7 +238,7 @@ theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
       · exact DM2.b0 v hv hov
   rintro ⟨s5, a4⟩ ⟨σ2, hA2, J2, hw0, hb0⟩
   try simp only [uncurry_apply_pair]
-  obtain ⟨vs2, hk2, -⟩ := J2.z2.vb v hv
+  obtain ⟨vs2, hk2, -⟩ := J2.vb v hv
   simp only [vcpu.set, lift, bind_ok]
   refine WP.spec_bind (P1.LawfulStore.write_spec s5 _ _) fun s6 e6 => ?_
   subst e6
@@ -236,6 +249,28 @@ theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
   subst e7
   refine (WP.spec_ok _).2 ⟨_, by rw [hA2]; exact zv_vcpuUpdate_eq hk2 _,
     J2.bind ht hv hw0 hb0 hk2 { vs2 with tcb := some t.bv } rfl⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **The binding core of `X86VCPUSetTCB` at `JAtZV3`, paired with `associateVcpuTcb`** (module docstring). -/
+theorem JAtZV3.setTcbCore (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V)
+    (hst : ∀ x, σ.kheap t.bv = some (.tcb x) → x.tcbState ≠ .runningVM)
+    (hso : ∀ vs o x, σ.kheap v.bv = some (.archObj (.vcpu vs)) → Fl4Spec.VcpuState.tcb vs = some o →
+      σ.kheap o = some (.tcb x) → x.tcbState ≠ .runningVM) :
+    (do
+      let (s3, a2) ← smp.remote_tcb_stall st arI s a t
+      let (s4, a3) ← vcpu.detach st arI s3 a2 t
+      let i1 ← vcpu.get st s4 v vcpu.TCB
+      let b1 ← obj.Tcb.is_null i1
+      let (s5, a4) ← if b1 then ok (s4, a3) else vcpu.detach st arI s4 a3 i1
+      let s6 ← vcpu.set st s5 v vcpu.TCB t
+      let i2 ← layout.tcb.VCPU
+      let i3 ← lift (core.num.U64.wrapping_add t i2)
+      let s7 ← st.write s6 i3 v
+      ok (s7, a4)) ⦃ r => ∃ σ', Fl4Spec.associateVcpuTcb (Z := Unit) v.bv t.bv σ = ({((), σ')}, False) ∧
+        JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toF.setTcbCore hK ht hv hst hso)
+    fun _ ⟨σ', h1, J'⟩ => ⟨σ', h1, J.ofF J'⟩
 
 
 end

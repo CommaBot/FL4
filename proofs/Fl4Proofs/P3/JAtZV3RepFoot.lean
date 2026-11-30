@@ -12,6 +12,8 @@ words, TCB VCPU words, VCPU `TCB` words) is written.
 
 Premise `hA : P0.ArchTotal arI` (as P3/JExtVSteps' `vcpu_report_w`: `virtualization` total; P0's platform totality,
 used throughout P3/JExtV*). No new named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3
 import Fl4Proofs.P3.JExtVStepsB
@@ -27,13 +29,14 @@ open Classical
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 set_option maxHeartbeats 16000000 in
 /-- **`vcpu.report` writes no `JW` word and leaves the thread out of `TS_RUNNING_VM`** (module docstring). -/
-theorem JAtZV3.reportFoot (hA : P0.ArchTotal arI) (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64}
+theorem VmBaseF.reportFoot (hA : P0.ArchTotal arI) (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64}
     (ht : Z.th t = some .tcb) (badge : U64) :
     vcpu.report st arI s a t badge ⦃ s' => L.mem s' (P1.stA t) ≠ 8#u64 ∧ ∀ b, JW V Z.th b → L.mem s' b = L.mem s b ⦄ := by
-  have Jz := J.z2.zv
+  have Jz := J.toVmBase
   have B := Jz.base
   have Dp := B.detPl Jz.vm
   have Da := B.detAtB Jz.vm
@@ -72,6 +75,13 @@ theorem JAtZV3.reportFoot (hA : P0.ArchTotal arI) (J : JAtZV3 (L := L) arI V X A
     (P1.WritesIn.refl _ _) (Da.buf s (P1.WritesIn.refl _ _) t ht) (fun h0 _ => by
       have h0' : L.mem s (tVcpuA t) ≠ 0#u64 := h0
       exact ((Jz.extv.bnd t ht).resolve_left h0').1)) fun s' ⟨h8, hw⟩ => ⟨h8, hfr s' hw⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`vcpu.report` writes no `JW` word and leaves the thread out of `TS_RUNNING_VM`** (module docstring). -/
+theorem JAtZV3.reportFoot (hA : P0.ArchTotal arI) (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64}
+    (ht : Z.th t = some .tcb) (badge : U64) :
+    vcpu.report st arI s a t badge ⦃ s' => L.mem s' (P1.stA t) ≠ 8#u64 ∧ ∀ b, JW V Z.th b → L.mem s' b = L.mem s b ⦄ :=
+  J.toF.reportFoot hA ht badge
 
 end
 

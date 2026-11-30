@@ -496,6 +496,23 @@ details.
   VT-x port in #9), not in an Ext module; l4v's `end_timeslice` reads
   `valid ← is_valid_timeout_handler ct`. Without `runningVM` threads the two
   agree.
+- **The IO-port cap's owner** (decision Q2 of 2026-11-21, VIRT-PLAN.md
+  §3.3.1; ruled to stay in the port, 2026-11-30): `ArchCap.ioPortCap`
+  (`X64/Structs.lean`) has a third field `acapIoPortVcpu : Option ObjRef`,
+  seL4's `capIOPortVPID` (FL4 `Cap::IoPort.vcpu`): the VCPU the range was
+  granted to by EnableIOPort, `none` for a fresh cap. l4v's x64
+  `IOPortCap` has only the two port fields. The field is an edit of the
+  ported constructor, not an Ext module, because the cap value itself
+  carries it (it is copied, derived and compared with the cap). The ported
+  modules only follow the arity: `Decode` (`ensurePortOperationAllowed`,
+  `archDecodeInvocation`), `Retype` (`archPostCapDeletion`, `archGenObjRefs`,
+  `archCapCleanupOpt`), `X64/Arch` (`performIoportControlInvocation`
+  creates the cap with owner `none`), `X64/Structs` (the field accessors, `archObjSize`,
+  `archCapIsDevice`, `aobjRef`) and `X64/VSpace` (`archSameRegionAs`); none
+  reads the owner. Only the Ext modules do (`Ext/VirtVcpu`'s
+  `ioPortOwner` / `ioPortRevoke` / `ioPortSetOwner`, `Ext/VirtKernelF`,
+  `Ext/VirtFinalise`). On seL4-only states every IO-port cap's owner is
+  `none` and the ported behaviour is unchanged (`ioPortRevoke_eq`).
 - **Invocation label numbers** (a deliberate deviation from l4v). l4v's
   `invocation_type` numbers labels by the Haskell `Enum` of
   `invocation_label` (l4v's labels only, generic then arch). FL4's ABI

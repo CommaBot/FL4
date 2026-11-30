@@ -64,7 +64,7 @@ def freeIoportRange (f l : IoPort) : SMonad Z Unit := setIoportMask f l false
 after a cap is deleted. -/
 def archPostCapDeletion (ac : ArchCap) : SMonad Z Unit :=
   match ac with
-  | .ioPortCap f l => freeIoportRange f l
+  | .ioPortCap f l _ => freeIoportRange f l
   | _ => return ()
 
 end
@@ -78,13 +78,13 @@ deriving DecidableEq, Repr, Inhabited
 /-- l4v: ArchIpcCancel_A.X64_A.arch_gen_obj_refs. -/
 def archGenObjRefs (ac : ArchCap) : Set ArchGenObjRef :=
   match ac with
-  | .ioPortCap f _ => ArchGenObjRef.ioPortRef '' {f}
+  | .ioPortCap f _ _ => ArchGenObjRef.ioPortRef '' {f}
   | _ => ∅
 
 /-- l4v: ArchIpcCancel_A.X64_A.arch_cap_cleanup_opt. -/
 def archCapCleanupOpt (ac : ArchCap) : Cap :=
   match ac with
-  | .ioPortCap f l => .archObjectCap (.ioPortCap f l)
+  | .ioPortCap f l o => .archObjectCap (.ioPortCap f l o)
   | _ => .nullCap
 
 /-! ## Retype_A: creating caps -/

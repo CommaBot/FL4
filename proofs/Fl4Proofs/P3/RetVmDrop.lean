@@ -221,15 +221,10 @@ theorem VcpuCore.dropR (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
     · exact Or.inr (Or.inl ⟨t, (restrictTh_some ht).1, hb⟩)
     · exact Or.inr (Or.inr hb)
   have hSW : ∀ b, SW (restrictTh Z.th lo hi) b → SW Z.th b := fun b ⟨t, ht, hb⟩ => ⟨t, (restrictTh_some ht).1, hb⟩
-  have hTT : thTcb (restrictTh Z.th lo hi) = restrictTh (thTcb Z.th) lo hi := by
-    funext q; unfold thTcb restrictTh; by_cases h : lo ≤ q.val ∧ q.val < hi <;> simp [h]
   have E0 := C.extv
   refine ⟨⟨fun y hy => E0.cap y hy.of_restrict, fun t ht => E0.bnd t (restrictTh_some ht).1, fun v hv => ?_, E0.nz⟩,
     fun q vs hq => C.vo q vs (hD.back hq).2,
     fun v hv vs hk => C.vr v hv vs (by rw [← hD.kout _ (vNR v hv)]; exact hk),
-    fun y hy => C.noIoTcb y (by
-      have hy' : IsSlot (thTcb (restrictTh Z.th lo hi)) y := hy
-      rw [hTT] at hy'; exact hy'.of_restrict),
     C.rngOne, fun t ht => C.rvm t (restrictTh_some ht).1,
     ⟨fun v hv => by rw [hD.kout _ (vNR v hv)]; exact C.vm.spec v hv, fun v hv => ?_, C.vm.ks,
       fun v hv o ko hk hne => C.vm.sep v hv o ko (hD.back hk).2 hne⟩,

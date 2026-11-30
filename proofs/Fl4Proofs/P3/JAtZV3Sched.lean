@@ -28,6 +28,8 @@ No named premise. No existing statement changed.
 `ext` rebuilt): P3/XTopJointStep `cs_frameI`; P3/XTopJointRegFrame `reg_frameF`, `reg_frame`; P3/XTopJointYield
 `setConsumedJ`, `completeYieldJD`, `completeYieldJ`. `reg_frameFZ` and `setConsumedJV` moved to P3/XTopJointRegFrame /
 P3/XTopJointYield as the in-place generalisations (statements unchanged).
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`). New `zv_qky_k` (a `QKY` step is a `VmKStep`).
 -/
 import Fl4Proofs.P3.JAtZV3
 open Aeneas Aeneas.Std Result
@@ -37,58 +39,37 @@ open fl4_core
 
 noncomputable section
 
-/-- **What a `QKY` spec step keeps of the VM epoch** (module docstring). -/
-theorem zv_qky {σ σ' : Fl4Spec.State Unit} (h : Sched.QKY σ σ') :
-    (∀ p ao, σ.kheap p = some (.archObj ao) → σ'.kheap p = σ.kheap p) ∧
-    (∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko) ∧
-    (∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
-      ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM) ∧
-    (∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
-      σ.kheap p = some (.archObj (.vcpu vs))) := by
-  refine ⟨fun p ao hp => ?_, fun o ko' ho => ?_, fun o x' ho hx => ?_, fun p vs hp => ?_⟩
-  · rcases h.kh p with k | ⟨x, y, h1, -⟩ | ⟨z, w, n, h1, -⟩
-    · exact k
-    · rw [hp] at h1; cases h1
-    · rw [hp] at h1; cases h1
-  · rcases h.kh o with k | ⟨x, y, h1, h2, -⟩ | ⟨z, w, n, h1, h2, -⟩
-    · exact ⟨ko', by rw [← k]; exact ho, rfl⟩
-    · rw [ho] at h2; cases h2
-      exact ⟨_, h1, rfl⟩
-    · rw [ho] at h2; cases h2
-      exact ⟨_, h1, rfl⟩
-  · rcases h.kh o with k | ⟨x, y, h1, h2, h3⟩ | ⟨z, w, n, h1, h2, -⟩
-    · exact ⟨x', by rw [← k]; exact ho, hx⟩
-    · have e : (some (Fl4Spec.KernelObject.tcb x') : Option Fl4Spec.KernelObject) = some (.tcb y) :=
-        ho.symm.trans h2
-      simp only [Option.some.injEq, Fl4Spec.KernelObject.tcb.injEq] at e
-      subst e
-      refine ⟨x, h1, ?_⟩
-      rw [← hx, h3]
-    · rw [ho] at h2; cases h2
-  · rcases h.kh p with k | ⟨x, y, h1, h2, -⟩ | ⟨z, w, n, h1, h2, -⟩
-    · rw [← k]; exact hp
-    · rw [hp] at h2; cases h2
-    · rw [hp] at h2; cases h2
-
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 section
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
 
-/-- **A `FinW` word is not the VCPU-list head word** (module docstring). -/
-theorem JAtZB.finW_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
-    (h : Ipc.FinW (st := st) Z.T Z.N Z.C Z.c s σ b) : b ≠ P1.vHeadA st s := by
-  rcases h with hk | ⟨y, hy, K, h1, h2, -, -, -, e⟩
-  · exact J.tfoot_nh (Or.inl hk)
-  · intro eb
-    subst eb
-    have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
-    have d := J.kern.hks y _ (J.zH.1 y hy) (fun _ h => by cases h)
-    simp only [P1.HKind.bits, Nat.reducePow] at d
-    omega
+/-- A `QKY` spec step is a `VmKStep` (TCB and SC fields only). -/
+theorem zv_qky_k {σ σ' : Fl4Spec.State Unit} (h : Sched.QKY σ σ') : VmKStep σ σ' := fun p => by
+  rcases h.kh p with k | ⟨x, y, h1, h2, -⟩ | ⟨z, w, n, h1, h2, -⟩
+  · exact Or.inl k
+  · exact Or.inr ⟨_, _, h1, h2, Or.inl ⟨_, _, rfl, rfl⟩⟩
+  · exact Or.inr ⟨_, _, h1, h2, Or.inr (Or.inl ⟨_, _, _, rfl, rfl⟩)⟩
+
+/-- **`set_consumed p y true` at `JAtZV3 V X`** (module docstring). -/
+theorem VmBaseF.setConsumedJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) {p y : U64} (hpC : p ∈ Z.C)
+    (hy : y ∈ Z.T) :
+    schedcontext.set_consumed st arI s a p y true ⦃ s1 => ∃ σ1,
+      Fl4Spec.setConsumed (Z := Unit) p.bv y.bv σ = ({((), σ1)}, False) ∧ YKeep σ σ1 ∧
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a σ1 ⦄ := by
+  have B := J.base
+  have hS := B.xtop.fin.1.1.1
+  refine WP.spec_mono (B.setConsumedJV hAT hmax htu hpC hy) fun s1 ⟨σ1, he, hyk, hA, hwF, B'⟩ => ⟨σ1, he, hyk, ?_⟩
+  obtain ⟨h1, -, h3, h4⟩ := zv_qky hA
+  exact J.ofBS B' hwF (fun b hb => Ipc.FinW.oobj hS hb) (fun b hb => B.finW_nh hb)
+    (B.vkeep_of hwF fun b hb => Ipc.FinW.nv hS hb)
+    (fun u hu => by obtain ⟨vu, hvu⟩ := J.vm.spec u hu; exact h1 _ _ hvu) h3 h4 (zv_qky_k hA)
 
 /-- **`set_consumed p y true` at `JAtZV3 V X`** (module docstring). -/
 theorem JAtZV3.setConsumedJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
@@ -97,25 +78,19 @@ theorem JAtZV3.setConsumedJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a 
     (hy : y ∈ Z.T) :
     schedcontext.set_consumed st arI s a p y true ⦃ s1 => ∃ σ1,
       Fl4Spec.setConsumed (Z := Unit) p.bv y.bv σ = ({((), σ1)}, False) ∧ YKeep σ σ1 ∧
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a σ1 ⦄ := by
-  have B := J.z2.zv.base
-  have hS := B.xtop.fin.1.1.1
-  refine WP.spec_mono (B.setConsumedJV hAT hmax htu hpC hy) fun s1 ⟨σ1, he, hyk, hA, hwF, B'⟩ => ⟨σ1, he, hyk, ?_⟩
-  obtain ⟨h1, h2, h3, h4⟩ := zv_qky hA
-  exact J.ofBS B' hwF (fun b hb => Ipc.FinW.oobj hS hb) (fun b hb => B.finW_nh hb)
-    (B.vkeep_of hwF fun b hb => Ipc.FinW.nv hS hb)
-    (fun u hu => by obtain ⟨vu, hvu⟩ := J.z2.zv.vm.spec u hu; exact h1 _ _ hvu) h2 h3 h4
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s1 a σ1 ⦄ :=
+  WP.spec_mono (J.toF.setConsumedJ hAT hmax htu hpC hy) fun _ ⟨σ1, h1, h2, J'⟩ => ⟨σ1, h1, h2, J.ofF J'⟩
 
 /-- **`complete_yield_to y` at `JAtZV3 V X`** (module docstring; P3/XTopJointYield's `JAtZ.completeYieldJD`
 proof with the `JAtZV3` steps). -/
-theorem JAtZV3.completeYieldJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
+theorem VmBaseF.completeYieldJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
     (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) {y : U64} (hy : y ∈ Z.T) :
     schedcontext.complete_yield_to st arI s a y ⦃ r => ∃ σ',
       Fl4Spec.completeYieldTo (Z := Unit) y.bv σ = ({((), σ')}, False) ∧
       ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
-  have B := J.z2.zv.base
+        VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
+  have B := J.base
   obtain ⟨Q, R0, hc, hs⟩ := B.xtop.fin.1.1.1.lists
   have hy0 : y ≠ 0#u64 := fun e => (hc.tcbs y hy).ne0 (by rw [e]; rfl)
   obtain ⟨xy, hky, eyt⟩ := B.yld.tcb y hy
@@ -139,7 +114,7 @@ theorem JAtZV3.completeYieldJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s 
   refine WP.spec_bind (J.setConsumedJ hAT hmax htu hpC hy) ?_
   rintro s1 ⟨σ1, he1, hyk, J1⟩
   have hm1 : L.mem s1 (yieldA y) = p := by
-    obtain ⟨x1, hk1, e1⟩ := J1.z2.zv.base.yld.tcb y hy
+    obtain ⟨x1, hk1, e1⟩ := J1.base.yld.tcb y hy
     obtain ⟨x1', hk1', e1'⟩ := hyk.1 _ xy hky
     rw [hk1] at hk1'; cases hk1'
     rw [eyt, Notif.optRef_ne hi0] at e1'
@@ -150,6 +125,17 @@ theorem JAtZV3.completeYieldJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s 
   refine (WP.spec_ok _).2 ⟨σ2, ?_, Ac2, Lst2, J2⟩
   rw [completeYieldTo_some hky (by rw [eyt, Notif.optRef_ne hi0]), nd_bind_one he1]
   exact he2
+
+/-- **`complete_yield_to y` at `JAtZV3 V X`** (module docstring; P3/XTopJointYield's `JAtZ.completeYieldJD`
+proof with the `JAtZV3` steps). -/
+theorem JAtZV3.completeYieldJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hAT : P0.ArchTotal arI)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄) {y : U64} (hy : y ∈ Z.T) :
+    schedcontext.complete_yield_to st arI s a y ⦃ r => ∃ σ',
+      Fl4Spec.completeYieldTo (Z := Unit) y.bv σ = ({((), σ')}, False) ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toF.completeYieldJ hAT hmax htu hy) fun _ ⟨σ', h1, Ac', Lst', J'⟩ => ⟨σ', h1, Ac', Lst', J.ofF J'⟩
 
 end
 

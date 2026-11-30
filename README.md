@@ -199,7 +199,12 @@ timer interrupt, the local syscall path, NBWait, the `ARMVCPURun` exit,
 the VM-timer interrupt and `arm_vm_entry_ready`, from named premises
 (DESIGN.md §9). `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
-(`lake build Fl4ProofsA64`).
+(`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
+extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
+syscalls through the dispatcher, the VCPU report and detach, the IO-port
+cap's owner, revoke and delete, and capability delete of every cap
+(`VmEptState.capDelete`); revoke and the CNode invocations at that state
+are not proved yet (DESIGN.md §9).
 
 ## x86 virtualization
 
