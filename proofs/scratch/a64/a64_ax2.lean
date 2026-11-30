@@ -6626,3 +6626,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_backed
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vsLk
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_vsLk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.heap_wa_ne
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmTZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCTZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtH.kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Tb_h

@@ -370,3 +370,10 @@ Fl4ProofsA64.P1.W7.R.ST.BootWit.capOf_tail
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_backed
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vsLk
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_vsLk
+Fl4ProofsA64.P1.W7.R.ST.heap_wa_ne
+Fl4ProofsA64.P1.W7.R.ST.VsLk.unmT
+Fl4ProofsA64.P1.W7.R.ST.VsLk.unmTZ
+Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCT
+Fl4ProofsA64.P1.W7.R.ST.VsLk.unmCTZ
+Fl4ProofsA64.P1.W7.R.ST.KtH.kt
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Tb_h

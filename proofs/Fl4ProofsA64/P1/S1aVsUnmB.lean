@@ -10,6 +10,8 @@ P1 (aarch64, A64-S1A gen 26): **S1aVsUnm's `VsLk` at the boot witness `w1`**, wi
 * **`w1_vsLk`**: `VsLk` at `w1` with `Kt = ∅` and no Stage-2 objects (`Te = ∅`); **`w1K_vsLk`**: with `Kt = {kt}`
   over S1aBootK's `w1K_vs` table set `insert kt w1Tb` (levels with `kt` at 1): `kt` is reachable only through kernel
   TTBR1 copies and named by no cap.
+* (gen 27) **`w1Tb_h`**: the four `w1Tb` tables are `other 12` objects of `w1H` (BootW1Items' `w1_pt`), giving
+  `VsLk.vh` at both witnesses (`KtH`'s `Heap.add_of_not` off `kt`).
 
 Named premises: none. Case facts: none.
 -/
@@ -47,6 +49,15 @@ set_option hygiene false in
 local notation "S1" => w1S kb ib nc r now mt sl uw
 set_option hygiene false in
 local notation "OS1" => w1OS kb ib nc
+
+omit P in
+/-- (gen 27) **The `w1Tb` tables are `other 12` objects of `w1H`** (BootW1Items' `w1_pt`). -/
+theorem w1Tb_h {t : U64} (ht : t ∈ w1Tb) : w1H kb ib nc t = some (.other 12) := by
+  rcases ht with e | e | e | e
+  · exact w1_pt t (Or.inl e)
+  · exact w1_pt t (Or.inr (Or.inr (Or.inl e)))
+  · exact w1_pt t (Or.inr (Or.inr (Or.inr (Or.inl e))))
+  · exact w1_pt t (Or.inr (Or.inr (Or.inr (Or.inr e))))
 
 omit P in
 /-- A cap that is no `PageTable`, `Pml4`, `HighVSpace` or `Ept` cap names no table. -/
@@ -110,16 +121,18 @@ theorem w1_backed {t : U64} (ht : t ∈ w1Tb) : ∃ y ∈ OS1, MapV (capA bst S1
 
 /-- **`VsLk` at `w1`** (module docstring; no kernel table, no Stage-2 object). -/
 theorem w1_vsLk (Re bits : U64 → Nat) :
-    VsLk bst OS1 (PoolSet bst Set.univ S1) w1Tb ∅ ∅ w1Lv Re bits S1 where
+    VsLk bst (w1H kb ib nc) OS1 (PoolSet bst Set.univ S1) w1Tb ∅ ∅ w1Lv Re bits S1 where
   bk1 t hr ht _ := w1_backed P ht
   bk2 t _ ht := absurd ht (by simp)
   kt t ht := absurd ht (by simp)
   ex x hx _ _ p n hu := absurd hu ((w1_capV P hx).1 p n)
   zr x hx p n hu := absurd hu ((w1_capV P hx).1 p n)
+  vh := ⟨fun x hx p n hu => absurd hu ((w1_capV P hx).1 p n), fun t _ ht _ => w1Tb_h ht,
+    fun t _ ht => absurd ht (by simp)⟩
 
 /-- **`VsLk` at `w1` with the kernel table `kt`** (module docstring). -/
 theorem w1K_vsLk (Re bits : U64 → Nat) :
-    VsLk bst OS1 (PoolSet bst Set.univ S1) (insert (bwv KTb) w1Tb) ∅ {bwv KTb}
+    VsLk bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 (PoolSet bst Set.univ S1) (insert (bwv KTb) w1Tb) ∅ {bwv KTb}
       (Function.update w1Lv (bwv KTb) 1) Re bits S1 where
   bk1 t hr ht hk := by
     rcases ht with rfl | ht
@@ -132,6 +145,11 @@ theorem w1K_vsLk (Re bits : U64 → Nat) :
     rcases this with e | e | e | e | e <;> rw [vKT] at e <;> norm_num at e
   ex x hx _ _ p n hu := absurd hu ((w1_capV P hx).1 p n)
   zr x hx p n hu := absurd hu ((w1_capV P hx).1 p n)
+  vh := ⟨fun x hx p n hu => absurd hu ((w1_capV P hx).1 p n), fun t _ ht hk => by
+      rcases ht with rfl | ht
+      · exact absurd rfl hk
+      · exact (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) hk).trans (w1Tb_h ht),
+    fun t _ ht => absurd ht (by simp)⟩
 
 end w1
 
