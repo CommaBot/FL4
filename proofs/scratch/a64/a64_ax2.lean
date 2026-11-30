@@ -458,6 +458,8 @@ import Fl4ProofsA64.P2.BootSysA
 import Fl4ProofsA64.P1.BootW1Win
 import Fl4ProofsA64.P1.S1aBootW1
 import Fl4ProofsA64.P1.S1aS2Dec
+import Fl4ProofsA64.P1.S1aKTab
+import Fl4ProofsA64.P1.S1aBootK
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6560,3 +6562,44 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptCapK
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptHG
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_s1aPtCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KTab.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtH.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.two12
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.addOKP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.hg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.heapOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.osok
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.ksOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.ptHG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol.addKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SymL.addKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.addKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.vsr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.vrOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsr_unionK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn.addKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtBundle.addKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.addZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.assign2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TeH.hD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2DecTy.ofTeH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps.ofT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.vKT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.kte3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.kteT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Ar_l0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1Ar_ktab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ktOutE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ktOutE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ktE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.ktv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.p18
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.pT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.p7
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1M_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_out
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_bundle
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_bundleOf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_vs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_assign2
