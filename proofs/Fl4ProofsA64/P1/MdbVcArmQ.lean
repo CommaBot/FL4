@@ -125,13 +125,8 @@ theorem VQ.wr (hw : VcWords H.omega H.frame vc) (hvc : vc ∈ Vc)
 
 theorem VQ.regSet (hw : VcWords H.omega H.frame vc) (hvc : vc ∈ Vc)
     (hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame) {x : S} {idx v : U64} (p : VQ st H Cs Vc Ac c s x)
-    (hi : idx.val < 64) : vcpu.reg_set st x vc idx v ⦃ VQ st H Cs Vc Ac c s ⦄ := by
-  obtain ⟨o, ho, h8, e⟩ := vcpu.reg_addr.offA vc idx hi
-  unfold vcpu.reg_set
-  rw [e, bind_ok]
-  refine WP.spec_mono (LawfulStore.write_spec x _ v) fun s' e' => ?_
-  subst e'
-  exact VQ.wr hw hvc hWv p ho h8
+    (hi : idx.val < 64) : vcpu.reg_set st x vc idx v ⦃ VQ st H Cs Vc Ac c s ⦄ :=
+  vcpu.reg_set.of_wr hi fun _ _ ho h8 => VQ.wr hw hvc hWv p ho h8
 
 set_option maxHeartbeats 2000000 in
 theorem VQ.sync (hw : VcWords H.omega H.frame vc) (hvc : vc ∈ Vc)

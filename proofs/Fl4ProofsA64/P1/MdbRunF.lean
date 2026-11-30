@@ -15,6 +15,12 @@ P1 (aarch64, gen 153): **the VCPU Run frame on `SysL ∧ SymL`** (Architect 12:3
   (to avoid rebuilding its cone; it can become a projection at the next cleanup).
 * **`ArmQIAt.ofRunW`**: MdbSspTail's `ArmQIAt.ofSusW` for a `RunW` footprint (the `FrBw` case as MdbRegRQ's
   `ofDFBs`: off the `OS` slots, no table word by `frObj_notAsW`).
+* (gen 155, Architect 13:26Z item 2) **`RunB`** = `RunW` or a thread's bound-VCPU word (TCB + 3664, written by
+  `vcpu::set_bound` in SetTCB / `unbind`), as gen 152's `SusW` extends `SspW` by 3672: `RunB.ksb` / `trans`,
+  **`DMB`** (`DMU` over `RunB`), `DMU.toB`, `DMB.trans`, **`RunB.osk`** (3664 is a `K7.KW` word), **`SysL.dfMDB`**
+  (`dfMDU`'s body with the 3664 case; `dfMDU` now its projection, statement unchanged) and **`ArmQIAt.ofRunBK`**
+  (the shared close from the table facts; `ofRunW` and MdbRunQ's `ofRunW0` / `ofRunB0` its projections, statements
+  unchanged).
 
 Named premises: none. Case facts: none new.
 -/
@@ -91,48 +97,95 @@ theorem DMU.ofTc {c q : U64} {s s' : S}
   rw [g.idle]
   exact g.t _ hI 3464#u64 (by unfold LvO; simp) fun e => absurd e.2 (by decide)
 
-set_option maxHeartbeats 1000000 in
-/-- **A `DMU p q` step keeps `SysL ∧ SymL`** (module docstring; `SysL.dfMDR`'s body with the `FrBw` case). -/
-theorem SysL.dfMDU {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
-    (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hVc : ∀ b, VcW Vc b → b ∈ H.omega)
+/-! ## (gen 155) The bound-VCPU word -/
+
+/-- **(gen 155) The run's words and the threads' bound-VCPU words** (`tl::VCPU`, offset 3664; module docstring). -/
+def RunB (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Vc OS : Set U64) (s0 : S) (b : U64) : Prop :=
+  RunW st H Cs Vc OS s0 b ∨ ∃ y ∈ H.tcbs, b = wa y 3664#u64
+
+theorem RunB.ksb {s0 s1 : S} {b : U64} (hk : L.ksb s1 = L.ksb s0) (h : RunB st H Cs Vc OS s1 b) :
+    RunB st H Cs Vc OS s0 b :=
+  h.imp (RunW.ksb hk) id
+
+theorem RunB.trans {s1 s2 s3 : S} (w1 : WritesIn st s1 s2 (RunB st H Cs Vc OS s1))
+    (w2 : WritesIn st s2 s3 (RunB st H Cs Vc OS s2)) : WritesIn st s1 s3 (RunB st H Cs Vc OS s1) :=
+  (w1.trans w2).mono fun _ hb => hb.elim id (RunB.ksb w1.1)
+
+/-- **(gen 155) `DMU` over `RunB`** (module docstring). -/
+structure DMB (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Vc OS : Set U64) (p q : U64) (s s' : S) :
+    Prop where
+  w : WritesIn st s s' (RunB st H Cs Vc OS s)
+  lv : ∀ x, x ≠ p → x ≠ q → LiveQ st H Cs s' x → LiveQ st H Cs s x
+  idle : L.idleW s' = L.idleW s
+  isc : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s))
+  vr : ValidReplies st H s'
+  sym : SymL st H Cs s'
+
+theorem DMU.toB {p q : U64} {s s' : S} (d : DMU st H Cs Vc OS p q s s') : DMB st H Cs Vc OS p q s s' :=
+  ⟨d.w.mono fun _ h => Or.inl h, d.lv, d.idle, d.isc, d.vr, d.sym⟩
+
+theorem DMB.trans {p q : U64} {s1 s2 s3 : S} (d1 : DMB st H Cs Vc OS p q s1 s2)
+    (d2 : DMB st H Cs Vc OS p q s2 s3) : DMB st H Cs Vc OS p q s1 s3 :=
+  ⟨RunB.trans d1.w d2.w, fun x hp hq hl => d1.lv x hp hq (d2.lv x hp hq hl), d2.idle.trans d1.idle,
+    d2.isc.trans d1.isc, d2.vr, d2.sym⟩
+
+/-- **(gen 155) A `RunB` footprint keeps every `OS` word** (the `OS` cases of `dfMDU` / `ofRunW`, with the 3664
+word a `K7.KW` word as the 3672 one). -/
+theorem RunB.osk {s s' : S} (hO : OSOK H.tcbs H.omega H.frame OS) (hSA : ScApart H.scs H.scBits OS)
+    (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub)
     (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
-    (hSA : ScApart H.scs H.scBits OS)
-    (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
-    (hq : ∀ k, H q = some k → ∃ x ∈ OS, NamesA (capA st s x) q k)
-    (B : SysL st H Cs OS ia ie s) (d : DMU st H Cs Vc OS p q s s') :
-    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
-  have h := hB
-  obtain ⟨Q, R, q0⟩ := h.1
-  have hSg := h.2.2.2.2
-  have k : OSKeep st OS s s' := OSKeep.of_in hO d.w fun x hx b hb h1 h2 hF => by
-    rcases hF with ((hk | hd | hv) | ⟨y, hy, e⟩) | hf
+    (w : WritesIn st s s' (RunB st H Cs Vc OS s)) : OSKeep st OS s s' := by
+  obtain ⟨Q, R, q0⟩ := hB.1
+  have hSg := hB.2.2.2.2
+  exact OSKeep.of_in hO w fun x hx b hb h1 h2 hF => by
+    rcases hF with (((hk | hd | hv) | ⟨y, hy, e⟩) | hf) | ⟨y, hy, e⟩
     · exact kw7_not_os (Es := EH H) q0 hSg.sub hSA (fun _ he => he) hx hb h1 h2 (K8.KW.to7 hk)
     · exact dbg_not_capw q0 hb hd
     · exact hV.os b hv ⟨x, hx, h1, h2⟩
     · exact kw7_not_os (Es := EH H) q0 hSg.sub hSA (fun _ he => he) hx hb h1 h2
         (Or.inl ⟨y, hy, 3672#u64, by simp, by simp, by simp, by simp, e⟩)
     · exact hf.2.2 x hx ⟨h1, h2⟩
+    · exact kw7_not_os (Es := EH H) q0 hSg.sub hSA (fun _ he => he) hx hb h1 h2
+        (Or.inl ⟨y, hy, 3664#u64, by simp, by simp, by simp, by simp, e⟩)
+
+set_option maxHeartbeats 1000000 in
+/-- **(gen 155) A `DMB p q` step keeps `SysL ∧ SymL`** (`dfMDU`'s body with the 3664 case: an `HW` TCB field, not
+`IPC_BUFFER` by `field_ne`). -/
+theorem SysL.dfMDB {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
+    (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hVc : ∀ b, VcW Vc b → b ∈ H.omega)
+    (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hSA : ScApart H.scs H.scBits OS)
+    (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (hq : ∀ k, H q = some k → ∃ x ∈ OS, NamesA (capA st s x) q k)
+    (B : SysL st H Cs OS ia ie s) (d : DMB st H Cs Vc OS p q s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
+  have h := hB
+  obtain ⟨Q, R, q0⟩ := h.1
+  have k : OSKeep st OS s s' := RunB.osk hO hSA hV hB d.w
   obtain ⟨⟨⟨hS, hR, hVu, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
   have u := UBm.keepO k
   have hoff := HW.off (Vc := Vc) (Ub := ∅) hH hVu hK q0 hVc (fun b hb => absurd hb (Set.notMem_empty b))
   have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO hO hS k, UtRev.keep hR k, ValidUntypedA.keepO hVu k,
       UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (by
-        rcases hw with ((hk | hd | hv) | ⟨y, hy, e⟩) | hf
+        rcases hw with (((hk | hd | hv) | ⟨y, hy, e⟩) | hf) | ⟨y, hy, e⟩
         · exact kw8_hw hk
         · exact dbgw_hw hd
         · exact Or.inr (Or.inr (Or.inr (Or.inl (hVc _ hv))))
         · exact Or.inl ⟨y, hy, 3672#u64, by simp, e⟩
-        · exact Or.inr (Or.inr (Or.inr (Or.inl hf.1.1)))) y0 hy0 p b i hc) u,
+        · exact Or.inr (Or.inr (Or.inr (Or.inl hf.1.1)))
+        · exact Or.inl ⟨y, hy, 3664#u64, by simp, e⟩) y0 hy0 p b i hc) u,
       CoverA.keepO hC k d.w.1⟩, ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
     FrameOK.keepO hfr k, CoverZ.keepO hcz k d.w.1, UtRV.keepO hur k⟩
   have ib : IbK st H.tcbs s s' := IbK.of_w q0.tcbs d.w fun y hy hb => by
-    rcases hb with ((hk | hd | hv) | ⟨y', hy', e⟩) | hf
+    rcases hb with (((hk | hd | hv) | ⟨y', hy', e⟩) | hf) | ⟨y', hy', e⟩
     · exact ib_not_blkX h hy (Or.inl hk)
     · exact ib_not_blkX h hy (Or.inr hd)
     · exact out_ne_field (K := 3512#u64) (q0.omega _ (hVc _ hv)) hy (q0.tcbs y hy) (by simp) rfl
     · exact field_ne (K1 := 3512#u64) (K2 := 3672#u64) (q0.tcbs y hy) (q0.tcbs y' hy') (by simp) (by simp)
         (fun _ => by simp) e
     · exact out_ne_field (K := 3512#u64) (q0.omega _ hf.1.1) hy (q0.tcbs y hy) (by simp) rfl
+    · exact field_ne (K1 := 3512#u64) (K2 := 3664#u64) (q0.tcbs y hy) (q0.tcbs y' hy') (by simp) (by simp)
+        (fun _ => by simp) e
   refine ⟨⟨sys', LiveNamed.transfer B.ln (fun x k' hx hl _ => ?_) (NamesKept.keepO k), d.vr,
     B.ly.of_ub d.w.1 d.idle d.isc u, B.cn.keepO k,
     fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv d.idle d.isc,
@@ -148,8 +201,43 @@ theorem SysL.dfMDU {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.om
     exact Or.inr ⟨y, hy, by rw [k.capA hy]; exact hn⟩
   · exact Or.inl ⟨hx, d.lv x e e' hl⟩
 
+/-- **A `DMU p q` step keeps `SysL ∧ SymL`** (module docstring; gen 155: a projection of `SysL.dfMDB`). -/
+theorem SysL.dfMDU {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
+    (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hVc : ∀ b, VcW Vc b → b ∈ H.omega)
+    (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hSA : ScApart H.scs H.scBits OS)
+    (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (hq : ∀ k, H q = some k → ∃ x ∈ OS, NamesA (capA st s x) q k)
+    (B : SysL st H Cs OS ia ie s) (d : DMU st H Cs Vc OS p q s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfMDB hH hO hV hVc hB hSA hp hq B d.toB
+
+/-- **(gen 155) The shared close across a `RunB` footprint** (the body of `ofRunW`, with the 3664 case: no table
+word by `TabF.tcb`): `ArmQIAt ∧ TabKeep` from the table facts at `s3` and `OSKeep`. -/
+theorem ArmQIAt.ofRunBK {s3 s' : S} {Ac3 Ac' : Set U64} (hH : HeapOK H)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt) (hks3 : HeapKsOff H (L.ksb s3))
+    (F : TabF st H Cs OS s3) (h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac3 s3)
+    (w : WritesIn st s3 s' (RunB st H Cs Vc OS s3)) (k : OSKeep st OS s3 s')
+    (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' := by
+  obtain ⟨Q, Rq, q⟩ := h3.1
+  refine ArmQIAt.ofWK hvr w (fun b hd => ?_) k hS hb
+  rcases hd with (((hd | hd | hv) | ⟨y, hy, e⟩) | hf) | ⟨y, hy, e⟩
+  · exact fun ha => K8.KW.notAsWE hH F hvr hks3 (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
+  · intro ha
+    rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
+    · exact F.tcb hH hy (K := 3576#u64) (by simp) ha e.symm
+    · exact F.tcb hH hy (K := 3584#u64) (by simp) ha e.symm
+    · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
+  · exact fun ha => hvr.vc b (Or.inr ha) hv
+  · exact fun ha => F.tcb hH hy (K := 3672#u64) (by simp) ha e.symm
+  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := hf.2.1
+    exact fun ha => frObj_notAsW hks3 F.ksw hp hz h1 h2 ha
+  · exact fun ha => F.tcb hH hy (K := 3664#u64) (by simp) ha e.symm
+
 /-- **`ArmQIAt ∧ TabKeep` from a post-install state across a `RunW` footprint** (module docstring; `ofSusW` with
-the `FrBw` case). -/
+the `FrBw` case; gen 155: a projection of `ofRunBK`). -/
 theorem ArmQIAt.ofRunW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (R3 : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s3) (hks : HeapKsOff H (L.ksb s0)) (hc0 : 0#u64 ∈ Cs)
     (h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac3 s3)
@@ -157,30 +245,11 @@ theorem ArmQIAt.ofRunW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs 
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' := by
   obtain ⟨Q, Rq, q⟩ := h3.1
-  have hSg := h3.2.2.2.2
   have hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := by rw [R3.jv.ksb]; exact I.del.vr
   have hks3 : HeapKsOff H (L.ksb s3) := by rw [R3.jv.ksb]; exact hks
-  have F : TabF st H Cs OS s3 := TabF.of hvr q R3.sys.ly.ksw hc0
-  have k : OSKeep st OS s3 s' := OSKeep.of_in I.del.os w fun x hx b hb h1 h2 hF => by
-    rcases hF with ((hk | hd | hv) | ⟨y, hy, e⟩) | hf
-    · exact kw7_not_os (Es := EH H) q hSg.sub I.del.sca (fun _ he => he) hx hb h1 h2 (K8.KW.to7 hk)
-    · exact dbg_not_capw q hb hd
-    · exact I.del.vc.os b hv ⟨x, hx, h1, h2⟩
-    · exact kw7_not_os (Es := EH H) q hSg.sub I.del.sca (fun _ he => he) hx hb h1 h2
-        (Or.inl ⟨y, hy, 3672#u64, by simp, by simp, by simp, by simp, e⟩)
-    · exact hf.2.2 x hx ⟨h1, h2⟩
-  refine ArmQIAt.ofWK hvr w (fun b hd => ?_) k hS hb
-  rcases hd with ((hd | hd | hv) | ⟨y, hy, e⟩) | hf
-  · exact fun ha => K8.KW.notAsWE I.del.heap F hvr hks3 (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
-  · intro ha
-    rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
-    · exact F.tcb I.del.heap hy (K := 3576#u64) (by simp) ha e.symm
-    · exact F.tcb I.del.heap hy (K := 3584#u64) (by simp) ha e.symm
-    · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
-  · exact fun ha => hvr.vc b (Or.inr ha) hv
-  · exact fun ha => F.tcb I.del.heap hy (K := 3672#u64) (by simp) ha e.symm
-  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := hf.2.1
-    exact fun ha => frObj_notAsW hks3 F.ksw hp hz h1 h2 ha
+  have wB : WritesIn st s3 s' (RunB st H Cs Vc OS s3) := w.mono fun _ h => Or.inl h
+  exact ArmQIAt.ofRunBK I.del.heap hvr hks3 (TabF.of hvr q R3.sys.ly.ksw hc0) h3 wB
+    (RunB.osk I.del.os I.del.sca I.del.vc h3 wB) hS hb
 
 end ST
 end R

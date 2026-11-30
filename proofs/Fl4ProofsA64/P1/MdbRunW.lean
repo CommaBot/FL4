@@ -44,14 +44,21 @@ structure WsfH (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (vc : U
 section gen
 variable {vc : U64} {P : S → Prop}
 
-theorem WsfH.regSet (G : WsfH st T vc P) {x : S} {idx v : U64} (h : P x) (hi : idx.val < 64) :
+/-- (gen 155) **A VCPU register write keeps any invariant kept by the write of a VCPU word at an offset from 64**
+(the shared form of `WsfH.regSet` and MdbVcArmQ's `VQ.regSet`). -/
+theorem vcpu.reg_set.of_wr {x : S} {idx v : U64} (hi : idx.val < 64)
+    (h : ∀ o : U64, 64 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → P (L.wr x (wa vc o) v)) :
     vcpu.reg_set st x vc idx v ⦃ P ⦄ := by
   obtain ⟨o, h64, ho, h8, e⟩ := vcpu.reg_addr.offB vc idx hi
   unfold vcpu.reg_set
   rw [e, bind_ok]
   refine WP.spec_mono (LawfulStore.write_spec x _ v) fun s' e' => ?_
   subst e'
-  exact G.wr _ _ _ h (by omega) ho h8
+  exact h o h64 ho h8
+
+theorem WsfH.regSet (G : WsfH st T vc P) {x : S} {idx v : U64} (h : P x) (hi : idx.val < 64) :
+    vcpu.reg_set st x vc idx v ⦃ P ⦄ :=
+  vcpu.reg_set.of_wr hi fun o h64 ho h8 => G.wr _ _ _ h (by omega) ho h8
 
 set_option maxHeartbeats 2000000 in
 theorem WsfH.sync (G : WsfH st T vc P) {s : S} {lrs : U64} {g : Bool} (h : P s) (hl : lrs.val ≤ 64) :

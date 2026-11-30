@@ -150,28 +150,25 @@ theorem RunW.osk {s s' : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (h : BK s)
         (Or.inl ⟨y, hy, 3672#u64, by simp, by simp, by simp, by simp, e⟩)
     · exact hf.2.2 x hx ⟨h1, h2⟩
 
+/-- **(gen 155) `ArmQIAt ∧ TabKeep` from the decode's state across a `RunB` footprint** (MdbRunF's `ofRunBK` with
+the decode's `DelIn` / `SysL` facts). -/
+theorem ArmQIAt.ofRunB0 {s s' : S} {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (B : SysL st H Cs OS ia ie s) (hks : HeapKsOff H (L.ksb s)) (hc0 : 0#u64 ∈ Cs) (h : BK s)
+    (w : WritesIn st s s' (RunB st H Cs Vc OS s)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' := by
+  obtain ⟨Q, Rq, q⟩ := h.1
+  exact ArmQIAt.ofRunBK I.del.heap I.del.vr hks (TabF.of I.del.vr q B.ly.ksw hc0) h w
+    (RunB.osk I.del.os I.del.sca I.del.vc h w) hS hb
+
 /-- **`ArmQIAt ∧ TabKeep` from the decode's state across a `RunW` footprint** (module docstring; MdbRunF's
-`ofRunW` with the decode's `DelIn` / `SysL` in place of a `DelR`). -/
+`ofRunW` with the decode's `DelIn` / `SysL` in place of a `DelR`; gen 155: a projection of `ofRunB0`). -/
 theorem ArmQIAt.ofRunW0 {s s' : S} {Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (B : SysL st H Cs OS ia ie s) (hks : HeapKsOff H (L.ksb s)) (hc0 : 0#u64 ∈ Cs) (h : BK s)
     (w : WritesIn st s s' (RunW st H Cs Vc OS s)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' := by
-  obtain ⟨Q, Rq, q⟩ := h.1
-  have hvr := I.del.vr
-  have F : TabF st H Cs OS s := TabF.of hvr q B.ly.ksw hc0
-  refine ArmQIAt.ofWK hvr w (fun b hd => ?_) (RunW.osk I h w) hS hb
-  rcases hd with ((hd | hd | hv) | ⟨y, hy, e⟩) | hf
-  · exact fun ha => K8.KW.notAsWE I.del.heap F hvr hks (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
-  · intro ha
-    rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
-    · exact F.tcb I.del.heap hy (K := 3576#u64) (by simp) ha e.symm
-    · exact F.tcb I.del.heap hy (K := 3584#u64) (by simp) ha e.symm
-    · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
-  · exact fun ha => hvr.vc b (Or.inr ha) hv
-  · exact fun ha => F.tcb I.del.heap hy (K := 3672#u64) (by simp) ha e.symm
-  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := hf.2.1
-    exact fun ha => frObj_notAsW hks F.ksw hp hz h1 h2 ha
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' :=
+  ArmQIAt.ofRunB0 I B hks hc0 h (w.mono fun _ h => Or.inl h) hS hb
 
 /-! ## The run frame -/
 
