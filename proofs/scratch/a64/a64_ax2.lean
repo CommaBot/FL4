@@ -398,6 +398,9 @@ import Fl4ProofsA64.P1.MdbAllArmQ
 import Fl4ProofsA64.P1.MdbTmoArmQ
 import Fl4ProofsA64.P1.MdbMcpArm
 import Fl4ProofsA64.P1.MdbArmQZ2
+import Fl4ProofsA64.P1.S1aArmZ2
+import Fl4ProofsA64.P1.S1aRtV
+import Fl4ProofsA64.P1.S1aStep
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5374,3 +5377,23 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setTmoQAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setTmoQ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setTmo_armQIAt
+-- A64-S1A gen 11
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2.ofZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2.ofK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKKAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ2_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aEnd0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aEndV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aEndV.init
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.s1aEndV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aEndV.fin
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aColV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIVAt.reVn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtVAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep
