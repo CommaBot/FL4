@@ -681,3 +681,4 @@ import Fl4ProofsA64.P2.CutVmP
 import Fl4ProofsA64.P2.CutSlP
 import Fl4ProofsA64.P2.CutRrP
 import Fl4ProofsA64.P2.CutTmP
+import Fl4ProofsA64.P2.CutVqP
