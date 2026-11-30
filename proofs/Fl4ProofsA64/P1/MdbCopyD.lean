@@ -93,6 +93,41 @@ theorem CpIns.and {s : S} {lbl len buf dest : U64} {P P' : S → Prop} (h : CpIn
   fun s2 v nc k w hv hs0 hd0 he hn0 =>
     WP.spec_and (h s2 v nc k w hv hs0 hd0 he hn0) (h' s2 v nc k w hv hs0 hd0 he hn0)
 
+/-- (gen 137) **`CpMv` with a restart fact `R`** of the restart state `s2` (`genR` supplies `set_thread_state`'s
+equation; `CpMv` gives every `R`, `CpMv.toR`). -/
+def CpMvR (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (lbl len buf dest : U64)
+    (R : S → Prop) (P : S → Prop) : Prop :=
+  ∀ (s2 : S) (v : U64) (nc : capability.Cap), R s2 → OSKeep st OS s s2 →
+    WritesIn st s s2 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) →
+    v ∈ OS → capA st s v ≠ .Null →
+    capA st s dest = .Null → cnode.copied_cap st s lbl len buf v (capA st s v) = ok (.Ok (nc, true)) →
+    nc ≠ .Null → cdt.move_cap st s2 nc v dest ⦃ s3 => P s3 ⦄
+
+/-- (gen 137) **`CpIns` with a restart fact `R`.** -/
+def CpInsR (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (lbl len buf dest : U64)
+    (R : S → Prop) (P : S → Prop) : Prop :=
+  ∀ (s2 : S) (v : U64) (nc : capability.Cap), R s2 → OSKeep st OS s s2 →
+    WritesIn st s s2 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) →
+    v ∈ OS → capA st s v ≠ .Null →
+    capA st s dest = .Null → cnode.copied_cap st s lbl len buf v (capA st s v) = ok (.Ok (nc, false)) →
+    nc ≠ .Null → cdt.insert_with_cap st s2 nc (capA st s v) v dest ⦃ s3 => P s3 ⦄
+
+theorem CpMv.toR {s : S} {lbl len buf dest : U64} {P : S → Prop} (h : CpMv st OS s lbl len buf dest P)
+    (R : S → Prop) : CpMvR st OS s lbl len buf dest R P := fun s2 v nc _ => h s2 v nc
+
+theorem CpIns.toR {s : S} {lbl len buf dest : U64} {P : S → Prop} (h : CpIns st OS s lbl len buf dest P)
+    (R : S → Prop) : CpInsR st OS s lbl len buf dest R P := fun s2 v nc _ => h s2 v nc
+
+theorem CpMvR.and {s : S} {lbl len buf dest : U64} {R P P' : S → Prop} (h : CpMvR st OS s lbl len buf dest R P)
+    (h' : CpMvR st OS s lbl len buf dest R P') : CpMvR st OS s lbl len buf dest R fun x => P x ∧ P' x :=
+  fun s2 v nc r k w hv hs0 hd0 he hn0 =>
+    WP.spec_and (h s2 v nc r k w hv hs0 hd0 he hn0) (h' s2 v nc r k w hv hs0 hd0 he hn0)
+
+theorem CpInsR.and {s : S} {lbl len buf dest : U64} {R P P' : S → Prop} (h : CpInsR st OS s lbl len buf dest R P)
+    (h' : CpInsR st OS s lbl len buf dest R P') : CpInsR st OS s lbl len buf dest R fun x => P x ∧ P' x :=
+  fun s2 v nc r k w hv hs0 hd0 he hn0 =>
+    WP.spec_and (h s2 v nc r k w hv hs0 hd0 he hn0) (h' s2 v nc r k w hv hs0 hd0 he hn0)
+
 /-- `copied_cap` returning `is_move = true` at one of the four labels: Move / Mutate. -/
 theorem cnode.copied_cap.lblT {s : S} {lbl len buf v : U64} {c nc : capability.Cap}
     (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
@@ -122,15 +157,17 @@ theorem cnode.copied_cap.lblF {s : S} {lbl len buf v : U64} {c nc : capability.C
     rw [he, WP.spec_ok] at w; exact absurd (w nc false rfl).1 (by decide)
 
 set_option maxHeartbeats 2000000 in
-/-- (gen 60) **The one CNode Copy / Mint / Move / Mutate traversal at decode level** (gen 51's `mdbSX` proof, the
-`MdbS` steps abstracted): any invariant `P` of the start state, kept by the `move_cap` step (`CpMv`) and the
-`insert_with_cap` step (`CpIns`), holds at every outcome. Gen 51's `mdbSX` and gen 57's `trX` are its instances. -/
-theorem cnode.decode_copy.gen (hO : OSOK T Ω Sg OS) {X : Set U64} {Q : U64 → U64 → List U64}
+/-- (gen 137) **The one CNode Copy / Mint / Move / Mutate traversal with the restart's equation** (gen 60's `gen`
+proof moved; `gen` is its instance): the steps `CpMvR` / `CpInsR` also see `set_thread_state`'s result. -/
+theorem cnode.decode_copy.genR (hO : OSOK T Ω Sg OS) {X : Set U64} {Q : U64 → U64 → List U64}
     {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) {P : S → Prop} (hm : P s)
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {lbl len buf dest : U64}
     (hsrc : ∀ sl ∈ extra.val, sl ≠ 0#u64 → ∀ (i d : U64),
       cspace.lookup_source_slot st s (capA st s sl) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ⦄)
-    (hmv : CpMv st OS s lbl len buf dest P) (hins : CpIns st OS s lbl len buf dest P) :
+    (hmv : CpMvR st OS s lbl len buf dest
+      (fun s2 => sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2) P)
+    (hins : CpInsR st OS s lbl len buf dest
+      (fun s2 => sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2) P) :
     cnode.decode_copy st s lbl len buf extra dest ⦃ r => P r.2 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold cnode.decode_copy
@@ -191,18 +228,33 @@ theorem cnode.decode_copy.gen (hO : OSOK T Ω Sg OS) {X : Set U64} {Q : U64 → 
     mleaf
   rw [is_null_f hn0, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  refine WP.spec_bind (sched.set_thread_state.vckW2 s ct sched.TS_RESTART q.tcbs (q.nodes _ q.cur) hct)
-    fun s2 hw => ?_
+  refine WP.spec_bind (spec_eqv (sched.set_thread_state.vckW2 s ct sched.TS_RESTART q.tcbs (q.nodes _ q.cur) hct))
+    fun s2 hw' => ?_
+  have hw := hw'.2
+  have e : ct = L.curW s := ect
+  have er : sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2 := by rw [← e]; exact hw'.1
   have k2 : OSKeep st OS s s2 := stt_osk hO q hct hw.1
   have w2 : WritesIn st s s2
       (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) := by
-    have e : ct = L.curW s := ect
     rw [← e]; exact hw.1
   cases mv
   · try simp only [Bool.false_eq_true, ↓reduceIte]
-    exact WP.spec_bind (hins s2 v nc k2 w2 hv hs0 hd0 he hn0) fun s3 h3 => (WP.spec_ok _).2 h3
+    exact WP.spec_bind (hins s2 v nc er k2 w2 hv hs0 hd0 he hn0) fun s3 h3 => (WP.spec_ok _).2 h3
   · try simp only [ite_true, if_true, ↓reduceIte]
-    exact WP.spec_bind (hmv s2 v nc k2 w2 hv hs0 hd0 he hn0) fun s3 h3 => (WP.spec_ok _).2 h3
+    exact WP.spec_bind (hmv s2 v nc er k2 w2 hv hs0 hd0 he hn0) fun s3 h3 => (WP.spec_ok _).2 h3
+
+/-- (gen 60) **The one CNode Copy / Mint / Move / Mutate traversal at decode level** (gen 51's `mdbSX` proof, the
+`MdbS` steps abstracted): any invariant `P` of the start state, kept by the `move_cap` step (`CpMv`) and the
+`insert_with_cap` step (`CpIns`), holds at every outcome. Gen 51's `mdbSX` and gen 57's `trX` are its instances.
+(gen 137) `genR`'s instance. -/
+theorem cnode.decode_copy.gen (hO : OSOK T Ω Sg OS) {X : Set U64} {Q : U64 → U64 → List U64}
+    {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq) {P : S → Prop} (hm : P s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {lbl len buf dest : U64}
+    (hsrc : ∀ sl ∈ extra.val, sl ≠ 0#u64 → ∀ (i d : U64),
+      cspace.lookup_source_slot st s (capA st s sl) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ⦄)
+    (hmv : CpMv st OS s lbl len buf dest P) (hins : CpIns st OS s lbl len buf dest P) :
+    cnode.decode_copy st s lbl len buf extra dest ⦃ r => P r.2 ⦄ :=
+  cnode.decode_copy.genR hO q hm hsrc (hmv.toR _) (hins.toR _)
 
 /-- (gen 60) **`MdbS`'s `move_cap` step** (gen 51's `mdbSX` move branch). -/
 theorem cnode.decode_copy.mvS (hO : OSOK T Ω Sg OS) {s : S} (hm : MdbS st OS s) {lbl len buf dest : U64}

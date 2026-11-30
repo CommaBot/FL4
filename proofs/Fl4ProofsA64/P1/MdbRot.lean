@@ -264,6 +264,34 @@ def RtMvP (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (de
     ns ≠ .Null → np ≠ .Null →
     cdt.move_cap st s3 np pv dest ⦃ s4 => cdt.move_cap st s4 ns src pv ⦃ s5 => P s5 ⦄ ⦄
 
+/-- (gen 137) **`RtSwP` with a restart fact `R`** of the restart state `s3` (`genPR` supplies
+`set_thread_state`'s equation; `RtSwP` gives every `R`, `RtSwP.toR`). -/
+def RtSwPR (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (dest : U64) (Pv : U64 → Prop)
+    (R : S → Prop) (P : S → Prop) : Prop :=
+  ∀ (s3 : S) (src pv sd pd : U64) (ns np : capability.Cap), R s3 → OSKeep st OS s s3 →
+    WritesIn st s s3 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) →
+    src ∈ OS → pv ∈ OS → Pv pv → pv ≠ src →
+    pv ≠ dest → capA st s src ≠ .Null → capA st s pv ≠ .Null → src = dest →
+    objects.update_cap_data true sd (capA st s src) = ok ns → objects.update_cap_data true pd (capA st s pv) = ok np →
+    ns ≠ .Null → np ≠ .Null → cdt.swap st s3 ns src np pv ⦃ s4 => P s4 ⦄
+
+/-- (gen 137) **`RtMvP` with a restart fact `R`.** -/
+def RtMvPR (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (dest : U64) (Pv : U64 → Prop)
+    (R : S → Prop) (P : S → Prop) : Prop :=
+  ∀ (s3 : S) (src pv sd pd : U64) (ns np : capability.Cap), R s3 → OSKeep st OS s s3 →
+    WritesIn st s s3 (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) →
+    src ∈ OS → pv ∈ OS → Pv pv → pv ≠ src →
+    pv ≠ dest → capA st s src ≠ .Null → capA st s pv ≠ .Null → src ≠ dest → capA st s dest = .Null →
+    objects.update_cap_data true sd (capA st s src) = ok ns → objects.update_cap_data true pd (capA st s pv) = ok np →
+    ns ≠ .Null → np ≠ .Null →
+    cdt.move_cap st s3 np pv dest ⦃ s4 => cdt.move_cap st s4 ns src pv ⦃ s5 => P s5 ⦄ ⦄
+
+theorem RtSwP.toR {s : S} {dest : U64} {Pv : U64 → Prop} {P : S → Prop} (h : RtSwP st OS s dest Pv P)
+    (R : S → Prop) : RtSwPR st OS s dest Pv R P := fun s3 src pv sd pd ns np _ => h s3 src pv sd pd ns np
+
+theorem RtMvP.toR {s : S} {dest : U64} {Pv : U64 → Prop} {P : S → Prop} (h : RtMvP st OS s dest Pv P)
+    (R : S → Prop) : RtMvPR st OS s dest Pv R P := fun s3 src pv sd pd ns np _ => h s3 src pv sd pd ns np
+
 theorem RtSw.toP {s : S} {dest : U64} {P : S → Prop} (h : RtSw st OS s dest P) (Pv : U64 → Prop) :
     RtSwP st OS s dest Pv P :=
   fun s3 src pv sd pd ns np k w a1 a2 _ => h s3 src pv sd pd ns np k w a1 a2
@@ -285,16 +313,16 @@ theorem RtMv.and {s : S} {dest : U64} {P P' : S → Prop} (h : RtMv st OS s dest
       (h' s3 src pv sd pd ns np k w a1 a2 a3 a4 a5 a6 a7 a8 e1 e2 n1 n2)) fun _ h2 => WP.spec_and h2.1 h2.2
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 99) **The one CNode Rotate traversal with a pivot property `Pv`** (gen 60's `gen` proof moved; `gen` is
-its `True` instance): the pivot lookup from every extra slot returns `Pv` slots, the steps `RtSwP` / `RtMvP` see
-it. -/
-theorem cnode.decode_rotate.genP (hO : OSOK T Ω Sg OS) {X : Set U64}
+/-- (gen 137) **The one CNode Rotate traversal with a pivot property `Pv` and the restart's equation** (gen 99's
+`genP` proof moved; `genP` is its instance): the steps `RtSwPR` / `RtMvPR` also see `set_thread_state`'s result. -/
+theorem cnode.decode_rotate.genPR (hO : OSOK T Ω Sg OS) {X : Set U64}
     {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq)
     (hT : SlotTy st T Ω Sg H Rp Nt OS s) {P : S → Prop} (hm : P s) {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {len buf dest : U64} (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) {Pv : U64 → Prop}
     (hpl : ∀ e0 ∈ extra.val, e0 ≠ 0#u64 → ∀ i d : U64,
       cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ∧ Pv x ⦄)
-    (hsw : RtSwP st OS s dest Pv P) (hmv : RtMvP st OS s dest Pv P) :
+    (hsw : RtSwPR st OS s dest Pv (fun s3 => sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s3) P)
+    (hmv : RtMvPR st OS s dest Pv (fun s3 => sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s3) P) :
     cnode.decode_rotate st s len buf extra dest ⦃ r => P r.2 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold cnode.decode_rotate
@@ -349,25 +377,40 @@ theorem cnode.decode_rotate.genP (hO : OSOK T Ω Sg OS) {X : Set U64}
     mleaf
   rw [is_null_f hnp, bind_ok]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  refine WP.spec_bind (sched.set_thread_state.vckW2 s ct sched.TS_RESTART q.tcbs (q.nodes _ q.cur) hct)
-    fun s3 hw => ?_
+  refine WP.spec_bind (spec_eqv (sched.set_thread_state.vckW2 s ct sched.TS_RESTART q.tcbs (q.nodes _ q.cur) hct))
+    fun s3 hw' => ?_
+  have hw := hw'.2
+  have e : ct = L.curW s := ect
+  have er : sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s3 := by rw [← e]; exact hw'.1
   have k3 : OSKeep st OS s s3 := stt_osk hO q hct hw.1
   have w3 : WritesIn st s s3
       (fun b => b = stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) := by
-    have e : ct = L.curW s := ect
     rw [← e]; exact hw.1
   simp only [obj.Slot.Insts.CoreCmpPartialEqSlot.eq, bind_ok]
   by_cases hsd : src = dest
   · -- `swap`
     simp only [hsd, decide_true, ↓reduceIte]
-    have hsw' := hsw s3 _ _ sd pd ns np k3 w3 hsrc hpv hpP hps hpd hs0 hp0 hsd u1.1 u2.1 hns hnp
+    have hsw' := hsw s3 _ _ sd pd ns np er k3 w3 hsrc hpv hpP hps hpd hs0 hp0 hsd u1.1 u2.1 hns hnp
     subst hsd
     exact WP.spec_bind hsw' fun s4 h4 => (WP.spec_ok _).2 h4
   · -- two `move_cap`s: the pivot into `dest`, then the source into the pivot slot
     simp only [hsd, decide_false, Bool.false_eq_true, ↓reduceIte]
-    refine WP.spec_bind (hmv s3 src pv sd pd ns np k3 w3 hsrc hpv hpP hps hpd hs0 hp0 hsd (hdn hsd) u1.1 u2.1 hns hnp)
+    refine WP.spec_bind (hmv s3 src pv sd pd ns np er k3 w3 hsrc hpv hpP hps hpd hs0 hp0 hsd (hdn hsd) u1.1 u2.1 hns hnp)
       fun s4 h4 => ?_
     exact WP.spec_bind h4 fun s5 h5 => (WP.spec_ok _).2 h5
+
+/-- (gen 99) **The one CNode Rotate traversal with a pivot property `Pv`** (gen 60's `gen` proof moved; `gen` is
+its `True` instance): the pivot lookup from every extra slot returns `Pv` slots, the steps `RtSwP` / `RtMvP` see
+it. (gen 137) `genPR`'s instance. -/
+theorem cnode.decode_rotate.genP (hO : OSOK T Ω Sg OS) {X : Set U64}
+    {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s : S} (q : SchedQueuesInvX st T Cs Ω H X s Q Rq)
+    (hT : SlotTy st T Ω Sg H Rp Nt OS s) {P : S → Prop} (hm : P s) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {len buf dest : U64} (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) {Pv : U64 → Prop}
+    (hpl : ∀ e0 ∈ extra.val, e0 ≠ 0#u64 → ∀ i d : U64,
+      cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ r => ∀ x, r = .Ok x → x ∈ OS ∧ Pv x ⦄)
+    (hsw : RtSwP st OS s dest Pv P) (hmv : RtMvP st OS s dest Pv P) :
+    cnode.decode_rotate st s len buf extra dest ⦃ r => P r.2 ⦄ :=
+  cnode.decode_rotate.genPR hO q hT hm hx hpl (hsw.toR _) (hmv.toR _)
 
 /-- (gen 60) **The one CNode Rotate traversal at decode level** (gen 52's `decode_rotate.mdbS` proof, the steps
 abstracted): any invariant `P` of the start state kept by the `swap` step (`RtSw`) and the two `move_cap` steps
