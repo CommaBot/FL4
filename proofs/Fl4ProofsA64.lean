@@ -631,3 +631,7 @@ import Fl4ProofsA64.P2.VreA
 import Fl4ProofsA64.P2.ProgGenVt0
 import Fl4ProofsA64.P2.ProgGenVtTop
 import Fl4ProofsA64.P2.VreLP
+import Fl4ProofsA64.P2.VtSplit
+import Fl4ProofsA64.P2.VtHead
+import Fl4ProofsA64.P2.VtA
+import Fl4ProofsA64.P2.VtTw

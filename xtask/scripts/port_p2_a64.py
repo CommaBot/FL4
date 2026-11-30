@@ -2962,5 +2962,135 @@ def generate(root, mod):
     return dst, t
 # --- end P2-A64X gen 3 ---
 
+# --- P2-A64VT ---
+# The VM-timer local path (`localvm.handle_vm_timer_irq_local`, fl4-sync `local_vm_timer_irq`), from x86_64 line lvm's
+# `AccessLvm` / `AccessLvmSplit` / `AccessLvmTw` cut by `keep` (keys `<x86_64 module>@<AArch64 module>`). AArch64
+# deltas: the body runs no `vcpu::check` before `check_budget`; its `ok1` declines an expired budget (no
+# `round_robin_ok`) and a due timer whose plan has a waiter or a `WAITING` notification; `vm_running` reads the
+# current thread's `RUN_VCPU` (TCB offset 3672), not a VCPU's `PENDING`; `sched_quiet` also reads
+# `IPI_PENDING_HI`. The hand-written deltas are `P2/VtA.lean` (the tail's split and replay, `vm_running`,
+# `finish`'s `vcpu::check`). `_VT_POST` holds literal rules on the generated text (after every rule above).
+_VT_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): the declarations the VM-timer local path uses; '
+            'a line\n`-- a64: not ported` marks one left out; other deltas are marked `-- a64:`.\n-/\n')
+MODULES.update({
+    'AccessLvmSplit@VtSplit': {
+        'keep': ['vfinish_split', 'ntfn_state_congr', 'bound_ntfn_congr', 'nq_true'],
+        'imports': {'Fl4Proofs.P2.AccessLvmSets': 'Fl4ProofsA64.P2.VreA'},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+    'AccessLvm@VtHead': {
+        'keep': ['vtimerTail', 'vtimerHead', 'vtimer_eq', 'LvmRd'],
+        'imports': {'Fl4Proofs.P2.FootTimerSetG': 'Fl4ProofsA64.P2.VtSplit', 'Fl4Proofs.P2.FootTimerIrqF': None,
+                    'Fl4Proofs.P2.FootTimerIrqH': None, 'Fl4Proofs.P2.AccessIo': None,
+                    'Fl4Proofs.P2.AccessFastRR': None, 'Fl4Proofs.P2.OwnMapVcpu': None},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+    'AccessLvmTw@VtTw': {
+        'keep': ['vtimer_split', 'vtimer_sel', 'vtimerHead.guardE', 'vtimer_accG'],
+        'imports': {'Fl4Proofs.P2.AccessLvmPo': 'Fl4ProofsA64.P2.VtA'},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+})
+_VT_FIRE = ('if b7\n{i}then ok true\n{i}else ok false\n',
+            'if b7\n{i}then\n{i}  if p.waiter = 0#u64\n{i}  then\n{i}    if p.ntfn = 0#u64\n{i}    then ok true\n'
+            '{i}    else\n{i}      let i5 ← obj.Ntfn.state m p.ntfn s1\n{i}      ok (i5 != obj.NTFN_WAITING)\n'
+            '{i}  else ok false\n{i}else ok false  -- a64: the plan has no waiter, its notification is not WAITING\n')
+_VT_POST = {
+    'AccessLvm@VtHead': [
+        ('            localtimer.round_robin_ok m\n              ar s1 a1 cpu ct csc now\n',
+         '            ok false  -- a64: an expired budget declines\n'),
+        ('          localtimer.round_robin_ok m\n            ar s1 a1 cpu ct csc now\n',
+         '          ok false  -- a64: an expired budget declines\n'),
+        ('              ' + _VT_FIRE[0].format(i='              '), '              ' + _VT_FIRE[1].format(i='              ')),
+        ('            ' + _VT_FIRE[0].format(i='            '), '            ' + _VT_FIRE[1].format(i='            ')),
+        ('      let (s2, a2) ←\n        vcpu.check m ar s1 a1\n          ct\n      let (_, s3, a3) ←\n'
+         '        sched.check_budget m ar\n          s2 a2\n',
+         '      let (_, s3, a3) ←\n        sched.check_budget m ar\n          s1 a1  -- a64: no `vcpu::check` before\n'),
+        ('  vcpu : R (core.num.U64.wrapping_add ct 3664#u64)\n',
+         '  rv : R (runVcpuA ct)  -- a64: `vm_running` reads `RUN_VCPU`\n'),
+        ('  ipi : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING)\n',
+         '  ipi : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING)\n'
+         '  ipiHi : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI)  -- a64: `smp.none_pending`\n'),
+    ],
+    'AccessLvmTw@VtTw': [
+        # vtimer_sel: quiet or fire
+        ('    IrqQuiet st ar s a ∨ IrqRR st ar s a ∨ IrqFire st ar s a := by\n',
+         '    IrqQuiet st ar s a ∨ IrqFire st ar s a := by  -- a64: no round-robin case\n'),
+        ('  obtain ⟨s1, a1, now, i2, b4, due, -, -, -, -, -, -, -, eu, enow, -, ei2, eb4, edue, hc, -⟩ :=\n',
+         '  obtain ⟨s1, a1, now, i2, b4, due, -, -, -, -, -, eu, enow, -, ei2, eb4, edue, hc, -⟩ :=  -- a64\n'),
+        ('RE', r'  \| rr h4 hd _ =>\n.*?  \| fire h4 hd _ =>\n    refine Or\.inr \(Or\.inr (fun [^\n]*)\)\n',
+         r'  | fire h4 hd _ _ _ =>  -- a64: VtCase\n    refine Or.inr \1\n'),
+        # vtimerHead.guardE: `vm_running` reads `RUN_VCPU`; AArch64's guards
+        ('    (hvp : L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64) ≠ 0#u64 →\n'
+         '      R (core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64)) vcpu.PENDING))\n', ''),
+        ('    ntfn_quiet.guard s n hn, vm_running.guard s _ hR.vcpu hvp,\n'
+         '    current_vm_ok.guard s _ _ _ hR.aff hR.yld hR.sc hR.scCore hR.idle hR.dom hR.curDom,\n'
+         '    sched_quiet.guard s hR.act hR.domTime hR.ipi, hT]\n',
+         '    PathObl.localvm.ntfn_quiet.guard s n hn, vm_running.guard s _ hR.rv,  -- a64\n'
+         '    PathObl.localvm.current_vm_ok.guard s _ _ _ hR.idle hR.aff hR.yld hR.sc hR.scCore hR.dom hR.curDom,  -- a64\n'
+         '    sched_quiet.guard s hR.act hR.domTime hR.ipi hR.ipiHi, hT]  -- a64\n'),
+        # vtimer_accG
+        ('    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n v : U64} {p : localtimer.TimerIrqPlan}\n',
+         '    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n : U64} {p : localtimer.TimerIrqPlan}\n'),
+        ('RE', r'    \(hKr : IrqOk st s → R \(krA \(L := L\) s\)\).*?\(hRn : ',
+         '    (hRn : '),
+        ('    (fP : VFar st T Cs Scs Z s (core.num.U64.wrapping_add v vcpu.PENDING))\n', ''),
+        ('  obtain ⟨s1, a1, now, i2, b4, due, s2, a2, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, evc1, ecb,\n',
+         '  obtain ⟨s1, a1, now, i2, b4, due, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, ecb,  -- a64\n'),
+        ('  obtain ⟨v\', ev\', hv0, hp0⟩ := vm_running_true evr\n  rw [hvb] at ev\'\n  obtain rfl := ok_inj_ff ev\'\n',
+         '  have hv0 := vm_running_true evr  -- a64: `RUN_VCPU ≠ 0`\n'),
+        ('  obtain ⟨haff, hy0, hsct, hcore⟩ := current_vm_ok_true eok\n',
+         '  obtain ⟨haff, hy0, hsct, hcore⟩ := PathObl.vxa_current_vm_ok_true eok  -- a64\n'),
+        ('RE', r'  -- `vcpu\.check` at `s1` reports nothing\n.*?  -- the guarded store: what it admits\n',
+         '  -- the guarded store: what it admits (a64: no `vcpu::check` before `check_budget`)\n'),
+        ('RE', r'  have gvc1 : vcpu\.check gS .*?hq1\n', ''),
+        ('  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3664#u64) :=\n',
+         '  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3672#u64) :=  -- a64: `RUN_VCPU`\n'),
+        ('      vcpu := rVc\n', '      rv := rVc  -- a64\n'),
+        ('      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]) }\n',
+         '      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING])\n'
+         '      ipiHi := nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]) }  -- a64\n'),
+        ('RE', r'  have ebv : .*?exact ok_inj_ff hvb\n', ''),
+        ('    have eac\' := activate_id ar s5 a5', '    have eac\' := activate_nr ar s5 a5  -- a64: x86_64 `activate_id`\n     '),
+        ('RE', r'    -- the final `vcpu\.check` reports nothing\n.*?hRp hRn eb5 hv0 ep5 en5 hq5\n',
+         '    -- the final `vcpu.check` reads its words only (a64: AArch64\'s `vcpu::check`, `vcpu.check.guard_idle`)\n'
+         '    have hb5 : L.mem s5 (boundA (L.curW s)) = n := by\n'
+         '      unfold boundA; rw [G.tK4 _ (by simp) (by simp) (by simp) (by simp) (by simp)]\n'
+         '      rw [eq_of_spec_fd (obj.Tcb.bound_ntfn.val (L := L) s _)] at en; exact ok_inj_ff en\n'
+         '    have hr5 : L.mem s5 (runVcpuA (L.curW s)) ≠ 0#u64 := by\n'
+         '      unfold runVcpuA; rw [G.tK4 _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact hv0\n'
+         '    have hq5 : n ≠ 0#u64 → ∀ x, obj.Ntfn.state st n s5 = ok x → x ≠ obj.NTFN_ACTIVE := fun hn x ex =>\n'
+         '      hnq hn x (by rw [← ntfn_state_congr (G.fr4 _ (fN hn))]; exact ex)\n'
+         '    have gvc5 := PathObl.vcpu.check.guard_idle (gS := gS) ar s5 a5 (L.curW s) G.rSt rVc hr5 rBn\n'
+         '      (fun h0 => by rw [hb5] at h0 ⊢; exact ⟨hRn h0, hq5 h0⟩)\n'),
+        ('      exact vtimerTail_replay ar eu G.gu enow G.gnow erel G.gb3 ei2 G.gi2 eb4 G.gb4 edue G.gdue hc G.grr\n'
+         '        (fun h => nomatch h) evc1\' gvc1 ecb G.gcb ehi G.ghi gfin\n',
+         '      exact vtimerTail_replay ar eu G.gu enow G.gnow erel G.gb3 ei2 G.gi2 eb4 G.gb4 edue G.gdue hc\n'
+         '        (fun h => nomatch h) (fun h => nomatch h) ecb G.gcb ehi G.ghi gfin  -- a64\n'),
+        ('      (fun _ => by rw [ebv]; exact hRp) hRn', '      hRn'),
+        ('  rcases hsel with hq | hq | hq\n', '  rcases hsel with hq | hq  -- a64: no round-robin case\n'),
+        ('RE', r'  · obtain ⟨rfl, rfl⟩ := hq s1 a1 now i2 b4 due eu enow ei2 eb4 edue\n    have hrr .*?  · exact hF hq\n',
+         '  · exact hF hq\n'),
+    ],
+}
+
+_generate_vt = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_vt(root, mod)
+    for r in _VT_POST.get(mod, []):
+        if r[0] == 'RE':
+            t, k = re.subn(r[1], lambda m, rep=r[2]: m.expand(rep), t, flags=re.S)
+            if k != 1:
+                raise SystemExit('port_p2_a64: P2-A64VT regex rule hit %d times in %s: %r' % (k, mod, r[1][:60]))
+            continue
+        old, new = r
+        if old not in t:
+            raise SystemExit('port_p2_a64: P2-A64VT rule not found in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end P2-A64VT ---
+
 if __name__ == '__main__':
     main()
