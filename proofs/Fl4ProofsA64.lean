@@ -362,3 +362,4 @@ import Fl4ProofsA64.P1.MdbArmQ
 import Fl4ProofsA64.P1.MdbPoolDel
 import Fl4ProofsA64.P1.S1aKeep
 import Fl4ProofsA64.P1.S1aRetype
+import Fl4ProofsA64.P1.S1aNonUser

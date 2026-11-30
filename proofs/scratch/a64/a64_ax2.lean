@@ -352,6 +352,7 @@ import Fl4ProofsA64.P1.MdbArmQ
 import Fl4ProofsA64.P1.MdbPoolDel
 import Fl4ProofsA64.P1.S1aKeep
 import Fl4ProofsA64.P1.S1aRetype
+import Fl4ProofsA64.P1.S1aNonUser
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4601,3 +4602,16 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ksb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1a
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCase
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PlaceNU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.atOff_of_off
+#print axioms Fl4ProofsA64.P1.W7.R.ST.poolNS_of_slotPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.placeNU_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.entryNU_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcH_not_of_words
+#print axioms Fl4ProofsA64.P1.W7.R.ST.asW_iff_atAF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.asW_set
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.omega_asW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.userKsOff
