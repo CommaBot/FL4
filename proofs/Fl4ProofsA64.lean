@@ -929,3 +929,5 @@ import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P3.VsInvA
 import Fl4ProofsA64.P3.VsBootA
 import Fl4ProofsA64.P3.VsFindA
+import Fl4ProofsA64.P3.PtrA
+import Fl4ProofsA64.P3.VsWalkA

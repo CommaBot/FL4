@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 VS gen 1): **the A64 VSpace relation `VsRelA`** — FL4's AArch64 ASID table, ASID pools and
+P3 (aarch64, A64-P3 VS gen 1, gen 2): **the A64 VSpace relation `VsRelA`** — FL4's AArch64 ASID table, ASID pools and
 Stage-1 page tables against `Fl4SpecA64`'s `arm_asid_table`, `ASIDPool` objects and 4-level `PageTable` objects
 (`AARCH64/VSpace`, `AARCH64/Structs`), with the `ArmHighVSpace` windows' level-1 tables (`Ext/ArmHighVSpace`), and
 the hardware-root tie `HwTieA` of the ghost `Z.hw`. The twin of x86's `P3/VsRel` (`VsRel`: ASID table and pools) and
@@ -38,14 +38,21 @@ roots `X` and high windows `Y` (`XSetsA`).
   `SpecSlotA` step, which changes only CNodes, keeps every related object).
 * **`vmRootA σ t`** (l4v `set_vm_root`'s choice, x86 `Cr3`'s spec field): the root and ASID `set_vm_root t` installs
   — the thread's slot-1 cap a mapped `VSRootPT_T` page-table cap whose ASID's `vspace_for_asid` is its table: that
-  table and ASID; else the global user VSpace with no ASID. **`HwTieA Z σ`**: `Z.hw = vmRootA σ σ.curThread`, the
-  tie of the ghost hardware root to the spec, a separate predicate (not a `JAtZA` field: it is false between a
-  slot-1 change and the next `set_vm_root`, as in seL4; gen 2 q2).
+  table and ASID; else the global user VSpace with no ASID. **`HwTieA Z s2 σ`** (gen 2, ruling Q3 / Q4): the
+  Stage-1 tie `HwS1TieA` (`Z.hw = vmRootA σ σ.curThread`) and the Stage-2 tie `HwS2TieA s2 σ` (a thread with a bound
+  VCPU: the ghost VTTBR_EL2 root `s2` is `vmS2RootA`, FL4's `set_stage2_root` choice; vacuous otherwise), a
+  separate flat predicate beside `JAtZA` (false between a slot-1 change and the next `set_vm_root`, as in seL4).
+
+**Gen 2 (Architect ruling 13:38Z)**: objects are named by the shifted pointer `specPtr p` (`PtrA`, Q1) in `table`
+(`optPtrA`), `pool` / `poolEntA`, `pt`, `high` and `VsObjPA`; new field **`asid0`** (Q5: the pool of ASID-table
+entry 0 has entry 0 empty); `HwTieA` split (Q4). `Tb` here is the P3 Stage-1 ghost subset of A64 P1's `Tb` (Q2:
+P1's `Tb` also holds the windows' level-0 tables and kernel tables, which are no spec `PageTable`s); integration
+passes it as a separate ghost `S1Tb ⊆ Tb`.
 
 No named premise (definitions and lemmas only; the physical-memory bound `paddr < 2^44`, PORTING.md's **[P]**, is a
 field of `PteRelA` to be established, not assumed). No `Fl4SpecA64` edit.
 -/
-import Fl4ProofsA64.P3.FrameA
+import Fl4ProofsA64.P3.PtrA
 import Fl4ProofsA64.P1.VmRootRd
 import Fl4ProofsA64.P1.QueueVsTy
 open Aeneas Aeneas.Std Result
@@ -132,7 +139,11 @@ def tagA (w : U64) : Nat := w.val % 4
 /-- **FL4's pool entry as l4v's `asid_pool_entry`**: `0` is none, else `ASIDPoolVSpace` of the untagged root (the
 kind is the object's, `Ext/Stage2` `rootKindAt`). -/
 def poolEntA (w : U64) : Option Fl4SpecA64.AsidPoolEntry :=
-  if w = 0#u64 then none else some (.asidPoolVSpace (untagA w).bv)
+  if w = 0#u64 then none else some (.asidPoolVSpace (specPtr (untagA w)))
+
+/-- **FL4's ASID-table word as l4v's `arm_asid_table` entry** (gen 2): `0` is none, else the pool's pointer shifted
+(`specPtr`, `PtrA`). -/
+def optPtrA (w : U64) : Option Fl4SpecA64.ObjRef := if w = 0#u64 then none else some (specPtr w)
 
 /-- **A pool entry's kind** (module docstring): `0`, or tag `ROOT_S1` naming a root of `Tb` (depth 0), tag
 `ROOT_S2` a Stage-2 root of `X`, tag `ROOT_HIGH` a high window of `Y`. -/
@@ -146,14 +157,15 @@ def EntKindA (Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (w : U64) : Prop 
 structure VsRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (mem : U64 → U64) (ksb : U64)
     (σ : Fl4SpecA64.State Unit) : Prop where
   table : ∀ hi : U64, hi.val < 128 →
-    σ.archState.armAsidTable (BitVec.ofNat 7 hi.val) = optRefA (mem (atAF ksb hi))
+    σ.archState.armAsidTable (BitVec.ofNat 7 hi.val) = optPtrA (mem (atAF ksb hi))
   tmem : ∀ hi : U64, hi.val < 128 → mem (atAF ksb hi) ≠ 0#u64 → mem (atAF ksb hi) ∈ Pp
-  pool : ∀ p ∈ Pp, ∃ f, σ.kheap p.bv = some (.archObj (.asidPool f)) ∧
+  pool : ∀ p ∈ Pp, ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
     ∀ lo : U64, lo.val < 512 → f (BitVec.ofNat 9 lo.val) = poolEntA (mem (peAF p lo))
   kind : ∀ p ∈ Pp, ∀ lo : U64, lo.val < 512 → EntKindA Tb Lv X Y (mem (peAF p lo))
-  pt : ∀ p ∈ Tb, ∃ t, σ.kheap p.bv = some (.archObj (.pageTable t)) ∧ Fl4SpecA64.ptType t = ptTyA (Lv p) ∧
+  asid0 : mem (atAF ksb 0#u64) ≠ 0#u64 → mem (peAF (mem (atAF ksb 0#u64)) 0#u64) = 0#u64
+  pt : ∀ p ∈ Tb, ∃ t, σ.kheap (specPtr p) = some (.archObj (.pageTable t)) ∧ Fl4SpecA64.ptType t = ptTyA (Lv p) ∧
     ∀ i : U64, i.val < 512 → PteRelA Tb Lv (Lv p) (mem (peAF p i)) (Fl4SpecA64.ptApply t i.bv)
-  high : ∀ y ∈ Y, ∃ l1, σ.kheap y.bv = some (.archObj (.ext (.highVSpace l1))) ∧
+  high : ∀ y ∈ Y, ∃ l1, σ.kheap (specPtr y) = some (.archObj (.ext (.highVSpace l1))) ∧
     ∀ i : U64, (h : i.val < 512) → PteRelA Tb Lv 1 (mem (peAF (wa y 4096#u64) i)) (l1 ⟨i.val, h⟩)
   lv : ∀ p ∈ Tb, Lv p ≤ 3
 
@@ -239,6 +251,10 @@ theorem VsRelA.of_mem {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb 
     obtain ⟨f, hk, hf⟩ := R.pool p hp
     exact ⟨f, hk, fun lo hl => by rw [h _ (.pool p lo hp hl)]; exact hf lo hl⟩
   kind p hp lo hl := by rw [h _ (.pool p lo hp hl)]; exact R.kind p hp lo hl
+  asid0 h0 := by
+    rw [h _ (.asid 0#u64 (by decide))] at h0 ⊢
+    rw [h _ (.pool _ 0#u64 (R.tmem 0#u64 (by decide) h0) (by decide))]
+    exact R.asid0 h0
   pt p hp := by
     obtain ⟨t, hk, ht, he⟩ := R.pt p hp
     exact ⟨t, hk, ht, fun i hi => by rw [h _ (.pt p i hp hi)]; exact he i hi⟩
@@ -264,7 +280,7 @@ end
 
 /-- An object `VsRelA` relates: a pool, a table or a window. -/
 def VsObjPA (Pp Tb Y : Set U64) (p : Fl4SpecA64.ObjRef) : Prop :=
-  (∃ q ∈ Pp, q.bv = p) ∨ (∃ q ∈ Tb, q.bv = p) ∨ (∃ q ∈ Y, q.bv = p)
+  (∃ q ∈ Pp, specPtr q = p) ∨ (∃ q ∈ Tb, specPtr q = p) ∨ (∃ q ∈ Y, specPtr q = p)
 
 /-- **The spec-side frame**: the ASID table and the related objects kept. -/
 theorem VsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ)
@@ -274,6 +290,7 @@ theorem VsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (R : Vs
   tmem := R.tmem
   pool p hp := by rw [hk _ (Or.inl ⟨p, hp, rfl⟩)]; exact R.pool p hp
   kind := R.kind
+  asid0 := R.asid0
   pt p hp := by rw [hk _ (Or.inr (Or.inl ⟨p, hp, rfl⟩))]; exact R.pt p hp
   high y hy := by rw [hk _ (Or.inr (Or.inr ⟨y, hy, rfl⟩))]; exact R.high y hy
   lv := R.lv
@@ -316,9 +333,42 @@ def vmRootA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : HwRootA :=
       else ⟨σ.archState.armUsGlobalVspace, none⟩
   | _ => ⟨σ.archState.armUsGlobalVspace, none⟩
 
-/-- **The hardware-root tie** (module docstring; x86 `x64_current_cr3`): the ghost root is what `set_vm_root` of the
+/-- **The Stage-1 tie** (module docstring; x86 `x64_current_cr3`): the ghost root is what `set_vm_root` of the
 current thread installs. -/
-def HwTieA (Z : XSetsA) (σ : Fl4SpecA64.State Unit) : Prop := Z.hw = vmRootA σ σ.curThread
+def HwS1TieA (Z : XSetsA) (σ : Fl4SpecA64.State Unit) : Prop := Z.hw = vmRootA σ σ.curThread
+
+/-- The VCPU bound to a thread (l4v `tcb_vcpu`), if the thread is a TCB. -/
+def vcpuOfA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : Option Fl4SpecA64.ObjRef :=
+  match σ.kheap t with
+  | some (.tcb x) => x.tcbArch.tcbVcpu
+  | _ => none
+
+/-- **The Stage-2 root `set_vm_root t` installs for a VCPU thread** (gen 2, ruling Q4; FL4 `set_stage2_root`,
+`vspace.rs` 345–353): the thread's slot-1 cap an assigned Stage-2 VSpace cap whose ASID still names it as a
+Stage-2 root (`ept::find`, `Ext/Stage2` `findExtRoot .stage2`): that root and ASID; else `none` (VTTBR_EL2 `0`,
+VMID `0`). -/
+def vmS2RootA (σ : Fl4SpecA64.State Unit) (t : Fl4SpecA64.ObjRef) : Option HwRootA :=
+  match vtCapA σ t with
+  | some (.archObjectCap (.ext (.stage2VSpaceCap r (some asid)))) =>
+      if Fl4SpecA64.vspaceForAsid asid σ = some r ∧ Fl4SpecA64.rootKindAt σ r = .stage2 then some ⟨r, some asid⟩
+      else none
+  | _ => none
+
+/-- **The Stage-2 tie** (gen 2, ruling Q4): when the current thread has a bound VCPU, the ghost Stage-2 root `s2`
+(VTTBR_EL2: `none` for `0`) is what FL4's `set_vm_root` installs (`set_kernel_vm_root` + `set_stage2_root`); vacuous
+for a thread with no VCPU (every thread at `w0` / `w1`, where `Z.V = ∅`). The ghost `s2` is not a field of
+`XSetsA` (JointA is not edited): a parameter until the merge (handoff). The `TS_RUNNING_VM` case (a native thread
+running a guest's Stage-2 root, `vspace.rs` 394–402) is not covered: no Stage-2 operation yet. -/
+def HwS2TieA (s2 : Option HwRootA) (σ : Fl4SpecA64.State Unit) : Prop :=
+  vcpuOfA σ σ.curThread ≠ none → s2 = vmS2RootA σ σ.curThread
+
+/-- **The hardware-root tie** (module docstring; gen 2: the Stage-1 / Stage-2 split of ruling Q4). -/
+def HwTieA (Z : XSetsA) (s2 : Option HwRootA) (σ : Fl4SpecA64.State Unit) : Prop :=
+  HwS1TieA Z σ ∧ HwS2TieA s2 σ
+
+/-- A thread without a VCPU makes the Stage-2 tie vacuous. -/
+theorem HwS2TieA.of_none {s2 : Option HwRootA} {σ : Fl4SpecA64.State Unit} (h : vcpuOfA σ σ.curThread = none) :
+    HwS2TieA s2 σ := fun h' => absurd h h'
 
 /-- A thread whose slot 1 holds no mapped `VSRootPT_T` cap runs on the global user VSpace. -/
 theorem vmRootA_global {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef}
@@ -329,17 +379,42 @@ theorem vmRootA_global {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef}
   next pt asid v heq => exact absurd heq (h pt asid v)
   next => rfl
 
-/-- The tie across a spec step that keeps the current thread's TCB, the global VSpace, and `vspace_for_asid`. -/
-theorem HwTieA.of_spec {Z : XSetsA} {σ σ' : Fl4SpecA64.State Unit} (h : HwTieA Z σ)
+/-- The Stage-1 tie across a spec step that keeps the current thread's TCB, the global VSpace, and
+`vspace_for_asid`. -/
+theorem HwS1TieA.of_spec {Z : XSetsA} {σ σ' : Fl4SpecA64.State Unit} (h : HwS1TieA Z σ)
     (hc : σ'.curThread = σ.curThread) (hk : σ'.kheap σ.curThread = σ.kheap σ.curThread)
     (hg : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace)
-    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ) : HwTieA Z σ' := by
-  unfold HwTieA at h ⊢
+    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ) : HwS1TieA Z σ' := by
+  unfold HwS1TieA at h ⊢
   rw [h, hc]
   have e : vtCapA σ' σ.curThread = vtCapA σ σ.curThread := by unfold vtCapA; rw [hk]
   unfold vmRootA
   rw [e, hg]
   simp only [hv]
+
+/-- The Stage-2 tie across the same steps, the root kinds kept. -/
+theorem HwS2TieA.of_spec {s2 : Option HwRootA} {σ σ' : Fl4SpecA64.State Unit} (h : HwS2TieA s2 σ)
+    (hc : σ'.curThread = σ.curThread) (hk : σ'.kheap σ.curThread = σ.kheap σ.curThread)
+    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ)
+    (hr : ∀ r, Fl4SpecA64.rootKindAt σ' r = Fl4SpecA64.rootKindAt σ r) : HwS2TieA s2 σ' := by
+  unfold HwS2TieA at h ⊢
+  have e : vtCapA σ' σ.curThread = vtCapA σ σ.curThread := by unfold vtCapA; rw [hk]
+  have ev : vcpuOfA σ' σ.curThread = vcpuOfA σ σ.curThread := by unfold vcpuOfA; rw [hk]
+  rw [hc, ev]
+  intro hn
+  rw [h hn]
+  unfold vmS2RootA
+  rw [e]
+  simp only [hv, hr]
+
+/-- **The tie across a spec step** keeping the current thread's TCB, the global VSpace, `vspace_for_asid` and the
+root kinds. -/
+theorem HwTieA.of_spec {Z : XSetsA} {s2 : Option HwRootA} {σ σ' : Fl4SpecA64.State Unit} (h : HwTieA Z s2 σ)
+    (hc : σ'.curThread = σ.curThread) (hk : σ'.kheap σ.curThread = σ.kheap σ.curThread)
+    (hg : σ'.archState.armUsGlobalVspace = σ.archState.armUsGlobalVspace)
+    (hv : ∀ a, Fl4SpecA64.vspaceForAsid a σ' = Fl4SpecA64.vspaceForAsid a σ)
+    (hr : ∀ r, Fl4SpecA64.rootKindAt σ' r = Fl4SpecA64.rootKindAt σ r) : HwTieA Z s2 σ' :=
+  ⟨h.1.of_spec hc hk hg hv, h.2.of_spec hc hk hv hr⟩
 
 end
 

@@ -7,8 +7,9 @@ mt`, abstract `bootSA kb ib nc now`, ghosts `bootZA kb ib nc`).
 * **`boot_vsRelA`**: `VsRelA ∅ ∅ Lv ∅ ∅` at `w0` (no pool, table or window; the spec's ASID table is
   `init_arch_state`'s empty one), for any `Lv` (as `boot_sysInvA`'s `Lv`); `Stage2CoreA` / `HighVSpaceCoreA` already
   have `X = Y = ∅` there (`bootZA`);
-* **`boot_specVsA`**: `SpecVsA pp` at `bootSA` for every `pp` (no pool, page table or FL4 root in the boot heap);
-* **`boot_hwTieA`**: `HwTieA (bootZA kb ib nc) (bootSA kb ib nc now)`: the boot ghost root `bootHwA` (l4v's global
+* **`boot_specVsA`**: `SpecVsA` at `bootSA` (no pool, page table or FL4 root in the boot heap);
+* **`boot_hwTieA`** (gen 2: for every Stage-2 ghost `s2`, the Stage-2 part vacuous, `boot_vcpuOfA`):
+  `HwTieA (bootZA kb ib nc) s2 (bootSA kb ib nc now)`: the boot ghost root `bootHwA` (l4v's global
   user VSpace, no ASID) is what `set_vm_root` of core 0's idle thread installs (its slot 1 is null);
 * **`boot_vsA_ex`**: all three at A64-Boot's concrete layout (`kb = 2^30`, `ib = 2^31`, 128 cores).
 
@@ -42,8 +43,9 @@ theorem boot_vsRelA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
   table hi hh := by
     show (none : Option Fl4SpecA64.ObjRef) = _
     rw [boot_asidW P hh]
-    unfold optRefA; rw [if_pos rfl]
+    unfold optPtrA; rw [if_pos rfl]
   tmem hi hh h0 := absurd (boot_asidW P hh) h0
+  asid0 h0 := absurd (boot_asidW P (hi := 0#u64) (by decide)) h0
   pool p hp := by simp at hp
   kind p hp := by simp at hp
   pt p hp := by simp at hp
@@ -57,13 +59,15 @@ theorem boot_vsRelA_s (P : BootLay kb ib nc) (Lv : U64 → Nat) :
   boot_vsRelA P Lv
 
 /-- **`SpecVsA` at the abstract boot state** (module docstring). -/
-theorem boot_specVsA (hL : BootLayA ib nc) (pp : Fl4SpecA64.Paddr → Fl4SpecA64.ObjRef) :
-    SpecVsA pp (bootSA kb ib nc now) where
+theorem boot_specVsA (hL : BootLayA ib nc) : SpecVsA (bootSA kb ib nc now) where
   tab hi p h := by
     have e : (bootSA kb ib nc now).archState.armAsidTable hi = none := rfl
     rw [e] at h; cases h
   tabInj hi hi' p h := by
     have e : (bootSA kb ib nc now).archState.armAsidTable hi = none := rfl
+    rw [e] at h; cases h
+  asid0 p f h := by
+    have e : (bootSA kb ib nc now).archState.armAsidTable 0 = none := rfl
     rw [e] at h; cases h
   pool p f lo e hk := by
     rcases bootSA_cases hL hk with ⟨c, -, -, sc, e'⟩ | ⟨t, e'⟩ | e' <;> cases e'
@@ -80,21 +84,32 @@ theorem boot_vtCapA (hL : BootLayA ib nc) :
   exact idleTcbA_slot _ (by decide)
 
 /-- **The hardware-root tie at boot** (module docstring). -/
-theorem boot_hwTieA (hL : BootLayA ib nc) : HwTieA (bootZA kb ib nc) (bootSA kb ib nc now) := by
-  unfold HwTieA
+theorem boot_hwS1TieA (hL : BootLayA ib nc) : HwS1TieA (bootZA kb ib nc) (bootSA kb ib nc now) := by
+  unfold HwS1TieA
   show bootHwA = vmRootA (bootSA kb ib nc now) (idleTA ib 0).bv
   exact (vmRootA_global (σ := bootSA kb ib nc now) (t := (idleTA ib 0).bv)
     (fun pt asid v => by rw [boot_vtCapA hL]; exact fun e => by cases e)).symm
 
+/-- Core 0's idle thread has no VCPU. -/
+theorem boot_vcpuOfA (hL : BootLayA ib nc) : vcpuOfA (bootSA kb ib nc now) (idleTA ib 0).bv = none := by
+  unfold vcpuOfA
+  rw [bootSA_kheap, bootKA_tcb hL hL.nc0]
+  rfl
+
+/-- **The hardware-root tie at boot** (module docstring; gen 2: Stage-1 and the vacuous Stage-2 part, any `s2`). -/
+theorem boot_hwTieA (hL : BootLayA ib nc) (s2 : Option HwRootA) :
+    HwTieA (bootZA kb ib nc) s2 (bootSA kb ib nc now) :=
+  ⟨boot_hwS1TieA hL, HwS2TieA.of_none (boot_vcpuOfA hL)⟩
+
 end
 
 /-- **The VSpace witness at A64-Boot's concrete `w0`** (module docstring; the layout of `jbootA_w0_ex`). -/
-theorem boot_vsA_ex (r now mt : U64) (Lv : U64 → Nat) (pp : Fl4SpecA64.Paddr → Fl4SpecA64.ObjRef) :
+theorem boot_vsA_ex (r now mt : U64) (Lv : U64 → Nat) (s2 : Option HwRootA) :
     VsRelA ∅ ∅ Lv ∅ ∅ (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt))
       (bL.ksb (bootS 1073741824#u64 2147483648#u64 128 r now mt)) (bootSA 1073741824#u64 2147483648#u64 128 now) ∧
-    SpecVsA pp (bootSA 1073741824#u64 2147483648#u64 128 now) ∧
-    HwTieA (bootZA 1073741824#u64 2147483648#u64 128) (bootSA 1073741824#u64 2147483648#u64 128 now) :=
-  ⟨boot_vsRelA_s bootLay_ex Lv, boot_specVsA bootLayA_ex pp, boot_hwTieA bootLayA_ex⟩
+    SpecVsA (bootSA 1073741824#u64 2147483648#u64 128 now) ∧
+    HwTieA (bootZA 1073741824#u64 2147483648#u64 128) s2 (bootSA 1073741824#u64 2147483648#u64 128 now) :=
+  ⟨boot_vsRelA_s bootLay_ex Lv, boot_specVsA bootLayA_ex, boot_hwTieA bootLayA_ex s2⟩
 
 end
 
