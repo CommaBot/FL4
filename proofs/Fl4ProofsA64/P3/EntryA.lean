@@ -1,0 +1,203 @@
+/-
+P3 (aarch64, A64-P3 S3 gen 2, S4 step 1): **the entry-level combination `SysInvA ∧ JAtZAX`** (Architect's ruling
+08:46Z item 5) and the bridges from A64 P1's facts to the `JAtZA` clauses that mirror them.
+
+* **`SysInvA st H Cs OS U Ac Pp Tb Lv ia ie s`**: A64 P1's invariants at an entry state, unchanged: `ent` (S1b's
+  `EntryInvA`, which holds `BXI` as `ent.bxi`, `HeapOK`, `OSOK`, `UserOK`, `VsTy`, `ksw`) and `sysl` (A64 P1's
+  syscall-level `SysL`: `SysZ` with the MDB tree, `LiveNamed`, `ValidReplies`, `A64Layout`, …).
+* **`JEntA AR Z H OS … s a σ m`** (x86 `JAtZB` with its `zH` / `P1Inv` beside it): `sys : SysInvA` at the
+  relation's cores `Z.Cs`, `j : JAtZAX`, `tcbs : H.tcbs = Z.T` and (gen 3, ruling 09:59Z item 1) `scs : H.scs = Z.C`
+  (the P1 heap's TCBs and SCs are the relation's; `JEntA.scAl`: the SCs are aligned), `sq` (gen 3, the queue
+  ghosts) and **`ap`** (gen 7, ruling 12:26Z item 1: **`SlotApA`**, the slot apartness facts, folded in as a field:
+  `irqSt` and the VCPU facts do not follow from `SysInvA` at a general state — `OSOK` / `HeapOK` do not place `OS`
+  slots off the kernel-state block or off `Z.V`, and S1b's `PlaceA` is not part of the entry relation).
+
+Bridges (each a `JAtZA` / `FrameA` clause from the P1 fact that mirrors it; x86: `JAtZB.zH`, `JKern.*` from `P1Inv`):
+* `bxi_cpuCs`, `bxi_curT`, `bxi_idleT` — `SchedRelA.cpuCs`, `JAtZA.curT` / `idleT` at the current core, from
+  `SchedQueuesInv` (`cur`, `curT`, `idleT`);
+* `bxi_nodes` — the nodes' words aligned (`FootA.aligned`'s `hN`), from `SchedQueuesInv.nodes` (`NodePlaced`);
+* `ent_ksFit` — `JAtZA.ksFit`, from `EntryInvA.ksw`;
+* `sysl_tree` — A64 P1's MDB tree at `OS` (`SysL.sys.stz`'s `MdbST`), and **`cdtTree_of`** — `CdtRelA.tree` (A64 P1's
+  `TreeA` at the slots of `th`, ruling item 4) from it by `TreeA.sub`, when `th`'s slots are in `OS` and `OS`'s other
+  slots are null (the IRQ node's slots, until the IRQ relation names them: S4);
+* `place_of` — `PlaceA` from `HeapOK` (alignment, fit, apartness) and S1b's `PlaceA.ks` / an apartness, when every
+  object of `th` but an IRQ-node slot is an object of `H` of the same size (gen 3: the IRQ-node slots placed from
+  the block's alignment and fit);
+* `JEntA.writesIn` — `JAtZAX` across a P1 step writing off the footprint (`JAtZAX.of_writesIn`), the nodes' alignment
+  from `BXI`, the SCs' from `JEntA.scs` (gen 3).
+
+No named premise. New definitions and lemmas only.
+-/
+import Fl4ProofsA64.P3.FrameA
+import Fl4ProofsA64.P2.S1bLay
+import Fl4ProofsA64.P1.MdbLiveC
+import Fl4ProofsA64.P1.MdbRstZ
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
+
+noncomputable section
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+variable (st) in
+/-- **A64 P1's invariants at an entry state** (module docstring). -/
+structure SysInvA (H : Heap) (Cs OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (s : S) : Prop where
+  ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s
+  sysl : SysL st H Cs OS ia ie s
+
+/-- **The slot apartness facts at an entry state** (gen 5 as a [J] premise of `P3/SlotJA`; gen 7, ruling 12:26Z
+item 1: a field of `JEntA`, so no longer a premise): `OS` slots are off every SC (`ScApart`, A64 P1's `DelS.sca`)
+and off the IRQ-state words (`IrqStApart`, `DelS.irqSt`); the VCPUs of `Z.V` are aligned and their `TCB` /
+`RUN_CALLER` words lie in no `OS` slot and in no TCB's slot words (`VcOK.os`, `VcTy.w`). x86 carries the same facts
+inside its relation (`JAtZ` / `TopPlaced`). -/
+structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
+  sca : ScApart H.scs H.scBits OS
+  irqSt : IrqStApart OS kb
+  vcAl : ∀ v ∈ Z.V, Aligned v
+  vc : ∀ v ∈ Z.V, ∀ b, (b = v ∨ b = core.num.U64.wrapping_add v 24#u64) → ¬ InOS OS b ∧ ¬ W7.TLow H.tcbs b
+  /-- (gen 12, ruling 15:01Z item 3) **The VSpace relation's words lie in no `OS` slot and in no TCB** (the ASID
+  table, the pools, the Stage-1 tables and the windows' level-1 tables: `VsFootA`; x86: `TopPlaced.disj` for
+  `VsLay`). As `vc`, a placement fact the entry relation does not otherwise carry (A64 P1's `VsTy` does not place
+  its tables against the heap). -/
+  vs : ∀ b, VsFootA Z.Pp Z.S1 Z.Y kb b → ¬ InOS OS b ∧ ∀ t ∈ H.tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val
+
+/-- **The entry-level relation `SysInvA ∧ JAtZAX`** (module docstring). -/
+structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
+    (ia ie : Nat) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
+  sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s
+  j : JAtZAX (L := L) AR Z s a σ m
+  tcbs : H.tcbs = Z.T
+  /-- (gen 3, ruling 09:59Z item 1) The P1 heap's SCs are the relation's (x86 `JAtZB.zH`'s SC half). -/
+  scs : H.scs = Z.C
+  /-- (gen 3, `SchedRestA`) The relation's queue ghosts are A64 P1's queue lists (`SchedQueuesInv`: FL4's ready /
+  release queue words hold `Z.Q` / `Z.R`; x86 `SchedCore.ready` / `release`, inside x86's relation). -/
+  sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s Z.Q Z.R
+  /-- (gen 7, ruling 12:26Z item 1) The slot apartness facts (`SlotApA`; x86: inside `JAtZ` / `TopPlaced`). -/
+  ap : SlotApA Z H OS (L.ksb s)
+
+/-! ## Bridges from `BXI` -/
+
+section bxi
+variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z0 : U64 → Nat} {s : S}
+
+theorem bxi_cpuCs (h : BXI st T Cs Ω H Sg Rp Scs Nt Z0 Ac s) : L.cpu s ∈ Cs := by
+  obtain ⟨⟨Q, R, hq⟩, -⟩ := h; exact hq.cur
+
+theorem bxi_curT (h : BXI st T Cs Ω H Sg Rp Scs Nt Z0 Ac s) :
+    L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_THREAD) ∈ T := by
+  obtain ⟨⟨Q, R, hq⟩, -⟩ := h; exact hq.curT
+
+theorem bxi_idleT (h : BXI st T Cs Ω H Sg Rp Scs Nt Z0 Ac s) :
+    L.mem s (L.nodeAt s (L.cpu s) layout.node.IDLE_THREAD) ∈ T := by
+  obtain ⟨⟨Q, R, hq⟩, -⟩ := h; exact hq.idleT
+
+theorem bxi_nodes (h : BXI st T Cs Ω H Sg Rp Scs Nt Z0 Ac s) :
+    ∀ c ∈ Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s c o) := by
+  obtain ⟨⟨Q, R, hq⟩, -⟩ := h
+  exact fun c hc o h1 h2 => nodeAt_aligned (hq.nodes c hc) h1 h2
+
+end bxi
+
+/-! ## Bridges from `EntryInvA` and `SysL` -/
+
+section ent
+variable {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S}
+
+theorem ent_ksFit (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
+    (L.ksb s).val + ksSizeA ≤ 2 ^ 64 := h.ksw
+
+/-- A64 P1's MDB tree at `OS` (`SysL`'s `MdbST`). -/
+theorem sysl_tree (h : SysL st H Cs OS ia ie s) : ∃ G par, TreeA st OS G par s := by
+  obtain ⟨G, par, lk, -, -, -, -, tr, ut⟩ := h.sys.stz.1.1
+  exact ⟨G, par, ⟨lk, tr, ut⟩⟩
+
+/-- **`CdtRelA.tree` from A64 P1's tree** (module docstring). -/
+theorem cdtTree_of {th : TypedHeapA} {G : List (List U64)} {par : U64 → Option U64} (h : TreeA st OS G par s)
+    (hs : ∀ a, IsSlotA th a → a ∈ OS) (hn : ∀ x ∈ OS, ¬ IsSlotA th x → capA st s x = .Null) :
+    TreeA st {a | IsSlotA th a} G par s :=
+  h.sub (fun a ha => hs a ha) fun x hx hn' => hn x hx hn'
+
+end ent
+
+/-- **`PlaceA` from `HeapOK`** (module docstring): every object of `th` but an IRQ-node slot is an object of `H` of
+the same size and apart from the kernel-state block (S1b's `PlaceA.ks` gives it for an object of `H` that is not
+`other`), and the IRQ-node slots are one-slot CNodes of `th` (gen 3: `PlaceA.ks` relaxed, `PlaceA.irq`; their
+alignment, fit and apartness come from the block's). -/
+theorem place_of {th : TypedHeapA} {H : Heap} {kb : U64} (hH : HeapOK H)
+    (hth : ∀ p k, th p = some k → ¬ IrqNodeA kb p → ∃ hk, H p = some hk ∧ k.size = 2 ^ hk.bits)
+    (hks : ∀ p k, th p = some k → ¬ IrqNodeA kb p → p.val + k.size ≤ kb.val ∨ kb.val + ksSizeA ≤ p.val)
+    (hirq : ∀ i : U64, i.val < 5376 → th (irqSlotA kb i) = some (.cnode 0))
+    (hkb : kb.val % 32 = 0) (hkf : kb.val + ksSizeA ≤ 2 ^ 64) : PlaceA th kb := by
+  have hI : ∀ p k, th p = some k → IrqNodeA kb p → k.size = 32 ∧ ∃ i : U64, i.val < 5376 ∧
+      p.val = kb.val + 43232 + 32 * i.val := by
+    rintro p k hp ⟨i, hi, rfl⟩
+    rw [hirq i hi] at hp
+    cases hp
+    exact ⟨rfl, i, hi, irqSlotA_val hkf hi⟩
+  have hf : ksSizeA = 788736 := rfl
+  refine ⟨fun p k hp => ?_, fun p k hp => ?_, fun p q kp kq hp hq hne => ?_, hks, hirq⟩
+  · by_cases hn : IrqNodeA kb p
+    · obtain ⟨e, i, hi, hv⟩ := hI p k hp hn
+      rw [e, hv]; omega
+    · obtain ⟨hk, e, hs⟩ := hth p k hp hn
+      rw [hs]; exact hH.align p hk e
+  · by_cases hn : IrqNodeA kb p
+    · obtain ⟨e, i, hi, hv⟩ := hI p k hp hn
+      rw [e, hv]; omega
+    · obtain ⟨hk, e, hs⟩ := hth p k hp hn
+      rw [hs]; exact hH.fits p hk e
+  · have hv : p.val ≠ q.val := fun e => hne (UScalar.eq_of_val_eq e)
+    by_cases hnp : IrqNodeA kb p <;> by_cases hnq : IrqNodeA kb q
+    · obtain ⟨e, i, hi, h1⟩ := hI p kp hp hnp
+      obtain ⟨e', j, hj, h2⟩ := hI q kq hq hnq
+      rw [e, e']; omega
+    · obtain ⟨e, i, hi, h1⟩ := hI p kp hp hnp
+      have := hks q kq hq hnq
+      rw [e]; omega
+    · obtain ⟨e', j, hj, h2⟩ := hI q kq hq hnq
+      have := hks p kp hp hnp
+      rw [e']; omega
+    · obtain ⟨hk, e, hs⟩ := hth p kp hp hnp
+      obtain ⟨hk', e', hs'⟩ := hth q kq hq hnq
+      rw [hs, hs']; exact hH.disj p hk q hk' e e' hne
+
+/-- S1b's `PlaceA.ks` for an object of `th` whose `H` object is not `other`. -/
+theorem ks_of_s1b {H : Heap} {OS U Pp : Set U64} {s : S}
+    (hP : Fl4ProofsA64.P2.S1b.PlaceA st H OS U Pp s) {p : U64} {k : ObjKindA} {hk : HKind}
+    (e : H p = some hk) (hs : k.size = 2 ^ hk.bits) (ho : ∀ z, hk ≠ .other z) :
+    p.val + k.size ≤ (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ p.val := by
+  rw [hs]; exact hP.ks p hk e ho
+
+/-! ## The entry-level frame -/
+
+/-- (gen 3) **The relation's SCs are aligned**: they are `H`'s (`JEntA.scs`), whose SCs are at least 128 bytes
+(`HeapOK.scmin`) and aligned to their size. -/
+theorem JEntA.scAl {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) : ∀ c ∈ Z.C, Aligned c := by
+  intro c hc
+  rw [← J.scs] at hc
+  obtain ⟨z, hz⟩ := hc
+  have h1 := J.sys.ent.heap.align c _ hz
+  have h2 := J.sys.ent.heap.scmin c z hz
+  simp only [HKind.bits] at h1
+  have : 8 ∣ 2 ^ z := ⟨2 ^ (z - 3), by rw [show z = 3 + (z - 3) by omega, pow_add]; simp⟩
+  exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans this (Nat.dvd_of_mod_eq_zero h1))
+
+/-- **`JEntA`'s relation across a P1 step writing off the footprint** (module docstring), the nodes' alignment from
+`BXI`, the SCs' from `JEntA.scs` (gen 3: the SC hypothesis is gone). -/
+theorem JEntA.writesIn {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s s' : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {W : U64 → Prop} (hw : WritesIn st s s' W)
+    (hW : ∀ b, W b → ¬ FootA (L := L) Z s b) (hV : ∀ v ∈ Z.V, Aligned v) :
+    JAtZAX (L := L) AR Z s' a σ m :=
+  J.j.of_writesIn hw hW (FootA.aligned J.j.1 (bxi_nodes J.sys.ent.bxi) J.scAl hV)
+
+end
+
+end
+
+end Fl4ProofsA64.P3
