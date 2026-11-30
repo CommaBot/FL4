@@ -60,6 +60,11 @@ theorem nvP_reg (hX : ExOKA Ex K) {b : U64} (h : NvA K Vc vcpuOf b) (hr : region
 
 end
 
+/-- **`NvP Ex` is a read cut** (`RdCutA`, `P2/AvDecA.lean`) at `ExOKA Ex` (P2-A64X gen 19). -/
+theorem exOKA_rdCut {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} {Ex : U64 → Prop} (hX : ExOKA Ex K) :
+    RdCutA K Vc vcpuOf (NvP K Vc vcpuOf Ex) :=
+  ⟨fun b h hr => ⟨h, hX.reg b hr⟩, fun o ho h => ⟨h, hX.ks o ho⟩⟩
+
 /-! ## The PTE instance -/
 
 /-- **`KsNoEA`** [J] (the epoch contract at `KLayoutP`, step 3; A64-S1A + A64-Boot): no word of `Ex` lies in the
@@ -85,33 +90,29 @@ variable {Vc : Set U64} {vcpuOf : U64 → U64} {s : S} {Ex : U64 → Prop}
 theorem rb_nvP (hVn : VcNone K Vc) (hX : ExOKA Ex K) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64}
     (hy : y ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) :
     NvP K Vc vcpuOf Ex (fld y off) :=
-  nvP_reg hX (rb_nv hVn P hy h1 h2 h) (by rw [rb_reg P hy h1 h2]; intro e; cases e)
+  rb_nvR (exOKA_rdCut hX) hVn P hy h1 h2 h
 
 theorem rb_nvTP (hVn : VcNone K Vc) (hX : ExOKA Ex K) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64}
     (hy : y ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h0 : vcpuOf y = 0#u64) :
-    NvP K Vc vcpuOf Ex (fld y off) := by
-  by_cases h : off.val < 224
-  · exact nvP_reg hX (rb_nvT hVn P hy h1 h2 h0) (by rw [rb_hv P hy h1 h]; intro e; cases e)
-  · exact rb_nvP hVn hX P hy (by omega) h2 (Or.inl h0)
+    NvP K Vc vcpuOf Ex (fld y off) :=
+  rb_nvTR (exOKA_rdCut hX) hVn P hy h1 h2 h0
 
 theorem rb_nvRegP (hVn : VcNone K Vc) (hX : ExOKA Ex K) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y r : U64}
-    (hy : y ∈ T) (h0 : vcpuOf y = 0#u64) (hr : r.val < 384) : NvP K Vc vcpuOf Ex (regA y r) := by
-  obtain ⟨k, hk, e⟩ := regA_eq (P.tp y hy) hr
-  rw [e]; exact rb_nvP hVn hX P (off := k) hy (by omega) (by omega) (Or.inl h0)
+    (hy : y ∈ T) (h0 : vcpuOf y = 0#u64) (hr : r.val < 384) : NvP K Vc vcpuOf Ex (regA y r) :=
+  rb_nvRegR (exOKA_rdCut hX) hVn P hy h0 hr
 
 theorem rb_nvNodeP (hVn : VcNone K Vc) (hX : ExOKA Ex K) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {o : U64}
     (ho : o.val < 4288) : NvP K Vc vcpuOf Ex (L.nodeAt s (L.cpu s) o) :=
-  nvP_reg hX (rb_nvNode hVn P ho) (by rw [P.lay.node _ _ (P.inNode o ho)]; intro e; cases e)
+  rb_nvNodeR (exOKA_rdCut hX) hVn P ho
 
 theorem rb_nvKsP (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) (hO : VcOut Vc (L.ksb s) (L.mem s))
     (hX : ExOKA Ex K) {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
     NvP K Vc vcpuOf Ex (core.num.U64.wrapping_add (L.ksb s) o) :=
-  ⟨rb_nvKs P hO ho h8, by rw [← P.kb]; exact hX.ks o (by omega)⟩
+  rb_nvKsR (exOKA_rdCut hX) P hO ho h8
 
 theorem rb_scCutP (hVn : VcNone K Vc) (hX : ExOKA Ex K) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {c : U64}
     (hc : c ∈ Scs) : ScAcc (NvP K Vc vcpuOf Ex) (NcW K Vc vcpuOf) c (Z c) :=
-  have S := rb_scCut hVn P hc
-  ⟨fun b ha hb => nvP_reg hX (S.rd b ha hb) (by rw [rb_scReg P hc hb]; intro e; cases e), S.wr, S.cons⟩
+  rb_scCutR (exOKA_rdCut hX) hVn P hc
 
 end base
 
@@ -120,26 +121,18 @@ variable {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} {Ex : U64 → Prop}
 
 theorem nvd_rscP (hVn : VcNone K Vc) (hX : ExOKA Ex K) {b p : U64} (hr : region K b = .sc p) :
     NvP K Vc vcpuOf Ex b :=
-  nvP_reg hX (nvd_rsc hVn hr) (by rw [hr]; intro e; cases e)
+  nvd_rscR (exOKA_rdCut hX) hVn hr
 
 /-- A capability slot's two cap words are outside the joint cut. -/
 theorem nv_slotP (hVn : VcNone K Vc) (hX : ExOKA Ex K) (hl : VmLayA K) {sl : U64} (h : sl ∈ K.slots) :
-    NvP K Vc vcpuOf Ex sl ∧ NvP K Vc vcpuOf Ex (core.num.U64.wrapping_add sl 8#u64) := by
-  have hf := hl.slotf sl h
-  have hv : (core.num.U64.wrapping_add sl 8#u64).val = sl.val + 8 := by
-    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-  obtain ⟨n0, n8⟩ := nv_slot (vcpuOf := vcpuOf) hVn hl h
-  exact ⟨nvP_reg hX n0 (by rw [hl.slotw sl h sl ⟨le_refl _, by omega⟩]; intro e; cases e),
-    nvP_reg hX n8 (by rw [hl.slotw sl h _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩]; intro e; cases e)⟩
+    NvP K Vc vcpuOf Ex sl ∧ NvP K Vc vcpuOf Ex (core.num.U64.wrapping_add sl 8#u64) :=
+  nv_slotR (exOKA_rdCut hX) hVn hl h
 
 /-- A word of a notification's 64 bytes is outside the joint cut. -/
 theorem nv_ntfnWP (hVn : VcNone K Vc) (hX : ExOKA Ex K) {p : U64}
     (hreg : ∀ b, OwnMap.InW p 64 b → region K b = .ntfn p) (hfit : p.val + 64 ≤ 2 ^ 64) {o : U64}
-    (ho : o.val < 64) : NvP K Vc vcpuOf Ex (core.num.U64.wrapping_add p o) := by
-  have hv : (core.num.U64.wrapping_add p o).val = p.val + o.val := by
-    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-  have hr := hreg _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩
-  exact nvP_reg hX (nv_ntfnW hVn hreg hfit ho) (by rw [hr]; intro e; cases e)
+    (ho : o.val < 64) : NvP K Vc vcpuOf Ex (core.num.U64.wrapping_add p o) :=
+  nv_ntfnWR (exOKA_rdCut hX) hVn hreg hfit ho
 
 end words
 

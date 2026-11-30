@@ -280,6 +280,19 @@ theorem nvd_rslot (hVn : VcNone K Vc) {b p : U64} (hr : region K b = .slot p) : 
 theorem nvd_rsc (hVn : VcNone K Vc) {b p : U64} (hr : region K b = .sc p) : ¬ VDataA K Vc vcpuOf b :=
   nvd_of (ngR_rsc hr) (n7_of_ne hVn (by rw [hr]; intro e; cases e))
 
+/-- **A read cut below the words outside `VDataA`** (P2-A64X gen 19: the excluded-set generalisation of the
+route-C word lemmas, x86_64 `P2/E2EPSl.lean`'s pattern): `R` holds every word outside `VDataA` that lies in a region
+other than `.none`, and every such word of the kernel-state globals `[ksb, ksb + 223488)`. Instances: the words
+outside `VDataA` (`rdCutA_nv`) and, for an excluded set `Ex` with `ExOKA Ex`, the words outside `VDataA ∨ Ex`
+(`P2/AvoidPA.lean`'s `exOKA_rdCut`). -/
+structure RdCutA (K : KLayout) (Vc : Set U64) (vcpuOf : U64 → U64) (R : U64 → Prop) : Prop where
+  reg : ∀ b, ¬ VDataA K Vc vcpuOf b → region K b ≠ .none → R b
+  ks : ∀ o : U64, o.val < 223488 → ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add K.ksb o) →
+    R (core.num.U64.wrapping_add K.ksb o)
+
+theorem rdCutA_nv : RdCutA K Vc vcpuOf (fun b => ¬ VDataA K Vc vcpuOf b) :=
+  ⟨fun _ h _ => h, fun _ _ h => h⟩
+
 end words
 
 section vm

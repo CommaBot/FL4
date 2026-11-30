@@ -165,6 +165,68 @@ theorem nv_ntfnW {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} (hVn : VcNo
   have hr := hreg _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩
   exact nvd_of (ngR_of_ne fun t => by rw [hr]; intro e; cases e) (n7_of_ne hVn (by rw [hr]; intro e; cases e))
 
+/-! ## The same words in a read cut `R` (`RdCutA`, P2-A64X gen 19)
+
+Each `rb_*R` / `nv*R` lemma is its `NvA` counterpart's word placed in `R` by the region (or kernel-global) fact
+behind it; at `R := NvA` (`rdCutA_nvA`) it is the counterpart, at `R := NvP Ex` (`P2/AvoidPA.lean`) the joint cut. -/
+
+theorem rdCutA_nvA {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} : RdCutA K Vc vcpuOf (NvA K Vc vcpuOf) :=
+  rdCutA_nv
+
+section baseR
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout}
+variable {Vc : Set U64} {vcpuOf : U64 → U64} {s : S} {R : U64 → Prop}
+
+theorem rb_nvR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {y off : U64} (hy : y ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
+    (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) : R (fld y off) :=
+  hR.reg _ (rb_nv hVn P hy h1 h2 h) (by rw [rb_reg P hy h1 h2]; intro e; cases e)
+
+theorem rb_nvTR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {y off : U64} (hy : y ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h0 : vcpuOf y = 0#u64) :
+    R (fld y off) := by
+  by_cases h : off.val < 224
+  · exact hR.reg _ (rb_nvT hVn P hy h1 h2 h0) (by rw [rb_hv P hy h1 h]; intro e; cases e)
+  · exact rb_nvR hR hVn P hy (by omega) h2 (Or.inl h0)
+
+theorem rb_nvRegR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {y r : U64} (hy : y ∈ T) (h0 : vcpuOf y = 0#u64) (hr : r.val < 384) : R (regA y r) := by
+  obtain ⟨k, hk, e⟩ := regA_eq (P.tp y hy) hr
+  rw [e]; exact rb_nvR hR hVn P (off := k) hy (by omega) (by omega) (Or.inl h0)
+
+theorem rb_nvNodeR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {o : U64} (ho : o.val < 4288) : R (L.nodeAt s (L.cpu s) o) :=
+  hR.reg _ (rb_nvNode hVn P ho) (by rw [P.lay.node _ _ (P.inNode o ho)]; intro e; cases e)
+
+theorem rb_nvKsR (hR : RdCutA K Vc vcpuOf R) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hO : VcOut Vc (L.ksb s) (L.mem s)) {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
+    R (core.num.U64.wrapping_add (L.ksb s) o) := by
+  rw [← P.kb]; exact hR.ks o (by omega) (by rw [P.kb]; exact rb_nvKs P hO ho h8)
+
+theorem rb_scCutR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {c : U64} (hc : c ∈ Scs) : ScAcc R (NcW K Vc vcpuOf) c (Z c) :=
+  have Sa := rb_scCut hVn P hc
+  ⟨fun b ha hb => hR.reg _ (Sa.rd b ha hb) (by rw [rb_scReg P hc hb]; intro e; cases e), Sa.wr, Sa.cons⟩
+
+end baseR
+
+section wordsR
+variable {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} {R : U64 → Prop}
+
+theorem nvd_rscR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) {b p : U64} (hr : region K b = .sc p) : R b :=
+  hR.reg _ (nvd_rsc hVn hr) (by rw [hr]; intro e; cases e)
+
+theorem nv_ntfnWR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) {p : U64}
+    (hreg : ∀ b, InW p 64 b → region K b = .ntfn p) (hfit : p.val + 64 ≤ 2 ^ 64) {o : U64} (ho : o.val < 64) :
+    R (core.num.U64.wrapping_add p o) := by
+  have hv : (core.num.U64.wrapping_add p o).val = p.val + o.val := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hr := hreg _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩
+  exact hR.reg _ (nv_ntfnW hVn hreg hfit ho) (by rw [hr]; intro e; cases e)
+
+end wordsR
+
 /-! ## The accepted run's words at the cut -/
 
 section acc
