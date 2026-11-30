@@ -13,6 +13,9 @@ P1 (aarch64, gen 154): **the write sets of `decode_run`'s steps** (Architect rul
 * **`smp.remote_tcb_stall.rnv`** (QueueVsWs's `stall.vw` text: node words only) and **`vcpu.complete_run.rnv`**
   (QueueVsWs's `complete_run.vw` text with `VcTy` replaced by the explicit facts it reads: the run VCPU in `Vc`, the
   `Vc` VCPUs' `VcWords`, `UsrW` of `U` and the thread's `RunBuf U`).
+* (gen 164, main #139 re-extraction after #130) `write_state_from_frame` takes the pre-read VGIC words `vgic`
+  (implicit argument of `.gen` / `.vcjw`); loop 0 copies the sanitised `[u64; 16]` (`WsfH.lrLoop0` takes the array,
+  measure `16 - i`, no `lrs` bound); VMPIDR_EL2 only without EL1_SYSREGS — as #139's QueueDecVcpuStA.
 
 Named premises: none. Case facts: none.
 -/
@@ -100,10 +103,10 @@ theorem WsfH.copyFrom (G : WsfH st T vc P) {f lo e : U64} (he : e.val < 64) {s :
     · rw [if_neg hr, WP.spec_ok]; exact w1
   · exact h
 
-theorem WsfH.lrLoop0 (G : WsfH st T vc P) {f lrs : U64} {g : Bool} (hl : lrs.val ≤ 16) (s : S) (r : U64)
-    (h : P s) : vcpu.write_state_from_frame_loop0 st s vc f lrs g r ⦃ P ⦄ := by
+theorem WsfH.lrLoop0 (G : WsfH st T vc P) {lrs : U64} (arr : Aeneas.Std.Array U64 16#usize) (s : S) (r : U64)
+    (h : P s) : vcpu.write_state_from_frame_loop0 st s vc arr lrs r ⦃ P ⦄ := by
   unfold vcpu.write_state_from_frame_loop0
-  apply loop.spec_decr_nat (measure := fun x : S × U64 => lrs.val - x.2.val)
+  apply loop.spec_decr_nat (measure := fun x : S × U64 => 16 - x.2.val)
     (inv := fun x : S × U64 => P x.1)
   · rintro ⟨s1, r1⟩ w1
     dsimp only at w1 ⊢
@@ -111,18 +114,19 @@ theorem WsfH.lrLoop0 (G : WsfH st T vc P) {f lrs : U64} {g : Bool} (hl : lrs.val
     simp only [lift, bind_ok, L.read_eq, fl4_abi.consts.vcpu_reg.VGIC_LR0]
     by_cases hr : r1 < lrs
     · rw [if_pos hr]
-      have hr' : r1.val < lrs.val := hr
-      have hx : (core.num.U64.wrapping_add 48#u64 r1).val = 48 + r1.val := by
-        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      step as ⟨i, hi⟩
-      refine WP.spec_bind (P0.vcpu.sanitize_vgic_lr.p0 _ _) fun o _ => ?_
-      refine WP.spec_bind (Pₘ := fun x => P x) ?_ fun s2 h2 => ?_
-      · rcases o with _ | san
-        · exact (WP.spec_ok _).2 w1
-        · exact G.regSet w1 (by rw [hx]; omega)
-      step as ⟨r2, hr2⟩
-      try rw [WP.spec_ok]
-      exact ⟨h2, by first | omega | (dsimp only; omega)⟩
+      by_cases h16 : r1 < 16#u64
+      · rw [if_pos h16]
+        have hr' : r1.val < 16 := h16
+        have hx : (core.num.U64.wrapping_add 48#u64 r1).val = 48 + r1.val := by
+          simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+        have hl : (UScalar.cast .Usize r1 : Usize).val < arr.val.length := by
+          rw [arr.property, cast_usize_small (by omega)]; simp; omega
+        refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec _ _ hl) fun i3 _ => ?_
+        refine WP.spec_bind (G.regSet w1 (by rw [hx]; omega)) fun s2 h2 => ?_
+        step as ⟨r2, hr2⟩
+        try rw [WP.spec_ok]
+        exact ⟨h2, by first | omega | (dsimp only; omega)⟩
+      · rw [if_neg h16, WP.spec_ok]; exact w1
     · rw [if_neg hr, WP.spec_ok]; exact w1
   · exact h
 
@@ -162,7 +166,9 @@ local macro "gprG" hh:term : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 /-- **`write_state_from_frame` keeps any `WsfH` invariant** (QueueDecVcpuStA's `vcj` walk). -/
 theorem vcpu.write_state_from_frame.gen (hA : P0.ArchTotal ar) (G : WsfH st T vc P) (s : S) (a : A)
-    (f mask : U64) (h : P s) : vcpu.write_state_from_frame st ar s a vc f mask ⦃ s' => P s' ⦄ := by
+    (f mask : U64) {vgic : U64 × Aeneas.Std.Array U64 16#usize} (h : P s) :
+    vcpu.write_state_from_frame st ar s a vc f mask vgic ⦃ s' => P s' ⦄ := by
+  obtain ⟨hcr, arr⟩ := vgic
   unfold vcpu.write_state_from_frame
   rw [eq_of_spec_fd P0.Consts.fl4_abi.consts.vcpu_state_mask.EL1_SYSREGS.spec,
     eq_of_spec_fd P0.Consts.fl4_abi.consts.vcpu_state_mask.HYP.spec,
@@ -186,8 +192,12 @@ theorem vcpu.write_state_from_frame.gen (hA : P0.ArchTotal ar) (G : WsfH st T vc
     · exact (WP.spec_ok _).2 h
   refine WP.spec_bind (Pₘ := fun x => P x) ?_ fun s2 h2 => ?_
   · split
-    · step as ⟨i4, _⟩
-      refine WP.spec_bind (G.regSet h1 (by simp)) fun s3 h3 => ?_
+    · -- #130: VMPIDR_EL2 only when EL1_SYSREGS is not also written
+      refine WP.spec_bind (Pₘ := fun x => P x) ?_ fun s3 h3 => ?_
+      · split
+        · step as ⟨i4, _⟩
+          exact G.regSet h1 (by simp)
+        · exact (WP.spec_ok _).2 h1
       step as ⟨i7, _⟩
       refine WP.spec_bind (G.regSet h3 (by simp)) fun s4 h4 => ?_
       step as ⟨i10, _⟩
@@ -210,8 +220,7 @@ theorem vcpu.write_state_from_frame.gen (hA : P0.ArchTotal ar) (G : WsfH st T vc
   split
   · refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
     refine WP.spec_bind (hA.vcpu_gic_version a) fun i8 _ => ?_
-    step as ⟨i9, _⟩
-    refine WP.spec_bind (P0.vcpu.sanitize_vgic_hcr.p0 _ _) fun i12 _ => ?_
+    try simp only [uncurry_apply_pair]
     refine WP.spec_bind (G.regSet h3 (by simp)) fun s4 h4 => ?_
     step as ⟨i13, _⟩
     refine WP.spec_bind (G.regSet h4 (by simp)) fun s5 h5 => ?_
@@ -220,16 +229,15 @@ theorem vcpu.write_state_from_frame.gen (hA : P0.ArchTotal ar) (G : WsfH st T vc
     · split
       · exact G.copyFrom (by simp) h6
       · exact (WP.spec_ok _).2 h6
-    refine WP.spec_bind (G.lrLoop0 hl _ _ h7) fun s8 h8 => ?_
+    refine WP.spec_bind (G.lrLoop0 _ _ _ h7) fun s8 h8 => ?_
     refine WP.spec_bind (G.sync h8 (by omega)) fun s9 h9 => ?_
     gprG h9
   · split
     · refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
       refine WP.spec_bind (hA.vcpu_gic_version a) fun i10 _ => ?_
-      step as ⟨i11, _⟩
-      refine WP.spec_bind (P0.vcpu.sanitize_vgic_hcr.p0 _ _) fun i14 _ => ?_
+      try simp only [uncurry_apply_pair]
       refine WP.spec_bind (G.regSet h3 (by simp)) fun s4 h4 => ?_
-      refine WP.spec_bind (G.lrLoop0 hl _ _ h4) fun s5 h5 => ?_
+      refine WP.spec_bind (G.lrLoop0 _ _ _ h4) fun s5 h5 => ?_
       refine WP.spec_bind (G.sync h5 (by omega)) fun s6 h6 => ?_
       gprG h6
     · gprG h3
@@ -244,8 +252,8 @@ set_option maxHeartbeats 1000000 in
 /-- **`write_state_from_frame` keeps `VcJ` within `WsfW`** (module docstring). -/
 theorem vcpu.write_state_from_frame.vcjw (hA : P0.ArchTotal ar) {s0 : S} (hU0 : UserOK st T Cs Ω H U s0)
     {vc : U64} (hw : VcWords Ω Sg vc) (s : S) (a : A) (f mask : U64)
-    (h : VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s) :
-    vcpu.write_state_from_frame st ar s a vc f mask ⦃ s' => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s' ∧
+    {vgic : U64 × Aeneas.Std.Array U64 16#usize} (h : VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s) :
+    vcpu.write_state_from_frame st ar s a vc f mask vgic ⦃ s' => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc s' ∧
       WritesIn st s s' (WsfW T vc) ⦄ := by
   refine vcpu.write_state_from_frame.gen (P := fun x => VcJ st T Cs Ω H Sg Rp Scs Nt Z Ac s0 vc x ∧
     WritesIn st s x (WsfW T vc)) hA ⟨fun x o v hx h0 ho h8 => ⟨hx.1.wr hw ho h8 (by omega),

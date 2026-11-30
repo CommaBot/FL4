@@ -16,6 +16,8 @@ the bound thread's registers (WriteState, `DfW` words through MdbRegL's `set_reg
 * **`vcpu.decode_state_transfer.vq`** (QueueDecVcpuStA's `decode_state_transfer.dec` walk with the frame from
   `frU_of` in place of [P] `VcpuStA.frame` and the `TCB` word from `DelIn.vty` in place of [P] `VcpuStA.tcb`) and
   **`syscall.decode_invocation.vcSt_armQIAt`** (ReadState ∨ WriteState).
+* (gen 164, main #139 re-extraction after #130) WriteState: `read_vgic_frame`'s `none` (error) / `some` (stall,
+  restart, write) arms replace `validate_vgic_lrs`; `write_state_from_frame` takes the VGIC words.
 
 Named premises: none. Case facts: none new (`DelIn`, `HeapKsOff`; `vc ∈ Vc` by `DelIn.vcc` at the invoked slot; the
 extra slot in `OS` by `SysPlace.ext`).
@@ -268,8 +270,12 @@ theorem vcpu.decode_state_transfer.vq (hA : P0.ArchTotal ar) {s : S} {vc slot : 
     tbT
     tbT
     refine spec_ite (fun _ => ?_) (fun _ => by stWT)
-    refine WP.spec_bind (P0.vcpu.validate_vgic_lrs.p0 st s _ lrs _ hS (by omega)) fun b1 _ => ?_
-    refine spec_ite (fun _ => by stWT) (fun _ => by errT)
+    refine WP.spec_bind (P0.vcpu.read_vgic_frame.p0 st s _ lrs _ hS) fun o _ => ?_
+    rcases o with _ | v
+    · try dsimp only
+      errT
+    · try dsimp only
+      stWT
 
 local macro "lbl_neT" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.ARMVCPUSetTCB, fl4_abi.label.ARMVCPUInjectIRQ, fl4_abi.label.ARMVCPUReadReg,

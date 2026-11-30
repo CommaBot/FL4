@@ -19,6 +19,10 @@ P1 (aarch64, gen 154): **VCPU Run (`decode_run`) to `ArmQIAt ∧ TabKeepOrZero`*
   `write_state_from_frame.vcjw`, `RUN_CALLER` / `RUN_OFFSET` / `RUN_OUT_MASK`, `RUN_VCPU(ct) := vc`,
   `set_thread_state ct TS_RUNNING_VM`, `vcpu.check.rq`; closed by MdbRunF's `DMU.ofTc` (`ct` runnable at the decode,
   read as a `DMU 0 0` step: `ct` live before), `SysL.dfMDU` and `ofRunW0`. **`syscall.decode_invocation.run_armQIAt`**.
+* (gen 164, main #139 re-extraction after #130 / #134) `decode_run`: the caller may not have a bound VCPU (an error
+  leaf), `read_vgic_frame`'s `none` (error) / `some` arms replace `validate_vgic_lrs`, the bound TCB is stalled only
+  when not `TS_INACTIVE` (the skip is the identity step), the flushes return the VGIC words — as #139's
+  QueueDecVcpuRunB.
 
 Named premises: none. Case facts: none new (`DelIn`, `HeapKsOff` as the other arms; `vc ∈ Vc` by `DelIn.vcc` at the
 invoked slot).
@@ -351,16 +355,29 @@ local macro "tbQ" : tactic => `(tactic| (refine WP.spec_bind (Pₘ := fun _ => T
 set_option hygiene false in
 /-- `decode_run`'s tail from the stall of the bound TCB (both branches of the VGIC check). -/
 local macro "runQ" : tactic => `(tactic| (
-  refine WP.spec_bind (WP.spec_and (smp.remote_tcb_stall.ub hA c0 a _)
-    (smp.remote_tcb_stall.rnv (Vc := Vc) (U := U0) (ct := L.curW s) hA c0 a _)) ?_
-  rintro ⟨s2, a1⟩ ⟨⟨F2, -, -⟩, w2, k2⟩
+  -- #134: the bound TCB is stalled unless it is inactive
+  step with obj.Tcb.state.spec as ⟨i18, _⟩
+  refine WP.spec_bind (Pₘ := fun r : S × A =>
+      UbF st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s r.1 ∧
+      WritesIn st s r.1 (RnV st H.tcbs Cs Vc U0 (L.curW s) (L.ksb s)) ∧
+      ∀ b ∈ H.omega, L.mem r.1 b = L.mem s b) ?_ ?_
+  · split
+    · refine WP.spec_mono (WP.spec_and (smp.remote_tcb_stall.ub hA c0 a _)
+        (smp.remote_tcb_stall.rnv (Vc := Vc) (U := U0) (ct := L.curW s) hA c0 a _)) ?_
+      rintro ⟨s2', a1'⟩ ⟨⟨F, -, -⟩, w, k⟩
+      exact ⟨F, w, k⟩
+    · exact (WP.spec_ok _).2 ⟨UbF.refl c0, WritesIn.refl _ _, fun _ _ => rfl⟩
+  rintro ⟨s2, a1⟩ ⟨F2, w2, k2⟩
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   have d2 := stp c0 (RQ.refl s) w2 F2.idle
   have tc2 : L.mem s2 (wa vc vcpu.TCB) = 0#u64 ∨ L.mem s2 (wa vc vcpu.TCB) ∈ H.tcbs := by
     rw [vcpu.tcb_off, k2 _ (hw 0#u64 (by simp) (by simp)).2.1, ← vcpu.tcb_off]; exact hT0
   step with LawfulStore.cur_cpu_spec as ⟨cc, ecc⟩
   try simp only [lift, bind_ok, L.read_eq]
-  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) fun a2 _ => ?_
+  -- the flushes (Arch only); #130: with the sanitised VGIC words
+  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) ?_
+  first | (rintro ⟨a2, vg⟩ -) | (intro a2 _)
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   try simp only [lift, bind_ok, L.write_eq]
   have hx8 := hw vcpu.OWNER_CPU (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU])
   obtain ⟨F3, -, -⟩ := UbF.omega (v := core.num.U64.wrapping_add cc 1#u64) F2.cur hx8.1 hx8.2.1 hx8.2.2
@@ -487,6 +504,9 @@ theorem vcpu.decode_run.runQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U
   try simp only [lift, bind_ok, L.read_eq]
   refine spec_ite (fun _ => by errQ) (fun ht0 => ?_)
   refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  -- #134: the current thread may not have a bound VCPU
+  tbQ
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
   refine spec_ite (fun _ => by errQ) (fun _ => ?_)
   refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
   refine WP.spec_bind (hA.vcpu_gic_version a) fun i12 _ => ?_
@@ -494,8 +514,13 @@ theorem vcpu.decode_run.runQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U
   tbQ
   try simp only [lift, bind_ok]
   refine spec_ite (fun _ => ?_) (fun _ => by runQ)
-  refine WP.spec_bind (P0.vcpu.validate_vgic_lrs.p0 st s _ lrs _ hS (by omega)) fun b1 _ => ?_
-  refine spec_ite (fun _ => by runQ) (fun _ => by errQ)
+  refine WP.spec_bind (P0.vcpu.read_vgic_frame.p0 st s _ lrs _ hS) fun o _ => ?_
+  rcases o with _ | v
+  · try dsimp only
+    errQ
+  · rcases v with ⟨vh, va⟩
+    try dsimp only
+    runQ
 
 local macro "lbl_neV" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.ARMVCPUSetTCB, fl4_abi.label.ARMVCPUInjectIRQ, fl4_abi.label.ARMVCPUReadReg,

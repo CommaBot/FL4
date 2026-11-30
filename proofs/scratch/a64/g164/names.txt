@@ -1,0 +1,11 @@
+Fl4ProofsA64.P1.W7.R.ST.WsfH.lrLoop0
+Fl4ProofsA64.P1.W7.R.ST.vcpu.write_state_from_frame.gen
+Fl4ProofsA64.P1.W7.R.ST.vcpu.write_state_from_frame.vcjw
+Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_run.runQ
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.run_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_state_transfer.vq
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcSt_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_set_tcb.armQ
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setTcb_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
