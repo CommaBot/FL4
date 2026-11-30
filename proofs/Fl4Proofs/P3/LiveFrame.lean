@@ -14,6 +14,9 @@ after).
 (mmuAD gen 42b17) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `notDbg_tw`,
 `nwrite_notDbg`, `zD_diffE`; each `JAtZ` name is a one-line corollary via `JAtZ.toB` with its statement unchanged (the
 `JAtZB` copies of gens 24-39 deleted).
+
+(mmuAD gen 42b63, the Architect's ruling 08:57Z item 2) `LiveDN.wstepXB`: `LiveDN.wstepX`'s proof stated over `JAtZB`
+in place (it reads no `ext`); `LiveDN.wstepX` is its `JAtZ.toB` corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJoint
 import Fl4Proofs.P3.ScJointFrame
@@ -496,8 +499,8 @@ set_option maxHeartbeats 4000000 in
 /-- **A step writing slot words at the slots `W` keeps `LiveDN` and
 `ZNoBlk`** (XTopJointLiveStep's `LiveDN.wstep`, with the `XTopAt` after
 and the TCB zombies' TCBs dead after). -/
-theorem LiveDN.wstepX {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
+theorem LiveDN.wstepXB {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
     (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s))
     {G' : MdbGhost} {V' : XVs} {s' : S} {a' : A}
     {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR (Z.mv G' V') s' a' σ')
@@ -631,6 +634,27 @@ theorem LiveDN.wstepX {s : S} {a : A} {σ : Fl4Spec.State Unit}
         · exact absurd hm hsW
   · obtain ⟨y0, hy0, hz0⟩ := hZ y hy p zt n hz
     rw [hks]; exact hZB y0 hy0 p zt n hz0
+
+/-- `LiveDN.wstepXB` at `JAtZ` (mmuAD gen 42b63: via `JAtZ.toB`). -/
+theorem LiveDN.wstepX {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
+    (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s))
+    {G' : MdbGhost} {V' : XVs} {s' : S} {a' : A}
+    {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR (Z.mv G' V') s' a' σ')
+    (hdead : ∀ p ∈ ZTcb (L := L) Z.th s, Sched.DeadP (L := L) H s' p)
+    (hid : σ'.idleThread = σ.idleThread) (hw : P1.WritesIn st s s' (InSlot Z.th))
+    (W : List Fl4Spec.CslotPtr)
+    (hW : ∀ sl ∈ W, ∃ p r, sl.1 = p.bv ∧ Z.th p = some (.cnode r) ∧ sl.2.length = r ∧
+      DestLive Z.th (L.mem s) (L.ksb s) p)
+    (hcW : ∀ y, IsSlot Z.th y → (∀ sl ∈ W, y ≠ cslotAddr sl) → capV (L.mem s') y = capV (L.mem s) y)
+    (hoW : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ sl ∈ W)
+    (hNO : ∀ sl ∈ W, capV (L.mem s') (cslotAddr sl) = .Null → σ'.isOriginalCap sl = false)
+    (hZ : ∀ y, IsSlot Z.th y → ∀ p zt n, capV (L.mem s') y = .Zombie p zt n →
+      ∃ y0, IsSlot Z.th y0 ∧ capV (L.mem s) y0 = .Zombie p zt n)
+    (hK2 : ∀ y0, IsSlot Z.th y0 → capV (L.mem s) y0 ≠ .Null →
+      ∃ y, IsSlot Z.th y ∧ capV (L.mem s') y ≠ .Null ∧ shape (capV (L.mem s') y) = shape (capV (L.mem s) y0)) :
+    LiveDN (L := L) Z.th H Cs G' s' σ' ∧ ZNoBlk Z.th (L.mem s') (L.ksb s') :=
+  LiveDN.wstepXB J.toB hLv hZB hX' hdead hid hw W hW hcW hoW hNO hZ hK2
 
 
 /-- **Two caps alike for the liveness bundle**: the same null-ness, containers

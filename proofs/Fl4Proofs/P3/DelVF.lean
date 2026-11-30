@@ -5,7 +5,7 @@ finaliseCapVF` is `capDeleteVF` (`recDelFG_vf`, `recDelG_vf`, `capDeleteG_vf`, a
 `finaliseCap` on every cap the loop finalises itself (`finAgree_vf`: not `FinObjKind`). So P3/DelFull's
 `delete_fullWRZG` at `finaliseCapVF` is FL4's `delete(slot, true)` against `capDeleteVF` (**`delete_fullVF`**), from a
 `DelHypsWRZG finaliseCapVF` bundle (its object-cap field `FinObjHypWRcZG finaliseCapVF`; gens 42b50–42b51 build it at
-`VmEptState`). No named premise.
+`VmEptState`). No named premise. (gen 42b62) `capRevokeG capDeleteVF` is `capRevokeVF` (`capRevokeG_vf`, `rfl`).
 -/
 import Fl4Proofs.P3.DelFull
 import Fl4Spec.Ext.VirtKernelF
@@ -21,6 +21,8 @@ theorem recDelFG_vf : recDelFG Fl4Spec.finaliseCapVF = Fl4Spec.recDelFVF (Z := U
 theorem recDelG_vf : recDelG Fl4Spec.finaliseCapVF = Fl4Spec.recDelVF (Z := Unit) := rfl
 
 theorem capDeleteG_vf : capDeleteG Fl4Spec.finaliseCapVF = Fl4Spec.capDeleteVF (Z := Unit) := rfl
+
+theorem capRevokeG_vf : capRevokeG Fl4Spec.capDeleteVF = Fl4Spec.capRevokeVF (Z := Unit) := rfl
 
 /-- `finaliseCapVF` is `finaliseCap` off the object caps. -/
 theorem finAgree_vf : FinAgree Fl4Spec.finaliseCapVF := by

@@ -178,6 +178,11 @@ old ones (a final ASID pool cap's `deleteAsidPool` clears one), in place; `mono`
 statements unchanged.
 
 (gen 42b50, the Architect's ruling item 2) **`UnmappedEmpty.keepG`** / **`EptCore.frameG`**: `keepI` / `frameI` generalised in place to an unmapped `Ept` cap moved along an injective relabelling `g` of the slots (the deletion's swap, P3/VmDelSlot); `keepI` / `frameI` are their `g = id` instances, statements unchanged.
+
+(gen 42b63, the Architect's ruling 08:57Z item 1) **`UnmappedEmpty.keepGA`** / **`EptCore.frameGA`**: `keepG` / `frameG`
+generalised in place to an `Ept` cap after equal to one before up to an unmapped cap's ASID and guest address (a CNode
+move or rotate, read off the spec, whose `absCap` forgets them); `keepG` / `frameG` are their instances, statements
+unchanged.
 -/
 import Fl4Proofs.P3.VmStateNat
 import Fl4Proofs.P3.JAtZV3EptRel
@@ -650,6 +655,34 @@ theorem eptCore_empty (hE : ∀ r l es, σ.kheap r ≠ some (.archObj (.ept l es
   named := EptNamed.empty hT htab
   tbl _ h := h.elim
 
+/-- **`UnmappedEmpty` across a step whose slot `Ept` caps are old ones up to an unmapped cap's ASID and guest address,
+an unmapped one at its slot's image under an injective relabelling `g`** (gen 42b63: `keepG`'s proof generalised in
+place, for a CNode move read off the spec, whose `absCap` forgets an unmapped cap's ASID and address; `keepG` is its
+instance). -/
+theorem UnmappedEmpty.keepGA (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap} {s' : S} {σ' : Fl4Spec.State Unit}
+    (g : U64 → U64) (hg : ∀ y y', IsSlot th' y → IsSlot th' y' → g y = g y' → y = y')
+    (hcap : ∀ y, IsSlot th' y → ∀ p l a v (mm : Bool), capV (L.mem s') y = .Ept p l mm a v →
+      ∃ y0, IsSlot th y0 ∧ (∃ a0 v0, capV (L.mem s) y0 = .Ept p l mm a0 v0 ∧ (mm = true → a0 = a ∧ v0 = v)) ∧
+        (mm = false → y0 = g y))
+    (hm : ∀ t ∈ X, ∀ i : BitVec 9, L.mem s' (eptA t i) = L.mem s (eptA t i))
+    (hxk : ∀ t ∈ X, σ'.kheap t.bv = σ.kheap t.bv)
+    (hge : ∀ e, GuestEntry σ' e → GuestEntry σ e) :
+    UnmappedEmpty th' XL (L.mem s') σ' := by
+  intro y hy p l a v hc
+  obtain ⟨y0, hy0, ⟨a0, v0, hc0, -⟩, hyy⟩ := hcap y hy p l a v false hc
+  have e0 : y0 = g y := hyy rfl
+  have hpX : p ∈ X := by have h := C.exte.cap y0 hy0; rw [hc0] at h; exact h
+  obtain ⟨h1, h2, h3, h4⟩ := C.ue y0 hy0 p l a0 v0 hc0
+  refine ⟨fun i => by rw [hm p hpX i]; exact h1 i, by rw [hxk p hpX]; exact h2, ?_,
+    fun e he h1' => h4 e (hge e he) h1'⟩
+  intro y' hy' hne l' mm a' v' hc'
+  obtain ⟨y1, hy1, ⟨a1, v1, hc1, -⟩, hyy1⟩ := hcap y' hy' p l' a' v' mm hc'
+  have hne1 : y1 ≠ y0 := by
+    cases mm with
+    | false => rw [hyy1 rfl, e0]; exact fun e => hne (hg y' y hy' hy e)
+    | true => intro e; rw [e, hc0] at hc1; cases hc1
+  exact h3 y1 hy1 hne1 l' mm a1 v1 hc1
+
 /-- **`UnmappedEmpty` across a step whose slot `Ept` caps are old ones, an unmapped one at its slot's image under an
 injective relabelling `g`** (gen 42b50: `keepI`'s proof generalised in place, for the deletion's swap; `keepI` is
 its instance at `g = id`). -/
@@ -660,21 +693,9 @@ theorem UnmappedEmpty.keepG (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap
     (hm : ∀ t ∈ X, ∀ i : BitVec 9, L.mem s' (eptA t i) = L.mem s (eptA t i))
     (hxk : ∀ t ∈ X, σ'.kheap t.bv = σ.kheap t.bv)
     (hge : ∀ e, GuestEntry σ' e → GuestEntry σ e) :
-    UnmappedEmpty th' XL (L.mem s') σ' := by
-  intro y hy p l a v hc
-  obtain ⟨y0, hy0, hc0, hyy⟩ := hcap y hy p l a v false hc
-  have e0 : y0 = g y := hyy rfl
-  have hpX : p ∈ X := by have h := C.exte.cap y0 hy0; rw [hc0] at h; exact h
-  obtain ⟨h1, h2, h3, h4⟩ := C.ue y0 hy0 p l a v hc0
-  refine ⟨fun i => by rw [hm p hpX i]; exact h1 i, by rw [hxk p hpX]; exact h2, ?_,
-    fun e he h1' => h4 e (hge e he) h1'⟩
-  intro y' hy' hne l' mm a' v' hc'
-  obtain ⟨y1, hy1, hc1, hyy1⟩ := hcap y' hy' p l' a' v' mm hc'
-  have hne1 : y1 ≠ y0 := by
-    cases mm with
-    | false => rw [hyy1 rfl, e0]; exact fun e => hne (hg y' y hy' hy e)
-    | true => intro e; rw [e, hc0] at hc1; cases hc1
-  exact h3 y1 hy1 hne1 l' mm a' v' hc1
+    UnmappedEmpty th' XL (L.mem s') σ' :=
+  UnmappedEmpty.keepGA C g hg (fun y hy p l a v mm hc => let ⟨y0, h1, h2, h3⟩ := hcap y hy p l a v mm hc;
+    ⟨y0, h1, ⟨a, v, h2, fun _ => ⟨rfl, rfl⟩⟩, h3⟩) hm hxk hge
 
 /-- **`UnmappedEmpty` across a step whose slot `Ept` caps are old ones** (gen 42b4): each `Ept` cap after is the cap
 of some slot before (a mapped one possibly copied to a new slot, an unmapped one at its own slot), the words of the
@@ -730,15 +751,16 @@ theorem EptCore.walkZ (C : EptCore (L := L) X XL th s σ) {σ' : Fl4Spec.State U
       rw [hl hu] at h0; exact ⟨_, h0⟩
     · exact ⟨_, by rw [hxk u hu hu0]; exact hk0⟩
 
-/-- **`EptCore` across writes outside the table words of `X`**, its slot `Ept` caps old ones, an unmapped one at
-its slot's image under an injective relabelling `g` (gen 42b50: `frameI`'s proof generalised in place, for the
-deletion's swap; `frameI` is its instance at `g = id`). -/
-theorem EptCore.frameG (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap} {s' : S} {σ' : Fl4Spec.State Unit}
+/-- **`EptCore` across writes outside the table words of `X`**, its slot `Ept` caps old ones up to an unmapped cap's ASID
+and guest address, an unmapped one at its slot's image under an injective relabelling `g` (gen 42b63: `frameG`'s proof
+generalised in place, `UnmappedEmpty.keepGA`; `frameG` is its instance). -/
+theorem EptCore.frameGA (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap} {s' : S} {σ' : Fl4Spec.State Unit}
     (g : U64 → U64) (hg : ∀ y y', IsSlot th' y → IsSlot th' y' → g y = g y' → y = y')
     {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
     (hW : ∀ b, W b → ∀ t ∈ X, b.val < t.val ∨ t.val + 4096 ≤ b.val)
     (hcap : ∀ y, IsSlot th' y → ∀ p l a v (mm : Bool), capV (L.mem s') y = .Ept p l mm a v →
-      ∃ y0, IsSlot th y0 ∧ capV (L.mem s) y0 = .Ept p l mm a v ∧ (mm = false → y0 = g y))
+      ∃ y0, IsSlot th y0 ∧ (∃ a0 v0, capV (L.mem s) y0 = .Ept p l mm a0 v0 ∧ (mm = true → a0 = a ∧ v0 = v)) ∧
+        (mm = false → y0 = g y))
     (hX' : JExtEpt (L := L) X th' s')
     (hxk : ∀ t ∈ X, σ'.kheap t.bv = σ.kheap t.bv)
     (hne : ∀ r l es, σ'.kheap r = some (.archObj (.ept l es)) →
@@ -760,15 +782,15 @@ theorem EptCore.frameG (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap} {s'
     · obtain ⟨l', es', h⟩ := hne r l es hk
       exact C.rel.spec r l' es' h
   capL y hy p l a v mm hc := by
-    obtain ⟨y0, hy', hc', -⟩ := hcap y hy p l a v mm hc
-    exact C.capL y0 hy' p l a v mm hc'
+    obtain ⟨y0, hy', ⟨a0, v0, hc', -⟩, -⟩ := hcap y hy p l a v mm hc
+    exact C.capL y0 hy' p l a0 v0 mm hc'
   exte := hX'
   tag e he h1 := C.tag e (hge e he) h1
   ks t ht := by rw [hw.1]; exact C.ks t ht
   sep t ht o ko' ho hne' := by
     obtain ⟨ko, hko, hb⟩ := hsz o ko' ho
     unfold EptApart; rw [hb]; exact C.sep t ht o ko hko hne'
-  ue := UnmappedEmpty.keepG C g hg hcap (fun t ht i => by
+  ue := UnmappedEmpty.keepGA C g hg hcap (fun t ht i => by
       have hp := C.rel.place t ht
       have e := eptA_val hp.2 i
       have hi9 := i.isLt
@@ -779,6 +801,26 @@ theorem EptCore.frameG (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap} {s'
     (fun e he _ => Or.inl (hge e he))
   named := hnm
   tbl := C.tbl
+
+/-- **`EptCore` across writes outside the table words of `X`**, its slot `Ept` caps old ones, an unmapped one at
+its slot's image under an injective relabelling `g` (gen 42b50: `frameI`'s proof generalised in place, for the
+deletion's swap; `frameI` is its instance at `g = id`). -/
+theorem EptCore.frameG (C : EptCore (L := L) X XL th s σ) {th' : TypedHeap} {s' : S} {σ' : Fl4Spec.State Unit}
+    (g : U64 → U64) (hg : ∀ y y', IsSlot th' y → IsSlot th' y' → g y = g y' → y = y')
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hW : ∀ b, W b → ∀ t ∈ X, b.val < t.val ∨ t.val + 4096 ≤ b.val)
+    (hcap : ∀ y, IsSlot th' y → ∀ p l a v (mm : Bool), capV (L.mem s') y = .Ept p l mm a v →
+      ∃ y0, IsSlot th y0 ∧ capV (L.mem s) y0 = .Ept p l mm a v ∧ (mm = false → y0 = g y))
+    (hX' : JExtEpt (L := L) X th' s')
+    (hxk : ∀ t ∈ X, σ'.kheap t.bv = σ.kheap t.bv)
+    (hne : ∀ r l es, σ'.kheap r = some (.archObj (.ept l es)) →
+      ∃ l' es', σ.kheap r = some (.archObj (.ept l' es')))
+    (hge : ∀ e, GuestEntry σ' e → GuestEntry σ e)
+    (hsz : ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko)
+    (h5 : EptSlotStep th th' (L.mem s) (L.mem s')) (hnm : EptNamed th' (L.mem s') σ') :
+    EptCore (L := L) X XL th' s' σ' :=
+  C.frameGA g hg hw hW (fun y hy p l a v mm hc => let ⟨y0, h1, h2, h3⟩ := hcap y hy p l a v mm hc;
+    ⟨y0, h1, ⟨a, v, h2, fun _ => ⟨rfl, rfl⟩⟩, h3⟩) hX' hxk hne hge hsz h5 hnm
 
 /-- **`EptCore` across writes outside the table words of `X`**, its slot `Ept` caps old ones (`UnmappedEmpty.keepI`;
 gen 42b4: a mapped cap may be copied to a new slot). -/

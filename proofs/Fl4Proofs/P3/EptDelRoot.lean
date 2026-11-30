@@ -9,7 +9,8 @@ delete of such a cap.
 * FL4's loop runs one round: the cap is not null, `finalise_cap` (objects.rs l. 266: `if fin { ept::finalise }`,
   remainder and cleanup `Null`), `cap_removable(Null)` (**`finalise_imm_rm`**, **`delete_rm`**).
 * The spec's `rec_del` likewise (`rdvf_of_F`, **`rdvf_fin_removable`**, **`rdvf_cte_ok`**, **`capDeleteVF_ok`**: the
-  `recDelFVF` analogues of P3/DelSpec's `rd_*` lemmas for `recDelF`; `finaliseCapVF_eptRoot`: a level-0 `eptCap`'s
+  `recDelFVF` forms of P3/DelSpec's `rd_*` lemmas, since gen 42b62 the instances of its `rd_*G` / `capDeleteG_ok` at
+  `finaliseCapVF`; `finaliseCapVF_eptRoot`: a level-0 `eptCap`'s
   `finaliseCapVF` is `finaliseCap`; `ept_finRoot_null` / `ept_finRoot_false`: its outcomes return `(nullCap,
   nullCap)`, and do nothing when not final).
 * The finalisation: **final** by P3/EptFinRoot's `VmEptState.finEptRoot`; **not final** a no-op on both sides
@@ -105,45 +106,29 @@ abbrev RDFVF := fun (r : RecDelCall → NonDet (State Unit) (Except Unit (Bool �
 theorem rdvf_of_F {c : RecDelCall} {σ : State Unit} {x : Except Unit (Bool × Cap) × State Unit}
     (h : ∀ f : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap)),
       (∀ k t, RDFVF f k t ≤ f k t) → (∀ c' σ' y, RDVF c' σ' y → y ∈ (f c' σ').1) →
-      x ∈ ((recDelFVF (Z := Unit) f c).run σ).1) : RDVF c σ x := by
-  show x ∈ (NonDet.lfp RDFVF c σ).1
-  exact lfp_mem _ fun f hf => h f hf fun c' σ' y hy => (lfp_le_prefixed _ f hf c' σ').1 hy
+      x ∈ ((recDelFVF (Z := Unit) f c).run σ).1) : RDVF c σ x :=
+  rd_of_FG (Fn := finaliseCapVF) h
 
 /-- `FinaliseSlotCall` on a cap whose `finaliseCapVF` remainder is removable (`rd_fin_removable`'s analogue). -/
 theorem rdvf_fin_removable {sl : CslotPtr} {e : Bool} {σ σ1 : State Unit} {c rem cl : Cap}
     (hg : getCap (Z := Unit) sl σ = ({(c, σ)}, False)) (hc : c ≠ .nullCap)
     (hfc : ((rem, cl), σ1) ∈ (finaliseCapVF (Z := Unit) c (decide (isFinalCap' c σ)) σ).1)
     (hr : capRemoveable rem sl) :
-    RDVF (.finaliseSlotCall sl e) σ (.ok (true, cl), σ1) := by
-  refine rdvf_of_F fun f _ _ => ?_
-  unfold recDelFVF withoutPreemption
-  refine mem_bindE_ok (mem_of_run (run_liftE hg)) ?_
-  simp only [hc, ↓reduceIte]
-  refine mem_bindE_ok (mem_of_run (run_liftE (m := isFinalCap (Z := Unit) c) rfl)) ?_
-  refine mem_bindE_ok (a := (rem, cl)) (s' := σ1) ?_ ?_
-  · rw [liftE_run]; exact mem_bind_nd hfc rfl
-  · rw [if_pos hr]
-    exact mem_of_run (run_returnOk _ σ1)
+    RDVF (.finaliseSlotCall sl e) σ (.ok (true, cl), σ1) :=
+  rd_fin_removableG (Fn := finaliseCapVF) hg hc hfc hr
 
 /-- `CTEDeleteCall` after a successful `FinaliseSlotCall` (`rd_cte_ok`'s analogue). -/
 theorem rdvf_cte_ok {sl : CslotPtr} {e : Bool} {σ σ1 σ2 : State Unit} {succ : Bool} {cl : Cap}
     (hf : RDVF (.finaliseSlotCall sl e) σ (.ok (succ, cl), σ1))
     (he : ((), σ2) ∈ ((NonDet.when (e = true ∨ succ = true) (emptySlot (Z := Unit) sl cl)) σ1).1) :
-    ∃ v, RDVF (.cTEDeleteCall sl e) σ (.ok v, σ2) := by
-  refine ⟨undefined, rdvf_of_F fun f _ hl => ?_⟩
-  unfold recDelFVF withoutPreemption
-  refine mem_bindE_ok (hl _ _ _ hf) ?_
-  show (Except.ok undefined, σ2) ∈ ((NonDetE.liftE _ >>= fun _ => NonDetE.returnOk undefined).run σ1).1
-  refine mem_bindE_ok (s' := σ2) (a := ()) ?_ (mem_of_run (run_returnOk _ σ2))
-  rw [liftE_run]
-  exact mem_bind_nd he rfl
+    ∃ v, RDVF (.cTEDeleteCall sl e) σ (.ok v, σ2) :=
+  rd_cte_okG (Fn := finaliseCapVF) hf he
 
 /-- `capDeleteVF` from `CTEDeleteCall slot True` (`capDelete_ok`'s analogue). -/
 theorem capDeleteVF_ok {sl : CslotPtr} {σ σ' : State Unit} {v : Bool × Cap}
     (h : RDVF (.cTEDeleteCall sl true) σ (.ok v, σ')) :
-    (.ok (), σ') ∈ ((capDeleteVF (Z := Unit) sl).run σ).1 := by
-  unfold capDeleteVF
-  exact mem_bindE_ok h (mem_of_run (run_returnOk _ σ'))
+    (.ok (), σ') ∈ ((capDeleteVF (Z := Unit) sl).run σ).1 :=
+  capDeleteG_ok (Fn := finaliseCapVF) h
 
 /-- A level-0 `eptCap`'s `finaliseCapVF` is the ported `finaliseCap`. -/
 theorem finaliseCapVF_eptRoot (p asid va : U64) (b : Bool) :

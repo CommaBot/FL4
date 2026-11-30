@@ -203,9 +203,66 @@ end Spec
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
+/-- **The CNode-only step's facts from FL4's trace** (mmuAD gen 42b63: `Steps.cnTrace`'s proof, out of it in place, for
+the step at the VM record): the spec step (`CnK`, `KeepC`, `KSz`, the original bits), FL4's writes in slot words, the
+TCB slots kept, the written slots live CNode slots. -/
+theorem cnTrace_facts {th : TypedHeap} (hP : Placed th) {s2 s' : S} {σ1 σ' : Fl4Spec.State Unit} {kb : U64}
+    (hR1 : StateRel th (L.mem s2) σ1) {inv : Fl4Spec.CnodeInvocation} (hne : invSlots inv ≠ [])
+    (hrun : (Fl4Spec.invokeCnode (Z := Unit) inv).run σ1 = ({(.ok (), σ')}, False))
+    (hF : Vs.SlotFrame2 (L := L) th s2 s')
+    (hsl : ∀ sl ∈ invSlots inv, ∃ p r, sl.1 = p.bv ∧ th p = some (.cnode r) ∧ sl.2.length = r)
+    (hcap : ∀ y, IsSlot th y → (∀ sl ∈ invSlots inv, y ≠ cslotAddr sl) → capV (L.mem s') y = capV (L.mem s2) y)
+    (hDLs : ∀ sl ∈ invSlots inv, ∃ p, sl.1 = p.bv ∧ DestLive th (L.mem s2) kb p)
+    (hNS : ∀ sl ∈ invSlots inv, capV (L.mem s') (cslotAddr sl) = .Null → NullSrc inv sl) :
+    Ipc.CnK σ1 σ' ∧ KeepC σ1 σ' ∧ (∀ sl, σ'.isOriginalCap sl = true → σ1.isOriginalCap sl = true ∨ AbsSlot th sl) ∧
+      P1.WritesIn st s2 s' (InSlot th) ∧
+      (∀ t, th t = some .tcb → ∀ i, i < tcbSlots → capAt (L.mem s') (slotOf t i) = capAt (L.mem s2) (slotOf t i)) ∧
+      KSz σ1 σ' ∧
+      (∀ sl ∈ invSlots inv, ∃ p r, sl.1 = p.bv ∧ th p = some (.cnode r) ∧ sl.2.length = r ∧ DestLive th (L.mem s2) kb p) ∧
+      (∀ sl, σ'.isOriginalCap sl = true → σ1.isOriginalCap sl = true ∨ sl ∈ invSlots inv) ∧
+      (∀ sl ∈ invSlots inv, capV (L.mem s') (cslotAddr sl) = .Null → σ'.isOriginalCap sl = false) := by
+  have hmem : ((.ok (), σ') : Except Unit Unit × Fl4Spec.State Unit) ∈
+      ((Fl4Spec.invokeCnode (Z := Unit) inv).run σ1).1 := by rw [hrun]; rfl
+  obtain ⟨hcn, hO⟩ := invoke_cn hne hmem
+  have hkc : KeepC σ1 σ' := keepC_of (Ps := {p | ∃ sl ∈ invSlots inv, p = sl.1}) hcn
+    (fun p hp => hO p fun sl hs e => hp ⟨sl, hs, e⟩) (fun p ⟨sl, hs, e⟩ => by
+      obtain ⟨q, r, h1, h2, -⟩ := hsl sl hs
+      obtain ⟨cs, h, -⟩ := hR1.cnode q r h2
+      exact ⟨r, cs, by rw [e, h1]; exact h⟩)
+  refine ⟨hcn, hkc, fun sl h => ?_, ⟨hF.1, hF.2.1, fun b hb hn => hF.2.2 b hb fun ⟨y, k, hy, hk', e⟩ => hn ⟨y, hy, ?_⟩⟩,
+    fun t ht i hi => ?_, invoke_ksz hne hmem, fun sl hs => ?_, fun sl h => ?_,
+    fun sl hsl' h => invoke_nullOrig hmem (hNS sl hsl' h)⟩
+  · by_cases hs : sl ∈ invSlots inv
+    · obtain ⟨p, r, h1, h2, h3⟩ := hsl sl hs
+      exact Or.inr ⟨p, h1, Or.inl (by rw [h3]; exact h2)⟩
+    · exact Or.inl (by rw [← invoke_orig hne hmem sl hs]; exact h)
+  · have hf := hy.fit hP
+    have := hk'.lt
+    have hv := wordOf_val (a := y) (k := k) (by omega)
+    rw [e, hv]; omega
+  · have h1 : IsSlot th (slotOf t i) := ⟨t, i, Or.inr ⟨ht, hi⟩, rfl⟩
+    have hne' : ∀ sl ∈ invSlots inv, slotOf t i ≠ cslotAddr sl := by
+      intro sl hsl' e
+      obtain ⟨q, r, hq1, hq2, hq3⟩ := hsl sl hsl'
+      obtain ⟨p, j, hj, hp1, hp2⟩ := AbsSlot.at (th := th) (sl := sl) ⟨q, hq1, Or.inl (by rw [hq3]; exact hq2)⟩
+      have hpp : p = q := P1.eq_of_bv (hp1.symm.trans hq1)
+      subst hpp
+      have := IsSlotAt.apart hP (Or.inr ⟨ht, hi⟩ : IsSlotAt th t i) hj (fun hh => by
+        obtain ⟨h, -⟩ := hh; subst h; rw [hq2] at ht; cases ht)
+      rw [e, hp2] at this; omega
+    rw [capAt_capV, capAt_capV, hcap _ h1 hne']
+  · obtain ⟨p, r, h1, h2, h3⟩ := hsl sl hs
+    obtain ⟨p', h1', hD⟩ := hDLs sl hs
+    have e : p' = p := P1.eq_of_bv (h1'.symm.trans h1)
+    subst e
+    exact ⟨p', r, h1, h2, h3, hD⟩
+  · by_cases hs : sl ∈ invSlots inv
+    · exact Or.inr hs
+    · exact Or.inl (by rw [← invoke_orig hne hmem sl hs]; exact h)
+
 /-- **A CNode copy, move or rotate as primitive steps**: the restart, then a
 CNode-only step (`cslot`), from FL4's trace (`CnTrace`) and the spec's
-outcome. -/
+outcome (mmuAD gen 42b63: the step's facts by `cnTrace_facts`). -/
 theorem Steps.cnTrace {th : TypedHeap} (hP : Placed th) {s s2 s' : S} {a : A}
     {σ σ1 σ' : Fl4Spec.State Unit} {G' : MdbGhost} {ct : U64} {x : Fl4Spec.Tcb}
     (hcur : σ.curThread = ct.bv) (hk : σ.kheap ct.bv = some (.tcb x)) (htcb : th ct = some .tcb)
@@ -227,60 +284,11 @@ theorem Steps.cnTrace {th : TypedHeap} (hP : Placed th) {s s2 s' : S} {a : A}
     (hVK : Vs.VsKeep th th (L.mem s2) (L.mem s')) :
     Steps (L := L) arI th s a σ s' a σ' := by
   refine (Steps.restart arI hcur hk htcb hs2 hst hC).trans arI fun Q hQ => ?_
-  have hmem : ((.ok (), σ') : Except Unit Unit × Fl4Spec.State Unit) ∈
-      ((Fl4Spec.invokeCnode (Z := Unit) inv).run σ1).1 := by rw [hrun]; rfl
-  obtain ⟨hcn, hO⟩ := invoke_cn hne hmem
-  have hkc : KeepC σ1 σ' := keepC_of (Ps := {p | ∃ sl ∈ invSlots inv, p = sl.1}) hcn
-    (fun p hp => hO p fun sl hs e => hp ⟨sl, hs, e⟩) (fun p ⟨sl, hs, e⟩ => by
-      obtain ⟨q, r, h1, h2, -⟩ := hsl sl hs
-      obtain ⟨cs, h, -⟩ := hR1.cnode q r h2
-      exact ⟨r, cs, by rw [e, h1]; exact h⟩)
-  have horig : ∀ sl, σ'.isOriginalCap sl = true → σ1.isOriginalCap sl = true ∨ AbsSlot th sl := fun sl h => by
-    by_cases hs : sl ∈ invSlots inv
-    · obtain ⟨p, r, h1, h2, h3⟩ := hsl sl hs
-      exact Or.inr ⟨p, h1, Or.inl (by rw [h3]; exact h2)⟩
-    · exact Or.inl (by rw [← invoke_orig hne hmem sl hs]; exact h)
-  have hW : ∀ sl ∈ invSlots inv, ∃ p r, sl.1 = p.bv ∧ th p = some (.cnode r) ∧ sl.2.length = r ∧
-      DestLive th (L.mem s2) (L.ksb s2) p := fun sl hs => by
-    obtain ⟨p, r, h1, h2, h3⟩ := hsl sl hs
-    obtain ⟨p', h1', hD⟩ := hDLs sl hs
-    have e : p' = p := P1.eq_of_bv (h1'.symm.trans h1)
-    subst e
-    exact ⟨p', r, h1, h2, h3, by rw [hks]; exact hD⟩
-  have hoW : ∀ sl, σ'.isOriginalCap sl = true → σ1.isOriginalCap sl = true ∨ sl ∈ invSlots inv := fun sl h => by
-    by_cases hs : sl ∈ invSlots inv
-    · exact Or.inr hs
-    · exact Or.inl (by rw [← invoke_orig hne hmem sl hs]; exact h)
-  refine hQ.cslot s2 s' a σ1 σ' G' hcn hkc hCK hUK horig
-    ⟨hF.1, hF.2.1, fun b hb hn => hF.2.2 b hb fun ⟨y, k, hy, hk', e⟩ => hn ⟨y, hy, ?_⟩⟩ hCR hFI
-    (by rw [hks]; exact hMO) (fun t ht => ?_) hTK (fun t ht => ?_) (invoke_ksz hne hmem) hDl (invSlots inv) hW
-    hcap hoW hUS hVT hLW (fun sl hsl h => invoke_nullOrig hmem (hNS sl hsl h)) hVK
-  · have hf := hy.fit hP
-    have := hk'.lt
-    have hv := wordOf_val (a := y) (k := k) (by omega)
-    rw [e, hv]; omega
-  · have h1 : IsSlot th (slotOf t 1) := ⟨t, 1, Or.inr ⟨ht, by decide⟩, rfl⟩
-    have hne' : ∀ sl ∈ invSlots inv, slotOf t 1 ≠ cslotAddr sl := by
-      intro sl hsl' e
-      obtain ⟨q, r, hq1, hq2, hq3⟩ := hsl sl hsl'
-      obtain ⟨p, i, hi, hp1, hp2⟩ := AbsSlot.at (th := th) (sl := sl) ⟨q, hq1, Or.inl (by rw [hq3]; exact hq2)⟩
-      have hpp : p = q := P1.eq_of_bv (hp1.symm.trans hq1)
-      subst hpp
-      have := IsSlotAt.apart hP (Or.inr ⟨ht, by decide⟩ : IsSlotAt th t 1) hi (fun hh => by
-        obtain ⟨h, -⟩ := hh; subst h; rw [hq2] at ht; cases ht)
-      rw [e, hp2] at this; omega
-    rw [capAt_capV, capAt_capV, hcap _ h1 hne']
-  · have h1 : IsSlot th (slotOf t 3) := ⟨t, 3, Or.inr ⟨ht, by decide⟩, rfl⟩
-    have hne' : ∀ sl ∈ invSlots inv, slotOf t 3 ≠ cslotAddr sl := by
-      intro sl hsl' e
-      obtain ⟨q, r, hq1, hq2, hq3⟩ := hsl sl hsl'
-      obtain ⟨p, i, hi, hp1, hp2⟩ := AbsSlot.at (th := th) (sl := sl) ⟨q, hq1, Or.inl (by rw [hq3]; exact hq2)⟩
-      have hpp : p = q := P1.eq_of_bv (hp1.symm.trans hq1)
-      subst hpp
-      have := IsSlotAt.apart hP (Or.inr ⟨ht, by decide⟩ : IsSlotAt th t 3) hi (fun hh => by
-        obtain ⟨h, -⟩ := hh; subst h; rw [hq2] at ht; cases ht)
-      rw [e, hp2] at this; omega
-    rw [capAt_capV, capAt_capV, hcap _ h1 hne']
+  obtain ⟨hcn, hkc, horig, hw, hT, hkz, hW, hoW, hNO⟩ :=
+    cnTrace_facts hP hR1 hne hrun hF hsl hcap (kb := L.ksb s2) (by rw [hks]; exact hDLs) hNS
+  exact hQ.cslot s2 s' a σ1 σ' G' hcn hkc hCK hUK horig hw hCR hFI (by rw [hks]; exact hMO)
+    (fun t ht => hT t ht 1 (by decide)) hTK (fun t ht => hT t ht 3 (by decide)) hkz hDl (invSlots inv) hW hcap hoW
+    hUS hVT hLW hNO hVK
 
 set_option maxHeartbeats 4000000 in
 /-- **A copy, move or rotate's outcome at any `X` reached by the primitive

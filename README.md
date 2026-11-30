@@ -202,9 +202,12 @@ extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT
 syscalls through the dispatcher, the VCPU report and detach, the IO-port
-cap's owner, revoke and delete, and capability delete of every cap
-(`VmEptState.capDelete`); revoke and the CNode invocations at that state
-are not proved yet (DESIGN.md §9).
+cap's owner, revoke and delete, capability delete of every cap
+(`VmEptState.capDelete`), and every CNode invocation (labels 25–32:
+Revoke, Delete, CancelBadgedSends, Copy, Mint, Move, Mutate, Rotate) at
+that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`); the
+VM-side `kernel_entry` wiring of that dispatcher top is not proved yet
+(DESIGN.md §9).
 
 ## x86 virtualization
 

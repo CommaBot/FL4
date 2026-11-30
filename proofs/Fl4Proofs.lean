@@ -2811,6 +2811,11 @@ import Fl4Proofs.P3.VmDelTriv
 import Fl4Proofs.P3.VmDelIrq
 import Fl4Proofs.P3.VmDelHyps
 import Fl4Proofs.P3.VmDelCap
+import Fl4Proofs.P3.VmCnodeRD
+import Fl4Proofs.P3.VmCnodeVtxSpec
+import Fl4Proofs.P3.VmCnodeVtx
+import Fl4Proofs.P3.VmCnodeCp
+import Fl4Proofs.P3.VmCnodeAll
 import Fl4Proofs.P3.NatFoot
 import Fl4Proofs.P3.EptSetRoot
 import Fl4Proofs.P3.EptSetRootDec
