@@ -187,7 +187,8 @@ theorem ScFootA.back {C : Set U64} {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.Sta
 /-- **`unblock_check` refines `refill_unblock_check`** (x86 `unblock_check_refines`), on the SC relation of an
 active SC of `C`, given the view's clock is FL4's (`htime`) and the current core's `REPROGRAM` word (`addr`) aligned
 and off every related SC (placement). After: the SC relation and placement, FL4 wrote inside the SC and `addr`, and
-either nothing changed or the spec is `σ` with the SC's refills replaced and `reprogram_timer` set, `addr` holding 1. -/
+either nothing changed (gen 5: on either side) or the spec is `σ` with the SC's refills replaced and
+`reprogram_timer` set, `addr` holding 1. -/
 theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S}
     {σ : Fl4SpecA64.State Unit} (h : ScStateRelA st C m s σ) (P : ScPlacedA th ksb C m σ) {sc : U64} (hc : sc ∈ C)
     {x : Fl4SpecA64.SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
@@ -197,7 +198,7 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
     sporadic.unblock_check st s sc ⦃ s' => ∃ σ', Fl4SpecA64.refillUnblockCheck (Z := Unit) (scNameA m sc) σ =
       ({((), σ')}, False) ∧ ScStateRelA st C m s' σ' ∧ ScPlacedA th ksb C m σ' ∧
       WritesIn st s s' (fun b => ScObjA sc n b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
-      (σ' = σ ∨ ∃ y : Fl4SpecA64.SchedContext, y = { x with scRefills := y.scRefills } ∧
+      ((σ' = σ ∧ s' = s) ∨ ∃ y : Fl4SpecA64.SchedContext, y = { x with scRefills := y.scRefills } ∧
         σ' = { updKSc σ (scNameA m sc) (.schedContext y n) with reprogramTimer := true } ∧
         L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) = 1#u64) ⦄ := by
   obtain ⟨x', n', hk', hx⟩ := h.sc sc hc
@@ -210,7 +211,7 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
   rintro b hb
   by_cases hrob : b = true
   · rw [if_pos hrob, WP.spec_ok]
-    refine ⟨σ, ?_, h, P, WritesIn.refl _ _, Or.inl rfl⟩
+    refine ⟨σ, ?_, h, P, WritesIn.refl _ _, Or.inl ⟨rfl, rfl⟩⟩
     unfold Fl4SpecA64.refillUnblockCheck
     rw [nd_bind_oneSc hb, nd_bind_oneSc (getScRefillReady_eqA hk hne)]
     simp only [Fl4Spec.NonDet.when]
@@ -294,7 +295,7 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
           · exact Or.inl hb
       · rw [hw3.mem_eq hal hnot]; exact L.mem_wr_same hal
     · rw [if_neg hrd, WP.spec_ok]
-      refine ⟨σ, ?_, h, P, WritesIn.refl _ _, Or.inl rfl⟩
+      refine ⟨σ, ?_, h, P, WritesIn.refl _ _, Or.inl ⟨rfl, rfl⟩⟩
       rw [hspec0]
       simp only [Fl4Spec.NonDet.when]
       rw [if_neg (by simp [hrd])]; rfl
