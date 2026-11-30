@@ -109,6 +109,34 @@ theorem RdA.of_eq {σ σ' : State Unit} (h : RdA σ) (hk : σ'.kheap = σ.kheap)
   unfold releasedSc at this ⊢
   rw [ht]; exact this
 
+/-- (gen 5, ruling 23:14Z item 3) An active non-round-robin SC's refills (x86 `ScInv.RefOK`, l4v `valid_refills`):
+non-empty, positive amounts summing below `2 ^ 64`, the head holding at least `MIN_BUDGET`. -/
+def RefOKA (y : SchedContext) : Prop :=
+  y.scRefills ≠ [] ∧ (∀ r ∈ y.scRefills, 0 < r.rAmount.toNat) ∧
+    (y.scRefills.map fun r => r.rAmount.toNat).sum < 2 ^ 64 ∧
+    Fl4SpecA64.MIN_BUDGET ≤ (Fl4SpecA64.refillHd y).rAmount
+
+/-- (gen 5) An active round-robin SC's refills (x86 `ScInv.RRok`, l4v `valid_refills`). -/
+def RRokA (y : SchedContext) : Prop :=
+  2 ≤ y.scRefills.length ∧ (y.scRefills.map fun r => r.rAmount.toNat).sum < 2 ^ 64 ∧
+    Fl4SpecA64.MIN_BUDGET ≤ (Fl4SpecA64.refillHd y).rAmount
+
+/-- **(gen 5, ruling 23:14Z items 2–3) The spec-side SC invariant `SchedSRA` carries**: x86 `ScInv.Inv.refills` /
+`rr` (`valid_refills`), and no notification's SC is the view's idle SC, by either of its names (`idle_sc_ptr`, and
+the current core's idle-SC address `m.idleScOf m.curCore`: the FL4 side of `NtfnRelA.sc`'s word, read through
+`optRefA`). -/
+structure ScInvA (m : Fl4SpecA64.McState) (σ : State Unit) : Prop where
+  refills : ∀ p y n, σ.kheap p = some (.schedContext y n) → scActive y = true → y.scPeriod ≠ 0 → RefOKA y
+  rr : ∀ p y n, σ.kheap p = some (.schedContext y n) → scActive y = true → y.scPeriod = 0 → RRokA y
+  ntfnIdle : ∀ q x, σ.kheap q = some (.notification x) → x.ntfnSc ≠ some Fl4SpecA64.idleScPtr
+  ntfnIdleOf : ∀ q x, σ.kheap q = some (.notification x) → x.ntfnSc ≠ some (m.idleScOf m.curCore)
+
+/-- `ScInvA` reads the heap only. -/
+theorem ScInvA.of_kheap {m : Fl4SpecA64.McState} {σ σ' : State Unit} (h : ScInvA m σ) (hk : σ'.kheap = σ.kheap) :
+    ScInvA m σ' :=
+  ⟨fun p y n hy => h.refills p y n (by rw [← hk]; exact hy), fun p y n hy => h.rr p y n (by rw [← hk]; exact hy),
+    fun q x hx => h.ntfnIdle q x (by rw [← hk]; exact hx), fun q x hx => h.ntfnIdleOf q x (by rw [← hk]; exact hx)⟩
+
 end SpecRd
 
 theorem mem_map_specPtrSc {xs : List U64} {t : U64} : specPtr t ∈ xs.map specPtr ↔ t ∈ xs := by
@@ -213,6 +241,10 @@ structure SchedSRA (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA6
   /-- (gen 4, ruling 22:45Z item 2) A switch target is a TCB of the current core (FL4's `possible_switch_to` writes
   the action only for a target with `affinity = cur_cpu`). -/
   actOn : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s
+  /-- (gen 5) `JAtZA.cscC` at the current core: the current SC is a related SC. -/
+  cscC : L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_SC) ∈ Z.C
+  /-- (gen 5, ruling 23:14Z items 2–3) The spec-side SC invariant (`valid_refills`, notifications off the idle SC). -/
+  inv : ScInvA m σ
 
 end
 
@@ -226,9 +258,11 @@ theorem JAtZA.toSchedSRA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
     (P : ScPlacedA Z.th (L.ksb s) Z.C m σ) {Ω X : Set U64} {H : Heap}
     (hq : SchedQueuesInvX st Z.T Z.Cs Ω H X s Z.Q Z.R) (hon : L.mem s (affA (L.curW s)) = L.cpu s)
     (hrun : RunQA σ) (hrd : RdA σ)
-    (hact : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s) :
+    (hact : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s)
+    (hinv : ScInvA m σ) :
     SchedSRA st Z m s σ :=
-  ⟨SchedRelA.noSt J.sch, J.rest, h, P, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs, hq.toCoreA, hon, hrun, hrd, hact⟩
+  ⟨SchedRelA.noSt J.sch, J.rest, h, P, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs, hq.toCoreA, hon, hrun, hrd, hact,
+    J.cscC _ J.sch.cpuCs, hinv⟩
 
 /-- (gen 4) The action word, when it names a thread, names a TCB of the current core (`actOn`, read at the word). -/
 theorem SchedSRA.hsw {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
@@ -248,77 +282,83 @@ theorem SchedSRA.relCur {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4S
     (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ↔ specPtr (L.curW s) ∉ σ.releaseQueue :=
   H.relOn H.curT H.curOn
 
-/-- **`SchedSRA` after a step that keeps what it reads outside the queues** (module docstring): the node words
-below `IPI_PENDING` (120) of every core but the action word, the domain words, the TCBs' affinity / priority /
-domain / SC words, the SC objects (FL4) and their spec objects, the TCBs' SC / domain / priority with FL4's state
-code (spec), the scheduler scalars; the action, the queues and their runnable part are given. -/
-theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+/-- **(gen 5) `rebuild` with the SC relation, its placement and `reprogram_timer` given** (the frame of a step that
+changes SC objects and the `REPROGRAM` word, `refill_unblock_check`): the node words below `IPI_PENDING` of every
+core but the action and `REPROGRAM` words, the domain words, the TCBs' affinity / priority / domain / SC words, the
+TCBs' SC / domain / priority (spec), the scheduler scalars but `reprogram_timer`; the rest is given. -/
+theorem SchedSRA.rebuildS {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m s σ) {Q' : U64 → U64 → List U64}
     (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
-    (hnode : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 120 → o.val % 8 = 0 → o.val ≠ 16 →
+    (hnode : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 120 → o.val % 8 = 0 → o.val ≠ 16 → o.val ≠ 56 →
       L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o))
     (hglob : ∀ K : U64, (K = 8#u64 ∨ K = 16#u64) → L.mem s' (wa (L.ksb s) K) = L.mem s (wa (L.ksb s) K))
     (htf : ∀ t ∈ Z.T, ∀ K : U64, (K = 3520#u64 ∨ K = 3448#u64 ∨ K = 3432#u64 ∨ K = 3464#u64) →
       L.mem s' (wa t K) = L.mem s (wa t K))
-    (hsc : ∀ a, Aligned a → ScFootA Z.C m σ a → L.mem s' a = L.mem s a)
-    (hkc : ∀ c ∈ Z.C, σ'.kheap (scNameA m c) = σ.kheap (scNameA m c))
+    (hscS : ScStateRelA st Z.C m s' σ') (hscP : ScPlacedA Z.th (L.ksb s) Z.C m σ')
     (htcb : ∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧
       y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority)
-    (hfix : SFixA σ σ')
+    (hfix : SFixA σ { σ' with reprogramTimer := σ.reprogramTimer })
+    (hrepr : σ'.reprogramTimer = decide (L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ≠ 0#u64))
     (hact : σ'.schedulerAction = actOfA (L.mem s' (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)))
     (hactOn : ∀ u, σ'.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s)
-    (hrd : RdA σ')
+    (hrd : RdA σ') (hinv : ScInvA m σ')
     (hcore : SchedCoreA st Z.T Z.Cs s' Q' Z.R)
     (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
     (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
     (hrel : σ'.releaseQueue = σ.releaseQueue) (hrun : RunQA σ') :
     SchedSRA st { Z with Q := Q' } m s' σ' := by
-  have nK : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 120 → o.val % 8 = 0 → o.val ≠ 16 →
-      L.mem s' (L.nodeAt s' c o) = L.mem s (L.nodeAt s c o) := fun c hc o h1 h2 h3 => by
-    rw [nodeAt_of_ksb hks]; exact hnode c hc o h1 h2 h3
+  have nK : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 120 → o.val % 8 = 0 → o.val ≠ 16 → o.val ≠ 56 →
+      L.mem s' (L.nodeAt s' c o) = L.mem s (L.nodeAt s c o) := fun c hc o h1 h2 h3 h4 => by
+    rw [nodeAt_of_ksb hks]; exact hnode c hc o h1 h2 h3 h4
+  have fCur : σ'.curThread = σ.curThread := hfix.curThread
+  have fCsc : σ'.curSc = σ.curSc := hfix.curSc
+  have fIdle : σ'.idleThread = σ.idleThread := hfix.idleThread
+  have fTime : σ'.curTime = σ.curTime := hfix.curTime
+  have fCons : σ'.consumedTime = σ.consumedTime := hfix.consumedTime
+  have fDom : σ'.curDomain = σ.curDomain := hfix.curDomain
+  have fDomT : σ'.domainTime = σ.domainTime := hfix.domainTime
   have hct : L.curW s' = L.curW s := by
     show L.mem _ (L.nodeAt _ (L.cpu _) _) = _
     rw [hcpu]; exact nK _ H.sch.cpuCs layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
-      (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
+      (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
   have scK : ∀ t ∈ Z.T, L.mem s' (scA t) = L.mem s (scA t) := fun t ht => htf t ht 3464#u64 (by simp)
-  have hscS : ScStateRelA st Z.C m s' σ' := H.scr.frame hsc hkc
   refine
     { sch := ?_, rest := ?_, scr := hscS, scp := ?_, thT := H.thT, place := by rw [hks]; exact H.place,
       csN := H.csN, ksFit := by rw [hks]; exact H.ksFit, curT := by rw [hct]; exact H.curT, core := hcore,
-      curOn := ?_, run := hrun, rd := hrd, actOn := fun u hu => ?_ }
+      curOn := ?_, run := hrun, rd := hrd, actOn := fun u hu => ?_, cscC := ?_, inv := hinv }
   · exact
       { core := by rw [hcpu]; exact H.sch.core
         cpuCs := by rw [hcpu]; exact H.sch.cpuCs
         curOfW := fun c hc => by
           rw [nK c hc layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
-            (by simp [layout.node.CUR_THREAD])]
+            (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])]
           exact H.sch.curOfW c hc
         curScOfW := fun c hc => by
           rw [nK c hc layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
-            (by simp [layout.node.CUR_SC])]
+            (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])]
           exact H.sch.curScOfW c hc
-        cur := by rw [hfix.curThread]; exact H.sch.cur
-        csc := by rw [hfix.curSc]; exact H.sch.csc
+        cur := by rw [fCur]; exact H.sch.cur
+        csc := by rw [fCsc]; exact H.sch.csc
         idle := by
           show σ'.idleThread = specPtr (L.mem _ (L.nodeAt _ (L.cpu _) layout.node.IDLE_THREAD))
-          rw [hcpu, hfix.idleThread, nK _ H.sch.cpuCs layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD])
-            (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])]
+          rw [hcpu, fIdle, nK _ H.sch.cpuCs layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD])
+            (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])]
           exact H.sch.idle
         idleOf := fun c hc => by
           rw [nK c hc layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
-            (by simp [layout.node.IDLE_THREAD])]
+            (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])]
           exact H.sch.idleOf c hc
         idleScOf := fun c hc => by
           rw [nK c hc layout.node.IDLE_SC (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC])
-            (by simp [layout.node.IDLE_SC])]
+            (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC])]
           exact H.sch.idleScOf c hc
         act := by
           show σ'.schedulerAction = actOfA (L.mem _ (L.nodeAt _ (L.cpu _) layout.node.SCHED_ACTION))
           rw [hcpu, nodeAt_of_ksb hks]; exact hact
         time := by
           show σ'.curTime = (L.mem _ (L.nodeAt _ (L.cpu _) layout.node.CUR_TIME)).bv
-          rw [hcpu, hfix.curTime, nK _ H.sch.cpuCs layout.node.CUR_TIME (by simp [layout.node.CUR_TIME])
-            (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])]
+          rw [hcpu, fTime, nK _ H.sch.cpuCs layout.node.CUR_TIME (by simp [layout.node.CUR_TIME])
+            (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])]
           exact H.sch.time
         aff := fun t ht => by
           rw [show affA t = wa t 3520#u64 from rfl, htf t ht 3520#u64 (by simp)]; exact H.sch.aff t ht
@@ -334,15 +374,12 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
         rqDom := hrqd
         rel := by rw [hcpu, hrel]; exact H.rest.rel
         consumed := by
-          rw [hcpu, hfix.consumedTime, nK _ H.sch.cpuCs layout.node.CONSUMED (by simp [layout.node.CONSUMED])
-            (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])]
+          rw [hcpu, fCons, nK _ H.sch.cpuCs layout.node.CONSUMED (by simp [layout.node.CONSUMED])
+            (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])]
           exact H.rest.consumed
-        repr := by
-          rw [hcpu, hfix.reprogramTimer, nK _ H.sch.cpuCs layout.node.REPROGRAM (by simp [layout.node.REPROGRAM])
-            (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])]
-          exact H.rest.repr
-        curDom := by rw [hks, hglob 8#u64 (Or.inl rfl), hfix.curDomain]; exact H.rest.curDom
-        domTime := by rw [hks, hglob 16#u64 (Or.inr rfl), hfix.domainTime]; exact H.rest.domTime
+        repr := by rw [hcpu, nodeAt_of_ksb hks]; exact hrepr
+        curDom := by rw [hks, hglob 8#u64 (Or.inl rfl), fDom]; exact H.rest.curDom
+        domTime := by rw [hks, hglob 16#u64 (Or.inr rfl), fDomT]; exact H.rest.domTime
         prio := fun t ht => by
           obtain ⟨x, h1, h2, h3, h4⟩ := H.rest.prio t ht
           obtain ⟨y, hy, -, e2, e3⟩ := htcb t ht x h1
@@ -351,11 +388,51 @@ theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ
           · rw [show prioA t = wa t 3448#u64 from rfl, htf t ht 3448#u64 (by simp), e3]; exact h4
         scMem := fun t ht h => by rw [scK t ht] at h ⊢; exact H.rest.scMem t ht h
         refillMax := ScStateRelA.refillMax hscS }
-  · rw [hks]; exact ScPlacedA.of_kheap H.scp hkc
+  · rw [hks]; exact hscP
   · rw [hct, hcpu, show affA (L.curW s) = wa (L.curW s) 3520#u64 from rfl, htf _ H.curT 3520#u64 (by simp)]
     exact H.curOn
   · obtain ⟨hu1, hu2⟩ := hactOn u hu
     exact ⟨hu1, by rw [hcpu, show affA u = wa u 3520#u64 from rfl, htf _ hu1 3520#u64 (by simp)]; exact hu2⟩
+  · show L.mem _ (L.nodeAt _ (L.cpu _) _) ∈ Z.C
+    rw [hcpu, nK _ H.sch.cpuCs layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+      (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])]
+    exact H.cscC
+
+/-- **`SchedSRA` after a step that keeps what it reads outside the queues** (module docstring): the node words
+below `IPI_PENDING` (120) of every core but the action word, the domain words, the TCBs' affinity / priority /
+domain / SC words, the SC objects (FL4) and their spec objects, the TCBs' SC / domain / priority with FL4's state
+code (spec), the scheduler scalars; the action, the queues and their runnable part are given (gen 5: + `hinv`; a
+wrapper of `rebuildS`). -/
+theorem SchedSRA.rebuild {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m s σ) {Q' : U64 → U64 → List U64}
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
+    (hnode : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 120 → o.val % 8 = 0 → o.val ≠ 16 →
+      L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o))
+    (hglob : ∀ K : U64, (K = 8#u64 ∨ K = 16#u64) → L.mem s' (wa (L.ksb s) K) = L.mem s (wa (L.ksb s) K))
+    (htf : ∀ t ∈ Z.T, ∀ K : U64, (K = 3520#u64 ∨ K = 3448#u64 ∨ K = 3432#u64 ∨ K = 3464#u64) →
+      L.mem s' (wa t K) = L.mem s (wa t K))
+    (hsc : ∀ a, Aligned a → ScFootA Z.C m σ a → L.mem s' a = L.mem s a)
+    (hkc : ∀ c ∈ Z.C, σ'.kheap (scNameA m c) = σ.kheap (scNameA m c))
+    (htcb : ∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧
+      y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority)
+    (hfix : SFixA σ σ')
+    (hact : σ'.schedulerAction = actOfA (L.mem s' (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)))
+    (hactOn : ∀ u, σ'.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s)
+    (hrd : RdA σ') (hinv : ScInvA m σ')
+    (hcore : SchedCoreA st Z.T Z.Cs s' Q' Z.R)
+    (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
+    (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
+    (hrel : σ'.releaseQueue = σ.releaseQueue) (hrun : RunQA σ') :
+    SchedSRA st { Z with Q := Q' } m s' σ' :=
+  H.rebuildS hks hcpu (fun c hc o h1 h2 h3 _ => hnode c hc o h1 h2 h3) hglob htf (H.scr.frame hsc hkc)
+    (ScPlacedA.of_kheap H.scp hkc) htcb
+    ⟨hfix.curThread, hfix.curSc, hfix.idleThread, hfix.curTime, hfix.consumedTime, rfl, hfix.curDomain,
+      hfix.domainTime⟩
+    (by
+      rw [hfix.reprogramTimer, hnode _ H.sch.cpuCs layout.node.REPROGRAM (by simp [layout.node.REPROGRAM])
+        (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])]
+      exact H.rest.repr)
+    hact hactOn hrd hinv hcore hrq hrqd hrel hrun
 
 /-! ## `is_schedulable` is `schedulable` -/
 
@@ -555,7 +632,7 @@ theorem SchedSRA.set_action {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : 
     (fun t ht K hK => by rcases hK with rfl | rfl | rfl | rfl <;> exact tcbK t ht _ (by simp) (by simp))
     hsc (fun _ _ => rfl)
     (SchedSRA.tcb_keep rfl) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (by show a = _; rw [L.mem_wr_same hA]; exact ha) hon (RdA.of_eq H.rd rfl rfl rfl) hcore
+    (by show a = _; rw [L.mem_wr_same hA]; exact ha) hon (RdA.of_eq H.rd rfl rfl rfl) (ScInvA.of_kheap H.inv rfl) hcore
     (fun p hp => H.rest.rq p hp) H.rest.rqDom rfl ⟨H.run.1, H.run.2⟩
 
 /-! ## `schedule_tcb` -/

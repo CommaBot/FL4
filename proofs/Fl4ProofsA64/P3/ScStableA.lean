@@ -73,6 +73,9 @@ structure SStepA (σ σ' : State Unit) : Prop where
   scBack : ∀ p x n, σ'.kheap p = some (.schedContext x n) → σ.kheap p = σ'.kheap p
   /-- No TCB appears (gen 3, for `rd`). -/
   tcbBack : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x)
+  /-- (gen 5, for `ScInvA`) No notification appears, and a notification keeps its SC (IPC's `NtfnStep` / `EpStep`). -/
+  ntfnBack : ∀ p y, σ'.kheap p = some (.notification y) → ∃ x, σ.kheap p = some (.notification x) ∧
+    y.ntfnSc = x.ntfnSc
 
 /-- The spec queues stay runnable across an `SStepA` step that blocks no thread. -/
 theorem RunQA.step {σ σ' : State Unit} (h : Fl4ProofsA64.P3.Sched.RunQA σ) (hS : SStepA σ σ')
@@ -110,6 +113,16 @@ theorem RdA.step {σ σ' : State Unit} (h : RdA σ) (hS : SStepA σ σ') (hb : N
   · exact hc.step hS hx
   · exfalso
     rcases hcls with hc | ⟨_, hc⟩ | ⟨_, _, hc, -⟩ | ⟨_, _, _, hc⟩ <;> rw [e] at hc <;> simp [runnable] at hc
+
+/-- (gen 5) `ScInvA` survives an `SStepA` step (SC objects kept and none appear; notifications keep their SC). -/
+theorem ScInvA.step {m : Fl4SpecA64.McState} {σ σ' : State Unit} (h : Fl4ProofsA64.P3.Sched.ScInvA m σ)
+    (hS : SStepA σ σ') :
+    Fl4ProofsA64.P3.Sched.ScInvA m σ' := by
+  refine ⟨fun p y n hy => ?_, fun p y n hy => ?_, fun q x hx => ?_, fun q x hx => ?_⟩
+  · exact h.refills p y n ((hS.scBack p y n hy).trans hy)
+  · exact h.rr p y n ((hS.scBack p y n hy).trans hy)
+  · obtain ⟨x0, h0, e⟩ := hS.ntfnBack q x hx; rw [e]; exact h.ntfnIdle q x0 h0
+  · obtain ⟨x0, h0, e⟩ := hS.ntfnBack q x hx; rw [e]; exact h.ntfnIdleOf q x0 h0
 
 end SpecDefs
 
@@ -174,7 +187,7 @@ theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ'
       rw [hS.act, nK _ H.sch.cpuCs layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
         (by simp [layout.node.SCHED_ACTION])]
       exact H.sch.act)
-    (fun u hu => H.actOn u (by rw [← hS.act]; exact hu)) (H.rd.step hS hb)
+    (fun u hu => H.actOn u (by rw [← hS.act]; exact hu)) (H.rd.step hS hb) (H.inv.step hS)
     hcore (fun p hp => by rw [hS.rq]; exact H.rest.rq p hp) (fun d p hd => by rw [hS.rq]; exact H.rest.rqDom d p hd)
     hS.rel (H.run.step hS hb)
 
