@@ -755,7 +755,7 @@ import Fl4ProofsA64.P1.MdbArmDfB
 import Fl4ProofsA64.P1.MdbArmDm
 import Fl4ProofsA64.P1.S1aArmCol
 import Fl4ProofsA64.P1.S1aBootV
--- P3 for the AArch64 extraction against Fl4SpecA64 (A64-P3 S3 gens 1–3): the joint relation, its boot
+-- P3 for the AArch64 extraction against Fl4SpecA64 (A64-P3 S3 gens 1–5): the joint relation, its boot
 -- witness at A64-Boot's w0, the entry-level combination and the frame lemmas.
 import Fl4ProofsA64.P3.CapRelA
 import Fl4ProofsA64.P3.StateRelA
@@ -767,3 +767,4 @@ import Fl4ProofsA64.P3.FrameA
 import Fl4ProofsA64.P3.EntryA
 import Fl4ProofsA64.P3.SpecFrA
 import Fl4ProofsA64.P3.EmptyA
+import Fl4ProofsA64.P3.SlotJA

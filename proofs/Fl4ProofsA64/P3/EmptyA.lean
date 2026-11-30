@@ -22,11 +22,12 @@ cap — the twin of x86's `P3/EmptyRefine` (`empty_slot_refines`), with the piec
   at a slot set `OS` covering `th`'s slots (null outside them), FL4's `empty_slot` of a non-null CNode slot with a
   `Null` cleanup keeps the arch state and ends in a state related (`StateRelA`, `CdtRelA` at the ghost
   `remGA G x`) to an outcome of the spec's `empty_slot slot NullCap`, with A64 P1's `TreeA` / `RngOneA64` / `KindA`
-  at the new ghost. The spec side keeps `SInvXA` (`SInvXA.emptySlot`, `P3/SpecFrA`).
+  at the new ghost. The spec side keeps `SInvXA` (`SInvXA.emptySlot`, `P3/SpecFrA`). Gen 5 (in place, ruling 11:09Z
+  item 3): its post also states that the spec step is slot-only (`SpecSlotA`, from `SpecSlotA.setCn`) and that every
+  slot ends null or with its old cap — what `JAtZAX.of_slotWrites` needs (`P3/SlotJA`'s `empty_slot_jA`).
 
-Not here (sized in the handoff): TCB slots, a non-null cleanup (`post_cap_deletion` of an IRQ handler), and the
-non-CSpace part of `JAtZAX` across the step (it needs the step's write set — A64 P1's `cdt.empty_slot.os`, `OS` slot
-words — apart from the scheduler / IRQ / VCPU words the relation reads).
+Not here (sized in the handoff): TCB slots and a non-null cleanup (`post_cap_deletion` of an IRQ handler). The
+non-CSpace part of `JAtZAX` across the step is gen 5's `P3/SlotJA`.
 
 No named premise. New module.
 -/
@@ -301,6 +302,16 @@ theorem CapRelA.ne_null {c : capability.Cap} {a : Cap} (h : CapRelA c a) (hc : c
 
 theorem bv_ne {p q : U64} (h : p ≠ q) : p.bv ≠ q.bv := fun e => h (UScalar.eq_of_val_eq (congrArg BitVec.toNat e))
 
+/-- (gen 5) **A CNode's contents replaced is a slot-only spec step** (`SpecSlotA`). -/
+theorem SpecSlotA.setCn {σ σ' : State Unit} {p : ObjRef} {r : Nat} {cs cs' : CnodeContents}
+    (hk : σ.kheap p = some (.cnode r cs)) (hk' : σ'.kheap = Function.update σ.kheap p (some (.cnode r cs')))
+    (hg : SpecGlobA σ σ') : SpecSlotA σ σ' := by
+  refine ⟨hg, fun q => ?_⟩
+  rw [hk']
+  by_cases e : q = p
+  · subst e; exact Or.inr ⟨r, cs, cs', hk, by simp⟩
+  · exact Or.inl (Function.update_of_ne e _ _)
+
 /-- **`StateRelA` after a CNode slot gets a related cap** and every other slot of `th` keeps its cap (x86
 `StateRel.update_cnode_slot`). -/
 theorem StateRelA.setCn {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {σ σ' : State Unit}
@@ -475,7 +486,8 @@ theorem empty_slot_refinesA {A : Type} {ar : machine.Arch A} {T Ω Sg OS : Set U
       ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) (p.bv, idx) .nullCap σ).1 ∧ StateRelA th (L.mem q.1) σ' ∧
         CdtRelA st th q.1 σ' (remGA G (cslotAddrA (p.bv, idx))) ∧
         TreeA st OS (remGA G (cslotAddrA (p.bv, idx))).chains (remGA G (cslotAddrA (p.bv, idx))).par q.1 ∧
-        RngOneA64 st (remGA G (cslotAddrA (p.bv, idx))).chains q.1 ∧ KindA st OS q.1 ⦄ := by
+        RngOneA64 st (remGA G (cslotAddrA (p.bv, idx))).chains q.1 ∧ KindA st OS q.1 ∧ SpecSlotA σ σ' ∧
+        ∀ y, IsSlotA th y → capAtA (L.mem q.1) y = .Null ∨ capAtA (L.mem q.1) y = capAtA (L.mem s) y ⦄ := by
   have hxs : AbsSlotA th (p.bv, idx) := ⟨p, rfl, Or.inl (by rw [hl]; exact hp)⟩
   have hxS : IsSlotA th (cslotAddrA (p.bv, idx)) := hxs.isSlot hP
   obtain ⟨cs, hk, hwf, hs⟩ := hR.cnode p r hp
@@ -490,7 +502,8 @@ theorem empty_slot_refinesA {A : Type} {ar : machine.Arch A} {T Ω Sg OS : Set U
     rw [hx0]; exact CapRelA.null
   refine ⟨har, _, emptySlot_memA (getCap_cnode_memA hk hwf hac) hacn
     (setCap_cnode_memA (σ := emptySlotCdtStateA σ (p.bv, idx)) .nullCap hk hwf hl),
-    StateRelA.setCn hR hP hp hk hl hnull hcap rfl, CdtRelA.removeA hP hC hxs ?_ rfl rfl ?_, hT', hRO', hK'⟩
+    StateRelA.setCn hR hP hp hk hl hnull hcap rfl, CdtRelA.removeA hP hC hxs ?_ rfl rfl ?_, hT', hRO', hK',
+    SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn => ?_
     rw [hcr y hy (fun e => hn (e ▸ hxS))]; exact hnul y hy hn
   · intro sl hsl
@@ -501,6 +514,9 @@ theorem empty_slot_refinesA {A : Type} {ar : machine.Arch A} {T Ω Sg OS : Set U
       have h1 := hrv _ (hsub _ (hsl.isSlot hP)) hne
       simp only [RVB] at h1
       unfold revA; rw [h1]
+  · by_cases e : y = cslotAddrA (p.bv, idx)
+    · exact Or.inl (by rw [e]; exact hx0)
+    · exact Or.inr (hcap y hy e)
 
 end
 
