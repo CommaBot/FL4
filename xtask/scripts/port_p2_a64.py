@@ -2755,6 +2755,197 @@ MODULES.update({
                                   'import Fl4ProofsA64.P2.InvP3A  -- a64: `read_cap_new`, `sarg0_reg`\n')],
                      re=_I4_RE + [(r'\bX86PageMap\b', 'ARMPageMap')]),
 })
+# P2-A64I gen 5 (stage 2 core): the PageMap path (x86_64 pte gen 10 `InvPmLP`) under the AArch64 `ownP`. AArch64
+# deltas: `pm_pathObl` writes the declined prefix words under rule 8 too, so `pm_pathObl` / `pm_localPath` take the
+# shared [P] `CurUnbound K.vcpuOf (L.curW s)` (`hub`, Architect 02:01Z) and the words are no `Special` words
+# (`IoPre.ds_notSpecial`, hand `P2/InvPmUb.lean`; x86_64: `wpermV_of_own'` with rule 7 only); `GateEp` gains
+# `CurUnbound` of the start state (`gateEp_userWr` takes the current thread's stability under the user write);
+# the convention `ptesR` / `GateW` are hand `P2/PteReach.lean`'s (AArch64 walk). Left out (P3 / chain-state):
+# `gateAg_of_ep`, `pm_leaf_pte`, `pm_leaf_locked`, `PmPre`, `pmPaths`.
+_I5_NOTE = ('\n\nAArch64 copy (P2-A64I gen 5, `xtask/scripts/port_p2_a64.py`): the label is `ARMPageMap`; the declined '
+            'prefix words are\nno rule-8 words of an unbound caller, so `pm_pathObl` / `pm_localPath` take the shared '
+            '**[P] `hub`** (`CurUnbound\nK.vcpuOf (L.curW s)`, `P2/CurUnbound.lean`: `entry.rs` routes bound threads to '
+            'the gate) and `GateEp` holds\n`CurUnbound` of its state; `ptesR` / `GateW` are the AArch64 walk\'s '
+            '(`P2/PteReach.lean`). Left out (P3 bundle /\nchain-state members, each marked `-- a64: not ported`): '
+            '`gateAg_of_ep`, `pm_leaf_pte`, `pm_leaf_locked`, `PmPre`, `pmPaths`.\nNamed premises of `pm_localPath`: '
+            '[W] `hacc`, `hdec`, `hmv`, `hra`, `PmRoW` in `hpz`; [J] `huf`; [P] `hm`, [P] `hub`.\n-/\n')
+_I5_OBL_X86 = """    · refine wpermP_of_V hK (wpermV_of_own' hK.base ?_)
+      rcases hx with rfl | rfl | rfl
+"""
+_I5_OBL_A64 = """    · -- a64: rule 8: the declined words are no `Special` words of an unbound caller (x86_64 `wpermV_of_own'`)
+      refine wpermP_of_V hK (OwnMapV.wpermV_of_own ((hPE s hE).ds_notSpecial hK.base (hub s hE) hx) ?_)
+      rcases hx with rfl | rfl | rfl
+"""
+_I5_GATE_X86 = """def GateEp (K : KLayoutP) (s : S) : Prop :=
+  ∃ m1 : U64 → U64, (K.vcpus = ∅ ∧ K.ptes = ptesR K m1) ∧
+    ∀ x, GateW K x → Aligned x → x ∉ K.user → L.mem s x = m1 x
+
+/-- `GateEp` survives a write of an aligned user word. -/
+theorem gateEp_userWr {K : KLayoutP} {s : S} (h : GateEp st K s) {b v : U64} (hb : b ∈ K.user)
+    (ha : Aligned b) : GateEp st K (L.wr s b v) := by
+  obtain ⟨m1, hc, hg⟩ := h
+  refine ⟨m1, hc, fun x hx hxa hxu => ?_⟩
+"""
+_I5_GATE_A64 = """def GateEp (K : KLayoutP) (s : S) : Prop :=
+  CurUnbound K.vcpuOf (L.curW s) ∧  -- a64: [P] the invoking thread is unbound (`P2/CurUnbound.lean`)
+  ∃ m1 : U64 → U64, (K.vcpus = ∅ ∧ K.ptes = ptesR K m1) ∧
+    ∀ x, GateW K x → Aligned x → x ∉ K.user → L.mem s x = m1 x
+
+/-- (a64) The invoking thread of a `GateEp` state is unbound. -/
+theorem GateEp.ub {K : KLayoutP} {s : S} (h : GateEp st K s) : CurUnbound K.vcpuOf (L.curW s) := h.1
+
+/-- `GateEp` survives a write of an aligned user word (a64: that keeps the current thread, `hc`). -/
+theorem gateEp_userWr {K : KLayoutP} {s : S} (h : GateEp st K s) {b v : U64} (hb : b ∈ K.user)
+    (ha : Aligned b) (hc : L.curW (L.wr s b v) = L.curW s) : GateEp st K (L.wr s b v) := by
+  obtain ⟨hub, m1, hc1, hg⟩ := h
+  refine ⟨show K.vcpuOf (L.curW (L.wr s b v)) = 0#u64 by rw [hc]; exact hub, m1, hc1, fun x hx hxa hxu => ?_⟩
+"""
+MODULES.update({
+    'InvPmLP': {
+        'drop': ['gateAg_of_ep', 'pm_leaf_pte', 'pm_leaf_locked', 'PmPre', 'pmPaths'],
+        'imports': {'Fl4Proofs.P2.E2EPW11R': 'Fl4ProofsA64.P2.PteReach'},
+        'text': [('\n-/\nimport ', _I5_NOTE + 'import '),
+                 ('import Fl4ProofsA64.P2.PteReach  -- a64: x86_64 P2.E2EPW11R\n',
+                  'import Fl4ProofsA64.P2.PteReach  -- a64: x86_64 P2.E2EPW11R\n'
+                  'import Fl4ProofsA64.P2.InvLP  -- a64: `inv_hp`, `inv_total` (x86_64 via E2EPW11R)\n'
+                  'import Fl4ProofsA64.P2.InvJA  -- a64: `IoQ` (x86_64 via E2EPW11R)\n'
+                  'import Fl4ProofsA64.P2.InvPmUb  -- a64: `IoPre.ds_notSpecial`\n'),
+                 ('theorem pm_pathObl (hK : RegionOKP K) {P : S → Prop}\n'
+                  '    (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n',
+                  'theorem pm_pathObl (hK : RegionOKP K) {P : S → Prop}\n'
+                  '    (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n'
+                  '    (hub : ∀ s, P s → CurUnbound K.vcpuOf (L.curW s))  -- a64: [P] the invoking thread is unbound\n'),
+                 (_I5_OBL_X86, _I5_OBL_A64),
+                 ('    {P : S → Prop} (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n'
+                  '    (hacc : PmAccW st ar number p K Locks P)',
+                  '    {P : S → Prop} (hPE : ∀ s, P s → IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n'
+                  '    (hub : ∀ s, P s → CurUnbound K.vcpuOf (L.curW s))  -- a64: [P] the invoking thread is unbound\n'
+                  '    (hacc : PmAccW st ar number p K Locks P)'),
+                 ('  obl := pm_pathObl hK hPE hacc hdec hmv\n', '  obl := pm_pathObl hK hPE hub hacc hdec hmv\n'),
+                 ('/-- **The epoch data at a start state**: no VCPU,',
+                  '/-- **The epoch data at a start state**: the invoking thread unbound (a64), no VCPU,'),
+                 (_I5_GATE_X86, _I5_GATE_A64)]
+                + [('-- a64: dropped %s (AArch64 body differs)' % n,
+                    '-- a64: not ported: %s (x86_64 P3 bundle / chain state)' % n)
+                   for n in ['gateAg_of_ep', 'pm_leaf_pte', 'pm_leaf_locked', 'PmPre', 'pmPaths']],
+        're': [(r'\bX86PageMap\b', 'ARMPageMap')],
+    },
+})
+# P2-A64I gen 5 (stage 2 core): `pr` of the PageMap slot (x86_64 pte gen 11 `InvPmDec`: `pm_prune`, `pm_isProgOn`).
+# AArch64 deltas: `SlJAt` -> `InvJA` (`slots0` for x86_64's `slJAt_slot0`); `IoLay` -> `VmLayA` (its fields; the
+# kernel-state block is 223488 bytes); `GateEp` starts with `CurUnbound`. Rule 8 (a bound guest's registers are its
+# VCPU's lock's) makes x86_64's `IoRS (ptU K) ⊆ PmRS K` (`pmRS_of_ptU`, `alt_ptU`) false for another bound thread's
+# registers; here `pmRS_of_ptUS` adds `¬ Special`, and `pm_prune` reads the alternative only on node / slot words and
+# the unbound caller's `MSG_INFO` (`IoPre.node_ns` / `slot_ns` / `reg_ns`, hand `P2/InvPmUb.lean`). `pm_dec` / `pm_ra`
+# / `pm_ro` go through the CNode-arm lemmas over the whole `Alt` at `IoRS (ptU K)` (`alt_ptU`) and are not ported:
+# `PmDecW` / `PmRaW` / `PmRoW` stay [W] on AArch64.
+_I5_DEC_NOTE = ('\n\nAArch64 copy (P2-A64I gen 5, `xtask/scripts/port_p2_a64.py`): `SlJAt` is the P2 structure `InvJA` '
+                '([J], `P2/InvJA.lean`),\n`IoLay` AArch64\'s `VmLayA`; rule 8 (a bound guest\'s registers are its VCPU\'s '
+                'lock\'s) makes x86_64\'s\n`pmRS_of_ptU` / `alt_ptU` false for another bound thread\'s registers, so '
+                '`pmRS_of_ptUS` adds `¬ Special` and\n**`pm_prune`** reads the alternative only on node / slot words and '
+                'the caller\'s `MSG_INFO` (`P2/InvPmUb.lean`;\nthe caller unbound by `GateEp`\'s [P] `CurUnbound`). '
+                '`alt_ptU`, `pm_dec`, `pm_ra`, `pm_ro` are not ported (they use the whole\nalternative at '
+                '`IoRS (ptU K)`): `PmDecW` / `PmRaW` / `PmRoW` stay [W] on AArch64. Other deltas are marked `-- a64:`.\n-/\n')
+_I5_LAY_X86 = """theorem ioLay_ptU (hL : IoLay K.toKLayout) (h : GateEp st K s) : IoLay K.ptU where
+  node := hL.node
+  tcbw := hL.tcbw
+  slotw := hL.slotw
+  slot8 := hL.slot8
+  tslot := hL.tslot
+  scw := hL.scw
+  ks := hL.ks
+  ksf := hL.ksf
+"""
+_I5_LAY_A64 = """theorem ioLay_ptU (hL : VmLayA K.toKLayout) (h : GateEp st K s) : VmLayA K.ptU where  -- a64: `VmLayA`
+  node := hL.node
+  tcbw := hL.tcbw
+  epw := hL.epw
+  rpw := hL.rpw
+  slot8 := hL.slot8
+  tcbA := hL.tcbA
+  slotw := hL.slotw
+  slotf := hL.slotf
+  tslot := hL.tslot
+  ks := hL.ks
+  ksf := hL.ksf
+  scw := hL.scw
+"""
+_I5_RS_X86 = """/-- **`IoRS (ptU K) ⊆ PmRS K`** at a state with the epoch data. -/
+theorem pmRS_of_ptU (h : GateEp st K s) {x : U64} (hx : IoRS (st := st) K.ptU Locks s x) :
+    PmRS st K Locks s x := by
+  have nv := h.nv
+  obtain ⟨ha, hu, hr⟩ := hx
+  rw [own_ptU] at hr
+  exact ⟨ha, fun h' => hu (Or.inl h'), rpermP_of_V (fun hp => hu (Or.inr hp))
+    (rpermV_of_own (fun ⟨_, hw⟩ => E2EV.not_inVcpu_empty nv hw) hr)⟩
+"""
+_I5_RS_A64 = """/-- (a64) **`IoRS (ptU K) ⊆ PmRS K` off the `Special` words** (x86_64 `pmRS_of_ptU`: rule 7 only, void at
+`K.vcpus = ∅`; AArch64's rule 8 owns a bound guest's registers by its VCPU's lock). -/
+theorem pmRS_of_ptUS {x : U64} (hx : IoRS (st := st) K.ptU Locks s x) (hns : ¬ OwnMapV.Special K.toKLayoutV x) :
+    PmRS st K Locks s x := by
+  obtain ⟨ha, hu, hr⟩ := hx
+  rw [own_ptU] at hr
+  exact ⟨ha, fun h' => hu (Or.inl h'), rpermP_of_V (fun hp => hu (Or.inr hp)) (rpermV_of_own hns hr)⟩
+"""
+_I5_PR_X86 = """  have P := hq.1.1.1.ptU hE
+  have Al := alt_ptU hE Al0
+  obtain ⟨x1, x2, x3, x4, x5, hcs, hsl, harm, -, -⟩ := pm_core hq
+  have G : Ag st (IoRS (st := st) K.ptU Locks s) s s' := ⟨Al.ksb, Al.cpu, Al.read⟩
+  have nC := (P.nd (Locks := Locks) layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
+    (by simp [layout.node.CUR_THREAD])).1
+  have hcur : L.curW s' = L.curW s := by
+    unfold LawfulStore.curW; rw [G.node]; exact G.m _ nC
+  have hN' : NodePlaced st K.toKLayout.heap.tcbs s' (L.cpu s') := by rw [Al.cpu]; exact P.np.ksb Al.ksb
+"""
+_I5_PR_A64 = """  have P := hq.1.1.1.ptU hE
+  have P0' := hq.1.1.1
+  -- a64: rule 8: the alternative is read only off the `Special` words (x86_64 `alt_ptU`)
+  have hrd : ∀ x, IoRS (st := st) K.ptU Locks s x → ¬ OwnMapV.Special K.toKLayoutV x → L.mem s' x = L.mem s x :=
+    fun x hx hns => Al0.read x (pmRS_of_ptUS hx hns)
+  obtain ⟨x1, x2, x3, x4, x5, hcs, hsl, harm, -, -⟩ := pm_core hq
+  have G : Ag st (fun x => IoRS (st := st) K.ptU Locks s x ∧ ¬ OwnMapV.Special K.toKLayoutV x) s s' :=
+    ⟨Al0.ksb, Al0.cpu, fun x hx => hrd x hx.1 hx.2⟩
+  have nC := (P.nd (Locks := Locks) layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
+    (by simp [layout.node.CUR_THREAD])).1
+  have nC' := P0'.node_ns hE.nv (o := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])  -- a64
+  have hcur : L.curW s' = L.curW s := by
+    unfold LawfulStore.curW; rw [G.node]; exact G.m _ ⟨nC, nC'⟩
+  have hN' : NodePlaced st K.toKLayout.heap.tcbs s' (L.cpu s') := by rw [Al0.cpu]; exact P.np.ksb Al0.ksb
+"""
+MODULES.update({
+    'InvPmDec': _i4(
+        drop=['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro'],
+        imports={'Fl4Proofs.P2.InvHuf': 'Fl4ProofsA64.P2.InvSeen', 'Fl4Proofs.P2.InvOnce': 'Fl4ProofsA64.P2.InvDelEntB'},
+        extra_text=[('\n\nAArch64 copy (P2-A64I gen 4, `xtask/scripts/port_p2_a64.py`)', _I5_DEC_NOTE[:-4] + '\n\nAArch64 copy (P2-A64I gen 4 rules)'),
+                    ('import Fl4ProofsA64.P2.InvDelEntB  -- a64: x86_64 P2.InvOnce\n',
+                     'import Fl4ProofsA64.P2.InvDelEntB  -- a64: x86_64 P2.InvOnce\n'
+                     'import Fl4ProofsA64.P2.InvPrune  -- a64: `slot_cap_nar` (x86_64 via InvOnce)\n'
+                     'import Fl4ProofsA64.P2.InvBlk  -- a64: `wadd_zero` (x86_64 via InvOnce)\n'
+                     'import Fl4ProofsA64.P2.AccessIoDecl  -- a64: `prefix_slot` (x86_64 via InvOnce)\n'),
+                    ('  obtain ⟨m1, ⟨-, hp⟩, -⟩ := h\n', '  obtain ⟨-, m1, ⟨-, hp⟩, -⟩ := h  -- a64: `CurUnbound` first\n'),
+                    ('h.choose_spec.1.1\n', 'h.2.choose_spec.1.1  -- a64: `CurUnbound` first\n'),
+                    ('13568', '223488'),
+                    ('fun e => slJAt_slot0 hJ (e ▸ hsl)', 'fun e => hJ.slots0 (e ▸ hsl)  -- a64: `InvJA.slots0`'),
+                    (_I5_LAY_X86, _I5_LAY_A64),
+                    ('(P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (h : GateEp st K s) :\n',
+                     '(P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s)\n    (h : GateEp st K s) :\n'),
+                    (_I5_RS_X86, _I5_RS_A64),
+                    (_I5_PR_X86, _I5_PR_A64),
+                    ("  have hcs' : obj.Slot.cap st p.slot s' = ok (.Frame x1 .Small x2 false x5 false x3 x4) := by\n",
+                     "  have hv8 : (core.num.U64.wrapping_add p.slot 8#u64).val = p.slot.val + 8 := by  -- a64: for `slot_ns`\n"
+                     "    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega\n"
+                     "  have hcs' : obj.Slot.cap st p.slot s' = ok (.Frame x1 .Small x2 false x5 false x3 x4) := by\n"),
+                    ('    rw [L.read_pair_eq, L.read_pair_eq, Al.read _ r0, Al.read _ r8]\n',
+                     '    rw [L.read_pair_eq, L.read_pair_eq, hrd _ r0 (P0\'.slot_ns hE.nv hsl ⟨le_refl _, by omega⟩),\n'
+                     '      hrd _ r8 (P0\'.slot_ns hE.nv hsl ⟨by omega, by omega⟩)]  -- a64: off the `Special` words\n'),
+                    ('      rw [hcur, G.m _ (P.reg (Locks := Locks) (by simp [layout.reg.MSG_INFO])).1] at hi\'\n',
+                     '      rw [hcur, G.m _ ⟨(P.reg (Locks := Locks) (by simp [layout.reg.MSG_INFO])).1,\n'
+                     '        P0\'.reg_ns hE.nv hE.ub (by simp [layout.reg.MSG_INFO])⟩] at hi\'  -- a64: the caller is unbound\n')]
+        + [('-- a64: dropped %s (AArch64 body differs)' % n,
+            '-- a64: not ported: %s (the whole alternative at `IoRS (ptU K)`, false under rule 8)' % n)
+           for n in ['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro']],
+        re=_I4_RE + [(r'\bX86PageMap\b', 'ARMPageMap')]),
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
