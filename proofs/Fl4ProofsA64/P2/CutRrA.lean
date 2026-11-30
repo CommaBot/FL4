@@ -27,6 +27,8 @@ runs at the cut sets) and `AvDecA` (the declines read no cut word). Here both fo
 
 Premises: `VcNone` [J], `hTT` [J] (`vm_avoidW`'s: the layout's TCBs are P1's `T`), `VcEnt` (`vof` [J], `ctub` [P])
 and `VcOut` [J] at the entry, `VcUF` [J]; `rr_localPathG2`'s own. No [W].
+(P2-A64X gen 20) The decline is stated once over a read cut `R` (`RdCutA`): **`rr_drCutR`**, **`rr_dec_cutR`**;
+`rr_drCut` / `rr_dec_cut` are their `NvA` instances (statements unchanged). `P2/CutRrP.lean` takes the joint cut.
 -/
 import Fl4ProofsA64.P2.RrOnce
 import Fl4ProofsA64.P2.SlOnceR1
@@ -164,6 +166,68 @@ theorem nv_ntfnW {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} (hVn : VcNo
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have hr := hreg _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩
   exact nvd_of (ngR_of_ne fun t => by rw [hr]; intro e; cases e) (n7_of_ne hVn (by rw [hr]; intro e; cases e))
+
+/-! ## The same words in a read cut `R` (`RdCutA`, P2-A64X gen 19)
+
+Each `rb_*R` / `nv*R` lemma is its `NvA` counterpart's word placed in `R` by the region (or kernel-global) fact
+behind it; at `R := NvA` (`rdCutA_nvA`) it is the counterpart, at `R := NvP Ex` (`P2/AvoidPA.lean`) the joint cut. -/
+
+theorem rdCutA_nvA {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} : RdCutA K Vc vcpuOf (NvA K Vc vcpuOf) :=
+  rdCutA_nv
+
+section baseR
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout}
+variable {Vc : Set U64} {vcpuOf : U64 → U64} {s : S} {R : U64 → Prop}
+
+theorem rb_nvR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {y off : U64} (hy : y ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
+    (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) : R (fld y off) :=
+  hR.reg _ (rb_nv hVn P hy h1 h2 h) (by rw [rb_reg P hy h1 h2]; intro e; cases e)
+
+theorem rb_nvTR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {y off : U64} (hy : y ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h0 : vcpuOf y = 0#u64) :
+    R (fld y off) := by
+  by_cases h : off.val < 224
+  · exact hR.reg _ (rb_nvT hVn P hy h1 h2 h0) (by rw [rb_hv P hy h1 h]; intro e; cases e)
+  · exact rb_nvR hR hVn P hy (by omega) h2 (Or.inl h0)
+
+theorem rb_nvRegR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {y r : U64} (hy : y ∈ T) (h0 : vcpuOf y = 0#u64) (hr : r.val < 384) : R (regA y r) := by
+  obtain ⟨k, hk, e⟩ := regA_eq (P.tp y hy) hr
+  rw [e]; exact rb_nvR hR hVn P (off := k) hy (by omega) (by omega) (Or.inl h0)
+
+theorem rb_nvNodeR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {o : U64} (ho : o.val < 4288) : R (L.nodeAt s (L.cpu s) o) :=
+  hR.reg _ (rb_nvNode hVn P ho) (by rw [P.lay.node _ _ (P.inNode o ho)]; intro e; cases e)
+
+theorem rb_nvKsR (hR : RdCutA K Vc vcpuOf R) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hO : VcOut Vc (L.ksb s) (L.mem s)) {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
+    R (core.num.U64.wrapping_add (L.ksb s) o) := by
+  rw [← P.kb]; exact hR.ks o (by omega) (by rw [P.kb]; exact rb_nvKs P hO ho h8)
+
+theorem rb_scCutR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    {c : U64} (hc : c ∈ Scs) : ScAcc R (NcW K Vc vcpuOf) c (Z c) :=
+  have Sa := rb_scCut hVn P hc
+  ⟨fun b ha hb => hR.reg _ (Sa.rd b ha hb) (by rw [rb_scReg P hc hb]; intro e; cases e), Sa.wr, Sa.cons⟩
+
+end baseR
+
+section wordsR
+variable {K : KLayout} {Vc : Set U64} {vcpuOf : U64 → U64} {R : U64 → Prop}
+
+theorem nvd_rscR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) {b p : U64} (hr : region K b = .sc p) : R b :=
+  hR.reg _ (nvd_rsc hVn hr) (by rw [hr]; intro e; cases e)
+
+theorem nv_ntfnWR (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) {p : U64}
+    (hreg : ∀ b, InW p 64 b → region K b = .ntfn p) (hfit : p.val + 64 ≤ 2 ^ 64) {o : U64} (ho : o.val < 64) :
+    R (core.num.U64.wrapping_add p o) := by
+  have hv : (core.num.U64.wrapping_add p o).val = p.val + o.val := by
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+  have hr := hreg _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩
+  exact hR.reg _ (nv_ntfnW hVn hreg hfit ho) (by rw [hr]; intro e; cases e)
+
+end wordsR
 
 /-! ## The accepted run's words at the cut -/
 
@@ -643,12 +707,13 @@ variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {A : Type} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
-/-- **`RrDR` outside the cut at the state after the prefix** (`rr_dr`'s words, each placed: the receiver's words are
+/-- **`RrDR` in a read cut `R` at the state after the prefix** (P2-A64X gen 20; `rr_drCut` is the `NvA` instance) (`rr_dr`'s words, each placed: the receiver's words are
 gate / home fields at offsets ≥ 3328, outside rule 8's whatever its binding; the caller's `MSG_INFO` by `ctub`). -/
-theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s rptr ep)
+theorem rr_drCutR {R : U64 → Prop} (hR : RdCutA K Vc vcpuOf R) (hVn : VcNone K Vc) {rptr ep : U64}
+    (Q : VmRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s rptr ep)
     (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s)) (hrR : rptr ∈ Rp)
     (hpE : H ep = some .ep) (v n : U64) :
-    RrDR (L := L) (NvA K Vc vcpuOf) (rrX (L := L) s v n) (L.curW s) rptr ep := by
+    RrDR (L := L) R (rrX (L := L) s v n) (L.curW s) rptr ep := by
   have P := Q.base
   have hN := P.np
   have hT := P.tp
@@ -667,8 +732,8 @@ theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω
     rw [eRt] at hu
     subst hu
     exact hRtT hu0
-  have tv : ∀ {y : U64} (o : U64), y ∈ T → 1672 ≤ o.val → o.val < 4096 → NvA K Vc vcpuOf (fld y o) :=
-    fun o hy h1 h2 => rb_nv hVn P hy (by omega) h2 (Or.inr (oR h2 h1))
+  have tv : ∀ {y : U64} (o : U64), y ∈ T → 1672 ≤ o.val → o.val < 4096 → R (fld y o) :=
+    fun o hy h1 h2 => rb_nvR hR hVn P hy (by omega) h2 (Or.inr (oR h2 h1))
   have esct : L.mem (rrX (L := L) s v n) (scA (L.curW s)) = L.mem s (scA (L.curW s)) :=
     rrX_tcb hN hT hcT v n hcT (Kx := 3464#u64) (by simp) (by simp) (fun _ => by simp)
   have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) :=
@@ -679,9 +744,9 @@ theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω
   have hrK := Q.hRp rptr hrR
   have hEp := vm_epP P.bxi hpE
   refine
-  { nd := fun o ho h8 => by rw [rrX_nodeAt]; exact rb_nvNode hVn P ho
-    dt := by rw [rrX_ksb]; exact rb_nvKs P hO (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
-    cd := by rw [rrX_ksb]; exact rb_nvKs P hO (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])
+  { nd := fun o ho h8 => by rw [rrX_nodeAt]; exact rb_nvNodeR hR hVn P ho
+    dt := by rw [rrX_ksb]; exact rb_nvKsR hR P hO (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
+    cd := by rw [rrX_ksb]; exact rb_nvKsR hR P hO (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])
     tm := fun h0 => by
       rw [etm] at h0 ⊢
       exact tv 3528#u64 ((hX.2.2.tm.min _ hq.cur).resolve_left h0) (by simp) (by simp)
@@ -694,16 +759,16 @@ theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω
         rrX_tcb hN hT hcT v n hrT (Kx := 3464#u64) (by simp) (by simp) (fun _ => by simp)
       rw [e1]
       exact ⟨tv 3464#u64 hrT (by simp) (by simp),
-        rdHead_rrX hN hc hcT hcC v n (bxi_headOut P.bxi hsc) ((rb_scCut hVn P hsc).head hW)⟩
+        rdHead_rrX hN hc hcT hcC v n (bxi_headOut P.bxi hsc) ((rb_scCutR hR hVn P hsc).head hW)⟩
     tSt := by rw [stA_eq]; exact tv 3328#u64 hcT (by simp) (by simp)
     tSc := tv 3464#u64 hcT (by simp) (by simp)
     tMx := fun h0 => by
       rw [esct] at h0 ⊢
       rw [← P.hcsc h0]
-      exact rb_nvScw hVn P P.cscS (sc_word_in hO' P.cscS (o := layout.sc.REFILL_MAX) (by simp [layout.sc.REFILL_MAX])
-        (by simp [layout.sc.REFILL_MAX]))
+      exact nvd_rscR hR hVn (rb_scReg P P.cscS (sc_word_in hO' P.cscS (o := layout.sc.REFILL_MAX)
+        (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX])).2)
     tIq := tv 3592#u64 hcT (by simp) (by simp)
-    tMi := rb_nvReg hVn P hcT ct0 (by simp [layout.reg.MSG_INFO])
+    tMi := rb_nvRegR hR hVn P hcT ct0 (by simp [layout.reg.MSG_INFO])
     tBn := tv 3368#u64 hcT (by simp) (by simp)
     tPr := tv 3448#u64 hcT (by simp) (by simp)
     ntf := fun h0 => by
@@ -712,17 +777,20 @@ theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω
       rw [eb] at h0 ⊢
       have hnN := hX0.bnd (L.curW s) hcT h0
       obtain ⟨-, -, hfit, hreg⟩ := Q.hNt _ hnN
-      exact ⟨nv_ntfnW hVn hreg hfit (by simp [layout.ntfn.TAIL_STATE]),
-        nv_ntfnW hVn hreg hfit (by simp [layout.ntfn.SC])⟩
+      exact ⟨nv_ntfnWR hR hVn hreg hfit (by simp [layout.ntfn.TAIL_STATE]),
+        nv_ntfnWR hR hVn hreg hfit (by simp [layout.ntfn.SC])⟩
     rRt := by
       have h := rTcbA_val0 rptr; have := rp.1; have := rp.2
-      exact nvd_robj hVn (P.lay.rpw rptr hrK (rTcbA rptr) ⟨by omega, by omega⟩)
+      exact hR.reg _ (nvd_robj hVn (P.lay.rpw rptr hrK (rTcbA rptr) ⟨by omega, by omega⟩))
+        (by rw [P.lay.rpw rptr hrK (rTcbA rptr) ⟨by omega, by omega⟩]; intro e; cases e)
     rNx := by
       have h := rNextA_val rp; have := rp.1; have := rp.2
-      exact nvd_robj hVn (P.lay.rpw rptr hrK (rNextA rptr) ⟨by omega, by omega⟩)
+      exact hR.reg _ (nvd_robj hVn (P.lay.rpw rptr hrK (rNextA rptr) ⟨by omega, by omega⟩))
+        (by rw [P.lay.rpw rptr hrK (rNextA rptr) ⟨by omega, by omega⟩]; intro e; cases e)
     eTS := by
       have h := Fl4ProofsA64.P1.epTSA_val hEp; have := hEp.fits; have := hEp.align
-      exact nvd_robj hVn (P.lay.epw ep Q.hEp (epTSA ep) ⟨by omega, by omega⟩)
+      exact hR.reg _ (nvd_robj hVn (P.lay.epw ep Q.hEp (epTSA ep) ⟨by omega, by omega⟩))
+        (by rw [P.lay.epw ep Q.hEp (epTSA ep) ⟨by omega, by omega⟩]; intro e; cases e)
     uG := fun u hu hu0 => by
       have huT := uI u hu hu0
       exact ⟨tv 3464#u64 huT (by simp) (by simp), tv 3520#u64 huT (by simp) (by simp),
@@ -747,18 +815,26 @@ theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω
       have hact : L.mem s (scA u) ∈ Ac :=
         hB.sact u huT (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hst)))))) hsc
       have hWF := (hS.all _ hcS).1 ((hS.act _ hcS).1 hact)
-      exact rdHead_rrX hN hc hcT hcC v n (bxi_headOut P.bxi hcS) ((rb_scCut hVn P hcS).head hWF)
+      exact rdHead_rrX hN hc hcT hcC v n (bxi_headOut P.bxi hcS) ((rb_scCutR hR hVn P hcS).head hWF)
     uV := fun u hu hu0 => tv 3664#u64 (uI u hu hu0) (by simp) (by simp) }
 
+/-- **`RrDR` outside the cut at the state after the prefix** (`rr_drCutR` at `NvA`). -/
+theorem rr_drCut (hVn : VcNone K Vc) {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks s rptr ep)
+    (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s)) (hrR : rptr ∈ Rp)
+    (hpE : H ep = some .ep) (v n : U64) :
+    RrDR (L := L) (NvA K Vc vcpuOf) (rrX (L := L) s v n) (L.curW s) rptr ep :=
+  rr_drCutR rdCutA_nvA hVn Q hE hO hrR hpE v n
+
 set_option maxHeartbeats 4000000 in
-/-- **A run declining at an alternative runs the same on `guard st NvA ⊤`** (`rr_dec_tr` at `R'' := NvA`: the
+/-- **A run declining at an alternative runs the same on `guard st R ⊤`**, `R` a read cut (P2-A64X gen 20; `rr_dec_tr` at `R'' := R`: the
 prefix's words placed, then `RrDR` at the meet transported to the alternative, `hrep` by offsets). -/
-theorem rr_dec_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) {rptr ep : U64}
+theorem rr_dec_cutR {R : U64 → Prop} (hR : RdCutA K Vc vcpuOf R) (hA : P0.ArchTotal ar) (hVn : VcNone K Vc)
+    {rptr ep : U64}
     (E : VmRRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks rptr ep s)
     (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s))
     {x : S} (G : Ag st (VmRS (st := st) K Locks s) s x) {a : A}
     {r' : Bool × S × A} (h' : syscall.handle_reply_recv_vm_local st ar x a (rptr, ep) = ok r') (hn : r'.1 ≠ true) :
-    syscall.handle_reply_recv_vm_local (PathObl.guard st (NvA K Vc vcpuOf) (fun _ => True)) ar x a (rptr, ep) =
+    syscall.handle_reply_recv_vm_local (PathObl.guard st R (fun _ => True)) ar x a (rptr, ep) =
       ok r' := by
   have Q := E.1
   have P := Q.base
@@ -778,13 +854,13 @@ theorem rr_dec_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) {rptr ep : U64}
   obtain ⟨k, hk, ek⟩ := fip_eqV (L := L) P.tA
   have aF : Aligned (regA (L.curW s) layout.reg.FAULT_IP) := by
     rw [ek]; exact field_aligned P.tA (by omega) (by omega)
-  refine rr_local_guard_dec (gS := PathObl.guard st (NvA K Vc vcpuOf) (fun _ => True))
-    (by rw [G.node]; exact rb_nvNode hVn P (by simp [layout.node.CUR_THREAD]))
-    (by rw [hcur]; exact rb_nv hVn P (off := 3456#u64) hcT (by simp) (by simp) (Or.inl ct0))
-    (by rw [hcur]; exact rb_nvReg hVn P hcT ct0 (by simp [layout.reg.NEXT_IP]))
+  refine rr_local_guard_dec (gS := PathObl.guard st R (fun _ => True))
+    (by rw [G.node]; exact rb_nvNodeR hR hVn P (by simp [layout.node.CUR_THREAD]))
+    (by rw [hcur]; exact rb_nvR hR hVn P (off := 3456#u64) hcT (by simp) (by simp) (Or.inl ct0))
+    (by rw [hcur]; exact rb_nvRegR hR hVn P hcT ct0 (by simp [layout.reg.NEXT_IP]))
     trivial
-    ⟨(by show NvA K Vc vcpuOf (L.nodeAt x (L.cpu x) layout.node.CUR_TIME); rw [G.node]; exact rb_nvNode hVn P (by simp [layout.node.CUR_TIME])), trivial,
-      (by show NvA K Vc vcpuOf (L.nodeAt x (L.cpu x) layout.node.CONSUMED); rw [G.node]; exact rb_nvNode hVn P (by simp [layout.node.CONSUMED])), trivial⟩
+    ⟨(by show R (L.nodeAt x (L.cpu x) layout.node.CUR_TIME); rw [G.node]; exact rb_nvNodeR hR hVn P (by simp [layout.node.CUR_TIME])), trivial,
+      (by show R (L.nodeAt x (L.cpu x) layout.node.CONSUMED); rw [G.node]; exact rb_nvNodeR hR hVn P (by simp [layout.node.CONSUMED])), trivial⟩
     ?_ h' hn
   intro v X2 a2 eu'
   rw [hcur] at eu' ⊢
@@ -796,17 +872,17 @@ theorem rr_dec_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) {rptr ep : U64}
   have G0 := G.wr (fun _ hb => hb.1) (a := regA (L.curW s) layout.reg.FAULT_IP) (v := v) aF
   obtain ⟨-, G1⟩ := vm_ag_upd (fun _ hb => hb.1) G0 (by rw [ctA_wr]; exact rT) (by rw [cnA_wr]; exact rN) eu eu'
   replace G1 : Ag st (VmRS (st := st) K Locks s) (rrX (L := L) s v n) X2 := G1
-  have G1' : Ag st (fun q => VmRS (st := st) K Locks s q ∧ NvA K Vc vcpuOf q) (rrX (L := L) s v n) X2 :=
+  have G1' : Ag st (fun q => VmRS (st := st) K Locks s q ∧ R q) (rrX (L := L) s v n) X2 :=
     ⟨G1.k, G1.c, fun b hb => G1.m b hb.1⟩
-  have D := rrDR_meet (rr_dr Q E.2.1 E.2.2.1 v n) (rr_drCut hVn Q hE hO E.2.1 E.2.2.1 v n)
-  have nd1 : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → NvA K Vc vcpuOf (L.nodeAt X2 (L.cpu X2) o) :=
+  have D := rrDR_meet (rr_dr Q E.2.1 E.2.2.1 v n) (rr_drCutR hR hVn Q hE hO E.2.1 E.2.2.1 v n)
+  have nd1 : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt X2 (L.cpu X2) o) :=
     fun o ho h8 => by rw [G1.node]; exact (D.nd o ho h8).2
   have ecsc : L.cscW X2 = L.cscW (rrX (L := L) s v n) := by
     unfold LawfulStore.cscW LawfulStore.nodeA
     rw [G1.node]; exact G1.m _ (D.nd _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])).1
-  have hs0 : RdHead (L := L) (NvA K Vc vcpuOf) (rrX (L := L) s v n) (L.cscW (rrX (L := L) s v n)) := by
+  have hs0 : RdHead (L := L) R (rrX (L := L) s v n) (L.cscW (rrX (L := L) s v n)) := by
     rw [rrX_csc P.np P.tA P.cT v n]
-    exact rdHead_rrX P.np P.tA P.cT hcC v n (bxi_headOut P.bxi P.cscS) ((rb_scCut hVn P P.cscS).head P.cscwf)
+    exact rdHead_rrX P.np P.tA P.cT hcC v n (bxi_headOut P.bxi P.cscS) ((rb_scCutR hR hVn P P.cscS).head P.cscwf)
   have hs := G1'.rdHead (RdHead.meet (rr_suf (Locks := Locks) P v n) hs0)
   rw [← ecsc] at hs
   obtain ⟨eRt, hRtT⟩ := rr_uX P E.2.1 v n
@@ -820,8 +896,18 @@ theorem rr_dec_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) {rptr ep : U64}
     have huT := hRtT hu0
     have oR : ¬ RegOffA (3328#u64 : U64).val ∧ ¬ RegOffA (3376#u64 : U64).val := by
       unfold RegOffA FpOffA; simp
-    exact ⟨by rw [stA_eq]; exact rb_nv hVn P (off := 3328#u64) huT (by simp) (by simp) (Or.inr oR.1),
-      rb_nv hVn P (off := 3376#u64) huT (by simp) (by simp) (Or.inr oR.2)⟩
+    exact ⟨by rw [stA_eq]; exact rb_nvR hR hVn P (off := 3328#u64) huT (by simp) (by simp) (Or.inr oR.1),
+      rb_nvR hR hVn P (off := 3376#u64) huT (by simp) (by simp) (Or.inr oR.2)⟩
+
+/-- **A run declining at an alternative runs the same on `guard st NvA ⊤`** (`rr_dec_cutR` at `NvA`). -/
+theorem rr_dec_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) {rptr ep : U64}
+    (E : VmRRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Locks rptr ep s)
+    (hE : VcEnt K vcpuOf (L.mem s) (L.curW s)) (hO : VcOut Vc (L.ksb s) (L.mem s))
+    {x : S} (G : Ag st (VmRS (st := st) K Locks s) s x) {a : A}
+    {r' : Bool × S × A} (h' : syscall.handle_reply_recv_vm_local st ar x a (rptr, ep) = ok r') (hn : r'.1 ≠ true) :
+    syscall.handle_reply_recv_vm_local (PathObl.guard st (NvA K Vc vcpuOf) (fun _ => True)) ar x a (rptr, ep) =
+      ok r' :=
+  rr_dec_cutR rdCutA_nvA hA hVn E hE hO G h' hn
 
 end dec
 

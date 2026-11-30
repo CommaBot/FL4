@@ -14,8 +14,8 @@ under the layout `BootLay kb ib nc`. This module proves
 * **`jbootA_w0_ex`**: the same at A64-Boot's concrete `boot_witness` layout (`kb = 2^30`, `ib = 2^31`, 128 cores),
   where `hsc` is closed; the only premise left is the arch relation at boot;
 * the P3 boot ghosts are P1's at `w0`: **`bootTA_eq`** (the TCBs are `bootH`'s), **`bootCA_eq`** (gen 3: the SCs
-  are `bootH`'s, `JEntA.scs`) and **`bootOS_eq`** (gen 3: the slots of `bootThA` are `bootOS` and the IRQ node's;
-  A64 P1's `bootOS` has the idle TCBs' slots only, its IRQ node lying in `other` tiles).
+  are `bootH`'s, `JEntA.scs`) and **`bootOS_eq`** (gen 6: the slots of `bootThA` are A64 P1's `bootOS kb ib nc`,
+  which since A64-Boot gen 6 holds the IRQ-node slots too).
 * gen 3: `BootWordsA`'s IRQ fields at `w0` (the cleared block: `ksW_zero`) and the block's layout `bootKsA_of`, with
   the block's distance from l4v's `idle_sc_ptr` (`hsk`, closed at the concrete layout like `hsc`).
 
@@ -246,10 +246,10 @@ theorem bootCA_eq (hL : BootLayA ib nc) : bootCA ib nc = (bootH kb ib nc).scs :=
     · exact ⟨c, hc, UScalar.eq_of_val_eq (by rw [e, idleSA_val' hL hc])⟩
     · cases e
 
-/-- The slots of the boot typed heap are `bootOS` and (gen 3) the IRQ node's (`slotAddrA` is `slotIdx`; A64 P1's
-`bootOS` has the idle TCBs' slots only, the IRQ node lying in its `other` tiles). -/
+/-- The slots of the boot typed heap are A64 P1's `bootOS kb ib nc` (gen 6, A64-Boot gen 6: `bootOS` now holds the
+idle TCBs' slots and the 5376 IRQ-node slots, closing gen 3's q3; `slotAddrA` is `slotIdx`). -/
 theorem bootOS_eq (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
-    {a | IsSlotA (bootThA kb ib nc) a} = bootOS ib nc ∪ {a | IrqNodeA kb a} := by
+    {a | IsSlotA (bootThA kb ib nc) a} = bootOS kb ib nc := by
   have hw := hL.fit
   ext x
   constructor

@@ -6,10 +6,10 @@ on any store `gS` answering as `st` on `R` (`GRd`) and writing as `st` on `W` (`
 
 * guards of the entry's checks: `msg.msg_info.guard` (P2-A64T's, `P2/FootTimerPre.lean`; gen 4: this module's
   copy removed), `localvm.ntfn_quiet.guard`,
-  `localtimer.may_run_here.guard`, `localtimer.current_ok.guard`, `localvm.syscall_prefix.guard`, and
-  `ipc.lookup_extra_caps.zero` (with no extra caps the lookup reads nothing, on every store);
+  `localtimer.may_run_here.guard`, `localtimer.current_ok.guard`, `localvm.syscall_prefix.guard`,
+  `localvm.lr_error_overlap.guard` (#130's list-register overlap decline), and `ipc.lookup_extra_caps.zero` (with no extra caps the lookup reads nothing, on every store);
 * `YRd0 R vc n slot X`: the words the checks read at the entry state (the current thread's `MSG_INFO` / `NEXT_IP`
-  registers, `FLAGS`, `BOUND_NTFN`, scheduling words and `VCPU`, its SC's `REFILL_MAX` / `CORE`, the current SC's
+  registers, `lr_error_overlap`'s `X2` / `X3`, `FLAGS`, `BOUND_NTFN`, scheduling words and `VCPU`, its SC's `REFILL_MAX` / `CORE`, the current SC's
   `CORE`, the VCPU cap slot's two words, `n`'s `TAIL_STATE`, the VCPU's `TCB`, `RUN_CALLER`, `OWNER_CPU`, the
   guest's `STATE` and `VCPU`); after `syscall_prefix` `P2/VexitAWalk.lean`'s `XRd1` and the buffer words;
 * `vrTail`: the accepted tail (`vcpu.decode`, the reply, `finish`), `vrTail_fst`;
@@ -83,6 +83,24 @@ theorem localvm.syscall_prefix.guard (s : S) (a : A) (ct : U64) (h1 : R (regA ct
   exact sched.update_timestamp.guard (gS := gS) ar _ a (by rw [e1]; exact hr1) (by rw [e1]; exact hw1)
     (by rw [e2]; exact hr2) (by rw [e2]; exact hw2)
 
+/-- `lr_error_overlap ct buf` (#130's list-register overlap check) reads `ct`'s `X2` / `X3` registers and its
+buffer slot. -/
+theorem localvm.lr_error_overlap.guard (s : S) (ct buf : U64)
+    (h2 : R (regA ct layout.reg.X2)) (h3 : R (regA ct layout.reg.X3))
+    (hsl : ∀ sl, obj.Tcb.slot ct layout.tcb.SLOT_BUFFER = ok sl → R sl ∧ R (core.num.U64.wrapping_add sl 8#u64)) :
+    localvm.lr_error_overlap gS s ct buf = localvm.lr_error_overlap st s ct buf := by
+  have hs : obj.Tcb.slot ct layout.tcb.SLOT_BUFFER =
+      ok (core.num.U64.wrapping_add ct (core.num.U64.wrapping_mul layout.tcb.SLOT_BUFFER layout.cte.SIZE)) := by
+    simp only [obj.Tcb.slot, lift, bind_ok]
+  obtain ⟨hc1, hc2⟩ := hsl _ hs
+  unfold localvm.lr_error_overlap
+  by_cases hb : buf = 0#u64
+  · rw [if_pos hb, if_pos hb]
+  · rw [if_neg hb, if_neg hb, msg_register_one, msg_register_zero, hs]
+    simp only [bind_ok]
+    rw [obj.Tcb.reg.guard (gS := gS) ct s _ h3, obj.Tcb.reg.guard (gS := gS) ct s _ h2,
+      obj.Slot.cap.guard (gS := gS) _ s hc1 hc2]
+
 omit L in
 /-- With no extra caps, `lookup_extra_caps` returns at once, on every store. -/
 theorem ipc.lookup_extra_caps.zero (m : machine.Store S) (s : S) (t buf : U64) {info : msginfo.MessageInfo}
@@ -105,6 +123,9 @@ structure YRd0 (vc n : U64) (slot : U64) (X : S) : Prop where
   nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt X (L.cpu X) o)
   ks : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → R (core.num.U64.wrapping_add (L.ksb X) o)
   mi : R (regA (L.curW X) layout.reg.MSG_INFO)
+  /-- `lr_error_overlap`'s message registers (#130). -/
+  x2 : R (regA (L.curW X) layout.reg.X2)
+  x3 : R (regA (L.curW X) layout.reg.X3)
   nip : R (regA (L.curW X) layout.reg.NEXT_IP)
   fl : R (core.num.U64.wrapping_add (L.curW X) 3456#u64)
   bn : R (core.num.U64.wrapping_add (L.curW X) 3368#u64)
@@ -271,6 +292,9 @@ theorem vrunA_gs_of {X : S} {a : A} {number : Std.I64} {slot vc n : U64} {hw_ok 
   refine tr_ite (fun _ => ?_) (fun _ h' => h')
   rw [msg.lookup_ipc_buffer.guard (gS := gS) X1 false _ hib hbs]
   refine tr_bind_same (fun buf _ => ?_)
+  rw [localvm.lr_error_overlap.guard (gS := gS) X1 _ buf D.x2 D.x3 hbs]
+  refine tr_bind_same (fun b9 _ => ?_)
+  refine tr_ite (fun _ h' => h') (fun _ => ?_)
   have hx : info.extra_caps = 0#u64 := by
     by_contra hne; exact hx0 (bne_iff_ne.mpr hne)
   rw [ipc.lookup_extra_caps.zero gS X1 _ buf hx, ipc.lookup_extra_caps.zero st X1 _ buf hx]

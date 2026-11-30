@@ -1,0 +1,70 @@
+/-
+P3 (aarch64, A64-P3 S3 gen 6, ruling 11:49Z step 3): **the entry-level relation `JEntA` at A64-Boot's idle-only
+boot witness `w0`** — A64 P1's invariants (`SysInvA`) from A64-Boot gen 6's lemmas (consumed, not re-proved) beside
+the joint relation of `JBootW0A` (x86 `JBoot`'s `w0` with `JAtZB.zH` / `P1Inv`).
+
+* **`boot_sysInvA`**: `SysInvA` at `w0` for the boot heap `bootH`, the slots `bootOS kb ib nc` (A64-Boot gen 6: idle
+  TCB slots and the 5376 IRQ-node slots), the cores `bootCs nc`, `U = Pp = Tb = ∅`, `Ac = H.scs`, any `Lv`, the
+  idle area `[ib, ib + 8192·nc)`: `EntryInvA` from `bootH_ok`, `boot_bxi`, `boot_osOK`, `bootEpochP1` (`UserOK`,
+  `ksw`) and `BootItems.column` (`VsTy`); `SysL` is A64-Boot's `boot_sysL`.
+* **`boot_jEntA`**: `JEntA` at `w0` (the relation `jbootA_w0`, the TCB / SC sets `bootTA_eq` / `bootCA_eq`, the queue
+  ghosts A64-Boot's `boot_sqi`); **`boot_jEntA_ex`** at the concrete layout.
+* **`boot_irqStApartA`**: `SlotApA.irqSt` at `w0` is A64-Boot's `boot_irqStApart` (the VCPU fields of `SlotApA` are
+  vacuous at `w0`: `Z.V = ∅`); `SlotApA.sca` at `w0` is not here (next steps, handoff).
+
+Premises: those of `jbootA_w0` (`hAR` [P]); `hsc` / `hsk` case hypotheses closed at the concrete layout.
+-/
+import Fl4ProofsA64.P3.JBootW0A
+import Fl4ProofsA64.P3.SlotJA
+import Fl4ProofsA64.P1.BootSysL0
+import Fl4ProofsA64.P1.BootIrq
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit
+
+noncomputable section
+
+variable {kb ib r now mt : U64} {nc : Nat}
+
+/-- **A64 P1's invariants at `w0`** (module docstring). -/
+theorem boot_sysInvA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
+    SysInvA bst (bootH kb ib nc) (bootCs nc) (bootOS kb ib nc) ∅ (bootH kb ib nc).scs ∅ ∅ Lv ib.val
+      (ib.val + nc * 8192) (bootS kb ib nc r now mt) :=
+  ⟨⟨bootH_ok P, boot_bxi P, boot_osOK P, (bootEpochP1 P (bootCs nc)).2.2.1,
+    ((bootItems P).column (bootCs nc) ∅ Lv).2.2.2.2.1, (bootEpochP1 (r := r) (now := now) (mt := mt) P
+      (bootCs nc)).2.2.2.1⟩, boot_sysL P (bootCs nc)⟩
+
+/-- **`JEntA` at `w0`** (module docstring). -/
+theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay kb ib nc) (Lv : U64 → Nat)
+    (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176)
+    (hsk : 549755826176 < kb.val ∨ kb.val + 788736 ≤ 549755826176) (hAR : AR a bootHwA) :
+    JEntA (L := bL) AR (bootZA kb ib nc) (bootH kb ib nc) (bootOS kb ib nc) ∅ (bootH kb ib nc).scs ∅ ∅ Lv ib.val
+      (ib.val + nc * 8192) (bootS kb ib nc r now mt) a (bootSA kb ib nc now) (bootMA ib nc) where
+  sys := boot_sysInvA P Lv
+  j := (jbootA_w0 AR P hsc hsk hAR).1
+  tcbs := (bootTA_eq (bootLayA_of P hsc)).symm
+  scs := (bootCA_eq (bootLayA_of P hsc)).symm
+  sq := boot_sqi P
+
+/-- **`JEntA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores), with `SInvXA`. -/
+theorem boot_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (Lv : U64 → Nat) (hAR : AR a bootHwA) :
+    JEntA (L := bL) AR (bootZA 1073741824#u64 2147483648#u64 128) (bootH 1073741824#u64 2147483648#u64 128)
+      (bootOS 1073741824#u64 2147483648#u64 128) ∅ (bootH 1073741824#u64 2147483648#u64 128).scs ∅ ∅ Lv
+      (2147483648#u64 : U64).val ((2147483648#u64 : U64).val + 128 * 8192)
+      (bootS 1073741824#u64 2147483648#u64 128 r now mt) a (bootSA 1073741824#u64 2147483648#u64 128 now)
+      (bootMA 2147483648#u64 128) ∧
+    SInvXA (bootSA 1073741824#u64 2147483648#u64 128 now) (bootMA 2147483648#u64 128) 128 := by
+  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
+  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
+  exact ⟨boot_jEntA AR bootLay_ex Lv (Or.inr (by rw [hi]; omega)) (Or.inr (by rw [hk]; omega)) hAR,
+    (jbootA_w0_ex (r := r) (mt := mt) AR hAR).2⟩
+
+/-- `SlotApA.irqSt` at `w0` (A64-Boot gen 6's `boot_irqStApart`). -/
+theorem boot_irqStApartA (P : BootLay kb ib nc) :
+    IrqStApart (bootOS kb ib nc) (LawfulStore.ksb (st := bst) (bootS kb ib nc r now mt)) :=
+  boot_irqStApart P
+
+end
+
+end Fl4ProofsA64.P3

@@ -124,27 +124,121 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                             let r ← SProg.liftR (error.illegal Unit)
                             pure (r)
                           else do
-                            let i10 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
-                            let i11 ← SProg.read i10
-                            if i11 != 0#u64 then do
-                              pure (core.result.Result.Err (error.Exc.Sys error.SysError.DeleteFirst))
+                            let i10 ← R.vcpu.bound ct
+                            if i10 != 0#u64 then do
+                              let r ← SProg.liftR (error.illegal Unit)
+                              pure (r)
                             else do
-                              let frame ← pure ((core.num.U64.wrapping_add ptr offset))
-                              let lrs ← R.vcpu.num_lrs
-                              let i12 ← AR.vcpu_gic_version
-                              let i13 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC)
-                              let i14 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC_LR)
-                              let i15 ← pure ((i13 ||| i14))
-                              let i16 ← pure ((in_mask &&& i15))
-                              if i16 != 0#u64 then do
-                                let b ← R.vcpu.validate_vgic_lrs frame lrs (i12 = 3#u64)
-                                if b then do
-                                  let _ ← R.smp.remote_tcb_stall v_tcb
-                                  let i17 ← SProg.curCpu
-                                  let me ← pure ((core.num.U64.wrapping_add i17 1#u64))
-                                  let i18 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
-                                  let prev ← SProg.read i18
-                                  let _ ← SProg.blk 2 (
+                              let i11 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                              let i12 ← SProg.read i11
+                              if i12 != 0#u64 then do
+                                pure (core.result.Result.Err (error.Exc.Sys error.SysError.DeleteFirst))
+                              else do
+                                let frame ← pure ((core.num.U64.wrapping_add ptr offset))
+                                let lrs ← R.vcpu.num_lrs
+                                let i13 ← AR.vcpu_gic_version
+                                let a1 := Array.repeat 16#usize 0#u64
+                                let i14 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC)
+                                let i15 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC_LR)
+                                let i16 ← pure ((i14 ||| i15))
+                                let i17 ← pure ((in_mask &&& i16))
+                                if i17 != 0#u64 then do
+                                  let o ← R.vcpu.read_vgic_frame frame lrs (i13 = 3#u64)
+                                  match o with
+                                  | none => do
+                                      let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
+                                      pure (r)
+                                  | some v => do
+                                      let i18 ← R.obj.Tcb.state v_tcb
+                                      let _ ← SProg.blk 0 (
+                                          if i18 != sched.TS_INACTIVE then do
+                                            R.smp.remote_tcb_stall v_tcb
+                                          else do
+                                            pure (()))
+                                      let i19 ← SProg.curCpu
+                                      let me ← pure ((core.num.U64.wrapping_add i19 1#u64))
+                                      let i20 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                      let prev ← SProg.read i20
+                                      let vgic ← SProg.blk 5 (
+                                          if prev != 0#u64 then do
+                                            if prev != me then do
+                                              do
+                                                let _ ← AR.vcpu_flush vc
+                                                let _ ← AR.fpu_flush v_tcb
+                                                let _ ← AR.fpu_release v_tcb
+                                                pure (v)
+                                            else do
+                                              do
+                                                let i21 ← pure ((in_mask &&& i14))
+                                                let (vgic1, flush_in) ← SProg.blk 2 (
+                                                    if i21 = 0#u64 then do
+                                                      do
+                                                        let i22 ← pure ((in_mask &&& i15))
+                                                        if i22 != 0#u64 then do
+                                                          let (i23, _) := v
+                                                          let i24 ← pure ((i23 &&& 240#u64))
+                                                          let i25 ← SProg.blk 1 (
+                                                              if i24 != 0#u64 then do
+                                                                pure ((in_mask ||| i14))
+                                                              else do
+                                                                pure (in_mask))
+                                                          pure ((v, i25))
+                                                        else do
+                                                          pure ((v, in_mask))
+                                                    else do
+                                                      pure ((v, in_mask)))
+                                                let _ ← AR.vcpu_flush_state vc flush_in
+                                                pure (vgic1)
+                                          else do
+                                            do
+                                              let i21 ← pure ((in_mask &&& i14))
+                                              let (vgic1, flush_in) ← SProg.blk 4 (
+                                                  if i21 = 0#u64 then do
+                                                    do
+                                                      let i22 ← pure ((in_mask &&& i15))
+                                                      if i22 != 0#u64 then do
+                                                        let (i23, _) := v
+                                                        let i24 ← pure ((i23 &&& 240#u64))
+                                                        let i25 ← SProg.blk 3 (
+                                                            if i24 != 0#u64 then do
+                                                              pure ((in_mask ||| i14))
+                                                            else do
+                                                              pure (in_mask))
+                                                        pure ((v, i25))
+                                                      else do
+                                                        pure ((v, in_mask))
+                                                  else do
+                                                    pure ((v, in_mask)))
+                                              let _ ← AR.vcpu_flush_state vc flush_in
+                                              pure (vgic1))
+                                      let i21 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                      let _ ← SProg.write i21 me
+                                      let _ ← R.vcpu.write_state_from_frame vc frame in_mask vgic
+                                      let i22 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                                      let _ ← SProg.write i22 ct
+                                      let i23 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OFFSET))
+                                      let _ ← SProg.write i23 offset
+                                      let i24 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OUT_MASK))
+                                      let _ ← SProg.write i24 out_mask
+                                      let i25 ← SProg.liftR (layout.tcb.RUN_VCPU)
+                                      let i26 ← pure ((core.num.U64.wrapping_add ct i25))
+                                      let _ ← SProg.write i26 vc
+                                      let _ ← R.vspace.set_stage2_root v_tcb
+                                      let _ ← R.sched.set_thread_state ct sched.TS_RUNNING_VM
+                                      let _ ← R.vcpu.check ct
+                                      pure (core.result.Result.Ok ())
+                                else do
+                                  let i18 ← R.obj.Tcb.state v_tcb
+                                  let _ ← SProg.blk 6 (
+                                      if i18 != sched.TS_INACTIVE then do
+                                        R.smp.remote_tcb_stall v_tcb
+                                      else do
+                                        pure (()))
+                                  let i19 ← SProg.curCpu
+                                  let me ← pure ((core.num.U64.wrapping_add i19 1#u64))
+                                  let i20 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                  let prev ← SProg.read i20
+                                  let _ ← SProg.blk 9 (
                                       if prev != 0#u64 then do
                                         if prev != me then do
                                           do
@@ -153,19 +247,15 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                                             AR.fpu_release v_tcb
                                         else do
                                           do
-                                            let i19 ← pure ((in_mask &&& i13))
-                                            let flush_in ← SProg.blk 0 (
-                                                if i19 = 0#u64 then do
+                                            let i21 ← pure ((in_mask &&& i14))
+                                            let flush_in ← SProg.blk 7 (
+                                                if i21 = 0#u64 then do
                                                   do
-                                                    let i20 ← pure ((in_mask &&& i14))
-                                                    if i20 != 0#u64 then do
-                                                      let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
-                                                      let i22 ← pure ((core.num.U64.wrapping_add frame i21))
-                                                      let i23 ← SProg.read i22
-                                                      let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
-                                                      let i24 ← pure ((new_hcr &&& 240#u64))
-                                                      if i24 != 0#u64 then do
-                                                        pure ((in_mask ||| i13))
+                                                    let i22 ← pure ((in_mask &&& i15))
+                                                    if i22 != 0#u64 then do
+                                                      let i23 ← pure ((0#u64 &&& 240#u64))
+                                                      if i23 != 0#u64 then do
+                                                        pure ((in_mask ||| i14))
                                                       else do
                                                         pure (in_mask)
                                                     else do
@@ -175,19 +265,15 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                                             AR.vcpu_flush_state vc flush_in
                                       else do
                                         do
-                                          let i19 ← pure ((in_mask &&& i13))
-                                          let flush_in ← SProg.blk 1 (
-                                              if i19 = 0#u64 then do
+                                          let i21 ← pure ((in_mask &&& i14))
+                                          let flush_in ← SProg.blk 8 (
+                                              if i21 = 0#u64 then do
                                                 do
-                                                  let i20 ← pure ((in_mask &&& i14))
-                                                  if i20 != 0#u64 then do
-                                                    let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
-                                                    let i22 ← pure ((core.num.U64.wrapping_add frame i21))
-                                                    let i23 ← SProg.read i22
-                                                    let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
-                                                    let i24 ← pure ((new_hcr &&& 240#u64))
-                                                    if i24 != 0#u64 then do
-                                                      pure ((in_mask ||| i13))
+                                                  let i22 ← pure ((in_mask &&& i15))
+                                                  if i22 != 0#u64 then do
+                                                    let i23 ← pure ((0#u64 &&& 240#u64))
+                                                    if i23 != 0#u64 then do
+                                                      pure ((in_mask ||| i14))
                                                     else do
                                                       pure (in_mask)
                                                   else do
@@ -195,98 +281,22 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                                               else do
                                                 pure (in_mask))
                                           AR.vcpu_flush_state vc flush_in)
-                                  let i19 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
-                                  let _ ← SProg.write i19 me
-                                  let _ ← R.vcpu.write_state_from_frame vc frame in_mask
-                                  let i20 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
-                                  let _ ← SProg.write i20 ct
-                                  let i21 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OFFSET))
-                                  let _ ← SProg.write i21 offset
-                                  let i22 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OUT_MASK))
-                                  let _ ← SProg.write i22 out_mask
-                                  let i23 ← SProg.liftR (layout.tcb.RUN_VCPU)
-                                  let i24 ← pure ((core.num.U64.wrapping_add ct i23))
-                                  let _ ← SProg.write i24 vc
+                                  let i21 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
+                                  let _ ← SProg.write i21 me
+                                  let _ ← R.vcpu.write_state_from_frame vc frame in_mask (0#u64, a1)
+                                  let i22 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
+                                  let _ ← SProg.write i22 ct
+                                  let i23 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OFFSET))
+                                  let _ ← SProg.write i23 offset
+                                  let i24 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OUT_MASK))
+                                  let _ ← SProg.write i24 out_mask
+                                  let i25 ← SProg.liftR (layout.tcb.RUN_VCPU)
+                                  let i26 ← pure ((core.num.U64.wrapping_add ct i25))
+                                  let _ ← SProg.write i26 vc
                                   let _ ← R.vspace.set_stage2_root v_tcb
                                   let _ ← R.sched.set_thread_state ct sched.TS_RUNNING_VM
                                   let _ ← R.vcpu.check ct
                                   pure (core.result.Result.Ok ())
-                                else do
-                                  let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
-                                  pure (r)
-                              else do
-                                let _ ← R.smp.remote_tcb_stall v_tcb
-                                let i17 ← SProg.curCpu
-                                let me ← pure ((core.num.U64.wrapping_add i17 1#u64))
-                                let i18 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
-                                let prev ← SProg.read i18
-                                let _ ← SProg.blk 5 (
-                                    if prev != 0#u64 then do
-                                      if prev != me then do
-                                        do
-                                          let _ ← AR.vcpu_flush vc
-                                          let _ ← AR.fpu_flush v_tcb
-                                          AR.fpu_release v_tcb
-                                      else do
-                                        do
-                                          let i19 ← pure ((in_mask &&& i13))
-                                          let flush_in ← SProg.blk 3 (
-                                              if i19 = 0#u64 then do
-                                                do
-                                                  let i20 ← pure ((in_mask &&& i14))
-                                                  if i20 != 0#u64 then do
-                                                    let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
-                                                    let i22 ← pure ((core.num.U64.wrapping_add frame i21))
-                                                    let i23 ← SProg.read i22
-                                                    let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
-                                                    let i24 ← pure ((new_hcr &&& 240#u64))
-                                                    if i24 != 0#u64 then do
-                                                      pure ((in_mask ||| i13))
-                                                    else do
-                                                      pure (in_mask)
-                                                  else do
-                                                    pure (in_mask)
-                                              else do
-                                                pure (in_mask))
-                                          AR.vcpu_flush_state vc flush_in
-                                    else do
-                                      do
-                                        let i19 ← pure ((in_mask &&& i13))
-                                        let flush_in ← SProg.blk 4 (
-                                            if i19 = 0#u64 then do
-                                              do
-                                                let i20 ← pure ((in_mask &&& i14))
-                                                if i20 != 0#u64 then do
-                                                  let i21 ← SProg.liftR (fl4_abi.consts.vcpu_reg.VGIC_HCR * 8#u64)
-                                                  let i22 ← pure ((core.num.U64.wrapping_add frame i21))
-                                                  let i23 ← SProg.read i22
-                                                  let new_hcr ← SProg.liftR (vcpu.sanitize_vgic_hcr i23 (i12 = 3#u64))
-                                                  let i24 ← pure ((new_hcr &&& 240#u64))
-                                                  if i24 != 0#u64 then do
-                                                    pure ((in_mask ||| i13))
-                                                  else do
-                                                    pure (in_mask)
-                                                else do
-                                                  pure (in_mask)
-                                            else do
-                                              pure (in_mask))
-                                        AR.vcpu_flush_state vc flush_in)
-                                let i19 ← pure ((core.num.U64.wrapping_add vc vcpu.OWNER_CPU))
-                                let _ ← SProg.write i19 me
-                                let _ ← R.vcpu.write_state_from_frame vc frame in_mask
-                                let i20 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_CALLER))
-                                let _ ← SProg.write i20 ct
-                                let i21 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OFFSET))
-                                let _ ← SProg.write i21 offset
-                                let i22 ← pure ((core.num.U64.wrapping_add vc vcpu.RUN_OUT_MASK))
-                                let _ ← SProg.write i22 out_mask
-                                let i23 ← SProg.liftR (layout.tcb.RUN_VCPU)
-                                let i24 ← pure ((core.num.U64.wrapping_add ct i23))
-                                let _ ← SProg.write i24 vc
-                                let _ ← R.vspace.set_stage2_root v_tcb
-                                let _ ← R.sched.set_thread_state ct sched.TS_RUNNING_VM
-                                let _ ← R.vcpu.check ct
-                                pure (core.result.Result.Ok ())
           | capability.Cap.PageTable _ _ _ _ => do
               let r ← SProg.liftR (error.illegal Unit)
               pure (r)
@@ -338,12 +348,16 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible refine ite_bind_congr' (fun _ => ?_) (fun _ => ?_))
     | (simp only [reif_simps])
     | ((with_reducible refine bind_cut mS mA ?sh ?_ (fun _ => ?_)); (case sh => first
-      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => ((), r.1, r.2)))
       | ((refine (show BlkShape S A 1 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
-      | ((refine (show BlkShape S A 2 _ _ from ?_)); exact (fun r sB aB => ((), sB, r)))
+      | ((refine (show BlkShape S A 2 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
       | ((refine (show BlkShape S A 3 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
       | ((refine (show BlkShape S A 4 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
-      | ((refine (show BlkShape S A 5 _ _ from ?_)); exact (fun r sB aB => ((), sB, r)))
+      | ((refine (show BlkShape S A 5 _ _ from ?_)); exact (fun r sB aB => (r.2, sB, r.1)))
+      | ((refine (show BlkShape S A 6 _ _ from ?_)); exact (fun r sB aB => ((), r.1, r.2)))
+      | ((refine (show BlkShape S A 7 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 8 _ _ from ?_)); exact (fun r sB aB => (r, sB, aB)))
+      | ((refine (show BlkShape S A 9 _ _ from ?_)); exact (fun r sB aB => ((), sB, r)))
       ))
     | reif_step)
   all_goals (try (simp_all only [reduceCtorEq]; done))
@@ -367,12 +381,14 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (intro; try dsimp only)
     | (with_reducible apply R.msg.syscall_arg_nz)
     | (with_reducible apply R.obj.Slot.cap_nz)
+    | (with_reducible apply R.obj.Tcb.state_nz)
     | (with_reducible apply R.sched.cur_thread_nz)
     | (with_reducible apply R.sched.set_thread_state_nz)
     | (with_reducible apply R.smp.remote_tcb_stall_nz)
+    | (with_reducible apply R.vcpu.bound_nz)
     | (with_reducible apply R.vcpu.check_nz)
     | (with_reducible apply R.vcpu.num_lrs_nz)
-    | (with_reducible apply R.vcpu.validate_vgic_lrs_nz)
+    | (with_reducible apply R.vcpu.read_vgic_frame_nz)
     | (with_reducible apply R.vcpu.write_state_from_frame_nz)
     | (with_reducible apply R.vspace.set_stage2_root_nz)
     | (with_reducible apply AR.fpu_flush_nz)
