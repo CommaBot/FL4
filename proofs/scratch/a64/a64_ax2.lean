@@ -5278,3 +5278,25 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+
+-- gen 151
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.recvG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_block.sysG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.blockG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.recvQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_block.sysQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.blockQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ep_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.recvL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_block.sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.blockL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ep_blockL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.epL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD9
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD10
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD10
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKQ3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ3At
