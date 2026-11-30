@@ -2,16 +2,23 @@
 P1 (aarch64, A64-S1A gen 14): **the S1a entry-hypothesis record `S1aDecHyps` and the one evolving S1a step top
 `s1aStepH`** over a64's `ArmDecHyps` / `DecArmQH` / `armQHAt` (MdbArmQH / MdbArmQHD, a64 gen 149; Architect hygiene
 note 10:17Z: no numbered ladder; this top replaced S1aStep3's transitional `s1aStep3`, retired in gen 15).
+Gen 16 (Architect 11:01Z / 11:30Z): a64 gen 150's arch hypothesis `hM : MaxSpi ar` of `armQHAt` is threaded into
+`armQH_s1a` / `s1aStepH`; a64's new `DecArmQH` arms (IRQ control, Notification send, Endpoint send) reach both tops
+through `armQHAt` + `S1aZ2.ofZ` (they post `ArmQIAt`, not `OSKeep`, so `DecArmKK3` does not grow); `DecArmKK3` was
+folded in here from S1aStep3, which is gone.
+
+* **`DecArmKK3`** := S1aArmZ2's `DecArmKK ∨ TCB SetPriority` (the non-deleting arms that keep the `OS` words; the
+  `kk` of `armQH_s1a`'s post).
 
 * **`S1aDecHyps st H s cap`** (flat record `extends ArmDecHyps`): the decode hypotheses of the S1a tops that the entry
   layer discharges from existing [P] facts. Its fields are exactly a64's: `mcp` ([P] `TcbPlace.mcp`), `cs`
   ([P] `TcbPlace.curSc`), `fh` ([P] `SspHyps.fh` at `s1 := s`). The S1a arms (Untyped, ASIDPool Assign, MakePool)
   need no further decode hypothesis, so no S1a-specific field is added; later ones go in as new fields here.
 * **Dispatcher top `syscall.decode_invocation.armQH_s1a`**: `armQHAt`'s hypotheses with `Hy : S1aDecHyps`, post
-  S1aArmZ2's `S1aZ2 … (DecArmKK3 cap lbl) s s'` (S1aStep3's `DecArmKK3`: TCB SetSchedParams
+  S1aArmZ2's `S1aZ2 … (DecArmKK3 cap lbl) s s'` (`DecArmKK3` above: TCB SetSchedParams
   deletes the old fault-handler cap, so it is not an `OSKeep` arm). Cases: `DecArmKK` by S1aArmZ2's `armKKAt` +
   `S1aZ2.ofK`; SetPriority by a64's `prio_armQIKAt` + `S1aZ2.ofK`; every other `DecArmQH` arm (SetSchedParams
-  included) by `armQHAt` + `S1aZ2.ofZ`.
+  included, and IRQ control / Notification send / Endpoint send) by `armQHAt` (with `hM`) + `S1aZ2.ofZ`.
 * **`S1aZ2.toStep`**: an `S1aZ2` post with the column at the start is S1aStep's common `S1aStep` (at `H`, `OS`,
   `Vc`, the `S1aColU` witness `Ub'`).
 * **`DecArmS1aH`** := `DecArmQH ∨ DecArmS1a`; top **`syscall.decode_invocation.s1aStepH`**: S1aStep's `s1aStep`
@@ -21,7 +28,7 @@ note 10:17Z: no numbered ladder; this top replaced S1aStep3's transitional `s1aS
 Named premises: none. Case facts: none new (the record's fields are a64's ruled `ArmDecHyps` hypotheses, discharged at
 the entry layer from QueueDecTcb's [P] `TcbPlace` / `SspHyps`).
 -/
-import Fl4ProofsA64.P1.S1aStep3
+import Fl4ProofsA64.P1.S1aStep
 import Fl4ProofsA64.P1.MdbArmQHD
 open Aeneas Aeneas.Std Result
 
@@ -37,6 +44,10 @@ namespace ST
 
 variable {OS Vq Vc Ub : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
 
+/-- **`DecArmKK` and TCB SetPriority** (module docstring). -/
+def DecArmKK3 (cap : capability.Cap) (lbl : U64) : Prop :=
+  DecArmKK cap lbl ∨ ∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetPriority
+
 /-- **The S1a decode hypotheses discharged at the entry layer** (module docstring; a64's `ArmDecHyps`, no S1a-specific
 field so far). -/
 structure S1aDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s : S) (cap : capability.Cap) : Prop
@@ -45,7 +56,7 @@ structure S1aDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s :
 variable {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The dispatcher-level S1a top over a64's `armQHAt`** (module docstring). -/
-theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Ub' : Set U64}
     (I : DelIn st ar H Cs OS Vq Ub' Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
@@ -71,7 +82,7 @@ theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) {s : S} {cap 
         obtain ⟨_, _, _⟩ := r
         exact S1aZ2.ofK d
   · exact WP.spec_mono
-      (syscall.decode_invocation.armQHAt hA I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy.toArmDecHyps len blk call don
+      (syscall.decode_invocation.armQHAt hA hM I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy.toArmDecHyps len blk call don
         fp buf)
       fun r d => by
         obtain ⟨_, _, _⟩ := r
@@ -90,7 +101,7 @@ def DecArmS1aH (cap : capability.Cap) (lbl : U64) : Prop :=
 variable {Uq : Set U64}
 
 /-- **The evolving S1a step top over the entry-hypothesis record** (module docstring). -/
-theorem syscall.decode_invocation.s1aStepH (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+theorem syscall.decode_invocation.s1aStepH (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
@@ -106,7 +117,7 @@ theorem syscall.decode_invocation.s1aStepH (hA : P0.ArchTotal ar) {s : S} {cap :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ := by
   rcases hc with hc | hc
-  · exact WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA I hKZ hPI D P B Y hcap hks
+  · exact WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM I hKZ hPI D P B Y hcap hks
       a hc hIq hSC Hy len blk call don fp buf) fun _ d => d.toStep I.vcc C
   · exact syscall.decode_invocation.s1aStep hA I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal a hc hIq hSC len blk call
       don fp buf
