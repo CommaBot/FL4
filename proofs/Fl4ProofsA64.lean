@@ -370,4 +370,5 @@ import Fl4ProofsA64.P1.S1aVcH
 import Fl4ProofsA64.P1.S1aKsBr
 import Fl4ProofsA64.P1.S1aTcbRt
 import Fl4ProofsA64.P1.S1aPoolOff
+import Fl4ProofsA64.P1.S1aBoot
 import Fl4ProofsA64.P1.S1aPoolRt
