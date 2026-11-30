@@ -2503,6 +2503,100 @@ MODULES.update({
                  ('import Fl4Proofs.P2.SlOnceL\n', 'import Fl4Proofs.P2.SlOnceL\nimport Fl4ProofsA64.P2.InvJA  -- a64: `IoQ`\n')],
     },
 })
+# P2-A64I gen 4, step 2: the Copy / Mint arm's dischargers (x86_64 slhuf gens 10-14: `InvCMG`, `InvCMEnt`, `InvCMCore`,
+# `InvCMQ`, `InvCMBlk`, `InvCMAcc8`, `InvCMAccZ`, `InvCMFin8`, `InvCMOnce`, `InvCMDecOnce`, `InvCMTail8`, `InvCMDZ`,
+# `InvCMPathZ`, with cuts of `InvTrunc`, `InvTrunc8`, `InvDelU`, `InvCMBuf8`, `IoOnceC`) -> the [W]-free Copy / Mint top
+# (hand-written `P2/InvLPG4.lean`). `SlJAt` -> `InvJA` as gen 3; x86_64's user-write discharge of `huf` (`hufQCMW_of`,
+# `InvHuf`, P3 `SlJAt` fields) and the buffer facts' P3 discharges (`invBufJ8_of`, `invBufSJ8_of`) are left out: `huf`,
+# `InvBufJ8`, `InvBufSJ8` are [J] premises of the top. AArch64 deltas: the message registers `R9` / `R15` are `X4` / `X5`;
+# every CNode label is x86_64's minus 4; the P3 cap-encoding facts are A64 P1 `CapRt`'s (same statements);
+# `decode_encode_null` / `lbl_mint_ne_copy` are the hand-written `P2/InvCMJA.lean`'s; `P3.set_next_flags_eq` is
+# replaced by unfolding `set_next_flags`.
+_I4_LBL = {'CNodeRevoke': (25, 21), 'CNodeDelete': (26, 22), 'CNodeCancelBadgedSends': (27, 23), 'CNodeCopy': (28, 24),
+           'CNodeMint': (29, 25), 'CNodeMove': (30, 26), 'CNodeMutate': (31, 27), 'CNodeRotate': (32, 28)}
+_I4_RE = (_I3_REG + [(r'\blayout\.reg\.R9\b', 'layout.reg.X4'), (r'\blayout\.reg\.R15\b', 'layout.reg.X5')]
+          + _NB_SLOT8 + _NB_LT_RE + [(r'\bSlJAt \(L := L\) K\b', 'InvJA (L := L) K')]
+          + [(r'(core\.num\.U64\.wrapping_sub \S+ )2#u64', r'\g<1>4#u64'),
+             (r'(label\.(CNode\w+)\.val = )(\d+)\b',
+              lambda m: m.group(1) + str(_I4_LBL[m.group(2)][1]) if m.group(2) in _I4_LBL and int(m.group(3)) == _I4_LBL[m.group(2)][0] else m.group(0)),
+             (r'fun q hq => ([\w.]+)\.lay\.slot8 q hq\b', r'fun q hq => ⟨\1.lay.slot8 q hq, \1.lay.slotf q hq⟩'),
+             (r'Fl4ProofsA64\.P3\.(encode_eq|encodeF|codeF_hb|tag_gen)\b', r'Fl4ProofsA64.P1.CapRt.\1'),
+             (r'open Fl4ProofsA64\.P3 in\n', 'open Fl4ProofsA64.P1.CapRt in\n'),
+             (r'Fl4ProofsA64\.P3\.decode_encode_null\b', 'decode_encode_nullA'),
+             (r'\(([\w.]+)\.lay\.slot8 (\S+) (\S+)\)\.2\b', r'(\1.lay.slotf \2 \3)'),
+             (r'\(([\w.]+)\.lay\.slot8 (\S+) (\S+)\)\.1\b', r'(\1.lay.slot8 \2 \3)'),
+             (r'(∀ r : U64, r\.val < 384 → r\.val ≠ )17( →)', r'\g<1>34\2'),
+             (r"(?m)^(\s*)obtain ⟨([\w']+), ([\w']+)⟩ := ([\w.]+)\.lay\.slot8 (\S+) (\S+)$",
+              r'\1have \2 := \4.lay.slot8 \5 \6\n\1have \3 := \4.lay.slotf \5 \6  -- a64: `VmLayA` splits x86_64 `slot8`'),
+             (r'\bbuffer_slot_ok\b', 'buffer_slot_okA'),
+             (r'\bmsg\.lookup_ipc_buffer\.guard (?=[(s])', 'msg.lookup_ipc_buffer.guardX ')]
+          + _I3_VS)
+_I4_NOTE2 = ('\n\nAArch64 copy (P2-A64I gen 4, `xtask/scripts/port_p2_a64.py`): x86_64\'s P3 bundle `SlJAt K` is the P2 '
+             'structure\n`InvJA K` ([J], `P2/InvJA.lean`); a line `-- a64: not ported` / `-- a64: dropped` marks a '
+             'declaration left out; the\nmessage registers `R10` / `R8` / `R9` / `R15` are `X2` / `X3` / `X4` / `X5`; the '
+             'CNode labels are AArch64\'s (x86_64\'s minus 4);\nthe prefix writes `NEXT_IP - 4`; the P3 cap-encoding '
+             'facts are A64 P1 `CapRt`\'s; other deltas are marked `-- a64:`.\n-/\n')
+_I4_SNF_X86 = ('  rw [Fl4Proofs.P3.set_next_flags_eq] at h\n  cases ok_inj_ff h\n'
+               '  exact wr_slotW hL hq (by simp) (by simp)\n')
+_I4_SNF_A64 = ('  -- a64: `set_next_flags` unfolded (x86_64 `P3.set_next_flags_eq`): one write of the slot\'s `NEXT` word\n'
+               '  unfold obj.Slot.set_next_flags obj.Slot.next_word at h\n'
+               '  simp only [lift, bind_ok, L.read_eq] at h\n'
+               '  obtain ⟨_, -, h⟩ := bind_eq_ok h\n  obtain ⟨_, -, h⟩ := bind_eq_ok h\n'
+               '  obtain ⟨_, -, h⟩ := bind_eq_ok h\n  obtain ⟨_, -, h⟩ := bind_eq_ok h\n'
+               '  rw [L.write_eq] at h\n  cases ok_inj_ff h\n'
+               '  exact wr_slotW hL hq (by simp [layout.cte.NEXT]) (by simp [layout.cte.NEXT])\n')
+def _i4(extra_text=(), **kw):
+    d = {'text': [('\n-/\nimport ', _I4_NOTE2 + 'import ')] + list(extra_text), 're': _I4_RE}
+    d.update(kw)
+    return d
+MODULES.update({
+    'InvTrunc@InvTruncU': _i4(keep=['UserW', 'InvBufJ', 'KeepU', 'UsrOK', 'KeepU.of_keepA', 'KeepU.node', 'KeepU.mem',
+                                    'KeepU.nd', 'KeepU.cur', 'KeepU.tcbF', 'KeepU.sched', 'KeepU.keepA', 'KeepU.users',
+                                    'KeepU.fin', 'SwOK.nodeU', 'SwOK.tcbU', 'SwOK.omU', 'SwOK.frameU', 'IoPre.user_none',
+                                    'IoPre.node_notUser', 'IoPre.tcb_notUser', 'IoPre.sc_notUser', 'error_mrs_trunc',
+                                    'dbg_idx'], subs=_I3_PRE,
+                              extra_text=[('import Fl4Proofs.P2.InvBlkFin\n', 'import Fl4Proofs.P2.InvBlkFin\n'
+                                           'import Fl4ProofsA64.P2.AccessIoKeepB  -- a64: `KeepA` (x86_64 via InvBlkFin)\n')]),
+    'InvDelU@InvDelUC': _i4(keep=['InvUAccW', 'InvURoAccW', 'InvBlkUW2', 'InvBlkGdUW2', 'gdr_sub', 'invUAccW_of2',
+                                  'invMoveW_ofU'],
+                            imports={'Fl4Proofs.P2.InvTrunc': 'Fl4ProofsA64.P2.InvTruncU'}, subs=_I3_PRE),
+    'InvTrunc8@InvTrunc8C': _i4(keep=['InvBufJ8', 'dbg_idx8'],
+                                imports={'Fl4Proofs.P2.InvDelU': 'Fl4ProofsA64.P2.InvDelUC'}),
+    'InvCMBuf8@InvCMBuf8C': _i4(keep=['InvBufSJ8'],
+                                imports={'Fl4Proofs.P3.BufJ': None, 'Fl4Proofs.P3.IpcBuf': None,
+                                         'Fl4Proofs.P2.InvTrunc8': 'Fl4ProofsA64.P2.InvTrunc8C'}),
+    'IoOnceC@IoOnceCC': _i4(keep=['ite_ret'],
+                            imports={'Fl4Proofs.P2.IoOnceA': None, 'Fl4Proofs.P2.IoOnceB': None,
+                                     'Fl4Proofs.P2.VmOnce': 'Fl4ProofsA64.P2.OnceWalk'}),
+    'InvCMG': _i4(subs=_I3_PRE, extra_text=[('import Fl4Proofs.P2.InvBlk\n', 'import Fl4Proofs.P2.InvBlk\nimport Fl4ProofsA64.P2.InvCMJA  -- a64: `lookup_ipc_buffer.guardX`\n')]),
+    'InvCMEnt': _i4(subs=_I3_PRE, imports={'Fl4Proofs.P3.CapRel': 'Fl4ProofsA64.P2.InvCMJA'}),
+    'InvCMCore': _i4(subs=_I3_PRE),
+    'InvCMQ': _i4(keep=['InvExW', 'invExW_of_ex', 'InvQCMW', 'invQCMW_of_F', 'cm_coreW', 'cmEnt_ofW', 'cmSl_ofW',
+                        'cmPs_ofW', 'cmSeen_ofW'],
+                  imports={'Fl4Proofs.P2.InvJ': None}),
+    'InvCMBlk': _i4(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvDelU': 'Fl4ProofsA64.P2.InvDelUC'},
+                    extra_text=[('import Fl4Proofs.P2.InvCM\n', 'import Fl4Proofs.P2.InvCM\nimport Fl4ProofsA64.P2.InvCMJA  -- a64: `buffer_slot_okA`, `lookup_ipc_buffer.guardX`\n')]),
+    'InvCMAcc8': _i4(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvTrunc8': 'Fl4ProofsA64.P2.InvTrunc8C',
+                                            'Fl4Proofs.P3.Swap': None},
+                     extra_text=[(_I4_SNF_X86, _I4_SNF_A64)]),
+    'InvCMAccZ': _i4(subs=_I3_PRE),
+    'InvCMFin8': _i4(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvTrunc8': 'Fl4ProofsA64.P2.InvTrunc8C'}),
+    'InvCMOnce': _i4(subs=_I3_PRE, drop=['inv_pathsKCM2', 'inv_pathsKCM2_startAt'],
+                     imports={'Fl4Proofs.P2.IoOnce': 'Fl4ProofsA64.P2.IoOnceCC'},
+                     extra_text=[('import Fl4ProofsA64.P2.IoOnceCC  -- a64: x86_64 P2.IoOnce\n',
+                                  'import Fl4ProofsA64.P2.IoOnceCC  -- a64: x86_64 P2.IoOnce\n'
+                                  'import Fl4ProofsA64.P2.OnceIte  -- a64: `once_ite0` (x86_64 P2.IoOnce)\n'
+                                  'import Fl4ProofsA64.P2.InvCMJA  -- a64: `buffer_slot_okA`, `lookup_ipc_buffer.guardX`\n')]),
+    'InvCMDecOnce': _i4(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvTrunc': 'Fl4ProofsA64.P2.InvTruncU'}),
+    'InvCMTail8': _i4(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvTrunc8': 'Fl4ProofsA64.P2.InvTrunc8C'}),
+    'InvCMDZ': _i4(subs=_I3_PRE),
+    'InvCMPathZ': _i4(subs=_I3_PRE, drop=['cmSC_ofZ'],
+                      imports={'Fl4Proofs.P2.InvCMPath8': 'Fl4ProofsA64.P2.InvCMQ'},
+                      extra_text=[('import Fl4ProofsA64.P2.InvCMQ  -- a64: x86_64 P2.InvCMPath8\n',
+                                   'import Fl4ProofsA64.P2.InvCMQ  -- a64: x86_64 P2.InvCMPath8\nimport Fl4ProofsA64.P2.InvCMBlk  -- a64: x86_64 via InvCMPath8\n'
+                                   'import Fl4ProofsA64.P2.InvCMFin8  -- a64: x86_64 via InvCMPath8\n'
+                                   'import Fl4ProofsA64.P2.InvCMBuf8C  -- a64: `InvBufSJ8` (x86_64 via InvCMPath8)\n')]),
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
