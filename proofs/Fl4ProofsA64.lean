@@ -401,6 +401,8 @@ import Fl4ProofsA64.P1.MdbSusQ
 import Fl4ProofsA64.P1.MdbRegRQ
 import Fl4ProofsA64.P1.MdbArmQHD
 import Fl4ProofsA64.P1.MdbRunF
+import Fl4ProofsA64.P1.MdbRunW
+import Fl4ProofsA64.P1.MdbRunQ
 import Fl4ProofsA64.P1.MdbIrqCQ
 import Fl4ProofsA64.P1.MdbSigQ
 import Fl4ProofsA64.P1.MdbXferQ
