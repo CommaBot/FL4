@@ -392,6 +392,7 @@ import Fl4ProofsA64.P1.S1aArmDel
 import Fl4ProofsA64.P1.MdbTcbArmQ
 import Fl4ProofsA64.P1.MdbRvPool
 import Fl4ProofsA64.P1.MdbCnDelArm
+import Fl4ProofsA64.P1.S1aArmDelU
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5238,3 +5239,20 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.lbl_rv_c
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.rvDelQ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aColU.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.ofTZU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftTZU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setSpace_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setIpcBuf_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.configure_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqClear_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqSet_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.highVS_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.rvDel_s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.s1aColU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.s1aColU
