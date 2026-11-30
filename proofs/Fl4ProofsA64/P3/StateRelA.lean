@@ -15,9 +15,11 @@ P3 (aarch64, A64-P3 S3 gens 1–2): **the CSpace and CDT parts of the A64 state 
   set `{a | IsSlotA th a}` with the ghost's chains and parent map (`MdbLk`: the `PREV` / `NEXT` link words and the
   members, `Mdb.MdbOK`, `UtInvA`), the spec's `cdt` is the ghost parent map through `cslotAddrA`, `is_original_cap`
   is the slot's `MDB_REVOCABLE` bit (`NEXT` word bit 48, `obj.rs`). `capAtA (L.mem s) = capA st s` by `rfl`.
-* **`PlaceA th ksb`** (x86 `Placed` with `TopPlaced.tko`): `th`'s objects aligned to their size, inside the address
-  space, pairwise apart and apart from the kernel-state block `[ksb, ksb + 788736)` (`ks::SIZE` on AArch64, 128
-  nodes; A64-Boot's `BootLay`).
+* **`PlaceA th ksb`** (x86 `Placed` with `TopPlaced.tko` and `IntLayout.node`): `th`'s objects aligned to their
+  size, inside the address space, pairwise apart and (gen 3, relaxed by the ruling of 09:59Z item 2) apart from the
+  kernel-state block `[ksb, ksb + 788736)` (`ks::SIZE` on AArch64, 128 nodes; A64-Boot's `BootLay`) **unless they are
+  IRQ-node slots** (`IrqNodeA`), and FL4's 5376 IRQ-node slots `ksb + 43232 + 32 i` are one-slot CNodes of `th`
+  (`irq`), so they join `th` and the CSpace / CDT relations cover them.
 
 Pointers are the identity (`U64.bv`), as on x86. No named premise; new definitions, `capAtA_eq` and the boot-form
 lemma `CdtRelA.empty` only.
@@ -134,12 +136,35 @@ theorem capAtA_eq {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.LawfulS
 /-- AArch64 `ks::SIZE` (the nodes start at 223488, 128 nodes of 4288 bytes, then the tail; A64-Boot's `BootLay`). -/
 def ksSizeA : Nat := 788736
 
-/-- **The typed heap's placement** (module docstring; x86 `Placed` + `TopPlaced.tko`). -/
+/-- **The IRQ-node slots** (gen 3, ruling 09:59Z item 2): the slot of IRQ `i < 5376` at `ksb + IRQ_NODE + 32 i`
+(`interrupt::irq_slot`, `ks::IRQ_NODE` = 43232; A64 P1's `IslN` / `irqSlotA`). -/
+abbrev IrqNodeA (ksb p : U64) : Prop := Fl4ProofsA64.P1.W7.R.ST.IslN ksb p
+
+/-- **The typed heap's placement** (module docstring; x86 `Placed` + `TopPlaced.tko` + `IntLayout.node`). -/
 structure PlaceA (th : TypedHeapA) (ksb : U64) : Prop where
   align : ∀ p k, th p = some k → p.val % k.size = 0
   fit : ∀ p k, th p = some k → p.val + k.size ≤ 2 ^ 64
   apart : ∀ p q kp kq, th p = some kp → th q = some kq → p ≠ q → p.val + kp.size ≤ q.val ∨ q.val + kq.size ≤ p.val
-  ks : ∀ p k, th p = some k → p.val + k.size ≤ ksb.val ∨ ksb.val + ksSizeA ≤ p.val
+  /-- (gen 3, relaxed: ruling 09:59Z item 2) Every object but an IRQ-node slot is off the kernel-state block. -/
+  ks : ∀ p k, th p = some k → ¬ IrqNodeA ksb p → p.val + k.size ≤ ksb.val ∨ ksb.val + ksSizeA ≤ p.val
+  /-- (gen 3) **FL4's 5376 IRQ-node slots are one-slot CNodes of `th`**, placed explicitly inside the block (x86
+  `IntLayout.node`, there 128 slots at `ksb + 1248 + 32 i`). -/
+  irq : ∀ i : U64, i.val < 5376 → th (Fl4ProofsA64.P1.irqSlotA ksb i) = some (.cnode 0)
+
+/-- An IRQ-node slot by value (x86 `nodeA_val`). -/
+theorem irqSlotA_val {kb i : U64} (hf : kb.val + ksSizeA ≤ 2 ^ 64) (hi : i.val < 5376) :
+    (Fl4ProofsA64.P1.irqSlotA kb i).val = kb.val + 43232 + 32 * i.val := by
+  unfold Fl4ProofsA64.P1.irqSlotA
+  unfold ksSizeA at hf
+  simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+  omega
+
+/-- An object of `th` at an IRQ-node slot is that one-slot CNode. -/
+theorem PlaceA.irqK {th : TypedHeapA} {ksb p : U64} {k : ObjKindA} (P : PlaceA th ksb) (hp : th p = some k)
+    (hn : IrqNodeA ksb p) : k = .cnode 0 := by
+  obtain ⟨i, hi, rfl⟩ := hn
+  rw [P.irq i hi] at hp
+  exact (Option.some.inj hp).symm
 
 /-! ## Boot forms -/
 

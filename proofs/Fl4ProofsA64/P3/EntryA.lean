@@ -6,7 +6,8 @@ P3 (aarch64, A64-P3 S3 gen 2, S4 step 1): **the entry-level combination `SysInvA
   `EntryInvA`, which holds `BXI` as `ent.bxi`, `HeapOK`, `OSOK`, `UserOK`, `VsTy`, `ksw`) and `sysl` (A64 P1's
   syscall-level `SysL`: `SysZ` with the MDB tree, `LiveNamed`, `ValidReplies`, `A64Layout`, …).
 * **`JEntA AR Z H OS … s a σ m`** (x86 `JAtZB` with its `zH` / `P1Inv` beside it): `sys : SysInvA` at the
-  relation's cores `Z.Cs`, `j : JAtZAX`, and `tcbs : H.tcbs = Z.T` (the P1 heap's TCBs are the relation's).
+  relation's cores `Z.Cs`, `j : JAtZAX`, `tcbs : H.tcbs = Z.T` and (gen 3, ruling 09:59Z item 1) `scs : H.scs = Z.C`
+  (the P1 heap's TCBs and SCs are the relation's; `JEntA.scAl`: the SCs are aligned).
 
 Bridges (each a `JAtZA` / `FrameA` clause from the P1 fact that mirrors it; x86: `JAtZB.zH`, `JKern.*` from `P1Inv`):
 * `bxi_cpuCs`, `bxi_curT`, `bxi_idleT` — `SchedRelA.cpuCs`, `JAtZA.curT` / `idleT` at the current core, from
@@ -17,9 +18,10 @@ Bridges (each a `JAtZA` / `FrameA` clause from the P1 fact that mirrors it; x86:
   `TreeA` at the slots of `th`, ruling item 4) from it by `TreeA.sub`, when `th`'s slots are in `OS` and `OS`'s other
   slots are null (the IRQ node's slots, until the IRQ relation names them: S4);
 * `place_of` — `PlaceA` from `HeapOK` (alignment, fit, apartness) and S1b's `PlaceA.ks` / an apartness, when every
-  object of `th` is an object of `H` of the same size;
+  object of `th` but an IRQ-node slot is an object of `H` of the same size (gen 3: the IRQ-node slots placed from
+  the block's alignment and fit);
 * `JEntA.writesIn` — `JAtZAX` across a P1 step writing off the footprint (`JAtZAX.of_writesIn`), the nodes' alignment
-  from `BXI`.
+  from `BXI`, the SCs' from `JEntA.scs` (gen 3).
 
 No named premise. New definitions and lemmas only.
 -/
@@ -96,22 +98,47 @@ theorem cdtTree_of {th : TypedHeapA} {G : List (List U64)} {par : U64 → Option
 
 end ent
 
-/-- **`PlaceA` from `HeapOK`** (module docstring): every object of `th` is an object of `H` of the same size, apart
-from the kernel-state block (S1b's `PlaceA.ks` gives it for an object of `H` that is not `other`). -/
+/-- **`PlaceA` from `HeapOK`** (module docstring): every object of `th` but an IRQ-node slot is an object of `H` of
+the same size and apart from the kernel-state block (S1b's `PlaceA.ks` gives it for an object of `H` that is not
+`other`), and the IRQ-node slots are one-slot CNodes of `th` (gen 3: `PlaceA.ks` relaxed, `PlaceA.irq`; their
+alignment, fit and apartness come from the block's). -/
 theorem place_of {th : TypedHeapA} {H : Heap} {kb : U64} (hH : HeapOK H)
-    (hth : ∀ p k, th p = some k → ∃ hk, H p = some hk ∧ k.size = 2 ^ hk.bits)
-    (hks : ∀ p k, th p = some k → p.val + k.size ≤ kb.val ∨ kb.val + ksSizeA ≤ p.val) : PlaceA th kb where
-  align p k hp := by
-    obtain ⟨hk, e, hs⟩ := hth p k hp
-    rw [hs]; exact hH.align p hk e
-  fit p k hp := by
-    obtain ⟨hk, e, hs⟩ := hth p k hp
-    rw [hs]; exact hH.fits p hk e
-  apart p q kp kq hp hq hne := by
-    obtain ⟨hk, e, hs⟩ := hth p kp hp
-    obtain ⟨hk', e', hs'⟩ := hth q kq hq
-    rw [hs, hs']; exact hH.disj p hk q hk' e e' hne
-  ks := hks
+    (hth : ∀ p k, th p = some k → ¬ IrqNodeA kb p → ∃ hk, H p = some hk ∧ k.size = 2 ^ hk.bits)
+    (hks : ∀ p k, th p = some k → ¬ IrqNodeA kb p → p.val + k.size ≤ kb.val ∨ kb.val + ksSizeA ≤ p.val)
+    (hirq : ∀ i : U64, i.val < 5376 → th (irqSlotA kb i) = some (.cnode 0))
+    (hkb : kb.val % 32 = 0) (hkf : kb.val + ksSizeA ≤ 2 ^ 64) : PlaceA th kb := by
+  have hI : ∀ p k, th p = some k → IrqNodeA kb p → k.size = 32 ∧ ∃ i : U64, i.val < 5376 ∧
+      p.val = kb.val + 43232 + 32 * i.val := by
+    rintro p k hp ⟨i, hi, rfl⟩
+    rw [hirq i hi] at hp
+    cases hp
+    exact ⟨rfl, i, hi, irqSlotA_val hkf hi⟩
+  have hf : ksSizeA = 788736 := rfl
+  refine ⟨fun p k hp => ?_, fun p k hp => ?_, fun p q kp kq hp hq hne => ?_, hks, hirq⟩
+  · by_cases hn : IrqNodeA kb p
+    · obtain ⟨e, i, hi, hv⟩ := hI p k hp hn
+      rw [e, hv]; omega
+    · obtain ⟨hk, e, hs⟩ := hth p k hp hn
+      rw [hs]; exact hH.align p hk e
+  · by_cases hn : IrqNodeA kb p
+    · obtain ⟨e, i, hi, hv⟩ := hI p k hp hn
+      rw [e, hv]; omega
+    · obtain ⟨hk, e, hs⟩ := hth p k hp hn
+      rw [hs]; exact hH.fits p hk e
+  · have hv : p.val ≠ q.val := fun e => hne (UScalar.eq_of_val_eq e)
+    by_cases hnp : IrqNodeA kb p <;> by_cases hnq : IrqNodeA kb q
+    · obtain ⟨e, i, hi, h1⟩ := hI p kp hp hnp
+      obtain ⟨e', j, hj, h2⟩ := hI q kq hq hnq
+      rw [e, e']; omega
+    · obtain ⟨e, i, hi, h1⟩ := hI p kp hp hnp
+      have := hks q kq hq hnq
+      rw [e]; omega
+    · obtain ⟨e', j, hj, h2⟩ := hI q kq hq hnq
+      have := hks p kp hp hnp
+      rw [e']; omega
+    · obtain ⟨hk, e, hs⟩ := hth p kp hp hnp
+      obtain ⟨hk', e', hs'⟩ := hth q kq hq hnq
+      rw [hs, hs']; exact hH.disj p hk q hk' e e' hne
 
 /-- S1b's `PlaceA.ks` for an object of `th` whose `H` object is not `other`. -/
 theorem ks_of_s1b {H : Heap} {OS U Pp : Set U64} {s : S}

@@ -35,8 +35,11 @@ typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 0
   is a machine op, PORTING.md "Remaining"; x86's spec has `x64_current_cr3`), so it is the ghost `Z.hw`;
   `XTopAtA.ar : AR a Z.hw`. The ASID tables stay with the VSpace relation (S4), the VCPU / Stage-2 / high-window
   roots with the sibling records; the whole `ArchState` is not related.
+* **`IrqRelA mem ksb σ`** (gen 3, ruling 09:59Z item 2; x86 `IrqRel`): for FL4's 5376 IRQs, the spec's
+  `interrupt_states` is FL4's state word (`ksb + 224 + 8 i`, `irqStOfA` as x86's `irqSt`) and `interrupt_irq_node`
+  is FL4's IRQ-node slot (`ksb + 43232 + 32 i`, a one-slot CNode of `th` by `PlaceA.irq`).
 * **`XTopAtA`** (x86 `XTopAt`, its CSpace / scheduler / placement core): `st` (`StateRelA`), `cdt` (`CdtRelA`,
-  A64 P1's `TreeA` inside, ruling item 4), `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`).
+  A64 P1's `TreeA` inside, ruling item 4), `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`), `irq` (`IrqRelA`, gen 3).
 * **`JAtZA`** (x86 `JAtZB`'s core): `XTopAtA` and the joint facts: `thT` (the typed heap's TCBs are `T`, x86
   `thT` both ways), `csN` (cores `0 .. n-1`, `n ≤ 128`, x86 `JKern.csN` / `csLt` / `cs0`), each core's idle
   thread, idle SC, current thread and current SC in the sets, `ksFit` (x86 `JKern.ksbFit`), `scOffD` (above).
@@ -217,6 +220,41 @@ structure MachPlatCA (MR : A → Fl4SpecA64.MachineState → Prop) : Prop where
 
 end
 
+/-! ## The IRQ relation -/
+
+/-- Offset of IRQ `i`'s state word in the kernel-state block (`interrupt::state_off`: `ks::IRQ_STATE + 8 i`,
+`IRQ_STATE` = 224 on AArch64; x86 `irqOff`). -/
+def irqOffA (i : U64) : U64 := wa 224#u64 (core.num.U64.wrapping_mul i 8#u64)
+
+/-- Address of IRQ `i`'s state word (x86 `irqStA`). -/
+def irqWordA (ksb i : U64) : U64 := wa ksb (irqOffA i)
+
+/-- FL4's IRQ state word as the spec's state (`interrupt.rs`: 0 inactive, 1 signal, 2 timer; FL4's IPI state 3 and
+`IRQ_RESERVED` = 4 are reserved; x86 `irqSt`). -/
+def irqStOfA (w : U64) : Fl4SpecA64.IrqState :=
+  if w = 0#u64 then .irqInactive else if w = 1#u64 then .irqSignal else if w = 2#u64 then .irqTimer
+  else .irqReserved
+
+/-- **The IRQ relation** (gen 3, ruling 09:59Z item 2; x86 `IrqRel`, there for 128 IRQs): for each of FL4's 5376
+IRQs, the spec's `interrupt_states` is FL4's state word and the spec's IRQ node slot is FL4's IRQ-node slot
+`ksb + 43232 + 32 i` (a one-slot CNode of `th`, `PlaceA.irq`, so the CSpace relation covers its cap). The spec IRQ
+is the 13-bit `irq` of `i`. -/
+structure IrqRelA (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit) : Prop where
+  st : ∀ i : U64, i.val < 5376 → σ.interruptStates (BitVec.ofNat 13 i.val) = irqStOfA (mem (irqWordA ksb i))
+  node : ∀ i : U64, i.val < 5376 →
+    σ.interruptIrqNode (BitVec.ofNat 13 i.val) = (Fl4ProofsA64.P1.irqSlotA ksb i).bv
+
+theorem irqStOfA_inactive (w : U64) : irqStOfA w = .irqInactive ↔ w = 0#u64 := by
+  unfold irqStOfA; split_ifs <;> simp_all
+
+/-- An IRQ state word by value (x86 `irqStA_val`). -/
+theorem irqWordA_val {kb i : U64} (hf : kb.val + ksSizeA ≤ 2 ^ 64) (hi : i.val < 5376) :
+    (irqWordA kb i).val = kb.val + 224 + 8 * i.val := by
+  unfold irqWordA irqOffA
+  unfold ksSizeA at hf
+  simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+  omega
+
 /-! ## `XTopAtA` and `JAtZA` -/
 
 section
@@ -234,6 +272,8 @@ structure XTopAtA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   sch : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m
   ar : AR a Z.hw
   place : PlaceA Z.th (L.ksb s)
+  /-- (gen 3) The IRQ states and IRQ node (x86 `VsP.irq`). -/
+  irq : IrqRelA (L.mem s) (L.ksb s) σ
 
 /-- **The A64 joint relation at the ghosts** (module docstring; x86 `JAtZB`'s core, flat). -/
 structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)

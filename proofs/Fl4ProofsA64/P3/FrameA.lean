@@ -9,7 +9,9 @@ P3 (aarch64, A64-P3 S3 gen 2, S4 step 2): **frame lemmas for `JAtZAX` and `SInvX
 * every core's node words `CUR_THREAD`, `IDLE_THREAD`, `CUR_SC`, `IDLE_SC`, and the current core's `SCHED_ACTION`,
   `CUR_TIME`;
 * every TCB's `STATE`, `SC`, `AFFINITY`, `VCPU` (+3664), `RUN_VCPU` (+3672); every SC's `TCB` (+24); every VCPU's
-  `TCB` (+0) and `RUN_CALLER` (+24).
+  `TCB` (+0) and `RUN_CALLER` (+24);
+* (gen 3) the IRQ state words of FL4's 5376 IRQs. Gen 3 states `FootA` as an inductive, one constructor per kind of
+  word, so a new relation field adds a constructor.
 
 `SameA Z s s'` (the kernel base and core kept, the footprint's words equal) gives **`JAtZAX.of_mem`**, record by
 record (`StateRelA.of_mem`, `CdtRelA.of_mem` via `TreeA.of_mem`, `SchedRelA.of_mem`, `JAtZA.of_mem`, the extension
@@ -20,7 +22,8 @@ nodes, the SCs and the VCPUs: hypotheses; the nodes' from A64 P1's `NodePlaced` 
 
 **Spec side.** `SpecSameA Z m σ σ'`: the kernel objects at the related names (`RelPA`: `th`'s, `T`'s, the renamed SCs
 of `C`, `V`'s, `X`'s and `Y`'s) are kept, no new VCPU / Stage-2 root / high window appears (`ExtObjA`), and the CDT,
-the original-cap map, the current / idle thread, the current SC, the scheduler action and the clock are kept: then
+the original-cap map, the current / idle thread, the current SC, the scheduler action, the clock and (gen 3) the IRQ
+states and node are kept: then
 **`JAtZAX.of_spec`**. `SchedSameA σ σ'`: every TCB and SC object is kept both ways, and the current / idle thread,
 current SC, ready and release queues are kept: then **`SInvXA.of_spec`** (`SInvXA` reads nothing of `s`).
 
@@ -80,15 +83,20 @@ theorem absSlot_w {th : TypedHeapA} {sl : Fl4SpecA64.CslotPtr} (h : AbsSlotA th 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-/-- **The words the relation reads** (module docstring). -/
-def FootA (Z : XSetsA) (s : S) (w : U64) : Prop :=
-  (∃ y, SlotWA Z.th y ∧ (w = y ∨ w = wa y 8#u64 ∨ w = wa y 16#u64 ∨ w = wa y 24#u64)) ∨
-  (∃ c ∈ Z.Cs, w = L.nodeAt s c layout.node.CUR_THREAD ∨ w = L.nodeAt s c layout.node.IDLE_THREAD ∨
-    w = L.nodeAt s c layout.node.CUR_SC ∨ w = L.nodeAt s c layout.node.IDLE_SC) ∨
-  w = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION ∨ w = L.nodeAt s (L.cpu s) layout.node.CUR_TIME ∨
-  (∃ t ∈ Z.T, w = stA t ∨ w = scA t ∨ w = affA t ∨ w = wa t 3664#u64 ∨ w = runVcpuA t) ∨
-  (∃ c ∈ Z.C, w = wa c 24#u64) ∨
-  (∃ v ∈ Z.V, w = v ∨ w = wa v 24#u64)
+/-- **The words the relation reads** (module docstring; gen 3: an inductive, one constructor per kind of word, with
+the IRQ state words). -/
+inductive FootA (Z : XSetsA) (s : S) : U64 → Prop
+  | slot (y w : U64) : SlotWA Z.th y → (w = y ∨ w = wa y 8#u64 ∨ w = wa y 16#u64 ∨ w = wa y 24#u64) → FootA Z s w
+  | node (c w : U64) : c ∈ Z.Cs → (w = L.nodeAt s c layout.node.CUR_THREAD ∨ w = L.nodeAt s c layout.node.IDLE_THREAD ∨
+      w = L.nodeAt s c layout.node.CUR_SC ∨ w = L.nodeAt s c layout.node.IDLE_SC) → FootA Z s w
+  | cur (w : U64) : (w = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION ∨
+      w = L.nodeAt s (L.cpu s) layout.node.CUR_TIME) → FootA Z s w
+  | tcb (t w : U64) : t ∈ Z.T → (w = stA t ∨ w = scA t ∨ w = affA t ∨ w = wa t 3664#u64 ∨ w = runVcpuA t) →
+      FootA Z s w
+  | sc (c : U64) : c ∈ Z.C → FootA Z s (wa c 24#u64)
+  | vcpu (v w : U64) : v ∈ Z.V → (w = v ∨ w = wa v 24#u64) → FootA Z s w
+  /-- (gen 3) The IRQ state words of FL4's 5376 IRQs (`IrqRelA.st`). -/
+  | irq (i : U64) : i.val < 5376 → FootA Z s (irqWordA (L.ksb s) i)
 
 /-- **Two states that agree on the footprint** (module docstring). -/
 structure SameA (Z : XSetsA) (s s' : S) : Prop where
@@ -106,8 +114,8 @@ include H
 theorem SameA.slot {y : U64} (hy : SlotWA Z.th y) :
     L.mem s' y = L.mem s y ∧ L.mem s' (wa y 8#u64) = L.mem s (wa y 8#u64) ∧
       L.mem s' (wa y 16#u64) = L.mem s (wa y 16#u64) ∧ L.mem s' (wa y 24#u64) = L.mem s (wa y 24#u64) :=
-  ⟨H.mem _ (Or.inl ⟨y, hy, Or.inl rfl⟩), H.mem _ (Or.inl ⟨y, hy, Or.inr (Or.inl rfl)⟩),
-    H.mem _ (Or.inl ⟨y, hy, Or.inr (Or.inr (Or.inl rfl))⟩), H.mem _ (Or.inl ⟨y, hy, Or.inr (Or.inr (Or.inr rfl))⟩)⟩
+  ⟨H.mem _ (.slot _ _ hy (Or.inl rfl)), H.mem _ (.slot _ _ hy (Or.inr (Or.inl rfl))),
+    H.mem _ (.slot _ _ hy (Or.inr (Or.inr (Or.inl rfl)))), H.mem _ (.slot _ _ hy (Or.inr (Or.inr (Or.inr rfl))))⟩
 
 theorem SameA.cap {y : U64} (hy : SlotWA Z.th y) : capAtA (L.mem s') y = capAtA (L.mem s) y := by
   obtain ⟨e1, e2, -, -⟩ := H.slot hy
@@ -123,34 +131,36 @@ theorem SameA.node {c : U64} (hc : c ∈ Z.Cs) :
     L.mem s' (L.nodeAt s' c layout.node.CUR_SC) = L.mem s (L.nodeAt s c layout.node.CUR_SC) ∧
     L.mem s' (L.nodeAt s' c layout.node.IDLE_SC) = L.mem s (L.nodeAt s c layout.node.IDLE_SC) := by
   simp only [nodeAt_ksb H.ksb]
-  exact ⟨H.mem _ (Or.inr (Or.inl ⟨c, hc, Or.inl rfl⟩)), H.mem _ (Or.inr (Or.inl ⟨c, hc, Or.inr (Or.inl rfl)⟩)),
-    H.mem _ (Or.inr (Or.inl ⟨c, hc, Or.inr (Or.inr (Or.inl rfl))⟩)),
-    H.mem _ (Or.inr (Or.inl ⟨c, hc, Or.inr (Or.inr (Or.inr rfl))⟩))⟩
+  exact ⟨H.mem _ (.node _ _ hc (Or.inl rfl)), H.mem _ (.node _ _ hc (Or.inr (Or.inl rfl))),
+    H.mem _ (.node _ _ hc (Or.inr (Or.inr (Or.inl rfl)))), H.mem _ (.node _ _ hc (Or.inr (Or.inr (Or.inr rfl))))⟩
 
 theorem SameA.tcbW {t : U64} (ht : t ∈ Z.T) :
     L.mem s' (stA t) = L.mem s (stA t) ∧ L.mem s' (scA t) = L.mem s (scA t) ∧
       L.mem s' (affA t) = L.mem s (affA t) ∧ L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64) ∧
       L.mem s' (runVcpuA t) = L.mem s (runVcpuA t) :=
-  ⟨H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inl rfl⟩))))),
-    H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inr (Or.inl rfl)⟩))))),
-    H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inr (Or.inr (Or.inl rfl))⟩))))),
-    H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inr (Or.inr (Or.inr (Or.inl rfl)))⟩))))),
-    H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inr (Or.inr (Or.inr (Or.inr rfl)))⟩)))))⟩
+  ⟨H.mem _ (.tcb _ _ ht (Or.inl rfl)), H.mem _ (.tcb _ _ ht (Or.inr (Or.inl rfl))),
+    H.mem _ (.tcb _ _ ht (Or.inr (Or.inr (Or.inl rfl)))),
+    H.mem _ (.tcb _ _ ht (Or.inr (Or.inr (Or.inr (Or.inl rfl))))),
+    H.mem _ (.tcb _ _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))⟩
 
 theorem SameA.scW {c : U64} (hc : c ∈ Z.C) : L.mem s' (wa c 24#u64) = L.mem s (wa c 24#u64) :=
-  H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨c, hc, rfl⟩))))))
+  H.mem _ (.sc _ hc)
 
 theorem SameA.vcW {v : U64} (hv : v ∈ Z.V) : L.mem s' v = L.mem s v ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64) :=
-  ⟨H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨v, hv, Or.inl rfl⟩)))))),
-    H.mem _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨v, hv, Or.inr rfl⟩))))))⟩
+  ⟨H.mem _ (.vcpu _ _ hv (Or.inl rfl)), H.mem _ (.vcpu _ _ hv (Or.inr rfl))⟩
 
 theorem SameA.act : L.actionW s' = L.actionW s := by
   unfold LawfulStore.actionW; rw [H.cpu, nodeAt_ksb H.ksb]
-  exact H.mem _ (Or.inr (Or.inr (Or.inl rfl)))
+  exact H.mem _ (.cur _ (Or.inl rfl))
 
 theorem SameA.time : L.curTime s' = L.curTime s := by
   unfold LawfulStore.curTime LawfulStore.nodeA; rw [H.cpu, nodeAt_ksb H.ksb]
-  exact H.mem _ (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+  exact H.mem _ (.cur _ (Or.inr rfl))
+
+/-- (gen 3) The IRQ state words. -/
+theorem SameA.irqW {i : U64} (hi : i.val < 5376) :
+    L.mem s' (irqWordA (L.ksb s') i) = L.mem s (irqWordA (L.ksb s) i) := by
+  rw [H.ksb]; exact H.mem _ (.irq _ hi)
 
 end same
 
@@ -226,6 +236,12 @@ theorem SchedRelA.of_mem (h : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf 
   sc c hc := by rw [H.scW hc]; exact h.sc c hc
   scOff := h.scOff
 
+/-- (gen 3) `IrqRelA` kept by equal IRQ state words. -/
+theorem IrqRelA.of_mem (h : IrqRelA (L.mem s) (L.ksb s) σ) (H : SameA (L := L) Z s s') :
+    IrqRelA (L.mem s') (L.ksb s') σ where
+  st i hi := by rw [H.irqW hi]; exact h.st i hi
+  node i hi := by rw [H.ksb]; exact h.node i hi
+
 theorem JAtZA.of_mem {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) AR Z s a σ m)
     (H : SameA (L := L) Z s s') : JAtZA (L := L) AR Z s' a σ m where
   st := J.st.of_mem H
@@ -241,6 +257,7 @@ theorem JAtZA.of_mem {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) A
   cscC c hc := by rw [(H.node hc).2.2.1]; exact J.cscC c hc
   ksFit := by rw [H.ksb]; exact J.ksFit
   scOffD := J.scOffD
+  irq := J.irq.of_mem H
 
 theorem VcpuCoreA.of_mem (h : VcpuCoreA (L := L) Z s σ) (H : SameA (L := L) Z s s') : VcpuCoreA (L := L) Z s' σ where
   obj v hv := by rw [(H.vcW hv).1, (H.vcW hv).2]; exact h.obj v hv
@@ -292,26 +309,45 @@ theorem FootA.aligned {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) 
     · exact slotAddrA_al (th8 p _ ht (Or.inl rfl)) _
     · exact slotAddrA_al (th8 p _ hr (Or.inr ⟨r, rfl⟩)) _
   have hcs := J.sch.cpuCs
-  rintro b (⟨y, hy, rfl | rfl | rfl | rfl⟩ | ⟨c, hc, rfl | rfl | rfl | rfl⟩ | rfl | rfl |
-    ⟨t, ht, rfl | rfl | rfl | rfl | rfl⟩ | ⟨c, hc, rfl⟩ | ⟨v, hv, rfl | rfl⟩)
-  · exact sl8 _ hy
-  · exact wa_al (sl8 _ hy) (by simp)
-  · exact wa_al (sl8 _ hy) (by simp)
-  · exact wa_al (sl8 _ hy) (by simp)
-  · exact hN c hc _ (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
-  · exact hN c hc _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
-  · exact hN c hc _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
-  · exact hN c hc _ (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC])
-  · exact hN _ hcs _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])
-  · exact hN _ hcs _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
-  · exact wa_al (t8 _ ht) (by simp [layout.tcb.STATE])
-  · exact wa_al (t8 _ ht) (by simp)
-  · exact wa_al (t8 _ ht) (by simp)
-  · exact wa_al (t8 _ ht) (by simp)
-  · exact wa_al (t8 _ ht) (by simp)
-  · exact wa_al (hC _ hc) (by simp)
-  · exact hV _ hv
-  · exact wa_al (hV _ hv) (by simp)
+  have hkb : (L.ksb s).val % 32 = 0 := by
+    have h0 : (0#u64 : U64).val < 5376 := by simp
+    have h1 := J.place.align _ _ (J.place.irq 0#u64 h0)
+    rw [irqSlotA_val J.ksFit h0, show ObjKindA.size (.cnode 0) = 32 from rfl,
+      show (0#u64 : U64).val = 0 from rfl] at h1
+    omega
+  intro b hb
+  cases hb with
+  | slot y w hy hw =>
+    rcases hw with rfl | rfl | rfl | rfl
+    · exact sl8 _ hy
+    · exact wa_al (sl8 _ hy) (by simp)
+    · exact wa_al (sl8 _ hy) (by simp)
+    · exact wa_al (sl8 _ hy) (by simp)
+  | node c w hc hw =>
+    rcases hw with rfl | rfl | rfl | rfl
+    · exact hN c hc _ (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
+    · exact hN c hc _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
+    · exact hN c hc _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+    · exact hN c hc _ (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC])
+  | cur w hw =>
+    rcases hw with rfl | rfl
+    · exact hN _ hcs _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])
+    · exact hN _ hcs _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
+  | tcb t w ht hw =>
+    rcases hw with rfl | rfl | rfl | rfl | rfl
+    · exact wa_al (t8 _ ht) (by simp [layout.tcb.STATE])
+    · exact wa_al (t8 _ ht) (by simp)
+    · exact wa_al (t8 _ ht) (by simp)
+    · exact wa_al (t8 _ ht) (by simp)
+    · exact wa_al (t8 _ ht) (by simp)
+  | sc c hc => exact wa_al (hC _ hc) (by simp)
+  | vcpu v w hv hw =>
+    rcases hw with rfl | rfl
+    · exact hV _ hv
+    · exact wa_al (hV _ hv) (by simp)
+  | irq i hi =>
+    show (irqWordA (L.ksb s) i).val % 8 = 0
+    rw [irqWordA_val J.ksFit hi]; omega
 
 end mem
 
@@ -338,6 +374,9 @@ structure SpecSameA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ σ' : Fl4SpecA64.S
   csc : σ'.curSc = σ.curSc
   act : σ'.schedulerAction = σ.schedulerAction
   time : σ'.curTime = σ.curTime
+  /-- (gen 3) The IRQ states and IRQ node are kept. -/
+  irqS : σ'.interruptStates = σ.interruptStates
+  irqN : σ'.interruptIrqNode = σ.interruptIrqNode
 
 section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -379,11 +418,17 @@ theorem SchedRelA.of_spec (h : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf
   sc c hc := by rw [H.kh _ (Or.inr (Or.inr (Or.inl ⟨c, hc, rfl⟩)))]; exact h.sc c hc
   scOff := h.scOff
 
+/-- (gen 3) `IrqRelA` kept by a spec update that keeps the IRQ states and node. -/
+theorem IrqRelA.of_spec {mem : U64 → U64} {kb : U64} (h : IrqRelA mem kb σ) (H : SpecSameA Z m σ σ') :
+    IrqRelA mem kb σ' where
+  st := by rw [H.irqS]; exact h.st
+  node := by rw [H.irqN]; exact h.node
+
 /-- **`JAtZAX` kept by a spec update outside the related objects** (module docstring). -/
 theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m)
     (H : SpecSameA Z m σ σ') : JAtZAX (L := L) AR Z s a σ' m := by
   obtain ⟨J, V, X, Y⟩ := J
-  refine ⟨{ J with st := J.st.of_spec H, cdt := J.cdt.of_spec H, sch := J.sch.of_spec H }, ?_, ?_, ?_⟩
+  refine ⟨{ J with st := J.st.of_spec H, cdt := J.cdt.of_spec H, sch := J.sch.of_spec H, irq := J.irq.of_spec H }, ?_, ?_, ?_⟩
   · exact ⟨fun v hv => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, hv, rfl⟩))))]; exact V.obj v hv,
       fun p x e => V.back p x (H.ext p _ e (Or.inl ⟨x, rfl⟩)), fun t ht => by rw [H.t ht]; exact V.tcb t ht, V.cap⟩
   · exact ⟨fun r hr => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, rfl⟩)))))]; exact X.obj r hr,
