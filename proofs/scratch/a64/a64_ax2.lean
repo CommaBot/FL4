@@ -365,6 +365,7 @@ import Fl4ProofsA64.P1.S1aBoot
 import Fl4ProofsA64.P1.S1aUbRt
 import Fl4ProofsA64.P1.MdbCnArmQ
 import Fl4ProofsA64.P1.S1aFrW
+import Fl4ProofsA64.P1.S1aEpoch
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4781,3 +4782,15 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.offNoCh
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ubPoolT
+#print axioms Fl4ProofsA64.P1.BXI.scAff
+#print axioms Fl4ProofsA64.P1.BXI.scAffSc
+#print axioms Fl4ProofsA64.P1.BXI.scAffTo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcTabB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcAsW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcAtAF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcTyAs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcCap.keptR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcFresh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.vcCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_vcCapH

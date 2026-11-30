@@ -52,3 +52,15 @@ Fl4ProofsA64.P1.W7.R.ST.PoolPost.ubPool
 Fl4ProofsA64.P1.W7.R.ST.UserOffFr.offNoCh
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffUb
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ubPoolT
+Fl4ProofsA64.P1.BXI.scAff
+Fl4ProofsA64.P1.BXI.scAffSc
+Fl4ProofsA64.P1.BXI.scAffTo
+Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcTabB
+Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcAsW
+Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcAtAF
+Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.vcTyAs
+Fl4ProofsA64.P1.W7.R.ST.VcCap.keptR
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcFresh
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapH
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.vcCapH
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_vcCapH
