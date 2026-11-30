@@ -317,6 +317,13 @@ theorem BootVb.rok {K0 : KLayoutV} (h : BootVb st K0) : RegionOKV K0 ∧ UserOKV
   obtain ⟨s, H, Cs, OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, m, rfl, E, P, W, hcs, hn, hVH⟩ := h
   exact ⟨regionOKV_Ub E P W hcs hn m hVH, userOKV_Ub E P W hcs hn m⟩
 
+/-- **A user write keeps the locks at a bridge layout** (gen 12): `KernDetA` from `LkKernelReadsA` [P] at the
+layout's `LayIxb` (`kd_of_kernelReads_Ub`); the vmR / syscall / NBWait records' lock half of `huf`. -/
+theorem LayWb.kd {K : KLayout} (G : LayWb st Vc K) {Locks : S → U64 → Prop}
+    (h : LkKernelReadsA (L := L) K Locks) : ∀ s, S1b.KernDetA (L := L) K.user Locks s := by
+  obtain ⟨σ, H, Cs, OS, U, Ac, Pp, Tb, Lv, n, Ub, rfl, E, P, W, hcs, hn⟩ := G
+  exact kd_of_kernelReads_Ub (S1b.LayIxb.of E P W hcs hn) h
+
 variable (st) in
 /-- **[J] (S1a) the `ARMVCPURun` exit's layout is the bridge layout at its `Ub`**: `K = layoutVA … i.OS i.Ub i.Vc
 m` of a state with `EntryInvA ∧ PlaceA ∧ UbA` at P1's cores `i.Cs`, `i.Nt` the heap's notifications. -/
@@ -411,14 +418,15 @@ structure RrPremVB (i : RrArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   /-- [J] the snapshot's `AFFINITY` words (`RrPremVX.hmA`). -/
   hmA : ∀ s, VmRRPre st ar (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.rptr i.ep s →
     ∀ d, (M.toK K).heap d = some .tcb → m (fld d oAFFINITY) = L.mem s (fld d oAFFINITY)
-  /-- [J] user writes keep the entry states, locks and sets (`RrPremVX.huf`). -/
+  /-- [J] user writes keep the entry states and sets (`RrPremVX.huf` less its locks, gen 12: those from `rd`). -/
   huf : ∀ s b v, VmRRPre st ar (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.rptr i.ep s →
     b ∈ (M.toK K).user → Aligned b →
     VmRRPre st ar (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.rptr i.ep (L.wr s b v) ∧
-      i.Locks (L.wr s b v) = i.Locks s ∧
       VmRS (st := st) (M.toK K) i.Locks (L.wr s b v) = VmRS (st := st) (M.toK K) i.Locks s ∧
       VmWS (st := st) (M.toK K) i.Locks (L.wr s b v) = VmWS (st := st) (M.toK K) i.Locks s ∧
       RrDS (st := st) (L.wr s b v) = RrDS (st := st) s
+  /-- [P] the lock map reads only aligned kernel words (the shared `LkKernelReadsA`, gen 12). -/
+  rd : LkKernelReadsA (L := L) (M.toK K) i.Locks
   vc : VcPremB st M i.T K (VmRRPre st ar (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.rptr
     i.ep)
 
@@ -432,12 +440,14 @@ structure SlPremVB (i : SlArgA S A) (K : M.KV) (m : U64 → U64) : Prop where
   hSe : SlSets (M.toK K) i.T i.Rp i.Scs i.Nt i.H i.Z
   /-- [J] `i.U ⊆ K.user`. -/
   hUu : ∀ b ∈ i.U, b ∈ (M.toK K).user
-  /-- [J] `user_free` (`SlPremVX.huf`). -/
+  /-- [J] `user_free` (`SlPremVX.huf` less its locks, gen 12: those from `rd`). -/
   huf : ∀ s b v, SlEntA st ar i (M.toK K) m s → b ∈ (M.toK K).user → Aligned b →
-    SlEntA st ar i (M.toK K) m (L.wr s b v) ∧ i.Locks (L.wr s b v) = i.Locks s ∧
+    SlEntA st ar i (M.toK K) m (L.wr s b v) ∧
       SlRS (st := st) (M.toK K) i.Locks (L.wr s b v) = SlRS (st := st) (M.toK K) i.Locks s ∧
       SlWS (st := st) (M.toK K) i.Locks (L.wr s b v) = SlWS (st := st) (M.toK K) i.Locks s ∧
       SlDS (L := L) (L.wr s b v) = SlDS (L := L) s
+  /-- [P] `LkKernelReadsA` (gen 12). -/
+  rd : LkKernelReadsA (L := L) (M.toK K) i.Locks
   vc : VcPremB st M i.T K (SlEntA st ar i (M.toK K) m)
 
 /-- **NBWait at the `Ub` bridge**: `vc` derived. -/
@@ -449,14 +459,15 @@ structure NbwPremVB (i : NbwArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   /-- [J] the snapshot's `AFFINITY` words (`NbwPremVX.hmA`). -/
   hmA : ∀ s, NbwPre st (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.n s →
     ∀ d, (M.toK K).heap d = some .tcb → m (fld d oAFFINITY) = L.mem s (fld d oAFFINITY)
-  /-- [J] user writes keep the entry states, locks and sets (`NbwPremVX.huf`). -/
+  /-- [J] user writes keep the entry states and sets (`NbwPremVX.huf` less its locks, gen 12: those from `rd`). -/
   huf : ∀ s b v, NbwPre st (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.n s →
     b ∈ (M.toK K).user → Aligned b →
     NbwPre st (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.n (L.wr s b v) ∧
-      i.Locks (L.wr s b v) = i.Locks s ∧
       IoRS (st := st) (M.toK K) i.Locks (L.wr s b v) = IoRS (st := st) (M.toK K) i.Locks s ∧
       IoWS (st := st) (M.toK K) i.Locks (L.wr s b v) = IoWS (st := st) (M.toK K) i.Locks s ∧
       IoDS (st := st) (L.wr s b v) = IoDS (st := st) s
+  /-- [P] `LkKernelReadsA` (gen 12). -/
+  rd : LkKernelReadsA (L := L) (M.toK K) i.Locks
   vc : VcPremB st M i.T K (NbwPre st (M.toK K) i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.n)
 
 /-- **The `ARMVCPURun` exit at the `Ub` bridge**: `VxPremVA` with `lay` / `link` from `LayVb`. -/
@@ -492,15 +503,18 @@ theorem IrqPremVB.toA {i : IrqArgA S} {K : M.KV} {m : U64 → U64} (h : IrqPremV
 
 theorem RrPremVB.toA {i : RrArgA S} {K : M.KV} {m : U64 → U64} (h : RrPremVB st ar M i K m) :
     RrPremVX st ar M i K m :=
-  ⟨h.hmA, h.huf, h.vc.toA h.lw⟩
+  ⟨h.hmA, fun s b v hE hb hba => let ⟨a, r, w, d⟩ := h.huf s b v hE hb hba
+    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw⟩
 
 theorem SlPremVB.toA {i : SlArgA S A} {K : M.KV} {m : U64 → U64} (h : SlPremVB st ar M i K m) :
     SlPremVX st ar M i K m :=
-  ⟨h.hSt, h.lw.lay.2.2.2.1, h.hSe, h.hUu, h.huf, h.vc.toA h.lw⟩
+  ⟨h.hSt, h.lw.lay.2.2.2.1, h.hSe, h.hUu, fun s b v hE hb hba => let ⟨a, r, w, d⟩ := h.huf s b v hE hb hba
+    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw⟩
 
 theorem NbwPremVB.toA {i : NbwArgA S} {K : M.KV} {m : U64 → U64} (h : NbwPremVB st M i K m) :
     NbwPremVX st M i K m :=
-  ⟨h.hLA, h.hmA, h.huf, h.vc.toA h.lw⟩
+  ⟨h.hLA, h.hmA, fun s b v hE hb hba => let ⟨a, r, w, d⟩ := h.huf s b v hE hb hba
+    ⟨a, (LayWb.kd h.lw h.rd s).wr hb hba v, r, w, d⟩, h.vc.toA h.lw⟩
 
 theorem VxPremVB.toA {i : VxArgA S} {K : KLayoutV} {m : U64 → U64} (h : VxPremVB st ar i K m) :
     VxPremVA st ar i K m :=
