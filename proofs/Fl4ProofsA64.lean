@@ -965,3 +965,6 @@ import Fl4ProofsA64.P3.ScRelA
 import Fl4ProofsA64.P3.ScSpecA
 import Fl4ProofsA64.P3.ScRefillA
 import Fl4ProofsA64.P3.ScJoinA
+import Fl4ProofsA64.P3.ScRingA
+import Fl4ProofsA64.P3.ScBudgetA
+import Fl4ProofsA64.P3.ScCheckA

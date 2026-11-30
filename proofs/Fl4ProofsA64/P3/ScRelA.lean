@@ -13,8 +13,9 @@ FL4's AArch64 SC layout and refill ring are x86's (`layout.rs` `sc`: `PERIOD` 0,
   reply stack in the SC and links the rest through the replies, `ipc.rs` `reply_push` / `reply_pop` /
   `reply_remove_tcb`, as l4v's `reply_push` conses onto `sc_replies` and `reply_pop` / `reply_remove_tcb` drop the
   head); the rest of the stack is the reply relation's (IPC line);
-* `ScRelWA`'s idle clause takes the proposition "this is the view's idle SC" (`specPtr c = m.idleScOf m.curCore`) in
-  place of x86's `sc.bv = σ.idleSc`.
+* `ScRelWA`'s idle clause takes the proposition "this is **some core's** idle SC" (`IdleScA m c`: `∃ k <
+  numNodes, m.idleScOf k = specPtr c`; gen 2, ruling 21:31Z Q3: every core's idle SC, not only the view's) in place
+  of x86's `sc.bv = σ.idleSc`.
 Not related, as on x86: `sc_budget` (FL4 does not store it), FL4's `CORE` word (no spec counterpart: the spec state is
 one core's view, `Ext/MultiCore` has no SC affinity).
 
@@ -54,6 +55,15 @@ core's idle SC is l4v's `idle_sc_ptr`, every other SC its `specPtr`. -/
 def scNameA (m : Fl4SpecA64.McState) (p : U64) : Fl4SpecA64.ObjRef :=
   if specPtr p = m.idleScOf m.curCore then Fl4SpecA64.idleScPtr else specPtr p
 
+/-- **`c` is the idle SC of one of the `numNodes` cores** (gen 2, ruling 21:31Z Q3; x86 `sc.bv = σ.idleSc`). -/
+def IdleScA (m : Fl4SpecA64.McState) (c : U64) : Prop :=
+  ∃ k, k < Fl4SpecA64.fl4A64Platform.numNodes ∧ m.idleScOf k = specPtr c
+
+/-- The view's own idle SC is an idle SC (the view's core is online, `McState.WF`). -/
+theorem IdleScA.of_view {m : Fl4SpecA64.McState} {c : U64}
+    (hw : m.WF Fl4SpecA64.fl4A64Platform.numNodes) (h : specPtr c = m.idleScOf m.curCore) : IdleScA m c :=
+  ⟨m.curCore, hw.curCore_lt, h.symm⟩
+
 /-- An FL4 pointer word as an optional spec reference (= JointA's `optRefA`, `ScJoinA.optRefS_eq`; x86 `optRef`). -/
 def optRefS (w : U64) : Option Fl4SpecA64.ObjRef := if w = 0#u64 then none else some (specPtr w)
 
@@ -92,7 +102,7 @@ structure ScRel1A (s : S) (sc : U64) (x : Fl4SpecA64.SchedContext) (n : Nat) : P
   refills : x.scRefills = (L.refills s sc).map toRefillA
 
 /-- **The relation of any SC** (x86 `ScRelW`, + `reply`): the header words, the object placed, `spor` (a sporadic SC
-is active), the idle SC (`ii`: it is the view's idle SC) configured, and the full `ScRel1A` when active. -/
+is active), the idle SC (`ii`: it is some core's idle SC, `IdleScA`) configured, and the full `ScRel1A` when active. -/
 structure ScRelWA (ii : Prop) (s : S) (sc : U64) (x : Fl4SpecA64.SchedContext) (n : Nat) : Prop where
   pl : Placed sc (n + Fl4SpecA64.minSchedContextBits)
   period : x.scPeriod = (L.rperiod s sc).bv
@@ -317,7 +327,7 @@ variable {S : Type _} (st : machine.Store S) [L : LawfulStore st]
 /-- **The scheduling-context relation** (module docstring; x86 `SchedSpec.scs`). -/
 structure ScStateRelA (C : Set U64) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
   sc : ∀ c ∈ C, ∃ x n, σ.kheap (scNameA m c) = some (.schedContext x n) ∧
-    ScRelWA st (specPtr c = m.idleScOf m.curCore) s c x n
+    ScRelWA st (IdleScA m c) s c x n
 
 end
 
@@ -398,7 +408,7 @@ placement hold after. -/
 theorem ScStateRelA.upd {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s s' : S}
     {σ : Fl4SpecA64.State Unit} (h : ScStateRelA st C m s σ) (P : ScPlacedA th ksb C m σ) {c : U64} (hc : c ∈ C)
     {x x' : Fl4SpecA64.SchedContext} {n : Nat} (hk : σ.kheap (scNameA m c) = some (.schedContext x n))
-    (hw : WritesIn st s s' (ScObjA c n)) (hx' : ScRelWA st (specPtr c = m.idleScOf m.curCore) s' c x' n) :
+    (hw : WritesIn st s s' (ScObjA c n)) (hx' : ScRelWA st (IdleScA m c) s' c x' n) :
     ScStateRelA st C m s' (updKSc σ (scNameA m c) (.schedContext x' n)) ∧
       ScPlacedA th ksb C m (updKSc σ (scNameA m c) (.schedContext x' n)) := by
   have hne : ∀ c' ∈ C, c' ≠ c → scNameA m c' ≠ scNameA m c := fun c' hc' h1 e => h1 (P.inj c' hc' c hc e)
