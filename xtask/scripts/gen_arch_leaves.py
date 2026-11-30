@@ -8,6 +8,7 @@ ARCH = [
  ("virtualization", [], "V", "u", "U64"),
  ("vcpu_capability", ["U64"], "V", "u", "U64"),
  ("vcpu_barrier", [], "A", None, None),
+ ("vcpu_sync", ["U64", "U64"], "A", None, None),
  ("vcpu_release", ["U64"], "A", None, None),
  ("invalidate_ept", ["U64", "U64"], "A", None, None),
  ("tdx_active", [], "V", "b", "Bool"),
@@ -47,10 +48,10 @@ ARCH = [
 ]
 KIND = {m: k for (m, _, k, _, _) in ARCH}
 
-# The AArch64 extraction's `machine.Arch` (Fl4CoreA64/Types.lean): the same methods, `send_reschedule`
-# taking a 128-bit core mask, and the AArch64 ones (cache, GIC, stage-2, VCPU, PAC, high VSpace).
+# The AArch64 extraction's `machine.Arch` (Fl4CoreA64/Types.lean): the same methods (but `vcpu_sync`, which the
+# AArch64 `PathObl.ArchCall` does not have), `send_reschedule` taking a 128-bit core mask, and the AArch64 ones (cache, GIC, stage-2, VCPU, PAC, high VSpace).
 ARCH_A64 = [e if e[0] != "send_reschedule" else ("send_reschedule", ["U128"], "A", None, None)
-            for e in ARCH[:-3]] + [
+            for e in ARCH[:-3] if e[0] != "vcpu_sync"] + [
  ("cache_op", ["U64"] * 6, "A", None, None),
  ("hw_access_flag", [], "V", "b", "Bool"),
  ("max_spi", [], "V", "u", "U64"),
