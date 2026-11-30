@@ -378,6 +378,8 @@ import Fl4ProofsA64.P1.MdbArmTab
 import Fl4ProofsA64.P1.MdbArmDf
 import Fl4ProofsA64.P1.MdbArmDfB
 import Fl4ProofsA64.P1.MdbArmDm
+import Fl4ProofsA64.P1.S1aArmCol
+import Fl4ProofsA64.P1.S1aBootV
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5002,3 +5004,33 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_ubPoolT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.ofW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.off
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.poolSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.ofKsb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.ofDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.ofDFB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.ofDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.placeNU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.ofTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftDF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftDFB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.domain.decode.s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.ack_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.tls_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.pac_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.flags_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readFpu_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.unbindN_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_read_reg.s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.unbind_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.schedcontext.decode.consumed_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.offOS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbFr.usrW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcOK.bootU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcTy.bootU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsU.columnV
