@@ -53,6 +53,9 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   tcbs : H.tcbs = Z.T
   /-- (gen 3, ruling 09:59Z item 1) The P1 heap's SCs are the relation's (x86 `JAtZB.zH`'s SC half). -/
   scs : H.scs = Z.C
+  /-- (gen 3, `SchedRestA`) The relation's queue ghosts are A64 P1's queue lists (`SchedQueuesInv`: FL4's ready /
+  release queue words hold `Z.Q` / `Z.R`; x86 `SchedCore.ready` / `release`, inside x86's relation). -/
+  sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s Z.Q Z.R
 
 /-! ## Bridges from `BXI` -/
 

@@ -12,7 +12,13 @@ typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 0
 `m.curCore`'s view; `Fl4SpecA64` is not edited.
 
 * `XSetsA` (x86 `XSets`): the typed heap `th`, the CDT ghost `G`, the TCBs `T`, SCs `C`, cores `Cs`, VCPUs `V`,
-  Stage-2 roots `X`, `ArmHighVSpace`s `Y`; the per-core ghosts `curOf` / `curScOf` and the hardware root `hw`.
+  Stage-2 roots `X`, `ArmHighVSpace`s `Y`; the per-core ghosts `curOf` / `curScOf` and the hardware root `hw`;
+  (gen 3) the per-core ready-queue lists `Q c p` and release-queue lists `R c` (A64 P1's `SchedQueuesInv` ghosts).
+* **`SchedRestA Z s σ m`** (gen 3, ruling 09:59Z item 3; x86 `Sched.SchedSpec`'s remaining fields): the view's
+  ready queues (domain 0) and release queue are the current core's ghost lists, other domains empty; consumed time,
+  reprogram flag, current domain and domain time are FL4's words; each TCB's domain 0 and priority FL4's `PRIO`; a
+  nonzero TCB SC word names an SC of `C`; each SC's `sc_refill_max` is its `REFILL_MAX`. A sibling record of
+  `SchedRelA` (its signature unchanged), `XTopAtA.rest`.
 * **`SchedRelA T C Cs curOf curScOf s σ m`** (x86 `Sched.SchedRel`'s current-thread / SC / TCB-state part,
   `JKern.cur`, and `McState` for the per-core facts x86 has no field for): **each core's** current thread and SC are
   the ghosts `curOf c` / `curScOf c`, its node's `CUR_THREAD` / `CUR_SC` (renamed), with `curOf m.curCore =
@@ -39,7 +45,7 @@ typed (`JAtZA.curT`, `cscC`). **One spec view per active serial core** (ruling 0
   `interrupt_states` is FL4's state word (`ksb + 224 + 8 i`, `irqStOfA` as x86's `irqSt`) and `interrupt_irq_node`
   is FL4's IRQ-node slot (`ksb + 43232 + 32 i`, a one-slot CNode of `th` by `PlaceA.irq`).
 * **`XTopAtA`** (x86 `XTopAt`, its CSpace / scheduler / placement core): `st` (`StateRelA`), `cdt` (`CdtRelA`,
-  A64 P1's `TreeA` inside, ruling item 4), `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`), `irq` (`IrqRelA`, gen 3).
+  A64 P1's `TreeA` inside, ruling item 4), `sch` (`SchedRelA`), `ar`, `place` (`PlaceA`), `irq` (`IrqRelA`, gen 3), `rest` (`SchedRestA`, gen 3).
 * **`JAtZA`** (x86 `JAtZB`'s core): `XTopAtA` and the joint facts: `thT` (the typed heap's TCBs are `T`, x86
   `thT` both ways), `csN` (cores `0 .. n-1`, `n ≤ 128`, x86 `JKern.csN` / `csLt` / `cs0`), each core's idle
   thread, idle SC, current thread and current SC in the sets, `ksFit` (x86 `JKern.ksbFit`), `scOffD` (above).
@@ -99,6 +105,10 @@ structure XSetsA where
   curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef
   /-- The hardware root installed last (the spec does not model it: `setVSpaceRoot` is a machine op). -/
   hw : HwRootA
+  /-- (gen 3) The ready queues of each core and priority, as ghost lists (A64 P1's `SchedQueuesInv` `Q`). -/
+  Q : U64 → U64 → List U64
+  /-- (gen 3) The release queue of each core (A64 P1's `SchedQueuesInv` `R`). -/
+  R : U64 → List U64
 
 /-! ## The scheduler relation -/
 
@@ -192,6 +202,30 @@ theorem SchedRelA.curScW {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId �
     σ.curSc = scRenA m (L.cscW s) := by
   rw [← h.csc, h.core]; exact h.curScOfW _ h.cpuCs
 
+/-- **The rest of the scheduler relation** (gen 3, ruling 09:59Z item 3; x86 `Sched.SchedSpec`'s `rq`, `rqDom`,
+`rel`, `consumed`, `repr`, `curDom`, `domTime`, `tcb`'s domain / priority, `scMem`, and `ScRelW`'s `sc_refill_max`):
+a sibling of `SchedRelA` over the same ghosts, so `SchedRelA`'s signature stays. The spec's ready queues of domain 0
+and its release queue are the **current core's** ghost lists (`Z.Q (L.cpu s)`, `Z.R (L.cpu s)`; the other cores'
+lists are other views' queues), other domains' queues are empty (FL4 has one domain, as on x86_64); the consumed
+time and reprogram flag are the current core's node words `CONSUMED` (+40) / `REPROGRAM` (+56); the current domain
+and domain time are the kernel-global `CUR_DOMAIN` (+8) / `DOMAIN_TIME` (+16) words; each TCB's domain is 0 and its
+priority FL4's `PRIO` word; a TCB's nonzero SC word names an SC of `C`; each SC's `sc_refill_max` is its
+`REFILL_MAX` word (+72). The ghost lists are tied to FL4's queue words by A64 P1's `SchedQueuesInv` at entry level
+(`JEntA.sq`). -/
+structure SchedRestA (Z : XSetsA) (s : S) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
+  rq : ∀ p : U64, p.val < 256 → σ.readyQueues 0 (BitVec.ofNat 8 p.val) = (Z.Q (L.cpu s) p).map UScalar.bv
+  rqDom : ∀ d p, d ≠ 0 → σ.readyQueues d p = []
+  rel : σ.releaseQueue = (Z.R (L.cpu s)).map UScalar.bv
+  consumed : σ.consumedTime = (L.mem s (L.nodeAt s (L.cpu s) layout.node.CONSUMED)).bv
+  repr : σ.reprogramTimer = decide (L.mem s (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ≠ 0#u64)
+  curDom : σ.curDomain = 0 ∧ L.mem s (wa (L.ksb s) 8#u64) = 0#u64
+  domTime : σ.domainTime = (L.mem s (wa (L.ksb s) 16#u64)).bv
+  prio : ∀ t ∈ Z.T, ∃ x, σ.kheap t.bv = some (.tcb x) ∧ x.tcbDomain = 0 ∧ L.mem s (domA t) = 0#u64 ∧
+    (L.mem s (prioA t)).val = x.tcbPriority.toNat
+  scMem : ∀ t ∈ Z.T, L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Z.C
+  refillMax : ∀ c ∈ Z.C, ∃ y n, σ.kheap (scRenA m c) = some (.schedContext y n) ∧
+    y.scRefillMax = (L.mem s (wa c 72#u64)).val
+
 end
 
 /-! ## The machine and arch relations -/
@@ -274,6 +308,8 @@ structure XTopAtA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   place : PlaceA Z.th (L.ksb s)
   /-- (gen 3) The IRQ states and IRQ node (x86 `VsP.irq`). -/
   irq : IrqRelA (L.mem s) (L.ksb s) σ
+  /-- (gen 3) The rest of the scheduler relation. -/
+  rest : SchedRestA (L := L) Z s σ m
 
 /-- **The A64 joint relation at the ghosts** (module docstring; x86 `JAtZB`'s core, flat). -/
 structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)

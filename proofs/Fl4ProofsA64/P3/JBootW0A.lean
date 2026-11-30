@@ -172,7 +172,33 @@ theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib
             (by rw [wa_lit (show (24#u64 : U64).val = 24 from rfl) (by omega), hv]; omega)]
           exact ksW_zero (by omega) (by omega)
         show ((bootM kb ib nc r now mt (wa (irqSlotA kb i) 24#u64) &&& 281474976710656#u64) != 0#u64) = false
-        rw [e]; first | decide | rfl | simp }
+        rw [e]; first | decide | rfl | simp
+      cons := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.CONSUMED])).trans (by
+        rw [show layout.node.CONSUMED.val = 40 by simp [layout.node.CONSUMED]]
+        exact nodeW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩)
+      repr := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.REPROGRAM])).trans (by
+        rw [show layout.node.REPROGRAM.val = 56 by simp [layout.node.REPROGRAM]]; simp [nodeW])
+      curD := by
+        have hk := P.kbw
+        show bootM kb ib nc r now mt _ = _
+        rw [bootM_ks P.kbw (o := 8) (by omega) (wa_lit (show (8#u64 : U64).val = 8 from rfl) (by omega))]
+        unfold ksW
+        rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      domT := by
+        have hk := P.kbw
+        show bootM kb ib nc r now mt _ = _
+        rw [bootM_ks P.kbw (o := 16) (by omega) (wa_lit (show (16#u64 : U64).val = 16 from rfl) (by omega))]
+        unfold ksW
+        rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
+      prio := fun c hc =>
+        (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3448#u64) (by simp)).trans
+          (tcbW_zero (by simp [TZ]))
+      dom := fun c hc =>
+        (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3432#u64) (by simp)).trans
+          (tcbW_zero (by simp [TZ]))
+      rmax := fun c hc =>
+        (scM (r := r) (now := now) (mt := mt) P hc (idleSA_val' hL hc) (K := 72#u64) (by simp)).trans
+          (by simp [scW]) }
 
 /-- **`jbootA` at `w0`** (module docstring): `JAtZAX ∧ SInvXA` at A64-Boot's boot state, with the arch relation at
 boot `hAR` [P]. -/

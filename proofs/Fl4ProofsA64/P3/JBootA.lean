@@ -188,15 +188,16 @@ def bootHwA : HwRootA := ⟨(Fl4SpecA64.initASt (Z := Unit)).archState.armUsGlob
 thread on its idle SC). -/
 def bootZA (kb ib : U64) (nc : Nat) : XSetsA :=
   ⟨bootThA kb ib nc, ⟨[], fun _ => none⟩, bootTA ib nc, bootCA ib nc, {c | c.val < nc}, ∅, ∅, ∅,
-    fun c => (idleTA ib c).bv, fun c => scRenA (bootMA ib nc) (idleSA ib c), bootHwA⟩
+    fun c => (idleTA ib c).bv, fun c => scRenA (bootMA ib nc) (idleSA ib c), bootHwA,
+    fun _ _ => [], fun _ => []⟩
 
 /-- An idle TCB: l4v's `init_kheap` idle TCB (`default_tcb` in `IdleThreadState`) with its SC. -/
 def idleTcbA (sc : Fl4SpecA64.ObjRef) : Fl4SpecA64.Tcb :=
   { Fl4SpecA64.defaultTcb 0 with tcbState := .idleThreadState, tcbSchedContext := some sc }
 
-/-- An idle SC bound to `t` (one refill). -/
+/-- An idle SC bound to `t` (one refill; gen 3: `sc_refill_max` 2, FL4's `REFILL_MAX` at boot). -/
 def idleScObjA (t : Fl4SpecA64.ObjRef) : Fl4SpecA64.SchedContext :=
-  { Fl4SpecA64.defaultSchedContext with scTcb := some t, scRefills := [⟨0, 0⟩] }
+  { Fl4SpecA64.defaultSchedContext with scTcb := some t, scRefills := [⟨0, 0⟩], scRefillMax := 2 }
 
 /-- **The boot heap** (module docstring): the idle TCBs and SCs and (gen 3) the IRQ node's empty one-slot CNodes. -/
 def bootKA (kb ib : U64) (nc : Nat) : Fl4SpecA64.KHeap := fun p =>
@@ -218,6 +219,8 @@ def bootSA (kb ib : U64) (nc : Nat) (now : U64) : Fl4SpecA64.State Unit :=
     curThread := (idleTA ib 0).bv,
     idleThread := (idleTA ib 0).bv,
     curTime := now.bv,
+    reprogramTimer := true,
+    domainTime := 72057594037927935#64,
     interruptIrqNode := irqNodeOfA kb }
 
 /-- The boot state's heap is `bootKA`. -/
@@ -255,6 +258,15 @@ structure BootWordsA (st : machine.Store S) [L : LawfulStore st] (s : S) (kb ib 
   irqSt : ∀ i : U64, i.val < 5376 → L.mem s (irqWordA kb i) = 0#u64
   irqNull : ∀ i : U64, i.val < 5376 → capAtA (L.mem s) (irqSlotA kb i) = .Null
   irqRev : ∀ i : U64, i.val < 5376 → revA (L.mem s) (irqSlotA kb i) = false
+  /-- (gen 3, `SchedRestA`) Core 0's `CONSUMED` = 0 and `REPROGRAM` = 1, `CUR_DOMAIN` = 0, `DOMAIN_TIME` =
+  `2^56 - 1`, each idle TCB's `PRIO` / `DOMAIN` = 0, each idle SC's `REFILL_MAX` = 2. -/
+  cons : L.mem s (L.nodeAt s 0#u64 layout.node.CONSUMED) = 0#u64
+  repr : L.mem s (L.nodeAt s 0#u64 layout.node.REPROGRAM) = 1#u64
+  curD : L.mem s (wa kb 8#u64) = 0#u64
+  domT : L.mem s (wa kb 16#u64) = 72057594037927935#u64
+  prio : ∀ c < nc, L.mem s (prioA (idleTA ib c)) = 0#u64
+  dom : ∀ c < nc, L.mem s (domA (idleTA ib c)) = 0#u64
+  rmax : ∀ c < nc, L.mem s (wa (idleSA ib c) 72#u64) = 2#u64
 
 end
 
@@ -566,6 +578,38 @@ theorem boot_irqRel (hW : BootWordsA st s kb ib now nc) : IrqRelA (L.mem s) (L.k
       rw [Nat.mod_eq_of_lt (by omega : i.val < 2 ^ 13), Nat.mod_eq_of_lt (by omega : i.val < 2 ^ 64)]
     rw [e]
 
+/-- (gen 3) **`SchedRestA` at boot**: empty queues, one domain, FL4's boot words. -/
+theorem boot_rest (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
+    SchedRestA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now) (bootMA ib nc) where
+  rq _ _ := rfl
+  rqDom _ _ _ := rfl
+  rel := rfl
+  consumed := by
+    show (0 : BitVec 64) = _
+    rw [boot_node0 hW, hW.cons]; rfl
+  repr := by
+    show true = _
+    rw [boot_node0 hW, hW.repr]; decide
+  curDom := ⟨rfl, by rw [hW.ksb]; exact hW.curD⟩
+  domTime := by
+    show 72057594037927935#64 = _
+    rw [hW.ksb, hW.domT]; rfl
+  prio t ht := by
+    obtain ⟨c, hc, rfl⟩ := ht
+    exact ⟨_, bootKA_tcb hL hc, rfl, hW.dom c hc, by rw [hW.prio c hc]; rfl⟩
+  scMem t ht _ := by
+    obtain ⟨c, hc, rfl⟩ := ht
+    rw [hW.tsc c hc]; exact ⟨c, hc, rfl⟩
+  refillMax x hx := by
+    obtain ⟨c, hc, rfl⟩ := hx
+    rw [hW.rmax c hc, bootSA_kheap]
+    rcases Nat.eq_zero_or_pos c with h0 | h0
+    · have e0 : scRenA (bootMA ib nc) (idleSA ib c) = Fl4SpecA64.idleScPtr := by rw [h0]; exact bootRen0 hL
+      rw [e0]
+      exact ⟨_, _, bootKA_sc0 (kb := kb) hL, rfl⟩
+    · rw [bootRen hL h0 hc]
+      exact ⟨_, _, bootKA_sc (kb := kb) hL h0 hc, rfl⟩
+
 /-- **`JAtZA` at boot.** -/
 theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
     (hW : BootWordsA st s kb ib now nc) (hAR : AR a (bootZA kb ib nc).hw) :
@@ -576,6 +620,7 @@ theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
   ar := hAR
   place := boot_place hL hW
   irq := boot_irqRel hW
+  rest := boot_rest hL hW
   thT t := ⟨fun h => bootThA_tcb hL hW.ks h, fun h => if_pos h⟩
   csN := ⟨nc, hL.nc0, hL.nc128, fun _ => Iff.rfl⟩
   idleT c hc := by rw [hW.idleT c hc]; exact ⟨_, hc, rfl⟩

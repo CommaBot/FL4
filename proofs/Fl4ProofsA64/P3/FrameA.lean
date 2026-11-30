@@ -10,7 +10,8 @@ P3 (aarch64, A64-P3 S3 gen 2, S4 step 2): **frame lemmas for `JAtZAX` and `SInvX
   `CUR_TIME`;
 * every TCB's `STATE`, `SC`, `AFFINITY`, `VCPU` (+3664), `RUN_VCPU` (+3672); every SC's `TCB` (+24); every VCPU's
   `TCB` (+0) and `RUN_CALLER` (+24);
-* (gen 3) the IRQ state words of FL4's 5376 IRQs. Gen 3 states `FootA` as an inductive, one constructor per kind of
+* (gen 3) the IRQ state words of FL4's 5376 IRQs; the current core's `CONSUMED` / `REPROGRAM`, the global
+  `CUR_DOMAIN` / `DOMAIN_TIME`, every TCB's `PRIO` / `DOMAIN`, every SC's `REFILL_MAX` (`SchedRestA`). Gen 3 states `FootA` as an inductive, one constructor per kind of
   word, so a new relation field adds a constructor.
 
 `SameA Z s s'` (the kernel base and core kept, the footprint's words equal) gives **`JAtZAX.of_mem`**, record by
@@ -23,7 +24,7 @@ nodes, the SCs and the VCPUs: hypotheses; the nodes' from A64 P1's `NodePlaced` 
 **Spec side.** `SpecSameA Z m σ σ'`: the kernel objects at the related names (`RelPA`: `th`'s, `T`'s, the renamed SCs
 of `C`, `V`'s, `X`'s and `Y`'s) are kept, no new VCPU / Stage-2 root / high window appears (`ExtObjA`), and the CDT,
 the original-cap map, the current / idle thread, the current SC, the scheduler action, the clock and (gen 3) the IRQ
-states and node are kept: then
+states and node, the queues, consumed time, reprogram flag, domain and domain time are kept: then
 **`JAtZAX.of_spec`**. `SchedSameA σ σ'`: every TCB and SC object is kept both ways, and the current / idle thread,
 current SC, ready and release queues are kept: then **`SInvXA.of_spec`** (`SInvXA` reads nothing of `s`).
 
@@ -97,6 +98,13 @@ inductive FootA (Z : XSetsA) (s : S) : U64 → Prop
   | vcpu (v w : U64) : v ∈ Z.V → (w = v ∨ w = wa v 24#u64) → FootA Z s w
   /-- (gen 3) The IRQ state words of FL4's 5376 IRQs (`IrqRelA.st`). -/
   | irq (i : U64) : i.val < 5376 → FootA Z s (irqWordA (L.ksb s) i)
+  /-- (gen 3, `SchedRestA`) The current core's `CONSUMED` / `REPROGRAM`, the global `CUR_DOMAIN` / `DOMAIN_TIME`,
+  each TCB's `PRIO` / `DOMAIN` and each SC's `REFILL_MAX`. -/
+  | cur2 (w : U64) : (w = L.nodeAt s (L.cpu s) layout.node.CONSUMED ∨
+      w = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) → FootA Z s w
+  | glob (w : U64) : (w = wa (L.ksb s) 8#u64 ∨ w = wa (L.ksb s) 16#u64) → FootA Z s w
+  | tcb2 (t w : U64) : t ∈ Z.T → (w = prioA t ∨ w = domA t) → FootA Z s w
+  | sc2 (c : U64) : c ∈ Z.C → FootA Z s (wa c 72#u64)
 
 /-- **Two states that agree on the footprint** (module docstring). -/
 structure SameA (Z : XSetsA) (s s' : S) : Prop where
@@ -161,6 +169,21 @@ theorem SameA.time : L.curTime s' = L.curTime s := by
 theorem SameA.irqW {i : U64} (hi : i.val < 5376) :
     L.mem s' (irqWordA (L.ksb s') i) = L.mem s (irqWordA (L.ksb s) i) := by
   rw [H.ksb]; exact H.mem _ (.irq _ hi)
+
+/-- (gen 3) The words `SchedRestA` reads. -/
+theorem SameA.restW :
+    L.mem s' (L.nodeAt s' (L.cpu s') layout.node.CONSUMED) = L.mem s (L.nodeAt s (L.cpu s) layout.node.CONSUMED) ∧
+    L.mem s' (L.nodeAt s' (L.cpu s') layout.node.REPROGRAM) =
+      L.mem s (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
+    L.mem s' (wa (L.ksb s') 8#u64) = L.mem s (wa (L.ksb s) 8#u64) ∧
+    L.mem s' (wa (L.ksb s') 16#u64) = L.mem s (wa (L.ksb s) 16#u64) := by
+  rw [H.cpu]; simp only [nodeAt_ksb H.ksb]; rw [H.ksb]
+  exact ⟨H.mem _ (.cur2 _ (Or.inl rfl)), H.mem _ (.cur2 _ (Or.inr rfl)), H.mem _ (.glob _ (Or.inl rfl)),
+    H.mem _ (.glob _ (Or.inr rfl))⟩
+
+theorem SameA.tcb2W {t : U64} (ht : t ∈ Z.T) :
+    L.mem s' (prioA t) = L.mem s (prioA t) ∧ L.mem s' (domA t) = L.mem s (domA t) :=
+  ⟨H.mem _ (.tcb2 _ _ ht (Or.inl rfl)), H.mem _ (.tcb2 _ _ ht (Or.inr rfl))⟩
 
 end same
 
@@ -242,6 +265,20 @@ theorem IrqRelA.of_mem (h : IrqRelA (L.mem s) (L.ksb s) σ) (H : SameA (L := L) 
   st i hi := by rw [H.irqW hi]; exact h.st i hi
   node i hi := by rw [H.ksb]; exact h.node i hi
 
+/-- (gen 3) `SchedRestA` kept by equal footprint words. -/
+theorem SchedRestA.of_mem (h : SchedRestA (L := L) Z s σ m) (H : SameA (L := L) Z s s') :
+    SchedRestA (L := L) Z s' σ m where
+  rq := by rw [H.cpu]; exact h.rq
+  rqDom := h.rqDom
+  rel := by rw [H.cpu]; exact h.rel
+  consumed := by rw [H.restW.1]; exact h.consumed
+  repr := by rw [H.restW.2.1]; exact h.repr
+  curDom := by rw [H.restW.2.2.1]; exact h.curDom
+  domTime := by rw [H.restW.2.2.2]; exact h.domTime
+  prio t ht := by rw [(H.tcb2W ht).1, (H.tcb2W ht).2]; exact h.prio t ht
+  scMem t ht := by rw [(H.tcbW ht).2.1]; exact h.scMem t ht
+  refillMax c hc := by rw [H.mem _ (.sc2 _ hc)]; exact h.refillMax c hc
+
 theorem JAtZA.of_mem {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) AR Z s a σ m)
     (H : SameA (L := L) Z s s') : JAtZA (L := L) AR Z s' a σ m where
   st := J.st.of_mem H
@@ -258,6 +295,7 @@ theorem JAtZA.of_mem {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) A
   ksFit := by rw [H.ksb]; exact J.ksFit
   scOffD := J.scOffD
   irq := J.irq.of_mem H
+  rest := J.rest.of_mem H
 
 theorem VcpuCoreA.of_mem (h : VcpuCoreA (L := L) Z s σ) (H : SameA (L := L) Z s s') : VcpuCoreA (L := L) Z s' σ where
   obj v hv := by rw [(H.vcW hv).1, (H.vcW hv).2]; exact h.obj v hv
@@ -348,6 +386,20 @@ theorem FootA.aligned {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) 
   | irq i hi =>
     show (irqWordA (L.ksb s) i).val % 8 = 0
     rw [irqWordA_val J.ksFit hi]; omega
+  | cur2 w hw =>
+    rcases hw with rfl | rfl
+    · exact hN _ hcs _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
+    · exact hN _ hcs _ (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])
+  | glob w hw =>
+    have hk8 : Aligned (L.ksb s) := by show (L.ksb s).val % 8 = 0; omega
+    rcases hw with rfl | rfl
+    · exact wa_al hk8 (by simp)
+    · exact wa_al hk8 (by simp)
+  | tcb2 t w ht hw =>
+    rcases hw with rfl | rfl
+    · exact wa_al (t8 _ ht) (by simp)
+    · exact wa_al (t8 _ ht) (by simp)
+  | sc2 c hc => exact wa_al (hC _ hc) (by simp)
 
 end mem
 
@@ -377,6 +429,13 @@ structure SpecSameA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ σ' : Fl4SpecA64.S
   /-- (gen 3) The IRQ states and IRQ node are kept. -/
   irqS : σ'.interruptStates = σ.interruptStates
   irqN : σ'.interruptIrqNode = σ.interruptIrqNode
+  /-- (gen 3) The queues, consumed time, reprogram flag, domain and domain time are kept. -/
+  rq : σ'.readyQueues = σ.readyQueues
+  rls : σ'.releaseQueue = σ.releaseQueue
+  cons : σ'.consumedTime = σ.consumedTime
+  repr : σ'.reprogramTimer = σ.reprogramTimer
+  dom : σ'.curDomain = σ.curDomain
+  domT : σ'.domainTime = σ.domainTime
 
 section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -424,11 +483,32 @@ theorem IrqRelA.of_spec {mem : U64 → U64} {kb : U64} (h : IrqRelA mem kb σ) (
   st := by rw [H.irqS]; exact h.st
   node := by rw [H.irqN]; exact h.node
 
+/-- (gen 3) `SchedRestA` kept by a spec update outside the related objects. -/
+theorem SchedRestA.of_spec (h : SchedRestA (L := L) Z s σ m) (H : SpecSameA Z m σ σ') :
+    SchedRestA (L := L) Z s σ' m where
+  rq := by rw [H.rq]; exact h.rq
+  rqDom := by rw [H.rq]; exact h.rqDom
+  rel := by rw [H.rls]; exact h.rel
+  consumed := by rw [H.cons]; exact h.consumed
+  repr := by rw [H.repr]; exact h.repr
+  curDom := by rw [H.dom]; exact h.curDom
+  domTime := by rw [H.domT]; exact h.domTime
+  prio t ht := by rw [H.t ht]; exact h.prio t ht
+  scMem := h.scMem
+  refillMax c hc := by rw [H.kh _ (Or.inr (Or.inr (Or.inl ⟨c, hc, rfl⟩)))]; exact h.refillMax c hc
+
 /-- **`JAtZAX` kept by a spec update outside the related objects** (module docstring). -/
 theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m)
     (H : SpecSameA Z m σ σ') : JAtZAX (L := L) AR Z s a σ' m := by
   obtain ⟨J, V, X, Y⟩ := J
-  refine ⟨{ J with st := J.st.of_spec H, cdt := J.cdt.of_spec H, sch := J.sch.of_spec H, irq := J.irq.of_spec H }, ?_, ?_, ?_⟩
+  have J' : JAtZA (L := L) AR Z s a σ' m :=
+    { J with
+      st := J.st.of_spec H
+      cdt := J.cdt.of_spec H
+      sch := J.sch.of_spec H
+      irq := J.irq.of_spec H
+      rest := J.rest.of_spec H }
+  refine ⟨J', ?_, ?_, ?_⟩
   · exact ⟨fun v hv => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, hv, rfl⟩))))]; exact V.obj v hv,
       fun p x e => V.back p x (H.ext p _ e (Or.inl ⟨x, rfl⟩)), fun t ht => by rw [H.t ht]; exact V.tcb t ht, V.cap⟩
   · exact ⟨fun r hr => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, rfl⟩)))))]; exact X.obj r hr,
