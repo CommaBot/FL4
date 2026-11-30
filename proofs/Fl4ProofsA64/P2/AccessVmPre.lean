@@ -92,7 +92,7 @@ theorem VmBase.nd (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
 
 /-- The home words (not gate, timer or queue-link words) of a thread homed on
 this core. -/
-theorem VmBase.homeOf {y off : U64} (hy : y ∈ T) (haff : L.mem s (affA y) = L.cpu s) (h1 : 192 ≤ off.val)
+theorem VmBase.homeOf {y off : U64} (hy : y ∈ T) (haff : L.mem s (affA y) = L.cpu s) (h1 : 224 ≤ off.val)  -- a64: 192->224
     (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) :
     VmRS (st := st) K Locks s (fld y off) ∧ VmWS (st := st) K Locks s (fld y off) := by
@@ -107,7 +107,7 @@ theorem VmBase.homeOf {y off : U64} (hy : y ∈ T) (haff : L.mem s (affA y) = L.
   exact ⟨⟨ha, P.region_kernel (Or.inl (by rw [P.lay.tcbw _ (P.hT _ hy) off h1 h2]; simp)), Or.inl hw⟩, ha, hw⟩
 
 /-- The current thread's home words. -/
-theorem VmBase.home {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+theorem VmBase.home {off : U64} (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)  -- a64: 192->224
     (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) :
     VmRS (st := st) K Locks s (fld (L.curW s) off) ∧ VmWS (st := st) K Locks s (fld (L.curW s) off) := by
   have hw : WPerm (own K) (L.cpu s) (Locks s) (L.mem s) (fld (L.curW s) off) := by
@@ -118,7 +118,7 @@ theorem VmBase.home {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8
   exact ⟨⟨ha, P.region_kernel (Or.inl (by rw [P.lay.tcbw _ (P.hT _ P.cT) off h1 h2]; simp)), Or.inl hw⟩, ha, hw⟩
 
 /-- A thread's gate-owned words. -/
-theorem VmBase.gate {t off : U64} (ht : t ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+theorem VmBase.gate {t off : U64} (ht : t ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)  -- a64: 192->224
     (hg : GateField off.val) : VmRS (st := st) K Locks s (fld t off) := by
   refine ⟨field_aligned (P.tp t ht) h2 h8,
     P.region_kernel (Or.inl (by rw [P.lay.tcbw _ (P.hT _ ht) off h1 h2]; simp)),
@@ -130,7 +130,7 @@ theorem VmBase.link {y off p : U64} (hy : y ∈ T) (hq : OwnMap.QueuedState (L.m
     (hb : L.mem s (blockA y) = p) (hl : Locks s p) (hoff : off.val = 3496 ∨ off.val = 3504) :
     VmRS (st := st) K Locks s (fld y off) ∧ VmWS (st := st) K Locks s (fld y off) := by
   have hA := P.tp y hy
-  have h1 : 192 ≤ off.val := by omega
+  have h1 : 224 ≤ off.val := by omega  -- a64: 192->224
   have h2 : off.val < 4096 := by omega
   have h8 : off.val % 8 = 0 := by omega
   have hw : WPerm (own K) (L.cpu s) (Locks s) (L.mem s) (fld y off) := by
@@ -217,8 +217,8 @@ theorem VmBase.slot {sl : U64} (h : sl ∈ K.slots) (hg : TcbSlot K sl ∨ ¬ Nu
       Or.inr (own_slot_gate P.lay h hb hg)⟩
   exact ⟨k sl ⟨le_refl _, by omega⟩ h8, k _ ⟨by omega, by omega⟩ (by unfold Aligned; omega)⟩
 
-/-- A thread's own capability slot `i < 6` (gate-owned). -/
-theorem VmBase.tslot {y : U64} (hy : y ∈ T) {i sl : U64} (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :
+/-- A thread's own capability slot `i < 7` (gate-owned; AArch64 `NUM_SLOTS` = 7). -/
+theorem VmBase.tslot {y : U64} (hy : y ∈ T) {i sl : U64} (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :  -- a64: 6->7
     VmRS (st := st) K Locks s sl ∧ VmRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) := by
   obtain ⟨h1, h2⟩ := P.lay.tslot _ (P.hT _ hy) i sl h hi
   exact P.slot h1 (Or.inl h2)

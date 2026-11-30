@@ -249,7 +249,7 @@ def ko (K : KLayout) (m : U64 → U64) (b : U64) : Serial.ClsOwner U64 :=
 
 /-- **Layout facts** [J] (from P1's typed-heap disjointness, `HeapOK`, with the
 nodes and capability slots disjoint from the objects and from each other, TCB
-slots below offset 192): where the deciding words of an owner lie. -/
+slots below offset 224, AArch64's seven slots; x86_64: 192): where the deciding words of an owner lie. -/  -- a64: 192->224
 structure RegionOK (K : KLayout) : Prop where
   tcb : ∀ t, K.heap t = some .tcb → ∀ off, off = oAFFINITY ∨ off = oSTATE ∨ off = oBLOCK_OBJ ∨
     off = oREPLY_OBJ ∨ off = oTIMER_DEADLINE ∨ off = oTIMER_HEIGHT →

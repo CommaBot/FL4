@@ -190,7 +190,7 @@ theorem io_alt_midD {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     unfold LawfulStore.curW
     exact nk _ (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])
       (by simp [layout.node.CUR_THREAD, layout.node.CUR_TIME]) (by simp [layout.node.CUR_THREAD, layout.node.CONSUMED])
-  have hsl : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hsl : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       Aligned sl ∧ Aligned (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi =>
     slA _ (P.lay.tslot _ (P.hT _ P.cT) i sl h hi).1
   refine ⟨C, L.curW s,

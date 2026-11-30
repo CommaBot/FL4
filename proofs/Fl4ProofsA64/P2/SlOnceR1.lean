@@ -183,7 +183,7 @@ theorem rrAccNB_nu (hA : P0.ArchTotal ar) {s : S} (F : SlOF (st := st) ar K Lock
   obtain ⟨kX, cX, -, -, ecs, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
   have hc0 := E.hSt.1
   obtain ⟨hut, hus, -, -, -⟩ := E.hSu hS a X a1 LP u usc hc
-  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>  -- a64: 392->528
     not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
   have Hs := rr_uscA ar hA hX E Hh I hS LP hc hut hus  -- a64 (P2-A64X gen 4)
@@ -210,7 +210,7 @@ theorem rrAccNB_nu (hA : P0.ArchTotal ar) {s : S} (F : SlOF (st := st) ar K Lock
     exact lp_mem ar hA E.hT E.hN E.hcT LP (nodeAt_aligned E.hN (by simp [layout.node.RELEASE_HEAD])
       (by simp [layout.node.RELEASE_HEAD])) (not_slDS_node E.hN E.hT E.hcT (by simp [layout.node.RELEASE_HEAD])
       (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD]))
-  have tw : ∀ y, K.heap y = some .tcb → ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have tw : ∀ y, K.heap y = some .tcb → ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       NU K (core.num.U64.wrapping_add y o) := fun y hy o h1 h2 h3 => nu_tcb hX hy h1 h2 h3
   exact
   { nd := fun o h1 h2 => ⟨C.nd o h1 h2, C.nd o h1 h2⟩

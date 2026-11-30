@@ -58,7 +58,7 @@ include P
 theorem VmBase.wdNode {o : U64} (ho : o.val < 4288) : VmWd K (L.nodeAt s (L.cpu s) o) :=
   Or.inl ⟨_, P.lay.node _ _ (P.inNode o ho)⟩
 
-theorem VmBase.wdTcb {y off : U64} (hy : y ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VmBase.wdTcb {y off : U64} (hy : y ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (hne : off.val ≠ 3520 ∧ off.val ≠ 3328 ∧ off.val ≠ 3336 ∧ off.val ≠ 3528 ∧ off.val ≠ 3568) :
     VmWd K (fld y off) := by
   obtain ⟨n1, n2, n3, n4, n5⟩ := hne
@@ -119,7 +119,7 @@ theorem VmBase.vmRootR (hTab : TabRd (L := L) (VmRS (st := st) K Locks s) s) (hA
   obtain ⟨⟨Q, Rq, hSQ⟩, -, -, hSg, -⟩ := P.bxi
   have hΩ := hSQ.omega
   have hcC := hSQ.cur
-  have hH : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have hH : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val → VmRS (st := st) K Locks s (fld d off) :=
     fun off h1 h2 h8 hg htm hG => (P.homeOf hdT haff h1 h2 h8 hg htm hG).1
   have hkr : core.num.U64.wrapping_add (L.ksb s) layout.ks.KERNEL_ROOT ∈ Ω :=
@@ -139,6 +139,8 @@ theorem VmBase.vmRootR (hTab : TabRd (L := L) (VmRS (st := st) K Locks s) s) (hA
     have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
       rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
     have hvt := P.tslot hdT (Locks := Locks) (slot_vt d) (by simp [layout.tcb.SLOT_VTABLE])
+    -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s
+    have hhv := P.tslot hdT (Locks := Locks) (slot_hv d) (by simp [layout.tcb.SLOT_HIGH_VSPACE])
     rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
     · exact fT 3664#u64 (by simp) (P.gate (off := 3664#u64) hdT (by simp) (by simp) (by simp) (by simp [GateField]))
     · have h1 := hvt.1
@@ -147,12 +149,12 @@ theorem VmBase.vmRootR (hTab : TabRd (L := L) (VmRS (st := st) K Locks s) s) (hA
     · have h1 := hvt.2
       rw [hv8] at h1 ⊢
       exact fT 40#u64 (by simp) h1
-    · rw [hvA_eq]
-      exact fT 192#u64 (by simp) (hH 192#u64 (by simp) (by simp) (by simp) (by simp [GateField])
-        (by simp [TimerField]) (by simp [GField]))
-    · rw [hh8]
-      exact fT 200#u64 (by simp) (hH 200#u64 (by simp) (by simp) (by simp) (by simp [GateField])
-        (by simp [TimerField]) (by simp [GField]))
+    · have h1 := hhv.1
+      rw [hvA_eq] at h1 ⊢
+      exact fT 192#u64 (by simp) h1
+    · have h1 := hhv.2
+      rw [hh8] at h1 ⊢
+      exact fT 200#u64 (by simp) h1
     · unfold krA
       exact fΩ _ hkr (P.ksw (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT]))
     · rw [stA_eq]

@@ -46,9 +46,9 @@ structure VmRdH (R : U64 → Prop) (T : Set U64) (X : S) : Prop where
   ep : ∀ sl ptr badge x y g gr, obj.Tcb.slot (L.curW X) layout.tcb.SLOT_FAULT_HANDLER = ok sl →
     obj.Slot.cap st sl X = ok (capability.Cap.Endpoint ptr badge x y g gr) →
     R (epTSA ptr) ∧ R (epHeadA ptr) ∧ (L.epState X ptr = obj.EP_RECV → L.mem X (epHeadA ptr) ∈ T)
-  gate : ∀ d ∈ T, ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → GateField off.val →
+  gate : ∀ d ∈ T, ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → GateField off.val →
     R (fld d off)
-  home : ∀ d ∈ T, L.mem X (affA d) = L.cpu X → ∀ off : U64, 192 ≤ off.val → off.val < 4096 →
+  home : ∀ d ∈ T, L.mem X (affA d) = L.cpu X → ∀ off : U64, 224 ≤ off.val → off.val < 4096 →
     off.val % 8 = 0 → ¬ GateField off.val → ¬ TimerField off.val → ¬ GField off.val →
     ¬ AvoidWA.RegOffA off.val → R (fld d off)
   td : L.mem X (tmA (L := L) X) ≠ 0#u64 →
@@ -289,12 +289,12 @@ variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {A : Type} {ar : machine.Arch A} {s : S}
 
 theorem vnd_fld (hVn : VcNone K Vc) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y off : U64}
-    (hy : K.heap y = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (hy : K.heap y = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) : ¬ VDataA K Vc vcpuOf (fld y off) :=
   nvd_of (vngR_fld P hy h1 h2 h) (n7_of_ne hVn (by rw [P.lay.tcbw y hy off h1 h2]; intro e; cases e))
 
 theorem vnd_tslot (hVn : VcNone K Vc) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y i sl : U64}
-    (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :
+    (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :
     ¬ VDataA K Vc vcpuOf sl ∧ ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add sl 8#u64) := by
   obtain ⟨hs, -⟩ := P.lay.tslot _ hy _ sl h hi
   have hf := P.lay.slotf sl hs

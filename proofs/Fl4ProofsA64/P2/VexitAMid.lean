@@ -192,7 +192,7 @@ theorem vxa_crf_tcb (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z 
     (hUu : ∀ b ∈ U, b ∈ K.user) {vc : U64} (hvK : vc ∈ K.vcpus) (hf : vc.val + 4096 ≤ 2 ^ 64)
     {X1 s2 : S} {ct : U64} (hct : K.heap ct = some .tcb)
     (w : WritesIn st X1 s2 (CrF U vc ct (stA ct))) {y : U64} (hy : K.heap y = some .tcb) {o : U64}
-    (h1 : 192 ≤ o.val) (h2 : o.val < 4096) (h8 : o.val % 8 = 0) (hc : y = ct → 3328 < o.val ∧ o.val ≠ 3672) :
+    (h1 : 224 ≤ o.val) (h2 : o.val < 4096) (h8 : o.val % 8 = 0) (hc : y = ct → 3328 < o.val ∧ o.val ≠ 3672) :
     L.mem s2 (core.num.U64.wrapping_add y o) = L.mem X1 (core.num.U64.wrapping_add y o) := by
   have hya := P.lay.base.tcbA y hy
   have hcta := P.lay.base.tcbA ct hct
@@ -224,7 +224,7 @@ variable {K : KLayoutV} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 
 
 /-- A TCB word off the deciding offsets decides no owner. -/
 theorem vxa_ndT (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {t off : U64}
-    (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (n1 : off.val ≠ 3520)
+    (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (n1 : off.val ≠ 3520)
     (n2 : off.val ≠ 3328) (n3 : off.val ≠ 3336) (n4 : off.val ≠ 3528) (n5 : off.val ≠ 3568) :
     ¬ OwnMap.DecW K.toKLayout (core.num.U64.wrapping_add t off) := by
   have hv : (core.num.U64.wrapping_add t off).val - t.val = off.val := by
@@ -550,7 +550,7 @@ theorem vxa_hfnR (hA : P0.ArchTotal ar) (hw : WcetConst ar) (hK : RegionOKV K)
     rw [eA _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])]
     exact hact1
   -- `finish` at `s2`
-  have rCt : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have rCt : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VxWS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) ∧
         VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) :=

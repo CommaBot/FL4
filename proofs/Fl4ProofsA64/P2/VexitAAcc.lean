@@ -291,7 +291,7 @@ variable {K : KLayoutV} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 
 
 /-- A word of the current, unbound thread outside the gate, timer and queue-link fields: its home core's. -/
 theorem VBase.ctWR (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
-    (hub : K.vcpuOf (L.curW s) = 0#u64) {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (hub : K.vcpuOf (L.curW s) = 0#u64) {off : U64} (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) :
     VxWS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) ∧
       VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) := by
@@ -328,7 +328,7 @@ theorem VBase.nodeWR (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z
 
 /-- A word among the first 16 bytes of one of the current thread's own capability slots: the gate's. -/
 theorem VBase.tslotR (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {i sl b : U64}
-    (hsl : obj.Tcb.slot (L.curW s) i = ok sl) (hi : i.val < 6) (hb : InW sl 16 b) (ha : Aligned b) :
+    (hsl : obj.Tcb.slot (L.curW s) i = ok sl) (hi : i.val < 7) (hb : InW sl 16 b) (ha : Aligned b) :
     VxRS (st := st) K Locks s b := by
   obtain ⟨hp, hts⟩ := P.lay.base.tslot _ (P.hT _ P.cT) i sl hsl hi
   have hr := P.lay.base.slotw sl hp b ⟨hb.1, by have := hb.2; omega⟩
@@ -452,7 +452,7 @@ theorem vxa_crunG (hA : P0.ArchTotal ar) (hK : RegionOKV K)
   have kY : L.ksb Y = L.ksb s := wY.1.trans hk.ksb
   have cY : L.cpu Y = L.cpu s := wY.2.1.trans hk.cpu
   -- owners of the written words
-  have ndT : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val ≠ 3520 → off.val ≠ 3328 → off.val ≠ 3336 →
+  have ndT : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val ≠ 3520 → off.val ≠ 3328 → off.val ≠ 3336 →
       off.val ≠ 3528 → off.val ≠ 3568 → ¬ OwnMap.DecW K.toKLayout (core.num.U64.wrapping_add (L.curW s) off) := by
     intro off h1 h2 n1 n2 n3 n4 n5
     have hv : (core.num.U64.wrapping_add (L.curW s) off).val - (L.curW s).val = off.val := by
@@ -464,7 +464,7 @@ theorem vxa_crunG (hA : P0.ArchTotal ar) (hK : RegionOKV K)
   have ndNode : ∀ b c, region K.toKLayout b = .node c → ¬ OwnMap.DecW K.toKLayout b :=
     fun b c h => OwnMap.nondec_of_region hK.base (Or.inr (Or.inl ⟨c, h⟩))
   -- the current thread's home words
-  have cw : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have cw : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VxWS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) ∧
         VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) :=

@@ -215,7 +215,7 @@ theorem IoPre.nd (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
   exact ⟨⟨ha, P.region_kernel (Or.inl (by rw [P.lay.node _ _ hin]; simp)), Or.inl hw⟩, ha, hw⟩
 
 /-- The current thread's home words. -/
-theorem IoPre.home {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+theorem IoPre.home {off : U64} (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) :
     IoRS (st := st) K Locks s (fld (L.curW s) off) ∧ IoWS (st := st) K Locks s (fld (L.curW s) off) := by
   have hw : WPerm (own K) (L.cpu s) (Locks s) (L.mem s) (fld (L.curW s) off) := by
@@ -226,7 +226,7 @@ theorem IoPre.home {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 
   exact ⟨⟨ha, P.region_kernel (Or.inl (by rw [P.lay.tcbw _ (P.hT _ P.cT) off h1 h2]; simp)), Or.inl hw⟩, ha, hw⟩
 
 /-- A thread's gate-owned words. -/
-theorem IoPre.gate {t off : U64} (ht : t ∈ T) (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
+theorem IoPre.gate {t off : U64} (ht : t ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : GateField off.val) : IoRS (st := st) K Locks s (fld t off) := by
   refine ⟨field_aligned (P.tp t ht) h2 h8, P.region_kernel (Or.inl (by rw [P.lay.tcbw _ (P.hT _ ht) off h1 h2]; simp)),
     Or.inr (own_tcb_gate P.lay (P.hT _ ht) (P.tp t ht) h1 h2 hg)⟩
@@ -357,7 +357,7 @@ theorem IoPre.mid {W : U64 → Prop} (hW : IoWr st W Z s) {C : U64 → U64 → P
     (info : msginfo.MessageInfo) (emi : msg.msg_info st s (L.curW s) = ok info) :
     IoMid (L := L) (IoRS (st := st) K Locks s) W s s (L.curW s) info
       (L.mem s (regA (L.curW s) layout.reg.CAP)) C (L.curW s) := by
-  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       IoRS (st := st) K Locks s sl ∧ IoRS (st := st) K Locks s (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi => by
     obtain ⟨h1, h2⟩ := P.lay.tslot _ (P.hT _ P.cT) i sl h hi
     exact P.slot h1 (Or.inl h2)

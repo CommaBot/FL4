@@ -510,6 +510,14 @@ import Fl4ProofsA64.P2.SlHereJ
 import Fl4ProofsA64.P2.SlEntJ
 import Fl4ProofsA64.P2.SlLP
 import Fl4ProofsA64.P2.ProgGenSyLP
+import Fl4ProofsA64.P2.SlJLayA
+import Fl4ProofsA64.P2.S1bLay
+import Fl4ProofsA64.P2.S1bIrq
+import Fl4ProofsA64.P2.S1bVcpu
+import Fl4ProofsA64.P1.BXIReOmega
+import Fl4ProofsA64.P2.S1bOmega
+import Fl4ProofsA64.P2.S1bSlots
+import Fl4ProofsA64.P2.S1bE2E
 import Fl4ProofsA64.P2.E2EFamA
 import Fl4ProofsA64.P2.E2EFl4A
 import Fl4ProofsA64.P2.AvoidWA

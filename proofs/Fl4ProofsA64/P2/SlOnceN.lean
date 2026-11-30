@@ -176,7 +176,7 @@ theorem rrDec_nu (hA : P0.ArchTotal ar) {s : S} (F : SlOF (st := st) ar K Locks 
   have C := slCom_nu ar hA B E F.Hh F.Ai LP
   obtain ⟨-, hcX, aT, -, -, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
   have hc := E.hSt.1
-  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>  -- a64: 392->528
     not_slDS_tcb hX E.hN E.hT E.hcT hc Hh.ksb Hh.cpu ht h1 h2 h3 h4
   obtain ⟨hz, -, -, -⟩ := Hh.csc hS
@@ -197,7 +197,7 @@ theorem rrDec_nu (hA : P0.ArchTotal ar) {s : S} (F : SlOF (st := st) ar K Locks 
     have lv := slLive_rr (st := st) hS (by rw [← h1]; exact hu0)
     have ht := F.N.hthr lv
     rw [h1]
-    have tw : ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+    have tw : ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
         NU K (core.num.U64.wrapping_add (slThr st found.1 s) o) := fun o h1 h2 h3 => nu_tcb hX ht h1 h2 h3
     refine ⟨by rw [stA_eq]; exact tw _ (by simp) (by simp) (by simp), tw 3376#u64 (by simp) (by simp) (by simp),
       tw 3464#u64 (by simp) (by simp) (by simp), tw 3520#u64 (by simp) (by simp) (by simp),

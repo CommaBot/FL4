@@ -46,10 +46,13 @@ theorem vmRootR_nu (hA : P0.ArchTotal ar) {s : S} (B : SlNB (L := L) K s)
     rw [vtA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
   have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
     rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
-  have tw : ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → NU K (core.num.U64.wrapping_add d o) :=
+  have tw : ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → NU K (core.num.U64.wrapping_add d o) :=
     fun o h1 h2 h3 => nu_tcb hX hdt h1 h2 h3
   have hvt := nu_tslot B.rok hX hdt (i := layout.tcb.SLOT_VTABLE) (by simp [layout.tcb.SLOT_VTABLE])
   rw [← vtA_slot] at hvt
+  -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s
+  have hhv := nu_tslot B.rok hX hdt (i := layout.tcb.SLOT_HIGH_VSPACE) (by simp [layout.tcb.SLOT_HIGH_VSPACE])
+  rw [show slotIdx d layout.tcb.SLOT_HIGH_VSPACE = hvA d by unfold hvA slotIdx layout.cte.SIZE; rfl] at hhv
   have hne : ∀ b, VmRdW (L := L) X d b → L.nodeAt X (L.cpu X) layout.node.CUR_TIME ≠ b := by
     rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
     · exact node_ne_field hN hct hdT hdA (show (3664#u64 : U64).val < 4096 by simp)
@@ -67,8 +70,8 @@ theorem vmRootR_nu (hA : P0.ArchTotal ar) {s : S} (B : SlNB (L := L) K s)
     · exact tw 3664#u64 (by simp) (by simp) (by simp)
     · exact hvt.1
     · exact hvt.2
-    · rw [hvA_eq]; exact tw 192#u64 (by simp) (by simp) (by simp)
-    · rw [hh8]; exact tw 200#u64 (by simp) (by simp) (by simp)
+    · exact hhv.1
+    · exact hhv.2
     · exact C.kr
     · rw [stA_eq]; exact tw 3328#u64 (by simp) (by simp) (by simp)
     · exact tw 3672#u64 (by simp) (by simp) (by simp)
@@ -101,7 +104,7 @@ theorem fltAcc_nuT (hA : P0.ArchTotal ar) {s : S} (F : SlOF (st := st) ar K Lock
   have eSc : L.mem X (scA dest) = L.mem s (scA dest) :=
     lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hdt 3464#u64 (by simp) (by simp) (by simp)).2.2
       (not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu hdt (by simp) (by simp) (by simp) (by simp))
-  have tw : ∀ y, K.heap y = some .tcb → ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have tw : ∀ y, K.heap y = some .tcb → ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       NU K (core.num.U64.wrapping_add y o) := fun y hy o h1 h2 h3 => nu_tcb hX hy h1 h2 h3
   exact
   { tl :=
