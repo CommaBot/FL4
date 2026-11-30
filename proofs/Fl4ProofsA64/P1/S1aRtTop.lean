@@ -121,6 +121,95 @@ def S1aEndI (H : Heap) (Cs OS Vc Ub : Set U64) (s0 : S) (H' : Heap) (O : Set U64
     (∃ Vn Vc' : Set U64, (∀ v ∈ Vn, H' v = some (.other 12)) ∧ Vc' ⊆ Vc ∪ Vn ∧ VcCap st Vc' O s' ∧ VcH H' Vc') ∧
     PoolEnd st H Cs OS s0 H' O s'
 
+/-! ## The end-state hook, factored (gen 11, item 3) -/
+
+variable (st) in
+/-- (gen 11) **The hook's `Vn`-free fields** (`S1aEndI` without its `VcH` clause). -/
+def S1aEnd0 (H : Heap) (Cs OS Ub : Set U64) (s0 : S) (H' : Heap) (O : Set U64) (s' : S) : Prop :=
+  SlotPlaced H' O ∧ TcbSlotsOS H'.tcbs O ∧ HeapKsOff H' (L.ksb s0) ∧ SlotKs O (L.ksb s0) ∧ TabOm H' (L.ksb s0) ∧
+    NtOffU H' Ub ∧ UbFr st O Ub s' ∧ PoolEnd st H Cs OS s0 H' O s'
+
+variable (st) in
+/-- (gen 11) **The hook with the new VCPUs named** (module docstring, item 3): `S1aEnd0` and one `Vn` of new
+`other 12` objects carrying both `VcCap` over `V ∪ Vn` (as MdbRtArm's `RtArmI`) and the ruled `VcH` witness
+`Vc' ⊆ Vc ∪ Vn`. -/
+def S1aEndV (H : Heap) (Cs OS Vc Ub : Set U64) (s0 : S) (H' : Heap) (O : Set U64) (s' : S) : Prop :=
+  S1aEnd0 st H Cs OS Ub s0 H' O s' ∧
+    ∃ Vn Vc' : Set U64, (∀ v ∈ Vn, H' v = some (.other 12)) ∧ (∀ V, VcCap st V OS s0 → VcCap st (V ∪ Vn) O s') ∧
+      Vc' ⊆ Vc ∪ Vn ∧ VcCap st Vc' O s' ∧ VcH H' Vc'
+
+section hookV
+variable {U Ac Vc Ub : Set U64} {ia ie : Nat} {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+  {slot p sb fi : U64} {dev : Bool}
+
+/-- (gen 11) **The hook at the decode's start** (`blkI`'s `hI0`). -/
+theorem S1aEndV.init (C : S1aArmCol st H Cs OS Vc Ub s0) (K : S1aCapCol st H OS Ub s0) (hVC : VcCap st Vc OS s0) :
+    S1aEndV st H Cs OS Vc Ub s0 H OS s0 :=
+  ⟨⟨C.case.slot, C.case.ts, ⟨C.kb.ks, C.kb.ksIn⟩, C.kb.slotKs,
+      fun b h => (by obtain ⟨hi, hh, rfl⟩ := asW_iff_atAF.1 h; exact C.kb.hT hi hh), C.nt, K.uf,
+      fun _ _ hq => ⟨hq, fun _ hb _ _ => hb⟩⟩,
+    ∅, Vc, fun _ h => absurd h (Set.notMem_empty _), fun V h => by rw [Set.union_empty]; exact h,
+    Set.subset_union_left, hVC, C.vh⟩
+
+/-- (gen 11) **The hook at every creation end** (`blkI`'s `hI`; the gen-9 `s1aColV` lambda, moved). -/
+theorem UtEnd.s1aEndV
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev))
+    (C : S1aArmCol st H Cs OS Vc Ub s0) (K : S1aCapCol st H OS Ub s0) (hal : ∀ b ∈ Ub, Aligned b)
+    (hVC : VcCap st Vc OS s0) :
+    ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
+      UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
+        (H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+          hi = p.val + 2 ^ sb.val)) →
+        S1aEndV st H Cs OS Vc Ub s0 H' (OS1 ∪ NewSl dev nt us aligned win) s' := by
+  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
+  have hksw := B.ly.ksw
+  have hks : dev = false → (L.ksb s0).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s0).val := fun hd => by
+    subst hd
+    exact (R.stz.2.2 slot R.src p sb fi R.cap).2
+  have I0 := (S1aEndV.init C K hVC).1
+  have hUO : UserOffUt st OS Ub s0 := B.userOffUb K.uf hal
+  intro H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp
+  have hSP : SlotPlaced H' (OS1 ∪ NewSl dev nt us aligned win) := by
+    rcases hw with h0 | ⟨reset, hU⟩
+    · rintro y (hy | ⟨-, j, hj, -⟩)
+      · exact E.slotPlaced X C.case.slot y hy
+      · omega
+    · exact E.slotPlacedN X (fun _ => (UtArgs.zalA R.ty R.ext R.cap R.utv hU).1) C.case.slot
+  obtain ⟨hc, hv⟩ := UtEnd.vcCapHN D P B hcap E X hw hp hVC C.vh
+  refine ⟨⟨hSP, E.tcbSlotsN P.heap E.kin C.case.ts, E.heapKsOff X hks I0.2.2.1, E.slotKsN X hks C.kb.slotKs,
+    E.tabOm X hp hks hksw I0.2.2.2.2.1, E.ntOffU R X hw hUO C.nt, E.ubFr R.cap K.uf, ?_⟩,
+    _, _, (E.vcN X hw hksw).1, (E.vcN X hw hksw).2,
+    Set.union_subset_union_left _ fun v (hv : v ∈ VcKeptR H Vc lo hi) => hv.1, hc, hv⟩
+  intro q hn hq
+  have hq1 := X.poolH1 D P B hcap hp hn hq
+  exact ⟨E.grow q _ hq1, fun b w g1 g2 => E.poolW X hq1 w g1 g2⟩
+
+/-- (gen 11) **From the hook at the end to the column at the same `(H', OS')`** (the gen-9 `s1aColV` end, moved):
+the ASID table kept (S1aPoolRt's `tabK` post), `PoolEnd.post`, `UbPoolT.keep`, `KsBridge.of`; `S1aCapCol` from the
+end's `SysL`. -/
+theorem S1aEndV.fin {Sg Scs Vc' Ub' Pt : Set U64} {Z : U64 → Nat} {s' : S} {H' : Heap} {OS' : Set U64}
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot)
+    (hvr : VrOK H.omega Sg Scs Z OS Vc' Ub' (L.ksb s0) Pt) (hPN : PoolNamed st OS s0)
+    (C : S1aArmCol st H Cs OS Vc Ub s0) (B' : SysL st H' Cs OS' ia ie s')
+    (hW : WritesIn st s0 s' (fun b => ¬ AsW (L.ksb s0) b)) (E : S1aEndV st H Cs OS Vc Ub s0 H' OS' s') :
+    ∃ Vn Vc'' : Set U64, (∀ v ∈ Vn, H' v = some (.other 12)) ∧ (∀ V, VcCap st V OS s0 → VcCap st (V ∪ Vn) OS' s') ∧
+      Vc'' ⊆ Vc ∪ Vn ∧ VcCap st Vc'' OS' s' ∧ S1aArmCol st H' Cs OS' Vc'' Ub s' ∧ S1aCapCol st H' OS' Ub s' := by
+  obtain ⟨⟨hSP, hTS, hKO', hSK, hTO', hNT, hUF, hPE⟩, Vn, Vc'', hVn, hVT, hsub, hC, hV⟩ := E
+  have hfit : ∀ q, H q = some (.other 12) → q.val + 4096 ≤ 2 ^ 64 := fun q hq => by
+    have := P.heap.fits q _ hq
+    simpa only [HKind.bits, Nat.reducePow] using this
+  have hta : ∀ i, Aligned (wa (L.ksb s0) (AtOff i)) := fun i => hvr.al _ (Or.inr (asW_at _ i))
+  have hk : L.ksb s' = L.ksb s0 := hW.1
+  obtain ⟨hpo1, hpo2⟩ := PoolEnd.post hfit (asid_table_keep hW hta) hPN hPE
+  exact ⟨Vn, Vc'', hVn, hVT, hsub, hC, ⟨⟨hSP, hTS, hpo2 C.case.pobj C.case.po, hpo1 C.case.pobj⟩,
+    KsBridge.of (by rw [hk]; exact hKO') (by rw [hk]; exact hSK) (by rw [hk]; exact C.kb.ksU)
+      (by rw [hk]; exact hTO'), hNT, UbPoolT.keep hW hta C.pool, hV⟩, hUF, B'.userOffFr, B'.sys.fr⟩
+
+end hookV
+
 section top
 variable {A : Type _} {ar : machine.Arch A}
 
@@ -138,47 +227,12 @@ theorem untyped.decode.s1aColV (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc' Ub' Pt Vc
     untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
       ∃ (H' : Heap) (OS' Vn Vc'' : Set U64), SysL st H' Cs OS' ia ie s' ∧ (∀ v ∈ Vn, H' v = some (.other 12)) ∧
         Vc'' ⊆ Vc ∪ Vn ∧ VcCap st Vc'' OS' s' ∧ S1aArmCol st H' Cs OS' Vc'' Ub s' ∧ S1aCapCol st H' OS' Ub s' ⦄ := by
-  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
-  have hksw := B.ly.ksw
-  have hks : dev = false → (L.ksb s0).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s0).val := fun hd => by
-    subst hd
-    exact (R.stz.2.2 slot R.src p sb fi R.cap).2
-  have hfit : ∀ q, H q = some (.other 12) → q.val + 4096 ≤ 2 ^ 64 := fun q hq => by
-    have := P.heap.fits q _ hq
-    simpa only [HKind.bits, Nat.reducePow] using this
-  have hKO : HeapKsOff H (L.ksb s0) := ⟨C.kb.ks, C.kb.ksIn⟩
-  have hTO : TabOm H (L.ksb s0) := fun b h => by
-    obtain ⟨hi, hh, rfl⟩ := asW_iff_atAF.1 h
-    exact C.kb.hT hi hh
-  have hta : ∀ i, Aligned (wa (L.ksb s0) (AtOff i)) := fun i => hvr.al _ (Or.inr (asW_at _ i))
-  have hUO : UserOffUt st OS Ub s0 := B.userOffUb K.uf hal
   refine WP.spec_mono (WP.spec_and (untyped.decode.blkI hA D P B hcap hfm a lbl len buf
-    (S1aEndI st H Cs OS Vc Ub s0)
-    ⟨C.case.slot, C.case.ts, hKO, C.kb.slotKs, hTO, C.nt, K.uf,
-      ⟨∅, Vc, fun _ h => absurd h (Set.notMem_empty _), Set.subset_union_left, hVC, C.vh⟩,
-      by intro _ _ hq; exact ⟨hq, fun _ hb _ _ => hb⟩⟩
-    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp => by
-      have hSP : SlotPlaced H' (OS1 ∪ NewSl dev nt us aligned win) := by
-        rcases hw with h0 | ⟨reset, hU⟩
-        · rintro y (hy | ⟨-, j, hj, -⟩)
-          · exact E.slotPlaced X C.case.slot y hy
-          · omega
-        · exact E.slotPlacedN X (fun _ => (UtArgs.zalA R.ty R.ext R.cap R.utv hU).1) C.case.slot
-      obtain ⟨hc, hv⟩ := UtEnd.vcCapHN D P B hcap E X hw hp hVC C.vh
-      refine ⟨hSP, E.tcbSlotsN P.heap E.kin C.case.ts, E.heapKsOff X hks hKO, E.slotKsN X hks C.kb.slotKs,
-        E.tabOm X hp hks hksw hTO, E.ntOffU R X hw hUO C.nt, E.ubFr R.cap K.uf,
-        ⟨_, _, (E.vcN X hw hksw).1,
-          Set.union_subset_union_left _ fun v (hv : v ∈ VcKeptR H Vc lo hi) => hv.1, hc, hv⟩, ?_⟩
-      intro q hn hq
-      have hq1 := X.poolH1 D P B hcap hp hn hq
-      exact ⟨E.grow q _ hq1, fun b w g1 g2 => E.poolW X hq1 w g1 g2⟩)
+    (S1aEndV st H Cs OS Vc Ub s0) (S1aEndV.init C K hVC) (UtEnd.s1aEndV D P B hcap C K hal hVC))
     (untyped.decode.tabK hA D P B hcap hfm hvr a lbl len buf)) ?_
-  rintro ⟨r, s', a'⟩ ⟨⟨H', OS', B', -, hSP, hTS, hKO', hSK, hTO', hNT, hUF, ⟨Vn, Vc'', hVn, hsub, hC, hV⟩, hPE⟩, hW⟩
-  have hk : L.ksb s' = L.ksb s0 := hW.1
-  obtain ⟨hpo1, hpo2⟩ := PoolEnd.post hfit (asid_table_keep hW hta) hPN hPE
-  refine ⟨H', OS', Vn, Vc'', B', hVn, hsub, hC, ⟨⟨hSP, hTS, hpo2 C.case.pobj C.case.po, hpo1 C.case.pobj⟩,
-    KsBridge.of (by rw [hk]; exact hKO') (by rw [hk]; exact hSK) (by rw [hk]; exact C.kb.ksU)
-      (by rw [hk]; exact hTO'), hNT, UbPoolT.keep hW hta C.pool, hV⟩, hUF, B'.userOffFr, B'.sys.fr⟩
+  rintro ⟨r, s', a'⟩ ⟨⟨H', OS', B', -, hE⟩, hW⟩
+  obtain ⟨Vn, Vc'', hVn, -, hsub, hC, hcol, hK⟩ := S1aEndV.fin P hvr hPN C B' hW hE
+  exact ⟨H', OS', Vn, Vc'', B', hVn, hsub, hC, hcol, hK⟩
 
 /-- **The untyped arm of `decode_invocation` carries the S1a column** (`untyped.decode.s1aColV`). -/
 theorem syscall.decode_invocation.untyped_s1aColV (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc' Ub' Pt Vc Ub : Set U64}
