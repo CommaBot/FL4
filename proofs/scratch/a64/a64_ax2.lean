@@ -426,6 +426,7 @@ import Fl4ProofsA64.P1.MdbSetTcbQ
 import Fl4ProofsA64.P1.MdbVsFlQ
 import Fl4ProofsA64.P1.S1aPtCap
 import Fl4ProofsA64.P1.S1aVsDec
+import Fl4ProofsA64.P1.S1aPtCol
 import Fl4ProofsA64.P1.MdbVsGaQ
 import Fl4ProofsA64.P1.MdbVsUnmQ
 import Fl4ProofsA64.P1.MdbSetCapG
@@ -5857,3 +5858,25 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.armQIAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.ofVcH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtHG.fit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.ptAsWG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.invoked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofNoHv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol.ofArmQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2.ptCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol.ptCapB
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPtCol.ptKs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsDecTy.ofS1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1aPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1aH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepH
