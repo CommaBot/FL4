@@ -20,7 +20,7 @@ VCPUs, the ASID table and pool words among them).
   P2-A64I's `GateEp` wiring, x86_64 `InvPmLP.GateEp`'s shape over `M.ow`), `gateEpA_userWr`.
 * **`ExecVA.gateAg`**: every reachable `(s, K)` has an epoch start `e` with `Q K e` and `EpAg M K e s.mem` (gen 14:
   `Q` is the execution's epoch predicate, `hQ0` at boot and `Fl4StepVA.ser`'s conjunct, so no `hQs` premise).
-* **`StartAt.gateAg`** / **`gateAgA`** (the shared theorem): at every entry state `σ` of a body started in the
+* **`StartAtE.gateAg`** (gen 14: of `StartAtE`, `Pre` from the `GateEpA` it builds) / **`gateAgA`** (the shared theorem): at every entry state `σ` of a body started in the
   epoch (`Fl4StepVA.start`), `∀ x, GateOnly (M.ow K) e x → Aligned x → x ∉ (M.toK K).user → L.mem σ x = e x`;
   `gateEpA_of_start` (`GateEpA` at every entry state).
 
@@ -48,15 +48,18 @@ theorem ExecVA.gateAg {Q : M.KV → (U64 → U64) → Prop} {ι : Type} {LP : Pa
     (h : ExecVA M Q LP s0 K0 s K) : ∃ e, Q K e ∧ EpAg M K e s.mem :=
   (exec_safeRunVA h0 hA0 hK0 hM0 hQ0 h).2.2.2
 
-/-- **A start in the epoch agrees with the epoch start on its aligned non-user gate words** (`StartAt`'s memory
-link, `EpAg`). -/
-theorem StartAt.gateAg {K : M.KV} {m : U64 → U64}
+/-- **A start in the epoch agrees with the epoch start on its aligned non-user gate words** (`StartAtE`'s memory
+link, `EpAg`; gen 14: so its `GateEpA` holds and with it the entry state's `Pre`). -/
+theorem StartAtE.gateAg {Q : M.KV → (U64 → U64) → Prop} {K : M.KV} {m : U64 → U64}
     {P : LocalPath (M.ow K) (OwnMap.cls (M.toK K)) (OwnMap.ko (M.toK K) m) (· ∈ (M.toK K).user)}
-    {c : U64} {hs : U64 → Prop} {μ e : U64 → U64} {q : SP} (h : StartAt P c hs μ q) (hE : EpAg M K e μ) :
+    {c : U64} {hs : U64 → Prop} {μ e : U64 → U64} {q : SP} (h : StartAtE M Q P c hs μ q) (hq : Q K e)
+    (hE : EpAg M K e μ) :
     ∃ (σ : P.S) (a : P.A), P.Pre σ ∧ P.L.cpu σ = c ∧ P.Locks σ = hs ∧ q = P.body σ a ∧
       ∀ x, GateOnly (M.ow K) e x → Aligned x → x ∉ (M.toK K).user → P.L.mem σ x = e x := by
-  obtain ⟨σ, a, hp, hc, hl, hμ, hq⟩ := h
-  exact ⟨σ, a, hp, hc, hl, hq, fun x hx ha hu => (hμ x ha hu).trans (hE x hx).1⟩
+  obtain ⟨σ, a, hp, hc, hl, hμ, hk⟩ := h
+  have hg : ∀ x, GateOnly (M.ow K) e x → Aligned x → x ∉ (M.toK K).user → P.L.mem σ x = e x :=
+    fun x hx ha hu => (hμ x ha hu).trans (hE x hx).1
+  exact ⟨σ, a, hp ⟨e, hq, hg⟩, hc, hl, hk, hg⟩
 
 /-- **`GateAgA`, the epoch gate agreement** (module docstring): in an `ExecVA` under the epoch predicate `Q`
 (`hQ0`, `Fl4StepVA.ser`), a body core `c` starts at `s` (`Fl4StepVA.start`) runs from an entry state `σ` of one of
@@ -70,7 +73,7 @@ theorem gateAgA {Q : M.KV → (U64 → U64) → Prop} {ι : Type} {LP : PathsVA 
       ∀ x, GateOnly (M.ow K) e x → Aligned x → x ∉ (M.toK K).user → (LP i K s.mem hK).L.mem σ x = e x := by
   obtain ⟨-, hK, -, e, hq, hE⟩ := exec_safeRunVA h0 hA0 hK0 hM0 hQ0 h
   obtain ⟨i, hP⟩ := hF.start p0 k W hph hK
-  obtain ⟨σ, a, hp, hc, -, hk, hg⟩ := Fl4ProofsA64.P2.E2EVA.StartAt.gateAg hP hE
+  obtain ⟨σ, a, hp, hc, -, hk, hg⟩ := Fl4ProofsA64.P2.E2EVA.StartAtE.gateAg hP hq hE
   exact ⟨e, hq, hK, i, σ, a, hp, hc, hk, hg⟩
 
 /-- **`GateEpA` at every entry state** (`gateAgA`): the entry state of a body started in an `ExecVA` under the

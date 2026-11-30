@@ -103,6 +103,16 @@ their generation): gen 6's `serializable_fl4_localVXb`, `fl4LocVB`, `vxSlotVB`, 
 (`LayVt`'s shape, in `P2/CutVtA.lean`), so the `ARMVCPURun` exit asks the same layout premise as the VM-timer
 slots; **`LayVb.link`** gives `VcLink` and `vok`; `VxPremVB.toA` goes to `VxPremVA` directly (`LayVb'.toB` /
 `LayVb'.ix` / `VxPremVB'.toB` dropped). `VcPremB'` keeps its name (`VcPremB` is still the other slots').
+
+## gen 14: the epoch contract (the Architect's ruling of 04:17Z / 04:32Z)
+
+`serializable_fl4_localVXb` runs under the epoch predicate **`EpochA st`** [J] (S1a, `P2/CutVtA.lean`: gen 6's
+`BootVb` body with its typing state linked to the epoch's memory on every aligned non-user word): `hB0 : EpochA st
+K0 s0.mem` replaces `BootVb` (removed; **`EpochA.rok`** in place of `BootVb.rok`), and `Fl4StepVA.ser` gives `EpochA`
+after every serial entry (`P2/E2EVA.lean`). `Fl4StepVA.start` asserts `StartAtE` (the entry's `Pre` given its
+`GateEpA`); the VM-timer path's entry set is `VtEntB ∧ GateEpA … EpochA` with `VtEntB` restated without `aff` /
+`tbP`, which `VtEntB.epoch` derives (**`vtSlotVB_startAt`**: a start asserts `VtEntB`). The older tops
+(`serializable_fl4_localVA` / `VX` / `VXS`) run under `fun _ _ => True`.
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
@@ -582,6 +592,19 @@ def vreSlotVB : SlotNA vmapV (VreArgA S) where
 and `arm_vm_entry_ready` (`vreSlotVB`). -/
 def vqSlotVB : SlotNA vmapV (VxArgA S ⊕ (VtArgA S ⊕ VreArgA S)) :=
   (vxSlotVB st ar hA hm).sum ((vtSlotVB st ar hA hm).sum (vreSlotVB st ar hm))
+
+variable {st ar} in
+/-- **Starting the VM-timer slot** (gen 14, item (b): the glue's `Fl4StepVA.start` [P] for it): a start asserts
+`VtEntB` (`VBase` + `hub`), without `aff` / `tbP`; the path's entry set's other half, `GateEpA … EpochA`, is the
+`StartAtE` hypothesis the execution discharges (`exec_safeRunVA`), and `aff` / `tbP` follow (`VtEntB.toA`). -/
+theorem vtSlotVB_startAt {j : VtArgA S} {K : KLayoutV} {m : U64 → U64} {hK : vmapV.ROK K}
+    (h : VtPremVB st j K m) {c : U64} {hs : U64 → Prop} {μ : U64 → U64} (σ : S) (a : A)
+    (hP : VtEntB st K j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac j.irq σ)
+    (hc : L.cpu σ = c) (hl : j.x.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtE vmapV (EpochA st)
+      ((vqSlotVB st ar hA hm).fam (fl4DfltA st ar hm) (.inr (.inl j)) K m hK) c hs μ q := by
+  rw [SlotNA.fam_pos (fl4DfltA st ar hm) (vqSlotVB st ar hA hm) (j := .inr (.inl j)) (hK := hK) h]
+  exact ⟨_, σ, a, fun G => ⟨hP, G⟩, hc, hl, hμ, rfl⟩
 
 /-- **`fl4LocVA`'s route-C slots at the `Ub` bridge** (records `*PremVB`; `vq` given; VM fault over S1b's
 `VmFPremAc`). -/

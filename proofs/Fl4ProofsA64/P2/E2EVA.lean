@@ -34,7 +34,9 @@ tops). It is asked at boot (`hQ0 : Q K0 s0.mem`) and as a conjunct of `Fl4StepVA
 and is the gate's at `m`; **`epAg_step`** / **`epAg_hw`**: steps other than serial entries keep it.
 `exec_safeRunVA` carries, beside `XSafeRun` / `ROK` / the ghost maps, an epoch start `e` with `Q K e` and `EpAg M K
 e s.mem`. **`GateEpA st M Q K σ`** (also moved): an entry state `σ` agreeing with such an `e` on its aligned non-user
-gate words; `gateEpA_userWr`.
+gate words; `gateEpA_userWr`. **`StartAtE M Q P`**: `Fl4StepVA.start` asks each entry state's `Pre` only given its
+`GateEpA` for `Q` (`StartAt.toE` from a plain start); `exec_safeRunVA` builds the `GateEpA` half from `EpAg` and
+the start's memory link, so a path's entry set may carry the epoch facts (`P2/CutVtA.lean`'s VM-timer path).
 -/
 import Fl4ProofsA64.P2.OwnVA
 import Fl4P2Base.SerialHw
@@ -113,13 +115,30 @@ theorem gateEpA_userWr {M : VMapA} {Q : M.KV → (U64 → U64) → Prop} {K : M.
 
 end hook
 
+/-- **A start of `P` under the epoch predicate `Q`** (gen 14, item (b)): `E2E.StartAt` with the entry state's `Pre`
+asked only given `GateEpA` for `Q` at it (the execution supplies that half, `exec_safeRunVA`), so a path whose entry
+set is `Pre⁻ ∧ GateEpA` (the VM-timer slot, `P2/CutVtA.lean`) is started on `Pre⁻` alone. -/
+def StartAtE (M : VMapA) (Q : M.KV → (U64 → U64) → Prop) {K : M.KV} {m : U64 → U64}
+    (P : LocalPath (M.ow K) (OwnMap.cls (M.toK K)) (OwnMap.ko (M.toK K) m) (· ∈ (M.toK K).user))
+    (c : U64) (hs : U64 → Prop) (μ : U64 → U64) (q : SP) : Prop :=
+  ∃ (σ : P.S) (a : P.A), (@GateEpA P.S P.st P.L M Q K σ → P.Pre σ) ∧ P.L.cpu σ = c ∧ P.Locks σ = hs ∧
+    (∀ x, Aligned x → x ∉ (M.toK K).user → P.L.mem σ x = μ x) ∧ q = P.body σ a
+
+/-- A start is a start under any epoch predicate (the slots' glue, `SlotCA.startAt` / `SlotNA.startAt`). -/
+theorem StartAt.toE {M : VMapA} (Q : M.KV → (U64 → U64) → Prop) {K : M.KV} {m : U64 → U64}
+    {P : LocalPath (M.ow K) (OwnMap.cls (M.toK K)) (OwnMap.ko (M.toK K) m) (· ∈ (M.toK K).user)}
+    {c : U64} {hs : U64 → Prop} {μ : U64 → U64} {q : SP} (h : StartAt P c hs μ q) : StartAtE M Q P c hs μ q :=
+  let ⟨σ, a, hp, hc, hl, hμ, hq⟩ := h
+  ⟨σ, a, fun _ => hp, hc, hl, hμ, hq⟩
+
 /-- **A step of FL4 with rules 7 and 8**: `E2E.Fl4Step`'s fields for `M.ow` (`arm` [P], `start` [P], `ser` [J],
-`keep`); gen 14: `ser` also gives the epoch predicate `Q` at the step's memory (the serial-step contract). -/
+`keep`); gen 14: `ser` also gives the epoch predicate `Q` at the step's memory (the serial-step contract), and
+`start` asserts `StartAtE` (the entry state's `Pre` given its `GateEpA`, which the execution supplies). -/
 structure Fl4StepVA (Q : M.KV → (U64 → U64) → Prop) {ι : Type} (LP : PathsVA M ι) (s : Cfg U64 U64 U64 U64) (K : M.KV)
     (c : U64) (s' : Cfg U64 U64 U64 U64) (K' : M.KV) : Prop where
   arm : ∀ p, s'.ph c = .arm p → PureGlue p
   start : ∀ p0 k W, s.ph c = .loc p0 (.start k) W → ∀ (hK : M.ROK K),
-    ∃ i, StartAt (LP i K s.mem hK) c (fun l => s.lk l = some c) s.mem k
+    ∃ i, StartAtE M Q (LP i K s.mem hK) c (fun l => s.lk l = some c) s.mem k
   ser : SerStep s c → M.ROK K' ∧ MapsVA M K' s' ∧ Q K' s'.mem
   keep : ¬ SerStep s c → K' = K
 
@@ -234,9 +253,10 @@ theorem exec_safeRunVA {Q : M.KV → (U64 → U64) → Prop} {ι : Type} {LP : P
     obtain ⟨hr, hK, hM, e, hq, hE⟩ := ih
     obtain ⟨_, hS, _⟩ := xsafeRun_greach h0 hA0 hr
     refine ⟨.step hr hst ⟨hF.arm, fun p0 k W hph => ?_⟩, ?_⟩
-    · obtain ⟨i, hP⟩ := hF.start p0 k W hph hK
+    · obtain ⟨i, σ, a, hp, hc, hl, hμ, hk⟩ := hF.start p0 k W hph hK
       rw [hM.own, hM.cls, hM.ko]
-      exact (LP i K s.mem hK).safe (M.spec K hK).mh (M.spec K hK).od hP
+      exact (LP i K s.mem hK).safe (M.spec K hK).mh (M.spec K hK).od
+        ⟨σ, a, hp ⟨e, hq, fun x hx ha hu => (hμ x ha hu).trans (hE x hx).1⟩, hc, hl, hμ, hk⟩
     · by_cases hs : SerStep s c
       · obtain ⟨h1, h2, h3⟩ := hF.ser hs
         exact ⟨h1, h2, s'.mem, h3, EpAg.refl _ _⟩
