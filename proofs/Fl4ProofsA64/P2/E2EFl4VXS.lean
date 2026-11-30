@@ -57,8 +57,10 @@ The Architect's ruling of 02:11Z (x86's `StartB` pattern), the gen-6 statements 
   start facts (`SlotCA.via_startAt`) go through `VmFPremAb.toA`: the slot asks `kd` + `mA` instead of `lay` / `uf`.
   `layIxb_tt` with `VcPremB'.toB` also derives `VcPremB.tt` of the `TCB_SetTimer` / timer-interrupt records (their
   `ix`), which keep their gen-6 form.
+* `vq`: **`LayVb'`** [J] S1a (`LayVb` with `i.T` / `i.Scs` / `i.Z` the typing heap's), **`VxPremVB'`** (`VxPremVB`
+  less `vok`, `vok` = `UbA.vc` by **`LayVb'.toB`**), **`vxSlotVB'`**.
 * **`fl4LocVB'`** (`fl4LocVB` with `vmF` over `VmFPremVB'`), **`serializable_fl4_localVXb'`**: the gen-6 top over
-  `fl4LocVB'`. No [W].
+  `fl4LocVB'` and `vxSlotVB'`. No [W].
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
@@ -526,6 +528,28 @@ structure VmFPremVB' (i : VmFArgA S) (K : M.KV) (m : U64 → U64) : Prop where
   ab : VmFPremAb st ar i (M.toK K) m
   vc : VcPremB' st M i.T K (VmPre st ar (M.toK K) i.T i.Cs i.Ω i.U i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks)
 
+/-- **[J] (S1a) `LayVb` with the exit's P1 sets the typing state's** (`i.T`, `i.Scs`, `i.Z`), so `vok` is
+`UbA.vc`. -/
+def LayVb' (i : VxArgA S) (K : KLayoutV) : Prop :=
+  ∃ (s : S) (H : Heap) (U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (n : Nat) (m : U64 → U64),
+    K = layoutVA H (L.ksb s) n i.OS i.Ub i.Vc m ∧ EntryInvA st H i.Cs i.OS U Ac Pp Tb Lv s ∧
+      PlaceA st H i.OS U Pp s ∧ UbA st H i.Cs i.OS i.Vc Pp i.Ub s ∧ (∀ c : U64, c ∈ i.Cs ↔ c.val < n) ∧
+      n ≤ 128 ∧ i.Nt = H.ntfns ∧ i.T = H.tcbs ∧ i.Scs = H.scs ∧ i.Z = H.scBits
+
+/-- **The `ARMVCPURun` exit at the `Ub` bridge, `vok` from `UbA.vc`** (gen 7): `VxPremVB` with `lv` at `LayVb'`. -/
+structure VxPremVB' (i : VxArgA S) (K : KLayoutV) (m : U64 → U64) : Prop where
+  /-- [P] `WcetConst`. -/
+  hw : WcetConst ar
+  /-- [J] (S1a) the exit's layout is the bridge layout at `i.Ub`, its P1 sets the heap's (`LayVb'`). -/
+  lv : LayVb' st i K
+  /-- [P] the HVC exit's guest is non-zero. -/
+  g0 : ∀ g elr, i.hvc = some (g, elr) → g ≠ 0#u64
+  /-- [J] the snapshot's `AFFINITY` words (`VxPremVA.hmA`). -/
+  hmA : ∀ s, VxPreR st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.vc s →
+    ∀ d, K.heap d = some .tcb → m (fld d oAFFINITY) = L.mem s (fld d oAFFINITY)
+  /-- [P] user writes keep the glue's locks. -/
+  hlk : ∀ (s : S) b v, b ∈ K.user → Aligned b → i.Locks (L.wr s b v) = i.Locks s
+
 variable {st ar M}
 
 /-- `VcPremB` from `VcPremB'` and `tt`. -/
@@ -539,8 +563,24 @@ theorem VmFPremVB'.toA (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) {i : VmFArgA
     (h : VmFPremVB' st ar M i K m) : VmFPremVA st ar M i K m :=
   ⟨h.ab.toA hA hm, (h.vc.toB (layIxb_tt h.ab.ix)).toA h.lw⟩
 
+/-- **`LayVb'` gives `LayVb` and `vok`** (`UbA.vc`). -/
+theorem LayVb'.toB {i : VxArgA S} {K : KLayoutV} (h : LayVb' st i K) :
+    LayVb st i K ∧ VcOK i.T i.Scs i.Z i.OS i.Vc i.Ub := by
+  obtain ⟨s, H, U, Ac, Pp, Tb, Lv, n, m, e, E, P, W, hcs, hn, hN, hT, hS, hZ⟩ := h
+  refine ⟨⟨s, H, U, Ac, Pp, Tb, Lv, n, m, e, E, P, W, hcs, hn, hN⟩, ?_⟩
+  rw [hT, hS, hZ]
+  exact W.vc
+
+theorem VxPremVB'.toB {i : VxArgA S} {K : KLayoutV} {m : U64 → U64} (h : VxPremVB' st ar i K m) :
+    VxPremVB st ar i K m :=
+  ⟨h.hw, h.lv.toB.1, h.lv.toB.2, h.g0, h.hmA, h.hlk⟩
+
 variable (st ar M)
 variable (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st)
+
+/-- **The `ARMVCPURun` exit slot with `vok` discharged** (`vxSlotVA` over `VxPremVB'`). -/
+def vxSlotVB' : SlotNA vmapV (VxArgA S) :=
+  (vxSlotVA st ar hA hm).via (VxPremVB' st ar) (fun _ _ _ h => h.toB.toA)
 
 /-- **`fl4LocVB` with the VM-fault slot over `VmFPremVB'`** (its start facts through `VmFPremAb.toA`). -/
 def fl4LocVB' {ν : Type} (vq : SlotNA M ν) :
@@ -550,10 +590,10 @@ def fl4LocVB' {ν : Type} (vq : SlotNA M ν) :
 
 /-- **FL4 (AArch64) end to end under rules 7 and 8, with the `ARMVCPURun` exit, at the `Ub` bridge, the VM-fault
 slot from S1b's `VmFPremAb`** (module docstring, gen 7): `serializable_fl4_localVXb` over `fl4LocVB'` (VM fault:
-`kd` [P] and `mA` [J] for `lay` / `uf`; `vc.tt` discharged). -/
+`kd` [P] and `mA` [J] for `lay` / `uf`; `vc.tt` discharged) with `vxSlotVB'` (`vok` discharged). -/
 theorem serializable_fl4_localVXb' {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
     (h0 : Init s0) (hA0 : ArmInv s0) (hB0 : BootVb st K0) (hM0 : MapsVA vmapV K0 s0)
-    (h : ExecVA vmapV ((fl4LocVB' st ar vmapV hA hm (vxSlotVB st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (h : ExecVA vmapV ((fl4LocVB' st ar vmapV hA hm (vxSlotVB' st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
     (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
   serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 h hq
 
