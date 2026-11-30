@@ -360,6 +360,8 @@ import Fl4ProofsA64.P1.S1aVcH
 import Fl4ProofsA64.P1.S1aKsBr
 import Fl4ProofsA64.P1.S1aTcbRt
 import Fl4ProofsA64.P1.S1aPoolRt
+import Fl4ProofsA64.P1.S1aPoolOff
+import Fl4ProofsA64.P1.S1aBoot
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4694,3 +4696,24 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsFoot
 #print axioms Fl4ProofsA64.P1.W7.R.ST.asW_not_ksFoot
 #print axioms Fl4ProofsA64.P1.W7.R.ST.WritesIn.asW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.asid_table_keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_word_in
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.poolW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.poolFresh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.poolOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_poolOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.asid_entry_zero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolOff.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolSet.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCase.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.placeNU_boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsU.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserKsOff.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NtOffU.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcOK.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcTy.boot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.boot
