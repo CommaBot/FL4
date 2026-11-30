@@ -96,12 +96,12 @@ threads share are the user's (DESIGN §7).
   path's share of `Serial.GReach` (every step `Allowed`).
 -/
 import Fl4ProofsA64.P1.Store
-import Fl4ProofsA64.P2.Serial
+import Fl4P2Base.Serial
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
 open fl4_core_a64 Fl4ProofsA64.P1
-open Fl4ProofsA64.P2.Serial (Owner ClsOwner)
+open Fl4Proofs.P2.Serial (Owner ClsOwner)
 
 noncomputable section
 open Classical

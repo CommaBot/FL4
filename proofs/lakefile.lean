@@ -21,6 +21,11 @@ lean_lib Fl4CoreA64
 -- (DESIGN.md §9). Independent of Fl4Core.
 lean_lib Fl4Spec
 
+-- The architecture-independent P2 concurrency model (`Serial`, `SerialSafe`, `SafeCert`): no
+-- Fl4Core import, so both `Fl4Proofs` and `Fl4ProofsA64` use it (`Fl4Proofs/P2/Serial.lean` etc. are
+-- one-line re-exports; the declarations keep the namespace `Fl4Proofs.P2.Serial`).
+lean_lib Fl4P2Base
+
 -- Specs, invariants and proofs about Fl4Core.
 @[default_target]
 lean_lib Fl4Proofs
