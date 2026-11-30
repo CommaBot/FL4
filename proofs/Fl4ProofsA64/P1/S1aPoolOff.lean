@@ -6,8 +6,9 @@ Over a64 gen 136's S1aPoolRt (`untyped.decode.tabK`: no ASID-table word is writt
 
 * **`asid_table_keep`**: a step writing no `AsW` word keeps every table entry (`ksb` kept by `WritesIn`).
 * **`pool_word_in`**: a pool entry word `pool + 8·(asid & 511)` lies in `[pool, pool + 4096)`.
-* **`UtEnd.poolW`**: a `PoolW` word of the decode's start, inside a 4 KiB pool object `q` that the grown heap keeps
-  and that no new object meets, is a `PoolW` word at the creation's end over `H'` and the kept slots `OS1`:
+* **`UtEnd.poolWQ`** (gen 8: renamed from `UtEnd.poolW`, a name a64 gen 143 now declares in MdbRtArm): a `PoolW`
+  word of the decode's start, inside a 4 KiB pool object `q` that the grown heap keeps and that no new object meets,
+  is a `PoolW` word at the creation's end over `H'` and the kept slots `OS1`:
   `om` (the pool object itself), `sg` (a frame object containing it is kept, so it was a frame word before
   (`UtEnd.ex` / `sub`), or new, which meets the pool), `os` (`UtEnd.os`), `ks` (`RegionOffNodes.ksb`, `UtEnd.ksb`).
 * **`UtEnd.poolFresh`**: a named pool object of the decode's heap is kept and met by no new object. Kept: a
@@ -61,7 +62,7 @@ variable {s0 s1 s' : S} {slot p sb aligned nt us dest off win : U64} {dev : Bool
   {lo hi : Nat}
 
 /-- **A pool word at a creation's end** (module docstring). -/
-theorem UtEnd.poolW {q : U64}
+theorem UtEnd.poolWQ {q : U64}
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
     (hq : H' q = some (.other 12))
     (hnew : dev = false → ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k →
@@ -160,7 +161,7 @@ theorem untyped.decode.poolOff (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub Pt : Se
         PoolW st H' Cs OS1 s' b) (fun _ _ hq => ⟨hq, fun _ hb _ _ => hb⟩)
     fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X hW hR q hn hq => by
       obtain ⟨h1, h2⟩ := UtEnd.poolFresh D P B hcap U X hW hR hn hq
-      exact ⟨h1, fun b hb g1 g2 => U.poolW h1 h2 hb g1 g2⟩)
+      exact ⟨h1, fun b hb g1 g2 => U.poolWQ h1 h2 hb g1 g2⟩)
     (untyped.decode.tabK hA D P B hcap hfm hvr a lbl len buf)) ?_
   rintro ⟨r, s', a'⟩ ⟨⟨H', OS', hS, hI⟩, hW⟩
   have hm := asid_table_keep hW fun i => hvr.al _ (Or.inr (asW_at _ i))

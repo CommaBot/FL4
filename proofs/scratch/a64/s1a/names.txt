@@ -24,7 +24,7 @@ Fl4ProofsA64.P1.W7.R.ST.KsBridge.of_vrOK
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlots_new
 Fl4ProofsA64.P1.W7.R.ST.asid_table_keep
 Fl4ProofsA64.P1.W7.R.ST.pool_word_in
-Fl4ProofsA64.P1.W7.R.ST.UtEnd.poolW
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.poolWQ
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.poolFresh
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.poolOff
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_poolOff
@@ -105,8 +105,6 @@ Fl4ProofsA64.P1.W7.R.ST.BootItemsG.toU
 Fl4ProofsA64.P1.W7.R.ST.BootItemsU.toG
 Fl4ProofsA64.P1.W7.R.ST.BootItemsU.column
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_ubPoolT
-Fl4ProofsA64.P1.W7.R.ST.TabKeep
-Fl4ProofsA64.P1.W7.R.ST.TabKeep.ofW
 Fl4ProofsA64.P1.W7.R.ST.TabKeep.off
 Fl4ProofsA64.P1.W7.R.ST.TabKeep.poolSet
 Fl4ProofsA64.P1.W7.R.ST.KsBridge.ofKsb
