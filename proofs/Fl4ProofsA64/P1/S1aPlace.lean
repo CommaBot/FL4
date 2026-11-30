@@ -110,10 +110,11 @@ theorem vsTy_entries {kb : U64} {Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} (h 
 /-! ## (gen 132) The S1a case facts (Architect ruling of gen 132, item 3) and their `PlaceA` fields -/
 
 /-- **[case fact, ruled gen 132 (S1a fact 1); body restated gen 136 to the x86 `JKern.hks` / `JKern.hksIn` shape]
-`HeapKsOff`** (`PlaceA.ks`; `ks::SIZE` = 788736): (1) every non-`other` heap object is off the kernel-state block
-`[kb, kb + 788736)`; (2) every `other` object is off it or lies inside it. The static globals `[kb, kb + 223488)` and the
-ASID table `[kb + 772352, kb + 773376)` are `other`-object words of `H` (so `BXI … H.omega …` / `VrOK H.omega …`
-hold together with this, S1aKsGlob's `heapKsOff_witness`); the per-core nodes stay excluded by node-disjointness.
+`HeapKsOff`** (`PlaceA.ks` / `PlaceA.ksIn`; `ks::SIZE` = 788736): (1) every non-`other` heap object is off the
+kernel-state block `[kb, kb + 788736)`; (2) (tightened by the Architect's ruling of 02:53Z) every `other` object is off
+it, or inside the static globals `[kb, kb + 223488)`, or inside the ASID table `[kb + 772352, kb + 773376)`; the 128
+per-core nodes `[kb + 223488, kb + 772352)` stay object-free. The globals and the table are `other`-object words of `H`
+(so `BXI … H.omega …` / `VrOK H.omega …` hold together with this, S1aKsGlob's `heapKsOff_witness`).
 Dynamically allocated `other` sets (`Ub`, `Vc`, pools) are placed off the block by explicit facts, not by this one.
 Not derivable at one state: MdbVUS / QueueRetype's `KsOffA` places only the RAM untypeds' regions, and `HeapOK` does
 not place the objects in untypeds. Kept by deletion and IPC (same `H`); by MakePool (S1aKeep's `HeapKsOff.poolH`); by
@@ -121,7 +122,8 @@ retype (S1aRetype's `UtEnd.heapKsOff`: the new objects lie in a `KsOffA` region)
 def HeapKsOff (H : Heap) (kb : U64) : Prop :=
   (∀ p k, H p = some k → (∀ z, k ≠ .other z) → p.val + 2 ^ k.bits ≤ kb.val ∨ kb.val + 788736 ≤ p.val) ∧
   (∀ p z, H p = some (.other z) → p.val + 2 ^ z ≤ kb.val ∨ kb.val + 788736 ≤ p.val ∨
-    (kb.val ≤ p.val ∧ p.val + 2 ^ z ≤ kb.val + 788736))
+    (kb.val ≤ p.val ∧ p.val + 2 ^ z ≤ kb.val + 223488) ∨
+    (kb.val + 772352 ≤ p.val ∧ p.val + 2 ^ z ≤ kb.val + 773376))
 
 /-- **[case fact, ruled gen 132 (S1a fact 2)] `SlotPlaced`**: every `OS` slot is 32-aligned inside one heap object,
 a TCB (below offset 224) or an `other` object (`PlaceA.slot`). Not derivable: `OSOK` has 8-alignment and per-word
@@ -185,7 +187,8 @@ theorem placeA_cases {s : S} (h1 : HeapKsOff H (L.ksb s)) (h2 : SlotPlaced H OS)
     ((∀ p k, H p = some k → (∀ z, k ≠ .other z) → p.val + 2 ^ k.bits ≤ (L.ksb s).val ∨
         (L.ksb s).val + 788736 ≤ p.val) ∧
       (∀ p z, H p = some (.other z) → p.val + 2 ^ z ≤ (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ p.val ∨
-        ((L.ksb s).val ≤ p.val ∧ p.val + 2 ^ z ≤ (L.ksb s).val + 788736))) ∧
+        ((L.ksb s).val ≤ p.val ∧ p.val + 2 ^ z ≤ (L.ksb s).val + 223488) ∨
+        ((L.ksb s).val + 772352 ≤ p.val ∧ p.val + 2 ^ z ≤ (L.ksb s).val + 773376))) ∧
     (∀ x ∈ OS, x.val % 32 = 0 ∧ ∃ q k, H q = some k ∧ q.val ≤ x.val ∧ x.val + 32 ≤ q.val + 2 ^ k.bits ∧
       (k = .tcb → x.val + 32 ≤ q.val + 224) ∧ (k = .tcb ∨ ∃ z, k = .other z)) ∧
     (∀ b ∈ U, b.val < (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ b.val) ∧
