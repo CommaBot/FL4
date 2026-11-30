@@ -3008,5 +3008,47 @@ def generate(root, mod):
     return dst, t
 # --- end P2-A64X gen 3 ---
 
+
+# --- P2-A64X gen 4 (dedupe) ---
+# Post rules on the generated text, as gen 3's (literal, must match). The A64 copies of two proof blocks become one
+# lemma each, statements unchanged: the `etm` / `erh` node-word keeps after the ReplyRecv prefix (`rrX_tm` /
+# `rrX_rh`, added to `AccessVmRRA`; used there, in `AccessVmRRD` and in the hand-written `CutRrA`), and the ReplyRecv
+# arm's receiver block (`rr_uscA`, added to `SlAccL`; used there, in `SlOnceR1` and in the hand-written `CutSlA`).
+_G4_ETM_OLD = '  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by\n    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n      layout.node.TIMER_MIN) = _\n    rw [rrX_nodeAt]\n    exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])\n      (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])\n  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by\n    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n      layout.node.RELEASE_HEAD) = _\n    rw [rrX_nodeAt]\n    exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])\n      (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])\n      (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])\n'
+_G4_ETM_NEW = '  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) :=\n    rrX_tm hN hc hcT v n  -- a64 (P2-A64X gen 4)\n  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) :=\n    rrX_rh hN hc hcT v n  -- a64 (P2-A64X gen 4)\n'
+_G4_USC_OLD = '  have eu : u = slThr st found.1 s := by\n    have h1 := obj.Reply.tcb.blk (st := st) X found.1\n    rw [hc.tcb, WP.spec_ok, slThr_hd_rr ar hA E.hT E.hN E.hcT I hS LP] at h1\n    exact h1\n  have lv : SlLive st found.1 s := slLive_rr (st := st) hS (by rw [← eu]; exact u_ne0 hc.u0)\n  have haf : L.mem s (affA (slThr st found.1 s)) = L.cpu s := by rw [← eu, affA_fld]; exact hus.1\n  have eusc : usc = L.mem s (scA u) := by\n    have h1 := hc.sc\n    rw [tcb_sc_ok] at h1\n    rw [← ok_inj_ff h1]\n    exact lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hut 3464#u64 (by simp) (by simp) (by simp)).2.2\n      (nT hut (by simp) (by simp) (by simp) (by simp))\n  have husc0 : usc ≠ 0#u64 := by\n    obtain ⟨b, hb, hn⟩ := hc.sc0\n    rw [eq_of_spec_fd (obj.Sc.is_null.spec usc)] at hb\n    rw [← ok_inj_ff hb] at hn\n    simpa using hn\n  have Hs := Hh.usc hS lv haf (by rw [← eu, ← eusc]; exact husc0)\n  rw [← eu, ← eusc] at Hs\n  obtain ⟨hz, hin0, hmx0, hco⟩ := Hs\n'
+_G4_USC_NEW = '  have Hs := rr_uscA ar hA hX E Hh I hS LP hc hut hus  -- a64 (P2-A64X gen 4)\n  obtain ⟨hz, hin0, hmx0, hco⟩ := Hs\n'
+_GEN4 = {
+    'AccessVmRRA': [
+        ('DOC', 'AArch64 (P2-A64X gen 4): `rrX_tm` / `rrX_rh`, the prefix keeps the node\'s `TIMER_MIN` / `RELEASE_HEAD`\n'
+                'words (one lemma for the A64 copies of the `etm` / `erh` keeps).'),
+        ('  rw [e]; exact node_ne_field hN ho hcT hc (by omega)\n', "  rw [e]; exact node_ne_field hN ho hcT hc (by omega)\n\n/-- (AArch64, P2-A64X gen 4) The prefix keeps the node's `TIMER_MIN` word (the A64 copies' `etm`). -/\ntheorem rrX_tm (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T) (v n : U64) :\n    L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by\n  show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n    layout.node.TIMER_MIN) = _\n  rw [rrX_nodeAt]\n  exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])\n    (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])\n\n/-- (AArch64, P2-A64X gen 4) The prefix keeps the node's `RELEASE_HEAD` word (the A64 copies' `erh`). -/\ntheorem rrX_rh (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T) (v n : U64) :\n    L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by\n  show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n    layout.node.RELEASE_HEAD) = _\n  rw [rrX_nodeAt]\n  exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])\n    (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])\n    (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])\n"),
+        (_G4_ETM_OLD, _G4_ETM_NEW),
+    ],
+    'AccessVmRRD': [(_G4_ETM_OLD, _G4_ETM_NEW)],
+    'SlAccL': [
+        ('DOC', 'AArch64 (P2-A64X gen 4): `rr_uscA`, the ReplyRecv arm\'s receiver block as one lemma (its SC homed here).'),
+        ("set_option maxHeartbeats 4000000 in\n/-- **The ReplyRecv arm's access facts from the ownership map**", "set_option maxHeartbeats 4000000 in\n/-- (AArch64, P2-A64X gen 4) **The ReplyRecv arm's receiver**: the replied thread's nonzero SC `usc` is homed here\n(`SlHere.usc` at the decided thread, which is `u`); one lemma for the A64 copies of the receiver block\n(`rrAcc_wn`, `SlOnceR1`'s `rrAccNB_nu`, `CutSlA`'s `rrAcc_cut`). -/\ntheorem rr_uscA (hA : P0.ArchTotal ar) (hX : RegionOKX K) {s : S}\n    (E : SlPreB (st := st) ar K Locks m0 n found T Cs Ω U Sg Rp Scs Nt Ac H Z s)\n    (Hh : SlHere (st := st) K Z Scs found s) (I : SlThrIn (st := st) K Locks found.1 s) (hS : ¬ SlTrap st s)\n    {a X a1} (LP : LocalPre (st := st) ar s a (X, a1)) {u usc : U64}\n    (hc : RRChecks st ar X a1 (L.curW s) found.1 found.2 u usc) (hut : K.heap u = some .tcb)\n    (hus : Safe0 (L.cpu s) (Locks s) (L.mem s) u) :\n    ScHere (st := st) K Z Scs s usc := by\n  have hc0 := E.hSt.1\n  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →\n      o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>\n    not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4\n  have eu : u = slThr st found.1 s := by\n    have h1 := obj.Reply.tcb.blk (st := st) X found.1\n    rw [hc.tcb, WP.spec_ok, slThr_hd_rr ar hA E.hT E.hN E.hcT I hS LP] at h1\n    exact h1\n  have lv : SlLive st found.1 s := slLive_rr (st := st) hS (by rw [← eu]; exact u_ne0 hc.u0)\n  have haf : L.mem s (affA (slThr st found.1 s)) = L.cpu s := by rw [← eu, affA_fld]; exact hus.1\n  have eusc : usc = L.mem s (scA u) := by\n    have h1 := hc.sc\n    rw [tcb_sc_ok] at h1\n    rw [← ok_inj_ff h1]\n    exact lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hut 3464#u64 (by simp) (by simp) (by simp)).2.2\n      (nT hut (by simp) (by simp) (by simp) (by simp))\n  have husc0 : usc ≠ 0#u64 := by\n    obtain ⟨b, hb, hn⟩ := hc.sc0\n    rw [eq_of_spec_fd (obj.Sc.is_null.spec usc)] at hb\n    rw [← ok_inj_ff hb] at hn\n    simpa using hn\n  have Hs := Hh.usc hS lv haf (by rw [← eu, ← eusc]; exact husc0)\n  rw [← eu, ← eusc] at Hs\n  exact Hs\n\nset_option maxHeartbeats 4000000 in\n/-- **The ReplyRecv arm's access facts from the ownership map**"),
+        (_G4_USC_OLD, _G4_USC_NEW),
+    ],
+    'SlOnceR1': [(_G4_USC_OLD, _G4_USC_NEW)],
+}
+
+_generate_g4 = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_g4(root, mod)
+    for old, new in _GEN4.get(mod, []):
+        if old == 'DOC':
+            i = t.index('\n-/\n')
+            t = t[:i] + '\n\n' + new + t[i:]
+            continue
+        if t.count(old) != 1:
+            raise SystemExit('port_p2_a64: gen-4 rule not matched once in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end P2-A64X gen 4 ---
+
 if __name__ == '__main__':
     main()

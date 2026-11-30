@@ -29,6 +29,8 @@ Premises: `SlAccIn` [J]/[P] (each field tagged there), `RegionOKX` (with `asidT`
 
 AArch64 copy (P2-A64S): a declaration marked `-- a64: dropped` is not ported (its AArch64 statement or body differs,
 or AArch64 has it elsewhere with the same statement; `xtask/scripts/port_p2_a64.py`).
+
+AArch64 (P2-A64X gen 4): `rr_uscA`, the ReplyRecv arm's receiver block as one lemma (its SC homed here).
 -/
 import Fl4ProofsA64.P2.SlDecL
 import Fl4ProofsA64.P2.VmRBaseW  -- a64: `node_ne_field`, `out_ne_node`, `wadd_wadd`
@@ -601,25 +603,20 @@ theorem fltAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s
 /-! ## The ReplyRecv arm -/
 
 set_option maxHeartbeats 4000000 in
-/-- **The ReplyRecv arm's access facts from the ownership map**, writes in `SlWN`. -/
-theorem rrAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s : S}
+/-- (AArch64, P2-A64X gen 4) **The ReplyRecv arm's receiver**: the replied thread's nonzero SC `usc` is homed here
+(`SlHere.usc` at the decided thread, which is `u`); one lemma for the A64 copies of the receiver block
+(`rrAcc_wn`, `SlOnceR1`'s `rrAccNB_nu`, `CutSlA`'s `rrAcc_cut`). -/
+theorem rr_uscA (hA : P0.ArchTotal ar) (hX : RegionOKX K) {s : S}
     (E : SlPreB (st := st) ar K Locks m0 n found T Cs Ω U Sg Rp Scs Nt Ac H Z s)
-    (N : SlEnt (st := st) K Locks found s) (Hh : SlHere (st := st) K Z Scs found s)
-    (Ai : SlAccIn (st := st) ar K Locks Z Scs found s) (hS : ¬ SlTrap st s)
+    (Hh : SlHere (st := st) K Z Scs found s) (I : SlThrIn (st := st) K Locks found.1 s) (hS : ¬ SlTrap st s)
     {a X a1} (LP : LocalPre (st := st) ar s a (X, a1)) {u usc : U64}
-    (hc : RRChecks st ar X a1 (L.curW s) found.1 found.2 u usc) :
-    RrAcc (L := L) Z (SlRS (st := st) K Locks s) (SlWN (st := st) K Locks s) X (L.curW s) found.1 found.2 u usc := by
-  have I : SlThrIn (st := st) K Locks found.1 s := slThrIn_of hK hX (preAcc_of ar hX E Hh) E.hSt.1 N
-  have C := slAccC_of ar hA hK hX E Hh Ai LP
-  have D := (slDecIn_of ar hA hK hX E N Hh).rT hS a X a1 LP
-  obtain ⟨-, cX, -, -, ecs, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
+    (hc : RRChecks st ar X a1 (L.curW s) found.1 found.2 u usc) (hut : K.heap u = some .tcb)
+    (hus : Safe0 (L.cpu s) (Locks s) (L.mem s) u) :
+    ScHere (st := st) K Z Scs s usc := by
   have hc0 := E.hSt.1
-  have hs0 := E.hSt.2
-  obtain ⟨hut, hus, -, -, -⟩ := E.hSu hS a X a1 LP u usc hc
   have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
     not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
-  -- the replied thread is the decided thread; its SC is homed here
   have eu : u = slThr st found.1 s := by
     have h1 := obj.Reply.tcb.blk (st := st) X found.1
     rw [hc.tcb, WP.spec_ok, slThr_hd_rr ar hA E.hT E.hN E.hcT I hS LP] at h1
@@ -639,6 +636,29 @@ theorem rrAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s 
     simpa using hn
   have Hs := Hh.usc hS lv haf (by rw [← eu, ← eusc]; exact husc0)
   rw [← eu, ← eusc] at Hs
+  exact Hs
+
+set_option maxHeartbeats 4000000 in
+/-- **The ReplyRecv arm's access facts from the ownership map**, writes in `SlWN`. -/
+theorem rrAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s : S}
+    (E : SlPreB (st := st) ar K Locks m0 n found T Cs Ω U Sg Rp Scs Nt Ac H Z s)
+    (N : SlEnt (st := st) K Locks found s) (Hh : SlHere (st := st) K Z Scs found s)
+    (Ai : SlAccIn (st := st) ar K Locks Z Scs found s) (hS : ¬ SlTrap st s)
+    {a X a1} (LP : LocalPre (st := st) ar s a (X, a1)) {u usc : U64}
+    (hc : RRChecks st ar X a1 (L.curW s) found.1 found.2 u usc) :
+    RrAcc (L := L) Z (SlRS (st := st) K Locks s) (SlWN (st := st) K Locks s) X (L.curW s) found.1 found.2 u usc := by
+  have I : SlThrIn (st := st) K Locks found.1 s := slThrIn_of hK hX (preAcc_of ar hX E Hh) E.hSt.1 N
+  have C := slAccC_of ar hA hK hX E Hh Ai LP
+  have D := (slDecIn_of ar hA hK hX E N Hh).rT hS a X a1 LP
+  obtain ⟨-, cX, -, -, ecs, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
+  have hc0 := E.hSt.1
+  have hs0 := E.hSt.2
+  obtain ⟨hut, hus, -, -, -⟩ := E.hSu hS a X a1 LP u usc hc
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+      o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
+    not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
+  -- the replied thread is the decided thread; its SC is homed here
+  have Hs := rr_uscA ar hA hX E Hh I hS LP hc hut hus  -- a64 (P2-A64X gen 4)
   obtain ⟨hz, hin0, hmx0, hco⟩ := Hs
   have hrp := N.hrp hS
   have hlr := N.lrp hS

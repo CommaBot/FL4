@@ -455,25 +455,7 @@ theorem rrAcc_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (hVU : VcU K Vc) {s
   have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
     not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
-  have eu : u = slThr st found.1 s := by
-    have h1 := obj.Reply.tcb.blk (st := st) X found.1
-    rw [hc.tcb, WP.spec_ok, slThr_hd_rr ar hA E.hT E.hN E.hcT I hS LP] at h1
-    exact h1
-  have lv : SlLive st found.1 s := slLive_rr (st := st) hS (by rw [← eu]; exact u_ne0 hc.u0)
-  have haf : L.mem s (affA (slThr st found.1 s)) = L.cpu s := by rw [← eu, affA_fld]; exact hus.1
-  have eusc : usc = L.mem s (scA u) := by
-    have h1 := hc.sc
-    rw [tcb_sc_ok] at h1
-    rw [← ok_inj_ff h1]
-    exact lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hut 3464#u64 (by simp) (by simp) (by simp)).2.2
-      (nT hut (by simp) (by simp) (by simp) (by simp))
-  have husc0 : usc ≠ 0#u64 := by
-    obtain ⟨b, hb, hn⟩ := hc.sc0
-    rw [eq_of_spec_fd (obj.Sc.is_null.spec usc)] at hb
-    rw [← ok_inj_ff hb] at hn
-    simpa using hn
-  have Hs := Hh.usc hS lv haf (by rw [← eu, ← eusc]; exact husc0)
-  rw [← eu, ← eusc] at Hs
+  have Hs := rr_uscA ar hA hX E Hh I hS LP hc hut hus
   obtain ⟨hz, hin0, hmx0, hco⟩ := Hs
   have hrp := F.N.hrp hS
   have hepH := Hh.ep hS
