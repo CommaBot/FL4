@@ -450,3 +450,14 @@ Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZG
 Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZI
 Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZ
 Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.armVsZ
+Fl4ProofsA64.P1.W7.R.ST.FrCw.keepO
+Fl4ProofsA64.P1.W7.R.ST.lookup_bufKC
+Fl4ProofsA64.P1.W7.R.ST.vspace.install_page.slotE
+Fl4ProofsA64.P1.W7.R.ST.nat_or_offM
+Fl4ProofsA64.P1.W7.R.ST.nat_small_offM
+Fl4ProofsA64.P1.W7.R.ST.paddr_ok
+Fl4ProofsA64.P1.W7.R.ST.paddr_andM
+Fl4ProofsA64.P1.W7.R.ST.descTo_of
+Fl4ProofsA64.P1.W7.R.ST.s1page_v
+Fl4ProofsA64.P1.W7.R.ST.s1page_desc
+Fl4ProofsA64.P1.W7.R.ST.s1tab_desc

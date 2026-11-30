@@ -467,6 +467,7 @@ import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
 import Fl4ProofsA64.P1.MdbArmVsW
 import Fl4ProofsA64.P1.MdbDelVsZ
+import Fl4ProofsA64.P1.MdbArmVsV
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6711,3 +6712,14 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armVsZ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.armVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrCw.keepO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lookup_bufKC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.install_page.slotE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nat_or_offM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nat_small_offM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.paddr_ok
+#print axioms Fl4ProofsA64.P1.W7.R.ST.paddr_andM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.descTo_of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1page_v
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1page_desc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1tab_desc

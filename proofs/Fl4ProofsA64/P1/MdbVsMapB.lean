@@ -17,7 +17,8 @@ the mapped cap, then one or two writes of the slot `lookup_pt_slot` found from a
   **`pt_insC`** (MdbInsL's `insC_of`).
 * **`UnmMid.set_armQ`** (MdbVsUnmQ's `UnmMid.frU_armQ` with MdbVsUnmQ's `set_cap.sysLG` for any new cap with the
   per-cap facts), **`pgMap_set`** / **`ptMap_set1`** (the restart and the in-place `Frame` / `PageTable` write).
-* **`vspace.install_page.ptw`** (a `WritesIn … (PtW Pt)` step), **`pgMap_tailQ`**, **`ptMap_tailQ`** (closed by
+* **`vspace.install_page.ptw`** (a `WritesIn … (PtW Pt)` step; A64-S1A gen 30: the projection of
+  **`vspace.install_page.slotE`**, which also exports the written value: the slot holds `e` at the end), **`pgMap_tailQ`**, **`ptMap_tailQ`** (closed by
   MdbVsMapA's `ArmQIAt.thenPtW`).
 * **`vspace.decode_high_page_map.armQ`**, **`vspace.decode_page_map.armQ`**, top
   **`syscall.decode_invocation.pgMap_armQIAt`**; **`vspace.map_high_page_table.armQ`**, top
@@ -231,14 +232,16 @@ theorem ptMap_set1 {s : S} {cap : capability.Cap} {slot : U64} {extra : Aeneas.S
 /-! ## The descriptor writes -/
 
 set_option maxHeartbeats 4000000 in
-/-- **`install_page`** writes only the walk's slot (at most twice). -/
-theorem vspace.install_page.ptw (hA : P0.ArchTotal ar) {lu : vspace.PtSlot} (hal : Aligned lu.slot)
-    (hx : PtW Pt lu.slot) (s : S) (a : A) (e root asid vaddr : U64) (f : vspace.FrameCap) (attr : U64)
-    (high : Bool) :
-    vspace.install_page st ar s a lu e root asid vaddr f attr high ⦃ r => WritesIn st s r.1 (PtW Pt) ⦄ := by
+/-- (A64-S1A gen 30) **`install_page` writes only the walk's slot, last with the descriptor `e`** (the body of `ptw`,
+moved; `ptw` its projection, statement unchanged): Page Map's written value, for MdbArmVs's `leaf` record. -/
+theorem vspace.install_page.slotE (hA : P0.ArchTotal ar) {lu : vspace.PtSlot} (hal : Aligned lu.slot)
+    (s : S) (a : A) (e root asid vaddr : U64) (f : vspace.FrameCap) (attr : U64) (high : Bool) :
+    vspace.install_page st ar s a lu e root asid vaddr f attr high ⦃ r =>
+      WritesIn st s r.1 (· = lu.slot) ∧ L.mem r.1 lu.slot = e ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have W : ∀ (s0 : S) (v : U64), WritesIn st s0 (L.wr s0 lu.slot v) (PtW Pt) := fun s0 v =>
-    (writesIn_wr hal).mono fun b' e => by rw [e]; exact hx
+  have W : ∀ (s0 : S) (v : U64), WritesIn st s0 (L.wr s0 lu.slot v) (· = lu.slot) :=
+    fun s0 v => writesIn_wr hal
+  have V : ∀ (s0 : S) (v : U64), L.mem (L.wr s0 lu.slot v) lu.slot = v := fun s0 v => L.mem_wr_same hal
   unfold vspace.install_page
   refine WP.spec_bind (LawfulStore.read_spec s lu.slot) fun old _ => ?_
   refine WP.spec_bind (P0.vspace.is_page.p0 old lu.shift) fun b _ => ?_
@@ -249,17 +252,25 @@ theorem vspace.install_page.ptw (hA : P0.ArchTotal ar) {lu : vspace.PtSlot} (hal
     · refine WP.spec_bind (LawfulStore.write_spec s lu.slot e) fun s1 e1 => ?_
       refine WP.spec_bind (P0.vspace.invalidate_mapping.p0 ar a high asid vaddr hA) fun a1 _ => ?_
       subst e1
-      exact (WP.spec_ok _).2 (W s e)
+      exact (WP.spec_ok _).2 ⟨W s e, V s e⟩
     · refine WP.spec_bind (LawfulStore.write_spec s lu.slot 0#u64) fun s1 e1 => ?_
       refine WP.spec_bind (P0.vspace.invalidate_mapping.p0 ar a high asid vaddr hA) fun a1 _ => ?_
       refine WP.spec_bind (Pₘ := fun _ => True) (by copT) fun a2 _ => ?_
       refine WP.spec_bind (LawfulStore.write_spec s1 lu.slot e) fun s2 e2 => ?_
       subst e1 e2
-      exact (WP.spec_ok _).2 ((W s 0#u64).trans1 (W _ e))
+      exact (WP.spec_ok _).2 ⟨(W s 0#u64).trans1 (W _ e), V _ e⟩
   · refine WP.spec_bind (Pₘ := fun _ => True) (by copT) fun a1 _ => ?_
     refine WP.spec_bind (LawfulStore.write_spec s lu.slot e) fun s1 e1 => ?_
     subst e1
-    exact (WP.spec_ok _).2 (W s e)
+    exact (WP.spec_ok _).2 ⟨W s e, V s e⟩
+
+/-- **`install_page`** writes only the walk's slot (at most twice; A64-S1A gen 30: `slotE`'s projection). -/
+theorem vspace.install_page.ptw (hA : P0.ArchTotal ar) {lu : vspace.PtSlot} (hal : Aligned lu.slot)
+    (hx : PtW Pt lu.slot) (s : S) (a : A) (e root asid vaddr : U64) (f : vspace.FrameCap) (attr : U64)
+    (high : Bool) :
+    vspace.install_page st ar s a lu e root asid vaddr f attr high ⦃ r => WritesIn st s r.1 (PtW Pt) ⦄ :=
+  WP.spec_mono (vspace.install_page.slotE hA hal s a e root asid vaddr f attr high) fun _ h =>
+    h.1.mono fun b' e => by rw [e]; exact hx
 
 /-- **Page Map's tail** (module docstring). -/
 theorem pgMap_tailQ (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap} {slot : U64}
