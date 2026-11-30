@@ -359,6 +359,7 @@ import Fl4ProofsA64.P1.S1aNonUser
 import Fl4ProofsA64.P1.S1aVcH
 import Fl4ProofsA64.P1.S1aKsBr
 import Fl4ProofsA64.P1.S1aTcbRt
+import Fl4ProofsA64.P1.S1aPoolRt
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4666,3 +4667,30 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.of
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.of_vrOK
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlots_new
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ksWitH_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ksWitH_omega
+#print axioms Fl4ProofsA64.P1.W7.R.ST.heapKsOff_witness
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotKs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabOm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tabOm_of_vrOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotKs.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotKs.irqSt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.slotKs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.tcb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.node
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.reg
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.notRFw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.slotw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabF.rst
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CrtP.widen
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.tabK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.poolObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_poolObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CrtP.of0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsFoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.asW_not_ksFoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WritesIn.asW
