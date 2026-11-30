@@ -523,6 +523,7 @@ import Fl4ProofsA64.P2.S1bE2EU
 import Fl4ProofsA64.P2.S1bUb
 import Fl4ProofsA64.P2.KernDetA
 import Fl4ProofsA64.P2.S1bUf
+import Fl4ProofsA64.P2.S1bKsWit
 import Fl4ProofsA64.P2.E2EFamA
 import Fl4ProofsA64.P2.E2EFl4A
 import Fl4ProofsA64.P2.AvoidWA

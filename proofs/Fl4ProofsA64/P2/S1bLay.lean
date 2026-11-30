@@ -21,6 +21,14 @@ carry yet (`PlaceA`, each an S1a obligation, named and tagged below).
 * Bridges: `layP_of_P1`, `regionOK_of_P1`, `userOK_of_P1`, `regionOKX_of_P1`, `vmLayA_of_P1`,
   `stLay_of_P1`, `asidTab_of_P1`, `asidPool_of_P1`, `slNUK_of_P1`.
 
+Gen 10 (the Architect's ruling of 02:37Z, after the a64 line's `bxi_heapKsOff_false`): `PlaceA.ks` takes x86_64's
+`JKern.hks` / `JKern.hksIn` shape (`ks`: non-`other` objects off the block; `ksIn`: `other` objects off it or inside
+the globals `[ksb, ksb + 223488)` or the ASID table `[ksb + 772352, ksb + 773376)`), so `BXI` at `H.omega` (whose
+`ksΩ` makes the globals `other`-object words) and `PlaceA` hold together (`P2/S1bKsWit.lean`). The uses of "no object
+in the block" read the non-`other` half (`tabW_out`, `asidTabOff_of_P1`) or the new explicit slot placement
+`PlaceA.slotKs` (`none_of_block`, now with the slot premise `hsl`; `ksNone_of_P1`, `asidTab_of_P1`, `lowW_of_P1`,
+the last now below the IRQ node, offset 43232, whose slots are `OS` slots).
+
 Hypotheses beside `EntryInvA` / `PlaceA`: the layout's cores are `Cs` numbered from 0 (`hcs`, x86_64's `SlJAtZ.cs`)
 and at most 128 (`hn`, [P] AArch64's `layout::MAX_NODES`: the 128 nodes end at `ks::ASID_TABLE` = 772352).
 -/
@@ -65,9 +73,23 @@ structure EntryInvA (H : Heap) (Cs OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (
 variable (st) in
 /-- **The placement facts A64 P1 does not carry yet** [J] (each an S1a obligation, x86_64's P3 source named). -/
 structure PlaceA (H : Heap) (OS U Pp : Set U64) (s : S) : Prop where
-  /-- No heap object meets the kernel-state block `[ksb, ksb + 788736)` (`ks::SIZE`: globals, IRQ state, the 128
-  nodes, the ASID table) (x86_64: `JKern.hnd`, `JAtZ.th_dom`; A64 P1 has `KsOffA` for the RAM untypeds only). -/
-  ks : ∀ p k, H p = some k → p.val + 2 ^ k.bits ≤ (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ p.val
+  /-- (gen 10, the Architect's ruling of 02:37Z: x86_64's `JKern.hks` shape) No heap object but an `other` one meets
+  the kernel-state block `[ksb, ksb + 788736)` (`ks::SIZE`: globals, IRQ state, the 128 nodes, the ASID table)
+  (x86_64: `JKern.hks`; a64's `HeapKsOff`, non-`other` half). -/
+  ks : ∀ p k, H p = some k → (∀ z, k ≠ .other z) →
+    p.val + 2 ^ k.bits ≤ (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ p.val
+  /-- (gen 10, same ruling: x86_64's `JKern.hksIn` shape) An `other` object is off the block or inside one of its two
+  static regions: the globals `[ksb, ksb + 223488)` or the ASID table `[ksb + 772352, ksb + 773376)` (both modelled
+  as static `other` objects of `H`; the 128 nodes in between stay object-free) (a64's `HeapKsOff`, `other` half). -/
+  ksIn : ∀ p z, H p = some (.other z) → p.val + 2 ^ z ≤ (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ p.val ∨
+    ((L.ksb s).val ≤ p.val ∧ p.val + 2 ^ z ≤ (L.ksb s).val + 223488) ∨
+    ((L.ksb s).val + 772352 ≤ p.val ∧ p.val + 2 ^ z ≤ (L.ksb s).val + 773376)
+  /-- (gen 10) **No slot of `OS` meets the globals below the IRQ node (`[ksb, ksb + 43232)`: the first 224 bytes and
+  the IRQ-state table) or the ASID table** — the explicit placement that `ks` no longer gives once `other` objects
+  may lie in the block (`OS`'s kernel-global slots are the IRQ node's, `ks::IRQ_NODE` = 43232) (a64's `IrqStApart`,
+  `P1/QueueSlotTyIrq.lean`, widened to offset 0 and the table; x86_64: `JAtZ.th_dom`, `TopPlaced.vo`). -/
+  slotKs : ∀ x ∈ OS, (x.val + 32 ≤ (L.ksb s).val ∨ (L.ksb s).val + 43232 ≤ x.val) ∧
+    (x.val + 32 ≤ (L.ksb s).val + 772352 ∨ (L.ksb s).val + 773376 ≤ x.val)
   /-- Every slot of `OS` is 32-aligned inside one heap object: a TCB (below offset 224) or an `other` object
   (x86_64: `JPlaced.slot_in`; A64 P1's `OSOK` has 8-alignment and word classes only). -/
   slot : ∀ x ∈ OS, x.val % 32 = 0 ∧ ∃ q k, H q = some k ∧ q.val ≤ x.val ∧ x.val + 32 ≤ q.val + 2 ^ k.bits ∧
@@ -103,6 +125,20 @@ variable {H : Heap} {Cs OS U Ac Pp Tb Sl : Set U64} {Lv : U64 → Nat} {s : S} {
 
 /-! ## Small facts -/
 
+/-- (gen 10) **Where a heap object lies against the block**, both `PlaceA` fields together: off it, or inside one of
+its two static regions. -/
+theorem PlaceA.ks_node (P : PlaceA st H OS U Pp s) {p : U64} {k : HKind} (hp : H p = some k) :
+    p.val + 2 ^ k.bits ≤ (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ p.val ∨
+      ((L.ksb s).val ≤ p.val ∧ p.val + 2 ^ k.bits ≤ (L.ksb s).val + 223488) ∨
+      ((L.ksb s).val + 772352 ≤ p.val ∧ p.val + 2 ^ k.bits ≤ (L.ksb s).val + 773376) := by
+  by_cases hk : ∀ z, k ≠ .other z
+  · rcases P.ks p k hp hk with e | e
+    · exact Or.inl e
+    · exact Or.inr (Or.inl e)
+  · push_neg at hk
+    obtain ⟨z, rfl⟩ := hk
+    exact P.ksIn p z hp
+
 theorem EntryInvA.sq (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
     ∃ Q R, SchedQueuesInv st H.tcbs Cs H.omega H s Q R := E.bxi.1
 
@@ -137,9 +173,12 @@ theorem layP_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H O
     show p.val + 2 ^ k.bits ≤ (L.ksb s).val + 223488 + c.val * 4288 ∨
       (L.ksb s).val + 223488 + c.val * 4288 + 4288 ≤ p.val
     have hc' : c.val < 128 := by simp only [layoutAS] at hc; omega
-    rcases P.ks p k hp with h | h
+    rcases P.ks_node hp with h | h | h
     · left; omega
     · right; omega
+    · rcases h with h | h
+      · left; omega
+      · right; omega
   slot p hp := P.slot p (hSl p hp)
   user x hx p k hp hk hin := by
     obtain ⟨hO, hΩ⟩ := E.uw hx
@@ -224,25 +263,22 @@ theorem userNode_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (hcs : ∀ c :
   omega
 
 /-- **A word of the kernel-state block outside every node is in no region.** -/
-theorem none_of_block (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) {b : U64}
+theorem none_of_block (P : PlaceA st H OS U Pp s) (hSl : ∀ x ∈ Sl, x ∈ OS) {b : U64}
     (h1 : (L.ksb s).val ≤ b.val) (h2 : b.val < (L.ksb s).val + 788736)
-    (hnd : ∀ c, ¬ InNode (layoutAS H (L.ksb s) n Sl U) c b) : region (layoutAS H (L.ksb s) n Sl U) b = .none := by
-  have h := layP_of_P1 E P hcs hn hSl
-  have hobj : ∀ p k, H p = some k → ¬ InW p (2 ^ k.bits) b := by
-    intro p k hp ⟨g1, g2⟩
-    rcases P.ks p k hp with e | e <;> omega
+    (hnd : ∀ c, ¬ InNode (layoutAS H (L.ksb s) n Sl U) c b) (hsl : ∀ x ∈ OS, ¬ InW x 32 b) :
+    region (layoutAS H (L.ksb s) n Sl U) b = .none := by
+  have hobj : ∀ p k, H p = some k → (∀ z, k ≠ .other z) → ¬ InW p (2 ^ k.bits) b := by
+    intro p k hp hk ⟨g1, g2⟩
+    rcases P.ks p k hp hk with e | e <;> omega
   unfold region
-  rw [dif_neg (fun ⟨c, hc⟩ => hnd c hc), dif_neg, dif_neg (fun ⟨t, ht, htb⟩ => hobj t _ ht htb),
-    dif_neg (fun ⟨p, hp, hpb⟩ => hobj p _ hp hpb), dif_neg, dif_neg]
+  rw [dif_neg (fun ⟨c, hc⟩ => hnd c hc), dif_neg (fun ⟨p, hp, hpb⟩ => hsl p (hSl p hp) hpb),
+    dif_neg (fun ⟨t, ht, htb⟩ => hobj t _ ht (by intro z e; cases e) htb),
+    dif_neg (fun ⟨p, hp, hpb⟩ => hobj p _ hp (by intro z e; cases e) hpb), dif_neg, dif_neg]
   · rintro ⟨p, z, hp, hpb⟩
-    exact hobj p _ hp hpb
+    exact hobj p _ hp (by intro z' e; cases e) hpb
   · rintro ⟨p, ⟨hp, hpb⟩ | ⟨hp, hpb⟩⟩
-    · exact hobj p _ hp hpb
-    · exact hobj p _ hp hpb
-  · rintro ⟨p, hp, hpb⟩
-    obtain ⟨q, k, hq, hqb, -, -⟩ := h.slot_obj hp hpb
-    exact hobj q k hq hqb
+    · exact hobj p _ hp (by intro z e; cases e) hpb
+    · exact hobj p _ hp (by intro z e; cases e) hpb
 
 /-- The kernel globals of the first 256 bytes are in no region. -/
 theorem ksNone_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
@@ -251,7 +287,8 @@ theorem ksNone_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H
       b.val < (layoutAS H (L.ksb s) n Sl U).ksb.val + 256 → region (layoutAS H (L.ksb s) n Sl U) b = .none := by
   intro b _ h1 h2
   simp only [layoutAS] at h1 h2
-  exact none_of_block E P hcs hn hSl h1 (by omega) fun c ⟨_, g1, _⟩ => by simp only [layoutAS] at g1; omega
+  exact none_of_block P hSl h1 (by omega) (fun c ⟨_, g1, _⟩ => by simp only [layoutAS] at g1; omega)
+    fun x hx ⟨g1, g2⟩ => by rcases (P.slotKs x hx).1 with e | e <;> omega
 
 theorem atAF_val (hf : (L.ksb s).val + 788736 ≤ 2 ^ 64) {hi : U64} (hhi : hi.val < 128) :
     (atAF (L.ksb s) hi).val = (L.ksb s).val + 772352 + 8 * hi.val := by
@@ -267,9 +304,11 @@ theorem asidTab_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st 
   intro hi hhi
   have hv := atAF_val E.ksw hhi
   have h8 := E.ksb8
-  refine ⟨none_of_block E P hcs hn hSl (by omega) (by omega) fun c ⟨hc, _, g2⟩ => ?_, by unfold Aligned; omega⟩
-  simp only [layoutAS] at hc g2
-  omega
+  refine ⟨none_of_block P hSl (by omega) (by omega) (fun c ⟨hc, _, g2⟩ => ?_)
+    (fun x hx ⟨g1, g2⟩ => ?_), by unfold Aligned; omega⟩
+  · simp only [layoutAS] at hc g2
+    omega
+  · rcases (P.slotKs x hx).2 with e | e <;> omega
 
 /-- **`RegionOKX` of `layoutA`** [J] discharged (`sl_localPathG`'s `hX`; gen 4: `RegionOKX` at the 224 bound, so the
 syscall path shares `layoutA` with the timer, `TCB_SetTimer` and VM-fault paths). -/
@@ -426,9 +465,12 @@ theorem asidPool_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st
 VSpace words added), off `Sg = H.frame` (the table lies in no heap object). -/
 theorem asidTabOff_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) {hi : U64}
     (hhi : hi.val < 128) : atAF (L.ksb s) hi ∉ H.frame := by
-  rintro ⟨-, p, k, hp, -, g1, g2⟩
+  rintro ⟨-, p, k, hp, hk, g1, g2⟩
   have hv := atAF_val E.ksw hhi
-  rcases P.ks p k hp with e | e <;> omega
+  have hk' : ∀ z, k ≠ .other z := by
+    rintro z rfl
+    rcases hk with e | ⟨_, e⟩ | ⟨e, -⟩ <;> cases e
+  rcases P.ks p k hp hk' with e | e <;> omega
 
 /-- **P2-A64S gen 5's proposed `SlNUK`** (the region-`.none` kernel words the syscall path reads are no user words),
 its three fields, discharged. -/
