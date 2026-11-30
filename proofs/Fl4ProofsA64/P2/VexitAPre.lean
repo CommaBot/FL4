@@ -174,7 +174,7 @@ theorem VBase.rdKs {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
 
 /-- A word of a TCB at an offset outside the register block: readable when `own` lets it be (a bound guest's
 `STATE`, rule 8, is the gate's). -/
-theorem VBase.ownTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+theorem VBase.ownTcb {t off : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (m : U64 → U64) : own K.toKLayout m (fld t off) = tcbOwner m t off.val := by
   have hv : (fld t off).val - t.val = off.val := by
     unfold fld; rw [tcb_wadd_val (P.lay.base.tcbA t ht) h2]; omega

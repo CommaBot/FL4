@@ -1,16 +1,24 @@
 /-
-# P2 (AArch64, A64-P3 gen 2, stage S1b): the timer interrupt's `IrqLay` from A64 P1
+# P2 (AArch64, A64-P3 gens 2–3, stage S1b): the timer interrupt's `IrqLay` from A64 P1
 
-`irqLay_of_P1`: every layout field of `IrqLay` (`iq`, `kr`, `tab`, `ntw`, `cs` and the user-word fields) at the layout
-`layoutA` of `P2/S1bLay.lean`, from the S1a interface `EntryInvA` and `PlaceA` [J]. Two fields stay hypotheses:
+`irqLay_of_P1`: `IrqLay` at the layout `layoutA` of `P2/S1bLay.lean` (every slot of `OS`, a TCB's seven slots), from
+the S1a interface `EntryInvA` and `PlaceA` [J]. One field stays a hypothesis: `rv` (the current thread runs no VCPU),
+a P1 fact (`RunVcpuInv` and the thread state, [J] group J2 / S1a), not a layout fact.
 
-* `rv` (the current thread runs no VCPU): a P1 fact (`RunVcpuInv` and the thread state, [J] group J2 / S1a), not a
-  layout fact;
-* `hv` (P2-A64T's AArch64 field: the current thread's `HIGH_VSPACE` slot words, TCB offsets 192..208, are a TCB slot
-  region). **`hv` is false at every layout satisfying `LayP`** (`hv_false`): `OwnMap.region` gives a TCB's words from
-  offset 192 the TCB's region (x86_64's six slots), which `LayP`, `RegionOKX.tcbW` and `VmLayA.tcbw` all state.
-  So `IrqLay` contradicts `VmLayA` (`irqLay_not_vmLayA`) for one layout, while `E2EFl4A` asks `VmLayA K` of the VM
-  slot and `IrqLay K` inside the timer slot's `IrqEnt` at the same execution layout. A fix needs a ruling (report).
+Gen 3 (the Architect's ruling of 2026-11-30 00:08Z, option (b): the A64 TCB-word bound is 224, cherry-picked as
+`54d961ab6`): `hv` (the current thread's `HIGH_VSPACE` slot words, TCB offsets 192..208, lie in a TCB slot) is now
+discharged from `PlaceA.tslot` (slot 6 is a slot of `OS`), and **`irqLay_vmLayA`**: `VmLayA` and `IrqLay` both hold
+at `layoutA`. Gen 2's `hv_false` / `irqLay_not_vmLayA` were stated at the old bound 192 and are false at 224 (the
+layout `layoutA` satisfies both); they are dropped.
+
+Finding (gen 3): P2-A64S's `RegionOKX` (`P2/SlLay.lean`) keeps x86_64's bound: `tcbW` reads a TCB's words from offset
+192 as TCB words and `tslot` covers `i < 6`. **`regionOKX_not_irqLay`**: `RegionOKX K → IrqLay K … → False` whenever
+the current thread is a heap TCB, the gen-2 conflict moved from `VmLayA` to `RegionOKX`. So `sl_localPathG`'s `hX`
+is discharged at `layoutA6` (`regionOKX_of_P1`), not at `layoutA`; one execution layout for the syscall and timer
+slots needs the 224 bound in `RegionOKX` too (ruling requested).
+
+`IrqLay.cs` is stated in bytes (`k < 192`, slots 0..5) and `hv` covers slot 6 (`192 ≤ k < 208`), so the seven slots
+are already covered on this base; `cs` is not changed.
 -/
 import Fl4ProofsA64.P2.S1bLay
 import Fl4ProofsA64.P2.FootTimerIrqOwn
@@ -21,7 +29,7 @@ set_option autoImplicit false
 namespace Fl4ProofsA64.P2.S1b
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P0.Consts
 open Fl4ProofsA64.P2.OwnMap (KLayout region InNode InW fld TcbSlot LayP fld_val)
-open Fl4ProofsA64.P2.PathObl (VmLayA slj_slotIdx_val)
+open Fl4ProofsA64.P2.PathObl (VmLayA RegionOKX slj_slotIdx_val)
 open Fl4ProofsA64.P2 (IrqLay)
 
 noncomputable section
@@ -53,41 +61,35 @@ theorem lowW_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H O
       core.num.U64.wrapping_add (L.ksb s) o ∉ U := by
   have hv := ks_off_val E.ksw (o := o) (by omega)
   have hk := E.ksb8
-  refine ⟨by unfold Aligned; omega, none_of_block E P hcs hn (by omega) (by omega) fun c ⟨_, g1, _⟩ => ?_,
-    fun hu => ?_⟩
-  · simp only [layoutA] at g1; omega
+  refine ⟨by unfold Aligned; omega,
+    none_of_block E P hcs hn (fun _ h => h) (by omega) (by omega) fun c ⟨_, g1, _⟩ => ?_, fun hu => ?_⟩
+  · simp only [layoutAS] at g1; omega
   · rcases P.userKs _ hu with e | e <;> omega
 
-/-- **`hv` is false at a `LayP` layout** (module docstring). -/
-theorem hv_false {K : KLayout} (h : LayP K) {t : U64} (ht : K.heap t = some .tcb) :
-    ¬ ∃ p, region K (core.num.U64.wrapping_add t 192#u64) = .slot p := by
-  rintro ⟨p, hp⟩
-  have hf := h.heap.fits t _ ht
-  simp only [HKind.bits] at hf
-  have hv : (core.num.U64.wrapping_add t 192#u64).val = t.val + 192 := fld_val (by simp; omega)
-  rw [h.region_tcb ht ⟨by omega, by omega⟩ (by omega)] at hp
-  cases hp
+/-- (gen 3) **The first 16 bytes of each of the current thread's seven slots lie in that TCB slot** at `layoutA`
+(`IrqLay.cs` for `k < 192`, `IrqLay.hv` for `192 ≤ k < 208`). -/
+theorem curSlot_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {k : U64} (hk : k.val < 224) (h16 : k.val % 32 < 16) :
+    ∃ p, region (layoutA H (L.ksb s) n OS U) (core.num.U64.wrapping_add (L.curW s) k) = .slot p ∧
+      TcbSlot (layoutA H (L.ksb s) n OS U) p ∧ (core.num.U64.wrapping_add (L.curW s) k).val - p.val < 16 := by
+  have h := layP_of_P1 E P hcs hn (Sl := OS) fun _ h => h
+  have hcT : H (L.curW s) = some .tcb := E.sq.choose_spec.choose_spec.curT
+  let i : U64 := ⟨BitVec.ofNat 64 (k.val / 32)⟩
+  have hiv : i.val = k.val / 32 := by
+    show (BitVec.ofNat 64 (k.val / 32)).toNat = _
+    simp only [BitVec.toNat_ofNat]; omega
+  obtain ⟨hsv, -, hf⟩ := slotIdx_in E hcT (i := i) (by omega)
+  obtain ⟨hsl, hts⟩ := tslots_of_P1 (n := n) E P hcT (i := i) (by omega)
+  have hkv : (core.num.U64.wrapping_add (L.curW s) k).val = (L.curW s).val + k.val := fld_val (by omega)
+  exact ⟨slotIdx (L.curW s) i, h.slj_region_slot hsl ⟨by omega, by omega⟩, hts, by omega⟩
 
-/-- **`IrqLay` and `VmLayA` exclude each other** at a layout whose current thread is a heap TCB. -/
-theorem irqLay_not_vmLayA {K : KLayout} (hV : VmLayA K) {Nt : Set U64} {irq : U64}
-    (ht : K.heap (L.curW s) = some .tcb) : ¬ IrqLay K st Nt irq s := by
-  intro hI
-  obtain ⟨p, hp, -⟩ := hI.hv 192#u64 (by simp) (by simp)
-  rw [show core.num.U64.wrapping_add (L.curW s) 192#u64 = fld (L.curW s) 192#u64 from rfl,
-    hV.tcbw _ ht 192#u64 (by simp) (by simp)] at hp
-  cases hp
-
-/-- **`IrqLay` of the layout** [J] (module docstring): every layout field discharged; `hv`, `rv` as hypotheses. -/
+/-- **`IrqLay` of `layoutA`** [J] (module docstring): every layout field discharged (gen 3: `hv` too); `rv` as a
+hypothesis. -/
 theorem irqLay_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
     (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {irq : U64}
-    (hv : ∀ k : U64, 192 ≤ k.val → k.val < 208 → ∃ p,
-      region (layoutA H (L.ksb s) n OS U) (core.num.U64.wrapping_add (L.curW s) k) = .slot p ∧
-      TcbSlot (layoutA H (L.ksb s) n OS U) p ∧ (core.num.U64.wrapping_add (L.curW s) k).val - p.val < 16)
     (hrv : L.mem s (runVcpuA (L.curW s)) = 0#u64) :
     IrqLay (layoutA H (L.ksb s) n OS U) st H.ntfns irq s := by
-  have h := layP_of_P1 E P hcs hn
-  obtain ⟨Q, R, q⟩ := E.sq
-  have hcT : H (L.curW s) = some .tcb := q.curT
+  have h := layP_of_P1 E P hcs hn (Sl := OS) fun _ h => h
   have hkr : layout.ks.KERNEL_ROOT.val = 48 := by simp [layout.ks.KERNEL_ROOT]
   have wkr := lowW_of_P1 E P hcs hn (o := layout.ks.KERNEL_ROOT) (by omega) (by omega)
   have iqW : irq.val < 5376 → ∀ i, interrupt.state_off irq = ok i →
@@ -96,35 +98,42 @@ theorem irqLay_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H
       core.num.U64.wrapping_add (L.ksb s) i ∉ U := fun hb i hi => by
     have := state_off_val hb hi
     exact lowW_of_P1 E P hcs hn (by omega) (by omega)
+  have tA := asidTab_of_P1 (n := n) (U := U) E P hcs hn (Sl := OS) fun _ h => h
+  have pA := asidPool_of_P1 (n := n) (U := U) E P hcs hn (Sl := OS) fun _ h => h
   refine
     { iq := fun hb i hi => ⟨(iqW hb i hi).1, (iqW hb i hi).2.1⟩
       kr := ⟨wkr.1, wkr.2.1⟩
-      tab := fun hi hhi => ⟨⟨(asidTab_of_P1 E P hcs hn hi hhi).2, (asidTab_of_P1 E P hcs hn hi hhi).1⟩,
-        fun lo hlo h0 => ⟨(asidPool_of_P1 E P hcs hn hi hhi h0 lo hlo).1,
-          (asidPool_of_P1 E P hcs hn hi hhi h0 lo hlo).2.1⟩⟩
+      tab := fun hi hhi => ⟨⟨(tA hi hhi).2, (tA hi hhi).1⟩,
+        fun lo hlo h0 => ⟨(pA hi hhi h0 lo hlo).1, (pA hi hhi h0 lo hlo).2.1⟩⟩
       ntw := fun p hp k hk => ?_
-      cs := fun k hk h16 => ?_
-      hv := hv
+      cs := fun k hk h16 => curSlot_of_P1 E P hcs hn (by omega) h16
+      hv := fun k h1 h2 => curSlot_of_P1 E P hcs hn (by omega) (by omega)
       rv := hrv
       iqU := fun hb i hi => (iqW hb i hi).2.2
       krU := wkr.2.2
-      tabU := fun hi hhi => ⟨(slNUK_of_P1 E P hcs hn).2.1 hi hhi,
-        fun lo hlo h0 => (slNUK_of_P1 E P hcs hn).2.2 hi hhi h0 lo hlo⟩ }
-  · have hf := E.heap.fits p _ hp
-    simp only [HKind.bits] at hf
-    have hv' : (core.num.U64.wrapping_add p k).val = p.val + k.val := fld_val (by omega)
-    exact h.region_ntfn hp ⟨by omega, by omega⟩
-  · let i : U64 := ⟨BitVec.ofNat 64 (k.val / 32)⟩
-    have hiv : i.val = k.val / 32 := by
-      show (BitVec.ofNat 64 (k.val / 32)).toNat = _
-      simp only [BitVec.toNat_ofNat]; omega
-    have hf := E.heap.fits _ _ hcT
-    simp only [HKind.bits] at hf
-    have hsl := tslots_of_P1 (n := n) E P (L.curW s) hcT i (by omega)
-    have hsv : (slotIdx (L.curW s) i).val = (L.curW s).val + 32 * i.val := slj_slotIdx_val (by omega)
-    have hkv : (core.num.U64.wrapping_add (L.curW s) k).val = (L.curW s).val + k.val := fld_val (by omega)
-    refine ⟨slotIdx (L.curW s) i, h.slj_region_slot hsl ⟨by omega, by omega⟩,
-      ⟨L.curW s, hcT, by omega, by omega⟩, by omega⟩
+      tabU := fun hi hhi => ⟨(slNUK_of_P1 E P).2.1 hi hhi,
+        fun lo hlo h0 => (slNUK_of_P1 E P).2.2 hi hhi h0 lo hlo⟩ }
+  have hf := E.heap.fits p _ hp
+  simp only [HKind.bits] at hf
+  have hv' : (core.num.U64.wrapping_add p k).val = p.val + k.val := fld_val (by omega)
+  exact h.region_ntfn hp ⟨by omega, by omega⟩
+
+/-- **(gen 3) `VmLayA` and `IrqLay` hold at one layout**, `layoutA` (replacing gen 2's `irqLay_not_vmLayA`, false
+at the ruled bound 224). -/
+theorem irqLay_vmLayA (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {irq : U64}
+    (hrv : L.mem s (runVcpuA (L.curW s)) = 0#u64) :
+    VmLayA (layoutA H (L.ksb s) n OS U) ∧ IrqLay (layoutA H (L.ksb s) n OS U) st H.ntfns irq s :=
+  ⟨vmLayA_of_P1 E P hcs hn, irqLay_of_P1 E P hcs hn hrv⟩
+
+/-- **(gen 3 finding) `RegionOKX` (offset-192 `tcbW`) and `IrqLay` exclude each other** at a layout whose current
+thread is a heap TCB (module docstring). -/
+theorem regionOKX_not_irqLay {K : KLayout} (hX : RegionOKX K) {Nt : Set U64} {irq : U64}
+    (ht : K.heap (L.curW s) = some .tcb) : ¬ IrqLay K st Nt irq s := by
+  intro hI
+  obtain ⟨p, hp, -⟩ := hI.hv 192#u64 (by simp) (by simp)
+  rw [(hX.tcbW _ ht 192#u64 (by simp) (by simp) (by simp)).1] at hp
+  cases hp
 
 end
 

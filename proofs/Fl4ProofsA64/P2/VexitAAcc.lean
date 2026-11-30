@@ -100,7 +100,7 @@ variable {K : KLayoutV} {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 
 
 /-- A word of the current, unbound thread outside the gate, timer and queue-link fields: its home core's. -/
 theorem VBase.ctWR (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s)
-    (hub : K.vcpuOf (L.curW s) = 0#u64) {off : U64} (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (hub : K.vcpuOf (L.curW s) = 0#u64) {off : U64} (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h8 : off.val % 8 = 0) (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val) (hG : ¬ GField off.val) :
     VxWS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) ∧
       VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) := by
@@ -137,7 +137,7 @@ theorem VBase.nodeWR (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z
 
 /-- A word among the first 16 bytes of one of the current thread's own capability slots: the gate's. -/
 theorem VBase.tslotR (hK : RegionOKV K) (P : VBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {i sl b : U64}
-    (hsl : obj.Tcb.slot (L.curW s) i = ok sl) (hi : i.val < 6) (hb : InW sl 16 b) (ha : Aligned b) :
+    (hsl : obj.Tcb.slot (L.curW s) i = ok sl) (hi : i.val < 7) (hb : InW sl 16 b) (ha : Aligned b) :
     VxRS (st := st) K Locks s b := by
   obtain ⟨hp, hts⟩ := P.lay.base.tslot _ (P.hT _ P.cT) i sl hsl hi
   have hr := P.lay.base.slotw sl hp b ⟨hb.1, by have := hb.2; omega⟩
@@ -237,7 +237,7 @@ theorem vxa_crun (hA : P0.ArchTotal ar) (hK : RegionOKV K)
   obtain ⟨⟨Q, Rq, hSQ⟩, -⟩ := P.bxi
   have hTp : TcbPlaced T := hSQ.tcbs
   -- the current thread's home words
-  have cw : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have cw : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VxWS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) ∧
         VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) :=

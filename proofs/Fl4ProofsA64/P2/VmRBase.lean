@@ -31,13 +31,13 @@ variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {s : S
 theorem own_node (hL : VmLayA K) {c b : U64} (h : InNode K c b) : own K m b = .core c := by
   simp only [own, hL.node c b h]
 
-theorem own_tcbw (hL : VmLayA K) {t off : U64} (ht : K.heap t = some .tcb) (hT : TcbAddr t) (h1 : 192 ≤ off.val)
+theorem own_tcbw (hL : VmLayA K) {t off : U64} (ht : K.heap t = some .tcb) (hT : TcbAddr t) (h1 : 224 ≤ off.val)
     (h2 : off.val < 4096) : own K m (fld t off) = tcbOwner m t off.val := by
   have e : (fld t off).val - t.val = off.val := by unfold fld; rw [tcb_wadd_val hT h2]; omega
   simp only [own, hL.tcbw t ht off h1 h2, e]
 
 theorem own_tcb_gate (hL : VmLayA K) {t off : U64} (ht : K.heap t = some .tcb) (hT : TcbAddr t)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (hg : GateField off.val) : own K m (fld t off) = .gate := by
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (hg : GateField off.val) : own K m (fld t off) = .gate := by
   rw [own_tcbw hL ht hT h1 h2]; simp only [tcbOwner, if_pos hg]
 
 theorem st_val : layout.tcb.STATE.val = 3328 := by simp [layout.tcb.STATE]
@@ -48,7 +48,7 @@ theorem fld_state (t : U64) : fld t OwnMap.oSTATE = stA t := by
 
 /-- A home word of a `RUNNING` / `RESTART` thread (its queue links included) is its home core's. -/
 theorem own_tcb_home (hL : VmLayA K) {t off : U64} (ht : K.heap t = some .tcb) (hT : TcbAddr t)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val)
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (hg : ¬ GateField off.val) (htm : ¬ TimerField off.val)
     (hs : m (stA t) = sched.TS_RESTART ∨ m (stA t) = sched.TS_RUNNING) :
     own K m (fld t off) = .core (m (affA t)) := by
   have e1 : fld t OwnMap.oSTATE = stA t := fld_state t

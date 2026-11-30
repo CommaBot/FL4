@@ -1,5 +1,5 @@
 /-
-# P2 (AArch64, A64-P3 gen 2, stage S1b): the layout bridge from A64 P1
+# P2 (AArch64, A64-P3 gens 2–3, stage S1b): the layout bridge from A64 P1
 
 The A64 P2 paths take their layout facts as [J] premises over a `KLayout` (`RegionOK`, `UserOK`, `RegionOKX`,
 `VmLayA`, `StLay`, the table half of `AsidOff`, the layout half of `IrqLay`, P2-A64S gen 5's proposed `SlNUK`). On
@@ -12,11 +12,15 @@ carry yet (`PlaceA`, each an S1a obligation, named and tagged below).
   `Sg = H.frame`, …), `OSOK` of the slot set `OS`, P1's `UserOK` of the user words `U`, and `VsTy` (the ASID table's
   nonzero entries are pools of `Pp`). All are existing A64 P1 statements.
 * **`PlaceA`** [J] (FL4-memory placement, not yet an A64 P1 invariant; x86_64's sources in each docstring).
-* **`layoutA H ksb n OS U`**: the layout of these ghosts. Its slots are `OS` without the AArch64 TCB slot 6
-  (`SLOT_HIGH_VSPACE`, TCB offsets 192..224): `OwnMap`'s regions keep x86_64's rule that a TCB's words from offset 192
-  are the TCB's (`LayP.slot`, `RegionOKX.tcbW`, `VmLayA.tcbw`), so slot 6's words are TCB words of the home core.
-* Bridges: `layP_of_P1`, `regionOK_of_P1`, `userOK_of_P1`, `regionOKX_of_P1`, `vmLayA_of_P1`, `stLay_of_P1`,
-  `asidTab_of_P1`, `asidPool_of_P1`, `slNUK_of_P1`.
+* **`layoutAS H ksb n Sl U`**: the layout of these ghosts with slot set `Sl ⊆ OS`. Gen 3 (the Architect's ruling
+  of 2026-11-30 00:08Z, option (b): an AArch64 TCB has seven cap slots, `LayP` / `VmLayA` from offset 224):
+  - **`layoutA`** (`Sl = OS`, the TCBs' seven slots, `SLOT_HIGH_VSPACE` = 6 included): `LayP`, `RegionOK`, `UserOK`,
+    `VmLayA`, `StLay` and (`P2/S1bIrq.lean`) `IrqLay` hold at it;
+  - **`layoutA6`** (`OS` without the TCB words from offset 192, gen 2's layout): the layout of `RegionOKX`, whose
+    `tcbW` (P2-A64S's `SlLay`) still reads a TCB's words from offset 192 as TCB words, so `RegionOKX` is false at
+    `layoutA` (`P2/S1bIrq.lean`'s `regionOKX_not_irqLay`: it excludes `IrqLay.hv` at every layout).
+* Bridges: `layP_of_P1`, `regionOK_of_P1`, `userOK_of_P1`, `regionOKX_of_P1` (at `layoutA6`), `vmLayA_of_P1`,
+  `stLay_of_P1`, `asidTab_of_P1`, `asidPool_of_P1`, `slNUK_of_P1`.
 
 Hypotheses beside `EntryInvA` / `PlaceA`: the layout's cores are `Cs` numbered from 0 (`hcs`, x86_64's `SlJAtZ.cs`)
 and at most 128 (`hn`, [P] AArch64's `layout::MAX_NODES`: the 128 nodes end at `ks::ASID_TABLE` = 772352).
@@ -69,9 +73,10 @@ structure PlaceA (H : Heap) (OS U Pp : Set U64) (s : S) : Prop where
   (x86_64: `JPlaced.slot_in`; A64 P1's `OSOK` has 8-alignment and word classes only). -/
   slot : ∀ x ∈ OS, x.val % 32 = 0 ∧ ∃ q k, H q = some k ∧ q.val ≤ x.val ∧ x.val + 32 ≤ q.val + 2 ^ k.bits ∧
     (k = .tcb → x.val + 32 ≤ q.val + 224) ∧ (k = .tcb ∨ ∃ z, k = .other z)
-  /-- A TCB's slots `0..5` are slots of `OS` (x86_64: `JPlaced.tcb`; a64 gen 104 found a `SysL` form false at the
-  retype end, so this is an entry fact). -/
-  tslot : ∀ t, H t = some .tcb → ∀ i : U64, i.val < 6 → slotIdx t i ∈ OS
+  /-- (gen 3: seven slots, `SLOT_HIGH_VSPACE` = 6 included, AArch64 `NUM_SLOTS` = 7) A TCB's slots `0..6` are slots
+  of `OS` (x86_64: `JPlaced.tcb`, six slots; a64 gen 104 found a `SysL` form false at the retype end, so this is an
+  entry fact). -/
+  tslot : ∀ t, H t = some .tcb → ∀ i : U64, i.val < 7 → slotIdx t i ∈ OS
   /-- User words are off the kernel-state block (x86_64: `KsApart.buf`; par/a64-next's `SysL.fo` (`FrOff`) has it
   for frame caps' objects). -/
   userKs : ∀ b ∈ U, b.val < (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ b.val
@@ -84,15 +89,25 @@ structure PlaceA (H : Heap) (OS U Pp : Set U64) (s : S) : Prop where
   /-- No user word lies in a pool (x86_64: `TopPlaced.disj`). -/
   poolU : ∀ p ∈ Pp, ∀ b ∈ U, ¬ InW p 4096 b
 
-/-- **The layout of the ghosts** (module docstring): `OS` without the TCBs' slot 6. -/
-def layoutA (H : Heap) (ksb : U64) (n : Nat) (OS U : Set U64) : KLayout where
+/-- **The layout of the ghosts with slot set `Sl`** (module docstring). -/
+def layoutAS (H : Heap) (ksb : U64) (n : Nat) (Sl U : Set U64) : KLayout where
   heap := H
   ksb := ksb
   ncores := n
-  slots := {x | x ∈ OS ∧ ∀ t, H t = some .tcb → ¬ (t.val + 192 ≤ x.val ∧ x.val < t.val + 4096)}
+  slots := Sl
   user := U
 
-variable {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} {n : Nat}
+/-- **The bridge layout** (gen 3): every slot of `OS`, a TCB's seven slots included. -/
+abbrev layoutA (H : Heap) (ksb : U64) (n : Nat) (OS U : Set U64) : KLayout := layoutAS H ksb n OS U
+
+/-- The slots of `OS` off every TCB's words from offset 192 (a TCB's slots 0..5). -/
+def slots6 (H : Heap) (OS : Set U64) : Set U64 :=
+  {x | x ∈ OS ∧ ∀ t, H t = some .tcb → ¬ (t.val + 192 ≤ x.val ∧ x.val < t.val + 4096)}
+
+/-- **The layout of `RegionOKX`** (gen 2's `layoutA`): `OS` without the TCBs' slot 6. -/
+abbrev layoutA6 (H : Heap) (ksb : U64) (n : Nat) (OS U : Set U64) : KLayout := layoutAS H ksb n (slots6 H OS) U
+
+variable {H : Heap} {Cs OS U Ac Pp Tb Sl : Set U64} {Lv : U64 → Nat} {s : S} {n : Nat}
 
 /-! ## Small facts -/
 
@@ -119,29 +134,23 @@ theorem omega_of {b p : U64} {k : HKind} (hb : Aligned b) (hp : H p = some k)
   · exact Or.inr (Or.inl h)
   · exact Or.inr (Or.inr (Or.inl h))
 
+theorem slots6_sub : ∀ x ∈ slots6 H OS, x ∈ OS := fun _ h => h.1
+
 /-! ## `LayP` -/
 
-/-- **`LayP` of the layout from the S1a interface and `PlaceA`.** -/
+/-- **`LayP` of the layout from the S1a interface and `PlaceA`**, for any slot set inside `OS`. -/
 theorem layP_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : LayP (layoutA H (L.ksb s) n OS U) where
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    LayP (layoutAS H (L.ksb s) n Sl U) where
   heap := E.heap
   node c hc p k hp := by
     show p.val + 2 ^ k.bits ≤ (L.ksb s).val + 223488 + c.val * 4288 ∨
       (L.ksb s).val + 223488 + c.val * 4288 + 4288 ≤ p.val
-    have hc' : c.val < 128 := by simp only [layoutA] at hc; omega
+    have hc' : c.val < 128 := by simp only [layoutAS] at hc; omega
     rcases P.ks p k hp with h | h
     · left; omega
     · right; omega
-  slot p hp := by
-    obtain ⟨hO, hx⟩ := hp
-    obtain ⟨h32, q, k, hq, h1, h2, h3, h4⟩ := P.slot p hO
-    refine ⟨h32, q, k, hq, h1, h2, fun e => ?_, h4⟩
-    subst e
-    have hn' := hx q hq
-    have ha := E.heap.align q _ hq
-    simp only [HKind.bits] at h2 ha
-    have h3' := h3 rfl
-    omega
+  slot p hp := P.slot p (hSl p hp)
   user x hx p k hp hk hin := by
     obtain ⟨hO, hΩ⟩ := E.uw hx
     rcases hk with rfl | rfl | ⟨z, rfl⟩
@@ -152,8 +161,8 @@ theorem layP_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H O
     · exact hΩ (omega_of hO.1 hp (Or.inr (Or.inl ⟨z, rfl⟩)) hin)
   userSlot x hx p hp hin := by
     obtain ⟨hO, hΩ⟩ := E.uw hx
-    obtain ⟨hal, hw⟩ := E.os.slot p hp.1
-    have hf := E.os.fit p hp.1
+    obtain ⟨hal, hw⟩ := E.os.slot p (hSl p hp)
+    have hf := E.os.fit p (hSl p hp)
     obtain ⟨i1, i2⟩ := hin
     have hxv : x.val < 2 ^ 64 := by have := x.hBounds; simpa [U64.size_def, U64.numBits] using this
     let o : U64 := ⟨BitVec.ofNat 64 (x.val - p.val)⟩
@@ -174,27 +183,39 @@ theorem layP_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H O
 
 /-- **`RegionOK` of the layout** [J] discharged (`E2E.Fl4Step.ser`'s / `E2EFl4A`'s `RegionOK K0`). -/
 theorem regionOK_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : RegionOK (layoutA H (L.ksb s) n OS U) :=
-  regionOK_of (layP_of_P1 E P hcs hn)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    RegionOK (layoutAS H (L.ksb s) n Sl U) :=
+  regionOK_of (layP_of_P1 E P hcs hn hSl)
 
 /-- **`UserOK` of the layout** [J] discharged. -/
 theorem userOK_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
-    Fl4ProofsA64.P2.E2E.UserOK (layoutA H (L.ksb s) n OS U) :=
-  userOK_of (layP_of_P1 E P hcs hn)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    Fl4ProofsA64.P2.E2E.UserOK (layoutAS H (L.ksb s) n Sl U) :=
+  userOK_of (layP_of_P1 E P hcs hn hSl)
 
 /-! ## The layout facts `regionOKX_of` takes -/
 
-/-- The TCBs' slots `0..5` are slots of the layout. -/
-theorem tslots_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) :
-    ∀ t, (layoutA H (L.ksb s) n OS U).heap t = some .tcb → ∀ i : U64, i.val < 6 →
-      slotIdx t i ∈ (layoutA H (L.ksb s) n OS U).slots := by
-  intro t ht i hi
-  refine ⟨P.tslot t ht i hi, fun t' ht' ⟨h1, h2⟩ => ?_⟩
+theorem slotIdx_in (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) {t i : U64} (ht : H t = some .tcb)
+    (hi : i.val < 7) : (slotIdx t i).val = t.val + 32 * i.val ∧ t.val % 4096 = 0 ∧ t.val + 4096 ≤ 2 ^ 64 := by
   have hf := E.heap.fits t _ ht
   have ha := E.heap.align t _ ht
   simp only [HKind.bits] at hf ha
-  have hv : (slotIdx t i).val = t.val + 32 * i.val := slj_slotIdx_val (by omega)
+  exact ⟨slj_slotIdx_val (by omega), by omega, by omega⟩
+
+/-- (gen 3) **A TCB's seven slots are slots of `layoutA`, TCB slots.** -/
+theorem tslots_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) {t : U64}
+    (ht : H t = some .tcb) {i : U64} (hi : i.val < 7) :
+    slotIdx t i ∈ (layoutA H (L.ksb s) n OS U).slots ∧ TcbSlot (layoutA H (L.ksb s) n OS U) (slotIdx t i) := by
+  obtain ⟨hv, -, -⟩ := slotIdx_in E ht hi
+  exact ⟨P.tslot t ht i hi, t, ht, by rw [hv]; omega, by rw [hv]; omega⟩
+
+/-- A TCB's slots `0..5` are slots of `layoutA6`. -/
+theorem tslots6_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) :
+    ∀ t, (layoutA6 H (L.ksb s) n OS U).heap t = some .tcb → ∀ i : U64, i.val < 6 →
+      slotIdx t i ∈ (layoutA6 H (L.ksb s) n OS U).slots := by
+  intro t ht i hi
+  refine ⟨P.tslot t ht i (by omega), fun t' ht' ⟨h1, h2⟩ => ?_⟩
+  obtain ⟨hv, ha, hf⟩ := slotIdx_in E ht (i := i) (by omega)
   rw [hv] at h1 h2
   by_cases e : t' = t
   · subst e; omega
@@ -202,7 +223,7 @@ theorem tslots_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H
 
 /-- User words are off the endpoints and replies. -/
 theorem userEp_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
-    ∀ x ∈ (layoutA H (L.ksb s) n OS U).user, ∀ p k, (layoutA H (L.ksb s) n OS U).heap p = some k →
+    ∀ x ∈ (layoutAS H (L.ksb s) n Sl U).user, ∀ p k, (layoutAS H (L.ksb s) n Sl U).heap p = some k →
       (k = .ep ∨ k = .reply) → ¬ InW p (2 ^ k.bits) x := by
   intro x hx p k hp hk hin
   obtain ⟨hO, hΩ⟩ := E.uw hx
@@ -218,18 +239,18 @@ theorem userEp_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
 
 /-- User words are off the nodes of the layout's cores. -/
 theorem userNode_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) :
-    ∀ x ∈ (layoutA H (L.ksb s) n OS U).user, ∀ c, ¬ InNode (layoutA H (L.ksb s) n OS U) c x := by
+    ∀ x ∈ (layoutAS H (L.ksb s) n Sl U).user, ∀ c, ¬ InNode (layoutAS H (L.ksb s) n Sl U) c x := by
   intro x hx c ⟨hc, h1, h2⟩
   have := (E.uw hx).1.2.2 c ((hcs c).2 hc)
-  simp only [LawfulStore.nodeBase, layoutA] at this h1 h2
+  simp only [LawfulStore.nodeBase, layoutAS] at this h1 h2
   omega
 
 /-- **A word of the kernel-state block outside every node is in no region.** -/
 theorem none_of_block (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {b : U64}
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) {b : U64}
     (h1 : (L.ksb s).val ≤ b.val) (h2 : b.val < (L.ksb s).val + 788736)
-    (hnd : ∀ c, ¬ InNode (layoutA H (L.ksb s) n OS U) c b) : region (layoutA H (L.ksb s) n OS U) b = .none := by
-  have h := layP_of_P1 E P hcs hn
+    (hnd : ∀ c, ¬ InNode (layoutAS H (L.ksb s) n Sl U) c b) : region (layoutAS H (L.ksb s) n Sl U) b = .none := by
+  have h := layP_of_P1 E P hcs hn hSl
   have hobj : ∀ p k, H p = some k → ¬ InW p (2 ^ k.bits) b := by
     intro p k hp ⟨g1, g2⟩
     rcases P.ks p k hp with e | e <;> omega
@@ -247,12 +268,12 @@ theorem none_of_block (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st 
 
 /-- The kernel globals of the first 256 bytes are in no region. -/
 theorem ksNone_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
-    ∀ b, Aligned b → (layoutA H (L.ksb s) n OS U).ksb.val ≤ b.val →
-      b.val < (layoutA H (L.ksb s) n OS U).ksb.val + 256 → region (layoutA H (L.ksb s) n OS U) b = .none := by
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    ∀ b, Aligned b → (layoutAS H (L.ksb s) n Sl U).ksb.val ≤ b.val →
+      b.val < (layoutAS H (L.ksb s) n Sl U).ksb.val + 256 → region (layoutAS H (L.ksb s) n Sl U) b = .none := by
   intro b _ h1 h2
-  simp only [layoutA] at h1 h2
-  exact none_of_block E P hcs hn h1 (by omega) fun c ⟨_, g1, _⟩ => by simp only [layoutA] at g1; omega
+  simp only [layoutAS] at h1 h2
+  exact none_of_block E P hcs hn hSl h1 (by omega) fun c ⟨_, g1, _⟩ => by simp only [layoutAS] at g1; omega
 
 theorem atAF_val (hf : (L.ksb s).val + 788736 ≤ 2 ^ 64) {hi : U64} (hhi : hi.val < 128) :
     (atAF (L.ksb s) hi).val = (L.ksb s).val + 772352 + 8 * hi.val := by
@@ -262,37 +283,53 @@ theorem atAF_val (hf : (L.ksb s).val + 788736 ≤ 2 ^ 64) {hi : U64} (hhi : hi.v
 
 /-- **The ASID table is in no region and aligned** (`RegionOKX.asidT`, `IrqLay.tab`'s first half). -/
 theorem asidTab_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
-    ∀ hi : U64, hi.val < 128 → region (layoutA H (L.ksb s) n OS U) (atAF (L.ksb s) hi) = .none ∧
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    ∀ hi : U64, hi.val < 128 → region (layoutAS H (L.ksb s) n Sl U) (atAF (L.ksb s) hi) = .none ∧
       Aligned (atAF (L.ksb s) hi) := by
   intro hi hhi
   have hv := atAF_val E.ksw hhi
   have h8 := E.ksb8
-  refine ⟨none_of_block E P hcs hn (by omega) (by omega) fun c ⟨hc, _, g2⟩ => ?_, by unfold Aligned; omega⟩
-  simp only [layoutA] at hc g2
+  refine ⟨none_of_block E P hcs hn hSl (by omega) (by omega) fun c ⟨hc, _, g2⟩ => ?_, by unfold Aligned; omega⟩
+  simp only [layoutAS] at hc g2
   omega
 
-/-- **`RegionOKX` of the layout** [J] discharged (`sl_localPathG`'s `hX`). -/
+/-- No slot of `layoutA6` lies in a TCB's words from offset 192 (`regionOKX_of`'s `h6`). -/
+theorem slots6_off (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
+    ∀ t, (layoutA6 H (L.ksb s) n OS U).heap t = some .tcb → ∀ q ∈ (layoutA6 H (L.ksb s) n OS U).slots,
+      ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096) := fun t ht _ hq => hq.2 t ht
+
+/-- **`RegionOKX` of `layoutA6`** [J] discharged (`sl_localPathG`'s `hX`; `RegionOKX.tcbW` reads TCB words from
+offset 192, so the layout drops slot 6, module docstring). -/
 theorem regionOKX_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : RegionOKX (layoutA H (L.ksb s) n OS U) :=
-  regionOKX_of (layP_of_P1 E P hcs hn) (tslots_of_P1 E P) (userEp_of_P1 E) (userNode_of_P1 E hcs)
-    (ksNone_of_P1 E P hcs hn) (asidTab_of_P1 E P hcs hn)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : RegionOKX (layoutA6 H (L.ksb s) n OS U) :=
+  regionOKX_of (layP_of_P1 E P hcs hn slots6_sub) (slots6_off E) (tslots6_of_P1 E P) (userEp_of_P1 E)
+    (userNode_of_P1 E hcs) (ksNone_of_P1 E P hcs hn slots6_sub) (asidTab_of_P1 E P hcs hn slots6_sub)
 
 /-! ## `VmLayA`, `StLay` -/
 
-/-- User words are in no region. -/
+/-- **User words are in no region.** -/
 theorem userNone_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
-    ∀ b ∈ U, region (layoutA H (L.ksb s) n OS U) b = .none := by
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    ∀ b ∈ U, region (layoutAS H (L.ksb s) n Sl U) b = .none := by
   intro b hb
-  by_contra hne
-  exact (regionOKX_of_P1 E P hcs hn).kern b hne hb
+  have h := layP_of_P1 E P hcs hn hSl
+  have hE := userEp_of_P1 (n := n) (Sl := Sl) E b hb
+  have hu := h.user b hb
+  unfold region
+  rw [dif_neg (fun ⟨c, hc⟩ => userNode_of_P1 E hcs b hb c hc),
+    dif_neg (fun ⟨p, hp, hpb⟩ => h.userSlot b hb p hp hpb), dif_neg (fun ⟨t, ht, htb⟩ => hu t _ ht (Or.inl rfl) htb),
+    dif_neg (fun ⟨p, hp, hpb⟩ => hu p _ hp (Or.inr (Or.inl rfl)) hpb), dif_neg, dif_neg]
+  · rintro ⟨p, z, hp, hpb⟩
+    exact hu p _ hp (Or.inr (Or.inr ⟨z, rfl⟩)) hpb
+  · rintro ⟨p, ⟨hp, hpb⟩ | ⟨hp, hpb⟩⟩
+    · exact hE p _ hp (Or.inl rfl) hpb
+    · exact hE p _ hp (Or.inr rfl) hpb
 
-/-- **`VmLayA` of the layout** [J] discharged (`VmFPremA.lay`, `VxLay.base`). -/
+/-- **`VmLayA` of `layoutA`** [J] discharged (`VmFPremA.lay`, `VxLay.base`; gen 3: TCB words from 224, seven
+slots). -/
 theorem vmLayA_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
     (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : VmLayA (layoutA H (L.ksb s) n OS U) := by
-  have h := layP_of_P1 E P hcs hn
-  have X := regionOKX_of_P1 E P hcs hn
+  have h := layP_of_P1 E P hcs hn (Sl := OS) fun _ h => h
   have h8 := E.ksb8
   refine
     { node := fun c b hb => slj_region_node hb
@@ -301,20 +338,20 @@ theorem vmLayA_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H
       rpw := fun p hp b hb => h.slj_region_obj hp (Or.inr rfl) hb
       slot8 := fun p hp => by have := (h.slot p hp).1; omega
       tcbA := fun t ht => E.sq.choose_spec.choose_spec.tcbs t ht
-      user := fun b hb => ⟨userNone_of_P1 E P hcs hn b hb, ?_⟩
+      user := fun b hb => ⟨userNone_of_P1 E P hcs hn (fun _ h => h) b hb, ?_⟩
       slotw := fun p hp b hb => h.slj_region_slot hp hb
-      slotf := fun p hp => E.os.fit p hp.1
+      slotf := fun p hp => E.os.fit p hp
       tslot := fun t ht i sl hs hi => ?_
-      ks := X.ks
+      ks := ksNone_of_P1 E P hcs hn fun _ h => h
       ksf := ⟨h8, by have := E.ksw; show (L.ksb s).val + 223488 ≤ 2 ^ 64; omega⟩
       scw := fun p z hp b hb => h.region_sc hp hb }
   · have hv := h.tcb_fld ht h2
     exact h.region_tcb ht ⟨by omega, by omega⟩ (by omega)
   · rintro ⟨g1, g2⟩
-    simp only [layoutA] at g1 g2
+    simp only [layoutAS] at g1 g2
     rcases P.userKs b hb with e | e <;> omega
   · obtain rfl : sl = slotIdx t i := Result.ok_injective (hs.symm.trans (tcb_slot_val t i))
-    exact ⟨(X.tslot t ht i hi).1, (X.tslot t ht i hi).2.1⟩
+    exact tslots_of_P1 E P ht hi
 
 theorem ks_off_val (hf : (L.ksb s).val + 788736 ≤ 2 ^ 64) {o : U64} (ho : o.val < 788736) :
     (core.num.U64.wrapping_add (L.ksb s) o).val = (L.ksb s).val + o.val := by
@@ -322,31 +359,32 @@ theorem ks_off_val (hf : (L.ksb s).val + 788736 ≤ 2 ^ 64) {o : U64} (ho : o.va
 
 /-- A word of the first 256 bytes of the block: region `.none`, aligned when its offset is, no user word. -/
 theorem ksW_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {o : U64} (ho : o.val < 256) (h8 : o.val % 8 = 0) :
-    region (layoutA H (L.ksb s) n OS U) (core.num.U64.wrapping_add (L.ksb s) o) = .none ∧
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) {o : U64} (ho : o.val < 256)
+    (h8 : o.val % 8 = 0) :
+    region (layoutAS H (L.ksb s) n Sl U) (core.num.U64.wrapping_add (L.ksb s) o) = .none ∧
       Aligned (core.num.U64.wrapping_add (L.ksb s) o) ∧ core.num.U64.wrapping_add (L.ksb s) o ∉ U := by
   have hv := ks_off_val E.ksw (o := o) (by omega)
   have hk := E.ksb8
   have ha : Aligned (core.num.U64.wrapping_add (L.ksb s) o) := by unfold Aligned; omega
-  refine ⟨ksNone_of_P1 E P hcs hn _ ha (by simp only [layoutA]; omega) (by simp only [layoutA]; omega), ha,
+  refine ⟨ksNone_of_P1 E P hcs hn hSl _ ha (by simp only [layoutAS]; omega) (by simp only [layoutAS]; omega), ha,
     fun hu => ?_⟩
   rcases P.userKs _ hu with e | e <;> omega
 
 /-- **`StLay` of the layout** [J] discharged (`TCB_SetTimer`'s and the timer interrupt's layout facts), over P1's
 set convention (`T = H.tcbs`, `Scs = H.scs`, `Z = H.scBits`). -/
 theorem stLay_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
-    StLay (layoutA H (L.ksb s) n OS U) st H.tcbs H.scs H.scBits s := by
-  have h := layP_of_P1 E P hcs hn
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    StLay (layoutAS H (L.ksb s) n Sl U) st H.tcbs H.scs H.scBits s := by
+  have h := layP_of_P1 E P hcs hn hSl
   obtain ⟨Q, R, q⟩ := E.sq
   have hcd : layout.ks.CUR_DOMAIN.val = 8 := by simp [layout.ks.CUR_DOMAIN]
   have hdt : layout.ks.DOMAIN_TIME.val = 16 := by simp [layout.ks.DOMAIN_TIME]
-  have w1 := ksW_of_P1 E P hcs hn (o := layout.ks.CUR_DOMAIN) (by omega) (by omega)
-  have w2 := ksW_of_P1 E P hcs hn (o := layout.ks.DOMAIN_TIME) (by omega) (by omega)
+  have w1 := ksW_of_P1 E P hcs hn hSl (o := layout.ks.CUR_DOMAIN) (by omega) (by omega)
+  have w2 := ksW_of_P1 E P hcs hn hSl (o := layout.ks.DOMAIN_TIME) (by omega) (by omega)
   refine ⟨fun o ho => ?_, fun t ht k h1 h2 => ?_, fun p hp b hb => ?_, w1.1, w2.1, w1.2.1, w2.2.1,
-    userNone_of_P1 E P hcs hn, w1.2.2, w2.2.2⟩
+    userNone_of_P1 E P hcs hn hSl, w1.2.2, w2.2.2⟩
   · have hv := nodeAt_val (q.nodes _ q.cur) ho
-    refine slj_region_node ⟨(hcs _).1 q.cur, ?_, ?_⟩ <;> simp only [layoutA] <;> rw [hv] <;>
+    refine slj_region_node ⟨(hcs _).1 q.cur, ?_, ?_⟩ <;> simp only [layoutAS] <;> rw [hv] <;>
       simp only [LawfulStore.nodeBase] <;> omega
   · have hv := h.tcb_fld ht h2
     exact h.region_tcb ht ⟨by omega, by omega⟩ (by omega)
@@ -356,17 +394,13 @@ theorem stLay_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H 
 
 /-! ## The pools -/
 
-/-- **A pool word the table names is in no region, aligned and no user word** (`SlAccK.pool`, `IrqLay.tab`'s second
-half, `SlNUK.pool`). -/
-theorem asidPool_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
-    ∀ hi : U64, hi.val < 128 → L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 → ∀ lo : U64, lo.val < 512 →
-      Aligned (peAF (L.mem s (atAF (L.ksb s) hi)) lo) ∧
-      region (layoutA H (L.ksb s) n OS U) (peAF (L.mem s (atAF (L.ksb s) hi)) lo) = .none ∧
-      peAF (L.mem s (atAF (L.ksb s) hi)) lo ∉ U := by
-  intro hi hhi h0 lo hlo
-  have h := layP_of_P1 E P hcs hn
-  have hv := atAF_val E.ksw hhi
+/-- A pool the table names: a pool of `Pp`, a 4 KiB `other` object, and its word `lo` inside it. -/
+theorem poolW_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) {hi lo : U64}
+    (hhi : hi.val < 128) (h0 : L.mem s (atAF (L.ksb s) hi) ≠ 0#u64) (hlo : lo.val < 512) :
+    (L.mem s (atAF (L.ksb s) hi) ∈ Pp ∧ H (L.mem s (atAF (L.ksb s) hi)) = some (.other 12)) ∧
+      (peAF (L.mem s (atAF (L.ksb s) hi)) lo).val = (L.mem s (atAF (L.ksb s) hi)).val + 8 * lo.val ∧
+      (L.mem s (atAF (L.ksb s) hi)).val % 4096 = 0 ∧
+      InW (L.mem s (atAF (L.ksb s) hi)) (2 ^ (HKind.other 12).bits) (peAF (L.mem s (atAF (L.ksb s) hi)) lo) := by
   have hov : (core.num.U64.wrapping_add 772352#u64 (core.num.U64.wrapping_mul hi 8#u64)).val =
       772352 + 8 * hi.val := by
     simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
@@ -382,15 +416,27 @@ theorem asidPool_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st
     unfold peAF
     simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
     omega
-  have hin : InW p (2 ^ (HKind.other 12).bits) (peAF p lo) := by
-    simp only [HKind.bits]; constructor <;> omega
-  refine ⟨by unfold Aligned; omega, ?_, fun hu => P.poolU p hP _ hu ⟨by omega, by omega⟩⟩
+  exact ⟨⟨hP, hp⟩, hpv, ha, by simp only [HKind.bits]; constructor <;> omega⟩
+
+/-- **A pool word the table names is in no region, aligned and no user word** (`SlAccK.pool`, `IrqLay.tab`'s second
+half, `SlNUK.pool`). -/
+theorem asidPool_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) (hSl : ∀ x ∈ Sl, x ∈ OS) :
+    ∀ hi : U64, hi.val < 128 → L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 → ∀ lo : U64, lo.val < 512 →
+      Aligned (peAF (L.mem s (atAF (L.ksb s) hi)) lo) ∧
+      region (layoutAS H (L.ksb s) n Sl U) (peAF (L.mem s (atAF (L.ksb s) hi)) lo) = .none ∧
+      peAF (L.mem s (atAF (L.ksb s) hi)) lo ∉ U := by
+  intro hi hhi h0 lo hlo
+  have h := layP_of_P1 E P hcs hn hSl
+  obtain ⟨hp, hpv, hpa, hin⟩ := poolW_of_P1 E P hhi h0 hlo
+  generalize L.mem s (atAF (L.ksb s) hi) = p at hp hpv hpa hin ⊢
+  refine ⟨by unfold Aligned; omega, ?_, fun hu => P.poolU p hp.1 _ hu ⟨by omega, by omega⟩⟩
   have hk : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → ¬ InW q (2 ^ k.bits) (peAF p lo) := by
     intro q k hq hk' hq'
-    obtain ⟨-, e⟩ := h.uniq hp hq hin hq'
+    obtain ⟨-, e⟩ := h.uniq hp.2 hq hin hq'
     exact hk' 12 e.symm
   unfold region
-  rw [dif_neg (h.no_node hp hin), dif_neg, dif_neg (fun ⟨t, ht, htb⟩ => hk t _ ht (by intro z e; cases e) htb),
+  rw [dif_neg (h.no_node hp.2 hin), dif_neg, dif_neg (fun ⟨t, ht, htb⟩ => hk t _ ht (by intro z e; cases e) htb),
     dif_neg (fun ⟨q, hq, hqb⟩ => hk q _ hq (by intro z e; cases e) hqb), dif_neg, dif_neg]
   · rintro ⟨q, z, hq, hqb⟩
     exact hk q _ hq (by intro z' e; cases e) hqb
@@ -398,32 +444,32 @@ theorem asidPool_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st
     · exact hk q _ hq (by intro z e; cases e) hqb
     · exact hk q _ hq (by intro z e; cases e) hqb
   · rintro ⟨x, hx, b1, b2⟩
-    obtain ⟨-, q', k', hq', g1, g2, -, -⟩ := P.slot x hx.1
-    have e' := (h.uniq hq' hp ⟨by omega, by omega⟩ hin).1
+    obtain ⟨-, q', k', hq', g1, g2, -, -⟩ := P.slot x (hSl x hx)
+    have e' := (h.uniq hq' hp.2 ⟨by omega, by omega⟩ hin).1
     rw [e'] at g1
-    exact P.poolNS p hP x hx.1 ⟨g1, by omega⟩
+    exact P.poolNS p hp.1 x (hSl x hx) ⟨g1, by omega⟩
 
 /-- **The table half of `AsidOff`** at an `Ω` holding the table words (x86_64's `OmegaU`: `Heap.omega` with the
 VSpace words added), off `Sg = H.frame` (the table lies in no heap object). -/
-theorem asidTabOff_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) {hi : U64} (hhi : hi.val < 128) :
-    atAF (L.ksb s) hi ∉ H.frame := by
+theorem asidTabOff_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) {hi : U64}
+    (hhi : hi.val < 128) : atAF (L.ksb s) hi ∉ H.frame := by
   rintro ⟨-, p, k, hp, -, g1, g2⟩
   have hv := atAF_val E.ksw hhi
   rcases P.ks p k hp with e | e <;> omega
 
 /-- **P2-A64S gen 5's proposed `SlNUK`** (the region-`.none` kernel words the syscall path reads are no user words),
 its three fields, discharged. -/
-theorem slNUK_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) :
+theorem slNUK_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) :
     (∀ b, Aligned b → (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + 256 → b ∉ U) ∧
     (∀ hi : U64, hi.val < 128 → atAF (L.ksb s) hi ∉ U) ∧
     (∀ hi : U64, hi.val < 128 → L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 → ∀ lo : U64, lo.val < 512 →
       peAF (L.mem s (atAF (L.ksb s) hi)) lo ∉ U) := by
-  refine ⟨fun b _ h1 h2 hb => ?_, fun hi hhi hb => ?_, fun hi hhi h0 lo hlo =>
-    (asidPool_of_P1 E P hcs hn hi hhi h0 lo hlo).2.2⟩
+  refine ⟨fun b _ h1 h2 hb => ?_, fun hi hhi hb => ?_, fun hi hhi h0 lo hlo hu => ?_⟩
   · rcases P.userKs b hb with e | e <;> omega
   · have hv := atAF_val E.ksw hhi
     rcases P.userKs _ hb with e | e <;> omega
+  · obtain ⟨hp, hpv, -, -⟩ := poolW_of_P1 E P hhi h0 hlo
+    exact P.poolU _ hp.1 _ hu ⟨by omega, by omega⟩
 
 end
 

@@ -1,10 +1,10 @@
 /-
-# P2 (AArch64, A64-P3 gen 2, stage S1b): the `ARMVCPURun` layout facts at the bridge layout
+# P2 (AArch64, A64-P3 gens 2–3, stage S1b): the `ARMVCPURun` layout facts at the bridge layout
 
 `layoutVA`: `layoutA` (`P2/S1bLay.lean`) with P1's VCPU set `Vc` and the `VCPU` words read off memory `m`. At it,
 P2-A64V gen 3's conventions and its premises `VmLayA` / `RegionOK` become theorems:
 
-* `vcLink_of_P1`: `VcLink` [J] (P2-A64V's layout convention) holds by construction (user words `U`);
+* (gen 3: at the seven-slot `layoutA`, slots = `OS`) `vcLink_of_P1`: `VcLink` [J] (P2-A64V's layout convention) holds by construction (user words `U`);
 * `vxLay_of_P1`: `VxLay` [J] from `EntryInvA`, `PlaceA` and P1's VCPU typing `VcOK` / `VcTy` (`vxLayA_of`);
 * `regionOKV_of_P1`: `RegionOKV` [J] from the same and `hVH` (P2-A64V's `VcpuHeapA` convention: the VCPUs are
   4 KiB `other` heap objects; not an A64 P1 fact on this base, the held `QueueVcTy` edits);
@@ -41,7 +41,7 @@ def layoutVA (H : Heap) (ksb : U64) (n : Nat) (OS U Vc : Set U64) (m : U64 → U
 /-- `VcLink` [J] holds by construction. -/
 theorem vcLink_of_P1 (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (m : U64 → U64) :
     VcLink (layoutVA H (L.ksb s) n OS U Vc m) Cs H.ntfns OS Vc U :=
-  ⟨rfl, fun _ h => h, fun _ h => h.1, fun c hc => (hcs c).2 hc, fun _ h => h⟩
+  ⟨rfl, fun _ h => h, fun _ h => h, fun c hc => (hcs c).2 hc, fun _ h => h⟩
 
 /-- **`VxLay` of the layout** [J] discharged, from P1's VCPU typing. -/
 theorem vxLay_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
@@ -57,7 +57,7 @@ theorem regionOKV_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA s
     (hVH : ∀ v ∈ Vc, H v = some (.other 12)) (hF : VcOK H.tcbs H.scs H.scBits OS Vc U)
     (hT : VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc U s) :
     RegionOKV (layoutVA H (L.ksb s) n OS U Vc m) :=
-  regionOKVA_of (regionOK_of_P1 E P hcs hn) (vmLayA_of_P1 E P hcs hn) E.heap hVH (vcLink_of_P1 hcs m) hF hT
+  regionOKVA_of (regionOK_of_P1 E P hcs hn fun _ h => h) (vmLayA_of_P1 E P hcs hn) E.heap hVH (vcLink_of_P1 hcs m) hF hT
     E.sq rfl
 
 /-- `VcpuOfOK` at the memory the layout's record is read from. -/

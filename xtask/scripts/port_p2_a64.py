@@ -915,8 +915,13 @@ MODULES.update({
     'AccessVmPre': {
         'imports': {'Fl4Proofs.P2.AccessIoOwn': 'Fl4ProofsA64.P2.VmRBase', 'Fl4Proofs.P2.AccessVmF': None},
         'drop': ['VmLay'],
-        'subs': [('13568', '223488')],
+        # (A64-P3 gen 3, the 224 ruling) the TCB-word bound 224 and the seven TCB slots (`VmLayA.tcbw` / `.tslot`).
+        'subs': [('13568', '223488'), ('192', '224')],
         'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('(h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :',
+                  '(h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :  -- a64: 6->7'),
+                 ('/-- A thread\'s own capability slot `i < 6` (gate-owned). -/',
+                  '/-- A thread\'s own capability slot `i < 7` (gate-owned; AArch64 `NUM_SLOTS` = 7). -/'),
                  ('  lay : VmLay K\n', '  lay : VmLayA K  -- a64: x86_64 `VmLay` (`IoLay` + `epw` / `rpw`)\n'),
                  ('obtain ⟨h8, hf⟩ := P.lay.io.slot8 sl h\n',
                   'have h8 := P.lay.slot8 sl h\n  have hf := P.lay.slotf sl h  -- a64: `VmLayA` splits x86_64 `slot8`\n'),
@@ -1717,6 +1722,33 @@ def generate(root, mod):
     return dst, STAMP % src_mod + rules.get('head', '') + port_text(text, rules)
 
 
+_SLJ_TCB6 = '''/-- (AArch64, gen 3) A TCB word from offset 192 is the TCB's when no slot of the layout lies in the TCB's words
+from offset 192 (`LayP` alone allows the seventh slot, offsets 192..224). -/
+theorem _root_.Fl4ProofsA64.P2.OwnMap.LayP.slj_region_tcb6 (h : LayP K)
+    (h6 : ∀ t, K.heap t = some .tcb → ∀ q ∈ K.slots, ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096))
+    {t b : U64} (ht : K.heap t = some .tcb) (hb : InW t (2 ^ 12) b) (h192 : t.val + 192 ≤ b.val) :
+    region K b = .tcb t := by
+  have hex : ∃ t, K.heap t = some .tcb ∧ InW t (2 ^ 12) b := ⟨t, ht, hb⟩
+  have hns : ¬ ∃ q ∈ K.slots, InW q 32 b := by
+    rintro ⟨q, hq, hqb⟩
+    obtain ⟨h32, q', k', hq', g1, g2, g3, -⟩ := h.slot q hq
+    obtain ⟨b1, b2⟩ := hqb
+    obtain ⟨b3, b4⟩ := hb
+    obtain ⟨e1, e2⟩ := h.uniq hq' ht ⟨by omega, by omega⟩ ⟨b3, b4⟩
+    subst e2
+    have g4 := g3 rfl
+    rw [e1] at g1 g4
+    have ha := h.heap.align _ _ ht
+    simp only [HKind.bits] at ha
+    exact h6 _ ht q hq ⟨by omega, by omega⟩
+  unfold region
+  rw [dif_neg (h.no_node ht hb), dif_neg hns, dif_pos hex]
+  have hc := Classical.choose_spec hex
+  rw [(h.uniq hc.1 ht hc.2 hb).1]
+
+'''
+
+
 MODULES['SlJEnt@SlJLayA'] = {
     'cut': [('/-\n# P2 (line slj)', 'import Fl4Proofs.P2.SlLP'),
             ('/-! ## The bundled entry premise -/', 'end Fl4Proofs.P2.PathObl')],
@@ -1731,7 +1763,18 @@ AArch64 delta: the ASID table's 128 entries (`asidT`). No premises beyond the th
 ''',
     'imports': {'Fl4Proofs.P2.SlLP': 'Fl4ProofsA64.P2.SlLay', 'Fl4Proofs.P2.OwnJAtZ': 'Fl4ProofsA64.P2.OwnLayout',
                 'Fl4Proofs.P3.XTopJointEntryInv29': None},
-    'text': [('(hasid : ∀ hi : U64, hi.val < 2048 →', '(hasid : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   ')],
+    'text': [('(hasid : ∀ hi : U64, hi.val < 2048 →', '(hasid : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   '),
+             # gen 3 (A64-P3 S1b, after the 224 ruling): `LayP` lets a TCB's slots reach offset 224 (seven slots), while
+             # `RegionOKX.tcbW` (P2-A64S `SlLay`) reads TCB words from offset 192; `regionOKX_of` takes `h6` (no slot of
+             # the layout in a TCB's words from 192) and proves `tcbW` by `LayP.slj_region_tcb6`.
+             ('/-- **`RegionOKX` from the placement** `LayP` and four layout facts',
+              _SLJ_TCB6 + '/-- **`RegionOKX` from the placement** `LayP` and four layout facts'),
+             ('facts (`ks`, `asidT`, as in `RegionOKX`). -/\ntheorem regionOKX_of (h : LayP K)\n',
+              'facts (`ks`, `asidT`, as in `RegionOKX`). AArch64 (gen 3): `h6`, no slot in a TCB\'s words from offset\n'
+              '192 (`LayP` allows slots up to offset 224). -/\ntheorem regionOKX_of (h : LayP K)\n'
+              '    (h6 : ∀ t, K.heap t = some .tcb → ∀ q ∈ K.slots, ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096))  -- a64\n'),
+             ('    exact ⟨h.region_tcb ht ⟨by unfold fld at hv; omega',
+              '    exact ⟨h.slj_region_tcb6 h6 ht ⟨by unfold fld at hv; omega')],
 }
 # --- end A64-S1B ---
 
