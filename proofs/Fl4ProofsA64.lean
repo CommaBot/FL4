@@ -399,3 +399,6 @@ import Fl4ProofsA64.P1.MdbTabKeep
 import Fl4ProofsA64.P1.MdbRtArm
 import Fl4ProofsA64.P1.MdbPoolDelR
 import Fl4ProofsA64.P1.MdbHiVsArm
+import Fl4ProofsA64.P1.MdbTcbArmQ
+import Fl4ProofsA64.P1.MdbRvPool
+import Fl4ProofsA64.P1.MdbCnDelArm

@@ -22,6 +22,9 @@ P1 (aarch64, gen 93): **the revoke loop keeps `SysL ∧ SymL`** (Architect rulin
   of the invoked slot, interrupt.rs:81–83) is deleted by `cdt.delete.irqQ`, any other child by `cdt.delete.delQ`
   (in the domain, `XQ` by `DomQ`). (gen 94: the gen-93 restriction `IrqZ` — every IRQ-node slot `Null` at the start
   — is dropped, with `IrqZ` / `IrqZ.of_k` / `IrqZ.not_isl`.)
+* (gen 145) **`cdt.revoke.gen`**: the revoke loop with an extra predicate `Pr` carried by each child's deletion and
+  each preemption point from a `DelQ` state (MdbRvPool's pool carry); `cdt.revoke.delQ` is now its `Pr := True`
+  instance (body changed, statement unchanged).
 
 Named premises: none. **Case fact (reported)** of `cdt.revoke.delQ`:
 * **`hDall`**: the deletion domain `D` holds every `OS` slot off the IRQ node (with `DelS.irq`'s `IrqOK`, `D` is
@@ -275,6 +278,74 @@ theorem sched.preemption_point.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.k
 /-! ## The revoke loop -/
 
 set_option maxHeartbeats 2000000 in
+/-- (gen 145) **The revoke loop with an extra predicate `Pr`**, carried by each child's deletion and each preemption
+point from a `DelQ` state (`cdt.revoke.delQ` is its `Pr := True` instance). -/
+theorem cdt.revoke.gen {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c)
+    (hDall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ D) {Pr : S → Prop} {I Is : U64}
+    (hdel : ∀ (s1 : S) (a1 : A) (y : U64), DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s1 → Pr s1 → y ∈ OS →
+      cdt.delete st ar s1 a1 y true ⦃ r => Pr r.2.1 ⦄)
+    (hpre : ∀ (s1 : S) (a1 : A), DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s1 → Pr s1 →
+      sched.preemption_point st ar s1 a1 ⦃ r => Pr r.2.1 ⦄) {a : A} {x : U64}
+    (Q : DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s) (hP : Pr s) (hx : x ∈ OS) :
+    cdt.revoke st ar s a x ⦃ r =>
+      (DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1) ∧ Pr r.2.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  unfold cdt.revoke cdt.revoke_loop
+  apply loop.spec_decr_nat (measure := fun y => y.2.2.val)
+    (inv := fun y => (DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 y.1 ∧ IrqK st (L.ksb s0) s y.1) ∧ Pr y.1)
+  · rintro ⟨s1, a1, fuel⟩ ⟨⟨Q1, k1⟩, p1⟩
+    simp only at Q1 k1 p1
+    dsimp only
+    unfold cdt.revoke_loop.body
+    split
+    swap
+    · first | exact (WP.spec_ok _).2 ⟨⟨Q1, k1⟩, p1⟩ | exact (WP.spec_ok _).2 ⟨Q1, k1, p1⟩
+    rename_i hf
+    have hf' : 0 < fuel.val := by simpa using hf
+    step as ⟨fuel1, hf1⟩
+    rw [next_eq, bind_ok]
+    simp only [obj.Slot.is_null, bind_ok]
+    split
+    · first | exact (WP.spec_ok _).2 ⟨⟨Q1, k1⟩, p1⟩ | exact (WP.spec_ok _).2 ⟨Q1, k1, p1⟩
+    rename_i hn0
+    have hn0' : NxA st s1 x ≠ 0#u64 := by simpa using hn0
+    have hnx : NxA st s1 x ∈ OS := (MdbS.lnk E.os Q1.sys.sys.stz.1.1.mdbS hx).2 hn0'
+    refine WP.spec_bind (P0.cdt.is_mdb_parent_of.p0 st s1 x (NxA st s1 x) hS) fun bp _ => ?_
+    split
+    · have hdel' : cdt.delete st ar s1 a1 (NxA st s1 x) true ⦃ r =>
+          DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s1 r.2.1 ⦄ := by
+        by_cases hnI : IslN (L.ksb s0) (NxA st s1 x)
+        · exact cdt.delete.irqQ E hK hTy hKL Q1 hnI
+        · exact cdt.delete.delQ E hK hTy hKL Q1 hnx hnI (hDall _ hnx hnI)
+      refine WP.spec_bind (WP.spec_and hdel' (hdel s1 a1 _ Q1 p1 hnx)) ?_
+      rintro ⟨r, s2, a2⟩ ⟨⟨Q2, k2⟩, p2⟩
+      try simp only [uncurry_apply_pair] at Q2 k2 p2 ⊢
+      rcases r with _ | e
+      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        refine WP.spec_bind (WP.spec_and (sched.preemption_point.delQ E hK hTy hKL Q2) (hpre s2 a2 Q2 p2)) ?_
+        rintro ⟨rr, s3, a3⟩ ⟨⟨Q3, k3⟩, p3⟩
+        try simp only [uncurry_apply_pair] at Q3 k3 p3 ⊢
+        rcases rr with _ | ee
+        · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+          have hlt : fuel1.val < fuel.val := by omega
+          first
+          | exact (WP.spec_ok _).2 ⟨⟨⟨Q3, (k1.trans k2).trans k3⟩, p3⟩, hlt⟩
+          | exact (WP.spec_ok _).2 ⟨Q3, (k1.trans k2).trans k3, p3, hlt⟩
+        · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+            bind_tc_ok]
+          first
+          | exact (WP.spec_ok _).2 ⟨⟨Q3, (k1.trans k2).trans k3⟩, p3⟩
+          | exact (WP.spec_ok _).2 ⟨Q3, (k1.trans k2).trans k3, p3⟩
+      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+          bind_tc_ok]
+        first | exact (WP.spec_ok _).2 ⟨⟨Q2, k1.trans k2⟩, p2⟩ | exact (WP.spec_ok _).2 ⟨Q2, k1.trans k2, p2⟩
+    · first | exact (WP.spec_ok _).2 ⟨⟨Q1, k1⟩, p1⟩ | exact (WP.spec_ok _).2 ⟨Q1, k1, p1⟩
+  · exact ⟨⟨Q, IrqK.refl s⟩, hP⟩
+
+set_option maxHeartbeats 2000000 in
 /-- **`cdt.revoke` of an `OS` slot keeps `DelQ`** (hence `SysL ∧ SymL`), the IRQ-node slots kept or emptied; case
 fact `hDall` (module docstring). -/
 theorem cdt.revoke.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
@@ -282,58 +353,13 @@ theorem cdt.revoke.delQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
     (hDall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ D) {a : A} {x I Is : U64}
     (Q : DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r =>
-      DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold cdt.revoke cdt.revoke_loop
-  apply loop.spec_decr_nat (measure := fun y => y.2.2.val)
-    (inv := fun y => DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 y.1 ∧ IrqK st (L.ksb s0) s y.1)
-  · rintro ⟨s1, a1, fuel⟩ ⟨Q1, k1⟩
-    simp only at Q1 k1
-    dsimp only
-    unfold cdt.revoke_loop.body
-    split
-    swap
-    · exact (WP.spec_ok _).2 ⟨Q1, k1⟩
-    rename_i hf
-    have hf' : 0 < fuel.val := by simpa using hf
-    step as ⟨fuel1, hf1⟩
-    rw [next_eq, bind_ok]
-    simp only [obj.Slot.is_null, bind_ok]
-    split
-    · exact (WP.spec_ok _).2 ⟨Q1, k1⟩
-    rename_i hn0
-    have hn0' : NxA st s1 x ≠ 0#u64 := by simpa using hn0
-    have hnx : NxA st s1 x ∈ OS := (MdbS.lnk E.os Q1.sys.sys.stz.1.1.mdbS hx).2 hn0'
-    refine WP.spec_bind (P0.cdt.is_mdb_parent_of.p0 st s1 x (NxA st s1 x) hS) fun bp _ => ?_
-    split
-    · have hdel : cdt.delete st ar s1 a1 (NxA st s1 x) true ⦃ r =>
-          DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s1 r.2.1 ⦄ := by
-        by_cases hnI : IslN (L.ksb s0) (NxA st s1 x)
-        · exact cdt.delete.irqQ E hK hTy hKL Q1 hnI
-        · exact cdt.delete.delQ E hK hTy hKL Q1 hnx hnI (hDall _ hnx hnI)
-      refine WP.spec_bind hdel ?_
-      rintro ⟨r, s2, a2⟩ ⟨Q2, k2⟩
-      try simp only [uncurry_apply_pair] at Q2 k2 ⊢
-      rcases r with _ | e
-      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-        refine WP.spec_bind (sched.preemption_point.delQ E hK hTy hKL Q2) ?_
-        rintro ⟨rr, s3, a3⟩ ⟨Q3, k3⟩
-        try simp only [uncurry_apply_pair] at Q3 k3 ⊢
-        rcases rr with _ | ee
-        · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-          refine (WP.spec_ok _).2 ⟨Q3, (k1.trans k2).trans k3, ?_⟩
-          show fuel1.val < fuel.val
-          omega
-        · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            bind_tc_ok]
-          exact (WP.spec_ok _).2 ⟨Q3, (k1.trans k2).trans k3⟩
-      · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-          bind_tc_ok]
-        exact (WP.spec_ok _).2 ⟨Q2, k1.trans k2⟩
-    · exact (WP.spec_ok _).2 ⟨Q1, k1⟩
-  · exact ⟨Q, IrqK.refl s⟩
+      DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ :=
+  WP.spec_mono (cdt.revoke.gen (Pr := fun _ => True) E hK hTy hKL hDall (fun s1 a1 y Q1 _ hy => by
+      by_cases hnI : IslN (L.ksb s0) y
+      · exact WP.spec_mono (cdt.delete.irqQ E hK hTy hKL Q1 hnI) fun _ _ => trivial
+      · exact WP.spec_mono (cdt.delete.delQ E hK hTy hKL Q1 hy hnI (hDall _ hy hnI)) fun _ _ => trivial)
+    (fun s1 a1 Q1 _ => WP.spec_mono (sched.preemption_point.delQ E hK hTy hKL Q1) fun _ _ => trivial) Q trivial hx)
+    fun _ h => h.1
 
 /-- **`cdt.revoke` keeps `SysL ∧ SymL`** (`cdt.revoke.delQ`). -/
 theorem cdt.revoke.sysL {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
