@@ -356,6 +356,8 @@ import Fl4ProofsA64.P1.MdbPoolIdx
 import Fl4ProofsA64.P1.S1aUser
 import Fl4ProofsA64.P1.S1aKsGlob
 import Fl4ProofsA64.P1.S1aPoolRt
+import Fl4ProofsA64.P1.MdbCnArmQ
+import Fl4ProofsA64.P1.S1aFrW
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4666,3 +4668,55 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsFoot
 #print axioms Fl4ProofsA64.P1.W7.R.ST.asW_not_ksFoot
 #print axioms Fl4ProofsA64.P1.W7.R.ST.WritesIn.asW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CpMvR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CpInsR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CpMv.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CpIns.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CpMvR.and
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CpInsR.and
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_copy.genR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_copy.gen
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RtSwPR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RtMvPR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RtSwP.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RtMvP.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.genPR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.genP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApE.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApE.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capability.mask_cap_rights.apE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.update_cap_data.apE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.derive_cap.apE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.apE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.apEM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApI.of
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap.mv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap.ins
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ApMap.sw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CnQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CnQ.rs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.move_cap.cnQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cpMvQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cpInsQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rtSwQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.rtMvQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RtSwPR.and
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RtMvPR.and
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CnPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_copy.cnPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode_rotate.cnPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.cnode_q
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.K8.KW.notAsW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffUt.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.toUb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.toFw
