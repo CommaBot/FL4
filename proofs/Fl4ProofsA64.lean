@@ -619,3 +619,8 @@ import Fl4ProofsA64.P2.InvCMTail8
 import Fl4ProofsA64.P2.InvCMDZ
 import Fl4ProofsA64.P2.InvCMPathZ
 import Fl4ProofsA64.P2.InvLPG4
+import Fl4ProofsA64.P2.InvPmProgSrc
+import Fl4ProofsA64.P2.OwnMapPte
+import Fl4ProofsA64.P2.InvPmJA
+import Fl4ProofsA64.P2.PteLockRSA
+import Fl4ProofsA64.P2.InvPmPlan
