@@ -44,7 +44,9 @@ K) (M.toK K)` [J] S1a):
 * Boot: **`BootVb`** [J] (S1a: `K0 = layoutVA … Ub Vc m` of a typing state, `hVH`), **`BootVb.rok`**: `RegionOKV ∧
   UserOKV` (`regionOKV_Ub`, **`userOKV_Ub`**).
 
-The family and the top over these records follow (step 2).
+**`serializable_fl4_localVXb`**: `serializable_fl4_localVX`'s conclusion over **`fl4LocVB`** with **`vxSlotVB`**,
+the boot `ROK` replaced by `BootVb`. Undischarged: the top's `hA`, `hm` [P], `Fl4StepVA` / `HwStepVA` [P]/[J] as
+before; per slot the records above. No [W].
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
@@ -447,6 +449,32 @@ theorem NbwPremVB.toA {i : NbwArgA S} {K : M.KV} {m : U64 → U64} (h : NbwPremV
 theorem VxPremVB.toA {i : VxArgA S} {K : KLayoutV} {m : U64 → U64} (h : VxPremVB st ar i K m) :
     VxPremVA st ar i K m :=
   ⟨h.hw, h.lv.lay.1, h.lv.lay.2, h.vok, h.g0, h.hmA, h.hlk⟩
+
+variable (st ar hA hm M)
+
+/-- **The `ARMVCPURun` exit slot at the `Ub` bridge** (`vxSlotVA` over `VxPremVB`). -/
+def vxSlotVB : SlotNA vmapV (VxArgA S) := (vxSlotVA st ar hA hm).via (VxPremVB st ar) (fun _ _ _ h => h.toA)
+
+/-- **`fl4LocVA`'s route-C slots at the `Ub` bridge** (records `*PremVB`; `vq` given). -/
+def fl4LocVB {ν : Type} (vq : SlotNA M ν) :
+    Fl4LocVA M (VmFArgA S) (RrArgA S) Empty (StArgA S) (IrqArgA S) (SlArgA S A) (NbwArgA S) ν where
+  vmF := (vmFSlotVA st ar hA hm M).via (VmFPremVB st ar M) (fun _ _ _ h => h.toA)
+  vmR := (rrSlotVA st ar hA hm M).via (RrPremVB st ar M) (fun _ _ _ h => h.toA)
+  io := SlotCA.none
+  st := (stSlotVA st ar hA hm M).via (StPremVB st ar hA hm M) (fun _ _ _ h => h.toA)
+  irq := (irqSlotVA st ar hA hm M).via (IrqPremVB st ar hA hm M) (fun _ _ _ h => h.toA)
+  sl := (slSlotVA st ar hA hm M).via (SlPremVB st ar M) (fun _ _ _ h => h.toA)
+  nbw := (nbwSlotVA st ar hA hm M).via (NbwPremVB st M) (fun _ _ _ h => h.toA)
+  vq := vq
+
+/-- **FL4 (AArch64) end to end under rules 7 and 8, with the `ARMVCPURun` exit, at the `Ub` bridge** (module
+docstring, gen 6): `serializable_fl4_localVX` with the boot `ROK` from `BootVb` and every slot's record at the
+bridge (`*PremVB`, `VxPremVB`). -/
+theorem serializable_fl4_localVXb {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
+    (h0 : Init s0) (hA0 : ArmInv s0) (hB0 : BootVb st K0) (hM0 : MapsVA vmapV K0 s0)
+    (h : ExecVA vmapV ((fl4LocVB st ar hA hm vmapV (vxSlotVB st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
+  serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 h hq
 
 end famB
 
