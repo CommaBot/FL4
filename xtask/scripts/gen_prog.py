@@ -510,6 +510,11 @@ def inst_vars(t):
     """AArch64 only (P2-A64I): the instance names inside a pure term are the files' section variables."""
     if not A64:
         return t
+    # P2-A64I gen 5: `map_err` with a store-free closure instance (`MAPERR_FREE`) is the store-free `R.<inst>.mapErr`,
+    # so the tree takes neither the store nor its state type.
+    for i in MAPERR_FREE:
+        t = re.sub(r'core\.result\.Result\.map_err \(' + re.escape(i) + r' machineStoreInst\) (\w+) \(\)',
+                   lambda m, i=i: f'R.{i}.mapErr {m.group(1)}', t)
     return re.sub(r'\bmachineArchInst\b', 'mA', re.sub(r'\bmachineStoreInst\b', 'mS', t))
 
 
@@ -1078,11 +1083,37 @@ MAPERR = {
 }
 
 
+# P2-A64I gen 5 (AArch64 only): closure instances whose `call_once` reads no store -> (argument type, result type,
+# the `Err e` answer). The tree's `map_err` with such an instance is `R.<inst>.mapErr` (no store, no state type);
+# `R.<inst>.mapErr_eq` (a `reif_simps` rewrite) turns the extracted side's `map_err` into it.
+MAPERR_FREE = {} if not A64 else {
+    'ept.root.closure.Insts.CoreOpsFunctionFnOnceTupleLookupFaultExc':
+        ('core.result.Result Std.U64 error.LookupFault', 'core.result.Result Std.U64 error.Exc',
+         '.Err (error.Exc.Sys (error.SysError.FailedLookup false e))'),
+}
+
+
 def maperr_lemmas(insts):
     out = []
     for i in sorted(insts):
         spec, ar = MAPERR[i]
         ia = 'mS mA' if ar else 'mS'
+        if i in MAPERR_FREE:
+            ta, tr, err = MAPERR_FREE[i]
+            out.append(f'/-- `map_err` with `{i}` (its `call_once` reads no store), store-free. -/')
+            out.append(f'def R.{i}.mapErr (r : {ta}) : Result ({tr}) :=')
+            out.append('  match r with')
+            out.append('  | .Ok v => ok (.Ok v)')
+            out.append(f'  | .Err e => ok ({err})')
+            out.append('')
+            out.append(f'@[reif_simps] theorem R.{i}.mapErr_eq (r : {ta}) :')
+            out.append(f'    core.result.Result.map_err ({CORE}.{i} {ia}) r () = R.{i}.mapErr r := by')
+            out.append(f'  cases r <;> simp [core.result.Result.map_err, {CORE}.{i}, {CORE}.{i}.call_once, R.{i}.mapErr]')
+            out.append('')
+            out.append(f'@[reif_simps] theorem nd.{i}.map_err (r : {ta}) : R.{i}.mapErr r ≠ div := by')
+            out.append(f'  cases r <;> simp [R.{i}.mapErr]')
+            out.append('')
+            continue
         out.append(f'@[reif_simps] theorem nd.{i}.map_err (r : core.result.Result Std.U64 error.LookupFault) :')
         out.append(f'    core.result.Result.map_err ({CORE}.{i} {ia}) r () ≠ div :=')
         out.append(f'  ne_div_of_spec ({PROOFS}.P0.{spec} {ia} r)')
