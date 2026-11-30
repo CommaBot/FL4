@@ -424,6 +424,8 @@ import Fl4ProofsA64.P1.MdbVcArmQ
 import Fl4ProofsA64.P1.MdbVcStQ
 import Fl4ProofsA64.P1.MdbSetTcbQ
 import Fl4ProofsA64.P1.MdbVsFlQ
+import Fl4ProofsA64.P1.S1aPtCap
+import Fl4ProofsA64.P1.S1aVsDec
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5679,3 +5681,54 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCapP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCapP.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCapP.zombie
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCapP.ut
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCapP.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.al_pt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCapP.al
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.invoked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.ofOSK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.ptCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_ptc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NewPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_pt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtArgs.dev11
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.pt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.keptR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptHA
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.vcPtCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_vcPtCapH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.ptCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtCap.ofNull
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootCaps.ptCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.keepZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.keepZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.keepZ_false
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.wr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.wr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.assign
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.assign
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.ofW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.ofW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.addZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.addZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsS1.noTag3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsS1.high511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtTy.noTag3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtTy.high511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoTag3.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HighRoot511.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.ptAsW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.ptAsW_ok
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.keyFresh
