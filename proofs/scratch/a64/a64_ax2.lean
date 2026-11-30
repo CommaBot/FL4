@@ -346,6 +346,8 @@ import Fl4ProofsA64.P1.MdbPoolG
 import Fl4ProofsA64.P1.MdbPoolI
 import Fl4ProofsA64.P1.MdbPoolT
 import Fl4ProofsA64.P1.MdbPoolA
+import Fl4ProofsA64.P1.MdbPoolN
+import Fl4ProofsA64.P1.S1aPlace
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4515,3 +4517,29 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolL
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmLD10
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armLD10
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.set_asid_table.eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capA_wr_off
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RegionOffNodes.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.poolH_inR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.poolH_w
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolW.poolH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolW.newPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.poolOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.poolNamed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert.osK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.fin
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MkPoolQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ksw_of_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tslot_of_tcbSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolOff.word
+#print axioms Fl4ProofsA64.P1.W7.R.ST.poolNS_of_poolOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.poolU_of_poolOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcU_of_vcTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vsTy_entries
