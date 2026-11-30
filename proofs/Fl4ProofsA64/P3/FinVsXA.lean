@@ -155,7 +155,7 @@ theorem fin_ptJXA {ar : machine.Arch A} (J : JAtZAX (L := L) AR Z s a σ m)
   rcases unmap_page_tableXGE J.1.vs J.1.ext hK hT J.2.2.1.obj hIpa h16 va pt with
     ⟨hS1, -, -⟩ | ⟨k, fk, -, hk, hF, hU⟩
   · exact fin_ptJA J hfa hTO hK hT h16 hS1 va pt
-  · rw [hF]; rw [extUnmapTable_runX] at hU; exact ExtUnmapRelE.finJA hk J hfa hTO hEO hU
+  · rw [hF]; rw [extUnmapTable_runX] at hU; exact ExtUnmapRelE.finJA hk.cont J hfa hTO hEO hU
 
 /-- **A mapped frame cap's finaliser leaf with `JAtZAX`, every root kind** (module docstring; `hVa` only for a plain
 frame; x86 `JAtZ.finVsJ`). -/
@@ -173,7 +173,7 @@ theorem fin_frameJXA {ar : machine.Arch A} (J : JAtZAX (L := L) AR Z s a σ m)
     ⟨rfl, hS1, -, -⟩ | ⟨σ', fk, hk, hF, hU⟩
   · rw [if_neg Bool.false_ne_true]
     exact fin_frameJA J hfa hTO hK hT h16 hS1 sz va pptr Rt dev final
-  · rw [hF]; exact ExtUnmapRelE.finJA hk J hfa hTO hEO hU
+  · rw [hF]; exact ExtUnmapRelE.finJA hk.cont J hfa hTO hEO hU
 
 end
 

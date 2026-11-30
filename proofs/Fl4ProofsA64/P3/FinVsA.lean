@@ -103,7 +103,7 @@ theorem fin_ptVA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
         (.archObjectCap (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv)))) true σ) := by
   rcases unmap_page_tableXGE R E hK hT hX hIpa h16 va pt with ⟨-, hF, hU⟩ | ⟨k, fk, -, hk, hF, hU⟩
   · rw [hF]; exact UnmapRelA.finVsA R E hU
-  · rw [hF]; rw [extUnmapTable_runX] at hU; exact ExtUnmapRelE.finVsA hk hU
+  · rw [hF]; rw [extUnmapTable_runX] at hU; exact ExtUnmapRelE.finVsA hk.cont hU
 
 /-- **A mapped frame cap's finaliser leaf** (module docstring; `hVa` only for a plain frame). -/
 theorem fin_frameVA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
@@ -120,7 +120,7 @@ theorem fin_frameVA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   rcases unmap_frameXGE R E hK hT hX hIpa h16 sz va pptr isEpt hVa Rt dev final with
     ⟨rfl, -, hF, hU⟩ | ⟨σ', fk, hk, hF, hU⟩
   · rw [hF, if_neg Bool.false_ne_true]; exact UnmapRelA.finVsA R E hU
-  · rw [hF]; exact ExtUnmapRelE.finVsA hk hU
+  · rw [hF]; exact ExtUnmapRelE.finVsA hk.cont hU
 
 /-! ## FL4's arms -/
 

@@ -25,6 +25,10 @@ at `ARMPageUnmap` on a mapped frame cap and `decode_page_table` at `ARMPageTable
 Q2): `perform_tabUnmapXA`'s `∃ zs` is replaced by that list** (`perform_tabUnmapA` unchanged, now its corollary). The
 zeroing's correspondence and the `JAtZAX` tops are `P3/TabZeroA` / `P3/UnmapTopJA`.
 
+(S3 gen 26, ruling Q4) **Changed statements (forced by Q4)**: `perform_pgUnmapXA` / `perform_tabUnmapXA` expose FL4's
+continuation as a flush of the entry's arch state (`ArchFlE ar a fk`, was `ArchContE fk`), so `P3/UnmapTopJA`'s tops
+relate the returned arch state.
+
 Named premises: none new (`S2IpaE` [P] of `P3/ExtVsTopA`). Lemma hypotheses as `unmap_frameXE` (`hK`, `hT`, `hX`,
 `hVa`). No existing statement changed.
 -/
@@ -159,7 +163,7 @@ theorem perform_pgUnmapXA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     (k : Fl4SpecA64.ExtRootKind)
     (hk : isEpt = false → Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k ∧ k ≠ .stage1)
     (slot : Fl4SpecA64.CslotPtr) :
-    ∃ σu fk, ArchContE fk ∧
+    ∃ σu fk, ArchFlE ar a fk ∧
       Fl4SpecA64.performExtVSpace (Z := Unit) (.pageUnmap k (absFrameE isEpt (specPtr pptr) Rt (frameSizeOfA sz) dev
           (some (BitVec.ofNat 16 asid.val, va.bv))) slot) σ =
         (do Fl4SpecA64.setCap (Z := Unit) (.archObjectCap (Fl4SpecA64.extUnmappedFrame (absFrameE isEpt (specPtr pptr)
@@ -207,7 +211,7 @@ theorem perform_tabUnmapXA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     (hIpa : S2IpaE ar a) {asid : U64} (h16 : asid.val < 65536) (va pt : U64) (k : Fl4SpecA64.ExtRootKind)
     (hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k) (hk1 : k ≠ .stage1)
     (slot : Fl4SpecA64.CslotPtr) :
-    ∃ σu fk, ArchContE fk ∧
+    ∃ σu fk, ArchFlE ar a fk ∧
       Fl4SpecA64.performExtVSpace (Z := Unit)
           (.tableUnmap k (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) slot) σ =
         (NonDet.mapMx (fun sl => Fl4SpecA64.storePte (Z := Unit) .normalPtT sl .invalidPTE)

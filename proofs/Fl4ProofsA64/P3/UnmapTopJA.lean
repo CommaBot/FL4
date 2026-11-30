@@ -15,9 +15,16 @@ Lemma hypotheses (not premises): `VsPgOffOSA Z OS` — the words of the VSpace p
 as `SlotApA.vs` for `VsR` words); the new cap's `EncWf` / `CapRelA` / `UA` / `CapObjOkA` (as gen 22's
 `restart_setcapJA`), the table's membership (`Z.T2`, or `Z.S1` at depth ≥ 1). Decode-site hypotheses: `TabOffA`,
 `ExtTabOffA`. No named premise beyond `S2IpaE` [P] (read by the unmaps). No existing statement changed.
+
+**S3 gen 26 (ruling Q4): the arch state after the tops is FL4's returned one.** The unmaps' continuation is a flush of
+the entry's arch state (`P3/ExtVsTopA`'s `FlushE` / `ArchFlE`), `FlushE.arA` keeps `AR` across it under `ArchKeepsA`
+[P] (`P3/VsMapJA`, extended by the four Ext flushes), so **changed statements (forced by Q4)**: `page_unmap_jA` /
+`pt_unmap_jA` take `K : ArchKeepsA ar AR` and conclude `fa ⦃ a' => JAtZAX AR Z s3 a' σ3 m ⦄` (was `JAtZAX` at the
+entry's `a`); `unmap_postJA` takes `ArchFlE ar a fk` and also gives `FlushE ar a fa`.
 -/
 import Fl4ProofsA64.P3.TabZeroA
 import Fl4ProofsA64.P3.SetCapJA
+import Fl4ProofsA64.P3.VsMapJA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -46,24 +53,36 @@ theorem osKeep_ofA {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {s' : S}
     hm _ (hO.al hy (k := 16#u64) (by simp) (by simp)) ⟨y, hy, by omega, by omega⟩,
     hm _ (hO.al hy (k := 24#u64) (by simp) (by simp)) ⟨y, hy, by omega, by omega⟩⟩
 
-/-- **After an Ext unmap** (module docstring): FL4's unmap is an arch step `fa` returning a state `s2` (the entry's,
-or one zero write into a VSpace page), with `JAtZAX` at `(s2, σu)`, the `OS` slots and `ksb` / `cpu` kept. -/
-theorem unmap_postJA {fk : S → Result (S × A)} (hfk : ArchContE fk) {u : Result (S × A)}
+/-- (gen 26, ruling Q4) **A flush keeps the arch relation** (`ArchKeepsA` [P]). -/
+theorem FlushE.arA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {fa : Result A} (h : FlushE ar a fa) {hw : HwRootA}
+    (ha : AR a hw) : fa ⦃ a' => AR a' hw ⦄ := by
+  unfold FlushE at h
+  rcases h with rfl | ⟨x, y, rfl⟩ | ⟨x, rfl⟩ | ⟨x, rfl⟩ | ⟨x, rfl⟩
+  · exact (WP.spec_ok _).2 ha
+  · exact K.invS2Page a hw x y ha
+  · exact K.invS2Vmid a hw x ha
+  · exact K.invHiPage a hw x ha
+  · exact K.invHiVs a hw x ha
+
+/-- **After an Ext unmap** (module docstring): FL4's unmap is an arch step `fa` (gen 26: a flush of `a`, `FlushE`)
+returning a state `s2` (the entry's, or one zero write into a VSpace page), with `JAtZAX` at `(s2, σu)`, the `OS`
+slots and `ksb` / `cpu` kept. -/
+theorem unmap_postJA {ar : machine.Arch A} {fk : S → Result (S × A)} (hfk : ArchFlE ar a fk) {u : Result (S × A)}
     {σu : Fl4SpecA64.State Unit} (J : JAtZAX (L := L) AR Z s a σ m)
     (hfa : ∀ w, FootA (L := L) Z s w → Aligned w) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
     (hEO : ExtTabOffA (L := L) Z m s) {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) (hpOS : VsPgOffOSA Z OS)
     (h : ExtUnmapRelE Z.Pp Z.S1 Z.Lv Z.X Z.Y Z.T2 Z.Sh2 σ st s a fk u ({((), σu)}, False)) :
-    ∃ (s2 : S) (fa : Result A), u = (do let a1 ← fa; ok (s2, a1)) ∧ JAtZAX (L := L) AR Z s2 a σu m ∧
+    ∃ (s2 : S) (fa : Result A), FlushE ar a fa ∧ u = (do let a1 ← fa; ok (s2, a1)) ∧ JAtZAX (L := L) AR Z s2 a σu m ∧
       OSKeep st OS s s2 ∧ L.ksb s2 = L.ksb s ∧ L.cpu s2 = L.cpu s := by
   rcases h with ⟨hu, hW⟩ | ⟨w, σ', hu, hW, hR, hE, hw⟩
   · obtain rfl := sing_stA hW
-    exact ⟨s, ok a, by rw [hu, bind_ok], J, fun y _ => ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+    exact ⟨s, ok a, Or.inl rfl, by rw [hu, bind_ok], J, fun y _ => ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   · obtain rfl := sing_stA hW
     have J1 := J.of_extClearA hfa hTO hEO hw hR hE
     obtain ⟨⟨q, j, hj, rfl, hq4, hq⟩, -⟩ := hw
     have hal' : Aligned (peAF q j) := peAF_alignedA (Nat.mod_eq_zero_of_dvd hq4) hj
-    obtain ⟨fa, hfa'⟩ := hfk (L.wr s (peAF q j) 0#u64)
-    exact ⟨_, fa, hu.trans hfa', J1, osKeep_ofA hO fun w' hw' hin => by
+    obtain ⟨fa, hfl, hfa'⟩ := hfk (L.wr s (peAF q j) 0#u64)
+    exact ⟨_, fa, hfl, hu.trans hfa', J1, osKeep_ofA hO fun w' hw' hin => by
         rw [L.mem_wr _ _ _ _ hal' hw', if_neg fun (e : peAF q j = w') => hpOS q j hj hq (e ▸ hin)],
       L.ksb_wr _ _ _, L.cpu_wr _ _ _⟩
 
@@ -81,7 +100,7 @@ set_option maxHeartbeats 2000000 in
 /-- **The `ARMPageUnmap` top on an FL4 root** (module docstring; x86 `EptCore.frameUnmapF`): the restart, the Ext
 unmap (`P3/ExtVsPerfA`'s `perform_pgUnmapXA`) and the cap write of the unmapped frame, with `JAtZAX` and the tree
 after (for every root kind `k` the decoder's `extKindOfAsid` gives, at the restart's state). -/
-theorem page_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
+theorem page_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s) (hpOS : VsPgOffOSA Z OS)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
@@ -108,7 +127,7 @@ theorem page_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64}
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.pageUnmap k
             (absFrameE isEpt (specPtr fp) Rt (frameSizeOfA sz) dev (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
@@ -119,7 +138,7 @@ theorem page_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64}
   have hN := bxi_nodes E1.sys.ent.bxi
   obtain ⟨σu, fk, hfk, hperf, hU⟩ := perform_pgUnmapXA (ar := ar) (a := a) E1.j.1.vs E1.j.1.ext
     (by rw [hks]; exact hK) (by rw [hks]; exact hT) E1.j.2.2.1.obj hIpa h16 sz va fp isEpt hVa Rt dev k hk cte
-  obtain ⟨s2, fa, hu, J2, hk2, hks2, hcpu2⟩ := unmap_postJA hfk E1.j (FootA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl)
+  obtain ⟨s2, fa, hfl, hu, J2, hk2, hks2, hcpu2⟩ := unmap_postJA hfk E1.j (FootA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl)
     (fun q hq => (hTO q hq).of_ksA hks hcpu) (hEO.of_ksA hks hcpu) E1.sys.ent.os hpOS hU
   have hk12 := hOK.trans' hk2
   obtain ⟨s3, σ3, hsc, hσ3, -, -, J3, T3⟩ := J2.of_setcapA E1.sys.ent.os hsub
@@ -127,7 +146,7 @@ theorem page_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64}
     cte hab hEnc hca (hTr.keepO hk12) (fun y hy hn => by rw [hk12.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk12.capA hos, hcap]; exact fun h => by cases h) (by rw [hk12.capA hos, hcap]; exact hua)
     hok
-  refine ⟨s3, σ3, fa, ?_, ?_, J3, T3⟩
+  refine ⟨s3, σ3, fa, ?_, ?_, WP.spec_mono (hfl.arA K J3.1.ar) fun _ h => J3.of_arA h, T3⟩
   · rw [page_unmap_eqA ar s a length (cslotAddrA cte) fp rt asid va sz dev isEpt call buf ex h0, hst, bind_ok]
     exact then_setcapA hu hsc
   · rw [hperf]
@@ -145,7 +164,7 @@ set_option maxHeartbeats 4000000 in
 /-- **The `ARMPageTableUnmap` top on an FL4 root** (module docstring; x86 `P3/EptTableUnmapDec`): the restart, the Ext
 unmap (`P3/ExtVsPerfA`'s `perform_tabUnmapXA`), the zeroing of the table (`zero_relA`, `JAtZAX.of_zeroA`) and the
 cap write of the unmapped table cap, with `JAtZAX` and the tree after. -/
-theorem pt_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
+theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s) (hpOS : VsPgOffOSA Z OS)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
@@ -171,7 +190,7 @@ theorem pt_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64} {
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k
             (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
@@ -183,7 +202,7 @@ theorem pt_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64} {
   have hO := E1.sys.ent.os
   obtain ⟨σu, fk, hfk, hperf, hU⟩ := perform_tabUnmapXA (ar := ar) (a := a) E1.j.1.vs E1.j.1.ext
     (by rw [hks]; exact hK) (by rw [hks]; exact hT) E1.j.2.2.1.obj hIpa h16 va ptr k hk hk1 cte
-  obtain ⟨s2, fa, hu, J2, hk2, hks2, hcpu2⟩ := unmap_postJA hfk E1.j (FootA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl)
+  obtain ⟨s2, fa, hfl, hu, J2, hk2, hks2, hcpu2⟩ := unmap_postJA hfk E1.j (FootA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl)
     (fun q hq => (hTO q hq).of_ksA hks hcpu) (hEO.of_ksA hks hcpu) hO hpOS hU
   have hks2' : L.ksb s2 = L.ksb s := hks2.trans hks
   have hcpu2' : L.cpu s2 = L.cpu s := hcpu2.trans hcpu
@@ -212,7 +231,7 @@ theorem pt_unmap_jA {ar : machine.Arch A} {H : Heap} {OS U Ac Pp Tb : Set U64} {
     cte hab hEnc hca (hTr.keepO hk14) (fun y hy hn => by rw [hk14.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk14.capA hos, hcap]; exact fun h => by cases h)
     (by rw [hk14.capA hos, hcap]; exact hua) hok
-  refine ⟨s5, σ5, fa, ?_, ?_, J5, T5⟩
+  refine ⟨s5, σ5, fa, ?_, ?_, WP.spec_mono (hfl.arA K J5.1.ar) fun _ h => J5.of_arA h, T5⟩
   · rw [pt_unmap_eqA ar s a length (cslotAddrA cte) ptr asid va buf ex hf, hst, bind_ok]
     exact then_setcapA (then_zeroA hu ptr) hsc
   · rw [hperf, nd_bind_oneD hrun0]

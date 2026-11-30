@@ -5,8 +5,10 @@ pieces the `JAtZAX` lifts of `ARMPageTableMap` (`P3/VsMapA`, `pt_map_refinesA`) 
 `ArchRefines`.
 
 * **`ArchKeepsA ar AR`** **[P]** (ruling (d); x86 `ArchRefines`' flush half): FL4's AArch64 backend's
-  `invalidate_page`, `invalidate_asid` and `cache_op` never fail and keep the arch relation `AR` at the same hardware
-  root (they flush TLBs and caches only; the root is changed only by `set_vspace`). A trusted-backend obligation, a
+  `invalidate_page`, `invalidate_asid` and `cache_op` (S3 gen 26, ruling Q4: and the Ext unmaps' flushes
+  `invalidate_stage2_page`, `invalidate_stage2_vmid`, `invalidate_high_page`, `invalidate_high_vspace`) never fail
+  and keep the arch relation `AR` at the same hardware root (they flush TLBs and caches only; the root is changed
+  only by `set_vspace`). A trusted-backend obligation, a
   property of `(ar, AR)` alone: it reads no kernel state, so the boot witnesses `w0` / `w1` need nothing for it beyond
   the boot arch relation `hAR` they already take. **`FlA.arA`**: under it, a page map's flush chain (`FlA`,
   `P3/VsMapPageA`) ends in an arch state related at the same root.
@@ -55,6 +57,12 @@ structure ArchKeepsA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Pr
   invPage : ∀ a h (asid va : U64), AR a h → ar.invalidate_page a asid va ⦃ a' => AR a' h ⦄
   invAsid : ∀ a h (asid : U64), AR a h → ar.invalidate_asid a asid ⦃ a' => AR a' h ⦄
   cacheOp : ∀ a h (op root asid va n pa : U64), AR a h → ar.cache_op a op root asid va n pa ⦃ a' => AR a' h ⦄
+  /-- (S3 gen 26, ruling Q4) The Ext unmaps' flushes (`P3/ExtVsTopA`'s `FlushE`): Stage-2 TLB maintenance by IPA
+  and by VMID, the high window's by address and whole. -/
+  invS2Page : ∀ a h (asid va : U64), AR a h → ar.invalidate_stage2_page a asid va ⦃ a' => AR a' h ⦄
+  invS2Vmid : ∀ a h (asid : U64), AR a h → ar.invalidate_stage2_vmid a asid ⦃ a' => AR a' h ⦄
+  invHiPage : ∀ a h (va : U64), AR a h → ar.invalidate_high_page a va ⦃ a' => AR a' h ⦄
+  invHiVs : ∀ a h (y : U64), AR a h → ar.invalidate_high_vspace a y ⦃ a' => AR a' h ⦄
 
 /-- **A flush chain keeps the arch relation** (module docstring). -/
 theorem FlA.arA {A B : Type} {ar : machine.Arch A} {AR : A → HwRootA → Prop} (K : ArchKeepsA ar AR)
