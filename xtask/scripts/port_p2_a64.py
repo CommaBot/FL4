@@ -1684,5 +1684,49 @@ MODULES['ProgGenSyLP'] = {
 }
 # --- end P2-A64S ---
 
+# --- A64-S1B ---
+# The layout bridge (A64-P3 gen 2, stage S1b). `SlJEnt@SlJLayA`: x86_64 `P2/SlJEnt.lean`'s first section only
+# (`regionOKX_of` from `LayP` and its region lemmas), which uses no P3; the rest of the file (the `SlJAt` bundle over
+# P3's `JAtZ`) is cut (`cut`: the text from the first marker up to the second is removed), and the module docstring
+# replaced. AArch64 delta: the ASID table has 128 entries (`RegionOKX.asidT`).
+_generate_lr = generate
+
+
+def generate(root, mod):
+    rules = MODULES[mod]
+    if 'cut' not in rules:
+        return _generate_lr(root, mod)
+    src_mod, dst_mod = mod.split('@')
+    src = os.path.join(root, 'Fl4Proofs', 'P2', src_mod + '.lean')
+    dst = os.path.join(root, 'Fl4ProofsA64', 'P2', dst_mod + '.lean')
+    with open(src, encoding='utf-8') as f:
+        text = f.read()
+    for a, b in rules['cut']:
+        i = text.find(a)
+        j = text.find(b, i + len(a)) if i >= 0 else -1
+        if i < 0 or j < 0:
+            raise SystemExit('port_p2_a64: cut markers not found: %r .. %r' % (a, b))
+        text = text[:i] + text[j:]
+    return dst, STAMP % src_mod + rules.get('head', '') + port_text(text, rules)
+
+
+MODULES['SlJEnt@SlJLayA'] = {
+    'cut': [('/-\n# P2 (line slj)', 'import Fl4Proofs.P2.SlLP'),
+            ('/-! ## The bundled entry premise -/', 'end Fl4Proofs.P2.PathObl')],
+    'head': '''/-
+# P2 (AArch64, A64-P3 S1b): `RegionOKX` from the placement `LayP`
+
+The P3-free first section of x86_64 `P2/SlJEnt.lean`: `regionOKX_of` (`RegionOKX` from `LayP` and five layout facts)
+and its region lemmas (`LayP.slj_slot_uniq`, `slj_region_slot`, `slj_region_obj`, `slj_region_node`). x86_64's
+`SlJAt` bundle (over P3's `JAtZ`) is not ported; the AArch64 layout bridge from P1 is `P2/S1bLay.lean`.
+AArch64 delta: the ASID table's 128 entries (`asidT`). No premises beyond the theorems' hypotheses.
+-/
+''',
+    'imports': {'Fl4Proofs.P2.SlLP': 'Fl4ProofsA64.P2.SlLay', 'Fl4Proofs.P2.OwnJAtZ': 'Fl4ProofsA64.P2.OwnLayout',
+                'Fl4Proofs.P3.XTopJointEntryInv29': None},
+    'text': [('(hasid : ∀ hi : U64, hi.val < 2048 →', '(hasid : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   ')],
+}
+# --- end A64-S1B ---
+
 if __name__ == '__main__':
     main()
