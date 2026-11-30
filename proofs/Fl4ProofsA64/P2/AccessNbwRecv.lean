@@ -27,7 +27,7 @@ AArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): x86_64 `FootTimer
 leaves are AArch64 `AccessVcpu`'s `obj.Ntfn.state.guard` and `AccessLeaf`'s `tail_state.guard`.
 -/
 import Fl4ProofsA64.P2.AccessIoPath  -- a64: x86_64 P2.AccessIoLP
-import Fl4ProofsA64.P2.NbwDonate  -- a64: x86_64 P2.FootTimerFireW
+import Fl4ProofsA64.P2.FootTimerFireW
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
@@ -216,7 +216,7 @@ theorem notification.receive_signal.guard_nb {A : Type} (ar : machine.Arch A) (X
   obtain ⟨hcs, hsc2, hn2⟩ := nbw_x2 (b := b) (v := (L.mem (L.wr X (regA t layout.reg.BADGE) b) (epTSA n) &&& ~~~3#u64) |||
     (obj.NTFN_IDLE &&& 3#u64)) aBg aTs hD hsc hn0
   rw [← e2'] at hcs hsc2 hn2
-  obtain ⟨hg, hs⟩ := Fl4ProofsA64.P2.notification.maybe_donate_sched_context.guard_ndN (gS := gS) ar X2 a t n rsc
+  obtain ⟨hg, hs⟩ := Fl4ProofsA64.P2.notification.maybe_donate_sched_context.guard_nd (gS := gS) ar X2 a t n rsc
     (fun _ => rns) (fun _ => hn2)
   rw [hg, hs]
   simp only [bind_ok]

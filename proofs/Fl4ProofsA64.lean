@@ -606,7 +606,6 @@ import Fl4ProofsA64.P2.IoOnceB
 import Fl4ProofsA64.P2.AccessIoMv
 import Fl4ProofsA64.P2.InvDelEnt
 import Fl4ProofsA64.P2.InvBlkFin
-import Fl4ProofsA64.P2.NbwDonate
 import Fl4ProofsA64.P2.AccessNbwRecv
 import Fl4ProofsA64.P2.AccessNbwPath
 import Fl4ProofsA64.P2.AccessNbwOwn
