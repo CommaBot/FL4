@@ -3074,6 +3074,74 @@ _VT_POST = {
     ],
 }
 
+# gen 3: the fire case (x86_64 `AccessLvmTf`'s `fireTail_vm` / `vtimer_accG_fnw`; the waking case is not needed:
+# AArch64 declines it). Deltas as `vtimer_accG`'s, plus `gns` (the AArch64 `ok1`'s notification-state read: an
+# `FNt` word) for `vtimerTail_replay`.
+MODULES.update({
+    'AccessLvmTf@VtTf': {
+        'keep': ['fireTail_vm', 'vtimer_accG_fnw'],
+        'imports': {'Fl4Proofs.P2.AccessLvmTj': 'Fl4ProofsA64.P2.VtTw'},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+})
+_VT_POST['AccessLvmTf@VtTf'] = [
+    ('open Fl4ProofsA64.P2.OwnMapV (KLayoutV ownV InVcpu RegionOKV UserOKV rpermV_of_own wpermV_of_own\'\n'
+     '  stepOKV_of_stepOK)\n', ''),
+    ('    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n v : U64} {p : localtimer.TimerIrqPlan}\n',
+     '    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n : U64} {p : localtimer.TimerIrqPlan}\n'),
+    ('RE', r'    \(hvb : vcpu\.bound .*?\(hRn : ', '    (hRn : '),
+    ('    (fP : VFar st T Cs Scs Z s (core.num.U64.wrapping_add v vcpu.PENDING))\n', ''),
+    ('RE', r'    \(sP : .*?    \(hq : IrqFire', '    (hq : IrqFire'),
+    ('  obtain ⟨s1, a1, now, i2, b4, due, s2, a2, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, evc1, ecb,\n',
+     '  obtain ⟨s1, a1, now, i2, b4, due, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, ecb,  -- a64\n'),
+    ('  obtain ⟨v\', ev\', hv0, hp0⟩ := vm_running_true evr\n  rw [hvb] at ev\'\n  obtain rfl := ok_inj_ff ev\'\n',
+     '  have hv0 := vm_running_true evr  -- a64: `RUN_VCPU ≠ 0`\n'),
+    ('  obtain ⟨haff, hy0, hsct, hcore⟩ := current_vm_ok_true eok\n',
+     '  obtain ⟨haff, hy0, hsct, hcore⟩ := PathObl.vxa_current_vm_ok_true eok  -- a64\n'),
+    ('    | fire _ _ hf => exact hf\n    | rr h4 _ _ => exact absurd h4 (by decide)\n',
+     '    | fire _ _ hf _ _ => exact hf  -- a64: VtCase\n'),
+    ('RE', r'  -- `vcpu\.check` at `s1` reports nothing\n.*?  -- the due thread and its notification\n',
+     '  -- the due thread and its notification (a64: no `vcpu::check` before `check_budget`)\n'),
+    ('  have gWr\' := gWr hok hTm\n',
+     '  have gWr\' := gWr hok hTm\n'
+     '  -- a64: `ok1` reads the plan\'s notification state (an `FNt` word)\n'
+     '  have gns : p.ntfn ≠ 0#u64 → obj.Ntfn.state gS p.ntfn s1 = obj.Ntfn.state st p.ntfn s1 := by\n'
+     '    intro hn0\n'
+     '    have hb0 : L.mem s (boundA (L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN))) ≠ 0#u64 := by\n'
+     '      rw [← hpN]; exact hn0\n'
+     '    obtain ⟨r1, r2⟩ := hO.ntP _ (hX.2.2.bnd _ (tmin_facts (BXI.blk hI) hcC hTM0).1 hb0)\n'
+     '    have hv : layout.ntfn.TAIL_STATE.val = 8 := by simp [layout.ntfn.TAIL_STATE]\n'
+     '    rw [hpN]\n'
+     '    exact PathObl.obj.Ntfn.state.guard (gS := gS) _ s1 (gRd\' _\n'
+     '      (by unfold Aligned; rw [ntfn_word_val r1 r2 (by rw [hv]; omega)]; omega)\n'
+     '      (Or.inr (Or.inr ⟨hTM0, hb0, _, by rw [hv]; omega, by rw [hv], rfl⟩)))\n'),
+    ('RE', r'  have gvc1 : vcpu\.check gS .*?hq1\n', ''),
+    ('  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3664#u64) :=\n',
+     '  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3672#u64) :=  -- a64: `RUN_VCPU`\n'),
+    ('      vcpu := rVc\n', '      rv := rVc  -- a64\n'),
+    ('      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]) }\n',
+     '      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING])\n'
+     '      ipiHi := nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]) }  -- a64\n'),
+    ('RE', r'  have ebv : .*?exact ok_inj_ff hvb\n', ''),
+    ('  have eac\' := activate_id ar s5 a5', '  have eac\' := activate_nr ar s5 a5  -- a64: x86_64 `activate_id`\n   '),
+    ('RE', r'  -- the final `vcpu\.check` reports nothing\n.*?  have hq5 : ',
+     '  -- the final `vcpu.check` reads its words only (a64: AArch64\'s `vcpu::check`, `vcpu.check.guard_idle`)\n'
+     '  have hb5 : L.mem s5 (boundA (L.curW s)) = n := by\n'
+     '    unfold boundA; rw [tK4 _ (by simp) (by simp) (Or.inl (by simp))]\n'
+     '    rw [eq_of_spec_fd (obj.Tcb.bound_ntfn.val (L := L) s _)] at en; exact ok_inj_ff en\n'
+     '  have hr5 : L.mem s5 (runVcpuA (L.curW s)) ≠ 0#u64 := by\n'
+     '    unfold runVcpuA; rw [tK4 _ (by simp) (by simp) (Or.inr (by simp))]; exact hv0\n'
+     '  have hq5 : '),
+    ('  have gvc5 := vcpu.check.guard_vmq (gS := gS) ar s5 a5 (L.curW s) v n rSt\' rVc rBn hRp hRn eb5 hv0 ep5 en5 hq5\n',
+     '  have gvc5 := PathObl.vcpu.check.guard_idle (gS := gS) ar s5 a5 (L.curW s) rSt\' rVc hr5 rBn\n'
+     '    (fun h0 => by rw [hb5] at h0 ⊢; exact ⟨hRn h0, hq5 h0⟩)  -- a64\n'),
+    ('      (fun h => nomatch h) (fun _ => gfire1) evc1\' gvc1 ecb G.gcb ehi G.ghi gfin\n',
+     '      (fun _ => gfire1) (fun _ => gns) ecb G.gcb ehi G.ghi gfin  -- a64\n'),
+    ('    (fun _ => by rw [ebv]; exact hRp) hRn', '    hRn'),
+]
+
+_VT_REN = {}
+
 _generate_vt = generate
 
 
@@ -3089,6 +3157,10 @@ def generate(root, mod):
         if old not in t:
             raise SystemExit('port_p2_a64: P2-A64VT rule not found in %s: %r' % (mod, old[:80]))
         t = t.replace(old, new)
+    for pat, rep in _VT_REN.get(mod, []):
+        t, k = re.subn(pat, rep, t)
+        if k == 0:
+            raise SystemExit('port_p2_a64: P2-A64VT rename %r hit nothing in %s' % (pat, mod))
     return dst, t
 # --- end P2-A64VT ---
 

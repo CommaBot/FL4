@@ -636,3 +636,5 @@ import Fl4ProofsA64.P2.VtHead
 import Fl4ProofsA64.P2.VtA
 import Fl4ProofsA64.P2.VtTw
 import Fl4ProofsA64.P2.VtNw
+import Fl4ProofsA64.P2.VtTf
+import Fl4ProofsA64.P2.VtF
