@@ -482,3 +482,9 @@ import Fl4ProofsA64.P2.FootTimerIrqLPP3
 import Fl4ProofsA64.P2.TmFireLP4
 import Fl4ProofsA64.P2.E2EFamA
 import Fl4ProofsA64.P2.E2EFl4A
+-- P3 for the AArch64 extraction against Fl4SpecA64 (A64-P3 S3 gen 1): the joint relation's skeleton.
+import Fl4ProofsA64.P3.CapRelA
+import Fl4ProofsA64.P3.StateRelA
+import Fl4ProofsA64.P3.JointA
+import Fl4ProofsA64.P3.SInvXA
+import Fl4ProofsA64.P3.JBootA
