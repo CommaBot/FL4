@@ -46,6 +46,7 @@ namespace R
 namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-! ## The in-place `set_cap`, generic: `obj.Slot.set_cap.sysLG` (gen 159: moved to MdbSetCapG, upstream of
@@ -210,14 +211,14 @@ theorem syscall.decode_invocation.pgUnmap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
       (.Frame fp fsz fr fd fm false fa fv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.Frame fp fsz fr fd fm false fa fv))
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s (.Frame fp fsz fr fd fm false fa fv))
     (hcap : obj.Slot.cap st slot s = ok (.Frame fp fsz fr fd fm false fa fv)) (a : A) {lbl : U64}
     (hl : lbl = fl4_abi.label.ARMPageUnmap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm false fa fv) blk call don fp' buf extra
       ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have h1 : lbl ≠ fl4_abi.label.ARMPageMap := by lbl_neU
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   have hcs : capA st s slot = .Frame fp fsz fr fd fm false fa fv := okinj ((capA_eq s slot).symm.trans hcap)
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩

@@ -86,6 +86,7 @@ namespace R
 namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {n : U64}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-! ## The new caps against the old -/
@@ -327,14 +328,14 @@ theorem vspace.decode_high_page_map.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : 
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap0 extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s cap0) {fp : U64} {fsz : capability.FrameSize} {fr : U64}
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s cap0) {fp : U64} {fsz : capability.FrameSize} {fr : U64}
     {fd fm fe : Bool} {fa fv : U64} (hcs : capA st s slot = .Frame fp fsz fr fd fm fe fa fv) (a : A)
     (vcap : capability.Cap) (vaddr vm attr : U64) :
     vspace.decode_high_page_map st ar s a slot ⟨fp, fsz, fr, fd, fm, fe, fa, fv⟩ vcap vaddr vm attr ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   unfold vspace.decode_high_page_map
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have e : ct = L.curW s := ect
@@ -396,7 +397,7 @@ theorem vspace.decode_page_map.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : capab
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap0 extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s cap0) {fp : U64} {fsz : capability.FrameSize} {fr : U64}
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s cap0) {fp : U64} {fsz : capability.FrameSize} {fr : U64}
     {fd fm fe : Bool} {fa fv : U64} (hcs : capA st s slot = .Frame fp fsz fr fd fm fe fa fv)
     (hEx : Ex0NoEpt st s extra) (a : A) (len buf : U64) :
     vspace.decode_page_map st ar s a len slot ⟨fp, fsz, fr, fd, fm, fe, fa, fv⟩ buf extra ⦃ r s' _ =>
@@ -404,7 +405,7 @@ theorem vspace.decode_page_map.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : capab
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   unfold vspace.decode_page_map
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have e : ct = L.curW s := ect
@@ -451,7 +452,7 @@ theorem syscall.decode_invocation.pgMap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
       (.Frame fp fsz fr fd fm fe fa fv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.Frame fp fsz fr fd fm fe fa fv))
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s (.Frame fp fsz fr fd fm fe fa fv))
     (hcap : obj.Slot.cap st slot s = ok (.Frame fp fsz fr fd fm fe fa fv)) (hEx : Ex0NoEpt st s extra) (a : A)
     {lbl : U64} (hl : lbl = fl4_abi.label.ARMPageMap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
@@ -497,13 +498,13 @@ theorem vspace.map_high_page_table.armQ {s : S} {cap0 : capability.Cap} {slot : 
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap0 extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s cap0) {ptr : U64} {m : Bool} {ma mv : U64}
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s cap0) {ptr : U64} {m : Bool} {ma mv : U64}
     (hcs : capA st s slot = .PageTable ptr m ma mv) (vcap : capability.Cap) (vaddr : U64) :
     vspace.map_high_page_table st s slot ptr vcap vaddr ⦃ r =>
       ArmQIAt st H Cs OS Vc ia ie s r.2 ∧ TabKeepOrZero st s r.2 ⦄ := by
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   unfold vspace.map_high_page_table
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have e : ct = L.curW s := ect
@@ -547,7 +548,7 @@ theorem syscall.decode_invocation.ptMap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
       (.PageTable ptr mp ma mv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt s (.PageTable ptr mp ma mv))
+    (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt n s (.PageTable ptr mp ma mv))
     (hcap : obj.Slot.cap st slot s = ok (.PageTable ptr mp ma mv)) (hEx : Ex0NoEpt st s extra) (a : A)
     {lbl : U64} (hl : lbl = fl4_abi.label.ARMPageTableMap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
@@ -558,7 +559,7 @@ theorem syscall.decode_invocation.ptMap_armQIAt (hA : P0.ArchTotal ar) {s : S}
     ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
   have hcs : capA st s slot = .PageTable ptr mp ma mv := okinj ((capA_eq s slot).symm.trans hcap)
   have h1 : lbl ≠ fl4_abi.label.ARMPageTableUnmap := by lbl_neM
-  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs
+  obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   unfold vspace.decode
