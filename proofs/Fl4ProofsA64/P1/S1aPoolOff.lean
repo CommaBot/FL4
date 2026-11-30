@@ -19,6 +19,10 @@ Over a64 gen 136's S1aPoolRt (`untyped.decode.tabK`: no ASID-table word is writt
   pool is not (`noKey`).
 * Tops **`untyped.decode.poolOff`**, **`syscall.decode_invocation.untyped_poolOff`**: `SysL`, `PoolObj → PoolObj'`
   (S1aPoolRt's carrying, over the same `H'`) and `PoolObj ∧ PoolOff → PoolOff'` over `H'` and the returned `OS'`.
+* (gen 9) Factored for S1aRtTop's joint retype top: **`noKey_pool`** (a named pool is off a childless source's
+  region), **`UtX.poolH1`** (a named pool is a kept-heap object; `poolFresh` now reads it), **`PoolEnd`** (the creation
+  end's pool facts, the `I` of `poolOff`) and **`PoolEnd.post`** (the top's assembly of `PoolObj` / `PoolOff` from
+  `PoolEnd` and the kept table; `poolOff` now ends with it). No statement changed.
 
 Named premises: none new (MdbSysZ's [P] `A64FrameMasks`, as `untyped.decode.poolObj`). Case facts used: MdbAsidA's
 `PoolOff`, S1aPlace's `PoolObj`, MdbPoolN's `PoolNamed` (all ruled).
@@ -86,6 +90,41 @@ end ends
 section top
 variable {A : Type _} {ar : machine.Arch A}
 
+/-- (gen 9) **A named pool object is off a childless source's region** (`ensure_no_children.noKey`, `RngKeyA.ap`). -/
+theorem noKey_pool {U0 Ac : Set U64} {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64}
+    {dev : Bool} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) {q : U64}
+    (hn : ∃ y ∈ OS, ∃ b, capA st s0 y = .AsidPool q b) :
+    (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) → ¬ (p.val ≤ q.val ∧ q.val < p.val + 2 ^ sb.val) :=
+  fun ⟨v, he⟩ => by
+    have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
+    obtain ⟨y, hy, b, hc⟩ := hn
+    obtain ⟨G0, par0, hT0, -, -⟩ := B.sys.stz.1.1.tree
+    cases v
+    have h := cdt.ensure_no_children.noKey P.os hT0.utRangeOrd B.sys.stz.1.2.1 R.src R.cap he y hy
+      (by rw [hc]; exact RngKeyA.ap q b)
+    rwa [hc, ptrA_ap] at h
+
+/-- (gen 9) **A named pool object is an object of the kept heap** (a RAM reset drops the region's objects only, and
+the pool is off it, `noKey_pool`). -/
+theorem UtX.poolH1 {U0 Ac : Set U64} {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64}
+    {dev : Bool} {ia ie : Nat} {H1 : Heap} {lo hi : Nat} {us : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (X : UtX H H1 lo hi us)
+    (hR : H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+      hi = p.val + 2 ^ sb.val))
+    {q : U64} (hn : ∃ y ∈ OS, ∃ b, capA st s0 y = .AsidPool q b) (hq : H q = some (.other 12)) :
+    H1 q = some (.other 12) := by
+  rcases hR with rfl | ⟨-, he, rfl, rfl⟩
+  · exact hq
+  · rcases X.kept q _ hq with h1 | ⟨i1, i2⟩
+    · exact h1
+    · simp only [HKind.bits, Nat.reducePow] at i2
+      exact absurd ⟨i1, by omega⟩ (noKey_pool D P B hcap hn he)
+
 set_option maxHeartbeats 1000000 in
 /-- **A named pool object is kept by the creation and met by no new object** (module docstring). -/
 theorem UtEnd.poolFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -103,21 +142,8 @@ theorem UtEnd.poolFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Arr
       (bjA aligned (zA nt.val us) j).val + 2 ^ k.bits ≤ q.val ∨
         q.val + 4096 ≤ (bjA aligned (zA nt.val us) j).val) := by
   have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
-  obtain ⟨y, hy, b, hc⟩ := hn
-  have hNK : (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) →
-      ¬ (p.val ≤ q.val ∧ q.val < p.val + 2 ^ sb.val) := fun ⟨v, he⟩ => by
-    obtain ⟨G0, par0, hT0, -, -⟩ := B.sys.stz.1.1.tree
-    cases v
-    have h := cdt.ensure_no_children.noKey P.os hT0.utRangeOrd B.sys.stz.1.2.1 R.src R.cap he y hy
-      (by rw [hc]; exact RngKeyA.ap q b)
-    rwa [hc, ptrA_ap] at h
-  refine ⟨?_, fun hd j hj k hk => ?_⟩
-  · rcases hR with rfl | ⟨-, he, rfl, rfl⟩
-    · exact U.grow q _ hq
-    · rcases X.kept q _ hq with h1 | ⟨i1, i2⟩
-      · exact U.grow q _ h1
-      · simp only [HKind.bits, Nat.reducePow] at i2
-        exact absurd ⟨i1, by omega⟩ (hNK he)
+  have hNK := noKey_pool D P B hcap hn
+  refine ⟨U.grow q _ (X.poolH1 D P B hcap hR hn hq), fun hd j hj k hk => ?_⟩
   subst hd
   rcases hW with h0 | ⟨reset, hU⟩
   · omega
@@ -141,6 +167,40 @@ theorem UtEnd.poolFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Arr
     · omega
     · exact absurd ⟨(hin hm).1, by have := (hin hm).2; omega⟩ hno
 
+variable (st) in
+/-- (gen 9) **The pool facts a creation end hands over** (the `I` of the tops below and of S1aRtTop's joint top): a
+named `other 12` pool object of the decode's heap stays one, and each `PoolW` word inside it stays one over the end's
+heap `H'` and slots `O`. -/
+def PoolEnd (H : Heap) (Cs OS : Set U64) (s0 : S) (H' : Heap) (O : Set U64) (s' : S) : Prop :=
+  ∀ q, (∃ y ∈ OS, ∃ b, capA st s0 y = .AsidPool q b) → H q = some (.other 12) →
+    H' q = some (.other 12) ∧ ∀ b, PoolW st H Cs OS s0 b → q.val ≤ b.val → b.val < q.val + 4096 →
+      PoolW st H' Cs O s' b
+
+/-- (gen 9) **`PoolObj` and `PoolOff` from a creation end's `PoolEnd`** and the kept ASID table (`asid_table_keep`):
+the S1aPoolOff assembly, factored out of `untyped.decode.poolOff` for S1aRtTop's joint top. -/
+theorem PoolEnd.post {s0 s' : S} {H' : Heap} {O : Set U64}
+    (hfit : ∀ q, H q = some (.other 12) → q.val + 4096 ≤ 2 ^ 64)
+    (hm : ∀ i, L.mem s' (wa (L.ksb s') (AtOff i)) = L.mem s0 (wa (L.ksb s0) (AtOff i)))
+    (hPN : PoolNamed st OS s0) (hI : PoolEnd st H Cs OS s0 H' O s') :
+    (PoolObj st H s0 → PoolObj st H' s') ∧ (PoolObj st H s0 → PoolOff st H Cs OS s0 → PoolOff st H' Cs O s') := by
+  have hent : ∀ i, PoolObj st H s0 → L.mem s0 (wa (L.ksb s0) (AtOff i)) ≠ 0#u64 →
+      (∃ y ∈ OS, ∃ b, capA st s0 y = .AsidPool (L.mem s0 (wa (L.ksb s0) (AtOff i))) b) ∧
+        H (L.mem s0 (wa (L.ksb s0) (AtOff i))) = some (.other 12) := fun i hPO hne => by
+    have h0 := hPO i
+    have hn := hPN i
+    rw [vspace.asid_table.eq] at h0 hn
+    exact ⟨(WP.spec_ok _).1 hn hne, (WP.spec_ok _).1 h0 hne⟩
+  refine ⟨fun hPO i => ?_, fun hPO hOf i => ?_⟩ <;> rw [vspace.asid_table.eq, hm i] <;>
+    refine (WP.spec_ok _).2 fun hne => ?_
+  · obtain ⟨hn, hq⟩ := hent i hPO hne
+    exact (hI _ hn hq).1
+  · obtain ⟨hn, hq⟩ := hent i hPO hne
+    intro asid
+    have hw := hOf i
+    rw [vspace.asid_table.eq] at hw
+    obtain ⟨g1, g2⟩ := pool_word_in (hfit _ hq) asid
+    exact (hI _ hn hq).2 _ ((WP.spec_ok _).1 hw hne asid) g1 g2
+
 set_option maxHeartbeats 2000000 in
 /-- **`untyped::decode` keeps `SysL` and carries `PoolObj` and `PoolOff`** (module docstring). -/
 theorem untyped.decode.poolOff (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub Pt : Set U64} {Z : U64 → Nat} {s0 : S}
@@ -156,32 +216,14 @@ theorem untyped.decode.poolOff (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub Pt : Se
     have := P.heap.fits q _ hq
     simpa only [HKind.bits, Nat.reducePow] using this
   refine WP.spec_mono (WP.spec_and (untyped.decode.sysLZ hA D P B hcap hfm a lbl len buf
-    (fun H' OS1 s' => ∀ q, (∃ y ∈ OS, ∃ b, capA st s0 y = .AsidPool q b) → H q = some (.other 12) →
-      H' q = some (.other 12) ∧ ∀ b, PoolW st H Cs OS s0 b → q.val ≤ b.val → b.val < q.val + 4096 →
-        PoolW st H' Cs OS1 s' b) (fun _ _ hq => ⟨hq, fun _ hb _ _ => hb⟩)
-    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X hW hR q hn hq => by
+    (PoolEnd st H Cs OS s0) (by intro _ _ hq; exact ⟨hq, fun _ hb _ _ => hb⟩)
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X hW hR => by
+      intro q hn hq
       obtain ⟨h1, h2⟩ := UtEnd.poolFresh D P B hcap U X hW hR hn hq
       exact ⟨h1, fun b hb g1 g2 => U.poolWQ h1 h2 hb g1 g2⟩)
     (untyped.decode.tabK hA D P B hcap hfm hvr a lbl len buf)) ?_
   rintro ⟨r, s', a'⟩ ⟨⟨H', OS', hS, hI⟩, hW⟩
-  have hm := asid_table_keep hW fun i => hvr.al _ (Or.inr (asW_at _ i))
-  have hent : ∀ i, PoolObj st H s0 → L.mem s0 (wa (L.ksb s0) (AtOff i)) ≠ 0#u64 →
-      (∃ y ∈ OS, ∃ b, capA st s0 y = .AsidPool (L.mem s0 (wa (L.ksb s0) (AtOff i))) b) ∧
-        H (L.mem s0 (wa (L.ksb s0) (AtOff i))) = some (.other 12) := fun i hPO hne => by
-    have h0 := hPO i
-    have hn := hPN i
-    rw [vspace.asid_table.eq] at h0 hn
-    exact ⟨(WP.spec_ok _).1 hn hne, (WP.spec_ok _).1 h0 hne⟩
-  refine ⟨H', OS', hS, fun hPO i => ?_, fun hPO hOf i => ?_⟩ <;> rw [vspace.asid_table.eq, hm i] <;>
-    refine (WP.spec_ok _).2 fun hne => ?_
-  · obtain ⟨hn, hq⟩ := hent i hPO hne
-    exact (hI _ hn hq).1
-  · obtain ⟨hn, hq⟩ := hent i hPO hne
-    intro asid
-    have hw := hOf i
-    rw [vspace.asid_table.eq] at hw
-    obtain ⟨g1, g2⟩ := pool_word_in (hfit _ hq) asid
-    exact (hI _ hn hq).2 _ ((WP.spec_ok _).1 hw hne asid) g1 g2
+  exact ⟨H', OS', hS, PoolEnd.post hfit (asid_table_keep hW fun i => hvr.al _ (Or.inr (asW_at _ i))) hPN hI⟩
 
 /-- **The untyped arm of `decode_invocation` carries `PoolObj` and `PoolOff`** (as S1aPoolRt's `untyped_poolObj`). -/
 theorem syscall.decode_invocation.untyped_poolOff (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub Pt : Set U64}

@@ -385,6 +385,7 @@ import Fl4ProofsA64.P1.S1aRtCol
 import Fl4ProofsA64.P1.MdbRtBlk
 import Fl4ProofsA64.P1.MdbTabKeep
 import Fl4ProofsA64.P1.MdbRtArm
+import Fl4ProofsA64.P1.S1aRtTop
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5139,3 +5140,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotPlacedN
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotKsN
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapHN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.noKey_pool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtX.poolH1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolEnd.post
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tabOm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.capFwd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ubFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aColV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aColV

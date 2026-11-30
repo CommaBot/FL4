@@ -156,3 +156,11 @@ Fl4ProofsA64.P1.W7.R.ST.newSl_in
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotPlacedN
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.slotKsN
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapHN
+Fl4ProofsA64.P1.W7.R.ST.noKey_pool
+Fl4ProofsA64.P1.W7.R.ST.UtX.poolH1
+Fl4ProofsA64.P1.W7.R.ST.PoolEnd.post
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.tabOm
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.capFwd
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.ubFr
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aColV
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aColV
