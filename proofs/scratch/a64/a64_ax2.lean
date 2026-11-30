@@ -395,6 +395,8 @@ import Fl4ProofsA64.P1.BootMdb1
 import Fl4ProofsA64.P1.BootSysL1
 import Fl4ProofsA64.P2.BootVsL
 import Fl4ProofsA64.P2.BootStartP
+import Fl4ProofsA64.P1.BootScAp
+import Fl4ProofsA64.P2.BootSysA
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5224,3 +5226,16 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ctOff
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ipcAl
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_sysL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ScApart.ofPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_scApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_scApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqStApartK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_irqStApartK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_vcApart
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vcApart
+#print axioms Fl4ProofsA64.P2.BootSysA.boot_sysParts
+#print axioms Fl4ProofsA64.P2.BootSysA.boot_slotAp
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_sysParts
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_slotAp
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_bxiQ
+#print axioms Fl4ProofsA64.P2.BootSysA.w1_sys_ex

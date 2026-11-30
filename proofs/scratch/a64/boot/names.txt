@@ -538,3 +538,16 @@ Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_scCap
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ctOff
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ipcAl
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_sysL
+Fl4ProofsA64.P1.W7.R.ST.ScApart.ofPlaced
+Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_scApart
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_scApart
+Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_irqStApartK
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_irqStApartK
+Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_vcApart
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_vcApart
+Fl4ProofsA64.P2.BootSysA.boot_sysParts
+Fl4ProofsA64.P2.BootSysA.boot_slotAp
+Fl4ProofsA64.P2.BootSysA.w1_sysParts
+Fl4ProofsA64.P2.BootSysA.w1_slotAp
+Fl4ProofsA64.P2.BootSysA.w1_bxiQ
+Fl4ProofsA64.P2.BootSysA.w1_sys_ex
