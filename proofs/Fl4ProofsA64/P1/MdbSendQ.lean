@@ -2,11 +2,14 @@
 P1 (aarch64, gen 150): **Endpoint send to `ArmQIAt ∧ TabKeepOrZero`** (Architect ruling for gen 150, item 3, part 2;
 MdbXferQ's carry `XC`).
 
-* **`endpoint.send_ipc.recvQ`** (MdbSendC's `recvL` text): the dequeue's `DMD e` and the tail's `DMD 0` footprints keep
-  every `OS` word and the table (MdbXferQ's `FootD.oskTab`), the transfer by MdbXferQ's `ipc.do_ipc_transfer.xjQ`;
-  posting `SysL ∧ SymL ∧ BlkOK ∧ XC` from the start state.
-* **`endpoint.send_block.sysQ`** / **`endpoint.send_ipc.blockQ`** (MdbSendB's `send_block.sysL` / `blockL` texts, the
-  `DMD e` step's footprint by `FootD.oskTab`).
+* **`endpoint.send_ipc.recvG`** (gen 151: the one body; MdbSendC's former `recvL` text): the dequeue's and the
+  tail's `DMD` footprints keep every `OS` word and the table (MdbXferQ's `FootD.oskTab`), the transfer by MdbXferQ's
+  `ipc.do_ipc_transfer.xjQ` (MdbXferL's `xjX` when the table hypotheses fail); posting `SysL ∧ SymL ∧ BlkOK ∧
+  (HeapKsOff → VrOK → XC)` from the start state. **`endpoint.send_ipc.recvQ`** is its projection at `hks` / `hvr`,
+  MdbSendE's `recvL` its projection dropping the carry.
+* **`endpoint.send_block.sysG`** / **`endpoint.send_ipc.blockG`** (gen 151: the one bodies; MdbSendB's former
+  `send_block.sysL` / `blockL` texts, the `DMD e` step's footprint by `FootD.oskTab`), with projections
+  **`endpoint.send_block.sysQ`** / **`endpoint.send_ipc.blockQ`** (carry) and MdbSendE's `sysL` / `blockL` (no carry).
 * Top **`syscall.decode_invocation.ep_armQIAt`** (MdbSendE's `epL` text): the caller's restart by MdbIrqCQ's
   `sched.set_thread_state.restartQ` (`ArmQIAt.ofDelR`), then `send_ipc` (`recvQ` / `blockQ`) closed by MdbXferQ's
   `ArmQIAt.ofXC`; without the send right the error leaf (`ArmQIAt.ofPR` at the decode's state).
@@ -38,19 +41,20 @@ local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.
 local notation "BX" Xq "," s => BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s
 
 set_option maxHeartbeats 4000000 in
-/-- **`send_ipc` on a receiving endpoint with the carry** (MdbSendC's `endpoint.send_ipc.recvL` text; module
-docstring): the dequeue's and the tail's `DMD` footprints by `FootD.oskTab`, the transfer by `do_ipc_transfer.xjQ`. -/
-theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
+/-- **`send_ipc` on a receiving endpoint, the carry under the table hypotheses** (module docstring; the one body of
+MdbSendE's `endpoint.send_ipc.recvL` and `recvQ`): the dequeue's and the tail's `DMD` footprints by `FootD.oskTab`,
+the transfer by `do_ipc_transfer.xjQ` when `HeapKsOff` / `VrOK` hold, by MdbXferL's `xjX` otherwise. -/
+theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
     (can_grant can_grant_reply can_donate : Bool) (t e : U64)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
     (hTS : TcbSlotsOS H.tcbs OS) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
     (hst : L.epState s e = 2#u64) (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
     (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
-    (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64) (hRV : RunVcpuInv st H.tcbs s)
-    (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) :
+    (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64) (hRV : RunVcpuInv st H.tcbs s) :
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
-      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧ XC st OS Vc s s' ⦄ := by
+      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
+        (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s') ⦄ := by
   obtain ⟨⟨Q, R, q⟩, hB, -, -, hSg⟩ := id h
   have hT := q.tcbs
   have ht := hc.mem
@@ -71,12 +75,18 @@ theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
   subst eq
   refine WP.spec_bind (endpoint.ep_dequeue.sysL P h hSA B Y hH hst hp) ?_
   rintro s1 ⟨B1, Y1, b1, P1, d1, f1, ea1, -, ei1⟩
-  obtain ⟨k1, t1⟩ := FootD.oskTab P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he) d1.w
-  have c1 : XC st OS Vc s s1 := XC.keep k1 t1
-  have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s1) Pt := by rw [t1.1]; exact hvr
-  have hks1 : HeapKsOff H (L.ksb s1) := by rw [t1.1]; exact hks
-  refine WP.spec_bind (ipc.do_ipc_transfer.xjQ (Vc := Vc) hA a P1 hSA hTS hks1 hvr1 B1 Y1 b1 ht hdT)
-    fun s2 ⟨J, c2⟩ => ?_
+  have g1 : HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt →
+      XC st OS Vc s s1 := fun hks hvr => by
+    obtain ⟨k1, t1⟩ := FootD.oskTab P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he) d1.w
+    exact XC.keep k1 t1
+  have XT : ipc.do_ipc_transfer st ar s1 a t e badge can_grant hd ⦃ s2 => XJX st H Cs OS ia ie Ac
+      {y | y ∈ (∅ : Set U64) ∨ y = hd} s1 s2 ∧ (HeapKsOff H (L.ksb s1) ∧ VrOK H.omega H.frame H.scs H.scBits OS Vc'
+        Ub (L.ksb s1) Pt → XC st OS Vc s1 s2) ⦄ := by
+    by_cases hkv : HeapKsOff H (L.ksb s1) ∧ VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s1) Pt
+    · exact WP.spec_mono (ipc.do_ipc_transfer.xjQ (Vc := Vc) hA a P1 hSA hTS hkv.1 hkv.2 B1 Y1 b1 ht hdT)
+        fun _ h => ⟨h.1, fun _ => h.2⟩
+    · exact WP.spec_mono (ipc.do_ipc_transfer.xjX hA a P1 hSA hTS B1 Y1 b1 ht hdT) fun _ h => ⟨h, fun h' => absurd h' hkv⟩
+  refine WP.spec_bind XT fun s2 ⟨J, c2⟩ => ?_
   -- the words of `s` at `s2`
   have F : ∀ y ∈ H.tcbs, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3392 → K.val ≠ 3496 →
       K.val ≠ 3504 → L.mem s2 (wa y K) = L.mem s (wa y K) :=
@@ -187,10 +197,14 @@ theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
     have d : DMD st H Cs 0#u64 s2 s7 :=
       SndT.dmd J.blk J.sys.ly.h0 J.sym (T3.trans T7) (fun _ hq => Or.inr hq) (EpM.ofFootDX J.blk (F3.trans f7))
     obtain ⟨B7, Y7⟩ := SysL.dfMDO P.heap P.os J.blk hSA (fun k hk => by rw [J.sys.ly.h0] at hk; cases hk) J.sys d
-    have hk2 : L.ksb s2 = L.ksb s := c2.2.2.1.trans t1.1
+    refine ⟨B7, Y7, b7, fun hks hvr => ?_⟩
+    have c1 := g1 hks hvr
+    have e1 : L.ksb s1 = L.ksb s := c1.2.2.1
+    have c2' := c2 ⟨by rw [e1]; exact hks, by rw [e1]; exact hvr⟩
+    have hk2 : L.ksb s2 = L.ksb s := c2'.2.2.1.trans e1
     obtain ⟨k7, t7⟩ := FootD.oskTab P.heap P.os hSA (by rw [hk2]; exact hvr) (by rw [hk2]; exact hks) J.sys.ly.ksw
       P.core0 q2 hSg2.sub (fun _ he => he) d.w
-    exact ⟨B7, Y7, b7, c1.trans (c2.trans (XC.keep k7 t7))⟩
+    exact c1.trans (c2'.trans (XC.keep k7 t7))
   split
   · repeat' split
     all_goals first
@@ -204,9 +218,72 @@ theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
       | exact schedcontext.donate.rcv hA M a (by rw [sc3]; exact hdon (by assumption))
       | exact rcv_ok M a
 
+/-- **`send_ipc` on a receiving endpoint with the carry** (module docstring): `recvG` at the table hypotheses. -/
+theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
+    (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (hTS : TcbSlotsOS H.tcbs OS) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
+    (hst : L.epState s e = 2#u64) (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
+    (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64) (hRV : RunVcpuInv st H.tcbs s)
+    (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧ XC st OS Vc s s' ⦄ :=
+  WP.spec_mono (endpoint.send_ipc.recvG (Vc := Vc) (Vc' := Vc') (Ub := Ub) (Pt := Pt) hA a blocking do_call badge
+    can_grant can_grant_reply can_donate t e P h hSA hTS B Y hH hst hp hc hrun hdon hRV) fun r hh => by
+      obtain ⟨_, _⟩ := r
+      exact ⟨hh.1, hh.2.1, hh.2.2.1, hh.2.2.2 hks hvr⟩
+
 set_option maxHeartbeats 4000000 in
-/-- **The blocking send with the carry** (MdbSendB's `endpoint.send_block.sysL` text: its `DMD e` step's footprint by
-`FootD.oskTab`). -/
+/-- **The blocking send, the carry under the table hypotheses** (the one body of MdbSendE's `endpoint.send_block.sysL`
+and `sysQ`: its `DMD e` step's footprint by `FootD.oskTab`). -/
+theorem endpoint.send_block.sysG {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (t e badge : U64) (can_grant can_grant_reply do_call : Bool)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
+    (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) :
+    (do
+      let s1 ← obj.Tcb.set_state st t s sched.TS_BLOCKED_ON_SEND
+      let s2 ← obj.Tcb.set_block_obj st t s1 e
+      let s3 ← obj.Tcb.set_block_badge st t s2 badge
+      let i ← if can_grant then ok endpoint.FLAG_GRANT else ok 0#u64
+      let i1 ← if can_grant_reply then ok endpoint.FLAG_GRANT_REPLY else ok 0#u64
+      let i2 ← lift (i ||| i1)
+      let i3 ← if do_call then ok endpoint.FLAG_CALL else ok 0#u64
+      let f ← lift (i2 ||| i3)
+      let s4 ← obj.Tcb.set_block_flags st t s3 f
+      let s5 ← sched.schedule_tcb st s4 t
+      let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
+      ok (s6, a)) ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
+        (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s') ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have C := LvC.of_blk h
+  refine WP.spec_mono (WP.spec_and (send_block.sbw (Ac := Ac) s a t e badge can_grant can_grant_reply do_call q hc hH)
+    (send_block s a t e badge can_grant can_grant_reply do_call Q R q hB hX hS hSg hc hH hst0)) ?_
+  rintro ⟨s', a'⟩ hh
+  simp only [WP.uncurry'_pair] at hh ⊢
+  obtain ⟨⟨W, hW, w⟩, h1, hB1, hX1, hS1, hSg1⟩ := hh
+  obtain ⟨g, kE⟩ := SBW.frame q C hc.mem hW hH w
+  have f := SBW.kw8 q hc.mem hW hH w
+  have VR' : ValidReplies st H s' := ValidReplies.lv B.vr hX.2.1 g (fun _ _ e => (e : False).elim) (fun _ _ e => e)
+    (BorK.of_eq t hc.nrp fun z hz hzt => by
+      rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun e => hzt e.1)
+  have T : SndT st H Cs (fun q => q = t) s s' := SndT.ofLv h Y g (fun _ _ hk => ⟨hk.2, hk.1⟩) (fun _ _ e => e)
+    (fun _ _ e => e) (fun _ _ e => (e : False).elim) f VR'
+  have d : DMD st H Cs e s s' := SndT.dmdE h B.ly.h0 Y T
+    (fun q hq => Or.inr (Or.inr (by rw [hq]; exact LiveQ.tcb hc.mem (Or.inl hrun))))
+    (fun e' he' hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE e' (Or.inl he') hne] at hs)
+    (fun n hn hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE n (Or.inr hn) hne] at hs)
+  obtain ⟨B1, Y1⟩ := SysL.dfMDX P h hSA hp B d
+  refine ⟨B1, Y1, ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩, fun hks hvr => ?_⟩
+  obtain ⟨k, tk⟩ := FootD.oskTab P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he) d.w
+  exact XC.keep k tk
+
+
+/-- **The blocking send with the carry**: `send_block.sysG` at the table hypotheses. -/
 theorem endpoint.send_block.sysQ {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot : U64} {s : S} (a : A) (t e badge : U64) (can_grant can_grant_reply do_call : Bool)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
@@ -227,31 +304,45 @@ theorem endpoint.send_block.sysQ {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra
       let s4 ← obj.Tcb.set_block_flags st t s3 f
       let s5 ← sched.schedule_tcb st s4 t
       let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
-      ok (s6, a)) ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧ XC st OS Vc s s' ⦄ := by
-  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
-  have C := LvC.of_blk h
-  refine WP.spec_mono (WP.spec_and (send_block.sbw (Ac := Ac) s a t e badge can_grant can_grant_reply do_call q hc hH)
-    (send_block s a t e badge can_grant can_grant_reply do_call Q R q hB hX hS hSg hc hH hst0)) ?_
-  rintro ⟨s', a'⟩ hh
-  simp only [WP.uncurry'_pair] at hh ⊢
-  obtain ⟨⟨W, hW, w⟩, h1, hB1, hX1, hS1, hSg1⟩ := hh
-  obtain ⟨g, kE⟩ := SBW.frame q C hc.mem hW hH w
-  have f := SBW.kw8 q hc.mem hW hH w
-  have VR' : ValidReplies st H s' := ValidReplies.lv B.vr hX.2.1 g (fun _ _ e => (e : False).elim) (fun _ _ e => e)
-    (BorK.of_eq t hc.nrp fun z hz hzt => by
-      rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun e => hzt e.1)
-  have T : SndT st H Cs (fun q => q = t) s s' := SndT.ofLv h Y g (fun _ _ hk => ⟨hk.2, hk.1⟩) (fun _ _ e => e)
-    (fun _ _ e => e) (fun _ _ e => (e : False).elim) f VR'
-  have d : DMD st H Cs e s s' := SndT.dmdE h B.ly.h0 Y T
-    (fun q hq => Or.inr (Or.inr (by rw [hq]; exact LiveQ.tcb hc.mem (Or.inl hrun))))
-    (fun e' he' hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE e' (Or.inl he') hne] at hs)
-    (fun n hn hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE n (Or.inr hn) hne] at hs)
-  obtain ⟨B1, Y1⟩ := SysL.dfMDX P h hSA hp B d
-  obtain ⟨k, tk⟩ := FootD.oskTab P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he) d.w
-  exact ⟨B1, Y1, ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩, XC.keep k tk⟩
+      ok (s6, a)) ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧ XC st OS Vc s s' ⦄ :=
+  WP.spec_mono (endpoint.send_block.sysG (Vc := Vc) (Vc' := Vc') (Ub := Ub) (Pt := Pt) a t e badge can_grant
+    can_grant_reply do_call P h hSA B Y hH hst0 hp hc hrun) fun r hh => by
+      obtain ⟨_, _⟩ := r
+      exact ⟨hh.1, hh.2.1, hh.2.2.1, hh.2.2.2 hks hvr⟩
 
 
-/-- **`send_ipc` on an idle or sending endpoint with the carry** (MdbSendB's `endpoint.send_ipc.blockL` text). -/
+/-- **`send_ipc` on an idle or sending endpoint, the carry under the table hypotheses** (the one body of MdbSendE's
+`endpoint.send_ipc.blockL` and `blockQ`). -/
+theorem endpoint.send_ipc.blockG {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' Ub Pt : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
+    (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
+    (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hc : blocking = true → CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
+        (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s') ⦄ := by
+  unfold endpoint.send_ipc
+  step with obj.Ep.state.spec as ⟨v, hv⟩
+  split
+  · split
+    · exact endpoint.send_block.sysG a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp (hc ‹_›)
+        hrun
+    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, fun _ _ => XC.refl s⟩
+  · split
+    · split
+      · exact endpoint.send_block.sysG a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp
+          (hc ‹_›) hrun
+      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, fun _ _ => XC.refl s⟩
+    · exfalso
+      rename_i h1 h2
+      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
+      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
+
+
+/-- **`send_ipc` on an idle or sending endpoint with the carry**: `blockG` at the table hypotheses. -/
 theorem endpoint.send_ipc.blockQ {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' Ub Pt : Set U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
     (can_grant can_grant_reply can_donate : Bool) (t e : U64)
@@ -262,23 +353,11 @@ theorem endpoint.send_ipc.blockQ {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' U
     (hc : blocking = true → CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
     (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) :
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
-      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧ XC st OS Vc s s' ⦄ := by
-  unfold endpoint.send_ipc
-  step with obj.Ep.state.spec as ⟨v, hv⟩
-  split
-  · split
-    · exact endpoint.send_block.sysQ a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp (hc ‹_›)
-        hrun hks hvr
-    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, XC.refl s⟩
-  · split
-    · split
-      · exact endpoint.send_block.sysQ a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp
-          (hc ‹_›) hrun hks hvr
-      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, XC.refl s⟩
-    · exfalso
-      rename_i h1 h2
-      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
-      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
+      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧ XC st OS Vc s s' ⦄ :=
+  WP.spec_mono (endpoint.send_ipc.blockG (ar := ar) (Vc := Vc) (Vc' := Vc') (Ub := Ub) (Pt := Pt) a blocking do_call
+    badge can_grant can_grant_reply can_donate t e P h hSA B Y hH hst0 hp hc hrun) fun r hh => by
+      obtain ⟨_, _⟩ := r
+      exact ⟨hh.1, hh.2.1, hh.2.2.1, hh.2.2.2 hks hvr⟩
 
 
 set_option maxHeartbeats 2000000 in

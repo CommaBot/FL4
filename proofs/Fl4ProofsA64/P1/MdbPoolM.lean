@@ -24,7 +24,8 @@ lookup and `ensure_empty_slot`, then `s1 = restart`, `s2 = set_cap x (Untyped pt
 
 Named premises: none. Case facts: none new (`hSC` for `extra[0]` is the ruled one of `armLD7` / `armLD8`).
 -/
-import Fl4ProofsA64.P1.MdbSendE
+import Fl4ProofsA64.P1.MdbSendC
+import Fl4ProofsA64.P1.MdbAsidA
 import Fl4ProofsA64.P1.MdbDropR
 open Aeneas Aeneas.Std Result
 

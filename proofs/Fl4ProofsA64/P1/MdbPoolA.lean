@@ -18,7 +18,8 @@ false)`, `s3 = clear_free s2 p 4096`, `s4 = cdt.insert (AsidPool p base) x v`, `
 * Arm **`vspace.decode.makePoolL`**, `syscall.decode_invocation.makePoolL`; top **`DecArmLD10`** (`DecArmLD9` ∨
   ASIDControl MakePool) / **`syscall.decode_invocation.armLD10`** (MdbSendE's `armLD9` on the `DecArmLD9` arms,
   byte-identical; MakePool by `makePoolL` with `DelIn.del.vr` and the ruled `hSC` at `extra[0]`; the root in
-  `extra[1]` needs only its `OS` slot).
+  `extra[1]` needs only its `OS` slot). (gen 151) `DecArmLD10` / `armLD10` moved to MdbSendE (downstream of
+  MdbSendQ, whose `…G` bodies the `SysL`-only send tops now project); statements unchanged.
 
 * (gen 132, ruling item 1) **`ArmQ`** (`SysL ∧ SymL ∧ BlkOK` over some heap / slots / active SCs carrying the
   decode state's `VcCap`, `PoolOff`, `PoolNamed`; `ArmQ.mk` to `MkPoolQ`, `ArmQ.sysL`), **`vspace.makePool.finWE`**
@@ -788,37 +789,6 @@ theorem syscall.decode_invocation.makePoolL {s : S} {extra : Aeneas.Std.Array ob
   unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
   exact vspace.decode.makePoolL D P B Y hvr hSC a hl len call buf
-
-/-! ## The decode top -/
-
-/-- (gen 130) The arms of `armLD9` and ASIDControl MakePool. -/
-def DecArmLD10 (cap : capability.Cap) (lbl : U64) : Prop :=
-  DecArmLD9 cap lbl ∨ (cap = .AsidControl ∧ lbl = fl4_abi.label.ARMASIDControlMakePool)
-
-/-- **`decode_invocation` keeps `SysL ∧ SymL` on every `DecArmLD10` arm** (module docstring): MdbSendE's `armLD9` on
-the `DecArmLD9` arms (byte-identical), MakePool by `makePoolL` (`DelIn.del.vr`, `hSC`). -/
-theorem syscall.decode_invocation.armLD10 (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
-    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s)
-    (hSA : ScApart H.scs H.scBits OS) (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (a : A) {lbl : U64} (hc : DecArmLD10 cap lbl)
-    (hrv : ∀ t, cap = .Thread t → (lbl = fl4_abi.label.TCBSuspend ∨ lbl = fl4_abi.label.TCBReadRegisters) →
-      L.mem s (runVcpuA t) = 0#u64)
-    (hIB : ∀ t, cap = .Thread t → lbl = fl4_abi.label.TCBReadRegisters → IpcBufC st H OS s)
-    (hIq : ∀ irq, cap = .IrqHandler irq →
-      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (hRV : RunVcpuInv st H.tcbs s)
-    (hPO : ∀ p b, cap = .AsidPool p b → lbl = fl4_abi.label.ARMASIDPoolAssign → PoolOff st H Cs OS s)
-    (hTS : ∀ e b sd rv g gr, cap = .Endpoint e b sd rv g gr → TcbSlotsOS H.tcbs OS)
-    (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
-  rcases hc with hc | ⟨rfl, hl⟩
-  · exact syscall.decode_invocation.armLD9 hA hM D P B Y hcap hfm hSA I a hc hrv hIB hIq hSC hRV hPO hTS len blk
-      call don fp buf
-  · exact syscall.decode_invocation.makePoolL D P B Y I.del.vr hSC a hl len blk call don fp buf
 
 end ST
 end R
