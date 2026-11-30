@@ -677,3 +677,4 @@ import Fl4ProofsA64.P2.E2EPA
 import Fl4ProofsA64.P2.E2EPCutVA
 import Fl4ProofsA64.P2.AvoidPA
 import Fl4ProofsA64.P2.CutNbwP
+import Fl4ProofsA64.P2.CutVmP
