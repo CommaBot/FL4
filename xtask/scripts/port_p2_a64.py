@@ -3710,6 +3710,67 @@ MODULES.update({
                                        'text': [('\n-/\nimport ', _I9_RNOTE + 'import ')] + _I9_ACC2R_TEXT,
                                        're': _I4_RE + _I9_LEAF + _I9_ACC2R_RE},
 })
+# P2-A64I gen 10 (Delete-with-PTE `ReadOnce`, x86_64 invj gens 2 / 8): the generic `once_meetG` (`OnceMeet`, no
+# extracted code); x86_64 `InvURoTr`'s entry walk and truncated rest (`invU_entOnce`, `invU_replyOnce`,
+# `invU_tailOnce`: their `Once` is over the wide `InvCMRS` and is moved to the tagged read set by `once_meetG`, so
+# the x86_64 text holds as is); x86_64 `InvDelPteOnceP`'s `invU_decOnceP`, generic in the entry predicate `P` (its
+# `SlJAt ∧ InvQFP` part `hP`) with the buffer facts the [J] `hbuf` (x86_64: P3 `invBufJ8_of`). AArch64 deltas: the
+# finish's `FinOK` is `truncFinR`'s over `IoRSR` (x86_64 `truncFin8` over `IoRS`, not ported) widened by `FinOK.mono`;
+# the gen-4 rules otherwise (`X2` / `X3`, `NEXT_IP - 4`, `buffer_slot_okA`, `lookup_ipc_buffer.guardX`).
+_I10_NOTE = ('\n\nAArch64 copy (P2-A64I gen 10, `xtask/scripts/port_p2_a64.py`): the entry walk and the truncated rest '
+             'only (`InvUDecOnceW`,\n`len_trunc`, `invU_entOnce`, `invU_tailOnce`, `invU_replyOnce`); the finish\'s '
+             '`FinOK` is `truncFinR`\'s over the\nrule-8-tagged `IoRSR` (`P2/InvDelPteAccRA.lean`), widened to `IoRS` by '
+             '`FinOK.mono`; other deltas are marked\n`-- a64:`. A line `-- a64: not ported` marks a declaration left '
+             'out.\n-/\n')
+_I10_FIN_X86 = """  obtain ⟨-, F⟩ := truncFin8 (gS := PathObl.guard st (IoRS (st := st) K Locks s) (IoWS (st := st) K Locks s))
+    (W := IoWS (st := st) K Locks s) hA P P.ioWr (SWr.of_W P.stw.2) hcs hsl hbuf C hcap hlen hy hz
+"""
+_I10_FIN_A64 = """  -- a64: `truncFinR` (over the tagged `IoRSR`) widened by `FinOK.mono` (x86_64 `truncFin8`)
+  obtain ⟨-, F0⟩ := haveI : (GRd (PathObl.guard st (IoRS (st := st) K Locks s) (IoWS (st := st) K Locks s)) st
+      (IoRSR st K Locks s)) := grd_sub (fun _ h => h.1)
+    truncFinR (gS := PathObl.guard st (IoRS (st := st) K Locks s) (IoWS (st := st) K Locks s))
+      (W := IoWS (st := st) K Locks s) hA P P.ioWr (SWr.of_W P.stw.2) hcs hsl hbuf C hcap hlen hy hz
+  have F := F0.mono (fun _ h => h.1)
+"""
+_I10_DEC_NOTE = ('\n\nAArch64 copy (P2-A64I gen 10, `xtask/scripts/port_p2_a64.py`): `invU_decOnceP` only, generic in the '
+                 'entry predicate `P`\n(`hP`: x86_64\'s `SlJAt ∧ InvQFP`, with `InvJA` for `SlJAt`) with the buffer '
+                 'facts the [J] premise `hbuf`\n(x86_64: P3 `invBufJ8_of`). A line `-- a64: not ported` marks a '
+                 'declaration left out; other deltas are marked\n`-- a64:`.\n-/\n')
+_I10_DEC_TEXT = [
+    ('theorem invU_decOnceP (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {m0 : U64 → U64} :\n'
+     '    InvUDecOnceW st ar number p K Locks\n'
+     '      (fun s => (SlJAt (L := L) K s ∧ InvQFP st Cs Ω Sg Ac Locks p K m0 s) ∧ ¬ InvLen st s) := by\n',
+     'theorem invU_decOnceP (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {m0 : U64 → U64}\n'
+     '    {P : S → Prop} (hP : ∀ s, P s → SlJAt (L := L) K s ∧ InvQFP st Cs Ω Sg Ac Locks p K m0 s)  -- a64: generic `P`\n'
+     '    (hbuf : ∀ s, P s → InvBufJ8 st K s) :  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'
+     '    InvUDecOnceW st ar number p K Locks (fun s => P s ∧ ¬ InvLen st s) := by\n'),
+    ('  obtain ⟨⟨hJ, hqf⟩, hnL⟩ := hE\n',
+     '  obtain ⟨hPs, hnL⟩ := hE\n  obtain ⟨-, hqf⟩ := hP s hPs  -- a64: generic `P`\n'),
+    ('(invBufJ8_of hJ)', '(hbuf s hPs)'),
+]
+MODULES.update({
+    'OnceMeet': {},
+    'InvURoTr@InvURoTrA': _i4(keep=['InvUDecOnceW', 'len_trunc', 'invU_entOnce', 'invU_tailOnce', 'invU_replyOnce'],
+                             subs=_I3_PRE,
+                             imports={'Fl4Proofs.P2.InvJ': None, 'Fl4Proofs.P2.E2EVFl4W9': None},
+                             extra_text=[('\n-/\nimport ', _I10_NOTE + 'import '),
+                                         ('import Fl4Proofs.P2.InvCMOnce\n', 'import Fl4Proofs.P2.InvCMOnce\n'
+                                          'import Fl4ProofsA64.P2.InvURoNu  -- a64: `IoPre.ioWS_nu`\n'
+                                          'import Fl4ProofsA64.P2.InvDelPteAccRA  -- a64: `truncFinR`, `cnode_decode_trunc`\n'
+                                          'import Fl4ProofsA64.P2.InvCMDecOnce  -- a64: `error_mrs_trunc`, `once_liftR`\n'
+                                          'import Fl4ProofsA64.P2.InvCMJA  -- a64: `buffer_slot_okA`, `lookup_ipc_buffer.guardX`\n'),
+                                         (_I10_FIN_X86, _I10_FIN_A64)]),
+    'InvDelPteOnceP@InvDelPteDecOnceA': _i4(keep=['invU_decOnceP'], subs=_I3_PRE,
+                                            imports={'Fl4Proofs.P2.InvDelPteDecP': None,
+                                                     'Fl4Proofs.P2.InvURoTr': 'Fl4ProofsA64.P2.InvURoTrA'},
+                                            extra_text=[('\n-/\nimport ', _I10_DEC_NOTE + 'import '),
+                                                        ('import Fl4Proofs.P2.InvDelPteRaR\n', 'import Fl4Proofs.P2.InvDelPteRaR\n'
+                                                         'import Fl4ProofsA64.P2.InvDelPteEnt  -- a64: `InvQFP`, `del_coreP`\n')]
+                                            + _I10_DEC_TEXT,
+                                            re=_I4_RE + [(r'(?s)\nnamespace Fl4ProofsA64\.P2\.E2EP\n.*\Z',
+                                                          '\n-- a64: not ported: the path (`inv_localPathPP` and its '
+                                                          'obligations; AArch64: `P2/InvDelPteLPA.lean`)\n')]),
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':

@@ -683,3 +683,6 @@ import Fl4ProofsA64.P2.InvDelPteAcc2X
 import Fl4ProofsA64.P2.InvDelPteAcc2XR
 import Fl4ProofsA64.P2.InvDelPtePA
 import Fl4ProofsA64.P2.InvDelPteAccPA
+import Fl4ProofsA64.P2.OnceMeet
+import Fl4ProofsA64.P2.InvURoTrA
+import Fl4ProofsA64.P2.InvDelPteDecOnceA
