@@ -9,11 +9,11 @@ P1 (aarch64, A64-S1A gen 5): **`TcbSlotsOS` at a creation's end over the grown s
   * a kept TCB (`H1 t = some .tcb`, so `H t = some .tcb` by `UtEnd.sub`): its slots are `OS` slots (`hTS`) lying off
     the creation's hole (`UtEnd.hole` at `t`, `HeapOK.fits` for the no-wrap), so they are `OS1` slots by **`hK`**.
 * **`hK`** (`∀ x ∈ OS, (x + 32 ≤ lo ∨ hi ≤ x) → x ∈ OS1`, i.e. `OffR lo hi OS ⊆ OS1`) is a hypothesis of this lemma,
-  not a named premise: it is a creation-record fact true at every `UtEnd` constructor site (`OS1 = OS` with no reset
-  and at the device reset, `OS1 = OffR p (p + 2^sb) OS` at the RAM reset and its preempted exit `UtEnd.drop0`), but
-  `UtEnd` does not export it (its `nn` covers non-null slots only; a null TCB slot off the hole is not forced into
-  `OS1`). So the decode-level top over `untyped.decode.sysLN` is not stated this gen (stop-first report, handoff
-  `# A64-S1A gen 5`): it is one line once `UtEnd` carries `hK`.
+  not a named premise: a creation-record fact true at every `UtEnd` constructor site (`OS1 = OS` with no reset
+  and at the device reset, `OS1 = OffR p (p + 2^sb) OS` at the RAM reset and its preempted exit `UtEnd.drop0`).
+  Since a64 gen 140 (Architect ruling 05:38Z) `UtEnd` exports it as **`UtEnd.kin`**.
+* (gen 6) **`untyped.decode.tcbSlotsN`**: the decode-level top over MdbGrowN's `untyped.decode.sysLN` at
+  `I := fun H' O _ => TcbSlotsOS H'.tcbs O`, each creation end by `UtEnd.tcbSlotsN P.heap U.kin hTS`.
 
 Named premises: none. Case facts: none new (`hTS` as at the entry).
 -/
@@ -62,6 +62,23 @@ theorem UtEnd.tcbSlotsN {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' :
     refine ⟨hd, j, hj, i.val, Or.inl ⟨h1, hi⟩, ?_⟩
     rw [hv, Nat.mod_eq_of_lt (by omega)]
     omega
+
+section top
+variable {Rp Nt : Set U64} {A : Type _} {ar : machine.Arch A}
+
+/-- (gen 6) **`untyped::decode` carries `TcbSlotsOS`** over the grown slot set (`sysLN` with `UtEnd.kin`). -/
+theorem untyped.decode.tcbSlotsN (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s0) (a : A)
+    (lbl len buf : U64) (hTS : TcbSlotsOS H.tcbs OS) :
+    untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ TcbSlotsOS H'.tcbs OS' ⦄ :=
+  untyped.decode.sysLN hA D P B hcap hfm a lbl len buf (fun H' O _ => TcbSlotsOS H'.tcbs O) hTS
+    fun _ _ _ _ _ _ _ _ _ _ _ _ _ U _ _ _ => U.tcbSlotsN P.heap U.kin hTS
+
+end top
 
 end ST
 end R
