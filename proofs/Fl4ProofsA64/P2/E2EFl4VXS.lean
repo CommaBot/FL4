@@ -69,6 +69,13 @@ VmFPremAc`** (`ix` [J], `mA` [J], **`rd`** [P] = `LkKernelReadsA K i.Locks`, the
 kernel words) in place of `ab : VmFPremAb` (`kd` [P]); **`VmFPremVB'.toA`** through `VmFPremAc.toA` (`kd` by
 `kd_of_kernelReads_Ub`). `fl4LocVB'` / `serializable_fl4_localVXb'` are textually unchanged; the slot now asks
 `rd` [P] instead of `kd` [P].
+
+## gen 9: `vq`'s lock premise is the shared `LkKernelReadsA` too
+
+The Architect's ruling of 02:45Z, gen 7's `VxPremVB'` updated in place: **`VxPremVB'.rd`** [P] `: LkKernelReadsA
+K.toKLayout i.Locks` in place of `hlk` [P]; **`LayVb'.ix`** (`LayVb'` gives a `LayIxb` at its typing heap);
+**`VxPremVB'.toB`** derives `hlk` as `KernDetA.wr` of `kd_of_kernelReads_Ub`. `vxSlotVB'`, `fl4LocVB'`,
+`serializable_fl4_localVXb'` are textually unchanged.
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
@@ -84,7 +91,7 @@ open Fl4ProofsA64.P2.AvoidWA
 open Fl4ProofsA64.P2.S1b (LayW omega_of LayWb LayIxb UbA EntryInvA PlaceA layoutA layoutVA slNUK_Ub vcUF_Ub
   stEuUb_of irqEuUb_of vxLay_Ub vcLink_Ub regionOKV_Ub userOK_Ub)
 open Fl4ProofsA64.P1.W7.R.ST (VcOK)
-open Fl4ProofsA64.P2.S1b (VmFPremAc)
+open Fl4ProofsA64.P2.S1b (VmFPremAc LkKernelReadsA kd_of_kernelReads_Ub)
 open Fl4ProofsA64.P2.OwnMap (KLayout InW fld oAFFINITY)
 open Fl4ProofsA64.P2.OwnMapV (KLayoutV RegionOKV UserOKV vmapV)
 open Fl4Proofs.P2.Serial (Owner ClsOwner Cfg Init ArmInv NoLoc RunAll)
@@ -545,7 +552,8 @@ def LayVb' (i : VxArgA S) (K : KLayoutV) : Prop :=
       PlaceA st H i.OS U Pp s ∧ UbA st H i.Cs i.OS i.Vc Pp i.Ub s ∧ (∀ c : U64, c ∈ i.Cs ↔ c.val < n) ∧
       n ≤ 128 ∧ i.Nt = H.ntfns ∧ i.T = H.tcbs ∧ i.Scs = H.scs ∧ i.Z = H.scBits
 
-/-- **The `ARMVCPURun` exit at the `Ub` bridge, `vok` from `UbA.vc`** (gen 7): `VxPremVB` with `lv` at `LayVb'`. -/
+/-- **The `ARMVCPURun` exit at the `Ub` bridge, `vok` from `UbA.vc`** (gen 7, lock premise switched gen 9):
+`VxPremVB` with `lv` at `LayVb'` and `hlk` replaced by `rd` (`LkKernelReadsA`). -/
 structure VxPremVB' (i : VxArgA S) (K : KLayoutV) (m : U64 → U64) : Prop where
   /-- [P] `WcetConst`. -/
   hw : WcetConst ar
@@ -556,8 +564,8 @@ structure VxPremVB' (i : VxArgA S) (K : KLayoutV) (m : U64 → U64) : Prop where
   /-- [J] the snapshot's `AFFINITY` words (`VxPremVA.hmA`). -/
   hmA : ∀ s, VxPreR st K i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.vc s →
     ∀ d, K.heap d = some .tcb → m (fld d oAFFINITY) = L.mem s (fld d oAFFINITY)
-  /-- [P] user writes keep the glue's locks. -/
-  hlk : ∀ (s : S) b v, b ∈ K.user → Aligned b → i.Locks (L.wr s b v) = i.Locks s
+  /-- [P] the lock map reads only aligned kernel words (the shared `LkKernelReadsA`; `hlk` from it). -/
+  rd : LkKernelReadsA (L := L) K.toKLayout i.Locks
 
 variable {st ar M}
 
@@ -580,9 +588,18 @@ theorem LayVb'.toB {i : VxArgA S} {K : KLayoutV} (h : LayVb' st i K) :
   rw [hT, hS, hZ]
   exact W.vc
 
+/-- **`LayVb'` gives a `LayIxb`** (of the layout's `KLayout`, at the typing heap, `Sg` its frames). -/
+theorem LayVb'.ix {i : VxArgA S} {K : KLayoutV} (h : LayVb' st i K) :
+    ∃ H : Heap, LayIxb st K.toKLayout i.T i.Cs H H.frame i.Scs i.Z := by
+  obtain ⟨s, H, U, Ac, Pp, Tb, Lv, n, m, rfl, E, P, W, hcs, hn, -, hT, hS, hZ⟩ := h
+  rw [hT, hS, hZ]
+  exact ⟨H, Fl4ProofsA64.P2.S1b.LayIxb.of E P W hcs hn⟩
+
+/-- `VxPremVB` from `VxPremVB'`: `vok` by `LayVb'.toB`, `hlk` by `kd_of_kernelReads_Ub` at `LayVb'.ix`. -/
 theorem VxPremVB'.toB {i : VxArgA S} {K : KLayoutV} {m : U64 → U64} (h : VxPremVB' st ar i K m) :
     VxPremVB st ar i K m :=
-  ⟨h.hw, h.lv.toB.1, h.lv.toB.2, h.g0, h.hmA, h.hlk⟩
+  ⟨h.hw, h.lv.toB.1, h.lv.toB.2, h.g0, h.hmA, fun s _ v hb hba =>
+    (kd_of_kernelReads_Ub h.lv.ix.choose_spec h.rd s).wr hb hba v⟩
 
 variable (st ar M)
 variable (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st)
