@@ -33,6 +33,8 @@ carries the [J] `VcKsA` / `VcTabA`; gen 7's `gateAgA` (`GateAg` off `K.vcpus = �
 **`GateEp.agT`** (the convention and `GateAgT` from `GateEp`, `VsLayA` and `VcTabA`; gen 11's `GateEpV.agT`) and
 `VcTabA.atW` moved here; `pm_leafA` / `pm_walkS2` read the walk through `GateEp.agT` (statements unchanged);
 `pm_decWalkV` takes `VcTabA` from `PmPreG` (its `hvt` argument dropped).
+
+Gen 13: `pm_walkTr` (the `GateAg` instance of `pm_walkTrQ`) had no users and is removed.
 -/
 import Fl4ProofsA64.P2.InvPmDecRd
 open Aeneas Aeneas.Std Result
@@ -214,17 +216,6 @@ theorem pm_walkTrQ (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1 s)
       have hy := ((post_of_ok (reach_stepT hV hag hrN hx).2 hc).1 y rfl).2
       obtain ⟨x0, he0, h1, h2, hR⟩ := hx
       exact ⟨⟨x0, he0, h1, h2, hR.tail hc⟩, hy⟩
-
-/-- **The walk on any store reading the walk words as `st` at `s`** (module docstring). -/
-theorem pm_walkTr (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1)
-    {m' : machine.Store S} {x' : S}
-    (hr : ∀ a, VsW K.toKLayout a → a ∉ K.ptes → m'.read x' a = st.read s a)
-    (hk : m'.ks_base x' = st.ks_base s) :
-    (∀ asid, vspace.find_vspace_for_asid m' x' asid = vspace.find_vspace_for_asid st s asid) ∧
-    ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
-      vspace.lookup_pt_slot m' x' root va = vspace.lookup_pt_slot st s root va :=
-  pm_walkTrQ hV (GateAgT.of hV hag) he (Q := fun _ => True) (fun _ _ => trivial) (fun _ => trivial)
-    (fun a h1 h2 _ => hr a h1 h2) hk
 
 /-- (gen 11) **The walk-word agreement from an epoch agreement on the gate words** (no `K.vcpus = ∅`): the pools' and
 tables' words are in no VCPU (`VsLayA.gate`), the ASID-table words by `hvt`. -/

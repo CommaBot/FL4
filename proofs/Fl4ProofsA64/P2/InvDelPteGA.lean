@@ -5,7 +5,7 @@ AArch64 only (hand-written), the counterpart without P3 of x86_64's `P2/InvDelPt
 `P2/InvDelPteG.lean`'s `SlJAtZ.vsRdX`, `P2/InvDelPteFinOK.lean`'s `SlJAtZ.leafVsW` and `P2/InvDelPteP.lean`'s
 `SlJAtZ.vsJX` (invj gens 5-6): x86_64 reads these off its P3 bundle; here they come from the AArch64 VSpace layout
 `VsLayA` at the entry state (`P2/PteReachV.lean`; the [J] start fact `PmVs`, with no table at address 0) and the
-convention `K.ptes = ptesR K m1` with the entry state equal to `m1` on the gate words (`GateAg`, from `GateEp`).
+convention `K.ptes = ptesR K m1` with the entry state equal to `m1` on the walk words (`GateAgT`, from `GateEp`).
 AArch64's `small_page_entry` is `unmap_root` (`ROOT_S1` or `ROOT_HIGH`) then `lookup_pt_slot` with shift
 `PAGE_BITS` (x86_64: `find_vspace_for_asid`, a user address, the pml4 / pdpt / pd / pt chain).
 
@@ -23,6 +23,9 @@ No named premise. New module; no existing statement changes.
 Gen 11: `ptesR_of_speT`, `leafVsWT`, `spe_ne0T`, **`del_walkTrQ`** (over `GateAgT`, for the walk words of a set
 `Q`; the gen-9 lemmas are instances), `VsX` (leaves and VCPU `VsW` words), `vsRdT`, **`vsRdXV`** / **`vsJXV`** (the
 walk reads no leaf and no VCPU word, no `K.vcpus = ∅`, given the ASID table in no VCPU).
+
+Gen 13: the gen-9 `GateAg` forms listed above (`ptesR_of_speA`, `leafVsWA`, `spe_ne0A`, `del_walkTr`, `vsRdXA`,
+`vsJXA`) had no users after gen 12 and are removed; their `…T` / `…V` / `…Q` forms are unchanged.
 -/
 import Fl4ProofsA64.P2.InvDelPteAcc
 import Fl4ProofsA64.P2.InvDelPteRunA
@@ -78,21 +81,11 @@ theorem ptesR_of_speT (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1
   obtain ⟨r, hi, hf, hl⟩ := spe_run hc
   exact ptesR_of_runT hV hag hf hl
 
-/-- (P2-A64I gen 9) **A found small-page entry is in the convention** (x86_64 `ptesR_of_spe`). -/
-theorem ptesR_of_speA (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) {asid va e : U64}
-    (hc : localinv.small_page_entry st s asid va = ok (some e)) : e ∈ ptesR K m1 :=
-  ptesR_of_speT hV (GateAgT.of hV hag) hc
-
 /-- (gen 11) `leafVsWA` over `GateAgT`. -/
 theorem leafVsWT (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1 s) {asid va e : U64}
     (hc : localinv.small_page_entry st s asid va = ok (some e)) : VsW K.toKLayout e := by
   have hR := ptesR_of_speT hV hag hc
   exact ⟨hR.2.2.2.1, hR.2.2.1, hR.2.2.2.2.1⟩
-
-/-- A found small-page entry is a `VsW` word (x86_64 `SlJAtZ.leafVsW`). -/
-theorem leafVsWA (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) {asid va e : U64}
-    (hc : localinv.small_page_entry st s asid va = ok (some e)) : VsW K.toKLayout e :=
-  leafVsWT hV (GateAgT.of hV hag) hc
 
 /-- (gen 11) `spe_ne0A` over `GateAgT`. -/
 theorem spe_ne0T (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1 s) (h0T : 0#u64 ∉ Tb) (asid va : U64) :
@@ -103,11 +96,6 @@ theorem spe_ne0T (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1 s) (
   rw [← eq] at hv
   have hq0 : q = 0#u64 := UScalar.eq_of_val_eq (by simp at hv ⊢; omega)
   exact h0T (hq0 ▸ hqT)
-
-/-- With no table at address 0, a found small-page entry is not address 0. -/
-theorem spe_ne0A (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (h0T : 0#u64 ∉ Tb) (asid va : U64) :
-    localinv.small_page_entry st s asid va ≠ ok (some 0#u64) :=
-  spe_ne0T hV (GateAgT.of hV hag) h0T asid va
 
 /-- (gen 11) **`del_walkTr` for the walk words of a set `Q`** holding every pool / table word and every ASID-table
 word, over `GateAgT` (`del_walkTr` at `Q = True`; at `Q = ¬ InVcpu` the walk reads no VCPU word). -/
@@ -156,34 +144,6 @@ theorem del_walkTrQ (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1 s
       refine ⟨?_, ((post_of_ok rs.2 hc).1 z rfl).2⟩
       obtain ⟨y0, hy0, e1, e2, hR⟩ := hy
       exact ⟨y0, hy0, e1, e2, hR.tail hc⟩
-
-/-- (P2-A64I gen 9) **`unmap_root` and the leaf walk on another store** reading the `VsW` words off `K.ptes` as `st`
-at `s` (module docstring). -/
-theorem del_walkTr (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1)
-    {m' : machine.Store S} {x' : S}
-    (hr : ∀ a, VsW K.toKLayout a → a ∉ K.ptes → m'.read x' a = st.read s a)
-    (hk : m'.ks_base x' = st.ks_base s) :
-    (∀ asid, vspace.unmap_root m' x' asid = vspace.unmap_root st s asid) ∧
-    ∀ asid root hi va, vspace.unmap_root st s asid = ok (some (root, hi)) →
-      vspace.lookup_pt_slot m' x' root va = vspace.lookup_pt_slot st s root va :=
-  del_walkTrQ hV (GateAgT.of hV hag) he (Q := fun _ => True) (fun _ _ => trivial) (fun _ => trivial)
-    (fun a h1 h2 _ => hr a h1 h2) hk
-
-/-- (P2-A64I gen 9) **The walk at the entry reads only `VsW` words off `K.ptes`** (x86_64 `SlJAtZ.vsRdX`). -/
-theorem vsRdXA (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1) (asid va : U64) :
-    VsRdG st (fun b => VsW K.toKLayout b ∧ b ∉ K.ptes) s asid va := by
-  obtain ⟨h1, h2⟩ := del_walkTr (m' := PathObl.guard st (fun b => VsW K.toKLayout b ∧ b ∉ K.ptes) (fun _ => False))
-    (x' := s) hV hag he (fun a h1 h2 => gst_read ⟨h1, h2⟩) (congrFun gst_ks_base s)
-  exact ⟨h1 asid, fun root hi hf => h2 asid root hi va hf⟩
-
-/-- (P2-A64I gen 9) **`InvVsJ`'s facts with the walk read set off `K.ptes`** (x86_64 `SlJAtZ.vsJX`, without the
-`USER_TOP` conjunct, as AArch64's `InvVsJ`). -/
-theorem vsJXA (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1) (h0T : 0#u64 ∉ Tb) :
-    ∀ sl fp rt asid va, sl ∈ K.slots →
-      obj.Slot.cap st sl s = ok (.Frame fp .Small rt false true false asid va) → asid ≠ 0#u64 →
-      localinv.small_page_entry st s asid va ≠ ok (some 0#u64) ∧
-        VsRdG st (fun b => VsW K.toKLayout b ∧ b ∉ K.ptes) s asid va :=
-  fun _ _ _ asid va _ _ _ => ⟨spe_ne0A hV hag h0T asid va, vsRdXA hV hag he asid va⟩
 
 /-- (gen 11) **The words the narrowed walk read set leaves out**: the leaf entries, and the `VsW` words of a VCPU. -/
 def VsX (K : KLayoutP) (b : U64) : Prop := b ∈ K.ptes ∨ (VsW K.toKLayout b ∧ ∃ v, InVcpu K.toKLayoutV v b)
