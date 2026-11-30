@@ -14,6 +14,10 @@ thread (`¬ NoWake`): the run on `gd st ⊤ (StWrOK …)` is the real run (`irq_
 
 Lemma hypotheses (discharged by the caller): `hBA`, `hSwT` as `irq_acc_fire_wk`
 (`P2/FootTimerFireAk`). Named premises used: `PlanLk` [P], `ObjLay` [J], `hp` [P] (`IsProg`).
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireAk
 open Aeneas Aeneas.Std Result
@@ -106,7 +110,7 @@ theorem irq_move_fire_wk (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Use
       exact stepOK_state hK hUO (heap _ hcT) haff (by rw [m_aff _ hcT]; exact hok.aff)
         (fun hq => absurd hq (by rw [← es, hX]; simp [QueuedState, sched.TS_RESTART]))
         (fun hq => absurd hq (by simp [QueuedState, sched.TS_RUNNING])))
-  have hSW : StW st gS T (lk s) s := fun X y v hy haff hq0 hv => gd_write (by
+  have hSW : StW st gS T (lk s) s := fun X y v hy _ haff hq0 hv => gd_write (by
     show StWrOK st K m (L.cpu s) (lk s) X (stA y) v
     unfold StWrOK
     rw [es]
@@ -158,8 +162,8 @@ theorem irq_move_fire_wk (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Use
           unfold StWrOK
           rw [hdd y hy ha]
           exact stepOK_deadline hK hUO (heap y hy) ha1 (by rw [m_aff y hy]; exact ha0) hc))
-        hW hAff (fun _ _ _ _ _ _ _ _ => trivial)
-        (fun y hy k h1 h2 h3 hga ht _ n1 n2 x v => stepOK_nondec hK hUO (field_aligned (hT y hy.1) h2 h3)
+        hW hAff (fun _ _ _ _ _ _ _ _ _ => trivial)
+        (fun y hy k h1 h2 h3 hga ht _ n1 n2 _ x v => stepOK_nondec hK hUO (field_aligned (hT y hy.1) h2 h3)
           (locw_nondec hK hT hL hy.1 h1 h2 hga ht n1 n2))
         (fun _ _ _ _ _ _ => trivial)
         (fun q hq _ b ha hb h16 x v => stepOK_nondec hK hUO ha (scw_nondec hK hL hq hb h16))

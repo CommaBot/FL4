@@ -15,6 +15,10 @@ P1's `TInv` at `X` (queues, SCs) and the TCB words outside the timer fields kept
 * `wake_wait_fire`: the `WAITING` branch of `send_signal` on `gS` is its real run.
 
 No named premises.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread. `wake_wait_fire` takes the woken head's `VCPU` word at `X` (`hvw`, from `WkCase`).
 -/
 import Fl4ProofsA64.P2.FootTimerFireLoc
 import Fl4ProofsA64.P2.FootTimerFireWk
@@ -48,7 +52,7 @@ variable {S : Type}
 value to a thread homed here at `s`, at a state where it is still homed here and, if queued, blocked on an object
 whose lock is held (`Lk`). -/
 def StW (st gS : machine.Store S) [L : LawfulStore st] (T : Set U64) (Lk : U64 → Prop) (s : S) : Prop :=
-  ∀ X y v, LocT st T s y → L.mem X (affA y) = L.cpu s →
+  ∀ X y v, LocT st T s y → (L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) → L.mem X (affA y) = L.cpu s →  -- a64
     (QueuedState (L.mem X (stA y)) → Lk (L.mem X (blockA y))) → ¬ QueuedState v →
     gS.write X (stA y) v = st.write X (stA y) v
 
@@ -75,12 +79,15 @@ theorem wake_wait_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     (hdom : L.mem X (domA (L.epQ X N).head) =
       L.mem X (core.num.U64.wrapping_add (L.ksb X) layout.ks.CUR_DOMAIN))
     (hnd : L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)
+    (hvw : L.mem X (vcA (L.epQ X N).head) = 0#u64)  -- a64
     (rN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k))
     (wN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → k.val ≠ 24 → W (core.num.U64.wrapping_add N k))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -112,7 +119,7 @@ theorem wake_wait_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
   have hne : EQ N ≠ [] := fun h0 => (k5 N he h0).2 hHN hwt1
   obtain ⟨y0, ys, hys⟩ := List.exists_cons_of_ne_nil hne
   obtain ⟨w, ew⟩ : ∃ w, (L.epQ X N).head = w := ⟨_, rfl⟩
-  rw [ew] at hcur haf hdom hnd
+  rw [ew] at hcur haf hdom hnd hvw
   have hmem : w ∈ EQ N := by
     have : w = y0 := by rw [← ew, hqr.head, hys]; rfl
     rw [this, hys]; exact List.mem_cons_self
@@ -128,6 +135,8 @@ theorem wake_wait_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
   have hloc : LocT st T s w := by
     refine ⟨hwT, ?_⟩
     rw [← haf]; unfold affA; exact (kT w hwT 3520#u64 (by simp) (by simp) (Or.inl (by simp))).symm
+  have hvs : L.mem s (vcA w) = 0#u64 ∨ w = L.curW s :=  -- a64
+    Or.inl ((kT w hwT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans hvw)
   have qS : ∀ z ∈ EQ N, QueuedState (L.mem s (stA z)) ∧ Lk (L.mem s (blockA z)) := by
     intro z hz
     obtain ⟨hzT, hb, hs⟩ := mst z hz
@@ -142,7 +151,7 @@ theorem wake_wait_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     obtain ⟨n1, n2⟩ := lkL z hzT q1 q2 3496#u64 (Or.inl (by simp))
     exact ⟨p1, n1, p2, n2⟩
   have rw' : ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val → ¬ GField K.val →
-      R (core.num.U64.wrapping_add w K) := rL w hloc
+      R (core.num.U64.wrapping_add w K) := fun K h1 h2 h3 h4 h5 => rL w hloc K h1 h2 h3 h4 h5 (fun _ => hvs)
   -- the node
   have eN : ∀ o, L.nodeAt X (L.cpu X) o = L.nodeAt s (L.cpu s) o := fun o => by rw [cX, nodeAt_of_ksb kX]
   have hn : NodeSt (L := L) R W X := by
@@ -219,11 +228,11 @@ theorem wake_wait_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     (by rw [inqA_eq]; exact rw' 3592#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
     (rw' 3432#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
     (rw' 3520#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
-    (by rw [eKB]; exact wL w hloc KB (by omega) (by omega) (by omega) gB1 gB2 gB3 (by omega) (by omega)) hac ?_ P
+    (by rw [eKB]; exact wL w hloc KB (by omega) (by omega) (by omega) gB1 gB2 gB3 (by omega) (by omega) (fun _ => hvs)) hac ?_ P
     (hSgX.sub _ (hXX.1.ntW N hNN)) (fun h0 b hb hin => hXX.1.scW _ (scF h0).1 b hb hin)
   intro Y wY
   obtain ⟨kT', -, -⟩ := epfoot_keep hq hEW he (fun y hy => hqr.mem y hy) wY
-  refine hSW Y w _ hloc ?_ (fun _ => ?_) (by simp [QueuedState, sched.TS_RUNNING])
+  refine hSW Y w _ hloc hvs ?_ (fun _ => ?_) (by simp [QueuedState, sched.TS_RUNNING])
   · unfold affA
     rw [kT' w hwT 3520#u64 (by simp) (by simp) (by simp) (by simp)]
     exact (kT w hwT 3520#u64 (by simp) (by simp) (Or.inl (by simp))).trans hloc.2
