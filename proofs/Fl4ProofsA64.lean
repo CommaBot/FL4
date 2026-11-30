@@ -378,4 +378,5 @@ import Fl4ProofsA64.P1.S1aFrW
 import Fl4ProofsA64.P1.S1aEpoch
 import Fl4ProofsA64.P1.MdbGrowN
 import Fl4ProofsA64.P1.S1aTcbN
+import Fl4ProofsA64.P1.S1aBootG
 import Fl4ProofsA64.P1.MdbArmQR

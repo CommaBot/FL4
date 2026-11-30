@@ -367,6 +367,7 @@ import Fl4ProofsA64.P1.MdbCnArmQ
 import Fl4ProofsA64.P1.S1aFrW
 import Fl4ProofsA64.P1.S1aEpoch
 import Fl4ProofsA64.P1.S1aTcbN
+import Fl4ProofsA64.P1.S1aBootG
 import Fl4ProofsA64.P1.MdbGrowN
 import Fl4ProofsA64.P1.MdbArmQR
 open Lean Elab Command in
@@ -4849,3 +4850,21 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.newKind_tcb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlotsN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootTab.ofZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolNamed.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UbPoolT.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolSet.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootPool.poolW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolOff.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCase.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.placeNU_bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootCaps.ofNull
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcCap.bootG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootItemsG.column
