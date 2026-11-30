@@ -1,5 +1,5 @@
 /-
-# P2 (AArch64, A64-P3 gens 2–3, stage S1b): the layout bridge from A64 P1
+# P2 (AArch64, A64-P3 gens 2–4, stage S1b): the layout bridge from A64 P1
 
 The A64 P2 paths take their layout facts as [J] premises over a `KLayout` (`RegionOK`, `UserOK`, `RegionOKX`,
 `VmLayA`, `StLay`, the table half of `AsidOff`, the layout half of `IrqLay`, P2-A64S gen 5's proposed `SlNUK`). On
@@ -14,12 +14,11 @@ carry yet (`PlaceA`, each an S1a obligation, named and tagged below).
 * **`PlaceA`** [J] (FL4-memory placement, not yet an A64 P1 invariant; x86_64's sources in each docstring).
 * **`layoutAS H ksb n Sl U`**: the layout of these ghosts with slot set `Sl ⊆ OS`. Gen 3 (the Architect's ruling
   of 2026-11-30 00:08Z, option (b): an AArch64 TCB has seven cap slots, `LayP` / `VmLayA` from offset 224):
-  - **`layoutA`** (`Sl = OS`, the TCBs' seven slots, `SLOT_HIGH_VSPACE` = 6 included): `LayP`, `RegionOK`, `UserOK`,
-    `VmLayA`, `StLay` and (`P2/S1bIrq.lean`) `IrqLay` hold at it;
-  - **`layoutA6`** (`OS` without the TCB words from offset 192, gen 2's layout): the layout of `RegionOKX`, whose
-    `tcbW` (P2-A64S's `SlLay`) still reads a TCB's words from offset 192 as TCB words, so `RegionOKX` is false at
-    `layoutA` (`P2/S1bIrq.lean`'s `regionOKX_not_irqLay`: it excludes `IrqLay.hv` at every layout).
-* Bridges: `layP_of_P1`, `regionOK_of_P1`, `userOK_of_P1`, `regionOKX_of_P1` (at `layoutA6`), `vmLayA_of_P1`,
+  **`layoutA`** (`Sl = OS`, the TCBs' seven slots, `SLOT_HIGH_VSPACE` = 6 included) is the one layout of every A64
+  local path: `LayP`, `RegionOK`, `UserOK`, `RegionOKX` (gen 4: P2-A64S's `SlLay.RegionOKX` moved to the 224 bound,
+  the Architect's ruling of 00:45Z), `VmLayA`, `StLay` and (`P2/S1bIrq.lean`) `IrqLay` hold at it. (Gen 3's
+  `layoutA6`, `OS` without slot 6 for the old offset-192 `RegionOKX`, is gone.)
+* Bridges: `layP_of_P1`, `regionOK_of_P1`, `userOK_of_P1`, `regionOKX_of_P1`, `vmLayA_of_P1`,
   `stLay_of_P1`, `asidTab_of_P1`, `asidPool_of_P1`, `slNUK_of_P1`.
 
 Hypotheses beside `EntryInvA` / `PlaceA`: the layout's cores are `Cs` numbered from 0 (`hcs`, x86_64's `SlJAtZ.cs`)
@@ -100,13 +99,6 @@ def layoutAS (H : Heap) (ksb : U64) (n : Nat) (Sl U : Set U64) : KLayout where
 /-- **The bridge layout** (gen 3): every slot of `OS`, a TCB's seven slots included. -/
 abbrev layoutA (H : Heap) (ksb : U64) (n : Nat) (OS U : Set U64) : KLayout := layoutAS H ksb n OS U
 
-/-- The slots of `OS` off every TCB's words from offset 192 (a TCB's slots 0..5). -/
-def slots6 (H : Heap) (OS : Set U64) : Set U64 :=
-  {x | x ∈ OS ∧ ∀ t, H t = some .tcb → ¬ (t.val + 192 ≤ x.val ∧ x.val < t.val + 4096)}
-
-/-- **The layout of `RegionOKX`** (gen 2's `layoutA`): `OS` without the TCBs' slot 6. -/
-abbrev layoutA6 (H : Heap) (ksb : U64) (n : Nat) (OS U : Set U64) : KLayout := layoutAS H ksb n (slots6 H OS) U
-
 variable {H : Heap} {Cs OS U Ac Pp Tb Sl : Set U64} {Lv : U64 → Nat} {s : S} {n : Nat}
 
 /-! ## Small facts -/
@@ -133,8 +125,6 @@ theorem omega_of {b p : U64} {k : HKind} (hb : Aligned b) (hp : H p = some k)
   · exact Or.inl h
   · exact Or.inr (Or.inl h)
   · exact Or.inr (Or.inr (Or.inl h))
-
-theorem slots6_sub : ∀ x ∈ slots6 H OS, x ∈ OS := fun _ h => h.1
 
 /-! ## `LayP` -/
 
@@ -209,18 +199,6 @@ theorem tslots_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H
   obtain ⟨hv, -, -⟩ := slotIdx_in E ht hi
   exact ⟨P.tslot t ht i hi, t, ht, by rw [hv]; omega, by rw [hv]; omega⟩
 
-/-- A TCB's slots `0..5` are slots of `layoutA6`. -/
-theorem tslots6_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s) :
-    ∀ t, (layoutA6 H (L.ksb s) n OS U).heap t = some .tcb → ∀ i : U64, i.val < 6 →
-      slotIdx t i ∈ (layoutA6 H (L.ksb s) n OS U).slots := by
-  intro t ht i hi
-  refine ⟨P.tslot t ht i (by omega), fun t' ht' ⟨h1, h2⟩ => ?_⟩
-  obtain ⟨hv, ha, hf⟩ := slotIdx_in E ht (i := i) (by omega)
-  rw [hv] at h1 h2
-  by_cases e : t' = t
-  · subst e; omega
-  · rcases E.heap.disj t _ t' _ ht ht' (Ne.symm e) with h | h <;> simp only [HKind.bits] at h <;> omega
-
 /-- User words are off the endpoints and replies. -/
 theorem userEp_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
     ∀ x ∈ (layoutAS H (L.ksb s) n Sl U).user, ∀ p k, (layoutAS H (L.ksb s) n Sl U).heap p = some k →
@@ -293,17 +271,12 @@ theorem asidTab_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st 
   simp only [layoutAS] at hc g2
   omega
 
-/-- No slot of `layoutA6` lies in a TCB's words from offset 192 (`regionOKX_of`'s `h6`). -/
-theorem slots6_off (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
-    ∀ t, (layoutA6 H (L.ksb s) n OS U).heap t = some .tcb → ∀ q ∈ (layoutA6 H (L.ksb s) n OS U).slots,
-      ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096) := fun t ht _ hq => hq.2 t ht
-
-/-- **`RegionOKX` of `layoutA6`** [J] discharged (`sl_localPathG`'s `hX`; `RegionOKX.tcbW` reads TCB words from
-offset 192, so the layout drops slot 6, module docstring). -/
+/-- **`RegionOKX` of `layoutA`** [J] discharged (`sl_localPathG`'s `hX`; gen 4: `RegionOKX` at the 224 bound, so the
+syscall path shares `layoutA` with the timer, `TCB_SetTimer` and VM-fault paths). -/
 theorem regionOKX_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
-    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : RegionOKX (layoutA6 H (L.ksb s) n OS U) :=
-  regionOKX_of (layP_of_P1 E P hcs hn slots6_sub) (slots6_off E) (tslots6_of_P1 E P) (userEp_of_P1 E)
-    (userNode_of_P1 E hcs) (ksNone_of_P1 E P hcs hn slots6_sub) (asidTab_of_P1 E P hcs hn slots6_sub)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) : RegionOKX (layoutA H (L.ksb s) n OS U) :=
+  regionOKX_of (layP_of_P1 E P hcs hn fun _ h => h) (fun t ht i hi => P.tslot t ht i hi) (userEp_of_P1 E)
+    (userNode_of_P1 E hcs) (ksNone_of_P1 E P hcs hn fun _ h => h) (asidTab_of_P1 E P hcs hn fun _ h => h)
 
 /-! ## `VmLayA`, `StLay` -/
 

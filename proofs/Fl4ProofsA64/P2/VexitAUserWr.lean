@@ -68,7 +68,7 @@ theorem vxa_userWr (hK : RegionOKV K) (hU : UserOKV K) (hl : VcLink K Cs Nt OS V
     have hr := B.rdNode hK (Locks := Locks) o ho h8
     rw [ec, nodeAt_of_ksb ek]
     exact vxu_keep hb hba hr.1 hr.2.1 v
-  have eT : ∀ t, K.heap t = some .tcb → ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+  have eT : ∀ t, K.heap t = some .tcb → ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
       L.mem (L.wr s b v) (core.num.U64.wrapping_add t off) = L.mem s (core.num.U64.wrapping_add t off) := by
     intro t ht off h1 h2 h8
     have hr : region K.toKLayout (fld t off) = .tcb t := P.lay.base.tcbw t ht off h1 h2

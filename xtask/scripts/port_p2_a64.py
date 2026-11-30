@@ -2414,33 +2414,6 @@ def generate(root, mod):
     return dst, STAMP % src_mod + rules.get('head', '') + port_text(text, rules)
 
 
-_SLJ_TCB6 = '''/-- (AArch64, gen 3) A TCB word from offset 192 is the TCB's when no slot of the layout lies in the TCB's words
-from offset 192 (`LayP` alone allows the seventh slot, offsets 192..224). -/
-theorem _root_.Fl4ProofsA64.P2.OwnMap.LayP.slj_region_tcb6 (h : LayP K)
-    (h6 : ∀ t, K.heap t = some .tcb → ∀ q ∈ K.slots, ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096))
-    {t b : U64} (ht : K.heap t = some .tcb) (hb : InW t (2 ^ 12) b) (h192 : t.val + 192 ≤ b.val) :
-    region K b = .tcb t := by
-  have hex : ∃ t, K.heap t = some .tcb ∧ InW t (2 ^ 12) b := ⟨t, ht, hb⟩
-  have hns : ¬ ∃ q ∈ K.slots, InW q 32 b := by
-    rintro ⟨q, hq, hqb⟩
-    obtain ⟨h32, q', k', hq', g1, g2, g3, -⟩ := h.slot q hq
-    obtain ⟨b1, b2⟩ := hqb
-    obtain ⟨b3, b4⟩ := hb
-    obtain ⟨e1, e2⟩ := h.uniq hq' ht ⟨by omega, by omega⟩ ⟨b3, b4⟩
-    subst e2
-    have g4 := g3 rfl
-    rw [e1] at g1 g4
-    have ha := h.heap.align _ _ ht
-    simp only [HKind.bits] at ha
-    exact h6 _ ht q hq ⟨by omega, by omega⟩
-  unfold region
-  rw [dif_neg (h.no_node ht hb), dif_neg hns, dif_pos hex]
-  have hc := Classical.choose_spec hex
-  rw [(h.uniq hc.1 ht hc.2 hb).1]
-
-'''
-
-
 MODULES['SlJEnt@SlJLayA'] = {
     'cut': [('/-\n# P2 (line slj)', 'import Fl4Proofs.P2.SlLP'),
             ('/-! ## The bundled entry premise -/', 'end Fl4Proofs.P2.PathObl')],
@@ -2456,17 +2429,10 @@ AArch64 delta: the ASID table's 128 entries (`asidT`). No premises beyond the th
     'imports': {'Fl4Proofs.P2.SlLP': 'Fl4ProofsA64.P2.SlLay', 'Fl4Proofs.P2.OwnJAtZ': 'Fl4ProofsA64.P2.OwnLayout',
                 'Fl4Proofs.P3.XTopJointEntryInv29': None},
     'text': [('(hasid : ∀ hi : U64, hi.val < 2048 →', '(hasid : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   '),
-             # gen 3 (A64-P3 S1b, after the 224 ruling): `LayP` lets a TCB's slots reach offset 224 (seven slots), while
-             # `RegionOKX.tcbW` (P2-A64S `SlLay`) reads TCB words from offset 192; `regionOKX_of` takes `h6` (no slot of
-             # the layout in a TCB's words from 192) and proves `tcbW` by `LayP.slj_region_tcb6`.
-             ('/-- **`RegionOKX` from the placement** `LayP` and four layout facts',
-              _SLJ_TCB6 + '/-- **`RegionOKX` from the placement** `LayP` and four layout facts'),
-             ('facts (`ks`, `asidT`, as in `RegionOKX`). -/\ntheorem regionOKX_of (h : LayP K)\n',
-              'facts (`ks`, `asidT`, as in `RegionOKX`). AArch64 (gen 3): `h6`, no slot in a TCB\'s words from offset\n'
-              '192 (`LayP` allows slots up to offset 224). -/\ntheorem regionOKX_of (h : LayP K)\n'
-              '    (h6 : ∀ t, K.heap t = some .tcb → ∀ q ∈ K.slots, ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096))  -- a64\n'),
-             ('    exact ⟨h.region_tcb ht ⟨by unfold fld at hv; omega',
-              '    exact ⟨h.slj_region_tcb6 h6 ht ⟨by unfold fld at hv; omega')],
+             # gen 4 (A64-P3 S1b, the 00:45Z ruling: `RegionOKX` at 224, `tslot` for `i < 7`): the TCBs' seven slots.
+             ('the TCBs\' six slots are', 'the TCBs\' seven slots (AArch64) are'),
+             ('    (hts : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 6 → slotIdx t i ∈ K.slots)\n',
+              '    (hts : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 7 → slotIdx t i ∈ K.slots)  -- a64: seven slots\n')],
 }
 # gen 3: x86_64 `P1/FastFaultEntU.lean`'s `BXI.reΩ` only (the fault-path lemmas after it are cut), as the new A64 P1
 # module `P1/BXIReOmega.lean` (the `∈ Ω` half of `AsidOff` at `Heap.omega` with the ASID-table words added,
@@ -3076,6 +3042,68 @@ def generate(root, mod):
         t = t.replace(old, new)
     return dst, t
 # --- end P2-A64X gen 3 ---
+
+
+# --- A64-S1B gen 4 (the 224 bound in the syscall-path records) ---
+# The Architect's 00:45Z ruling: P2-A64S's `SlLay.RegionOKX` moves to AArch64's 224 bound (`tcbW` from offset 224,
+# `tslot` for the seven slots `i < 7`), and with it every syscall-path lemma that reads a TCB word through `tcbW`
+# (`192 ≤ o` -> `224 ≤ o`) or a TCB slot through `tslot` (`i < 6` -> `i < 7`); likewise the NBWait / I/O-port
+# modules over `VmLayA` (already at 224 since gen 3). `set_vm_root`'s `HIGH_VSPACE` words (TCB offsets 192 / 200) are
+# read as slot 6 (`rs_tslot` at `SLOT_HIGH_VSPACE`), as `VmRBaseW.vmRootR` does. Rules apply to the generated text
+# (every occurrence; a rule that matches nothing is an error).
+_S1B4_TW = [('192 ≤ o.val', '224 ≤ o.val')]
+_S1B4_HV_OLD = ('    · rw [hvA_eq]; exact tw 192#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])\n'
+                '    · rw [hh8]; exact tw 200#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])\n')
+_S1B4_HV_NEW = '    · exact hhv.1\n    · exact hhv.2\n'
+_S1B4_SLOTS = [('obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →', 'obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →')]
+_S1B4 = {
+    'SlLay': [
+        ("  /-- A TCB's six capability slots (below offset 192): slots",
+         "  /-- A TCB's seven capability slots (below offset 224; AArch64, x86_64 six below 192): slots"),
+        ('  tslot : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 6 →',
+         '  tslot : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 7 →  -- a64: seven slots'),
+        ("  /-- A TCB's aligned words from offset 192 lie in the TCB's region. -/\n"
+         '  tcbW : ∀ t, K.heap t = some .tcb → ∀ o : U64, 192 ≤ o.val',
+         "  /-- A TCB's aligned words from offset 224 (AArch64; x86_64 192) lie in the TCB's region. -/\n"
+         '  tcbW : ∀ t, K.heap t = some .tcb → ∀ o : U64, 224 ≤ o.val'),
+        ('  TCB slots, TCB words from offset 192,', '  TCB slots, TCB words from offset 224 (AArch64),'),
+        ('    (hi : i.val < 6) (m : U64 → U64) :', '    (hi : i.val < 7) (m : U64 → U64) :'),
+        ('  have hi : (layout.tcb.SLOT_FAULT_HANDLER).val < 6 :=', '  have hi : (layout.tcb.SLOT_FAULT_HANDLER).val < 7 :='),
+    ],
+    'SlDecL': _S1B4_TW + [('* TCB words from offset 192:', '* TCB words from offset 224 (AArch64):')],
+    'SlAccL': _S1B4_TW + [
+        ('    (hi : i.val < 6) {s : S} :', '    (hi : i.val < 7) {s : S} :'),
+        ('  rw [← vtA_slot] at hvt\n',
+         '  rw [← vtA_slot] at hvt\n'
+         "  -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s\n"
+         '  have hhv := rs_tslot (st := st) hK hX hdt (s := s) (Locks := Locks) (i := layout.tcb.SLOT_HIGH_VSPACE)\n'
+         '    (by simp [layout.tcb.SLOT_HIGH_VSPACE])\n'
+         '  rw [show slotIdx d layout.tcb.SLOT_HIGH_VSPACE = hvA d by unfold hvA slotIdx layout.cte.SIZE; rfl] at hhv\n'),
+        (_S1B4_HV_OLD, _S1B4_HV_NEW)],
+    'SlOnceN': _S1B4_TW,
+    'SlOnceR1': _S1B4_TW,
+    'AccessIoOwn': [('(h1 : 192 ≤ off.val)', '(h1 : 224 ≤ off.val)')] + _S1B4_SLOTS,
+    'AccessIoRa': _S1B4_SLOTS,
+    'AccessIoRaU': _S1B4_SLOTS,
+    'IoOnceB': _S1B4_SLOTS,
+    'ViewSafeIoAcc': _S1B4_SLOTS,
+    'AccessNbwOwn': [('(h1 : 192 ≤ k.val)', '(h1 : 224 ≤ k.val)')],
+    'InvBlkFin': [('  tf : ∀ k : U64, 192 ≤ k.val', '  tf : ∀ k : U64, 224 ≤ k.val'),
+                  ('the TCB fields from offset 192 and', 'the TCB fields from offset 224 (AArch64) and'),
+                  ("`t`'s TCB fields from offset 192 are", "`t`'s TCB fields from offset 224 (AArch64) are")],
+}
+
+_generate_s1b4 = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_s1b4(root, mod)
+    for old, new in _S1B4.get(mod, []):
+        if old not in t:
+            raise SystemExit('port_p2_a64: A64-S1B gen-4 rule not found in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end A64-S1B gen 4 ---
 
 if __name__ == '__main__':
     main()

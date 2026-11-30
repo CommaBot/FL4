@@ -1,5 +1,5 @@
 /-
-# P2 (AArch64, A64-P3 gens 2–3, stage S1b): the `ARMVCPURun` layout facts at the bridge layout
+# P2 (AArch64, A64-P3 gens 2–4, stage S1b): the `ARMVCPURun` layout facts at the bridge layout
 
 `layoutVA`: `layoutA` (`P2/S1bLay.lean`) with P1's VCPU set `Vc` and the `VCPU` words read off memory `m`. At it,
 P2-A64V gen 3's conventions and its premises `VmLayA` / `RegionOK` become theorems:
@@ -41,7 +41,7 @@ def layoutVA (H : Heap) (ksb : U64) (n : Nat) (OS U Vc : Set U64) (m : U64 → U
 /-- `VcLink` [J] holds by construction. -/
 theorem vcLink_of_P1 (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (m : U64 → U64) :
     VcLink (layoutVA H (L.ksb s) n OS U Vc m) Cs H.ntfns OS Vc U :=
-  ⟨rfl, fun _ h => h, fun _ h => h, fun c hc => (hcs c).2 hc, fun _ h => h⟩
+  ⟨rfl, fun _ h => h, fun _ h => h, fun c hc => (hcs c).2 hc, rfl⟩  -- gen 4: P2-A64X's `user : K.user = Ub`
 
 /-- **`VxLay` of the layout** [J] discharged, from P1's VCPU typing. -/
 theorem vxLay_of_P1 (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)

@@ -102,12 +102,12 @@ variable {A : Type} {ar : machine.Arch A} {s : S}
 /-! ## Words of `VmPre`'s layout -/
 
 theorem vngR_fld (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y off : U64}
-    (hy : K.heap y = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (hy : K.heap y = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) : ¬ GRegA K vcpuOf (fld y off) :=
   ngR_of_tcb (P.lay.tcbw y hy off h1 h2) (by rw [P.fldv hy h2]; exact h)
 
 theorem vncW_fld (hVn : VcNone K Vc) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y off : U64}
-    (hy : K.heap y = some .tcb) (h1 : 192 ≤ off.val) (h2 : off.val < 4096)
+    (hy : K.heap y = some .tcb) (h1 : 224 ≤ off.val) (h2 : off.val < 4096)
     (h : vcpuOf y = 0#u64 ∨ ¬ GuestOffA off.val) : NcW K Vc vcpuOf (fld y off) :=
   ncW_of_tcb hVn (P.lay.tcbw y hy off h1 h2) (by rw [P.fldv hy h2]; exact h)
 
@@ -125,7 +125,7 @@ theorem vncW_reg (hVn : VcNone K Vc) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt
 
 /-- A TCB's own capability slot (two words) is a slot region's. -/
 theorem vngR_tslot (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) {y i sl : U64}
-    (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :
+    (hy : K.heap y = some .tcb) (h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :
     ¬ GRegA K vcpuOf sl ∧ ¬ GRegA K vcpuOf (core.num.U64.wrapping_add sl 8#u64) := by
   obtain ⟨hs, -⟩ := P.lay.tslot _ hy _ sl h hi
   have hf := P.lay.slotf sl hs
@@ -335,9 +335,9 @@ theorem vtailCut (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs
   obtain ⟨⟨Q, Rq, hSQ⟩, -, ⟨-, -, -⟩, hSg, -⟩ := P.bxi
   have hXI := HY.bxi
   obtain ⟨⟨Q', Rq', hSQ'⟩, -, ⟨-, -, hXe'⟩, -, -⟩ := hXI
-  have fR : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → ¬ GRegA K vcpuOf (fld d off) :=
+  have fR : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → ¬ GRegA K vcpuOf (fld d off) :=
     fun off h1 h2 => vngR_fld P hdK h1 h2 (Or.inl hd0)
-  have fW : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → NcW K Vc vcpuOf (fld d off) :=
+  have fW : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → NcW K Vc vcpuOf (fld d off) :=
     fun off h1 h2 => vncW_fld hVn P hdK h1 h2 (Or.inl hd0)
   have hnr : ∀ o : U64, o.val < 4288 →
       region K (L.nodeAt (utW (L := L) s n) (L.cpu (utW (L := L) s n)) o) = .node (L.cpu s) := fun o ho => by
@@ -346,15 +346,15 @@ theorem vtailCut (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp Scs
     hSg.ksΩ _ (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])
   have hAs := HY.asid
   have hg : ∀ b, VmRdW (L := L) (utW (L := L) s n) d b → ¬ GRegA K vcpuOf b := by
-    have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
-      rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
     have hvt := vngR_tslot (vcpuOf := vcpuOf) P hdK (slot_vt d) (by simp [layout.tcb.SLOT_VTABLE])
+    -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s
+    have hhv := vngR_tslot (vcpuOf := vcpuOf) P hdK (slot_hv d) (by simp [layout.tcb.SLOT_HIGH_VSPACE])
     rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
     · exact fR 3664#u64 (by simp) (by simp)
     · exact hvt.1
     · exact hvt.2
-    · rw [hvA_eq]; exact fR 192#u64 (by simp) (by simp)
-    · rw [hh8]; exact fR 200#u64 (by simp) (by simp)
+    · exact hhv.1
+    · exact hhv.2
     · unfold krA; rw [utW_ksb]; exact ngR_out hTT (hSQ.omega _ hkr)
     · rw [stA_eq]; exact fR 3328#u64 (by simp) (by simp)
     · exact fR 3672#u64 (by simp) (by simp)
@@ -469,7 +469,7 @@ theorem vm_acc_cut (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp S
   have hdA := P.lay.tcbA d hdK
   have hd0 : vcpuOf d = 0#u64 := vub_of P hQ n hdK C.vcpu
   -- the handler's `YIELD_TO` / `RUN_VCPU` at the post-`update_timestamp` state (as `vm_accG`)
-  have uT : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+  have uT : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
       L.mem (utW (L := L) s n) (fld d off) = L.mem s (fld d off) := fun off h1 h2 h8 => P.utTcb n hdK h1 h2 h8
   have hy0X : L.mem (utW (L := L) s n) (yieldA d) = 0#u64 := by
     rw [show yieldA d = fld d 3472#u64 from rfl, uT 3472#u64 (by simp) (by simp) (by simp)]; exact hy0
@@ -488,7 +488,7 @@ theorem vm_acc_cut (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp S
   rw [et] at hk ⊢
   have ht := P.hT _ P.cT
   have htA := P.lay.tcbA _ ht
-  have hTk : ∀ y ∈ T, ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
+  have hTk : ∀ y ∈ T, ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 →
       L.mem (utW (L := L) s n) (fld y off) = L.mem s (fld y off) :=
     fun y hy off h1 h2 h8 => P.utTcb n (P.hT y hy) h1 h2 h8
   have hdaff : L.mem s (affA d) = L.cpu s := by
@@ -506,12 +506,12 @@ theorem vm_acc_cut (hA : P0.ArchTotal ar) (P : VmPre st ar K T Cs Ω U H Sg Rp S
     exact ⟨by unfold OwnMap.QueuedState; simp [sched.TS_BLOCKED_ON_RECV], hlk.1⟩
   have ld := qst d hdT hds hdb
   -- the caller's home fields: readable and writable at the cut sets (`ctub`)
-  have wH : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have wH : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       vRS st K vcpuOf Locks s (fld (L.curW s) off) ∧ vWS st K Vc vcpuOf Locks s (fld (L.curW s) off) :=
     fun off h1 h2 h8 hg htm hG => ⟨⟨P.rdHome ht P.curAff h1 h2 h8 hg htm hG, vngR_fld P ht h1 h2 (Or.inl hc)⟩,
       ⟨P.wsHome ht P.curAff h1 h2 h8 hg htm hG, vncW_fld hVn P ht h1 h2 (Or.inl hc)⟩⟩
-  have wD : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have wD : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VmRS (st := st) K Locks s (fld d off) ∧ VmWS (st := st) K Locks s (fld d off) :=
     fun off h1 h2 h8 hg htm hG => ⟨P.rdHome hdK hdaff h1 h2 h8 hg htm hG, P.wsHome hdK hdaff h1 h2 h8 hg htm hG⟩

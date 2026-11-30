@@ -111,7 +111,7 @@ theorem IoPre.midN {NN NW : U64 → Prop} (N : IoNar (L := L) K Z NN NW s) {C : 
     IoMid (L := L) (fun b => IoRS (st := st) K Locks s b ∧ NN b) (fun b => IoWS (st := st) K Locks s b ∧ NW b) s s
       (L.curW s) info (L.mem s (regA (L.curW s) layout.reg.CAP)) C (L.curW s) := by
   have M := P.mid (Locks := Locks) (P.ioWrN (Locks := Locks) N hsc) hroot hcl hsl hsc0 info emi
-  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →
+  have hslot : ∀ i sl, obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →
       NN sl ∧ NN (core.num.U64.wrapping_add sl 8#u64) := fun i sl h hi =>
     N.slot _ (P.lay.tslot _ (P.hT _ P.cT) i sl h hi).1
   have h0 := hslot _ _ (tcb_slot_ctable (L.curW s)) (by simp [layout.tcb.SLOT_CTABLE])

@@ -1,5 +1,5 @@
 /-
-# P2 (AArch64, A64-P3 gens 2–3, stage S1b): the timer interrupt's `IrqLay` from A64 P1
+# P2 (AArch64, A64-P3 gens 2–4, stage S1b): the timer interrupt's `IrqLay` from A64 P1
 
 `irqLay_of_P1`: `IrqLay` at the layout `layoutA` of `P2/S1bLay.lean` (every slot of `OS`, a TCB's seven slots), from
 the S1a interface `EntryInvA` and `PlaceA` [J]. One field stays a hypothesis: `rv` (the current thread runs no VCPU),
@@ -11,11 +11,10 @@ discharged from `PlaceA.tslot` (slot 6 is a slot of `OS`), and **`irqLay_vmLayA`
 at `layoutA`. Gen 2's `hv_false` / `irqLay_not_vmLayA` were stated at the old bound 192 and are false at 224 (the
 layout `layoutA` satisfies both); they are dropped.
 
-Finding (gen 3): P2-A64S's `RegionOKX` (`P2/SlLay.lean`) keeps x86_64's bound: `tcbW` reads a TCB's words from offset
-192 as TCB words and `tslot` covers `i < 6`. **`regionOKX_not_irqLay`**: `RegionOKX K → IrqLay K … → False` whenever
-the current thread is a heap TCB, the gen-2 conflict moved from `VmLayA` to `RegionOKX`. So `sl_localPathG`'s `hX`
-is discharged at `layoutA6` (`regionOKX_of_P1`), not at `layoutA`; one execution layout for the syscall and timer
-slots needs the 224 bound in `RegionOKX` too (ruling requested).
+Gen 4 (the Architect's ruling of 00:45Z): P2-A64S's `RegionOKX` (`P2/SlLay.lean`) moved to the 224 bound (`tcbW`
+from offset 224, `tslot` for `i < 7`). Gen 3's finding `regionOKX_not_irqLay` (`RegionOKX K → IrqLay K … → False`,
+stated at the old offset-192 `tcbW`) is false now and dropped; **`regionOKX_irqLay`**: `RegionOKX`, `VmLayA` and
+`IrqLay` all hold at `layoutA`, so the syscall, VM-fault and timer slots share one execution layout.
 
 `IrqLay.cs` is stated in bytes (`k < 192`, slots 0..5) and `hv` covers slot 6 (`192 ≤ k < 208`), so the seven slots
 are already covered on this base; `cs` is not changed.
@@ -126,14 +125,14 @@ theorem irqLay_vmLayA (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st 
     VmLayA (layoutA H (L.ksb s) n OS U) ∧ IrqLay (layoutA H (L.ksb s) n OS U) st H.ntfns irq s :=
   ⟨vmLayA_of_P1 E P hcs hn, irqLay_of_P1 E P hcs hn hrv⟩
 
-/-- **(gen 3 finding) `RegionOKX` (offset-192 `tcbW`) and `IrqLay` exclude each other** at a layout whose current
-thread is a heap TCB (module docstring). -/
-theorem regionOKX_not_irqLay {K : KLayout} (hX : RegionOKX K) {Nt : Set U64} {irq : U64}
-    (ht : K.heap (L.curW s) = some .tcb) : ¬ IrqLay K st Nt irq s := by
-  intro hI
-  obtain ⟨p, hp, -⟩ := hI.hv 192#u64 (by simp) (by simp)
-  rw [(hX.tcbW _ ht 192#u64 (by simp) (by simp) (by simp)).1] at hp
-  cases hp
+/-- **(gen 4) `RegionOKX`, `VmLayA` and `IrqLay` hold at one layout**, `layoutA` (replacing gen 3's
+`regionOKX_not_irqLay`, false at the ruled 224 bound of `RegionOKX`). -/
+theorem regionOKX_irqLay (E : EntryInvA st H Cs OS U Ac Pp Tb Lv s) (P : PlaceA st H OS U Pp s)
+    (hcs : ∀ c : U64, c ∈ Cs ↔ c.val < n) (hn : n ≤ 128) {irq : U64}
+    (hrv : L.mem s (runVcpuA (L.curW s)) = 0#u64) :
+    RegionOKX (layoutA H (L.ksb s) n OS U) ∧ VmLayA (layoutA H (L.ksb s) n OS U) ∧
+      IrqLay (layoutA H (L.ksb s) n OS U) st H.ntfns irq s :=
+  ⟨regionOKX_of_P1 E P hcs hn, irqLay_vmLayA E P hcs hn hrv⟩
 
 end
 

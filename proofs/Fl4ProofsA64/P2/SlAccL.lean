@@ -59,7 +59,7 @@ theorem slRW_of_user {s : S} {x : U64} (h : Aligned x ∧ x ∈ K.user) :
 
 /-- A non-gate, non-timer word of a thread fit for its `STATE` writes (`Safe0`: homed here,
 queued only on a held lock) is in the read and write sets. -/
-theorem rw_tcb_safe (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ o.val)
+theorem rw_tcb_safe (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ o.val)
     (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hg : ¬ GateField o.val) (hT : ¬ TimerField o.val) {s : S}
     (hs : Safe0 (L.cpu s) (Locks s) (L.mem s) t) :
     SlRS (st := st) K Locks s (core.num.U64.wrapping_add t o) ∧
@@ -77,7 +77,7 @@ theorem rw_tcb_safe (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (
   · exact rs_tcb_home hX ht h1 h2 h3 hg hT hG (by rw [affA_fld]; exact hs.1)
 
 /-- A queue link of a thread queued on a held lock is in the read and write sets. -/
-theorem rw_tcb_q (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ o.val)
+theorem rw_tcb_q (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ o.val)
     (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hG : GField o.val) {s : S}
     (hq : QueuedState (L.mem s (stA t))) (hl : Locks s (L.mem s (blockA t))) :
     SlRS (st := st) K Locks s (core.num.U64.wrapping_add t o) ∧
@@ -116,7 +116,7 @@ theorem regs_safe (hX : RegionOKX K) {t : U64} (ht : K.heap t = some .tcb) {s : 
 
 /-- A TCB slot's two words are in the read set. -/
 theorem rs_tslot (hK : RegionOK K) (hX : RegionOKX K) {t i : U64} (ht : K.heap t = some .tcb)
-    (hi : i.val < 6) {s : S} :
+    (hi : i.val < 7) {s : S} :
     SlRS (st := st) K Locks s (slotIdx t i) ∧
       SlRS (st := st) K Locks s (core.num.U64.wrapping_add (slotIdx t i) 8#u64) := by
   obtain ⟨-, -, -, -, a0, a8⟩ := hX.tslot t ht i hi
@@ -168,7 +168,7 @@ theorem nonDec_user (hK : RegionOK K) (hX : RegionOKX K) {x : U64} (h : Aligned 
 /-- A TCB word at an offset other than `AFFINITY`, `STATE`, `BLOCK_OBJ`, `TIMER_DEADLINE`,
 `TIMER_HEIGHT` is not an owner-dependency word. -/
 theorem nonDec_tcb (hK : RegionOK K) (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb)
-    (h1 : 192 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0)
+    (h1 : 224 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0)
     (hd : o.val ≠ 3520 ∧ o.val ≠ 3328 ∧ o.val ≠ 3336 ∧ o.val ≠ 3528 ∧ o.val ≠ 3568) :
     NonDec K (core.num.U64.wrapping_add t o) := by
   obtain ⟨r, d, a⟩ := hX.tcbW t ht o h1 h2 h3
@@ -190,7 +190,7 @@ an owner-dependency word (`NonDec`). -/
 def SlWN (K : KLayout) (Locks : S → U64 → Prop) (s : S) (b : U64) : Prop :=
   SlWS (st := st) K Locks s b ∧ NonDec K b
 
-theorem rwn_tcb (hK : RegionOK K) (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ o.val)
+theorem rwn_tcb (hK : RegionOK K) (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ o.val)
     (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hg : ¬ GateField o.val) (hT : ¬ TimerField o.val) {s : S}
     (hs : Safe0 (L.cpu s) (Locks s) (L.mem s) t)
     (hd : o.val ≠ 3520 ∧ o.val ≠ 3328 ∧ o.val ≠ 3336 ∧ o.val ≠ 3528 ∧ o.val ≠ 3568) :
@@ -441,12 +441,16 @@ theorem vmRootR_sl (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {
     rw [vtA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
   have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
     rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
-  have tw : ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → ¬ GateField o.val → ¬ TimerField o.val →
+  have tw : ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → ¬ GateField o.val → ¬ TimerField o.val →
       SlRS (st := st) K Locks s (core.num.U64.wrapping_add d o) :=
     fun o h1 h2 h3 hg hT => (rw_tcb_safe hX hdt h1 h2 h3 hg hT hds).1
   have hvt := rs_tslot (st := st) hK hX hdt (s := s) (Locks := Locks) (i := layout.tcb.SLOT_VTABLE)
     (by simp [layout.tcb.SLOT_VTABLE])
   rw [← vtA_slot] at hvt
+  -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s
+  have hhv := rs_tslot (st := st) hK hX hdt (s := s) (Locks := Locks) (i := layout.tcb.SLOT_HIGH_VSPACE)
+    (by simp [layout.tcb.SLOT_HIGH_VSPACE])
+  rw [show slotIdx d layout.tcb.SLOT_HIGH_VSPACE = hvA d by unfold hvA slotIdx layout.cte.SIZE; rfl] at hhv
   have hne : ∀ b, VmRdW (L := L) X d b → L.nodeAt X (L.cpu X) layout.node.CUR_TIME ≠ b := by
     rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
     · exact node_ne_field hN hct hdT hdA (show (3664#u64 : U64).val < 4096 by simp)
@@ -464,8 +468,8 @@ theorem vmRootR_sl (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {
     · exact rs_tcb_gate hX hdt (o := 3664#u64) (by simp) (by simp) (by simp) (by simp [GateField])
     · exact hvt.1
     · exact hvt.2
-    · rw [hvA_eq]; exact tw 192#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
-    · rw [hh8]; exact tw 200#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
+    · exact hhv.1
+    · exact hhv.2
     · exact C.kr
     · rw [stA_eq]; exact tw 3328#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
     · exact tw 3672#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
@@ -495,7 +499,7 @@ theorem fltAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s
   have hF := E.hF hS a X a1 LP
   have hdT : dest ∈ T := (sl_flt_q hF ecw hc dest (Or.inl rfl)).1
   have hrv := sl_flt_rv0 hF (E.hRV a X a1 LP) ecw hc
-  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
     not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
   obtain ⟨hz, -, -, hco⟩ := Ai.dsc hS a X a1 LP hc
@@ -616,7 +620,7 @@ theorem rrAcc_wn (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {s 
   have hc0 := E.hSt.1
   have hs0 := E.hSt.2
   obtain ⟨hut, hus, -, -, -⟩ := E.hSu hS a X a1 LP u usc hc
-  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
     not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
   -- the replied thread is the decided thread; its SC is homed here

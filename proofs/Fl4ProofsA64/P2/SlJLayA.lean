@@ -91,37 +91,11 @@ theorem slj_region_node {c b : U64} (hb : InNode K c b) : region K b = .node c :
       have := Nat.mul_le_mul_right 4288 (Nat.succ_le_of_lt hl); simpa [Nat.succ_mul] using this
     omega
 
-/-- (AArch64, gen 3) A TCB word from offset 192 is the TCB's when no slot of the layout lies in the TCB's words
-from offset 192 (`LayP` alone allows the seventh slot, offsets 192..224). -/
-theorem _root_.Fl4ProofsA64.P2.OwnMap.LayP.slj_region_tcb6 (h : LayP K)
-    (h6 : ∀ t, K.heap t = some .tcb → ∀ q ∈ K.slots, ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096))
-    {t b : U64} (ht : K.heap t = some .tcb) (hb : InW t (2 ^ 12) b) (h192 : t.val + 192 ≤ b.val) :
-    region K b = .tcb t := by
-  have hex : ∃ t, K.heap t = some .tcb ∧ InW t (2 ^ 12) b := ⟨t, ht, hb⟩
-  have hns : ¬ ∃ q ∈ K.slots, InW q 32 b := by
-    rintro ⟨q, hq, hqb⟩
-    obtain ⟨h32, q', k', hq', g1, g2, g3, -⟩ := h.slot q hq
-    obtain ⟨b1, b2⟩ := hqb
-    obtain ⟨b3, b4⟩ := hb
-    obtain ⟨e1, e2⟩ := h.uniq hq' ht ⟨by omega, by omega⟩ ⟨b3, b4⟩
-    subst e2
-    have g4 := g3 rfl
-    rw [e1] at g1 g4
-    have ha := h.heap.align _ _ ht
-    simp only [HKind.bits] at ha
-    exact h6 _ ht q hq ⟨by omega, by omega⟩
-  unfold region
-  rw [dif_neg (h.no_node ht hb), dif_neg hns, dif_pos hex]
-  have hc := Classical.choose_spec hex
-  rw [(h.uniq hc.1 ht hc.2 hb).1]
-
-/-- **`RegionOKX` from the placement** `LayP` and four layout facts: the TCBs' six slots are
+/-- **`RegionOKX` from the placement** `LayP` and four layout facts: the TCBs' seven slots (AArch64) are
 slots of the layout; user words lie in no endpoint, reply or node; and the residual kernel-state
-facts (`ks`, `asidT`, as in `RegionOKX`). AArch64 (gen 3): `h6`, no slot in a TCB's words from offset
-192 (`LayP` allows slots up to offset 224). -/
+facts (`ks`, `asidT`, as in `RegionOKX`). -/
 theorem regionOKX_of (h : LayP K)
-    (h6 : ∀ t, K.heap t = some .tcb → ∀ q ∈ K.slots, ¬ (t.val + 192 ≤ q.val ∧ q.val < t.val + 4096))  -- a64
-    (hts : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 6 → slotIdx t i ∈ K.slots)
+    (hts : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 7 → slotIdx t i ∈ K.slots)  -- a64: seven slots
     (huE : ∀ x ∈ K.user, ∀ p k, K.heap p = some k → (k = .ep ∨ k = .reply) → ¬ InW p (2 ^ k.bits) x)
     (huN : ∀ x ∈ K.user, ∀ c, ¬ InNode K c x)
     (hks : ∀ b, Aligned b → K.ksb.val ≤ b.val → b.val < K.ksb.val + 256 → region K b = .none)
@@ -144,7 +118,7 @@ theorem regionOKX_of (h : LayP K)
     have hv := h.tcb_fld ht h2
     have ha := h.heap.align t _ ht
     simp only [HKind.bits] at ha
-    exact ⟨h.slj_region_tcb6 h6 ht ⟨by unfold fld at hv; omega, by unfold fld at hv; omega⟩
+    exact ⟨h.region_tcb ht ⟨by unfold fld at hv; omega, by unfold fld at hv; omega⟩
       (by unfold fld at hv; omega), by unfold fld at hv; omega, by unfold fld at hv; unfold Aligned; omega⟩
   epW p hp o h1 h2 := by
     have hf := h.heap.fits p _ hp

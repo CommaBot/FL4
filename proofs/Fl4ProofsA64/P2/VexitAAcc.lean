@@ -452,7 +452,7 @@ theorem vxa_crunG (hA : P0.ArchTotal ar) (hK : RegionOKV K)
   have kY : L.ksb Y = L.ksb s := wY.1.trans hk.ksb
   have cY : L.cpu Y = L.cpu s := wY.2.1.trans hk.cpu
   -- owners of the written words
-  have ndT : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val ≠ 3520 → off.val ≠ 3328 → off.val ≠ 3336 →
+  have ndT : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val ≠ 3520 → off.val ≠ 3328 → off.val ≠ 3336 →
       off.val ≠ 3528 → off.val ≠ 3568 → ¬ OwnMap.DecW K.toKLayout (core.num.U64.wrapping_add (L.curW s) off) := by
     intro off h1 h2 n1 n2 n3 n4 n5
     have hv : (core.num.U64.wrapping_add (L.curW s) off).val - (L.curW s).val = off.val := by

@@ -169,7 +169,7 @@ theorem vxa_hvr (hK : RegionOKV K) (P : VxPreR st K T Cs Ω H Sg Rp Scs Nt Z Ac 
     · have := congrArg UScalar.val e; rw [hvR, hvS] at this; omega
     · exact node_ne_field hNX (by simp [layout.node.SCHED_ACTION]) hcT ht' (K := 3672#u64) (by simp) e.symm
   -- the words read
-  have cw : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
+  have cw : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val % 8 = 0 → ¬ GateField off.val →
       ¬ TimerField off.val → ¬ GField off.val →
       VxRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) off) :=
     fun off a b c d e f => (B.ctWR hK P.hub a b c d e f).2
@@ -182,6 +182,12 @@ theorem vxa_hvr (hK : RegionOKV K) (P : VxPreR st K T Cs Ω H Sg Rp Scs Nt Z Ac 
     rw [hvA_eq]; exact wadd_wadd ht' (by simp) (by simp) (by simp)
   have h40 : (core.num.U64.wrapping_add (L.curW s) 40#u64).val = (L.curW s).val + 40 := by
     rw [tcb_wadd_val ht' (by simp)]; simp
+  -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s
+  have hhs : obj.Tcb.slot (L.curW s) layout.tcb.SLOT_HIGH_VSPACE = ok (hvA (L.curW s)) := slot_hv _
+  have hhv : (hvA (L.curW s)).val = (L.curW s).val + 192 := by
+    rw [hvA_eq, tcb_wadd_val ht' (by simp)]; simp
+  have h200 : (core.num.U64.wrapping_add (L.curW s) 200#u64).val = (L.curW s).val + 200 := by
+    rw [tcb_wadd_val ht' (by simp)]; simp
   refine vspace.set_vm_root.guard (gS := gS) ar s11 a' (L.curW s) ?_
   refine Fl4ProofsA64.P2.irq_vmRootR hTp hcT hN hcC (fun b hb => h0'.omega b hb) P.krΩ P.asid k11 eAt' hrv11
     (B.rdGate hK (off := 3664#u64) htK (by simp) (by simp) (by simp) (by simp [GateField])) ⟨?_, ?_⟩ ⟨?_, ?_⟩
@@ -193,10 +199,11 @@ theorem vxa_hvr (hK : RegionOKV K) (P : VxPreR st K T Cs Ω H Sg Rp Scs Nt Z Ac 
   · rw [hv8]
     refine B.tslotR hK hsl (by simp [layout.tcb.SLOT_VTABLE]) ⟨by omega, by omega⟩
       (field_aligned ht' (by simp) (by simp))
-  · rw [hvA_eq]
-    exact cw 192#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
+  · refine B.tslotR hK hhs (by simp [layout.tcb.SLOT_HIGH_VSPACE]) ⟨le_refl _, by omega⟩ ?_
+    rw [hvA_eq]; exact field_aligned ht' (by simp) (by simp)
   · rw [hh8]
-    exact cw 200#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
+    refine B.tslotR hK hhs (by simp [layout.tcb.SLOT_HIGH_VSPACE]) ⟨by omega, by omega⟩
+      (field_aligned ht' (by simp) (by simp))
   · rw [stA_eq]
     exact cw 3328#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField]) (by simp [GField])
 

@@ -7,7 +7,7 @@ read set `SlRS s`, from the layout (`RegionOK`, `RegionOKX`), the entry facts (`
 and the homing facts `SlHere`, word by word through `OwnMap.own`:
 
 * node words of this core: `core (cpu)` (`rs_node`); the kernel globals: the gate (`rs_ks`);
-* TCB words from offset 192: gate fields, or the home core's of a thread homed here (`rs_tcb`);
+* TCB words from offset 224 (AArch64): gate fields, or the home core's of a thread homed here (`rs_tcb`);
   the `TIMER_MIN` thread's deadline: its tree's core (`rs_timer`);
 * SC words of an SC homed here (`scAcc_here`, then `ScAcc.head` with P1's refill
   well-formedness at the prefix state, `BXI`'s `SCsOK`);
@@ -49,20 +49,20 @@ theorem slRS_of_core {s : S} {x : U64} (ha : Aligned x) (h : own K (L.mem s) x =
   · show HeldBy (L.cpu s) (Locks s) (own K (L.mem s) x)
     rw [h]; simp [HeldBy]
 
-theorem own_tcbW (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ o.val)
+theorem own_tcbW (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ o.val)
     (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (m : U64 → U64) :
     own K m (core.num.U64.wrapping_add t o) = tcbOwner m t o.val := by
   obtain ⟨r, d, -⟩ := hX.tcbW t ht o h1 h2 h3
   simp only [own, r, d]
 
 /-- A gate field of a TCB is in the read set. -/
-theorem rs_tcb_gate (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ o.val)
+theorem rs_tcb_gate (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ o.val)
     (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hg : GateField o.val) {s : S} :
     SlRS (st := st) K Locks s (core.num.U64.wrapping_add t o) :=
   slRS_of_gate (hX.tcbW t ht o h1 h2 h3).2.2 (by rw [own_tcbW hX ht h1 h2 h3]; simp [tcbOwner, hg])
 
 /-- A home-core word of a TCB homed here is in the read and write sets. -/
-theorem rs_tcb_home (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ o.val)
+theorem rs_tcb_home (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ o.val)
     (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hg : ¬ GateField o.val) (hT : ¬ TimerField o.val)
     (hG : ¬ GField o.val) {s : S} (hh : L.mem s (affA t) = L.cpu s) :
     SlRS (st := st) K Locks s (core.num.U64.wrapping_add t o) ∧
@@ -192,7 +192,7 @@ theorem slDS_region (hX : RegionOKX K) {T : Set U64} {s : S} (hN : NodePlaced st
 theorem not_slDS_tcb (hX : RegionOKX K) {T : Set U64} {s : S} (hN : NodePlaced st T s (L.cpu s))
     (hT : TcbPlaced T) (hcT : L.curW s ∈ T) (hc : K.heap (L.curW s) = some .tcb)
     (hk : L.ksb s = K.ksb) (hcp : (L.cpu s).val < K.ncores) {t o : U64} (ht : K.heap t = some .tcb)
-    (h1 : 192 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hne : o.val ≠ 528) :
+    (h1 : 224 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0) (hne : o.val ≠ 528) :
     ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun h => by
   obtain ⟨r, d, -⟩ := hX.tcbW t ht o h1 h2 h3
   rcases slDS_region hX hN hT hcT hc hk hcp h with e | ⟨e, v⟩
@@ -358,7 +358,7 @@ theorem slDecIn_of (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {
   have I : SlThrIn (st := st) K Locks found.1 s := slThrIn_of hK hX (preAcc_of ar hX E Hh) E.hSt.1 N
   have hc := E.hSt.1
   have hcA : L.mem s (affA (L.curW s)) = L.cpu s := E.hSt.2.1
-  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
     not_slDS_tcb hX E.hN E.hT E.hcT hc Hh.ksb Hh.cpu ht h1 h2 h3 h4
   refine ⟨fun hS a X a1 LP => ?_, fun hS lv hh a X a1 LP => ?_, fun hS a X a1 LP => ?_,
@@ -388,11 +388,11 @@ theorem slDecIn_of (hA : P0.ArchTotal ar) (hK : RegionOK K) (hX : RegionOKX K) {
   · -- the ReplyRecv arm, apart from the replied thread
     have C := slCom_of ar hA hK hX E Hh LP
     obtain ⟨-, -, aT, -, -, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
-    have home : ∀ {o : U64}, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → ¬ GateField o.val →
+    have home : ∀ {o : U64}, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → ¬ GateField o.val →
         ¬ TimerField o.val → ¬ GField o.val →
         SlRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) o) := fun h1 h2 h3 h4 h5 h6 =>
       (rs_tcb_home hX hc h1 h2 h3 h4 h5 h6 hcA).1
-    have gate : ∀ {o : U64}, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → GateField o.val →
+    have gate : ∀ {o : U64}, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 → GateField o.val →
         SlRS (st := st) K Locks s (core.num.U64.wrapping_add (L.curW s) o) := fun h1 h2 h3 h4 =>
       rs_tcb_gate hX hc h1 h2 h3 h4
     obtain ⟨hz, -, -, hco⟩ := Hh.csc hS
