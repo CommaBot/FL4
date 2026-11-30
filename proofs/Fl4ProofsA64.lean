@@ -647,3 +647,10 @@ import Fl4ProofsA64.P2.InvPmPdw
 import Fl4ProofsA64.P2.InvPmRoot
 import Fl4ProofsA64.P2.InvPmDecRd
 import Fl4ProofsA64.P2.InvPmWalkA
+import Fl4ProofsA64.P2.InvPmRunA
+import Fl4ProofsA64.P2.InvPmS2A
+import Fl4ProofsA64.P2.InvAccGenR
+import Fl4ProofsA64.P2.InvPmTop3
+import Fl4ProofsA64.P2.InvPmBlkD
+import Fl4ProofsA64.P2.InvPmBlkE
+import Fl4ProofsA64.P2.InvPmLPG7

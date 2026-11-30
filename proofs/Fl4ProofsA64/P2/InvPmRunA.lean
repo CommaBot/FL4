@@ -1,0 +1,210 @@
+/-
+# P2 (AArch64, line P2-A64I gen 7): the AArch64 PageMap decode on two stores and its outcomes on `st`
+
+AArch64 only (hand-written), the counterpart of x86_64's `P2/InvPmBlkA.lean` (`dpm_congr`), `P2/InvPmBlkB.lean`
+(`DpmOut`, `dpm_run`) and `P2/InvPmDecG.lean` (`write_mapping.guard`). AArch64's `decode_page_map`
+(`crates/fl4-core/src/arch/aarch64/vspace.rs` l. 731-781) differs from x86_64's in its order and its tail: for a
+small non-device non-EPT frame cap and a mapped `Pml4` cap at `extra[0]` (the plan's arm: `localinv::plan_with`
+accepts only `Cap::Pml4 { mapped: true, .. }`, so the EPT and `HighVSpace` branches are not taken), it reads the
+current thread, the three message arguments, `extra[0]`'s cap, then `check_vspace` (the ASID's root), checks the
+alignment and the frame cap's ASID / address (or the range for an unmapped frame), walks `lookup_pt_slot` and
+requires the leaf's shift, builds the entry (`make_user_page`, pure), restarts the caller, writes the invoked slot's
+cap and installs the entry (`install_page`, l. 854-868: a read of the leaf, an optional break-before-make write of `0`
+and `invalidate_mapping`, the write of the new entry; `cache_op` only for a non-cacheable map, an `Arch` operation
+that writes no store word).
+
+* **`dpm_congrA`**: the whole run is the same on `m1` and `m2` when those accesses answer alike (closed-term
+  rewriting: every outcome, error arms included);
+* **`vspace.install_page.guardA`** (it reads and writes only the leaf `lu.slot`), **`ip_st`** (its state is one
+  write of the entry or a write of `0` then of the entry, on the same word);
+* `DpmOutA`, **`dpm_runA`**: on `st` the decode returns a `Sys` error with the state and the Arch state unchanged,
+  or `Ok ()` after `set_thread_state RESTART`, one `set_cap` of the invoked slot and one `install_page` at `lu`.
+
+No named premise. New module; no existing statement changes.
+-/
+import Fl4ProofsA64.P2.InvPmWalkA
+import Fl4ProofsA64.P1.QueueDecUt  -- `shl_and63u`
+import Fl4ProofsA64.P1.QueueDecTcb  -- `spec_ite`
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P2.E2EP
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P2 Fl4ProofsA64.P2.PathObl
+
+noncomputable section
+
+section congr
+variable {S : Type} {A : Type} (ar : machine.Arch A)
+
+/-- **`decode_page_map` on two stores answering its accesses alike** (module docstring). -/
+theorem dpm_congrA (m1 m2 : machine.Store S) {x : S} {a : A} {length buf : U64} {slot : obj.Slot}
+    {ex : Array obj.Slot 3#usize} {fp rt asid va : U64} {mp : Bool} {t x0 root rasid v0 v1 v2 : U64}
+    {lu : vspace.PtSlot}
+    (hc1 : sched.cur_thread m1 x = ok t) (hc2 : sched.cur_thread m2 x = ok t)
+    (hx0 : vspace.extra ex 0#usize = ok (some x0))
+    (ha0 : msg.syscall_arg m1 x t buf 0#u64 = ok v0) (hb0 : msg.syscall_arg m2 x t buf 0#u64 = ok v0)
+    (ha1 : msg.syscall_arg m1 x t buf 1#u64 = ok v1) (hb1 : msg.syscall_arg m2 x t buf 1#u64 = ok v1)
+    (ha2 : msg.syscall_arg m1 x t buf 2#u64 = ok v2) (hb2 : msg.syscall_arg m2 x t buf 2#u64 = ok v2)
+    (hk1 : obj.Slot.cap m1 x0 x = ok (.Pml4 root true rasid)) (hk2 : obj.Slot.cap m2 x0 x = ok (.Pml4 root true rasid))
+    (hcv1 : vspace.check_vspace m1 x (.Pml4 root true rasid) 1#u64 = ok (.Ok (root, rasid)))
+    (hcv2 : vspace.check_vspace m2 x (.Pml4 root true rasid) 1#u64 = ok (.Ok (root, rasid)))
+    (hl1 : vspace.lookup_pt_slot m1 x root v0 = ok lu) (hl2 : vspace.lookup_pt_slot m2 x root v0 = ok lu)
+    (hst : sched.set_thread_state m1 x t sched.TS_RESTART = sched.set_thread_state m2 x t sched.TS_RESTART)
+    (hsc : ∀ y c, obj.Slot.set_cap m1 slot y c = obj.Slot.set_cap m2 slot y c)
+    (hip : ∀ y a' e' as' va' f' at', vspace.install_page m1 ar y a' lu e' root as' va' f' at' false =
+      vspace.install_page m2 ar y a' lu e' root as' va' f' at' false) :
+    vspace.decode_page_map m1 ar x a length slot
+        { ptr := fp, size := .Small, rights := rt, is_device := false, mapped := mp, is_ept := false, asid,
+          vaddr := va } buf ex =
+      vspace.decode_page_map m2 ar x a length slot
+        { ptr := fp, size := .Small, rights := rt, is_device := false, mapped := mp, is_ept := false, asid,
+          vaddr := va } buf ex := by
+  unfold vspace.decode_page_map
+  simp only [hc1, hc2, hx0, ha0, hb0, ha1, hb1, ha2, hb2, hk1, hk2, hcv1, hcv2, hl1, hl2, hst, hsc, hip,
+    bind_ok, Bool.false_eq_true, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
+
+end congr
+
+section guard
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {R W : U64 → Prop} {gS : machine.Store S}
+variable {A : Type} (ar : machine.Arch A)
+
+/-- **`install_page` reads and writes only the leaf** (`invalidate_mapping` / `cache_op` touch no store word). -/
+theorem vspace.install_page.guardA [GRd gS st R] [GWr gS st W] (x : S) (a : A) (lu : vspace.PtSlot)
+    (e root asid va : U64) (f : vspace.FrameCap) (attr : U64) (high : Bool) (hr : R lu.slot) (hw : W lu.slot) :
+    vspace.install_page gS ar x a lu e root asid va f attr high =
+      vspace.install_page st ar x a lu e root asid va f attr high := by
+  unfold vspace.install_page
+  simp only [gst_read hr, gst_write hw]
+
+/-- **`install_page`'s state is one write of the entry, or a write of `0` then of the entry** (break-before-make),
+both at the leaf. -/
+theorem ip_st (hA : P0.ArchTotal ar) (y : S) (a : A) (lu : vspace.PtSlot) (e root asid va : U64)
+    (f : vspace.FrameCap) (attr : U64) (high : Bool) :
+    vspace.install_page st ar y a lu e root asid va f attr high ⦃ r => ∃ a',
+      r = (L.wr y lu.slot e, a') ∨ r = (L.wr (L.wr y lu.slot 0#u64) lu.slot e, a') ⦄ := by
+  have hc : ∀ (b : Bool) (a1 : A), (if b = true then ok a1 else
+      if attr &&& fl4_abi.consts.arm_vm_attr.PAGE_CACHEABLE = 0#u64 then do
+        let i5 ← 1#u64 <<< (lu.shift &&& 63#u64)
+        let i6 ← layout.paddr f.ptr
+        ar.cache_op a1 vspace.CACHE_CLEAN_INVALIDATE root asid va i5 i6
+      else ok a1) ⦃ _ => True ⦄ := by
+    intro b a1
+    refine spec_ite (fun _ => (WP.spec_ok _).2 trivial) (fun _ => ?_)
+    refine spec_ite (fun _ => ?_) (fun _ => (WP.spec_ok _).2 trivial)
+    refine WP.spec_bind (shl_and63u _) fun _ _ => ?_
+    refine WP.spec_bind (P0.layout.paddr.p0 _) fun _ _ => ?_
+    exact hA.cache_op _ _ _ _ _ _ _
+  unfold vspace.install_page
+  refine WP.spec_bind (LawfulStore.read_spec y lu.slot) fun old _ => ?_
+  refine WP.spec_bind (P0.vspace.is_page.p0 _ _) fun b _ => ?_
+  simp only [lift, bind_ok]
+  refine spec_ite (fun _ => ?_) (fun _ => ?_)
+  · refine WP.spec_bind (P0.vspace.BBM_MASK.p0) fun _ _ => ?_
+    try simp only [lift, bind_ok]
+    refine spec_ite (fun _ => ?_) (fun _ => ?_)
+    · refine WP.spec_bind (LawfulStore.write_spec y lu.slot e) fun s1 e1 => ?_
+      subst e1
+      refine WP.spec_bind (P0.vspace.invalidate_mapping.p0 ar a _ _ _ hA) fun _ _ => ?_
+      exact (WP.spec_ok _).2 ⟨_, Or.inl rfl⟩
+    · refine WP.spec_bind (LawfulStore.write_spec y lu.slot 0#u64) fun s1 e1 => ?_
+      subst e1
+      refine WP.spec_bind (P0.vspace.invalidate_mapping.p0 ar a _ _ _ hA) fun a1 _ => ?_
+      refine WP.spec_bind (hc f.is_device a1) fun _ _ => ?_
+      refine WP.spec_bind (LawfulStore.write_spec _ lu.slot e) fun s2 e2 => ?_
+      subst e2
+      exact (WP.spec_ok _).2 ⟨_, Or.inr rfl⟩
+  · refine WP.spec_bind (hc f.is_device a) fun _ _ => ?_
+    refine WP.spec_bind (LawfulStore.write_spec y lu.slot e) fun s1 e1 => ?_
+    subst e1
+    exact (WP.spec_ok _).2 ⟨_, Or.inl rfl⟩
+
+end guard
+
+/-- A total computation's result is the one it returns. -/
+theorem spec_selfA {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) : m ⦃ v => m = ok v ⦄ := by
+  obtain ⟨v, hv, -⟩ := spec_ex_fd h
+  rw [hv]
+  exact (WP.spec_ok _).2 rfl
+
+section run
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
+
+variable (st) in
+/-- The outcomes of the AArch64 PageMap decode (module docstring). -/
+def DpmOutA (x : S) (a : A) (t slot : U64) (lu : vspace.PtSlot) (y : (core.result.Result Unit error.Exc) × S × A) :
+    Prop :=
+  (y.2.1 = x ∧ y.2.2 = a ∧ ∃ se, y.1 = .Err (.Sys se)) ∨
+  (y.1 = .Ok () ∧ ∃ s1 s2 c e' r' as' va' f' at', sched.set_thread_state st x t sched.TS_RESTART = ok s1 ∧
+    obj.Slot.set_cap st slot s1 c = ok s2 ∧
+    vspace.install_page st ar s2 a lu e' r' as' va' f' at' false = ok (y.2.1, y.2.2))
+
+set_option hygiene false in
+/-- An error leaf of the decode. -/
+local macro "pmleafA" : tactic => `(tactic| (
+  try simp only [error.illegal, error.truncated, error.invalid_cap, error.invalid_arg, bind_ok]
+  exact (WP.spec_ok _).2 (Or.inl ⟨rfl, rfl, _, rfl⟩)))
+
+set_option hygiene false in
+/-- The decode's tail after the walk: the shift test, the entry, the restart, the cap's update, `install_page`. -/
+local macro "pmtailA" : tactic => `(tactic| (
+  refine spec_ite (fun _ => by pmleafA) (fun _ => ?_)
+  refine WP.spec_bind (P0.vspace.rights_readable.p0 _) fun _ _ => ?_
+  refine WP.spec_bind (P0.layout.paddr.p0 _) fun _ _ => ?_
+  refine WP.spec_bind (P0.vspace.make_user_page.p0 _ _ _ _ _) fun _ _ => ?_
+  refine WP.spec_bind (spec_selfA (P0.sched.set_thread_state.p0 st x t _ hS)) fun _ h1 => ?_
+  refine WP.spec_bind (spec_selfA (P0.obj.Slot.set_cap.p0 st slot _ _ hS)) fun _ h2 => ?_
+  refine WP.spec_bind (spec_selfA (P0.vspace.install_page.p0 st ar _ a _ _ _ _ _ _ _ _ hS hA)) ?_
+  rintro ⟨s3, a3⟩ h3
+  exact (WP.spec_ok _).2 (Or.inr ⟨rfl, _, _, _, _, _, _, _, _, _, h1, h2, h3⟩)))
+
+set_option hygiene false in
+/-- After `check_vspace`: the shift, the alignment, the frame cap's ASID / address or the range, then `pmtailA`. -/
+local macro "pmbodyA" : tactic => `(tactic| (
+  refine WP.spec_bind (P0.vspace.page_shift.p0 _) fun _ _ => ?_
+  try simp only [lift, bind_ok]
+  refine WP.spec_bind (shl_and63u _) fun _ _ => ?_
+  try simp only [lift, bind_ok]
+  refine spec_ite (fun _ => by pmleafA) (fun _ => ?_)
+  refine spec_ite (fun _ => ?_) (fun _ => ?_)
+  · refine spec_ite (fun _ => by pmleafA) (fun _ => ?_)
+    refine spec_ite (fun _ => by pmleafA) (fun _ => ?_)
+    try simp only [hl, bind_ok]
+    pmtailA
+  · try simp only [lift, bind_ok]
+    refine WP.spec_bind (shl_and63u _) fun _ _ => ?_
+    try simp only [lift, bind_ok]
+    refine spec_ite (fun _ => by pmleafA) (fun _ => ?_)
+    refine spec_ite (fun _ => by pmleafA) (fun _ => ?_)
+    try simp only [hl, bind_ok]
+    pmtailA))
+
+/-- **The outcomes of the AArch64 PageMap decode on `st`** (module docstring). -/
+theorem dpm_runA (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slot : obj.Slot}
+    {ex : Array obj.Slot 3#usize} {fp rt asid va : U64} {mp : Bool} {t x0 root rasid v0 v1 v2 : U64}
+    {lu : vspace.PtSlot}
+    (hc : sched.cur_thread st x = ok t) (hx0 : vspace.extra ex 0#usize = ok (some x0))
+    (ha0 : msg.syscall_arg st x t buf 0#u64 = ok v0) (ha1 : msg.syscall_arg st x t buf 1#u64 = ok v1)
+    (ha2 : msg.syscall_arg st x t buf 2#u64 = ok v2)
+    (hk : obj.Slot.cap st x0 x = ok (.Pml4 root true rasid))
+    (hcv : vspace.check_vspace st x (.Pml4 root true rasid) 1#u64 = ok (.Ok (root, rasid)))
+    (hl : vspace.lookup_pt_slot st x root v0 = ok lu) :
+    vspace.decode_page_map st ar x a length slot
+        { ptr := fp, size := .Small, rights := rt, is_device := false, mapped := mp, is_ept := false, asid,
+          vaddr := va } buf ex ⦃ y => DpmOutA st ar x a t slot lu y ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  unfold vspace.decode_page_map
+  simp only [hc, hx0, bind_ok]
+  refine spec_ite (fun _ => ?_) (fun _ => by pmleafA)
+  simp only [ha0, ha1, ha2, bind_ok]
+  refine WP.spec_bind (P0.capability.Rights.from_word.p0 _) fun _ _ => ?_
+  refine WP.spec_bind (P0.capability.mask_vm_rights.p0 _ _) fun _ _ => ?_
+  simp only [hk, bind_ok, Bool.false_eq_true, ↓reduceIte, hcv, core.result.Result.Insts.CoreOpsTry.branch,
+    uncurry_apply_pair]
+  refine spec_ite (fun _ => ?_) (fun _ => ?_)
+  · pmbodyA
+  · pmbodyA
+
+end run
+
+end
+end Fl4ProofsA64.P2.E2EP

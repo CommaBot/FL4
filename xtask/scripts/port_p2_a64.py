@@ -3190,6 +3190,193 @@ MODULES.update({
                     (_I7_DEC13_X86, _I7_DEC13_A64)],
         re=_I4_RE + _I7_RS),
 })
+# P2-A64I gen 7, step 3: `blk` of the PageMap slot (x86_64 pte gen 15 `InvPmBlkD` / `InvPmBlkE`: `pmDecKeep`, `pmRun`,
+# `pmAccG`, `pmFinGC`, `pmFinG`; gens 13 `InvPmTop3`: `PmBlkUW2`, `pm_accU_of_blkG`; invj gen 7 `InvDelPteAccR`:
+# `inv_acc_genR`). AArch64 deltas: the decode is AArch64's (`P2/InvPmRunA.lean`: `dpm_congrA`, `dpm_runA`, `DpmOutA`,
+# `install_page.guardA`, `ip_st`: BBM writes the leaf once or twice, `make_user_page` / `frame_address` /
+# `huge_pages` read no store word); the decode-state facts are `pm_s2A` / `pm_decWalkA` (`P2/InvPmS2A.lean`,
+# `P2/InvPmWalkA.lean`); rule 8: the block reads `IoRSR (ptU K)` (the tagged `IoPre` lemmas) and writes `IoWS (ptU K)`
+# words only where they are no `Special` words (`hWs` takes `¬ Special`: the invoked slot's words by `slot_ns`, the
+# unbound caller's `STATE` by `st_ns`); x86_64's P3 `invBufJ8_of` is the [J] premise `hbuf : InvBufJ8`; the
+# `KSUPm` footprints are `P2/InvCMFin8.lean`'s `KSU8` ones (same statements).
+_I7_KSU = [(r'\b(KSU|usu_of_user|usu_of_slot|not_usu|wi_usu|KU_reg|KU_user|set_cap_keep|reply_error_ku|invRep_ok_ku|'
+            r'error_mrs_ku|set_mr_ku)Pm\b', r'\g<1>8'), (r'\bUsrOK\.notTPm\b', 'UsrOK.notT8')]
+_I7_RSB = _I7_RS + [(r'\bP\.gate \(off', 'P.gateR (off'), (r'\(P\.home \(off', '(P.homeR (off'),
+                    (r'\bP\.cscacc\.rd\b', 'P.cscaccR.rd'), (r'\bP\.stw \(Locks := Locks\)', 'P.stwR (Locks := Locks)'),
+                    (r'\bdpm_run\b', 'dpm_runA'), (r'\bX86PageMap\b', 'ARMPageMap')]
+_I7_BLK_NOTE = ('\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): the decode is AArch64\'s '
+                '(`dpm_congrA`, `dpm_runA`,\n`install_page.guardA`, `ip_st`: `P2/InvPmRunA.lean`; the decode-state facts '
+                '`pm_s2A`, `pm_decWalkA`); rule 8: the\nblock reads `IoRSR (ptU K)` and writes the `IoWS (ptU K)` words that '
+                'are no `Special` words; the buffer words are the\n[J] premise `hbuf : InvBufJ8` (x86_64: P3 '
+                '`invBufJ8_of`); `KSUPm` is `P2/InvCMFin8.lean`\'s `KSU8`; `wm_st` (x86_64\'s\n`write_mapping`) is left '
+                'out. Other deltas are marked `-- a64:`.\n-/\n')
+_I7_DK_X86 = """    (hL : Slot8 K) (hsl : slot ∈ K.slots) (heU : UserW (KSUPm K) e)
+    {y : (core.result.Result Unit error.Exc) × S × A} (hout : DpmOut st ar s2 a1 t slot e y)
+    (hok : y.1 = .Ok ()) : KeepU st (KSUPm K) s2 t y.2.1 := by
+  rcases hout with ⟨-, -, se, h⟩ | ⟨-, x1, x2, c, pte, as', va', d, h1, h2, h3⟩
+  · rw [hok] at h; cases h
+  have K1 : KeepU st (KSUPm K) s2 t x1 := KeepU.of_keepA ((KeepA.refl ha hr).sts F (Or.inl rfl) h1)
+  have K2 : KeepU st (KSUPm K) s2 t x2 := K1.users F O (wi_usuPm (set_cap_keepPm hL hsl h2))
+  have e3 : y.2.1 = L.wr x2 e pte := by
+    obtain ⟨a', ha'⟩ := post_of_ok (wm_st ar hA x2 a1 e pte as' va' d) h3
+    rw [Prod.mk.injEq] at ha'
+    exact ha'.1
+  rw [e3]
+  exact KU_userPm F O K2 heU
+"""
+_I7_DK_A64 = """    (hL : Slot8 K) (hsl : slot ∈ K.slots) {lu : vspace.PtSlot} (heU : UserW (KSUPm K) lu.slot)  -- a64: the leaf `lu`
+    {y : (core.result.Result Unit error.Exc) × S × A} (hout : DpmOutA st ar s2 a1 t slot lu y)
+    (hok : y.1 = .Ok ()) : KeepU st (KSUPm K) s2 t y.2.1 := by
+  rcases hout with ⟨-, -, se, h⟩ | ⟨-, x1, x2, c, e', r', as', va', f', at', h1, h2, h3⟩
+  · rw [hok] at h; cases h
+  have K1 : KeepU st (KSUPm K) s2 t x1 := KeepU.of_keepA ((KeepA.refl ha hr).sts F (Or.inl rfl) h1)
+  have K2 : KeepU st (KSUPm K) s2 t x2 := K1.users F O (wi_usuPm (set_cap_keepPm hL hsl h2))
+  -- a64: `install_page` writes the leaf once, or `0` then the entry (break-before-make)
+  obtain ⟨a', ha'⟩ := post_of_ok (ip_st ar hA x2 a1 lu e' r' as' va' f' at' false) h3
+  rcases ha' with ha' | ha' <;> rw [Prod.mk.injEq] at ha' <;> rw [ha'.1]
+  · exact KU_userPm F O K2 heU
+  · exact KU_userPm F O (KU_userPm F O K2 heU) heU
+"""
+_I7_RUN_X86 = """    (hL : Slot8 K) (hsl : slot ∈ K.slots) (heU : UserW (KSUPm K) e)
+    (hbuf : ∀ b, msg.lookup_ipc_buffer st s2 true t = ok b → b ≠ 0#u64 → ∀ i : U64, i.val < 128 →
+      UserW K (core.num.U64.wrapping_add b (core.num.U64.wrapping_mul i 8#u64)))
+    {y : (core.result.Result Unit error.Exc) × S × A} {z : S × A × core.result.Result Unit error.Exc}
+    (hout : DpmOut st ar s2 a1 t slot e y)"""
+_I7_RUN_A64 = """    (hL : Slot8 K) (hsl : slot ∈ K.slots) {lu : vspace.PtSlot} (heU : UserW (KSUPm K) lu.slot)  -- a64: the leaf `lu`
+    (hbuf : ∀ b, msg.lookup_ipc_buffer st s2 true t = ok b → b ≠ 0#u64 → ∀ i : U64, i.val < 128 →
+      UserW K (core.num.U64.wrapping_add b (core.num.U64.wrapping_mul i 8#u64)))
+    {y : (core.result.Result Unit error.Exc) × S × A} {z : S × A × core.result.Result Unit error.Exc}
+    (hout : DpmOutA st ar s2 a1 t slot lu y)"""
+_I7_S2_X86 = """  obtain ⟨fp, rt, asid, va, mp, x0, root, rasid, e, hcs, hcs2, hx0, hxK, hcx2, hcv2, hpe2, hpt, hle, hRS, hWS, hu,
+    hf, hsl, hsl0, hO⟩ := pm_s2 hA hE C
+"""
+_I7_S2_A64 = """  obtain ⟨fp, rt, asid, va, mp, x0, root, rasid, e, hcs, hcs2, hx0, hxK, hcx2, hcv2, hpe2, hpt, hle, hRS, hWS,
+    hf, hsl, hsl0, hO⟩ := pm_s2A hA hE C  -- a64: `pm_s2A`
+"""
+_I7_PE_X86 = """  have hpe2' : vspace.page_entry_slot st s2 root (L.mem s2 (regA (L.curW s2) layout.reg.R10)) .Small =
+      ok (.Ok e) := by rw [hct]; exact hpe2
+"""
+_I7_PE_A64 = """  have hpe2' : vspace.lookup_pt_slot st s2 root (L.mem s2 (regA (L.curW s2) layout.reg.X2)) =  -- a64: the walk
+      ok { slot := e, shift := vspace.PAGE_BITS } := by rw [hct]; exact hpe2
+"""
+_I7_ACC_TEXT = [
+    ('    (hW : IoWr st W K.heap.scBits s) (hWs : ∀ b, IoWS (st := st) K.ptU Locks s b → W b)\n'
+     '    (hWu : ∀ b, UserW K.toKLayout b → W b) (hWe : ∀ b, PmWS st K Locks s b → W b)\n',
+     '    (hW : IoWr st W K.heap.scBits s)\n'
+     '    (hWs : ∀ b, IoWS (st := st) K.ptU Locks s b → ¬ Special K.toKLayoutV b → W b)  -- a64: rule 8\n'
+     '    (hWu : ∀ b, UserW K.toKLayout b → W b) (hWe : ∀ b, PmWS st K Locks s b → W b)\n'
+     '    (hbuf : InvBufJ8 st K.toKLayout s)  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'),
+    (_I7_S2_X86, _I7_S2_A64),
+    ('  have hWk := pm_decWalk (gS := gS) hA hE0 C (root := root) (rasid := rasid) hu\n  clear hIo\n',
+     '  clear hIo\n'
+     '  have hWk := pm_decWalkA (R := R) (gS := gS) hA hE0 C (fun b hb hp => hRe _ (pmRS_vsW hG hb hp))  -- a64: the AArch64 walk\n'),
+    ('(hWs _ rst.2)', '(hWs _ rst.2 hstN)'),
+    ('  have rst := P.stw (Locks := Locks)\n',
+     '  have rst := P.stw (Locks := Locks)\n  have hstN := Pb.st_ns hG.nv hG.ub  -- a64: the unbound caller\'s `STATE` is no rule-8 word\n'),
+    (_I7_PE_X86, _I7_PE_A64),
+    ('  have hFt : R (core.num.U64.wrapping_add (L.ksb s2) layout.ks.FEATURES) := by\n'
+     '    rw [I.k]; exact hR _ (P.ksw (by simp [layout.ks.FEATURES]) (by simp [layout.ks.FEATURES]))\n', ''),
+    ('  have hW0 : W p.slot := by\n'
+     '    have := hWs _ ((P.lockSlot (o := 0#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))\n'
+     '    rwa [wadd_zero (hL _ hsl).2] at this\n'
+     '  have hW8 : W (core.num.U64.wrapping_add p.slot 8#u64) :=\n'
+     '    hWs _ ((P.lockSlot (o := 8#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))\n',
+     '  have hv8 : (core.num.U64.wrapping_add p.slot 8#u64).val = p.slot.val + 8 := by  -- a64: for `slot_ns`\n'
+     '    have := (hL _ hsl).2; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega\n'
+     '  have hW0 : W p.slot := by\n'
+     '    have := hWs _ ((P.lockSlot (o := 0#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))\n'
+     '    rw [wadd_zero (hL _ hsl).2] at this\n'
+     '    exact this (Pb.slot_ns hG.nv hsl ⟨le_refl _, by have := (hL _ hsl).2; omega⟩)  -- a64\n'
+     '  have hW8 : W (core.num.U64.wrapping_add p.slot 8#u64) :=\n'
+     '    hWs _ ((P.lockSlot (o := 8#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))\n'
+     '      (Pb.slot_ns hG.nv hsl ⟨by omega, by have := (hL _ hsl).2; omega⟩)  -- a64\n'),
+    ('  have hpeg : vspace.page_entry_slot gS s2 root (L.mem s2 (regA (L.curW s2) layout.reg.R10)) .Small =\n'
+     '      ok (.Ok e) := by rw [hct, hWk.2 hf]; exact hpe2\n',
+     '  have hpeg : vspace.lookup_pt_slot gS s2 root (L.mem s2 (regA (L.curW s2) layout.reg.X2)) =  -- a64: the walk\n'
+     '      ok { slot := e, shift := vspace.PAGE_BITS } := by\n'
+     '    rw [hct, (hWk.2 rasid root _ hf).1, ← (hWk.2 rasid root _ hf).2]; exact hpe2\n'
+     '  have hcvg : vspace.check_vspace gS s2 (.Pml4 root true rasid) 1#u64 = ok (.Ok (root, rasid)) := by  -- a64\n'
+     '    rw [check_vspace_trA (m2 := st) (x2 := s2) ((hWk.1 rasid).1.trans (hWk.1 rasid).2.symm)]; exact hcv2\n'),
+    ('      hWk.1 hpeg hpe2\' (fun f => vspace.frame_address.guardK ar s2 a1 f) (vspace.make_user_page.guardF s2 hFt)\n'
+     '      (vspace.huge_pages.guardF s2 hFt) hst (fun y c => obj.Slot.set_cap.guard p.slot y c hW0 hW8)\n'
+     '      (fun y a\' as\' va\' d => funext fun dd => vspace.write_mapping.guard ar y a\' e as\' va\' d dd (hRe _ hRS) (hWe _ hWS))]\n',
+     '      hcvg hcv2 hpeg hpe2\' hst (fun y c => obj.Slot.set_cap.guard p.slot y c hW0 hW8)  -- a64: `dpm_congrA`\n'
+     '      (fun y a\' e\' as\' va\' f\' at\' => vspace.install_page.guardA ar y a\' _ e\' root as\' va\' f\' at\' false\n'
+     '        (hRe _ hRS) (hWe _ hWS))]\n'),
+    ('  · rw [hdst gS hcg, dpm_congr ar gS st', '  · rw [hdst gS hcg, dpm_congrA ar gS st'),
+    ('      have hbuf0 := invBufJ8_of hJ\n', '      have hbuf0 := hbuf  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'),
+    ('invRep.guard_errPm', 'invRep.guard_err8'),
+]
+_I7_FIN_TEXT = [
+    (_I7_S2_X86, _I7_S2_A64), (_I7_PE_X86.replace('hpe2\'', 'hpe2\'').replace('regA (L.curW s2)', 'regA (L.curW s2)'),
+                               _I7_PE_A64),
+    ('    (hsw : SWr gS st (L.curW s) sched.TS_RUNNING)\n    (emi : msg.msg_info st s (L.curW s) = ok info)',
+     '    (hsw : SWr gS st (L.curW s) sched.TS_RUNNING)\n'
+     '    (hbuf : InvBufJ8 st K.toKLayout s)  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'
+     '    (emi : msg.msg_info st s (L.curW s) = ok info)'),
+    ('    have h := invBufJ8_of hJ b (by rw [← hlb]; exact eb) hne i hi\n',
+     '    have h := hbuf b (by rw [← hlb]; exact eb) hne i hi  -- a64: [J] `hbuf`\n'),
+    ('    (hW : IoWr st W K.heap.scBits s) (hsw : SWr gS st (L.curW s) sched.TS_RUNNING)\n',
+     '    (hW : IoWr st W K.heap.scBits s) (hsw : SWr gS st (L.curW s) sched.TS_RUNNING)\n'
+     '    (hbuf : InvBufJ8 st K.toKLayout s)  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'),
+    ('  exact pmFinGC hA hE ((hq.1.1.1.ptU hG).ent (Locks := Locks) hW) hsw emi C hcap hy hz\n',
+     '  exact pmFinGC hA hE ((hq.1.1.1.ptU hG).entR (Locks := Locks) hW) hsw hbuf emi C hcap hy hz  -- a64: `entR`\n'),
+]
+_I7_T3_X86 = """  obtain ⟨-, -, -, -, -, -, hsl, -, -, -⟩ := pm_core hq
+  obtain ⟨-, hf⟩ := P.lay.slot8 _ hsl
+  have r0 : IoRS (st := st) K.ptU Locks s p.slot := by
+    have := pm_slotRS hJ hq P (o := 0#u64) (by simp) (by simp)
+    rwa [wadd_zero hf] at this
+  have r8 := pm_slotRS hJ hq P (o := 8#u64) (by simp) (by simp)
+  haveI : GRd (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (IoRS (st := st) K.ptU Locks s) :=
+    grd_sub (fun _ hy => pmRSU_ioRS hG hy)
+  exact inv_acc_gen2 (W := PmWSU st K Locks s) hA P
+    ((P.ioWr (Locks := Locks)).mono (fun _ hy => pmWSU_ioWS hK hy)) (pm_seen hJ hq P) ⟨r0, r8⟩
+"""
+_I7_T3_A64 = """  obtain ⟨-, -, -, -, -, -, hsl, -, hlk, -⟩ := pm_core hq
+  have hf := P.lay.slotf _ hsl  -- a64: `VmLayA` splits x86_64 `slot8`
+  have h0 : p.slot ≠ 0#u64 := fun e => hJ.slots0 (e ▸ hsl)
+  -- a64: rule 8: the tagged read set `IoRSR (ptU K)` (x86_64 `IoRS (ptU K)`, `pm_slotRS`, `inv_acc_gen2`)
+  have r0 : IoRSR st K.ptU Locks s p.slot := by
+    have := P.lockSlotR (p := p.slot) hsl (hlk h0) (o := 0#u64) (by simp) (by simp)
+    rwa [wadd_zero hf] at this
+  have r8 := P.lockSlotR (p := p.slot) hsl (hlk h0) (o := 8#u64) (by simp) (by simp)
+  haveI : GRd (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (IoRSR st K.ptU Locks s) :=
+    grd_sub (fun _ hy => pmRSU_ioRSR hG hy)
+  exact inv_acc_genR (W := PmWSU st K Locks s) hA P
+    (hq.1.1.1.ioWrPm hK hG) (pm_seenR hJ hq P) ⟨r0, r8⟩
+"""
+MODULES.update({
+    'InvDelPteAccR@InvAccGenR': _i4(
+        keep=['inv_acc_genR'],
+        imports={'Fl4Proofs.P2.InvTrunc8': 'Fl4ProofsA64.P2.InvBlk'},
+        extra_text=[('import Fl4ProofsA64.P2.InvBlk  -- a64: x86_64 P2.InvTrunc8\n',
+                     'import Fl4ProofsA64.P2.InvBlk  -- a64: x86_64 P2.InvTrunc8 (`guard_acc2`, `io_hmid\'`)\n')]),
+    'InvPmTop3': {
+        'keep': ['PmBlkUW2', 'pm_accU_of_blkG'],
+        'imports': {'Fl4Proofs.P2.InvPmPdw': 'Fl4ProofsA64.P2.InvPmS2A', 'Fl4Proofs.P2.InvBlk': 'Fl4ProofsA64.P2.InvAccGenR'},
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `PmBlkUW2` and '
+                  '`pm_accU_of_blkG` only, over\nthe rule-8-tagged `IoRSR (ptU K)` (`FinOK` of the block, the slot words, '
+                  '`inv_acc_genR`) and `IoWr` at `PmWSU`\n(`IoPre.ioWrPm`); `pm_hufG` (P3 `SlJAt` facts) and `PmObl4` / '
+                  '`pmPathsG` (chain state) are left out.\n-/\nimport '),
+                 (_I7_T3_X86, _I7_T3_A64)],
+        're': [_I7_CR3, (r'open Fl4ProofsA64\.P2\.E2EV\n', ''), (r'IoRS \(st := st\) K\.ptU Locks s\b', 'IoRSR st K.ptU Locks s')],
+    },
+    'InvPmBlkD': _i4(
+        keep=['pmDecKeep', 'pmRun', 'pmAccG'], subs=_I3_PRE,
+        imports={'Fl4Proofs.P2.InvPmBlkC': 'Fl4ProofsA64.P2.InvPmTop3'},
+        extra_text=[('\n-/\nimport ', _I7_BLK_NOTE + 'import '),
+                    ('import Fl4Proofs.P2.InvCMG\n', 'import Fl4Proofs.P2.InvCMG\n'
+                     'import Fl4ProofsA64.P2.InvCMFin8  -- a64: the `KSU8` footprints (x86_64 `InvPmFoot`)\n'
+                     'import Fl4ProofsA64.P2.InvCMAcc8  -- a64: `invRep.guard_err8`\n'
+                     'import Fl4ProofsA64.P2.InvTrunc8C  -- a64: `InvBufJ8`\n'),
+                    (_I7_DK_X86, _I7_DK_A64), (_I7_RUN_X86, _I7_RUN_A64)] + _I7_ACC_TEXT,
+        re=_I4_RE + _I7_RSB + _I7_KSU),
+    'InvPmBlkE': _i4(
+        keep=['pmFinGC', 'pmFinG'], subs=_I3_PRE,
+        extra_text=[('\n-/\nimport ', _I7_BLK_NOTE + 'import ')] + _I7_FIN_TEXT,
+        re=_I4_RE + _I7_RSB + _I7_KSU),
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
