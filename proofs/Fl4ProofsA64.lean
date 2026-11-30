@@ -413,6 +413,8 @@ import Fl4ProofsA64.P1.MdbVsUnmQ
 import Fl4ProofsA64.P1.MdbVsMapA
 import Fl4ProofsA64.P1.MdbVsMapB
 import Fl4ProofsA64.P1.MdbVsMapC
+import Fl4ProofsA64.P1.MdbEptQ
+import Fl4ProofsA64.P1.MdbEptUnmQ
 import Fl4ProofsA64.P1.MdbPtCapA
 import Fl4ProofsA64.P1.MdbIrqCQ
 import Fl4ProofsA64.P1.MdbSigQ
