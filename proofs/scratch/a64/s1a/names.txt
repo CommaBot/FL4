@@ -11,3 +11,11 @@ Fl4ProofsA64.P1.W7.R.ST.asW_set
 Fl4ProofsA64.P1.W7.R.ST.KsBridge
 Fl4ProofsA64.P1.W7.R.ST.KsBridge.omega_asW
 Fl4ProofsA64.P1.W7.R.ST.KsBridge.userKsOff
+Fl4ProofsA64.P1.W7.R.ST.VcH
+Fl4ProofsA64.P1.W7.R.ST.VcKeptR
+Fl4ProofsA64.P1.W7.R.ST.VcH.empty
+Fl4ProofsA64.P1.W7.R.ST.VcH.mono
+Fl4ProofsA64.P1.W7.R.ST.VcH.grow
+Fl4ProofsA64.P1.W7.R.ST.VcH.drop
+Fl4ProofsA64.P1.W7.R.ST.UtArgs.dev12
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcH

@@ -353,6 +353,7 @@ import Fl4ProofsA64.P1.MdbPoolDel
 import Fl4ProofsA64.P1.S1aKeep
 import Fl4ProofsA64.P1.S1aRetype
 import Fl4ProofsA64.P1.S1aNonUser
+import Fl4ProofsA64.P1.S1aVcH
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4615,3 +4616,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.omega_asW
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KsBridge.userKsOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcKeptR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcH.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcH.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcH.grow
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VcH.drop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtArgs.dev12
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcH
