@@ -6,6 +6,9 @@ Gen 16 (Architect 11:01Z / 11:30Z): a64 gen 150's arch hypothesis `hM : MaxSpi a
 `armQH_s1a` / `s1aStepH`; a64's new `DecArmQH` arms (IRQ control, Notification send, Endpoint send) reach both tops
 through `armQHAt` + `S1aZ2.ofZ` (they post `ArmQIAt`, not `OSKeep`, so `DecArmKK3` does not grow); `DecArmKK3` was
 folded in here from S1aStep3, which is gone.
+Gen 17 (Architect 12:29Z): after a64 gens 151 / 152 (`DecArmQZ3` / `armQZ3At` retired; TCB Suspend and
+ReadRegisters added to `DecArmQH`, `armQHAt`'s statement unchanged) nothing changes here: the new arms post
+`ArmQIAt`, not `OSKeep`, so they take `armQH_s1a`'s `armQHAt` + `S1aZ2.ofZ` case; `DecArmKK3` does not grow.
 
 * **`DecArmKK3`** := S1aArmZ2's `DecArmKK ∨ TCB SetPriority` (the non-deleting arms that keep the `OS` words; the
   `kk` of `armQH_s1a`'s post).
@@ -18,7 +21,7 @@ folded in here from S1aStep3, which is gone.
   S1aArmZ2's `S1aZ2 … (DecArmKK3 cap lbl) s s'` (`DecArmKK3` above: TCB SetSchedParams
   deletes the old fault-handler cap, so it is not an `OSKeep` arm). Cases: `DecArmKK` by S1aArmZ2's `armKKAt` +
   `S1aZ2.ofK`; SetPriority by a64's `prio_armQIKAt` + `S1aZ2.ofK`; every other `DecArmQH` arm (SetSchedParams
-  included, and IRQ control / Notification send / Endpoint send) by `armQHAt` (with `hM`) + `S1aZ2.ofZ`.
+  included, and IRQ control / Notification send / Endpoint send / TCB Suspend / TCB ReadRegisters) by `armQHAt` (with `hM`) + `S1aZ2.ofZ`.
 * **`S1aZ2.toStep`**: an `S1aZ2` post with the column at the start is S1aStep's common `S1aStep` (at `H`, `OS`,
   `Vc`, the `S1aColU` witness `Ub'`).
 * **`DecArmS1aH`** := `DecArmQH ∨ DecArmS1a`; top **`syscall.decode_invocation.s1aStepH`**: S1aStep's `s1aStep`
