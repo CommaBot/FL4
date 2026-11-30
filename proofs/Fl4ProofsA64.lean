@@ -969,3 +969,5 @@ import Fl4ProofsA64.P3.ScRingA
 import Fl4ProofsA64.P3.ScBudgetA
 import Fl4ProofsA64.P3.ScCheckA
 import Fl4ProofsA64.P3.ScSchedA
+import Fl4ProofsA64.P3.ScCoreA
+import Fl4ProofsA64.P3.ScStableA
