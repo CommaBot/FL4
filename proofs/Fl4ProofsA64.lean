@@ -420,6 +420,8 @@ import Fl4ProofsA64.P1.MdbSspTail
 import Fl4ProofsA64.P1.MdbSspMig
 import Fl4ProofsA64.P1.MdbSspBind
 import Fl4ProofsA64.P1.MdbSspArm
+import Fl4ProofsA64.P1.MdbSusQ
+import Fl4ProofsA64.P1.MdbRegRQ
 import Fl4ProofsA64.P1.MdbArmQHD
 import Fl4ProofsA64.P1.S1aStepH
 import Fl4ProofsA64.P1.MdbIrqCQ

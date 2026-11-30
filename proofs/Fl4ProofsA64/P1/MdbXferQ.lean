@@ -21,7 +21,7 @@ Named premises: none. Case facts: none new; `hks : HeapKsOff H (L.ksb s)` (S1aPl
 (`DelIn.del.vr`) are read.
 -/
 import Fl4ProofsA64.P1.MdbSigQ
-import Fl4ProofsA64.P1.MdbSendE
+import Fl4ProofsA64.P1.MdbSendC
 import Fl4ProofsA64.P1.MdbCnArmQ
 open Aeneas Aeneas.Std Result
 

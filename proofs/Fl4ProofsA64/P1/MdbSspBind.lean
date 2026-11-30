@@ -8,6 +8,9 @@ P1 (aarch64, gen 149): **SetSchedParams' SC bind on `SysL ∧ SymL`** (gen-149 r
 * **`SysL.dfMDOV`**: MdbDfM's `SysL.dfMDO` for a `DMV p q` step, `p` and `q` named by `OS` slots: the `OS` words by
   `VcOK.os` for the VCPU words, `UtZeroA` by `HW.off` at the decode's `Vc` (a VCPU word is an `Ω` word), the
   `IPC_BUFFER` words (a VCPU word is no TCB field).
+* (gen 152) **`DMR`** (`DMV` over MdbSspTail's `SusW`: the threads' `RUN_VCPU` words added), `DMV.toR`,
+  `DMR.trans`, **`SysL.dfMDR`** (the body of `SysL.dfMDOV`, moved and extended; `dfMDOV` its projection, statement
+  unchanged) — for TCB Suspend / ReadRegisters' `vcpu::cancel_run` (MdbSusQ).
 * **`LvK.of_migV`**, **`DonK.of_migV`**: MdbLiveR's `LvK.of_mig` / `DonK.of_mig` over `migrate_tcb`'s frame with the
   `OWNER_CPU` word (an `Ω` word off `Sg`: no TCB field, node word or liveness word).
 * **`schedcontext.bind_tcb.dmv`**: `bind_tcb sc t` is a `DMV t sc` step with `BlkOK` at its end — QueueScBindV's
@@ -60,40 +63,64 @@ theorem DMV.thenD {p q : U64} {s1 s2 s3 : S} (d1 : DMV st H Cs Vc p q s1 s2) (d2
     DMV st H Cs Vc p q s1 s3 :=
   d1.trans d2.toV
 
+/-- (gen 152) **`DMV` over MdbSspTail's `SusW`** (the threads' `RUN_VCPU` words added: `vcpu::cancel_run`). -/
+structure DMR (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Vc : Set U64) (p q : U64) (s s' : S) :
+    Prop where
+  w : WritesIn st s s' (SusW st H Cs Vc s)
+  lv : ∀ x, x ≠ p → x ≠ q → LiveQ st H Cs s' x → LiveQ st H Cs s x
+  idle : L.idleW s' = L.idleW s
+  isc : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s))
+  vr : ValidReplies st H s'
+  sym : SymL st H Cs s'
+
+theorem DMV.toR {p q : U64} {s s' : S} (d : DMV st H Cs Vc p q s s') : DMR st H Cs Vc p q s s' :=
+  ⟨d.w.mono fun _ h => Or.inl h, d.lv, d.idle, d.isc, d.vr, d.sym⟩
+
+theorem DMR.trans {p q : U64} {s1 s2 s3 : S} (d1 : DMR st H Cs Vc p q s1 s2) (d2 : DMR st H Cs Vc p q s2 s3) :
+    DMR st H Cs Vc p q s1 s3 :=
+  ⟨SusW.trans d1.w d2.w, fun x hp hq hl => d1.lv x hp hq (d2.lv x hp hq hl), d2.idle.trans d1.idle,
+    d2.isc.trans d1.isc, d2.vr, d2.sym⟩
+
 set_option maxHeartbeats 1000000 in
-/-- **A `DMV p q` step keeps `SysL ∧ SymL`** (module docstring). -/
-theorem SysL.dfMDOV {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
+/-- (gen 152) **A `DMR p q` step keeps `SysL ∧ SymL`** (`dfMDOV`'s body, moved; the `RUN_VCPU` words: TCB fields
+from offset 224, off the `OS` slots, `HW` words, no `IPC_BUFFER` word). -/
+theorem SysL.dfMDR {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
     (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hVc : ∀ b, VcW Vc b → b ∈ H.omega)
     (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (hSA : ScApart H.scs H.scBits OS)
     (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
     (hq : ∀ k, H q = some k → ∃ x ∈ OS, NamesA (capA st s x) q k)
-    (B : SysL st H Cs OS ia ie s) (d : DMV st H Cs Vc p q s s') :
+    (B : SysL st H Cs OS ia ie s) (d : DMR st H Cs Vc p q s s') :
     SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' := by
   have h := hB
   obtain ⟨Q, R, q0⟩ := h.1
   have hSg := h.2.2.2.2
   have k : OSKeep st OS s s' := OSKeep.of_in hO d.w fun x hx b hb h1 h2 hF => by
-    rcases hF with hk | hd | hv
+    rcases hF with (hk | hd | hv) | ⟨y, hy, e⟩
     · exact kw7_not_os (Es := EH H) q0 hSg.sub hSA (fun _ he => he) hx hb h1 h2 (K8.KW.to7 hk)
     · exact dbg_not_capw q0 hb hd
     · exact hV.os b hv ⟨x, hx, h1, h2⟩
+    · exact kw7_not_os (Es := EH H) q0 hSg.sub hSA (fun _ he => he) hx hb h1 h2
+        (Or.inl ⟨y, hy, 3672#u64, by simp, by simp, by simp, by simp, e⟩)
   obtain ⟨⟨⟨hS, hR, hVu, hZ, hC⟩, hz, hK⟩, hfr, hcz, hur⟩ := B.sys
   have u := UBm.keepO k
   have hoff := HW.off (Vc := Vc) (Ub := ∅) hH hVu hK q0 hVc (fun b hb => absurd hb (Set.notMem_empty b))
   have sys' : SysZ st H Cs OS s' := ⟨⟨⟨MdbST.keepO hO hS k, UtRev.keep hR k, ValidUntypedA.keepO hVu k,
       UtZeroA.writes hZ d.w (fun y0 hy0 p b i hc w hw => hoff w (by
-        rcases hw with hk | hd | hv
+        rcases hw with (hk | hd | hv) | ⟨y, hy, e⟩
         · exact kw8_hw hk
         · exact dbgw_hw hd
-        · exact Or.inr (Or.inr (Or.inr (Or.inl (hVc _ hv))))) y0 hy0 p b i hc) u,
+        · exact Or.inr (Or.inr (Or.inr (Or.inl (hVc _ hv))))
+        · exact Or.inl ⟨y, hy, 3672#u64, by simp, e⟩) y0 hy0 p b i hc) u,
       CoverA.keepO hC k d.w.1⟩, ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK d.w.1 u⟩,
     FrameOK.keepO hfr k, CoverZ.keepO hcz k d.w.1, UtRV.keepO hur k⟩
   have ib : IbK st H.tcbs s s' := IbK.of_w q0.tcbs d.w fun y hy hb => by
-    rcases hb with hk | hd | hv
+    rcases hb with (hk | hd | hv) | ⟨y', hy', e⟩
     · exact ib_not_blkX h hy (Or.inl hk)
     · exact ib_not_blkX h hy (Or.inr hd)
     · exact out_ne_field (K := 3512#u64) (q0.omega _ (hVc _ hv)) hy (q0.tcbs y hy) (by simp) rfl
+    · exact field_ne (K1 := 3512#u64) (K2 := 3672#u64) (q0.tcbs y hy) (q0.tcbs y' hy') (by simp) (by simp)
+        (fun _ => by simp) e
   refine ⟨⟨sys', LiveNamed.transfer B.ln (fun x k' hx hl _ => ?_) (NamesKept.keepO k), d.vr,
     B.ly.of_ub d.w.1 d.idle d.isc u, B.cn.keepO k,
     fun x hx hb => by rw [k.capA hx]; exact B.bh x hx hb, (B.ci.keepO k).idleMv d.idle d.isc,
@@ -108,6 +135,18 @@ theorem SysL.dfMDOV {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.o
     obtain ⟨y, hy, hn⟩ := hq k' hx
     exact Or.inr ⟨y, hy, by rw [k.capA hy]; exact hn⟩
   · exact Or.inl ⟨hx, d.lv x e e' hl⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **A `DMV p q` step keeps `SysL ∧ SymL`** (module docstring). -/
+theorem SysL.dfMDOV {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
+    (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hVc : ∀ b, VcW Vc b → b ∈ H.omega)
+    (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hSA : ScApart H.scs H.scBits OS)
+    (hp : ∀ k, H p = some k → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (hq : ∀ k, H q = some k → ∃ x ∈ OS, NamesA (capA st s x) q k)
+    (B : SysL st H Cs OS ia ie s) (d : DMV st H Cs Vc p q s s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
+  SysL.dfMDR hH hO hV hVc hB hSA hp hq B d.toR
 
 section mig
 variable {T Ω Sg Rp Scs Nt : Set U64} {Z : U64 → Nat}
