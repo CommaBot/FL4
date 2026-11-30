@@ -518,6 +518,8 @@ import Fl4ProofsA64.P1.BXIReOmega
 import Fl4ProofsA64.P2.S1bOmega
 import Fl4ProofsA64.P2.S1bSlots
 import Fl4ProofsA64.P2.S1bE2E
+import Fl4ProofsA64.P2.S1bUserWr
+import Fl4ProofsA64.P2.S1bE2EU
 import Fl4ProofsA64.P2.E2EFamA
 import Fl4ProofsA64.P2.E2EFl4A
 import Fl4ProofsA64.P2.AvoidWA
