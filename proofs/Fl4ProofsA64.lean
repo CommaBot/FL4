@@ -634,13 +634,11 @@ import Fl4ProofsA64.P2.PteReach
 import Fl4ProofsA64.P2.InvPmUb
 import Fl4ProofsA64.P2.InvPmLP
 import Fl4ProofsA64.P2.InvPmDec
-import Fl4ProofsA64.P2.InvPmLPG5
 import Fl4ProofsA64.P2.IoRSRA
 import Fl4ProofsA64.P2.InvDelPteIoR
 import Fl4ProofsA64.P2.InvDelPteDecR
 import Fl4ProofsA64.P2.InvDelPteRaR
 import Fl4ProofsA64.P2.InvPmDecR
-import Fl4ProofsA64.P2.InvPmLPG6
 import Fl4ProofsA64.P2.PteReachV
 import Fl4ProofsA64.P2.InvPmU
 import Fl4ProofsA64.P2.InvPmPdw

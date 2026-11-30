@@ -1,5 +1,5 @@
 /-
-# P2 (AArch64, line P2-A64I gen 7): the PageMap local path at the user-word sets with `blk` proved
+# P2 (AArch64, line P2-A64I gen 7): `blk` of the PageMap local path at the user-word sets
 
 AArch64 only (hand-written). Ruling 03:19Z: `pm_localPathG5` / `G6`'s [W] `hacc : PmAccW` is false on AArch64 as on
 x86_64 (after `plan_with` passes, `decode_page_map` can still fail: `AlignmentError`, `f.asid != asid`,
@@ -12,14 +12,9 @@ fact `PmPreG` (`P2/InvPmPdw.lean`):
   (`pmRSU_ioRSR`), `IoWr` at `PmWSU` (`IoPre.ioWrPm`), a non-`Special` `IoWS (ptU K)` word is a `PmWS` word
   (`pmWS_of_ptUS`), user words and the leaf's `PmRS` / `PmWS` are `PmRSU` / `PmWSU` words by definition; [J] `hbuf`
   (`InvBufJ8`: the caller's 128 buffer words are aligned user words; x86_64: P3 `invBufJ8_of`);
-* **`pm_localPathG7`**: `pm_localPathU` at `Pre := PmPreG`, `RS / WS / DS = PmRSU / PmWSU / IoDS`, program
-  `R.invBodyPmG`, with `hacc := pm_accU_of_blkG … (pm_blkG …)` and gen 6's `pm_dec`, `pm_ra`, `pm_ro`, `pm_isProgOn`
-  restricted to `PmPreG` (x86_64 gen 13's `pmPathsG` without the chain state).
+* (gen 8) the gen-7 top `pm_localPathG7` is pruned: the PageMap path is `pm_localPathA` (`P2/InvPmLPG8.lean`, no [W]).
 
-Named premises of `pm_localPathG7`: `hA`; [J] `hK : RegionOKP K`, [J] `hU : UserOKP K`; [P] `hm`; [J] `hbuf`;
-**[W] `hmv`** (`PmMoveW`), **[W] `hroA`** (`PmRoAccW`: `ReadOnce` of accepting runs); [J] `huf` (a user-word write
-keeps `PmPreG`, the locks and the sets); inside `PmPreG`: [P] `CurUnbound` (`GateEp`), [J] `PmVs` (`VsLayA`, no table
-at 0), and the start facts `PmEx`, `PmRoot` (x86_64's). No existing statement changes.
+Named premises of `pm_blkG`: `hA`; [J] `hK : RegionOKP K`; [J] `hbuf` (`InvBufJ8`). No existing statement changes.
 -/
 import Fl4ProofsA64.P2.InvPmBlkE
 open Aeneas Aeneas.Std Result
@@ -54,28 +49,6 @@ theorem pm_blkG (hA : P0.ArchTotal ar) (hK : RegionOKP K)
   haveI : GRd (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (IoRSR st K.ptU Locks s) :=
     grd_sub (fun _ hy => pmRSU_ioRSR hG hy)
   exact pmFinG hA hE hW hsw (hbuf s hE) emi C hcap hy hz
-
-/-- **The AArch64 PageMap local path at `PmPreG`, `blk` proved** (module docstring). Premises: `hA`, [J] `hK`, [J] `hU`,
-[P] `hm`, [J] `hbuf`, [W] `hmv`, [W] `hroA`, [J] `huf`. -/
-noncomputable def pm_localPathG7 (ar : machine.Arch A) (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hU : UserOKP K)
-    (number : I64) (p : localinv.Plan) (hm : E2E.MasksWr st)
-    (hbuf : ∀ s, PmPreG st Cs Ω Sg Ac Locks p K μ s → InvBufJ8 st K.toKLayout s)
-    (hmv : PmMoveW st ar number p K Locks μ (PmPreG st Cs Ω Sg Ac Locks p K μ))
-    (hroA : PmRoAccW st ar number p K Locks μ (R.invBodyPmG number p) (PmPreG st Cs Ω Sg Ac Locks p K μ))
-    (huf : ∀ s b v, PmPreG st Cs Ω Sg Ac Locks p K μ s → b ∈ K.user → Aligned b →
-      PmPreG st Cs Ω Sg Ac Locks p K μ (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
-        PmRSU st K Locks (L.wr s b v) = PmRSU st K Locks s ∧
-        PmWSU st K Locks (L.wr s b v) = PmWSU st K Locks s ∧
-        IoDS (st := st) (L.wr s b v) = IoDS (st := st) s) :
-    E2E.LocalPath (ownP K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout μ) (· ∈ K.user) :=
-  pm_localPathU (K := K) (m0 := μ) (Locks := Locks) ar hA hK hU number p hm
-    (P := PmPreG st Cs Ω Sg Ac Locks p K μ) (fun _ h => h.1.2.1.1.1.1) (fun _ h => h.1.2.2.ub)
-    (pm_accU_of_blkG hA hK (pm_blkG hA hK hbuf)) (fun s a r hE => pm_dec hA hK number s a r hE.1) hmv
-    (fun s s' a r0 r hE => pm_ra hA number s s' a r0 r hE.1) huf (R.invBodyPmG number p)
-    ((pm_isProgOn hA number).mono (fun _ hy => by
-      obtain ⟨s0, hP, Al⟩ := hy
-      exact ⟨s0, hP.1, alt_pmU Al⟩))
-    (pm_noZero number p) hroA (fun s s' a r hE => pm_ro hA number s s' a r hE.1)
 
 end
 
