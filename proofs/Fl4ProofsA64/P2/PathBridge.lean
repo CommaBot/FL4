@@ -58,6 +58,7 @@ import Fl4ProofsA64.P2.PathObl
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P2.PathObl
+open Fl4Proofs.P2  -- `Serial.*`: the shared model (`Fl4P2Base`)
 open fl4_core_a64 Fl4ProofsA64.P1
 
 noncomputable section
