@@ -30,6 +30,11 @@ words, as x86_64):
 
 Named premise: [J] `VsLayA` (an argument; the VSpace layout facts of the P3 bundle on x86_64). No existing statement
 changed.
+
+Gen 11 (Architect 05:06Z note 1): **`GateAgT`** (the walk-word agreement: pools' / tables' words off the
+convention and the ASID-table words), `GateAgT.of`, and a `…T` form of every walk lemma over it (`gate_poolT`,
+`named_tbT`, `gate_slotT`, `reach_lkIT`, `reach_stepT`, `walk_agreeT`, `walk_leafT`, `ptesR_subT`,
+`leaf_not_walkWT`, `ptesR_of_runT`); the `GateAg` statements are unchanged, now instances.
 -/
 import Fl4ProofsA64.P2.PteReach
 import Fl4ProofsA64.P1.QueueVsTy
@@ -236,35 +241,61 @@ theorem gate_atW (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) (i : U6
   have := hV.ksf.1
   omega
 
-/-- The pool entry `find_asid_raw` reads from a nonzero ASID-table entry in `m` agrees, its pool a pool of `Pp`. -/
-theorem gate_pool (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {asid i1 : U64}
+variable (st) in
+/-- (gen 11) **The walk-word agreement**: `σ` agrees with `m` on the pools' and tables' words off the convention and
+on the ASID-table words — the two facts every walk lemma below reads off `GateAg` (`gate_ptw`, `gate_atW`). Unlike
+`GateAg` it says nothing of other region-`.none` words (a VCPU's, which a VCPU-enabled epoch does not fix). -/
+structure GateAgT (K : KLayoutP) (Pp Tb : Set U64) (m : U64 → U64) (σ : S) : Prop where
+  ptw : ∀ b, PtW (Pp ∪ Tb) b → b ∉ ptesR K m → L.mem σ b = m b
+  atw : ∀ i, L.mem σ (atW K.ksb i) = m (atW K.ksb i)
+
+/-- `GateAg` gives the walk-word agreement. -/
+theorem GateAgT.of (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) : GateAgT st K Pp Tb m σ :=
+  ⟨fun _ hb hn => gate_ptw hV hag hb hn, gate_atW hV hag⟩
+
+/-- (gen 11) `gate_pool` over the walk-word agreement `GateAgT`. -/
+theorem gate_poolT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {asid i1 : U64}
     (hi1 : asid >>> vspace.ASID_LOW_BITS = ok i1) (hne : m (atW K.ksb i1) ≠ 0#u64) :
     m (atW K.ksb i1) ∈ Pp ∧
     L.mem σ (wa (m (atW K.ksb i1)) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) =
       m (wa (m (atW K.ksb i1)) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) := by
-  have et := gate_atW hV hag i1
+  have et := hag.atw i1
   have h1 := and127 i1
   have h2 : (i1.val &&& 127) ≤ 127 := Nat.and_le_right
   have hP : m (atW K.ksb i1) ∈ Pp := by
     rw [← et]
     refine hV.ty.tbl _ ?_ ?_ ?_ (fun h0 => hne (by rw [← et]; exact h0)) <;>
       simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits] <;> omega
-  refine ⟨hP, gate_ptw hV hag ⟨_, Or.inl hP, _, ?_, ?_, rfl⟩ fun h => h.2.1 (Or.inr (Or.inl
+  refine ⟨hP, hag.ptw _ ⟨_, Or.inl hP, _, ?_, ?_, rfl⟩ fun h => h.2.1 (Or.inr (Or.inl
     ⟨asid, i1, _, hi1, asid_table_mem m K.ksb i1, hne, rfl⟩))⟩
   · rw [mul8_val (and511 asid)]; have := and511 asid; omega
   · rw [mul8_val (and511 asid)]; omega
 
-/-- **A root named in `m` is a level-0 table of `Tb`**, named alike at `σ`. -/
-theorem named_tb (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {asid r : U64} {hi : Bool} :
+/-- The pool entry `find_asid_raw` reads from a nonzero ASID-table entry in `m` agrees, its pool a pool of `Pp`. -/
+theorem gate_pool (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {asid i1 : U64}
+    (hi1 : asid >>> vspace.ASID_LOW_BITS = ok i1) (hne : m (atW K.ksb i1) ≠ 0#u64) :
+    m (atW K.ksb i1) ∈ Pp ∧
+    L.mem σ (wa (m (atW K.ksb i1)) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) =
+      m (wa (m (atW K.ksb i1)) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) :=
+  gate_poolT hV (GateAgT.of hV hag) hi1 hne
+
+/-- (gen 11) `named_tb` over the walk-word agreement `GateAgT`. -/
+theorem named_tbT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {asid r : U64} {hi : Bool} :
     vspace.unmap_root st σ asid = vspace.unmap_root memSt (m, K.ksb) asid ∧
     (vspace.unmap_root memSt (m, K.ksb) asid = ok (some (r, hi)) → r ∈ Tb ∧ Lv r = 0) := by
   have e : vspace.unmap_root st σ asid = vspace.unmap_root memSt (m, K.ksb) asid := by
     rw [unmap_root_mem, hV.ksb]
-    exact unmap_root_congr (gate_atW hV hag) fun i1 hi1 hne => (gate_pool hV hag hi1 hne).2
+    exact unmap_root_congr (hag.atw) fun i1 hi1 hne => (gate_poolT hV hag hi1 hne).2
   refine ⟨e, fun hr => ?_⟩
   have hs := vspace.unmap_root.ty hV.ty hV.ksb asid
   rw [e, hr] at hs
   exact (WP.spec_ok _).1 hs r hi rfl
+
+/-- **A root named in `m` is a level-0 table of `Tb`**, named alike at `σ`. -/
+theorem named_tb (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {asid r : U64} {hi : Bool} :
+    vspace.unmap_root st σ asid = vspace.unmap_root memSt (m, K.ksb) asid ∧
+    (vspace.unmap_root memSt (m, K.ksb) asid = ok (some (r, hi)) → r ∈ Tb ∧ Lv r = 0) :=
+  named_tbT hV (GateAgT.of hV hag)
 
 /-- The loop's first state from a root. -/
 theorem lkI_root (hV : VsLayA st K Pp Tb Lv σ) {r va sl : U64} (hr : r ∈ Tb) (h0 : Lv r = 0)
@@ -272,22 +303,28 @@ theorem lkI_root (hV : VsLayA st K Pp Tb Lv σ) {r va sl : U64} (hr : r ∈ Tb) 
   obtain ⟨o, ho, h8, e⟩ := post_of_ok (vspace.entry_addr.off r va vspace.TOP_LEVEL_SHIFT) hsl
   unfold LkI; exact ⟨by simp, by simp [vspace.TOP_LEVEL_SHIFT], r, hr, by simp [h0], o, ho, h8, e⟩
 
-/-- A reached `LkI` state's slot read at a level `> 0` agrees (a `WalkW` word of a table). -/
-theorem gate_slot (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r)
+/-- (gen 11) `gate_slot` over the walk-word agreement `GateAgT`. -/
+theorem gate_slotT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {r va : U64} (hr : NamedM m K.ksb r)
     {x : U64 × U64 × U64} (hx : LoopReach m K.ksb r va x) (hI : LkI Tb Lv x) (hl : x.2.2 > 0#u64) :
     L.mem σ x.2.1 = m x.2.1 := by
   obtain ⟨-, -, p, hp, -, o, ho, h8, e⟩ := hI
   have hne : x.2.2 ≠ 0#u64 := fun h0 => by rw [h0] at hl; simp at hl
   rw [e]
-  refine gate_ptw hV hag ⟨p, Or.inr hp, o, ho, h8, rfl⟩ fun h => h.2.1 (Or.inr (Or.inr ?_))
+  refine hag.ptw _ ⟨p, Or.inr hp, o, ho, h8, rfl⟩ fun h => h.2.1 (Or.inr (Or.inr ?_))
   exact ⟨r, va, x.1, x.2.2, hr, by rw [← e]; exact hx, hne⟩
 
-/-- **Every loop state the walk reaches in `m` from a named root is a `LkI` state.** -/
-theorem reach_lkI (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r)
+/-- A reached `LkI` state's slot read at a level `> 0` agrees (a `WalkW` word of a table). -/
+theorem gate_slot (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r)
+    {x : U64 × U64 × U64} (hx : LoopReach m K.ksb r va x) (hI : LkI Tb Lv x) (hl : x.2.2 > 0#u64) :
+    L.mem σ x.2.1 = m x.2.1 :=
+  gate_slotT hV (GateAgT.of hV hag) hr hx hI hl
+
+/-- (gen 11) `reach_lkI` over the walk-word agreement `GateAgT`. -/
+theorem reach_lkIT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {r va : U64} (hr : NamedM m K.ksb r)
     {x : U64 × U64 × U64} (hx : LoopReach m K.ksb r va x) : LkI Tb Lv x := by
   obtain ⟨x0, he, h1, h2, hR⟩ := hx
   obtain ⟨asid, hi, hn⟩ := hr
-  obtain ⟨hrT, h0⟩ := (named_tb hV hag (r := r) (hi := hi)).2 hn
+  obtain ⟨hrT, h0⟩ := (named_tbT hV hag (r := r) (hi := hi)).2 hn
   have hr' : NamedM m K.ksb r := ⟨asid, hi, hn⟩
   induction hR with
   | refl =>
@@ -299,10 +336,30 @@ theorem reach_lkI (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va 
     have hy := ih
     have hreach : LoopReach m K.ksb r va y := ⟨x0, he, h1, h2, hR'⟩
     have eb := body_congr (m1 := L.mem σ) (m2 := m) (k := K.ksb) (va := va) (sh := y.1) (sl := y.2.1) (lv := y.2.2)
-      (fun hl => gate_slot hV hag hr' hreach hy hl)
+      (fun hl => gate_slotT hV hag hr' hreach hy hl)
     have hc : vspace.lookup_pt_slot_loop.body memSt (L.mem σ, K.ksb) va y.1 y.2.1 y.2.2 = ok (ControlFlow.cont z) := by
       rw [eb]; exact hst
     exact ((post_of_ok (lpsl_body_spec hV.ty (k := K.ksb) (va := va) hy) hc).1 z rfl).1
+
+/-- **Every loop state the walk reaches in `m` from a named root is a `LkI` state.** -/
+theorem reach_lkI (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r)
+    {x : U64 × U64 × U64} (hx : LoopReach m K.ksb r va x) : LkI Tb Lv x :=
+  reach_lkIT hV (GateAgT.of hV hag) hr hx
+
+/-- (gen 11) `reach_step` over the walk-word agreement `GateAgT`. -/
+theorem reach_stepT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {r va : U64} (hr : NamedM m K.ksb r)
+    {x : U64 × U64 × U64} (hx : LoopReach m K.ksb r va x) :
+    vspace.lookup_pt_slot_loop.body memSt (L.mem σ, K.ksb) va x.1 x.2.1 x.2.2 =
+      vspace.lookup_pt_slot_loop.body memSt (m, K.ksb) va x.1 x.2.1 x.2.2 ∧
+    vspace.lookup_pt_slot_loop.body memSt (m, K.ksb) va x.1 x.2.1 x.2.2 ⦃ c =>
+      (∀ y, c = ControlFlow.cont y → LkI Tb Lv y ∧ y.2.2.val < x.2.2.val) ∧
+        (∀ z, c = ControlFlow.done z → z = (x.1, x.2.1)) ⦄ := by
+  have hI := reach_lkIT hV hag hr hx
+  have eb := body_congr (m1 := L.mem σ) (m2 := m) (k := K.ksb) (va := va) (sh := x.1) (sl := x.2.1) (lv := x.2.2)
+    (fun hl => gate_slotT hV hag hr hx hI hl)
+  refine ⟨eb, ?_⟩
+  rw [← eb]
+  exact lpsl_body_spec hV.ty hI
 
 /-- The cont / done facts of the `m`-loop at a reached state. -/
 theorem reach_step (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r)
@@ -311,31 +368,31 @@ theorem reach_step (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va
       vspace.lookup_pt_slot_loop.body memSt (m, K.ksb) va x.1 x.2.1 x.2.2 ∧
     vspace.lookup_pt_slot_loop.body memSt (m, K.ksb) va x.1 x.2.1 x.2.2 ⦃ c =>
       (∀ y, c = ControlFlow.cont y → LkI Tb Lv y ∧ y.2.2.val < x.2.2.val) ∧
-        (∀ z, c = ControlFlow.done z → z = (x.1, x.2.1)) ⦄ := by
-  have hI := reach_lkI hV hag hr hx
-  have eb := body_congr (m1 := L.mem σ) (m2 := m) (k := K.ksb) (va := va) (sh := x.1) (sl := x.2.1) (lv := x.2.2)
-    (fun hl => gate_slot hV hag hr hx hI hl)
-  refine ⟨eb, ?_⟩
-  rw [← eb]
-  exact lpsl_body_spec hV.ty hI
+        (∀ z, c = ControlFlow.done z → z = (x.1, x.2.1)) ⦄ :=
+  reach_stepT hV (GateAgT.of hV hag) hr hx
 
-/-- **`lookup_pt_slot` from a root named in `m` answers alike at `σ` and in `m`.** -/
-theorem walk_agree (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r) :
+/-- (gen 11) `walk_agree` over the walk-word agreement `GateAgT`. -/
+theorem walk_agreeT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {r va : U64} (hr : NamedM m K.ksb r) :
     vspace.lookup_pt_slot st σ r va = vspace.lookup_pt_slot memSt (m, K.ksb) r va := by
   rw [lookup_pt_slot_mem, hV.ksb]
   unfold vspace.lookup_pt_slot
   refine bind_guard_congr rfl fun sl hsl => ?_
   refine bind_guard_congr ?_ (fun _ _ => rfl)
   unfold vspace.lookup_pt_slot_loop
-  refine loop_congr_inv (fun x => x.2.2.val) (LoopReach m K.ksb r va) (fun x hx => (reach_step hV hag hr hx).1)
+  refine loop_congr_inv (fun x => x.2.2.val) (LoopReach m K.ksb r va) (fun x hx => (reach_stepT hV hag hr hx).1)
     (fun x y hx hc => ?_) _ ⟨_, hsl, rfl, rfl, Relation.ReflTransGen.refl⟩
   obtain ⟨x0, he, h1, h2, hR⟩ := hx
-  exact ⟨⟨x0, he, h1, h2, hR.tail hc⟩, ((post_of_ok (reach_step hV hag hr ⟨x0, he, h1, h2, hR⟩).2 hc).1 y rfl).2⟩
+  exact ⟨⟨x0, he, h1, h2, hR.tail hc⟩, ((post_of_ok (reach_stepT hV hag hr ⟨x0, he, h1, h2, hR⟩).2 hc).1 y rfl).2⟩
+
+/-- **`lookup_pt_slot` from a root named in `m` answers alike at `σ` and in `m`.** -/
+theorem walk_agree (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va : U64} (hr : NamedM m K.ksb r) :
+    vspace.lookup_pt_slot st σ r va = vspace.lookup_pt_slot memSt (m, K.ksb) r va :=
+  walk_agreeT hV (GateAgT.of hV hag) hr
 
 theorem page_bits_val : vspace.PAGE_BITS.val = 12 := by unfold vspace.PAGE_BITS; rfl
 
-/-- The `m`-walk from a named root that ends at shift `PAGE_BITS` ends at a leaf entry. -/
-theorem walk_leaf (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va e : U64} (hr : NamedM m K.ksb r)
+/-- (gen 11) `walk_leaf` over the walk-word agreement `GateAgT`. -/
+theorem walk_leafT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {r va e : U64} (hr : NamedM m K.ksb r)
     (h : vspace.lookup_pt_slot memSt (m, K.ksb) r va = ok { slot := e, shift := vspace.PAGE_BITS }) :
     ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ e = wa q o := by
   unfold vspace.lookup_pt_slot at h
@@ -346,11 +403,11 @@ theorem walk_leaf (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va 
     (LoopReach m K.ksb r va) (fun z => ∃ lv : U64, LkI Tb Lv (z.1, z.2, lv))
     (fun x y hx hc => by
       obtain ⟨x0, he, h1, h2, hR⟩ := hx
-      exact ⟨⟨x0, he, h1, h2, hR.tail hc⟩, ((post_of_ok (reach_step hV hag hr ⟨x0, he, h1, h2, hR⟩).2 hc).1 y rfl).2⟩)
+      exact ⟨⟨x0, he, h1, h2, hR.tail hc⟩, ((post_of_ok (reach_stepT hV hag hr ⟨x0, he, h1, h2, hR⟩).2 hc).1 y rfl).2⟩)
     (fun x z hx hc => by
-      have ez := (post_of_ok (reach_step hV hag hr hx).2 hc).2 z rfl
+      have ez := (post_of_ok (reach_stepT hV hag hr hx).2 hc).2 z rfl
       subst ez
-      exact ⟨x.2.2, reach_lkI hV hag hr hx⟩)
+      exact ⟨x.2.2, reach_lkIT hV hag hr hx⟩)
     _ ⟨_, hsl, rfl, rfl, Relation.ReflTransGen.refl⟩ z (by unfold vspace.lookup_pt_slot_loop at hz; exact hz)
   obtain ⟨lv, hl3, hsh, q, hq, hlv, o, ho, h8, ee⟩ := hQ
   obtain ⟨sh, e'⟩ := z
@@ -361,14 +418,25 @@ theorem walk_leaf (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va 
   rw [page_bits_val] at hsh
   exact ⟨q, hq, by omega, o, ho, h8, ee⟩
 
-/-- **Every word of the convention is a leaf entry** (a word of a level-3 table of `Tb`). -/
-theorem ptesR_sub (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) :
+/-- The `m`-walk from a named root that ends at shift `PAGE_BITS` ends at a leaf entry. -/
+theorem walk_leaf (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {r va e : U64} (hr : NamedM m K.ksb r)
+    (h : vspace.lookup_pt_slot memSt (m, K.ksb) r va = ok { slot := e, shift := vspace.PAGE_BITS }) :
+    ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ e = wa q o :=
+  walk_leafT hV (GateAgT.of hV hag) hr h
+
+/-- (gen 11) `ptesR_sub` over the walk-word agreement `GateAgT`. -/
+theorem ptesR_subT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) :
     ∀ e ∈ ptesR K m, ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ e = wa q o := by
   rintro e ⟨⟨r, hr, va, hw⟩, -⟩
-  exact walk_leaf hV hag hr hw
+  exact walk_leafT hV hag hr hw
 
-/-- **A leaf entry is no word a walk in `m` reads before the leaf.** -/
-theorem leaf_not_walkW (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {e : U64}
+/-- **Every word of the convention is a leaf entry** (a word of a level-3 table of `Tb`). -/
+theorem ptesR_sub (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) :
+    ∀ e ∈ ptesR K m, ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ e = wa q o :=
+  ptesR_subT hV (GateAgT.of hV hag)
+
+/-- (gen 11) `leaf_not_walkW` over the walk-word agreement `GateAgT`. -/
+theorem leaf_not_walkWT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {e : U64}
     (hl : ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ e = wa q o) : ¬ WalkW K.ksb m e := by
   obtain ⟨q, hq, hq3, o, ho, h8, rfl⟩ := hl
   rintro (hj | ⟨asid, i1, pool, hi1, ht, hne, he⟩ | ⟨r, va, sh, lv, hr, hx, hlv⟩)
@@ -376,35 +444,46 @@ theorem leaf_not_walkW (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {
   · rw [asid_table_mem] at ht
     have ep := ok_inj_ff ht
     subst ep
-    have hP := (gate_pool hV hag hi1 hne).1
+    have hP := (gate_poolT hV hag hi1 hne).1
     have hm := and511 asid
     exact page_ne hV (Or.inr hq) (Or.inl hP) (fun e => hV.pt _ hP (e ▸ hq)) ho
       (by rw [mul8_val hm]; omega) he
-  · obtain ⟨-, -, p, hp, hpl, o', ho', -, e'⟩ := reach_lkI hV hag hr hx
+  · obtain ⟨-, -, p, hp, hpl, o', ho', -, e'⟩ := reach_lkIT hV hag hr hx
     simp only at hpl e'
     have hl0 : lv.val ≠ 0 := fun h0 => hlv (UScalar.eq_of_val_eq (by simpa using h0))
     exact page_ne hV (Or.inr hq) (Or.inr hp) (fun e => by subst e; omega) ho ho' e'
 
-/-- **The entry a run finds at `σ` is a convention word** (x86_64 `ptesR_of_run`, `PtePlanLocked`'s [J] half for
-the runs that write): `unmap_root` at `σ` named the root and `lookup_pt_slot` at `σ` reached shift `PAGE_BITS`. -/
-theorem ptesR_of_run (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {asid r va e : U64} {hi : Bool}
+/-- **A leaf entry is no word a walk in `m` reads before the leaf.** -/
+theorem leaf_not_walkW (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {e : U64}
+    (hl : ∃ q ∈ Tb, Lv q = 3 ∧ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ e = wa q o) : ¬ WalkW K.ksb m e :=
+  leaf_not_walkWT hV (GateAgT.of hV hag) hl
+
+/-- (gen 11) `ptesR_of_run` over the walk-word agreement `GateAgT`. -/
+theorem ptesR_of_runT (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAgT st K Pp Tb m σ) {asid r va e : U64} {hi : Bool}
     (hf : vspace.unmap_root st σ asid = ok (some (r, hi)))
     (hl : vspace.lookup_pt_slot st σ r va = ok { slot := e, shift := vspace.PAGE_BITS }) : e ∈ ptesR K m := by
   have hn : vspace.unmap_root memSt (m, K.ksb) asid = ok (some (r, hi)) := by
-    rw [← (named_tb hV hag (r := r) (hi := hi)).1]; exact hf
+    rw [← (named_tbT hV hag (r := r) (hi := hi)).1]; exact hf
   have hrN : NamedM m K.ksb r := ⟨asid, hi, hn⟩
   have hw : vspace.lookup_pt_slot memSt (m, K.ksb) r va = ok { slot := e, shift := vspace.PAGE_BITS } := by
-    rw [← walk_agree hV hag hrN]; exact hl
-  have hleaf := walk_leaf hV hag hrN hw
+    rw [← walk_agreeT hV hag hrN]; exact hl
+  have hleaf := walk_leafT hV hag hrN hw
   obtain ⟨q, hq, hq3, o, ho, h8, rfl⟩ := hleaf
   have hb : PtW (Pp ∪ Tb) (wa q o) := ⟨q, Or.inr hq, o, ho, h8, rfl⟩
   obtain ⟨hreg, hu, hvc⟩ := hV.gate _ hb
-  refine ⟨⟨r, hrN, va, hw⟩, leaf_not_walkW hV hag ⟨q, hq, hq3, o, ho, h8, rfl⟩, hreg, ?_, hu, hvc,
+  refine ⟨⟨r, hrN, va, hw⟩, leaf_not_walkWT hV hag ⟨q, hq, hq3, o, ho, h8, rfl⟩, hreg, ?_, hu, hvc,
     fun o' ho' => hV.ks _ ⟨q, hq, o, ho, h8, rfl⟩ o' ho'⟩
   have a := (hV.al q (Or.inr hq)).1
   unfold Aligned
   rw [ptw_val hV (Or.inr hq) ho]
   omega
+
+/-- **The entry a run finds at `σ` is a convention word** (x86_64 `ptesR_of_run`, `PtePlanLocked`'s [J] half for
+the runs that write): `unmap_root` at `σ` named the root and `lookup_pt_slot` at `σ` reached shift `PAGE_BITS`. -/
+theorem ptesR_of_run (hV : VsLayA st K Pp Tb Lv σ) (hag : GateAg st K m σ) {asid r va e : U64} {hi : Bool}
+    (hf : vspace.unmap_root st σ asid = ok (some (r, hi)))
+    (hl : vspace.lookup_pt_slot st σ r va = ok { slot := e, shift := vspace.PAGE_BITS }) : e ∈ ptesR K m :=
+  ptesR_of_runT hV (GateAgT.of hV hag) hf hl
 
 end lay
 

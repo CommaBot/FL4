@@ -21,6 +21,11 @@ entry tagged `ROOT_S1`) and finds the leaf by `lookup_pt_slot` (the 4-level loop
   `s2` on `gS` and on `st` is the walk at `s` (the prefix writes no `VsW` word).
 
 No named premise (the [J] facts are `PmPreG`'s). No existing statement changes.
+
+Gen 11: **`pm_walkTrQ`** (`pm_walkTr` over `GateAgT` for the walk words of a set `Q`; `pm_walkTr` is its
+`Q = True` instance), **`gateW_of_regionV`**, **`gateAgT_of`** (`GateAgT` from the gate-word agreement with the
+ASID table in no VCPU, no `K.vcpus = ∅`), **`pm_decWalkV`** (`pm_decWalkA` reading only `VsW` words in no VCPU;
+`pm_decWalkA` its instance).
 -/
 import Fl4ProofsA64.P2.InvPmDecRd
 open Aeneas Aeneas.Std Result
@@ -153,10 +158,13 @@ theorem vsW_atW (hV : VsLayA st K Pp Tb Lv s) (i : U64) :
   have := hV.ksf.1
   omega
 
-/-- **The walk on any store reading the walk words as `st` at `s`** (module docstring). -/
-theorem pm_walkTr (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1)
+/-- (gen 11) **The walk on any store reading the walk words of a set `Q` as `st` at `s`**, `Q` holding every pool /
+table word and every ASID-table word (`pm_walkTr` at `Q = True`; at `Q = ¬ InVcpu` the walk reads no VCPU word), over
+the walk-word agreement `GateAgT`. -/
+theorem pm_walkTrQ (hV : VsLayA st K Pp Tb Lv s) (hag : GateAgT st K Pp Tb m1 s) (he : K.ptes = ptesR K m1)
+    {Q : U64 → Prop} (hQp : ∀ b, PtW (Pp ∪ Tb) b → Q b) (hQa : ∀ i, Q (atW K.ksb i))
     {m' : machine.Store S} {x' : S}
-    (hr : ∀ a, VsW K.toKLayout a → a ∉ K.ptes → m'.read x' a = st.read s a)
+    (hr : ∀ a, VsW K.toKLayout a → a ∉ K.ptes → Q a → m'.read x' a = st.read s a)
     (hk : m'.ks_base x' = st.ks_base s) :
     (∀ asid, vspace.find_vspace_for_asid m' x' asid = vspace.find_vspace_for_asid st s asid) ∧
     ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
@@ -167,44 +175,79 @@ theorem pm_walkTr (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K
         pool ≠ 0#u64 → m'.read x' (wa pool (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) =
           st.read s (wa pool (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) := by
       intro i1 pool hi1 hpool hne
-      rw [L.read_eq, gate_atW hV hag] at hpool
+      rw [L.read_eq, hag.atw] at hpool
       have ep := ok_inj_ff hpool
       subst ep
-      have hP := (gate_pool hV hag hi1 hne).1
+      have hP := (gate_poolT hV hag hi1 hne).1
       have hm := and511 asid
       have hb : PtW (Pp ∪ Tb) (wa (m1 (atW K.ksb i1)) (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) :=
         ⟨_, Or.inl hP, _, by rw [mul8_val hm]; omega, by rw [mul8_val hm]; omega, rfl⟩
-      refine hr _ (vsW_ptw hV hb) ?_
+      refine hr _ (vsW_ptw hV hb) ?_ (hQp _ hb)
       rw [he]
       exact fun h => h.2.1 (Or.inr (Or.inl ⟨asid, i1, _, hi1, asid_table_mem m1 K.ksb i1, hne, rfl⟩))
     have ht : ∀ i, m'.read x' (atW K.ksb i) = st.read s (atW K.ksb i) := fun i =>
-      hr _ (vsW_atW (m1 := m1) hV i).1 (by rw [he]; exact (vsW_atW hV i).2)
+      hr _ (vsW_atW (m1 := m1) hV i).1 (by rw [he]; exact (vsW_atW hV i).2) (hQa i)
     have e := find_asid_raw_congrS (m1 := m') (x1 := x') (m2 := st) (x2 := s) (k := K.ksb) (asid := asid)
       (hk.trans hk2) hk2 ht hp
     unfold vspace.find_vspace_for_asid vspace.find_asid
     rw [e]
   · have hn : vspace.unmap_root memSt (m1, K.ksb) asid = ok (some (root, false)) := by
-      rw [← (named_tb hV hag (r := root) (hi := false)).1]; exact unmap_root_of_find hf
+      rw [← (named_tbT hV hag (r := root) (hi := false)).1]; exact unmap_root_of_find hf
     have hrN : NamedM m1 K.ksb root := ⟨asid, false, hn⟩
     refine lookup_congrS (LoopReach m1 K.ksb root va) (fun sl hsl => ⟨_, hsl, rfl, rfl, Relation.ReflTransGen.refl⟩)
       (fun x hx hl => ?_) (fun x y hx hc => ?_)
-    · obtain ⟨-, -, p, hp, -, o, ho, h8, ex⟩ := reach_lkI hV hag hrN hx
-      refine hr _ (vsW_ptw hV ⟨p, Or.inr hp, o, ho, h8, ex⟩) ?_
+    · obtain ⟨-, -, p, hp, -, o, ho, h8, ex⟩ := reach_lkIT hV hag hrN hx
+      refine hr _ (vsW_ptw hV ⟨p, Or.inr hp, o, ho, h8, ex⟩) ?_ (hQp _ ⟨p, Or.inr hp, o, ho, h8, ex⟩)
       rw [he]
       exact fun h => h.2.1 (Or.inr (Or.inr ⟨root, va, x.1, x.2.2, hrN, hx, fun h0 => by rw [h0] at hl; simp at hl⟩))
     · have eb : vspace.lookup_pt_slot_loop.body st s va x.1 x.2.1 x.2.2 =
           vspace.lookup_pt_slot_loop.body memSt (L.mem s, K.ksb) va x.1 x.2.1 x.2.2 := by
         simp only [vspace.lookup_pt_slot_loop.body, L.read_eq, memSt_read]
-      rw [eb, (reach_step hV hag hrN hx).1] at hc
-      have hy := ((post_of_ok (reach_step hV hag hrN hx).2 hc).1 y rfl).2
+      rw [eb, (reach_stepT hV hag hrN hx).1] at hc
+      have hy := ((post_of_ok (reach_stepT hV hag hrN hx).2 hc).1 y rfl).2
       obtain ⟨x0, he0, h1, h2, hR⟩ := hx
       exact ⟨⟨x0, he0, h1, h2, hR.tail hc⟩, hy⟩
+
+/-- **The walk on any store reading the walk words as `st` at `s`** (module docstring). -/
+theorem pm_walkTr (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1)
+    {m' : machine.Store S} {x' : S}
+    (hr : ∀ a, VsW K.toKLayout a → a ∉ K.ptes → m'.read x' a = st.read s a)
+    (hk : m'.ks_base x' = st.ks_base s) :
+    (∀ asid, vspace.find_vspace_for_asid m' x' asid = vspace.find_vspace_for_asid st s asid) ∧
+    ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
+      vspace.lookup_pt_slot m' x' root va = vspace.lookup_pt_slot st s root va :=
+  pm_walkTrQ hV (GateAgT.of hV hag) he (Q := fun _ => True) (fun _ _ => trivial) (fun _ => trivial)
+    (fun a h1 h2 _ => hr a h1 h2) hk
 
 /-- `GateAg` from the epoch data (x86_64 `gateAg_of_ep`). -/
 theorem gateAgA {s : S} (h : GateEp st K s) :
     ∃ m1, (K.vcpus = ∅ ∧ K.ptes = ptesR K m1) ∧ GateAg st K m1 s := by
   obtain ⟨-, m1, ⟨nv, he⟩, hg⟩ := h
   exact ⟨m1, ⟨nv, he⟩, fun w hr hp hu ha => hg w (gateW_of_region hr (by rw [he]; exact hp) nv) ha hu⟩
+
+/-- (gen 11) **A region-`.none` word off the PTE set and in no VCPU is `GateW`** (`gateW_of_region` without
+`K.vcpus = ∅`: a guest word lies in a TCB's region). -/
+theorem gateW_of_regionV {x : U64} (hr : OwnMap.region K.toKLayout x = .none) (hp : x ∉ K.ptes)
+    (hv : ¬ ∃ v, InVcpu K.toKLayoutV v x) : GateW K x := by
+  intro m
+  have hs : ¬ Special K.toKLayoutV x := by
+    rintro (h | ⟨t, ht, -⟩)
+    · exact hv h
+    · rw [hr] at ht; cases ht
+  rw [ownP_off hp, OwnMapV.ownV_off hs]
+  unfold OwnMap.own
+  rw [hr]
+
+/-- (gen 11) **The walk-word agreement from an epoch agreement on the gate words** (no `K.vcpus = ∅`): the pools' and
+tables' words are in no VCPU (`VsLayA.gate`), the ASID-table words by `hvt`. -/
+theorem gateAgT_of (hV : VsLayA st K Pp Tb Lv s) (hvt : ∀ i, ¬ ∃ v, InVcpu K.toKLayoutV v (atW K.ksb i))
+    (he : K.ptes = ptesR K m1) (hg : ∀ x, GateW K x → Aligned x → x ∉ K.user → L.mem s x = m1 x) :
+    GateAgT st K Pp Tb m1 s := by
+  refine ⟨fun b hb hn => ?_, fun i => ?_⟩
+  · obtain ⟨hr, hu, hv⟩ := hV.gate b hb
+    exact hg b (gateW_of_regionV hr (by rw [he]; exact hn) hv) (vsW_ptw hV hb).1 hu
+  · obtain ⟨hw, hn⟩ := vsW_atW (m1 := m1) hV i
+    exact hg _ (gateW_of_regionV hw.2.1 (by rw [he]; exact hn) (hvt i)) hw.1 hw.2.2
 
 end walk
 
@@ -284,13 +327,13 @@ theorem pm_walkS2 (hA : P0.ArchTotal ar) {s : S} {a : A} {nx : U64} {s1 s2 : S} 
   obtain ⟨m1, ⟨-, he⟩, hag⟩ := gateAgA hG
   exact pm_walkTr hV hag he hrs hks
 
-/-- **The decode's walk at the decode state** (module docstring): on `gS` reading the walk words as `st`, and on `st`
-itself, `find_vspace_for_asid` and `lookup_pt_slot` (from a root `find_vspace_for_asid` finds at `s`) at `s2` answer
-as `st` at `s`. -/
-theorem pm_decWalkA (hA : P0.ArchTotal ar) {s : S} {R : U64 → Prop} {gS : machine.Store S} [GRd gS st R]
+/-- (gen 11) **`pm_decWalkA` with the walk read set narrowed to the words in no VCPU** (no `K.vcpus = ∅`; the
+ASID-table words are in no VCPU by `hvt`): `gS` need read as `st` only the `VsW` words off `K.ptes` in no VCPU. -/
+theorem pm_decWalkV (hA : P0.ArchTotal ar) {s : S} {R : U64 → Prop} {gS : machine.Store S} [GRd gS st R]
     {a : A} {nx : U64} {s1 s2 : S} {a1 : A}
     (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s) (C : InvChk st ar s a (L.curW s) p nx s1 s2 a1)
-    (hR : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → R b) :
+    (hvt : ∀ i, ¬ ∃ v, InVcpu K.toKLayoutV v (atW K.ksb i))
+    (hR : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → (¬ ∃ v, InVcpu K.toKLayoutV v b) → R b) :
     (∀ asid, vspace.find_vspace_for_asid gS s2 asid = vspace.find_vspace_for_asid st s asid ∧
       vspace.find_vspace_for_asid st s2 asid = vspace.find_vspace_for_asid st s asid) ∧
     ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
@@ -302,14 +345,30 @@ theorem pm_decWalkA (hA : P0.ArchTotal ar) {s : S} {R : U64 → Prop} {gS : mach
   have w0 := prefix_writes ar hA Pb.tp Pb.np Pb.cT es1 eu
   have hrs : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → st.read s2 b = st.read s b := fun b hb _ => by
     rw [L.read_eq, L.read_eq, w0.2.2 b hb.1 (Pb.vs_notPreW hb)]
-  have hrg : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → gS.read s2 b = st.read s b := fun b hb hp =>
-    (gst_read (hR b hb hp)).trans (hrs b hb hp)
+  have hrg : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → (¬ ∃ v, InVcpu K.toKLayoutV v b) →
+      gS.read s2 b = st.read s b := fun b hb hp hv => (gst_read (hR b hb hp hv)).trans (hrs b hb hp)
   have hks : st.ks_base s2 = st.ks_base s := by rw [L.ks_base_eq, L.ks_base_eq, w0.1]
   have hkg : gS.ks_base s2 = st.ks_base s := by rw [gst_ks_base]; exact hks
-  obtain ⟨m1, ⟨-, he⟩, hag⟩ := gateAgA hG
-  have T1 := pm_walkTr hV hag he hrg hkg
-  have T2 := pm_walkTr hV hag he hrs hks
+  obtain ⟨-, m1, ⟨-, he⟩, hg⟩ := hG
+  have hag := gateAgT_of hV hvt he hg
+  have hQp : ∀ b, PtW (Pp ∪ Tb) b → ¬ ∃ v, InVcpu K.toKLayoutV v b := fun b hb => (hV.gate b hb).2.2
+  have T1 := pm_walkTrQ hV hag he hQp hvt hrg hkg
+  have T2 := pm_walkTrQ hV hag he hQp hvt (fun b hb hp _ => hrs b hb hp) hks
   exact ⟨fun asid => ⟨T1.1 asid, T2.1 asid⟩, fun asid root va hf => ⟨T1.2 asid root va hf, T2.2 asid root va hf⟩⟩
+
+/-- **The decode's walk at the decode state** (module docstring): on `gS` reading the walk words as `st`, and on `st`
+itself, `find_vspace_for_asid` and `lookup_pt_slot` (from a root `find_vspace_for_asid` finds at `s`) at `s2` answer
+as `st` at `s`. -/
+theorem pm_decWalkA (hA : P0.ArchTotal ar) {s : S} {R : U64 → Prop} {gS : machine.Store S} [GRd gS st R]
+    {a : A} {nx : U64} {s1 s2 : S} {a1 : A}
+    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s) (C : InvChk st ar s a (L.curW s) p nx s1 s2 a1)
+    (hR : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → R b) :
+    (∀ asid, vspace.find_vspace_for_asid gS s2 asid = vspace.find_vspace_for_asid st s asid ∧
+      vspace.find_vspace_for_asid st s2 asid = vspace.find_vspace_for_asid st s asid) ∧
+    ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
+      vspace.lookup_pt_slot gS s2 root va = vspace.lookup_pt_slot st s root va ∧
+      vspace.lookup_pt_slot st s2 root va = vspace.lookup_pt_slot st s root va :=
+  pm_decWalkV hA hE C (fun _ ⟨_, hv⟩ => not_inVcpu_empty hE.1.2.2.nv hv) (fun b hb hp _ => hR b hb hp)
 
 end leaf
 

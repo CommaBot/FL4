@@ -15,6 +15,9 @@ go to the gate):
   and slot words, and an unbound current thread's registers, are no `Special` words (the reads of `pm_prune`).
 
 No named premise beyond `CurUnbound` (an argument). No existing statement changes.
+
+Gen 11: **`NsK`** (region not `.none`, no bound TCB → no `Special` word), `nsK_of_nv`, **`nsK_of`** (from
+`RegionOKV`, no `K.vcpus = ∅`), `IoPre.node_nsN`, `IoPre.slot_nsN`, `IoPre.reg_nsN`.
 -/
 import Fl4ProofsA64.P2.AccessIoOwn
 import Fl4ProofsA64.P2.OwnMapVcpu
@@ -83,6 +86,46 @@ theorem IoPre.reg_ns (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (n
   refine notSpecial_of nv fun t ht => ?_
   rw [e, show core.num.U64.wrapping_add (L.curW s) k = OwnMap.fld (L.curW s) k from rfl,
     P.lay.tcbw _ (P.hT _ P.cT) k (by omega) (by omega)] at ht
+  injection ht with ht
+  subst ht
+  exact hub
+
+/-! ## (gen 11) The same without `K.vcpus = ∅` -/
+
+/-- (gen 11) **A word of a region other than `.none`, of no bound TCB, is no `Special` word**: the shape
+`notSpecial_of` gives at `K.vcpus = ∅` and `RegionOKV.none` gives with VCPUs (`nsK_of_nv`, `nsK_of`). -/
+def NsK (K : KLayoutV) : Prop :=
+  ∀ b, region K.toKLayout b ≠ .none → (∀ t, region K.toKLayout b = .tcb t → K.vcpuOf t = 0#u64) → ¬ Special K b
+
+theorem nsK_of_nv (nv : K.vcpus = ∅) : NsK K := fun _ _ hg => notSpecial_of nv hg
+
+/-- (gen 11) **`NsK` from the rule-7 layout facts** (a VCPU's words are region `.none`; `ds_notSpecial`'s pattern). -/
+theorem nsK_of (hK : RegionOKV K) : NsK K := by
+  rintro b hr hg (⟨v, hv⟩ | ⟨t, ht, hv, -⟩)
+  · exact hr (hK.none v b hv)
+  · exact hv (hg t ht)
+
+/-- (gen 11) `IoPre.node_ns` at `NsK`. -/
+theorem IoPre.node_nsN (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (hN : NsK K) {o : U64}
+    (ho : o.val < 4288) : ¬ Special K (L.nodeAt s (L.cpu s) o) := by
+  have hr := P.lay.node _ _ (P.inNode o ho)
+  exact hN _ (by rw [hr]; simp) fun t ht => by rw [hr] at ht; cases ht
+
+/-- (gen 11) `IoPre.slot_ns` at `NsK`. -/
+theorem IoPre.slot_nsN (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (hN : NsK K) {p b : U64}
+    (hp : p ∈ K.slots) (hb : OwnMap.InW p 32 b) : ¬ Special K b := by
+  have hr := P.lay.slotw p hp b hb
+  exact hN _ (by rw [hr]; simp) fun t ht => by rw [hr] at ht; cases ht
+
+/-- (gen 11) `IoPre.reg_ns` at `NsK`. -/
+theorem IoPre.reg_nsN (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (hN : NsK K)
+    (hub : CurUnbound K.vcpuOf (L.curW s)) {r : U64} (hr : r.val < 384) : ¬ Special K (regA (L.curW s) r) := by
+  obtain ⟨k, hk, e⟩ := regA_eq P.tA hr
+  have hR : region K.toKLayout (regA (L.curW s) r) = .tcb (L.curW s) := by
+    rw [e, show core.num.U64.wrapping_add (L.curW s) k = OwnMap.fld (L.curW s) k from rfl,
+      P.lay.tcbw _ (P.hT _ P.cT) k (by omega) (by omega)]
+  refine hN _ (by rw [hR]; simp) fun t ht => ?_
+  rw [hR] at ht
   injection ht with ht
   subst ht
   exact hub

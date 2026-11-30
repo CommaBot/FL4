@@ -125,10 +125,8 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {m1 : U64 → U64}
 /-- **The entry walk reads only `VsW` words** (`VsRd`, AArch64's `InvVsJ` read set) — `del_walkTr` on the store
 guarded to `VsW`. -/
 theorem vsRdA (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1) (asid va : U64) :
-    VsRd st K.toKLayout s asid va := by
-  have T := del_walkTr (m' := PathObl.guard st (VsW K.toKLayout) (fun _ => False)) (x' := s) hV hag he
-    (fun _ hv _ => gst_read hv) (congrFun gst_ks_base s)
-  exact ⟨T.1 asid, fun root hi hf => T.2 asid root hi va hf⟩
+    VsRd st K.toKLayout s asid va :=
+  vsRdT hV (GateAgT.of hV hag) he asid va
 
 end ent
 

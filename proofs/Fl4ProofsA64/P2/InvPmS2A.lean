@@ -17,6 +17,9 @@ block reads the region-tagged `IoRSR (ptU K)` (`P2/InvDelPteIoR.lean`, gen 6) an
   `pm_decWalkA`).
 
 No named premise. No existing statement changes.
+
+Gen 11: `pmRS_vsWV` (a walk word in no VCPU is a `PmRS` word, no `K.vcpus = ∅`), `IoPre.st_nsN`,
+`IoPre.ioWrPmN` (at `NsK`); `pmRS_vsW` / `IoPre.ioWrPm` are their instances.
 -/
 import Fl4ProofsA64.P2.InvPmRunA
 open Aeneas Aeneas.Std Result
@@ -41,13 +44,20 @@ theorem pmWS_of_ptUS (hK : RegionOKP K) (hx : IoWS (st := st) K.ptU Locks s x) (
 theorem pmRSU_ioRSR (h : GateEp st K s) (hx : IoRSR st K.ptU Locks s x) : PmRSU st K Locks s x :=
   pmRS_U (pmRS_of_ptUR h hx)
 
+/-- (gen 11) **A walk word off the PTE set and in no VCPU is a `PmRS` word** (no `K.vcpus = ∅`). -/
+theorem pmRS_vsWV (hw : VsW K.toKLayout x) (hp : x ∉ K.ptes) (hv : ¬ ∃ v, InVcpu K.toKLayoutV v x) :
+    PmRS st K Locks s x := by
+  refine pmRS_of_ptUS ⟨hw.1, ?_, Or.inr (own_none (K := K.ptU) hw.2.1)⟩ ?_
+  · rintro (hu | hu)
+    · exact hw.2.2 hu
+    · exact hp hu
+  · rintro (h | ⟨t, ht, -⟩)
+    · exact hv h
+    · rw [hw.2.1] at ht; cases ht
+
 /-- A walk word off the PTE set is a `PmRS` word (gate-owned, no `Special` word). -/
-theorem pmRS_vsW (h : GateEp st K s) (hw : VsW K.toKLayout x) (hp : x ∉ K.ptes) : PmRS st K Locks s x := by
-  refine pmRS_of_ptUS ⟨hw.1, ?_, Or.inr (own_none (K := K.ptU) hw.2.1)⟩
-    (notSpecial_of h.nv fun t ht => by rw [hw.2.1] at ht; cases ht)
-  rintro (hu | hu)
-  · exact hw.2.2 hu
-  · exact hp hu
+theorem pmRS_vsW (h : GateEp st K s) (hw : VsW K.toKLayout x) (hp : x ∉ K.ptes) : PmRS st K Locks s x :=
+  pmRS_vsWV hw hp fun ⟨_, hv⟩ => not_inVcpu_empty h.nv hv
 
 /-- An unbound caller's `STATE` is no `Special` word at a layout without VCPUs. -/
 theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.st_ns {K : KLayoutV}
@@ -60,20 +70,39 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.st_ns {K : KLayoutV}
   subst ht
   exact hub
 
-/-- **`IoWr` at `PmWSU`** (module docstring). -/
-theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.ioWrPm (hK : RegionOKP K) (h : GateEp st K s)
+/-- (gen 11) An unbound caller's `STATE` is no `Special` word at `NsK` (no `K.vcpus = ∅`). -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.st_nsN {K : KLayoutV}
+    (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (hN : NsK K)
+    (hub : CurUnbound K.vcpuOf (L.curW s)) : ¬ Special K (stA (L.curW s)) := by
+  have hR : OwnMap.region K.toKLayout (stA (L.curW s)) = .tcb (L.curW s) := by
+    rw [show stA (L.curW s) = OwnMap.fld (L.curW s) layout.tcb.STATE from rfl]
+    exact P.lay.tcbw _ (P.hT _ P.cT) layout.tcb.STATE (by rw [st_val]; omega) (by rw [st_val]; omega)
+  refine hN _ (by rw [hR]; simp) fun t ht => ?_
+  rw [hR] at ht
+  injection ht with ht
+  subst ht
+  exact hub
+
+/-- (gen 11) **`IoWr` at `PmWSU` at `NsK`** (`IoPre.ioWrPm` without `K.vcpus = ∅`: `NsK` from `nsK_of hK.base`). -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.ioWrPmN (hK : RegionOKP K) (h : GateEp st K s) (hN : NsK K.toKLayoutV)
     (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) : IoWr st (PmWSU st K Locks s) Z s := by
   have Q := P.ptU h
-  have hsc : ∀ b, InSC (L.cscW s) (Z (L.cscW s)) b → ¬ Special K.toKLayoutV b := fun b hb =>
-    notSpecial_of h.nv fun t ht => by rw [P.lay.scw _ _ (P.hSc _ P.cscS) b hb] at ht; cases ht
+  have hsc : ∀ b, InSC (L.cscW s) (Z (L.cscW s)) b → ¬ Special K.toKLayoutV b := fun b hb => by
+    have hr := P.lay.scw _ _ (P.hSc _ P.cscS) b hb
+    exact hN _ (by rw [hr]; simp) fun t ht => by rw [hr] at ht; cases ht
   obtain ⟨hP, hz⟩ := P.bxi.2.2.1.1.sc _ P.cscS
   obtain ⟨h8, h128, -⟩ := sc_lo hP hz
   have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
   have hcv : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
-  refine ⟨fun o h1 h2 => pmWS_U (pmWS_of_ptUS hK (Q.nd (Locks := Locks) o h1 h2).2 (P.node_ns h.nv h1)),
-    fun r hr => pmWS_U (pmWS_of_ptUS hK (Q.reg (Locks := Locks) hr).2 (P.reg_ns h.nv h.ub hr)),
+  refine ⟨fun o h1 h2 => pmWS_U (pmWS_of_ptUS hK (Q.nd (Locks := Locks) o h1 h2).2 (P.node_nsN hN h1)),
+    fun r hr => pmWS_U (pmWS_of_ptUS hK (Q.reg (Locks := Locks) hr).2 (P.reg_nsN hN h.ub hr)),
     fun b ha hb => pmWS_U (pmWS_of_ptUS hK (Q.cscacc.wr b ha hb) (hsc b hb.inSC)),
     pmWS_U (pmWS_of_ptUS hK Q.cscacc.cons (hsc _ ⟨by rw [hv]; omega, by rw [hv, hcv]; omega⟩))⟩
+
+/-- **`IoWr` at `PmWSU`** (module docstring). -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.ioWrPm (hK : RegionOKP K) (h : GateEp st K s)
+    (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) : IoWr st (PmWSU st K Locks s) Z s :=
+  P.ioWrPmN hK h (nsK_of_nv h.nv)
 
 end sets
 
