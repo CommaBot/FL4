@@ -34,14 +34,18 @@ NBWait) by `SlotCPG` (`P2/E2EPCutVA.lean`) with their `*_cutOKP`, the three `vq`
   `fl4LocVB` slot with its `*_cutOKP`, entry condition `VQT` / `VQK` / `VQTK` / `VQ` ∧ `KsNoEA`); **`SlotVqP`**
   (a `vq` slot at the rule-9 layouts: its premise record, its `ownV` path, its `AvoidP` given `KsNoEA`), `.lift`,
   `.sum`; `vxSlotP`, `vtSlotP` (over `GateEpPA (EpochAP st)`, Architect 06:27Z), `vreSlotP`, `vqSlotP`.
-* **`fl4LocPB`**: the nine slots as one `PathsPA` family; **`serializable_fl4_localVP`**: `serializable_e2ePA` at
+* (gen 24) **`pmSlotP`** / **`delSlotP`**: A64I's `pm_localPathA` / `inv_localPathPA` (already `ownP` paths: no cut,
+  no lift; `hK` / `hU` from `ROKP`) under their records `PmPremP` / `DelPremP` (A64I's integration [J]s `hbuf`, `huf`,
+  and `hcdt`, as they are), index `InvArgP`. A64I's `GateEp` stays inside its leaf modules: the slots' starts take
+  the epoch data `GateEpPA (EpochAP st)` (`P2/E2EPStartA.lean`).
+* **`fl4LocPB`**: the eleven slots (gen 22's nine, gen 24's PageMap and Delete-with-PTE) as one `PathsPA` family; **`serializable_fl4_localVP`**: `serializable_e2ePA` at
   `EpochAP st`. `serializable_fl4_localVXb` (the `ownV` top) stays as it is.
 
 Premises of `serializable_fl4_localVP`: at the start `Init`, `ArmInv`, `EpochAP st K0 s0.mem` [J], the ghost maps
 (`MapsPA`); per core step `Fl4StepPA` (`arm`, `start` [P], `ser` [J] with `EpochAP` at the serial state); per hardware
-step `HwStepPA` [P]; per slot its record's (`*PremVB`, `VxPremVB`, `VtPremVB`, `VrePremVB`, unchanged). **No [W].**
-Gen 24: `EpochAP` restated in place (two conjuncts added, last); the statement text of `serializable_fl4_localVP` is
-unchanged.
+step `HwStepPA` [P]; per slot its record's (`*PremVB`, `VxPremVB`, `VtPremVB`, `VrePremVB`, unchanged; gen 24:
+`PmPremP`, `DelPremP`). **No [W].** Gen 24: `EpochAP` restated in place (two conjuncts added, last), `LocIdxP` /
+`fl4LocPB` extended; the statement text of `serializable_fl4_localVP` is unchanged.
 -/
 import Fl4ProofsA64.P2.CutVxP
 import Fl4ProofsA64.P2.CutNbwP
@@ -431,12 +435,50 @@ def vreSlotP : SlotVqP (VreArgA S) where
 def vqSlotP : SlotVqP (VxArgA S ⊕ (VtArgA S ⊕ VreArgA S)) :=
   (vxSlotP st ar hA hm).sum ((vtSlotP st ar hA hm).sum (vreSlotP st ar hm))
 
-/-- The index of the nine slots. -/
+/-! ## The PageMap and Delete-with-PTE slots (A64I's `ownP` paths, Architect 10:46Z) -/
+
+/-- The arguments of a PageMap or Delete-with-PTE slot: the path's sets, the glue's locks, the syscall number and the
+plan. -/
+structure InvArgP (S : Type) where
+  Cs : Set U64
+  Ω : Set U64
+  Sg : Set U64
+  Ac : Set U64
+  Locks : S → U64 → Prop
+  number : I64
+  p : localinv.Plan
+
+/-- **The PageMap slot's record** at `K` / `m`: A64I's integration [J]s `hbuf` and `huf` (`PmHufG`) of
+`pm_localPathA`, as they are. -/
+def PmPremP (i : InvArgP S) (K : KLayoutP) (m : U64 → U64) : Prop :=
+  (∀ s, PmPreG st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m s → InvBufJ8 st K.toKLayout s) ∧
+    PmHufG st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m
+
+/-- **The Delete-with-PTE slot's record** at `K` / `m`: A64I's integration [J]s `hcdt`, `hbuf` and `huf`
+(`DelPteHufA`) of `inv_localPathPA`, as they are. -/
+def DelPremP (i : InvArgP S) (K : KLayoutP) (m : U64 → U64) : Prop :=
+  InvCdtJ st K.toKLayout (PrePA st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m) ∧
+    (∀ s, PrePA st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m s → InvBufJ8 st K.toKLayout s) ∧
+    DelPteHufA st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m
+
+/-- **The PageMap slot** (`pm_localPathA`, already an `ownP` path: no cut, no lift; `hK` / `hU` from `ROKP`),
+completed by the empty path where its record fails. -/
+def pmSlotP : PathsPA (InvArgP S) := fun i K m hK =>
+  if h : PmPremP st i K m then pm_localPathA ar hA hK.1 hK.2 i.number i.p hm h.1 h.2
+  else LocalPath.void (fl4DfltA st ar hm) (OwnMap.ko_aligned hK.1.base.base hK.2.base.base m)
+
+/-- **The Delete-with-PTE slot** (`inv_localPathPA`, an `ownP` path), completed by the empty path. -/
+def delSlotP : PathsPA (InvArgP S) := fun i K m hK =>
+  if h : DelPremP st i K m then inv_localPathPA ar hA i.number i.p hm K m hK.1 hK.2 h.1 h.2.1 h.2.2
+  else LocalPath.void (fl4DfltA st ar hm) (OwnMap.ko_aligned hK.1.base.base hK.2.base.base m)
+
+/-- The index of the eleven slots (gen 24: PageMap and Delete-with-PTE after `arm_vm_entry_ready`, so that only that
+slot's index changes). -/
 abbrev LocIdxP (S A : Type) : Type :=
   VmFArgA S ⊕ RrArgA S ⊕ StArgA S ⊕ IrqArgA S ⊕ SlArgA S A ⊕ NbwArgA S ⊕
-    (VxArgA S ⊕ (VtArgA S ⊕ VreArgA S))
+    (VxArgA S ⊕ (VtArgA S ⊕ (VreArgA S ⊕ (InvArgP S ⊕ InvArgP S))))
 
-/-- **The nine slots as one `ownP` family** (module docstring). -/
+/-- **The eleven slots as one `ownP` family** (module docstring). -/
 def fl4LocPB : PathsPA (LocIdxP S A) := fun i =>
   let D := fl4DfltA st ar hm
   match i with
@@ -446,7 +488,11 @@ def fl4LocPB : PathsPA (LocIdxP S A) := fun i =>
   | .inr (.inr (.inr (.inl i))) => (irqSlotP st ar hA hm).lift D i
   | .inr (.inr (.inr (.inr (.inl i)))) => (slSlotP st ar hA hm).lift D i
   | .inr (.inr (.inr (.inr (.inr (.inl i))))) => (nbwSlotP st ar hA hm).lift D i
-  | .inr (.inr (.inr (.inr (.inr (.inr j))))) => (vqSlotP st ar hA hm).lift D j
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inl j)))))) => (vqSlotP st ar hA hm).lift D (.inl j)
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl j))))))) => (vqSlotP st ar hA hm).lift D (.inr (.inl j))
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl j)))))))) => (vqSlotP st ar hA hm).lift D (.inr (.inr j))
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl i))))))))) => pmSlotP st ar hA hm i
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr i))))))))) => delSlotP st ar hA hm i
 
 /-- **FL4 (AArch64) end to end under rules 7, 8 and 9 over the nine slots** (module docstring; Architect 05:59Z,
 step 3): where an execution of FL4 at `KLayoutP` / `ownP` with the epoch contract `EpochAP` reaches a state with no

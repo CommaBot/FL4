@@ -20,6 +20,12 @@ Generic: `SlotCPG.startAtEP` (a route-C slot, entry condition given the epoch da
 as `vtSlotVB_startAt`), `vreSlotP_startAt` (`VBase`).
 
 No new premise: no [J], [P] or [W]. New module; no existing statement changes.
+
+Gen 24: `pmSlotP_startAt` / `delSlotP_startAt` (the PageMap and Delete-with-PTE slots): a start asserts what the epoch
+does not give of A64I's `PmPreG` / `PrePA` (`InvJA`, `PmQF` or `InvQFP`, `PmEx` / `PmRoot`, and A64I's [P]
+`CurUnbound`); `GateEp`, `PmVs`, `VcKsA`, `VcTabA` come from `GateEpPA (EpochAP st)` (`pmPreG_of_gateEpPA`,
+`prePA_of_gateEpPA`). `vreSlotP_startAt`'s index is re-indexed (`(.inr (.inr j))` → `(.inr (.inr (.inl j)))`), the
+new slots following it in `LocIdxP`; nothing else changes.
 -/
 import Fl4ProofsA64.P2.E2EPTopA
 open Aeneas Aeneas.Std Result
@@ -33,6 +39,7 @@ open Fl4ProofsA64.P2.OwnMap (KLayout region fld own)
 open Fl4ProofsA64.P2.OwnMapV (KLayoutV ownV RegionOKV UserOKV InVcpu vmapV)
 open Fl4ProofsA64.P2.OwnMapP (KLayoutP RegionOKP UserOKP ownP ownP_off ko_pte)
 open Fl4ProofsA64.P2.E2EPA (GateEpPA ROKP PathsPA StartAtEP SlotCPG CutOKG AvoidE AvoidP)
+open Fl4ProofsA64.P2.E2EP (PmQF PmEx PmRoot pm_localPathA inv_localPathPA)
 
 noncomputable section
 open Classical
@@ -181,9 +188,39 @@ theorem vreSlotP_startAt {j : VreArgA S} (h : VrePremVB st j K.toKLayoutV m) (σ
     (hP : VBase st K.toKLayoutV j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac σ)
     (hc : L.cpu σ = c) (hl : j.x.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
     ∃ q, StartAtEP (EpochAP st)
-      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr j)))))))) K m hK) c hs μ q :=
+      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl j))))))))) K m hK) c hs μ q :=
   (vqSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) (j := .inr (.inr j)) h σ a
     (fun _ => hP) (fun G => gateEpPA_ks (st := st) G) hc hl hμ
+
+/-- **Starting the PageMap slot of `fl4LocPB`** (gen 24): a start asserts the parts of A64I's `PmPreG` the epoch does
+not give (`InvJA`, `PmQF`, `PmEx`, `PmRoot`, and [P] `CurUnbound`, A64I's `GateEp.ub`); `GateEp`, `PmVs`, `VcKsA` and
+`VcTabA` come from the epoch data (`pmPreG_of_gateEpPA`). -/
+theorem pmSlotP_startAt {i : InvArgP S} (h : PmPremP st i K m) (σ : S) (a : A)
+    (hJ : InvJA (L := L) K.toKLayout σ) (hQ : PmQF st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K m σ)
+    (hub : CurUnbound K.vcpuOf (L.curW σ)) (hEx : PmEx st i.p σ) (hRt : PmRoot st i.p σ)
+    (hc : L.cpu σ = c) (hl : i.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st)
+      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl i)))))))))) K m hK)
+      c hs μ q := by
+  have e : pmSlotP st ar hA hm i K m hK = pm_localPathA ar hA hK.1 hK.2 i.number i.p hm h.1 h.2 := dif_pos h
+  show ∃ q, StartAtEP (EpochAP st) (pmSlotP st ar hA hm i K m hK) c hs μ q
+  rw [e]
+  exact ⟨_, σ, a, fun G => pmPreG_of_gateEpPA G hJ hQ hub hEx hRt, hc, hl, hμ, rfl⟩
+
+/-- **Starting the Delete-with-PTE slot of `fl4LocPB`** (gen 24): a start asserts `InvJA`, `InvQFP` and [P]
+`CurUnbound`; the rest of A64I's `PrePA` comes from the epoch data (`prePA_of_gateEpPA`). -/
+theorem delSlotP_startAt {i : InvArgP S} (h : DelPremP st i K m) (σ : S) (a : A)
+    (hJ : InvJA (L := L) K.toKLayout σ) (hQ : InvQFP st i.Cs i.Ω i.Sg i.Ac i.Locks i.p K.toKLayout m σ)
+    (hub : CurUnbound K.vcpuOf (L.curW σ))
+    (hc : L.cpu σ = c) (hl : i.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st)
+      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr i)))))))))) K m hK)
+      c hs μ q := by
+  have e : delSlotP st ar hA hm i K m hK = inv_localPathPA ar hA i.number i.p hm K m hK.1 hK.2 h.1 h.2.1 h.2.2 :=
+    dif_pos h
+  show ∃ q, StartAtEP (EpochAP st) (delSlotP st ar hA hm i K m hK) c hs μ q
+  rw [e]
+  exact ⟨_, σ, a, fun G => prePA_of_gateEpPA G hJ hQ hub, hc, hl, hμ, rfl⟩
 
 end slots
 
