@@ -47,10 +47,23 @@ K) (M.toK K)` [J] S1a):
 **`serializable_fl4_localVXb`**: `serializable_fl4_localVX`'s conclusion over **`fl4LocVB`** with **`vxSlotVB`**,
 the boot `ROK` replaced by `BootVb`. Undischarged: the top's `hA`, `hm` [P], `Fl4StepVA` / `HwStepVA` [P]/[J] as
 before; per slot the records above. No [W].
+
+## gen 7: the VM-fault slot from S1b's `VmFPremAb` (A64-S1b gen 7, `P2/S1bUf.lean`)
+
+The Architect's ruling of 02:11Z (x86's `StartB` pattern), the gen-6 statements kept:
+* **`VmFPremVB'`**: `lw` [J] S1a, **`ab : VmFPremAb`** (`ix` [J] = `LayIxb`, `mA` [J], **`kd`** [P] = `KernDetA`),
+  `vc : VcPremB'` (`rve` [J], `ent` [J] S1a). **`VmFPremVB'.toA`**: `base` by `VmFPremAb.toA` (`lay` from
+  `LayWb.lay`, `uf` from `vmF_uf_Ub`), `vc.tt` by **`layIxb_tt`** (at a `LayIxb` index `T = H.tcbs`). So the slot's
+  start facts (`SlotCA.via_startAt`) go through `VmFPremAb.toA`: the slot asks `kd` + `mA` instead of `lay` / `uf`.
+  `layIxb_tt` with `VcPremB'.toB` also derives `VcPremB.tt` of the `TCB_SetTimer` / timer-interrupt records (their
+  `ix`), which keep their gen-6 form.
+* **`fl4LocVB'`** (`fl4LocVB` with `vmF` over `VmFPremVB'`), **`serializable_fl4_localVXb'`**: the gen-6 top over
+  `fl4LocVB'`. No [W].
 -/
 import Fl4ProofsA64.P2.E2EFl4VX
 import Fl4ProofsA64.P2.S1bE2E
 import Fl4ProofsA64.P2.S1bUb
+import Fl4ProofsA64.P2.S1bUf
 open Aeneas Aeneas.Std Result
 
 set_option autoImplicit false
@@ -61,6 +74,7 @@ open Fl4ProofsA64.P2.AvoidWA
 open Fl4ProofsA64.P2.S1b (LayW omega_of LayWb LayIxb UbA EntryInvA PlaceA layoutA layoutVA slNUK_Ub vcUF_Ub
   stEuUb_of irqEuUb_of vxLay_Ub vcLink_Ub regionOKV_Ub userOK_Ub)
 open Fl4ProofsA64.P1.W7.R.ST (VcOK)
+open Fl4ProofsA64.P2.S1b (VmFPremAb)
 open Fl4ProofsA64.P2.OwnMap (KLayout InW fld oAFFINITY)
 open Fl4ProofsA64.P2.OwnMapV (KLayoutV RegionOKV UserOKV vmapV)
 open Fl4Proofs.P2.Serial (Owner ClsOwner Cfg Init ArmInv NoLoc RunAll)
@@ -477,6 +491,73 @@ theorem serializable_fl4_localVXb {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
   serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 h hq
 
 end famB
+
+
+/-! ## gen 7: the VM-fault slot from S1b's `VmFPremAb` (A64-S1b gen 7, `P2/S1bUf.lean`) -/
+
+section ix
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {K : KLayout} {T Cs Sg Scs : Set U64} {H : Heap} {Z : U64 → Nat}
+
+/-- **`VcPremB.tt` at a `LayIxb` index**: the layout's heap is `H` and `T = H.tcbs`. -/
+theorem layIxb_tt (h : LayIxb st K T Cs H Sg Scs Z) : ∀ t, K.heap t = some .tcb → t ∈ T := by
+  obtain ⟨σ, Cs', OS, U, Ac, Pp, Tb, Vc, Ub, Lv, n, rfl, -, -, -, -, -, rfl, -⟩ := h
+  exact fun _ ht => ht
+
+end ix
+
+section famC
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
+variable (M : VMapA)
+
+/-- **`VcPremB` less `tt`** (for slots whose index is a `LayIxb` one, where `tt` is `layIxb_tt`). -/
+structure VcPremB' (T : Set U64) (K : M.KV) (Pre : S → Prop) : Prop where
+  /-- [J] P1's `RunVcpuInv` at every entry state. -/
+  rve : ∀ s, Pre s → RunVcpuInv st T s
+  /-- [J] (S1a) every entry state is a typing state of the layout at `Ub` (`LayWbAt`). -/
+  ent : ∀ s, Pre s → LayWbAt st (M.Vc K) (M.toK K) s
+
+/-- **VM fault from S1b's `VmFPremAb`** (gen 7): `VmFPremVB` with `base` (`lay` / `mA` / `uf`) replaced by
+`VmFPremAb` (`ix` [J], `mA` [J], `kd` [P]) and `vc.tt` from `layIxb_tt`. -/
+structure VmFPremVB' (i : VmFArgA S) (K : M.KV) (m : U64 → U64) : Prop where
+  /-- [J] (S1a) the slot's layout is the bridge layout at `Ub`. -/
+  lw : LayWb st (M.Vc K) (M.toK K)
+  /-- S1b's record: `ix` [J] (`LayIxb`), `mA` [J], `kd` [P] (`KernDetA`). -/
+  ab : VmFPremAb st ar i (M.toK K) m
+  vc : VcPremB' st M i.T K (VmPre st ar (M.toK K) i.T i.Cs i.Ω i.U i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks)
+
+variable {st ar M}
+
+/-- `VcPremB` from `VcPremB'` and `tt`. -/
+theorem VcPremB'.toB {T : Set U64} {K : M.KV} {Pre : S → Prop}
+    (tt : ∀ t, (M.toK K).heap t = some .tcb → t ∈ T) (h : VcPremB' st M T K Pre) : VcPremB st M T K Pre :=
+  ⟨tt, h.rve, h.ent⟩
+
+/-- **`VmFPremVB'` gives `VmFPremVA`**: `base` by `VmFPremAb.toA` (`lay` from `LayWb.lay`, `uf` from
+`vmF_uf_Ub`), `vc` by `VcPremB.toA` with `tt` from `layIxb_tt`. -/
+theorem VmFPremVB'.toA (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) {i : VmFArgA S} {K : M.KV} {m : U64 → U64}
+    (h : VmFPremVB' st ar M i K m) : VmFPremVA st ar M i K m :=
+  ⟨h.ab.toA hA hm, (h.vc.toB (layIxb_tt h.ab.ix)).toA h.lw⟩
+
+variable (st ar M)
+variable (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st)
+
+/-- **`fl4LocVB` with the VM-fault slot over `VmFPremVB'`** (its start facts through `VmFPremAb.toA`). -/
+def fl4LocVB' {ν : Type} (vq : SlotNA M ν) :
+    Fl4LocVA M (VmFArgA S) (RrArgA S) Empty (StArgA S) (IrqArgA S) (SlArgA S A) (NbwArgA S) ν :=
+  { fl4LocVB st ar hA hm M vq with
+    vmF := (vmFSlotVA st ar hA hm M).via (VmFPremVB' st ar M) (fun _ _ _ h => h.toA hA hm) }
+
+/-- **FL4 (AArch64) end to end under rules 7 and 8, with the `ARMVCPURun` exit, at the `Ub` bridge, the VM-fault
+slot from S1b's `VmFPremAb`** (module docstring, gen 7): `serializable_fl4_localVXb` over `fl4LocVB'` (VM fault:
+`kd` [P] and `mA` [J] for `lay` / `uf`; `vc.tt` discharged). -/
+theorem serializable_fl4_localVXb' {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutV}
+    (h0 : Init s0) (hA0 : ArmInv s0) (hB0 : BootVb st K0) (hM0 : MapsVA vmapV K0 s0)
+    (h : ExecVA vmapV ((fl4LocVB' st ar vmapV hA hm (vxSlotVB st ar hA hm)).paths (fl4DfltA st ar hm)) s0 K0 s K)
+    (hq : NoLoc s) : RunAll s.log s0.mem s.mem :=
+  serializable_fl4_localGVA _ _ h0 hA0 hB0.rok hM0 h hq
+
+end famC
 
 end
 end Fl4ProofsA64.P2.E2EVA
