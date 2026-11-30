@@ -1,0 +1,302 @@
+/-
+P1 (aarch64, gen 130): **the ASIDControl MakePool arm of `decode_invocation`** (gen-130 ruling item 5;
+crates/fl4-core/src/arch/aarch64/vspace.rs 1194–1228, `vspace.decode`'s `AsidControl` arm, Funs.lean 24531–24600).
+
+MakePool from the decode's state `s0`: the label, `extra[0]` (the untyped `x`), `extra[1]` (the root), the two
+arguments, the two cap reads, the free table entry `i` (`decode_loop0`, reads only), the untyped's checks (RAM, 12
+bits), `ensure_no_children x`, the target slot `v` (`lookup_target_slot`, MdbIrqC's `lookup_tgt_irq` from the root
+held by the `OS` slot `extra[1]`), `ensure_empty_slot v`; then `s1 = restart`, `s2 = set_cap x (Untyped p 12 4096
+false)`, `s3 = clear_free s2 p 4096`, `s4 = cdt.insert (AsidPool p base) x v`, `s5 = set_asid_table i p`.
+
+* `poolH_tcbs`, **`cdt.insert.ksbP`** (the insert keeps the state block's base: MdbStepF's `insert_with_cap.lrF`).
+* **`vspace.makePool.fin`** (the tail from the restart on): MdbPoolM's `sched.set_thread_state.poolDrop` (`PoolDrop`
+  at `s1`), `obj.Slot.set_cap.poolDropR` (`SysL ∧ SymL ∧ BlkOK` at `s3` over `H.drop R` / `OffR`); MdbPoolG's
+  `DropF.slotCov` (the target off the region), `InU.pool` / `TreeA.noDescN` (childlessness at `s3`; `x`'s `NEXT` kept:
+  the drop writes miss `x + 24`), `SysL.growO` (the pool object, `PoolH`); MdbPoolI's `PoolIns` and
+  `cdt.insert.sysLP`; MdbPoolT's `AsW.poolH` (the table words over `PoolH` from the decode's `VrOK`) and
+  `vspace.set_asid_table.sysL`. Result over `PoolH (H.drop R) p 12` and `OffR`.
+* Arm **`vspace.decode.makePoolL`**, `syscall.decode_invocation.makePoolL`; top **`DecArmLD10`** (`DecArmLD9` ∨
+  ASIDControl MakePool) / **`syscall.decode_invocation.armLD10`** (MdbSendE's `armLD9` on the `DecArmLD9` arms,
+  byte-identical; MakePool by `makePoolL` with `DelIn.del.vr` and the ruled `hSC` at `extra[0]`; the root in
+  `extra[1]` needs only its `OS` slot).
+
+Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpuInv` as in `armLD9`). Case facts:
+none new (`hSC`, `DelIn` as in `armLD9`).
+-/
+import Fl4ProofsA64.P1.MdbPoolT
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P1
+open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4Proofs.P3
+
+section
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {Sg : Set U64}
+variable {H : Heap} {Cs : Set U64} {Ac U : Set U64}
+
+local notation "wa" => core.num.U64.wrapping_add
+
+namespace W7
+namespace R
+namespace ST
+
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
+
+/-- The pool heap's TCBs are the base heap's. -/
+theorem poolH_tcbs {H1 : Heap} {p : U64} {sb : Nat} {t : U64} (h : t ∈ (PoolH H1 p sb).tcbs) : t ∈ H1.tcbs := by
+  have h' : PoolH H1 p sb t = some .tcb := h
+  rcases Heap.add_eq_some.1 h' with ⟨-, e⟩ | ⟨-, e⟩
+  · cases e
+  · exact e
+
+/-- **`cdt::insert` keeps the state block's base** (MdbStepF's `insert_with_cap.lrF`: its writes are `WritesIn`). -/
+theorem cdt.insert.ksbP (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x y : U64} {nc : capability.Cap}
+    (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y) (hsc0 : capA st s x ≠ .Null)
+    (hw : CapRt.EncWf nc) : cdt.insert st s nc x y ⦃ s' => L.ksb s' = L.ksb s ⦄ := by
+  obtain ⟨-, nn⟩ := hS.lnk hO hx
+  unfold cdt.insert
+  rw [capA_eq, bind_ok]
+  exact WP.spec_mono (cdt.insert_with_cap.lrF hO (LR.self s) hx hy hxy hyc rfl hsc0 hw nn) fun _ h => h.1.1
+
+set_option maxHeartbeats 4000000 in
+/-- **MakePool from the caller's restart on** (module docstring): `SysL ∧ SymL` after the table write, over the pool
+heap `PoolH (H.drop R) p 12` and `OffR`. -/
+theorem vspace.makePool.fin {s0 : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot x v p sb fi base i : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (Y : SymL st H Cs s0) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s0) Pt)
+    (hx : x ∈ OS) (hxc : SlotCov st OS s0 x) (hcx : capA st s0 x = .Untyped p sb fi false)
+    (hsb : sb = fl4_abi.consts.bits.ASID_POOL)
+    (he : cdt.ensure_no_children st s0 x = ok (core.result.Result.Ok ()))
+    (hv : v ∈ OS) (hvc : SlotCov st OS s0 v) (hvB : v ∉ BufS H.tcbs) (hvE : v ∉ EptS H.tcbs)
+    (hv0 : capA st s0 v = .Null) :
+    sched.set_thread_state st s0 (L.curW s0) sched.TS_RESTART ⦃ s1 =>
+      obj.Slot.set_cap st x s1 (.Untyped p sb 4096#u64 false) ⦃ s2 => st.clear_free s2 p 4096#u64 ⦃ s3 =>
+        cdt.insert st s3 (.AsidPool p base) x v ⦃ s4 => vspace.set_asid_table st s4 i p ⦃ s5 =>
+          ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s5 ∧ SymL st H' Cs s5 ⦄ ⦄ ⦄ ⦄ ⦄ := by
+  have hn : (4096#u64).val = 2 ^ sb.val := by
+    rw [hsb]; first | rfl | decide | simp [fl4_abi.consts.bits.ASID_POOL]
+  have hn8 : (4096#u64).val % 8 = 0 := by first | rfl | decide | simp
+  have hO := P.os
+  have hRin := B.sys.ur.rin hx hcx
+  have hks := (B.sys.stz.2.2 x hx p sb fi hcx).2
+  obtain ⟨G0, par0, hT0, -, -⟩ := B.sys.stz.1.1.tree
+  have hno := cdt.ensure_no_children.noKey hO hT0.utRangeOrd B.sys.stz.1.2.1 hx hcx he
+  have hn0 := cdt.ensure_no_children.out hO hcx (B.sys.stz.1.2.1 x hx (by rw [hcx]; rfl)) he
+  obtain ⟨z, hz, hcz⟩ := SlotCov.covZ hO P.ty B.sys.stz.1.1 hv hvc
+  have hvx : v ≠ x := fun e => by rw [e, hcx] at hv0; cases hv0
+  have hzx : z ≠ x := fun e => by
+    have h := CovZ.ut hcz
+    rw [e, hcx] at h
+    simp [isUtA] at h
+  refine WP.spec_mono (sched.set_thread_state.poolDrop D P B Y hx hxc hcx he) fun s1 ⟨Dr, k1, kb1⟩ => ?_
+  obtain ⟨Ac1, hb1⟩ := Dr.blk
+  have F := DropF.of (UtDecP.ofDrop Dr.place hb1 Dr.sysl.sys Dr.run Dr.cap Dr.drop) Dr.drop Dr.nd
+  have hvc1 : SlotCov st OS s1 v := by
+    obtain ⟨z', hz', q, r, g, b, hc', rest⟩ := hvc
+    exact ⟨z', hz', q, r, g, b, by rw [k1.capA hz', hc'], rest⟩
+  have hvR := DropF.slotCov F P.heap Dr.sysl.cn (fun q r g b h => by rw [Dr.cap] at h; cases h) hv hvc1
+  have hzR : z ∈ OffR p.val (p.val + 2 ^ sb.val) OS :=
+    F.nn z hz (by rw [k1.capA hz]; exact fun h => CovZ.null v (h ▸ hcz))
+  have hfr : (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p = none := by
+    cases e : (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p with
+    | none => rfl
+    | some k =>
+      have := F.hole p k e
+      have := @Nat.one_le_two_pow k.bits
+      have := @Nat.one_le_two_pow sb.val
+      omega
+  obtain ⟨v8, -, v24⟩ := vals hO hx
+  refine WP.spec_mono (obj.Slot.set_cap.poolDropR Dr hn hn8) fun s2 h2 => WP.spec_mono h2 ?_
+  rintro s3 ⟨Ac3, ⟨B3, Y3, hb3⟩, hc3, hxR, w3, kc3⟩
+  have hH1 : HeapOK (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) := P.heap.drop
+  have hO1 : OSOK (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).omega (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).frame
+      (OffR p.val (p.val + 2 ^ sb.val) OS) :=
+    (OSOK.dropR P.heap hO hRin).mono fun b hb => by
+      rcases hb with h | ⟨h1, h2⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨h1, fun hf => h2 (Heap.frame_drop_sub hf)⟩
+  have hN3 : NxA st s3 x = NxA st s0 x := by
+    unfold NxA
+    rw [w3.mem_eq (hO.al hx (k := 24#u64) (by simp) (by simp)) ?_, (k1 x hx).2.2.2]
+    rintro (⟨h1, h2⟩ | e | e)
+    · rw [v24] at h1 h2
+      rcases hxR.2 with g | g <;> omega
+    · have := congrArg UScalar.val e; rw [v24] at this; omega
+    · have := congrArg UScalar.val e; rw [v24, v8] at this; omega
+  have hk30 : ∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ x → capA st s3 y = capA st s0 y :=
+    fun y hy hyx => (kc3 y hy hyx).trans (k1.capA hy.1)
+  have hn3 := InU.pool OffR.sub hn0 hN3 hcx hc3 hk30
+  have hnd3 : ∀ G par, TreeA st (OffR p.val (p.val + 2 ^ sb.val) OS) G par s3 → ∀ y, ¬ Mdb.Desc par y x :=
+    fun G par hT => hT.noDescN hxR hc3 hn3
+  obtain ⟨B4, Y4, hb4, hH4, hO4, -⟩ := SysL.growO hH1 hO1 hb3 B3 Y3 hxR hc3 hn hnd3 F.hole
+  have hw : CapRt.EncWf (.AsidPool p base) := by
+    have w := CapRt.decodeF_encWf (L.mem s3 x).bv (L.mem s3 (wa x 8#u64)).bv
+    have e : CapRt.decodeF (L.mem s3 x).bv (L.mem s3 (wa x 8#u64)).bv = .Untyped p sb 4096#u64 false := hc3
+    rw [e] at w; exact w.1
+  have PI : PoolIns st (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val)
+      (OffR p.val (p.val + 2 ^ sb.val) OS) s3 x v p sb 4096#u64 :=
+    { src := hxR, tgt := hvR, canon := OSOK.canon hO P.win hv, cap := hc3, full := hn, bits := hsb
+      null := by rw [kc3 v hvR hvx, k1.capA hv, hv0]
+      nB := fun hB => by
+        obtain ⟨t, ht, e⟩ := hB
+        exact hvB ⟨t, (Heap.mem_tcbs_drop.1 (poolH_tcbs ht)).1, e⟩
+      nE := fun hE => by
+        obtain ⟨t, ht, e⟩ := hE
+        exact hvE ⟨t, (Heap.mem_tcbs_drop.1 (poolH_tcbs ht)).1, e⟩
+      cov := ⟨z, hzR, by rw [hk30 z hzR hzx]; exact hcz⟩
+      nd := hnd3
+      fresh := pool_fresh OffR.sub hno hk30 hc3
+      zfr := pool_zfr B3.cn F.hole }
+  have hsc0 : capA st s3 x ≠ .Null := by rw [hc3]; exact fun h => by cases h
+  refine WP.spec_mono (WP.spec_and (cdt.insert.sysLP hH4 hO4 hb4.bxi B4 Y4 PI)
+    (cdt.insert.ksbP hO4 B4.sys.stz.1.1.mdbS hxR hvR (Ne.symm hvx) PI.canon hsc0 hw)) ?_
+  rintro s4 ⟨⟨⟨B5, Y5⟩, hb5⟩, kb4⟩
+  have hAs := AsW.poolH hRin hks B.ly.ksw hfr fun b hb =>
+    ⟨hvr.om b (Or.inr hb), hvr.sg b (Or.inr hb), hvr.os b (Or.inr hb)⟩
+  refine WP.spec_mono (vspace.set_asid_table.sysL hH4 hO4 hb5 B5 Y5 i p ?_) fun s5 h5 => ⟨_, _, h5⟩
+  rw [kb4, w3.1, kb1]
+  exact hAs
+
+set_option hygiene false in
+/-- An error leaf at the decode's state. -/
+local macro "pleaf" : tactic => `(tactic| first
+  | exact (WP.spec_ok _).2 ⟨H, OS, B, Y⟩
+  | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
+      error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
+     exact (WP.spec_ok _).2 ⟨H, OS, B, Y⟩))
+
+set_option maxHeartbeats 4000000 in
+/-- **ASIDControl MakePool keeps `SysL ∧ SymL`** over some heap and slot set (module docstring). -/
+theorem vspace.decode.makePoolL {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (call : Bool) (buf : U64) :
+    vspace.decode st ar s a lbl len slot .AsidControl call buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  unfold vspace.decode
+  rw [cur_thread_ok, bind_ok]
+  subst hl
+  try dsimp only
+  refine spec_ite (fun h => by simp at h) (fun _ => ?_)
+  refine WP.spec_bind (vspace.extra.memA extra 0#usize) fun o ho => ?_
+  refine WP.spec_bind (vspace.extra.memA extra 1#usize) fun o1 ho1 => ?_
+  rcases o with _ | x
+  · pleaf
+  obtain ⟨hxm, hx0⟩ := ho x rfl
+  have hxO : x ∈ OS := P.ext x hxm hx0
+  try dsimp only
+  rcases o1 with _ | y
+  · pleaf
+  obtain ⟨hym, hy0⟩ := ho1 y rfl
+  have hyO : y ∈ OS := P.ext y hym hy0
+  try dsimp only
+  refine spec_ite (fun _ => ?_) (fun _ => by pleaf)
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun idx _ => ?_
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun dep _ => ?_
+  rw [capA_eq, bind_ok, capA_eq, bind_ok]
+  refine WP.spec_bind (P0.vspace.decode_loop0.p0 st s 0#u64 hS) fun i _ => ?_
+  refine WP.spec_bind P0.vspace.N_ASID_POOLS.p0 fun np _ => ?_
+  refine spec_ite (fun _ => by pleaf) (fun _ => ?_)
+  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_auto) fun base _ => ?_
+  generalize hc : capA st s x = cx
+  cases cx
+  case Untyped p sb fi dev =>
+    try dsimp only
+    cases dev
+    · refine spec_ite (fun h => by simp at h) (fun _ => ?_)
+      refine spec_ite (fun hsb => ?_) (fun _ => by pleaf)
+      obtain ⟨r, er, -⟩ := spec_existsU (P0.cdt.ensure_no_children.p0 st s x hS)
+      rw [er, bind_ok]
+      rcases r with u | e
+      swap
+      · pleaf
+      cases u
+      simp only [irq_branch_ok, bind_ok]
+      refine WP.spec_bind (lookup_tgt_irq P.heap P.ty B.cn _ (RootOK.of_slot P.ty hyO (capA_eq s y))
+        ⟨y, hyO, rfl⟩ _ _) fun r hr => ?_
+      rcases r with v | e
+      swap
+      · pleaf
+      obtain ⟨hv, hvc, hvB, hvE⟩ := hr v rfl
+      simp only [irq_branch_ok, bind_ok]
+      refine WP.spec_bind (cdt.ensure_empty_slot.nullS s v) fun r1 hr1 => ?_
+      rcases r1 with u1 | e
+      swap
+      · pleaf
+      cases u1
+      have hv0 := hr1 rfl
+      simp only [irq_branch_ok, bind_ok]
+      refine WP.spec_bind (vspace.makePool.fin (base := base) (i := i) D P B Y hvr hxO (hSC x hxm hx0) hc hsb er
+        hv hvc hvB hvE hv0) fun s1 h1 => ?_
+      try simp only [lift, bind_ok]
+      have h64 : sb.val < 64 := by rw [hsb]; first | decide | simp [fl4_abi.consts.bits.ASID_POOL]
+      refine WP.spec_bind (shl1_val h64) fun i3 hi3 => ?_
+      have e3 : i3 = 4096#u64 := UScalar.eq_of_val_eq (by
+        rw [hi3, hsb]; first | rfl | decide | simp [fl4_abi.consts.bits.ASID_POOL])
+      subst e3
+      refine WP.spec_bind h1 fun s2 h2 => ?_
+      refine WP.spec_bind h2 fun s3 h3 => ?_
+      refine WP.spec_bind h3 fun s4 h4 => ?_
+      refine WP.spec_bind h4 fun s5 h5 => ?_
+      exact (WP.spec_ok _).2 h5
+    · refine spec_ite (fun _ => by pleaf) (fun h => by simp at h)
+  all_goals pleaf
+
+/-- **The `AsidControl` arm of `decode_invocation` at MakePool keeps `SysL ∧ SymL`** over some heap and slot set. -/
+theorem syscall.decode_invocation.makePoolL {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot .AsidControl blk call don fp buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
+  unfold syscall.decode_invocation
+  rw [cur_thread_ok, bind_ok]
+  exact vspace.decode.makePoolL D P B Y hvr hSC a hl len call buf
+
+/-! ## The decode top -/
+
+/-- (gen 130) The arms of `armLD9` and ASIDControl MakePool. -/
+def DecArmLD10 (cap : capability.Cap) (lbl : U64) : Prop :=
+  DecArmLD9 cap lbl ∨ (cap = .AsidControl ∧ lbl = fl4_abi.label.ARMASIDControlMakePool)
+
+/-- **`decode_invocation` keeps `SysL ∧ SymL` on every `DecArmLD10` arm** (module docstring): MdbSendE's `armLD9` on
+the `DecArmLD9` arms (byte-identical), MakePool by `makePoolL` (`DelIn.del.vr`, `hSC`). -/
+theorem syscall.decode_invocation.armLD10 (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hfm : A64FrameMasks st s)
+    (hSA : ScApart H.scs H.scBits OS) (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (a : A) {lbl : U64} (hc : DecArmLD10 cap lbl)
+    (hrv : ∀ t, cap = .Thread t → (lbl = fl4_abi.label.TCBSuspend ∨ lbl = fl4_abi.label.TCBReadRegisters) →
+      L.mem s (runVcpuA t) = 0#u64)
+    (hIB : ∀ t, cap = .Thread t → lbl = fl4_abi.label.TCBReadRegisters → IpcBufC st H OS s)
+    (hIq : ∀ irq, cap = .IrqHandler irq →
+      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (hRV : RunVcpuInv st H.tcbs s)
+    (hPO : ∀ p b, cap = .AsidPool p b → lbl = fl4_abi.label.ARMASIDPoolAssign → PoolOff st H Cs OS s)
+    (hTS : ∀ e b sd rv g gr, cap = .Endpoint e b sd rv g gr → TcbSlotsOS H.tcbs OS)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ⦄ := by
+  rcases hc with hc | ⟨rfl, hl⟩
+  · exact syscall.decode_invocation.armLD9 hA hM D P B Y hcap hfm hSA I a hc hrv hIB hIq hSC hRV hPO hTS len blk
+      call don fp buf
+  · exact syscall.decode_invocation.makePoolL D P B Y I.del.vr hSC a hl len blk call don fp buf
+
+end ST
+end R
+end W7
+
+end
+
+end Fl4ProofsA64.P1
