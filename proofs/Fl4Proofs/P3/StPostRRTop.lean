@@ -18,12 +18,14 @@ whose `fastpath.reply_recv` accepts).
   `JAtZ.rrSum`); no preemption (the Reply-cap invocation is never preempted); the finish by
   `jat_finishJRNMSt`.
 
+* (P2-NBW gen 6) `dispatch_rrMidSt`: the dispatch tail above (Reply cap, `JMidPerfHypQ`,
+  `dispatch_replyRecvJStF`) given the mid result, shared with StPostRRVm's `kernel_entry_rrVmSt`.
+
 Premises: `kernel_entryJ13PUGMD4S`'s (a subset) and `hacc` / `hRPd` / `hRV` above; the receive's
 [W] `JMidRecvHypSt` is gone (StPostRecv), and no [W] is left: `JMidPerfHypQ` comes from
 `jMidPerfHypQ_of2` with `jPerfRegHyp_27b` / `jPerfIrqSlotHyp_27b`.
 -/
-import Fl4Proofs.P3.StPostRRMid
-import Fl4Proofs.P3.StPostTop
+import Fl4Proofs.P3.StPostDisp
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P1
@@ -122,6 +124,44 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {MR : A → Fl4Spec.MachineState → Prop}
 
+set_option maxHeartbeats 4000000 in
+/-- (P2-NBW gen 6) **The ReplyRecv dispatch at the general entry's dispatch state, given the Reply-cap
+invocation's mid result** (the common tail of `kernel_entry_rrSt` and StPostRRVm's `kernel_entry_rrVmSt`:
+the Reply cap by `reply_caps_some` / `RCaps.replyLookup`, `JMidPerfHypQ` by `jMidPerfHypQ_of2`, the dispatch
+by `dispatch_replyRecvJStF`). -/
+theorem dispatch_rrMidSt [Fl4Proofs.P1.PlainStore st] {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
+    {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64} {σ : Fl4Spec.State Unit} (s2 : S) (a2 : A)
+    (σb : Fl4Spec.State Unit) (J' : JAtZ (L := L) arI AR Z H Cs Ac Lst D s2 a2 σb) [VxE Z] (hni : Entered σ)
+    (hS : SInvAll.SInvB σ) (hBA : BudgetAt σ σb true) (hnd : Fl4Spec.numDomains = 1) (hnib : Entered σb)
+    (hcnf : ∀ x, σb.kheap σb.curThread = some (.tcb x) → x.tcbFault = none)
+    (hqb : ∀ d p, σb.curThread ∉ σb.readyQueues d p)
+    (hA : P0.ArchTotal arI) (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄)
+    (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hM : MachPlat arI MR) (hKD : MRKeepD arI MR) (hMb : MR a2 σb.machineState)
+    {t2 rptr2 ep2 : U64} (hct2 : sched.cur_thread st s2 = ok t2)
+    (hrc2 : fastpath.reply_caps st s2 t2 = ok (some (rptr2, ep2)))
+    (hmid : ∃ (t : U64) (X8 : S) (a8 : A) (rptr ep : U64), sched.cur_thread st s2 = ok t ∧
+      syscall.handle_invocation st arI s2 a2 false false true true (L.mem s2 (regA t layout.reg.REPLY)) =
+        ok (.Ok (), X8, a8) ∧ RRMidSt (st := st) X8 t rptr ep) :
+    syscall.dispatch_syscall st arI s2 a2 fl4_abi.syscall.SysReplyRecv ⦃ r =>
+      ∃ y ∈ ((Fl4Spec.fl4HandleSyscall (Z := Unit) true .sysReplyRecv).run σb).1, y.1 = .ok () ∧
+        RelTopM (L := L) r.1 y.2 ∧ JStabR (L := L) arI AR Z H Cs r.1 r.2 y.2 ∧ MR r.2 y.2.machineState ⦄ := by
+  obtain ⟨i, found, g, hi, hls, hcap⟩ := (P1.reply_caps_some st hrc2).replyLookup
+  have hiv : i = L.mem s2 (regA t2 layout.reg.REPLY) := by
+    rw [P1.reg_ok] at hi; exact (P1.ok_inj_ff hi).symm
+  subst hiv
+  obtain ⟨t3, X8, a8, rptr, ep, hct3, hinv, hMs⟩ := hmid
+  have e23 : t3 = t2 := P1.ok_inj_ff (hct3.symm.trans hct2)
+  subst e23
+  have hME := J'.midEntry hnib hcnf
+  have hcq : MidRun.CQ σb.curThread σb :=
+    ⟨⟨rfl, fun x hx => ⟨hME.run x hx, hME.nf x hx⟩⟩, hqb, by rw [hnib.2]; intro e; cases e⟩
+  have hPQ : MidRun.JMidPerfHypQ true (Fl4Spec.toBl (L.mem s2 (regA t3 layout.reg.REPLY)).bv) σb :=
+    MidRun.jMidPerfHypQ_of2 hcq hME.nq (jPerfRegHyp_27b hnd hS hni.1 hBA _) (jPerfIrqSlotHyp_27b hnd hS hBA _)
+  exact dispatch_replyRecvJStF s2 a2 σb J' hnib hcnf hqb hA hmax htu hmb hM hKD hMb t3 hct2 found hls hcap hPQ
+    ⟨X8, a8, rptr, ep, hinv, hMs⟩
+
 set_option maxHeartbeats 16000000 in
 /-- (stpost) **The accepted ReplyRecv entry at stable ghosts** (module docstring). -/
 theorem kernel_entry_rrSt [Fl4Proofs.P1.PlainStore st] {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
@@ -153,123 +193,22 @@ theorem kernel_entry_rrSt [Fl4Proofs.P1.PlainStore st] {AR : A → Fl4Spec.Cr3 �
     syscall.handle_syscall_old st arI s a fl4_abi.syscall.SysReplyRecv ⦃ r =>
       ∃ σ', ((), σ') ∈ (Fl4Spec.fl4KernelEntrySyscall (Z := Unit) true .sysReplyRecv σ).1 ∧
         RJ (L := L) arI AR r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ JStab (L := L) arI AR Z H Cs r.1 r.2 σ' ⦄ := by
-  have hct := cur_thread_eq (L := L) s
-  generalize L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_THREAD) = ct at hct
-  obtain ⟨hcur, -⟩ := J.curEq hct
-  have hctT : ct ∈ Z.T := TopSR.cur_mem J.xtop.fin.1 hcur.symm
-  have hI := J.xtop.irelK J.ks J.buf
-  obtain ⟨x, hk, hTR⟩ := hI.1.tcb ct hctT
-  have hxs := hI.1.toE.at_tcb hctT hk
-  have hk' : σ.kheap σ.curThread = some (.tcb x) := by rw [hcur]; exact hk
-  -- the FaultIP write
-  unfold syscall.handle_syscall_old
-  rw [hct]; simp only [bind_ok]
-  refine WP.spec_bind (Endp.obj.Tcb.reg.spec s ct layout.reg.NEXT_IP) ?_
-  rintro nx hnx
-  have hnx' : obj.Tcb.reg st ct s layout.reg.NEXT_IP = ok nx := by rw [P1.reg_ok, hnx]; rfl
-  simp only [lift, bind_ok]
-  refine WP.spec_bind (Endp.obj.Tcb.set_reg.spec s ct layout.reg.FAULT_IP _) ?_
-  rintro s1 rfl
-  generalize hv : core.num.U64.wrapping_sub nx 2#u64 = v
-  have es1 : obj.Tcb.set_reg st ct s layout.reg.FAULT_IP v = ok (L.wr s (regA ct layout.reg.FAULT_IP) v) :=
-    P1.eq_of_spec_fd (Endp.obj.Tcb.set_reg.spec s ct layout.reg.FAULT_IP v)
-  have hvb : v.bv = x.tcbArch.tcbContext.userRegs .nextIP - 2 := by
-    rw [← hv, core.num.U64.wrapping_sub_bv_eq, hnx, ← hxs.regs .nextIP, regIdx_nextIP]; rfl
-  have hX2 := reg_wr_irel J.ip hI hctT hk Fl4Spec.Register.faultIP (by decide) v
-  rw [regIdx_faultIP] at hX2
-  obtain ⟨V0, J0⟩ := J.regWrJ hctT hk Fl4Spec.Register.faultIP v (by rw [regIdx_faultIP]; exact hX2)
-  rw [regIdx_faultIP, hvb] at J0
-  rw [← hcur] at J0
-  have hF : ((), faultIPSt σ σ.curThread x) ∈ (Fl4Spec.fl4SyscallFaultIP (Z := Unit) σ.curThread σ).1 := by
-    rw [fl4SyscallFaultIP_eq hk']; exact Set.mem_singleton _
-  have hni0 : Entered (faultIPSt σ σ.curThread x) := hni
-  have hBu := hB x hk'
-  -- the trap flag and the number range
-  refine WP.spec_bind (hflag ct v hct) ?_
-  rintro f hf
-  simp only [hf, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  rw [if_neg hn.range.1, if_neg hn.range.2]
-  -- budget_ok
-  have hAK := hARI.toARKeep
-  have hNSf := SInv.ns_fl4SyscallFaultIP σ.curThread σ hNS0 _ hF
-  have hBud := JAtZ.budgetOkB (σ0 := faultIPSt σ σ.curThread x) J0 hni0 hBu hNSf hAK hA hnd hmrt hmb hmax htu
-  have hBudS := JAtZ.budgetOkBSt (σ0 := faultIPSt σ σ.curThread x) J0 hni0 hBu hNSf hAK hA hnd hmrt hmb hmax htu
-  have hMK := hKD.toK
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (spec_and_eq hBud fun _ h => h) hBudS)
-    (budget_ok_mr hM hMK hA hR _)) ?_
-  rintro ⟨b, s2, a1⟩ ⟨⟨⟨⟨hTr, -⟩, hbeq⟩, hFaS⟩, hMRb⟩
-  cases b
-  · -- the budget check stops the system call
-    obtain ⟨z, hz, hz1, hJS⟩ := hFaS rfl
-    obtain ⟨b', σb⟩ := z
-    simp only at hz1; subst hz1
-    obtain ⟨Gb, Vb, Acb, Lstb, Db, Jb⟩ := hJS
-    show (do
-      let (s3, a2) ← (if false = true then syscall.dispatch_syscall st arI s2 a1 fl4_abi.syscall.SysReplyRecv
-        else ok (s2, a1))
-      syscall.finish st arI s3 a2) ⦃ _ ⦄
-    rw [if_neg (by decide)]
-    simp only [bind_ok]
-    have hx : ((.ok (), σb) : Except Unit Unit × Fl4Spec.State Unit) ∈ (specFront .sysReplyRecv σ).1 :=
-      mem_specFront hF (mem_handleE_ok (mem_fl4HandleEvent hz mem_whenE_false))
-    have F := hFin _ hx _ H Cs Acb Lstb Db s2 a1
-      ⟨ct, v, false, s2, a1, hct, hbeq, Or.inl ⟨rfl, rfl, rfl⟩⟩ Jb.toR
-    have hMσb := (budget_mr_at (σ0 := faultIPSt σ σ.curThread x) hM hnd hz hMRb hVI).1
-    exact WP.spec_mono (jat_finishJRNMSt s2 a1 σb Jb.toR (SInvN.ns_front true .sysReplyRecv hNS0 _ hx) F.hd hnd
-      hA F.vt hmb F.arch F.archNd F.fo F.sni F.send hT F.tail hmax htu hM hKD hMσb)
-      fun r ⟨σ', hmem, hRJ, hM', hSt⟩ => ⟨σ', mem_kentry hx hmem, hRJ, hM', hSt.mv⟩
-  · -- the system call runs: the accepted ReplyRecv dispatch
-    obtain ⟨σb, he, ekh, ect, ecs, eact, eidle, hCb, hOb, Ac', Lst', D', J'⟩ := hTr rfl
-    show (do
-      let (s3, a2) ← (if true = true then syscall.dispatch_syscall st arI s2 a1 fl4_abi.syscall.SysReplyRecv
-        else ok (s2, a1))
-      syscall.finish st arI s3 a2) ⦃ _ ⦄
-    rw [if_pos rfl]
-    have hb : (true, σb) ∈ (specBudget (faultIPSt σ σ.curThread x)).1 := by
-      unfold specBudget
-      rw [he]; exact Set.mem_singleton _
-    have hBA : BudgetAt σ σb true := ⟨_, hF, hb⟩
-    obtain ⟨hMRσb, -⟩ := budget_mr_at (σ0 := faultIPSt σ σ.curThread x) hM hnd
-      (show (true, σb) ∈ _ by rw [he]; exact Set.mem_singleton _) hMRb hVI
-    have hnib : Entered σb := ⟨by rw [ect, eidle]; exact hni0.1, by rw [eact]; exact hni0.2⟩
-    have hfr : KFrontB (L := L) arI s a s2 a1 := ⟨ct, v, hct, hbeq⟩
-    -- the accepted fast path at the dispatch state
-    obtain ⟨⟨s'', a''⟩, hrr⟩ := hacc ct nx s2 a1 hct hnx' (by rw [hv]; exact hbeq)
-    obtain ⟨t2, rptr2, ep2, hct2, hrc2, -⟩ := P1.reply_recv_acc st arI hrr
-    obtain ⟨i, found, g, hi, hls, hcap⟩ := (P1.reply_caps_some st hrc2).replyLookup
-    have hiv : i = L.mem s2 (regA t2 layout.reg.REPLY) := by
-      rw [P1.reg_ok] at hi; exact (P1.ok_inj_ff hi).symm
-    subst hiv
-    obtain ⟨t3, X8, a8, rptr, ep, hct3, hinv, hMs⟩ := rrMid_of arI hrr (hRPd ct nx _ s2 a1 hct hnx' (by rw [hv]; exact es1) hbeq)
-      (fun _ _ _ _ _ et hrc hC => P1.rrPl_lk arI (fun _ h => h) J'.bxi J'.lkTyped et hrc hC)
-      (J'.rrSum (rv_faultIP ekh hRV))
-    have e23 : t3 = t2 := P1.ok_inj_ff (hct3.symm.trans hct2)
-    subst e23
-    -- the dispatch state's entry facts (`KDispHypsKV27.to26`, `KDispHypsKV27b.to27`, `KDispHyps28M.to27M`)
-    obtain ⟨x0, hk0, -⟩ := hS.1.2
-    obtain ⟨-, ek0, ect0, -, -, eq0⟩ := BudgetAt.shape27 hnd hk0 hBA
-    have ek0' : σb.kheap = Function.update σ.kheap σ.curThread
-        (some (.tcb (setReg x0 .faultIP (x0.tcbArch.tcbContext.userRegs .nextIP - 2)))) := ek0
-    obtain ⟨-, hcnf⟩ := SInvAll.sinvB_disp (x' := setReg x0 .faultIP (x0.tcbArch.tcbContext.userRegs .nextIP - 2))
-      hS hni.1 hk0 rfl rfl ek0' ect0
-    have hqb : ∀ d p, σb.curThread ∉ σb.readyQueues d p := by rw [ect0, eq0]; exact hQ
-    have hME := J'.midEntry hnib hcnf
-    have hcq : MidRun.CQ σb.curThread σb :=
-      ⟨⟨rfl, fun x hx => ⟨hME.run x hx, hME.nf x hx⟩⟩, hqb, by rw [hnib.2]; intro e; cases e⟩
-    have hPQ : MidRun.JMidPerfHypQ true (Fl4Spec.toBl (L.mem s2 (regA t3 layout.reg.REPLY)).bv) σb :=
-      MidRun.jMidPerfHypQ_of2 hcq hME.nq (jPerfRegHyp_27b hnd hS hni.1 hBA _) (jPerfIrqSlotHyp_27b hnd hS hBA _)
-    refine WP.spec_bind (spec_and_eq (dispatch_replyRecvJStF s2 a1 σb J' hnib hcnf hqb hA hmax htu hmb hM hKD
-      hMRσb t3 hct2 found hls hcap hPQ ⟨X8, a8, rptr, ep, hinv, hMs⟩) fun _ h => h) ?_
-    rintro ⟨s3, a2⟩ ⟨⟨⟨u, σm⟩, hy, hy1, hRm, hJm, hMy⟩, hdeq⟩
-    simp only at hy1; subst hy1
-    obtain ⟨Gm, Vm, Acm, Lstm, Dm, JmR⟩ := JStabR.mv hJm
-    have hx : ((.ok (), σm) : Except Unit Unit × Fl4Spec.State Unit) ∈ (specFront .sysReplyRecv σ).1 :=
-      mem_specFront hF (mem_handleE_ok (mem_fl4HandleEvent hb (mem_whenE_true hy)))
-    have F := hFin _ hx _ H Cs Acm Lstm Dm s3 a2
-      ⟨ct, v, true, s2, a1, hct, hbeq, Or.inr ⟨rfl, hdeq⟩⟩ JmR
-    exact WP.spec_mono (jat_finishJRNMSt s3 a2 σm JmR (SInvN.ns_front true .sysReplyRecv hNS0 _ hx) F.hd hnd hA
-      F.vt hmb F.arch F.archNd F.fo F.sni F.send hT F.tail hmax htu hM hKD hMy)
-      fun r ⟨σ', hmem, hRJ, hM', hSt⟩ => ⟨σ', mem_kentry hx hmem, hRJ, hM', hSt.mv⟩
+  exact kernel_entry_dispSt s a σ J hni hR hVI hNS0 fl4_abi.syscall.SysReplyRecv .sysReplyRecv hn hflag hB hS hQ
+    hFin
+    (by
+      intro ct nx s2 a2 et hnx hb _ _ _ _ _ σb J' hnib hqb _ _ hMb hBA _ _ hcnf hkb
+      have es1 : obj.Tcb.set_reg st ct s layout.reg.FAULT_IP (core.num.U64.wrapping_sub nx 2#u64) =
+          ok (L.wr s (regA ct layout.reg.FAULT_IP) (core.num.U64.wrapping_sub nx 2#u64)) :=
+        P1.eq_of_spec_fd (Endp.obj.Tcb.set_reg.spec s ct layout.reg.FAULT_IP _)
+      -- the accepted fast path at the dispatch state
+      obtain ⟨⟨s'', a''⟩, hrr⟩ := hacc ct nx s2 a2 et hnx hb
+      obtain ⟨t2, rptr2, ep2, hct2, hrc2, -⟩ := P1.reply_recv_acc st arI hrr
+      obtain ⟨x0, hk0, -⟩ := hS.1.2
+      exact dispatch_rrMidSt s2 a2 σb J' hni hS hBA hnd hnib hcnf hqb hA hmax htu hmb hM hKD hMb hct2 hrc2
+        (rrMid_of arI hrr (hRPd ct nx _ s2 a2 et hnx es1 hb)
+          (fun _ _ _ _ _ et' hrc hC => P1.rrPl_lk arI (fun _ h => h) J'.bxi J'.lkTyped et' hrc hC)
+          (J'.rrSum (rv_faultIP (hkb x0 hk0) hRV))))
+    hARI hA hnd hM hKD hmrt hmb hT hmax htu
 
 
 end
