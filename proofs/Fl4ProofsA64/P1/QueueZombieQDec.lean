@@ -51,7 +51,7 @@ namespace ST
 local notation "wa" => core.num.U64.wrapping_add
 
 section deq
-variable {OS Vc Ub : Set U64} {Dm Fp : Set U64}
+variable {OS Vc Ub : Set U64} {Dm : Set U64}
 
 /-- **The generic `ZQ` loop at decode level** (domain and target stated at the decode start, its idle word and idle
 `SC` field; `Ty` at the decode start). -/
@@ -65,9 +65,9 @@ theorem syscall.decode_invocation.del_zq {A : Type _} {ar : machine.Arch A} (hP 
     (hK : FinK st ar (L.ksb s) Pt Ty K) (hTy : TyZ st (L.ksb s) Pt Ty)
     (hW : WuApart OS (L.ksb s)) (hIO : IrqOK OS Dm (L.ksb s))
     (hap : IrqStApart OS (L.ksb s)) (hN : IrqN st (L.ksb s) s) (hY : Ty s)
-    (hD : DomQ st K Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hD : DomQ st K Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
     (hf : capFam cap = .cnode) (hslot : slot ∈ OS) (hcap : obj.Slot.cap st slot s = ok cap)
-    (hk : TgtP st (fun x => XQ st K Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
+    (hk : TgtP st (fun x => XQ st K Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
       ¬ IslN (L.ksb s) x) s cap buf) :
     syscall.decode_invocation st ar s a fl4_abi.label.CNodeDelete len slot cap blk call don fp buf extra ⦃ r s' _ =>
       DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ∧ SlotTy st T Ω Sg H Rp Nt OS s' ∧
@@ -165,18 +165,18 @@ theorem syscall.decode_invocation.del_zp_ent {A : Type _} {ar : machine.Arch A} 
     (hJ : SlotTyEntP st T Cs Ω Sg H Rp Scs Nt Z P3Ok) {s : S} (hE : EntAt st P3Ok s) {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (D : DecPre st T Cs Ω H Sg Rp Scs Nt Z U Ac s cap extra) :
     ∃ OS Vc Ub, OSOK T Ω Sg OS ∧ SlotTy st T Ω Sg H Rp Nt OS s ∧ VcTy st T Cs Ω H Sg Scs Z Vc Ub s ∧
-      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm Fp : Set U64),
+      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm : Set U64),
         Dm ⊆ OS → DCan Dm → IrqOK OS Dm (L.ksb s) → IrqN st (L.ksb s) s →
-        DomP st Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s →
+        DomP st Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s →
         capFam cap = .cnode → slot ∈ OS → obj.Slot.cap st slot s = ok cap →
-        TgtP st (fun x => XP st Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧ ¬ IslN (L.ksb s) x) s
+        TgtP st (fun x => XP st Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧ ¬ IslN (L.ksb s) x) s
           cap buf →
         syscall.decode_invocation st ar s a fl4_abi.label.CNodeDelete len slot cap blk call don fp buf extra
           ⦃ r s' _ => DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ∧ SlotTy st T Ω Sg H Rp Nt OS s' ∧
             VcTy st T Cs Ω H Sg Scs Z Vc Ub s' ⦄ := by
   have q := D.bxi.1.choose_spec.choose_spec
   obtain ⟨OS, Vc, Ub, Pp, Tb, Pt, Lv, hO, hT, -, hap, hA, hV, hv, hW, hPp, hTb, hR, hY⟩ := hJ.entAt hE q.tcbs
-  exact ⟨OS, Vc, Ub, hO, hT, hv, fun a len slot blk call don fp buf Dm Fp hDO hDC hIO hN hD hf hs hc hk =>
+  exact ⟨OS, Vc, Ub, hO, hT, hv, fun a len slot blk call don fp buf Dm hDO hDC hIO hN hD hf hs hc hk =>
     syscall.decode_invocation.del_zp hP hO hA hV hDO hDC hPp hTb a len slot cap blk call don fp buf extra D hT hv
       hR hW hIO hap hN hY hD hf hs hc hk⟩
 
@@ -186,18 +186,18 @@ theorem syscall.decode_invocation.del_zqV_ent {A : Type _} {ar : machine.Arch A}
     (hJ : SlotTyEntP st T Cs Ω Sg H Rp Scs Nt Z P3Ok) {s : S} (hE : EntAt st P3Ok s) {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (D : DecPre st T Cs Ω H Sg Rp Scs Nt Z U Ac s cap extra) :
     ∃ OS Vc Ub, OSOK T Ω Sg OS ∧ SlotTy st T Ω Sg H Rp Nt OS s ∧ VcTy st T Cs Ω H Sg Scs Z Vc Ub s ∧
-      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm Fp : Set U64),
+      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm : Set U64),
         Dm ⊆ OS → DCan Dm → IrqOK OS Dm (L.ksb s) → IrqN st (L.ksb s) s →
-        DomQ st VsQ Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s →
+        DomQ st VsQ Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s →
         capFam cap = .cnode → slot ∈ OS → obj.Slot.cap st slot s = ok cap →
-        TgtP st (fun x => XQ st VsQ Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
+        TgtP st (fun x => XQ st VsQ Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
           ¬ IslN (L.ksb s) x) s cap buf →
         syscall.decode_invocation st ar s a fl4_abi.label.CNodeDelete len slot cap blk call don fp buf extra
           ⦃ r s' _ => DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ∧ SlotTy st T Ω Sg H Rp Nt OS s' ∧
             VcTy st T Cs Ω H Sg Scs Z Vc Ub s' ⦄ := by
   have q := D.bxi.1.choose_spec.choose_spec
   obtain ⟨OS, Vc, Ub, Pp, Tb, Pt, Lv, hO, hT, -, hap, hA, hV, hv, hW, hPp, hTb, hR, hY⟩ := hJ.entAt hE q.tcbs
-  exact ⟨OS, Vc, Ub, hO, hT, hv, fun a len slot blk call don fp buf Dm Fp hDO hDC hIO hN hD hf hs hc hk =>
+  exact ⟨OS, Vc, Ub, hO, hT, hv, fun a len slot blk call don fp buf Dm hDO hDC hIO hN hD hf hs hc hk =>
     syscall.decode_invocation.del_zq hP hO hA hV hDO hDC a len slot cap blk call don fp buf extra D hT hv hR
       (finK_vs hP hR hPp hTb) (tyz_vs hPp hTb) hW hIO hap hN hY hD hf hs hc hk⟩
 
@@ -207,18 +207,18 @@ theorem syscall.decode_invocation.del_zqT_ent {A : Type _} {ar : machine.Arch A}
     (hJ : SlotTyEntP st T Cs Ω Sg H Rp Scs Nt Z P3Ok) {s : S} (hE : EntAt st P3Ok s) {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (D : DecPre st T Cs Ω H Sg Rp Scs Nt Z U Ac s cap extra) :
     ∃ OS Vc Ub Pp : Set U64, OSOK T Ω Sg OS ∧ SlotTy st T Ω Sg H Rp Nt OS s ∧ VcTy st T Cs Ω H Sg Scs Z Vc Ub s ∧
-      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm Fp : Set U64),
+      ∀ (a : A) (len : U64) (slot : obj.Slot) (blk call don fp : Bool) (buf : U64) (Dm : Set U64),
         VsS1 st Pp s → Dm ⊆ OS → DCan Dm → IrqOK OS Dm (L.ksb s) → IrqN st (L.ksb s) s →
-        DomQ st PtQ Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s →
+        DomQ st PtQ Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s →
         capFam cap = .cnode → slot ∈ OS → obj.Slot.cap st slot s = ok cap →
-        TgtP st (fun x => XQ st PtQ Vc Dm Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
+        TgtP st (fun x => XQ st PtQ Vc Dm Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s ∧
           ¬ IslN (L.ksb s) x) s cap buf →
         syscall.decode_invocation st ar s a fl4_abi.label.CNodeDelete len slot cap blk call don fp buf extra
           ⦃ r s' _ => DecPost st T Cs Ω H Sg Rp Scs Nt Z Ac s r s' ∧ SlotTy st T Ω Sg H Rp Nt OS s' ∧
             VcTy st T Cs Ω H Sg Scs Z Vc Ub s' ⦄ := by
   have q := D.bxi.1.choose_spec.choose_spec
   obtain ⟨OS, Vc, Ub, Pp, Tb, Pt, Lv, hO, hT, -, hap, hA, hV, hv, hW, hPp, hTb, hR, hY⟩ := hJ.entAt hE q.tcbs
-  exact ⟨OS, Vc, Ub, Pp, hO, hT, hv, fun a len slot blk call don fp buf Dm Fp h1 hDO hDC hIO hN hD hf hs hc hk =>
+  exact ⟨OS, Vc, Ub, Pp, hO, hT, hv, fun a len slot blk call don fp buf Dm h1 hDO hDC hIO hN hD hf hs hc hk =>
     syscall.decode_invocation.del_zq (Ty := fun s' => VsTy st (L.ksb s) Pp Tb Lv s' ∧ VsS1 st Pp s') hP hO hA hV
       hDO hDC a len slot cap blk call don fp buf extra D hT hv hR (finK_pt hP hR hPp hTb) (tyz_s1 hPp hTb) hW hIO
       hap hN ⟨hY, h1⟩ hD hf hs hc hk⟩

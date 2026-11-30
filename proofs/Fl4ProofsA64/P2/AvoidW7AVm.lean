@@ -33,34 +33,55 @@ theorem k7_user {K : KLayout} {Vc : Set U64} {b : U64} : b ∈ (K7 K Vc).user �
 theorem k7_nu {K : KLayout} {Vc : Set U64} {b : U64} (h1 : b ∉ K.user) (h2 : ¬ V7A Vc b) : b ∉ (K7 K Vc).user :=
   fun h => (k7_user.1 h).elim h1 h2
 
+/-- `K` with the words of `U'` added to its user words (P2-A64X gen 19; `K7 K Vc` is `KU K (V7A Vc)` up to
+unfolding). -/
+def KU (K : KLayout) (U' : U64 → Prop) : KLayout := { K with user := {b | b ∈ K.user ∨ U' b} }
+
+theorem ku_user {K : KLayout} {U' : U64 → Prop} {b : U64} : b ∈ (KU K U').user ↔ b ∈ K.user ∨ U' b := Iff.rfl
+
+theorem ku_nu {K : KLayout} {U' : U64 → Prop} {b : U64} (h1 : b ∉ K.user) (h2 : ¬ U' b) : b ∉ (KU K U').user :=
+  fun h => (ku_user.1 h).elim h1 h2
+
 section vm
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {T Cs Ω U Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : KLayout}
 variable {Locks : S → U64 → Prop} {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {A : Type} {ar : machine.Arch A} {s : S}
 
+/-- **`VmPre` at `KU K U'`** (P2-A64X gen 19; `VmPre.k7` is its instance at `U' := V7A Vc`): the added words are
+region-`.none` words outside the kernel-state block and no ASID word `set_vm_root` may read. -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.VmPre.kU (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
+    {U' : U64 → Prop}
+    (hu : ∀ b, U' b → region K b = .none ∧ ¬ (K.ksb.val ≤ b.val ∧ b.val < K.ksb.val + 223488))
+    (ht : ∀ hi : U64, hi.val < 128 → ¬ U' (atAF (L.ksb s) hi) ∧ ∀ lo : U64, lo.val < 512 →
+      L.mem s (atAF (L.ksb s) hi) ≠ 0#u64 → ¬ U' (peAF (L.mem s (atAF (L.ksb s) hi)) lo)) :
+    VmPre st ar (KU K U') T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s :=
+  { P with
+    lay := { P.lay with user := fun b hb => (ku_user.1 hb).elim (P.lay.user b) (hu b) }
+    tab := fun hi hhi =>
+      ⟨⟨(P.tab hi hhi).1.1, ku_nu (P.tab hi hhi).1.2.1 (ht hi hhi).1, (P.tab hi hhi).1.2.2⟩,
+        fun lo hlo hne => ⟨((P.tab hi hhi).2 lo hlo hne).1,
+          ku_nu ((P.tab hi hhi).2 lo hlo hne).2.1 ((ht hi hhi).2 lo hlo hne), ((P.tab hi hhi).2 lo hlo hne).2.2⟩⟩ }
+
+/-- A rule-7 lock word is a region-`.none` word outside the kernel-state block (`VcNone`, `VcOut.ks`). -/
+theorem _root_.Fl4ProofsA64.P2.PathObl.VmPre.k7_hu (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s)
+    (hVn : VcNone K Vc) (hO : VcOut Vc (L.ksb s) (L.mem s)) :
+    ∀ b, V7A Vc b → region K b = .none ∧ ¬ (K.ksb.val ≤ b.val ∧ b.val < K.ksb.val + 223488) := by
+  have hf := P.lay.ksf
+  rintro b ⟨v, hv, hin, -⟩
+  refine ⟨hVn v hv b hin, fun ⟨h1, h2⟩ => hO.ks (core.num.U64.wrapping_sub b K.ksb) ?_ ⟨v, hv, ?_⟩⟩
+  · simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
+  · have e : core.num.U64.wrapping_add (L.ksb s) (core.num.U64.wrapping_sub b K.ksb) = b := by
+      rw [← P.kb]
+      apply UScalar.eq_of_val_eq
+      simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]
+      omega
+    rw [e]; exact hin
+
 /-- **`VmPre` at `K7 K Vc`** (module docstring). -/
 theorem _root_.Fl4ProofsA64.P2.PathObl.VmPre.k7 (P : VmPre st ar K T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s) (hVn : VcNone K Vc)
-    (hO : VcOut Vc (L.ksb s) (L.mem s)) : VmPre st ar (K7 K Vc) T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s := by
-  have hf := P.lay.ksf
-  have hu : ∀ b ∈ (K7 K Vc).user, region K b = .none ∧ ¬ (K.ksb.val ≤ b.val ∧ b.val < K.ksb.val + 223488) := by
-    intro b hb
-    rcases k7_user.1 hb with hb | ⟨v, hv, hin, -⟩
-    · exact P.lay.user b hb
-    refine ⟨hVn v hv b hin, fun ⟨h1, h2⟩ => hO.ks (core.num.U64.wrapping_sub b K.ksb) ?_ ⟨v, hv, ?_⟩⟩
-    · simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
-    · have e : core.num.U64.wrapping_add (L.ksb s) (core.num.U64.wrapping_sub b K.ksb) = b := by
-        rw [← P.kb]
-        apply UScalar.eq_of_val_eq
-        simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]
-        omega
-      rw [e]; exact hin
-  exact { P with
-    lay := { P.lay with user := hu }
-    tab := fun hi hhi =>
-      ⟨⟨(P.tab hi hhi).1.1, k7_nu (P.tab hi hhi).1.2.1 (hO.n7at hhi), (P.tab hi hhi).1.2.2⟩,
-        fun lo hlo hne => ⟨((P.tab hi hhi).2 lo hlo hne).1,
-          k7_nu ((P.tab hi hhi).2 lo hlo hne).2.1 (hO.n7pool hhi hne hlo), ((P.tab hi hhi).2 lo hlo hne).2.2⟩⟩ }
+    (hO : VcOut Vc (L.ksb s) (L.mem s)) : VmPre st ar (K7 K Vc) T Cs Ω U H Sg Rp Scs Nt Z Ac Locks s :=
+  P.kU (P.k7_hu hVn hO) fun hi hhi => ⟨hO.n7at hhi, fun lo hlo hne => hO.n7pool hhi hne hlo⟩
 
 /-- `K7 K Vc`'s cut read set is `K`'s with the rule-7 read cut. -/
 theorem vRS_k7 : vRS st (K7 K Vc) vcpuOf Locks s = rs7 Vc (rsW K vcpuOf (VmRS (st := st) K Locks s)) := by

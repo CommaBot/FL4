@@ -350,7 +350,7 @@ end setz
 /-! ## `fin` -/
 
 section zq
-variable {OS Vc Ub D Fp : Set U64} {kb : U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {OS Vc Ub D : Set U64} {kb : U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
@@ -420,14 +420,14 @@ theorem finXQM (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hIO : IrqOK OS D (L.ksb s0))
     (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS)
     {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool)
+    (hX : ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool)
     (hm : MdbS st OS s) (hf : cdt.is_final_capability_with_cap st s x c = ok fin) :
     objects.finalise_cap st ar s a c fin false ⦃ r => MdbS st OS r.2.1 ∧
       ∀ p t n, r.1.1 = .Zombie p t n → ZrA st OS r.2.1 x p t ⦄ := by
   have hcx : capA st s x = c := okinj ((capA_eq s x).symm.trans hc)
   obtain ⟨G, hM, hRO, hKA, hNL, hC⟩ := hm
   have hm : MdbS st OS s := ⟨G, hM, hRO, hKA, hNL, hC⟩
-  rcases hX with ⟨hz, -⟩ | ⟨-, hk'⟩
+  rcases hX with ⟨hz, -⟩ | hk'
   swap
   · refine WP.spec_mono (hK s a c fin hY hk hk') ?_
     rintro r ⟨e, w, -⟩
@@ -495,7 +495,7 @@ theorem LoopMZ.mdb (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart S
     (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0))
     (hap : IrqStApart OS (L.ksb s0)) :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (ZrA st OS) (MdbS st OS) where
   fin s a x c f hC m hx hc hX hf := finXQM hP hO hA hV hR hK hC hIO hX.2.2 hX.2.1 hC.ksb hx hc hX.1 a f m hf
   zz _ _ _ _ _ hc := zr_z hc
@@ -514,7 +514,7 @@ theorem cdt.delete.zqIGTmdbF (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hm : MdbS st OS s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
       MdbS st OS r.2.1 ⦄ :=
@@ -530,11 +530,11 @@ theorem cdt.delete_deferred.zqGmdbF (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hm : MdbS st OS s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ MdbS st OS r.2.1 ⦄ :=
   cdt.delete_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
     (LoopMZ.mdb hP hO hA hV hDO hDC hR hK hW hIO hap) hm

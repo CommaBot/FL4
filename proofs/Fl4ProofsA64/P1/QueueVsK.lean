@@ -56,7 +56,7 @@ namespace R
 namespace ST
 
 section vsk
-variable {OS Vc Ub D Fp : Set U64} {kb : U64} {Pp Tb Pt : Set U64} {Lv : U64 → Nat}
+variable {OS Vc Ub D : Set U64} {kb : U64} {Pp Tb Pt : Set U64} {Lv : U64 → Nat}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- **An ASID-pool cap's finalisation** (any finality): `(Null, Null)`, writes only `VsR` words, a `VsZ` step. -/
@@ -143,8 +143,8 @@ theorem cdt.delete.zqV (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st VsQ Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st VsQ Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st VsQ Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st VsQ Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.zq hP hO hA hV hDO hDC hR (finK_vs hP hR hPp hTb) (tyz_vs hPp hTb) hW hIO hap h hx hxI hD hX hN hY
@@ -156,13 +156,13 @@ theorem cdt.delete.threadQV (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x p : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st VsQ Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st VsQ Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ BufS T) (hxB : x ∉ BufS T)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.threadQ hP hO hA hV hDO hDC hR (finK_vs hP hR hPp hTb) (tyz_vs hPp hTb) hW hIO hap h hx hxI hD hN hY
-    hc hid hpF hcov
+    hc hid hpF hxB hcov
 
 /-- **The exposed `cdt.delete` of a slot of `OS` whose cap is `ZQ PtQ` over a domain of `ZQ PtQ` caps keeps `JV`**
 (covered slots may also hold page-table caps, mapped or not; Stage-1 pools only, `VsS1`, at the start state). -/
@@ -172,8 +172,8 @@ theorem cdt.delete.zqT (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st PtQ Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st PtQ Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st PtQ Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st PtQ Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h1 : VsS1 st Pp s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.zq (Ty := fun s => VsTy st (L.ksb s0) Pp Tb Lv s ∧ VsS1 st Pp s) hP hO hA hV hDO hDC hR
@@ -186,13 +186,13 @@ theorem cdt.delete.threadQT (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x p : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st PtQ Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st PtQ Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h1 : VsS1 st Pp s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ BufS T) (hxB : x ∉ BufS T)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.threadQ (Ty := fun s => VsTy st (L.ksb s0) Pp Tb Lv s ∧ VsS1 st Pp s) hP hO hA hV hDO hDC hR
-    (finK_pt hP hR hPp hTb) (tyz_s1 hPp hTb) hW hIO hap h hx hxI hD hN ⟨hY, h1⟩ hc hid hpF hcov
+    (finK_pt hP hR hPp hTb) (tyz_s1 hPp hTb) hW hIO hap h hx hxI hD hN ⟨hY, h1⟩ hc hid hpF hxB hcov
 
 end vsk
 

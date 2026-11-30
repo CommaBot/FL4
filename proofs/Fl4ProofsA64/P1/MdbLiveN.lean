@@ -335,37 +335,36 @@ theorem StBM.trans {s1 s2 s3 : S} (h1 : StBM st T Rp s1 s2) (h2 : StBM st T Rp s
      exact ⟨e1.trans e3, e2.trans e4⟩,
    fun r hr r0 h => h1.rtcb r hr r0 (h2.rtcb r hr r0 h)⟩
 
-/-- (gen 88) **Endpoint / notification states are monotone when the blocked threads are**: a thread blocked after was blocked
-before, in the same state, on the same object (both ends `BlkOK`; QueueSchedInv's `EpsWit`: a non-idle endpoint and a
-waiting notification have a non-empty queue of threads blocked on them, and conversely). -/
-theorem epS_mono {Ac' : Set U64} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
-    (h' : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac' s')
+/-- (gen 121) `epS_mono` between `BlkOKX` states (its proof, moved): the threads blocked after are off the start's
+queue exclusion. -/
+theorem epS_monoX {Ac' X X' : Set U64} {s s' : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac X s)
+    (h' : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac' X' s')
     (hm : ∀ y ∈ T, Blocked (L.mem s' (stA y)) →
-      L.mem s' (stA y) = L.mem s (stA y) ∧ L.mem s' (blockA y) = L.mem s (blockA y)) :
+      L.mem s' (stA y) = L.mem s (stA y) ∧ L.mem s' (blockA y) = L.mem s (blockA y) ∧ y ∉ X) :
     (∀ e, H e = some .ep → L.epState s' e ≠ 0#u64 → L.epState s e ≠ 0#u64) ∧
       (∀ n, H n = some .ntfn → L.epState s' n = 1#u64 → L.epState s n = 1#u64) := by
   obtain ⟨E, EQ, w⟩ := h.1.choose_spec.choose_spec.eps
   obtain ⟨E', EQ', w'⟩ := h'.1.choose_spec.choose_spec.eps
   have key : ∀ e, (H e = some .ep ∨ H e = some .ntfn) → EQ' e ≠ [] →
-      ∃ y ∈ EQ e, y ∈ T ∧ L.mem s (blockA y) = e ∧ Blocked (L.mem s (stA y)) := by
+      ∃ y ∈ EQ e, y ∈ T ∧ L.mem s (blockA y) = e ∧ Blocked (L.mem s (stA y)) ∧ y ∉ X := by
     intro e he hne
     have he' : e ∈ E' := (w'.2.2.2.2.2.2.2.1 e).2 he
     obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil _ hne
     obtain ⟨-, hb, hB⟩ := w'.2.2.2.1 e he' y hy
     have hyT : y ∈ T := (w'.1 e he').2.2.mem y hy
-    obtain ⟨e1, e2⟩ := hm y hyT hB
+    obtain ⟨e1, e2, hyX⟩ := hm y hyT hB
     rw [e1] at hB
     rw [e2] at hb
-    have := (w.2.2.2.2.1 y hyT (Set.notMem_empty _) hB).2
+    have := (w.2.2.2.2.1 y hyT hyX hB).2
     rw [hb] at this
-    exact ⟨y, this, hyT, hb, hB⟩
+    exact ⟨y, this, hyT, hb, hB, hyX⟩
   have ne10 : (1#u64) ≠ 0#u64 := fun e0 => by have := congrArg UScalar.val e0; simp at this
   have ne20 : (2#u64) ≠ 0#u64 := fun e0 => by have := congrArg UScalar.val e0; simp at this
   refine ⟨fun e he hs => ?_, fun n hn hs => ?_⟩
   · have heE : e ∈ E := (w.2.2.2.2.2.2.2.1 e).2 (Or.inl he)
     have hne : EQ' e ≠ [] := fun e0 =>
       hs ((w'.2.2.2.2.2.2.2.2.2.2 e ((w'.2.2.2.2.2.2.2.1 e).2 (Or.inl he)) e0).1 he)
-    obtain ⟨y, hy, -, -, hB⟩ := key e (Or.inl he) hne
+    obtain ⟨y, hy, -, -, hB, -⟩ := key e (Or.inl he) hne
     obtain ⟨c1, c2, c3⟩ := w.2.2.2.2.2.2.2.2.2.1 e heE y hy
     rcases hB with b | b | b
     · rw [c1 b]; exact ne10
@@ -374,14 +373,25 @@ theorem epS_mono {Ac' : Set U64} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt
   · have heE : n ∈ E := (w.2.2.2.2.2.2.2.1 n).2 (Or.inr hn)
     have hne : EQ' n ≠ [] := fun e0 =>
       (w'.2.2.2.2.2.2.2.2.2.2 n ((w'.2.2.2.2.2.2.2.1 n).2 (Or.inr hn)) e0).2 hn hs
-    obtain ⟨y, hy, hyT, hb, hB⟩ := key n (Or.inr hn) hne
+    obtain ⟨y, hy, hyT, hb, hB, hyX⟩ := key n (Or.inr hn) hne
     obtain ⟨-, -, c3⟩ := w.2.2.2.2.2.2.2.2.2.1 n heE y hy
     rcases hB with b | b | b
-    · have := w.2.2.2.2.2.1 y hyT (Set.notMem_empty _) (Or.inl b)
+    · have := w.2.2.2.2.2.1 y hyT hyX (Or.inl b)
       rw [hb, hn] at this; cases this
-    · have := w.2.2.2.2.2.1 y hyT (Set.notMem_empty _) (Or.inr b)
+    · have := w.2.2.2.2.2.1 y hyT hyX (Or.inr b)
       rw [hb, hn] at this; cases this
     · exact c3 b
+
+/-- (gen 88) **Endpoint / notification states are monotone when the blocked threads are**: a thread blocked after was blocked
+before, in the same state, on the same object (both ends `BlkOK`; QueueSchedInv's `EpsWit`: a non-idle endpoint and a
+waiting notification have a non-empty queue of threads blocked on them, and conversely). -/
+theorem epS_mono {Ac' : Set U64} {s s' : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (h' : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac' s')
+    (hm : ∀ y ∈ T, Blocked (L.mem s' (stA y)) →
+      L.mem s' (stA y) = L.mem s (stA y) ∧ L.mem s' (blockA y) = L.mem s (blockA y)) :
+    (∀ e, H e = some .ep → L.epState s' e ≠ 0#u64 → L.epState s e ≠ 0#u64) ∧
+      (∀ n, H n = some .ntfn → L.epState s' n = 1#u64 → L.epState s n = 1#u64) :=
+  epS_monoX h h' fun y hy hb => ⟨(hm y hy hb).1, (hm y hy hb).2, Set.notMem_empty _⟩
 
 /-- (gen 88) **The endpoint finaliser's monotone words** off `p`: `StBM`'s `STATE` and reply `TCB` words, the
 endpoint and notification states. -/
@@ -682,7 +692,8 @@ theorem fin_ntfn.live (s : S) (a : A) (n b0 : U64) (b1 b2 : Bool)
   have kO : OSKeep st OS s r.2.1 := OSKeep.of_kw7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA
     (fun e he => by rw [Set.mem_singleton_iff.1 he]; exact Or.inr hH) (WritesIn.mono fk fun _ hb => K8.KW.to7 hb)
   refine ⟨⟨Y.dbg.lv hz f fun y j hj => ?_, Y.yld.lv hX.2.2.yt f (fun y j hj => ?_) fun c j hj => ?_⟩,
-    VR.lv hX.2.1 f (fun c j hj => ?_) (fun _ _ hj => hj) kB, Ly.of_ub f.ksb f.idle (UBm.keepO kO), ?_⟩
+    VR.lv hX.2.1 f (fun c j hj => ?_) (fun _ _ hj => hj) kB,
+    Ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT (by simp [FinNtX])) (UBm.keepO kO), ?_⟩
   · simp only [FinNtX] at hj; omega
   · simp only [FinNtX] at hj; omega
   · simp only [FinNtX] at hj; omega

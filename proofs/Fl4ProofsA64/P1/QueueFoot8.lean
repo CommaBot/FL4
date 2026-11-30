@@ -41,8 +41,8 @@ namespace K8
 /-- The words the kernel operations write (relative to the nodes of `s0`). -/
 def KW (st : machine.Store S) [L : LawfulStore st] (T Cs Sg Scs : Set U64) (Z : U64 → Nat) (Es : Set U64)
     (s0 : S) (b : U64) : Prop :=
-  (∃ y ∈ T, ∃ K : U64, 224 ≤ K.val ∧ K.val < 4096 ∧ K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672) ∧
-    b = core.num.U64.wrapping_add y K) ∨
+  (∃ y ∈ T, ∃ K : U64, 224 ≤ K.val ∧ K.val < 4096 ∧ K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672 ∧
+    K.val ≠ 3512) ∧ b = core.num.U64.wrapping_add y K) ∨
   (∃ c ∈ Cs, ∃ o : U64, o.val < 4288 ∧ o.val ≠ 88 ∧ b = L.nodeAt s0 c o) ∨
   b ∈ Sg ∨ (∃ c ∈ Scs, InSC c (Z c) b) ∨
   (∃ e ∈ Es, b = epHeadA e ∨ b = epTSA e)
@@ -90,7 +90,7 @@ theorem Foot.of {s s' : S} {B : U64 → Prop} (h : WritesIn st s s' B) (hB : ∀
 
 -- g32: copied from QueueFoot:75-77 (`kw_field`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
 theorem kw_field {s : S} {y K : U64} (hy : y ∈ T) (hK : 224 ≤ K.val) (hK' : K.val < 4096)
-    (hKd : K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672)) :
+    (hKd : K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672 ∧ K.val ≠ 3512)) :
     KW st T Cs Sg Scs Z Es s (core.num.U64.wrapping_add y K) := Or.inl ⟨y, hy, K, hK, hK', hKd.1, hKd.2, rfl⟩
 
 -- g32: copied from QueueFoot:79-81 (`kw_node`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
@@ -116,7 +116,7 @@ theorem foot_wr {s : S} {a v : U64} (ha : Aligned a) (hk : KW st T Cs Sg Scs Z E
 
 -- g32: copied from QueueFoot:95-98 (`foot_field`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
 theorem foot_field {s : S} {y K v : U64} (hT : TcbPlaced T) (hy : y ∈ T) (hK : 224 ≤ K.val) (hK' : K.val < 4096)
-    (hK8 : K.val % 8 = 0) (hKd : K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672)) :
+    (hK8 : K.val % 8 = 0) (hKd : K.val ≠ 3576 ∧ (K.val ≠ 3584 ∧ K.val ≠ 3664 ∧ K.val ≠ 3672 ∧ K.val ≠ 3512)) :
     Foot st T Cs Sg Scs Z Es s (L.wr s (core.num.U64.wrapping_add y K) v) :=
   foot_wr (field_aligned (hT y hy) hK' hK8) (kw_field hy hK hK' hKd)
 
@@ -160,8 +160,8 @@ abbrev FootB (st : machine.Store S) [L : LawfulStore st] (T Cs Sg Scs : Set U64)
 
 -- g32: copied from QueueFoot:159-163 (`KWB.kw`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
 theorem KWB.kw8 {s0 : S} {b : U64} (h : KWB st T Cs Sg Scs Z Es s0 b) : KW st T Cs Sg Scs Z Es s0 b := by
-  rcases h with ⟨y, hy, K, h1, h2, h3, h4, -, e⟩ | h | h
-  · exact Or.inl ⟨y, hy, K, h1, h2, h3, h4, e⟩
+  rcases h with ⟨y, hy, K, h1, h2, h3, h4, h5, e⟩ | h | h
+  · exact Or.inl ⟨y, hy, K, h1, h2, h3, ⟨h4.1, h4.2.1, h4.2.2, h5⟩, e⟩
   · exact Or.inr (Or.inl h)
   · exact Or.inr (Or.inr h)
 
@@ -1588,10 +1588,9 @@ theorem regW_all {s : S} {t K v : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac
     ⟨hSg.sub, fun b hb => by rw [L.ksb_wr]; exact hSg.ks b hb, fun o h1 h2 => by rw [L.ksb_wr]; exact hSg.ksΩ o h1 h2⟩⟩,
     foot_field h0.tcbs ht (by omega) (by omega) hK8 (by omega), ani_field h0.tcbs (h0.nodes _ h0.cur) ht (by omega) hK8⟩
 
--- g32: copied from QueueFinal:1265-1291 (`consumedW_all`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
-/-- A write of an SC's `CONSUMED` word. -/
-theorem consumedW_all {s : S} {c v : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hc : c ∈ Scs) :
-    BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) ∧
+/-- (gen 120) `consumedW_all` from a `BlkOKX` state, keeping it (its proof, moved). -/
+theorem consumedW_allX {Xq : Set U64} {s : S} {c v : U64} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) (hc : c ∈ Scs) :
+    BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) ∧
       Foot st T Cs Sg Scs Z ∅ s (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) ∧
       ANI st s (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
@@ -1617,12 +1616,19 @@ theorem consumedW_all {s : S} {c v : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z
   · subst e; omega
   · have := hO.scDisj c hc c' hc' e; omega
 
--- g32: copied from QueueFinal:1297-1313 (`schedcontext.update_consumed.blk`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
-/-- `update_consumed`. -/
-theorem schedcontext.update_consumed.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
-    (c : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hc : c ∈ Scs) :
+-- g32: copied from QueueFinal:1265-1291 (`consumedW_all`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
+/-- A write of an SC's `CONSUMED` word. -/
+theorem consumedW_all {s : S} {c v : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hc : c ∈ Scs) :
+    BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) ∧
+      Foot st T Cs Sg Scs Z ∅ s (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) ∧
+      ANI st s (L.wr s (core.num.U64.wrapping_add c layout.sc.CONSUMED) v) :=
+  consumedW_allX h hc
+
+/-- (gen 120) `update_consumed.blk` from a `BlkOKX` state, keeping it (its proof, moved). -/
+theorem schedcontext.update_consumed.blkX {Xq : Set U64} {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (c : U64) (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) (hc : c ∈ Scs) :
     schedcontext.update_consumed st ar s a c ⦃ r =>
-      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.2 ∧ Foot st T Cs Sg Scs Z ∅ s r.2 ∧ ANI st s r.2 ⦄ := by
+      BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq r.2 ∧ Foot st T Cs Sg Scs Z ∅ s r.2 ∧ ANI st s r.2 ⦄ := by
   unfold schedcontext.update_consumed
   step with obj.Sc.consumed.spec as ⟨x, _hx⟩
   split
@@ -1630,11 +1636,19 @@ theorem schedcontext.update_consumed.blk {A : Type _} {ar : machine.Arch A} (hA 
     refine WP.spec_bind (obj.Sc.set_consumed.spec' s c y) fun s1 e1 => ?_
     subst e1
     refine WP.spec_bind (hA.ticks_to_us a _) fun i _ => ?_
-    exact (WP.spec_ok _).2 (consumedW_all h hc)
+    exact (WP.spec_ok _).2 (consumedW_allX h hc)
   · refine WP.spec_bind (obj.Sc.set_consumed.spec' s c 0#u64) fun s1 e1 => ?_
     subst e1
     refine WP.spec_bind (hA.ticks_to_us a _) fun i _ => ?_
-    exact (WP.spec_ok _).2 (consumedW_all h hc)
+    exact (WP.spec_ok _).2 (consumedW_allX h hc)
+
+-- g32: copied from QueueFinal:1297-1313 (`schedcontext.update_consumed.blk`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
+/-- `update_consumed`. -/
+theorem schedcontext.update_consumed.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (c : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hc : c ∈ Scs) :
+    schedcontext.update_consumed st ar s a c ⦃ r =>
+      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.2 ∧ Foot st T Cs Sg Scs Z ∅ s r.2 ∧ ANI st s r.2 ⦄ :=
+  schedcontext.update_consumed.blkX hA s a c h hc
 
 -- g32: copied from QueueFinal:1315-1320 (`regW_spec`), KW-family names over `K8` (TCB bound 224, no 3664 / 3672)
 theorem regW_spec {s : S} {t r v : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (ht : t ∈ T)

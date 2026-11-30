@@ -47,7 +47,7 @@ theorem StZ.restart (hH : HeapOK H) (hO : OSOK H.tcbs H.omega Sg OS) {X : Set U6
     StZ st H Cs OS s2 := by
   obtain ⟨⟨hS, hR, hV, hZ, hC⟩, hz, hK⟩ := h
   exact ⟨⟨MdbST.keepO hO hS k, UtRev.keep hR k, ValidUntypedA.keepO hV k,
-    UtZeroA.stt hH hV hZ q.curT (KsOffA.hnS hK q) k w, CoverA.keepO hC k⟩,
+    UtZeroA.stt hH hV hZ q.curT (KsOffA.hnS hK q) k w, CoverA.keepO hC k w.1⟩,
     ZombiesFinal.recap hz fun _ hy => Or.inl (k.capA hy), KsOffA.of_ub hK w.1 (UBm.keepO k)⟩
 
 /-- **The restart's equation gives its frame** (`sched.set_thread_state.vckW2`, `stt_osk`). -/

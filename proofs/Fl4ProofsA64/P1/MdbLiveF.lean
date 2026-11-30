@@ -44,6 +44,13 @@ MdbLive's strengthened `ValidReplies` (proof only).
 
 (gen 85) `LvC.sgC` / `LvC.sgN` (every SC / notification liveness word is a word of `Sg`) factored out of
 `LvF.of_fr` (proof only).
+
+(gen 101) **`LvF.idleSc`**: the idle thread's `SC` word across an `LvF` step that does not write it (for MdbLive's
+`A64Layout.idleScIn`, through `A64Layout.of_ub`).
+
+(gen 105) **`ScRV`** (the frame, `p`'s `REPLY` word and the unbound reply's `NEXT` null: the part of `ScFinV` the reply
+stacks read) and **`ScRV.vr`** (`ScFinV.vr`'s proof, moved; `ScFinV.vr` its instance, statement unchanged), for
+MdbDfM's SchedContext Unbind.
 -/
 import Fl4ProofsA64.P1.MdbLiveS
 open Aeneas Aeneas.Std Result
@@ -130,6 +137,12 @@ theorem LvF.trans {s1 s2 s3 : S} (f : LvF st T Cs Rp Scs Nt X s1 s2) (g : LvF st
     fun y hy K hK hx => (g.n y hy K hK fun h => hx (Or.inr h)).trans (f.n y hy K hK fun h => hx (Or.inl h)),
     fun y hy K hK hx => (g.r y hy K hK fun h => hx (Or.inr h)).trans (f.r y hy K hK fun h => hx (Or.inl h))⟩
 
+/-- (gen 101) **The idle thread's `SC` word across an `LvF` step** (the idle thread in `T`, its `SC` word off
+`X`). -/
+theorem LvF.idleSc {s s' : S} (f : LvF st T Cs Rp Scs Nt X s s') (hi : L.idleW s ∈ T)
+    (hx : ¬ X.t (L.idleW s) 3464) : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s)) := by
+  rw [f.idle]; exact f.t _ hi 3464#u64 (by unfold LvO; simp) (by simpa using hx)
+
 theorem LvF.mono {s s' : S} (f : LvF st T Cs Rp Scs Nt X s s') (h : X.le Y) : LvF st T Cs Rp Scs Nt Y s s' :=
   ⟨f.ksb, f.cpu, f.idle, f.hd, fun y hy K hK hx => f.t y hy K hK fun e => hx (h.1 _ _ e),
     fun y hy K hK hx => f.c y hy K hK fun e => hx (h.2.1 _ _ e),
@@ -153,9 +166,13 @@ structure LvC (st : machine.Store S) [L : LawfulStore st] (T Cs Ω Sg Rp Scs Nt 
   sub : ∀ b ∈ Sg, b ∈ Ω
   om : ∀ b ∈ Ω, OutsideObjs st T Cs s b
 
-theorem LvC.of_blk {s : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) : LvC st T Cs Ω Sg Rp Scs Nt Z s :=
+/-- (gen 120) `LvC.of_blk` from a `BlkOKX` state (the queue exclusion is not read). -/
+theorem LvC.of_blkX {Xq : Set U64} {s : S} (h : BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac Xq s) : LvC st T Cs Ω Sg Rp Scs Nt Z s :=
   ⟨h.1.choose_spec.choose_spec.tcbs, h.1.choose_spec.choose_spec.nodes, h.1.choose_spec.choose_spec.cur,
     h.2.2.1.1, h.2.2.2.2.sub, h.1.choose_spec.choose_spec.omega⟩
+
+theorem LvC.of_blk {s : S} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) : LvC st T Cs Ω Sg Rp Scs Nt Z s :=
+  LvC.of_blkX h
 
 theorem LvC.of_ksb {s s' : S} (C : LvC st T Cs Ω Sg Rp Scs Nt Z s) (hk : L.ksb s' = L.ksb s)
     (hc : L.cpu s' = L.cpu s) : LvC st T Cs Ω Sg Rp Scs Nt Z s' :=
@@ -959,9 +976,16 @@ theorem BorK.of_lv {X : LvX} {s s' : S} (f : LvF st T Cs Rp Scs Nt X s s') (hT :
   rw [f.t t ht 3328#u64 (by unfold LvO; simp) fun h => hT _ _ h (by simp)]
   exact e
 
-/-- **After the SC finaliser the reply stacks are valid again**; (gen 82) with MdbLive's stack symmetry and rank
-(`p ∈ H.scs`: S1 at `p` names the unbound head, so no other SC's top and no `PREV` link is that head). -/
-theorem ScFinV.vr (V : ScFinV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : ValidReplies st H s)
+/-- (gen 105) **The part of `ScFinV` the reply stacks read**: the frame, `p`'s `REPLY` word null, the unbound reply's
+`NEXT` null (also met by SchedContext Unbind's `unbind_all_tcbs` / `unbind_ntfn` / `unbind_reply`). -/
+structure ScRV (st : machine.Store S) [L : LawfulStore st] (T Cs Rp Scs Nt : Set U64) (p : U64) (s s' : S) :
+    Prop where
+  f : LvF st T Cs Rp Scs Nt (FinScX st p s) s s'
+  reply : L.mem s' (scReplyA p) = 0#u64
+  rnext : L.mem s (scReplyA p) ≠ 0#u64 → L.mem s' (rNextA (L.mem s (scReplyA p))) = 0#u64
+
+/-- (gen 105) **After an `ScRV` step the reply stacks are valid again** (`ScFinV.vr`'s proof, moved). -/
+theorem ScRV.vr (V : ScRV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : ValidReplies st H s)
     (hRI : ReplyInv st H.tcbs H.replies H.scs s) (h0 : H 0#u64 = none) (hp : p ∈ H.scs) :
     ValidReplies st H s' := by
   have oR : LvSO layout.sc.REPLY.val := by unfold LvSO; simp [layout.sc.REPLY]
@@ -1020,6 +1044,14 @@ theorem ScFinV.vr (V : ScFinV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : Vali
     rw [kn r hr er] at hr0 hb ⊢
     exact hf r hr hr0 hb
 
+/-- **After the SC finaliser the reply stacks are valid again**; (gen 82) with MdbLive's stack symmetry and rank
+(`p ∈ H.scs`: S1 at `p` names the unbound head, so no other SC's top and no `PREV` link is that head); (gen 105)
+`ScRV.vr`. -/
+theorem ScFinV.vr (V : ScFinV st H.tcbs Cs H.replies H.scs Nt p s s') (VR : ValidReplies st H s)
+    (hRI : ReplyInv st H.tcbs H.replies H.scs s) (h0 : H 0#u64 = none) (hp : p ∈ H.scs) :
+    ValidReplies st H s' :=
+  ScRV.vr ⟨V.f, V.reply, V.rnext⟩ VR hRI h0 hp
+
 /-- **After the SC finaliser `p` is dead.** -/
 theorem ScFinV.dead (V : ScFinV st H.tcbs Cs Rp H.scs Nt p s s') (Y : YieldS st H.tcbs H.scs s)
     (hp : p ∈ H.scs) (hp0 : p ≠ 0#u64) (h0 : H 0#u64 = none) : ¬ LiveQ st H Cs s' p := by
@@ -1074,8 +1106,16 @@ theorem fin_sc.live (hA : P0.ArchTotal ar) (s : S) (a : A) (p x : U64)
   rintro r ⟨V, -, -, -, f⟩
   have k : OSKeep st OS s r.2.1 := OSKeep.of_kw7 hOS h.1.choose_spec.choose_spec h.2.2.2.2.sub hSA
     (fun _ he => absurd he (Set.notMem_empty _)) (WritesIn.mono f fun _ hb => K8.KW.to7 hb)
+  have hiT : L.idleW s ∈ H.tcbs := h.1.choose_spec.choose_spec.idleT
+  have hsi : ¬ (FinScX st p s).t (L.idleW s) 3464 := by
+    simp only [FinScX, LvX.u, LvX.tc, LvX.sc, LvX.nt, LvX.rp, LvX.none, or_false, false_or, and_true]
+    rintro (e | ⟨-, e⟩)
+    · by_cases h0 : L.mem s (scTcbA p) = 0#u64
+      · exact hT0 _ hiT (e.trans h0)
+      · exact hidle h0 e
+    · omega
   refine ⟨⟨Y.dbg.lv hz V.f ?_, V.yld Y.yld hX.2.2.yt hp hT0⟩, V.vr VR hX.2.1 Ly.h0 hp,
-    Ly.of_ub V.f.ksb V.f.idle (UBm.keepO k), V.dead Y.yld hp hp0 Ly.h0⟩
+    Ly.of_ub V.f.ksb V.f.idle (V.f.idleSc hiT hsi) (UBm.keepO k), V.dead Y.yld hp hp0 Ly.h0⟩
   intro y k hk
   simp only [FinScX, LvX.u, LvX.tc, LvX.sc, LvX.nt, LvX.rp, LvX.none] at hk
   refine ⟨?_, ?_, ?_⟩ <;> rintro rfl <;> simp at hk

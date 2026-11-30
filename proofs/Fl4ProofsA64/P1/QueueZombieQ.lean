@@ -63,6 +63,17 @@ immediate loop's decrement its own obligation `setd`, given the slot's `Zombie p
 **`cdt.finalise_slot_immediate.zqGTME`**, **`cdt.delete.zqIGTME`**; gen 50's `zqGMZ` / `delete_deferred.zqGMZ` /
 `zqGTMZ` / `zqIGTMZ` are their `LoopMZ.toE` instances, statements unchanged. Checked against cdt.rs `reduce_zombie`:
 see `LoopME`'s docstring.
+
+**Gen 93: the next deletion's facts.** **`IrqK kb s s'`** (every IRQ-node slot keeps its cap or is `Null`; `refl`,
+`trans`, `oka`, `okd`, `ck`). The immediate loop's proof moved (not copied) into
+**`cdt.finalise_slot_immediate.zqGTMEQ`** and the exposed deletion's into **`cdt.delete.zqIGTMEQ`**, whose posts also
+return the loop's `DomQ`, idle word, idle `SC` field, `IrqN` and `IrqK` from the start (the loop invariant carries
+`IrqK`); `zqGTME` / `zqIGTME` are their corollaries, statements unchanged.
+
+**Gen 100 (step 1.3: `Fp → BufS`).** `ZQ`, `DomQ`, `XQ`, `XQF` take `T` in `Fp`'s place: **`ZQ K … T I Is y c`** =
+(`ZS` cap ∧ `∀ p, ObjPtr c p → p ∉ BufS T ∧ y ∉ BufS T`) ∨ `K c` (the ruled `ZQ''`). **`finXQGB`** (`finXQG`'s proof,
+moved; `finXQG` its corollary) returns the remainder slot off `BufS T`; `cdt.cap_swap_for_delete.zqG` is `jvB` +
+`swapB_of`; the thread tops take `hpF : p ∉ BufS T`, `hxB : x ∉ BufS T`.
 -/
 import Fl4ProofsA64.P1.QueueZombieP
 import Fl4ProofsA64.P1.QueueVsPool
@@ -83,44 +94,45 @@ namespace ST
 local notation "wa" => core.num.U64.wrapping_add
 
 section zq
-variable {OS Vc Ub D Fp : Set U64} {kb : U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {OS Vc Ub D : Set U64} {kb : U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-! ## The domain class over a finaliser class -/
 
-/-- **The domain class over `K`** (module docstring). -/
-def ZQ (K : capability.Cap → Prop) (Vc D Scs Fp : Set U64) (I Is y : U64) (c : capability.Cap) : Prop :=
-  (ZS Vc D Scs I Is c ∧ ObjOut Fp c) ∨ (y ∈ Fp ∧ K c)
+/-- **The domain class over `K`** (module docstring; gen 100: `ZQ''`, a `ZS` cap whose object and holder slot are
+no IPC-buffer slot of `T`, or a `K` cap anywhere). -/
+def ZQ (K : capability.Cap → Prop) (Vc D Scs T : Set U64) (I Is y : U64) (c : capability.Cap) : Prop :=
+  (ZS Vc D Scs I Is c ∧ ∀ p, ObjPtr c p → p ∉ BufS T ∧ y ∉ BufS T) ∨ K c
 
-def DomQ (st : machine.Store S) [L : LawfulStore st] (K : capability.Cap → Prop) (Vc D Scs Fp : Set U64)
+def DomQ (st : machine.Store S) [L : LawfulStore st] (K : capability.Cap → Prop) (Vc D Scs T : Set U64)
     (I Is : U64) (s : S) : Prop :=
-  ∀ y ∈ D, ∀ c, obj.Slot.cap st y s = ok c → ZQ K Vc D Scs Fp I Is y c
+  ∀ y ∈ D, ∀ c, obj.Slot.cap st y s = ok c → ZQ K Vc D Scs T I Is y c
 
-def XQ (st : machine.Store S) [L : LawfulStore st] (K : capability.Cap → Prop) (Vc D Scs Fp : Set U64)
+def XQ (st : machine.Store S) [L : LawfulStore st] (K : capability.Cap → Prop) (Vc D Scs T : Set U64)
     (I Is : U64) (x : U64) (s : S) : Prop :=
-  ∀ c, obj.Slot.cap st x s = ok c → ZQ K Vc D Scs Fp I Is x c
+  ∀ c, obj.Slot.cap st x s = ok c → ZQ K Vc D Scs T I Is x c
 
-theorem zq_null {I Is y : U64} : ZQ K Vc D Scs Fp I Is y .Null := Or.inl ⟨zs_null, objout_null⟩
+theorem zq_null {I Is y : U64} : ZQ K Vc D Scs T I Is y .Null := Or.inl ⟨zs_null, fun _ hp => (objptr_null hp).elim⟩
 
-theorem zq_z {I Is y p t n : U64} (hcov : ∀ i : U64, i.val < n.val → slotIdx p i ∈ D) (h : p ∉ Fp) :
-    ZQ K Vc D Scs Fp I Is y (.Zombie p t n) :=
-  Or.inl ⟨Or.inl (Or.inl (Or.inr (Or.inr ⟨p, _, _, rfl, hcov⟩))), objout_z h⟩
+theorem zq_z {I Is y p t n : U64} (hcov : ∀ i : U64, i.val < n.val → slotIdx p i ∈ D) (h : p ∉ BufS T)
+    (hy : y ∉ BufS T) : ZQ K Vc D Scs T I Is y (.Zombie p t n) :=
+  Or.inl ⟨Or.inl (Or.inl (Or.inr (Or.inr ⟨p, _, _, rfl, hcov⟩))), objB_z h hy⟩
 
-theorem DomQ.oka {I Is kb' : U64} {s s' : S} (h : DomQ st K Vc D Scs Fp I Is s) (hI : ∀ y ∈ D, ¬ IslN kb' y)
-    (hDO : D ⊆ OS) (k : OKA st OS kb' s s') : DomQ st K Vc D Scs Fp I Is s' := fun y hy c hc => by
+theorem DomQ.oka {I Is kb' : U64} {s s' : S} (h : DomQ st K Vc D Scs T I Is s) (hI : ∀ y ∈ D, ¬ IslN kb' y)
+    (hDO : D ⊆ OS) (k : OKA st OS kb' s s') : DomQ st K Vc D Scs T I Is s' := fun y hy c hc => by
   rcases k y (hDO hy) with e | e
   · rw [e] at hc; exact h y hy c hc
   · exact absurd e.1 (hI y hy)
 
-theorem DomQ.upd {I Is : U64} {s s' : S} (h : DomQ st K Vc D Scs Fp I Is s)
+theorem DomQ.upd {I Is : U64} {s s' : S} (h : DomQ st K Vc D Scs T I Is s)
     (hk : ∀ y ∈ D, obj.Slot.cap st y s' = obj.Slot.cap st y s ∨
-      ∀ c, obj.Slot.cap st y s' = ok c → ZQ K Vc D Scs Fp I Is y c) :
-    DomQ st K Vc D Scs Fp I Is s' := fun y hy c hc => by
+      ∀ c, obj.Slot.cap st y s' = ok c → ZQ K Vc D Scs T I Is y c) :
+    DomQ st K Vc D Scs T I Is s' := fun y hy c hc => by
   rcases hk y hy with e | e
   · rw [e] at hc; exact h y hy c hc
   · exact e c hc
 
-theorem XQ.oka {I Is kb' x : U64} {s s' : S} (h : XQ st K Vc D Scs Fp I Is x s) (hx : x ∈ OS)
-    (hxI : ¬ IslN kb' x) (k : OKA st OS kb' s s') : XQ st K Vc D Scs Fp I Is x s' := fun c hc => by
+theorem XQ.oka {I Is kb' x : U64} {s s' : S} (h : XQ st K Vc D Scs T I Is x s) (hx : x ∈ OS)
+    (hxI : ¬ IslN kb' x) (k : OKA st OS kb' s s') : XQ st K Vc D Scs T I Is x s' := fun c hc => by
   rcases k x hx with e | e
   · rw [e] at hc; exact h c hc
   · exact absurd e.1 hxI
@@ -212,9 +224,9 @@ theorem LoopM.toC {M : S → Prop} (h : LoopM st ar OS D M) (C : S → Prop) : L
 
 /-- **The loop's facts on the cap it finalises** (gen 50; `LoopMZ`'s `X` in the loops below): a `ZQ` cap at the
 round's idle word and idle `SC` field, `Ty` and `IrqN` at the round's state. -/
-abbrev XQF (st : machine.Store S) [L : LawfulStore st] (K : capability.Cap → Prop) (Vc D Scs Fp : Set U64)
+abbrev XQF (st : machine.Store S) [L : LawfulStore st] (K : capability.Cap → Prop) (Vc D Scs T : Set U64)
     (Ty : S → Prop) (kb : U64) (s : S) (x : U64) (c : capability.Cap) : Prop :=
-  ZQ K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c ∧ Ty s ∧ IrqN st kb s
+  ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c ∧ Ty s ∧ IrqN st kb s
 
 /-- **A loop-invariant field with the finalisation's facts** (gen 50): `LoopMC`'s obligations, `fin` also given the
 loop's facts `X s x c` on the cap and the finality just computed (cdt.rs: `is_final_capability_with_cap` before
@@ -265,7 +277,8 @@ strengthened `delete_deferred` post). cdt.rs `reduce_zombie`: the decrement happ
 same `Zombie` after `delete_deferred(end)`; if `end` were the slot itself it would then be null or a cyclic `Zombie`
 based there, neither the same `Zombie` (its base `p` ≠ slot, else count 1 and removable), so no `Zombie p t (n − 1)`
 is left at index `n − 1`. `Zr` also sees the `Zombie`'s count, `swap` the `Zombie` (count > 0) based at its first slot. `LoopMZ.toE`: every
-`LoopMZ` field is one (`Em := True`, `setd` from `setz` + `zz`). -/
+`LoopMZ` field is one (`Em := True`, `setd` from `setz` + `zz`). (gen 104) `setd` is also given `n ≠ 0` (the loop
+decrements only a non-removable `Zombie`; MdbCtOff's field needs it: the decrement of a count-0 `Zombie` would wrap). -/
 structure LoopME (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (OS D : Set U64)
     (C : S → Prop) (X : S → U64 → capability.Cap → Prop) (Zr : S → U64 → U64 → U64 → U64 → Prop)
     (Em : S → U64 → Prop) (M : S → Prop) : Prop where
@@ -277,7 +290,7 @@ structure LoopME (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch 
   setz : ∀ (s : S) (x p t n : U64), C s → M s → x ∈ OS → Canon p → Zr s x p t n →
     obj.Slot.set_cap st x s (.Zombie p t n) ⦃ s' => M s' ⦄
   setd : ∀ (s : S) (x p t n : U64), C s → M s → x ∈ OS → Canon p → obj.Slot.cap st x s = ok (.Zombie p t n) →
-    EndE st (slotIdx p (core.num.U64.wrapping_sub n 1#u64)) s →
+    EndE st (slotIdx p (core.num.U64.wrapping_sub n 1#u64)) s → n ≠ 0#u64 →
     obj.Slot.set_cap st x s (.Zombie p t (core.num.U64.wrapping_sub n 1#u64)) ⦃ s' => M s' ⦄
   swap : ∀ (s : S) (p y : U64), C s → M s → p ∈ D → y ∈ D → p ≠ y →
     (∃ t n, obj.Slot.cap st y s = ok (.Zombie p t n) ∧ 0 < n.val) → cdt.cap_swap_for_delete st s p y ⦃ s' => M s' ⦄
@@ -292,7 +305,7 @@ theorem LoopMZ.toE {C M : S → Prop} {X : S → U64 → capability.Cap → Prop
     WP.spec_mono (h.fin s a x c f hC m hx hc hX hf) fun _ ⟨m', z'⟩ => ⟨m', z', fun _ => trivial⟩
   en _ _ _ := trivial
   setz := h.setz
-  setd s x p t n hC m hx hcp hc _ := h.setz s x p t _ hC m hx hcp (h.zz s x p t n hc)
+  setd s x p t n hC m hx hcp hc _ _ := h.setz s x p t _ hC m hx hcp (h.zz s x p t n hc)
   swap s p y hC m hp hy hne := fun ⟨t, n, e, _⟩ => h.swap s p y hC m hp hy hne ⟨p, t, n, e⟩
   pre := h.pre
   emp s a x cl hC m hx hc _ := h.emp s a x cl hC m hx hc
@@ -308,19 +321,19 @@ theorem finXQ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hIO : IrqOK OS D (L.ksb s0))
     (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS)
     {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
+    (hX : ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
     objects.finalise_cap st ar s a c fin false ⦃ r => ClOK r.1.2 ∧
-      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ OKA st OS (L.ksb s0) s r.2.1 ∧ ZRemP D Fp r.1.1 ∧
+      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ OKA st OS (L.ksb s0) s r.2.1 ∧ ZRemP D T r.1.1 ∧
       L.idleW r.2.1 = L.idleW s ∧ L.mem r.2.1 (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) ∧
       VsZ st kb Pt s r.2.1 ⦄ := by
-  rcases hX with ⟨hz, hout⟩ | ⟨-, hk'⟩
+  rcases hX with ⟨hz, hout⟩ | hk'
   · refine WP.spec_mono (WP.spec_and (WP.spec_and (finXS hP hO hA hV h hIO hN hx hc hz a fin)
       (finVZ hP hO hA hV hR h hIO hN hx hc hz a fin)) (remP hP hO hA hV h hIO hN hx hc hz a fin)) ?_
     rintro r ⟨⟨⟨e, h2, k2, z2, i2, j2⟩, v2⟩, p2⟩
     refine ⟨e, h2, k2, ?_, i2, j2, v2⟩
     rcases z2 with e' | ⟨p, t, n, e', hcp, hcov⟩
     · exact Or.inl e'
-    · exact Or.inr ⟨p, t, n, e', hcp, hcov, hout p (p2 p t n e')⟩
+    · exact Or.inr ⟨p, t, n, e', hcp, hcov, (hout p (p2 p t n e')).1⟩
   · have hiT := h.idleT
     refine WP.spec_mono (hK s a c fin hY hk hk') ?_
     rintro r ⟨e, w, z⟩
@@ -329,79 +342,78 @@ theorem finXQ (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z 
     exact ⟨Or.inl rfl, h2, OKA.of_osk k2, Or.inl rfl, i2, K2 _ hiT, z⟩
 
 set_option maxHeartbeats 4000000 in
+/-- (gen 100) **`finXQG` with the remainder's holder**: a `Zombie` remainder only when the finalised slot is no
+IPC-buffer slot (the cap's `ZQ` holder clause; a `K` cap leaves `Null`). -/
+theorem finXQGB (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub)
+    (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) (hK : FinKT st ar kb Pt Ty K) (hTy : TyK st kb Pt Ty) {s0 s : S}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hIO : IrqOK OS D (L.ksb s0))
+    (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS)
+    {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
+    (hX : ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
+    objects.finalise_cap st ar s a c fin false ⦃ r => ClOK r.1.2 ∧
+      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ OKA st OS (L.ksb s0) s r.2.1 ∧ ZRemP D T r.1.1 ∧
+      L.idleW r.2.1 = L.idleW s ∧ L.mem r.2.1 (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) ∧ Ty r.2.1 ∧
+      ∀ p t n, r.1.1 = .Zombie p t n → x ∉ BufS T ⦄ := by
+  rcases hX with ⟨hz, hout⟩ | hk'
+  · refine WP.spec_mono (WP.spec_and (WP.spec_and (finXS hP hO hA hV h hIO hN hx hc hz a fin)
+      (finVK hP hO hA hV hR h hIO hN hx hc hz a fin)) (remP hP hO hA hV h hIO hN hx hc hz a fin)) ?_
+    rintro r ⟨⟨⟨e, h2, k2, z2, i2, j2⟩, v2⟩, p2⟩
+    refine ⟨e, h2, k2, ?_, i2, j2, hTy _ _ hY v2, fun p t n e' => (hout p (p2 p t n e')).2⟩
+    rcases z2 with e' | ⟨p, t, n, e', hcp, hcov⟩
+    · exact Or.inl e'
+    · exact Or.inr ⟨p, t, n, e', hcp, hcov, (hout p (p2 p t n e')).1⟩
+  · have hiT := h.idleT
+    refine WP.spec_mono (hK s a c fin hY hk hk') ?_
+    rintro r ⟨e, w, y⟩
+    obtain ⟨h2, k2, i2, K2⟩ := JV.vsr hO hV hR h w
+    rw [e]
+    exact ⟨Or.inl rfl, h2, OKA.of_osk k2, Or.inl rfl, i2, K2 _ hiT, y, fun _ _ _ e' => by simp at e'⟩
+
+set_option maxHeartbeats 4000000 in
 /-- **The finalisation of a `ZQ` cap over `FinKT` / `TyK`** (gen 39): `finXQ`'s facts with `Ty` after it. -/
 theorem finXQG (hP : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub)
     (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) (hK : FinKT st ar kb Pt Ty K) (hTy : TyK st kb Pt Ty) {s0 s : S}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hIO : IrqOK OS D (L.ksb s0))
     (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS)
     {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
+    (hX : ZQ K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (a : A) (fin : Bool) :
     objects.finalise_cap st ar s a c fin false ⦃ r => ClOK r.1.2 ∧
-      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ OKA st OS (L.ksb s0) s r.2.1 ∧ ZRemP D Fp r.1.1 ∧
-      L.idleW r.2.1 = L.idleW s ∧ L.mem r.2.1 (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) ∧ Ty r.2.1 ⦄ := by
-  rcases hX with ⟨hz, hout⟩ | ⟨-, hk'⟩
-  · refine WP.spec_mono (WP.spec_and (WP.spec_and (finXS hP hO hA hV h hIO hN hx hc hz a fin)
-      (finVK hP hO hA hV hR h hIO hN hx hc hz a fin)) (remP hP hO hA hV h hIO hN hx hc hz a fin)) ?_
-    rintro r ⟨⟨⟨e, h2, k2, z2, i2, j2⟩, v2⟩, p2⟩
-    refine ⟨e, h2, k2, ?_, i2, j2, hTy _ _ hY v2⟩
-    rcases z2 with e' | ⟨p, t, n, e', hcp, hcov⟩
-    · exact Or.inl e'
-    · exact Or.inr ⟨p, t, n, e', hcp, hcov, hout p (p2 p t n e')⟩
-  · have hiT := h.idleT
-    refine WP.spec_mono (hK s a c fin hY hk hk') ?_
-    rintro r ⟨e, w, y⟩
-    obtain ⟨h2, k2, i2, K2⟩ := JV.vsr hO hV hR h w
-    rw [e]
-    exact ⟨Or.inl rfl, h2, OKA.of_osk k2, Or.inl rfl, i2, K2 _ hiT, y⟩
+      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ OKA st OS (L.ksb s0) s r.2.1 ∧ ZRemP D T r.1.1 ∧
+      L.idleW r.2.1 = L.idleW s ∧ L.mem r.2.1 (scA (L.idleW s)) = L.mem s (scA (L.idleW s)) ∧ Ty r.2.1 ⦄ :=
+  WP.spec_mono (finXQGB hP hO hA hV hR hK hTy h hIO hN hY hk hx hc hX a fin) fun _ ⟨a1, a2, a3, a4, a5, a6, a7, _⟩ =>
+    ⟨a1, a2, a3, a4, a5, a6, a7⟩
 
 /-! ## The swap, the deferred round -/
 
-set_option maxHeartbeats 4000000 in
-/-- **`cap_swap_for_delete` of a slot of `D` outside `Fp` and a slot of `D` holding a `ZS` cap.** -/
+/-- **`cap_swap_for_delete` of a slot `p` of `D` and a slot `y` of `D` holding a `ZS` cap whose object is `p`**
+(gen 100: QueueZombieB's `jvB` + `swapB_of` at `Q := ZQ`; the object / holder clause of `y`'s cap gives
+`p, y ∉ BufS T`). -/
 theorem cdt.cap_swap_for_delete.zqG (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS)
     (hDC : DCan D) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} {I Is kb' : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hD : DomQ st K Vc D Scs Fp I Is s) {p y : U64}
-    (hp : p ∈ D) (hpF : p ∉ Fp) (hy : y ∈ D)
-    (hyc : ∀ c, obj.Slot.cap st y s = ok c → ZS Vc D Scs I Is c ∧ ObjOut Fp c) (hne : p ≠ y) :
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hD : DomQ st K Vc D Scs T I Is s) {p y : U64}
+    (hp : p ∈ D) (hy : y ∈ D)
+    (hyc : ∀ c, obj.Slot.cap st y s = ok c →
+      (ZS Vc D Scs I Is c ∧ ∀ q, ObjPtr c q → q ∉ BufS T ∧ y ∉ BufS T) ∧ ObjPtr c p) (hne : p ≠ y) :
     cdt.cap_swap_for_delete st s p y ⦃ s' => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s' ∧
-      DomQ st K Vc D Scs Fp I Is s' ∧ OKD st OS D kb' s s' ∧ L.idleW s' = L.idleW s ∧ ScK st T s s' ∧
+      DomQ st K Vc D Scs T I Is s' ∧ OKD st OS D kb' s s' ∧ L.idleW s' = L.idleW s ∧ ScK st T s s' ∧
       VsKeep st kb Pt s s' ⦄ := by
-  have hS : P0.StoreTotal st := L.total
   obtain ⟨Ac', hb⟩ := h.1.parts
   have q := hb.1.choose_spec.choose_spec
-  unfold cdt.cap_swap_for_delete
-  simp only [obj.Slot.Insts.CoreCmpPartialEqSlot.eq, bind_ok]
-  split
-  · rename_i he; exfalso; apply hne; simpa using he
-  obtain ⟨c1, hc1⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st p s hS)
-  obtain ⟨c2, hc2⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st y s hS)
-  rw [hc1, bind_ok, hc2, bind_ok]
-  have z1 : ZS Vc D Scs I Is c1 ∧ ObjOut Fp c1 := by
-    rcases hD p hp c1 hc1 with h1 | ⟨h1, -⟩
-    · exact h1
-    · exact absurd h1 hpF
-  have z2 := hyc c2 hc2
-  refine WP.spec_mono (cdt.swap.jvo hO hV h (hDO hp) (hDO hy) hne (hDC p hp) (hDC y hy) hc1 hc2 (zs_nf z1.1)
-    (zs_nf z2.1)) ?_
-  rintro s' ⟨⟨⟨h', e1, e2, ek⟩, w⟩, o⟩
-  refine ⟨h', fun z hz c hc => ?_,
-    fun z hz hzD => Or.inl (ek z hz (fun e => hzD (e ▸ hp)) (fun e => hzD (e ▸ hy))), JV.idle_cw h w,
-    JV.sik_cw h w, vsk_cw q hR o⟩
-  by_cases e1' : z = p
-  · subst e1'; rw [e1] at hc; rw [← okinj hc]; exact Or.inl z2
-  · by_cases e2' : z = y
-    · subst e2'; rw [e2] at hc; rw [← okinj hc]; exact Or.inl z1
-    · rw [ek z (hDO hz) e1' e2'] at hc; exact hD z hz c hc
+  refine WP.spec_mono (cdt.cap_swap_for_delete.jvB (kb' := kb') hO hV hDO hDC h (Q := ZQ K Vc D Scs T I Is) hD hp hy
+    hne fun c1 c2 h1 h2 => swapB_of (fun c hc => zs_nf hc) (hD p hp c1 h1) (hyc c2 h2).1 (hyc c2 h2).2) ?_
+  rintro s' ⟨h', d', o', i', k', w'⟩
+  exact ⟨h', d', o', i', k', vsk_cw q hR w'⟩
 /-- **`cap_swap_for_delete.zqG` with the `VsZ` post** (gen 38's statement). -/
 theorem cdt.cap_swap_for_delete.zq (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS)
     (hDC : DCan D) (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) {s0 s : S} {I Is kb' : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hD : DomQ st K Vc D Scs Fp I Is s) {p y : U64}
-    (hp : p ∈ D) (hpF : p ∉ Fp) (hy : y ∈ D)
-    (hyc : ∀ c, obj.Slot.cap st y s = ok c → ZS Vc D Scs I Is c ∧ ObjOut Fp c) (hne : p ≠ y) :
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hD : DomQ st K Vc D Scs T I Is s) {p y : U64}
+    (hp : p ∈ D) (hy : y ∈ D)
+    (hyc : ∀ c, obj.Slot.cap st y s = ok c →
+      (ZS Vc D Scs I Is c ∧ ∀ q, ObjPtr c q → q ∉ BufS T ∧ y ∉ BufS T) ∧ ObjPtr c p) (hne : p ≠ y) :
     cdt.cap_swap_for_delete st s p y ⦃ s' => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s' ∧
-      DomQ st K Vc D Scs Fp I Is s' ∧ OKD st OS D kb' s s' ∧ L.idleW s' = L.idleW s ∧ ScK st T s s' ∧
+      DomQ st K Vc D Scs T I Is s' ∧ OKD st OS D kb' s s' ∧ L.idleW s' = L.idleW s ∧ ScK st T s s' ∧
       VsZ st kb Pt s s' ⦄ :=
-  WP.spec_mono (cdt.cap_swap_for_delete.zqG hO hV hDO hDC hR h hD hp hpF hy hyc hne) fun _ ⟨a1, a2, a3, a4, a5, a6⟩ =>
+  WP.spec_mono (cdt.cap_swap_for_delete.zqG hO hV hDO hDC hR h hD hp hy hyc hne) fun _ ⟨a1, a2, a3, a4, a5, a6⟩ =>
     ⟨a1, a2, a3, a4, a5, a6.vsz⟩
 
 set_option maxHeartbeats 4000000 in
@@ -412,15 +424,15 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
     {Em : S → U64 → Prop}
-    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr Em M)
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
     (hm : M s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ∧
         (v.success = true → Em r.2.1 y) ∧ (v.success = false → CycE st y r.2.1) ⦄ := by
   have hS : P0.StoreTotal st := L.total
@@ -428,7 +440,7 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
   have q0 := hb0.1.choose_spec.choose_spec
   unfold cdt.finalise_slot_deferred cdt.finalise_slot_deferred_loop
   apply loop.spec_decr_nat (measure := fun z => z.2.2.val)
-    (inv := fun z => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 z.1 ∧ DomQ st K Vc D Scs Fp I Is z.1 ∧
+    (inv := fun z => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 z.1 ∧ DomQ st K Vc D Scs T I Is z.1 ∧
       OKD st OS D (L.ksb s0) s z.1 ∧ L.idleW z.1 = I ∧ L.mem z.1 (scA I) = Is ∧ Ty z.1 ∧ M z.1)
   · rintro ⟨s1, a1, fuel⟩ ⟨h1, d1, o1, i1, j1, y1, m1⟩
     simp only at h1 d1 o1 i1 j1 y1 m1
@@ -451,11 +463,11 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
         cases hv; exact ⟨Or.inl rfl, fun _ => hM.en s1 y hc0, fun h => by cases h⟩⟩
     refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s1 y c hS)) fun fin hfe => ?_
     have hN1 : IrqN st (L.ksb s0) s1 := hN.okd hIO o1
-    refine WP.spec_bind (WP.spec_and (finXQG hP hO hA hV hR hK hTy h1 hIO hN1 y1 h1.ksb (hDO hy) hc
+    refine WP.spec_bind (WP.spec_and (finXQGB hP hO hA hV hR hK hTy h1 hIO hN1 y1 h1.ksb (hDO hy) hc
       (by rw [i1, j1]; exact d1 y hy c hc) a1 fin) (hM.fin s1 a1 y c fin h1 m1 (hDO hy) hc ⟨(by rw [i1, j1]; exact d1 y hy c hc), y1, hN1⟩ hfe.1)) ?_
-    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2, sc2, v2⟩, m2, z2, e2⟩
-    simp only at hcl hrem j2 sc2 v2 m2 z2 e2
-    have d2 : DomQ st K Vc D Scs Fp I Is s2 := d1.oka hIO.2 hDO k2
+    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2, sc2, v2, hxB⟩, m2, z2, e2⟩
+    simp only at hcl hrem j2 sc2 v2 hxB m2 z2 e2
+    have d2 : DomQ st K Vc D Scs T I Is s2 := d1.oka hIO.2 hDO k2
     have o2 : OKD st OS D (L.ksb s0) s s2 := o1.trans k2.okd
     have i2 : L.idleW s2 = I := j2.trans i1
     have js2 : L.mem s2 (scA I) = Is := by rw [i1] at sc2; exact sc2.trans j1
@@ -495,10 +507,10 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     have i3 : L.idleW s3 = I := (JV.idle_cw h2 w3).trans i2
     have js3 : L.mem s3 (scA I) = Is := ((JV.sik_cw h2 w3) I (i2 ▸ h2.idleT)).trans js2
     have y3 : Ty s3 := hTy _ _ y2 (vsk_cw q0 hR ow3)
-    have d3 : DomQ st K Vc D Scs Fp I Is s3 := DomQ.upd d2 fun z hz => by
+    have d3 : DomQ st K Vc D Scs T I Is s3 := DomQ.upd d2 fun z hz => by
       by_cases e : z = y
       · right; subst e; intro c' hc'; rw [c3] at hc'; rw [← okinj hc']
-        exact zq_z hcov hpF
+        exact zq_z hcov hpF (hxB p t n rfl)
       · left; exact capk4 k3 (hDO hz) e
     have o3 : OKD st OS D (L.ksb s0) s s3 := o2.trans fun z hz hzD => Or.inl (capk4 k3 hz (fun e => hzD (e ▸ hy)))
     refine WP.spec_bind (spec_eqv (P0.cdt.cap_cyclic_zombie.p0 (.Zombie p (t) n) y)) fun b2 hb2 => ?_
@@ -519,10 +531,12 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
       simp_all
     try dsimp only
     try simp only []
-    have hyc : ∀ c', obj.Slot.cap st y s3 = ok c' → ZS Vc D Scs I Is c' ∧ ObjOut Fp c' := fun c' hc' => by
+    have hyc : ∀ c', obj.Slot.cap st y s3 = ok c' →
+        (ZS Vc D Scs I Is c' ∧ ∀ q, ObjPtr c' q → q ∉ BufS T ∧ y ∉ BufS T) ∧ ObjPtr c' p := fun c' hc' => by
       rw [c3] at hc'; rw [← okinj hc']
-      exact ⟨Or.inl (Or.inl (Or.inr (Or.inr ⟨p, _, _, rfl, hcov⟩))), objout_z hpF⟩
-    refine WP.spec_bind (WP.spec_and (cdt.cap_swap_for_delete.zqG (kb' := L.ksb s0) hO hV hDO hDC hR h3 d3 hp0 hpF hy
+      exact ⟨⟨Or.inl (Or.inl (Or.inr (Or.inr ⟨p, _, _, rfl, hcov⟩))), objB_z hpF (hxB p t n rfl)⟩,
+        Or.inr (Or.inr ⟨_, _, rfl⟩)⟩
+    refine WP.spec_bind (WP.spec_and (cdt.cap_swap_for_delete.zqG (kb' := L.ksb s0) hO hV hDO hDC hR h3 d3 hp0 hy
       hyc hpy) (hM.swap s3 p y h3 m3 hp0 hy hpy ⟨_, n, c3, hnp⟩)) ?_
     rintro s4 ⟨⟨h4, d4, o4, j4, K4, v4⟩, m4⟩
     refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (sched.preemption_point.jv hP hO hV h4 (by
@@ -533,7 +547,7 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     have i5 : L.idleW s5 = I := j5.trans (j4.trans i3)
     have hIT : I ∈ T := i3 ▸ h3.idleT
     have js5 : L.mem s5 (scA I) = Is := (K5 I hIT).trans ((K4 I hIT).trans js3)
-    have d5 : DomQ st K Vc D Scs Fp I Is s5 := DomQ.oka d4 hIO.2 hDO (OKA.of_osk k5)
+    have d5 : DomQ st K Vc D Scs T I Is s5 := DomQ.oka d4 hIO.2 hDO (OKA.of_osk k5)
     have o5 : OKD st OS D (L.ksb s0) s s5 := (o3.trans o4).trans (OKA.of_osk k5).okd
     have y5 : Ty s5 := hTy _ _ (hTy _ _ y3 v4) v5
     rcases rr with _ | ee
@@ -554,13 +568,13 @@ theorem cdt.finalise_slot_deferred.zqGMZ (hP : P0.ArchTotal ar)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop}
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr M) (hm : M s) :
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr M) (hm : M s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
   WP.spec_mono (cdt.finalise_slot_deferred.zqGME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs hN hY
     hM.toE hm) fun _ ⟨a1, a2, a3, a4, a5, a6, a7, a8⟩ => ⟨a1, a2, a3, a4, a5, a6, a7, fun v hv => (a8 v hv).1⟩
@@ -572,12 +586,12 @@ theorem cdt.finalise_slot_deferred.zqGMC (hP : P0.ArchTotal ar)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} (hM : LoopMC st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) M) (hm : M s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
   cdt.finalise_slot_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs hN hY (hM.toZ _) hm
 
@@ -588,12 +602,12 @@ theorem cdt.finalise_slot_deferred.zqGM (hP : P0.ArchTotal ar)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} (hM : LoopM st ar OS D M) (hm : M s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
   cdt.finalise_slot_deferred.zqGMC (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs hN hY (hM.toC _) hm
 
@@ -604,11 +618,11 @@ theorem cdt.finalise_slot_deferred.zqG (hP : P0.ArchTotal ar)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
   WP.spec_mono (cdt.finalise_slot_deferred.zqGM (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs hN hY
     (LoopM.triv hP) trivial) fun _ ⟨a1, a2, a3, a4, a5, a6, _, a7⟩ => ⟨a1, a2, a3, a4, a5, a6, a7⟩
@@ -622,15 +636,15 @@ theorem cdt.delete_deferred.zqGME (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
     {Em : S → U64 → Prop}
-    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr Em M)
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
     (hm : M s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ (r.1 = .Ok () → EndE st y r.2.1) ⦄ := by
   unfold cdt.delete_deferred
   refine WP.spec_bind (cdt.finalise_slot_deferred.zqGME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs
@@ -666,13 +680,13 @@ theorem cdt.delete_deferred.zqGMZ (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop}
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr M) (hm : M s) :
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr M) (hm : M s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
     hM.toE hm) fun _ ⟨a1, a2, a3, a4, a5, a6, a7, _⟩ => ⟨a1, a2, a3, a4, a5, a6, a7⟩
@@ -685,12 +699,12 @@ theorem cdt.delete_deferred.zqGMC (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} (hM : LoopMC st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) M) (hm : M s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
   cdt.delete_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY (hM.toZ _) hm
 
@@ -702,12 +716,12 @@ theorem cdt.delete_deferred.zqGM (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} (hM : LoopM st ar OS D M) (hm : M s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
   cdt.delete_deferred.zqGMC (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY (hM.toC _) hm
 
@@ -719,14 +733,39 @@ theorem cdt.delete_deferred.zqG (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGM (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
     (LoopM.triv hP) trivial) fun _ ⟨a1, a2, a3, a4, a5, a6, _⟩ => ⟨a1, a2, a3, a4, a5, a6⟩
+
+/-! ## The IRQ-node slots kept or emptied (gen 93) -/
+
+/-- (gen 93) **Every IRQ-node slot keeps its cap from `s` to `s'` or is `Null`.** -/
+def IrqK (st : machine.Store S) [L : LawfulStore st] (kb : U64) (s s' : S) : Prop :=
+  ∀ i : U64, i.val < 5376 → obj.Slot.cap st (irqSlotA kb i) s' = obj.Slot.cap st (irqSlotA kb i) s ∨
+    obj.Slot.cap st (irqSlotA kb i) s' = ok .Null
+
+theorem IrqK.refl {kb : U64} (s : S) : IrqK st kb s s := fun _ _ => Or.inl rfl
+
+theorem IrqK.trans {kb : U64} {s1 s2 s3 : S} (h1 : IrqK st kb s1 s2) (h2 : IrqK st kb s2 s3) :
+    IrqK st kb s1 s3 := fun i hi => by
+  rcases h2 i hi with e | e
+  · rw [e]; exact h1 i hi
+  · exact Or.inr e
+
+theorem IrqK.oka {kb : U64} {s s' : S} (hIO : IrqOK OS D kb) (k : OKA st OS kb s s') : IrqK st kb s s' :=
+  fun i hi => (k _ (hIO.1 i hi)).imp id And.right
+
+theorem IrqK.okd {kb : U64} {s s' : S} (hIO : IrqOK OS D kb) (k : OKD st OS D kb s s') : IrqK st kb s s' :=
+  fun i hi => (k _ (hIO.1 i hi) (fun hD => hIO.2 _ hD ⟨i, hi, rfl⟩)).imp id And.right
+
+theorem IrqK.ck {kb x : U64} {s s' : S} (hIO : IrqOK OS D kb) (hxI : ¬ IslN kb x)
+    (k : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s' = obj.Slot.cap st y s) : IrqK st kb s s' :=
+  fun i hi => Or.inl (k _ (hIO.1 i hi) (fun e => hxI ⟨i, hi, e.symm⟩))
 
 /-! ## The immediate loop -/
 
@@ -741,48 +780,54 @@ local macro "ztailQT" : tactic => `(tactic| (
   rcases rr with _ | ee
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok]
     refine (WP.spec_ok _).2 ⟨h6, DomQ.oka d5 hIO.2 hDO (OKA.of_osk k6), XQ.oka x5 hx hxI (OKA.of_osk k6),
-      i6.trans j5, (K6 I (j5 ▸ h5.idleT)).trans js5, IrqN.oka hIO N5 (OKA.of_osk k6), hTy _ _ y5 v6, m6, ?_⟩
+      i6.trans j5, (K6 I (j5 ▸ h5.idleT)).trans js5, IrqN.oka hIO N5 (OKA.of_osk k6), hTy _ _ y5 v6, m6,
+      q5.trans (IrqK.oka hIO (OKA.of_osk k6)), ?_⟩
     show fuel1.val < fuel.val
     omega
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨h6, hTy _ _ y5 v6, m6, fun v hv => by cases hv⟩))
+    exact (WP.spec_ok _).2 ⟨h6, hTy _ _ y5 v6, m6, (fun v hv => by cases hv), DomQ.oka d5 hIO.2 hDO (OKA.of_osk k6),
+      i6.trans j5, (K6 I (j5 ▸ h5.idleT)).trans js5, IrqN.oka hIO N5 (OKA.of_osk k6),
+      q5.trans (IrqK.oka hIO (OKA.of_osk k6))⟩))
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 65) **`finalise_slot_immediate.zqGT` with a `LoopME` field**: gen 50's loop proof (moved here), the decrement
-by `setd` with the end slot's `EndE` from `delete_deferred.zqGME`, the `Ok` post also giving `Em` of the slot. -/
-theorem cdt.finalise_slot_immediate.zqGTME (hP : P0.ArchTotal ar)
+by `setd` with the end slot's `EndE` from `delete_deferred.zqGME`, the `Ok` post also giving `Em` of the slot; (gen 93)
+the post also returns the domain class, the idle word / idle `SC` field, `IrqN` and the IRQ-node slots kept or
+emptied (`IrqK`), carried by the loop. -/
+theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
     {Em : S → U64 → Prop}
-    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr Em M)
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
     (hm : M s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
-        ∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x ⦄ := by
+        (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x) ∧ DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
+        L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   obtain ⟨Ac0, hb0⟩ := h.1.parts
   have q0 := hb0.1.choose_spec.choose_spec
   unfold cdt.finalise_slot_immediate cdt.finalise_slot_immediate_loop
   apply loop.spec_decr_nat (measure := fun y => y.2.2.val)
-    (inv := fun y => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 y.1 ∧ DomQ st K Vc D Scs Fp I Is y.1 ∧
-      XQ st K Vc D Scs Fp I Is x y.1 ∧ L.idleW y.1 = I ∧ L.mem y.1 (scA I) = Is ∧ IrqN st (L.ksb s0) y.1 ∧
-      Ty y.1 ∧ M y.1)
-  · rintro ⟨s1, a1, fuel⟩ ⟨h1, d1, x1, j1, js1, N1, y1, m1⟩
-    simp only at h1 d1 x1 j1 js1 N1 y1 m1
+    (inv := fun y => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 y.1 ∧ DomQ st K Vc D Scs T I Is y.1 ∧
+      XQ st K Vc D Scs T I Is x y.1 ∧ L.idleW y.1 = I ∧ L.mem y.1 (scA I) = Is ∧ IrqN st (L.ksb s0) y.1 ∧
+      Ty y.1 ∧ M y.1 ∧ IrqK st (L.ksb s0) s y.1)
+  · rintro ⟨s1, a1, fuel⟩ ⟨h1, d1, x1, j1, js1, N1, y1, m1, q1⟩
+    simp only at h1 d1 x1 j1 js1 N1 y1 m1 q1
     dsimp only
     unfold cdt.finalise_slot_immediate_loop.body
     split
     swap
-    · exact (WP.spec_ok _).2 ⟨h1, y1, m1, by intro v hv; simp_all⟩
+    · exact (WP.spec_ok _).2 ⟨h1, y1, m1, (by intro v hv; simp_all), d1, j1, js1, N1, q1⟩
     rename_i hf
     have hf' : 0 < fuel.val := by simpa using hf
     step as ⟨fuel1, hf1⟩
@@ -793,31 +838,35 @@ theorem cdt.finalise_slot_immediate.zqGTME (hP : P0.ArchTotal ar)
     · rename_i hbt
       have hc0 : obj.Slot.cap st x s1 = ok .Null := by
         rw [hc]; congr 1; subst hbt; cases c <;> first | rfl | (simp [capability.Cap.is_null] at hbn)
-      exact (WP.spec_ok _).2 ⟨h1, y1, m1, fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s1 x hc0⟩⟩
+      exact (WP.spec_ok _).2 ⟨h1, y1, m1, (fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s1 x hc0⟩), d1, j1, js1,
+        N1, q1⟩
     refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s1 x c hS)) fun fin hfe => ?_
-    refine WP.spec_bind (WP.spec_and (finXQG hP hO hA hV hR hK hTy h1 hIO N1 y1 h1.ksb hx hc
+    refine WP.spec_bind (WP.spec_and (finXQGB hP hO hA hV hR hK hTy h1 hIO N1 y1 h1.ksb hx hc
       (by rw [j1, js1]; exact x1 c hc) a1 fin) (hM.fin s1 a1 x c fin h1 m1 hx hc ⟨(by rw [j1, js1]; exact x1 c hc), y1, N1⟩ hfe.1)) ?_
-    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2', sc2, v2⟩, m2, z2, e2⟩
-    simp only at hcl hrem j2' sc2 v2 m2 z2 e2
-    have d2 : DomQ st K Vc D Scs Fp I Is s2 := d1.oka hIO.2 hDO k2
+    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2', sc2, v2, hxB'⟩, m2, z2, e2⟩
+    simp only at hcl hrem j2' sc2 v2 hxB' m2 z2 e2
+    have d2 : DomQ st K Vc D Scs T I Is s2 := d1.oka hIO.2 hDO k2
     have j2 : L.idleW s2 = I := j2'.trans j1
     have js2 : L.mem s2 (scA I) = Is := by rw [j1] at sc2; exact sc2.trans js1
     have N2 : IrqN st (L.ksb s0) s2 := N1.oka hIO k2
     have y2 : Ty s2 := v2
+    have q2 : IrqK st (L.ksb s0) s s2 := q1.trans (IrqK.oka hIO k2)
     rcases hrem with rfl | ⟨p, t, n, rfl, hcp, hcov, hpF⟩
     · try dsimp only
       have e2' := e2 rfl
       first
       | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte]
-         exact (WP.spec_ok _).2 ⟨h2, y2, m2, fun v hv => by cases hv; exact ⟨hcl, e2'⟩⟩)
+         exact (WP.spec_ok _).2 ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2, N2, q2⟩)
       | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
-         exact ⟨h2, y2, m2, fun v hv => by cases hv; exact ⟨hcl, e2'⟩⟩)
-      | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, y2, m2, hcl, e2'⟩)
+         exact ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2, N2, q2⟩)
+      | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, y2, m2, hcl, e2', d2, j2, js2, N2, q2⟩)
+    have hxB := hxB' p t n rfl
     refine WP.spec_bind (spec_eqv (P0.cdt.cap_removable.p0 (.Zombie p t n) x)) fun b1 hb1 => ?_
     try dsimp only
     split
     · rename_i hrm
-      exact (WP.spec_ok _).2 ⟨h2, y2, m2, fun v hv => by cases hv; exact ⟨hcl, e2 (by rw [hb1.1, hrm])⟩⟩
+      exact (WP.spec_ok _).2 ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2 (by rw [hb1.1, hrm])⟩), d2, j2,
+        js2, N2, q2⟩
     rename_i hnr
     have hn0 : n ≠ 0#u64 := by
       have hb := hb1.1
@@ -837,11 +886,12 @@ theorem cdt.finalise_slot_immediate.zqGTME (hP : P0.ArchTotal ar)
     have hIT : I ∈ T := j2 ▸ h2.idleT
     have js3 : L.mem s3 (scA I) = Is := ((JV.sik_cw h2 w3) I hIT).trans js2
     have N3 : IrqN st (L.ksb s0) s3 := N2.ck hIO hxI fun y hy e => capk4 k3 hy e
+    have q3 : IrqK st (L.ksb s0) s s3 := q2.trans (IrqK.ck hIO hxI fun y hy e => capk4 k3 hy e)
     have y3 : Ty s3 := hTy _ _ y2 (vsk_cw q0 hR ow3)
-    have d3 : DomQ st K Vc D Scs Fp I Is s3 := DomQ.upd d2 fun z hz => by
+    have d3 : DomQ st K Vc D Scs T I Is s3 := DomQ.upd d2 fun z hz => by
       by_cases e : z = x
       · right; subst e; intro c' hc'; rw [c3] at hc'; rw [← okinj hc']
-        exact zq_z hcov hpF
+        exact zq_z hcov hpF hxB
       · left; exact capk4 k3 (hDO hz) e
     try dsimp only
     first
@@ -856,13 +906,14 @@ theorem cdt.finalise_slot_immediate.zqGTME (hP : P0.ArchTotal ar)
     rintro ⟨r4, s4, a4⟩ ⟨h4, d4, o4, j4, js4, y4, m4, en4⟩
     try simp only [uncurry_apply_pair] at h4 d4 o4 j4 js4 y4 m4 en4 ⊢
     have N4 : IrqN st (L.ksb s0) s4 := N3.okd hIO o4
-    have xo4 : XQ st K Vc D Scs Fp I Is x s4 := fun c' hc' => by
+    have q4 : IrqK st (L.ksb s0) s s4 := q3.trans (IrqK.okd hIO o4)
+    have xo4 : XQ st K Vc D Scs T I Is x s4 := fun c' hc' => by
       by_cases hxD : x ∈ D
       · exact d4 x hxD c' hc'
       · rcases o4 x hx hxD with e | e
         · rw [e, c3] at hc'
           rw [← okinj hc']
-          exact zq_z hcov hpF
+          exact zq_z hcov hpF hxB
         · exact absurd e.1 hxI
     rcases r4 with _ | ee
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
@@ -870,44 +921,65 @@ theorem cdt.finalise_slot_immediate.zqGTME (hP : P0.ArchTotal ar)
       rw [hc4, bind_ok]
       try dsimp only
       refine WP.spec_bind (Pₘ := fun y : S × A => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 y.1 ∧
-        DomQ st K Vc D Scs Fp I Is y.1 ∧ XQ st K Vc D Scs Fp I Is x y.1 ∧ L.idleW y.1 = I ∧ L.mem y.1 (scA I) = Is ∧
-        IrqN st (L.ksb s0) y.1 ∧ Ty y.1 ∧ M y.1) ?_ ?_
+        DomQ st K Vc D Scs T I Is y.1 ∧ XQ st K Vc D Scs T I Is x y.1 ∧ L.idleW y.1 = I ∧ L.mem y.1 (scA I) = Is ∧
+        IrqN st (L.ksb s0) y.1 ∧ Ty y.1 ∧ M y.1 ∧ IrqK st (L.ksb s0) s y.1) ?_ ?_
       · split
         all_goals first
-          | exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4⟩
+          | exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4, q4⟩
           | skip
         split
         · split
           · refine WP.spec_bind (Pₘ := fun s5 => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s5 ∧
-              DomQ st K Vc D Scs Fp I Is s5 ∧ XQ st K Vc D Scs Fp I Is x s5 ∧ L.idleW s5 = I ∧ L.mem s5 (scA I) = Is ∧
-              IrqN st (L.ksb s0) s5 ∧ Ty s5 ∧ M s5) ?_ fun s5 h5 => (WP.spec_ok _).2 h5
+              DomQ st K Vc D Scs T I Is s5 ∧ XQ st K Vc D Scs T I Is x s5 ∧ L.idleW s5 = I ∧ L.mem s5 (scA I) = Is ∧
+              IrqN st (L.ksb s0) s5 ∧ Ty s5 ∧ M s5 ∧ IrqK st (L.ksb s0) s s5) ?_ fun s5 h5 => (WP.spec_ok _).2 h5
             split
             · try simp only [lift, bind_ok]
               refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (JV.setz hO hV h4 hx hcp ⟨hDO hp0,
                 fun i hi => hDO (hcov i (by rw [wsub1 hn0] at hi; omega))⟩) (W7.obj.Slot.set_cap.capw (hO.slot _ hx)))
-                (W7.obj.Slot.set_cap.capw (osw hO hx))) (hM.setd s4 x p _ _ h4 m4 hx hcp (by subst_vars; exact hc4) (by subst_vars; exact en4 rfl))) ?_
+                (W7.obj.Slot.set_cap.capw (osw hO hx))) (hM.setd s4 x p _ _ h4 m4 hx hcp (by subst_vars; exact hc4) (by subst_vars; exact en4 rfl) (by subst_vars; exact hn0))) ?_
               rintro s5 ⟨⟨⟨⟨h5, k5, c5⟩, w5⟩, ow5⟩, m5⟩
               refine ⟨h5, DomQ.upd d4 fun z hz => ?_, fun c' hc' => ?_, (JV.idle_cw h4 w5).trans j4,
                 ((JV.sik_cw h4 w5) I (j4 ▸ h4.idleT)).trans js4, N4.ck hIO hxI fun y hy e => capk4 k5 hy e,
-                hTy _ _ y4 (vsk_cw q0 hR ow5), m5⟩
+                hTy _ _ y4 (vsk_cw q0 hR ow5), m5, q4.trans (IrqK.ck hIO hxI fun y hy e => capk4 k5 hy e)⟩
               · by_cases e : z = x
                 · right; subst e; intro c' hc'; rw [c5] at hc'; rw [← okinj hc']
-                  exact zq_z (fun i hi => hcov i (by rw [wsub1 hn0] at hi; omega)) hpF
+                  exact zq_z (fun i hi => hcov i (by rw [wsub1 hn0] at hi; omega)) hpF hxB
                 · left; exact capk4 k5 (hDO hz) e
               · rw [c5] at hc'; rw [← okinj hc']
-                exact zq_z (fun i hi => hcov i (by rw [wsub1 hn0] at hi; omega)) hpF
-            · exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4⟩
-          · exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4⟩
-        · exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4⟩
-      rintro ⟨s5, a5⟩ ⟨h5, d5, x5, j5, js5, N5, y5, m5⟩
-      try simp only [uncurry_apply_pair] at h5 d5 x5 j5 js5 N5 y5 m5 ⊢
+                exact zq_z (fun i hi => hcov i (by rw [wsub1 hn0] at hi; omega)) hpF hxB
+            · exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4, q4⟩
+          · exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4, q4⟩
+        · exact (WP.spec_ok _).2 ⟨h4, d4, xo4, j4, js4, N4, y4, m4, q4⟩
+      rintro ⟨s5, a5⟩ ⟨h5, d5, x5, j5, js5, N5, y5, m5, q5⟩
+      try simp only [uncurry_apply_pair] at h5 d5 x5 j5 js5 N5 y5 m5 q5 ⊢
       try dsimp only
       ztailQT
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok]
-      exact (WP.spec_ok _).2 ⟨h4, y4, m4, fun v hv => by cases hv⟩
-  · exact ⟨h, hD, hX, hI, hIs, hN, hY, hm⟩
+      exact (WP.spec_ok _).2 ⟨h4, y4, m4, (fun v hv => by cases hv), d4, j4, js4, N4, q4⟩
+  · exact ⟨h, hD, hX, hI, hIs, hN, hY, hm, IrqK.refl s⟩
+
+set_option maxHeartbeats 4000000 in
+/-- (gen 65) **`finalise_slot_immediate.zqGT` with a `LoopME` field** (gen 93: `zqGTMEQ` without the loop's facts). -/
+theorem cdt.finalise_slot_immediate.zqGTME (hP : P0.ArchTotal ar)
+    (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
+    {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
+    (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
+    {a : A} {x I Is : U64}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Em : S → U64 → Prop}
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
+    (hm : M s) :
+    cdt.finalise_slot_immediate st ar s a x ⦃ r =>
+      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
+        ∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x ⦄ :=
+  WP.spec_mono (cdt.finalise_slot_immediate.zqGTMEQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX
+    hI hIs hN hY hM hm) fun _ ⟨a1, a2, a3, a4, _⟩ => ⟨a1, a2, a3, a4⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`finalise_slot_immediate.zqGT` with a field `M` seeing the finalisation** (gen 50, `LoopMZ` at `C := JV s0`, `X := XQF`). -/
@@ -918,10 +990,10 @@ theorem cdt.finalise_slot_immediate.zqGTMZ (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop}
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr M) (hm : M s) :
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr M) (hm : M s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
   WP.spec_mono (cdt.finalise_slot_immediate.zqGTME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX
@@ -936,7 +1008,7 @@ theorem cdt.finalise_slot_immediate.zqGTMC (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} (hM : LoopMC st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) M) (hm : M s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
@@ -952,7 +1024,7 @@ theorem cdt.finalise_slot_immediate.zqGTM (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} (hM : LoopM st ar OS D M) (hm : M s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
@@ -969,7 +1041,7 @@ theorem cdt.finalise_slot_immediate.zqGT (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
@@ -984,7 +1056,7 @@ theorem cdt.finalise_slot_immediate.zqG (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
@@ -994,7 +1066,52 @@ theorem cdt.finalise_slot_immediate.zqG (hP : P0.ArchTotal ar)
 /-! ## The exposed deletion -/
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 65) **`cdt.delete.zqIGT` with a `LoopME` field** (gen 50's proof moved here; `emp` given `Em`). -/
+/-- (gen 65) **`cdt.delete.zqIGT` with a `LoopME` field** (gen 50's proof moved here; `emp` given `Em`); (gen 93) the
+post also returns the domain class, the idle word / idle `SC` field, `IrqN` and `IrqK` for the next deletion
+(`zqGTMEQ`; `empty_slot` keeps the other `OS` slots' caps, the idle word and the `SC` fields). -/
+theorem cdt.delete.zqIGTMEQ (hP : P0.ArchTotal ar)
+    (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
+    {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
+    (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
+    {a : A} {x I Is : U64}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Em : S → U64 → Prop}
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
+    (hm : M s) :
+    cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧
+      IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  unfold cdt.delete
+  simp only [↓reduceIte]
+  refine WP.spec_bind (cdt.finalise_slot_immediate.zqGTMEQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI
+    hD hX hI hIs hN hY hM hm) ?_
+  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1, d1, j1, js1, N1, q1⟩
+  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 d1 j1 js1 N1 q1 ⊢
+  rcases r with v | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs hP hO hV h1 hx (hv1 v rfl).1 hap)
+      (cdt.empty_slot.vk hP hO hR h1 hx (hv1 v rfl).1 h1.ksb)) (hM.emp s1 a1 x _ h1 m1 hx (hv1 v rfl).1 (hv1 v rfl).2)) ?_
+    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
+    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
+    obtain ⟨h2, k2, c2, i2, sc2⟩ := h2
+    have kc : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s2 = obj.Slot.cap st y s1 := fun y hy e => by
+      rw [DPF.slot_cap_dec, DPF.slot_cap_dec, (k2 y hy e).1, (k2 y hy e).2]
+    refine (WP.spec_ok _).2 ⟨h2, hTy _ _ y1 v2, m2, DomQ.upd d1 fun z hz => ?_, i2.trans j1,
+      (sc2 I (j1 ▸ h1.idleT)).trans js1, N1.ck hIO hxI kc, q1.trans (IrqK.ck hIO hxI kc)⟩
+    by_cases e : z = x
+    · right; subst e; intro c' hc'; rw [c2] at hc'; rw [← okinj hc']; exact zq_null
+    · left; exact kc z (hDO hz) e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 ⟨h1, y1, m1, d1, j1, js1, N1, q1⟩
+
+set_option maxHeartbeats 4000000 in
+/-- (gen 65) **`cdt.delete.zqIGT` with a `LoopME` field** (gen 93: `zqIGTMEQ` without the next deletion's facts). -/
 theorem cdt.delete.zqIGTME (hP : P0.ArchTotal ar)
     (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
@@ -1002,30 +1119,15 @@ theorem cdt.delete.zqIGTME (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
     {Em : S → U64 → Prop}
-    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr Em M)
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
     (hm : M s) :
-    cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ⦄ := by
-  unfold cdt.delete
-  simp only [↓reduceIte]
-  refine WP.spec_bind (cdt.finalise_slot_immediate.zqGTME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI
-    hD hX hI hIs hN hY hM hm) ?_
-  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1⟩
-  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 ⊢
-  rcases r with v | e
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs hP hO hV h1 hx (hv1 v rfl).1 hap)
-      (cdt.empty_slot.vk hP hO hR h1 hx (hv1 v rfl).1 h1.ksb)) (hM.emp s1 a1 x _ h1 m1 hx (hv1 v rfl).1 (hv1 v rfl).2)) ?_
-    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
-    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
-    exact (WP.spec_ok _).2 ⟨h2.1, hTy _ _ y1 v2, m2⟩
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨h1, y1, m1⟩
+    cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
+  WP.spec_mono (cdt.delete.zqIGTMEQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX hI hIs hN hY hM
+    hm) fun _ ⟨a1, a2, a3, _⟩ => ⟨a1, a2, a3⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`cdt.delete.zqIGT` with a field `M` seeing the finalisation** (gen 50, `LoopMZ` at `C := JV s0`, `X := XQF`). -/
@@ -1036,10 +1138,10 @@ theorem cdt.delete.zqIGTMZ (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → Prop}
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0)) Zr M) (hm : M s) :
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr M) (hm : M s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
   cdt.delete.zqIGTME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX hI hIs hN hY hM.toE hm
 
@@ -1052,7 +1154,7 @@ theorem cdt.delete.zqIGTMC (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} (hM : LoopMC st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) M) (hm : M s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
@@ -1067,7 +1169,7 @@ theorem cdt.delete.zqIGTM (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} (hM : LoopM st ar OS D M) (hm : M s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ⦄ :=
@@ -1083,7 +1185,7 @@ theorem cdt.delete.zqIGT (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.zqIGTM hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX hI hIs hN hY
@@ -1097,7 +1199,7 @@ theorem cdt.delete.zqIG (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.zqIGT hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX hI hIs hN hY)
@@ -1111,8 +1213,8 @@ theorem cdt.delete.zqG (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.zqIG hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX rfl rfl hN hY
@@ -1127,9 +1229,9 @@ theorem cdt.delete.threadQG (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x p : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ BufS T) (hxB : x ∉ BufS T)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.zqG hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD (fun c hc' => by
@@ -1137,7 +1239,7 @@ theorem cdt.delete.threadQG (hP : P0.ArchTotal ar)
     refine Or.inl ⟨Or.inl (Or.inr (Or.inl ⟨p, rfl, hid, hcov⟩)), ?_⟩
     rintro p' (⟨r, g, b, e⟩ | e | ⟨t', n', e⟩)
     · cases e
-    · cases e; exact hpF
+    · cases e; exact ⟨hpF, hxB⟩
     · cases e) hN hY
 
 /-! ## Gen 38's statements over `FinK` / `TyZ` (corollaries of the generic forms) -/
@@ -1147,11 +1249,11 @@ theorem cdt.finalise_slot_deferred.zq (hP : P0.ArchTotal ar)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinK st ar (L.ksb s0) Pt Ty K) (hTy : TyZ st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
   cdt.finalise_slot_deferred.zqG (a := a) hP hO hA hV hDO hDC hR (hK.toT hTy) hTy.toK hW hIO h hy hD hI hIs hN hY
 
@@ -1161,11 +1263,11 @@ theorem cdt.delete_deferred.zq (hP : P0.ArchTotal ar)
     (hK : FinK st ar (L.ksb s0) Pt Ty K) (hTy : TyZ st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ⦄ :=
   cdt.delete_deferred.zqG (a := a) hP hO hA hV hDO hDC hR (hK.toT hTy) hTy.toK hW hIO hap h hy hD hI hIs hN hY
 
@@ -1176,7 +1278,7 @@ theorem cdt.finalise_slot_immediate.zq (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ⦄ :=
@@ -1189,7 +1291,7 @@ theorem cdt.delete.zqI (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.zqIG (a := a) hP hO hA hV hDO hDC hR (hK.toT hTy) hTy.toK hW hIO hap h hx hxI hD hX hI hIs hN hY
@@ -1201,8 +1303,8 @@ theorem cdt.delete.zq (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
   cdt.delete.zqG (a := a) hP hO hA hV hDO hDC hR (hK.toT hTy) hTy.toK hW hIO hap h hx hxI hD hX hN hY
@@ -1214,12 +1316,12 @@ theorem cdt.delete.threadQ (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x p : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st K Vc D Scs T (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ BufS T) (hxB : x ∉ BufS T)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) :
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ⦄ :=
-  cdt.delete.threadQG (a := a) hP hO hA hV hDO hDC hR (hK.toT hTy) hTy.toK hW hIO hap h hx hxI hD hN hY hc hid hpF hcov
+  cdt.delete.threadQG (a := a) hP hO hA hV hDO hDC hR (hK.toT hTy) hTy.toK hW hIO hap h hx hxI hD hN hY hc hid hpF hxB hcov
 
 end zq
 

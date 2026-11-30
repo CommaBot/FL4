@@ -70,12 +70,14 @@ theorem spec_ex {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ r => 
   spec_exists_u h
 
 set_option maxHeartbeats 1000000 in
-/-- **The extra-cap slots are `OS` slots** (or `0`) when the thread's CSpace-root slot is in `OS`. -/
-theorem ipc.lookup_extra_caps.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) {t : U64} (ht : t ∈ OS)
+/-- (gen 117) **The extra-cap slots satisfy any slot predicate `P` every `lookup_slot` result satisfies** (or are
+`0`; gen 70's `inOS` proof, `inOS` and MdbIrqH's `ipc.lookup_extra_caps.cov` its instances). -/
+theorem ipc.lookup_extra_caps.gen {s : S} {t : U64} {P : U64 → Prop}
+    (hL : ∀ w, cspace.lookup_slot st s t w ⦃ r => ∀ x, r = .Ok x → P x.slot ⦄)
     (buf : U64) (info : msginfo.MessageInfo) :
-    ipc.lookup_extra_caps st s t buf info ⦃ r => ∀ e, r = .Ok e → ∀ x ∈ e.val, x ≠ 0#u64 → x ∈ OS ⦄ := by
+    ipc.lookup_extra_caps st s t buf info ⦃ r => ∀ e, r = .Ok e → ∀ x ∈ e.val, x ≠ 0#u64 → P x ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have h0 : ∀ x ∈ ipc.NO_EXTRA_CAPS.val, x = 0#u64 ∨ x ∈ OS := by
+  have h0 : ∀ x ∈ ipc.NO_EXTRA_CAPS.val, x = 0#u64 ∨ P x := by
     intro x hx; left
     simp [ipc.NO_EXTRA_CAPS, Aeneas.Std.Array.make] at hx
     first | exact hx | (rcases hx with h | h | h <;> exact h)
@@ -84,8 +86,8 @@ theorem ipc.lookup_extra_caps.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s)
   · rw [WP.spec_ok]; intro e he x hx hx0; cases he; exact (h0 x hx).resolve_left hx0
   unfold ipc.lookup_extra_caps_loop
   refine WP.spec_mono (loop.spec_decr_nat (fun x => 3 - x.2.val)
-    (fun x => ∀ y ∈ x.1.val, y = 0#u64 ∨ y ∈ OS)
-    (fun r => ∀ e, r = .Ok e → ∀ y ∈ e.val, y = 0#u64 ∨ y ∈ OS) _ _ (fun x hx => ?_) h0)
+    (fun x => ∀ y ∈ x.1.val, y = 0#u64 ∨ P y)
+    (fun r => ∀ e, r = .Ok e → ∀ y ∈ e.val, y = 0#u64 ∨ P y) _ _ (fun x hx => ?_) h0)
     fun r hr e he y hy hy0 => (hr e he y hy).resolve_left hy0
   obtain ⟨arr, i⟩ := x
   dsimp only at hx ⊢
@@ -97,7 +99,7 @@ theorem ipc.lookup_extra_caps.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s)
       obtain ⟨b1, hb1, -⟩ := spec_ex msg.BUF_CAPS.spec
       rw [hb1, bind_ok]
       refine WP.spec_bind (P0.msg.buf_get.p0 st s buf _ hS) fun w _ => ?_
-      refine WP.spec_bind (lookup_slotO hT ht w) fun r hr => ?_
+      refine WP.spec_bind (hL w) fun r hr => ?_
       cases r with
       | Ok r1 =>
         simp only []
@@ -122,6 +124,12 @@ theorem ipc.lookup_extra_caps.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s)
       intro ex hex; cases hex; exact hx
   · simp only [hin, ↓reduceIte, WP.spec_ok]
     intro ex hex; cases hex; exact hx
+
+/-- **The extra-cap slots are `OS` slots** (or `0`) when the thread's CSpace-root slot is in `OS`. -/
+theorem ipc.lookup_extra_caps.inOS {s : S} (hT : SlotTy st T Ω Sg H Rp Nt OS s) {t : U64} (ht : t ∈ OS)
+    (buf : U64) (info : msginfo.MessageInfo) :
+    ipc.lookup_extra_caps st s t buf info ⦃ r => ∀ e, r = .Ok e → ∀ x ∈ e.val, x ≠ 0#u64 → x ∈ OS ⦄ :=
+  ipc.lookup_extra_caps.gen (fun w => lookup_slotO hT ht w) buf info
 
 set_option hygiene false in
 /-- An error leaf of the decode: the start state, `MdbS` held. -/

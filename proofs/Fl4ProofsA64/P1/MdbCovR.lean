@@ -40,9 +40,9 @@ theorem LoopV.covR {R : capability.Cap → U64 → Prop} (hR0 : ∀ y, ¬ R .Nul
     {F w : Nat} {dslot : Nat → U64} {cj : Nat → capability.Cap} (hcs : capA st s src = .Untyped p sb fi dev)
     (hdn : ∀ j, j < w → capA st s (dslot j) = .Null)
     (hcd : ∀ j, j < w → ∃ z ∈ OS, R (capA st s z) (dslot j))
-    (h : LoopV st OS s src p sb dev F dslot cj sf w) : CoverR R st OS sf := by
+    (h : LoopV st OS s src p sb dev F dslot cj sf w) (hks : L.ksb sf = L.ksb s) : CoverR R st OS sf := by
   obtain ⟨⟨G, -, -, -, hold, -, -⟩, -⟩ := h
-  refine hC.step (fun z hz ⟨y0, hr⟩ => ?_) fun y hy hn => ?_
+  refine hC.step hks (fun z hz ⟨y0, hr⟩ => ?_) fun y hy _ hn => ?_
   · by_cases zs : z = src
     · have hu := hRu _ _ hr
       rw [zs, hcs] at hu; simp [isUtA] at hu
@@ -62,8 +62,8 @@ theorem LoopV.cov {s sf : S} (hC : CoverA st OS s) {src p sb fi : U64} {dev : Bo
     {dslot : Nat → U64} {cj : Nat → capability.Cap} (hcs : capA st s src = .Untyped p sb fi dev)
     (hdn : ∀ j, j < w → capA st s (dslot j) = .Null)
     (hcd : ∀ j, j < w → ∃ z ∈ OS, CovBy (capA st s z) (dslot j))
-    (h : LoopV st OS s src p sb dev F dslot cj sf w) : CoverA st OS sf :=
-  LoopV.covR (R := CovBy) CovBy.null (fun _ _ h => h.ut) hC hcs hdn hcd h
+    (h : LoopV st OS s src p sb dev F dslot cj sf w) (hks : L.ksb sf = L.ksb s) : CoverA st OS sf :=
+  LoopV.covR (R := CovBy) CovBy.null (fun _ _ h => h.ut) hC hcs hdn hcd h hks
 
 section arch3
 variable {A : Type _} {ar : machine.Arch A}
@@ -96,12 +96,12 @@ theorem untyped.retype.covR {R : capability.Cap → U64 → Prop} (hR0 : ∀ y, 
   cases dev
   · refine WP.spec_mono (untyped.retype.lvR hA hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn
       hz hal hfi hA0 hAw hnA hnC hnF hhd0 hdO hdn hdc hinj hcan hus) ?_
-    rintro r ⟨hok, hLV, -⟩
-    exact ⟨hok, LoopV.covR hR0 hRu hC hcs hdn hcd hLV⟩
+    rintro r ⟨hok, hLV, hW⟩
+    exact ⟨hok, LoopV.covR hR0 hRu hC hcs hdn hcd hLV hW.1⟩
   · refine WP.spec_mono (untyped.retype.lvD hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn hz
       (hdev rfl) hfi hA0 hAw hnF hdO hdn hdc hinj hcan hus) ?_
-    rintro r ⟨hok, hLV, -⟩
-    exact ⟨hok, LoopV.covR hR0 hRu hC hcs hdn hcd hLV⟩
+    rintro r ⟨hok, hLV, hW⟩
+    exact ⟨hok, LoopV.covR hR0 hRu hC hcs hdn hcd hLV hW.1⟩
 
 /-- **Retype (no reset) keeps `CoverA`, no `hCO`** (module docstring). -/
 theorem untyped.retype.cov {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)

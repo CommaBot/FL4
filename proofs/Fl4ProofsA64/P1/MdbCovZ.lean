@@ -79,14 +79,15 @@ theorem CovZ.uaF {d c : capability.Cap} {y : U64} (h : UA d c) (hf : FE d c) (ha
 theorem CovZ.cnode {p r g b y : U64} (h : CovBy (.CNode p r g b) y) : CovZ (.CNode p r g b) y :=
   ⟨h, fun _ _ _ e => (by cases e), Or.inl ⟨p, r, g, b, rfl⟩⟩
 
-theorem CoverZ.toA {s : S} (h : CoverZ st OS s) : CoverA st OS s := fun y hy hn =>
-  (h y hy hn).elim fun z ⟨hz, hc⟩ => ⟨z, hz, hc.1⟩
+theorem CoverZ.toA {s : S} (h : CoverZ st OS s) : CoverA st OS s := fun y hy hI hn =>
+  (h y hy hI hn).elim fun z ⟨hz, hc⟩ => ⟨z, hz, hc.1⟩
 
 /-- **Boot**: null `OS` slots. -/
 theorem CoverZ.empty {s : S} (h : ∀ x ∈ OS, capA st s x = .Null) : CoverZ st OS s := CoverR.empty h
 
-theorem CoverZ.keepO {s s' : S} (h : CoverZ st OS s) (k : OSKeep st OS s s') : CoverZ st OS s' :=
-  CoverR.keepO (R := CovZ) h k
+theorem CoverZ.keepO {s s' : S} (h : CoverZ st OS s) (k : OSKeep st OS s s') (hks : L.ksb s' = L.ksb s) :
+    CoverZ st OS s' :=
+  CoverR.keepO (R := CovZ) h k hks
 
 set_option maxHeartbeats 1000000 in
 /-- **`cnode.decode` at CNode Copy / Mint / Move / Mutate / Rotate keeps `MdbS ∧ CoverZ`** (module docstring). -/
