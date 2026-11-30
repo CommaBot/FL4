@@ -2163,6 +2163,143 @@ MODULES.update({
         'text': [('\n-/\nimport ', _I_NOTE_CUT.replace('`InvQ`, `inv_pathsK*`', '`InvSlotCNK`, `inv_pathsKDG2*`') + 'import ')],
     },
 })
+
+# P2-A64I gen 3 (stage 1b): the Delete-no-PTE arm's [W] dischargers (x86_64 stpost gens 12-14: `InvAcc`, `InvVs`,
+# `InvDelEnt`, `InvSeen`, `InvBlkFin`, `InvBlk`, `MoveSlS`, `InvMove`, `InvSC`) -> `inv_localPathG3`. x86_64's P3 bundle
+# `SlJAt K` is replaced by the hand-written P2 structure `InvJA K` ([J]: `regionOK` / `userOK` / `ioLayA`, the only
+# fields these modules use; `P2/InvJA.lean`, with x86_64's `IoQ` / `InvQ` / `lbl_del_ne_*`); the chain-state members
+# (`inv_paths*`, `delEnt_at`) are left out. AArch64 deltas: the message registers `R10` / `R8` are `X2` / `X3`; the
+# prefix writes `NEXT_IP - 4`, `FAULT_IP` at 528; `lookup_ipc_buffer.guard` has A64 `AccessFault`'s signature; the
+# walk of `unmap_page` / `small_page_entry` is A64's (`unmap_root` + `lookup_pt_slot_loop`: hand-written `P2/InvVs.lean`).
+_I3_REG = _NB_REG + [(r'\blayout\.reg\.R8\b', 'layout.reg.X3')]
+_I3_RE = _I3_REG + _NB_SLOT8 + _NB_LT_RE + [(r'\bSlJAt \(L := L\) K\b', 'InvJA (L := L) K')]
+# The prefix's `FAULT_IP := NEXT_IP - 4` only (the Delete arm's `length < 2` test is the same on AArch64); `FAULT_IP` at 528;
+# the CNode labels (AArch64 `Revoke` 21, `Delete` 22, `Copy` 24, `Rotate` 28; x86_64 25 / 26 / 28 / 32); `VmLayA`'s
+# `slot8` / `slotf` split in a closure.
+_I3_PRE = [('392', '528')]
+_I3_RE = _I3_RE + [(r'(core\.num\.U64\.wrapping_sub \S+ )2#u64', r'\g<1>4#u64'),
+                   (r'(label\.CNodeRevoke\.val = )25\b', r'\g<1>21'), (r'(label\.CNodeDelete\.val = )26\b', r'\g<1>22'),
+                   (r'(label\.CNodeCopy\.val = )28\b', r'\g<1>24'), (r'(label\.CNodeRotate\.val = )32\b', r'\g<1>28'),
+                   (r'fun q hq => ([\w.]+)\.lay\.slot8 q hq\b', r'fun q hq => ⟨\1.lay.slot8 q hq, \1.lay.slotf q hq⟩')]
+_I3_NOTE = ('\n\nAArch64 copy (P2-A64I gen 3, `xtask/scripts/port_p2_a64.py`): x86_64\'s P3 bundle `SlJAt K` is the P2 '
+            'structure\n`InvJA K` ([J], `P2/InvJA.lean`); a line `-- a64: not ported` marks a declaration left out (the '
+            'chain-state\nmembers); the prefix writes `NEXT_IP - 4`; other deltas are marked `-- a64:`.\n-/\n')
+_I3_LIB_X86 = ('  obtain ⟨bsl, hbsl⟩ := buffer_slot_ok (L.curW s2)\n'
+               '  rw [msg.lookup_ipc_buffer.guard (gS := gS) s2 false (L.curW s2) hbsl M.ib (M.bs _ hbsl).1 (M.bs _ hbsl).2]\n')
+_I3_LIB_A64 = '  rw [msg.lookup_ipc_buffer.guard (gS := gS) s2 false (L.curW s2) M.ib M.bs]  -- a64: AccessFault\'s signature\n'
+
+# AArch64's `InvVsJ` drops x86_64's `vaddr ≤ USER_TOP` (A64 `unmap_page` has no `USER_TOP` test, and a high-window
+# frame's `vaddr` is above it): the users' destructurings follow.
+_I3_VS = [(r'va ≤ fl4_abi\.consts\.USER_TOP ∧ ', ''),
+          (r'obtain ⟨h1, -, h3⟩ := (hvs [^;\n]*); exact ⟨h1, h3⟩', r'obtain ⟨-, h3⟩ := \1; exact h3'),
+          (r'obtain ⟨hva, -, hV⟩', 'obtain ⟨-, hV⟩'), (r' hV hva hn ', ' hV hn '),
+          (r'\(hvs s dest fp rt asid va hPs hdK hdc hA\)\.2\.1', '(hvs s dest fp rt asid va hPs hdK hdc hA).1')]
+MODULES.update({
+    # The walk-independent half (`VsW`, the prefix / caller-write misses, `rdG` / `readT`, `obj.ks_get.trV`, `FrNo`);
+    # the AArch64 walk transfers, `VsRd`, `InvVsJ`, `unmap_nop`, `frNo_of` are the hand-written `P2/InvVsW.lean`.
+    'InvVs': {
+        'keep': ['VsW', 'VsW.ioRS', 'IoPre.vs_notPreW', 'IoPre.vs_notIoTW', 'rdG', 'readT', 'obj.ks_get.trV', 'FrNo'],
+        'text': [('\n-/\nimport ', _I3_NOTE.replace('-/\n', 'The AArch64 walk (`unmap_root`, `lookup_pt_slot_loop`) is '
+                  '`P2/InvVsW.lean`\'s.\n-/\n') + 'import '),
+                 ('import Fl4Proofs.P2.InvAcc\n', 'import Fl4Proofs.P2.InvAcc\nimport Fl4ProofsA64.P2.FootTimerDecPre  -- a64: `tr_bind` (x86_64 via AccessCSpace)\n')],
+        're': _I3_RE,
+    },
+})
+MODULES.update({
+    # `read_cap_new`, `sarg0_reg` / `sarg1_reg` (x86_64 P3 helpers over P1 definitions only).
+    '../P3/StPostInvAcc@InvP3A': {
+        'keep': ['read_cap_new', 'sarg0_reg', 'sarg1_reg'],
+        'imports': {'Fl4Proofs.P1.LocalTimer': None},
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import ')],
+        're': _I3_REG,
+    },
+    # `KeepA` and its steps (P2-A64NB's cut left them out; `InvBlkFin` / `InvBlk` / `InvMove` use them).
+    'AccessIoKeep@AccessIoKeepB': {
+        'keep': ['KeepA', 'KeepA.refl', 'KeepA.node', 'KeepA.mem', 'KeepA.cur', 'KeepA.wr', 'KeepA.wr_reg',
+                 'KeepA.sts', 'rB384', 'rM384', 'rR384', 'KeepA.nd', 'KeepA.fin'],
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import Fl4ProofsA64.P2.AccessIoKeep\nimport Fl4ProofsA64.P2.VmRBase\nimport '),
+                 ('theorem rB384 : layout.reg.BADGE.val < 384 := lt384 (Or.inr (Or.inr (Or.inl rfl)))\n'
+                  'theorem rM384 : layout.reg.MSG_INFO.val < 384 := lt384 (Or.inr (Or.inr (Or.inr rfl)))\n'
+                  'theorem rR384 : layout.reg.R10.val < 384 := lt384 (Or.inl rfl)\n',
+                  'theorem rB384 : layout.reg.BADGE.val < 384 := by simp  -- a64: P0 `val_eq`\n'
+                  'theorem rM384 : layout.reg.MSG_INFO.val < 384 := by simp  -- a64: P0 `val_eq`\n'
+                  'theorem rR384 : layout.reg.R10.val < 384 := by simp  -- a64: P0 `val_eq`\n')],
+        're': _I3_REG,
+    },
+    'AccessIoInv@AccessIoInvB': {
+        'keep': ['syscall.after_invocation.ok_eq'],
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import ')],
+    },
+    'InvAcc': {
+        'keep': ['InvChk', 'InvMid', 'invTail.guard', 'syscall.handle_invocation_local.guard_acc', 'InvBlkW',
+                 'inv_acc_gen', 'invAccW_of', 'InvBlkGdW', 'invMoveW_of'],
+        'subs': _I3_PRE,
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.InvDec\n', 'import Fl4Proofs.P2.InvDec\nimport Fl4ProofsA64.P2.AccessIoInvB  -- a64: `after_invocation.ok_eq`\n'),
+                 (_I3_LIB_X86, _I3_LIB_A64)],
+        're': _I3_RE,
+    },
+    # `lockSlot`, `nof_of_frame*`, `DelEnt`, `InvLk`, `InvQF`, `InvCdtJ` (P2-A64NB's `InvDelEnt` cut has the slot lemmas).
+    'InvDelEnt@InvDelEntB': {
+        'keep': ['IoPre.lockSlot', 'nof_of_frame', 'nof_of_frame_slot', 'DelEnt', 'InvLk', 'InvQF', 'InvCdtJ'],
+        'imports': {'Fl4Proofs.P2.InvVs': 'Fl4ProofsA64.P2.InvVsW', 'Fl4Proofs.P3.Encode': 'Fl4ProofsA64.P1.QueueCapRt'},
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import Fl4ProofsA64.P2.InvDelEnt\nimport Fl4ProofsA64.P2.InvJA\nimport '),
+                 ('Fl4Proofs.P3.decode_eq', 'Fl4Proofs.P1.CapRt.decode_eq'),
+                 ('Fl4Proofs.P3.decodeF', 'Fl4Proofs.P1.CapRt.decodeF')],
+        're': _I3_RE,
+    },
+    'InvSeen': {
+        'keep': ['PHeld', 'SeenAddr', 'maxLocks_val', 'plan_read_eq', 'plan_read_cap_eq', 'plan_add_eq', 'some_if_eq',
+                 'DelW', 'plan_with_delF', 'lookup_slot_cn', 'lts_cn', 'invLk_of_plan', 'del_core', 'delEnt_of',
+                 'invSeen_of', 'invPs_of'],
+        'imports': {'Fl4Proofs.P2.InvDelEnt': 'Fl4ProofsA64.P2.InvDelEntB', 'Fl4Proofs.P3.StPostInvAcc': 'Fl4ProofsA64.P2.InvP3A'},
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import ')],
+        're': _I3_RE + _I3_VS,
+    },
+})
+
+_I3_BF = ['KeepS.of_keepA', 'KeepS.sched', 'KeepS.keepA', 'KeepS.slots', 'wr_slotW', 'set_next_keep', 'set_prev_keep',
+          'set_fb_keep', 'clear_keep', 'emptySlot_keep', 'finCap_frame_keep', 'finImm_frame_keep', 'del_frame_keep',
+          'lblD1', 'lblD2', 'lblD3', 'lblD4', 'SlotOK.notT', 'next_agree', 'cnDel_keep', 'decode_cnode_eq',
+          'invRep_ok_keep', 'decDel_keep', 'IoPre.slotW_region', 'IoPre.node_notSlot', 'IoPre.tcb_notSlot',
+          'IoPre.sc_notSlot', 'delFin']
+MODULES.update({
+    'AccessIo@AccessIoB': {
+        'keep': ['sched.set_thread_state.guard'],
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import Fl4ProofsA64.P2.AccessVcpu  -- a64: `set_thread_state.guardV`\nimport ')],
+    },
+    # The half of `InvBlkFin` P2-A64NB's cut left out (the Delete arm's keep lemmas and `delFin`).
+    'InvBlkFin@InvBlkFinB': {
+        'keep': _I3_BF,
+        'subs': _I3_PRE,
+        'imports': {'Fl4Proofs.P2.InvDelEnt': 'Fl4ProofsA64.P2.InvDelEntB', 'Fl4Proofs.P3.StPostInvAcc': 'Fl4ProofsA64.P2.InvP3A'},
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import Fl4ProofsA64.P2.InvBlkFin\nimport Fl4ProofsA64.P2.AccessIoKeepB\n'
+                  'import Fl4ProofsA64.P2.AccessIoB\nimport ')],
+        're': _I3_RE + _I3_VS,
+    },
+    'InvBlk': {
+        'drop': ['inv_pathsKF', 'inv_pathsKF_startAt'],
+        'subs': _I3_PRE,
+        'imports': {'Fl4Proofs.P2.InvBlkFin': 'Fl4ProofsA64.P2.InvBlkFinB'},
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import Fl4ProofsA64.P2.AccessIoInvB\nimport '), (_I3_LIB_X86, _I3_LIB_A64)],
+        're': _I3_RE + _I3_VS,
+    },
+    'MoveSlS': {
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import ')],
+    },
+    'InvMove': {
+        'drop': ['inv_pathsKF2', 'inv_pathsKF2_startAt'],
+        'subs': _I3_PRE,
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import ')],
+        're': _I3_RE + _I3_VS,
+    },
+    'InvSC@InvSCA': {
+        'keep': ['planDel_cnode', 'invQ_cnode', 'invQ_slotCN'],
+        'imports': {'Fl4Proofs.P3.StPostInvAcc': 'Fl4ProofsA64.P2.InvJA'},
+        'text': [('\n-/\nimport ', _I3_NOTE + 'import ')],
+        're': _I3_RE,
+    },
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
