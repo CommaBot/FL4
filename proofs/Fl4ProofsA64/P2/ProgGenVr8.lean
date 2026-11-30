@@ -119,6 +119,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                           let frame ← pure ((core.num.U64.wrapping_add ptr offset))
                           let lrs ← R.vcpu.num_lrs
                           let i7 ← AR.vcpu_gic_version
+                          let a1 := Array.repeat 16#usize 0#u64
                           if to_frame then do
                             let _ ← R.vcpu.stall_vcpu vc
                             let _ ← R.sched.set_thread_state ct sched.TS_RESTART
@@ -126,7 +127,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                               let _ ← R.vcpu.read_state_to_frame vc frame mask
                               pure (core.result.Result.Ok ())
                             else do
-                              let _ ← R.vcpu.write_state_from_frame vc frame mask
+                              let _ ← R.vcpu.write_state_from_frame vc frame mask (0#u64, a1)
                               pure (core.result.Result.Ok ())
                           else do
                             let i8 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC)
@@ -134,19 +135,20 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                             let i10 ← pure ((i8 ||| i9))
                             let i11 ← pure ((mask &&& i10))
                             if i11 != 0#u64 then do
-                              let b1 ← R.vcpu.validate_vgic_lrs frame lrs (i7 = 3#u64)
-                              if b1 then do
-                                let _ ← R.vcpu.stall_vcpu vc
-                                let _ ← R.sched.set_thread_state ct sched.TS_RESTART
-                                if to_frame then do
-                                  let _ ← R.vcpu.read_state_to_frame vc frame mask
-                                  pure (core.result.Result.Ok ())
-                                else do
-                                  let _ ← R.vcpu.write_state_from_frame vc frame mask
-                                  pure (core.result.Result.Ok ())
-                              else do
-                                let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
-                                pure (r)
+                              let o ← R.vcpu.read_vgic_frame frame lrs (i7 = 3#u64)
+                              match o with
+                              | none => do
+                                  let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
+                                  pure (r)
+                              | some v => do
+                                  let _ ← R.vcpu.stall_vcpu vc
+                                  let _ ← R.sched.set_thread_state ct sched.TS_RESTART
+                                  if to_frame then do
+                                    let _ ← R.vcpu.read_state_to_frame vc frame mask
+                                    pure (core.result.Result.Ok ())
+                                  else do
+                                    let _ ← R.vcpu.write_state_from_frame vc frame mask v
+                                    pure (core.result.Result.Ok ())
                             else do
                               let _ ← R.vcpu.stall_vcpu vc
                               let _ ← R.sched.set_thread_state ct sched.TS_RESTART
@@ -154,7 +156,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                                 let _ ← R.vcpu.read_state_to_frame vc frame mask
                                 pure (core.result.Result.Ok ())
                               else do
-                                let _ ← R.vcpu.write_state_from_frame vc frame mask
+                                let _ ← R.vcpu.write_state_from_frame vc frame mask (0#u64, a1)
                                 pure (core.result.Result.Ok ())
                 else do
                   let i3 ← SProg.liftR (capability.FrameSize.bits size)
@@ -177,6 +179,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                         let frame ← pure ((core.num.U64.wrapping_add ptr offset))
                         let lrs ← R.vcpu.num_lrs
                         let i7 ← AR.vcpu_gic_version
+                        let a1 := Array.repeat 16#usize 0#u64
                         if to_frame then do
                           let _ ← R.vcpu.stall_vcpu vc
                           let _ ← R.sched.set_thread_state ct sched.TS_RESTART
@@ -184,7 +187,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                             let _ ← R.vcpu.read_state_to_frame vc frame mask
                             pure (core.result.Result.Ok ())
                           else do
-                            let _ ← R.vcpu.write_state_from_frame vc frame mask
+                            let _ ← R.vcpu.write_state_from_frame vc frame mask (0#u64, a1)
                             pure (core.result.Result.Ok ())
                         else do
                           let i8 ← SProg.liftR (fl4_abi.consts.vcpu_state_mask.VGIC)
@@ -192,19 +195,20 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                           let i10 ← pure ((i8 ||| i9))
                           let i11 ← pure ((mask &&& i10))
                           if i11 != 0#u64 then do
-                            let b1 ← R.vcpu.validate_vgic_lrs frame lrs (i7 = 3#u64)
-                            if b1 then do
-                              let _ ← R.vcpu.stall_vcpu vc
-                              let _ ← R.sched.set_thread_state ct sched.TS_RESTART
-                              if to_frame then do
-                                let _ ← R.vcpu.read_state_to_frame vc frame mask
-                                pure (core.result.Result.Ok ())
-                              else do
-                                let _ ← R.vcpu.write_state_from_frame vc frame mask
-                                pure (core.result.Result.Ok ())
-                            else do
-                              let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
-                              pure (r)
+                            let o ← R.vcpu.read_vgic_frame frame lrs (i7 = 3#u64)
+                            match o with
+                            | none => do
+                                let r ← SProg.liftR (error.invalid_arg Unit 1#u64)
+                                pure (r)
+                            | some v => do
+                                let _ ← R.vcpu.stall_vcpu vc
+                                let _ ← R.sched.set_thread_state ct sched.TS_RESTART
+                                if to_frame then do
+                                  let _ ← R.vcpu.read_state_to_frame vc frame mask
+                                  pure (core.result.Result.Ok ())
+                                else do
+                                  let _ ← R.vcpu.write_state_from_frame vc frame mask v
+                                  pure (core.result.Result.Ok ())
                           else do
                             let _ ← R.vcpu.stall_vcpu vc
                             let _ ← R.sched.set_thread_state ct sched.TS_RESTART
@@ -212,7 +216,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                               let _ ← R.vcpu.read_state_to_frame vc frame mask
                               pure (core.result.Result.Ok ())
                             else do
-                              let _ ← R.vcpu.write_state_from_frame vc frame mask
+                              let _ ← R.vcpu.write_state_from_frame vc frame mask (0#u64, a1)
                               pure (core.result.Result.Ok ())
         | capability.Cap.PageTable _ _ _ _ => do
             let r ← SProg.liftR (error.invalid_cap Unit 1#u64)
@@ -284,8 +288,8 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible apply R.sched.set_thread_state_nz)
     | (with_reducible apply R.vcpu.num_lrs_nz)
     | (with_reducible apply R.vcpu.read_state_to_frame_nz)
+    | (with_reducible apply R.vcpu.read_vgic_frame_nz)
     | (with_reducible apply R.vcpu.stall_vcpu_nz)
-    | (with_reducible apply R.vcpu.validate_vgic_lrs_nz)
     | (with_reducible apply R.vcpu.write_state_from_frame_nz)
     | (with_reducible apply AR.vcpu_gic_version_nz)
     | (simp only [reif_nz])

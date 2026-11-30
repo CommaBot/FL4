@@ -465,8 +465,8 @@ theorem sinvX : SInvR.G4.SInvX (bootSt kh N) := ⟨B.sinvW, B.rpos⟩
 /-! ## The other spec facts of `JReachU17`'s start -/
 
 theorem sinvIP : SInvR.G5.SInvIP (bootSt kh N) where
-  ioP := fun _ _ _ hc => by cases B.capAt hc
-  ioN := fun _ _ _ _ _ _ hc _ _ => by cases B.capAt hc
+  ioP := fun _ _ _ _ hc => by cases B.capAt hc
+  ioN := fun _ _ _ _ _ _ _ _ hc _ _ => by cases B.capAt hc
   utZ := fun _ _ _ _ hc => by cases B.capAt hc
 
 theorem utPgR : SInvUZ.UtPgR (bootSt kh N) :=

@@ -23,6 +23,78 @@ open fl4_core_a64
 section
 variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
 
+@[irreducible] noncomputable def R.vspace.lookup_pt_slot_loop.body (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) : SProg (ControlFlow (Std.U64 × Std.U64 × Std.U64) (Std.U64 × Std.U64)) := do
+  if level > 0#u64 then do
+    let i ← SProg.read slot
+    let b ← SProg.liftR (vspace.is_table i shift)
+    if b then do
+      let level1 ← SProg.liftR (level - 1#u64)
+      let shift1 ← pure ((core.num.U64.wrapping_sub shift 9#u64))
+      let i1 ← SProg.liftR (vspace.table_of i)
+      let slot1 ← SProg.liftR (vspace.entry_addr i1 vaddr shift1)
+      pure (.cont (shift1, slot1, level1))
+    else do
+      pure (.done (shift, slot))
+  else do
+    pure (.done (shift, slot))
+
+@[reif_simps] theorem R.vspace.lookup_pt_slot_loop.body_eq (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) (sS : S) (aA : A) :
+    interp mS mA (R.vspace.lookup_pt_slot_loop.body vaddr shift slot level) sS aA =
+      (fl4_core_a64.vspace.lookup_pt_slot_loop.body mS sS vaddr shift slot level >>= fun r => ok (r, sS, aA)) := by
+  unfold R.vspace.lookup_pt_slot_loop.body
+  simp only [reif_simps, fl4_core_a64.vspace.lookup_pt_slot_loop.body]
+  repeat' (first
+    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | reif_step)
+  all_goals (try (simp_all only [reduceCtorEq]; done))
+  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
+  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
+
+@[reif_nz] theorem R.vspace.lookup_pt_slot_loop.body_nz (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) : NoZero (R.vspace.lookup_pt_slot_loop.body vaddr shift slot level) := by
+  unfold R.vspace.lookup_pt_slot_loop.body
+  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
+  repeat' (first
+    | (with_reducible apply NoZero.sbind)
+    | (with_reducible apply NoZero.blk)
+    | (with_reducible apply NoZero.ite')
+    | (with_reducible exact NoZero.liftR _)
+    | (with_reducible exact NoZero.read _)
+    | (with_reducible exact NoZero.readPair _)
+    | (with_reducible exact NoZero.write _ _)
+    | (with_reducible exact NoZero.ksBase)
+    | (with_reducible exact NoZero.curCpu)
+    | (with_reducible exact NoZero.frameMasks)
+    | (intro; try dsimp only)
+    | (simp only [reif_nz])
+    | split
+    | (exact trivial)
+    | (dsimp only))
+
+/-- The measure of `vspace.lookup_pt_slot_loop` drops at every `cont` step, on every store. -/
+theorem R.vspace.lookup_pt_slot_loop.body_dec (s : S) (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) {σ0}
+    (h : fl4_core_a64.vspace.lookup_pt_slot_loop.body mS s vaddr shift slot level = ok (.cont σ0)) :
+    (fun xL => xL.2.2.val) σ0 < (fun xL => xL.2.2.val) (shift, slot, level) := by
+  simp only [fl4_core_a64.vspace.lookup_pt_slot_loop.body] at h
+  dec_peel
+  all_goals (repeat (rename_i h; split at h; all_goals (try (simp only [ok_eq_ok_iff, reduceCtorEq] at h; done)); all_goals (try dec_peel)))
+  all_goals (try simp only at *)
+  all_goals (apply usub_lt <;> first | assumption | scalar_tac)
+
+@[irreducible] noncomputable def R.vspace.lookup_pt_slot_loop (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) : SProg (Std.U64 × Std.U64) :=
+  SProg.iter (fun xL => R.vspace.lookup_pt_slot_loop.body vaddr xL.1 xL.2.1 xL.2.2) ((fun xL => xL.2.2.val) (shift, slot, level) + 1) (shift, slot, level)
+
+@[reif_simps] theorem R.vspace.lookup_pt_slot_loop_eq (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) (sS : S) (aA : A) :
+    interp mS mA (R.vspace.lookup_pt_slot_loop vaddr shift slot level) sS aA =
+      (fl4_core_a64.vspace.lookup_pt_slot_loop mS sS vaddr shift slot level >>= fun r => ok (r, sS, aA)) := by
+  unfold R.vspace.lookup_pt_slot_loop fl4_core_a64.vspace.lookup_pt_slot_loop
+  exact interp_iterR mS mA (fun (σ0 : Std.U64 × Std.U64 × Std.U64) => fl4_core_a64.vspace.lookup_pt_slot_loop.body mS sS vaddr σ0.1 σ0.2.1 σ0.2.2) (fun xL => R.vspace.lookup_pt_slot_loop.body vaddr xL.1 xL.2.1 xL.2.2) (fun xL => xL.2.2.val) sS
+    (fun xL aL => R.vspace.lookup_pt_slot_loop.body_eq mS mA vaddr xL.1 xL.2.1 xL.2.2 sS aL)
+    (fun xL cL h => R.vspace.lookup_pt_slot_loop.body_dec mS sS vaddr xL.1 xL.2.1 xL.2.2 h) _ _ _ (Nat.lt_succ_self _)
+
+@[reif_nz] theorem R.vspace.lookup_pt_slot_loop_nz (vaddr : Std.U64) (shift : Std.U64) (slot : Std.U64) (level : Std.U64) : NoZero (R.vspace.lookup_pt_slot_loop vaddr shift slot level) := by
+  unfold R.vspace.lookup_pt_slot_loop
+  exact NoZero.iter (fun x => R.vspace.lookup_pt_slot_loop.body_nz _ _ _ _) _ _
+
 @[irreducible] noncomputable def R.vspace.set_asid_table (high : Std.U64) (pool : Std.U64) : SProg Unit := do
   let i ← SProg.liftR (vspace.N_ASID_POOLS)
   let i1 ← SProg.liftR (i - 1#u64)
@@ -407,106 +479,6 @@ theorem R.vspace.unmap_page_table_loop.body_dec (s : S) (vaddr : Std.U64) (pt : 
     | (with_reducible apply R.obj.Slot.set_next_nz)
     | (with_reducible apply R.obj.Slot.set_next_flags_nz)
     | (with_reducible apply R.obj.Slot.set_prev_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.cnode.rotate_slots (buf : Std.U64) (extra : Array obj.Slot 3#usize) (dest : obj.Slot) : SProg (core.result.Result (obj.Slot × obj.Slot) error.Exc) := do
-  let ct ← R.sched.cur_thread
-  let pivot_index ← R.msg.syscall_arg ct buf 3#u64
-  let pivot_depth ← R.msg.syscall_arg ct buf 4#u64
-  let src_index ← R.msg.syscall_arg ct buf 6#u64
-  let src_depth ← R.msg.syscall_arg ct buf 7#u64
-  let s1 ← SProg.liftR (Array.index_usize extra 0#usize)
-  let pivot_root ← R.obj.Slot.cap s1
-  let s2 ← SProg.liftR (Array.index_usize extra 1#usize)
-  let src_root ← R.obj.Slot.cap s2
-  let r ← R.cspace.lookup_source_slot src_root src_index src_depth
-  let cf ← SProg.liftR (core.result.Result.Insts.CoreOpsTry.branch r)
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val => do
-      let r1 ← R.cspace.lookup_pivot_slot pivot_root pivot_index pivot_depth
-      let cf1 ← SProg.liftR (core.result.Result.Insts.CoreOpsTry.branch r1)
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 => do
-          let b ← SProg.liftR (obj.Slot.Insts.CoreCmpPartialEqSlot.eq val1 val)
-          if b then do
-            SProg.liftR (error.illegal (obj.Slot × obj.Slot))
-          else do
-            let b1 ← SProg.liftR (obj.Slot.Insts.CoreCmpPartialEqSlot.eq val1 dest)
-            if b1 then do
-              SProg.liftR (error.illegal (obj.Slot × obj.Slot))
-            else do
-              let b2 ← SProg.liftR (core.cmp.PartialEq.ne.trait_default obj.Slot.Insts.CoreCmpPartialEqSlot val dest)
-              if b2 then do
-                let r2 ← R.cdt.ensure_empty_slot dest
-                let cf2 ← SProg.liftR (core.result.Result.Insts.CoreOpsTry.branch r2)
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue _ => do
-                    let c ← R.obj.Slot.cap val
-                    let b3 ← SProg.liftR (capability.Cap.is_null c)
-                    if b3 then do
-                      SProg.liftR (cnode.missing_source (obj.Slot × obj.Slot) src_depth true)
-                    else do
-                      let c1 ← R.obj.Slot.cap val1
-                      let b4 ← SProg.liftR (capability.Cap.is_null c1)
-                      if b4 then do
-                        SProg.liftR (cnode.missing_source (obj.Slot × obj.Slot) pivot_depth false)
-                      else do
-                        pure ((core.result.Result.Ok (val, val1)))
-                | core.ops.control_flow.ControlFlow.Break residual => do
-                    SProg.liftR (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual (obj.Slot × obj.Slot) (core.convert.FromSame error.Exc) residual)
-              else do
-                let c ← R.obj.Slot.cap val
-                let b3 ← SProg.liftR (capability.Cap.is_null c)
-                if b3 then do
-                  SProg.liftR (cnode.missing_source (obj.Slot × obj.Slot) src_depth true)
-                else do
-                  let c1 ← R.obj.Slot.cap val1
-                  let b4 ← SProg.liftR (capability.Cap.is_null c1)
-                  if b4 then do
-                    SProg.liftR (cnode.missing_source (obj.Slot × obj.Slot) pivot_depth false)
-                  else do
-                    pure ((core.result.Result.Ok (val, val1)))
-      | core.ops.control_flow.ControlFlow.Break residual => do
-          SProg.liftR (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual (obj.Slot × obj.Slot) (core.convert.FromSame error.Exc) residual)
-  | core.ops.control_flow.ControlFlow.Break residual => do
-      SProg.liftR (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual (obj.Slot × obj.Slot) (core.convert.FromSame error.Exc) residual)
-
-@[reif_simps] theorem R.cnode.rotate_slots_eq (buf : Std.U64) (extra : Array obj.Slot 3#usize) (dest : obj.Slot) (sS : S) (aA : A) :
-    interp mS mA (R.cnode.rotate_slots buf extra dest) sS aA =
-      (fl4_core_a64.cnode.rotate_slots mS sS buf extra dest >>= fun r => ok (r, sS, aA)) := by
-  unfold R.cnode.rotate_slots
-  simp only [reif_simps, fl4_core_a64.cnode.rotate_slots]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.cnode.rotate_slots_nz (buf : Std.U64) (extra : Array obj.Slot 3#usize) (dest : obj.Slot) : NoZero (R.cnode.rotate_slots buf extra dest) := by
-  unfold R.cnode.rotate_slots
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.cdt.ensure_empty_slot_nz)
-    | (with_reducible apply R.cspace.lookup_pivot_slot_nz)
-    | (with_reducible apply R.cspace.lookup_source_slot_nz)
-    | (with_reducible apply R.msg.syscall_arg_nz)
-    | (with_reducible apply R.obj.Slot.cap_nz)
-    | (with_reducible apply R.sched.cur_thread_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)

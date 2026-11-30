@@ -43,7 +43,7 @@ theorem nu_of_region {K : KLayout} (hX : RegionOKX K) {b : U64} (ha : Aligned b)
     (hr : region K b ≠ .none) : NU K b := ⟨ha, hX.kern b hr⟩
 
 theorem nu_tcb {K : KLayout} (hX : RegionOKX K) {t : U64} (ht : K.heap t = some .tcb) {o : U64}
-    (h1 : 192 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0) : NU K (core.num.U64.wrapping_add t o) :=
+    (h1 : 224 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0) : NU K (core.num.U64.wrapping_add t o) :=
   nu_of_region hX (hX.tcbW t ht o h1 h2 h3).2.2 (by rw [(hX.tcbW t ht o h1 h2 h3).1]; intro h; cases h)
 
 theorem nu_sc {K : KLayout} (hX : RegionOKX K) {sc : U64} {z : Nat} (hz : K.heap sc = some (.sc z))
@@ -59,7 +59,7 @@ theorem nu_rp {K : KLayout} (hX : RegionOKX K) {p : U64} (hp : K.heap p = some .
   nu_of_region hX (hX.rpW p hp o h1 h2).2 (by rw [(hX.rpW p hp o h1 h2).1]; intro h; cases h)
 
 theorem nu_tslot {K : KLayout} (hK : RegionOK K) (hX : RegionOKX K) {t : U64} (ht : K.heap t = some .tcb)
-    {i : U64} (hi : i.val < 6) :
+    {i : U64} (hi : i.val < 7) :
     NU K (slotIdx t i) ∧ NU K (core.num.U64.wrapping_add (slotIdx t i) 8#u64) := by
   obtain ⟨hs, -, r8, -, a0, a8⟩ := hX.tslot t ht i hi
   exact ⟨nu_of_region hX a0 (by rw [hK.slot _ hs]; intro h; cases h),
@@ -235,7 +235,7 @@ theorem fltDec_nu (hA : P0.ArchTotal ar) {s : S} (B : SlNB (L := L) K s)
     exact slThr_hd_trap ar hA E.hT E.hN E.hcT I hS LP hcap
   have hdT := N.hthr (slLive_trap ar hA E.hT E.hN E.hcT I hS LP hcap hst)
   rw [hdd]
-  have tw : ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have tw : ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       NU K (core.num.U64.wrapping_add (slThr st found.1 s) o) := fun o h1 h2 h3 => nu_tcb hX hdT h1 h2 h3
   exact ⟨tw 3360#u64 (by simp) (by simp) (by simp), tw 3520#u64 (by simp) (by simp) (by simp),
     fun _ => ⟨tw 3432#u64 (by simp) (by simp) (by simp), tw 3464#u64 (by simp) (by simp) (by simp),
@@ -260,7 +260,7 @@ theorem rrDR_nu (hA : P0.ArchTotal ar) {s : S} (B : SlNB (L := L) K s)
   obtain ⟨⟨Q, Rq, hq⟩, hB, hXI, -, hSC⟩ := E.hI a X a1 LP
   have hX0 := hXI.2.2.toScExtra0
   obtain ⟨-, -, aT, -, -, -⟩ := sl_pre_agree (Cs := ∅) ar hA E.hT E.hN E.hcT LP
-  have tw : ∀ y, K.heap y = some .tcb → ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have tw : ∀ y, K.heap y = some .tcb → ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       NU K (core.num.U64.wrapping_add y o) := fun y hy o h1 h2 h3 => nu_tcb hX hy h1 h2 h3
   have hRp : found.1 ∈ Rp := by rw [hSe.replies, ← hSe.heap]; exact hrp
   have uT : ∀ u, L.mem X (rTcbA found.1) = u → u ≠ 0#u64 → u ∈ T := fun u hu hu0 => by

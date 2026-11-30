@@ -977,9 +977,10 @@ variable {arI} in
 /-- **The IO-port bitmap words outside the typed heap's objects at `J`**
 (`IoLayout`): a TCB lies off the kernel-state block (`JKern.hks` through
 `JPlaced.tcb`); a CNode covering a bitmap word would have a slot holding it,
-and the block outside the IRQ node holds no slot (`IpcApart.ks`). -/
-theorem JAtZ.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) : IoLayout Z.th (L.ksb s) := by
+and the block outside the IRQ node holds no slot (`IpcApart.ks`). (mmuAD gen 42b46: stated over `JAtZB` in place,
+`JAtZ.ioLay` its corollary.) -/
+theorem JAtZB.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) : IoLayout Z.th (L.ksb s) := by
   have hf := J.kern.ksbFit
   have hal := J.kern.ksbAl
   have hPl := J.xtop.rel.1
@@ -999,6 +1000,12 @@ theorem JAtZ.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
           p.val + 32 * (((ioA (L.ksb s) w).val - p.val) / 32) := slotOf_val (by omega)
       exact hIA.ks (ioA (L.ksb s) w) (by omega) (by omega) (Or.inr (by omega)) _
         ⟨p, _, Or.inl ⟨r, hp, hir⟩, rfl⟩ ⟨by rw [hsv]; omega, by rw [hsv]; omega⟩
+
+variable {arI} in
+/-- `JAtZB.ioLay` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.ioLay {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) : IoLayout Z.th (L.ksb s) :=
+  J.toB.ioLay
 
 set_option maxHeartbeats 4000000 in
 /-- **The IRQ control cap, `JAt` after** (`decode_invocation_irq_controlJAt`'s

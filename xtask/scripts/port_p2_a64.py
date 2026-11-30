@@ -585,6 +585,8 @@ MODULES.update({
             ('    rD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
              '    rD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
              '    ' + _IPI_HI_R + ']  -- a64\n'),
+            ('(fun _ hp ha hr hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf)))',
+             '(fun _ hp ha hr _ hf => mk ⟨hp, ha, hL.nu hr⟩ (Or.inr (Or.inl hf)))'),
             ('`fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n-/',
              '`fun _ h => h` at the canonical instantiation `Nt = H.ntfns`).\n\n' + _IRQ_DECDOC),
         ],
@@ -615,6 +617,23 @@ MODULES.update({
              'AArch64 copy: `irq_once_alt`, `irq_hro` and `irq_localPathG2` only; the SlJ members `irq_hroJ3`,\n'
              '`irq_pathsJ3G2`, `irq_pathsJ3G2_startAt`, `irq_pathsKG2_startAt` are left out (x86_64\'s slot-lookup glue and\n'
              'P3\'s `SlJAt`, which AArch64 lacks).\n-/'),
+        ],
+    },
+})
+
+# --- P2-A64E ---
+# The generic cut tools of x86_64's `E2EVCut` (`AgOff`, `sim_off`, `sim_offM`, `sim_offO`, `guard_of_within`,
+# `mguard_of_withinM`; no extracted code, no VCPU word): the AArch64 cut lift `P2/E2EVCutA.lean` uses them.
+MODULES.update({
+    'E2EVCut': {
+        'imports': {'Fl4Proofs.P2.E2EVUser': 'Fl4ProofsA64.P2.E2E'},
+        'text': [
+            ('open fl4_core Fl4Proofs.P1 Fl4Proofs.P2.PathObl Fl4Proofs.P2.E2E Fl4Proofs.P2.OwnMapV\n',
+             'open fl4_core Fl4Proofs.P1 Fl4Proofs.P2.PathObl Fl4Proofs.P2.E2E\n'),
+            ('For an *accepting* entry the alternative\'s run is the accepted run\'s trace (it reads only `RS` words, equal at\n`s\'\'`), so `AvoidV` needs nothing about it.\n-/',
+             'For an *accepting* entry the alternative\'s run is the accepted run\'s trace (it reads only `RS` words, equal at\n`s\'\'`), so `AvoidV` needs nothing about it.\n\n'
+             'AArch64 copy: the generic part only (every declaration here is about `SProg` runs and `AgOff`, no ownership\n'
+             'map); the AArch64 cut lift over rules 7 and 8 is `P2/E2EVCutA.lean`.\n-/'),
         ],
     },
 })
@@ -1114,7 +1133,8 @@ MODULES.update({
 })
 
 HDR = re.compile(r'^(?:@\[[^\]]*\]\s*)?(?:private\s+|protected\s+|noncomputable\s+)*'
-                 r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S+)', re.M)
+                 r'(?:theorem|lemma|def|abbrev|structure|instance|inductive|class)\s+(\S*[^\s.])(?!\S)', re.M)
+# (a name never ends with `.`: a docstring line `class dropped.` is no header)
 
 
 def drop_decls(text, names):
@@ -1410,8 +1430,13 @@ MODULES.update({
     'AccessVmPre': {
         'imports': {'Fl4Proofs.P2.AccessIoOwn': 'Fl4ProofsA64.P2.VmRBase', 'Fl4Proofs.P2.AccessVmF': None},
         'drop': ['VmLay'],
-        'subs': [('13568', '223488')],
+        # (A64-P3 gen 3, the 224 ruling) the TCB-word bound 224 and the seven TCB slots (`VmLayA.tcbw` / `.tslot`).
+        'subs': [('13568', '223488'), ('192', '224')],
         'text': [('\n-/\nimport ', _S_NOTE + 'import '),
+                 ('(h : obj.Tcb.slot y i = ok sl) (hi : i.val < 6) :',
+                  '(h : obj.Tcb.slot y i = ok sl) (hi : i.val < 7) :  -- a64: 6->7'),
+                 ('/-- A thread\'s own capability slot `i < 6` (gate-owned). -/',
+                  '/-- A thread\'s own capability slot `i < 7` (gate-owned; AArch64 `NUM_SLOTS` = 7). -/'),
                  ('  lay : VmLay K\n', '  lay : VmLayA K  -- a64: x86_64 `VmLay` (`IoLay` + `epw` / `rpw`)\n'),
                  ('obtain ⟨h8, hf⟩ := P.lay.io.slot8 sl h\n',
                   'have h8 := P.lay.slot8 sl h\n  have hf := P.lay.slotf sl h  -- a64: `VmLayA` splits x86_64 `slot8`\n'),
@@ -2367,6 +2392,75 @@ MODULES['SlOnceR2'] = {
 }
 # --- end P2-A64S ---
 
+# --- A64-S1B ---
+# The layout bridge (A64-P3 gen 2, stage S1b). `SlJEnt@SlJLayA`: x86_64 `P2/SlJEnt.lean`'s first section only
+# (`regionOKX_of` from `LayP` and its region lemmas), which uses no P3; the rest of the file (the `SlJAt` bundle over
+# P3's `JAtZ`) is cut (`cut`: the text from the first marker up to the second is removed), and the module docstring
+# replaced. AArch64 delta: the ASID table has 128 entries (`RegionOKX.asidT`).
+_generate_lr = generate
+
+
+def generate(root, mod):
+    rules = MODULES[mod]
+    if 'cut' not in rules:
+        return _generate_lr(root, mod)
+    src_mod, dst_mod = mod.split('@')
+    src = os.path.join(root, 'Fl4Proofs', 'P2', src_mod + '.lean')
+    dst = os.path.join(root, 'Fl4ProofsA64', 'P2', dst_mod + '.lean')
+    with open(src, encoding='utf-8') as f:
+        text = f.read()
+    for a, b in rules['cut']:
+        i = text.find(a)
+        j = text.find(b, i + len(a)) if i >= 0 else -1
+        if i < 0 or j < 0:
+            raise SystemExit('port_p2_a64: cut markers not found: %r .. %r' % (a, b))
+        text = text[:i] + text[j:]
+    return dst, STAMP % src_mod + rules.get('head', '') + port_text(text, rules)
+
+
+MODULES['SlJEnt@SlJLayA'] = {
+    'cut': [('/-\n# P2 (line slj)', 'import Fl4Proofs.P2.SlLP'),
+            ('/-! ## The bundled entry premise -/', 'end Fl4Proofs.P2.PathObl')],
+    'head': '''/-
+# P2 (AArch64, A64-P3 S1b): `RegionOKX` from the placement `LayP`
+
+The P3-free first section of x86_64 `P2/SlJEnt.lean`: `regionOKX_of` (`RegionOKX` from `LayP` and five layout facts)
+and its region lemmas (`LayP.slj_slot_uniq`, `slj_region_slot`, `slj_region_obj`, `slj_region_node`). x86_64's
+`SlJAt` bundle (over P3's `JAtZ`) is not ported; the AArch64 layout bridge from P1 is `P2/S1bLay.lean`.
+AArch64 delta: the ASID table's 128 entries (`asidT`). No premises beyond the theorems' hypotheses.
+-/
+''',
+    'imports': {'Fl4Proofs.P2.SlLP': 'Fl4ProofsA64.P2.SlLay', 'Fl4Proofs.P2.OwnJAtZ': 'Fl4ProofsA64.P2.OwnLayout',
+                'Fl4Proofs.P3.XTopJointEntryInv29': None},
+    'text': [('(hasid : ∀ hi : U64, hi.val < 2048 →', '(hasid : ∀ hi : U64, hi.val < 128 →  -- a64: 128 entries\n   '),
+             # gen 4 (A64-P3 S1b, the 00:45Z ruling: `RegionOKX` at 224, `tslot` for `i < 7`): the TCBs' seven slots.
+             ('the TCBs\' six slots are', 'the TCBs\' seven slots (AArch64) are'),
+             ('    (hts : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 6 → slotIdx t i ∈ K.slots)\n',
+              '    (hts : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 7 → slotIdx t i ∈ K.slots)  -- a64: seven slots\n')],
+}
+# gen 3: x86_64 `P1/FastFaultEntU.lean`'s `BXI.reΩ` only (the fault-path lemmas after it are cut), as the new A64 P1
+# module `P1/BXIReOmega.lean` (the `∈ Ω` half of `AsidOff` at `Heap.omega` with the ASID-table words added,
+# `P2/S1bOmega.lean`). AArch64 delta: the kernel-state globals' bound `13568 -> 223488` (`SgOK.ksΩ`).
+MODULES['../P1/FastFaultEntU@../P1/BXIReOmega'] = {
+    'cut': [('/-\n# The fault fast path\'s reads', 'import Fl4Proofs.P1.FastTailFault'),
+            ('variable {A : Type _} (ar : machine.Arch A)', 'end\n\nend Fl4Proofs.P1')],
+    'head': '''/-
+# P1 (AArch64, A64-P3 S1b gen 3): `BXI` over another word set
+
+x86_64 `P1/FastFaultEntU.lean`'s `BXI.reΩ` (its first declaration; the fault-path lemmas after it are not ported):
+`BXI` moves from `Ω` to any `Ω'` whose words are `Ω` words or words of a set `V` placed like kernel words (outside
+the TCBs and nodes, off the endpoints and notifications), that holds the frame words `Sg` and the kernel-state
+globals. Every invariant of `BXI` reads `Ω` only through "an `Ω` word is outside the TCBs / nodes / endpoints"
+(anti-monotone) or "these words are `Ω` words" (`Sg`, the SCs' words, the block). The A64 layout bridge
+(`P2/S1bOmega.lean`) takes `Ω' = Heap.omega H ∪` the ASID-table words (x86_64's `OmegaU`), so `AsidOff Ω' Sg` holds.
+AArch64 delta: the globals' bound 223488 (`SgOK.ksΩ`). No premises beyond the theorem's hypotheses.
+-/
+''',
+    'imports': {'Fl4Proofs.P1.FastTailFault': 'Fl4ProofsA64.P1.QueueBudget2'},
+    'subs': [('13568', '223488')],
+}
+# --- end A64-S1B ---
+
 # --- P2-A64NB ---
 # The NBWait local path's base (x86_64 `par/p2-nbw`'s closure, traced by line P2-A64T gen 10): the x86_64 I/O-port /
 # invocation modules `AccessIo*`, `IoOnceB`, `ViewSafeIoAcc`, `InvBlkFin`, `InvDelEnt` (and single declarations of
@@ -2410,6 +2504,37 @@ def keep_decls(text, names):
         raise SystemExit('port_p2_a64: keep target not found: %r' % sorted(left))
     return ''.join(out)
 
+
+# --- P2-A64X gen 15: `set_timer_dec_guardS` (x86_64 line p3mc's `P2/StDecG.lean`) for `TCB_SetTimer`'s `AvDecA` ---
+# Only `set_timer_dec_guardS` (the declined run on `MaxR ∩ StRd`); `st_tok_run` / `withinM_of_within` (over x86_64
+# `StFhCert`) are not ported. AArch64 deltas as `FootTimerSetDec`'s (`_ST_SUBS`, `sched_quiet`'s
+# `IPI_PENDING_HI`, the target's VCPU link in `set_timer_target_ok`), plus AArch64 `StRd`'s target disjunct
+# (`affA target ∨ target + 3664`).
+_STG_NOTE = ('\n\nAArch64 copy (P2-A64X gen 15, `xtask/scripts/port_p2_a64.py`): `set_timer_dec_guardS` only (`st_tok_run` /\n'
+             '`withinM_of_within` are not ported); AArch64 `StRd` also holds the target\'s VCPU link (offset 3664), read\n'
+             'by `set_timer_target_ok`.\n-/\n')
+MODULES.update({
+    'StDecG': {
+        'keep': ['set_timer_dec_guardS'],
+        'imports': {'Fl4Proofs.P2.StFhCert': None},
+        'subs': _ST_SUBS,
+        'text': [
+            ('\n-/\nimport ', _STG_NOTE + 'import '),
+            ('open Fl4Proofs.P2.PathObl (GRd stfh_bind stfh_ite stfh_ret)\n', ''),  # a64: `StFhCert`'s, not ported
+            ('open Fl4Proofs.P2.PathObl (Within WithinM SProg)\n', ''),  # a64: its section ports nothing
+            ('(Or.inl (by simp))) (Or.inr (Or.inr (Or.inl rfl)))\n',
+             '(Or.inl (by simp)))\n    (Or.inr (Or.inr (Or.inl (Or.inl rfl))))  -- a64: StRd\'s target disjunct\n'),
+            ('        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp)) eb\n',
+             '        rAt (tgR _ (by simp) (by simp) (by simp)) (tgR _ (by simp) (by simp) (by simp))\n'
+             '        (mk (gateR htg (by simp) (by simp) (by simp) (by simp [GateField]))\n'
+             '          (Or.inr (Or.inr (Or.inl (Or.inr rfl))))) eb  -- a64: the VCPU link\n'),
+            ('      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
+             '      (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+             '      ' + _IPI_HI_R + ']  -- a64\n'),
+        ],
+    },
+})
+# --- end P2-A64X gen 15 ---
 
 _generate_s = generate
 
@@ -2663,8 +2788,8 @@ MODULES.update({
 # the prefix writes `FAULT_IP := NEXT_IP - 4`; `may_receive`'s cap match has the `HighVSpace` arm; `VmLayA` splits
 # x86_64 `IoLay.slot8` (`slot8` alignment, `slotf` no wrap); x86_64 `FootTimerFireQ`'s `Ntfn.state.guardQ` /
 # `Ntfn.tail.guard` are AArch64 `AccessVcpu`'s `obj.Ntfn.state.guard` / `AccessLeaf`'s `tail_state.guard`;
-# x86_64 `FootTimerFireW`'s `maybe_donate_sched_context.guard_nd` is generated alone (`NbwDonate`, renamed
-# `guard_ndN`: line P2-A64T's full `FootTimerFireW` declares the x86_64 name); x86_64 `AccessIoLP` / `AccessVmDec` /
+# x86_64 `FootTimerFireW`'s `maybe_donate_sched_context.guard_nd` is line P2-A64T's AArch64 `FootTimerFireW`'s
+# (P2-A64X gen 2 dropped the `NbwDonate` copy `guard_ndN`); x86_64 `AccessIoLP` / `AccessVmDec` /
 # `ProgGenNbLP` imports are AArch64's `AccessIoPath` / `VmRDecBase` (`vm_ag_upd`) / `NbwProg`; the LocalPath value is
 # `nbw_localPathG` (x86_64 `nbw_localPath`).
 _NB_SL8F = [(r"fun q hq' => ([\w.]+)\.lay\.slot8 q hq'",
@@ -2675,20 +2800,8 @@ _NB_FIP = [('2#u64', '4#u64')]  # the prefix's `NEXT_IP - 4`
 _NB_NOTE2 = ('\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): the prefix writes `NEXT_IP - 4`; '
              'other deltas are\nmarked `-- a64:`.\n-/\n')
 MODULES.update({
-    # `maybe_donate_sched_context.guard_nd` alone (renamed `guard_ndN`, see above).
-    'FootTimerFireW@NbwDonate': {
-        'keep': ['notification.maybe_donate_sched_context.guard_nd'],
-        'imports': {'Fl4Proofs.P2.FootTimerFireQ': 'Fl4ProofsA64.P2.AccessSched'},
-        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2): `maybe_donate_sched_context.guard_nd` only, '
-                  'renamed `guard_ndN`\n(line P2-A64T\'s full copy of this module declares the x86_64 name); a line '
-                  '`-- a64: not ported`\nmarks one left out (`xtask/scripts/port_p2_a64.py`).\n-/\nimport '),
-                 ('open Fl4Proofs.P2.PathObl (bind_guard_congr NodeSt ScAcc SWr)\n',
-                  'open Fl4Proofs.P2.PathObl (bind_guard_congr)  -- a64: the kept lemma uses no other name\n')],
-        're': [(r'\bnotification\.maybe_donate_sched_context\.guard_nd\b', 'notification.maybe_donate_sched_context.guard_ndN')],
-    },
     'AccessNbwRecv': {
-        'imports': {'Fl4Proofs.P2.AccessIoLP': 'Fl4ProofsA64.P2.AccessIoPath',
-                    'Fl4Proofs.P2.FootTimerFireW': 'Fl4ProofsA64.P2.NbwDonate'},
+        'imports': {'Fl4Proofs.P2.AccessIoLP': 'Fl4ProofsA64.P2.AccessIoPath'},
         'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64NB gen 2, `xtask/scripts/port_p2_a64.py`): x86_64 '
                   '`FootTimerFireQ`\'s notification\nleaves are AArch64 `AccessVcpu`\'s `obj.Ntfn.state.guard` and '
                   '`AccessLeaf`\'s `tail_state.guard`.\n-/\nimport '),
@@ -2696,9 +2809,7 @@ MODULES.update({
                   '  rw [obj.Ntfn.state.guard (gS := gS) n X rts]  -- a64: x86_64 `FootTimerFireQ` `state.guardQ`\n'),
                  ('    unfold obj.Ntfn.set_state\n    rw [Fl4Proofs.P2.obj.Ntfn.tail.guard (gS := gS) n _ rts]\n',
                   '    unfold obj.Ntfn.set_state obj.Ntfn.tail  -- a64: x86_64 `FootTimerFireQ` `Ntfn.tail.guard`\n'
-                  '    rw [obj.Ntfn.tail_state.guard (gS := gS) n _ rts]\n'),
-                 ('Fl4Proofs.P2.notification.maybe_donate_sched_context.guard_nd (gS := gS)',
-                  'Fl4Proofs.P2.notification.maybe_donate_sched_context.guard_ndN (gS := gS)')],
+                  '    rw [obj.Ntfn.tail_state.guard (gS := gS) n _ rts]\n')],
     },
     'AccessNbwPath': {
         'subs': _NB_FIP,
@@ -2727,6 +2838,789 @@ MODULES.update({
     },
 })
 # --- end P2-A64NB ---
+
+# --- P2-A64X gen 3 (`FW7`) ---
+# Post rules on the generated text (after every rule above and the namespace renaming): each `(old, new)` is a
+# literal replacement that must match; `('DOC', para)` inserts `para` before the module docstring's closing `-/`.
+# Step 2 (the VCPU facts): `WkCase` carries the woken thread's `VCPU` word (P1 `vcA`, TCB offset 3664) at its state,
+# from `may_run_here_vcpu` (`P2/FootTimerMay.lean`); `wk_sig` / `fire_wk_step` return it; `WkCase.tr` keeps it (its
+# thread-word keep `kT` widened to `3576 ..< 4096`); `AwFacts` carries it for the woken thread and the head of the
+# highest ready queue at the entry state.
+_G3_WKDOC = ('AArch64 (P2-A64X gen 3): `WkCase` also carries the woken thread\'s `VCPU` word (P1 `vcA`, TCB offset 3664) as\n'
+             'zero at its state (`may_run_here_vcpu`, `P2/FootTimerMay.lean`); `wk_sig` returns it for the woken thread.')
+_GEN3 = {
+    'FootTimerFireWa': [
+        ('DOC', _G3_WKDOC),
+        ('    (L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64) ∧\n'
+         '    L.mem X (yieldA (L.epQ X N).head) = 0#u64) ∨\n',
+         '    (L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64) ∧\n'
+         '    L.mem X (yieldA (L.epQ X N).head) = 0#u64 ∧ L.mem X (vcA (L.epQ X N).head) = 0#u64) ∨  -- a64\n'),
+        ('    (L.mem X (replyA t) ≠ 0#u64 → W (rTcbA (L.mem X (replyA t)))) ∧ L.mem X (yieldA t) = 0#u64)\n',
+         '    (L.mem X (replyA t) ≠ 0#u64 → W (rTcbA (L.mem X (replyA t)))) ∧ L.mem X (yieldA t) = 0#u64 ∧\n'
+         '    L.mem X (vcA t) = 0#u64)  -- a64\n'),
+        ('        L.mem X2 (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X X2 N := by\n',
+         '        L.mem X2 (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X X2 N ∧\n'
+         '        L.mem X (vcA w) = 0#u64 := by  -- a64\n'),
+        ('  rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl⟩ | ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl⟩\n',
+         '  rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl, hvc⟩ |\n'
+         '    ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl, hvt⟩  -- a64: hvc, hvt\n'),
+        ('    rw [ew] at hcur haf hdom hnd hyl\n', '    rw [ew] at hcur haf hdom hnd hyl hvc\n'),
+        ('      hbl, haf, hcur, wrun, hyl, fun b hb ho hΩ h1 h2 _ => wi.mem_eq hb ?_,\n'
+         '      fun _ => wna (fun h0 => by unfold scSb; rw [if_pos h0])⟩\n',
+         '      hbl, haf, hcur, wrun, hyl, ⟨fun b hb ho hΩ h1 h2 _ => wi.mem_eq hb ?_,\n'
+         '      fun _ => wna (fun h0 => by unfold scSb; rw [if_pos h0])⟩, hvc⟩  -- a64\n'),
+        ('      fun b hb ho hΩ _ _ h3 => wi.mem_eq hb ?_,\n'
+         '      fun hw => absurd (hidle.symm.trans hw) (by unfold obj.NTFN_IDLE obj.NTFN_WAITING; decide)⟩\n',
+         '      ⟨fun b hb ho hΩ _ _ h3 => wi.mem_eq hb ?_,\n'
+         '      fun hw => absurd (hidle.symm.trans hw) (by unfold obj.NTFN_IDLE obj.NTFN_WAITING; decide)⟩, hvt⟩  -- a64\n'),
+    ],
+    'FootTimerFireWe': [
+        ('DOC', 'AArch64 (P2-A64X gen 3): `fire_wk_step` also returns the woken thread\'s `VCPU` word as zero at `X`.'),
+        ('        L.mem Y (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X Y N := by\n',
+         '        L.mem Y (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X Y N ∧\n'
+         '        L.mem X (vcA w) = 0#u64 := by  -- a64\n'),
+        ('  obtain ⟨T2, -, k2, c2, w, hwT, act2, kp, wbl, waf, wcur, wrun, wyl, kv⟩ := ssig X2 a2 eX2\n',
+         '  obtain ⟨T2, -, k2, c2, w, hwT, act2, kp, wbl, waf, wcur, wrun, wyl, kv, wvc⟩ := ssig X2 a2 eX2  -- a64: wvc\n'),
+        ('    wfacts.2.1, wfacts.2.2, rY, ?_, kV⟩\n',
+         '    wfacts.2.1, wfacts.2.2, rY, ?_, kV,\n'
+         '    (tk1 w hwT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans wvc⟩  -- a64\n'),
+    ],
+    'FootTimerFireAw': [
+        ('DOC', 'AArch64 (P2-A64X gen 3): `WkCase.tr` keeps the `VCPU` word too (its thread-word keep `kT` also covers\n'
+                'offsets `3576 ..< 4096`); `AwFacts` also carries, at the entry state `s`, the `VCPU` word of the woken\n'
+                'thread (from `fire_wk_step`) and of the head of the highest ready queue (`top_ok_head`,\n'
+                '`may_run_here_trueV`) as zero.'),
+        ('    (kT : ∀ y ∈ T, ∀ K : U64, K.val < 3528 → K.val % 8 = 0 →\n',
+         '    (kT : ∀ y ∈ T, ∀ K : U64, (K.val < 3528 ∨ (3576 ≤ K.val ∧ K.val < 4096)) → K.val % 8 = 0 →  -- a64\n'),
+        ('  have kYl : ∀ y ∈ T, L.mem X\' (yieldA y) = L.mem X (yieldA y) := fun y hy => kT y hy 3472#u64 (by simp) (by simp)\n',
+         '  have kYl : ∀ y ∈ T, L.mem X\' (yieldA y) = L.mem X (yieldA y) := fun y hy => kT y hy 3472#u64 (by simp) (by simp)\n'
+         '  have kVc : ∀ y ∈ T, L.mem X\' (vcA y) = L.mem X (vcA y) := fun y hy => kT y hy 3664#u64 (by simp) (by simp)  -- a64\n'),
+        ('  rcases h with ⟨h1, h2, h3, h4, h5, h6⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩\n',
+         '  rcases h with ⟨h1, h2, h3, h4, h5, h6, h7⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩  -- a64\n'),
+        ('    rw [eS, eQ, kC, kD, kA _ hy, kDm _ hy, kSc _ hy, eNs, kYl _ hy]\n    exact ⟨h1, h2, h3, h4, h5, h6⟩\n',
+         '    rw [eS, eQ, kC, kD, kA _ hy, kDm _ hy, kSc _ hy, eNs, kYl _ hy, kVc _ hy]\n'
+         '    exact ⟨h1, h2, h3, h4, h5, h6, h7⟩\n'),
+        ('kRp _ ht, kYl _ ht]\n    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩\n',
+         'kRp _ ht, kYl _ ht, kVc _ ht]\n    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13⟩\n'),
+        ('    L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s) ∧\n  (∀ b, Aligned b → b ∈ Ω → b ∉ Sg → L.mem Y b = L.mem s b)\n',
+         '    L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s ∧ L.mem s (vcA ((Q h).headD 0#u64)) = 0#u64) ∧  -- a64\n'
+         '  (∀ b, Aligned b → b ∈ Ω → b ∉ Sg → L.mem Y b = L.mem s b) ∧\n'
+         '  L.mem s (vcA w) = 0#u64  -- a64\n'),
+        ('    have kT : ∀ y ∈ T, ∀ K : U64, K.val < 3528 → K.val % 8 = 0 →\n',
+         '    have kT : ∀ y ∈ T, ∀ K : U64, (K.val < 3528 ∨ (3576 ≤ K.val ∧ K.val < 4096)) → K.val % 8 = 0 →  -- a64\n'),
+        ('      have yl := mrh_yield mrh\n      rw [hpN, eN] at hwt wne aff dom scn yl\n'
+         '      exact Or.inl ⟨hwt, by rw [hcur1]; exact wne, aff, dom, scn, yl⟩\n',
+         '      have yl := mrh_yield mrh\n      have vc := may_run_here_vcpu mrh  -- a64\n'
+         '      rw [hpN, eN] at hwt wne aff dom scn yl vc\n'
+         '      exact Or.inl ⟨hwt, by rw [hcur1]; exact wne, aff, dom, scn, yl, vc⟩\n'),
+        ('        mrh_yield mrh⟩\n', '        mrh_yield mrh, may_run_here_vcpu mrh⟩  -- a64\n'),
+        ('      L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s := by\n',
+         '      L.mem s (affA ((Q h).headD 0#u64)) = L.cpu s ∧ L.mem s (vcA ((Q h).headD 0#u64)) = 0#u64 := by  -- a64\n'),
+        ('    obtain ⟨-, haf, hvm, -⟩ := may_run_here_true mrh\n    have hyl := mrh_yield mrh\n    refine ⟨?_, ?_, ?_⟩\n',
+         '    obtain ⟨-, haf, hvm, hvc, -⟩ := may_run_here_trueV mrh  -- a64\n    have hyl := mrh_yield mrh\n'
+         '    refine ⟨?_, ?_, ?_, ?_⟩\n'),
+        ('    · exact (htcb1 hdT (K := 3520#u64) (by simp) (by simp)).symm.trans (haf.trans c1)\n',
+         '    · exact (htcb1 hdT (K := 3520#u64) (by simp) (by simp)).symm.trans (haf.trans c1)\n'
+         '    · exact (htcb1 hdT (K := 3664#u64) (by simp) (by simp)).symm.trans hvc  -- a64\n'),
+        ('wbl, waf, wcur, wrun, wyl, kV⟩ :=\n', 'wbl, waf, wcur, wrun, wyl, kV, wvc⟩ :=  -- a64: wvc\n'),
+        ('    fun b hb hΩ hSg => (fk.2.2.2 b hb hΩ hSg).trans (hout3 b (h0.omega b hΩ))⟩ aV)\n',
+         '    fun b hb hΩ hSg => (fk.2.2.2 b hb hΩ hSg).trans (hout3 b (h0.omega b hΩ)),\n'
+         '    (htcb3 hwT (K := 3664#u64) (by simp) (by simp)).symm.trans wvc⟩ aV)  -- a64\n'),
+    ],
+    'FootTimerFireSy': [
+        ('htop, hout⟩ := hF\n', 'htop, hout, hvw⟩ := hF  -- a64: hvw\n'),
+        ('    obtain ⟨t1, t2, t3⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax\n',
+         '    obtain ⟨t1, t2, t3, t4⟩ := htop (Q (L.cpu Y)) (hq.ready _ hq.cur) h hh hne hmax  -- a64: t4\n'),
+        ('= d at t1 t2 t3 hm hc\n', '= d at t1 t2 t3 t4 hm hc\n'),
+    ],
+}
+
+# Step 1 (the narrowing): `rL` / `wL` at a register offset (the guest registers `256 ..< 552` and the FP/SIMD image
+# `1088 ..< 1672`, AArch64's rule-8 lock offsets `RegOffA`) and every `StW` write (`STATE`, rule 8's) ask that the
+# thread's `VCPU` word be zero at the entry state or that it be the current thread; the consumers pass it (the woken
+# thread `w` / the receiver `t` from `WkCase`, the switch tail's new current thread `d` from `AwFacts` or the current
+# thread itself), the producers take it unused.
+_G3_VC = '(K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s)'
+_G3_RL = ('    (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →\n'
+          '      ¬ GField K.val → R (core.num.U64.wrapping_add y K))\n',
+          '    (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →\n'
+          '      ¬ GField K.val → ' + _G3_VC + ' →  -- a64\n'
+          '      R (core.num.U64.wrapping_add y K))\n')
+_G3_WL = ('      ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+          '      W (core.num.U64.wrapping_add y K))\n',
+          '      ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+          '      ' + _G3_VC + ' →  -- a64\n'
+          '      W (core.num.U64.wrapping_add y K))\n')
+_G3_SIG = [_G3_RL, _G3_WL]
+_G3_NDOC = ('AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:\n'
+            'rule 8\'s lock offsets) and every `StW` write ask that the thread\'s `VCPU` word (P1 `vcA`) be zero at the\n'
+            'entry state or that it be the current thread.')
+# the MaxR / `StWrOK` producers: one more (unused) argument
+_G3_PACC = [
+    ('      (fun y hy K h1 h2 h3 ht hg => ⟨loc_rd_own', '      (fun y hy K h1 h2 h3 ht hg _ => ⟨loc_rd_own'),
+    ('      (fun y hy K h1 h2 h3 hga ht hg _ _ =>\n', '      (fun y hy K h1 h2 h3 hga ht hg _ _ _ =>\n'),
+    ('      (fun X y v hy _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))\n',
+     '      (fun X y v hy _ _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))\n'),
+]
+_G3_PMOV = [
+    ('  have hSW : StW st gS T (lk s) s := fun X y v hy haff hq0 hv => gd_write (by\n',
+     '  have hSW : StW st gS T (lk s) s := fun X y v hy _ haff hq0 hv => gd_write (by\n'),
+    ('hW hAff (fun _ _ _ _ _ _ _ _ => trivial)\n', 'hW hAff (fun _ _ _ _ _ _ _ _ _ => trivial)\n'),
+    ('(fun y hy k h1 h2 h3 hga ht _ n1 n2 x v =>', '(fun y hy k h1 h2 h3 hga ht _ n1 n2 _ x v =>'),
+]
+_GEN3B = {
+    'FootTimerFireWf': [
+        ('DOC', _G3_NDOC + ' `wake_wait_fire` takes the woken head\'s `VCPU` word at `X` (`hvw`, from `WkCase`).'),
+        ('  ∀ X y v, LocT st T s y → L.mem X (affA y) = L.cpu s →\n',
+         '  ∀ X y v, LocT st T s y → (L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) → L.mem X (affA y) = L.cpu s →  -- a64\n'),
+        ('    (hnd : L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n',
+         '    (hnd : L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n'
+         '    (hvw : L.mem X (vcA (L.epQ X N).head) = 0#u64)  -- a64\n'),
+        ('  rw [ew] at hcur haf hdom hnd\n', '  rw [ew] at hcur haf hdom hnd hvw\n'),
+        ('  have qS : ∀ z ∈ EQ N,',
+         '  have hvs : L.mem s (vcA w) = 0#u64 ∨ w = L.curW s :=  -- a64\n'
+         '    Or.inl ((kT w hwT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans hvw)\n'
+         '  have qS : ∀ z ∈ EQ N,'),
+        ('      R (core.num.U64.wrapping_add w K) := rL w hloc\n',
+         '      R (core.num.U64.wrapping_add w K) := fun K h1 h2 h3 h4 h5 => rL w hloc K h1 h2 h3 h4 h5 (fun _ => hvs)\n'),
+        ('gB1 gB2 gB3 (by omega) (by omega)) hac ?_ P\n', 'gB1 gB2 gB3 (by omega) (by omega) (fun _ => hvs)) hac ?_ P\n'),
+        ('  refine hSW Y w _ hloc ?_', '  refine hSW Y w _ hloc hvs ?_'),
+    ] + _G3_SIG,
+    'FootTimerFireWr': [
+        ('DOC', _G3_NDOC + ' `wake_recv_fire` takes the receiver\'s `VCPU` word at `X` (`hvt`, from `WkCase`).'),
+        ('    (hnd : L.mem X (scA t) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n',
+         '    (hnd : L.mem X (scA t) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)\n'
+         '    (hvt : L.mem X (vcA t) = 0#u64)  -- a64\n'),
+        ('  -- the endpoint queue\'s members',
+         '  have hvs : L.mem s (vcA t) = 0#u64 ∨ t = L.curW s :=  -- a64\n'
+         '    Or.inl ((kT t htT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans hvt)\n'
+         '  -- the endpoint queue\'s members'),
+        ('      R (core.num.U64.wrapping_add t K) := rL t hloc\n',
+         '      R (core.num.U64.wrapping_add t K) := fun K h1 h2 h3 h4 h5 => rL t hloc K h1 h2 h3 h4 h5 (fun _ => hvs)\n'),
+        ('      (by simp [GField]) (by simp) (by simp))\n', '      (by simp [GField]) (by simp) (by simp) (fun _ => hvs))\n'),
+        ('gB1 gB2 gB3 (by omega) (by omega)) hac\n', 'gB1 gB2 gB3 (by omega) (by omega) (fun _ => hvs)) hac\n'),
+        ('    refine hSW Y t v hloc ?_', '    refine hSW Y t v hloc hvs ?_'),
+    ] + _G3_SIG,
+    'FootTimerFireWa': [
+        ('DOC', _G3_NDOC),
+        ('kX cX kT hcur hac hwt haf hdom hnd rN wN rL wL', 'kX cX kT hcur hac hwt haf hdom hnd hvc rN wN rL wL'),
+        ('hcur hac haf hdom hnd rN\n      rL wL', 'hcur hac haf hdom hnd hvt rN\n      rL wL'),
+    ] + _G3_SIG,
+    'FootTimerFireWe': [
+        ('DOC', _G3_NDOC),
+        ('(by simp [TimerField]) (by simp [GField]),\n', '(by simp [TimerField]) (by simp [GField]) (by simp),\n'),
+    ] + _G3_SIG,
+    'FootTimerFireAw': [('DOC', _G3_NDOC)] + _G3_SIG,
+    'FootTimerFireTk': [('DOC', _G3_NDOC)] + _G3_SIG,
+    'FootTimerFireSy': [
+        ('DOC', _G3_NDOC + ' The switch tail\'s new current thread `d` (`key`) is the current thread, the woken\n'
+                'thread or the head of the highest ready queue, whose `VCPU` words `AwFacts` carries.'),
+        ('      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → R (core.num.U64.wrapping_add y K) :=\n'
+         '    fun y hy K h1 h2 h3 h4 h5 h6 => rL y hy K h1 h2 h3 (by unfold TimerField; exact h4) (by unfold GField; omega)\n',
+         '      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 →\n'
+         '      ' + _G3_VC + ' → R (core.num.U64.wrapping_add y K) :=  -- a64\n'
+         '    fun y hy K h1 h2 h3 h4 h5 h6 h7 =>\n'
+         '      rL y hy K h1 h2 h3 (by unfold TimerField; exact h4) (by unfold GField; omega) h7\n'),
+        ('      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+         '      W (core.num.U64.wrapping_add y K) :=\n'
+         '    fun y hy K h1 h2 h3 hg h4 h5 h6 h7 h8 =>\n'
+         '      wL y hy K h1 h2 h3 hg (by unfold TimerField; exact h4) (by unfold GField; omega) h7 h8\n',
+         '      ¬ (3528 ≤ K.val ∧ K.val ≤ 3568) → K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3328 → K.val ≠ 3336 →\n'
+         '      ' + _G3_VC + ' → W (core.num.U64.wrapping_add y K) :=  -- a64\n'
+         '    fun y hy K h1 h2 h3 hg h4 h5 h6 h7 h8 h9 =>\n'
+         '      wL y hy K h1 h2 h3 hg (by unfold TimerField; exact h4) (by unfold GField; omega) h7 h8 h9\n'),
+        ('(by simp) (by simp) (by simp) (by simp) (by simp) (by simp)',
+         '(by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)'),
+        ('(by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n',
+         '(by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n          (by simp [nextOff])\n'),
+        ('(by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n',
+         '(by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n          (by simp [prevOff])\n'),
+        ('          (by simp [nextOff]) (by simp [nextOff])\n      have p1', '          (by simp [nextOff]) (by simp [nextOff]) (by simp [nextOff])\n      have p1'),
+        ('          (by simp [prevOff]) (by simp [prevOff])\n      have i1', '          (by simp [prevOff]) (by simp [prevOff]) (by simp [prevOff])\n      have i1'),
+        ('      have i2 : W (inqA y) := wK y hl 3592#u64 (by simp) (by simp) (by simp) (by unfold GateField; simp) (by simp)\n'
+         '        (by simp) (by simp) (by simp) (by simp)\n',
+         '      have i2 : W (inqA y) := wK y hl 3592#u64 (by simp) (by simp) (by simp) (by unfold GateField; simp) (by simp)\n'
+         '        (by simp) (by simp) (by simp) (by simp) (by simp)\n'),
+        ('      (L.mem s (scA d) = L.cscW s ∨ L.rmax Y (L.mem s (scA d)) ≠ 0#u64) → SwTail st gS ar X a\' := by\n'
+         '    intro X a\' d hW hcur hd d2 d3 d4 d5 d6\n',
+         '      (L.mem s (scA d) = L.cscW s ∨ L.rmax Y (L.mem s (scA d)) ≠ 0#u64) →\n'
+         '      (L.mem s (vcA d) = 0#u64 ∨ d = L.curW s) → SwTail st gS ar X a\' := by  -- a64\n'
+         '    intro X a\' d hW hcur hd d2 d3 d4 d5 d6 d7\n'),
+        ('(by omega) (by omega) (by omega) (by omega) (by omega) (by omega)\n',
+         '(by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (fun _ => d7)\n'),
+        ('        (by omega) (by omega) (by omega)\n', '        (by omega) (by omega) (by omega) (fun _ => d7)\n'),
+        ('      exact hSW X\' d sched.TS_RUNNING hl (by rw [h2, cX])', '      exact hSW X\' d sched.TS_RUNNING hl d7 (by rw [h2, cX])'),
+        ('    refine key X a\' _ hW hc hcT haff ?_ ?_ hsc0 (Or.inl hsct)\n',
+         '    refine key X a\' _ hW hc hcT haff ?_ ?_ hsc0 (Or.inl hsct) (Or.inr rfl)\n'),
+        ('      (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_)\n', '      (by rw [← scaY _ hwT]; exact hwY0) (Or.inr ?_) (Or.inl hvw)\n'),
+        ('      (by rw [← scaY _ hd]; exact hdY0) (Or.inr ?_)\n', '      (by rw [← scaY _ hd]; exact hdY0) (Or.inr ?_) (Or.inl t4)\n'),
+    ] + _G3_SIG,
+    'FootTimerFireAk': [('DOC', _G3_NDOC)] + _G3_PACC,
+    'FootTimerFireMk': [('DOC', _G3_NDOC)] + _G3_PMOV,
+    'FootTimerIrqLPP2': [('DOC', _G3_NDOC)] + _G3_PACC + _G3_PMOV,
+}
+for _m, _r in _GEN3B.items():
+    _GEN3.setdefault(_m, []).extend(_r)
+
+# Step 3 (the cut): `fire_rdG`'s read premise `hR` is asked only for words that, if TCB words, lie at offset 1672 or
+# above (every TCB word `fire_ok` reads does: `STATE`, `YIELD`, gate fields, timer fields), so it also holds at the
+# rule-7 / rule-8 read cut `rs7 ∘ rsW` (`P2/AvoidW7Fire.lean`).
+_GEN3C = {
+    'FootTimerIrqFC': [
+        ('DOC', 'AArch64 (P2-A64X gen 3): `fire_rdS` / `fire_rdG`\'s `hR` is asked only for words that, when TCB words,\n'
+                'lie at offset 1672 or above (outside rule 8\'s register and FP/SIMD offsets), so `fire_rdG` also runs at\n'
+                'the rule-7 / rule-8 read cut (`P2/AvoidW7Fire.lean`).'),
+        ('    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)\n',
+         '    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →\n'
+         '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64\n'),
+        # P2-A64X gen 15 (after #133): `fire_rdS`'s `hR` (the offset fact before the `FireDRd` class).
+        ('      FireDRd st T Nt Scs s w → R w)\n',
+         '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → FireDRd st T Nt Scs s w → R w)  -- a64\n'),
+        ('  fire_rdS hK hI hL ntw (fun w h1 h2 h3 _ => hR w h1 h2 h3)',
+         '  fire_rdS hK hI hL ntw (fun w h1 h2 h3 h4 _ => hR w h1 h2 h3 h4)'),
+        ('    rw [e]; intro e; cases e\n  obtain ⟨TM, eTM⟩',
+         '    rw [e]; intro e; cases e\n'
+         '  have tcbO : ∀ {x k : U64}, x ∈ T → 256 ≤ k.val → k.val < 4096 → 1672 ≤ k.val → ∀ t,  -- a64\n'
+         '      region K (core.num.U64.wrapping_add x k) = .tcb t → 1672 ≤ (core.num.U64.wrapping_add x k).val - t.val :=\n'
+         '    fun hx h1 h2 h3 t et => by\n'
+         '    have e := hL.tcb _ hx _ h1 h2\n'
+         '    unfold fld at e\n'
+         '    rw [e] at et\n'
+         '    obtain rfl := Region.tcb.inj et\n'
+         '    rw [field_val (hT _ hx) h2]; omega\n'
+         '  obtain ⟨TM, eTM⟩'),
+        ('(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)\n',
+         '(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)\n'
+         '      (fun t e => by rw [hL.nd _ h1] at e; cases e)  -- a64\n'),
+        ('(field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)\n',
+         '(field_aligned (hT _ hx) h2 h8) (treg hx h1 h2)\n'
+         '      (tcbO hx h1 h2 (by unfold GateField at hg; omega))  -- a64\n'),
+        ('    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx (by omega) h2)\n',
+         '    refine hR _ ?_ (field_aligned (hT _ hx) h2 h3) (treg hx (by omega) h2)\n'
+         '      (tcbO hx (by omega) h2 (by omega))  -- a64\n'),
+        ('(treg hyT (by omega) (by omega))\n',
+         '(treg hyT (by omega) (by omega))\n      (tcbO hyT (by omega) (by omega) (by omega))  -- a64\n'),
+        ('(by rw [hL.sc q hq _ hin]; intro e; cases e)\n',
+         '(by rw [hL.sc q hq _ hin]; intro e; cases e)\n'
+         '      (fun t e => by rw [hL.sc q hq _ hin] at e; cases e)  -- a64\n'),
+        ('          (by rw [ntw _ hNN k hk]; intro e; cases e) (Or.inr',
+         '          (by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)  -- a64\n'
+         '          (Or.inr'),
+        ('(fun _ hp ha hr => ⟨hp, ha, hL.nu hr⟩)', '(fun _ hp ha hr _ => ⟨hp, ha, hL.nu hr⟩)'),
+    ],
+}
+for _m, _r in _GEN3C.items():
+    _GEN3.setdefault(_m, []).extend(_r)
+
+_generate_g3 = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_g3(root, mod)
+    for old, new in _GEN3.get(mod, []):
+        if old == 'DOC':
+            i = t.index('\n-/\n')
+            t = t[:i] + '\n\n' + new + t[i:]
+            continue
+        if old not in t:
+            raise SystemExit('port_p2_a64: gen-3 rule not found in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end P2-A64X gen 3 ---
+
+
+# --- P2-A64X gen 4 (dedupe) ---
+# Post rules on the generated text, as gen 3's (literal, must match). The A64 copies of two proof blocks become one
+# lemma each, statements unchanged: the `etm` / `erh` node-word keeps after the ReplyRecv prefix (`rrX_tm` /
+# `rrX_rh`, added to `AccessVmRRA`; used there, in `AccessVmRRD` and in the hand-written `CutRrA`), and the ReplyRecv
+# arm's receiver block (`rr_uscA`, added to `SlAccL`; used there, in `SlOnceR1` and in the hand-written `CutSlA`).
+_G4_ETM_OLD = '  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by\n    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n      layout.node.TIMER_MIN) = _\n    rw [rrX_nodeAt]\n    exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])\n      (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])\n  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by\n    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n      layout.node.RELEASE_HEAD) = _\n    rw [rrX_nodeAt]\n    exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])\n      (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])\n      (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])\n'
+_G4_ETM_NEW = '  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) :=\n    rrX_tm hN hc hcT v n  -- a64 (P2-A64X gen 4)\n  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) :=\n    rrX_rh hN hc hcT v n  -- a64 (P2-A64X gen 4)\n'
+_G4_USC_OLD = '  have eu : u = slThr st found.1 s := by\n    have h1 := obj.Reply.tcb.blk (st := st) X found.1\n    rw [hc.tcb, WP.spec_ok, slThr_hd_rr ar hA E.hT E.hN E.hcT I hS LP] at h1\n    exact h1\n  have lv : SlLive st found.1 s := slLive_rr (st := st) hS (by rw [← eu]; exact u_ne0 hc.u0)\n  have haf : L.mem s (affA (slThr st found.1 s)) = L.cpu s := by rw [← eu, affA_fld]; exact hus.1\n  have eusc : usc = L.mem s (scA u) := by\n    have h1 := hc.sc\n    rw [tcb_sc_ok] at h1\n    rw [← ok_inj_ff h1]\n    exact lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hut 3464#u64 (by simp) (by simp) (by simp)).2.2\n      (nT hut (by simp) (by simp) (by simp) (by simp))\n  have husc0 : usc ≠ 0#u64 := by\n    obtain ⟨b, hb, hn⟩ := hc.sc0\n    rw [eq_of_spec_fd (obj.Sc.is_null.spec usc)] at hb\n    rw [← ok_inj_ff hb] at hn\n    simpa using hn\n  have Hs := Hh.usc hS lv haf (by rw [← eu, ← eusc]; exact husc0)\n  rw [← eu, ← eusc] at Hs\n  obtain ⟨hz, hin0, hmx0, hco⟩ := Hs\n'
+_G4_USC_NEW = '  have Hs := rr_uscA ar hA hX E Hh I hS LP hc hut hus  -- a64 (P2-A64X gen 4)\n  obtain ⟨hz, hin0, hmx0, hco⟩ := Hs\n'
+_GEN4 = {
+    'AccessVmRRA': [
+        ('DOC', 'AArch64 (P2-A64X gen 4): `rrX_tm` / `rrX_rh`, the prefix keeps the node\'s `TIMER_MIN` / `RELEASE_HEAD`\n'
+                'words (one lemma for the A64 copies of the `etm` / `erh` keeps).'),
+        ('  rw [e]; exact node_ne_field hN ho hcT hc (by omega)\n', "  rw [e]; exact node_ne_field hN ho hcT hc (by omega)\n\n/-- (AArch64, P2-A64X gen 4) The prefix keeps the node's `TIMER_MIN` word (the A64 copies' `etm`). -/\ntheorem rrX_tm (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T) (v n : U64) :\n    L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by\n  show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n    layout.node.TIMER_MIN) = _\n  rw [rrX_nodeAt]\n  exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])\n    (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])\n\n/-- (AArch64, P2-A64X gen 4) The prefix keeps the node's `RELEASE_HEAD` word (the A64 copies' `erh`). -/\ntheorem rrX_rh (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T) (v n : U64) :\n    L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by\n  show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))\n    layout.node.RELEASE_HEAD) = _\n  rw [rrX_nodeAt]\n  exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])\n    (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])\n    (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])\n"),
+        (_G4_ETM_OLD, _G4_ETM_NEW),
+    ],
+    'AccessVmRRD': [(_G4_ETM_OLD, _G4_ETM_NEW)],
+    'SlAccL': [
+        ('DOC', 'AArch64 (P2-A64X gen 4): `rr_uscA`, the ReplyRecv arm\'s receiver block as one lemma (its SC homed here).'),
+        ("set_option maxHeartbeats 4000000 in\n/-- **The ReplyRecv arm's access facts from the ownership map**", "set_option maxHeartbeats 4000000 in\n/-- (AArch64, P2-A64X gen 4) **The ReplyRecv arm's receiver**: the replied thread's nonzero SC `usc` is homed here\n(`SlHere.usc` at the decided thread, which is `u`); one lemma for the A64 copies of the receiver block\n(`rrAcc_wn`, `SlOnceR1`'s `rrAccNB_nu`, `CutSlA`'s `rrAcc_cut`). -/\ntheorem rr_uscA (hA : P0.ArchTotal ar) (hX : RegionOKX K) {s : S}\n    (E : SlPreB (st := st) ar K Locks m0 n found T Cs Ω U Sg Rp Scs Nt Ac H Z s)\n    (Hh : SlHere (st := st) K Z Scs found s) (I : SlThrIn (st := st) K Locks found.1 s) (hS : ¬ SlTrap st s)\n    {a X a1} (LP : LocalPre (st := st) ar s a (X, a1)) {u usc : U64}\n    (hc : RRChecks st ar X a1 (L.curW s) found.1 found.2 u usc) (hut : K.heap u = some .tcb)\n    (hus : Safe0 (L.cpu s) (Locks s) (L.mem s) u) :\n    ScHere (st := st) K Z Scs s usc := by\n  have hc0 := E.hSt.1\n  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →\n      o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>\n    not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4\n  have eu : u = slThr st found.1 s := by\n    have h1 := obj.Reply.tcb.blk (st := st) X found.1\n    rw [hc.tcb, WP.spec_ok, slThr_hd_rr ar hA E.hT E.hN E.hcT I hS LP] at h1\n    exact h1\n  have lv : SlLive st found.1 s := slLive_rr (st := st) hS (by rw [← eu]; exact u_ne0 hc.u0)\n  have haf : L.mem s (affA (slThr st found.1 s)) = L.cpu s := by rw [← eu, affA_fld]; exact hus.1\n  have eusc : usc = L.mem s (scA u) := by\n    have h1 := hc.sc\n    rw [tcb_sc_ok] at h1\n    rw [← ok_inj_ff h1]\n    exact lp_mem ar hA E.hT E.hN E.hcT LP (hX.tcbW _ hut 3464#u64 (by simp) (by simp) (by simp)).2.2\n      (nT hut (by simp) (by simp) (by simp) (by simp))\n  have husc0 : usc ≠ 0#u64 := by\n    obtain ⟨b, hb, hn⟩ := hc.sc0\n    rw [eq_of_spec_fd (obj.Sc.is_null.spec usc)] at hb\n    rw [← ok_inj_ff hb] at hn\n    simpa using hn\n  have Hs := Hh.usc hS lv haf (by rw [← eu, ← eusc]; exact husc0)\n  rw [← eu, ← eusc] at Hs\n  exact Hs\n\nset_option maxHeartbeats 4000000 in\n/-- **The ReplyRecv arm's access facts from the ownership map**"),
+        (_G4_USC_OLD, _G4_USC_NEW),
+    ],
+    'SlOnceR1': [(_G4_USC_OLD, _G4_USC_NEW)],
+}
+
+_generate_g4 = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_g4(root, mod)
+    for old, new in _GEN4.get(mod, []):
+        if old == 'DOC':
+            i = t.index('\n-/\n')
+            t = t[:i] + '\n\n' + new + t[i:]
+            continue
+        if t.count(old) != 1:
+            raise SystemExit('port_p2_a64: gen-4 rule not matched once in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end P2-A64X gen 4 ---
+
+
+# --- A64-S1B gen 4 (the 224 bound in the syscall-path records) ---
+# The Architect's 00:45Z ruling: P2-A64S's `SlLay.RegionOKX` moves to AArch64's 224 bound (`tcbW` from offset 224,
+# `tslot` for the seven slots `i < 7`), and with it every syscall-path lemma that reads a TCB word through `tcbW`
+# (`192 ≤ o` -> `224 ≤ o`) or a TCB slot through `tslot` (`i < 6` -> `i < 7`); likewise the NBWait / I/O-port
+# modules over `VmLayA` (already at 224 since gen 3). `set_vm_root`'s `HIGH_VSPACE` words (TCB offsets 192 / 200) are
+# read as slot 6 (`rs_tslot` at `SLOT_HIGH_VSPACE`), as `VmRBaseW.vmRootR` does. Rules apply to the generated text
+# (every occurrence; a rule that matches nothing is an error).
+_S1B4_TW = [('192 ≤ o.val', '224 ≤ o.val')]
+_S1B4_HV_OLD = ('    · rw [hvA_eq]; exact tw 192#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])\n'
+                '    · rw [hh8]; exact tw 200#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])\n')
+_S1B4_HV_NEW = '    · exact hhv.1\n    · exact hhv.2\n'
+_S1B4_SLOTS = [('obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →', 'obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →')]
+_S1B4 = {
+    'SlLay': [
+        ("  /-- A TCB's six capability slots (below offset 192): slots",
+         "  /-- A TCB's seven capability slots (below offset 224; AArch64, x86_64 six below 192): slots"),
+        ('  tslot : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 6 →',
+         '  tslot : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 7 →  -- a64: seven slots'),
+        ("  /-- A TCB's aligned words from offset 192 lie in the TCB's region. -/\n"
+         '  tcbW : ∀ t, K.heap t = some .tcb → ∀ o : U64, 192 ≤ o.val',
+         "  /-- A TCB's aligned words from offset 224 (AArch64; x86_64 192) lie in the TCB's region. -/\n"
+         '  tcbW : ∀ t, K.heap t = some .tcb → ∀ o : U64, 224 ≤ o.val'),
+        ('  TCB slots, TCB words from offset 192,', '  TCB slots, TCB words from offset 224 (AArch64),'),
+        ('    (hi : i.val < 6) (m : U64 → U64) :', '    (hi : i.val < 7) (m : U64 → U64) :'),
+        ('  have hi : (layout.tcb.SLOT_FAULT_HANDLER).val < 6 :=', '  have hi : (layout.tcb.SLOT_FAULT_HANDLER).val < 7 :='),
+    ],
+    'SlDecL': _S1B4_TW + [('* TCB words from offset 192:', '* TCB words from offset 224 (AArch64):')],
+    'SlAccL': _S1B4_TW + [
+        ('    (hi : i.val < 6) {s : S} :', '    (hi : i.val < 7) {s : S} :'),
+        ('  rw [← vtA_slot] at hvt\n',
+         '  rw [← vtA_slot] at hvt\n'
+         "  -- (224 ruling) slot 6 (`SLOT_HIGH_VSPACE`, TCB offsets 192–223) is a capability slot, read as `VTABLE`'s\n"
+         '  have hhv := rs_tslot (st := st) hK hX hdt (s := s) (Locks := Locks) (i := layout.tcb.SLOT_HIGH_VSPACE)\n'
+         '    (by simp [layout.tcb.SLOT_HIGH_VSPACE])\n'
+         '  rw [show slotIdx d layout.tcb.SLOT_HIGH_VSPACE = hvA d by unfold hvA slotIdx layout.cte.SIZE; rfl] at hhv\n'),
+        (_S1B4_HV_OLD, _S1B4_HV_NEW)],
+    'SlOnceN': _S1B4_TW,
+    'SlOnceR1': _S1B4_TW,
+    'AccessIoOwn': [('(h1 : 192 ≤ off.val)', '(h1 : 224 ≤ off.val)')] + _S1B4_SLOTS,
+    'AccessIoRa': _S1B4_SLOTS,
+    'AccessIoRaU': _S1B4_SLOTS,
+    'IoOnceB': _S1B4_SLOTS,
+    'ViewSafeIoAcc': _S1B4_SLOTS,
+    'AccessNbwOwn': [('(h1 : 192 ≤ k.val)', '(h1 : 224 ≤ k.val)')],
+    'InvBlkFin': [('  tf : ∀ k : U64, 192 ≤ k.val', '  tf : ∀ k : U64, 224 ≤ k.val'),
+                  ('the TCB fields from offset 192 and', 'the TCB fields from offset 224 (AArch64) and'),
+                  ("`t`'s TCB fields from offset 192 are", "`t`'s TCB fields from offset 224 (AArch64) are")],
+}
+
+_generate_s1b4 = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_s1b4(root, mod)
+    for old, new in _S1B4.get(mod, []):
+        if old not in t:
+            raise SystemExit('port_p2_a64: A64-S1B gen-4 rule not found in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    return dst, t
+# --- end A64-S1B gen 4 ---
+
+# --- P2-A64VT ---
+# The VM-timer local path (`localvm.handle_vm_timer_irq_local`, fl4-sync `local_vm_timer_irq`), from x86_64 line lvm's
+# `AccessLvm` / `AccessLvmSplit` / `AccessLvmTw` cut by `keep` (keys `<x86_64 module>@<AArch64 module>`). AArch64
+# deltas: the body runs no `vcpu::check` before `check_budget`; its `ok1` declines an expired budget (no
+# `round_robin_ok`) and a due timer whose plan has a waiter or a `WAITING` notification; `vm_running` reads the
+# current thread's `RUN_VCPU` (TCB offset 3672), not a VCPU's `PENDING`; `sched_quiet` also reads
+# `IPI_PENDING_HI`. The hand-written deltas are `P2/VtA.lean` (the tail's split and replay, `vm_running`,
+# `finish`'s `vcpu::check`). `_VT_POST` holds literal rules on the generated text (after every rule above).
+_VT_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): the declarations the VM-timer local path uses; '
+            'a line\n`-- a64: not ported` marks one left out; other deltas are marked `-- a64:`.\n-/\n')
+MODULES.update({
+    'AccessLvmSplit@VtSplit': {
+        'keep': ['vfinish_split', 'ntfn_state_congr', 'bound_ntfn_congr', 'nq_true'],
+        'imports': {'Fl4Proofs.P2.AccessLvmSets': 'Fl4ProofsA64.P2.VreA'},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+    'AccessLvm@VtHead': {
+        'keep': ['vtimerTail', 'vtimerHead', 'vtimer_eq', 'LvmRd'],
+        'imports': {'Fl4Proofs.P2.FootTimerSetG': 'Fl4ProofsA64.P2.VtSplit', 'Fl4Proofs.P2.FootTimerIrqF': None,
+                    'Fl4Proofs.P2.FootTimerIrqH': None, 'Fl4Proofs.P2.AccessIo': None,
+                    'Fl4Proofs.P2.AccessFastRR': None, 'Fl4Proofs.P2.OwnMapVcpu': None},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+    'AccessLvmTw@VtTw': {
+        'keep': ['vtimer_split', 'vtimer_sel', 'vtimerHead.guardE', 'vtimer_accG'],
+        'imports': {'Fl4Proofs.P2.AccessLvmPo': 'Fl4ProofsA64.P2.VtA'},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+})
+_VT_FIRE = ('if b7\n{i}then ok true\n{i}else ok false\n',
+            'if b7\n{i}then\n{i}  if p.waiter = 0#u64\n{i}  then\n{i}    if p.ntfn = 0#u64\n{i}    then ok true\n'
+            '{i}    else\n{i}      let i5 ← obj.Ntfn.state m p.ntfn s1\n{i}      ok (i5 != obj.NTFN_WAITING)\n'
+            '{i}  else ok false\n{i}else ok false  -- a64: the plan has no waiter, its notification is not WAITING\n')
+_VT_POST = {
+    'AccessLvm@VtHead': [
+        ('            localtimer.round_robin_ok m\n              ar s1 a1 cpu ct csc now\n',
+         '            ok false  -- a64: an expired budget declines\n'),
+        ('          localtimer.round_robin_ok m\n            ar s1 a1 cpu ct csc now\n',
+         '          ok false  -- a64: an expired budget declines\n'),
+        ('              ' + _VT_FIRE[0].format(i='              '), '              ' + _VT_FIRE[1].format(i='              ')),
+        ('            ' + _VT_FIRE[0].format(i='            '), '            ' + _VT_FIRE[1].format(i='            ')),
+        ('      let (s2, a2) ←\n        vcpu.check m ar s1 a1\n          ct\n      let (_, s3, a3) ←\n'
+         '        sched.check_budget m ar\n          s2 a2\n',
+         '      let (_, s3, a3) ←\n        sched.check_budget m ar\n          s1 a1  -- a64: no `vcpu::check` before\n'),
+        ('  vcpu : R (core.num.U64.wrapping_add ct 3664#u64)\n',
+         '  rv : R (runVcpuA ct)  -- a64: `vm_running` reads `RUN_VCPU`\n'),
+        ('  ipi : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING)\n',
+         '  ipi : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING)\n'
+         '  ipiHi : R (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING_HI)  -- a64: `smp.none_pending`\n'),
+    ],
+    'AccessLvmTw@VtTw': [
+        # vtimer_sel: quiet or fire
+        ('    IrqQuiet st ar s a ∨ IrqRR st ar s a ∨ IrqFire st ar s a := by\n',
+         '    IrqQuiet st ar s a ∨ IrqFire st ar s a := by  -- a64: no round-robin case\n'),
+        ('  obtain ⟨s1, a1, now, i2, b4, due, -, -, -, -, -, -, -, eu, enow, -, ei2, eb4, edue, hc, -⟩ :=\n',
+         '  obtain ⟨s1, a1, now, i2, b4, due, -, -, -, -, -, eu, enow, -, ei2, eb4, edue, hc, -⟩ :=  -- a64\n'),
+        ('RE', r'  \| rr h4 hd _ =>\n.*?  \| fire h4 hd _ =>\n    refine Or\.inr \(Or\.inr (fun [^\n]*)\)\n',
+         r'  | fire h4 hd _ _ _ =>  -- a64: VtCase\n    refine Or.inr \1\n'),
+        # vtimerHead.guardE: `vm_running` reads `RUN_VCPU`; AArch64's guards
+        ('    (hvp : L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64) ≠ 0#u64 →\n'
+         '      R (core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add (L.curW s) 3664#u64)) vcpu.PENDING))\n', ''),
+        ('    ntfn_quiet.guard s n hn, vm_running.guard s _ hR.vcpu hvp,\n'
+         '    current_vm_ok.guard s _ _ _ hR.aff hR.yld hR.sc hR.scCore hR.idle hR.dom hR.curDom,\n'
+         '    sched_quiet.guard s hR.act hR.domTime hR.ipi, hT]\n',
+         '    PathObl.localvm.ntfn_quiet.guard s n hn, vm_running.guard s _ hR.rv,  -- a64\n'
+         '    PathObl.localvm.current_vm_ok.guard s _ _ _ hR.idle hR.aff hR.yld hR.sc hR.scCore hR.dom hR.curDom,  -- a64\n'
+         '    sched_quiet.guard s hR.act hR.domTime hR.ipi hR.ipiHi, hT]  -- a64\n'),
+        # vtimer_accG
+        ('    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n v : U64} {p : localtimer.TimerIrqPlan}\n',
+         '    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n : U64} {p : localtimer.TimerIrqPlan}\n'),
+        ('RE', r'    \(hKr : IrqOk st s → R \(krA \(L := L\) s\)\).*?\(hRn : ',
+         '    (hRn : '),
+        ('    (fP : VFar st T Cs Scs Z s (core.num.U64.wrapping_add v vcpu.PENDING))\n', ''),
+        ('  obtain ⟨s1, a1, now, i2, b4, due, s2, a2, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, evc1, ecb,\n',
+         '  obtain ⟨s1, a1, now, i2, b4, due, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, ecb,  -- a64\n'),
+        ('  obtain ⟨v\', ev\', hv0, hp0⟩ := vm_running_true evr\n  rw [hvb] at ev\'\n  obtain rfl := ok_inj_ff ev\'\n',
+         '  have hv0 := vm_running_true evr  -- a64: `RUN_VCPU ≠ 0`\n'),
+        ('  obtain ⟨haff, hy0, hsct, hcore⟩ := current_vm_ok_true eok\n',
+         '  obtain ⟨haff, hy0, hsct, hcore⟩ := PathObl.vxa_current_vm_ok_true eok  -- a64\n'),
+        ('RE', r'  -- `vcpu\.check` at `s1` reports nothing\n.*?  -- the guarded store: what it admits\n',
+         '  -- the guarded store: what it admits (a64: no `vcpu::check` before `check_budget`)\n'),
+        ('RE', r'  have gvc1 : vcpu\.check gS .*?hq1\n', ''),
+        ('  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3664#u64) :=\n',
+         '  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3672#u64) :=  -- a64: `RUN_VCPU`\n'),
+        ('      vcpu := rVc\n', '      rv := rVc  -- a64\n'),
+        ('      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]) }\n',
+         '      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING])\n'
+         '      ipiHi := nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]) }  -- a64\n'),
+        ('RE', r'  have ebv : .*?exact ok_inj_ff hvb\n', ''),
+        ('    have eac\' := activate_id ar s5 a5', '    have eac\' := activate_nr ar s5 a5  -- a64: x86_64 `activate_id`\n     '),
+        ('RE', r'    -- the final `vcpu\.check` reports nothing\n.*?hRp hRn eb5 hv0 ep5 en5 hq5\n',
+         '    -- the final `vcpu.check` reads its words only (a64: AArch64\'s `vcpu::check`, `vcpu.check.guard_idle`)\n'
+         '    have hb5 : L.mem s5 (boundA (L.curW s)) = n := by\n'
+         '      unfold boundA; rw [G.tK4 _ (by simp) (by simp) (by simp) (by simp) (by simp)]\n'
+         '      rw [eq_of_spec_fd (obj.Tcb.bound_ntfn.val (L := L) s _)] at en; exact ok_inj_ff en\n'
+         '    have hr5 : L.mem s5 (runVcpuA (L.curW s)) ≠ 0#u64 := by\n'
+         '      unfold runVcpuA; rw [G.tK4 _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact hv0\n'
+         '    have hq5 : n ≠ 0#u64 → ∀ x, obj.Ntfn.state st n s5 = ok x → x ≠ obj.NTFN_ACTIVE := fun hn x ex =>\n'
+         '      hnq hn x (by rw [← ntfn_state_congr (G.fr4 _ (fN hn))]; exact ex)\n'
+         '    have gvc5 := PathObl.vcpu.check.guard_idle (gS := gS) ar s5 a5 (L.curW s) G.rSt rVc hr5 rBn\n'
+         '      (fun h0 => by rw [hb5] at h0 ⊢; exact ⟨hRn h0, hq5 h0⟩)\n'),
+        ('      exact vtimerTail_replay ar eu G.gu enow G.gnow erel G.gb3 ei2 G.gi2 eb4 G.gb4 edue G.gdue hc G.grr\n'
+         '        (fun h => nomatch h) evc1\' gvc1 ecb G.gcb ehi G.ghi gfin\n',
+         '      exact vtimerTail_replay ar eu G.gu enow G.gnow erel G.gb3 ei2 G.gi2 eb4 G.gb4 edue G.gdue hc\n'
+         '        (fun h => nomatch h) (fun h => nomatch h) ecb G.gcb ehi G.ghi gfin  -- a64\n'),
+        ('      (fun _ => by rw [ebv]; exact hRp) hRn', '      hRn'),
+        ('  rcases hsel with hq | hq | hq\n', '  rcases hsel with hq | hq  -- a64: no round-robin case\n'),
+        ('RE', r'  · obtain ⟨rfl, rfl⟩ := hq s1 a1 now i2 b4 due eu enow ei2 eb4 edue\n    have hrr .*?  · exact hF hq\n',
+         '  · exact hF hq\n'),
+    ],
+}
+
+# gen 3: the fire case (x86_64 `AccessLvmTf`'s `fireTail_vm` / `vtimer_accG_fnw`; the waking case is not needed:
+# AArch64 declines it). Deltas as `vtimer_accG`'s, plus `gns` (the AArch64 `ok1`'s notification-state read: an
+# `FNt` word) for `vtimerTail_replay`.
+MODULES.update({
+    'AccessLvmTf@VtTf': {
+        'keep': ['fireTail_vm', 'vtimer_accG_fnw'],
+        'imports': {'Fl4Proofs.P2.AccessLvmTj': 'Fl4ProofsA64.P2.VtTw'},
+        'text': [('\n-/\nimport ', _VT_NOTE + 'import ')],
+    },
+})
+_VT_POST['AccessLvmTf@VtTf'] = [
+    ('open Fl4ProofsA64.P2.OwnMapV (KLayoutV ownV InVcpu RegionOKV UserOKV rpermV_of_own wpermV_of_own\'\n'
+     '  stepOKV_of_stepOK)\n', ''),
+    ('    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n v : U64} {p : localtimer.TimerIrqPlan}\n',
+     '    (hA : P0.ArchTotal ar) {s s\' : S} {a a\' : A} {irq n : U64} {p : localtimer.TimerIrqPlan}\n'),
+    ('RE', r'    \(hvb : vcpu\.bound .*?\(hRn : ', '    (hRn : '),
+    ('    (fP : VFar st T Cs Scs Z s (core.num.U64.wrapping_add v vcpu.PENDING))\n', ''),
+    ('RE', r'    \(sP : .*?    \(hq : IrqFire', '    (hq : IrqFire'),
+    ('  obtain ⟨s1, a1, now, i2, b4, due, s2, a2, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, evc1, ecb,\n',
+     '  obtain ⟨s1, a1, now, i2, b4, due, x, s3, a3, s4, a4, eu, enow, erel, ei2, eb4, edue, hc, ecb,  -- a64\n'),
+    ('  obtain ⟨v\', ev\', hv0, hp0⟩ := vm_running_true evr\n  rw [hvb] at ev\'\n  obtain rfl := ok_inj_ff ev\'\n',
+     '  have hv0 := vm_running_true evr  -- a64: `RUN_VCPU ≠ 0`\n'),
+    ('  obtain ⟨haff, hy0, hsct, hcore⟩ := current_vm_ok_true eok\n',
+     '  obtain ⟨haff, hy0, hsct, hcore⟩ := PathObl.vxa_current_vm_ok_true eok  -- a64\n'),
+    ('    | fire _ _ hf => exact hf\n    | rr h4 _ _ => exact absurd h4 (by decide)\n',
+     '    | fire _ _ hf _ _ => exact hf  -- a64: VtCase\n'),
+    ('RE', r'  -- `vcpu\.check` at `s1` reports nothing\n.*?  -- the due thread and its notification\n',
+     '  -- the due thread and its notification (a64: no `vcpu::check` before `check_budget`)\n'),
+    ('  have gWr\' := gWr hok hTm\n',
+     '  have gWr\' := gWr hok hTm\n'
+     '  -- a64: `ok1` reads the plan\'s notification state (an `FNt` word)\n'
+     '  have gns : p.ntfn ≠ 0#u64 → obj.Ntfn.state gS p.ntfn s1 = obj.Ntfn.state st p.ntfn s1 := by\n'
+     '    intro hn0\n'
+     '    have hb0 : L.mem s (boundA (L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN))) ≠ 0#u64 := by\n'
+     '      rw [← hpN]; exact hn0\n'
+     '    obtain ⟨r1, r2⟩ := hO.ntP _ (hX.2.2.bnd _ (tmin_facts (BXI.blk hI) hcC hTM0).1 hb0)\n'
+     '    have hv : layout.ntfn.TAIL_STATE.val = 8 := by simp [layout.ntfn.TAIL_STATE]\n'
+     '    rw [hpN]\n'
+     '    exact PathObl.obj.Ntfn.state.guard (gS := gS) _ s1 (gRd\' _\n'
+     '      (by unfold Aligned; rw [ntfn_word_val r1 r2 (by rw [hv]; omega)]; omega)\n'
+     '      (Or.inr (Or.inr ⟨hTM0, hb0, _, by rw [hv]; omega, by rw [hv], rfl⟩)))\n'),
+    ('RE', r'  have gvc1 : vcpu\.check gS .*?hq1\n', ''),
+    ('  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3664#u64) :=\n',
+     '  have rVc : R (core.num.U64.wrapping_add (L.curW s) 3672#u64) :=  -- a64: `RUN_VCPU`\n'),
+    ('      vcpu := rVc\n', '      rv := rVc  -- a64\n'),
+    ('      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]) }\n',
+     '      ipi := nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING])\n'
+     '      ipiHi := nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]) }  -- a64\n'),
+    ('RE', r'  have ebv : .*?exact ok_inj_ff hvb\n', ''),
+    ('  have eac\' := activate_id ar s5 a5', '  have eac\' := activate_nr ar s5 a5  -- a64: x86_64 `activate_id`\n   '),
+    ('RE', r'  -- the final `vcpu\.check` reports nothing\n.*?  have hq5 : ',
+     '  -- the final `vcpu.check` reads its words only (a64: AArch64\'s `vcpu::check`, `vcpu.check.guard_idle`)\n'
+     '  have hb5 : L.mem s5 (boundA (L.curW s)) = n := by\n'
+     '    unfold boundA; rw [tK4 _ (by simp) (by simp) (Or.inl (by simp))]\n'
+     '    rw [eq_of_spec_fd (obj.Tcb.bound_ntfn.val (L := L) s _)] at en; exact ok_inj_ff en\n'
+     '  have hr5 : L.mem s5 (runVcpuA (L.curW s)) ≠ 0#u64 := by\n'
+     '    unfold runVcpuA; rw [tK4 _ (by simp) (by simp) (Or.inr (by simp))]; exact hv0\n'
+     '  have hq5 : '),
+    ('  have gvc5 := vcpu.check.guard_vmq (gS := gS) ar s5 a5 (L.curW s) v n rSt\' rVc rBn hRp hRn eb5 hv0 ep5 en5 hq5\n',
+     '  have gvc5 := PathObl.vcpu.check.guard_idle (gS := gS) ar s5 a5 (L.curW s) rSt\' rVc hr5 rBn\n'
+     '    (fun h0 => by rw [hb5] at h0 ⊢; exact ⟨hRn h0, hq5 h0⟩)  -- a64\n'),
+    ('      (fun h => nomatch h) (fun _ => gfire1) evc1\' gvc1 ecb G.gcb ehi G.ghi gfin\n',
+     '      (fun _ => gfire1) (fun _ => gns) ecb G.gcb ehi G.ghi gfin  -- a64\n'),
+    ('    (fun _ => by rw [ebv]; exact hRp) hRn', '    hRn'),
+]
+
+# gen 3: the cut-down-layout copy of x86_64 `FootTimerIrqOwn` (Architect ruling 02:01Z): `IrqLayC` is AArch64's
+# `IrqLay` without `hv` / `rv` (`RUN_VCPU = 0` is false on the VM-timer path, which checked `RUN_VCPU ≠ 0`); the
+# read lemmas over it are renamed with a `C` suffix (P2-A64T's `FootTimerIrqOwn` keeps the originals).
+_VT_OWN_NOTE = ('\n\nAArch64 cut-down copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `IrqLayC` is P2-A64T\'s IRQ layout '
+                '(IRQ range\n`irq < 5376`, 128-entry ASID table) without its `hv` / `rv` fields, for the VM-timer path '
+                '(whose current\nthread runs a VCPU); `tmw_ownC` / `irq_rd_ownC` / `tmw_nuC` / `irq_rd_nuC` are '
+                '`P2/FootTimerIrqOwn.lean`\'s four\nread lemmas over it.\n-/\n')
+MODULES.update({
+    'FootTimerIrqOwn@VtOwn': {
+        'keep': ['IrqLay', 'tmw_own', 'irq_rd_own', 'tmw_nu', 'irq_rd_nu'],
+        'imports': {'Fl4Proofs.P2.FootTimerIrqLP': 'Fl4ProofsA64.P2.FootTimerIrqOwn'},
+        'text': [
+            ('iq : irq.val < 128', 'iq : irq.val < 5376'),
+            ('iqU : irq.val < 128', 'iqU : irq.val < 5376'),
+            ('tab : ∀ hi : U64, hi.val < 2048', 'tab : ∀ hi : U64, hi.val < 128'),
+            ('tabU : ∀ hi : U64, hi.val < 2048', 'tabU : ∀ hi : U64, hi.val < 128'),
+            ('\n-/\nimport ', _VT_OWN_NOTE + 'import '),
+        ],
+    },
+})
+_VT_REN = {
+    'FootTimerIrqOwn@VtOwn': [(r'\bIrqLay\b', 'IrqLayC'), (r'\btmw_own\b', 'tmw_ownC'),
+                              (r'\birq_rd_own\b', 'irq_rd_ownC'), (r'\btmw_nu\b', 'tmw_nuC'),
+                              (r'\birq_rd_nu\b', 'irq_rd_nuC')],
+}
+
+# gen 4: the fire case's read lemmas over the cut-down layout (x86_64 `FootTimerFireOwn`'s `fnt_ownE` / `fnt_own` /
+# `fire_rd_own` / `fire_rd_nu`, which use only `IrqLay.ntw`), renamed with a `C` suffix over `IrqLayC`.
+_VT_FOWN_NOTE = ('\n\nAArch64 cut-down copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fnt_ownEC` / `fnt_ownC` / '
+                 '`fire_rd_ownC` /\n`fire_rd_nuC` are `P2/FootTimerFireOwn.lean`\'s read lemmas over `IrqLayC` '
+                 '(`P2/VtOwn.lean`), for the\nVM-timer path.\n-/\n')
+MODULES.update({
+    'FootTimerFireOwn@VtFOwn': {
+        'keep': ['fnt_ownE', 'fnt_own', 'fire_rd_own', 'fire_rd_nu'],
+        'imports': {'Fl4Proofs.P2.FootTimerFireNw': 'Fl4ProofsA64.P2.FootTimerFireOwn'},
+        'text': [('\n-/\nimport ', _VT_FOWN_NOTE + 'import Fl4ProofsA64.P2.VtOwn\nimport ')],
+    },
+})
+_VT_REN['FootTimerFireOwn@VtFOwn'] = [
+    (r'\bIrqLay\b', 'IrqLayC'), (r'\birq_rd_own\b', 'irq_rd_ownC'), (r'\birq_rd_nu\b', 'irq_rd_nuC'),
+    (r'\bfnt_ownE\b', 'fnt_ownEC'), (r'\bfnt_own\b', 'fnt_ownC'), (r'\bfire_rd_own\b', 'fire_rd_ownC'),
+    (r'\bfire_rd_nu\b', 'fire_rd_nuC')]
+
+# gen 4: `fire_rdG` with its read set asked only for words outside rule 8's offsets (x86_64 `FootTimerIrqFC`'s
+# `fire_rdG`, renamed `fire_rdGV`): `hR` gains `∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val` (a TCB word past the
+# registers and the FP/SIMD image), since under `ownV` a bound guest's registers are its VCPU lock's; `fire_ok` reads
+# only TCB fields from offset 3328 (`gateR` / `homeX` now ask `1672 ≤ k`, `tregV` the offset fact).
+_VT_FC_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fire_rdGV` is `P2/FootTimerIrqFC.lean`\'s '
+               'declined-`fire_ok`\nlemma with its read set `R` asked only for TCB words from offset 1672 (past the registers and the '
+               'FP/SIMD image, rule 8),\nfor the VM-timer path under `ownV`.\n-/\n')
+MODULES.update({
+    'FootTimerIrqFC@VtFC': {
+        'keep': ['fire_rdS', 'fire_rdG'],  # gen 15 (after #133): `fire_rdG` is `fire_rdS`'s corollary
+        'subs': [('168', '176')],
+        'imports': {'Fl4Proofs.P2.FootTimerIrqOwn': 'Fl4ProofsA64.P2.FootTimerIrqFC'},
+        'text': [('\n-/\nimport ', _VT_FC_NOTE + 'import ')],
+    },
+})
+_VT_POST['FootTimerIrqFC@VtFC'] = [
+    ('    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none → R w)\n',
+     '    (hR : ∀ w, RPerm (own K) (L.cpu s) lk (L.mem s) w → Aligned w → region K w ≠ .none →\n'
+     '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → R w)  -- a64: rule 8\n'),
+    # P2-A64X gen 15 (after #133): `fire_rdS`'s `hR` (the offset fact before the `FireDRd` class), its corollary.
+    ('      FireDRd st T Nt Scs s w → R w)\n',
+     '      (∀ t, region K w = .tcb t → 1672 ≤ w.val - t.val) → FireDRd st T Nt Scs s w → R w)  -- a64: rule 8\n'),
+    ('  fire_rdS hK hI hL ntw (fun w h1 h2 h3 _ => hR w h1 h2 h3)',
+     '  fire_rdS hK hI hL ntw (fun w h1 h2 h3 h4 _ => hR w h1 h2 h3 h4)'),
+    ('(treg hx (by omega) h2)\n      (Or.inr', '(treg hx (by omega) h2) (tregV hx (by omega) h2)\n      (Or.inr'),
+    ('    rw [e]; intro e; cases e\n  obtain ⟨TM, eTM⟩',
+     '    rw [e]; intro e; cases e\n'
+     '  have tregV : ∀ {x k : U64}, x ∈ T → 1672 ≤ k.val → k.val < 4096 → ∀ t,\n'
+     '      region K (core.num.U64.wrapping_add x k) = .tcb t → 1672 ≤ (core.num.U64.wrapping_add x k).val - t.val :=\n'
+     '    fun hx h1 h2 t et => by  -- a64\n'
+     '      have e := hL.tcb _ hx _ (by omega) h2\n'
+     '      unfold fld at e\n'
+     '      rw [e] at et\n'
+     '      cases et\n'
+     '      rw [field_val (hT _ hx) h2]; omega\n'
+     '  obtain ⟨TM, eTM⟩'),
+    ('(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)',
+     '(nodeAt_aligned hN h1 h2) (by rw [hL.nd _ h1]; intro e; cases e)\n'
+     '      (fun t e => by rw [hL.nd _ h1] at e; cases e)'),
+    ('x ∈ T → 256 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →',
+     'x ∈ T → 1672 ≤ k.val → k.val < 4096 → k.val % 8 = 0 → GateField k.val →'),
+    ('hL.own_tcb hT (L.mem s) hx h1 h2', 'hL.own_tcb hT (L.mem s) hx (by omega) h2'),
+    ('(treg hx h1 h2)', '(treg hx (by omega) h2) (tregV hx h1 h2)'),
+    ('(treg hyT (by omega) (by omega))', '(treg hyT (by omega) (by omega)) (tregV hyT (by omega) (by omega))'),
+    ('(by rw [hL.sc q hq _ hin]; intro e; cases e)',
+     '(by rw [hL.sc q hq _ hin]; intro e; cases e)\n      (fun t e => by rw [hL.sc q hq _ hin] at e; cases e)'),
+    ('(by rw [ntw _ hNN k hk]; intro e; cases e)',
+     '(by rw [ntw _ hNN k hk]; intro e; cases e) (fun t e => by rw [ntw _ hNN k hk] at e; cases e)'),
+]
+_VT_REN['FootTimerIrqFC@VtFC'] = [(r'\bfire_rdG\b', 'fire_rdGV'), (r'\bfire_rdS\b', 'fire_rdSV')]
+
+# gen 5: `move`'s non-deciding fire writes over the cut-down layout (x86_64 `FootTimerFireOwn`'s `fire_wr_nondec`, which
+# uses only `IrqLay.ntw`), renamed `fire_wr_nondecC` over `IrqLayC`.
+_VT_FWN_NOTE = ('\n\nAArch64 cut-down copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `fire_wr_nondecC` is '
+                '`P2/FootTimerFireOwn.lean`\'s\nnon-deciding-writes lemma over `IrqLayC` (`P2/VtOwn.lean`), for the VM-timer '
+                'path\'s `move`.\n-/\n')
+MODULES.update({
+    'FootTimerFireOwn@VtFWn': {
+        'keep': ['fire_wr_nondec'],
+        'imports': {'Fl4Proofs.P2.FootTimerFireNw': 'Fl4ProofsA64.P2.FootTimerFireOwn'},
+        'text': [('\n-/\nimport ', _VT_FWN_NOTE + 'import Fl4ProofsA64.P2.VtOwn\nimport ')],
+    },
+})
+_VT_REN['FootTimerFireOwn@VtFWn'] = [(r'\bIrqLay\b', 'IrqLayC'), (r'\bfire_wr_nondec\b', 'fire_wr_nondecC')]
+
+# gen 5: the decline walk (x86_64 `AccessLvmTd`'s `vtimer_decG`).
+_VT_TD_NOTE = ('\n\nAArch64 copy (P2-A64VT, `xtask/scripts/port_p2_a64.py`): `vtimer_decG` for the AArch64 body. '
+               'Deltas (`-- a64:`): the\nhead\'s reads before `current_vm_ok` are `hR0 : XRd0` (no `IrqOk` there: the '
+               'run may decline first) and `rBn0`;\n`IrqRd` is asked under `IrqOk` (from `current_vm_ok`); `vm_running` '
+               'reads `RUN_VCPU`; `sched_quiet` reads\n`IPI_PENDING_HI`; IRQ bound 5375; `ok1` declines an expired budget '
+               'and reads, when the timer fires, the plan\'s\nnotification state (a `TmWords` word: `plan_ntfn`, '
+               '`fire_tmHere`); no `vcpu::check` before `check_budget`.\n-/\n')
+MODULES.update({
+    'AccessLvmTd@VtTd': {
+        'keep': ['vtimer_decG'],
+        'imports': {'Fl4Proofs.P2.AccessLvmTo': 'Fl4ProofsA64.P2.VtTf'},
+        'text': [('\n-/\nimport ', _VT_TD_NOTE + 'import ')],
+    },
+})
+
+_VT_POST['AccessLvmTd@VtTd'] = [
+    ('    (gRd : ∀ w, Aligned w → IrqRd st Z s w → R w)\n'
+     '    (hD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN))\n'
+     '    (hD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME))\n'
+     '    (hIq : irq.val < 128 → ',
+     '    (hR0 : PathObl.XRd0 (st := st) R 0#u64 s)  -- a64: the head\'s reads before `current_vm_ok`\n'
+     '    (rBn0 : R (core.num.U64.wrapping_add (L.curW s) 3368#u64))  -- a64\n'
+     '    (gRd : IrqOk st s → ∀ w, Aligned w → IrqRd st Z s w → R w)  -- a64: after `current_vm_ok`\n'
+     '    (hIq : irq.val < 5376 → '),
+    ('    (hRp : vOf st s ≠ 0#u64 → R (core.num.U64.wrapping_add (vOf st s) vcpu.PENDING))\n', ''),
+    ('RE', r'  have nR : ∀ o : U64, o\.val < 4288 → o\.val % 8 = 0 → R \(L\.nodeAt s \(L\.cpu s\) o\) := fun o h1 h2 =>\n'
+     r'.*?\(by unfold Aligned scCoreA; rw \[hv, hcv\]; omega\)\n',
+     '  have nR : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → R (L.nodeAt s (L.cpu s) o) := hR0.nd  -- a64: `XRd0`\n'
+     '  have hD1 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.CUR_DOMAIN) :=\n'
+     '    hR0.ks _ (by simp [layout.ks.CUR_DOMAIN]) (by simp [layout.ks.CUR_DOMAIN])\n'
+     '  have hD2 : R (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME) :=\n'
+     '    hR0.ks _ (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])\n'
+     '  have rSt : R (stA (L.curW s)) := hR0.sta\n'
+     '  have rSc : R (scA (L.curW s)) := hR0.sc\n'
+     '  have rYt : R (yieldA (L.curW s)) := hR0.yt\n'
+     '  have rAf : R (affA (L.curW s)) := hR0.aff\n'
+     '  have rDm : R (domA (L.curW s)) := hR0.dom\n'
+     '  have rVc : R (runVcpuA (L.curW s)) := hR0.rv  -- a64: `vm_running` reads `RUN_VCPU`\n'
+     '  have rBn : R (core.num.U64.wrapping_add (L.curW s) 3368#u64) := rBn0\n'
+     '  have rCore : R (scCoreA (L.cscW s)) := hR0.ccore\n'),
+    ('  have hirq : irq.val ≤ 127 := by\n', '  have hirq : irq.val ≤ 5375 := by  -- a64\n'),
+    ('  rw [ntfn_quiet.guard (gS := gS) s n (hRn n hbn\')]\n',
+     '  rw [PathObl.localvm.ntfn_quiet.guard (gS := gS) s n (hRn n hbn\')]  -- a64\n'),
+    ('  rw [vm_running.guard (gS := gS) s _ rVc (fun hv => hRp hv)]\n',
+     '  rw [vm_running.guard (gS := gS) s _ rVc]  -- a64\n'),
+    ('  rw [current_vm_ok.guard (gS := gS) s _ _ _ rAf rYt rSc rCore\n'
+     '    (nR _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])) rDm hD1]\n',
+     '  rw [PathObl.localvm.current_vm_ok.guard (gS := gS) s _ _ _\n'
+     '    (nR _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])) rAf rYt rSc rCore rDm hD1]  -- a64\n'),
+    ('  obtain ⟨-, -, hsct, -⟩ := current_vm_ok_true eb3\n',
+     '  obtain ⟨haff0, -, hsct, hcore0⟩ := PathObl.vxa_current_vm_ok_true eb3  -- a64\n'
+     '  -- a64: `IrqRd` under `IrqOk`, which `current_vm_ok` checked\n'
+     '  have hok : IrqOk st s := ⟨haff0, hsct, hcore0⟩\n'
+     '  have scR : ∀ b, InSC (L.cscW s) (Z (L.cscW s)) b → Aligned b → R b := fun b hb ha =>\n'
+     '    gRd hok _ ha (Or.inr (Or.inr (Or.inl hb)))\n'
+     '  have hSc : ScAcc R (fun _ => True) (L.cscW s) (Z (L.cscW s)) :=\n'
+     '    ⟨fun b ha hb => scR b hb ha, fun _ _ _ => trivial, trivial⟩\n'),
+    ('    hD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))]\n',
+     '    hD2 (nR _ (by simp [layout.node.IPI_PENDING]) (by simp [layout.node.IPI_PENDING]))\n'
+     '    (nR _ (by simp [layout.node.IPI_PENDING_HI]) (by simp [layout.node.IPI_PENDING_HI]))]  -- a64\n'),
+    ('gRd _ ', 'gRd hok _ '),
+    ('RE', r'  have grr : localtimer\.round_robin_ok .*?    rwa \[c1\] at this\n', ''),
+    ('      rw [grr]; exact e1\n', '      exact e1  -- a64: an expired budget declines\n'),
+    ('      rw [gfire1]; exact e1\n',
+     '      rw [gfire1]  -- a64: and the plan\'s notification state, a `TmWords` word\n'
+     '      revert e1\n'
+     '      refine tr_bind_same (fun b7 eb7 => ?_)\n'
+     '      refine tr_ite (fun hb7 => ?_) (fun _ h => h)\n'
+     '      refine tr_ite (fun _ => ?_) (fun _ h => h)\n'
+     '      refine tr_ite (fun _ h => h) (fun hn0 => ?_)\n'
+     '      have efo : localtimer.fire_ok st s1 (L.cpu s) (L.curW s) p now = ok true := by rw [← hb7]; exact eb7\n'
+     '      obtain ⟨hTM0, hpN⟩ := plan_ntfn etip eb efo\n'
+     '      have hb0 : L.mem s (boundA (L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN))) ≠ 0#u64 := by\n'
+     '        rw [← hpN]; exact hn0\n'
+     '      rw [hpN, PathObl.obj.Ntfn.state.guard (gS := gS) _ s1\n'
+     '        (((tmF hTM0).2.2 (fire_tmHere etip eb efo hTM0)).2 hb0).1]\n'
+     '      exact id\n'),
+    ('      obtain ⟨⟨s2, a2⟩, -, hk⟩ := bind_eq_ok hk\n      try simp only [uncurry_apply_pair] at hk\n'
+     '      obtain ⟨⟨x3', '      obtain ⟨⟨x3'),
+]
+
+_generate_vt = generate
+
+
+def generate(root, mod):
+    dst, t = _generate_vt(root, mod)
+    for r in _VT_POST.get(mod, []):
+        if r[0] == 'RE':
+            t, k = re.subn(r[1], lambda m, rep=r[2]: m.expand(rep), t, flags=re.S)
+            if k != 1:
+                raise SystemExit('port_p2_a64: P2-A64VT regex rule hit %d times in %s: %r' % (k, mod, r[1][:60]))
+            continue
+        old, new = r
+        if old not in t:
+            raise SystemExit('port_p2_a64: P2-A64VT rule not found in %s: %r' % (mod, old[:80]))
+        t = t.replace(old, new)
+    for pat, rep in _VT_REN.get(mod, []):
+        t, k = re.subn(pat, rep, t)
+        if k == 0:
+            raise SystemExit('port_p2_a64: P2-A64VT rename %r hit nothing in %s' % (pat, mod))
+    return dst, t
+# --- end P2-A64VT ---
+
 
 # --- P2-A64I ---
 # The frame-cap invocation local path `handle_invocation_local` (line P2-A64I), stage 1 (CNode Copy / Mint / Delete
@@ -3495,7 +4389,7 @@ MODULES.update({
                   '  ⟨ioRSR_of (P.home h1 h2 h8 hg htm).1 (regG_cur (P.lay.tcbw _ (P.hT _ P.cT) off h1 h2)),  -- a64\n'),
                  ('  ioRSR_of (P.gate ht h1 h2 h8 hg) (by rw [P.lay.tcbw _ (P.hT _ ht) off h1 h2]; simp)\n',
                   '  ioRSR_of (P.gate ht h1 h2 h8 hg) (regG_tcb (P.lay.tcbA _ (P.hT _ ht)) (P.lay.tcbw _ (P.hT _ ht) off h1 h2) h2\n'
-                  '    (by unfold GateField at hg; unfold OwnMapV.GuestOff; omega))  -- a64: a gate field is no rule-8 offset\n'),
+                  '    (by unfold GateField at hg; unfold OwnMapV.GuestOff OwnMapV.FpOff; omega))  -- a64: a gate field is no rule-8 offset\n'),
                  ('  ⟨P.ksw ho h8, Or.inr ⟨o, by omega, by rw [P.kb]⟩⟩\n',
                   '  ⟨P.ksw ho h8, Or.inr ⟨o, by omega, by rw [P.kb]⟩, fun t ht _ => by  -- a64: a kernel-global word is region `.none`\n'
                   '    have kf := P.lay.ksf.2\n'
@@ -3506,7 +4400,7 @@ MODULES.update({
                   '    cases ht⟩\n'),
                  ('  have := P.lay.tcbw _ (P.hT _ hT) 3528#u64 (by simp) (by simp)\n  unfold fld at this; rw [this]; simp\n',
                   '  exact regG_tcb (P.lay.tcbA _ (P.hT _ hT)) (P.lay.tcbw _ (P.hT _ hT) 3528#u64 (by simp) (by simp)) (by simp)\n'
-                  '    (by unfold OwnMapV.GuestOff; simp)  -- a64: `TIMER_DEADLINE` is no rule-8 offset\n')],
+                  '    (by unfold OwnMapV.GuestOff OwnMapV.FpOff; simp)  -- a64: `TIMER_DEADLINE` is no rule-8 offset\n')],
         're': _I6_RE + [(r'(?s)\nnamespace Fl4ProofsA64\.P2\.E2EP\n.*\Z',
                          '\n-- a64: not ported ioRSR_P, ksNoE_conv (x86_64 pte\'s `IoRSP`)\n')],
     },
@@ -4369,19 +5263,6 @@ _I12 = {
     'InvDelPteAcc2X@InvDelPteAcc2XR': _I12_TW,
 }
 
-# The same bound in four other lines' modules that the A64I chain imports, exactly as P2-A64X's `A64-S1B gen 4` block
-# (`par/p2-a64x`) rewrites them; applied only where that block has not (a rule whose text is absent is skipped), so
-# the two agree on a merge with `par/p2-a64x`, where this dict can be dropped.
-_I12_TWX = [('obj.Tcb.slot (L.curW s) i = ok sl → i.val < 6 →', 'obj.Tcb.slot (L.curW s) i = ok sl → i.val < 7 →')]
-_I12_X = {
-    'AccessIoOwn': [('(h1 : 192 ≤ off.val)', '(h1 : 224 ≤ off.val)')] + _I12_TWX,
-    'AccessIoRa': _I12_TWX,
-    'IoOnceB': _I12_TWX,
-    'InvBlkFin': [('  tf : ∀ k : U64, 192 ≤ k.val', '  tf : ∀ k : U64, 224 ≤ k.val'),
-                  ('the TCB fields from offset 192 and', 'the TCB fields from offset 224 (AArch64) and'),
-                  ("`t`'s TCB fields from offset 192 are", "`t`'s TCB fields from offset 224 (AArch64) are")],
-}
-
 _generate_i12 = generate
 
 
@@ -4390,8 +5271,6 @@ def generate(root, mod):
     for old, new in _I12.get(mod, []):
         if old not in t:
             raise SystemExit('port_p2_a64: P2-A64I gen-12 rule not found in %s: %r' % (mod, old[:80]))
-        t = t.replace(old, new)
-    for old, new in _I12_X.get(mod, []):
         t = t.replace(old, new)
     return dst, t
 

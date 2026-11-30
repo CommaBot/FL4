@@ -35,6 +35,8 @@ toward `JDelParts`' `jFinAt_vs`, as XTopJointFinEp for endpoints).
   `vsNodeW`, `vsKsW`, `vsW_al`, `vs_utc`, `kern_keepA` and `finVsJb` are stated over `JAtZ`'s `ext`-free part
   `JAtZB` (P3/JointAt; `JAtZB.finVsJb` also exposes the footprint, `VsW` writes and `VKeep`), each `JAtZ` name
   its corollary via `JAtZ.toB` with its statement unchanged (`JAtZ.finVsJb` rebuilds `ext` by `JExt.step`).
+(mmuAD gen 42b57) `JAtZ.vs_ready` generalised in place to **`JAtZB.vs_ready`** (it reads no `JAtZ.ext`); the
+`JAtZ` name is its one-line projection via `JAtZ.toB`, statement unchanged (for P3/VmDelFinVs).
 -/
 import Fl4Proofs.P3.XTopJointFinVsSpec
 import Fl4Proofs.P3.XTopJointFinW
@@ -811,8 +813,8 @@ meets no object of `H` but `other` ones (`JPlaced.cobj`, mapped or not, in
 the sets or not; (f1) a PML4 cap's too); a pool cap's frame `p`, a VSpace
 frame of the sets (`JAtZ.vsc`), holds none either; so every object in its range is dead, and
 the current SC is not in it. -/
-theorem JAtZ.vs_ready {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
+theorem JAtZB.vs_ready {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
     {c : capability.Cap} (hcv : capV (L.mem s) x = c)
     (hv : (∃ p m a v, c = .PageTable p m a v) ∨ (∃ p m a v, c = .PageDirectory p m a v) ∨
       (∃ p m a v, c = .Pdpt p m a v) ∨ (∃ p m a, c = .Pml4 p m a) ∨ ∃ p b, c = .AsidPool p b) {s' : S}
@@ -904,6 +906,15 @@ theorem JAtZ.vs_ready {s : S} {a : A} {σ : Fl4Spec.State Unit}
           fun e => (by rw [hk] at e; cases e), fun e => (by rw [hk] at e; cases e),
           fun z' e => (by rw [hk] at e; cases e)⟩
       · exact (noH q k hk (fun z e => ho ⟨z, e⟩) (by omega) (by omega)).elim
+
+/-- `JAtZB.vs_ready` at `JAtZ` (gen 42b57: generalised in place to `JAtZB`, this its projection via `JAtZ.toB`). -/
+theorem JAtZ.vs_ready {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : x ∈ Z.G.chains.flatten)
+    {c : capability.Cap} (hcv : capV (L.mem s) x = c)
+    (hv : (∃ p m a v, c = .PageTable p m a v) ∨ (∃ p m a v, c = .PageDirectory p m a v) ∨
+      (∃ p m a v, c = .Pdpt p m a v) ∨ (∃ p m a, c = .Pml4 p m a) ∨ ∃ p b, c = .AsidPool p b) {s' : S}
+    (hcv' : capV (L.mem s') x = c) : EmptyReady (L := L) H Z.G s' x :=
+  J.toB.vs_ready hx hcv hv hcv'
 
 end
 

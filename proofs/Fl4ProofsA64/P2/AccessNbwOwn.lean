@@ -88,7 +88,7 @@ theorem NbwPre.nk_notNode {o : U64} (ho : o.val < 4288) : ¬ SlotW (ntfnK K n) (
   have e := P.nreg _ (ntfnK_inW P.nfit.2 hs)
   rw [P.io.lay.node _ _ (P.io.inNode o ho)] at e; cases e
 
-theorem NbwPre.nk_notTcb {t k : U64} (ht : K.heap t = some .tcb) (h1 : 192 ≤ k.val) (h2 : k.val < 4096) :
+theorem NbwPre.nk_notTcb {t k : U64} (ht : K.heap t = some .tcb) (h1 : 224 ≤ k.val) (h2 : k.val < 4096) :
     ¬ SlotW (ntfnK K n) (core.num.U64.wrapping_add t k) := fun hs => by
   have e := P.io.lay.tcbw t ht k h1 h2
   unfold fld at e

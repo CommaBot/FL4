@@ -21,6 +21,13 @@ No named premises.
 
 AArch64 copy: the waking signal's `send_signal.tagree` / `tinvF` take P1's [J] `RunVcpuInv` (`hRV`: the woken
 thread runs no VCPU, for AArch64's SC donation), a hypothesis here beside `BufAt` (`hBA`).
+
+AArch64 (P2-A64X gen 3): `WkCase` also carries the woken thread's `VCPU` word (P1 `vcA`, TCB offset 3664) as
+zero at its state (`may_run_here_vcpu`, `P2/FootTimerMay.lean`); `wk_sig` returns it for the woken thread.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireWp
 import Fl4ProofsA64.P2.FootTimerFireWs
@@ -44,14 +51,15 @@ def WkCase (st : machine.Store S) [L : LawfulStore st] (R W : U64 → Prop) (Lk 
     L.mem X (affA (L.epQ X N).head) = cpu ∧
     L.mem X (domA (L.epQ X N).head) = L.mem X (core.num.U64.wrapping_add (L.ksb X) layout.ks.CUR_DOMAIN) ∧
     (L.mem X (scA (L.epQ X N).head) = 0#u64 → L.mem X (ntfnScA N) = 0#u64) ∧
-    L.mem X (yieldA (L.epQ X N).head) = 0#u64) ∨
+    L.mem X (yieldA (L.epQ X N).head) = 0#u64 ∧ L.mem X (vcA (L.epQ X N).head) = 0#u64) ∨  -- a64
   (L.epState X N = obj.NTFN_IDLE ∧ L.mem X (ntfnBtA N) = t ∧ t ≠ 0#u64 ∧
     L.mem X (stA t) = sched.TS_BLOCKED_ON_RECV ∧ t ≠ L.curW X ∧ L.mem X (affA t) = cpu ∧
     L.mem X (domA t) = L.mem X (core.num.U64.wrapping_add (L.ksb X) layout.ks.CUR_DOMAIN) ∧
     (L.mem X (scA t) = 0#u64 → L.mem X (ntfnScA N) = 0#u64) ∧ Lk (L.mem X (blockA t)) ∧
     (∀ k : U64, k.val < 16 → k.val % 8 = 0 →
       R (core.num.U64.wrapping_add (L.mem X (blockA t)) k) ∧ W (core.num.U64.wrapping_add (L.mem X (blockA t)) k)) ∧
-    (L.mem X (replyA t) ≠ 0#u64 → W (rTcbA (L.mem X (replyA t)))) ∧ L.mem X (yieldA t) = 0#u64)
+    (L.mem X (replyA t) ≠ 0#u64 → W (rTcbA (L.mem X (replyA t)))) ∧ L.mem X (yieldA t) = 0#u64 ∧
+    L.mem X (vcA t) = 0#u64)  -- a64
 
 end
 
@@ -216,9 +224,11 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     (rN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k))
     (wN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → k.val ≠ 24 → W (core.num.U64.wrapping_add N k))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -234,7 +244,8 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
       TInv st T Cs Ω H Sg Rp Scs Nt Z Ac X2 ∧ TAgree st T Cs X X2 ∧ L.ksb X2 = L.ksb X ∧ L.cpu X2 = L.cpu X ∧
       ∃ w ∈ T, (L.actionW X2 = sched.ACTION_RESUME_CURRENT ∨ L.actionW X2 = w) ∧ WkKeep st T Ω Sg Scs Z X X2 w ∧
         Blocked (L.mem X (stA w)) ∧ L.mem X (affA w) = L.cpu s ∧ w ≠ L.curW X ∧
-        L.mem X2 (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X X2 N := by
+        L.mem X2 (stA w) = sched.TS_RUNNING ∧ L.mem X (yieldA w) = 0#u64 ∧ WkV st T Cs Ω H X X2 N ∧
+        L.mem X (vcA w) = 0#u64 := by  -- a64
   have hTX' := hTX
   obtain ⟨⟨Q, Rq, hq⟩, hBd, hXX, hSS, hSgX⟩ := hTX
   obtain ⟨E, EQ, hEW⟩ := hq.eps
@@ -281,9 +292,10 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     · exact vN b _ ho (by rw [act_val]; omega) e
   have vP : ∀ b, OutsideObjs st T Cs X b → b ≠ L.nodeA X layout.node.REPROGRAM :=
     fun b ho e => vN b _ ho (by simp [layout.node.REPROGRAM]) e
-  rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl⟩ | ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl⟩
+  rcases hwk with ⟨hwt, hcur, haf, hdom, hnd, hyl, hvc⟩ |
+    ⟨hidle, hbt, ht0, hrecv, hcur, haf, hdom, hnd, hLkE, rwE, wRt, hyl, hvt⟩  -- a64: hvc, hvt
   · -- `WAITING`
-    refine ⟨wake_wait_fire ar a hTX' hNN hHN hAffSc kX cX kT hcur hac hwt haf hdom hnd rN wN rL wL rS wS lkL hLk
+    refine ⟨wake_wait_fire ar a hTX' hNN hHN hAffSc kX cX kT hcur hac hwt haf hdom hnd hvc rN wN rL wL rS wS lkL hLk
       nRW rCD hSW, fun X2 a2 hr => ?_⟩
     obtain ⟨p1, p2, p3⟩ := post X2 a2 hr
     obtain ⟨hE, -, hqr⟩ := hEW.1 N he
@@ -292,7 +304,7 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     have hne : EQ N ≠ [] := fun h0 => (k5 N he h0).2 hHN hwt1
     obtain ⟨y0, ys, hys⟩ := List.exists_cons_of_ne_nil hne
     obtain ⟨w, ew⟩ : ∃ w, (L.epQ X N).head = w := ⟨_, rfl⟩
-    rw [ew] at hcur haf hdom hnd hyl
+    rw [ew] at hcur haf hdom hnd hyl hvc
     have hmem : w ∈ EQ N := by
       have : w = y0 := by rw [← ew, hqr.head, hys]; rfl
       rw [this, hys]; exact List.mem_cons_self
@@ -304,8 +316,8 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     refine ⟨p1, p2, p3, wi.2.1, w, hwT, act, wk_keep hTX' hwT wi (fun o ho h8 => dN o ho h8)
       (fun y hy K hK h8 h1 h2 _ => dT y hy K hK h8 h1 h2) (fun c hc b hb hin => dΩ b hb (hXX.1.scW c hc b hb hin))
       (fun b hb hΩ _ => dΩ b hb hΩ),
-      hbl, haf, hcur, wrun, hyl, fun b hb ho hΩ h1 h2 _ => wi.mem_eq hb ?_,
-      fun _ => wna (fun h0 => by unfold scSb; rw [if_pos h0])⟩
+      hbl, haf, hcur, wrun, hyl, ⟨fun b hb ho hΩ h1 h2 _ => wi.mem_eq hb ?_,
+      fun _ => wna (fun h0 => by unfold scSb; rw [if_pos h0])⟩, hvc⟩  -- a64
     rintro ((hl | e | e) | hd | hr' | e)
     · exact vL b _ (fun y hy => hqr.mem y hy) ho hl
     · exact h1 e
@@ -318,7 +330,7 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     obtain ⟨r, hr⟩ : ∃ r, L.mem X (replyA t) = r := ⟨_, rfl⟩
     rw [heq] at hLkE rwE
     rw [hr] at wRt
-    refine ⟨wake_recv_fire ar a hTX' hNN hHN hAffSc kX cX kT hidle hbt ht0 hrecv heq hr hcur hac haf hdom hnd rN
+    refine ⟨wake_recv_fire ar a hTX' hNN hHN hAffSc kX cX kT hidle hbt ht0 hrecv heq hr hcur hac haf hdom hnd hvt rN
       rL wL rS wS lkL hLkE rwE wRt nRW rCD hSW, fun X2 a2 hrun => ?_⟩
     obtain ⟨p1, p2, p3⟩ := post X2 a2 hrun
     have htT : t ∈ T := by
@@ -346,8 +358,8 @@ theorem wk_sig {A : Type} (ar : machine.Arch A) (hA : P0.ArchTotal ar) {s X : S}
     obtain ⟨k1, -⟩ := hEW.2.2.2.2.2
     have hHep : H ep = some .ep := by have := k1 t htT (by simp) (Or.inr hrecv); rwa [heq] at this
     refine ⟨p1, p2, p3, wi.2.1, t, htT, act, wk_keep hTX' htT wi ?_ ?_ ?_ ?_, hblk, haf, hcur, wrun, hyl,
-      fun b hb ho hΩ _ _ h3 => wi.mem_eq hb ?_,
-      fun hw => absurd (hidle.symm.trans hw) (by unfold obj.NTFN_IDLE obj.NTFN_WAITING; decide)⟩
+      ⟨fun b hb ho hΩ _ _ h3 => wi.mem_eq hb ?_,
+      fun hw => absurd (hidle.symm.trans hw) (by unfold obj.NTFN_IDLE obj.NTFN_WAITING; decide)⟩, hvt⟩  -- a64
     rotate_left 4
     · rintro ((e | hf | ⟨hr0, e⟩ | e) | hd | hr' | e)
       · unfold faultA at e; exact vT b t _ ho htT (by simp) e

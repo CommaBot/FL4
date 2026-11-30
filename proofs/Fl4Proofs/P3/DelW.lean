@@ -465,6 +465,55 @@ structure DelHypsWRZ (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → 
   /-- The loop's invariant gives the window's. -/
   wx : ∀ s a σ G, W s a σ G → Wx s a σ G
 
+/-! ## The premises over a spec finaliser `Fn` (gen 42b49)
+
+The loop is the same for `rec_del` over any spec finaliser `Fn` (P3/DelSpec's `recDelG Fn`, e.g. `finaliseCapVF`):
+the object caps' finalisations are `Fn`'s (`FinObjHypWRcZG Fn`), and the caps the loop finalises itself (the
+trivial caps, CNode caps, zombies, null: not `FinObjKind`) are finalised by `Fn` as by `finaliseCap` (`FinAgree Fn`).
+`DelHypsWRZG Fn` bundles them with the other premises; `DelHypsWRZ.g`: `DelHypsWRZ` is `DelHypsWRZG finaliseCap`. -/
+
+/-- **`Fn` is `finaliseCap` on the caps the loop finalises itself** (not `FinObjKind`). -/
+def FinAgree (Fn : FinFn) : Prop :=
+  ∀ c : capability.Cap, ¬ FinObjKind c → Fn (absCap c) = Fl4Spec.finaliseCap (Z := Unit) (absCap c)
+
+/-- **`FinObjHypWRcZ` over `Fn`**. -/
+def FinObjHypWRcZG (Fn : FinFn) (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) : Prop :=
+  ∀ (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost) (sl : Fl4Spec.CslotPtr) (c : capability.Cap),
+    DState (L := L) th s σ G → W s a σ G → AbsSlot th sl → capAt (L.mem s) (cslotAddr sl) = ok c →
+    FinObjKind c → True →
+    objects.finalise_cap st arI s a c (decide (Fl4Spec.isFinalCap' (absCap c) σ)) false ⦃ r =>
+      r.1.1 = finRem c (decide (Fl4Spec.isFinalCap' (absCap c) σ)) ∧ CleanCap r.1.2 ∧ CapWf r.1.2 ∧
+      ∃ σ' G', ((absCap r.1.1, absCap r.1.2), σ') ∈
+          (Fn (absCap c) (decide (Fl4Spec.isFinalCap' (absCap c) σ)) σ).1 ∧
+        DState (L := L) th r.2.1 σ' G' ∧ capV (L.mem r.2.1) (cslotAddr sl) = c ∧
+        (∀ y, IsSlot th y → y ≠ cslotAddr sl → capV (L.mem r.2.1) y = capV (L.mem s) y ∨
+          (capV (L.mem r.2.1) y = .Null ∧ isZb (capV (L.mem s) y) = false)) ∧
+        MdbStep (L.mem s) G (L.mem r.2.1) G' ∧ WF W Wx r.1.1 (cslotAddr sl) r.2.1 r.2.2 σ' G' ∧
+        (RmOK r.1.1 (cslotAddr sl) → Rd r.2.1 r.2.2 σ' G' (cslotAddr sl)) ∧
+        (∀ p zt n, r.1.1 = .Zombie p zt n → Rz r.2.1 r.2.2 σ' G' (cslotAddr sl)) ⦄
+
+/-- **`DelHypsWRZ` over `Fn`**, with `FinAgree Fn`. -/
+structure DelHypsWRZG (Fn : FinFn) (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) : Prop where
+  agree : FinAgree Fn
+  fin : FinObjHypWRcZG (L := L) arI Fn W Wx Rd Rz th
+  triv : RdTrivHyp (L := L) W Rd th
+  pp : PPHypDW (L := L) arI W Wp th
+  post : PostDelHypW (L := L) arI W th
+  zomb : ZombieHypWZ (L := L) (A := A) W Rz th
+  swap : SwapHypWZ (L := L) (A := A) W th
+  empty : EmptyHypWR (L := L) W Wx Rd th
+  /-- The loop's invariant gives the window's. -/
+  wx : ∀ s a σ G, W s a σ G → Wx s a σ G
+
+/-- **`DelHypsWRZ` is `DelHypsWRZG` at `finaliseCap`.** -/
+theorem DelHypsWRZ.g {W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop}
+    {Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop} {th : TypedHeap}
+    (h : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th) :
+    DelHypsWRZG (L := L) arI Fl4Spec.finaliseCap W Wx Wp Rd Rz th :=
+  ⟨fun _ _ => rfl, h.fin, h.triv, h.pp, h.post, h.zomb, h.swap, h.empty, h.wx⟩
+
 /-- `DelHypsWRZ` at some window invariant (KENTRY-PLAN f4 (13); what the callers of the deletion
 that do not look inside the loop carry). -/
 abbrev DelHypsWRZx (W Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)

@@ -14,7 +14,7 @@ set `SlRS` as defined (aligned words this path may read by `OwnMap.own`):
 
 Premises:
 * `RegionOKX K` [J]: companion of `OwnMap.RegionOK` (p2c's shared file, not edited here): where
-  TCB slots, TCB words from offset 192, endpoint / reply / SC / notification words, node words and
+  TCB slots, TCB words from offset 224 (AArch64), endpoint / reply / SC / notification words, node words and
   the kernel globals lie, and their alignment. To be folded into `RegionOK` later; P3's layout lemmas
   (placed objects, `HeapOK` disjointness) are the intended discharge.
 * `SlEnt` at the entry state: [J] `dsR` (prefix words: node words and the current thread's
@@ -34,15 +34,15 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P2.OwnMap Fl4ProofsA64.P0.Consts
 /-- **The layout's regions** [J] (companion of `RegionOK`, module docstring; fold into it later,
 discharge by P3's layout lemmas). -/
 structure RegionOKX (K : KLayout) : Prop where
-  /-- A TCB's six capability slots (below offset 192): slots of `K.slots`, TCB slots, both words
+  /-- A TCB's seven capability slots (below offset 224; AArch64, x86_64 six below 192): slots of `K.slots`, TCB slots, both words
   in the slot's region, aligned. -/
-  tslot : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 6 →
+  tslot : ∀ t, K.heap t = some .tcb → ∀ i : U64, i.val < 7 →  -- a64: seven slots
     slotIdx t i ∈ K.slots ∧ TcbSlot K (slotIdx t i) ∧
     region K (core.num.U64.wrapping_add (slotIdx t i) 8#u64) = .slot (slotIdx t i) ∧
     (core.num.U64.wrapping_add (slotIdx t i) 8#u64).val - (slotIdx t i).val = 8 ∧
     Aligned (slotIdx t i) ∧ Aligned (core.num.U64.wrapping_add (slotIdx t i) 8#u64)
-  /-- A TCB's aligned words from offset 192 lie in the TCB's region. -/
-  tcbW : ∀ t, K.heap t = some .tcb → ∀ o : U64, 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  /-- A TCB's aligned words from offset 224 (AArch64; x86_64 192) lie in the TCB's region. -/
+  tcbW : ∀ t, K.heap t = some .tcb → ∀ o : U64, 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
     region K (core.num.U64.wrapping_add t o) = .tcb t ∧
     (core.num.U64.wrapping_add t o).val - t.val = o.val ∧ Aligned (core.num.U64.wrapping_add t o)
   /-- An endpoint's two words. -/
@@ -82,7 +82,7 @@ variable {K : KLayout} {Locks : S → U64 → Prop}
 
 /-- A TCB slot's two words are gate-owned. -/
 theorem own_tslot (hK : RegionOK K) (hX : RegionOKX K) {t i : U64} (ht : K.heap t = some .tcb)
-    (hi : i.val < 6) (m : U64 → U64) :
+    (hi : i.val < 7) (m : U64 → U64) :
     own K m (slotIdx t i) = .gate ∧ own K m (core.num.U64.wrapping_add (slotIdx t i) 8#u64) = .gate := by
   obtain ⟨hs, hts, h8, hd, -, -⟩ := hX.tslot t ht i hi
   constructor
@@ -134,7 +134,7 @@ theorem slThrIn_of (hK : RegionOK K) (hX : RegionOKX K) {found : U64 × U64} {s 
     (hp : PreAcc (L := L) (SlRS (st := st) K Locks s) (SlWS (st := st) K Locks s) s)
     (hc : K.heap (L.curW s) = some .tcb) (N : SlEnt (st := st) K Locks found s) :
     SlThrIn (st := st) K Locks found.1 s := by
-  have hi : (layout.tcb.SLOT_FAULT_HANDLER).val < 6 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+  have hi : (layout.tcb.SLOT_FAULT_HANDLER).val < 7 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
   obtain ⟨-, -, -, -, a0, a8⟩ := hX.tslot _ hc _ hi
   obtain ⟨g0, g8⟩ := own_tslot hK hX hc hi (L.mem s)
   refine ⟨fun _ => ⟨slRS_of_gate a0 g0, slRS_of_gate a8 g8, not_slDS_of_gate hp (slDS_nu hX N) g0, not_slDS_of_gate hp (slDS_nu hX N) g8⟩,

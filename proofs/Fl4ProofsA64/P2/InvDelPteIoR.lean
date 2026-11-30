@@ -66,7 +66,7 @@ theorem IoPre.homeR {off : U64} (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8
 theorem IoPre.gateR {t off : U64} (ht : t ∈ T) (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h8 : off.val % 8 = 0)
     (hg : GateField off.val) : IoRSR st K Locks s (fld t off) :=
   ioRSR_of (P.gate ht h1 h2 h8 hg) (regG_tcb (P.lay.tcbA _ (P.hT _ ht)) (P.lay.tcbw _ (P.hT _ ht) off h1 h2) h2
-    (by unfold GateField at hg; unfold OwnMapV.GuestOff; omega))  -- a64: a gate field is no rule-8 offset
+    (by unfold GateField at hg; unfold OwnMapV.GuestOff OwnMapV.FpOff; omega))  -- a64: a gate field is no rule-8 offset
 
 theorem IoPre.regR {r : U64} (hr : r.val < 384) :
     IoRSR st K Locks s (regA (L.curW s) r) ∧ IoWS (st := st) K Locks s (regA (L.curW s) r) := by
@@ -115,7 +115,7 @@ theorem IoPre.tdR (h0 : L.mem s (tmA (L := L) s) ≠ 0#u64) :
   obtain ⟨⟨Q, Rq, hq⟩, hb, ⟨hO, -, hX⟩, -, hS⟩ := P.bxi
   have hT := (hX.tm.min _ hq.cur).resolve_left h0
   exact regG_tcb (P.lay.tcbA _ (P.hT _ hT)) (P.lay.tcbw _ (P.hT _ hT) 3528#u64 (by simp) (by simp)) (by simp)
-    (by unfold OwnMapV.GuestOff; simp)  -- a64: `TIMER_DEADLINE` is no rule-8 offset
+    (by unfold OwnMapV.GuestOff OwnMapV.FpOff; simp)  -- a64: `TIMER_DEADLINE` is no rule-8 offset
 
 theorem IoPre.rsR (h0 : L.mem s (rhA (L := L) s) ≠ 0#u64) :
     IoRSR st K Locks s (scA (L.mem s (rhA (L := L) s))) ∧

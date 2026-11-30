@@ -14,6 +14,8 @@ toward `suspend` of a final thread cap's thread). Two `J` steps:
   donation, `LK` off the cut SC) then `reply_unlink_tcb`; the scheduler
   invariants and the dead as `replyRemoveJ`'s. P1's `BlkOK` after is taken
   from P1's whole-`cancel_ipc` lemma (`cancel_ipc.blk`).
+
+(mmuAD gen 42b45) `faultClearJ`, `replyRemoveTcbJ`, `cancelReplyJ` over `JAtZB` with `NatFoot` (the `JAtZ` names corollaries); `jCancelB_reply`, `jCancel_reply` its corollary.
 -/
 import Fl4Proofs.P3.XTopJointSuspend
 import Fl4Proofs.P3.XTopJointRemove
@@ -223,10 +225,11 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 8000000 in
 /-- **The fault clear at `J`** (module docstring): a register-frame step. -/
-theorem JAtZ.faultClearJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.faultClearJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hns : ∀ e d, x.tcbState ≠ .blockedOnSend e d) :
-    ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D (L.wr s (tFaultA t) 0#u64) a
-      (updK σ t.bv (.tcb { x with tcbFault := none })) := by
+    ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D (L.wr s (tFaultA t) 0#u64) a
+      (updK σ t.bv (.tcb { x with tcbFault := none })) ∧
+      NatFoot (L := L) Z s σ (L.wr s (tFaultA t) 0#u64) (updK σ t.bv (.tcb { x with tcbFault := none })) := by
   have hP0 := J.ip
   have hX := J.xtop.irelK J.ks J.buf
   have hta := hP0.e.tcb t ht
@@ -250,20 +253,28 @@ theorem JAtZ.faultClearJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     obtain ⟨b1, b2, b3, b4, b5⟩ := P1.bxi_field (K := 3376#u64) (v := 0#u64) ⟨h0, hB, hXi, hSg, hSc⟩ htH
       (by simp) (by simp) (by simp) (by simp)
     exact ⟨b1, b2, b3, b5, b4⟩
-  exact J.reg_frameF ⟨hR1, hS1⟩ (hwr.mono fun b hb => Or.inr ⟨t, ht, by rw [hb, val_fault hta]⟩)
+  exact J.reg_frameN ⟨hR1, hS1⟩ (hwr.mono fun b hb => Or.inr ⟨t, ht, by rw [hb, val_fault hta]⟩)
     hA (YK.YKS.updTcb (y := { x with tcbFault := none }) hk rfl).ykeep
     (J.inv.updSame (y := { x with tcbFault := none }) hk rfl rfl (Or.inr hns)) hblk hfoot
+
+/-- `JAtZB.faultClearJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.faultClearJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hns : ∀ e d, x.tcbState ≠ .blockedOnSend e d) :
+    ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D (L.wr s (tFaultA t) 0#u64) a
+      (updK σ t.bv (.tcb { x with tcbFault := none })) := by
+  obtain ⟨V, B', F⟩ := J.toB.faultClearJ ht hk hns
+  exact ⟨V, B'.toJN J F⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **`JAtZ` after `reply_remove_tcb`** (module docstring), given P1's
 `BlkOK` after. -/
-theorem JAtZ.replyRemoveTcbJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.replyRemoveTcbJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {r t : U64} {x : Fl4Spec.Tcb} (hr : r ∈ Z.R) (ht : t ∈ Z.T) (hk : σ.kheap t.bv = some (.tcb x))
     (hst : x.tcbState = .blockedOnReply r.bv) :
     ipc.reply_remove_tcb st s t ⦃ s' => P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H)
       (P1.Heap.replies H) (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s' → ∃ σ' V' Lst',
       Fl4Spec.replyRemoveTcb (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧
-      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst' D s' a σ' ∧
+      JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ∧
       SlotsSame Z.th (L.mem s) (L.mem s') ∧ L.ksb s' = L.ksb s ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hS := J.xtop.fin.1.1.1
@@ -685,29 +696,49 @@ theorem JAtZ.replyRemoveTcbJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
         (DXKeep.of_dbg hKd (J.tdkeep_of hw fun _ hb => J.rmW_ntd hb)), hkern,
       J.rmW_utc hw hF.1 hCK.cdt hCK.orig harch hDbg, hN', hI', hcur, hown, hoff, ⟨hAS, hidl⟩, hbsa, hiso,
       hrun, hblk⟩
-  have hC0 := JCs.same J hF.1 hksz
+  have hC0 := JCs.sameB J hF.1 hksz
   have hC : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
   exact ⟨σ', Z.vs, Lst', hrm, J.cs_frameI hks hX3 hw (fun b hb => RmW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.rmW_nv hb) harch hao szk hF.1 hkb
     ((IpcFrKeep.of_otk hK.kh).trans (IpcFrKeep.of_upd2 hk5t kt' rfl rfl hk5r kr'
       (IpcFrKeep.objFrK_other (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)) ko'))
-    hC R hKd hCK.orig (J.idleW_keep hIR.2.2.1 hidle' hisc').1 J.zD, hF.1, hks⟩
+    hC R hKd hCK.orig (J.idleW_keep hIR.2.2.1 hidle' hisc').1 J.zD,
+    NatFoot.ofW J.xtop hw (fun b hb => RmW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.rmW_nv hb) (fun b hb => J.rmW_nh hb)
+      ((natK_tk hK).trans (natK_kh (R := fun _ o o' => ZvChg o o') (fun _ _ _ h => h) fun p => by
+        by_cases h1 : p = t.bv
+        · subst h1; exact Or.inr ⟨_, _, hk5t, kt', zvChg_tcb fun h => by simp at h⟩
+        · by_cases h2 : p = r.bv
+          · subst h2; exact Or.inr ⟨_, _, hk5r, kr', zvChg_reply⟩
+          · exact Or.inl (ko' p h1 h2))), hF.1, hks⟩
+
+/-- `JAtZB.replyRemoveTcbJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.replyRemoveTcbJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {r t : U64} {x : Fl4Spec.Tcb} (hr : r ∈ Z.R) (ht : t ∈ Z.T) (hk : σ.kheap t.bv = some (.tcb x))
+    (hst : x.tcbState = .blockedOnReply r.bv) :
+    ipc.reply_remove_tcb st s t ⦃ s' => P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H)
+      (P1.Heap.replies H) (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s' → ∃ σ' V' Lst',
+      Fl4Spec.replyRemoveTcb (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧
+      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst' D s' a σ' ∧
+      SlotsSame Z.th (L.mem s) (L.mem s') ∧ L.ksb s' = L.ksb s ⦄ := by
+  refine WP.spec_mono (J.toB.replyRemoveTcbJ hr ht hk hst) fun s' h hb => ?_
+  obtain ⟨σ', V', Lst', h1, B', F, h3, h4⟩ := h hb
+  exact ⟨σ', V', Lst', h1, B'.toJN J F, h3, h4⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **`cancel_ipc` of a thread blocked on its reply, at `J`** (module
 docstring): the fault clear, then `reply_remove_tcb`. -/
-theorem JAtZ.cancelReplyJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.cancelReplyJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {rp : Fl4Spec.ObjRef}
     (hst : x.tcbState = .blockedOnReply rp) :
     ipc.cancel_ipc st arI s a t ⦃ res => res.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D res.1 res.2 σ' ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D res.1 res.2 σ' ∧ NatFoot (L := L) Z s σ res.1 σ' ⦄ := by
   have hP0 := J.ip
   have hX := J.xtop.irelK J.ks J.buf
   have hta := hP0.e.tcb t ht
   have htH : t ∈ P1.Heap.tcbs H := J.zH.1 t ht
   obtain ⟨xr, hkr, -⟩ := J.sv.onReply t.bv x rp hk hst
   obtain ⟨r, hr, rfl⟩ := J.obj.reply rp xr hkr
-  obtain ⟨V1, J1⟩ := J.faultClearJ ht hk fun e d h => by rw [hst] at h; cases h
+  obtain ⟨V1, J1, F1⟩ := J.faultClearJ ht hk fun e d h => by rw [hst] at h; cases h
   have hk1 : (updK σ t.bv (.tcb { x with tcbFault := none })).kheap t.bv = some (.tcb { x with tcbFault := none }) := by
     simp [updK]
   obtain ⟨x0, hk0, hx⟩ := hX.1.tcb t ht
@@ -724,7 +755,7 @@ theorem JAtZ.cancelReplyJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t :
       (P1.Heap.frame H) (P1.Heap.replies H) (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac res.1 →
       res.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D res.1 res.2 σ' ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D res.1 res.2 σ' ∧ NatFoot (L := L) Z s σ res.1 σ' ⦄ := by
     unfold ipc.cancel_ipc faults.clear_fault
     step with Fl4Proofs.P1.obj.Tcb.set_fault_type.spec as ⟨s1', hs1'⟩
     have e1 : s1' = L.wr s (tFaultA t) 0#u64 := by rw [hs1']; unfold fl4_abi.consts.fault.NullFault; rfl
@@ -737,8 +768,8 @@ theorem JAtZ.cancelReplyJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t :
     intro s2 h2
     rw [WP.spec_ok]
     intro hblk
-    obtain ⟨σ', V', Lst', he, J', -, -⟩ := h2 hblk
-    refine ⟨rfl, σ', ?_, V', Ac, Lst', J'⟩
+    obtain ⟨σ', V', Lst', he, J', F2, -, -⟩ := h2 hblk
+    refine ⟨rfl, σ', ?_, V', Ac, Lst', J', J.natTrans F1 (F2.cast)⟩
     unfold Fl4Spec.cancelIpc
     rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (threadSet_eq _ hk), hst]
     rw [hst] at he
@@ -747,16 +778,31 @@ theorem JAtZ.cancelReplyJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t :
   rintro ⟨s2, a2⟩ ⟨hb, hm⟩
   exact hm hb
 
+/-- `JAtZB.cancelReplyJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.cancelReplyJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {rp : Fl4Spec.ObjRef}
+    (hst : x.tcbState = .blockedOnReply rp) :
+    ipc.cancel_ipc st arI s a t ⦃ res => res.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D res.1 res.2 σ' ⦄ :=
+  WP.spec_mono (J.toB.cancelReplyJ ht hk hst) fun _ ⟨h1, σ', h2, V, Ac', Lst', B', F⟩ =>
+    ⟨h1, σ', h2, V, Ac', Lst', B'.toJN J F⟩
+
 end
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
-/-- **`JCancelAt` for a thread blocked on its reply** (module docstring). -/
-theorem jCancel_reply {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} :
-    JCancelAt (L := L) arI AR th fun ts => ∃ r, ts = .blockedOnReply r := by
+/-- **`JCancelAtB` for a thread blocked on its reply** (module docstring). -/
+theorem jCancelB_reply {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} :
+    JCancelAtB (L := L) arI AR th fun ts => ∃ r, ts = .blockedOnReply r := by
   intro Z H Cs Ac Lst D s a σ _ J t ht x hk ⟨r, hst⟩
   exact J.cancelReplyJ ht hk hst
+
+/-- **`JCancelAt` for a thread blocked on its reply** (`jCancelAt_of_B`). -/
+theorem jCancel_reply {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} :
+    JCancelAt (L := L) arI AR th fun ts => ∃ r, ts = .blockedOnReply r :=
+  jCancelAt_of_B arI (jCancelB_reply arI)
 
 end
 

@@ -23,6 +23,51 @@ open fl4_core_a64
 section
 variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
 
+@[irreducible] noncomputable def R.endpoint.cancel_badged_sends (ep_ptr : Std.U64) (badge : Std.U64) : SProg Unit := do
+  let i ← R.obj.Ep.state ep_ptr
+  if i != obj.EP_SEND then do
+    pure (())
+  else do
+    let q ← R.endpoint.get_queue ep_ptr
+    let _ ← R.endpoint.cancel_badged_sends_loop ep_ptr badge q.head layout.WALK_FUEL
+    R.sched.reschedule_required
+
+@[reif_simps] theorem R.endpoint.cancel_badged_sends_eq (ep_ptr : Std.U64) (badge : Std.U64) (sS : S) (aA : A) :
+    interp mS mA (R.endpoint.cancel_badged_sends ep_ptr badge) sS aA =
+      (fl4_core_a64.endpoint.cancel_badged_sends mS sS ep_ptr badge >>= fun r => ok ((), r, aA)) := by
+  unfold R.endpoint.cancel_badged_sends
+  simp only [reif_simps, fl4_core_a64.endpoint.cancel_badged_sends]
+  repeat' (first
+    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | reif_step)
+  all_goals (try (simp_all only [reduceCtorEq]; done))
+  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
+  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
+
+@[reif_nz] theorem R.endpoint.cancel_badged_sends_nz (ep_ptr : Std.U64) (badge : Std.U64) : NoZero (R.endpoint.cancel_badged_sends ep_ptr badge) := by
+  unfold R.endpoint.cancel_badged_sends
+  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
+  repeat' (first
+    | (with_reducible apply NoZero.sbind)
+    | (with_reducible apply NoZero.blk)
+    | (with_reducible apply NoZero.ite')
+    | (with_reducible exact NoZero.liftR _)
+    | (with_reducible exact NoZero.read _)
+    | (with_reducible exact NoZero.readPair _)
+    | (with_reducible exact NoZero.write _ _)
+    | (with_reducible exact NoZero.ksBase)
+    | (with_reducible exact NoZero.curCpu)
+    | (with_reducible exact NoZero.frameMasks)
+    | (intro; try dsimp only)
+    | (with_reducible apply R.endpoint.cancel_badged_sends_loop_nz)
+    | (with_reducible apply R.endpoint.get_queue_nz)
+    | (with_reducible apply R.obj.Ep.state_nz)
+    | (with_reducible apply R.sched.reschedule_required_nz)
+    | (simp only [reif_nz])
+    | split
+    | (exact trivial)
+    | (dsimp only))
+
 @[irreducible] noncomputable def R.ept.unmap (asid : Std.U64) (ipa : Std.U64) (ptr : Std.U64) (shift : Std.U64) (_is_table : Bool) : SProg Unit := do
   let r ← R.ept.find asid
   match r with
@@ -415,42 +460,6 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible apply R.obj.Slot.cap_nz)
     | (with_reducible apply R.sched.cur_thread_nz)
     | (with_reducible apply R.sched.set_thread_state_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.ioport.free_ioports (first : Std.U64) (last : Std.U64) : SProg Unit := do
-  R.ioport.set_mask first last false
-
-@[reif_simps] theorem R.ioport.free_ioports_eq (first : Std.U64) (last : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.ioport.free_ioports first last) sS aA =
-      (fl4_core_a64.ioport.free_ioports mS sS first last >>= fun r => ok ((), r, aA)) := by
-  unfold R.ioport.free_ioports
-  simp only [reif_simps, fl4_core_a64.ioport.free_ioports]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.ioport.free_ioports_nz (first : Std.U64) (last : Std.U64) : NoZero (R.ioport.free_ioports first last) := by
-  unfold R.ioport.free_ioports
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.ioport.set_mask_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)

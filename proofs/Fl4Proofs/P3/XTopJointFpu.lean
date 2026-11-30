@@ -34,6 +34,8 @@ Spec outcome, `IRel` and `XTopAt` steps in XTopFpuRel:
 
 (mmuAD gen 42b18) `arFrS` stated over `JAtZB` in place (FL4's state kept, so `JAtZ.arFrS` reuses `J.ext`).
 P3/JAtZBVcpu's copy deleted.
+
+(mmuAD gen 42b45) `tcbArchJ`, `fpuReleaseJ` over `JAtZB` with `NatFoot`; the `JAtZ` names corollaries.
 -/
 import Fl4Proofs.P3.XTopJointFinVs
 import Fl4Proofs.P3.XTopJointYield
@@ -57,10 +59,11 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` across a spec-only change of a TCB's arch part keeping its
 registers** (`JAtZ.reg_frame` with FL4's store kept). -/
-theorem JAtZ.tcbArchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.tcbArchJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (ta : Fl4Spec.ArchTcb)
     (hr : ta.tcbContext.userRegs = x.tcbArch.tcbContext.userRegs) :
-    ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s a (updK σ t.bv (.tcb { x with tcbArch := ta })) := by
+    ∃ V', JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s a (updK σ t.bv (.tcb { x with tcbArch := ta })) ∧
+      NatFoot (L := L) Z s σ s (updK σ t.bv (.tcb { x with tcbArch := ta })) := by
   have hI := J.xtop.irelK J.ks J.buf
   have hI3 := irel_tcbArch J.ip hI ht hk ta hr
   have hAS : ArchStep σ (updK σ t.bv (.tcb { x with tcbArch := ta })) := archStep_updTcb hk rfl
@@ -69,7 +72,14 @@ theorem JAtZ.tcbArchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64
     by_cases e : q = t.bv
     · subst e; exact Or.inr (Or.inl ⟨x, { x with tcbArch := ta }, hk, by simp [updK], rfl⟩)
     · exact Or.inl (by simp [updK, e])
-  exact J.reg_frame hI3 (P1.WritesIn.refl s _) hA hAS.ykeep (hAS.inv J.inv) J.blk (P1.WritesIn.refl s _)
+  exact J.reg_frameNC hI3 (P1.WritesIn.refl s _) hA hAS.ykeep (hAS.inv J.inv) J.blk (P1.WritesIn.refl s _)
+
+/-- `JAtZB.tcbArchJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.tcbArchJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (ta : Fl4Spec.ArchTcb)
+    (hr : ta.tcbContext.userRegs = x.tcbArch.tcbContext.userRegs) :
+    ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s a (updK σ t.bv (.tcb { x with tcbArch := ta })) :=
+  by obtain ⟨V', B', F⟩ := J.toB.tcbArchJ ht hk ta hr; exact ⟨V', B'.toJN J F⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` across an `ArFr` spec step with FL4's store kept** (XTopJointFinVs's
@@ -127,18 +137,26 @@ theorem arFr_fpuOwner (σ : Fl4Spec.State Unit) (ms : Fl4Spec.MachineState) (o :
 set_option maxHeartbeats 8000000 in
 /-- **FL4's `fpu_release` at `J`** (module docstring): against an outcome of
 the spec's, `JAtZ` after at FL4's new arch state, from `ARKeep` [P]. -/
-theorem JAtZ.fpuReleaseJ (hK : ARKeep arI AR) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
+theorem JAtZB.fpuReleaseJ (hK : ARKeep arI AR) (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
     (ht : t ∈ Z.T) :
     arI.fpu_release a t ⦃ a' => ∃ σ', ((), σ') ∈ (Fl4Spec.fpuRelease (Z := Unit) t.bv σ).1 ∧
-      ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s a' σ' ⦄ := by
+      ∃ V', JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s a' σ' ∧ NatFoot (L := L) Z s σ s σ' ⦄ := by
   have hAR : AR a σ.archState.x64CurrentCr3 := J.xtop.fin.1.1.2.2.2.2.2.2
   refine WP.spec_mono (hK.fpu_release a t _ hAR) ?_
   intro a' hAR'
   obtain ⟨Q, R0, hc, hs⟩ := J.xtop.fin.1.1.1.lists
   obtain ⟨x, hk, -⟩ := hs.tcb t ht
   obtain ⟨ta, ms, o, hr, hum, hm⟩ := Sched.fpuRelease_outF hk
-  obtain ⟨V1, J1⟩ := J.tcbArchJ ht hk ta hr
-  exact ⟨_, hm, V1, J1.arFrS (arFr_fpuOwner _ ms o) (J1.xtop.fpuOwner ms o hum hAR')⟩
+  obtain ⟨V1, J1, F1⟩ := J.tcbArchJ ht hk ta hr
+  exact ⟨_, hm, V1, J1.arFrS (arFr_fpuOwner _ ms o) (J1.xtop.fpuOwner ms o hum hAR'),
+    J.natTrans F1 (NatFoot.ofK rfl (NatK.of_kheap rfl))⟩
+
+/-- `JAtZB.fpuReleaseJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.fpuReleaseJ (hK : ARKeep arI AR) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
+    (ht : t ∈ Z.T) :
+    arI.fpu_release a t ⦃ a' => ∃ σ', ((), σ') ∈ (Fl4Spec.fpuRelease (Z := Unit) t.bv σ).1 ∧
+      ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s a' σ' ⦄ :=
+  WP.spec_mono (J.toB.fpuReleaseJ hK ht) fun _ ⟨σ', hm, V', B', F⟩ => ⟨σ', hm, V', B'.toJN J F⟩
 
 end
 

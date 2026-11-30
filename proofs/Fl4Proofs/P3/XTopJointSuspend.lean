@@ -25,8 +25,11 @@ Named premises of `JAtZ.suspendJ`: the thread neither the switch target nor
 idle (as `JThreadFinHyps.obj`). The current thread may be suspended with a
 switch pending: `CurRunM` allows a non-runnable current thread whenever the
 action is not `resumeCurThread` (`SusF.curRun`).
+
+(mmuAD gen 42b45) Stated over `JAtZB` in place with the native footprint `NatFoot` (P3/NatFoot) in each post: `suspendScJ`, `cancelFreeJ`, `restartPcJ`; new def **`JCancelAtB`** (`JCancelAt` over `JAtZB` with `NatFoot`; `JCancelAt` unchanged, `jCancelAt_of_B`); **`JAtZB.suspendJDR`** (a fact `R` carried across the steps), `JAtZB.suspendJD` (`R` = the footprint, `JCancelAtB` hypotheses) and `JAtZ.suspendJD` (`R` = `JExt`, statement unchanged) its instances; `ipc_blocked_cases`. Each `JAtZ` name a corollary with its statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointSuspendSpec
+import Fl4Proofs.P3.NatFoot
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P1
@@ -96,7 +99,7 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 16000000 in
 /-- **`suspend`'s scheduler tail at `J`** (module docstring). -/
-theorem JAtZ.suspendScJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.suspendScJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hfree : IpcFree x.tcbState)
     (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
     (do
@@ -109,7 +112,8 @@ theorem JAtZ.suspendScJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U
         (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac' r.1 →
       P1.DbgKeep st (P1.Heap.tcbs H) Cs s r.1 →
       ∃ σ', suspendSc t.bv σ = ({((), σ')}, False) ∧
-        ∃ (Lst' : U64 → List U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.1 a σ' ⦄ := by
+        ∃ (Lst' : U64 → List U64), JAtZB (L := L) arI AR Z H Cs Ac' Lst' D r.1 a σ' ∧
+          NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   have hP0 := J.ip
   have hI := J.xtop.irelK J.ks J.buf
   have hS := J.xtop.fin.1.1.1
@@ -327,17 +331,39 @@ theorem JAtZ.suspendScJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U
     (J.sc_jpl hW hK (J.idleW_keep hX'.fin.1.1.1 hF.fk.2.1 hF.fk.2.2).2) (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hF.fk.2.1 hF.fk.2.2) hKd0 subset_rfl) (J.sc_kern hW hK hF.fk hX' hDbg fun _ h => h)
     (J.sc_utc hW hK hDbg) hNSC hInv (J.cur.imp (fun e => hF.act.elim (fun e' => e'.trans e) id) hF.curInv)
     (hF.own J.own) (hF.off J.off) hAI (hF.bsa J.bsa) (hF.curRun J.curRun) hblk
-    hKd0 (J.idleW_keep hX'.fin.1.1.1 hF.fk.2.1 hF.fk.2.2).1 J.zD⟩
+    hKd0 (J.idleW_keep hX'.fin.1.1.1 hF.fk.2.1 hF.fk.2.2).1 J.zD,
+    NatFoot.ofT J.xtop hW (fun _ h => J.tfoot_nh h) (natK_tkw hK fun p hp y hy => by
+      subst hp; rw [hF.hk'] at hy; cases hy; simp)⟩
+
+/-- `JAtZB.suspendScJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.suspendScJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hfree : IpcFree x.tcbState)
+    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+    (do
+      let s3 ← sched.dequeue st s t
+      let s4 ← sched.release_remove st s3 t
+      let s5 ← schedcontext.cancel_yield_to st s4 t
+      let s6 ← sched.set_thread_state st s5 t sched.TS_INACTIVE
+      ok (s6, a)) ⦃ r => r.2 = a ∧ ∀ Ac',
+      P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+        (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac' r.1 →
+      P1.DbgKeep st (P1.Heap.tcbs H) Cs s r.1 →
+      ∃ σ', suspendSc t.bv σ = ({((), σ')}, False) ∧
+        ∃ (Lst' : U64 → List U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.1 a σ' ⦄ := by
+  refine WP.spec_mono (J.toB.suspendScJ ht hk hfree hsa hid) fun r ⟨h1, h2⟩ => ⟨h1, fun Ac' hb hd => ?_⟩
+  obtain ⟨σ', he, Lst', B', F⟩ := h2 Ac' hb hd
+  exact ⟨σ', he, Lst', B'.toJN J F⟩
 
 
 set_option maxHeartbeats 8000000 in
 /-- **`cancel_ipc` of a thread blocked on nothing at `J`**: the fault clear
 (a register-frame step, `reg_frameF`, `QKY`). -/
-theorem JAtZ.cancelFreeJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.cancelFreeJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hfree : IpcFree x.tcbState) :
     ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧
       Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), updK σ t.bv (.tcb { x with tcbFault := none }))}, False) ∧
-      ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D r.1 r.2 (updK σ t.bv (.tcb { x with tcbFault := none })) ⦄ := by
+      ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D r.1 r.2 (updK σ t.bv (.tcb { x with tcbFault := none })) ∧
+        NatFoot (L := L) Z s σ r.1 (updK σ t.bv (.tcb { x with tcbFault := none })) ⦄ := by
   have hP0 := J.ip
   have hX := J.xtop.irelK J.ks J.buf
   have hta := hP0.e.tcb t ht
@@ -394,16 +420,24 @@ theorem JAtZ.cancelFreeJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : 
     by_cases hp : p = t.bv
     · subst hp; exact Or.inr (Or.inl ⟨x, { x with tcbFault := none }, hk, by simp [updK], rfl⟩)
     · exact Or.inl (by simp [updK, hp])
-  obtain ⟨V, J1⟩ := J.reg_frameF ⟨hR1, hS1⟩ (hwr.mono fun b hb => Or.inr ⟨t, ht, by rw [hb, val_fault hta]⟩)
+  obtain ⟨V, J1, F1⟩ := J.reg_frameN ⟨hR1, hS1⟩ (hwr.mono fun b hb => Or.inr ⟨t, ht, by rw [hb, val_fault hta]⟩)
     hA (YK.YKS.updTcb (y := { x with tcbFault := none }) hk rfl).ykeep
     (J.inv.updSame (y := { x with tcbFault := none }) hk rfl rfl
       (Or.inr fun e d h => by have h1 := hfree.1; rw [h] at h1; simp [Fl4Spec.epBlocked] at h1)) hblk hfoot
-  exact ⟨rfl, hsp, V, J1⟩
+  exact ⟨rfl, hsp, V, J1, F1⟩
+
+/-- `JAtZB.cancelFreeJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.cancelFreeJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hfree : IpcFree x.tcbState) :
+    ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧
+      Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), updK σ t.bv (.tcb { x with tcbFault := none }))}, False) ∧
+      ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D r.1 r.2 (updK σ t.bv (.tcb { x with tcbFault := none })) ⦄ :=
+  WP.spec_mono (J.toB.cancelFreeJ ht hk hfree) fun _ ⟨h1, h2, V, B', F⟩ => ⟨h1, h2, V, B'.toJN J F⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **The restart PC of a running thread at `J`** (a register step,
 `reg_frameF`). -/
-theorem JAtZ.restartPcJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.restartPcJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {i : U64} (hi : i = L.mem s (P1.stA t)) :
     (if i = sched.TS_RUNNING then do
         let ip ← obj.Tcb.reg st t s layout.reg.NEXT_IP
@@ -413,7 +447,7 @@ theorem JAtZ.restartPcJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U
           ({((), σ2)}, False) ∧ σ2.kheap t.bv = some (.tcb x2) ∧ x2.tcbState = x.tcbState ∧
           σ2.curThread = σ.curThread ∧ σ2.schedulerAction = σ.schedulerAction ∧ σ2.idleThread = σ.idleThread ∧
           L.ksb s2 = L.ksb s ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s2 ∧
-          ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s2 a σ2 ⦄ := by
+          ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s2 a σ2 ∧ NatFoot (L := L) Z s σ s2 σ2 ⦄ := by
   have hP0 := J.ip
   have hI := J.xtop.irelK J.ks J.buf
   have hT : TcbPlaced Z.T := hP0.e.tcb
@@ -455,17 +489,32 @@ theorem JAtZ.restartPcJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U
       by_cases hp : p = t.bv
       · subst hp; exact Or.inr (Or.inl ⟨x, setReg x .faultIP ip.bv, hk, by simp [updK], rfl⟩)
       · exact Or.inl (by simp [updK, hp])
-    obtain ⟨V, J2⟩ := J.reg_frameF hX2 (hwr.mono fun b hb => Or.inl (Or.inl ⟨t, ht, by rw [hb, hra]; omega,
+    obtain ⟨V, J2, F2⟩ := J.reg_frameN hX2 (hwr.mono fun b hb => Or.inl (Or.inl ⟨t, ht, by rw [hb, hra]; omega,
       by rw [hb, hra]; omega⟩)) hA (YK.YKS.updTcb (y := setReg x .faultIP ip.bv) hk rfl).ykeep
       (J.inv.updSame (y := setReg x .faultIP ip.bv) hk rfl rfl (Or.inl rfl)) hblk hfoot
     refine ⟨updK σ t.bv (.tcb (setReg x .faultIP ip.bv)), setReg x .faultIP ip.bv, ?_, by simp [updK], rfl, rfl, rfl, rfl, L.ksb_wr _ _ _,
-      J.kw_dbgKeep (hfoot.mono fun b hb => kw_empty_mono hb _), V, J2⟩
+      J.kw_dbgKeep (hfoot.mono fun b hb => kw_empty_mono hb _), V, J2, F2⟩
     unfold Fl4Spec.NonDet.when
     rw [if_pos hr, updateRestartPc_eq hk, hipv]
   · rw [if_neg (fun h => hr (hrun.1 h)), WP.spec_ok]
-    refine ⟨σ, x, ?_, hk, rfl, rfl, rfl, rfl, rfl, P1.DbgKeep.refl s, Z.vs, J⟩
+    refine ⟨σ, x, ?_, hk, rfl, rfl, rfl, rfl, rfl, P1.DbgKeep.refl s, Z.vs, J, NatFoot.refl Z s σ⟩
     unfold Fl4Spec.NonDet.when
     rw [if_neg hr]; rfl
+
+/-- `JAtZB.restartPcJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.restartPcJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {i : U64} (hi : i = L.mem s (P1.stA t)) :
+    (if i = sched.TS_RUNNING then do
+        let ip ← obj.Tcb.reg st t s layout.reg.NEXT_IP
+        obj.Tcb.set_reg st t s layout.reg.FAULT_IP ip
+      else ok s) ⦃ s2 => ∃ σ2 x2,
+        Fl4Spec.NonDet.when (x.tcbState = .running) (Fl4Spec.updateRestartPc (Z := Unit) t.bv) σ =
+          ({((), σ2)}, False) ∧ σ2.kheap t.bv = some (.tcb x2) ∧ x2.tcbState = x.tcbState ∧
+          σ2.curThread = σ.curThread ∧ σ2.schedulerAction = σ.schedulerAction ∧ σ2.idleThread = σ.idleThread ∧
+          L.ksb s2 = L.ksb s ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s2 ∧
+          ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s2 a σ2 ⦄ :=
+  WP.spec_mono (J.toB.restartPcJ ht hk hi) fun _ ⟨σ2, x2, h1, h2, h3, h4, h5, h6, h7, h8, V, B', F⟩ =>
+    ⟨σ2, x2, h1, h2, h3, h4, h5, h6, h7, h8, V, B'.toJN J F⟩
 
 end
 
@@ -484,23 +533,53 @@ def JCancelAt (AR : A → Fl4Spec.Cr3 → Prop) (th : TypedHeap) (P : Fl4Spec.Th
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
         JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄
 
+/-- **[J-step] `JCancelAt` over `JAtZB`** (gen 42b45): `cancel_ipc` of a thread whose state satisfies `P` at every
+`JAtZB` state of the typed heap `th`, the spec's outcome, `JAtZB` after and the native footprint `NatFoot` of the
+step (P3/NatFoot). `JCancelAt` follows (`jCancelAt_of_B`). -/
+def JCancelAtB (AR : A → Fl4Spec.Cr3 → Prop) (th : TypedHeap) (P : Fl4Spec.ThreadState → Prop) : Prop :=
+  ∀ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s : S) (a : A)
+    (σ : Fl4Spec.State Unit), Z.th = th → JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ →
+    ∀ t ∈ Z.T, ∀ x, σ.kheap t.bv = some (.tcb x) → P x.tcbState →
+    ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄
+
+/-- **`JCancelAt` from `JCancelAtB`** (`ext` by `JAtZB.toJN`). -/
+theorem jCancelAt_of_B {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {P : Fl4Spec.ThreadState → Prop}
+    (h : JCancelAtB (L := L) arI AR th P) : JCancelAt (L := L) arI AR th P := by
+  intro Z H Cs Ac Lst D s a σ hth J t ht x hk hP
+  exact WP.spec_mono (h Z H Cs Ac Lst D s a σ hth J.toB t ht x hk hP) fun _ ⟨h1, σ', h2, V, Ac', Lst', B', F⟩ =>
+    ⟨h1, σ', h2, V, Ac', Lst', B'.toJN J F⟩
+
 variable {arI}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
+/-- The blocked states of a thread not `IpcFree`. -/
+theorem ipc_blocked_cases {ts : Fl4Spec.ThreadState} (hfree : ¬ IpcFree ts) :
+    (∃ e d, ts = .blockedOnSend e d) ∨ (∃ e r d, ts = .blockedOnReceive e r d) ∨
+      (∃ n, ts = .blockedOnNotification n) ∨ (∃ r, ts = .blockedOnReply r) := by
+  revert hfree
+  cases ts <;> simp [IpcFree, Fl4Spec.epBlocked, Fl4Spec.ntfnBlocked]
+
 set_option maxHeartbeats 16000000 in
-/-- **`suspend` at `J`** (module docstring), the dead set kept (the cancel
-steps' `JCancelAt`, the restart PC and the scheduler tail keep it). -/
-theorem JAtZ.suspendJD
-    (hSd : JCancelAt (L := L) arI AR Z.th fun ts => ∃ e d, ts = .blockedOnSend e d)
-    (hNt : JCancelAt (L := L) arI AR Z.th fun ts => ∃ n, ts = .blockedOnNotification n)
-    (hRv : JCancelAt (L := L) arI AR Z.th fun ts => ∃ e r d, ts = .blockedOnReceive e r d)
-    (hRp : JCancelAt (L := L) arI AR Z.th fun ts => ∃ r, ts = .blockedOnReply r) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
-    {t : U64} (ht : t ∈ Z.T)
-    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+/-- **`suspend` at `JAtZB`, carrying a fact `R` across the steps** (gen 42b45; module docstring): `R` holds at the
+start (`hR0`), passes every native step from a `JAtZB` state (`hRN`, P3/NatFoot), and the cancel of a blocked thread
+gives `R` after (`hcan`). `JAtZB.suspendJD` (`R` = the footprint from the start) and `JAtZ.suspendJD` (`R` = `JExt`)
+are its instances. -/
+theorem JAtZB.suspendJDR {R : S → Fl4Spec.State Unit → Prop} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hR0 : R s σ)
+    (hRN : ∀ (V1 : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64) (s1 : S) (a1 : A) (σ1 : Fl4Spec.State Unit) (s2 : S)
+      (σ2 : Fl4Spec.State Unit), JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D s1 a1 σ1 → R s1 σ1 →
+      NatFoot (L := L) Z s1 σ1 s2 σ2 → R s2 σ2)
+    {t : U64} (hcan : ∀ x, σ.kheap t.bv = some (.tcb x) → ¬ IpcFree x.tcbState →
+      ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+        ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+          JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ R r.1 σ' ⦄)
+    (ht : t ∈ Z.T) (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
     sched.suspend st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.suspend (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ R r.1 σ' ⦄ := by
   have hP0 := J.ip
   have hI := J.xtop.irelK J.ks J.buf
   have htH : t ∈ P1.Heap.tcbs H := J.zH.1 t ht
@@ -524,26 +603,16 @@ theorem JAtZ.suspendJD
       Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ1)}, False) ∧ ∃ x1, σ1.kheap t.bv = some (.tcb x1) ∧
       IpcFree x1.tcbState ∧ (∀ u, σ1.schedulerAction = .switchThread u → u ≠ t.bv) ∧ t.bv ≠ σ1.idleThread ∧
       ∃ (V : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac1 Lst1 D r.1 r.2 σ1 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac1 Lst1 D r.1 r.2 σ1 ∧ R r.1 σ1 ⦄ := by
     by_cases hfree : IpcFree x.tcbState
     · refine WP.spec_mono (J.cancelFreeJ ht hk hfree) ?_
-      rintro r ⟨h1, h2, V, J1⟩
-      exact ⟨h1, _, h2, { x with tcbFault := none }, by simp [updK], hfree, hsa, hid, V, Ac, Lst, J1⟩
-    have hcases : (∃ e d, x.tcbState = .blockedOnSend e d) ∨ (∃ e r d, x.tcbState = .blockedOnReceive e r d) ∨
-        (∃ n, x.tcbState = .blockedOnNotification n) ∨ (∃ r, x.tcbState = .blockedOnReply r) := by
-      revert hfree
-      cases x.tcbState <;> simp [IpcFree, Fl4Spec.epBlocked, Fl4Spec.ntfnBlocked]
-    have hP : ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ =
-        ({((), σ')}, False) ∧ ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
-          JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
-      rcases hcases with h | h | h | h
-      · exact hSd Z H Cs Ac Lst D s a σ rfl J t ht x hk h
-      · exact hRv Z H Cs Ac Lst D s a σ rfl J t ht x hk h
-      · exact hNt Z H Cs Ac Lst D s a σ rfl J t ht x hk h
-      · exact hRp Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+      rintro r ⟨h1, h2, V, J1, F1⟩
+      exact ⟨h1, _, h2, { x with tcbFault := none }, by simp [updK], hfree, hsa, hid, V, Ac, Lst, J1,
+        hRN Z.vs Ac Lst s a σ _ _ J hR0 F1⟩
+    have hP := hcan x hk hfree
     refine WP.spec_mono (WP.spec_and hP (cancel_ipc_irelP (ar := arI) hP0 (removeTcbHypP_ok hP0) s a σ hI ht hk
       J.sv J.obj J.inv (fun hfr => removeTcbOK_fault hP0 hI ht hk hfr J.removeTcbOK))) ?_
-    rintro r ⟨⟨h1, σ1, h2, V, Ac1, Lst1, J1⟩, -, σ1', x1, h2', -, hk1, hs1⟩
+    rintro r ⟨⟨h1, σ1, h2, V, Ac1, Lst1, J1, R1⟩, -, σ1', x1, h2', -, hk1, hs1⟩
     have e1 : σ1' = σ1 := by
       rw [h2] at h2'; exact ((Prod.mk.inj (Set.singleton_injective (congrArg Prod.fst h2'))).2).symm
     subst e1
@@ -553,7 +622,7 @@ theorem JAtZ.suspendJD
       obtain ⟨xi, hki, -, hti, -⟩ := J1.act.2
       rw [← e, hk1] at hki; cases hki; rw [hin] at hti; cases hti
     refine ⟨h1, σ1', h2', x1, hk1, by rw [hin]; exact ⟨rfl, rfl, fun _ e => by cases e⟩, fun u hu => ?_, hid1,
-      V, Ac1, Lst1, J1⟩
+      V, Ac1, Lst1, J1, R1⟩
     rintro rfl
     obtain ⟨y, -, -, -, hky, -, hrun, -⟩ := schedulable_inv (J1.act.1 _ hu)
     rw [hk1] at hky; cases hky; rw [hin] at hrun; cases hrun
@@ -563,27 +632,75 @@ theorem JAtZ.suspendJD
       P1.DbgKeep st (P1.Heap.tcbs H) Cs s r.1 →
       r.2 = a ∧ ∃ σ', Fl4Spec.suspend (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
         ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
-          JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
+          JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ R r.1 σ' ⦄ := by
     rw [Fl4Proofs.P1.suspend_eq_old]; unfold sched.suspend_old
     refine WP.spec_bind (WP.spec_and hcan hkwc) ?_
-    rintro ⟨s1, a1⟩ ⟨⟨h1, σ1, hc1, x1, hk1, hf1, hsa1, hid1, V1, Ac1, Lst1, J1⟩, hks1, hd1⟩
+    rintro ⟨s1, a1⟩ ⟨⟨h1, σ1, hc1, x1, hk1, hf1, hsa1, hid1, V1, Ac1, Lst1, J1, R1⟩, hks1, hd1⟩
     simp only at h1 hks1 hd1
     subst h1
     step with P1.obj.Tcb.state.spec as ⟨i, hi⟩
     refine WP.spec_bind (J1.restartPcJ ht hk1 hi) ?_
-    rintro s2 ⟨σ2, x2, hw2, hk2, hs2, hct2, hact2, hidle2, hks2, hd2, V2, J2⟩
+    rintro s2 ⟨σ2, x2, hw2, hk2, hs2, hct2, hact2, hidle2, hks2, hd2, V2, J2, F2⟩
+    have R2 := hRN V1 Ac1 Lst1 s1 _ σ1 s2 σ2 J1 R1 (F2.cast)
     refine WP.spec_mono (J2.suspendScJ ht hk2 (by rw [hs2]; exact hf1) (by rw [hact2]; exact hsa1)
       (by rw [hidle2]; exact hid1)) ?_
     rintro r ⟨hr2, hr⟩ Ac' hblk hd6
     have hd12 : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s2 := hd1.trans hd2
-    obtain ⟨σ6, he6, Lst6, J6⟩ := hr Ac' hblk (dbgKeep_cancel hd12 hd6)
-    refine ⟨hr2, σ6, ?_, V2, Ac', Lst6, by rw [hr2]; exact J6⟩
+    obtain ⟨σ6, he6, Lst6, J6, F6⟩ := hr Ac' hblk (dbgKeep_cancel hd12 hd6)
+    have R6 := hRN V2 Ac1 Lst1 s2 _ σ2 r.1 σ6 J2 R2 (F6.cast)
+    refine ⟨hr2, σ6, ?_, V2, Ac', Lst6, by rw [hr2]; exact ⟨J6, R6⟩⟩
     rw [Sched.suspend_split, nd_bind_one hc1, nd_bind_one (getThreadState_eq hk1), nd_bind_one hw2]
     exact he6
   refine WP.spec_mono (WP.spec_and (P1.sched.suspend.blk s a t J.blk htH hna) hmain) ?_
   rintro ⟨s6, a6⟩ ⟨hP1, hM⟩
   try simp only [WP.uncurry'_pair] at hP1
   exact hM Ac hP1.1 (J.kw_dbgKeep hP1.2)
+
+/-- **`suspend` at `JAtZB`** (`JAtZB.suspendJDR` with the native footprint from the start), the cancel steps'
+`JCancelAtB`. -/
+theorem JAtZB.suspendJD
+    (hSd : JCancelAtB (L := L) arI AR Z.th fun ts => ∃ e d, ts = .blockedOnSend e d)
+    (hNt : JCancelAtB (L := L) arI AR Z.th fun ts => ∃ n, ts = .blockedOnNotification n)
+    (hRv : JCancelAtB (L := L) arI AR Z.th fun ts => ∃ e r d, ts = .blockedOnReceive e r d)
+    (hRp : JCancelAtB (L := L) arI AR Z.th fun ts => ∃ r, ts = .blockedOnReply r)
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+    sched.suspend st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.suspend (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄ :=
+  J.suspendJDR (R := NatFoot (L := L) Z s σ) (NatFoot.refl Z s σ) (fun _ _ _ _ _ _ _ _ _ R1 F => J.natTrans R1 F)
+    (fun x hk hfree => by
+      rcases ipc_blocked_cases hfree with h | h | h | h
+      · exact hSd Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+      · exact hRv Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+      · exact hNt Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+      · exact hRp Z H Cs Ac Lst D s a σ rfl J t ht x hk h) ht hsa hid
+
+/-- **`suspend` at `J`** (module docstring), the dead set kept (the cancel
+steps' `JCancelAt`, the restart PC and the scheduler tail keep it; `JAtZB.suspendJDR` with `R` = `JExt`). -/
+theorem JAtZ.suspendJD
+    (hSd : JCancelAt (L := L) arI AR Z.th fun ts => ∃ e d, ts = .blockedOnSend e d)
+    (hNt : JCancelAt (L := L) arI AR Z.th fun ts => ∃ n, ts = .blockedOnNotification n)
+    (hRv : JCancelAt (L := L) arI AR Z.th fun ts => ∃ e r d, ts = .blockedOnReceive e r d)
+    (hRp : JCancelAt (L := L) arI AR Z.th fun ts => ∃ r, ts = .blockedOnReply r) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {t : U64} (ht : t ∈ Z.T)
+    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+    sched.suspend st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.suspend (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toB.suspendJDR (R := fun s' _ => JExt (L := L) Z.th s') J.ext
+    (fun _ _ _ _ _ _ _ _ B1 E F => B1.extN (F.cast) E)
+    (fun x hk hfree => by
+      have hP : ipc.cancel_ipc st arI s a t ⦃ r => r.2 = a ∧ ∃ σ', Fl4Spec.cancelIpc (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+        ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+          JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D r.1 r.2 σ' ⦄ := by
+        rcases ipc_blocked_cases hfree with h | h | h | h
+        · exact hSd Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+        · exact hRv Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+        · exact hNt Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+        · exact hRp Z H Cs Ac Lst D s a σ rfl J t ht x hk h
+      exact WP.spec_mono hP fun _ ⟨h1, σ', h2, V, Ac', Lst', J'⟩ => ⟨h1, σ', h2, V, Ac', Lst', J'.toB, J'.ext⟩)
+    ht hsa hid) fun _ ⟨h1, σ', h2, V, Ac', Lst', B', E⟩ => ⟨h1, σ', h2, V, Ac', Lst', B'.toJAtZ E⟩
 
 /-- **`suspend` at `J`** (`JAtZ.suspendJD`, the dead set existential). -/
 theorem JAtZ.suspendJ

@@ -73,7 +73,7 @@ theorem ioport_decode_refinesF (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
     (hout : ∀ (a : A) p z d, ∃ a', arI.port_out a p z d = ok a') :
     ioport.decode st arI s ar lbl length (.IoPort first last 0#u64) call buf ⦃ res =>
       PortCPostF (L := L) th σ (Fl4Spec.decodePortInvocation slbl (args.map UScalar.bv)
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val))) s res ⦄ := by
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none)) s res ⦄ := by
   obtain ⟨hlI, hlO, hlX⟩ := hlbl
   by_cases hI : 64 ≤ lbl.val ∧ lbl.val ≤ 66
   · rw [hcall hI]

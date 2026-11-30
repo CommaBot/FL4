@@ -23,6 +23,42 @@ open fl4_core_a64
 section
 variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
 
+@[irreducible] noncomputable def R.ioport.free_ioports (first : Std.U64) (last : Std.U64) : SProg Unit := do
+  R.ioport.set_mask first last false
+
+@[reif_simps] theorem R.ioport.free_ioports_eq (first : Std.U64) (last : Std.U64) (sS : S) (aA : A) :
+    interp mS mA (R.ioport.free_ioports first last) sS aA =
+      (fl4_core_a64.ioport.free_ioports mS sS first last >>= fun r => ok ((), r, aA)) := by
+  unfold R.ioport.free_ioports
+  simp only [reif_simps, fl4_core_a64.ioport.free_ioports]
+  repeat' (first
+    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | reif_step)
+  all_goals (try (simp_all only [reduceCtorEq]; done))
+  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
+  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
+
+@[reif_nz] theorem R.ioport.free_ioports_nz (first : Std.U64) (last : Std.U64) : NoZero (R.ioport.free_ioports first last) := by
+  unfold R.ioport.free_ioports
+  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
+  repeat' (first
+    | (with_reducible apply NoZero.sbind)
+    | (with_reducible apply NoZero.blk)
+    | (with_reducible apply NoZero.ite')
+    | (with_reducible exact NoZero.liftR _)
+    | (with_reducible exact NoZero.read _)
+    | (with_reducible exact NoZero.readPair _)
+    | (with_reducible exact NoZero.write _ _)
+    | (with_reducible exact NoZero.ksBase)
+    | (with_reducible exact NoZero.curCpu)
+    | (with_reducible exact NoZero.frameMasks)
+    | (intro; try dsimp only)
+    | (with_reducible apply R.ioport.set_mask_nz)
+    | (simp only [reif_nz])
+    | split
+    | (exact trivial)
+    | (dsimp only))
+
 @[irreducible] noncomputable def R.vspace.unmap_page_directory (asid : Std.U64) (vaddr : Std.U64) (pd : Std.U64) : SProg Unit := do
   R.vspace.unmap_page_table asid vaddr pd
 

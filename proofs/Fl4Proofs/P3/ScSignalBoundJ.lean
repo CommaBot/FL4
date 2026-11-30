@@ -31,12 +31,41 @@ import Fl4Proofs.P3.BufFr
 import Fl4Proofs.P3.BufFrA
 import Fl4Proofs.P3.SigNoVm
 import Fl4Proofs.P3.BufAtJ
+import Fl4Proofs.P3.NatFoot
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1
 
 noncomputable section
+
+/-! ## The spec side as `ZvK` (gen 42b45, P3/NatFoot) -/
+
+section
+
+/-- A `TCX` change makes no `runningVM` thread. -/
+theorem tcx_runVM {r t p : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb} {st : Fl4Spec.ThreadState}
+    {bn : Option Fl4Spec.ObjRef} {fl : Option Fl4Spec.Fault} {ar : Fl4Spec.ArchTcb} (h : TCX r t p x st bn fl ar)
+    (hs : st = .runningVM) : x.tcbState = .runningVM := by
+  subst hs
+  rcases h with ⟨⟨e, -⟩ | ⟨-, -, h | h⟩, -⟩ | ⟨-, -, -, h | h | h⟩
+  · exact e.symm
+  · cases h
+  · cases h
+  · cases h
+  · cases h
+  · exact h.symm
+
+/-- **A `CFr` step is a `ZvK` step.** -/
+theorem cfr_zvk {r t : Fl4Spec.ObjRef} {σ σ' : Fl4Spec.State Unit} (F : CFr r t σ σ') : NatK σ σ' :=
+  natK_kh (R := CChg r t σ.curSc) (fun _ o o' hc => by
+    rcases hc with ⟨x, st, bn, fl, ar, rfl, rfl, hc⟩ | ⟨hn, -⟩ | ⟨x, y, rfl, rfl, -⟩ | ⟨x, rfl, rfl, -⟩
+    · exact zvChg_tcb fun hs => tcx_runVM hc hs
+    · exact nchg_zv hn
+    · exact zvChg_ep
+    · exact zvChg_reply) F.kh
+
+end
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
@@ -384,7 +413,7 @@ theorem JAtZ.cnW_utc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} 
 set_option maxHeartbeats 4000000 in
 /-- **The dead stay dead across a `CFr` step** with the footprint `CnW`
 (`deadP_nfr`; `t` was blocked receiving, so not dead). -/
-theorem JAtZ.deadP_cfr (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : Fl4Spec.ObjRef} {s3 : S}
+theorem JAtZB.deadP_cfr (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : Fl4Spec.ObjRef} {s3 : S}
     {σ3 : Fl4Spec.State Unit} (F : CFr r t σ σ3) (hS3 : SchedRel st Z.N Z.T Z.C Z.c s3 σ3)
     (hI3 : IpcRel Z.N Z.T Z.E Z.R Z.B (L.mem s3) σ3)
     (hw : P1.WritesIn st s s3 (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ))
@@ -471,6 +500,17 @@ theorem JAtZ.deadP_cfr (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : 
     obtain ⟨rf, nt, hk3, -, hn⟩ := F.scF hx
     exact ⟨_, hk3, Or.inl rfl, hn⟩
 
+/-- `JAtZB.deadP_cfr` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.deadP_cfr (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : Fl4Spec.ObjRef} {s3 : S}
+    {σ3 : Fl4Spec.State Unit} (F : CFr r t σ σ3) (hS3 : SchedRel st Z.N Z.T Z.C Z.c s3 σ3)
+    (hI3 : IpcRel Z.N Z.T Z.E Z.R Z.B (L.mem s3) σ3)
+    (hw : P1.WritesIn st s s3 (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ))
+    (k3 : ∀ q ∈ Z.C, L.mem s3 (P1.scReplyA q) = L.mem s (P1.scReplyA q)) (hAS : ActSched σ3)
+    (hY3 : YieldRel Z.T Z.C (L.mem s3) σ3) (hYK : YKeep σ σ3)
+    (ht : ∀ q ∈ D, q.bv ≠ t) :
+    ∀ q ∈ D, DeadP (L := L) H s3 q :=
+  Fl4Proofs.P3.JAtZB.deadP_cfr (J := J.toB) (F := F) (hS3 := hS3) (hI3 := hI3) (hw := hw) (k3 := k3) (hAS := hAS) (hY3 := hY3) (hYK := hYK) (ht := ht)
+
 /-- `NoDon` across a `CFr` step (the TCBs' SCs, the notifications' SCs kept or
 cut, the SCs' threads kept). -/
 theorem NoDon.cfr {C : Set U64} {r t u m : Fl4Spec.ObjRef} {σ1 σ2 : Fl4Spec.State Unit} (F : CFr r t σ1 σ2)
@@ -496,17 +536,25 @@ def RecvReplyHyp (AR : A → Fl4Spec.Cr3 → Prop) (H : P1.Heap) (Cs : Set U64) 
       xr.replyTcb = some t → σ.kheap t = some (.tcb xt) → Fl4Spec.receiveBlocked xt.tcbState = true →
       Detached Z.C Lst d ∧ L.mem s (rNextA d) = 0#u64 ∧ L.mem s (rPrevA d) = 0#u64
 
+/-- `RecvReplyHyp`'s conclusion at one `JAtZB` state (gen 42b45: moved here from P3/JAtZV3FaultRecvB). -/
+theorem JAtZB.recvReplyB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+    ∀ d ∈ Z.R, ∀ xr t xt, σ.kheap d.bv = some (.reply xr) →
+      xr.replyTcb = some t → σ.kheap t = some (.tcb xt) → Fl4Spec.receiveBlocked xt.tcbState = true →
+      Detached Z.C Lst d ∧ L.mem s (rNextA d) = 0#u64 ∧ L.mem s (rPrevA d) = 0#u64 := by
+  intro d hd xr t xt hx ht hxt hrb
+  obtain ⟨hn, hp⟩ := J.rrecv d hd ⟨xr, t, xt, hx, ht, hxt, hrb⟩
+  exact ⟨detached_of_next0 J.call (fun r hr => (J.rp.align r hr).2.1) hn, hn, hp⟩
+
 /-- **`RecvReplyHyp` holds** (formerly the [J] premise `RecvReplyLinksHyp`):
 `JAtZ.rrecv` (ScRecvLinks) gives the null links, `detached_of_next0` the
 rest. -/
 theorem recvReplyHyp_holds : RecvReplyHyp (L := L) arI AR H Cs := by
-  intro Z Ac Lst D s a σ J d hd xr t xt hx ht hxt hrb
-  obtain ⟨hn, hp⟩ := J.rrecv d hd ⟨xr, t, xt, hx, ht, hxt, hrb⟩
-  exact ⟨detached_of_next0 J.call (fun r hr => (J.rp.align r hr).2.1) hn, hn, hp⟩
+  intro Z Ac Lst D s a σ J
+  exact J.toB.recvReplyB
 
 set_option maxHeartbeats 8000000 in
 /-- **The bound-receiver wake keeps `JAtZ`** (module docstring). -/
-theorem JAtZ.wake_postB (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n t : Fl4Spec.ObjRef}
+theorem JAtZB.wake_postB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {n t : Fl4Spec.ObjRef}
     {s' : S} {σ' : Fl4Spec.State Unit}
     (hIR : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s' σ')
     (hF : IFrame (L := L) Z.th s s') (hw : P1.WritesIn st s s' (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ))
@@ -519,7 +567,7 @@ theorem JAtZ.wake_postB (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n t :
     (hRR : ∀ d ∈ Z.R, ∀ xr, σ.kheap d.bv = some (.reply xr) → xr.replyTcb = some t →
       Detached Z.C Lst d ∧ L.mem s (rNextA d) = 0#u64 ∧ L.mem s (rPrevA d) = 0#u64)
     (ht : ∀ q ∈ D, q.bv ≠ t) :
-    ∃ V' : XVs, JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s' a σ' := by
+    ∃ V' : XVs, JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' := by
   have hAR : AR a σ.archState.x64CurrentCr3 := J.xtop.fin.1.1.2.2.2.2.2.2
   obtain ⟨V', hX3⟩ := XTopAt.irel_same J.xtop hIR hAR hF.1 F.sk.cdt F.sk.orig F.ksub hF.2
   have hks : L.ksb s' = L.ksb s := hF.2
@@ -558,10 +606,30 @@ theorem JAtZ.wake_postB (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n t :
         (DXKeep.of_dbg hKd (J.cnW_td hw)), hkern,
       J.cnW_utc hw hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, B3, F.isorted J.isorted, hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hC : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
   exact ⟨Z.vs, J.cs_frameI hks hX3 hw (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) F.sk.arch (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)
-      (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD⟩
+      (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD,
+    NatFoot.ofW J.xtop hw (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) (fun b hb => J.cnW_nh hb)
+      (cfr_zvk F)⟩
+
+/-- `JAtZB.wake_postB` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.wake_postB (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n t : Fl4Spec.ObjRef}
+    {s' : S} {σ' : Fl4Spec.State Unit}
+    (hIR : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s' σ')
+    (hF : IFrame (L := L) Z.th s s') (hw : P1.WritesIn st s s' (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ))
+    (hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+      (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s')
+    (hfoot : P1.WritesIn st s s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H)
+      (P1.EH H) s))
+    (F : CFr n t σ σ') (I3 : Inv σ') (B3 : BlockedScActive σ') (hAI3 : ActIdle σ')
+    (hcur3 : σ'.schedulerAction = .chooseNewThread ∨ CurInv σ') (hrun3 : CurRunM σ')
+    (hRR : ∀ d ∈ Z.R, ∀ xr, σ.kheap d.bv = some (.reply xr) → xr.replyTcb = some t →
+      Detached Z.C Lst d ∧ L.mem s (rNextA d) = 0#u64 ∧ L.mem s (rPrevA d) = 0#u64)
+    (ht : ∀ q ∈ D, q.bv ≠ t) :
+    ∃ V' : XVs, JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s' a σ' := by
+  obtain ⟨V', B', F'⟩ := J.toB.wake_postB hIR hF hw hblk hfoot F I3 B3 hAI3 hcur3 hrun3 hRR ht
+  exact ⟨V', B'.toJN J F'⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **`send_signal` to an idle notification bound to a thread blocked

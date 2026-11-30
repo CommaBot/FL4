@@ -36,6 +36,9 @@ Premises (fields of `VmRPre`, and `hTab` [J] as for `vm_acc`):
 
 AArch64 copy (P2-A64S): a declaration marked `-- a64: dropped` is not ported (its AArch64 statement or body differs,
 or AArch64 has it elsewhere with the same statement; `xtask/scripts/port_p2_a64.py`).
+
+AArch64 (P2-A64X gen 4): `rrX_tm` / `rrX_rh`, the prefix keeps the node's `TIMER_MIN` / `RELEASE_HEAD`
+words (one lemma for the A64 copies of the `etm` / `erh` keeps).
 -/
 import Fl4ProofsA64.P2.AccessVmRRL
 import Fl4ProofsA64.P2.VmRBaseW  -- a64: x86_64 P2.AccessVmTail
@@ -104,6 +107,25 @@ theorem rrX_node (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (h
   refine rrX_mem hN hc v n (nodeAt_aligned hN ho h8) ?_ (nodeAt_ne hN ho (by simp [layout.node.CUR_TIME]) h1)
     (nodeAt_ne hN ho (by simp [layout.node.CONSUMED]) h2)
   rw [e]; exact node_ne_field hN ho hcT hc (by omega)
+
+/-- (AArch64, P2-A64X gen 4) The prefix keeps the node's `TIMER_MIN` word (the A64 copies' `etm`). -/
+theorem rrX_tm (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T) (v n : U64) :
+    L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by
+  show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))
+    layout.node.TIMER_MIN) = _
+  rw [rrX_nodeAt]
+  exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
+    (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])
+
+/-- (AArch64, P2-A64X gen 4) The prefix keeps the node's `RELEASE_HEAD` word (the A64 copies' `erh`). -/
+theorem rrX_rh (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T) (v n : U64) :
+    L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by
+  show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))
+    layout.node.RELEASE_HEAD) = _
+  rw [rrX_nodeAt]
+  exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
+    (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
+    (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
 
 /-- A word outside the TCBs and nodes is kept by the prefix. -/
 theorem rrX_out (hN : NodePlaced st T s (L.cpu s)) (hc : TcbAddr (L.curW s)) (hcT : L.curW s ∈ T)
@@ -296,19 +318,10 @@ theorem VmRPre.rrAccV {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω H Sg Rp Scs Nt
     have h := epTSA_val Pl.hE; have := Pl.hE.fits; have := Pl.hE.align
     exact P.wdEp Q.hEp (b := epTSA ep) ⟨by omega, by omega⟩
   -- node words
-  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by
-    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))
-      layout.node.TIMER_MIN) = _
-    rw [rrX_nodeAt]
-    exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
-      (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])
-  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by
-    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))
-      layout.node.RELEASE_HEAD) = _
-    rw [rrX_nodeAt]
-    exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
-      (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
-      (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
+  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) :=
+    rrX_tm hN hc hcT v n  -- a64 (P2-A64X gen 4)
+  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) :=
+    rrX_rh hN hc hcT v n  -- a64 (P2-A64X gen 4)
   refine
   { nd := fun o ho h8 => by
       rw [rrX_nodeAt]; exact ⟨(P.nd o ho h8).1, hW _ (P.wdNode ho) (P.nd o ho h8).2⟩

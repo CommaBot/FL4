@@ -24,6 +24,7 @@ CNode slot); here EnableIOPort is proved under a **new field form** whose scope 
 Premises: [P] `ZvVirtAgree`, [P] `ZvSyncKeep`, [P] `∀ a, CapAgree arI a`, `P0.ArchTotal`, `ARKeep` (existing; the
 same as `vcpuDecodeJ4`'s). **No VCPU [J]**: `VcpuNyp4` dropped. Scope added: `EioScope` (EnableIOPort only).
 `IoFresh` kept (decision Q2). No existing statement changed.
+mmuAD gen 42b41 (decision Q2, VIRT-PLAN.md §3.3.1: the I/O-port cap's owner, written by EnableIOPort's spec perform): `VLabelOKS`, `vcpuDecodeJ5`, `vcpuInvJ5` state their post at `exAt ex 0` (P3/JAtZV3VDisp's `VCaps`).
 -/
 import Fl4Proofs.P3.JAtZV3VEio
 open Aeneas Aeneas.Std Result
@@ -51,7 +52,7 @@ def VLabelOKS (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) (lbl : U6
     JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ → p ∈ V → σ.kheap p.bv = some (.archObj (.vcpu vs)) →
     ExtraSlot st s ex b c → Sc Z.th ex p b c →
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄
 
 /-- **The EnableIOPort field, proved** (module docstring). -/
 theorem vcpuOK_eio {arI : machine.Arch A} {AR : A → Fl4Spec.Cr3 → Prop} :
@@ -120,7 +121,7 @@ theorem JAtZV3.vcpuDecodeJ5 (hK : ARKeep arI AR) (hSy : ZvSyncKeep arI AR)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c)
     (hEs : lbl = fl4_abi.label.X86VCPUEnableIOPort → EioScope Z.th ex p) :
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ := by
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ := by
   have hX : ExtraSlot st s ex b c := ⟨sl, hsl, hbn, hc⟩
   have hvk : Fl4Spec.virtKind = .vmx ∨ Fl4Spec.virtKind = .svm := by
     have R := J.vr p hp vs hk
@@ -207,7 +208,7 @@ theorem JAtZV3.vcpuInvJ5 (hK : ARKeep arI AR) (hSy : ZvSyncKeep arI AR)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c)
     (hEs : lbl = fl4_abi.label.X86VCPUEnableIOPort → EioScope Z.th ex p) :
     syscall.decode_invocation st arI s a lbl len slot (.Vcpu p) block call cd fp buf ex ⦃ r =>
-      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ := by
+      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ := by
   rw [zv_sysdec_vcpu]
   refine WP.spec_mono (J.vcpuDecodeJ5 hK hSy hVA hCap hAT hp hk lbl len call hb ex hsl hbn hc hct hIo hEs) ?_
   rintro r ⟨ct, hct', HH⟩

@@ -12,6 +12,10 @@ endpoint), endpoint / reply words placed by `ObjLay`, the bound notification's w
 The plan's endpoint / reply facts come from `plan_pe_pr` (`P2/FootTimerFirePe`). Lemma hypotheses (discharged by
 the caller): `hBA` (`BufAt` after `handle_interrupt`),
 `hSwT` (`SwTailP`: the tail when the action is the woken thread). Named premises used: `PlanLk` [P], `ObjLay` [J].
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireTk
 import Fl4ProofsA64.P2.FootTimerFirePe
@@ -123,9 +127,9 @@ theorem irq_acc_fire_wk (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a
         ⟨held_core (ftree_own hL hT hy ha (k := 3528#u64) (by simp) (by simp) (by simp)),
           field_aligned (hT y hy) (by simp) (by simp)⟩ X v)
       hW hAff
-      (fun y hy K h1 h2 h3 ht hg => ⟨loc_rd_own hI hL (Or.inr (Or.inl ⟨y, hy, K, h1, h2, h3, ht, hg, rfl⟩)),
+      (fun y hy K h1 h2 h3 ht hg _ => ⟨loc_rd_own hI hL (Or.inr (Or.inl ⟨y, hy, K, h1, h2, h3, ht, hg, rfl⟩)),
         field_aligned (hT y hy.1) h2 h3, hL.nu_tcb hy.1 h1 h2⟩)
-      (fun y hy K h1 h2 h3 hga ht hg _ _ =>
+      (fun y hy K h1 h2 h3 hga ht hg _ _ _ =>
         ⟨loc_wr_own hI hL (Or.inr (Or.inl ⟨y, hy, K, h1, h2, h3, hga, ht, hg, rfl⟩)),
           field_aligned (hT y hy.1) h2 h3⟩)
       (fun q hq hc b ha hb => ⟨loc_rd_own hI hL (Or.inr (Or.inr ⟨q, hq, hc, hb⟩)), ha, hL.nu_sc hq hb⟩)
@@ -135,7 +139,7 @@ theorem irq_acc_fire_wk (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a a
         have ha := field_aligned (hT y hy) (K := k) (by omega) (by omega)
         exact ⟨⟨o.2, ha, hL.nu_held o.1⟩, ⟨o.1, ha⟩⟩)
       ⟨rperm_none hL.dom _, hL.domA, hL.domU⟩
-      (fun X y v hy _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))
+      (fun X y v hy _ _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))
         ⟨loc_wr_own hI hL (Or.inr (Or.inl ⟨y, hy, 3328#u64, by simp, by simp, by simp, g3328, t3328, f3328,
           stA_eq _⟩)), by rw [stA_eq]; exact field_aligned (hT y hy.1) (by simp) (by simp)⟩ X v)
       ((hPL s).1 pn0) (hPL s).2.1

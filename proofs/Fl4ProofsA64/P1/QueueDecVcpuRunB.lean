@@ -141,12 +141,22 @@ local macro "tbS" : tactic => `(tactic| (refine WP.spec_bind (Pₘ := fun _ => T
 set_option hygiene false in
 /-- `decode_run`'s tail from the stall of the bound TCB (both branches of the VGIC check). -/
 local macro "runT" : tactic => `(tactic| (
-  refine WP.spec_bind (smp.remote_tcb_stall.ub hA c0 a _) ?_
-  rintro ⟨s2, a1⟩ ⟨F2, -, -⟩
+  -- #134: the bound TCB is stalled unless it is inactive
+  step with obj.Tcb.state.spec as ⟨i18, _⟩
+  refine WP.spec_bind (Pₘ := fun r : S × A => UbF st T Cs Ω H Sg Rp Scs Nt Z Ac s s r.1) ?_ ?_
+  · split
+    · refine WP.spec_mono (smp.remote_tcb_stall.ub hA c0 a _) ?_
+      rintro ⟨s2', a1'⟩ ⟨F, -, -⟩
+      exact F
+    · exact (WP.spec_ok _).2 (UbF.refl c0)
+  rintro ⟨s2, a1⟩ F2
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   step with LawfulStore.cur_cpu_spec as ⟨cc, ecc⟩
   try simp only [lift, bind_ok, L.read_eq]
-  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) fun a2 _ => ?_
+  -- the flushes (Arch only); #130: with the sanitised VGIC words
+  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) ?_
+  first | (rintro ⟨a2, vg⟩ -) | (intro a2 _)
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   try simp only [lift, bind_ok, L.write_eq]
   have hx8 := hw vcpu.OWNER_CPU (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU])
   obtain ⟨F3, -, -⟩ := UbF.omega (v := core.num.U64.wrapping_add cc 1#u64) F2.cur hx8.1 hx8.2.1 hx8.2.2
@@ -217,6 +227,9 @@ theorem vcpu.decode_run.dec (hA : P0.ArchTotal ar) (hNt : ∀ n ∈ Nt, H n = so
   try simp only [lift, bind_ok, L.read_eq]
   refine spec_ite (fun _ => by errS) (fun ht0 => ?_)
   refine spec_ite (fun _ => by errS) (fun _ => ?_)
+  -- #134: the current thread may not have a bound VCPU
+  tbS
+  refine spec_ite (fun _ => by errS) (fun _ => ?_)
   refine spec_ite (fun _ => by errS) (fun _ => ?_)
   have hvT : L.mem s (core.num.U64.wrapping_add vc vcpu.TCB) ∈ T := (vU s c0).2.1.resolve_left ht0
   refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
@@ -225,8 +238,13 @@ theorem vcpu.decode_run.dec (hA : P0.ArchTotal ar) (hNt : ∀ n ∈ Nt, H n = so
   tbS
   try simp only [lift, bind_ok]
   refine spec_ite (fun _ => ?_) (fun _ => by runT)
-  refine WP.spec_bind (P0.vcpu.validate_vgic_lrs.p0 st s _ lrs _ hS (by omega)) fun b1 _ => ?_
-  refine spec_ite (fun _ => by runT) (fun _ => by errS)
+  refine WP.spec_bind (P0.vcpu.read_vgic_frame.p0 st s _ lrs _ hS) fun o _ => ?_
+  rcases o with _ | v
+  · try dsimp only
+    errS
+  · rcases v with ⟨vh, va⟩
+    try dsimp only
+    runT
 
 /-- **InvGaps' `vcpu`, every label proved** ([P] `VcpuW`, [P] `VcpuStA`, [P] `VcpuObjA`, `B.DelPlace`'s [P] `vc`,
 the heap's notification typing). -/

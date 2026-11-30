@@ -173,23 +173,27 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
                                             let b8 ← R.localvm.awaken_quiet cpu now
                                             if b8 then do
                                               let buf ← R.msg.lookup_ipc_buffer false ct
-                                              let r ← R.ipc.lookup_extra_caps ct buf info
-                                              match r with
-                                              | core.result.Result.Ok e => do
-                                                  let length ← SProg.blk 0 (
-                                                      if info.length > msg.N_MSG_REGISTERS then do
-                                                        if buf = 0#u64 then do
-                                                          pure (msg.N_MSG_REGISTERS)
+                                              let b9 ← R.localvm.lr_error_overlap ct buf
+                                              if b9 then do
+                                                pure (false)
+                                              else do
+                                                let r ← R.ipc.lookup_extra_caps ct buf info
+                                                match r with
+                                                | core.result.Result.Ok e => do
+                                                    let length ← SProg.blk 0 (
+                                                        if info.length > msg.N_MSG_REGISTERS then do
+                                                          if buf = 0#u64 then do
+                                                            pure (msg.N_MSG_REGISTERS)
+                                                          else do
+                                                            pure (info.length)
                                                         else do
-                                                          pure (info.length)
-                                                      else do
-                                                        pure (info.length))
-                                                  let r1 ← R.vcpu.decode info.label length vc true buf e
-                                                  let _ ← R.vrunPost ct r1
-                                                  let _ ← R.localvm.finish
-                                                  pure (true)
-                                              | core.result.Result.Err _ => do
-                                                  pure (false)
+                                                          pure (info.length))
+                                                    let r1 ← R.vcpu.decode info.label length vc true buf e
+                                                    let _ ← R.vrunPost ct r1
+                                                    let _ ← R.localvm.finish
+                                                    pure (true)
+                                                | core.result.Result.Err _ => do
+                                                    pure (false)
                                             else do
                                               pure (false)
                                           else do
@@ -243,6 +247,7 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible apply R.localtimer.sched_quiet_nz)
     | (with_reducible apply R.localvm.awaken_quiet_nz)
     | (with_reducible apply R.localvm.finish_nz)
+    | (with_reducible apply R.localvm.lr_error_overlap_nz)
     | (with_reducible apply R.localvm.ntfn_quiet_nz)
     | (with_reducible apply R.localvm.syscall_prefix_nz)
     | (with_reducible apply R.localvm.vcpu_guest_nz)

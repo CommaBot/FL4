@@ -23,19 +23,23 @@ open fl4_core_a64
 section
 variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
 
-@[irreducible] noncomputable def R.vcpu.detach (t : obj.Tcb) : SProg Unit := do
-  let _ ← R.vcpu.cancel_run t
-  let v ← R.vcpu.bound t
-  if v != 0#u64 then do
-    R.vcpu.unbind v
-  else do
+@[irreducible] noncomputable def R.schedcontext.unbind_ntfn (sc : obj.Sc) : SProg Unit := do
+  let b ← SProg.liftR (obj.Sc.is_null sc)
+  if b then do
     pure (())
+  else do
+    let i ← R.obj.Sc.ntfn sc
+    if i != 0#u64 then do
+      let _ ← R.obj.Ntfn.set_sc i 0#u64
+      R.obj.Sc.set_ntfn sc 0#u64
+    else do
+      pure (())
 
-@[reif_simps] theorem R.vcpu.detach_eq (t : obj.Tcb) (sS : S) (aA : A) :
-    interp mS mA (R.vcpu.detach t) sS aA =
-      (fl4_core_a64.vcpu.detach mS mA sS aA t >>= fun r => ok ((), r.1, r.2)) := by
-  unfold R.vcpu.detach
-  simp only [reif_simps, fl4_core_a64.vcpu.detach]
+@[reif_simps] theorem R.schedcontext.unbind_ntfn_eq (sc : obj.Sc) (sS : S) (aA : A) :
+    interp mS mA (R.schedcontext.unbind_ntfn sc) sS aA =
+      (fl4_core_a64.schedcontext.unbind_ntfn mS sS sc >>= fun r => ok ((), r, aA)) := by
+  unfold R.schedcontext.unbind_ntfn
+  simp only [reif_simps, fl4_core_a64.schedcontext.unbind_ntfn]
   repeat' (first
     | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
     | reif_step)
@@ -43,8 +47,8 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
   all_goals (try (injections; subst_vars; (repeat' reif_step); done))
   all_goals (exfalso; simp only [*, reduceCtorEq] at *)
 
-@[reif_nz] theorem R.vcpu.detach_nz (t : obj.Tcb) : NoZero (R.vcpu.detach t) := by
-  unfold R.vcpu.detach
+@[reif_nz] theorem R.schedcontext.unbind_ntfn_nz (sc : obj.Sc) : NoZero (R.schedcontext.unbind_ntfn sc) := by
+  unfold R.schedcontext.unbind_ntfn
   try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
   repeat' (first
     | (with_reducible apply NoZero.sbind)
@@ -58,9 +62,54 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible exact NoZero.curCpu)
     | (with_reducible exact NoZero.frameMasks)
     | (intro; try dsimp only)
-    | (with_reducible apply R.vcpu.bound_nz)
-    | (with_reducible apply R.vcpu.cancel_run_nz)
-    | (with_reducible apply R.vcpu.unbind_nz)
+    | (with_reducible apply R.obj.Ntfn.set_sc_nz)
+    | (with_reducible apply R.obj.Sc.ntfn_nz)
+    | (with_reducible apply R.obj.Sc.set_ntfn_nz)
+    | (simp only [reif_nz])
+    | split
+    | (exact trivial)
+    | (dsimp only))
+
+@[irreducible] noncomputable def R.syscall.after_invocation (r : core.result.Result Unit error.Exc) : SProg Bool := do
+  match r with
+  | core.result.Result.Ok _ => do
+      pure (true)
+  | core.result.Result.Err _ => do
+      let _ ← R.syscall.mcs_preemption_point
+      let irq ← AR.take_pending_irq
+      let _ ← R.syscall.check_interrupt irq
+      pure (false)
+
+@[reif_simps] theorem R.syscall.after_invocation_eq (r : core.result.Result Unit error.Exc) (sS : S) (aA : A) :
+    interp mS mA (R.syscall.after_invocation r) sS aA =
+      (fl4_core_a64.syscall.after_invocation mS mA sS aA r >>= fun r => ok (r.1, r.2.1, r.2.2)) := by
+  unfold R.syscall.after_invocation
+  simp only [reif_simps, fl4_core_a64.syscall.after_invocation]
+  repeat' (first
+    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | reif_step)
+  all_goals (try (simp_all only [reduceCtorEq]; done))
+  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
+  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
+
+@[reif_nz] theorem R.syscall.after_invocation_nz (r : core.result.Result Unit error.Exc) : NoZero (R.syscall.after_invocation r) := by
+  unfold R.syscall.after_invocation
+  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
+  repeat' (first
+    | (with_reducible apply NoZero.sbind)
+    | (with_reducible apply NoZero.blk)
+    | (with_reducible apply NoZero.ite')
+    | (with_reducible exact NoZero.liftR _)
+    | (with_reducible exact NoZero.read _)
+    | (with_reducible exact NoZero.readPair _)
+    | (with_reducible exact NoZero.write _ _)
+    | (with_reducible exact NoZero.ksBase)
+    | (with_reducible exact NoZero.curCpu)
+    | (with_reducible exact NoZero.frameMasks)
+    | (intro; try dsimp only)
+    | (with_reducible apply R.syscall.check_interrupt_nz)
+    | (with_reducible apply R.syscall.mcs_preemption_point_nz)
+    | (with_reducible apply AR.take_pending_irq_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)
@@ -421,51 +470,6 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible exact NoZero.frameMasks)
     | (intro; try dsimp only)
     | (with_reducible apply R.endpoint.cancel_all_ipc_loop_nz)
-    | (with_reducible apply R.endpoint.get_queue_nz)
-    | (with_reducible apply R.obj.Ep.state_nz)
-    | (with_reducible apply R.sched.reschedule_required_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.endpoint.cancel_badged_sends (ep_ptr : Std.U64) (badge : Std.U64) : SProg Unit := do
-  let i ← R.obj.Ep.state ep_ptr
-  if i != obj.EP_SEND then do
-    pure (())
-  else do
-    let q ← R.endpoint.get_queue ep_ptr
-    let _ ← R.endpoint.cancel_badged_sends_loop ep_ptr badge q.head layout.WALK_FUEL
-    R.sched.reschedule_required
-
-@[reif_simps] theorem R.endpoint.cancel_badged_sends_eq (ep_ptr : Std.U64) (badge : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.endpoint.cancel_badged_sends ep_ptr badge) sS aA =
-      (fl4_core_a64.endpoint.cancel_badged_sends mS sS ep_ptr badge >>= fun r => ok ((), r, aA)) := by
-  unfold R.endpoint.cancel_badged_sends
-  simp only [reif_simps, fl4_core_a64.endpoint.cancel_badged_sends]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.endpoint.cancel_badged_sends_nz (ep_ptr : Std.U64) (badge : Std.U64) : NoZero (R.endpoint.cancel_badged_sends ep_ptr badge) := by
-  unfold R.endpoint.cancel_badged_sends
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.endpoint.cancel_badged_sends_loop_nz)
     | (with_reducible apply R.endpoint.get_queue_nz)
     | (with_reducible apply R.obj.Ep.state_nz)
     | (with_reducible apply R.sched.reschedule_required_nz)

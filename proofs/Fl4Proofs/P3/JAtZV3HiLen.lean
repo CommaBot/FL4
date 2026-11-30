@@ -75,7 +75,8 @@ theorem zv_perf_len1 (i : VcpuInvocation) (hi : ∀ v f x, i ≠ .readVmcb v f x
   | _ =>
     unfold performVcpuInvocationF
     repeat (first | exact outLen_pure (by simp) | exact outLen_bind fun _ => outLen_pure (by simp) |
-      exact outLen_bind fun _ => outLen_bind fun _ => outLen_pure (by simp))
+      exact outLen_bind fun _ => outLen_bind fun _ => outLen_pure (by simp) |
+      exact outLen_bind fun _ => outLen_bind fun _ => outLen_bind fun _ => outLen_pure (by simp))
 
 theorem zv_perf_len_rvmcb (v : ObjRef) (f x : Word) :
     OutLen (performVcpuInvocationF (Z := Unit) (.readVmcb v f x)) x.toNat := by

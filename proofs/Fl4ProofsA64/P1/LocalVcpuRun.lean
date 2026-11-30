@@ -535,31 +535,33 @@ def lvrTail (s1 : S) (a1 : A) (cpu csc vc : U64) (ct : obj.Tcb) (info : msginfo.
             let b8 ← localvm.awaken_quiet st s1 cpu now
             if b8 then
               let buf ← msg.lookup_ipc_buffer st s1 false ct
-              let r ← ipc.lookup_extra_caps st s1 ct buf info
-              match r with
-              | core.result.Result.Ok e =>
-                let length ← if info.length > msg.N_MSG_REGISTERS then
-                    if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length
-                  else ok info.length
-                let (r1, s2, a2) ← vcpu.decode st ar s1 a1 info.label length vc true buf e
-                let (s3, a3) ← match r1 with
-                  | core.result.Result.Ok _ => do
-                    let i12 ← obj.Tcb.state st ct s2
-                    let t ← if i12 = sched.TS_RESTART then do
-                        let s4 ← msg.reply_success_empty st s2 ct
-                        sched.set_thread_state st s4 ct sched.TS_RUNNING
-                      else ok s2
-                    ok (t, a2)
-                  | core.result.Result.Err e1 => do
-                    let t ← match e1 with
-                      | error.Exc.Fault _ => ok s2
-                      | error.Exc.Lookup _ => ok s2
-                      | error.Exc.Sys e2 => syscall.reply_error st s2 ct e2
-                      | error.Exc.Preempted => ok s2
-                    ok (t, a2)
-                let (s4, a4) ← localvm.finish st ar s3 a3
-                ok (true, s4, a4)
-              | core.result.Result.Err _ => ok (false, s1, a1)
+              let b9 ← localvm.lr_error_overlap st s1 ct buf
+              if b9 then ok (false, s1, a1) else
+                let r ← ipc.lookup_extra_caps st s1 ct buf info
+                match r with
+                | core.result.Result.Ok e =>
+                  let length ← if info.length > msg.N_MSG_REGISTERS then
+                      if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length
+                    else ok info.length
+                  let (r1, s2, a2) ← vcpu.decode st ar s1 a1 info.label length vc true buf e
+                  let (s3, a3) ← match r1 with
+                    | core.result.Result.Ok _ => do
+                      let i12 ← obj.Tcb.state st ct s2
+                      let t ← if i12 = sched.TS_RESTART then do
+                          let s4 ← msg.reply_success_empty st s2 ct
+                          sched.set_thread_state st s4 ct sched.TS_RUNNING
+                        else ok s2
+                      ok (t, a2)
+                    | core.result.Result.Err e1 => do
+                      let t ← match e1 with
+                        | error.Exc.Fault _ => ok s2
+                        | error.Exc.Lookup _ => ok s2
+                        | error.Exc.Sys e2 => syscall.reply_error st s2 ct e2
+                        | error.Exc.Preempted => ok s2
+                      ok (t, a2)
+                  let (s4, a4) ← localvm.finish st ar s3 a3
+                  ok (true, s4, a4)
+                | core.result.Result.Err _ => ok (false, s1, a1)
             else ok (false, s1, a1)
           else ok (false, s1, a1)
 
@@ -737,6 +739,12 @@ theorem vcpu_run_local_same (hA : P0.ArchTotal ar) {T Cs Sg : Set U64} {s s' : S
   · simp at h
   simp only [↓reduceIte] at h
   obtain ⟨buf, ebuf, h⟩ := bind_eq_ok h
+  -- #130: the list-register overlap check declines
+  obtain ⟨b9, -, h⟩ := bind_eq_ok h
+  cases b9
+  swap
+  · simp at h
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨rx, erx, h⟩ := bind_eq_ok h
   rcases rx with ex | ef
   swap

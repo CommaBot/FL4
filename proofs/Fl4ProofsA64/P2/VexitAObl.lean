@@ -18,6 +18,10 @@ half of the path (module docstring of the handoff: `complete_run` / `check_budge
 post-`update_timestamp` state); `huf` [J] (`VxPre` and the sets survive a user write, `PathSide.user_free`);
 `MasksWr` [P], `RegionOKV` / `UserOKV` / `VxLay` [J], `P0.ArchTotal`; `VxPre`'s fields. The decline half,
 `read_own` / `write_own` / `aligned` and the read-once property of declined runs need nothing beyond `VxPre`.
+
+Gen 7 (dedupe, statements unchanged): the assembly is proved once for any `Pre` with `hP : Pre s → VxPre … s`
+(`vxa_withinG`, `vxa_altG`, `vxa_dec_altG`, `vxa_readOnceG`, `vxa_pathOblG`, `vxa_pathSideG`, `vxa_localPathG`);
+gen 2's theorems above are its `Pre = VxPre` instances, gen 6's `…R` (`P2/VexitALP.lean`) its `Pre = VxPreR` ones.
 -/
 import Fl4ProofsA64.P2.VexitAPre
 import Fl4ProofsA64.P2.VcpuRunProg
@@ -55,52 +59,6 @@ def VxAcc (ar : machine.Arch A) (Pre : S → Prop) (vc stop w1 w2 w3 : U64) (hvc
     localvm.handle_arm_vcpu_run_exit_local (guard st (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s)) ar s a
       vc stop w1 w2 w3 hvc = ok r
 
-/-- **Every entry run reads only `VxRS` words**: accepted by `hacc`, declined by `vexitA_dec_gs`. -/
-theorem vxa_within (hA : P0.ArchTotal ar) (hK : RegionOKV K) {s : S}
-    (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
-    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
-    {a : A} {r : Bool × S × A} (h : localvm.handle_arm_vcpu_run_exit_local st ar s a vc stop w1 w2 w3 hvc = ok r) :
-    (r.1 = true ∧ Within st ar (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s) (vxaP vc stop w1 w2 w3 hvc) s a) ∨
-    (r.1 ≠ true ∧ Within st ar (VxRS (st := st) K Locks s) (VmDS (st := st) s) (vxaP vc stop w1 w2 w3 hvc) s a) := by
-  by_cases hb : r.1 = true
-  · have hg := hacc s a r P h hb
-    rw [vxa_eq] at hg
-    exact Or.inl ⟨hb, (interp_guard _ s a r hg).2⟩
-  · have hg : localvm.handle_arm_vcpu_run_exit_local (guard st (VxRS (st := st) K Locks s) (VmDS (st := st) s)) ar
-        s a vc stop w1 w2 w3 hvc = ok r :=
-      vexitA_dec_gs ar (vxa_rd0 hK P.toVBase P.vcK) (Or.inl rfl) (Or.inr rfl)
-        (fun X1 a1 eu => vxa_rd1 hK P.toVBase hA eu) h hb
-    rw [vxa_eq] at hg
-    exact Or.inr ⟨hb, (interp_guard _ s a r hg).2⟩
-
-/-- **An alternative's run answers as the entry's, with the same accesses** (`interp_agr`). -/
-theorem vxa_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (m0 : U64 → U64) {s s' : S}
-    (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
-    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
-    (Al : Alt st (VxRS (st := st) K Locks s) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) s s')
-    {a : A} {r' : Bool × S × A}
-    (h' : localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r') :
-    (r'.1 = true ∧ Within st ar (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s) (vxaP vc stop w1 w2 w3 hvc) s' a) ∨
-    (r'.1 ≠ true ∧ Within st ar (VxRS (st := st) K Locks s) (VmDS (st := st) s) (vxaP vc stop w1 w2 w3 hvc) s' a) := by
-  have G : Agr st (VxRS (st := st) K Locks s) s s' := ⟨Al.cpu, Al.ksb, Al.masks, Al.read⟩
-  have hz := vexitA_noZero vc stop w1 w2 w3 hvc
-  obtain ⟨r0, h0, -⟩ := spec_ex_fd (P0.localvm.handle_arm_vcpu_run_exit_local.p0 st ar s a vc stop w1 w2 w3 hvc L.total hA)
-  have e0 := h0
-  rw [vxa_eq] at h0
-  rw [vxa_eq] at h'
-  have same : ∀ {W : U64 → Prop}, (∀ b, W b → Aligned b) →
-      Within st ar (VxRS (st := st) K Locks s) W (vxaP vc stop w1 w2 w3 hvc) s a →
-      r'.1 = r0.1 ∧ Within st ar (VxRS (st := st) K Locks s) W (vxaP vc stop w1 w2 w3 hvc) s' a := by
-    intro W hWa hW
-    obtain ⟨y', hy, -, hW'⟩ := interp_agr hmk (fun _ hq => hq.1) hWa _ hz s s' a r0 G hW h0
-    rw [hy] at h'
-    exact ⟨by rw [← ok_inj_ff h'], hW'⟩
-  rcases vxa_within hA hK P hacc e0 with ⟨hb, hW⟩ | ⟨hb, hW⟩
-  · obtain ⟨e, hW'⟩ := same (fun _ hq => hq.1) hW
-    exact Or.inl ⟨e.trans hb, hW'⟩
-  · obtain ⟨e, hW'⟩ := same (fun b hq => vxa_aligned s b P (Or.inr hq)) hW
-    exact Or.inr ⟨fun h1 => hb (e ▸ h1), hW'⟩
-
 /-- A write of this core's timestamp word passes `ownV`'s per-write check. -/
 theorem vxa_stepOK (hK : RegionOKV K) (hU : UserOKV K) {s : S} (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
     (m0 : U64 → U64) {x : S} {b v : U64} (hb : VmDS (st := st) s b) :
@@ -112,6 +70,122 @@ theorem vxa_stepOK (hK : RegionOKV K) (hU : UserOKV K) {s : S} (P : VxPre st K T
     · exact P.toVBase.nodeReg _ (by simp [layout.node.CUR_TIME])
     · exact P.toVBase.nodeReg _ (by simp [layout.node.CONSUMED])
   exact stepOKV_of_stepOK hK (stepOK_node hK.base hU.base P.lay.base ha hr)
+
+/-! ### The assembly for any `Pre` implying `VxPre` (gen 7: gen 2's `Pre = VxPre` and gen 6's `Pre = VxPreR` are
+its instances) -/
+
+/-- `vxa_within` for any `Pre` with `hP : Pre s → VxPre … s`. -/
+theorem vxa_withinG {Pre : S → Prop} (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s) {s : S} (P : Pre s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc)
+    {a : A} {r : Bool × S × A} (h : localvm.handle_arm_vcpu_run_exit_local st ar s a vc stop w1 w2 w3 hvc = ok r) :
+    (r.1 = true ∧ Within st ar (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s) (vxaP vc stop w1 w2 w3 hvc) s a) ∨
+    (r.1 ≠ true ∧ Within st ar (VxRS (st := st) K Locks s) (VmDS (st := st) s) (vxaP vc stop w1 w2 w3 hvc) s a) := by
+  by_cases hb : r.1 = true
+  · have hg := hacc s a r P h hb
+    rw [vxa_eq] at hg
+    exact Or.inl ⟨hb, (interp_guard _ s a r hg).2⟩
+  · have B := (hP s P).toVBase
+    have hg : localvm.handle_arm_vcpu_run_exit_local (guard st (VxRS (st := st) K Locks s) (VmDS (st := st) s)) ar
+        s a vc stop w1 w2 w3 hvc = ok r :=
+      vexitA_dec_gs ar (vxa_rd0 hK B (hP s P).vcK) (Or.inl rfl) (Or.inr rfl) (fun X1 a1 eu => vxa_rd1 hK B hA eu) h hb
+    rw [vxa_eq] at hg
+    exact Or.inr ⟨hb, (interp_guard _ s a r hg).2⟩
+
+/-- `vxa_alt` for any `Pre` implying `VxPre`. -/
+theorem vxa_altG {Pre : S → Prop} (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (m0 : U64 → U64) (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s) {s s' : S} (P : Pre s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc)
+    (Al : Alt st (VxRS (st := st) K Locks s) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) s s')
+    {a : A} {r' : Bool × S × A}
+    (h' : localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r') :
+    (r'.1 = true ∧ Within st ar (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s) (vxaP vc stop w1 w2 w3 hvc) s' a) ∨
+    (r'.1 ≠ true ∧ Within st ar (VxRS (st := st) K Locks s) (VmDS (st := st) s) (vxaP vc stop w1 w2 w3 hvc) s' a) := by
+  have G : Agr st (VxRS (st := st) K Locks s) s s' := ⟨Al.cpu, Al.ksb, Al.masks, Al.read⟩
+  have hz := vexitA_noZero vc stop w1 w2 w3 hvc
+  obtain ⟨r0, h0, -⟩ := spec_ex_fd (P0.localvm.handle_arm_vcpu_run_exit_local.p0 st ar s a vc stop w1 w2 w3 hvc L.total hA)
+  have e0 := h0
+  rw [vxa_eq] at h0 h'
+  have same : ∀ {W : U64 → Prop}, (∀ b, W b → Aligned b) →
+      Within st ar (VxRS (st := st) K Locks s) W (vxaP vc stop w1 w2 w3 hvc) s a →
+      r'.1 = r0.1 ∧ Within st ar (VxRS (st := st) K Locks s) W (vxaP vc stop w1 w2 w3 hvc) s' a := by
+    intro W hWa hW
+    obtain ⟨y', hy, -, hW'⟩ := interp_agr hmk (fun _ hq => hq.1) hWa _ hz s s' a r0 G hW h0
+    rw [hy] at h'
+    exact ⟨by rw [← ok_inj_ff h'], hW'⟩
+  rcases vxa_withinG hA hK hP P hacc e0 with ⟨hb, hW⟩ | ⟨hb, hW⟩
+  · obtain ⟨e, hW'⟩ := same (fun _ hq => hq.1) hW
+    exact Or.inl ⟨e.trans hb, hW'⟩
+  · obtain ⟨e, hW'⟩ := same (fun b hq => vxa_aligned s b (hP s P) (Or.inr hq)) hW
+    exact Or.inr ⟨fun h1 => hb (e ▸ h1), hW'⟩
+
+/-- `vxa_dec_alt` for any `Pre` implying `VxPre`. -/
+theorem vxa_dec_altG {Pre : S → Prop} (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (hU : UserOKV K) (m0 : U64 → U64) (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc) :
+    ∀ s a r, Pre s →
+      localvm.handle_arm_vcpu_run_exit_local st ar s a vc stop w1 w2 w3 hvc = ok r → ¬ (r.1 = true) →
+      ∀ s' r', Alt st (VxRS (st := st) K Locks s) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)
+          s s' →
+        localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r' →
+        ¬ (r'.1 = true) ∧
+        localvm.handle_arm_vcpu_run_exit_local (guard st (fun _ => True) (VmDS (st := st) s)) ar s' a
+          vc stop w1 w2 w3 hvc = ok r' ∧
+        localvm.handle_arm_vcpu_run_exit_local (mguard st (fun x y => StepOK (ownV K) (OwnMap.cls K.toKLayout)
+          (OwnMap.ko K.toKLayout m0) (· ∈ K.user) (L.cpu s) (Locks s) (L.mem x) (L.mem y))) ar s' a
+          vc stop w1 w2 w3 hvc = ok r' := by
+  intro s a r P h hr s' r' Al h'
+  have hz := vexitA_noZero vc stop w1 w2 w3 hvc
+  have G : Agr st (VxRS (st := st) K Locks s) s s' := ⟨Al.cpu, Al.ksb, Al.masks, Al.read⟩
+  -- the alternative declines too: the entry's run is matched from `s'`
+  rcases vxa_withinG hA hK hP P hacc h with ⟨hb, -⟩ | ⟨-, hW⟩
+  · exact absurd hb hr
+  have h0 := h
+  rw [vxa_eq] at h0
+  obtain ⟨y', hy, -, hW'⟩ := interp_agr hmk (fun _ hq => hq.1) (fun b hq => vxa_aligned s b (hP s P) (Or.inr hq))
+    _ hz s s' a r G hW h0
+  have h'' := h'
+  rw [vxa_eq, hy] at h''
+  have hna : ¬ (r'.1 = true) := by rw [(ok_inj_ff h'').symm]; exact hr
+  rw [vxa_eq] at h'
+  refine ⟨hna, ?_, ?_⟩
+  · rw [vxa_eq]
+    exact interp_guard_of _ hz s' a r' (Within.mono (fun _ _ => trivial) (fun _ h => h) _ s' a hW') h'
+  · rw [vxa_eq]
+    exact interp_mguard_of (W := VmDS (st := st) s) (fun x b v hb => vxa_stepOK hK hU (hP s P) m0 hb) _ hz s' a r'
+      hW' h'
+
+/-- `vxa_readOnce` for any `Pre` implying `VxPre`. -/
+theorem vxa_readOnceG {Pre : S → Prop} (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (m0 : U64 → U64) (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc) :
+    E2E.ReadOnce st ar (vxaP vc stop w1 w2 w3 hvc) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)
+      Pre (VxRS (st := st) K Locks) := by
+  intro s s' a r P Al h
+  have hz := vexitA_noZero vc stop w1 w2 w3 hvc
+  have h' : localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r := by rw [vxa_eq]; exact h
+  rcases vxa_altG hmk hA hK m0 hP P hacc Al h' with ⟨-, hW⟩ | ⟨-, hW⟩ <;>
+    exact once_of_within (User := (· ∈ K.user)) (fun q hq => hq.2.1) _ hz ∅ ∅ s' a r hW h
+
+/-- **Every entry run reads only `VxRS` words**: accepted by `hacc`, declined by `vexitA_dec_gs`. -/
+theorem vxa_within (hA : P0.ArchTotal ar) (hK : RegionOKV K) {s : S}
+    (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
+    {a : A} {r : Bool × S × A} (h : localvm.handle_arm_vcpu_run_exit_local st ar s a vc stop w1 w2 w3 hvc = ok r) :
+    (r.1 = true ∧ Within st ar (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s) (vxaP vc stop w1 w2 w3 hvc) s a) ∨
+    (r.1 ≠ true ∧ Within st ar (VxRS (st := st) K Locks s) (VmDS (st := st) s) (vxaP vc stop w1 w2 w3 hvc) s a) :=
+  vxa_withinG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hA hK (fun _ h => h) P hacc h
+
+/-- **An alternative's run answers as the entry's, with the same accesses** (`interp_agr`). -/
+theorem vxa_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (m0 : U64 → U64) {s s' : S}
+    (P : VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
+    (Al : Alt st (VxRS (st := st) K Locks s) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) s s')
+    {a : A} {r' : Bool × S × A}
+    (h' : localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r') :
+    (r'.1 = true ∧ Within st ar (VxRS (st := st) K Locks s) (VxWS (st := st) K Locks s) (vxaP vc stop w1 w2 w3 hvc) s' a) ∨
+    (r'.1 ≠ true ∧ Within st ar (VxRS (st := st) K Locks s) (VmDS (st := st) s) (vxaP vc stop w1 w2 w3 hvc) s' a) :=
+  vxa_altG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hmk hA hK m0 (fun _ h => h) P hacc Al h'
 
 /-- **`PathObl.dec_alt` for the exit.** -/
 theorem vxa_dec_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hU : UserOKV K)
@@ -127,40 +201,15 @@ theorem vxa_dec_alt (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOK
           vc stop w1 w2 w3 hvc = ok r' ∧
         localvm.handle_arm_vcpu_run_exit_local (mguard st (fun x y => StepOK (ownV K) (OwnMap.cls K.toKLayout)
           (OwnMap.ko K.toKLayout m0) (· ∈ K.user) (L.cpu s) (Locks s) (L.mem x) (L.mem y))) ar s' a
-          vc stop w1 w2 w3 hvc = ok r' := by
-  intro s a r P h hr s' r' Al h'
-  have hz := vexitA_noZero vc stop w1 w2 w3 hvc
-  have G : Agr st (VxRS (st := st) K Locks s) s s' := ⟨Al.cpu, Al.ksb, Al.masks, Al.read⟩
-  -- the alternative declines too: the entry's run is matched from `s'`
-  have hW0 := vxa_within hA hK P hacc h
-  rcases hW0 with ⟨hb, -⟩ | ⟨-, hW⟩
-  · exact absurd hb hr
-  have h0 := h
-  rw [vxa_eq] at h0
-  obtain ⟨y', hy, -, hW'⟩ := interp_agr hmk (fun _ hq => hq.1) (fun b hq => vxa_aligned s b P (Or.inr hq)) _ hz
-    s s' a r G hW h0
-  have h'' := h'
-  rw [vxa_eq, hy] at h''
-  have er : r' = (r.1, y', r.2.2) := (ok_inj_ff h'').symm
-  have hna : ¬ (r'.1 = true) := by rw [er]; exact hr
-  rw [vxa_eq] at h'
-  refine ⟨hna, ?_, ?_⟩
-  · rw [vxa_eq]
-    exact interp_guard_of _ hz s' a r' (Within.mono (fun _ _ => trivial) (fun _ h => h) _ s' a hW') h'
-  · rw [vxa_eq]
-    exact interp_mguard_of (W := VmDS (st := st) s) (fun x b v hb => vxa_stepOK hK hU P m0 hb) _ hz s' a r' hW' h'
+          vc stop w1 w2 w3 hvc = ok r' :=
+  vxa_dec_altG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hmk hA hK hU m0 (fun _ h => h) hacc
 
 /-- **`ReadOnce` for the exit**: every run from an alternative reads only `VxRS` words (`vxa_alt`), none racy. -/
 theorem vxa_readOnce (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (m0 : U64 → U64)
     (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc) :
     E2E.ReadOnce st ar (vxaP vc stop w1 w2 w3 hvc) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)
-      (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) (VxRS (st := st) K Locks) := by
-  intro s s' a r P Al h
-  have hz := vexitA_noZero vc stop w1 w2 w3 hvc
-  have h' : localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r := by rw [vxa_eq]; exact h
-  rcases vxa_alt hmk hA hK m0 P hacc Al h' with ⟨-, hW⟩ | ⟨-, hW⟩
-  · exact once_of_within (User := (· ∈ K.user)) (fun q hq => hq.2.1) _ hz ∅ ∅ s' a r hW h
-  · exact once_of_within (User := (· ∈ K.user)) (fun q hq => hq.2.1) _ hz ∅ ∅ s' a r hW h
+      (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) (VxRS (st := st) K Locks) :=
+  vxa_readOnceG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hmk hA hK m0 (fun _ h => h) hacc
 
 variable (st K Locks) in
 /-- `PathObl.move`'s accepted half for the exit (the premise `hmove`). -/
@@ -171,37 +220,34 @@ def VxMove (ar : machine.Arch A) (Pre : S → Prop) (m0 : U64 → U64) (vc stop 
       (OwnMap.ko K.toKLayout m0) (· ∈ K.user) (L.cpu s) (Locks s) (L.mem x) (L.mem y))) ar s a
       vc stop w1 w2 w3 hvc = ok r
 
-/-- **`PathObl` for the exit**, its accepted half the premises `hacc` / `hmove` [W]. -/
-theorem vxa_pathObl (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hU : UserOKV K)
-    (m0 : U64 → U64)
-    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
-    (hmove : VxMove st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) m0 vc stop w1 w2 w3 hvc) :
+/-- `vxa_pathObl` for any `Pre` implying `VxPre`. -/
+theorem vxa_pathOblG {Pre : S → Prop} (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (hU : UserOKV K) (m0 : U64 → U64) (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc) (hmove : VxMove st K Locks ar Pre m0 vc stop w1 w2 w3 hvc) :
     PathObl st (vxaF ar vc stop w1 w2 w3 hvc) (fun b => b = true) (ownV K) (OwnMap.cls K.toKLayout)
-      (OwnMap.ko K.toKLayout m0) (· ∈ K.user) Locks (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc)
+      (OwnMap.ko K.toKLayout m0) (· ∈ K.user) Locks Pre
       (VxRS (st := st) K Locks) (VxWS (st := st) K Locks) (VmDS (st := st)) where
   acc := hacc
-  dec_alt := vxa_dec_alt hmk hA hK hU m0 hacc
-  read_own := vxa_read_own
-  write_own := vxa_write_own hK
-  aligned := vxa_aligned
+  dec_alt := vxa_dec_altG hmk hA hK hU m0 hP hacc
+  read_own := fun s x P => vxa_read_own s x (hP s P)
+  write_own := fun s x P => vxa_write_own hK s x (hP s P)
+  aligned := fun s x P => vxa_aligned s x (hP s P)
   move := by
     intro s a r P h
     by_cases hb : r.1 = true
     · exact hmove s a r P h hb
-    · exact (vxa_dec_alt hmk hA hK hU m0 hacc s a r P h hb s r (Alt.refl s) h).2.2
+    · exact (vxa_dec_altG hmk hA hK hU m0 hP hacc s a r P h hb s r (Alt.refl s) h).2.2
 
-/-- **`PathSide` for the exit**, `user_free` the premise `huf` [J]. -/
-theorem vxa_pathSide (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hLay : VxLay K)
-    (m0 : U64 → U64)
-    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
-    (huf : ∀ s b v, VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s → b ∈ K.user → Aligned b →
-      VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+/-- `vxa_pathSide` for any `Pre` implying `VxPre`. -/
+theorem vxa_pathSideG {Pre : S → Prop} (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (hLay : VxLay K) (m0 : U64 → U64) (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc)
+    (huf : ∀ s b v, Pre s → b ∈ K.user → Aligned b → Pre (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
       VxRS (st := st) K Locks (L.wr s b v) = VxRS (st := st) K Locks s ∧
       VxWS (st := st) K Locks (L.wr s b v) = VxWS (st := st) K Locks s ∧
       VmDS (st := st) (L.wr s b v) = VmDS (st := st) s) :
     PathSide st (vxaF ar vc stop w1 w2 w3 hvc) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)
-      Locks (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc)
-      (VxRS (st := st) K Locks) (VxWS (st := st) K Locks) (VmDS (st := st)) where
+      Locks Pre (VxRS (st := st) K Locks) (VxWS (st := st) K Locks) (VmDS (st := st)) where
   read_aligned := by
     intro s s' a r P Al h'
     change localvm.handle_arm_vcpu_run_exit_local st ar s' a vc stop w1 w2 w3 hvc = ok r at h'
@@ -209,22 +255,18 @@ theorem vxa_pathSide (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionO
     have hz := vexitA_noZero vc stop w1 w2 w3 hvc
     have h1 := h'
     rw [vxa_eq] at h1 ⊢
-    rcases vxa_alt hmk hA hK m0 P hacc Al h' with ⟨-, hW⟩ | ⟨-, hW⟩
-    · exact interp_guard_of _ hz s' a r (Within.mono (fun _ hq => hq.1) (fun _ _ => trivial) _ s' a hW) h1
-    · exact interp_guard_of _ hz s' a r (Within.mono (fun _ hq => hq.1) (fun _ _ => trivial) _ s' a hW) h1
+    rcases vxa_altG hmk hA hK m0 hP P hacc Al h' with ⟨-, hW⟩ | ⟨-, hW⟩ <;>
+      exact interp_guard_of _ hz s' a r (Within.mono (fun _ hq => hq.1) (fun _ _ => trivial) _ s' a hW) h1
   rs_aligned := fun _ _ _ h => h.1
   ko_aligned := fun x hx => vm_ko_aligned hK.base hLay.base m0 x hx
   user_free := huf
 
-
-/-- **The `ARMVCPURun` exit as an `E2E.LocalPath` for `ownV`** (module docstring: premises `hacc` / `hmove` [W],
-`huf` [J]). -/
-def vxa_localPath (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hU : UserOKV K)
-    (hLay : VxLay K) (m0 : U64 → U64)
-    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
-    (hmove : VxMove st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) m0 vc stop w1 w2 w3 hvc)
-    (huf : ∀ s b v, VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s → b ∈ K.user → Aligned b →
-      VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+/-- `vxa_localPath` for any `Pre` implying `VxPre`. -/
+def vxa_localPathG {Pre : S → Prop} (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K)
+    (hU : UserOKV K) (hLay : VxLay K) (m0 : U64 → U64)
+    (hP : ∀ s, Pre s → VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s)
+    (hacc : VxAcc st K Locks ar Pre vc stop w1 w2 w3 hvc) (hmove : VxMove st K Locks ar Pre m0 vc stop w1 w2 w3 hvc)
+    (huf : ∀ s b v, Pre s → b ∈ K.user → Aligned b → Pre (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
       VxRS (st := st) K Locks (L.wr s b v) = VxRS (st := st) K Locks s ∧
       VxWS (st := st) K Locks (L.wr s b v) = VxWS (st := st) K Locks s ∧
       VmDS (st := st) (L.wr s b v) = VmDS (st := st) s) :
@@ -239,19 +281,58 @@ def vxa_localPath (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV 
   p := vxaP vc stop w1 w2 w3 hvc
   Acc := fun b => b = true
   Locks := Locks
-  Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc
+  Pre := Pre
   RS := VxRS (st := st) K Locks
   WS := VxWS (st := st) K Locks
   DS := VmDS (st := st)
   isProg := IsProg.on (vexitA_isProg S vc stop w1 w2 w3 hvc) ar st _
-  obl := vxa_pathObl hmk hA hK hU m0 hacc hmove
-  side := vxa_pathSide hmk hA hK hLay m0 hacc huf
-  once := vxa_readOnce hmk hA hK m0 hacc
+  obl := vxa_pathOblG hmk hA hK hU m0 hP hacc hmove
+  side := vxa_pathSideG hmk hA hK hLay m0 hP hacc huf
+  once := vxa_readOnceG hmk hA hK m0 hP hacc
   total := fun s a => by
     obtain ⟨r, e, -⟩ := spec_ex_fd
       (P0.localvm.handle_arm_vcpu_run_exit_local.p0 st ar s a vc stop w1 w2 w3 hvc L.total hA)
     exact ⟨r, e⟩
   masks := hmk
+
+/-- **`PathObl` for the exit**, its accepted half the premises `hacc` / `hmove` [W]. -/
+theorem vxa_pathObl (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hU : UserOKV K)
+    (m0 : U64 → U64)
+    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
+    (hmove : VxMove st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) m0 vc stop w1 w2 w3 hvc) :
+    PathObl st (vxaF ar vc stop w1 w2 w3 hvc) (fun b => b = true) (ownV K) (OwnMap.cls K.toKLayout)
+      (OwnMap.ko K.toKLayout m0) (· ∈ K.user) Locks (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc)
+      (VxRS (st := st) K Locks) (VxWS (st := st) K Locks) (VmDS (st := st)) :=
+  vxa_pathOblG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hmk hA hK hU m0 (fun _ h => h) hacc hmove
+
+/-- **`PathSide` for the exit**, `user_free` the premise `huf` [J]. -/
+theorem vxa_pathSide (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hLay : VxLay K)
+    (m0 : U64 → U64)
+    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
+    (huf : ∀ s b v, VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s → b ∈ K.user → Aligned b →
+      VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+      VxRS (st := st) K Locks (L.wr s b v) = VxRS (st := st) K Locks s ∧
+      VxWS (st := st) K Locks (L.wr s b v) = VxWS (st := st) K Locks s ∧
+      VmDS (st := st) (L.wr s b v) = VmDS (st := st) s) :
+    PathSide st (vxaF ar vc stop w1 w2 w3 hvc) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user)
+      Locks (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc)
+      (VxRS (st := st) K Locks) (VxWS (st := st) K Locks) (VmDS (st := st)) :=
+  vxa_pathSideG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hmk hA hK hLay m0 (fun _ h => h) hacc huf
+
+/-- **The `ARMVCPURun` exit as an `E2E.LocalPath` for `ownV`** (module docstring: premises `hacc` / `hmove` [W],
+`huf` [J]). -/
+def vxa_localPath (hmk : E2E.MasksWr st) (hA : P0.ArchTotal ar) (hK : RegionOKV K) (hU : UserOKV K)
+    (hLay : VxLay K) (m0 : U64 → U64)
+    (hacc : VxAcc st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) vc stop w1 w2 w3 hvc)
+    (hmove : VxMove st K Locks ar (VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) m0 vc stop w1 w2 w3 hvc)
+    (huf : ∀ s b v, VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc s → b ∈ K.user → Aligned b →
+      VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc (L.wr s b v) ∧ Locks (L.wr s b v) = Locks s ∧
+      VxRS (st := st) K Locks (L.wr s b v) = VxRS (st := st) K Locks s ∧
+      VxWS (st := st) K Locks (L.wr s b v) = VxWS (st := st) K Locks s ∧
+      VmDS (st := st) (L.wr s b v) = VmDS (st := st) s) :
+    E2E.LocalPath (ownV K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) :=
+  vxa_localPathG (Pre := VxPre st K T Cs Ω H Sg Rp Scs Nt Z Ac Locks vc) hmk hA hK hU hLay m0
+    (fun _ h => h) hacc hmove huf
 
 end
 

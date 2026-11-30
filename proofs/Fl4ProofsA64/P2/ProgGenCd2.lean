@@ -297,6 +297,70 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (exact trivial)
     | (dsimp only))
 
+@[irreducible] noncomputable def R.sched.suspend (t : obj.Tcb) : SProg Unit := do
+  let _ ← R.vcpu.cancel_run t
+  let _ ← R.ipc.cancel_ipc t
+  let i ← R.obj.Tcb.state t
+  let _ ← SProg.blk 0 (
+      if i = sched.TS_RUNNING then do
+        do
+          let ip ← R.obj.Tcb.reg t layout.reg.NEXT_IP
+          R.obj.Tcb.set_reg t layout.reg.FAULT_IP ip
+      else do
+        pure (()))
+  let _ ← R.sched.dequeue t
+  let _ ← R.sched.release_remove t
+  let _ ← R.schedcontext.cancel_yield_to t
+  let _ ← R.sched.set_thread_state t sched.TS_INACTIVE
+  pure (())
+
+@[reif_simps] theorem R.sched.suspend_eq (t : obj.Tcb) (sS : S) (aA : A) :
+    interp mS mA (R.sched.suspend t) sS aA =
+      (fl4_core_a64.sched.suspend mS mA sS aA t >>= fun r => ok ((), r.1, r.2)) := by
+  unfold R.sched.suspend
+  simp only [reif_simps, fl4_core_a64.sched.suspend]
+  repeat' (first
+    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
+    | (with_reducible refine ite_congr' (fun _ => ?_) (fun _ => ?_))
+    | (with_reducible refine ite_bind_congr' (fun _ => ?_) (fun _ => ?_))
+    | (simp only [reif_simps])
+    | ((with_reducible refine bind_cut mS mA ?sh ?_ (fun _ => ?_)); (case sh => first
+      | ((refine (show BlkShape S A 0 _ _ from ?_)); exact (fun r sB aB => ((), r, aB)))
+      ))
+    | reif_step)
+  all_goals (try (simp_all only [reduceCtorEq]; done))
+  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
+  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
+
+@[reif_nz] theorem R.sched.suspend_nz (t : obj.Tcb) : NoZero (R.sched.suspend t) := by
+  unfold R.sched.suspend
+  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
+  repeat' (first
+    | (with_reducible apply NoZero.sbind)
+    | (with_reducible apply NoZero.blk)
+    | (with_reducible apply NoZero.ite')
+    | (with_reducible exact NoZero.liftR _)
+    | (with_reducible exact NoZero.read _)
+    | (with_reducible exact NoZero.readPair _)
+    | (with_reducible exact NoZero.write _ _)
+    | (with_reducible exact NoZero.ksBase)
+    | (with_reducible exact NoZero.curCpu)
+    | (with_reducible exact NoZero.frameMasks)
+    | (intro; try dsimp only)
+    | (with_reducible apply R.ipc.cancel_ipc_nz)
+    | (with_reducible apply R.obj.Tcb.reg_nz)
+    | (with_reducible apply R.obj.Tcb.set_reg_nz)
+    | (with_reducible apply R.obj.Tcb.state_nz)
+    | (with_reducible apply R.sched.dequeue_nz)
+    | (with_reducible apply R.sched.release_remove_nz)
+    | (with_reducible apply R.sched.set_thread_state_nz)
+    | (with_reducible apply R.schedcontext.cancel_yield_to_nz)
+    | (with_reducible apply R.vcpu.cancel_run_nz)
+    | (simp only [reif_nz])
+    | split
+    | (exact trivial)
+    | (dsimp only))
+
 @[irreducible] noncomputable def R.schedcontext.unbind_reply (sc : obj.Sc) : SProg Unit := do
   let b ← SProg.liftR (obj.Sc.is_null sc)
   if b then do
@@ -402,45 +466,6 @@ variable {S : Type} {A : Type} (mS : machine.Store S) (mA : machine.Arch A)
     | (with_reducible apply R.sched.dequeue_nz)
     | (with_reducible apply R.sched.release_remove_nz)
     | (with_reducible apply R.sched.reschedule_required_nz)
-    | (simp only [reif_nz])
-    | split
-    | (exact trivial)
-    | (dsimp only))
-
-@[irreducible] noncomputable def R.syscall.check_interrupt (irq : Std.U64) : SProg Unit := do
-  if irq != syscall.NO_IRQ then do
-    R.interrupt.handle_interrupt irq
-  else do
-    pure (())
-
-@[reif_simps] theorem R.syscall.check_interrupt_eq (irq : Std.U64) (sS : S) (aA : A) :
-    interp mS mA (R.syscall.check_interrupt irq) sS aA =
-      (fl4_core_a64.syscall.check_interrupt mS mA sS aA irq >>= fun r => ok ((), r.1, r.2)) := by
-  unfold R.syscall.check_interrupt
-  simp only [reif_simps, fl4_core_a64.syscall.check_interrupt]
-  repeat' (first
-    | (with_reducible apply bind_congr_r; intro x; try (rcases (x : (capability.Cap × capability.Cap) × S × A) with ⟨⟨_, _⟩, _, _⟩))
-    | reif_step)
-  all_goals (try (simp_all only [reduceCtorEq]; done))
-  all_goals (try (injections; subst_vars; (repeat' reif_step); done))
-  all_goals (exfalso; simp only [*, reduceCtorEq] at *)
-
-@[reif_nz] theorem R.syscall.check_interrupt_nz (irq : Std.U64) : NoZero (R.syscall.check_interrupt irq) := by
-  unfold R.syscall.check_interrupt
-  try simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret]
-  repeat' (first
-    | (with_reducible apply NoZero.sbind)
-    | (with_reducible apply NoZero.blk)
-    | (with_reducible apply NoZero.ite')
-    | (with_reducible exact NoZero.liftR _)
-    | (with_reducible exact NoZero.read _)
-    | (with_reducible exact NoZero.readPair _)
-    | (with_reducible exact NoZero.write _ _)
-    | (with_reducible exact NoZero.ksBase)
-    | (with_reducible exact NoZero.curCpu)
-    | (with_reducible exact NoZero.frameMasks)
-    | (intro; try dsimp only)
-    | (with_reducible apply R.interrupt.handle_interrupt_nz)
     | (simp only [reif_nz])
     | split
     | (exact trivial)

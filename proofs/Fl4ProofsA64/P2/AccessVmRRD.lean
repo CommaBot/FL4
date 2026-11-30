@@ -509,19 +509,10 @@ theorem rr_dr {rptr ep : U64} (Q : VmRPre st ar K T Cs Ω H Sg Rp Scs Nt Z Ac Lo
     exact hRtT hu0
   have esct : L.mem (rrX (L := L) s v n) (scA (L.curW s)) = L.mem s (scA (L.curW s)) :=
     rrX_tcb hN hT hcT v n hcT (Kx := 3464#u64) (by simp) (by simp) (fun _ => by simp)
-  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) := by
-    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))
-      layout.node.TIMER_MIN) = _
-    rw [rrX_nodeAt]
-    exact rrX_node hN hc hcT v n (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
-      (by simp [layout.node.TIMER_MIN, layout.node.CUR_TIME]) (by simp [layout.node.TIMER_MIN, layout.node.CONSUMED])
-  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) := by
-    show L.mem (rrX (L := L) s v n) (L.nodeAt (rrX (L := L) s v n) (L.cpu (rrX (L := L) s v n))
-      layout.node.RELEASE_HEAD) = _
-    rw [rrX_nodeAt]
-    exact rrX_node hN hc hcT v n (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
-      (by simp [layout.node.RELEASE_HEAD, layout.node.CUR_TIME])
-      (by simp [layout.node.RELEASE_HEAD, layout.node.CONSUMED])
+  have etm : L.mem (rrX (L := L) s v n) (tmA (L := L) (rrX (L := L) s v n)) = L.mem s (tmA (L := L) s) :=
+    rrX_tm hN hc hcT v n  -- a64 (P2-A64X gen 4)
+  have erh : L.mem (rrX (L := L) s v n) (rhA (L := L) (rrX (L := L) s v n)) = L.mem s (rhA (L := L) s) :=
+    rrX_rh hN hc hcT v n  -- a64 (P2-A64X gen 4)
   have rp := hO.rp rptr hrR
   have hrK := Q.hRp rptr hrR
   have hE := vm_epP P.bxi hpE

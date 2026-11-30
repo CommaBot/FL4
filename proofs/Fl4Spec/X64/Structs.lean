@@ -124,7 +124,9 @@ inductive ArchCap where
   | eptCap (ref : ObjRef) (level : Nat) (mapped : Option (Asid × VSpaceRef))
   | asidPoolCap (acapAsidPool : ObjRef) (acapAsidBase : Asid)
   | asidControlCap
-  | ioPortCap (acapIoPortFirstPort : IoPort) (acapIoPortLastPort : IoPort)
+  /-- The owner `acapIoPortVcpu` (seL4 `capIOPortVPID`, FL4 `Cap::IoPort.vcpu`) is the FL4 VCPU extension (decision
+  Q2, VIRT-PLAN.md §3.3.1): the VCPU the range was granted to by EnableIOPort, `none` for a fresh cap. -/
+  | ioPortCap (acapIoPortFirstPort : IoPort) (acapIoPortLastPort : IoPort) (acapIoPortVcpu : Option ObjRef)
   | ioPortControlCap
   | pageCap (isDevice : Bool) (ref : ObjRef) (acapRights : CapRights) (mapType : VMMapType)
       (size : VMPageSize) (mapped : Option (Asid × VSpaceRef))
@@ -147,11 +149,11 @@ def ArchCap.acapAsidBase : ArchCap → Asid
   | _ => undefined
 /-- l4v: Arch_Structs_A.X64_A.acap_io_port_first_port (selector). -/
 def ArchCap.acapIoPortFirstPort : ArchCap → IoPort
-  | .ioPortCap f _ => f
+  | .ioPortCap f _ _ => f
   | _ => undefined
 /-- l4v: Arch_Structs_A.X64_A.acap_io_port_last_port (selector). -/
 def ArchCap.acapIoPortLastPort : ArchCap → IoPort
-  | .ioPortCap _ l => l
+  | .ioPortCap _ l _ => l
   | _ => undefined
 /-- l4v: Arch_Structs_A.X64_A.acap_rights (selector). -/
 def ArchCap.acapRights : ArchCap → CapRights
@@ -296,7 +298,7 @@ def archObjSize : ArchCap → Nat
   | .eptCap _ _ _ => tableSize
   | .asidPoolCap _ _ => pageBits
   | .asidControlCap => 0
-  | .ioPortCap _ _ => 0
+  | .ioPortCap _ _ _ => 0
   | .ioPortControlCap => 0
   | .pageCap _ _ _ _ sz _ => pageBitsForSize sz
   | .pageTableCap _ _ => tableSize
@@ -310,7 +312,7 @@ def archCapIsDevice : ArchCap → Bool
   | .vcpuCap _ | .eptCap _ _ _ => false
   | .asidPoolCap _ _ => false
   | .asidControlCap => false
-  | .ioPortCap _ _ => false
+  | .ioPortCap _ _ _ => false
   | .ioPortControlCap => false
   | .pageCap isDev _ _ _ _ _ => isDev
   | .pageTableCap _ _ => false
@@ -355,7 +357,7 @@ def aobjRef : ArchCap → Option ObjRef
   | .vcpuCap p | .eptCap p _ _ => some p
   | .asidPoolCap x _ => some x
   | .asidControlCap => none
-  | .ioPortCap _ _ => none
+  | .ioPortCap _ _ _ => none
   | .ioPortControlCap => none
   | .pageCap _ x _ _ _ _ => some x
   | .pageDirectoryCap x _ => some x

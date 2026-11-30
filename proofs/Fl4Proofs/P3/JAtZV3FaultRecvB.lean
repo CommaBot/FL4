@@ -47,71 +47,7 @@ noncomputable section
 section
 open Fl4Proofs.P3.Sched
 
-/-- **What `JAtZV3.ofBS` asks of the spec step** (module docstring). -/
-def ZvK (σ σ' : Fl4Spec.State Unit) : Prop :=
-  (∀ p ao, σ.kheap p = some (.archObj ao) → σ'.kheap p = σ.kheap p) ∧
-  (∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko) ∧
-  (∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
-    ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM) ∧
-  (∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
-    σ.kheap p = some (.archObj (.vcpu vs)))
-
 variable {σ σ1 σ2 σ3 : Fl4Spec.State Unit}
-
-theorem ZvK.trans (h1 : ZvK σ1 σ2) (h2 : ZvK σ2 σ3) : ZvK σ1 σ3 := by
-  obtain ⟨a1, b1, c1, d1⟩ := h1
-  obtain ⟨a2, b2, c2, d2⟩ := h2
-  refine ⟨fun p ao hp => ?_, fun o ko hk => ?_, fun o x hk hx => ?_, fun p vs hp => d1 p vs (d2 p vs hp)⟩
-  · have e1 := a1 p ao hp
-    rw [a2 p ao (by rw [e1]; exact hp), e1]
-  · obtain ⟨k2, hk2, e2⟩ := b2 o ko hk
-    obtain ⟨k1, hk1, e1⟩ := b1 o k2 hk2
-    exact ⟨k1, hk1, e2.trans e1⟩
-  · obtain ⟨x2, hk2, hx2⟩ := c2 o x hk hx
-    exact c1 o x2 hk2 hx2
-
-theorem ZvK.of_kheap (h : σ2.kheap = σ1.kheap) : ZvK σ1 σ2 :=
-  ⟨fun _ _ _ => by rw [h], fun o ko hk => ⟨ko, by rw [← h]; exact hk, rfl⟩,
-    fun o x hk hx => ⟨x, by rw [← h]; exact hk, hx⟩, fun p vs hp => by rw [← h]; exact hp⟩
-
-/-- One object rewritten (module docstring). -/
-theorem zvk_upd {c : Fl4Spec.ObjRef} {o o' : Fl4Spec.KernelObject} (hk : σ.kheap c = some o)
-    (hb : Fl4Spec.objBits o' = Fl4Spec.objBits o) (hna : ∀ ao, o ≠ .archObj ao) (hno : ∀ ao, o' ≠ .archObj ao)
-    (hr : ∀ y, o' = .tcb y → y.tcbState = .runningVM → ∃ x, o = .tcb x ∧ x.tcbState = .runningVM) :
-    ZvK σ (Notif.updK σ c o') := by
-  refine ⟨fun p ao hp => ?_, fun q ko hq => ?_, fun q x' hq hx => ?_, fun p vs hp => ?_⟩
-  · have hpc : p ≠ c := fun e => by rw [e, hk] at hp; exact hna ao (Option.some.inj hp)
-    simp [Notif.updK, hpc]
-  · by_cases e : q = c
-    · subst e
-      simp only [Notif.updK, Function.update_self, Option.some.injEq] at hq
-      subst hq
-      exact ⟨o, hk, hb⟩
-    · exact ⟨ko, by simpa [Notif.updK, e] using hq, rfl⟩
-  · by_cases e : q = c
-    · subst e
-      simp only [Notif.updK, Function.update_self, Option.some.injEq] at hq
-      obtain ⟨x, rfl, hx0⟩ := hr x' hq hx
-      exact ⟨x, hk, hx0⟩
-    · exact ⟨x', by simpa [Notif.updK, e] using hq, hx⟩
-  · by_cases e : p = c
-    · subst e
-      simp only [Notif.updK, Function.update_self, Option.some.injEq] at hp
-      exact absurd hp (hno _)
-    · simpa [Notif.updK, e] using hp
-
-/-- A `TCX` change makes no `runningVM` thread. -/
-theorem tcx_runVM {r t p : Fl4Spec.ObjRef} {x : Fl4Spec.Tcb} {st : Fl4Spec.ThreadState}
-    {bn : Option Fl4Spec.ObjRef} {fl : Option Fl4Spec.Fault} {ar : Fl4Spec.ArchTcb} (h : TCX r t p x st bn fl ar)
-    (hs : st = .runningVM) : x.tcbState = .runningVM := by
-  subst hs
-  rcases h with ⟨⟨e, -⟩ | ⟨-, -, h | h⟩, -⟩ | ⟨-, -, -, h | h | h⟩
-  · exact e.symm
-  · cases h
-  · cases h
-  · cases h
-  · cases h
-  · exact h.symm
 
 /-- **A wake frame keeps the VM epoch's spec side** (module docstring). -/
 theorem zvk_dwfr {r t : Fl4Spec.ObjRef} (F : DWFr r t σ1 σ2) : ZvK σ1 σ2 := by
@@ -196,15 +132,6 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 section
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1
-
-/-- ScSignalBoundJ's `recvReplyHyp_holds` at one `JAtZB` state (module docstring). -/
-theorem JAtZB.recvReplyB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) :
-    ∀ d ∈ Z.R, ∀ xr t xt, σ.kheap d.bv = some (.reply xr) →
-      xr.replyTcb = some t → σ.kheap t = some (.tcb xt) → Fl4Spec.receiveBlocked xt.tcbState = true →
-      Detached Z.C Lst d ∧ L.mem s (rNextA d) = 0#u64 ∧ L.mem s (rPrevA d) = 0#u64 := by
-  intro d hd xr t xt hx ht hxt hrb
-  obtain ⟨hn, hp⟩ := J.rrecv d hd ⟨xr, t, xt, hx, ht, hxt, hrb⟩
-  exact ⟨detached_of_next0 J.call (fun r hr => (J.rp.align r hr).2.1) hn, hn, hp⟩
 
 end
 
