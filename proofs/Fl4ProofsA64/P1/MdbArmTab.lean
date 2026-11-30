@@ -12,6 +12,8 @@ every DF-family `ArmQ` top).
   offsets `≥ 772352`); `DfW` has no SC and no endpoint words.
 * **`ArmQI.ofW`** (the generic wrapper's core): `SysL ∧ SymL ∧ BlkOK` at the arm's end, a `W` footprint with no table
   word and `OSKeep` give `ArmQI` at the decode's own heap and slots (`VcCap` by `CapInv.keepO`).
+* (gen 143) **`TabKeep.ofW`** (the shared MdbTabKeep frame from such a footprint; S1A gen 7's statement, moved here)
+  and **`ArmQI.ofWK`** (`ArmQI ∧ TabKeep` from `ofW`'s hypotheses).
 
 Named premises: none. Case facts: none new.
 -/
@@ -96,6 +98,21 @@ theorem ArmQI.ofW {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 →
   have ht := tab_of_w hvr w hW
   ⟨H, OS, hS.1, hS.2, ⟨Ac', hb⟩, fun h => CapInv.keepO h k, PoolOff.ofTab w.1 ht, PoolNamed.ofTab w.1 ht k,
     fun _ => PoolIdx.ofTab w.1 ht k⟩
+
+/-- **`TabKeep` from a footprint with no table word** (MdbArmTab's `tab_of_w`). -/
+theorem TabKeep.ofW {Ω Sg Scs Vc' Ub' Pt' : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {s s' : S}
+    (hvr : VrOK Ω Sg Scs Z OS Vc' Ub' (L.ksb s) Pt') (w : WritesIn st s s' W) (hW : ∀ b, W b → ¬ AsW (L.ksb s) b) :
+    TabKeep st s s' :=
+  ⟨w.1, tab_of_w hvr w hW⟩
+
+/-- (gen 143) **`ArmQI.ofW` with the table frame exported**: the same hypotheses give `ArmQI ∧ TabKeep`. -/
+theorem ArmQI.ofWK {Ω Sg Scs Vc' Ub Pt : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {Ac' : Set U64} {s s' : S}
+    (hvr : VrOK Ω Sg Scs Z OS Vc' Ub (L.ksb s) Pt) (w : WritesIn st s s' W)
+    (hW : ∀ b, W b → ¬ AsW (L.ksb s) b) (k : OSKeep st OS s s')
+    (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' :=
+  ⟨ArmQI.ofW hvr w hW k hS hb, TabKeep.ofW hvr w hW⟩
 
 end ST
 end R

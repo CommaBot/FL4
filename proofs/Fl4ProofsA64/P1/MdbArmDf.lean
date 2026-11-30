@@ -14,6 +14,10 @@ shared wrapper, each arm a short instance).
   invariant with `BlkOK` by `blk_wrT`), TCB SetFlags (**`flags_armQI`**, MdbRegL's `flagsDFK`: the caller's
   `RESTART` kept to the final `RUNNING` write, QueueInvAll's `running_bxi`), VCPU ReadReg (**`vcRead_armQI`**,
   MdbVcRdL's `decode_read_reg.dfK` with `reply1.dfK`).
+* (gen 143, Architect 06:55Z) **The frame exported**: `ArmQI.ofDFK` and the `…_armQIK` tops post
+  `ArmQI ∧ TabKeep ∧ OSKeep` (MdbTabKeep's `TabKeep` by MdbArmTab's `ArmQI.ofWK`; `OSKeep` the one the wrapper
+  computes; `TabKeep.refl` / `OSKeep.rfl'` on the unchanged exits). The bodies moved there; `ArmQI.ofDF` and the
+  `…_armQI` tops are their `.1` projections, statements unchanged.
 
 Named premises: none. Case facts: none new. `hvr` is the entry record's `DelIn.del.vr`.
 -/
@@ -34,15 +38,15 @@ namespace ST
 
 variable {OS Vc : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
 
-/-- **The DF-family wrapper** (module docstring). -/
-theorem ArmQI.ofDF {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+/-- (gen 143) **`ofDF` with `TabKeep ∧ OSKeep` exported** (the body of `ofDF`, moved). -/
+theorem ArmQI.ofDFK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot : U64} {Ko : Set Nat} {Ac' : Set U64} {s s' : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (d : DF st H Cs (L.curW s) Ko s s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQI st H Cs OS Vc ia ie s s' := by
+    ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' := by
   obtain ⟨Q, Rq, q⟩ := D.bxi.1
   have hSg := D.bxi.blk.2.2.2.2
   have F : TabF st H Cs OS s := TabF.of hvr q B.ly.ksw P.core0
@@ -52,10 +56,41 @@ theorem ArmQI.ofDF {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : A
         (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1 h2
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
-  exact ArmQI.ofW hvr d.w (fun b hd => DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd) k
-    (SysL.df P D.bxi D.run (fun o _ hl y hy => B.ly.kslo o hl y hy) B Y d) hb
+  exact (fun h => ⟨h.1, h.2, k⟩) (ArmQI.ofWK hvr d.w
+    (fun b hd => DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd) k
+    (SysL.df P D.bxi D.run (fun o _ hl y hy => B.ly.kslo o hl y hy) B Y d) hb)
+
+/-- **The DF-family wrapper** (module docstring). -/
+theorem ArmQI.ofDF {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {Ko : Set Nat} {Ac' : Set U64} {s s' : S}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (d : DF st H Cs (L.curW s) Ko s s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQI st H Cs OS Vc ia ie s s' :=
+  (ArmQI.ofDFK D P B Y hvr d hb).1
 
 /-! ## Domain -/
+
+/-- (gen 143) **`domain_armQI` with `TabKeep ∧ OSKeep` exported** (the body of `domain_armQI`, moved). -/
+theorem syscall.decode_invocation.domain_armQIK (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .Domain extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot .Domain blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  split
+  · refine (WP.spec_ok _).mpr ?_
+    exact (show ArmQI st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
+      ⟨ArmQI.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+  · exact WP.spec_mono (domain.decode.dfK hA s a lbl len buf extra D) fun r d => by
+      obtain ⟨r, s', a'⟩ := r
+      exact ArmQI.ofDFK D P B Y hvr d.1 d.2
 
 /-- **The Domain arm of `decode_invocation` to `ArmQI`** (module docstring). -/
 theorem syscall.decode_invocation.domain_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -65,15 +100,9 @@ theorem syscall.decode_invocation.domain_armQI (hA : P0.ArchTotal ar) {s : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .Domain blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
-  unfold syscall.decode_invocation
-  step with sched.cur_thread.spec as ⟨ct, _⟩
-  split
-  · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQI st H Cs OS Vc ia ie s s from ArmQI.refl B Y D.bxi.blk)
-  · exact WP.spec_mono (domain.decode.dfK hA s a lbl len buf extra D) fun r d => by
-      obtain ⟨r, s', a'⟩ := r
-      exact ArmQI.ofDF D P B Y hvr d.1 d.2
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.domain_armQIK hA D P B Y hvr a lbl len blk call don fp buf)
+    fun _ h => h.1
 
 /-- `domain_armQI`'s projection to `ArmQ`. -/
 theorem syscall.decode_invocation.domain_armQ (hA : P0.ArchTotal ar) {s : S}
@@ -89,6 +118,21 @@ theorem syscall.decode_invocation.domain_armQ (hA : P0.ArchTotal ar) {s : S}
 
 /-! ## IRQ Ack and TCB SetTLSBase -/
 
+/-- (gen 143) **`irqAck_armQI` with `TabKeep ∧ OSKeep` exported** (the body of `irqAck_armQI`, moved). -/
+theorem syscall.decode_invocation.irqAck_armQIK (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {irq : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.IRQAckIRQ) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.IrqHandler irq) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  exact WP.spec_mono (interrupt.decode_irq_handler.ackDFK hA D a irq hl) fun r d => by
+    obtain ⟨r, s', a'⟩ := r
+    exact ArmQI.ofDFK D P B Y hvr d.1 d.2
+
 /-- **The IrqHandler arm at Ack to `ArmQI`** (MdbLiveX's `ackDFK`). -/
 theorem syscall.decode_invocation.irqAck_armQI (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {irq : U64}
@@ -97,12 +141,28 @@ theorem syscall.decode_invocation.irqAck_armQI (hA : P0.ArchTotal ar) {s : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.IRQAckIRQ) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.IrqHandler irq) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.irqAck_armQIK hA D P B Y hvr a hl len blk call don fp buf)
+    fun _ h => h.1
+
+/-- (gen 143) **`tls_armQI` with `TabKeep ∧ OSKeep` exported** (the body of `tls_armQI`, moved). -/
+theorem syscall.decode_invocation.tls_armQIK (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {t : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetTLSBase) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
-  exact WP.spec_mono (interrupt.decode_irq_handler.ackDFK hA D a irq hl) fun r d => by
-    obtain ⟨r, s', a'⟩ := r
-    exact ArmQI.ofDF D P B Y hvr d.1 d.2
+  split
+  · refine (WP.spec_ok _).mpr ?_
+    exact (show ArmQI st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
+      ⟨ArmQI.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+  · exact WP.spec_mono (tcb.decode.tlsDFK hA D hl) fun r d => by
+      obtain ⟨_, s', a'⟩ := r
+      exact ArmQI.ofDFK D P B Y hvr d.1 d.2
 
 /-- **The Thread arm at SetTLSBase to `ArmQI`** (MdbLiveX's `tlsDFK`). -/
 theorem syscall.decode_invocation.tls_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -112,15 +172,28 @@ theorem syscall.decode_invocation.tls_armQI (hA : P0.ArchTotal ar) {s : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetTLSBase) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.tls_armQIK hA D P B Y hvr a hl len blk call don fp buf)
+    fun _ h => h.1
+
+/-- (gen 143) **`pac_armQI` with `TabKeep ∧ OSKeep` exported** (the body of `pac_armQI`, moved). -/
+theorem syscall.decode_invocation.pac_armQIK (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {t : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetPACKeys) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   split
   · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQI st H Cs OS Vc ia ie s s from ArmQI.refl B Y D.bxi.blk)
-  · exact WP.spec_mono (tcb.decode.tlsDFK hA D hl) fun r d => by
+    exact (show ArmQI st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
+      ⟨ArmQI.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+  · exact WP.spec_mono (tcb.decode.pacDFK hA D hl) fun r d => by
       obtain ⟨_, s', a'⟩ := r
-      exact ArmQI.ofDF D P B Y hvr d.1 d.2
+      exact ArmQI.ofDFK D P B Y hvr d.1 d.2
 
 /-- **The Thread arm at SetPACKeys to `ArmQI`** (MdbPacL's `pacDFK`). -/
 theorem syscall.decode_invocation.pac_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -130,15 +203,28 @@ theorem syscall.decode_invocation.pac_armQI (hA : P0.ArchTotal ar) {s : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetPACKeys) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.pac_armQIK hA D P B Y hvr a hl len blk call don fp buf)
+    fun _ h => h.1
+
+/-- (gen 143) **`flags_armQI` with `TabKeep ∧ OSKeep` exported** (the body of `flags_armQI`, moved). -/
+theorem syscall.decode_invocation.flags_armQIK (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {t : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetFlags) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   split
   · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQI st H Cs OS Vc ia ie s s from ArmQI.refl B Y D.bxi.blk)
-  · exact WP.spec_mono (tcb.decode.pacDFK hA D hl) fun r d => by
+    exact (show ArmQI st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
+      ⟨ArmQI.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+  · exact WP.spec_mono (tcb.decode.flagsDFK hA D hl) fun r d => by
       obtain ⟨_, s', a'⟩ := r
-      exact ArmQI.ofDF D P B Y hvr d.1 d.2
+      exact ArmQI.ofDFK D P B Y hvr d.1 d.2
 
 /-- **The Thread arm at SetFlags to `ArmQI`** (MdbRegL's `flagsDFK`). -/
 theorem syscall.decode_invocation.flags_armQI (hA : P0.ArchTotal ar) {s : S}
@@ -148,25 +234,19 @@ theorem syscall.decode_invocation.flags_armQI (hA : P0.ArchTotal ar) {s : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetFlags) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
-  unfold syscall.decode_invocation
-  step with sched.cur_thread.spec as ⟨ct, _⟩
-  split
-  · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQI st H Cs OS Vc ia ie s s from ArmQI.refl B Y D.bxi.blk)
-  · exact WP.spec_mono (tcb.decode.flagsDFK hA D hl) fun r d => by
-      obtain ⟨_, s', a'⟩ := r
-      exact ArmQI.ofDF D P B Y hvr d.1 d.2
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.flags_armQIK hA D P B Y hvr a hl len blk call don fp buf)
+    fun _ h => h.1
 
-/-- **The `Vcpu` arm at ReadReg to `ArmQI`** (MdbVcRdL's `decode_read_reg.dfK`). -/
-theorem syscall.decode_invocation.vcRead_armQI (hA : P0.ArchTotal ar) {s : S}
+/-- (gen 143) **`vcRead_armQI` with `TabKeep ∧ OSKeep` exported** (the body of `vcRead_armQI`, moved). -/
+theorem syscall.decode_invocation.vcRead_armQIK (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {vc : U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUReadReg) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ⦄ := by
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   unfold vcpu.decode
@@ -176,7 +256,19 @@ theorem syscall.decode_invocation.vcRead_armQI (hA : P0.ArchTotal ar) {s : S}
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
   exact WP.spec_mono (vcpu.decode_read_reg.dfK hA D a vc len call buf) fun r d => by
     obtain ⟨_, s', a'⟩ := r
-    exact ArmQI.ofDF D P B Y hvr d.1 d.2
+    exact ArmQI.ofDFK D P B Y hvr d.1 d.2
+
+/-- **The `Vcpu` arm at ReadReg to `ArmQI`** (MdbVcRdL's `decode_read_reg.dfK`). -/
+theorem syscall.decode_invocation.vcRead_armQI (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt Vc' Ub Pt : Set U64} {vc : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUReadReg) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.vcRead_armQIK hA D P B Y hvr a hl len blk call don fp buf)
+    fun _ h => h.1
 
 end ST
 end R
