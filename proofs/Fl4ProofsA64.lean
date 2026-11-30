@@ -514,3 +514,5 @@ import Fl4ProofsA64.P2.SlJLayA
 import Fl4ProofsA64.P2.S1bLay
 import Fl4ProofsA64.P2.S1bIrq
 import Fl4ProofsA64.P2.S1bVcpu
+import Fl4ProofsA64.P1.BXIReOmega
+import Fl4ProofsA64.P2.S1bOmega

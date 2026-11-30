@@ -1776,6 +1776,27 @@ AArch64 delta: the ASID table's 128 entries (`asidT`). No premises beyond the th
              ('    exact ⟨h.region_tcb ht ⟨by unfold fld at hv; omega',
               '    exact ⟨h.slj_region_tcb6 h6 ht ⟨by unfold fld at hv; omega')],
 }
+# gen 3: x86_64 `P1/FastFaultEntU.lean`'s `BXI.reΩ` only (the fault-path lemmas after it are cut), as the new A64 P1
+# module `P1/BXIReOmega.lean` (the `∈ Ω` half of `AsidOff` at `Heap.omega` with the ASID-table words added,
+# `P2/S1bOmega.lean`). AArch64 delta: the kernel-state globals' bound `13568 -> 223488` (`SgOK.ksΩ`).
+MODULES['../P1/FastFaultEntU@../P1/BXIReOmega'] = {
+    'cut': [('/-\n# The fault fast path\'s reads', 'import Fl4Proofs.P1.FastTailFault'),
+            ('variable {A : Type _} (ar : machine.Arch A)', 'end\n\nend Fl4Proofs.P1')],
+    'head': '''/-
+# P1 (AArch64, A64-P3 S1b gen 3): `BXI` over another word set
+
+x86_64 `P1/FastFaultEntU.lean`'s `BXI.reΩ` (its first declaration; the fault-path lemmas after it are not ported):
+`BXI` moves from `Ω` to any `Ω'` whose words are `Ω` words or words of a set `V` placed like kernel words (outside
+the TCBs and nodes, off the endpoints and notifications), that holds the frame words `Sg` and the kernel-state
+globals. Every invariant of `BXI` reads `Ω` only through "an `Ω` word is outside the TCBs / nodes / endpoints"
+(anti-monotone) or "these words are `Ω` words" (`Sg`, the SCs' words, the block). The A64 layout bridge
+(`P2/S1bOmega.lean`) takes `Ω' = Heap.omega H ∪` the ASID-table words (x86_64's `OmegaU`), so `AsidOff Ω' Sg` holds.
+AArch64 delta: the globals' bound 223488 (`SgOK.ksΩ`). No premises beyond the theorem's hypotheses.
+-/
+''',
+    'imports': {'Fl4Proofs.P1.FastTailFault': 'Fl4ProofsA64.P1.QueueBudget2'},
+    'subs': [('13568', '223488')],
+}
 # --- end A64-S1B ---
 
 if __name__ == '__main__':
