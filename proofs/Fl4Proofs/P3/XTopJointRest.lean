@@ -16,6 +16,10 @@ closure** (`JStepHyps`, XTopJointStep), in the SC family's pattern
   P1's `BlkOK` after (`set_thread_state.restart_ok`).
 
 (mmuAD gen 42b3) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `inSlot_keeps` (as `inSlot_keepsB`); (gen 42b4) `ins_utcG`, `live_slotT`; each `JAtZ` name (or the unsuffixed name) is a one-line corollary via `JAtZ.toB` with its statement unchanged.
+
+(mmuAD gen 42b63, the Architect's ruling 08:57Z item 2) Over `JAtZB` in place: `JAtZB.cn_utc` (`JAtZ.cn_utc` its
+corollary), **`JAtZB.slotOfCs`** (`jowes_slotOf`'s proof; `jowes_slotOf` its instance) and **`JAtZB.cnCs`** (`jowes_cn`'s
+proof; `jowes_cn` its instance), for the CNode-only step at the VM record. Statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointStep
 import Fl4Proofs.P3.ScJointRest
@@ -677,9 +681,9 @@ move, mutate or rotate, `JStepHyps.cslot`): each untyped cap after comes
 from one before (`UtSrc`), the slots written lie in live CNodes
 (`DestLive`), so miss every childless untyped region, and the free parts
 miss every slot (`RegionFree`). -/
-theorem JAtZ.cn_utc {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.cn_utc {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost}
     (W : List Fl4Spec.CslotPtr)
     (hW : ∀ sl ∈ W, ∃ p r, sl.1 = p.bv ∧ Z.th p = some (.cnode r) ∧ sl.2.length = r ∧
       DestLive Z.th (L.mem s) (L.ksb s) p)
@@ -746,6 +750,23 @@ theorem JAtZ.cn_utc {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} 
       fun _ h0 => absurd hch h0,
       fun g => by rw [hna]; exact U.dwReg (B g), fun g => by rw [hgp]; exact U.gReg (B g)⟩
 
+/-- `JAtZB.cn_utc` at `JAtZ` (mmuAD gen 42b63: via `JAtZ.toB`). -/
+theorem JAtZ.cn_utc {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit} {G' : MdbGhost}
+    (W : List Fl4Spec.CslotPtr)
+    (hW : ∀ sl ∈ W, ∃ p r, sl.1 = p.bv ∧ Z.th p = some (.cnode r) ∧ sl.2.length = r ∧
+      DestLive Z.th (L.mem s) (L.ksb s) p)
+    (hcW : ∀ y, IsSlot Z.th y → (∀ sl ∈ W, y ≠ cslotAddr sl) → capV (L.mem s') y = capV (L.mem s) y)
+    (hoW : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ sl ∈ W)
+    (hUS : UtSrc Z.th (L.mem s) (L.mem s') σ σ')
+    (hw : P1.WritesIn st s s' (InSlot Z.th))
+    (hgp : σ'.archState.x64GlobalPml4 = σ.archState.x64GlobalPml4)
+    (hM' : MdbLinks Z.th (L.mem s') G') :
+    ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s') (cslotAddr sl) = ok (.Untyped p sb fi dev) → dev = false →
+      UtCapP3 (L := L) arI Z.th s' σ' G' sl p sb fi :=
+  J.toB.cn_utc arI W hW hcW hoW hUS hw hgp hM'
+
 theorem JOwesD.toOwes {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {s s' : S} {a a' : A}
     {σ σ' : Fl4Spec.State Unit} (h : JOwesD (L := L) arI AR th s a σ s' a' σ') : JOwes (L := L) arI AR th s a σ s' a' σ' :=
   fun Z H Cs Ac Lst D hth J hX' => let ⟨Ac', Lst', R⟩ := h Z H Cs Ac Lst D hth J hX'; ⟨Ac', Lst', D, R⟩
@@ -766,24 +787,22 @@ def SlotRest (Z : XSets) (s s' : S) (σ σ' : Fl4Spec.State Unit) : Prop :=
       UtCapP3 (L := L) arI Z.th s' σ' Z.G sl p sb fi)
 
 set_option maxHeartbeats 4000000 in
-/-- **A slot step's `JOwesCs` from `SlotRest`**: FL4 writes slot words only
-(`inSlot_keeps`), the spec changes CNodes only (`CnStep`, SpecKeepC); the
-CSpace fields by `jcs_slot` (`DelInv` kept by the step, the objects' kinds kept, `KSz`). -/
-theorem jowes_slotOf {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : MdbGhost} (s s' : S) (a : A)
-    (σ σ' : Fl4Spec.State Unit) (hcn : Ipc.CnK σ σ') (hkc : KeepC σ σ') (hw : P1.WritesIn st s s' (InSlot th))
-    {kb : U64} (hFI : FinInv th (L.mem s') σ' G') (hMO : MdbOKV kb (L.mem s') G') (hkz : KSz σ σ')
-    (hTK : TypedKept th (L.mem s) (L.mem s'))
-    (hT3 : ∀ t, th t = some .tcb → capAt (L.mem s') (slotOf t 3) = capAt (L.mem s) (slotOf t 3))
-    (hT2 : ∀ t, th t = some .tcb → capAt (L.mem s') (slotOf t 2) = capAt (L.mem s) (slotOf t 2))
-    (hDl : DelInv th (L.mem s) → DelInv th (L.mem s'))
-    (hR : ∀ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64), Z.th = th →
-      JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ → XTopAt (L := L) AR { Z with G := G' } s' a σ' →
-      SlotRest (L := L) arI { Z with G := G' } s s' σ σ') :
-    JOwesCsD (L := L) arI AR th G' s a σ s' a σ' := by
-  intro Z H Cs Ac Lst D hth J hX'
-  subst hth
+/-- **A slot step's `JCs` / `JRest` at `JAtZB` from `SlotRest`** (mmuAD gen 42b63, the Architect's ruling 08:57Z item 2:
+`jowes_slotOf`'s proof moved in place; `jowes_slotOf` is its `JAtZ.toB` instance). -/
+theorem JAtZB.slotOfCs {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {G' : MdbGhost} {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hcn : Ipc.CnK σ σ') (hkc : KeepC σ σ') (hw : P1.WritesIn st s s' (InSlot Z.th))
+    {kb : U64} (hFI : FinInv Z.th (L.mem s') σ' G') (hMO : MdbOKV kb (L.mem s') G') (hkz : KSz σ σ')
+    (hTK : TypedKept Z.th (L.mem s) (L.mem s'))
+    (hT3 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 3) = capAt (L.mem s) (slotOf t 3))
+    (hT2 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 2) = capAt (L.mem s) (slotOf t 2))
+    (hDl : DelInv Z.th (L.mem s) → DelInv Z.th (L.mem s'))
+    (hX' : XTopAt (L := L) AR { Z with G := G' } s' a σ') (hR : SlotRest (L := L) arI { Z with G := G' } s s' σ σ') :
+    JCs (L := L) { Z with G := G' } s' σ' ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JRest (L := L) arI { Z with G := G' } H Cs Ac' Lst' D s' σ' := by
   have hC := CnStep.of_cnK hcn
-  obtain ⟨k1, k2, kb, k3, k4⟩ := inSlot_keeps arI J hw
+  obtain ⟨k1, k2, kb, k3, k4⟩ := inSlot_keepsB arI J hw
   have ck : Sched.CKeep σ σ' := ⟨fun q y n hq => ⟨y, hC.sc.2 hq, rfl⟩, fun q x hq => ⟨x, (hC.look (fun _ _ e => by cases e) (fun _ e => by cases e)).2 hq,
     rfl, rfl⟩, fun p x n hp => ⟨x, hC.sc.1 hp⟩⟩
   have yk : YKeep σ σ' := ⟨fun p x hp => let ⟨y, hy, hc⟩ := hC.tcbF hp; ⟨y, hy, hc.yld⟩, fun p x n hp => ⟨x, hC.sc.2 hp, rfl⟩,
@@ -792,7 +811,7 @@ theorem jowes_slotOf {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : Md
   obtain ⟨hCR', hRP'⟩ := CallRel.carry J.call J.rp ⟨k3, k4⟩ hw.1 ck
   have hRF' := RFree.carry J.rfree J.call k4 ck
   have hRR' := J.rrecv.frame k4 hC.toHStep.khrb
-  obtain ⟨hCK, hUK, horig, hutc⟩ := hR Z H Cs Ac Lst D rfl J hX'
+  obtain ⟨hCK, hUK, horig, hutc⟩ := hR
   -- P1's `BlkOK`: the slot words are cap-slot words (`JPlaced.slotCapW`)
   have hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
       (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s' := by
@@ -819,11 +838,29 @@ theorem jowes_slotOf {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : Md
   have hkern := J.kern_keep hw.1 hw.2.1 hX'.fin.1.1.1 hC.ct hC.csc horig hgp
     (fun p ao h => (hC.look (fun _ _ e => by cases e) (fun _ e => by cases e)).2 h) hDbg
     (D' := D)
-  refine ⟨hJC, Ac, Lst, ⟨hCR', hRF', hRR', J.yld.frame k2 yk, J.mcp.frame k1 mk,
+  exact ⟨hJC, Ac, Lst, ⟨hCR', hRF', hRR', J.yld.frame k2 yk, J.mcp.frame k1 mk,
     J.buf.frame kb (fun p x hp => let ⟨y, hy, hc⟩ := hC.tcbF hp; ⟨y, hy, hc.buf⟩), hRP', J.apart.sc_frame hw.1 (SzKeep.of_keepC hkc), hjpl,
     hjc, hkern, hutc, J.nsc.cn hC.toHStep, J.inv.cn hC, CurInvW.cn J.cur hC, J.own.cn hC.toHStep, J.off.cn hC.toHStep,
     J.act.cn hC,
     J.bsa.cn hC.toHStep, J.isorted.cn hC.toHStep, J.curRun.cn hC.toHStep (Or.inr hC.act), hblk⟩⟩
+
+/-- **A slot step's `JOwesCs` from `SlotRest`**: FL4 writes slot words only
+(`inSlot_keeps`), the spec changes CNodes only (`CnStep`, SpecKeepC); the
+CSpace fields by `jcs_slot` (`DelInv` kept by the step, the objects' kinds kept, `KSz`). -/
+theorem jowes_slotOf {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : MdbGhost} (s s' : S) (a : A)
+    (σ σ' : Fl4Spec.State Unit) (hcn : Ipc.CnK σ σ') (hkc : KeepC σ σ') (hw : P1.WritesIn st s s' (InSlot th))
+    {kb : U64} (hFI : FinInv th (L.mem s') σ' G') (hMO : MdbOKV kb (L.mem s') G') (hkz : KSz σ σ')
+    (hTK : TypedKept th (L.mem s) (L.mem s'))
+    (hT3 : ∀ t, th t = some .tcb → capAt (L.mem s') (slotOf t 3) = capAt (L.mem s) (slotOf t 3))
+    (hT2 : ∀ t, th t = some .tcb → capAt (L.mem s') (slotOf t 2) = capAt (L.mem s) (slotOf t 2))
+    (hDl : DelInv th (L.mem s) → DelInv th (L.mem s'))
+    (hR : ∀ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64), Z.th = th →
+      JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ → XTopAt (L := L) AR { Z with G := G' } s' a σ' →
+      SlotRest (L := L) arI { Z with G := G' } s s' σ σ') :
+    JOwesCsD (L := L) arI AR th G' s a σ s' a σ' := by
+  intro Z H Cs Ac Lst D hth J hX'
+  subst hth
+  exact J.toB.slotOfCs arI hcn hkc hw hFI hMO hkz hTK hT3 hT2 hDl hX' (hR Z H Cs Ac Lst D rfl J hX')
 
 /-- **`JStepHyps.slot`**, with no premise (an insertion between two CNodes'
 slots: `CnK`, and `KeepC` from the two CNodes, `capInsert_nko`; the
@@ -877,6 +914,37 @@ theorem jowes_ins {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : MdbGh
     · right; subst e; exact ⟨pd, rfl, Or.inl (by rw [hld]; exact hth2 ▸ hpd)⟩
     · left; rw [← capInsert_orig c _ _ σ ((), σ') hmem sl e]; exact h
 
+/-- **A CNode-only step's `JCs` / `JRest` at `JAtZB`** (mmuAD gen 42b63, the Architect's ruling 08:57Z item 2: `jowes_cn`'s
+proof moved in place; `jowes_cn` is its `JAtZ.toB` instance). -/
+theorem JAtZB.cnCs {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {G' : MdbGhost} {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hcn : Ipc.CnK σ σ') (hkc : KeepC σ σ')
+    (hCK : CoverKept Z.th (L.mem s) (L.mem s')) (hUK : UtKept Z.th (L.mem s) (L.mem s'))
+    (horig : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ AbsSlot Z.th sl)
+    (hw : P1.WritesIn st s s' (InSlot Z.th)) (hFI : FinInv Z.th (L.mem s') σ' G')
+    (hMO : MdbOKV (L.ksb s) (L.mem s') G') (hkz : KSz σ σ') (hTK : TypedKept Z.th (L.mem s) (L.mem s'))
+    (hT3 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 3) = capAt (L.mem s) (slotOf t 3))
+    (hDl : DelInv Z.th (L.mem s) → DelInv Z.th (L.mem s')) (W : List Fl4Spec.CslotPtr)
+    (hW : ∀ sl ∈ W, ∃ p r, sl.1 = p.bv ∧ Z.th p = some (.cnode r) ∧ sl.2.length = r ∧
+      DestLive Z.th (L.mem s) (L.ksb s) p)
+    (hcW : ∀ y, IsSlot Z.th y → (∀ sl ∈ W, y ≠ cslotAddr sl) → capV (L.mem s') y = capV (L.mem s) y)
+    (hoW : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ sl ∈ W)
+    (hUS : UtSrc Z.th (L.mem s) (L.mem s') σ σ') (hX' : XTopAt (L := L) AR { Z with G := G' } s' a σ') :
+    JCs (L := L) { Z with G := G' } s' σ' ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JRest (L := L) arI { Z with G := G' } H Cs Ac' Lst' D s' σ' := by
+  have hPl : Placed Z.th := J.xtop.rel.1
+  have hT2 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 2) = capAt (L.mem s) (slotOf t 2) := by
+    intro t ht
+    have hs : IsSlot Z.th (slotOf t 2) := ⟨t, 2, Or.inr ⟨ht, by decide⟩, rfl⟩
+    rw [capAt_capV, capAt_capV, hcW _ hs fun sl hsl e => ?_]
+    obtain ⟨p, r, h1, hp, hl, -⟩ := hW sl hsl
+    have hsl' : sl = (p.bv, sl.2) := Prod.ext h1 rfl
+    rw [hsl'] at e
+    exact cnode_slot_ne_tcb hPl hp hl ht 2 (by decide) (by rw [cslot_tcb2]; exact e.symm)
+  obtain ⟨-, ⟨-, -, hM', -, -⟩, -⟩ := hX'.rel
+  exact J.slotOfCs arI hcn hkc hw hFI hMO hkz hTK hT3 hT2 hDl hX' ⟨hCK, hUK, horig, J.cn_utc arI W hW hcW hoW hUS hw
+    (by have e := congrArg (fun z => z.archState.x64GlobalPml4) hcn.1; exact e) hM'⟩
+
 /-- **`JStepHyps.cslot`**, with no premise (a CNode copy, mint, move, mutate
 or rotate: `CnK`, `KeepC`, the cover, the untyped regions and the original
 bits from the step, StepSem's `cslot`; the untyped caps' facts by `cn_utc`). -/
@@ -894,20 +962,8 @@ theorem jowes_cn {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : MdbGho
     (hUS : UtSrc th (L.mem s) (L.mem s') σ σ') :
     JOwesCsD (L := L) arI AR th G' s a σ s' a σ' := by
   intro Z H Cs Ac Lst D hth J hX'
-  have hPl : Placed th := hth ▸ J.xtop.rel.1
-  refine jowes_slotOf arI s s' a σ σ' hcn hkc hw hFI hMO hkz hTK hT3 ?_ hDl (fun Z2 H2 Cs2 Ac2 Lst2 D2 hth2 J2 hX2 => ?_)
-    Z H Cs Ac Lst D hth J hX'
-  · intro t ht
-    have hs : IsSlot th (slotOf t 2) := ⟨t, 2, Or.inr ⟨ht, by decide⟩, rfl⟩
-    rw [capAt_capV, capAt_capV, hcW _ hs fun sl hsl e => ?_]
-    obtain ⟨p, r, h1, hp, hl, -⟩ := hW sl hsl
-    have hsl' : sl = (p.bv, sl.2) := Prod.ext h1 rfl
-    rw [hsl'] at e
-    exact cnode_slot_ne_tcb hPl hp hl ht 2 (by decide) (by rw [cslot_tcb2]; exact e.symm)
-  subst hth2
-  obtain ⟨-, ⟨-, -, hM2', -, -⟩, -⟩ := hX2.rel
-  exact ⟨hCK, hUK, horig, J2.cn_utc arI W hW hcW hoW hUS hw
-    (by have e := congrArg (fun z => z.archState.x64GlobalPml4) hcn.1; exact e) hM2'⟩
+  subst hth
+  exact J.toB.cnCs arI hcn hkc hCK hUK horig hw hFI hMO hkz hTK hT3 hDl W hW hcW hoW hUS hX'
 
 /-! ## A kernel-state step -/
 
