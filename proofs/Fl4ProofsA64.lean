@@ -763,3 +763,5 @@ import Fl4ProofsA64.P3.JointA
 import Fl4ProofsA64.P3.SInvXA
 import Fl4ProofsA64.P3.JBootA
 import Fl4ProofsA64.P3.JBootW0A
+import Fl4ProofsA64.P3.FrameA
+import Fl4ProofsA64.P3.EntryA
