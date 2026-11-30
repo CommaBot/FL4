@@ -3595,6 +3595,121 @@ MODULES.update({
                     extra_text=[('\n-/\nimport ', _I8_RO_NOTE + 'import ')] + _I8_ROE_TEXT,
                     re=_I4_RE + _I7_RSB + _I8_RS + _I8_DROP_SL),
 })
+# P2-A64I gen 9 (Delete-with-PTE, x86_64 invj gens 4-8 `InvDelPte*`), lower layers: the plan (`plan_with_delP`), the
+# entry facts (`del_coreP`), the frame finalisation (`finCap_frame_pte`, `del_frame_pte`), `KeepSX` and the decode
+# block (`cnDelP_keep`, `decDelP_keep`). AArch64 deltas: `unmap_page` is AArch64's (`unmap_root`, ROOT_S1 / ROOT_HIGH;
+# hand `P2/InvDelPteRunA.lean`), so `unmapLeaf` takes the root's `ROOT_HIGH` flag: `unmapHi st s asid` at the entry
+# state `s` (users of `unmap_pte`), a bound `hi` where it is a premise (`InvDelPteDec`); `InvVsJ`'s `USER_TOP` conjunct
+# is gone (`_I3_VS`); the message registers `X2` / `X3`; `plan_add_n4` from x86_64 `PteLockRS` (`PteLockN4`).
+_I9_LEAF = [(r"\bunmapLeaf (\S+) ar (\S+) (\S+) e asid va fp\b(?! \()", r"unmapLeaf \1 ar \2 \3 e asid va fp (unmapHi st s asid)"),
+            (r" hV hva he a'", " hV he a'")]
+_I9_NOTE = ('\n\nAArch64 copy (P2-A64I gen 9, `xtask/scripts/port_p2_a64.py`): `unmap_page` is AArch64\'s (`unmap_root`, '
+            'the 4-level\n`lookup_pt_slot`; hand `P2/InvDelPteRunA.lean`): `unmapLeaf` takes the root\'s `ROOT_HIGH` flag '
+            '(`unmapHi st s asid`);\nthe message registers `R10` / `R8` are `X2` / `X3`; `InvVsJ` has no `USER_TOP` '
+            'conjunct; other deltas are marked `-- a64:`.\n-/\n')
+def _i9(extra_text=(), re=(), **kw):
+    d = {'text': [('\n-/\nimport ', _I9_NOTE + 'import ')] + list(extra_text), 're': _I4_RE + list(re)}
+    d.update(kw)
+    return d
+MODULES.update({
+    'PteLockRS@PteLockN4': _i4(keep=['plan_add_n4'],
+                               imports={'Fl4Proofs.P2.E2EPJEp2': 'Fl4ProofsA64.P2.PteLockRSA', 'Fl4Proofs.P2.InvSeen': None,
+                                        'Fl4Proofs.P3.VsUserApart': None},
+                               re=_I4_RE + [(r'(?s)\nnamespace Fl4ProofsA64\.P2\.PathObl\nopen fl4_core_a64 Fl4ProofsA64\.P1 '
+                                             r'Fl4ProofsA64\.P3\b.*\Z',
+                                             '\n-- a64: not ported: the walk / gate sections (x86_64 P3 `Vs` / `E2EP` based)\n')]),
+    'InvDelPte': _i9(imports={'Fl4Proofs.P2.PteLockRS': 'Fl4ProofsA64.P2.PteLockN4'},
+                     extra_text=[('import Fl4ProofsA64.P2.PteLockN4  -- a64: x86_64 P2.PteLockRS\n',
+                                  'import Fl4ProofsA64.P2.PteLockN4  -- a64: x86_64 P2.PteLockRS\n'
+                                  'import Fl4ProofsA64.P2.InvJA  -- a64: `lbl_del_ne_*`\n')]),
+    'InvDelPteEnt': _i9(),
+    'InvDelPteFin': _i9(imports={'Fl4Proofs.P2.InvDelPteRun': 'Fl4ProofsA64.P2.InvDelPteRunA'},
+                        extra_text=[('import Fl4ProofsA64.P2.InvDelPteRunA  -- a64: x86_64 P2.InvDelPteRun\n',
+                                     'import Fl4ProofsA64.P2.InvDelPteRunA  -- a64: x86_64 P2.InvDelPteRun\n'
+                                     'import Fl4ProofsA64.P2.InvBlkFinB  -- a64: `Slot8`, `emptySlot_keep` (x86_64 via InvSeen)\n')]),
+    'InvDelPteKeep': _i9(),
+    'InvDelPteDec': _i9(extra_text=[('variable {K : KLayout} {X : U64 → Prop}\n\n/-- **`invRep` of `Ok`**',
+                                     'variable {K : KLayout} {X : U64 → Prop} {hi : Bool}  -- a64: the root\'s `ROOT_HIGH` flag\n\n'
+                                     '/-- **`invRep` of `Ok`**')],
+                        re=[(r"unmapLeaf st ar x3 a' e asid va fp\)", r"unmapLeaf st ar x3 a' e asid va fp hi)")]),
+})
+# P2-A64I gen 9, the decode block on the guarded stores (x86_64 invj gens 5-7: `delFinP`, `delAccP`, `delAccX`,
+# `delFinR`, `truncAccR`, `truncFinR`, `delAcc2X`, `delFin2R`). AArch64 deltas as above; the walk / leaf facts x86_64
+# reads off its P3 bundle (`SlJAtZ.leafVsW`, `invLeafJ_of`, `SlJAtZ.vsRdX`, `ptesR_of_spe`) are the hand-written
+# `P2/InvDelPteGA.lean`'s, over the AArch64 `VsLayA`; the truncated arm's `cnode_decode_trunc` / `truncRun8` /
+# `reply_error.guard_trunc8` are cuts of x86_64 `InvTrunc` / `InvTrunc8` (`InvTruncD`, `InvTrunc8R`).
+MODULES.update({
+    'InvDelPteFinOK': _i9(subs=_I3_PRE, re=_I9_LEAF + [(r'(?s)\nsection words\n.*?\nend words\n',
+                                                        '\n-- a64: not ported section words (`SlJAtZ.leafVsW`, `invLeafJ_of`: '
+                                                        'P3 bundle; AArch64 `leafVsWA`, `P2/InvDelPteGA.lean`)\n')]),
+    'InvDelPteAcc': _i9(subs=_I3_PRE, re=_I9_LEAF,
+                        extra_text=[('import Fl4Proofs.P2.InvDelPteFinOK\n', 'import Fl4Proofs.P2.InvDelPteFinOK\n'
+                                     'import Fl4ProofsA64.P2.InvBlk  -- a64: `notTcbSlot_of`, `delAcc` (x86_64 via InvSeen)\n')]),
+    'InvDelPteAccX': _i9(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvDelPteG': 'Fl4ProofsA64.P2.InvDelPteGA'}, re=_I9_LEAF),
+    'InvTrunc@InvTruncD': _i4(keep=['cnode_decode_trunc'], subs=_I3_PRE,
+                              extra_text=[('import Fl4Proofs.P2.InvBlkFin\n', 'import Fl4Proofs.P2.InvBlkFin\n'
+                                           'import Fl4ProofsA64.P2.InvBlkFinB  -- a64: `lblD1` / `lblD2` (x86_64 via InvBlkFin)\n'
+                                           'import Fl4ProofsA64.P2.InvTruncU  -- a64: `UserW` (the section variables)\n')]),
+    'InvTrunc8@InvTrunc8R': _i4(keep=['syscall.reply_error.guard_trunc8', 'truncRun8'], subs=_I3_PRE,
+                                imports={'Fl4Proofs.P2.InvDelU': 'Fl4ProofsA64.P2.InvTrunc8C'},
+                                extra_text=[('import Fl4ProofsA64.P2.InvTrunc8C  -- a64: x86_64 P2.InvDelU\n',
+                                             'import Fl4ProofsA64.P2.InvTrunc8C  -- a64: x86_64 P2.InvDelU\n'
+                                             'import Fl4ProofsA64.P2.InvTruncD  -- a64: `cnode_decode_trunc`\n'
+                                             'import Fl4ProofsA64.P2.InvCMJA  -- a64: `buffer_slot_okA`, `lookup_ipc_buffer.guardX`\n')]),
+    'InvDelPteAccR@InvDelPteAccRA': _i9(keep=['delFinR', 'truncAccR', 'truncFinR'], subs=_I3_PRE,
+                                        imports={'Fl4Proofs.P2.InvTrunc8': 'Fl4ProofsA64.P2.InvTrunc8R'},
+                                        extra_text=[('import Fl4ProofsA64.P2.InvTrunc8R  -- a64: x86_64 P2.InvTrunc8\n',
+                                                     'import Fl4ProofsA64.P2.InvTrunc8R  -- a64: x86_64 P2.InvTrunc8\n'
+                                                     'import Fl4ProofsA64.P2.InvDelPteFinOK  -- a64: `DelEntP` (x86_64 via InvTrunc8)\n')],
+                                        re=_I9_LEAF),
+    'InvDelPteAcc2X': _i9(subs=_I3_PRE, imports={'Fl4Proofs.P2.InvDelPteAccR': 'Fl4ProofsA64.P2.InvDelPteAccRA'},
+                          re=_I9_LEAF),
+})
+# P2-A64I gen 9: `delAcc2XR`, the PTE-arm decode block on a guarded store whose read set holds the rule-8-tagged
+# `IoRSR` words (x86_64 `delAcc2X` asks every `IoRS` word off `X`, which under AArch64 rule 8 includes other bound
+# threads' registers, `lock vc`'s). Every read of the block is tagged by the `…R` `IoPre` lemmas
+# (`P2/InvDelPteIoR.lean`); the walk words (`VsW` off `X`) are asked separately (`hRv`). Writes stay per word
+# (`hwS`, `hw0`, `hst`), so the block serves the `acc` guard and the `move` checked store alike.
+_I9_RNOTE = ('\n\nAArch64 copy (P2-A64I gen 9, `xtask/scripts/port_p2_a64.py`): the per-word-write block only, as **`delAcc2XR`**: the read '
+             'set holds\nthe rule-8-tagged `IoRSR s` words (`hR`, the `…R` `IoPre` lemmas of `P2/InvDelPteIoR.lean`) and the '
+             'walk words\n(`hRv`: `VsW` off `X`); x86_64 asks every `IoRS` word off `X`. `unmapLeaf` takes the root\'s '
+             '`ROOT_HIGH` flag\n(`unmapHi st s asid`); other deltas are marked `-- a64:`.\n-/\n')
+_I9_ACC2R_TEXT = [
+    ('    (hXv : ∀ b, X b → VsW K b) (hR : ∀ b, IoRS (st := st) K Locks s b → ¬ X b → R b)\n',
+     '    (hXv : ∀ b, X b → VsW K b) (hR : ∀ b, IoRSR st K Locks s b → R b)  -- a64: rule 8, the tagged reads\n'
+     '    (hRv : ∀ b, VsW K b → ¬ X b → R b)  -- a64: the walk words\n'),
+    ("hR _ (P.lockSlot hd hLd' ho h8).1 (nXs _ (slotW_of hL hd ho))", "hR _ (P.lockSlotR hd hLd' ho h8)"),
+    ("hR _ (P.lockSlot hq hl ho h8).1 (nXs _ (slotW_of hL hq ho))", "hR _ (P.lockSlotR hq hl ho h8)"),
+    ('hR _ rst.1 (nXt layout.tcb.STATE (by rw [st_val]; omega) (by rw [st_val]; omega))', 'hR _ (P.stwR (Locks := Locks)).1'),
+    ('    hR _ (P.gate (off := 3464#u64) P.cT (by simp) (by simp) (by simp) (by simp [GateField]))\n'
+     '      (nXt 3464#u64 (by simp) (by simp))\n',
+     '    hR _ (P.gateR (Locks := Locks) (off := 3464#u64) P.cT (by simp) (by simp) (by simp) (by simp [GateField]))\n'),
+    ('    hR _ (P.home (off := 3592#u64) (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])).1\n'
+     '      (nXt 3592#u64 (by simp) (by simp))\n',
+     '    hR _ (P.homeR (Locks := Locks) (off := 3592#u64) (by simp) (by simp) (by simp) (by simp [GateField])\n'
+     '      (by simp [TimerField])).1\n'),
+    ('    exact hR _ (P.cscacc.rd _ hmx.1 ⟨hmx.2.1, hmx.2.2⟩)\n'
+     '      (fun hx => P.sc_notSlotX hXv (P.hSc _ P.cscS) ⟨hmx.2.1, hmx.2.2⟩ (Or.inr hx))\n',
+     '    exact hR _ ((P.cscaccR (Locks := Locks)).rd _ hmx.1 ⟨hmx.2.1, hmx.2.2⟩)\n'),
+    ('    have hs := P.slot (Locks := Locks) hq', '    have hs := P.slotR (Locks := Locks) hq'),
+    ('    exact ⟨hR _ hs.1 (nXs _ (sW0 _ hq)), hR _ hs.2 (nXs _ (slotW_of hL hq (by simp)))⟩\n',
+     '    exact ⟨hR _ hs.1, hR _ hs.2⟩\n'),
+    ('(gst_read (hR _ (VsW.ioRS (Locks := Locks) (s := s) hb.1) hb.2))', '(gst_read (hRv _ hb.1 hb.2))'),
+]
+_I9_ACC2R_RE = [
+    (r'hR _ \(P\.nd (layout\.node\.\w+) (\(by simp \[layout\.node\.\w+\]\)) (\(by simp \[layout\.node\.\w+\]\))\)\.1\n'
+     r'\s*\(nXn _ \(by simp \[layout\.node\.\w+\]\)\)',
+     r'hR _ (P.ndR (Locks := Locks) \1 \2 \3).1'),
+    (r'hR _ \(P\.reg (\(by simp \[layout\.reg\.X[23]\]\))\)\.1 \(nXr _ \(by simp \[layout\.reg\.X[23]\]\)\)',
+     r'hR _ (P.regR (Locks := Locks) \1).1'),
+    (r'\bdelAcc2X\b', 'delAcc2XR'),
+]
+MODULES.update({
+    'InvDelPteAcc2X@InvDelPteAcc2XR': {'keep': ['delAcc2X'], 'subs': _I3_PRE,
+                                       'imports': {'Fl4Proofs.P2.InvDelPteAccR': 'Fl4ProofsA64.P2.InvDelPteAccRA'},
+                                       'text': [('\n-/\nimport ', _I9_RNOTE + 'import ')] + _I9_ACC2R_TEXT,
+                                       're': _I4_RE + _I9_LEAF + _I9_ACC2R_RE},
+})
 # --- end P2-A64I ---
 
 if __name__ == '__main__':
