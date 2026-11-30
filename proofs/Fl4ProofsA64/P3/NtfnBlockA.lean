@@ -208,7 +208,7 @@ theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
     rw [nd_bind_one e1, nd_bind_one e2]
   rw [hspec]
   have hnt : (specPtr n) ≠ (specPtr t) := by intro e; rw [e, hkt] at hk; cases hk
-  have hSR2 := hH.stable _ _ _ _ hSR hW hS (NoBlock.recvPrefix hkt hnt _ _ _)
+  have hSR2 := hH.stable _ _ _ _ hSR hW hS (Endp.NoBlockE.recvPrefix hkt hnt _ _ _)
   have hNQ2 := hNQ
   have hRun2 : ∀ z, (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0))) (specPtr n)
       (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))).kheap (specPtr t) = some (.tcb z) →
@@ -257,7 +257,7 @@ theorem complete_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar
     rfl
   rw [hspec]
   have hnt : (specPtr n) ≠ (specPtr t) := by intro e; rw [e, hkt] at hk; cases hk
-  have hSR2 := hH.stable _ _ _ _ hSR hW hS (NoBlock.recvPrefix hkt hnt _ _ _)
+  have hSR2 := hH.stable _ _ _ _ hSR hW hS (Endp.NoBlockE.recvPrefix hkt hnt _ _ _)
   have hNQ2 := hNQ
   have hRun2 : ∀ z, (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0))) (specPtr n)
       (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))).kheap (specPtr t) = some (.tcb z) →
@@ -482,7 +482,7 @@ theorem block_tail (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP
     (l := (insPrio (fun y => L.mem s3 (prioA y)) (L.mem s3 (prioA t)) t xs).map specPtr) (by rw [hq']; exact hlist) cb cr]
   have hSR4 := hH.stable _ _ _ _ hS3 hW4 (NtfnStep.ntfnK
       (y := { x with ntfnObj := .waitingNtfn ((insPrio (fun y => L.mem s3 (prioA y)) (L.mem s3 (prioA t)) t xs).map specPtr) })
-      hk2 rfl rfl) (NoBlock.ntfnK _ _ _)
+      hk2 rfl rfl) (Endp.NoBlockE.ntfnK _ _ _)
   refine WP.spec_bind (hO.returnSc s4 σ _ t n hR4 hSR4 ht hn hAR
     (block_step hk hkt hkt2 hkoth hsa2 hct2 hrq2 _) (by
       show specPtr t ≠ σ2.idleThread

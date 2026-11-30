@@ -52,7 +52,7 @@ theorem framed_keeps (hP : NPlaced T N) {W : List U64} (hW : ∀ w ∈ W, w ∈ 
   · refine hf.writesIn.mono fun b ⟨w, hw, hb⟩ => Or.inr ⟨w, hW w hw, ?_⟩
     rcases hb with hb | hb
     · exact Or.inr (Or.inr (Or.inr (Or.inl hb)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr hb)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hb))))
 
 /-- `set_queue` on the notification `n`: the two words written are its head
 and tail/state words. -/

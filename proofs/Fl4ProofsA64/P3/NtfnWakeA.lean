@@ -48,7 +48,7 @@ theorem set_thread_state_ntfn (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue)
     (ts : Fl4SpecA64.ThreadState) (hts : ∀ n, ts ≠ .blockedOnNotification n) (code : U64)
-    (hcode : code.val = tsCode ts) (hNB : NoBlock σ (updK σ (specPtr t) (.tcb { x with tcbState := ts }))) :
+    (hcode : code.val = tsCode ts) (hNB : Endp.NoBlockE σ (updK σ (specPtr t) (.tcb { x with tcbState := ts }))) :
     sched.set_thread_state st s t code ⦃ s' =>
       NtfnStateRel N T (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
       SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ := by
@@ -83,7 +83,7 @@ theorem set_thread_state_running (hH : SchedHypsA st N T SR) (hO : SchedOpsA st 
       NtfnStateRel N T (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) ∧
       SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)) ⦄ :=
   set_thread_state_ntfn hH hO hP s σ hR hSR ht hk hq .running (fun _ h => by cases h) sched.TS_RUNNING
-    (by rw [tsVals.1]; rfl) (NoBlock.tcbUpd hk .running x.tcbArch (Or.inr ⟨rfl, hni, hcls⟩))
+    (by rw [tsVals.1]; rfl) (Endp.NoBlockE.updT hk _ (Or.inr (Or.inl ⟨rfl, hni, hcls⟩)))
 
 /-- The wake-up after the state word: the badge register, then the scheduler tail (`σ2`: the spec state after
 `set_thread_state t Running`). -/
@@ -101,7 +101,7 @@ theorem wake_after_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T S
   step
   subst s3_post
   obtain ⟨hR3, hW3, hS3⟩ := set_badge_reg_rel hP hR2 ht hk2 badge
-  have hSR3 := hH.stable _ _ _ _ hSR2 hW3 hS3 (NoBlock.tcbK hk2 (setReg x Fl4SpecA64.badge_register badge.bv) rfl rfl)
+  have hSR3 := hH.stable _ _ _ _ hSR2 hW3 hS3 (Endp.NoBlockE.tcbK hk2 (setReg x Fl4SpecA64.badge_register badge.bv) rfl rfl)
   have hk3 : (updK σ2 (specPtr t) (.tcb (setReg x Fl4SpecA64.badge_register badge.bv))).kheap (specPtr t) =
       some (.tcb (setReg x Fl4SpecA64.badge_register badge.bv)) := by rw [updK_kheap, Function.update_self]
   have hNQ3 : NotQueued (updK σ2 (specPtr t) (.tcb (setReg x Fl4SpecA64.badge_register badge.bv))) (specPtr t) :=
@@ -294,7 +294,7 @@ theorem send_signal_waiting (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N 
   rintro s1 ⟨h1, h2, h3⟩
   obtain ⟨hR1, hq1⟩ := rel_after_dequeue hR hn hk hw hQ hB hd h1 h2 h3 hst
   have hSR1 : SR s1 σ1 := hH.stable _ _ _ _ hSR h3.foot (NtfnStep.ntfnK (y := afterDequeue x d) hk rfl rfl)
-    (NoBlock.ntfnK _ _ _)
+    (Endp.NoBlockE.ntfnK _ _ _)
   have hk1 : σ1.kheap (specPtr d) = some (.tcb xd) := by
     have : (specPtr d) ≠ (specPtr n) := by intro e; rw [e, hk] at hkd; cases hkd
     simp [σ1, this, hkd]

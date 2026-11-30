@@ -208,6 +208,17 @@ def NoBlock (σ σ' : State Unit) : Prop :=
     y.tcbState = x.tcbState ∨ (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
       (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p))
 
+/-- (gen 5, Architect ruling Q1) **An endpoint step that blocks no thread**: each TCB keeps its state (and stays out
+of `inClassR` if it was out), or becomes runnable from a non-idle state of `inClassR` or with a released SC, or
+becomes `Inactive` from a non-runnable non-idle state (`restart_thread_if_no_fault` of a faulted thread,
+`reply_unlink_tcb`, `blocked_cancel_ipc`, `cancel_signal`, `reply_remove_tcb`); mirrors x86 `ScInv.Inv.stable`. (gen 6, ruling (b): defined here, before `SchedHypsA`, whose `stable` takes it too.) -/
+def _root_.Fl4ProofsA64.P3.Endp.NoBlockE (σ σ' : State Unit) : Prop :=
+  ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
+    (y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) ∨
+    (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
+      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p)) ∨
+    (y.tcbState = .inactive ∧ runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
+
 /-- The thread is in no ready queue and not in the release queue (l4v
 `not_queued`, `not_in_release_q`). -/
 def NotQueued (σ : State Unit) (t : ObjRef) : Prop :=
@@ -321,8 +332,9 @@ def TailRef (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) {α : Ty
 /-- **The laws of the other subsystems' relation `SR`** that the notification paths rely on (x86 `SchedHyps`'
 `stable` / `notQueued` / `block`; subsystem-composition interface, see the module docstring). -/
 structure SchedHypsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) : Prop where
-  /-- `SR` ignores the notification code's own writes and spec steps that block no thread. -/
-  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (NWrite N T) → NtfnStep σ σ' → NoBlock σ σ' → SR s' σ'
+  /-- `SR` ignores the notification code's own writes and spec steps that block no thread (gen 6, ruling (b): the
+  three-branch `NoBlockE`, as `Endp.SchedOpsEA.stable`). -/
+  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (NWrite N T) → NtfnStep σ σ' → Endp.NoBlockE σ σ' → SR s' σ'
   /-- A thread that is not runnable is in no queue (l4v `valid_ready_qs`, `valid_release_q`). -/
   notQueued : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap (specPtr t) = some (.tcb x) →
     Fl4SpecA64.runnable x.tcbState = false → NotQueued σ (specPtr t)
@@ -535,17 +547,6 @@ end Defs
 section SpecDefs
 open Fl4SpecA64 Fl4Spec
 
-/-- (gen 5, Architect ruling Q1) **An endpoint step that blocks no thread**: each TCB keeps its state (and stays out
-of `inClassR` if it was out), or becomes runnable from a non-idle state of `inClassR` or with a released SC, or
-becomes `Inactive` from a non-runnable non-idle state (`restart_thread_if_no_fault` of a faulted thread,
-`reply_unlink_tcb`, `blocked_cancel_ipc`, `cancel_signal`, `reply_remove_tcb`); mirrors x86 `ScInv.Inv.stable`. -/
-def NoBlockE (σ σ' : State Unit) : Prop :=
-  ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
-    (y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) ∨
-    (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
-      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p)) ∨
-    (y.tcbState = .inactive ∧ runnable x.tcbState = false ∧ x.tcbState ≠ .idleThreadState)
-
 /-- `NoBlockE` of a step that keeps every TCB's state and fault. -/
 theorem NoBlockE.of {σ σ' : State Unit}
     (h : ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
@@ -594,6 +595,28 @@ theorem NoBlockE.updO (σ : State Unit) (p : ObjRef) {o' : KernelObject} (ho' : 
   · rw [updK_kheap, Function.update_of_ne e, h1] at h2
     injection h2 with h2; injection h2 with h2
     subst h2; exact ⟨rfl, rfl⟩
+
+/-- (gen 6) `NoBlockE` of writing a notification. -/
+theorem NoBlockE.ntfnK (σ : State Unit) (p : ObjRef) (y : Notification) : NoBlockE σ (updK σ p (.notification y)) :=
+  NoBlockE.updO σ p fun _ h => by cases h
+
+/-- (gen 6) `NoBlockE` of writing a TCB's user context only (state and fault kept). -/
+theorem NoBlockE.tcbK {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (y : Tcb)
+    (hy : y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch }) (h : y.tcbState = x.tcbState) :
+    NoBlockE σ (updK σ p (.tcb y)) :=
+  NoBlockE.updT hk y (Or.inl ⟨h, fun hc => hc.congr h.symm fun _ => by rw [hy]⟩)
+
+/-- (gen 6) `NoBlockE` of `receive_signal`'s prefix (the badge register, then the notification). -/
+theorem NoBlockE.recvPrefix {σ : State Unit} {t n : ObjRef} {xt : Tcb} (hkt : σ.kheap t = some (.tcb xt))
+    (hnt : n ≠ t) (r : Register) (v : Word) (y : Notification) :
+    NoBlockE σ (updK (updK σ t (.tcb (setReg xt r v))) n (.notification y)) := by
+  refine NoBlockE.of fun q x z h1 h2 => ?_
+  simp only [updK_kheap, Function.update_apply] at h2
+  by_cases e : q = n
+  · simp [e] at h2
+  · by_cases e2 : q = t
+    · subst e2; rw [hkt] at h1; cases h1; simp only [e, ↓reduceIte] at h2; cases h2; exact ⟨rfl, rfl⟩
+    · simp only [e, e2, ↓reduceIte] at h2; rw [h1] at h2; cases h2; exact ⟨rfl, rfl⟩
 
 /-- A state of `inClass` that is not runnable is not idle. -/
 theorem _root_.Fl4ProofsA64.P3.Notif.inClass.ne_idle {ts : ThreadState} (h : inClass ts) (hr : runnable ts = false) : ts ≠ .idleThreadState := by

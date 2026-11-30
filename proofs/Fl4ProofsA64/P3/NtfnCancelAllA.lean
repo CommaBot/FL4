@@ -184,11 +184,11 @@ theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : 
   rintro s1 ⟨h1, h2, h3⟩
   obtain ⟨hR1, hq1⟩ := rel_after_dequeue hR hn hky hw hQ hB hd h1 h2 h3 hst
   have hSR1 : SR s1 (updK σ' (specPtr n) (.notification (afterDequeue y t0))) :=
-    hH.stable _ _ _ _ hSR h3.foot (NtfnStep.ntfnK (y := afterDequeue y t0) hky rfl rfl) (NoBlock.ntfnK _ _ _)
+    hH.stable _ _ _ _ hSR h3.foot (NtfnStep.ntfnK (y := afterDequeue y t0) hky rfl rfl) (Endp.NoBlockE.ntfnK _ _ _)
   refine WP.spec_bind (set_thread_state_ntfn hH hO hP s1 _ hR1 hSR1 ht0T hktd hq1 .restart (fun _ h => by cases h)
     sched.TS_RESTART (by rw [tsVals.2.1]; rfl)
-    (NoBlock.tcbUpd hktd .restart xt.tcbArch (Or.inr ⟨rfl, (by rw [hm6]; exact fun h => by cases h),
-      Or.inl (Or.inr (Or.inl ⟨m6, hm6⟩))⟩))) ?_
+    (Endp.NoBlockE.updT hktd _ (Or.inr (Or.inl ⟨rfl, (by rw [hm6]; exact fun h => by cases h),
+      Or.inl (Or.inr (Or.inl ⟨m6, hm6⟩))⟩)))) ?_
   rintro s2 ⟨hR2, hS2⟩
   exact sig_tail hO hP σ0 q0 hky hw hQ.nodup ht0T hktd hq1 hR2 hS2 hdq hnx hlen hinc hfail
 

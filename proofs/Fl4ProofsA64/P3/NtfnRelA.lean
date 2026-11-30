@@ -273,16 +273,25 @@ def NFoot (N T : Set U64) (a : U64) : Prop :=
   (∃ t ∈ T, a = stA t ∨ a = tBlockA t ∨ a = badgeRegA t ∨ a = prioA t ∨ a = nextA .Ep t ∨ a = prevA .Ep t)
 
 /-- The words the notification code writes: the footprint without the
-priorities (which the scheduler relation may read). -/
+priorities (which the scheduler relation may read); (gen 6, ruling (b)) and
+the fault-type word (`cancel_ipc`'s `clear_fault` before `cancel_signal`; EpRelA's
+`tFaultA`, offset 3376, outside `NFoot`). -/
 def NWrite (N T : Set U64) (a : U64) : Prop :=
   (∃ n ∈ N, n.val ≤ a.val ∧ a.val < n.val + 40) ∨
-  (∃ t ∈ T, a = stA t ∨ a = tBlockA t ∨ a = badgeRegA t ∨ a = nextA .Ep t ∨ a = prevA .Ep t)
+  (∃ t ∈ T, a = stA t ∨ a = tBlockA t ∨ a = badgeRegA t ∨ a = nextA .Ep t ∨ a = prevA .Ep t ∨
+    a = core.num.U64.wrapping_add t 3376#u64)
 
-theorem NWrite.foot {N T : Set U64} {a : U64} : NWrite N T a → NFoot N T a := by
-  rintro (h | ⟨t, ht, h | h | h | h | h⟩)
-  · exact Or.inl h
-  all_goals simp_all [NFoot]
-  all_goals exact Or.inr ⟨t, ht, by simp⟩
+/-- (gen 6) A written word is in the footprint or a fault-type word. -/
+theorem NWrite.foot {N T : Set U64} {a : U64} :
+    NWrite N T a → NFoot N T a ∨ ∃ t ∈ T, a = core.num.U64.wrapping_add t 3376#u64 := by
+  rintro (h | ⟨t, ht, h | h | h | h | h | h⟩)
+  · exact Or.inl (Or.inl h)
+  · exact Or.inl (Or.inr ⟨t, ht, Or.inl h⟩)
+  · exact Or.inl (Or.inr ⟨t, ht, Or.inr (Or.inl h)⟩)
+  · exact Or.inl (Or.inr ⟨t, ht, Or.inr (Or.inr (Or.inl h))⟩)
+  · exact Or.inl (Or.inr ⟨t, ht, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))⟩)
+  · exact Or.inl (Or.inr ⟨t, ht, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))⟩)
+  · exact Or.inr ⟨t, ht, h⟩
 
 /-- What the relation reads of the spec's heap: notifications, and TCBs'
 state, badge register and priority. -/
@@ -292,14 +301,15 @@ def KView {Z : Type} (σ σ' : State Z) : Prop :=
     y.tcbState = x.tcbState ∧ badgeOf y = badgeOf x ∧ y.tcbPriority = x.tcbPriority)
 
 /-- What the notification code changes in the spec's state: the `ntfn_obj`
-of notifications and the state and user context of TCBs; nothing else. -/
+of notifications and the state, user context and (gen 6, ruling (b):
+`cancel_ipc`'s fault clear) fault of TCBs; nothing else. -/
 def NtfnStep {Z : Type} (σ σ' : State Z) : Prop :=
   σ'.exst = σ.exst ∧ { σ'.toAbstractState with kheap := σ.kheap } = σ.toAbstractState ∧
   ∀ p, σ'.kheap p = σ.kheap p ∨
     (∃ x y, σ.kheap p = some (.notification x) ∧ σ'.kheap p = some (.notification y) ∧
       y.ntfnBoundTcb = x.ntfnBoundTcb ∧ y.ntfnSc = x.ntfnSc) ∨
     (∃ x y, σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb y) ∧
-      y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch })
+      y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch, tcbFault := y.tcbFault })
 
 end Rel
 
@@ -556,6 +566,16 @@ theorem NtfnStep.tcb {σ : State Z} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = so
   refine ⟨rfl, rfl, fun q => ?_⟩
   by_cases e : q = p
   · subst e; exact Or.inr (Or.inr ⟨x, { x with tcbState := ts, tcbArch := a }, hk, by simp, rfl⟩)
+  · exact Or.inl (by simp [e])
+
+/-- (gen 6) Writing a TCB's state, user context and fault (`cancel_ipc`'s fault clear). -/
+theorem NtfnStep.tcbF {σ : State Z} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (ts : ThreadState)
+    (a : ArchTcb) (f : Option Fault) :
+    NtfnStep σ { σ with kheap := Function.update σ.kheap p (some (.tcb { x with tcbState := ts, tcbArch := a, tcbFault := f })) } := by
+  refine ⟨rfl, rfl, fun q => ?_⟩
+  by_cases e : q = p
+  · subst e
+    exact Or.inr (Or.inr ⟨x, { x with tcbState := ts, tcbArch := a, tcbFault := f }, hk, by simp, rfl⟩)
   · exact Or.inl (by simp [e])
 
 end Foot
