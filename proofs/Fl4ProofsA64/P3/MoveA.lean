@@ -5,8 +5,11 @@ whole `JAtZAX` carried — the twin of x86's `P3/MoveRefine` (`move_refines`, `C
 spec machinery and `SlotJA`'s frame.
 
 * **Bit 48 exactly** (A64 P1's `cdt.move_cap.rvb` gives only "set ⇒ set"): `nf_bitsRA`, `set_nf_rvE` (the word
-  `set_next_flags` writes has bit 48 = its `revocable` argument), **`moveCap_bitA`** (`move_cap.rvb`'s walk with
-  `dest`'s bit equal to the source's and the source's cleared).
+  `set_next_flags` writes has bit 48 = its `revocable` argument), (gen 6, ruling 11:49Z q2) **`BitKA`** /
+  **`linkBitA`** (the one shared helper: a null-skipped `set_next` / `set_prev` of an `OS` slot keeps every `OS`
+  slot's bit; used by `move_cap`, `swap` (SwapA) and `insert_with_cap` (InsertA)), **`moveCap_bitA`**
+  (`move_cap.rvb`'s walk with `dest`'s bit equal to the source's and the source's cleared; gen 6: its two link
+  writes through `linkBitA`).
 * **`moveCap_osA`**: `move_cap`'s write set, `OS` slot words (A64 P1's slot primitives' `capw`, as `emptySlot_osA`).
 * Spec side: `setCnA` (a CNode slot replaced, `setCap_cnode_memA`'s outcome), `moveFinA` / **`capMove_memA`** (an
   outcome of `cap_move`, x86 `capMove_eq`), `SpecSlotA.trans` / `.fin`.
@@ -83,6 +86,26 @@ theorem revA_of_keep {m m' : U64 → U64} {a : U64} (h : m' (wa a 24#u64) &&& RV
 
 variable {T Ω Sg OS : Set U64}
 
+variable (st) in
+/-- (gen 6) Bit 48 of every `OS` slot's `NEXT` word agrees between `s` and `s'`. -/
+def BitKA (OS : Set U64) (s s' : S) : Prop :=
+  ∀ y ∈ OS, L.mem s' (wa y 24#u64) &&& RVB = L.mem s (wa y 24#u64) &&& RVB
+
+/-- (gen 6) **The shared bit-48 helper** (ruling 11:49Z q2, for `move_cap`, `swap` and `insert_with_cap`): a link
+write skipped on a null link — `set_next` of an `OS` slot (pointer bits only, `bit_next`) or `set_prev` (the `PREV`
+word, `w24_wr16`) — keeps bit 48 of every `OS` slot. With `set_nf_rvE` (the written slot's bit exactly) and
+`w24_wr24` (another slot's `NEXT` write), it gives the exact bit-48 walks on the P3 side. -/
+theorem linkBitA (hO : OSOK T Ω Sg OS) (s : S) {q : Prop} [Decidable q] {p x : U64} (hp : ¬ q → p ∈ OS)
+    {f : S → Result S}
+    (hf : f = (fun s => obj.Slot.set_next st p s x) ∨ f = (fun s => obj.Slot.set_prev st p s x)) :
+    (if q then ok s else f s) ⦃ s' => BitKA st OS s s' ⦄ := by
+  by_cases h : q
+  · rw [if_pos h]; exact (WP.spec_ok _).2 fun _ _ => rfl
+  · rw [if_neg h]
+    rcases hf with rfl | rfl
+    · dsimp only; rw [set_next_eq, WP.spec_ok]; exact fun y hy => bit_next hO s (hp h) hy x
+    · dsimp only; rw [set_prev_eq, WP.spec_ok]; exact fun y hy => by rw [w24_wr16 hO s (hp h) hy]
+
 set_option maxHeartbeats 2000000 in
 /-- **`move_cap` and bit 48, exactly** (A64 P1's `cdt.move_cap.rvb` walk, `set_nf_rvE` for `set_nf_rv`): every slot
 but the two keeps its bit, `dest` gets the source's, the source's is clear. -/
@@ -125,28 +148,14 @@ theorem moveCap_bitA (hO : OSOK T Ω Sg OS) {s : S} {src dest : U64} {nc : capab
   generalize L.wr (L.wr (L.wr (L.wr s3 src 0#u64) (wa src 8#u64) 0#u64) (wa src 16#u64) 0#u64)
     (wa src 24#u64) 0#u64 = s4 at K4 Z4 ⊢
   simp only [obj.Slot.is_null, bind_ok]
-  refine WP.spec_bind (Pₘ := fun s5 => ∀ y ∈ OS, L.mem s5 (wa y 24#u64) &&& RVB = L.mem s4 (wa y 24#u64) &&& RVB)
-    ?_ fun s5 h5 => ?_
-  · split
-    · exact (WP.spec_ok _).2 fun _ _ => rfl
-    · rename_i hp0
-      have hP0 : L.mem s (wa src 16#u64) ≠ 0#u64 := by simpa using hp0
-      rw [set_next_eq, WP.spec_ok]
-      exact fun y hy => bit_next hO s4 (hpP hP0) hy dest
-  have fin : ∀ s6 : S, (∀ y ∈ OS, L.mem s6 (wa y 24#u64) = L.mem s5 (wa y 24#u64)) →
-      (∀ y ∈ OS, y ≠ src → y ≠ dest → L.mem s6 (wa y 24#u64) &&& RVB = L.mem s (wa y 24#u64) &&& RVB) ∧
-      L.mem s6 (wa dest 24#u64) &&& RVB =
-        (if ((L.mem s (wa src 24#u64) &&& RVB) != 0#u64) then RVB else 0#u64) ∧
-      L.mem s6 (wa src 24#u64) &&& RVB = 0#u64 :=
-    fun s6 h6 => ⟨fun y hy e1 e2 => by rw [h6 y hy, h5 y hy, K4 y hy e1, K3 y hy e2],
-      by rw [h6 dest hd, h5 dest hd, K4 dest hd hsd.symm]; exact D3,
-      by rw [h6 src hsrc, h5 src hsrc, Z4]; rfl⟩
-  split
-  · exact (WP.spec_ok _).2 (fin s5 fun _ _ => rfl)
-  · rename_i hn0
-    have hN0 : NxA st s src ≠ 0#u64 := by simpa using hn0
-    rw [set_prev_eq, WP.spec_ok]
-    exact fin _ fun y hy => w24_wr16 hO s5 (hnN hN0) hy dest
+  refine WP.spec_bind (linkBitA hO s4 (p := L.mem s (wa src 16#u64)) (x := dest) ?_ (Or.inl rfl))
+    fun s5 h5 => ?_
+  · exact fun h => hpP (by simpa using h)
+  refine WP.spec_mono (linkBitA hO s5 (p := NxA st s src) (x := dest) ?_ (Or.inr rfl)) fun s6 h6 => ?_
+  · exact fun h => hnN (by simpa using h)
+  exact ⟨fun y hy e1 e2 => by rw [h6 y hy, h5 y hy, K4 y hy e1, K3 y hy e2],
+    by rw [h6 dest hd, h5 dest hd, K4 dest hd hsd.symm]; exact D3,
+    by rw [h6 src hsrc, h5 src hsrc, Z4]; rfl⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **`move_cap`'s write set** (module docstring): `OS` slot words or TCB slot words. -/
