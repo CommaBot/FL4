@@ -21,9 +21,9 @@ at `ARMPageUnmap` on a mapped frame cap and `decode_page_table` at `ARMPageTable
   (`k` an FL4 root kind the ASID names) meet in the same way, and the spec run is the zeroing and the cap write at that
   state.
 
-Not yet (gen 25): the zeroing's correspondence (FL4 `zero(ptr, 4096)` against `mapMx storePte` over the 512 slots of
-an unlinked table) and the `JAtZAX` lift of both tops (the cap write after an Ext zero write needs the
-`ExtFootE`-word twin of `TabOffA`, as `P3/FinVsJA`'s Ext branch).
+(S3 gen 25, ruling Q2) `perform_tabUnmapZA` pins the zeroing's slot list; **changed statement (sanctioned by
+Q2): `perform_tabUnmapXA`'s `∃ zs` is replaced by that list** (`perform_tabUnmapA` unchanged, now its corollary). The
+zeroing's correspondence and the `JAtZAX` tops are `P3/TabZeroA` / `P3/UnmapTopJA`.
 
 Named premises: none new (`S2IpaE` [P] of `P3/ExtVsTopA`). Lemma hypotheses as `unmap_frameXE` (`hK`, `hT`, `hX`,
 `hVa`). No existing statement changed.
@@ -69,20 +69,32 @@ theorem perform_pgUnmapFrA (k : Fl4SpecA64.ExtRootKind) :
   · rw [if_neg hk]
     exact nd_bind_oneD (m := NonDet.when (k = .high) _) (by unfold NonDet.when; rw [if_neg hk]; rfl) _
 
+/-- (S3 gen 25) **`ARMPageTableUnmap` of a mapped table cap in an FL4 root of kind `k`, the slot list pinned**
+(module docstring): the zeroing over the table's slots `uptoEnumStep p (p + 2^pteBits) (p + mask (ptBits t))` and the
+cap write, at the state `extUnmapTable` leaves. -/
+theorem perform_tabUnmapZA (k : Fl4SpecA64.ExtRootKind) (t : Fl4SpecA64.PtType) :
+    Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k (.pageTableCap p t (some (asid, va))) slot) σ =
+      (NonDet.mapMx (fun sl => Fl4SpecA64.storePte (Z := Unit) t sl .invalidPTE)
+          (Fl4SpecA64.uptoEnumStep p (p + ((1 : Fl4SpecA64.Word) <<< Fl4SpecA64.pteBits))
+            (p + Fl4SpecA64.mask (Fl4SpecA64.ptBits t))) >>= fun _ => do
+        Fl4SpecA64.setCap (Z := Unit)
+          (.archObjectCap (Fl4SpecA64.updateMapData (.pageTableCap p t (some (asid, va))) none)) slot
+        return ([] : List Fl4SpecA64.Data)) (extUnmapTableStX σ k asid va p) := by
+  unfold Fl4SpecA64.performExtVSpace
+  dsimp only
+  rw [nd_bind_oneD (extUnmapTable_runX k asid va p σ)]
+  all_goals rfl
+
 /-- **`ARMPageTableUnmap` of a mapped table cap in an FL4 root of kind `k`** (module docstring): the zeroing over the
-table's slots `zs` and the cap write, at the state `extUnmapTable` leaves. -/
+table's slots `zs` and the cap write, at the state `extUnmapTable` leaves. (Gen 25: `perform_tabUnmapZA` pins `zs`.) -/
 theorem perform_tabUnmapA (k : Fl4SpecA64.ExtRootKind) (t : Fl4SpecA64.PtType) :
     ∃ zs : List Fl4SpecA64.ObjRef,
       Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k (.pageTableCap p t (some (asid, va))) slot) σ =
         (NonDet.mapMx (fun sl => Fl4SpecA64.storePte (Z := Unit) t sl .invalidPTE) zs >>= fun _ => do
           Fl4SpecA64.setCap (Z := Unit)
             (.archObjectCap (Fl4SpecA64.updateMapData (.pageTableCap p t (some (asid, va))) none)) slot
-          return ([] : List Fl4SpecA64.Data)) (extUnmapTableStX σ k asid va p) := by
-  apply Exists.intro
-  unfold Fl4SpecA64.performExtVSpace
-  dsimp only
-  rw [nd_bind_oneD (extUnmapTable_runX k asid va p σ)]
-  all_goals rfl
+          return ([] : List Fl4SpecA64.Data)) (extUnmapTableStX σ k asid va p) :=
+  ⟨_, perform_tabUnmapZA k t⟩
 
 end spec
 
@@ -195,10 +207,12 @@ theorem perform_tabUnmapXA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     (hIpa : S2IpaE ar a) {asid : U64} (h16 : asid.val < 65536) (va pt : U64) (k : Fl4SpecA64.ExtRootKind)
     (hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k) (hk1 : k ≠ .stage1)
     (slot : Fl4SpecA64.CslotPtr) :
-    ∃ σu fk zs, ArchContE fk ∧
+    ∃ σu fk, ArchContE fk ∧
       Fl4SpecA64.performExtVSpace (Z := Unit)
           (.tableUnmap k (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) slot) σ =
-        (NonDet.mapMx (fun sl => Fl4SpecA64.storePte (Z := Unit) .normalPtT sl .invalidPTE) zs >>= fun _ => do
+        (NonDet.mapMx (fun sl => Fl4SpecA64.storePte (Z := Unit) .normalPtT sl .invalidPTE)
+            (Fl4SpecA64.uptoEnumStep (specPtr pt) (specPtr pt + ((1 : Fl4SpecA64.Word) <<< Fl4SpecA64.pteBits))
+              (specPtr pt + Fl4SpecA64.mask (Fl4SpecA64.ptBits .normalPtT))) >>= fun _ => do
           Fl4SpecA64.setCap (Z := Unit) (.archObjectCap (Fl4SpecA64.updateMapData
             (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) none)) slot
           return ([] : List Fl4SpecA64.Data)) σu ∧
@@ -207,12 +221,12 @@ theorem perform_tabUnmapXA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   · rcases hn with h | h <;> rw [h] at hk
     · cases hk
     · exact (hk1 (Option.some.inj hk).symm).elim
-  obtain ⟨zs, hz⟩ := perform_tabUnmapA (σ := σ) (asid := BitVec.ofNat 16 asid.val) (va := va.bv) (p := specPtr pt)
+  have hz := perform_tabUnmapZA (σ := σ) (asid := BitVec.ofNat 16 asid.val) (va := va.bv) (p := specPtr pt)
     (slot := slot) k .normalPtT
   have e : extUnmapTableStX σ k' (BitVec.ofNat 16 asid.val) va.bv (specPtr pt) =
       extUnmapTableStX σ k (BitVec.ofNat 16 asid.val) va.bv (specPtr pt) :=
     sing_stA (hF.symm.trans (fl4FinaliseCap_pt_runX hk hk1))
-  refine ⟨_, fk, zs, hfk, hz, ?_⟩
+  refine ⟨_, fk, hfk, hz, ?_⟩
   rw [extUnmapTable_runX, e] at hU
   exact hU
 
