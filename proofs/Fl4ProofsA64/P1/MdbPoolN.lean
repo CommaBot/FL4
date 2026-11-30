@@ -208,12 +208,13 @@ theorem PoolPost.poolNamed {s0 s : S} {x v p sb fi i base : U64} (hcx : capA st 
 
 /-! ## The insert's write frame -/
 
-/-- **`cdt::insert` writes only `OS` slot words** (MdbStepF's `insert_with_cap.lrF` at the word set `InOS OS`, as
-QueueVsWs's `osw`), with the new cap and the kept caps. -/
-theorem cdt.insert.osK (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x y : U64} {nc : capability.Cap}
+/-- (gen 132) **`cdt::insert` writes only `OS` slot words** (MdbStepF's `insert_with_cap.lrF` at the word set
+`InOS OS`, as QueueVsWs's `osw`), with the new cap, the kept caps and the source's cap (kept, or an untyped cap). -/
+theorem cdt.insert.osKU (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x y : U64} {nc : capability.Cap}
     (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y) (hsc0 : capA st s x ≠ .Null)
     (hw : CapRt.EncWf nc) : cdt.insert st s nc x y ⦃ s' => WritesIn st s s' (InOS OS) ∧ capA st s' y = nc ∧
-      ∀ z ∈ OS, z ≠ x → z ≠ y → capA st s' z = capA st s z ⦄ := by
+      (∀ z ∈ OS, z ≠ x → z ≠ y → capA st s' z = capA st s z) ∧
+      (capA st s' x = capA st s x ∨ ∃ p b i d, capA st s' x = .Untyped p b i d) ⦄ := by
   obtain ⟨-, nn⟩ := hS.lnk hO hx
   have hO' : OSOK (∅ : Set U64) {b | InOS OS b} ∅ OS :=
     ⟨fun z hz => ⟨hO.al0 hz, fun o ho _ => Or.inr ⟨⟨z, hz, by rw [wv (hO.fit z hz) ho]; omega,
@@ -221,10 +222,18 @@ theorem cdt.insert.osK (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x y :
   unfold cdt.insert
   rw [capA_eq, bind_ok]
   refine WP.spec_mono (cdt.insert_with_cap.lrF hO' (LR.self s) hx hy hxy hyc rfl hsc0 hw nn) fun s' h =>
-    ⟨h.1.mono fun b hb => ?_, h.2.2.1, fun z hz h1 h2 => h.2.2.2.2.2.1 z hz h1 h2⟩
+    ⟨h.1.mono fun b hb => ?_, h.2.2.1, fun z hz h1 h2 => h.2.2.2.2.2.1 z hz h1 h2, h.2.2.2.2.2.2⟩
   rcases hb with ⟨t, ht, -⟩ | ⟨hb, -⟩
   · exact absurd ht (Set.notMem_empty _)
   · exact hb
+
+/-- **`cdt::insert` writes only `OS` slot words** (MdbStepF's `insert_with_cap.lrF` at the word set `InOS OS`, as
+QueueVsWs's `osw`), with the new cap and the kept caps. -/
+theorem cdt.insert.osK (hO : OSOK T Ω Sg OS) {s : S} (hS : MdbS st OS s) {x y : U64} {nc : capability.Cap}
+    (hx : x ∈ OS) (hy : y ∈ OS) (hxy : x ≠ y) (hyc : obj.sext48 y = ok y) (hsc0 : capA st s x ≠ .Null)
+    (hw : CapRt.EncWf nc) : cdt.insert st s nc x y ⦃ s' => WritesIn st s s' (InOS OS) ∧ capA st s' y = nc ∧
+      ∀ z ∈ OS, z ≠ x → z ≠ y → capA st s' z = capA st s z ⦄ :=
+  WP.spec_mono (cdt.insert.osKU hO hS hx hy hxy hyc hsc0 hw) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R

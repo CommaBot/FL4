@@ -26,6 +26,12 @@ P1 (aarch64, gen 118): **ASIDPool Assign on `SysL ∧ SymL`** (Architect ruling 
   **`DecArmLD8`** (`DecArmLD7` ∨ ASIDPool Assign) / **`syscall.decode_invocation.armLD8`** (MdbIrqH's `armLD7`
   byte-identical).
 
+* (gen 132, ruling item 1) **`AsgPost`** (what Assign keeps from the decode's state: the base, the ASID-table words
+  at a `VrOK` placement, every `OS` cap kept or a VSpace root cap before and after; `refl`, `sts`, `wr`),
+  `capA_wr_offA`, `OSOK.inOS`, `asW_at`, `pool_write.asg`, **`obj.Slot.set_cap.assignKW`**, and the widened arm
+  **`vspace.decode.assignLW`** / **`syscall.decode_invocation.assignLW`** (post `(SysL ∧ SymL) ∧ BlkOK ∧ AsgPost`);
+  `assignL` / `assign_sysL` are now their projections (statements byte-identical). MdbArmQ reads `AsgPost`.
+
 Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpuInv` as in `armLD7`). Case facts:
 **`PoolOff`** (ruled; at `assignL` / `armLD8`, for the Assign arm only).
 -/
@@ -267,12 +273,100 @@ theorem obj.Slot.set_cap.assignK {Rp Nt : Set U64} {s : S} {extra : Aeneas.Std.A
     (fun _ _ _ _ => Set.mem_univ _) hxO (by rw [k1.capA hxO, hc]) hdc C hK hxB hE) fun _ h =>
     ⟨⟨h.1.1, h.1.2.1⟩, h.2.1⟩
 
+/-! ## (gen 132) What Assign keeps -/
+
+/-- (gen 132) A word written off a slot's 32 bytes keeps its cap (MdbPoolN's `capA_wr_off`). -/
+theorem capA_wr_offA {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) {s : S} {y b v : U64} (hy : y ∈ OS) (hb : Aligned b)
+    (h : ¬ (y.val ≤ b.val ∧ b.val < y.val + 32)) : capA st (L.wr s b v) y = capA st s y := by
+  obtain ⟨v8, -, -⟩ := vals hO hy
+  unfold capA
+  rw [L.mem_wr_ne hb (hO.al0 hy) (fun e => h ⟨by omega, by omega⟩),
+    L.mem_wr_ne hb (hO.al hy (k := 8#u64) (by simp) (by simp)) (fun e => h ⟨by omega, by omega⟩)]
+
+/-- (gen 132) The slot words of `OS` as cap-slot words of the word set `InOS OS` (MdbPoolN's `cdt.insert.osK`). -/
+theorem OSOK.inOS {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) : OSOK (∅ : Set U64) {b | InOS OS b} ∅ OS :=
+  ⟨fun z hz => ⟨hO.al0 hz, fun o ho _ => Or.inr ⟨⟨z, hz, by rw [wv (hO.fit z hz) ho]; omega,
+    by rw [wv (hO.fit z hz) ho]; omega⟩, Set.notMem_empty _⟩⟩, hO.fit, hO.disj, hO.nz⟩
+
+/-- The ASID-table word of entry `j` is an `AsW` word. -/
+theorem asW_at (kb j : U64) : AsW kb (wa kb (AtOff j)) :=
+  let ⟨h1, h2, h8⟩ := AtOff.v j; ⟨AtOff j, h1, h2, h8, rfl⟩
+
+/-- (gen 132) **What ASIDPool Assign keeps from the decode's state `s`** (the facts `PoolOff`, `PoolNamed` and `VcCap`
+after Assign read, MdbArmQ): the state block's base, the ASID-table words (at any `VrOK` placement of the decode's
+state, the entry record's `DelIn.del.vr`), and every `OS` cap kept or a VSpace root cap before and after. -/
+structure AsgPost (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (s s' : S) : Prop where
+  ksb : L.ksb s' = L.ksb s
+  tab : ∀ {Vc Ub Pt : Set U64}, VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt →
+    ∀ j, L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j))
+  cap : ∀ y ∈ OS, capA st s' y = capA st s y ∨ (VsRootK (capA st s y) ∧ VsRootK (capA st s' y))
+
+theorem AsgPost.refl (s : S) : AsgPost st H OS s s := ⟨rfl, fun _ _ => rfl, fun _ _ => Or.inl rfl⟩
+
+/-- `AsgPost` across the caller's restart (`sts_fine`'s frame: QueueVsKeep's `vsk_sts`). -/
+theorem AsgPost.sts {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s s1 : S}
+    (q : SchedQueuesInv st H.tcbs Cs H.omega H s Q Rq) {t : U64} (ht : t ∈ H.tcbs)
+    (hw : WritesIn st s s1 (fun b => b = stA t ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (k1 : OSKeep st OS s s1) : AsgPost st H OS s s1 :=
+  ⟨hw.1, fun hvr j => vsk_sts hvr q ht hw _ (Or.inr (asW_at _ j)), fun y hy => Or.inl (k1.capA hy)⟩
+
+/-- `AsgPost` across the pool word's write (the word off the state block and the `OS` slots: `PoolW`). -/
+theorem AsgPost.wr (hO : OSOK H.tcbs H.omega H.frame OS) {s s2 : S} (hkw : (L.ksb s).val + 788736 ≤ 2 ^ 64)
+    {b v : U64} (A : AsgPost st H OS s s2) (hw : PoolW st H Cs OS s b) : AsgPost st H OS s (L.wr s2 b v) where
+  ksb := by rw [LawfulStore.ksb_wr]; exact A.ksb
+  tab hvr j := by
+    have := (AtOff.v j).1; have := (AtOff.v j).2.1
+    have hv : (wa (L.ksb s) (AtOff j)).val = (L.ksb s).val + (AtOff j).val := wadd_val (by omega)
+    rw [L.mem_wr_ne hw.al (hvr.al _ (Or.inr (asW_at _ j))) (fun e => by rcases hw.ks.2 with g | g <;> omega)]
+    exact A.tab hvr j
+  cap y hy := by rw [capA_wr_offA hO hy hw.al (hw.os y hy)]; exact A.cap y hy
+
+/-- (gen 132) **The pool word's write with `BlkOK` and `AsgPost`**, flat (the decode's goal shape; `pool_write.sysL`, QueueSlots7's `blk_capw_wr`,
+`AsgPost.wr`). -/
+theorem pool_write.asg (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {s0 s : S} {b v : U64}
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hw : PoolW st H Cs OS s0 b)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (A : AsgPost st H OS s0 s)
+    (hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64) :
+    SysL st H Cs OS ia ie (L.wr s b v) ∧ SymL st H Cs (L.wr s b v) ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac (L.wr s b v) ∧
+      AsgPost st H OS s0 (L.wr s b v) :=
+  ⟨(pool_write.sysL hH hO h hw B Y).1, (pool_write.sysL hH hO h hw B Y).2,
+    blk_capw_wr h hw.al (Or.inr ⟨hw.om, hw.sg⟩), A.wr hO hkw hw⟩
+
+/-- (gen 132) **The in-place `set_cap` at the Assign arm with `AsgPost`** (`assignK` with the cap facts of `sysLA`
+and the write frame of `set_cap.capw` at the word set `InOS OS`). -/
+theorem obj.Slot.set_cap.assignKW {Rp Nt : Set U64} {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot x : U64} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (hxO : x ∈ OS)
+    {c nc dc : capability.Cap} (hc : capA st s x = c) (hKc : VsRootK c)
+    (hdc : CapRt.decodeF (CapRt.encodeF nc).1 (CapRt.encodeF nc).2 = dc) (C : InsC dc c) (hK : VsRootK dc)
+    (hE : x ∉ EptS H.tcbs ∨ EptCap dc) (s1 : S)
+    (h1 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1) (k1 : OSKeep st OS s s1)
+    (B1 : SysL st H Cs OS ia ie s1) (Y1 : SymL st H Cs s1) (A1 : AsgPost st H OS s s1) :
+    obj.Slot.set_cap st x s1 nc ⦃ s' => (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s') ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ AsgPost st H OS s s' ⦄ := by
+  have hxB : x ∉ BufS H.tcbs := fun hB => by
+    rcases B.bh x hxO hB with h | ⟨_, _, _, _, _, _, _, h⟩ <;> rw [hc] at h <;>
+      rcases hKc with ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ | ⟨p, m, a, rfl⟩ <;> cases h
+  have hO' := OSOK.inOS P.os
+  refine WP.spec_mono (WP.spec_and (obj.Slot.set_cap.sysLA (Vc := Set.univ) P.heap P.os h1.bxi B1 Y1
+    (fun _ _ _ _ => Set.mem_univ _) hxO (by rw [k1.capA hxO, hc]) hdc C hK hxB hE)
+    (obj.Slot.set_cap.capw (st := st) (s := s1) (c := nc) (hO'.slot x hxO))) fun s' ⟨h, w⟩ =>
+    ⟨⟨h.1.1, h.1.2.1⟩, h.2.1, w.1.trans A1.ksb, fun hvr j => ?_, fun y hy => ?_⟩
+  · rw [w.2.2 _ (hvr.al _ (Or.inr (asW_at _ j))) ?_]
+    · exact A1.tab hvr j
+    · rintro (⟨t, ht, -⟩ | ⟨hb, -⟩)
+      · exact absurd ht (Set.notMem_empty _)
+      · exact hvr.os _ (Or.inr (asW_at _ j)) hb
+  · by_cases e : y = x
+    · subst e; exact Or.inr ⟨hc ▸ hKc, h.2.2.1 ▸ hK⟩
+    · rw [h.2.2.2 y hy e]; exact A1.cap y hy
+
 set_option hygiene false in
 /-- An error leaf at the decode's state. -/
 local macro "aleaf" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 ⟨B, Y⟩
+  | exact (WP.spec_ok _).2 ⟨⟨B, Y⟩, D.bxi.blk, AsgPost.refl s⟩
   | (simp only [error.invalid_cap, error.truncated, error.illegal, bind_ok]
-     exact (WP.spec_ok _).2 ⟨B, Y⟩))
+     exact (WP.spec_ok _).2 ⟨⟨B, Y⟩, D.bxi.blk, AsgPost.refl s⟩))
 
 set_option hygiene false in
 /-- Assign's tail from the pool lookup on: the checks, the caller's restart, the in-place `set_cap` (`hset`: the new
@@ -295,31 +389,35 @@ local macro "assignTail" : tactic => `(tactic| (
     | exact P0.vspace.decode_loop3.p0 st s _ _ _ hS) fun i1 _ => ?_
   refine spec_ite (fun _ => by aleaf) (fun _ => ?_)
   try simp only [lift, bind_ok]
-  refine WP.spec_bind (sched.set_thread_state.restartS D P B Y) fun s1 ⟨h1, k1, kb1, B1, Y1⟩ => ?_
+  have q0 := D.bxi.blk.1.choose_spec.choose_spec
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.restartS D P B Y)
+    (sts_fine s _ sched.TS_RESTART (q0.nodes _ q0.cur) (q0.tcbs _ hct))) fun s1 ⟨⟨h1, k1, kb1, B1, Y1⟩, w1⟩ => ?_
   refine WP.spec_bind (Pₘ := fun s2 => (SysL st H Cs OS ia ie s2 ∧ SymL st H Cs s2) ∧
-      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2) (by
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 ∧ AsgPost st H OS s s2) (by
     repeat' (first
-      | exact hset _ s1 h1 k1 B1 Y1
+      | exact hset _ s1 h1 k1 B1 Y1 (AsgPost.sts q0 hct w1 k1)
       | (rename_i hr; simp [vspace.ROOT_S1, vspace.ROOT_S2, vspace.ROOT_HIGH] at hr; done)
-      | split)) fun s2 ⟨⟨B2, Y2⟩, h2⟩ => ?_
+      | split)) fun s2 ⟨⟨B2, Y2⟩, h2, A2⟩ => ?_
   try simp only [lift, bind_ok]
   step as ⟨i3, hi3⟩
   try simp only [lift, bind_ok]
   refine WP.spec_bind (LawfulStore.write_spec s2 _ _) fun s3 e3 => ?_
   subst e3
   rw [vs_mask511_mul8 _ i3 hi3]
-  exact (WP.spec_ok _).2 (pool_write.sysL P.heap P.os h2 (hpool hp0 _) B2 Y2)))
+  exact (WP.spec_ok _).2 (pool_write.asg P.heap P.os h2 (hpool hp0 _) B2 Y2 A2 B.ly.ksw)))
 
 set_option maxHeartbeats 4000000 in
-/-- **ASIDPool Assign keeps `SysL ∧ SymL`** (module docstring; `PoolOff`). -/
-theorem vspace.decode.assignL {s : S} {pptr abase : U64}
+/-- (gen 132) **ASIDPool Assign keeps `SysL ∧ SymL`, `BlkOK` and `AsgPost`** (module docstring; `PoolOff`). -/
+theorem vspace.decode.assignLW {s : S} {pptr abase : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.AsidPool pptr abase) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hPO : PoolOff st H Cs OS s) (a : A) {lbl : U64}
     (hl : lbl = fl4_abi.label.ARMASIDPoolAssign) (len : U64) (call : Bool) (buf : U64) :
     vspace.decode st ar s a lbl len slot (.AsidPool pptr abase) call buf extra ⦃ r s' _ =>
-      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
+      (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s') ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ AsgPost st H OS s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold vspace.decode
   rw [cur_thread_ok, bind_ok]
@@ -339,7 +437,7 @@ theorem vspace.decode.assignL {s : S} {pptr abase : U64}
   case Pml4 ptr1 b1 a1 =>
     try dsimp only
     refine spec_ite (fun _ => by aleaf) (fun _ => ?_)
-    have hset := fun asid => obj.Slot.set_cap.assignK (Ac := Ac) P B hxO hc (Or.inl ⟨_, _, _, rfl⟩)
+    have hset := fun asid => obj.Slot.set_cap.assignKW (Ac := Ac) P B hxO hc (Or.inl ⟨_, _, _, rfl⟩)
       (CapRt.rt_Pml4 ptr1 true asid hwf) (insC_vs (by first | rfl | simp [capability.Cap.ptr])
         (by first | rfl | simp [objects.cap_is_physical]) (by first | rfl | simp [objects.cap_size_bits]) rfl
         (Or.inl ⟨_, _, _, rfl⟩) (Or.inl ⟨_, _, _, rfl⟩)) (Or.inl ⟨_, _, _, rfl⟩)
@@ -348,7 +446,7 @@ theorem vspace.decode.assignL {s : S} {pptr abase : U64}
   case HighVSpace ptr1 b1 a1 =>
     try dsimp only
     refine spec_ite (fun _ => by aleaf) (fun _ => ?_)
-    have hset := fun asid => obj.Slot.set_cap.assignK (Ac := Ac) P B hxO hc (Or.inr (Or.inr ⟨_, _, _, rfl⟩))
+    have hset := fun asid => obj.Slot.set_cap.assignKW (Ac := Ac) P B hxO hc (Or.inr (Or.inr ⟨_, _, _, rfl⟩))
       (CapRt.rt_HighVSpace ptr1 true asid hwf) (insC_vs (by first | rfl | simp [capability.Cap.ptr])
         (by first | rfl | simp [objects.cap_is_physical]) (by first | rfl | simp [objects.cap_size_bits]) rfl
         (Or.inr (Or.inr ⟨_, _, _, rfl⟩)) (Or.inr (Or.inr ⟨_, _, _, rfl⟩))) (Or.inr (Or.inr ⟨_, _, _, rfl⟩))
@@ -361,7 +459,7 @@ theorem vspace.decode.assignL {s : S} {pptr abase : U64}
       try subst hlv
       try dsimp only
       refine spec_ite (fun _ => by aleaf) (fun _ => ?_)
-      have hset := fun asid => obj.Slot.set_cap.assignK (Ac := Ac) P B hxO hc (Or.inr (Or.inl ⟨_, _, _, _, _, rfl⟩)) (CapRt.rt_EptA ptr1 0#u64 true asid 0#u64 hwf.1 (by simp) (by simp)).choose_spec
+      have hset := fun asid => obj.Slot.set_cap.assignKW (Ac := Ac) P B hxO hc (Or.inr (Or.inl ⟨_, _, _, _, _, rfl⟩)) (CapRt.rt_EptA ptr1 0#u64 true asid 0#u64 hwf.1 (by simp) (by simp)).choose_spec
           (insC_vs (by first | rfl | simp [capability.Cap.ptr])
             (by first | rfl | simp [objects.cap_is_physical]) (by first | rfl | simp [objects.cap_size_bits]) rfl
             (Or.inr (Or.inl ⟨_, _, _, _, _, rfl⟩)) (Or.inr (Or.inl ⟨_, _, _, _, _, rfl⟩)))
@@ -369,6 +467,31 @@ theorem vspace.decode.assignL {s : S} {pptr abase : U64}
       assignTail
     · aleaf
   all_goals aleaf
+
+/-- **ASIDPool Assign keeps `SysL ∧ SymL`** (module docstring; `PoolOff`; gen 132: from `assignLW`). -/
+theorem vspace.decode.assignL {s : S} {pptr abase : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.AsidPool pptr abase) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hPO : PoolOff st H Cs OS s) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMASIDPoolAssign) (len : U64) (call : Bool) (buf : U64) :
+    vspace.decode st ar s a lbl len slot (.AsidPool pptr abase) call buf extra ⦃ r s' _ =>
+      SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ :=
+  WP.spec_mono (vspace.decode.assignLW D P B Y hPO a hl len call buf) fun _ h => h.1
+
+/-- (gen 132) **The `AsidPool` arm of `decode_invocation` at ASIDPool Assign to `assignLW`'s post.** -/
+theorem syscall.decode_invocation.assignLW {s : S} {pptr abase : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.AsidPool pptr abase) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hPO : PoolOff st H Cs OS s) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMASIDPoolAssign) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.AsidPool pptr abase) blk call don fp buf extra ⦃ r s' _ =>
+      (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s') ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ AsgPost st H OS s s' ⦄ := by
+  unfold syscall.decode_invocation
+  rw [cur_thread_ok, bind_ok]
+  exact vspace.decode.assignLW D P B Y hPO a hl len call buf
 
 /-- **The `AsidPool` arm of `decode_invocation` at ASIDPool Assign keeps `SysL ∧ SymL`** (`PoolOff`). -/
 theorem syscall.decode_invocation.assign_sysL {s : S} {pptr abase : U64}
