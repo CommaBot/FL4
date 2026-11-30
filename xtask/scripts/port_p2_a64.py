@@ -3621,5 +3621,86 @@ def generate(root, mod):
     return dst, t
 # --- end P2-A64VT ---
 
+# --- P2-A64X gen 18: rule 9 (`OwnMapPte`) for the `ownP` chain ---
+# The block below is a byte-for-byte copy of line P2-A64I's gen-4 `OwnMapPte` rule (`par/p2-a64i`), so a later merge
+# of that branch keeps both copies with the same effect: P2-A64X needs `KLayoutP` / `ownP` for `P2/E2EPCutA.lean` and
+# `P2/E2EPA.lean` before that merge.
+# P2-A64I gen 4, step 3 (stage 2): **rule 9** of the AArch64 ownership map, the leaf page-table entries (x86_64 pte gen 1
+# `OwnMapPte`'s rule 8; AArch64's rules 7 / 8 are the VCPU / bound-guest rules of `P2/OwnMapVcpu.lean`). Ruled (gen 1
+# proposal 4/5, Architect): `ownP` over the A64 `ownV`, owner `lock e`, `K.ptes` = the leaf entries of stage-1 user
+# tables and of `ArmHighVSpace` windows. AArch64 delta in the proofs: `ownV_off` needs `¬ Special` (VCPU or bound-guest
+# word); a PTE word is neither (`novcpu` [J]; `¬ GuestW` from `none`: a guest word lies in a TCB region).
+_I4_PTE_DOC = """/-
+# P2 (AArch64, line P2-A64I gen 4): **rule 9 of the ownership map**, the leaf page-table entries
+
+`OwnMap.own` (rules 1–6) and `OwnMapV.ownV` (rule 7, VCPUs; rule 8, a bound guest's registers and `STATE`,
+`P2/OwnMapVcpu.lean`) give every page-table word to the gate ("everything else", region `.none`). A local
+`ARMPageMap`, and a local `CNodeDelete` of a mapped small frame, write one leaf PTE beside the gate, so
+`PathObl.write_own` cannot hold for them under `ownV`. This module adds, **beside** `ownV` (unchanged, with all its
+users), the AArch64 copy of x86_64's `P2/OwnMapPte.lean` (x86_64's rule 8):
+
+* `KLayoutP`: `KLayoutV` plus the set `ptes` of leaf page-table entries: the 8-byte level-3 (small-page) entries of
+  the tables reachable from a `ROOT_S1` pool entry (the user half) **or from a `ROOT_HIGH` pool entry** (an
+  `ArmHighVSpace` window, `HIGH_VSPACE_BASE ..< TOP`: `localinv.small_page_entry` goes through
+  `vspace::unmap_root`, which accepts both, `crates/fl4-core/src/arch/aarch64/vspace.rs`), that a local path may
+  lock. Stage-2 (`ROOT_S2`) tables are not in it: no local path writes them. A ghost the serial entries alone change,
+  as `slots`;
+* **rule 9**: a word `e ∈ K.ptes` is **`lock e`'s** (`ownP_pte`), whatever memory holds (the owner reads no word);
+* `ownP K m b`: `lock b` on a PTE word, `ownV K m b` elsewhere (`ownP_off`); with `K.ptes = ∅` it **is** `ownV`
+  (`ownP_empty`).
+
+Why `lock e`: the PTE a local path writes is protected by fl4-store's word lock on that PTE's own address, by the
+same code on both architectures: the plan (`crates/fl4-core/src/localinv.rs` `add_pte`; the Delete arm's
+`small_page_entry`, the PageMap arm's `page_entry`), the lock (fl4-sync `local_invocation`, `crates/fl4-sync/src/lib.rs`,
+locks `(p.locks[i], 8 if i == p.pte else 32)` through `with_locks`; the AArch64 kernel reaches it through
+`fl4_sync::run_entry`, `crates/fl4-kernel-aarch64/src/entry.rs`), the gate (the gate holder drains every local core).
+Upper page-table levels, the ASID table and the pools change only under the gate (`localinv.rs` module doc): they stay
+`.none` / gate-owned here. The PageMap arm's break-before-make (`vspace.install_page`: `0`, TLBI, then the entry) is two
+writes of the same locked word; AArch64 TLB invalidation (`invalidate_page`, a broadcast TLBI) is an `Arch` value and
+writes no store word.
+
+Carry-over facts, as x86_64's: `ownP_congr` / `ownP_upd_nondec`; **`moveHeldP`**; **`ownDepP`**; **`stepOKP_of_stepOKV`**,
+**`stepOKP_pte`**, `wpermP_of_V`, `rpermP_of_V`, **`wpermP_pte`** / `rpermP_pte`, `not_rpermP_pte`, `ownP_vcpu`.
+
+Layout facts `RegionOKP` / `UserOKP` [J] (P1's typed heap and the page-table walk: page-table pages are untyped
+`.none` memory, disjoint from every object, slot, node and VCPU; entries are 8-byte aligned and not user memory).
+A PTE word is no bound-guest word (rule 8) **by `none`** (a guest word lies in a TCB's region: `ptes_not_guest`), so
+only rule 7's disjointness (`novcpu`) is a separate field, as on x86_64. With `K.ptes = ∅` both are `RegionOKV` /
+`UserOKV` (`regionOKP_empty`, `userOKP_empty`).
+
+Outside the model, as on x86_64: the hardware access-flag / dirty-state updates of leaf PTEs (FEAT_HAFDBS) with no kernel
+lock. Nothing here edits `OwnMap.own` or `OwnMapV.ownV`.
+
+AArch64 copy (P2-A64I gen 4, `xtask/scripts/port_p2_a64.py`); the AArch64 deltas are `ptes_not_guest` and `ownV_pte`'s
+`¬ Special` step, marked `-- a64:`.
+-/
+"""
+_I4_PTE_VPTE_X86 = """  rw [OwnMapV.ownV_off (hK.novcpu e h)]
+  unfold own; rw [hK.none e h]
+"""
+_I4_PTE_VPTE_A64 = """  -- a64: `ownV_off` needs `¬ Special` (no VCPU word: `novcpu`; no bound-guest word: `ptes_not_guest`)
+  rw [OwnMapV.ownV_off (fun hs => hs.elim (hK.novcpu e h) (ptes_not_guest hK h))]
+  unfold own; rw [hK.none e h]
+"""
+_I4_PTE_GUEST = """/-- (a64) **A PTE word is no bound-guest word** (rule 8): a guest word lies in a TCB's region, a PTE word in `.none`. -/
+theorem ptes_not_guest (hK : RegionOKP K) {e : U64} (h : e ∈ K.ptes) : ¬ OwnMapV.GuestW K.toKLayoutV e := by
+  rintro ⟨t, hr, -⟩
+  rw [hK.none e h] at hr
+  cases hr
+
+/-- Under `ownV` a PTE word is the gate's ("everything else"). -/
+"""
+MODULES.update({
+    'OwnMapPte': {
+        'text': [('/-\n# P2 (line pte, gen 1): **rule 8 of the ownership map**, the leaf page-table entries\n\n`OwnMap.own` (rules 1–6) and `OwnMapV.ownV` (rule 7, VCPUs) give every page-table word to the gate ("everything\nelse", region `.none`). A local `X86PageMap`, and a local `CNodeDelete` of a mapped frame, write one leaf PTE\nbeside the gate, so `PathObl.write_own` cannot hold for them under `ownV`. This module adds, **beside** `ownV`\n(which stays as it is, with all its users):\n\n* `KLayoutP`: `KLayoutV` plus the set `ptes` of leaf page-table entries (8-byte words of the small-page tables\n  below `USER_TOP` that a local path may lock; a ghost the serial entries alone change, as `slots`);\n* **rule 8**: a word `e ∈ K.ptes` is **`lock e`\'s** (`ownP_pte`), whatever memory holds (the owner reads no word);\n* `ownP K m b`: `lock b` on a PTE word, `ownV K m b` elsewhere (`ownP_off`); with `K.ptes = ∅` it **is** `ownV`\n  (`ownP_empty`), so nothing changes for a layout without PTEs.\n\nWhy `lock e` (handoff `stpost.md`, generation 12, "PTE-lock investigation"): the PTE a local path writes is\nprotected by fl4-store\'s word lock on that PTE\'s own address:\n* the plan: `crates/fl4-core/src/localinv.rs` `add_pte` (l. 88-91), Delete l. 225-235, PageMap l. 251-253;\n* the lock: fl4-sync `local_invocation` (`crates/fl4-sync/src/lib.rs` l. 521-545) locks `(p.locks[i], 8 if i ==\n  p.pte else 32)` through `with_locks` → fl4-store `lock::try_lock_object` (a hash collision only declines);\n* the gate: plan, locks and run happen after `try_enter_local`; the gate holder closes and drains every active\n  core (`lib.rs` l. 150-183), which `Serial`\'s gate models;\n* upper page-table levels and the ASID table change only under the gate (`localinv.rs` l. 19-25, 147-149): they\n  stay `.none` / gate-owned here, so a local path may read them (`GateOnly`) and never write them.\n\nCarry-over facts, as `OwnMapVcpu`\'s for rule 7:\n* `ownP_congr` / `ownP_upd_nondec`: owners read only `own`\'s `DecW` words (a PTE decides nothing: `pte_nondec`);\n* **`moveHeldP`**: `Serial.MoveHeld (ownP K)` (from `OwnMapV.moveHeldV` off the PTEs);\n* **`ownDepP`**: `E2E.OwnDep (ownP K) (· ∈ K.user)`;\n* per-write checks: **`stepOKP_of_stepOKV`** (every `StepOK` for `ownV` is one for `ownP`: rule 8\'s owners depend\n  on no memory word), **`stepOKP_pte`** (a write of PTE words moves no owner and has a free class),\n  `wpermP_of_V` (every `ownV` write permission is an `ownP` one: a held `ownV` word is not a PTE),\n  `rpermP_of_V` (off the PTEs), **`wpermP_pte`** / `rpermP_pte` (holding `lock e` permits `e`).\n\nLayout facts `RegionOKP` / `UserOKP` [J] (from P1\'s typed heap and the page-table walk, `HeapOK`: page-table\npages are untyped `.none` memory, disjoint from every object, slot, node and VCPU; entries are 8-byte aligned and\nnot user memory). With `K.ptes = ∅` both are `RegionOKV` / `UserOKV` (`regionOKP_empty`, `userOKP_empty`).\n\nNothing here edits `OwnMap.own`, `OwnMapV.ownV`, `E2E.Paths` / `Exec` or `E2EV.PathsV` / `ExecV`.\n-/\n', _I4_PTE_DOC),
+                 ('/-- Under `ownV` a PTE word is the gate\'s ("everything else"). -/\n', _I4_PTE_GUEST),
+                 (_I4_PTE_VPTE_X86, _I4_PTE_VPTE_A64),
+                 ('/-- **Rule 8**: a leaf PTE', '/-- **Rule 9**: a leaf PTE'),
+                 ('/-- A layout without PTE words: rule 8 is void', '/-- A layout without PTE words: rule 9 is void'),
+                 ('/-- **Layout facts for rule 8** [J]', '/-- **Layout facts for rule 9** [J]')],
+    },
+})
+# --- end P2-A64X gen 18 ---
+
 if __name__ == '__main__':
     main()

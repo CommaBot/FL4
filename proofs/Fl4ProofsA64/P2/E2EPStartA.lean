@@ -1,0 +1,192 @@
+/-
+# P2 (AArch64 integration, P2-A64X gen 23): **starting the nine slots of `serializable_fl4_localVP`**
+
+The glue's `Fl4StepPA.start` [P] (`P2/E2EPA.lean`) asks, at a core's start state, a slot of `fl4LocPB`
+(`P2/E2EPTopA.lean`) with a `StartAtEP (EpochAP st)` start: its entry condition given the epoch data `GateEpPA` at
+that state. Here each slot's start is reduced to its gen-14 form (the `ownV` top's: the path's `Pre`, with `VQ` on
+the route-C slots, core, locks, memory link); the rule-9 parts of the entry condition come from the epoch by the
+gen-22 carry lemmas, so a start asserts nothing new:
+
+* `TabNoEA` at the entry: **`tabNoEA_carry`**, the entry's kernel base being the layout's (`LayWbAt.ksb` of the
+  record's `vc.ent` on the route-C slots, `VBase.kb` on the `vq` ones);
+* `KsNoEAt` at the entry (SetTimer, the timer interrupt): **`ksNoEAt_carry`**, likewise;
+* `KsNoEA` (every slot's lifted entry condition): **`gateEpPA_ks`**;
+* the VM-timer path's `GateEpPA (EpochAP st)` (Architect 06:27Z): the start's own epoch data.
+
+Generic: `SlotCPG.startAtEP` (a route-C slot, entry condition given the epoch data), `SlotVqP.lift_pos`,
+`SlotVqP.startAtEP` (a `vq` slot, its `Pre` and `KsNoEA` given the epoch data). Per slot, at its index of
+`fl4LocPB`: `vmFSlotP_startAt`, `rrSlotP_startAt`, `stSlotP_startAt`, `irqSlotP_startAt`, `slSlotP_startAt`,
+`nbwSlotP_startAt` (each from the path's `Pre` and `VQ`), `vxSlotP_startAt` (`VxPreV`), `vtSlotP_startAt` (`VtEntB`,
+as `vtSlotVB_startAt`), `vreSlotP_startAt` (`VBase`).
+
+No new premise: no [J], [P] or [W]. New module; no existing statement changes.
+-/
+import Fl4ProofsA64.P2.E2EPTopA
+open Aeneas Aeneas.Std Result
+
+set_option autoImplicit false
+
+namespace Fl4ProofsA64.P2.E2EVA
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P2 Fl4ProofsA64.P2.PathObl Fl4ProofsA64.P2.E2EA
+open Fl4ProofsA64.P2.AvoidWA
+open Fl4ProofsA64.P2.OwnMap (KLayout region fld own)
+open Fl4ProofsA64.P2.OwnMapV (KLayoutV ownV RegionOKV UserOKV InVcpu vmapV)
+open Fl4ProofsA64.P2.OwnMapP (KLayoutP RegionOKP UserOKP ownP ownP_off ko_pte)
+open Fl4ProofsA64.P2.E2EPA (GateEpPA ROKP PathsPA StartAtEP SlotCPG CutOKG AvoidE AvoidP)
+
+noncomputable section
+open Classical
+
+/-! ## Generic starts under the epoch data -/
+
+/-- **Starting a route-C slot under the epoch data**: where its premises hold, a state of the slot's path in `Pre`
+whose entry condition `Qe` follows from the epoch data `GateEpPA Q` there (core, locks, memory link) starts the
+lifted slot under `Q`. -/
+theorem _root_.Fl4ProofsA64.P2.E2EPA.SlotCPG.startAtEP {ι : Type} (D : DfltA) (Y : SlotCPG ι)
+    (Q : KLayoutP → (U64 → U64) → Prop) {i : ι} {K : KLayoutP} {m : U64 → U64} {hK : ROKP K}
+    (h : Y.X.Prem i K.toKLayoutV m) {c : U64} {hs : U64 → Prop} {μ : U64 → U64}
+    (σ : (Y.X.path i K.toKLayoutV m hK.v h).S) (a : (Y.X.path i K.toKLayoutV m hK.v h).A)
+    (hP : (Y.X.path i K.toKLayoutV m hK.v h).Pre σ)
+    (hQ : @GateEpPA _ (Y.X.path i K.toKLayoutV m hK.v h).st (Y.X.path i K.toKLayoutV m hK.v h).L Q K σ →
+      Y.Qe i K m hK h σ)
+    (hc : (Y.X.path i K.toKLayoutV m hK.v h).L.cpu σ = c) (hl : (Y.X.path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → (Y.X.path i K.toKLayoutV m hK.v h).L.mem σ x = μ x) :
+    ∃ q, StartAtEP Q (Y.lift D i K m hK) c hs μ q := by
+  rw [Y.lift_pos D h]
+  exact ⟨_, σ, a, fun G => ⟨hP, hQ G⟩, hc, hl, hμ, rfl⟩
+
+theorem SlotVqP.lift_pos {ν : Type} (D : DfltA) (Y : SlotVqP ν) {j : ν} {K : KLayoutP} {m : U64 → U64}
+    {hK : ROKP K} (h : Y.Prem j K.toKLayoutV m) :
+    Y.lift D j K m hK = E2EPA.LocalPath.cutLiftP hK.1 hK.2 (fun x hx => ko_pte hK.1 hx m)
+      ((Y.path j K m hK h).restrictC (KsNoEA (· ∈ K.ptes) K.toKLayout)) (AvoidE.restrictC (Y.av j K m hK h)) :=
+  dif_pos h
+
+/-- **Starting a `vq` slot under the epoch data**: where its premises hold, a state at which the epoch data
+`GateEpPA Q` gives the path's `Pre` and `KsNoEA` (core, locks, memory link) starts the lifted slot under `Q`. -/
+theorem SlotVqP.startAtEP {ν : Type} (D : DfltA) (Y : SlotVqP ν) (Q : KLayoutP → (U64 → U64) → Prop) {j : ν}
+    {K : KLayoutP} {m : U64 → U64} {hK : ROKP K} (h : Y.Prem j K.toKLayoutV m) {c : U64} {hs : U64 → Prop}
+    {μ : U64 → U64} (σ : (Y.path j K m hK h).S) (a : (Y.path j K m hK h).A)
+    (hP : @GateEpPA _ (Y.path j K m hK h).st (Y.path j K m hK h).L Q K σ → (Y.path j K m hK h).Pre σ)
+    (hC : @GateEpPA _ (Y.path j K m hK h).st (Y.path j K m hK h).L Q K σ → KsNoEA (· ∈ K.ptes) K.toKLayout)
+    (hc : (Y.path j K m hK h).L.cpu σ = c) (hl : (Y.path j K m hK h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → (Y.path j K m hK h).L.mem σ x = μ x) :
+    ∃ q, StartAtEP Q (Y.lift D j K m hK) c hs μ q := by
+  rw [Y.lift_pos D h]
+  exact ⟨_, σ, a, fun G => ⟨hP G, hC G⟩, hc, hl, hμ, rfl⟩
+
+/-! ## The nine slots of `fl4LocPB` -/
+
+section slots
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+variable {hA : P0.ArchTotal ar} {hm : E2E.MasksWr st}
+variable {K : KLayoutP} {m : U64 → U64} {hK : ROKP K} {c : U64} {hs : U64 → Prop} {μ : U64 → U64}
+
+/-- **Starting the VM-fault slot of `fl4LocPB`** (module docstring): from the path's `Pre` and `VQ`. -/
+theorem vmFSlotP_startAt {i : VmFArgA S} (h : VmFPremVB st ar vmapV i K.toKLayoutV m)
+    (σ : ((vmFXB st ar hA hm).path i K.toKLayoutV m hK.v h).S)
+    (a : ((vmFXB st ar hA hm).path i K.toKLayoutV m hK.v h).A)
+    (hP : ((vmFXB st ar hA hm).path i K.toKLayoutV m hK.v h).Pre σ)
+    (hV : VQ K.toKLayout K.vcpus K.vcpuOf ((vmFXB st ar hA hm).path i K.toKLayoutV m hK.v h) σ)
+    (hc : L.cpu σ = c) (hl : ((vmFXB st ar hA hm).path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st) (fl4LocPB st ar hA hm (.inl i) K m hK) c hs μ q :=
+  (vmFSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) h σ a hP
+    (fun G => ⟨⟨hV, tabNoEA_carry (st := st) G (h.vc.ent σ hP).ksb⟩, gateEpPA_ks (st := st) G⟩) hc hl hμ
+
+/-- **Starting the VM ReplyRecv slot of `fl4LocPB`**: from the path's `Pre` and `VQ`. -/
+theorem rrSlotP_startAt {i : RrArgA S} (h : RrPremVB st ar vmapV i K.toKLayoutV m)
+    (σ : ((rrXB st ar hA hm).path i K.toKLayoutV m hK.v h).S)
+    (a : ((rrXB st ar hA hm).path i K.toKLayoutV m hK.v h).A)
+    (hP : ((rrXB st ar hA hm).path i K.toKLayoutV m hK.v h).Pre σ)
+    (hV : VQ K.toKLayout K.vcpus K.vcpuOf ((rrXB st ar hA hm).path i K.toKLayoutV m hK.v h) σ)
+    (hc : L.cpu σ = c) (hl : ((rrXB st ar hA hm).path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st) (fl4LocPB st ar hA hm (.inr (.inl i)) K m hK) c hs μ q :=
+  (rrSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) h σ a hP
+    (fun G => ⟨⟨hV, tabNoEA_carry (st := st) G (h.vc.ent σ hP).ksb⟩, gateEpPA_ks (st := st) G⟩) hc hl hμ
+
+/-- **Starting the `TCB_SetTimer` slot of `fl4LocPB`**: from the path's `Pre` and `VQ` (`KsNoEAt` by
+`ksNoEAt_carry`). -/
+theorem stSlotP_startAt {i : StArgA S} (h : StPremVB st vmapV i K.toKLayoutV m)
+    (σ : ((stXB st ar hA hm).path i K.toKLayoutV m hK.v h).S)
+    (a : ((stXB st ar hA hm).path i K.toKLayoutV m hK.v h).A)
+    (hP : ((stXB st ar hA hm).path i K.toKLayoutV m hK.v h).Pre σ)
+    (hV : VQ K.toKLayout K.vcpus K.vcpuOf ((stXB st ar hA hm).path i K.toKLayoutV m hK.v h) σ)
+    (hc : L.cpu σ = c) (hl : ((stXB st ar hA hm).path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st) (fl4LocPB st ar hA hm (.inr (.inr (.inl i))) K m hK) c hs μ q :=
+  (stSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) h σ a hP
+    (fun G => ⟨⟨hV, ksNoEAt_carry (st := st) G (h.vc.ent σ hP).ksb⟩, gateEpPA_ks (st := st) G⟩) hc hl hμ
+
+/-- **Starting the timer-interrupt slot of `fl4LocPB`**: from the path's `Pre` and `VQ` (`TabNoEA`, `KsNoEAt` by the
+carry). -/
+theorem irqSlotP_startAt {i : IrqArgA S} (h : IrqPremVB st vmapV i K.toKLayoutV m)
+    (σ : ((irqXB st ar hA hm).path i K.toKLayoutV m hK.v h).S)
+    (a : ((irqXB st ar hA hm).path i K.toKLayoutV m hK.v h).A)
+    (hP : ((irqXB st ar hA hm).path i K.toKLayoutV m hK.v h).Pre σ)
+    (hV : VQ K.toKLayout K.vcpus K.vcpuOf ((irqXB st ar hA hm).path i K.toKLayoutV m hK.v h) σ)
+    (hc : L.cpu σ = c) (hl : ((irqXB st ar hA hm).path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st) (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inl i)))) K m hK) c hs μ q :=
+  (irqSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) h σ a hP
+    (fun G => have kb := (h.vc.ent σ hP).ksb
+      ⟨⟨⟨hV, tabNoEA_carry (st := st) G kb⟩, ksNoEAt_carry (st := st) G kb⟩, gateEpPA_ks (st := st) G⟩) hc hl hμ
+
+/-- **Starting the syscall_local slot of `fl4LocPB`**: from the path's `Pre` and `VQ`. -/
+theorem slSlotP_startAt {i : SlArgA S A} (h : SlPremVB st ar vmapV i K.toKLayoutV m)
+    (σ : ((slXB st ar hA hm).path i K.toKLayoutV m hK.v h).S)
+    (a : ((slXB st ar hA hm).path i K.toKLayoutV m hK.v h).A)
+    (hP : ((slXB st ar hA hm).path i K.toKLayoutV m hK.v h).Pre σ)
+    (hV : VQ K.toKLayout K.vcpus K.vcpuOf ((slXB st ar hA hm).path i K.toKLayoutV m hK.v h) σ)
+    (hc : L.cpu σ = c) (hl : ((slXB st ar hA hm).path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st) (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inl i))))) K m hK) c hs μ q :=
+  (slSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) h σ a hP
+    (fun G => ⟨⟨hV, tabNoEA_carry (st := st) G (h.vc.ent σ hP).ksb⟩, gateEpPA_ks (st := st) G⟩) hc hl hμ
+
+/-- **Starting the NBWait slot of `fl4LocPB`**: from the path's `Pre` and `VQ`. -/
+theorem nbwSlotP_startAt {i : NbwArgA S} (h : NbwPremVB st vmapV i K.toKLayoutV m)
+    (σ : ((nbwXB st ar hA hm).path i K.toKLayoutV m hK.v h).S)
+    (a : ((nbwXB st ar hA hm).path i K.toKLayoutV m hK.v h).A)
+    (hP : ((nbwXB st ar hA hm).path i K.toKLayoutV m hK.v h).Pre σ)
+    (hV : VQ K.toKLayout K.vcpus K.vcpuOf ((nbwXB st ar hA hm).path i K.toKLayoutV m hK.v h) σ)
+    (hc : L.cpu σ = c) (hl : ((nbwXB st ar hA hm).path i K.toKLayoutV m hK.v h).Locks σ = hs)
+    (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st) (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inl i)))))) K m hK) c hs μ q :=
+  (nbwSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) h σ a hP
+    (fun G => ⟨hV, gateEpPA_ks (st := st) G⟩) hc hl hμ
+
+/-- **Starting the `ARMVCPURun` exit slot of `fl4LocPB`**: at a `VxPreV` state (as `vxSlotVA_startAt`; `TabNoEA` by
+`tabNoEA_carry` at `VBase.kb`). -/
+theorem vxSlotP_startAt {i : VxArgA S} (h : VxPremVB st ar i K.toKLayoutV m) (σ : S) (a : A)
+    (hP : VxPreV st K.toKLayoutV i.T i.Cs i.Ω i.H i.Sg i.Rp i.Scs i.Nt i.Z i.Ac i.Locks i.vc i.Vc i.Ub σ)
+    (hc : L.cpu σ = c) (hl : i.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st)
+      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inl i))))))) K m hK) c hs μ q :=
+  (vqSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) (j := .inl i) h σ a
+    (fun G => ⟨hP, tabNoEA_carry (st := st) G hP.kb⟩) (fun G => gateEpPA_ks (st := st) G) hc hl hμ
+
+/-- **Starting the VM-timer slot of `fl4LocPB`**: a start asserts `VtEntB` (as `vtSlotVB_startAt`); the path's
+`GateEpPA (EpochAP st)` is the start's epoch data (Architect 06:27Z), `TabNoEA` by `tabNoEA_carry` at `VBase.kb`. -/
+theorem vtSlotP_startAt {j : VtArgA S} (h : VtPremVB st j K.toKLayoutV m) (σ : S) (a : A)
+    (hP : VtEntB st K.toKLayoutV j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac j.irq σ)
+    (hc : L.cpu σ = c) (hl : j.x.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st)
+      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl j)))))))) K m hK) c hs μ q :=
+  (vqSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) (j := .inr (.inl j)) h σ a
+    (fun G => ⟨hP, G, tabNoEA_carry (st := st) G hP.kb⟩) (fun G => gateEpPA_ks (st := st) G) hc hl hμ
+
+/-- **Starting the `arm_vm_entry_ready` slot of `fl4LocPB`**: at a `VBase` state. -/
+theorem vreSlotP_startAt {j : VreArgA S} (h : VrePremVB st j K.toKLayoutV m) (σ : S) (a : A)
+    (hP : VBase st K.toKLayoutV j.x.T j.x.Cs j.x.Ω j.x.H j.x.Sg j.x.Rp j.x.Scs j.x.Nt j.x.Z j.x.Ac σ)
+    (hc : L.cpu σ = c) (hl : j.x.Locks σ = hs) (hμ : ∀ x, Aligned x → x ∉ K.user → L.mem σ x = μ x) :
+    ∃ q, StartAtEP (EpochAP st)
+      (fl4LocPB st ar hA hm (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr j)))))))) K m hK) c hs μ q :=
+  (vqSlotP st ar hA hm).startAtEP (fl4DfltA st ar hm) (EpochAP st) (j := .inr (.inr j)) h σ a
+    (fun _ => hP) (fun G => gateEpPA_ks (st := st) G) hc hl hμ
+
+end slots
+
+end
+
+end Fl4ProofsA64.P2.E2EVA

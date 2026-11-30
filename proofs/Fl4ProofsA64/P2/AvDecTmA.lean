@@ -18,6 +18,10 @@ recipe, `handoff/x86decg.md`), so the stage-2 records lose their `dec` hypothese
 * **`irq_avDecA`**: the declines by `irq_dec_guardS` (`MaxR ∩ IrqDRd`) carried to the alternative; an IRQ number
   above `irqn::MAX` declines at once, reading no memory word.
 
+(P2-A64X gen 21) The declines stated once over a read cut `Rc` (`RdCutA` and the globals at the entry's base):
+**`set_timer_decR`**, **`irq_decR`** (with `st_rd_R`, `irq_drd_R`, `irq_drd_reg`, `scCore_in`, `tcb_reg_ne`);
+`set_timer_avDecA` / `irq_avDecA` are their instances at the words outside `VDataA` (statements unchanged).
+
 Premises: `VcNone` [J]; for `TCB_SetTimer` `hTT` [J] (the layout's TCBs are P1's, `VcPremA.tt`); the paths' own; at
 each entry `VcEnt` (`ctub` [P]) and `VcOut` [J], as `AvDecA` states. No [W].
 -/
@@ -74,10 +78,10 @@ theorem tcb_ngR_unbound {T : Set U64} (hTT : ∀ t, K.heap t = some .tcb → t �
   subst et
   exact hv hc
 
-/-- No word of a heap TCB is a rule-7 lock word (its region is not `.none`, `VcNone`). -/
-theorem tcb_n7 (hVn : VcNone K Vc) {x k : U64} (ht : K.heap x = some .tcb) (hx : TcbAddr x) (hk : k.val < 4096) :
-    ¬ V7A Vc (core.num.U64.wrapping_add x k) := by
-  refine n7_of_ne hVn fun e => ?_
+/-- A word of a heap TCB lies in a region (P2-A64X gen 21: `tcb_n7`'s argument). -/
+theorem tcb_reg_ne {x k : U64} (ht : K.heap x = some .tcb) (hx : TcbAddr x) (hk : k.val < 4096) :
+    region K (core.num.U64.wrapping_add x k) ≠ .none := by
+  intro e
   have hin : InW x (2 ^ 12) (core.num.U64.wrapping_add x k) := by
     have p12 : (2 : Nat) ^ 12 = 4096 := by norm_num
     unfold InW; rw [field_val hx hk, p12]; omega
@@ -89,6 +93,11 @@ theorem tcb_n7 (hVn : VcNone K Vc) {x k : U64} (ht : K.heap x = some .tcb) (hx :
   · rw [dif_pos h2] at e; cases e
   rw [dif_neg h2, dif_pos ⟨x, ht, hin⟩] at e
   cases e
+
+/-- No word of a heap TCB is a rule-7 lock word (its region is not `.none`, `VcNone`). -/
+theorem tcb_n7 (hVn : VcNone K Vc) {x k : U64} (ht : K.heap x = some .tcb) (hx : TcbAddr x) (hk : k.val < 4096) :
+    ¬ V7A Vc (core.num.U64.wrapping_add x k) :=
+  n7_of_ne hVn (tcb_reg_ne ht hx hk)
 
 end words
 
@@ -107,27 +116,33 @@ theorem st_rd_nvd (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs N
     (hc : vcpuOf (L.curW s) = 0#u64) {w : U64} (h : StRd st T Z s target w) : ¬ VDataA K Vc vcpuOf w :=
   nvd_of (st_rd_ngR hVn hI hL htg hI.2.2.1.2.2.cur hc h) (st_rd_n7 hVn hI hL hO htg hI.2.2.1.2.2.cur h)
 
+/-- **`StRd` words in a read cut** `Rc` (P2-A64X gen 21): `Rc` holds of the words outside `VDataA` that lie in a region
+(`RdCutA.reg`) and of the kernel-state globals at the entry's base outside `VDataA` (`hRk`). -/
+theorem st_rd_R {Rc : U64 → Prop} (hR : RdCutA K Vc vcpuOf Rc) {s : S}
+    (hRk : ∀ o : U64, o.val < 223488 → ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add (L.ksb s) o) →
+      Rc (core.num.U64.wrapping_add (L.ksb s) o))
+    (hVn : VcNone K Vc) (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hL : StLay K st T Scs Z s) (hO : VcOut Vc (L.ksb s) (L.mem s)) (htg : target ∈ T)
+    (hc : vcpuOf (L.curW s) = 0#u64) {w : U64} (h : StRd st T Z s target w) : Rc w := by
+  have hn := st_rd_nvd hVn hI hL hO htg hc h
+  rcases st_rd_reg hI hL htg hI.2.2.1.2.2.cur h with hr | ⟨o, ho, rfl⟩
+  · exact hR.reg _ hn hr
+  · exact hRk o ho hn
+
 set_option maxHeartbeats 4000000 in
-/-- **`AvDecA` for `TCB_SetTimer`** (module docstring). Premises: `VcNone` [J], `hTT` [J] and the path's own. -/
-theorem set_timer_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K) (hm : E2E.MasksWr st)
-    (hEU : ∀ s b v, StEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac target s → b ∈ K.user → Aligned b →
-      StEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac target (L.wr s b v))
-    (hlk : ∀ s b v, b ∈ K.user → lk (L.wr s b v) = lk s)
-    (hNU : ∀ s, StEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac target s → ∀ o : U64, o.val < 4288 →
-      L.nodeAt s (L.cpu s) o ∉ K.user)
-    (hVn : VcNone K Vc) (hTT : ∀ t, K.heap t = some .tcb → t ∈ T) :
-    AvDecA K Vc vcpuOf (set_timer_localPathG2 (T := T) (Cs := Cs) (Ω := Ω) (H := H) (Sg := Sg) (Rp := Rp)
-      (Scs := Scs) (Nt := Nt) (Z := Z) (Ac := Ac) (target := target) (m := m) (lk := lk)
-      ar n hA hK hUO hm hEU hlk hNU) := by
-  intro s a r hE0 hQ hO h hr s' r' hAlt h'
-  have hE' : StEntK K st T Cs Ω H Sg Rp Scs Nt Z Ac target m s := hE0
-  have hc : vcpuOf (L.curW s) = 0#u64 := (show VcEnt K vcpuOf (L.mem s) (L.curW s) from hQ).ctub
-  have hO' : VcOut Vc (L.ksb s) (L.mem s) := hO
-  have hAl : PathObl.Alt st (MaxR K st lk s) (OwnMap.cls K) (OwnMap.ko K m) (· ∈ K.user) s s' := hAlt
-  change localtimer.handle_set_timer_local st ar s a n target = ok r at h
-  change localtimer.handle_set_timer_local st ar s' a n target = ok r' at h'
-  change localtimer.handle_set_timer_local (guard st (fun b => ¬ VDataA K Vc vcpuOf b) (fun _ => True)) ar s' a
-    n target = ok r'
+/-- **A declining `TCB_SetTimer` entry's alternative, on the store guarded to a read cut** `Rc` (P2-A64X gen 21:
+`set_timer_avDecA`'s argument at one entry, over `RdCutA` and the globals at the entry's base, `hRk`). -/
+theorem set_timer_decR {Rc : U64 → Prop} (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K)
+    (hm : E2E.MasksWr st) (hVn : VcNone K Vc) (hTT : ∀ t, K.heap t = some .tcb → t ∈ T)
+    (hR : RdCutA K Vc vcpuOf Rc) {s s' : S} {a : A} {r r' : Bool × S × A}
+    (hE' : StEntK K st T Cs Ω H Sg Rp Scs Nt Z Ac target m s) (hc : vcpuOf (L.curW s) = 0#u64)
+    (hO' : VcOut Vc (L.ksb s) (L.mem s))
+    (hRk : ∀ o : U64, o.val < 223488 → ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add (L.ksb s) o) →
+      Rc (core.num.U64.wrapping_add (L.ksb s) o))
+    (hAl : PathObl.Alt st (MaxR K st lk s) (OwnMap.cls K) (OwnMap.ko K m) (· ∈ K.user) s s')
+    (h : localtimer.handle_set_timer_local st ar s a n target = ok r) (hr : r.1 ≠ true)
+    (h' : localtimer.handle_set_timer_local st ar s' a n target = ok r') :
+    localtimer.handle_set_timer_local (guard st Rc (fun _ => True)) ar s' a n target = ok r' := by
   have hp := st_isProg S n target
   have hz := st_noZero n target
   have eP : ∀ (mm : machine.Store S) (x : S), localtimer.handle_set_timer_local mm ar x a n target =
@@ -152,7 +167,7 @@ theorem set_timer_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Use
     have e : r' = (false, s1', a1) := Result.ok_injective (((eP st s').symm.trans h').symm.trans hst)
     subst e
     refine (eP _ s').trans ?_
-    exact interp_mono (fun w hw => st_rd_nvd hVn hI hL hO' hE.tg hc hw.2) (fun _ _ => trivial) _ hz s' a _ g'
+    exact interp_mono (fun w hw => st_rd_R hR hRk hVn hI hL hO' hE.tg hc hw.2) (fun _ _ => trivial) _ hz s' a _ g'
   -- armed in another core's tree: `set_timer_alt`'s argument, `set_timer_farS` at the cut
   rw [not_or, not_or, not_not] at hfar
   obtain ⟨hat, hd, hh⟩ := hfar
@@ -190,21 +205,43 @@ theorem set_timer_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Use
     exact hAl.read _ (nodeR hE (by rw [curth_val]; omega) (by rw [curth_val]))
   have hk : target ∉ W0.keys := fun h => hh (ct.core target h)
   rw [← hAl.cpu] at ct'
-  obtain ⟨-, g⟩ := set_timer_farS (R := fun b => ¬ VDataA K Vc vcpuOf b) ar hT
+  obtain ⟨-, g⟩ := set_timer_farS (R := Rc) ar hT
     (by rw [hAl.cpu]; exact hN.ksb hAl.ksb) (by rw [hcur]; exact h0.curT) hE.tg ct' hk hd'
     (fun o h1 _ => by
       rw [hAl.cpu, eN]
       have nc := hL.ncW_node (vcpuOf := vcpuOf) hVn h1
-      exact nvd_of (ngR_of_ncW nc) (n7_of_ncW nc))
+      exact hR.reg _ (nvd_of (ngR_of_ncW nc) (n7_of_ncW nc)) (by rw [hL.nd o h1]; intro e; cases e))
     (fun {x k} hx h1 _ h3 => by
       have ht : K.heap x = some .tcb := hK.tcbOf x _ (hL.tcb x hx 3328#u64 (by simp) (by simp))
-      refine nvd_of ?_ (tcb_n7 hVn ht (hT x hx) h1)
+      refine hR.reg _ (nvd_of ?_ (tcb_n7 hVn ht (hT x hx) h1)) (tcb_reg_ne ht (hT x hx) h1)
       rcases h3 with h3 | rfl
       · exact hL.ngR_tcb hT hx (by omega) h1 (Or.inr (by unfold RegOffA FpOffA; omega))
       · rw [hcur]
         exact tcb_ngR_unbound hTT hT (hT _ h0.curT) h1 hc) h'
   refine (eP _ s').trans ?_
   exact interp_mono (fun _ h => h) (fun _ h => h.elim) _ hz s' a r' ((eP _ s').symm.trans g)
+
+
+set_option maxHeartbeats 4000000 in
+/-- **`AvDecA` for `TCB_SetTimer`** (module docstring; `set_timer_decR` at the words outside `VDataA`). Premises:
+`VcNone` [J], `hTT` [J] and the path's own. -/
+theorem set_timer_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K) (hm : E2E.MasksWr st)
+    (hEU : ∀ s b v, StEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac target s → b ∈ K.user → Aligned b →
+      StEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac target (L.wr s b v))
+    (hlk : ∀ s b v, b ∈ K.user → lk (L.wr s b v) = lk s)
+    (hNU : ∀ s, StEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac target s → ∀ o : U64, o.val < 4288 →
+      L.nodeAt s (L.cpu s) o ∉ K.user)
+    (hVn : VcNone K Vc) (hTT : ∀ t, K.heap t = some .tcb → t ∈ T) :
+    AvDecA K Vc vcpuOf (set_timer_localPathG2 (T := T) (Cs := Cs) (Ω := Ω) (H := H) (Sg := Sg) (Rp := Rp)
+      (Scs := Scs) (Nt := Nt) (Z := Z) (Ac := Ac) (target := target) (m := m) (lk := lk)
+      ar n hA hK hUO hm hEU hlk hNU) := by
+  intro s a r hE0 hQ hO h hr s' r' hAlt h'
+  change localtimer.handle_set_timer_local st ar s a n target = ok r at h
+  change localtimer.handle_set_timer_local st ar s' a n target = ok r' at h'
+  change localtimer.handle_set_timer_local (guard st (fun b => ¬ VDataA K Vc vcpuOf b) (fun _ => True)) ar s' a
+    n target = ok r'
+  exact set_timer_decR ar n hA hK hUO hm hVn hTT rdCutA_nv (hE0 : StEntK K st T Cs Ω H Sg Rp Scs Nt Z Ac target m s)
+    (show VcEnt K vcpuOf (L.mem s) (L.curW s) from hQ).ctub hO (fun _ _ h => h) hAlt h hr h'
 
 end st
 
@@ -216,6 +253,33 @@ variable {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 → Nat} {K : K
 variable {Vc : Set U64} {vcpuOf : U64 → U64}
 variable {irq : U64} {m : U64 → U64} {pl : localtimer.TimerIrqPlan} {lk : S → U64 → Prop}
 variable {A : Type} (ar : machine.Arch A)
+
+/-- A P1 SC's `CORE` word lies in the SC (P2-A64X gen 21: `irq_drd_nvd`'s argument). -/
+theorem scCore_in {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) {q : U64} (hq : q ∈ Scs) :
+    InSC q (Z q) (scCoreA q) := by
+  obtain ⟨hPl, hz⟩ := hI.2.2.1.1.sc _ hq
+  obtain ⟨-, h128, -⟩ := sc_lo hPl hz
+  have hv := sc_word_val hPl hz (o := layout.sc.CORE) (by simp [layout.sc.CORE])
+  have hcv : layout.sc.CORE.val = 16 := by simp [layout.sc.CORE]
+  exact ⟨by unfold scCoreA; rw [hv]; omega, by unfold scCoreA; rw [hv, hcv]; omega⟩
+
+/-- **Every `IrqDRd` word lies in a region or is a kernel-state global at the entry's base**, for an IRQ number at
+most `irqn::MAX` (P2-A64X gen 21: `irq_drd_nvd`'s case split). -/
+theorem irq_drd_reg {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hL : StLay K st T Scs Z s) (hY : IrqLay K st Nt irq s) (hb : irq.val < 5376) {w : U64}
+    (h : IrqDRd st T Nt Scs Z irq s w) :
+    region K w ≠ .none ∨ ∃ o : U64, o.val < 223488 ∧ w = core.num.U64.wrapping_add (L.ksb s) o := by
+  unfold IrqDRd FireDRd at h
+  rcases h with h | (⟨o, ho, -, rfl⟩ | rfl | ⟨x, hx, k, h1, h2, rfl⟩ | ⟨q, hq, rfl⟩ | ⟨n, hn, k, hk, rfl⟩) | rfl |
+      ⟨i, hi, rfl⟩
+  · exact Or.inl (irq_rd_reg hI hL hY h)
+  · exact Or.inl (by rw [hL.nd o ho]; intro e; cases e)
+  · exact Or.inr ⟨_, by simp, rfl⟩
+  · exact Or.inl (hL.ne_tcb hx (by omega) h2)
+  · exact Or.inl (by rw [hL.sc q hq _ (scCore_in hI hq)]; intro e; cases e)
+  · exact Or.inl (by rw [hY.ntw n hn k hk]; intro e; cases e)
+  · exact Or.inr ⟨_, by simp, rfl⟩
+  · exact Or.inr ⟨i, by have := state_off_valT hb hi; omega, rfl⟩
 
 /-- No `IrqDRd` word is a cut word, for an IRQ number at most `irqn::MAX` (the caller unbound). -/
 theorem irq_drd_nvd (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
@@ -233,13 +297,7 @@ theorem irq_drd_nvd (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs
   · exact nvd_of (ngR_none hL.dom) (hO.n7 (by simp [layout.ks.CUR_DOMAIN]))
   · exact nvd_of (hL.ngR_tcb hT hx (by omega) h2 (Or.inr (by unfold RegOffA FpOffA; omega)))
       (hL.n7_tcb hVn hx (by omega) h2)
-  · have hin : InSC q (Z q) (scCoreA q) := by
-      obtain ⟨hPl, hz⟩ := hI.2.2.1.1.sc _ hq
-      obtain ⟨-, h128, -⟩ := sc_lo hPl hz
-      have hv := sc_word_val hPl hz (o := layout.sc.CORE) (by simp [layout.sc.CORE])
-      have hcv : layout.sc.CORE.val = 16 := by simp [layout.sc.CORE]
-      exact ⟨by unfold scCoreA; rw [hv]; omega, by unfold scCoreA; rw [hv, hcv]; omega⟩
-    have nc := hL.ncW_sc (vcpuOf := vcpuOf) hVn hq hin
+  · have nc := hL.ncW_sc (vcpuOf := vcpuOf) hVn hq (scCore_in hI hq)
     exact nvd_of (ngR_of_ncW nc) (n7_of_ncW nc)
   · have e := hY.ntw n hn k hk
     exact nvd_of (ngR_of_ne fun t => by rw [e]; intro e'; cases e')
@@ -247,30 +305,31 @@ theorem irq_drd_nvd (hVn : VcNone K Vc) {s : S} (hI : BXI st T Cs Ω H Sg Rp Scs
   · exact nvd_of (ngR_none hL.dtm) (hO.n7 (by simp [layout.ks.DOMAIN_TIME]))
   · exact nvd_of (ngR_none (hY.iq hb i hi).2) (hO.n7 (state_off_lt hb hi))
 
+/-- **`IrqDRd` words in a read cut** `Rc` (P2-A64X gen 21; as `st_rd_R`). -/
+theorem irq_drd_R {Rc : U64 → Prop} (hR : RdCutA K Vc vcpuOf Rc) {s : S}
+    (hRk : ∀ o : U64, o.val < 223488 → ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add (L.ksb s) o) →
+      Rc (core.num.U64.wrapping_add (L.ksb s) o))
+    (hVn : VcNone K Vc) (hI : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hL : StLay K st T Scs Z s) (hY : IrqLay K st Nt irq s) (hO : VcOut Vc (L.ksb s) (L.mem s))
+    (hc : vcpuOf (L.curW s) = 0#u64) (hb : irq.val < 5376) {w : U64} (h : IrqDRd st T Nt Scs Z irq s w) : Rc w := by
+  have hn := irq_drd_nvd hVn hI hL hY hO hc hb h
+  rcases irq_drd_reg hI hL hY hb h with hr | ⟨o, ho, rfl⟩
+  · exact hR.reg _ hn hr
+  · exact hRk o ho hn
+
 set_option maxHeartbeats 4000000 in
-/-- **`AvDecA` for the timer interrupt** (module docstring). Premises: `VcNone` [J] and the path's own. -/
-theorem irq_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K) (hm : E2E.MasksWr st)
-    (hEU : ∀ s b v, IrqEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac irq s → b ∈ K.user → Aligned b →
-      IrqEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac irq (L.wr s b v))
-    (hlk : ∀ s b v, b ∈ K.user → lk (L.wr s b v) = lk s)
-    (hPL : PlanLk lk pl) (hOL : ObjLay K H Rp)
-    (hUB : ∀ s, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s →
-      ∃ U : Set U64, UserOK st T Cs Ω H U s ∧ ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
-    (hSL : ∀ s, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s → SlotLay K st T s)
-    (hRVe : ∀ s, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s → RunVcpuInv st T s)
-    (hVn : VcNone K Vc) :
-    AvDecA K Vc vcpuOf (irq_localPathG4 (T := T) (Cs := Cs) (Ω := Ω) (H := H) (Sg := Sg) (Rp := Rp)
-      (Scs := Scs) (Nt := Nt) (Z := Z) (Ac := Ac) (irq := irq) (m := m) (pl := pl) (lk := lk)
-      ar hA hK hUO hm hEU hlk hPL hOL hUB hSL hRVe) := by
-  intro s a r hE0 hQ hO h hr s' r' hAlt h'
-  have hE' : IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s := hE0
-  have hc : vcpuOf (L.curW s) = 0#u64 := (show VcEnt K vcpuOf (L.mem s) (L.curW s) from hQ).ctub
-  have hO' : VcOut Vc (L.ksb s) (L.mem s) := hO
-  have hAl : PathObl.Alt st (MaxR K st lk s) (OwnMap.cls K) (OwnMap.ko K m) (· ∈ K.user) s s' := hAlt
-  change localtimer.handle_timer_irq_local st ar s a irq pl = ok r at h
-  change localtimer.handle_timer_irq_local st ar s' a irq pl = ok r' at h'
-  change localtimer.handle_timer_irq_local (guard st (fun b => ¬ VDataA K Vc vcpuOf b) (fun _ => True)) ar s' a
-    irq pl = ok r'
+/-- **A declining timer-interrupt entry's alternative, on the store guarded to a read cut** `Rc` (P2-A64X gen 21:
+`irq_avDecA`'s argument at one entry, over `RdCutA` and the globals at the entry's base, `hRk`). -/
+theorem irq_decR {Rc : U64 → Prop} (hA : P0.ArchTotal ar) (hK : RegionOK K) (hm : E2E.MasksWr st)
+    (hVn : VcNone K Vc) (hR : RdCutA K Vc vcpuOf Rc) {s s' : S} {a : A} {r r' : Bool × S × A}
+    (hE' : IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s) (hc : vcpuOf (L.curW s) = 0#u64)
+    (hO' : VcOut Vc (L.ksb s) (L.mem s))
+    (hRk : ∀ o : U64, o.val < 223488 → ¬ VDataA K Vc vcpuOf (core.num.U64.wrapping_add (L.ksb s) o) →
+      Rc (core.num.U64.wrapping_add (L.ksb s) o))
+    (hAl : PathObl.Alt st (MaxR K st lk s) (OwnMap.cls K) (OwnMap.ko K m) (· ∈ K.user) s s')
+    (h : localtimer.handle_timer_irq_local st ar s a irq pl = ok r) (hr : r.1 ≠ true)
+    (h' : localtimer.handle_timer_irq_local st ar s' a irq pl = ok r') :
+    localtimer.handle_timer_irq_local (guard st Rc (fun _ => True)) ar s' a irq pl = ok r' := by
   have hp := irq_isProg S irq pl
   have hz := irq_noZero irq pl
   have eP : ∀ (mm : machine.Store S) (x : S), localtimer.handle_timer_irq_local mm ar x a irq pl =
@@ -290,8 +349,8 @@ theorem irq_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K)
     have e : r' = (false, s1', a1) := Result.ok_injective (((eP st s').symm.trans h').symm.trans hst)
     subst e
     refine (eP _ s').trans ?_
-    exact interp_mono (fun w hw => irq_drd_nvd hVn hE.inv hE.lay hE.ly hO' hc hb hw.2) (fun _ _ => trivial) _ hz
-      s' a _ g'
+    exact interp_mono (fun w hw => irq_drd_R hR hRk hVn hE.inv hE.lay hE.ly hO' hc hb hw.2) (fun _ _ => trivial) _
+      hz s' a _ g'
   -- above `irqn::MAX`: the run declines before reading memory
   revert h'
   unfold localtimer.handle_timer_irq_local
@@ -307,6 +366,31 @@ theorem irq_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K)
   have e := ok_inj_ff emx
   subst e
   exact hb (by scalar_tac)
+
+
+set_option maxHeartbeats 4000000 in
+/-- **`AvDecA` for the timer interrupt** (module docstring; `irq_decR` at the words outside `VDataA`). Premises:
+`VcNone` [J] and the path's own. -/
+theorem irq_avDecA (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.UserOK K) (hm : E2E.MasksWr st)
+    (hEU : ∀ s b v, IrqEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac irq s → b ∈ K.user → Aligned b →
+      IrqEnt K st T Cs Ω H Sg Rp Scs Nt Z Ac irq (L.wr s b v))
+    (hlk : ∀ s b v, b ∈ K.user → lk (L.wr s b v) = lk s)
+    (hPL : PlanLk lk pl) (hOL : ObjLay K H Rp)
+    (hUB : ∀ s, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s →
+      ∃ U : Set U64, UserOK st T Cs Ω H U s ∧ ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
+    (hSL : ∀ s, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s → SlotLay K st T s)
+    (hRVe : ∀ s, IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s → RunVcpuInv st T s)
+    (hVn : VcNone K Vc) :
+    AvDecA K Vc vcpuOf (irq_localPathG4 (T := T) (Cs := Cs) (Ω := Ω) (H := H) (Sg := Sg) (Rp := Rp)
+      (Scs := Scs) (Nt := Nt) (Z := Z) (Ac := Ac) (irq := irq) (m := m) (pl := pl) (lk := lk)
+      ar hA hK hUO hm hEU hlk hPL hOL hUB hSL hRVe) := by
+  intro s a r hE0 hQ hO h hr s' r' hAlt h'
+  change localtimer.handle_timer_irq_local st ar s a irq pl = ok r at h
+  change localtimer.handle_timer_irq_local st ar s' a irq pl = ok r' at h'
+  change localtimer.handle_timer_irq_local (guard st (fun b => ¬ VDataA K Vc vcpuOf b) (fun _ => True)) ar s' a
+    irq pl = ok r'
+  exact irq_decR ar hA hK hm hVn rdCutA_nv (hE0 : IrqEntM K st T Cs Ω H Sg Rp Scs Nt Z Ac irq m s)
+    (show VcEnt K vcpuOf (L.mem s) (L.curW s) from hQ).ctub hO (fun _ _ h => h) hAlt h hr h'
 
 end irq
 
