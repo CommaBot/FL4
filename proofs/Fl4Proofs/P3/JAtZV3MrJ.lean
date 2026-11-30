@@ -16,6 +16,8 @@ replaced (`k < |ms|`) or `v` appended (`k = |ms|`).
 * `v3_syscall_arg2`: `syscall_arg t b 2` reads MR2's register.
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`). `setMrJ3`'s proof is `VmBaseF.setMr`'s.
 -/
 import Fl4Proofs.P3.JAtZV3MrMem
 import Fl4Proofs.P3.JAtZV3RegW
@@ -43,14 +45,15 @@ open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 variable {σ0 : Fl4Spec.State Unit} {rcv : U64} {x0 : Fl4Spec.Tcb} {pb : Option Fl4Spec.ObjRef}
 
 /-- **A message register written (appended or overwritten) at `JAtZV3`.** -/
-theorem JAtZV3.mrReg {ms : List Fl4Spec.Word}
-    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 pb ms))
+theorem VmBaseF.mrReg {ms : List Fl4Spec.Word}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 pb ms))
     (hr : rcv ∈ Z.T) (k : Nat) (hk4 : k < 4) (hk : k ≤ ms.length) (v : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (Endp.regA rcv (regIdx (Endp.mrIdx k))) v) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s (Endp.regA rcv (regIdx (Endp.mrIdx k))) v) a
       (jMrSt σ0 rcv.bv x0 pb (mrUpd ms k v.bv)) := by
   have J2 := J.regWr hr (jMrSt_rcv σ0 rcv.bv x0 pb ms) (Endp.mrIdx k) v
   unfold mrUpd
@@ -67,17 +70,25 @@ theorem JAtZV3.mrReg {ms : List Fl4Spec.Word}
     rw [← e]
     exact J2
 
+/-- **A message register written (appended or overwritten) at `JAtZV3`.** -/
+theorem JAtZV3.mrReg {ms : List Fl4Spec.Word}
+    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 pb ms))
+    (hr : rcv ∈ Z.T) (k : Nat) (hk4 : k < 4) (hk : k ≤ ms.length) (v : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (Endp.regA rcv (regIdx (Endp.mrIdx k))) v) a
+      (jMrSt σ0 rcv.bv x0 pb (mrUpd ms k v.bv)) :=
+  J.ofF (J.toF.mrReg hr k hk4 hk v)
+
 set_option maxHeartbeats 8000000 in
 /-- **A buffer word of the message written (appended or overwritten) at `JAtZV3`** (word `k`, `4 ≤ k ≤ |ms| <
 120`, FL4 buffer index `i1 = k + 1`). -/
-theorem JAtZV3.mrBuf {ms : List Fl4Spec.Word} {p : Fl4Spec.ObjRef}
-    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 (some p) ms))
+theorem VmBaseF.mrBuf {ms : List Fl4Spec.Word} {p : Fl4Spec.ObjRef}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 (some p) ms))
     (hr : rcv ∈ Z.T) (hq : Endp.ipcBufOf true x0 = some p) {rw : U64} (hmr : Endp.BufMap Z.B rw p)
     (hrw : rw.bv = p) (i1 : U64) (k : Nat) (hi1 : i1.val = k + 1) (h4 : 4 ≤ k) (hk : k ≤ ms.length)
     (h120 : ms.length < 120) (v : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (Endp.fl4BufA rw i1) v) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s (Endp.fl4BufA rw i1) v) a
       (jMrSt σ0 rcv.bv x0 (some p) (mrUpd ms k v.bv)) := by
-  have B := J.z2.zv.base
+  have B := J.base
   obtain ⟨Tr, Cq, hJ⟩ := B.jpl
   have hrT : Z.th rcv = some .tcb := (hJ.tcb rcv).2 (B.zH.1 rcv hr)
   have hwB := hmr i1 (by omega)
@@ -88,15 +99,27 @@ theorem JAtZV3.mrBuf {ms : List Fl4Spec.Word} {p : Fl4Spec.ObjRef}
   unfold mrUpd
   by_cases hlt : k < ms.length
   · rw [if_pos hlt]
-    show JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D _ a (Endp.mrState σ0 rcv.bv x0 p (ms.set k v.bv))
+    show VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D _ a (Endp.mrState σ0 rcv.bv x0 p (ms.set k v.bv))
     rw [← Endp.v3_mrState_set_ge _ _ _ _ _ _ h4 hlt (by omega), ← hi1]
     exact J2
   · rw [if_neg hlt]
     have hkl : k = ms.length := by omega
     subst hkl
-    show JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D _ a (Endp.mrState σ0 rcv.bv x0 p (ms ++ [v.bv]))
+    show VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D _ a (Endp.mrState σ0 rcv.bv x0 p (ms ++ [v.bv]))
     rw [← Endp.mrState_snoc_ge _ _ _ _ _ _ h4 h120, ← hi1]
     exact J2
+
+set_option maxHeartbeats 8000000 in
+/-- **A buffer word of the message written (appended or overwritten) at `JAtZV3`** (word `k`, `4 ≤ k ≤ |ms| <
+120`, FL4 buffer index `i1 = k + 1`). -/
+theorem JAtZV3.mrBuf {ms : List Fl4Spec.Word} {p : Fl4Spec.ObjRef}
+    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 (some p) ms))
+    (hr : rcv ∈ Z.T) (hq : Endp.ipcBufOf true x0 = some p) {rw : U64} (hmr : Endp.BufMap Z.B rw p)
+    (hrw : rw.bv = p) (i1 : U64) (k : Nat) (hi1 : i1.val = k + 1) (h4 : 4 ≤ k) (hk : k ≤ ms.length)
+    (h120 : ms.length < 120) (v : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (Endp.fl4BufA rw i1) v) a
+      (jMrSt σ0 rcv.bv x0 (some p) (mrUpd ms k v.bv)) :=
+  J.ofF (J.toF.mrBuf hr hq hmr hrw i1 k hi1 h4 hk h120 v)
 
 /-- **A buffer word without a buffer**: the spec state is unchanged. -/
 theorem jMrSt_mrUpdN {ms : List Fl4Spec.Word} {k : Nat} (h4 : 4 ≤ k) (hk : k ≤ ms.length) (v : Fl4Spec.Word) :
@@ -109,12 +132,12 @@ theorem jMrSt_mrUpdN {ms : List Fl4Spec.Word} {k : Nat} (h4 : 4 ≤ k) (hk : k �
 set_option maxHeartbeats 8000000 in
 /-- **FL4's `set_mr` of word `i ≤ |ms|` at `JAtZV3`**, appended or overwritten, into a receive buffer or without
 one (module docstring). -/
-theorem setMrJ3 {ms : List Fl4Spec.Word}
-    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 pb ms))
+theorem VmBaseF.setMr {ms : List Fl4Spec.Word}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 pb ms))
     (hr : rcv ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) {rw : U64} (hb : JBufR Z.B rw pb)
     (i : U64) (hi : i.val ≤ ms.length) (h120 : ms.length < 120) (v : U64) :
     msg.set_mr st s rcv rw i v ⦃ r =>
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.2 a (jMrSt σ0 rcv.bv x0 pb (mrUpd ms i.val v.bv)) ⦄ := by
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D r.2 a (jMrSt σ0 rcv.bv x0 pb (mrUpd ms i.val v.bv)) ⦄ := by
   have hN : msg.N_MSG_REGISTERS.val = 4 := by unfold msg.N_MSG_REGISTERS; rfl
   unfold msg.set_mr
   by_cases h4 : i < msg.N_MSG_REGISTERS
@@ -151,6 +174,17 @@ theorem setMrJ3 {ms : List Fl4Spec.Word}
       have hiv : (core.num.U64.wrapping_add i 1#u64).val = i.val + 1 := by
         simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
       exact J.mrBuf hr (hq p rfl) hmr hrw _ i.val hiv hi4 hi h120 v
+
+set_option maxHeartbeats 8000000 in
+/-- **FL4's `set_mr` of word `i ≤ |ms|` at `JAtZV3`**, appended or overwritten, into a receive buffer or without
+one (module docstring). -/
+theorem setMrJ3 {ms : List Fl4Spec.Word}
+    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (jMrSt σ0 rcv.bv x0 pb ms))
+    (hr : rcv ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) {rw : U64} (hb : JBufR Z.B rw pb)
+    (i : U64) (hi : i.val ≤ ms.length) (h120 : ms.length < 120) (v : U64) :
+    msg.set_mr st s rcv rw i v ⦃ r =>
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D r.2 a (jMrSt σ0 rcv.bv x0 pb (mrUpd ms i.val v.bv)) ⦄ :=
+  WP.spec_mono (J.toF.setMr hr hq hb i hi h120 v) fun _ J' => J.ofF J'
 
 /-- `syscall_arg t b 2` reads MR2's register. -/
 theorem v3_syscall_arg2 (s : S) (t b : U64) :

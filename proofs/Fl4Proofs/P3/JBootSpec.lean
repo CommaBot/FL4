@@ -28,8 +28,8 @@ theorem init_capOpt {p : ObjRef} {cref : CnodeIndex} {c : Cap}
 
 /-- **`SInvIP` at boot** (no IO-port or untyped cap). -/
 theorem boot_sinvIP : SInvR.G5.SInvIP (initASt (Z := Unit)) where
-  ioP := fun _ _ _ hc => by cases SInvU.init_capAt hc
-  ioN := fun _ _ _ _ _ _ hc _ _ => by cases SInvU.init_capAt hc
+  ioP := fun _ _ _ _ hc => by cases SInvU.init_capAt hc
+  ioN := fun _ _ _ _ _ _ _ _ hc _ _ => by cases SInvU.init_capAt hc
   utZ := fun _ _ _ _ hc => by cases SInvU.init_capAt hc
 
 /-- **`UtPgR` at boot** (no untyped cap). -/

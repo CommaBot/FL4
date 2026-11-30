@@ -40,6 +40,8 @@ Named premises (all **[P]**, platform agreements, module-local definitions):
 
 No other premise; no existing statement changed. Not covered: the SVM decline branch (`virtualization = 2`), lengths
 < 2, ReadVMCS; the caller's `reply` / `handle_invocation` tail.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3Gpr
 import Fl4Proofs.P3.VirtSanEq
@@ -129,14 +131,15 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 /-- **FL4's store at a writable VMCS field's place, paired with the spec's field update** (module docstring). -/
-theorem JAtZV3.vmcsWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+theorem VmBaseF.vmcsWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
     (hvk : Fl4Spec.virtKind = .vmx) {f : Fl4Spec.Word} (hf : Fl4Spec.Vmx.writable f = true) (x : U64)
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s ⟨p.bv + Fl4Spec.vmcsOff f⟩ x) a
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s ⟨p.bv + Fl4Spec.vmcsOff f⟩ x) a
       (Notif.updK σ p.bv (.archObj (.vcpu (vs.set Fl4Spec.virtKind (.vmcs f) x.bv)))) := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+  have Ly := J.base.jvLay J.vm
   have hfv := Ly.vfit p hp
   have hfu := hfv.2
   have ho := VirtVcpuRel.vmcsOff_lt' f
@@ -180,16 +183,29 @@ theorem JAtZV3.vmcsWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
   exact J.vcpuStep hp hal (by rw [hwv]; omega) (by rw [hwv]; omega) ⟨by rw [hwv]; omega, by rw [hwv]; omega,
     by rw [hwv]; omega⟩ x hk _ rfl hR
 
+/-- **FL4's store at a writable VMCS field's place, paired with the spec's field update** (module docstring). -/
+theorem JAtZV3.vmcsWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    (hvk : Fl4Spec.virtKind = .vmx) {f : Fl4Spec.Word} (hf : Fl4Spec.Vmx.writable f = true) (x : U64)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s ⟨p.bv + Fl4Spec.vmcsOff f⟩ x) a
+      (Notif.updK σ p.bv (.archObj (.vcpu (vs.set Fl4Spec.virtKind (.vmcs f) x.bv)))) :=
+  J.ofF (J.toF.vmcsWr hp hvk hf x hk)
+
 /-- **A store to the `SVM_CPU` word** keeps `JAtZV3`, spec unchanged (module docstring). -/
-theorem JAtZV3.svmWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) (x : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (svmA p) x) a σ := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+theorem VmBaseF.svmWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) (x : U64) :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s (svmA p) x) a σ := by
+  have Ly := J.base.jvLay J.vm
   have hf := Ly.vfit p hp
   have esv := lay_svm_val hf.2
   have h1 : p.val % 32768 = 0 := hf.1
   have aS : P1.Aligned (svmA p) := by unfold P1.Aligned; rw [esv]; omega
   exact J.vcpuWr hp aS (by rw [esv]; omega) (by rw [esv]; omega) (by rw [esv]; omega)
     (by rw [esv]; refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega) x
+
+/-- **A store to the `SVM_CPU` word** keeps `JAtZV3`, spec unchanged (module docstring). -/
+theorem JAtZV3.svmWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V) (x : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s (svmA p) x) a σ :=
+  J.ofF (J.toF.svmWr hp x)
 
 end
 
@@ -228,6 +244,7 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 theorem zv_lbl_ne {x y : U64} (h : x.val ≠ y.val) : ¬ x = y := fun e => h (congrArg UScalar.val e)
 
@@ -236,7 +253,7 @@ theorem zv_wvmcs_bv : fl4_abi.label.X86VCPUWriteVMCS.bv = (75 : Fl4Spec.Data) :=
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteVMCS at `JAtZV3`, paired with the spec's decode and perform** (module docstring). -/
-theorem JAtZV3.writeVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBaseF.writeVmcsJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     (hSy : ZvSyncKeep arI AR) (hVA : ZvVirtAgree arI) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
     (hvk : Fl4Spec.virtKind = .vmx) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 2 ≤ len.val) (call : Bool) (buf : U64)
@@ -249,16 +266,16 @@ theorem JAtZV3.writeVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
         (∃ e e', r.1 = .Err e ∧ SysErrRel e e' ∧
           Fl4Spec.decodeVcpuInvocation (Z := Unit) fl4_abi.label.X86VCPUWriteVMCS.bv args p.bv ec =
             Fl4Spec.NonDetE.throwError e' ∧
-          r.2.1 = s ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s r.2.2 σ) ∨
+          r.2.1 = s ∧ VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s r.2.2 σ) ∨
         (∃ (y : U64) (s3 : S) (σ' : Fl4Spec.State Unit), r.1 = .Ok () ∧
           Fl4Spec.decodeVcpuInvocation (Z := Unit) fl4_abi.label.X86VCPUWriteVMCS.bv args p.bv ec =
             Fl4Spec.NonDetE.returnOk (.writeVmcs p.bv f.bv y.bv) ∧
           Fl4Spec.performVcpuInvocation (Z := Unit) (.writeVmcs p.bv f.bv y.bv) σ = ({([y.bv], σ')}, False) ∧
-          JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s3 r.2.2 σ' ∧ vcpu.reply st s3 call y = ok r.2.1) ⦄ := by
-  have B := J.z2.zv.base
+          VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s3 r.2.2 σ' ∧ vcpu.reply st s3 call y = ok r.2.1) ⦄ := by
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
@@ -317,7 +334,7 @@ theorem JAtZV3.writeVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
     refine WP.spec_bind (P1.LawfulStore.write_spec s _ _) fun s2 e2 => ?_
     subst e2
     have J3 := J2.vmcsWr hp hvk hw y hk
-    refine WP.spec_bind (Pₘ := fun s3 => JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s3 a2
+    refine WP.spec_bind (Pₘ := fun s3 => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s3 a2
       (Notif.updK σ p.bv (.archObj (.vcpu (vs.set Fl4Spec.virtKind (.vmcs f.bv) y.bv))))) ?_ ?_
     · repeat' split
       all_goals first
@@ -340,6 +357,32 @@ theorem JAtZV3.writeVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ
     · rw [hsv] at hrel
       exact Or.inl ⟨e, e', rfl, hrel, by rw [hD args ec hl h0 h1, hsv], by first | rfl | trivial, J1⟩
     · rw [hsv] at hrel; exact absurd hrel (by simp [VirtSanEq.WordResRel])
+
+set_option maxHeartbeats 16000000 in
+/-- **X86VCPUWriteVMCS at `JAtZV3`, paired with the spec's decode and perform** (module docstring). -/
+theorem JAtZV3.writeVmcsJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hSy : ZvSyncKeep arI AR) (hVA : ZvVirtAgree arI) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
+    (hvk : Fl4Spec.virtKind = .vmx) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 2 ≤ len.val) (call : Bool) (buf : U64)
+    (ex : Array obj.Slot 3#usize) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCS len p call buf ex ⦃ r => ∃ ct f x : U64,
+      sched.cur_thread st s = ok ct ∧ msg.syscall_arg st s ct buf 0#u64 = ok f ∧
+      msg.syscall_arg st s ct buf 1#u64 = ok x ∧
+      ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), args.length = len.val →
+        args.getD 0 0 = f.bv → args.getD 1 0 = x.bv →
+        (∃ e e', r.1 = .Err e ∧ SysErrRel e e' ∧
+          Fl4Spec.decodeVcpuInvocation (Z := Unit) fl4_abi.label.X86VCPUWriteVMCS.bv args p.bv ec =
+            Fl4Spec.NonDetE.throwError e' ∧
+          r.2.1 = s ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s r.2.2 σ) ∨
+        (∃ (y : U64) (s3 : S) (σ' : Fl4Spec.State Unit), r.1 = .Ok () ∧
+          Fl4Spec.decodeVcpuInvocation (Z := Unit) fl4_abi.label.X86VCPUWriteVMCS.bv args p.bv ec =
+            Fl4Spec.NonDetE.returnOk (.writeVmcs p.bv f.bv y.bv) ∧
+          Fl4Spec.performVcpuInvocation (Z := Unit) (.writeVmcs p.bv f.bv y.bv) σ = ({([y.bv], σ')}, False) ∧
+          JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s3 r.2.2 σ' ∧ vcpu.reply st s3 call y = ok r.2.1) ⦄ :=
+  WP.spec_mono (J.toF.writeVmcsJ hK hSy hVA hCap hvk hp hk hlen call buf ex) fun _ ⟨ct, f, x, h1, h2, h3, h⟩ =>
+    ⟨ct, f, x, h1, h2, h3, fun args ec hl h0 h1' => (h args ec hl h0 h1').imp
+      (fun ⟨e, e', a1, a2, a3, a4, J'⟩ => ⟨e, e', a1, a2, a3, a4, J.ofF J'⟩)
+      (fun ⟨y, s3, σ', a1, a2, a3, J', a4⟩ => ⟨y, s3, σ', a1, a2, a3, J.ofF J', a4⟩)⟩
 
 end
 

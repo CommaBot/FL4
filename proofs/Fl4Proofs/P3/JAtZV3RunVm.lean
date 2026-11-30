@@ -13,6 +13,8 @@ toward `ReportJ3`: the last step of every branch of `vcpu::report`).
   not a VCPU; sizes kept; the only changed TCB is now `running`).
 
 No named premise. No existing statement changed.
+
+(mmuAD gen 42b42, the Architect's ruling (B)) Every `JAtZV3.*` lemma here is stated over `VmBaseF` (P3/JAtZV3: the shared record `VmBase` with the run footprint) as `VmBaseF.*`, with the proof; the `JAtZV3.*` statement is unchanged and its corollary (`JAtZV3.toF` / `ofF`).
 -/
 import Fl4Proofs.P3.JAtZV3RegW
 import Fl4Proofs.P3.XTopJointReply
@@ -61,6 +63,7 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 section
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
@@ -268,12 +271,12 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
 
 
 /-- **`set_thread_state Running` of a `RunningVM` thread at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.runVmJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem VmBaseF.runVmJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .runningVM) :
     sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ Lst' : U64 → List U64,
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s6 a
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s6 a
         (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ⦄ := by
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   refine WP.spec_mono (B.runVmJD ht hk hrs) fun s6 h6 => ?_
   obtain ⟨Lst', B', -, -, hW⟩ := h6
@@ -283,15 +286,10 @@ theorem JAtZV3.runVmJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t
   have hkp7 : ∀ p, p ≠ t.bv → (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv).kheap p =
       σ.kheap p := by intro p hp; rw [stsAct_kheap]; simp [updK, hp]
   refine J.ofBS B' hW (fun b hb => tfoot_oobj hS hb) (fun b hb => B.tfoot_nh hb) (VKeep.of_tfoot hS B.thT hW)
-    (fun u hu => ?_) (fun o ko' ho => ?_) (fun o x' ho hx => ?_) (fun o vs ho => ?_)
-  · obtain ⟨vu, hvu⟩ := J.z2.zv.vm.spec u hu
+    (fun u hu => ?_) (fun o x' ho hx => ?_) (fun o vs ho => ?_) (fun o => ?_)
+  · obtain ⟨vu, hvu⟩ := J.vm.spec u hu
     refine hkp7 _ fun e => ?_
     rw [e, hk] at hvu; cases hvu
-  · by_cases e : o = t.bv
-    · subst e
-      rw [hk7] at ho; cases ho
-      exact ⟨_, hk, rfl⟩
-    · rw [hkp7 _ e] at ho; exact ⟨ko', ho, rfl⟩
   · by_cases e : o = t.bv
     · subst e
       rw [hk7] at ho; cases ho
@@ -301,6 +299,18 @@ theorem JAtZV3.runVmJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t
     · subst e
       rw [hk7] at ho; cases ho
     · rw [hkp7 _ e] at ho; exact ho
+  · by_cases e : o = t.bv
+    · subst e
+      exact Or.inr ⟨_, _, hk, hk7, Or.inl ⟨_, _, rfl, rfl⟩⟩
+    · exact Or.inl (hkp7 _ e)
+
+/-- **`set_thread_state Running` of a `RunningVM` thread at `JAtZV3`** (module docstring). -/
+theorem JAtZV3.runVmJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .runningVM) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ Lst' : U64 → List U64,
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s6 a
+        (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ⦄ :=
+  WP.spec_mono (J.toF.runVmJ ht hk hrs) fun _ ⟨Lst', J'⟩ => ⟨Lst', J.ofF J'⟩
 
 end
 

@@ -169,13 +169,13 @@ theorem okAll_true {σ ε α : Type} (m : NonDetE σ ε α) : OkAll (fun _ => Tr
 
 /-- The arch caps but a page cap: the decode gives a `NilInv` arch invocation. -/
 theorem okAll_archDecode {label : Data} {args : List Data} {x : CapRef} {cte : CslotPtr} {cap : ArchCap}
-    {ex : List (Cap × CslotPtr)} (hc : ∀ a b c d e f, cap ≠ .pageCap a b c d e f) (hio : ∀ f l, cap ≠ .ioPortCap f l)
+    {ex : List (Cap × CslotPtr)} (hc : ∀ a b c d e f, cap ≠ .pageCap a b c d e f) (hio : ∀ f l o, cap ≠ .ioPortCap f l o)
     (hioc : cap ≠ .ioPortControlCap) :
     OkAll NilArch (archDecodeInvocation (Z := Unit) label args x cte cap ex) := by
   unfold archDecodeInvocation
   cases cap with
   | pageCap a b c d e f => exact absurd rfl (hc a b c d e f)
-  | ioPortCap f l => exact absurd rfl (hio f l)
+  | ioPortCap f l o => exact absurd rfl (hio f l o)
   | ioPortControlCap => exact absurd rfl hioc
   | pageTableCap _ _ => dsimp only; unfold decodePageTableInvocation; okall
   | pageDirectoryCap _ _ => dsimp only; unfold decodePageDirectoryInvocation; okall
@@ -193,7 +193,7 @@ theorem okAll_pageDecode {label : Data} {args : List Data} {cte : CslotPtr} {cap
 theorem okAll_specDec_arch (fp : Bool) (slbl : Data) (args : List Data) (ci : CapRef) (sl : CslotPtr)
     {c : fl4_core.capability.Cap} (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) {ac : ArchCap}
     (habs : absCap c = .archObjectCap ac) (hc : ∀ a b c d e f, ac ≠ .pageCap a b c d e f)
-    (hio : ∀ f l, ac ≠ .ioPortCap f l) (hioc : ac ≠ .ioPortControlCap) (htdx : ac ≠ .tdxControlCap)
+    (hio : ∀ f l o, ac ≠ .ioPortCap f l o) (hioc : ac ≠ .ioPortControlCap) (htdx : ac ≠ .tdxControlCap)
     (hfb : ∀ p m, ac = .pml4Cap p m → dataToNat slbl ≠ fl4FrameBatchLabel) :
     OkAll NilInv (specDec fp slbl args ci sl c excaps buffer) := by
   unfold specDec
@@ -244,38 +244,38 @@ theorem okAll_specDec_pageTable (fp : Bool) (slbl : Data) (args : List Data) (ci
     (p : U64) (m : Bool) (asid va : U64) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) :
     OkAll NilInv (specDec fp slbl args ci sl (.PageTable p m asid va) excaps buffer) :=
   okAll_specDec_arch fp slbl args ci sl excaps buffer rfl (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
 
 theorem okAll_specDec_pageDirectory (fp : Bool) (slbl : Data) (args : List Data) (ci : CapRef) (sl : CslotPtr)
     (p : U64) (m : Bool) (asid va : U64) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) :
     OkAll NilInv (specDec fp slbl args ci sl (.PageDirectory p m asid va) excaps buffer) :=
   okAll_specDec_arch fp slbl args ci sl excaps buffer rfl (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
 
 theorem okAll_specDec_pdpt (fp : Bool) (slbl : Data) (args : List Data) (ci : CapRef) (sl : CslotPtr)
     (p : U64) (m : Bool) (asid va : U64) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) :
     OkAll NilInv (specDec fp slbl args ci sl (.Pdpt p m asid va) excaps buffer) :=
   okAll_specDec_arch fp slbl args ci sl excaps buffer rfl (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
 
 theorem okAll_specDec_pml4 (fp : Bool) (slbl : Data) (args : List Data) (ci : CapRef) (sl : CslotPtr)
     (p : U64) (m : Bool) (asid : U64) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef)
     (hfb : dataToNat slbl ≠ fl4FrameBatchLabel) :
     OkAll NilInv (specDec fp slbl args ci sl (.Pml4 p m asid) excaps buffer) :=
   okAll_specDec_arch fp slbl args ci sl excaps buffer rfl (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ _ => hfb)
+    (fun _ _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ _ => hfb)
 
 theorem okAll_specDec_asidControl (fp : Bool) (slbl : Data) (args : List Data) (ci : CapRef) (sl : CslotPtr)
     (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) :
     OkAll NilInv (specDec fp slbl args ci sl .AsidControl excaps buffer) :=
   okAll_specDec_arch fp slbl args ci sl excaps buffer rfl (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
 
 theorem okAll_specDec_asidPool (fp : Bool) (slbl : Data) (args : List Data) (ci : CapRef) (sl : CslotPtr)
     (p base : U64) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) :
     OkAll NilInv (specDec fp slbl args ci sl (.AsidPool p base) excaps buffer) :=
   okAll_specDec_arch fp slbl args ci sl excaps buffer rfl (fun _ _ _ _ _ _ h => by cases h)
-    (fun _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
+    (fun _ _ _ h => by cases h) (fun h => by cases h) (fun h => by cases h) (fun _ _ h => by cases h)
 
 /-- A frame cap, its label neither `GetAddress` nor `TestAndClearAccessed`
 (those reply in the decode, `DecOKRMX`). -/

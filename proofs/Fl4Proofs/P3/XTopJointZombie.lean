@@ -24,6 +24,8 @@ P3 (DESIGN.md §9), CSpace: **the zombie steps of the deletion at `J`**
   the untyped caps' facts after from those before but for the first slot,
   linked after, which misses the region of an untyped cap without children
   (the zombie, a physical cap of the MDB covering it, by `ut_free`).
+
+(mmuAD gen 42b50) `zombieJCoreD` / `swapJCoreD` stated over `JAtZB` (proofs moved in place, `jowes_slotDB`); the `JAtZ` names are one-line corollaries via `JAtZ.toB`, statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointEmpty
 import Fl4Proofs.P3.ScDeadStep
@@ -41,7 +43,7 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 /-- **A slot is ready when its cap's range is one dead object of `H`** (not
 an SC; as `JAtZ.tcb_ready`). -/
-theorem JAtZ.obj_ready (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {c : capability.Cap}
+theorem JAtZB.obj_ready (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {c : capability.Cap}
     (hcv : capV (L.mem s) x = c) {q : U64} {k : P1.HKind} (hHq : H q = some k)
     (e1 : baseF c = q.val) (e2 : topF c = q.val + 2 ^ k.bits - 1) (hd : DeadP (L := L) H s q)
     (hk : ∀ z, k ≠ .sc z) : EmptyReady (L := L) H Z.G s x := by
@@ -63,6 +65,13 @@ theorem JAtZ.obj_ready (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U6
         have : 1 ≤ 2 ^ k'.bits := Nat.one_le_two_pow
         rcases hout q' k' hk' e with h | h <;> omega
 
+/-- `JAtZB.obj_ready` at `JAtZ` (via `JAtZ.toB`; gen 42b59). -/
+theorem JAtZ.obj_ready (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} {c : capability.Cap}
+    (hcv : capV (L.mem s) x = c) {q : U64} {k : P1.HKind} (hHq : H q = some k)
+    (e1 : baseF c = q.val) (e2 : topF c = q.val + 2 ^ k.bits - 1) (hd : DeadP (L := L) H s q)
+    (hk : ∀ z, k ≠ .sc z) : EmptyReady (L := L) H Z.G s x :=
+  JAtZB.obj_ready (arI := arI) (J := J.toB) (hcv := hcv) (hHq := hHq) (e1 := e1) (e2 := e2) (hd := hd) (hk := hk)
+
 /-- The range of a zombie over a CNode of radix `zt` (`zt + 5 < 64`). -/
 theorem range_zombieCn (p zt n : U64) (hne : zt ≠ capability.ZOMBIE_TCB) (hr : zt.val + 5 < 64)
     (hfit : p.val + 2 ^ (zt.val + 5) ≤ 2 ^ 64) :
@@ -80,7 +89,7 @@ theorem range_zombieCn (p zt n : U64) (hne : zt ≠ capability.ZOMBIE_TCB) (hr :
 /-- **A zombie's slot is ready to be emptied** (module docstring): a CNode
 zombie's CNode is `H`'s `other` object, dead for `DeadP`; a TCB zombie's
 TCB is dead by `hd`. -/
-theorem JAtZ.zombie_ready (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x)
+theorem JAtZB.zombie_ready (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x)
     {p zt n : U64} (hcv : capV (L.mem s) x = .Zombie p zt n) (hd : zt.val = 65 → DeadP (L := L) H s p) :
     EmptyReady (L := L) H Z.G s x := by
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
@@ -100,6 +109,12 @@ theorem JAtZ.zombie_ready (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x :
         fun e => (by rw [hHp] at e; cases e), fun e => (by rw [hHp] at e; cases e),
         fun z e => (by rw [hHp] at e; cases e)⟩
       (fun z e => by cases e)
+
+/-- `JAtZB.zombie_ready` at `JAtZ` (via `JAtZ.toB`; gen 42b59). -/
+theorem JAtZ.zombie_ready (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {x : U64} (hx : IsSlot Z.th x)
+    {p zt n : U64} (hcv : capV (L.mem s) x = .Zombie p zt n) (hd : zt.val = 65 → DeadP (L := L) H s p) :
+    EmptyReady (L := L) H Z.G s x :=
+  JAtZB.zombie_ready (arI := arI) (J := J.toB) (hx := hx) (hcv := hcv) (hd := hd)
 
 /-- **No zombie written over an endpoint cap**: the zombie's object is a TCB
 or a CNode of `Z.th` (`ZOK`), the endpoint cap's an endpoint of `H`. -/
@@ -121,7 +136,7 @@ set_option maxHeartbeats 16000000 in
 outcome, `DState` after at the same ghost tree, the slot's zombie and the
 others kept, `XTopAt` after, the slot words' frame, `CnK`), the
 kernel-state base, `KBack`, `JCs` and `JRest` after. -/
-theorem JAtZ.zombieJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+theorem JAtZB.zombieJCoreD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
     (hA : AbsSlot Z.th sl) {p zt n : U64} (hxn : capV (L.mem s) (cslotAddr sl) ≠ .Null)
     (hal : CapAlike (.Zombie p zt n) (capV (L.mem s) (cslotAddr sl)))
     {s2 : S} {σ2 : Fl4Spec.State Unit} {V2 : XVs}
@@ -228,9 +243,25 @@ theorem JAtZ.zombieJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl 
       exact U.zero (B g) w hal' h1 h2
     · obtain ⟨r1, r3⟩ := U.rst (B g) (hnc h0) hf0
       exact ⟨fun sl' h => r1 sl' (by rw [← hok sl' id]; exact h), by rw [hna, hDbg]; exact r3⟩
-  obtain ⟨hJC, R⟩ := jowes_slotD J hX2 hcn2 hkc hw hFI2 hMO hkz hTK hT3 hT2 hDl2 hUK hjc
+  obtain ⟨hJC, R⟩ := jowes_slotDB J hX2 hcn2 hkc hw hFI2 hMO hkz hTK hT3 hT2 hDl2 hUK hjc
     (fun sl' h => Or.inl (by rw [← hok sl' id]; exact h)) hutc
   exact ⟨hks, KBack.of_keepCT hkc, J.slot2Fr hkc hR2 hT2, hJC, Ac, Lst, R⟩
+
+/-- `JAtZB.zombieJCoreD` at `JAtZ` (gen 42b50: via `JAtZ.toB`). -/
+theorem JAtZ.zombieJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+    (hA : AbsSlot Z.th sl) {p zt n : U64} (hxn : capV (L.mem s) (cslotAddr sl) ≠ .Null)
+    (hal : CapAlike (.Zombie p zt n) (capV (L.mem s) (cslotAddr sl)))
+    {s2 : S} {σ2 : Fl4Spec.State Unit} {V2 : XVs}
+    (hsc : Fl4Spec.setCap (Z := Unit) (absCap (.Zombie p zt n)) sl σ = ({((), σ2)}, False))
+    (hDS2 : DState (L := L) Z.th s2 σ2 Z.G)
+    (hz2 : capV (L.mem s2) (cslotAddr sl) = .Zombie p zt n)
+    (hoth2 : ∀ y, IsSlot Z.th y → y ≠ cslotAddr sl → capV (L.mem s2) y = capV (L.mem s) y)
+    (hX2 : XTopAt (L := L) AR (Z.mv Z.G V2) s2 a σ2)
+    (hwS : P1.WritesIn st s s2 (Sched.SlotWd Z.th)) (hcn2 : Ipc.CnK σ σ2) :
+    L.ksb s2 = L.ksb s ∧ KBack σ σ2 ∧ IpcFrKeep σ σ2 ∧ JCs (L := L) (Z.mv Z.G V2) s2 σ2 ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JRest (L := L) arI (Z.mv Z.G V2) H Cs Ac' Lst' D s2 σ2 :=
+  J.toB.zombieJCoreD hA hxn hal hsc hDS2 hz2 hoth2 hX2 hwS hcn2
 
 set_option maxHeartbeats 4000000 in
 /-- `JAtZ.zombieJCoreD` with the dead set existential. -/
@@ -278,7 +309,7 @@ slots' caps swapped and the others kept, `XTopAt` after, the slot words'
 frame, `CnK`), the kernel-state base, `KBack`, `JCs` and `JRest` after.
 The first slot, linked after, misses the regions of the untyped caps without
 children: the zombie, a physical cap of the MDB based at it, does (`ut_free`). -/
-theorem JAtZ.swapJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+theorem JAtZB.swapJCoreD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
     (hA : AbsSlot Z.th sl) {p zt n : U64} (hz : capV (L.mem s) (cslotAddr sl) = .Zombie p zt n)
     (hpx : p ≠ cslotAddr sl)
     {s2 : S} {σ2 : Fl4Spec.State Unit} {V2 : XVs}
@@ -475,7 +506,7 @@ theorem JAtZ.swapJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : 
         · exact AbsSlot.restrict hP U.nostr (home_abs hZ) (by rw [hHa]; exact hpOut (hnc h0))
         · exact AbsSlot.restrict hP U.nostr hA (U.ns (hnc h0) _ hxG)
       · exact r1 sl' (by rw [← hok sl' hd]; exact h)
-  obtain ⟨hJC, R⟩ := jowes_slotD J hX2 hcn2 hkc hw hFI2 hMO hkz hTK hT3 hT2 hDl2 hUK hjc
+  obtain ⟨hJC, R⟩ := jowes_slotDB J hX2 hcn2 hkc hw hFI2 hMO hkz hTK hT3 hT2 hDl2 hUK hjc
     (fun sl' h => by
       by_cases hd : sl' = homeSl p zt ∨ sl' = sl
       · rcases hd with rfl | rfl
@@ -483,6 +514,22 @@ theorem JAtZ.swapJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : 
         · exact Or.inr hA
       · exact Or.inl (by rw [← hok sl' hd]; exact h)) hutc
   exact ⟨hks, KBack.of_keepCT hkc, J.slot2Fr hkc hR2 hT2, hJC, Ac, Lst, R⟩
+
+/-- `JAtZB.swapJCoreD` at `JAtZ` (gen 42b50: via `JAtZ.toB`). -/
+theorem JAtZ.swapJCoreD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+    (hA : AbsSlot Z.th sl) {p zt n : U64} (hz : capV (L.mem s) (cslotAddr sl) = .Zombie p zt n)
+    (hpx : p ≠ cslotAddr sl)
+    {s2 : S} {σ2 : Fl4Spec.State Unit} {V2 : XVs}
+    (hsw : Fl4Spec.capSwapForDelete (Z := Unit) (homeSl p zt) sl σ = ({((), σ2)}, False))
+    (hDS2 : DState (L := L) Z.th s2 σ2 (renG Z.G (Equiv.swap p (cslotAddr sl))))
+    (hcap : ∀ y, IsSlot Z.th y → capV (L.mem s2) y = if y = cslotAddr sl then capV (L.mem s) p
+      else if y = p then capV (L.mem s) (cslotAddr sl) else capV (L.mem s) y)
+    (hX2 : XTopAt (L := L) AR (Z.mv (renG Z.G (Equiv.swap p (cslotAddr sl))) V2) s2 a σ2)
+    (hwS : P1.WritesIn st s s2 (Sched.SlotWd Z.th)) (hcn2 : Ipc.CnK σ σ2) :
+    L.ksb s2 = L.ksb s ∧ KBack σ σ2 ∧ IpcFrKeep σ σ2 ∧ JCs (L := L) (Z.mv (renG Z.G (Equiv.swap p (cslotAddr sl))) V2) s2 σ2 ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JRest (L := L) arI (Z.mv (renG Z.G (Equiv.swap p (cslotAddr sl))) V2) H Cs Ac' Lst' D s2 σ2 :=
+  J.toB.swapJCoreD hA hz hpx hsw hDS2 hcap hX2 hwS hcn2
 
 set_option maxHeartbeats 4000000 in
 /-- `JAtZ.swapJCoreD` with the dead set existential. -/

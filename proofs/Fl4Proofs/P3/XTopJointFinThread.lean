@@ -58,6 +58,8 @@ during a deletion (SpecNoSwitch's `NoSwitch`, carried by the deletion loop's
 `WJ`; `JAtZ.action_ne_of_noSwitch`), nor the idle thread (`finThreadJ`'s
 `hidle`: no cap names the idle thread, the spec's `SpecGlob.idle`, l4v
 `valid_global_refs`, carried by `WJ`; XTopJointDelR's `jFinAt_thread`).
+
+(mmuAD gen 42b45) Over `JAtZB` in place, posts with `NatFoot` (P3/NatFoot): `tmRemoveJ`, `nfrStep`, `unbindNJD`, `dbgw_step`; `dbgw_word`, `dbgw_obj`, `dbgw_ne_obj`, `dbgw_ne_tcb`, `dbgWc_nv`, `dbgw_slots`, `dbgw_utc`, `kern_dbg`, `dbgRemove_live` over `JAtZB`; `nfr_zvk` (moved to P3/XTopJointFin in gen 42b56). The `JAtZ` names corollaries, statements unchanged.
 -/
 import Fl4Proofs.P3.XTopFinThread
 import Fl4Proofs.P3.ScFireJ
@@ -132,12 +134,27 @@ variable {arI}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
+/-- **A timer word (`P1.TW`) is not the VCPU-list head word** (gen 42b46, P3/NatFoot's `NatW`): a TCB's timer fields
+or a core's timer heads (`JAtZB.tw_word`), both off the kernel-state block's head. -/
+theorem JAtZB.tw_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (hb : P1.TW st Z.T Cs s b) :
+    b ≠ P1.vHeadA st s := by
+  intro e
+  have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+  rcases J.tw_word hb with ⟨y, hy, g1, g2⟩ | ⟨c', hc', o, ho, g⟩
+  · have d := J.kern.hks y _ (J.zH.1 y hy) (fun _ h => by cases h)
+    simp only [P1.HKind.bits, Nat.reducePow] at d
+    rw [e] at g1 g2
+    omega
+  · have hnb : L.nodeBase s c' = (L.ksb s).val + 13568 + c'.val * 4288 := rfl
+    rw [e] at g
+    omega
+
 set_option maxHeartbeats 4000000 in
 /-- **`timer::remove` at `J`** (as in ScFireJ's `fireJ`): P1's
 `timer.remove.tf` (footprint `TW`, `BlkOK` after), the `REPROGRAM` word
 kept (it is no timer word), `JAtZ.tmw_step`; the spec state kept. -/
-theorem JAtZ.tmRemoveJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :
-    timer.remove st s t ⦃ s' => JAtZ (L := L) arI AR Z H Cs Ac Lst D s' a σ ⦄ := by
+theorem JAtZB.tmRemoveJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :
+    timer.remove st s t ⦃ s' => JAtZB (L := L) arI AR Z H Cs Ac Lst D s' a σ ∧ NatFoot (L := L) Z s σ s' σ ⦄ := by
   have hTe : Z.T = P1.Heap.tcbs H := J.tcbs_eq.1
   have htT : t ∈ P1.Heap.tcbs H := by rw [← hTe]; exact ht
   have hI := P1.BlkOK.tinv J.blk
@@ -180,7 +197,31 @@ theorem JAtZ.tmRemoveJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
     rw [g1, g0]; unfold Sched.nodeW
     rw [P1.nodeAt_of_ksb hw2.1, hR2]
   rw [e2] at J2
-  exact J2
+  -- the footprint: the TCBs' timer fields, every core's timer heads, `REPROGRAM` of `Z.c`
+  obtain ⟨Q, R0, hc, -⟩ := J.xtop.fin.1.1.1.lists
+  have hcC : Z.c ∈ Cs := by have := J.kern.cpuCs; rw [hc.cur] at this; exact this
+  have hN : P1.NodePlaced st Z.T s Z.c := by rw [hTe]; exact P1.TInv.nodes J.blk Z.c hcC
+  have hv := P1.nodeAt_val hN (off := layout.node.REPROGRAM) (by simp [layout.node.REPROGRAM])
+  have h56 : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
+  refine ⟨J2, NatFoot.ofWS (J.tmw_slots hw2') hw2' (fun b hb => ?_)
+    (fun b hb u hu => J.tmw_ne_tcb hb hu (Sched.tVcpuA_val J.ip.e.tcb hu) (by omega)) (fun b hb => by
+      rcases hb with hb | rfl
+      · exact J.tw_nh hb
+      · intro e
+        have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+        have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
+        rw [e] at hv
+        omega) (NatK.of_kheap rfl)⟩
+  rcases hb with hb | rfl
+  · rcases J.tw_word hb with ⟨y, hy, g1, g2⟩ | ⟨c', hc', o, ho, e⟩
+    · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨y, hy, by omega, by omega⟩)))
+    · exact Or.inr ⟨c', J.kern.csLt c' hc', by rcases ho with rfl | rfl; exacts [Or.inl e, Or.inr e]⟩
+  · exact Or.inl (Or.inl ⟨by rw [hv]; omega, by rw [hv]; omega⟩)
+
+/-- `JAtZB.tmRemoveJ` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.tmRemoveJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :
+    timer.remove st s t ⦃ s' => JAtZ (L := L) arI AR Z H Cs Ac Lst D s' a σ ⦄ :=
+  WP.spec_mono (J.toB.tmRemoveJ ht) fun _ ⟨B', F⟩ => B'.toJN J F
 
 /-! ## `unbind_notification` of a bound thread at `J` -/
 
@@ -215,7 +256,7 @@ set_option maxHeartbeats 8000000 in
 assembly for one step): `IRel` after, the slots kept (`IFrame`), FL4's
 footprint `FinW` and P1's `KW`, the spec frame `NFr true` with `Inv` after,
 the caps kept (`CKeep`), P1's `BlkOK` after. -/
-theorem JAtZ.nfrStep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit}
+theorem JAtZB.nfrStep (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit}
     {r : Fl4Spec.ObjRef}
     (hI3 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s' σ')
     (hF : IFrame (L := L) Z.th s s') (hw : P1.WritesIn st s s' (Ipc.FinW (st := st) Z.T Z.N Z.C Z.c s σ))
@@ -224,7 +265,7 @@ theorem JAtZ.nfrStep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} 
       (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s')
     (hfoot : P1.WritesIn st s s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
       (P1.Heap.scBits H) ∅ s)) :
-    ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s' a σ' := by
+    ∃ V', JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' := by
   have hAR : AR a σ.archState.x64CurrentCr3 := J.xtop.fin.1.1.2.2.2.2.2.2
   obtain ⟨V', hX3⟩ := XTopAt.irel_same J.xtop hI3 hAR hF.1 hck.cdt hck.orig hck.ks hF.2
   have hks : L.ksb s' = L.ksb s := hF.2
@@ -255,9 +296,24 @@ theorem JAtZ.nfrStep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} 
         (DXKeep.of_dbg hKd (J.tdkeep_of hw fun _ hb => Ipc.FinW.ntd J.xtop.fin.1.1.1 hb)), hkern,
       J.finW_utc hw hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, F.bsa J.bsa, F.isorted J.isorted, hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hC : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
-  exact ⟨Z.vs, J.cs_frameI hks hX3 hw (fun b hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb) F.sk.arch (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD⟩
+  exact ⟨Z.vs, J.cs_frameI hks hX3 hw (fun b hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb) F.sk.arch (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hC R hKd F.sk.orig (J.idleW_keep hS3 F.sk.idle F.sk.isc).1 J.zD,
+    NatFoot.ofW J.xtop hw (fun b hb => Ipc.FinW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => Ipc.FinW.nv J.xtop.fin.1.1.1 hb)
+      (fun b hb => J.finW_nh hb) (nfr_zvk F)⟩
+
+/-- `JAtZB.nfrStep` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.nfrStep (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    {r : Fl4Spec.ObjRef}
+    (hI3 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c s' σ')
+    (hF : IFrame (L := L) Z.th s s') (hw : P1.WritesIn st s s' (Ipc.FinW (st := st) Z.T Z.N Z.C Z.c s σ))
+    (F : Sched.NFr true r σ σ') (I3 : Sched.Inv σ') (hck : CKeep σ σ')
+    (hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+      (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s')
+    (hfoot : P1.WritesIn st s s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
+      (P1.Heap.scBits H) ∅ s)) :
+    ∃ V', JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac Lst D s' a σ' :=
+  by obtain ⟨V', B', F'⟩ := J.toB.nfrStep hI3 hF hw F I3 hck hblk hfoot; exact ⟨V', B'.toJN J F'⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **`unbind_notification` of a bound thread at `J`**: FL4's two writes
@@ -265,12 +321,12 @@ set_option maxHeartbeats 8000000 in
 after (`bound_wr_irel`), the footprint `FinW` (as `unbind_maybe_irel`'s),
 the spec frame `unbindN_nfr`, P1's `unbind_notification.blkF`; then
 `JAtZ.nfrStep`. -/
-theorem JAtZ.unbindNJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+theorem JAtZB.unbindNJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     (h0 : L.mem s (P1.boundA t) ≠ 0#u64) :
     notification.unbind_notification st s t ⦃ s' => ∃ σ',
       Fl4Spec.unbindNotification (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
       σ'.schedulerAction = σ.schedulerAction ∧ σ'.idleThread = σ.idleThread ∧ σ'.curThread = σ.curThread ∧
-      ∃ V : XVs, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s' a σ' ⦄ := by
+      ∃ V : XVs, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hP0 := J.ip
   obtain ⟨x, xn, hk, hb, hn, hkn⟩ := bound_ntfn_of hI J.sv J.obj ht h0
@@ -304,8 +360,17 @@ theorem JAtZ.unbindNJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
     · exact finW_bound hP0.e.tcb ht
   obtain ⟨F, I3⟩ := unbindN_nfr hkn hk J.inv
   have hck : CKeep σ _ := nkc_unbindNotification t.bv σ _ (by rw [he]; exact Set.mem_singleton _)
-  obtain ⟨V', J'⟩ := J.nfrStep hX2 hF hw F I3 hck hblk hfoot
-  exact ⟨_, he, rfl, rfl, rfl, V', J'⟩
+  obtain ⟨V', J', F'⟩ := J.nfrStep hX2 hF hw F I3 hck hblk hfoot
+  exact ⟨_, he, rfl, rfl, rfl, V', J', F'⟩
+
+/-- `JAtZB.unbindNJD` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.unbindNJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    (h0 : L.mem s (P1.boundA t) ≠ 0#u64) :
+    notification.unbind_notification st s t ⦃ s' => ∃ σ',
+      Fl4Spec.unbindNotification (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      σ'.schedulerAction = σ.schedulerAction ∧ σ'.idleThread = σ.idleThread ∧ σ'.curThread = σ.curThread ∧
+      ∃ V : XVs, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.unbindNJD ht h0) fun _ ⟨σ', he, h1, h2, h3, V, B', F⟩ => ⟨σ', he, h1, h2, h3, V, B'.toJN J F⟩
 
 /-- `unbindNJD` with the sets existential (`JTP`). -/
 theorem JAtZ.unbindNJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
@@ -320,7 +385,7 @@ theorem JAtZ.unbindNJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64
 
 /-- **A debug-list word on core `Z.c`, by value**: a TCB's debug links
 (offsets 3576..3592) or the node's `DEBUG_TCBS` word (offset 88). -/
-theorem JAtZ.dbgw_word (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+theorem JAtZB.dbgw_word (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     (hb : DbgWc (L := L) Z.T Z.c s b) :
     (∃ y ∈ Z.T, y.val + 3576 ≤ b.val ∧ b.val < y.val + 3592) ∨ b.val = L.nodeBase s Z.c + 88 := by
   obtain ⟨Q, R0, hc, -⟩ := J.xtop.fin.1.1.1.lists
@@ -337,8 +402,14 @@ theorem JAtZ.dbgw_word (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U6
     exact ⟨y, hy, by omega, by omega⟩
   · right; rw [P1.nodeAt_val hc.node (by rw [h88]; omega), h88]
 
+/-- `JAtZB.dbgw_word` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgw_word (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (hb : DbgWc (L := L) Z.T Z.c s b) :
+    (∃ y ∈ Z.T, y.val + 3576 ≤ b.val ∧ b.val < y.val + 3592) ∨ b.val = L.nodeBase s Z.c + 88 :=
+  Fl4Proofs.P3.JAtZB.dbgw_word (J := J.toB) (hb := hb)
+
 /-- **A debug-list word lies in no object of `H`** but a TCB's debug links. -/
-theorem JAtZ.dbgw_obj (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+theorem JAtZB.dbgw_obj (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     (hb : DbgWc (L := L) Z.T Z.c s b) {p : U64} {k : P1.HKind} (hp : H p = some k)
     (hin : p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits) :
     k = .tcb ∧ p ∈ Z.T ∧ p.val + 3576 ≤ b.val ∧ b.val < p.val + 3592 := by
@@ -355,22 +426,41 @@ theorem JAtZ.dbgw_obj (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64
     have := J.kern.hnd p k hp Z.c hcC
     omega
 
+/-- `JAtZB.dbgw_obj` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgw_obj (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (hb : DbgWc (L := L) Z.T Z.c s b) {p : U64} {k : P1.HKind} (hp : H p = some k)
+    (hin : p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits) :
+    k = .tcb ∧ p ∈ Z.T ∧ p.val + 3576 ≤ b.val ∧ b.val < p.val + 3592 :=
+  Fl4Proofs.P3.JAtZB.dbgw_obj (J := J.toB) (hb := hb) (hp := hp) (hin := hin)
+
 /-- A debug-list word is no word of a non-TCB object of `H`. -/
-theorem JAtZ.dbgw_ne_obj (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+theorem JAtZB.dbgw_ne_obj (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     (hb : DbgWc (L := L) Z.T Z.c s b) {p : U64} {k : P1.HKind} (hp : H p = some k) (hk : k ≠ .tcb)
     {w : U64} (hw : p.val ≤ w.val ∧ w.val < p.val + 2 ^ k.bits) : b ≠ w := fun e => by
   subst e; exact hk (J.dbgw_obj hb hp hw).1
 
+/-- `JAtZB.dbgw_ne_obj` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgw_ne_obj (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (hb : DbgWc (L := L) Z.T Z.c s b) {p : U64} {k : P1.HKind} (hp : H p = some k) (hk : k ≠ .tcb)
+    {w : U64} (hw : p.val ≤ w.val ∧ w.val < p.val + 2 ^ k.bits) : b ≠ w :=
+  Fl4Proofs.P3.JAtZB.dbgw_ne_obj (J := J.toB) (hb := hb) (hp := hp) (hk := hk) (hw := hw)
+
 /-- A debug-list word is no TCB word off the debug links. -/
-theorem JAtZ.dbgw_ne_tcb (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+theorem JAtZB.dbgw_ne_tcb (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     (hb : DbgWc (L := L) Z.T Z.c s b) {t : U64} (ht : t ∈ Z.T) {w : U64} {K : Nat}
     (hwv : w.val = t.val + K) (hK : K < 3576 ∨ (3592 ≤ K ∧ K < 4096)) : b ≠ w := fun e => by
   subst e
   have := J.dbgw_obj hb (J.zH.1 t ht) (by simp only [P1.HKind.bits]; omega)
   omega
 
+/-- `JAtZB.dbgw_ne_tcb` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgw_ne_tcb (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (hb : DbgWc (L := L) Z.T Z.c s b) {t : U64} (ht : t ∈ Z.T) {w : U64} {K : Nat}
+    (hwv : w.val = t.val + K) (hK : K < 3576 ∨ (3592 ≤ K ∧ K < 4096)) : b ≠ w :=
+  Fl4Proofs.P3.JAtZB.dbgw_ne_tcb (J := J.toB) (hb := hb) (ht := ht) (hwv := hwv) (hK := hK)
+
 /-- A debug-list word (`DbgWc`) is no TCB's VCPU word (KENTRY-PLAN g2b). -/
-theorem JAtZ.dbgWc_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+theorem JAtZB.dbgWc_nv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     (hb : DbgWc (L := L) Z.T Z.c s b) : ∀ t ∈ Z.T, b ≠ tVcpuA t := by
   intro t ht e
   have hv := Sched.tVcpuA_val J.ip.e.tcb ht
@@ -379,8 +469,28 @@ theorem JAtZ.dbgWc_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64
   rw [e, hv] at g
   omega
 
+/-- `JAtZB.dbgWc_nv` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgWc_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (hb : DbgWc (L := L) Z.T Z.c s b) : ∀ t ∈ Z.T, b ≠ tVcpuA t :=
+  Fl4Proofs.P3.JAtZB.dbgWc_nv (J := J.toB) (hb := hb)
+
+/-- **A debug-list word is not the VCPU-list head word** (gen 42b46, P3/NatFoot's `NatW`): a TCB's debug links or the
+node's `DEBUG_TCBS` word (`JAtZB.dbgw_word`). -/
+theorem JAtZB.dbgWc_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (hb : DbgWc (L := L) Z.T Z.c s b) : b ≠ P1.vHeadA st s := by
+  intro e
+  have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+  rcases J.dbgw_word hb with ⟨y, hy, g1, g2⟩ | g
+  · have d := J.kern.hks y _ (J.zH.1 y hy) (fun _ h => by cases h)
+    simp only [P1.HKind.bits, Nat.reducePow] at d
+    rw [e] at g1 g2
+    omega
+  · have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
+    rw [e] at g
+    omega
+
 /-- `SlotsSame` across debug-list writes (as `tmw_slots`). -/
-theorem JAtZ.dbgw_slots (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.dbgw_slots (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {s' : S} (hw : P1.WritesIn st s s' (DbgWc (L := L) Z.T Z.c s)) : SlotsSame Z.th (L.mem s) (L.mem s') := by
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
   have hPl := hJ.pl
@@ -413,11 +523,16 @@ theorem JAtZ.dbgw_slots (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
   have := w 0#u64 (by decide) (by decide)
   rwa [wordOf_zero] at this
 
+/-- `JAtZB.dbgw_slots` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgw_slots (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {s' : S} (hw : P1.WritesIn st s s' (DbgWc (L := L) Z.T Z.c s)) : SlotsSame Z.th (L.mem s) (L.mem s') :=
+  Fl4Proofs.P3.JAtZB.dbgw_slots (J := J.toB) (hw := hw)
+
 set_option maxHeartbeats 2000000 in
 /-- **The untyped caps' facts across debug-list writes** (as `tmw_utc`; the
 new head of core 0's list outside a childless untyped cap's region given,
 `hhd`). -/
-theorem JAtZ.dbgw_utc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+theorem JAtZB.dbgw_utc (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     (hw : P1.WritesIn st s s' (DbgWc (L := L) Z.T Z.c s))
     (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
     (hhd : ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi dev) →
@@ -456,9 +571,21 @@ theorem JAtZ.dbgw_utc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     obtain ⟨r1, -⟩ := U.rst (B g) h0 hf0
     exact ⟨r1, by rw [hna]; exact hhd sl p sb fi dev hsl hcap0 (B g) h0 hf0⟩
 
+/-- `JAtZB.dbgw_utc` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgw_utc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+    (hw : P1.WritesIn st s s' (DbgWc (L := L) Z.T Z.c s))
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
+    (hhd : ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi dev) →
+      NotDev (L.mem s) (cslotAddr sl) p sb fi → (¬ ∃ x, σ.cdt x = some sl) → fi.val ≠ 0 →
+      ¬ (p.val ≤ (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)).val ∧
+        (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)).val < p.val + 2 ^ sb.val)) :
+    ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s') (cslotAddr sl) = ok (.Untyped p sb fi dev) → dev = false →
+      Sched.UtCapP3 (L := L) arI Z.th s' σ Z.G sl p sb fi :=
+  Fl4Proofs.P3.JAtZB.dbgw_utc (J := J.toB) (hw := hw) (hSS := hSS) (hhd := hhd)
+
 /-- **`JKern` across debug-list writes** (`kern_keep` with the spec state
 kept and core 0's list head re-established, `hhead`, instead of kept). -/
-theorem JAtZ.kern_dbg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+theorem JAtZB.kern_dbg (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
     (hS' : Sched.SchedRel st Z.N Z.T Z.C Z.c s' σ)
     (hhead : L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = 0#u64 ∨
@@ -496,12 +623,22 @@ theorem JAtZ.kern_dbg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
     K.csLt, K.cs0, K.csN, K.tdx⟩
   rw [hna]; exact hhead
 
+/-- `JAtZB.kern_dbg` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.kern_dbg (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S}
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
+    (hS' : Sched.SchedRel st Z.N Z.T Z.C Z.c s' σ)
+    (hhead : L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = 0#u64 ∨
+      (Z.th (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)) = some .tcb ∧
+        TcbOk (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)))) :
+    JKern (L := L) arI H Cs D Z.th s' σ :=
+  Fl4Proofs.P3.JAtZB.kern_dbg (J := J.toB) (hks := hks) (hcpu := hcpu) (hS' := hS') (hhead := hhead)
+
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` across debug-list writes** (as `tmw_step`): the spec state
 kept (`XTopAt.dbgStep`), P1's `BlkOK` after given, core 0's list head
 re-established (`hhead`) and outside the childless untyped caps' regions
 (`hhd`). -/
-theorem JAtZ.dbgw_step (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.dbgw_step (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {s' : S} (hw : P1.WritesIn st s s' (DbgWc (L := L) Z.T Z.c s))
     (hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
       (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s')
@@ -518,7 +655,7 @@ theorem JAtZ.dbgw_step (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hDW' : DbgWF (P1.Heap.tcbs H) Cs (L.mem s') (dbgHd (L := L) s') ∧
       (∀ q ∈ D, H q = some .tcb → L.mem s' (P1.dpA q) = 0#u64 ∧
         ∀ c ∈ Cs, L.mem s' (L.nodeAt s' c layout.node.DEBUG_TCBS) ≠ q)) :
-    JAtZ (L := L) arI AR Z H Cs Ac Lst D s' a σ := by
+    JAtZB (L := L) arI AR Z H Cs Ac Lst D s' a σ ∧ NatFoot (L := L) Z s σ s' σ := by
   have hX' := J.xtop.dbgStep hw
   have F : Sched.NFr true σ.curThread σ σ := Sched.NFr.rt _ σ σ.reprogramTimer
   have hS := J.xtop.fin.1.1.1
@@ -599,9 +736,35 @@ theorem JAtZ.dbgw_step (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
       J.apart.sc_frame hks F.szKeep, hjpl, hjc, hkern,
       J.dbgw_utc hw hSS hhd, J.nsc, J.inv, J.cur, J.own, J.off, J.act, J.bsa, J.isorted, J.curRun, hblk⟩
   have hmem : ∀ y ∈ Z.G.chains.flatten, IsSlot Z.th y := fun y hy => ((J.xtop.rel.2.1.2.2.1.members y).1 hy).1
-  exact J.cs_frame (G' := Z.G) (hvn := J.vsSS (G' := Z.G) hX' hks hSS (Vs.ArchShr.refl _)) hks hX' F.kback F.ipcFr (J.carry.frame subset_rfl F.ipcFr F.ksz) (devFrom_same J.xtop.rel.2.1.2.2.1 hX'.rel.2.1.2.2.1 hSS) (JCs.same J hSS F.ksz) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy) (J.vkeep_of hw fun _ hb => J.dbgWc_nv hb)
+  refine ⟨J.cs_frame (G' := Z.G) (hvn := J.vsSS (G' := Z.G) hX' hks hSS (Vs.ArchShr.refl _)) hks hX' F.kback F.ipcFr (J.carry.frame subset_rfl F.ipcFr F.ksz) (devFrom_same J.xtop.rel.2.1.2.2.1 hX'.rel.2.1.2.2.1 hSS) (JCs.sameB J hSS F.ksz) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
     ⟨LiveJ.of_sameDbg J.live.1 hSS hmem rfl rfl hks hdbg (fun p hp => hdead p (J.zD p hp)), hDW'.1,
-      J.live.2.2.of_same (fun y hy => hSS.capV hy) rfl⟩ (J.zDX hSS J.zD)
+      J.live.2.2.of_same (fun y hy => hSS.capV hy) rfl⟩ (J.zDX hSS J.zD),
+    NatFoot.ofWS hSS hw (fun b hb => Or.inl ?_) (fun b hb => J.dbgWc_nv hb) (fun b hb => J.dbgWc_nh hb)
+      (NatK.of_kheap rfl)⟩
+  rcases J.dbgw_word hb with ⟨y, hy, g1, g2⟩ | e
+  · exact Or.inr (Or.inr (Or.inl ⟨y, hy, by omega, by omega⟩))
+  · exact Or.inl ⟨by omega, by omega⟩
+
+/-- `JAtZB.dbgw_step` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.dbgw_step (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {s' : S} (hw : P1.WritesIn st s s' (DbgWc (L := L) Z.T Z.c s))
+    (hblk : P1.BlkOK st (P1.Heap.tcbs H) Cs (P1.Heap.omega H) H (P1.Heap.frame H) (P1.Heap.replies H)
+      (P1.Heap.scs H) (P1.Heap.ntfns H) (P1.Heap.scBits H) Ac s')
+    (hhead : L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) = 0#u64 ∨
+      (Z.th (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)) = some .tcb ∧
+        TcbOk (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS))))
+    (hhd : ∀ sl p sb fi dev, AbsSlot Z.th sl → capAt (L.mem s) (cslotAddr sl) = ok (.Untyped p sb fi dev) →
+      NotDev (L.mem s) (cslotAddr sl) p sb fi → (¬ ∃ x, σ.cdt x = some sl) → fi.val ≠ 0 →
+      ¬ (p.val ≤ (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)).val ∧
+        (L.mem s' (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS)).val < p.val + 2 ^ sb.val))
+    (hdbg : ∀ n, dbgNth (L.mem s') n (dbgHead (L := L) s') ≠ 0#u64 → ∃ k,
+      dbgNth (L.mem s') n (dbgHead (L := L) s') = dbgNth (L.mem s) k (dbgHead (L := L) s) ∧
+      dbgNth (L.mem s) k (dbgHead (L := L) s) ≠ 0#u64)
+    (hDW' : DbgWF (P1.Heap.tcbs H) Cs (L.mem s') (dbgHd (L := L) s') ∧
+      (∀ q ∈ D, H q = some .tcb → L.mem s' (P1.dpA q) = 0#u64 ∧
+        ∀ c ∈ Cs, L.mem s' (L.nodeAt s' c layout.node.DEBUG_TCBS) ≠ q)) :
+    JAtZ (L := L) arI AR Z H Cs Ac Lst D s' a σ :=
+  by obtain ⟨B', F⟩ := J.toB.dbgw_step hw hblk hhead hhd hdbg hDW'; exact B'.toJN J F
 
 /-- **A debug-list head after `debug_remove t`**: unchanged, or it was `t`
 and is now `t`'s old successor (the other writes are TCB debug links). -/
@@ -672,7 +835,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`debug_remove t` at `J`, the liveness words** (KENTRY-PLAN g2i): the
 lists after are the lists before with `t` erased (DbgWF's
 `debug_remove_wf`), so every walk of core 0's list after is one before. -/
-theorem JAtZ.dbgRemove_live (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :
+theorem JAtZB.dbgRemove_live (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :
     objects.debug_remove st s t ⦃ s' => (∀ n, dbgNth (L.mem s') n (dbgHead (L := L) s') ≠ 0#u64 → ∃ k,
       dbgNth (L.mem s') n (dbgHead (L := L) s') = dbgNth (L.mem s) k (dbgHead (L := L) s) ∧
       dbgNth (L.mem s) k (dbgHead (L := L) s) ≠ 0#u64) ∧
@@ -708,6 +871,16 @@ theorem JAtZ.dbgRemove_live (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t
       rw [dbgNth_getElem_wf hW c0 k hk', e]
     · show dbgNth (L.mem s) k (L.mem s (dbgHd (L := L) s 0#u64)) ≠ 0#u64
       rw [dbgNth_getElem_wf hW c0 k hk', e]; exact hn
+
+/-- `JAtZB.dbgRemove_live` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dbgRemove_live (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T) :
+    objects.debug_remove st s t ⦃ s' => (∀ n, dbgNth (L.mem s') n (dbgHead (L := L) s') ≠ 0#u64 → ∃ k,
+      dbgNth (L.mem s') n (dbgHead (L := L) s') = dbgNth (L.mem s) k (dbgHead (L := L) s) ∧
+      dbgNth (L.mem s) k (dbgHead (L := L) s) ≠ 0#u64) ∧
+      DbgWF (P1.Heap.tcbs H) Cs (L.mem s') (dbgHd (L := L) s') ∧
+      (∀ q ∈ D, H q = some .tcb → L.mem s' (P1.dpA q) = 0#u64 ∧
+        ∀ c ∈ Cs, L.mem s' (L.nodeAt s' c layout.node.DEBUG_TCBS) ≠ q) ⦄ :=
+  Fl4Proofs.P3.JAtZB.dbgRemove_live (J := J.toB) (ht := ht)
 
 set_option maxHeartbeats 4000000 in
 /-- **`debug_remove` at `J`**: P1's `debug_remove.frame` at the current

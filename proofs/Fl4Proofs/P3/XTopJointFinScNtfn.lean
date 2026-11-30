@@ -9,6 +9,9 @@ and the SC's `NTFN` link: a frame `NFr true` of the notification
 (`unbind_ntfn_refines`: the notification's `SC` word and the SC's `NTFN`
 word) are in `KFoot`, so in `FinW`; `IRel` after from `xtop_sc_step`; P1's
 `unbind_ntfn.blk`; then XTopJointFinThread's `JAtZ.nfrStep`.
+
+(mmuAD gen 42b56) `unbindNtfnJD` over `JAtZB` in place, the post with `NatFoot` (P3/NatFoot); the `JAtZ` name its
+corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.XTopJointFinScInact
 open Aeneas Aeneas.Std Result
@@ -64,12 +67,13 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (a
 set_option maxHeartbeats 8000000 in
 /-- **`unbind_ntfn` of an SC at `J`** (module docstring): XTopJointFinSc's
 a step of XTopJointFinSc's `JAtZ.finScJ`, proved (for any SC of the SCs, non-null). -/
-theorem JAtZ.unbindNtfnJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.unbindNtfnJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64) :
     schedcontext.unbind_ntfn st s p ⦃ s' => ∃ σ',
       Fl4Spec.schedContextUnbindNtfn (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
-      JTPD (L := L) arI AR Z H Cs D s' a σ' ⦄ := by
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   have hS := J.xtop.fin.1.1.1
   have hR := J.xtop.fin.1.1.2.2.1
   obtain ⟨Q, R0, hc, hs⟩ := hS.lists
@@ -108,9 +112,18 @@ theorem JAtZ.unbindNtfnJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.
   have hI3 := hX'.irelK (by rw [hW.1]; exact J.ks) (J.sc_buf hW hK)
   rw [hK.arch] at hI3
   have hFr : IFrame (L := L) Z.th s s' := ⟨J.xtop.slotsSame_of hW fun b h => Sched.tfoot_oobj hS h, hW.1⟩
-  obtain ⟨V', J'⟩ := J.nfrStep hI3 hFr (hWK.mono fun b hb => Or.inl hb) F hI' hK.ckeep hblk hfoot
-  exact ⟨σ', he, V', Ac, Lst, J'⟩
+  obtain ⟨V', J', F'⟩ := J.nfrStep hI3 hFr (hWK.mono fun b hb => Or.inl hb) F hI' hK.ckeep hblk hfoot
+  exact ⟨σ', he, V', Ac, Lst, J', F'⟩
 
+/-- `JAtZB.unbindNtfnJD` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.unbindNtfnJD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {p : U64} (hpC : p ∈ Z.C) (hp0 : p ≠ 0#u64) :
+    schedcontext.unbind_ntfn st s p ⦃ s' => ∃ σ',
+      Fl4Spec.schedContextUnbindNtfn (Z := Unit) p.bv σ = ({((), σ')}, False) ∧
+      JTPD (L := L) arI AR Z H Cs D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.unbindNtfnJD arI hpC hp0) fun _ ⟨σ', he, V, Ac', Lst', B, F⟩ =>
+    ⟨σ', he, V, Ac', Lst', B.toJN J F⟩
 
 set_option maxHeartbeats 4000000 in
 /-- `JAtZ.unbindNtfnJD` with the dead set existential. -/

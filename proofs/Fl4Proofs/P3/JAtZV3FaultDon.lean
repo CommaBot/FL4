@@ -48,27 +48,6 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 section
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Ipc
 
-/-- **An `RmW` word is not the VCPU-list head word** (module docstring). -/
-theorem JAtZB.rmW_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
-    (h : RmW (st := st) Z.T Z.N Z.C Z.R Z.c s σ b) : b ≠ P1.vHeadA st s := by
-  rcases h with hf | ⟨r, hr, h1, h2⟩ | ⟨sc, hsc, x, n, hk, hso⟩
-  · exact J.finW_nh hf
-  · intro e
-    subst e
-    have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
-    have d := J.kern.hks r _ (J.zH.2.2.1 r hr) (fun _ h => by cases h)
-    simp only [P1.HKind.bits, Nat.reducePow] at d
-    omega
-  · intro e
-    subst e
-    have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
-    obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-    have hH := (hJ.sc sc x n (J.c0 sc hsc) hk).2
-    have d := J.kern.hks sc _ hH (fun _ h => by cases h)
-    simp only [P1.HKind.bits, Nat.reducePow] at d
-    unfold Sched.ScObj at hso
-    omega
-
 end
 
 end

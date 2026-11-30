@@ -41,7 +41,7 @@ theorem skr_of_uV {σ σ' : State Unit} (e : uV σ' = uV σ) (h : ScKindR σ) : 
 
 /-! ## Arch performs -/
 
-theorem kok_ioPort {σ0 : State Unit} (f l : IoPort) : KOk σ0 (.archObjectCap (.ioPortCap f l)) :=
+theorem kok_ioPort {σ0 : State Unit} (f l : IoPort) (o : Option ObjRef) : KOk σ0 (.archObjectCap (.ioPortCap f l o)) :=
   kok_empty (by ext r; simp [capRng, acRng, aobjRef]) (fun _ _ e => by cases e)
 
 /-- `KS` on the untyped view (for ut8's `HV` arch proofs). -/
@@ -222,7 +222,7 @@ theorem ks_performIoportControlInvocation {σ0 : State Unit} (i : IoPortControlI
   | ioPortControlInvocation f l d c =>
     simp only [performIoportControlInvocation]
     refine ik_bind (by hv_auto) fun _ => ik_pure_bind ?_
-    exact ks_capInsert _ _ (kok_ioPort _ _)
+    exact ks_capInsert _ _ (kok_ioPort _ _ _)
 
 /-- **DeriveSubframe** (ut8's `DsOKN`: the source holds a large frame containing every new page). -/
 theorem ks_performDeriveSubframe {σ0 : State Unit} (hK : ScKindR σ0) (iv : Fl4SubframeInvocation)

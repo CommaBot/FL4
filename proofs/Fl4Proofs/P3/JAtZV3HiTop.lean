@@ -29,6 +29,10 @@ spec's `fl4HandleInvocationVF onCore remoteCur true` (Ext/VirtKernelF; `reportEr
 Named premises: **[W] `ZvFaultHyp`** (blocking faults only), **[J] `ZvCtRun`** (as `hrun`); platform ones of
 `vcpuFrontJ` ([P] `ZvSyncKeep`, `ZvVirtAgree`, `CapAgree`, `P0.ArchTotal`, `ARKeep`); scope `IoFreshEx`, `hVc`.
 No existing statement changed.
+
+mmuAD gen 42b41 (decision Q2, VIRT-PLAN.md §3.3.1: the I/O-port cap's owner, written by EnableIOPort's spec perform): `zv_dec_eio_slot` (an `.enableIoPort` outcome of the decoder writes the first extra cap's slot); the success
+branch gives `zc_restart_perform` its new `hsl` (that slot is a CNode slot of the front end's `ExtraOK`, not the
+caller's TCB). Statement of `vcpuHandleJ` unchanged.
 -/
 import Fl4Proofs.P3.JAtZV3HiErr
 import Fl4Proofs.P3.JAtZV3HiLen
@@ -100,6 +104,28 @@ theorem hiMFinVF_ok {σ σ1 σy : State Unit} (onCore remoteCur : ObjRef → Boo
   refine mem_bindE_ok (a := ()) (s' := σ1) (mem_liftE (x := ((), σ1)) (by rw [hst]; rfl)) ?_
   refine mem_bindE_ok (a := rr) (s' := σy) hy ?_
   exact mem_liftE hz
+
+set_option maxHeartbeats 4000000 in
+/-- An outcome `.ok (.enableIoPort …)` of the decoder writes the first extra cap's slot (decision Q2's owner write). -/
+theorem zv_dec_eio_slot {lbl : Data} {args : List Data} {p : ObjRef} {ec : List (Cap × CslotPtr)}
+    {σ σ1 : State Unit} {v : ObjRef} {lo hi : Word} {pc : ArchCap} {sl : CslotPtr}
+    (h : (.ok (.enableIoPort v lo hi pc sl), σ1) ∈ (ExceptT.run (decodeVcpuInvocation (Z := Unit) lbl args p ec) σ).1) :
+    ∃ c rest, ec = (c, sl) :: rest := by
+  unfold decodeVcpuInvocation at h
+  dsimp only at h
+  split at h
+  all_goals
+    repeat' (first
+      | (have e := zv_mem_run_throw h; cases e; done)
+      | (have e := zv_mem_run_ret h; cases e; done)
+      | (split at h)
+      | (rw [ExceptT.run_bind, nd_bind_apply] at h
+         obtain ⟨⟨r, s1⟩, -, h⟩ := h
+         cases r <;> dsimp only at h)
+      | (have e : _ = _ := h; cases e; done)
+      | (simp at h; done))
+  all_goals try (have e := zv_mem_run_ret h; cases e)
+  all_goals first | exact ⟨_, _, rfl⟩ | (subst_vars; exact ⟨_, _, rfl⟩)
 
 theorem zv_liftE_inv {ε α : Type} {m : NonDet (State Unit) α} {σ σ' : State Unit} {a : α}
     (h : ExceptT.run (NonDetE.liftE (ε := ε) m) σ = ({(.ok a, σ')}, False)) : m σ = ({(a, σ')}, False) := by
@@ -316,8 +342,20 @@ theorem JAtZV3.vcpuHandleJ (hK : ARKeep arI AR) (hSy : ZvSyncKeep arI AR)
           have hpv' : Fl4Spec.performVcpuInvocationF (Z := Unit) inv σ = ({(rep, σ')}, False) :=
             zv_liftE_inv (by rw [← zv_perfV_vcpu onCore remoteCur blocking is_call can_donate]; exact hperf)
           have hkc : σ.kheap σ.curThread = some (.tcb x) := by rw [hcur]; exact hk
+          -- EnableIOPort's owner write is to a CNode slot (the front end's `ExtraOK`), not the caller's TCB
+          have hXO := (J.frontJ J.ipcBuf.1 J.ipcBuf.2 hct hinfo hmi hbuf hbuffer hr2 her).2 ex exs rfl rfl
+          have hsl5 : ∀ v lo hi a sl', inv = .enableIoPort v lo hi a sl' → sl'.1 ≠ σ.curThread := by
+            rintro v lo hi a sl' rfl
+            obtain ⟨c0, rest, rfl⟩ := zv_dec_eio_slot (zv_decV_mem hdec)
+            obtain ⟨ps, rs, idx, cv, hps, -, hy, -⟩ := hXO.2.1 0 (by simp)
+            simp only [List.getElem_cons_zero] at hy
+            rw [hy, hcur]
+            intro e
+            have e' : ps = ct := UScalar.eq_of_val_eq (by rw [← UScalar.bv_toNat, ← UScalar.bv_toNat]; exact congrArg BitVec.toNat e)
+            subst e'
+            rw [htcb] at hps; cases hps
           obtain ⟨hst, hperfR, hk', hc'⟩ := zc_restart_perform hpv' hkc (by rw [hxr]; exact fun h => by cases h)
-            onCore remoteCur blocking is_call can_donate
+            hsl5 onCore remoteCur blocking is_call can_donate
           rw [hcur] at hst hperfR hk' hc'
           have hmem : ((Except.ok rep : Except Unit (List Fl4Spec.Data)), zcR ct.bv σ') ∈
               ((Fl4Spec.fl4PerformInvocationVF (Z := Unit) onCore remoteCur blocking is_call can_donate

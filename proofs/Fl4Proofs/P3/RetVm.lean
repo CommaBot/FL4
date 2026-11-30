@@ -364,23 +364,6 @@ theorem VcpuCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
       rcases C.extv.back v hv with h | ⟨h1, h2⟩
       · exact Or.inl h
       · exact Or.inr ⟨hold _ _ h1, by rw [kTV _ h1]; exact h2⟩
-  have hNI : NoIoTcb Z'.th (L.mem s') := by
-    intro y hy f l o' h
-    obtain ⟨p, i, hpi, rfl⟩ := hy
-    have hp' : Z'.th p = some .tcb ∧ i < tcbSlots := by
-      by_cases h1 : Z'.th p = some .tcb
-      · rcases hpi with ⟨r, hr, -⟩ | ⟨-, hi⟩
-        · simp [thTcb, h1] at hr
-        · exact ⟨h1, hi⟩
-      · exfalso
-        rcases hpi with ⟨r, hr, -⟩ | ⟨hr, -⟩ <;> simp [thTcb, h1] at hr
-    by_cases hT : Z.th p = some .tcb
-    · rcases hcap' _ ⟨p, i, Or.inr hp', rfl⟩ with h0 | ⟨-, h0⟩ | ⟨-, h0⟩
-      · rw [h0] at h; cases h
-      · exact absurd h (h0 f l o')
-      · rw [h0] at h
-        exact C.noIoTcb _ ⟨p, i, Or.inr ⟨by simp [thTcb, hT], hp'.2⟩, rfl⟩ f l o' h
-    · rw [hN.1 p i (Or.inr hp') (tOld p hp'.1 hT)] at h; cases h
   have R' : RunVmB (L := L) Z'.th s' := by
     intro t ht h8
     by_cases hT : Z.th t = some .tcb
@@ -447,7 +430,7 @@ theorem VcpuCore.ofRet (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (C : V
   obtain ⟨-, ⟨-, -, hM', -, -⟩, -⟩ := B'.xtop.rel
   exact ⟨E', C.vo.frame hnv,
     C.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV),
-    hNI, (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT,
+    (VirtRngOne.mdbStep_rngOne hSt B.ut C.rngOne).2, R', Jv', Vl', C.vb.ofV hvk kVT,
     VirtVCapped.VCapped.toM hM' fun v hv => by
       obtain ⟨y, hy, hc⟩ := C.vcap.toG hM v hv
       obtain ⟨hy', e⟩ := hE.keep y hy (by rw [hc]; rfl)
