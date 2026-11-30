@@ -561,3 +561,10 @@ import Fl4ProofsA64.P2.ProgGenCd13
 import Fl4ProofsA64.P2.ProgGenCd14
 import Fl4ProofsA64.P2.ProgGenCd15
 import Fl4ProofsA64.P2.ProgGenCdTop
+import Fl4ProofsA64.P2.IoPrune
+import Fl4ProofsA64.P2.InvLP
+import Fl4ProofsA64.P2.InvIoWr
+import Fl4ProofsA64.P2.InvDec
+import Fl4ProofsA64.P2.InvPrune
+import Fl4ProofsA64.P2.InvOnce
+import Fl4ProofsA64.P2.InvLPG

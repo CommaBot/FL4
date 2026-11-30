@@ -2108,6 +2108,60 @@ MODULES.update({
                  ('lift (core.num.U64.wrapping_sub next 2#u64)', 'lift (core.num.U64.wrapping_sub next 4#u64)'),
                  ('\nend Fl4Proofs.P2.PathObl\n', _I_ITERA)],
     },
+    # The `Nar` transfers only (the I/O-port prune itself is x86_64's: AArch64 has no I/O-port local path).
+    'IoPrune': {
+        'keep': ["Narrow.ksb'", "Narrow.cpu'", 'Nar.ite2', 'cur_thread_nar', 'set_reg_nar', 'update_timestamp_nar'],
+        'text': [('\n-/\nimport ', _NB_NOTE.replace('NBWait / invocation local paths use', 'invocation local path uses (P2-A64I)') + 'import ')],
+    },
+    # The path (`inv_localPath`) without the chain-state members (`InvQ`, `inv_pathsK*`: x86_64's `SlJAt` / `IoQ`).
+    'InvLP': {
+        'keep': ['invBody', 'InvAccW', 'InvMoveW', 'InvDecW', 'InvRaW', 'InvRoW', 'inv_total', 'inv_hp', 'inv_pathObl',
+                 'inv_pathSide', 'inv_readOnce', 'inv_localPath', 'InvArm', 'InvPlanD', 'planD_of_plan', 'SeenW',
+                 'still_holds_congr', 'still_holds_guard'],
+        'imports': {'Fl4Proofs.P2.SlJStLocStart': 'Fl4ProofsA64.P2.AccessIoMv'},
+        'text': [('\n-/\nimport ', _I_NOTE_CUT + 'import '),
+                 ('import Fl4ProofsA64.P2.AccessIoMv  -- a64: x86_64 P2.SlJStLocStart\n',
+                  'import Fl4ProofsA64.P2.AccessIoMv  -- a64: x86_64 P2.SlJStLocStart\n'
+                  'import Fl4ProofsA64.P2.AccessIoDecA  -- a64: `IoDS.safe` (x86_64 via SlJStLocStart)\n'
+                  'import Fl4ProofsA64.P2.FootTimerSetLP  -- a64: `ko_aligned` (x86_64 via SlJStLocStart)\n'
+                  'import Fl4ProofsA64.P2.OnceGuard\n'
+                  'import Fl4ProofsA64.P2.PathAgree\n'
+                  'import Fl4ProofsA64.P1.LocalInv  -- a64: `plan_with_kp` (x86_64 via SlJStLocStart)\n')],
+    },
+    # `IoPre.ioWr` alone (P2-A64NB's `AccessIoOwn` cut leaves it out; `inv_alt_not_acc` uses it).
+    'AccessIoOwn@InvIoWr': {
+        'keep': ['IoPre.ioWr'],
+        'text': [('\n-/\nimport ', '\n\nAArch64 copy (P2-A64I): `IoPre.ioWr` only (P2-A64NB\'s `AccessIoOwn` cut leaves it '
+                  'out); a line\n`-- a64: not ported` marks one left out (`xtask/scripts/port_p2_a64.py`).\n-/\n'
+                  'import Fl4Proofs.P2.AccessIoOwn\nimport ')],
+    },
+    'InvDec': {
+        'keep': ['invRep', 'invTail', 'handle_invocation_local_eq', 'invTail_dec_m', 'handle_inv_dec_m', 'invTail_inv',
+                 'handle_inv_inv', 'invTail_true', 'still_holds_st', 'inv_alt_not_acc', 'inv_dec_alt', 'invDecW_of',
+                 'invTail.guardD', 'inv_ra_dec', 'invRaW_of'],
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _I_NOTE_CUT.replace('`InvQ`, `inv_pathsK`', '`InvSeenRS`, `inv_pathsKD`') + 'import '),
+                 ('import Fl4Proofs.P2.AccessIoRa\n',
+                  'import Fl4Proofs.P2.AccessIoRa\nimport Fl4ProofsA64.P2.InvIoWr  -- a64: `IoPre.ioWr`\n')],
+        're': _NB_REG + _NB_SLOT8 + _NB_LT_RE,
+    },
+    'InvPrune': {
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _I_NOTE + 'import '),
+                 ('import Fl4Proofs.P2.InvProgSrc\n',
+                  'import Fl4Proofs.P2.InvProgSrc\nimport Fl4ProofsA64.P2.IoPrune  -- a64: the `Nar` steps (x86_64 via IoProgSrc)\n')],
+        're': _NB_REG + _NB_SLOT8 + _NB_LT_RE,
+    },
+    'InvOnce': {
+        'subs': _NB_PRE,
+        'text': [('\n-/\nimport ', _I_NOTE + 'import ')],
+        're': _NB_REG + _NB_SLOT8 + _NB_LT_RE,
+    },
+    # `inv_localPathG2` (the program premise discharged); the chain-state members `inv_pathsKDG2*` are x86_64's.
+    'InvLPG': {
+        'keep': ['inv_isProg', 'inv_noZero', 'inv_hpz', 'inv_localPathG2'],
+        'text': [('\n-/\nimport ', _I_NOTE_CUT.replace('`InvQ`, `inv_pathsK*`', '`InvSlotCNK`, `inv_pathsKDG2*`') + 'import ')],
+    },
 })
 # --- end P2-A64I ---
 
