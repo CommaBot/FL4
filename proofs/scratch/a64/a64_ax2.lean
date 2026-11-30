@@ -350,6 +350,7 @@ import Fl4ProofsA64.P1.MdbPoolN
 import Fl4ProofsA64.P1.S1aPlace
 import Fl4ProofsA64.P1.MdbArmQ
 import Fl4ProofsA64.P1.MdbPoolDel
+import Fl4ProofsA64.P1.S1aKeep
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4574,3 +4575,18 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.set_asid_table.poolKeep0
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.poolKeep
 #print axioms Fl4ProofsA64.P1.W7.R.ST.fin_pool.poolKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UserKsOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NtOffU
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_of_poolObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.pool_of_poolObjO
+#print axioms Fl4ProofsA64.P1.W7.R.ST.placeA_cases
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HeapKsOff.poolH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NtOffU.poolH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SlotPlaced.poolH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.poolH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.poolObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolObj.of_tab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.poolObj

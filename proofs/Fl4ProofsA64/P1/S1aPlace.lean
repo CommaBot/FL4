@@ -17,7 +17,13 @@ arm-level preservation and which arms) is in the a64 handoff, §135.
 * **`vsTy_entries`**: `VsTy` over any pool set restricts to the set of nonzero table entries (the `Pp` the two pool
   facts above are stated for).
 
-Named premises: none. Case facts: none new (`PoolOff`, `TcbSlotsOS` as at the entry).
+* (gen 132, item 3) the ruled S1a case facts **`HeapKsOff`** (`PlaceA.ks`), **`SlotPlaced`** (`PlaceA.slot`),
+  **`PoolObj`** (`PlaceA.pool`: `pool_of_poolObj`, `pool_of_poolObjO`), **`UserKsOff`** (`PlaceA.userKs`),
+  **`NtOffU`** (`PlaceA.userNt`, the sibling of `UserOK`), `placeA_cases`; each docstring says why it is not
+  derivable at one state. Their preservation: S1aKeep and the gen-132 handoff.
+
+Named premises: none. Case facts: none new before gen 132 (`PoolOff`, `TcbSlotsOS` as at the entry); gen 132 (ruled):
+`HeapKsOff`, `SlotPlaced`, `PoolObj`, `UserKsOff`, `NtOffU`.
 -/
 import Fl4ProofsA64.P1.MdbPoolN
 open Aeneas Aeneas.Std Result
@@ -100,6 +106,81 @@ theorem vsTy_entries {kb : U64} {Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} (h 
     VsTy st kb {p | p ∈ Pp ∧ ∃ o : U64, 772352 ≤ o.val ∧ o.val < 773376 ∧ o.val % 8 = 0 ∧
       L.mem s (wa kb o) = p ∧ p ≠ 0#u64} Tb Lv s :=
   ⟨fun o h1 h2 h8 hne => ⟨h.tbl o h1 h2 h8 hne, o, h1, h2, h8, rfl, hne⟩, fun p hp => h.pool p hp.1, h.desc⟩
+
+/-! ## (gen 132) The S1a case facts (Architect ruling of gen 132, item 3) and their `PlaceA` fields -/
+
+/-- **[case fact, ruled gen 132 (S1a fact 1)] `HeapKsOff`**: no heap object meets the kernel-state block
+`[kb, kb + 788736)` (`ks::SIZE`; `PlaceA.ks`). Not derivable at one state: MdbVUS / QueueRetype's `KsOffA` places
+only the RAM untypeds' regions, and `HeapOK` does not place the objects in untypeds. Kept by deletion and IPC (same
+`H`); by MakePool (S1aKeep's `HeapKsOff.poolH`); by retype (owed: the new objects lie in a `KsOffA` region). -/
+def HeapKsOff (H : Heap) (kb : U64) : Prop :=
+  ∀ p k, H p = some k → p.val + 2 ^ k.bits ≤ kb.val ∨ kb.val + 788736 ≤ p.val
+
+/-- **[case fact, ruled gen 132 (S1a fact 2)] `SlotPlaced`**: every `OS` slot is 32-aligned inside one heap object,
+a TCB (below offset 224) or an `other` object (`PlaceA.slot`). Not derivable: `OSOK` has 8-alignment and per-word
+classes only (the four words of a slot may lie in different `Ω` objects, of any `Ω` kind). -/
+def SlotPlaced (H : Heap) (OS : Set U64) : Prop :=
+  ∀ x ∈ OS, x.val % 32 = 0 ∧ ∃ q k, H q = some k ∧ q.val ≤ x.val ∧ x.val + 32 ≤ q.val + 2 ^ k.bits ∧
+    (k = .tcb → x.val + 32 ≤ q.val + 224) ∧ (k = .tcb ∨ ∃ z, k = .other z)
+
+/-- **[case fact, ruled gen 132 (S1a fact 3)] `PoolObj`**: every nonzero ASID-table entry's pool is a 4 KiB `other`
+object of the heap (`PlaceA.pool`). Not derivable from `PoolNamed` + `SysL`: `SysL` types no `AsidPool` cap (its
+cap predicates are `FrP`, `UtCP`, `CnOP`, `ScCapP`, `IdP`, `CtOffP`, `FrOffP`, `EptSlot`), and `LiveNamed` runs
+object → cap. -/
+def PoolObj (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s : S) : Prop :=
+  ∀ i, vspace.asid_table st s i ⦃ pool => pool ≠ 0#u64 → H pool = some (.other 12) ⦄
+
+/-- **[case fact, ruled gen 132 (S1a fact 4)] `UserKsOff`**: the user words are off the kernel-state block
+(`PlaceA.userKs`). Not derivable from `SysL.fo`: `FrOff`'s `RegOffK` places a frame object off `[kb, kb + 223488)`
+and off the nodes of `Cs` only (not the unused nodes, the ASID table or the block's tail), and `UserOK` relates `U`
+to no frame cap. It reads only `U` and the block base, which every arm keeps: kept everywhere. -/
+def UserKsOff (U : Set U64) (kb : U64) : Prop := ∀ b ∈ U, b.val < kb.val ∨ kb.val + 788736 ≤ b.val
+
+/-- **[case fact, ruled gen 132 (S1a fact 5)] `NtOffU`**: the user words are off the notifications' 64 bytes
+(`PlaceA.userNt`; layout.rs:43, the notification object is 64 bytes). The sibling of `UserOK` (its 16-byte `eps`
+clause kept): widening `UserOK` in place would change its body and at least 7 statements spelling the 16-byte clause
+(QueueIpc's `UserOK`, MdbLiveT ×2, QueueSignal ×2, QueueFinal, QueueHeapFree) plus the proofs constructing
+`UserOK` (QueueScBindVm ×2, QueueSchedCtl), over the ~10 the ruling allows. Not derivable: `Heap.omega`'s
+notification words are `BADGE`, `BOUND_TCB`, `SC` (offsets 16–39) only. -/
+def NtOffU (H : Heap) (U : Set U64) : Prop :=
+  ∀ b ∈ U, ∀ p, H p = some .ntfn → ¬ (p.val ≤ b.val ∧ b.val < p.val + 64)
+
+/-- **`PlaceA.pool`**: a nonzero ASID-table entry's pool is a heap `other 12` object. -/
+theorem pool_of_poolObj {s : S} (h : PoolObj st H s) {i : U64} (hne : L.mem s (wa (L.ksb s) (AtOff i)) ≠ 0#u64) :
+    H (L.mem s (wa (L.ksb s) (AtOff i))) = some (.other 12) := by
+  have h0 := h i
+  rw [vspace.asid_table.eq] at h0
+  exact (WP.spec_ok _).1 h0 hne
+
+/-- **`PlaceA.pool` over the nonzero entries** (`vsTy_entries`'s pool set: an offset `o` of the table range). -/
+theorem pool_of_poolObjO {s : S} (h : PoolObj st H s) {o : U64} (h1 : 772352 ≤ o.val) (h2 : o.val < 773376)
+    (h8 : o.val % 8 = 0) (hne : L.mem s (wa (L.ksb s) o) ≠ 0#u64) : H (L.mem s (wa (L.ksb s) o)) = some (.other 12) := by
+  let i : U64 := ⟨BitVec.ofNat 64 ((o.val - 772352) / 8)⟩
+  have hi : i.val = (o.val - 772352) / 8 := by
+    show (BitVec.ofNat 64 _).toNat = _
+    simp only [BitVec.toNat_ofNat]; omega
+  have e : AtOff i = o := by
+    apply UScalar.eq_of_val_eq
+    unfold AtOff
+    have ha : (i &&& 127#u64).val = i.val := by
+      rw [UScalar.val_and]
+      have e : (127#u64).val = 2 ^ 7 - 1 := by simp
+      rw [e, Nat.and_two_pow_sub_one_eq_mod]; omega
+    simp only [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq]
+    rw [ha]
+    simp [U64.size_def, U64.numBits] <;> omega
+  rw [← e] at hne ⊢
+  exact pool_of_poolObj h hne
+
+/-- **`PlaceA.ks`**, **`PlaceA.slot`**, **`PlaceA.userKs`**, **`PlaceA.userNt`**: the case facts as stated. -/
+theorem placeA_cases {s : S} (h1 : HeapKsOff H (L.ksb s)) (h2 : SlotPlaced H OS) (h4 : UserKsOff U (L.ksb s))
+    (h5 : NtOffU H U) :
+    (∀ p k, H p = some k → p.val + 2 ^ k.bits ≤ (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ p.val) ∧
+    (∀ x ∈ OS, x.val % 32 = 0 ∧ ∃ q k, H q = some k ∧ q.val ≤ x.val ∧ x.val + 32 ≤ q.val + 2 ^ k.bits ∧
+      (k = .tcb → x.val + 32 ≤ q.val + 224) ∧ (k = .tcb ∨ ∃ z, k = .other z)) ∧
+    (∀ b ∈ U, b.val < (L.ksb s).val ∨ (L.ksb s).val + 788736 ≤ b.val) ∧
+    (∀ b ∈ U, ∀ p, H p = some .ntfn → ¬ (p.val ≤ b.val ∧ b.val < p.val + 64)) :=
+  ⟨h1, h2, h4, h5⟩
 
 end ST
 end R
