@@ -11,17 +11,18 @@ P1 (aarch64, A64-S1A gen 11): **one S1a step top over the `DecArmQZ2` arms, Unty
   * ASIDPool Assign (a64's `assignLW`, `AsgPost`): `H`, `OS`, `Vc`; the table is kept (`AsgPost.tab`), so the column
     by S1aArmCol's `ofTab`; `S1aCapCol` at `Ub ∩ FrameWords` by S1aArmDelU's `S1aColU.of` (an Assign rewrites VSpace
     root caps, so the cap-reading facts are not claimed at the fixed `Ub`).
-* **`DecArmS1a`** := `DecArmQZ2 ∨ Untyped ∨ ASIDPool Assign`; top **`syscall.decode_invocation.s1aStep`**.
-
-Not in `DecArmS1a`: ASIDControl MakePool (a64's `makePoolLIE` posts `ArmQI` and `PoolPost` over the pool heap
-`PoolH (H.drop R) p 12`; the column there needs `SlotPlaced` / `TcbSlotsOS` / `TabOm` / `VcH` over the pool heap and
-`OffR`, only partly proved (S1aKeep's `….poolH`, S1aArmCol's `makePool_ubPoolT`): owed, plan for gen 12).
+  * (gen 13) ASIDControl MakePool (S1aPoolEnd's `makePool_s1aEnd` over a64's `makePoolLIEAt`): the error exits keep
+    the state (`H`, `OS`, `Vc`, `Ub`); the success exit is at the pool end `(PoolH (H.drop R) p 12, OffR …)` with
+    the same `Vc` (`ArmQIEnd`'s `VcCap` clause) and `Ub'` by `S1aColU.of` at the end's `SysL`.
+* **`DecArmS1a`** := `DecArmQZ2 ∨ Untyped ∨ ASIDPool Assign ∨ ASIDControl MakePool` (gen 13: MakePool added);
+  top **`syscall.decode_invocation.s1aStep`** (statement unchanged).
 
 Named premises: none new (MdbSysZ's [P] `A64FrameMasks`, as `blkI`). Case facts: none new (a64's `armQZ2At`
 hypotheses, MdbPoolN's `PoolNamed`, and the column with `S1aCapCol` and aligned `Ub` at the start, as S1aRtTop).
 -/
 import Fl4ProofsA64.P1.S1aArmZ2
 import Fl4ProofsA64.P1.S1aRtV
+import Fl4ProofsA64.P1.S1aPoolEnd
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -45,7 +46,8 @@ def S1aStep (Cs Ub : Set U64) (ia ie : Nat) (s' : S) : Prop :=
 /-- **The arms of the S1a step top** (module docstring). -/
 def DecArmS1a (cap : capability.Cap) (lbl : U64) : Prop :=
   DecArmQZ2 cap lbl ∨ (∃ p sb fi dev, cap = .Untyped p sb fi dev) ∨
-    ∃ pp ab, cap = .AsidPool pp ab ∧ lbl = fl4_abi.label.ARMASIDPoolAssign
+    (∃ pp ab, cap = .AsidPool pp ab ∧ lbl = fl4_abi.label.ARMASIDPoolAssign) ∨
+    (cap = .AsidControl ∧ lbl = fl4_abi.label.ARMASIDControlMakePool)
 
 variable {Uq Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
@@ -65,7 +67,7 @@ theorem syscall.decode_invocation.s1aStep (hA : P0.ArchTotal ar) {s : S} {cap : 
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ := by
-  rcases hc with hc | ⟨p, sb, fi, dev, rfl⟩ | ⟨pp, ab, rfl, hl⟩
+  rcases hc with hc | ⟨p, sb, fi, dev, rfl⟩ | ⟨pp, ab, rfl, hl⟩ | ⟨rfl, hl⟩
   · refine WP.spec_mono (syscall.decode_invocation.armQZ2_s1a (Vc := Vc) (Ub := Ub) hA I hKZ hPI D P B Y hcap hks
       a hc hIq hSC len blk call don fp buf) fun r d => ?_
     obtain ⟨_, _, _⟩ := r
@@ -82,6 +84,13 @@ theorem syscall.decode_invocation.s1aStep (hA : P0.ArchTotal ar) {s : S} {cap : 
     have tk : TabKeep st s s' := ⟨d.2.2.ksb, fun j => by rw [d.2.2.ksb]; exact d.2.2.tab I.del.vr j⟩
     obtain ⟨Ub', hsub, hC, hK⟩ := S1aColU.of d.1.1 (S1aArmCol.ofTab tk C)
     exact ⟨H, OS, Vc, Ub', d.1.1, d.1.2, hsub, d.2.2.vcCap I.vcc, hC, hK⟩
+  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aEnd D P B Y I.del.vr hSC C Kc hal a hl len blk call
+      don fp buf) fun r d => ?_
+    obtain ⟨_, s', _⟩ := r
+    rcases d with rfl | ⟨H', OS', E, hC⟩
+    · exact ⟨H, OS, Vc, Ub, B, Y, Set.Subset.refl _, I.vcc, C, Kc⟩
+    · obtain ⟨Ub', hsub, hC', hK⟩ := S1aColU.of E.1 hC
+      exact ⟨H', OS', Vc, Ub', E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK⟩
 
 end ST
 end R
