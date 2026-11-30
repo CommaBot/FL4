@@ -1,0 +1,195 @@
+/-
+P3 (aarch64, A64-P3 S3 gen 2, S4 step 1): **A64-Boot's `w0` plugged into the boot witness `jbootA`**.
+
+A64-Boot's `w0` (`P1/BootWit`, merged from `par/a64-boot` `951b366d8`) is the kernel state after the steps of boot
+that build the idle threads: the store `bst` / `bL` and the state `bootS kb ib nc r now mt` (memory `bootM`, core 0),
+under the layout `BootLay kb ib nc`. This module proves
+
+* **`bootLayA_of`**: `BootLay kb ib nc` and the idle area's distance from l4v's `idle_sc_ptr` (`hsc`) give
+  `BootLayA ib nc` (`BootLay` has no `scOff`: it is about FL4's own constants, `hsc` about l4v's);
+* **`bootWordsA_w0`**: `BootWordsA bst (bootS kb ib nc r now mt) ib now nc`, every field read from `bootM` (the
+  node words `nodeW`, the idle TCB words `tcbW`, the idle SC words `scW`: `nodeM`, `tcbM`, `tcbV`, `scM`);
+* **`jbootA_w0`**: `JAtZAX ∧ SInvXA` at `w0` against `bootSA ib nc now`, for any `kb`, `ib`, `nc`, `r`, `now`, `mt`
+  with `BootLay` and `hsc`;
+* **`jbootA_w0_ex`**: the same at A64-Boot's concrete `boot_witness` layout (`kb = 2^30`, `ib = 2^31`, 128 cores),
+  where `hsc` is closed; the only premise left is the arch relation at boot;
+* the P3 boot ghosts are P1's at `w0`: **`bootTA_eq`** (the TCBs are `bootH`'s) and **`bootOS_eq`** (the slots of
+  `bootThA` are `bootOS`, so `CdtRelA`'s `TreeA` and A64 P1's are over the same slot set).
+
+Named premises: `hAR : AR a bootHwA` **[P]** (the arch relation at boot; as `jbootA`). `jbootA`'s [J] premises
+`BootWordsA` / `BootLayA` are discharged at `w0`; `hsc` is a hypothesis of the generic form and closed at the
+concrete layout. No new [J] / [W].
+
+`w1` (post-`create_root_task`, `P1/BootW1`) is not plugged in: its root CNode, untypeds and VSpace objects are not in
+`bootSA` (S4's CNode / untyped / VSpace rows).
+-/
+import Fl4ProofsA64.P3.JBootA
+import Fl4ProofsA64.P1.BootWit
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {kb ib r now mt : U64} {nc : Nat}
+
+/-- **`BootLay` gives `BootLayA`** (module docstring), with the idle area off l4v's `idle_sc_ptr`. -/
+theorem bootLayA_of (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176) :
+    BootLayA ib nc :=
+  ⟨P.ib4k, P.ib0, P.nc0, P.nc128, P.ibw, hsc⟩
+
+theorem idleTA_bwv (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) : bwv (ib.val + c * 8192) = idleTA ib c := by
+  have hf := hL.fit
+  apply UScalar.eq_of_val_eq
+  rw [bwv_val (by omega), idleTA_val hL hc]; omega
+
+theorem idleSA_bwv (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
+    bwv (ib.val + c * 8192 + 4096) = idleSA ib c := by
+  have hf := hL.fit
+  apply UScalar.eq_of_val_eq
+  rw [bwv_val (by omega), idleSA_val hL hc]; omega
+
+theorem idleTA_val' (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) : (idleTA ib c).val = ib.val + c * 8192 := by
+  rw [idleTA_val hL hc]; omega
+
+theorem idleSA_val' (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
+    (idleSA ib c).val = ib.val + c * 8192 + 4096 := by
+  rw [idleSA_val hL hc]; omega
+
+/-- A slot address by value. -/
+theorem slotAddrA_val {p : U64} {i : Nat} (h : p.val + i * 32 < 2 ^ 64) :
+    (slotAddrA p.bv (BitVec.ofNat 64 i)).val = p.val + i * 32 := by
+  show (p.bv + BitVec.ofNat 64 i * 32#64).toNat = _
+  have e : p.bv.toNat = p.val := rfl
+  simp only [BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat, e]
+  have hi : i % 2 ^ 64 = i := Nat.mod_eq_of_lt (by omega)
+  rw [hi]
+  omega
+
+theorem w0_nodeT {c o : Nat} (ho : o = 0 ∨ o = 8) : nodeW ib c now o = bwv (ib.val + c * 8192) := by
+  unfold nodeW; rw [if_pos (by omega)]
+
+theorem w0_nodeS {c o : Nat} (ho : o = 24 ∨ o = 32) : nodeW ib c now o = bwv (ib.val + c * 8192 + 4096) := by
+  unfold nodeW; rw [if_neg (by omega), if_pos (by omega)]
+
+theorem w0_csc : layout.node.CUR_SC.val = 24 := by simp [layout.node.CUR_SC]
+theorem w0_isc : layout.node.IDLE_SC.val = 32 := by simp [layout.node.IDLE_SC]
+theorem w0_ctm : layout.node.CUR_TIME.val = 48 := by simp [layout.node.CUR_TIME]
+
+/-- **The boot words at `w0`** (module docstring). -/
+theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176) :
+    BootWordsA bst (bootS kb ib nc r now mt) ib now nc := by
+  have hL := bootLayA_of P hsc
+  have hw := P.ibw
+  have hn : (0#u64 : U64).val < nc := P.nc0
+  refine
+    { cpu := rfl
+      ksFit := by show kb.val + 788736 ≤ 2 ^ 64; exact P.kbw
+      ksApart := by show ib.val + nc * 8192 ≤ kb.val ∨ kb.val + 788736 ≤ ib.val; exact P.apart
+      idleT := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.IDLE_THREAD])).trans (by
+        rw [idle8, w0_nodeT (Or.inr rfl)]; exact idleTA_bwv hL hc)
+      idleS := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.IDLE_SC])).trans (by
+        rw [w0_isc, w0_nodeS (Or.inr rfl)]; exact idleSA_bwv hL hc)
+      curT := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.CUR_THREAD])).trans (by
+        rw [curth0, w0_nodeT (Or.inl rfl)]; exact idleTA_bwv hL hc)
+      curS := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.CUR_SC])).trans (by
+        rw [w0_csc, w0_nodeS (Or.inl rfl)]; exact idleSA_bwv hL hc)
+      act := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.SCHED_ACTION])).trans (by
+        rw [act_val]; exact nodeW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩)
+      time := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.CUR_TIME])).trans
+        (by rw [w0_ctm]; simp [nodeW])
+      tst := fun c hc =>
+        (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := layout.tcb.STATE) (by simp [layout.tcb.STATE])).trans
+          (by simp [tcbW, layout.tcb.STATE])
+      aff := fun c hc => by
+        have e : bootM kb ib nc r now mt (wa (idleTA ib c) 3520#u64) = bwv c :=
+          (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3520#u64) (by simp)).trans (by simp [tcbW])
+        show (bootM kb ib nc r now mt (affA (idleTA ib c))).val = c
+        rw [show affA (idleTA ib c) = wa (idleTA ib c) 3520#u64 from rfl, e, bwv_val (by omega)]
+      tsc := fun c hc => ((boot_tcbSc (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc)).1).trans (idleSA_bwv hL hc)
+      vcpu := fun c hc => (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3664#u64) (by simp)).trans
+        (tcbW_zero (by simp [TZ]))
+      runV := fun c hc => (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3672#u64) (by simp)).trans
+        (tcbW_zero (by simp [TZ]))
+      null := fun c hc i hi => by
+        unfold tcbSlotsA at hi
+        have ht := idleTA_val' hL hc
+        refine capA_null ?_
+        show bootM kb ib nc r now mt _ = 0#u64
+        rw [tcbV (r := r) (now := now) (mt := mt) P hc (o := i * 32) (by omega)
+          (by rw [slotAddrA_val (by omega), ht])]
+        exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+      rev := fun c hc i hi => by
+        unfold tcbSlotsA at hi
+        have ht := idleTA_val' hL hc
+        have hv := slotAddrA_val (p := idleTA ib c) (i := i) (by omega)
+        have e : bootM kb ib nc r now mt (wa (slotAddrA (idleTA ib c).bv (BitVec.ofNat 64 i)) 24#u64) = 0#u64 := by
+          rw [tcbV (r := r) (now := now) (mt := mt) P hc (o := i * 32 + 24) (by omega)
+            (by rw [wa_lit (show (24#u64 : U64).val = 24 from rfl) (by omega), hv, ht]; omega)]
+          exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+        show ((bootM kb ib nc r now mt (wa (slotAddrA (idleTA ib c).bv (BitVec.ofNat 64 i)) 24#u64) &&&
+          281474976710656#u64) != 0#u64) = false
+        rw [e]; first | decide | rfl | simp
+      scTcb := fun c hc => by
+        have e : bootM kb ib nc r now mt (wa (idleSA ib c) 24#u64) = bwv (ib.val + c * 8192) :=
+          (scM (r := r) (now := now) (mt := mt) P hc (idleSA_val' hL hc) (K := 24#u64) (by simp)).trans (by simp [scW])
+        exact e.trans (idleTA_bwv hL hc) }
+
+/-- **`jbootA` at `w0`** (module docstring): `JAtZAX ∧ SInvXA` at A64-Boot's boot state, with the arch relation at
+boot `hAR` [P]. -/
+theorem jbootA_w0 {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay kb ib nc)
+    (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176) (hAR : AR a bootHwA) :
+    JAtZAX (L := bL) AR (bootZA ib nc) (bootS kb ib nc r now mt) a (bootSA ib nc now) (bootMA ib nc) ∧
+      SInvXA (bootSA ib nc now) (bootMA ib nc) nc :=
+  jbootA AR (bootLayA_of P hsc) (bootWordsA_w0 P hsc) hAR
+
+/-- **`jbootA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores; any `r`, `now`, `mt`). -/
+theorem jbootA_w0_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
+    JAtZAX (L := bL) AR (bootZA 2147483648#u64 128) (bootS 1073741824#u64 2147483648#u64 128 r now mt) a
+      (bootSA 2147483648#u64 128 now) (bootMA 2147483648#u64 128) ∧
+      SInvXA (bootSA 2147483648#u64 128 now) (bootMA 2147483648#u64 128) 128 := by
+  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
+  exact jbootA_w0 AR bootLay_ex (Or.inr (by rw [hi]; omega)) hAR
+
+/-! ## The P3 boot ghosts are P1's -/
+
+/-- The boot TCBs are `bootH`'s. -/
+theorem bootTA_eq (hL : BootLayA ib nc) : bootTA ib nc = (bootH kb ib nc).tcbs := by
+  ext t
+  constructor
+  · rintro ⟨c, hc, rfl⟩
+    exact bootH_tcb ⟨c, hc, idleTA_val' hL hc⟩
+  · intro ht
+    obtain ⟨c, hc, e⟩ := bootH_tcbs ht
+    exact ⟨c, hc, UScalar.eq_of_val_eq (by rw [e, idleTA_val' hL hc])⟩
+
+/-- The slots of the boot typed heap are `bootOS` (`slotAddrA` is `slotIdx`). -/
+theorem bootOS_eq (hL : BootLayA ib nc) : {a | IsSlotA (bootThA ib nc) a} = bootOS ib nc := by
+  have hw := hL.fit
+  ext x
+  constructor
+  · rintro ⟨p, ⟨r, hr, -⟩ | ⟨ht, i, hi, rfl⟩⟩
+    · exact absurd (bootThA_eq hL hr).2 (by simp)
+    · obtain ⟨⟨c, hc, rfl⟩, -⟩ := bootThA_eq hL ht
+      unfold tcbSlotsA at hi
+      have ht' := idleTA_val' hL hc
+      refine ⟨idleTA ib c, ⟨c, hc, ht'⟩, bwv i, by rw [bwv_val (by omega)]; exact hi, ?_⟩
+      apply UScalar.eq_of_val_eq
+      rw [slotAddrA_val (by omega), slotIdx_val (by omega) (by rw [bwv_val (by omega)]; exact hi),
+        bwv_val (by omega)]
+  · rintro ⟨t, ⟨c, hc, e⟩, i, hi, rfl⟩
+    have ht : t = idleTA ib c := UScalar.eq_of_val_eq (by rw [e, idleTA_val' hL hc])
+    subst ht
+    refine ⟨idleTA ib c, Or.inr ⟨if_pos ⟨c, hc, rfl⟩, i.val, by unfold tcbSlotsA; exact hi, ?_⟩⟩
+    apply UScalar.eq_of_val_eq
+    rw [slotAddrA_val (by omega), slotIdx_val (by omega) hi]
+
+end
+
+end
+
+end Fl4ProofsA64.P3
