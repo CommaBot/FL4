@@ -401,6 +401,8 @@ import Fl4ProofsA64.P1.MdbArmQZ2
 import Fl4ProofsA64.P1.S1aArmZ2
 import Fl4ProofsA64.P1.S1aRtV
 import Fl4ProofsA64.P1.S1aStep
+import Fl4ProofsA64.P1.MdbPrioArm
+import Fl4ProofsA64.P1.MdbArmQZ3
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5397,3 +5399,35 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStep
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1a
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep
+#print axioms Fl4ProofsA64.P1.SpK
+#print axioms Fl4ProofsA64.P1.SpK.refl
+#print axioms Fl4ProofsA64.P1.SpK.trans
+#print axioms Fl4ProofsA64.P1.SpK.ofQ
+#print axioms Fl4ProofsA64.P1.SpK.wrPrio
+#print axioms Fl4ProofsA64.P1.SpK.ofEp
+#print axioms Fl4ProofsA64.P1.sched.reschedule_required.spk
+#print axioms Fl4ProofsA64.P1.dpe_spk
+#print axioms Fl4ProofsA64.P1.blocked_spk
+#print axioms Fl4ProofsA64.P1.running_spk
+#print axioms Fl4ProofsA64.P1.sched.set_priority.spk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DM.ofNoneE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_priority.dmK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_priority.prioDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.prioDM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.prio_armQIKAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.prio_armQIK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKQ3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQZ3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ3At
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3At
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.iff_end
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.iff_end
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIEnd.toQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEIPAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEIP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIEAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIEAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIE

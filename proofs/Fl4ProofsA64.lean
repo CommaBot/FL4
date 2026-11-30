@@ -411,3 +411,5 @@ import Fl4ProofsA64.P1.MdbArmQZ2
 import Fl4ProofsA64.P1.S1aArmZ2
 import Fl4ProofsA64.P1.S1aRtV
 import Fl4ProofsA64.P1.S1aStep
+import Fl4ProofsA64.P1.MdbPrioArm
+import Fl4ProofsA64.P1.MdbArmQZ3
