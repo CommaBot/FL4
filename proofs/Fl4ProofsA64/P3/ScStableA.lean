@@ -19,6 +19,10 @@ P3 (aarch64, A64-P3-MCS gen 3): **`SchedSRA`'s frames**: the `stable` / `notQueu
   `TcbRelE.st` at the end state) ⇒ `SchedSRA` after. `NoBlockESc` keeps the spec queues runnable (`RunQA`): branch 3
   (`Inactive` from a non-runnable state) never hits a queued thread.
 * **`SchedSRA.notQueued`** — the `notQueued` law: a TCB that is not runnable is in no spec queue.
+* **`RdA`** / **`RdA.step`** / `RelIfBoundSc.step` (Architect 22:35Z, for the IPC line's gen-6 `SchedOpsEA.rd`; x86
+  `ScInv.Inv.rd`, l4v `released_ipc_queues`): a TCB in `inClassR` has `RelIfBound`; it survives every `SStepA` step
+  that blocks no thread (this is what `NoBlockESc`'s branch conditions are for). `RdA` becomes a `SchedSRA` field in
+  gen 4 (`rd` is then its projection).
 
 No named premise.
 -/
@@ -77,6 +81,10 @@ structure SStepA (σ σ' : State Unit) : Prop where
   sc : ∀ p x n, σ.kheap p = some (.schedContext x n) → σ'.kheap p = σ.kheap p
   tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
     y.tcbSchedContext = x.tcbSchedContext ∧ y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority
+  /-- No SC object appears (gen 3, for `rd`). -/
+  scBack : ∀ p x n, σ'.kheap p = some (.schedContext x n) → σ.kheap p = σ'.kheap p
+  /-- No TCB appears (gen 3, for `rd`). -/
+  tcbBack : ∀ p y, σ'.kheap p = some (.tcb y) → ∃ x, σ.kheap p = some (.tcb x)
 
 /-- The spec queues stay runnable across an `SStepA` step that blocks no thread. -/
 theorem RunQA.step {σ σ' : State Unit} (h : Fl4ProofsA64.P3.Sched.RunQA σ) (hS : SStepA σ σ')
@@ -89,6 +97,36 @@ theorem RunQA.step {σ σ' : State Unit} (h : Fl4ProofsA64.P3.Sched.RunQA σ) (h
   refine ⟨fun d p t ht => k t (h.1 d p t ?_), fun t ht => k t (h.2 t ?_)⟩
   · rw [← hS.rq]; exact ht
   · rw [← hS.rel]; exact ht
+
+/-- `RelIfBound` of a TCB survives an `SStepA` step. -/
+theorem RelIfBoundSc.step {σ σ' : State Unit} {p : ObjRef} {x0 : Tcb} (h : RelIfBoundSc σ p) (hS : SStepA σ σ')
+    (hk : σ.kheap p = some (.tcb x0)) : RelIfBoundSc σ' p := by
+  intro x scp y n h1 h2 h3 h4 h5
+  obtain ⟨y0, hy0, e1, -⟩ := hS.tcb p x0 hk
+  rw [hy0] at h1
+  injection h1 with h1; injection h1 with h1
+  subst h1
+  have h3' : σ.kheap scp = some (.schedContext y n) := by rw [hS.scBack scp y n h3]; exact h3
+  have := h x0 scp y n hk (by rw [← e1]; exact h2) h3' h4 (by rw [← hS.rel]; exact h5)
+  unfold releasedSc at this ⊢
+  rw [hS.fix.curTime]; exact this
+
+/-- (gen 3, for the IPC line's gen-6 `SchedOpsEA.rd`; x86 `ScInv.Inv.rd`, l4v `released_ipc_queues`) A TCB in
+`inClassR` has a released SC if bound to an active one and not released. -/
+def RdA (σ : State Unit) : Prop :=
+  ∀ u x, σ.kheap u = some (.tcb x) → inClassRSc x.tcbState x.tcbFault → RelIfBoundSc σ u
+
+/-- **`RdA` survives an `SStepA` step that blocks no thread** (`NoBlockESc`'s three branches: the state kept with
+`inClassR` reflected back, a wake from `inClassR` or with a released SC, a fall to `Inactive`, outside `inClassR`). -/
+theorem RdA.step {σ σ' : State Unit} (h : RdA σ) (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : RdA σ' := by
+  intro u y hy hcls
+  obtain ⟨x, hx⟩ := hS.tcbBack u y hy
+  rcases hb u x y hx hy with ⟨-, hc⟩ | ⟨-, -, hc | hc⟩ | ⟨e, -, -⟩
+  · exact (h u x hx (hc hcls)).step hS hx
+  · exact (h u x hx hc).step hS hx
+  · exact hc.step hS hx
+  · exfalso
+    rcases hcls with hc | ⟨_, hc⟩ | ⟨_, _, hc, -⟩ | ⟨_, _, _, hc⟩ <;> rw [e] at hc <;> simp [runnable] at hc
 
 end SpecDefs
 

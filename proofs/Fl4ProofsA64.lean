@@ -972,3 +972,4 @@ import Fl4ProofsA64.P3.ScSchedA
 import Fl4ProofsA64.P3.ScCoreA
 import Fl4ProofsA64.P3.ScStableA
 import Fl4ProofsA64.P3.ScEnqA
+import Fl4ProofsA64.P3.ScSwitchA
