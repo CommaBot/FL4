@@ -654,3 +654,9 @@ import Fl4ProofsA64.P2.InvPmTop3
 import Fl4ProofsA64.P2.InvPmBlkD
 import Fl4ProofsA64.P2.InvPmBlkE
 import Fl4ProofsA64.P2.InvPmLPG7
+import Fl4ProofsA64.P2.InvPmCongrF
+import Fl4ProofsA64.P2.InvPmMvA
+import Fl4ProofsA64.P2.InvPmMvB
+import Fl4ProofsA64.P2.E2EVMono
+import Fl4ProofsA64.P2.InvPmMvC
+import Fl4ProofsA64.P2.InvPmLPG8
