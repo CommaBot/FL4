@@ -23,6 +23,8 @@ P1 (aarch64, A64-S1A gen 4): **the two explicit conjuncts of P2-A64X's `EpochA` 
   * **`UtEnd.vcFresh`**: a VCPU an `OS` cap names does not meet the creation's region: with no reset
     (`H1 = H`) by `UtEnd.hole`; at a reset by `ensure_no_children.noKey` (`RngKeyA.vcpu`) and `UtRV.rin`
     (S1aPoolOff's `UtEnd.poolFresh` argument at a `Vcpu` cap).
+    (A64-S1A gen 19) The argument is now **`UtEnd.keyFresh`** (any `RngKeyA` cap whose base is a 4 KiB `other` object;
+    S1aPtCap reads it at a `PageTable` cap); `vcFresh` is its `Vcpu` instance (statement unchanged).
   * **`UtEnd.vcCapH`**: both at the creation's end over the one set (MdbVcCap's `UtEnd.vc` at `VcKeptR`).
   * Tops **`untyped.decode.vcCapH`**, **`syscall.decode_invocation.untyped_vcCapH`**: `SysL` and
     `∃ Vc', VcCap st Vc' OS' s' ∧ VcH H' Vc'` from `VcCap st Vc OS s0 ∧ VcH H Vc`.
@@ -114,8 +116,10 @@ section top
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 1000000 in
-/-- **A VCPU an `OS` cap names does not meet the creation's region** (module docstring). -/
-theorem UtEnd.vcFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+/-- (gen 19) **A range-key cap's object of an `OS` slot does not meet the creation's region** (`UtEnd.vcFresh`'s
+argument for any `RngKeyA` cap whose base `v` is a 4 KiB `other` object; S1aPtCap's `UtEnd.ptFresh` reads it at a
+`PageTable` cap). -/
+theorem UtEnd.keyFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot p sb fi : U64} {dev : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
     {aligned nt us dest off win : U64} {ia ie : Nat}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
@@ -124,7 +128,8 @@ theorem UtEnd.vcFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
     (hR : H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
       hi = p.val + 2 ^ sb.val))
-    {y v : U64} (hy : y ∈ OS) (hc : capA st s0 y = .Vcpu v) (hv : H v = some (.other 12)) :
+    {y v : U64} {c : capability.Cap} (hy : y ∈ OS) (hc : capA st s0 y = c) (hk : RngKeyA c) (hpv : ptrA c = v)
+    (hv : H v = some (.other 12)) :
     ¬ RegionD H lo hi v := by
   have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
   have e2 : (2 : Nat) ^ 12 = 4096 := by norm_num
@@ -140,14 +145,28 @@ theorem UtEnd.vcFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array
     obtain ⟨G0, par0, hT0, -, -⟩ := B.sys.stz.1.1.tree
     cases w
     have hno := cdt.ensure_no_children.noKey P.os hT0.utRangeOrd B.sys.stz.1.2.1 R.src R.cap he y hy
-      (by rw [hc]; exact RngKeyA.vcpu v)
-    rw [hc, ptrA_vcpu] at hno
+      (by rw [hc]; exact hk)
+    rw [hc, hpv] at hno
     have hin := R.ur.rin R.src R.cap v _ hv
     simp only [HKind.bits, Nat.reducePow, MeetsR] at hin
     intro hm
     by_cases hm' : v.val + 4096 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ v.val
     · exact hm hm'
     · exact hno ⟨(hin hm').1, by have := (hin hm').2; omega⟩
+
+/-- **A VCPU an `OS` cap names does not meet the creation's region** (module docstring). -/
+theorem UtEnd.vcFresh {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
+    {aligned nt us dest off win : U64} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev))
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hR : H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+      hi = p.val + 2 ^ sb.val))
+    {y v : U64} (hy : y ∈ OS) (hc : capA st s0 y = .Vcpu v) (hv : H v = some (.other 12)) :
+    ¬ RegionD H lo hi v :=
+  UtEnd.keyFresh D P B hcap U hR hy hc (RngKeyA.vcpu v) (ptrA_vcpu v) hv
 
 /-- **`VcCap ∧ VcH` at a creation's end over one set** (module docstring). -/
 theorem UtEnd.vcCapH {U0 Ac Vc : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}

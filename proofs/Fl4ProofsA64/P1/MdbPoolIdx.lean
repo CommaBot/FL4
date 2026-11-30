@@ -15,7 +15,8 @@ MdbPoolA's `vspace.makePool.finEI` / `vspace.decode.makePoolLI` / `syscall.decod
 * `PoolNamed` across the final pool cap's `empty_slot` (the gen-132 finding): **`vspace.delete_asid_pool.gone`** (from
   `PoolIdx` at the start: afterwards no table entry holds the deleted pool, if nonzero: the only candidate entry
   `base >>> 9` is read and, if it holds the pool, zeroed), **`fin_pool.gone`** (`finalise_cap_object` of a final
-  `AsidPool` cap: `PoolKeep`, the caps and the base kept, and no entry holds the pool), **`PoolNamed.of_gone`** (a
+  `AsidPool` cap: `PoolKeep`, the caps and the base kept, and no entry holds the pool; (gen 144) its body moved to
+  **`fin_pool.goneT`**, which also exports the table words kept or zero), **`PoolNamed.of_gone`** (a
   step keeping the base, the table words and every `OS` cap but the emptied slot's keeps `PoolNamed`, when no entry
   holds that slot's pool) and **`cdt.empty_slot.poolNamed`** (`empty_slot` of the pool cap's slot with a `ClOK`
   cleanup under `JV`: QueueVsKeep's `cdt.empty_slot.fw` / `vk`, MdbVUZ's `capsJ`).
@@ -145,6 +146,24 @@ theorem vspace.delete_asid_pool.gone (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg O
   · rw [L.mem_wr_ne (hal _) (hal j) (fun h => ej (UScalar.eq_of_val_eq (by rw [hAv, hAv] at h; omega)))] at hj
     exact ej (hat j hj hp)
 
+/-- (gen 144) **`fin_pool.gone` with the table frame** (its body, moved): also every table word kept or zero. -/
+theorem fin_pool.goneT (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) {s : S} (a : A) {x ptr base : U64}
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt) (hkw : (L.ksb s).val + 788736 ≤ 2 ^ 64)
+    (hPI : PoolIdx st OS s) (hx : x ∈ OS) (hcx : capA st s x = .AsidPool ptr base) :
+    objects.finalise_cap_object st ar s a (.AsidPool ptr base) true ⦃ r =>
+      r.1 = (.Null, .Null) ∧ PoolKeep st H Cs OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧
+        (∀ j, L.mem r.2.1 (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) ∨
+          L.mem r.2.1 (wa (L.ksb s) (AtOff j)) = 0#u64) ∧
+        (∀ y ∈ OS, capA st r.2.1 y = capA st s y) ∧
+        ∀ j, L.mem r.2.1 (wa (L.ksb s) (AtOff j)) = ptr → ptr = 0#u64 ⦄ := by
+  unfold objects.finalise_cap_object
+  dsimp only
+  split
+  · refine WP.spec_bind (vspace.delete_asid_pool.gone hA hO a base ptr hvr hkw (hPI.get hx hcx).2) ?_
+    rintro ⟨s1, a1⟩ ⟨k1, t1, c1, g1⟩
+    exact (WP.spec_ok _).2 ⟨rfl, poolKeep_of k1 t1 c1, k1, t1, c1, g1⟩
+  · simp_all
+
 /-- **A final `AsidPool` cap's finalisation**: `(Null, Null)`, `PoolKeep`, the base and every `OS` cap kept, and
 no table entry holds the pool (if nonzero), from `PoolIdx` and the cap's `OS` slot. -/
 theorem fin_pool.gone (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) {s : S} (a : A) {x ptr base : U64}
@@ -153,14 +172,8 @@ theorem fin_pool.gone (hA : P0.ArchTotal ar) (hO : OSOK T Ω Sg OS) {s : S} (a :
     objects.finalise_cap_object st ar s a (.AsidPool ptr base) true ⦃ r =>
       r.1 = (.Null, .Null) ∧ PoolKeep st H Cs OS s r.2.1 ∧ L.ksb r.2.1 = L.ksb s ∧
         (∀ y ∈ OS, capA st r.2.1 y = capA st s y) ∧
-        ∀ j, L.mem r.2.1 (wa (L.ksb s) (AtOff j)) = ptr → ptr = 0#u64 ⦄ := by
-  unfold objects.finalise_cap_object
-  dsimp only
-  split
-  · refine WP.spec_bind (vspace.delete_asid_pool.gone hA hO a base ptr hvr hkw (hPI.get hx hcx).2) ?_
-    rintro ⟨s1, a1⟩ ⟨k1, t1, c1, g1⟩
-    exact (WP.spec_ok _).2 ⟨rfl, poolKeep_of k1 t1 c1, k1, c1, g1⟩
-  · simp_all
+        ∀ j, L.mem r.2.1 (wa (L.ksb s) (AtOff j)) = ptr → ptr = 0#u64 ⦄ :=
+  WP.spec_mono (fin_pool.goneT (Cs := Cs) hA hO a hvr hkw hPI hx hcx) fun _ ⟨e, k, b, _, c, g⟩ => ⟨e, k, b, c, g⟩
 
 /-- **`PoolNamed` across a step emptying the slot `x`** whose pool no table entry holds: the base, the table words
 and every other `OS` cap kept. -/

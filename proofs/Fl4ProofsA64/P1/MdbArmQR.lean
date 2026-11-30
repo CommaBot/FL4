@@ -8,6 +8,10 @@ unchanged"; crates/fl4-core/src/syscall.rs `decode_invocation`).
   the state unchanged (MdbLiveX's `rej_sysL` traversal, its post the state itself); top
   **`syscall.decode_invocation.rej_armQI`** (and `rej_armQ`).
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`ArmQIAt.refl`** post MdbPoolA's `ArmQIAt` (the same
+facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved, and that name is now its
+`ArmQIAt.toQI` projection (statement unchanged).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbCnArmQ
@@ -25,11 +29,18 @@ namespace ST
 
 variable {OS Vc : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
 
+/-- (gen 147, ruling (a)) **`ArmQI.refl` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here, `ArmQI.refl`
+its projection). -/
+theorem ArmQIAt.refl {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) :
+    ArmQIAt st H Cs OS Vc ia ie s s :=
+  ⟨B, Y, ⟨Ac, hb⟩, id, id, id, fun _ h => h, fun _ h => h⟩
+
 /-- **`ArmQI` at the decode's own state** (module docstring). -/
 theorem ArmQI.refl {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) :
     ArmQI st H Cs OS Vc ia ie s s :=
-  ⟨H, OS, B, Y, ⟨Ac, hb⟩, id, id, id, fun _ h => h⟩
+  (ArmQIAt.refl B Y hb).toQI
 
 /-- **The rejected caps return the state unchanged** (module docstring). -/
 theorem syscall.decode_invocation.rej_eq {s : S} {cap : capability.Cap}
