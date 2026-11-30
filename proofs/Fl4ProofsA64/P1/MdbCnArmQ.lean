@@ -22,6 +22,10 @@ gen 137: CNode Copy / Mint / Move / Mutate / Rotate; crates/fl4-core/src/cnode.r
 * (gen 143) **`cnode_armQIK`**: `cnode_armQI` posting `ArmQI ∧ TabKeep` (MdbTabKeep; the base and the table words
   the proof already kept); the body moved, `cnode_armQI` its `.1` projection, statement unchanged.
 
+(gen 147, Architect 09:13Z, ruling (a)) **Same-heap export**: **`syscall.decode_invocation.cnode_armQIKAt`** post
+MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved,
+and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
+
 Named premises: none. Case facts: none new (`PoolOff`, `PoolNamed`, `PoolIdx` as ruled).
 -/
 import Fl4ProofsA64.P1.S1aPoolRt
@@ -372,8 +376,9 @@ theorem cnode.decode.cnode_q (a : A) {lbl len buf : U64}
 end top
 
 set_option maxHeartbeats 2000000 in
-/-- (gen 143) **`cnode_armQI` with the table frame `TabKeep`** (the body of `cnode_armQI`, moved). -/
-theorem syscall.decode_invocation.cnode_armQIK {U Sg Scs Vc Ub Pt : Set U64} {Z : U64 → Nat} {ia ie : Nat} {s : S}
+/-- (gen 147, ruling (a)) **`syscall.decode_invocation.cnode_armQIK` at the decode's own `(H, OS)`** (`ArmQIAt`; the
+body moved here, `syscall.decode_invocation.cnode_armQIK` its projection). -/
+theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {Z : U64 → Nat} {ia ie : Nat} {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : obj.Slot}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
@@ -383,7 +388,7 @@ theorem syscall.decode_invocation.cnode_armQIK {U Sg Scs Vc Ub Pt : Set U64} {Z 
       lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
     (hf : capFam cap = .cnode) (hcap : obj.Slot.cap st slot s = ok cap) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ⦄ := by
   obtain ⟨Q, Rq, q⟩ := D.bxi.1
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have F : TabF st H Cs OS s := TabF.of hvr q B.ly.ksw P.core0
@@ -410,7 +415,7 @@ theorem syscall.decode_invocation.cnode_armQIK {U Sg Scs Vc Ub Pt : Set U64} {Z 
     · exact F.os _ hT hb
     · exact F.tcb P.heap q.curT (K := layout.tcb.STATE) (by simp) hT e.symm
     · exact F.node rfl F.cur F.ncur (by simp) hT e.symm
-  refine ⟨⟨H, OS, h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_⟩, hW.1, htab⟩
+  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_⟩, hW.1, htab⟩
   · have h0 := hPO j
     rw [vspace.asid_table.eq] at h0 ⊢
     rw [htab j]
@@ -428,6 +433,26 @@ theorem syscall.decode_invocation.cnode_armQIK {U Sg Scs Vc Ub Pt : Set U64} {Z 
     have e := htab j
     rw [hW.1] at e
     exact e
+
+set_option maxHeartbeats 2000000 in
+/-- (gen 143) **`cnode_armQI` with the table frame `TabKeep`** (the body of `cnode_armQI`, moved). -/
+theorem syscall.decode_invocation.cnode_armQIK {U Sg Scs Vc Ub Pt : Set U64} {Z : U64 → Nat} {ia ie : Nat} {s : S}
+    {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : obj.Slot}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hvr : VrOK H.omega Sg Scs Z OS Vc Ub (L.ksb s) Pt)
+    (a : A) {lbl : U64} (len : U64) (blk call don fp : Bool) (buf : U64)
+    (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (hf : capFam cap = .cnode) (hcap : obj.Slot.cap st slot s = ok cap) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ⦄ := by
+  exact WP.spec_mono (syscall.decode_invocation.cnode_armQIKAt D P B Y hvr a len blk call don fp buf hl hf hcap) fun r h => by
+    first
+    | exact ⟨h.1.toQI, h.2⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
+    | exact h.toQI
+    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
 
 /-- **The CNode arms of `decode_invocation` to `ArmQI`** (module docstring): at the decode's own heap and slots;
 `hvr` is the entry record's `DelIn.del.vr`. -/
