@@ -393,6 +393,7 @@ import Fl4ProofsA64.P1.S1aBootV
 import Fl4ProofsA64.P1.S1aArmTop
 import Fl4ProofsA64.P1.S1aRtCol
 import Fl4ProofsA64.P1.S1aRtTop
+import Fl4ProofsA64.P1.S1aArmDel
 import Fl4ProofsA64.P1.MdbRtBlk
 import Fl4ProofsA64.P1.MdbTabKeep
 import Fl4ProofsA64.P1.MdbRtArm

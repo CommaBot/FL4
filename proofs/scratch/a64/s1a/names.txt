@@ -164,3 +164,7 @@ Fl4ProofsA64.P1.W7.R.ST.UtEnd.capFwd
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.ubFr
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aColV
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aColV
+Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.ofTZ
+Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftTZ
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.highVS_s1aCol
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete.s1aCol

@@ -388,6 +388,7 @@ import Fl4ProofsA64.P1.MdbRtArm
 import Fl4ProofsA64.P1.S1aRtTop
 import Fl4ProofsA64.P1.MdbPoolDelR
 import Fl4ProofsA64.P1.MdbHiVsArm
+import Fl4ProofsA64.P1.S1aArmDel
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5198,3 +5199,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.delRP
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.ofDelR
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.ofTZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.liftTZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.highVS_s1aCol
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.s1aCol
