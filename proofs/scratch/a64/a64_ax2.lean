@@ -354,6 +354,7 @@ import Fl4ProofsA64.P1.S1aKeep
 import Fl4ProofsA64.P1.S1aRetype
 import Fl4ProofsA64.P1.MdbPoolIdx
 import Fl4ProofsA64.P1.S1aUser
+import Fl4ProofsA64.P1.S1aKsGlob
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4638,3 +4639,5 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.ntOffU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_ntOffU
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vrOK_heapKsOff_false
+#print axioms Fl4ProofsA64.P1.W7.R.ST.bxi_heapKsOff_false
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecPre.heapKsOff_false
