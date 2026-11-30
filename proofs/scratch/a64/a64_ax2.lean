@@ -358,6 +358,8 @@ import Fl4ProofsA64.P1.S1aKsGlob
 import Fl4ProofsA64.P1.S1aPoolRt
 import Fl4ProofsA64.P1.MdbCnArmQ
 import Fl4ProofsA64.P1.S1aFrW
+import Fl4ProofsA64.P1.MdbGrowN
+import Fl4ProofsA64.P1.MdbArmQR
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -4720,3 +4722,53 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffUt.mono
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.toUb
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UserOffFr.toFw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TFwL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.wr_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_reg_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.init_context_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_domain_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.child_names_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.set_child_name_tfL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbVL
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.tcbV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DbgX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DbgX.capw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.dbgX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FreshN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FreshN.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FreshN.os
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_key
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_phys
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_isUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_ut
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_fr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.nn_zb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MdbLk.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NullLk.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KindA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ClsA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtInvA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MdbST.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtRev.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ValidUntypedA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtZeroA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CoverR.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ZombiesFinal.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KsOffA.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrameOK.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LiveNamed.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.A64Layout.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BufHold.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptSlot.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FrOff.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.SysL.growN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NewSl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.freshN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQI.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQ
