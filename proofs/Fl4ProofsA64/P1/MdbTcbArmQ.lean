@@ -164,7 +164,7 @@ set_option maxHeartbeats 4000000 in
 here, `tcb.decode_set_space.armQI` its projection). -/
 theorem tcb.decode_set_space.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -229,7 +229,7 @@ set_option maxHeartbeats 4000000 in
 /-- **SetSpace after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbSetSpL's `tcb.decode_set_space.sysL` text). -/
 theorem tcb.decode_set_space.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -248,7 +248,7 @@ set_option maxHeartbeats 2000000 in
 `tcb.decode.setSpaceQ` its projection). -/
 theorem tcb.decode.setSpaceQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetSpace) :
@@ -268,7 +268,7 @@ set_option maxHeartbeats 2000000 in
 /-- **TCB SetSpace to `ArmQI ∧ TabKeepOrZero`** (MdbSetSpL's `tcb.decode.setSpaceL` text). -/
 theorem tcb.decode.setSpaceQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetSpace) :
@@ -285,7 +285,7 @@ theorem tcb.decode.setSpaceQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len b
 body moved here, `syscall.decode_invocation.setSpace_armQI` its projection). -/
 theorem syscall.decode_invocation.setSpace_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSpace) (len : U64)
@@ -299,7 +299,7 @@ theorem syscall.decode_invocation.setSpace_armQIAt (hA : P0.ArchTotal ar) {s : S
 /-- **The Thread arm of `decode_invocation` at SetSpace to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.setSpace_armQI (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSpace) (len : U64)
@@ -336,7 +336,7 @@ set_option maxHeartbeats 4000000 in
 /-- (gen 147, ruling (a)) **`tcb.install_buffer.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved
 here, `tcb.install_buffer.armQI` its projection). -/
 theorem tcb.install_buffer.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
-    (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hPI : PoolIdx st OS s0) (h0 : 0#u64 ∈ Cs)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0) (h0 : 0#u64 ∈ Cs)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot baddr : U64}
     {buffer : capability.Cap × obj.Slot} (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hba : baddr.val % 1024 = 0)
     (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ ptr size rights x1 x2 x3 x4,
@@ -418,7 +418,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`install_buffer` from `DelR ∧ PoolR` to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.install_buffer.sysL`
 text). -/
 theorem tcb.install_buffer.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
-    (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hPI : PoolIdx st OS s0) (h0 : 0#u64 ∈ Cs)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0) (h0 : 0#u64 ∈ Cs)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot baddr : U64}
     {buffer : capability.Cap × obj.Slot} (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hba : baddr.val % 1024 = 0)
     (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ ptr size rights x1 x2 x3 x4,
@@ -437,7 +437,7 @@ set_option maxHeartbeats 4000000 in
 moved here, `tcb.decode_set_ipc_buffer.armQI` its projection). -/
 theorem tcb.decode_set_ipc_buffer.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -465,7 +465,7 @@ set_option maxHeartbeats 4000000 in
 text). -/
 theorem tcb.decode_set_ipc_buffer.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -484,7 +484,7 @@ set_option maxHeartbeats 4000000 in
 here, `tcb.decode_configure.armQI` its projection). -/
 theorem tcb.decode_configure.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -535,7 +535,7 @@ set_option maxHeartbeats 4000000 in
 /-- **Configure after the stall to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode_configure.sysL` text). -/
 theorem tcb.decode_configure.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -554,7 +554,7 @@ set_option maxHeartbeats 2000000 in
 `tcb.decode.setIpcBufQ` its projection). -/
 theorem tcb.decode.setIpcBufQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) :
@@ -574,7 +574,7 @@ set_option maxHeartbeats 2000000 in
 /-- **TCB SetIPCBuffer to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode.setIpcBufL` text). -/
 theorem tcb.decode.setIpcBufQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) :
@@ -592,7 +592,7 @@ set_option maxHeartbeats 2000000 in
 `tcb.decode.configureQ` its projection). -/
 theorem tcb.decode.configureQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBConfigure) :
@@ -612,7 +612,7 @@ set_option maxHeartbeats 2000000 in
 /-- **TCB Configure to `ArmQI ∧ TabKeepOrZero`** (MdbIpcBuf's `tcb.decode.configureL` text). -/
 theorem tcb.decode.configureQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBConfigure) :
@@ -629,7 +629,7 @@ theorem tcb.decode.configureQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
 the body moved here, `syscall.decode_invocation.setIpcBuf_armQI` its projection). -/
 theorem syscall.decode_invocation.setIpcBuf_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) (len : U64)
@@ -643,7 +643,7 @@ theorem syscall.decode_invocation.setIpcBuf_armQIAt (hA : P0.ArchTotal ar) {s : 
 /-- **The Thread arm of `decode_invocation` at SetIPCBuffer to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.setIpcBuf_armQI (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) (len : U64)
@@ -661,7 +661,7 @@ theorem syscall.decode_invocation.setIpcBuf_armQI (hA : P0.ArchTotal ar) {s : S}
 the body moved here, `syscall.decode_invocation.configure_armQI` its projection). -/
 theorem syscall.decode_invocation.configure_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBConfigure) (len : U64)
@@ -675,7 +675,7 @@ theorem syscall.decode_invocation.configure_armQIAt (hA : P0.ArchTotal ar) {s : 
 /-- **The Thread arm of `decode_invocation` at Configure to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.configure_armQI (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBConfigure) (len : U64)
@@ -700,7 +700,7 @@ set_option maxHeartbeats 4000000 in
 `tcb.decode.setEptQ` its projection). -/
 theorem tcb.decode.setEptQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
@@ -799,7 +799,7 @@ set_option maxHeartbeats 4000000 in
 /-- **TCB SetEPTRoot to `ArmQI ∧ TabKeepOrZero`** (MdbEptRL's `tcb.decode.setEptL` text; the ruled `hXE`). -/
 theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
@@ -817,7 +817,7 @@ theorem tcb.decode.setEptQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
 body moved here, `syscall.decode_invocation.setEpt_armQI` its projection). -/
 theorem syscall.decode_invocation.setEpt_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
@@ -832,7 +832,7 @@ theorem syscall.decode_invocation.setEpt_armQIAt (hA : P0.ArchTotal ar) {s : S}
 /-- **The Thread arm of `decode_invocation` at SetEPTRoot to `ArmQI ∧ TabKeepOrZero`** (`hXE`). -/
 theorem syscall.decode_invocation.setEpt_armQI (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
@@ -853,7 +853,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`delete_one` of an IRQ-node slot keeps `PoolR`** (module docstring; MdbIrqC's `cdt.delete_one.irqLK`
 traversal over the field `LoopME.poolM` ∘ `LoopME.ciM` ∘ `DelS.fieldI`). -/
 theorem cdt.delete_one.irqP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
-    (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hPI : PoolIdx st OS s0)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) (a : A) {i : U64} (hi : i.val < 5376) :
     cdt.delete_one st ar s a (irqSlotA (L.ksb s0) i) ⦃ r => PoolR st OS s0 r.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
@@ -897,7 +897,7 @@ set_option maxHeartbeats 2000000 in
 moved here, `interrupt.decode_irq_handler.clearQ` its projection). -/
 theorem interrupt.decode_irq_handler.clearQAt {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler)
@@ -925,7 +925,7 @@ set_option maxHeartbeats 2000000 in
 text: the restart, `irqLK` ∧ `irqP`). -/
 theorem interrupt.decode_irq_handler.clearQ {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler)
@@ -942,7 +942,7 @@ theorem interrupt.decode_irq_handler.clearQ {s : S} {cap : capability.Cap}
 /-- (gen 147, ruling (a)) **`syscall.decode_invocation.irqClear_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the
 body moved here, `syscall.decode_invocation.irqClear_armQI` its projection). -/
 theorem syscall.decode_invocation.irqClear_armQIAt {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K)
+    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K)
     (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -958,7 +958,7 @@ theorem syscall.decode_invocation.irqClear_armQIAt {s : S} {extra : Aeneas.Std.A
 
 /-- **The IrqHandler arm of `decode_invocation` at ClearIRQHandler to `ArmQI ∧ TabKeepOrZero`** (`hi`). -/
 theorem syscall.decode_invocation.irqClear_armQI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K)
+    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K)
     (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -985,7 +985,7 @@ set_option maxHeartbeats 4000000 in
 moved here, `interrupt.decode_irq_handler.setQ` its projection). -/
 theorem interrupt.decode_irq_handler.setQAt {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler)
@@ -1061,7 +1061,7 @@ set_option maxHeartbeats 4000000 in
 `hi`, `hSC`). -/
 theorem interrupt.decode_irq_handler.setQ {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler)
@@ -1078,7 +1078,7 @@ theorem interrupt.decode_irq_handler.setQ {s : S} {cap : capability.Cap}
 /-- (gen 147, ruling (a)) **`syscall.decode_invocation.irqSet_armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the
 body moved here, `syscall.decode_invocation.irqSet_armQI` its projection). -/
 theorem syscall.decode_invocation.irqSet_armQIAt {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K)
+    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K)
     (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -1095,7 +1095,7 @@ theorem syscall.decode_invocation.irqSet_armQIAt {s : S} {extra : Aeneas.Std.Arr
 
 /-- **The IrqHandler arm of `decode_invocation` at SetIRQHandler to `ArmQI ∧ TabKeepOrZero`** (`hi`, `hSC`). -/
 theorem syscall.decode_invocation.irqSet_armQI {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K)
+    {irq : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K)
     (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)

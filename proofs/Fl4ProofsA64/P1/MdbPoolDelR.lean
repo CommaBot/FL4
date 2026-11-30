@@ -47,6 +47,13 @@ through every `PoolR` step: the deletion loop (`LoopME.ciM` needs only `ApP.null
 (MdbRvPool), the `OSKeep` steps and the inserts (MdbHiVsArm's `insert_with_cap.poolR`, which takes the new cap's
 `PtSrc`). **`ApP.of_slot`**, **`PoolR.ap`** (the `AsidPool` half), **`PoolR.ptCap`** (the clause).
 
+(A64-S1A gen 29, Architect 21:41Z, D1 — premise change) **`FinKZ` widened in place** from "every `AsW` word kept or
+`0`" to **`VsZ kb Pt`** (every `VsR kb Pt` word kept or `0`: `FinK`'s `VsZ` conjunct); `FinKZ` gains the placement
+`Pt` (`FinKZ st ar kb Pt Ty K`), and every statement carrying `hKZ` reads it at `DelIn`'s `Pt`. FL4's K-class
+finalisers (`unmap_page`, `unmap_page_table`, `delete_asid`, `delete_asid_pool`) write only `0` into table words;
+**`finKZ_s2`** discharges the widened form (each `S2Q` finaliser a `Wr0` step or `fin_pool.hr`'s `VsZ` step). The
+pool carry reads the `AsW` half (`finPool`).
+
 Named premises: none. Case facts: none new (`PoolIdx` read).
 -/
 import Fl4ProofsA64.P1.MdbDelIn
@@ -160,11 +167,10 @@ def PoolEm (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) (x
     ∃ y ∈ OS, y ≠ x ∧ ∃ b', capA st s y = .AsidPool p b'
 
 /-- **The finaliser class keeps or zeroes the table words** (class fact, module docstring). -/
-def FinKZ (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (kb : U64) (Ty : S → Prop)
-    (K : capability.Cap → Prop) : Prop :=
+def FinKZ (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (kb : U64) (Pt : Set U64)
+    (Ty : S → Prop) (K : capability.Cap → Prop) : Prop :=
   ∀ (s : S) (a : A) (c : capability.Cap) (fin : Bool), Ty s → L.ksb s = kb → K c →
-    objects.finalise_cap st ar s a c fin false ⦃ r =>
-      ∀ b, AsW kb b → L.mem r.2.1 b = L.mem s b ∨ L.mem r.2.1 b = 0#u64 ⦄
+    objects.finalise_cap st ar s a c fin false ⦃ r => VsZ st kb Pt s r.2.1 ⦄
 
 /-! ## Non-finality of a pool cap -/
 
@@ -228,14 +234,14 @@ step). -/
 theorem finKZ_s2 (hP : P0.ArchTotal ar) (hPl : ArchPlat ar) {kb : U64}
     (hR : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt)
     (hO : HrOK kb Pp Tb Lv Hr) (hS : S2OK Te bits Hr) :
-    FinKZ st ar kb (fun s => VsTy st kb Pp Tb Lv s ∧ S2Ty st hPl.ipa Pp Hr Te Re bits s) S2Q := by
+    FinKZ st ar kb Pt (fun s => VsTy st kb Pp Tb Lv s ∧ S2Ty st hPl.ipa Pp Hr Te Re bits s) S2Q := by
   intro s a c fin hY hk hc
   have hTO : TbO Tb Hr ⊆ Pt := fun _ h => hTb h.1
   have hU : TbO Tb Hr ∪ Gran Te bits ⊆ Pt := fun _ h => h.elim (fun h' => hTO h') (fun h' => hTe h')
   have az : ∀ (X : Set U64), X ⊆ Pt → ∀ r : (capability.Cap × capability.Cap) × S × A,
       r.1 = (.Null, .Null) ∧ Wr0 st X s r.2.1 →
-        ∀ b, AsW kb b → L.mem r.2.1 b = L.mem s b ∨ L.mem r.2.1 b = 0#u64 :=
-    fun X hX r ⟨_, z⟩ b hb => Wr0.vsz hR.al hX z b (Or.inr hb)
+        VsZ st kb Pt s r.2.1 :=
+    fun X hX r ⟨_, z⟩ => Wr0.vsz hR.al hX z
   have hRal : ∀ R ∈ Hr, Aligned (wa R 4088#u64) := fun R hRm => hR.al _ (hr_vsr hTb hO hRm)
   rcases hc with ((((⟨ptr, size, rights, mapped, asid, vaddr, rfl⟩ | ⟨p, m, ad, rfl⟩ | ⟨p, m, ad, rfl⟩) |
     ⟨p, b, rfl⟩ | ⟨ptr, size, rights, mapped, asid, vaddr, rfl⟩) | ⟨p, m, ad, v, rfl⟩ | ⟨p, m, ad, v, rfl⟩ |
@@ -247,7 +253,7 @@ theorem finKZ_s2 (hP : P0.ArchTotal ar) (hPl : ArchPlat ar) {kb : U64}
   · rw [fin_cap_eq_obj (by simp)]
     exact WP.spec_mono (fin_hvs.z hP s a p m ad fin (VsTy.ptPool (Pt := Pp) (fun _ h => h) hY.1 hk ad)) (az _ hPp)
   · rw [fin_cap_eq_obj (by simp)]
-    exact WP.spec_mono (fin_pool.hr hP hR hO hRal s a p b fin hk) fun r ⟨_, _, v, _⟩ bb hb => v bb (Or.inr hb)
+    exact WP.spec_mono (fin_pool.hr hP hR hO hRal s a p b fin hk) fun r ⟨_, _, v, _⟩ => v
   · rw [fin_cap_eq_obj (by simp)]
     exact WP.spec_mono (fin_dframe.hr (Hr := Hr) hP hO s a ptr size rights mapped asid vaddr fin hY.1 hk) (az _ hTO)
   · rw [fin_cap_eq_obj (by simp)]
@@ -364,7 +370,7 @@ set_option maxHeartbeats 2000000 in
 /-- **The finalisation keeps `PoolCN`**, leaves a slot with a `Zombie` remainder holding no `AsidPool` cap, and gives
 the pool clause (module docstring). -/
 theorem finPool (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
-    (hTy : TyK st (L.ksb s0) Pt Ty) (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64)
     (hPI : PoolIdx st OS s0) {s : S}
     (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hm : MdbS st OS s)
     (hA : CapInv st (ApP st OS s0) OS s) (hC : PoolCN st OS s0 s) {x : U64} (hx : x ∈ OS) {c : capability.Cap}
@@ -407,7 +413,7 @@ theorem finPool (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ks
       rcases hX.1 with ⟨hz, -⟩ | hKc
       · exact WP.spec_mono (finVK E.arch E.os E.sca E.vc E.vr h E.irq hX.2.2 hx hc hz a f) fun r v j =>
           Or.inl (v _ (Or.inr (asW_at _ j)))
-      · exact WP.spec_mono (hKZ s a c f hX.2.1 hk hKc) fun r z j => z _ (asW_at _ j)
+      · exact WP.spec_mono (hKZ s a c f hX.2.1 hk hKc) fun r z j => z _ (Or.inr (asW_at _ j))
     refine WP.spec_mono (WP.spec_and (finXQG E.arch E.os E.sca E.vc E.vr hK hTy h E.irq hX.2.2 hX.2.1 hk hx hc
       hX.1 a f) htab) ?_
     rintro r ⟨⟨-, jv, k, -⟩, t⟩
@@ -431,7 +437,7 @@ set_option maxHeartbeats 1000000 in
 /-- **`PoolCN` added to a `LoopME` field** giving `MdbS` and `CapInv (ApP s0)` (module docstring). -/
 theorem LoopME.poolM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop} {Em : S → U64 → Prop}
     (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
-    (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64) (hPI : PoolIdx st OS s0)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hkw : (L.ksb s0).val + 788736 ≤ 2 ^ 64) (hPI : PoolIdx st OS s0)
     (hM : LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
       (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Em M)
     (hMS : ∀ s, M s → MdbS st OS s) (hMA : ∀ s, M s → CapInv st (ApP st OS s0) OS s) :
@@ -465,7 +471,7 @@ set_option maxHeartbeats 1000000 in
 `cdt.delete.zqIGTsysL` (`cdt.delete.poolR`'s body, generalised to any domain `D` and idle facts `I`, `Is`, so that
 MdbRvPool's revoke loop uses it from a `DelQ` state). -/
 theorem cdt.delete.poolG {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
-    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x I Is : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
     (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs H.tcbs I Is s) (hX : XQ st K Vc D H.scs H.tcbs I Is x s)
@@ -486,7 +492,7 @@ theorem cdt.delete.poolG {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK
 set_option maxHeartbeats 1000000 in
 /-- **The exposed deletion keeps `PoolR`** (MdbDelIn's `cdt.delete.frUb` text over `LoopME.poolM` ∘
 `LoopME.ciM`). -/
-theorem cdt.delete.poolR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.delete.poolR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
     cdt.delete st ar s a x true ⦃ r => PoolR st OS s0 r.2.1 ⦄ := by
@@ -496,7 +502,7 @@ theorem cdt.delete.poolR {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (
     R.ty R.sys R.sym Q
 
 /-- **The exposed deletion keeps `DelR ∧ PoolR`.** -/
-theorem cdt.delete.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.delete.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
     cdt.delete st ar s a x true ⦃ r => DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ∧ PoolR st OS s0 r.2.1 ⦄ :=
@@ -519,14 +525,14 @@ theorem ArmQI.ofDelR {s0 s : S} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q 
 
 /-- (gen 147, ruling (a)) **`cdt.delete.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
 `cdt.delete.armQI` its projection). -/
-theorem cdt.delete.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.delete.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
     cdt.delete st ar s a x true ⦃ r => ArmQIAt st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.delRP I hKZ hPI R Q hx) fun _ h => ArmQIAt.ofDelR h.1 h.2
 
 /-- **The exposed deletion to `ArmQI ∧ TabKeepOrZero`** (from `DelR ∧ PoolR`; `ArmQI.ofDelR`). -/
-theorem cdt.delete.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.delete.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
     cdt.delete st ar s a x true ⦃ r => ArmQI st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by

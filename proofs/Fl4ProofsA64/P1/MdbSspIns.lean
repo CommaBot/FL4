@@ -131,7 +131,7 @@ variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : 
 set_option maxHeartbeats 4000000 in
 /-- **The fault-handler install with the scheduling frame** (module docstring). -/
 theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
-    (hKZ : FinKZ st ar (L.ksb s0) Ty K) (hPI : PoolIdx st OS s0)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot src : U64}
     {nc : capability.Cap} (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hsrc : src ≠ 0#u64 → src ∈ OS)

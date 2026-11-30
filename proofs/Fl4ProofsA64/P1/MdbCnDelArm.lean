@@ -42,7 +42,7 @@ variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : 
 set_option maxHeartbeats 1000000 in
 /-- (gen 147, ruling (a)) **`cdt.revoke.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
 `cdt.revoke.armQI` its projection). -/
-theorem cdt.revoke.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.revoke.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r => ArmQIAt st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
@@ -57,7 +57,7 @@ theorem cdt.revoke.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
 
 set_option maxHeartbeats 1000000 in
 /-- **`cdt.revoke` from `DelR ∧ PoolR` to `ArmQI ∧ TabKeepOrZero`** (module docstring). -/
-theorem cdt.revoke.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.revoke.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r => ArmQI st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
@@ -84,7 +84,7 @@ set_option maxHeartbeats 2000000 in
 /-- (gen 147, ruling (a)) **`cnode.decode.rvDelQ` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
 `cnode.decode.rvDelQ` its projection). -/
 theorem cnode.decode.rvDelQAt {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (a : A) {lbl len buf : U64}
@@ -140,7 +140,7 @@ theorem cnode.decode.rvDelQAt {s : S} {cap : capability.Cap} {extra : Aeneas.Std
 set_option maxHeartbeats 2000000 in
 /-- **`cnode.decode` at `CNodeRevoke` / `CNodeDelete` to `ArmQI ∧ TabKeepOrZero`** (module docstring). -/
 theorem cnode.decode.rvDelQ {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (a : A) {lbl len buf : U64}
@@ -158,7 +158,7 @@ theorem cnode.decode.rvDelQ {s : S} {cap : capability.Cap} {extra : Aeneas.Std.A
 the body moved here, `syscall.decode_invocation.cnodeRvDel_armQI` its projection). -/
 theorem syscall.decode_invocation.cnodeRvDel_armQIAt {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hf : capFam cap = .cnode) (a : A) {lbl : U64}
@@ -175,7 +175,7 @@ theorem syscall.decode_invocation.cnodeRvDel_armQIAt {s : S} {cap : capability.C
 /-- **The CNode arm of `decode_invocation` at Revoke / Delete to `ArmQI ∧ TabKeepOrZero`** (MdbLook's `cnodeG`). -/
 theorem syscall.decode_invocation.cnodeRvDel_armQI {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hf : capFam cap = .cnode) (a : A) {lbl : U64}
