@@ -64,3 +64,5 @@ Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcFresh
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.vcCapH
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.vcCapH
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_vcCapH
+Fl4ProofsA64.P1.W7.R.ST.newKind_tcb
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlotsN

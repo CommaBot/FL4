@@ -366,6 +366,7 @@ import Fl4ProofsA64.P1.S1aUbRt
 import Fl4ProofsA64.P1.MdbCnArmQ
 import Fl4ProofsA64.P1.S1aFrW
 import Fl4ProofsA64.P1.S1aEpoch
+import Fl4ProofsA64.P1.S1aTcbN
 import Fl4ProofsA64.P1.MdbGrowN
 import Fl4ProofsA64.P1.MdbArmQR
 open Lean Elab Command in
@@ -4846,3 +4847,5 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_eq
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQI
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.rej_armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newKind_tcb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.tcbSlotsN
