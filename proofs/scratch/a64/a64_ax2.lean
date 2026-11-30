@@ -407,6 +407,8 @@ import Fl4ProofsA64.P1.MdbVsMapA
 import Fl4ProofsA64.P1.MdbVsMapB
 import Fl4ProofsA64.P1.MdbVsMapC
 import Fl4ProofsA64.P1.MdbPtCapA
+import Fl4ProofsA64.P1.MdbEptQ
+import Fl4ProofsA64.P1.MdbEptUnmQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5572,3 +5574,24 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.armQIAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.decode.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ept_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2DecTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2DecTy.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.wa_gran2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2_slot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.find.d
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EkS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot_loop.d
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot.d
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.unmap_table_loop.d
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.unmap.zD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.unmap_table.zD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.zS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsDecS2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgUnmapE_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ptUnmapS_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
