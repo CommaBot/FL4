@@ -70,9 +70,9 @@ theorem cw_hi (hVn : VcNone K Vc) (hX : RegionOKX K) {t o : U64} (ht : K.heap t 
   obtain ⟨hr, hv, -⟩ := hX.tcbW t ht o (by omega) h2 h3
   exact ncW_of_tcb hVn hr (Or.inr (by rw [hv]; unfold GuestOffA RegOffA FpOffA; omega))
 
-/-- A TCB word of a thread with no bound VCPU is rule-7/8 free. -/
+/-- A TCB word (from offset 224, past the seven cap slots) of a thread with no bound VCPU is rule-7/8 free. -/
 theorem cw_lo (hVn : VcNone K Vc) (hX : RegionOKX K) {t o : U64} (ht : K.heap t = some .tcb)
-    (h0 : vcpuOf t = 0#u64) (h1 : 192 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0) :
+    (h0 : vcpuOf t = 0#u64) (h1 : 224 ≤ o.val) (h2 : o.val < 4096) (h3 : o.val % 8 = 0) :
     NcW K Vc vcpuOf (core.num.U64.wrapping_add t o) := by
   obtain ⟨hr, -, -⟩ := hX.tcbW t ht o h1 h2 h3
   exact ncW_of_tcb hVn hr (Or.inl h0)
@@ -95,7 +95,7 @@ theorem nv_st (hVn : VcNone K Vc) (hX : RegionOKX K) {t : U64} (ht : K.heap t = 
     (n7_of_ne hVn (by rw [hr]; intro e; cases e))
 
 theorem cw_tslot (hVn : VcNone K Vc) (hK : RegionOK K) (hX : RegionOKX K) {t : U64} (ht : K.heap t = some .tcb)
-    {i : U64} (hi : i.val < 6) :
+    {i : U64} (hi : i.val < 7) :
     NcW K Vc vcpuOf (slotIdx t i) ∧ NcW K Vc vcpuOf (core.num.U64.wrapping_add (slotIdx t i) 8#u64) := by
   obtain ⟨hs, -, r8, -, -, -⟩ := hX.tslot t ht i hi
   exact ⟨ncW_of_ne hVn (fun _ => by rw [hK.slot _ hs]; intro e; cases e) (by rw [hK.slot _ hs]; intro e; cases e),
@@ -273,18 +273,23 @@ theorem sl_vrCut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) {s : S}
   have hdA := hSQ.tcbs d hdT
   have hv8 : core.num.U64.wrapping_add (vtA d) 8#u64 = fld d 40#u64 := by
     rw [vtA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
-  have hh8 : core.num.U64.wrapping_add (hvA d) 8#u64 = fld d 200#u64 := by
-    rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
   have hvt := cw_tslot (vcpuOf := vcpuOf) hVn F.B.rok hX hdt (i := layout.tcb.SLOT_VTABLE)
     (by simp [layout.tcb.SLOT_VTABLE])
   rw [← vtA_slot] at hvt
+  -- (224 ruling) `HIGH_VSPACE`'s words (offsets 192, 200) are slot 6's, not TCB words
+  have hhv := cw_tslot (vcpuOf := vcpuOf) hVn F.B.rok hX hdt (i := layout.tcb.SLOT_HIGH_VSPACE)
+    (by simp [layout.tcb.SLOT_HIGH_VSPACE])
+  have hvS : hvA d = slotIdx d layout.tcb.SLOT_HIGH_VSPACE := by
+    unfold hvA slotIdx layout.cte.SIZE
+    rfl
+  rw [← hvS] at hhv
   have hR : ∀ b, VmRdW (L := L) X d b → NcW K Vc vcpuOf b := by
     rintro b (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨hi, hhi, rfl | ⟨lo, hlo, hne0, rfl⟩⟩)
     · exact cw_hi hVn hX hdt (o := 3664#u64) (by simp) (by simp) (by simp)
     · exact hvt.1
     · exact hvt.2
-    · rw [hvA_eq]; exact cw_lo hVn hX hdt hd0 (o := 192#u64) (by simp) (by simp) (by simp)
-    · rw [hh8]; exact cw_lo hVn hX hdt hd0 (o := 200#u64) (by simp) (by simp) (by simp)
+    · exact hhv.1
+    · exact hhv.2
     · exact C.kr
     · rw [stA_eq]; exact cw_lo hVn hX hdt hd0 (o := 3328#u64) (by simp) (by simp) (by simp)
     · exact cw_hi hVn hX hdt (o := 3672#u64) (by simp) (by simp) (by simp)
@@ -452,7 +457,7 @@ theorem rrAcc_cut (hA : P0.ArchTotal ar) (hVn : VcNone K Vc) (hVU : VcU K Vc) {s
   have ct0 : vcpuOf (L.curW s) = 0#u64 := hE.ctub
   obtain ⟨hut, hus, -, -, -⟩ := E.hSu hS a X a1 LP u usc hc
   have hu0 := rr_ubS ar hA F hE LP hc hut
-  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 192 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
+  have nT : ∀ {t o : U64}, K.heap t = some .tcb → 224 ≤ o.val → o.val < 4096 → o.val % 8 = 0 →
       o.val ≠ 528 → ¬ SlDS (L := L) s (core.num.U64.wrapping_add t o) := fun ht h1 h2 h3 h4 =>
     not_slDS_tcb hX E.hN E.hT E.hcT hc0 Hh.ksb Hh.cpu ht h1 h2 h3 h4
   have Hs := rr_uscA ar hA hX E Hh I hS LP hc hut hus

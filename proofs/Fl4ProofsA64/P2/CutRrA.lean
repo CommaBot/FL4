@@ -64,22 +64,49 @@ theorem rb_fldv (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (h
     (fld y off).val - y.val = off.val := by
   unfold fld; rw [tcb_wadd_val (P.tp y hy) h2]; omega
 
-theorem rb_reg (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T) (h1 : 192 ≤ off.val)
+/-- A TCB word from offset 224 (past the seven cap slots) is in the TCB's region. -/
+theorem rb_reg (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T) (h1 : 224 ≤ off.val)
     (h2 : off.val < 4096) : region K (fld y off) = .tcb y :=
   P.lay.tcbw y (P.hT y hy) off h1 h2
 
+/-- (224 ruling) A TCB word at offsets 192–223 is a word of slot 6 (`SLOT_HIGH_VSPACE`). -/
+theorem rb_hv (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T) (h1 : 192 ≤ off.val)
+    (h2 : off.val < 224) : region K (fld y off) = .slot (hvA y) := by
+  obtain ⟨hs, -⟩ := P.lay.tslot y (P.hT y hy) layout.tcb.SLOT_HIGH_VSPACE (hvA y) (slot_hv y)
+    (by simp [layout.tcb.SLOT_HIGH_VSPACE])
+  have e1 : (fld y off).val = y.val + off.val := by unfold fld; exact tcb_wadd_val (P.tp y hy) (by omega)
+  have e2 : (hvA y).val = y.val + 192 := by
+    rw [hvA_eq, tcb_wadd_val (o := 192#u64) (P.tp y hy) (by simp)]
+    simp
+  exact P.lay.slotw _ hs _ ⟨by rw [e1, e2]; omega, by rw [e1, e2]; omega⟩
+
 /-- A TCB word outside rule 8's lock offsets, or of a thread with no bound VCPU, is outside the cut. -/
 theorem rb_nv (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) :
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h : vcpuOf y = 0#u64 ∨ ¬ RegOffA off.val) :
     NvA K Vc vcpuOf (fld y off) :=
   nvd_of (ngR_of_tcb (rb_reg P hy h1 h2) (by rw [rb_fldv P hy h2]; exact h))
     (n7_of_ne hVn (by rw [rb_reg P hy h1 h2]; intro e; cases e))
 
 /-- A TCB word outside rule 8's offsets, or of a thread with no bound VCPU, is rule-7/8 free. -/
 theorem rb_nc (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T)
-    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h : vcpuOf y = 0#u64 ∨ ¬ GuestOffA off.val) :
+    (h1 : 224 ≤ off.val) (h2 : off.val < 4096) (h : vcpuOf y = 0#u64 ∨ ¬ GuestOffA off.val) :
     NcW K Vc vcpuOf (fld y off) :=
   ncW_of_tcb hVn (rb_reg P hy h1 h2) (by rw [rb_fldv P hy h2]; exact h)
+
+/-- An unbound thread's word from offset 192 is outside the cut (slot 6's words below 224, TCB words above). -/
+theorem rb_nvT (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T)
+    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h0 : vcpuOf y = 0#u64) : NvA K Vc vcpuOf (fld y off) := by
+  by_cases h : off.val < 224
+  · exact nvd_rslot hVn (rb_hv P hy h1 h)
+  · exact rb_nv hVn P hy (by omega) h2 (Or.inl h0)
+
+/-- An unbound thread's word from offset 192 is rule-7/8 free. -/
+theorem rb_ncT (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y off : U64} (hy : y ∈ T)
+    (h1 : 192 ≤ off.val) (h2 : off.val < 4096) (h0 : vcpuOf y = 0#u64) : NcW K Vc vcpuOf (fld y off) := by
+  by_cases h : off.val < 224
+  · have hr := rb_hv P hy h1 h
+    exact ncW_of_ne hVn (fun t => by rw [hr]; intro e; cases e) (by rw [hr]; intro e; cases e)
+  · exact rb_nc hVn P hy (by omega) h2 (Or.inl h0)
 
 theorem rb_nvReg (hVn : VcNone K Vc) (P : VmBase st K T Cs Ω H Sg Rp Scs Nt Z Ac s) {y r : U64} (hy : y ∈ T)
     (h0 : vcpuOf y = 0#u64) (hr : r.val < 384) : NvA K Vc vcpuOf (regA y r) := by
@@ -431,7 +458,7 @@ theorem rr_vrCut (hVn : VcNone K Vc) (hTT : ∀ t, K.heap t = some .tcb → t �
   have hcC : L.cpu s ∈ Cs := hq.cur
   have hdA := P.tp u hu
   have hdh := P.hT u hu
-  have tw : ∀ o : U64, 192 ≤ o.val → o.val < 4096 → NvA K Vc vcpuOf (fld u o) := fun o h1 h2 =>
+  have tw : ∀ o : U64, 224 ≤ o.val → o.val < 4096 → NvA K Vc vcpuOf (fld u o) := fun o h1 h2 =>
     rb_nv hVn P hu h1 h2 (Or.inl hu0)
   have hv8 : core.num.U64.wrapping_add (hvA u) 8#u64 = fld u 200#u64 := by
     rw [hvA_eq]; exact wadd_wadd hdA (by simp) (by simp) (by simp)
@@ -444,8 +471,8 @@ theorem rr_vrCut (hVn : VcNone K Vc) (hTT : ∀ t, K.heap t = some .tcb → t �
   · exact tw 3664#u64 (by simp) (by simp)
   · exact nvd_rslot hVn (P.lay.slotw _ hs _ ⟨le_refl _, by omega⟩)
   · exact nvd_rslot hVn (P.lay.slotw _ hs _ ⟨by rw [hv]; omega, by rw [hv]; omega⟩)
-  · rw [hvA_eq]; exact tw 192#u64 (by simp) (by simp)
-  · rw [hv8]; exact tw 200#u64 (by simp) (by simp)
+  · rw [hvA_eq]; exact nvd_rslot hVn (rb_hv P hu (off := 192#u64) (by simp) (by simp))
+  · rw [hv8]; exact nvd_rslot hVn (rb_hv P hu (off := 200#u64) (by simp) (by simp))
   · unfold krA; rw [kX]
     exact rb_nvKs P hO (by simp [layout.ks.KERNEL_ROOT]) (by simp [layout.ks.KERNEL_ROOT])
   · rw [stA_eq]; exact tw 3328#u64 (by simp) (by simp)

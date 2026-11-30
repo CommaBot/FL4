@@ -73,8 +73,8 @@ theorem nbw_ioNar (hVn : VcNone K Vc) (P : IoPre st K T Cs Ω H Sg Rp Scs Nt Z A
     unfold RegOffA FpOffA; omega
   exact
   { nd := fun o h1 _ => ⟨rb_nvNode hVn B h1, rb_ncNode hVn B h1⟩
-    cur := fun off h1 h2 => rb_nv hVn B (off := off) P.cT h1 h2 (Or.inl ct0)
-    curW := fun off h1 h2 _ => rb_nc hVn B (off := off) P.cT h1 h2 (Or.inl ct0)
+    cur := fun off h1 h2 => rb_nvT hVn B (off := off) P.cT h1 h2 ct0
+    curW := fun off h1 h2 _ => rb_ncT hVn B (off := off) P.cT h1 h2 ct0
     slot := fun sl h => nv_slot hVn P.lay h
     ks := fun o ho h8 => rb_nvKs B hO ho h8
     csc := fun _ => rb_scCut hVn B P.cscS
