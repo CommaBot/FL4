@@ -9,10 +9,11 @@ the AArch64 `IoRSR` adds the tag **`NoGuestO K s x`**: a rule-8 offset of a TCB 
 
 * `NoGuestO`, `RegG` (the region conjunct of `ioRSR_of`: region not `.none`, and `NoGuestO`);
 * `regG_cur`, `regG_tcb`: a field of the current thread, and a non-rule-8 field of any TCB, are tagged;
-* **`notSpecial_of_noGuestO`**: at a layout without VCPUs, for an unbound current thread (`CurUnbound`), a tagged
-  word is no `Special` word (rules 7 / 8 decide it as `own` does).
+* **`notSpecial_of_noGuestO`**: for an unbound current thread (`CurUnbound`), a tagged word in no VCPU is no
+  `Special` word (rules 7 / 8 decide it as `own` does).
 
-No named premise (`CurUnbound` is an argument). No existing statement changes.
+No named premise (`CurUnbound` is an argument). Gen 12 (P2-A64I, Architect 05:53Z, in place): `notSpecial_of_noGuestO`
+takes `¬ ∃ v, InVcpu K v x` instead of `K.vcpus = ∅` (gen 11's `notSpecial_of_noGuestOV`, folded in).
 -/
 import Fl4ProofsA64.P2.AccessIoOwn
 import Fl4ProofsA64.P2.OwnMapVcpu
@@ -23,7 +24,7 @@ open Aeneas Aeneas.Std Result
 namespace Fl4ProofsA64.P2.PathObl
 open fl4_core_a64 Fl4ProofsA64.P1
 open Fl4ProofsA64.P2.OwnMap (KLayout fld region)
-open Fl4ProofsA64.P2.OwnMapV (KLayoutV Special GuestOff)
+open Fl4ProofsA64.P2.OwnMapV (KLayoutV Special GuestOff InVcpu)
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {K : KLayout} {s : S}
@@ -51,14 +52,13 @@ theorem regG_tcb {t off : U64} (ht : TcbAddr t) (hr : region K (fld t off) = .tc
   rw [hv, Nat.add_sub_cancel_left] at hg'
   exact absurd hg' hg
 
-/-- (a64) **A tagged word is no `Special` word** at a layout without VCPUs, for an unbound current thread. -/
-theorem notSpecial_of_noGuestO {K : KLayoutV} (nv : K.vcpus = ∅) (hub : CurUnbound K.vcpuOf (L.curW s)) {x : U64}
-    (h : NoGuestO (L := L) K.toKLayout s x) : ¬ Special K x := by
-  rintro (⟨v, hv⟩ | ⟨t, ht, hv, hg⟩)
-  · have h1 : v ∈ K.vcpus := hv.1
-    rw [nv] at h1
-    exact h1
-  · apply hv
+/-- (a64; gen 12: no `K.vcpus = ∅`) **A tagged word in no VCPU is no `Special` word** for an unbound current
+thread. -/
+theorem notSpecial_of_noGuestO {K : KLayoutV} {x : U64} (hv : ¬ ∃ v, InVcpu K v x)
+    (hub : CurUnbound K.vcpuOf (L.curW s)) (h : NoGuestO (L := L) K.toKLayout s x) : ¬ Special K x := by
+  rintro (h' | ⟨t, ht, hv', hg⟩)
+  · exact hv h'
+  · apply hv'
     rw [h t ht hg]
     exact hub
 

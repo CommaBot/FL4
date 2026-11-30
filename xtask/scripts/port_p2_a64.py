@@ -3290,7 +3290,7 @@ theorem gateEp_userWr {K : KLayoutP} {s : S} (h : GateEp st K s) {b v : U64} (hb
 """
 _I5_GATE_A64 = """def GateEp (K : KLayoutP) (s : S) : Prop :=
   CurUnbound K.vcpuOf (L.curW s) ∧  -- a64: [P] the invoking thread is unbound (`P2/CurUnbound.lean`)
-  ∃ m1 : U64 → U64, (K.vcpus = ∅ ∧ K.ptes = ptesR K m1) ∧
+  ∃ m1 : U64 → U64, K.ptes = ptesR K m1 ∧  -- a64 (gen 12): VCPUs allowed (x86_64 `K.vcpus = ∅`)
     ∀ x, GateW K x → Aligned x → x ∉ K.user → L.mem s x = m1 x
 
 /-- (a64) The invoking thread of a `GateEp` state is unbound. -/
@@ -3325,7 +3325,7 @@ MODULES.update({
                   '    (hacc : PmAccW st ar number p K Locks P)'),
                  ('  obl := pm_pathObl hK hPE hacc hdec hmv\n', '  obl := pm_pathObl hK hPE hub hacc hdec hmv\n'),
                  ('/-- **The epoch data at a start state**: no VCPU,',
-                  '/-- **The epoch data at a start state**: the invoking thread unbound (a64), no VCPU,'),
+                  '/-- **The epoch data at a start state**: the invoking thread unbound (a64; gen 12: VCPUs allowed),'),
                  (_I5_GATE_X86, _I5_GATE_A64)]
                 + [('-- a64: dropped %s (AArch64 body differs)' % n,
                     '-- a64: not ported: %s (x86_64 P3 bundle / chain state)' % n)
@@ -3347,7 +3347,9 @@ _I5_DEC_NOTE = ('\n\nAArch64 copy (P2-A64I gen 5, `xtask/scripts/port_p2_a64.py`
                 '`pmRS_of_ptUS` adds `¬ Special` and\n**`pm_prune`** reads the alternative only on node / slot words and '
                 'the caller\'s `MSG_INFO` (`P2/InvPmUb.lean`;\nthe caller unbound by `GateEp`\'s [P] `CurUnbound`). '
                 '`alt_ptU`, `pm_dec`, `pm_ra`, `pm_ro` are not ported (they use the whole\nalternative at '
-                '`IoRS (ptU K)`): `PmDecW` / `PmRaW` / `PmRoW` stay [W] on AArch64. Other deltas are marked `-- a64:`.\n-/\n')
+                '`IoRS (ptU K)`): `PmDecW` / `PmRaW` / `PmRoW` stay [W] on AArch64. Other deltas are marked `-- a64:`.\n'
+                'Gen 12 (Architect 05:53Z, in place): `GateEp` carries no `K.vcpus = ∅` (`GateEp.nv` is not ported); `pm_prune` /\n'
+                '`pm_isProgOn` take [J] `hK` (the node / slot / `MSG_INFO` words are no `Special` words at `nsK_of hK.base`).\n-/\n')
 _I5_LAY_X86 = """theorem ioLay_ptU (hL : IoLay K.toKLayout) (h : GateEp st K s) : IoLay K.ptU where
   node := hL.node
   tcbw := hL.tcbw
@@ -3409,14 +3411,14 @@ _I5_PR_A64 = """  have P := hq.1.1.1.ptU hE
     ⟨Al0.ksb, Al0.cpu, fun x hx => hrd x hx.1 hx.2⟩
   have nC := (P.nd (Locks := Locks) layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
     (by simp [layout.node.CUR_THREAD])).1
-  have nC' := P0'.node_ns hE.nv (o := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])  -- a64
+  have nC' := P0'.node_nsN (nsK_of hK.base) (o := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])  -- a64
   have hcur : L.curW s' = L.curW s := by
     unfold LawfulStore.curW; rw [G.node]; exact G.m _ ⟨nC, nC'⟩
   have hN' : NodePlaced st K.toKLayout.heap.tcbs s' (L.cpu s') := by rw [Al0.cpu]; exact P.np.ksb Al0.ksb
 """
 MODULES.update({
     'InvPmDec': _i4(
-        drop=['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro'],
+        drop=['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro', 'GateEp.nv'],
         imports={'Fl4Proofs.P2.InvHuf': 'Fl4ProofsA64.P2.InvSeen', 'Fl4Proofs.P2.InvOnce': 'Fl4ProofsA64.P2.InvDelEntB'},
         extra_text=[('\n\nAArch64 copy (P2-A64I gen 4, `xtask/scripts/port_p2_a64.py`)', _I5_DEC_NOTE[:-4] + '\n\nAArch64 copy (P2-A64I gen 4 rules)'),
                     ('import Fl4ProofsA64.P2.InvDelEntB  -- a64: x86_64 P2.InvOnce\n',
@@ -3424,8 +3426,8 @@ MODULES.update({
                      'import Fl4ProofsA64.P2.InvPrune  -- a64: `slot_cap_nar` (x86_64 via InvOnce)\n'
                      'import Fl4ProofsA64.P2.InvBlk  -- a64: `wadd_zero` (x86_64 via InvOnce)\n'
                      'import Fl4ProofsA64.P2.AccessIoDecl  -- a64: `prefix_slot` (x86_64 via InvOnce)\n'),
-                    ('  obtain ⟨m1, ⟨-, hp⟩, -⟩ := h\n', '  obtain ⟨-, m1, ⟨-, hp⟩, -⟩ := h  -- a64: `CurUnbound` first\n'),
-                    ('h.choose_spec.1.1\n', 'h.2.choose_spec.1.1  -- a64: `CurUnbound` first\n'),
+                    ('  obtain ⟨m1, ⟨-, hp⟩, -⟩ := h\n',
+                     '  obtain ⟨-, m1, hp, -⟩ := h  -- a64: `CurUnbound` first; no `K.vcpus = ∅` (gen 12)\n'),
                     ('13568', '223488'),
                     ('fun e => slJAt_slot0 hJ (e ▸ hsl)', 'fun e => hJ.slots0 (e ▸ hsl)  -- a64: `InvJA.slots0`'),
                     (_I5_LAY_X86, _I5_LAY_A64),
@@ -3438,11 +3440,22 @@ MODULES.update({
                      "    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega\n"
                      "  have hcs' : obj.Slot.cap st p.slot s' = ok (.Frame x1 .Small x2 false x5 false x3 x4) := by\n"),
                     ('    rw [L.read_pair_eq, L.read_pair_eq, Al.read _ r0, Al.read _ r8]\n',
-                     '    rw [L.read_pair_eq, L.read_pair_eq, hrd _ r0 (P0\'.slot_ns hE.nv hsl ⟨le_refl _, by omega⟩),\n'
-                     '      hrd _ r8 (P0\'.slot_ns hE.nv hsl ⟨by omega, by omega⟩)]  -- a64: off the `Special` words\n'),
+                     '    rw [L.read_pair_eq, L.read_pair_eq,\n'
+                     '      hrd _ r0 (P0\'.slot_nsN (nsK_of hK.base) hsl ⟨le_refl _, by omega⟩),\n'
+                     '      hrd _ r8 (P0\'.slot_nsN (nsK_of hK.base) hsl ⟨by omega, by omega⟩)]  -- a64: off the `Special` words\n'),
                     ('      rw [hcur, G.m _ (P.reg (Locks := Locks) (by simp [layout.reg.MSG_INFO])).1] at hi\'\n',
                      '      rw [hcur, G.m _ ⟨(P.reg (Locks := Locks) (by simp [layout.reg.MSG_INFO])).1,\n'
-                     '        P0\'.reg_ns hE.nv hE.ub (by simp [layout.reg.MSG_INFO])⟩] at hi\'  -- a64: the caller is unbound\n')]
+                     '        P0\'.reg_nsN (nsK_of hK.base) hE.ub (by simp [layout.reg.MSG_INFO])⟩] at hi\'  -- a64: the caller is unbound\n'),
+                    # gen 12: `pm_prune` / `pm_isProgOn` take [J] `hK` (the node / slot / register words are no `Special` words
+                    # at `nsK_of hK.base`; x86_64 and gens 5-11: `K.vcpus = ∅`)
+                    ('theorem pm_prune (hA : P0.ArchTotal ar) (number : I64) :\n',
+                     'theorem pm_prune (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`\n'),
+                    ('theorem pm_isProgOn (hA : P0.ArchTotal ar) (number : I64) :\n',
+                     'theorem pm_isProgOn (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`\n'),
+                    ("  fun m N s' hG a => (pm_prune hA number m N s' hG a).trans\n",
+                     "  fun m N s' hG a => (pm_prune hA hK number m N s' hG a).trans\n"),
+                    ('-- a64: dropped GateEp.nv (AArch64 body differs)',
+                     '-- a64: not ported: GateEp.nv (gen 12: `GateEp` carries no `K.vcpus = ∅`)')]
         + [('-- a64: dropped %s (AArch64 body differs)' % n,
             '-- a64: not ported: %s (the whole alternative at `IoRS (ptU K)`, false under rule 8)' % n)
            for n in ['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro']],
@@ -3535,8 +3548,10 @@ TCBs' non-register fields, node, kernel-global, SC and slot words, and no VCPU w
   takes [J] `hK : RegionOKP K`: its `mguard` conjunct lifts the declined prefix writes to `ownV` by
   `stepOKV_of_stepOK` at `hK.base` (x86_64 used `regionOKV_of_empty`, i.e. `K.vcpus = ∅`; VCPUs stay allowed here).
 
-Premises: `hA`; `pm_dec` also [J] `hK`. No existing statement changes. AArch64 copy (`xtask/scripts/port_p2_a64.py`):
-other deltas are marked `-- a64:`.
+Premises: `hA`; `pm_dec` also [J] `hK`. AArch64 copy (`xtask/scripts/port_p2_a64.py`): other deltas are marked
+`-- a64:`. Gen 12 (Architect 05:53Z, in place): `pmRS_of_ptUR` holds with VCPUs (no `K.vcpus = ∅`) at [J] `hK`
+(a VCPU word is region `.none`) and [J] `hks : VcKsA` (no VCPU word among the kernel globals), so `alt_ptUR`,
+`pm_dec`, `pm_ra`, `pm_ro` take `hK` and `hks`.
 -/
 import Fl4ProofsA64.P2.InvPmDec
 import Fl4ProofsA64.P2.InvDelPteRaR
@@ -3554,16 +3569,32 @@ theorem pm_seenR (hJ : InvJA (L := L) K.toKLayout s) (hq : PmQF st Cs Ω Sg Ac L
   · exact P.lockSlotR hsl (hlk h0) (by simp [layout.cte.CAP1]) (by simp [layout.cte.CAP1])
 """
 _I6_RSR = """/-- (a64) **`IoRSR (ptU K) ⊆ PmRS K`** at a state with the epoch data: a tagged word is no `Special` word for the
-unbound caller at a layout without VCPUs (x86_64 `pmRS_of_ptU` over `IoRS`). -/
-theorem pmRS_of_ptUR (h : GateEp st K s) {x : U64} (hx : IoRSR st K.ptU Locks s x) : PmRS st K Locks s x :=
-  pmRS_of_ptUS hx.1 (notSpecial_of_noGuestO h.nv h.ub hx.2.2)
+unbound caller (x86_64 `pmRS_of_ptU` over `IoRS`); gen 12: with VCPUs, at the rule-7 layout ([J] `hK`: a VCPU word is
+region `.none`) and the [J] `VcKsA` (no VCPU word among the kernel globals). -/
+theorem pmRS_of_ptUR (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (h : GateEp st K s) {x : U64}
+    (hx : IoRSR st K.ptU Locks s x) : PmRS st K Locks s x := by
+  refine pmRS_of_ptUS hx.1 (notSpecial_of_noGuestO ?_ h.ub hx.2.2)
+  rcases hx.2.1 with hr | ⟨o, ho, ex⟩
+  · exact fun ⟨v, hv⟩ => hr (hK.base.none v x hv)
+  · exact hks.ks_not hx.1.1 ho ex
 
 """
 MODULES.update({
     'InvPmDec@InvPmDecR': {
         'keep': ['alt_ptU', 'pm_dec', 'pm_ra', 'pm_ro'],
         'text': [('theorem pm_dec (hA : P0.ArchTotal ar) (number : I64) :\n',
-                  'theorem pm_dec (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`\n'),
+                  'theorem pm_dec (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (number : I64) :'
+                  '  -- a64: [J] `hK`, `hks`\n'),
+                 # gen 12: `pm_ra` / `pm_ro` / `alt_ptUR` take [J] `hK`, `hks` (`pmRS_of_ptUR` without `K.vcpus = ∅`)
+                 ('theorem pm_ra (hA : P0.ArchTotal ar) (number : I64) :\n',
+                  'theorem pm_ra (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (number : I64) :'
+                  '  -- a64: [J] `hK`, `hks`\n'),
+                 ('theorem pm_ro (hA : P0.ArchTotal ar) (number : I64) :\n',
+                  'theorem pm_ro (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (number : I64) :'
+                  '  -- a64: [J] `hK`, `hks`\n'),
+                 ('    (K := K) (μ := μ) hA number\n', '    (K := K) (μ := μ) hA hK number\n'),
+                 ('theorem alt_ptU (h : GateEp st K s)\n',
+                  'theorem alt_ptU (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (h : GateEp st K s)\n'),
                  ('/-- **`dec` of the PageMap slot** (`PmDecW`; no premise beyond `hA`). -/',
                   '/-- **`dec` of the PageMap slot** (`PmDecW`; a64: [J] `hK`, the layout facts of `mguard`\'s lift). -/'),
                  ('    have hKV := E2EV.regionOKV_of_empty hJ.regionOK hG.nv (K := K.toKLayoutV)\n',
@@ -3572,14 +3603,16 @@ MODULES.update({
                   _I6_RSR + '/-- **An alternative over `PmRS K` is one over `IoRSR (ptU K)`** (a64: x86_64 `alt_ptU` over '
                   '`IoRS`). -/\ntheorem alt_ptUR ')],
         're': [(r'(?s)\A/-.*?\n-/\n(import [^\n]*\n)+', _I6_PMR_NOTE.replace('\\', '\\\\')),
-               (r'\balt_ptU hG\b', 'alt_ptUR hG'), (r'\bpm_seen hJ\b', 'pm_seenR hJ'),
+               (r'\balt_ptU hG\b', 'alt_ptUR hK hks hG'), (r'\bpm_seen hJ\b', 'pm_seenR hJ'),
                (r'IoRS \(st := st\) K\.ptU Locks s\b', 'IoRSR st K.ptU Locks s'),
                (r'\binv_alt_not_acc hA\b', 'inv_alt_not_accR hA'), (r'\binv_ra_dec hA\b', 'inv_ra_decR hA'),
-               (r'\binv_dec_guardRS hA\b', 'inv_dec_guardRSR hA'), (r"\bpmRS_of_ptU (h|hG) hx\b", r"pmRS_of_ptUR \1 hx"),
+               (r'\binv_dec_guardRS hA\b', 'inv_dec_guardRSR hA'), (r"\bpmRS_of_ptU (h|hG) hx\b", r"pmRS_of_ptUR hK hks \1 hx"),
                (r'\(P\.nd \(Locks := Locks\) layout', '(P.ndR (Locks := Locks) layout'),
                (r'-- a64: not ported (pm_seen)\n', r'-- a64: in P2/InvPmDec.lean: \1\n' + _I6_SEENR.replace('\\', '\\\\')),
                (r'-- a64: not ported pmRS_of_ptU\n', '-- a64: not ported pmRS_of_ptU (false under rule 8: `pmRS_of_ptUS`, `pmRS_of_ptUR`)\n'),
-               (r'-- a64: not ported (?!pmRS_of_ptU )([^\n]*)', r'-- a64: in P2/InvPmDec.lean: \1')],
+               (r'-- a64: not ported (?!pmRS_of_ptU )([^\n]*)', r'-- a64: in P2/InvPmDec.lean: \1'),
+               (r'-- a64: in P2/InvPmDec\.lean: GateEp\.nv\n',
+                '-- a64: not ported: GateEp.nv (gen 12: `GateEp` carries no `K.vcpus = ∅`)\n')],
     },
 })
 # P2-A64I gen 7 (stage 2, ruled 03:19Z: drop the false `PmAccW` route, port x86_64's user-word route): the PageMap
@@ -3627,7 +3660,9 @@ MODULES.update({
 # `SlJAt` / `VsAg` facts) and `pmEx_of_plan` (P3 `Ipc.exAt` helpers) are left out: the AArch64 path keeps `huf` [J].
 _I7_PDW_NOTE = ('\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `PmEx`, `pmEx_slots`, `PmRoot`, `PmPreG` '
                 'only; `PmPreG`\nalso holds **[J] `PmVs`** (the VSpace layout `VsLayA` at the start state, '
-                '`P2/PteReachV.lean`, and no page table\nat address 0; x86_64 reads both off its P3 bundle). Left out '
+                '`P2/PteReachV.lean`, and no page table\nat address 0; x86_64 reads both off its P3 bundle) and (gen 12) '
+                '**[J] `VcKsA`**, **[J] `VcTabA`** (no VCPU word\namong the kernel globals, the ASID table in no VCPU; '
+                '`P2/InvPmUb.lean`), as `GateEp` carries no `K.vcpus = ∅`. Left out '
                 '(`-- a64: not ported`): the user-write stability\nhalf (`pmEx_wr`, `vsAg_userWr`, `pageEntry_userWr`, '
                 '`pmRoot_wr`, `planMap_userWr`, `pm_pdwG`: P3 `SlJAt` / `VsAg`\nfacts; the AArch64 path keeps `huf` '
                 '[J]) and `LkOr0` / `lookup_extra_*` / `pmEx_of_plan` (P3 `Ipc.exAt` helpers).\n-/\n')
@@ -3638,7 +3673,8 @@ def PmVs (K : KLayoutP) (s : S) : Prop :=
   ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), VsLayA st K Pp Tb Lv s ∧ 0#u64 ∉ Tb
 
 variable (st) in
-/-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`). -/
+/-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`; gen 12: and the
+[J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`, in place of `GateEp`'s `K.vcpus = ∅`). -/
 """
 MODULES.update({
     'InvPmPdw': {
@@ -3648,7 +3684,8 @@ MODULES.update({
                  ('variable (st) in\n/-- **The PageMap path\'s start fact with `PmEx` and `PmRoot`** (module docstring). -/\n',
                   _I7_PMVS),
                  ('  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s\n',
-                  '  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s  -- a64: [J] `PmVs`\n')],
+                  '  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s ∧  -- a64: [J] `PmVs`\n'
+                  '    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV  -- a64 (gen 12): [J] the VCPU placements\n')],
         're': [_I7_CR3],
     },
     'InvPmRoot': {
@@ -3711,7 +3748,9 @@ _I7_BLK_NOTE = ('\n\nAArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`
                 '`pm_s2A`, `pm_decWalkA`); rule 8: the\nblock reads `IoRSR (ptU K)` and writes the `IoWS (ptU K)` words that '
                 'are no `Special` words; the buffer words are the\n[J] premise `hbuf : InvBufJ8` (x86_64: P3 '
                 '`invBufJ8_of`); `KSUPm` is `P2/InvCMFin8.lean`\'s `KSU8`; `wm_st` (x86_64\'s\n`write_mapping`) is left '
-                'out. Other deltas are marked `-- a64:`.\n-/\n')
+                'out. Other deltas are marked `-- a64:`.\n'
+                'Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);\nthe walk reads `VsW` words in no VCPU (`pm_decWalkV`, `pmRS_vsWV`), `pmAccG` takes [J] `hK` (the slot words\n'
+                'and the caller\'s `STATE` are no `Special` words at `nsK_of hKP.base`).\n-/\n')
 _I7_DK_X86 = """    (hL : Slot8 K) (hsl : slot ∈ K.slots) (heU : UserW (KSUPm K) e)
     {y : (core.result.Result Unit error.Exc) × S × A} (hout : DpmOut st ar s2 a1 t slot e y)
     (hok : y.1 = .Ok ()) : KeepU st (KSUPm K) s2 t y.2.1 := by
@@ -3771,10 +3810,12 @@ _I7_ACC_TEXT = [
     (_I7_S2_X86, _I7_S2_A64),
     ('  have hWk := pm_decWalk (gS := gS) hA hE0 C (root := root) (rasid := rasid) hu\n  clear hIo\n',
      '  clear hIo\n'
-     '  have hWk := pm_decWalkA (R := R) (gS := gS) hA hE0 C (fun b hb hp => hRe _ (pmRS_vsW hG hb hp))  -- a64: the AArch64 walk\n'),
+     '  have hWk := pm_decWalkV (R := R) (gS := gS) hA hE0 C (fun b hb hp hv => hRe _ (pmRS_vsWV hb hp hv))'
+     '  -- a64: the AArch64 walk\n'),
     ('(hWs _ rst.2)', '(hWs _ rst.2 hstN)'),
     ('  have rst := P.stw (Locks := Locks)\n',
-     '  have rst := P.stw (Locks := Locks)\n  have hstN := Pb.st_ns hG.nv hG.ub  -- a64: the unbound caller\'s `STATE` is no rule-8 word\n'),
+     '  have rst := P.stw (Locks := Locks)\n'
+     '  have hstN := Pb.st_nsN (nsK_of hKP.base) hG.ub  -- a64: the unbound caller\'s `STATE` is no rule-8 word\n'),
     (_I7_PE_X86, _I7_PE_A64),
     ('  have hFt : R (core.num.U64.wrapping_add (L.ksb s2) layout.ks.FEATURES) := by\n'
      '    rw [I.k]; exact hR _ (P.ksw (by simp [layout.ks.FEATURES]) (by simp [layout.ks.FEATURES]))\n', ''),
@@ -3788,10 +3829,10 @@ _I7_ACC_TEXT = [
      '  have hW0 : W p.slot := by\n'
      '    have := hWs _ ((P.lockSlot (o := 0#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))\n'
      '    rw [wadd_zero (hL _ hsl).2] at this\n'
-     '    exact this (Pb.slot_ns hG.nv hsl ⟨le_refl _, by have := (hL _ hsl).2; omega⟩)  -- a64\n'
+     '    exact this (Pb.slot_nsN (nsK_of hKP.base) hsl ⟨le_refl _, by have := (hL _ hsl).2; omega⟩)  -- a64\n'
      '  have hW8 : W (core.num.U64.wrapping_add p.slot 8#u64) :=\n'
      '    hWs _ ((P.lockSlot (o := 8#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))\n'
-     '      (Pb.slot_ns hG.nv hsl ⟨by omega, by have := (hL _ hsl).2; omega⟩)  -- a64\n'),
+     '      (Pb.slot_nsN (nsK_of hKP.base) hsl ⟨by omega, by have := (hL _ hsl).2; omega⟩)  -- a64\n'),
     ('  have hpeg : vspace.page_entry_slot gS s2 root (L.mem s2 (regA (L.curW s2) layout.reg.R10)) .Small =\n'
      '      ok (.Ok e) := by rw [hct, hWk.2 hf]; exact hpe2\n',
      '  have hpeg : vspace.lookup_pt_slot gS s2 root (L.mem s2 (regA (L.curW s2) layout.reg.X2)) =  -- a64: the walk\n'
@@ -3808,6 +3849,9 @@ _I7_ACC_TEXT = [
     ('  · rw [hdst gS hcg, dpm_congr ar gS st', '  · rw [hdst gS hcg, dpm_congrA ar gS st'),
     ('      have hbuf0 := invBufJ8_of hJ\n', '      have hbuf0 := hbuf  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'),
     ('invRep.guard_errPm', 'invRep.guard_err8'),
+    # gen 12: [J] `hK` (the slot words and the caller's `STATE` are no `Special` words at `nsK_of hK.base`; gens 7-11:
+    # `GateEp.nv`)
+    ('theorem pmAccG (hA : P0.ArchTotal ar) {s : S}', 'theorem pmAccG (hA : P0.ArchTotal ar) (hKP : RegionOKP K) {s : S}'),
 ]
 _I7_FIN_TEXT = [
     (_I7_S2_X86, _I7_S2_A64), (_I7_PE_X86.replace('hpe2\'', 'hpe2\'').replace('regA (L.curW s2)', 'regA (L.curW s2)'),
@@ -3844,7 +3888,7 @@ _I7_T3_A64 = """  obtain ⟨-, -, -, -, -, -, hsl, -, hlk, -⟩ := pm_core hq
     rwa [wadd_zero hf] at this
   have r8 := P.lockSlotR (p := p.slot) hsl (hlk h0) (o := 8#u64) (by simp) (by simp)
   haveI : GRd (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (IoRSR st K.ptU Locks s) :=
-    grd_sub (fun _ hy => pmRSU_ioRSR hG hy)
+    grd_sub (fun _ hy => pmRSU_ioRSR hK hE.2.2.2.2.1 hG hy)  -- a64 (gen 12): [J] `VcKsA` from `PmPreG`
   exact inv_acc_genR (W := PmWSU st K Locks s) hA P
     (hq.1.1.1.ioWrPm hK hG) (pm_seenR hJ hq P) ⟨r0, r8⟩
 """
@@ -3892,7 +3936,9 @@ _I8_MV_NOTE = ('\n\nAArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`)
                '`hRv` (x86_64: cut by `G`, `hGv`); the buffer words are the [J] premise\n`hbuf : InvBufJ8` (x86_64: P3 '
                '`invBufJ8_of`); `move`\'s check lifts by `stepOKV_of_stepOK hK.base` (x86_64\n`stepOKV_ofOwnPm`, '
                '`K.vcpus = ∅`). A line `-- a64: not ported` marks a declaration left out; other deltas are marked '
-               '`-- a64:`.\n-/\n')
+               '`-- a64:`.\n'
+               'Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);\n`pmAccG2C`\'s `hRv` asks only `VsW` words in no VCPU (`pm_decWalkV`), `pmRSU_ioRSR` / `pm_isProgOn` take [J] `hK`\n'
+               'and the `VcKsA` of `PmPreG`.\n-/\n')
 _I8_ACC2_TEXT = [
     ('    (hWu : ∀ b, UserW K.toKLayout b → W b) (hWe : ∀ b, b ∈ K.ptes → Locks s b → W b)\n',
      '    (hWu : ∀ b, UserW K.toKLayout b → W b) (hWe : ∀ b, b ∈ K.ptes → Locks s b → W b)\n'
@@ -3901,10 +3947,11 @@ _I8_ACC2_TEXT = [
      '    (hWu : ∀ b, UserW K.toKLayout b → W b) (hWe : ∀ b, b ∈ K.ptes → W b)\n'
      '    (hbuf : InvBufJ8 st K.toKLayout s)  -- a64: [J] (x86_64 P3 `invBufJ8_of`)\n'),
     ('    (hGv : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → G b)\n',
-     '    (hRv : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → R b)  -- a64: the AArch64 walk\'s words (x86_64 `hGv`)\n'),
+     '    (hRv : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → (¬ ∃ v, InVcpu K.toKLayoutV v b) → R b)'
+     '  -- a64: the AArch64 walk\'s words (x86_64 `hGv`; gen 12: in no VCPU)\n'),
     (_I7_S2_X86, _I7_S2_A64),
     ('  have hWk := pm_decWalkC (gS := gS) hA hE0 C hR hGv (root := root) (rasid := rasid) hu\n',
-     '  have hWk := pm_decWalkA (R := R) (gS := gS) hA hE0 C hRv  -- a64: the AArch64 walk\n'),
+     '  have hWk := pm_decWalkV (R := R) (gS := gS) hA hE0 C hRv  -- a64: the AArch64 walk\n'),
     (_I7_PE_X86, _I7_PE_A64),
     ('  have hFt : R (core.num.U64.wrapping_add (L.ksb s2) layout.ks.FEATURES) := by\n'
      '    rw [I.k]; exact hR _ (P.ksw (by simp [layout.ks.FEATURES]) (by simp [layout.ks.FEATURES])) hGf\n', ''),
@@ -3928,7 +3975,7 @@ _I8_ACC2_TEXT = [
     ('    (fun b h _ => hWe b h) (fun _ _ => trivial) (fun _ _ => trivial) (fun _ _ => ⟨trivial, trivial⟩)\n'
      '    (fun _ _ _ => trivial) trivial',
      '    (fun b h _ => hWe b h) hbuf (fun _ _ => trivial) (fun _ _ => trivial) (fun _ _ => ⟨trivial, trivial⟩)\n'
-     '    (fun b hb hp => hRe b (pmRS_vsW hE.1.2.2 hb hp)) trivial'),
+     '    (fun b hb hp hv => hRe b (pmRS_vsWV hb hp hv)) trivial'),
 ]
 _I8_MVC_TEXT = [
     ('theorem pm_mvG (hA : P0.ArchTotal ar) (hKP : RegionOKP K) (hUP : UserOKP K) {number : I64} {m : U64 → U64} :\n',
@@ -3947,8 +3994,12 @@ _I8_MVC_TEXT = [
      '    exact inv_acc_genR hA P hW (pm_seenR hJ hq P) ⟨r0, r8⟩ hblk h  -- a64: `IoRSR`\n'),
     ('stepOKP_of_stepOKV (stepOKV_ofOwnPm nv hs)', 'stepOKP_of_stepOKV (stepOKV_of_stepOK hKP.base hs)'),
     ('PathObl.slot_word_val qf', 'Fl4Proofs.P1.slot_word_val qf'),  # a64: P1 `QueueSlots`
+    # gen 12: `pmRSU_ioRSR` / `pm_isProgOn` take [J] `hKP` and `PmPreG`'s [J] `VcKsA` (no `K.vcpus = ∅`)
+    ('  have hG := hE.1.2.2\n', '  have hG := hE.1.2.2\n  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`\n'),
+    ('pmRSU_ioRS hG', 'pmRSU_ioRSR hKP hks hG'),
+    ('    (μ := m) hA number\n', '    (μ := m) hA hKP number\n'),
 ]
-_I8_RS = [(r'\bpmRSU_ioRS\b', 'pmRSU_ioRSR')]
+_I8_RS = [(r'\bpmRSU_ioRS hG\b', 'pmRSU_ioRSR hK hks hG'), (r'\bpmRSU_ioRS\b', 'pmRSU_ioRSR')]  # gen 12: [J] `hK`, `hks`
 MODULES.update({
     'InvPmMvA': _i4(imports={'Fl4Proofs.P2.InvPmBlkF': 'Fl4ProofsA64.P2.InvPmCongrF'},
                     extra_text=[('\n-/\nimport ', _I8_MV_NOTE + 'import ')]),
@@ -3984,13 +4035,17 @@ _I8_RO_NOTE = ('\n\nAArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`)
                '`P2/InvPmRunA.lean`);\nrule 8: the walk reads the tagged `IoRSR (ptU K) s` (`pmRSU_ioRSR`, the `…R` '
                '`IoPre` lemmas, `invCM_hmidR`);\n`pmFinG`\'s buffer words are the [J] premise `hbuf : InvBufJ8` (x86_64: '
                'P3 `invBufJ8_of`). A line\n`-- a64: not ported` marks a declaration left out; other deltas are marked '
-               '`-- a64:`.\n-/\n')
+               '`-- a64:`.\n'
+               'Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);\n`pmAccN`, `pm_tailOnce`, `pm_decOnce`, `pm_entOnce` take [J] `hK`, `pm_replyOnce` [J] `hK` and `hks`\n'
+               '(`pmRSU_ioRSR`, `nsK_of hK.base`); `pm_roAG`\'s statement is unchanged.\n-/\n')
 _I8_RS = _I8_RS + [(r'\bP\.(nd|reg|home) \(Locks := Locks\)', r'P.\1R (Locks := Locks)'),
                    (r'\binvCM_hmid\b', 'invCM_hmidR'), (r'\bdpm_run2\b', 'dpm_runA2'),
                    (r'\bdpmOut_of2 hout2\b', 'dpmOut_ofA2 ar hout2'), (r'\bpm_s2\b', 'pm_s2A')]
 _I8_ACCN_TEXT = [t for t in _I7_ACC_TEXT if not t[0].startswith(('    (hW : IoWr st W K.heap.scBits s) (hWs',
-                                                                 '      hWk.1 hpeg', '      have hbuf0', 'invRep.guard_errPm'))]
+                                                                 '      hWk.1 hpeg', '      have hbuf0', 'invRep.guard_errPm',
+                                                                 'theorem pmAccG '))]
 _I8_ACCN_TEXT += [
+    ('theorem pmAccN (hA : P0.ArchTotal ar) {s : S}', 'theorem pmAccN (hA : P0.ArchTotal ar) (hKP : RegionOKP K) {s : S}'),  # gen 12
     ('    (hW : IoWr st W K.heap.scBits s) (hWs : ∀ b, IoWS (st := st) K.ptU Locks s b → W b)\n',
      '    (hW : IoWr st W K.heap.scBits s)\n'
      '    (hWs : ∀ b, IoWS (st := st) K.ptU Locks s b → ¬ Special K.toKLayoutV b → W b)  -- a64: rule 8\n'),
@@ -4014,8 +4069,18 @@ _I8_ROC_TEXT = [
     ('    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)\n    (hac :', '    (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)\n' + _I8_HB + '    (hac :'),
     ('(SWr.of_W (P.stw (Locks := Locks)).2)\n    emi C hcap hy hz', '(SWr.of_W (P.stw (Locks := Locks)).2)\n    hbuf emi C hcap hy hz'),
     ('(SWr.of_W (P.stw (Locks := Locks)).2) emi C ecap hy hz\'', '(SWr.of_W (P.stw (Locks := Locks)).2) hbuf emi C ecap hy hz\''),
-    ('pm_tailOnce hA hE emi C', 'pm_tailOnce hA hE hbuf emi C'),
-    ('(z := (x5, ya, .Ok ())) hA hE emi C', '(z := (x5, ya, .Ok ())) hA hE hbuf emi C'),
+    ('pm_tailOnce hA hE emi C', 'pm_tailOnce hA hK hE hbuf emi C'),
+    ('(z := (x5, ya, .Ok ())) hA hE emi C', '(z := (x5, ya, .Ok ())) hA hK hE hbuf emi C'),
+    # gen 12: [J] `hK` and `PmPreG`'s [J] `VcKsA` for `pmRSU_ioRSR` (no `K.vcpus = ∅`), the slot words' `NsK` in `pmAccN`
+    ('    (P : IoPre st K.ptU T Cs Ω H Sg Rp Scs Nt Z Ac s) (hG : GateEp st K s) (he : PmNoLk e)\n',
+     '    (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV)  -- a64 (gen 12): [J]\n'
+     '    (P : IoPre st K.ptU T Cs Ω H Sg Rp Scs Nt Z Ac s) (hG : GateEp st K s) (he : PmNoLk e)\n'),
+    ('theorem pm_tailOnce (hA : P0.ArchTotal ar) {p', 'theorem pm_tailOnce (hA : P0.ArchTotal ar) (hK : RegionOKP K) {p'),
+    ('theorem pm_decOnce (hA : P0.ArchTotal ar) {number', 'theorem pm_decOnce (hA : P0.ArchTotal ar) (hK : RegionOKP K) {number'),
+    ('  have hG := hE.1.2.2\n', '  have hG := hE.1.2.2\n  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`\n'),
+    ('refine pm_replyOnce P hG hnl M', 'refine pm_replyOnce hK hks P hG hnl M'),
+    ('      (gS := PathObl.guard st (PmRN st K Locks s) (PmWN st K Locks s)) hA hE (fun _ h => Or.inl h)\n',
+     '      (gS := PathObl.guard st (PmRN st K Locks s) (PmWN st K Locks s)) hA hK hE (fun _ h => Or.inl h)\n'),
     ('      (fun _ h => Or.inr h) hW (fun b hb => ⟨Or.inl hb, fun hu => P.ioWS_nu hb (Or.inl hu)⟩)\n',
      '      (fun _ h => Or.inr h) hW (fun b hb _ => ⟨Or.inl hb, fun hu => P.ioWS_nu hb (Or.inl hu)⟩)  -- a64: rule 8\n'),
 ]
@@ -4046,14 +4111,18 @@ _I8_ROD_TEXT = [
     ('import Fl4Proofs.P2.InvPmRoC\n', 'import Fl4Proofs.P2.InvPmRoC\nimport Fl4ProofsA64.P2.OnceIte  -- a64: `once_ite0`\n'
      'import Fl4ProofsA64.P2.IoOnceCC  -- a64: `ite_ret`\n'),
     ('fun w hw => pm_seen hJ hq P w hw', 'fun w hw => pm_seenR hJ hq P w hw'),
-    ('exact pm_decOnce hA hE ⟨sA, aA, h0⟩', 'exact pm_decOnce hA hE (hbuf s hE) ⟨sA, aA, h0⟩'),
+    ('exact pm_decOnce hA hE ⟨sA, aA, h0⟩', 'exact pm_decOnce hA hK hE (hbuf s hE) ⟨sA, aA, h0⟩'),
+    # gen 12: [J] `hK` and `PmPreG`'s [J] `VcKsA` (no `K.vcpus = ∅`)
+    ('theorem pm_entOnce (hA : P0.ArchTotal ar) {number', 'theorem pm_entOnce (hA : P0.ArchTotal ar) (hK : RegionOKP K) {number'),
+    ('  have hG := hE.1.2.2\n', '  have hG := hE.1.2.2\n  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`\n'),
 ]
 _I8_ROE_TEXT = [
     ('theorem pm_roAG (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (hK : RegionOKP K) {number : I64} {m : U64 → U64} :\n',
      'theorem pm_roAG (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (hK : RegionOKP K) {number : I64} {m : U64 → U64}\n'
      '    (hbuf : ∀ s, PmPreG st Cs Ω Sg Ac Locks p K m s → InvBufJ8 st K.toKLayout s) :  -- a64: [J]\n'),
     ('(pm_blkG hA hK)', '(pm_blkG hA hK hbuf)'),
-    ('pm_entOnce (number := number) hA s a', 'pm_entOnce (number := number) hA hbuf s a'),
+    ('pm_entOnce (number := number) hA s a', 'pm_entOnce (number := number) hA hK hbuf s a'),
+    ('    (μ := m) hA number\n', '    (μ := m) hA hK number\n'),  # gen 12: [J] `hK`
     ('exact once_agreeJ hm', 'exact once_agree hm  -- a64: P2-A64S `SlOnceL` (x86_64 `once_agreeJ`)\n   '),
     ('import Fl4Proofs.P2.InvPmMvC\n', 'import Fl4Proofs.P2.InvPmMvC\nimport Fl4ProofsA64.P2.InvPmLPG7  -- a64: `pm_blkG`\n'),
 ]
@@ -4273,6 +4342,7 @@ MODULES.update({
                                                           '\n-- a64: not ported: the path (`inv_localPathPP` and its '
                                                           'obligations; AArch64: `P2/InvDelPteLPA.lean`)\n')]),
 })
+
 # P2-A64I gen 12 (the 224 bound, origin/main #132): an AArch64 TCB has seven cap slots (`SLOT_HIGH_VSPACE` = 6,
 # `NUM_SLOTS` = 7), so `VmLayA.tcbw` starts at offset 224 and `tslot` covers `i < 7`. Every TCB-word bound `192 ≤ _`
 # of the A64I copies moves to 224 and every own-slot bound `i.val < 6` to `< 7` (as A64-S1B gen 4 / P2-A64X gen 5 did

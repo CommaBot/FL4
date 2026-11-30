@@ -31,6 +31,8 @@ AArch64 copy (P2-A64I gen 5, `xtask/scripts/port_p2_a64.py`): `SlJAt` is the P2 
 **`pm_prune`** reads the alternative only on node / slot words and the caller's `MSG_INFO` (`P2/InvPmUb.lean`;
 the caller unbound by `GateEp`'s [P] `CurUnbound`). `alt_ptU`, `pm_dec`, `pm_ra`, `pm_ro` are not ported (they use the whole
 alternative at `IoRS (ptU K)`): `PmDecW` / `PmRaW` / `PmRoW` stay [W] on AArch64. Other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): `GateEp` carries no `K.vcpus = ∅` (`GateEp.nv` is not ported); `pm_prune` /
+`pm_isProgOn` take [J] `hK` (the node / slot / `MSG_INFO` words are no `Special` words at `nsK_of hK.base`).
 
 AArch64 copy (P2-A64I gen 4 rules): x86_64's P3 bundle `SlJAt K` is the P2 structure
 `InvJA K` ([J], `P2/InvJA.lean`); a line `-- a64: not ported` / `-- a64: dropped` marks a declaration left out; the
@@ -98,11 +100,11 @@ theorem ko_ptU : OwnMap.ko K.ptU = OwnMap.ko K.toKLayout := rfl
 theorem GateEp.pte (h : GateEp st K s) {e : U64} (he : e ∈ K.ptes) :
     region K.toKLayout e = .none ∧ Aligned e ∧ e ∉ K.user ∧
       ∀ o : U64, o.val < 223488 → e ≠ core.num.U64.wrapping_add K.ksb o := by
-  obtain ⟨-, m1, ⟨-, hp⟩, -⟩ := h  -- a64: `CurUnbound` first
+  obtain ⟨-, m1, hp, -⟩ := h  -- a64: `CurUnbound` first; no `K.vcpus = ∅` (gen 12)
   rw [hp] at he
   exact ⟨he.2.2.1, he.2.2.2.1, he.2.2.2.2.1, he.2.2.2.2.2.2⟩
 
-theorem GateEp.nv (h : GateEp st K s) : K.vcpus = ∅ := h.2.choose_spec.1.1  -- a64: `CurUnbound` first
+-- a64: not ported: GateEp.nv (gen 12: `GateEp` carries no `K.vcpus = ∅`)
 
 /-- `IoLay` carries over to `ptU K`. -/
 theorem ioLay_ptU (hL : VmLayA K.toKLayout) (h : GateEp st K s) : VmLayA K.ptU where  -- a64: `VmLayA`
@@ -293,7 +295,7 @@ variable {A : Type} {ar : machine.Arch A}
 
 /-- **`pr` of the PageMap slot**: on every store narrowing `st`, from every `PmPreF` state and every alternative of
 one, the body is `invBodyPmG` (no premise beyond `hA`). -/
-theorem pm_prune (hA : P0.ArchTotal ar) (number : I64) :
+theorem pm_prune (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`
     PmPrune st ar number p K Locks μ (PmPreF st Cs Ω Sg Ac Locks p K μ) := by
   intro m N s' hG a
   obtain ⟨s, ⟨hJ, hq, hE⟩, Al0⟩ := hG
@@ -307,7 +309,7 @@ theorem pm_prune (hA : P0.ArchTotal ar) (number : I64) :
     ⟨Al0.ksb, Al0.cpu, fun x hx => hrd x hx.1 hx.2⟩
   have nC := (P.nd (Locks := Locks) layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
     (by simp [layout.node.CUR_THREAD])).1
-  have nC' := P0'.node_ns hE.nv (o := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])  -- a64
+  have nC' := P0'.node_nsN (nsK_of hK.base) (o := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])  -- a64
   have hcur : L.curW s' = L.curW s := by
     unfold LawfulStore.curW; rw [G.node]; exact G.m _ ⟨nC, nC'⟩
   have hN' : NodePlaced st K.toKLayout.heap.tcbs s' (L.cpu s') := by rw [Al0.cpu]; exact P.np.ksb Al0.ksb
@@ -324,8 +326,9 @@ theorem pm_prune (hA : P0.ArchTotal ar) (number : I64) :
   have hcs' : obj.Slot.cap st p.slot s' = ok (.Frame x1 .Small x2 false x5 false x3 x4) := by
     rw [← hcs]
     unfold obj.Slot.cap
-    rw [L.read_pair_eq, L.read_pair_eq, hrd _ r0 (P0'.slot_ns hE.nv hsl ⟨le_refl _, by omega⟩),
-      hrd _ r8 (P0'.slot_ns hE.nv hsl ⟨by omega, by omega⟩)]  -- a64: off the `Special` words
+    rw [L.read_pair_eq, L.read_pair_eq,
+      hrd _ r0 (P0'.slot_nsN (nsK_of hK.base) hsl ⟨le_refl _, by omega⟩),
+      hrd _ r8 (P0'.slot_nsN (nsK_of hK.base) hsl ⟨by omega, by omega⟩)]  -- a64: off the `Special` words
   have hv : (core.num.U64.wrapping_add p.slot 8#u64).val = p.slot.val + 8 := by
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have et : ∀ t, sched.cur_thread m s' = ok t → t = L.curW s' := fun t ht => by
@@ -339,7 +342,7 @@ theorem pm_prune (hA : P0.ArchTotal ar) (number : I64) :
       unfold msg.msg_info at hi' ⊢
       rw [reg_ok] at hi' ⊢
       rw [hcur, G.m _ ⟨(P.reg (Locks := Locks) (by simp [layout.reg.MSG_INFO])).1,
-        P0'.reg_ns hE.nv hE.ub (by simp [layout.reg.MSG_INFO])⟩] at hi'  -- a64: the caller is unbound
+        P0'.reg_nsN (nsK_of hK.base) hE.ub (by simp [layout.reg.MSG_INFO])⟩] at hi'  -- a64: the caller is unbound
       exact hi'
     exact (harm info emi).1
   obtain rfl := et t ht
@@ -365,11 +368,11 @@ theorem pm_prune (hA : P0.ArchTotal ar) (number : I64) :
   exact ⟨_, _, _, _, _, _, _, _, (ok_inj_ff ec).symm⟩
 
 /-- **The relativised program premise of the PageMap path**: the tree `R.invBodyPmG` (no premise beyond `hA`). -/
-theorem pm_isProgOn (hA : P0.ArchTotal ar) (number : I64) :
+theorem pm_isProgOn (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`
     IsProgOn (fun m s a => syscall.handle_invocation_local m ar s a number p) ar st
       (AltOf st (PmPreF st Cs Ω Sg Ac Locks p K μ) (PmRS st K Locks) (OwnMap.cls K.toKLayout)
         (OwnMap.ko K.toKLayout μ) (· ∈ K.user)) (R.invBodyPmG number p) :=
-  fun m N s' hG a => (pm_prune hA number m N s' hG a).trans
+  fun m N s' hG a => (pm_prune hA hK number m N s' hG a).trans
     (congrFun (congrFun (pm_isProg S number p A ar m) s') a)
 
 /-! ## The declines (`dec`, `ra`, `ro`) -/

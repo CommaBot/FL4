@@ -26,6 +26,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 rule 8: the walk reads the tagged `IoRSR (ptU K) s` (`pmRSU_ioRSR`, the `…R` `IoPre` lemmas, `invCM_hmidR`);
 `pmFinG`'s buffer words are the [J] premise `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`). A line
 `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccN`, `pm_tailOnce`, `pm_decOnce`, `pm_entOnce` take [J] `hK`, `pm_replyOnce` [J] `hK` and `hks`
+(`pmRSU_ioRSR`, `nsK_of hK.base`); `pm_roAG`'s statement is unchanged.
 -/
 import Fl4ProofsA64.P2.InvPmRoB
 import Fl4ProofsA64.P2.InvPmBlkE
@@ -73,6 +76,7 @@ docstring): every read but word 7 of the receiver's buffer is an `IoRS (ptU K) s
 only, `syscall.error_mrs.guardN`); that one user word is read from the empty touched set, then written. -/
 theorem pm_replyOnce {s s2 : S} {a1 : A} {Y : Type} {k : Unit → SProg Y} {r' : Y × S × A} {e : error.SysError}
     {T Rp Scs Nt : Set U64} {H : Heap} {Z : U64 → Nat}
+    (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV)  -- a64 (gen 12): [J]
     (P : IoPre st K.ptU T Cs Ω H Sg Rp Scs Nt Z Ac s) (hG : GateEp st K s) (he : PmNoLk e)
     (M : InvMid (L := L) (IoRSR st K.ptU Locks s) s s2 (L.curW s))
     (hTail : ∀ x5 Wd' T', syscall.reply_error st s2 (L.curW s) e = ok x5 →
@@ -83,7 +87,7 @@ theorem pm_replyOnce {s s2 : S} {a1 : A} {Y : Type} {k : Unit → SProg Y} {r' :
     Once st ar (PmRSU st K Locks s) (· ∈ K.user) Wd ∅
       ((R.syscall.reply_error (L.curW s) e).sbind k) s2 a1 := by
   have hR0 : ∀ q, IoRSR st K.ptU Locks s q → PmRSU st K Locks s q ∧ q ∉ K.user :=
-    fun q hq => ⟨pmRSU_ioRSR hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`
+    fun q hq => ⟨pmRSU_ioRSR hK hks hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`
   have hW0 : ∀ q, IoWS (st := st) K.ptU Locks s q → q ∉ K.user := fun q hq hu => P.ioWS_nu hq (Or.inl hu)
   unfold R.syscall.reply_error at h ⊢
   simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret, SProg.sbind_assoc, SProg.sbind] at h ⊢
@@ -171,7 +175,7 @@ theorem pm_replyOnce {s s2 : S} {a1 : A} {Y : Type} {k : Unit → SProg Y} {r' :
 
 /-- **After the reply: `after_invocation (Ok ())` and `finish`** read only `IoRS (ptU K) s` words
 (`syscall.finish.guard_resume` with `pmFinG`'s `FinOK` at the reply's end state `z.1`). -/
-theorem pm_tailOnce (hA : P0.ArchTotal ar) {p : localinv.Plan} {μ : U64 → U64} {s s1 s2 : S} {a a1 : A}
+theorem pm_tailOnce (hA : P0.ArchTotal ar) (hK : RegionOKP K) {p : localinv.Plan} {μ : U64 → U64} {s s1 s2 : S} {a a1 : A}
     {info : msginfo.MessageInfo} {nx buf length : U64} {cap : capability.Cap}
     {y : (core.result.Result Unit error.Exc) × S × A} {z : S × A × core.result.Result Unit error.Exc}
     {r' : Bool × S × A}
@@ -188,6 +192,7 @@ theorem pm_tailOnce (hA : P0.ArchTotal ar) {p : localinv.Plan} {μ : U64 → U64
     Once st ar (PmRSU st K Locks s) (· ∈ K.user) Wd T ((R.syscall.after_invocation (.Ok ())).sbind fun _ =>
       R.syscall.finish.sbind fun _ => SProg.ret true) z.1 z.2.1 := by
   have hG := hE.1.2.2
+  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`
   have P := hE.1.2.1.1.1.1.ptU hG
   obtain ⟨-, F⟩ := pmFinG (gS := PathObl.guard st (IoRSR st K.ptU Locks s) (IoWS (st := st) K.ptU Locks s))
     (W := IoWS (st := st) K.ptU Locks s) hA hE (P.ioWr (Locks := Locks)) (SWr.of_W (P.stwR (Locks := Locks)).2)
@@ -195,7 +200,7 @@ theorem pm_tailOnce (hA : P0.ArchTotal ar) {p : localinv.Plan} {μ : U64 → U64
   unfold R.syscall.after_invocation at h ⊢
   simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret, SProg.sbind_assoc, SProg.sbind] at h ⊢
   refine once_gstep (R0 := IoRSR st K.ptU Locks s) (W0 := IoWS (st := st) K.ptU Locks s)
-    (fun q hq => ⟨pmRSU_ioRSR hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩) (fun q hq hu => P.ioWS_nu hq (Or.inl hu))
+    (fun q hq => ⟨pmRSU_ioRSR hK hks hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩) (fun q hq hu => P.ioWS_nu hq (Or.inl hu))
     R.syscall.finish_nz h (fun r h1 => ?_) (fun _ _ _ _ _ => by simp only [Once])
   rw [R.syscall.finish_eq] at h1 ⊢
   rw [syscall.finish.guard_resume ar z.1 z.2.1 (LT.nd_at (fun o h1 h2 => P.ndR (Locks := Locks) o h1 h2) F.k F.c) F.nd
@@ -203,7 +208,7 @@ theorem pm_tailOnce (hA : P0.ArchTotal ar) {p : localinv.Plan} {μ : U64 → U64
   exact h1
 
 /-- **The decode onward of an accepted PageMap run reads once** (module docstring). -/
-theorem pm_decOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ : U64 → U64} {s s1 s2 : S}
+theorem pm_decOnce (hA : P0.ArchTotal ar) (hK : RegionOKP K) {number : I64} {p : localinv.Plan} {μ : U64 → U64} {s s1 s2 : S}
     {a a1 : A} {info : msginfo.MessageInfo} {nx buf length : U64} {cap : capability.Cap} {r' : Bool × S × A}
     (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)
     (hbuf : InvBufJ8 st K.toKLayout s)  -- a64: [J] (x86_64 P3 `invBufJ8_of`)
@@ -213,6 +218,7 @@ theorem pm_decOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ
     (h : interp st ar (pmRest (L.curW s) info p buf length cap) s2 a1 = ok r') (Wd : Set U64) :
     Once st ar (PmRSU st K Locks s) (· ∈ K.user) Wd ∅ (pmRest (L.curW s) info p buf length cap) s2 a1 := by
   have hG := hE.1.2.2
+  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`
   have hq := hE.1.2.1
   have P := hE.1.2.1.1.1.1.ptU hG
   obtain ⟨sA, aA, h0⟩ := hac
@@ -232,7 +238,7 @@ theorem pm_decOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ
   have hR0 : ∀ q, PmRN st K Locks s q → PmRSU st K Locks s q ∧ q ∉ K.user := by
     intro q hq'
     rcases hq' with hq' | hq'
-    · exact ⟨pmRSU_ioRSR hG hq', fun hu => hq'.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`
+    · exact ⟨pmRSU_ioRSR hK hks hG hq', fun hu => hq'.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`
     · exact ⟨pmRS_U hq', hq'.2.1⟩
   have hW0 : ∀ q, PmWN st K Locks s q → q ∉ K.user := fun q hq' => hq'.2
   have hW : IoWr st (PmWN st K Locks s) K.heap.scBits s :=
@@ -241,7 +247,7 @@ theorem pm_decOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ
       (hy : syscall.decode_invocation st ar s2 a1 info.label length p.slot
         (.Frame fp .Small rt false mp false asid va) true true true false buf p.extra = ok y) =>
     pmAccN (R := PmRN st K Locks s) (W := PmWN st K Locks s)
-      (gS := PathObl.guard st (PmRN st K Locks s) (PmWN st K Locks s)) hA hE (fun _ h => Or.inl h)
+      (gS := PathObl.guard st (PmRN st K Locks s) (PmWN st K Locks s)) hA hK hE (fun _ h => Or.inl h)
       (fun _ h => Or.inr h) hW (fun b hb _ => ⟨Or.inl hb, fun hu => P.ioWS_nu hb (Or.inl hu)⟩)  -- a64: rule 8
       (fun b hb hu => ⟨Or.inr hb, hu⟩) emi C ecap hy
   unfold pmRest at h ⊢
@@ -275,19 +281,19 @@ theorem pm_decOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ
       (IoWS (st := st) K.ptU Locks s)) (W := IoWS (st := st) K.ptU Locks s) (y := (.Ok (), yx, ya)) hA hE
       (P.ioWr (Locks := Locks)) (SWr.of_W (P.stwR (Locks := Locks)).2) hbuf emi C ecap hy hz'
     rw [hz2] at hk2 ⊢
-    exact pm_tailOnce hA hE hbuf emi C ecap hy hz' hk2 Wd2 ∅
+    exact pm_tailOnce hA hK hE hbuf emi C ecap hy hz' hk2 Wd2 ∅
   | Err er =>
     obtain ⟨hx, ha, se, rfl, hnl⟩ := herr er rfl
     dsimp only at hx ha
     subst hx ha
     unfold R.invPostG at hk ⊢
     simp only [SProg.bind_eq_sbind, SProg.pure_eq_ret, SProg.sbind_assoc, SProg.sbind, SProg.blk] at hk ⊢
-    refine pm_replyOnce P hG hnl M (fun x5 Wd' T' er hk' => ?_) hk Wd1
+    refine pm_replyOnce hK hks P hG hnl M (fun x5 Wd' T' er hk' => ?_) hk Wd1
     have hz : invRep st (L.curW s) yx ya (.Err (.Sys se)) = ok (x5, ya, .Ok ()) := by
       unfold invRep
       simp only [er, bind_ok, uncurry_apply_pair]
       try rfl
-    exact pm_tailOnce (z := (x5, ya, .Ok ())) hA hE hbuf emi C ecap hy hz hk' Wd' T'
+    exact pm_tailOnce (z := (x5, ya, .Ok ())) hA hK hE hbuf emi C ecap hy hz hk' Wd' T'
 
 end rest
 

@@ -24,6 +24,9 @@ AArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 block reads `IoRSR (ptU K)` and writes the `IoWS (ptU K)` words that are no `Special` words; the buffer words are the
 [J] premise `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`); `KSU8` is `P2/InvCMFin8.lean`'s `KSU8`; `wm_st` (x86_64's
 `write_mapping`) is left out. Other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+the walk reads `VsW` words in no VCPU (`pm_decWalkV`, `pmRS_vsWV`), `pmAccG` takes [J] `hK` (the slot words
+and the caller's `STATE` are no `Special` words at `nsK_of hKP.base`).
 -/
 import Fl4ProofsA64.P2.InvPmBlkD
 open Aeneas Aeneas.Std Result

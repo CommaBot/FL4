@@ -21,6 +21,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 rule 8: the walk reads the tagged `IoRSR (ptU K) s` (`pmRSU_ioRSR`, the `…R` `IoPre` lemmas, `invCM_hmidR`);
 `pmFinG`'s buffer words are the [J] premise `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`). A line
 `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccN`, `pm_tailOnce`, `pm_decOnce`, `pm_entOnce` take [J] `hK`, `pm_replyOnce` [J] `hK` and `hks`
+(`pmRSU_ioRSR`, `nsK_of hK.base`); `pm_roAG`'s statement is unchanged.
 -/
 import Fl4ProofsA64.P2.InvPmBlkD
 import Fl4ProofsA64.P2.InvPmRoA
@@ -39,7 +42,7 @@ variable {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan
 variable {A : Type} {ar : machine.Arch A}
 
 /-- **`pmAccG` without the user words** (module docstring): the decode, the `Ok` reply, and the error arm. -/
-theorem pmAccN (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageInfo} {nx : U64} {s1 s2 : S} {a1 : A}
+theorem pmAccN (hA : P0.ArchTotal ar) (hKP : RegionOKP K) {s : S} {a : A} {info : msginfo.MessageInfo} {nx : U64} {s1 s2 : S} {a1 : A}
     {buf length : U64} {cap : capability.Cap} {y : (core.result.Result Unit error.Exc) × S × A}
     {R W : U64 → Prop} {gS : machine.Store S} [GRd gS st R] [GWr gS st W]
     (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s)
@@ -70,7 +73,7 @@ theorem pmAccN (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageInf
       frame_masks := gst_frame_masks }
   obtain ⟨-, -, hargs, x0', root', rasid', hx0', hcxg, hcx', -⟩ := pm_decRd (gS := gS) hA hE0 C
   clear hIo
-  have hWk := pm_decWalkA (R := R) (gS := gS) hA hE0 C (fun b hb hp => hRe _ (pmRS_vsW hG hb hp))  -- a64: the AArch64 walk
+  have hWk := pm_decWalkV (R := R) (gS := gS) hA hE0 C (fun b hb hp hv => hRe _ (pmRS_vsWV hb hp hv))  -- a64: the AArch64 walk
   rw [hx0] at hx0'
   have ex0 : x0' = x0 := by have := ok_inj_ff hx0'; simpa using this.symm
   subst ex0
@@ -113,7 +116,7 @@ theorem pmAccN (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageInf
   have hnd2 : ∀ o, L.nodeAt s2 (L.cpu s2) o = L.nodeAt s (L.cpu s) o := fun o => by
     rw [I.cp, nodeAt_of_ksb I.k]
   have rst := P.stwR (Locks := Locks)
-  have hstN := Pb.st_ns hG.nv hG.ub  -- a64: the unbound caller's `STATE` is no rule-8 word
+  have hstN := Pb.st_nsN (nsK_of hKP.base) hG.ub  -- a64: the unbound caller's `STATE` is no rule-8 word
   have rsc : IoRSR st K.ptU Locks s (scA (L.curW s)) :=
     P.gateR (off := 3464#u64) P.cT (by simp) (by simp) (by simp) (by simp [GateField])
   have riq : IoRSR st K.ptU Locks s (inqA (L.curW s)) :=
@@ -181,10 +184,10 @@ theorem pmAccN (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageInf
   have hW0 : W p.slot := by
     have := hWs _ ((P.lockSlot (o := 0#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))
     rw [wadd_zero (hL _ hsl).2] at this
-    exact this (Pb.slot_ns hG.nv hsl ⟨le_refl _, by have := (hL _ hsl).2; omega⟩)  -- a64
+    exact this (Pb.slot_nsN (nsK_of hKP.base) hsl ⟨le_refl _, by have := (hL _ hsl).2; omega⟩)  -- a64
   have hW8 : W (core.num.U64.wrapping_add p.slot 8#u64) :=
     hWs _ ((P.lockSlot (o := 8#u64) hsl hsl0 (by simp) (by simp)).2 (Or.inr ⟨hnT, hnf⟩))
-      (Pb.slot_ns hG.nv hsl ⟨by omega, by have := (hL _ hsl).2; omega⟩)  -- a64
+      (Pb.slot_nsN (nsK_of hKP.base) hsl ⟨by omega, by have := (hL _ hsl).2; omega⟩)  -- a64
   have hst : sched.set_thread_state gS s2 (L.curW s2) sched.TS_RESTART =
       sched.set_thread_state st s2 (L.curW s2) sched.TS_RESTART := by
     rw [hct]

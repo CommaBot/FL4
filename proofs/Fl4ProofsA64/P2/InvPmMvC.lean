@@ -27,6 +27,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 the walk's words off the PTE set are read by `hRv` (x86_64: cut by `G`, `hGv`); the buffer words are the [J] premise
 `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`); `move`'s check lifts by `stepOKV_of_stepOK hK.base` (x86_64
 `stepOKV_ofOwnPm`, `K.vcpus = ∅`). A line `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccG2C`'s `hRv` asks only `VsW` words in no VCPU (`pm_decWalkV`), `pmRSU_ioRSR` / `pm_isProgOn` take [J] `hK`
+and the `VcKsA` of `PmPreG`.
 -/
 import Fl4ProofsA64.P2.InvPmMvB
 import Fl4ProofsA64.P2.E2EVMono  -- a64: `interp_mguard_mono`
@@ -58,6 +61,7 @@ theorem pm_mvG (hA : P0.ArchTotal ar) (hKP : RegionOKP K) (hUP : UserOKP K) {num
   have hJ := hE.1.1
   have hq := hE.1.2.1
   have hG := hE.1.2.2
+  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`
   have Pb := hq.1.1.1
   have P := Pb.ptU hG
   have hK := hJ.regionOK
@@ -124,11 +128,11 @@ theorem pm_mvG (hA : P0.ArchTotal ar) (hKP : RegionOKP K) (hUP : UserOKP K) {num
     obtain ⟨hdec, hrep⟩ := pmAccG2 (R := PmRSU st K Locks s)
       (W := WAll (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s)))
       (gS := gd st (PmRSU st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s)))
-      hA hE (fun _ h => pmRSU_ioRSR hG h) (fun b hb => ⟨hb.1, Or.inl hb.2⟩) (fun b hb => ⟨hb.1, Or.inr hb⟩) hW hsw
+      hA hE (fun _ h => pmRSU_ioRSR hKP hks hG h) (fun b hb => ⟨hb.1, Or.inl hb.2⟩) (fun b hb => ⟨hb.1, Or.inr hb⟩) hW hsw
       hc0 hW8 hWu hWe (hbuf s hE) emi C hcap hy
     refine ⟨hdec, fun z hz => ⟨hrep z hz, ?_⟩⟩
     haveI : GRd (gd st (PmRSU st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) st
-        (IoRSR st K.ptU Locks s) := gdr_sub (fun _ hy => pmRSU_ioRSR hG hy)
+        (IoRSR st K.ptU Locks s) := gdr_sub (fun _ hy => pmRSU_ioRSR hKP hks hG hy)
     exact pmFinG hA hE hW (hsw _ (Or.inr rfl)) (hbuf s hE) emi C hcap hy hz
   have r0 : IoRSR st K.ptU Locks s p.slot := by
     have := P.lockSlotR (p := p.slot) hsl hsl0 (o := 0#u64) (by simp) (by simp)  -- a64: tagged
@@ -138,10 +142,10 @@ theorem pm_mvG (hA : P0.ArchTotal ar) (hKP : RegionOKP K) (hUP : UserOKP K) {num
       (gd st (PmRSU st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) ar s a number p =
       ok (true, s1, a1) := by
     haveI : GRd (gd st (PmRSU st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) st
-        (IoRSR st K.ptU Locks s) := gdr_sub (fun _ hy => pmRSU_ioRSR hG hy)
+        (IoRSR st K.ptU Locks s) := gdr_sub (fun _ hy => pmRSU_ioRSR hKP hks hG hy)
     exact inv_acc_genR hA P hW (pm_seenR hJ hq P) ⟨r0, r8⟩ hblk h  -- a64: `IoRSR`
   have hp := pm_isProgOn (st := st) (Cs := Cs) (Ω := Ω) (Sg := Sg) (Ac := Ac) (Locks := Locks) (p := p) (K := K)
-    (μ := m) hA number
+    (μ := m) hA hKP number
   rw [inv_hp hp (Narrow.gd _ _ _) (AltOf.pre hE.1) a] at hg
   rw [inv_hp hp (Narrow.mguard _ _) (AltOf.pre hE.1) a]
   exact interp_mguard_mono (fun x y hs => stepOKP_of_stepOKV (stepOKV_of_stepOK hKP.base hs)) _ s a _

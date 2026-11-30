@@ -25,6 +25,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 rule 8: the walk reads the tagged `IoRSR (ptU K) s` (`pmRSU_ioRSR`, the `…R` `IoPre` lemmas, `invCM_hmidR`);
 `pmFinG`'s buffer words are the [J] premise `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`). A line
 `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccN`, `pm_tailOnce`, `pm_decOnce`, `pm_entOnce` take [J] `hK`, `pm_replyOnce` [J] `hK` and `hks`
+(`pmRSU_ioRSR`, `nsK_of hK.base`); `pm_roAG`'s statement is unchanged.
 -/
 import Fl4ProofsA64.P2.InvPmRoD
 import Fl4ProofsA64.P2.InvPmMvC
@@ -54,11 +57,11 @@ theorem pm_roAG (hA : P0.ArchTotal ar) (hm : E2E.MasksWr st) (hK : RegionOKP K) 
   obtain ⟨s1, a1, h0⟩ := hac
   have hg := pm_accU_of_blkG (number := number) hA hK (pm_blkG hA hK hbuf) s a s1 a1 hE h0
   have hp := pm_isProgOn (st := st) (Cs := Cs) (Ω := Ω) (Sg := Sg) (Ac := Ac) (Locks := Locks) (p := p) (K := K)
-    (μ := m) hA number
+    (μ := m) hA hK number
   rw [inv_hp hp (Narrow.guard _ _ _) (AltOf.pre hE.1) a] at hg
   have h0' : interp st ar (R.invBodyPmG number p) s a = ok (true, s1, a1) := by
     rw [← inv_hp hp (Narrow.self st) (AltOf.pre hE.1) a]; exact h0
-  have hent := pm_entOnce (number := number) hA hbuf s a _ hE ⟨s1, a1, h0⟩ h0'
+  have hent := pm_entOnce (number := number) hA hK hbuf s a _ hE ⟨s1, a1, h0⟩ h0'
   exact once_agree hm  -- a64: P2-A64S `SlOnceL` (x86_64 `once_agreeJ`)
     (fun w hw => hw.1) (fun w hw => hw.1) _ (pm_noZero number p) s s' a _ ∅ ∅ Al.ksb Al.cpu
     Al.masks Al.read hg hent

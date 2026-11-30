@@ -87,7 +87,7 @@ theorem pm_accU_of_blkG (hA : P0.ArchTotal ar) (hK : RegionOKP K) {number : I64}
     rwa [wadd_zero hf] at this
   have r8 := P.lockSlotR (p := p.slot) hsl (hlk h0) (o := 8#u64) (by simp) (by simp)
   haveI : GRd (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (IoRSR st K.ptU Locks s) :=
-    grd_sub (fun _ hy => pmRSU_ioRSR hG hy)
+    grd_sub (fun _ hy => pmRSU_ioRSR hK hE.2.2.2.2.1 hG hy)  -- a64 (gen 12): [J] `VcKsA` from `PmPreG`
   exact inv_acc_genR (W := PmWSU st K Locks s) hA P
     (hq.1.1.1.ioWrPm hK hG) (pm_seenR hJ hq P) ⟨r0, r8⟩
     (fun info nx s1 s2 a1 buf length cap emi hc hl hk =>

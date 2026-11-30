@@ -14,7 +14,9 @@ fact `PmPreG` (`P2/InvPmPdw.lean`):
   (`InvBufJ8`: the caller's 128 buffer words are aligned user words; x86_64: P3 `invBufJ8_of`);
 * (gen 8) the gen-7 top `pm_localPathG7` is pruned: the PageMap path is `pm_localPathA` (`P2/InvPmLPG8.lean`, no [W]).
 
-Named premises of `pm_blkG`: `hA`; [J] `hK : RegionOKP K`; [J] `hbuf` (`InvBufJ8`). No existing statement changes.
+Named premises of `pm_blkG`: `hA`; [J] `hK : RegionOKP K`; [J] `hbuf` (`InvBufJ8`). Gen 12: `PmPreG`'s [J] `VcKsA`
+feeds `pmRSU_ioRSR`, the caller's `STATE` is no `Special` word at `nsK_of hK.base` (no `K.vcpus = ∅`; statement
+unchanged).
 -/
 import Fl4ProofsA64.P2.InvPmBlkE
 open Aeneas Aeneas.Std Result
@@ -35,19 +37,20 @@ theorem pm_blkG (hA : P0.ArchTotal ar) (hK : RegionOKP K)
     PmBlkUW2 st ar p K Locks (PmPreG st Cs Ω Sg Ac Locks p K μ) := by
   intro s a info nx s1 s2 a1 buf length cap hE emi C _ hcap y hy
   have hG := hE.1.2.2
+  have hks := hE.2.2.2.2.1
   have Pb := hE.1.2.1.1.1.1
   have P := Pb.ptU hG
   have hW : IoWr st (PmWSU st K Locks s) K.heap.scBits s := Pb.ioWrPm hK hG
   obtain ⟨hdec, hrep⟩ := pmAccG (R := PmRSU st K Locks s) (W := PmWSU st K Locks s)
-    (gS := guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) hA hE (fun _ h => pmRSU_ioRSR hG h)
+    (gS := guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) hA hK hE (fun _ h => pmRSU_ioRSR hK hks hG h)
     (fun b hb => ⟨hb.1, Or.inl hb.2⟩) (fun b hb => ⟨hb.1, Or.inr hb⟩) hW
     (fun _ h hns => pmWS_U (pmWS_of_ptUS hK h hns)) (fun b hb => ⟨hb.1, Or.inl hb.2⟩)
     (fun b hb => ⟨hb.1, Or.inr hb⟩) (hbuf s hE) emi C hcap hy
   refine ⟨hdec, fun z hz => ⟨hrep z hz, ?_⟩⟩
   have hsw : SWr (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (L.curW s) sched.TS_RUNNING :=
-    SWr.of_W (pmWS_U (pmWS_of_ptUS hK (P.stw (Locks := Locks)).2 (Pb.st_ns hG.nv hG.ub)))
+    SWr.of_W (pmWS_U (pmWS_of_ptUS hK (P.stw (Locks := Locks)).2 (Pb.st_nsN (nsK_of hK.base) hG.ub)))
   haveI : GRd (guard st (PmRSU st K Locks s) (PmWSU st K Locks s)) st (IoRSR st K.ptU Locks s) :=
-    grd_sub (fun _ hy => pmRSU_ioRSR hG hy)
+    grd_sub (fun _ hy => pmRSU_ioRSR hK hks hG hy)
   exact pmFinG hA hE hW hsw (hbuf s hE) emi C hcap hy hz
 
 end

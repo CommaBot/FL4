@@ -20,8 +20,10 @@ AArch64 only (hand-written). x86_64's user-word route (`pm_localPathU`, `P2/InvP
 
 Named premises of `pm_localPathA`: `hA`; [J] `hK : RegionOKP K`, [J] `hU : UserOKP K`; [P] `hm`; [J] `hbuf`
 (`InvBufJ8` at every `PmPreG` state: the caller's 128 buffer words are aligned user words); [J] `huf`; inside
-`PmPreG`: [P] `CurUnbound` (`GateEp`), [J] `PmVs` (`VsLayA`, no table at 0), [J] the start facts `PmEx`, `PmRoot`.
-No [W]. No existing statement changes.
+`PmPreG`: [P] `CurUnbound` (`GateEp`), [J] `PmVs` (`VsLayA`, no table at 0), [J] the start facts `PmEx`, `PmRoot`,
+and (gen 12) [J] `VcKsA`, [J] `VcTabA` (the VCPU placements; `GateEp` no longer carries `K.vcpus = ∅`). No [W].
+Gen 12: the statement of `pm_localPathA` is unchanged; its `Pre` (`PmPreG`) gained `VcKsA` / `VcTabA` and lost
+`K.vcpus = ∅` (inside `GateEp`).
 -/
 import Fl4ProofsA64.P2.InvPmMvC
 import Fl4ProofsA64.P2.InvPmLPG7
@@ -56,12 +58,12 @@ noncomputable def pm_localPathA (ar : machine.Arch A) (hA : P0.ArchTotal ar) (hK
     E2E.LocalPath (ownP K) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout μ) (· ∈ K.user) :=
   pm_localPathU (K := K) (m0 := μ) (Locks := Locks) ar hA hK hU number p hm
     (P := PmPreG st Cs Ω Sg Ac Locks p K μ) (fun _ h => h.1.2.1.1.1.1) (fun _ h => h.1.2.2.ub)
-    (pm_accU_of_blkG hA hK (pm_blkG hA hK hbuf)) (fun s a r hE => pm_dec hA hK number s a r hE.1)
-    (pm_mvG hA hK hU hbuf) (fun s s' a r0 r hE => pm_ra hA number s s' a r0 r hE.1) huf (R.invBodyPmG number p)
-    ((pm_isProgOn hA number).mono (fun _ hy => by
+    (pm_accU_of_blkG hA hK (pm_blkG hA hK hbuf)) (fun s a r hE => pm_dec hA hK hE.2.2.2.2.1 number s a r hE.1)
+    (pm_mvG hA hK hU hbuf) (fun s s' a r0 r hE => pm_ra hA hK hE.2.2.2.2.1 number s s' a r0 r hE.1) huf (R.invBodyPmG number p)
+    ((pm_isProgOn hA hK number).mono (fun _ hy => by
       obtain ⟨s0, hP, Al⟩ := hy
       exact ⟨s0, hP.1, alt_pmU Al⟩))
-    (pm_noZero number p) (pm_roAG hA hm hK hbuf) (fun s s' a r hE => pm_ro hA number s s' a r hE.1)
+    (pm_noZero number p) (pm_roAG hA hm hK hbuf) (fun s s' a r hE => pm_ro hA hK hE.2.2.2.2.1 number s s' a r hE.1)
 
 end
 

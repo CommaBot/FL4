@@ -5,29 +5,30 @@ AArch64 only (hand-written), the counterpart of x86_64's `P2/InvDelPteAccP.lean`
 `InvDelPteMoveP.lean`, `InvDelPteDecP.lean` (invj gen 7). x86_64 states them at `PreP = SlJAt ∧ InvQFP ∧ CvP` and
 takes `K.vcpus = ∅` as an argument; here:
 
-* **`PrePA`** `:= InvJA K ∧ InvQFP … ∧ GateEp K ∧ PmVs K` (the ruled start fact: the layout facts `InvJA`, the PTE
-  arm's plan facts, the epoch data with the reachability convention and [P] `CurUnbound`, and the [J] VSpace
-  layout `PmVs`); **`InvRSPA` / `InvWSPA`**: aligned user words and the tagged `IoRSPA` / `IoWSPA`
-  (`P2/InvDelPtePA.lean`);
-* `invSeenR_ofA`, `invPsR_ofA` (the seen words and the invoked slot's cap words are `IoRSR` words), `vsRdA` (the
-  entry walk reads only `VsW` words: `del_walkTr`), `gwr_sub`;
+* **`PrePA`** `:= InvJA K ∧ InvQFP … ∧ GateEp K ∧ PmVs K ∧ VcKsA K ∧ VcTabA K` (the ruled start fact: the layout facts
+  `InvJA`, the PTE arm's plan facts, the epoch data with the reachability convention and [P] `CurUnbound`, the [J]
+  VSpace layout `PmVs`, and the [J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`); **`InvRSPA` /
+  `InvWSPA`**: aligned user words and the tagged `IoRSPV` / `IoWSPA` (`P2/InvDelPtePA.lean`);
+* `invSeenR_ofA`, `invPsR_ofA` (the seen words and the invoked slot's cap words are `IoRSR` words), `PrePA.agT`
+  (the VSpace layout, the convention and the walk-word agreement `GateAgT`), `ioRSR_inv` (`IoRSR ⊆ InvRSPA`),
+  `gwr_sub`;
 * **`invBlkPA`** / **`invAccPA`** (`acc`): `length ≥ 2` by `delAccPA` / `delFinR`, `length < 2` by `truncAccR` /
   `truncFinR`, through `inv_acc_genR`;
-* `Alt.anti`, **`invRSPA_read_own`**, **`invWSPA_write_own`** (the declined words by `IoPre.ds_notSpecial`),
-  `invWSPA_aligned`;
+* `Alt.anti`, **`invRSPA_read_own`** (`ioRSPV_rperm`), **`invWSPA_write_own`** (the declined words by
+  `IoPre.ds_notSpecial`), `invWSPA_aligned`;
 * **`invBlkGdPA`** / **`invMovePA`** (`move`): the accepted run on the checked store `gd st (InvRSPA s) (PWs …)`
-  (`delAcc2XR` / `delFin2R`; the leaf write is a `PW` write, `pte_nondec`), then `OwnMap.run_gds_mguard` and
-  `interp_mguard_mono` with **`stepOKV_of_stepOK hK.base`** and `stepOKP_of_stepOKV`;
+  (`delAcc2XR` at `X := VsX K` / `delFin2R`; the leaf write is a `PW` write, `pte_nondec`), then
+  `OwnMap.run_gds_mguard` and `interp_mguard_mono` with **`stepOKV_of_stepOK hK.base`** and `stepOKP_of_stepOKV`;
 * **`invDecPA`** (`dec_alt`): `inv_dec_altR` at `Alt.anti`, the `mguard` run lifted the same way.
 
-No statement takes `K.vcpus = ∅` (Architect 05:06Z): `move` and `dec_alt` never use it; `acc` and `read_own` read
-it, with the convention, off `PrePA`'s `GateEp` (`GateEp.nv`, `gateAgA`), as the gen-9 `delAccPA` /
-`ioRSPA_rperm` need it (the tagged read set `IoRSPA` holds every `VsW` word off `K.ptes` and every kernel-state
-word, which a VCPU might overlap).
+No statement takes or reads `K.vcpus = ∅` (gen 12, Architect 05:53Z, in place): `PrePA` carries the [J] `VcKsA` /
+`VcTabA` and `GateEp` no `K.vcpus = ∅`; `InvRSPA` reads `IoRSPV` (no VCPU word); `acc` by gen 11's `delAccPA` (ex
+`delAccPV`) at `GateAgT`, `IoPre.ioWrDN` / `st_nsN` at `nsK_of hK.base`; `read_own` by `ioRSPV_rperm`. Changed
+statements (gen 12): `InvRSPA`, `PrePA` (definitions), `ioRSPA_inv` → `ioRSPV_inv`; `vsRdA` removed (`vsRdT`);
+`ioRSR_inv` moved here from `P2/InvDelPteLPA.lean` with [J] `hK`.
 
 Hypotheses of the lemmas: [J] `hK : RegionOKP K`, [J] `hU : UserOKP K`, [J] `hbuf` (`InvBufJ8` at the entry), [J]
-`hcdt` (`InvCdtJ` at `PrePA`), `hp` (the program premise, from the tree). New module; no existing statement
-changes.
+`hcdt` (`InvCdtJ` at `PrePA`), `hp` (the program premise, from the tree). New module.
 -/
 import Fl4ProofsA64.P2.InvDelPtePA
 import Fl4ProofsA64.P2.InvDelPteAcc2X
@@ -74,9 +75,10 @@ section sets
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 variable (st) in
-/-- **The AArch64 PTE-arm path's read set**: aligned user words and `IoRSPA`. -/
+/-- **The AArch64 PTE-arm path's read set**: aligned user words and the narrowed `IoRSPV` (gen 12: no VCPU word;
+gens 10-11: `IoRSPA`). -/
 def InvRSPA (K : KLayoutP) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop :=
-  Aligned x ∧ (x ∈ K.user ∨ IoRSPA st K Locks s x)
+  Aligned x ∧ (x ∈ K.user ∨ IoRSPV st K Locks s x)
 
 variable (st) in
 /-- **The AArch64 PTE-arm path's write set**: aligned user words and `IoWSPA`. -/
@@ -84,14 +86,16 @@ def InvWSPA (K : KLayoutP) (Locks : S → U64 → Prop) (s : S) (x : U64) : Prop
   Aligned x ∧ (x ∈ K.user ∨ IoWSPA st K Locks s x)
 
 variable (st) in
-/-- **The entry states of the AArch64 PTE-arm path** (module docstring; x86_64 `PreP`). -/
+/-- **The entry states of the AArch64 PTE-arm path** (module docstring; x86_64 `PreP`; gen 12: with the [J] VCPU
+placements `VcKsA` / `VcTabA`, `GateEp` without `K.vcpus = ∅`). -/
 def PrePA (Cs Ω Sg Ac : Set U64) (Locks : S → U64 → Prop) (p : localinv.Plan) (K : KLayoutP) (m : U64 → U64)
     (s : S) : Prop :=
-  InvJA (L := L) K.toKLayout s ∧ InvQFP st Cs Ω Sg Ac Locks p K.toKLayout m s ∧ GateEp st K s ∧ PmVs st K s
+  InvJA (L := L) K.toKLayout s ∧ InvQFP st Cs Ω Sg Ac Locks p K.toKLayout m s ∧ GateEp st K s ∧ PmVs st K s ∧
+    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV
 
 variable {K : KLayoutP} {Locks : S → U64 → Prop} {s : S} {x : U64}
 
-theorem ioRSPA_inv (h : IoRSPA st K Locks s x) : InvRSPA st K Locks s x := ⟨h.1.1, Or.inr h⟩
+theorem ioRSPV_inv (h : IoRSPV st K Locks s x) : InvRSPA st K Locks s x := ⟨h.1.1.1, Or.inr h⟩
 
 theorem ioWSPA_inv (hU : UserOKP K) (h : IoWSPA st K Locks s x) : InvWSPA st K Locks s x :=
   ⟨ioWSPA_aligned hU h, Or.inr h⟩
@@ -120,13 +124,20 @@ theorem invPsR_ofA (hE : PrePA st Cs Ω Sg Ac Locks p K μ s) :
   obtain ⟨cp, cr, cg, cgb, -, -, -, -, -, -, -, hcap, hsK, -⟩ := del_coreP hE.2.1
   exact hE.2.1.1.1.1.slotR hsK (Or.inr (cap_not_nof hcap (Or.inl ⟨_, _, _, _, rfl⟩)))
 
-variable {Pp Tb : Set U64} {Lv : U64 → Nat} {m1 : U64 → U64}
+/-- (gen 12) **The VSpace layout, the convention and the walk-word agreement at a `PrePA` state** (`PmVs`,
+`GateEp.agT` at `VcTabA`; no `K.vcpus = ∅`). -/
+theorem PrePA.agT (hE : PrePA st Cs Ω Sg Ac Locks p K μ s) :
+    ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (m1 : U64 → U64), VsLayA st K Pp Tb Lv s ∧ 0#u64 ∉ Tb ∧
+      K.ptes = ptesR K m1 ∧ GateAgT st K Pp Tb m1 s := by
+  obtain ⟨-, -, hG, ⟨Pp, Tb, Lv, hV, h0T⟩, -, hvt⟩ := hE
+  obtain ⟨m1, hc, hag⟩ := hG.agT hV hvt
+  exact ⟨Pp, Tb, Lv, m1, hV, h0T, hc, hag⟩
 
-/-- **The entry walk reads only `VsW` words** (`VsRd`, AArch64's `InvVsJ` read set) — `del_walkTr` on the store
-guarded to `VsW`. -/
-theorem vsRdA (hV : VsLayA st K Pp Tb Lv s) (hag : GateAg st K m1 s) (he : K.ptes = ptesR K m1) (asid va : U64) :
-    VsRd st K.toKLayout s asid va :=
-  vsRdT hV (GateAgT.of hV hag) he asid va
+/-- (gen 10 `ioRSR_inv`, moved here and given [J] `hK` in gen 12) **Every `IoRSR` word is an `InvRSPA` word** at a
+`PrePA` state (`ioRSR_PV`: the convention, the rule-7 layout, `VcKsA`). -/
+theorem ioRSR_inv (hK : RegionOKP K) (hE : PrePA st Cs Ω Sg Ac Locks p K μ s) {x : U64}
+    (h : IoRSR st K.toKLayout Locks s x) : InvRSPA st K Locks s x :=
+  ioRSPV_inv (ioRSR_PV hE.2.2.1.2.choose_spec.1 hK.base hE.2.2.2.2.1 h)
 
 end ent
 
@@ -157,14 +168,14 @@ theorem invBlkPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs Ω 
   have hq := hE.2.1
   have hG := hE.2.2.1
   have PE := hq.1.1.1
-  obtain ⟨m1, ⟨nv, hc⟩, hag⟩ := gateAgA hG
-  obtain ⟨Pp, Tb, Lv, hV, h0T⟩ := hE.2.2.2
+  obtain ⟨Pp, Tb, Lv, m1, hV, h0T, hc, hag⟩ := hE.agT
   obtain ⟨cp, cr, cg, cgb, -, -, -, -, -, -, -, hcs, hsK, -⟩ := del_coreP hq
   rw [(hq.1.2.2.1 (L.curW s) info (cur_thread_ok s) emi).1] at hy ⊢
-  have hW : IoWr st (InvWSPA st K Locks s) K.heap.scBits s := (PE.ioWrD nv hG.ub).mono (fun _ h => ioWSPA_inv hU h)
-  have hRR : ∀ b, IoRSR st K.toKLayout Locks s b → InvRSPA st K Locks s b := fun _ h => ioRSPA_inv (ioRSR_PA hc h)
+  have hW : IoWr st (InvWSPA st K Locks s) K.heap.scBits s :=
+    (PE.ioWrDN (nsK_of hK.base) hG.ub).mono (fun _ h => ioWSPA_inv hU h)
+  have hRR : ∀ b, IoRSR st K.toKLayout Locks s b → InvRSPA st K Locks s b := fun _ h => ioRSR_inv hK hE h
   have hsw : InvWSPA st K Locks s (stA (L.curW s)) :=
-    ioWSPA_inv hU (Or.inl ⟨(PE.stw (Locks := Locks)).2, PE.st_ns (K := K.toKLayoutV) nv hG.ub⟩)
+    ioWSPA_inv hU (Or.inl ⟨(PE.stw (Locks := Locks)).2, PE.st_nsN (K := K.toKLayoutV) (nsK_of hK.base) hG.ub⟩)
   by_cases hlen : length < 2#u64
   · obtain ⟨hdec, hrep⟩ := truncAccR (R := InvRSPA st K Locks s)
       (gS := guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) hA PE hRR (fun _ h => ⟨h.1, Or.inl h.2⟩) hW
@@ -176,17 +187,17 @@ theorem invBlkPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs Ω 
       hbuf C hcap hlen hy hz'
   · have E := delEntP_of (P := PrePA st Cs Ω Sg Ac Locks p K m) hE hq hcdt hE.1.slots0
     obtain ⟨hdec, hrep⟩ := haveI : (GRd (guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) st
-        (IoRSPA st K Locks s)) := grd_sub (fun _ h => ioRSPA_inv h)
+        (IoRSPV st K Locks s)) := grd_sub (fun _ h => ioRSPV_inv h)
       haveI : (GWr (guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) st (IoWSPA st K Locks s)) :=
         gwr_sub (fun _ h => ioWSPA_inv hU h)
-      delAccPA (gS := guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) hA hV h0T hag hc nv hG.ub hK hU PE E
-        hsK hlen C hcap hy
+      delAccPA (gS := guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) hA hV h0T hag hc hE.2.2.2.2.1
+        hE.2.2.2.2.2 hG.ub hK hU PE E hsK hlen C hcap hy
     refine ⟨hdec, fun z hz' => ⟨hrep z hz', ?_⟩⟩
     haveI : GRd (guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) st (IoRSR st K.toKLayout Locks s) :=
       grd_sub hRR
     exact delFinR (gS := guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) hA PE hW hsw E hsK hlen
-      (fun _ _ _ asid va _ _ _ => ⟨spe_ne0A hV hag h0T asid va, vsRdA hV hag hc asid va⟩)
-      (fun _ _ _ he => leafVsWA hV hag he) C hcap hy hz'
+      (fun _ _ _ asid va _ _ _ => ⟨spe_ne0T hV hag h0T asid va, vsRdT hV hag hc asid va⟩)
+      (fun _ _ _ he => leafVsWT hV hag he) C hcap hy hz'
 
 /-- (P2-A64I gen 10) **`acc` of the AArch64 PTE-arm path**: an accepted run on `guard st (InvRSPA s) (InvWSPA s)`
 ends as the real one. Hypotheses: [J] `hK`, [J] `hU`, [J] `hcdt`, [J] `hbuf`. -/
@@ -200,10 +211,10 @@ theorem invAccPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs Ω 
     syscall.handle_invocation_local (guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) ar s a number p =
       ok (true, s', a') := by
   have PE := hE.2.1.1.1.1
-  obtain ⟨m1, ⟨nv, hc⟩, -⟩ := gateAgA hE.2.2.1
   haveI : GRd (guard st (InvRSPA st K Locks s) (InvWSPA st K Locks s)) st (IoRSR st K.toKLayout Locks s) :=
-    grd_sub (fun _ h => ioRSPA_inv (ioRSR_PA hc h))
-  exact inv_acc_genR (W := InvWSPA st K Locks s) hA PE ((PE.ioWrD nv hE.2.2.1.ub).mono (fun _ h => ioWSPA_inv hU h))
+    grd_sub (fun _ h => ioRSR_inv hK hE h)
+  exact inv_acc_genR (W := InvWSPA st K Locks s) hA PE
+    ((PE.ioWrDN (nsK_of hK.base) hE.2.2.1.ub).mono (fun _ h => ioWSPA_inv hU h))
     (invSeenR_ofA hE) (invPsR_ofA hE)
     (fun info nx s1 s2 a1 buf length cap emi hc' _ hk y hy =>
       invBlkPA hA hK hU hcdt hE (hbuf s hE) emi hc' hk y hy) h
@@ -216,11 +227,11 @@ section obl
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop} {p : localinv.Plan} {K : KLayoutP} {m : U64 → U64}
 
-/-- **`read_own` of the AArch64 PTE-arm path** (`ioRSPA_rperm`; the epoch data from `PrePA`). -/
+/-- **`read_own` of the AArch64 PTE-arm path** (`ioRSPV_rperm`: the unbound caller from `PrePA`; no `K.vcpus = ∅`). -/
 theorem invRSPA_read_own :
     ∀ s x, PrePA st Cs Ω Sg Ac Locks p K m s → InvRSPA st K Locks s x → ¬ x ∈ K.user →
       PathObl.RPerm (ownP K) (L.cpu s) (Locks s) (L.mem s) x :=
-  fun _ _ hE hr hu => ioRSPA_rperm hE.2.2.1.nv hE.2.2.1.ub (hr.2.resolve_left hu)
+  fun _ _ hE hr hu => ioRSPV_rperm hE.2.2.1.ub (hr.2.resolve_left hu)
 
 /-- **`write_own` of the AArch64 PTE-arm path** (the declined words: `IoPre.ds_notSpecial`, no VCPU assumption). -/
 theorem invWSPA_write_own (hK : RegionOKP K) :
@@ -274,8 +285,7 @@ theorem invBlkGdPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs �
   have PE := hq.1.1.1
   have hK := hJ.regionOK
   have hU := hJ.userOK
-  obtain ⟨m1, ⟨-, hc⟩, hag⟩ := gateAgA hE.2.2.1
-  obtain ⟨Pp, Tb, Lv, hV, h0T⟩ := hE.2.2.2
+  obtain ⟨Pp, Tb, Lv, m1, hV, h0T, hc, hag⟩ := hE.agT
   obtain ⟨cp, cr, cg, cgb, -, -, -, -, -, -, -, hcs, hsK, -⟩ := del_coreP hq
   rw [(hq.1.2.2.1 (L.curW s) info (cur_thread_ok s) emi).1] at hy ⊢
   have hW := mvWrS PE hK hJ.ioLayA (c := L.cpu s) (lk := Locks s) (m := L.mem s)
@@ -287,7 +297,7 @@ theorem invBlkGdPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs �
       SWr (gd st (InvRSPA st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) st
         (L.curW s) v :=
     fun v hv _ => OwnMap.gds_write_state (PE.hT _ PE.cT) hS0 (fun hq => absurd hq (nq_run hv))
-  have hRR : ∀ b, IoRSR st K.toKLayout Locks s b → InvRSPA st K Locks s b := fun _ h => ioRSPA_inv (ioRSR_PA hc h)
+  have hRR : ∀ b, IoRSR st K.toKLayout Locks s b → InvRSPA st K Locks s b := fun _ h => ioRSR_inv hKP hE h
   by_cases hlen : length < 2#u64
   · have hWu : ∀ b, UserW K.toKLayout b →
         WAll (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s)) b :=
@@ -316,23 +326,25 @@ theorem invBlkGdPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs �
         ∀ x, (gd st (InvRSPA st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))).write
           x q 0#u64 = st.write x q 0#u64 :=
       fun q hq hl hT hn _ => OwnMap.gds_write_cap0 hq hT hl hn OwnMap.nof_zero
-    obtain ⟨hdec, hrep⟩ := delAcc2XR (X := (· ∈ K.ptes)) (R := InvRSPA st K Locks s)
+    -- gen 12: the walk read set off the leaves and the VCPUs' words (`X := VsX K`, `vsJXV`; gen 10: `K.ptes`)
+    obtain ⟨hdec, hrep⟩ := delAcc2XR (X := VsX K) (R := InvRSPA st K Locks s)
       (gS := gd st (InvRSPA st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s)))
-      hA PE hW hwS hw0 hst E hsK hlen (vsJXA hV hag hc h0T)
-      (fun b hb => ⟨(hUP.kern b hb).1, hKP.none b hb, (hUP.kern b hb).2⟩) hRR
-      (fun b hv hn => ioRSPA_inv ⟨VsW.ioRS hv, fun h => absurd h hn, noGuestO_none hv.2.1⟩)
-      (fun _ _ _ he hl => ioRSPA_inv ⟨VsW.ioRS (leafVsWA hV hag he), fun _ => hl,
-        noGuestO_none (leafVsWA hV hag he).2.1⟩)
-      (fun _ _ _ he => leafVsWA hV hag he)
+      hA PE hW hwS hw0 hst E hsK hlen (vsJXV hV hag hc h0T hE.2.2.2.2.2.atW)
+      (fun b h => h.elim (fun hb => ⟨(hUP.kern b hb).1, hKP.none b hb, (hUP.kern b hb).2⟩) And.left) hRR
+      (fun b hv hn => ioRSPV_inv ⟨⟨VsW.ioRS hv, fun h => absurd (Or.inl h) hn, noGuestO_none hv.2.1⟩,
+        fun _ hvc => hn (Or.inr ⟨hv, hvc⟩)⟩)
+      (fun _ _ e he hl => ioRSPV_inv ⟨⟨VsW.ioRS (leafVsWT hV hag he), fun _ => hl,
+        noGuestO_none (leafVsWT hV hag he).2.1⟩, fun hn => absurd (by rw [hc]; exact ptesR_of_speT hV hag he) hn⟩)
+      (fun _ _ _ he => leafVsWT hV hag he)
       (fun _ _ e he _ _ _ => by
-        have hp : e ∈ K.ptes := by rw [hc]; exact ptesR_of_speA hV hag he
+        have hp : e ∈ K.ptes := by rw [hc]; exact ptesR_of_speT hV hag he
         exact Or.inl (Or.inl ⟨(hUP.kern e hp).1, pte_nondec hKP hp⟩)) C hcap hy
     refine ⟨hdec, fun z hz' => ⟨hrep z hz', ?_⟩⟩
     haveI : GRd (gd st (InvRSPA st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) st
         (IoRSR st K.toKLayout Locks s) := gdr_sub hRR
     exact delFin2R hA PE hW (hst _ (Or.inr rfl)) E hsK hlen
-      (fun _ _ _ asid va _ _ _ => ⟨spe_ne0A hV hag h0T asid va, vsRdA hV hag hc asid va⟩)
-      (fun _ _ _ he => leafVsWA hV hag he) C hcap hy hz'
+      (fun _ _ _ asid va _ _ _ => ⟨spe_ne0T hV hag h0T asid va, vsRdT hV hag hc asid va⟩)
+      (fun _ _ _ he => leafVsWT hV hag he) C hcap hy hz'
 
 /-- (P2-A64I gen 10) **`move` of accepted AArch64 PTE-arm runs** (module docstring): no VCPU assumption — the
 `mguard` run for `own` lifts by `stepOKV_of_stepOK hK.base` and `stepOKP_of_stepOKV`. Hypotheses: [J] `hKP`,
@@ -353,12 +365,11 @@ theorem invMovePA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs Ω
   have hq := hE.2.1
   have PE := hq.1.1.1
   have hK := hE.1.regionOK
-  obtain ⟨m1, ⟨-, hc⟩, -⟩ := gateAgA hE.2.2.1
   have hg : syscall.handle_invocation_local
       (gd st (InvRSPA st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) ar s a number p =
       ok (true, s', a') :=
     haveI : GRd (gd st (InvRSPA st K Locks s) (OwnMap.PWs (L := L) K.toKLayout (L.cpu s) (Locks s) (L.mem s))) st
-        (IoRSR st K.toKLayout Locks s) := gdr_sub (fun _ h => ioRSPA_inv (ioRSR_PA hc h))
+        (IoRSR st K.toKLayout Locks s) := gdr_sub (fun _ h => ioRSR_inv hKP hE h)
     inv_acc_genR hA PE (mvWrS PE hK hE.1.ioLayA) (invSeenR_ofA hE) (invPsR_ofA hE)
       (fun info nx s1 s2 a1 buf length cap emi hc' _ hk y hy =>
         invBlkGdPA hA hKP hUP hcdt hE (hbuf s hE) emi hc' hk y hy) h
@@ -390,9 +401,8 @@ theorem invDecPA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Cs Ω 
       syscall.handle_invocation_local (mguard st (fun x y => PathObl.StepOK (ownP K) (OwnMap.cls K.toKLayout)
         (OwnMap.ko K.toKLayout m) (· ∈ K.user) (L.cpu s) (Locks s) (L.mem x) (L.mem y))) ar s' a number p =
         ok r' := by
-  obtain ⟨m1, ⟨-, hc⟩, -⟩ := gateAgA hE.2.2.1
   obtain ⟨h1, h2, h3⟩ := inv_dec_altR hA hE.1.regionOK hE.1.ioLayA hE.2.1.1.1.1 (invSeenR_ofA hE) h hr
-    (Al.anti (fun x hx => ioRSPA_inv (ioRSR_PA hc hx))) h'
+    (Al.anti (fun x hx => ioRSR_inv hKP hE hx)) h'
   refine ⟨h1, h2, ?_⟩
   rw [inv_hp hp (Narrow.mguard _ _) ⟨s, hE, Al⟩ a] at h3 ⊢
   exact interp_mguard_mono (fun x y hs => stepOKP_of_stepOKV (stepOKV_of_stepOK hKP.base hs)) q s' a _ h3

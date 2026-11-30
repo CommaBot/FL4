@@ -20,6 +20,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 the walk's words off the PTE set are read by `hRv` (x86_64: cut by `G`, `hGv`); the buffer words are the [J] premise
 `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`); `move`'s check lifts by `stepOKV_of_stepOK hK.base` (x86_64
 `stepOKV_ofOwnPm`, `K.vcpus = ∅`). A line `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccG2C`'s `hRv` asks only `VsW` words in no VCPU (`pm_decWalkV`), `pmRSU_ioRSR` / `pm_isProgOn` take [J] `hK`
+and the `VcKsA` of `PmPreG`.
 -/
 import Fl4ProofsA64.P2.InvPmCongrF  -- a64: x86_64 P2.InvPmBlkF
 open Aeneas Aeneas.Std Result

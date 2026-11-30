@@ -17,8 +17,10 @@ TCBs' non-register fields, node, kernel-global, SC and slot words, and no VCPU w
   takes [J] `hK : RegionOKP K`: its `mguard` conjunct lifts the declined prefix writes to `ownV` by
   `stepOKV_of_stepOK` at `hK.base` (x86_64 used `regionOKV_of_empty`, i.e. `K.vcpus = ∅`; VCPUs stay allowed here).
 
-Premises: `hA`; `pm_dec` also [J] `hK`. No existing statement changes. AArch64 copy (`xtask/scripts/port_p2_a64.py`):
-other deltas are marked `-- a64:`.
+Premises: `hA`; `pm_dec` also [J] `hK`. AArch64 copy (`xtask/scripts/port_p2_a64.py`): other deltas are marked
+`-- a64:`. Gen 12 (Architect 05:53Z, in place): `pmRS_of_ptUR` holds with VCPUs (no `K.vcpus = ∅`) at [J] `hK`
+(a VCPU word is region `.none`) and [J] `hks : VcKsA` (no VCPU word among the kernel globals), so `alt_ptUR`,
+`pm_dec`, `pm_ra`, `pm_ro` take `hK` and `hks`.
 -/
 import Fl4ProofsA64.P2.InvPmDec
 import Fl4ProofsA64.P2.InvDelPteRaR
@@ -57,7 +59,7 @@ variable {Locks : S → U64 → Prop} {m0 : U64 → U64} {s s' : S}
 
 -- a64: in P2/InvPmDec.lean: GateEp.pte
 
--- a64: in P2/InvPmDec.lean: GateEp.nv
+-- a64: not ported: GateEp.nv (gen 12: `GateEp` carries no `K.vcpus = ∅`)
 
 -- a64: in P2/InvPmDec.lean: ioLay_ptU
 
@@ -66,15 +68,20 @@ variable {Locks : S → U64 → Prop} {m0 : U64 → U64} {s s' : S}
 -- a64: not ported pmRS_of_ptU (false under rule 8: `pmRS_of_ptUS`, `pmRS_of_ptUR`)
 
 /-- (a64) **`IoRSR (ptU K) ⊆ PmRS K`** at a state with the epoch data: a tagged word is no `Special` word for the
-unbound caller at a layout without VCPUs (x86_64 `pmRS_of_ptU` over `IoRS`). -/
-theorem pmRS_of_ptUR (h : GateEp st K s) {x : U64} (hx : IoRSR st K.ptU Locks s x) : PmRS st K Locks s x :=
-  pmRS_of_ptUS hx.1 (notSpecial_of_noGuestO h.nv h.ub hx.2.2)
+unbound caller (x86_64 `pmRS_of_ptU` over `IoRS`); gen 12: with VCPUs, at the rule-7 layout ([J] `hK`: a VCPU word is
+region `.none`) and the [J] `VcKsA` (no VCPU word among the kernel globals). -/
+theorem pmRS_of_ptUR (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (h : GateEp st K s) {x : U64}
+    (hx : IoRSR st K.ptU Locks s x) : PmRS st K Locks s x := by
+  refine pmRS_of_ptUS hx.1 (notSpecial_of_noGuestO ?_ h.ub hx.2.2)
+  rcases hx.2.1 with hr | ⟨o, ho, ex⟩
+  · exact fun ⟨v, hv⟩ => hr (hK.base.none v x hv)
+  · exact hks.ks_not hx.1.1 ho ex
 
 /-- **An alternative over `PmRS K` is one over `IoRSR (ptU K)`** (a64: x86_64 `alt_ptU` over `IoRS`). -/
-theorem alt_ptUR (h : GateEp st K s)
+theorem alt_ptUR (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (h : GateEp st K s)
     (Al : Alt st (PmRS st K Locks s) (OwnMap.cls K.toKLayout) (OwnMap.ko K.toKLayout m0) (· ∈ K.user) s s') :
     Alt st (IoRSR st K.ptU Locks s) (OwnMap.cls K.ptU) (OwnMap.ko K.ptU m0) (· ∈ K.ptU.user) s s' := by
-  refine ⟨Al.cpu, Al.ksb, Al.masks, fun x hx => Al.read x (pmRS_of_ptUR h hx), fun x _ hu hk => ?_⟩
+  refine ⟨Al.cpu, Al.ksb, Al.masks, fun x hx => Al.read x (pmRS_of_ptUR hK hks h hx), fun x _ hu hk => ?_⟩
   rw [cls_ptU]
   by_cases hp : PmRS st K Locks s x
   · rw [Al.read x hp]
@@ -141,13 +148,13 @@ variable {A : Type} {ar : machine.Arch A}
 /-! ## The declines (`dec`, `ra`, `ro`) -/
 
 /-- **`dec` of the PageMap slot** (`PmDecW`; a64: [J] `hK`, the layout facts of `mguard`'s lift). -/
-theorem pm_dec (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a64: [J] `hK`
+theorem pm_dec (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (number : I64) :  -- a64: [J] `hK`, `hks`
     PmDecW st ar number p K Locks μ (PmPreF st Cs Ω Sg Ac Locks p K μ) := by
   intro s a r hE h hr s' r' Al0 h'
   obtain ⟨hJ, hq, hG⟩ := hE
   have P0' := hq.1.1.1
   have P := P0'.ptU hG
-  have Al := alt_ptUR hG Al0
+  have Al := alt_ptUR hK hks hG Al0
   have hSeen := pm_seenR hJ hq P
   have G : Ag st (IoRSR st K.ptU Locks s) s s' := ⟨Al.ksb, Al.cpu, Al.read⟩
   have nC := (P.ndR (Locks := Locks) layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
@@ -183,19 +190,19 @@ theorem pm_dec (hA : P0.ArchTotal ar) (hK : RegionOKP K) (number : I64) :  -- a6
     exact handle_inv_dec_m hR hW h' hn
 
 /-- **`ra` of the PageMap slot** (`PmRaW`; no premise beyond `hA`). -/
-theorem pm_ra (hA : P0.ArchTotal ar) (number : I64) :
+theorem pm_ra (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (number : I64) :  -- a64: [J] `hK`, `hks`
     PmRaW st ar number p K Locks μ (PmPreF st Cs Ω Sg Ac Locks p K μ) := by
   intro s s' a r0 r hE Al0 h0 hr0 h
   obtain ⟨hJ, hq, hG⟩ := hE
   have P := hq.1.1.1.ptU hG
-  exact inv_ra_decR hA P (pm_seenR hJ hq P) (alt_ptUR hG Al0) h0 hr0 h
+  exact inv_ra_decR hA P (pm_seenR hJ hq P) (alt_ptUR hK hks hG Al0) h0 hr0 h
 
 /-- **`ro` of the PageMap slot** (`PmRoW` of the tree `R.invBodyPmG`; no premise beyond `hA`). -/
-theorem pm_ro (hA : P0.ArchTotal ar) (number : I64) :
+theorem pm_ro (hA : P0.ArchTotal ar) (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (number : I64) :  -- a64: [J] `hK`, `hks`
     PmRoW st ar number p K Locks μ (R.invBodyPmG number p) (PmPreF st Cs Ω Sg Ac Locks p K μ) := by
   intro s s' a r hE hac Al0 h
   have hp := pm_isProgOn (st := st) (Cs := Cs) (Ω := Ω) (Sg := Sg) (Ac := Ac) (Locks := Locks) (p := p)
-    (K := K) (μ := μ) hA number
+    (K := K) (μ := μ) hA hK number
   obtain ⟨r0, h0⟩ := inv_total (st := st) hA number p s a
   have hr0 : r0.1 ≠ true := by
     obtain ⟨b, z, c⟩ := r0
@@ -207,9 +214,9 @@ theorem pm_ro (hA : P0.ArchTotal ar) (number : I64) :
     rw [inv_hp hp (Narrow.self st) ⟨s, hE, Al0⟩ a]; exact h
   obtain ⟨hJ, hq, hG⟩ := hE
   have P := hq.1.1.1.ptU hG
-  have hg := inv_dec_guardRSR hA P (pm_seenR hJ hq P) (alt_ptUR hG Al0) h0 hr0 h'
+  have hg := inv_dec_guardRSR hA P (pm_seenR hJ hq P) (alt_ptUR hK hks hG Al0) h0 hr0 h'
   rw [inv_hp hp (Narrow.guard _ _ _) ⟨s, ⟨hJ, hq, hG⟩, Al0⟩ a] at hg
-  have hg2 := interp_mono (fun x hx => pmRS_of_ptUR hG hx) (fun _ _ => trivial) _ (pm_noZero number p) s' a _ hg
+  have hg2 := interp_mono (fun x hx => pmRS_of_ptUR hK hks hG hx) (fun _ _ => trivial) _ (pm_noZero number p) s' a _ hg
   exact once_of_guardG (fun w hw => hw.2.1) _ (pm_noZero number p) ∅ ∅ s' a _ hg2
 
 end prune

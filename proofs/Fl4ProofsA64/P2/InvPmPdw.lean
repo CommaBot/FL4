@@ -34,7 +34,8 @@ No named premise. New module; no existing statement changes.
 
 AArch64 copy (P2-A64I gen 7, `xtask/scripts/port_p2_a64.py`): `PmEx`, `pmEx_slots`, `PmRoot`, `PmPreG` only; `PmPreG`
 also holds **[J] `PmVs`** (the VSpace layout `VsLayA` at the start state, `P2/PteReachV.lean`, and no page table
-at address 0; x86_64 reads both off its P3 bundle). Left out (`-- a64: not ported`): the user-write stability
+at address 0; x86_64 reads both off its P3 bundle) and (gen 12) **[J] `VcKsA`**, **[J] `VcTabA`** (no VCPU word
+among the kernel globals, the ASID table in no VCPU; `P2/InvPmUb.lean`), as `GateEp` carries no `K.vcpus = ∅`. Left out (`-- a64: not ported`): the user-write stability
 half (`pmEx_wr`, `vsAg_userWr`, `pageEntry_userWr`, `pmRoot_wr`, `planMap_userWr`, `pm_pdwG`: P3 `SlJAt` / `VsAg`
 facts; the AArch64 path keeps `huf` [J]) and `LkOr0` / `lookup_extra_*` / `pmEx_of_plan` (P3 `Ipc.exAt` helpers).
 -/
@@ -117,10 +118,12 @@ def PmVs (K : KLayoutP) (s : S) : Prop :=
   ∃ (Pp Tb : Set U64) (Lv : U64 → Nat), VsLayA st K Pp Tb Lv s ∧ 0#u64 ∉ Tb
 
 variable (st) in
-/-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`). -/
+/-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`; gen 12: and the
+[J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`, in place of `GateEp`'s `K.vcpus = ∅`). -/
 def PmPreG (Cs Ω Sg Ac : Set U64) (Locks : S → U64 → Prop) (p : localinv.Plan) (K : KLayoutP) (m : U64 → U64)
     (s : S) : Prop :=
-  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s  -- a64: [J] `PmVs`
+  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s ∧  -- a64: [J] `PmVs`
+    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV  -- a64 (gen 12): [J] the VCPU placements
 
 -- a64: not ported pm_pdwG
 

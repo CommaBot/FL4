@@ -7,19 +7,23 @@ only, void at `K.vcpus = ∅`). AArch64's rule 8 gives another bound thread's re
 block reads the region-tagged `IoRSR (ptU K)` (`P2/InvDelPteIoR.lean`, gen 6) and writes only words that are no
 `Special` words:
 
-* `pmWS_of_ptUS`, **`pmRSU_ioRSR`** (`IoRSR (ptU K) ⊆ PmRSU` at a `GateEp` state), `pmRS_vsW` (a walk word off the PTE
-  set is a `PmRS` word: gate-owned, no `Special` word);
-* `IoPre.st_ns` (an unbound caller's `STATE` is no `Special` word), **`IoPre.ioWrPm`** (`IoWr` at `PmWSU`: the node,
+* `pmWS_of_ptUS`, **`pmRSU_ioRSR`** (`IoRSR (ptU K) ⊆ PmRSU` at a `GateEp` state, the rule-7 layout and `VcKsA`),
+  `pmRS_vsWV` (a walk word off the PTE set in no VCPU is a `PmRS` word: gate-owned, no `Special` word);
+* `IoPre.st_nsN` (an unbound caller's `STATE` is no `Special` word), **`IoPre.ioWrPm`** (`IoWr` at `PmWSU`: the node,
   the unbound caller's registers, its SC's ring and `CONSUMED` are no `Special` words);
 * **`pm_s2A`**: at a `PmPreG` entry, after the prefix and the checks (`InvChk`, decode state `s2`), the slot's Frame cap,
   `extra[0]`'s `Pml4` cap, `check_vspace` accepting at `s2`, the walk at `s2` reaching the plan's leaf `e` at the
   caller's `X2` (shift `PAGE_BITS`), and `e` a held PTE word in `PmRS` / `PmWS` (x86_64 `pm_s2`, over `pm_leafA` /
-  `pm_decWalkA`).
+  `pm_decWalkV`).
 
 No named premise. No existing statement changes.
 
 Gen 11: `pmRS_vsWV` (a walk word in no VCPU is a `PmRS` word, no `K.vcpus = ∅`), `IoPre.st_nsN`,
 `IoPre.ioWrPmN` (at `NsK`); `pmRS_vsW` / `IoPre.ioWrPm` are their instances.
+
+Gen 12 (Architect 05:53Z, in place, no `K.vcpus = ∅` versions kept): `pmRSU_ioRSR` takes [J] `hK : RegionOKP K` and
+[J] `hks : VcKsA` (gen 11's `pmRSU_ioRSRV`); `pmRS_vsW` and `IoPre.st_ns` are removed; `IoPre.ioWrPm`'s proof takes
+`NsK` from `nsK_of hK.base` (statement unchanged).
 -/
 import Fl4ProofsA64.P2.InvPmRunA
 open Aeneas Aeneas.Std Result
@@ -40,9 +44,11 @@ theorem pmWS_of_ptUS (hK : RegionOKP K) (hx : IoWS (st := st) K.ptU Locks s x) (
     PmWS st K Locks s x :=
   ⟨hx.1, wpermP_of_V hK (OwnMapV.wpermV_of_own hns hx.2)⟩
 
-/-- **`IoRSR (ptU K) ⊆ PmRSU`** at a `GateEp` state. -/
-theorem pmRSU_ioRSR (h : GateEp st K s) (hx : IoRSR st K.ptU Locks s x) : PmRSU st K Locks s x :=
-  pmRS_U (pmRS_of_ptUR h hx)
+/-- **`IoRSR (ptU K) ⊆ PmRSU`** at a `GateEp` state (gen 12: at the rule-7 layout and the [J] `VcKsA`, no
+`K.vcpus = ∅`; gen 11's `pmRSU_ioRSRV`). -/
+theorem pmRSU_ioRSR (hK : RegionOKP K) (hks : VcKsA K.toKLayoutV) (h : GateEp st K s)
+    (hx : IoRSR st K.ptU Locks s x) : PmRSU st K Locks s x :=
+  pmRS_U (pmRS_of_ptUR hK hks h hx)
 
 /-- (gen 11) **A walk word off the PTE set and in no VCPU is a `PmRS` word** (no `K.vcpus = ∅`). -/
 theorem pmRS_vsWV (hw : VsW K.toKLayout x) (hp : x ∉ K.ptes) (hv : ¬ ∃ v, InVcpu K.toKLayoutV v x) :
@@ -54,21 +60,6 @@ theorem pmRS_vsWV (hw : VsW K.toKLayout x) (hp : x ∉ K.ptes) (hv : ¬ ∃ v, I
   · rintro (h | ⟨t, ht, -⟩)
     · exact hv h
     · rw [hw.2.1] at ht; cases ht
-
-/-- A walk word off the PTE set is a `PmRS` word (gate-owned, no `Special` word). -/
-theorem pmRS_vsW (h : GateEp st K s) (hw : VsW K.toKLayout x) (hp : x ∉ K.ptes) : PmRS st K Locks s x :=
-  pmRS_vsWV hw hp fun ⟨_, hv⟩ => not_inVcpu_empty h.nv hv
-
-/-- An unbound caller's `STATE` is no `Special` word at a layout without VCPUs. -/
-theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.st_ns {K : KLayoutV}
-    (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) (nv : K.vcpus = ∅)
-    (hub : CurUnbound K.vcpuOf (L.curW s)) : ¬ Special K (stA (L.curW s)) := by
-  refine notSpecial_of nv fun t ht => ?_
-  rw [show stA (L.curW s) = OwnMap.fld (L.curW s) layout.tcb.STATE from rfl,
-    P.lay.tcbw _ (P.hT _ P.cT) layout.tcb.STATE (by rw [st_val]; omega) (by rw [st_val]; omega)] at ht
-  injection ht with ht
-  subst ht
-  exact hub
 
 /-- (gen 11) An unbound caller's `STATE` is no `Special` word at `NsK` (no `K.vcpus = ∅`). -/
 theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.st_nsN {K : KLayoutV}
@@ -102,7 +93,7 @@ theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.ioWrPmN (hK : RegionOKP K) (h : Gat
 /-- **`IoWr` at `PmWSU`** (module docstring). -/
 theorem _root_.Fl4ProofsA64.P2.PathObl.IoPre.ioWrPm (hK : RegionOKP K) (h : GateEp st K s)
     (P : IoPre st K.toKLayout T Cs Ω H Sg Rp Scs Nt Z Ac s) : IoWr st (PmWSU st K Locks s) Z s :=
-  P.ioWrPmN hK h (nsK_of_nv h.nv)
+  P.ioWrPmN hK h (nsK_of hK.base)
 
 end sets
 

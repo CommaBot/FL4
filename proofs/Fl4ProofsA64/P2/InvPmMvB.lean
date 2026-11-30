@@ -26,6 +26,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 the walk's words off the PTE set are read by `hRv` (x86_64: cut by `G`, `hGv`); the buffer words are the [J] premise
 `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`); `move`'s check lifts by `stepOKV_of_stepOK hK.base` (x86_64
 `stepOKV_ofOwnPm`, `K.vcpus = ∅`). A line `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccG2C`'s `hRv` asks only `VsW` words in no VCPU (`pm_decWalkV`), `pmRSU_ioRSR` / `pm_isProgOn` take [J] `hK`
+and the `VcKsA` of `PmPreG`.
 -/
 import Fl4ProofsA64.P2.InvPmMvA
 import Fl4ProofsA64.P2.InvAccGenR
@@ -68,7 +71,7 @@ theorem pmAccG2C (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageI
     (hGn : ∀ o : U64, o.val < 4288 → G (L.nodeAt s (L.cpu s) o))
     (hGr : ∀ r : U64, r.val < 384 → G (regA (L.curW s) r))
     (hGs : ∀ q ∈ K.slots, G q ∧ G (core.num.U64.wrapping_add q 8#u64))
-    (hRv : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → R b)  -- a64: the AArch64 walk's words (x86_64 `hGv`)
+    (hRv : ∀ b, VsW K.toKLayout b → b ∉ K.ptes → (¬ ∃ v, InVcpu K.toKLayoutV v b) → R b)  -- a64: the AArch64 walk's words (x86_64 `hGv`; gen 12: in no VCPU)
     (hGst : G (stA (L.curW s))) (hGsc : G (scA (L.curW s))) (hGiq : G (inqA (L.curW s)))
     (hGm : G (maxA (L.cscW s))) (hGi : G (core.num.U64.wrapping_add (L.curW s) 3512#u64))
     (hGf : G (core.num.U64.wrapping_add (L.ksb s) layout.ks.FEATURES))
@@ -87,7 +90,7 @@ theorem pmAccG2C (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageI
   -- the decode's first reads and its walk on `gS`, cut by `G`
   obtain ⟨-, -, hargs, x0', root', rasid', hx0', hcxg, hcx', -⟩ :=
     pm_decRdC (gS := gS) hA hE0 C hR hGn hGr hGs
-  have hWk := pm_decWalkA (R := R) (gS := gS) hA hE0 C hRv  -- a64: the AArch64 walk
+  have hWk := pm_decWalkV (R := R) (gS := gS) hA hE0 C hRv  -- a64: the AArch64 walk
   rw [hx0] at hx0'
   have ex0 : x0' = x0 := by have := ok_inj_ff hx0'; simpa using this.symm
   subst ex0
@@ -292,7 +295,7 @@ theorem pmAccG2 (hA : P0.ArchTotal ar) {s : S} {a : A} {info : msginfo.MessageIn
     ∀ z, invRep st (L.curW s) y.2.1 y.2.2 y.1 = ok z → invRep gS (L.curW s) y.2.1 y.2.2 y.1 = ok z :=
   pmAccG2C (G := fun _ => True) hA hE (fun b h _ => hR b h) hRu (fun b _ _ h => hRe b h) hW hsw hc0 hW8 hWu
     (fun b h _ => hWe b h) hbuf (fun _ _ => trivial) (fun _ _ => trivial) (fun _ _ => ⟨trivial, trivial⟩)
-    (fun b hb hp => hRe b (pmRS_vsW hE.1.2.2 hb hp)) trivial trivial trivial trivial trivial trivial emi C hcap hy
+    (fun b hb hp hv => hRe b (pmRS_vsWV hb hp hv)) trivial trivial trivial trivial trivial trivial emi C hcap hy
 
 end acc
 

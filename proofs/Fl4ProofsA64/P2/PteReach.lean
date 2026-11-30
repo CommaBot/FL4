@@ -17,7 +17,8 @@ are the walks at `memSt` on its memory. Unlike x86_64 there is no `USER_TOP` fil
 `small_page_entry` has none, and a high-window leaf lies above it.
 
 * **`regionOKP_R`**, **`userOKP_R`**, `ptesR_ks`: by the filters, the serial step's PTE facts hold for any `m`;
-* `GateW` / **`gateW_of_region`** (x86_64 `P2/E2EPJEp.lean`): a region-`.none` word off the PTE set is the gate's
+* `GateW` / **`gateW_of_region`** (x86_64 `P2/E2EPJEp.lean`; gen 12: in no VCPU, no `K.vcpus = ∅`, and
+  `not_inVcpu_empty` removed): a region-`.none` word off the PTE set is the gate's
   under `ownP` at a layout without VCPUs; `rpermP_gate` (x86_64 `P2/PteLockRS.lean`).
 
 x86_64's section 3 (`GateAg`, `walk_agree`, `ptesR_sub`, `ptesR_of_run`) is over P3 bundle states (`SlJAtZ`) and is
@@ -124,22 +125,17 @@ theorem ptesR_ks {K : KLayoutP} {m : U64 → U64} {o : U64} (ho : o.val < 223488
 
 /-! ## Gate words -/
 
-theorem not_inVcpu_empty {K : KLayoutV} (h : K.vcpus = ∅) {v b : U64} : ¬ InVcpu K v b := fun hv => by
-  have h1 : v ∈ K.vcpus := hv.1
-  rw [h] at h1
-  simp at h1
-
 /-- `x` is the gate's under `ownP K` at every memory. -/
 def GateW (K : KLayoutP) (x : U64) : Prop := ∀ m, ownP K m x = .gate
 
-/-- **A region-`.none` word off the PTE set is `GateW`** at a layout without VCPUs (no bound-guest word either: a
-guest word lies in a TCB's region). -/
+/-- **A region-`.none` word off the PTE set and in no VCPU is `GateW`** (no bound-guest word either: a guest word
+lies in a TCB's region; gen 12: `hv` in place of `K.vcpus = ∅`, gen 11's `gateW_of_regionV` folded in). -/
 theorem gateW_of_region {K : KLayoutP} {x : U64} (hr : OwnMap.region K.toKLayout x = .none) (hp : x ∉ K.ptes)
-    (nv : K.vcpus = ∅) : GateW K x := by
+    (hv : ¬ ∃ v, InVcpu K.toKLayoutV v x) : GateW K x := by
   intro m
   have hs : ¬ Special K.toKLayoutV x := by
-    rintro (⟨v, hv⟩ | ⟨t, ht, -⟩)
-    · exact not_inVcpu_empty nv hv
+    rintro (h | ⟨t, ht, -⟩)
+    · exact hv h
     · rw [hr] at ht; cases ht
   rw [ownP_off hp, OwnMapV.ownV_off hs]
   unfold OwnMap.own

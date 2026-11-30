@@ -19,6 +19,9 @@ AArch64 copy (P2-A64I gen 8, `xtask/scripts/port_p2_a64.py`): the decode is AArc
 rule 8: the walk reads the tagged `IoRSR (ptU K) s` (`pmRSU_ioRSR`, the `…R` `IoPre` lemmas, `invCM_hmidR`);
 `pmFinG`'s buffer words are the [J] premise `hbuf : InvBufJ8` (x86_64: P3 `invBufJ8_of`). A line
 `-- a64: not ported` marks a declaration left out; other deltas are marked `-- a64:`.
+Gen 12 (Architect 05:53Z, in place): no `K.vcpus = ∅` (`GateEp` drops it, `PmPreG` carries the [J] `VcKsA` / `VcTabA`);
+`pmAccN`, `pm_tailOnce`, `pm_decOnce`, `pm_entOnce` take [J] `hK`, `pm_replyOnce` [J] `hK` and `hks`
+(`pmRSU_ioRSR`, `nsK_of hK.base`); `pm_roAG`'s statement is unchanged.
 -/
 import Fl4ProofsA64.P2.InvPmRoC
 import Fl4ProofsA64.P2.OnceIte  -- a64: `once_ite0`
@@ -39,7 +42,7 @@ variable {K : KLayoutP} {Cs Ω Sg Ac : Set U64} {Locks : S → U64 → Prop}
 variable {A : Type} {ar : machine.Arch A}
 
 /-- **`Once` of an accepted PageMap run at its entry** (module docstring). -/
-theorem pm_entOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ : U64 → U64}
+theorem pm_entOnce (hA : P0.ArchTotal ar) (hK : RegionOKP K) {number : I64} {p : localinv.Plan} {μ : U64 → U64}
     (hbuf : ∀ s, PmPreG st Cs Ω Sg Ac Locks p K μ s → InvBufJ8 st K.toKLayout s) :  -- a64: [J]
     ∀ s (a : A) r, PmPreG st Cs Ω Sg Ac Locks p K μ s →
       (∃ s1 a1, syscall.handle_invocation_local st ar s a number p = ok (true, s1, a1)) →
@@ -48,11 +51,12 @@ theorem pm_entOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ
   intro s a r hE hac h
   obtain ⟨sA, aA, h0⟩ := hac
   have hG := hE.1.2.2
+  have hks : VcKsA K.toKLayoutV := hE.2.2.2.2.1  -- a64 (gen 12): [J] `VcKsA`
   have hJ := hE.1.1
   have hq := hE.1.2.1
   have P := hq.1.1.1.ptU hG
   have hR0 : ∀ q, IoRSR st K.ptU Locks s q → PmRSU st K Locks s q ∧ q ∉ K.user :=
-    fun q hq => ⟨pmRSU_ioRSR hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`
+    fun q hq => ⟨pmRSU_ioRSR hK hks hG hq, fun hu => hq.1.2.1 (Or.inl hu)⟩  -- a64: `IoRSR`
   have hW0 : ∀ q, IoRSR st K.ptU Locks s q → q ∉ K.user := fun q hq hu => hq.1.2.1 (Or.inl hu)  -- a64
   obtain ⟨-, -, -, -, -, -, hsl, -, hlk, -⟩ := pm_core hq
   have hf := P.lay.slotf _ hsl  -- a64: `VmLayA` splits x86_64 `slot8`
@@ -283,7 +287,7 @@ theorem pm_entOnce (hA : P0.ArchTotal ar) {number : I64} {p : localinv.Plan} {μ
   rw [hi4] at ei4
   rw [hb2] at eb2
   rw [hb3] at eb3
-  exact pm_decOnce hA hE (hbuf s hE) ⟨sA, aA, h0⟩ emi ⟨enx, es1, eu, ei3, ei4, eb2, eb3⟩ ecap hR Wd15
+  exact pm_decOnce hA hK hE (hbuf s hE) ⟨sA, aA, h0⟩ emi ⟨enx, es1, eu, ei3, ei4, eb2, eb3⟩ ecap hR Wd15
 
 end walk
 

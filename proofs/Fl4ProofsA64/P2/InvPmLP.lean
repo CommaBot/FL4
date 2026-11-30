@@ -314,11 +314,11 @@ def PmQ (Cs Ω Sg Ac : Set U64) (Locks : S → U64 → Prop) (p : localinv.Plan)
     ∀ (i : Nat) (x : U64), i < p.n.val → p.locks.val[i]? = some x → Locks s x
 
 variable (st) in
-/-- **The epoch data at a start state**: the invoking thread unbound (a64), no VCPU, the PTE set is the reachability convention of a memory `m1`,
+/-- **The epoch data at a start state**: the invoking thread unbound (a64; gen 12: VCPUs allowed), the PTE set is the reachability convention of a memory `m1`,
 and `s` agrees with `m1` on the aligned non-user gate words. -/
 def GateEp (K : KLayoutP) (s : S) : Prop :=
   CurUnbound K.vcpuOf (L.curW s) ∧  -- a64: [P] the invoking thread is unbound (`P2/CurUnbound.lean`)
-  ∃ m1 : U64 → U64, (K.vcpus = ∅ ∧ K.ptes = ptesR K m1) ∧
+  ∃ m1 : U64 → U64, K.ptes = ptesR K m1 ∧  -- a64 (gen 12): VCPUs allowed (x86_64 `K.vcpus = ∅`)
     ∀ x, GateW K x → Aligned x → x ∉ K.user → L.mem s x = m1 x
 
 /-- (a64) The invoking thread of a `GateEp` state is unbound. -/

@@ -688,7 +688,6 @@ import Fl4ProofsA64.P2.OnceMeet
 import Fl4ProofsA64.P2.InvURoTrA
 import Fl4ProofsA64.P2.InvDelPteDecOnceA
 import Fl4ProofsA64.P2.InvDelPteLPA
-import Fl4ProofsA64.P2.InvGateEpV
 import Fl4ProofsA64.P2.FootTimerFirePre
 import Fl4ProofsA64.P2.FootTimerFireQ
 import Fl4ProofsA64.P2.FootTimerFireLk
