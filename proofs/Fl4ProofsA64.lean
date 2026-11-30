@@ -924,6 +924,7 @@ import Fl4ProofsA64.P3.VsMapA
 import Fl4ProofsA64.P3.VsMapPageA
 import Fl4ProofsA64.P3.VsMapJA
 import Fl4ProofsA64.P3.TabOffW1A
+import Fl4ProofsA64.P3.TabNewA
 import Fl4ProofsA64.P2.E2EPCutA
 import Fl4ProofsA64.P2.E2EPA
 import Fl4ProofsA64.P2.E2EPCutVA
@@ -964,4 +965,5 @@ import Fl4ProofsA64.P3.ExtVsWalkA
 import Fl4ProofsA64.P3.ExtVsUnmapA
 import Fl4ProofsA64.P3.ExtVsTopA
 import Fl4ProofsA64.P3.ExtVsHitA
+import Fl4ProofsA64.P3.FinVsA
 import Fl4ProofsA64.P3.ExtVsDefA

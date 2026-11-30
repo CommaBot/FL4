@@ -28,8 +28,14 @@ Gen 22 (ruling 20:56Z items 1–2):
 * **`MapJA`** (the lift's obligation in the maps' generalized posts) and **`map_finJA`**: from `restart_setcapJA`'s
   `JAtZAX` and tree, the descriptor write gives `JAtZAX` and the tree after it (`TabOffA` read at the entry state).
 
-Decode-site hypothesis: `TabOffA` (gen 21). No named premise. No existing statement changed (gen 21's three
-declarations moved, statements unchanged).
+Gen 23 (ruling 21:26Z item 1): `FootA.monoA` (the footprint grows with the object sets; `FootA.s1_monoA` now its
+corollary, statement unchanged), **`TabOffA.liftA`** (`TabOffA` at new Stage-1 ghosts `S1'` / `Lv'` and a state with
+the same `ksb` / `cpu`). **Changed statements (forced, strengthened):** `MapJA`'s conclusion and `map_finJA`'s add
+`L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s` (the post state's kernel-state base and core are the entry's), which
+`P3/TabNewA`'s `pt_map_jTA` needs to carry `TabOffA` to the post state; `PtMapPostGA` / `PgMapRelGA` (gen 22) inherit
+it; the statements of `pt_map_refinesA`, `page_map_refinesA`, `pt_map_jA`, `page_map_jA` are unchanged.
+
+Decode-site hypothesis: `TabOffA` (gen 21). No named premise.
 -/
 import Fl4ProofsA64.P3.FrontEndExtraA
 import Fl4ProofsA64.P3.VsUnmapA
@@ -177,36 +183,60 @@ theorem FootA.of_ksA {Z : XSetsA} {s s' : S} (hks : L.ksb s' = L.ksb s) (hcpu : 
     | vs w hw => exact .vs w (by rw [hks]; exact hw)
     | ext w hw => exact .ext w hw
 
-/-- The footprint without the Stage-1 tables is part of the footprint. -/
-theorem FootA.s1_monoA {Z : XSetsA} {s : S} {w : U64} (h : FootA (L := L) { Z with S1 := ∅ } s w) :
-    FootA (L := L) Z s w := by
+/-- (gen 23) **The footprint grows with the object sets** (the typed heap and the cores fixed). -/
+theorem FootA.monoA {Z Z' : XSetsA} {s : S} {w : U64} (hth : Z'.th = Z.th) (hCs : Z'.Cs = Z.Cs)
+    (hT : Z.T ⊆ Z'.T) (hC : Z.C ⊆ Z'.C) (hV : Z.V ⊆ Z'.V) (hPp : Z.Pp ⊆ Z'.Pp) (hS1 : Z.S1 ⊆ Z'.S1)
+    (hY : Z.Y ⊆ Z'.Y) (hX : Z.X ⊆ Z'.X) (hT2 : Z.T2 ⊆ Z'.T2) (h : FootA (L := L) Z s w) :
+    FootA (L := L) Z' s w := by
   cases h with
-  | slot y w hy hw => exact .slot y w hy hw
+  | slot y w hy hw => exact .slot y w (by rw [hth]; exact hy) hw
   | nslot w h =>
     refine .nslot w ?_
     cases h with
-    | node c w hc hw => exact .node c w hc hw
+    | node c w hc hw => exact .node c w (by rw [hCs]; exact hc) hw
     | cur w hw => exact .cur w hw
-    | tcb t w ht hw => exact .tcb t w ht hw
-    | sc c hc => exact .sc c hc
-    | vcpu v w hv hw => exact .vcpu v w hv hw
+    | tcb t w ht hw => exact .tcb t w (hT ht) hw
+    | sc c hc => exact .sc c (hC hc)
+    | vcpu v w hv hw => exact .vcpu v w (hV hv) hw
     | irq i hi => exact .irq i hi
     | cur2 w hw => exact .cur2 w hw
     | glob w hw => exact .glob w hw
-    | tcb2 t w ht hw => exact .tcb2 t w ht hw
-    | sc2 c hc => exact .sc2 c hc
-    | ext w hw => exact .ext w hw
+    | tcb2 t w ht hw => exact .tcb2 t w (hT ht) hw
+    | sc2 c hc => exact .sc2 c (hC hc)
     | vs w hw =>
       refine .vs w ?_
       cases hw with
       | asid hi h => exact .asid hi h
-      | pool p lo hp h => exact .pool p lo hp h
-      | pt p i hp h => exact absurd hp (Set.notMem_empty _)
-      | high y i hy h => exact .high y i hy h
+      | pool p lo hp h => exact .pool p lo (hPp hp) h
+      | pt p i hp h => exact .pt p i (hS1 hp) h
+      | high y i hy h => exact .high y i (hY hy) h
+    | ext w hw =>
+      refine .ext w ?_
+      cases hw with
+      | s2lo r i hr hi => exact .s2lo r i (hX hr) hi
+      | s2hi r i hr hi => exact .s2hi r i (hX hr) hi
+      | s2pt t i ht hi => exact .s2pt t i (hT2 ht) hi
+      | wl0 y hy => exact .wl0 y (hY hy)
+      | wlo y i hy hi => exact .wlo y i (hY hy) hi
+
+/-- The footprint without the Stage-1 tables is part of the footprint. -/
+theorem FootA.s1_monoA {Z : XSetsA} {s : S} {w : U64} (h : FootA (L := L) { Z with S1 := ∅ } s w) :
+    FootA (L := L) Z s w :=
+  FootA.monoA (Z := { Z with S1 := ∅ }) rfl rfl (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h)
+    (fun _ h => absurd h (Set.notMem_empty _)) (fun _ h => h) (fun _ h => h) (fun _ h => h) h
 
 theorem TabOffA.of_ksA {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {p : U64} (T : TabOffA (L := L) Z m s p)
     (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s) : TabOffA (L := L) Z m s' p :=
   ⟨fun i hi h => T.mem i hi (FootA.of_ksA hks.symm hcpu.symm h), T.obj⟩
+
+/-- (gen 23) **`TabOffA` at new Stage-1 ghosts and a state with the same `ksb` / `cpu`** (it reads neither `S1` nor
+`Lv`: both are emptied or unread in `FootA` / `RelPA` at `{Z with S1 := ∅}`). -/
+theorem TabOffA.liftA {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {p : U64} (T : TabOffA (L := L) Z m s p)
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s) (S1' : Set U64) (Lv' : U64 → Nat) :
+    TabOffA (L := L) { Z with S1 := S1', Lv := Lv' } m s' p :=
+  ⟨fun i hi h => T.mem i hi (FootA.monoA (Z := { Z with S1 := ∅, Lv := Lv' }) rfl rfl (fun _ h => h) (fun _ h => h)
+    (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h)
+    (FootA.of_ksA hks.symm hcpu.symm h)), T.obj⟩
 
 /-- The arch state enters `JAtZAX` only through `XTopAtA.ar`. -/
 theorem JAtZAX.of_arA (J : JAtZAX (L := L) AR Z s a σ m) {a' : A} (h : AR a' Z.hw) :
@@ -374,12 +404,12 @@ theorem JAtZAX.of_pteWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp 
 
 /-- **The lift's obligation** (module docstring): under the call-site MDB tree at `OS`, the null non-relation slots,
 every Stage-1 table off the non-Stage-1 footprint and the extra condition `hc`, `JAtZAX` at the ghosts `Z'` and the
-tree hold at the outcome. -/
+tree hold at the outcome (gen 23: and its `ksb` / `cpu` are the entry's, so `TabOffA` carries over, `TabOffA.liftA`). -/
 def MapJA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (m : Fl4SpecA64.McState) (s : S) (hc : Prop)
     (Z' : XSetsA) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) : Prop :=
   TreeA st OS Z.G.chains Z.G.par s → (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) →
     (∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) → hc →
-    JAtZAX (L := L) AR Z' s' a' σ' m ∧ TreeA st OS Z.G.chains Z.G.par s'
+    JAtZAX (L := L) AR Z' s' a' σ' m ∧ TreeA st OS Z.G.chains Z.G.par s' ∧ L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s
 
 /-- **The descriptor write after `restart_setcapJA`** (module docstring). -/
 theorem map_finJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {s2 s3 : S} {σ2 σ3 : Fl4SpecA64.State Unit}
@@ -391,11 +421,12 @@ theorem map_finJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {s
     {t' : Fl4SpecA64.PT} (hms : MsA (ptSetA σ2 (specPtr p) t') σ3)
     {S1' : Set U64} {Lv' : U64 → Nat} (hT : ∀ q ∈ S1', q ∈ Z.S1 ∨ (q ∉ S2PgE Z.X Z.T2 ∧ q ∉ Z.Y))
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s3) (L.ksb s3) σ3) :
-    JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+    JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+      L.ksb s3 = L.ksb s ∧ L.cpu s3 = L.cpu s := by
   have hN : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s2 c o) :=
     fun c hc o h1 h2 => by rw [nodeAt_ksb hks2]; exact bxi_nodes E.sys.ent.bxi c hc o h1 h2
   exact ⟨J2.of_pteWriteA hp (T.of_ksA hks2 hcpu2) hi (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hks hcpu hm hms hT VR,
-    tree_tabWriteA E.sys.ent.os hT2 (E.ap.vs _ (.pt p i hp hi)).1 hm⟩
+    tree_tabWriteA E.sys.ent.os hT2 (E.ap.vs _ (.pt p i hp hi)).1 hm, hks.trans hks2, hcpu.trans hcpu2⟩
 
 end
 

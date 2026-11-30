@@ -97,7 +97,8 @@ theorem PtMapPostGA.liftA {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U
     (hc : ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y) :
     ∀ {res}, PtMapPostGA (L := L) AR Z OS m ptr σ D s a res → PtMapJPostA (L := L) AR Z OS m ptr σ D s a res
   | (.Err _, _, _), h => h
-  | (.Ok (), _, _), ⟨h1, iv, h2, σ1, h3, σ', n, h4, _, h6⟩ => ⟨h1, iv, h2, σ1, h3, σ', n, h4, h6 hT hnul hTO hc⟩
+  | (.Ok (), _, _), ⟨h1, iv, h2, σ1, h3, σ', n, h4, _, h6⟩ =>
+    ⟨h1, iv, h2, σ1, h3, σ', n, h4, (h6 hT hnul hTO hc).1, (h6 hT hnul hTO hc).2.1⟩
 
 /-- **The page map's outcome with `JAtZAX`** (module docstring; x86 `frame_map_rel` lifted by `JAtZ.vsStepJ`). -/
 def PgMapJA (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
@@ -119,7 +120,8 @@ theorem PgMapRelGA.liftA {ar : machine.Arch A} {AR : A → HwRootA → Prop} (K 
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
     (h : PgMapRelGA (L := L) ar AR Z OS m σ D s a r) : PgMapJA (L := L) ar AR Z OS m σ D s a r :=
   h.imp_right fun ⟨s', hF, iv, h2, σ1, h3, σ', h4, _, h6⟩ => ⟨s', iv, h2, σ1, h3, σ', h4,
-    WP.spec_mono (hF.arA K ha) fun _ ⟨a', hx, ha'⟩ => ⟨a', hx, h6 a' ha' hT hnul hTO trivial⟩⟩
+    WP.spec_mono (hF.arA K ha) fun _ ⟨a', hx, ha'⟩ =>
+      ⟨a', hx, (h6 a' ha' hT hnul hTO trivial).1, (h6 a' ha' hT hnul hTO trivial).2.1⟩⟩
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
