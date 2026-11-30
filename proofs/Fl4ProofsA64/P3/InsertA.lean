@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64-P3 S3 gen 6, ruling 11:49Z step 2): **the joint `cap_insert` leaf: FL4's `cdt::insert` refines l4v
-`cap_insert`** (CSpace_A, nondeterministic spec, `Z = Unit`) between two CNode slots of the typed heap, **both the
+`cap_insert`** (CSpace_A, nondeterministic spec, `Z = Unit`) between two slots of the typed heap (gen 8: CNode or TCB slots), **both the
 child and the sibling case** (ruling q3, as x86 `InsertRefine`): the ghost parent of `dest` is
 `if b then some src else par src` with `b = decide (shouldBeParentOf …)` (`insBA`), with the whole `JAtZAX` carried.
 
@@ -22,7 +22,7 @@ child and the sibling case** (ruling q3, as x86 `InsertRefine`): the ghost paren
 * **`cap_insert_jA`**: at `JEntA`, the whole `JAtZAX` at `insGA` (`JAtZAX.of_slotWrites`, `footN_offA`, the write set
   from A64 P1's `cdt.insert_with_cap.lrF` at `osokA`), `SInvXA` when the cap may go into `dest` (`CapOkA`).
 
-Not here: TCB slots. Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
+Gen 8: CNode or TCB slots (`AbsSlotA`, `StateRelA.setAbsA` / `getAbsA`). Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
 -/
 import Fl4ProofsA64.P3.SwapA
 open Aeneas Aeneas.Std Result
@@ -567,132 +567,123 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 open Classical in
 set_option maxHeartbeats 4000000 in
-/-- **FL4's `cdt::insert` refines l4v `cap_insert`** between two CNode slots, child or sibling (module docstring;
+/-- **FL4's `cdt::insert` refines l4v `cap_insert`** between two slots of the typed heap (gen 8: CNode or
+TCB slots, `AbsSlotA`), child or sibling (module docstring;
 x86 `insert_refines`). -/
 theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} (s : S) (σ : State Unit)
     (G : MdbGhostA) (hR : StateRelA th (L.mem s) σ) (hC : CdtRelA st th s σ G) (hP : PlaceA th kb)
     (hO : OSOK T Ω Sg OS) (hT : TreeA st OS G.chains G.par s) (hsub : ∀ y, IsSlotA th y → y ∈ OS)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA th y → capA st s y = .Null)
-    {ps : U64} {rs : Nat} (hps : th ps = some (.cnode rs)) {ids : List Bool} (hls : ids.length = rs)
-    {pd : U64} {rd : Nat} (hpd : th pd = some (.cnode rd)) {idd : List Bool} (hld : idd.length = rd)
-    (hsn : capAtA (L.mem s) (cslotAddrA (ps.bv, ids)) ≠ .Null)
-    (hdn : capAtA (L.mem s) (cslotAddrA (pd.bv, idd)) = .Null)
-    (hdc : obj.sext48 (cslotAddrA (pd.bv, idd)) = ok (cslotAddrA (pd.bv, idd)))
+    {ss sd : CslotPtr} (hAs : AbsSlotA th ss) (hAd : AbsSlotA th sd)
+    (hsn : capAtA (L.mem s) (cslotAddrA ss) ≠ .Null)
+    (hdn : capAtA (L.mem s) (cslotAddrA sd) = .Null)
+    (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} (hwf : CapWfA nc) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
-    (hal : UA nc (capA st s (cslotAddrA (ps.bv, ids))))
-    (hk : SameBadgeKindA nc (capA st s (cslotAddrA (ps.bv, ids))))
-    (hut : isUtA (capA st s (cslotAddrA (ps.bv, ids))) = true →
-      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc G.par y (cslotAddrA (ps.bv, ids)))
-    (hub : isUtA (capA st s (cslotAddrA (ps.bv, ids))) = true →
-      insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))) = true)
-    (hsib : insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))) = false →
-      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc G.par y (cslotAddrA (ps.bv, ids))) :
-    cdt.insert st s nc (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd)) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) (ps.bv, ids) (pd.bv, idd) σ).1 ∧
+    (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
+    (hut : isUtA (capA st s (cslotAddrA ss)) = true →
+      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc G.par y (cslotAddrA ss))
+    (hub : isUtA (capA st s (cslotAddrA ss)) = true →
+      insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true)
+    (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
+      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc G.par y (cslotAddrA ss)) :
+    cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
         StateRelA th (L.mem s') σ' ∧
-        CdtRelA st th s' σ' (insGA G (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd))
-          (insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))) ∧
-        TreeA st OS (insG (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd)) G.chains)
-          (insGA G (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd))
-            (insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))).par s' ∧
+        CdtRelA st th s' σ' (insGA G (cslotAddrA ss) (cslotAddrA sd)
+          (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) ∧
+        TreeA st OS (insG (cslotAddrA ss) (cslotAddrA sd) G.chains)
+          (insGA G (cslotAddrA ss) (cslotAddrA sd)
+            (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))).par s' ∧
         SpecSlotA σ σ' ∧
         ∀ y, IsSlotA th y → capAtA (L.mem s') y = capAtA (L.mem s) y ∨ capAtA (L.mem s') y = nc ∨
           ∃ p b i e, capAtA (L.mem s') y = .Untyped p b i e ⦄ := by
-  have hAs : AbsSlotA th (ps.bv, ids) := ⟨ps, rfl, Or.inl (by rw [hls]; exact hps)⟩
-  have hAd : AbsSlotA th (pd.bv, idd) := ⟨pd, rfl, Or.inl (by rw [hld]; exact hpd)⟩
   have hsS := hAs.isSlot hP
   have hdS := hAd.isSlot hP
-  have hsG : cslotAddrA (ps.bv, ids) ∈ G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hsS, hsn⟩
-  have hdG : cslotAddrA (pd.bv, idd) ∉ G.chains.flatten := fun m => ((hT.lk.members _).1 m).2 hdn
-  have hsd : cslotAddrA (ps.bv, ids) ≠ cslotAddrA (pd.bv, idd) := fun e => hdG (e ▸ hsG)
-  have hne : (ps.bv, ids) ≠ (pd.bv, idd) := fun e => hsd (by rw [e])
+  have hsG : cslotAddrA ss ∈ G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hsS, hsn⟩
+  have hdG : cslotAddrA sd ∉ G.chains.flatten := fun m => ((hT.lk.members _).1 m).2 hdn
+  have hsd : cslotAddrA ss ≠ cslotAddrA sd := fun e => hdG (e ▸ hsG)
+  have hne : ss ≠ sd := fun e => hsd (by rw [e])
   have F := hT.lk.lkF hO.nz
   have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
-  obtain ⟨css, hks, hwfs, hss⟩ := hR.cnode ps rs hps
-  obtain ⟨csd, hkd, hwfd, hsdd⟩ := hR.cnode pd rd hpd
-  obtain ⟨asc, hsA, hsrel⟩ := hss ids hls
-  obtain ⟨adc, hdA, hdrel⟩ := hsdd idd hld
-  have hasc : absCapA (capA st s (cslotAddrA (ps.bv, ids))) = asc := hsrel.2
+  obtain ⟨asc, hgs, hsrel⟩ := hR.getAbsA hAs
+  obtain ⟨adc, hgd, hdrel⟩ := hR.getAbsA hAd
+  have hasc : absCapA (capA st s (cslotAddrA ss)) = asc := hsrel.2
   have hadc : adc = .nullCap := by
-    rw [← hdrel.2]; show absCapA (capAtA (L.mem s) (cslotAddrA (pd.bv, idd))) = _; rw [hdn]; rfl
+    rw [← hdrel.2]; show absCapA (capAtA (L.mem s) (cslotAddrA sd)) = _; rw [hdn]; rfl
   subst hasc hadc
-  have hgs := getCap_cnode_memA hks hwfs hsA
-  have hgd := getCap_cnode_memA hkd hwfd hdA
-  have hv : revFA nc (capA st s (cslotAddrA (ps.bv, ids))) =
-      decide (Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids))))) := by
+  have hv : revFA nc (capA st s (cslotAddrA ss)) =
+      decide (Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA (capA st s (cslotAddrA ss)))) := by
     rw [Bool.eq_iff_iff]; simp only [decide_eq_true_eq]; exact revFA_spec _ _ hk hwf
   unfold cdt.insert
   rw [capA_eq, bind_ok]
   refine WP.spec_mono (WP.spec_and (WP.spec_and (insWC_treeGA hO hT hsG (hsub _ hdS) hdn hdc rfl hw hn hal hut
-    (insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids))))) hub hsib)
+    (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss)))) hub hsib)
     (cdt.insert_with_cap.lr hO (LR.self s) (hsub _ hsS) (hsub _ hdS) hsd hdc rfl hsn hw
       (fun h => inOS _ (F.nxm _ hsG h))))
     (insWC_walkA hO (hsub _ hsS) (hsub _ hdS) hsd rfl hw (fun h => inOS _ (F.nxm _ hsG h)))) ?_
   rintro s' ⟨⟨hT', -, ed, -, -, ek, -⟩, hb, hdb, hfu, hnf⟩
   -- the memory with `dest`'s cap words from before
-  have hm1 : ∀ y, IsSlotA th y → y ≠ cslotAddrA (ps.bv, ids) →
-      capAtA (mixA (L.mem s) (L.mem s') (cslotAddrA (pd.bv, idd))) y = capAtA (L.mem s) y := by
+  have hm1 : ∀ y, IsSlotA th y → y ≠ cslotAddrA ss →
+      capAtA (mixA (L.mem s) (L.mem s') (cslotAddrA sd)) y = capAtA (L.mem s) y := by
     intro y hy hys
-    by_cases e : y = cslotAddrA (pd.bv, idd)
+    by_cases e : y = cslotAddrA sd
     · rw [e]; exact capAt_mixA_self _ _ _
     · rw [capAt_mixA_other _ _ (slot_ne8 hP hdS hy e)]; exact ek y (hsub y hy) hys e
-  have hms : capAtA (mixA (L.mem s) (L.mem s') (cslotAddrA (pd.bv, idd))) (cslotAddrA (ps.bv, ids)) =
-      capA st s' (cslotAddrA (ps.bv, ids)) := capAt_mixA_other _ _ (slot_ne8 hP hdS hsS hsd)
+  have hms : capAtA (mixA (L.mem s) (L.mem s') (cslotAddrA sd)) (cslotAddrA ss) =
+      capA st s' (cslotAddrA ss) := capAt_mixA_other _ _ (slot_ne8 hP hdS hsS hsd)
   -- `set_untyped_cap_as_full`
   obtain ⟨σ1, h1, hR1, hSS1, hk1⟩ : ∃ σ1, ((), σ1) ∈ (Fl4SpecA64.setUntypedCapAsFull (Z := Unit)
-      (absCapA (capA st s (cslotAddrA (ps.bv, ids)))) (absCapA nc) (ps.bv, ids) σ).1 ∧
-      StateRelA th (mixA (L.mem s) (L.mem s') (cslotAddrA (pd.bv, idd))) σ1 ∧ SpecSlotA σ σ1 ∧
+      (absCapA (capA st s (cslotAddrA ss))) (absCapA nc) ss σ).1 ∧
+      StateRelA th (mixA (L.mem s) (L.mem s') (cslotAddrA sd)) σ1 ∧ SpecSlotA σ σ1 ∧
       σ1.cdt = σ.cdt ∧ σ1.isOriginalCap = σ.isOriginalCap := by
-    by_cases hc : FullCondA (capA st s (cslotAddrA (ps.bv, ids))) nc
+    by_cases hc : FullCondA (capA st s (cslotAddrA ss)) nc
     · obtain ⟨p, b, i, d, i1, e1, e2, e3⟩ := hfu hc
-      refine ⟨setCnA σ ps.bv rs css ids
-        (Fl4SpecA64.maxFreeIndexUpdate (absCapA (capA st s (cslotAddrA (ps.bv, ids))))), ?_,
-        StateRelA.setCn hR hP hps hks hls ?_ hm1 rfl, SpecSlotA.ofSetCnA ids _ hks, rfl, rfl⟩
-      · unfold Fl4SpecA64.setUntypedCapAsFull
-        rw [if_pos ((utCondA_iff _ _).2 hc)]
-        exact setCap_cnode_memA _ hks hwfs hls
-      · rw [hms, e2, e1]
+      have hcf : CapRelA (capAtA (mixA (L.mem s) (L.mem s') (cslotAddrA sd)) (cslotAddrA ss))
+          (Fl4SpecA64.maxFreeIndexUpdate (absCapA (capA st s (cslotAddrA ss)))) := by
+        rw [hms, e2, e1]
         exact ⟨trivial, by simp only [absCapA, Fl4SpecA64.maxFreeIndexUpdate, Fl4SpecA64.freeIndexUpdate, Fl4SpecA64.maxFreeIndex,
           Fl4SpecA64.untypedSzBits, e3]⟩
+      obtain ⟨o, hm, hRx, hSx⟩ := StateRelA.setAbsA hR hP hAs hcf hm1
+      refine ⟨_, ?_, hRx, hSx, rfl, rfl⟩
+      unfold Fl4SpecA64.setUntypedCapAsFull
+      rw [if_pos ((utCondA_iff _ _).2 hc)]
+      exact hm
     · refine ⟨σ, ?_, hR.congrA fun y hy => ?_, SpecSlotA.refl σ, rfl, rfl⟩
       · unfold Fl4SpecA64.setUntypedCapAsFull
         rw [if_neg fun h => hc ((utCondA_iff _ _).1 h)]
         exact rfl
       · have hy' := slotW_isSlot hP hy
-        by_cases e : y = cslotAddrA (ps.bv, ids)
+        by_cases e : y = cslotAddrA ss
         · rw [e, hms]; exact hnf hc
         · exact hm1 y hy' e
   -- `set_cap` of the new cap at `dest`
-  obtain ⟨csd1, hkd1, hwfd1, -⟩ := hR1.cnode pd rd hpd
-  have h2 := setCap_cnode_memA (absCapA nc) hkd1 hwfd1 hld
-  have hR2 : StateRelA th (L.mem s') (setCnA σ1 pd.bv rd csd1 idd (absCapA nc)) := by
-    refine StateRelA.setCn hR1 hP hpd hkd1 hld ?_ (fun y hy hyd => ?_) rfl
-    · show CapRelA (capA st s' _) _
-      rw [ed]; exact ⟨hwf, rfl⟩
-    · exact (capAt_mixA_other _ _ (slot_ne8 hP hdS hy hyd)).symm
+  obtain ⟨o2, h2, hR2, hS2⟩ := StateRelA.setAbsA (mem' := L.mem s') hR1 hP hAd (a := absCapA nc)
+    (by show CapRelA (capA st s' _) _; rw [ed]; exact ⟨hwf, rfl⟩)
+    (fun y hy hyd => (capAt_mixA_other _ _ (slot_ne8 hP hdS hy hyd)).symm)
   refine ⟨_, capInsert_memA hgs hgd h1 h2, hR2.of_kheap rfl,
     CdtRelA.insertA hP hC hAs hAd _ (decide (Fl4SpecA64.isCapRevocable (absCapA nc)
-      (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))) ?_ ?_ ?_ ?_ hne
+      (absCapA (capA st s (cslotAddrA ss))))) ?_ ?_ ?_ ?_ hne
       (fun h => by unfold insBA at h; exact (of_decide_eq_true h).1)
       (fun sl h => hdG (hC.tree.tree.par_mem _ _
         (by have e := hC.cdt sl (hC.cdt_slot sl _ h).1; rw [h] at e; rw [← e]; rfl)).2), hT',
-    (hSS1.trans (SpecSlotA.ofSetCnA idd (absCapA nc) hkd1)).trans (SpecSlotA.insFin _ _ _ _ _),
+    (hSS1.trans hS2).trans (SpecSlotA.insFin _ _ _ _ _),
     fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn' => ?_
-    have f1 : y ≠ cslotAddrA (ps.bv, ids) := fun e => hn' (e ▸ hsS)
-    have f2 : y ≠ cslotAddrA (pd.bv, idd) := fun e => hn' (e ▸ hdS)
+    have f1 : y ≠ cslotAddrA ss := fun e => hn' (e ▸ hsS)
+    have f2 : y ≠ cslotAddrA sd := fun e => hn' (e ▸ hdS)
     rw [ek y hy f1 f2]; exact hnul y hy hn'
-  · (simp only [insFinA, setCnA, hk1.1, hk1.2]) <;> rfl
-  · (simp only [insFinA, setCnA, hk1.2]) <;> rfl
+  · (simp only [insFinA, setObjA, hk1.1, hk1.2]) <;> rfl
+  · (simp only [insFinA, setObjA, hk1.2]) <;> rfl
   · intro sl hsl
-    by_cases e : sl = (pd.bv, idd)
+    by_cases e : sl = sd
     · rw [if_pos e, e, ← hv]; exact revA_of_val hdb
     · rw [if_neg e]
       exact revA_of_keep (hb _ (hsub _ (hsl.isSlot hP)) (fun h => e (cslotAddrA_inj hP hsl hAd h)))
-  · by_cases f2 : y = cslotAddrA (pd.bv, idd)
+  · by_cases f2 : y = cslotAddrA sd
     · exact Or.inr (Or.inl (by rw [f2]; exact ed))
-    · by_cases f1 : y = cslotAddrA (ps.bv, ids)
-      · by_cases hc : FullCondA (capA st s (cslotAddrA (ps.bv, ids))) nc
+    · by_cases f1 : y = cslotAddrA ss
+      · by_cases hc : FullCondA (capA st s (cslotAddrA ss)) nc
         · obtain ⟨p, b, i, d, i1, -, e2, -⟩ := hfu hc
           exact Or.inr (Or.inr ⟨p, b, i1, d, by rw [f1]; exact e2⟩)
         · exact Or.inl (by rw [f1]; exact hnf hc)
@@ -707,46 +698,45 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    {ps : U64} {rs : Nat} (hps : Z.th ps = some (.cnode rs)) {ids : List Bool} (hls : ids.length = rs)
-    {pd : U64} {rd : Nat} (hpd : Z.th pd = some (.cnode rd)) {idd : List Bool} (hld : idd.length = rd)
-    (hsn : capAtA (L.mem s) (cslotAddrA (ps.bv, ids)) ≠ .Null)
-    (hdn : capAtA (L.mem s) (cslotAddrA (pd.bv, idd)) = .Null)
-    (hdc : obj.sext48 (cslotAddrA (pd.bv, idd)) = ok (cslotAddrA (pd.bv, idd)))
+    {ss sd : CslotPtr} (hAs : AbsSlotA Z.th ss) (hAd : AbsSlotA Z.th sd)
+    (hsn : capAtA (L.mem s) (cslotAddrA ss) ≠ .Null)
+    (hdn : capAtA (L.mem s) (cslotAddrA sd) = .Null)
+    (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
     {nc : capability.Cap} (hwf : CapWfA nc) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
-    (hal : UA nc (capA st s (cslotAddrA (ps.bv, ids))))
-    (hk : SameBadgeKindA nc (capA st s (cslotAddrA (ps.bv, ids))))
-    (hut : isUtA (capA st s (cslotAddrA (ps.bv, ids))) = true →
-      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA (ps.bv, ids)))
-    (hub : isUtA (capA st s (cslotAddrA (ps.bv, ids))) = true →
-      insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))) = true)
-    (hsib : insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))) = false →
-      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA (ps.bv, ids)))
+    (hal : UA nc (capA st s (cslotAddrA ss)))
+    (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
+    (hut : isUtA (capA st s (cslotAddrA ss)) = true →
+      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
+    (hub : isUtA (capA st s (cslotAddrA ss)) = true →
+      insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = true)
+    (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
+      ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
     (hno : CapObjOkA Z nc) :
-    cdt.insert st s nc (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd)) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) (ps.bv, ids) (pd.bv, idd) σ).1 ∧
-        JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd))
-          (insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))) } s' a σ' m ∧
-        TreeA st OS (insG (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd)) Z.G.chains)
-          (insGA Z.G (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd))
-            (insBA σ (ps.bv, ids) (absCapA nc) (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))).par s' ∧
-        (CapOkA σ.interruptIrqNode (pd.bv, idd) (absCapA nc) → ∀ n, SInvXA σ m n → SInvXA σ' m n) ⦄ := by
+    cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
+        JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+          (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } s' a σ' m ∧
+        TreeA st OS (insG (cslotAddrA ss) (cslotAddrA sd) Z.G.chains)
+          (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
+            (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))).par s' ∧
+        (CapOkA σ.interruptIrqNode sd (absCapA nc) → ∀ n, SInvXA σ m n → SInvXA σ' m n) ⦄ := by
   have hO := E.sys.ent.os
   have hP := E.j.1.place
-  have hsS : IsSlotA Z.th (cslotAddrA (ps.bv, ids)) := AbsSlotA.isSlot hP ⟨ps, rfl, Or.inl (by rw [hls]; exact hps)⟩
-  have hdS : IsSlotA Z.th (cslotAddrA (pd.bv, idd)) := AbsSlotA.isSlot hP ⟨pd, rfl, Or.inl (by rw [hld]; exact hpd)⟩
-  have hsG : cslotAddrA (ps.bv, ids) ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hsS, hsn⟩
-  have hdG : cslotAddrA (pd.bv, idd) ∉ Z.G.chains.flatten := fun m => ((hT.lk.members _).1 m).2 hdn
-  have hsd : cslotAddrA (ps.bv, ids) ≠ cslotAddrA (pd.bv, idd) := fun e => hdG (e ▸ hsG)
+  have hsS : IsSlotA Z.th (cslotAddrA ss) := AbsSlotA.isSlot hP hAs
+  have hdS : IsSlotA Z.th (cslotAddrA sd) := AbsSlotA.isSlot hP hAd
+  have hsG : cslotAddrA ss ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hsS, hsn⟩
+  have hdG : cslotAddrA sd ∉ Z.G.chains.flatten := fun m => ((hT.lk.members _).1 m).2 hdn
+  have hsd : cslotAddrA ss ≠ cslotAddrA sd := fun e => hdG (e ▸ hsG)
   have F := hT.lk.lkF hO.nz
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
-  have hwr : cdt.insert st s nc (cslotAddrA (ps.bv, ids)) (cslotAddrA (pd.bv, idd)) ⦃ s' =>
+  have hwr : cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) ⦄ := by
     unfold cdt.insert
     rw [capA_eq, bind_ok]
     exact WP.spec_mono (cdt.insert_with_cap.lrF (osokA hO) (LR.self s) (hsub _ hsS) (hsub _ hdS) hsd hdc rfl hsn hw
       (fun h => inOS _ (F.nxm _ hsG h))) fun _ h => h.1
   refine WP.spec_mono (WP.spec_and (cap_insert_refinesA s σ Z.G E.j.1.st E.j.1.cdt hP hO hT hsub hnul
-    hps hls hpd hld hsn hdn hdc hwf hw hn hal hk hut hub hsib) hwr) ?_
+    hAs hAd hsn hdn hdc hwf hw hn hal hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
     (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',

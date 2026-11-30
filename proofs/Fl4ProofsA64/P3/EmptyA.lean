@@ -26,7 +26,15 @@ cap — the twin of x86's `P3/EmptyRefine` (`empty_slot_refines`), with the piec
   item 3): its post also states that the spec step is slot-only (`SpecSlotA`, from `SpecSlotA.setCn`) and that every
   slot ends null or with its old cap — what `JAtZAX.of_slotWrites` needs (`P3/SlotJA`'s `empty_slot_jA`).
 
-Not here (sized in the handoff): TCB slots and a non-null cleanup (`post_cap_deletion` of an IRQ handler). The
+* (gen 8, ruling 12:48Z item 1) **TCB slots** (x86 `DelAbs`): `setObjA`, `tcbSetA` (`set_cap`'s TCB branch, the `ext`
+  hook's slots 5 and 6 included), `tcbNcA_setA`, `tcbMap_setA` (x86 `tcbCnodeMap_set`), `getCap_tcb_memA`,
+  `setCap_tcb_memA` (x86 `setCap_tcb`), `SpecSlotA.setTcbA`, **`StateRelA.setTcbA`** (x86 `StateRel.update_tcb_slot`),
+  and the slot-generic **`StateRelA.getAbsA`** / **`StateRelA.setAbsA`** (x86 `StateRel.update_abs_slot`): `get_cap` /
+  `set_cap` of any `AbsSlotA` slot, CNode or TCB, with the CSpace relation after it and a `SpecSlotA` step.
+  `empty_slot_refinesA` now takes any `AbsSlotA` slot (statement changed: `xs`, `hxs` replace `p`, `r`, `hp`, `idx`,
+  `hl`).
+
+Not here (sized in the handoff): a non-null cleanup (`post_cap_deletion` of an IRQ handler). The
 non-CSpace part of `JAtZAX` across the step is gen 5's `P3/SlotJA`.
 
 No named premise. New module.
@@ -309,7 +317,7 @@ theorem SpecSlotA.setCn {σ σ' : State Unit} {p : ObjRef} {r : Nat} {cs cs' : C
   refine ⟨hg, fun q => ?_⟩
   rw [hk']
   by_cases e : q = p
-  · subst e; exact Or.inr ⟨r, cs, cs', hk, by simp⟩
+  · subst e; exact Or.inr (Or.inl ⟨r, cs, cs', hk, by simp⟩)
   · exact Or.inl (Function.update_of_ne e _ _)
 
 /-- **`StateRelA` after a CNode slot gets a related cap** and every other slot of `th` keeps its cap (x86
@@ -352,6 +360,163 @@ theorem StateRelA.setCn {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {�
     have hy := ne _ _ _ (tcb_slotV hP ht hi) (fun ⟨h1, _⟩ => e h1)
     unfold SlotRelA; rw [hcap _ ⟨t, Or.inr ⟨ht, i, hi, rfl⟩⟩ hy]
     exact hs i hi
+
+/-! ## TCB slots (gen 8, ruling 12:48Z item 1) -/
+
+/-- The spec state with the object at `p` replaced (`set_object`'s outcome; `MoveA.setCnA` is its CNode instance). -/
+def setObjA (σ : State Unit) (p : ObjRef) (o : KernelObject) : State Unit :=
+  { σ with kheap := Function.update σ.kheap p (some o) }
+
+/-- The TCB with cap slot `i` (`tcb_cnode_index i`, the `ext` hook's slots 5 and 6 included) set to `a`: `set_cap`'s
+TCB branch (x86 `DelAbs.tcbSet`). -/
+def tcbSetA (x : Tcb) (i : Nat) (a : Cap) : Tcb :=
+  if i = 0 then { x with tcbCtable := a }
+  else if i = 1 then { x with tcbVtable := a }
+  else if i = 2 then { x with tcbIpcframe := a }
+  else if i = 3 then { x with tcbFaultHandler := a }
+  else if i = 4 then { x with tcbTimeoutHandler := a }
+  else if i = 5 then { x with tcbExt := { x.tcbExt with tcbStage2 := a } }
+  else { x with tcbExt := { x.tcbExt with tcbHighVSpace := a } }
+
+/-- Writing a TCB cap slot keeps the non-cap fields. -/
+theorem tcbNcA_setA (x : Tcb) (i : Nat) (a : Cap) : tcbNcA (tcbSetA x i a) = tcbNcA x := by
+  unfold tcbSetA; split_ifs <;> rfl
+
+/-- **The TCB's cap map after a slot write** (x86 `tcbCnodeMap_set`). -/
+theorem tcbMap_setA (x : Tcb) {i : Nat} (hi : i < tcbSlotsA) (a : Cap) :
+    tcbCnodeMap (tcbSetA x i a) = Function.update (tcbCnodeMap x) (tcbCnodeIndex i) (some a) := by
+  funext b
+  unfold tcbSlotsA at hi
+  by_cases hb : b = tcbCnodeIndex i
+  · subst hb
+    rw [Function.update_self]
+    interval_cases i <;> simp [tcbSetA, tcbCnodeMap, tcbIdx_eq, tcbStage2Slot, tcbHighVSpaceSlot]
+  · rw [Function.update_of_ne hb]
+    interval_cases i <;> simp [tcbSetA, tcbCnodeMap, Function.update_apply, hb, tcbStage2Slot, tcbHighVSpaceSlot]
+
+/-- `get_cap` of a TCB slot (x86 `getCap_tcb_*`). -/
+theorem getCap_tcb_memA {σ : State Unit} {t : ObjRef} {x : Tcb} {idx : List Bool} {c : Cap}
+    (hk : σ.kheap t = some (.tcb x)) (hc : tcbCnodeMap x idx = some c) :
+    (c, σ) ∈ (getCap (Z := Unit) (t, idx) σ).1 := by
+  unfold getCap
+  refine mem_bindA.2 ⟨(.tcb x, σ), assertOpt_some_memA hk σ, ?_⟩
+  try dsimp only
+  first
+    | exact mem_bindA.2 ⟨(tcbCnodeMap x, σ), rfl, assertOpt_some_memA hc σ⟩
+    | exact assertOpt_some_memA hc σ
+
+/-- **`set_cap` of a TCB slot** (x86 `setCap_tcb`, as a membership). -/
+theorem setCap_tcb_memA {σ : State Unit} {t : ObjRef} {x : Tcb} {i : Nat} (a : Cap)
+    (hk : σ.kheap t = some (.tcb x)) (hi : i < tcbSlotsA) :
+    ((), setObjA σ t (.tcb (tcbSetA x i a))) ∈ (setCap (Z := Unit) a (t, tcbCnodeIndex i) σ).1 := by
+  have hset : ∀ x' : Tcb, ((), setObjA σ t (.tcb x')) ∈ (setObject (Z := Unit) t (.tcb x') σ).1 := fun x' => by
+    unfold setObject
+    refine mem_bindA.2 ⟨(.tcb x, σ), assertOpt_some_memA hk σ, ?_⟩
+    exact mem_bindA.2 ⟨((), σ), ⟨rfl, rfl⟩, mem_bindA.2 ⟨(σ, σ), rfl, rfl⟩⟩
+  unfold tcbSlotsA at hi
+  have e : ∀ j, j < 8 → (tcbCnodeIndex i = tcbCnodeIndex j ↔ i = j) := fun j hj => tcbIdx_eq (by omega) hj
+  unfold setCap
+  refine mem_bindA.2 ⟨(.tcb x, σ), assertOpt_some_memA hk σ, ?_⟩
+  simp only [tcbStage2Slot, tcbHighVSpaceSlot, e 0 (by decide), e 1 (by decide), e 2 (by decide), e 3 (by decide),
+    e 4 (by decide), e 5 (by decide), e 6 (by decide)]
+  unfold tcbSetA
+  split_ifs <;> first | omega | exact mem_bindA.2 ⟨(_, σ), rfl, hset _⟩
+
+/-- (gen 8) A TCB's cap slot replaced is a slot-only spec step. -/
+theorem SpecSlotA.setTcbA {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (i : Nat)
+    (a : Cap) : SpecSlotA σ (setObjA σ t (.tcb (tcbSetA x i a))) := by
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun q => ?_⟩
+  by_cases e : q = t
+  · subst e; exact Or.inr (Or.inr ⟨x, tcbSetA x i a, hk, by simp [setObjA], tcbNcA_setA x i a⟩)
+  · exact Or.inl (by simp [setObjA, Function.update_of_ne e])
+
+/-- **`StateRelA` after a TCB slot gets a related cap** and every other slot of `th` keeps its cap (x86
+`StateRel.update_tcb_slot`). -/
+theorem StateRelA.setTcbA {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {σ σ' : State Unit}
+    (hR : StateRelA th mem σ) (hP : PlaceA th kb) {t : U64} (ht : th t = some .tcb) {x : Tcb}
+    (hk : σ.kheap t.bv = some (.tcb x)) {i : Nat} (hi : i < tcbSlotsA) {a : Cap}
+    (hca : CapRelA (capAtA mem' (cslotAddrA (t.bv, tcbCnodeIndex i))) a)
+    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA (t.bv, tcbCnodeIndex i) → capAtA mem' y = capAtA mem y)
+    (hk' : σ'.kheap = Function.update σ.kheap t.bv (some (.tcb (tcbSetA x i a)))) :
+    StateRelA th mem' σ' := by
+  have hi8 : i < 8 := by unfold tcbSlotsA at hi; omega
+  have ea : cslotAddrA (t.bv, tcbCnodeIndex i) = slotAddrA t.bv (BitVec.ofNat 64 i) := by
+    unfold cslotAddrA; rw [ofBl_tcbIdx i hi8]
+  rw [ea] at hca hcap
+  have hx := tcb_slotV hP ht hi
+  have ne : ∀ y q j, SlotVA th y q j → ¬ (q = t ∧ j = i) → y ≠ slotAddrA t.bv (BitVec.ofNat 64 i) := by
+    rintro y q j hy hn rfl
+    exact hn (hy.inj hP hx)
+  refine ⟨fun q r' hq => ?_, fun q hq => ?_⟩
+  · obtain ⟨cs', hk1, hwf, hs⟩ := hR.cnode q r' hq
+    have e : q ≠ t := by rintro rfl; rw [ht] at hq; cases hq
+    refine ⟨cs', by rw [hk', Function.update_of_ne (bv_ne e)]; exact hk1, hwf, fun idx' hl' => ?_⟩
+    obtain ⟨-, -, hv⟩ := cn_slotV hP hq hl'
+    have hy := ne _ _ _ hv (fun ⟨h1, _⟩ => e h1)
+    unfold SlotRelA; rw [hcap _ (slotW_isSlot hP (Or.inr ⟨q, _, hq, idx', hl', rfl⟩)) hy]
+    exact hs idx' hl'
+  · obtain ⟨x', hk1, hs⟩ := hR.tcb q hq
+    by_cases e : q = t
+    · subst e
+      rw [hk] at hk1
+      obtain rfl : x = x' := by injection hk1 with h1; injection h1
+      refine ⟨tcbSetA x i a, by rw [hk']; simp, fun j hj => ?_⟩
+      rw [tcbMap_setA x hi a]
+      by_cases ej : j = i
+      · subst ej; rw [Function.update_self]; exact ⟨a, rfl, hca⟩
+      · have hne : tcbCnodeIndex j ≠ tcbCnodeIndex i :=
+          fun h => ej ((tcbIdx_eq (by unfold tcbSlotsA at hj; omega) hi8).1 h)
+        rw [Function.update_of_ne hne]
+        have hy := ne _ _ _ (tcb_slotV hP hq hj) (fun ⟨_, h2⟩ => ej h2)
+        unfold SlotRelA; rw [hcap _ ⟨q, Or.inr ⟨hq, j, hj, rfl⟩⟩ hy]
+        exact hs j hj
+    · refine ⟨x', by rw [hk', Function.update_of_ne (bv_ne e)]; exact hk1, fun j hj => ?_⟩
+      have hy := ne _ _ _ (tcb_slotV hP hq hj) (fun ⟨h1, _⟩ => e h1)
+      unfold SlotRelA; rw [hcap _ ⟨q, Or.inr ⟨hq, j, hj, rfl⟩⟩ hy]
+      exact hs j hj
+
+theorem StateRelA.of_kheap {th : TypedHeapA} {mem : U64 → U64} {σ σ' : State Unit} (h : StateRelA th mem σ)
+    (hk : σ'.kheap = σ.kheap) : StateRelA th mem σ' where
+  cnode p r hp := by rw [hk]; exact h.cnode p r hp
+  tcb t ht := by rw [hk]; exact h.tcb t ht
+
+/-- **`get_cap` of any slot of the typed heap** (gen 8): an outcome related to the slot's FL4 cap. -/
+theorem StateRelA.getAbsA {th : TypedHeapA} {mem : U64 → U64} {σ : State Unit} (hR : StateRelA th mem σ)
+    {sl : CslotPtr} (hs : AbsSlotA th sl) :
+    ∃ c, (c, σ) ∈ (getCap (Z := Unit) sl σ).1 ∧ CapRelA (capAtA mem (cslotAddrA sl)) c := by
+  obtain ⟨o, idx⟩ := sl
+  obtain ⟨p, e1, hc | ⟨ht, i, hi, e2⟩⟩ := hs
+  · simp only at e1 hc; subst e1
+    obtain ⟨cs, hk, hwf, hr⟩ := hR.cnode p _ hc
+    obtain ⟨c, hc', hrel⟩ := hr idx rfl
+    exact ⟨c, getCap_cnode_memA hk hwf hc', hrel⟩
+  · simp only at e1 e2; subst e1 e2
+    obtain ⟨x, hk, hr⟩ := hR.tcb p ht
+    obtain ⟨c, hc', hrel⟩ := hr i hi
+    refine ⟨c, getCap_tcb_memA hk hc', ?_⟩
+    unfold cslotAddrA; rw [ofBl_tcbIdx i (by unfold tcbSlotsA at hi; omega)]; exact hrel
+
+/-- **`set_cap` of any slot of the typed heap with a related cap** (gen 8, x86 `StateRel.update_abs_slot`): an
+outcome that replaces the slot's object only, with the CSpace relation after it and a slot-only spec step. -/
+theorem StateRelA.setAbsA {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {σ : State Unit}
+    (hR : StateRelA th mem σ) (hP : PlaceA th kb) {sl : CslotPtr} (hs : AbsSlotA th sl) {a : Cap}
+    (hca : CapRelA (capAtA mem' (cslotAddrA sl)) a)
+    (hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA sl → capAtA mem' y = capAtA mem y) :
+    ∃ o, ((), setObjA σ sl.1 o) ∈ (setCap (Z := Unit) a sl σ).1 ∧ StateRelA th mem' (setObjA σ sl.1 o) ∧
+      SpecSlotA σ (setObjA σ sl.1 o) := by
+  obtain ⟨o, idx⟩ := sl
+  obtain ⟨p, e1, hc | ⟨ht, i, hi, e2⟩⟩ := hs
+  · simp only at e1 hc; subst e1
+    obtain ⟨cs, hk, hwf, -⟩ := hR.cnode p _ hc
+    exact ⟨.cnode idx.length (Function.update cs idx (some a)), setCap_cnode_memA a hk hwf rfl, StateRelA.setCn hR hP hc hk rfl hca hcap rfl,
+      SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  · simp only at e1 e2; subst e1 e2
+    obtain ⟨x, hk, -⟩ := hR.tcb p ht
+    exact ⟨.tcb (tcbSetA x i a), setCap_tcb_memA a hk hi, StateRelA.setTcbA hR hP ht hk hi hca hcap rfl, SpecSlotA.setTcbA hk i a⟩
+
+/-- A spec step that keeps the heap and the globals is slot-only. -/
+theorem SpecSlotA.ofKh {σ σ' : State Unit} (hk : σ'.kheap = σ.kheap) (hg : SpecGlobA σ σ') : SpecSlotA σ σ' :=
+  ⟨hg, fun p => Or.inl (by rw [hk])⟩
 
 section cdt
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -499,48 +664,45 @@ def remGA (G : MdbGhostA) (x : U64) : MdbGhostA := ⟨remG x G.chains, Fl4Proofs
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
-/-- **FL4's `cdt::empty_slot` refines l4v `empty_slot`** at a non-null CNode slot with no cleanup (module docstring;
-x86 `empty_slot_refines`). -/
+/-- **FL4's `cdt::empty_slot` refines l4v `empty_slot`** at a non-null slot of the typed heap (gen 8: a CNode's or a
+TCB's, `AbsSlotA`) with no cleanup (module docstring; x86 `empty_slot_refines`). -/
 theorem empty_slot_refinesA {A : Type} {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64}
     (s : S) (a : A) (σ : State Unit) (G : MdbGhostA) (hR : StateRelA th (L.mem s) σ) (hC : CdtRelA st th s σ G)
     (hP : PlaceA th kb) (hO : OSOK T Ω Sg OS) (hT : TreeA st OS G.chains G.par s) (hRO : RngOneA64 st G.chains s)
     (hK : KindA st OS s) (hsub : ∀ y, IsSlotA th y → y ∈ OS)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA th y → capA st s y = .Null)
-    {p : U64} {r : Nat} (hp : th p = some (.cnode r)) {idx : List Bool} (hl : idx.length = r)
-    (hcn : capAtA (L.mem s) (cslotAddrA (p.bv, idx)) ≠ .Null) :
-    cdt.empty_slot st ar s a (cslotAddrA (p.bv, idx)) .Null ⦃ q => q.2 = a ∧
-      ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) (p.bv, idx) .nullCap σ).1 ∧ StateRelA th (L.mem q.1) σ' ∧
-        CdtRelA st th q.1 σ' (remGA G (cslotAddrA (p.bv, idx))) ∧
-        TreeA st OS (remGA G (cslotAddrA (p.bv, idx))).chains (remGA G (cslotAddrA (p.bv, idx))).par q.1 ∧
-        RngOneA64 st (remGA G (cslotAddrA (p.bv, idx))).chains q.1 ∧ KindA st OS q.1 ∧ SpecSlotA σ σ' ∧
+    {xs : CslotPtr} (hxs : AbsSlotA th xs) (hcn : capAtA (L.mem s) (cslotAddrA xs) ≠ .Null) :
+    cdt.empty_slot st ar s a (cslotAddrA xs) .Null ⦃ q => q.2 = a ∧
+      ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) xs .nullCap σ).1 ∧ StateRelA th (L.mem q.1) σ' ∧
+        CdtRelA st th q.1 σ' (remGA G (cslotAddrA xs)) ∧
+        TreeA st OS (remGA G (cslotAddrA xs)).chains (remGA G (cslotAddrA xs)).par q.1 ∧
+        RngOneA64 st (remGA G (cslotAddrA xs)).chains q.1 ∧ KindA st OS q.1 ∧ SpecSlotA σ σ' ∧
         ∀ y, IsSlotA th y → capAtA (L.mem q.1) y = .Null ∨ capAtA (L.mem q.1) y = capAtA (L.mem s) y ⦄ := by
-  have hxs : AbsSlotA th (p.bv, idx) := ⟨p, rfl, Or.inl (by rw [hl]; exact hp)⟩
-  have hxS : IsSlotA th (cslotAddrA (p.bv, idx)) := hxs.isSlot hP
-  obtain ⟨cs, hk, hwf, hs⟩ := hR.cnode p r hp
-  obtain ⟨ac, hac, hca⟩ := hs idx hl
+  have hxS : IsSlotA th (cslotAddrA xs) := hxs.isSlot hP
+  obtain ⟨ac, hg, hca⟩ := hR.getAbsA hxs
   have hacn : ac ≠ .nullCap := hca.ne_null hcn
   refine WP.spec_mono (emptySlot_treeGA hO hT hRO hK a (hsub _ hxS) hcn) ?_
   rintro q ⟨hT', hRO', hK', hcr, hx0, hx24, hrv, har⟩
-  have hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA (p.bv, idx) → capAtA (L.mem q.1) y = capAtA (L.mem s) y :=
+  have hcap : ∀ y, IsSlotA th y → y ≠ cslotAddrA xs → capAtA (L.mem q.1) y = capAtA (L.mem s) y :=
     fun y hy hne => hcr y (hsub y hy) hne
-  have hnull : CapRelA (capAtA (L.mem q.1) (cslotAddrA (p.bv, idx))) .nullCap := by
+  have hnull : CapRelA (capAtA (L.mem q.1) (cslotAddrA xs)) .nullCap := by
     show CapRelA (capA st q.1 _) _
     rw [hx0]; exact CapRelA.null
-  refine ⟨har, _, emptySlot_memA (getCap_cnode_memA hk hwf hac) hacn
-    (setCap_cnode_memA (σ := emptySlotCdtStateA σ (p.bv, idx)) .nullCap hk hwf hl),
-    StateRelA.setCn hR hP hp hk hl hnull hcap rfl, CdtRelA.removeA hP hC hxs ?_ rfl rfl ?_, hT', hRO', hK',
-    SpecSlotA.setCn hk rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun y hy => ?_⟩
+  obtain ⟨o, hm, hR', hS'⟩ := StateRelA.setAbsA (σ := emptySlotCdtStateA σ xs) (hR.of_kheap rfl) hP hxs hnull hcap
+  refine ⟨har, _, emptySlot_memA hg hacn hm, hR', CdtRelA.removeA hP hC hxs ?_ rfl rfl ?_, hT', hRO', hK',
+    (SpecSlotA.ofKh (σ := σ) (σ' := emptySlotCdtStateA σ xs) rfl
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).trans hS', fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn => ?_
     rw [hcr y hy (fun e => hn (e ▸ hxS))]; exact hnul y hy hn
   · intro sl hsl
-    by_cases e : sl = (p.bv, idx)
+    by_cases e : sl = xs
     · subst e; rw [if_pos rfl]; unfold revA; rw [hx24]; rfl
     · rw [if_neg e]
-      have hne : cslotAddrA sl ≠ cslotAddrA (p.bv, idx) := fun h => e (cslotAddrA_inj hP hsl hxs h)
+      have hne : cslotAddrA sl ≠ cslotAddrA xs := fun h => e (cslotAddrA_inj hP hsl hxs h)
       have h1 := hrv _ (hsub _ (hsl.isSlot hP)) hne
       simp only [RVB] at h1
       unfold revA; rw [h1]
-  · by_cases e : y = cslotAddrA (p.bv, idx)
+  · by_cases e : y = cslotAddrA xs
     · exact Or.inl (by rw [e]; exact hx0)
     · exact Or.inr (hcap y hy e)
 

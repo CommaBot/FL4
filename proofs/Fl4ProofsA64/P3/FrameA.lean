@@ -38,6 +38,12 @@ kept and `SpecGlobA`, `IrqRelA.of_spec` takes `SpecGlobA`. `SchedSameA σ σ'`: 
 ways, and the current / idle thread, current SC, ready and release queues are kept: then **`SInvXA.of_spec`**
 (`SInvXA` reads nothing of `s`; gen 4: given the IRQ node's `SpecIrqA` at `σ'`, a changed statement).
 
+**Gen 8 (ruling 12:48Z item 1, TCB slots).** `SpecSlotA` also allows a TCB that differs only in its cap fields
+(`tcbNcA`, the TCB with its seven cap slots erased; `tcbNcA_eq` reads back the fields the relation uses);
+`SpecSlotA.keep` / `.back` exclude TCBs too, new `SpecSlotA.tcb`; `SchedRelA.of_spec` / `SchedRestA.of_spec` take
+`TcbKeepA` (every TCB of `T` kept up to its caps) instead of the TCBs kept; `SpecGlobA.trans` / `SpecSlotA.trans`
+moved here from `MoveA`.
+
 No named premise.
 -/
 import Fl4ProofsA64.P3.JointA
@@ -434,12 +440,33 @@ structure SpecSameA (Z : XSetsA) (m : Fl4SpecA64.McState) (σ σ' : Fl4SpecA64.S
   cdt : σ'.cdt = σ.cdt
   orig : σ'.isOriginalCap = σ.isOriginalCap
 
-/-- (gen 5, ruling 11:09Z item 3) **A spec step that changes only CNode contents** (and the CDT and original-cap
-map): every object is kept or is a CNode of the same radix before and after; the globals are kept. The spec side
-of a slot-only step (`empty_slot`, `cap_insert`, `cap_move`, `cap_swap` at CNode slots). -/
+/-- (gen 8) **A TCB with its seven cap slots erased**: two TCBs with the same `tcbNcA` differ only in their cap
+fields (`tcb_cnode_map`), the fields a slot-only step writes. -/
+def tcbNcA (x : Fl4SpecA64.Tcb) : Fl4SpecA64.Tcb :=
+  { x with tcbCtable := .nullCap, tcbVtable := .nullCap, tcbIpcframe := .nullCap, tcbFaultHandler := .nullCap,
+           tcbTimeoutHandler := .nullCap,
+           tcbExt := { x.tcbExt with tcbStage2 := .nullCap, tcbHighVSpace := .nullCap } }
+
+/-- (gen 8) The non-cap fields the relation reads are equal for TCBs equal up to their caps. -/
+theorem tcbNcA_eq {x x' : Fl4SpecA64.Tcb} (h : tcbNcA x' = tcbNcA x) :
+    x'.tcbState = x.tcbState ∧ x'.tcbSchedContext = x.tcbSchedContext ∧ x'.tcbDomain = x.tcbDomain ∧
+      x'.tcbPriority = x.tcbPriority ∧ x'.tcbArch = x.tcbArch ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu := by
+  have e1 := congrArg Fl4SpecA64.Tcb.tcbState h
+  have e2 := congrArg Fl4SpecA64.Tcb.tcbSchedContext h
+  have e3 := congrArg Fl4SpecA64.Tcb.tcbDomain h
+  have e4 := congrArg Fl4SpecA64.Tcb.tcbPriority h
+  have e5 := congrArg Fl4SpecA64.Tcb.tcbArch h
+  have e6 := congrArg (fun y : Fl4SpecA64.Tcb => y.tcbExt.tcbRunVcpu) h
+  exact ⟨e1, e2, e3, e4, e5, e6⟩
+
+/-- (gen 5, ruling 11:09Z item 3; gen 8: TCB slots) **A spec step that changes only cap slots** (and the CDT and
+original-cap map): every object is kept, or is a CNode of the same radix before and after, or (gen 8) a TCB before
+and after that differs only in its cap fields (`tcbNcA`); the globals are kept. The spec side of a slot-only step
+(`empty_slot`, `cap_insert`, `cap_move`, `cap_swap` at CNode and TCB slots). -/
 structure SpecSlotA (σ σ' : Fl4SpecA64.State Unit) : Prop extends SpecGlobA σ σ' where
   kh : ∀ p, σ'.kheap p = σ.kheap p ∨
-    ∃ r cs cs', σ.kheap p = some (.cnode r cs) ∧ σ'.kheap p = some (.cnode r cs')
+    (∃ r cs cs', σ.kheap p = some (.cnode r cs) ∧ σ'.kheap p = some (.cnode r cs')) ∨
+    ∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ tcbNcA x' = tcbNcA x
 
 section spec
 variable {Z : XSetsA} {s : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
@@ -449,19 +476,66 @@ theorem SpecGlobA.refl (σ : Fl4SpecA64.State Unit) : SpecGlobA σ σ :=
 
 theorem SpecSlotA.refl (σ : Fl4SpecA64.State Unit) : SpecSlotA σ σ := ⟨SpecGlobA.refl σ, fun _ => Or.inl rfl⟩
 
-/-- A non-CNode object is kept by a slot-only spec step. -/
+/-- A non-CNode, non-TCB object is kept by a slot-only spec step (gen 8: and not a TCB). -/
 theorem SpecSlotA.keep (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
-    (h : σ.kheap p = some ko) (hk : ∀ r cs, ko ≠ .cnode r cs) : σ'.kheap p = some ko := by
-  rcases H.kh p with e | ⟨r, cs, cs', e1, -⟩
+    (h : σ.kheap p = some ko) (hk : ∀ r cs, ko ≠ .cnode r cs) (ht : ∀ x, ko ≠ .tcb x) : σ'.kheap p = some ko := by
+  rcases H.kh p with e | ⟨r, cs, cs', e1, -⟩ | ⟨x, x', e1, -⟩
   · rw [e]; exact h
   · rw [h] at e1; exact absurd (Option.some.inj e1) (hk r cs)
+  · rw [h] at e1; exact absurd (Option.some.inj e1) (ht x)
 
-/-- A non-CNode object after a slot-only spec step was there before. -/
+/-- A non-CNode, non-TCB object after a slot-only spec step was there before (gen 8: and not a TCB). -/
 theorem SpecSlotA.back (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
-    (h : σ'.kheap p = some ko) (hk : ∀ r cs, ko ≠ .cnode r cs) : σ.kheap p = some ko := by
-  rcases H.kh p with e | ⟨r, cs, cs', -, e2⟩
+    (h : σ'.kheap p = some ko) (hk : ∀ r cs, ko ≠ .cnode r cs) (ht : ∀ x, ko ≠ .tcb x) : σ.kheap p = some ko := by
+  rcases H.kh p with e | ⟨r, cs, cs', -, e2⟩ | ⟨x, x', -, e2, -⟩
   · rw [← e]; exact h
   · rw [h] at e2; exact absurd (Option.some.inj e2) (hk r cs')
+  · rw [h] at e2; exact absurd (Option.some.inj e2) (ht x')
+
+/-- (gen 8) A TCB after a slot-only spec step is a TCB equal up to its caps. -/
+theorem SpecSlotA.tcb (H : SpecSlotA σ σ') {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : σ.kheap p = some (.tcb x)) : ∃ x', σ'.kheap p = some (.tcb x') ∧ tcbNcA x' = tcbNcA x := by
+  rcases H.kh p with e | ⟨r, cs, cs', e1, -⟩ | ⟨y, y', e1, e2, hy⟩
+  · exact ⟨x, by rw [e]; exact h, rfl⟩
+  · rw [h] at e1; cases e1
+  · rw [h] at e1
+    obtain rfl : x = y := by injection e1 with e1; injection e1
+    exact ⟨y', e2, hy⟩
+
+theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ1 σ2) (h2 : SpecGlobA σ2 σ3) :
+    SpecGlobA σ1 σ3 :=
+  ⟨h2.cur.trans h1.cur, h2.idle.trans h1.idle, h2.csc.trans h1.csc, h2.act.trans h1.act, h2.time.trans h1.time,
+    h2.irqS.trans h1.irqS, h2.irqN.trans h1.irqN, h2.rq.trans h1.rq, h2.rls.trans h1.rls, h2.cons.trans h1.cons,
+    h2.repr.trans h1.repr, h2.dom.trans h1.dom, h2.domT.trans h1.domT⟩
+
+/-- Slot-only spec steps compose (gen 5, `MoveA`; gen 8: moved here, with the TCB case). -/
+theorem SpecSlotA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSlotA σ1 σ2) (h2 : SpecSlotA σ2 σ3) :
+    SpecSlotA σ1 σ3 := by
+  refine ⟨h1.toSpecGlobA.trans h2.toSpecGlobA, fun p => ?_⟩
+  rcases h1.kh p with e1 | ⟨r, c0, c1, f1, f2⟩ | ⟨x0, x1, f1, f2, g1⟩
+  · rcases h2.kh p with e2 | ⟨r', c1', c2, e1', e2'⟩ | ⟨y1, y2, e1', e2', g2⟩
+    · exact Or.inl (e2.trans e1)
+    · exact Or.inr (Or.inl ⟨r', c1', c2, e1.symm.trans e1', e2'⟩)
+    · exact Or.inr (Or.inr ⟨y1, y2, e1.symm.trans e1', e2', g2⟩)
+  · rcases h2.kh p with e2 | ⟨r', c1', c2, e1', e2'⟩ | ⟨y1, y2, e1', e2', g2⟩
+    · exact Or.inr (Or.inl ⟨r, c0, c1, f1, e2.trans f2⟩)
+    · rw [f2] at e1'
+      obtain rfl : r = r' := by injection e1' with h; injection h
+      exact Or.inr (Or.inl ⟨r, c0, c2, f1, e2'⟩)
+    · rw [f2] at e1'; cases e1'
+  · rcases h2.kh p with e2 | ⟨r', c1', c2, e1', e2'⟩ | ⟨y1, y2, e1', e2', g2⟩
+    · exact Or.inr (Or.inr ⟨x0, x1, f1, e2.trans f2, g1⟩)
+    · rw [f2] at e1'; cases e1'
+    · rw [f2] at e1'
+      obtain rfl : x1 = y1 := by injection e1' with h; injection h
+      exact Or.inr (Or.inr ⟨x0, y2, f1, e2', g2.trans g1⟩)
+
+/-- (gen 8) The TCBs kept up to their caps (`SchedRelA.of_spec` / `SchedRestA.of_spec`'s hypothesis). -/
+def TcbKeepA (T : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
+  ∀ t ∈ T, ∀ x, σ.kheap t.bv = some (.tcb x) → ∃ x', σ'.kheap t.bv = some (.tcb x') ∧ tcbNcA x' = tcbNcA x
+
+theorem TcbKeepA.of_eq {T : Set U64} (hT : ∀ t ∈ T, σ'.kheap t.bv = σ.kheap t.bv) : TcbKeepA T σ σ' :=
+  fun t ht x e => ⟨x, by rw [hT t ht]; exact e, rfl⟩
 
 theorem SpecSameA.th (H : SpecSameA Z m σ σ') {q : U64} {k : ObjKindA} (h : Z.th q = some k) :
     σ'.kheap q.bv = σ.kheap q.bv := H.kh _ (Or.inl ⟨q, by rw [h]; exact Option.some_ne_none _, rfl⟩)
@@ -486,9 +560,9 @@ theorem CdtRelA.of_spec (h : CdtRelA st Z.th s σ Z.G) (H : SpecSameA Z m σ σ'
   par_slot := h.par_slot
   prev := h.prev
 
-/-- (gen 5: from the TCBs and SCs kept and `SpecGlobA`) -/
+/-- (gen 5: from the TCBs and SCs kept and `SpecGlobA`; gen 8: the TCBs kept up to their caps, `TcbKeepA`) -/
 theorem SchedRelA.of_spec (h : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m)
-    (hT : ∀ t ∈ Z.T, σ'.kheap t.bv = σ.kheap t.bv) (hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c))
+    (hT : TcbKeepA Z.T σ σ') (hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c))
     (H : SpecGlobA σ σ') : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ' m where
   core := h.core
   cpuCs := h.cpuCs
@@ -503,7 +577,11 @@ theorem SchedRelA.of_spec (h : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf
   time := by rw [H.time]; exact h.time
   aff := h.aff
   affT := h.affT
-  tcb t ht := by rw [hT t ht]; exact h.tcb t ht
+  tcb t ht := by
+    obtain ⟨x, e, h1, h2⟩ := h.tcb t ht
+    obtain ⟨x', e', hx⟩ := hT t ht x e
+    obtain ⟨f1, f2, -⟩ := tcbNcA_eq hx
+    exact ⟨x', e', by rw [f1]; exact h1, by rw [f2]; exact h2⟩
   sc c hc := by rw [hC c hc]; exact h.sc c hc
   scOff := h.scOff
 
@@ -513,9 +591,10 @@ theorem IrqRelA.of_spec {mem : U64 → U64} {kb : U64} (h : IrqRelA mem kb σ) (
   st := by rw [H.irqS]; exact h.st
   node := by rw [H.irqN]; exact h.node
 
-/-- (gen 3) `SchedRestA` kept by a spec update keeping the TCBs, SCs and globals (gen 5: as `SchedRelA.of_spec`). -/
+/-- (gen 3) `SchedRestA` kept by a spec update keeping the TCBs, SCs and globals (gen 5: as `SchedRelA.of_spec`;
+gen 8: `TcbKeepA`). -/
 theorem SchedRestA.of_spec (h : SchedRestA (L := L) Z s σ m)
-    (hT : ∀ t ∈ Z.T, σ'.kheap t.bv = σ.kheap t.bv) (hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c))
+    (hT : TcbKeepA Z.T σ σ') (hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c))
     (H : SpecGlobA σ σ') : SchedRestA (L := L) Z s σ' m where
   rq := by rw [H.rq]; exact h.rq
   rqDom := by rw [H.rq]; exact h.rqDom
@@ -524,7 +603,11 @@ theorem SchedRestA.of_spec (h : SchedRestA (L := L) Z s σ m)
   repr := by rw [H.repr]; exact h.repr
   curDom := by rw [H.dom]; exact h.curDom
   domTime := by rw [H.domT]; exact h.domTime
-  prio t ht := by rw [hT t ht]; exact h.prio t ht
+  prio t ht := by
+    obtain ⟨x, e, h1, h2, h3⟩ := h.prio t ht
+    obtain ⟨x', e', hx⟩ := hT t ht x e
+    obtain ⟨-, -, f3, f4, -⟩ := tcbNcA_eq hx
+    exact ⟨x', e', by rw [f3]; exact h1, h2, by rw [f4]; exact h3⟩
   scMem := h.scMem
   refillMax c hc := by rw [hC c hc]; exact h.refillMax c hc
 
@@ -532,7 +615,7 @@ theorem SchedRestA.of_spec (h : SchedRestA (L := L) Z s σ m)
 theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m)
     (H : SpecSameA Z m σ σ') : JAtZAX (L := L) AR Z s a σ' m := by
   obtain ⟨J, V, X, Y⟩ := J
-  have hT := fun t (ht : t ∈ Z.T) => H.t ht
+  have hT : TcbKeepA Z.T σ σ' := TcbKeepA.of_eq fun t ht => H.t ht
   have hC := fun c (hc : c ∈ Z.C) => H.c hc
   have J' : JAtZA (L := L) AR Z s a σ' m :=
     { J with
@@ -578,12 +661,10 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
     (hcdt : CdtRelA st Z.th s' σ' G') (hcap : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem s') y)) :
     JAtZAX (L := L) AR { Z with G := G' } s' a σ' m := by
   obtain ⟨J, V, X, Y⟩ := J
-  have hT : ∀ t ∈ Z.T, σ'.kheap t.bv = σ.kheap t.bv := fun t ht => by
-    obtain ⟨x, e, -⟩ := J.sch.tcb t ht
-    rw [e]; exact HS.keep e fun _ _ h => (by cases h)
+  have hT : TcbKeepA Z.T σ σ' := fun t _ x e => HS.tcb e
   have hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c) := fun c hc => by
     obtain ⟨y, n, e, -⟩ := J.sch.sc c hc
-    rw [e]; exact HS.keep e fun _ _ h => (by cases h)
+    rw [e]; exact HS.keep e (fun _ _ h => by cases h) (fun _ h => by cases h)
   have hR := (J.rest.of_mem H).of_spec hT hC HS.toSpecGlobA
   have J' : JAtZA (L := L) AR { Z with G := G' } s' a σ' m :=
     { st := hst
@@ -603,19 +684,24 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       ksFit := by rw [H.ksb]; exact J.ksFit
       scOffD := J.scOffD }
   refine ⟨J', ?_, ?_, ?_⟩
-  · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e fun _ _ h => (by cases h)), fun t ht => ?_,
-      fun y hy p e => (hcap y hy).1 p e⟩
+  · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
+      fun t ht => ?_, fun y hy p e => (hcap y hy).1 p e⟩
     · obtain ⟨x, e, h2⟩ := V.obj v hv
-      rw [(H.vcW hv).1, (H.vcW hv).2]; exact ⟨x, HS.keep e fun _ _ h => (by cases h), h2⟩
-    · rw [hT t ht, (H.tcbW ht).2.2.2.1, (H.tcbW ht).2.2.2.2]; exact V.tcb t ht
-  · refine ⟨fun r hr => ?_, fun p es e => X.back p es (HS.back e fun _ _ h => (by cases h)),
+      rw [(H.vcW hv).1, (H.vcW hv).2]
+      exact ⟨x, HS.keep e (fun _ _ h => by cases h) (fun _ h => by cases h), h2⟩
+    · obtain ⟨x, e, h1, h2⟩ := V.tcb t ht
+      obtain ⟨x', e', hx⟩ := HS.tcb e
+      obtain ⟨-, -, -, -, f5, f6⟩ := tcbNcA_eq hx
+      rw [(H.tcbW ht).2.2.2.1, (H.tcbW ht).2.2.2.2]
+      exact ⟨x', e', by rw [f5]; exact h1, by rw [f6]; exact h2⟩
+  · refine ⟨fun r hr => ?_, fun p es e => X.back p es (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
       fun y hy p l mp asid va e => (hcap y hy).2.1 p l mp asid va e⟩
     obtain ⟨es, e⟩ := X.obj r hr
-    exact ⟨es, HS.keep e fun _ _ h => (by cases h)⟩
-  · refine ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (HS.back e fun _ _ h => (by cases h)),
+    exact ⟨es, HS.keep e (fun _ _ h => by cases h) (fun _ h => by cases h)⟩
+  · refine ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
       fun y hy p mp asid e => (hcap y hy).2.2 p mp asid e⟩
     obtain ⟨l1, e⟩ := Y.obj r hr
-    exact ⟨l1, HS.keep e fun _ _ h => (by cases h)⟩
+    exact ⟨l1, HS.keep e (fun _ _ h => by cases h) (fun _ h => by cases h)⟩
 
 /-- **`JAtZAX` kept by a state that agrees on the footprint** (module docstring; gen 5: `JAtZAX.of_slot` with the
 spec and the ghost kept). -/

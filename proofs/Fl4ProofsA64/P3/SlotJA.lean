@@ -15,7 +15,7 @@ relation carried over a CSpace leaf).
   the VCPU words by `SlotApA.vc`.
 * **`emptySlot_osA`**: `empty_slot` with a `Null` cleanup writes only such words (A64 P1's `cdt.empty_slot.os` with
   the links taken from the tree instead of `SlotTy`).
-* **`empty_slot_jA`** (x86 `empty_slot_refines` + `JAtZB` frame): at `JEntA`, FL4's `empty_slot` of a non-null CNode
+* **`empty_slot_jA`** (x86 `empty_slot_refines` + `JAtZB` frame): at `JEntA`, FL4's `empty_slot` of a non-null (gen 8: CNode or TCB)
   slot with a `Null` cleanup keeps the arch state and ends related by the **whole** `JAtZAX` (at the ghost
   `remGA Z.G x`) to an outcome of the spec's `empty_slot slot NullCap`, with A64 P1's tree facts at the new ghost.
 
@@ -194,21 +194,19 @@ theorem empty_slot_jA {AR : A → HwRootA → Prop} {ar : machine.Arch A} {Z : X
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hRO : RngOneA64 st Z.G.chains s) (hK : KindA st OS s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    {p : U64} {r : Nat} (hp : Z.th p = some (.cnode r)) {idx : List Bool} (hl : idx.length = r)
-    (hcn : capAtA (L.mem s) (cslotAddrA (p.bv, idx)) ≠ .Null) :
-    cdt.empty_slot st ar s a (cslotAddrA (p.bv, idx)) .Null ⦃ q => q.2 = a ∧
-      ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) (p.bv, idx) .nullCap σ).1 ∧
-        JAtZAX (L := L) AR { Z with G := remGA Z.G (cslotAddrA (p.bv, idx)) } q.1 a σ' m ∧
-        TreeA st OS (remGA Z.G (cslotAddrA (p.bv, idx))).chains (remGA Z.G (cslotAddrA (p.bv, idx))).par q.1 ∧
-        RngOneA64 st (remGA Z.G (cslotAddrA (p.bv, idx))).chains q.1 ∧ KindA st OS q.1 ⦄ := by
+    {xs : CslotPtr} (hxs : AbsSlotA Z.th xs) (hcn : capAtA (L.mem s) (cslotAddrA xs) ≠ .Null) :
+    cdt.empty_slot st ar s a (cslotAddrA xs) .Null ⦃ q => q.2 = a ∧
+      ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) xs .nullCap σ).1 ∧
+        JAtZAX (L := L) AR { Z with G := remGA Z.G (cslotAddrA xs) } q.1 a σ' m ∧
+        TreeA st OS (remGA Z.G (cslotAddrA xs)).chains (remGA Z.G (cslotAddrA xs)).par q.1 ∧
+        RngOneA64 st (remGA Z.G (cslotAddrA xs)).chains q.1 ∧ KindA st OS q.1 ⦄ := by
   have hO := E.sys.ent.os
-  have hxS : IsSlotA Z.th (cslotAddrA (p.bv, idx)) :=
-    AbsSlotA.isSlot E.j.1.place ⟨p, rfl, Or.inl (by rw [hl]; exact hp)⟩
-  have hxG : cslotAddrA (p.bv, idx) ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hxS, hcn⟩
+  have hxS : IsSlotA Z.th (cslotAddrA xs) := AbsSlotA.isSlot E.j.1.place hxs
+  have hxG : cslotAddrA xs ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hxS, hcn⟩
   have F := hT.lk.lkF hO.nz
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
   refine WP.spec_mono (WP.spec_and (empty_slot_refinesA s a σ Z.G E.j.1.st E.j.1.cdt E.j.1.place hO hT hRO hK
-    hsub hnul hp hl hcn) (emptySlot_osA hO a (hsub _ hxS) (fun h => inOS _ (F.pvm _ hxG h))
+    hsub hnul hxs hcn) (emptySlot_osA hO a (hsub _ hxS) (fun h => inOS _ (F.pvm _ hxG h))
     (fun h => inOS _ (F.nxm _ hxG h)))) ?_
   rintro q ⟨⟨har, σ', hm, hst, hcdt, hT', hRO', hK', hSS, hcs⟩, hw⟩
   refine ⟨har, σ', hm, E.j.of_slotWrites hw (fun b hw hb => footN_offA E b hb hw)

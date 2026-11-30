@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 S3 gen 6, ruling 11:49Z step 1): **the joint `cap_swap` and `cap_swap_for_delete` leaves: FL4's
 `cdt::swap` / `cdt::cap_swap_for_delete` refine l4v `cap_swap` / `cap_swap_for_delete`** (CSpace_A, nondeterministic
-spec, `Z = Unit`) between two CNode slots of the typed heap, with the whole `JAtZAX` carried and the spec invariant
+spec, `Z = Unit`) between two slots of the typed heap (gen 8: CNode or TCB slots), with the whole `JAtZAX` carried and the spec invariant
 `SInvXA` — the twin of x86's `P3/SwapRefine` (`swap_refines`, `CdtRel.swap`, `swap_cdt_eq`, `swap_io_eq`), on
 `MoveA`'s two-slot machinery.
 
@@ -14,17 +14,17 @@ spec, `Z = Unit`) between two CNode slots of the typed heap, with the whole `JAt
   `swap_io_eqA` (x86 `swap_cdt_eq` / `swap_io_eq`), `SpecSlotA.swFin`.
 * **`CdtRelA.swapA`** (x86 `CdtRel.swap`): the spec's CDT and original-cap map renamed by the transposition of the
   two slots against the ghost renamed by the transposition of their addresses (`swGA`, A64 P1's `cdt.swap.tree`).
-* **`cap_swap_refinesA`** (x86 `swap_refines`): two distinct non-null canonical CNode slots, related encodable
+* **`cap_swap_refinesA`** (x86 `swap_refines`): two distinct non-null canonical slots, related encodable
   non-null new caps alike the replaced ones ⇒ ∃ outcome of `cap_swap` with `StateRelA`, `CdtRelA` and P1's tree at
   `swGA`, a slot-only spec step, and every slot unchanged or one of the two new caps.
 * **`cap_swap_jA`**: at `JEntA`, the whole `JAtZAX` at `swGA` across `swap` (`JAtZAX.of_slotWrites`, `footN_offA`),
   given the new caps name counted objects (`CapObjOkA`), and `SInvXA` across the spec step when the caps may go
   where they are written (`CapOkA`, `SInvXA.capSwap`).
-* **`cap_swap_for_delete_jA`**: the same for `cap_swap_for_delete` of two non-null canonical CNode slots (equal slots:
+* **`cap_swap_for_delete_jA`**: the same for `cap_swap_for_delete` of two non-null canonical slots (equal slots:
   both sides keep the state, `swGA_self`), the caps the slots' own (`getCap_cnode_memA`), `SInvXA` for slots off the
   IRQ node (`SInvXA.capSwapForDelete`).
 
-Not here: TCB slots (later, with the TCB / delete paths). Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
+Gen 8: CNode or TCB slots (`AbsSlotA`, `StateRelA.setAbsA` / `getAbsA`). Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
 -/
 import Fl4ProofsA64.P3.MoveA
 open Aeneas Aeneas.Std Result
@@ -304,40 +304,35 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 set_option maxHeartbeats 2000000 in
-/-- **FL4's `cdt::swap` refines l4v `cap_swap`** between two CNode slots (module docstring; x86 `swap_refines`). -/
+/-- **FL4's `cdt::swap` refines l4v `cap_swap`** between two slots of the typed heap (gen 8: CNode or TCB
+slots, `AbsSlotA`; module docstring; x86 `swap_refines`). -/
 theorem cap_swap_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} (s : S) (σ : State Unit)
     (G : MdbGhostA) (hR : StateRelA th (L.mem s) σ) (hC : CdtRelA st th s σ G) (hP : PlaceA th kb)
     (hO : OSOK T Ω Sg OS) (hT : TreeA st OS G.chains G.par s) (hsub : ∀ y, IsSlotA th y → y ∈ OS)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA th y → capA st s y = .Null)
-    {p1 : U64} {r1 : Nat} (hp1 : th p1 = some (.cnode r1)) {i1 : List Bool} (hl1 : i1.length = r1)
-    {p2 : U64} {r2 : Nat} (hp2 : th p2 = some (.cnode r2)) {i2 : List Bool} (hl2 : i2.length = r2)
-    (hne : (p1.bv, i1) ≠ (p2.bv, i2))
-    (hn1 : capAtA (L.mem s) (cslotAddrA (p1.bv, i1)) ≠ .Null)
-    (hn2 : capAtA (L.mem s) (cslotAddrA (p2.bv, i2)) ≠ .Null)
-    (hs1 : obj.sext48 (cslotAddrA (p1.bv, i1)) = ok (cslotAddrA (p1.bv, i1)))
-    (hs2 : obj.sext48 (cslotAddrA (p2.bv, i2)) = ok (cslotAddrA (p2.bv, i2)))
+    {sa sb : CslotPtr} (hA1 : AbsSlotA th sa) (hA2 : AbsSlotA th sb) (hne : sa ≠ sb)
+    (hn1 : capAtA (L.mem s) (cslotAddrA sa) ≠ .Null)
+    (hn2 : capAtA (L.mem s) (cslotAddrA sb) ≠ .Null)
+    (hs1 : obj.sext48 (cslotAddrA sa) = ok (cslotAddrA sa))
+    (hs2 : obj.sext48 (cslotAddrA sb) = ok (cslotAddrA sb))
     {c1 c2 : capability.Cap} {a1 a2 : Cap} (hca1 : CapRelA c1 a1) (hca2 : CapRelA c2 a2)
     (hw1 : CapRt.EncWf c1) (hw2 : CapRt.EncWf c2) (hc1 : c1 ≠ .Null) (hc2 : c2 ≠ .Null)
-    (ha1 : UA c1 (capA st s (cslotAddrA (p1.bv, i1)))) (ha2 : UA c2 (capA st s (cslotAddrA (p2.bv, i2)))) :
-    cdt.swap st s c1 (cslotAddrA (p1.bv, i1)) c2 (cslotAddrA (p2.bv, i2)) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) a1 (p1.bv, i1) a2 (p2.bv, i2) σ).1 ∧
+    (ha1 : UA c1 (capA st s (cslotAddrA sa))) (ha2 : UA c2 (capA st s (cslotAddrA sb))) :
+    cdt.swap st s c1 (cslotAddrA sa) c2 (cslotAddrA sb) ⦃ s' =>
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) a1 sa a2 sb σ).1 ∧
         StateRelA th (L.mem s') σ' ∧
-        CdtRelA st th s' σ' (swGA G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))) ∧
-        TreeA st OS (swGA G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))).chains
-          (swGA G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))).par s' ∧ SpecSlotA σ σ' ∧
+        CdtRelA st th s' σ' (swGA G (cslotAddrA sa) (cslotAddrA sb)) ∧
+        TreeA st OS (swGA G (cslotAddrA sa) (cslotAddrA sb)).chains
+          (swGA G (cslotAddrA sa) (cslotAddrA sb)).par s' ∧ SpecSlotA σ σ' ∧
         ∀ y, IsSlotA th y → capAtA (L.mem s') y = capAtA (L.mem s) y ∨ capAtA (L.mem s') y = c1 ∨
           capAtA (L.mem s') y = c2 ⦄ := by
-  have hA1 : AbsSlotA th (p1.bv, i1) := ⟨p1, rfl, Or.inl (by rw [hl1]; exact hp1)⟩
-  have hA2 : AbsSlotA th (p2.bv, i2) := ⟨p2, rfl, Or.inl (by rw [hl2]; exact hp2)⟩
   have hS1 := hA1.isSlot hP
   have hS2 := hA2.isSlot hP
-  have hAne : cslotAddrA (p1.bv, i1) ≠ cslotAddrA (p2.bv, i2) := fun h => hne (cslotAddrA_inj hP hA1 hA2 h)
-  have hG1 : cslotAddrA (p1.bv, i1) ∈ G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS1, hn1⟩
-  have hG2 : cslotAddrA (p2.bv, i2) ∈ G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS2, hn2⟩
+  have hAne : cslotAddrA sa ≠ cslotAddrA sb := fun h => hne (cslotAddrA_inj hP hA1 hA2 h)
+  have hG1 : cslotAddrA sa ∈ G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS1, hn1⟩
+  have hG2 : cslotAddrA sb ∈ G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS2, hn2⟩
   have F := hT.lk.lkF hO.nz
   have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
-  obtain ⟨cs1, hk1, hwf1, -⟩ := hR.cnode p1 r1 hp1
-  obtain ⟨cs2, hk2, hwf2, -⟩ := hR.cnode p2 r2 hp2
   refine WP.spec_mono (WP.spec_and (WP.spec_and (cdt.swap.tree hO hT hG1 hG2 hAne hs1 hs2 hw1 hw2 hc1 hc2 ha1 ha2)
     (cdt.swap.lrW hO (LR.self s) (inOS _ hG1) (inOS _ hG2) hAne hs1 hs2 hw1 hw2
       (fun h => inOS _ (F.pvm _ hG1 h)) (fun h => inOS _ (F.nxm _ hG1 h))
@@ -346,57 +341,40 @@ theorem cap_swap_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} (s
       (fun h => inOS _ (F.pvm _ hG1 h)) (fun h => inOS _ (F.nxm _ hG1 h))
       (fun h => inOS _ (F.pvm _ hG2 h)) (fun h => inOS _ (F.nxm _ hG2 h)))) ?_
   rintro s' ⟨⟨hT', -, e1, e2, ek⟩, hb, hb1, hb2⟩
-  have hk' : ∀ y, IsSlotA th y → y ≠ cslotAddrA (p1.bv, i1) → y ≠ cslotAddrA (p2.bv, i2) →
+  have hk' : ∀ y, IsSlotA th y → y ≠ cslotAddrA sa → y ≠ cslotAddrA sb →
       capAtA (L.mem s') y = capAtA (L.mem s) y := fun y hy f1 f2 => ek y (hsub y hy) f1 f2
-  -- the spec: `set_cap` at slot 1, then at slot 2
-  have h1 : ((), setCnA σ p1.bv r1 cs1 i1 a2) ∈ (setCap (Z := Unit) a2 (p1.bv, i1) σ).1 :=
-    setCap_cnode_memA a2 hk1 hwf1 hl1
-  obtain ⟨cs2', hk2', hwf2'⟩ : ∃ c, (setCnA σ p1.bv r1 cs1 i1 a2).kheap p2.bv = some (.cnode r2 c) ∧
-      wellFormedCnodeN r2 c := by
-    by_cases e : p2 = p1
-    · subst e
-      rw [hp2] at hp1
-      obtain rfl : r2 = r1 := by injection hp1 with h; injection h
-      rw [hk2] at hk1
-      obtain rfl : cs2 = cs1 := by injection hk1 with h; injection h
-      exact ⟨_, by simp [setCnA], wf_updA a2 hwf2 hl1⟩
-    · exact ⟨cs2, by simp only [setCnA]; rw [Function.update_of_ne (bv_ne e)]; exact hk2, hwf2⟩
-  have h2 : ((), setCnA (setCnA σ p1.bv r1 cs1 i1 a2) p2.bv r2 cs2' i2 a1) ∈
-      (setCap (Z := Unit) a1 (p2.bv, i2) (setCnA σ p1.bv r1 cs1 i1 a2)).1 :=
-    setCap_cnode_memA a1 hk2' hwf2' hl2
-  -- the CSpace relation, through the mixed memory
-  have hR1 : StateRelA th (mixA (L.mem s) (L.mem s') (cslotAddrA (p2.bv, i2))) (setCnA σ p1.bv r1 cs1 i1 a2) := by
-    refine StateRelA.setCn hR hP hp1 hk1 hl1 ?_ (fun y hy hy1 => ?_) rfl
-    · rw [capAt_mixA_other _ _ (slot_ne8 hP hS2 hS1 hAne)]
+  -- the spec: `set_cap` at slot 1 (through the memory with slot 2's cap words from before), then at slot 2
+  obtain ⟨o1, h1, hR1, hQ1⟩ := StateRelA.setAbsA (mem' := mixA (L.mem s) (L.mem s') (cslotAddrA sb)) hR hP hA1
+    (a := a2) (by
+      rw [capAt_mixA_other _ _ (slot_ne8 hP hS2 hS1 hAne)]
       show CapRelA (capA st s' _) a2
-      rw [e1]; exact hca2
-    · by_cases e : y = cslotAddrA (p2.bv, i2)
+      rw [e1]; exact hca2)
+    (fun y hy hy1 => by
+      by_cases e : y = cslotAddrA sb
       · rw [e]; exact capAt_mixA_self _ _ _
-      · rw [capAt_mixA_other _ _ (slot_ne8 hP hS2 hy e)]; exact hk' y hy hy1 e
-  have hR2 : StateRelA th (L.mem s') (setCnA (setCnA σ p1.bv r1 cs1 i1 a2) p2.bv r2 cs2' i2 a1) := by
-    refine StateRelA.setCn hR1 hP hp2 hk2' hl2 ?_ (fun y hy hy2 => ?_) rfl
-    · show CapRelA (capA st s' _) a1
-      rw [e2]; exact hca1
-    · exact (capAt_mixA_other _ _ (slot_ne8 hP hS2 hy hy2)).symm
+      · rw [capAt_mixA_other _ _ (slot_ne8 hP hS2 hy e)]; exact hk' y hy hy1 e)
+  obtain ⟨o2, h2, hR2, hQ2⟩ := StateRelA.setAbsA (mem' := L.mem s') hR1 hP hA2 (a := a1)
+    (by show CapRelA (capA st s' _) a1; rw [e2]; exact hca1)
+    (fun y hy hy2 => (capAt_mixA_other _ _ (slot_ne8 hP hS2 hy hy2)).symm)
   refine ⟨_, capSwap_memA h1 h2, hR2.of_kheap rfl, CdtRelA.swapA hP hC hA1 hA2 ?_ (swap_cdt_eqA _ _ _ hne)
     (swap_io_eqA _ _ _ hne) ?_, hT',
-    ((SpecSlotA.ofSetCnA i1 a2 hk1).trans (SpecSlotA.ofSetCnA i2 a1 hk2')).trans (SpecSlotA.swFin _ _ _),
+    (hQ1.trans hQ2).trans (SpecSlotA.swFin _ _ _),
     fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn' => ?_
-    have f1 : y ≠ cslotAddrA (p1.bv, i1) := fun e => hn' (e ▸ hS1)
-    have f2 : y ≠ cslotAddrA (p2.bv, i2) := fun e => hn' (e ▸ hS2)
+    have f1 : y ≠ cslotAddrA sa := fun e => hn' (e ▸ hS1)
+    have f2 : y ≠ cslotAddrA sb := fun e => hn' (e ▸ hS2)
     rw [ek y hy f1 f2]; exact hnul y hy hn'
   · intro sl hsl
-    by_cases f1 : sl = (p1.bv, i1)
+    by_cases f1 : sl = sa
     · rw [f1, Equiv.swap_apply_left]; exact revA_of_bit hb1
-    · by_cases f2 : sl = (p2.bv, i2)
+    · by_cases f2 : sl = sb
       · rw [f2, Equiv.swap_apply_right]; exact revA_of_bit hb2
       · rw [Equiv.swap_apply_of_ne_of_ne f1 f2]
         exact revA_of_keep (hb _ (hsub _ (hsl.isSlot hP)) (fun h => f1 (cslotAddrA_inj hP hsl hA1 h))
           (fun h => f2 (cslotAddrA_inj hP hsl hA2 h)))
-  · by_cases f1 : y = cslotAddrA (p1.bv, i1)
+  · by_cases f1 : y = cslotAddrA sa
     · exact Or.inr (Or.inr (by rw [f1]; exact e1))
-    · by_cases f2 : y = cslotAddrA (p2.bv, i2)
+    · by_cases f2 : y = cslotAddrA sb
       · exact Or.inr (Or.inl (by rw [f2]; exact e2))
       · exact Or.inl (hk' y hy f1 f2)
 
@@ -410,37 +388,33 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    {p1 : U64} {r1 : Nat} (hp1 : Z.th p1 = some (.cnode r1)) {i1 : List Bool} (hl1 : i1.length = r1)
-    {p2 : U64} {r2 : Nat} (hp2 : Z.th p2 = some (.cnode r2)) {i2 : List Bool} (hl2 : i2.length = r2)
-    (hne : (p1.bv, i1) ≠ (p2.bv, i2))
-    (hn1 : capAtA (L.mem s) (cslotAddrA (p1.bv, i1)) ≠ .Null)
-    (hn2 : capAtA (L.mem s) (cslotAddrA (p2.bv, i2)) ≠ .Null)
-    (hs1 : obj.sext48 (cslotAddrA (p1.bv, i1)) = ok (cslotAddrA (p1.bv, i1)))
-    (hs2 : obj.sext48 (cslotAddrA (p2.bv, i2)) = ok (cslotAddrA (p2.bv, i2)))
+    {sa sb : CslotPtr} (hA1 : AbsSlotA Z.th sa) (hA2 : AbsSlotA Z.th sb) (hne : sa ≠ sb)
+    (hn1 : capAtA (L.mem s) (cslotAddrA sa) ≠ .Null)
+    (hn2 : capAtA (L.mem s) (cslotAddrA sb) ≠ .Null)
+    (hs1 : obj.sext48 (cslotAddrA sa) = ok (cslotAddrA sa))
+    (hs2 : obj.sext48 (cslotAddrA sb) = ok (cslotAddrA sb))
     {c1 c2 : capability.Cap} {a1 a2 : Cap} (hca1 : CapRelA c1 a1) (hca2 : CapRelA c2 a2)
     (hw1 : CapRt.EncWf c1) (hw2 : CapRt.EncWf c2) (hc1 : c1 ≠ .Null) (hc2 : c2 ≠ .Null)
-    (ha1 : UA c1 (capA st s (cslotAddrA (p1.bv, i1)))) (ha2 : UA c2 (capA st s (cslotAddrA (p2.bv, i2))))
+    (ha1 : UA c1 (capA st s (cslotAddrA sa))) (ha2 : UA c2 (capA st s (cslotAddrA sb)))
     (hno1 : CapObjOkA Z c1) (hno2 : CapObjOkA Z c2) :
-    cdt.swap st s c1 (cslotAddrA (p1.bv, i1)) c2 (cslotAddrA (p2.bv, i2)) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) a1 (p1.bv, i1) a2 (p2.bv, i2) σ).1 ∧
-        JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2)) } s' a σ' m ∧
-        TreeA st OS (swGA Z.G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))).chains
-          (swGA Z.G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))).par s' ∧
-        (CapOkA σ.interruptIrqNode (p1.bv, i1) a2 → CapOkA σ.interruptIrqNode (p2.bv, i2) a1 →
+    cdt.swap st s c1 (cslotAddrA sa) c2 (cslotAddrA sb) ⦃ s' =>
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwap (Z := Unit) a1 sa a2 sb σ).1 ∧
+        JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA sa) (cslotAddrA sb) } s' a σ' m ∧
+        TreeA st OS (swGA Z.G (cslotAddrA sa) (cslotAddrA sb)).chains
+          (swGA Z.G (cslotAddrA sa) (cslotAddrA sb)).par s' ∧
+        (CapOkA σ.interruptIrqNode sa a2 → CapOkA σ.interruptIrqNode sb a1 →
           ∀ n, SInvXA σ m n → SInvXA σ' m n) ⦄ := by
   have hO := E.sys.ent.os
   have hP := E.j.1.place
-  have hS1 : IsSlotA Z.th (cslotAddrA (p1.bv, i1)) := AbsSlotA.isSlot hP ⟨p1, rfl, Or.inl (by rw [hl1]; exact hp1)⟩
-  have hS2 : IsSlotA Z.th (cslotAddrA (p2.bv, i2)) := AbsSlotA.isSlot hP ⟨p2, rfl, Or.inl (by rw [hl2]; exact hp2)⟩
-  have hG1 : cslotAddrA (p1.bv, i1) ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS1, hn1⟩
-  have hG2 : cslotAddrA (p2.bv, i2) ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS2, hn2⟩
-  have hAne : cslotAddrA (p1.bv, i1) ≠ cslotAddrA (p2.bv, i2) :=
-    fun h => hne (cslotAddrA_inj hP ⟨p1, rfl, Or.inl (by rw [hl1]; exact hp1)⟩
-      ⟨p2, rfl, Or.inl (by rw [hl2]; exact hp2)⟩ h)
+  have hS1 : IsSlotA Z.th (cslotAddrA sa) := AbsSlotA.isSlot hP hA1
+  have hS2 : IsSlotA Z.th (cslotAddrA sb) := AbsSlotA.isSlot hP hA2
+  have hG1 : cslotAddrA sa ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS1, hn1⟩
+  have hG2 : cslotAddrA sb ∈ Z.G.chains.flatten := (hT.lk.members _).2 ⟨hsub _ hS2, hn2⟩
+  have hAne : cslotAddrA sa ≠ cslotAddrA sb := fun h => hne (cslotAddrA_inj hP hA1 hA2 h)
   have F := hT.lk.lkF hO.nz
   have inOS : ∀ y ∈ Z.G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
   refine WP.spec_mono (WP.spec_and (cap_swap_refinesA s σ Z.G E.j.1.st E.j.1.cdt hP hO hT hsub hnul
-    hp1 hl1 hp2 hl2 hne hn1 hn2 hs1 hs2 hca1 hca2 hw1 hw2 hc1 hc2 ha1 ha2)
+    hA1 hA2 hne hn1 hn2 hs1 hs2 hca1 hca2 hw1 hw2 hc1 hc2 ha1 ha2)
     (cdt.swap.lrWF (osokA hO) (LR.self s) (inOS _ hG1) (inOS _ hG2) hAne hs1 hs2 hw1 hw2
       (fun h => inOS _ (F.pvm _ hG1 h)) (fun h => inOS _ (F.nxm _ hG1 h))
       (fun h => inOS _ (F.pvm _ hG2 h)) (fun h => inOS _ (F.nxm _ hG2 h)))) ?_
@@ -454,60 +428,54 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   · exact hno2
 
 /-- **FL4's `cdt::cap_swap_for_delete` refines l4v `cap_swap_for_delete` with the whole relation** (module
-docstring; ruling 11:49Z step 1): two non-null canonical CNode slots (equal slots: both sides keep the state), the
+docstring; ruling 11:49Z step 1): two non-null canonical slots (gen 8: CNode or TCB slots) (equal slots: both sides keep the state), the
 ghost `swGA` (`swGA_self` when equal), `SInvXA` for slots off the IRQ node. -/
 theorem cap_swap_for_delete_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    {p1 : U64} {r1 : Nat} (hp1 : Z.th p1 = some (.cnode r1)) {i1 : List Bool} (hl1 : i1.length = r1)
-    {p2 : U64} {r2 : Nat} (hp2 : Z.th p2 = some (.cnode r2)) {i2 : List Bool} (hl2 : i2.length = r2)
-    (hn1 : capAtA (L.mem s) (cslotAddrA (p1.bv, i1)) ≠ .Null)
-    (hn2 : capAtA (L.mem s) (cslotAddrA (p2.bv, i2)) ≠ .Null)
-    (hs1 : obj.sext48 (cslotAddrA (p1.bv, i1)) = ok (cslotAddrA (p1.bv, i1)))
-    (hs2 : obj.sext48 (cslotAddrA (p2.bv, i2)) = ok (cslotAddrA (p2.bv, i2))) :
-    cdt.cap_swap_for_delete st s (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2)) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) (p1.bv, i1) (p2.bv, i2) σ).1 ∧
-        JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2)) } s' a σ' m ∧
-        TreeA st OS (swGA Z.G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))).chains
-          (swGA Z.G (cslotAddrA (p1.bv, i1)) (cslotAddrA (p2.bv, i2))).par s' ∧
-        (OffNodeA σ.interruptIrqNode p1.bv → OffNodeA σ.interruptIrqNode p2.bv →
+    {sa sb : CslotPtr} (hA1 : AbsSlotA Z.th sa) (hA2 : AbsSlotA Z.th sb)
+    (hn1 : capAtA (L.mem s) (cslotAddrA sa) ≠ .Null)
+    (hn2 : capAtA (L.mem s) (cslotAddrA sb) ≠ .Null)
+    (hs1 : obj.sext48 (cslotAddrA sa) = ok (cslotAddrA sa))
+    (hs2 : obj.sext48 (cslotAddrA sb) = ok (cslotAddrA sb)) :
+    cdt.cap_swap_for_delete st s (cslotAddrA sa) (cslotAddrA sb) ⦃ s' =>
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 ∧
+        JAtZAX (L := L) AR { Z with G := swGA Z.G (cslotAddrA sa) (cslotAddrA sb) } s' a σ' m ∧
+        TreeA st OS (swGA Z.G (cslotAddrA sa) (cslotAddrA sb)).chains
+          (swGA Z.G (cslotAddrA sa) (cslotAddrA sb)).par s' ∧
+        (OffNodeA σ.interruptIrqNode sa.1 → OffNodeA σ.interruptIrqNode sb.1 →
           ∀ n, SInvXA σ m n → SInvXA σ' m n) ⦄ := by
   have hP := E.j.1.place
-  have hA1 : AbsSlotA Z.th (p1.bv, i1) := ⟨p1, rfl, Or.inl (by rw [hl1]; exact hp1)⟩
-  have hA2 : AbsSlotA Z.th (p2.bv, i2) := ⟨p2, rfl, Or.inl (by rw [hl2]; exact hp2)⟩
   unfold cdt.cap_swap_for_delete
   simp only [obj.Slot.Insts.CoreCmpPartialEqSlot.eq, bind_ok]
   split
   · -- equal slots: nothing happens on either side
     rename_i heq
-    have he : cslotAddrA (p1.bv, i1) = cslotAddrA (p2.bv, i2) := by simpa using heq
-    have hsl : (p1.bv, i1) = (p2.bv, i2) := cslotAddrA_inj hP hA1 hA2 he
+    have he : cslotAddrA sa = cslotAddrA sb := by simpa using heq
+    have hsl : sa = sb := cslotAddrA_inj hP hA1 hA2 he
     refine (WP.spec_ok _).2 ⟨σ, ?_, ?_, ?_, fun _ _ n hI => hI⟩
     · unfold Fl4SpecA64.capSwapForDelete NonDet.when
       rw [if_neg (by simpa using hsl)]; exact rfl
     · rw [← he, swGA_self]; exact E.j
     · rw [← he, swGA_self]; exact hT
   · rename_i hne'
-    have hAne : cslotAddrA (p1.bv, i1) ≠ cslotAddrA (p2.bv, i2) := by simpa using hne'
-    have hne : (p1.bv, i1) ≠ (p2.bv, i2) := fun h => hAne (by rw [h])
+    have hAne : cslotAddrA sa ≠ cslotAddrA sb := by simpa using hne'
+    have hne : sa ≠ sb := fun h => hAne (by rw [h])
     rw [capA_eq, bind_ok, capA_eq, bind_ok]
-    obtain ⟨cs1, hk1, hwf1, hr1⟩ := E.j.1.st.cnode p1 r1 hp1
-    obtain ⟨cs2, hk2, hwf2, hr2⟩ := E.j.1.st.cnode p2 r2 hp2
-    obtain ⟨b1, hb1, hcb1⟩ := hr1 i1 hl1
-    obtain ⟨b2, hb2, hcb2⟩ := hr2 i2 hl2
-    have hg1 : (b1, σ) ∈ (getCap (Z := Unit) (p1.bv, i1) σ).1 := getCap_cnode_memA hk1 hwf1 hb1
-    refine WP.spec_mono (cap_swap_jA E hT hsub hnul hp1 hl1 hp2 hl2 hne hn1 hn2 hs1 hs2 hcb1 hcb2
+    obtain ⟨b1, hg1, hcb1⟩ := E.j.1.st.getAbsA hA1
+    obtain ⟨b2, hg2, hcb2⟩ := E.j.1.st.getAbsA hA2
+    refine WP.spec_mono (cap_swap_jA E hT hsub hnul hA1 hA2 hne hn1 hn2 hs1 hs2 hcb1 hcb2
       (CapRt.decodeF_encWf _ _) (CapRt.decodeF_encWf _ _) hn1 hn2 (UA.refl _) (UA.refl _)
       (E.j.capObj (AbsSlotA.isSlot hP hA1)) (E.j.capObj (AbsSlotA.isSlot hP hA2))) ?_
     rintro s' ⟨σ', hm, hJ, hT', -⟩
-    have hmem : ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) (p1.bv, i1) (p2.bv, i2) σ).1 := by
+    have hmem : ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 := by
       unfold Fl4SpecA64.capSwapForDelete NonDet.when
       rw [if_pos hne]
-      exact mem_bindA.2 ⟨(b1, σ), hg1, mem_bindA.2 ⟨(b2, σ), getCap_cnode_memA hk2 hwf2 hb2, hm⟩⟩
+      exact mem_bindA.2 ⟨(b1, σ), hg1, mem_bindA.2 ⟨(b2, σ), hg2, hm⟩⟩
     exact ⟨σ', hmem, hJ, hT', fun o1 o2 n hI0 =>
-      SInvXA.capSwapForDelete (s1 := (p1.bv, i1)) (s2 := (p2.bv, i2)) hI0 o1 o2 hmem⟩
+      SInvXA.capSwapForDelete (s1 := sa) (s2 := sb) hI0 o1 o2 hmem⟩
 
 end
 
