@@ -26,7 +26,9 @@ Named premises of `jbootA`:
 * `hAR : AR a (bootZA ib nc).hw` **[P]** — the platform's hardware root at boot is related to l4v's global user
   VSpace (`init_arch_state`'s `arm_us_global_vspace`, no ASID: `bootHwA`; the arch relation is a parameter).
 
-Covered since gen 3: the IRQ node (`th`'s one-slot CNodes, `PlaceA.irq`, `IrqRelA` with every IRQ inactive). Not
+Covered since gen 3: the IRQ node (`th`'s one-slot CNodes, `PlaceA.irq`, `IrqRelA` with every IRQ inactive); gen 4:
+`SInvXA.irqN` (`boot_specIrq`: 5376 empty one-slot CNodes, none above, every cap null; `boot_sinvXA` now takes the
+block's layout `hK`). Not
 covered (S4): the global page table, the root task (`w1`).
 -/
 import Fl4ProofsA64.P3.JointA
@@ -418,6 +420,86 @@ theorem bootRen {c : Nat} (h0 : 0 < c) (hc : c < nc) : scRenA (bootMA ib nc) (id
 
 end heap
 
+/-! ## The IRQ node at boot (gen 4) -/
+
+/-- An IRQ-node slot by value, for any 13-bit IRQ (`irqSlotA_val` beyond FL4's 5376). -/
+theorem irqSlotA_val13 {kb i : U64} (hf : kb.val + ksSizeA ≤ 2 ^ 64) (hi : i.val < 8192) :
+    (irqSlotA kb i).val = kb.val + 43232 + 32 * i.val := by
+  unfold irqSlotA
+  unfold ksSizeA at hf
+  simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+  omega
+
+/-- A spec IRQ as an FL4 IRQ number. -/
+theorem irqU_val (i : Fl4SpecA64.Irq) : (⟨BitVec.ofNat 64 i.toNat⟩ : U64).val = i.toNat := by
+  show (BitVec.ofNat 64 i.toNat).toNat = i.toNat
+  have h := i.isLt
+  have e : (2 : Nat) ^ Fl4SpecA64.irqLen = 8192 := rfl
+  rw [e] at h
+  rw [BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le h (by decide))
+
+theorem irqU_lt (i : Fl4SpecA64.Irq) : i.toNat < 8192 := by
+  have h := i.isLt
+  have e : (2 : Nat) ^ Fl4SpecA64.irqLen = 8192 := rfl
+  rwa [e] at h
+
+section irq
+variable {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
+include hL hK
+
+/-- The boot IRQ node by value. -/
+theorem irqNodeOfA_val (i : Fl4SpecA64.Irq) : (irqNodeOfA kb i).toNat = kb.val + 43232 + 32 * i.toNat := by
+  have := irqSlotA_val13 (i := ⟨BitVec.ofNat 64 i.toNat⟩) hK.fit (by rw [irqU_val]; exact irqU_lt i)
+  rw [irqU_val] at this
+  exact this
+
+/-- Every cap of the boot heap is null. -/
+theorem bootKA_null {p : Fl4SpecA64.ObjRef} {o : Fl4SpecA64.KernelObject} {b : List Bool} {a : Fl4SpecA64.Cap}
+    (h : bootKA kb ib nc p = some o) (hb : Fl4SpecA64.capOf o b = some a) : a = .nullCap := by
+  rcases bootKA_cases hL h with ⟨_, _, _, sc, rfl⟩ | ⟨t, rfl⟩ | rfl
+  · simp only [Fl4SpecA64.capOf, Fl4SpecA64.tcbCnodeMap, Function.update_apply] at hb
+    split_ifs at hb <;> (cases hb <;> simp [idleTcbA, Fl4SpecA64.defaultTcb, Fl4SpecA64.ExtTcb.default])
+  · simp [Fl4SpecA64.capOf] at hb
+  · simp only [Fl4SpecA64.capOf, Fl4SpecA64.emptyCnode] at hb
+    split_ifs at hb <;> cases hb <;> rfl
+
+/-- (gen 4) **`SpecIrqA` at boot**: 5376 empty one-slot CNodes at FL4's IRQ node, none above, every cap null. -/
+theorem boot_specIrq {now : U64} : SpecIrqA (bootSA kb ib nc now) where
+  node := by
+    refine ⟨⟨fun i j hi hj e => ?_, fun irq hi => ?_⟩, fun irq hi n hc => ?_⟩
+    · have e' := congrArg BitVec.toNat e
+      change (irqNodeOfA kb i).toNat = (irqNodeOfA kb j).toNat at e'
+      rw [irqNodeOfA_val hL hK, irqNodeOfA_val hL hK] at e'
+      exact BitVec.eq_of_toNat_eq (by omega)
+    · refine ⟨_, bootKA_irq hL hK ⟨⟨BitVec.ofNat 64 irq.toNat⟩, by rw [irqU_val]; exact hi, rfl⟩, emptyCnode_wf 0⟩
+    · obtain ⟨cs, e, -⟩ := hc
+      change bootKA kb ib nc (irqNodeOfA kb irq) = _ at e
+      unfold bootKA at e
+      split_ifs at e with h1 h2 h3 h4
+      · cases e
+      · cases e
+      · cases e
+      · obtain ⟨q, ⟨j, hj, rfl⟩, hq⟩ := h4
+        have e' := congrArg BitVec.toNat hq
+        change (irqNodeOfA kb irq).toNat = (irqSlotA kb j).val at e'
+        rw [irqNodeOfA_val hL hK, irqSlotA_val hK.fit hj] at e'
+        have : Fl4SpecA64.fl4IrqCount = 5376 := rfl
+        omega
+  slot irq hi o b a ho hb := by
+    have e2 : bootKA kb ib nc (irqNodeOfA kb irq) = some (.cnode 0 (Fl4SpecA64.emptyCnode 0)) :=
+      bootKA_irq hL hK ⟨⟨BitVec.ofNat 64 irq.toNat⟩, by rw [irqU_val]; exact hi, rfl⟩
+    change bootKA kb ib nc (irqNodeOfA kb irq) = some o at ho
+    rw [e2] at ho
+    cases ho
+    exact Or.inl (bootKA_null hL hK e2 hb)
+  ref p o b a ho hb := by
+    rw [bootKA_null hL hK ho hb]
+    rintro ⟨_, _, _, _, e⟩
+    cases e
+
+end irq
+
 /-! ## The witness -/
 
 section
@@ -657,8 +739,9 @@ theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
   · rcases bootSA_cases hL h with ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e <;> cases e
   · rcases bootSA_cases hL h with ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e <;> cases e
 
-/-- **`SInvXA` at boot**, at `nc` cores. -/
-theorem boot_sinvXA (hL : BootLayA ib nc) : SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc where
+/-- **`SInvXA` at boot**, at `nc` cores (gen 4: with the IRQ node, given the block's layout `hK`). -/
+theorem boot_sinvXA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
+    SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc where
   mc := ⟨hL.nc0, fun c d hc hd e => idleTA_inj hL hc hd e, fun c d hc hd e => idleSA_inj hL hc hd e,
     fun t c h => by
       simp only [bootMA] at h
@@ -683,6 +766,7 @@ theorem boot_sinvXA (hL : BootLayA ib nc) : SInvXA (bootSA kb ib nc now) (bootMA
     · cases e
     · cases e; simp [idleScObjA]
     · cases e
+  irqN := boot_specIrq hL hK
 
 /-- **The early non-vacuity witness** (module docstring): at FL4's boot words `hW` [J] and layout `hL` [J], with
 the arch relation at boot `hAR` [P], `JAtZAX ∧ SInvXA` hold jointly at `nc` cores. -/
@@ -690,7 +774,7 @@ theorem jbootA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
     (hW : BootWordsA st s kb ib now nc) (hAR : AR a (bootZA kb ib nc).hw) :
     JAtZAX (L := L) AR (bootZA kb ib nc) s a (bootSA kb ib nc now) (bootMA ib nc) ∧
       SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc :=
-  ⟨⟨boot_jAtZA AR hL hW hAR, boot_ext hL hW⟩, boot_sinvXA hL⟩
+  ⟨⟨boot_jAtZA AR hL hW hAR, boot_ext hL hW⟩, boot_sinvXA hL hW.ks⟩
 
 end
 

@@ -26,7 +26,8 @@ of `C`, `V`'s, `X`'s and `Y`'s) are kept, no new VCPU / Stage-2 root / high wind
 the original-cap map, the current / idle thread, the current SC, the scheduler action, the clock and (gen 3) the IRQ
 states and node, the queues, consumed time, reprogram flag, domain and domain time are kept: then
 **`JAtZAX.of_spec`**. `SchedSameA σ σ'`: every TCB and SC object is kept both ways, and the current / idle thread,
-current SC, ready and release queues are kept: then **`SInvXA.of_spec`** (`SInvXA` reads nothing of `s`).
+current SC, ready and release queues are kept: then **`SInvXA.of_spec`** (`SInvXA` reads nothing of `s`; gen 4: given
+the IRQ node's `SpecIrqA` at `σ'`, a changed statement).
 
 No named premise. New definitions and lemmas only.
 -/
@@ -541,9 +542,10 @@ theorem SchedSameA.sc {σ σ' : Fl4SpecA64.State Unit} (H : SchedSameA σ σ') {
     {y : Fl4SpecA64.SchedContext} {k : Nat} :
     σ'.kheap p = some (.schedContext y k) ↔ σ.kheap p = some (.schedContext y k) := H.kh p _ (Or.inr ⟨y, k, rfl⟩)
 
-/-- **`SInvXA` kept by a spec update that keeps every TCB and SC** (module docstring). -/
+/-- **`SInvXA` kept by a spec update that keeps every TCB and SC** (module docstring; gen 4: given the IRQ node's
+`SpecIrqA` after). -/
 theorem SInvXA.of_spec {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat} (h : SInvXA σ m n)
-    (H : SchedSameA σ σ') : SInvXA σ' m n where
+    (H : SchedSameA σ σ') (hI : SpecIrqA σ') : SInvXA σ' m n where
   mc := h.mc
   view := by unfold Fl4SpecA64.McView; rw [H.idle]; exact h.view
   curTcb := by obtain ⟨x, e⟩ := h.curTcb; exact ⟨x, by rw [H.cur]; exact H.tcb.2 e⟩
@@ -564,6 +566,7 @@ theorem SInvXA.of_spec {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     obtain ⟨x, e⟩ := h.rls t ht
     exact ⟨x, H.tcb.2 e⟩
   rpos p y k e := h.rpos p y k (H.sc.1 e)
+  irqN := hI
 
 end
 
