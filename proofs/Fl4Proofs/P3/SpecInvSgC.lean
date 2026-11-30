@@ -170,7 +170,7 @@ theorem hv_insertCtlS {c0 c : Cap} (hR : RefRel c0 c) (src dest : CslotPtr) :
     Or.inl (notNode_of_destRef h.1.1.2 h.2.2)⟩
 
 macro "sctl_auto" : tactic => `(tactic| repeat' (first
-  | exact hv_insertCtlS (refRel_irq _) _ _ | exact hv_insertCtlS (refRel_ioport _ _) _ _
+  | exact hv_insertCtlS (refRel_irq _) _ _ | exact hv_insertCtlS (refRel_ioport _ _ _) _ _
   | (refine hv_pure_bind ?_) | (dsimp only)
   | (refine hv_bind (hv_uk fun _ => by uk_auto) fun _ => ?_)))
 

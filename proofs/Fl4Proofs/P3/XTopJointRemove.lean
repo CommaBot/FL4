@@ -33,6 +33,9 @@ final reply cap's finalisation).
 (mmuAD gen 42b17) Stated over `JAtZ`'s `ext`-free part `JAtZB` (P3/JointAt), none reading `JAtZ.ext`: `rmW_irq`,
 `rmW_keeps`, `rmW_ntd`, `rmW_nv`, `rmW_of`, `rmW_scOut`, `rmW_utc`, `rmX_tcb`; each `JAtZ` name is a one-line
 corollary via `JAtZ.toB` with its statement unchanged (the `JAtZB` copies of gens 24-39 deleted).
+
+(mmuAD gen 42b56) Stated over `JAtZB` in place, the post with `NatFoot` (P3/NatFoot): `rmCore`, `replyRemoveJD`. The
+`JAtZ` names corollaries, statements unchanged.
 -/
 import Fl4Proofs.P3.XTopJointFinReply
 import Fl4Proofs.P3.IpcRemoveSpecJ
@@ -179,7 +182,7 @@ the head of an SC's stack (`CallRel`: a detached reply's bit is clear, a
 reply further down names a reply), that SC's word with the bit cleared; the
 TCBs and the SCs of `Z.C` are on core `Z.c` (`SchedCore.aff`,
 `SchedRel.core`). -/
-theorem JAtZ.rmCore (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : U64} (hr : r ∈ Z.R)
+theorem JAtZB.rmCore (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : U64} (hr : r ∈ Z.R)
     (ht : t ∈ Z.T) : headBit (L.mem s (rNextA r)) = true →
       L.mem s (P1.affA t) = L.mem s (P1.scCoreA (L.mem s (rNextA r) &&& ~~~1#u64)) := by
   intro hb
@@ -217,6 +220,12 @@ theorem JAtZ.rmCore (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : U64
         omega
     rw [hn', headBit_even hev] at hb
     cases hb
+
+/-- `JAtZB.rmCore` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.rmCore (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {r t : U64} (hr : r ∈ Z.R)
+    (ht : t ∈ Z.T) : headBit (L.mem s (rNextA r)) = true →
+      L.mem s (P1.affA t) = L.mem s (P1.scCoreA (L.mem s (rNextA r) &&& ~~~1#u64)) :=
+  J.toB.rmCore hr ht
 
 /-! ## The footprint -/
 
@@ -297,6 +306,27 @@ theorem JAtZB.rmW_nv (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64
 theorem JAtZ.rmW_nv (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
     (hb : RmW (st := st) Z.T Z.N Z.C Z.R Z.c s σ b) : ∀ t ∈ Z.T, b ≠ tVcpuA t :=
   Fl4Proofs.P3.JAtZB.rmW_nv (J := J.toB) (hb := hb)
+
+/-- **An `RmW` word is not the VCPU-list head word** (moved here from P3/JAtZV3FaultDon in gen 42b46). -/
+theorem JAtZB.rmW_nh (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
+    (h : RmW (st := st) Z.T Z.N Z.C Z.R Z.c s σ b) : b ≠ P1.vHeadA st s := by
+  rcases h with hf | ⟨r, hr, h1, h2⟩ | ⟨sc, hsc, x, n, hk, hso⟩
+  · exact J.finW_nh hf
+  · intro e
+    subst e
+    have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+    have d := J.kern.hks r _ (J.zH.2.2.1 r hr) (fun _ h => by cases h)
+    simp only [P1.HKind.bits, Nat.reducePow] at d
+    omega
+  · intro e
+    subst e
+    have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+    obtain ⟨Tr, Cq, hJ⟩ := J.jpl
+    have hH := (hJ.sc sc x n (J.c0 sc hsc) hk).2
+    have d := J.kern.hks sc _ hH (fun _ h => by cases h)
+    simp only [P1.HKind.bits, Nat.reducePow] at d
+    unfold Sched.ScObj at hso
+    omega
 
 /-- **An `RmW` word is no TCB's deadline word** (KENTRY-PLAN jc6e). -/
 theorem JAtZB.rmW_ntd (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64}
@@ -530,7 +560,7 @@ theorem JAtZ.scReply_ne (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U
 
 /-- **The idle thread holds no call stack** (P1's `idle`: the `REPLY` word
 of an SC bound to the idle thread is 0). -/
-theorem JAtZ.idle_noStack (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : Fl4Spec.ObjRef}
+theorem JAtZB.idle_noStack (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : Fl4Spec.ObjRef}
     {y : Fl4Spec.SchedContext} {n : Nat} (hk : σ.kheap q = some (.schedContext y n)) {r : Fl4Spec.ObjRef}
     (hr : r ∈ y.scReplies) (hyt : y.scTcb = some σ.idleThread) : False := by
   have hS := J.xtop.fin.1.1.1
@@ -555,9 +585,15 @@ theorem JAtZ.idle_noStack (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q :
   have := J.blk.2.2.1.2.1.idle q' hqS (by rw [scTcbA_eq]; exact h24)
   exact J.scReply_ne hq' hne this
 
+/-- `JAtZB.idle_noStack` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.idle_noStack (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : Fl4Spec.ObjRef}
+    {y : Fl4Spec.SchedContext} {n : Nat} (hk : σ.kheap q = some (.schedContext y n)) {r : Fl4Spec.ObjRef}
+    (hr : r ∈ y.scReplies) (hyt : y.scTcb = some σ.idleThread) : False :=
+  Fl4Proofs.P3.JAtZB.idle_noStack (J := J.toB) (hk := hk) (hr := hr) (hyt := hyt)
+
 /-- A dead SC holds no call stack: it is in `Z.C`, its ghost stack empty and
 its `REPLY` word 0. -/
-theorem JAtZ.dead_sc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q' : U64} (hq' : q' ∈ D)
+theorem JAtZB.dead_sc (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {q' : U64} (hq' : q' ∈ D)
     {y : Fl4Spec.SchedContext} {n : Nat} (hk : σ.kheap q'.bv = some (.schedContext y n)) :
     q' ∈ Z.C ∧ Lst q' = [] ∧ L.mem s (P1.scReplyA q') = 0#u64 ∧ y.scReplies = [] := by
   obtain ⟨q2, hq2, e2⟩ := J.obj.sc _ y n hk
@@ -570,6 +606,12 @@ theorem JAtZ.dead_sc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q' : U64
   obtain ⟨⟨y1, n1, hk1, hyL⟩, -⟩ := J.call.stack q2 hq2
   rw [hk] at hk1; cases hk1
   exact ⟨hq2, hL, h0, by rw [hyL, hL]; rfl⟩
+
+/-- `JAtZB.dead_sc` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.dead_sc (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q' : U64} (hq' : q' ∈ D)
+    {y : Fl4Spec.SchedContext} {n : Nat} (hk : σ.kheap q'.bv = some (.schedContext y n)) :
+    q' ∈ Z.C ∧ Lst q' = [] ∧ L.mem s (P1.scReplyA q') = 0#u64 ∧ y.scReplies = [] :=
+  Fl4Proofs.P3.JAtZB.dead_sc (J := J.toB) (hq' := hq') (hk := hk)
 
 /-- A notification outside `W` across an `LK W` step. -/
 theorem lk_ntfnAt {W : Fl4Spec.ObjRef → Prop} {σ σ' : Fl4Spec.State Unit} (h : LK W σ σ') {p : Fl4Spec.ObjRef}
@@ -605,12 +647,12 @@ theorem lk_scAt {W : Fl4Spec.ObjRef → Prop} {σ σ' : Fl4Spec.State Unit} (h :
 set_option maxHeartbeats 16000000 in
 /-- **`JAtZ` after `reply_remove`**
 (module docstring). -/
-theorem JAtZ.replyRemoveJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.replyRemoveJD (hT : P0.ArchTotal arI) (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {r t : U64} {x : Fl4Spec.Tcb} (hr : r ∈ Z.R) (ht : t ∈ Z.T) (hk : σ.kheap t.bv = some (.tcb x))
     (hst : x.tcbState = .blockedOnReply r.bv) :
     ipc.reply_remove st arI s a r t ⦃ res => res.2 = a ∧ ∃ σ' V' Ac' Lst' D',
       Fl4Spec.replyRemove (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧
-      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' res.1 res.2 σ' ∧
+      JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' res.1 res.2 σ' ∧ NatFoot (L := L) Z s σ res.1 σ' ∧
       SlotsSame Z.th (L.mem s) (L.mem res.1) ∧ L.ksb res.1 = L.ksb s ∧
       D' = D ∧ (∃ x', σ'.kheap t.bv = some (.tcb x') ∧ x'.tcbState = .inactive) ∧
       (∀ q y n, σ'.kheap q = some (.schedContext y n) → y.scTcb = some t.bv → Fl4Spec.scActive y = true) ⦄ := by
@@ -1048,7 +1090,7 @@ theorem JAtZ.replyRemoveJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H
         (DXKeep.of_dbg hKd (J.tdkeep_of hw fun _ hb => J.rmW_ntd hb)), hkern,
       J.rmW_utc hw hF.1 hCK.cdt hCK.orig harch hDbg, hN', hI', hcur, hown, hoff, ⟨hAS, hidl⟩, hbsa, hiso,
       hrun, hblk⟩
-  have hC0 := JCs.same J hF.1 hksz
+  have hC0 := JCs.sameB J hF.1 hksz
   have hC : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
   -- the receiver's SCs after are active (`remove_act`, from `BlockedScActive` before)
   have hact : ∀ q y n, σ'.kheap q = some (.schedContext y n) → y.scTcb = some t.bv → Fl4Spec.scActive y = true :=
@@ -1059,7 +1101,27 @@ theorem JAtZ.replyRemoveJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H
   exact ⟨σ', Z.vs, Ac, Lst', D, hrm, J.cs_frameI hks hX3 hw (fun b hb => RmW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.rmW_nv hb) harch hao szk hF.1 hkb
     ((IpcFrKeep.of_otk hK.kh).trans (IpcFrKeep.of_upd2 hk5t kt' rfl rfl hk5r kr'
       (IpcFrKeep.objFrK_other (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)) ko'))
-    hC R hKd hCK.orig (J.idleW_keep hIR.2.2.1 hidle' hisc').1 J.zD, hF.1, hks, rfl, ⟨_, kt', rfl⟩, hact⟩
+    hC R hKd hCK.orig (J.idleW_keep hIR.2.2.1 hidle' hisc').1 J.zD,
+    NatFoot.ofW J.xtop hw (fun b hb => RmW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.rmW_nv hb) (fun b hb => J.rmW_nh hb)
+      ((natK_tk hK).trans (natK_kh (R := fun _ o o' => ZvChg o o') (fun _ _ _ h => h) fun p => by
+        by_cases h1 : p = t.bv
+        · subst h1; exact Or.inr ⟨_, _, hk5t, kt', zvChg_tcb fun h => by simp at h⟩
+        · by_cases h2 : p = r.bv
+          · subst h2; exact Or.inr ⟨_, _, hk5r, kr', zvChg_reply⟩
+          · exact Or.inl (ko' p h1 h2))), hF.1, hks, rfl, ⟨_, kt', rfl⟩, hact⟩
+
+/-- `JAtZB.replyRemoveJD` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.replyRemoveJD (hT : P0.ArchTotal arI) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {r t : U64} {x : Fl4Spec.Tcb} (hr : r ∈ Z.R) (ht : t ∈ Z.T) (hk : σ.kheap t.bv = some (.tcb x))
+    (hst : x.tcbState = .blockedOnReply r.bv) :
+    ipc.reply_remove st arI s a r t ⦃ res => res.2 = a ∧ ∃ σ' V' Ac' Lst' D',
+      Fl4Spec.replyRemove (Z := Unit) t.bv r.bv σ = ({((), σ')}, False) ∧
+      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' res.1 res.2 σ' ∧
+      SlotsSame Z.th (L.mem s) (L.mem res.1) ∧ L.ksb res.1 = L.ksb s ∧
+      D' = D ∧ (∃ x', σ'.kheap t.bv = some (.tcb x') ∧ x'.tcbState = .inactive) ∧
+      (∀ q y n, σ'.kheap q = some (.schedContext y n) → y.scTcb = some t.bv → Fl4Spec.scActive y = true) ⦄ :=
+  WP.spec_mono (J.toB.replyRemoveJD hT hr ht hk hst) fun _ ⟨h1, σ', V', Ac', Lst', D', h2, B', F, h3, h4, h5, h6, h7⟩ =>
+    ⟨h1, σ', V', Ac', Lst', D', h2, B'.toJN J F, h3, h4, h5, h6, h7⟩
 
 /-- **`reply_remove` at `J`** (`replyRemoveJD` without the dead set kept and
 the thread's `Inactive` after). -/

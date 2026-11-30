@@ -233,10 +233,9 @@ theorem finaliseCapV_agree {σ : State Unit} {c : Cap} (hc : ¬ IsVirtCap c) (hv
       | true => exact vcpuDetach_nvv hv t
     | archObjectCap a =>
       cases a with
-      | ioPortCap f l =>
-        show (ioPortRevoke (.ioPortCap f l) >>= fun _ => finaliseCap (.archObjectCap (.ioPortCap f l)) fin) σ = _
-        rw [ioPortRevoke_eq]
-        exact nd_bind_det _ _ σ () rfl
+      | ioPortCap f l o =>
+        show (ioPortRevoke (.ioPortCap f l o) >>= fun _ => finaliseCap (.archObjectCap (.ioPortCap f l o)) fin) σ = _
+        exact nd_bind_det _ _ σ () (ioPortRevoke_eq fun w _ => vcpuAt_nvv hv w)
       | vcpuCap _ => exact absurd trivial hc
       | eptCap _ _ m => exact absurd trivial hc
       | pageCap _ _ _ mt _ m => cases mt <;> first | exact absurd trivial hc | cases hh

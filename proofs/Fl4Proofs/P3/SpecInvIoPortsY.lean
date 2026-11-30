@@ -31,8 +31,8 @@ variable {S : IoSet}
 theorem hi_setIrqState (st : IrqState) (i : Irq) : IKH (HI S) (setIrqState (Z := Unit) st i) := by
   intro σ h x hx f l hh
   obtain ⟨hk, -⟩ := setIrqState_out hx
-  obtain ⟨p, cref, hc⟩ := hh
-  exact h f l ⟨p, cref, by rw [← hk]; exact hc⟩
+  obtain ⟨p, cref, o, hc⟩ := hh
+  exact h f l ⟨p, cref, o, by rw [← hk]; exact hc⟩
 
 theorem hi_dmo {α : Type} (mop : NonDet MachineState α) : IKH (HI S) (doMachineOp (Z := Unit) mop) :=
   ik_doMachineOp (fun _ _ h => h) mop
@@ -87,13 +87,13 @@ theorem ioIn_deriveCap {sl : CslotPtr} {c c' : Cap} {σ s : State Unit} (hc : Io
       split <;> first
         | exact okv_throw _
         | exact okv_returnOk hc
-        | exact okv_returnOk (ioIn_noIo (fun _ _ h => by cases h) _)
-        | exact okv_returnOk (ioIn_noIo (fun _ _ h => by simp_all) _)
+        | exact okv_returnOk (ioIn_noIo (fun _ _ _ h => by cases h) _)
+        | exact okv_returnOk (ioIn_noIo (fun _ _ _ h => by simp_all) _)
     | untypedCap d b n f =>
       simp only [deriveCap]
       exact okv_bind (okv_frame fun v => hv_ensureNoChildren (P := fun s => hV s = v) _) fun _ _ => okv_returnOk hc
-    | zombie => simp only [deriveCap]; exact okv_returnOk (ioIn_noIo (fun _ _ h => by cases h) _)
-    | irqControlCap => simp only [deriveCap]; exact okv_returnOk (ioIn_noIo (fun _ _ h => by cases h) _)
+    | zombie => simp only [deriveCap]; exact okv_returnOk (ioIn_noIo (fun _ _ _ h => by cases h) _)
+    | irqControlCap => simp only [deriveCap]; exact okv_returnOk (ioIn_noIo (fun _ _ _ h => by cases h) _)
     | _ => simp only [deriveCap]; exact okv_returnOk hc
   exact (key σ rfl c' s h).2
 
@@ -171,8 +171,8 @@ macro_rules | `(tactic| hv_leaf) => `(tactic| with_reducible exact hi_doNormalTr
 
 /-! ## TCB installs, page maps, ASID control -/
 
-theorem sameObjectAs_io {f l : IoPort} {c : Cap} (h : sameObjectAs (.archObjectCap (.ioPortCap f l)) c) :
-    c = .archObjectCap (.ioPortCap f l) := by
+theorem sameObjectAs_io {f l : IoPort} {o : Option ObjRef} {c : Cap}
+    (h : sameObjectAs (.archObjectCap (.ioPortCap f l o)) c) : ∃ o', c = .archObjectCap (.ioPortCap f l o') := by
   cases c <;> simp_all [sameObjectAs, sameRegionAs]
   all_goals first | done | (rename_i a; cases a <;> simp_all [sameAobjectAs, archSameRegionAs])
 
@@ -184,9 +184,10 @@ theorem hi_checkCapAt_ins (nc : Cap) (src : CslotPtr) (t : ObjRef) (sl dst : Csl
   split
   · rename_i hso
     intro h
-    have hca : IoIn S nc := fun f l e => by
+    have hca : IoIn S nc := fun f l o e => by
       subst e
-      exact ioIn_of_slot h ((sameObjectAs_io hso) ▸ hc') f l rfl
+      obtain ⟨o', e'⟩ := sameObjectAs_io hso
+      exact ioIn_of_slot h (e' ▸ hc') f l o' rfl
     exact (ik_bind (hv_getCap _) fun _ => ik_ite _ (hi_capInsert _ _ _ hca) (ik_pure _)) σ h
   · exact ikp_of_ik (ik_pure _) σ
 
@@ -194,18 +195,18 @@ macro_rules | `(tactic| hv_leaf) => `(tactic| with_reducible exact hi_checkCapAt
 
 theorem hi_setCap_bind_dead {β : Type} (cap : Cap) (sl : CslotPtr) {k : Unit → NonDet (State Unit) β}
     (hk : ∀ a, IKH (HI S) (k a))
-    (hd : ∀ f l, cap = .archObjectCap (.ioPortCap f l) → ∀ a σ x, x ∈ (k a σ).1 → False) :
+    (hd : ∀ f l o, cap = .archObjectCap (.ioPortCap f l o) → ∀ a σ x, x ∈ (k a σ).1 → False) :
     IKH (HI S) (setCap (Z := Unit) cap sl >>= k) := by
   intro σ h x ⟨y, hy, hx⟩
-  by_cases hc : ∃ f l, cap = .archObjectCap (.ioPortCap f l)
-  · obtain ⟨f, l, e⟩ := hc; exact (hd f l e _ _ x hx).elim
-  · exact hk _ _ (hi_setCap cap sl (ioIn_noIo (fun f l e => hc ⟨f, l, e⟩) S) σ h y hy) x hx
+  by_cases hc : ∃ f l o, cap = .archObjectCap (.ioPortCap f l o)
+  · obtain ⟨f, l, o, e⟩ := hc; exact (hd f l o e _ _ x hx).elim
+  · exact hk _ _ (hi_setCap cap sl (ioIn_noIo (fun f l o e => hc ⟨f, l, o, e⟩) S) σ h y hy) x hx
 
 /-- The dead continuation: the second bind's head fails. -/
-macro "io_dead_k" : tactic => `(tactic| (intro _ _ e _ _ x hx; subst e; obtain ⟨_, _, _, hf, _⟩ := hx; first | exact hf | (simp [NonDet.fail] at hf) | cases hf))
+macro "io_dead_k" : tactic => `(tactic| (intro _ _ _ e _ _ x hx; subst e; obtain ⟨_, _, _, hf, _⟩ := hx; first | exact hf | (simp [NonDet.fail] at hf) | cases hf))
 
 /-- The same with the map entry matched first (the page map). -/
-macro "io_dead_k2" : tactic => `(tactic| (intro _ _ e _ _ x hx; subst e; revert hx; split <;> (intro hx; obtain ⟨_, _, hx⟩ := hx; obtain ⟨_, hf, _⟩ := hx; first | exact hf | cases hf)))
+macro "io_dead_k2" : tactic => `(tactic| (intro _ _ _ e _ _ x hx; subst e; revert hx; split <;> (intro hx; obtain ⟨_, _, hx⟩ := hx; obtain ⟨_, hf, _⟩ := hx; first | exact hf | cases hf)))
 
 /-- The slot holds the cap (the unmaps' decode fact: the invoked slot holds the invoked cap). -/
 def AtSl (sl : CslotPtr) (c : Cap) (σ : State Unit) : Prop := capOpt (σ.kheap sl.1) sl.2 = some c
@@ -215,7 +216,7 @@ instance (sl : CslotPtr) (c : Cap) : WLH (AtSl sl c) :=
 
 /-- The unmaps' tail: the slot's cap re-read and written back with its mapping cleared. When the
 slot holds a page / table cap `pc`, the written cap is no IO-port cap. -/
-theorem hi_unmapTail (pc : ArchCap) (hpc : ∀ m mt f l, updateMapData pc m mt ≠ .ioPortCap f l) (sl : CslotPtr)
+theorem hi_unmapTail (pc : ArchCap) (hpc : ∀ m mt f l o, updateMapData pc m mt ≠ .ioPortCap f l o) (sl : CslotPtr)
     (m : Option (Asid × VSpaceRef)) (mt : Option VMMapType) (σ : State Unit) (h : HI S σ)
     (hat : AtSl sl (.archObjectCap pc) σ) :
     ∀ x ∈ ((NonDet.liftM Cap.theArchCap (getCap (Z := Unit) sl) >>= fun cap =>
@@ -231,7 +232,7 @@ theorem hi_unmapTail (pc : ArchCap) (hpc : ∀ m mt f l, updateMapData pc m mt �
   have hs : HI S z.2 := by rw [e1]; exact h
   dsimp only at hx
   simp only [ez, Cap.theArchCap] at hx
-  exact hi_setCap _ _ (ioIn_noIo (fun f l e => hpc m mt f l (Cap.archObjectCap.inj e)) S) z.2 hs x hx
+  exact hi_setCap _ _ (ioIn_noIo (fun f l o e => hpc m mt f l o (Cap.archObjectCap.inj e)) S) z.2 hs x hx
 
 /-- From a `Q` state every outcome has `HI S` (an unmap's pinned frame: `Q` holds the slot's cap). -/
 def QH (Q : State Unit → Prop) {α : Type} (m : NonDet (State Unit) α) : Prop :=
@@ -243,7 +244,7 @@ theorem qh_bind {Q : State Unit → Prop} {α β : Type} {m : NonDet (State Unit
   obtain ⟨y, hy, hx⟩ := hx
   exact hk y.1 y.2 (hm σ h y hy) x hx
 
-theorem qh_tail (pc : ArchCap) (hpc : ∀ m mt f l, updateMapData pc m mt ≠ .ioPortCap f l) (sl : CslotPtr)
+theorem qh_tail (pc : ArchCap) (hpc : ∀ m mt f l o, updateMapData pc m mt ≠ .ioPortCap f l o) (sl : CslotPtr)
     (m : Option (Asid × VSpaceRef)) (mt : Option VMMapType) :
     QH (S := S) (fun σ => HI S σ ∧ AtSl sl (.archObjectCap pc) σ)
       (NonDet.liftM Cap.theArchCap (getCap (Z := Unit) sl) >>= fun cap =>
@@ -257,7 +258,7 @@ theorem qh_bind' {Q : State Unit → Prop} {α β : Type} {m : NonDet (State Uni
   exact hk y.1 y.2 (hm σ h y hy) x hx
 
 macro "qh_auto" : tactic => `(tactic| repeat' (first
-  | exact qh_tail _ (by intro m mt f l e; simp [updateMapData] at e) _ _ _
+  | exact qh_tail _ (by intro m mt f l o e; simp [updateMapData] at e) _ _ _
   | (refine qh_bind (by hv_auto) fun _ => ?_)
   | split))
 
@@ -356,7 +357,7 @@ theorem hi_performPdptInvocation (iv : PdptInvocation) (σ : State Unit)
       all_goals first | (exfalso; simp_all; done) | exact fun _ x hx => hx.elim
 
 theorem ioIn_freeIndexUpdate {c : Cap} (h : IoIn S c) (g : Nat → Nat) : IoIn S (freeIndexUpdate g c) := by
-  intro f l e; apply h f l; cases c <;> simp_all [freeIndexUpdate]
+  intro f l o e; apply h f l o; cases c <;> simp_all [freeIndexUpdate]
 
 theorem hi_performAsidControlInvocation (iv : AsidControlInvocation) :
     IKH (HI S) (performAsidControlInvocation (Z := Unit) iv) := by

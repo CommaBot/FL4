@@ -46,9 +46,9 @@ abbrev IoSet := IoPort → IoPort → Prop
 /-- The allocated IO ports. -/
 def ioA (σ : State Unit) : IoPort → Bool := σ.archState.x64AllocatedIoPorts
 
-/-- Some slot holds `IOPortCap f l`. -/
+/-- Some slot holds `IOPortCap f l` (with any owner). -/
 def Has (σ : State Unit) : IoSet := fun f l =>
-  ∃ p cref, capOpt (σ.kheap p) cref = some (.archObjectCap (.ioPortCap f l))
+  ∃ p cref o, capOpt (σ.kheap p) cref = some (.archObjectCap (.ioPortCap f l o))
 
 /-- Two port ranges share a port. -/
 def Ovl (f l f' l' : IoPort) : Prop := ∃ q, f ≤ q ∧ q ≤ l ∧ f' ≤ q ∧ q ≤ l'
@@ -68,7 +68,7 @@ def HI (S : IoSet) (σ : State Unit) : Prop := ∀ f l, Has σ f l → S f l
 def VS (S : IoSet) (σ : State Unit) : Prop := HI S σ ∧ GoodS S (ioA σ)
 
 /-- A cap that may be written: an IO-port cap's range is in `S`. -/
-def IoIn (S : IoSet) (c : Cap) : Prop := ∀ f l, c = .archObjectCap (.ioPortCap f l) → S f l
+def IoIn (S : IoSet) (c : Cap) : Prop := ∀ f l o, c = .archObjectCap (.ioPortCap f l o) → S f l
 
 variable {S : IoSet} {σ σ' : State Unit}
 
@@ -80,12 +80,12 @@ theorem ioi_of_vs (h : VS S σ) : IOI σ := goodS_mono h.2 h.1
 
 theorem vs_of_ioi (h : IOI σ) : VS (Has σ) σ := ⟨fun _ _ h => h, h⟩
 
-theorem ioIn_noIo {c : Cap} (h : ∀ f l, c ≠ .archObjectCap (.ioPortCap f l)) (S : IoSet) : IoIn S c :=
-  fun f l e => absurd e (h f l)
+theorem ioIn_noIo {c : Cap} (h : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o)) (S : IoSet) : IoIn S c :=
+  fun f l o e => absurd e (h f l o)
 
 theorem ioIn_of_slot (h : HI S σ) {p : ObjRef} {r : CnodeIndex} {c : Cap}
     (hc : capOpt (σ.kheap p) r = some c) : IoIn S c :=
-  fun f l e => h f l ⟨p, r, e ▸ hc⟩
+  fun f l o e => h f l ⟨p, r, o, e ▸ hc⟩
 
 theorem has_of_hV (e : hV σ' = hV σ) : Has σ' = Has σ := by
   funext f l; unfold Has; simp only [hV_cap e]
@@ -127,19 +127,19 @@ theorem ike_ioi {ε α : Type} {m : NonDetE (State Unit) ε α} (hH : ∀ S, IKH
 /-- Side conditions `IoIn S c`. -/
 macro "io_side" : tactic => `(tactic| first
   | assumption
-  | (intro _ _ h; cases h; done)
-  | exact ioIn_noIo (fun _ _ h => by cases h) _
-  | (intro _ _ h; simp_all; done))
+  | (intro _ _ _ h; cases h; done)
+  | exact ioIn_noIo (fun _ _ _ h => by cases h) _
+  | (intro _ _ _ h; simp_all; done))
 
 theorem hi_setCap_p (c : Cap) (sl : CslotPtr) (σ : State Unit) (hc : HI S σ → IoIn S c) :
     IKp (HI S) σ (setCap (Z := Unit) c sl) := by
   intro h x hx
   obtain ⟨o, r⟩ := sl
   intro f l hh
-  obtain ⟨p, cref, hp⟩ := hh
+  obtain ⟨p, cref, oo, hp⟩ := hh
   rcases (vih_setCap_out hx).2 p cref _ hp with ⟨-, -, e⟩ | ⟨-, h0⟩
-  · exact hc h f l e.symm
-  · exact h f l ⟨p, cref, h0⟩
+  · exact hc h f l oo e.symm
+  · exact h f l ⟨p, cref, oo, h0⟩
 
 theorem hi_setCap (c : Cap) (sl : CslotPtr) (hc : IoIn S c) : IKH (HI S) (setCap (Z := Unit) c sl) :=
   fun σ => hi_setCap_p c sl σ fun _ => hc
@@ -148,7 +148,7 @@ macro_rules | `(tactic| hv_leaf) => `(tactic| ((with_reducible refine hi_setCap 
 
 theorem ioIn_freeIndexUpdate_ut {c : Cap} (h : isUntypedCap c = true) (g : Nat → Nat) (S : IoSet) :
     IoIn S (freeIndexUpdate g c) := by
-  cases c <;> first | (simp [isUntypedCap] at h; done) | exact ioIn_noIo (fun _ _ e => by simp [freeIndexUpdate] at e) _
+  cases c <;> first | (simp [isUntypedCap] at h; done) | exact ioIn_noIo (fun _ _ _ e => by simp [freeIndexUpdate] at e) _
 
 theorem hi_setUntypedCapAsFull (srcCap newCap : Cap) (srcSlot : CslotPtr) :
     IKH (HI S) (setUntypedCapAsFull (Z := Unit) srcCap newCap srcSlot) := by
@@ -179,7 +179,7 @@ theorem hi_capSwapForDelete (s1 s2 : CslotPtr) : IKH (HI S) (capSwapForDelete (Z
 
 theorem ioIn_defaultCap (t : ApiObjectType) (o : ObjRef) (b : Nat) (d : Bool) (S : IoSet) :
     IoIn S (defaultCap t o b d) := by
-  intro f l e
+  intro f l oo e
   cases t with
   | archObject a => simp only [defaultCap] at e; cases a <;> simp [archDefaultCap] at e
   | _ => simp only [defaultCap] at e; cases e
@@ -193,8 +193,8 @@ theorem hi_createCap (t : ApiObjectType) (b : Nat) (u : CslotPtr) (d : Bool) (x 
     ik_bind (hv_setOriginal _ _) fun _ => hi_setCap _ _ (ioIn_defaultCap _ _ _ _ S)
 
 theorem capOpt_default_noIo {ty : ApiObjectType} (hty : ty ≠ .untyped) (dev : Bool) (n : Nat) (d : Domain)
-    (cref : CnodeIndex) (f l : IoPort) :
-    capOpt (some (defaultObject ty dev n d)) cref ≠ some (.archObjectCap (.ioPortCap f l)) := by
+    (cref : CnodeIndex) (f l : IoPort) (o : Option ObjRef) :
+    capOpt (some (defaultObject ty dev n d)) cref ≠ some (.archObjectCap (.ioPortCap f l o)) := by
   intro h
   cases ty with
   | untyped => exact hty rfl
@@ -213,14 +213,14 @@ theorem capOpt_default_noIo {ty : ApiObjectType} (hty : ty ≠ .untyped) (dev : 
 theorem hi_retypeRegionWith (bA : ApiObjectType → Nat → Nat) (ptr : ObjRef) (n oB : Nat) (ty : ApiObjectType)
     (dev : Bool) : IKH (HI S) (retypeRegionWith (Z := Unit) bA ptr n oB ty dev) := by
   intro σ h y hy f l hh
-  obtain ⟨p, cref, hc⟩ := hh
+  obtain ⟨p, cref, oo, hc⟩ := hh
   rcases (SInvU.retypeRegionWith_out hy).2 with e' | ⟨hty, e'⟩
-  · rw [e'] at hc; exact h f l ⟨p, cref, hc⟩
+  · rw [e'] at hc; exact h f l ⟨p, cref, oo, hc⟩
   · rw [e'] at hc
     simp only [SInvU.retKh] at hc
     split_ifs at hc
-    · exact absurd hc (capOpt_default_noIo hty _ _ _ _ _ _)
-    · exact h f l ⟨p, cref, hc⟩
+    · exact absurd hc (capOpt_default_noIo hty _ _ _ _ _ _ _)
+    · exact h f l ⟨p, cref, oo, hc⟩
 
 theorem hi_retypeRegion (ptr : ObjRef) (n oB : Nat) (ty : ApiObjectType) (dev : Bool) :
     IKH (HI S) (retypeRegion (Z := Unit) ptr n oB ty dev) := by
@@ -230,11 +230,11 @@ theorem hi_deleteObjects (ptr : Word) (bits : Nat) : IKH (HI S) (deleteObjects (
   unfold deleteObjects
   refine ik_bind (WLH.msk _ (mt_freeMemory _ _)) fun _ => ik_modify fun σ h => ?_
   intro f l hh
-  obtain ⟨p, cref, hc⟩ := hh
+  obtain ⟨p, cref, oo, hc⟩ := hh
   simp only [detype] at hc
   split_ifs at hc
   · simp [capOpt] at hc
-  · exact h f l ⟨p, cref, hc⟩
+  · exact h f l ⟨p, cref, oo, hc⟩
 
 macro_rules | `(tactic| hv_leaf) => `(tactic| with_reducible exact hi_createCap _ _ _ _ _)
 macro_rules | `(tactic| hv_leaf) => `(tactic| with_reducible exact hi_retypeRegionWith _ _ _ _ _ _)

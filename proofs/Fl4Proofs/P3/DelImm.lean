@@ -11,6 +11,8 @@ last slot swapped another zombie in) leaves the slot empty or with a zombie
 at home, and only when the zombie there was not at home. So the fuel the
 loop needs is linear in the CNode sizes; `psiD` (at most twice the number
 of slots) bounds the inner deferred deletions' fuel.
+(gen 42b49) `immediate_loopZG` / `ImmInvG` / `ImmPostG`: over a spec finaliser `Fn` (`DelHypsWRZG`); the `Z` form its
+instance at `finaliseCap`.
 -/
 import Fl4Proofs.P3.DelDelete
 open Aeneas Aeneas.Std Result
@@ -177,6 +179,17 @@ def muI (K : Nat) (mem : U64 → U64) (x : U64) : Nat :=
   | .Zombie p _ n => if p = x then n.val else K + 1 + n.val
   | _ => 2 * K + 2
 
+/-- `ImmInv` over a spec finaliser `Fn` (gen 42b49). -/
+def ImmInvG (Fn : FinFn) (W : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (K : Nat) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (x : S × A × U64) : Prop :=
+  ∃ σ G, DState (L := L) th x.1 σ G ∧
+    muI K (L.mem x.1) (cslotAddr sl) < x.2.2.val ∧
+    (nnS G).card ≤ (nnS G0).card ∧ psiD (L.mem x.1) G ≤ psiD (L.mem s0) G0 ∧
+    (capV (L.mem x.1) (cslotAddr sl) = .Null → psiD (L.mem x.1) G < psiD (L.mem s0) G0) ∧
+    (∀ y, RDG Fn (.finaliseSlotCall sl true) σ y → RDG Fn (.finaliseSlotCall sl true) σ0 y) ∧
+    (∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgZ (L.mem s0) (L.mem x.1) y) ∧
+    MdbStep (L.mem s0) G0 (L.mem x.1) G ∧ W x.1 x.2.1 σ G
+
 def ImmInv (W : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (K : Nat) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
     (x : S × A × U64) : Prop :=
   ∃ σ G, DState (L := L) th x.1 σ G ∧
@@ -186,6 +199,22 @@ def ImmInv (W : S → A → Fl4Spec.State Unit → MdbGhost → Prop) (K : Nat) 
     (∀ y, RD (.finaliseSlotCall sl true) σ y → RD (.finaliseSlotCall sl true) σ0 y) ∧
     (∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgZ (L.mem s0) (L.mem x.1) y) ∧
     MdbStep (L.mem s0) G0 (L.mem x.1) G ∧ W x.1 x.2.1 σ G
+
+/-- `ImmPost` over a spec finaliser `Fn` (gen 42b49). -/
+def ImmPostG (Fn : FinFn) (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (res : core.result.Result cdt.Finalised error.Exc × S × A) : Prop :=
+  ∃ σ' G', DState (L := L) th res.2.1 σ' G' ∧ (nnS G').card ≤ (nnS G0).card ∧
+    psiD (L.mem res.2.1) G' ≤ psiD (L.mem s0) G0 ∧
+    (capV (L.mem res.2.1) (cslotAddr sl) = .Null → psiD (L.mem res.2.1) G' < psiD (L.mem s0) G0) ∧
+    MdbStep (L.mem s0) G0 (L.mem res.2.1) G' ∧
+    ((∃ f, res.1 = .Ok f ∧ CleanCap f.cleanup ∧ CapWf f.cleanup ∧
+        RDG Fn (.finaliseSlotCall sl true) σ0 (.ok (true, absCap f.cleanup), σ') ∧
+        (∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgZ (L.mem s0) (L.mem res.2.1) y) ∧
+        (capV (L.mem res.2.1) (cslotAddr sl) ≠ .Null → Rd res.2.1 res.2.2 σ' G' (cslotAddr sl)) ∧
+        (capV (L.mem res.2.1) (cslotAddr sl) = .Null → W res.2.1 res.2.2 σ' G')) ∨
+      (res.1 = .Err .Preempted ∧ RDG Fn (.finaliseSlotCall sl true) σ0 (.error (), σ'))) ∧
+    WPost Wx Wp res.1 res.2.1 res.2.2 σ' G'
 
 def ImmPost (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (Rd : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (sl : Fl4Spec.CslotPtr) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
@@ -268,20 +297,20 @@ theorem muI_chg {K : Nat} {mem mem' : U64 → U64} {x p zt n : U64} {c : capabil
   · rw [muI_other hc hcn hzc]; omega
   · rw [muI_zombie (hc.trans (hzr hzc)), if_neg hpx]; omega
 
-/-- **FL4's immediate finalisation loop refines `finalise_slot slot True`.** -/
-theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+/-- `immediate_loopZ` over a spec finaliser `Fn` (gen 42b49). -/
+theorem immediate_loopZG [Fl4Proofs.P1.PlainStore st] (Fn : FinFn) (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
-    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th)
+    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZG (L := L) arI Fn W Wx Wp Rd Rz th)
     (K : Nat) (hK : ∀ p r, th p = some (.cnode r) → 2 ^ r ≤ K) (hK6 : 6 ≤ K)
     (sl : Fl4Spec.CslotPtr) (hA : AbsSlot th sl) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
     (hps0 : psiD (L.mem s0) G0 < 2 ^ 64 - 1)
-    (s : S) (a : A) (fuel : U64) (hinv : ImmInv (L := L) (A := A) W K th sl s0 σ0 G0 (s, a, fuel))
+    (s : S) (a : A) (fuel : U64) (hinv : ImmInvG (L := L) (A := A) Fn W K th sl s0 σ0 G0 (s, a, fuel))
     (hfuel : fuel.val ≤ 2 ^ 64 - 1) :
     cdt.finalise_slot_immediate_loop st arI s a (cslotAddr sl) fuel ⦃ res =>
-      ImmPost (L := L) W Wx Wp Rd th sl s0 σ0 G0 res ⦄ := by
+      ImmPostG (L := L) Fn W Wx Wp Rd th sl s0 σ0 G0 res ⦄ := by
   unfold cdt.finalise_slot_immediate_loop
   refine loop.spec_decr_nat (fun x => x.2.2.val)
-    (fun x => ImmInv (L := L) W K th sl s0 σ0 G0 x ∧ x.2.2.val ≤ 2 ^ 64 - 1) _ _ _ ?_ ⟨hinv, hfuel⟩
+    (fun x => ImmInvG (L := L) Fn W K th sl s0 σ0 G0 x ∧ x.2.2.val ≤ 2 ^ 64 - 1) _ _ _ ?_ ⟨hinv, hfuel⟩
   rintro ⟨s, a, fuel⟩ ⟨⟨σ, G, hDS, hlt, hcd, hps, hnul, htr, hcz, hmS, hW⟩, hfu⟩
   simp only at hlt hcd hps hnul htr hcz hmS hW hfu ⊢
   unfold cdt.finalise_slot_immediate_loop.body
@@ -299,14 +328,14 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
     have ha : ac = .nullCap := hca.abs
     subst ha
     exact ⟨σ, G, ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩, hcd, hps, hnul, hmS, Or.inl ⟨_, rfl, trivial, trivial,
-      htr _ (rd_fin_null hg), hcz, fun h => absurd (capV_of_capAt hc) h, fun _ => hW⟩, hH.wx _ _ _ _ hW⟩
+      htr _ (rd_fin_nullG hg), hcz, fun h => absurd (capV_of_capAt hc) h, fun _ => hW⟩, hH.wx _ _ _ _ hW⟩
   rw [cap_is_null_ne hcn]; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨bf, hbf1, hbf2, -⟩ := hF s σ G sl c ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hA hc hcn
   rw [is_final_with_cap_eq _ _ _ hc, hbf1]; simp only [bind_ok]
   rw [hca.abs] at hg
   have hcan : absCap c ≠ .nullCap := fun h => hcn ((absCap_eq_null hca.1).1 h)
   have hcvx : capV (L.mem s) (cslotAddr sl) = c := capV_of_capAt hc
-  apply WP.spec_bind (fin_stepZ arI W Wx Rd Rz th hH.fin hH.wx hH.triv hF hP s a σ G ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hW hA hc hcn
+  apply WP.spec_bind (fin_stepZG arI Fn hH.agree W Wx Rd Rz th hH.fin hH.wx hH.triv hF hP s a σ G ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hW hA hc hcn
     bf hbf2)
   rintro ⟨⟨rem, cl⟩, s1, a1⟩ ⟨σ1, G1, hmem, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, hx1, hch1, hcl, hclw, hzr, hrem,
     hfs1, hW1, hRd1, hRz1, hZF1⟩
@@ -320,7 +349,7 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
   · simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
     refine ⟨σ1, G1, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, le_trans hcd1 hcd, le_trans hps1 hps,
       fun h => absurd (h.symm.trans (by rw [hx1])) (Ne.symm hcn), hmS1, Or.inl ⟨_, rfl, hcl, hclw,
-      htr _ (rd_fin_removable hg hcan hmem trivial), hcz1, fun _ => hRd1 (Or.inl rfl),
+      htr _ (rd_fin_removableG hg hcan hmem trivial), hcz1, fun _ => hRd1 (Or.inl rfl),
       fun h => absurd (hx1.symm.trans h) hcn⟩, hW1.2 (Or.inl rfl)⟩
   obtain ⟨hrm, hrmS⟩ := removable_zombie hP hz.zok hA
   rw [hrm]; simp only [bind_ok]
@@ -328,7 +357,7 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
   · simp only [hrmv, decide_true, ↓reduceIte, WP.spec_ok]
     refine ⟨σ1, G1, ⟨⟨hR1, hV1, hM1, hC1, hI1⟩, hD1, hFI1⟩, le_trans hcd1 hcd, le_trans hps1 hps,
       fun h => absurd (h.symm.trans (by rw [hx1])) (Ne.symm hcn), hmS1, Or.inl ⟨_, rfl, hcl, hclw,
-      htr _ (rd_fin_removable hg hcan hmem (hrmS.2 hrmv)), hcz1, fun _ => hRd1 (Or.inr ⟨p, zt, n, rfl, hrmv⟩),
+      htr _ (rd_fin_removableG hg hcan hmem (hrmS.2 hrmv)), hcz1, fun _ => hRd1 (Or.inr ⟨p, zt, n, rfl, hrmv⟩),
       fun h => absurd (hx1.symm.trans h) hcn⟩, hW1.2 (Or.inr ⟨p, zt, n, rfl, hrmv⟩)⟩
   simp only [hrmv, decide_false, Bool.false_eq_true, ↓reduceIte]
   replace hW1 := hW1.1 (fun h => by
@@ -375,7 +404,7 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
   simp only [lift, bind_ok, hidx]
   have hfuel2 : psiD (L.mem s2) G1 < 2 ^ 64 - 1 :=
     lt_of_le_of_lt (le_trans hps2 (le_trans hps1 hps)) hps0
-  apply WP.spec_bind (delete_deferred_refinesZ arI W Wx Wp Rd Rz th hP hF hH _ hEa s2 a1 σ2 G1
+  apply WP.spec_bind (delete_deferred_refinesZG arI Fn W Wx Wp Rd Rz th hP hF hH _ hEa s2 a1 σ2 G1
     ⟨⟨hR2, hV2, hM2, hC2, hI2⟩, hD2, hFI2⟩ hW2 hfuel2)
   rintro ⟨r3, s3, a3⟩ ⟨σ3, G3, ⟨⟨hR3, hV3, hM3, hC3, hI3⟩, hD3, hFI3⟩, hcd3, hps3, hch3, hsc3, hmS3, hres3, hW3⟩
   simp only [uncurry_apply_pair] at hcd3 hps3 hch3 hsc3 hmS3 hres3 hW3 ⊢
@@ -390,11 +419,11 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_ok, bind_tc_ok, WP.spec_ok]
-    have hz3 : RD (.reduceZombieCall (absCap (.Zombie p zt n)) sl true) σ2 (.error (), σ3) := by
-      rw [hzS]; exact rd_reduce_true_err hrd3
+    have hz3 : RDG Fn (.reduceZombieCall (absCap (.Zombie p zt n)) sl true) σ2 (.error (), σ3) := by
+      rw [hzS]; exact rd_reduce_true_errG hrd3
     refine ⟨σ3, G3, ⟨⟨hR3, hV3, hM3, hC3, hI3⟩, hD3, hFI3⟩, le_trans hcd3 (le_trans hcd1 hcd),
       le_trans hps3 (le_trans hps2 (le_trans hps1 hps)), fun h => ?_, hmS3', Or.inr ⟨rfl,
-      htr _ (rd_fin_reduce_err hg hcan hmem hnrm hcy' hsc2 hz3)⟩, hW3⟩
+      htr _ (rd_fin_reduce_errG hg hcan hmem hnrm hcy' hsc2 hz3)⟩, hW3⟩
     have hne : capV (L.mem s3) (cslotAddr sl) ≠ capV (L.mem s2) (cslotAddr sl) := by rw [h, hx2]; simp
     have := hsc3 (cslotAddr sl) hxs hne (by
       by_cases he : cslotAddr sl = cslotAddr (zSlot p zt m)
@@ -459,7 +488,7 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
       ⟨hCR4, hD4, hFI4⟩ hF4 hsc4 hA hxn3 hx4 (by rw [hcv3]; exact capAlike_zombie_zombie) hoth4 hrc4
     have hcz4 : ∀ y, IsSlot th y → y ≠ cslotAddr sl → ChgZ (L.mem s0) (L.mem s4) y :=
       fun y hy hyx => (hcz3 y hy hyx).trans (ChgZ.of_eq (hoth4 y hy hyx))
-    obtain ⟨v4, hz4⟩ := rd_reduce_true_dec (ptr := p.bv) (bits := zombieBits zt) (n := m) (sl := sl)
+    obtain ⟨v4, hz4⟩ := rd_reduce_true_decG (ptr := p.bv) (bits := zombieBits zt) (n := m) (sl := sl)
       (σ := σ2) (σ1 := σ3) (σ2 := σ4) hrd3 (by rw [← hzS]; rw [hca3.abs] at hg3; exact hg3)
       (by
         have : absCap (capability.Cap.Zombie p zt w) = .zombie p.bv (zombieBits zt) m := by
@@ -494,12 +523,12 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
         by omega⟩
       · show muI K (L.mem s5) (cslotAddr sl) < fuel1.val
         rw [hnu5]; omega
-      · exact htr _ (rd_fin_reduce hg hcan hmem hnrm hcy' hsc2 hz4 hpm hy)
+      · exact htr _ (rd_fin_reduceG hg hcan hmem hnrm hcy' hsc2 hz4 hpm hy)
     · simp only [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_ok, bind_tc_ok, WP.spec_ok]
       exact ⟨σ5, G3, ⟨hCR5, hD5, hFI5⟩, le_trans hcd3 (le_trans hcd1 hcd), hps5', hnul5, hmS5, Or.inr ⟨rfl,
-        htr _ (rd_fin_pp_err hg hcan hmem hnrm hcy' hsc2 hz4 hpm)⟩, hW5⟩
+        htr _ (rd_fin_pp_errG hg hcan hmem hnrm hcy' hsc2 hz4 hpm)⟩, hW5⟩
 
   · -- changed: the spec's assertion
     have hcw3 : CapWf c3 := hca3.1
@@ -557,7 +586,7 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
       · rw [hcv3] at e; subst e
         have hz3 := hD3.zwf _ hxs _ _ _ hcv3
         refine Or.inr ⟨rfl, (homeSl_eq_iff hP hz3 hA).2 rfl, fun h => hpx ((homeSl_eq_iff hP hz.zok hA).1 h)⟩
-    obtain ⟨v4, hz4⟩ := rd_reduce_true_chg (ptr := p.bv) (bits := zombieBits zt) (n := m) (sl := sl)
+    obtain ⟨v4, hz4⟩ := rd_reduce_true_chgG (ptr := p.bv) (bits := zombieBits zt) (n := m) (sl := sl)
       (σ := σ2) (σ1 := σ3) hrd3 (by rw [hca3.abs] at hg3; exact hg3) hnc ha
     rw [← hzS] at hz4
     have hstr : psiD (L.mem s3) G3 < psiD (L.mem s2) G1 := by
@@ -595,12 +624,26 @@ theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4S
         by omega⟩
       · show muI K (L.mem s5) (cslotAddr sl) < fuel1.val
         rw [hnu5]; omega
-      · exact htr _ (rd_fin_reduce hg hcan hmem hnrm hcy' hsc2 hz4 hpm hy)
+      · exact htr _ (rd_fin_reduceG hg hcan hmem hnrm hcy' hsc2 hz4 hpm hy)
     · simp only [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_ok, bind_tc_ok, WP.spec_ok]
       exact ⟨σ5, G3, ⟨hCR5, hD5, hFI5⟩, le_trans hcd3 (le_trans hcd1 hcd), hps5', hnul5, hmS5, Or.inr ⟨rfl,
-        htr _ (rd_fin_pp_err hg hcan hmem hnrm hcy' hsc2 hz4 hpm)⟩, hW5⟩
+        htr _ (rd_fin_pp_errG hg hcan hmem hnrm hcy' hsc2 hz4 hpm)⟩, hW5⟩
+
+
+/-- **FL4's immediate finalisation loop refines `finalise_slot slot True`.** -/
+theorem immediate_loopZ [Fl4Proofs.P1.PlainStore st] (W Wx Wp : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (hP : Placed th)
+    (hF : FinalHyp (L := L) th) (hH : DelHypsWRZ (L := L) arI W Wx Wp Rd Rz th)
+    (K : Nat) (hK : ∀ p r, th p = some (.cnode r) → 2 ^ r ≤ K) (hK6 : 6 ≤ K)
+    (sl : Fl4Spec.CslotPtr) (hA : AbsSlot th sl) (s0 : S) (σ0 : Fl4Spec.State Unit) (G0 : MdbGhost)
+    (hps0 : psiD (L.mem s0) G0 < 2 ^ 64 - 1)
+    (s : S) (a : A) (fuel : U64) (hinv : ImmInv (L := L) (A := A) W K th sl s0 σ0 G0 (s, a, fuel))
+    (hfuel : fuel.val ≤ 2 ^ 64 - 1) :
+    cdt.finalise_slot_immediate_loop st arI s a (cslotAddr sl) fuel ⦃ res =>
+      ImmPost (L := L) W Wx Wp Rd th sl s0 σ0 G0 res ⦄ :=
+  immediate_loopZG arI Fl4Spec.finaliseCap W Wx Wp Rd Rz th hP hF (hH.g arI) K hK hK6 sl hA s0 σ0 G0 hps0 s a fuel hinv hfuel
 
 
 /-- `immediate_loopZ` at `Rz := True`. -/

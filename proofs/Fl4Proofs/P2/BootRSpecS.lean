@@ -32,7 +32,7 @@ theorem capOpt_σR {p : Fl4Spec.ObjRef} {c : Fl4Spec.CnodeIndex} {cap : Fl4Spec.
 
 /-- No I/O-port cap at `σR`. -/
 theorem noIo_R (f l : Fl4Spec.IoPort) : ¬ SInvIo.Has (σR (Z := Unit)) f l := by
-  rintro ⟨p, cref, hc⟩
+  rintro ⟨p, cref, o, hc⟩
   rcases capOpt_σR hc with e | ⟨-, -, e⟩ | ⟨-, -, e⟩ <;> cases e
 
 theorem ioi_R : SInvR.G5.SpecIoP (σR (Z := Unit)) ∧ SInvIo.IoNoOverlap (σR (Z := Unit)) :=

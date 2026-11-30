@@ -268,7 +268,11 @@ MSRs are VMCB words) = 237.
 ### 3.3 Shape changes in `X64/Structs.lean`
 
 1. **`ArchCap.ioPortCap` owner (decided Q2, scheduled after g5c's IO-port
-   invariant work; NOT made in batch 2).** FL4's `Cap::IoPort` carries
+   invariant work; NOT made in batch 2; made in mmuAD gen 42b41: the
+   field, `ioPortOwner` its projection, EnableIOPort's `ioPortSetOwner`,
+   `ioPortRevoke_eq` "no live owner", and P3/CapRel's `absCap` relating
+   FL4's `vcpu` word by `ioOwnerOf`; `Ext/VirtKernelF` follows its
+   `Ext/VirtVcpu` / `Ext/VirtFinalise` namesakes).** FL4's `Cap::IoPort` carries
    `vcpu` (seL4 `capIOPortVPID`): EnableIOPort writes it, every
    finalisation of the cap (final or not, seL4 `clearVPIDIOPortMappings`)
    revokes the grant on it, derive keeps it. Until the change the spec

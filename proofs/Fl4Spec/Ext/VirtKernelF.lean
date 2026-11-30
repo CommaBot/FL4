@@ -62,11 +62,11 @@ def performVcpuInvocationF : VcpuInvocation → SMonad Z (List Data)
   | .writeMsr v m val => do
     vcpuUpdate v fun s => s.set virtKind (.msr m) val
     return [val]
-  | .enableIoPort v lo hi c _slot => do
+  | .enableIoPort v lo hi c slot => do
     -- The cap's previous grant is revoked; the cap's owner then becomes
-    -- `v` (FL4 `ex[0].set_cap`), which needs the shape change of
-    -- VIRT-PLAN.md §3.3.1 (decision Q2): until then the cap is unchanged.
+    -- `v` (FL4 `ex[0].set_cap`; VIRT-PLAN.md §3.3.1, decision Q2).
     ioPortRevoke c
+    ioPortSetOwner c v slot
     vcpuUpdate v (VcpuState.setPorts lo hi false)
     return []
   | .disableIoPort v lo hi => do
@@ -92,8 +92,8 @@ def finaliseCapVF (cap : Cap) (final : Bool) : SMonad Z (Cap × Cap) :=
   | .archObjectCap (.pageCap _ p _ .vmEptMap sz (some (a, gpa))) => do
     NonDet.when (a ≠ 0) <| guestUnmap a gpa p (pageBitsForSize sz) false
     return (.nullCap, .nullCap)
-  | .archObjectCap (.ioPortCap f l) => do
-    ioPortRevoke (.ioPortCap f l)
+  | .archObjectCap (.ioPortCap f l o) => do
+    ioPortRevoke (.ioPortCap f l o)
     finaliseCap cap final
   | .threadCap t => do
     NonDet.when final <| vcpuDetachF t

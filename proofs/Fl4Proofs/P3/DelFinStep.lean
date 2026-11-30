@@ -3,6 +3,9 @@ P3 (DESIGN.md §9), CSpace: **FL4's `finalise_cap` against the spec's**, for
 every cap: the always-trivial caps, CNode caps (to a zombie when final),
 zombies (unchanged; the spec asserts they are final), and the object caps
 (`FinObjHyp`).
+
+(gen 42b49) `fin_stepZG`: `fin_stepZ` over a spec finaliser `Fn` agreeing with `finaliseCap` off the object caps
+(`FinAgree`, `FinPostZG`); `fin_stepZ` is its instance at `finaliseCap`.
 -/
 import Fl4Proofs.P3.DelW
 open Aeneas Aeneas.Std Result
@@ -61,6 +64,33 @@ theorem FinPostZ.fp {W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop
   obtain ⟨σ1, G1, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, -, -⟩ := h
   exact ⟨σ1, G1, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
 
+/-- **`FinPostZ` over a spec finaliser `Fn`** (gen 42b49). -/
+def FinPostZG (Fn : FinFn) (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap) (s : S) (σ : Fl4Spec.State Unit) (G : MdbGhost) (x : U64) (c : capability.Cap)
+    (r : (capability.Cap × capability.Cap) × S × A) : Prop :=
+  ∃ σ1 G1, ((absCap r.1.1, absCap r.1.2), σ1) ∈
+      (Fn (absCap c) (decide (Fl4Spec.isFinalCap' (absCap c) σ)) σ).1 ∧
+    DState (L := L) th r.2.1 σ1 G1 ∧ capV (L.mem r.2.1) x = c ∧
+    (∀ y, IsSlot th y → y ≠ x → capV (L.mem r.2.1) y = capV (L.mem s) y ∨
+      (capV (L.mem r.2.1) y = .Null ∧ isZb (capV (L.mem s) y) = false)) ∧
+    CleanCap r.1.2 ∧ CapWf r.1.2 ∧ (isZb c = true → r.1.1 = c) ∧
+    (r.1.1 = .Null ∨ ∃ p zt n, r.1.1 = .Zombie p zt n ∧ ZCond th (L.mem r.2.1) G1 x p zt n) ∧
+    MdbStep (L.mem s) G (L.mem r.2.1) G1 ∧ WF W Wx r.1.1 x r.2.1 r.2.2 σ1 G1 ∧ (RmOK r.1.1 x → Rd r.2.1 r.2.2 σ1 G1 x) ∧
+    (∀ q, c = .Thread q → ∀ p zt n, r.1.1 = .Zombie p zt n → Rz r.2.1 r.2.2 σ1 G1 x) ∧
+    (isZb c = false → ∀ p zt n, r.1.1 = .Zombie p zt n → (∀ i, IsSlotAt th p i → i < n.val) ∧
+      ((∃ q, c = .Thread q) ∨ ∃ q r gs g, c = .CNode q r gs g))
+
+/-- `FinPostZG` of a cap on which `Fn` is `finaliseCap`. -/
+theorem FinPostZG.agree {Fn : FinFn} {W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop}
+    {Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop} {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit}
+    {G : MdbGhost} {x : U64} {c : capability.Cap} {r : (capability.Cap × capability.Cap) × S × A}
+    (he : Fn (absCap c) = Fl4Spec.finaliseCap (Z := Unit) (absCap c))
+    (h : FinPostZ (L := L) W Wx Rd Rz th s σ G x c r) : FinPostZG (L := L) Fn W Wx Rd Rz th s σ G x c r := by
+  unfold FinPostZG; rw [he]; exact h
+
+theorem TrivFin.not_obj {c : capability.Cap} (h : TrivFin c) : ¬ FinObjKind c := by
+  cases c <;> simp [TrivFin] at h <;> simp [FinObjKind]
+
 theorem finalise_triv (s : S) (a : A) (c : capability.Cap) (fin : Bool) (h : TrivFin c) :
     objects.finalise_cap st arI s a c fin false = ok ((.Null, .Null), s, a) := by
   cases c <;> simp only [TrivFin] at h <;> simp [objects.finalise_cap, objects.finalise_cap_object]
@@ -85,15 +115,16 @@ theorem finRem_zombie {c : capability.Cap} {b : Bool} {p zt n : U64} (h : finRem
   cases c <;> simp only [finRem] at h <;> try cases h
   case Thread t => split_ifs at h <;> cases h <;> exact ⟨rfl, rfl⟩
 
-theorem fin_stepZ [Fl4Proofs.P1.PlainStore st] (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+/-- **`fin_stepZ` over a spec finaliser `Fn`** (gen 42b49; `Fn` is `finaliseCap` off the object caps). -/
+theorem fin_stepZG [Fl4Proofs.P1.PlainStore st] (Fn : FinFn) (hag : FinAgree Fn) (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
     (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap)
-    (hO : FinObjHypWRcZ (L := L) arI W Wx Rd Rz th) (hwx : ∀ s a σ G, W s a σ G → Wx s a σ G) (hRT : RdTrivHyp (L := L) W Rd th) (hF : FinalHyp (L := L) th)
+    (hO : FinObjHypWRcZG (L := L) arI Fn W Wx Rd Rz th) (hwx : ∀ s a σ G, W s a σ G → Wx s a σ G) (hRT : RdTrivHyp (L := L) W Rd th) (hF : FinalHyp (L := L) th)
     (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
     (hDS : DState (L := L) th s σ G) (hW : W s a σ G) {sl : Fl4Spec.CslotPtr} (hA : AbsSlot th sl)
     {c : capability.Cap} (hc : capAt (L.mem s) (cslotAddr sl) = ok c) (hcn : c ≠ .Null)
     (b : Bool) (hb : NeedsFin c → b = decide (Fl4Spec.isFinalCap' (absCap c) σ)) :
     objects.finalise_cap st arI s a c b false ⦃ r =>
-      FinPostZ (L := L) W Wx Rd Rz th s σ G (cslotAddr sl) c r ⦄ := by
+      FinPostZG (L := L) Fn W Wx Rd Rz th s σ G (cslotAddr sl) c r ⦄ := by
   have hWF : ∀ {rem : capability.Cap} {x : U64}, WF W Wx rem x s a σ G := WF.of (hwx s a σ G) hW
   have hRd := hRT s a σ G sl c hDS hW hA hc hcn
   obtain ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ := hDS
@@ -106,6 +137,7 @@ theorem fin_stepZ [Fl4Proofs.P1.PlainStore st] (W Wx : S → A → Fl4Spec.State
       (capV (L.mem s) y = .Null ∧ isZb (capV (L.mem s) y) = false) := fun _ _ _ => Or.inl rfl
   rcases cap_cases c hcn with ht | ⟨p, r, gs, g, rfl⟩ | ⟨p, zt, n, rfl⟩ | ho
   · rw [finalise_triv arI s a c b ht, WP.spec_ok]
+    refine FinPostZG.agree (hag c ht.not_obj) ?_
     refine ⟨σ, G, mem_single (finaliseCap_trivF σ c _ ht), ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩, hcvx, hsame,
       trivial, trivial, fun h => ?_, Or.inl rfl, MdbStep.refl hM, hWF, fun _ => hRd ?_ ?_ ?_,
       fun q e => (by subst e; simp [TrivFin] at ht), fun _ _ _ _ e => by cases e⟩
@@ -114,6 +146,7 @@ theorem fin_stepZ [Fl4Proofs.P1.PlainStore st] (W Wx : S → A → Fl4Spec.State
     · rintro p r gs g rfl; simp [TrivFin] at ht
     · rintro p zt n rfl; simp [TrivFin] at ht
   · -- a CNode cap
+    refine WP.spec_mono ?_ (fun x h => FinPostZG.agree (hag (.CNode p r gs g) (by simp [FinObjKind])) h)
     rw [hb (Or.inr (Or.inl ⟨_, _, _, _, rfl⟩))]
     obtain ⟨hcvp, -⟩ := hcv
     have hr : r.val < 64 := hca.1.1
@@ -158,6 +191,7 @@ theorem fin_stepZ [Fl4Proofs.P1.PlainStore st] (W Wx : S → A → Fl4Spec.State
       rw [decide_eq_false hfin]
       simp only [absCap, Fl4Spec.finaliseCap, Bool.false_eq_true, ↓reduceIte]; rfl
   · -- a zombie
+    refine WP.spec_mono ?_ (fun x h => FinPostZG.agree (hag (.Zombie p zt n) (by simp [FinObjKind])) h)
     have hfz : Fl4Spec.isFinalCap' (absCap (.Zombie p zt n)) σ :=
       (hF s σ G sl _ ⟨⟨hR, hV, hM, hC, hI⟩, hD, hFI⟩ hA hc hcn).choose_spec.2.2 rfl
     have e : objects.finalise_cap st arI s a (.Zombie p zt n) b
@@ -210,6 +244,17 @@ theorem fin_stepZ [Fl4Proofs.P1.PlainStore st] (W Wx : S → A → Fl4Spec.State
     rcases hi with ⟨r1, h1, -⟩ | ⟨-, h2⟩
     · rw [hcv'] at h1; cases h1
     · unfold tcbSlots at h2; omega
+
+theorem fin_stepZ [Fl4Proofs.P1.PlainStore st] (W Wx : S → A → Fl4Spec.State Unit → MdbGhost → Prop)
+    (Rd Rz : S → A → Fl4Spec.State Unit → MdbGhost → U64 → Prop) (th : TypedHeap)
+    (hO : FinObjHypWRcZ (L := L) arI W Wx Rd Rz th) (hwx : ∀ s a σ G, W s a σ G → Wx s a σ G) (hRT : RdTrivHyp (L := L) W Rd th) (hF : FinalHyp (L := L) th)
+    (hP : Placed th) (s : S) (a : A) (σ : Fl4Spec.State Unit) (G : MdbGhost)
+    (hDS : DState (L := L) th s σ G) (hW : W s a σ G) {sl : Fl4Spec.CslotPtr} (hA : AbsSlot th sl)
+    {c : capability.Cap} (hc : capAt (L.mem s) (cslotAddr sl) = ok c) (hcn : c ≠ .Null)
+    (b : Bool) (hb : NeedsFin c → b = decide (Fl4Spec.isFinalCap' (absCap c) σ)) :
+    objects.finalise_cap st arI s a c b false ⦃ r =>
+      FinPostZ (L := L) W Wx Rd Rz th s σ G (cslotAddr sl) c r ⦄ :=
+  fin_stepZG arI Fl4Spec.finaliseCap (fun _ _ => rfl) W Wx Rd Rz th hO hwx hRT hF hP s a σ G hDS hW hA hc hcn b hb
 
 /-- **`finalise_cap` refines the spec's `finalise_cap`** (`fin_stepZ` at
 `Rz := True`). -/

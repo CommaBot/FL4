@@ -42,11 +42,34 @@ invocations, `vcpu::enter` (staging, `VALID := 0`, `PENDING := 0`), `vcpu::repor
 None of these is lifted to `JAtZV2`/`JAtZV3` yet; the binding writes and `SVM_CPU` (detach) are handled here.
 
 No named premise. No existing statement changed.
+
+## Gen 42b42 (the Architect's ruling (B)): the shared record `VmBase` and the run footprint
+
+* **`VmBase V AR Z H Cs Ac Lst D s a σ`**: `base : JAtZB`, `extv : JExtVcpu V Z.th s` (moved here from P3/VmState with
+  `VcpuCapV`, `EptCapX`, `vtxCap2_split`, `eptCapX_univ`, `JExtV2.vcpu`, `JExtVcpu.toV2u`), `rvm`, `vm`, `vl`, `vb`,
+  `vo`, `vr` — what the report chain reads. Derivable from `JAtZV3` (`JAtZV3.toB`) and from `VmEptState`
+  (P3/EptReport's `VmEptState.toB`), also after a stale IO-port owner (no `IoOwnV`, no cap typing of `X`).
+* **`VmFoot V Z sA σA s σ`** (the run from `(sA, σA)` to `(s, σ)`): `ss : SlotsSame`, `fw : WritesIn` in
+  **`VFoot`** (`OObj` at the start, or inside a VCPU of `V`), `fk : VmKStep σA σ` (every spec object kept or replaced
+  in place by one of the same kind, `VmKChg`: TCB, SC of the same size, notification, reply, VCPU).
+  **`VmBaseF sA σA … s a σ`** extends `VmBase` and `VmFoot`: the chain's pre- and post-states. `VmFoot.refl`,
+  `VmFoot.step` (one step from a footprint at the current state: `oobj_anchor`, `vfoot_anchor`), `VmKStep.*`.
+* Bridges: `VmBase.toF`, `JAtZV3.toF`, **`JAtZV3.ofBase`** (the cap typing of `X` and the IO-port owner clause read
+  only slots, so a `VmBase` with the slots kept gives `JAtZV3` back), **`JAtZV3.ofF`**.
+* Frames over `VmBase` (no footprint: `ofBS` — P3/VmState's `VcpuCore.ofBS` proof moved here, `VcpuCore.ofBS` and
+  `JAtZV3.ofBS` its corollaries —, `ofB`, `ofTK`, `archV`, `agreeO`, `specBound`) and over `VmBaseF` (`ofBS` with the
+  step's `VmKStep`, `ofB`, `ofTK`, `archV`, `cancelYieldJ`, `switchJ`, `runPostJ`, `vcpuStep`, `vcpuWrR`, `vcpuWr`,
+  `vcpuSpec`, `bind`, `unbind`), from the component lemmas `JAtZB.vcpuWrV` (P3/JAtZBWr), `JAtZB.vcpuSpecV`
+  (P3/JAtZBVcpu), `JAtZB.linkWrV` / `bindV` / `unbindV` (P3/JAtZBBind), `VBind.specBound` (P3/JAtZBDetach),
+  `JAtZB.oobjV` / `kVv` (P3/JAtZBSched / Sched2, moved from P3/VmState), `JAtZB.vrelLinkV`, `JAtZB.ssV`,
+  `JAtZB.linkFoot(S)` — each the original's proof, the original its corollary.
+* Every `JAtZV3.*` frame here keeps its statement and is a corollary (`JAtZV3.toF` / `ofF` / `ofBase`).
 -/
 import Fl4Proofs.P3.JAtZBDetach
 import Fl4Proofs.P3.JAtZBYield
 import Fl4Proofs.P3.JAtZBRunPostV
 import Fl4Proofs.P3.VirtVcpuRel
+import Fl4Proofs.P3.JExtV2Bind
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
@@ -295,7 +318,7 @@ theorem VOnly.updV {V : Set U64} {σ : Fl4Spec.State Unit} (h : VOnly V σ) {p :
     (o : Fl4Spec.KernelObject) : VOnly V (Notif.updK σ p.bv o) := by
   intro q vs hq
   by_cases e : q = p.bv
-  · exact ⟨p, hp, e⟩
+  · exact Or.inl ⟨p, hp, e⟩
   · exact h q vs (by simpa [Notif.updK, e] using hq)
 
 theorem VOnly.frame {V : Set U64} {σ σ' : Fl4Spec.State Unit} (h : VOnly V σ)
@@ -319,6 +342,56 @@ theorem zv_tk_v {σ σ' : Fl4Spec.State Unit} (h : Sched.ScTKw (fun _ => False) 
     · rw [k]
     all_goals cases h2
 
+/-! ## The VCPU half of `JExtV2` (moved here from P3/VmState in gen 42b42, for `VmBase`) -/
+
+/-- The VCPU half of `VtxCap2`: a `Vcpu p` cap points into `V`. -/
+def VcpuCapV (V : Set U64) : capability.Cap → Prop
+  | .Vcpu p => p ∈ V
+  | _ => True
+
+/-- The EPT half of `VtxCap2`: an `Ept p …` cap points into `X` (gen 42b35, the Architect's ruling on Finding B: no
+clause on EPT-mapped frame caps — a frame cap keeps its EPT mapping after its tables leave `X`). -/
+def EptCapX (X : Set U64) : capability.Cap → Prop
+  | .Ept p _ _ _ _ => p ∈ X
+  | _ => True
+
+/-- **`VtxCap2` is its VCPU half and its EPT half.** -/
+theorem vtxCap2_split {V X : Set U64} {c : capability.Cap} : VtxCap2 V X c ↔ VcpuCapV V c ∧ EptCapX X c := by
+  cases c with
+  | Vcpu p => exact ⟨fun h => ⟨h, trivial⟩, fun h => h.1⟩
+  | Ept p l m a v => exact ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
+  | _ => exact ⟨fun _ => ⟨trivial, trivial⟩, fun _ => trivial⟩
+
+/-- Every cap is an `EptCapX univ` cap. -/
+theorem eptCapX_univ (c : capability.Cap) : EptCapX Set.univ c := by
+  cases c with
+  | Ept p l m a v => exact Set.mem_univ p
+  | _ => trivial
+
+section
+variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
+
+/-- **The VCPU half of `JExtV2`** (`VcpuCore`'s field): `Vcpu` slot caps point into `V`, and `JExtV2`'s binding
+facts `bnd` / `back` / `nz` (all about `V`). No `X`. -/
+structure JExtVcpu (V : Set U64) (th : TypedHeap) (s : S) : Prop where
+  cap : ∀ y, IsSlot th y → VcpuCapV V (capV (L.mem s) y)
+  bnd : ∀ t, th t = some .tcb → L.mem s (tVcpuA t) = 0#u64 ∨
+    (L.mem s (tVcpuA t) ∈ V ∧ L.mem s (vTcbA (L.mem s (tVcpuA t))) = t)
+  back : ∀ v ∈ V, L.mem s (vTcbA v) = 0#u64 ∨
+    (th (L.mem s (vTcbA v)) = some .tcb ∧ L.mem s (tVcpuA (L.mem s (vTcbA v))) = v)
+  nz : ∀ v ∈ V, v ≠ 0#u64
+
+variable {V X : Set U64} {th : TypedHeap} {s s' : S}
+
+/-- The VCPU half of `JExtV2` (gen 42b12: `jextV2_iff`'s first projection, kept as its own lemma). -/
+theorem JExtV2.vcpu (E : JExtV2 (L := L) V X th s) : JExtVcpu (L := L) V th s :=
+  ⟨fun y hy => (vtxCap2_split.1 (E.cap y hy)).1, E.bnd, E.back, E.nz⟩
+
+/-- `JExtVcpu V` is `JExtV2 V univ` (so every `JExtV2` step lemma applies). -/
+theorem JExtVcpu.toV2u (E : JExtVcpu (L := L) V th s) : JExtV2 (L := L) V Set.univ th s :=
+  ⟨fun y hy => vtxCap2_split.2 ⟨E.cap y hy, eptCapX_univ _⟩, E.bnd, E.back, E.nz⟩
+
+end
 /-! ## `JAtZV3` -/
 
 section
@@ -331,6 +404,176 @@ structure JAtZV3 (V X : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (
   vo : VOnly V σ
   vr : VRel V σ (L.mem s)
 
+/-- **The shared record of the report chain** (gen 42b42, ruling (B); module docstring): `JAtZV3`'s facts without
+the cap typing of `X` and the IO-port owner clause — the base, the VCPU half `JExtVcpu` of the extension, and the
+seven fields the chain reads. Both `JAtZV3` (`JAtZV3.toB`) and `VmEptState` (`VmEptState.toB`) give it. -/
+structure VmBase (V : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64)
+    (Lst : U64 → List U64) (D : Set U64) (s : S) (a : A) (σ : Fl4Spec.State Unit) : Prop where
+  base : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ
+  extv : JExtVcpu (L := L) V Z.th s
+  rvm : RunVmB (L := L) Z.th s
+  vm : JVm (L := L) V H s σ
+  vl : VList st V Z.th s
+  vb : VBind V σ (L.mem s)
+  vo : VOnly V σ
+  vr : VRel V σ (L.mem s)
+
+end
+
+/-- The spec objects a report-chain step replaces in place: a TCB, an SC (same size), a notification, a reply or a
+VCPU by one of the same kind. -/
+def VmKChg (ko ko' : Fl4Spec.KernelObject) : Prop :=
+  (∃ x y, ko = .tcb x ∧ ko' = .tcb y) ∨ (∃ x y n, ko = .schedContext x n ∧ ko' = .schedContext y n) ∨
+    (∃ x y, ko = .notification x ∧ ko' = .notification y) ∨ (∃ x y, ko = .reply x ∧ ko' = .reply y) ∨
+    (∃ x y, ko = .archObj (.vcpu x) ∧ ko' = .archObj (.vcpu y))
+
+/-- **The spec half of the write footprint** (module docstring): every object kept, or replaced in place (`VmKChg`). -/
+def VmKStep (σ σ' : Fl4Spec.State Unit) : Prop :=
+  ∀ o, σ'.kheap o = σ.kheap o ∨ ∃ ko ko', σ.kheap o = some ko ∧ σ'.kheap o = some ko' ∧ VmKChg ko ko'
+
+section
+variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
+
+/-- **The FL4 half of the write footprint** from `(sA, σA)`: the other subsystems' words there (`OObj`) and the
+images of the VCPUs of `V`. -/
+def VFoot (V : Set U64) (Z : XSets) (sA : S) (σA : Fl4Spec.State Unit) (b : U64) : Prop :=
+  Vs.OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c sA σA b ∨ ∃ v ∈ V, v.val ≤ b.val ∧ b.val < v.val + 32768
+
+/-- **What a run of the report chain from `(sA, σA)` keeps** (module docstring): the slots (`SlotsSame`), FL4's
+writes in `VFoot` at `(sA, σA)`, the spec heap up to `VmKStep`. -/
+structure VmFoot (V : Set U64) (Z : XSets) (sA : S) (σA : Fl4Spec.State Unit) (s : S) (σ : Fl4Spec.State Unit) :
+    Prop where
+  ss : SlotsSame Z.th (L.mem sA) (L.mem s)
+  fw : P1.WritesIn st sA s (VFoot (L := L) V Z sA σA)
+  fk : VmKStep σA σ
+
+end
+
+section
+variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
+
+/-- **`VmBase` with the footprint of the run from `(sA, σA)`** (the report chain's pre- and post-states). -/
+structure VmBaseF (sA : S) (σA : Fl4Spec.State Unit) (V : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets)
+    (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s : S) (a : A) (σ : Fl4Spec.State Unit) :
+    Prop extends VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ, VmFoot (L := L) V Z sA σA s σ
+
+end
+
+/-! ## The footprint -/
+
+theorem VmKChg.trans {a b c : Fl4Spec.KernelObject} (h1 : VmKChg a b) (h2 : VmKChg b c) : VmKChg a c := by
+  rcases h2 with ⟨x, y, rfl, rfl⟩ | ⟨x, y, n, rfl, rfl⟩ | ⟨x, y, rfl, rfl⟩ | ⟨x, y, rfl, rfl⟩ | ⟨x, y, rfl, rfl⟩ <;>
+    rcases h1 with ⟨x', y', rfl, e⟩ | ⟨x', y', n', rfl, e⟩ | ⟨x', y', rfl, e⟩ | ⟨x', y', rfl, e⟩ | ⟨x', y', rfl, e⟩ <;>
+    cases e
+  · exact Or.inl ⟨_, _, rfl, rfl⟩
+  · exact Or.inr (Or.inl ⟨_, _, _, rfl, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl, rfl⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, rfl, rfl⟩)))
+
+/-- `VmKChg` keeps the size. -/
+theorem VmKChg.bits {a b : Fl4Spec.KernelObject} (h : VmKChg a b) : Fl4Spec.objBits b = Fl4Spec.objBits a := by
+  rcases h with ⟨x, y, rfl, rfl⟩ | ⟨x, y, n, rfl, rfl⟩ | ⟨x, y, rfl, rfl⟩ | ⟨x, y, rfl, rfl⟩ | ⟨x, y, rfl, rfl⟩ <;> rfl
+
+/-- `VmKChg` to an SC comes from an SC of the same size. -/
+theorem VmKChg.sc {a : Fl4Spec.KernelObject} {y : Fl4Spec.SchedContext} {n : Nat} (h : VmKChg a (.schedContext y n)) :
+    ∃ x, a = .schedContext x n := by
+  rcases h with ⟨x, y', rfl, e⟩ | ⟨x, y', n', rfl, e⟩ | ⟨x, y', rfl, e⟩ | ⟨x, y', rfl, e⟩ | ⟨x, y', rfl, e⟩ <;>
+    cases e
+  exact ⟨x, rfl⟩
+
+theorem VmKStep.refl (σ : Fl4Spec.State Unit) : VmKStep σ σ := fun _ => Or.inl rfl
+
+theorem VmKStep.ofEq {σ σ' : Fl4Spec.State Unit} (h : σ'.kheap = σ.kheap) : VmKStep σ σ' := fun o => Or.inl (by rw [h])
+
+theorem VmKStep.trans {σ1 σ2 σ3 : Fl4Spec.State Unit} (h1 : VmKStep σ1 σ2) (h2 : VmKStep σ2 σ3) : VmKStep σ1 σ3 := fun o => by
+  rcases h2 o with e2 | ⟨k2, k3, a2, a3, c3⟩
+  · rw [e2]; exact h1 o
+  · rcases h1 o with e1 | ⟨k1, k2', b1, b2, c2⟩
+    · exact Or.inr ⟨k2, k3, by rw [← e1]; exact a2, a3, c3⟩
+    · rw [b2] at a2
+      cases a2
+      exact Or.inr ⟨k1, k3, b1, a3, c2.trans c3⟩
+
+/-- One object replaced in place. -/
+theorem VmKStep.updK {σ : Fl4Spec.State Unit} {p : Fl4Spec.ObjRef} {ko : Fl4Spec.KernelObject}
+    (hk : σ.kheap p = some ko) {ko' : Fl4Spec.KernelObject} (hc : VmKChg ko ko') : VmKStep σ (Notif.updK σ p ko') :=
+  fun o => by
+    by_cases e : o = p
+    · subst e; exact Or.inr ⟨ko, ko', hk, by simp [Notif.updK], hc⟩
+    · exact Or.inl (by simp [Notif.updK, e])
+
+/-- A VCPU object replaced by a VCPU object. -/
+theorem VmKStep.vcpu {σ : Fl4Spec.State Unit} {p : Fl4Spec.ObjRef} {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState) :
+    VmKStep σ (Notif.updK σ p (.archObj (.vcpu vs'))) :=
+  VmKStep.updK hk (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, rfl, rfl⟩))))
+
+/-- An SC-code spec step (`ScTKw`). -/
+theorem VmKStep.ofTK {σ σ' : Fl4Spec.State Unit} (h : Sched.ScTKw (fun _ => False) σ σ') : VmKStep σ σ' := fun o => by
+  have k := h.kh o
+  cases e : σ.kheap o with
+  | none =>
+    rw [e] at k
+    cases e' : σ'.kheap o with
+    | none => exact Or.inl rfl
+    | some _ => rw [e'] at k; exact k.elim
+  | some ko =>
+    rw [e] at k
+    cases e' : σ'.kheap o with
+    | none => rw [e'] at k; exact k.elim
+    | some ko' =>
+      rw [e'] at k
+      change Sched.TKObj False ko ko' at k
+      rcases k with rfl | ⟨x, y, rfl, rfl, -, -⟩ | ⟨x, y, n, rfl, rfl⟩ | ⟨x, y, rfl, rfl, -⟩ | ⟨x, y, rfl, rfl, -⟩
+      · exact Or.inl rfl
+      · exact Or.inr ⟨_, _, rfl, rfl, Or.inl ⟨_, _, rfl, rfl⟩⟩
+      · exact Or.inr ⟨_, _, rfl, rfl, Or.inr (Or.inl ⟨_, _, _, rfl, rfl⟩)⟩
+      · exact Or.inr ⟨_, _, rfl, rfl, Or.inr (Or.inr (Or.inl ⟨_, _, rfl, rfl⟩))⟩
+      · exact Or.inr ⟨_, _, rfl, rfl, Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl, rfl⟩)))⟩
+
+/-- `VmKStep` gives the size condition of the `ofBS` frames. -/
+theorem VmKStep.sz {σ σ' : Fl4Spec.State Unit} (h : VmKStep σ σ') :
+    ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko :=
+  fun o ko' ho => by
+    rcases h o with e | ⟨ko, ko'', h1, h2, hc⟩
+    · exact ⟨ko', by rw [← e]; exact ho, rfl⟩
+    · rw [h2] at ho
+      cases ho
+      exact ⟨ko, h1, hc.bits⟩
+
+section
+variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st]
+
+/-- **`OObj` at a later state of the run is `OObj` at its start** (same `ksb`, SCs kept with their size; gen 42b45:
+P3/NatFoot's `oobj_back`). -/
+theorem oobj_anchor {N T C E R : Set U64} {Bw : Set (U64 × Fl4Spec.Word)} {c : U64} {s sA : S}
+    {σ σA : Fl4Spec.State Unit} (hk : L.ksb s = L.ksb sA) (hK : VmKStep σA σ) {b : U64}
+    (h : Vs.OObj st N T C E R Bw c s σ b) : Vs.OObj st N T C E R Bw c sA σA b :=
+  oobj_back hk (fun q _ x n hx => by
+    rcases hK q.bv with e | ⟨ko, ko', h1, h2, hc⟩
+    · exact ⟨x, by rw [← e]; exact hx⟩
+    · rw [hx] at h2
+      cases h2
+      obtain ⟨x', rfl⟩ := hc.sc
+      exact ⟨x', h1⟩) h
+
+variable {V : Set U64} {Z : XSets} {sA s : S} {σA σ : Fl4Spec.State Unit}
+
+theorem vfoot_anchor (hk : L.ksb s = L.ksb sA) (hK : VmKStep σA σ) {b : U64} (h : VFoot (L := L) V Z s σ b) :
+    VFoot (L := L) V Z sA σA b :=
+  h.imp (oobj_anchor hk hK) id
+
+theorem VmFoot.refl (s : S) (σ : Fl4Spec.State Unit) : VmFoot (L := L) V Z s σ s σ :=
+  ⟨SlotsSame.refl _ _, P1.WritesIn.refl _ _, VmKStep.refl σ⟩
+
+/-- **One step of the run** (module docstring): writes in `VFoot` at the current state, the slots kept, a `VmKStep`. -/
+theorem VmFoot.step (F : VmFoot (L := L) V Z sA σA s σ) {s' : S} {σ' : Fl4Spec.State Unit} {W : U64 → Prop}
+    (hw : P1.WritesIn st s s' W) (hW : ∀ b, W b → VFoot (L := L) V Z s σ b)
+    (hss : SlotsSame Z.th (L.mem s) (L.mem s')) (hK : VmKStep σ σ') : VmFoot (L := L) V Z sA σA s' σ' :=
+  ⟨F.ss.trans hss, (F.fw.trans hw).mono fun b h => h.elim id fun h => vfoot_anchor F.fw.1 F.fk (hW b h),
+    F.fk.trans hK⟩
+
 end
 
 section
@@ -338,6 +581,7 @@ open Classical Fl4Proofs.P3.Vs Fl4Proofs.P1
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
+  {sA : S} {σA : Fl4Spec.State Unit}
 
 /-- OObj writes keep every image of `V`. -/
 theorem JAtZV.agreeO (J : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {s' : S} {W : U64 → Prop}
@@ -356,6 +600,219 @@ theorem JAtZV3.archV (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {a'
     (hAR : AR a' σ.archState.x64CurrentCr3) : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a' σ :=
   ⟨J.z2.archV hAR, J.vo, J.vr⟩
 
+/-! ## `VmBase`: the bridges -/
+
+/-- **`JAtZV3` gives `VmBase`** (`JExtV.toV2`, `JExtV2.vcpu`). -/
+theorem JAtZV3.toB (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) :
+    VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ :=
+  ⟨J.z2.zv.base, J.z2.zv.extv.toV2.vcpu, J.z2.zv.rvm, J.z2.zv.vm, J.z2.zv.vl, J.z2.vb, J.vo, J.vr⟩
+
+/-- **`JAtZV3` back from a `VmBase` with the slots kept**: the cap typing of `X` and the IO-port owner clause read
+only the slots. -/
+theorem JAtZV3.ofBase (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
+    {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J' : VmBase (L := L) arI V AR Z H Cs Ac' Lst' D' s' a' σ') (hss : SlotsSame Z.th (L.mem s) (L.mem s')) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  ⟨⟨⟨J'.base, ⟨fun y hy => by rw [hss.capV hy]; exact J.z2.zv.extv.cap y hy, J'.extv.bnd, J'.extv.back,
+    J'.extv.nz⟩, J'.rvm, J'.vm, J'.vl⟩, J'.vb⟩, J'.vo, J'.vr⟩
+
+/-- A `VmBase` is a `VmBaseF` of the empty run. -/
+theorem VmBase.toF (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ) :
+    VmBaseF (L := L) arI s σ V AR Z H Cs Ac Lst D s a σ :=
+  ⟨J, VmFoot.refl s σ⟩
+
+/-- `JAtZV3` as the start of a run. -/
+theorem JAtZV3.toF (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) :
+    VmBaseF (L := L) arI s σ V AR Z H Cs Ac Lst D s a σ :=
+  J.toB.toF
+
+/-- **`JAtZV3` at the end of a run from a `JAtZV3` state.** -/
+theorem JAtZV3.ofF (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
+    {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J' : VmBaseF (L := L) arI s σ V AR Z H Cs Ac' Lst' D' s' a' σ') :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  J.ofBase J'.toVmBase J'.ss
+
+/-! ## `VmBase` / `VmBaseF` frames -/
+
+theorem VmBase.archV (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ) {a' : A}
+    (hAR : AR a' σ.archState.x64CurrentCr3) : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a' σ :=
+  ⟨J.base.archV hAR, J.extv, J.rvm, J.vm, J.vl, J.vb, J.vo, J.vr⟩
+
+theorem VmBaseF.archV (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {a' : A}
+    (hAR : AR a' σ.archState.x64CurrentCr3) : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a' σ :=
+  ⟨J.toVmBase.archV hAR, J.toVmFoot⟩
+
+/-- `OObj` writes keep every image of `V` (`JAtZV.agreeO` at `VmBase`). -/
+theorem VmBase.agreeO (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ) {s' : S} {W : U64 → Prop}
+    (hw : P1.WritesIn st s s' W) (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) :
+    ∀ u ∈ V, VirtVcpuRel.AgreeAt (vmemW (L.mem s)) (vmemW (L.mem s')) u.bv :=
+  v3_agreeW (L := L) hw (fun u hu => ((J.base.jvLay J.vm).vfit u hu).2) fun u hu b hb =>
+    J.base.oobjV J.vm hu (hO b hb)
+
+/-- **Writes inside the images of `V` or past the slots of a TCB keep every slot.** -/
+theorem JAtZB.ssV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {s' : S}
+    {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hW : ∀ b, W b → (∃ v ∈ V, v.val ≤ b.val ∧ b.val < v.val + 32768) ∨
+      ∃ t, Z.th t = some .tcb ∧ t.val + 192 ≤ b.val ∧ b.val < t.val + 4096) :
+    SlotsSame Z.th (L.mem s) (L.mem s') := by
+  have Ly := B.jvLay Jv
+  intro y hy
+  have hal := hy.align Ly.pl
+  have hfit := hy.fit Ly.pl
+  obtain ⟨p, k, hk, g1, g2, gt, -⟩ := lay_slot_in Ly.pl hy
+  have one : ∀ o : U64, o.val < 32 → o.val % 8 = 0 → L.mem s' (wordOf y o) = L.mem s (wordOf y o) := by
+    intro o ho ho8
+    have hv : (wordOf y o).val = y.val + o.val := wordOf_val (by omega)
+    refine hw.mem_eq (by unfold P1.Aligned; rw [hv]; omega) fun h => ?_
+    rcases hW _ h with ⟨v, hvV, b1, b2⟩ | ⟨t, ht, b1, b2⟩
+    · rw [hv] at b1 b2
+      have d := Ly.vap v hvV p k hk
+      omega
+    · rw [hv] at b1 b2
+      by_cases e : t = p
+      · subst e
+        rw [hk] at ht
+        cases ht
+        have := gt rfl
+        omega
+      · have d := Ly.pl.disj t p _ _ ht hk e
+        rw [show objSize ObjKind.tcb = 4096 from rfl] at d
+        omega
+  have h0 : wordOf y 0#u64 = y := by
+    apply UScalar.eq_of_val_eq; rw [wordOf_val (by simp; omega)]; simp
+  refine ⟨?_, one 8#u64 (by decide) (by decide), one 16#u64 (by decide) (by decide),
+    one 24#u64 (by decide) (by decide)⟩
+  have := one 0#u64 (by decide) (by decide)
+  rwa [h0] at this
+
+set_option maxHeartbeats 4000000 in
+/-- **`VmBase` across a native step that may change the spec heap, from the slots kept and the writes' VCPU
+apartness** (gen 42b46: `VmBase.ofBS`'s proof with `hSS` / `nV` for `hO`, the end state at any `Z.mv Z.G V'`, for
+P3/NatFoot's `TmNode` words; `VmBase.ofBS` its corollary). -/
+theorem VmBase.ofBSS (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit} {V' : XVs}
+    (B' : JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
+    (nV : ∀ u ∈ V, ∀ b, W b → b.val < u.val ∨ u.val + 32768 ≤ b.val) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (hv : VKeep (L := L) Z.th s s')
+    (hvk : ∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv)
+    (hsz : ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko)
+    (hrv : ∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
+      ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM)
+    (hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
+      σ.kheap p = some (.archObj (.vcpu vs))) :
+    VmBase (L := L) arI V AR (Z.mv Z.G V') H Cs Ac' Lst' D' s' a' σ' := by
+  have B := J.base
+  have Ly := B.jvLay J.vm
+  have kV := B.kVn J.vm hw nV
+  have E' : JExtVcpu (L := L) V Z.th s' :=
+    (J.extv.toV2u.of_eq (fun y hy => hSS.capV hy) hv kV).vcpu
+  have R' : RunVmB (L := L) Z.th s' := by
+    intro t ht h8
+    rw [hv t ht]
+    refine J.rvm t ht ?_
+    obtain ⟨x', hk', -⟩ := B'.xtop.rel.2.1.1.tcb t ht
+    have w' := (B'.xtop.fin.1.1.2.2.1.at_tcb (B'.thT t ht) hk').st
+    rw [Sched.stA_tStA] at h8 ⊢
+    rw [h8] at w'
+    have hx' : x'.tcbState = .runningVM := by
+      cases hx : x'.tcbState <;> rw [hx] at w' <;> simp_all [Notif.tsCode]
+    obtain ⟨x, hk, hx⟩ := hrv _ x' hk' hx'
+    have w0 := (B.xtop.fin.1.1.2.2.1.at_tcb (B.thT t ht) hk).st
+    rw [hx] at w0
+    apply UScalar.eq_of_val_eq
+    rw [w0]; simp [Notif.tsCode]
+  have Jv' : JVm (L := L) V H s' σ' :=
+    J.vm.step (fun _ h => h) (fun _ _ => rfl) hw.1 (fun u hu => by rw [hvk u hu]; exact J.vm.spec u hu)
+      (fun o ko' ho => Or.inl (hsz o ko' ho))
+  have Vl' : VList st V Z.th s' := J.vl.writes hw fun b hb => by
+    refine ⟨J.vl.lw_al Ly.vfit hb, fun hW => ?_⟩
+    rcases hb with rfl | ⟨u, hu, rfl | rfl⟩
+    · exact hh _ hW rfl
+    · have := lay_next_val (Ly.vfit u hu).2
+      rcases nV u hu _ hW with h | h <;> omega
+    · have := lay_prev_val (Ly.vfit u hu).2
+      rcases nV u hu _ hW with h | h <;> omega
+  exact ⟨B', E', R', Jv', Vl', J.vb.ofV hvk kV, J.vo.frame hnv,
+    J.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV)⟩
+
+/-- **`VmBase` across a native step that may change the spec heap** (gen 42b42: P3/VmState's `VcpuCore.ofBS` proof,
+moved here; `VcpuCore.ofBS` and `JAtZV3.ofBS` are its corollaries; gen 42b46: `VmBase.ofBSS`'s corollary). -/
+theorem VmBase.ofBS (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (hv : VKeep (L := L) Z.th s s')
+    (hvk : ∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv)
+    (hsz : ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko)
+    (hrv : ∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
+      ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM)
+    (hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
+      σ.kheap p = some (.archObj (.vcpu vs))) :
+    VmBase (L := L) arI V AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  J.ofBSS (V' := Z.vs) B' hw (J.base.xtop.slotsSame_of hw hO) (fun u hu b hb => J.base.oobjV J.vm hu (hO b hb)) hh hv
+    hvk hsz hrv hnv
+
+/-- **`VmBase` across a native step keeping the spec heap** (as `VcpuCore.ofB`). -/
+theorem VmBase.ofB (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (hv : VKeep (L := L) Z.th s s') (hke : σ'.kheap = σ.kheap) :
+    VmBase (L := L) arI V AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  J.ofBS B' hw hO hh hv (fun u _ => by rw [hke]) (fun o ko' ho => ⟨ko', by rw [← hke]; exact ho, rfl⟩)
+    (fun o x' ho hx => ⟨x', by rw [← hke]; exact ho, hx⟩) (fun p vs hp => by rw [← hke]; exact hp)
+
+/-- **`VmBase` across an SC-code step** (as `VcpuCore.ofTK`). -/
+theorem VmBase.ofTK (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ')
+    (hw : P1.WritesIn st s s' (Sched.TFoot st Z.T Z.N Z.C Z.c s σ)) (hK : Sched.ScTKw (fun _ => False) σ σ') :
+    VmBase (L := L) arI V AR Z H Cs Ac' Lst' D' s' a' σ' := by
+  have hS := J.base.xtop.fin.1.1.1
+  obtain ⟨h1, h2, h3⟩ := zv_tk hK
+  exact J.ofBS B' hw (fun b hb => Sched.tfoot_oobj hS hb) (fun b hb => J.base.tfoot_nh hb)
+    (VKeep.of_tfoot hS J.base.thT hw) (fun u hu => by obtain ⟨y, hy⟩ := J.vm.spec u hu; exact h1 _ _ hy) h2 h3
+    (zv_tk_v hK)
+
+/-- **`VmBaseF` across a native step that may change the spec heap**: `VmBase.ofBS` with the step's `VmKStep`. -/
+theorem VmBaseF.ofBS (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (hv : VKeep (L := L) Z.th s s')
+    (hvk : ∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv)
+    (hrv : ∀ o x', σ'.kheap o = some (.tcb x') → x'.tcbState = .runningVM →
+      ∃ x, σ.kheap o = some (.tcb x) ∧ x.tcbState = .runningVM)
+    (hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
+      σ.kheap p = some (.archObj (.vcpu vs))) (hK : VmKStep σ σ') :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  ⟨J.toVmBase.ofBS B' hw hO hh hv hvk hK.sz hrv hnv,
+    J.toVmFoot.step hw (fun b hb => Or.inl (hO b hb)) (J.base.xtop.slotsSame_of hw hO) hK⟩
+
+/-- **`VmBaseF` across a native step keeping the spec heap.** -/
+theorem VmBaseF.ofB (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (hv : VKeep (L := L) Z.th s s') (hke : σ'.kheap = σ.kheap) :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  ⟨J.toVmBase.ofB B' hw hO hh hv hke,
+    J.toVmFoot.step hw (fun b hb => Or.inl (hO b hb)) (J.base.xtop.slotsSame_of hw hO) (VmKStep.ofEq hke)⟩
+
+/-- **`VmBaseF` across an SC-code step.** -/
+theorem VmBaseF.ofTK (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ')
+    (hw : P1.WritesIn st s s' (Sched.TFoot st Z.T Z.N Z.C Z.c s σ)) (hK : Sched.ScTKw (fun _ => False) σ σ') :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D' s' a' σ' := by
+  have hS := J.base.xtop.fin.1.1.1
+  have hO : ∀ b, Sched.TFoot st Z.T Z.N Z.C Z.c s σ b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b :=
+    fun b hb => Sched.tfoot_oobj hS hb
+  exact ⟨J.toVmBase.ofTK B' hw hK,
+    J.toVmFoot.step hw (fun b hb => Or.inl (hO b hb)) (J.base.xtop.slotsSame_of hw hO) (VmKStep.ofTK hK)⟩
+
 /-- **`JAtZV2.ofB` at `JAtZV3`** (spec heap unchanged). -/
 theorem JAtZV3.ofB (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64} {Lst' : U64 → List U64}
     {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
@@ -363,8 +820,7 @@ theorem JAtZV3.ofB (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' 
     (hO : ∀ b, W b → OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ b) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
     (hv : VKeep (L := L) Z.th s s') (hke : σ'.kheap = σ.kheap) :
     JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D' s' a' σ' :=
-  ⟨J.z2.ofB B' hw hO hh hv hke, J.vo.frame fun p vs hp => by rw [← hke]; exact hp,
-    J.vr.frame (fun u _ vs hu => by rw [← hke]; exact hu) (J.z2.zv.agreeO hw hO)⟩
+  J.ofBase (J.toB.ofB B' hw hO hh hv hke) (J.z2.zv.base.xtop.slotsSame_of hw hO)
 
 /-- **`JAtZV2.ofBS` at `JAtZV3`**: one more argument, `hnv` (every VCPU object after was there, unchanged). -/
 theorem JAtZV3.ofBS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
@@ -379,19 +835,24 @@ theorem JAtZV3.ofBS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac'
     (hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
       σ.kheap p = some (.archObj (.vcpu vs))) :
     JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D' s' a' σ' :=
-  ⟨J.z2.ofBS B' hw hO hh hv hvk hsz hrv, J.vo.frame hnv,
-    J.vr.frame (fun u _ vs hu => hnv _ vs hu) (J.z2.zv.agreeO hw hO)⟩
+  J.ofBase (J.toB.ofBS B' hw hO hh hv hvk hsz hrv hnv) (J.z2.zv.base.xtop.slotsSame_of hw hO)
 
 /-- **The VM-epoch frame of an SC-code step at `JAtZV3`** (`JAtZV2.ofTK`, VCPU objects kept by `zv_tk_v`). -/
 theorem JAtZV3.ofTK (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {Ac' : Set U64}
     {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
     (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ')
     (hw : P1.WritesIn st s s' (Sched.TFoot st Z.T Z.N Z.C Z.c s σ)) (hK : Sched.ScTKw (fun _ => False) σ σ') :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D' s' a' σ' := by
-  have hS := J.z2.zv.base.xtop.fin.1.1.1
-  have hnv := zv_tk_v hK
-  exact ⟨J.z2.ofTK B' hw hK, J.vo.frame hnv,
-    J.vr.frame (fun u _ vs hu => hnv _ vs hu) (J.z2.zv.agreeO hw fun b hb => Sched.tfoot_oobj hS hb)⟩
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D' s' a' σ' :=
+  J.ofF (J.toF.ofTK B' hw hK)
+
+/-- **`cancel_yield_to` at `VmBaseF`** (as `JAtZV2.cancelYieldJ`). -/
+theorem VmBaseF.cancelYieldJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {y p : U64}
+    (hy : y ∈ Z.T) (hp : L.mem s (yieldA y) = p) (hp0 : p ≠ 0#u64) :
+    schedcontext.cancel_yield_to st s y ⦃ s' => ∃ σ',
+      Fl4Spec.schedContextCancelYieldTo (Z := Unit) y.bv σ = ({((), σ')}, False) ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.base.cancelYieldJD hy hp hp0) fun _ ⟨σ', he, hK, hW, Ac', Lst', B'⟩ =>
+    ⟨σ', he, Ac', Lst', J.ofTK B' hW hK⟩
 
 /-- **`cancel_yield_to` at `JAtZV3`** (as `JAtZV2.cancelYieldJ`). -/
 theorem JAtZV3.cancelYieldJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {y p : U64} (hy : y ∈ Z.T)
@@ -399,19 +860,18 @@ theorem JAtZV3.cancelYieldJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a 
     schedcontext.cancel_yield_to st s y ⦃ s' => ∃ σ',
       Fl4Spec.schedContextCancelYieldTo (Z := Unit) y.bv σ = ({((), σ')}, False) ∧
       ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a σ' ⦄ :=
-  WP.spec_mono (J.z2.zv.base.cancelYieldJD hy hp hp0) fun _ ⟨σ', he, hK, hW, Ac', Lst', B'⟩ =>
-    ⟨σ', he, Ac', Lst', J.ofTK B' hW hK⟩
+  WP.spec_mono (J.toF.cancelYieldJ hy hp hp0) fun _ ⟨σ', he, Ac', Lst', J'⟩ => ⟨σ', he, Ac', Lst', J.ofF J'⟩
 
 section
 open Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
 
 set_option maxHeartbeats 4000000 in
-/-- **`possible_switch_to` at `JAtZV3 V X`** (P3/JAtZBSched2's `JAtZV2.switchJ`, the proof with `JAtZV3.ofB`). -/
-theorem JAtZV3.switchJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+/-- **`possible_switch_to` at `VmBaseF`** (P3/JAtZBSched2's `JAtZV2.switchJ`, the proof with `VmBaseF.ofB`). -/
+theorem VmBaseF.switchJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     (hti : t.bv ≠ σ.idleThread) (htc : t.bv ≠ σ.curThread) (hs : Fl4Spec.schedulable t.bv σ = true) :
     sched.possible_switch_to st s t ⦃ s' => ∃ σ', Fl4Spec.possibleSwitchTo (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
-      ∃ Lst' : U64 → List U64, JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s' a σ' ⦄ := by
-  have B := J.z2.zv.base
+      ∃ Lst' : U64 → List U64, VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a σ' ⦄ := by
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hR := B.xtop.fin.1.1.2.2.1
   refine WP.spec_mono (WP.spec_and (WP.spec_and (B.switchJ ht hti htc hs)
@@ -438,6 +898,50 @@ theorem JAtZV3.switchJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {
       omega
   exact ⟨σ2, he1, Lst', J.ofB B' hw (fun b h => tfoot_oobj hS (Or.inl (Or.inl h))) hh hv hke⟩
 
+set_option maxHeartbeats 4000000 in
+/-- **`possible_switch_to` at `JAtZV3 V X`** (P3/JAtZBSched2's `JAtZV2.switchJ`, the proof with `JAtZV3.ofB`). -/
+theorem JAtZV3.switchJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    (hti : t.bv ≠ σ.idleThread) (htc : t.bv ≠ σ.curThread) (hs : Fl4Spec.schedulable t.bv σ = true) :
+    sched.possible_switch_to st s t ⦃ s' => ∃ σ', Fl4Spec.possibleSwitchTo (Z := Unit) t.bv σ = ({((), σ')}, False) ∧
+      ∃ Lst' : U64 → List U64, JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.toF.switchJ ht hti htc hs) fun _ ⟨σ', he, Lst', J'⟩ => ⟨σ', he, Lst', J.ofF J'⟩
+
+/-- **`Running` + `postpone` at `VmBaseF`** (P3/JAtZBRunPostV's `JAtZV2.runPostJ`, via `VmBaseF.ofBS`). -/
+theorem VmBaseF.runPostJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    (htD : t ∉ D)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .inactive)
+    (htc : t.bv ≠ σ.curThread) {sc : U64} (hsc : sc ∈ Z.C) (hxsc : x.tcbSchedContext = some sc.bv)
+    {y : Fl4Spec.SchedContext} {n : Nat} (hky : σ.kheap sc.bv = some (.schedContext y n))
+    (hya : Fl4Spec.scActive y = true)
+    (hnrel : ¬ (Fl4Spec.refillReady σ.curTime (Fl4Spec.refillHd y) = true ∧
+      Fl4Spec.refillSufficient 0 (Fl4Spec.refillHd y) = true)) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 =>
+      sched.postpone st s6 sc ⦃ s7 => ∃ σ7, Fl4Spec.postpone (Z := Unit) sc.bv
+          (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) = ({((), σ7)}, False) ∧
+        ∃ Lst' : U64 → List U64, VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s7 a σ7 ⦄ ⦄ := by
+  have B := J.base
+  have hS := B.xtop.fin.1.1.1
+  refine WP.spec_mono (B.runPostJV ht htD hk hrs htc hsc hxsc hky hya hnrel) fun s6 ⟨_, _, h6⟩ => ?_
+  refine WP.spec_mono h6 fun s7 ⟨σ7, he, hW, hk7, hkp7, Lst', B'⟩ => ⟨σ7, he, Lst', ?_⟩
+  refine J.ofBS B' hW (fun b hb => tfoot_oobj hS hb) (fun b hb => B.tfoot_nh hb) (VKeep.of_tfoot hS B.thT hW)
+    (fun u hu => ?_) (fun o x' ho hx => ?_) (fun o vs ho => ?_) (fun o => ?_)
+  · obtain ⟨vu, hvu⟩ := J.vm.spec u hu
+    refine hkp7 _ fun e => ?_
+    rw [e, hk] at hvu; cases hvu
+  · by_cases e : o = t.bv
+    · subst e
+      rw [hk7] at ho; cases ho
+      cases hx
+    · rw [hkp7 _ e] at ho; exact ⟨x', ho, hx⟩
+  · by_cases e : o = t.bv
+    · subst e
+      rw [hk7] at ho; cases ho
+    · rw [hkp7 _ e] at ho; exact ho
+  · by_cases e : o = t.bv
+    · subst e
+      exact Or.inr ⟨_, _, hk, hk7, Or.inl ⟨_, _, rfl, rfl⟩⟩
+    · exact Or.inl (hkp7 _ e)
+
 /-- **`Running` + `postpone` at `JAtZV3`** (P3/JAtZBRunPostV's `JAtZV2.runPostJ`, via `JAtZV3.ofBS`). -/
 theorem JAtZV3.runPostJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
     (htD : t ∉ D)
@@ -450,62 +954,48 @@ theorem JAtZV3.runPostJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 =>
       sched.postpone st s6 sc ⦃ s7 => ∃ σ7, Fl4Spec.postpone (Z := Unit) sc.bv
           (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) = ({((), σ7)}, False) ∧
-        ∃ Lst' : U64 → List U64, JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s7 a σ7 ⦄ ⦄ := by
-  have B := J.z2.zv.base
-  have hS := B.xtop.fin.1.1.1
-  refine WP.spec_mono (B.runPostJV ht htD hk hrs htc hsc hxsc hky hya hnrel) fun s6 ⟨_, _, h6⟩ => ?_
-  refine WP.spec_mono h6 fun s7 ⟨σ7, he, hW, hk7, hkp7, Lst', B'⟩ => ⟨σ7, he, Lst', ?_⟩
-  refine J.ofBS B' hW (fun b hb => tfoot_oobj hS hb) (fun b hb => B.tfoot_nh hb) (VKeep.of_tfoot hS B.thT hW)
-    (fun u hu => ?_) (fun o ko' ho => ?_) (fun o x' ho hx => ?_) (fun o vs ho => ?_)
-  · obtain ⟨vu, hvu⟩ := J.z2.zv.vm.spec u hu
-    refine hkp7 _ fun e => ?_
-    rw [e, hk] at hvu; cases hvu
-  · by_cases e : o = t.bv
-    · subst e
-      rw [hk7] at ho; cases ho
-      exact ⟨_, hk, rfl⟩
-    · rw [hkp7 _ e] at ho; exact ⟨ko', ho, rfl⟩
-  · by_cases e : o = t.bv
-    · subst e
-      rw [hk7] at ho; cases ho
-      cases hx
-    · rw [hkp7 _ e] at ho; exact ⟨x', ho, hx⟩
-  · by_cases e : o = t.bv
-    · subst e
-      rw [hk7] at ho; cases ho
-    · rw [hkp7 _ e] at ho; exact ho
+        ∃ Lst' : U64 → List U64, JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst' D s7 a σ7 ⦄ ⦄ :=
+  WP.spec_mono (J.toF.runPostJ ht htD hk hrs htc hsc hxsc hky hya hnrel) fun _ h6 =>
+    WP.spec_mono h6 fun _ ⟨σ7, he, Lst', J'⟩ => ⟨σ7, he, Lst', J.ofF J'⟩
 
 end
 
 /-! ## VCPU-word writes -/
 
-/-- **A write of an unread VCPU word keeps `JAtZV3`** (module docstring): offset in `[TCB, REGS)`, not a link word,
-none of `XCR0`, `CR2`, `PENDING`, `VALID`, `VM_IBPB_DEFER` (e.g. `SVM_CPU`); the spec is unchanged. -/
-theorem JAtZV3.vcpuWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+/-- The single word `w` lies in the image of `p ∈ V`. -/
+theorem vfoot_wr {p w : U64} (hp : p ∈ V) (g1 : p.val ≤ w.val)
+    (g2 : w.val < p.val + 32768) : ∀ b, b = w → VFoot (L := L) V Z sA σA b := by
+  rintro b rfl
+  exact Or.inr ⟨p, hp, g1, g2⟩
+
+/-- **FL4's write of a non-link VCPU word paired with the spec's VCPU update** keeps `VmBaseF`, given the new
+spec VCPU related to the new image (`hR`: the paired spec update, the caller's obligation). -/
+theorem VmBaseF.vcpuStep (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
     (hal : P1.Aligned w) (g1 : p.val ≤ w.val) (g2 : w.val < p.val + 32768)
-    (hw : w.val ≠ p.val + 20480 ∧ w.val ≠ p.val + 20488 ∧ w.val ≠ p.val + 20496)
-    (hun : 20480 ≤ w.val - p.val ∧ w.val - p.val < 20736 ∧ w.val - p.val ≠ 20504 ∧ w.val - p.val ≠ 20512 ∧
-      w.val - p.val ≠ 20520 ∧ w.val - p.val ≠ 20528 ∧ w.val - p.val ≠ 20544) (x : U64) :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a σ := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+    (hw : w.val ≠ p.val + 20480 ∧ w.val ≠ p.val + 20488 ∧ w.val ≠ p.val + 20496) (x : U64)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    (ht : Fl4Spec.VcpuState.tcb vs' = Fl4Spec.VcpuState.tcb vs)
+    (hR : Fl4Spec.VcpuRel Fl4Spec.virtKind (vmemW (L.mem (L.wr s w x))) p.bv vs') :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s w x) a (Notif.updK σ p.bv (.archObj (.vcpu vs'))) := by
+  have B := J.base
+  have Ly := B.jvLay J.vm
   have hW : P1.WritesIn st s (L.wr s w x) (· = w) := P1.writesIn_wr hal
-  refine ⟨J.z2.vcpuWr hp hal g1 g2 hw x, J.vo, ?_⟩
-  intro u hu vs hk
-  have R0 := J.vr u hu vs hk
-  have hfu := (Ly.vfit u hu).2
-  by_cases e : u = p
-  · rw [e] at R0 hfu ⊢
-    obtain ⟨u1, u2, u3, u4, u5, u6, u7⟩ := hun
-    have ho0 : (BitVec.ofNat 64 (w.val - p.val)).toNat = w.val - p.val := by
-      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-    have ht : Fl4Spec.VcpuLay.TCB.toNat = 20480 := rfl
-    refine v3_rel' (mem := vmemW (L.mem s)) (mem' := vmemW (L.mem (L.wr s w x)))
-      (o0 := BitVec.ofNat 64 (w.val - p.val))
-      (VUnread.ofRange (by rw [ho0]; omega) (by rw [ho0]; omega) (by rw [ho0]; omega) (by rw [ho0]; omega)
-        (by rw [ho0]; omega) (by rw [ho0]; omega) (by rw [ho0]; omega))
-      (v3_agree hfu fun b hb _ _ hne => hW.mem_eq hb fun e' => hne (by rw [e', ho0]; omega))
-      (fun e' => hw.1 (by have h := congrArg BitVec.toNat e'; rw [ho0, ht] at h; omega)) R0
-  · refine VirtVcpuRel.VcpuRel.congr (v3_agreeAll hfu fun b hb b1 b2 => hW.mem_eq hb fun e' => ?_) R0
+  have nJ := (Ly.nJS_v hp g1 g2 hw.1).1
+  obtain ⟨B1, R', Jv1, Vl'⟩ := B.vcpuWrV J.vm J.rvm J.vl hp hal g1 g2 hw x
+  obtain ⟨B', Jv'⟩ := B1.vcpuSpecV Jv1 hp hk vs' (B1.xtop.vcpuSpec hk vs')
+  have hb : ∀ v ∈ V, L.mem (L.wr s w x) (vTcbA v) = L.mem s (vTcbA v) := fun v hv => by
+    have hf := Ly.vfit v hv
+    exact hW.mem_eq (by unfold P1.Aligned; rw [lay_vTcb_val hf.2]; omega) fun e =>
+      nJ (Or.inr (Or.inr ⟨v, hv, e.symm⟩))
+  refine ⟨⟨B', (J.extv.toV2u.of_writes (B.jwPl J.vm) hW fun b hb => by subst hb; exact nJ).vcpu, R', Jv', Vl',
+    (J.vb.ofKheap rfl hb).set vs' (fun _ _ _ => rfl) ?_, J.vo.updV hp _, J.vr.upd vs' hR fun u hu e => ?_⟩,
+    J.toVmFoot.step hW (vfoot_wr hp g1 g2) (B.ssV J.vm hW fun b hb => by subst hb; exact Or.inl ⟨p, hp, g1, g2⟩)
+      (VmKStep.vcpu hk vs')⟩
+  · obtain ⟨vs0, h1, h2⟩ := J.vb p hp
+    rw [hk] at h1
+    cases h1
+    rw [ht, hb p hp]; exact h2
+  · refine v3_agreeAll (Ly.vfit u hu).2 fun b hb b1 b2 => hW.mem_eq hb fun e' => ?_
     rw [e'] at b1 b2
     rcases Ly.vv u hu p hp e with h | h <;> omega
 
@@ -517,13 +1007,72 @@ theorem JAtZV3.vcpuStep (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
     (ht : Fl4Spec.VcpuState.tcb vs' = Fl4Spec.VcpuState.tcb vs)
     (hR : Fl4Spec.VcpuRel Fl4Spec.virtKind (vmemW (L.mem (L.wr s w x))) p.bv vs') :
-    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a (Notif.updK σ p.bv (.archObj (.vcpu vs'))) := by
-  have Ly := J.z2.zv.base.jvLay J.z2.zv.vm
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a (Notif.updK σ p.bv (.archObj (.vcpu vs'))) :=
+  J.ofF (J.toF.vcpuStep hp hal g1 g2 hw x hk vs' ht hR)
+
+/-- **A non-link VCPU-word write with the spec unchanged** keeps `VmBaseF`, given the relation of `p`'s spec VCPU to
+the new image (`VmBaseF.vcpuStep` with the spec object kept). -/
+theorem VmBaseF.vcpuWrR (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+    (hal : P1.Aligned w) (g1 : p.val ≤ w.val) (g2 : w.val < p.val + 32768)
+    (hw : w.val ≠ p.val + 20480 ∧ w.val ≠ p.val + 20488 ∧ w.val ≠ p.val + 20496) (x : U64)
+    (hR : ∀ vs : Fl4Spec.VcpuState, σ.kheap p.bv = some (.archObj (.vcpu vs)) →
+      Fl4Spec.VcpuRel Fl4Spec.virtKind (vmemW (L.mem (L.wr s w x))) p.bv vs) :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s w x) a σ := by
+  obtain ⟨vs, hk⟩ := J.vm.spec p hp
+  have e : Notif.updK σ p.bv (.archObj (.vcpu vs)) = σ := by
+    unfold Notif.updK; rw [← hk, Function.update_eq_self]
+  have J' := J.vcpuStep hp hal g1 g2 hw x hk vs rfl (hR vs hk)
+  rw [e] at J'
+  exact J'
+
+/-- **A write of an unread VCPU word keeps `VmBaseF`** (`JAtZV3.vcpuWr`'s statement; `VmBaseF.vcpuWrR`). -/
+theorem VmBaseF.vcpuWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+    (hal : P1.Aligned w) (g1 : p.val ≤ w.val) (g2 : w.val < p.val + 32768)
+    (hw : w.val ≠ p.val + 20480 ∧ w.val ≠ p.val + 20488 ∧ w.val ≠ p.val + 20496)
+    (hun : 20480 ≤ w.val - p.val ∧ w.val - p.val < 20736 ∧ w.val - p.val ≠ 20504 ∧ w.val - p.val ≠ 20512 ∧
+      w.val - p.val ≠ 20520 ∧ w.val - p.val ≠ 20528 ∧ w.val - p.val ≠ 20544) (x : U64) :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr s w x) a σ := by
+  have Ly := J.base.jvLay J.vm
   have hW : P1.WritesIn st s (L.wr s w x) (· = w) := P1.writesIn_wr hal
-  refine ⟨J.z2.vcpuStep hp hal g1 g2 hw x hk vs' ht, J.vo.updV hp _, J.vr.upd vs' hR fun u hu e => ?_⟩
-  refine v3_agreeAll (Ly.vfit u hu).2 fun b hb b1 b2 => hW.mem_eq hb fun e' => ?_
-  rw [e'] at b1 b2
-  rcases Ly.vv u hu p hp e with h | h <;> omega
+  refine J.vcpuWrR hp hal g1 g2 hw x fun vs hk => ?_
+  have R0 := J.vr p hp vs hk
+  have hfu := (Ly.vfit p hp).2
+  obtain ⟨u1, u2, u3, u4, u5, u6, u7⟩ := hun
+  have ho0 : (BitVec.ofNat 64 (w.val - p.val)).toNat = w.val - p.val := by
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  have ht : Fl4Spec.VcpuLay.TCB.toNat = 20480 := rfl
+  exact v3_rel' (mem := vmemW (L.mem s)) (mem' := vmemW (L.mem (L.wr s w x)))
+    (o0 := BitVec.ofNat 64 (w.val - p.val))
+    (VUnread.ofRange (by rw [ho0]; omega) (by rw [ho0]; omega) (by rw [ho0]; omega) (by rw [ho0]; omega)
+      (by rw [ho0]; omega) (by rw [ho0]; omega) (by rw [ho0]; omega))
+    (v3_agree hfu fun b hb _ _ hne => hW.mem_eq hb fun e' => hne (by rw [e', ho0]; omega))
+    (fun e' => hw.1 (by have h := congrArg BitVec.toNat e'; rw [ho0, ht] at h; omega)) R0
+
+/-- **A write of an unread VCPU word keeps `JAtZV3`** (module docstring): offset in `[TCB, REGS)`, not a link word,
+none of `XCR0`, `CR2`, `PENDING`, `VALID`, `VM_IBPB_DEFER` (e.g. `SVM_CPU`); the spec is unchanged. -/
+theorem JAtZV3.vcpuWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p w : U64} (hp : p ∈ V)
+    (hal : P1.Aligned w) (g1 : p.val ≤ w.val) (g2 : w.val < p.val + 32768)
+    (hw : w.val ≠ p.val + 20480 ∧ w.val ≠ p.val + 20488 ∧ w.val ≠ p.val + 20496)
+    (hun : 20480 ≤ w.val - p.val ∧ w.val - p.val < 20736 ∧ w.val - p.val ≠ 20504 ∧ w.val - p.val ≠ 20512 ∧
+      w.val - p.val ≠ 20520 ∧ w.val - p.val ≠ 20528 ∧ w.val - p.val ≠ 20544) (x : U64) :
+    JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr s w x) a σ :=
+  J.ofF (J.toF.vcpuWr hp hal g1 g2 hw hun x)
+
+/-- **The spec's VCPU update alone** keeps `VmBaseF`, given the new spec VCPU related to FL4's image (`hR`). -/
+theorem VmBaseF.vcpuSpec (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    (ht : Fl4Spec.VcpuState.tcb vs' = Fl4Spec.VcpuState.tcb vs)
+    (hR : Fl4Spec.VcpuRel Fl4Spec.virtKind (vmemW (L.mem s)) p.bv vs') :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a (Notif.updK σ p.bv (.archObj (.vcpu vs'))) := by
+  obtain ⟨B', Jv'⟩ := J.base.vcpuSpecV J.vm hp hk vs' (J.base.xtop.vcpuSpec hk vs')
+  refine ⟨⟨B', J.extv, J.rvm, Jv', J.vl, J.vb.set vs' (fun _ _ _ => rfl) ?_, J.vo.updV hp _,
+    J.vr.upd vs' hR fun _ _ _ _ _ => rfl⟩,
+    J.toVmFoot.step (P1.WritesIn.refl s (fun _ => False)) (fun _ h => h.elim) (SlotsSame.refl _ _)
+      (VmKStep.vcpu hk vs')⟩
+  obtain ⟨vs0, h1, h2⟩ := J.vb p hp
+  rw [hk] at h1
+  cases h1
+  rw [ht]; exact h2
 
 /-- **The spec's VCPU update alone** keeps `JAtZV3`, given the new spec VCPU related to FL4's image (`hR`). -/
 theorem JAtZV3.vcpuSpec (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p : U64} (hp : p ∈ V)
@@ -531,19 +1080,19 @@ theorem JAtZV3.vcpuSpec (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     (ht : Fl4Spec.VcpuState.tcb vs' = Fl4Spec.VcpuState.tcb vs)
     (hR : Fl4Spec.VcpuRel Fl4Spec.virtKind (vmemW (L.mem s)) p.bv vs') :
     JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a (Notif.updK σ p.bv (.archObj (.vcpu vs'))) :=
-  ⟨J.z2.vcpuSpec hp hk vs' ht, J.vo.updV hp _, J.vr.upd vs' hR fun _ _ _ _ _ => rfl⟩
+  J.ofF (J.toF.vcpuSpec hp hk vs' ht hR)
 
 /-! ## Binding -/
 
 set_option maxHeartbeats 4000000 in
 /-- **`VRel` across the two link writes** (`v.TCB := x`, `t.VCPU := y`) with the spec VCPU's `tcb` set to
-`vcpuTcbRef x`. -/
-theorem JAtZV.vrelLink (Jz : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hr : VRel V σ (L.mem s))
-    {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V) {vs : Fl4Spec.VcpuState}
+`vcpuTcbRef x` (gen 42b42: `JAtZV.vrelLink`'s proof from the base and `JVm`; `JAtZV.vrelLink` is its corollary). -/
+theorem JAtZB.vrelLinkV (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ)
+    (hr : VRel V σ (L.mem s)) {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (x y : U64) :
     VRel V (Notif.updK σ v.bv (.archObj (.vcpu { vs with tcb := Fl4Spec.vcpuTcbRef x.bv })))
       (L.mem (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y)) := by
-  have Ly := Jz.base.jvLay Jz.vm
+  have Ly := B.jvLay Jv
   have hf := Ly.vfit v hv
   have hvt := lay_vTcb_val hf.2
   have halv : P1.Aligned (vTcbA v) := by unfold P1.Aligned; rw [hvt]; omega
@@ -579,6 +1128,67 @@ theorem JAtZV.vrelLink (Jz : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
       rcases Ly.vv u hu v hv e with h | h <;> omega
     · rcases htout u hu with h | h <;> omega
 
+set_option maxHeartbeats 4000000 in
+/-- **`VRel` across the two link writes** (`v.TCB := x`, `t.VCPU := y`) with the spec VCPU's `tcb` set to
+`vcpuTcbRef x`. -/
+theorem JAtZV.vrelLink (Jz : JAtZV (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hr : VRel V σ (L.mem s))
+    {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (x y : U64) :
+    VRel V (Notif.updK σ v.bv (.archObj (.vcpu { vs with tcb := Fl4Spec.vcpuTcbRef x.bv })))
+      (L.mem (L.wr (L.wr s (vTcbA v) x) (tVcpuA t) y)) :=
+  Jz.base.vrelLinkV Jz.vm hr ht hv hk x y
+
+/-- The two link words lie in the footprint (`v`'s image; `t`'s TCB words past 256, an `OObj` word). -/
+theorem JAtZB.linkFoot (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {t v : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) :
+    ∀ b, (b = vTcbA v ∨ b = tVcpuA t) → VFoot (L := L) V Z s σ b := by
+  have Ly := B.jvLay Jv
+  have hvt := lay_vTcb_val (Ly.vfit v hv).2
+  have htv := lay_tVcpu_val (Ly.tA t ht)
+  rintro b (rfl | rfl)
+  · exact Or.inr ⟨v, hv, by rw [hvt]; omega, by rw [hvt]; omega⟩
+  · exact Or.inl (Or.inr (Or.inr (Or.inl ⟨t, B.thT t ht, by rw [htv]; omega, by rw [htv]; omega⟩)))
+
+/-- The two link words miss every slot (`JAtZB.ssV`'s footprint). -/
+theorem JAtZB.linkFootS (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (Jv : JVm (L := L) V H s σ) {t v : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) :
+    ∀ b, (b = vTcbA v ∨ b = tVcpuA t) → (∃ u ∈ V, u.val ≤ b.val ∧ b.val < u.val + 32768) ∨
+      ∃ t', Z.th t' = some .tcb ∧ t'.val + 192 ≤ b.val ∧ b.val < t'.val + 4096 := by
+  have Ly := B.jvLay Jv
+  have hvt := lay_vTcb_val (Ly.vfit v hv).2
+  have htv := lay_tVcpu_val (Ly.tA t ht)
+  rintro b (rfl | rfl)
+  · exact Or.inl ⟨v, hv, by rw [hvt]; omega, by rw [hvt]; omega⟩
+  · exact Or.inr ⟨t, ht, by rw [htv]; omega, by rw [htv]; omega⟩
+
+set_option maxHeartbeats 8000000 in
+/-- **Binding at `VmBaseF`** (P3/JAtZBBind's `JAtZB.bindV`; the spec VCPU is `{ vs with tcb := some t }`, as
+`associateVcpuTcb`'s last `vcpuUpdate` writes it). -/
+theorem VmBaseF.bind (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t v : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) (hw0 : L.mem s (tVcpuA t) = 0#u64) (hb0 : L.mem s (vTcbA v) = 0#u64)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    (hvs : vs' = { vs with tcb := some t.bv }) :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) a
+      (Notif.updK σ v.bv (.archObj (.vcpu vs'))) := by
+  have B := J.base
+  have P := B.jwPl J.vm
+  have h0 : Z.th 0#u64 ≠ some .tcb := (B.detPl J.vm).h0
+  have ht0 : t ≠ 0#u64 := fun e => h0 (by rw [← e]; exact ht)
+  have ht0' : t.bv ≠ 0 := fun e => ht0 (UScalar.eq_of_val_eq (by show t.bv.toNat = (0#u64).bv.toNat; rw [e]; rfl))
+  have er : Fl4Spec.vcpuTcbRef t.bv = some t.bv := by unfold Fl4Spec.vcpuTcbRef; rw [if_neg ht0']
+  have halv : P1.Aligned (vTcbA v) := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
+  have halt : P1.Aligned (tVcpuA t) := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
+  have hne : tVcpuA t ≠ vTcbA v := P.vb t ht v hv
+  have hW := link_writes (st := st) (s := s) (x := t) (y := v) halv halt
+  subst hvs
+  obtain ⟨B3, R', Jv3, Vl2, Vb'⟩ := B.bindV J.vm J.rvm J.vl J.vb J.extv.nz ht hv hk { vs with tcb := some t.bv } rfl
+  have R := B.vrelLinkV J.vm J.vr ht hv hk t v
+  rw [er] at R
+  exact ⟨⟨B3, (J.extv.toV2u.bind_w P ht hv hw0 hb0 h0 hW (L.mem_wr_same halt)
+    (by rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv])).vcpu,
+    R', Jv3, Vl2, Vb', J.vo.updV hv _, R⟩, J.toVmFoot.step hW (B.linkFoot J.vm ht hv)
+      (B.ssV J.vm hW (B.linkFootS J.vm ht hv)) (VmKStep.vcpu hk _)⟩
+
 set_option maxHeartbeats 8000000 in
 /-- **Binding at `JAtZV3`** (P3/JAtZBBind's `JAtZV2.bind`; the spec VCPU is `{ vs with tcb := some t }`, as
 `associateVcpuTcb`'s last `vcpuUpdate` writes it). -/
@@ -587,16 +1197,34 @@ theorem JAtZV3.bind (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t v
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
     (hvs : vs' = { vs with tcb := some t.bv }) :
     JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) a
+      (Notif.updK σ v.bv (.archObj (.vcpu vs'))) :=
+  J.ofF (J.toF.bind ht hv hw0 hb0 hk vs' hvs)
+
+set_option maxHeartbeats 8000000 in
+/-- **Unbinding at `VmBaseF`** (P3/JAtZBBind's `JAtZB.unbindV`; the spec VCPU is `{ vs with tcb := none }`, as
+`vcpuDetach`'s last `vcpuUpdate` writes it). -/
+theorem VmBaseF.unbind (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t v : U64}
+    (ht : Z.th t = some .tcb) (hv : v ∈ V) (htv : L.mem s (tVcpuA t) = v) (hvt : L.mem s (vTcbA v) = t)
+    (hst : L.mem s (P1.stA t) ≠ 8#u64)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
+    (hvs : vs' = { vs with tcb := none }) :
+    VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) a
       (Notif.updK σ v.bv (.archObj (.vcpu vs'))) := by
-  have h0 : Z.th 0#u64 ≠ some .tcb := (J.z2.zv.base.detPl J.z2.zv.vm).h0
-  have ht0 : t ≠ 0#u64 := fun e => h0 (by rw [← e]; exact ht)
-  have ht0' : t.bv ≠ 0 := fun e => ht0 (UScalar.eq_of_val_eq (by show t.bv.toNat = (0#u64).bv.toNat; rw [e]; rfl))
-  have er : Fl4Spec.vcpuTcbRef t.bv = some t.bv := by unfold Fl4Spec.vcpuTcbRef; rw [if_neg ht0']
+  have B := J.base
+  have P := B.jwPl J.vm
+  have er : Fl4Spec.vcpuTcbRef (0#u64).bv = none := by unfold Fl4Spec.vcpuTcbRef; exact if_pos (by decide)
+  have halv : P1.Aligned (vTcbA v) := P.jw _ (Or.inr (Or.inr ⟨v, hv, rfl⟩))
+  have halt : P1.Aligned (tVcpuA t) := P.jw _ (Or.inr (Or.inl ⟨t, ht, rfl⟩))
+  have hne : tVcpuA t ≠ vTcbA v := P.vb t ht v hv
+  have hW := link_writes (st := st) (s := s) (x := 0#u64) (y := 0#u64) halv halt
   subst hvs
-  refine ⟨J.z2.bind ht hv hw0 hb0 hk _ rfl, J.vo.updV hv _, ?_⟩
-  have R := J.z2.zv.vrelLink J.vr ht hv hk t v
+  obtain ⟨B3, R', Jv3, Vl2, Vb'⟩ := B.unbindV J.vm J.rvm J.vl J.vb ht hv hst hk { vs with tcb := none } rfl
+  have R := B.vrelLinkV J.vm J.vr ht hv hk 0#u64 0#u64
   rw [er] at R
-  exact R
+  exact ⟨⟨B3, (J.extv.toV2u.unbind_w P ht hv htv hvt hW (L.mem_wr_same halt)
+    (by rw [L.mem_wr_ne halt halv (fun e => hne (UScalar.eq_of_val_eq e)), L.mem_wr_same halv])).vcpu,
+    R', Jv3, Vl2, Vb', J.vo.updV hv _, R⟩, J.toVmFoot.step hW (B.linkFoot J.vm ht hv)
+      (B.ssV J.vm hW (B.linkFootS J.vm ht hv)) (VmKStep.vcpu hk _)⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **Unbinding at `JAtZV3`** (P3/JAtZBBind's `JAtZV2.unbind`; the spec VCPU is `{ vs with tcb := none }`, as
@@ -607,13 +1235,15 @@ theorem JAtZV3.unbind (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t
     {vs : Fl4Spec.VcpuState} (hk : σ.kheap v.bv = some (.archObj (.vcpu vs))) (vs' : Fl4Spec.VcpuState)
     (hvs : vs' = { vs with tcb := none }) :
     JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D (L.wr (L.wr s (vTcbA v) 0#u64) (tVcpuA t) 0#u64) a
-      (Notif.updK σ v.bv (.archObj (.vcpu vs'))) := by
-  have er : Fl4Spec.vcpuTcbRef (0#u64).bv = none := by unfold Fl4Spec.vcpuTcbRef; exact if_pos (by decide)
-  subst hvs
-  refine ⟨J.z2.unbind ht hv htv hvt hst hk _ rfl, J.vo.updV hv _, ?_⟩
-  have R := J.z2.zv.vrelLink J.vr ht hv hk 0#u64 0#u64
-  rw [er] at R
-  exact R
+      (Notif.updK σ v.bv (.archObj (.vcpu vs'))) :=
+  J.ofF (J.toF.unbind ht hv htv hvt hst hk vs' hvs)
+
+/-- **A spec VCPU bound to `t` is the `V` VCPU named by `t`'s VCPU word** (`JAtZV2.specBound` at `VmBase`). -/
+theorem VmBase.specBound (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ) (hO : VOnly V σ) {t : U64}
+    (ht : Z.th t = some .tcb) {w : Fl4Spec.ObjRef} {ws : Fl4Spec.VcpuState}
+    (hw : σ.kheap w = some (.archObj (.vcpu ws))) (hwt : ws.tcb = some t.bv) :
+    ∃ u ∈ V, w = u.bv ∧ L.mem s (tVcpuA t) = u ∧ L.mem s (vTcbA u) = t :=
+  J.vb.specBound J.extv.back hO hw hwt
 
 end
 

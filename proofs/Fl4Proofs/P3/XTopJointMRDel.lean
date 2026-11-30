@@ -29,6 +29,7 @@ it, the preemption point by mr3's `ppJDMV` (no `PPPlat`).
   `PPPlat`); `JDelHypLM`, `JDelParts.jDelHypLM`: the whole deletion of one cap
   (DelFull's `delHyp_fullWRZ`) at `MachPlat`.
 * `modelArch_mrKeepD`: non-vacuity of `MRKeepD`.
+* (mmuAD gen 42b60) `jPreemptHypLM`'s `SlotsSame` is XTopJointWJLPP's `JAtZB.ppSlots` (proof only).
 -/
 import Fl4Proofs.P3.XTopJointWJLDel
 import Fl4Proofs.P3.XTopJointMRHole2
@@ -191,7 +192,7 @@ theorem post_mrv (hM : MachPlat arI MR) (hKD : MRKeepD arI MR) {s : S} {a : A} {
     rw [WP.spec_ok]
     intro σ' hσ'
     exact mrv_keep hM h (MachT.mtk_archPostCapDeletion'
-      (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val)) σ _ hσ')
+      (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val) (ioOwnerOf o)) σ _ hσ')
 
 theorem PostDelHypW.mrv (hM : MachPlat arI MR) (hKD : MRKeepD arI MR) (h : PostDelHypW (L := L) arI W th) :
     PostDelHypW (L := L) arI (WMR MR W) th := by
@@ -232,26 +233,7 @@ theorem jPreemptHypLM (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4Sp
     hcase2.imp (fun h => ⟨h.1, h.2.1⟩) (fun h => ⟨h.1, h.2.1⟩)
   rw [hr, WP.spec_ok]
   simp only at hcase hcase2 hX' hw hK hR' hV' hVI' ⊢
-  have hX := J.xtop
-  obtain ⟨Q, R0, hc, -⟩ := hX.fin.1.1.1.lists
-  have hN' : P1.NodePlaced st (Z.mv G V).T s (L.cpu s) := by
-    rw [hc.cur, J.tcbs_eq.1]; exact P1.TInv.nodes J.blk _ (hc.cur ▸ J.kern.cpuCs)
-  have hSS : SlotsSame (Z.mv G V).th (L.mem s) (L.mem s') := hX.slotsSame_of hw fun b hb => by
-    have hf := J.kern.ksbFit
-    rcases hb with rfl | rfl | rfl
-    · have := workUnits_val hf; exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · have e := P1.nodeAt_val hN' (off := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME])
-      have e48 : layout.node.CUR_TIME.val = 48 := by simp [layout.node.CUR_TIME]
-      refine Or.inl ?_
-      show L.nodeBase s _ ≤ (L.nodeAt s (L.cpu s) layout.node.CUR_TIME).val ∧
-        (L.nodeAt s (L.cpu s) layout.node.CUR_TIME).val < L.nodeBase s _ + 4288
-      rw [e, hc.cur]; omega
-    · have e := P1.nodeAt_val hN' (off := layout.node.CONSUMED) (by simp [layout.node.CONSUMED])
-      have e40 : layout.node.CONSUMED.val = 40 := by simp [layout.node.CONSUMED]
-      refine Or.inl ?_
-      show L.nodeBase s _ ≤ (L.nodeAt s (L.cpu s) layout.node.CONSUMED).val ∧
-        (L.nodeAt s (L.cpu s) layout.node.CONSUMED).val < L.nodeBase s _ + 4288
-      rw [e, hc.cur]; omega
+  have hSS : SlotsSame (Z.mv G V).th (L.mem s) (L.mem s') := J.toB.ppSlots arI hw
   have hks : L.ksb s' = L.ksb s := hw.1
   refine ⟨hSS, σ', hcase, hX'.rel.2.1, ?_⟩
   rcases hcase2 with ⟨rfl, hm0, ⟨Ac', Lst', J'⟩, hp', -⟩ | ⟨rfl, hm, hPre⟩

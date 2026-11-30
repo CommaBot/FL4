@@ -26,11 +26,14 @@ step of a final thread cap's `unbind_from_sc`; toward XTopJointFinThread's
 (mmuAD gen 42b17, second pass) Stated over `JAtZB` with the copy's `ext`-free proof (the copy differed only in
 qualified names, e.g. `Sched.nodeW`): `words_of_spec`; the `JAtZ` names are one-line corollaries via `JAtZ.toB`,
 statements unchanged.
+
+(mmuAD gen 42b45) `spec_of_words`, `unbindTcbJD` (with `NatFoot`) over `JAtZB`; the `JAtZ` names corollaries.
 -/
 import Fl4Proofs.P3.XTopFinThread
 import Fl4Proofs.P3.ScFireJ
 import Fl4Proofs.P3.ScDeadStep
 import Fl4Proofs.P3.TcbSpecInv
+import Fl4Proofs.P3.NatFoot
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3.Sched
@@ -239,7 +242,7 @@ theorem kw_empty_mono {T' Cs' Sg Scs : Set U64} {Zf : U64 → Nat} {s0 : S} {b :
 
 /-- **The action and idle words at `JAtZ` against the spec's**: a TCB `t`
 neither word is not the spec's switch target nor its idle thread. -/
-theorem JAtZ.spec_of_words (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
+theorem JAtZB.spec_of_words (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
     (hna : L.actionW s ≠ t) (hid : L.idleW s ≠ t) :
     (∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) ∧ t.bv ≠ σ.idleThread := by
   have hS := J.xtop.fin.1.1.1
@@ -255,6 +258,12 @@ theorem JAtZ.spec_of_words (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t 
     apply hna; rw [ea]; apply P1.eq_of_bv
     rw [hw, e]
   · apply hid; rw [ei]; apply P1.eq_of_bv; rw [← hs.idleTh, ← e]
+
+/-- `JAtZB.spec_of_words` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.spec_of_words (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
+    (hna : L.actionW s ≠ t) (hid : L.idleW s ≠ t) :
+    (∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) ∧ t.bv ≠ σ.idleThread :=
+  Fl4Proofs.P3.JAtZB.spec_of_words (J := J.toB) (hna := hna) (hid := hid)
 
 /-- The converse of `JAtZ.spec_of_words` for a TCB of the set. -/
 theorem JAtZB.words_of_spec (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
@@ -295,13 +304,13 @@ theorem JAtZ.words_of_spec (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t 
 set_option maxHeartbeats 8000000 in
 /-- **`unbind_tcb` of a thread's SC at `J`** (module docstring), for a
 thread neither the idle thread nor the switch target. -/
-theorem JAtZ.unbindTcbJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t i : U64} {x : Fl4Spec.Tcb}
+theorem JAtZB.unbindTcbJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t i : U64} {x : Fl4Spec.Tcb}
     (ht : t ∈ Z.T) (hiC : i ∈ Z.C) (hk : σ.kheap t.bv = some (.tcb x)) (hsp : x.tcbSchedContext = some i.bv)
     (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
     schedcontext.unbind_tcb st s i ⦃ s' => ∃ σ',
       Fl4Spec.schedContextUnbindTcb (Z := Unit) i.bv σ = ({((), σ')}, False) ∧
       ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ⦄ := by
+        JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ∧ NatFoot (L := L) Z s σ s' σ' ⦄ := by
   have hX := J.xtop
   have hS := hX.fin.1.1.1
   have hR := hX.fin.1.1.2.2.1
@@ -342,7 +351,19 @@ theorem JAtZ.unbindTcbJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t i 
   have hKd := J.kw_dbgKeep (hfoot.mono (Set.empty_subset _))
   exact ⟨σ', he, Ac, Lst', J.sc_frame hW hK hX' hCR' hRF' hY' hM' (J.sc_buf hW hK) hRP' (J.sc_apart hW hK)
     (J.sc_jpl hW hK (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).2) (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2) hKd subset_rfl) (J.sc_kern hW hK hF hX' hDbg fun _ h => h)
-    (J.sc_utc hW hK hDbg) hN' hI' hcur' hown' hoff' hact' hB' hcr' hblk hKd (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).1 J.zD⟩
+    (J.sc_utc hW hK hDbg) hN' hI' hcur' hown' hoff' hact' hB' hcr' hblk hKd (J.idleW_keep hX'.fin.1.1.1 hF.2.1 hF.2.2).1 J.zD,
+    NatFoot.ofT hX hW (fun _ h => J.tfoot_nh h) (natK_tk hK)⟩
+
+/-- `JAtZB.unbindTcbJD` at `JAtZ` (via `JAtZ.toB`, `ext` by `JAtZB.toJN`). -/
+theorem JAtZ.unbindTcbJD (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t i : U64} {x : Fl4Spec.Tcb}
+    (ht : t ∈ Z.T) (hiC : i ∈ Z.C) (hk : σ.kheap t.bv = some (.tcb x)) (hsp : x.tcbSchedContext = some i.bv)
+    (hsa : ∀ u, σ.schedulerAction = .switchThread u → u ≠ t.bv) (hid : t.bv ≠ σ.idleThread) :
+    schedcontext.unbind_tcb st s i ⦃ s' => ∃ σ',
+      Fl4Spec.schedContextUnbindTcb (Z := Unit) i.bv σ = ({((), σ')}, False) ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZ (L := L) arI AR Z H Cs Ac' Lst' D s' a σ' ⦄ :=
+  WP.spec_mono (J.toB.unbindTcbJD ht hiC hk hsp hsa hid) fun _ ⟨σ', he, Ac', Lst', B', F⟩ =>
+    ⟨σ', he, Ac', Lst', B'.toJN J F⟩
 
 /-- `unbindTcbJD` with the dead set existential. -/
 theorem JAtZ.unbindTcbJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t i : U64} {x : Fl4Spec.Tcb}

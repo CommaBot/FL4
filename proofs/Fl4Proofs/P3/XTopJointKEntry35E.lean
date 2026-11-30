@@ -76,8 +76,8 @@ theorem JAtZ.utksJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : UtNodesJ 
 /-- **`IoPortsAlloc` from the spec's `SpecIoP`** (INV-PLAN E9). -/
 theorem JAtZ.portsJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hS : SpecIoP σ) :
     IoPortsAlloc (L.mem s) (L.ksb s) Z.G :=
-  ioPortsAlloc_of_spec J.xtop.rel.2.1.1 J.xtop.rel.2.1.2.2.1 J.xtop.fin.1.1.2.2.2.2.1 fun sl f l hg =>
-    hS sl f l (SInvU.getCap_capAt (x := (_, σ)) (by rw [hg]; exact Set.mem_singleton _)).2
+  ioPortsAlloc_of_spec J.xtop.rel.2.1.1 J.xtop.rel.2.1.2.2.1 J.xtop.fin.1.1.2.2.2.2.1 fun sl f l o hg =>
+    hS sl f l o (SInvU.getCap_capAt (x := (_, σ)) (by rw [hg]; exact Set.mem_singleton _)).2
 
 /-- **`UtZero` from the spec's `SpecUtZ`** (INV-PLAN E17): an MDB slot's
 non-device untyped cap is the spec's `untypedCap false p sb fi` there. -/

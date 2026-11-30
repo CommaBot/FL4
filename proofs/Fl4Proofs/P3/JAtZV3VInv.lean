@@ -19,6 +19,7 @@ the extended spec's `fl4DecodeInvocationV` at `.archObjectCap (.vcpuCap p)` (Ext
 Premises: exactly `vcpuDecodeJ`'s ([J] `VcpuNyp arI AR`; [P] `ZvVirtAgree`, `ZvSyncKeep`, `∀ a, CapAgree arI a`;
 `P0.ArchTotal`, `ARKeep`; scope `BufOut V buf`, the `ex[0]` slot facts, `hct`, EnableIOPort's `IoFresh`). No new
 premise; no existing statement changed.
+mmuAD gen 42b41 (decision Q2): the post is stated at `exAt ex 0` (P3/JAtZV3VDisp's `VCaps` / `VDecPostC` take FL4's `ex[0]` address).
 -/
 import Fl4Proofs.P3.JAtZV3VDisp
 import Fl4Proofs.P3.IrqIssue
@@ -50,11 +51,11 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type}
 /-- **`VDecPostC` at the syscall level** (module docstring). -/
 def VInvPost (arI : machine.Arch A) (V X : Set U64) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap)
     (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s : S) (σ : Fl4Spec.State Unit)
-    (lbl len p : U64) (call : Bool) (buf : U64) (b : Bool) (c : capability.Cap)
+    (lbl len p : U64) (call : Bool) (buf : U64) (b : Bool) (c : capability.Cap) (x : U64)
     (r : core.result.Result Unit error.Exc × S × A) : Prop :=
   ∃ ct : U64, sched.cur_thread st s = ok ct ∧
     ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), VArgs st s ct buf len args →
-      VCaps b c ec →
+      VCaps Z.th x b c ec →
       ∀ (fp : Bool) (cref : Fl4Spec.CapRef) (slot : Fl4Spec.CslotPtr) (buffer : Option Fl4Spec.ObjRef)
         (onCore remoteCur : Fl4Spec.ObjRef → Bool) (bl ca cd : Bool),
       (∃ e e', r.1 = .Err e ∧ SysErrRel e e' ∧
@@ -95,7 +96,7 @@ theorem JAtZV3.vcpuInvJ (N : VcpuNyp (L := L) arI AR) (hK : ARKeep arI AR) (hSy 
     (hc : b = false → obj.Slot.cap st sl s = ok c) (hct : ∀ t, c = .Thread t → Z.th t = some .tcb)
     (hIo : lbl = fl4_abi.label.X86VCPUEnableIOPort → IoFresh b c) :
     syscall.decode_invocation st arI s a lbl len slot (.Vcpu p) block call cd fp buf ex ⦃ r =>
-      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ := by
+      VInvPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c (Ipc.exAt ex 0) r ⦄ := by
   rw [zv_sysdec_vcpu]
   refine WP.spec_mono (J.vcpuDecodeJ N hK hSy hVA hCap hAT hp hk lbl len call hb ex hsl hbn hc hct hIo) ?_
   rintro r ⟨ct, hct', HH⟩

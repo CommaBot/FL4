@@ -29,6 +29,17 @@ The originals (XTopJointMRDel / MRPP / MRHole2 / MachRel) are untouched; in the 
 re-stated over `MachPlatC` (their `MachPlat` users pass `hM.toC`).
 
 No premise; no sorry. No existing statement changed.
+
+(mmuAD gen 42b50) **`JAtZB.ppJDMC`**: `JAtZ.ppJDMC`'s proof moved to `JAtZB` (as XTopJointMRPP's `JAtZB.ppJDM`, the `JExt` carried as an implication); `JAtZ.ppJDMC` its corollary via `JAtZ.toB`, statement unchanged.
+
+(mmuAD gen 42b52) **`JAtZB.ppJDMC_ws`**: `JAtZB.ppJDMC`'s proof moved here, also exporting, when not preempted, FL4's
+write set (the `WORK_UNITS` word and `update_timestamp`'s `TFoot`, via XTopJointPP's `workUnitsJD_ws` /
+`timestampJD_ws`) and the spec's heap and arch state kept; `JAtZB.ppJDMC` is its one-line projection, statement
+unchanged.
+
+(mmuAD gen 42b60, the Architect's ruling 05:24Z) **`FinObjHypWRcZG.mrvC`**: `FinObjHypWRcZ.mrvC`'s proof over any spec
+finaliser `Fn` keeping `msFT`; `FinObjHypWRcZ.mrvC` its corollary at `finaliseCap`, statement unchanged.
+`jPreemptHypLMC`'s `SlotsSame` is XTopJointWJLPP's `JAtZB.ppSlots` (proof only).
 -/
 import Fl4Proofs.P3.P3JFinWJL
 open Aeneas Aeneas.Std Result
@@ -106,9 +117,10 @@ theorem MachPlatC.irqAtE (hM : MachPlatC arI MR) {a : A} {σ : Fl4Spec.State Uni
 
 set_option maxHeartbeats 4000000 in
 /-- **XTopJointPP's `ppJD` under `MachPlatC`** (module docstring), with `MR`
-and `ValidMachineTime` at every outcome. -/
-theorem JAtZ.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+and `ValidMachineTime` at every outcome, and (gen 42b52) when not preempted FL4's write set (the `WORK_UNITS`
+word and `update_timestamp`'s `TFoot`) and the spec's heap and arch state kept. -/
+theorem JAtZB.ppJDMC_ws {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1) (hM : MachPlatC arI MR) (hPA : PPPlatA arI AR)
     (hR : MR a σ.machineState) (hV : ValidMachineTime σ) (hRd : PPR0 σ) :
     sched.preemption_point st arI s a ⦃ r => ∃ σ',
@@ -116,26 +128,31 @@ theorem JAtZ.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
         (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1)) ∧
       XTopAt (L := L) AR Z r.2.1 r.2.2 σ' ∧
       (r.1 = .Ok () → (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
-        JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ') ∧ PPR0 σ') ∧
-      MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        JAtZB (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th r.2.1)) ∧
+        PPR0 σ') ∧
+      MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ∧
+      (r.1 = .Ok () → P1.WritesIn st s r.2.1 (fun b => b = core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS ∨
+          TFoot st Z.T Z.N Z.C Z.c s σ b) ∧
+        σ'.kheap = σ.kheap ∧ σ'.archState = σ.archState) ⦄ := by
   generalize hPP : ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 = PPs
   unfold sched.preemption_point
   step with obj.ks_get.spec as ⟨i, _⟩
   step as ⟨w, _⟩
   step with obj.ks_set.spec as ⟨s1, e1⟩
   subst e1
-  obtain ⟨Ac1, Lst1, J1⟩ := J.workUnitsJD arI w
+  obtain ⟨hW1, Ac1, Lst1, J1, hW1e⟩ := J.workUnitsJD_ws arI w
   split
   swap
   · rw [WP.spec_ok]
     obtain ⟨y, hy, rfl⟩ := pp_ok σ
     rw [hPP] at hy
-    exact ⟨σ, Or.inl ⟨rfl, hy⟩, J1.xtop, fun _ => ⟨⟨Ac1, Lst1, J1⟩, hRd⟩, hR, hV⟩
+    exact ⟨σ, Or.inl ⟨rfl, hy⟩, J1.xtop, fun _ => ⟨⟨Ac1, Lst1, J1, hW1e⟩, hRd⟩, hR, hV,
+      fun _ => ⟨hW1.mono fun b hb => Or.inl hb, rfl, rfl⟩⟩
   step with obj.ks_set.spec as ⟨s2, e2⟩
   subst e2
-  obtain ⟨Ac2, Lst2, J2⟩ := J1.workUnitsJD arI 0#u64
-  refine WP.spec_bind (WP.spec_and (J2.timestampJD arI hAK hA hnd (hM.nowAgree hR hV)) (update_timestamp_mrC hM hR _)) ?_
-  rintro ⟨s3, a1⟩ ⟨⟨σ1, hE1, hk1, hcs1, hrq1, hct1, har1, hum1, -, hK⟩, hR1⟩
+  obtain ⟨hW2, Ac2, Lst2, J2, hW2e⟩ := J1.workUnitsJD_ws arI 0#u64
+  refine WP.spec_bind (WP.spec_and (J2.timestampJD_ws arI hAK hA hnd (hM.nowAgree hR hV)) (update_timestamp_mrC hM hR _)) ?_
+  rintro ⟨s3, a1⟩ ⟨⟨hwT3, σ1, hE1, hk1, hcs1, hrq1, hct1, har1, hum1, -, hK⟩, hR1⟩
   have hσ1m := the_result (Sched.updateTimeStamp_eq' hnd (doMachineOp_single (getCurrentTime_eq σ.machineState))) hE1
   have hR1' : MR a1 σ1.machineState := by rw [hσ1m]; exact hR1
   have hV1 : ValidMachineTime σ1 := by rw [hσ1m]; exact validMachineTime_gct σ
@@ -198,7 +215,7 @@ theorem JAtZ.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
   rw [is_cur_domain_expired_eq]
   cases hact : Fl4Spec.scActive x
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ite_self, WP.spec_ok]
-    refine ⟨σ2, Or.inr ⟨by simp, ?_⟩, hX2', fun h => by simp at h, hR2, hV2⟩
+    refine ⟨σ2, Or.inr ⟨by simp, ?_⟩, hX2', fun h => by simp at h, hR2, hV2, fun h => by simp at h⟩
     rw [if_pos (by simp [hact])] at hy
     exact hy
   simp only [↓reduceIte]
@@ -211,13 +228,13 @@ theorem JAtZ.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
   swap
   · rw [if_pos rfl, WP.spec_ok]
     rw [if_pos (Or.inl (hiff.1 rfl))] at hy
-    exact ⟨σ2, Or.inr ⟨by simp, hy⟩, hX2', fun h => by simp at h, hR2, hV2⟩
+    exact ⟨σ2, Or.inr ⟨by simp, hy⟩, hX2', fun h => by simp at h, hR2, hV2, fun h => by simp at h⟩
   rw [if_neg (by simp)]
   have hirq : irq = none := by
     by_contra h; exact absurd (hiff.2 h) (by simp)
   cases hok : ok1
   · rw [if_neg (by simp), WP.spec_ok]
-    refine ⟨σ2, Or.inr ⟨by simp, ?_⟩, hX2', fun h => by simp at h, hR2, hV2⟩
+    refine ⟨σ2, Or.inr ⟨by simp, ?_⟩, hX2', fun h => by simp at h, hR2, hV2, fun h => by simp at h⟩
     rw [if_pos (by simp [hrs, hok])] at hy
     exact hy
   · rw [if_pos rfl, WP.spec_ok]
@@ -262,7 +279,51 @@ theorem JAtZ.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
             rw [hyt] at this; cases this
             exact hur' (hnr0 (bv_pos h0))
           · rw [hun y' n' hy'] at hyt; cases hyt
-    refine ⟨σ2, Or.inl ⟨by simp, hy⟩, hX2', fun _ => ⟨hJ2' hO2 hOw2, hP2⟩, hR2, hV2⟩
+    have hk12 := hW1.1
+    have hk2 := hW2.1.trans hk12
+    have hW : P1.WritesIn st s s3 (fun b => b = core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS ∨
+        TFoot st Z.T Z.N Z.C Z.c s σ b) :=
+      ((hW1.trans hW2).trans hwT3).mono fun b hb => by
+        rcases hb with (hb | hb) | (((hb | hb | hb) | hb))
+        · exact Or.inl hb
+        · exact Or.inl (by rw [hb, hk12])
+        · exact Or.inr (Or.inl (Or.inl ((SFoot.ksb hk2).1 hb)))
+        · exact Or.inr (Or.inl (Or.inr (Or.inl hb)))
+        · exact Or.inr (Or.inl (Or.inr (Or.inr hb)))
+        · exact Or.inr (Or.inr hb)
+    refine ⟨σ2, Or.inl ⟨by simp, hy⟩, hX2', fun _ => ⟨let ⟨Ac', Lst', B, hE⟩ := hJ2' hO2 hOw2; ⟨Ac', Lst', B, fun E => hE (hW2e (hW1e E))⟩, hP2⟩, hR2, hV2,
+      fun _ => ⟨hW, hk1, har1⟩⟩
+
+/-- **XTopJointPP's `ppJD` under `MachPlatC`** (module docstring), with `MR`
+and `ValidMachineTime` at every outcome (gen 42b52: `JAtZB.ppJDMC_ws` without the write set). -/
+theorem JAtZB.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hM : MachPlatC arI MR) (hPA : PPPlatA arI AR)
+    (hR : MR a σ.machineState) (hV : ValidMachineTime σ) (hRd : PPR0 σ) :
+    sched.preemption_point st arI s a ⦃ r => ∃ σ',
+      ((r.1 = .Ok () ∧ (.ok (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1) ∨
+        (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1)) ∧
+      XTopAt (L := L) AR Z r.2.1 r.2.2 σ' ∧
+      (r.1 = .Ok () → (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ' ∧ (JExt (L := L) Z.th s → JExt (L := L) Z.th r.2.1)) ∧
+        PPR0 σ') ∧
+      MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ :=
+  WP.spec_mono (J.ppJDMC_ws hAK hA hnd hM hPA hR hV hRd) fun _ ⟨σ', h1, h2, h3, h4, h5, _⟩ => ⟨σ', h1, h2, h3, h4, h5⟩
+
+/-- `JAtZB.ppJDMC` at `JAtZ` (gen 42b50: via `JAtZ.toB`). -/
+theorem JAtZ.ppJDMC {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hM : MachPlatC arI MR) (hPA : PPPlatA arI AR)
+    (hR : MR a σ.machineState) (hV : ValidMachineTime σ) (hRd : PPR0 σ) :
+    sched.preemption_point st arI s a ⦃ r => ∃ σ',
+      ((r.1 = .Ok () ∧ (.ok (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1) ∨
+        (r.1 = .Err .Preempted ∧ (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1)) ∧
+      XTopAt (L := L) AR Z r.2.1 r.2.2 σ' ∧
+      (r.1 = .Ok () → (∃ (Ac' : Set U64) (Lst' : U64 → List U64),
+        JAtZ (L := L) arI AR Z H Cs Ac' Lst' D r.2.1 r.2.2 σ') ∧ PPR0 σ') ∧
+      MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ :=
+  WP.spec_mono (J.toB.ppJDMC hAK hA hnd hM hPA hR hV hRd) fun _ ⟨σ', h1, h2, h3, h4, h5⟩ =>
+    ⟨σ', h1, h2, fun h => let ⟨⟨Ac', Lst', B, hE⟩, hp⟩ := h3 h; ⟨⟨Ac', Lst', B.toJAtZ (hE J.ext)⟩, hp⟩, h4, h5⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The preemption point at a `JAtZ` state carrying `MR`, `ValidMachineTime`
@@ -359,15 +420,23 @@ theorem EmptyHypWR.mrvC {arI : machine.Arch A} (hM : MachPlatC arI MR) (h : Empt
 theorem RdTrivHyp.mrvC (h : RdTrivHyp (L := L) W Rd th) : RdTrivHyp (L := L) (WMR MR W) Rd th :=
   fun s a σ G sl c hDS hW => h s a σ G sl c hDS hW.1
 
-theorem FinObjHypWRcZ.mrvC (hM : MachPlatC arI MR) (hKD : MRKeepD arI MR) (hT : P0.ArchTotal arI)
-    (h : FinObjHypWRcZ (L := L) arI W Wx Rd Rz th) : FinObjHypWRcZ (L := L) arI (WMR MR W) (WMR MR Wx) Rd Rz th := by
+/-- (mmuAD gen 42b60, the Architect's ruling 05:24Z) **`FinObjHypWRcZG Fn` at `WMR MR`**: FL4's `finalise_cap` keeps
+`MR` (`MRKeepD`), and a spec finaliser `Fn` keeping `msFT` (`hFn`) keeps `ValidMachineTime` / `ValidIrqMasks`
+(`mrv_keepC`). `FinObjHypWRcZ.mrvC` is it at `finaliseCap` (`mtk_finaliseCap`). -/
+theorem FinObjHypWRcZG.mrvC {Fn : FinFn} (hM : MachPlatC arI MR) (hKD : MRKeepD arI MR) (hT : P0.ArchTotal arI)
+    (hFn : ∀ c b, MachT.MTK (Fn c b)) (h : FinObjHypWRcZG (L := L) arI Fn W Wx Rd Rz th) :
+    FinObjHypWRcZG (L := L) arI Fn (WMR MR W) (WMR MR Wx) Rd Rz th := by
   intro s a σ G sl c hDS hW hA hc hk ht
   refine WP.spec_mono (WP.spec_and (h s a σ G sl c hDS hW.1 hA hc hk ht)
     (MKD.objects_finalise_cap L.total hT hKD hW.2.1)) ?_
   rintro r ⟨⟨h1, h2, h3, σ', G', h4, h5, h6, h7, h8, h9, h10, h11⟩, hR⟩
-  have hmv := mrv_keepC hM ⟨hR, hW.2.2⟩ (MachT.mtk_finaliseCap _ _ σ _ h4)
+  have hmv := mrv_keepC hM ⟨hR, hW.2.2⟩ (hFn _ _ σ _ h4)
   exact ⟨h1, h2, h3, σ', G', h4, h5, h6, h7, h8,
     ⟨fun hn => ⟨h9.1 hn, hmv⟩, fun hr => ⟨h9.2 hr, hmv⟩⟩, h10, h11⟩
+
+theorem FinObjHypWRcZ.mrvC (hM : MachPlatC arI MR) (hKD : MRKeepD arI MR) (hT : P0.ArchTotal arI)
+    (h : FinObjHypWRcZ (L := L) arI W Wx Rd Rz th) : FinObjHypWRcZ (L := L) arI (WMR MR W) (WMR MR Wx) Rd Rz th :=
+  FinObjHypWRcZG.mrvC (Fn := Fl4Spec.finaliseCap) arI hM hKD hT (fun c b => MachT.mtk_finaliseCap c b) h
 
 /-- **A cleanup cap's `post_cap_deletion` keeps `MRV`** (module docstring). -/
 theorem post_mrvC (hM : MachPlatC arI MR) (hKD : MRKeepD arI MR) {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -416,7 +485,7 @@ theorem post_mrvC (hM : MachPlatC arI MR) (hKD : MRKeepD arI MR) {s : S} {a : A}
     rw [WP.spec_ok]
     intro σ' hσ'
     exact mrv_keepC hM h (MachT.mtk_archPostCapDeletion'
-      (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val)) σ _ hσ')
+      (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val) (ioOwnerOf o)) σ _ hσ')
 
 theorem PostDelHypW.mrvC (hM : MachPlatC arI MR) (hKD : MRKeepD arI MR) (h : PostDelHypW (L := L) arI W th) :
     PostDelHypW (L := L) arI (WMR MR W) th := by
@@ -451,26 +520,7 @@ theorem jPreemptHypLMC (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4S
     hcase2.imp (fun h => ⟨h.1, h.2.1⟩) (fun h => ⟨h.1, h.2.1⟩)
   rw [hr, WP.spec_ok]
   simp only at hcase hcase2 hX' hw hK hR' hV' hVI' ⊢
-  have hX := J.xtop
-  obtain ⟨Q, R0, hc, -⟩ := hX.fin.1.1.1.lists
-  have hN' : P1.NodePlaced st (Z.mv G V).T s (L.cpu s) := by
-    rw [hc.cur, J.tcbs_eq.1]; exact P1.TInv.nodes J.blk _ (hc.cur ▸ J.kern.cpuCs)
-  have hSS : SlotsSame (Z.mv G V).th (L.mem s) (L.mem s') := hX.slotsSame_of hw fun b hb => by
-    have hf := J.kern.ksbFit
-    rcases hb with rfl | rfl | rfl
-    · have := workUnits_val hf; exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · have e := P1.nodeAt_val hN' (off := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME])
-      have e48 : layout.node.CUR_TIME.val = 48 := by simp [layout.node.CUR_TIME]
-      refine Or.inl ?_
-      show L.nodeBase s _ ≤ (L.nodeAt s (L.cpu s) layout.node.CUR_TIME).val ∧
-        (L.nodeAt s (L.cpu s) layout.node.CUR_TIME).val < L.nodeBase s _ + 4288
-      rw [e, hc.cur]; omega
-    · have e := P1.nodeAt_val hN' (off := layout.node.CONSUMED) (by simp [layout.node.CONSUMED])
-      have e40 : layout.node.CONSUMED.val = 40 := by simp [layout.node.CONSUMED]
-      refine Or.inl ?_
-      show L.nodeBase s _ ≤ (L.nodeAt s (L.cpu s) layout.node.CONSUMED).val ∧
-        (L.nodeAt s (L.cpu s) layout.node.CONSUMED).val < L.nodeBase s _ + 4288
-      rw [e, hc.cur]; omega
+  have hSS : SlotsSame (Z.mv G V).th (L.mem s) (L.mem s') := J.toB.ppSlots arI hw
   have hks : L.ksb s' = L.ksb s := hw.1
   refine ⟨hSS, σ', hcase, hX'.rel.2.1, ?_⟩
   rcases hcase2 with ⟨rfl, hm0, ⟨Ac', Lst', J'⟩, hp', -⟩ | ⟨rfl, hm, hPre⟩

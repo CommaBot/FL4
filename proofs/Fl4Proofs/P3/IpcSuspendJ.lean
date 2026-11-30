@@ -382,10 +382,16 @@ section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 
 /-- `RemoveTcbOK` from `JAtZ`. -/
+theorem JAtZB.removeTcbOK {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) : RemoveTcbOK st Z.N Z.T Z.C Z.E Z.R Z.c s σ :=
+  ⟨Lst, J.call, J.rfree, J.rp, J.nsc, J.inv, J.c0, J.sv, J.obj⟩
+
+/-- `JAtZB.removeTcbOK` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.removeTcbOK {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) : RemoveTcbOK st Z.N Z.T Z.C Z.E Z.R Z.c s σ :=
-  ⟨Lst, J.call, J.rfree, J.rp, J.nsc, J.inv, J.c0, J.sv, J.obj⟩
+  Fl4Proofs.P3.JAtZB.removeTcbOK (J := J.toB) 
 
 set_option maxHeartbeats 4000000 in
 /-- **Suspend from `JAtZ`** (`suspendXLeaf_of` re-scoped): the restart

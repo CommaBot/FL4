@@ -211,7 +211,7 @@ theorem decode_invocation_ioport_inX {AR : A → Fl4Spec.Cr3 → Prop} (hAM : AR
   have hspec : specDec fp slbl (args.map UScalar.bv) ci sl (.IoPort first last 0#u64) excaps buffer =
       Fl4Spec.NonDetE.liftME Fl4Spec.Fl4Invocation.invokeArchObject (Fl4Spec.NonDetE.liftME Fl4Spec.Fl4ArchInvocation.spec
         (Fl4Spec.decodePortInvocation slbl (args.map UScalar.bv)
-          (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val)))) := rfl
+          (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none))) := rfl
   rw [hspec, decode_in_eq slbl _ _ hsz hlbl]
   unfold ioport.decode
   simp only
