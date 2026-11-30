@@ -412,6 +412,7 @@ import Fl4ProofsA64.P1.MdbSspMig
 import Fl4ProofsA64.P1.MdbSspBind
 import Fl4ProofsA64.P1.MdbSspArm
 import Fl4ProofsA64.P1.MdbArmQHD
+import Fl4ProofsA64.P1.S1aStepH
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5483,3 +5484,8 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps.armQZ3At
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1a
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2.toStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1aH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepH
