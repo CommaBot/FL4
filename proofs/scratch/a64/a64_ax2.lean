@@ -413,6 +413,10 @@ import Fl4ProofsA64.P1.MdbSspBind
 import Fl4ProofsA64.P1.MdbSspArm
 import Fl4ProofsA64.P1.MdbArmQHD
 import Fl4ProofsA64.P1.S1aStepH
+import Fl4ProofsA64.P1.MdbIrqCQ
+import Fl4ProofsA64.P1.MdbSigQ
+import Fl4ProofsA64.P1.MdbXferQ
+import Fl4ProofsA64.P1.MdbSendQ
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -5486,3 +5490,39 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aZ2.toStep
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1aH
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.set_irq_state.tabK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.invoke_irq_control.armQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_control_msi.armQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_control.armQAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqCtl_armQIAt
+#print axioms Fl4ProofsA64.P1.notification.send_signal.tinv0
+#print axioms Fl4ProofsA64.P1.notification.send_signal.tinv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ntfn_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XC.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XC.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XC.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.ofXC
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FootD.oskTab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BufK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.lookup_bufK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.msg.buf_set.tabK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.regT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.regQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.bufQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.fw1Q
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.consQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XJX.insQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.transfer_caps_loop.xjQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XKoQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.do_normal_transfer.xjQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ipc.do_ipc_transfer.xjQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.recvQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_block.sysQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.endpoint.send_ipc.blockQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ep_armQIAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps.armQZ3At
