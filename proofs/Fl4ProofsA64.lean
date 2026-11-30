@@ -948,3 +948,7 @@ import Fl4ProofsA64.P3.VsLeafA
 import Fl4ProofsA64.P3.VsUnmapA
 import Fl4ProofsA64.P3.DelSpecA
 import Fl4ProofsA64.P3.ExtVsSpecA
+import Fl4ProofsA64.P3.ExtVsRelA
+import Fl4ProofsA64.P3.ExtVsWalkA
+import Fl4ProofsA64.P3.ExtVsUnmapA
+import Fl4ProofsA64.P3.ExtVsTopA
