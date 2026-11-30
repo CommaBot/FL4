@@ -667,3 +667,4 @@ import Fl4ProofsA64.P2.VtFWn
 import Fl4ProofsA64.P2.VtTd
 import Fl4ProofsA64.P2.VtMv
 import Fl4ProofsA64.P2.VtLP
+import Fl4ProofsA64.P2.CutVtA
