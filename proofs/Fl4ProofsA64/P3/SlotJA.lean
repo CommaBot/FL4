@@ -3,7 +3,8 @@ P3 (aarch64, A64-P3 S3 gen 5, ruling 11:09Z step 1): **slot-word steps at entry 
 `empty_slot`** — the A64 counterpart of x86's `EmptyFrame` / `DelEmpty` frame (the scheduler, IRQ and VM parts of the
 relation carried over a CSpace leaf).
 
-* **`SlotApA Z H OS kb`** [J] (state-free placement facts of A64 P1's deletion tops, `MdbLiveK.DelS`): `OS` slots
+* **`SlotApA Z H OS kb`** (gen 5 a [J] premise here; gen 7, ruling 12:26Z item 1: moved to `P3/EntryA` as the field
+  `JEntA.ap`; state-free placement facts of A64 P1's deletion tops, `MdbLiveK.DelS`): `OS` slots
   are off every SC (`ScApart`, `DelS.sca`) and off the IRQ-state words (`IrqStApart`, `DelS.irqSt`); the VCPUs of
   `Z.V` are aligned and their `TCB` / `RUN_CALLER` words lie in no `OS` slot and in no TCB's slot words (`VcOK.os` and
   `VcTy.w` with `Ω` outside the TCBs, for A64 P1's VCPU set; `Z.V` is not tied to it yet, so it is stated for `Z.V`).
@@ -18,7 +19,7 @@ relation carried over a CSpace leaf).
   slot with a `Null` cleanup keeps the arch state and ends related by the **whole** `JAtZAX` (at the ghost
   `remGA Z.G x`) to an outcome of the spec's `empty_slot slot NullCap`, with A64 P1's tree facts at the new ghost.
 
-Named premise: `SlotApA` [J]. New module.
+Named premise: none (gen 7: `SlotApA` is `JEntA.ap`; the leaves take no `hA`).
 -/
 import Fl4ProofsA64.P3.EmptyA
 import Fl4ProofsA64.P3.EntryA
@@ -84,22 +85,14 @@ theorem irqOffA_val {i : U64} (hi : i.val < 5376) : (irqOffA i).val = 224 + 8 * 
   simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
   omega
 
-/-- **[J] The slot apartness facts the entry relation does not carry** (module docstring): A64 P1's deletion tops take
-them as state-free case facts (`DelS.sca`, `DelS.irqSt`, `VcOK.os` / `VcTy`). -/
-structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
-  sca : ScApart H.scs H.scBits OS
-  irqSt : IrqStApart OS kb
-  vcAl : ∀ v ∈ Z.V, Aligned v
-  vc : ∀ v ∈ Z.V, ∀ b, (b = v ∨ b = wa v 24#u64) → ¬ InOS OS b ∧ ¬ W7.TLow H.tcbs b
-
 variable {A : Type}
 
 /-- **A slot primitive's word is no `FootNA` word** (module docstring). -/
 theorem footN_offA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hA : SlotApA Z H OS (L.ksb s)) :
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) :
     ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := by
-  have hal := FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl hA.vcAl
+  have hal := FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl
   obtain ⟨⟨Q, R, q⟩, -⟩ := E.sys.ent.bxi
   have hO := E.sys.ent.os
   have hH := E.sys.ent.heap
@@ -129,9 +122,9 @@ theorem footN_offA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U A
     · exact capw_ne_hi q hc (tT t ht) (K := 3672#u64) (by simp) (by simp) rfl
   | sc c hc' =>
     obtain ⟨z, hz⟩ := sH c hc'
-    exact sc_offA q hH hA.sca hz (by simp) (hal _ (.sc _ hc')) hw
+    exact sc_offA q hH E.ap.sca hz (by simp) (hal _ (.sc _ hc')) hw
   | vcpu v w hv hw' =>
-    obtain ⟨h1, h2⟩ := hA.vc v hv _ hw'
+    obtain ⟨h1, h2⟩ := E.ap.vc v hv _ hw'
     rcases hw with hl | ⟨hi, -⟩
     · exact h2 hl
     · exact h1 hi
@@ -140,7 +133,7 @@ theorem footN_offA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U A
     rcases hw with hl | ⟨⟨y, hy, h1, h2⟩, -⟩
     · exact tlow_ksA q hl (by omega) (by omega)
     · have ho := irqOffA_val hi
-      exact hA.irqSt (irqOffA i) (by omega) (by omega) y hy ⟨h1, h2⟩
+      exact E.ap.irqSt (irqOffA i) (by omega) (by omega) y hy ⟨h1, h2⟩
   | cur2 w hw' =>
     rcases hw' with rfl | rfl <;>
       exact capw_ne_node q hc q.cur (by simp [layout.node.CONSUMED, layout.node.REPROGRAM]) rfl
@@ -160,7 +153,7 @@ theorem footN_offA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U A
     · exact capw_ne_hi q hc (tT t ht) (K := 3432#u64) (by simp) (by simp) rfl
   | sc2 c hc' =>
     obtain ⟨z, hz⟩ := sH c hc'
-    exact sc_offA q hH hA.sca hz (by simp) (hal _ (.sc2 _ hc')) hw
+    exact sc_offA q hH E.ap.sca hz (by simp) (hal _ (.sc2 _ hc')) hw
 
 set_option maxHeartbeats 1000000 in
 /-- **`empty_slot`'s write set with a `Null` cleanup** (module docstring; A64 P1's `cdt.empty_slot.os`, the slot's
@@ -198,7 +191,7 @@ theorem emptySlot_osA {ar : machine.Arch A} {T Ω Sg OS : Set U64} (hO : OSOK T 
 step 1). -/
 theorem empty_slot_jA {AR : A → HwRootA → Prop} {ar : machine.Arch A} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hA : SlotApA Z H OS (L.ksb s))
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hRO : RngOneA64 st Z.G.chains s) (hK : KindA st OS s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     {p : U64} {r : Nat} (hp : Z.th p = some (.cnode r)) {idx : List Bool} (hl : idx.length = r)
@@ -218,8 +211,8 @@ theorem empty_slot_jA {AR : A → HwRootA → Prop} {ar : machine.Arch A} {Z : X
     hsub hnul hp hl hcn) (emptySlot_osA hO a (hsub _ hxS) (fun h => inOS _ (F.pvm _ hxG h))
     (fun h => inOS _ (F.nxm _ hxG h)))) ?_
   rintro q ⟨⟨har, σ', hm, hst, hcdt, hT', hRO', hK', hSS, hcs⟩, hw⟩
-  refine ⟨har, σ', hm, E.j.of_slotWrites hw (fun b hw hb => footN_offA E hA b hb hw)
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl hA.vcAl) _ hSS hst hcdt fun y hy => ?_, hT', hRO', hK'⟩
+  refine ⟨har, σ', hm, E.j.of_slotWrites hw (fun b hw hb => footN_offA E b hb hw)
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT', hRO', hK'⟩
   rcases hcs y hy with e | e <;> rw [e]
   · exact CapObjOkA.null Z
   · exact E.j.capObj hy

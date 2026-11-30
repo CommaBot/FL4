@@ -9,8 +9,9 @@ the joint relation of `JBootW0A` (x86 `JBoot`'s `w0` with `JAtZB.zH` / `P1Inv`).
   `ksw`) and `BootItems.column` (`VsTy`); `SysL` is A64-Boot's `boot_sysL`.
 * **`boot_jEntA`**: `JEntA` at `w0` (the relation `jbootA_w0`, the TCB / SC sets `bootTA_eq` / `bootCA_eq`, the queue
   ghosts A64-Boot's `boot_sqi`); **`boot_jEntA_ex`** at the concrete layout.
-* **`boot_irqStApartA`**: `SlotApA.irqSt` at `w0` is A64-Boot's `boot_irqStApart` (the VCPU fields of `SlotApA` are
-  vacuous at `w0`: `Z.V = ∅`); `SlotApA.sca` at `w0` is not here (next steps, handoff).
+* (gen 7) **`boot_slotApA`**: `SlotApA` at `w0` from A64-Boot gen 8's `P1/BootScAp` (`boot_scApart`,
+  `boot_irqStApartK`, `boot_vcApart`), now `JEntA.ap` inside `boot_jEntA` (ruling 12:26Z item 1), so
+  `boot_jEntA_ex` keeps only `hAR` [P]. (Gen 6's `boot_irqStApartA` is removed: Boot's `boot_irqStApartK`.)
 
 Premises: those of `jbootA_w0` (`hAR` [P]); `hsc` / `hsk` case hypotheses closed at the concrete layout.
 -/
@@ -18,6 +19,7 @@ import Fl4ProofsA64.P3.JBootW0A
 import Fl4ProofsA64.P3.SlotJA
 import Fl4ProofsA64.P1.BootSysL0
 import Fl4ProofsA64.P1.BootIrq
+import Fl4ProofsA64.P1.BootScAp
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -35,6 +37,13 @@ theorem boot_sysInvA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
     ((bootItems P).column (bootCs nc) ∅ Lv).2.2.2.2.1, (bootEpochP1 (r := r) (now := now) (mt := mt) P
       (bootCs nc)).2.2.2.1⟩, boot_sysL P (bootCs nc)⟩
 
+/-- (gen 7) **`SlotApA` at `w0`** (ruling 12:26Z item 1): A64-Boot gen 8's `P1/BootScAp` facts (`boot_scApart`,
+`boot_irqStApartK`, `boot_vcApart` at `Z.V = ∅`), not re-proved. -/
+theorem boot_slotApA (P : BootLay kb ib nc) :
+    SlotApA (bootZA kb ib nc) (bootH kb ib nc) (bootOS kb ib nc)
+      (LawfulStore.ksb (st := bst) (bootS kb ib nc r now mt)) :=
+  ⟨boot_scApart P, boot_irqStApartK P, (boot_vcApart (kb := kb) (ib := ib) (nc := nc)).1, boot_vcApart.2⟩
+
 /-- **`JEntA` at `w0`** (module docstring). -/
 theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay kb ib nc) (Lv : U64 → Nat)
     (hsc : 549755826176 < ib.val ∨ ib.val + nc * 8192 ≤ 549755826176)
@@ -46,6 +55,7 @@ theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay
   tcbs := (bootTA_eq (bootLayA_of P hsc)).symm
   scs := (bootCA_eq (bootLayA_of P hsc)).symm
   sq := boot_sqi P
+  ap := boot_slotApA P
 
 /-- **`JEntA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores), with `SInvXA`. -/
 theorem boot_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (Lv : U64 → Nat) (hAR : AR a bootHwA) :
@@ -59,11 +69,6 @@ theorem boot_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (Lv : U64
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
   exact ⟨boot_jEntA AR bootLay_ex Lv (Or.inr (by rw [hi]; omega)) (Or.inr (by rw [hk]; omega)) hAR,
     (jbootA_w0_ex (r := r) (mt := mt) AR hAR).2⟩
-
-/-- `SlotApA.irqSt` at `w0` (A64-Boot gen 6's `boot_irqStApart`). -/
-theorem boot_irqStApartA (P : BootLay kb ib nc) :
-    IrqStApart (bootOS kb ib nc) (LawfulStore.ksb (st := bst) (bootS kb ib nc r now mt)) :=
-  boot_irqStApart P
 
 end
 

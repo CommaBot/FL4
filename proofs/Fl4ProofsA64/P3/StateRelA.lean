@@ -124,8 +124,46 @@ structure CdtRelA (th : TypedHeapA) (s : S) (σ : Fl4SpecA64.State Unit) (G : Md
   cdt_slot : ∀ sl q, σ.cdt sl = some q → AbsSlotA th sl ∧ AbsSlotA th q
   orig : ∀ sl, AbsSlotA th sl → σ.isOriginalCap sl = revA (L.mem s) (cslotAddrA sl)
   par_slot : ∀ a b, G.par a = some b → ∃ sl, AbsSlotA th sl ∧ cslotAddrA sl = a
+  /-- (gen 7, ruling 12:26Z item 2) **Every ghost parent's slot is revocable** (x86 `MdbInv.orig`: a parent is an
+  original cap); with `orig`, every spec `cdt` parent is an original cap (`CdtRelA.po`). -/
+  prev : ∀ a p, G.par a = some p → revA (L.mem s) p = true
 
 end cdt
+
+section cdt2
+variable {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.LawfulStore st]
+
+/-- (gen 7) The spec-side form of `CdtRelA.prev`: every `cdt` parent is an original cap (x86 `MdbInv.orig`). -/
+def SpecPOA (σ : Fl4SpecA64.State Unit) : Prop :=
+  ∀ sl q, σ.cdt sl = some q → σ.isOriginalCap q = true
+
+/-- (gen 7) `CdtRelA.prev` read on the spec side. -/
+theorem CdtRelA.po {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA}
+    (h : CdtRelA st th s σ G) : SpecPOA σ := by
+  intro sl q hq
+  obtain ⟨hs, hq'⟩ := h.cdt_slot sl q hq
+  have e := h.cdt sl hs
+  rw [hq] at e
+  rw [h.orig q hq']
+  exact h.prev _ _ (by rw [← e]; rfl)
+
+/-- (gen 7) **`CdtRelA` from its first five fields and `SpecPOA`** (`prev` read back through `cdt` / `orig`). -/
+theorem CdtRelA.mkA {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA}
+    (tree : Fl4ProofsA64.P1.W7.R.ST.TreeA st {a | IsSlotA th a} G.chains G.par s)
+    (cdt : ∀ sl, AbsSlotA th sl → (σ.cdt sl).map cslotAddrA = G.par (cslotAddrA sl))
+    (cdt_slot : ∀ sl q, σ.cdt sl = some q → AbsSlotA th sl ∧ AbsSlotA th q)
+    (orig : ∀ sl, AbsSlotA th sl → σ.isOriginalCap sl = revA (L.mem s) (cslotAddrA sl))
+    (par_slot : ∀ a b, G.par a = some b → ∃ sl, AbsSlotA th sl ∧ cslotAddrA sl = a)
+    (po : SpecPOA σ) : CdtRelA st th s σ G := by
+  refine ⟨tree, cdt, cdt_slot, orig, par_slot, fun a p hp => ?_⟩
+  obtain ⟨sl, hsl, rfl⟩ := par_slot a p hp
+  have e := cdt sl hsl
+  rw [hp] at e
+  obtain ⟨q, hq, rfl⟩ := Option.map_eq_some_iff.1 e
+  rw [← orig q (cdt_slot sl q hq).2]
+  exact po sl q hq
+
+end cdt2
 
 /-- `capAtA` at a store state is A64 P1's `capA` (definitionally). -/
 theorem capAtA_eq {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.LawfulStore st] (s : S) (a : U64) :
@@ -180,6 +218,7 @@ theorem CdtRelA.empty {S : Type} {st : machine.Store S} [L : Fl4ProofsA64.P1.Law
   cdt_slot sl q h := by rw [hcdt sl] at h; cases h
   orig := horig
   par_slot a b e := by cases e
+  prev a b e := by cases e
 
 end
 

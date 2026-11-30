@@ -7,7 +7,10 @@ P3 (aarch64, A64-P3 S3 gen 2, S4 step 1): **the entry-level combination `SysInvA
   syscall-level `SysL`: `SysZ` with the MDB tree, `LiveNamed`, `ValidReplies`, `A64Layout`, …).
 * **`JEntA AR Z H OS … s a σ m`** (x86 `JAtZB` with its `zH` / `P1Inv` beside it): `sys : SysInvA` at the
   relation's cores `Z.Cs`, `j : JAtZAX`, `tcbs : H.tcbs = Z.T` and (gen 3, ruling 09:59Z item 1) `scs : H.scs = Z.C`
-  (the P1 heap's TCBs and SCs are the relation's; `JEntA.scAl`: the SCs are aligned).
+  (the P1 heap's TCBs and SCs are the relation's; `JEntA.scAl`: the SCs are aligned), `sq` (gen 3, the queue
+  ghosts) and **`ap`** (gen 7, ruling 12:26Z item 1: **`SlotApA`**, the slot apartness facts, folded in as a field:
+  `irqSt` and the VCPU facts do not follow from `SysInvA` at a general state — `OSOK` / `HeapOK` do not place `OS`
+  slots off the kernel-state block or off `Z.V`, and S1b's `PlaceA` is not part of the entry relation).
 
 Bridges (each a `JAtZA` / `FrameA` clause from the P1 fact that mirrors it; x86: `JAtZB.zH`, `JKern.*` from `P1Inv`):
 * `bxi_cpuCs`, `bxi_curT`, `bxi_idleT` — `SchedRelA.cpuCs`, `JAtZA.curT` / `idleT` at the current core, from
@@ -45,6 +48,17 @@ structure SysInvA (H : Heap) (Cs OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia
   ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s
   sysl : SysL st H Cs OS ia ie s
 
+/-- **The slot apartness facts at an entry state** (gen 5 as a [J] premise of `P3/SlotJA`; gen 7, ruling 12:26Z
+item 1: a field of `JEntA`, so no longer a premise): `OS` slots are off every SC (`ScApart`, A64 P1's `DelS.sca`)
+and off the IRQ-state words (`IrqStApart`, `DelS.irqSt`); the VCPUs of `Z.V` are aligned and their `TCB` /
+`RUN_CALLER` words lie in no `OS` slot and in no TCB's slot words (`VcOK.os`, `VcTy.w`). x86 carries the same facts
+inside its relation (`JAtZ` / `TopPlaced`). -/
+structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
+  sca : ScApart H.scs H.scBits OS
+  irqSt : IrqStApart OS kb
+  vcAl : ∀ v ∈ Z.V, Aligned v
+  vc : ∀ v ∈ Z.V, ∀ b, (b = v ∨ b = core.num.U64.wrapping_add v 24#u64) → ¬ InOS OS b ∧ ¬ W7.TLow H.tcbs b
+
 /-- **The entry-level relation `SysInvA ∧ JAtZAX`** (module docstring). -/
 structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
@@ -56,6 +70,8 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   /-- (gen 3, `SchedRestA`) The relation's queue ghosts are A64 P1's queue lists (`SchedQueuesInv`: FL4's ready /
   release queue words hold `Z.Q` / `Z.R`; x86 `SchedCore.ready` / `release`, inside x86's relation). -/
   sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s Z.Q Z.R
+  /-- (gen 7, ruling 12:26Z item 1) The slot apartness facts (`SlotApA`; x86: inside `JAtZ` / `TopPlaced`). -/
+  ap : SlotApA Z H OS (L.ksb s)
 
 /-! ## Bridges from `BXI` -/
 

@@ -262,12 +262,9 @@ theorem StateRelA.of_mem (h : StateRelA Z.th (L.mem s) σ) (H : SameA (L := L) Z
     obtain ⟨ac, e, hr⟩ := h2 i hi
     exact ⟨ac, e, by rw [H.cap (Or.inl ⟨t, Or.inr ⟨ht, i, hi, rfl⟩⟩)]; exact hr⟩
 
-theorem CdtRelA.of_mem (h : CdtRelA st Z.th s σ Z.G) (H : SameA (L := L) Z s s') : CdtRelA st Z.th s' σ Z.G where
-  tree := treeA_of_mem h.tree fun y hy => H.slot (Or.inl hy)
-  cdt := h.cdt
-  cdt_slot := h.cdt_slot
-  orig sl hs := by rw [H.rev (absSlot_w hs)]; exact h.orig sl hs
-  par_slot := h.par_slot
+theorem CdtRelA.of_mem (h : CdtRelA st Z.th s σ Z.G) (H : SameA (L := L) Z s s') : CdtRelA st Z.th s' σ Z.G :=
+  CdtRelA.mkA (treeA_of_mem h.tree fun y hy => H.slot (Or.inl hy)) h.cdt h.cdt_slot
+    (fun sl hs => by rw [H.rev (absSlot_w hs)]; exact h.orig sl hs) h.par_slot h.po
 
 /-- (gen 5: from the footprint outside the slots, `SameNA`) -/
 theorem SchedRelA.of_mem (h : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m)
@@ -487,6 +484,7 @@ theorem CdtRelA.of_spec (h : CdtRelA st Z.th s σ Z.G) (H : SpecSameA Z m σ σ'
   cdt_slot := by rw [H.cdt]; exact h.cdt_slot
   orig := by rw [H.orig]; exact h.orig
   par_slot := h.par_slot
+  prev := h.prev
 
 /-- (gen 5: from the TCBs and SCs kept and `SpecGlobA`) -/
 theorem SchedRelA.of_spec (h : SchedRelA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m)

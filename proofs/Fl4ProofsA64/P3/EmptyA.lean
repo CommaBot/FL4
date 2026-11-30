@@ -356,6 +356,18 @@ theorem StateRelA.setCn {th : TypedHeapA} {kb : U64} {mem mem' : U64 → U64} {�
 section cdt
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
+/-- (gen 7) No slot is its own `cdt` parent (the ghost tree's `Mdb.not_desc_self`). -/
+theorem CdtRelA.noSelf {th : TypedHeapA} {s : S} {σ : State Unit} {G : MdbGhostA} (hC : CdtRelA st th s σ G)
+    {sl : CslotPtr} (hsl : AbsSlotA th sl) : σ.cdt sl ≠ some sl := by
+  intro h
+  have e := hC.cdt sl hsl
+  rw [h] at e
+  have hp : G.par (cslotAddrA sl) = some (cslotAddrA sl) := by rw [← e]; rfl
+  have T := hC.tree.tree
+  obtain ⟨ch, hch, hx⟩ := List.mem_flatten.1 (T.par_mem _ _ hp).1
+  exact Fl4Proofs.P3.Mdb.not_desc_self (T.seg ch hch) ((List.nodup_flatten.1 T.nodup).1 ch hch) hx
+    (Relation.TransGen.single hp)
+
 /-- **The spec's CDT after `empty_slot`** against the ghost tree with the slot removed (x86 `CdtRel.remove`). -/
 theorem CdtRelA.removeA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' : S} {σ σ' : State Unit}
     {G : MdbGhostA} (hC : CdtRelA st th s σ G) {chains' : List (List U64)} {xs : CslotPtr} (hxs : AbsSlotA th xs)
@@ -373,7 +385,8 @@ theorem CdtRelA.removeA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' :
     · intro h
       obtain ⟨q, hq, hqa⟩ := Option.map_eq_some_iff.1 h
       rw [hq, cslotAddrA_inj hP (hC.cdt_slot sl q hq).2 hxs hqa]
-  refine ⟨htr, fun sl hsl => ?_, fun sl q hq => ?_, fun sl hsl => ?_, fun a b hab => ?_⟩
+  refine CdtRelA.mkA htr (fun sl hsl => ?_) (fun sl q hq => ?_) (fun sl hsl => ?_) (fun a b hab => ?_)
+    (fun sl q hq => ?_)
   · show Option.map cslotAddrA (σ'.cdt sl) = Fl4Proofs.P3.Mdb.removePar _ G.par (cslotAddrA sl)
     rw [hcdt]
     by_cases h1 : sl = xs
@@ -403,6 +416,19 @@ theorem CdtRelA.removeA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' :
       by_cases hp : G.par a = some (cslotAddrA xs)
       · exact hC.par_slot a _ hp
       · rw [if_neg hp] at hab; exact hC.par_slot a b hab
+  · -- (gen 7) every parent is original: `xs`'s children take `xs`'s parent, which is not `xs`
+    rw [hcdt] at hq
+    rw [hio]
+    by_cases h1 : sl = xs
+    · rw [h1] at hq; simp at hq
+    · rw [Function.update_of_ne h1] at hq
+      by_cases h2 : σ.cdt sl = some xs
+      · rw [if_pos h2] at hq
+        have hqx : q ≠ xs := by rintro rfl; exact hC.noSelf hxs hq
+        rw [Function.update_of_ne hqx]; exact hC.po _ _ hq
+      · rw [if_neg h2] at hq
+        have hqx : q ≠ xs := fun e => h2 (e ▸ hq)
+        rw [Function.update_of_ne hqx]; exact hC.po _ _ hq
 
 end cdt
 

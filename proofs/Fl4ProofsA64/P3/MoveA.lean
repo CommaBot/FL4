@@ -25,7 +25,7 @@ spec machinery and `SlotJA`'s frame.
 * **`cap_move_jA`**: at `JEntA`, the whole `JAtZAX` across it (`JAtZAX.of_slotWrites`, `footN_offA`), given the new
   cap names counted objects (`CapObjOkA`, from the source cap at the call site).
 
-Not here: TCB slots (ruling item 4). Named premise: none new (`SlotApA` [J] of `P3/SlotJA`).
+Not here: TCB slots (ruling item 4). Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
 -/
 import Fl4ProofsA64.P3.SlotJA
 import Fl4ProofsA64.P1.MdbTreeK
@@ -357,7 +357,7 @@ theorem CdtRelA.moveA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' : S
     intro sl hsl h1 h2
     exact Equiv.swap_apply_of_ne_of_ne (fun h => h1 (cslotAddrA_inj hP hsl hs h))
       (fun h => h2 (cslotAddrA_inj hP hsl hd h))
-  refine ⟨htr, ?_, ?_, ?_, ?_⟩
+  refine CdtRelA.mkA htr ?_ ?_ ?_ ?_ ?_
   · intro sl hsl
     show Option.map cslotAddrA (σ'.cdt sl) = Fl4Proofs.P3.Mdb.conjPar _ G.par (cslotAddrA sl)
     rw [hcdt, hcp]; simp only [hupd]
@@ -418,6 +418,26 @@ theorem CdtRelA.moveA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' : S
       · have ha1 : a ≠ (cslotAddrA srcSl) := fun h => h2 (by rw [h]; simp)
         have ha2 : a ≠ (cslotAddrA destSl) := fun h => h1 (by rw [h]; simp)
         exact ⟨sl0, hsl0, he0.trans (Equiv.swap_apply_of_ne_of_ne ha1 ha2)⟩
+  · -- (gen 7) every parent is original: `src`'s children now name `dest`, which takes `src`'s flag
+    intro sl q hq
+    rw [hcdt] at hq; simp only [hupd] at hq
+    rw [hio]
+    by_cases h1 : sl = srcSl
+    · rw [h1] at hq; simp at hq
+    · by_cases h2 : sl = destSl
+      · rw [h2] at hq
+        simp only [hne.symm, ↓reduceIte, hss] at hq
+        have hqs : q ≠ srcSl := fun h => hss (by rw [hq, h])
+        have hqd : q ≠ destSl := fun h => hnc srcSl (by rw [hq, h])
+        rw [Function.update_of_ne hqs, Function.update_of_ne hqd]; exact hC.po _ _ hq
+      · simp only [h1, h2, ↓reduceIte] at hq
+        by_cases h3 : σ.cdt sl = some srcSl
+        · rw [if_pos h3] at hq; cases hq
+          rw [Function.update_of_ne hne.symm, Function.update_self]; exact hC.po _ _ h3
+        · rw [if_neg h3] at hq
+          have hqs : q ≠ srcSl := fun h => h3 (by rw [hq, h])
+          have hqd : q ≠ destSl := fun h => hnc sl (by rw [hq, h])
+          rw [Function.update_of_ne hqs, Function.update_of_ne hqd]; exact hC.po _ _ hq
 
 end cdt
 
@@ -529,7 +549,7 @@ variable {A : Type}
 step 2). `hno`: the new cap names counted objects (it is derived from the source cap at the call site). -/
 theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hA : SlotApA Z H OS (L.ksb s))
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     {ps : U64} {rs : Nat} (hps : Z.th ps = some (.cnode rs)) {ids : List Bool} (hls : ids.length = rs)
@@ -556,8 +576,8 @@ theorem cap_move_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     hps hls hpd hld hsn hdn hdc hca hw hn hal) (moveCap_osA hO (hsub _ hsS) (hsub _ hdS)
       (fun h => inOS _ (F.pvm _ hsG h)) (fun h => inOS _ (F.nxm _ hsG h)))) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
-  refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E hA b hb hb')
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl hA.vcAl) _ hSS hst hcdt fun y hy => ?_, hT'⟩
+  refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT'⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact CapObjOkA.null Z
   · exact E.j.capObj hy

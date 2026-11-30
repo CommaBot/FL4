@@ -24,7 +24,7 @@ spec, `Z = Unit`) between two CNode slots of the typed heap, with the whole `JAt
   both sides keep the state, `swGA_self`), the caps the slots' own (`getCap_cnode_memA`), `SInvXA` for slots off the
   IRQ node (`SInvXA.capSwapForDelete`).
 
-Not here: TCB slots (later, with the TCB / delete paths). Named premise: none new (`SlotApA` [J] of `P3/SlotJA`).
+Not here: TCB slots (later, with the TCB / delete paths). Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
 -/
 import Fl4ProofsA64.P3.MoveA
 open Aeneas Aeneas.Std Result
@@ -259,7 +259,7 @@ theorem CdtRelA.swapA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' : S
   have hcp : ∀ x, Fl4Proofs.P3.Mdb.conjPar (Equiv.swap (cslotAddrA sl1) (cslotAddrA sl2)) G.par x =
       (G.par (Equiv.swap (cslotAddrA sl1) (cslotAddrA sl2) x)).map (Equiv.swap (cslotAddrA sl1) (cslotAddrA sl2)) := by
     intro x; simp [Fl4Proofs.P3.Mdb.conjPar, Equiv.symm_swap]
-  refine ⟨htr, ?_, ?_, ?_, ?_⟩
+  refine CdtRelA.mkA htr ?_ ?_ ?_ ?_ ?_
   · intro sl hsl
     show Option.map cslotAddrA (σ'.cdt sl) = Fl4Proofs.P3.Mdb.conjPar _ G.par (cslotAddrA sl)
     rw [hcdt, hcp, ← haddr sl hsl, ← hC.cdt _ (hA sl hsl)]
@@ -287,6 +287,14 @@ theorem CdtRelA.swapA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' : S
     obtain ⟨sl0, hsl0, he0⟩ := hC.par_slot _ _ hb0
     refine ⟨Equiv.swap sl1 sl2 sl0, hA _ hsl0, ?_⟩
     rw [haddr _ hsl0, he0, Equiv.swap_apply_self]
+  · -- (gen 7) every parent is original: the flags and the `cdt` renamed alike
+    intro sl q hq
+    rw [hcdt] at hq
+    simp only [Option.map_eq_some_iff] at hq
+    obtain ⟨q0, hq0, rfl⟩ := hq
+    rw [hio]
+    simp only [Equiv.swap_apply_self]
+    exact hC.po _ _ hq0
 
 end cdt
 
@@ -399,7 +407,7 @@ variable {A : Type}
 cap may go into the slot it is written to (`CapOkA`). -/
 theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hA : SlotApA Z H OS (L.ksb s))
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     {p1 : U64} {r1 : Nat} (hp1 : Z.th p1 = some (.cnode r1)) {i1 : List Bool} (hl1 : i1.length = r1)
@@ -437,8 +445,8 @@ theorem cap_swap_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       (fun h => inOS _ (F.pvm _ hG1 h)) (fun h => inOS _ (F.nxm _ hG1 h))
       (fun h => inOS _ (F.pvm _ hG2 h)) (fun h => inOS _ (F.nxm _ hG2 h)))) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw', -⟩
-  refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E hA b hb hb')
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl hA.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
+  refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
     fun o1 o2 n hI => SInvXA.capSwap hI o1 o2 hm⟩
   rcases hcs y hy with e | e | e <;> rw [e]
   · exact E.j.capObj hy
@@ -450,7 +458,7 @@ docstring; ruling 11:49Z step 1): two non-null canonical CNode slots (equal slot
 ghost `swGA` (`swGA_self` when equal), `SInvXA` for slots off the IRQ node. -/
 theorem cap_swap_for_delete_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hA : SlotApA Z H OS (L.ksb s))
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     {p1 : U64} {r1 : Nat} (hp1 : Z.th p1 = some (.cnode r1)) {i1 : List Bool} (hl1 : i1.length = r1)
@@ -490,7 +498,7 @@ theorem cap_swap_for_delete_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     obtain ⟨b1, hb1, hcb1⟩ := hr1 i1 hl1
     obtain ⟨b2, hb2, hcb2⟩ := hr2 i2 hl2
     have hg1 : (b1, σ) ∈ (getCap (Z := Unit) (p1.bv, i1) σ).1 := getCap_cnode_memA hk1 hwf1 hb1
-    refine WP.spec_mono (cap_swap_jA E hA hT hsub hnul hp1 hl1 hp2 hl2 hne hn1 hn2 hs1 hs2 hcb1 hcb2
+    refine WP.spec_mono (cap_swap_jA E hT hsub hnul hp1 hl1 hp2 hl2 hne hn1 hn2 hs1 hs2 hcb1 hcb2
       (CapRt.decodeF_encWf _ _) (CapRt.decodeF_encWf _ _) hn1 hn2 (UA.refl _) (UA.refl _)
       (E.j.capObj (AbsSlotA.isSlot hP hA1)) (E.j.capObj (AbsSlotA.isSlot hP hA2))) ?_
     rintro s' ⟨σ', hm, hJ, hT', -⟩

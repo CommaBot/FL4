@@ -22,7 +22,7 @@ child and the sibling case** (ruling q3, as x86 `InsertRefine`): the ghost paren
 * **`cap_insert_jA`**: at `JEntA`, the whole `JAtZAX` at `insGA` (`JAtZAX.of_slotWrites`, `footN_offA`, the write set
   from A64 P1's `cdt.insert_with_cap.lrF` at `osokA`), `SInvXA` when the cap may go into `dest` (`CapOkA`).
 
-Not here: TCB slots. Named premise: none new (`SlotApA` [J] of `P3/SlotJA`).
+Not here: TCB slots. Named premise: none (gen 7: `SlotApA` is `JEntA.ap`, no longer a premise; `CdtRelA.prev` kept, gen 7).
 -/
 import Fl4ProofsA64.P3.SwapA
 open Aeneas Aeneas.Std Result
@@ -504,10 +504,11 @@ theorem CdtRelA.insertA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' :
     (hcdt : σ'.cdt = Function.update σ.cdt destSl (if b then some srcSl else σ.cdt srcSl))
     (hio : σ'.isOriginalCap = Function.update σ.isOriginalCap destSl v)
     (hrev : ∀ sl, AbsSlotA th sl →
-      revA (L.mem s') (cslotAddrA sl) = if sl = destSl then v else revA (L.mem s) (cslotAddrA sl)) :
+      revA (L.mem s') (cslotAddrA sl) = if sl = destSl then v else revA (L.mem s) (cslotAddrA sl))
+    (hne : srcSl ≠ destSl) (hb : b = true → σ.isOriginalCap srcSl = true) (hnd : ∀ sl, σ.cdt sl ≠ some destSl) :
     CdtRelA st th s' σ' ⟨chains', Function.update G.par (cslotAddrA destSl)
       (if b then some (cslotAddrA srcSl) else G.par (cslotAddrA srcSl))⟩ := by
-  refine ⟨htr, ?_, ?_, ?_, ?_⟩
+  refine CdtRelA.mkA htr ?_ ?_ ?_ ?_ ?_
   · intro sl hsl
     show Option.map cslotAddrA (σ'.cdt sl) = Function.update G.par _ _ (cslotAddrA sl)
     rw [hcdt]
@@ -541,6 +542,21 @@ theorem CdtRelA.insertA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s s' :
     · change Function.update G.par _ _ a = some x at hax
       rw [Function.update_of_ne he] at hax
       exact hC.par_slot a x hax
+  · -- (gen 7) every parent is original: `dest`'s parent is `src` only when `b` (then original, `hb`)
+    intro sl q hq
+    rw [hcdt] at hq
+    rw [hio]
+    by_cases he : sl = destSl
+    · subst he
+      simp only [Function.update_self] at hq
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hq
+        rw [Function.update_of_ne (fun e => hnd srcSl (by rw [← e]; exact hq))]; exact hC.po _ _ hq
+      · simp only [↓reduceIte, Option.some.injEq] at hq
+        subst hq
+        rw [Function.update_of_ne hne]; exact hb rfl
+    · rw [Function.update_of_ne he] at hq
+      rw [Function.update_of_ne (fun e => hnd sl (by rw [← e]; exact hq))]; exact hC.po _ _ hq
 
 end cdt
 
@@ -656,7 +672,10 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
     · exact (capAt_mixA_other _ _ (slot_ne8 hP hdS hy hyd)).symm
   refine ⟨_, capInsert_memA hgs hgd h1 h2, hR2.of_kheap rfl,
     CdtRelA.insertA hP hC hAs hAd _ (decide (Fl4SpecA64.isCapRevocable (absCapA nc)
-      (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))) ?_ ?_ ?_ ?_, hT',
+      (absCapA (capA st s (cslotAddrA (ps.bv, ids)))))) ?_ ?_ ?_ ?_ hne
+      (fun h => by unfold insBA at h; exact (of_decide_eq_true h).1)
+      (fun sl h => hdG (hC.tree.tree.par_mem _ _
+        (by have e := hC.cdt sl (hC.cdt_slot sl _ h).1; rw [h] at e; rw [← e]; rfl)).2), hT',
     (hSS1.trans (SpecSlotA.ofSetCnA idd (absCapA nc) hkd1)).trans (SpecSlotA.insFin _ _ _ _ _),
     fun y hy => ?_⟩
   · refine hT'.sub (fun y hy => hsub y hy) fun y hy hn' => ?_
@@ -685,7 +704,7 @@ variable {A : Type}
 step 2). `hno`: the new cap names counted objects. -/
 theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (hA : SlotApA Z H OS (L.ksb s))
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hT : TreeA st OS Z.G.chains Z.G.par s)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     {ps : U64} {rs : Nat} (hps : Z.th ps = some (.cnode rs)) {ids : List Bool} (hls : ids.length = rs)
@@ -729,8 +748,8 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   refine WP.spec_mono (WP.spec_and (cap_insert_refinesA s σ Z.G E.j.1.st E.j.1.cdt hP hO hT hsub hnul
     hps hls hpd hld hsn hdn hdc hwf hw hn hal hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
-  refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E hA b hb hb')
-    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl hA.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
+  refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
+    (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
     fun hc n hI => SInvXA.capInsert hI hc hm⟩
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact E.j.capObj hy
