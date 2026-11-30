@@ -15,8 +15,12 @@ FL4 walks the notification's queue from its head; each step reads the successor,
   whole's, the whole failing only if the rest does), `sig_tail` (the restart tail, a separate declaration at the
   `stsAct` state), `sig_deq` (one step), `sig_loop`, **`cancel_all_signals_rel`**.
 
-Each waiter is blocked on the notification (`BlockedOn`, code 6), so its restart is `NoBlock`'s runnable branch from
+Each waiter is blocked on the notification (`BlockedOn`, code 6), so its restart is `NoBlockE`'s runnable branch from
 `inClassR`. Hypotheses: `NPlaced`, `n ∈ N`, the interface; no named premise.
+
+(gen 7, ruling item 3) `cancel_all_signals_rel` takes `hon`: every waiter of the notification is on the current core
+(`SchedOpsA.restartTail`'s precondition); `NInv` carries it for the threads still to visit, across each step by
+`SchedOpsA.coreKeep`.
 -/
 import Fl4ProofsA64.P3.NtfnWakeA
 import Fl4ProofsA64.P3.EpCancelA
@@ -67,12 +71,13 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 
 variable (st N T SR) in
 /-- The loop's invariant: the queue still to visit `rest` (the notification waiting on it while nonempty), FL4's
-cursor at its head, the spec's outcomes from it among the whole loop's, the whole failing only if the rest does. -/
+cursor at its head, the spec's outcomes from it among the whole loop's, the whole failing only if the rest does;
+(gen 7) the threads still to visit on the current core. -/
 def NInv (n : U64) (σ0 : Fl4SpecA64.State Unit) (q0 : List Fl4SpecA64.ObjRef) (x : S × U64 × U64) : Prop :=
   ∃ σ' y, ∃ rest : List U64, NtfnStateRel N T (L.mem x.1) σ' ∧ SR x.1 σ' ∧
     σ'.kheap (specPtr n) = some (.notification y) ∧
     (rest ≠ [] → y.ntfnObj = .waitingNtfn (rest.map specPtr)) ∧ x.2.1 = rest.headD 0#u64 ∧
-    rest.length ≤ x.2.2.val ∧
+    rest.length ≤ x.2.2.val ∧ (∀ t ∈ rest, t ∈ T → L.mem x.1 (affA t) = L.cpu x.1) ∧
     (∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rrn n) (rest.map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).1) ∧
     ((Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).2 → (Fl4Spec.NonDet.mapMx (rrn n) (rest.map specPtr) σ').2)
@@ -95,6 +100,7 @@ theorem sig_tail (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) {n : U64}
     (hdq : Fl4SpecA64.tcbNtfnDequeue (Z := Unit) (specPtr t0) (specPtr n) σ' =
       ({((), updK σ' (specPtr n) (.notification (afterDequeue y t0)))}, False))
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
+    (hon : ∀ t ∈ t0 :: rest', t ∈ T → L.mem s2 (affA t) = L.cpu s2)
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rrn n) ((t0 :: rest').map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).1)
     (hfail : (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).2 →
@@ -135,11 +141,12 @@ theorem sig_tail (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) {n : U64}
       | (unfold rustRestartTailN; simp only [Std.bind_tc_eq, Std.bind_assoc])
       | rfl
   rw [hprog]
-  refine WP.spec_bind (hO.restartTail s2 _ t0 _ hR2 hS2 ht0T hk2 rfl hq2) ?_
+  refine WP.spec_bind (hO.restartTail s2 _ t0 _ hR2 hS2 ht0T hk2 rfl hq2 (hon t0 List.mem_cons_self ht0T)) ?_
   rintro s4 ⟨hnf, σ'', hres, hf, hv, hS4⟩
   rw [WP.spec_ok]
   refine ⟨_, rfl, ⟨σ'', afterDequeue y t0, rest', hR2.frame hP hf hv, hS4, hv.1 _ _ hkn2,
     afterDequeue_obj hw hnd, hnx, hlen,
+    fun t ht hT => (hO.coreKeep _ _ _ _ hS2 hS4).onCore hT (hon t (List.mem_cons_of_mem _ ht) hT),
     fun z hz => hinc z (Endp.mapMx_cons_mem (g := rrn n) (l := rest'.map specPtr) (by (try simp only [rrn]); rw [hrr]; exact hres) z hz),
     fun hw' => Det.detAt_bind_fail ((Det.det_removeAndRestartNtfn _ _).at σ') (by (try simp only [rrn]); rw [hrr]; exact hnf)
       (by (try simp only [rrn]); rw [hrr]; exact hres) (hfail hw')⟩, rfl⟩
@@ -153,6 +160,7 @@ theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : 
     (hQ : QueueRel (L.mem s) T .Ep (qOf (L.mem s) n) (t0 :: rest'))
     (hB : ∀ z ∈ t0 :: rest', BlockedOn (L.mem s) n z)
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
+    (hon : ∀ t ∈ t0 :: rest', t ∈ T → L.mem s (affA t) = L.cpu s)
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rrn n) ((t0 :: rest').map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).1)
     (hfail : (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).2 →
@@ -190,7 +198,8 @@ theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : 
     (Endp.NoBlockE.updT hktd _ (Or.inr (Or.inl ⟨rfl, (by rw [hm6]; exact fun h => by cases h),
       Or.inl (Or.inr (Or.inl ⟨m6, hm6⟩))⟩)))) ?_
   rintro s2 ⟨hR2, hS2⟩
-  exact sig_tail hO hP σ0 q0 hky hw hQ.nodup ht0T hktd hq1 hR2 hS2 hdq hnx hlen hinc hfail
+  exact sig_tail hO hP σ0 q0 hky hw hQ.nodup ht0T hktd hq1 hR2 hS2 hdq hnx hlen
+    (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS2).onCore hT (hon t ht hT)) hinc hfail
 
 set_option maxHeartbeats 4000000 in
 /-- **The loop of `cancel_all_signals`** on `NtfnStateRel ∧ SR`. -/
@@ -203,8 +212,8 @@ theorem sig_loop (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP :
   unfold notification.cancel_all_signals_loop
   apply loop.spec_decr_nat (measure := fun x : S × U64 × U64 => x.2.2.val)
     (inv := NInv st N T SR n σ0 q0) _ _ x0 ?_ h0
-  rintro ⟨s, t, fuel⟩ ⟨σ', y, rest, hR, hSR, hky, hw, ht, hlen, hinc, hfail⟩
-  simp only at hR hSR hky hw ht hlen hinc hfail ⊢
+  rintro ⟨s, t, fuel⟩ ⟨σ', y, rest, hR, hSR, hky, hw, ht, hlen, hon, hinc, hfail⟩
+  simp only at hR hSR hky hw ht hlen hon hinc hfail ⊢
   unfold notification.cancel_all_signals_loop.body
   step with obj.Tcb.is_null.spec as ⟨bn, hbn⟩
   cases rest with
@@ -237,14 +246,16 @@ theorem sig_loop (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP :
     step with tcbqueue.next.spec as ⟨nx, hnx⟩
     try simp only [bind_ok]
     refine WP.spec_mono (sig_deq hH hO hP hn σ0 q0 hR hSR hky hw' hst hQ hB (by rw [hnx, hnext])
-      (by rw [hfuel1]; simp only [List.length_cons] at hlen; scalar_tac) hinc hfail) ?_
+      (by rw [hfuel1]; simp only [List.length_cons] at hlen; scalar_tac) hon hinc hfail) ?_
     rintro r ⟨x', rfl, hI, hf⟩
     exact ⟨hI, by rw [hf, hfuel1]; scalar_tac⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`cancel_all_signals` refines `cancel_all_signals`** on `NtfnStateRel ∧ SR`, the spec not failing. -/
 theorem cancel_all_signals_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
-    (s : S) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N) :
+    (s : S) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N)
+    (hon : ∀ z, σ.kheap (specPtr n) = some (.notification z) → ∀ t ∈ T, specPtr t ∈ z.ntfnObj.ntfnQueue →
+      L.mem s (affA t) = L.cpu s) :
     notification.cancel_all_signals st s n ⦃ s' => ¬ (Fl4SpecA64.cancelAllSignals (Z := Unit) (specPtr n) σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.cancelAllSignals (Z := Unit) (specPtr n) σ).1 ∧
       NtfnStateRel N T (L.mem s') σ' ∧ SR s' σ' ⦄ := by
@@ -268,6 +279,7 @@ theorem cancel_all_signals_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar
     have hI0 : NInv st N T SR n σ q (s, qq.head, layout.WALK_FUEL) :=
       ⟨σ, y, xs, hR, hSR, hky, fun _ => by rw [hw, hqx], by rw [hqq, epQ_eq, hQ.head],
         by rw [hfuel]; exact Endp.len_le_max xs hQ.nodup (hQ.ne0 hP.tcb),
+        fun t ht hT => hon y hky t hT (by rw [hw]; show specPtr t ∈ q; rw [hqx]; exact List.mem_map.2 ⟨t, ht, rfl⟩),
         fun z hz => by rw [hqx]; exact hz, fun h => by rw [← hqx]; exact h⟩
     refine WP.spec_bind (sig_loop hH hO hP hn σ q _ hI0) ?_
     rintro s1 ⟨hnf, σf, hmf, hRf, hSf⟩

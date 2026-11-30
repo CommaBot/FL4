@@ -11,7 +11,7 @@ Notification, Endpoint, Reply and Timer leaves alike.
 
 * `SchedHypsA st N T SR`: the laws of `SR` the notification code relies on:
   - `stable`: `SR` ignores what the notification code changes itself (FL4 words of `NWrite`; the spec's `ntfn_obj`
-    and TCB state / user context, `NtfnStep`), when no thread is blocked (`NoBlock`);
+    and TCB state / user context, `NtfnStep`), when no thread is blocked (`Endp.NoBlockE`);
   - `notQueued`: a thread that is not runnable is in no ready queue and not in the release queue (l4v
     `valid_ready_qs`, `valid_release_q`);
   - `block`: blocking a thread in no queue, not the switch target and not idle keeps `SR` (only its state changes).
@@ -34,14 +34,30 @@ Notification, Endpoint, Reply and Timer leaves alike.
     (gen 5, `NoBlockE`; x86 `EpHyps.stable` with `ScInv.Inv.stable`'s side condition);
   - `scheduleTcb`: `schedule_tcb t` against `set_thread_state_act t`, keeping `EpStateRel`'s footprint;
   - `restartTail`: `endpoint::unblock_sporadic t` then `possible_switch_to t` against the spec's sporadic check
-    then `possible_switch_to t`, for a restarted TCB in no endpoint queue (`rustRestartTail` / `specRestartTail`);
+    then `possible_switch_to t`, for a restarted TCB in no endpoint queue (`rustRestartTail` / `specRestartTail`)
+    on the current core (gen 7);
   - `reschedule`: `reschedule_required` against `reschedule_required`;
   - (gen 6, ruling (a)) `rd`: a thread whose state and fault are in `inClassR` has `RelIfBound` (l4v
     `released_ipc_queues`; x86 `ScInv.Inv.rd`) — a law of `SR`, not a premise; the MCS line discharges it from
     `SchedSRA`. Used for the `Inactive → Restart` of a receiver after `reply_unlink` (`P3/EpCancelAllA`).
 
 Objects are named by `specPtr` (`P3/PtrA`). Also the spec-side lemmas of the wake / block paths
-(`setThreadState_eq`, `tcbNtfnDequeue_eq`, `removeAll_map`, `NoBlock`). No named premise.
+(`setThreadState_eq`, `tcbNtfnDequeue_eq`, `removeAll_map`). No named premise.
+
+(gen 7, Architect 23:24Z) The unused `NoBlock` (and its helpers) is deleted (every step goes through `NoBlockE`).
+**Local-core alignment with A64-P3-MCS** (ruling item 3; `Fl4SpecA64/Ext/MultiCore.lean` `McState.onCore`):
+`SchedOpsA.restartTail`, `Endp.SchedOpsEA.restartTail` and `SchedOpsA.wakeTail` take `L.mem s (affA t) = L.cpu s`.
+**Stop-first (not added): `wakeTail`'s donation clause** (`t.sc = 0 → n.sc ≠ 0 → sc.cpu = L.cpu s`, so `donate`'s
+`migrate_tcb` takes its no-op branch, smp.rs 14–15): the wake paths (`P3/NtfnWakeA`) reach `wakeTail` after
+`scheduleTcb` (and, for a bound receiver, `cancelIpc`), whose contracts say nothing of the SC's `CORE` word or the
+TCB's `SC` word, and no IPC placement keeps the SC's `CORE` word off the notification / TCB words written on the way;
+`SR` does not determine the `CORE` word (no spec counterpart, `ScRelA`), so no law can carry it. Threading it needs
+a frame on those contracts (for `scheduleTcb`, MCS's `schedule_tcb_refinesA` already gives `WritesIn` of the action
+word) and an SC placement hypothesis: a ruling. The endpoint / notification writes never touch an `AFFINITY` word, but the scheduler steps between the
+restarts of a queue (`scheduleTcb`, `restartTail`, `reschedule`) are contracts that say nothing of it; both interfaces
+therefore gain the law **`coreKeep`** (`CoreKeep`: two states related by `SR` have the same current core and the same
+affinity words; for the MCS line's `SR` = `∃ Q', SchedSRA st {Z with Q := Q'} m`, with `m` fixed, this is
+`SchedRelNoStA.core` / `.aff`), which carries the queue-wide local-core facts of the cancel lemmas across them.
 -/
 import Fl4ProofsA64.P3.NtfnRecvA
 import Fl4ProofsA64.P3.EpQueueA
@@ -200,14 +216,6 @@ def RelIfBound (σ : State Unit) (p : ObjRef) : Prop :=
   ∀ x scp y n, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some scp →
     σ.kheap scp = some (.schedContext y n) → scActive y = true → p ∉ σ.releaseQueue → released σ y
 
-/-- A notification step that blocks no thread: a TCB's state is unchanged or
-becomes runnable, from a state of `inClass` or with a released SC (never
-from the idle state). -/
-def NoBlock (σ σ' : State Unit) : Prop :=
-  ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
-    y.tcbState = x.tcbState ∨ (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
-      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p))
-
 /-- (gen 5, Architect ruling Q1) **An endpoint step that blocks no thread**: each TCB keeps its state (and stays out
 of `inClassR` if it was out), or becomes runnable from a non-idle state of `inClassR` or with a released SC, or
 becomes `Inactive` from a non-runnable non-idle state (`restart_thread_if_no_fault` of a faulted thread,
@@ -322,6 +330,17 @@ end SpecDefs
 section Hyps
 variable {S A : Type} (st : machine.Store S) (ar : machine.Arch A) [L : LawfulStore st]
 
+/-- (gen 7) **`SR`-related states agree on the current core and the threads' affinity words** (the law `coreKeep`
+of `SchedOpsA` / `Endp.SchedOpsEA`; MCS: `SchedRelNoStA.core` / `.aff` at a fixed `McState`). -/
+def CoreKeep (T : Set U64) (s s' : S) : Prop :=
+  L.cpu s' = L.cpu s ∧ ∀ u ∈ T, L.mem s' (affA u) = L.mem s (affA u)
+
+variable {st} in
+/-- (gen 7) A thread on the current core stays there across `CoreKeep`. -/
+theorem CoreKeep.onCore {T : Set U64} {s s' : S} (h : CoreKeep st T s s') {t : U64} (ht : t ∈ T)
+    (hon : L.mem s (affA t) = L.cpu s) : L.mem s' (affA t) = L.cpu s' := by
+  rw [h.2 t ht, h.1, hon]
+
 /-- `c` (FL4, from `s`) refines `m` (spec, from `σ`): the spec does not fail, FL4's outcome is matched by one of
 the spec's, FL4 keeps the footprint, the spec keeps `KView`, and `SR` holds after (x86 `TailRef`). -/
 def TailRef (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) {α : Type} (fst : α → S) (s : S)
@@ -352,9 +371,12 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
   /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
   scheduleTcb : ∀ s σ (t : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
     sched.schedule_tcb st s t ⦃ s' => FootEq N T (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
-  /-- The scheduler tail of a wake-up (`maybe_donate_sched_context`, `possible_switch_to`, the sporadic unblock). -/
+  /-- The scheduler tail of a wake-up (`maybe_donate_sched_context`, `possible_switch_to`, the sporadic unblock).
+  (gen 7, ruling item 3) For a thread on the current core. The donation clause (the notification's SC on the current
+  core when donating) is not added yet: see the module docstring. -/
   wakeTail : ∀ s (a : A) σ (t n : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
     n ∈ N → σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running → NotQueued σ (specPtr t) →
+    L.mem s (affA t) = L.cpu s →
     TailRef st N T SR Prod.fst s σ (rustWakeTail st ar s a t n) (specWakeTail (specPtr t) (specPtr n))
   /-- `ipc::cancel_ipc t` of a TCB blocked on a receive (single spec outcome, the TCB inactive after). -/
   cancelIpc : ∀ s (a : A) σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
@@ -381,10 +403,13 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
   restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
     σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
     (∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → specPtr t ∉ z.ntfnObj.ntfnQueue) →
+    L.mem s (affA t) = L.cpu s →
     TailRef st N T SR id s σ (rustRestartTailN st s t) (Endp.specRestartTail (specPtr t))
   /-- (gen 5, ruling Q4a) `sched::reschedule_required` refines `reschedule_required`. -/
   reschedule : ∀ s σ, NtfnStateRel N T (L.mem s) σ → SR s σ →
     TailRef st N T SR id s σ (sched.reschedule_required st s) Fl4SpecA64.rescheduleRequired
+  /-- (gen 7) `SR`-related states agree on the current core and the affinity words (`CoreKeep`). -/
+  coreKeep : ∀ s s' σ σ', SR s σ → SR s' σ' → CoreKeep st T s s'
 
 end Hyps
 
@@ -460,27 +485,6 @@ theorem tcbNtfnDequeue_eq {σ : State Z} {p t : ObjRef} {x : Notification}
     nd_pure_bind']
   exact setNotification_eq _ hk
 
-theorem NoBlock.of {σ σ' : State Unit}
-    (h : ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbState = x.tcbState) :
-    NoBlock σ σ' := fun p x y h1 h2 => Or.inl (h p x y h1 h2)
-
-theorem NoBlock.ntfnUpd (σ : State Unit) (p : ObjRef) (y : Notification) :
-    NoBlock σ { σ with kheap := Function.update σ.kheap p (some (.notification y)) } := by
-  refine NoBlock.of fun q x z h1 h2 => ?_
-  by_cases e : q = p
-  · subst e; simp at h2
-  · simp only [Function.update_apply, e, ↓reduceIte] at h2; rw [h1] at h2; cases h2; rfl
-
-theorem NoBlock.tcbUpd {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x))
-    (ts : ThreadState) (a : ArchTcb)
-    (h : ts = x.tcbState ∨ (runnable ts = true ∧ x.tcbState ≠ .idleThreadState ∧
-      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p))) :
-    NoBlock σ { σ with kheap := Function.update σ.kheap p (some (.tcb { x with tcbState := ts, tcbArch := a })) } := by
-  intro q x' z h1 h2
-  by_cases e : q = p
-  · subst e; rw [hk] at h1; cases h1; simp at h2; subst h2; exact h
-  · simp only [Function.update_apply, e, ↓reduceIte] at h2; rw [h1] at h2; cases h2; exact Or.inl rfl
-
 /-! `updK` forms of the step / no-block facts: at a state `σ` that is itself an `updK` / `stsAct` term, these keep
 the kernel's defeq check syntactic (the record-update forms make it unfold `stsAct`'s condition, which names
 `specPtr`, and recurse). -/
@@ -494,27 +498,6 @@ theorem NtfnStep.tcbK {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p 
 theorem NtfnStep.ntfnK {σ : State Unit} {p : ObjRef} {x y : Notification} (hk : σ.kheap p = some (.notification x))
     (h1 : y.ntfnBoundTcb = x.ntfnBoundTcb) (h2 : y.ntfnSc = x.ntfnSc) : NtfnStep σ (updK σ p (.notification y)) :=
   NtfnStep.ntfn hk h1 h2
-
-theorem NoBlock.ntfnK (σ : State Unit) (p : ObjRef) (y : Notification) : NoBlock σ (updK σ p (.notification y)) :=
-  NoBlock.ntfnUpd σ p y
-
-theorem NoBlock.tcbK {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (y : Tcb)
-    (hy : y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch }) (h : y.tcbState = x.tcbState) :
-    NoBlock σ (updK σ p (.tcb y)) := by
-  have hb := NoBlock.tcbUpd hk y.tcbState y.tcbArch (Or.inl h)
-  rw [← hy] at hb
-  exact hb
-
-theorem NoBlock.recvPrefix {σ : State Unit} {t n : ObjRef} {xt : Tcb} (hkt : σ.kheap t = some (.tcb xt))
-    (hnt : n ≠ t) (r : Register) (v : Word) (y : Notification) :
-    NoBlock σ (updK (updK σ t (.tcb (setReg xt r v))) n (.notification y)) := by
-  refine NoBlock.of fun q x z h1 h2 => ?_
-  simp only [updK_kheap, Function.update_apply] at h2
-  by_cases e : q = n
-  · simp [e] at h2
-  · by_cases e2 : q = t
-    · subst e2; rw [hkt] at h1; cases h1; simp only [e, ↓reduceIte] at h2; cases h2; rfl
-    · simp only [e, e2, ↓reduceIte] at h2; rw [h1] at h2; cases h2; rfl
 
 theorem tsCode_six' {ts : ThreadState} (h : tsCode ts = 6) : ∃ m, ts = .blockedOnNotification m := by
   rcases ts with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> simp [tsCode] at h ⊢
@@ -649,6 +632,7 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
   restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
     σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
     (∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) →
+    L.mem s (affA t) = L.cpu s →
     TailRefE st T E R Bf SR s σ (rustRestartTail st s t) (specRestartTail (specPtr t))
   /-- `sched::reschedule_required` refines `reschedule_required`. -/
   reschedule : ∀ s σ, EpStateRel T E R Bf (L.mem s) σ → SR s σ →
@@ -657,6 +641,8 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
   active one outside the release queue (l4v `released_ipc_queues` / `valid_sched`; x86 `ScInv.Inv.rd`). -/
   rd : ∀ s σ u (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap u = some (.tcb x) → inClassR x.tcbState x.tcbFault →
     RelIfBound σ u
+  /-- (gen 7) `SR`-related states agree on the current core and the affinity words (`Notif.CoreKeep`). -/
+  coreKeep : ∀ s s' σ σ', SR s σ → SR s' σ' → CoreKeep st T s s'
 
 end Hyps
 

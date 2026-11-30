@@ -11,7 +11,8 @@ numbering, `.cnodeCancelBadgedSends`), as a standalone adapter in the shape of x
 Not wired into `JAtZA` / `CnodeFrontA` (ruling: held until the coordinated S3/IPC merge); the wiring then instantiates
 `SR` with `JAtZA`'s scheduler part and takes the caller running (`hrun`, gen 5: `Running`, for `NoBlockE`) from the
 decode site, as x86's `cn_cancel_topX`. Hypotheses: `EPlaced`, the caller in `T`, the endpoint in `E`, `hrun`, the spec's restart outcome
-`hst`; the interface. No named premise.
+`hst`; (gen 7) the endpoint's queued threads on the current core (`hon`, for `cancel_badged_rel`); the interface. No
+named premise.
 -/
 import Fl4ProofsA64.P3.EpCancelA
 open Aeneas Aeneas.Std Result
@@ -45,7 +46,9 @@ theorem restart_cancel_badged_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {ct : U64} (hct : ct ∈ T)
     {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr ct) = some (.tcb xt)) (hrun : xt.tcbState = .running)
     {p : U64} (hp : p ∈ E) (b : U64) {σ1 : Fl4SpecA64.State Unit}
-    (hst : Fl4SpecA64.setThreadState (Z := Unit) (specPtr ct) .restart σ = ({((), σ1)}, False)) :
+    (hst : Fl4SpecA64.setThreadState (Z := Unit) (specPtr ct) .restart σ = ({((), σ1)}, False))
+    (hon : ∀ z, σ.kheap (specPtr p) = some (.endpoint z) → ∀ t ∈ T, specPtr t ∈ z.epQueue →
+      L.mem s (affA t) = L.cpu s) :
     (do
       let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
       endpoint.cancel_badged_sends st s1 p b) ⦃ s' =>
@@ -62,7 +65,12 @@ theorem restart_cancel_badged_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced
     (NoBlockE.updT hkt _ (Or.inr (Or.inl ⟨rfl, (by rw [hrun]; exact fun h => by cases h),
       Or.inl (Or.inl (by rw [hrun]; rfl))⟩)))) ?_
   rintro s1 ⟨hR1, hS1⟩
-  exact cancel_badged_rel hO hP s1 _ hR1 hS1 hp b
+  refine cancel_badged_rel hO hP s1 _ hR1 hS1 hp b fun z hz t ht hm =>
+    (hO.coreKeep _ _ _ _ hSR hS1).onCore ht (hon z ?_ t ht hm)
+  rw [stsAct_kheap, updK_kheap] at hz
+  by_cases hpc : specPtr p = specPtr ct
+  · rw [hpc, Function.update_self] at hz; cases hz
+  · rwa [Function.update_of_ne hpc] at hz
 
 end
 

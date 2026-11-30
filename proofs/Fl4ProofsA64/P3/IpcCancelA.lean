@@ -24,6 +24,10 @@ P3 (aarch64, A64-P3-IPC gen 6, ruling (b)): **`cancel_ipc` on both IPC relations
   `ipc.cancel_ipc st ar s a t ⦃ r => r.2 = a ∧ ∃ σ', cancelIpc (specPtr t) σ = ({((), σ')}, False) ∧
   NtfnStateRel N T (L.mem r.1) σ' ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄`.
 
+(gen 7, ruling Q1) **`cancelIpc_of_rel`**: `SchedOpsA.cancelIpc` (kept on `SchedOpsA`, so `NtfnWakeA` stays
+Ep-free) discharged from `cancel_ipc_rel` for the relation `EpStateRel ∧ SR` (x86 `IpcCancel.cancelIpc_top`), from
+`hX` (x86 `CancelRecvHyp`); spec side `cancelIpc_recv_out`.
+
 No named premise.
 -/
 import Fl4ProofsA64.P3.EpCancelIpcA
@@ -269,6 +273,50 @@ theorem cancelIpc_plain {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap 
     | exact absurd hs (h3 _ _ _)
     | exact absurd hs (h6 _)
     | exact absurd hs (h5 _)
+
+/-- (gen 7) **The outcome of `cancel_ipc` of a receiver** queued on its endpoint whose reply object (if any) points
+back to it (`RepOKA`): single, the thread `Inactive` with its SC pointer, and the release queue, the time and every SC
+object kept (what `RelIfBound` reads). -/
+theorem cancelIpc_recv_out {σ : State Unit} {t e : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    {ro : Option ObjRef} {d : ReceiverPayload} (hst : x.tcbState = .blockedOnReceive e ro d)
+    {z : Endpoint} (hkz : σ.kheap e = some (.endpoint z)) (hq : t ∈ z.epQueue) (hrep : RepOKA σ t) :
+    ∃ σ' x', cancelIpc (Z := Unit) t σ = ({((), σ')}, False) ∧ σ'.kheap t = some (.tcb x') ∧
+      x'.tcbState = .inactive ∧ x'.tcbSchedContext = x.tcbSchedContext ∧
+      σ'.releaseQueue = σ.releaseQueue ∧ σ'.curTime = σ.curTime ∧
+      (∀ q y n, σ'.kheap q = some (.schedContext y n) → σ.kheap q = some (.schedContext y n)) := by
+  have het : e ≠ t := by intro h; rw [h, hk] at hkz; cases hkz
+  have hkz1 : (updK σ t (.tcb { x with tcbFault := none })).kheap e = some (.endpoint z) := by
+    rw [updK_kheap, Function.update_of_ne het, hkz]
+  have hdq := tcbEpDequeue_eq (Z := Unit) hkz1 hq
+  have hk2 : (updK (updK σ t (.tcb { x with tcbFault := none })) e (.endpoint (epDeq z t))).kheap t =
+      some (.tcb { x with tcbFault := none }) := by
+    rw [updK_kheap, Function.update_of_ne het.symm, updK_kheap, Function.update_self]
+  cases ro with
+  | none =>
+    refine ⟨_, { { x with tcbFault := none } with tcbState := .inactive },
+      cancelIpc_blocked hk none (Or.inr ⟨e, d, hst⟩) (bci_none (by rw [hst]; rfl) hdq hk2),
+      by rw [stsAct_kheap, updK_kheap, Function.update_self], rfl, rfl, by rw [stsAct_releaseQueue]; rfl,
+      by rw [stsAct_curTime]; rfl, fun q y n h => ?_⟩
+    simp only [stsAct_kheap, updK_kheap, Function.update_apply] at h
+    split_ifs at h <;> first | exact h | cases h
+  | some r =>
+    obtain ⟨xr, hkr, hback⟩ := hrep x hk e r d hst
+    have hrt : r ≠ t := by intro h; rw [h, hk] at hkr; cases hkr
+    have hre : r ≠ e := by intro h; rw [h, hkz] at hkr; cases hkr
+    have hkr2 : (updK (updK σ t (.tcb { x with tcbFault := none })) e (.endpoint (epDeq z t))).kheap r =
+        some (.reply xr) := by
+      rw [updK_kheap, Function.update_of_ne hre, updK_kheap, Function.update_of_ne hrt, hkr]
+    have hun := replyUnlinkTcb_eq hkr2 hback hk2 (x := { x with tcbFault := none }) hst
+    refine ⟨_, { { { x with tcbFault := none } with tcbState := .inactive } with tcbState := .inactive },
+      cancelIpc_blocked hk _ (Or.inr ⟨e, d, hst⟩)
+      (bci_reply (x4 := { { x with tcbFault := none } with tcbState := .inactive }) (by rw [hst]; rfl) hdq hun
+        (by rw [stsAct_kheap, updK_kheap, Function.update_self])),
+      by rw [stsAct_kheap, updK_kheap, Function.update_self], rfl, rfl,
+      by rw [stsAct_releaseQueue]; show (stsAct _ _).releaseQueue = _; rw [stsAct_releaseQueue]; rfl,
+      by rw [stsAct_curTime]; show (stsAct _ _).curTime = _; rw [stsAct_curTime]; rfl,
+      fun q y n h => ?_⟩
+    simp only [stsAct_kheap, updK_kheap, Function.update_apply] at h
+    split_ifs at h <;> first | exact h | cases h
 
 end Spec
 
@@ -764,6 +812,47 @@ theorem cancel_ipc_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR)
   · exact Or.inr (Or.inl h)
   · exact absurd ⟨e, d, h⟩ hSd
   · exact Or.inr (Or.inr (Or.inr h))
+
+/-! ## `SchedOpsA.cancelIpc` from `cancel_ipc_rel` -/
+
+/-- (gen 7, ruling Q1) **`SchedOpsA.cancelIpc` discharged from `cancel_ipc_rel`** (x86 `IpcCancel.cancelIpc_top`): the
+field for the notification paths' relation taken as `EpStateRel ∧ SR` (the endpoint relation joins the other
+subsystems' part, as x86's `SRT … SRE`), from the case / placement facts `hX` of every receive-blocked thread of a
+related state (x86 `CancelRecvHyp`: `RepOKA`, its block word in `E`, the endpoint holding it in its queue). The thread
+is `Inactive` after, and `RelIfBound` (from `SchedOpsEA.rd` before, a receiver being in `inClassR`) is kept by the
+spec's steps (`cancelIpc_recv_out`, `RelIfBound.keep`). IPC thus discharges the field at the join; MCS never sees it. -/
+theorem cancelIpc_of_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR)
+    (hP : IPlacedA N T E R Bf)
+    (hX : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → EpStateRel T E R Bf (L.mem s) σ →
+      SR s σ → t ∈ T → σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.receiveBlocked x.tcbState = true →
+      RepOKA σ (specPtr t) ∧ L.mem s (tBlockA t) ∈ E ∧
+      ∀ e', Fl4SpecA64.epBlocked x.tcbState = some e' → ∃ z, σ.kheap e' = some (.endpoint z) ∧ specPtr t ∈ z.epQueue) :
+    ∀ s (a : A) σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ →
+      (EpStateRel T E R Bf (L.mem s) σ ∧ SR s σ) → t ∈ T → σ.kheap (specPtr t) = some (.tcb x) →
+      Fl4SpecA64.receiveBlocked x.tcbState = true →
+      ipc.cancel_ipc st ar s a t ⦃ r => ∃ σ' x', Fl4SpecA64.cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
+        NtfnStateRel N T (L.mem r.1) σ' ∧ (EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ') ∧
+        σ'.kheap (specPtr t) = some (.tcb x') ∧ x'.tcbState = .inactive ∧ RelIfBound σ' (specPtr t) ⦄ := by
+  intro s a σ t x hRN hRS ht hk hrb
+  obtain ⟨hRE, hSR⟩ := hRS
+  obtain ⟨hrep, heE, hz⟩ := hX s σ t x hRN hRE hSR ht hk hrb
+  obtain ⟨e, ro, d, hst⟩ : ∃ e ro d, x.tcbState = .blockedOnReceive e ro d := by
+    generalize x.tcbState = ts at hrb ⊢
+    cases ts <;> first | exact ⟨_, _, _, rfl⟩ | simp [Fl4SpecA64.receiveBlocked] at hrb
+  obtain ⟨z, hkz, hq⟩ := hz e (by rw [hst]; rfl)
+  obtain ⟨σ', x', hc, hk', hin, hsc, hrq, hct, hscs⟩ := cancelIpc_recv_out hk hst hkz hq hrep
+  have hrel : RelIfBound σ (specPtr t) := hOE.rd _ _ _ _ hSR hk (Or.inr (Or.inr (Or.inr ⟨_, _, _, hst⟩)))
+  refine WP.spec_mono (cancel_ipc_rel hH hO hOE hP s a σ hRN hRE hSR ht hk (fun r h => by rw [hst] at h; cases h)
+    (fun e' hb => ⟨heE, hz e' hb⟩) (fun n' h => by rw [hst] at h; cases h) hrep) ?_
+  rintro r ⟨-, σ'', hc'', hRN', hRE', hS'⟩
+  rw [hc] at hc''
+  have he : σ' = σ'' := congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hc''))
+  subst he
+  refine ⟨_, x', hc, hRN', ⟨hRE', hS'⟩, hk', hin, RelIfBound.keep hrel hrq hct (fun y hy => ?_) hscs⟩
+  rw [hk'] at hy
+  injection hy with hy; injection hy with hy
+  subst hy
+  exact ⟨x, hk, hsc.symm⟩
 
 end Cross
 

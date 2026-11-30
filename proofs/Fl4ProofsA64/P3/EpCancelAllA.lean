@@ -25,6 +25,8 @@ keep their TCB) carries `RepOKA` of the threads still queued.
 **Case hypothesis** `hrep` (gen 6: replaces gen 4's "no reply object"; not a named premise): every thread queued on
 the endpoint has `RepOKA` (l4v `sym_refs` for `reply_tcb`, the same spec-level fact as `cancel_ipc_queued`'s). Other
 hypotheses: `EPlaced`, `e ∈ E`, the interface. `blk_of_code`: a queued thread's state is blocked on an endpoint.
+(gen 7, ruling item 3) `cancel_all_rel` takes `hon` (every queued thread on the current core, `SchedOpsEA.restartTail`'s
+precondition); `AInv` carries it for the threads still to visit (`SchedOpsEA.coreKeep` across each step).
 -/
 import Fl4ProofsA64.P3.EpCancelIpcA
 open Aeneas Aeneas.Std Result
@@ -96,11 +98,13 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {T E R : Set U64
 
 variable (st T E R Bf SR) in
 /-- The loop's invariant: the queue still to visit `rest`, FL4's cursor at its head, (gen 6) each of them with
-`RepOKA`, the spec's outcomes from it among the whole loop's, the whole failing only if the rest does. -/
+`RepOKA`, the spec's outcomes from it among the whole loop's, the whole failing only if the rest does; (gen 7) the
+threads still to visit on the current core. -/
 def AInv (e : U64) (σ0 : Fl4SpecA64.State Unit) (q0 : List Fl4SpecA64.ObjRef) (x : S × U64 × U64) : Prop :=
   ∃ σ' y, ∃ rest : List U64, EpStateRel T E R Bf (L.mem x.1) σ' ∧ SR x.1 σ' ∧
     σ'.kheap (specPtr e) = some (.endpoint y) ∧ y.epQueue = rest.map specPtr ∧ x.2.1 = rest.headD 0#u64 ∧
     rest.length ≤ x.2.2.val ∧ (∀ t ∈ rest, RepOKA σ' (specPtr t)) ∧
+    (∀ t ∈ rest, t ∈ T → L.mem x.1 (affA t) = L.cpu x.1) ∧
     (∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rra e) (rest.map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).1) ∧
     ((Fl4Spec.NonDet.mapMx (rra e) q0 σ0).2 → (Fl4Spec.NonDet.mapMx (rra e) (rest.map specPtr) σ').2)
@@ -120,6 +124,7 @@ theorem all_tail (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U
       Fl4SpecA64.restartThreadIfNoFault (specPtr t0) σr)
     (hrep : ∀ t ∈ t0 :: rest', RepOKA σ' (specPtr t))
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
+    (hon : ∀ t ∈ t0 :: rest', t ∈ T → L.mem s1 (affA t) = L.cpu s1)
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rra e) ((t0 :: rest').map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).1)
     (hfail : (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).2 →
@@ -131,10 +136,11 @@ theorem all_tail (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U
         AInv st T E R Bf SR e σ0 q0 x' ∧ x'.2.2 = fuel1 ⦄ := by
   have hrq : (epDeq y (specPtr t0)).epQueue = rest'.map specPtr := by
     rw [epDeq_queue, hq, removeAll_map hnd, List.erase_cons_head]
-  refine WP.spec_bind (restart_relO hO hP s1 σr hRr hSr ht0T hktr hqr hok) ?_
+  refine WP.spec_bind (restart_relO hO hP s1 σr hRr hSr ht0T hktr hqr hok (hon t0 List.mem_cons_self ht0T)) ?_
   rintro s2 ⟨hnf, σ'', hres, hR2, hS2, hkeep, hkT⟩
   rw [WP.spec_ok]
   refine ⟨_, rfl, ⟨σ'', epDeq y (specPtr t0), rest', hR2, hS2, hkeep _ _ hkyr, hrq, hnx, hlen, ?_,
+    fun t ht hT => (hO.coreKeep _ _ _ _ hSr hS2).onCore hT (hon t (List.mem_cons_of_mem _ ht) hT),
     fun z hz => hinc z (mapMx_cons_mem (g := rra e) (l := rest'.map specPtr)
       (by simp only [rra]; rw [hrr]; exact hres) z hz),
     fun hw => Det.detAt_bind_fail ((Det.det_removeAndRestartEp _ _).at σ')
@@ -182,6 +188,7 @@ theorem all_reply (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : 
       (specPtr i) (.reply { xr with replyTcb := none })) (specPtr t0) (.tcb { xt with tcbState := .inactive })) (specPtr t0)))
     (hrep : ∀ t ∈ t0 :: rest', RepOKA σ' (specPtr t))
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
+    (hon : ∀ t ∈ t0 :: rest', t ∈ T → L.mem s3 (affA t) = L.cpu s3)
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rra e) ((t0 :: rest').map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).1)
     (hfail : (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).2 →
@@ -205,7 +212,7 @@ theorem all_reply (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : 
   exact all_tail hO hP he σ0 q0 hR hky hq hnd ht0T hR3 hS3 hk4 (unlink_ok (i := i) (xr := xr) hktd hrel) hq4
     (hkeep4 _ _ (by rw [updK_kheap, Function.update_of_ne hie.symm, updK_kheap, Function.update_self]))
     (((KeepO.updE hky _ _).trans (KeepO.updR hkrd hback _)).trans hkT4)
-    (rra_reply hdq hktd hst (replyUnlinkTcb_eq hkrd hback hktd hst)) hrep hnx hlen hinc hfail
+    (rra_reply hdq hktd hst (replyUnlinkTcb_eq hkrd hback hktd hst)) hrep hnx hlen hon hinc hfail
 
 /-- **One dequeue-and-restart step of the loop** (FL4's step after the successor read; gen 6: a receiver holding a
 reply object too, `RepOKA`). -/
@@ -219,6 +226,7 @@ theorem all_deq (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U6
     (hc : tsCode xt.tcbState = 3 ∨ tsCode xt.tcbState = 4)
     (hrep : ∀ t ∈ t0 :: rest', RepOKA σ' (specPtr t))
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
+    (hon : ∀ t ∈ t0 :: rest', t ∈ T → L.mem s (affA t) = L.cpu s)
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rra e) ((t0 :: rest').map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).1)
     (hfail : (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).2 →
@@ -254,7 +262,8 @@ theorem all_deq (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U6
   have hblk := blk_of_code hc
   have hcont := fun (hro : Fl4SpecA64.replyObject xt.tcbState = none) =>
     all_tail hO hP he σ0 q0 hR hky hq hQ.nodup ht0T hR1 hS1 hktd (RestartOK.of_blk hblk) hq1 hkyd
-      (KeepO.updE hky _ _) (rra_eq hdq hktd hro) hrep hnx hlen hinc hfail
+      (KeepO.updE hky _ _) (rra_eq hdq hktd hro) hrep hnx hlen
+      (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS1).onCore hT (hon t ht hT)) hinc hfail
   step with obj.Tcb.state.spec as ⟨i, hi⟩
   by_cases hr : i = sched.TS_BLOCKED_ON_RECV
   · simp only [hr, ↓reduceIte]
@@ -282,7 +291,7 @@ theorem all_deq (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {e : U6
         (OnlyT.refl _ _) ⟨hblk.2, hblk.1.ne_idle hblk.2⟩ hq1 hiR hkr1) ?_
       rintro s3 ⟨hR3, hS3⟩
       exact all_reply hO hP he σ0 q0 hR hky hq hQ.nodup ht0T hkt hst hkr hback hdq hrel hq1 hR3 hS3 hrep hnx hlen
-        hinc hfail
+        (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS3).onCore hT (hon t ht hT)) hinc hfail
   · simp only [hr, ↓reduceIte, bind_ok]
     refine hcont ?_
     rcases hc with h3 | h4
@@ -307,8 +316,8 @@ theorem all_loop (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
   unfold endpoint.cancel_all_ipc_loop
   apply loop.spec_decr_nat (measure := fun x : S × U64 × U64 => x.2.2.val)
     (inv := AInv st T E R Bf SR e σ0 q0) _ _ x0 ?_ h0
-  rintro ⟨s, t, fuel⟩ ⟨σ', y, rest, hR, hSR, hky, hq, ht, hlen, hrep, hinc, hfail⟩
-  simp only at hR hSR hky hq ht hlen hrep hinc hfail ⊢
+  rintro ⟨s, t, fuel⟩ ⟨σ', y, rest, hR, hSR, hky, hq, ht, hlen, hrep, hon, hinc, hfail⟩
+  simp only at hR hSR hky hq ht hlen hrep hon hinc hfail ⊢
   have hEP := hR.at_ep he hky
   obtain ⟨xs, hQ, hxs, hB⟩ := hEP.queue
   have hxs' : xs = rest := by
@@ -338,7 +347,7 @@ theorem all_loop (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
     obtain ⟨hbe, hc⟩ := hB t0 (by simp)
     obtain ⟨xt, hkt, hxt⟩ := hR.tcb t0 ht0T
     refine WP.spec_mono (all_deq hO hP he σ0 q0 hR hSR hky hq hQ ht0T hkt hbe (by rw [← hxt.st]; exact hc) hrep (by rw [hnx, hnext])
-      (by rw [hfuel1]; simp only [List.length_cons] at hlen; scalar_tac) hinc hfail) ?_
+      (by rw [hfuel1]; simp only [List.length_cons] at hlen; scalar_tac) hon hinc hfail) ?_
     rintro r ⟨x', rfl, hI, hf⟩
     exact ⟨hI, by rw [hf, hfuel1]; scalar_tac⟩
 
@@ -347,7 +356,9 @@ set_option maxHeartbeats 4000000 in
 whose queued threads has `RepOKA` (`hrep`; gen 6: receivers holding a reply object included). -/
 theorem cancel_all_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
     (s : S) (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {e : U64} (he : e ∈ E)
-    (hrep : ∀ y, σ.kheap (specPtr e) = some (.endpoint y) → ∀ t ∈ y.epQueue, RepOKA σ t) :
+    (hrep : ∀ y, σ.kheap (specPtr e) = some (.endpoint y) → ∀ t ∈ y.epQueue, RepOKA σ t)
+    (hon : ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → ∀ t ∈ T, specPtr t ∈ z.epQueue →
+      L.mem s (affA t) = L.cpu s) :
     endpoint.cancel_all_ipc st s e ⦃ s' => ¬ (Fl4SpecA64.cancelAllIpc (Z := Unit) (specPtr e) σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.cancelAllIpc (Z := Unit) (specPtr e) σ).1 ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ := by
@@ -385,6 +396,7 @@ theorem cancel_all_rel (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
   have hI0 : AInv st T E R Bf SR e σ y.epQueue (s, qq.head, layout.WALK_FUEL) :=
     ⟨σ, y, xs, hR, hSR, hky, hqx, by rw [hqq, epQ_eq, hQ.head], by rw [hfuel]; exact len_le_max xs hQ.nodup (hQ.ne0 hP.tcb),
       fun t ht => hrep y hky _ (by rw [hqx]; exact List.mem_map_of_mem ht),
+      fun t ht hT => hon y hky t hT (by rw [hqx]; exact List.mem_map_of_mem ht),
       fun z hz => by rw [hqx]; exact hz, fun h => by rw [← hqx]; exact h⟩
   refine WP.spec_bind (all_loop hO hP he σ y.epQueue _ hI0) ?_
   rintro s1 ⟨hnf, σf, hmf, hRf, hSf⟩
