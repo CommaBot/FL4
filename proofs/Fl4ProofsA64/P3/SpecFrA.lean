@@ -18,7 +18,17 @@ operation on the spec and keeps the spec invariant beside the relation.
   (`cap_swap`), `capSwapForDelete_ndr`, `emptySlot_ndr` (`empty_slot`), and **`SInvXA.capInsert`**,
   `SInvXA.capMove`, `SInvXA.capSwap`, `SInvXA.emptySlot`: every outcome keeps `SInvXA` at the same `m`, `n`.
 
-No named premise. New module; no existing statement changed.
+* (gen 4, ruling 10:33Z item 5) **The IRQ node across the leaves**: `NdK f` (every outcome keeps the heap and the IRQ
+  node; the read-only and bookkeeping primitives), `NdIrqAt nd f σ` / `NdIrq nd f` (every outcome from a state at IRQ
+  node `nd` with `SpecIrqA` is at `nd` with `SpecIrqA`; closed under `bind`, `NdIrq.keep`), `getCap_memA` /
+  `setCap_memA` (the outcomes of `get_cap` / `set_cap`), **`setCap_irq`** for a cap that may go into the slot
+  (`CapOkA nd sl c`: null or a notification in an IRQ-node CNode, never a CNode cap naming one), `capInsert_irq`
+  (the source's own untyped cap: `setUntypedCapAsFull_irq`), `capMove_irq`, `capSwap_irq`, `capSwapForDelete_irq`
+  (both slots off the IRQ node, `OffNodeA`; x86 `SpecGlob.swap`), `emptySlot_irq`.
+  **Changed statements**: `SInvXA.of_fr` takes `SpecIrqA σ'`; `SInvXA.capInsert` / `.capMove` take `CapOkA` for
+  the destination, `SInvXA.capSwap` for both slots; new `SInvXA.capSwapForDelete` (`OffNodeA` for both slots).
+
+No named premise.
 -/
 import Fl4ProofsA64.P3.FrameA
 
