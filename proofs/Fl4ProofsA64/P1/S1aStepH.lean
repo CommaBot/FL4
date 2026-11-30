@@ -13,6 +13,11 @@ Gen 18 (Architect 14:12Z): after a64 gens 153–156 (VCPU Run / AckVPPI / WriteR
 WriteState / SetTCB and the read-only page-table arms VSpace / Page flushes, PageDirectory / Pdpt added to `DecArmQH`;
 `armQHAt` / `armQH` / `ArmDecHyps` statements unchanged) nothing changes here either: all post `ArmQIAt ∧
 TabKeepOrZero`, so they take the same `armQHAt` + `S1aZ2.ofZ` case.
+Gen 20 (Architect 16:13Z, merge of a64 gens 157–160): `ArmDecHyps` gained the binder `Pt` and the fields `vs`
+(`VsDecTy`), `ptCap` (with the no-wrap bound) and `ptKs`; `DecArmQH` became `DecArmQH st s cap lbl extra` (the
+page-map / page-table arms read the decode state and the extra caps). Threaded here: `S1aDecHyps st H Pt s cap`
+(`Pt` the one passed to `DelIn`), `DecArmS1aH st s cap lbl extra`, the `hc` binders of `armQH_s1a` / `s1aStepH`; no
+proof body changed. The producer of the three new fields from S1A's invariants is S1aPtCol's `S1aDecHyps.of`.
 
 * **`DecArmKK3`** := S1aArmZ2's `DecArmKK ∨ TCB SetPriority` (the non-deleting arms that keep the `OS` words; the
   `kk` of `armQH_s1a`'s post).
@@ -58,8 +63,8 @@ def DecArmKK3 (cap : capability.Cap) (lbl : U64) : Prop :=
 
 /-- **The S1a decode hypotheses discharged at the entry layer** (module docstring; a64's `ArmDecHyps`, no S1a-specific
 field so far). -/
-structure S1aDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s : S) (cap : capability.Cap) : Prop
-    extends ArmDecHyps st H s cap
+structure S1aDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Pt : Set U64) (s : S)
+    (cap : capability.Cap) : Prop extends ArmDecHyps st H Pt s cap
 
 variable {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
@@ -71,10 +76,10 @@ theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
-    {lbl : U64} (hc : DecArmQH cap lbl)
+    {lbl : U64} (hc : DecArmQH st s cap lbl extra)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H s cap)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H Pt s cap)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aZ2 st H Cs OS Vq Vc Ub ia ie (DecArmKK3 cap lbl) s s' ⦄ := by
@@ -102,9 +107,10 @@ theorem S1aZ2.toStep {kk : Prop} {s s' : S} (d : S1aZ2 st H Cs OS Vc Vc Ub ia ie
   have ⟨Ub', hsub, hC, hK⟩ := (d.2.2.1 C).2
   ⟨H, OS, Vc, Ub', d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 hv, hC, hK⟩
 
+variable (st) in
 /-- **The arms of the evolving S1a step top** (module docstring; extended in place). -/
-def DecArmS1aH (cap : capability.Cap) (lbl : U64) : Prop :=
-  DecArmQH cap lbl ∨ DecArmS1a cap lbl
+def DecArmS1aH (s : S) (cap : capability.Cap) (lbl : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) : Prop :=
+  DecArmQH st s cap lbl extra ∨ DecArmS1a cap lbl
 
 variable {Uq : Set U64}
 
@@ -117,10 +123,10 @@ theorem syscall.decode_invocation.s1aStepH (hA : P0.ArchTotal ar) (hM : MaxSpi a
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b) (a : A)
-    {lbl : U64} (hc : DecArmS1aH cap lbl)
+    {lbl : U64} (hc : DecArmS1aH st s cap lbl extra)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H s cap)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (Hy : S1aDecHyps st H Pt s cap)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ := by

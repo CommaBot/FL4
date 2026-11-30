@@ -25,10 +25,13 @@ S1aEpoch's `UtEnd.vcCapH`.
 * **Boot**: **`PtCap.ofNull`** (null slots, `w0`), **`BootCaps.ptCap`** (S1aBootG's boot caps whose class gives
   `PtCapP`, `w1`).
 
-`PtH` (`∀ p ∈ Pt, H p = some (.other 12)`, i.e. S1aVcH's `VcH H Pt`) is not an S1A invariant field: it is a
-hypothesis here (`UtEnd.ptCapH`), as `VcH` is of `UtEnd.vcCapH`. Not here (handoff gen 19): `PtCap` across the
-`ArmQIAt` arms of `armQHAt` (a64's `ArmQIAt` carries `VcCap`, not a page-table clause), `cdt.revoke`, and the
-wiring into `s1aStepH`.
+`PtH` (`∀ p ∈ Pt, H p = some (.other 12)`, i.e. S1aVcH's `VcH H Pt`) is a hypothesis here (`UtEnd.ptCapH`), as
+`VcH` is of `UtEnd.vcCapH`; S1aPtCol's column carries the generalised `PtHG` (gen 20, `PtHG.ofVcH`).
+
+Gen 20 (a64 gen-160 merge): the definitions `PtCapP`, `PtCap` and the lemmas `PtCapP.null` / `.zombie` / `.ut` /
+`.mono` / `.al`, `al_pt`, `PtCap.invoked`, `PtCap.ofOSK` are a64's MdbPtCapA (a64 copied this module's gen-19 text
+verbatim); they are imported from there and dropped here. `PtCap` across the `ArmQIAt` arms of `armQHAt` and
+`cdt.revoke` is a64's `ArmQIAt` clause (`ArmQIAt.ptCap`; S1aPtCol's `S1aZ2.ptCap`).
 
 Named premises: none. Case facts: none new (the deletion reads MdbDelIn's `DelIn` / `DelR`, retype MdbVcCap's
 hypotheses).
@@ -39,6 +42,7 @@ import Fl4ProofsA64.P1.MdbDelIn
 import Fl4ProofsA64.P1.MdbVcCap
 import Fl4ProofsA64.P1.MdbAsidA
 import Fl4ProofsA64.P1.MdbGrowN
+import Fl4ProofsA64.P1.MdbPtCapA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -54,57 +58,10 @@ namespace ST
 
 variable {OS Pt : Set U64}
 
-/-! ## The invariant -/
+/-! ## The invariant: a64's MdbPtCapA (`PtCapP`, `PtCap`, `PtCapP.null` / `.zombie` / `.ut` / `.mono` / `.al`, `al_pt`,
+`PtCap.invoked`, `PtCap.ofOSK`; this module's gen-19 text, dropped here at the a64 gen-160 merge) -/
 
-/-- **A page-table cap names a table of `Pt`** (module docstring). -/
-def PtCapP (Pt : Set U64) (c : capability.Cap) : Prop := ∀ p m a v, c = .PageTable p m a v → p ∈ Pt
-
-/-- **Every `OS` slot's page-table cap names a table of `Pt`** (module docstring; flat, as `VcCap`). -/
-def PtCap (st : machine.Store S) [L : LawfulStore st] (Pt OS : Set U64) (s : S) : Prop :=
-  CapInv st (PtCapP Pt) OS s
-
-theorem PtCapP.null (Pt : Set U64) : PtCapP Pt .Null := fun _ _ _ _ h => by cases h
-
-theorem PtCapP.zombie (Pt : Set U64) (p t n : U64) : PtCapP Pt (.Zombie p t n) := fun _ _ _ _ h => by cases h
-
-theorem PtCapP.ut (Pt : Set U64) (p b i : U64) (e : Bool) : PtCapP Pt (.Untyped p b i e) := fun _ _ _ _ h => by
-  cases h
-
-theorem PtCapP.mono {Pt' : Set U64} (hs : Pt ⊆ Pt') {c : capability.Cap} (h : PtCapP Pt c) : PtCapP Pt' c :=
-  fun p m a v e => hs (h p m a v e)
-
-/-- A cap alike a page-table cap is a page-table cap of the same table. -/
-theorem al_pt {p : U64} {m : Bool} {a v : U64} {c : capability.Cap} (ha : AlikeA (.PageTable p m a v) c) :
-    ∃ m' a' v', c = .PageTable p m' a' v' := by
-  obtain ⟨hcl, hkd⟩ := ha.2 (ha.1.1 (RngKeyA.pt p m a v))
-  cases c
-  all_goals (try (exfalso; simp [kindA] at hkd; done))
-  rename_i p' m' a' v'
-  have hp := ptrA_of_cls hcl
-  rw [ptrA_pt, ptrA_pt] at hp
-  exact ⟨m', a', v', by rw [hp]⟩
-
-/-- **`PtCapP` passes along `AlikeA ∧ FE`** (`Null` included). -/
-theorem PtCapP.al {d c : capability.Cap} (ha : AlikeA d c ∨ d = .Null) (_hf : FE d c) (h : PtCapP Pt c) :
-    PtCapP Pt d := by
-  rcases ha with ha | rfl
-  · rintro p m a v rfl
-    obtain ⟨m', a', v', e⟩ := al_pt ha
-    exact h p m' a' v' e
-  · exact PtCapP.null Pt
-
-/-- **The invoked cap** of an `OS` slot (a64's `ArmDecHyps.ptCap` shape). -/
-theorem PtCap.invoked {s : S} (h : PtCap st Pt OS s) {slot : U64} (hx : slot ∈ OS) {cap : capability.Cap}
-    (hcap : obj.Slot.cap st slot s = ok cap) : ∀ p m a v, cap = .PageTable p m a v → p ∈ Pt := by
-  have e : capA st s slot = cap := okinj ((capA_eq s slot).symm.trans hcap)
-  rw [← e]
-  exact h slot hx
-
-/-! ## Steps that keep or grow the slots -/
-
-/-- An `OSKeep` step keeps `PtCap`. -/
-theorem PtCap.ofOSK {s s' : S} (k : OSKeep st OS s s') (h : PtCap st Pt OS s) : PtCap st Pt OS s' :=
-  fun y hy => by rw [k.capA hy]; exact h y hy
+/-! ## Steps that grow the slots -/
 
 /-- `PtCap` over slots grown by fresh (null) slots. -/
 theorem PtCap.growN {N : Set U64} {s : S} (h : PtCap st Pt OS s) (F : FreshN st OS N s) : PtCap st Pt (OS ∪ N) s :=

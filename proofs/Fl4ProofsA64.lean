@@ -427,6 +427,7 @@ import Fl4ProofsA64.P1.MdbArmQHD
 import Fl4ProofsA64.P1.S1aStepH
 import Fl4ProofsA64.P1.S1aPtCap
 import Fl4ProofsA64.P1.S1aVsDec
+import Fl4ProofsA64.P1.S1aPtCol
 import Fl4ProofsA64.P1.MdbRunF
 import Fl4ProofsA64.P1.MdbRunW
 import Fl4ProofsA64.P1.MdbRunQ
