@@ -932,3 +932,4 @@ import Fl4ProofsA64.P3.VsFindA
 import Fl4ProofsA64.P3.PtrA
 import Fl4ProofsA64.P3.VsWalkA
 import Fl4ProofsA64.P3.VsLeafA
+import Fl4ProofsA64.P3.VsUnmapA

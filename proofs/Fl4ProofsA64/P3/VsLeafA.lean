@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 VS gen 3): **Stage-1 leaf helpers on `VsRelA`** — l4v's `store_pte` (`ArchVSpaceAcc_A`, ported
+P3 (aarch64, A64-P3 VS gen 3, gen 4): **Stage-1 leaf helpers on `VsRelA`** — l4v's `store_pte` (`ArchVSpaceAcc_A`, ported
 as `storePte` in `Fl4SpecA64/KHeap`) against FL4's descriptor write, and l4v's `lookup_frame` (`ArchDecode_A`,
 `lookupFrame` in `Fl4SpecA64/Decode`) against the descriptor at the slot FL4's `lookup_pt_slot` finds
 (`VsWalkA`). The twins of x86's `store_pte` / `lookup_frame` steps of `P3/VsPt`.
@@ -11,7 +11,8 @@ as `storePte` in `Fl4SpecA64/KHeap`) against FL4's descriptor write, and l4v's `
   updated, nothing else;
 * **`VsRelA.of_storePteA`** (the frame of the store, both sides): `VsRelA` holds again after FL4's memory changes
   the slot's word to `w` and l4v stores `pte`, when `w` and `pte` are related at the table's depth (`PteRelA`) and
-  the slot is no ASID-table, pool or window word (`hD`). Other tables' words differ from the slot by page alignment
+  the slot is no ASID-table word (gen 4: `hA`, `¬ AsW ksb slot`; `VsRelA.slot_offA` shows it is no pool or window
+  word from the fields `pal` / `yal` / `ytb`, page alignment and the object kinds). Other tables' words differ from the slot by page alignment
   (`VsRelA.al`, `peAF_injA`); the pools, other tables and windows are other spec objects because their kinds differ
   (`ASIDPool` / `HighVSpace` vs `PageTable`) or by `specPtr`'s injectivity;
 * **`write_storePteA`**: FL4's `Store::write` of the slot (A64 P1's `LawfulStore.mem_wr`) against l4v's `store_pte
@@ -21,9 +22,13 @@ as `storePte` in `Fl4SpecA64/KHeap`) against FL4's descriptor write, and l4v's `
   (vmsize_of_level l, page_base)` exactly when FL4's descriptor there is a page or block descriptor (valid, bit 1
   iff the last level, below the root), else `None`.
 
-Hypotheses (not premises): `hD` (the slot is not an ASID-table, pool or window word: the footprint's disjointness,
-A64 P1's `HeapOK` / P2's `VsLayA` at the integration), `hal` (the footprint's alignment, `VsFootA.aligned`). No named
-premise. No `Fl4SpecA64` edit.
+**Gen 4 (ruling 14:37Z)**: the gen 3 hypotheses `hD` (slot off the ASID-table / pool / window words) and `hal`
+(footprint alignment) are narrowed to the ASID-table / kernel-state boundary: `hA : ¬ AsW ksb slot` and `hK :
+Aligned ksb` (`VsRelA.foot_alignedA`: the footprint is aligned with no bound on the objects, `4096 ∣ 2^64`;
+`waWin_valA`: a window's level-1 table `y + 4096` does not wrap).
+
+Hypotheses (not premises): `hA` (A64 P1's `HeapOK`: tables are off the kernel-state block), `hK` (the kernel-state
+base is aligned). No named premise. No `Fl4SpecA64` edit.
 -/
 import Fl4ProofsA64.P3.VsWalkA
 open Aeneas Aeneas.Std Result
@@ -161,27 +166,81 @@ theorem peAF_alignedA {p i : U64} (hp : p.val % 4096 = 0) (hi : i.val < 512) : A
 section frame
 variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {ksb : U64} {σ : Fl4SpecA64.State Unit}
 
+/-- An ASID-table word is an `AsW` word of A64 P1's `VsR` vocabulary. -/
+theorem atAF_asWA {kb hi : U64} (hh : hi.val < 128) : AsW kb (atAF kb hi) := by
+  refine ⟨core.num.U64.wrapping_add 772352#u64 (core.num.U64.wrapping_mul hi 8#u64), ?_, ?_, ?_, rfl⟩ <;>
+    simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits] <;>
+    omega
+
+/-- A window's level-1 table `y + 4096` does not wrap (gen 4: windows are 8 KiB-aligned, `VsRelA.yal`). -/
+theorem waWin_valA {y : U64} (h : 8192 ∣ y.val) : (core.num.U64.wrapping_add y 4096#u64).val = y.val + 4096 := by
+  have hb : y.val < 2 ^ 64 := y.bv.isLt
+  rw [wa_valm]
+  have e : (4096#u64 : U64).val = 4096 := rfl
+  rw [e]
+  omega
+
+theorem waWin_modA {y : U64} (h : 8192 ∣ y.val) : (core.num.U64.wrapping_add y 4096#u64).val % 4096 = 0 := by
+  rw [waWin_valA h]; omega
+
+/-- **The footprint is aligned** (gen 4) at an aligned kernel-state base: pools, tables and windows by `VsRelA`'s
+fields `pal` / `al` / `yal`, with no bound on the objects (`4096 ∣ 2^64`). -/
+theorem VsRelA.foot_alignedA {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) (hk : Aligned ksb) :
+    ∀ b, VsFootA Pp Tb Y ksb b → Aligned b := by
+  intro b h
+  cases h with
+  | asid hi hh =>
+    have hk' : ksb.val % 8 = 0 := hk
+    show _ % 8 = 0
+    unfold atAF
+    rw [wa_valm, wa_valm, wm8_valA (by omega)]
+    have e : (772352#u64 : U64).val = 772352 := rfl
+    rw [e]
+    omega
+  | pool p lo hp hl => exact peAF_alignedA (Nat.mod_eq_zero_of_dvd (R.pal p hp)) hl
+  | pt p i hp hi => exact peAF_alignedA (R.al_mod hp) hi
+  | high y i hy hi => exact peAF_alignedA (waWin_modA (R.yal y hy)) hi
+
+/-- **A table's word is no other footprint word** (gen 4) unless it is an ASID-table word: a pool word would make
+the pool and the table one object (page alignment, `peAF_injA`) of two kinds; a window word would put the window's
+level-1 table in `Tb` (`VsRelA.ytb`). -/
+theorem VsRelA.slot_offA {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {p i : U64} (hp : p ∈ Tb)
+    (hi : i.val < 512) (hA : ¬ AsW ksb (peAF p i)) : ∀ b, VsFootA Pp ∅ Y ksb b → b ≠ peAF p i := by
+  intro b h e
+  cases h with
+  | asid hi' hh => exact hA (e ▸ atAF_asWA hh)
+  | pool q lo hq hl =>
+    have hqp := (peAF_injA (Nat.mod_eq_zero_of_dvd (R.pal q hq)) (R.al_mod hp) hl hi e).1
+    obtain ⟨f, hkq, -⟩ := R.pool q hq
+    obtain ⟨t, hkp, -⟩ := R.pt p hp
+    rw [hqp, hkp] at hkq
+    cases hkq
+  | pt q j hq hj => simp at hq
+  | high y j hy hj =>
+    have hyp := (peAF_injA (waWin_modA (R.yal y hy)) (R.al_mod hp) hj hi e).1
+    exact R.ytb y hy (hyp ▸ hp)
+
 /-- **`VsRelA` across a descriptor store** (module docstring). -/
 theorem VsRelA.of_storePteA {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {p i w : U64}
     {t : Fl4SpecA64.PT} {pte : Fl4SpecA64.PTE} (hp : p ∈ Tb) (hi : i.val < 512)
     (hk : σ.kheap (specPtr p) = some (.archObj (.pageTable t))) (hw : PteRelA Tb Lv (Lv p) w pte)
-    (hD : ∀ b, VsFootA Pp ∅ Y ksb b → b ≠ peAF p i)
+    (hA : ¬ AsW ksb (peAF p i))
     (hm : ∀ b, VsFootA Pp Tb Y ksb b → b ≠ peAF p i → mem' b = mem b) (hm' : mem' (peAF p i) = w) :
     VsRelA Pp Tb Lv X Y mem' ksb (ptSetA σ (specPtr p) (Fl4SpecA64.ptUpd t i.bv pte)) where
-  table hi' hh := by rw [hm _ (.asid hi' hh) (hD _ (.asid hi' hh))]; exact R.table hi' hh
+  table hi' hh := by rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))]; exact R.table hi' hh
   tmem hi' hh h0 := by
-    rw [hm _ (.asid hi' hh) (hD _ (.asid hi' hh))] at h0 ⊢; exact R.tmem hi' hh h0
+    rw [hm _ (.asid hi' hh) (R.slot_offA hp hi hA _ (.asid hi' hh))] at h0 ⊢; exact R.tmem hi' hh h0
   pool q hq := by
     obtain ⟨f, hkq, hf⟩ := R.pool q hq
     have hne : specPtr q ≠ specPtr p := fun e => by rw [e, hk] at hkq; cases hkq
     refine ⟨f, ?_, fun lo hl => ?_⟩
     · rw [ptSetA_kheap, if_neg hne]; exact hkq
-    · rw [hm _ (.pool q lo hq hl) (hD _ (.pool q lo hq hl))]; exact hf lo hl
-  kind q hq lo hl := by rw [hm _ (.pool q lo hq hl) (hD _ (.pool q lo hq hl))]; exact R.kind q hq lo hl
+    · rw [hm _ (.pool q lo hq hl) (R.slot_offA hp hi hA _ (.pool q lo hq hl))]; exact hf lo hl
+  kind q hq lo hl := by rw [hm _ (.pool q lo hq hl) (R.slot_offA hp hi hA _ (.pool q lo hq hl))]; exact R.kind q hq lo hl
   asid0 h0 := by
-    rw [hm _ (.asid 0#u64 (by decide)) (hD _ (.asid 0#u64 (by decide)))] at h0 ⊢
+    rw [hm _ (.asid 0#u64 (by decide)) (R.slot_offA hp hi hA _ (.asid 0#u64 (by decide)))] at h0 ⊢
     have hq := R.tmem 0#u64 (by decide) h0
-    rw [hm _ (.pool _ 0#u64 hq (by decide)) (hD _ (.pool _ 0#u64 hq (by decide)))]
+    rw [hm _ (.pool _ 0#u64 hq (by decide)) (R.slot_offA hp hi hA _ (.pool _ 0#u64 hq (by decide)))]
     exact R.asid0 h0
   pt q hq := by
     obtain ⟨t0, hk0, ht0, he0⟩ := R.pt q hq
@@ -206,9 +265,12 @@ theorem VsRelA.of_storePteA {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y me
     have hne : specPtr y ≠ specPtr p := fun e => by rw [e, hk] at hky; cases hky
     refine ⟨l1, ?_, fun j hj => ?_⟩
     · rw [ptSetA_kheap, if_neg hne]; exact hky
-    · rw [hm _ (.high y j hy hj) (hD _ (.high y j hy hj))]; exact he j hj
+    · rw [hm _ (.high y j hy hj) (R.slot_offA hp hi hA _ (.high y j hy hj))]; exact he j hj
   lv := R.lv
   al := R.al
+  pal := R.pal
+  yal := R.yal
+  ytb := R.ytb
 
 end frame
 
@@ -221,8 +283,7 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 /-- **A descriptor write against `store_pte`** (module docstring). -/
 theorem write_storePteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {p i w : U64}
     {pte : Fl4SpecA64.PTE} (hp : p ∈ Tb) (hi : i.val < 512) (hw : PteRelA Tb Lv (Lv p) w pte)
-    (hD : ∀ b, VsFootA Pp ∅ Y (L.ksb s) b → b ≠ peAF p i)
-    (hal : ∀ b, VsFootA Pp Tb Y (L.ksb s) b → Aligned b) :
+    (hA : ¬ AsW (L.ksb s) (peAF p i)) (hK : Aligned (L.ksb s)) :
     st.write s (peAF p i) w = ok (L.wr s (peAF p i) w) ∧ ∃ σ',
       Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) pte σ = ({((), σ')}, False) ∧
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) w)) (L.ksb (L.wr s (peAF p i) w)) σ' := by
@@ -230,18 +291,17 @@ theorem write_storePteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
   have hsa := peAF_alignedA (R.al_mod hp) hi
   refine ⟨L.write_eq _ _ _, _, storePte_runA hk ht (R.al_mod hp) hi pte, ?_⟩
   rw [L.ksb_wr]
-  exact R.of_storePteA hp hi hk hw hD
-    (fun b hb hne => by rw [L.mem_wr _ _ _ _ hsa (hal b hb), if_neg (Ne.symm hne)])
+  exact R.of_storePteA hp hi hk hw hA
+    (fun b hb hne => by rw [L.mem_wr _ _ _ _ hsa (R.foot_alignedA hK b hb), if_neg (Ne.symm hne)])
     (by rw [L.mem_wr _ _ _ _ hsa hsa, if_pos rfl])
 
 /-- **The zero write of `unmap_page` / `unmap_page_table`** against `store_pte … InvalidPTE` (module docstring). -/
 theorem write_clearPteA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {p i : U64} (hp : p ∈ Tb)
-    (hi : i.val < 512) (hD : ∀ b, VsFootA Pp ∅ Y (L.ksb s) b → b ≠ peAF p i)
-    (hal : ∀ b, VsFootA Pp Tb Y (L.ksb s) b → Aligned b) :
+    (hi : i.val < 512) (hA : ¬ AsW (L.ksb s) (peAF p i)) (hK : Aligned (L.ksb s)) :
     st.write s (peAF p i) 0#u64 = ok (L.wr s (peAF p i) 0#u64) ∧ ∃ σ',
       Fl4SpecA64.storePte (Z := Unit) (ptTyA (Lv p)) (specPtr (peAF p i)) .invalidPTE σ = ({((), σ')}, False) ∧
       VsRelA Pp Tb Lv X Y (L.mem (L.wr s (peAF p i) 0#u64)) (L.ksb (L.wr s (peAF p i) 0#u64)) σ' :=
-  write_storePteA R hp hi (pteRelA_zero_inv Tb Lv (Lv p)) hD hal
+  write_storePteA R hp hi (pteRelA_zero_inv Tb Lv (Lv p)) hA hK
 
 end
 

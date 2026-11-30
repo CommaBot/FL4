@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 VS gen 1–3): **the A64 VSpace relation `VsRelA`** — FL4's AArch64 ASID table, ASID pools and
+P3 (aarch64, A64-P3 VS gen 1–4): **the A64 VSpace relation `VsRelA`** — FL4's AArch64 ASID table, ASID pools and
 Stage-1 page tables against `Fl4SpecA64`'s `arm_asid_table`, `ASIDPool` objects and 4-level `PageTable` objects
 (`AARCH64/VSpace`, `AARCH64/Structs`), with the `ArmHighVSpace` windows' level-1 tables (`Ext/ArmHighVSpace`), and
 the hardware-root tie `HwTieA` of the ghost `Z.hw`. The twin of x86's `P3/VsRel` (`VsRel`: ASID table and pools) and
@@ -27,7 +27,9 @@ roots `X` and high windows `Y` (`XSetsA`).
   of type `VSRootPT_T` at depth 0, `NormalPT_T` below, whose 512 entries are `PteRelA` at its depth), `high` (each
   window of `Y` is the spec's `ext (highVSpace l1)` whose 512 entries are its level-1 table's, `y + 4096`, at depth
   1), `lv` (depths at most 3), `al` (gen 3: every table of `Tb`, the Stage-1 roots included, is page-aligned,
-  `4096 ∣ p`; A64 P2's `VsLayA` alignment). Stage-2 roots' own entries are the next step (Stage-2 descriptor format, P1's
+  `4096 ∣ p`; A64 P2's `VsLayA` alignment), and (gen 4) `pal` (pools page-aligned, `bits::ASID_POOL = 12`), `yal`
+  (windows 8 KiB-aligned, `bits::HIGH_VSPACE = 13`, so `y + 4096` is page-aligned and `≠ y`), `ytb` (a window's
+  level-1 table `y + 4096` is no Stage-1 table of `Tb`). Stage-2 roots' own entries are the next step (Stage-2 descriptor format, P1's
   `QueueS2Ty`); `Stage2CoreA` already relates the objects.
 * **The footprint `VsFootA Pp Tb Y ksb`** (x86 `VsLay`'s words): the 128 ASID-table words, the 512 words of every
   pool, every table, and every window's level-1 table. Every such word is a word of A64 P1's `VsR ksb (VsPtA Pp Tb Y)`
@@ -54,6 +56,10 @@ passes it as a separate ghost `S1Tb ⊆ Tb`.
 page-aligned; `VsRelA.al_mod`), so the walk lemmas (`VsWalkA`) and the leaf helpers (`VsLeafA`) need no external
 alignment hypothesis. No statement here assumes FL4's RAM below l4v's 511 GiB window (ruling: relations are relative
 to `specPtr`'s image).
+
+**Gen 4 (Architect ruling 14:37Z)**: new fields **`pal`**, **`yal`**, **`ytb`**, so a Stage-1 table word is off the
+pools and windows by construction (`VsLeafA`'s `VsRelA.slot_offA`); `w0` has no pools, tables or windows
+(`VsBootA` vacuous).
 
 No named premise (definitions and lemmas only; the physical-memory bound `paddr < 2^44`, PORTING.md's **[P]**, is a
 field of `PteRelA` to be established, not assumed). No `Fl4SpecA64` edit.
@@ -175,6 +181,9 @@ structure VsRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (mem : U64
     ∀ i : U64, (h : i.val < 512) → PteRelA Tb Lv 1 (mem (peAF (wa y 4096#u64) i)) (l1 ⟨i.val, h⟩)
   lv : ∀ p ∈ Tb, Lv p ≤ 3
   al : ∀ p ∈ Tb, 4096 ∣ p.val
+  pal : ∀ p ∈ Pp, 4096 ∣ p.val
+  yal : ∀ y ∈ Y, 8192 ∣ y.val
+  ytb : ∀ y ∈ Y, wa y 4096#u64 ∉ Tb
 
 /-- A related table is page-aligned (the field `al`, as a remainder). -/
 theorem VsRelA.al_mod {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
@@ -275,6 +284,9 @@ theorem VsRelA.of_mem {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb 
     exact ⟨l1, hk, fun i hi => by rw [h _ (.high y i hy hi)]; exact he i hi⟩
   lv := R.lv
   al := R.al
+  pal := R.pal
+  yal := R.yal
+  ytb := R.ytb
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -308,6 +320,9 @@ theorem VsRelA.of_spec {mem : U64 → U64} {σ' : Fl4SpecA64.State Unit} (R : Vs
   high y hy := by rw [hk _ (Or.inr (Or.inr ⟨y, hy, rfl⟩))]; exact R.high y hy
   lv := R.lv
   al := R.al
+  pal := R.pal
+  yal := R.yal
+  ytb := R.ytb
 
 /-- The related objects are no CNodes. -/
 theorem VsRelA.not_cnode {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {p : Fl4SpecA64.ObjRef}
