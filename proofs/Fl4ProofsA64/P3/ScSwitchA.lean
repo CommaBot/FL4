@@ -15,10 +15,10 @@ P3 (aarch64, A64-P3-MCS gen 3): **`reschedule_required` and `possible_switch_to`
   `t` on its own core). The remote case refines the spec only in the target core's view (`Ext/MultiCore`'s
   per-core semantics, not modelled yet): it is stated as the view-preserving `possible_switch_to_remoteA`.
 
-Hypotheses in the x86 style (not premises): `ActReadyA` (l4v `valid_sched_action`'s refill part: x86 `ActReady`, the
-IPC line's `ActReady`, the spec's `reschedule_required` asserts it), `hsw` (a switch target is a TCB of the current
-core: A64 P1 `SchedQueuesInvX.action` + seL4's `possible_switch_to`, which sets it on the current core only),
-`hrun` (the target is runnable), `hon` / `hoff` (the core case). No named premise.
+Gen 4 (ruling 22:45Z items 2–3): `ActReadyA` is no longer a hypothesis but **`SchedSRA.actReady`** (from `SchedSRA.rd`,
+`actOn`, `scPart` and the SC relation's non-empty refills), and gen 3's `hsw` is `SchedSRA.hsw` (the `actOn` field);
+the lemmas that read `is_schedulable` take **`StEqA`** (FL4's state words; a projection of the IPC relations).
+Remaining hypotheses: `hrun` (the target is runnable), `hon` / `hoff` (the core case). No named premise.
 -/
 import Fl4ProofsA64.P3.ScEnqA
 open Aeneas Aeneas.Std Result

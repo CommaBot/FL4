@@ -24,6 +24,10 @@ ported), the `scheduleTcb` contract of the IPC line's `SchedOpsA` / `SchedOpsEA`
   most the action word (`WritesIn … (· = action word)`, from which the IPC footprints' `FootEq` follows) and
   `SchedSRA` holds of `stsActA σ (specPtr t)` after.
 
+Gen 4 (ruling 22:45Z): `sch` is the state-free **`SchedRelNoStA`** (`SchedRelA` without its state-code conjunct;
+`SchedRelA.noSt` / `SchedRelNoStA.withSt` with **`StEqA`**), and `SchedSRA` gains **`rd : RdA σ`** and **`actOn`** (a
+switch target is a TCB of the current core); `schedulable_eqA` / `schedule_tcb_refinesA` take `StEqA`.
+
 No named premise. `curOn` is the one field that is not a projection of `JAtZA` / P1's queue invariant: FL4's
 `migrate_tcb` may move the current thread's affinity mid-entry (open question for the join).
 -/
