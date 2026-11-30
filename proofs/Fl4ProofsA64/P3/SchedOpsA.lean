@@ -1,0 +1,546 @@
+/-
+P3 (aarch64, A64-P3-IPC gen 3): **the scheduler interface of the notification (and later endpoint) wake / block
+paths**, `SchedOpsA` / `SchedHypsA` (x86 `P3/NtfnSched`'s `SchedHyps` and `P3/NtfnRecv`'s `RecvHyps`, ported and
+split; the FL4 tails are the x86 text, extraction diffed).
+
+This is a **subsystem-composition interface**, not a premise of the refinement and not a permanent `[J]`: the
+notification proofs (`P3/NtfnWakeA`, `P3/NtfnBlockA`) are parametric in the relation `SR` of the other subsystems
+(scheduler queues and action, scheduling contexts, endpoints, ...) and in the contracts below; the A64 scheduler
+track proves them once (for `SR` := `JAtZA`'s `SchedRelA` / `SchedRestA` part) and discharges them for the
+Notification, Endpoint, Reply and Timer leaves alike.
+
+* `SchedHypsA st N T SR`: the laws of `SR` the notification code relies on:
+  - `stable`: `SR` ignores what the notification code changes itself (FL4 words of `NWrite`; the spec's `ntfn_obj`
+    and TCB state / user context, `NtfnStep`), when no thread is blocked (`NoBlock`);
+  - `notQueued`: a thread that is not runnable is in no ready queue and not in the release queue (l4v
+    `valid_ready_qs`, `valid_release_q`);
+  - `block`: blocking a thread in no queue, not the switch target and not idle keeps `SR` (only its state changes).
+* `SchedOpsA st ar N T SR`: each scheduler operation the paths call, with its relational contract and frame (FL4
+  keeps `NtfnStateRel`'s footprint, `FootEq`; the spec keeps `KView`; `SR` after):
+  - `scheduleTcb`: `sched::schedule_tcb t` against `set_thread_state_act t` (`stsAct`);
+  - `wakeTail`: `rustWakeTail` (`maybe_donate_sched_context`, `is_schedulable` / `possible_switch_to`,
+    `unblock_sporadic`) against `specWakeTail`;
+  - `cancelIpc`: `ipc::cancel_ipc t` of a receive-blocked TCB against `cancel_ipc t` (single outcome, TCB inactive);
+  - `recvTail` / `completeTail`: the SC tails of `receive_signal` / `complete_signal` on an active notification;
+  - `returnSc`: `maybe_return_sched_context` against `maybe_return_sc` after a block (`BlockStep`, `ActReady`).
+
+* `SchedOpsEA st T E R Bf SR` (namespace `Endp`): the same for the endpoint paths, over `EpStateRel` (x86
+  `P3/EpSched`'s `EpHyps`, plus the scheduler steps of `restart_thread_if_no_fault` / `cancel_badged_sends`):
+  - `stable`: `SR` ignores the endpoint code's own writes (`EWrite`) and spec steps (`EpStep`) (x86 `EpHyps.stable`);
+  - `scheduleTcb`: `schedule_tcb t` against `set_thread_state_act t`, keeping `EpStateRel`'s footprint;
+  - `restartTail`: `endpoint::unblock_sporadic t` then `possible_switch_to t` against the spec's sporadic check
+    then `possible_switch_to t`, for a restarted TCB in no endpoint queue (`rustRestartTail` / `specRestartTail`);
+  - `reschedule`: `reschedule_required` against `reschedule_required`.
+
+Objects are named by `specPtr` (`P3/PtrA`). Also the spec-side lemmas of the wake / block paths
+(`setThreadState_eq`, `tcbNtfnDequeue_eq`, `removeAll_map`, `NoBlock`). No named premise.
+-/
+import Fl4ProofsA64.P3.NtfnRecvA
+import Fl4ProofsA64.P3.EpQueueA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Notif
+open fl4_core_a64 Fl4ProofsA64.P1
+
+noncomputable section
+
+/-! ## The tails -/
+
+section Defs
+variable {S A : Type} (st : machine.Store S) (ar : machine.Arch A)
+
+/-- FL4's scheduler tail of a wake-up (notification.rs `send_signal`, after
+the badge is written). -/
+def rustWakeTail (s : S) (a : A) (t : obj.Tcb) (n : U64) : Result (S × A) := do
+  let (s4, a2) ← notification.maybe_donate_sched_context st ar s a t n
+  let b1 ← sched.is_schedulable st s4 t
+  let s5 ← if b1 then sched.possible_switch_to st s4 t else ok s4
+  let s6 ← notification.unblock_sporadic st s5 t
+  ok (s6, a2)
+
+/-- FL4's wake-up of `t` by `n` with `badge`, after the dequeue / cancel. -/
+def rustWake (s : S) (a : A) (t : obj.Tcb) (n badge : U64) : Result (S × A) := do
+  let s2 ← sched.set_thread_state st s t sched.TS_RUNNING
+  let s3 ← obj.Tcb.set_reg st t s2 layout.reg.BADGE badge
+  rustWakeTail st ar s3 a t n
+
+end Defs
+
+section SpecDefs
+open Fl4SpecA64 Fl4Spec
+
+/-- The spec's scheduler tail of a wake-up (Ipc_A `send_signal`,
+`update_waiting_ntfn`, after `as_user … setRegister`). -/
+def specWakeTail (t n : ObjRef) : SMonad Unit Unit := do
+  maybeDonateSc t n
+  let sched ← NonDet.gets (schedulable t)
+  NonDet.when sched <| possibleSwitchTo t
+  let scopt ← getTcbObjRef Tcb.tcbSchedContext t
+  ifSporadicCurScTestRefillUnblockCheck scopt
+
+/-- The spec's wake-up of `t` by `n` with `badge`. -/
+def specWake (t n : ObjRef) (badge : Badge) : SMonad Unit Unit := do
+  setThreadState t .running
+  asUser t <| setRegister badge_register badge
+  specWakeTail t n
+
+/-- A scheduling context whose head refill is ready and sufficient (l4v
+`released_sc`). -/
+def released (σ : State Unit) (y : SchedContext) : Prop :=
+  refillReady σ.curTime (refillHd y) = true ∧ refillSufficient 0 (refillHd y) = true
+
+/-- The thread states whose bound SC is kept released (l4v `valid_ready_qs`,
+`valid_sched_action`, `released_ipc_queues`: the notification- and
+endpoint-blocked states). -/
+def inClass (ts : ThreadState) : Prop := runnable ts = true ∨ (∃ n, ts = .blockedOnNotification n) ∨
+  (∃ e d, ts = .blockedOnSend e d) ∨ (∃ e r d, ts = .blockedOnReceive e r d)
+
+/-- **The states and faults whose bound SC is kept released**: `inClass`
+but for a sender with a timeout fault (l4v `released_ipc_queues`: a thread
+blocked on send needs `valid_sender_sc_tcb_at`, a released SC if bound, or a
+timeout fault and an active SC; the active SC of a blocked thread is
+`BlockedScActive`). A thread that `handle_timeout` blocks on its timeout
+handler's endpoint is such a sender: its SC was not released. -/
+def inClassR (ts : ThreadState) (f : Option Fault) : Prop :=
+  runnable ts = true ∨ (∃ n, ts = .blockedOnNotification n) ∨
+    (∃ e d, ts = .blockedOnSend e d ∧ ∀ b, f ≠ some (.timeout b)) ∨ (∃ e r d, ts = .blockedOnReceive e r d)
+
+theorem inClassR.cls {ts : ThreadState} {f : Option Fault} (h : inClassR ts f) : inClass ts := by
+  rcases h with h | h | ⟨e, d, h, -⟩ | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl ⟨e, d, h⟩))
+  · exact Or.inr (Or.inr (Or.inr h))
+
+/-- `inClassR` from `inClass` and no timeout fault when blocked on send. -/
+theorem inClassR_of {ts : ThreadState} {f : Option Fault} (h : inClass ts)
+    (hs : ∀ e d, ts = .blockedOnSend e d → ∀ b, f ≠ some (.timeout b)) : inClassR ts f := by
+  rcases h with h | h | ⟨e, d, h⟩ | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl ⟨e, d, h, hs e d h⟩))
+  · exact Or.inr (Or.inr (Or.inr h))
+
+/-- `inClassR` of a state of `inClass` not blocked on send. -/
+theorem inClassR_ns {ts : ThreadState} {f : Option Fault} (h : inClass ts) (hs : ∀ e d, ts ≠ .blockedOnSend e d) :
+    inClassR ts f :=
+  inClassR_of h fun e d e' => absurd e' (hs e d)
+
+/-- `inClassR` of a state of `inClass` without a timeout fault. -/
+theorem inClassR_nf {ts : ThreadState} {f : Option Fault} (h : inClass ts) (hf : ∀ b, f ≠ some (.timeout b)) :
+    inClassR ts f :=
+  inClassR_of h fun _ _ _ => hf
+
+/-- **Not a sender with a timeout fault** (the exemption of `inClassR`;
+l4v `valid_sender_sc_tcb_at`'s `is_timeout_fault`). -/
+def NotTmoS (x : Tcb) : Prop := ∀ e d b, x.tcbState = .blockedOnSend e d → x.tcbFault ≠ some (.timeout b)
+
+theorem inClassR_of_not {x : Tcb} (h : inClass x.tcbState) (hn : NotTmoS x) : inClassR x.tcbState x.tcbFault :=
+  inClassR_of h fun e d hs b => hn e d b hs
+
+theorem inClassR.notTmoS {x : Tcb} (h : inClassR x.tcbState x.tcbFault) : NotTmoS x := by
+  intro e d b hs hf
+  rcases h with h | ⟨n, h⟩ | ⟨e', d', h, h'⟩ | ⟨e', r, d', h⟩ <;> rw [hs] at h
+  · cases h
+  · cases h
+  · exact h' b hf
+  · cases h
+
+theorem NotTmoS.of_fault {x : Tcb} (h : x.tcbFault = none) : NotTmoS x := fun _ _ _ _ e => by rw [h] at e; cases e
+
+theorem NotTmoS.of_ns {x : Tcb} (h : ∀ e d, x.tcbState ≠ .blockedOnSend e d) : NotTmoS x :=
+  fun e d _ hs => absurd hs (h e d)
+
+/-- `inClassR` only reads the state, and the fault of a sender. -/
+theorem inClassR.congr {ts ts' : ThreadState} {f f' : Option Fault} (h : inClassR ts f) (hs : ts' = ts)
+    (hf : (∃ e d, ts = .blockedOnSend e d) → f' = f) : inClassR ts' f' := by
+  subst hs
+  rcases h with h | h | ⟨e, d, h, h'⟩ | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl ⟨e, d, h, by rw [hf ⟨e, d, h⟩]; exact h'⟩))
+  · exact Or.inr (Or.inr (Or.inr h))
+
+/-- Blocked on no notification and no endpoint (the blocked states of
+`inClass`). -/
+def NotIpcBlk (ts : ThreadState) : Prop :=
+  (∀ q, ts ≠ .blockedOnNotification q) ∧ (∀ e d, ts ≠ .blockedOnSend e d) ∧ (∀ e r d, ts ≠ .blockedOnReceive e r d)
+
+/-- A state of `inClass` blocked on nothing is runnable. -/
+theorem inClass_runnable {ts : ThreadState} (h : inClass ts) (hn : NotIpcBlk ts) : runnable ts = true := by
+  rcases h with h | ⟨q, rfl⟩ | ⟨e, d, rfl⟩ | ⟨e, r, d, rfl⟩
+  · exact h
+  · exact absurd rfl (hn.1 q)
+  · exact absurd rfl (hn.2.1 e d)
+  · exact absurd rfl (hn.2.2 e r d)
+
+/-- The idle state is blocked on nothing. -/
+theorem NotIpcBlk.idle : NotIpcBlk .idleThreadState := by
+  refine ⟨fun q e => ?_, fun e d h => ?_, fun e r d h => ?_⟩
+  · cases e
+  · cases h
+  · cases h
+
+/-- A runnable state is blocked on nothing. -/
+theorem NotIpcBlk.of_runnable {ts : ThreadState} (h : runnable ts = true) : NotIpcBlk ts :=
+  ⟨fun q e => (by rw [e] at h; cases h), fun e d h' => (by rw [h'] at h; cases h),
+    fun e r d h' => (by rw [h'] at h; cases h)⟩
+
+/-- The TCB at `p` has a released SC if bound to an active one and not in
+the release queue. -/
+def RelIfBound (σ : State Unit) (p : ObjRef) : Prop :=
+  ∀ x scp y n, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some scp →
+    σ.kheap scp = some (.schedContext y n) → scActive y = true → p ∉ σ.releaseQueue → released σ y
+
+/-- A notification step that blocks no thread: a TCB's state is unchanged or
+becomes runnable, from a state of `inClass` or with a released SC (never
+from the idle state). -/
+def NoBlock (σ σ' : State Unit) : Prop :=
+  ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) →
+    y.tcbState = x.tcbState ∨ (runnable y.tcbState = true ∧ x.tcbState ≠ .idleThreadState ∧
+      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p))
+
+/-- The thread is in no ready queue and not in the release queue (l4v
+`not_queued`, `not_in_release_q`). -/
+def NotQueued (σ : State Unit) (t : ObjRef) : Prop :=
+  (∀ d p, t ∉ σ.readyQueues d p) ∧ t ∉ σ.releaseQueue
+
+end SpecDefs
+
+section Defs
+variable {S A : Type} (st : machine.Store S) (ar : machine.Arch A)
+
+/-- FL4's tail of a receive on an active notification (after the
+notification is made idle). -/
+def rustRecvTail (s : S) (a : A) (t : obj.Tcb) (n : U64) : Result (S × A) := do
+  let (s3, a1) ← notification.maybe_donate_sched_context st ar s a t n
+  let i ← obj.Tcb.sc st t s3
+  let s4 ← sched.cur_sc st s3
+  let b1 ← core.cmp.PartialEq.ne.trait_default obj.Sc.Insts.CoreCmpPartialEqSc i s4
+  if b1
+  then
+    let b2 ← sporadic.sc_sporadic st s3 i
+    if b2
+    then
+      let s5 ← sporadic.unblock_check st s3 i
+      ok (s5, a1)
+    else ok (s3, a1)
+  else ok (s3, a1)
+
+/-- FL4's tail of `complete_signal`. -/
+def rustCompleteTail (s : S) (a : A) (t : obj.Tcb) (n : U64) : Result (S × A) := do
+  let (s3, a1) ← notification.maybe_donate_sched_context st ar s a t n
+  let i1 ← obj.Tcb.sc st t s3
+  let b2 ← sporadic.sc_sporadic st s3 i1
+  if b2
+  then
+    let i2 ← obj.Ntfn.sc st n s3
+    if i1 = i2
+    then
+      let s4 ← sched.cur_sc st s3
+      let b3 ← core.cmp.PartialEq.ne.trait_default obj.Sc.Insts.CoreCmpPartialEqSc i1 s4
+      if b3
+      then
+        let s5 ← sporadic.unblock_check st s3 i1
+        ok (s5, a1)
+      else ok (s3, a1)
+    else ok (s3, a1)
+  else ok (s3, a1)
+
+end Defs
+
+section SpecDefs
+open Fl4SpecA64 Fl4Spec
+
+/-- The spec's tail of `complete_signal`. -/
+def specCompleteTail (tptr ntfnptr : ObjRef) : SMonad Unit Unit := do
+  maybeDonateSc tptr ntfnptr
+  let scOpt ← getTcbObjRef Tcb.tcbSchedContext tptr
+  NonDet.maybeM (fun scp => do
+      let sc ← getSchedContext scp
+      NonDet.when sc.scSporadic <| do
+        let ntfnScp ← getNtfnObjRef Notification.ntfnSc ntfnptr
+        let curScPtr ← NonDet.gets fun s : State Unit => s.curSc
+        NonDet.when (scOpt = ntfnScp ∧ scp ≠ curScPtr) <| refillUnblockCheck scp)
+    scOpt
+
+/-- Hypothesis (l4v `valid_sched_action`, refill part): a schedulable
+switch-to candidate has an SC whose head refill is sufficient and ready. -/
+def ActReady (σ : State Unit) : Prop :=
+  ∀ t, σ.schedulerAction = .switchThread t → schedulable t σ = true →
+    ∃ x scp, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = some scp ∧
+      getScRefillSufficient (Z := Unit) scp 0 σ = ({(true, σ)}, False) ∧
+      getScRefillReady (Z := Unit) scp σ = ({(true, σ)}, False)
+
+/-- What blocking thread `t` on notification `n` changes (NtfnBlock.lean): the
+TCB's state (to one that is not runnable), the notification, possibly the
+scheduler action (to choose-new). -/
+def BlockStep (σ σ' : State Unit) (t n : ObjRef) : Prop :=
+  (σ'.schedulerAction = σ.schedulerAction ∨ σ'.schedulerAction = .chooseNewThread) ∧
+  σ'.curTime = σ.curTime ∧ σ'.releaseQueue = σ.releaseQueue ∧
+  (∀ p, p ≠ t → p ≠ n → σ'.kheap p = σ.kheap p) ∧
+  (∃ x y, σ.kheap n = some (.notification x) ∧ σ'.kheap n = some (.notification y)) ∧
+  (∃ x y, σ.kheap t = some (.tcb x) ∧ σ'.kheap t = some (.tcb y) ∧
+    y.tcbSchedContext = x.tcbSchedContext ∧ runnable y.tcbState = false)
+
+end SpecDefs
+
+/-! ## The interface -/
+
+section Hyps
+variable {S A : Type} (st : machine.Store S) (ar : machine.Arch A) [L : LawfulStore st]
+
+/-- `c` (FL4, from `s`) refines `m` (spec, from `σ`): the spec does not fail, FL4's outcome is matched by one of
+the spec's, FL4 keeps the footprint, the spec keeps `KView`, and `SR` holds after (x86 `TailRef`). -/
+def TailRef (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) {α : Type} (fst : α → S) (s : S)
+    (σ : Fl4SpecA64.State Unit) (c : Result α) (m : Fl4SpecA64.SMonad Unit Unit) : Prop :=
+  c ⦃ r => ¬ (m σ).2 ∧ ∃ σ', ((), σ') ∈ (m σ).1 ∧ FootEq N T (L.mem s) (L.mem (fst r)) ∧ KView σ σ' ∧
+    SR (fst r) σ' ⦄
+
+/-- **The laws of the other subsystems' relation `SR`** that the notification paths rely on (x86 `SchedHyps`'
+`stable` / `notQueued` / `block`; subsystem-composition interface, see the module docstring). -/
+structure SchedHypsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) : Prop where
+  /-- `SR` ignores the notification code's own writes and spec steps that block no thread. -/
+  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (NWrite N T) → NtfnStep σ σ' → NoBlock σ σ' → SR s' σ'
+  /-- A thread that is not runnable is in no queue (l4v `valid_ready_qs`, `valid_release_q`). -/
+  notQueued : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap (specPtr t) = some (.tcb x) →
+    Fl4SpecA64.runnable x.tcbState = false → NotQueued σ (specPtr t)
+  /-- Blocking a thread in no queue, not the switch target and not idle: only its TCB's state changes. -/
+  block : ∀ s s' σ σ' (t : U64), SR s σ → NotQueued σ (specPtr t) → RelIfBound σ (specPtr t) →
+    (∀ u, σ.schedulerAction = .switchThread u → u ≠ (specPtr t)) → (specPtr t) ≠ σ.idleThread →
+    WritesIn st s s' (NWrite N T) → NtfnStep σ σ' →
+    (∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → p ≠ (specPtr t) → y.tcbState = x.tcbState) →
+    SR s' σ'
+
+/-- **The scheduler operations of the notification wake / block paths, each with its relational contract and
+frame** (x86 `SchedHyps`' `scheduleTcb` / `wakeTail` / `cancelIpc` and `RecvHyps`; subsystem-composition
+interface, see the module docstring). -/
+structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) : Prop where
+  /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
+  scheduleTcb : ∀ s σ (t : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
+    sched.schedule_tcb st s t ⦃ s' => FootEq N T (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
+  /-- The scheduler tail of a wake-up (`maybe_donate_sched_context`, `possible_switch_to`, the sporadic unblock). -/
+  wakeTail : ∀ s (a : A) σ (t n : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
+    n ∈ N → σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running → NotQueued σ (specPtr t) →
+    TailRef st N T SR Prod.fst s σ (rustWakeTail st ar s a t n) (specWakeTail (specPtr t) (specPtr n))
+  /-- `ipc::cancel_ipc t` of a TCB blocked on a receive (single spec outcome, the TCB inactive after). -/
+  cancelIpc : ∀ s (a : A) σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
+    σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.receiveBlocked x.tcbState = true →
+    ipc.cancel_ipc st ar s a t ⦃ r => ∃ σ' x', Fl4SpecA64.cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
+      NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧ σ'.kheap (specPtr t) = some (.tcb x') ∧ x'.tcbState = .inactive ∧
+      RelIfBound σ' (specPtr t) ⦄
+  /-- The SC tail of `receive_signal` on an active notification. -/
+  recvTail : ∀ s (a : A) σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
+    NotQueued σ (specPtr t) → (∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) →
+    TailRef st N T SR Prod.fst s σ (rustRecvTail st ar s a t n) (specRecvTail (specPtr t) (specPtr n))
+  /-- The SC tail of `complete_signal` on an active notification. -/
+  completeTail : ∀ s (a : A) σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
+    NotQueued σ (specPtr t) → (∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) →
+    TailRef st N T SR Prod.fst s σ (rustCompleteTail st ar s a t n) (specCompleteTail (specPtr t) (specPtr n))
+  /-- `maybe_return_sched_context` after blocking `t` on `n`. -/
+  returnSc : ∀ s σ0 σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
+    ActReady σ0 → BlockStep σ0 σ (specPtr t) (specPtr n) → (specPtr t) ≠ σ.idleThread →
+    TailRef st N T SR id s σ (notification.maybe_return_sched_context st s n t)
+      (Fl4SpecA64.maybeReturnSc (specPtr n) (specPtr t))
+
+end Hyps
+
+/-! ## The spec side -/
+
+/-! ## The spec side -/
+
+section Spec
+open Fl4SpecA64 Fl4Spec
+variable {Z : Type}
+
+theorem assert_true {P : Prop} (h : P) (σ : State Z) : NonDet.assert P σ = ({((), σ)}, False) := by
+  simp [NonDet.assert, h]
+
+theorem stsAct_kheap (σ : State Z) (t : ObjRef) : (stsAct σ t).kheap = σ.kheap := by
+  unfold stsAct; split_ifs <;> rfl
+
+theorem stsAct_readyQueues (σ : State Z) (t : ObjRef) : (stsAct σ t).readyQueues = σ.readyQueues := by
+  unfold stsAct; split_ifs <;> rfl
+
+theorem stsAct_releaseQueue (σ : State Z) (t : ObjRef) : (stsAct σ t).releaseQueue = σ.releaseQueue := by
+  unfold stsAct; split_ifs <;> rfl
+
+theorem stsAct_curTime (σ : State Z) (t : ObjRef) : (stsAct σ t).curTime = σ.curTime := by
+  unfold stsAct; split_ifs <;> rfl
+
+theorem stsAct_idleThread (σ : State Z) (t : ObjRef) : (stsAct σ t).idleThread = σ.idleThread := by
+  unfold stsAct; split_ifs <;> rfl
+
+theorem stsAct_sa (σ : State Z) (t : ObjRef) :
+    (stsAct σ t).schedulerAction = σ.schedulerAction ∨ (stsAct σ t).schedulerAction = .chooseNewThread := by
+  unfold stsAct; split_ifs
+  · exact Or.inr rfl
+  · exact Or.inl rfl
+
+theorem KView.stsAct (σ : State Z) (t : ObjRef) : KView σ (stsAct σ t) := by
+  refine ⟨fun p x h => ?_, fun p x h => ⟨x, ?_, rfl, rfl, rfl⟩⟩ <;> rw [stsAct_kheap] <;> exact h
+
+theorem setThreadState_eq {σ : State Z} {p : ObjRef} {x : Tcb} (ts : ThreadState)
+    (hk : σ.kheap p = some (.tcb x)) :
+    setThreadState (Z := Z) p ts σ = ({((), stsAct (updK σ p (.tcb { x with tcbState := ts })) p)}, False) := by
+  unfold setThreadState
+  rw [nd_bind_one (threadSet_eq _ hk)]
+  exact setThreadStateAct_eq _ _
+
+/-- `removeAll` through an injective naming (stated for any `f`, so the kernel never unfolds `specPtr`). -/
+theorem removeAll_map_inj {f : U64 → ObjRef} (hf : ∀ a b, f a = f b → a = b) {xs : List U64} (h : xs.Nodup)
+    (d : U64) : removeAll (f d) (xs.map f) = (xs.erase d).map f := by
+  unfold removeAll
+  rw [h.erase_eq_filter, List.filter_map]
+  congr 1
+  apply List.filter_congr
+  intro y _
+  simp only [Function.comp, ne_eq, decide_not]
+  by_cases e : y = d
+  · subst e; simp
+  · have hne : f d ≠ f y := fun h' => e (hf _ _ h').symm
+    simp [e, hne]
+
+theorem removeAll_map {xs : List U64} (h : xs.Nodup) (d : U64) :
+    removeAll (specPtr d) (xs.map specPtr) = (xs.erase d).map specPtr :=
+  removeAll_map_inj (fun _ _ e => specPtr_inj e) h d
+
+/-- `tcb_ntfn_dequeue` of a member. -/
+theorem tcbNtfnDequeue_eq {σ : State Z} {p t : ObjRef} {x : Notification}
+    (hk : σ.kheap p = some (.notification x)) (ht : t ∈ ntfnQueueOf x) :
+    tcbNtfnDequeue (Z := Z) t p σ = ({((), updK σ p (.notification (ntfnObjUpdate (fun _ =>
+      match removeAll t (ntfnQueueOf x) with
+      | [] => Ntfn.idleNtfn
+      | _ => Ntfn.waitingNtfn (removeAll t (ntfnQueueOf x))) x)))}, False) := by
+  unfold tcbNtfnDequeue
+  rw [nd_bind_one (getNotification_eq hk), nd_pure_bind', nd_bind_one (assert_true ht σ), nd_pure_bind',
+    nd_pure_bind']
+  exact setNotification_eq _ hk
+
+theorem NoBlock.of {σ σ' : State Unit}
+    (h : ∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → y.tcbState = x.tcbState) :
+    NoBlock σ σ' := fun p x y h1 h2 => Or.inl (h p x y h1 h2)
+
+theorem NoBlock.ntfnUpd (σ : State Unit) (p : ObjRef) (y : Notification) :
+    NoBlock σ { σ with kheap := Function.update σ.kheap p (some (.notification y)) } := by
+  refine NoBlock.of fun q x z h1 h2 => ?_
+  by_cases e : q = p
+  · subst e; simp at h2
+  · simp only [Function.update_apply, e, ↓reduceIte] at h2; rw [h1] at h2; cases h2; rfl
+
+theorem NoBlock.tcbUpd {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x))
+    (ts : ThreadState) (a : ArchTcb)
+    (h : ts = x.tcbState ∨ (runnable ts = true ∧ x.tcbState ≠ .idleThreadState ∧
+      (inClassR x.tcbState x.tcbFault ∨ RelIfBound σ p))) :
+    NoBlock σ { σ with kheap := Function.update σ.kheap p (some (.tcb { x with tcbState := ts, tcbArch := a })) } := by
+  intro q x' z h1 h2
+  by_cases e : q = p
+  · subst e; rw [hk] at h1; cases h1; simp at h2; subst h2; exact h
+  · simp only [Function.update_apply, e, ↓reduceIte] at h2; rw [h1] at h2; cases h2; exact Or.inl rfl
+
+/-! `updK` forms of the step / no-block facts: at a state `σ` that is itself an `updK` / `stsAct` term, these keep
+the kernel's defeq check syntactic (the record-update forms make it unfold `stsAct`'s condition, which names
+`specPtr`, and recurse). -/
+
+theorem NtfnStep.tcbK {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (y : Tcb)
+    (hy : y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch }) : NtfnStep σ (updK σ p (.tcb y)) := by
+  have h := NtfnStep.tcb hk y.tcbState y.tcbArch
+  rw [← hy] at h
+  exact h
+
+theorem NtfnStep.ntfnK {σ : State Unit} {p : ObjRef} {x y : Notification} (hk : σ.kheap p = some (.notification x))
+    (h1 : y.ntfnBoundTcb = x.ntfnBoundTcb) (h2 : y.ntfnSc = x.ntfnSc) : NtfnStep σ (updK σ p (.notification y)) :=
+  NtfnStep.ntfn hk h1 h2
+
+theorem NoBlock.ntfnK (σ : State Unit) (p : ObjRef) (y : Notification) : NoBlock σ (updK σ p (.notification y)) :=
+  NoBlock.ntfnUpd σ p y
+
+theorem NoBlock.tcbK {σ : State Unit} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) (y : Tcb)
+    (hy : y = { x with tcbState := y.tcbState, tcbArch := y.tcbArch }) (h : y.tcbState = x.tcbState) :
+    NoBlock σ (updK σ p (.tcb y)) := by
+  have hb := NoBlock.tcbUpd hk y.tcbState y.tcbArch (Or.inl h)
+  rw [← hy] at hb
+  exact hb
+
+theorem NoBlock.recvPrefix {σ : State Unit} {t n : ObjRef} {xt : Tcb} (hkt : σ.kheap t = some (.tcb xt))
+    (hnt : n ≠ t) (r : Register) (v : Word) (y : Notification) :
+    NoBlock σ (updK (updK σ t (.tcb (setReg xt r v))) n (.notification y)) := by
+  refine NoBlock.of fun q x z h1 h2 => ?_
+  simp only [updK_kheap, Function.update_apply] at h2
+  by_cases e : q = n
+  · simp [e] at h2
+  · by_cases e2 : q = t
+    · subst e2; rw [hkt] at h1; cases h1; simp only [e, ↓reduceIte] at h2; cases h2; rfl
+    · simp only [e, e2, ↓reduceIte] at h2; rw [h1] at h2; cases h2; rfl
+
+theorem tsCode_six' {ts : ThreadState} (h : tsCode ts = 6) : ∃ m, ts = .blockedOnNotification m := by
+  rcases ts with _ | _ | _ | _ | _ | _ | _ | _ | ⟨⟨⟩⟩ <;> simp [tsCode] at h ⊢
+
+end Spec
+
+
+end
+
+end Fl4ProofsA64.P3.Notif
+
+/-! ## The endpoint side -/
+
+namespace Fl4ProofsA64.P3.Endp
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+
+noncomputable section
+
+section Defs
+variable {S : Type} (st : machine.Store S)
+
+/-- FL4's restart after the state word (endpoint.rs `restart_thread_if_no_fault`, no fault): the sporadic unblock,
+then the switch. -/
+def rustRestartTail (s : S) (t : obj.Tcb) : Result S := do
+  let s2 ← endpoint.unblock_sporadic st s t
+  sched.possible_switch_to st s2 t
+
+end Defs
+
+section SpecDefs
+open Fl4SpecA64 Fl4Spec
+
+/-- The spec's restart after `set_thread_state t Restart` (IpcCancel_A `restart_thread_if_no_fault`). -/
+def specRestartTail (t : ObjRef) : SMonad Unit Unit := do
+  let scOpt ← getTcbObjRef Tcb.tcbSchedContext t
+  ifSporadicCurScAssertRefillUnblockCheck scOpt
+  possibleSwitchTo t
+
+end SpecDefs
+
+section Hyps
+variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
+
+/-- `c` (FL4, from `s`) refines `m` (spec, from `σ`) on the endpoint side: the spec does not fail, FL4's outcome is
+matched by one of the spec's, FL4 keeps `EpStateRel`'s footprint, the spec keeps its `KView`, and `SR` holds. -/
+def TailRefE (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → Fl4SpecA64.State Unit → Prop) (s : S)
+    (σ : Fl4SpecA64.State Unit) (c : Result S) (m : Fl4SpecA64.SMonad Unit Unit) : Prop :=
+  c ⦃ s' => ¬ (m σ).2 ∧ ∃ σ', ((), σ') ∈ (m σ).1 ∧ FootEq T E R Bf (L.mem s) (L.mem s') ∧ KView σ σ' ∧ SR s' σ' ⦄
+
+/-- **The scheduler interface of the endpoint paths** (subsystem-composition interface, see the module docstring;
+x86 `EpHyps` plus the restart / reschedule steps). -/
+structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR : S → Fl4SpecA64.State Unit → Prop) :
+    Prop where
+  /-- `SR` ignores the endpoint code's own writes and spec steps. -/
+  stable : ∀ s s' σ σ', SR s σ → WritesIn st s s' (EWrite T E R Bf) → EpStep σ σ' → SR s' σ'
+  /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
+  scheduleTcb : ∀ s σ (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    sched.schedule_tcb st s t ⦃ s' => FootEq T E R Bf (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
+  /-- The sporadic unblock and the switch of a restarted TCB in no endpoint queue. -/
+  restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
+    (∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) →
+    TailRefE st T E R Bf SR s σ (rustRestartTail st s t) (specRestartTail (specPtr t))
+  /-- `sched::reschedule_required` refines `reschedule_required`. -/
+  reschedule : ∀ s σ, EpStateRel T E R Bf (L.mem s) σ → SR s σ →
+    TailRefE st T E R Bf SR s σ (sched.reschedule_required st s) Fl4SpecA64.rescheduleRequired
+
+end Hyps
+
+end
+
+end Fl4ProofsA64.P3.Endp

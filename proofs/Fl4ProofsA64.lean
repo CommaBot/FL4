@@ -965,3 +965,7 @@ import Fl4ProofsA64.P3.EpWriteA
 import Fl4ProofsA64.P3.EpQueueA
 import Fl4ProofsA64.P3.EpRegsA
 import Fl4ProofsA64.P3.EpMrsA
+import Fl4ProofsA64.P3.SchedOpsA
+import Fl4ProofsA64.P3.NtfnWakeA
+import Fl4ProofsA64.P3.NtfnBlockA
+import Fl4ProofsA64.P3.EpCancelA
