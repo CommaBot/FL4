@@ -35,6 +35,10 @@ the same `ksb` / `cpu`). **Changed statements (forced, strengthened):** `MapJA`'
 `P3/TabNewA`'s `pt_map_jTA` needs to carry `TabOffA` to the post state; `PtMapPostGA` / `PgMapRelGA` (gen 22) inherit
 it; the statements of `pt_map_refinesA`, `page_map_refinesA`, `pt_map_jA`, `page_map_jA` are unchanged.
 
+Gen 24 (ruling 21:50Z item 2): **`JAtZAX.of_sameS1A`**, the core of `JAtZAX.of_tabWriteA` (`SameA` / `SpecSameA` at
+`{Z with S1 := ∅}` in place of the one-word write; `JAtZAX.of_tabWriteA` now builds them and applies it, statement
+unchanged), shared with `P3/FinVsJA`'s Stage-1 unmap lift.
+
 Decode-site hypothesis: `TabOffA` (gen 21). No named premise.
 -/
 import Fl4ProofsA64.P3.FrontEndExtraA
@@ -91,43 +95,28 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {s s' : S} {a : A} {σ σ' :
   {m : Fl4SpecA64.McState}
 
 set_option maxHeartbeats 1000000 in
-/-- **`JAtZAX` across a write of one word of a table off the non-Stage-1 footprint** (module docstring). -/
-theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T : TabOffA (L := L) Z m s p)
-    (hi : i.val < 512) (hfa : ∀ w, FootA (L := L) { Z with S1 := ∅ } s w → Aligned w)
-    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
-    (hm : ∀ w, Aligned w → w ≠ peAF p i → L.mem s' w = L.mem s w)
-    (HG : SpecGlobA σ σ') (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
-    (hk : ∀ q, q ≠ specPtr p → σ'.kheap q = σ.kheap q)
-    (hpx : ∀ ko, σ'.kheap (specPtr p) = some ko → ¬ ExtObjA ko)
-    {S1' : Set U64} {Lv' : U64 → Nat}
+/-- (gen 24) **`JAtZAX` across a change that keeps the non-Stage-1 footprint and related objects** (`SameA` /
+`SpecSameA` at `{Z with S1 := ∅}`), at new Stage-1 ghosts given `VsRelA` and `ExtVsRelA` there: the core of
+`JAtZAX.of_tabWriteA` (one table word) and of `P3/FinVsJA`'s `JAtZAX.of_s1ClearA` (a Stage-1 unmap's outcome). -/
+theorem JAtZAX.of_sameS1A (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L) { Z with S1 := ∅ } s s')
+    (HS : SpecSameA { Z with S1 := ∅ } m σ σ') {S1' : Set U64} {Lv' : U64 → Nat}
     (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
     (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   obtain ⟨J, V, X, Y⟩ := J
-  have H : SameA (L := L) { Z with S1 := ∅ } s s' :=
-    ⟨hks, hcpu, fun w hw => hm w (hfa w hw) fun e => T.mem i hi (e ▸ hw)⟩
-  have HS : SpecSameA { Z with S1 := ∅ } m σ σ' :=
-    { toSpecGlobA := HG
-      kh := fun q hq => hk q (T.obj q hq)
-      ext := fun q ko e hx => by
-        by_cases hq : q = specPtr p
-        · subst hq; exact absurd hx (hpx ko e)
-        · rwa [hk q hq] at e
-      cdt := hcdt
-      orig := horig }
   have hT : TcbKeepA Z.T σ σ' := TcbKeepA.of_eq fun t ht => HS.t ht
   have hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c) := fun c hc => HS.c hc
   have R0 : SchedRestA (L := L) { Z with S1 := ∅ } s σ m :=
     ⟨J.rest.rq, J.rest.rqDom, J.rest.rel, J.rest.consumed, J.rest.repr, J.rest.curDom, J.rest.domTime, J.rest.prio,
       J.rest.scMem, J.rest.refillMax⟩
-  have hR := (R0.of_mem H.toN).of_spec hT hC HG
+  have hR := (R0.of_mem H.toN).of_spec hT hC HS.toSpecGlobA
   have J' : JAtZA (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
     { st := (StateRelA.of_mem (Z := { Z with S1 := ∅ }) J.st H).of_spec HS
       cdt := (CdtRelA.of_mem (Z := { Z with S1 := ∅ }) J.cdt H).of_spec HS
-      sch := (SchedRelA.of_mem (Z := { Z with S1 := ∅ }) J.sch H.toN).of_spec hT hC HG
+      sch := (SchedRelA.of_mem (Z := { Z with S1 := ∅ }) J.sch H.toN).of_spec hT hC HS.toSpecGlobA
       ar := J.ar
-      place := by rw [hks]; exact J.place
-      irq := (IrqRelA.of_mem (Z := { Z with S1 := ∅ }) J.irq H.toN).of_spec HG
+      place := by rw [H.ksb]; exact J.place
+      irq := (IrqRelA.of_mem (Z := { Z with S1 := ∅ }) J.irq H.toN).of_spec HS.toSpecGlobA
       rest := ⟨hR.rq, hR.rqDom, hR.rel, hR.consumed, hR.repr, hR.curDom, hR.domTime, hR.prio, hR.scMem,
         hR.refillMax⟩
       thT := J.thT
@@ -136,7 +125,7 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
       idleC := fun c hc => by rw [(H.toN.node hc).2.2.2]; exact J.idleC c hc
       curT := fun c hc => by rw [(H.toN.node hc).1]; exact J.curT c hc
       cscC := fun c hc => by rw [(H.toN.node hc).2.2.1]; exact J.cscC c hc
-      ksFit := by rw [hks]; exact J.ksFit
+      ksFit := by rw [H.ksb]; exact J.ksFit
       scOffD := J.scOffD
       cv := fun y hy => by rw [H.cap (Or.inl hy)]; exact J.cv y hy
       vs := VR
@@ -159,6 +148,31 @@ theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T :
       fun y hy q mp asid e => Y.cap y hy q mp asid (by rw [← H.cap (Or.inl hy)]; exact e)⟩
     rw [HS.kh _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, rfl⟩))))))]
     exact Y.obj r hr
+
+/-- **`JAtZAX` across a write of one word of a table off the non-Stage-1 footprint** (module docstring). -/
+theorem JAtZAX.of_tabWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (T : TabOffA (L := L) Z m s p)
+    (hi : i.val < 512) (hfa : ∀ w, FootA (L := L) { Z with S1 := ∅ } s w → Aligned w)
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
+    (hm : ∀ w, Aligned w → w ≠ peAF p i → L.mem s' w = L.mem s w)
+    (HG : SpecGlobA σ σ') (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
+    (hk : ∀ q, q ≠ specPtr p → σ'.kheap q = σ.kheap q)
+    (hpx : ∀ ko, σ'.kheap (specPtr p) = some ko → ¬ ExtObjA ko)
+    {S1' : Set U64} {Lv' : U64 → Nat}
+    (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
+  have H : SameA (L := L) { Z with S1 := ∅ } s s' :=
+    ⟨hks, hcpu, fun w hw => hm w (hfa w hw) fun e => T.mem i hi (e ▸ hw)⟩
+  have HS : SpecSameA { Z with S1 := ∅ } m σ σ' :=
+    { toSpecGlobA := HG
+      kh := fun q hq => hk q (T.obj q hq)
+      ext := fun q ko e hx => by
+        by_cases hq : q = specPtr p
+        · subst hq; exact absurd hx (hpx ko e)
+        · rwa [hk q hq] at e
+      cdt := hcdt
+      orig := horig }
+  exact J.of_sameS1A H HS VR ER
 
 /-! ## Small frames (gen 22) -/
 

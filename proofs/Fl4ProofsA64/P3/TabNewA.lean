@@ -19,6 +19,10 @@ the post state. x86 has no counterpart (x86's tables are placed by `TopPlaced` i
   at the post state and the new ghosts — the shape of `hTO` for the next lift. From `MapJA`'s `ksb` / `cpu`
   (gen 23) by `TabOffA.liftA`.
 
+* (gen 24, ruling 21:50Z item 3) **`page_map_jTA`** (the chaining form of `page_map_jA`): the page map keeps the
+  ghosts, so the outcome (`PgMapJTA`) is `page_map_jA`'s plus `TabOffA` for every table of `Z.S1` at the post state
+  (`PgMapRelGA.liftTA`: `MapJA`'s `ksb` / `cpu` and `TabOffA.of_ksA`).
+
 No named premise. Decode-site hypotheses: `TabOffA` (gen 21), `NewTabA` (new, the residual above). No existing
 statement changed.
 -/
@@ -212,6 +216,59 @@ theorem tabOff_insNewA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
   rcases Set.mem_insert_iff.1 hq with rfl | h
   · exact tabOff_newA E RS UP hS2 hY N
   · exact hTO q h
+
+
+/-! ## The chaining form of `page_map_jA` (gen 24) -/
+
+/-- (gen 24) **`PgMapJA` with `TabOffA` at the post state** (module docstring): the page map keeps the ghosts, so
+every Stage-1 table stays off the footprint at the post state. -/
+def PgMapJTA (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
+    (m : Fl4SpecA64.McState) (σ : Fl4SpecA64.State Unit)
+    (D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.ArchInvocation × Fl4SpecA64.State Unit) × Prop)
+    (s : S) (a : A) (r : Result (core.result.Result Unit error.Exc × S × A)) : Prop :=
+  (∃ e e', r = ok (.Err e, s, a) ∧ D = ({(.error e', σ)}, False) ∧ VsErrRelA e e') ∨
+  ∃ s' iv, D = ({(.ok (.invokePage iv), σ)}, False) ∧ ∃ σ1,
+    Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧ ∃ σ',
+      (([] : List Fl4SpecA64.Data), σ') ∈ (Fl4SpecA64.performPageInvocation (Z := Unit) iv σ1).1 ∧
+      r ⦃ x => ∃ a', x = ((.Ok () : core.result.Result Unit error.Exc), s', a') ∧
+        JAtZAX (L := L) AR Z s' a' σ' m ∧ TreeA st OS Z.G.chains Z.G.par s' ∧
+        ∀ q ∈ Z.S1, TabOffA (L := L) Z m s' q ⦄
+
+theorem PgMapRelGA.liftTA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {OS : Set U64}
+    {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.ArchInvocation × Fl4SpecA64.State Unit) × Prop}
+    {r : Result (core.result.Result Unit error.Exc × S × A)} (ha : AR a Z.hw)
+    (hT : TreeA st OS Z.G.chains Z.G.par s)
+    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q)
+    (h : PgMapRelGA (L := L) ar AR Z OS m σ D s a r) : PgMapJTA (L := L) ar AR Z OS m σ D s a r :=
+  h.imp_right fun ⟨s', hF, iv, h2, σ1, h3, σ', h4, _, h6⟩ => ⟨s', iv, h2, σ1, h3, σ', h4,
+    WP.spec_mono (hF.arA K ha) fun _ ⟨a', hx, ha'⟩ => by
+      obtain ⟨J, T, hk, hc⟩ := h6 a' ha' hT hnul hTO trivial
+      exact ⟨a', hx, J, T, fun q hq => (hTO q hq).of_ksA hk hc⟩⟩
+
+/-- (gen 24) **Stage-1 `ARMPageMap` with `JAtZAX` and `TabOffA` after it** (module docstring): `page_map_jA`'s
+hypotheses, and `TabOffA` for every Stage-1 table at the post state (`MapJA`'s `ksb` / `cpu`, `TabOffA.of_ksA`). -/
+theorem page_map_jTA (ar : machine.Arch A) (K : ArchKeepsA ar AR)
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
+    {fp asid0 va0 rt : U64} {sz : capability.FrameSize} {dev mp : Bool}
+    (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp false asid0 va0)
+    (FP : FrPlA sz fp mp asid0)
+    (slbl : Fl4SpecA64.Data) (hl : Fl4SpecA64.invocationType slbl = .archInvocationLabel .armPageMap)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x) (call : Bool)
+    (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
+    (hS1 : ∀ p l mp' asid va, capAtA (L.mem s) x0 ≠ .Ept p l mp' asid va)
+    (hHi : ∀ p mp' asid, capAtA (L.mem s) x0 ≠ .HighVSpace p mp' asid)
+    (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
+    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) :
+    PgMapJTA (L := L) ar AR Z OS m σ ((Fl4SpecA64.decodeFrameInvocation (Z := Unit) slbl (args.map UScalar.bv) cte
+        (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid0 va0)) exs).run σ) s a
+      (vspace.decode_frame st ar s a fl4_abi.label.ARMPageMap length (cslotAddrA cte)
+        (.Frame fp sz rt dev mp false asid0 va0) call buf extra) :=
+  (page_map_refinesGA ar E RS cte hab hos hcap FP slbl hl length buf args hlen hargs call x0
+    hx0 exs hex hS1 hHi).liftTA K E.j.1.ar hT hnul hTO
 
 end
 
