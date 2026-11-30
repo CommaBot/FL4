@@ -231,7 +231,7 @@ theorem UtDecP.restart {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {
     cdt.ensure_no_children.noDesc R.os hT R.src R.cap hrev he
   have ksym : OSKeep st OS s2 s0 := fun y hy =>
     ⟨(k y hy).1.symm, (k y hy).2.1.symm, (k y hy).2.2.1.symm, (k y hy).2.2.2.symm⟩
-  exact ⟨Ac, Q, Rq, q, k, w, hv.2.1, q2, hDb2, StZ.restart R.heap R.os q R.stz k w, R.fr.keepO k, R.cz.keepO k,
+  exact ⟨Ac, Q, Rq, q, k, w, hv.2.1, q2, hDb2, StZ.restart R.heap R.os q R.stz k w, R.fr.keepO k, R.cz.keepO k w.1,
     hb2.1, by rw [k.capA R.src]; exact R.cap, by rw [w.1]; exact R.wu, hnd0,
     fun G par hT => hnd0 G par (hT.keepO ksym)⟩
 
@@ -385,7 +385,7 @@ theorem untyped.retype.stZFCRUG (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aene
   have hnode2 : RegionOffNodes st Cs s2 p.val (p.val + 2 ^ sb.val) := by
     unfold RegionOffNodes LawfulStore.nodeBase at hnode0 ⊢; rw [w.1]; exact hnode0
   have hRk2 : ResetOK st H Cs s2 slot p sb fi false := ⟨by rw [capA_eq, hcs2], hpal, hfit, P2, hnode2, hsz⟩
-  obtain ⟨hxO, -, -, -, -, -, hnull⟩ := reset_startS hSt2.1 hsrc hcs2 hnd2
+  obtain ⟨hxO, -, -, -, -, -, hnull⟩ := reset_startS hSt2.1 hsrc hcs2 hnd2 (not_islN_region q2 hnode2)
   obtain ⟨hn, hus, hval⟩ := untyped.retype_size.okA ers
   have hz : (zA nt.val us).val < 64 := by rw [← hval]; exact hv64
   have hAr : UtAr (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb 0#u64 false aligned nt us dest off win :=

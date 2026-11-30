@@ -187,7 +187,7 @@ theorem sym_end {H1 H' : Heap} {OS1 : Set U64} {ia ie lo hi : Nat} {s0 s1 s' : S
       · exact Or.inr ⟨(newKind_kind hk).1 rfl, j, hj, rfl⟩
   refine ⟨?_, YieldS.grow (T1 := H1.tcbs) (Sc1 := H1.scs)
     (Y.yld.sub hsub fun c ⟨z, hz⟩ => ⟨z, U.sub c _ hz⟩) U.kt.2.1 U.kt.2.2
-    (fun t ht => (hTn t ht).imp_right fun ⟨h1, i, hi, e⟩ => by rw [e]; exact (X3 i hi h1).2.2.2)
+    (fun t ht => (hTn t ht).imp_right fun ⟨h1, i, hi, e⟩ => by rw [e]; exact (X3 i hi h1).2.2.2.1)
     (fun c ⟨z, hz⟩ => by
       cases hc1 : H1 c with
       | none => exact Or.inr (crt_sc0 U.A U.E U.ex c z hz hc1)

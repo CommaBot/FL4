@@ -92,7 +92,7 @@ def RegionD (H : Heap) (lo hi : Nat) (q : U64) : Prop :=
 (P3's: kernel memory is never untyped memory). -/
 def RegionOffNodes (st : machine.Store S) [L : LawfulStore st] (Cs : Set U64) (s : S) (lo hi : Nat) : Prop :=
   (∀ c ∈ Cs, L.nodeBase s c + 4288 ≤ lo ∨ hi ≤ L.nodeBase s c) ∧
-    ((L.ksb s).val + 223488 ≤ lo ∨ hi ≤ (L.ksb s).val)  -- a64: 13568->223488
+    ((L.ksb s).val + 788736 ≤ lo ∨ hi ≤ (L.ksb s).val)  -- a64: 13568->223488; gen 129: the whole `ks::SIZE`
 
 /-- An untyped cap's size and free index (P3's `valid_untyped`/`valid_cap`:
 at least x64's `MIN_UNTYPED_BITS` = 4 bits, below 64, the free index within

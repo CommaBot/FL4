@@ -25,6 +25,10 @@ tail takes P1's [J] `RunVcpuInv` at the entry state (`hRVs`) and after `handle_i
 
 * `hRVa` [P] (`RunVcpuInv` after `handle_interrupt` on a waking fire run, as `irq_localPathP`'s);
 * `hRVe` [J] (`RunVcpuInv` at every entry state: P1's existing premise, `P1/RunVcpu.lean`).
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread.
 -/
 import Fl4ProofsA64.P2.FootTimerFireSy
 import Fl4ProofsA64.P2.FootTimerIrqLPP
@@ -224,9 +228,9 @@ theorem irq_acc_fire_wk2 (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a 
         ⟨held_core (ftree_own hL hT hy ha (k := 3528#u64) (by simp) (by simp) (by simp)),
           field_aligned (hT y hy) (by simp) (by simp)⟩ X v)
       hW hAff
-      (fun y hy K h1 h2 h3 ht hg => ⟨loc_rd_own hI hL (Or.inr (Or.inl ⟨y, hy, K, h1, h2, h3, ht, hg, rfl⟩)),
+      (fun y hy K h1 h2 h3 ht hg _ => ⟨loc_rd_own hI hL (Or.inr (Or.inl ⟨y, hy, K, h1, h2, h3, ht, hg, rfl⟩)),
         field_aligned (hT y hy.1) h2 h3, hL.nu_tcb hy.1 h1 h2⟩)
-      (fun y hy K h1 h2 h3 hga ht hg _ _ =>
+      (fun y hy K h1 h2 h3 hga ht hg _ _ _ =>
         ⟨loc_wr_own hI hL (Or.inr (Or.inl ⟨y, hy, K, h1, h2, h3, hga, ht, hg, rfl⟩)),
           field_aligned (hT y hy.1) h2 h3⟩)
       (fun q hq hc b ha hb => ⟨loc_rd_own hI hL (Or.inr (Or.inr ⟨q, hq, hc, hb⟩)), ha, hL.nu_sc hq hb⟩)
@@ -236,7 +240,7 @@ theorem irq_acc_fire_wk2 (hA : P0.ArchTotal ar) (hK : RegionOK K) {s s' : S} {a 
         have ha := field_aligned (hT y hy) (K := k) (by omega) (by omega)
         exact ⟨⟨o.2, ha, hL.nu_held o.1⟩, ⟨o.1, ha⟩⟩)
       ⟨rperm_none hL.dom _, hL.domA, hL.domU⟩
-      (fun X y v hy _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))
+      (fun X y v hy _ _ _ _ => PathObl.GWr.write (g := guard st (MaxR K st lk s) (MaxW K st lk s))
         ⟨loc_wr_own hI hL (Or.inr (Or.inl ⟨y, hy, 3328#u64, by simp, by simp, by simp, g3328, t3328, f3328,
           stA_eq _⟩)), by rw [stA_eq]; exact field_aligned (hT y hy.1) (by simp) (by simp)⟩ X v)
       ((hPL s).1 pn0) (hPL s).2.1
@@ -322,7 +326,7 @@ theorem irq_move_fire_wk2 (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Us
       exact stepOK_state hK hUO (heap _ hcT) haff (by rw [m_aff _ hcT]; exact hok.aff)
         (fun hq => absurd hq (by rw [← es, hX]; simp [QueuedState, sched.TS_RESTART]))
         (fun hq => absurd hq (by simp [QueuedState, sched.TS_RUNNING])))
-  have hSW : StW st gS T (lk s) s := fun X y v hy haff hq0 hv => gd_write (by
+  have hSW : StW st gS T (lk s) s := fun X y v hy _ haff hq0 hv => gd_write (by
     show StWrOK st K m (L.cpu s) (lk s) X (stA y) v
     unfold StWrOK
     rw [es]
@@ -374,8 +378,8 @@ theorem irq_move_fire_wk2 (hA : P0.ArchTotal ar) (hK : RegionOK K) (hUO : E2E.Us
           unfold StWrOK
           rw [hdd y hy ha]
           exact stepOK_deadline hK hUO (heap y hy) ha1 (by rw [m_aff y hy]; exact ha0) hc))
-        hW hAff (fun _ _ _ _ _ _ _ _ => trivial)
-        (fun y hy k h1 h2 h3 hga ht _ n1 n2 x v => stepOK_nondec hK hUO (field_aligned (hT y hy.1) h2 h3)
+        hW hAff (fun _ _ _ _ _ _ _ _ _ => trivial)
+        (fun y hy k h1 h2 h3 hga ht _ n1 n2 _ x v => stepOK_nondec hK hUO (field_aligned (hT y hy.1) h2 h3)
           (locw_nondec hK hT hL hy.1 h1 h2 hga ht n1 n2))
         (fun _ _ _ _ _ _ => trivial)
         (fun q hq _ b ha hb h16 x v => stepOK_nondec hK hUO ha (scw_nondec hK hL hq hb h16))

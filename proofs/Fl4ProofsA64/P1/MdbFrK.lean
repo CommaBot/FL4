@@ -25,6 +25,8 @@ deletion loop as a state invariant.
   `LoopMZ.nhQ`, `hFw` by MdbNHO's `HW.off`).
 
 No named premise; new definitions and theorems only. The old `…VZ` tops (with `hFw`) are unchanged.
+(gen 100) `threadQETMVF` / `threadQETRMVF`: `p ∉ BufS H.tcbs` from `HeapOK` (**`thread_notBufS`**), the deleted
+slot's `hxB : x ∉ BufS H.tcbs` a hypothesis (MdbBufH's `BufHold` is downstream).
 -/
 import Fl4ProofsA64.P1.MdbCapI
 open Aeneas Aeneas.Std Result
@@ -96,7 +98,7 @@ theorem cdt.cap_swap_for_delete.fr {Hf : Heap} (hO : OSOK T Ω Sg OS) {s : S} (h
   cdt.cap_swap_for_delete.ci (P := FrP Hf) hO hS hx1 hx2 hs1 hs2 h
 
 section steps
-variable {D Fp Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {D Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 1000000 in
@@ -105,9 +107,9 @@ theorem LoopMZ.frM {M : S → Prop} {Hf : Heap} (hP : P0.ArchTotal ar) (hO : OSO
     (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D) {s0 : S}
     (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt) (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
-    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    (hM : LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t) M) (hMS : ∀ s, M s → MdbS st OS s) :
-    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs Fp Ty (L.ksb s0))
+    LoopMZ st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0))
       (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t) (fun s => M s ∧ FrameOK st Hf OS s) :=
   LoopMZ.ciM (P := FrP Hf) (FrP.null Hf) (FrP.zombie Hf) hP hO hA hV hDO hDC hR hK hTy hW hIO hap hM hMS
 
@@ -141,7 +143,7 @@ theorem DelZF.fin (hH : HeapOK H) {s0 s s' : S}
   exact ⟨m1, hv.of_ub (fun _ _ e => e) u, UtZeroA.ofNH hz w hFw u, hK.of_ub (h'.ksb.trans h.ksb.symm) u, f⟩
 
 section zq
-variable {D Fp : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {D : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 1000000 in
@@ -154,7 +156,7 @@ theorem cdt.delete.zqIGTmdbSTVF (hP : P0.ArchTotal ar) (hH : HeapOK H)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
-    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs Fp I Is s) (hX : XQ st K Vc D H.scs Fp I Is x s)
+    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs H.tcbs I Is s) (hX : XQ st K Vc D H.scs H.tcbs I Is x s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hd : DelZF st H Cs OS s) :
     cdt.delete st ar s a x true ⦃ r =>
@@ -176,12 +178,12 @@ theorem cdt.delete_deferred.zqGmdbSTVF (hP : P0.ArchTotal ar) (hH : HeapOK H)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s) (hy : y ∈ D)
-    (hD : DomQ st K Vc D H.scs Fp I Is s)
+    (hD : DomQ st K Vc D H.scs H.tcbs I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hd : DelZF st H Cs OS s) :
     cdt.delete_deferred st ar s a y ⦃ r =>
       JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 r.2.1 ∧
-        DomQ st K Vc D H.scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+        DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
         L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ DelZF st H Cs OS r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete_deferred.zqGMZ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
     (LoopMZ.frM hP hO hA hV hDO hDC hR hK hTy hW hIO hap
@@ -192,8 +194,15 @@ theorem cdt.delete_deferred.zqGmdbSTVF (hP : P0.ArchTotal ar) (hH : HeapOK H)
 end zq
 
 section del
-variable {D Fp : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+variable {D : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
 variable {A : Type _} {ar : machine.Arch A}
+
+/-- (gen 100) **A thread cap's object is no IPC-buffer slot** (`DelCapOK`: `p ∈ H.tcbs`; QueueZombieB's
+`tcb_notBufS`). -/
+theorem thread_notBufS (hH : HeapOK H) {s0 s : S}
+    (h : JV st H.tcbs Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x p : U64} (hx : x ∈ OS)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) : p ∉ BufS H.tcbs :=
+  tcb_notBufS hH (((h.1.2 x hx).1 _ (by rw [DPF.slot_cap_dec] at hc; exact hc)).1.2.2.2.2.2 p rfl)
 
 /-- The `S2Q` loop field the four MdbFinR tops run (`FinKT` / `TyK` given). -/
 theorem LoopMZ.frS2 {Ty : S → Prop} {K : capability.Cap → Prop} (hP : P0.ArchTotal ar)
@@ -203,7 +212,7 @@ theorem LoopMZ.frS2 {Ty : S → Prop} {K : capability.Cap → Prop} (hP : P0.Arc
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) (s : S) :
     LoopMZ st ar OS D (JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) (fun s x p t => ZrA st OS s x p t ∧ ZrT st s x p t)
       (fun s' => ((((MdbST st OS s' ∧ UtRev st OS s') ∧ UBm st OS s s') ∧
         NHK st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub s s') ∧ FrameOK st H OS s')) :=
   LoopMZ.frM hP hO hA hV hDO hDC hR hK hTy hW hIO hap
@@ -222,8 +231,8 @@ theorem cdt.delete.zqETMVF (hP : P0.ArchTotal ar) (hPl : ArchPlat ar) (hH : Heap
     {a : A} {x : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
     (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st S2Q Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s) (hd : DelZF st H Cs OS s) :
     cdt.delete st ar s a x true ⦃ r =>
       JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 r.2.1 ∧
@@ -245,15 +254,15 @@ theorem cdt.delete.threadQETMVF (hP : P0.ArchTotal ar) (hPl : ArchPlat ar) (hH :
     {a : A} {x p : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
     (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hxB : x ∉ BufS H.tcbs)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) (hd : DelZF st H Cs OS s) :
     cdt.delete st ar s a x true ⦃ r =>
       JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 r.2.1 ∧
         VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ∧ DelZF st H Cs OS r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.threadQETG hP hPl hO hA hV hDO hDC hPp hTb hTe hR hHr hS hW hIO hap h hx hxI hD hN hY h2
-    hc hid hpF hcov
+    hc hid (thread_notBufS hH h hx hc) hxB hcov
     (LoopMZ.frS2 hP hO hA hV hDO hDC hR (finKT_s2 hP hPl hR hPp hTb hTe hHr hS) (tyk_s2 hPp hTb hTe hHr hS)
       hW hIO hap s) hd.start)
     fun _ ⟨j, y, z, m⟩ => ⟨j, y, z, DelZF.fin hH h j hUb hd m⟩
@@ -270,8 +279,8 @@ theorem cdt.delete.zqETRMVF (hP : P0.ArchTotal ar) (hPl : ArchPlat ar) (hH : Hea
     {a : A} {x : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
     (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) s)
+    (hX : XQ st S2Q Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s) (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s)
     (hd : DelZF st H Cs OS s) :
     cdt.delete st ar s a x true ⦃ r =>
@@ -298,16 +307,16 @@ theorem cdt.delete.threadQETRMVF (hP : P0.ArchTotal ar) (hPl : ArchPlat ar) (hH 
     {a : A} {x p : U64}
     (h : JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
     (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
+    (hD : DomQ st S2Q Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) s) (hN : IrqN st (L.ksb s0) s)
     (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s) (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
+    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hxB : x ∉ BufS H.tcbs)
     (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) (hd : DelZF st H Cs OS s) :
     cdt.delete st ar s a x true ⦃ r =>
       JV st H.tcbs Cs H.omega H H.frame Rp H.scs Nt H.scBits Ac OS Vc Ub s0 r.2.1 ∧
         VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
         DelZF st H Cs OS r.2.1 ⦄ :=
   WP.spec_mono (cdt.delete.threadQETRG hP hPl hO hA hV hDO hDC hPp hTb hTe hR hHr hS hW hIO hap h hx hxI hD hN hY h2
-    hc hid hpF hcov
+    hc hid (thread_notBufS hH h hx hc) hxB hcov
     (LoopMZ.frS2 hP hO hA hV hDO hDC hR
       (finKT_s2 hP hPl hR hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe)
         (hHr.mono VsRt_sub (hr_rt hHr.sub)) (S2OK.sub hS S2Rt_sub))

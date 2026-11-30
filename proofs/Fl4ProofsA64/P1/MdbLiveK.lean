@@ -24,9 +24,8 @@ finaliser tops of gens 78–85.
   **`cdt.cap_swap_for_delete.svl`** (MdbVUZ's `ubF`), `pre` **`sched.preemption_point.svl`**, `emp`
   `cdt.empty_slot.svl`.
 * **The six deletion tops on `SysZ ∧ SVL`**: record **`DelS`** (the tops' state-free premises, MdbSysZ's hypotheses
-  in one record), **`DelS.field`** (MdbSysZ's `LoopMZ.frS2ZCF` with `SVL`), **`cdt.delete.zqIGTsysV`**,
-  **`cdt.delete_deferred.zqGsysV`**, **`cdt.delete.zqETMsysV`**, **`threadQETMsysV`**, **`zqETRMsysV`**,
-  **`threadQETRMsysV`** (MdbSysZ's `…sysZ` tops with `SVL` beside `SysZ`).
+  in one record), **`DelS.field`** (MdbSysZ's `LoopMZ.frS2ZCF` with `SVL`). (Gen 94, Rule-3 cleanup: the six tops
+  `…sysV` on `SysZ ∧ SVL` removed — superseded by MdbLiveW's `…sysL` tops over `DelS.fieldL`, no users.)
 
 Not yet: `LiveNamed` (the fourth field of `SysL`) through the loops — the finaliser tops give `¬ LiveQ` of the
 finalised object but no liveness-monotonicity of the other objects (handoff §90).
@@ -137,8 +136,8 @@ structure SVL (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Se
   vr : ValidReplies st H s
   ly : A64Layout st H OS ia ie s
 
-/-- **`SymL` and `ValidReplies` across a step writing no liveness word** (from a `BlkOK` state). -/
-theorem SymL.lv0 {s s' : S} (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+/-- (gen 120) `SymL.lv0` from a `BlkOKX` state (its proof, moved). -/
+theorem SymL.lv0X {Xq : Set U64} {s s' : S} (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     (f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s') (Y : SymL st H Cs s) (VR : ValidReplies st H s) :
     SymL st H Cs s' ∧ ValidReplies st H s' := by
   have hX := h.2.2.1
@@ -148,14 +147,27 @@ theorem SymL.lv0 {s s' : S} (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies 
     ValidReplies.lv VR hX.2.1 f (fun _ _ e => False.elim e) (fun _ _ e => e)
       (BorK.of_lv f fun _ _ e => False.elim e)⟩
 
+/-- **`SymL` and `ValidReplies` across a step writing no liveness word** (from a `BlkOK` state). -/
+theorem SymL.lv0 {s s' : S} (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s') (Y : SymL st H Cs s) (VR : ValidReplies st H s) :
+    SymL st H Cs s' ∧ ValidReplies st H s' :=
+  SymL.lv0X h f Y VR
+
+/-- (gen 120) `SVL.cw` from a `BlkOKX` state (its proof, moved). -/
+theorem SVL.cwX {Xq : Set U64} {B : U64 → Prop} {s s' : S}
+    (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) (V : SVL st H Cs OS ia ie s)
+    (w : WritesIn st s s' B) (hB : ∀ b, Aligned b → B b → CwN st H.tcbs Cs H.omega H.frame (L.ksb s) b)
+    (u : UBm st OS s s') : SVL st H Cs OS ia ie s' := by
+  have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s' := LvF.ofCwN (LvC.of_blkX h) w hB
+  obtain ⟨y, v⟩ := SymL.lv0X h f V.sym V.vr
+  exact ⟨y, v, V.ly.of_ub f.ksb f.idle (f.idleSc h.1.choose_spec.choose_spec.idleT id) u⟩
+
 /-- **`SVL` across a `CwN` step with a cap map.** -/
 theorem SVL.cw {B : U64 → Prop} {s s' : S}
     (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (V : SVL st H Cs OS ia ie s)
     (w : WritesIn st s s' B) (hB : ∀ b, Aligned b → B b → CwN st H.tcbs Cs H.omega H.frame (L.ksb s) b)
-    (u : UBm st OS s s') : SVL st H Cs OS ia ie s' := by
-  have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s' := LvF.ofCwN (LvC.of_blk h) w hB
-  obtain ⟨y, v⟩ := SymL.lv0 h f V.sym V.vr
-  exact ⟨y, v, V.ly.of_ub f.ksb f.idle u⟩
+    (u : UBm st OS s s') : SVL st H Cs OS ia ie s' :=
+  SVL.cwX h V w hB u
 
 /-! ## The loop's non-finalising steps -/
 
@@ -231,7 +243,7 @@ end steps
 /-! ## The collector -/
 
 section col
-variable {A : Type _} {ar : machine.Arch A} {D Fp : Set U64}
+variable {A : Type _} {ar : machine.Arch A} {D : Set U64}
 
 /-- **A leaf cap's finalisation keeps `SVL`** (ruling item 1, the trivial kinds and Endpoint / Notification / Reply;
 any finality). -/
@@ -361,23 +373,24 @@ theorem finalise_cap.svl {K : capability.Cap → Prop} {Ty : S → Prop} {Pt : S
     (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s)
     (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0)) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hk : L.ksb s = kb) {x : U64} (hx : x ∈ OS) {c : capability.Cap} (hc : obj.Slot.cap st x s = ok c)
-    (hX : ZQ K Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (B : SVL st H Cs OS ia ie s) (a : A)
+    (hX : ZQ K Vc D H.scs H.tcbs (L.idleW s) (L.mem s (scA (L.idleW s))) x c) (B : SVL st H Cs OS ia ie s) (a : A)
     (fin : Bool) : objects.finalise_cap st ar s a c fin false ⦃ r => SVL st H Cs OS ia ie r.2.1 ⦄ := by
-  rcases hX with ⟨hz, -⟩ | ⟨-, hk'⟩
+  rcases hX with ⟨hz, -⟩ | hk'
   · exact finalise_cap.svlS hP hO hA hV h hIO hap hN hx hc hz B a fin
   obtain ⟨Ac', hb⟩ := h.1.parts
   refine WP.spec_mono (hK s a c fin hY hk hk') ?_
   rintro r ⟨-, w, -⟩
   have f : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s r.2.1 := LvF.ofOm (LvC.of_blk hb.blk) hR w
   obtain ⟨y, v⟩ := SymL.lv0 hb.blk f B.sym B.vr
-  exact ⟨y, v, B.ly.of_ub f.ksb f.idle (UBm.keepO (JV.vsr hO hV hR h w).2.1)⟩
+  exact ⟨y, v, B.ly.of_ub f.ksb f.idle (f.idleSc hb.blk.1.choose_spec.choose_spec.idleT id)
+    (UBm.keepO (JV.vsr hO hV hR h w).2.1)⟩
 
 end col
 
 /-! ## The loop field -/
 
 section fld
-variable {A : Type _} {ar : machine.Arch A} {D Fp Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {A : Type _} {ar : machine.Arch A} {D Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 set_option maxHeartbeats 1000000 in
 /-- **`SVL` added to a `LoopME` field whose invariant gives `MdbS`** (module docstring; as MdbCapI's `LoopMZ.ciM`). -/
@@ -387,16 +400,16 @@ theorem LoopME.svM {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → 
     (hR : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s0) Pt) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     (hM : LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em M) (hMS : ∀ s, M s → MdbS st OS s) :
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Em M) (hMS : ∀ s, M s → MdbS st OS s) :
     LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0)) Zr Em (fun s => M s ∧ SVL st H Cs OS ia ie s) where
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Em (fun s => M s ∧ SVL st H Cs OS ia ie s) where
   fin s a x c f hC m hx hc hX hf := WP.spec_mono (WP.spec_and (hM.fin s a x c f hC m.1 hx hc hX hf)
     (finalise_cap.svl hP hO hA hV hR hK hC hIO hap hX.2.2 hX.2.1 hC.ksb hx hc hX.1 m.2 a f))
     fun _ ⟨⟨m1, z1, e1⟩, b⟩ => ⟨⟨m1, b⟩, z1, e1⟩
   en := hM.en
   setz s x p t n hC m hx hp hz := WP.spec_and (hM.setz s x p t n hC m.1 hx hp hz)
     (obj.Slot.set_cap.svl hO hC hx hp m.2)
-  setd s x p t n hC m hx hp hz he := WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he)
+  setd s x p t n hC m hx hp hz he hn := WP.spec_and (hM.setd s x p t n hC m.1 hx hp hz he hn)
     (obj.Slot.set_cap.svl hO hC hx hp m.2)
   swap s p y hC m hp hy hne hz := WP.spec_and (hM.swap s p y hC m.1 hp hy hne hz)
     (cdt.cap_swap_for_delete.svl hO hC (hMS s m.1) (hDO hp) (hDO hy) (hDC p hp) (hDC y hy) m.2)
@@ -427,14 +440,14 @@ structure DelS {A : Type _} (ar : machine.Arch A) (H : Heap) (OS D Vc Ub Pt : Se
   irqSt : IrqStApart OS kb
 
 section del
-variable {A : Type _} {ar : machine.Arch A} {D Fp : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+variable {A : Type _} {ar : machine.Arch A} {D : Set U64} {Pp Tb Pt Hr Te : Set U64} {Lv Re bits : U64 → Nat}
 variable {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The deletion loops' field for `SysZ ∧ SVL`**: MdbSysZ's `LoopMZ.frS2ZCF` with `SVL` (`LoopME.svM`). -/
 theorem DelS.field {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
     (hTy : TyK st (L.ksb s0) Pt Ty) (s : S) :
     LoopME st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
-      (XQF st K Vc D H.scs Fp Ty (L.ksb s0))
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0))
       (fun s x p t n => (ZrA st OS s x p t ∧ ZrT st s x p t) ∧ ZrC st OS s x p t n) (EmC st OS)
       (fun s' => (((((((MdbST st OS s' ∧ UtRev st OS s') ∧ UBm st OS s s') ∧
         NHK st H.tcbs Cs H.omega H.frame H.scs H.scBits H Vc Ub s s') ∧ FrameOK st H OS s') ∧ UtRV st H OS s') ∧
@@ -442,121 +455,6 @@ theorem DelS.field {s0 : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT
   LoopME.svM E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK E.wu E.irq E.irqSt
     (LoopMZ.frS2ZCF E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt s)
     fun _ m => m.1.1.1.1.1.1.1.mdbS
-
-set_option maxHeartbeats 1000000 in
-/-- **gen 41's exposed deletion keeps `SysZ ∧ SVL`** (`cdt.delete.zqIGTME`, field `DelS.field`). -/
-theorem cdt.delete.zqIGTsysV {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
-    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) {a : A} {x I Is : U64}
-    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
-    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs Fp I Is s) (hX : XQ st K Vc D H.scs Fp I Is x s)
-    (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
-    (B : SysZ st H Cs OS s) (V : SVL st H Cs OS ia ie s) :
-    cdt.delete st ar s a x true ⦃ r =>
-      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
-        SysZ st H Cs OS r.2.1 ∧ SVL st H Cs OS ia ie r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.zqIGTME (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq E.irqSt h hx
-      hxI hD hX hI hIs hN hY (E.field hK hTy s) ⟨B.start, V⟩)
-    fun _ ⟨j, y, m, v⟩ => ⟨j, y, B.fin E.heap h j E.ub m, v⟩
-
-set_option maxHeartbeats 1000000 in
-/-- **gen 39's deferred deletion keeps `SysZ ∧ SVL`** (`cdt.delete_deferred.zqGME`, field `DelS.field`). -/
-theorem cdt.delete_deferred.zqGsysV {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
-    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) {a : A} {y I Is : U64}
-    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hy : y ∈ D)
-    (hD : DomQ st K Vc D H.scs Fp I Is s) (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is)
-    (hN : IrqN st (L.ksb s0) s) (hY : Ty s) (B : SysZ st H Cs OS s) (V : SVL st H Cs OS ia ie s) :
-    cdt.delete_deferred st ar s a y ⦃ r =>
-      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧
-        DomQ st K Vc D H.scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
-        L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ SysZ st H Cs OS r.2.1 ∧ SVL st H Cs OS ia ie r.2.1 ∧
-        (r.1 = .Ok () → EndE st y r.2.1) ⦄ :=
-  WP.spec_mono (cdt.delete_deferred.zqGME (a := a) E.arch E.os E.sca E.vc E.dom E.dcan E.vr hK hTy E.wu E.irq
-      E.irqSt h hy hD hI hIs hN hY (E.field hK hTy s) ⟨B.start, V⟩)
-    fun _ ⟨j, d, o, i, is, yy, ⟨m, v⟩, e⟩ => ⟨j, d, o, i, is, yy, B.fin E.heap h j E.ub m, v, e⟩
-
-set_option maxHeartbeats 1000000 in
-/-- **MdbFinR's `zqETM` keeps `SysZ ∧ SVL`** (`cdt.delete.zqETGE`, field `DelS.field` at QueueS2K's `S2Q` class). -/
-theorem cdt.delete.zqETMsysV {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hPl : ArchPlat ar)
-    (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hHr : HrOK (L.ksb s0) Pp Tb Lv Hr)
-    (hS : S2OK Te bits Hr) {a : A} {x : U64}
-    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
-    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
-    (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s) (B : SysZ st H Cs OS s)
-    (V : SVL st H Cs OS ia ie s) :
-    cdt.delete st ar s a x true ⦃ r =>
-      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧
-        VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ∧ SysZ st H Cs OS r.2.1 ∧
-        SVL st H Cs OS ia ie r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.zqETGE E.arch hPl E.os E.sca E.vc E.dom E.dcan hPp hTb hTe E.vr hHr hS E.wu E.irq E.irqSt
-      h hx hxI hD hX hN hY h2
-      (E.field (finKT_s2 E.arch hPl E.vr hPp hTb hTe hHr hS) (tyk_s2 hPp hTb hTe hHr hS) s) ⟨B.start, V⟩)
-    fun _ ⟨j, y, z, m, v⟩ => ⟨j, y, z, B.fin E.heap h j E.ub m, v⟩
-
-set_option maxHeartbeats 1000000 in
-/-- **MdbFinR's `threadQETM` keeps `SysZ ∧ SVL`** (`cdt.delete.threadQETGE`, field `DelS.field`). -/
-theorem cdt.delete.threadQETMsysV {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hPl : ArchPlat ar)
-    (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hHr : HrOK (L.ksb s0) Pp Tb Lv Hr)
-    (hS : S2OK Te bits Hr) {a : A} {x p : U64}
-    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
-    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hN : IrqN st (L.ksb s0) s) (hY : VsTy st (L.ksb s0) Pp Tb Lv s) (h2 : S2Ty st hPl.ipa Pp Hr Te Re bits s)
-    (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s) (hpF : p ∉ Fp)
-    (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) (B : SysZ st H Cs OS s) (V : SVL st H Cs OS ia ie s) :
-    cdt.delete st ar s a x true ⦃ r =>
-      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧
-        VsTy st (L.ksb s0) Pp Tb Lv r.2.1 ∧ S2Ty st hPl.ipa Pp Hr Te Re bits r.2.1 ∧ SysZ st H Cs OS r.2.1 ∧
-        SVL st H Cs OS ia ie r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.threadQETGE E.arch hPl E.os E.sca E.vc E.dom E.dcan hPp hTb hTe E.vr hHr hS E.wu E.irq
-      E.irqSt h hx hxI hD hN hY h2 hc hid hpF hcov
-      (E.field (finKT_s2 E.arch hPl E.vr hPp hTb hTe hHr hS) (tyk_s2 hPp hTb hTe hHr hS) s) ⟨B.start, V⟩)
-    fun _ ⟨j, y, z, m, v⟩ => ⟨j, y, z, B.fin E.heap h j E.ub m, v⟩
-
-set_option maxHeartbeats 1000000 in
-/-- **MdbFinR's `zqETRM` keeps `SysZ ∧ SVL`** (`cdt.delete.zqETRGE`, field `DelS.field` over the reachable
-tables). -/
-theorem cdt.delete.zqETRMsysV {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hPl : ArchPlat ar)
-    (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hHr : HrOK (L.ksb s0) Pp Tb Lv Hr)
-    (hS : S2OK Te bits Hr) {a : A} {x : U64}
-    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
-    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hX : XQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) x s) (hN : IrqN st (L.ksb s0) s)
-    (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s) (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s)
-    (B : SysZ st H Cs OS s) (V : SVL st H Cs OS ia ie s) :
-    cdt.delete st ar s a x true ⦃ r =>
-      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧
-        VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
-        SysZ st H Cs OS r.2.1 ∧ SVL st H Cs OS ia ie r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.zqETRGE E.arch hPl E.os E.sca E.vc E.dom E.dcan hPp hTb hTe E.vr hHr hS E.wu E.irq
-      E.irqSt h hx hxI hD hX hN hY h2
-      (E.field (finKT_s2 E.arch hPl E.vr hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe)
-          (hHr.mono VsRt_sub (hr_rt hHr.sub)) (S2OK.sub hS S2Rt_sub))
-        (tyk_s2 hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe) (hHr.mono VsRt_sub (hr_rt hHr.sub))
-          (S2OK.sub hS S2Rt_sub)) s) ⟨B.start, V⟩)
-    fun _ ⟨j, y, z, m, v⟩ => ⟨j, y, z, B.fin E.heap h j E.ub m, v⟩
-
-set_option maxHeartbeats 1000000 in
-/-- **MdbFinR's `threadQETRM` keeps `SysZ ∧ SVL`** (`cdt.delete.threadQETRGE`, field `DelS.field`). -/
-theorem cdt.delete.threadQETRMsysV {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hPl : ArchPlat ar)
-    (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hHr : HrOK (L.ksb s0) Pp Tb Lv Hr)
-    (hS : S2OK Te bits Hr) {a : A} {x p : U64}
-    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s) (hx : x ∈ OS)
-    (hxI : ¬ IslN (L.ksb s0) x) (hD : DomQ st S2Q Vc D H.scs Fp (L.idleW s) (L.mem s (scA (L.idleW s))) s)
-    (hN : IrqN st (L.ksb s0) s) (hY : VsTyR st (L.ksb s0) Pp Hr Tb Lv s)
-    (h2 : S2TyR st hPl.ipa Pp Hr Te Re bits s) (hc : obj.Slot.cap st x s = ok (.Thread p)) (hid : p ≠ L.idleW s)
-    (hpF : p ∉ Fp) (hcov : ∀ i : U64, i.val < 7 → slotIdx p i ∈ D) (B : SysZ st H Cs OS s)
-    (V : SVL st H Cs OS ia ie s) :
-    cdt.delete st ar s a x true ⦃ r =>
-      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧
-        VsTyR st (L.ksb s0) Pp Hr Tb Lv r.2.1 ∧ S2TyR st hPl.ipa Pp Hr Te Re bits r.2.1 ∧
-        SysZ st H Cs OS r.2.1 ∧ SVL st H Cs OS ia ie r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.threadQETRGE E.arch hPl E.os E.sca E.vc E.dom E.dcan hPp hTb hTe E.vr hHr hS E.wu E.irq
-      E.irqSt h hx hxI hD hN hY h2 hc hid hpF hcov
-      (E.field (finKT_s2 E.arch hPl E.vr hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe)
-          (hHr.mono VsRt_sub (hr_rt hHr.sub)) (S2OK.sub hS S2Rt_sub))
-        (tyk_s2 hPp (VsRt_sub.trans hTb) ((gran_mono S2Rt_sub).trans hTe) (hHr.mono VsRt_sub (hr_rt hHr.sub))
-          (S2OK.sub hS S2Rt_sub)) s) ⟨B.start, V⟩)
-    fun _ ⟨j, y, z, m, v⟩ => ⟨j, y, z, B.fin E.heap h j E.ub m, v⟩
 
 end del
 

@@ -89,7 +89,7 @@ def K0cfg : FootCfg := ⟨192, fun k => k = 3576 ∨ k = 3584, fun _ => False⟩
 /-- Gen 31's `K7` (A64 slot bound 224). -/
 def K7cfg : FootCfg := ⟨224, fun k => k = 3576 ∨ k = 3584, fun _ => False⟩
 /-- Gen 32's `K8` (also without the VCPU links 3664 / 3672). -/
-def K8cfg : FootCfg := ⟨224, fun k => k = 3576 ∨ k = 3584 ∨ k = 3664 ∨ k = 3672, fun _ => False⟩
+def K8cfg : FootCfg := ⟨224, fun k => k = 3576 ∨ k = 3584 ∨ k = 3664 ∨ k = 3672 ∨ k = 3512, fun _ => False⟩
 
 theorem K8cfg_le_K7cfg : K8cfg.Le K7cfg :=
   ⟨le_rfl, fun k h => by rcases h with h | h <;> simp [K8cfg, h], fun _ h => h⟩
@@ -133,7 +133,7 @@ theorem kw8_iff {s0 : S} {b : U64} : K8.KW st T Cs Sg Scs Z Es s0 b ↔ KWc K8cf
     · exact Or.inl ⟨y, hy, K, k1, k2, by omega, e⟩
     · exact Or.inr h
   · rintro (⟨y, hy, K, k1, k2, k3, e⟩ | h)
-    · exact Or.inl ⟨y, hy, K, k1, k2, by omega, ⟨by omega, by omega, by omega⟩, e⟩
+    · exact Or.inl ⟨y, hy, K, k1, k2, by omega, ⟨by omega, by omega, by omega, by omega⟩, e⟩
     · exact Or.inr h
 
 /-! ## Exact write sets -/

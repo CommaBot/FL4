@@ -11,6 +11,10 @@ reply's `TCB` word (`wRt`), which the caller gets from `ObjLay` [J] and the held
 * `wake_recv_fire`: the idle-bound `Recv` branch of `send_signal` on `gS` is its real run.
 
 No named premises.
+
+AArch64 (P2-A64X gen 3, the `FW7` narrowing): `rL` / `wL` at a register offset (`256 ..< 552`, `1088 ..< 1672`:
+rule 8's lock offsets) and every `StW` write ask that the thread's `VCPU` word (P1 `vcA`) be zero at the
+entry state or that it be the current thread. `wake_recv_fire` takes the receiver's `VCPU` word at `X` (`hvt`, from `WkCase`).
 -/
 import Fl4ProofsA64.P2.FootTimerFireWf
 open Aeneas Aeneas.Std Result
@@ -95,11 +99,14 @@ theorem wake_recv_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     (haf : L.mem X (affA t) = L.cpu s)
     (hdom : L.mem X (domA t) = L.mem X (core.num.U64.wrapping_add (L.ksb X) layout.ks.CUR_DOMAIN))
     (hnd : L.mem X (scA t) = 0#u64 → L.mem X (ntfnScA N) = 0#u64)
+    (hvt : L.mem X (vcA t) = 0#u64)  -- a64
     (rN : ∀ k : U64, k.val < 64 → k.val % 8 = 0 → R (core.num.U64.wrapping_add N k))
     (rL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val →
-      ¬ GField K.val → R (core.num.U64.wrapping_add y K))
+      ¬ GField K.val → (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
+      R (core.num.U64.wrapping_add y K))
     (wL : ∀ y, LocT st T s y → ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ GateField K.val →
       ¬ TimerField K.val → ¬ GField K.val → K.val ≠ 3328 → K.val ≠ 3336 →
+      (K.val < 552 ∨ (1088 ≤ K.val ∧ K.val < 1672) → L.mem s (vcA y) = 0#u64 ∨ y = L.curW s) →  -- a64
       W (core.num.U64.wrapping_add y K))
     (rS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → R b)
     (wS : ∀ p ∈ Scs, L.mem s (scCoreA p) = L.cpu s → ∀ b, Aligned b → InSC p (Z p) b → b.val ≠ p.val + 16 → W b)
@@ -138,6 +145,8 @@ theorem wake_recv_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
   have hloc : LocT st T s t := by
     refine ⟨htT, ?_⟩
     rw [← haf]; unfold affA; exact (kT t htT 3520#u64 (by simp) (by simp) (Or.inl (by simp))).symm
+  have hvs : L.mem s (vcA t) = 0#u64 ∨ t = L.curW s :=  -- a64
+    Or.inl ((kT t htT 3664#u64 (by simp) (by simp) (Or.inr (by simp))).symm.trans hvt)
   -- the endpoint queue's members: receivers blocked on `ep`, queued at `s`
   have qS : ∀ z ∈ EQ ep, QueuedState (L.mem s (stA z)) ∧ Lk (L.mem s (blockA z)) := by
     intro z hz
@@ -155,7 +164,7 @@ theorem wake_recv_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     obtain ⟨n1, n2⟩ := lkL z hzT q1 q2 3496#u64 (Or.inl (by simp))
     exact ⟨p1, n1, p2, n2⟩
   have rw' : ∀ K : U64, 256 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → ¬ TimerField K.val → ¬ GField K.val →
-      R (core.num.U64.wrapping_add t K) := rL t hloc
+      R (core.num.U64.wrapping_add t K) := fun K h1 h2 h3 h4 h5 => rL t hloc K h1 h2 h3 h4 h5 (fun _ => hvs)
   -- the node
   have eN : ∀ o, L.nodeAt X (L.cpu X) o = L.nodeAt s (L.cpu s) o := fun o => by rw [cX, nodeAt_of_ksb kX]
   have hn : NodeSt (L := L) R W X := by
@@ -257,7 +266,7 @@ theorem wake_recv_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
   have sW : ∀ v : U64, ¬ QueuedState v → ∀ Y, WritesIn st X Y (CnD (EQ ep) ep t r) →
       gS.write Y (stA t) v = st.write Y (stA t) v := by
     intro v hv Y wY
-    refine hSW Y t v hloc ?_ (fun _ => ?_) hv
+    refine hSW Y t v hloc hvs ?_ (fun _ => ?_) hv
     · unfold affA
       rw [cK Y wY 3520#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
       exact (kT t htT 3520#u64 (by simp) (by simp) (Or.inl (by simp))).trans hloc.2
@@ -273,7 +282,7 @@ theorem wake_recv_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     (hq.omega _ (hSgX.sub _ (hXX.1.ntB N hNN).1)).1
     (rN _ (by simp [layout.ntfn.BOUND_TCB]) (by simp [layout.ntfn.BOUND_TCB]))
     (wL t hloc 3376#u64 (by simp) (by simp) (by simp) (by simp [GateField]) (by simp [TimerField])
-      (by simp [GField]) (by simp) (by simp))
+      (by simp [GField]) (by simp) (by simp) (fun _ => hvs))
     (by rw [stA_eq]; exact rT 3328#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
     (by rw [blockA_eq]; exact rT 3336#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
     (rT 3360#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
@@ -286,7 +295,7 @@ theorem wake_recv_fire {A : Type} (ar : machine.Arch A) {s X : S} (a : A) {N bad
     (by rw [inqA_eq]; exact rT 3592#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
     (rT 3432#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
     (rT 3520#u64 (by simp) (by simp) (by simp) (by simp [TimerField]) (by simp [GField]))
-    (by rw [eKB]; exact wL t hloc KB (by omega) (by omega) (by omega) gB1 gB2 gB3 (by omega) (by omega)) hac
+    (by rw [eKB]; exact wL t hloc KB (by omega) (by omega) (by omega) gB1 gB2 gB3 (by omega) (by omega) (fun _ => hvs)) hac
     (sW _ (by simp [QueuedState, sched.TS_INACTIVE])) (sW _ (by simp [QueuedState, sched.TS_RUNNING])) P
     (hSgX.sub _ (hXX.1.ntW N hNN)) (fun h0 b hb hin => hXX.1.scW _ (scF h0).1 b hb (by rw [← esb h0]; exact hin))
     hRt

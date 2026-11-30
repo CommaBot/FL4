@@ -871,12 +871,13 @@ theorem SwO.lnk (hO : OSOK T Ω Sg OS) {s0 s s' : S} {x1 x2 : U64} {c1 c2 : capa
     subst e; exact (osw hO hp).2 k k32 k8)⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **`cdt.swap.jvw` with the write set as `OS` slot words** (QueueZombieT's text). -/
-theorem cdt.swap.jvo (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+/-- (gen 97) **`cdt.swap.jvo` with the frame conditions relaxed**: each moved cap is no frame cap or its target slot
+is no IPC-buffer slot (`JV.setcB`). The proof of `cdt.swap.jvo`, moved here; `jvo` is the `NoFrame` instance. -/
+theorem cdt.swap.jvoB (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x1 x2 : U64} {c1 c2 : capability.Cap}
     (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS) (hne : x1 ≠ x2) (hs1 : obj.sext48 x1 = ok x1) (hs2 : obj.sext48 x2 = ok x2)
-    (hc1 : obj.Slot.cap st x1 s = ok c1) (hc2 : obj.Slot.cap st x2 s = ok c2) (hf1 : NoFrame c1)
-    (hf2 : NoFrame c2) :
+    (hc1 : obj.Slot.cap st x1 s = ok c1) (hc2 : obj.Slot.cap st x2 s = ok c2) (hf1 : NoFrame c1 ∨ x2 ∉ BufS T)
+    (hf2 : NoFrame c2 ∨ x1 ∉ BufS T) :
     cdt.swap st s c1 x1 c2 x2 ⦃ s' => SwO st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s x1 x2 c1 c2 s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hd1 : capability.Cap.decode (L.mem s x1) (L.mem s (wa x1 8#u64)) = ok c1 := by
@@ -888,10 +889,10 @@ theorem cdt.swap.jvo (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s :
   obtain ⟨a1, b1, he1, hr1⟩ := CapRt.dec_rt hd1
   obtain ⟨a2, b2, he2, hr2⟩ := CapRt.dec_rt hd2
   unfold cdt.swap
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (JV.setc hO hV h hx1 he2 hr2 ht2 hf2)
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (JV.setcB hO hV h hx1 he2 hr2 ht2 hf2)
     (W7.obj.Slot.set_cap.capw (hO.slot _ hx1))) (W7.obj.Slot.set_cap.capw (osw hO hx1))) ?_
   rintro s1 ⟨⟨⟨h1, k1, e1⟩, w1⟩, o1⟩
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (JV.setc hO hV h1 hx2 he1 hr1 ht1 hf1)
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (JV.setcB hO hV h1 hx2 he1 hr1 ht1 hf1)
     (W7.obj.Slot.set_cap.capw (hO.slot _ hx2))) (W7.obj.Slot.set_cap.capw (osw hO hx2))) ?_
   rintro s2 ⟨⟨⟨h2, k2, e2⟩, w2⟩, o2⟩
   have P2 : SwO st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s x1 x2 c1 c2 s2 :=
@@ -959,6 +960,15 @@ theorem cdt.swap.jvo (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s :
     have hnO : n2 ∈ OS := ln2.resolve_left (by simpa using hn0)
     rw [set_prev_eq, WP.spec_ok]
     exact P9.lnk hO hnO (k := 16#u64) (by simp) (JV.prev hO hV P9.1.1.1 hnO (Or.inr hx1)) hx1 hx2
+
+/-- **`cdt.swap.jvw` with the write set as `OS` slot words** (QueueZombieT's text). -/
+theorem cdt.swap.jvo (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS Vc Ub) {s0 s : S}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) {x1 x2 : U64} {c1 c2 : capability.Cap}
+    (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS) (hne : x1 ≠ x2) (hs1 : obj.sext48 x1 = ok x1) (hs2 : obj.sext48 x2 = ok x2)
+    (hc1 : obj.Slot.cap st x1 s = ok c1) (hc2 : obj.Slot.cap st x2 s = ok c2) (hf1 : NoFrame c1)
+    (hf2 : NoFrame c2) :
+    cdt.swap st s c1 x1 c2 x2 ⦃ s' => SwO st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s x1 x2 c1 c2 s' ⦄ :=
+  cdt.swap.jvoB hO hV h hx1 hx2 hne hs1 hs2 hc1 hc2 (Or.inl hf1) (Or.inl hf2)
 
 end os
 

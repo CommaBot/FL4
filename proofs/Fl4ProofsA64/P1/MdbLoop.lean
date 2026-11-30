@@ -63,7 +63,7 @@ theorem MdbS.keep {s s' : S} (h : MdbS st OS s) (k : OSKeep st OS s s') : MdbS s
 end gen
 
 section zq
-variable {OS Vc Ub D Fp : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
+variable {OS Vc Ub D : Set U64} {Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 variable {A : Type _} {ar : machine.Arch A}
 
 /-- **`pre`**: `preemption_point` keeps `MdbS` under `JV` (it keeps every `OS` word). -/
@@ -135,7 +135,7 @@ theorem cdt.delete.zqIGTmdb (hP : P0.ArchTotal ar)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {x I Is : U64}
     (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
-    (hD : DomQ st K Vc D Scs Fp I Is s) (hX : XQ st K Vc D Scs Fp I Is x s) (hI : L.idleW s = I)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hfin : ∀ (s : S) (a : A) (x : U64) (c : capability.Cap) (f : Bool),
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s → MdbS st OS s → x ∈ OS → obj.Slot.cap st x s = ok c →
@@ -156,7 +156,7 @@ theorem cdt.delete_deferred.zqGmdb (hP : P0.ArchTotal ar)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
     (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
     {a : A} {y I Is : U64}
-    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs Fp I Is s)
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     (hfin : ∀ (s : S) (a : A) (x : U64) (c : capability.Cap) (f : Bool),
       JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s → MdbS st OS s → x ∈ OS → obj.Slot.cap st x s = ok c →
@@ -165,7 +165,7 @@ theorem cdt.delete_deferred.zqGmdb (hP : P0.ArchTotal ar)
       obj.Slot.set_cap st x s (.Zombie p t n) ⦃ s' => MdbS st OS s' ⦄)
     (hm : MdbS st OS s) :
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
-      DomQ st K Vc D Scs Fp I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ MdbS st OS r.2.1 ⦄ :=
   cdt.delete_deferred.zqGMC (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY
     (LoopMC.mdb hP hO hV hDO hDC hW hap hfin hsetz) hm
