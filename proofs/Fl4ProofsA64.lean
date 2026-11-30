@@ -907,6 +907,7 @@ import Fl4ProofsA64.P3.SwapA
 import Fl4ProofsA64.P3.InsertA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.JBootW1A
+import Fl4ProofsA64.P3.JBootW1SA
 import Fl4ProofsA64.P3.InsDisA
 import Fl4ProofsA64.P3.LookupA
 import Fl4ProofsA64.P3.CnodeSpecA
