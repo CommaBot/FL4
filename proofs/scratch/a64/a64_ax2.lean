@@ -5445,9 +5445,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.poolEnd
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aEnd
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmKK3
-#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3_s1a
-#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmS1a3
-#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep3
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ArmDecHyps
 #print axioms Fl4ProofsA64.P1.CaiFr.of_capw7
 #print axioms Fl4ProofsA64.P1.cdt.finalise_slot_immediate.ep8

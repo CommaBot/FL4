@@ -207,9 +207,6 @@ Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep
 Fl4ProofsA64.P1.W7.R.ST.S1aArmCol.poolEnd
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aEnd
 Fl4ProofsA64.P1.W7.R.ST.DecArmKK3
-Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ3_s1a
-Fl4ProofsA64.P1.W7.R.ST.DecArmS1a3
-Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStep3
 Fl4ProofsA64.P1.W7.R.ST.S1aDecHyps
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_s1a
 Fl4ProofsA64.P1.W7.R.ST.S1aZ2.toStep

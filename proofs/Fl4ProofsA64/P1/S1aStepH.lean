@@ -1,14 +1,14 @@
 /-
 P1 (aarch64, A64-S1A gen 14): **the S1a entry-hypothesis record `S1aDecHyps` and the one evolving S1a step top
 `s1aStepH`** over a64's `ArmDecHyps` / `DecArmQH` / `armQHAt` (MdbArmQH / MdbArmQHD, a64 gen 149; Architect hygiene
-note 10:17Z: no numbered ladder; this top replaces the role of S1aStep3's `s1aStep3` going forward).
+note 10:17Z: no numbered ladder; this top replaced S1aStep3's transitional `s1aStep3`, retired in gen 15).
 
 * **`S1aDecHyps st H s cap`** (flat record `extends ArmDecHyps`): the decode hypotheses of the S1a tops that the entry
   layer discharges from existing [P] facts. Its fields are exactly a64's: `mcp` ([P] `TcbPlace.mcp`), `cs`
   ([P] `TcbPlace.curSc`), `fh` ([P] `SspHyps.fh` at `s1 := s`). The S1a arms (Untyped, ASIDPool Assign, MakePool)
   need no further decode hypothesis, so no S1a-specific field is added; later ones go in as new fields here.
 * **Dispatcher top `syscall.decode_invocation.armQH_s1a`**: `armQHAt`'s hypotheses with `Hy : S1aDecHyps`, post
-  S1aArmZ2's `S1aZ2 … (DecArmKK3 cap lbl) s s'` (the same `kk` as S1aStep3's `armQZ3_s1a`: TCB SetSchedParams
+  S1aArmZ2's `S1aZ2 … (DecArmKK3 cap lbl) s s'` (S1aStep3's `DecArmKK3`: TCB SetSchedParams
   deletes the old fault-handler cap, so it is not an `OSKeep` arm). Cases: `DecArmKK` by S1aArmZ2's `armKKAt` +
   `S1aZ2.ofK`; SetPriority by a64's `prio_armQIKAt` + `S1aZ2.ofK`; every other `DecArmQH` arm (SetSchedParams
   included) by `armQHAt` + `S1aZ2.ofZ`.
@@ -16,8 +16,7 @@ note 10:17Z: no numbered ladder; this top replaces the role of S1aStep3's `s1aSt
   `Vc`, the `S1aColU` witness `Ub'`).
 * **`DecArmS1aH`** := `DecArmQH ∨ DecArmS1a`; top **`syscall.decode_invocation.s1aStepH`**: S1aStep's `s1aStep`
   hypotheses plus `Hy : S1aDecHyps`, post `S1aStep` (`DecArmQH` by `armQH_s1a` + `S1aZ2.toStep`; the rest by
-  `s1aStep`). Extended in place for new arms. `s1aStep` (hypothesis-free) and `s1aStep3` are unchanged; `s1aStep3`
-  is not re-derived from `s1aStepH`, since its `hmcp` / `hcs` do not give the record's `fh`.
+  `s1aStep`). Extended in place for new arms. `s1aStep` (hypothesis-free) is unchanged.
 
 Named premises: none. Case facts: none new (the record's fields are a64's ruled `ArmDecHyps` hypotheses, discharged at
 the entry layer from QueueDecTcb's [P] `TcbPlace` / `SspHyps`).
