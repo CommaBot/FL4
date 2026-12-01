@@ -37,6 +37,10 @@ derived (`fin_iff_ofA`). Item 3, a **non-final** page-table cap: **`dec_ptUnmap_
 **`decode_pt_nfA`** (FL4's `decode_page_table` returns `RevokeFirst`, nothing written) and **`pt_unmap_nfJA`** (both
 with `FinInvA`, the error relation and `JAtZAX` as at the entry).
 
+**S3 gen 29 (ruling 00:45Z items 3–4). Changed statements**: `pt_unmap_decJA` takes `hPC : PtCapInA Z (L.mem s)`
+(`P3/FinKeepA`) in place of `hp` (derived, `PtCapInA.hpA`; `hp` retired); `page_unmap_decJA` / `pt_unmap_decJA` (as
+`P3/UnmapTopJA`'s tops) also conclude `CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3` (`P3/CarryA`).
+
 Named premises: `ArchKeepsA` [P] and `S2IpaE` [P] (as `P3/UnmapTopJA`). Decode-site hypotheses `TabOffA`,
 `ExtTabOffA`, `RsSiteA` (standing). No new named premise. New module; no existing statement changed.
 -/
@@ -409,7 +413,8 @@ theorem page_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap}
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.pageUnmap k
             (absFrameE isEpt (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
               (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3) := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hsl : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot E.j.1.place
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev true isEpt asid va := hcap
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA E.j.1.st hab
@@ -438,7 +443,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`ARMPageTableUnmap` on an FL4 root, from the decoder** (module docstring): the spec decoder's single outcome
 `.tableUnmap k` (finality given on both sides), and for it the restart, FL4's `decode_page_table` against
 `performExtVSpace` with `JAtZAX` at FL4's returned arch state and the tree — `pt_unmap_jA` with its cap facts, `h16`
-and `VsPgOffOSA` discharged; the table's membership `hp` stays a hypothesis. -/
+and `VsPgOffOSA` discharged; the table's membership `hp` from `PtCapInA` (S3 gen 29). -/
 theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
@@ -447,7 +452,7 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
     (length buf : U64) (calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)
     (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
-    (ptr asid va : U64) (hp : (ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr) ∨ ptr ∈ Z.T2)
+    (ptr asid va : U64) (hPC : PtCapInA Z (L.mem s))
     (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
     (k : Fl4SpecA64.ExtRootKind) (hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
@@ -467,8 +472,10 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k
             (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3) := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr true asid va := hcap
+  have hp := hPC.hpA E.j.1.place hab hcap'
   have hfS : Fl4SpecA64.isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
       (some (BitVec.ofNat 16 asid.val, va.bv)))) σ := by
     have := (fin_iff_ofA E.j.1.place E.j.1.st E.j.1.cdt.tree.lk hFI hab

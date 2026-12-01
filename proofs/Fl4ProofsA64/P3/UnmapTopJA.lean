@@ -24,10 +24,16 @@ entry's `a`); `unmap_postJA` takes `ArchFlE ar a fk` and also gives `FlushE ar a
 
 **S3 gen 28**: the table zeroing after an unmap is factored out as **`zero_postA`** (`zero_relA`, `JAtZAX.of_zeroA`,
 the `OS` slots kept), shared by `pt_unmap_jA` (proof only, statement unchanged) and the gen-29 mapped Stage-1 table top.
+
+**S3 gen 29 (ruling 00:45Z items 3–4). Changed statements**: `page_unmap_jA` / `pt_unmap_jA` also conclude
+`CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3` (`P3/CarryA`: `PtCapInA` and `FinInvA` kept — the `OS` slots kept,
+the slot's write `CapFinEqA` to the old cap and no mapped table cap, the spec side `TyKeepA` by
+`perfExtPgUnmap_tyA` / `perfExtPtUnmap_tyA`).
 -/
 import Fl4ProofsA64.P3.TabZeroA
 import Fl4ProofsA64.P3.SetCapJA
 import Fl4ProofsA64.P3.VsMapJA
+import Fl4ProofsA64.P3.CarryA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -130,7 +136,8 @@ theorem page_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {O
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.pageUnmap k
             (absFrameE isEpt (specPtr fp) Rt (frameSizeOfA sz) dev (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3) := by
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
@@ -149,11 +156,15 @@ theorem page_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {O
     cte hab hEnc hca (hTr.keepO hk12) (fun y hy hn => by rw [hk12.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk12.capA hos, hcap]; exact fun h => by cases h) (by rw [hk12.capA hos, hcap]; exact hua)
     hok
-  refine ⟨s3, σ3, fa, ?_, ?_, WP.spec_mono (hfl.arA K J3.1.ar) fun _ h => J3.of_arA h, T3⟩
-  · rw [page_unmap_eqA ar s a length (cslotAddrA cte) fp rt asid va sz dev isEpt call buf ex h0, hst, bind_ok]
-    exact then_setcapA hu hsc
-  · rw [hperf]
-    exact ⟨((), σ3), hσ3, rfl⟩
+  refine (fun hP => ⟨s3, σ3, fa, ?_, hP, WP.spec_mono (hfl.arA K J3.1.ar) fun _ h => J3.of_arA h, T3,
+    fun C => C.of_setcapA E1.sys.ent.os hsub hTr hk12 hos hEnc hsc (fun _ _ _ h => by cases h)
+      (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.frameA _ _ _ _ _ _ _ _)
+      ((TyKeepA.stUpdA hkx _).trans (perfExtPgUnmap_tyA _ _ _ _ _ hP))⟩) ?_
+  all_goals first
+    | (rw [page_unmap_eqA ar s a length (cslotAddrA cte) fp rt asid va sz dev isEpt call buf ex h0, hst, bind_ok]
+       exact then_setcapA hu hsc)
+    | (rw [hperf]
+       exact ⟨((), σ3), hσ3, rfl⟩)
 
 /-- FL4's unmap then the zeroing of the table `p`. -/
 theorem then_zeroA {u : Result (S × A)} {fa : Result A} {s2 : S} (hu : u = (do let a1 ← fa; ok (s2, a1))) (p : U64) :
@@ -221,7 +232,8 @@ theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS 
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k
             (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte)
             (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3) := by
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
@@ -250,11 +262,15 @@ theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS 
     cte hab hEnc hca (hTr.keepO hk14) (fun y hy hn => by rw [hk14.capA hy]; exact hnul y hy hn)
     (fun h => by cases h) (by rw [hk14.capA hos, hcap]; exact fun h => by cases h)
     (by rw [hk14.capA hos, hcap]; exact hua) hok
-  refine ⟨s5, σ5, fa, ?_, ?_, WP.spec_mono (hfl.arA K J5.1.ar) fun _ h => J5.of_arA h, T5⟩
-  · rw [pt_unmap_eqA ar s a length (cslotAddrA cte) ptr asid va buf ex hf, hst, bind_ok]
-    exact then_setcapA (then_zeroA hu ptr) hsc
-  · rw [hperf, nd_bind_oneD hrun0]
-    exact ⟨((), σ5), hσ5, rfl⟩
+  refine (fun hP => ⟨s5, σ5, fa, ?_, hP, WP.spec_mono (hfl.arA K J5.1.ar) fun _ h => J5.of_arA h, T5,
+    fun C => C.of_setcapA hO hsub hTr hk14 hos hEnc hsc (fun _ _ _ h => by cases h)
+      (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.ptA _ _ _ _)
+      ((TyKeepA.stUpdA hkx _).trans (perfExtPtUnmap_tyA _ _ _ _ _ hP))⟩) ?_
+  all_goals first
+    | (rw [pt_unmap_eqA ar s a length (cslotAddrA cte) ptr asid va buf ex hf, hst, bind_ok]
+       exact then_setcapA (then_zeroA hu ptr) hsc)
+    | (rw [hperf, nd_bind_oneD hrun0]
+       exact ⟨((), σ5), hσ5, rfl⟩)
 
 end
 

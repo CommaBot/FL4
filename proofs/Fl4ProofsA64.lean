@@ -978,5 +978,7 @@ import Fl4ProofsA64.P3.UnmapS1JA
 import Fl4ProofsA64.P3.UnmapL4vJA
 import Fl4ProofsA64.P3.FinKeepA
 import Fl4ProofsA64.P3.UnmapPtS1JA
+import Fl4ProofsA64.P3.CarryA
+import Fl4ProofsA64.P3.PtCapBootA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA

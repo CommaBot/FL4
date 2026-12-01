@@ -18,7 +18,8 @@ of `ARMPageUnmap`** (`page_unmapZ_decJA`). The x86 counterparts are `P3/VsUnmapD
   sides' cap writes, `JAtZAX` and the tree; strictly stronger than excluding ASID 0 through `FrPlA.mz`.
 
 Named premises: `ArchKeepsA` [P]. Decode-site hypotheses: `TabOffA`, `ExtTabOffA`, `RsSiteA`. Lemma hypotheses:
-`FinInvA`, the root-kind branch `hS1`, the table-set fact `hp` (as `pt_unmap_decJA`). No new named premise. New
+`FinInvA`, the root-kind branch `hS1`, `PtCapInA` (as `pt_unmap_decJA`). Both tops also conclude
+`CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3` (`P3/CarryA`). No new named premise. New
 module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.UnmapL4vJA
@@ -82,7 +83,8 @@ set_option maxHeartbeats 4000000 in
 `PageTableUnmap` at the decoder (finality from `FinInvA`); FL4's `unmap_page_table` (`unmap_page_tableA`,
 `unmap_postS1JA`), `zero` (`zero_relA`, `JAtZAX.of_zeroA`) and the cap write against l4v's `perform_pt_inv_unmap`
 (`unmap_page_table`, the 512 `store_pte`s, the cache clean, `JAtZAX.of_msA`, the cap read, the write); `JAtZAX` at
-FL4's returned arch state (`ArchKeepsA.invAsid`) and the tree. `hp` as `pt_unmap_decJA`. -/
+FL4's returned arch state (`ArchKeepsA.invAsid`) and the tree; the table's membership from `PtCapInA` (as
+`pt_unmap_decJA`); `CarryA` kept. -/
 theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
@@ -90,7 +92,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (length buf : U64) (calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4SpecA64.Data)
     (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
-    (ptr asid va : U64) (hp : (ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr) ∨ ptr ∈ Z.T2)
+    (ptr asid va : U64) (hPC : PtCapInA Z (L.mem s))
     (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
     (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
@@ -109,8 +111,10 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             (do let a1 ← fa; ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1)) ∧
           ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) (.pageTableUnmap (.pageTableCap (specPtr ptr)
             .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3) := by
+          fa ⦃ a' => JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr true asid va := hcap
+  have hp := hPC.hpA E.j.1.place hab hcap'
   have hfS : Fl4SpecA64.isFinalCap' (Z := Unit) (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
       (some (BitVec.ofNat 16 asid.val, va.bv)))) σ := by
     have := (fin_iff_ofA E.j.1.place E.j.1.st E.j.1.cdt.tree.lk hFI hab
@@ -164,7 +168,10 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   have hP := perfPtUnmapN_memA (p := specPtr ptr) (asid := BitVec.ofNat 16 asid.val) (v := va.bv) (cte := cte)
     (σz := ptSetA σu (specPtr ptr) t')
     (ac := .pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) hσu hrun0 h5 hg rfl hσ6
-  refine ⟨s5, σ6, fa, ?_, hP, ?_, T6⟩
+  refine ⟨s5, σ6, fa, ?_, hP, ?_, T6, fun C => C.of_setcapA hO RS.sub hTr ((hOK.trans' hk2).trans' hk3)
+    (RS.sub _ (hab.isSlot E.j.1.place)) hEnc hsc (fun _ _ _ h => by cases h)
+    (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.ptA _ _ _ _)
+    ((TyKeepA.stUpdA hkx _).trans (perfPtUnmap_tyA _ _ _ _ hP))⟩
   · rw [pt_unmap_eqA ar s a length (cslotAddrA cte) ptr asid va buf ex hf, hst, bind_ok]
     exact then_setcapA (then_zeroA hu ptr) hsc
   · rcases hfa with rfl | rfl
@@ -219,7 +226,8 @@ theorem page_unmapZ_decJA {ar : machine.Arch A}
           (([] : List Fl4SpecA64.Data), σ3) ∈ (Fl4SpecA64.performPageInvocation (Z := Unit)
             (.pageUnmap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
               (some (BitVec.ofNat 16 (0#u64 : U64).val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-          JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3) := by
+          JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev true false 0#u64 va := hcap
   have e0 : (0#u64 : U64).val = 0 := rfl
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA E.j.1.st hab
@@ -249,7 +257,11 @@ theorem page_unmapZ_decJA {ar : machine.Arch A}
   have hu0 : ((), stUpdA σ σ.curThread x .restart) ∈ (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz)
       (BitVec.ofNat 16 (0#u64 : U64).val) va.bv (specPtr fp) (stUpdA σ σ.curThread x .restart)).1 := by
     rw [e0]; exact unmapPage_zeroA _ _ _ _
-  refine ⟨s3, σ3, ?_, perfPgUnmapM_memA hu0 hg hσ3, J3, T3⟩
+  have hP := perfPgUnmapM_memA (R := vmRightsOfA rt) (dev := dev) hu0 hg hσ3
+  refine ⟨s3, σ3, ?_, hP, J3, T3, fun C => C.of_setcapA E1.sys.ent.os RS.sub hTr hOK
+    (RS.sub _ (hab.isSlot E.j.1.place)) hEnc hsc (fun _ _ _ h => by cases h)
+    (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.frameA _ _ _ _ _ _ _ _)
+    ((TyKeepA.stUpdA hkx _).trans (perfPgUnmap_tyA _ _ _ _ hP))⟩
   rw [page_unmap0_eqA ar s a length (cslotAddrA cte) fp rt va sz dev call buf ex, hst, bind_ok, hsc, bind_ok]
 
 end
