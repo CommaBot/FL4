@@ -981,6 +981,7 @@ import Fl4ProofsA64.P3.UnmapPtS1JA
 import Fl4ProofsA64.P3.CarryA
 import Fl4ProofsA64.P3.VsArmA
 import Fl4ProofsA64.P3.VsTopPtA
+import Fl4ProofsA64.P3.VsTopFrA
 import Fl4ProofsA64.P3.PtCapBootA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA
