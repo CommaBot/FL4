@@ -54,7 +54,9 @@ theorem SchedSRA.curScW {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4S
 
 /-- **`unblock_sporadic` on `SchedSRA`** (x86 `unblock_sporadic_refines`; module docstring). -/
 theorem unblock_sporadic_SRA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) {t : U64} (ht : t ∈ Z.T) (asst : Bool) :
+    (H : SchedSRA st Z m s σ) {t : U64} (ht : t ∈ Z.T) (asst : Bool)
+    (hrq : specPtr t ∈ σ.releaseQueue → ∀ y n, σ.kheap (scNameA m (L.mem s (scA t))) = some (.schedContext y n) →
+      Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd y) = false) :
     notification.unblock_sporadic st s t ⦃ s' => ∃ σ',
       Fl4SpecA64.ifCondRefillUnblockCheck (Z := Unit) (optScA m (L.mem s (scA t))) (some false) (some asst) σ =
         ({((), σ')}, False) ∧ SchedSRA st Z m s' σ' ∧ UnbFrA (st := st) Z m s s' σ σ' ⦄ := by
@@ -97,7 +99,17 @@ theorem unblock_sporadic_SRA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ :
         have h1 := hx.spor hsp
         rw [hx.max] at h1
         simp [Fl4SpecA64.scActive, Fl4SpecA64.activeSc]; omega
-      refine WP.spec_mono (H.unblock_checkA hscC hk ha) ?_
+      have hnr : Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd x) = true → x.scPeriod ≠ 0 →
+          ∀ u ∈ σ.releaseQueue, ∀ y, σ.kheap u = some (.tcb y) →
+            y.tcbSchedContext ≠ some (scNameA m (L.mem s (scA t))) := by
+        intro hrd _ u hu y hy hys
+        obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht
+        obtain ⟨w1, k1, hw1, hb1⟩ := H.inv.back u y _ hy hys
+        obtain ⟨w2, k2, hw2, hb2⟩ := H.inv.back _ xt _ hkt (hsct.trans hopt)
+        rw [hw1] at hw2; cases hw2
+        rw [hb1] at hb2; cases hb2
+        rw [hrq hu x n hk] at hrd; cases hrd
+      refine WP.spec_mono (H.unblock_checkA hscC hk ha hnr) ?_
       rintro s' ⟨σ', h1, H', F⟩
       refine ⟨σ', ?_, H', F⟩
       rw [if_pos ⟨hxs, fun h => e (H.scp.inj _ hscC _ H.cscC (h.trans H.curScW))⟩, h1]
@@ -131,7 +143,7 @@ theorem UnbFrA.switch_pre {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ �
 theorem restart_tail_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m s σ) {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
-    (hst : StEqA Z.T (L.mem s) σ) :
+    (hst : StEqA Z.T (L.mem s) σ) (hnq : specPtr t ∉ σ.releaseQueue) :
     (do
       let s2 ← notification.unblock_sporadic st s t
       sched.possible_switch_to st s2 t) ⦃ s' => ∃ σ' Q',
@@ -141,7 +153,7 @@ theorem restart_tail_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ 
         Fl4SpecA64.possibleSwitchTo (specPtr t)) σ = ({((), σ')}, False) ∧
       SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
   obtain ⟨x, hkt, hsct⟩ := H.sch.tcb t ht
-  refine WP.spec_bind (unblock_sporadic_SRA H ht true) ?_
+  refine WP.spec_bind (unblock_sporadic_SRA H ht true (fun h => absurd h hnq)) ?_
   rintro s2 ⟨σ2, h2, H2, F⟩
   obtain ⟨hon2, hst2, -, hb⟩ := F.switch_pre H ht hon hst
   refine WP.spec_mono (possible_switch_to_refinesA H2 t ht hon2 (fun y hy => hrun y (hb y hy)) hst2) ?_
@@ -152,6 +164,13 @@ theorem restart_tail_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ 
   unfold Fl4SpecA64.getTcbObjRef
   rw [nd_bind_oneSc (threadGet_eqSc _ hkt), hsct, nd_bind_oneSc h2']
   exact h3
+
+/-- (gen 6) Two `SchedSRA` states of the same view with the same release lists have the same spec release
+queue. -/
+theorem SchedSRA.relQ_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m s σ) (H' : SchedSRA st Z' m s' σ') (hR : Z'.R = Z.R) :
+    σ'.releaseQueue = σ.releaseQueue := by
+  rw [H'.rest.rel, H.rest.rel, hR, H.cpu_eq H']
 
 variable {A : Type} {ar : machine.Arch A}
 
@@ -164,7 +183,7 @@ x86 `IpcWake.wakeTail_top`'s composition): `maybe_donate_sched_context` (no dona
 sporadic unblock, against the spec's `specWakeTail` (the IPC line's text, inline). -/
 theorem wake_tail_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m s σ) (a : A) {t n : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
-    (hst : StEqA Z.T (L.mem s) σ) (hN : NtfnScEqA m n (L.mem s) σ)
+    (hst : StEqA Z.T (L.mem s) σ) (hN : NtfnScEqA m n (L.mem s) σ) (hnq : specPtr t ∉ σ.releaseQueue)
     (hno : L.mem s (scA t) ≠ 0#u64 ∨ L.mem s (nScSc n) = 0#u64 ∨
       (L.mem s (nScSc n) ∈ Z.C ∧ L.mem s (scTcbA (L.mem s (nScSc n))) ≠ 0#u64)) :
     (do
@@ -194,7 +213,7 @@ theorem wake_tail_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : 
   refine WP.spec_bind hsw ?_
   rintro s5 ⟨σ2, Q', hw2, -, H2⟩
   obtain ⟨x2, hkt2, hsc2⟩ := H2.sch.tcb t ht
-  refine WP.spec_bind (unblock_sporadic_SRA H2 ht false) ?_
+  refine WP.spec_bind (unblock_sporadic_SRA H2 ht false (fun h => (hnq (by rw [← H.relQ_eq H2 rfl]; exact h)).elim)) ?_
   rintro s6 ⟨σ', h3, H', -⟩
   rw [WP.spec_ok]
   refine ⟨rfl, σ', Q', ?_, H'⟩

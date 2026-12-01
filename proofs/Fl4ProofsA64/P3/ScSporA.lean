@@ -5,7 +5,8 @@ spec-side facts it needs (x86 `P3/ScInvU`, ported).
 * **`RefOKA.merge`**, **`merge_loop_resultA`**, **`unblock_resultA`** (x86 `RefOK.merge`, `merge_loop_result`,
   `unblock_result`): an outcome of `refill_unblock_check` is the state itself, or the SC replaced by one whose refills
   are `RefOKA` (if they were) with the head ready now; the merge keeps the sum (no wrap below `2 ^ 64`).
-* **`unblock_invA`** (x86 `Inv.unblock`, its `rd` / `refills` / `rr` / `ntfnSc` parts): `refill_unblock_check` of an
+* **`unblock_invA`** (x86 `Inv.unblock`, its `rd` / `refills` / `rr` / `ntfnSc` parts; gen 6: `rel` / `sorted` /
+  `back` too, with x86's `hnr`: when the head is ready, no release-queue member is bound to the SC): `refill_unblock_check` of an
   active SC keeps `ScInvA` and `RdA` (no case hypothesis: `SchedSRA` carries `RefOKA` / `RRokA`).
 * **`SchedSRA.keepW`**: what a write inside the SC footprint and one node word of the current core keeps.
 * **`SchedSRA.unblock_checkA`**: FL4's `unblock_check` of an active related SC has the single outcome of
@@ -135,7 +136,8 @@ theorem unblock_resultA {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : N
     (hm : (r, σ') ∈ (refillUnblockCheck (Z := Unit) p σ).1) :
     σ' = σ ∨
     ∃ z, σ' = updKSc { σ with reprogramTimer := true } p (.schedContext z n) ∧ (RefOKA y → RefOKA z) ∧
-      (refillHd z).rTime = σ.curTime ∧ z = { y with scRefills := z.scRefills } ∧ y.scPeriod ≠ 0 := by
+      (refillHd z).rTime = σ.curTime ∧ z = { y with scRefills := z.scRefills } ∧ y.scPeriod ≠ 0 ∧
+      refillReady σ.curTime (refillHd y) = true := by
   unfold refillUnblockCheck at hm
   rw [nd_bind_oneSc (isRoundRobin_eqA hk), nd_bind_oneSc (getScRefillReady_eqA hk hne)] at hm
   simp only [Fl4Spec.NonDet.when] at hm
@@ -173,7 +175,7 @@ theorem unblock_resultA {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : N
       rfl
     obtain ⟨z, h1, h2, h3, h4, -⟩ := merge_loop_resultA hk1 hm
     refine Or.inr ⟨z, h1.trans (updKSc_updKSc _ _ _ _), fun hy => h2 (hR1 hy), h3.trans ht1, ?_,
-      by simpa using hc.2⟩
+      by simpa using hc.2, by simpa using hc.1⟩
     rw [h4]
   · have hm' : (r, σ') ∈ ({((), σ)} : Set (Unit × State Unit)) := hm
     rw [Set.mem_singleton_iff] at hm'
@@ -183,14 +185,12 @@ theorem unblock_resultA {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : N
 /-- **`refill_unblock_check` of an active SC keeps `ScInvA` and `RdA`** (x86 `Inv.unblock`'s `rd`, `refills`,
 `rr`, `ntfnSc` parts; with `SchedSRA`'s `RefOKA` the merge cannot wrap, ruling 23:14Z item 3). -/
 theorem unblock_invA {m : McState} {σ σ' : State Unit} (hI : ScInvA m σ) (hR : RdA σ) {p : ObjRef}
-    {y : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext y n)) (ha : scActive y = true) {r : Unit}
+    {y : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext y n)) (ha : scActive y = true)
+    (hnr : refillReady σ.curTime (refillHd y) = true → y.scPeriod ≠ 0 →
+      ∀ u ∈ σ.releaseQueue, ∀ x, σ.kheap u = some (.tcb x) → x.tcbSchedContext ≠ some p) {r : Unit}
     (hm : (r, σ') ∈ (refillUnblockCheck (Z := Unit) p σ).1) : ScInvA m σ' ∧ RdA σ' := by
-  have hne : y.scRefills ≠ [] := by
-    by_cases hp : y.scPeriod = 0
-    · have := (hI.rr p y n hk ha hp).1
-      intro e; rw [e] at this; simp at this
-    · exact (hI.refills p y n hk ha hp).1
-  rcases unblock_resultA hk hne hm with rfl | ⟨z, rfl, hzR, hzt, hzy, hper⟩
+  have hne : y.scRefills ≠ [] := hI.ne hk ha
+  rcases unblock_resultA hk hne hm with rfl | ⟨z, rfl, hzR, hzt, hzy, hper, hrdy⟩
   · exact ⟨hI, hR⟩
   have hkp : ∀ q, q ≠ p → (updKSc { σ with reprogramTimer := true } p (.schedContext z n)).kheap q = σ.kheap q :=
     fun q hq => by simp [updKSc, hq]
@@ -204,7 +204,12 @@ theorem unblock_invA {m : McState} {σ σ' : State Unit} (hI : ScInvA m σ) (hR 
     by_cases e : q = p
     · subst e; rw [hkz] at hq; cases hq; exact absurd rfl (ho z n)
     · rw [hkp q e] at hq; exact hq
-  refine ⟨⟨fun q w k hw => ?_, fun q w k hw => ?_, fun q x hx => ?_, fun q x hx => ?_⟩, fun u x hx hc => ?_⟩
+  have hnr' := hnr hrdy hper
+  have hRQ := hI.relKeep (σ' := updKSc { σ with reprogramTimer := true } p (.schedContext z n)) rfl
+    (fun u _ x hx => ⟨x, by rw [hkp u (fun e => by rw [e, hk] at hx; cases hx)]; exact hx, rfl⟩)
+    (fun u hu x q hx hq => hkp q (fun e => hnr' u hu x hx (e ▸ hq)))
+  refine ⟨⟨fun q w k hw => ?_, fun q w k hw => ?_, fun q x hx => ?_, fun q x hx => ?_, hRQ.1, hRQ.2,
+    fun u x q hx hq => ?_⟩, fun u x hx hc => ?_⟩
   · by_cases e : q = p
     · subst e; rw [hkz] at hw; cases hw; intro _ _; exact hzOK
     · rw [hkp q e] at hw; exact hI.refills q w k hw
@@ -213,6 +218,12 @@ theorem unblock_invA {m : McState} {σ σ' : State Unit} (hI : ScInvA m σ) (hR 
     · rw [hkp q e] at hw; exact hI.rr q w k hw
   · exact hI.ntfnIdle q x (back q _ hx (fun _ _ h => by cases h))
   · exact hI.ntfnIdleOf q x (back q _ hx (fun _ _ h => by cases h))
+  · have hx0 := back u _ hx (fun _ _ h => by cases h)
+    obtain ⟨w, k, hw, hb⟩ := hI.back u x q hx0 hq
+    by_cases e : q = p
+    · subst e; rw [hk] at hw; cases hw
+      exact ⟨z, n, hkz, by rw [hzy]; exact hb⟩
+    · exact ⟨w, k, by rw [hkp q e]; exact hw, hb⟩
   · have hx0 := back u _ hx (fun _ _ h => by cases h)
     intro x' scp w k h1 h2 h3 h4 h5
     rw [hx] at h1; cases h1
@@ -231,8 +242,8 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **What a write inside the SC footprint and one node word of the current core keeps** (the node words of every
 core but that one, the kernel-state block below the nodes, every word of a TCB of `Z.T`). -/
-theorem SchedSRA.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {o0 : U64} (ho0 : o0.val < 4288)
+theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {o0 : U64} (ho0 : o0.val < 4288)
     (hW : ∀ b, W b → ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) o0) :
     (∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ o0.val →
       L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o)) ∧
@@ -286,8 +297,8 @@ theorem UnbFrA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA
   ⟨WritesIn.refl _ _, fun _ _ h _ => h, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The current core's `REPROGRAM` word is aligned and off the SC footprint. -/
-theorem SchedSRA.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) :
+theorem SchedSRN.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m s σ) :
     Aligned (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
       ∀ a, ScFootA Z.C m σ a → a.val ≠ (L.nodeAt s (L.cpu s) layout.node.REPROGRAM).val := by
   obtain ⟨nn, -, hn, hcs⟩ := H.csN
@@ -307,14 +318,16 @@ theorem SchedSRA.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4Sp
 single outcome of `refill_unblock_check`, `SchedSRA` after, the frame `UnbFrA`. -/
 theorem SchedSRA.unblock_checkA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m s σ) {sc : U64} (hc : sc ∈ Z.C) {x : Fl4SpecA64.SchedContext} {n : Nat}
-    (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true) :
+    (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true)
+    (hnr : Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd x) = true → x.scPeriod ≠ 0 →
+      ∀ u ∈ σ.releaseQueue, ∀ y, σ.kheap u = some (.tcb y) → y.tcbSchedContext ≠ some (scNameA m sc)) :
     sporadic.unblock_check st s sc ⦃ s' => ∃ σ', Fl4SpecA64.refillUnblockCheck (Z := Unit) (scNameA m sc) σ =
       ({((), σ')}, False) ∧ SchedSRA st Z m s' σ' ∧ UnbFrA (st := st) Z m s s' σ σ' ⦄ := by
   obtain ⟨hal, hout⟩ := H.reprA
   refine WP.spec_mono (unblock_check_refinesA H.scr H.scp hc hk ha H.sch.time hal hout) ?_
   rintro s' ⟨σ', hsp, hS, hP, hw, ⟨e1, e2⟩ | ⟨y, -, rfl, hrep⟩⟩
   · rw [e1] at hsp; rw [e2]; exact ⟨σ, hsp, H, UnbFrA.refl Z m s σ⟩
-  obtain ⟨hI', hR'⟩ := unblock_invA H.inv H.rd hk ha (r := ()) (by rw [hsp]; exact Set.mem_singleton _)
+  obtain ⟨hI', hR'⟩ := unblock_invA H.inv H.rd hk ha hnr (r := ()) (by rw [hsp]; exact Set.mem_singleton _)
   have hw' : WritesIn st s s' (fun b => ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :=
     hw.mono fun b hb => hb.imp (fun h => ⟨sc, hc, x, n, hk, h⟩) id
   have hr56 : layout.node.REPROGRAM.val = 56 := by unfold layout.node.REPROGRAM; rfl

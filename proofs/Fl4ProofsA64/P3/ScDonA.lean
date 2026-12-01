@@ -167,7 +167,7 @@ theorem switch_if_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : F
         let b ← Fl4Spec.NonDet.gets (Fl4SpecA64.schedulable (Z := Unit) (specPtr t))
         Fl4Spec.NonDet.when (b = true) (Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t))) σ =
         ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
-  rw [is_schedulable_eqA, bind_ok, schedulable_eqA H ht (H.relOn ht hon) hst]
+  rw [is_schedulable_eqA, bind_ok, schedulable_eqA H.toSchedSRN ht (H.relOn ht hon) hst]
   by_cases hs : Fl4SpecA64.schedulable (specPtr t) σ = true
   · rw [if_pos hs]
     refine WP.spec_mono (possible_switch_to_refinesA H t ht hon (schedulable_partsA hs).1 hst) ?_

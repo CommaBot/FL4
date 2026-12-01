@@ -217,7 +217,7 @@ theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : 
       obtain ⟨hwT, hon⟩ := H.hsw e0 e1
       have hact : σ.schedulerAction = .switchThread (specPtr (L.actionW s)) := by
         rw [H.sch.act]; simp [actOfA, e0, e1]
-      rw [is_schedulable_eqA, bind_ok, schedulable_eqA H hwT (H.relOn hwT hon) hst]
+      rw [is_schedulable_eqA, bind_ok, schedulable_eqA H.toSchedSRN hwT (H.relOn hwT hon) hst]
       by_cases hs : Fl4SpecA64.schedulable (specPtr (L.actionW s)) σ = true
       · rw [if_pos hs]
         obtain ⟨hrun, hnr⟩ := schedulable_partsA hs

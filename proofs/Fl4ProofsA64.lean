@@ -978,3 +978,6 @@ import Fl4ProofsA64.P3.ScUnblockA
 import Fl4ProofsA64.P3.ScSporA
 import Fl4ProofsA64.P3.ScTailA
 import Fl4ProofsA64.P3.ScDonRefA
+import Fl4ProofsA64.P3.ScRelEnqA
+import Fl4ProofsA64.P3.ScPostA
+import Fl4ProofsA64.P3.ScResumeA
