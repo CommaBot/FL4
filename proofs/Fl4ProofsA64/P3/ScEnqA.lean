@@ -83,15 +83,15 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 /-! ## Writes inside a queue footprint -/
 
 /-- **`SchedSRA` after a step writing inside a queue footprint** (module docstring; x86 `SchedRel.qstep`'s frame). -/
-theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) {W : List U64} {c t : U64} (hW : ∀ w ∈ W, w ∈ Z.T) (hc : c ∈ Z.Cs) (ht : t ∈ Z.T)
+theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {W : List U64} {c t : U64} (hW : ∀ w ∈ W, w ∈ Z.T) (hc : c ∈ Z.Cs) (ht : t ∈ Z.T)
     (hw : WritesIn st s s' (L.QFoot s W c (136 ≤ ·) t)) {Q' : U64 → U64 → List U64}
     (hk : σ'.kheap = σ.kheap) (hfix : SFixA σ σ') (hact : σ'.schedulerAction = σ.schedulerAction)
     (hcore : SchedCoreA st Z.T Z.Cs s' Q' Z.R)
     (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
     (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
     (hrel : σ'.releaseQueue = σ.releaseQueue) (hrun : RunQA σ') :
-    SchedSRA st { Z with Q := Q' } m s' σ' := by
+    SchedSRA st { Z with Q := Q' } m κ s' σ' := by
   have hT := H.core.tcbs
   have hcur := H.sch.cpuCs
   have hN := H.core.nodes c hc
@@ -135,15 +135,15 @@ theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' 
 /-! ## `enqueue` -/
 
 /-- **`enqueue` on the current core refines `tcb_sched_action tcb_sched_enqueue`** (x86 `enqueue_refines`). -/
-theorem enqueue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
+theorem enqueue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hr : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64)
     (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) :
     sched.enqueue st s t ⦃ s' => ∃ σ', Fl4SpecA64.tcbSchedAction (Z := Unit) Fl4SpecA64.tcbSchedEnqueue (specPtr t) σ =
       ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧
       σ'.schedulerAction = σ.schedulerAction ∧
       WritesIn st s s' (L.QFoot s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
-      SchedSRA st { Z with Q := enqQA st s t Z.Q } m s' σ' ⦄ := by
+      SchedSRA st { Z with Q := enqQA st s t Z.Q } m κ s' σ' ⦄ := by
   have hc := H.core.aff t ht
   have hp := H.core.prio t ht
   obtain ⟨x, hk, hd, -, hpr⟩ := H.rest.prio t ht
@@ -198,12 +198,12 @@ theorem enqueue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ
 
 /-- **`enqueue` on another core** (module docstring): FL4 enqueues on that core's queue; the current core's view is
 unchanged. -/
-theorem enqueue_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T) (hoff : L.mem s (affA t) ≠ L.cpu s)
+theorem enqueue_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hoff : L.mem s (affA t) ≠ L.cpu s)
     (hr : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 → (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) :
     sched.enqueue st s t ⦃ s' =>
       WritesIn st s s' (L.QFoot s (t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t))) (L.mem s (affA t)) (136 ≤ ·) t) ∧
-      SchedSRA st { Z with Q := enqQA st s t Z.Q } m s' σ ⦄ := by
+      SchedSRA st { Z with Q := enqQA st s t Z.Q } m κ s' σ ⦄ := by
   have hc := H.core.aff t ht
   have hp := H.core.prio t ht
   have hW : ∀ w ∈ t :: Z.Q (L.mem s (affA t)) (L.mem s (prioA t)), w ∈ Z.T := by

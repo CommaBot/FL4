@@ -198,6 +198,7 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
     sporadic.unblock_check st s sc ⦃ s' => ∃ σ', Fl4SpecA64.refillUnblockCheck (Z := Unit) (scNameA m sc) σ =
       ({((), σ')}, False) ∧ ScStateRelA st C m s' σ' ∧ ScPlacedA th ksb C m σ' ∧
       WritesIn st s s' (fun b => ScObjA sc n b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
+      L.mem s' (scCoreA sc) = L.mem s (scCoreA sc) ∧
       ((σ' = σ ∧ s' = s) ∨ ∃ y : Fl4SpecA64.SchedContext, y = { x with scRefills := y.scRefills } ∧
         σ' = { updKSc σ (scNameA m sc) (.schedContext y n) with reprogramTimer := true } ∧
         L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) = 1#u64) ⦄ := by
@@ -211,7 +212,7 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
   rintro b hb
   by_cases hrob : b = true
   · rw [if_pos hrob, WP.spec_ok]
-    refine ⟨σ, ?_, h, P, WritesIn.refl _ _, Or.inl ⟨rfl, rfl⟩⟩
+    refine ⟨σ, ?_, h, P, WritesIn.refl _ _, rfl, Or.inl ⟨rfl, rfl⟩⟩
     unfold Fl4SpecA64.refillUnblockCheck
     rw [nd_bind_oneSc hb, nd_bind_oneSc (getScRefillReady_eqA hk hne)]
     simp only [Fl4Spec.NonDet.when]
@@ -274,7 +275,9 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
         rw [← hx2'.refills]; exact updKSc_selfA hk2
       rw [e2] at hl3
       have hnot : ¬ ScObjA sc n addr := fun ho => hout addr ⟨sc, hc, x, n, hk, ho⟩ rfl
-      refine ⟨_, ?_, hS3, hP3, ?_, Or.inr ⟨{ x with scRefills := (L.refills s3 sc).map toRefillA }, rfl,
+      have hcF := hx.hdr (K := 16#u64) (by simp) (by simp)
+      have hcE : scCoreA sc = scWA sc 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
+      refine ⟨_, ?_, hS3, hP3, ?_, ?_, Or.inr ⟨{ x with scRefills := (L.refills s3 sc).map toRefillA }, rfl,
         by simp only [specAtA, hσ2, hσ1, updKSc, Function.update_idem] <;> rfl, ?_⟩⟩
       · rw [hspec0]
         simp only [Fl4Spec.NonDet.when]
@@ -293,9 +296,11 @@ theorem unblock_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : 
           · exact Or.inl hb
           · exact Or.inr hb
           · exact Or.inl hb
+      · rw [hcE, hR3.hdr (by simp) (by simp), L.mem_wr_ne hal hcF.1
+          (fun e => hout _ ⟨sc, hc, x, n, hk, hx.in_obj hcF.2⟩ (by rw [e])), hR1.hdr (by simp) (by simp)]
       · rw [hw3.mem_eq hal hnot]; exact L.mem_wr_same hal
     · rw [if_neg hrd, WP.spec_ok]
-      refine ⟨σ, ?_, h, P, WritesIn.refl _ _, Or.inl ⟨rfl, rfl⟩⟩
+      refine ⟨σ, ?_, h, P, WritesIn.refl _ _, rfl, Or.inl ⟨rfl, rfl⟩⟩
       rw [hspec0]
       simp only [Fl4Spec.NonDet.when]
       rw [if_neg (by simp [hrd])]; rfl

@@ -242,8 +242,8 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **What a write inside the SC footprint and one node word of the current core keeps** (the node words of every
 core but that one, the kernel-state block below the nodes, every word of a TCB of `Z.T`). -/
-theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {o0 : U64} (ho0 : o0.val < 4288)
+theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {o0 : U64} (ho0 : o0.val < 4288)
     (hW : ∀ b, W b → ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) o0) :
     (∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ o0.val →
       L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o)) ∧
@@ -297,8 +297,8 @@ theorem UnbFrA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA
   ⟨WritesIn.refl _ _, fun _ _ h _ => h, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The current core's `REPROGRAM` word is aligned and off the SC footprint. -/
-theorem SchedSRN.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) :
+theorem SchedSRN.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) :
     Aligned (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
       ∀ a, ScFootA Z.C m σ a → a.val ≠ (L.nodeAt s (L.cpu s) layout.node.REPROGRAM).val := by
   obtain ⟨nn, -, hn, hcs⟩ := H.csN
@@ -316,16 +316,16 @@ theorem SchedSRN.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4Sp
 
 /-- **`unblock_check` on `SchedSRA`** (ruling 23:14Z gen-5 item 1; gen 4's `unblock_check_refinesA` lifted): the
 single outcome of `refill_unblock_check`, `SchedSRA` after, the frame `UnbFrA`. -/
-theorem SchedSRA.unblock_checkA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) {sc : U64} (hc : sc ∈ Z.C) {x : Fl4SpecA64.SchedContext} {n : Nat}
+theorem SchedSRA.unblock_checkA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {sc : U64} (hc : sc ∈ Z.C) {x : Fl4SpecA64.SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true)
     (hnr : Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd x) = true → x.scPeriod ≠ 0 →
       ∀ u ∈ σ.releaseQueue, ∀ y, σ.kheap u = some (.tcb y) → y.tcbSchedContext ≠ some (scNameA m sc)) :
     sporadic.unblock_check st s sc ⦃ s' => ∃ σ', Fl4SpecA64.refillUnblockCheck (Z := Unit) (scNameA m sc) σ =
-      ({((), σ')}, False) ∧ SchedSRA st Z m s' σ' ∧ UnbFrA (st := st) Z m s s' σ σ' ⦄ := by
+      ({((), σ')}, False) ∧ SchedSRA st Z m κ s' σ' ∧ UnbFrA (st := st) Z m s s' σ σ' ⦄ := by
   obtain ⟨hal, hout⟩ := H.reprA
   refine WP.spec_mono (unblock_check_refinesA H.scr H.scp hc hk ha H.sch.time hal hout) ?_
-  rintro s' ⟨σ', hsp, hS, hP, hw, ⟨e1, e2⟩ | ⟨y, -, rfl, hrep⟩⟩
+  rintro s' ⟨σ', hsp, hS, hP, hw, hcc, ⟨e1, e2⟩ | ⟨y, -, rfl, hrep⟩⟩
   · rw [e1] at hsp; rw [e2]; exact ⟨σ, hsp, H, UnbFrA.refl Z m s σ⟩
   obtain ⟨hI', hR'⟩ := unblock_invA H.inv H.rd hk ha hnr (r := ()) (by rw [hsp]; exact Set.mem_singleton _)
   have hw' : WritesIn st s s' (fun b => ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :=
@@ -363,6 +363,15 @@ theorem SchedSRA.unblock_checkA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {�
     H.actOn hR' hI' hcore (fun p hp => H.rest.rq p hp) H.rest.rqDom rfl
     ⟨fun d p u hu => let ⟨w, h1, h2⟩ := H.run.1 d p u hu; ⟨w, hkt _ w h1, h2⟩,
       fun u hu => let ⟨w, h1, h2⟩ := H.run.2 u hu; ⟨w, hkt _ w h1, h2⟩⟩
+    (fun c' hc' => by
+      by_cases e : c' = sc
+      · rw [e]; exact hcc
+      obtain ⟨y', k, hky, hy⟩ := H.scr.sc c' hc'
+      have h16 := hy.hdr (K := 16#u64) (by simp) (by simp)
+      have hcE : scCoreA c' = scWA c' 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
+      refine hw.mem_eq (H.scCoreFoot hc').1 (fun hb => hb.elim (fun ho => ?_) (fun eb => ?_))
+      · rw [hcE] at ho; exact H.scp.disj c' hc' sc hc e y' k x n hky hk _ (hy.in_obj h16.2) ho
+      · exact hout _ (H.scCoreFoot hc').2 (by rw [eb]))
 
 end
 

@@ -85,8 +85,8 @@ variable {A : Type} {ar : machine.Arch A}
 
 /-- **No donation** (x86 `maybe_donate_nodonate`): the thread has an SC, or the notification has none, or the
 notification's SC is bound to a TCB. -/
-theorem maybe_donate_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (a : A) (t n : U64) (ht : t ∈ Z.T) (hN : NtfnScEqA m n (L.mem s) σ)
+theorem maybe_donate_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (a : A) (t n : U64) (ht : t ∈ Z.T) (hN : NtfnScEqA m n (L.mem s) σ)
     (hno : L.mem s (scA t) ≠ 0#u64 ∨ L.mem s (nScSc n) = 0#u64 ∨
       (L.mem s (nScSc n) ∈ Z.C ∧ L.mem s (scTcbA (L.mem s (nScSc n))) ≠ 0#u64)) :
     notification.maybe_donate_sched_context st ar s a t n ⦃ r =>
@@ -157,8 +157,8 @@ theorem maybe_donate_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ
 
 /-- **The wake-up's switch step** for a target on the current core: `is_schedulable` then `possible_switch_to`
 refines `gets (schedulable t)` then `when … possible_switch_to t` (single spec outcome, heap kept). -/
-theorem switch_if_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
+theorem switch_if_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hst : StEqA Z.T (L.mem s) σ) :
     (do
       let b ← sched.is_schedulable st s t
@@ -166,7 +166,7 @@ theorem switch_if_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : F
       (do
         let b ← Fl4Spec.NonDet.gets (Fl4SpecA64.schedulable (Z := Unit) (specPtr t))
         Fl4Spec.NonDet.when (b = true) (Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t))) σ =
-        ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
+        ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
   rw [is_schedulable_eqA, bind_ok, schedulable_eqA H.toSchedSRN ht (H.relOn ht hon) hst]
   by_cases hs : Fl4SpecA64.schedulable (specPtr t) σ = true
   · rw [if_pos hs]

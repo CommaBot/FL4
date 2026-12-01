@@ -133,7 +133,7 @@ open Fl4Spec Fl4SpecA64 in
 /-- **`ActReadyA` from `SchedSRA`** (gen 4, ruling 22:45Z item 2; x86 `ActReady` was a hypothesis): the switch
 target is a TCB of `Z.T` (`actOn`); `schedulable` gives it runnable (so `inClassR`), not released, with an active SC
 (`scPart`), which `RdA` (`rd`) makes released; the SC's refills are non-empty (`ScStateRelA`, `ScRel1A.refills`). -/
-theorem SchedSRA.actReady {Z : XSetsA} {m : McState} {s : S} {σ : State Unit} (H : SchedSRA st Z m s σ) :
+theorem SchedSRA.actReady {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s σ) :
     ActReadyA σ := by
   intro t hact hs
   have hact0 := hact
@@ -169,8 +169,8 @@ theorem resume_valSc : sched.ACTION_RESUME_CURRENT = 0#u64 := by unfold sched.AC
 theorem choose_valSc : sched.ACTION_CHOOSE_NEW = 1#u64 := by unfold sched.ACTION_CHOOSE_NEW; rfl
 
 /-- Two `SchedSRA` states over the same `m` agree on a thread's affinity (`SchedRelA.aff`). -/
-theorem SchedSRA.aff_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (H' : SchedSRA st Z' m s' σ') {t : U64} (ht : t ∈ Z.T) (ht' : t ∈ Z'.T) :
+theorem SchedSRA.aff_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (H' : SchedSRA st Z' m κ s' σ') {t : U64} (ht : t ∈ Z.T) (ht' : t ∈ Z'.T) :
     L.mem s' (affA t) = L.mem s (affA t) := by
   have h1 := H.sch.aff t ht
   have h2 := H'.sch.aff t ht'
@@ -179,22 +179,22 @@ theorem SchedSRA.aff_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ 
   exact UScalar.eq_of_val_eq h2.symm
 
 /-- Two `SchedSRA` states over the same `m` are on the same core (`SchedRelA.core`). -/
-theorem SchedSRA.cpu_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (H' : SchedSRA st Z' m s' σ') : L.cpu s' = L.cpu s :=
+theorem SchedSRA.cpu_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (H' : SchedSRA st Z' m κ s' σ') : L.cpu s' = L.cpu s :=
   UScalar.eq_of_val_eq (H'.sch.core.symm.trans H.sch.core)
 
 /-- **`reschedule_required` refines `reschedule_required`** (x86 `reschedule_required_refines`). -/
-theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (hst : StEqA Z.T (L.mem s) σ) :
+theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ) :
     sched.reschedule_required st s ⦃ s' => ∃ σ' Q', Fl4SpecA64.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
-      σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
-  have fin : ∀ s1 (σ1 : Fl4SpecA64.State Unit) Q1, SchedSRA st { Z with Q := Q1 } m s1 σ1 →
+      σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
+  have fin : ∀ s1 (σ1 : Fl4SpecA64.State Unit) Q1, SchedSRA st { Z with Q := Q1 } m κ s1 σ1 →
       Fl4SpecA64.rescheduleRequired (Z := Unit) σ =
         ({((), { σ1 with schedulerAction := .chooseNewThread })}, False) →
       σ1.kheap = σ.kheap → σ1.releaseQueue = σ.releaseQueue →
       sched.set_action st s1 sched.ACTION_CHOOSE_NEW ⦃ s' => ∃ σ' Q',
         Fl4SpecA64.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
-        σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
+        σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
     intro s1 σ1 Q1 H1 hs hk hr
     refine WP.spec_mono (sched.set_action.spec s1 _) ?_
     rintro s' rfl
@@ -233,13 +233,13 @@ theorem tcb_ne01Sc {t : U64} (h : TcbAddr t) : t ≠ 0#u64 ∧ t ≠ 1#u64 := by
 
 /-- **`possible_switch_to` refines `possible_switch_to`** for a target on the current core (x86
 `possible_switch_to_refines`). -/
-theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
+theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
     (hst : StEqA Z.T (L.mem s) σ) :
     sched.possible_switch_to st s t ⦃ s' => ∃ σ' Q',
       Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧
-      SchedSRA st { Z with Q := Q' } m s' σ' ⦄ := by
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
   obtain ⟨x, hk, hsc⟩ := H.sch.tcb t ht
   obtain ⟨x', hk', hd, hdw, -⟩ := H.rest.prio t ht
   rw [hk] at hk'
@@ -314,9 +314,9 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S
 
 /-- **`possible_switch_to` for a target on another core** (module docstring): FL4 enqueues it on its own core or
 does nothing; `SchedSRA` holds with the current core's view unchanged. -/
-theorem possible_switch_to_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T) (hoff : L.mem s (affA t) ≠ L.cpu s) :
-    sched.possible_switch_to st s t ⦃ s' => ∃ Q', SchedSRA st { Z with Q := Q' } m s' σ ∧
+theorem possible_switch_to_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hoff : L.mem s (affA t) ≠ L.cpu s) :
+    sched.possible_switch_to st s t ⦃ s' => ∃ Q', SchedSRA st { Z with Q := Q' } m κ s' σ ∧
       ((L.mem s (scA t) ≠ 0#u64 ∧ (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) →
         L.actionW s' = L.actionW s) ⦄ := by
   obtain ⟨-, -, -, hdw, -⟩ := H.rest.prio t ht
@@ -365,13 +365,13 @@ theorem possible_switch_to_remoteA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S}
 /-- **The remote case does not refine the spec's `possible_switch_to` in the current core's view** (module
 docstring): with the view's action `ResumeCurrentThread`, a target on another core with an SC and not released, no
 spec outcome is `SchedSRA`-related to FL4's state after. -/
-theorem possible_switch_to_remote_not_specA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S}
-    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m s σ) (t : U64) (ht : t ∈ Z.T)
+theorem possible_switch_to_remote_not_specA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T)
     (hoff : L.mem s (affA t) ≠ L.cpu s) (h0 : L.mem s (scA t) ≠ 0#u64)
     (h1 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) (h5 : L.actionW s = 0#u64)
     (hnR : specPtr t ∉ σ.releaseQueue) :
     sched.possible_switch_to st s t ⦃ s' => ∀ (Z' : XSetsA) σ', ((), σ') ∈ (Fl4SpecA64.possibleSwitchTo (Z := Unit)
-      (specPtr t) σ).1 → ¬ SchedSRA st Z' m s' σ' ⦄ := by
+      (specPtr t) σ).1 → ¬ SchedSRA st Z' m κ s' σ' ⦄ := by
   obtain ⟨x, hk, hsc⟩ := H.sch.tcb t ht
   obtain ⟨x', hk', hd, -, -⟩ := H.rest.prio t ht
   rw [hk] at hk'

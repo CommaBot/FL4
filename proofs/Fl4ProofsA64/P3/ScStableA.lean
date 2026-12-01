@@ -158,9 +158,9 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 /-- **`SchedHypsA.stable` / `SchedOpsEA.stable` for `SchedSRA`** (x86 `SchedRel.stable` / `stableE`; module
 docstring): FL4 writes outside `SReadA`, the spec takes an `SStepA` step blocking no thread, FL4's state words are
 the spec's states after. -/
-theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ a, W a → ¬ SReadA st Z m s σ a)
-    (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : SchedSRA st Z m s' σ' := by
+theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ a, W a → ¬ SReadA st Z m s σ a)
+    (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : SchedSRA st Z m κ s' σ' := by
   have keep : ∀ a, Aligned a → SReadA st Z m s σ a → L.mem s' a = L.mem s a :=
     fun a ha hr => hw.mem_eq ha (fun h => hW a h hr)
   have hT := H.core.tcbs
@@ -203,8 +203,8 @@ theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {s s' : S} {σ σ'
     hS.rel (H.run.step hS hb)
 
 /-- **`SchedHypsA.notQueued` for `SchedSRA`**: a TCB that is not runnable is in no spec queue. -/
-theorem SchedSRA.notQueued {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m s σ) {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (hk : σ.kheap p = some (.tcb x))
+theorem SchedSRA.notQueued {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (hk : σ.kheap p = some (.tcb x))
     (hr : Fl4SpecA64.runnable x.tcbState = false) : (∀ d q, p ∉ σ.readyQueues d q) ∧ p ∉ σ.releaseQueue := by
   have k : ∀ y, σ.kheap p = some (.tcb y) → Fl4SpecA64.runnable y.tcbState = true → False := by
     intro y hy hr'

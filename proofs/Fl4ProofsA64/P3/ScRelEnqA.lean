@@ -240,8 +240,8 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **The spec ready time of a TCB bound to an active SC is FL4's `ready_time`** (x86 `readyTime_rel`). -/
-theorem SchedSRN.readyTimeK {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) (hk' : σ'.kheap = σ.kheap) {u : U64} (hu : u ∈ Z.T) (h0 : L.mem s (scA u) ≠ 0#u64)
+theorem SchedSRN.readyTimeK {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) (hk' : σ'.kheap = σ.kheap) {u : U64} (hu : u ∈ Z.T) (h0 : L.mem s (scA u) ≠ 0#u64)
     (ha : (L.rmax s (L.mem s (scA u))).val ≠ 0) :
     Fl4SpecA64.readTcbReadyTime (Z := Unit) (specPtr u) σ' = some (L.rtime s u).bv := by
   obtain ⟨x, hk, hsc⟩ := H.sch.tcb u hu
@@ -252,15 +252,15 @@ theorem SchedSRN.readyTimeK {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ σ
     (by rw [hy.refills]; exact refills_neA hy.wf), refillHd_eqA hy.wf hy.refills]
   rfl
 
-theorem SchedSRN.readyTime {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) {u : U64} (hu : u ∈ Z.T) (h0 : L.mem s (scA u) ≠ 0#u64)
+theorem SchedSRN.readyTime {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {u : U64} (hu : u ∈ Z.T) (h0 : L.mem s (scA u) ≠ 0#u64)
     (ha : (L.rmax s (L.mem s (scA u))).val ≠ 0) :
     Fl4SpecA64.readTcbReadyTime (Z := Unit) (specPtr u) σ = some (L.rtime s u).bv :=
   H.readyTimeK rfl hu h0 ha
 
 /-- A TCB of `Z.T` bound to an active spec SC has a nonzero SC word whose `REFILL_MAX` is nonzero. -/
-theorem SchedSRN.act_of {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) {u : U64} (hu : u ∈ Z.T) {x : Fl4SpecA64.Tcb}
+theorem SchedSRN.act_of {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {u : U64} (hu : u ∈ Z.T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr u) = some (.tcb x)) {p : Fl4SpecA64.ObjRef} (hp : x.tcbSchedContext = some p)
     {y : Fl4SpecA64.SchedContext} {n : Nat} (hky : σ.kheap p = some (.schedContext y n))
     (ha : Fl4SpecA64.scActive y = true) :
@@ -279,8 +279,8 @@ theorem SchedSRN.act_of {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4S
   omega
 
 /-- The members of the current core's release list are TCBs of `Z.T` bound to active SCs (`ScInvA.relSc`). -/
-theorem SchedSRN.relAct {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) :
+theorem SchedSRN.relAct {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) :
     ∀ u ∈ Z.R (L.cpu s), u ∈ Z.T ∧ L.mem s (scA u) ≠ 0#u64 ∧ (L.rmax s (L.mem s (scA u))).val ≠ 0 := by
   intro u hu
   have hT := H.core.memTR H.sch.cpuCs hu
@@ -290,8 +290,8 @@ theorem SchedSRN.relAct {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4S
 
 /-- **The current core's release list is sorted by FL4's ready times** (`ScInvA.sorted` read through
 `SchedSRN.readyTime`). -/
-theorem SchedSRN.relSorted {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) : TimeSorted (L.rtime s) (Z.R (L.cpu s)) := by
+theorem SchedSRN.relSorted {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) : TimeSorted (L.rtime s) (Z.R (L.cpu s)) := by
   have hrt : ∀ u ∈ Z.R (L.cpu s), Fl4SpecA64.readTcbReadyTime (Z := Unit) (specPtr u) σ = some (L.rtime s u).bv :=
     fun u hu => H.readyTime (H.relAct u hu).1 (H.relAct u hu).2.1 (H.relAct u hu).2.2
   have := H.inv.sorted
@@ -303,8 +303,8 @@ theorem SchedSRN.relSorted {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : F
 
 /-- **`release_enqueue` refines `tcb_release_enqueue`** (x86 `release_enqueue_refines`; module docstring), for a
 thread on the current core with an active SC in no queue. -/
-theorem release_enqueue_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m s σ) {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
+theorem release_enqueue_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (h0 : L.mem s (scA t) ≠ 0#u64) (hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64)
     (hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64) (hta : (L.rmax s (L.mem s (scA t))).val ≠ 0) :
     sched.release_enqueue st s t ⦃ s' => ∃ b,
