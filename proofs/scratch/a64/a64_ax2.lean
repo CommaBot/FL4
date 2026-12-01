@@ -6786,3 +6786,4 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.devFr
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVDf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aDf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.armVs

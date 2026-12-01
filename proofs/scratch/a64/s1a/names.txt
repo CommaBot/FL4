@@ -524,3 +524,4 @@ Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.devFr
 Fl4ProofsA64.P1.W7.R.ST.AsgPost.devFr
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVDf
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aDf
+Fl4ProofsA64.P1.W7.R.ST.PoolPost.armVs

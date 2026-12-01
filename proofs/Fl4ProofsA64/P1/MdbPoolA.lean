@@ -43,6 +43,9 @@ retype, MdbRtArm's `ArmQIV.armQI`, makes new page-table caps); hence `ArmQIAt.to
 clause `∀ Q : capability.Cap → Prop, CapSrcClosed Q → CapInv st Q OS s0 → CapInv st Q OS s` (MdbPtCapA's
 `CapSrcClosed`; `ArmVs` frozen as committed); `ArmQIAt.ptCap` (statement unchanged) is its instance at `PtCapP Pt`;
 `ArmQIAt.iff_end`'s statement carries the new clause.
+(A64-S1A gen 38, Architect ruling item 1) MakePool's memory footprint: `finWI` also posts MdbPoolN's new `PoolPost`
+fields `zr` / `vs` (the cleared region via `clear_free_spec`, the insert's `OffR` slot words, the table word; statement
+unchanged), and **`PoolPost.armVs`** reads them as an `ArmVs` step (`VsWr`'s `zero` / `pool` records).
 
 (gen 148, Architect 09:51Z) **MakePool's end exposed**: **`ArmQIEnd … s0 H' OS' s`** (`ArmQI`'s body at named end
 witnesses; `ArmQI.iff_end`, `ArmQIAt.iff_end`, `ArmQIEnd.toQI`); **`vspace.makePool.finEIPAt`** (`finEIP`'s body,
@@ -159,8 +162,14 @@ theorem vspace.makePool.finWI {s0 : S} {cap : capability.Cap} {extra : Aeneas.St
       have := @Nat.one_le_two_pow sb.val
       omega
   obtain ⟨v8, -, v24⟩ := vals hO hx
-  refine WP.spec_mono (obj.Slot.set_cap.poolDropR Dr hn hn8) fun s2 h2 => WP.spec_mono h2 ?_
-  rintro s3 ⟨Ac3, ⟨B3, Y3, hb3⟩, hc3, hxR, w3, kc3⟩
+  refine WP.spec_mono (obj.Slot.set_cap.poolDropR Dr hn hn8) fun s2 h2 =>
+    WP.spec_mono (WP.spec_and h2 (LawfulStore.clear_free_spec s2 p 4096#u64)) ?_
+  rintro s3 ⟨⟨Ac3, ⟨B3, Y3, hb3⟩, hc3, hxR, w3, kc3⟩, e3⟩
+  have hpa : Aligned p := F.p8
+  have hpf : p.val + 2 ^ sb.val ≤ 2 ^ 64 := F.pf
+  have z3 : ∀ b, Aligned b → p.val ≤ b.val → b.val < p.val + 2 ^ sb.val → L.mem s3 b = 0#u64 :=
+    fun b hb h1 h2 => by
+      rw [e3]; exact L.mem_zr_in hpa hn8 (by rw [hn]; exact hpf) hb ⟨h1, by rw [hn]; exact h2⟩
   have hH1 : HeapOK (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) := P.heap.drop
   have hO1 : OSOK (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs
       (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).omega (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).frame
@@ -238,8 +247,19 @@ theorem vspace.makePool.finWI {s0 : S} {cap : capability.Cap} {extra : Aeneas.St
       · rw [h]; exact VcCapP.ut _ _ _ _ _
     · rw [hk40 y hy e2 e1]; exact V y hy.1
   refine (WP.spec_ok _).2 ⟨((WP.spec_ok _).1 h5).1, ((WP.spec_ok _).1 h5).2, ?_, ⟨_, hb6⟩, hV6, ?_⟩
+  have hiR : ¬ (p.val ≤ (wa (L.ksb s0) (AtOff i)).val ∧ (wa (L.ksb s0) (AtOff i)).val < p.val + 2 ^ sb.val) :=
+    fun ⟨h1, h2⟩ => by
+      rw [hAv] at h1 h2
+      have := (AtOff.v i).1; have := (AtOff.v i).2.1
+      rcases hks with g | g <;> omega
+  have z4 : ∀ b, Aligned b → p.val ≤ b.val → b.val < p.val + 2 ^ sb.val → L.mem s4 b = 0#u64 :=
+    fun b hb h1 h2 => by
+      rw [w4.mem_eq hb ?_]
+      · exact z3 b hb h1 h2
+      · rintro ⟨y, hy, g1, g2⟩
+        rcases hy.2 with g | g <;> omega
   refine ⟨hH4, by simp only [LawfulStore.ksb_wr]; exact kb40, L.mem_wr_same (hal i), fun j hj => ?_,
-    by rw [hcw v hv, hc4], hvR, fun y hy hyx hyv hy0 => ?_⟩
+    by rw [hcw v hv, hc4], hvR, fun y hy hyx hyv hy0 => ?_, fun b hb h1 h2 => ?_, fun Vc' Ub' Pt' hvr' b hb => ?_⟩
   · rw [L.mem_wr_ne (hal i) (hal j) (fun e => hj (UScalar.eq_of_val_eq (by rw [hAv, hAv] at e; omega))),
       vk4 _ (Or.inr (hAt j)), w3.mem_eq (hal j) ?_, vk1 _ (Or.inr (hAt j))]
     rintro (⟨h1, h2⟩ | e | e)
@@ -250,6 +270,22 @@ theorem vspace.makePool.finWI {s0 : S} {cap : capability.Cap} {extra : Aeneas.St
     · exact hos j x hx ⟨by rw [e, v8]; omega, by rw [e, v8]; omega⟩
   · have hyR : y ∈ OffR p.val (p.val + 2 ^ sb.val) OS := F.nn y hy (by rw [k1.capA hy]; exact hy0)
     exact ⟨hyR, by rw [hcw y hy, hk40 y hyR hyx hyv]⟩
+  · rw [L.mem_wr_ne (hal i) hb (fun e => hiR (by rw [UScalar.eq_of_val_eq e]; exact ⟨h1, h2⟩))]
+    exact z4 b hb h1 h2
+  · have hba := hvr'.al b hb
+    by_cases hR : p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val
+    · exact Or.inr (Or.inl hR)
+    by_cases hI : b = wa (L.ksb s0) (AtOff i)
+    · exact Or.inr (Or.inr hI)
+    left
+    have vk1' := vsk_sts hvr' q0 hct w1
+    have vk4' : VsKeep st (L.ksb s0) Pt' s3 s4 :=
+      vsk_cw q0 hvr' (w4.mono fun b hb => Or.inr ⟨let ⟨y, hy, h1, h2⟩ := hb; ⟨y, hy.1, h1, h2⟩, Set.notMem_empty _⟩)
+    rw [L.mem_wr_ne (hal i) hba (fun e => hI (UScalar.eq_of_val_eq e).symm), vk4' b hb, w3.mem_eq hba ?_, vk1' b hb]
+    rintro (hr | e | e)
+    · exact hR hr
+    · exact hvr'.os b hb ⟨x, hx, by rw [e], by rw [e]; omega⟩
+    · exact hvr'.os b hb ⟨x, hx, by rw [e, v8]; omega, by rw [e, v8]; omega⟩
   · intro y hy hyv
     rw [hcw y hy.1]
     by_cases e2 : y = x
@@ -456,6 +492,22 @@ theorem ArmQIAt.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
 theorem ArmQIEnd.toQI {H H' : Heap} {Cs OS OS' Vc : Set U64} {s0 s : S}
     (h : ArmQIEnd st H Cs OS Vc ia ie s0 H' OS' s) : ArmQI st H Cs OS Vc ia ie s0 s :=
   ⟨H', OS', h⟩
+
+/-- (A64-S1A gen 38, ruling item 1) **MakePool's footprint is an `ArmVs` step** at the decode's own `(H, OS)`: the
+cleared region's words are `VsWr`'s `zero`, the new table word its `pool` (the target slot's `AsidPool` cap, the
+pool's 4 KiB zero), every other placed `VsR` word kept (`PoolPost.vs`). -/
+theorem PoolPost.armVs {Vc : Set U64} {s0 s : S} {x v p sb i base : U64} (Pp : PoolPost st H OS s0 s x v p sb i base)
+    (hsb : sb.val = 12) (hpa : Aligned p) (hpf : p.val + 4096 ≤ 2 ^ 64) : ArmVs st H OS Vc s0 s := by
+  refine ⟨Pp.ksb, fun Ub Pt hvr _ b hb => ?_⟩
+  rcases Pp.vs Vc Ub Pt hvr b hb with h | ⟨h1, h2⟩ | rfl
+  · exact Or.inl h
+  · exact Or.inr (Or.inl (Pp.zr b (hvr.al b hb) h1 h2))
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨⟨AtOff i, (AtOff.v i).1, (AtOff.v i).2.1, (AtOff.v i).2.2, rfl⟩,
+      v, Pp.vR.1, base, by rw [Pp.tabI]; exact Pp.capV, fun o ho h8 => ?_⟩))))
+    rw [Pp.tabI]
+    have hv : (wa p o).val = p.val + o.val := wadd_val (by omega)
+    exact Pp.zr _ (by show _ % 8 = 0; rw [hv]; unfold Aligned at hpa; omega) (by rw [hv]; omega)
+      (by rw [hv, hsb]; omega)
 
 /-- (gen 132) **MakePool from the caller's restart on, to `ArmQ`** (`finWE` with MdbPoolN's `PoolPost` lemmas). -/
 theorem vspace.makePool.finE {s0 : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
