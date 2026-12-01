@@ -14,6 +14,9 @@ MdbXferQ's carry `XC`).
   `sched.set_thread_state.restartQ` (`ArmQIAt.ofDelR`), then `send_ipc` (`recvQ` / `blockQ`) closed by MdbXferQ's
   `ArmQIAt.ofXC`; without the send right the error leaf (`ArmQIAt.ofPR` at the decode's state).
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `ep_armQIAt` also posts `ArmVsK` (last conjunct: the restart's and
+the send's, `ArmVsK.trans`).
+
 Named premises: none new (QueueSignal's [J] `RunVcpuInv`, taken as `DecPre.rv` as in `epL`). Case facts: none new —
 `hks : HeapKsOff H (L.ksb s)` (S1aPlace, ruled gen 136); `TcbSlotsOS` (`epL`'s `hTS`), `ScApart` and `VrOK` are
 `DelIn`'s (`ts`, `del.sca`, `del.vr`).
@@ -380,7 +383,7 @@ theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set
     (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b sd rv g gr)) (a : A) (lbl len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b sd rv g gr) blk call don fp buf extra
-      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hSA : ScApart H.scs H.scBits OS := I.del.sca
   have hTS : TcbSlotsOS H.tcbs OS := I.ts
   have hH : H e = some .ep := D.cap.1.1 e b sd rv g gr rfl
@@ -409,10 +412,11 @@ theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set
     have post : ∀ r : S × A, SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1 ∧ (BlkOK st H.tcbs Cs H.omega H H.frame
         H.replies H.scs H.ntfns H.scBits Ac r.1) ∧ XC st OS Vc s1 r.1 ∧ XV st H OS Vc s1 r.1 → (ok ((core.result.Result.Ok () :
           core.result.Result Unit error.Exc), r.1, r.2) : Result _) ⦃ r s' _ =>
-            ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
+            ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
       fun r hh => (WP.spec_ok _).2 (by
         have A2 := ArmQIAt.ofXC (ia := ia) (ie := ie) ⟨hh.1, hh.2.1⟩ ⟨Ac, hh.2.2.1⟩ hh.2.2.2.1 hh.2.2.2.2.1.toVs
-        exact ⟨A1.1.transV A2.1 (ArmVsK.trans a1 k1 hh.2.2.2.2.1).toVs, A1.2.trans A2.2⟩)
+        have vk := ArmVsK.trans a1 k1 hh.2.2.2.2.1
+        exact ⟨A1.1.transV A2.1 vk.toVs, A1.2.trans A2.2, vk⟩)
     by_cases hst1 : L.epState s1 e = 2#u64
     · refine WP.spec_bind (endpoint.send_ipc.recvQ (Vc := Vc) hA a blk call b g gr don (L.curW s) e (P.keepO k1 kb1)
         h1 hSA hTS R1.sys R1.sym hH hst1 hp hc1 hr1 (fun _ => by rw [kt1.scf hct]; exact hsc)
@@ -431,8 +435,8 @@ theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set
       obtain ⟨s2, a2⟩ := r
       simp only [WP.uncurry'_pair] at hh
       exact post (s2, a2) hh
-  · exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s from
-      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
+  · exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s from
+      (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
 
 end ST
 end R

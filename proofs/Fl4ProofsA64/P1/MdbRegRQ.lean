@@ -17,6 +17,9 @@ P1 (aarch64, gen 152): **TCB ReadRegisters to `ArmQIAt ∧ TabKeepOrZero`, the o
   `restart_caller.delRP` → `ArmQIAt.ofDelR`; composed by `ArmQIAt.transZ`), **`tcb.decode.readRegsQAt`**,
   **`syscall.decode_invocation.readRegs_armQIAt`**.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `tcb.decode_read_registers.armQAt`, `tcb.decode.readRegsQAt` and
+`readRegs_armQIAt` also post `ArmVsK` (last conjunct; the restart's by MdbHiVsArm's `tcb.restart_caller.armVsK`).
+
 Named premises: none. Case facts: none new. MdbRegRL's `IpcBufC` is not needed here: its `ts` is `DelIn.ts`, its
 `ia` is `SysL.ipc` (MdbIpcAl's `IpcAl`) at the decode's state; `hrv` is not needed (`suspend.dmr`).
 -/
@@ -305,13 +308,14 @@ theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_read_registers st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hT := D.bxi.1.choose_spec.choose_spec.tcbs
-  have E1 : ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 := ArmQIAt.ofStall I h1 d1 ds1 vk1
-    (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1)
+  have E1 : ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 ∧ ArmVsK st H OS Vc s s1 :=
+    (fun h => ⟨h.1, h.2, ArmVsK.ofDFI I D P B d1⟩) (ArmQIAt.ofStall I h1 d1 ds1 vk1
+      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1))
   have est : L.mem s1 (stA (L.curW s1)) = L.mem s (stA (L.curW s)) := by
     rw [h1.cur, stA_eq]; exact h1.fld _ hct _ (by simp) (by simp)
   have hr := runnable_ok D.run
@@ -333,10 +337,10 @@ theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {
   rename_i hne
   have hne' : t ≠ L.curW s := by
     intro e; apply hne; rw [e, show ct = L.curW s from ect.trans h1.cur]; simp
-  refine WP.spec_bind (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1)
-    (WP.spec_and (Stalled.restart D h1)
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1)
+    (tcb.restart_caller.armVsK I D P B h1 d1 ds1)) (WP.spec_and (Stalled.restart D h1)
       (tcb.restart_caller.blk (Es := ∅) s1 h1.bxi.blk (est ▸ hr.1) (est ▸ hr.2)))) ?_
-  rintro s2 ⟨⟨⟨RS2, R2⟩, Q2, Z2⟩, ⟨-, -, ec2, -⟩, ⟨-, -, est2, -⟩⟩
+  rintro s2 ⟨⟨⟨⟨RS2, R2⟩, Q2, Z2⟩, K2⟩, ⟨-, -, ec2, -⟩, ⟨-, -, est2, -⟩⟩
   rw [h1.cur] at est2
   have hx : sbA (L.curW s) ∈ OS := by rw [sbA_slotIdx]; exact I.ts _ hct 2#u64 (by simp)
   have hL : msg.lookup_ipc_buffer st s2 true (L.curW s) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ∧
@@ -345,7 +349,8 @@ theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {
   simp only [lift, bind_ok]
   refine WP.spec_bind (tcb.read_registers.armQ (ar := ar) I R2 RS2 hks ec2 est2 ht hne' (RS2.namedT hcap ht) hL) ?_
   rintro ⟨s3, a3⟩ h3
-  exact (WP.spec_ok _).2 (ArmQIAt.transZ (ArmQIAt.ofDelR R2 Q2 Z2.1.toVs) Z2 h3.1 h3.2)
+  exact (WP.spec_ok _).2 ((fun h => ⟨h.1, h.2, ArmVsK.trans K2.1 K2.2 h3.2.1⟩)
+    (ArmQIAt.transZ (ArmQIAt.ofDelR R2 Q2 Z2.1.toVs) Z2 h3.1 h3.2))
 
 local macro "lbl_neR" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
@@ -366,7 +371,7 @@ theorem tcb.decode.readRegsQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (hl : lbl = fl4_abi.label.TCBReadRegisters) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ := by
   unfold tcb.decode
   refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
   rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
@@ -386,9 +391,11 @@ theorem syscall.decode_invocation.readRegs_armQIAt (hA : P0.ArchTotal ar) {s : S
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBReadRegisters)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)) a len blk call don fp buf
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  syscall.decode_invocation.tcbG
+    (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x)
+    ((fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
+    a len blk call don fp buf
     fun _ _ e => tcb.decode.readRegsQAt hA I D P B Y hks hcap (e.trans hl)
 
 end ST

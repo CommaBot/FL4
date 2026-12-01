@@ -19,6 +19,9 @@ the bound thread's registers (WriteState, `DfW` words through MdbRegL's `set_reg
 * (gen 164, main #139 re-extraction after #130) WriteState: `read_vgic_frame`'s `none` (error) / `some` (stall,
   restart, write) arms replace `validate_vgic_lrs`; `write_state_from_frame` takes the VGIC words.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `ArmQIAt.ofDFBf` and `vcSt_armQIAt` also post `ArmVsK` (last
+conjunct; MdbRunQ's `ofRunW0`).
+
 Named premises: none. Case facts: none new (`DelIn`, `HeapKsOff`; `vc ∈ Vc` by `DelIn.vcc` at the invoked slot; the
 extra slot in `OS` by `SysPlace.ext`).
 -/
@@ -67,13 +70,13 @@ theorem ArmQIAt.ofDFBf {s s' : S} {cap : capability.Cap} {slot : U64} {extra : A
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (d : DFB st H Cs (L.curW s) ∅ (VFW st H Vc OS s) s s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' := by
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' := by
   have hS := SysL.dfB P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _))
     (fun b hb => hb.elim (fun hv => (I.vty.w hv).2) fun hf => hf.1.1)
     (fun x hx b h1 h2 hb => hb.elim (fun hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) fun hf => hf.1.2.2 x hx ⟨h1, h2⟩)
     B Y d
   have A' := ArmQIAt.ofRunW0 I B hks P.core0 D.bxi.blk (d.w.mono fun b hb => dfbf_runW hb) hS hb
-  exact ⟨A'.1, A'.2.toDel⟩
+  exact ⟨A'.1, A'.2.1.toDel, A'.2.2⟩
 
 /-- **The frame of an `OS` slot's non-device frame cap at a checked offset is 128 `FrBw` words** (module docstring). -/
 theorem frU_of {s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL st H Cs OS ia ie s) {x : U64}
@@ -272,12 +275,12 @@ theorem syscall.decode_invocation.vcSt_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUReadState ∨ lbl = fl4_abi.label.ARMVCPUWriteState)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
   have cl : ∀ (r : (core.result.Result Unit error.Exc) × S × A),
       (DFB st H Cs (L.curW s) ∅ (VFW st H Vc OS s) s r.2.1 ∧
         ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.2.1) →
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 := fun r d => by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 := fun r d => by
     obtain ⟨Ac', hb'⟩ := d.2
     exact ArmQIAt.ofDFBf I D P B Y hks d.1 hb'
   unfold syscall.decode_invocation

@@ -22,6 +22,9 @@ P1 (aarch64, gen 157): **Page GetAddress to `ArmQIAt ∧ TabKeepOrZero`** (Archi
   lemmas below). The follow-up — generalising `FrObj` to containment inside an `.other b` heap object at a
   size-aligned offset — is scheduled after the VSpace closure; it is not started.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `restart_reply_armQ` and `getAddr_armQIAt` also post `ArmVsK` (last
+conjunct; MdbVcArmQ's `ofDFBv`).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbVsFlQ
@@ -54,7 +57,7 @@ theorem sched.set_thread_state.restart_reply_armQ {s : S} {cap : capability.Cap}
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (call : Bool) :
     sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 => ∀ v,
       vspace.reply1 st s1 (L.curW s) call v ⦃ s2 =>
-        ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ⦄ ⦄ := by
+        ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ∧ ArmVsK st H OS Vc s s2 ⦄ ⦄ := by
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hb := D.bxi.blk
   refine WP.spec_mono (WP.spec_and (sched.set_thread_state.restart_blk (Es := ∅) s (L.curW s) hb hct
@@ -88,7 +91,7 @@ theorem syscall.decode_invocation.getAddr_armQIAt {s : S}
     (hl : lbl = fl4_abi.label.ARMPageGetAddress)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm fe fa fv) blk call don fp' buf extra
-      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have h1 : lbl ≠ fl4_abi.label.ARMPageMap := by lbl_neG
   have h2 : lbl ≠ fl4_abi.label.ARMPageUnmap := by lbl_neG
   have rst := sched.set_thread_state.restart_reply_armQ I D P B Y hks call

@@ -32,6 +32,8 @@ and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 (A64-S1A gen 37) the carry is MdbPtCapA's `CapSrc s` (`CapSrc.al`), giving `ArmQIAt`'s cap-source clause by
 `CapSrc.inv`.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `cnode_armQIKAt` also posts the `ArmVsK` it builds (last conjunct).
+
 Named premises: none. Case facts: none new (`PoolOff`, `PoolNamed`, `PoolIdx` as ruled).
 -/
 import Fl4ProofsA64.P1.S1aPoolRt
@@ -394,7 +396,7 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
       lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
     (hf : capFam cap = .cnode) (hcap : obj.Slot.cap st slot s = ok cap) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   obtain ⟨Q, Rq, q⟩ := D.bxi.1
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have F : TabF st H Cs OS s := TabF.of hvr q B.ly.ksw P.core0
@@ -441,7 +443,7 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
       · exact F.tcb P.heap q.curT (K := layout.tcb.STATE) (by simp) hT e.symm
       · exact F.node rfl F.cur F.ncur (by simp) hT e.symm
   refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_, CapSrc.inv hP, hV.toVs⟩,
-    hW.1, htab⟩
+    ⟨hW.1, htab⟩, hV⟩
   · have h0 := hPO j
     rw [vspace.asid_table.eq] at h0 ⊢
     rw [htab j]
@@ -475,6 +477,8 @@ theorem syscall.decode_invocation.cnode_armQIK {U Sg Scs Vc Ub Pt : Set U64} {Z 
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ⦄ := by
   exact WP.spec_mono (syscall.decode_invocation.cnode_armQIKAt D P B Y hvr a len blk call don fp buf hl hf hcap) fun r h => by
     first
+    | exact ⟨h.1.toQI, h.2.1⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2.1⟩)
     | exact ⟨h.1.toQI, h.2⟩
     | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
     | exact h.toQI

@@ -100,13 +100,13 @@ theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi 
   · exact WP.spec_mono (syscall.decode_invocation.armKKAt hA I D P B Y hcap hks a hk len blk call don fp buf)
       fun r d => by
         obtain ⟨_, _, _⟩ := r
-        exact S1aZ2.ofK d
+        exact S1aZ2.ofK ⟨d.1, d.2.1, d.2.2.1⟩
   by_cases hp : ∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetPriority
   · obtain ⟨t, rfl, hl⟩ := hp
     exact WP.spec_mono (syscall.decode_invocation.prio_armQIKAt hA D P B Y I.del.vr hks I.del.sca hcap Hy.mcp Hy.cs
       a hl len blk call don fp buf) fun r d => by
         obtain ⟨_, _, _⟩ := r
-        exact S1aZ2.ofK d
+        exact S1aZ2.ofK ⟨d.1, d.2.1, d.2.2.1⟩
   · exact WP.spec_mono
       (syscall.decode_invocation.armQHAt hA hM hPl I hKZ hPI D P B Y hcap hks a hc hIq hSC Hy.toArmDecHyps len blk call
         don fp buf)

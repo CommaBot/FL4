@@ -22,6 +22,9 @@ P1 (aarch64, gen 153): **the VCPU Run frame on `SysL ∧ SymL`** (Architect 12:3
   (the shared close from the table facts; `ofRunW` and MdbRunQ's `ofRunW0` / `ofRunB0` its projections, statements
   unchanged).
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `ArmQIAt.ofRunBK` also posts the `ArmVsK` it builds (last conjunct);
+`ofRunW` takes its first two (statement unchanged).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbRegRQ
@@ -228,7 +231,7 @@ theorem ArmQIAt.ofRunBK {s3 s' : S} {Ac3 Ac' : Set U64} (hH : HeapOK H)
     (w : WritesIn st s3 s' (RunB st H Cs Vc OS s3 s3)) (k : OSKeep st OS s3 s')
     (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' := by
+    ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' ∧ ArmVsK st H OS Vc s3 s' := by
   obtain ⟨Q, Rq, q⟩ := h3.1
   have hA : ∀ b, RunB st H Cs Vc OS s3 s3 b → ¬ AsW (L.ksb s3) b := by
     intro b hd
@@ -244,9 +247,8 @@ theorem ArmQIAt.ofRunBK {s3 s' : S} {Ac3 Ac' : Set U64} (hH : HeapOK H)
     · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := hf.1.2.1
       exact fun ha => frObj_notAsW hks3 F.ksw hp hz h1 h2 ha
     · exact fun ha => F.tcb hH hy (K := 3664#u64) (by simp) ha e.symm
-  exact ArmQIAt.ofWK hvr w hA k hS hb
-    (ArmVsK.ofFoot (Ko := ∅) hH q w (fun b hb => Or.inr (RunB.tk hb))
-      hA).toVs
+  have vk : ArmVsK st H OS Vc s3 s' := ArmVsK.ofFoot (Ko := ∅) hH q w (fun b hb => Or.inr (RunB.tk hb)) hA
+  exact (fun h => ⟨h.1, h.2, vk⟩) (ArmQIAt.ofWK hvr w hA k hS hb vk.toVs)
 
 /-- **`ArmQIAt ∧ TabKeep` from a post-install state across a `RunW` footprint** (module docstring; `ofSusW` with
 the `FrBw` case; gen 155: a projection of `ofRunBK`). -/
@@ -260,8 +262,8 @@ theorem ArmQIAt.ofRunW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs 
   have hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := by rw [R3.jv.ksb]; exact I.del.vr
   have hks3 : HeapKsOff H (L.ksb s3) := by rw [R3.jv.ksb]; exact hks
   have wB : WritesIn st s3 s' (RunB st H Cs Vc OS s3 s3) := w.mono fun _ h => Or.inl h
-  exact ArmQIAt.ofRunBK I.del.heap hvr hks3 (TabF.of hvr q R3.sys.ly.ksw hc0) h3 wB
-    (RunB.osk I.del.os I.del.sca I.del.vc h3 wB) hS hb
+  exact (fun h => ⟨h.1, h.2.1⟩) (ArmQIAt.ofRunBK I.del.heap hvr hks3 (TabF.of hvr q R3.sys.ly.ksw hc0) h3 wB
+    (RunB.osk I.del.os I.del.sca I.del.vc h3 wB) hS hb)
 
 end ST
 end R

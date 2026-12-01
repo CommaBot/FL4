@@ -15,6 +15,9 @@ item 2): the AArch64 MMU decode's arms whose only store write is the caller's re
   **`syscall.decode_invocation.pdInv_armQIAt`** (a `PageDirectory` / `Pdpt` cap: `vspace.decode` rejects it, state
   unchanged).
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `restart_armQ`, the two flush walks and `vsFl_armQIAt` /
+`pgFl_armQIAt` / `pdInv_armQIAt` also post `ArmVsK` (last conjunct; MdbVcArmQ's `ofDFBv`).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbVcArmQ
@@ -42,7 +45,7 @@ theorem sched.set_thread_state.restart_armQ {s : S} {cap : capability.Cap} {slot
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) :
     sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
-      ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 ∧ ArmVsK st H OS Vc s s1 ⦄ := by
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   refine WP.spec_mono (sched.set_thread_state.dfR s (L.curW s) D.bxi.blk hct D.run) fun s1 h => ?_
   obtain ⟨h1, fw, l⟩ := h
@@ -96,10 +99,10 @@ theorem vspace.decode_vspace_flush.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : c
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) (lbl len ptr : U64) (m : Bool)
     (asid buf : U64) :
     vspace.decode_vspace_flush st ar s a lbl len (.Pml4 ptr m asid) buf ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
+  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s :=
+    (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   have rst := sched.set_thread_state.restart_armQ I D P B Y hks
   unfold vspace.decode_vspace_flush
   try simp only [lift, bind_ok]
@@ -115,10 +118,10 @@ theorem vspace.decode_page_flush.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : cap
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) (lbl len : U64) (f : vspace.FrameCap)
     (buf : U64) :
     vspace.decode_page_flush st ar s a lbl len f buf ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
+  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s :=
+    (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   have rst := sched.set_thread_state.restart_armQ I D P B Y hks
   unfold vspace.decode_page_flush ept.flush_frame
   try simp only [lift, bind_ok]
@@ -135,9 +138,9 @@ theorem syscall.decode_invocation.vsFl_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) (lbl len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Pml4 ptr m asid) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
+  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s :=
+    (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   unfold vspace.decode
@@ -177,7 +180,7 @@ theorem syscall.decode_invocation.pgFl_armQIAt (hA : P0.ArchTotal ar) {s : S}
       lbl = fl4_abi.label.ARMPageCleanInvalidate_Data ∨ lbl = fl4_abi.label.ARMPageUnify_Instruction)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm fe fa fv) blk call don fp' buf extra
-      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have h1 : lbl ≠ fl4_abi.label.ARMPageMap := by lbl_neP
   have h2 : lbl ≠ fl4_abi.label.ARMPageUnmap := by lbl_neP
   unfold syscall.decode_invocation
@@ -202,9 +205,9 @@ theorem syscall.decode_invocation.pdInv_armQIAt {s : S} {cap : capability.Cap}
     (hc : (∃ p m x v, cap = .PageDirectory p m x v) ∨ (∃ p m x v, cap = .Pdpt p m x v))
     (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
-  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
+  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s :=
+    (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   rcases hc with ⟨p, m, x, v, rfl⟩ | ⟨p, m, x, v, rfl⟩ <;>
   · unfold syscall.decode_invocation
     step with sched.cur_thread.spec as ⟨ct, _⟩

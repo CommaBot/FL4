@@ -105,7 +105,7 @@ theorem syscall.decode_invocation.armKQAt (hA : P0.ArchTotal ar) {s : S} {cap : 
       (syscall.decode_invocation.scConsumed_armQIKAt hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
       fun _ h => ⟨h.1, h.2.1.toDel⟩
   · exact WP.spec_mono (syscall.decode_invocation.cnode_armQIKAt D P B Y hvr a len blk call don fp buf hl hf hcap)
-      fun _ h => ⟨h.1, h.2.toDel⟩
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
   · exact WP.spec_mono (syscall.decode_invocation.rej_eq hr a lbl len blk call don fp buf)
       fun ⟨_, s', _⟩ e => by
         subst e

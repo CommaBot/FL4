@@ -23,6 +23,9 @@ moved, and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 `install_tcb_cap` passes `CapSrc.al` of the source slot's carry (`TcbK.ptSrc` no longer used); `ArmQIAt.ofPR` takes
 `PoolR.capSrc`.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) **`tcb.restart_caller.armVsK`**: the caller's restart after the
+stall as an `ArmVsK` step with `OSKeep` (`delRP`'s keeping step before its `.toZ`).
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state; the class
 fact `FinKZ` (MdbPoolDelR, discharged for `S2Q` by `finKZ_s2`).
 -/
@@ -240,6 +243,22 @@ theorem tcb.restart_caller.delRP {s s1 : S} {cap : capability.Cap} {extra : Aene
   have k := (ArmVsK.ofDFI I D P B d1).trans ds1.1 k2
   exact ⟨⟨R, R2⟩, PoolR.keep (PoolR.refl s) ds.1 R2.jv.ksb fun j => vk _ (Or.inr (asW_at _ j)), k.toZ,
     fun _ hf => FrUb.keepO hf ds.1⟩
+
+/-- (A64-S1A gen 40) **The caller's restart after the stall as a keeping step**: `delRP`'s `ArmVsK` (before its
+`.toZ`) with the `OS` words kept, for the non-deleting arms' exported `ArmVsK`. -/
+theorem tcb.restart_caller.armVsK {s s1 : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) :
+    tcb.restart_caller st s1 ⦃ s2 => ArmVsK st H OS Vc s s2 ∧ OSKeep st OS s s2 ⦄ := by
+  have hW : ∀ v ∈ Vc, VcWords H.omega H.frame v := fun v hv => (I.vty.obj v hv).1
+  have q1 := h1.bxi.1.choose_spec.choose_spec
+  have hct : L.curW s1 ∈ H.tcbs := q1.curT
+  refine WP.spec_mono (tcb.restart_caller.sts (q1.nodes _ q1.cur) (q1.tcbs _ hct)) fun s2 w2 => ?_
+  have k2 : ArmVsK st H OS Vc s1 s2 := ⟨w2.1, fun _ _ hvr _ => vsk_sts hvr q1 hct w2⟩
+  exact ⟨(ArmVsK.ofDFI I D P B d1).trans ds1.1 k2, (ds1.trans (DS.sts I.del.os I.del.vc q1 hW hct w2)).1⟩
 
 /-- (gen 147, ruling (a)) **`ArmQI.ofStall` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
 `ArmQI.ofStall` its projection). -/

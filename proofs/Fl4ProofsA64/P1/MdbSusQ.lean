@@ -16,6 +16,9 @@ ruling, item a: no `hrv` — the target may be in an `ARMVCPURun`).
   `suspend.dmr`, `SysL.dfMDR` with the target named by the invoked slot, MdbSspTail's `ArmQIAt.ofSusW`,
   `ArmQIAt.transZ`), **`syscall.decode_invocation.suspend_armQIAt`**.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `tcb.decode.suspendQAt` / `suspend_armQIAt` also post `ArmVsK` (last
+conjunct; the restart's by MdbHiVsArm's `tcb.restart_caller.armVsK`).
+
 Named premises: none. Case facts: none new (`DelIn`, `HeapKsOff` as the other arms; the target's run VCPU is a `Vc`
 VCPU by `VcTy.run` at the post-restart `DelR` state).
 -/
@@ -161,7 +164,7 @@ theorem tcb.decode.suspendQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (hl : lbl = fl4_abi.label.TCBSuspend) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ := by
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hW : ∀ v ∈ Vc, VcWords H.omega H.frame v := fun v hv => (I.vty.obj v hv).1
   unfold tcb.decode
@@ -172,8 +175,9 @@ theorem tcb.decode.suspendQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
     · lbl_neS
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  refine WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) ?_
-  rintro s2 ⟨⟨RS2, R2⟩, Q2, Z2⟩
+  refine WP.spec_bind (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1)
+    (tcb.restart_caller.armVsK I D P B h1 d1 ds1)) ?_
+  rintro s2 ⟨⟨⟨RS2, R2⟩, Q2, Z2⟩, K2⟩
   have A2 := ArmQIAt.ofDelR R2 Q2 Z2.1.toVs
   have hct2 : L.curW s2 ∈ H.tcbs := RS2.blk.1.choose_spec.choose_spec.curT
   refine WP.spec_bind (sched.suspend.dmr a1 t RS2.blk ht B.ly.h0 RS2.sys.vr RS2.sym (RS2.na t ht)
@@ -181,8 +185,9 @@ theorem tcb.decode.suspendQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
   rintro ⟨s3, a3⟩ ⟨b3, d3, -, -⟩
   have hS3 := SysL.dfMDR I.del.heap I.del.os I.del.vc (fun b hb => (R2.jv.2.w hb).2.1) RS2.blk I.del.sca
     (RS2.namedT hcap ht) (RS2.namedT hcap ht) R2.sys d3
-  exact (WP.spec_ok _).2 (ArmQIAt.transZ A2 Z2 (ArmQIAt.ofSusW I R2 hks P.core0 RS2.blk d3.w hS3 b3)
-    (ArmVsK.ofSusW I R2 hks P.core0 RS2.blk d3.w).2)
+  have vk := (ArmVsK.ofSusW I R2 hks P.core0 RS2.blk d3.w).2
+  exact (WP.spec_ok _).2 ((fun h => ⟨h.1, h.2, ArmVsK.trans K2.1 K2.2 vk.1⟩)
+    (ArmQIAt.transZ A2 Z2 (ArmQIAt.ofSusW I R2 hks P.core0 RS2.blk d3.w hS3 b3) vk))
 
 /-- **The Thread arm of `decode_invocation` at Suspend to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
 theorem syscall.decode_invocation.suspend_armQIAt (hA : P0.ArchTotal ar) {s : S}
@@ -193,9 +198,11 @@ theorem syscall.decode_invocation.suspend_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSuspend)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
-  syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)) a len blk call don fp buf
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  syscall.decode_invocation.tcbG
+    (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x)
+    ((fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
+    a len blk call don fp buf
     fun _ _ e => tcb.decode.suspendQAt hA I D P B Y hks hcap (e.trans hl)
 
 end ST

@@ -34,6 +34,9 @@ follows a level-3 page descriptor (`e & 3 = 3`) at shift 21 and ends in a frame,
 on reachable states and keeps the walk in `Pt`; the walk reads `Arch::s2_ipa_bits`, so the arm needs the platform
 constant ([P] `ArchPlat ar`) and the clause at that constant.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `ept.decode.armQ` and `ept_armQIAt` also post `ArmVsK` (last
+conjunct; MdbVsFlQ's `restart_armQ`).
+
 Named premises: QueueS2Ty's [P] `ArchPlat.s2_ipa_bits_const` (existing; the walks take `hPl`). Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbVsMapC
@@ -101,10 +104,10 @@ theorem ept.decode.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : capability.Cap} {
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) (lbl len : U64) (c : capability.Cap)
     (sl buf : U64) :
     ept.decode st ar s a lbl len c sl buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
+  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s :=
+    (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   have rst := sched.set_thread_state.restart_armQ I D P B Y hks
   unfold ept.decode
   simp only [lift, bind_ok]
@@ -119,7 +122,7 @@ theorem syscall.decode_invocation.ept_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) (lbl len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Ept p l m ad v) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   try dsimp only
