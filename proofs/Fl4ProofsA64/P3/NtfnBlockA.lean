@@ -18,12 +18,16 @@ Case / decode-site hypotheses as x86's: `hact` / `hna` (the case), `hnb` (the th
 notification: it is the running thread), `hsort` (the queue is priority-sorted: A64 P1's `PrioSorted`, kept by
 `append_by_prio`), `hAR` / `hNQ` / `hRB` / `hsane` / `hnidle` / `hRun` (the scheduler facts at the running
 thread: l4v `valid_sched_action`, `not_queued`, `scheduler_act_sane`, not idle), `NPlaced`. No named premise.
+(gen 12, Architect 01:39Z) The active receive / `complete_signal` take the thread on the current core (`hon`) and the
+donation clause `DL s n` at entry, carried to `recvTail` / `completeTail` by `recv_prefix_local` (`coreKeep`,
+`donLocalKeep`).
 
 Kernel cost: the blocking receive is split in declarations (`block_append`, `block_spec_eq`, `block_step`,
 `specIns_map`, `block_tail`, `receive_signal_block`), as `P3/NtfnWakeA`'s wake-up: as one proof its kernel
 check ran away in memory.
 -/
 import Fl4ProofsA64.P3.SchedOpsA
+import Fl4ProofsA64.P3.NtfnWakeA
 import Fl4ProofsA64.P3.EpSpecA
 open Aeneas Aeneas.Std Result
 
@@ -185,6 +189,27 @@ theorem recv_active_prefix (hP : NPlaced T N) {s : S} {σ : Fl4SpecA64.State Uni
   exact ⟨asUser_setRegister_eq _ _ hkt, setNotification_eq _ hk1, hR2,
     (hW1.trans hW2).mono (fun _ h => by rcases h with h | h <;> exact h), hS1.trans hS2⟩
 
+/-- (gen 12, Architect 01:39Z) The local-core preconditions of `recvTail` / `completeTail` after the receive prefix:
+the thread's core by `coreKeep`, the donation clause by `donLocalKeep` (the notification's SC pointer kept). -/
+theorem recv_prefix_local (hO : SchedOpsA st ar N T SR DL) {s s2 : S} {σ : Fl4SpecA64.State Unit}
+    {t n : U64} {x : Fl4SpecA64.Notification} {xt : Fl4SpecA64.Tcb} (hR : NtfnStateRel N T (L.mem s) σ)
+    {b0 : Fl4SpecA64.Badge}
+    (hR2 : NtfnStateRel N T (L.mem s2) (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0)))
+      (specPtr n) (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))))
+    (hSR : SR s σ)
+    (hSR2 : SR s2 (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0)))
+      (specPtr n) (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))))
+    (ht : t ∈ T) (hn : n ∈ N) (hk : σ.kheap (specPtr n) = some (.notification x))
+    (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hnt : specPtr n ≠ specPtr t)
+    (hon : L.mem s (affA t) = L.cpu s) (hdl : DL s n) :
+    L.mem s2 (affA t) = L.cpu s2 ∧ DL s2 n := by
+  have hK2 : NScK σ (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0)))
+      (specPtr n) (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))) :=
+    (NScK.upd (fun z h => by rw [hkt] at h; cases h) _).trans
+      (NScK.updN (x := x) (by rw [updK_kheap, Function.update_of_ne hnt, hk]) _ rfl)
+  exact ⟨(hO.coreKeep _ _ _ _ hSR hSR2).onCore ht hon,
+    hO.donLocalKeep _ _ _ _ n hn hR hR2 hSR hSR2 (nsc_word hR hR2 hn hK2) hdl⟩
+
 /-- **Receive on an active notification**: the badge goes to the badge
 register, the notification becomes idle, then the scheduler tail. -/
 theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
@@ -192,7 +217,8 @@ theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
     {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N) {x : Fl4SpecA64.Notification}
     (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge} (hact : x.ntfnObj = .activeNtfn b0)
     (blk : Bool) (cb : Fl4SpecA64.Badge) (cr : Fl4SpecA64.CapRights) (hNQ : NotQueued σ (specPtr t))
-    (hRun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) :
+    (hRun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hon : L.mem s (affA t) = L.cpu s) (hdl : DL s n) :
     notification.receive_signal st ar s a t n blk ⦃ r =>
       ¬ (Fl4SpecA64.receiveSignal (specPtr t) (.notificationCap (specPtr n) cb cr) blk σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.receiveSignal (specPtr t) (.notificationCap (specPtr n) cb cr) blk σ).1 ∧
@@ -209,6 +235,7 @@ theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
   rw [hspec]
   have hnt : (specPtr n) ≠ (specPtr t) := by intro e; rw [e, hkt] at hk; cases hk
   have hSR2 := hH.stable _ _ _ _ hSR hW hS (Endp.NoBlockE.recvPrefix hkt hnt _ _ _)
+  have hloc := recv_prefix_local hO hR hR2 hSR hSR2 ht hn hk hkt hnt hon hdl
   have hNQ2 := hNQ
   have hRun2 : ∀ z, (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0))) (specPtr n)
       (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))).kheap (specPtr t) = some (.tcb z) →
@@ -229,7 +256,7 @@ theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
   step
   step
   subst_vars
-  refine WP.spec_mono (hO.recvTail _ a _ t n hR2 hSR2 ht hn hNQ2 hRun2) ?_
+  refine WP.spec_mono (hO.recvTail _ a _ t n hR2 hSR2 ht hn hNQ2 hRun2 hloc.1 hloc.2) ?_
   rintro r ⟨hnf, σ', hm, hf, hv, hS'⟩
   exact ⟨hnf, σ', hm, hR2.frame hP hf hv, hS'⟩
 
@@ -240,7 +267,8 @@ theorem complete_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N) {x : Fl4SpecA64.Notification}
     (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge} (hact : x.ntfnObj = .activeNtfn b0)
-    (hNQ : NotQueued σ (specPtr t)) (hRun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) :
+    (hNQ : NotQueued σ (specPtr t)) (hRun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hon : L.mem s (affA t) = L.cpu s) (hdl : DL s n) :
     notification.complete_signal st ar s a n t ⦃ r =>
       ¬ (Fl4SpecA64.completeSignal (specPtr n) (specPtr t) σ).2 ∧ ∃ σ', ((), σ') ∈ (Fl4SpecA64.completeSignal (specPtr n) (specPtr t) σ).1 ∧
         NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
@@ -258,6 +286,7 @@ theorem complete_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar
   rw [hspec]
   have hnt : (specPtr n) ≠ (specPtr t) := by intro e; rw [e, hkt] at hk; cases hk
   have hSR2 := hH.stable _ _ _ _ hSR hW hS (Endp.NoBlockE.recvPrefix hkt hnt _ _ _)
+  have hloc := recv_prefix_local hO hR hR2 hSR hSR2 ht hn hk hkt hnt hon hdl
   have hNQ2 := hNQ
   have hRun2 : ∀ z, (updK (updK σ (specPtr t) (.tcb (setReg xt Fl4SpecA64.badge_register b0))) (specPtr n)
       (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))).kheap (specPtr t) = some (.tcb z) →
@@ -277,7 +306,7 @@ theorem complete_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar
   step
   step
   subst_vars
-  refine WP.spec_mono (hO.completeTail _ a _ t n hR2 hSR2 ht hn hNQ2 hRun2) ?_
+  refine WP.spec_mono (hO.completeTail _ a _ t n hR2 hSR2 ht hn hNQ2 hRun2 hloc.1 hloc.2) ?_
   rintro r ⟨hnf, σ', hm, hf, hv, hS'⟩
   exact ⟨hnf, σ', hm, hR2.frame hP hf hv, hS'⟩
 

@@ -36,11 +36,15 @@ Notification, Endpoint, Reply and Timer leaves alike.
   - `scheduleTcb`: `schedule_tcb t` against `set_thread_state_act t`, keeping `EpStateRel`'s footprint;
   - `restartTail`: `endpoint::unblock_sporadic t` then `possible_switch_to t` against the spec's sporadic check
     then `possible_switch_to t`, for a restarted TCB in no endpoint queue (`rustRestartTail` / `specRestartTail`)
-    on the current core (gen 7);
+    on the current core (gen 7); (gen 12, ruling Q1) also for a TCB set `Running` (`Running ∨ Restart`);
   - `reschedule`: `reschedule_required` against `reschedule_required`;
   - (gen 6, ruling (a)) `rd`: a thread whose state and fault are in `inClassR` has `RelIfBound` (l4v
     `released_ipc_queues`; x86 `ScInv.Inv.rd`) — a law of `SR`, not a premise; the MCS line discharges it from
     `SchedSRA`. Used for the `Inactive → Restart` of a receiver after `reply_unlink` (`P3/EpCancelAllA`).
+  - (gen 9) `notQueued`; (gen 12, ruling Q2) `block`: `SchedHypsA.block`'s shape on `EWrite` / `EpStep` (the sender
+    of a call or faulted send set `Inactive`).
+(gen 12, Architect 01:39Z) `SchedOpsA.recvTail` / `.completeTail` take `wakeTail`'s local-core preconditions
+(`L.mem s (affA t) = L.cpu s`, `donLocal s n`).
 
 Objects are named by `specPtr` (`P3/PtrA`). Also the spec-side lemmas of the wake / block paths
 (`setThreadState_eq`, `tcbNtfnDequeue_eq`, `removeAll_map`). No named premise.
@@ -394,13 +398,17 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
     ipc.cancel_ipc st ar s a t ⦃ r => ∃ σ' x', Fl4SpecA64.cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
       NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧ σ'.kheap (specPtr t) = some (.tcb x') ∧ x'.tcbState = .inactive ∧
       RelIfBound σ' (specPtr t) ⦄
-  /-- The SC tail of `receive_signal` on an active notification. -/
+  /-- The SC tail of `receive_signal` on an active notification. (gen 12, Architect 01:39Z) With `wakeTail`'s
+  local-core preconditions: the thread on the current core and the donation clause `donLocal s n`. -/
   recvTail : ∀ s (a : A) σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
     NotQueued σ (specPtr t) → (∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) →
+    L.mem s (affA t) = L.cpu s → donLocal s n →
     TailRef st N T SR Prod.fst s σ (rustRecvTail st ar s a t n) (specRecvTail (specPtr t) (specPtr n))
-  /-- The SC tail of `complete_signal` on an active notification. -/
+  /-- The SC tail of `complete_signal` on an active notification. (gen 12, Architect 01:39Z) With `wakeTail`'s
+  local-core preconditions, as `recvTail`. -/
   completeTail : ∀ s (a : A) σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
     NotQueued σ (specPtr t) → (∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) →
+    L.mem s (affA t) = L.cpu s → donLocal s n →
     TailRef st N T SR Prod.fst s σ (rustCompleteTail st ar s a t n) (specCompleteTail (specPtr t) (specPtr n))
   /-- `maybe_return_sched_context` after blocking `t` on `n`. -/
   returnSc : ∀ s σ0 σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
@@ -650,9 +658,10 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
   /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
   scheduleTcb : ∀ s σ (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
     sched.schedule_tcb st s t ⦃ s' => FootEq T E R Bf (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
-  /-- The sporadic unblock and the switch of a restarted TCB in no endpoint queue. -/
+  /-- The sporadic unblock and the switch of a restarted TCB in no endpoint queue. (gen 12, ruling Q1) Also of a
+  TCB set running (`send_ipc` / `receive_ipc`'s woken partner): neither tail reads the thread state. -/
   restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
-    σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
+    σ.kheap (specPtr t) = some (.tcb x) → (x.tcbState = .running ∨ x.tcbState = .restart) →
     (∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) →
     L.mem s (affA t) = L.cpu s → NotQueued σ (specPtr t) →
     TailRefE st T E R Bf SR s σ (rustRestartTail st s t) (specRestartTail (specPtr t))
@@ -669,6 +678,15 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
   `valid_release_q`; `SchedHypsA.notQueued`'s twin; MCS: `SchedSRA.notQueued`). -/
   notQueued : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap (specPtr t) = some (.tcb x) →
     Fl4SpecA64.runnable x.tcbState = false → NotQueued σ (specPtr t)
+  /-- (gen 12, ruling Q2) Blocking a thread in no queue, not the switch target and not idle keeps `SR` (the endpoint
+  twin of `Notif.SchedHypsA.block`, same shape: every other TCB keeps its state and reflects `inClassR` back; MCS
+  `SchedSRA.block`). Used for the sender of a call / faulted send set `Inactive`. -/
+  block : ∀ s s' σ σ' (t : U64), SR s σ → NotQueued σ (specPtr t) → RelIfBound σ (specPtr t) →
+    (∀ u, σ.schedulerAction = .switchThread u → u ≠ (specPtr t)) → (specPtr t) ≠ σ.idleThread →
+    WritesIn st s s' (EWrite T E R Bf) → EpStep σ σ' →
+    (∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → p ≠ (specPtr t) →
+      y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) →
+    SR s' σ'
 
 end Hyps
 

@@ -362,7 +362,7 @@ theorem restart_from_state (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R 
       ∃ σ', ((), σ') ∈ (specRestartTail (specPtr t) σ1).1 ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
       (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ := by
-  refine WP.spec_mono (hO.restartTail s1 σ1 t _ hR1 hS1 ht hk1 rfl hq1 hon hNQ) ?_
+  refine WP.spec_mono (hO.restartTail s1 σ1 t _ hR1 hS1 ht hk1 (Or.inr rfl) hq1 hon hNQ) ?_
   rintro s2 ⟨hnf, σ', hm, hf2, hv, hS2⟩
   exact ⟨hnf, σ', hm, hR1.frame hP hf2 hv, hS2, fun p y hy => hv.1 _ _ (hkeep p y hy), hkT.trans (KeepO.of_kview hv _)⟩
 
