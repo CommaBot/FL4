@@ -136,7 +136,7 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
   have hx0 : xs.scTcb = none := by rw [hxs.tcb, ← scTcbA_eqSc, htw0, optRefS_zero]
   have hNT : scNameA m sc ≠ specPtr t := fun e => by rw [e, hkt] at hks; cases hks
   obtain ⟨hA1, hA2, hne⟩ := H.donAddr hC ht
-  have H2 := H.donateB hC ht hsc0 htw0 hts0 hks hkt
+  have H2 := H.donateB hC ht hsc0 htw0 hts0 hni hks hkt
   obtain ⟨-, -, tK, -⟩ := H.donW hC ht ((writesIn_wr hA1).trans (writesIn_wr hA2))
   have hcpu2 : L.cpu (L.wr (L.wr s (scTcbA sc) t) (scA t) sc) = L.cpu s := by
     rw [L.cpu_wr, L.cpu_wr]

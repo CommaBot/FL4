@@ -209,7 +209,8 @@ theorem unblock_invA {m : McState} {σ σ' : State Unit} (hI : ScInvA m σ) (hR 
     (fun u _ x hx => ⟨x, by rw [hkp u (fun e => by rw [e, hk] at hx; cases hx)]; exact hx, rfl⟩)
     (fun u hu x q hx hq => hkp q (fun e => hnr' u hu x hx (e ▸ hq)))
   refine ⟨⟨fun q w k hw => ?_, fun q w k hw => ?_, fun q x hx => ?_, fun q x hx => ?_, hRQ.1, hRQ.2,
-    fun u x q hx hq => ?_⟩, fun u x hx hc => ?_⟩
+    fun u x q hx hq => ?_, fun u x q hx hq => hI.tcbScNotIdle u x q (back u _ hx (fun _ _ h => by cases h)) hq⟩,
+    fun u x hx hc => ?_⟩
   · by_cases e : q = p
     · subst e; rw [hkz] at hw; cases hw; intro _ _; exact hzOK
     · rw [hkp q e] at hw; exact hI.refills q w k hw

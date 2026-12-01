@@ -77,7 +77,8 @@ theorem SchedSRA.scObjA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     · rw [specRtA_of (hkt _ _ hu) hp (by simpa [σ', updKSc, e] using hy) hne0]
   have hinv : ScInvA m σ' := by
     refine ⟨fun p y k hy ha hp => ?_, fun p y k hy ha hp => ?_, fun q z hz => H.inv.ntfnIdle q z ?_,
-      fun q z hz => H.inv.ntfnIdleOf q z ?_, fun u hu => ?_, ?_, fun u xu p hu hp => ?_⟩
+      fun q z hz => H.inv.ntfnIdleOf q z ?_, fun u hu => ?_, ?_, fun u xu p hu hp => ?_,
+      fun u xu p hu hp => H.inv.tcbScNotIdle u xu p (hkt' _ _ hu) hp⟩
     · rcases hSC p y k hy with h | ⟨-, ey, -⟩
       · exact H.inv.refills p y k h ha hp
       · rw [ey] at ha hp ⊢

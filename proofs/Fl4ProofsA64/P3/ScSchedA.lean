@@ -182,6 +182,11 @@ structure ScInvA (m : Fl4SpecA64.McState) (σ : State Unit) : Prop where
   /-- (gen 6) x86 `Inv.back`. -/
   back : ∀ u x p, σ.kheap u = some (.tcb x) → x.tcbSchedContext = some p →
     ∃ y n, σ.kheap p = some (.schedContext y n) ∧ y.scTcb = some u
+  /-- (gen 11, ruling 02:05Z) **A TCB that is no core's idle thread is bound to no idle SC** (the restricted
+  `tcbScNotIdle`: at boot every idle thread is bound to its idle SC, `P3/ScIdleA.boot_tcbSc_idleA`; l4v
+  `init_A_st`). Pointer-based, so steps that keep every TCB's SC pointer keep it. -/
+  tcbScNotIdle : ∀ u x p, σ.kheap u = some (.tcb x) → x.tcbSchedContext = some p →
+    (∀ c < Fl4SpecA64.fl4A64Platform.numNodes, u ≠ m.idleThreadOf c) → NotIdleScA m p
 
 /-- An active SC has refills (x86 `Inv.ne`, from `refills` / `rr`). -/
 theorem ScInvA.ne {m : Fl4SpecA64.McState} {σ : State Unit} (h : ScInvA m σ) {p : ObjRef} {y : SchedContext}
@@ -226,7 +231,8 @@ theorem ScInvA.of_kheap {m : Fl4SpecA64.McState} {σ σ' : State Unit} (h : ScIn
   have hR := h.relKeep hr (fun u _ x hx => ⟨x, by rw [hk]; exact hx, rfl⟩) (fun _ _ _ p _ _ => by rw [hk])
   ⟨fun p y n hy => h.refills p y n (by rw [← hk]; exact hy), fun p y n hy => h.rr p y n (by rw [← hk]; exact hy),
     fun q x hx => h.ntfnIdle q x (by rw [← hk]; exact hx), fun q x hx => h.ntfnIdleOf q x (by rw [← hk]; exact hx),
-    hR.1, hR.2, fun u x p hx hp => by rw [hk] at hx ⊢; exact h.back u x p hx hp⟩
+    hR.1, hR.2, fun u x p hx hp => by rw [hk] at hx ⊢; exact h.back u x p hx hp,
+    fun u x p hx hp => h.tcbScNotIdle u x p (by rw [← hk]; exact hx) hp⟩
 
 end SpecRd
 

@@ -128,7 +128,8 @@ theorem SchedSRA.unbindA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       (fun u hu x p hx hp => hk2 p (hpN u x p hx hp (fun e => hnr (e ▸ hu))).1
         (hpN u x p hx hp (fun e => hnr (e ▸ hu))).2)
     refine ⟨fun p y n hy ha hp => ?_, fun p y n hy ha hp => ?_, fun q z hz => H.inv.ntfnIdle q z (hNf q z hz),
-      fun q z hz => H.inv.ntfnIdleOf q z (hNf q z hz), hR.1, hR.2, fun u x p hx hp => ?_⟩
+      fun q z hz => H.inv.ntfnIdleOf q z (hNf q z hz), hR.1, hR.2, fun u x p hx hp => ?_,
+      fun u x p hx hp hi => ?_⟩
     · rcases hSC p y n hy with h | ⟨rfl, rfl, rfl⟩
       · exact H.inv.refills p y n h ha hp
       · exact H.inv.refills _ xs _ hks ha hp
@@ -142,6 +143,11 @@ theorem SchedSRA.unbindA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
         obtain ⟨y, n, hy, hyu⟩ := H.inv.back u x p hx hp
         obtain ⟨hp1, hp2⟩ := hpN u x p hx hp e1
         exact ⟨y, n, by rw [hk2 p hp1 hp2]; exact hy, hyu⟩
+    · by_cases e1 : u = specPtr t
+      · rw [e1, hk2T] at hx; cases hx; cases hp
+      · have e2 : u ≠ scNameA m sc := fun e => by rw [e, hk2N] at hx; cases hx
+        rw [hk2 u e1 e2] at hx
+        exact H.inv.tcbScNotIdle u x p hx hp hi
   -- the FL4 writes
   have h24 := hx.hdr (K := 24#u64) (by simp) (by simp)
   have hA1 : Aligned (scTcbA sc) := by rw [scTcbA_eqSc]; exact h24.1
@@ -181,31 +187,9 @@ theorem SchedSRA.unbindA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       have hna : scA t ≠ a := fun e => by rw [← e, hv2] at this; omega
       rw [hs', L.mem_wr _ _ _ _ hA1 ha, L.mem_wr _ _ _ _ hA2 ha, if_neg hna, L.mem_wr _ _ _ _ hA1 ha]) hkc
   have hP2 : ScPlacedA Z.th (L.ksb s) Z.C m σ2 := hP1.of_kheap hkc
-  have hcc : ∀ c ∈ Z.C, (scCoreA c).val ≠ (scTcbA sc).val := by
-    intro c hc e
-    have e' : scCoreA c = scTcbA sc := UScalar.eq_of_val_eq e
-    obtain ⟨y, k, hy, hyr⟩ := H.scr.sc c hc
-    have h16 := hyr.hdr (K := 16#u64) (by simp) (by simp)
-    have hcE : scCoreA c = scWA c 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
-    by_cases ec : c = sc
-    · rw [ec] at e'
-      obtain ⟨-, -, hfit⟩ := hx.bounds
-      have v1 := scWA_val (sc := sc) (K := 16#u64) (by simp; omega)
-      have v2 := scWA_val (sc := sc) (K := 24#u64) (by simp; omega)
-      have := congrArg UScalar.val e'
-      rw [show scCoreA sc = scWA sc 16#u64 by unfold scCoreA scWA layout.sc.CORE; rfl, scTcbA_eqSc, v1, v2] at this
-      simp at this
-    · refine H.scp.disj c hc sc hsc ec y k xs ns hy hks (scCoreA c) (by rw [hcE]; exact hyr.in_obj h16.2) ?_
-      rw [e', scTcbA_eqSc]; exact hx.in_obj h24.2
   have hst0 : L.mem s' (scA t) = 0#u64 := by
     rw [hs', L.mem_wr _ _ _ _ hA1 hA2, if_neg (fun e => hAne (by rw [e])), L.mem_wr _ _ _ _ hA2 hA2, if_pos rfl]
-  have N2 := H.toSchedSRN.rebuildG (Q' := Z.Q) (R' := Z.R) (s' := s') (σ' := σ2) hw.1 hw.2.1
-    (fun c hc o h1 h2 _ _ => nK c hc o (by omega) h2)
-    (fun K hK => gK K (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp))
-    (fun y hy K hK => tK y hy K (by rcases hK with rfl | rfl | rfl <;> simp)
-      (by rcases hK with rfl | rfl | rfl <;> simp) (fun _ => by rcases hK with rfl | rfl | rfl <;> simp))
-    hS2 hP2
-    (fun u hu x hx => by obtain ⟨x', h1, -, h2, h3⟩ := hTk _ x hx; exact ⟨x', h1, h2, h3⟩)
+  have N2 := H.rebuild2 (σ2 := σ2) hsc ht hw ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl hS2 hP2 hTk
     (fun u hu => by
       by_cases e : u = t
       · subst e
@@ -224,32 +208,7 @@ theorem SchedSRA.unbindA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       · rw [show scA u = wa u 3464#u64 from rfl, tK u hu 3464#u64 (by simp) (by simp)
           (fun h => absurd h e)] at h ⊢
         exact H.rest.scMem u hu h)
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (by
-      rw [nK _ H.sch.cpuCs layout.node.REPROGRAM (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])]
-      exact H.rest.repr)
-    (by
-      show σ.schedulerAction = _
-      rw [nK _ H.sch.cpuCs layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
-        (by simp [layout.node.SCHED_ACTION])]
-      exact H.sch.act)
-    H.actOn hinv
-    (H.core.agree hw.1
-      (fun u hu => ⟨tK u hu 3480#u64 (by simp) (by simp) (fun _ => by simp),
-        tK u hu 3488#u64 (by simp) (by simp) (fun _ => by simp)⟩)
-      (fun c hc o h1 h2 _ => nK c hc o h1 h2) (fun u hu => tK u hu 3592#u64 (by simp) (by simp) (fun _ => by simp))
-      (fun u hu => tK u hu 3520#u64 (by simp) (by simp) (fun _ => by simp))
-      (fun u hu => tK u hu 3448#u64 (by simp) (by simp) (fun _ => by simp)))
-    H.rest.rq H.rest.rqDom H.rest.rel
-    ⟨fun d p u hu => by
-        obtain ⟨x, h1, h2⟩ := H.run.1 d p u hu
-        obtain ⟨x', h1', e1, -, -⟩ := hTk u x h1
-        exact ⟨x', h1', by rw [e1]; exact h2⟩,
-      fun u hu => by
-        obtain ⟨x, h1, h2⟩ := H.run.2 u hu
-        obtain ⟨x', h1', e1, -, -⟩ := hTk u x h1
-        exact ⟨x', h1', by rw [e1]; exact h2⟩⟩
-    (fun c hc => sK _ (H.scCoreFoot hc).1 (H.scCoreFoot hc).2 (hcc c hc))
+    hinv
   refine ⟨hw, N2, fun u x hx hc => ?_⟩
   intro x' scp y k h1 h2 h3 h4 h5
   by_cases e1 : u = specPtr t

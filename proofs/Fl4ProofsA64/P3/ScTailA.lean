@@ -193,6 +193,25 @@ theorem restart_tail_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
       SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ :=
   WP.spec_mono (restart_tail_frameA H ht hon hrun hst hnq) fun _ ⟨σ', Q', h1, h2, _⟩ => ⟨σ', Q', h1, h2⟩
 
+/-- (gen 11, ruling 02:05Z item 2) **The local restart tail of a running or restarted thread** (`SchedOpsEA.restartTail`
+widened to `Running ∨ Restart`, IPC's `RunTailOpA.runTail` included; the endpoint program text): a corollary of
+`restart_tail_frameA` (whose `hrun` already covers both states). -/
+theorem restart_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {t : U64} {x : Fl4SpecA64.Tcb} (ht : t ∈ Z.T)
+    (hkt : σ.kheap (specPtr t) = some (.tcb x))
+    (hrs : x.tcbState = .running ∨ x.tcbState = .restart) (hon : L.mem s (affA t) = L.cpu s)
+    (hst : StEqA Z.T (L.mem s) σ) (hnq : specPtr t ∉ σ.releaseQueue) :
+    (do
+      let s2 ← endpoint.unblock_sporadic st s t
+      sched.possible_switch_to st s2 t) ⦃ s' => ∃ σ' Q',
+      (do
+        let scOpt ← Fl4SpecA64.getTcbObjRef (Z := Unit) Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
+        Fl4SpecA64.ifSporadicCurScAssertRefillUnblockCheck scOpt
+        Fl4SpecA64.possibleSwitchTo (specPtr t)) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ :=
+  restart_tail_frameA H ht hon (fun y hy => by
+    rw [hkt] at hy; cases hy; rcases hrs with e | e <;> rw [e] <;> rfl) hst hnq
+
 /-- (gen 6) Two `SchedSRA` states of the same view with the same release lists have the same spec release
 queue. -/
 theorem SchedSRA.relQ_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}

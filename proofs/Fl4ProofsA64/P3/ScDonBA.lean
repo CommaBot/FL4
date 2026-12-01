@@ -203,10 +203,83 @@ theorem SchedSRN.donW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {
     simp only [ObjKindA.size] at this
     exact keep a ha hne (by rw [hv2]; omega)
 
-/-- **The donation step** (module docstring; x86 `donate_refines`'s relation part). -/
-theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+/-- (gen 11) **`SchedSRN` after a step writing at most an SC's `TCB` word and a TCB's `SC` word** (the shared tail of
+`donateG`, `unbindA` and `unbindTA`): the spec step keeps the scheduler scalars, the action and the queues, the TCBs
+keep state, domain and priority; the SC relation and placement, the TCBs' SC words and `ScInvA` after are given. -/
+theorem SchedSRA.rebuild2 {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ2 : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) {sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
+    (hw : WritesIn st s s' (fun b => b = scTcbA sc ∨ b = scA t)) (hfix : SFixA σ σ2)
+    (hact : σ2.schedulerAction = σ.schedulerAction) (hrq : σ2.readyQueues = σ.readyQueues)
+    (hrel : σ2.releaseQueue = σ.releaseQueue)
+    (hS2 : ScStateRelA st Z.C m s' σ2) (hP2 : ScPlacedA Z.th (L.ksb s) Z.C m σ2)
+    (hTk : ∀ u x, σ.kheap u = some (.tcb x) → ∃ x', σ2.kheap u = some (.tcb x') ∧
+      x'.tcbState = x.tcbState ∧ x'.tcbDomain = x.tcbDomain ∧ x'.tcbPriority = x.tcbPriority)
+    (htcbSc : ∀ u ∈ Z.T, ∃ x, σ2.kheap (specPtr u) = some (.tcb x) ∧
+      x.tcbSchedContext = optScA m (L.mem s' (scA u)))
+    (hscMem : ∀ u ∈ Z.T, L.mem s' (scA u) ≠ 0#u64 → L.mem s' (scA u) ∈ Z.C) (hinv : ScInvA m σ2) :
+    SchedSRN st Z m κ s' σ2 := by
+  obtain ⟨nK, gK, tK, sK⟩ := H.donW hsc ht hw
+  obtain ⟨xs, ns, hks, hx⟩ := H.scr.sc sc hsc
+  have h24 := hx.hdr (K := 24#u64) (by simp) (by simp)
+  have hcc : ∀ c ∈ Z.C, (scCoreA c).val ≠ (scTcbA sc).val := by
+    intro c hc e
+    have e' : scCoreA c = scTcbA sc := UScalar.eq_of_val_eq e
+    obtain ⟨y, k, hy, hyr⟩ := H.scr.sc c hc
+    have h16 := hyr.hdr (K := 16#u64) (by simp) (by simp)
+    have hcE : scCoreA c = scWA c 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
+    by_cases ec : c = sc
+    · rw [ec] at e'
+      obtain ⟨-, -, hfit⟩ := hx.bounds
+      have v1 := scWA_val (sc := sc) (K := 16#u64) (by simp; omega)
+      have v2 := scWA_val (sc := sc) (K := 24#u64) (by simp; omega)
+      have := congrArg UScalar.val e'
+      rw [show scCoreA sc = scWA sc 16#u64 by unfold scCoreA scWA layout.sc.CORE; rfl, scTcbA_eqSc, v1, v2] at this
+      simp at this
+    · refine H.scp.disj c hc sc hsc ec y k xs ns hy hks (scCoreA c) (by rw [hcE]; exact hyr.in_obj h16.2) ?_
+      rw [e', scTcbA_eqSc]; exact hx.in_obj h24.2
+  exact H.toSchedSRN.rebuildG (Q' := Z.Q) (R' := Z.R) (s' := s') (σ' := σ2) hw.1 hw.2.1
+    (fun c hc o h1 h2 _ _ => nK c hc o (by omega) h2)
+    (fun K hK => gK K (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp))
+    (fun y hy K hK => tK y hy K (by rcases hK with rfl | rfl | rfl <;> simp)
+      (by rcases hK with rfl | rfl | rfl <;> simp) (fun _ => by rcases hK with rfl | rfl | rfl <;> simp))
+    hS2 hP2
+    (fun u hu x hx => by obtain ⟨x', h1, -, h2, h3⟩ := hTk _ x hx; exact ⟨x', h1, h2, h3⟩)
+    htcbSc hscMem
+    ⟨hfix.curThread, hfix.curSc, hfix.idleThread, hfix.curTime, hfix.consumedTime, rfl, hfix.curDomain,
+      hfix.domainTime⟩
+    (by
+      rw [hfix.reprogramTimer, nK _ H.sch.cpuCs layout.node.REPROGRAM (by simp [layout.node.REPROGRAM])
+        (by simp [layout.node.REPROGRAM])]
+      exact H.rest.repr)
+    (by
+      rw [hact, nK _ H.sch.cpuCs layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
+        (by simp [layout.node.SCHED_ACTION])]
+      exact H.sch.act)
+    (fun u h => H.actOn u (by rw [← hact]; exact h)) hinv
+    (H.core.agree hw.1
+      (fun u hu => ⟨tK u hu 3480#u64 (by simp) (by simp) (fun _ => by simp),
+        tK u hu 3488#u64 (by simp) (by simp) (fun _ => by simp)⟩)
+      (fun c hc o h1 h2 _ => nK c hc o h1 h2) (fun u hu => tK u hu 3592#u64 (by simp) (by simp) (fun _ => by simp))
+      (fun u hu => tK u hu 3520#u64 (by simp) (by simp) (fun _ => by simp))
+      (fun u hu => tK u hu 3448#u64 (by simp) (by simp) (fun _ => by simp)))
+    (by rw [hrq]; exact H.rest.rq) (by rw [hrq]; exact H.rest.rqDom) (by rw [hrel]; exact H.rest.rel)
+    ⟨fun d p u hu => by
+        obtain ⟨x, h1, h2⟩ := H.run.1 d p u (by rw [← hrq]; exact hu)
+        obtain ⟨x', h1', e1, -, -⟩ := hTk u x h1
+        exact ⟨x', h1', by rw [e1]; exact h2⟩,
+      fun u hu => by
+        obtain ⟨x, h1, h2⟩ := H.run.2 u (by rw [← hrel]; exact hu)
+        obtain ⟨x', h1', e1, -, -⟩ := hTk u x h1
+        exact ⟨x', h1', by rw [e1]; exact h2⟩⟩
+    (fun c hc => sK _ (H.scCoreFoot hc).1 (H.scCoreFoot hc).2 (hcc c hc))
+
+/-- **The donation step, general form** (gen 11): `donateB` with "no TCB is bound to the SC" (`hfree`) for "the
+SC's `TCB` word is null" (the SC of `sched_context_donate`'s `from` branch still names `from` after `from`'s
+unbinding), and (ruling 02:05Z) the donated SC not idle (`hni`, for `ScInvA.tcbScNotIdle`). -/
+theorem SchedSRA.donateG {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) {sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T) (hsc0 : sc ≠ 0#u64)
-    (htw0 : L.mem s (scTcbA sc) = 0#u64) (hts0 : L.mem s (scA t) = 0#u64)
+    (hfree : ∀ u x, σ.kheap u = some (.tcb x) → x.tcbSchedContext ≠ some (scNameA m sc))
+    (hts0 : L.mem s (scA t) = 0#u64) (hni : NotIdleScA m (scNameA m sc))
     {xs : Fl4SpecA64.SchedContext} {ns : Nat} {xt : Fl4SpecA64.Tcb}
     (hks : σ.kheap (scNameA m sc) = some (.schedContext xs ns)) (hkt : σ.kheap (specPtr t) = some (.tcb xt)) :
     SchedSRB st Z m κ (L.wr (L.wr s (scTcbA sc) t) (scA t) sc)
@@ -214,7 +287,6 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
   have ht0 : t ≠ 0#u64 := fun e => (H.core.tcbs t ht).ne0 (by rw [e]; rfl)
   obtain ⟨x', n', hk', hx⟩ := H.scr.sc sc hsc
   rw [hks] at hk'; cases hk'
-  have hx0 : xs.scTcb = none := by rw [hx.tcb, ← scTcbA_eqSc, htw0, optRefS_zero]
   have hxt0 : xt.tcbSchedContext = none := by
     obtain ⟨y, hy, hys⟩ := H.sch.tcb t ht
     rw [hkt] at hy; cases hy; rw [hys, hts0]; simp [optScA]
@@ -236,7 +308,7 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     obtain ⟨y, n, hy, hyu⟩ := H.inv.back u x p hu hp
     refine ⟨fun e => ?_, fun e => ?_⟩
     · rw [e, hkt] at hy; cases hy
-    · rw [e, hks] at hy; cases hy; rw [hx0] at hyu; cases hyu
+    · exact hfree u x hu (by rw [← e]; exact hp)
   have hTk : ∀ u x, σ.kheap u = some (.tcb x) → ∃ x', σ2.kheap u = some (.tcb x') ∧
       x'.tcbState = x.tcbState ∧ x'.tcbDomain = x.tcbDomain ∧ x'.tcbPriority = x.tcbPriority := by
     intro u x hu
@@ -266,7 +338,8 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
         rw [hk2 u (fun e => hTq (e ▸ hu)) (fun e => by rw [e, hks] at hx; cases hx)]; exact hx, rfl⟩)
       (fun u _ x p hx hp => hk2 p (hpN u x p hx hp).1 (hpN u x p hx hp).2)
     refine ⟨fun p y n hy ha hp => ?_, fun p y n hy ha hp => ?_, fun q z hz => H.inv.ntfnIdle q z (hNf q z hz),
-      fun q z hz => H.inv.ntfnIdleOf q z (hNf q z hz), hR.1, hR.2, fun u x p hx hp => ?_⟩
+      fun q z hz => H.inv.ntfnIdleOf q z (hNf q z hz), hR.1, hR.2, fun u x p hx hp => ?_,
+      fun u x p hx hp hi => ?_⟩
     · rcases hSC p y n hy with h | ⟨rfl, rfl, rfl⟩
       · exact H.inv.refills p y n h ha hp
       · exact H.inv.refills _ xs _ hks ha hp
@@ -279,6 +352,11 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
         rw [hk2 u e1 e2] at hx
         obtain ⟨y, n, hy, hyu⟩ := H.inv.back u x p hx hp
         exact ⟨y, n, by rw [hk2 p (hpN u x p hx hp).1 (hpN u x p hx hp).2]; exact hy, hyu⟩
+    · by_cases e1 : u = specPtr t
+      · rw [e1, hk2T] at hx; cases hx; cases hp; exact hni
+      · have e2 : u ≠ scNameA m sc := fun e => by rw [e, hk2N] at hx; cases hx
+        rw [hk2 u e1 e2] at hx
+        exact H.inv.tcbScNotIdle u x p hx hp hi
   -- the FL4 writes
   have h24 := hx.hdr (K := 24#u64) (by simp) (by simp)
   have hA1 : Aligned (scTcbA sc) := by rw [scTcbA_eqSc]; exact h24.1
@@ -312,30 +390,7 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       rw [wa_valm]; have : (3464#u64 : U64).val = 3464 := by simp
       omega)) hkc
   have hP2 : ScPlacedA Z.th (L.ksb s) Z.C m σ2 := hP1.of_kheap hkc
-  have hcc : ∀ c ∈ Z.C, (scCoreA c).val ≠ (scTcbA sc).val := by
-    intro c hc e
-    have e' : scCoreA c = scTcbA sc := UScalar.eq_of_val_eq e
-    obtain ⟨y, k, hy, hyr⟩ := H.scr.sc c hc
-    have h16 := hyr.hdr (K := 16#u64) (by simp) (by simp)
-    have hcE : scCoreA c = scWA c 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
-    by_cases ec : c = sc
-    · rw [ec] at e'
-      obtain ⟨-, -, hfit⟩ := hx.bounds
-      have v1 := scWA_val (sc := sc) (K := 16#u64) (by simp; omega)
-      have v2 := scWA_val (sc := sc) (K := 24#u64) (by simp; omega)
-      have := congrArg UScalar.val e'
-      rw [show scCoreA sc = scWA sc 16#u64 by unfold scCoreA scWA layout.sc.CORE; rfl, scTcbA_eqSc, v1, v2] at this
-      simp at this
-    · refine H.scp.disj c hc sc hsc ec y k xs ns hy hks (scCoreA c) (by rw [hcE]; exact hyr.in_obj h16.2) ?_
-      rw [e', scTcbA_eqSc]; exact hx.in_obj h24.2
-  have N2 := H.toSchedSRN.rebuildG (Q' := Z.Q) (R' := Z.R) (s' := L.wr (L.wr s (scTcbA sc) t) (scA t) sc)
-    (σ' := σ2) hw.1 hw.2.1
-    (fun c hc o h1 h2 _ _ => nK c hc o (by omega) h2)
-    (fun K hK => gK K (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp))
-    (fun y hy K hK => tK y hy K (by rcases hK with rfl | rfl | rfl <;> simp)
-      (by rcases hK with rfl | rfl | rfl <;> simp) (fun _ => by rcases hK with rfl | rfl | rfl <;> simp))
-    hS2 hP2
-    (fun u hu x hx => by obtain ⟨x', h1, -, h2, h3⟩ := hTk _ x hx; exact ⟨x', h1, h2, h3⟩)
+  have N2 := H.rebuild2 (σ2 := σ2) hsc ht hw ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl rfl rfl hS2 hP2 hTk
     (fun u hu => by
       by_cases e : u = t
       · subst e
@@ -354,32 +409,7 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       · rw [show scA u = wa u 3464#u64 from rfl, tK u hu 3464#u64 (by simp) (by simp)
           (fun h => absurd h e)] at h ⊢
         exact H.rest.scMem u hu h)
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (by
-      rw [nK _ H.sch.cpuCs layout.node.REPROGRAM (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])]
-      exact H.rest.repr)
-    (by
-      show σ.schedulerAction = _
-      rw [nK _ H.sch.cpuCs layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
-        (by simp [layout.node.SCHED_ACTION])]
-      exact H.sch.act)
-    H.actOn hinv
-    (H.core.agree hw.1
-      (fun u hu => ⟨tK u hu 3480#u64 (by simp) (by simp) (fun _ => by simp),
-        tK u hu 3488#u64 (by simp) (by simp) (fun _ => by simp)⟩)
-      (fun c hc o h1 h2 _ => nK c hc o h1 h2) (fun u hu => tK u hu 3592#u64 (by simp) (by simp) (fun _ => by simp))
-      (fun u hu => tK u hu 3520#u64 (by simp) (by simp) (fun _ => by simp))
-      (fun u hu => tK u hu 3448#u64 (by simp) (by simp) (fun _ => by simp)))
-    H.rest.rq H.rest.rqDom H.rest.rel
-    ⟨fun d p u hu => by
-        obtain ⟨x, h1, h2⟩ := H.run.1 d p u hu
-        obtain ⟨x', h1', e1, -, -⟩ := hTk u x h1
-        exact ⟨x', h1', by rw [e1]; exact h2⟩,
-      fun u hu => by
-        obtain ⟨x, h1, h2⟩ := H.run.2 u hu
-        obtain ⟨x', h1', e1, -, -⟩ := hTk u x h1
-        exact ⟨x', h1', by rw [e1]; exact h2⟩⟩
-    (fun c hc => sK _ (H.scCoreFoot hc).1 (H.scCoreFoot hc).2 (hcc c hc))
+    hinv
   refine ⟨N2, fun u x hu hx hc => ?_⟩
   have huN : u ≠ scNameA m sc := fun e => by rw [e, hk2N] at hx; cases hx
   rw [hk2 u hu huN] at hx
@@ -389,6 +419,21 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
   rw [hk2 scp hp1 hp2] at h3
   exact H.rd u x hx hc x' scp y k h1 h2 h3 h4 h5
 
+
+/-- **The donation step** (module docstring; x86 `donate_refines`'s relation part; gen 11: via `donateG`, + `hni`). -/
+theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T) (hsc0 : sc ≠ 0#u64)
+    (htw0 : L.mem s (scTcbA sc) = 0#u64) (hts0 : L.mem s (scA t) = 0#u64) (hni : NotIdleScA m (scNameA m sc))
+    {xs : Fl4SpecA64.SchedContext} {ns : Nat} {xt : Fl4SpecA64.Tcb}
+    (hks : σ.kheap (scNameA m sc) = some (.schedContext xs ns)) (hkt : σ.kheap (specPtr t) = some (.tcb xt)) :
+    SchedSRB st Z m κ (L.wr (L.wr s (scTcbA sc) t) (scA t) sc)
+      (donStA σ (scNameA m sc) (specPtr t) xs ns xt) (specPtr t) := by
+  refine H.donateG hsc ht hsc0 (fun u x hu hp => ?_) hts0 hni hks hkt
+  obtain ⟨x', n', hk', hx⟩ := H.scr.sc sc hsc
+  rw [hks] at hk'; cases hk'
+  obtain ⟨y, n, hy, hyu⟩ := H.inv.back u x _ hu hp
+  rw [hks] at hy; cases hy
+  rw [hx.tcb, ← scTcbA_eqSc, htw0, optRefS_zero] at hyu; cases hyu
 end
 
 end

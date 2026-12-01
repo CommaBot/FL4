@@ -12,7 +12,12 @@ idle SCs excluded from `ScInvA.rr` (ruling 00:50Z: l4v's boot idle SC, `JBootA.i
   (`rootScA now sl`: period 0, refills `⟨now, sl⟩, ⟨now, 0⟩`), whose `RRokA` needs `MIN_BUDGET ≤ sl` (`hsl`, the
   boot time slice).
 
-No named premise; `hnc` / `hsl` are hypotheses on the boot constants (open question in the handoff).
+Gen 11 (ruling 02:05Z): `ScInvA.tcbScNotIdle` at both: vacuous at `w0` (its TCBs are the idle threads); at `w1`
+the root TCB's SC is not idle (**`w1_rootSc_notIdleA`**), which needs every platform core booted (`hnn :
+numNodes ≤ nc`: otherwise an unbooted core `c ∈ [nc, numNodes)`'s idle-SC address `idle_base + 8192 c + 4096` may
+be the root SC's, which `BootLayA` / `BootLay1` allow).
+
+No named premise; `hnc` / `hnn` / `hsl` are hypotheses on the boot constants (open question in the handoff).
 -/
 import Fl4ProofsA64.P3.ScGlueA
 import Fl4ProofsA64.P3.JEntW1A
@@ -62,6 +67,11 @@ theorem boot_scInvA (hL : BootLayA ib nc) (hnc : nc ≤ Fl4SpecA64.fl4A64Platfor
   relSc _ hu := by cases hu
   sorted := List.Pairwise.nil
   back _ _ _ hx hp := bootKA_backA hL hx hp
+  tcbScNotIdle _ _ _ hx _ hi := by
+    rcases bootKA_cases hL hx with ⟨c, hc, rfl, -⟩ | ⟨_, e⟩ | e
+    · exact (hi c (by omega) rfl).elim
+    · cases e
+    · cases e
 
 /-- The root SC's refills are `RRokA` when the time slice holds `MIN_BUDGET`. -/
 theorem rootScA_rr (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) : RRokA (rootScA now sl) := by
@@ -70,8 +80,21 @@ theorem rootScA_rr (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) : RRokA (rootScA now 
     have := sl.bv.isLt; simpa using this
   · exact hsl
 
-/-- **`ScInvA` at `w1`** (module docstring). -/
+/-- (gen 11) **The root SC is no idle SC** at `w1`, given that every platform core was booted (`hnn`): it lies above
+the idle area (`BootLay1.ibR`) and is not `idle_sc_ptr`. -/
+theorem w1_rootSc_notIdleA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc) : NotIdleScA (w1MA ib nc) (specPtr (bwv SCb)) := by
+  refine ⟨fun h => ?_, fun c hc h => ?_⟩
+  · have := specPtr_eq_idleSc.1 h; rw [vSC] at this; omega
+  · have hc' : c < nc := by omega
+    have e := congrArg UScalar.val (specPtr_inj (p := bwv SCb) (q := idleSA ib c) h)
+    rw [vSC, idleSA_val hL hc'] at e
+    have := P.ibR
+    omega
+
+/-- **`ScInvA` at `w1`** (module docstring; gen 11: + `hnn` for `tcbScNotIdle`). -/
 theorem w1_scInvA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) : ScInvA (w1MA ib nc) (w1SA kb ib nc now sl) where
   refills p y n h _ hp := by
     change w1KA kb ib nc now sl p = _ at h
@@ -115,6 +138,12 @@ theorem w1_scInvA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hnc : nc ≤ Fl
           exact ⟨_, _, w1KA_scc hL P (Nat.pos_of_ne_zero e0) hc, rfl⟩
       · cases e
       · cases e
+  tcbScNotIdle u x q hx hq hi := by
+    change w1KA kb ib nc now sl u = _ at hx
+    rcases w1KA_cases hL hx with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨c, hc, rfl, -⟩ | ⟨_, e⟩ | e⟩
+    all_goals try (cases e; done)
+    · cases e; cases hq; exact w1_rootSc_notIdleA hL P hnn
+    · exact (hi c (by omega) rfl).elim
 
 end
 

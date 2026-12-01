@@ -126,13 +126,17 @@ theorem ScInvA.step {m : Fl4SpecA64.McState} {σ σ' : State Unit} (h : Fl4Proof
       obtain ⟨y, n, hy, -⟩ := h.back _ x p hx hp
       exact hS.sc p y n hy)
   refine ⟨fun p y n hy => ?_, fun p y n hy => ?_, fun q x hx => ?_, fun q x hx => ?_, hR.1, hR.2,
-    fun u y p hy hp => ?_⟩
-  rotate_right
+    fun u y p hy hp => ?_, fun u y p hy hp => ?_⟩
+  rotate_right 2
   · obtain ⟨x, hx⟩ := hS.tcbBack u y hy
     obtain ⟨y', h1, h2, -⟩ := hS.tcb u x hx
     rw [hy] at h1; cases h1
     obtain ⟨w, n, hw, hb⟩ := h.back u x p hx (by rw [← h2]; exact hp)
     exact ⟨w, n, by rw [hS.sc p w n hw]; exact hw, hb⟩
+  · obtain ⟨x, hx⟩ := hS.tcbBack u y hy
+    obtain ⟨y', h1, h2, -⟩ := hS.tcb u x hx
+    rw [hy] at h1; cases h1
+    exact h.tcbScNotIdle u x p hx (by rw [← h2]; exact hp)
   · exact h.refills p y n ((hS.scBack p y n hy).trans hy)
   · exact h.rr p y n ((hS.scBack p y n hy).trans hy)
   · obtain ⟨x0, h0, e⟩ := hS.ntfnBack q x hx; rw [e]; exact h.ntfnIdle q x0 h0

@@ -132,7 +132,8 @@ theorem SchedSRN.invRel {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     fun p y n hy => H.inv.rr p y n (by rw [← hk]; exact hy),
     fun q x hx => H.inv.ntfnIdle q x (by rw [← hk]; exact hx),
     fun q x hx => H.inv.ntfnIdleOf q x (by rw [← hk]; exact hx), fun u hu => ?_, ?_,
-    fun u x p hx hp => by rw [hk] at hx ⊢; exact H.inv.back u x p hx hp⟩
+    fun u x p hx hp => by rw [hk] at hx ⊢; exact H.inv.back u x p hx hp,
+    fun u x p hx hp => H.inv.tcbScNotIdle u x p (by rw [← hk]; exact hx) hp⟩
   · rw [hr] at hu
     obtain ⟨v, hv, rfl⟩ := List.mem_map.1 hu
     rw [hk]
