@@ -12,8 +12,9 @@ tops, at the labels that agree with the spec as written** — FL4's `syscall::de
   unchanged.
 * **FL4's decoder**: **`decode_vs_otherA`**, **`decode_pool_otherA`**, **`decode_ctl_otherA`** (the same labels:
   `IllegalOperation`, nothing written).
-* **The tops** **`decInv_vspace_jA`**, **`decInv_asidPool_jA`**, **`decInv_asidControl_jA`**: the illegal-label
-  fallthrough, under the label selector `hLbl`.
+* **The tops** **`decInv_asidPool_jA`**, **`decInv_asidControl_jA`**: the illegal-label fallthrough, under the label
+  selector `hLbl`. (S3 gen 33: `decInv_vspace_jA` moved to `P3/VsFlushA`, total; `dec_vsOtherA` follows the
+  dispatcher's new VSpace cache arm, `Fl4SpecA64/Ext/Invocation`.)
 
 **Case selectors (not named premises).** `hLbl` excludes, for now, the labels whose arm does not meet `VsTopPostA`
 against the spec as written (gen-32 findings, handoff `# A64-P3 S3 gen 32`):
@@ -75,6 +76,7 @@ theorem dec_vsOtherA (l : Fl4Label) (hf : isVSpaceFlushLabel (invocationType (sp
       ({(.error .illegalOperation, σ)}, False) := by
   unfold fl4ArchDecodeInvocation
   dsimp only
+  rw [hf, if_neg Bool.false_ne_true]
   unfold Fl4Spec.NonDetE.liftME
   refine run_bind_errorD ?_ _
   unfold archDecodeInvocation
@@ -173,20 +175,6 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
   {m : Fl4SpecA64.McState}
-
-/-- **The VSpace-root cap-kind top** (module docstring; ruling 02:01Z item 1): `decode_invocation` on a `Cap::Pml4`
-against `fl4ArchDecodeInvocation` at FL4's label, with `VsTopPostA`; the cache labels 42..45 excluded by `hLbl`. -/
-theorem decInv_vspace_jA (ar : machine.Arch A) (cte : Fl4SpecA64.CslotPtr) (ptr asid : U64) (mp : Bool)
-    (lbl length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
-    (args : List U64) (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
-    (hLbl : lbl.val < 42 ∨ 45 < lbl.val) :
-    syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.Pml4 ptr mp asid) block call cd fp buf ex
-      ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling
-        (Fl4SpecA64.fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
-        (.pageTableCap (specPtr ptr) .vsRootPtT (mapDataA mp asid 0#u64)) exs).run σ) s a res ⦄ := by
-  rw [decode_vs_otherA ar lbl length _ ptr asid mp block call cd fp buf ex hLbl,
-    dec_vsOtherA calling _ xSlot cte exs _ (by rw [fl4LabelOf_bvA]; exact vsFlush_ofNA hLbl)]
-  exact (WP.spec_ok _).2 ⟨rfl, rfl, .illegalOperation, rfl, Or.inl trivial⟩
 
 /-- **The ASID-pool cap-kind top** (module docstring; ruling 02:01Z item 3): `ARMASIDPoolAssign` excluded by
 `hLbl`. -/
