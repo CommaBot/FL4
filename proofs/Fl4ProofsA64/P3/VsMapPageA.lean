@@ -753,7 +753,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
   -- the invoked cap's facts
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA E.j.1.st hab
   rw [hcap] at hrel0
-  obtain ⟨⟨hr1, hr3, h16a, hov⟩, -⟩ := hrel0
+  obtain ⟨⟨hr1, hr3, ⟨h16a, -⟩, hov⟩, -⟩ := hrel0
   have hEnc0 : CapRt.EncWf (capAtA (L.mem s) (cslotAddrA cte)) := CapRt.decodeF_encWf _ _
   rw [hcap] at hEnc0
   obtain ⟨hcanP, -, -, hcanV⟩ := hEnc0
@@ -949,7 +949,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
         simp only [CapRt.EncWf]; exact ⟨hcanP, by omega, by omega, hcan⟩
       have hca : CapRelA (.Frame fp sz rt dev true false asid1 a0) (.archObjectCap (.frameCap (specPtr fp)
           (vmRightsOfA rt) (frameSizeOfA sz) dev (some (asidOfA asid1, a0.bv)))) :=
-        ⟨⟨hr1, hr3, hwf, hov⟩, rfl⟩
+        ⟨⟨hr1, hr3, ⟨hwf, fun h => by cases h⟩, hov⟩, rfl⟩
       obtain ⟨x, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, -, hJ2, hFr2⟩ :=
         restart_setcapJA E RS cte hab hos hEnc hca
       rw [hst, bind_ok, hsc, bind_ok]

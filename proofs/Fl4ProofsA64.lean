@@ -984,6 +984,7 @@ import Fl4ProofsA64.P3.VsTopPtA
 import Fl4ProofsA64.P3.VsTopFrA
 import Fl4ProofsA64.P3.VsTopRootA
 import Fl4ProofsA64.P3.VsFlushA
+import Fl4ProofsA64.P3.FrFlushA
 import Fl4ProofsA64.P3.PtCapBootA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA

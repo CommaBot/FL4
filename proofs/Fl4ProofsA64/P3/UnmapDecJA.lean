@@ -419,7 +419,7 @@ theorem page_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap}
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev true isEpt asid va := hcap
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA E.j.1.st hab
   rw [hcap'] at hrel0
-  obtain ⟨⟨hr1, hr3, h16a, hov⟩, -⟩ := hrel0
+  obtain ⟨⟨hr1, hr3, ⟨h16a, -⟩, hov⟩, -⟩ := hrel0
   have hEnc0 : CapRt.EncWf (capAtA (L.mem s) (cslotAddrA cte)) := CapRt.decodeF_encWf _ _
   rw [hcap'] at hEnc0
   have hcan : CapRt.Canonical fp ∧ rt.val < 4 := by

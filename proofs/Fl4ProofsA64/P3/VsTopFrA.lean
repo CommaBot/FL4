@@ -11,14 +11,15 @@ on a `Cap::Frame` (plain or Stage-2, `is_ept`) against the spec's `fl4ArchDecode
   frame labels: `IllegalOperation`).
 * **FL4's decoder**: **`decode_frame_otherA`** (a label outside 49..57: `IllegalOperation`, nothing written).
 * **`vsTop_ofPgMapA`**: `page_map_jA`'s `PgMapJA` through `liftME .spec`.
-* **`decInv_frame_jA`**: the top. `ARMPageMap` (a plain frame: `page_map_jA`); `ARMPageUnmap` by mapping, `is_ept`, ASID
-  and the ASID's root kind (`page_unmapU_decJA`, `page_unmapS2U_decJA`, `page_unmapZ_decJA`, `page_unmapS2Z_decJA`,
-  `page_unmapS1_decJA`, `page_unmap_decJA`); every label outside 49..57 `IllegalOperation` on both sides.
+* (S3 gen 34: **`decInv_frame_jA`** moved to `P3/FrFlushA`, with the cache labels 51..54.) The top's arms:
+  `ARMPageMap` (a plain frame: `page_map_jA`); `ARMPageUnmap` by mapping, `is_ept`, ASID and the ASID's root kind
+  (`page_unmapU_decJA`, `page_unmapS2U_decJA`, `page_unmapZ_decJA`, `page_unmapS2Z_decJA`, `page_unmapS1_decJA`,
+  `page_unmap_decJA`); every label outside 49..57 `IllegalOperation` on both sides.
 
 **Case selectors (ruling: non-Ext selectors on the pure l4v top; not named premises).** `hLbl` — the label is not one
-of FL4's 51..57: the four cache flushes (`decode_page_flush`), `ARMPageDeriveSubframe`, `ARMPageTestAndClearAccessed`,
-`ARMPageGetAddress` (gen-32 arms, see the handoff: `GetAddress` / `TestAndClearAccessed` reply inside FL4's decode, so
-their outcome is not `VsTopPostA`'s); `hMap` — at `ARMPageMap` the frame is plain (`is_ept = false`, the Stage-2 map is
+of FL4's 55..57 (S3 gen 34: was 51..57; the four cache flushes are `P3/FrFlushA`'s `fr_flushJA`):
+`ARMPageDeriveSubframe`, `ARMPageTestAndClearAccessed`, `ARMPageGetAddress` (gen-32 arms, see the handoff: `GetAddress` / `TestAndClearAccessed` reply inside FL4's
+decode, so their outcome is not `VsTopPostA`'s); `hMap` — at `ARMPageMap` the frame is plain (`is_ept = false`, the Stage-2 map is
 the Ext `decodeS2PageMap`) with `FrPlA` (gen 20's decode-site placement); `hNX` (`NoExtXA`) — the first extra cap is no
 FL4-Ext cap. `ARMPageUnmap` is total: the one arm without a top before this gen, a Stage-2 frame mapped with ASID 0, is
 **`page_unmapS2Z_decJA`** (`extUnmapPage_zeroA`, `perfS2Unmap0_memA`, `page_unmapS20_eqA`; the `is_ept` twin of
@@ -303,111 +304,6 @@ theorem page_unmapS2Z_decJA {ar : machine.Arch A}
     (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.frameA _ _ _ _ _ _ _ _)
     ((TyKeepA.stUpdA hkx _).trans (perfExtPgUnmap_tyA _ _ _ _ _ hP))⟩
   rw [page_unmapS20_eqA ar s a length (cslotAddrA cte) fp rt va sz dev call buf ex, hst, bind_ok, hsc, bind_ok]
-
-set_option maxHeartbeats 4000000 in
-/-- **The frame cap-kind top** (module docstring; ruling 01:37Z item 2): `decode_invocation` on a `Cap::Frame` at
-`ARMPageMap`, `ARMPageUnmap` and every label outside 49..57, against `fl4ArchDecodeInvocation` at FL4's label, with
-`VsTopPostA`; the case selectors `hLbl`, `hMap`, `hNX`. -/
-theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
-    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
-    (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
-    (hK : Aligned (L.ksb s)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) (hIpa : S2IpaE ar a)
-    (hTr : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
-    (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
-    (fp rt asid va : U64) (sz : capability.FrameSize) (dev mp e : Bool)
-    (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va)
-    (lbl length buf : U64) (block call cd fpb calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
-    (args : List U64) (hlen : length.val = args.length)
-    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
-    (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize ex 0#usize = ok x0)
-    (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
-    (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst)) (hNX : NoExtXA (capAtA (L.mem s) x0))
-    (hLbl : lbl.val ≤ 50 ∨ 57 < lbl.val)
-    (hMap : lbl = fl4_abi.label.ARMPageMap → e = false ∧ FrPlA sz fp mp asid) :
-    syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.Frame fp sz rt dev mp e asid va) block call cd
-        fpb buf ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling
-          (Fl4SpecA64.fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
-          (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
-  rw [decInv_frameA]
-  by_cases h49 : lbl = fl4_abi.label.ARMPageMap
-  · subst h49
-    obtain ⟨rfl, FP⟩ := hMap rfl
-    have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageMap.bv = Fl4SpecA64.archL .armPageMap := by
-      rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageMap.val = 49 by simp [fl4_abi.label.ARMPageMap]]; rfl
-    rw [hlab, show absFrameE false (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va) =
-      .frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va) from rfl,
-      dec_pgMap_specA calling _ xSlot cte exs _ _ _ _ _ (hNX.spec hex)]
-    exact vsTop_ofPgMapA (page_map_jA ar K E RS cte hab hos hcap FP _ invType_pgMapA length buf args hlen hargs call
-      x0 hx0 exs hex hNX.s1 hNX.hi hTr hnul hTO)
-  by_cases h50 : lbl = fl4_abi.label.ARMPageUnmap
-  · subst h50
-    have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageUnmap.bv = Fl4SpecA64.archL .armPageUnmap := by
-      rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageUnmap.val = 50 by simp [fl4_abi.label.ARMPageUnmap]]; rfl
-    rw [hlab]
-    cases mp
-    · cases e
-      · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapU_decJA (ar := ar) E RS length buf call calling ex
-          (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev hcap
-        obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
-        rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archPgA hp, Z, rfl, rfl, J3, T3, C3⟩
-      · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS2U_decJA (ar := ar) E RS length buf call calling ex
-          (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev hcap
-        obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
-        rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archExtA hp, Z, rfl, rfl, J3, T3, C3⟩
-    rw [show mapDataA true asid va = some (BitVec.ofNat 16 asid.val, va.bv) from rfl]
-    by_cases h0 : asid = 0#u64
-    · subst h0
-      cases e
-      · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapZ_decJA (ar := ar) E RS length buf call calling ex
-          (args.map UScalar.bv) xSlot exs cte hab fp rt va sz dev hcap
-        obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
-        rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archPgA hp, Z, rfl, rfl, J3, T3, C3⟩
-      · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS2Z_decJA (ar := ar) E RS length buf call calling ex
-          (args.map UScalar.bv) xSlot exs cte hab fp rt va sz dev hcap
-        obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
-        rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archExtA hp, Z, rfl, rfl, J3, T3, C3⟩
-    cases e
-    · rcases hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) with _ | k
-      · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS1_decJA K E RS hTO hK hT length buf call calling ex
-          (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev h0 hcap (Or.inl hk)
-        obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
-        rw [hdec]
-        exact vsTop_ofFaA hD hset (mem_archPgA hp) hJ T3 C3
-      by_cases hk1 : k = .stage1
-      · subst hk1
-        obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS1_decJA K E RS hTO hK hT length buf call calling ex
-          (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev h0 hcap (Or.inr hk)
-        obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
-        rw [hdec]
-        exact vsTop_ofFaA hD hset (mem_archPgA hp) hJ T3 C3
-      obtain ⟨hD, x, -, hset, hrest⟩ := page_unmap_decJA K E RS hTO hEO hK hT hIpa length buf call calling ex
-        (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev false h0 hcap k (fun _ => ⟨hk, hk1⟩)
-        (fun h => by cases h)
-      obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
-      rw [hdec]
-      exact vsTop_ofFaA hD hset (mem_archExtA hp) hJ T3 C3
-    · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmap_decJA K E RS hTO hEO hK hT hIpa length buf call calling ex
-        (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev true h0 hcap .stage2 (fun h => by cases h)
-        (fun _ => rfl)
-      obtain ⟨s3, σ3, fa, hdec, hp, hJ, T3, C3⟩ := hrest hTr hnul
-      rw [hdec]
-      exact vsTop_ofFaA hD hset (mem_archExtA hp) hJ T3 C3
-  have hv49 : lbl.val ≠ 49 := fun e => h49 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageMap]))
-  have hv50 : lbl.val ≠ 50 := fun e => h50 (UScalar.eq_of_val_eq (by rw [e]; simp [fl4_abi.label.ARMPageUnmap]))
-  have hv : lbl.val < 49 ∨ 57 < lbl.val := by omega
-  rw [decode_frame_otherA lbl length _ buf ex fp rt asid va sz dev mp e call hv]
-  rw [dec_frOtherA calling _ xSlot cte exs _
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).2.2.2.2.1) (by decide) (by omega))
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).2.2.2.2.2.1) (by decide) (by omega))
-    (by rw [fl4LabelOf_bvA]; exact flush_ofNA (by omega))
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).2.2.1) (by decide) hv49)
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).2.2.2.1) (by decide) hv50)
-    (by rw [fl4LabelOf_bvA]; exact labNA_neA (fun n hn => (labNA_tabA n hn).2.2.2.2.2.2) (by decide) (by omega))]
-  exact (WP.spec_ok _).2 ⟨rfl, rfl, .illegalOperation, rfl, Or.inl trivial⟩
 
 end
 
