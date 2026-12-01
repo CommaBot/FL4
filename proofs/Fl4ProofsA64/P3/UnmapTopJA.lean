@@ -21,6 +21,9 @@ the entry's arch state (`P3/ExtVsTopA`'s `FlushE` / `ArchFlE`), `FlushE.arA` kee
 [P] (`P3/VsMapJA`, extended by the four Ext flushes), so **changed statements (forced by Q4)**: `page_unmap_jA` /
 `pt_unmap_jA` take `K : ArchKeepsA ar AR` and conclude `fa ⦃ a' => JAtZAX AR Z s3 a' σ3 m ⦄` (was `JAtZAX` at the
 entry's `a`); `unmap_postJA` takes `ArchFlE ar a fk` and also gives `FlushE ar a fa`.
+
+**S3 gen 28**: the table zeroing after an unmap is factored out as **`zero_postA`** (`zero_relA`, `JAtZAX.of_zeroA`,
+the `OS` slots kept), shared by `pt_unmap_jA` (proof only, statement unchanged) and the gen-29 mapped Stage-1 table top.
 -/
 import Fl4ProofsA64.P3.TabZeroA
 import Fl4ProofsA64.P3.SetCapJA
@@ -160,6 +163,34 @@ theorem then_zeroA {u : Result (S × A)} {fa : Result A} {s2 : S} (hu : u = (do 
   rw [hu]
   simp only [bind_tc_eq, Std.bind_assoc, bind_ok, L.zero_eq]
 
+/-- (S3 gen 28) **The table zeroing after an unmap**: FL4's `zero(p, 4096)` against the spec's 512 `store_pte`s
+(`zero_relA`), `JAtZAX` after (`JAtZAX.of_zeroA`), the `OS` slots, `ksb` and `cpu` kept. Shared by `pt_unmap_jA` and
+`P3/UnmapS1JA`'s `pt_unmapS1_decJA`. -/
+theorem zero_postA {s2 : S} {σu : Fl4SpecA64.State Unit} (J2 : JAtZAX (L := L) AR Z s2 a σu m)
+    (hfa : ∀ w, FootA (L := L) Z s2 w → Aligned w) (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s2 q)
+    (hEO : ExtTabOffA (L := L) Z m s2) (hK : Aligned (L.ksb s2)) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s2))
+    {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) (hpOS : VsPgOffOSA Z OS) {ptr : U64}
+    (hp : (ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr) ∨ ptr ∈ Z.T2) :
+    ∃ t', Fl4Spec.NonDet.mapMx (fun sl => Fl4SpecA64.storePte (Z := Unit) .normalPtT sl .invalidPTE)
+          (Fl4SpecA64.uptoEnumStep (specPtr ptr) (specPtr ptr + ((1 : Fl4SpecA64.Word) <<< Fl4SpecA64.pteBits))
+            (specPtr ptr + Fl4SpecA64.mask (Fl4SpecA64.ptBits .normalPtT))) σu =
+        ({((), ptSetA σu (specPtr ptr) t')}, False) ∧
+      JAtZAX (L := L) AR Z (L.zr s2 ptr 4096#u64) a (ptSetA σu (specPtr ptr) t') m ∧
+      OSKeep st OS s2 (L.zr s2 ptr 4096#u64) ∧ L.ksb (L.zr s2 ptr 4096#u64) = L.ksb s2 ∧
+      L.cpu (L.zr s2 ptr 4096#u64) = L.cpu s2 := by
+  have hp4 : ptr.val % 4096 = 0 := by
+    rcases hp with ⟨h, -⟩ | h
+    · exact J2.1.vs.al_mod h
+    · exact Nat.mod_eq_zero_of_dvd (J2.1.ext.tal ptr h)
+  obtain ⟨t', -, -, hrun0, -, VR, ER⟩ := zero_relA J2.1.vs J2.1.ext hK hT hp
+  refine ⟨t', hrun0, J2.of_zeroA hfa hTO hEO (by rcases hp with ⟨h, -⟩ | h; exact Or.inl h; exact Or.inr h) hp4 VR ER,
+    osKeep_ofA hO fun w hw hin => ?_, L.ksb_zr _ _ _, L.cpu_zr _ _ _⟩
+  rw [zr_wrsA hp4 s2 hw, mem_wrsA hp4 hw _ (fun j h => List.mem_range.1 h), if_neg]
+  rintro ⟨j, hj, e⟩
+  have hj' := List.mem_range.1 hj
+  exact hpOS ptr (ujA j) (by rw [ujA_val hj']; exact hj')
+    (by rcases hp with ⟨h, -⟩ | h; exact Or.inr (Or.inr h); exact Or.inl (Or.inl h)) (e ▸ hin)
+
 set_option maxHeartbeats 4000000 in
 /-- **The `ARMPageTableUnmap` top on an FL4 root** (module docstring; x86 `P3/EptTableUnmapDec`): the restart, the Ext
 unmap (`P3/ExtVsPerfA`'s `perform_tabUnmapXA`), the zeroing of the table (`zero_relA`, `JAtZAX.of_zeroA`) and the
@@ -206,23 +237,11 @@ theorem pt_unmap_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {OS 
     (fun q hq => (hTO q hq).of_ksA hks hcpu) (hEO.of_ksA hks hcpu) hO hpOS hU
   have hks2' : L.ksb s2 = L.ksb s := hks2.trans hks
   have hcpu2' : L.cpu s2 = L.cpu s := hcpu2.trans hcpu
-  have hp4 : ptr.val % 4096 = 0 := by
-    rcases hp with ⟨h, -⟩ | h
-    · exact J2.1.vs.al_mod h
-    · exact Nat.mod_eq_zero_of_dvd (J2.1.ext.tal ptr h)
-  obtain ⟨t', -, -, hrun0, -, VR, ER⟩ := zero_relA J2.1.vs J2.1.ext (by rw [hks2']; exact hK)
-    (by rw [hks2']; exact hT) hp
   have hN2 : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s2 c o) :=
     fun c hc o h1 h2 => by rw [nodeAt_ksb hks2]; exact hN c hc o h1 h2
-  have J4 := J2.of_zeroA (FootA.aligned J2.1 hN2 E1.scAl E1.ap.vcAl)
-    (fun q hq => (hTO q hq).of_ksA hks2' hcpu2') (hEO.of_ksA hks2' hcpu2')
-    (by rcases hp with ⟨h, -⟩ | h; exact Or.inl h; exact Or.inr h) hp4 VR ER
-  have hk3 : OSKeep st OS s2 (L.zr s2 ptr 4096#u64) := osKeep_ofA hO fun w hw hin => by
-    rw [zr_wrsA hp4 s2 hw, mem_wrsA hp4 hw _ (fun j h => List.mem_range.1 h), if_neg]
-    rintro ⟨j, hj, e⟩
-    have hj' := List.mem_range.1 hj
-    exact hpOS ptr (ujA j) (by rw [ujA_val hj']; exact hj')
-      (by rcases hp with ⟨h, -⟩ | h; exact Or.inr (Or.inr h); exact Or.inl (Or.inl h)) (e ▸ hin)
+  obtain ⟨t', hrun0, J4, hk3, -, -⟩ := zero_postA J2 (FootA.aligned J2.1 hN2 E1.scAl E1.ap.vcAl)
+    (fun q hq => (hTO q hq).of_ksA hks2' hcpu2') (hEO.of_ksA hks2' hcpu2') (by rw [hks2']; exact hK)
+    (by rw [hks2']; exact hT) hO hpOS hp
   have hks4 : L.ksb (L.zr s2 ptr 4096#u64) = L.ksb s1 := (L.ksb_zr _ _ _).trans hks2
   have hcpu4 : L.cpu (L.zr s2 ptr 4096#u64) = L.cpu s1 := (L.cpu_zr _ _ _).trans hcpu2
   have hk14 := (hOK.trans' hk2).trans' hk3
