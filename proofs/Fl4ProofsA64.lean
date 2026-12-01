@@ -977,6 +977,7 @@ import Fl4ProofsA64.P3.EpSetMrA
 import Fl4ProofsA64.P3.EpCopyMrsA
 import Fl4ProofsA64.P3.EpXferA
 import Fl4ProofsA64.P3.EpSetMrsNA
+import Fl4ProofsA64.P3.EpFaultCapA
 import Fl4ProofsA64.P3.EpCancelBadgedTopA
 import Fl4ProofsA64.P3.NtfnCancelAllA
 import Fl4ProofsA64.P3.EpCancelIpcA
