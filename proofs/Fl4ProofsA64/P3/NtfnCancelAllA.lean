@@ -101,6 +101,8 @@ theorem sig_tail (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) {n : U64}
       ({((), updK σ' (specPtr n) (.notification (afterDequeue y t0)))}, False))
     (hnx : nx = rest'.headD 0#u64) (hlen : rest'.length ≤ fuel1.val)
     (hon : ∀ t ∈ t0 :: rest', t ∈ T → L.mem s2 (affA t) = L.cpu s2)
+    (hNQ : NotQueued (stsAct (updK (updK σ' (specPtr n) (.notification (afterDequeue y t0)))
+      (specPtr t0) (.tcb { xt with tcbState := .restart })) (specPtr t0)) (specPtr t0))
     (hinc : ∀ z, z ∈ (Fl4Spec.NonDet.mapMx (rrn n) ((t0 :: rest').map specPtr) σ').1 →
       z ∈ (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).1)
     (hfail : (Fl4Spec.NonDet.mapMx (rrn n) q0 σ0).2 →
@@ -141,7 +143,7 @@ theorem sig_tail (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) {n : U64}
       | (unfold rustRestartTailN; simp only [Std.bind_tc_eq, Std.bind_assoc])
       | rfl
   rw [hprog]
-  refine WP.spec_bind (hO.restartTail s2 _ t0 _ hR2 hS2 ht0T hk2 rfl hq2 (hon t0 List.mem_cons_self ht0T)) ?_
+  refine WP.spec_bind (hO.restartTail s2 _ t0 _ hR2 hS2 ht0T hk2 rfl hq2 (hon t0 List.mem_cons_self ht0T) hNQ) ?_
   rintro s4 ⟨hnf, σ'', hres, hf, hv, hS4⟩
   rw [WP.spec_ok]
   refine ⟨_, rfl, ⟨σ'', afterDequeue y t0, rest', hR2.frame hP hf hv, hS4, hv.1 _ _ hkn2,
@@ -199,7 +201,8 @@ theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP
       Or.inl (Or.inr (Or.inl ⟨m6, hm6⟩))⟩)))) ?_
   rintro s2 ⟨hR2, hS2⟩
   exact sig_tail hO hP σ0 q0 hky hw hQ.nodup ht0T hktd hq1 hR2 hS2 hdq hnx hlen
-    (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS2).onCore hT (hon t ht hT)) hinc hfail
+    (fun t ht hT => (hO.coreKeep _ _ _ _ hSR hS2).onCore hT (hon t ht hT))
+    ((hH.notQueued s1 _ t0 xt hSR1 hktd (by rw [hm6]; rfl)).sts _ _ _) hinc hfail
 
 set_option maxHeartbeats 4000000 in
 /-- **The loop of `cancel_all_signals`** on `NtfnStateRel ∧ SR`. -/

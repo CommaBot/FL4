@@ -357,12 +357,12 @@ theorem restart_from_state (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R 
     {x : Fl4SpecA64.Tcb} (hk1 : σ1.kheap (specPtr t) = some (.tcb { x with tcbState := .restart }))
     (hq1 : ∀ e ∈ E, ∀ z, σ1.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
     (hkeep : ∀ p y, σ.kheap p = some (.endpoint y) → σ1.kheap p = some (.endpoint y))
-    (hkT : KeepO σ σ1 (specPtr t)) (hon : L.mem s1 (affA t) = L.cpu s1) :
+    (hkT : KeepO σ σ1 (specPtr t)) (hon : L.mem s1 (affA t) = L.cpu s1) (hNQ : NotQueued σ1 (specPtr t)) :
     rustRestartTail st s1 t ⦃ s' => ¬ (specRestartTail (specPtr t) σ1).2 ∧
       ∃ σ', ((), σ') ∈ (specRestartTail (specPtr t) σ1).1 ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
       (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ := by
-  refine WP.spec_mono (hO.restartTail s1 σ1 t _ hR1 hS1 ht hk1 rfl hq1 hon) ?_
+  refine WP.spec_mono (hO.restartTail s1 σ1 t _ hR1 hS1 ht hk1 rfl hq1 hon hNQ) ?_
   rintro s2 ⟨hnf, σ', hm, hf2, hv, hS2⟩
   exact ⟨hnf, σ', hm, hR1.frame hP hf2 hv, hS2, fun p y hy => hv.1 _ _ (hkeep p y hy), hkT.trans (KeepO.of_kview hv _)⟩
 
@@ -438,7 +438,7 @@ theorem restart_cut (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {σ
     (ht : t ∈ T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
     {s0 : S} (hSR0 : SR s0 σ) (hon : L.mem s0 (affA t) = L.cpu s0)
-    (hf : x.tcbFault = none) (s1 : S) (hR1 : EpStateRel T E R Bf (L.mem s1)
+    (hnr : Fl4SpecA64.runnable x.tcbState = false) (hf : x.tcbFault = none) (s1 : S) (hR1 : EpStateRel T E R Bf (L.mem s1)
       (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t)))
     (hS1 : SR s1 (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .restart })) (specPtr t))) :
     rustRestartTail st s1 t ⦃ s' => ¬ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).2 ∧
@@ -448,6 +448,7 @@ theorem restart_cut (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {σ
   obtain ⟨hk1, hq1, hkeep, hkT⟩ := sts_facts hk hq .restart
   rw [restartThreadIfNoFault_eq hk hf]
   exact restart_from_state hO hP s1 σ _ hR1 hS1 ht hk1 hq1 hkeep hkT ((hO.coreKeep _ _ _ _ hSR0 hS1).onCore ht hon)
+    ((hO.notQueued s0 σ t x hSR0 hk hnr).sts _ _ _)
 
 /-- The faulted branch after the state word. -/
 theorem restart_cutI {σ : Fl4SpecA64.State Unit} {t : U64} {x : Fl4SpecA64.Tcb}
@@ -474,7 +475,7 @@ theorem restart_relO (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).1 ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧
       (∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y)) ∧ KeepO σ σ' (specPtr t) ⦄ :=
-  restart_spine hO hP s σ hR hSR ht hk hq hblk (restart_cut hO hP ht hk hq hSR hon) (restart_cutI hk hq)
+  restart_spine hO hP s σ hR hSR ht hk hq hblk (restart_cut hO hP ht hk hq hSR hon hblk.1) (restart_cutI hk hq)
 
 /-- **`restart_thread_if_no_fault`** of a TCB in no endpoint queue refines `restart_thread_if_no_fault`, keeping the
 endpoints. -/

@@ -409,7 +409,7 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
   restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
     σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
     (∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → specPtr t ∉ z.ntfnObj.ntfnQueue) →
-    L.mem s (affA t) = L.cpu s →
+    L.mem s (affA t) = L.cpu s → NotQueued σ (specPtr t) →
     TailRef st N T SR id s σ (rustRestartTailN st s t) (Endp.specRestartTail (specPtr t))
   /-- (gen 5, ruling Q4a) `sched::reschedule_required` refines `reschedule_required`. -/
   reschedule : ∀ s σ, NtfnStateRel N T (L.mem s) σ → SR s σ →
@@ -446,6 +446,13 @@ theorem stsAct_releaseQueue (σ : State Z) (t : ObjRef) : (stsAct σ t).releaseQ
 
 theorem stsAct_curTime (σ : State Z) (t : ObjRef) : (stsAct σ t).curTime = σ.curTime := by
   unfold stsAct; split_ifs <;> rfl
+
+/-- (gen 9) `NotQueued` across `set_thread_state` (`stsAct` of a TCB write keeps both queues). -/
+theorem NotQueued.sts {σ : State Unit} {t : ObjRef} (h : NotQueued σ t) (p : ObjRef) (o : KernelObject) (u : ObjRef) :
+    NotQueued (stsAct (updK σ p o) u) t := by
+  unfold NotQueued
+  rw [stsAct_readyQueues, stsAct_releaseQueue]
+  exact h
 
 theorem stsAct_idleThread (σ : State Z) (t : ObjRef) : (stsAct σ t).idleThread = σ.idleThread := by
   unfold stsAct; split_ifs <;> rfl
@@ -643,7 +650,7 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
   restartTail : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
     σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .restart →
     (∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) →
-    L.mem s (affA t) = L.cpu s →
+    L.mem s (affA t) = L.cpu s → NotQueued σ (specPtr t) →
     TailRefE st T E R Bf SR s σ (rustRestartTail st s t) (specRestartTail (specPtr t))
   /-- `sched::reschedule_required` refines `reschedule_required`. -/
   reschedule : ∀ s σ, EpStateRel T E R Bf (L.mem s) σ → SR s σ →
@@ -654,6 +661,10 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
     RelIfBound σ u
   /-- (gen 7) `SR`-related states agree on the current core and the affinity words (`Notif.CoreKeep`). -/
   coreKeep : ∀ s s' σ σ', SR s σ → SR s' σ' → CoreKeep st T s s'
+  /-- (gen 9, Architect 00:22Z) A thread that is not runnable is in no queue (l4v `valid_ready_qs`,
+  `valid_release_q`; `SchedHypsA.notQueued`'s twin; MCS: `SchedSRA.notQueued`). -/
+  notQueued : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap (specPtr t) = some (.tcb x) →
+    Fl4SpecA64.runnable x.tcbState = false → NotQueued σ (specPtr t)
 
 end Hyps
 
