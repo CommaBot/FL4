@@ -43,6 +43,10 @@ Notification, Endpoint, Reply and Timer leaves alike.
     `SchedSRA`. Used for the `Inactive → Restart` of a receiver after `reply_unlink` (`P3/EpCancelAllA`).
   - (gen 9) `notQueued`; (gen 12, ruling Q2) `block`: `SchedHypsA.block`'s shape on `EWrite` / `EpStep` (the sender
     of a call or faulted send set `Inactive`).
+  - (gen 13, ruling Q1, Architect 02:21Z) `unblockSporadic`: `endpoint::unblock_sporadic t` of a TCB that is not
+    runnable and in no scheduler queue against `if_sporadic_cur_sc_assert_refill_unblock_check` of its SC (one
+    outcome; `receive_ipc`'s dequeued sender, still blocked on send); `switchTo`: `possible_switch_to t` of a TCB set
+    `Running`, in no queue, on the current core, against `possible_switch_to` (`receive_ipc`'s non-call sender).
 (gen 12, Architect 01:39Z) `SchedOpsA.recvTail` / `.completeTail` take `wakeTail`'s local-core preconditions
 (`L.mem s (affA t) = L.cpu s`, `donLocal s n`).
 
@@ -687,6 +691,23 @@ structure SchedOpsEA (T E R : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (SR :
     (∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → p ≠ (specPtr t) →
       y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) →
     SR s' σ'
+  /-- (gen 13, ruling Q1) The sporadic unblock of a TCB that is not runnable and in no scheduler queue (`receive_ipc`'s
+  dequeued sender, before its state changes): FL4's `unblock_sporadic t` against l4v's
+  `if_sporadic_cur_sc_assert_refill_unblock_check` of its SC, one outcome (x86 `EpTailHyps.sporadicAssert`; MCS:
+  `unblock_sporadic_SRA`, `UnbFrA`). -/
+  unblockSporadic : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = false → NotQueued σ (specPtr t) →
+    endpoint.unblock_sporadic st s t ⦃ s' => ∃ σ',
+      Fl4SpecA64.ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) x.tcbSchedContext σ = ({((), σ')}, False) ∧
+      FootEq T E R Bf (L.mem s) (L.mem s') ∧ KView σ σ' ∧ SR s' σ' ⦄
+  /-- (gen 13, ruling Q1) `possible_switch_to` of a TCB set `Running`, in no endpoint or scheduler queue, on the
+  current core (`receive_ipc`'s non-call sender; x86 `EpTailHyps.switchTo`; MCS: `possible_switch_to_refinesA`,
+  `MFrA`). -/
+  switchTo : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running →
+    (∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) →
+    L.mem s (affA t) = L.cpu s → NotQueued σ (specPtr t) →
+    TailRefE st T E R Bf SR s σ (sched.possible_switch_to st s t) (Fl4SpecA64.possibleSwitchTo (specPtr t))
 
 end Hyps
 
