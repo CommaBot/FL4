@@ -525,3 +525,11 @@ Fl4ProofsA64.P1.W7.R.ST.AsgPost.devFr
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVDf
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aDf
 Fl4ProofsA64.P1.W7.R.ST.PoolPost.armVs
+Fl4ProofsA64.P1.W7.R.ST.RngKeyA.hv
+Fl4ProofsA64.P1.W7.R.ST.ptrA_hv
+Fl4ProofsA64.P1.W7.R.ST.al_hv
+Fl4ProofsA64.P1.W7.R.ST.HiCap511P.closed
+Fl4ProofsA64.P1.W7.R.ST.HiCap511.capP
+Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.hiCapP
+Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofRt
+Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofArmVsK

@@ -468,6 +468,7 @@ import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
 import Fl4ProofsA64.P1.MdbDelVsZ
 import Fl4ProofsA64.P1.MdbArmVsV
+import Fl4ProofsA64.P1.S1aHiCap
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6787,3 +6788,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVDf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aDf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.armVs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RngKeyA.hv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ptrA_hv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.al_hv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511P.closed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.capP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.hiCapP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofRt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofArmVsK
