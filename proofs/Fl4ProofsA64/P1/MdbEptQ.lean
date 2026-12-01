@@ -104,7 +104,7 @@ theorem ept.decode.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : capability.Cap} {
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have rst := sched.set_thread_state.restart_armQ I D P B Y hks
   unfold ept.decode
   simp only [lift, bind_ok]

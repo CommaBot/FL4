@@ -423,7 +423,22 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
     · exact F.os _ hT hb
     · exact F.tcb P.heap q.curT (K := layout.tcb.STATE) (by simp) hT e.symm
     · exact F.node rfl F.cur F.ncur (by simp) hT e.symm
-  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_, PtSrc.ptCap hP⟩, hW.1, htab⟩
+  have hV : ArmVsK st H OS Vc s s' := ArmVsK.ofW hW fun _ _ hvr' _ b hb hv => by
+    rcases hv with hp | hT
+    · have hO := q.omega b (hvr'.om b (Or.inl hp))
+      rcases hb with ((⟨t, ht, -⟩ | ⟨hb, -⟩) | e | e)
+      · exact absurd ht (Set.notMem_empty _)
+      · exact hvr'.os b (Or.inl hp) hb
+      · exact out_ne_field (y := L.curW s) (K := 3328#u64) hO q.curT (q.tcbs _ q.curT) (by simp)
+          (by rw [e, stA_eq])
+      · refine out_ne_node hO F.cur F.ncur ?_ (by rw [e]); simp
+    · rcases hb with ((⟨t, ht, -⟩ | ⟨hb, -⟩) | e | e)
+      · exact absurd ht (Set.notMem_empty _)
+      · exact F.os _ hT hb
+      · exact F.tcb P.heap q.curT (K := layout.tcb.STATE) (by simp) hT e.symm
+      · exact F.node rfl F.cur F.ncur (by simp) hT e.symm
+  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_, PtSrc.ptCap hP, hV.toVs⟩,
+    hW.1, htab⟩
   · have h0 := hPO j
     rw [vspace.asid_table.eq] at h0 ⊢
     rw [htab j]

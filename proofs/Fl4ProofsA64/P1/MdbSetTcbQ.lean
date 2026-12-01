@@ -131,7 +131,7 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
   have hW : ∀ v ∈ Vc, VcWords H.omega H.frame v := fun v hv => (I.vty.obj v hv).1
   have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => (I.vty.w hb).2
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, hb0⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, hb0⟩ id (PoolR.refl s) (ArmVs.refl s)
   -- the run frame and the VCPU typing on it
   let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b}
   have hUs : ∀ b ∈ U0, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b := fun b hb => I.vty.usr b hb.1

@@ -510,38 +510,28 @@ theorem cdt.delete.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (
 
 /-- (gen 147, ruling (a)) **`ArmQI.ofDelR` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
 `ArmQI.ofDelR` its projection). -/
-theorem ArmQIAt.ofDelR {s0 s : S} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) :
-    ArmQIAt st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
+theorem ArmQIAt.ofDelR {s0 s : S} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s)
+    (hV : ArmVs st H OS Vc s0 s) : ArmQIAt st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
   have ht := Q.2.1
   ⟨⟨R.sys, R.sym, by obtain ⟨Ac', hb⟩ := R.jv.1.parts; exact ⟨Ac', hb.blk⟩, fun _ => R.vc,
     PoolOff.ofTZ ht, Q.2.2, fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0,
-    Q.ptCap⟩, ht⟩
+    Q.ptCap, hV⟩, ht⟩
 
 /-- **The deletion family's wrapper** (module docstring): `DelR ∧ PoolR` at `s` give `ArmQI` at the decode's own heap
 and slots, and the table kept or zeroed, from the decode's state `s0`. -/
 theorem ArmQI.ofDelR {s0 s : S} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) :
     ArmQI st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
-  (fun h => ⟨h.1.toQI, h.2⟩) (ArmQIAt.ofDelR R Q)
-
-/-- (gen 147, ruling (a)) **`cdt.delete.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
-`cdt.delete.armQI` its projection). -/
-theorem cdt.delete.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
-    (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
-    (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
-    cdt.delete st ar s a x true ⦃ r => ArmQIAt st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ :=
-  WP.spec_mono (cdt.delete.delRP I hKZ hPI R Q hx) fun _ h => ArmQIAt.ofDelR h.1 h.2
+  have ht := Q.2.1
+  ⟨⟨H, OS, R.sys, R.sym, by obtain ⟨Ac', hb⟩ := R.jv.1.parts; exact ⟨Ac', hb.blk⟩, fun _ => R.vc,
+    PoolOff.ofTZ ht, Q.2.2, fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0⟩,
+    ht⟩
 
 /-- **The exposed deletion to `ArmQI ∧ TabKeepOrZero`** (from `DelR ∧ PoolR`; `ArmQI.ofDelR`). -/
 theorem cdt.delete.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
     cdt.delete st ar s a x true ⦃ r => ArmQI st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
-  exact WP.spec_mono (cdt.delete.armQIAt I hKZ hPI R Q hx) fun r h => by
-    first
-    | exact ⟨h.1.toQI, h.2⟩
-    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
-    | exact h.toQI
-    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+  exact WP.spec_mono (cdt.delete.delRP I hKZ hPI R Q hx) fun _ h => ArmQI.ofDelR h.1 h.2
 
 end ST
 end R

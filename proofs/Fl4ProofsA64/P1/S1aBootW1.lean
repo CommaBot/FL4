@@ -10,6 +10,7 @@ P1 (aarch64, A64-S1A gen 22): **the page-table column `S1aPtCol` at the window-r
   VSpace root, the pool and the three tables, is a 4 KiB `other` object of `w1H`; unchanged by the relocation).
 * **`w1_s1aPtCol`**: `S1aPtCol bst (w1H …) (w1OS …) w1Pt (w1S …)` (`cap` by `w1_ptCapK`, `ph` by `w1_ptHG`, `hi` by
   `HiCap511.ofNoHv`: `w1` has no `HighVSpace` cap).
+* (gen 33) **`capOf_devFr`** / **`w1_devFrAl`**: `DevFrAl` at `w1` (every boot frame cap is non-device).
 
 Named premises: none. Case facts: none new.
 -/
@@ -44,6 +45,12 @@ theorem capOf_ptK (nc i : Nat) :
     | (cases h; exact w1Pt_l2)
     | (cases h; exact w1Pt_l3))
 
+set_option maxHeartbeats 4000000 in
+/-- **No root CNode slot holds a device `Frame` cap** (gen 33; BootMdb1's `capsplit`: every boot frame is
+non-device). -/
+theorem capOf_devFr (nc i : Nat) : DevFrP (capOf nc i) := by
+  capsplit (refine fun p sz r m e a v h => ?_; cases h)
+
 section w1
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
 include P
@@ -66,13 +73,22 @@ theorem w1_ptCapK {y : U64} (hy : y ∈ OS1) :
   · exact ⟨fun _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h)⟩
   · exact ⟨PtCapP.null _, fun _ _ _ h => by cases h⟩
 
-omit P in
-/-- **`PtHG` at `w1`** (module docstring). -/
-theorem w1_ptHG : PtHG H1 w1Pt := PtHG.ofVcH w1_pt
+/-- **`PtHG` at `w1`** (module docstring; gen 34: the alignment by `w1H_ok`). -/
+theorem w1_ptHG : PtHG H1 w1Pt := PtHG.ofVcH (w1H_ok P) w1_pt
 
 /-- **The S1a page-table column at `w1`** (module docstring). -/
 theorem w1_s1aPtCol : S1aPtCol bst H1 OS1 w1Pt S1 :=
-  ⟨fun _ hy => (w1_ptCapK P hy).1, w1_ptHG, HiCap511.ofNoHv fun _ hy => (w1_ptCapK P hy).2⟩
+  ⟨fun _ hy => (w1_ptCapK P hy).1, w1_ptHG P, HiCap511.ofNoHv fun _ hy => (w1_ptCapK P hy).2⟩
+
+/-- **`DevFrAl` at `w1`** (gen 33; also at the extended `w1` of S1aBootK, same state and slots). -/
+theorem w1_devFrAl : DevFrAl bst OS1 S1 := fun y hy => by
+  rcases w1_capS P hy with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, -, -, -, h⟩ <;> rw [h]
+  · exact fun _ _ _ _ _ _ _ e => by cases e
+  · exact capOf_devFr nc i
+  · exact capOf_devFr nc 2
+  · exact capOf_devFr nc 3
+  · exact fun _ _ _ _ _ _ _ e => by cases e
+  · exact fun _ _ _ _ _ _ _ e => by cases e
 
 end w1
 

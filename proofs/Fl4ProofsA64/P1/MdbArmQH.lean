@@ -13,7 +13,9 @@ is local).
   - (gen 158, Architect 14:29Z, option (A): one more binder `Pt`, the `Pt` of `DelIn`) `vs`: QueueVsTy's `VsTy` at
     the decode state over ghost pools `Pp ⊆ Pt` and tables `Tb ⊆ Pt` (S1a's `EntryInvA.vs`);
   - (gen 158) `ptCap`: an invoked `PageTable p …` cap has `p ∈ Pt` (S1a: from an `OS`-wide `PtCap` invariant);
-    (gen 160, F3) and `p.val + 4096 ≤ 2 ^ 64`.
+    (gen 160, F3) and `p.val + 4096 ≤ 2 ^ 64`; (A64-S1A gen 33, G2) and `p.val % 4096 = 0`.
+  - (A64-S1A gen 33, Architect 00:25Z, G1) `frAl`: an invoked device `Frame` cap is 4 KiB aligned (Page Map's
+    `VsWr.leaf` needs `DescTo`).
   - (gen 159, Architect 15:01Z, F2) `vs` bundles QueueVsTy's `VsTy` with `noTag3` (no ASID-pool entry has tag 3) and
     `high511` (a tag-2 / `HighVSpace` root's entry 511 is the table descriptor `init_high_vspace` writes) as the local
     record **`VsDecTy`** (QueuePtTy's `PtTy.high` and the tag-3 half of `PtTy.tag`; the Stage-2 tag 1 stays allowed);
@@ -95,11 +97,16 @@ structure ArmDecHyps (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Pt 
   vs : VsDecS2 st Pt n s
   /-- (gen 158, Architect 14:29Z) An invoked `PageTable` cap names a table of `Pt` (S1a discharges it from an
   `OS`-wide `PtCap` invariant at its entry layer); (gen 160, Architect 15:34Z, F3) and the table does not wrap
-  (`zero(ptr, 4096)`; S1a: from `PtH` and `HeapOK.fits`). -/
-  ptCap : ∀ p m a v, cap = .PageTable p m a v → p ∈ Pt ∧ p.val + 4096 ≤ 2 ^ 64
+  (`zero(ptr, 4096)`; S1a: from `PtH` and `HeapOK.fits`); (A64-S1A gen 33, Architect 00:25Z, G2) and the table is
+  4 KiB aligned (`make_user_table` / `make_s2_table (paddr ptr)` keep `ptr & ADDR_MASK`). -/
+  ptCap : ∀ p m a v, cap = .PageTable p m a v → p ∈ Pt ∧ p.val + 4096 ≤ 2 ^ 64 ∧ p.val % 4096 = 0
   /-- (gen 159, Architect 15:01Z, F1a) No `PtW Pt` word is an ASID-table word of the decode's state block (S1A: from
   `PtH : ∀ p ∈ Pt, H p = some (.other 12)` and `HeapKsOff`, as `HeapKsOff.vcAsW`). -/
   ptKs : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b
+  /-- (A64-S1A gen 33, Architect 00:25Z, G1) An invoked device `Frame` cap is 4 KiB aligned (`make_user_page` /
+  `make_s2_leaf` keep `paddr(fp) & ADDR_MASK`; non-device frames are aligned by the heap, MdbVsMapB's `frame_al4k`;
+  S1A: from its carried `DevFrAl`, Retype aligning device frames as `untyped.rs` `align_up`). -/
+  frAl : ∀ p sz r m e a v, cap = .Frame p sz r true m e a v → p.val % 4096 = 0
 
 /-- **The Stage-1 half of `ArmDecHyps.vs`** (gen 162; the form the Stage-1 arms read). -/
 theorem ArmDecHyps.vs1 {n : U64} {s : S} {cap : capability.Cap} (Hy : ArmDecHyps st H Pt n s cap) :

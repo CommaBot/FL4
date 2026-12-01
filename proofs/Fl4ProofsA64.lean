@@ -937,7 +937,6 @@ import Fl4ProofsA64.P1.S1aVsUnmB
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
-import Fl4ProofsA64.P1.MdbArmVsW
 import Fl4ProofsA64.P1.MdbDelVsZ
 import Fl4ProofsA64.P1.MdbArmVsV
 import Fl4ProofsA64.P1.MdbRunF

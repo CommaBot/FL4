@@ -99,7 +99,7 @@ theorem vspace.decode_vspace_flush.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : c
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have rst := sched.set_thread_state.restart_armQ I D P B Y hks
   unfold vspace.decode_vspace_flush
   try simp only [lift, bind_ok]
@@ -118,7 +118,7 @@ theorem vspace.decode_page_flush.armQ (hA : P0.ArchTotal ar) {s : S} {cap0 : cap
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have rst := sched.set_thread_state.restart_armQ I D P B Y hks
   unfold vspace.decode_page_flush ept.flush_frame
   try simp only [lift, bind_ok]
@@ -137,7 +137,7 @@ theorem syscall.decode_invocation.vsFl_armQIAt (hA : P0.ArchTotal ar) {s : S}
     syscall.decode_invocation st ar s a lbl len slot (.Pml4 ptr m asid) blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   unfold vspace.decode
@@ -204,7 +204,7 @@ theorem syscall.decode_invocation.pdInv_armQIAt {s : S} {cap : capability.Cap}
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   rcases hc with ⟨p, m, x, v, rfl⟩ | ⟨p, m, x, v, rfl⟩ <;>
   · unfold syscall.decode_invocation
     step with sched.cur_thread.spec as ⟨ct, _⟩

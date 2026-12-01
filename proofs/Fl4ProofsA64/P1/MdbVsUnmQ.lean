@@ -26,6 +26,11 @@ unmapped (`mapped = false`, `is_ept = false`, `asid = 0`, `vaddr = 0`).
 * Top **`syscall.decode_invocation.pgUnmap_armQIAt`** (a `Frame … false …` cap, i.e. `is_ept = false`, at
   `ARMPageUnmap`). A Stage-2 (`is_ept`) frame goes to `ept::unmap` and stays stop-first (ruling item 4).
 
+(A64-S1A gen 32, F3) `UnmMid` gains the field **`z : PtZ st Pt s0 s`** (every `PtW Pt` word kept or zeroed: `unmMid`
+by `PtZ.ofKeep`, `wr0` by `PtZ.wr0`, MdbVsMapC's `zr` by `PtZ.zr`); **`UnmMid.armVsZ`**,
+**`sched.set_thread_state.unmMidZ`**, **`obj.Slot.set_cap.armVsZ`** moved here from MdbArmVsW (texts unchanged);
+`frU_armQ` closes the `ArmVs` clause by `ArmVsZ.thenOS`.
+
 Named premises: none. Case facts: none new (`ArmDecHyps.vs` is the gen-158 ruled field).
 -/
 import Fl4ProofsA64.P1.MdbVsGaQ
@@ -119,6 +124,8 @@ structure UnmMid (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS P
   d : DFB st H Cs (L.curW s0) ∅ (PtW Pt) s0 s
   k : OSKeep st OS s0 s
   tz : TabKeepOrZero st s0 s
+  /-- (A64-S1A gen 32, F3) every `PtW Pt` word kept or zeroed (MdbArmVsG's `PtZ`). -/
+  z : PtZ st Pt s0 s
 
 /-- **The caller's restart is an `UnmMid` step keeping the `VsR` words** (module docstring). -/
 theorem sched.set_thread_state.unmMid {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -133,7 +140,7 @@ theorem sched.set_thread_state.unmMid {s : S} {cap : capability.Cap} {extra : Ae
   have df : DF st H Cs (L.curW s) ∅ s s1 := DF.ofKL fw l (tc_le _ _)
   have vk1 := vsk_sts I.del.vr q0 hct w1
   exact ⟨⟨h1, DFB.ofDF df, RunW.osk I D.bxi.blk (df.w.mono fun b hb => dfbv_runW (Vc := Vc) (sd := s) (Or.inl hb)),
-    TabKeepOrZero.ofOld w1.1 fun j => Or.inl (vk1 _ (Or.inr (asW_at _ j)))⟩, vk1⟩
+    TabKeepOrZero.ofOld w1.1 fun j => Or.inl (vk1 _ (Or.inr (asW_at _ j))), PtZ.ofKeep vk1⟩, vk1⟩
 
 /-- **A `Wr0 Pt` step keeps `UnmMid`** (module docstring). -/
 theorem UnmMid.wr0 {s0 s s' : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (M : UnmMid st H Cs OS Pt Ac s0 s)
@@ -158,7 +165,38 @@ theorem UnmMid.wr0 {s0 s s' : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (M :
       rcases h with rfl | ⟨b, hb, rfl⟩
       · exact M.blk
       · exact blk_capw_wr M.blk (hal b hb) (Or.inr (hBw b hb)),
-    M.d.trans (DFB.ofBw (LvC.of_blk M.blk) w hBw), OSKeep.trans' M.k k, M.tz.trans tz⟩
+    M.d.trans (DFB.ofBw (LvC.of_blk M.blk) w hBw), OSKeep.trans' M.k k, M.tz.trans tz, M.z.trans (PtZ.wr0 hal h)⟩
+
+/-- (A64-S1A gen 28; gen 32: moved here from MdbArmVsW) **An `UnmMid` stretch with its `PtW Pt` words kept or zeroed
+is a zero step** (MdbArmVsG's `ArmVsZ.ofDZ`; the `DfW` half's `¬ AsW` by MdbArmTab's `DfW.notAsW`). -/
+theorem UnmMid.armVsZ {s s1 : S} {cap : capability.Cap} {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (M : UnmMid st H Cs OS Pt Ac s s1) (Z : PtZ st Pt s s1) : ArmVsZ st H OS Vc s s1 := by
+  obtain ⟨Q, Rq, q⟩ := D.bxi.1
+  have F : TabF st H Cs OS s := TabF.of I.del.vr q B.ly.ksw P.core0
+  exact ArmVsZ.ofDZ q M.d.w (fun b hd => DfW.notAsW P.heap F I.del.vr (fun c hc => q.nodes c hc) hd) Z
+
+/-- (A64-S1A gen 28; gen 32: moved here from MdbArmVsW) **The caller's restart gives `UnmMid ∧ PtZ`**
+(`PtZ.ofKeep`). -/
+theorem sched.set_thread_state.unmMidZ {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) :
+    sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
+      UnmMid st H Cs OS Pt Ac s s1 ∧ PtZ st Pt s s1 ⦄ :=
+  WP.spec_mono (sched.set_thread_state.unmMid I D) fun _ h => ⟨h.1, PtZ.ofKeep h.2⟩
+
+/-- (A64-S1A gen 28; gen 32: moved here from MdbArmVsW) **The in-place cap write of an `OS` slot keeps a zero
+stretch** (`ArmVsZ.thenOS`: `CapW` words of an `OS` slot). -/
+theorem obj.Slot.set_cap.armVsZ {s0 s : S} {slot : U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hs : slot ∈ OS)
+    (h : ArmVsZ st H OS Vc s0 s) (nc : capability.Cap) :
+    obj.Slot.set_cap st slot s nc ⦃ s' => ArmVsZ st H OS Vc s0 s' ⦄ :=
+  WP.spec_mono (obj.Slot.set_cap.capw (st := st) (s := s) (c := nc) ((OSOK.inOS hO).slot slot hs)) fun _ w =>
+    ArmVsZ.thenOS h w (by
+      rintro b (⟨t, ht, -⟩ | ⟨hb, -⟩)
+      · exact absurd ht (Set.notMem_empty _)
+      · exact hb)
 
 set_option maxHeartbeats 2000000 in
 /-- **The in-place write closes the arm** (module docstring). -/
@@ -188,7 +226,11 @@ theorem UnmMid.frU_armQ {s s2 : S} {cap : capability.Cap} {slot : U64} {extra : 
   have hcO : ∀ y ∈ OS, y ≠ slot → capA st s3 y = capA st s y := fun y hy e => (hk y hy e).trans (M.k.capA hy)
   refine ⟨⟨B3, Y3, ⟨Ac, h3⟩, fun _ => V3, PoolOff.ofTZ tz, PoolNamed.of_map tz ?_,
     fun _ hPI => PoolIdx.of_frame tz.1 tz.old ?_ hPI,
-    PtSrc.ptCap (PtSrc.setc (PtSrc.refl s) ed (fun _ _ _ _ h => by cases h) hcO)⟩, tz⟩
+    PtSrc.ptCap (PtSrc.setc (PtSrc.refl s) ed (fun _ _ _ _ h => by cases h) hcO),
+    (ArmVsZ.thenOS (UnmMid.armVsZ I D P B M M.z) w fun b hb => by
+      rcases hb with ⟨t, ht, -⟩ | ⟨hb, -⟩
+      · exact absurd ht (Set.notMem_empty _)
+      · exact hb).toVs⟩, tz⟩
   · intro y hy p' b' hc _ _
     by_cases e : y = slot
     · subst e; rw [hcs] at hc; cases hc

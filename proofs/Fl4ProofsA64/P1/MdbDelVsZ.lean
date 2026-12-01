@@ -283,6 +283,11 @@ variable (st) in
 /-- **`FrUb` carried from `s0`** (the hypothesis MdbArmVsG's `ArmVsZ.trans` reads). -/
 def FrC (OS : Set U64) (s0 s : S) : Prop := ∀ Ub', FrUb st Ub' OS s0 → FrUb st Ub' OS s
 
+/-- (A64-S1A gen 31) **The deletion family's carry through a keeping step** (`ArmVsK` with `OSKeep`). -/
+theorem ArmVsZ.thenK {s0 s s' : S} (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s) (h : ArmVsK st H OS Vc s s')
+    (k : OSKeep st OS s s') : ArmVsZ st H OS Vc s0 s' ∧ FrC st OS s0 s' :=
+  ⟨Z.1.trans Z.2 h.toZ, fun Ub hf => FrUb.keepO (Z.2 Ub hf) k⟩
+
 theorem FrC.ci {s0 s : S} (h : FrC st OS s0 s) : CapInv st (FrUbA {Ub' | FrUb st Ub' OS s0}) OS s :=
   fun y hy Ub' hU => h Ub' hU y hy
 
@@ -381,6 +386,15 @@ theorem cdt.revoke.armVsZ {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
       fun _ ⟨⟨_, k, _⟩, z⟩ => ⟨p1.1.keepO k, z⟩)
     ⟨R.jv, R.ty, R.sys, R.sym, hD, rfl, rfl, R.irq⟩ ⟨hF.ci, hZ.toG⟩ hx)
     fun _ ⟨⟨q, _⟩, c, z⟩ => ⟨ArmVsZ.ofG q.jv.ksb z, FrC.of_ci c⟩
+
+/-- (gen 147, ruling (a); A64-S1A gen 31: moved here from MdbPoolDelR, with `hF` / `hZ` for `ArmQIAt`'s `ArmVs`
+clause, read off `cdt.delete.armVsZ`) **`cdt.delete.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`). -/
+theorem cdt.delete.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
+    (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
+    (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) (hF : FrC st OS s0 s) (hZ : ArmVsZ st H OS Vc s0 s) :
+    cdt.delete st ar s a x true ⦃ r => ArmQIAt st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ :=
+  WP.spec_mono (WP.spec_and (cdt.delete.delRP I hKZ hPI R Q hx) (cdt.delete.armVsZ I hKZ R hF hZ hx))
+    fun _ h => ArmQIAt.ofDelR h.1.1 h.1.2 h.2.1.toVs
 
 end ST
 end R

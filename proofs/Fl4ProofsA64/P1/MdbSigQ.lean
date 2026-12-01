@@ -56,23 +56,24 @@ theorem syscall.decode_invocation.ntfn_armQIAt (hA : P0.ArchTotal ar) {s : S}
   · refine WP.spec_bind (WP.spec_and (sched.set_thread_state.restartQ I D P B Y)
       (sched.set_thread_state.restart_blk (Es := ∅) s _ D.bxi.blk hct (runnable_ok D.run).1
         (runnable_ok D.run).2)) ?_
-    rintro s1 ⟨⟨R1, Q1, k1⟩, h1, -, -, kt1⟩
+    rintro s1 ⟨⟨R1, Q1, k1, K1⟩, h1, -, -, kt1⟩
     have hRV1 : RunVcpuInv st H.tcbs s1 := D.rv.restart kt1 (D.rv.zero hct D.nvm)
     have kb1 : L.ksb s1 = L.ksb s := R1.jv.ksb
     have hp : ∀ k, H n = some k → ∃ x ∈ OS, NamesA (capA st s1 x) n k := fun k hk => by
       rw [hH] at hk; cases hk
       exact ⟨slot, P.src, by rw [k1.capA P.src, okinj ((capA_eq s slot).symm.trans hcap)]; exact names_ntfn⟩
-    have A1 := ArmQIAt.ofDelR R1 Q1
+    have A1 := ArmQIAt.ofDelR R1 Q1 K1.toVs
     refine WP.spec_bind (WP.spec_and (notification.send_signal.dmd hA a n b h1 hn hH B.ly.h0 R1.sym R1.sys.vr
         fun y hy hb => hRV1.zero hy (blocked_ne_vm hb))
       (notification.send_signal.tinv0 hA s1 a n b h1 hn hH hRV1)) ?_
     rintro ⟨s2, a2⟩ ⟨d, hb2⟩
     simp only [WP.uncurry'_pair] at d hb2
     have hS2 := SysL.dfMD (P.keepO k1 kb1) h1.bxi I.del.sca hp R1.sys d
-    exact (WP.spec_ok _).2 (ArmQIAt.transZ A1 (ArmQIAt.ofSspW I R1 hks P.core0 h1
-      (SspW.ofD d.w) hS2 hb2))
+    exact (WP.spec_ok _).2 (ArmQIAt.transZ A1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩
+      (ArmQIAt.ofSspW I R1 hks P.core0 h1 (SspW.ofD d.w) hS2 hb2)
+      (ArmVsK.ofSspW I R1 hks P.core0 h1 (SspW.ofD d.w)))
   · exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s from
-      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))
+      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
 
 end ST
 end R

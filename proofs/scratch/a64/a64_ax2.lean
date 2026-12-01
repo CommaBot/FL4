@@ -465,7 +465,6 @@ import Fl4ProofsA64.P1.S1aVsUnmB
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
-import Fl4ProofsA64.P1.MdbArmVsW
 import Fl4ProofsA64.P1.MdbDelVsZ
 import Fl4ProofsA64.P1.MdbArmVsV
 open Lean Elab Command in
@@ -6723,3 +6722,38 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s1page_v
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s1page_desc
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s1tab_desc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.thenW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.transV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.vs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVs.ofOne
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofDFBs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofDFI
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofSspW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsK.ofSusW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsZ.thenK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmVsZ.thenOne
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DF.armVsK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrAl.empty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrAl.invoked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FootD.oskTabV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtW.sysK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.newPtAl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XV.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XV.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XV.step
+#print axioms Fl4ProofsA64.P1.W7.R.ST.XV.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.capOf_devFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.irqM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.irqZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.armVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.descTo_ofE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.install_s2_leaf.slotE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.frame_al4k
+#print axioms Fl4ProofsA64.P1.W7.R.ST.msg.buf_set.xv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.capEq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.paddr_andE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.paddr_spec
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2leaf_desc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2leaf_v
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s2tab_desc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_devFrAl

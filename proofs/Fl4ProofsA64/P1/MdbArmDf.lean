@@ -64,9 +64,10 @@ theorem ArmQIAt.ofDFK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra 
         (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1 h2
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
-  exact (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr d.w
-    (fun b hd => DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd) k
-    (SysL.df P D.bxi D.run (fun o _ hl y hy => B.ly.kslo o hl y hy) B Y d) hb)
+  have hA : ∀ b, DfW st H.tcbs Cs H.frame H.scBits Ko s b → ¬ AsW (L.ksb s) b :=
+    fun b hd => DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
+  exact (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr d.w hA k
+    (SysL.df P D.bxi D.run (fun o _ hl y hy => B.ly.kslo o hl y hy) B Y d) hb (ArmVsK.ofDF q d hA).toVs)
 
 /-- (gen 143) **`ofDF` with `TabKeep ∧ OSKeep` exported** (the body of `ofDF`, moved). -/
 theorem ArmQI.ofDFK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}

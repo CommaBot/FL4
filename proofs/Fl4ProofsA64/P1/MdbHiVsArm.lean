@@ -25,6 +25,7 @@ fact `FinKZ` (MdbPoolDelR, discharged for `S2Q` by `finKZ_s2`).
 import Fl4ProofsA64.P1.MdbPoolDelR
 import Fl4ProofsA64.P1.MdbInsJ
 import Fl4ProofsA64.P1.MdbTcbCapL
+import Fl4ProofsA64.P1.MdbDelVsZ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -47,18 +48,63 @@ variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : 
 its projection). -/
 theorem ArmQIAt.ofPR {s0 s : S} (hS : SysL st H Cs OS ia ie s ∧ SymL st H Cs s)
     (hb : ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s)
-    (hv : VcCap st Vc OS s0 → VcCap st Vc OS s) (Q : PoolR st OS s0 s) :
+    (hv : VcCap st Vc OS s0 → VcCap st Vc OS s) (Q : PoolR st OS s0 s) (hV : ArmVs st H OS Vc s0 s) :
     ArmQIAt st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
   have ht := Q.2.1
   ⟨⟨hS.1, hS.2, hb, hv, PoolOff.ofTZ ht, Q.2.2,
-    fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0, Q.ptCap⟩, ht⟩
+    fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0, Q.ptCap, hV⟩, ht⟩
 
 /-- **The generic deletion-family wrapper** (module docstring). -/
 theorem ArmQI.ofPR {s0 s : S} (hS : SysL st H Cs OS ia ie s ∧ SymL st H Cs s)
     (hb : ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s)
     (hv : VcCap st Vc OS s0 → VcCap st Vc OS s) (Q : PoolR st OS s0 s) :
     ArmQI st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
-  (fun h => ⟨h.1.toQI, h.2⟩) (ArmQIAt.ofPR hS hb hv Q)
+  have ht := Q.2.1
+  ⟨⟨H, OS, hS.1, hS.2, hb, hv, PoolOff.ofTZ ht, Q.2.2,
+    fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0⟩, ht⟩
+
+/-- (A64-S1A gen 31) **A `DF` step from the decode's state keeps every placed `VsR` word** (MdbArmVsF's
+`ArmVsK.ofDF`, its `¬ AsW` by MdbArmTab's `DfW.notAsW` at the decode's `TabF`): the stall's frame, for
+`ArmQIAt.ofStall` and the restart's `ArmVsZ` carry. -/
+theorem DF.armVsK {Vc' Ub' Pt' : Set U64} {Ko : Set Nat} {c : U64} {s s' : S} (hH : HeapOK H)
+    (hb : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (B : SysL st H Cs OS ia ie s)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt') (h0 : 0#u64 ∈ Cs)
+    (d : DF st H Cs c Ko s s') : ArmVsK st H OS Vc s s' := by
+  have q := hb.1.choose_spec.choose_spec
+  have F : TabF st H Cs OS s := TabF.of hvr q B.ly.ksw h0
+  exact ArmVsK.ofDF q d fun b hd => DfW.notAsW hH F hvr (fun c hc => q.nodes c hc) hd
+
+/-- (A64-S1A gen 31) `DF.armVsK` at the decode's state (the stall). -/
+theorem ArmVsK.ofDFI {Rp Nt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot c : U64} {Ko : Set Nat} {s s1 : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (d : DF st H Cs c Ko s s1) : ArmVsK st H OS Vc s s1 :=
+  DF.armVsK P.heap D.bxi B I.del.vr P.core0 d
+
+/-- (A64-S1A gen 31) **`insert_with_cap` keeps the deletion family's `ArmVsZ ∧ FrC` carry** (MdbArmVsG's
+`ArmVsZ.thenOS`: `lrF`'s write set is `OS`-slot words; `FrC`: the destination holds a cap `FE`-derived from the
+source's (`hfr`, e.g. `FrUbP.fe`), the source keeps its cap or becomes an `Untyped`, every other `OS` slot is kept). -/
+theorem cdt.insert_with_cap.armVsZ {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) {s0 s : S} (hm : MdbS st OS s)
+    {src dest : U64} {nc sc : capability.Cap} (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest)
+    (hdc : obj.sext48 dest = ok dest) (hsc : capA st s src = sc) (hsc0 : sc ≠ .Null) (hw : CapRt.EncWf nc)
+    (hfr : ∀ Ub', FrUbP Ub' sc → FrUbP Ub' nc) (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s) :
+    cdt.insert_with_cap st s nc sc src dest ⦃ s' => ArmVsZ st H OS Vc s0 s' ∧ FrC st OS s0 s' ⦄ :=
+  WP.spec_mono (cdt.insert_with_cap.lrF hO.inOS (LR.self s) hsrc hd hsd hdc hsc hsc0 hw (hm.lnk hO hsrc).2)
+    fun s' ⟨w, _, ed, _, _, ek, es⟩ => by
+      refine ⟨Z.1.thenOS w ?_, fun Ub' hf y hy => ?_⟩
+      · rintro b (⟨t, ht, -⟩ | ⟨hb, -⟩)
+        · exact absurd ht (Set.notMem_empty _)
+        · exact hb
+      · have hf' := Z.2 Ub' hf
+        by_cases a1 : y = dest
+        · rw [a1, ed]; exact hfr Ub' (by rw [← hsc]; exact hf' src hsrc)
+        · by_cases a2 : y = src
+          · subst a2
+            rcases es with e | ⟨_, _, _, _, e⟩
+            · rw [e]; exact hf' y hy
+            · rw [e]; exact fun _ _ _ _ _ _ _ h => by cases h
+          · rw [ek y hy a2 a1]; exact hf' y hy
 
 theorem TcbK.noAp {c : capability.Cap} (h : TcbK c) : NoAp c := by
   intro p b e
@@ -107,30 +153,33 @@ set_option maxHeartbeats 4000000 in
 /-- **`install_tcb_cap` keeps `DelR ∧ PoolR`** (MdbInsJ's `tcb.install_tcb_cap.delR` text). -/
 theorem tcb.install_tcb_cap.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
-    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot index src : U64}
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s)
+    (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s) {a : A} {target slot index src : U64}
     {nc : capability.Cap}
     (ht : target ∈ H.tcbs) (hi : index.val < 7) (hi2 : index.val ≠ 2) (hslot : slot ∈ OS)
     (hsrc : src ≠ 0#u64 → src ∈ OS) (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) (hi5 : index.val ≠ 5) :
     tcb.install_tcb_cap st ar s a target slot index nc src ⦃ r =>
-      DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ∧ PoolR st OS s0 r.2.1 ⦄ := by
+      DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ∧ PoolR st OS s0 r.2.1 ∧
+        ArmVsZ st H OS Vc s0 r.2.1 ∧ FrC st OS s0 r.2.1 ⦄ := by
   have hx := R.slot I ht hi
   unfold tcb.install_tcb_cap
   rw [tcb_slot_val]
   simp only [bind_ok]
-  refine WP.spec_bind (WP.spec_and (cdt.delete.delRP I hKZ hPI R Q hx) (cdt.delete.nullR I R hx)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨⟨R1, Q1⟩, n1⟩
-  try simp only [uncurry_apply_pair] at R1 Q1 n1 ⊢
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.delete.delRP I hKZ hPI R Q hx)
+    (cdt.delete.armVsZ I hKZ R Z.2 Z.1 hx)) (cdt.delete.nullR I R hx)) ?_
+  rintro ⟨r, s1, a1⟩ ⟨⟨⟨R1, Q1⟩, Z1⟩, n1⟩
+  try simp only [uncurry_apply_pair] at R1 Q1 Z1 n1 ⊢
   rcases r with v | e
   swap
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨R1, Q1⟩
+    exact (WP.spec_ok _).2 ⟨R1, Q1, Z1⟩
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have hy0 : capA st s1 (slotIdx target index) = .Null := okinj ((capA_eq s1 _).symm.trans (n1 v rfl))
   refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 nc)) fun bn hbn => ?_
   split
-  · exact (WP.spec_ok _).2 ⟨R1, Q1⟩
+  · exact (WP.spec_ok _).2 ⟨R1, Q1, Z1⟩
   rename_i hbf
   have hnc0 : nc ≠ .Null := by
     rintro rfl
@@ -139,7 +188,7 @@ theorem tcb.install_tcb_cap.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
   refine WP.spec_bind (tcb.still_valid.soa s1 target slot nc src) fun b hb => ?_
   split
   swap
-  · exact (WP.spec_ok _).2 ⟨R1, Q1⟩
+  · exact (WP.spec_ok _).2 ⟨R1, Q1, Z1⟩
   rename_i hbt
   obtain ⟨hs0, hso, hst⟩ := hb hbt
   obtain ⟨hK, hw⟩ := hnc hnc0
@@ -153,13 +202,15 @@ theorem tcb.install_tcb_cap.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
     exact hK.noAp _ _ e'
   unfold cdt.insert
   rw [capA_eq, bind_ok]
-  refine WP.spec_bind (WP.spec_and (cdt.insert_with_cap.delR I R1 hsO hx hxy (I.del.dcan _ hx) rfl hy0
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.insert_with_cap.delR I R1 hsO hx hxy (I.del.dcan _ hx) rfl hy0
     (tcb_slot_notBufS I.del.heap ht hi hi2)
     ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty
     (tcb_slot_notEptS I.del.heap ht hi hi5))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R1.jv.ksb R1.sys.sys.stz.1.1.mdbS hsO hx.1 hxy
-      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp hK.ptSrc hy0 Q1)) fun s2 h2 => ?_
-  exact (WP.spec_ok _).2 h2
+      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp hK.ptSrc hy0 Q1))
+    (cdt.insert_with_cap.armVsZ I.del.os R1.sys.sys.stz.1.1.mdbS hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw
+      (fun _ => FrUbP.fe C.fe) Z1)) fun s2 h2 => ?_
+  exact (WP.spec_ok _).2 ⟨h2.1.1, h2.1.2, h2.2⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The caller's restart after the stall keeps `PoolR`** beside MdbDelIn's `RsR ∧ DelR` (module docstring). -/
@@ -171,7 +222,7 @@ theorem tcb.restart_caller.delRP {s s1 : S} {cap : capability.Cap} {extra : Aene
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.restart_caller st s1 ⦃ s2 =>
       (RsR st H Cs OS ia ie H.replies H.ntfns Ac extra slot s s2 ∧ DelR st H Cs OS Vc Ub Ac Ty ia ie s s2) ∧
-        PoolR st OS s s2 ⦄ := by
+        PoolR st OS s s2 ∧ ArmVsZ st H OS Vc s s2 ∧ FrC st OS s s2 ⦄ := by
   have hW : ∀ v ∈ Vc, VcWords H.omega H.frame v := fun v hv => (I.vty.obj v hv).1
   have q1 := h1.bxi.1.choose_spec.choose_spec
   have hct : L.curW s1 ∈ H.tcbs := q1.curT
@@ -180,17 +231,20 @@ theorem tcb.restart_caller.delRP {s s1 : S} {cap : capability.Cap} {extra : Aene
   rintro s2 ⟨⟨R, R2⟩, w2⟩
   have ds : DS st H.tcbs OS Vc s s2 := ds1.trans (DS.sts I.del.os I.del.vc q1 hW hct w2)
   have vk : VsKeep st (L.ksb s) Pt s s2 := vk1.trans (vsk_sts I.del.vr q1 hct w2)
-  exact ⟨⟨R, R2⟩, PoolR.keep (PoolR.refl s) ds.1 R2.jv.ksb fun j => vk _ (Or.inr (asW_at _ j))⟩
+  have k2 : ArmVsK st H OS Vc s1 s2 := ⟨w2.1, fun _ _ hvr _ => vsk_sts hvr q1 hct w2⟩
+  have k := (ArmVsK.ofDFI I D P B d1).trans ds1.1 k2
+  exact ⟨⟨R, R2⟩, PoolR.keep (PoolR.refl s) ds.1 R2.jv.ksb fun j => vk _ (Or.inr (asW_at _ j)), k.toZ,
+    fun _ hf => FrUb.keepO hf ds.1⟩
 
 /-- (gen 147, ruling (a)) **`ArmQI.ofStall` at the decode's own `(H, OS)`** (`ArmQIAt`; the body moved here,
 `ArmQI.ofStall` its projection). -/
 theorem ArmQIAt.ofStall {s s1 : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1)
-    (hS : SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1) :
+    (hS : SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1) (hK : ArmVsK st H OS Vc s s1) :
     ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 :=
   ArmQIAt.ofPR hS ⟨Ac, h1.bxi.blk⟩ (fun h => h.keepO ds1.1)
-    (PoolR.keep (PoolR.refl s) ds1.1 d1.1.1 fun j => vk1 _ (Or.inr (asW_at _ j)))
+    (PoolR.keep (PoolR.refl s) ds1.1 d1.1.1 fun j => vk1 _ (Or.inr (asW_at _ j))) hK.toVs
 
 /-- **An error leaf at the stalled state** (`ArmQI.ofPR`; the stall keeps every `OS` word and every `VsR` word). -/
 theorem ArmQI.ofStall {s s1 : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -198,19 +252,20 @@ theorem ArmQI.ofStall {s s1 : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1)
     (hS : SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1) :
     ArmQI st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 :=
-  (fun h => ⟨h.1.toQI, h.2⟩) (ArmQIAt.ofStall I h1 d1 ds1 vk1 hS)
+  ArmQI.ofPR hS ⟨Ac, h1.bxi.blk⟩ (fun h => h.keepO ds1.1)
+    (PoolR.keep (PoolR.refl s) ds1.1 d1.1.1 fun j => vk1 _ (Or.inr (asW_at _ j)))
 
 set_option hygiene false in
 /-- An error leaf at the stalled state (`SysL.df`, `ArmQIAt.ofStall`). -/
 local macro "qleaf" : tactic => `(tactic| first
   | exact (WP.spec_ok _).2 (ArmQIAt.ofStall I h1 d1 ds1 vk1
-      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1))
+      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1))
   | (simp only [error.invalid_cap, error.truncated, error.illegal, bind_ok,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
      exact (WP.spec_ok _).2 (ArmQIAt.ofStall I h1 d1 ds1 vk1
-      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1))))
+      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1))))
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 147, ruling (a)) **`tcb.decode_set_high_vspace.armQI` at the decode's own `(H, OS)`** (`ArmQIAt`; the body
@@ -234,9 +289,9 @@ theorem tcb.decode_set_high_vspace.armQIAt {s s1 : S} {a1 : A} {t len buf : U64}
         let s2 ← tcb.restart_caller st s1
         tcb.install_tcb_cap st ar s2 a1 t slot layout.tcb.SLOT_HIGH_VSPACE nc x) ⦃ r =>
           ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := fun nc x _ hx hnc =>
-    WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2⟩ =>
-      WP.spec_mono (tcb.install_tcb_cap.delRP I hKZ hPI R2 Q2 ht hi hi2 P.src (fun _ => hx) hnc
-        (by simp [layout.tcb.SLOT_HIGH_VSPACE])) fun _ h => ArmQIAt.ofDelR h.1 h.2
+    WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2, Z2⟩ =>
+      WP.spec_mono (tcb.install_tcb_cap.delRP I hKZ hPI R2 Q2 Z2 ht hi hi2 P.src (fun _ => hx) hnc
+        (by simp [layout.tcb.SLOT_HIGH_VSPACE])) fun _ h => ArmQIAt.ofDelR h.1 h.2.1 h.2.2.1.toVs
   unfold tcb.decode_set_high_vspace
   refine WP.spec_bind (tcb.extra.mem0 _) ?_
   rintro o ho
@@ -342,7 +397,7 @@ theorem syscall.decode_invocation.highVS_armQIAt (hA : P0.ArchTotal ar) {s : S}
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   split
-  · exact (WP.spec_ok _).mpr (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))
+  · exact (WP.spec_ok _).mpr (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   · exact WP.spec_mono (tcb.decode.highVSQAt hA I hKZ hPI D P B Y hl) fun r d => by
       obtain ⟨_, s', a'⟩ := r
       exact d

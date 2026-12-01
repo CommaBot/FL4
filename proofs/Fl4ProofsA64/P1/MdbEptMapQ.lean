@@ -27,6 +27,10 @@ cap write closes by MdbVsMapB's `UnmMid.set_armQ` and the descriptor writes by M
   by `ept.map_table.armQ`, else MdbVsMapB's `ptMap_armQIAt`). Both take `hPl : ArchPlat ar` and
   `ArmDecHyps st H Pt hPl.ipa s cap`; MdbArmQHD dispatches them, lifting `Ex0NoEpt` out of `DecArmQH`.
 
+(A64-S1A gen 32, F3) **`ept.install_s2_leaf.slotE`** (the slot ends unchanged, `0` or `e`), `pgMapE_tailQ` with
+`e = 0 ∨ DescTo e fp` (MdbArmVsV's `s2leaf_desc`), `map_table` with `s2tab_desc`; the tops read the
+alignments from the gen-33 `ArmDecHyps` fields `frAl` / `ptCap` (Architect 00:25Z, G1 / G2).
+
 Named premises: QueueS2Ty's [P] `ArchPlat.s2_ipa_bits_const` (existing, as `hPl`). Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbEptUnmQ
@@ -100,7 +104,7 @@ theorem pgMapE_set {s : S} {cap : capability.Cap} {slot : U64} {extra : Aeneas.S
     (hcs : capA st s slot = .Frame fp fsz fr fd fm fe fa fv) {s1 : S} (M : UnmMid st H Cs OS Pt Ac s s1)
     (m' e' : Bool) (asid vaddr : U64) :
     obj.Slot.set_cap st slot s1 (.Frame fp fsz fr fd m' e' asid vaddr) ⦃ s2 =>
-      ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ⦄ := by
+      (ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2) ∧ ArmVsZ st H OS Vc s s2 ⦄ := by
   have hw : CapRt.EncWf (capA st s slot) := CapRt.decodeF_encWf _ _
   rw [hcs] at hw
   have hp : CapRt.Canonical fp := by cases fe <;> exact hw.1
@@ -109,6 +113,7 @@ theorem pgMapE_set {s : S} {cap : capability.Cap} {slot : U64} {extra : Aeneas.S
   have hfr0 := B.sys.fr slot P.src
   have hfo0 := B.fo slot P.src
   rw [hcs] at hfr0 hfo0
+  refine WP.spec_and ?_ (obj.Slot.set_cap.armVsZ P.os P.src (UnmMid.armVsZ I D P B M M.z) _)
   exact UnmMid.set_armQ I D P B Y hcs M hdc (frame_insC fp fsz fr fd fm fe fa fv m' e' a' v')
     (fun h => by cases h)
     (fun _ _ _ _ _ _ _ h => by cases h; exact hfr0 _ _ _ _ _ _ _ rfl)
@@ -130,6 +135,18 @@ theorem ept.install_s2_leaf.ptw (hA : P0.ArchTotal ar) {lu : ept.S2Slot} (hal : 
   ept.install_s2_leaf.inv hA (P := fun s3 => WritesIn st s s3 (PtW Pt)) (WritesIn.refl s _) a lu e
     (fun s1 v _ h1 => h1.trans1 ((writesIn_wr hal).mono fun b eb => by rw [eb]; exact hx)) root asid ipa ptr dev attr
 
+/-- (A64-S1A gen 32, F3) **`install_s2_leaf` writes only the walk's slot, which ends unchanged, `0` or `e`**
+(QueueS2Frm's `install_s2_leaf.inv`). -/
+theorem ept.install_s2_leaf.slotE (hA : P0.ArchTotal ar) {lu : ept.S2Slot} (hal : Aligned lu.slot) (s : S) (a : A)
+    (e root asid ipa ptr : U64) (dev : Bool) (attr : U64) :
+    ept.install_s2_leaf st ar s a lu e root asid ipa ptr dev attr ⦃ r => WritesIn st s r.1 (· = lu.slot) ∧
+      (L.mem r.1 lu.slot = L.mem s lu.slot ∨ L.mem r.1 lu.slot = 0#u64 ∨ L.mem r.1 lu.slot = e) ⦄ :=
+  ept.install_s2_leaf.inv hA (P := fun s3 => WritesIn st s s3 (· = lu.slot) ∧
+      (L.mem s3 lu.slot = L.mem s lu.slot ∨ L.mem s3 lu.slot = 0#u64 ∨ L.mem s3 lu.slot = e))
+    ⟨WritesIn.refl s _, Or.inl rfl⟩ a lu e
+    (fun s1 v hv h1 => ⟨h1.1.trans1 (writesIn_wr hal), Or.inr (by rw [L.mem_wr_same hal]; exact hv)⟩)
+    root asid ipa ptr dev attr
+
 /-- **Stage-2 Page Map's tail** (module docstring): the restart, the in-place `Frame` cap, the leaf writes. -/
 theorem pgMapE_tailQ (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -140,13 +157,20 @@ theorem pgMapE_tailQ (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap} {slot
     {lu : ept.S2Slot} (hx : PtW Pt lu.slot) (a : A) :
     sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 => ∀ (m' e' : Bool) (asid' va' : U64),
       obj.Slot.set_cap st slot s1 (.Frame fp fsz fr fd m' e' asid' va') ⦃ s2 =>
-        ∀ (e root asid ipa ptr : U64) (dev : Bool) (attr : U64),
+        ∀ (e root asid ipa ptr : U64) (dev : Bool) (attr : U64), (e = 0#u64 ∨ DescTo e fp) →
           ept.install_s2_leaf st ar s2 a lu e root asid ipa ptr dev attr ⦃ r =>
             ArmQIAt st H Cs OS Vc ia ie s r.1 ∧ TabKeepOrZero st s r.1 ⦄ ⦄ ⦄ :=
   WP.spec_mono (sched.set_thread_state.unmMid I D) fun s1 h1 m' e' asid' va' =>
-    WP.spec_mono (pgMapE_set I D P B Y hcs h1.1 m' e' asid' va') fun s2 h2 e root asid ipa ptr dev attr =>
-      WP.spec_mono (ept.install_s2_leaf.ptw hA (I.del.vr.al _ (Or.inl hx)) hx s2 a e root asid ipa ptr dev attr)
-        fun _ w => ArmQIAt.thenPtW I P.heap P.os hpk h2 w
+    WP.spec_mono (pgMapE_set I D P B Y hcs h1.1 m' e' asid' va') fun s2 h2 e root asid ipa ptr dev attr he =>
+      WP.spec_mono (ept.install_s2_leaf.slotE hA (I.del.vr.al _ (Or.inl hx)) s2 a e root asid ipa ptr dev attr)
+        fun _ w => ArmQIAt.thenPtW I P.heap P.os hpk h2.1 h2.2 hx w.1 (by
+          rcases w.2 with h | h | h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl h)
+          · rcases he with h0 | hd
+            · exact Or.inr (Or.inl (h.trans h0))
+            · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨slot, P.src, fp, fsz, fr, fd, fm, fe, fa, fv, hcs,
+                by rw [h]; exact hd⟩))))
 
 /-! ## The root and the walks -/
 
@@ -205,11 +229,15 @@ theorem ept.map_frame.armQ (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {c
     {fr : U64} {fd fm fe : Bool} {fa fv : U64} (hcs : capA st s slot = .Frame fp fsz fr fd fm fe fa fv)
     (hTe : Te ⊆ Pt) (h2 : S2DecTy st Pp Te Re hPl.ipa s) {root : U64} (hr : root ∈ Te)
     (hre : Re root + 1 = s2lv hPl.ipa) (hr2 : wa root 4096#u64 ∈ Te)
-    (hre2 : Re (wa root 4096#u64) + 1 = s2lv hPl.ipa) (a : A) (asid ipa vm attr masid mvaddr : U64) :
+    (hre2 : Re (wa root 4096#u64) + 1 = s2lv hPl.ipa) (hfa : fp.val % 4096 = 0) (a : A)
+    (asid ipa vm attr masid mvaddr : U64) :
     ept.map_frame st ar s a root asid ipa vm attr fp fsz fr fd masid mvaddr slot ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  have hfpC : CapRt.Canonical fp := by
+    have hw : CapRt.EncWf (capA st s slot) := CapRt.decodeF_encWf _ _
+    rw [hcs] at hw; cases fe <;> exact hw.1
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   unfold ept.map_frame
   refine WP.spec_bind (P0.capability.FrameSize.bits.p0 fsz) fun shift _ => ?_
   rw [hPl.ipa_eq a, bind_ok]
@@ -227,8 +255,9 @@ theorem ept.map_frame.armQ (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {c
     refine WP.spec_bind (ept.lookup_slot.d h2 hr hre hr2 hre2 ipa) fun lu hlu => ?_
     refine spec_ite (fun _ => by errQ) (fun _ => ?_)
     refine WP.spec_bind (P0.vspace.rights_readable.p0 _) fun cr _ => ?_
-    refine WP.spec_bind (P0.layout.paddr.p0 fp) fun pa _ => ?_
-    refine WP.spec_bind (P0.ept.make_s2_leaf.p0 pa vm cr attr shift) fun e _ => ?_
+    refine WP.spec_bind (paddr_spec fp) fun pa hpa => ?_
+    subst hpa
+    refine WP.spec_bind (s2leaf_desc hfpC hfa vm cr attr shift) fun e he => ?_
     refine WP.spec_bind (sched.cur_thread.spec s) fun ct ect => ?_
     have ec : ct = L.curW s := ect
     subst ec
@@ -236,7 +265,7 @@ theorem ept.map_frame.armQ (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {c
     repeat' (refine spec_ite (fun _ => ?_) (fun _ => ?_))
     all_goals
       refine WP.spec_bind (h1 _ _ _ _) fun s2 h2' => ?_
-      refine WP.spec_bind (h2' _ _ _ _ _ _ _) ?_
+      refine WP.spec_bind (h2' _ _ _ _ _ _ _ he) ?_
       rintro ⟨s3, a1⟩ h3
       first
         | exact (WP.spec_ok _).2 h3
@@ -250,14 +279,17 @@ theorem ept.map_table.armQ (hPl : ArchPlat ar) {s : S} {cap : capability.Cap} {s
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hpk : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b) {ptr : U64} {m : Bool} {ma mv : U64}
-    (hcs : capA st s slot = .PageTable ptr m ma mv)
+    (hcs : capA st s slot = .PageTable ptr m ma mv) (hm : m = false) (hpa4 : ptr.val % 4096 = 0)
     (hTe : Te ⊆ Pt) (h2 : S2DecTy st Pp Te Re hPl.ipa s) {root : U64} (hr : root ∈ Te)
     (hre : Re root + 1 = s2lv hPl.ipa) (hr2 : wa root 4096#u64 ∈ Te)
     (hre2 : Re (wa root 4096#u64) + 1 = s2lv hPl.ipa) (a : A) (asid ipa : U64) :
     ept.map_table st ar s a root asid ipa ptr slot ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+  have hptC : CapRt.Canonical ptr := by
+    have hw : CapRt.EncWf (capA st s slot) := CapRt.decodeF_encWf _ _
+    rw [hcs] at hw; exact hw.1
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   unfold ept.map_table
   rw [hPl.ipa_eq a, bind_ok]
   refine WP.spec_bind (P0.ept.ipa_limit.p0 _) fun _ _ => ?_
@@ -273,11 +305,12 @@ theorem ept.map_table.armQ (hPl : ArchPlat ar) {s : S} {cap : capability.Cap} {s
   refine WP.spec_bind (sched.cur_thread.spec s) fun ct ect => ?_
   have ec : ct = L.curW s := ect
   subst ec
-  refine WP.spec_bind (ptMap_tailQ I D P B Y hpk hcs (ptw_mono hTe hlu)) fun s1 h1 => ?_
+  refine WP.spec_bind (ptMap_tailQ I D P B Y hpk hcs hm (ptw_mono hTe hlu)) fun s1 h1 => ?_
   refine WP.spec_bind (h1 _ _) fun s2 h2' => ?_
-  refine WP.spec_bind (P0.layout.paddr.p0 _) fun _ _ => ?_
-  refine WP.spec_bind (P0.ept.make_s2_table.p0 _) fun _ _ => ?_
-  refine WP.spec_bind (h2' _) fun s3 h3 => ?_
+  refine WP.spec_bind (paddr_spec _) fun pa hpa => ?_
+  subst hpa
+  refine WP.spec_bind (s2tab_desc hptC hpa4) fun tv htv => ?_
+  refine WP.spec_bind (h2' _ htv) fun s3 h3 => ?_
   exact (WP.spec_ok _).2 h3
 
 end maps
@@ -300,7 +333,8 @@ theorem syscall.decode_invocation.pgMapS_armQIAt (hA : P0.ArchTotal ar) (hPl : A
       (.Frame fp fsz fr fd fm fe fa fv) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (Hy : ArmDecHyps st H Pt hPl.ipa s (.Frame fp fsz fr fd fm fe fa fv))
-    (hcap : obj.Slot.cap st slot s = ok (.Frame fp fsz fr fd fm fe fa fv)) (a : A)
+    (hcap : obj.Slot.cap st slot s = ok (.Frame fp fsz fr fd fm fe fa fv))
+    (a : A)
     {lbl : U64} (hl : lbl = fl4_abi.label.ARMPageMap)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm fe fa fv) blk call don fp' buf extra
@@ -310,8 +344,12 @@ theorem syscall.decode_invocation.pgMapS_armQIAt (hA : P0.ArchTotal ar) (hPl : A
   obtain ⟨x, hx0, p0, l0, m0, as0, va0, hxc⟩ := ex0_ept hEx
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have hcs : capA st s slot = .Frame fp fsz fr fd fm fe fa fv := okinj ((capA_eq s slot).symm.trans hcap)
+  have hfa : fp.val % 4096 = 0 := by
+    cases fd
+    · exact frame_al4k B P.heap P.src hcs
+    · exact Hy.frAl fp fsz fr fm fe fa fv rfl
   obtain ⟨Pp, Tb, Lv, Te, Re, hPp, hTb, hTe, hvs, h2⟩ := Hy.vs
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
@@ -347,8 +385,8 @@ theorem syscall.decode_invocation.pgMapS_armQIAt (hA : P0.ArchTotal ar) (hPl : A
   obtain ⟨hrT, hre, hrT2, hre2⟩ := hr _ rfl
   dsimp only at hrT hre hrT2 hre2
   simp only [irq_branch_ok, bind_ok]
-  have mf := fun ma mv => ept.map_frame.armQ hA hPl I D P B Y Hy.ptKs hcs hTe h2 hrT hre hrT2 hre2 a asid1 vaddr vm
-    attr ma mv
+  have mf := fun ma mv => ept.map_frame.armQ hA hPl I D P B Y Hy.ptKs hcs hTe h2 hrT hre hrT2 hre2 hfa a asid1 vaddr
+    vm attr ma mv
   refine spec_ite (fun _ => ?_) (fun _ => mf _ _)
   refine spec_ite (fun _ => mf _ _) (fun _ => by errQ)
 
@@ -376,8 +414,9 @@ theorem syscall.decode_invocation.ptMapS_armQIAt (hA : P0.ArchTotal ar) (hPl : A
   obtain ⟨x, hx0, p0, l0, m0, as0, va0, hxc⟩ := ex0_ept hEx
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have hcs : capA st s slot = .PageTable ptr mp ma mv := okinj ((capA_eq s slot).symm.trans hcap)
+  have hpa4 : ptr.val % 4096 = 0 := (Hy.ptCap ptr mp ma mv rfl).2.2
   have h1 : lbl ≠ fl4_abi.label.ARMPageTableUnmap := by lbl_neM2
   obtain ⟨Pp, Tb, Lv, Te, Re, hPp, hTb, hTe, hvs, h2⟩ := Hy.vs
   unfold syscall.decode_invocation
@@ -395,7 +434,8 @@ theorem syscall.decode_invocation.ptMapS_armQIAt (hA : P0.ArchTotal ar) (hPl : A
   rw [hx0, bind_ok]
   try dsimp only
   refine spec_ite (fun _ => ?_) (fun _ => by errQ)
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine spec_ite (fun _ => by errQ) (fun hmp => ?_)
+  have hm : mp = false := by simpa using hmp
   refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun vaddr1 _ => ?_
   refine WP.spec_bind (show obj.Slot.cap st x s ⦃ c => c = .Ept p0 l0 m0 as0 va0 ⦄ by
     rw [hxc]; exact (WP.spec_ok _).2 rfl) fun vcap hv => ?_
@@ -413,7 +453,7 @@ theorem syscall.decode_invocation.ptMapS_armQIAt (hA : P0.ArchTotal ar) (hPl : A
   obtain ⟨hrT, hre, hrT2, hre2⟩ := hr _ rfl
   dsimp only at hrT hre hrT2 hre2
   simp only [irq_branch_ok, bind_ok]
-  exact ept.map_table.armQ hPl I D P B Y Hy.ptKs hcs hTe h2 hrT hre hrT2 hre2 a asid1 vaddr1
+  exact ept.map_table.armQ hPl I D P B Y Hy.ptKs hcs hm hpa4 hTe h2 hrT hre hrT2 hre2 a asid1 vaddr1
 
 end ST
 end R

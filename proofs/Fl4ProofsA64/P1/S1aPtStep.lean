@@ -28,6 +28,15 @@ P1 (aarch64, A64-S1A gen 21): **the page-table column across the S1a step arms R
 `HiCap511` is not carried by these arms (handoff gen 21): a retype's new `HighVSpace` caps need `init_high_vspace`'s
 entry-511 write, MakePool / ASIDPool Assign a footprint of their writes off the roots' `+ 4088` words.
 
+(gen 33, Architect 00:25Z, G1) **`DevFrP`** / **`DevFrAl st OS s`** (`CapInv`: every device `Frame` cap of an `OS` slot
+is 4 KiB aligned; S1A's carried invariant behind a64's `ArmDecHyps.frAl`), **`DevFrAl.invoked`**, **`DevFrAl.empty`**
+(null slots, `w0`). Its preservation across the S1a steps (Retype: `untyped.rs` `align_up(free_ref, obj_size)`) is
+gen-34 work.
+
+(gen 34, Architect ruling H1) **`PtHG`'s body gains `p % 4096 = 0` per table** (the `ArmDecHyps.ptCap` alignment);
+`PtHG.ofVcH` takes `HeapOK H` (`HeapOK.align` at 12 bits); `mono` / `grow` / `union` / `offR` / `poolEnd` carry the
+conjunct; Retype's new tables by **`UtEnd.newPtAl`** (MdbUtV's `UtArgs.zalA`: `align_up` to 12 bits for type 11).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.S1aPtCap
@@ -51,9 +60,10 @@ variable {OS Pt : Set U64}
 
 /-! ## The clauses (moved from S1aPtCol) -/
 
-/-- **Every table of `Pt` lies inside one `other` heap object** (module docstring; the generalised `PtH`). -/
+/-- **Every table of `Pt` is 4 KiB aligned and lies inside one `other` heap object** (module docstring; the
+generalised `PtH`; the alignment conjunct: gen 34, Architect ruling H1). -/
 def PtHG (H : Heap) (Pt : Set U64) : Prop :=
-  ∀ p ∈ Pt, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z
+  ∀ p ∈ Pt, p.val % 4096 = 0 ∧ ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z
 
 variable (st) in
 /-- **A `HighVSpace` cap's root has a table descriptor at entry 511** (module docstring). -/
@@ -67,15 +77,17 @@ structure S1aPtCol (H : Heap) (OS Pt : Set U64) (s : S) : Prop where
   ph : PtHG H Pt
   hi : HiCap511 st OS s
 
-/-- The gen-19 `PtH` (`VcH H Pt`: every table a 4 KiB `other` object) is a `PtHG`. -/
-theorem PtHG.ofVcH (h : VcH H Pt) : PtHG H Pt :=
-  fun p hp => ⟨p, 12, h p hp, le_refl _, by norm_num⟩
+/-- The gen-19 `PtH` (`VcH H Pt`: every table a 4 KiB `other` object, aligned by `HeapOK.align`) is a `PtHG`. -/
+theorem PtHG.ofVcH (hH : HeapOK H) (h : VcH H Pt) : PtHG H Pt := fun p hp => by
+  have ha := hH.align p _ (h p hp)
+  simp only [HKind.bits] at ha
+  exact ⟨by norm_num at ha; exact ha, p, 12, h p hp, le_refl _, by norm_num⟩
 
 theorem PtHG.mono {Pt' : Set U64} (hs : Pt' ⊆ Pt) (h : PtHG H Pt) : PtHG H Pt' := fun p hp => h p (hs hp)
 
 /-- **No table of `Pt` wraps** (`HeapOK.fits` on the enclosing object). -/
 theorem PtHG.fit (hH : HeapOK H) (h : PtHG H Pt) : ∀ p ∈ Pt, p.val + 4096 ≤ 2 ^ 64 := fun p hp => by
-  obtain ⟨q, z, hq, -, h2⟩ := h p hp
+  obtain ⟨-, q, z, hq, -, h2⟩ := h p hp
   have hf := hH.fits q _ hq
   simp only [HKind.bits] at hf
   omega
@@ -97,11 +109,32 @@ theorem HiCap511.keep {s s' : S} (h : HiCap511 st OS s) (hc : ∀ y ∈ OS, capA
 theorem HiCap511.ofNoHv {s : S} (h : ∀ y ∈ OS, ∀ p m a, capA st s y ≠ .HighVSpace p m a) : HiCap511 st OS s :=
   fun y hy p m a e => absurd e (h y hy p m a)
 
+/-! ## `DevFrAl`: device frames are 4 KiB aligned (gen 33, Architect 00:25Z, G1) -/
+
+/-- A cap that is a device `Frame` names a 4 KiB-aligned frame. -/
+def DevFrP (c : capability.Cap) : Prop := ∀ p sz r m e a v, c = .Frame p sz r true m e a v → p.val % 4096 = 0
+
+variable (st) in
+/-- **Every device `Frame` cap of an `OS` slot is 4 KiB aligned** (module docstring; S1A's carried invariant behind
+`ArmDecHyps.frAl`: `untyped.rs` retypes device frames at `align_up(free_ref, obj_size)`). -/
+def DevFrAl (OS : Set U64) (s : S) : Prop := CapInv st DevFrP OS s
+
+/-- **`ArmDecHyps.frAl` from `DevFrAl`** at the invoked `OS` slot. -/
+theorem DevFrAl.invoked {s : S} (h : DevFrAl st OS s) {slot : U64} (hx : slot ∈ OS) {cap : capability.Cap}
+    (hcap : obj.Slot.cap st slot s = ok cap) : DevFrP cap := by
+  have e : capA st s slot = cap := okinj ((capA_eq s slot).symm.trans hcap)
+  rw [← e]
+  exact h slot hx
+
+/-- **Null `OS` slots** (`w0`). -/
+theorem DevFrAl.empty {s : S} (h : ∀ x ∈ OS, capA st s x = .Null) : DevFrAl st OS s :=
+  CapInv.empty (fun _ _ _ _ _ _ _ e => by cases e) h
+
 /-! ## `PtHG` along heap changes -/
 
 /-- `PtHG` along a heap that grows. -/
 theorem PtHG.grow {H' : Heap} (h : PtHG H Pt) (hg : ∀ q k, H q = some k → H' q = some k) : PtHG H' Pt :=
-  fun p hp => let ⟨q, z, hq, g⟩ := h p hp; ⟨q, z, hg _ _ hq, g⟩
+  fun p hp => let ⟨ha, q, z, hq, g⟩ := h p hp; ⟨ha, q, z, hg _ _ hq, g⟩
 
 theorem PtHG.union {Pt' : Set U64} (h : PtHG H Pt) (h' : PtHG H Pt') : PtHG H (Pt ∪ Pt') := by
   rintro p (hp | hp)
@@ -116,9 +149,9 @@ theorem PtHG.offR {H1 : Heap} {lo hi : Nat} (h : PtHG H Pt)
     (hk : ∀ q k, H q = some k → H1 q = some k ∨ (lo ≤ q.val ∧ q.val + 2 ^ k.bits ≤ hi)) :
     PtHG H1 (PtOffR Pt lo hi) := by
   rintro p ⟨hp, ho⟩
-  obtain ⟨q, z, hq, g1, g2⟩ := h p hp
+  obtain ⟨ha, q, z, hq, g1, g2⟩ := h p hp
   rcases hk q _ hq with h1 | ⟨i1, i2⟩
-  · exact ⟨q, z, h1, g1, g2⟩
+  · exact ⟨ha, q, z, h1, g1, g2⟩
   · exfalso
     simp only [HKind.bits] at i2
     generalize (2 : Nat) ^ z = Z at i2 g2
@@ -142,7 +175,7 @@ theorem PtCap.offNC {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot x 
     (he : cdt.ensure_no_children st s x = ok (core.result.Result.Ok ())) (C : PtCap st Pt OS s) (hG : PtHG H Pt) :
     ∀ y ∈ OS, ∀ t m a v, capA st s y = .PageTable t m a v → t.val + 4096 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ t.val := by
   intro y hy t m a v hc
-  obtain ⟨q, z, hq, g1, g2⟩ := hG t (C y hy t m a v hc)
+  obtain ⟨-, q, z, hq, g1, g2⟩ := hG t (C y hy t m a v hc)
   obtain ⟨G0, par0, hT0, -, -⟩ := B.sys.stz.1.1.tree
   have hno := cdt.ensure_no_children.noKey P.os hT0.utRangeOrd B.sys.stz.1.2.1 hx hcx he y hy
     (by rw [hc]; exact RngKeyA.pt t m a v)
@@ -170,7 +203,7 @@ theorem UtEnd.ptOff {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array o
     ∀ y ∈ OS, ∀ t m a v, capA st s0 y = .PageTable t m a v → t.val + 4096 ≤ lo ∨ hi ≤ t.val := by
   rcases hR with rfl | ⟨hd, ⟨w, he⟩, rfl, rfl⟩
   · intro y hy t m a v hc
-    obtain ⟨q, z, hq, g1, g2⟩ := hG t (C y hy t m a v hc)
+    obtain ⟨-, q, z, hq, g1, g2⟩ := hG t (C y hy t m a v hc)
     have g := U.hole q _ hq
     simp only [HKind.bits] at g
     generalize (2 : Nat) ^ z = Z at g g2
@@ -186,6 +219,32 @@ end fresh
 
 section rt
 variable {A : Type _} {ar : machine.Arch A} {ia ie : Nat}
+
+/-- **A retype's new page tables are 4 KiB aligned** (gen 34; `UtArgs.zalA`: `align_up` to the object size, 12 bits
+for type 11). -/
+theorem UtEnd.newPtAl {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
+    {aligned nt us dest off win : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev))
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hW : win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) :
+    ∀ v ∈ NewPt nt aligned us win, v.val % 4096 = 0 := by
+  rintro v ⟨h11, j, hj, rfl⟩
+  rcases hW with h0 | ⟨_, hU⟩
+  · omega
+  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
+  obtain ⟨ha, -⟩ := UtArgs.zalA R.ty R.ext R.cap R.utv hU
+  have hz : (zA nt.val us).val = 12 := by rw [h11]; simp [zA]
+  have hfit := U.A.aw
+  have hpf := U.A.pf
+  have e := (bj_facts (aligned := aligned) (z := zA nt.val us) hj (by omega)).1
+  rw [e]
+  rw [hz] at ha ⊢
+  have e12 : (2 : Nat) ^ 12 = 4096 := by norm_num
+  rw [e12] at ha ⊢
+  omega
 
 /-- **`PtCap ∧ PtHG` at a creation's end over the grown slot set** (module docstring). -/
 theorem UtEnd.ptCapHG {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -203,8 +262,9 @@ theorem UtEnd.ptCapHG {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array
       PtHG H' (PtOffR Pt lo hi ∪ NewPt nt aligned us win) := by
   have hk : (L.ksb s').val + 788736 ≤ 2 ^ 64 := by rw [U.E.fr.1.trans U.w1.1]; exact B.ly.ksw
   refine ⟨CapInv.growN (P := PtCapP _) (UtEnd.pt (C.offR (UtEnd.ptOff D P B hcap U hR C hG)) U) (PtCapP.null _)
-    (U.freshN X hk), PtHG.union ((hG.offR X.kept).grow U.grow) fun v hv => ?_⟩
-  exact PtHG.ofVcH (UtEnd.ptHA U X hW (VcH.empty H)) v (Or.inr hv)
+    (U.freshN X hk), PtHG.union ((hG.offR X.kept).grow U.grow) fun v hv =>
+      ⟨UtEnd.newPtAl D P B hcap U hW v hv, v, 12, UtEnd.ptHA U X hW (VcH.empty H) v (Or.inr hv), le_refl _,
+        by norm_num⟩⟩
 
 /-- **The untyped arm of `decode_invocation`: S1aRtV's joint post with `PtCap ∧ PtHG` at the one `(H', OS')`**
 (module docstring). -/
@@ -259,12 +319,12 @@ theorem PtHG.poolEnd {s : S} {x p sb fi : U64} (B : SysL st H Cs OS ia ie s) (hx
   have e4 : (2 : Nat) ^ 12 = 4096 := by norm_num
   have hRin := B.sys.ur.rin hx hcx
   intro t ht
-  obtain ⟨q, z, hq, g1, g2⟩ := h t ht
+  obtain ⟨ha, q, z, hq, g1, g2⟩ := h t ht
   by_cases hD : RegionD H p.val (p.val + 2 ^ sb.val) q
   · obtain ⟨i1, i2⟩ := RegionD.inside hRin hq hD
     simp only [HKind.bits, h12, e4] at i2
     generalize (2 : Nat) ^ z = Z at i2 g2
-    refine ⟨p, 12, (Heap.add_of_mem (N := (· = p)) (kd := .other sb.val) rfl).trans (by rw [h12]), by omega, ?_⟩
+    refine ⟨ha, p, 12, (Heap.add_of_mem (N := (· = p)) (kd := .other sb.val) rfl).trans (by rw [h12]), by omega, ?_⟩
     rw [e4]
     omega
   · have hqp : q ≠ p := by
@@ -274,7 +334,7 @@ theorem PtHG.poolEnd {s : S} {x p sb fi : U64} (B : SysL st H Cs OS ia ie s) (hx
       have := @Nat.one_le_two_pow z
       have := @Nat.one_le_two_pow sb.val
       omega
-    exact ⟨q, z, (Heap.add_of_not (N := (· = p)) (kd := .other sb.val) hqp).trans ((Heap.drop_of_not hD).trans hq),
+    exact ⟨ha, q, z, (Heap.add_of_not (N := (· = p)) (kd := .other sb.val) hqp).trans ((Heap.drop_of_not hD).trans hq),
       g1, g2⟩
 
 variable {OS Vc Ub : Set U64}

@@ -52,6 +52,7 @@ none new (`hSC`, `DelIn` as in `armLD9`).
 -/
 import Fl4ProofsA64.P1.MdbPoolN
 import Fl4ProofsA64.P1.MdbPtCapA
+import Fl4ProofsA64.P1.MdbArmVsG
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -399,7 +400,7 @@ def ArmQIAt (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc : S
     (VcCap st Vc OS s0 → VcCap st Vc OS s) ∧
     (PoolOff st H Cs OS s0 → PoolOff st H Cs OS s) ∧ (PoolNamed st OS s0 → PoolNamed st OS s) ∧
     (PoolNamed st OS s0 → PoolIdx st OS s0 → PoolIdx st OS s) ∧
-    (∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s)
+    (∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s) ∧ ArmVs st H OS Vc s0 s
 
 /-- (gen 147) `ArmQIAt` gives `ArmQI` (witnesses `H`, `OS`). -/
 theorem ArmQIAt.toQI {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s) :
@@ -409,7 +410,12 @@ theorem ArmQIAt.toQI {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st 
 /-- (gen 160) **`ArmQIAt`'s `PtCap` clause** at a given `Pt` (S1A's `Pt`, the one it passes `DelIn`). -/
 theorem ArmQIAt.ptCap {H : Heap} {Cs OS Vc Pt : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s)
     (hP : PtCap st Pt OS s0) : PtCap st Pt OS s :=
-  h.2.2.2.2.2.2.2 Pt hP
+  h.2.2.2.2.2.2.2.1 Pt hP
+
+/-- (A64-S1A gen 31) **`ArmQIAt`'s memory-frame clause** (MdbArmVs's `ArmVs`; read by `ArmVs.get`). -/
+theorem ArmQIAt.vs {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s) :
+    ArmVs st H OS Vc s0 s :=
+  h.2.2.2.2.2.2.2.2
 
 /-- (gen 148, Architect 09:51Z) **`ArmQI`'s body at named end witnesses `H'`, `OS'`** (MakePool's end exposed, so
 S1A does not restate its spine): `ArmQI` is `∃ H' OS', ArmQIEnd …` (`ArmQI.iff_end`), `ArmQIAt` is `ArmQIEnd` at
@@ -430,9 +436,10 @@ theorem ArmQI.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
 /-- (gen 148) `ArmQIAt` is `ArmQIEnd` at the decode's own `(H, OS)`. -/
 theorem ArmQIAt.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
     ArmQIAt st H Cs OS Vc ia ie s0 s ↔
-      ArmQIEnd st H Cs OS Vc ia ie s0 H OS s ∧ ∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s :=
-  ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ => ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8⟩,
-    fun ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8⟩ => ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩⟩
+      ArmQIEnd st H Cs OS Vc ia ie s0 H OS s ∧ (∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s) ∧
+        ArmVs st H OS Vc s0 s :=
+  ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, h9⟩,
+    fun ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, h9⟩ => ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩⟩
 
 /-- (gen 148) `ArmQIEnd` gives `ArmQI`. -/
 theorem ArmQIEnd.toQI {H H' : Heap} {Cs OS OS' Vc : Set U64} {s0 s : S}
@@ -545,11 +552,11 @@ local macro "pleafE" : tactic => `(tactic| first
 set_option hygiene false in
 /-- (gen 148) An error leaf at the decode's state, the state unchanged, `ArmQIAt` (`makePoolLIEAt`). -/
 local macro "pleafA" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id⟩)
+  | exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id, ArmVs.refl _⟩)
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
-     exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id⟩)))
+     exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id, ArmVs.refl _⟩)))
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 148, Architect 09:51Z) **`makePoolLIE` with MakePool's end exposed** (the body of `makePoolLIE`, moved): the

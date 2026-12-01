@@ -94,10 +94,11 @@ theorem ArmQIAt.ofDMK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra 
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
     · exact kw7_not_os (Es := EH H) q hSg.sub hSA (fun _ he => he) hx hb h1 h2 (K8.KW.to7 hk)
-  refine (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr w (fun b hd => ?_) k hS hb)
-  rcases hd with hd | hd
-  · exact DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
-  · exact fun ha => K8.KW.notAsWE P.heap F hvr hks (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
+  have hA : ∀ b, DmW st H Cs s b → ¬ AsW (L.ksb s) b := fun b hd => by
+    rcases hd with hd | hd
+    · exact DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
+    · exact fun ha => K8.KW.notAsWE P.heap F hvr hks (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
+  exact (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr w hA k hS hb (ArmVsK.ofDM P.heap q w hA).toVs)
 
 /-- (gen 143) **`ofDM` with `TabKeep ∧ OSKeep` exported** (the body of `ofDM`, moved). -/
 theorem ArmQI.ofDMK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}

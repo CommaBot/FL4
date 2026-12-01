@@ -44,16 +44,16 @@ set_option maxHeartbeats 1000000 in
 `cdt.revoke.armQI` its projection). -/
 theorem cdt.revoke.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
-    (Q : PoolR st OS s0 s) (hx : x ∈ OS) :
+    (Q : PoolR st OS s0 s) (hx : x ∈ OS) (hF : FrC st OS s0 s) (hZ : ArmVsZ st H OS Vc s0 s) :
     cdt.revoke st ar s a x ⦃ r => ArmQIAt st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
   have hD := DomQ.of_sysL (K := K) I.del.heap R.jv R.sys R.vc I.ts I.s2
   rw [R.jv.ksb] at hD
   have hall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ OSN OS (L.ksb s0) := fun y hy hI => ⟨hy, hI⟩
-  refine WP.spec_mono (cdt.revoke.poolR I.del I.fin I.tyk I.kl hKZ hPI hall
-    ⟨R.jv, R.ty, R.sys, R.sym, hD, rfl, rfl, R.irq⟩ Q hx) fun _ h => ?_
-  obtain ⟨⟨q, _⟩, p⟩ := h
+  refine WP.spec_mono (WP.spec_and (cdt.revoke.poolR I.del I.fin I.tyk I.kl hKZ hPI hall
+    ⟨R.jv, R.ty, R.sys, R.sym, hD, rfl, rfl, R.irq⟩ Q hx) (cdt.revoke.armVsZ I hKZ R hF hZ hx)) fun _ h => ?_
+  obtain ⟨⟨⟨q, _⟩, p⟩, z⟩ := h
   obtain ⟨Ac', hb⟩ := q.jv.1.parts
-  exact ArmQIAt.ofPR ⟨q.sys, q.sym⟩ ⟨Ac', hb.blk⟩ (fun _ => VcCap.of_domQ q.dom I.kv q.irq hall) p
+  exact ArmQIAt.ofPR ⟨q.sys, q.sym⟩ ⟨Ac', hb.blk⟩ (fun _ => VcCap.of_domQ q.dom I.kv q.irq hall) p z.1.toVs
 
 set_option maxHeartbeats 1000000 in
 /-- **`cdt.revoke` from `DelR ∧ PoolR` to `ArmQI ∧ TabKeepOrZero`** (module docstring). -/
@@ -61,12 +61,14 @@ theorem cdt.revoke.armQI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r => ArmQI st H Cs OS Vc ia ie s0 r.2.1 ∧ TabKeepOrZero st s0 r.2.1 ⦄ := by
-  exact WP.spec_mono (cdt.revoke.armQIAt I hKZ hPI R Q hx) fun r h => by
-    first
-    | exact ⟨h.1.toQI, h.2⟩
-    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
-    | exact h.toQI
-    | (obtain ⟨_, _, _⟩ := r; exact h.toQI)
+  have hD := DomQ.of_sysL (K := K) I.del.heap R.jv R.sys R.vc I.ts I.s2
+  rw [R.jv.ksb] at hD
+  have hall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ OSN OS (L.ksb s0) := fun y hy hI => ⟨hy, hI⟩
+  refine WP.spec_mono (cdt.revoke.poolR I.del I.fin I.tyk I.kl hKZ hPI hall
+    ⟨R.jv, R.ty, R.sys, R.sym, hD, rfl, rfl, R.irq⟩ Q hx) fun _ h => ?_
+  obtain ⟨⟨q, _⟩, p⟩ := h
+  obtain ⟨Ac', hb⟩ := q.jv.1.parts
+  exact ArmQI.ofPR ⟨q.sys, q.sym⟩ ⟨Ac', hb.blk⟩ (fun _ => VcCap.of_domQ q.dom I.kv q.irq hall) p
 
 set_option hygiene false in
 /-- An unchanged exit at the decode's state. -/
@@ -93,7 +95,7 @@ theorem cnode.decode.rvDelQAt {s : S} {cap : capability.Cap} {extra : Aeneas.Std
       ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have h0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have hh : Held st OS s cap := ⟨slot, P.src, okinj ((capA_eq s slot).symm.trans hcap)⟩
   have er : tcb.restart_caller st s = sched.set_thread_state st s (L.curW s) sched.TS_RESTART := by
@@ -127,8 +129,8 @@ theorem cnode.decode.rvDelQAt {s : S} {cap : capability.Cap} {extra : Aeneas.Std
   clear hnc
   rcases hl with rfl | rfl <;>
   repeat (first
-    | exact WP.spec_bind hst fun s1 ⟨⟨_, R1⟩, Q1⟩ => cdt.revoke.armQIAt I hKZ hPI R1 Q1 hv
-    | exact WP.spec_bind hst fun s1 ⟨⟨_, R1⟩, Q1⟩ => cdt.delete.armQIAt I hKZ hPI R1 Q1 ⟨hv, hvI⟩
+    | exact WP.spec_bind hst fun s1 ⟨⟨_, R1⟩, Q1, Z1⟩ => cdt.revoke.armQIAt I hKZ hPI R1 Q1 hv Z1.2 Z1.1
+    | exact WP.spec_bind hst fun s1 ⟨⟨_, R1⟩, Q1, Z1⟩ => cdt.delete.armQIAt I hKZ hPI R1 Q1 ⟨hv, hvI⟩ Z1.2 Z1.1
     | (refine spec_ite (fun hc => ?_) fun hc => ?_ <;>
         try (exfalso; revert hc; first
           | decide
@@ -167,7 +169,7 @@ theorem syscall.decode_invocation.cnodeRvDel_armQIAt {s : S} {cap : capability.C
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
   syscall.decode_invocation.cnodeG (P := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len slot cap blk call don fp buf extra hf
+    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)) a len slot cap blk call don fp buf extra hf
     (WP.spec_mono (cnode.decode.rvDelQAt I hKZ hPI D P B Y hcap a hl) fun r h => by
       obtain ⟨_, s', _⟩ := r
       exact h)

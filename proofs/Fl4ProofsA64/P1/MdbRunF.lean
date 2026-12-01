@@ -212,6 +212,14 @@ theorem SysL.dfMDU {p q : U64} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.om
     SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' :=
   SysL.dfMDB hH hO hV hVc hB hSA hp hq B d.toB
 
+/-- (A64-S1A gen 28; gen 31: moved here from MdbArmVsW) **A `RunB` word is a `TkW` word or an `FrCw` word at the
+decode's state** (MdbArmVsG's `TkW`; the `FrBw` disjunct's `FrCw`). -/
+theorem RunB.tk {s0 : S} {b : U64} (h : RunB st H Cs Vc OS sd s0 b) : TkW st H Cs Vc s0 b ∨ FrCw st OS sd b := by
+  rcases h with (h | h) | ⟨y, hy, e⟩
+  · exact Or.inl (SusW.tk h)
+  · exact Or.inr h.2
+  · exact Or.inl (Or.inr (Or.inr (Or.inr ⟨y, hy, 3664#u64, by simp, e⟩)))
+
 /-- **(gen 155) The shared close across a `RunB` footprint** (the body of `ofRunW`, with the 3664 case: no table
 word by `TabF.tcb`): `ArmQIAt ∧ TabKeep` from the table facts at `s3` and `OSKeep`. -/
 theorem ArmQIAt.ofRunBK {s3 s' : S} {Ac3 Ac' : Set U64} (hH : HeapOK H)
@@ -222,19 +230,23 @@ theorem ArmQIAt.ofRunBK {s3 s' : S} {Ac3 Ac' : Set U64} (hH : HeapOK H)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
     ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' := by
   obtain ⟨Q, Rq, q⟩ := h3.1
-  refine ArmQIAt.ofWK hvr w (fun b hd => ?_) k hS hb
-  rcases hd with (((hd | hd | hv) | ⟨y, hy, e⟩) | hf) | ⟨y, hy, e⟩
-  · exact fun ha => K8.KW.notAsWE hH F hvr hks3 (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
-  · intro ha
-    rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
-    · exact F.tcb hH hy (K := 3576#u64) (by simp) ha e.symm
-    · exact F.tcb hH hy (K := 3584#u64) (by simp) ha e.symm
-    · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
-  · exact fun ha => hvr.vc b (Or.inr ha) hv
-  · exact fun ha => F.tcb hH hy (K := 3672#u64) (by simp) ha e.symm
-  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := hf.1.2.1
-    exact fun ha => frObj_notAsW hks3 F.ksw hp hz h1 h2 ha
-  · exact fun ha => F.tcb hH hy (K := 3664#u64) (by simp) ha e.symm
+  have hA : ∀ b, RunB st H Cs Vc OS s3 s3 b → ¬ AsW (L.ksb s3) b := by
+    intro b hd
+    rcases hd with (((hd | hd | hv) | ⟨y, hy, e⟩) | hf) | ⟨y, hy, e⟩
+    · exact fun ha => K8.KW.notAsWE hH F hvr hks3 (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
+    · intro ha
+      rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
+      · exact F.tcb hH hy (K := 3576#u64) (by simp) ha e.symm
+      · exact F.tcb hH hy (K := 3584#u64) (by simp) ha e.symm
+      · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
+    · exact fun ha => hvr.vc b (Or.inr ha) hv
+    · exact fun ha => F.tcb hH hy (K := 3672#u64) (by simp) ha e.symm
+    · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := hf.1.2.1
+      exact fun ha => frObj_notAsW hks3 F.ksw hp hz h1 h2 ha
+    · exact fun ha => F.tcb hH hy (K := 3664#u64) (by simp) ha e.symm
+  exact ArmQIAt.ofWK hvr w hA k hS hb
+    (ArmVsK.ofFoot (Ko := ∅) hH q w (fun b hb => Or.inr (RunB.tk hb))
+      hA).toVs
 
 /-- **`ArmQIAt ∧ TabKeep` from a post-install state across a `RunW` footprint** (module docstring; `ofSusW` with
 the `FrBw` case; gen 155: a projection of `ofRunBK`). -/

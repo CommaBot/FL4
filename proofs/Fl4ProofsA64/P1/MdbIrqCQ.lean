@@ -46,7 +46,7 @@ theorem interrupt.set_irq_state.tabK (hA : P0.ArchTotal ar) {Ω' Sg' Scs' Vc' Ub
     {s : S} (a : A) (v irq : U64)
     (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (hvr : VrOK Ω' Sg' Scs' Z' OS Vc' Ub' (L.ksb s) Pt') (hi : irq.val < 5376) :
-    interrupt.set_irq_state st ar s a v irq ⦃ r => TabKeep st s r.1 ⦄ := by
+    interrupt.set_irq_state st ar s a v irq ⦃ r => TabKeep st s r.1 ∧ ArmVsK st H OS Vc s r.1 ⦄ := by
   have q := h.1.choose_spec.choose_spec
   unfold interrupt.set_irq_state interrupt.state_off
   simp only [lift, bind_ok]
@@ -61,7 +61,8 @@ theorem interrupt.set_irq_state.tabK (hA : P0.ArchTotal ar) {Ω' Sg' Scs' Vc' Ub
   have h8 : o.val % 8 = 0 := by omega
   refine WP.spec_bind (hA.mask_irq a irq _) fun a1 _ => (WP.spec_ok _).2 ?_
   have w : WritesIn st s (L.wr s (wa (L.ksb s) o) v) (· = wa (L.ksb s) o) := writesIn_wr (ks_aligned q ho' h8)
-  exact TabKeep.ofW hvr w fun b hb hb' => hvr.ks b (Or.inr hb') o ho' hb.symm
+  exact ⟨TabKeep.ofW hvr w fun b hb hb' => hvr.ks b (Or.inr hb') o ho' hb.symm,
+    ArmVsK.ofW w fun _ _ hvr' _ b hb hv => hvr'.ks b hv o ho' hb.symm⟩
 
 /-! ## `invoke_irq_control` -/
 
@@ -73,36 +74,40 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (hvr : VrOK Ω' Sg' Scs' Z' OS Vc' Ub' (L.ksb s0) Pt') (hk : L.ksb s = L.ksb s0)
     (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (hap : IrqStApart OS (L.ksb s)) (hi : irq.val < 5376) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (V : VcCap st Vc OS s) (Q : PoolR st OS s0 s)
+    (V : VcCap st Vc OS s) (Q : PoolR st OS s0 s) (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s)
     (hx : x ∈ OS) (hsc : capA st s x = .IrqControl) (hy : y ∈ OS) (hy0 : capA st s y = .Null)
     (hyB : y ∉ BufS H.tcbs) (hyE : y ∉ EptS H.tcbs) (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) :
     interrupt.invoke_irq_control st ar s a irq y x ⦃ r => (SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1) ∧
       (∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.1) ∧
-      VcCap st Vc OS r.1 ∧ PoolR st OS s0 r.1 ⦄ := by
+      VcCap st Vc OS r.1 ∧ PoolR st OS s0 r.1 ∧ ArmVsZ st H OS Vc s0 r.1 ∧ FrC st OS s0 r.1 ⦄ := by
   unfold interrupt.invoke_irq_control
   refine WP.spec_bind (WP.spec_and (interrupt.set_irq_state.sysL hA hH hO a _ irq h hap hi B Y)
-    (interrupt.set_irq_state.tabK hA a _ irq h (by rw [hk]; exact hvr) hi)) ?_
+    (interrupt.set_irq_state.tabK (Vc := Vc) hA a _ irq h (by rw [hk]; exact hvr) hi)) ?_
   rintro ⟨s1, a1⟩ ⟨⟨h1, k1, B1, Y1⟩, t1⟩
   try simp only [uncurry_apply_pair]
   unfold cdt.insert
   rw [capA_eq, bind_ok, k1.capA hx, hsc]
   obtain ⟨z, hz, hcz⟩ := hcd
-  have Q1 : PoolR st OS s0 s1 := PoolR.keepT Q k1 t1
-  have hk1 : L.ksb s1 = L.ksb s0 := t1.1.trans hk
+  have Q1 : PoolR st OS s0 s1 := PoolR.keepT Q k1 t1.1
+  have Z1 := ArmVsZ.thenK Z t1.2 k1
+  have hk1 : L.ksb s1 = L.ksb s0 := t1.1.1.trans hk
   have hy0' : capA st s1 y = .Null := by rw [k1.capA hy]; exact hy0
   have hsc' : capA st s1 x = .IrqControl := by rw [k1.capA hx]; exact hsc
   have hxy : x ≠ y := fun e => by rw [e, hy0'] at hsc'; cases hsc'
   have hm : MdbS st OS s1 := B1.sys.stz.1.1.mdbS
   have V1 : VcCap st Vc OS s1 := V.keepO k1
   have hyc : obj.sext48 y = ok y := OSOK.canon hO hW hy
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1 hx hy hyc
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
+      hx hy hyc
       hsc' hy0' hyB hyE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩)
     (cdt.insert_with_cap.lrF (nc := .IrqHandler irq) hO (LR.self s1) hx hy hxy hyc hsc' (fun h => by cases h)
       trivial (hm.lnk hO hx).2))
     (cdt.insert_with_cap.poolR (nc := .IrqHandler irq) hO hvr hk1 hm hx hy hxy hyc hsc' (fun h => by cases h)
-      trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h) hy0' Q1)) ?_
-  rintro s2 ⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩
-  refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2⟩
+      trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h) hy0' Q1))
+    (cdt.insert_with_cap.armVsZ (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc' (fun h => by cases h) trivial
+      (fun _ _ _ _ _ _ _ _ _ h => by cases h) Z1)) ?_
+  rintro s2 ⟨⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩, z2⟩
+  refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2, z2⟩
   by_cases e1 : z = y
   · rw [e1, ed]; exact fun _ h => by cases h
   by_cases e2 : z = x
@@ -122,7 +127,7 @@ theorem sched.set_thread_state.restartQ {s : S} {cap : capability.Cap} {extra : 
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) :
     sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
-      DelR st H Cs OS Vc Ub Ac Ty ia ie s s1 ∧ PoolR st OS s s1 ∧ OSKeep st OS s s1 ⦄ := by
+      DelR st H Cs OS Vc Ub Ac Ty ia ie s s1 ∧ PoolR st OS s s1 ∧ OSKeep st OS s s1 ∧ ArmVsK st H OS Vc s s1 ⦄ := by
   have er : tcb.restart_caller st s = sched.set_thread_state st s (L.curW s) sched.TS_RESTART := by
     unfold tcb.restart_caller; rw [cur_thread_ok, bind_ok]
   rw [← er]
@@ -131,7 +136,7 @@ theorem sched.set_thread_state.restartQ {s : S} {cap : capability.Cap} {extra : 
   have hct : L.curW s ∈ H.tcbs := q1.curT
   exact WP.spec_mono (WP.spec_and (tcb.restart_caller.delRP I D P B Y h1 (DF.refl s) (DS.refl s) (VsKeep.refl s))
     (tcb.restart_caller.sts (q1.nodes _ q1.cur) (q1.tcbs _ hct)))
-    fun s1 ⟨⟨⟨_, R1⟩, Q1⟩, w1⟩ => ⟨R1, Q1, stt_osk P.os q1 hct w1⟩
+    fun s1 ⟨⟨⟨_, R1⟩, Q1, _⟩, w1⟩ => ⟨R1, Q1, stt_osk P.os q1 hct w1, ⟨w1.1, fun _ _ hvr _ => vsk_sts hvr q1 hct w1⟩⟩
 
 /-! ## The IRQ control decode -/
 
@@ -139,12 +144,12 @@ set_option hygiene false in
 /-- An error leaf with the state unchanged. -/
 local macro "errQ" : tactic => `(tactic| first
   | exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s from
-      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))
+      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
      exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s from
-      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s))))
+      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))))
 
 set_option hygiene false in
 /-- The target slot's lookup from the extra cap `c` (held by a nonzero extra slot, `ho`) and its empty check. -/
@@ -169,14 +174,14 @@ local macro "tgtQ" : tactic => `(tactic| (
 set_option hygiene false in
 /-- The restart (at the decode's state) and the invocation, after an arch step. -/
 local macro "invQ" : tactic => `(tactic| (
-  refine WP.spec_bind (sched.set_thread_state.restartQ I D P B Y) fun s1 ⟨R1, Q1, k1⟩ => ?_
+  refine WP.spec_bind (sched.set_thread_state.restartQ I D P B Y) fun s1 ⟨R1, Q1, k1, K1⟩ => ?_
   refine WP.spec_bind (Pₘ := fun _ => True) (by a64triv) fun a1 _ => ?_
   obtain ⟨Ac1, hb1⟩ := R1.jv.1.parts
   refine WP.spec_bind (interrupt.invoke_irq_control.armQ hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
-    (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 P.src (by rw [k1.capA P.src]; exact hsc) hv
+    (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩ P.src (by rw [k1.capA P.src]; exact hsc) hv
     (by rw [k1.capA hv]; exact hv0) hvB hvE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩) ?_
-  rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2⟩
-  exact (WP.spec_ok _).2 (ArmQIAt.ofPR h2 b2 (fun _ => v2) q2)))
+  rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2⟩
+  exact (WP.spec_ok _).2 (ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.1.toVs)))
 
 /-- The decode's walk (MdbIrqC's `gicRL` with the `ArmQIAt` leaves). -/
 syntax "gicRQ" : tactic
@@ -251,13 +256,13 @@ theorem interrupt.decode_irq_control_msi.armQAt (hA : P0.ArchTotal ar) {s : S}
   try simp only [uncurry_apply_pair]
   try dsimp only
   split
-  · refine WP.spec_bind (sched.set_thread_state.restartQ I D P B Y) fun s1 ⟨R1, Q1, k1⟩ => ?_
+  · refine WP.spec_bind (sched.set_thread_state.restartQ I D P B Y) fun s1 ⟨R1, Q1, k1, K1⟩ => ?_
     obtain ⟨Ac1, hb1⟩ := R1.jv.1.parts
     refine WP.spec_bind (interrupt.invoke_irq_control.armQ hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
-      (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 P.src (by rw [k1.capA P.src]; exact hsc) hv
+      (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩ P.src (by rw [k1.capA P.src]; exact hsc) hv
       (by rw [k1.capA hv]; exact hv0) hvB hvE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩) ?_
-    rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2⟩
-    exact (WP.spec_ok _).2 (ArmQIAt.ofPR h2 b2 (fun _ => v2) q2)
+    rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2⟩
+    exact (WP.spec_ok _).2 (ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.1.toVs)
   all_goals errQ
 
 set_option maxHeartbeats 4000000 in

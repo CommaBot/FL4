@@ -184,7 +184,7 @@ theorem KtOut.ksOff (X : KtOut st H Cs OS Vc Ub Kt s) (hK : HeapKsOff H (L.ksb s
 /-- **`PtHG` at `Pt ∪ Kt`**: the kernel tables are their own `other 12` objects. -/
 theorem KtOut.ptHG (X : KtOut st H Cs OS Vc Ub Kt s) (h : PtHG H Pt) : PtHG (KtH H Kt) (Pt ∪ Kt) :=
   PtHG.union (h.grow X.hg) fun q hq =>
-    ⟨q, 12, Heap.add_of_mem (H := H) (N := (· ∈ Kt)) (kd := .other 12) hq, le_refl _, by norm_num⟩
+    ⟨X.al q hq, q, 12, Heap.add_of_mem (H := H) (N := (· ∈ Kt)) (kd := .other 12) hq, le_refl _, by norm_num⟩
 
 /-- **S1A's page-table column at `Pt ∪ Kt`** (`PtCap` grows with the set, `HiCap511` reads no heap). -/
 theorem S1aPtCol.addKt (X : KtOut st H Cs OS Vc Ub Kt s) (C : S1aPtCol st H OS Pt s) :
@@ -462,10 +462,11 @@ theorem S1aDecHyps.ofT {n : U64} {cap : capability.Cap} {extra : Aeneas.Std.Arra
       Gran Te bits ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
       S2Ty st n Pp Hr Te Re bits s ∧ S2OK Te bits Hr ∧ TeH H Te Re bits n)
     (C : S1aPtCol st H OS Pt s) (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok cap) : S1aDecHyps st H Pt n s cap :=
+    (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok cap) (hdf : DevFrAl st OS s) :
+    S1aDecHyps st H Pt n s cap :=
   let ⟨Pp, Tb, Lv, _, Te, Re, bits, h1, h2, h3, ty, hN, hHi, h2t, hS, hT⟩ := hvs
   S1aDecHyps.of mcp cs fh ⟨Pp, Tb, Lv, Gran Te bits, s2gRe Te Re, h1, h2, h3, ty, hN, hHi,
-    S2DecTy.ofTeH P.heap h2t hS hT⟩ C P B hks hcap
+    S2DecTy.ofTeH P.heap h2t hS hT⟩ C P B hks hcap hdf
 
 end dec
 

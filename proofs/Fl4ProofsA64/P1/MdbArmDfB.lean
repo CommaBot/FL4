@@ -72,11 +72,13 @@ theorem ArmQIAt.ofDFBK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
     · exact (hBw b hw).1.2.2 x hx ⟨h1, h2⟩
-  refine (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr d.w (fun b hd => ?_) k hS hb)
-  rcases hd with hd | hw
-  · exact DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
-  · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := (hBw b hw).1.2.1
-    exact fun ha => frObj_notAsW hks F.ksw hp hz h1 h2 ha
+  have hA : ∀ b, (DfW st H.tcbs Cs H.frame H.scBits Ko s b ∨ Bw b) → ¬ AsW (L.ksb s) b := fun b hd => by
+    rcases hd with hd | hw
+    · exact DfW.notAsW P.heap F hvr (fun c hc => q.nodes c hc) hd
+    · obtain ⟨ptr, z, hp, hz, h1, h2⟩ := (hBw b hw).1.2.1
+      exact fun ha => frObj_notAsW hks F.ksw hp hz h1 h2 ha
+  exact (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK hvr d.w hA k hS hb
+    (ArmVsK.ofFoot P.heap q d.w (fun b hb => hb.imp_right fun hw => Or.inr (hBw b hw).2) hA).toVs)
 
 /-- (gen 143) **`ofDFB` with `TabKeep ∧ OSKeep` exported** (the body of `ofDFB`, moved). -/
 theorem ArmQI.ofDFBK {Rp Nt Vc' Ub Pt : Set U64} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
