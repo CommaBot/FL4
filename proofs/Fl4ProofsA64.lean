@@ -994,3 +994,4 @@ import Fl4ProofsA64.P3.ScIdleA
 import Fl4ProofsA64.P3.ScDonFromA
 import Fl4ProofsA64.P3.ScReplyA
 import Fl4ProofsA64.P3.ScTailEA
+import Fl4ProofsA64.P3.ScReplyBA
