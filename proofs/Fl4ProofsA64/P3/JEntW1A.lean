@@ -61,12 +61,12 @@ theorem w1Ren_SC (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
   omega
 
 theorem w1KA_sc0 (hL : BootLayA ib nc) :
-    w1KA kb ib nc now sl Fl4SpecA64.idleScPtr = some (.schedContext (idleScObjA (specPtr (idleTA ib 0))) 0) := by
+    w1KA kb ib nc now mt sl Fl4SpecA64.idleScPtr = some (.schedContext (idleScObjA now mt (specPtr (idleTA ib 0))) 0) := by
   rw [w1KA_old (by rw [fl4Ptr_idleSc]; norm_num)]
   exact bootKA_sc0 hL
 
 theorem w1KA_scc (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : Nat} (h0 : 0 < c) (hc : c < nc) :
-    w1KA kb ib nc now sl (specPtr (idleSA ib c)) = some (.schedContext (idleScObjA (specPtr (idleTA ib c))) 0) := by
+    w1KA kb ib nc now mt sl (specPtr (idleSA ib c)) = some (.schedContext (idleScObjA now mt (specPtr (idleTA ib c))) 0) := by
   have := P.ibR
   rw [w1KA_old (by rw [fl4Ptr_specPtr, idleSA_val' hL hc]; omega)]
   exact bootKA_sc hL h0 hc
@@ -107,7 +107,7 @@ include hL P hW in
 /-- **`SchedRelA` at `w1`** (module docstring). -/
 theorem w1_schedRelA :
     SchedRelA (L := bL) (w1H kb ib nc).tcbs (w1H kb ib nc).scs (bootCs nc) (w1ZA kb ib nc).curOf
-      (w1ZA kb ib nc).curScOf S1 (w1SA kb ib nc now sl) (w1MA ib nc) where
+      (w1ZA kb ib nc).curScOf S1 (w1SA kb ib nc now mt sl) (w1MA ib nc) where
   core := rfl
   cpuCs := hL.nc0
   curOfW c hc := by
@@ -175,9 +175,9 @@ theorem w1_schedRelA :
       rw [hz]
       rcases Nat.eq_zero_or_pos c with h0 | h0
       · subst h0
-        exact ⟨_, _, (congrArg (w1KA kb ib nc now sl) (bootRen0 hL)).trans (w1KA_sc0 hL), rfl⟩
-      · exact ⟨_, _, (congrArg (w1KA kb ib nc now sl) (bootRen hL h0 hc)).trans (w1KA_scc hL P h0 hc), rfl⟩
-    · refine ⟨rootScA now sl, 7, (congrArg (w1KA kb ib nc now sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
+        exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen0 hL)).trans (w1KA_sc0 hL), rfl⟩
+      · exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen hL h0 hc)).trans (w1KA_scc hL P h0 hc), rfl⟩
+    · refine ⟨rootScA now sl, 7, (congrArg (w1KA kb ib nc now mt sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
       rw [w1_sR P (K := 24#u64) (by simp)]
       show some (specPtr (bwv RTb)) = optRefA (rscW now sl 24)
       rw [show rscW now sl 24 = bwv RTb by simp [rscW]]
@@ -190,7 +190,7 @@ theorem w1_schedRelA :
 
 include hL P hW in
 /-- **`SchedRestA` at `w1`** (module docstring). -/
-theorem w1_restA : SchedRestA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now sl) (w1MA ib nc) where
+theorem w1_restA : SchedRestA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now mt sl) (w1MA ib nc) where
   rq _ _ := rfl
   rqDom _ _ _ := rfl
   rel := rfl
@@ -237,30 +237,30 @@ theorem w1_restA : SchedRestA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now sl
       rw [w1_sI P h (K := 72#u64) (by simp), hW.rmax c hc]
       rcases Nat.eq_zero_or_pos c with h0 | h0
       · subst h0
-        exact ⟨_, _, (congrArg (w1KA kb ib nc now sl) (bootRen0 hL)).trans (w1KA_sc0 hL), rfl⟩
-      · exact ⟨_, _, (congrArg (w1KA kb ib nc now sl) (bootRen hL h0 hc)).trans (w1KA_scc hL P h0 hc), rfl⟩
-    · refine ⟨rootScA now sl, 7, (congrArg (w1KA kb ib nc now sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
+        exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen0 hL)).trans (w1KA_sc0 hL), rfl⟩
+      · exact ⟨_, _, (congrArg (w1KA kb ib nc now mt sl) (bootRen hL h0 hc)).trans (w1KA_scc hL P h0 hc), rfl⟩
+    · refine ⟨rootScA now sl, 7, (congrArg (w1KA kb ib nc now mt sl) (w1Ren_SC hL P)).trans w1KA_sc, ?_⟩
       rw [w1_sR P (K := 72#u64) (by simp)]
       show 2 = (rscW now sl 72).val
       rw [show rscW now sl 72 = 2#u64 by simp [rscW]]; rfl
 
 include hK P hW in
 /-- **`IrqRelA` at `w1`** (module docstring). -/
-theorem w1_irqRelA : IrqRelA (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now sl) where
+theorem w1_irqRelA : IrqRelA (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) where
   st i hi := by
     show irqStOfA (irqW (BitVec.ofNat 13 i.val).toNat) = irqStOfA (w1M kb ib nc r now mt sl uw (irqWordA kb i))
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
       w1M_ks P (o := 224 + 8 * i.val) (by omega) (by rw [irqWordA_val hK.fit hi]; omega)]
     unfold ksW1
     rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), show (224 + 8 * i.val - 224) / 8 = i.val by omega]
-  node i hi := (boot_irqRel hW).node i hi
+  node i hi := (boot_irqRel (mt := mt) hW).node i hi
 
 /-! ## The joint relation at `w1` -/
 
 include hL hK P hW in
 /-- **`JAtZA` at `w1`** (module docstring). -/
 theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
-    JAtZA (L := bL) AR (w1ZA kb ib nc) S1 a (w1SA kb ib nc now sl) (w1MA ib nc) where
+    JAtZA (L := bL) AR (w1ZA kb ib nc) S1 a (w1SA kb ib nc now mt sl) (w1MA ib nc) where
   st := w1_stateRelA hL hK P (w1SA_cs hL hK P)
   cdt := w1_cdtRelA hL hK P (w1SA_cs hL hK P)
   sch := w1_schedRelA hL P hW
@@ -349,9 +349,9 @@ theorem w1_noExtA {y : U64} (hy : y ∈ w1OS kb ib nc) : NoExtCapA (capAtA (bL.m
 include hL hK P in
 /-- **The extension records at `w1`** (module docstring). -/
 theorem w1_extA :
-    VcpuCoreA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now sl) ∧
-      Stage2CoreA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now sl) ∧
-      HighVSpaceCoreA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now sl) := by
+    VcpuCoreA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now mt sl) ∧
+      Stage2CoreA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now mt sl) ∧
+      HighVSpaceCoreA (L := bL) (w1ZA kb ib nc) S1 (w1SA kb ib nc now mt sl) := by
   have hos : ∀ y, IsSlotA (w1ThA kb ib nc) y → y ∈ w1OS kb ib nc := fun y hy => by
     rw [← w1OS_eqA hL hK P]; exact hy
   refine ⟨⟨fun _ h => absurd h (Set.notMem_empty _), fun p x h => ?_, fun t ht => ?_,
@@ -360,7 +360,7 @@ theorem w1_extA :
       fun y hy p l mp asid va e => absurd e ((w1_noExtA P (hos y hy)).1 p l mp asid va)⟩,
     ⟨fun _ h => absurd h (Set.notMem_empty _), fun p l1 h => ?_,
       fun y hy p mp asid e => absurd e ((w1_noExtA P (hos y hy)).2 p mp asid)⟩⟩
-  · change w1KA kb ib nc now sl _ = _ at h
+  · change w1KA kb ib nc now mt sl _ = _ at h
     rcases w1KA_cases hL h with e1 | e1 | e1 | e1 | ⟨-, e1⟩ | e1 | ⟨-, ⟨_, _, _, _, e1⟩ | ⟨_, e1⟩ | e1⟩ <;> cases e1
   · have hv : bL.mem S1 (wa t 3664#u64) = 0#u64 := m1_vc P ht
     have hr : bL.mem S1 (runVcpuA t) = 0#u64 := m1_run P ht
@@ -372,9 +372,9 @@ theorem w1_extA :
     · refine ⟨rootTcbA, w1KA_rt, ?_, ?_⟩
       · show none = optRefA _; rw [hv]; rfl
       · show none = optRefA _; rw [hr]; rfl
-  · change w1KA kb ib nc now sl _ = _ at h
+  · change w1KA kb ib nc now mt sl _ = _ at h
     rcases w1KA_cases hL h with e1 | e1 | e1 | e1 | ⟨-, e1⟩ | e1 | ⟨-, ⟨_, _, _, _, e1⟩ | ⟨_, e1⟩ | e1⟩ <;> cases e1
-  · change w1KA kb ib nc now sl _ = _ at h
+  · change w1KA kb ib nc now mt sl _ = _ at h
     rcases w1KA_cases hL h with e1 | e1 | e1 | e1 | ⟨-, e1⟩ | e1 | ⟨-, ⟨_, _, _, _, e1⟩ | ⟨_, e1⟩ | e1⟩ <;> cases e1
 
 /-! ## The spec invariant at `w1` -/
@@ -402,10 +402,10 @@ theorem rootTcbA_cap {b : Fl4SpecA64.CnodeIndex} {a : Fl4SpecA64.Cap}
 
 include hL hK P in
 /-- **`SpecIrqA` at `w1SA`**: the IRQ node's CNodes are `w0`'s, and no cap of the root task names one. -/
-theorem w1_specIrqA : SpecIrqA (w1SA kb ib nc now sl) := by
-  have B := boot_specIrq (now := now) hL hK
-  have heq : ∀ irq : Fl4SpecA64.Irq, (w1SA kb ib nc now sl).kheap (irqNodeOfA kb irq) =
-      (bootSA kb ib nc now).kheap (irqNodeOfA kb irq) := fun irq => by
+theorem w1_specIrqA : SpecIrqA (w1SA kb ib nc now mt sl) := by
+  have B := boot_specIrq (now := now) (mt := mt) hL hK
+  have heq : ∀ irq : Fl4SpecA64.Irq, (w1SA kb ib nc now mt sl).kheap (irqNodeOfA kb irq) =
+      (bootSA kb ib nc now mt).kheap (irqNodeOfA kb irq) := fun irq => by
     have := irqNodeOfA_val hL hK irq; have := irqU_lt irq; have := P.kbR
     exact w1KA_old (by omega)
   refine ⟨⟨⟨B.node.1.1, fun irq hi => ?_⟩, fun irq hi n hc => ?_⟩, fun irq hi o b a ho hb => ?_,
@@ -420,7 +420,7 @@ theorem w1_specIrqA : SpecIrqA (w1SA kb ib nc now sl) := by
     have hlt := irqU_lt irq
     have hR := P.kbR
     have hne : fl4Ptr (irqNodeOfA kb irq) ≠ bwv RRb := fun e => by rw [e, vRR] at hv; omega
-    change w1KA kb ib nc now sl p = some o at ho
+    change w1KA kb ib nc now mt sl p = some o at ho
     rcases w1KA_cases hL ho with rfl | rfl | rfl | rfl | ⟨-, rfl⟩ | rfl | ⟨hb', -⟩
     · simp only [Fl4SpecA64.capOf, rootCsA] at hb
       split_ifs at hb
@@ -438,7 +438,7 @@ theorem w1_specIrqA : SpecIrqA (w1SA kb ib nc now sl) := by
 
 include hL hK P in
 /-- **`SInvXA` at `w1`** (module docstring). -/
-theorem w1_sinvXA : SInvXA (w1SA kb ib nc now sl) (w1MA ib nc) nc where
+theorem w1_sinvXA : SInvXA (w1SA kb ib nc now mt sl) (w1MA ib nc) nc where
   mc := ⟨hL.nc0, fun c d hc hd e => idleTA_inj hL hc hd e, fun c d hc hd e => idleSA_inj hL hc hd e,
     fun t c h => by
       change (if t = specPtr (bwv RTb) then some 0 else (bootMA ib nc).tcbAffinity t) = some c at h
@@ -451,7 +451,7 @@ theorem w1_sinvXA : SInvXA (w1SA kb ib nc now sl) (w1MA ib nc) nc where
   curTcb := ⟨_, w1KA_idle hL P hL.nc0⟩
   idleTcb := ⟨_, w1KA_idle hL P hL.nc0, rfl⟩
   onlyIdle t x h hs := by
-    change w1KA kb ib nc now sl t = _ at h
+    change w1KA kb ib nc now mt sl t = _ at h
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨c, hc, et, -, -⟩ | ⟨_, e⟩ | e⟩
     · cases e
     · cases e; cases hs
@@ -469,7 +469,7 @@ theorem w1_sinvXA : SInvXA (w1SA kb ib nc now sl) (w1MA ib nc) nc where
   rq _ _ _ h := by cases h
   rls _ h := by cases h
   rpos p y k h := by
-    change w1KA kb ib nc now sl p = _ at h
+    change w1KA kb ib nc now mt sl p = _ at h
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e⟩ <;> cases e
     · simp [rootScA]
     · simp [idleScObjA]
@@ -541,7 +541,7 @@ include hL hK P hW in
 theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
     JEntA (L := bL) AR (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) w1U (w1H kb ib nc).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp kb ib nc r now mt sl uw) w1Tb w1Lv ib.val (ib.val + nc * 8192) S1 a
-      (w1SA kb ib nc now sl) (w1MA ib nc) where
+      (w1SA kb ib nc now mt sl) (w1MA ib nc) where
   sys := ⟨(Fl4ProofsA64.P2.BootSysA.w1_sysParts P).1, (Fl4ProofsA64.P2.BootSysA.w1_sysParts P).2⟩
   j := ⟨w1_jAtZA hL hK P hW AR hAR, w1_extA hL hK P⟩
   tcbs := rfl
@@ -563,11 +563,11 @@ theorem w1_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt s
       (w1OS 1073741824#u64 2147483648#u64 128) w1U (w1H 1073741824#u64 2147483648#u64 128).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp 1073741824#u64 2147483648#u64 128 r now mt sl uw) w1Tb w1Lv
       (2147483648#u64 : U64).val ((2147483648#u64 : U64).val + 128 * 8192)
-      (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) a (w1SA 1073741824#u64 2147483648#u64 128 now sl)
+      (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) a (w1SA 1073741824#u64 2147483648#u64 128 now mt sl)
       (w1MA 2147483648#u64 128) ∧
-    SInvXA (w1SA 1073741824#u64 2147483648#u64 128 now sl) (w1MA 2147483648#u64 128) 128 ∧
-    SpecVsA (w1SA 1073741824#u64 2147483648#u64 128 now sl) ∧
-    HwTieA (w1ZA 1073741824#u64 2147483648#u64 128) s2 (w1SA 1073741824#u64 2147483648#u64 128 now sl) := by
+    SInvXA (w1SA 1073741824#u64 2147483648#u64 128 now mt sl) (w1MA 2147483648#u64 128) 128 ∧
+    SpecVsA (w1SA 1073741824#u64 2147483648#u64 128 now mt sl) ∧
+    HwTieA (w1ZA 1073741824#u64 2147483648#u64 128) s2 (w1SA 1073741824#u64 2147483648#u64 128 now mt sl) := by
   have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
   have P := Fl4ProofsA64.P2.BootEpB.bootLay1_ex

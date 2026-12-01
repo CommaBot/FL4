@@ -10,7 +10,7 @@ under the layout `BootLay kb ib nc`. This module proves
   `BootLayA ib nc` (`BootLay` has no `scOff`: it is about FL4's own constants, `hsc` about l4v's);
 * **`bootWordsA_w0`**: `BootWordsA bst (bootS kb ib nc r now mt) ib now nc`, every field read from `bootM` (the
   node words `nodeW`, the idle TCB words `tcbW`, the idle SC words `scW`: `nodeM`, `tcbM`, `tcbV`, `scM`);
-* **`jbootA_w0`**: `JAtZAX ∧ SInvXA` at `w0` against `bootSA ib nc now`, for any `kb`, `ib`, `nc`, `r`, `now`, `mt`
+* **`jbootA_w0`**: `JAtZAX ∧ SInvXA` at `w0` against `bootSA kb ib nc now mt`, for any `kb`, `ib`, `nc`, `r`, `now`, `mt`
   with `BootLay` and `hsc`;
 * **`jbootA_w0_ex`**: the same at A64-Boot's concrete `boot_witness` layout (`kb = 2^30`, `ib = 2^31`, 128 cores),
   where `hsc` is closed; the only premise left is the arch relation at boot;
@@ -217,15 +217,15 @@ boot `hAR` [P]. -/
 theorem jbootA_w0 {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay kb ib nc)
     (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576)
     (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576) (hAR : AR a bootHwA) :
-    JAtZAX (L := bL) AR (bootZA kb ib nc) (bootS kb ib nc r now mt) a (bootSA kb ib nc now) (bootMA ib nc) ∧
-      SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc :=
+    JAtZAX (L := bL) AR (bootZA kb ib nc) (bootS kb ib nc r now mt) a (bootSA kb ib nc now mt) (bootMA ib nc) ∧
+      SInvXA (bootSA kb ib nc now mt) (bootMA ib nc) nc :=
   jbootA AR (bootLayA_of P hsc) (bootWordsA_w0 P hsc hsk) hAR
 
 /-- **`jbootA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores; any `r`, `now`, `mt`). -/
 theorem jbootA_w0_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
     JAtZAX (L := bL) AR (bootZA 1073741824#u64 2147483648#u64 128) (bootS 1073741824#u64 2147483648#u64 128 r now mt)
-      a (bootSA 1073741824#u64 2147483648#u64 128 now) (bootMA 2147483648#u64 128) ∧
-      SInvXA (bootSA 1073741824#u64 2147483648#u64 128 now) (bootMA 2147483648#u64 128) 128 := by
+      a (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128) ∧
+      SInvXA (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128) 128 := by
   have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
   exact jbootA_w0 AR bootLay_ex (Or.inr (by rw [hi]; omega)) (Or.inr (by rw [hk]; omega)) hAR

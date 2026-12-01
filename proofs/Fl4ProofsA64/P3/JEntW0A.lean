@@ -72,7 +72,7 @@ theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay
     (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576)
     (hsk : 18446603336221208576 < kb.val ∨ kb.val + 788736 ≤ 18446603336221208576) (hAR : AR a bootHwA) :
     JEntA (L := bL) AR (bootZA kb ib nc) (bootH kb ib nc) (bootOS kb ib nc) ∅ (bootH kb ib nc).scs ∅ ∅ Lv ib.val
-      (ib.val + nc * 8192) (bootS kb ib nc r now mt) a (bootSA kb ib nc now) (bootMA ib nc) where
+      (ib.val + nc * 8192) (bootS kb ib nc r now mt) a (bootSA kb ib nc now mt) (bootMA ib nc) where
   sys := boot_sysInvA P Lv
   j := (jbootA_w0 AR P hsc hsk hAR).1
   tcbs := (bootTA_eq (bootLayA_of P hsc)).symm
@@ -89,9 +89,9 @@ theorem boot_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (Lv : U64
     JEntA (L := bL) AR (bootZA 1073741824#u64 2147483648#u64 128) (bootH 1073741824#u64 2147483648#u64 128)
       (bootOS 1073741824#u64 2147483648#u64 128) ∅ (bootH 1073741824#u64 2147483648#u64 128).scs ∅ ∅ Lv
       (2147483648#u64 : U64).val ((2147483648#u64 : U64).val + 128 * 8192)
-      (bootS 1073741824#u64 2147483648#u64 128 r now mt) a (bootSA 1073741824#u64 2147483648#u64 128 now)
+      (bootS 1073741824#u64 2147483648#u64 128 r now mt) a (bootSA 1073741824#u64 2147483648#u64 128 now mt)
       (bootMA 2147483648#u64 128) ∧
-    SInvXA (bootSA 1073741824#u64 2147483648#u64 128 now) (bootMA 2147483648#u64 128) 128 := by
+    SInvXA (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128) 128 := by
   have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
   exact ⟨boot_jEntA AR bootLay_ex Lv (Or.inr (by rw [hi]; omega)) (Or.inr (by rw [hk]; omega)) hAR,

@@ -3,7 +3,7 @@ P3 (aarch64, A64-P3 S3 gen 15, ruling 16:55Z item 4): **the abstract state at A6
 witness `w1`** (`P1/BootW1`, the root task in FL4's kernel window since A64-Boot gen 9) and the VSpace half of the
 joint relation there. The x86 counterpart is `JBoot`'s `w1` spec state.
 
-* **`w1SA kb ib nc now sl`**: `w0`'s `bootSA` with the root task's objects added to the heap (`w1KA`): the root
+* **`w1SA kb ib nc now mt sl`**: `w0`'s `bootSA` with the root task's objects added to the heap (`w1KA`): the root
   CNode `cnode 13 (rootCsA nc)` (`P3/JBootW1A`), the root TCB **`rootTcbA`** (`Running`, priority / MCP 255, its SC,
   its IPC buffer, its three caps `rtCapA`), the root SC **`rootScA now sl`** (bound to the root TCB, refills
   `(now, sl), (now, 0)`, `sc_refill_max` 2), the ASID pool **`w1PoolA`** (entry 1 = the VSpace root), the VSpace
@@ -165,27 +165,27 @@ def rootScA (now sl : U64) : Fl4SpecA64.SchedContext :=
 
 open Classical in
 /-- **The heap at `w1`** (module docstring): `w0`'s heap with the root task's objects. -/
-def w1KA (kb ib : U64) (nc : Nat) (now sl : U64) : Fl4SpecA64.KHeap := fun p =>
+def w1KA (kb ib : U64) (nc : Nat) (now mt sl : U64) : Fl4SpecA64.KHeap := fun p =>
   if (fl4Ptr p).val = RRb then some (.cnode 13 (rootCsA nc))
   else if (fl4Ptr p).val = RTb then some (.tcb rootTcbA)
   else if (fl4Ptr p).val = SCb then some (.schedContext (rootScA now sl) 7)
   else if (fl4Ptr p).val = PLb then some (.archObj (.asidPool w1PoolA))
   else if fl4Ptr p ∈ w1Tb then some (.archObj (.pageTable (ptOfA (fl4Ptr p))))
   else if FrPg (fl4Ptr p).val then some (.archObj (.dataPage false .armSmallPage))
-  else bootKA kb ib nc p
+  else bootKA kb ib nc now mt p
 
 /-- ASID-table entry 0 is the root pool (`init_asid_pool`). -/
 def w1AsidA (hi : Fl4SpecA64.AsidHighIndex) : Option Fl4SpecA64.ObjRef :=
   if hi = 0 then some (specPtr (bwv PLb)) else none
 
 /-- **The abstract state at `w1`** (module docstring). -/
-def w1SA (kb ib : U64) (nc : Nat) (now sl : U64) : Fl4SpecA64.State Unit :=
-  { bootSA kb ib nc now with
-    kheap := w1KA kb ib nc now sl
+def w1SA (kb ib : U64) (nc : Nat) (now mt sl : U64) : Fl4SpecA64.State Unit :=
+  { bootSA kb ib nc now mt with
+    kheap := w1KA kb ib nc now mt sl
     isOriginalCap := w1OrigA nc
     schedulerAction := .switchThread (specPtr (bwv RTb))
     interruptStates := fun irq => irqStOfA (irqW irq.toNat)
-    archState := { (bootSA kb ib nc now).archState with armAsidTable := w1AsidA } }
+    archState := { (bootSA kb ib nc now mt).archState with armAsidTable := w1AsidA } }
 
 /-- **The multi-core state at `w1`**: `bootMA` with the root TCB on core 0. -/
 def w1MA (ib : U64) (nc : Nat) : Fl4SpecA64.McState :=
@@ -201,41 +201,41 @@ def w1ZA (kb ib : U64) (nc : Nat) : XSetsA :=
 /-! ## The heap -/
 
 section heap
-variable {kb ib now sl : U64} {nc : Nat}
+variable {kb ib now mt sl : U64} {nc : Nat}
 
-theorem w1KA_old {p : Fl4SpecA64.ObjRef} (h : (fl4Ptr p).val < RRb) : w1KA kb ib nc now sl p = bootKA kb ib nc p := by
+theorem w1KA_old {p : Fl4SpecA64.ObjRef} (h : (fl4Ptr p).val < RRb) : w1KA kb ib nc now mt sl p = bootKA kb ib nc now mt p := by
   unfold w1KA
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by rintro (e | e | e | e) <;> omega), if_neg (by unfold FrPg; omega)]
 
-theorem w1KA_rr : w1KA kb ib nc now sl (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA nc)) := by
+theorem w1KA_rr : w1KA kb ib nc now mt sl (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA nc)) := by
   unfold w1KA; rw [fl4Ptr_specPtr, vRR, if_pos rfl]
 
-theorem w1KA_rt : w1KA kb ib nc now sl (specPtr (bwv RTb)) = some (.tcb rootTcbA) := by
+theorem w1KA_rt : w1KA kb ib nc now mt sl (specPtr (bwv RTb)) = some (.tcb rootTcbA) := by
   unfold w1KA; rw [fl4Ptr_specPtr, vRT, if_neg (by norm_num), if_pos rfl]
 
-theorem w1KA_sc : w1KA kb ib nc now sl (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 7) := by
+theorem w1KA_sc : w1KA kb ib nc now mt sl (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 7) := by
   unfold w1KA; rw [fl4Ptr_specPtr, vSC, if_neg (by norm_num), if_neg (by norm_num), if_pos rfl]
 
-theorem w1KA_pl : w1KA kb ib nc now sl (specPtr (bwv PLb)) = some (.archObj (.asidPool w1PoolA)) := by
+theorem w1KA_pl : w1KA kb ib nc now mt sl (specPtr (bwv PLb)) = some (.archObj (.asidPool w1PoolA)) := by
   unfold w1KA; rw [fl4Ptr_specPtr, vPL, if_neg (by norm_num), if_neg (by norm_num), if_neg (by norm_num), if_pos rfl]
 
 theorem w1Tb_val {p : U64} (hp : p ∈ w1Tb) : p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
 
 theorem w1KA_pt {p : U64} (hp : p ∈ w1Tb) :
-    w1KA kb ib nc now sl (specPtr p) = some (.archObj (.pageTable (ptOfA p))) := by
+    w1KA kb ib nc now mt sl (specPtr p) = some (.archObj (.pageTable (ptOfA p))) := by
   have h := w1Tb_val hp
   unfold w1KA; rw [fl4Ptr_specPtr, if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_pos hp]
 
 /-- **What the `w1` heap holds** (module docstring): the root task's objects, or `w0`'s. -/
 theorem w1KA_cases (hL : BootLayA ib nc) {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
-    (h : w1KA kb ib nc now sl p = some ko) :
+    (h : w1KA kb ib nc now mt sl p = some ko) :
     ko = .cnode 13 (rootCsA nc) ∨ ko = .tcb rootTcbA ∨ ko = .schedContext (rootScA now sl) 7 ∨
       ko = .archObj (.asidPool w1PoolA) ∨ (fl4Ptr p ∈ w1Tb ∧ ko = .archObj (.pageTable (ptOfA (fl4Ptr p)))) ∨
       ko = .archObj (.dataPage false .armSmallPage) ∨
-      (bootKA kb ib nc p = some ko ∧ ((∃ c < nc, p = specPtr (idleTA ib c) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨
-        (∃ t, ko = .schedContext (idleScObjA t) 0) ∨ ko = .cnode 0 (Fl4SpecA64.emptyCnode 0))) := by
+      (bootKA kb ib nc now mt p = some ko ∧ ((∃ c < nc, p = specPtr (idleTA ib c) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨
+        (∃ t, ko = .schedContext (idleScObjA now mt t) 0) ∨ ko = .cnode 0 (Fl4SpecA64.emptyCnode 0))) := by
   unfold w1KA at h
   split_ifs at h with h1 h2 h3 h4 h5 h6
   · cases h; exact Or.inl rfl
@@ -248,7 +248,7 @@ theorem w1KA_cases (hL : BootLayA ib nc) {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA6
 
 /-- An idle TCB of `w1` (`w0`'s). -/
 theorem w1KA_idle (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : Nat} (hc : c < nc) :
-    w1KA kb ib nc now sl (specPtr (idleTA ib c)) = some (.tcb (idleTcbA (scRenA (bootMA ib nc) (idleSA ib c)))) := by
+    w1KA kb ib nc now mt sl (specPtr (idleTA ib c)) = some (.tcb (idleTcbA (scRenA (bootMA ib nc) (idleSA ib c)))) := by
   have := P.ibR
   rw [w1KA_old (by rw [fl4Ptr_specPtr, idleTA_val' hL hc]; omega)]
   exact bootKA_tcb hL hc
@@ -265,18 +265,18 @@ theorem rootTcbA_slot {i : Nat} (hi : i < tcbSlotsA) :
       Fl4SpecA64.tcbHighVSpaceSlot, rootTcbA, Fl4SpecA64.defaultTcb, Fl4SpecA64.ExtTcb.default, rtCapA, absCapA]
 
 section cs
-variable {kb ib now sl : U64} {nc : Nat}
+variable {kb ib now mt sl : U64} {nc : Nat}
 
 /-- **`W1CsA` at `w1SA`** (module docstring). -/
 theorem w1SA_cs (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
-    W1CsA kb ib nc (w1SA kb ib nc now sl) where
+    W1CsA kb ib nc (w1SA kb ib nc now mt sl) where
   cn := w1KA_rr
   rt := ⟨rootTcbA, w1KA_rt, fun _ hi => rootTcbA_slot hi⟩
   idle c hc := ⟨_, w1KA_idle hL P hc, fun _ hi => idleTcbA_slot _ hi⟩
   irq q hq := by
     obtain ⟨i, hi, hv⟩ := irqN_val hK hq
     have := P.kbR
-    show w1KA kb ib nc now sl (specPtr q) = _
+    show w1KA kb ib nc now mt sl (specPtr q) = _
     rw [w1KA_old (by rw [fl4Ptr_specPtr]; omega)]
     exact bootKA_irq hL hK hq
   cdt _ := rfl
@@ -443,7 +443,7 @@ theorem ofNat9_eq1 {lo : U64} (hl : lo.val < 512) : BitVec.ofNat 9 lo.val = 1 �
 
 /-- **`VsRelA` at `w1`** (module docstring). -/
 theorem w1_vsRelA (P : BootLay1 kb ib nc) :
-    VsRelA w1Pp w1Tb w1Lv ∅ ∅ (w1M kb ib nc r now mt sl uw) kb (w1SA kb ib nc now sl) where
+    VsRelA w1Pp w1Tb w1Lv ∅ ∅ (w1M kb ib nc r now mt sl uw) kb (w1SA kb ib nc now mt sl) where
   table hi hh := by
     show w1AsidA (BitVec.ofNat 7 hi.val) = optPtrA (w1M kb ib nc r now mt sl uw (atAF kb hi))
     rw [w1_asidW P hh]
@@ -498,7 +498,7 @@ theorem w1AsidA_some {hi : Fl4SpecA64.AsidHighIndex} {p : Fl4SpecA64.ObjRef} (h 
   · cases h; exact ⟨e, rfl⟩
 
 /-- **`SpecVsA` at `w1SA`** (module docstring). -/
-theorem w1_specVsA (hL : BootLayA ib nc) : SpecVsA (w1SA kb ib nc now sl) where
+theorem w1_specVsA (hL : BootLayA ib nc) : SpecVsA (w1SA kb ib nc now mt sl) where
   tab hi p h := by
     obtain ⟨-, rfl⟩ := w1AsidA_some (show w1AsidA hi = some p from h)
     exact ⟨_, w1KA_pl⟩
@@ -506,19 +506,19 @@ theorem w1_specVsA (hL : BootLayA ib nc) : SpecVsA (w1SA kb ib nc now sl) where
     rw [(w1AsidA_some (show w1AsidA hi = some p from h)).1, (w1AsidA_some (show w1AsidA hi' = some p from h')).1]
   asid0 p f h hk := by
     obtain ⟨-, rfl⟩ := w1AsidA_some (show w1AsidA 0 = some p from h)
-    change w1KA kb ib nc now sl _ = _ at hk
+    change w1KA kb ib nc now mt sl _ = _ at hk
     rw [w1KA_pl] at hk
     cases hk
     unfold w1PoolA; rw [if_neg (by decide)]
   pool p f lo e hk he := by
-    change w1KA kb ib nc now sl _ = _ at hk
+    change w1KA kb ib nc now mt sl _ = _ at hk
     rcases w1KA_cases hL hk with e1 | e1 | e1 | e1 | ⟨-, e1⟩ | e1 | ⟨-, ⟨_, _, _, _, e1⟩ | ⟨_, e1⟩ | e1⟩ <;> cases e1
     unfold w1PoolA at he
     split_ifs at he
     cases he
     exact Or.inl ⟨ptOfA (bwv VSb), w1KA_pt (Or.inl vVS), by unfold ptOfA; rw [if_pos vVS]; rfl⟩
   pte p t i ppn hk he := by
-    change w1KA kb ib nc now sl _ = _ at hk
+    change w1KA kb ib nc now mt sl _ = _ at hk
     rcases w1KA_cases hL hk with e1 | e1 | e1 | e1 | ⟨hq, e1⟩ | e1 | ⟨-, ⟨_, _, _, _, e1⟩ | ⟨_, e1⟩ | e1⟩ <;> cases e1
     obtain ⟨o, -, ho⟩ := ptOfA_applyW (fl4Ptr p) i
     rw [ho] at he
@@ -526,22 +526,22 @@ theorem w1_specVsA (hL : BootLayA ib nc) : SpecVsA (w1SA kb ib nc now sl) where
     rcases ptWA_ok hq o with h | ⟨-, -, ha, hT, hLv⟩ | ⟨e3, -⟩
     · rw [h] at b0; cases b0
     · rw [paddrFromPpn_ppnA _ ha, ptrFromPAddr_wa, pptrBase_litA]
-      show ∃ t', w1KA kb ib nc now sl (specPtr (dTabA _)) = _ ∧ _
+      show ∃ t', w1KA kb ib nc now mt sl (specPtr (dTabA _)) = _ ∧ _
       refine ⟨_, w1KA_pt hT, ?_⟩
       rw [ptOfA_type hT, hLv]; rfl
     · omega
   hpte p l1 i ppn hk he := by
-    change w1KA kb ib nc now sl _ = _ at hk
+    change w1KA kb ib nc now mt sl _ = _ at hk
     rcases w1KA_cases hL hk with e1 | e1 | e1 | e1 | ⟨-, e1⟩ | e1 | ⟨-, ⟨_, _, _, _, e1⟩ | ⟨_, e1⟩ | e1⟩ <;> cases e1
 
 /-- **The hardware-root tie at `w1`** (module docstring): the current thread is core 0's idle thread. -/
 theorem w1_hwTieA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (s2 : Option HwRootA) :
-    HwTieA (w1ZA kb ib nc) s2 (w1SA kb ib nc now sl) := by
-  have ht : (w1SA kb ib nc now sl).kheap (specPtr (idleTA ib 0)) = _ := w1KA_idle hL P hL.nc0
+    HwTieA (w1ZA kb ib nc) s2 (w1SA kb ib nc now mt sl) := by
+  have ht : (w1SA kb ib nc now mt sl).kheap (specPtr (idleTA ib 0)) = _ := w1KA_idle hL P hL.nc0
   refine ⟨?_, HwS2TieA.of_none ((vcpuOfA_of ht).trans (idleTcbA_vcpu _))⟩
   unfold HwS1TieA
-  show bootHwA = vmRootA (w1SA kb ib nc now sl) (specPtr (idleTA ib 0))
-  exact (vmRootA_global (σ := w1SA kb ib nc now sl) (t := specPtr (idleTA ib 0))
+  show bootHwA = vmRootA (w1SA kb ib nc now mt sl) (specPtr (idleTA ib 0))
+  exact (vmRootA_global (σ := w1SA kb ib nc now mt sl) (t := specPtr (idleTA ib 0))
     (fun pt asid v => by rw [vtCapA_of ht, idleTcbA_slot _ (by decide)]; exact fun e => by cases e)).symm
 
 end vs

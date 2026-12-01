@@ -35,10 +35,10 @@ variable {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
 include hL hK
 
 /-- **`KTypedA` at `w0`** (module docstring). -/
-theorem kTyped_bootA (now : U64) : KTypedA (bootThA kb ib nc) (bootSA kb ib nc now) := by
+theorem kTyped_bootA (now mt : U64) : KTypedA (bootThA kb ib nc) (bootSA kb ib nc now mt) := by
   constructor
   · intro o r cs h
-    change bootKA kb ib nc o = _ at h
+    change bootKA kb ib nc now mt o = _ at h
     unfold bootKA at h
     split_ifs at h with h1 h2 h3 h4
     all_goals first
@@ -47,7 +47,7 @@ theorem kTyped_bootA (now : U64) : KTypedA (bootThA kb ib nc) (bootSA kb ib nc n
          obtain ⟨q, hq, rfl⟩ := ‹∃ q, IrqNodeA kb q ∧ o = specPtr q›
          exact ⟨q, rfl, by unfold bootThA; rw [if_neg (irqN_notT hL hK hq), if_pos hq]⟩)
   · intro o t h
-    change bootKA kb ib nc o = _ at h
+    change bootKA kb ib nc now mt o = _ at h
     unfold bootKA at h
     split_ifs at h with h1 h2 h3 h4
     all_goals first
@@ -56,21 +56,21 @@ theorem kTyped_bootA (now : U64) : KTypedA (bootThA kb ib nc) (bootSA kb ib nc n
          exact ⟨idleTA ib c, rfl, by unfold bootThA; rw [if_pos ⟨c, hc, rfl⟩]⟩)
 
 /-- **`FinInvA` at `w0`** (module docstring). -/
-theorem finInv_w0A (mem : U64 → U64) (now : U64) :
-    FinInvA (bootThA kb ib nc) mem (bootSA kb ib nc now) ⟨[], fun _ => none⟩ :=
-  ⟨kTyped_bootA hL hK now, finM_nilA mem⟩
+theorem finInv_w0A (mem : U64 → U64) (now mt : U64) :
+    FinInvA (bootThA kb ib nc) mem (bootSA kb ib nc now mt) ⟨[], fun _ => none⟩ :=
+  ⟨kTyped_bootA hL hK now mt, finM_nilA mem⟩
 
 end w0
 
 /-- **`FinInvA` at A64-Boot's concrete `w0`** (the ghosts, memory and spec state of `boot_jEntA_ex`). -/
 theorem finInv_w0A_ex (r now mt : U64) :
     FinInvA (bootZA 1073741824#u64 2147483648#u64 128).th
-      (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt)) (bootSA 1073741824#u64 2147483648#u64 128 now)
+      (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt)) (bootSA 1073741824#u64 2147483648#u64 128 now mt)
       (bootZA 1073741824#u64 2147483648#u64 128).G := by
   have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
   exact finInv_w0A (bootLayA_of bootLay_ex (Or.inr (by rw [hi]; omega)))
-    (bootKsA_of bootLay_ex (Or.inr (by rw [hk]; omega))) _ now
+    (bootKsA_of bootLay_ex (Or.inr (by rw [hk]; omega))) _ now mt
 
 /-! ## `w1`: the root slots' references -/
 
@@ -162,18 +162,18 @@ theorem w1G_chA {nc : Nat} : ∀ ch ∈ w1G nc, ∃ i, ch = w1ChA i ∧ i < 53 +
     exact ⟨i, by simp [w1ChA, e2, e3, e10], h1, h2⟩
 
 section kt
-variable {kb ib now sl : U64} {nc : Nat}
+variable {kb ib now mt sl : U64} {nc : Nat}
 
 /-- **`KTypedA` at `w1`** (module docstring). -/
 theorem kTyped_w1A (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
-    KTypedA (w1ThA kb ib nc) (w1SA kb ib nc now sl) := by
-  have KB := kTyped_bootA hL hK now
+    KTypedA (w1ThA kb ib nc) (w1SA kb ib nc now mt sl) := by
+  have KB := kTyped_bootA hL hK now mt
   have old : ∀ {q : U64} {k : ObjKindA}, bootThA kb ib nc q = some k → w1ThA kb ib nc q = some k := fun hq => by
     have := bootTh_ltA hL hK P hq
     rw [w1ThA_old (by omega)]; exact hq
   constructor
   · intro o r cs h
-    change w1KA kb ib nc now sl o = _ at h
+    change w1KA kb ib nc now mt sl o = _ at h
     unfold w1KA at h
     split_ifs at h with h1 h2 h3 h4 h5 h6
     · cases h
@@ -184,7 +184,7 @@ theorem kTyped_w1A (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
       | (cases h; done)
       | (obtain ⟨q, e, hq⟩ := KB.cn o r cs h; exact ⟨q, e, old hq⟩)
   · intro o t h
-    change w1KA kb ib nc now sl o = _ at h
+    change w1KA kb ib nc now mt sl o = _ at h
     unfold w1KA at h
     split_ifs at h with h1 h2 h3 h4 h5 h6
     · cases h
@@ -266,7 +266,7 @@ theorem finM_w1A : FinMA (bL.mem S1) (w1G nc) := by
 
 /-- **`FinInvA` at `w1`** (module docstring). -/
 theorem finInv_w1A (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
-    FinInvA (w1ThA kb ib nc) (bL.mem S1) (w1SA kb ib nc now sl) ⟨w1G nc, fun _ => none⟩ :=
+    FinInvA (w1ThA kb ib nc) (bL.mem S1) (w1SA kb ib nc now mt sl) ⟨w1G nc, fun _ => none⟩ :=
   ⟨kTyped_w1A hL hK P, finM_w1A P⟩
 
 end mem
@@ -274,7 +274,7 @@ end mem
 /-- **`FinInvA` at A64-Boot's concrete `w1`** (the ghosts, memory and spec state of `w1_jEntA_ex`). -/
 theorem finInv_w1A_ex (r now mt sl : U64) (uw : U64 → U64) :
     FinInvA (w1ZA 1073741824#u64 2147483648#u64 128).th
-      (bL.mem (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)) (w1SA 1073741824#u64 2147483648#u64 128 now sl)
+      (bL.mem (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)) (w1SA 1073741824#u64 2147483648#u64 128 now mt sl)
       (w1ZA 1073741824#u64 2147483648#u64 128).G := by
   have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
   have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
