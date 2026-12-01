@@ -496,3 +496,11 @@ Fl4ProofsA64.P1.W7.R.ST.s2leaf_desc
 Fl4ProofsA64.P1.W7.R.ST.s2leaf_v
 Fl4ProofsA64.P1.W7.R.ST.s2tab_desc
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_devFrAl
+Fl4ProofsA64.P1.W7.R.ST.DevFrP.null
+Fl4ProofsA64.P1.W7.R.ST.DevFrP.ut
+Fl4ProofsA64.P1.W7.R.ST.DevFrP.pool
+Fl4ProofsA64.P1.W7.R.ST.newCapA_devFr
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.devFr
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.devFrN
+Fl4ProofsA64.P1.W7.R.ST.CapInv.poolEnd
+Fl4ProofsA64.P1.W7.R.ST.DevFrAl.poolEnd

@@ -435,6 +435,7 @@ import Fl4ProofsA64.P1.MdbVsMapB
 import Fl4ProofsA64.P1.MdbVsMapC
 import Fl4ProofsA64.P1.MdbPtCapA
 import Fl4ProofsA64.P1.S1aPtStep
+import Fl4ProofsA64.P1.S1aDevFr
 import Fl4ProofsA64.P1.MdbEptQ
 import Fl4ProofsA64.P1.MdbEptUnmQ
 import Fl4ProofsA64.P1.MdbEptMapQ
@@ -6757,3 +6758,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s2leaf_v
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s2tab_desc
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_devFrAl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrP.null
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrP.ut
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrP.pool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_devFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.devFr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.devFrN
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CapInv.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrAl.poolEnd
