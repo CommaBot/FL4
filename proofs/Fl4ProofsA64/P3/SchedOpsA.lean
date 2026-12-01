@@ -47,7 +47,13 @@ Objects are named by `specPtr` (`P3/PtrA`). Also the spec-side lemmas of the wak
 (gen 7, Architect 23:24Z) The unused `NoBlock` (and its helpers) is deleted (every step goes through `NoBlockE`).
 **Local-core alignment with A64-P3-MCS** (ruling item 3; `Fl4SpecA64/Ext/MultiCore.lean` `McState.onCore`):
 `SchedOpsA.restartTail`, `Endp.SchedOpsEA.restartTail` and `SchedOpsA.wakeTail` take `L.mem s (affA t) = L.cpu s`.
-**Stop-first (not added): `wakeTail`'s donation clause** (`t.sc = 0 → n.sc ≠ 0 → sc.cpu = L.cpu s`, so `donate`'s
+(gen 8, Architect ruling Q1) **The donation clause is a law pair**: `SchedOpsA` takes the predicate `donLocal : S →
+U64 → Prop` (a structure parameter: a `Prop` structure cannot have a data field; MCS instantiates it as `fun s n => ∀
+sc, L.mem s (ntfnScA n) = sc → sc ≠ 0#u64 → L.mem s (scCoreA sc) = L.cpu s`), `wakeTail` takes `donLocal s n`, and the
+law `donLocalKeep` carries it between related states agreeing on the notification's SC word. `P3/NtfnWakeA` takes it
+at entry and applies `donLocalKeep` once before `wakeTail` (the SC word kept: `NtfnStateRel.sc` at both ends and the
+spec's `ntfnSc` kept on the way, `NScK`). No SC offset, SC placement or frame on `scheduleTcb` / `cancelIpc`.
+(gen 7, superseded) **Stop-first (not added): `wakeTail`'s donation clause** (`t.sc = 0 → n.sc ≠ 0 → sc.cpu = L.cpu s`, so `donate`'s
 `migrate_tcb` takes its no-op branch, smp.rs 14–15): the wake paths (`P3/NtfnWakeA`) reach `wakeTail` after
 `scheduleTcb` (and, for a bound receiver, `cancelIpc`), whose contracts say nothing of the SC's `CORE` word or the
 TCB's `SC` word, and no IPC placement keeps the SC's `CORE` word off the notification / TCB words written on the way;
@@ -367,16 +373,16 @@ structure SchedHypsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop)
 /-- **The scheduler operations of the notification wake / block paths, each with its relational contract and
 frame** (x86 `SchedHyps`' `scheduleTcb` / `wakeTail` / `cancelIpc` and `RecvHyps`; subsystem-composition
 interface, see the module docstring). -/
-structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) : Prop where
+structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) (donLocal : S → U64 → Prop) : Prop where
   /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
   scheduleTcb : ∀ s σ (t : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
     sched.schedule_tcb st s t ⦃ s' => FootEq N T (L.mem s) (L.mem s') ∧ SR s' (stsAct σ (specPtr t)) ⦄
   /-- The scheduler tail of a wake-up (`maybe_donate_sched_context`, `possible_switch_to`, the sporadic unblock).
-  (gen 7, ruling item 3) For a thread on the current core. The donation clause (the notification's SC on the current
-  core when donating) is not added yet: see the module docstring. -/
+  (gen 7, ruling item 3) For a thread on the current core; (gen 8, ruling Q1) with the notification's donation
+  clause `donLocal s n` (MCS: its SC, if any, on the current core). -/
   wakeTail : ∀ s (a : A) σ (t n : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
     n ∈ N → σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running → NotQueued σ (specPtr t) →
-    L.mem s (affA t) = L.cpu s →
+    L.mem s (affA t) = L.cpu s → donLocal s n →
     TailRef st N T SR Prod.fst s σ (rustWakeTail st ar s a t n) (specWakeTail (specPtr t) (specPtr n))
   /-- `ipc::cancel_ipc t` of a TCB blocked on a receive (single spec outcome, the TCB inactive after). -/
   cancelIpc : ∀ s (a : A) σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
@@ -410,6 +416,11 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
     TailRef st N T SR id s σ (sched.reschedule_required st s) Fl4SpecA64.rescheduleRequired
   /-- (gen 7) `SR`-related states agree on the current core and the affinity words (`CoreKeep`). -/
   coreKeep : ∀ s s' σ σ', SR s σ → SR s' σ' → CoreKeep st T s s'
+  /-- (gen 8, ruling Q1) The donation clause is kept between related states that agree on the notification's SC
+  word (`nScA n`, the P1 `ntfnScA n` by `rfl`); MCS: `donLocal s n := ∀ sc, L.mem s (ntfnScA n) = sc → sc ≠ 0#u64 →
+  L.mem s (scCoreA sc) = L.cpu s`, kept by `SR` (the SC's `CORE` word and the current core). -/
+  donLocalKeep : ∀ s s' σ σ' (n : U64), n ∈ N → NtfnStateRel N T (L.mem s) σ → NtfnStateRel N T (L.mem s') σ' →
+    SR s σ → SR s' σ' → L.mem s' (nScA n) = L.mem s (nScA n) → donLocal s n → donLocal s' n
 
 end Hyps
 

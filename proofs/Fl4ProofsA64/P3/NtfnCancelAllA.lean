@@ -67,7 +67,7 @@ end Spec
 
 section Loop
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
-  {SR : S → Fl4SpecA64.State Unit → Prop}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
 
 variable (st N T SR) in
 /-- The loop's invariant: the queue still to visit `rest` (the notification waiting on it while nonempty), FL4's
@@ -84,7 +84,7 @@ def NInv (n : U64) (σ0 : Fl4SpecA64.State Unit) (q0 : List Fl4SpecA64.ObjRef) (
 
 /-- The restart tail of the dequeued head, from the state `set_thread_state t0 Restart` leaves, re-establishing the
 invariant (a separate declaration at the `stsAct` state, see `EpCancelA.restart_spine`). -/
-theorem sig_tail (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) {n : U64}
+theorem sig_tail (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) {n : U64}
     (σ0 : Fl4SpecA64.State Unit) (q0 : List Fl4SpecA64.ObjRef) {s2 : S} {σ' : Fl4SpecA64.State Unit}
     {y : Fl4SpecA64.Notification} {rest' : List U64} {t0 nx fuel1 : U64}
     (hky : σ'.kheap (specPtr n) = some (.notification y))
@@ -152,7 +152,7 @@ theorem sig_tail (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) {n : U64}
       (by (try simp only [rrn]); rw [hrr]; exact hres) (hfail hw')⟩, rfl⟩
 
 /-- **One dequeue-and-restart step of the loop** (FL4's step after the successor read). -/
-theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) {n : U64}
+theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) {n : U64}
     (hn : n ∈ N) (σ0 : Fl4SpecA64.State Unit) (q0 : List Fl4SpecA64.ObjRef) {s : S} {σ' : Fl4SpecA64.State Unit}
     {y : Fl4SpecA64.Notification} {rest' : List U64} {t0 nx fuel1 : U64}
     (hR : NtfnStateRel N T (L.mem s) σ') (hSR : SR s σ') (hky : σ'.kheap (specPtr n) = some (.notification y))
@@ -203,7 +203,7 @@ theorem sig_deq (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : 
 
 set_option maxHeartbeats 4000000 in
 /-- **The loop of `cancel_all_signals`** on `NtfnStateRel ∧ SR`. -/
-theorem sig_loop (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
+theorem sig_loop (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
     {n : U64} (hn : n ∈ N) (σ0 : Fl4SpecA64.State Unit) (q0 : List Fl4SpecA64.ObjRef) (x0 : S × U64 × U64)
     (h0 : NInv st N T SR n σ0 q0 x0) :
     notification.cancel_all_signals_loop st x0.1 n x0.2.1 x0.2.2 ⦃ s' =>
@@ -252,7 +252,7 @@ theorem sig_loop (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP :
 
 set_option maxHeartbeats 4000000 in
 /-- **`cancel_all_signals` refines `cancel_all_signals`** on `NtfnStateRel ∧ SR`, the spec not failing. -/
-theorem cancel_all_signals_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
+theorem cancel_all_signals_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
     (s : S) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N)
     (hon : ∀ z, σ.kheap (specPtr n) = some (.notification z) → ∀ t ∈ T, specPtr t ∈ z.ntfnObj.ntfnQueue →
       L.mem s (affA t) = L.cpu s) :

@@ -157,7 +157,7 @@ theorem NtfnObjRel.queue {m : U64 → U64} {T : Set U64} {n : U64} {o : Fl4SpecA
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
-  {SR : S → Fl4SpecA64.State Unit → Prop}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
 
 /-- Receiving from an active notification: the badge register and the
 notification after the two writes, related to the spec's. -/
@@ -187,7 +187,7 @@ theorem recv_active_prefix (hP : NPlaced T N) {s : S} {σ : Fl4SpecA64.State Uni
 
 /-- **Receive on an active notification**: the badge goes to the badge
 register, the notification becomes idle, then the scheduler tail. -/
-theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
+theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N) {x : Fl4SpecA64.Notification}
     (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge} (hact : x.ntfnObj = .activeNtfn b0)
@@ -236,7 +236,7 @@ theorem receive_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
 /-- **`complete_signal` on an active notification** (bound notification at
 the end of a receive): as the active receive, with `complete_signal`'s
 tail. -/
-theorem complete_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
+theorem complete_signal_active (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N) {x : Fl4SpecA64.Notification}
     (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge} (hact : x.ntfnObj = .activeNtfn b0)
@@ -307,7 +307,7 @@ theorem receiveSignalBlocked_eq {σ : Fl4SpecA64.State Unit} {t n : Fl4SpecA64.O
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
-  {SR : S → Fl4SpecA64.State Unit → Prop}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
 
 theorem tsCode_six {ts : Fl4SpecA64.ThreadState} (h : tsCode ts = 6) : ∃ m, ts = .blockedOnNotification m :=
   tsCode_six' h
@@ -439,7 +439,7 @@ theorem block_step {σ σ2 : Fl4SpecA64.State Unit} {t n : U64} {x : Fl4SpecA64.
 /-- **The blocking receive after `schedule_tcb`**: the priority-ordered insertion, the notification made waiting,
 then `maybe_return_sched_context` (`σ2`: the spec state `set_thread_state` leaves; a separate declaration, so the
 kernel checks it apart from the state-word part, see `wake_spine`). -/
-theorem block_tail (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
+theorem block_tail (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
     (s s2 s3 : S) (a : A) (σ σ2 : Fl4SpecA64.State Unit) {t n : U64} (ht : t ∈ T) (hn : n ∈ N)
     {x : Fl4SpecA64.Notification} {xt : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr n) = some (.notification x))
     (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (hna : ∀ b, x.ntfnObj ≠ .activeNtfn b)
@@ -492,7 +492,7 @@ theorem block_tail (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP
   exact ⟨hnf, σ', hm, hR4.frame hP hf hv, hS⟩
 
 /-- **Blocking receive** on an idle or waiting notification. -/
-theorem receive_signal_block (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N)
+theorem receive_signal_block (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hnb : ∀ m, xt.tcbState ≠ .blockedOnNotification m)

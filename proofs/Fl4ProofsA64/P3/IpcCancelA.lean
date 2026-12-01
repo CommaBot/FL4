@@ -321,7 +321,7 @@ theorem cancelIpc_recv_out {σ : State Unit} {t e : ObjRef} {x : Tcb} (hk : σ.k
 end Spec
 
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
-  {SR : S → Fl4SpecA64.State Unit → Prop}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
 
 /-- A TCB whose state word is not 3 / 4 is in no endpoint queue. -/
 theorem notqE_of_code {m : U64 → U64} {σ : Fl4SpecA64.State Unit} (hR : EpStateRel T E R Bf m σ) {t : U64}
@@ -351,7 +351,7 @@ theorem stA_ew (hP : EPlaced T E R Bf) {t : U64} (ht : t ∈ T) : EWrite T E R B
 
 /-- **`set_thread_state t Inactive`** of a TCB in no queue keeps both relations (`SR` after the state word from the
 caller's `stable`). -/
-theorem set_thread_state_both (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR)
+theorem set_thread_state_both (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR)
     (hP : IPlacedA N T E R Bf) (s : S) (σ : Fl4SpecA64.State Unit) (hRN : NtfnStateRel N T (L.mem s) σ)
     (hRE : EpStateRel T E R Bf (L.mem s) σ) {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
@@ -403,7 +403,7 @@ theorem clear_both (hP : IPlacedA N T E R Bf) (s : S) (σ : Fl4SpecA64.State Uni
 /-! ## The notification arm -/
 
 /-- `cancel_signal` after the fault clear (separate declaration at the post-dequeue state). -/
-theorem cancel_signal_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR)
+theorem cancel_signal_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR)
     (hP : IPlacedA N T E R Bf) (s1 : S) (σ1 : Fl4SpecA64.State Unit) (hRN1 : NtfnStateRel N T (L.mem s1) σ1)
     (hRE1 : EpStateRel T E R Bf (L.mem s1) σ1) (hS1 : SR s1 σ1) {t : U64} (ht : t ∈ T) {x1 : Fl4SpecA64.Tcb}
     (hk1 : σ1.kheap (specPtr t) = some (.tcb x1)) {n : U64} (hn : n ∈ N)
@@ -460,7 +460,7 @@ theorem cancel_signal_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T 
   exact setThreadState_eq _ hk2
 
 /-- **The notification arm of `cancel_ipc`** after the fault clear and the state read. -/
-theorem ntfn_arm (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR)
+theorem ntfn_arm (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR)
     (hP : IPlacedA N T E R Bf) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hRN : NtfnStateRel N T (L.mem s) σ)
     (hRE : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x)) {n : U64} (hn : n ∈ N)
@@ -495,7 +495,7 @@ theorem ntfn_arm (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hOE 
 
 /-- `set_thread_state t Inactive` after endpoint writes from `(s0, σ0)` that changed no other TCB, of a thread blocked
 on an endpoint at `σ0`: both relations, one `stable` step (`NoBlockE` branch 3). -/
-theorem final_inactiveI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
+theorem final_inactiveI (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
     {s0 : S} {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) (s : S) (σ : Fl4SpecA64.State Unit)
     (hRN : NtfnStateRel N T (L.mem s) σ) (hR : EpStateRel T E R Bf (L.mem s) σ)
     (hW0 : WritesIn st s0 s (EWrite T E R Bf)) (hS0 : EpStep σ0 σ)
@@ -515,7 +515,7 @@ theorem final_inactiveI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R
       (NoBlockE.only hk0 (by rw [updK_kheap, Function.update_self]) (hO0.updP _) (Or.inr (Or.inr ⟨rfl, hblk⟩)))
 
 /-- The receive arm's second `set_thread_state t Inactive`, from the state `reply_unlink` leaves. -/
-theorem reply_secondI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
+theorem reply_secondI (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
     (a : A) {s4 : S} {σ3 : Fl4SpecA64.State Unit} {t : U64} (ht : t ∈ T) {x3 : Fl4SpecA64.Tcb}
     (hk3 : σ3.kheap (specPtr t) = some (.tcb x3))
     (hq3 : ∀ e ∈ E, ∀ z, σ3.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
@@ -546,7 +546,7 @@ theorem reply_secondI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R B
 
 /-- `reply_unlink` of a receiver whose reply points back to it, after endpoint writes from `(s0, σ0)`: both
 relations. -/
-theorem reply_unlink_relI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
+theorem reply_unlink_relI (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
     {s0 : S} {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (hRN2 : NtfnStateRel N T (L.mem s2) σ2) (hR2 : EpStateRel T E R Bf (L.mem s2) σ2)
     (hW02 : WritesIn st s0 s2 (EWrite T E R Bf)) (hS02 : EpStep σ0 σ2)
@@ -586,7 +586,7 @@ theorem reply_unlink_relI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E
     ht hk0 hk3 (hO2.updO _ fun _ h => by cases h) hblk hq3 h6
 
 /-- The receive arm with a reply object, after the dequeue: both relations. -/
-theorem reply_armI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
+theorem reply_armI (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
     (a : A) {s0 : S} {σ0 : Fl4SpecA64.State Unit} (hSR0 : SR s0 σ0) {s2 : S} {σ2 : Fl4SpecA64.State Unit}
     (hRN2 : NtfnStateRel N T (L.mem s2) σ2) (hR2 : EpStateRel T E R Bf (L.mem s2) σ2)
     (hW02 : WritesIn st s0 s2 (EWrite T E R Bf)) (hS02 : EpStep σ0 σ2)
@@ -636,7 +636,7 @@ def epArmProg {S A : Type} (st : machine.Store S) [L : LawfulStore st] (s : S) (
     ok (s4, a)
 
 /-- **The send / receive arm of `cancel_ipc`** after the fault clear and the state read `w`: both relations. -/
-theorem ep_armI (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
+theorem ep_armI (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR) (hP : IPlacedA N T E R Bf)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) {e : U64} (he : e ∈ E)
     {z : Fl4SpecA64.Endpoint} (hkz : σ.kheap (specPtr e) = some (.endpoint z)) (hq : specPtr t ∈ z.epQueue)
@@ -730,7 +730,7 @@ set_option maxHeartbeats 4000000 in
 /-- **`cancel_ipc` refines l4v `cancel_ipc` on both IPC relations** (every state but `BlockedOnReply`), from `RepOKA`
 and the case / placement hypotheses `hE` / `hN` (the endpoint or notification the thread is blocked on is tracked and
 holds it in its queue). -/
-theorem cancel_ipc_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR)
+theorem cancel_ipc_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR)
     (hP : IPlacedA N T E R Bf) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
     (hRN : NtfnStateRel N T (L.mem s) σ) (hRE : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
@@ -821,7 +821,7 @@ subsystems' part, as x86's `SRT … SRE`), from the case / placement facts `hX` 
 related state (x86 `CancelRecvHyp`: `RepOKA`, its block word in `E`, the endpoint holding it in its queue). The thread
 is `Inactive` after, and `RelIfBound` (from `SchedOpsEA.rd` before, a receiver being in `inClassR`) is kept by the
 spec's steps (`cancelIpc_recv_out`, `RelIfBound.keep`). IPC thus discharges the field at the join; MCS never sees it. -/
-theorem cancelIpc_of_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hOE : SchedOpsEA st T E R Bf SR)
+theorem cancelIpc_of_rel (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hOE : SchedOpsEA st T E R Bf SR)
     (hP : IPlacedA N T E R Bf)
     (hX : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → EpStateRel T E R Bf (L.mem s) σ →
       SR s σ → t ∈ T → σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.receiveBlocked x.tcbState = true →

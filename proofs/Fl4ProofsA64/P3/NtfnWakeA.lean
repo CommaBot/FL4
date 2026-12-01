@@ -17,6 +17,12 @@ From states related by `NtfnStateRel` and `SR`, the spec does not fail and every
 (gen 7, ruling item 3) The woken thread is on the current core (`hon`, at the entry state: `SchedOpsA.wakeTail`'s
 local-core precondition, carried to the tail by the law `SchedOpsA.coreKeep`).
 
+(gen 8, ruling Q1) The donation clause `DL s n` (`SchedOpsA`'s `donLocal`) is taken at the entry state (`hdl` of
+`send_signal_waiting` / `send_signal_idle_bound_recv`) and carried to `wakeTail` by one `SchedOpsA.donLocalKeep` in
+`wake_after_state`: the notification's SC word is kept (`nsc_word`: `NtfnRel1.sc` at both ends) because the spec keeps
+its SC pointer on the way (`NScK`: the dequeue, the TCB writes, `set_thread_state_act`, and `cancel_ipc` of the bound
+receiver, `cancelIpc_recv_nscK`, every outcome of which writes only the TCB, the endpoint and the reply: `NKeep`).
+
 Kernel cost: the wake-up is split at the spec state `set_thread_state` leaves (`wake_spine` / `wake_from_state` /
 `wake_after_state`): checked as one term, the composite proof's kernel check ran away in memory (> 20 GiB; the
 `stsAct` state names `specPtr t`); each part checks in a few GiB.
@@ -40,13 +46,194 @@ theorem specWake_eq {σ : Fl4SpecA64.State Unit} {t n : Fl4SpecA64.ObjRef} {x : 
   unfold specWake
   rw [nd_bind_one (setThreadState_eq _ hk), nd_bind_one (asUser_setRegister_eq _ _ hk2)]
 
+/-! ## (gen 8) The notifications' SC pointers along the spec's steps (the donation clause) -/
+
+section NSc
+open Fl4SpecA64
+
+/-- (gen 8) Every notification of `σ` is one of `σ'`, with the same SC pointer. -/
+def NScK (σ σ' : State Unit) : Prop :=
+  ∀ p z, σ.kheap p = some (.notification z) → ∃ z', σ'.kheap p = some (.notification z') ∧ z'.ntfnSc = z.ntfnSc
+
+theorem NScK.refl (σ : State Unit) : NScK σ σ := fun _ z h => ⟨z, h, rfl⟩
+
+theorem NScK.trans {σ1 σ2 σ3 : State Unit} (h1 : NScK σ1 σ2) (h2 : NScK σ2 σ3) : NScK σ1 σ3 := fun p z h => by
+  obtain ⟨z2, h2', e2⟩ := h1 p z h
+  obtain ⟨z3, h3, e3⟩ := h2 p z2 h2'
+  exact ⟨z3, h3, e3.trans e2⟩
+
+theorem NScK.of_kheap {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : NScK σ σ' := fun _ z hp => ⟨z, h ▸ hp, rfl⟩
+
+/-- Writing over an object that is not a notification. -/
+theorem NScK.upd {σ : State Unit} {p : ObjRef} (hp : ∀ z, σ.kheap p ≠ some (.notification z)) (o : KernelObject) :
+    NScK σ (updK σ p o) := fun q z hq => by
+  have hqp : q ≠ p := fun e => hp z (e ▸ hq)
+  exact ⟨z, by rw [updK_kheap, Function.update_of_ne hqp, hq], rfl⟩
+
+/-- Replacing a notification by one with the same SC pointer. -/
+theorem NScK.updN {σ : State Unit} {p : ObjRef} {x : Notification} (hp : σ.kheap p = some (.notification x))
+    (y : Notification) (hy : y.ntfnSc = x.ntfnSc) : NScK σ (updK σ p (.notification y)) := fun q z hq => by
+  by_cases e : q = p
+  · subst e
+    rw [hp] at hq; cases hq
+    exact ⟨y, by rw [updK_kheap, Function.update_self], hy⟩
+  · exact ⟨z, by rw [updK_kheap, Function.update_of_ne e, hq], rfl⟩
+
+/-- (gen 8) Every outcome of `m` keeps `NScK`. -/
+def NKeep {α : Type} (m : SMonad Unit α) : Prop := ∀ σ r, r ∈ (m σ).1 → NScK σ r.2
+
+theorem nk_bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (hm : NKeep m)
+    (hf : ∀ a, NKeep (f a)) : NKeep (m >>= f) := fun σ r hr => by
+  rw [nd_bind_apply'] at hr
+  obtain ⟨x, hx, hr⟩ := hr
+  exact (hm σ x hx).trans (hf x.1 x.2 r hr)
+
+theorem nk_pure {α : Type} (a : α) : NKeep (pure a : SMonad Unit α) := fun σ r hr => by
+  have e : r = (a, σ) := hr
+  rw [e]; exact NScK.refl σ
+
+theorem nk_fail {α : Type} : NKeep (Fl4Spec.NonDet.fail : SMonad Unit α) := fun _ _ hr => hr.elim
+
+theorem nk_assert (P : Prop) : NKeep (Fl4Spec.NonDet.assert P : SMonad Unit Unit) := fun σ r hr => by
+  have e : P ∧ r = ((), σ) := hr
+  rw [e.2]; exact NScK.refl σ
+
+theorem nk_getsThe {α : Type} (f : State Unit → Option α) : NKeep (Fl4Spec.NonDet.getsThe f) := fun σ r hr => by
+  have h : r ∈ (Fl4Spec.NonDet.assertOpt (f σ) σ).1 := hr
+  cases e : f σ with
+  | none => rw [e] at h; exact h.elim
+  | some a =>
+    rw [e] at h
+    have e' : r = (a, σ) := h
+    rw [e']; exact NScK.refl σ
+
+theorem nk_getSimpleKo {α : Type} [Nonempty α] (C : α → KernelObject) (p : ObjRef) :
+    NKeep (getSimpleKo (Z := Unit) C p) := by
+  unfold getSimpleKo
+  refine nk_bind (nk_getsThe _) fun k => nk_bind (nk_assert _) fun _ => ?_
+  split
+  · exact nk_pure _
+  · exact nk_fail
+
+/-- `set_object` never writes over a notification unless it writes one (`aType` checked). -/
+theorem nk_setObject {p : ObjRef} {o : KernelObject} (ho : aType o ≠ .aNTFN) :
+    NKeep (setObject (Z := Unit) p o) := fun σ r hr => by
+  cases hk : σ.kheap p with
+  | none =>
+    unfold setObject at hr
+    rw [nd_bind_apply'] at hr
+    obtain ⟨x, hx, -⟩ := hr
+    have h : x ∈ (Fl4Spec.NonDet.assertOpt (σ.kheap p) σ).1 := hx
+    rw [hk] at h; exact h.elim
+  | some k =>
+    by_cases ht : aType k = aType o
+    · rw [setObject_eq hk ht] at hr
+      have e : r = ((), updK σ p o) := hr
+      rw [e]
+      refine NScK.upd (fun z hz => ho ?_) o
+      rw [hk] at hz; cases hz; exact ht.symm
+    · unfold setObject at hr
+      rw [nd_bind_apply', getObject_eq hk] at hr
+      obtain ⟨x, hx, hr⟩ := hr
+      have e : x = (k, σ) := hx
+      subst e
+      rw [nd_bind_apply'] at hr
+      obtain ⟨y, hy, -⟩ := hr
+      have hy' : aType k = aType o ∧ y = ((), σ) := hy
+      exact absurd hy'.1 ht
+
+theorem nk_setSimpleKo {α : Type} [Nonempty α] (C : α → KernelObject) (p : ObjRef) (v : α)
+    (hC : aType (C v) ≠ .aNTFN) : NKeep (setSimpleKo (Z := Unit) C p v) := by
+  unfold setSimpleKo
+  exact nk_bind (nk_getsThe _) fun _ => nk_bind (nk_assert _) fun _ =>
+    nk_bind (nk_assert _) fun _ => nk_setObject hC
+
+theorem nk_threadSet (f : Tcb → Tcb) (t : ObjRef) : NKeep (threadSet (Z := Unit) f t) := by
+  unfold threadSet
+  exact nk_bind (nk_getsThe _) fun _ => nk_setObject (by simp [aType])
+
+theorem nk_threadGet {γ : Type} (f : Tcb → γ) (t : ObjRef) : NKeep (threadGet (Z := Unit) f t) := by
+  unfold threadGet
+  exact nk_bind (nk_getsThe _) fun _ => nk_pure _
+
+theorem nk_setThreadState (t : ObjRef) (ts : ThreadState) : NKeep (setThreadState (Z := Unit) t ts) := by
+  unfold setThreadState
+  refine nk_bind (nk_threadSet _ _) fun _ σ r hr => ?_
+  rw [setThreadStateAct_eq] at hr
+  have e : r = ((), stsAct σ t) := hr
+  rw [e]; exact NScK.of_kheap (stsAct_kheap σ t)
+
+theorem nk_tcbEpDequeue (t e : ObjRef) : NKeep (tcbEpDequeue (Z := Unit) t e) := by
+  unfold tcbEpDequeue
+  exact nk_bind (nk_getSimpleKo _ _) fun _ => nk_bind (nk_pure _) fun _ =>
+    nk_bind (nk_assert _) fun _ => nk_bind (nk_pure _) fun _ => nk_bind (nk_pure _) fun _ =>
+      nk_setSimpleKo _ _ _ (by simp [aType])
+
+theorem nk_replyUnlinkTcb (t r : ObjRef) : NKeep (replyUnlinkTcb (Z := Unit) t r) := by
+  unfold replyUnlinkTcb
+  exact nk_bind (nk_getSimpleKo _ _) fun _ => nk_bind (nk_assert _) fun _ =>
+    nk_bind (nk_threadGet _ _) fun _ => nk_bind (nk_assert _) fun _ =>
+      nk_bind (nk_bind (nk_getSimpleKo _ _) fun _ => nk_setSimpleKo _ _ _ (by simp [aType])) fun _ =>
+        nk_setThreadState _ _
+
+theorem nk_blockedCancelIpc (ts : ThreadState) (t : ObjRef) (ro : Option ObjRef) :
+    NKeep (blockedCancelIpc (Z := Unit) ts t ro) := by
+  cases ro with
+  | none =>
+    unfold blockedCancelIpc
+    first
+      | exact nk_bind (nk_getsThe _) fun _ => nk_bind (nk_tcbEpDequeue _ _) fun _ => nk_setThreadState _ _
+      | exact nk_bind (nk_getsThe _) fun _ => nk_bind (nk_tcbEpDequeue _ _) fun _ =>
+          nk_bind (nk_pure _) fun _ => nk_setThreadState _ _
+  | some r =>
+    unfold blockedCancelIpc
+    exact nk_bind (nk_getsThe _) fun _ => nk_bind (nk_tcbEpDequeue _ _) fun _ =>
+      nk_bind (nk_replyUnlinkTcb _ _) fun _ => nk_setThreadState _ _
+
+/-- (gen 8) **`cancel_ipc` of a receiver keeps every notification and its SC pointer** (it writes the TCB, the
+endpoint and the reply only). -/
+theorem cancelIpc_recv_nscK {σ σ' : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    (hrb : receiveBlocked x.tcbState = true) (hc : cancelIpc (Z := Unit) t σ = ({((), σ')}, False)) : NScK σ σ' := by
+  obtain ⟨e, ro, d, hst⟩ : ∃ e ro d, x.tcbState = .blockedOnReceive e ro d := by
+    generalize x.tcbState = ts at hrb ⊢
+    cases ts <;> first | exact ⟨_, _, _, rfl⟩ | simp [receiveBlocked] at hrb
+  have h1 : cancelIpc (Z := Unit) t σ =
+      blockedCancelIpc (Z := Unit) x.tcbState t ro (updK σ t (.tcb { x with tcbFault := none })) := by
+    unfold cancelIpc
+    rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (threadSet_eq _ hk), hst]
+  have hmem : ((), σ') ∈ (cancelIpc (Z := Unit) t σ).1 := by rw [hc]; rfl
+  rw [h1] at hmem
+  exact (NScK.upd (fun z h => by rw [hk] at h; cases h) _).trans (nk_blockedCancelIpc _ _ _ _ _ hmem)
+
+end NSc
+
+theorem optRef_inj {a b : U64} (h : optRef a = optRef b) : a = b := by
+  by_cases ha : a = 0#u64 <;> by_cases hb : b = 0#u64
+  · rw [ha, hb]
+  · simp [optRef, ha, hb] at h
+  · simp [optRef, ha, hb] at h
+  · simp only [optRef, ha, hb, ↓reduceIte, Option.some.injEq] at h
+    exact specPtr_inj h
+
+/-- (gen 8) **The notification's SC word is kept** between two related states whose spec states agree on its SC
+pointer (`NtfnRel1.sc` at both ends). -/
+theorem nsc_word {N T : Set U64} {m m' : U64 → U64} {σ σ' : Fl4SpecA64.State Unit} (hR : NtfnStateRel N T m σ)
+    (hR' : NtfnStateRel N T m' σ') {n : U64} (hn : n ∈ N) (hK : NScK σ σ') : m' (nScA n) = m (nScA n) := by
+  obtain ⟨x, hx, hr⟩ := hR.ntfn n hn
+  obtain ⟨x', hx', hr'⟩ := hR'.ntfn n hn
+  obtain ⟨z', hz', e⟩ := hK _ _ hx
+  rw [hx'] at hz'; cases hz'
+  have h := hr'.sc
+  rw [e, hr.sc] at h
+  exact optRef_inj h.symm
+
 section Wake
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
-  {SR : S → Fl4SpecA64.State Unit → Prop}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
 
 /-- (gen 5) The state word of a TCB in no notification queue, set to a state blocked on no notification (`code`),
 for a step that blocks no thread: related, and `SR` kept. -/
-theorem set_thread_state_ntfn (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S)
+theorem set_thread_state_ntfn (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue)
@@ -77,7 +264,7 @@ theorem set_thread_state_ntfn (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar 
 
 /-- The state word of a TCB in no notification queue, set to running:
 related, and `SR` kept. -/
-theorem set_thread_state_running (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S)
+theorem set_thread_state_running (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue)
@@ -90,11 +277,12 @@ theorem set_thread_state_running (hH : SchedHypsA st N T SR) (hO : SchedOpsA st 
 
 /-- The wake-up after the state word: the badge register, then the scheduler tail (`σ2`: the spec state after
 `set_thread_state t Running`). -/
-theorem wake_after_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s2 : S)
+theorem wake_after_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s2 : S)
     (a : A) (σ2 : Fl4SpecA64.State Unit) (hR2 : NtfnStateRel N T (L.mem s2) σ2) (hSR2 : SR s2 σ2) {t n : U64}
     (ht : t ∈ T) (hn : n ∈ N) {x : Fl4SpecA64.Tcb} (hk2 : σ2.kheap (specPtr t) = some (.tcb x))
     (hrun : x.tcbState = .running) (hNQ : NotQueued σ2 (specPtr t)) (badge : U64)
-    (hon : L.mem s2 (affA t) = L.cpu s2) :
+    (hon : L.mem s2 (affA t) = L.cpu s2) {s0 : S} {σ0 : Fl4SpecA64.State Unit}
+    (hR0 : NtfnStateRel N T (L.mem s0) σ0) (hSR0 : SR s0 σ0) (hdl : DL s0 n) (hK : NScK σ0 σ2) :
     (do
       let s3 ← obj.Tcb.set_reg st t s2 layout.reg.BADGE badge
       rustWakeTail st ar s3 a t n) ⦃ r =>
@@ -110,17 +298,22 @@ theorem wake_after_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T S
       some (.tcb (setReg x Fl4SpecA64.badge_register badge.bv)) := by rw [updK_kheap, Function.update_self]
   have hNQ3 : NotQueued (updK σ2 (specPtr t) (.tcb (setReg x Fl4SpecA64.badge_register badge.bv))) (specPtr t) :=
     hNQ
+  have hK3 : NScK σ0 (updK σ2 (specPtr t) (.tcb (setReg x Fl4SpecA64.badge_register badge.bv))) :=
+    hK.trans (NScK.upd (fun z h => by rw [hk2] at h; cases h) _)
   refine WP.spec_mono (hO.wakeTail _ a _ t n _ hR3 hSR3 ht hn hk3 hrun hNQ3
-    ((hO.coreKeep _ _ _ _ hSR2 hSR3).onCore ht hon)) ?_
+    ((hO.coreKeep _ _ _ _ hSR2 hSR3).onCore ht hon)
+    (hO.donLocalKeep _ _ _ _ n hn hR0 hR3 hSR0 hSR3 (nsc_word hR0 hR3 hn hK3) hdl)) ?_
   rintro r ⟨hnf, σ', hmem, hf, hv, hS⟩
   exact ⟨hnf, σ', hmem, hR3.frame hP hf hv, hS⟩
 
 /-- The wake-up after `set_thread_state t Running`, at the spec state that operation leaves (its `NotQueued` and
 TCB facts from `σ`'s). -/
-theorem wake_from_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S) (a : A)
+theorem wake_from_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hSR : SR s σ) {t n : U64} (ht : t ∈ T)
     (hn : n ∈ N) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (badge : U64)
-    (hnr : Fl4SpecA64.runnable x.tcbState = false) (hon : L.mem s (affA t) = L.cpu s) (s2 : S)
+    (hnr : Fl4SpecA64.runnable x.tcbState = false) (hon : L.mem s (affA t) = L.cpu s) {s0 : S}
+    {σ0 : Fl4SpecA64.State Unit} (hR0 : NtfnStateRel N T (L.mem s0) σ0) (hSR0 : SR s0 σ0) (hdl : DL s0 n)
+    (hK : NScK σ0 σ) (s2 : S)
     (hR2 : NtfnStateRel N T (L.mem s2) (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running }))
       (specPtr t)))
     (hSR2 : SR s2 (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t))) :
@@ -138,11 +331,12 @@ theorem wake_from_state (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR
   have hk2 : (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := .running })) (specPtr t)).kheap (specPtr t) =
       some (.tcb { x with tcbState := .running }) := by rw [stsAct_kheap, updK_kheap, Function.update_self]
   exact wake_after_state hH hO hP s2 a _ hR2 hSR2 ht hn hk2 rfl hNQ badge
-    ((hO.coreKeep _ _ _ _ hSR hSR2).onCore ht hon)
+    ((hO.coreKeep _ _ _ _ hSR hSR2).onCore ht hon) hR0 hSR0 hdl
+    (hK.trans ((NScK.upd (fun z h => by rw [hk] at h; cases h) _).trans (NScK.of_kheap (stsAct_kheap _ _))))
 
 /-- The wake-up up to the state word, with the rest (`wake_from_state`) as a parameter: a separate declaration, so
 the kernel checks the two halves independently (checked together, the composite term's check ran away in memory). -/
-theorem wake_spine (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S) (a : A)
+theorem wake_spine (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t n : U64} (ht : t ∈ T)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue) (badge : U64)
@@ -167,22 +361,24 @@ theorem wake_spine (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP
   exact hcut s2 hR2 hSR2
 
 /-- The wake-up of a TCB in no notification queue refines the spec's. -/
-theorem wake_refines (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S) (a : A)
+theorem wake_refines (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {t n : U64} (ht : t ∈ T)
     (hn : n ∈ N) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ n ∈ N, ∀ z, σ.kheap (specPtr n) = some (.notification z) → (specPtr t) ∉ z.ntfnObj.ntfnQueue) (badge : U64)
     (hcls : inClassR x.tcbState x.tcbFault ∨ RelIfBound σ (specPtr t)) (hnr : Fl4SpecA64.runnable x.tcbState = false)
-    (hni : x.tcbState ≠ .idleThreadState) (hon : L.mem s (affA t) = L.cpu s) :
+    (hni : x.tcbState ≠ .idleThreadState) (hon : L.mem s (affA t) = L.cpu s) {s0 : S}
+    {σ0 : Fl4SpecA64.State Unit} (hR0 : NtfnStateRel N T (L.mem s0) σ0) (hSR0 : SR s0 σ0) (hdl : DL s0 n)
+    (hK : NScK σ0 σ) :
     rustWake st ar s a t n badge ⦃ r => ¬ (specWake (specPtr t) (specPtr n) badge.bv σ).2 ∧
       ∃ σ', ((), σ') ∈ (specWake (specPtr t) (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ :=
   wake_spine hH hO hP s a σ hR hSR ht hk hq badge hcls hni
-    (fun s2 hR2 hSR2 => wake_from_state hH hO hP s a σ hSR ht hn hk badge hnr hon s2 hR2 hSR2)
+    (fun s2 hR2 hSR2 => wake_from_state hH hO hP s a σ hSR ht hn hk badge hnr hon hR0 hSR0 hdl hK s2 hR2 hSR2)
 
 end Wake
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {N T : Set U64}
-  {SR : S → Fl4SpecA64.State Unit → Prop}
+  {SR : S → Fl4SpecA64.State Unit → Prop} {DL : S → U64 → Prop}
 
 /-- The spec's notification after dequeuing `d` from the waiting queue
 `xs`. -/
@@ -260,11 +456,11 @@ theorem rel_after_dequeue {s s1 : S} {σ : Fl4SpecA64.State Unit}
 theorem the_head {α : Type} [Nonempty α] (a : α) (l : List α) : Fl4SpecA64.the (a :: l).head? = a := rfl
 
 /-- **Waiting**: the first waiter is woken with the badge. -/
-theorem send_signal_waiting (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S) (a : A)
+theorem send_signal_waiting (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N)
     {x : Fl4SpecA64.Notification} (hk : σ.kheap (specPtr n) = some (.notification x)) {q : List Fl4SpecA64.ObjRef}
     (hw : x.ntfnObj = .waitingNtfn q) (badge : U64)
-    (hon : ∀ d ∈ T, specPtr d ∈ q → L.mem s (affA d) = L.cpu s) :
+    (hon : ∀ d ∈ T, specPtr d ∈ q → L.mem s (affA d) = L.cpu s) (hdl : DL s n) :
     notification.send_signal st ar s a n badge ⦃ r => ¬ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
   have hx := hR.at_ntfn hn hk
@@ -326,16 +522,17 @@ theorem send_signal_waiting (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N 
       exact tsCode_six' this.symm
     rw [hm]; exact fun h => by cases h
   exact wake_refines hH hO hP s1 a σ1 hR1 hSR1 hdT hn hk1 hq1 badge hcls hnr hni
-    ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hdT (hon d hdT (by simp)))
+    ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hdT (hon d hdT (by simp))) hR hSR hdl
+    (NScK.updN hk (afterDequeue x d) rfl)
 
 /-- **Idle, bound TCB blocked on a receive**: its IPC is cancelled, then it
 is woken with the badge. -/
-theorem send_signal_idle_bound_recv (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR) (hP : NPlaced T N) (s : S) (a : A)
+theorem send_signal_idle_bound_recv (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N)
     {x : Fl4SpecA64.Notification} (hk : σ.kheap (specPtr n) = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
     {t : Fl4SpecA64.ObjRef} {tcb : Fl4SpecA64.Tcb} (hb : x.ntfnBoundTcb = some t) (hkt : σ.kheap t = some (.tcb tcb))
     (hrb : Fl4SpecA64.receiveBlocked tcb.tcbState = true) (badge : U64)
-    (hon : L.mem s (affA (L.mem s (nBoundA n))) = L.cpu s) :
+    (hon : L.mem s (affA (L.mem s (nBoundA n))) = L.cpu s) (hdl : DL s n) :
     notification.send_signal st ar s a n badge ⦃ r => ¬ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
   have hx := hR.at_ntfn hn hk
@@ -380,7 +577,8 @@ theorem send_signal_idle_bound_recv (hH : SchedHypsA st N T SR) (hO : SchedOpsA 
     rw [hin, h6] at this
     cases this
   exact wake_refines hH hO hP s1 a1 σ1 hR1 hSR1 hiT hn hk1 hq1 badge (Or.inr hrb1) (by rw [hin]; rfl)
-    (by rw [hin]; exact fun h => by cases h) ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hiT hon)
+    (by rw [hin]; exact fun h => by cases h) ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hiT hon) hR hSR hdl
+    (cancelIpc_recv_nscK hkt hrb hc)
 
 
 end
