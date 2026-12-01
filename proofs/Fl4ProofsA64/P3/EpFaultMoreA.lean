@@ -410,17 +410,16 @@ theorem set_mrs_fault_userA (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State 
   exact ⟨by rw [hk4]; rfl, hI4⟩
 
 open Fl4SpecA64 in
-/-- **`set_mrs_fault` of a timeout fault of a sender without SC** (x86 `set_mrs_fault_timeout`). -/
-theorem set_mrs_fault_timeoutNA (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit)
-    (hR : EpStateRel T E R Bf (L.mem s) σ) {snd rcv : U64} (hs : snd ∈ T)
-    {xs : Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs)) {b : Word}
-    (hf : xs.tcbFault = some (.timeout b)) (hsc : L.mem s (scA snd) = 0#u64) (hM : MsgLawA st Bf I rcv buf g s) :
-    faults.set_mrs_fault st ar s a snd rcv buf ⦃ r => r.1.val = g [b].length ∧ I r.2 [b] ⦄ := by
-  have hxs := hR.at_tcb hs hks
-  have hfr := hxs.faultR
-  unfold FaultRel at hfr
-  rw [hf] at hfr
-  obtain ⟨hty, hw0⟩ := hfr
+/-- The timeout arm of `set_mrs_fault`, by the sender's SC word (shared by `set_mrs_fault_timeoutNA` and
+`EpFaultTmoA`). -/
+theorem set_mrs_fault_tmo_specA (s : S) (a : A) {snd rcv buf : U64} {P : U64 × S → Prop}
+    (hty : L.mem s (tFaultA snd) = 5#u64)
+    (h0 : L.mem s (scA snd) = 0#u64 → msg.set_mr st s rcv buf 0#u64 (L.mem s (tFw0A snd)) ⦃ P ⦄)
+    (h1 : L.mem s (scA snd) ≠ 0#u64 → (do
+        let (consumed, s1) ← schedcontext.update_consumed st ar s a (L.mem s (scA snd))
+        let (len, s2) ← msg.set_mr st s1 rcv buf 0#u64 (L.mem s (tFw0A snd))
+        msg.set_mr st s2 rcv buf len consumed) ⦃ P ⦄) :
+    faults.set_mrs_fault st ar s a snd rcv buf ⦃ P ⦄ := by
   unfold faults.set_mrs_fault
   step with obj.Tcb.fault_type.spec as ⟨ty, hty'⟩
   step with obj.Tcb.fault_w0.spec as ⟨w0, hw0'⟩
@@ -434,8 +433,26 @@ theorem set_mrs_fault_timeoutNA (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : St
     if_pos (by unfold fl4_abi.consts.fault.Timeout; rfl)]
   step with obj.Tcb.sc.spec as ⟨i, hi⟩
   subst hi
-  rw [eq_of_spec_fd (obj.Sc.is_null.spec _), bind_ok, hsc]
-  simp only [decide_true, ↓reduceIte]
+  rw [eq_of_spec_fd (obj.Sc.is_null.spec _), bind_ok]
+  by_cases hz : L.mem s (scA snd) = 0#u64
+  · simp only [hz, decide_true, ↓reduceIte]
+    exact h0 hz
+  · simp only [decide_eq_false hz, Bool.false_eq_true, ↓reduceIte]
+    exact h1 hz
+
+open Fl4SpecA64 in
+/-- **`set_mrs_fault` of a timeout fault of a sender without SC** (x86 `set_mrs_fault_timeout`). -/
+theorem set_mrs_fault_timeoutNA (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit)
+    (hR : EpStateRel T E R Bf (L.mem s) σ) {snd rcv : U64} (hs : snd ∈ T)
+    {xs : Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs)) {b : Word}
+    (hf : xs.tcbFault = some (.timeout b)) (hsc : L.mem s (scA snd) = 0#u64) (hM : MsgLawA st Bf I rcv buf g s) :
+    faults.set_mrs_fault st ar s a snd rcv buf ⦃ r => r.1.val = g [b].length ∧ I r.2 [b] ⦄ := by
+  have hxs := hR.at_tcb hs hks
+  have hfr := hxs.faultR
+  unfold FaultRel at hfr
+  rw [hf] at hfr
+  obtain ⟨hty, hw0⟩ := hfr
+  refine set_mrs_fault_tmo_specA s a hty (fun _ => ?_) (fun h => absurd hsc h)
   refine WP.spec_mono (hM.set _ _ hM.start 0#u64 rfl (by decide) (L.mem s (tFw0A snd))) ?_
   rintro ⟨k, s1⟩ ⟨hk, hI⟩
   rw [hw0, List.nil_append] at hI
