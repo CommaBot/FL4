@@ -156,7 +156,8 @@ theorem maybe_donate_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
     rfl
 
 /-- **The wake-up's switch step** for a target on the current core: `is_schedulable` then `possible_switch_to`
-refines `gets (schedulable t)` then `when … possible_switch_to t` (single spec outcome, heap kept). -/
+refines `gets (schedulable t)` then `when … possible_switch_to t` (single spec outcome, heap kept; gen 10: FL4 writes
+in `SWrA`). -/
 theorem switch_if_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hst : StEqA Z.T (L.mem s) σ) :
@@ -166,18 +167,19 @@ theorem switch_if_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U
       (do
         let b ← Fl4Spec.NonDet.gets (Fl4SpecA64.schedulable (Z := Unit) (specPtr t))
         Fl4Spec.NonDet.when (b = true) (Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t))) σ =
-        ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
+        ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ WritesIn st s s' (SWrA (st := st) Z s) ∧
+        SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
   rw [is_schedulable_eqA, bind_ok, schedulable_eqA H.toSchedSRN ht (H.relOn ht hon) hst]
   by_cases hs : Fl4SpecA64.schedulable (specPtr t) σ = true
   · rw [if_pos hs]
     refine WP.spec_mono (possible_switch_to_refinesA H t ht hon (schedulable_partsA hs).1 hst) ?_
-    rintro s' ⟨σ', Q', h1, h2, H'⟩
-    refine ⟨σ', Q', ?_, h2, H'⟩
+    rintro s' ⟨σ', Q', h1, h2, hw, H'⟩
+    refine ⟨σ', Q', ?_, h2, hw, H'⟩
     rw [nd_gets_bindSc]
     simp only [Fl4Spec.NonDet.when]
     rw [if_pos hs]; exact h1
   · rw [if_neg hs, WP.spec_ok]
-    refine ⟨σ, Z.Q, ?_, rfl, H⟩
+    refine ⟨σ, Z.Q, ?_, rfl, WritesIn.refl _ _, H⟩
     rw [nd_gets_bindSc]
     simp only [Fl4Spec.NonDet.when]
     rw [if_neg hs]; rfl

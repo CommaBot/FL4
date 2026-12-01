@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3-MCS gen 9): **`maybe_return_sched_context` refines `maybe_return_sc`** on `SchedSRA` (ruling
 01:09Z gen-9 item 1; x86 `P3/ScReturnRef`'s `maybe_return_refines`, the IPC line's `SchedOpsA.returnSc`).
 
-* **`SKeepA σ σ'`** (the spec frame of the MCS tails, ruling item 2): every object that is neither an SC nor a TCB is
+* **`SKeepA σ σ'`** (the spec frame of the MCS tails, ruling item 2; gen 10: moved to `P3/ScSWrA`): every object that is neither an SC nor a TCB is
   kept, and every TCB is kept up to its `tcbSchedContext` (this gives the IPC relations' `KView`s' heap parts:
   notifications, endpoints, replies, and each TCB's state / registers / priority / fault / bound notification).
 * **`SchedSRA.unbindA`** (x86 `SchedRel.set_tcb_sc` + `set_sc_tcb` with `v = 0`, the mirror of gen 7's `donateB`):
@@ -12,8 +12,7 @@ P3 (aarch64, A64-P3-MCS gen 9): **`maybe_return_sched_context` refines `maybe_re
   the notification's SC word, which need not be a related SC: `ScInvA.ntfnIdle` excludes the collision).
 * **`maybe_return_localA`** (x86 `maybe_return_refines`): for `t ∈ Z.T` not runnable (blocked: IPC's `BlockStep`),
   FL4's `maybe_return_sched_context n t` against l4v `maybe_return_sc n t`: single spec outcome, `SchedSRA` after
-  (new ready lists from `reschedule_required` when `t` is current), FL4 writing `t`'s `SC` word and the SC's `TCB`
-  word before the reschedule (`WritesIn`), and `SKeepA`.
+  (new ready lists from `reschedule_required` when `t` is current), and (gen 10) the frame `MFrA` (`P3/ScSWrA`).
 
 No named premise. Hypotheses: `hst` (`StEqA`, for `reschedule_required`), `hN` (`NtfnScEqA`, a projection of
 `NtfnStateRel`), `hnr` (`t` not runnable: IPC's `BlockStep` conjunct).
@@ -31,29 +30,6 @@ local notation "wa" => core.num.U64.wrapping_add
 section Spec
 open Fl4SpecA64
 
-/-- **The spec frame of the MCS tails** (module docstring). -/
-structure SKeepA (σ σ' : State Unit) : Prop where
-  obj : ∀ p o, σ.kheap p = some o → (∀ y n, o ≠ .schedContext y n) → (∀ x, o ≠ .tcb x) → σ'.kheap p = some o
-  tcb : ∀ p x, σ.kheap p = some (.tcb x) → ∃ y, σ'.kheap p = some (.tcb y) ∧
-    ∃ o, y = { x with tcbSchedContext := o }
-
-theorem SKeepA.refl (σ : State Unit) : SKeepA σ σ :=
-  ⟨fun _ _ h _ _ => h, fun _ x h => ⟨x, h, x.tcbSchedContext, rfl⟩⟩
-
-theorem SKeepA.trans {σ1 σ2 σ3 : State Unit} (h1 : SKeepA σ1 σ2) (h2 : SKeepA σ2 σ3) : SKeepA σ1 σ3 := by
-  refine ⟨fun p o hp h3 h4 => h2.obj p o (h1.obj p o hp h3 h4) h3 h4, fun p x hp => ?_⟩
-  obtain ⟨y, hy, o, rfl⟩ := h1.tcb p x hp
-  obtain ⟨z, hz, o', rfl⟩ := h2.tcb p _ hy
-  exact ⟨_, hz, o', rfl⟩
-
-theorem SKeepA.of_kheap {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : SKeepA σ σ' := by
-  refine ⟨fun p o hp _ _ => by rw [h]; exact hp, fun p x hp => ⟨x, by rw [h]; exact hp, x.tcbSchedContext, rfl⟩⟩
-
-/-- A step that keeps every object but the SCs (`UnbFrA.obj`'s shape). -/
-theorem SKeepA.of_obj {σ σ' : State Unit}
-    (h : ∀ q o, σ.kheap q = some o → (∀ y n, o ≠ .schedContext y n) → σ'.kheap q = some o) : SKeepA σ σ' :=
-  ⟨fun p o hp h3 _ => h p o hp h3, fun p x hp => ⟨x, h p _ hp (fun _ _ e => by cases e), x.tcbSchedContext, rfl⟩⟩
-
 /-- The spec state after the unbinding (`tcb_sched_context := none` at `T`, then `sc_tcb := none` at `N`). -/
 def unbStA (σ : State Unit) (N T : ObjRef) (xs : SchedContext) (ns : Nat) (xt : Tcb) : State Unit :=
   updKSc (updKSc σ T (.tcb { xt with tcbSchedContext := none })) N (.schedContext { xs with scTcb := none } ns)
@@ -70,16 +46,8 @@ theorem unbStA_kheap {σ : State Unit} {N T : ObjRef} {xs : SchedContext} {ns : 
 
 theorem SKeepA.unb {σ : State Unit} {N T : ObjRef} {xs : SchedContext} {ns : Nat} {xt : Tcb} (hNT : N ≠ T)
     (hkN : σ.kheap N = some (.schedContext xs ns)) (hkT : σ.kheap T = some (.tcb xt)) :
-    SKeepA σ (unbStA σ N T xs ns xt) := by
-  refine ⟨fun p o hp h3 h4 => ?_, fun p x hp => ?_⟩
-  · rw [unbStA_kheap hNT, if_neg (fun e => by subst e; rw [hkT] at hp; cases hp; exact h4 xt rfl),
-      if_neg (fun e => by subst e; rw [hkN] at hp; cases hp; exact h3 xs ns rfl)]
-    exact hp
-  · rw [unbStA_kheap hNT]
-    by_cases e : p = T
-    · subst e; rw [hkT] at hp; cases hp; exact ⟨_, if_pos rfl, none, rfl⟩
-    · have e2 : p ≠ N := fun e' => by subst e'; rw [hkN] at hp; cases hp
-      exact ⟨x, by rw [if_neg e, if_neg e2]; exact hp, x.tcbSchedContext, rfl⟩
+    SKeepA σ (unbStA σ N T xs ns xt) ∧ SSzA σ (unbStA σ N T xs ns xt) :=
+  SKeepA.two (unbStA_kheap hNT) hkN hkT
 
 end Spec
 
@@ -312,9 +280,7 @@ theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     (hnr : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = false) :
     notification.maybe_return_sched_context st s n t ⦃ s' => ∃ σ' Q',
       Fl4SpecA64.maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with Q := Q' } m κ s' σ' ∧ SKeepA σ σ' ∧
-      (s' = s ∨ ∃ s2, L.mem s (scA t) ∈ Z.C ∧ WritesIn st s s2 (fun b => b = scTcbA (L.mem s (scA t)) ∨ b = scA t) ∧
-        (s' = s2 ∨ sched.reschedule_required st s2 = ok s')) ⦄ := by
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ := by
   obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht
   obtain ⟨z, hkn, hzs⟩ := hN
   have hrq : specPtr t ∉ σ.releaseQueue := fun hm => by
@@ -332,10 +298,8 @@ theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     rw [nd_bind_oneSc (getNtfnSc_eqSc hkn), nd_bind_oneSc (threadGet_eqSc _ hkt), hzs, hsct]
   have none_out : Fl4SpecA64.maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ = ({((), σ)}, False) →
       ∃ σ' Q', Fl4SpecA64.maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ = ({((), σ')}, False) ∧
-        SchedSRA st { Z with Q := Q' } m κ s σ' ∧ SKeepA σ σ' ∧
-        (s = s ∨ ∃ s2, L.mem s (scA t) ∈ Z.C ∧ WritesIn st s s2 (fun b => b = scTcbA (L.mem s (scA t)) ∨ b = scA t) ∧
-          (s = s2 ∨ sched.reschedule_required st s2 = ok s)) :=
-    fun e => ⟨σ, Z.Q, e, H, SKeepA.refl σ, Or.inl rfl⟩
+        SchedSRA st { Z with Q := Q' } m κ s σ' ∧ MFrA (st := st) Z m s s σ σ' :=
+    fun e => ⟨σ, Z.Q, e, H, MFrA.refl Z m s σ⟩
   unfold notification.maybe_return_sched_context
   refine WP.spec_bind (ntfn_sc_specSc s n) ?_
   rintro i rfl
@@ -359,6 +323,9 @@ theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     obtain ⟨hw, H2⟩ := H.unbindA hscC ht hsc0 hsc_def hrq hks hkt
     have hNT : scNameA m sc ≠ specPtr t := fun e' => by rw [e', hkt] at hks; cases hks
     have hK2 := SKeepA.unb hNT hks hkt
+    have F2 : MFrA (st := st) Z m s (L.wr (L.wr s (scA t) 0#u64) (scTcbA sc) 0#u64) σ
+        (unbStA σ (scNameA m sc) (specPtr t) xs ns xt) :=
+      ⟨hw.mono fun b hb => H.toSchedSRN.mwr_two hscC ht hb, hK2.1, hK2.2⟩
     have hopt : optScA m sc = some (scNameA m sc) := by unfold optScA; rw [if_neg hsc0]; rfl
     have hpre : (do
         let scPtr ← Fl4Spec.NonDet.assertOpt (optScA m (L.mem s (nScSc n)))
@@ -407,16 +374,16 @@ theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
           by_cases e2 : u = scNameA m sc
           · rw [if_pos e2] at hx; cases hx
           · rw [if_neg e2] at hx; exact ⟨x, hx, rfl⟩
-      obtain ⟨s3, hv3, σ3, Q3, hrr, hk3, -, H3⟩ := spec_ex_fd (reschedule_required_refinesA H2 hst2)
+      obtain ⟨s3, hv3, σ3, Q3, hrr, hk3, -, hw3, H3⟩ := spec_ex_fd (reschedule_required_refinesA H2 hst2)
       rw [hv3, WP.spec_ok]
-      refine ⟨σ3, Q3, ?_, H3, hK2.trans (SKeepA.of_kheap hk3), Or.inr ⟨_, hscC, hw, Or.inr hv3⟩⟩
+      refine ⟨σ3, Q3, ?_, H3, F2.trans (MFrA.of_sw hk3 hw3) rfl rfl⟩
       · rw [hspec, Fl4Spec.NonDet.when, if_pos hcond, hpre, Fl4Spec.NonDet.when,
           if_pos (by rw [hcurσ, hcur2, ← ec])]
         exact hrr
     · rename_i hb
       have ec : ¬ t = L.curW (L.wr (L.wr s (scA t) 0#u64) (scTcbA sc) 0#u64) := fun h => hb (decide_eq_true h)
       rw [WP.spec_ok]
-      refine ⟨_, Z.Q, ?_, H2, hK2, Or.inr ⟨_, hscC, hw, Or.inl rfl⟩⟩
+      refine ⟨_, Z.Q, ?_, H2, F2⟩
       rw [hspec, Fl4Spec.NonDet.when, if_pos hcond, hpre, Fl4Spec.NonDet.when,
         if_neg (by rw [hcurσ, hcur2]; exact fun h => ec (specPtr_inj h))]
       rfl

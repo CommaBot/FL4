@@ -12,6 +12,10 @@ gen-5 item 2; x86 `P3/ScNtfn`'s `unblock_sporadic_refines`, `P3/IpcEpTail`).
   thread on the current core (`affA t = cur_cpu`, ruling 23:14Z item 2), single spec outcome and `SchedSRA` after with
   new lists `Q'`.
 
+Gen 10 (ruling 01:39Z item 1): **`UnbFrA.mfr`** (the unblock's frame as the bundle `MFrA` of `P3/ScSWrA`),
+**`restart_tail_frameA`** (the restart tail with `MFrA`; `restart_tail_refinesA` is now its corollary) and
+`wake_tail_nodonateA` with `MFrA`.
+
 No named premise. Hypotheses: `ht`, `hon` (the local case), `hrun`, `hst` (`StEqA`, ruled 22:45Z); gen 6: `hnq`
 (`t` not in the release queue: IPC's `NotQueued`, so that the unblock keeps `ScInvA.sorted`) and, for
 `unblock_sporadic_SRA`, `hrq` (if `t` is released its SC's head is not ready).
@@ -140,8 +144,41 @@ theorem UnbFrA.switch_pre {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
   · rw [F.wr.2.1, show affA t = wa t 3520#u64 from rfl, tK t ht 3520#u64 (by simp) (by simp)]; exact hon
   · rw [stA_eq, tK u hu 3328#u64 (by simp) (by simp), ← stA_eq]; exact hst u hu y (back u hu y hy)
 
+/-- (gen 10) **The sporadic unblock's frame as the bundle `MFrA`** (`REPROGRAM` is a block word). -/
+theorem UnbFrA.mfr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) (F : UnbFrA (st := st) Z m s s' σ σ') : MFrA (st := st) Z m s s' σ σ' :=
+  ⟨F.wr.mono fun _ hb => hb.elim Or.inl fun e => Or.inr (by rw [e]; exact H.repr_swr), SKeepA.of_obj F.obj, F.sz⟩
+
 /-- **The local restart tail** (`SchedOpsA.restartTail` / `SchedOpsEA.restartTail`, local case; module docstring):
-`unblock_sporadic t` then `possible_switch_to t` refines the spec's sporadic check then `possible_switch_to t`. -/
+`unblock_sporadic t` then `possible_switch_to t` refines the spec's sporadic check then `possible_switch_to t`;
+(gen 10) with the frame `MFrA`. -/
+theorem restart_tail_frameA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
+    (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hst : StEqA Z.T (L.mem s) σ) (hnq : specPtr t ∉ σ.releaseQueue) :
+    (do
+      let s2 ← notification.unblock_sporadic st s t
+      sched.possible_switch_to st s2 t) ⦃ s' => ∃ σ' Q',
+      (do
+        let scOpt ← Fl4SpecA64.getTcbObjRef (Z := Unit) Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
+        Fl4SpecA64.ifSporadicCurScAssertRefillUnblockCheck scOpt
+        Fl4SpecA64.possibleSwitchTo (specPtr t)) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ := by
+  obtain ⟨x, hkt, hsct⟩ := H.sch.tcb t ht
+  refine WP.spec_bind (unblock_sporadic_SRA H ht true (fun h => absurd h hnq)) ?_
+  rintro s2 ⟨σ2, h2, H2, F⟩
+  obtain ⟨hon2, hst2, -, hb⟩ := F.switch_pre H ht hon hst
+  refine WP.spec_mono (possible_switch_to_refinesA H2 t ht hon2 (fun y hy => hrun y (hb y hy)) hst2) ?_
+  rintro s' ⟨σ', Q', h3, hk3, hw3, H'⟩
+  refine ⟨σ', Q', ?_, H', (F.mfr H.toSchedSRN).trans (MFrA.of_sw hk3 hw3) rfl rfl⟩
+  have h2' : Fl4SpecA64.ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) (optScA m (L.mem s (scA t))) σ =
+      ({((), σ2)}, False) := h2
+  unfold Fl4SpecA64.getTcbObjRef
+  rw [nd_bind_oneSc (threadGet_eqSc _ hkt), hsct, nd_bind_oneSc h2']
+  exact h3
+
+/-- **The local restart tail** (`SchedOpsA.restartTail` / `SchedOpsEA.restartTail`, local case; gen 5's statement,
+from `restart_tail_frameA`). -/
 theorem restart_tail_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
@@ -153,19 +190,8 @@ theorem restart_tail_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
         let scOpt ← Fl4SpecA64.getTcbObjRef (Z := Unit) Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
         Fl4SpecA64.ifSporadicCurScAssertRefillUnblockCheck scOpt
         Fl4SpecA64.possibleSwitchTo (specPtr t)) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
-  obtain ⟨x, hkt, hsct⟩ := H.sch.tcb t ht
-  refine WP.spec_bind (unblock_sporadic_SRA H ht true (fun h => absurd h hnq)) ?_
-  rintro s2 ⟨σ2, h2, H2, F⟩
-  obtain ⟨hon2, hst2, -, hb⟩ := F.switch_pre H ht hon hst
-  refine WP.spec_mono (possible_switch_to_refinesA H2 t ht hon2 (fun y hy => hrun y (hb y hy)) hst2) ?_
-  rintro s' ⟨σ', Q', h3, -, H'⟩
-  refine ⟨σ', Q', ?_, H'⟩
-  have h2' : Fl4SpecA64.ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) (optScA m (L.mem s (scA t))) σ =
-      ({((), σ2)}, False) := h2
-  unfold Fl4SpecA64.getTcbObjRef
-  rw [nd_bind_oneSc (threadGet_eqSc _ hkt), hsct, nd_bind_oneSc h2']
-  exact h3
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ :=
+  WP.spec_mono (restart_tail_frameA H ht hon hrun hst hnq) fun _ ⟨σ', Q', h1, h2, _⟩ => ⟨σ', Q', h1, h2⟩
 
 /-- (gen 6) Two `SchedSRA` states of the same view with the same release lists have the same spec release
 queue. -/
@@ -182,7 +208,7 @@ theorem let_pairSc {α β γ : Type} (x : α) (y : β) (f : α → β → Result
 
 /-- **The local wake tail without a donation** (`SchedOpsA.wakeTail`, the no-donation case of ruling 23:14Z item 1;
 x86 `IpcWake.wakeTail_top`'s composition): `maybe_donate_sched_context` (no donation: `hno`), the local switch, the
-sporadic unblock, against the spec's `specWakeTail` (the IPC line's text, inline). -/
+sporadic unblock, against the spec's `specWakeTail` (the IPC line's text, inline); (gen 10) with the frame `MFrA`. -/
 theorem wake_tail_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) (a : A) {t n : U64} (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hst : StEqA Z.T (L.mem s) σ) (hN : NtfnScEqA m n (L.mem s) σ) (hnq : specPtr t ∉ σ.releaseQueue)
@@ -200,7 +226,7 @@ theorem wake_tail_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
         Fl4Spec.NonDet.when b <| Fl4SpecA64.possibleSwitchTo (specPtr t)
         let scopt ← Fl4SpecA64.getTcbObjRef Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
         Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck scopt) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with Q := Q' } m κ r.1 σ' ⦄ := by
+      SchedSRA st { Z with Q := Q' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
   refine WP.spec_bind (maybe_donate_nodonateA H a t n ht hN hno) ?_
   rintro r ⟨rfl, hd⟩
   refine let_pairSc s a (fun s4 a2 => do
@@ -213,12 +239,12 @@ theorem wake_tail_nodonateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
   rw [is_schedulable_eqA] at hsw ⊢
   simp only [bind_ok] at hsw ⊢
   refine WP.spec_bind hsw ?_
-  rintro s5 ⟨σ2, Q', hw2, -, H2⟩
+  rintro s5 ⟨σ2, Q', hw2, hk2, hwr2, H2⟩
   obtain ⟨x2, hkt2, hsc2⟩ := H2.sch.tcb t ht
   refine WP.spec_bind (unblock_sporadic_SRA H2 ht false (fun h => (hnq (by rw [← H.relQ_eq H2 rfl]; exact h)).elim)) ?_
-  rintro s6 ⟨σ', h3, H', -⟩
+  rintro s6 ⟨σ', h3, H', F⟩
   rw [WP.spec_ok]
-  refine ⟨rfl, σ', Q', ?_, H'⟩
+  refine ⟨rfl, σ', Q', ?_, H', (MFrA.of_sw hk2 hwr2).trans (F.mfr H2.toSchedSRN) rfl rfl⟩
   rw [nd_gets_bindSc] at hw2
   have h3' : Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (optScA m (L.mem s5 (scA t))) σ2 =
       ({((), σ')}, False) := h3

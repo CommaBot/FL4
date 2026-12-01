@@ -16,7 +16,8 @@ P3 (aarch64, A64-P3-MCS gen 9): **the SC tails of `receive_signal` and `complete
   the donation's write set (gen 9's `maybe_donate_localA` `WritesIn`).
 * **`recv_tail_localA`** / **`complete_tail_localA`** (`SchedOpsA.recvTail` / `.completeTail`, local case, every
   donation case selected by the words as `wake_tail_localA`): single spec outcome, `SchedSRA` after with new release
-  lists.
+  lists. (Gen 10) corollaries of **`recv_tail_frameA`** / **`complete_tail_frameA`**, the same with the frame `MFrA`
+  (`P3/ScSWrA`).
 
 No named premise. Hypotheses: as `wake_tail_localA` (`hon` / `hd`, `DonLocalA` unfolded: **stop-first finding, gen 9** — IPC's
 `recvTail` / `completeTail` contracts take neither; the receiver is the current thread at both call sites, so `hon`
@@ -211,8 +212,8 @@ theorem SchedSRN.offW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {
   · exact nw o ho e
   · exact nw _ (by simp [layout.node.REPROGRAM]) e
 
-/-- **The receive tail, local case** (module docstring). -/
-theorem recv_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+/-- **The receive tail, local case** (module docstring; gen 10: with the frame `MFrA`). -/
+theorem recv_tail_frameA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A)
     (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) {t n : U64} (ht : t ∈ Z.T)
     (hon : L.mem s (affA t) = L.cpu s) (hN : NtfnScEqA m n (L.mem s) σ) (hst : StEqA Z.T (L.mem s) σ)
@@ -221,21 +222,22 @@ theorem recv_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     (hd : ∀ sc, L.mem s (nScSc n) = sc → sc ≠ 0#u64 → sc ∈ Z.C ∧ L.mem s (scCoreA sc) = L.cpu s) :
     rustRecvTailA st ar s a t n ⦃ r => r.2 = a ∧ ∃ σ' R',
       specRecvTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
+      SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
   have tail : ∀ s3 a3 (σ3 : Fl4SpecA64.State Unit) R3, SchedSRA st { Z with R := R3 } m κ s3 σ3 →
+      MFrA (st := st) Z m s s3 σ σ3 →
       (specPtr t ∈ σ3.releaseQueue → ∀ y k, σ3.kheap (scNameA m (L.mem s3 (scA t))) = some (.schedContext y k) →
         Fl4SpecA64.refillReady σ3.curTime (Fl4SpecA64.refillHd y) = false) →
       Fl4SpecA64.maybeDonateSc (Z := Unit) (specPtr t) (specPtr n) σ = ({((), σ3)}, False) → a3 = a →
       recvBodyA st s3 a3 t ⦃ r => r.2 = a ∧ ∃ σ' R',
         specRecvTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
-        SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
-    intro s3 a3 σ3 R3 H3 hrq3 hd3 ha3
+        SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+    intro s3 a3 σ3 R3 H3 F3 hrq3 hd3 ha3
     obtain ⟨x3, hkt3, hsc3⟩ := H3.sch.tcb t ht
     rw [recv_body_eqA]
     refine WP.spec_bind (unblock_sporadic_SRA H3 ht false hrq3) ?_
-    rintro s5 ⟨σ', h3, H', -⟩
+    rintro s5 ⟨σ', h3, H', F⟩
     rw [WP.spec_ok]
-    refine ⟨ha3, σ', R3, ?_, H'⟩
+    refine ⟨ha3, σ', R3, ?_, H', F3.trans (F.mfr H3.toSchedSRN) rfl rfl⟩
     have h3' : Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (optScA m (L.mem s3 (scA t))) σ3 =
         ({((), σ')}, False) := h3
     unfold specRecvTailA Fl4SpecA64.getTcbObjRef
@@ -248,21 +250,125 @@ theorem recv_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
         let (s3, a1) ← notification.maybe_donate_sched_context st ar s a t n
         recvBodyA st s3 a1 t) ⦃ r => r.2 = a ∧ ∃ σ' R',
         specRecvTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
-        SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
+        SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
     intro hno
     refine WP.spec_bind (maybe_donate_nodonateA H a t n ht hN hno) ?_
     rintro r ⟨rfl, hd0⟩
-    exact let_pairSc s a (fun s3 a1 => recvBodyA st s3 a1 t) _ (tail s a σ Z.R H (fun h => absurd h hnq) hd0 rfl)
+    exact let_pairSc s a (fun s3 a1 => recvBodyA st s3 a1 t) _ (tail s a σ Z.R H (MFrA.refl Z m s σ) (fun h => absurd h hnq) hd0 rfl)
   by_cases h0 : L.mem s (scA t) = 0#u64
   · by_cases h1 : L.mem s (nScSc n) = 0#u64
     · exact nodon (Or.inr (Or.inl h1))
     · obtain ⟨hC, hc⟩ := hd _ rfl h1
       by_cases h2 : L.mem s (scTcbA (L.mem s (nScSc n))) = 0#u64
       · refine WP.spec_bind (maybe_donate_localA H a hmb ht hon hN hst hnqs hnq hrunt h0 rfl h1 hC h2 hc) ?_
-        rintro r ⟨hra, σ3, R', hd3, -, hrel3, -, hTsc3, -, -, -, -, H3⟩
+        rintro r ⟨hra, σ3, R', hd3, -, hrel3, -, hTsc3, -, -, -, hK3, hwM, H3⟩
         obtain ⟨s3, a3⟩ := r
-        dsimp only at hra H3
-        refine let_pairSc s3 a3 (fun s3 a1 => recvBodyA st s3 a1 t) _ (tail s3 a3 σ3 R' H3 ?_ hd3 hra)
+        dsimp only at hra H3 hwM
+        refine let_pairSc s3 a3 (fun s3 a1 => recvBodyA st s3 a1 t) _
+          (tail s3 a3 σ3 R' H3 (H.toSchedSRN.don_mfr hC ht hwM hK3) ?_ hd3 hra)
+        intro hm y k hy
+        obtain ⟨x3, hkt3, hsc3⟩ := H3.sch.tcb t ht
+        rw [scNameA_of_optSc (hsc3.symm.trans (hTsc3 x3 hkt3))] at hy
+        exact hrel3 hm y k hy
+      · exact nodon (Or.inr (Or.inr ⟨hC, h2⟩))
+  · exact nodon (Or.inl h0)
+
+/-- **The receive tail, local case** (module docstring). -/
+theorem recv_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) {t n : U64} (ht : t ∈ Z.T)
+    (hon : L.mem s (affA t) = L.cpu s) (hN : NtfnScEqA m n (L.mem s) σ) (hst : StEqA Z.T (L.mem s) σ)
+    (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p) (hnq : specPtr t ∉ σ.releaseQueue)
+    (hrunt : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hd : ∀ sc, L.mem s (nScSc n) = sc → sc ≠ 0#u64 → sc ∈ Z.C ∧ L.mem s (scCoreA sc) = L.cpu s) :
+    rustRecvTailA st ar s a t n ⦃ r => r.2 = a ∧ ∃ σ' R',
+      specRecvTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ :=
+  WP.spec_mono (recv_tail_frameA H a hmb ht hon hN hst hnqs hnq hrunt hd)
+    fun _ ⟨e1, σ', R', e2, H', _⟩ => ⟨e1, σ', R', e2, H'⟩
+
+/-- **The complete tail, local case** (module docstring; gen 10: with the frame `MFrA`). -/
+theorem complete_tail_frameA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) {t n : U64} (ht : t ∈ Z.T)
+    (hon : L.mem s (affA t) = L.cpu s) (hN : NtfnScEqA m n (L.mem s) σ) (hst : StEqA Z.T (L.mem s) σ)
+    (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p) (hnq : specPtr t ∉ σ.releaseQueue)
+    (hrunt : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hd : ∀ sc, L.mem s (nScSc n) = sc → sc ≠ 0#u64 → sc ∈ Z.C ∧ L.mem s (scCoreA sc) = L.cpu s)
+    (hnA : Aligned (nScSc n)) (hnS : ¬ ScFootA Z.C m σ (nScSc n))
+    (hnT : ∀ u ∈ Z.T, (nScSc n).val < u.val ∨ u.val + 4096 ≤ (nScSc n).val)
+    (hnK : (nScSc n).val < (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ (nScSc n).val) :
+    rustCompleteTailA st ar s a t n ⦃ r => r.2 = a ∧ ∃ σ' R',
+      specCompleteTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+  have tail : ∀ s3 a3 (σ3 : Fl4SpecA64.State Unit) R3, SchedSRA st { Z with R := R3 } m κ s3 σ3 →
+      MFrA (st := st) Z m s s3 σ σ3 →
+      (specPtr t ∈ σ3.releaseQueue → ∀ y k, σ3.kheap (scNameA m (L.mem s3 (scA t))) = some (.schedContext y k) →
+        Fl4SpecA64.refillReady σ3.curTime (Fl4SpecA64.refillHd y) = false) →
+      Fl4SpecA64.maybeDonateSc (Z := Unit) (specPtr t) (specPtr n) σ = ({((), σ3)}, False) → a3 = a →
+      NtfnScEqA m n (L.mem s3) σ3 →
+      completeBodyA st s3 a3 t n ⦃ r => r.2 = a ∧ ∃ σ' R',
+        specCompleteTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
+        SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+    intro s3 a3 σ3 R3 H3 F3 hrq3 hd3 ha3 hN3
+    obtain ⟨x3, hkt3, hsc3⟩ := H3.sch.tcb t ht
+    obtain ⟨z3, hkn3, hz3⟩ := hN3
+    have hscx : ∀ p, optScA m (L.mem s3 (scA t)) = some p → ∃ y k, σ3.kheap p = some (.schedContext y k) :=
+      fun p hp => let ⟨y, k, hy, _⟩ := H3.inv.back _ x3 p hkt3 (hsc3.trans hp); ⟨y, k, hy⟩
+    have hsp : specCompleteTailA (specPtr t) (specPtr n) σ =
+        (if optScA m (L.mem s3 (scA t)) = z3.ntfnSc then Fl4SpecA64.ifCondRefillUnblockCheck (Z := Unit)
+          (optScA m (L.mem s3 (scA t))) (some false) (some false) σ3 else ({((), σ3)}, False)) := by
+      unfold specCompleteTailA Fl4SpecA64.getTcbObjRef
+      rw [nd_bind_oneSc hd3, nd_bind_oneSc (threadGet_eqSc _ hkt3), hsc3, complete_spec_eqA hkn3 _ hscx]
+    rw [complete_body_eqA]
+    by_cases ew : L.mem s3 (scA t) = L.mem s3 (nScSc n)
+    · rw [if_pos ew]
+      refine WP.spec_bind (unblock_sporadic_SRA H3 ht false hrq3) ?_
+      rintro s5 ⟨σ', h3, H', F⟩
+      rw [WP.spec_ok]
+      refine ⟨ha3, σ', R3, ?_, H', F3.trans (F.mfr H3.toSchedSRN) rfl rfl⟩
+      rw [hsp, if_pos (by rw [hz3, ew])]
+      exact h3
+    · rw [if_neg ew, WP.spec_ok]
+      refine ⟨ha3, σ3, R3, ?_, H3, F3⟩
+      rw [hsp, if_neg (fun h => ew (optScA_eq_of (h.trans hz3)
+        (by rw [← hz3]; exact H3.inv.ntfnIdle _ z3 hkn3)))]
+  unfold rustCompleteTailA
+  have nodon : (L.mem s (scA t) ≠ 0#u64 ∨ L.mem s (nScSc n) = 0#u64 ∨
+      (L.mem s (nScSc n) ∈ Z.C ∧ L.mem s (scTcbA (L.mem s (nScSc n))) ≠ 0#u64)) →
+      (do
+        let (s3, a1) ← notification.maybe_donate_sched_context st ar s a t n
+        completeBodyA st s3 a1 t n) ⦃ r => r.2 = a ∧ ∃ σ' R',
+        specCompleteTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
+        SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+    intro hno
+    refine WP.spec_bind (maybe_donate_nodonateA H a t n ht hN hno) ?_
+    rintro r ⟨rfl, hd0⟩
+    exact let_pairSc s a (fun s3 a1 => completeBodyA st s3 a1 t n) _
+      (tail s a σ Z.R H (MFrA.refl Z m s σ) (fun h => absurd h hnq) hd0 rfl hN)
+  by_cases h0 : L.mem s (scA t) = 0#u64
+  · by_cases h1 : L.mem s (nScSc n) = 0#u64
+    · exact nodon (Or.inr (Or.inl h1))
+    · obtain ⟨hC, hc⟩ := hd _ rfl h1
+      by_cases h2 : L.mem s (scTcbA (L.mem s (nScSc n))) = 0#u64
+      · obtain ⟨z, hkn, hzs⟩ := hN
+        refine WP.spec_bind (maybe_donate_localA H a hmb ht hon ⟨z, hkn, hzs⟩ hst hnqs hnq hrunt h0 rfl h1 hC h2 hc) ?_
+        rintro r ⟨hra, σ3, R', hd3, -, hrel3, -, hTsc3, -, hkO, -, hK3, hwM, H3⟩
+        obtain ⟨s3, a3⟩ := r
+        dsimp only at hra H3 hwM
+        have hnw : L.mem s3 (nScSc n) = L.mem s (nScSc n) :=
+          hwM.2.2 _ hnA (H.toSchedSRN.offW hC ht hnS hnT hnK)
+        have hN3 : NtfnScEqA m n (L.mem s3) σ3 := by
+          refine ⟨z, ?_, by rw [hnw]; exact hzs⟩
+          rw [hkO _ (fun e => by
+              obtain ⟨xt, hkt, -⟩ := H.sch.tcb t ht
+              rw [← e, hkn] at hkt; cases hkt)
+            (fun e => by
+              obtain ⟨xs, ns, hks, -⟩ := H.scr.sc _ hC
+              rw [← e, hkn] at hks; cases hks)]
+          exact hkn
+        refine let_pairSc s3 a3 (fun s3 a1 => completeBodyA st s3 a1 t n) _
+          (tail s3 a3 σ3 R' H3 (H.toSchedSRN.don_mfr hC ht hwM hK3) ?_ hd3 hra hN3)
         intro hm y k hy
         obtain ⟨x3, hkt3, hsc3⟩ := H3.sch.tcb t ht
         rw [scNameA_of_optSc (hsc3.symm.trans (hTsc3 x3 hkt3))] at hy
@@ -283,80 +389,9 @@ theorem complete_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 →
     (hnK : (nScSc n).val < (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ (nScSc n).val) :
     rustCompleteTailA st ar s a t n ⦃ r => r.2 = a ∧ ∃ σ' R',
       specCompleteTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
-  have tail : ∀ s3 a3 (σ3 : Fl4SpecA64.State Unit) R3, SchedSRA st { Z with R := R3 } m κ s3 σ3 →
-      (specPtr t ∈ σ3.releaseQueue → ∀ y k, σ3.kheap (scNameA m (L.mem s3 (scA t))) = some (.schedContext y k) →
-        Fl4SpecA64.refillReady σ3.curTime (Fl4SpecA64.refillHd y) = false) →
-      Fl4SpecA64.maybeDonateSc (Z := Unit) (specPtr t) (specPtr n) σ = ({((), σ3)}, False) → a3 = a →
-      NtfnScEqA m n (L.mem s3) σ3 →
-      completeBodyA st s3 a3 t n ⦃ r => r.2 = a ∧ ∃ σ' R',
-        specCompleteTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
-        SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
-    intro s3 a3 σ3 R3 H3 hrq3 hd3 ha3 hN3
-    obtain ⟨x3, hkt3, hsc3⟩ := H3.sch.tcb t ht
-    obtain ⟨z3, hkn3, hz3⟩ := hN3
-    have hscx : ∀ p, optScA m (L.mem s3 (scA t)) = some p → ∃ y k, σ3.kheap p = some (.schedContext y k) :=
-      fun p hp => let ⟨y, k, hy, _⟩ := H3.inv.back _ x3 p hkt3 (hsc3.trans hp); ⟨y, k, hy⟩
-    have hsp : specCompleteTailA (specPtr t) (specPtr n) σ =
-        (if optScA m (L.mem s3 (scA t)) = z3.ntfnSc then Fl4SpecA64.ifCondRefillUnblockCheck (Z := Unit)
-          (optScA m (L.mem s3 (scA t))) (some false) (some false) σ3 else ({((), σ3)}, False)) := by
-      unfold specCompleteTailA Fl4SpecA64.getTcbObjRef
-      rw [nd_bind_oneSc hd3, nd_bind_oneSc (threadGet_eqSc _ hkt3), hsc3, complete_spec_eqA hkn3 _ hscx]
-    rw [complete_body_eqA]
-    by_cases ew : L.mem s3 (scA t) = L.mem s3 (nScSc n)
-    · rw [if_pos ew]
-      refine WP.spec_bind (unblock_sporadic_SRA H3 ht false hrq3) ?_
-      rintro s5 ⟨σ', h3, H', -⟩
-      rw [WP.spec_ok]
-      refine ⟨ha3, σ', R3, ?_, H'⟩
-      rw [hsp, if_pos (by rw [hz3, ew])]
-      exact h3
-    · rw [if_neg ew, WP.spec_ok]
-      refine ⟨ha3, σ3, R3, ?_, H3⟩
-      rw [hsp, if_neg (fun h => ew (optScA_eq_of (h.trans hz3)
-        (by rw [← hz3]; exact H3.inv.ntfnIdle _ z3 hkn3)))]
-  unfold rustCompleteTailA
-  have nodon : (L.mem s (scA t) ≠ 0#u64 ∨ L.mem s (nScSc n) = 0#u64 ∨
-      (L.mem s (nScSc n) ∈ Z.C ∧ L.mem s (scTcbA (L.mem s (nScSc n))) ≠ 0#u64)) →
-      (do
-        let (s3, a1) ← notification.maybe_donate_sched_context st ar s a t n
-        completeBodyA st s3 a1 t n) ⦃ r => r.2 = a ∧ ∃ σ' R',
-        specCompleteTailA (specPtr t) (specPtr n) σ = ({((), σ')}, False) ∧
-        SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
-    intro hno
-    refine WP.spec_bind (maybe_donate_nodonateA H a t n ht hN hno) ?_
-    rintro r ⟨rfl, hd0⟩
-    exact let_pairSc s a (fun s3 a1 => completeBodyA st s3 a1 t n) _
-      (tail s a σ Z.R H (fun h => absurd h hnq) hd0 rfl hN)
-  by_cases h0 : L.mem s (scA t) = 0#u64
-  · by_cases h1 : L.mem s (nScSc n) = 0#u64
-    · exact nodon (Or.inr (Or.inl h1))
-    · obtain ⟨hC, hc⟩ := hd _ rfl h1
-      by_cases h2 : L.mem s (scTcbA (L.mem s (nScSc n))) = 0#u64
-      · obtain ⟨z, hkn, hzs⟩ := hN
-        refine WP.spec_bind (maybe_donate_localA H a hmb ht hon ⟨z, hkn, hzs⟩ hst hnqs hnq hrunt h0 rfl h1 hC h2 hc) ?_
-        rintro r ⟨hra, σ3, R', hd3, -, hrel3, -, hTsc3, -, hkO, -, hwM, H3⟩
-        obtain ⟨s3, a3⟩ := r
-        dsimp only at hra H3 hwM
-        have hnw : L.mem s3 (nScSc n) = L.mem s (nScSc n) :=
-          hwM.2.2 _ hnA (H.toSchedSRN.offW hC ht hnS hnT hnK)
-        have hN3 : NtfnScEqA m n (L.mem s3) σ3 := by
-          refine ⟨z, ?_, by rw [hnw]; exact hzs⟩
-          rw [hkO _ (fun e => by
-              obtain ⟨xt, hkt, -⟩ := H.sch.tcb t ht
-              rw [← e, hkn] at hkt; cases hkt)
-            (fun e => by
-              obtain ⟨xs, ns, hks, -⟩ := H.scr.sc _ hC
-              rw [← e, hkn] at hks; cases hks)]
-          exact hkn
-        refine let_pairSc s3 a3 (fun s3 a1 => completeBodyA st s3 a1 t n) _
-          (tail s3 a3 σ3 R' H3 ?_ hd3 hra hN3)
-        intro hm y k hy
-        obtain ⟨x3, hkt3, hsc3⟩ := H3.sch.tcb t ht
-        rw [scNameA_of_optSc (hsc3.symm.trans (hTsc3 x3 hkt3))] at hy
-        exact hrel3 hm y k hy
-      · exact nodon (Or.inr (Or.inr ⟨hC, h2⟩))
-  · exact nodon (Or.inl h0)
+      SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ :=
+  WP.spec_mono (complete_tail_frameA H a hmb ht hon hN hst hnqs hnq hrunt hd hnA hnS hnT hnK)
+    fun _ ⟨e1, σ', R', e2, H', _⟩ => ⟨e1, σ', R', e2, H'⟩
 
 end
 

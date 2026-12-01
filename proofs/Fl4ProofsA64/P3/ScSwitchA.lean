@@ -19,8 +19,10 @@ Gen 4 (ruling 22:45Z items 2–3): `ActReadyA` is no longer a hypothesis but **`
 `actOn`, `scPart` and the SC relation's non-empty refills), and gen 3's `hsw` is `SchedSRA.hsw` (the `actOn` field);
 the lemmas that read `is_schedulable` take **`StEqA`** (FL4's state words; a projection of the IPC relations).
 Remaining hypotheses: `hrun` (the target is runnable), `hon` / `hoff` (the core case). No named premise.
+Gen 10 (ruling 01:39Z item 1): both refinements also give FL4's write set, `WritesIn s s' (SWrA Z s)` (the scheduler
+words, `P3/ScSWrA`).
 -/
-import Fl4ProofsA64.P3.ScEnqA
+import Fl4ProofsA64.P3.ScSWrA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -187,18 +189,21 @@ theorem SchedSRA.cpu_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U
 theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ) :
     sched.reschedule_required st s ⦃ s' => ∃ σ' Q', Fl4SpecA64.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
-      σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
+      σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ WritesIn st s s' (SWrA (st := st) Z s) ∧
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
   have fin : ∀ s1 (σ1 : Fl4SpecA64.State Unit) Q1, SchedSRA st { Z with Q := Q1 } m κ s1 σ1 →
       Fl4SpecA64.rescheduleRequired (Z := Unit) σ =
         ({((), { σ1 with schedulerAction := .chooseNewThread })}, False) →
-      σ1.kheap = σ.kheap → σ1.releaseQueue = σ.releaseQueue →
+      σ1.kheap = σ.kheap → σ1.releaseQueue = σ.releaseQueue → WritesIn st s s1 (SWrA (st := st) Z s) →
       sched.set_action st s1 sched.ACTION_CHOOSE_NEW ⦃ s' => ∃ σ' Q',
         Fl4SpecA64.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
-        σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
-    intro s1 σ1 Q1 H1 hs hk hr
+        σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ WritesIn st s s' (SWrA (st := st) Z s) ∧
+        SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
+    intro s1 σ1 Q1 H1 hs hk hr hw1
     refine WP.spec_mono (sched.set_action.spec s1 _) ?_
     rintro s' rfl
-    exact ⟨_, Q1, hs, hk, hr, H1.set_action _ (by rw [choose_valSc]; simp [actOfA]) fun u h => by cases h⟩
+    exact ⟨_, Q1, hs, hk, hr, WritesIn.swr_trans rfl hw1 (H1.toSchedSRN.act_wr _),
+      H1.set_action _ (by rw [choose_valSc]; simp [actOfA]) fun u h => by cases h⟩
   unfold sched.reschedule_required
   refine WP.spec_bind (sched.action.spec s) ?_
   rintro i rfl
@@ -206,13 +211,13 @@ theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ :
   · have hn : ∀ t, σ.schedulerAction ≠ .switchThread t := by
       intro t h; rw [H.sch.act, e0] at h; simp [actOfA] at h
     rw [if_neg (by rw [e0, resume_valSc]; simp), bind_ok]
-    exact fin s σ Z.Q H (rescheduleRequired_noswitchA hn) rfl rfl
+    exact fin s σ Z.Q H (rescheduleRequired_noswitchA hn) rfl rfl (WritesIn.refl _ _)
   · rw [if_pos (bne_iff_ne.2 (by rwa [resume_valSc]))]
     by_cases e1 : L.actionW s = 1#u64
     · have hn : ∀ t, σ.schedulerAction ≠ .switchThread t := by
         intro t h; rw [H.sch.act, e1] at h; simp [actOfA] at h
       rw [if_neg (by rw [e1, choose_valSc]; simp), bind_ok]
-      exact fin s σ Z.Q H (rescheduleRequired_noswitchA hn) rfl rfl
+      exact fin s σ Z.Q H (rescheduleRequired_noswitchA hn) rfl rfl (WritesIn.refl _ _)
     · rw [if_pos (bne_iff_ne.2 (by rwa [choose_valSc]))]
       obtain ⟨hwT, hon⟩ := H.hsw e0 e1
       have hact : σ.schedulerAction = .switchThread (specPtr (L.actionW s)) := by
@@ -222,10 +227,11 @@ theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ :
       · rw [if_pos hs]
         obtain ⟨hrun, hnr⟩ := schedulable_partsA hs
         refine WP.spec_bind (enqueue_refines_localA H _ hwT hon (fun _ => (H.relOn hwT hon).2 hnr) hrun) ?_
-        rintro s1 ⟨σ1, hspec, hk1, hr1, -, -, H1⟩
+        rintro s1 ⟨σ1, hspec, hk1, hr1, -, hw1, H1⟩
         exact fin s1 σ1 _ H1 (rescheduleRequired_schedA hact hs H.actReady hspec) hk1 hr1
+          (hw1.mono fun _ hb => H.toSchedSRN.enq_swr hwT hb)
       · rw [if_neg hs, bind_ok]
-        exact fin s σ Z.Q H (rescheduleRequired_notschedA hact (by simpa using hs)) rfl rfl
+        exact fin s σ Z.Q H (rescheduleRequired_notschedA hact (by simpa using hs)) rfl rfl (WritesIn.refl _ _)
 
 theorem tcb_ne01Sc {t : U64} (h : TcbAddr t) : t ≠ 0#u64 ∧ t ≠ 1#u64 := by
   have := h.ne0; have := h.align
@@ -239,7 +245,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
     (hst : StEqA Z.T (L.mem s) σ) :
     sched.possible_switch_to st s t ⦃ s' => ∃ σ' Q',
       Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧
-      SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
+      WritesIn st s s' (SWrA (st := st) Z s) ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
   obtain ⟨x, hk, hsc⟩ := H.sch.tcb t ht
   obtain ⟨x', hk', hd, hdw, -⟩ := H.rest.prio t ht
   rw [hk] at hk'
@@ -253,7 +259,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
   by_cases h0 : L.mem s (scA t) = 0#u64
   · rw [if_pos h0, WP.spec_ok]
     have e : x.tcbSchedContext = none := by rw [hsc, h0]; simp [optScA]
-    refine ⟨σ, Z.Q, ?_, rfl, H⟩
+    refine ⟨σ, Z.Q, ?_, rfl, WritesIn.refl _ _, H⟩
     rw [hspec, if_neg (by rw [e]; simp)]
   · rw [if_neg h0]
     refine WP.spec_bind (sched.in_release_queue.spec s t) ?_
@@ -262,7 +268,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
     · rw [if_pos (decide_eq_true h1), WP.spec_ok]
       have hin : specPtr t ∈ σ.releaseQueue := by
         by_contra hn; exact h1 ((H.relOn ht hon).2 hn)
-      refine ⟨σ, Z.Q, ?_, rfl, H⟩
+      refine ⟨σ, Z.Q, ?_, rfl, WritesIn.refl _ _, H⟩
       rw [hspec, if_neg (by simp [Fl4SpecA64.inReleaseQueue, hin])]
     · have h1' : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 := not_not.1 h1
       rw [if_neg (by simpa using h1)]
@@ -289,7 +295,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
         refine WP.spec_mono (sched.set_action.spec s t) ?_
         rintro s' rfl
         obtain ⟨n0, n1⟩ := tcb_ne01Sc (H.core.tcbs t ht)
-        refine ⟨{ σ with schedulerAction := .switchThread (specPtr t) }, Z.Q, ?_, rfl,
+        refine ⟨{ σ with schedulerAction := .switchThread (specPtr t) }, Z.Q, ?_, rfl, H.toSchedSRN.act_wr _,
           H.set_action t (a := .switchThread (specPtr t)) (by simp [actOfA, n0, n1])
             fun u h => by injection h with h; rw [← specPtr_inj h]; exact ⟨ht, hon⟩⟩
         rw [hspec, if_pos hcond, if_neg hdom, if_neg (by rw [hres]; exact fun h => h rfl)]
@@ -302,14 +308,14 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
           · rw [if_neg w0] at e; split_ifs at e
         rw [if_pos (bne_iff_ne.2 (by rwa [resume_valSc]))]
         refine WP.spec_bind (reschedule_required_refinesA H hst) ?_
-        rintro s1 ⟨σ1, Q1, hrr, hk1, hr1, H1⟩
+        rintro s1 ⟨σ1, Q1, hrr, hk1, hr1, hw1, H1⟩
         have hon1 : L.mem s1 (affA t) = L.cpu s1 := by rw [H.aff_eq H1 ht ht, H.cpu_eq H1]; exact hon
         have hrel1 : (L.mem s1 (inqA t) &&& sched.Q_RELEASE) = 0#u64 :=
           (H1.relOn ht hon1).2 (by rw [hr1]; exact hnR)
         refine WP.spec_mono (enqueue_refines_localA H1 t ht hon1 (fun _ => hrel1)
           (fun y hy => hrun y (by rw [← hk1]; exact hy))) ?_
-        rintro s2 ⟨σ2, he, hk2, -, -, -, H2⟩
-        refine ⟨σ2, _, ?_, hk2.trans hk1, H2⟩
+        rintro s2 ⟨σ2, he, hk2, -, -, hw2, H2⟩
+        refine ⟨σ2, _, ?_, hk2.trans hk1, WritesIn.swr_trans rfl hw1 (hw2.mono fun _ hb => H1.toSchedSRN.enq_swr ht hb), H2⟩
         rw [hspec, if_pos hcond, if_neg hdom, if_pos hnres, nd_bind_oneSc hrr, he]
 
 /-- **`possible_switch_to` for a target on another core** (module docstring): FL4 enqueues it on its own core or

@@ -15,6 +15,11 @@ donation** (ruling 00:22Z gen-7 item 2; x86 `P3/ScDonateRef`'s `maybe_donate_ref
   line's texts, inline), with `SchedSRA {Z with Q := Q', R := R'}` after. With `wake_tail_nodonateA` (P3/ScTailA)
   this covers every case of the local `wakeTail`: `hno` there is the negation of `hts0 ∧ hsc0 ∧ hC ∧ htw0` here.
 
+Gen 10 (ruling 01:39Z item 1): `maybe_donate_localA` also gives `SKeepA` / `SSzA` of the donation + resume
+(`SKeepA.two`); **`SchedSRN.mwr_don`** / **`SchedSRN.mwr_two`** (moved here from `P3/ScFrameA`, `mwr_don` now through
+`SchedSRN.qfoot_swr`) put its write set in `MWrA`, **`SchedSRN.don_mfr`** bundles it as `MFrA`, and
+`wake_tail_donateA` carries the frame `MFrA` end to end.
+
 No named premise. Hypotheses: `ht` / `hon` (local thread), `hN` (the notification's `SC` word, a projection of IPC's
 `NtfnStateRel.sc`), `hst` (`StEqA`), `hnqs` / `hnq` (IPC's `NotQueued`), `hrunt` (IPC's `x.tcbState = .running`),
 the case selectors `hts0` / `hsc0` / `hC` / `htw0`, `hcpu` (`donLocal`), `hmb` (the platform's `MIN_BUDGET`).
@@ -59,6 +64,36 @@ theorem SchedSRN.donAddr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     omega
   refine ⟨by rw [scTcbA_eqSc]; exact h24.1, by unfold Aligned; rw [hv2]; omega, by rw [hv2]; omega⟩
 
+/-- **The donation + resume write set is in `MWrA`** (gen 9, moved from `P3/ScFrameA`). -/
+theorem SchedSRN.mwr_don {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {b sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
+    (hb : b = scTcbA sc ∨ b = scA t ∨ L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+        b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) : MWrA (st := st) Z m σ s b := by
+  rcases hb with e | e | e | e
+  · obtain ⟨x, n, hk, hx⟩ := H.scr.sc sc hsc
+    have h24 := hx.hdr (K := 24#u64) (by simp) (by simp)
+    exact Or.inl (by rw [e, scTcbA_eqSc]; exact ⟨sc, hsc, x, n, hk, hx.in_obj h24.2⟩)
+  · exact Or.inr (Or.inr ⟨t, ht, Or.inl e⟩)
+  · refine Or.inr (H.qfoot_swr (fun w hw => ?_) H.sch.cpuCs ht e)
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact ht
+    · exact (H.relAct w hw).1
+  · rw [e]; exact Or.inr H.repr_swr
+
+/-- The unbinding's two words are in `MWrA` (gen 9, moved from `P3/ScFrameA`). -/
+theorem SchedSRN.mwr_two {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {b sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
+    (hb : b = scTcbA sc ∨ b = scA t) : MWrA (st := st) Z m σ s b :=
+  H.mwr_don hsc ht (hb.elim Or.inl (fun e => Or.inr (Or.inl e)))
+
+/-- (gen 10) **The donation's frame as `MFrA`.** -/
+theorem SchedSRN.don_mfr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {sc t : U64} (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
+    (hw : WritesIn st s s' (fun b => b = scTcbA sc ∨ b = scA t ∨
+      L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM))
+    (hK : SKeepA σ σ' ∧ SSzA σ σ') : MFrA (st := st) Z m s s' σ σ' :=
+  ⟨hw.mono fun _ hb => H.mwr_don hsc ht hb, hK.1, hK.2⟩
+
 /-- An SC word read as the spec's SC reference (`optScA`) names the SC. -/
 theorem scNameA_of_optSc {m : Fl4SpecA64.McState} {w : U64} {N : Fl4SpecA64.ObjRef} (h : optScA m w = some N) :
     scNameA m w = N := by
@@ -86,6 +121,7 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
       (∀ p, p ≠ specPtr t → p ≠ scNameA m sc → σ'.kheap p = σ.kheap p) ∧
       (∀ x, σ.kheap (specPtr t) = some (.tcb x) →
         σ'.kheap (specPtr t) = some (.tcb { x with tcbSchedContext := some (scNameA m sc) })) ∧
+      (SKeepA σ σ' ∧ SSzA σ σ') ∧
       WritesIn st s r.1 (fun b => b = scTcbA sc ∨ b = scA t ∨ L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
         b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
       SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
@@ -170,7 +206,8 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     (writesIn_wr hA1).trans (writesIn_wr hA2)
   refine ⟨hr2, σ', R', hspec σ' hres, hct', fun hm y k hy => ?_, fun u x hx => ?_, fun x hx => ?_,
     fun y hy => (hst' y hy).trans (hstK y hy), fun p h1 h2 => ?_, fun x hx => ?_,
-    (hwD.trans hwR).mono fun b hb => ?_, H'⟩
+    SKeepA.two (ys := { xs with scTcb := some (specPtr t) }) (o := some (scNameA m sc))
+      (fun p => by rw [hk', donStA_kheap hNT]) hks hkt, (hwD.trans hwR).mono fun b hb => ?_, H'⟩
   · rw [hct']; exact hrel' hm y k (by rw [← hk']; exact hy)
   · rw [hk', donStA_kheap hNT] at hx
     split_ifs at hx with h1 h2
@@ -213,10 +250,11 @@ theorem wake_tail_donateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
         Fl4Spec.NonDet.when b <| Fl4SpecA64.possibleSwitchTo (specPtr t)
         let scopt ← Fl4SpecA64.getTcbObjRef Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
         Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck scopt) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ⦄ := by
+      SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
   refine WP.spec_bind (maybe_donate_localA H a hmb ht hon hN hst hnqs hnq hrunt hts0 hscn hsc0 hC htw0 hcpu) ?_
-  rintro ⟨s3, a3⟩ ⟨hra, σ3, R', hd, -, hrel3, hTk3, hTsc3, hst3, -, -, -, H3⟩
-  dsimp only at hra hst3 H3
+  rintro ⟨s3, a3⟩ ⟨hra, σ3, R', hd, -, hrel3, hTk3, hTsc3, hst3, -, -, hK3, hw3, H3⟩
+  dsimp only at hra hst3 H3 hw3
+  have F3 := H.toSchedSRN.don_mfr hC ht hw3 hK3
   subst hra
   refine let_pairSc s3 a3 (fun s4 a2 => do
       let b1 ← sched.is_schedulable st s4 t
@@ -239,7 +277,7 @@ theorem wake_tail_donateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
   rw [is_schedulable_eqA] at hsw ⊢
   simp only [bind_ok] at hsw ⊢
   refine WP.spec_bind hsw ?_
-  rintro s5 ⟨σ4, Q', hw2, hk4, H4⟩
+  rintro s5 ⟨σ4, Q', hw2, hk4, hwr4, H4⟩
   obtain ⟨x4, hkt4, hsc4⟩ := H4.sch.tcb t ht
   rw [nd_gets_bindSc] at hw2
   have hrq4 : specPtr t ∈ σ4.releaseQueue → ∀ y n, σ4.kheap (scNameA m (L.mem s5 (scA t))) =
@@ -255,9 +293,10 @@ theorem wake_tail_donateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
     rw [scNameA_of_optSc (hsc4.symm.trans (hTsc3 x4 hkt4))] at hy
     exact hrel3 hm y k hy
   refine WP.spec_bind (unblock_sporadic_SRA H4 ht false hrq4) ?_
-  rintro s6 ⟨σ', h3, H', -⟩
+  rintro s6 ⟨σ', h3, H', F⟩
   rw [WP.spec_ok]
-  refine ⟨rfl, σ', Q', R', ?_, H'⟩
+  refine ⟨rfl, σ', Q', R', ?_, H',
+    (F3.trans (MFrA.of_sw hk4 hwr4) rfl rfl).trans (F.mfr H4.toSchedSRN) rfl rfl⟩
   have h3' : Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (optScA m (L.mem s5 (scA t))) σ4 =
       ({((), σ')}, False) := h3
   unfold Fl4SpecA64.getTcbObjRef

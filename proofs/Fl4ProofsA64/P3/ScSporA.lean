@@ -12,7 +12,7 @@ spec-side facts it needs (x86 `P3/ScInvU`, ported).
 * **`SchedSRA.unblock_checkA`**: FL4's `unblock_check` of an active related SC has the single outcome of
   `refill_unblock_check`, and `SchedSRA` holds after (gen 4's `unblock_check_refinesA` lifted), with the frame
   **`UnbFrA`** (FL4 writes in the SC footprint and the `REPROGRAM` word; the spec keeps every non-SC object, the
-  action and the queues).
+  action and the queues; gen 10: and the SC sizes, `SSzA`).
 
 No named premise. Hypotheses: `hc` / `hk` / `ha` (the SC is a related active SC).
 -/
@@ -291,10 +291,12 @@ structure UnbFrA (Z : XSetsA) (m : Fl4SpecA64.McState) (s s' : S) (σ σ' : Fl4S
   rel : σ'.releaseQueue = σ.releaseQueue
   time : σ'.curTime = σ.curTime
   cur : σ'.curThread = σ.curThread
+  /-- (gen 10) The SC objects keep their sizes (`SSzA`, for `MFrA`). -/
+  sz : SSzA σ σ'
 
 theorem UnbFrA.refl (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64.State Unit) :
     UnbFrA (st := st) Z m s s σ σ :=
-  ⟨WritesIn.refl _ _, fun _ _ h _ => h, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨WritesIn.refl _ _, fun _ _ h _ => h, rfl, rfl, rfl, rfl, rfl, SSzA.refl σ⟩
 
 /-- The current core's `REPROGRAM` word is aligned and off the SC footprint. -/
 theorem SchedSRN.reprA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
@@ -349,7 +351,7 @@ theorem SchedSRA.unblock_checkA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 
   have hkt : ∀ q u, σ.kheap q = some (.tcb u) →
       (({ updKSc σ (scNameA m sc) (.schedContext y n) with reprogramTimer := true } :
         Fl4SpecA64.State Unit)).kheap q = some (.tcb u) := fun q u hq => hobj q _ hq (fun _ _ h => by cases h)
-  refine ⟨_, hsp, ?_, ⟨hw', hobj, rfl, rfl, rfl, rfl, rfl⟩⟩
+  refine ⟨_, hsp, ?_, ⟨hw', hobj, rfl, rfl, rfl, rfl, rfl, SSzA.of_upd hk rfl⟩⟩
   refine H.rebuildS (Q' := Z.Q) hw.1 hw.2.1 (fun c hc o h1 h2 h3 h4 => nK c hc o (by omega) h2 (by rw [hr56]; exact h4))
     (fun K hK => gK K (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp))
     (fun t ht K hK => tw t ht K (by rcases hK with h | h | h | h <;> simp [h])) hS hP

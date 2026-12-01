@@ -11,7 +11,8 @@ placement at boot** (ruling 00:22Z gen-7 items 3–4).
 * **`SchedSRA.donLocalKeepA`** (IPC's `SchedOpsA.donLocalKeep`): through the fixed map `κ` (`SchedSRN.scCore`) and the
   fixed current core, `DonLocalA` passes between related states agreeing on the notification's SC word.
 * **`wake_tail_localA`** (`SchedOpsA.wakeTail`, local case, every case): `wake_tail_nodonateA` or
-  `wake_tail_donateA`, selected by the words; `DonLocalA` supplies the donation's placement.
+  `wake_tail_donateA`, selected by the words; `DonLocalA` supplies the donation's placement. (Gen 10) it is the
+  corollary of **`wake_tail_frameA`**, the same with the frame `MFrA` (`P3/ScSWrA`).
 * **`boot_scPlacedA`** (item 3; x86 `SchedRel.scOut` / `scDisj` at boot): at A64-Boot's layout (`w0` and `w1` share
   the idle area and the kernel-state block; `w1` adds no SC) the idle SCs (`bootCA`, 128-byte objects at
   `idle_base + 8192 c + 4096`) have distinct names, are disjoint and lie off the idle TCBs, the IRQ node and the block.
@@ -50,6 +51,39 @@ theorem SchedSRA.donLocalKeepA {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {κ : U6
   refine ⟨hsc, ?_⟩
   rw [H'.scCore sc (by rw [hC]; exact hsc), ← H.scCore sc hsc, hc, H.cpu_eq H']
 
+/-- **The local wake tail with its frame** (`SchedOpsA.wakeTail`, local case; gen 10: `MFrA`). -/
+theorem wake_tail_frameA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) {t n : U64} (ht : t ∈ Z.T)
+    (hon : L.mem s (affA t) = L.cpu s) (hN : NtfnScEqA m n (L.mem s) σ) (hst : StEqA Z.T (L.mem s) σ)
+    (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p) (hnq : specPtr t ∉ σ.releaseQueue)
+    (hrunt : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hd : DonLocalA (st := st) Z.C s n) :
+    (do
+      let (s4, a2) ← notification.maybe_donate_sched_context st ar s a t n
+      let b1 ← sched.is_schedulable st s4 t
+      let s5 ← if b1 then sched.possible_switch_to st s4 t else ok s4
+      let s6 ← notification.unblock_sporadic st s5 t
+      ok (s6, a2)) ⦃ r => r.2 = a ∧ ∃ σ' Q' R',
+      (do
+        Fl4SpecA64.maybeDonateSc (Z := Unit) (specPtr t) (specPtr n)
+        let b ← Fl4Spec.NonDet.gets (Fl4SpecA64.schedulable (Z := Unit) (specPtr t))
+        Fl4Spec.NonDet.when b <| Fl4SpecA64.possibleSwitchTo (specPtr t)
+        let scopt ← Fl4SpecA64.getTcbObjRef Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
+        Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck scopt) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ∧ MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
+  by_cases h0 : L.mem s (scA t) = 0#u64
+  · by_cases h1 : L.mem s (nScSc n) = 0#u64
+    · exact WP.spec_mono (wake_tail_nodonateA H a ht hon hst hN hnq (Or.inr (Or.inl h1)))
+        fun r ⟨e1, σ', Q', e2, H', F⟩ => ⟨e1, σ', Q', Z.R, e2, H', F⟩
+    · obtain ⟨hC, hc⟩ := hd _ rfl h1
+      by_cases h2 : L.mem s (scTcbA (L.mem s (nScSc n))) = 0#u64
+      · exact wake_tail_donateA H a hmb ht hon hN hst hnqs hnq hrunt h0 rfl h1 hC h2 hc
+      · exact WP.spec_mono (wake_tail_nodonateA H a ht hon hst hN hnq (Or.inr (Or.inr ⟨hC, h2⟩)))
+          fun r ⟨e1, σ', Q', e2, H', F⟩ => ⟨e1, σ', Q', Z.R, e2, H', F⟩
+  · exact WP.spec_mono (wake_tail_nodonateA H a ht hon hst hN hnq (Or.inl h0))
+      fun r ⟨e1, σ', Q', e2, H', F⟩ => ⟨e1, σ', Q', Z.R, e2, H', F⟩
+
 /-- **The local wake tail** (`SchedOpsA.wakeTail`, local case; module docstring). -/
 theorem wake_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A)
@@ -70,18 +104,9 @@ theorem wake_tail_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
         Fl4Spec.NonDet.when b <| Fl4SpecA64.possibleSwitchTo (specPtr t)
         let scopt ← Fl4SpecA64.getTcbObjRef Fl4SpecA64.Tcb.tcbSchedContext (specPtr t)
         Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck scopt) σ = ({((), σ')}, False) ∧
-      SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ⦄ := by
-  by_cases h0 : L.mem s (scA t) = 0#u64
-  · by_cases h1 : L.mem s (nScSc n) = 0#u64
-    · exact WP.spec_mono (wake_tail_nodonateA H a ht hon hst hN hnq (Or.inr (Or.inl h1)))
-        fun r ⟨e1, σ', Q', e2, H'⟩ => ⟨e1, σ', Q', Z.R, e2, H'⟩
-    · obtain ⟨hC, hc⟩ := hd _ rfl h1
-      by_cases h2 : L.mem s (scTcbA (L.mem s (nScSc n))) = 0#u64
-      · exact wake_tail_donateA H a hmb ht hon hN hst hnqs hnq hrunt h0 rfl h1 hC h2 hc
-      · exact WP.spec_mono (wake_tail_nodonateA H a ht hon hst hN hnq (Or.inr (Or.inr ⟨hC, h2⟩)))
-          fun r ⟨e1, σ', Q', e2, H'⟩ => ⟨e1, σ', Q', Z.R, e2, H'⟩
-  · exact WP.spec_mono (wake_tail_nodonateA H a ht hon hst hN hnq (Or.inl h0))
-      fun r ⟨e1, σ', Q', e2, H'⟩ => ⟨e1, σ', Q', Z.R, e2, H'⟩
+      SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ⦄ :=
+  WP.spec_mono (wake_tail_frameA H a hmb ht hon hN hst hnqs hnq hrunt hd)
+    fun _ ⟨e1, σ', Q', R', e2, H', _⟩ => ⟨e1, σ', Q', R', e2, H'⟩
 
 end
 
