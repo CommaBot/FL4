@@ -11,11 +11,13 @@ P1 (aarch64, A64-S1A gen 22): **the page-table column `S1aPtCol` at the window-r
 * **`w1_s1aPtCol`**: `S1aPtCol bst (w1H …) (w1OS …) w1Pt (w1S …)` (`cap` by `w1_ptCapK`, `ph` by `w1_ptHG`, `hi` by
   `HiCap511.ofNoHv`: `w1` has no `HighVSpace` cap).
 * (gen 33) **`capOf_devFr`** / **`w1_devFrAl`**: `DevFrAl` at `w1` (every boot frame cap is non-device).
+* (gen 39) **`w1_hvPt`**: S1aHvPt's `HvPt` at `w1` (no `HighVSpace` cap).
 
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.BootSysL1
 import Fl4ProofsA64.P1.S1aPtStep
+import Fl4ProofsA64.P1.S1aHvPt
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -89,6 +91,9 @@ theorem w1_devFrAl : DevFrAl bst OS1 S1 := fun y hy => by
   · exact capOf_devFr nc 3
   · exact fun _ _ _ _ _ _ _ e => by cases e
   · exact fun _ _ _ _ _ _ _ e => by cases e
+
+/-- (gen 39) **`HvPt` at `w1`** (no `HighVSpace` cap, `w1_ptCapK`). -/
+theorem w1_hvPt : HvPt bst w1Pt OS1 S1 := HvPt.ofNoHv fun _ hy => (w1_ptCapK P hy).2
 
 end w1
 

@@ -37,6 +37,12 @@ gen-34 work.
 `PtHG.ofVcH` takes `HeapOK H` (`HeapOK.align` at 12 bits); `mono` / `grow` / `union` / `offR` / `poolEnd` carry the
 conjunct; Retype's new tables by **`UtEnd.newPtAl`** (MdbUtV's `UtArgs.zalA`: `align_up` to 12 bits for type 11).
 
+(gen 39, Architect ruling L1: `NewPt` with type-14 roots) **`PtHG.keyOffNC`** / **`UtEnd.keyOff`** (the freshness
+arguments of `PtCap.offNC` / `UtEnd.ptOff` at one range-keyed cap naming a table of `Pt`; those two are now their
+instances, statements unchanged), **`UtEnd.bjAl`** (a creation base at an object size of at least 12 bits is 4 KiB
+aligned; `UtEnd.newPtAl` and S1aDevFr's `UtEnd.devFr` read it), **`UtEnd.newPtH`** (a new type-11 / type-14 object is
+`other 12` / `other 13`; `UtEnd.ptCapHG`'s heap side).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.S1aPtCap
@@ -168,18 +174,18 @@ theorem PtCap.offR {lo hi : Nat} {s : S} (C : PtCap st Pt OS s)
 section fresh
 variable {ia ie : Nat}
 
-/-- **A childless RAM untyped's region holds no capped table** (module docstring). -/
-theorem PtCap.offNC {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot x p sb fi : U64}
+/-- (gen 39) **A childless RAM untyped's region holds no capped table, at any range-keyed cap naming a table of `Pt`**
+(`PtCap.offNC`'s argument at one cap). -/
+theorem PtHG.keyOffNC {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot x p sb fi : U64}
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (hx : x ∈ OS)
     (hcx : capA st s x = .Untyped p sb fi false)
-    (he : cdt.ensure_no_children st s x = ok (core.result.Result.Ok ())) (C : PtCap st Pt OS s) (hG : PtHG H Pt) :
-    ∀ y ∈ OS, ∀ t m a v, capA st s y = .PageTable t m a v → t.val + 4096 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ t.val := by
-  intro y hy t m a v hc
-  obtain ⟨-, q, z, hq, g1, g2⟩ := hG t (C y hy t m a v hc)
+    (he : cdt.ensure_no_children st s x = ok (core.result.Result.Ok ())) (hG : PtHG H Pt) {y t : U64}
+    (hy : y ∈ OS) (hk : RngKeyA (capA st s y)) (hpt : ptrA (capA st s y) = t) (ht : t ∈ Pt) :
+    t.val + 4096 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ t.val := by
+  obtain ⟨-, q, z, hq, g1, g2⟩ := hG t ht
   obtain ⟨G0, par0, hT0, -, -⟩ := B.sys.stz.1.1.tree
-  have hno := cdt.ensure_no_children.noKey P.os hT0.utRangeOrd B.sys.stz.1.2.1 hx hcx he y hy
-    (by rw [hc]; exact RngKeyA.pt t m a v)
-  rw [hc, ptrA_pt] at hno
+  have hno := cdt.ensure_no_children.noKey P.os hT0.utRangeOrd B.sys.stz.1.2.1 hx hcx he y hy hk
+  rw [hpt] at hno
   have hin := B.sys.ur.rin hx hcx q _ hq
   simp only [HKind.bits, MeetsR] at hin
   generalize (2 : Nat) ^ z = Z at hin g2
@@ -188,6 +194,40 @@ theorem PtCap.offNC {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot x 
   · omega
   · have := hin hm
     omega
+
+/-- **A childless RAM untyped's region holds no capped table** (module docstring). -/
+theorem PtCap.offNC {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot x p sb fi : U64}
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (hx : x ∈ OS)
+    (hcx : capA st s x = .Untyped p sb fi false)
+    (he : cdt.ensure_no_children st s x = ok (core.result.Result.Ok ())) (C : PtCap st Pt OS s) (hG : PtHG H Pt) :
+    ∀ y ∈ OS, ∀ t m a v, capA st s y = .PageTable t m a v → t.val + 4096 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ t.val := by
+  intro y hy t m a v hc
+  exact PtHG.keyOffNC P B hx hcx he hG hy (by rw [hc]; exact RngKeyA.pt t m a v) (by rw [hc, ptrA_pt])
+    (C y hy t m a v hc)
+
+/-- (gen 39) **At a creation's end no range-keyed cap's table of `Pt` meets the region** (`UtEnd.ptOff`'s argument
+at one cap). -/
+theorem UtEnd.keyOff {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
+    {aligned nt us dest off win : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev))
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hR : H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+      hi = p.val + 2 ^ sb.val))
+    (hG : PtHG H Pt) {y t : U64} (hy : y ∈ OS) (hk : RngKeyA (capA st s0 y)) (hpt : ptrA (capA st s0 y) = t)
+    (ht : t ∈ Pt) : t.val + 4096 ≤ lo ∨ hi ≤ t.val := by
+  rcases hR with rfl | ⟨hd, ⟨w, he⟩, rfl, rfl⟩
+  · obtain ⟨-, q, z, hq, g1, g2⟩ := hG t ht
+    have g := U.hole q _ hq
+    simp only [HKind.bits] at g
+    generalize (2 : Nat) ^ z = Z at g g2
+    omega
+  · subst hd
+    cases w
+    have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
+    exact PtHG.keyOffNC P B R.src R.cap he hG hy hk hpt ht
 
 /-- **At a creation's end no capped table meets the region** (module docstring). -/
 theorem UtEnd.ptOff {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -201,17 +241,9 @@ theorem UtEnd.ptOff {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array o
       hi = p.val + 2 ^ sb.val))
     (C : PtCap st Pt OS s0) (hG : PtHG H Pt) :
     ∀ y ∈ OS, ∀ t m a v, capA st s0 y = .PageTable t m a v → t.val + 4096 ≤ lo ∨ hi ≤ t.val := by
-  rcases hR with rfl | ⟨hd, ⟨w, he⟩, rfl, rfl⟩
-  · intro y hy t m a v hc
-    obtain ⟨-, q, z, hq, g1, g2⟩ := hG t (C y hy t m a v hc)
-    have g := U.hole q _ hq
-    simp only [HKind.bits] at g
-    generalize (2 : Nat) ^ z = Z at g g2
-    omega
-  · subst hd
-    cases w
-    have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
-    exact PtCap.offNC P B R.src R.cap he C hG
+  intro y hy t m a v hc
+  exact UtEnd.keyOff D P B hcap U hR hG hy (by rw [hc]; exact RngKeyA.pt t m a v) (by rw [hc, ptrA_pt])
+    (C y hy t m a v hc)
 
 end fresh
 
@@ -219,6 +251,28 @@ end fresh
 
 section rt
 variable {A : Type _} {ar : machine.Arch A} {ia ie : Nat}
+
+/-- (gen 39) **A creation base at an object size of at least 12 bits is 4 KiB aligned** (`UtArgs.zalA`: `align_up` to
+the object size). -/
+theorem UtEnd.bjAl {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev reset : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
+    {aligned nt us dest off win : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev))
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hU : UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) {j : Nat} (hj : j < win.val)
+    (hz : 12 ≤ (zA nt.val us).val) : (bjA aligned (zA nt.val us) j).val % 4096 = 0 := by
+  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
+  obtain ⟨ha, -⟩ := UtArgs.zalA R.ty R.ext R.cap R.utv hU
+  have hfit := U.A.aw
+  have hpf := U.A.pf
+  rw [(bj_facts (aligned := aligned) (z := zA nt.val us) hj (by omega)).1]
+  have d1 : 4096 ∣ 2 ^ (zA nt.val us).val := by
+    have := Nat.pow_dvd_pow 2 hz
+    norm_num at this
+    exact this
+  exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add (d1.trans (Nat.dvd_of_mod_eq_zero ha)) (d1.mul_left j))
 
 /-- **A retype's new page tables are 4 KiB aligned** (gen 34; `UtArgs.zalA`: `align_up` to the object size, 12 bits
 for type 11). -/
@@ -234,17 +288,27 @@ theorem UtEnd.newPtAl {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array
   rintro v ⟨h11, j, hj, rfl⟩
   rcases hW with h0 | ⟨_, hU⟩
   · omega
-  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
-  obtain ⟨ha, -⟩ := UtArgs.zalA R.ty R.ext R.cap R.utv hU
-  have hz : (zA nt.val us).val = 12 := by rw [h11]; simp [zA]
-  have hfit := U.A.aw
-  have hpf := U.A.pf
-  have e := (bj_facts (aligned := aligned) (z := zA nt.val us) hj (by omega)).1
-  rw [e]
-  rw [hz] at ha ⊢
-  have e12 : (2 : Nat) ^ 12 = 4096 := by norm_num
-  rw [e12] at ha ⊢
-  omega
+  exact UtEnd.bjAl D P B hcap U hU hj (by rcases h11 with h | h <;> rw [h] <;> simp [zA])
+
+/-- (gen 39) **A retype's new type-11 / type-14 object is an `other` object of at least 12 bits at its base**
+(`UtEnd.hn` at `newKind`: `other 12` / `other 13`). -/
+theorem UtEnd.newPtH {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
+    {aligned nt us dest off win : U64}
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hW : win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) :
+    ∀ v ∈ NewPt nt aligned us win, ∃ z, 12 ≤ z ∧ H' v = some (.other z) := by
+  rintro v ⟨h11, j, hj, rfl⟩
+  rcases hW with h0 | ⟨_, hU⟩
+  · omega
+  have hd : dev = false := by
+    cases dev
+    · rfl
+    · exfalso
+      rcases h11 with h' | h' <;> rcases UtArgs.devK hU with h | h | h | h <;> omega
+  rcases h11 with h | h
+  · exact ⟨12, le_refl _, U.hn hd j hj _ (by rw [h]; simp [newKind])⟩
+  · exact ⟨13, by norm_num, U.hn hd j hj _ (by rw [h]; simp [newKind])⟩
 
 /-- **`PtCap ∧ PtHG` at a creation's end over the grown slot set** (module docstring). -/
 theorem UtEnd.ptCapHG {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -263,8 +327,11 @@ theorem UtEnd.ptCapHG {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array
   have hk : (L.ksb s').val + 788736 ≤ 2 ^ 64 := by rw [U.E.fr.1.trans U.w1.1]; exact B.ly.ksw
   refine ⟨CapInv.growN (P := PtCapP _) (UtEnd.pt (C.offR (UtEnd.ptOff D P B hcap U hR C hG)) U) (PtCapP.null _)
     (U.freshN X hk), PtHG.union ((hG.offR X.kept).grow U.grow) fun v hv =>
-      ⟨UtEnd.newPtAl D P B hcap U hW v hv, v, 12, UtEnd.ptHA U X hW (VcH.empty H) v (Or.inr hv), le_refl _,
-        by norm_num⟩⟩
+      let ⟨z, hz, hv'⟩ := UtEnd.newPtH U hW v hv
+      ⟨UtEnd.newPtAl D P B hcap U hW v hv, v, z, hv', le_refl _, by
+        have := Nat.pow_le_pow_right (n := 2) (by norm_num) hz
+        norm_num at this
+        omega⟩⟩
 
 /-- **The untyped arm of `decode_invocation`: S1aRtV's joint post with `PtCap ∧ PtHG` at the one `(H', OS')`**
 (module docstring). -/

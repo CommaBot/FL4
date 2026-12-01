@@ -33,6 +33,11 @@ Gen 20 (a64 gen-160 merge): the definitions `PtCapP`, `PtCap` and the lemmas `Pt
 verbatim); they are imported from there and dropped here. `PtCap` across the `ArmQIAt` arms of `armQHAt` and
 `cdt.revoke` is a64's `ArmQIAt` clause (`ArmQIAt.ptCap`; S1aPtCol's `S1aZ2.ptCap`).
 
+Gen 39 (Architect ruling L1): **`NewPt`**'s body widened to types 11 and 14 (`HighVSpace` roots, S1aHvPt's `HvPt`);
+**`NewPt11`** (the type-11 bases, `NewPt`'s gen-19 body) now names the heap side of **`UtEnd.ptHA`** / **`UtEnd.ptCapH`**
+(statements changed: a type-14 root is an `other 13` object, not a `VcH` page); **`UtEnd.ptN`** (`PtCap` over any
+`Pt ∪ N` holding the type-11 bases; `UtEnd.pt` is its instance).
+
 Named premises: none. Case facts: none new (the deletion reads MdbDelIn's `DelIn` / `DelR`, retype MdbVcCap's
 hypotheses).
 -/
@@ -100,8 +105,12 @@ end cn
 
 /-! ## Retype / reset -/
 
-/-- The creation bases of a type-11 (`PageTable`) retype. -/
+/-- The creation bases of a type-11 (`PageTable`) or (gen 39, Architect ruling L1) type-14 (`HighVSpace`) retype. -/
 def NewPt (nt aligned us win : U64) : Set U64 :=
+  {v | (nt.val = 11 ∨ nt.val = 14) ∧ ∃ j, j < win.val ∧ v = bjA aligned (zA nt.val us) j}
+
+/-- (gen 39) The creation bases of a type-11 (`PageTable`) retype only (`NewPt`'s gen-19 body: the 4 KiB tables). -/
+def NewPt11 (nt aligned us win : U64) : Set U64 :=
   {v | nt.val = 11 ∧ ∃ j, j < win.val ∧ v = bjA aligned (zA nt.val us) j}
 
 /-- **A retype's new page-table cap is type 11's**, at the creation base. -/
@@ -119,11 +128,12 @@ theorem UtArgs.dev11 {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot 
   · exfalso
     rcases UtArgs.devK hU with h | h | h | h <;> omega
 
-/-- **`PtCap` at the creation's end over `Pt ∪ NewPt`** (MdbVcCap's `UtEnd.vc` at `PtCapP`). -/
-theorem UtEnd.pt {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb : U64} {dev : Bool}
+/-- (gen 39) **`PtCap` at the creation's end over `Pt ∪ N`**, `N` holding the type-11 creation bases. -/
+theorem UtEnd.ptN {H1 H' : Heap} {OS1 N : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb : U64} {dev : Bool}
     {aligned nt us dest off win : U64} (C0 : PtCap st Pt OS s0)
-    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) :
-    PtCap st (Pt ∪ NewPt nt aligned us win) OS1 s' := by
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hN : nt.val = 11 → ∀ j, j < win.val → bjA aligned (zA nt.val us) j ∈ N) :
+    PtCap st (Pt ∪ N) OS1 s' := by
   intro x hx
   by_cases hxs : x = slot
   · subst hxs
@@ -134,11 +144,18 @@ theorem UtEnd.pt {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {sl
     rw [U.E.new j hj]
     intro q m a v hc
     obtain ⟨h11, rfl⟩ := newCapA_pt U.A.hn hc
-    exact Or.inr ⟨h11, j, hj, rfl⟩
+    exact Or.inr (hN h11 j hj)
   · have hk : capA st s' x = capA st s0 x := by
       rw [U.E.keep x hx hxs (fun j hj e => hw ⟨j, hj, e⟩), U.k1 x hx hxs]
     rw [hk]
     exact PtCapP.mono Set.subset_union_left (C0 x (U.os x hx))
+
+/-- **`PtCap` at the creation's end over `Pt ∪ NewPt`** (MdbVcCap's `UtEnd.vc` at `PtCapP`). -/
+theorem UtEnd.pt {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S} {slot p sb : U64} {dev : Bool}
+    {aligned nt us dest off win : U64} (C0 : PtCap st Pt OS s0)
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) :
+    PtCap st (Pt ∪ NewPt nt aligned us win) OS1 s' :=
+  UtEnd.ptN C0 U fun h11 j hj => ⟨Or.inl h11, j, hj, rfl⟩
 
 /-- **`PtCap` at the reset form** `VcKeptR H Pt` when no page-table cap names a table meeting the region. -/
 theorem PtCap.keptR {lo hi : Nat} {s : S} (C : PtCap st Pt OS s)
@@ -151,7 +168,7 @@ theorem UtEnd.ptHA {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat} {s0 s1 s' : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {aligned nt us dest off win : U64}
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win) (X : UtX H H1 lo hi us)
     (hW : win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win)
-    (h : VcH H Pt) : VcH H' (VcKeptR H Pt lo hi ∪ NewPt nt aligned us win) := by
+    (h : VcH H Pt) : VcH H' (VcKeptR H Pt lo hi ∪ NewPt11 nt aligned us win) := by
   rintro v (hk | ⟨h11, j, hj, rfl⟩)
   · exact UtEnd.vcKept U X h v hk
   · rcases hW with h0 | ⟨_, hU⟩
@@ -173,10 +190,11 @@ theorem UtEnd.ptCapH {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array 
     (hR : H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
       hi = p.val + 2 ^ sb.val))
     (C : PtCap st Pt OS s0) (hP : VcH H Pt) :
-    PtCap st (VcKeptR H Pt lo hi ∪ NewPt nt aligned us win) OS1 s' ∧
-      VcH H' (VcKeptR H Pt lo hi ∪ NewPt nt aligned us win) :=
-  ⟨UtEnd.pt (C.keptR fun y hy q m a v hc =>
-      UtEnd.keyFresh D P B hcap U hR hy hc (RngKeyA.pt q m a v) (ptrA_pt q m a v) (hP q (C y hy q m a v hc))) U,
+    PtCap st (VcKeptR H Pt lo hi ∪ NewPt11 nt aligned us win) OS1 s' ∧
+      VcH H' (VcKeptR H Pt lo hi ∪ NewPt11 nt aligned us win) :=
+  ⟨UtEnd.ptN (C.keptR fun y hy q m a v hc =>
+      UtEnd.keyFresh D P B hcap U hR hy hc (RngKeyA.pt q m a v) (ptrA_pt q m a v) (hP q (C y hy q m a v hc))) U
+      fun h11 j hj => ⟨h11, j, hj, rfl⟩,
     UtEnd.ptHA U X hW hP⟩
 
 set_option maxHeartbeats 1000000 in

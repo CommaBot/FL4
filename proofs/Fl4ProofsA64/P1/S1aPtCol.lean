@@ -38,6 +38,8 @@ plus the Stage-2 granule typing `S2DecTy` at the IPA width `n`); `S1aDecHyps.of`
 [P] record `hPl : ArchPlat ar` (QueueS2Ty) with `n := hPl.ipa`. S1aS2Dec's `S2DecTy.ofS2Ty` gives the Stage-2 part
 from QueueS2Ty's `S2Ty` + `S2OK` under two further facts (stop-first, not wired).
 
+Gen 39: `s1aStepPt` takes `Hv : HvPt st Pt OS s` after `hdf` (passed to `s1aStepH`).
+
 Named premises: none new (`mcp`, `cs`, `fh` are QueueDecTcb's [P] `TcbPlace.mcp` / `TcbPlace.curSc` / `SspHyps.fh`,
 a64's ruled `ArmDecHyps` fields). Case facts: none new (`HeapKsOff`, S1aPlace).
 -/
@@ -195,12 +197,12 @@ theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
       Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
       S2DecTy st Pp Te Re hPl.ipa s)
-    (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (len : U64)
+    (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ :=
-  syscall.decode_invocation.s1aStepH hA hM hPl I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf a hc hIq
-    hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap hdf) len blk call don fp buf
+  syscall.decode_invocation.s1aStepH hA hM hPl I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf Hv a hc
+    hIq hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap hdf) len blk call don fp buf
 
 end top
 

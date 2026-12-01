@@ -19,6 +19,8 @@ item 2: S1A's carried invariant behind a64's `ArmDecHyps.frAl`, G1).
 `UtEnd.devFrN` in S1aRtV's end predicate) and **`syscall.decode_invocation.makePool_s1aDf`** (`makePool_s1aPt` with
 `DevFrAl.poolEnd`), used by S1aStep's post.
 
+(gen 39) `UtEnd.devFr`'s alignment argument is S1aPtStep's `UtEnd.bjAl` (statement unchanged).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.S1aPtStep
@@ -111,16 +113,7 @@ theorem UtEnd.devFr {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array o
     obtain ⟨rfl, hz⟩ := newCapA_devFr U.A.hn hc
     rcases hW with h0 | ⟨_, hU⟩
     · omega
-    have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
-    obtain ⟨ha, -⟩ := UtArgs.zalA R.ty R.ext R.cap R.utv hU
-    have hfit := U.A.aw
-    have hpf := U.A.pf
-    rw [(bj_facts (aligned := aligned) (z := zA nt.val us) hj (by omega)).1]
-    have d1 : 4096 ∣ 2 ^ (zA nt.val us).val := by
-      have := Nat.pow_dvd_pow 2 hz
-      norm_num at this
-      exact this
-    exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add (d1.trans (Nat.dvd_of_mod_eq_zero ha)) (d1.mul_left j))
+    exact UtEnd.bjAl D P B hcap U hU hj hz
   · have hk : capA st s' x = capA st s0 x := by
       rw [U.E.keep x hx hxs (fun j hj e => hw ⟨j, hj, e⟩), U.k1 x hx hxs]
     rw [hk]

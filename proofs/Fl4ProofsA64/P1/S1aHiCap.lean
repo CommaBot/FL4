@@ -6,6 +6,7 @@ at an arm's end to its roots' `+ 4088` words.
 * **`RngKeyA.hv`**, **`ptrA_hv`**, **`al_hv`** (a `HighVSpace` cap's `AlikeA` partner is a `HighVSpace` cap with the
   same root; MdbPtCapA's `al_pt` shape).
 * **`HvRt st OS s0`**: the roots of the `HighVSpace` caps of `OS` at `s0`.
+* (gen 39) **`HvRootP.closed`**: any class reading only a `HighVSpace` cap's root is a `CapSrcClosed` instance.
 * **`HiCap511P Rt s0 c`**: if `c` is a `HighVSpace` cap, its root lies in `Rt` and has a table descriptor at entry 511
   at `s0`. **`HiCap511P.closed`**: a `CapSrcClosed` instance with the seven existing fields (`Null`, `Zombie`,
   `Untyped`, `IrqHandler` are no `HighVSpace` caps; `der` keeps the root by `al_hv`; `sub` makes a frame; `remap`
@@ -17,6 +18,8 @@ at an arm's end to its roots' `+ 4088` words.
 * **`HiCap511.ofArmVsK`** (the non-VSpace non-deleting arms' frame lemma): an `ArmQIAt` step whose memory is an
   `ArmVsK` step keeps `HiCap511`, at any placement `(Ub, Pt')` of the decode's state whose tables contain the roots
   (`HvRt OS s0 ⊆ Pt'`).
+
+Gen 39: Architect ruling L1's `HvPt` (S1aHvPt) gives `HvRt OS s0 ⊆ Pt` (`HvPt.rt`) at S1A's own placement.
 
 Not here (gen 39 plan, handoff gen 38): the root placement `VrOK … (Pt ∪ HvRt OS s0)` at S1A's state (finding L1:
 S1A's `Pt` holds the page tables, `NewPt` is type 11 only, so an unassigned `HighVSpace` root's `+ 4088` word is no
@@ -73,8 +76,10 @@ descriptor at entry 511 at `s0`. -/
 def HiCap511P (Rt : Set U64) (s0 : S) (c : capability.Cap) : Prop :=
   ∀ p m a, c = .HighVSpace p m a → p ∈ Rt ∧ (L.mem s0 (wa p 4088#u64) &&& 3#u64) = 3#u64
 
-/-- **`HiCap511P` is closed** (a64's `CapSrcClosed`, the seven existing fields). -/
-theorem HiCap511P.closed (Rt : Set U64) (s0 : S) : CapSrcClosed (HiCap511P st Rt s0) where
+/-- (gen 39) **A class reading only a `HighVSpace` cap's root is closed** (a64's `CapSrcClosed`, the seven existing
+fields; `HiCap511P.closed` and S1aHvPt's `HvPt` are its instances). -/
+theorem HvRootP.closed (R : U64 → Prop) :
+    CapSrcClosed (fun c : capability.Cap => ∀ p m a, c = .HighVSpace p m a → R p) where
   null := fun _ _ _ e => by cases e
   zombie := fun _ _ _ _ _ _ e => by cases e
   ut := fun _ _ _ _ _ _ _ e => by cases e
@@ -93,6 +98,10 @@ theorem HiCap511P.closed (Rt : Set U64) (s0 : S) : CapSrcClosed (HiCap511P st Rt
     rcases hm with ⟨_, _, _, _, _, _, _, _, _, _, _, _, -, h1⟩ | ⟨_, _, _, _, _, _, _, -, h1⟩ |
       ⟨_, _, _, _, _, -, h1⟩ | ⟨p0, m0, a0, _, _, hc, h1⟩ | ⟨_, _, _, _, _, _, _, _, -, h1⟩ <;> cases h1
     exact h _ m0 a0 hc
+
+/-- **`HiCap511P` is closed** (a64's `CapSrcClosed`, the seven existing fields). -/
+theorem HiCap511P.closed (Rt : Set U64) (s0 : S) : CapSrcClosed (HiCap511P st Rt s0) :=
+  HvRootP.closed fun p => p ∈ Rt ∧ (L.mem s0 (wa p 4088#u64) &&& 3#u64) = 3#u64
 
 /-- **`HiCap511` at `s0` is the class at the roots of `s0`.** -/
 theorem HiCap511.capP {s0 : S} (h : HiCap511 st OS s0) : CapInv st (HiCap511P st (HvRt st OS s0) s0) OS s0 :=
