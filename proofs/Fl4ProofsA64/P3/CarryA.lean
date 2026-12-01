@@ -20,7 +20,12 @@ standalone (ruling: not bundled into `JAtZA` / `JEntA` before the S3 + IPC + MCS
   slot (`set_cap`) with a cap that is no mapped page-table cap and `CapFinEqA` to the old one, the spec side
   `TyKeepA`-related (`PtCapInA.of_capsA`, `FinInvA.of_keepA`; the chains' slots are in `OS` by the tree's `MdbLk`).
 
-No named premise. New module; no existing statement changed.
+Gen 30 (ruling 01:13Z item 1): the spec side of the map tops — **`threadSet_tyA`**, **`setThreadState_tyA`**,
+**`restart_tyA`**, **`perfPt_tyA`** / **`perfPg_tyA`** (every `perform_page_table_invocation` /
+`perform_page_invocation`); **`CarryA.of_slotFrA`** (`CarryA` across a map's slot frame `SlotFrA`, at new ghosts
+whose Stage-1 tables at depth ≥ 1 and Stage-2 tables include the old ones); `CapFinEqA.frame2A` / `.pt2A`.
+
+No named premise. No existing statement changed.
 -/
 import Fl4ProofsA64.P3.FinKeepA
 import Fl4ProofsA64.P3.SetCapJA
@@ -396,6 +401,74 @@ theorem perfExtPtUnmap_tyA (k : Fl4SpecA64.ExtRootKind) (cap : Fl4SpecA64.ArchCa
     | exact OutTyA.bind (OutTyA.pure _) fun _ => tl _ _
     | exact tl _ _
 
+/-! The restart and the performs of the map invocations (gen 30). -/
+
+/-- **l4v's `thread_set` keeps the kinds** (the TCB stays a TCB). -/
+theorem threadSet_tyA (f : Fl4SpecA64.Tcb → Fl4SpecA64.Tcb) (t : Fl4SpecA64.ObjRef) :
+    OutTyA (Fl4SpecA64.threadSet (Z := Unit) f t) := fun σ r hr => by
+  unfold Fl4SpecA64.threadSet at hr
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  have hx' : x ∈ (NonDet.assertOpt (Fl4SpecA64.getTcb (Z := Unit) t σ) σ).1 := hx
+  cases hg : Fl4SpecA64.getTcb (Z := Unit) t σ with
+  | none => rw [hg] at hx'; exact absurd hx' (Set.notMem_empty _)
+  | some y =>
+    rw [hg] at hx'
+    obtain rfl : x = (y, σ) := hx'
+    have hk : σ.kheap t = some (.tcb y) := by
+      cases h : σ.kheap t with
+      | none => simp [Fl4SpecA64.getTcb, Fl4SpecA64.readObject, h] at hg
+      | some o =>
+        cases o with
+        | tcb z =>
+          simp only [Fl4SpecA64.getTcb, Fl4SpecA64.readObject, h, Option.some.injEq] at hg
+          rw [hg]
+        | _ => simp [Fl4SpecA64.getTcb, Fl4SpecA64.readObject, h] at hg
+    obtain ⟨-, -, e⟩ := setObject_mem hr
+    rw [e]
+    exact TyKeepA.upd hk (fun _ _ e => by cases e) fun _ _ => ⟨y, rfl⟩
+
+/-- **l4v's `set_thread_state` keeps the kinds.** -/
+theorem setThreadState_tyA (t : Fl4SpecA64.ObjRef) (ts : Fl4SpecA64.ThreadState) :
+    OutTyA (Fl4SpecA64.setThreadState (Z := Unit) t ts) := by
+  unfold Fl4SpecA64.setThreadState Fl4SpecA64.setThreadStateAct Fl4SpecA64.setSchedulerAction
+  exact OutTyA.bind (threadSet_tyA _ _) fun _ => OutTyA.bind (OutTyA.gets _) fun _ =>
+    OutTyA.bind (OutTyA.gets _) fun _ => OutTyA.bind (OutTyA.gets _) fun _ =>
+      OutTyA.when (OutTyA.modify fun _ => TyKeepA.of_kheap rfl)
+
+/-- **The restart** (a `set_thread_state` with a single outcome) keeps the kinds. -/
+theorem restart_tyA {σ σ1 : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {ts : Fl4SpecA64.ThreadState}
+    (h : Fl4SpecA64.setThreadState (Z := Unit) t ts σ = ({((), σ1)}, False)) : TyKeepA σ σ1 :=
+  setThreadState_tyA t ts σ ((), σ1) (by rw [h]; exact Set.mem_singleton _)
+
+/-- **l4v's `perform_page_table_invocation` keeps the kinds** (map and unmap). -/
+theorem perfPt_tyA (iv : Fl4SpecA64.PageTableInvocation) :
+    OutTyA (Fl4SpecA64.performPageTableInvocation (Z := Unit) iv) := by
+  cases iv with
+  | pageTableMap cap cte pte slot level =>
+    unfold Fl4SpecA64.performPageTableInvocation Fl4SpecA64.performPtInvMap
+    exact OutTyA.bind (setCap_tyA _ _) fun _ => OutTyA.bind (storePte_tyA _ _ _) fun _ => doMachineOp_tyA _
+  | pageTableUnmap cap cte => exact perfPtUnmap_tyA cap cte
+
+/-- **l4v's `perform_page_invocation` keeps the kinds** (map, unmap, get-address, flush). -/
+theorem perfPg_tyA (iv : Fl4SpecA64.PageInvocation) :
+    OutTyA (Fl4SpecA64.performPageInvocation (Z := Unit) iv) := by
+  cases iv with
+  | pageMap cap cte e =>
+    obtain ⟨pte, slot, level⟩ := e
+    unfold Fl4SpecA64.performPageInvocation Fl4SpecA64.performPgInvMap
+    refine OutTyA.bind ?_ fun _ => OutTyA.pure _
+    exact OutTyA.bind (OutTyA.getsMap _ _) fun _ => OutTyA.bind (setCap_tyA _ _) fun _ =>
+      OutTyA.bind (storePte_tyA _ _ _) fun _ => OutTyA.bind (doMachineOp_tyA _) fun _ =>
+        OutTyA.when (OutTyA.bind (OutTyA.assertOpt _) fun ⟨_, _⟩ => invTlbVa_tyA _ _)
+  | pageUnmap cap cte => exact perfPgUnmap_tyA cap cte
+  | pageGetAddr p =>
+    unfold Fl4SpecA64.performPageInvocation Fl4SpecA64.performPgInvGetAddr
+    exact OutTyA.pure _
+  | pageFlush ty a b c sp asid =>
+    unfold Fl4SpecA64.performPageInvocation Fl4SpecA64.performFlush
+    exact OutTyA.bind (OutTyA.bind (OutTyA.pure _) fun _ => OutTyA.bind (OutTyA.pure _) fun _ =>
+      OutTyA.when (doMachineOp_tyA _)) fun _ => OutTyA.pure _
+
 end spec
 
 /-! ## The FL4 side and the keeper -/
@@ -444,6 +517,40 @@ theorem CarryA.of_setcapA {Z : XSetsA} {s s2 s3 : S} {σ σ' : Fl4SpecA64.State 
   · by_cases e : y = slot
     · rw [e, hc]; exact hfe
     · rw [ho' y ((hT.lk.members y).1 hy).1 e]; exact CapFinEqA.refl _
+
+/-- (gen 30) **`CarryA` across a map's slot frame** (`SlotFrA`, `P3/VsTabJA`): the other `OS` slots keep their caps,
+the invoked slot's new cap is `CapFinEqA` to the old one and, if a mapped page-table cap, names a table of the new
+ghosts at depth ≥ 1; the ghosts' Stage-1 tables at depth ≥ 1 and Stage-2 tables are kept; the spec side
+`TyKeepA`-related. -/
+theorem CarryA.of_slotFrA {Z Z' : XSetsA} {s s' : S} {σ σ' : Fl4SpecA64.State Unit} (C : CarryA Z (L.mem s) σ)
+    {OS : Set U64} (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hT : TreeA st OS Z.G.chains Z.G.par s)
+    {sl : U64} {c : capability.Cap} (F : SlotFrA (L := L) OS sl c s s') (hth : Z'.th = Z.th) (hG : Z'.G = Z.G)
+    (hS : ∀ p, p ∈ Z.S1 ∧ 1 ≤ Z.Lv p → p ∈ Z'.S1 ∧ 1 ≤ Z'.Lv p) (hT2 : ∀ p ∈ Z.T2, p ∈ Z'.T2)
+    (hpt : ∀ p a v, c = .PageTable p true a v → (p ∈ Z'.S1 ∧ 1 ≤ Z'.Lv p) ∨ p ∈ Z'.T2)
+    (hfe : CapFinEqA c (capAtA (L.mem s) sl)) (hty : TyKeepA σ σ') : CarryA Z' (L.mem s') σ' := by
+  refine ⟨fun y hy ptr asid va e => ?_, ?_⟩
+  · rw [hth] at hy
+    by_cases hne : y = sl
+    · rw [hne, F.1] at e; exact hpt _ _ _ e
+    · rw [(F.2 y (hsub y hy)).1 hne] at e
+      rcases C.1 y hy ptr asid va e with h | h
+      · exact Or.inl (hS _ h)
+      · exact Or.inr (hT2 _ h)
+  · rw [hth, hG]
+    refine C.2.of_keepA hty.1 hty.2 fun y hy => ?_
+    by_cases hne : y = sl
+    · rw [hne, F.1]; exact hfe
+    · rw [(F.2 y ((hT.lk.members y).1 hy).1).1 hne]; exact CapFinEqA.refl _
+
+/-- (gen 30) A frame cap rewritten with new mapping data. -/
+theorem CapFinEqA.frame2A (p rt asid va asid' va' : U64) (sz : capability.FrameSize) (d m m' e : Bool) :
+    CapFinEqA (.Frame p sz rt d m e asid va) (.Frame p sz rt d m' e asid' va') :=
+  ⟨Set.ext fun r => by rw [genObjRefs_absA, genObjRefs_absA]; exact Iff.rfl, rfl, rfl, rfl⟩
+
+/-- (gen 30) A page-table cap rewritten with new mapping data. -/
+theorem CapFinEqA.pt2A (p asid va asid' va' : U64) (m m' : Bool) :
+    CapFinEqA (.PageTable p m asid va) (.PageTable p m' asid' va') :=
+  ⟨Set.ext fun r => by rw [genObjRefs_absA, genObjRefs_absA]; exact Iff.rfl, rfl, rfl, rfl⟩
 
 end
 

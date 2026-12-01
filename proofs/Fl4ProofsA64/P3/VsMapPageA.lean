@@ -40,6 +40,10 @@ No named premise. No existing statement changed.
 (Gen 22) `page_map_refinesA` is the corollary of **`page_map_refinesGA`** (post `PgMapRelGA`: `PgMapRelA` with the
 lift's obligation `MapJA` at every arch state related at `Z.hw`, read by `page_map_jA` in `P3/VsMapJA`), and
 `restart_setcapA` the corollary of `restart_setcapJA` (`P3/VsTabJA`); statements unchanged.
+
+**Changed statement (gen 30, forced by ruling 01:13Z item 1):** `PgMapRelGA` takes the invoked slot `sl` and its
+`MapJA` is `∃ asid va`, at `sl` and `frMapA (capAtA (L.mem s) sl) asid va` (the slot frame); `page_map_refinesGA`'s
+post at `sl := cslotAddrA cte`. `page_map_refinesA`, `restart_setcapA` unchanged.
 -/
 import Fl4ProofsA64.P3.VsMapA
 open Aeneas Aeneas.Std Result
@@ -706,7 +710,7 @@ def PgMapRelA (ar : machine.Arch A) (Z : XSetsA) (σ : Fl4SpecA64.State Unit)
 
 /-- (gen 22) **`PgMapRelA` with the lift's obligation** (`MapJA`, `P3/VsTabJA`, at every arch state related at
 `Z.hw`): the post `page_map_refinesGA` proves, `page_map_refinesA` / `page_map_jA` read. -/
-def PgMapRelGA (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64)
+def PgMapRelGA (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (sl : U64)
     (m : Fl4SpecA64.McState) (σ : Fl4SpecA64.State Unit)
     (D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.ArchInvocation × Fl4SpecA64.State Unit) × Prop)
     (s : S) (a : A) (r : Result (core.result.Result Unit error.Exc × S × A)) : Prop :=
@@ -715,14 +719,14 @@ def PgMapRelGA (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA) 
     ∃ iv, D = ({(.ok (.invokePage iv), σ)}, False) ∧ ∃ σ1,
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧ ∃ σ',
         (([] : List Fl4SpecA64.Data), σ') ∈ (Fl4SpecA64.performPageInvocation (Z := Unit) iv σ1).1 ∧
-        VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ' ∧
-        ∀ a', AR a' Z.hw → MapJA (L := L) AR Z OS m s True Z s' a' σ'
+        VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ' ∧ ∃ asid va,
+        ∀ a', AR a' Z.hw → MapJA (L := L) AR Z OS m s True Z s' a' σ' sl (frMapA (capAtA (L.mem s) sl) asid va)
 
-theorem PgMapRelGA.weakA {ar : machine.Arch A} {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64}
+theorem PgMapRelGA.weakA {ar : machine.Arch A} {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {sl : U64}
     {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Unit}
     {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.ArchInvocation × Fl4SpecA64.State Unit) × Prop}
     {s : S} {a : A} {r : Result (core.result.Result Unit error.Exc × S × A)}
-    (h : PgMapRelGA (L := L) ar AR Z OS m σ D s a r) : PgMapRelA (L := L) ar Z σ D s a r :=
+    (h : PgMapRelGA (L := L) ar AR Z OS sl m σ D s a r) : PgMapRelA (L := L) ar Z σ D s a r :=
   h.imp_right fun ⟨s', h1, iv, h2, σ1, h3, σ', h4, h5, _⟩ => ⟨s', h1, iv, h2, σ1, h3, σ', h4, h5⟩
 
 set_option maxHeartbeats 4000000 in
@@ -740,7 +744,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
     (hS1 : ∀ p l mp' asid va, capAtA (L.mem s) x0 ≠ .Ept p l mp' asid va)
     (hHi : ∀ p mp' asid, capAtA (L.mem s) x0 ≠ .HighVSpace p mp' asid) :
-    PgMapRelGA (L := L) ar AR Z OS m σ ((Fl4SpecA64.decodeFrameInvocation (Z := Unit) slbl (args.map UScalar.bv) cte
+    PgMapRelGA (L := L) ar AR Z OS (cslotAddrA cte) m σ ((Fl4SpecA64.decodeFrameInvocation (Z := Unit) slbl (args.map UScalar.bv) cte
         (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid0 va0)) exs).run σ) s a
       (vspace.decode_frame st ar s a fl4_abi.label.ARMPageMap length (cslotAddrA cte)
         (.Frame fp sz rt dev mp false asid0 va0) call buf extra) := by
@@ -946,7 +950,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
       have hca : CapRelA (.Frame fp sz rt dev true false asid1 a0) (.archObjectCap (.frameCap (specPtr fp)
           (vmRightsOfA rt) (frameSizeOfA sz) dev (some (asidOfA asid1, a0.bv)))) :=
         ⟨⟨hr1, hr3, hwf, hov⟩, rfl⟩
-      obtain ⟨x, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, -, hJ2⟩ :=
+      obtain ⟨x, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, -, hJ2, hFr2⟩ :=
         restart_setcapJA E RS cte hab hos hEnc hca
       rw [hst, bind_ok, hsc, bind_ok]
       -- the descriptor
@@ -1001,14 +1005,15 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
       have VR : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ' := by
         rw [hks', ← L.ksb_wr s2 lu.slot e]
         exact R5.of_msA hms
-      refine ⟨VR, fun a' har hT hnul hTO _ => ?_⟩
+      refine ⟨VR, asid1, a0, fun a' har hT hnul hTO _ => ?_⟩
+      rw [hcap]
       obtain ⟨J2, hT2⟩ := hJ2 hT hnul (by simp) (by rw [← capAtA_eq, hcap]; simp)
         (UA.of_shapeA (by rw [← capAtA_eq, hcap] <;> rfl) fun h => by rw [← capAtA_eq, hcap] at h; simp [isUtA] at h)
         ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ => hva⟩
       subst hσ3
       exact (map_finJA (S1' := Z.S1) (Lv' := Z.Lv) E J2 hT2 hksb2 hcpu2 hp (hTO p hp) hidx hks' hcpu'
         (fun w hw hne => by rw [hm' w hw, hsl, mem_wr_ne' (peAF_alignedA (R.al_mod hp) hidx) hw (Ne.symm hne)])
-        hms (fun q hq => Or.inl hq) VR).imp_left fun J => J.of_arA har
+        hms (fun q hq => Or.inl hq) VR hFr2 hos).imp_left fun J => J.of_arA har
   | _ =>
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, vspace.check_vspace, error.invalid_cap,
       core.result.Result.Insts.CoreOpsTry.branch,

@@ -45,6 +45,13 @@ every VCPU an old one and every Stage-2 root / window a member of `Z.X` / `Z.Y`)
 `JAtZAX.of_sameS1A` (now its corollary, statement unchanged) and `P3/FinVsXA`'s Ext unmap lift. `FootA.monoA` moved
 above it (unchanged).
 
+Gen 30 (ruling 01:13Z item 1): **`SlotFrA OS sl c s s'`** (the slot frame of a map: the invoked slot holds `c`,
+every `OS` slot keeps its MDB links and, other than `sl`, its cap), `SlotFrA.keepL` / `.keepR`, `slotFr_wr2A`,
+`osKeep_tabWriteA` (`tree_tabWriteA` now its corollary, statement unchanged), **`frMapA`** (a frame cap with new
+mapping data). **Changed statements (forced):** `restart_setcapJA` adds `SlotFrA OS (cslotAddrA cte) c s s2`;
+`MapJA` takes `sl c` and adds `SlotFrA OS sl c s s'`; `map_finJA` takes `F2 : SlotFrA OS sl c s s2`, `sl ∈ OS` and
+adds `SlotFrA OS sl c s s3`. `MapJA` stays decoupled from `CarryA`.
+
 Decode-site hypothesis: `TabOffA` (gen 21). No named premise.
 -/
 import Fl4ProofsA64.P3.FrontEndExtraA
@@ -333,15 +340,19 @@ theorem revA_wr2A {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {s : S} {x0 w0 w
     obtain ⟨-, -, -, f⟩ := other_keep (st := st) (s := s) (v := w0) hO hx0 hy hyx (hO.al0 hx0) ⟨by omega, by omega⟩
     rw [e, f]
 
-/-- A write of a word in no `OS` slot keeps A64 P1's MDB tree. -/
-theorem tree_tabWriteA {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {G : List (List U64)} {par : U64 → Option U64}
-    {s s' : S} (h : TreeA st OS G par s) {b : U64} (hb : ¬ InOS OS b)
-    (hm : ∀ w, Aligned w → w ≠ b → L.mem s' w = L.mem s w) : TreeA st OS G par s' :=
-  h.keepO fun y hy => by
+/-- (gen 30) A write of a word in no `OS` slot keeps every `OS` slot's words. -/
+theorem osKeep_tabWriteA {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {s s' : S} {b : U64} (hb : ¬ InOS OS b)
+    (hm : ∀ w, Aligned w → w ≠ b → L.mem s' w = L.mem s w) : OSKeep st OS s s' := fun y hy => by
     obtain ⟨v8, v16, v24⟩ := vals hO hy
     refine ⟨hm _ (hO.al0 hy) ?_, hm _ (hO.al hy (k := 8#u64) (by simp) (by simp)) ?_,
       hm _ (hO.al hy (k := 16#u64) (by simp) (by simp)) ?_, hm _ (hO.al hy (k := 24#u64) (by simp) (by simp)) ?_⟩ <;>
     · intro e; subst e; exact hb ⟨y, hy, by omega, by omega⟩
+
+/-- A write of a word in no `OS` slot keeps A64 P1's MDB tree. -/
+theorem tree_tabWriteA {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {G : List (List U64)} {par : U64 → Option U64}
+    {s s' : S} (h : TreeA st OS G par s) {b : U64} (hb : ¬ InOS OS b)
+    (hm : ∀ w, Aligned w → w ≠ b → L.mem s' w = L.mem s w) : TreeA st OS G par s' :=
+  h.keepO (osKeep_tabWriteA hO hb hm)
 
 /-- `store_pte`'s outcome at a related table is `ptSetA`. -/
 theorem storePte_eqA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
@@ -354,6 +365,55 @@ theorem storePte_eqA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem :
   have e := congrArg Prod.fst h
   simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e
   exact ⟨_, e.symm⟩
+
+/-! ## The slot frame of a map (gen 30) -/
+
+/-- (gen 30, ruling 01:13Z item 1) **The slot frame of a map**: the invoked slot `sl` holds `c`, and every `OS` slot
+keeps its MDB links and, other than `sl`, its cap. -/
+def SlotFrA (OS : Set U64) (sl : U64) (c : capability.Cap) (s0 s1 : S) : Prop :=
+  capAtA (L.mem s1) sl = c ∧ ∀ y ∈ OS, (y ≠ sl → capAtA (L.mem s1) y = capAtA (L.mem s0) y) ∧
+    L.mem s1 (wa y 16#u64) = L.mem s0 (wa y 16#u64) ∧ L.mem s1 (wa y 24#u64) = L.mem s0 (wa y 24#u64)
+
+/-- A slot frame after a step keeping the `OS` slots. -/
+theorem SlotFrA.keepL {OS : Set U64} {sl : U64} {c : capability.Cap} {s0 s1 s2 : S} (hk : OSKeep st OS s0 s1)
+    (h : SlotFrA (L := L) OS sl c s1 s2) : SlotFrA (L := L) OS sl c s0 s2 :=
+  ⟨h.1, fun y hy => ⟨fun hne => ((h.2 y hy).1 hne).trans (by rw [capAtA_eq, capAtA_eq]; exact hk.capA hy),
+    (h.2 y hy).2.1.trans (hk y hy).2.2.1, (h.2 y hy).2.2.trans (hk y hy).2.2.2⟩⟩
+
+/-- A slot frame before a step keeping the `OS` slots. -/
+theorem SlotFrA.keepR {OS : Set U64} {sl : U64} {c : capability.Cap} {s0 s1 s2 : S} (hsl : sl ∈ OS)
+    (h : SlotFrA (L := L) OS sl c s0 s1) (hk : OSKeep st OS s1 s2) : SlotFrA (L := L) OS sl c s0 s2 :=
+  ⟨by rw [capAtA_eq, hk.capA hsl, ← capAtA_eq]; exact h.1, fun y hy =>
+    ⟨fun hne => by rw [capAtA_eq, hk.capA hy, ← capAtA_eq]; exact (h.2 y hy).1 hne,
+      (hk y hy).2.2.1.trans (h.2 y hy).2.1, (hk y hy).2.2.2.trans (h.2 y hy).2.2⟩⟩
+
+/-- An in-place cap write at `x0`: every other `OS` slot keeps its cap, every `OS` slot its MDB links. -/
+theorem slotFr_wr2A {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {s0 : S} {x0 w0 w1 : U64} (hx0 : x0 ∈ OS)
+    {y : U64} (hy : y ∈ OS) :
+    (y ≠ x0 → capAtA (L.mem (L.wr (L.wr s0 x0 w0) (wa x0 8#u64) w1)) y = capAtA (L.mem s0) y) ∧
+      L.mem (L.wr (L.wr s0 x0 w0) (wa x0 8#u64) w1) (wa y 16#u64) = L.mem s0 (wa y 16#u64) ∧
+      L.mem (L.wr (L.wr s0 x0 w0) (wa x0 8#u64) w1) (wa y 24#u64) = L.mem s0 (wa y 24#u64) := by
+  refine ⟨fun hne => by rw [capAtA_eq, capAtA_eq]; exact capA_wr2_other hO hx0 hy hne, ?_⟩
+  by_cases hyx : y = x0
+  · subst hyx
+    obtain ⟨v8, v16, v24⟩ := vals hO hy
+    have a0 := hO.al0 hy
+    have a8 := hO.al hy (k := 8#u64) (by simp) (by simp)
+    have a16 := hO.al hy (k := 16#u64) (by simp) (by simp)
+    have a24 := hO.al hy (k := 24#u64) (by simp) (by simp)
+    exact ⟨by rw [L.mem_wr_ne a8 a16 (by omega), L.mem_wr_ne a0 a16 (by omega)],
+      by rw [L.mem_wr_ne a8 a24 (by omega), L.mem_wr_ne a0 a24 (by omega)]⟩
+  · obtain ⟨v8, -, -⟩ := vals hO hx0
+    obtain ⟨-, -, e16, e24⟩ := other_keep (st := st) (s := L.wr s0 x0 w0) (v := w1) hO hx0 hy hyx
+      (hO.al hx0 (k := 8#u64) (by simp) (by simp)) ⟨by omega, by omega⟩
+    obtain ⟨-, -, f16, f24⟩ := other_keep (st := st) (s := s0) (v := w0) hO hx0 hy hyx (hO.al0 hx0)
+      ⟨by omega, by omega⟩
+    exact ⟨e16.trans f16, e24.trans f24⟩
+
+/-- (gen 30) The frame cap `c` mapped at `asid` / `va` (the cap FL4's `ARMPageMap` writes). -/
+def frMapA : capability.Cap → U64 → U64 → capability.Cap
+  | .Frame p sz rt d _ e _ _, asid, va => .Frame p sz rt d true e asid va
+  | c, _, _ => c
 
 /-! ## The restart and the in-place cap write -/
 
@@ -389,7 +449,8 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       WritesIn st (L.wr s (stA (L.curW s)) sched.TS_RESTART) s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
       (TreeA st OS Z.G.chains Z.G.par s → (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) →
         c ≠ .Null → capA st s (cslotAddrA cte) ≠ .Null → UA c (capA st s (cslotAddrA cte)) → CapObjOkA Z c →
-        JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2) := by
+        JAtZAX (L := L) AR Z s2 a σ2 m ∧ TreeA st OS Z.G.chains Z.G.par s2) ∧
+      SlotFrA (L := L) OS (cslotAddrA cte) c s s2 := by
   obtain ⟨⟨Rp, Nt, extra, sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P Y hrun hcur hvs hvc
   obtain ⟨w0, w1, hen, hd⟩ := CapRt.decode_encode _ hEnc
@@ -418,6 +479,8 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     intro y hy hne
     rw [capAtA_eq, capAtA_eq, ← hs2]
     exact capA_wr2_other hO hos (hsub y hy) hne
+  have hFr : SlotFrA (L := L) OS (cslotAddrA cte) c s s2 :=
+    SlotFrA.keepL hOK ⟨hcx, fun y hy => by rw [← hs2]; exact slotFr_wr2A hO hos hy⟩
   obtain ⟨o, hσ2, hSR, HS⟩ := StateRelA.setAbsA E1.j.1.st E1.j.1.place hab (by rw [hcx]; exact hca) hcapo
   have hW2 : ∀ b, W7.CapW H.tcbs {b | InOS OS b} ∅ b → ¬ VsFootA Z.Pp Z.S1 Z.Y (L.ksb s1) b := by
     intro b hb hf
@@ -429,7 +492,7 @@ theorem restart_setcapJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
     · exact hno hin
   refine ⟨x, s2, _, hkx, hst, hset, by rw [← hs2]; exact set_cap_eq hen, hσ2, HS, hksb,
     ((E1.j.1.vs).of_writesIn hw2 hW2 ((E1.j.1.vs).foot_alignedA E1.vsLeafA.1)).of_specSlot HS HS.asid,
-    hw2.2.1.trans hcpu1, hw2, ?_⟩
+    hw2.2.1.trans hcpu1, hw2, ?_, hFr⟩
   intro hT hnul hcn hc0 hua hok
   have hP1 := E1.j.1.place
   have hcs : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot hP1
@@ -477,12 +540,14 @@ theorem JAtZAX.of_pteWriteA (J : JAtZAX (L := L) AR Z s a σ m) {p i : U64} (hp 
 
 /-- **The lift's obligation** (module docstring): under the call-site MDB tree at `OS`, the null non-relation slots,
 every Stage-1 table off the non-Stage-1 footprint and the extra condition `hc`, `JAtZAX` at the ghosts `Z'` and the
-tree hold at the outcome (gen 23: and its `ksb` / `cpu` are the entry's, so `TabOffA` carries over, `TabOffA.liftA`). -/
+tree hold at the outcome (gen 23: and its `ksb` / `cpu` are the entry's, so `TabOffA` carries over, `TabOffA.liftA`;
+gen 30: and the slot frame `SlotFrA` of the invoked slot `sl` written with `c`). -/
 def MapJA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (m : Fl4SpecA64.McState) (s : S) (hc : Prop)
-    (Z' : XSetsA) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) : Prop :=
+    (Z' : XSetsA) (s' : S) (a' : A) (σ' : Fl4SpecA64.State Unit) (sl : U64) (c : capability.Cap) : Prop :=
   TreeA st OS Z.G.chains Z.G.par s → (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) →
     (∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) → hc →
-    JAtZAX (L := L) AR Z' s' a' σ' m ∧ TreeA st OS Z.G.chains Z.G.par s' ∧ L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s
+    JAtZAX (L := L) AR Z' s' a' σ' m ∧ TreeA st OS Z.G.chains Z.G.par s' ∧ L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
+      SlotFrA (L := L) OS sl c s s'
 
 /-- **The descriptor write after `restart_setcapJA`** (module docstring). -/
 theorem map_finJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {s2 s3 : S} {σ2 σ3 : Fl4SpecA64.State Unit}
@@ -493,13 +558,15 @@ theorem map_finJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {s
     (hm : ∀ w, Aligned w → w ≠ peAF p i → L.mem s3 w = L.mem s2 w)
     {t' : Fl4SpecA64.PT} (hms : MsA (ptSetA σ2 (specPtr p) t') σ3)
     {S1' : Set U64} {Lv' : U64 → Nat} (hT : ∀ q ∈ S1', q ∈ Z.S1 ∨ (q ∉ S2PgE Z.X Z.T2 ∧ q ∉ Z.Y))
-    (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s3) (L.ksb s3) σ3) :
+    (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s3) (L.ksb s3) σ3)
+    {sl : U64} {c : capability.Cap} (F2 : SlotFrA (L := L) OS sl c s s2) (hsl : sl ∈ OS) :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
-      L.ksb s3 = L.ksb s ∧ L.cpu s3 = L.cpu s := by
+      L.ksb s3 = L.ksb s ∧ L.cpu s3 = L.cpu s ∧ SlotFrA (L := L) OS sl c s s3 := by
   have hN : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s2 c o) :=
     fun c hc o h1 h2 => by rw [nodeAt_ksb hks2]; exact bxi_nodes E.sys.ent.bxi c hc o h1 h2
+  have hK := osKeep_tabWriteA E.sys.ent.os (E.ap.vs _ (.pt p i hp hi)).1 hm
   exact ⟨J2.of_pteWriteA hp (T.of_ksA hks2 hcpu2) hi (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hks hcpu hm hms hT VR,
-    tree_tabWriteA E.sys.ent.os hT2 (E.ap.vs _ (.pt p i hp hi)).1 hm, hks.trans hks2, hcpu.trans hcpu2⟩
+    hT2.keepO hK, hks.trans hks2, hcpu.trans hcpu2, F2.keepR hsl hK⟩
 
 end
 

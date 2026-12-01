@@ -44,7 +44,11 @@ first extra slot, against l4v's `decode_page_table_invocation` (`decode_pt_inv_m
 * The restart's case hypotheses (`P`, `Y`, `hrun`, `hcur`, `hvs`, `hvc`, as `JEntA.restartA`), the slot's place
   (`hos`, `hsub`, `hab`), the message (`hlen`, `hargs`: `argsJ`) and the extra cap (`ExtraRelA`: `ExtraOKA.rel1`).
 
-No named premise. No existing statement changed.
+**Changed statement (gen 30, forced by ruling 01:13Z item 1):** `PtMapPostGA` takes the invoked slot `sl` and adds
+`1 ≤ n` and `∃ asid va` with `MapJA … sl (.PageTable ptr true asid va)` (the slot frame); `pt_map_refinesGA`'s post
+at `sl := cslotAddrA cte`. `pt_map_refinesA` unchanged.
+
+No named premise.
 -/
 import Fl4ProofsA64.P3.VsTabJA
 import Fl4ProofsA64.P3.VsUnmapA
@@ -472,7 +476,7 @@ def PtMapPostA (Z : XSetsA) (ptr : U64) (σ : Fl4SpecA64.State Unit)
 
 /-- (gen 22) **`PtMapPostA` with the lift's obligation** (`MapJA`, `P3/VsTabJA`; the extra condition is ruling (c)'s
 `ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y`): the post `pt_map_refinesGA` proves, `pt_map_refinesA` / `pt_map_jA` read. -/
-def PtMapPostGA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (m : Fl4SpecA64.McState) (ptr : U64)
+def PtMapPostGA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (sl : U64) (m : Fl4SpecA64.McState) (ptr : U64)
     (σ : Fl4SpecA64.State Unit)
     (D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.ArchInvocation × Fl4SpecA64.State Unit) × Prop)
     (s : S) (a : A) : core.result.Result Unit error.Exc × S × A → Prop
@@ -481,13 +485,13 @@ def PtMapPostGA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (m : F
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧ ∃ σ' n,
         ((), σ') ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) iv σ1).1 ∧
         VsRelA Z.Pp (insert ptr Z.S1) (Function.update Z.Lv ptr n) Z.X Z.Y (L.mem s') (L.ksb s') σ' ∧
-        MapJA (L := L) AR Z OS m s (ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
-          { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr n } s' a σ'
+        1 ≤ n ∧ ∃ asid va, MapJA (L := L) AR Z OS m s (ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
+          { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr n } s' a σ' sl (.PageTable ptr true asid va)
 
-theorem PtMapPostGA.weakA {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {m : Fl4SpecA64.McState}
+theorem PtMapPostGA.weakA {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {sl : U64} {m : Fl4SpecA64.McState}
     {ptr : U64} {σ : Fl4SpecA64.State Unit}
     {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.ArchInvocation × Fl4SpecA64.State Unit) × Prop}
-    {s : S} {a : A} : ∀ {res}, PtMapPostGA (L := L) AR Z OS m ptr σ D s a res → PtMapPostA (L := L) Z ptr σ D s a res
+    {s : S} {a : A} : ∀ {res}, PtMapPostGA (L := L) AR Z OS sl m ptr σ D s a res → PtMapPostA (L := L) Z ptr σ D s a res
   | (.Err _, _, _), h => h
   | (.Ok (), _, _), ⟨h1, iv, h2, σ1, h3, σ', n, h4, h5, _⟩ => ⟨h1, iv, h2, σ1, h3, σ', n, h4, h5⟩
 
@@ -584,7 +588,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
     (hS1 : ∀ p l mp' asid va, capAtA (L.mem s) x0 ≠ .Ept p l mp' asid va)
     (hHi : ∀ p mp' asid, capAtA (L.mem s) x0 ≠ .HighVSpace p mp' asid) :
     vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableMap length (cslotAddrA cte)
-      (.PageTable ptr mp asid0 va0) buf extra ⦃ res => PtMapPostGA (L := L) AR Z OS m ptr σ
+      (.PageTable ptr mp asid0 va0) buf extra ⦃ res => PtMapPostGA (L := L) AR Z OS (cslotAddrA cte) m ptr σ
         ((Fl4SpecA64.decodePageTableInvocation (Z := Unit) slbl (args.map UScalar.bv) cte
           (.pageTableCap (specPtr ptr) .normalPtT (mapDataA mp asid0 va0)) exs).run σ) s a res ⦄ := by
   rw [ptInv_mapA hl]
@@ -737,7 +741,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       simp only [absCapA, mapDataA, ↓reduceIte]
       exact congrArg (fun x => Fl4SpecA64.Cap.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
         (some (asidOfA asid1, x)))) hbv
-    obtain ⟨xc, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb, R2, hcpu2, hw2, hJ2⟩ :=
+    obtain ⟨xc, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb, R2, hcpu2, hw2, hJ2, hFr2⟩ :=
       restart_setcapJA E RS cte hab hos hEnc hca
     rw [hst, bind_ok, hsc, bind_ok]
     -- the new table at the written states
@@ -793,7 +797,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
     have hms : MsA σ3 σ4 := h4m _ h4
     have hMJ : MapJA (L := L) AR Z OS m s (ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y)
         { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr (Z.Lv p + 1) }
-        (L.wr s2 (peAF p (idxA a0 lu.shift)) v) a σ4 := by
+        (L.wr s2 (peAF p (idxA a0 lu.shift)) v) a σ4 (cslotAddrA cte) (.PageTable ptr true asid1 base) := by
       intro hT hnul hTO hc
       have hco : capA st s (cslotAddrA cte) = .PageTable ptr false asid0 va0 := by rw [← capAtA_eq, hcap]
       obtain ⟨J2, hT2⟩ := hJ2 hT hnul (by simp) (by rw [hco]; simp)
@@ -803,8 +807,8 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       exact map_finJA E J2 hT2 hksb hcpu2 hp (hTO p hp) hidx (L.ksb_wr _ _ _) (L.cpu_wr _ _ _)
         (fun w hw hne => mem_wr_ne' (peAF_alignedA (R.al_mod hp) hidx) hw (Ne.symm hne)) hms
         (fun q hq => (Set.mem_insert_iff.1 hq).elim (fun e => by subst e; exact Or.inr hc) Or.inl)
-        (R4.of_msA hms)
-    refine (WP.spec_ok _).2 ⟨rfl, _, rfl, _, hset, σ4, Z.Lv p + 1, ?_, R4.of_msA hms, hMJ⟩
+        (R4.of_msA hms) hFr2 hos
+    refine (WP.spec_ok _).2 ⟨rfl, _, rfl, _, hset, σ4, Z.Lv p + 1, ?_, R4.of_msA hms, by omega, asid1, base, hMJ⟩
     simp only [Fl4SpecA64.performPageTableInvocation, Fl4SpecA64.performPtInvMap, nd_bind_applyA,
       Set.mem_setOf_eq]
     refine ⟨((), _), hσ2, ?_⟩
