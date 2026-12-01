@@ -982,3 +982,5 @@ import Fl4ProofsA64.P3.ScRelEnqA
 import Fl4ProofsA64.P3.ScPostA
 import Fl4ProofsA64.P3.ScResumeA
 import Fl4ProofsA64.P3.ScDonBA
+import Fl4ProofsA64.P3.ScWakeDonA
+import Fl4ProofsA64.P3.ScGlueA
