@@ -551,7 +551,7 @@ theorem receive_signal_block (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N
         ← prioA_eq']; exact hxt.prio
   have hSR1 := hH.block _ _ _ _ t hSR hNQ hRB hsane hnidle hw.foot (NtfnStep.tcb hkt (.blockedOnNotification (specPtr n)) xt.tcbArch)
     (fun p x y h1 h2 hp => by
-      simp only [Function.update_apply, hp, ↓reduceIte] at h2; rw [h1] at h2; cases h2; rfl)
+      simp only [Function.update_apply, hp, ↓reduceIte] at h2; rw [h1] at h2; cases h2; exact ⟨rfl, id⟩)
   have hnt : (specPtr n) ≠ (specPtr t) := by intro e; rw [e, hkt] at hk; cases hk
   -- `stsAct` names `specPtr t`: generalized away, with the facts used about it
   obtain ⟨σ2, hσ2⟩ : ∃ σ2, stsAct σ1 (specPtr t) = σ2 := ⟨_, rfl⟩

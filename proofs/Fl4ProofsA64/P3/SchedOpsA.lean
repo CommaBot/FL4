@@ -14,7 +14,8 @@ Notification, Endpoint, Reply and Timer leaves alike.
     and TCB state / user context, `NtfnStep`), when no thread is blocked (`Endp.NoBlockE`);
   - `notQueued`: a thread that is not runnable is in no ready queue and not in the release queue (l4v
     `valid_ready_qs`, `valid_release_q`);
-  - `block`: blocking a thread in no queue, not the switch target and not idle keeps `SR` (only its state changes).
+  - `block`: blocking a thread in no queue, not the switch target and not idle keeps `SR` (only its state changes;
+    gen 11, Architect 01:09Z: every other TCB keeps its state and reflects `inClassR` back, MCS `SchedSRA.block`).
 * `SchedOpsA st ar N T SR`: each scheduler operation the paths call, with its relational contract and frame (FL4
   keeps `NtfnStateRel`'s footprint, `FootEq`; the spec keeps `KView`; `SR` after):
   - `scheduleTcb`: `sched::schedule_tcb t` against `set_thread_state_act t` (`stsAct`);
@@ -363,11 +364,14 @@ structure SchedHypsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop)
   /-- A thread that is not runnable is in no queue (l4v `valid_ready_qs`, `valid_release_q`). -/
   notQueued : ∀ s σ (t : U64) (x : Fl4SpecA64.Tcb), SR s σ → σ.kheap (specPtr t) = some (.tcb x) →
     Fl4SpecA64.runnable x.tcbState = false → NotQueued σ (specPtr t)
-  /-- Blocking a thread in no queue, not the switch target and not idle: only its TCB's state changes. -/
+  /-- Blocking a thread in no queue, not the switch target and not idle: only its TCB's state changes. (gen 11,
+  Architect 01:09Z, MCS `SchedSRA.block`) Every other TCB keeps its state and reflects `inClassR` back (its fault
+  word may change only without entering `inClassR`). -/
   block : ∀ s s' σ σ' (t : U64), SR s σ → NotQueued σ (specPtr t) → RelIfBound σ (specPtr t) →
     (∀ u, σ.schedulerAction = .switchThread u → u ≠ (specPtr t)) → (specPtr t) ≠ σ.idleThread →
     WritesIn st s s' (NWrite N T) → NtfnStep σ σ' →
-    (∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → p ≠ (specPtr t) → y.tcbState = x.tcbState) →
+    (∀ p x y, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb y) → p ≠ (specPtr t) →
+      y.tcbState = x.tcbState ∧ (inClassR y.tcbState y.tcbFault → inClassR x.tcbState x.tcbFault)) →
     SR s' σ'
 
 /-- **The scheduler operations of the notification wake / block paths, each with its relational contract and
