@@ -18,6 +18,8 @@ premise:
   `insert_with_cap.lrF` beside: `(DelR ∧ PoolR) ∧ BlkOK ∧ CaiFr ∧ action ∧` every `OS` cap off the slot and the
   source kept.
 
+(A64-S1A gen 37) `insert_with_cap.poolR`'s `hpc` by `CapSrc.al` of the source slot's carry.
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`, `FinKZ`, `PoolIdx` (as `delRP`); the old slot-3 cap
 `NullOrEp` (`hfh`, ruled gen 149, `ArmDecHyps.fh`).
 -/
@@ -199,7 +201,8 @@ theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
     ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty
     (tcb_slot_notEptS I.del.heap ht hi hi5))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R1.jv.ksb hm1 hsO hx.1 hxy
-      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp hK.ptSrc hy0 Q1))
+      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp
+      (CapSrc.al (Or.inl C.al) C.fe (Q1.1 src hsO).2) hy0 Q1))
     (cdt.insert_with_cap.lrF hO (LR.self s1) hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw
       (hm1.lnk hO hsO).2))
     (cdt.insert_with_cap.armVsZ hO hm1 hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw (fun _ => FrUbP.fe C.fe) Z1))

@@ -19,6 +19,10 @@ P1 (aarch64, A64-S1A gen 11): **one S1a step top over the `DecArmQZ2` arms, Unty
   `ArmQIAt.ptCap` (same `H`, `Pt`); Untyped by S1aPtStep's `untyped_s1aRtVPt` (`Pt' = PtOffR Pt lo hi ∪ NewPt …`);
   Assign by S1aPtCap's `AsgPost.ptCap` (same `H`, `Pt`); MakePool by S1aPtStep's `makePool_s1aPt` (same `Pt` at the
   pool heap and `OffR`).
+* (gen 37, Architect 01:01Z item 1, closing I1) **`DevFrAl st OS' s'`** (S1aPtStep's) at the same end, from
+  `Df : DevFrAl st OS s` (new binder after `Cp`): `DecArmQZ2` by `ArmQIAt.devFr` (the cap-source clause at
+  `DevFrP`); Untyped by S1aDevFr's `untyped_s1aRtVDf` (`UtEnd.devFrN`); Assign by `AsgPost.devFr`; MakePool by
+  S1aDevFr's `makePool_s1aDf` (`DevFrAl.poolEnd`).
 * **`DecArmS1a`** := `DecArmQZ2 ∨ Untyped ∨ ASIDPool Assign ∨ ASIDControl MakePool` (gen 13: MakePool added);
   top **`syscall.decode_invocation.s1aStep`** (statement unchanged).
 
@@ -29,6 +33,7 @@ import Fl4ProofsA64.P1.S1aArmZ2
 import Fl4ProofsA64.P1.S1aRtV
 import Fl4ProofsA64.P1.S1aPoolEnd
 import Fl4ProofsA64.P1.S1aPtStep
+import Fl4ProofsA64.P1.S1aDevFr
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -48,7 +53,7 @@ variable (st) in
 def S1aStep (Cs Ub : Set U64) (ia ie : Nat) (s' : S) : Prop :=
   ∃ (H' : Heap) (OS' Vc' Ub' Pt' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ∧ Ub' ⊆ Ub ∧
     VcCap st Vc' OS' s' ∧ S1aArmCol st H' Cs OS' Vc' Ub' s' ∧ S1aCapCol st H' OS' Ub' s' ∧
-    PtCap st Pt' OS' s' ∧ PtHG H' Pt'
+    PtCap st Pt' OS' s' ∧ PtHG H' Pt' ∧ DevFrAl st OS' s'
 
 /-- **The arms of the S1a step top** (module docstring). -/
 def DecArmS1a (cap : capability.Cap) (lbl : U64) : Prop :=
@@ -67,7 +72,7 @@ theorem syscall.decode_invocation.s1aStep (hA : P0.ArchTotal ar) {s : S} {cap : 
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b)
-    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (a : A) {lbl : U64} (hc : DecArmS1a cap lbl)
+    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (Df : DevFrAl st OS s) (a : A) {lbl : U64} (hc : DecArmS1a cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
@@ -79,25 +84,25 @@ theorem syscall.decode_invocation.s1aStep (hA : P0.ArchTotal ar) {s : S} {cap : 
       a hc hIq hSC len blk call don fp buf) fun r d => ?_
     obtain ⟨_, _, _⟩ := r
     obtain ⟨Ub', hsub, hC, hK⟩ := (d.2.2.1 C).2
-    exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 I.vcc, hC, hK, ArmQIAt.ptCap d.1 Cp.1, Cp.2⟩
-  · refine WP.spec_mono (syscall.decode_invocation.untyped_s1aRtVPt hA D P B Y hcap hfm I.del.vr hPN C Kc hal I.vcc
-      Cp a lbl len blk call don fp buf) fun r d => ?_
+    exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 I.vcc, hC, hK, ArmQIAt.ptCap d.1 Cp.1, Cp.2, d.1.devFr Df⟩
+  · refine WP.spec_mono (syscall.decode_invocation.untyped_s1aRtVDf hA D P B Y hcap hfm I.del.vr hPN C Kc hal I.vcc
+      Cp Df a lbl len blk call don fp buf) fun r d => ?_
     obtain ⟨_, _, _⟩ := r
-    obtain ⟨H', OS', Vn, Vc'', Pt', hQ, -, -, hV, hC, hK, hPc, hPg⟩ := d
-    exact ⟨H', OS', Vc'', Ub, Pt', hQ.1, hQ.2.1, Set.Subset.refl _, hV, hC, hK, hPc, hPg⟩
+    obtain ⟨H', OS', Vn, Vc'', Pt', hQ, -, -, hV, hC, hK, hPc, hPg, hDf⟩ := d
+    exact ⟨H', OS', Vc'', Ub, Pt', hQ.1, hQ.2.1, Set.Subset.refl _, hV, hC, hK, hPc, hPg, hDf⟩
   · refine WP.spec_mono (syscall.decode_invocation.assignLW D P B Y C.case.po a hl len blk call don fp buf)
       fun r d => ?_
     obtain ⟨_, s', _⟩ := r
     have tk : TabKeep st s s' := ⟨d.2.2.ksb, fun j => by rw [d.2.2.ksb]; exact d.2.2.tab I.del.vr j⟩
     obtain ⟨Ub', hsub, hC, hK⟩ := S1aColU.of d.1.1 (S1aArmCol.ofTab tk C)
-    exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2, hsub, d.2.2.vcCap I.vcc, hC, hK, d.2.2.ptCap Cp.1, Cp.2⟩
-  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aPt D P B Y I.del.vr hSC C Kc hal Cp a hl len blk call
-      don fp buf) fun r d => ?_
+    exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2, hsub, d.2.2.vcCap I.vcc, hC, hK, d.2.2.ptCap Cp.1, Cp.2, d.2.2.devFr Df⟩
+  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aDf D P B Y I.del.vr hSC C Kc hal Cp Df a hl len blk
+      call don fp buf) fun r d => ?_
     obtain ⟨_, s', _⟩ := r
-    rcases d with rfl | ⟨H', OS', E, hC, hPc, hPg⟩
-    · exact ⟨H, OS, Vc, Ub, Pt, B, Y, Set.Subset.refl _, I.vcc, C, Kc, Cp⟩
+    rcases d with rfl | ⟨H', OS', E, hC, ⟨hPc, hPg⟩, hDf⟩
+    · exact ⟨H, OS, Vc, Ub, Pt, B, Y, Set.Subset.refl _, I.vcc, C, Kc, Cp.1, Cp.2, Df⟩
     · obtain ⟨Ub', hsub, hC', hK⟩ := S1aColU.of E.1 hC
-      exact ⟨H', OS', Vc, Ub', Pt, E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK, hPc, hPg⟩
+      exact ⟨H', OS', Vc, Ub', Pt, E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK, hPc, hPg, hDf⟩
 
 end ST
 end R

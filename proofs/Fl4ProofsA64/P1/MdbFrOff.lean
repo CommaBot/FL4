@@ -79,7 +79,7 @@ theorem FrOffP.mono {OS' : Set U64} {kb : U64} {c : capability.Cap} (hs : ∀ x 
 /-- **`FrOffP` along `(AlikeA ∨ Null) ∧ FE`** (`FE` keeps a non-device frame's base and size). -/
 theorem FrOffP.al {kb : U64} {d c : capability.Cap} (_ : AlikeA d c ∨ d = .Null) (hf : FE d c)
     (h : FrOffP Cs OS kb c) : FrOffP Cs OS kb d := fun ptr size rights x1 x2 x3 x4 hd bits hb => by
-  obtain ⟨r, y1, y2, y3, y4, e⟩ := hf.1 ptr size rights x1 x2 x3 x4 hd
+  obtain ⟨r, y1, y2, y3, y4, e⟩ := hf.1 ptr size rights false x1 x2 x3 x4 hd
   exact h ptr size r y1 y2 y3 y4 e bits hb
 
 theorem FrOff.ks {kb kb' : U64} {s : S} (e : kb' = kb) (h : FrOff st Cs OS kb s) : FrOff st Cs OS kb' s := e ▸ h

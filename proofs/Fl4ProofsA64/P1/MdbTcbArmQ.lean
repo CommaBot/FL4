@@ -37,6 +37,9 @@ Every post is `ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s'` from th
 OS)`); each is the body of the name without `At`, moved, and that name is now its `ArmQIAt.toQI` projection (statement
 unchanged).
 
+(A64-S1A gen 37) the three inserts' `hpc` (`insert_with_cap.poolR`) are the source slot's `CapSrc` carry (`CapSrc.al`
+for the IPC buffer frame; the `Ept` / `Notification` caps are their sources').
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state (`hPI`); the
 class fact `FinKZ` (`hKZ`, MdbPoolDelR, discharged for `S2Q` by `finKZ_s2`); `hXE` (SetEPTRoot) and `hSC`
 (SetIRQHandler) as ruled for the `SysL` tops; the handler's IRQ below 5376 (`hi`, as `irqClear_sysL` / `irqSet_sysL`).
@@ -400,7 +403,7 @@ theorem tcb.install_buffer.armQIAt {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt 
       (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw nn))
       (cdt.insert_with_cap.poolR I.del.os I.del.vr R2.jv.ksb R2.sys.sys.stz.1.1.mdbS hsO hx.1 hxy
         (I.del.dcan _ hx) rfl C.nn hw (fun p b e => by rw [hsc] at e; cases e) (fun _ _ h => by cases h)
-        (fun _ _ _ _ h => by cases h) hy2 Q2))
+        (CapSrc.al (Or.inl C.al) C.fe (Q2.1 src hsO).2) hy2 Q2))
       (cdt.insert_with_cap.armVsZ I.del.os R2.sys.sys.stz.1.1.mdbS hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw (fun _ => FrUbP.fe C.fe)
         Z2))
       ?_
@@ -803,7 +806,7 @@ theorem tcb.decode.setEptQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len b
       (fun h => by cases h) hwf nn))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R5.jv.ksb R5.sys.sys.stz.1.1.mdbS hxO hy.1 hxy (I.del.dcan _ hy)
       (hx5.trans hc) (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h)
-      (fun _ _ _ _ h => by cases h) hy0 Q5))
+      (by rw [← hx5.trans hc]; exact (Q5.1 x hxO).2) hy0 Q5))
     (cdt.insert_with_cap.armVsZ I.del.os R5.sys.sys.stz.1.1.mdbS hxO hy.1 hxy (I.del.dcan _ hy) (hx5.trans hc)
       (fun h => by cases h) hwf (fun _ => FrUbP.fe C.fe) Z5))
     fun s6 ⟨⟨⟨h6, w6, _⟩, q6⟩, z6⟩ => ?_
@@ -1101,8 +1104,8 @@ theorem interrupt.decode_irq_handler.setQAt {s : S} {cap : capability.Cap}
     (fun h => by cases h) C (Or.inl hBE.2))
     (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hxO hy hxy (P.os.canon P.win hy) hx2 (fun h => by cases h) hwf nn))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr j2.ksb B2.sys.stz.1.1.mdbS hxO hy hxy (P.os.canon P.win hy) hx2
-      (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h)
-      n2 Q2))
+      (fun h => by cases h) hwf (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+      (by rw [← hx2]; exact (Q2.1 x hxO).2) n2 Q2))
     (cdt.insert_with_cap.armVsZ I.del.os B2.sys.stz.1.1.mdbS hxO hy hxy (P.os.canon P.win hy) hx2
       (fun h => by cases h) hwf (fun _ => FrUbP.fe C.fe) Z2))
     fun s3 ⟨⟨⟨h3, w3, _⟩, q3⟩, z3⟩ => ?_

@@ -46,7 +46,7 @@ theorem ArmQIAt.transV {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1)
   ⟨h2.1, h2.2.1, h2.2.2.1, fun v => h2.2.2.2.1 (h1.2.2.2.1 v), fun p => h2.2.2.2.2.1 (h1.2.2.2.2.1 p),
     fun n => h2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 n),
     fun n i => h2.2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 n) (h1.2.2.2.2.2.2.1 n i),
-    fun Pt p => h2.2.2.2.2.2.2.2.1 Pt (h1.2.2.2.2.2.2.2.1 Pt p), hV⟩
+    fun Q hQ p => h2.2.2.2.2.2.2.2.1 Q hQ (h1.2.2.2.2.2.2.2.1 Q hQ p), hV⟩
 
 /-- **`ArmQIAt` composes** (module docstring; A64-S1A gen 31, E1 ruling): the second step keeps the caps of `OS`, the
 named pools' words and every `VsR` word of the first step's placements (MdbArmVs's `ArmVs.keepR` form). -/

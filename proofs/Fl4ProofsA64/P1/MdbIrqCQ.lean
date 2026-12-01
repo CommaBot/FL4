@@ -15,6 +15,8 @@ with the end `BlkOK`, the `VcCap` carry and MdbPoolDelR's `PoolR`, then MdbHiVsA
 * Arms: **`interrupt.decode_irq_control_msi.armQAt`**, **`interrupt.decode_irq_control.armQAt`** (MdbIrqC's walk,
   every error leaf `ArmQIAt.ofPR` at the decode's state), top **`syscall.decode_invocation.irqCtl_armQIAt`**.
 
+(A64-S1A gen 37, K1) the new `IrqHandler` cap's carry by `CapSrc.irq`.
+
 Named premises: QueueDecIrq's [P] `MaxSpi` (the arch's `max_spi ≤ 1019`, existing; a pure arch-level platform contract,
 placed beside `P0.ArchTotal`). Case facts: MdbDelIn's `DelIn` (its `IrqStApart`, `VrOK`).
 -/
@@ -103,7 +105,7 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (cdt.insert_with_cap.lrF (nc := .IrqHandler irq) hO (LR.self s1) hx hy hxy hyc hsc' (fun h => by cases h)
       trivial (hm.lnk hO hx).2))
     (cdt.insert_with_cap.poolR (nc := .IrqHandler irq) hO hvr hk1 hm hx hy hxy hyc hsc' (fun h => by cases h)
-      trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ _ _ h => by cases h) hy0' Q1))
+      trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) (CapSrc.irq _ irq) hy0' Q1))
     (cdt.insert_with_cap.armVsZ (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc' (fun h => by cases h) trivial
       (fun _ _ _ _ _ _ _ _ _ h => by cases h) Z1)) ?_
   rintro s2 ⟨⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩, z2⟩

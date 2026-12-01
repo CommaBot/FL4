@@ -37,26 +37,26 @@ namespace W7
 namespace R
 namespace ST
 
-/-- **A non-device frame `d` stands for a non-device frame `c` of the same base and size, and a `Zombie` `d` for the
-same `Zombie`** (module docstring). -/
+/-- **A frame `d` stands for a frame `c` of the same base, size and device bit** (A64-S1A gen 36, Architect 01:07Z J1:
+widened from non-device frames), **and a `Zombie` `d` for the same `Zombie`** (module docstring). -/
 def FE (d c : capability.Cap) : Prop :=
-  (∀ ptr size rights x1 x2 x3 x4, d = .Frame ptr size rights false x1 x2 x3 x4 →
-    ∃ r y1 y2 y3 y4, c = .Frame ptr size r false y1 y2 y3 y4) ∧
+  (∀ ptr size rights dv x1 x2 x3 x4, d = .Frame ptr size rights dv x1 x2 x3 x4 →
+    ∃ r y1 y2 y3 y4, c = .Frame ptr size r dv y1 y2 y3 y4) ∧
   (∀ p t n, d = .Zombie p t n → c = .Zombie p t n) ∧
   (∀ p b i e, d = .Untyped p b i e → ∃ i0, c = .Untyped p b i0 e) ∧
   (kindA d ≠ 0 → kindA d = kindA c)
 
 theorem FE.refl (c : capability.Cap) : FE c c :=
-  ⟨fun _ _ r x1 x2 x3 x4 h => ⟨r, x1, x2, x3, x4, h⟩, fun _ _ _ h => h, fun _ _ i _ h => ⟨i, h⟩, fun _ => rfl⟩
+  ⟨fun _ _ r _ x1 x2 x3 x4 h => ⟨r, x1, x2, x3, x4, h⟩, fun _ _ _ h => h, fun _ _ i _ h => ⟨i, h⟩, fun _ => rfl⟩
 
 /-- (gen 102) **A non-null `FE` result keeps its source's kind** (the last conjunct). -/
 theorem FE.kind {d c : capability.Cap} (h : FE d c) (hd : kindA d ≠ 0) : kindA d = kindA c := h.2.2.2 hd
 
 theorem FE.trans {a b c : capability.Cap} (h1 : FE a b) (h2 : FE b c) : FE a c := by
-  refine ⟨fun ptr size r x1 x2 x3 x4 h => ?_, fun p t n h => h2.2.1 p t n (h1.2.1 p t n h), fun p b i e h => ?_,
+  refine ⟨fun ptr size r dv x1 x2 x3 x4 h => ?_, fun p t n h => h2.2.1 p t n (h1.2.1 p t n h), fun p b i e h => ?_,
     fun hd => ?_⟩
-  · obtain ⟨r', y1, y2, y3, y4, e⟩ := h1.1 ptr size r x1 x2 x3 x4 h
-    exact h2.1 ptr size r' y1 y2 y3 y4 e
+  · obtain ⟨r', y1, y2, y3, y4, e⟩ := h1.1 ptr size r dv x1 x2 x3 x4 h
+    exact h2.1 ptr size r' dv y1 y2 y3 y4 e
   · obtain ⟨i0, e0⟩ := h1.2.2.1 p b i e h
     exact h2.2.2.1 p b i0 e e0
   · have e1 := h1.2.2.2 hd
@@ -64,20 +64,20 @@ theorem FE.trans {a b c : capability.Cap} (h1 : FE a b) (h2 : FE b c) : FE a c :
 
 /-- A cap that is neither a non-device frame nor a `Zombie` nor an untyped stands for any cap of its kind (gen 102:
 `hk`, any cap if it is `Null`). -/
-theorem FE.nf {d : capability.Cap} (h : ∀ ptr size rights x1 x2 x3 x4, d ≠ .Frame ptr size rights false x1 x2 x3 x4)
+theorem FE.nf {d : capability.Cap} (h : ∀ ptr size rights dv x1 x2 x3 x4, d ≠ .Frame ptr size rights dv x1 x2 x3 x4)
     (hz : ∀ p t n, d ≠ .Zombie p t n) (hu : ∀ p b i e, d ≠ .Untyped p b i e) (c : capability.Cap)
     (hk : kindA d ≠ 0 → kindA d = kindA c) : FE d c :=
-  ⟨fun ptr size rights x1 x2 x3 x4 e => absurd e (h ptr size rights x1 x2 x3 x4), fun p t n e => absurd e (hz p t n),
+  ⟨fun ptr size rights dv x1 x2 x3 x4 e => absurd e (h ptr size rights dv x1 x2 x3 x4), fun p t n e => absurd e (hz p t n),
     fun p b i e he => absurd he (hu p b i e), hk⟩
 
 theorem FE.null (c : capability.Cap) : FE .Null c :=
-  FE.nf (fun _ _ _ _ _ _ _ e => by cases e) (fun _ _ _ e => by cases e) (fun _ _ _ _ e => by cases e) c
+  FE.nf (fun _ _ _ _ _ _ _ _ e => by cases e) (fun _ _ _ e => by cases e) (fun _ _ _ _ e => by cases e) c
     (fun h => absurd rfl h)
 
 /-- An untyped cap stands for an untyped cap of the same base, size and device bit (gen 70). -/
 theorem FE.ut {d : capability.Cap} (h : isUtA d = true) {c : capability.Cap}
     (hu : ∀ p b i e, d = .Untyped p b i e → ∃ i0, c = .Untyped p b i0 e) : FE d c :=
-  ⟨fun _ _ _ _ _ _ _ e => by rw [e] at h; simp [isUtA] at h, fun _ _ _ e => by rw [e] at h; simp [isUtA] at h, hu,
+  ⟨fun _ _ _ _ _ _ _ _ e => by rw [e] at h; simp [isUtA] at h, fun _ _ _ e => by rw [e] at h; simp [isUtA] at h, hu,
     fun _ => by
       cases d <;> simp [isUtA] at h
       obtain ⟨i0, e⟩ := hu _ _ _ _ rfl
@@ -92,7 +92,7 @@ set_option hygiene false in
 local macro "fe" : tactic => `(tactic| (
   first
   | exact FE.refl _
-  | exact ⟨fun _ _ _ _ _ _ _ h => by cases h <;> exact ⟨_, _, _, _, _, rfl⟩, fun _ _ _ h => by cases h <;> rfl,
+  | exact ⟨fun _ _ _ _ _ _ _ _ h => by cases h <;> exact ⟨_, _, _, _, _, rfl⟩, fun _ _ _ h => by cases h <;> rfl,
       fun _ _ _ _ h => by cases h <;> exact ⟨_, rfl⟩, fun h => by first | rfl | exact absurd rfl h⟩))
 
 /-- **`mask_cap_rights` keeps a frame's base, size and device bit, and makes no frame of another kind.** -/

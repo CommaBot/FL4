@@ -75,7 +75,7 @@ theorem insC_of {nc sc : capability.Cap} (hp : capability.Cap.ptr nc = capabilit
   have es : sizeA nc = sizeA sc := okinj ((sizeA_eq nc).symm.trans (hs.trans (sizeA_eq sc)))
   refine ⟨UB.of_not fun p b i e => by rw [e] at hu; simp [isUtA] at hu, ⟨⟨fun ⟨a1, _, a3⟩ => ⟨eh ▸ a1, hus, hf ▸ a3⟩,
     fun ⟨a1, _, a3⟩ => ⟨eh ▸ a1, hu, hf ▸ a3⟩⟩, fun _ => ⟨by unfold clsA; rw [ep, es], hk⟩⟩, hz,
-    ⟨fun _ _ _ _ _ _ _ e => by rw [e] at hfn; simp [isFrA] at hfn, fun p t n e => absurd e (hz p t n),
+    ⟨fun _ _ _ _ _ _ _ _ e => by rw [e] at hfn; simp [isFrA] at hfn, fun p t n e => absurd e (hz p t n),
       fun _ _ _ _ e => by rw [e] at hu; simp [isUtA] at hu, fun _ => hk⟩,
     ⟨eh, ep, es, hu.trans hus.symm, fun _ _ _ _ e => by rw [e] at hu; simp [isUtA] at hu⟩, hus,
     fun e => hk0 (by rw [e]; rfl)⟩
@@ -188,7 +188,7 @@ theorem InsC.frame {p : U64} {sz : capability.FrameSize} {r r' a a' v v' : U64} 
       (sizeA_eq _)))
   refine ⟨UB.of_not (fun _ _ _ h => by cases h), ⟨⟨(fun h => by simp [RngKeyA, isFrA] at h),
     (fun h => by simp [RngKeyA, isFrA] at h)⟩, (fun h => by simp [RngKeyA, isFrA] at h)⟩, (fun _ _ _ h => by cases h),
-    ⟨(fun _ _ _ _ _ _ _ h => by cases h; exact ⟨r', m', e', a', v', rfl⟩), (fun _ _ _ h => by cases h),
+    ⟨(fun _ _ _ _ _ _ _ _ h => by cases h; exact ⟨r', m', e', a', v', rfl⟩), (fun _ _ _ h => by cases h),
       (fun _ _ _ _ h => by cases h), fun _ => rfl⟩,
     ⟨eh, ep, es, rfl, (fun _ _ _ _ h => by cases h)⟩, rfl, fun h => by cases h⟩
 

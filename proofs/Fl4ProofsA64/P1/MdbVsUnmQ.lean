@@ -31,6 +31,9 @@ by `PtZ.ofKeep`, `wr0` by `PtZ.wr0`, MdbVsMapC's `zr` by `PtZ.zr`); **`UnmMid.ar
 **`sched.set_thread_state.unmMidZ`**, **`obj.Slot.set_cap.armVsZ`** moved here from MdbArmVsW (texts unchanged);
 `frU_armQ` closes the `ArmVs` clause by `ArmVsZ.thenOS`.
 
+(A64-S1A gen 37) the unmapped frame cap's cap-source carry by `CapSrc.remap` (`CapMeta`: same base, size, rights,
+device bit).
+
 Named premises: none. Case facts: none new (`ArmDecHyps.vs` is the gen-158 ruled field).
 -/
 import Fl4ProofsA64.P1.MdbVsGaQ
@@ -76,7 +79,7 @@ theorem frame_unm_insC (p : U64) (sz : capability.FrameSize) (r : U64) (d m e : 
   · refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun h => ?_⟩ <;> exact absurd h.2.2 (by simp [isFrA])
   · intro _ _ _ h; cases h
   · refine ⟨?_, ?_, ?_, fun _ => rfl⟩
-    · intro _ _ _ _ _ _ _ h; cases h; exact ⟨r, m, e, a, v, rfl⟩
+    · intro _ _ _ _ _ _ _ _ h; cases h; exact ⟨r, m, e, a, v, rfl⟩
     · intro _ _ _ h; cases h
     · intro _ _ _ _ h; cases h
   · exact ⟨eh, ep, es, rfl, fun _ _ _ _ h => by cases h⟩
@@ -226,7 +229,8 @@ theorem UnmMid.frU_armQ {s s2 : S} {cap : capability.Cap} {slot : U64} {extra : 
   have hcO : ∀ y ∈ OS, y ≠ slot → capA st s3 y = capA st s y := fun y hy e => (hk y hy e).trans (M.k.capA hy)
   refine ⟨⟨B3, Y3, ⟨Ac, h3⟩, fun _ => V3, PoolOff.ofTZ tz, PoolNamed.of_map tz ?_,
     fun _ hPI => PoolIdx.of_frame tz.1 tz.old ?_ hPI,
-    PtSrc.ptCap (PtSrc.setc (PtSrc.refl s) ed (fun _ _ _ _ h => by cases h) hcO),
+    CapSrc.inv (CapSrc.setc (CapSrc.refl s) ed
+      (CapSrc.remap (Or.inl ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl⟩) (CapSrc.of_slot P.src hcs)) hcO),
     (ArmVsZ.thenOS (UnmMid.armVsZ I D P B M M.z) w fun b hb => by
       rcases hb with ⟨t, ht, -⟩ | ⟨hb, -⟩
       · exact absurd ht (Set.notMem_empty _)

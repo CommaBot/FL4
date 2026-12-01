@@ -34,7 +34,7 @@ its projection). -/
 theorem ArmQIAt.refl {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) :
     ArmQIAt st H Cs OS Vc ia ie s s :=
-  ⟨B, Y, ⟨Ac, hb⟩, id, id, id, fun _ h => h, fun _ h => h, ArmVs.refl s⟩
+  ⟨B, Y, ⟨Ac, hb⟩, id, id, id, fun _ h => h, fun _ _ h => h, ArmVs.refl s⟩
 
 /-- **`ArmQI` at the decode's own state** (module docstring). -/
 theorem ArmQI.refl {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)

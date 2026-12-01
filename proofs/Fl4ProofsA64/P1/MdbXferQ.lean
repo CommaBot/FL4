@@ -31,6 +31,9 @@ derived cap by `PtSrc.al`); `ArmQIAt.ofXC` gives the `PtCap` clause by `PtSrc.pt
 every placed `VsR` word, MdbArmVsG's `FrCw.notVsR`); the loop / normal / IPC transfers carry it (`do_ipc_transfer.xjQ`
 reads `lookup_bufKC`). `ArmQIAt.ofXC` takes the composite's `ArmVs`.
 
+(A64-S1A gen 37) `XC`'s cap carry is MdbPtCapA's `CapSrc` (def body: `PtSrc` → `CapSrc`); `ArmQIAt.ofXC` gives the
+cap-source clause by `CapSrc.inv`.
+
 Named premises: none. Case facts: none new; `hks : HeapKsOff H (L.ksb s)` (S1aPlace, ruled gen 136) and `VrOK`
 (`DelIn.del.vr`) are read.
 -/
@@ -60,16 +63,16 @@ variable (st) in
 /-- **The `ArmQIAt` carry** (module docstring); (gen 160) with MdbPtCapA's `PtSrc` carry beside the `VcCap`
 implication. -/
 def XC (OS Vc : Set U64) (s0 s : S) : Prop :=
-  ApMap st OS s0 s ∧ ((VcCap st Vc OS s0 → VcCap st Vc OS s) ∧ CapInv st (PtSrc st OS s0) OS s) ∧
+  ApMap st OS s0 s ∧ ((VcCap st Vc OS s0 → VcCap st Vc OS s) ∧ CapInv st (CapSrc st OS s0) OS s) ∧
     TabKeepOrZero st s0 s
 
-theorem XC.refl (s : S) : XC st OS Vc s s := ⟨ApMap.refl s, ⟨id, PtSrc.refl s⟩, TabKeepOrZero.refl s⟩
+theorem XC.refl (s : S) : XC st OS Vc s s := ⟨ApMap.refl s, ⟨id, CapSrc.refl s⟩, TabKeepOrZero.refl s⟩
 
 theorem XC.trans {s1 s2 s3 : S} (h1 : XC st OS Vc s1 s2) (h2 : XC st OS Vc s2 s3) : XC st OS Vc s1 s3 :=
-  ⟨h1.1.trans h2.1, ⟨fun v => h2.2.1.1 (h1.2.1.1 v), PtSrc.trans h1.2.1.2 h2.2.1.2⟩, h1.2.2.trans h2.2.2⟩
+  ⟨h1.1.trans h2.1, ⟨fun v => h2.2.1.1 (h1.2.1.1 v), CapSrc.trans h1.2.1.2 h2.2.1.2⟩, h1.2.2.trans h2.2.2⟩
 
 theorem XC.keep {s s' : S} (k : OSKeep st OS s s') (t : TabKeep st s s') : XC st OS Vc s s' :=
-  ⟨ApMap.keep k, ⟨fun v => v.keepO k, PtSrc.ofOSK k⟩, t.toDel⟩
+  ⟨ApMap.keep k, ⟨fun v => v.keepO k, CapSrc.ofOSK k⟩, t.toDel⟩
 
 variable (st) in
 /-- (A64-S1A gen 32, F1) **The memory carry beside `XC`** (module docstring): every placed `VsR` word kept
@@ -100,7 +103,7 @@ theorem ArmQIAt.ofXC {s0 s : S} (hS : SysL st H Cs OS ia ie s ∧ SymL st H Cs s
   ⟨⟨hS.1, hS.2, hb, c.2.1.1, PoolOff.ofTZ c.2.2,
     PoolNamed.of_map c.2.2 fun y hy p b hcy _ _ => let ⟨z, hz, h'⟩ := c.1.2 y hy p b hcy; ⟨z, hz, b, h'⟩,
     fun _ hPI => PoolIdx.of_frame c.2.2.1 c.2.2.old (fun y hy p b h => c.1.1 y hy p b h) hPI,
-    PtSrc.ptCap c.2.1.2, hV⟩, c.2.2⟩
+    CapSrc.inv c.2.1.2, hV⟩, c.2.2⟩
 
 /-- (A64-S1A gen 32) **A `K8.FootD` footprint keeps every `OS` word, the table and every placed `VsR` word**
 (`FootD.oskTab`'s body, moved; the `VsR` words by MdbArmVsG's `ArmVsK.ofFoot`, its words `TkW` words). -/
@@ -376,13 +379,13 @@ theorem XJX.insQ (hW : WinOK H.tcbs H.omega) {Ω' Sg' Scs' Vc' Ub' Pt' : Set U64
     xv.trans xv'⟩
   rotate_left
   · by_cases e1 : z = d
-    · rw [e1, ed]; exact PtSrc.al (Or.inl C.al) C.fe (PtSrc.of_slot hx rfl)
+    · rw [e1, ed]; exact CapSrc.al (Or.inl C.al) C.fe (CapSrc.of_slot hx rfl)
     by_cases e2 : z = x
     · subst e2
       rcases es with e | ⟨p, b, j, dd, e⟩
-      · rw [e]; exact PtSrc.of_slot hz rfl
-      · rw [e]; exact PtSrc.ut s p b j dd
-    · rw [ek z hz e2 e1]; exact PtSrc.of_slot hz rfl
+      · rw [e]; exact CapSrc.of_slot hz rfl
+      · rw [e]; exact CapSrc.ut s p b j dd
+    · rw [ek z hz e2 e1]; exact CapSrc.of_slot hz rfl
   by_cases e1 : z = d
   · rw [e1, ed]; exact VcCapP.al (Or.inl C.al) C.fe (V x hx)
   by_cases e2 : z = x

@@ -31,6 +31,8 @@ the descriptor's `DescTo e fp` (MdbArmVsV's `s1page_desc` at the walks, `install
 alignment of the mapped object: **`frame_al4k`** (a non-device frame, from the heap); a device frame's
 and the table's are the gen-33 `ArmDecHyps` fields `frAl` / `ptCap` (Architect 00:25Z, G1 / G2).
 
+(A64-S1A gen 37) the mapped cap's cap-source carry by `CapSrc.al` of the invoked slot's (`CapSrc.inv`).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbVsMapA
@@ -116,7 +118,7 @@ theorem frame_insC (p : U64) (sz : capability.FrameSize) (r : U64) (d m e : Bool
   · refine ⟨⟨fun h => ?_, fun h => ?_⟩, fun h => ?_⟩ <;> exact absurd h.2.2 (by simp [isFrA])
   · intro _ _ _ h; cases h
   · refine ⟨?_, ?_, ?_, fun _ => rfl⟩
-    · intro _ _ _ _ _ _ _ h; cases h; exact ⟨r, m, e, a, v, rfl⟩
+    · intro _ _ _ _ _ _ _ _ h; cases h; exact ⟨r, m, e, a, v, rfl⟩
     · intro _ _ _ h; cases h
     · intro _ _ _ _ h; cases h
   · exact ⟨eh, ep, es, rfl, fun _ _ _ _ h => by cases h⟩
@@ -165,7 +167,7 @@ theorem UnmMid.set_armQ {s s1 : S} {cap : capability.Cap} {slot : U64} {extra : 
   have hcO : ∀ y ∈ OS, y ≠ slot → capA st s3 y = capA st s y := fun y hy e => (hk y hy e).trans (M.k.capA hy)
   refine ⟨⟨B3, Y3, ⟨Ac, h3⟩, fun _ => V3, PoolOff.ofTZ tz, PoolNamed.of_map tz ?_,
     fun _ hPI => PoolIdx.of_frame tz.1 tz.old ?_ hPI,
-    PtSrc.ptCap (PtSrc.setc (PtSrc.refl s) ed (PtSrc.al (Or.inl C.al) C.fe (PtSrc.of_slot P.src hcs)) hcO),
+    CapSrc.inv (CapSrc.setc (CapSrc.refl s) ed (CapSrc.al (Or.inl C.al) C.fe (CapSrc.of_slot P.src hcs)) hcO),
     (ArmVsZ.thenOS (UnmMid.armVsZ I D P B M M.z) w fun b hb => by
       rcases hb with ⟨t, ht, -⟩ | ⟨hb, -⟩
       · exact absurd ht (Set.notMem_empty _)

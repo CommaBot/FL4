@@ -39,6 +39,10 @@ OS s` (MdbPtCapA's `PtCap`; stated for every `Pt`, so no new binder: S1A instant
 so the existing projections of the other clauses are unchanged). `ArmQI` / `ArmQIEnd` are unchanged (a type-11
 retype, MdbRtArm's `ArmQIV.armQI`, makes new page-table caps); hence `ArmQIAt.toQI` drops the clause and
 `ArmQIAt.iff_end`'s statement carries it beside `ArmQIEnd` (the one forced statement change).
+(A64-S1A gen 37, Architect ruling 01:01Z item 1, final shape) that clause is replaced by the polymorphic cap-source
+clause `∀ Q : capability.Cap → Prop, CapSrcClosed Q → CapInv st Q OS s0 → CapInv st Q OS s` (MdbPtCapA's
+`CapSrcClosed`; `ArmVs` frozen as committed); `ArmQIAt.ptCap` (statement unchanged) is its instance at `PtCapP Pt`;
+`ArmQIAt.iff_end`'s statement carries the new clause.
 
 (gen 148, Architect 09:51Z) **MakePool's end exposed**: **`ArmQIEnd … s0 H' OS' s`** (`ArmQI`'s body at named end
 witnesses; `ArmQI.iff_end`, `ArmQIAt.iff_end`, `ArmQIEnd.toQI`); **`vspace.makePool.finEIPAt`** (`finEIP`'s body,
@@ -400,17 +404,23 @@ def ArmQIAt (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc : S
     (VcCap st Vc OS s0 → VcCap st Vc OS s) ∧
     (PoolOff st H Cs OS s0 → PoolOff st H Cs OS s) ∧ (PoolNamed st OS s0 → PoolNamed st OS s) ∧
     (PoolNamed st OS s0 → PoolIdx st OS s0 → PoolIdx st OS s) ∧
-    (∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s) ∧ ArmVs st H OS Vc s0 s
+    (∀ Q : capability.Cap → Prop, CapSrcClosed Q → CapInv st Q OS s0 → CapInv st Q OS s) ∧ ArmVs st H OS Vc s0 s
 
 /-- (gen 147) `ArmQIAt` gives `ArmQI` (witnesses `H`, `OS`). -/
 theorem ArmQIAt.toQI {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s) :
     ArmQI st H Cs OS Vc ia ie s0 s :=
   let ⟨h1, h2, h3, h4, h5, h6, h7, _⟩ := h; ⟨H, OS, h1, h2, h3, h4, h5, h6, h7⟩
 
-/-- (gen 160) **`ArmQIAt`'s `PtCap` clause** at a given `Pt` (S1A's `Pt`, the one it passes `DelIn`). -/
+/-- (gen 160) **`ArmQIAt`'s `PtCap` clause** at a given `Pt` (S1A's `Pt`, the one it passes `DelIn`); (A64-S1A gen 37)
+the cap-source clause at `PtCapP Pt` (`PtCapP.closed`). -/
 theorem ArmQIAt.ptCap {H : Heap} {Cs OS Vc Pt : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s)
     (hP : PtCap st Pt OS s0) : PtCap st Pt OS s :=
-  h.2.2.2.2.2.2.2.1 Pt hP
+  h.2.2.2.2.2.2.2.1 (PtCapP Pt) (PtCapP.closed Pt) hP
+
+/-- (A64-S1A gen 37) **`ArmQIAt`'s cap-source clause** at a closed class `Q`. -/
+theorem ArmQIAt.capInv {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s)
+    {Q : capability.Cap → Prop} (hQ : CapSrcClosed Q) (h0 : CapInv st Q OS s0) : CapInv st Q OS s :=
+  h.2.2.2.2.2.2.2.1 Q hQ h0
 
 /-- (A64-S1A gen 31) **`ArmQIAt`'s memory-frame clause** (MdbArmVs's `ArmVs`; read by `ArmVs.get`). -/
 theorem ArmQIAt.vs {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s) :
@@ -436,7 +446,8 @@ theorem ArmQI.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
 /-- (gen 148) `ArmQIAt` is `ArmQIEnd` at the decode's own `(H, OS)`. -/
 theorem ArmQIAt.iff_end {H : Heap} {Cs OS Vc : Set U64} {s0 s : S} :
     ArmQIAt st H Cs OS Vc ia ie s0 s ↔
-      ArmQIEnd st H Cs OS Vc ia ie s0 H OS s ∧ (∀ Pt, PtCap st Pt OS s0 → PtCap st Pt OS s) ∧
+      ArmQIEnd st H Cs OS Vc ia ie s0 H OS s ∧
+        (∀ Q : capability.Cap → Prop, CapSrcClosed Q → CapInv st Q OS s0 → CapInv st Q OS s) ∧
         ArmVs st H OS Vc s0 s :=
   ⟨fun ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, h9⟩,
     fun ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, h8, h9⟩ => ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩⟩
@@ -552,11 +563,11 @@ local macro "pleafE" : tactic => `(tactic| first
 set_option hygiene false in
 /-- (gen 148) An error leaf at the decode's state, the state unchanged, `ArmQIAt` (`makePoolLIEAt`). -/
 local macro "pleafA" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id, ArmVs.refl _⟩)
+  | exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ _ => id, ArmVs.refl _⟩)
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
-     exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ => id, ArmVs.refl _⟩)))
+     exact (WP.spec_ok _).2 (Or.inl ⟨rfl, B, Y, ⟨Ac, D.bxi.blk⟩, id, id, id, fun _ => id, fun _ _ => id, ArmVs.refl _⟩)))
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 148, Architect 09:51Z) **`makePoolLIE` with MakePool's end exposed** (the body of `makePoolLIE`, moved): the

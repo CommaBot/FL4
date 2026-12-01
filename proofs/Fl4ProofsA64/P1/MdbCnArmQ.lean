@@ -29,6 +29,9 @@ and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 (gen 160) `cnode_armQIKAt` gives `ArmQIAt`'s `PtCap` clause by MdbCapI's `cnode_ciA` at MdbPtCapA's `PtSrc s`
 (`PtSrc.al`), as S1A's `cnode_ptc` at `PtCapP`.
 
+(A64-S1A gen 37) the carry is MdbPtCapA's `CapSrc s` (`CapSrc.al`), giving `ArmQIAt`'s cap-source clause by
+`CapSrc.inv`.
+
 Named premises: none. Case facts: none new (`PoolOff`, `PoolNamed`, `PoolIdx` as ruled).
 -/
 import Fl4ProofsA64.P1.S1aPoolRt
@@ -403,9 +406,9 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
     · exact WP.spec_mono (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap)
         fun _ _ h => absurd h hV
   have hpt : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      CapInv st (PtSrc st OS s) OS s' ⦄ :=
-    syscall.decode_invocation.cnodeG (PtSrc.refl s) a len slot cap blk call don fp buf extra hf
-      (cnode.decode.cnode_ciA (fun ha hf h => PtSrc.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 (PtSrc.refl s) a hl
+      CapInv st (CapSrc st OS s) OS s' ⦄ :=
+    syscall.decode_invocation.cnodeG (CapSrc.refl s) a len slot cap blk call don fp buf extra hf
+      (cnode.decode.cnode_ciA (fun ha hf h => CapSrc.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 (CapSrc.refl s) a hl
         cap hc P.ext)
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
     (syscall.decode_invocation.cnode_symL D P B Y a len blk call don fp buf hl hf hcap) hvc)
@@ -437,7 +440,7 @@ theorem syscall.decode_invocation.cnode_armQIKAt {U Sg Scs Vc Ub Pt : Set U64} {
       · exact F.os _ hT hb
       · exact F.tcb P.heap q.curT (K := layout.tcb.STATE) (by simp) hT e.symm
       · exact F.node rfl F.cur F.ncur (by simp) hT e.symm
-  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_, PtSrc.ptCap hP, hV.toVs⟩,
+  refine ⟨⟨h1, h2, ⟨Ac, hBk⟩, h3, fun hPO j => ?_, fun hPN j => ?_, fun _ hPI => ?_, CapSrc.inv hP, hV.toVs⟩,
     hW.1, htab⟩
   · have h0 := hPO j
     rw [vspace.asid_table.eq] at h0 ⊢

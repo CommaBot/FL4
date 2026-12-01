@@ -207,7 +207,7 @@ theorem ArmQIAt.thenW {Ω Sg Scs Vc' Ub' Pt' : Set U64} {Z : U64 → Nat} {W : U
   ⟨⟨hS.1, hS.2, ⟨Ac', hb⟩, fun v => CapInv.keepO (h1.1.2.2.2.1 v) k,
     fun p => PoolOff.ofTab w.1 ht (h1.1.2.2.2.2.1 p), fun n => PoolNamed.ofTab w.1 ht k (h1.1.2.2.2.2.2.1 n),
     fun n i => PoolIdx.ofTab w.1 ht k (h1.1.2.2.2.2.2.2.1 n i),
-    fun P p => PtCap.ofOSK k (h1.1.2.2.2.2.2.2.2.1 P p), hV⟩, h1.2.trans (TabKeep.ofW hvr w hW).toDel⟩
+    fun Q hQ p => CapInv.keepO (h1.1.2.2.2.2.2.2.2.1 Q hQ p) k, hV⟩, h1.2.trans (TabKeep.ofW hvr w hW).toDel⟩
 
 /-- **An `ArmQIAt ∧ TabKeepOrZero` stretch, then a `PtW Pt` write step** (module docstring; A64-S1A gen 32, F3: the
 stretch a zero step `Z` at every placement, the step one write of a word `x` ending as a `VsWr` record `hv`, by

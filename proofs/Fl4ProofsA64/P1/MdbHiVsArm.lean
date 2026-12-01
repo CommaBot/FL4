@@ -19,6 +19,10 @@ MdbPoolDelR's `ArmQI.ofDelR`).
 post MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`,
 moved, and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 
+(A64-S1A gen 37) `insert_with_cap.poolR`'s `hpc` is `CapSrc st OS s0 nc` (the source `Untyped` branch by `CapSrc.ut`);
+`install_tcb_cap` passes `CapSrc.al` of the source slot's carry (`TcbK.ptSrc` no longer used); `ArmQIAt.ofPR` takes
+`PoolR.capSrc`.
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state; the class
 fact `FinKZ` (MdbPoolDelR, discharged for `S2Q` by `finKZ_s2`).
 -/
@@ -52,7 +56,7 @@ theorem ArmQIAt.ofPR {s0 s : S} (hS : SysL st H Cs OS ia ie s ∧ SymL st H Cs s
     ArmQIAt st H Cs OS Vc ia ie s0 s ∧ TabKeepOrZero st s0 s :=
   have ht := Q.2.1
   ⟨⟨hS.1, hS.2, hb, hv, PoolOff.ofTZ ht, Q.2.2,
-    fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0, Q.ptCap, hV⟩, ht⟩
+    fun _ hPI0 => PoolIdx.of_frame ht.1 ht.old (fun y hy p b hc => Q.ap y hy p b hc) hPI0, Q.capSrc, hV⟩, ht⟩
 
 /-- **The generic deletion-family wrapper** (module docstring). -/
 theorem ArmQI.ofPR {s0 s : S} (hS : SysL st H Cs OS ia ie s ∧ SymL st H Cs s)
@@ -122,7 +126,7 @@ theorem cdt.insert_with_cap.poolR {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) {s0
     {Ω' Sg' : Set U64} (hR : VrOK Ω' Sg' Scs Z OS Vc Ub (L.ksb s0) Pt) (hk : L.ksb s = L.ksb s0)
     (hm : MdbS st OS s) {src dest : U64} {nc sc : capability.Cap} (hsrc : src ∈ OS) (hd : dest ∈ OS)
     (hsd : src ≠ dest) (hdc : obj.sext48 dest = ok dest) (hsc : capA st s src = sc) (hsc0 : sc ≠ .Null)
-    (hw : CapRt.EncWf nc) (hnsc : NoAp sc) (hnc : NoAp nc) (hpc : PtSrc st OS s0 nc) (hd0 : capA st s dest = .Null)
+    (hw : CapRt.EncWf nc) (hnsc : NoAp sc) (hnc : NoAp nc) (hpc : CapSrc st OS s0 nc) (hd0 : capA st s dest = .Null)
     (Q : PoolR st OS s0 s) : cdt.insert_with_cap st s nc sc src dest ⦃ s' => PoolR st OS s0 s' ⦄ :=
   WP.spec_mono (cdt.insert_with_cap.lrF hO.inOS (LR.self s) hsrc hd hsd hdc hsc hsc0 hw (hm.lnk hO hsrc).2)
     fun s' ⟨w, _, ed, _, _, ek, es⟩ => by
@@ -143,7 +147,7 @@ theorem cdt.insert_with_cap.poolR {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) {s0
           · subst a2
             rcases es with e | ⟨_, _, _, _, e⟩
             · rw [e]; exact (Q.1 y hy).2
-            · rw [e]; exact PtSrc.ut s0 _ _ _ _
+            · rw [e]; exact CapSrc.ut s0 _ _ _ _
           · rw [ek y hy a2 a1]; exact (Q.1 y hy).2
       · have a1 : y ≠ dest := fun e => by rw [e, hd0] at hcy; cases hcy
         have a2 : y ≠ src := fun e => by rw [e, hsc] at hcy; exact hnsc p b hcy
@@ -207,7 +211,8 @@ theorem tcb.install_tcb_cap.delRP {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
     ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty
     (tcb_slot_notEptS I.del.heap ht hi hi5))
     (cdt.insert_with_cap.poolR I.del.os I.del.vr R1.jv.ksb R1.sys.sys.stz.1.1.mdbS hsO hx.1 hxy
-      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp hK.ptSrc hy0 Q1))
+      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp
+      (CapSrc.al (Or.inl C.al) C.fe (Q1.1 src hsO).2) hy0 Q1))
     (cdt.insert_with_cap.armVsZ I.del.os R1.sys.sys.stz.1.1.mdbS hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw
       (fun _ => FrUbP.fe C.fe) Z1)) fun s2 h2 => ?_
   exact (WP.spec_ok _).2 ⟨h2.1.1, h2.1.2, h2.2⟩
