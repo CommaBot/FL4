@@ -89,7 +89,8 @@ theorem resume_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
       σ'.readyQueues = σ.readyQueues ∧
       (specPtr t ∈ σ'.releaseQueue → ∀ y n, σ.kheap (scNameA m sc) = some (.schedContext y n) →
         Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd y) = false) ∧
-      (∀ y ∈ Z.T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧ SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
+      (∀ y ∈ Z.T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧
+      WritesIn st s r.1 (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧ SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
   have hrq : specPtr t ∉ σ.releaseQueue := (H.relOn ht hon).1 hr0
   have ht0 : t ≠ 0#u64 := fun e => (H.core.tcbs t ht).ne0 (by rw [e]; rfl)
   obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht
@@ -150,20 +151,22 @@ theorem resume_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
         (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hb4))).1
       have h4 : b4 = true := by rw [← eb4]; exact hsf
       rw [if_pos h4, WP.spec_ok]
-      refine ⟨rfl, σ, Z.R, ?_, rfl, rfl, rfl, rfl, fun h => absurd h hrq, fun _ _ => rfl, H.toA (hrib fun y n hy _ => ?_)⟩
+      refine ⟨rfl, σ, Z.R, ?_, rfl, rfl, rfl, rfl, fun h => absurd h hrq, fun _ _ => rfl, WritesIn.refl _ _,
+        H.toA (hrib fun y n hy _ => ?_)⟩
       · rw [hspec, if_neg (fun h => h.2 ⟨eb3.trans h3, hsf⟩)]
       · rw [hks] at hy; cases hy; exact ⟨eb3.trans h3, hsf⟩
     · rw [if_neg h3]
       have hta : (L.rmax s sc).val ≠ 0 := by
         rw [hxs.max]; simp [Fl4SpecA64.scActive, Fl4SpecA64.activeSc] at ha; omega
       refine WP.spec_bind (postpone_refinesA H hsc ht hon htw hts hsc0 hcpu hq0 hr0 hta hnqs hrunt) ?_
-      rintro s1 ⟨σ', R', hp, hk', ha', hct', hrqs', -, -, hst1, H'⟩
+      rintro s1 ⟨σ', R', hp, hk', ha', hct', hrqs', -, -, hst1, hw1, H'⟩
       rw [WP.spec_ok]
-      refine ⟨rfl, σ', R', ?_, hk', ha', hct', hrqs', fun _ y n hy => ?_, hst1, H'⟩
+      refine ⟨rfl, σ', R', ?_, hk', ha', hct', hrqs', fun _ y n hy => ?_, hst1, hw1, H'⟩
       · rw [hspec, if_pos ⟨by rw [hsa]; exact ha, fun h => h3 (eb3.symm.trans h.1)⟩]; exact hp
       · rw [hks] at hy; cases hy; rw [eb3]; simpa using h3
   · rw [if_neg ha, WP.spec_ok]
-    refine ⟨rfl, σ, Z.R, ?_, rfl, rfl, rfl, rfl, fun h => absurd h hrq, fun _ _ => rfl, H.toA (hrib fun y n hy hay => ?_)⟩
+    refine ⟨rfl, σ, Z.R, ?_, rfl, rfl, rfl, rfl, fun h => absurd h hrq, fun _ _ => rfl, WritesIn.refl _ _,
+      H.toA (hrib fun y n hy hay => ?_)⟩
     · rw [hspec, if_neg (fun h => ha (by rw [← hsa]; exact h.1))]
     · rw [hks] at hy; cases hy; exact absurd hay ha
 end

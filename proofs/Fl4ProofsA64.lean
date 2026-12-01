@@ -985,3 +985,7 @@ import Fl4ProofsA64.P3.ScDonBA
 import Fl4ProofsA64.P3.ScWakeDonA
 import Fl4ProofsA64.P3.ScGlueA
 import Fl4ProofsA64.P3.ScBootA
+import Fl4ProofsA64.P3.ScConsA
+import Fl4ProofsA64.P3.ScRetA
+import Fl4ProofsA64.P3.ScRecvA
+import Fl4ProofsA64.P3.ScFrameA

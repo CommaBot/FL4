@@ -228,6 +228,7 @@ theorem postpone_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
       σ'.kheap = σ.kheap ∧ σ'.schedulerAction = σ.schedulerAction ∧ σ'.curTime = σ.curTime ∧
       σ'.readyQueues = σ.readyQueues ∧ specPtr t ∈ σ'.releaseQueue ∧
       (∀ u, u ∈ σ.releaseQueue → u ∈ σ'.releaseQueue) ∧ (∀ y ∈ Z.T, L.mem s' (stA y) = L.mem s (stA y)) ∧
+      WritesIn st s s' (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
       SchedSRA st { Z with R := R' } m κ s' σ' ⦄ := by
   have ht0 : t ≠ 0#u64 := fun e => (H.core.tcbs t ht).ne0 (by rw [e]; rfl)
   obtain ⟨xt, hkt, hd0, -, -⟩ := H.rest.prio t ht
@@ -267,6 +268,11 @@ theorem postpone_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
     intro y hy
     rw [stA_eq, tK y hy 3328#u64 (by simp) (by simp), ← stA_eq]
     exact (hstq y hy).1
+  have hA3 : Aligned (L.nodeAt s2 (L.cpu s) layout.node.REPROGRAM) := by
+    have h := N2.reprA.1; rw [hw2.2.1] at h; exact h
+  have hw3 : WritesIn st s (L.wr s2 (L.nodeAt s2 (L.cpu s) layout.node.REPROGRAM) 1#u64)
+      (fun b => L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :=
+    (hw2.trans (writesIn_wr hA3)).mono fun b hb => hb.imp id (fun e => by rw [e, nodeAt_of_ksb hw2.1])
   have N3 := N2.set_repr
   rw [hw2.2.1] at N3
   set q := (relIns (L.rtime s) (L.rtime s t) t (Z.R (L.cpu s))).map specPtr with hq
@@ -277,7 +283,7 @@ theorem postpone_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
     exact List.mem_map_of_mem (mem_relIns.2 (Or.inr hv))
   refine ⟨{ setRelA σ q b with reprogramTimer := true },
     Function.update Z.R (L.cpu s) (relIns (L.rtime s) (L.rtime s t) t (Z.R (L.cpu s))), ?_, rfl, rfl, rfl, rfl,
-    htq, hsub, hst3, ?_⟩
+    htq, hsub, hst3, hw3, ?_⟩
   · have hdq : Fl4SpecA64.tcbSchedDequeue (specPtr t) (σ.readyQueues 0 xt.tcbPriority) =
         σ.readyQueues 0 xt.tcbPriority := by
       unfold Fl4SpecA64.tcbSchedDequeue

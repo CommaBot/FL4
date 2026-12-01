@@ -82,7 +82,13 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
         Fl4SpecA64.refillReady σ'.curTime (Fl4SpecA64.refillHd y) = false) ∧
       (∀ u x, σ'.kheap u = some (.tcb x) → ∃ x0, σ.kheap u = some (.tcb x0) ∧ x0.tcbState = x.tcbState) ∧
       (∀ x, σ'.kheap (specPtr t) = some (.tcb x) → x.tcbSchedContext = some (scNameA m sc)) ∧
-      (∀ y ∈ Z.T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧ SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
+      (∀ y ∈ Z.T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧
+      (∀ p, p ≠ specPtr t → p ≠ scNameA m sc → σ'.kheap p = σ.kheap p) ∧
+      (∀ x, σ.kheap (specPtr t) = some (.tcb x) →
+        σ'.kheap (specPtr t) = some (.tcb { x with tcbSchedContext := some (scNameA m sc) })) ∧
+      WritesIn st s r.1 (fun b => b = scTcbA sc ∨ b = scA t ∨ L.QFoot s (t :: Z.R (L.cpu s)) (L.cpu s) RelOffs t b ∨
+        b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ∧
+      SchedSRA st { Z with R := R' } m κ r.1 σ' ⦄ := by
   obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht
   have hxt0 : xt.tcbSchedContext = none := by rw [hsct, hts0]; simp [optScA]
   obtain ⟨z, hkn, hzs⟩ := hN
@@ -159,9 +165,12 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
   rintro r rfl
   refine WP.spec_mono (resume_refinesA H2 a hmb hC ht hon2 htw2 hts2 hsc0 hcpuS hni (H2.qBit0 ht hon2 hnqs)
     ((H2.relOn ht hon2).2 hnq) hnqs hrunt2 hst2) ?_
-  rintro r ⟨hr2, σ', R', hres, hk', -, hct', -, hrel', hst', H'⟩
+  rintro r ⟨hr2, σ', R', hres, hk', -, hct', -, hrel', hst', hwR, H'⟩
+  have hwD : WritesIn st s (L.wr (L.wr s (scTcbA sc) t) (scA t) sc) (fun b => b = scTcbA sc ∨ b = scA t) :=
+    (writesIn_wr hA1).trans (writesIn_wr hA2)
   refine ⟨hr2, σ', R', hspec σ' hres, hct', fun hm y k hy => ?_, fun u x hx => ?_, fun x hx => ?_,
-    fun y hy => (hst' y hy).trans (hstK y hy), H'⟩
+    fun y hy => (hst' y hy).trans (hstK y hy), fun p h1 h2 => ?_, fun x hx => ?_,
+    (hwD.trans hwR).mono fun b hb => ?_, H'⟩
   · rw [hct']; exact hrel' hm y k (by rw [← hk']; exact hy)
   · rw [hk', donStA_kheap hNT] at hx
     split_ifs at hx with h1 h2
@@ -169,6 +178,19 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     · cases hx
     · exact ⟨x, hx, rfl⟩
   · rw [hk', donStA_kheap hNT, if_pos rfl] at hx; cases hx; rfl
+  · rw [hk', donStA_kheap hNT, if_neg h1, if_neg h2]
+  · rw [hkt] at hx; cases hx; rw [hk', donStA_kheap hNT, if_pos rfl]
+  · rcases hb with (e | e) | (e | e)
+    · exact Or.inl e
+    · exact Or.inr (Or.inl e)
+    · refine Or.inr (Or.inr (Or.inl ?_))
+      rw [hcpu2] at e
+      unfold LawfulStore.QFoot LawfulStore.NodeOf at e ⊢
+      simpa only [nodeAt_of_ksb (show L.ksb (L.wr (L.wr s (scTcbA sc) t) (scA t) sc) = L.ksb s by
+        rw [L.ksb_wr, L.ksb_wr]), hcpu2] using e
+    · rw [hcpu2, nodeAt_of_ksb (show L.ksb (L.wr (L.wr s (scTcbA sc) t) (scA t) sc) = L.ksb s by
+        rw [L.ksb_wr, L.ksb_wr])] at e
+      exact Or.inr (Or.inr (Or.inr e))
 
 /-- **The local wake tail with a donation** (`SchedOpsA.wakeTail`, the donation case; module docstring). -/
 theorem wake_tail_donateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
@@ -193,7 +215,7 @@ theorem wake_tail_donateA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U6
         Fl4SpecA64.ifSporadicCurScTestRefillUnblockCheck scopt) σ = ({((), σ')}, False) ∧
       SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ⦄ := by
   refine WP.spec_bind (maybe_donate_localA H a hmb ht hon hN hst hnqs hnq hrunt hts0 hscn hsc0 hC htw0 hcpu) ?_
-  rintro ⟨s3, a3⟩ ⟨hra, σ3, R', hd, -, hrel3, hTk3, hTsc3, hst3, H3⟩
+  rintro ⟨s3, a3⟩ ⟨hra, σ3, R', hd, -, hrel3, hTk3, hTsc3, hst3, -, -, -, H3⟩
   dsimp only at hra hst3 H3
   subst hra
   refine let_pairSc s3 a3 (fun s4 a2 => do
