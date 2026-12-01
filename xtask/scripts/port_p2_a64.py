@@ -3213,7 +3213,11 @@ _S1B4 = {
     'AccessIoRa': _S1B4_SLOTS,
     'AccessIoRaU': _S1B4_SLOTS,
     'IoOnceB': _S1B4_SLOTS,
-    'ViewSafeIoAcc': _S1B4_SLOTS,
+    # (P2-A64X gen 30, Architect 14:29Z) `IoNar.cur` / `curW` at AArch64's 224 (TCB offsets 192–223 are slot 6),
+    # missed when `_S1B4_SLOTS` was applied here.
+    'ViewSafeIoAcc': _S1B4_SLOTS + [('192 ≤ off.val', '224 ≤ off.val'),
+                                    ('the current thread\'s words from offset 192 on',
+                                     'the current thread\'s words from offset 224 on')],
     'AccessNbwOwn': [('(h1 : 192 ≤ k.val)', '(h1 : 224 ≤ k.val)')],
     'InvBlkFin': [('  tf : ∀ k : U64, 192 ≤ k.val', '  tf : ∀ k : U64, 224 ≤ k.val'),
                   ('the TCB fields from offset 192 and', 'the TCB fields from offset 224 (AArch64) and'),
@@ -4568,18 +4572,21 @@ def PmVs (K : KLayoutP) (s : S) : Prop :=
 
 variable (st) in
 /-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`; gen 12: and the
-[J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`, in place of `GateEp`'s `K.vcpus = ∅`). -/
+[J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`, in place of `GateEp`'s `K.vcpus = ∅`; P2-A64X gen 28: and
+the entry's IPC-buffer placement `InvBufJ8`, last, so that `hbuf` at `PmPreG` is a lemma, `invBufJ8_pmPreG`). -/
 """
 MODULES.update({
     'InvPmPdw': {
         'keep': ['PmEx', 'pmEx_slots', 'PmRoot', 'PmPreG'],
-        'imports': {'Fl4Proofs.P2.InvPD': None, 'Fl4Proofs.P3.IpcGrant': 'Fl4ProofsA64.P2.PteReachV'},
+        'imports': {'Fl4Proofs.P2.InvPD': 'Fl4ProofsA64.P2.InvTrunc8C',
+                    'Fl4Proofs.P3.IpcGrant': 'Fl4ProofsA64.P2.PteReachV'},
         'text': [('\n-/\nimport ', _I7_PDW_NOTE + 'import '),
                  ('variable (st) in\n/-- **The PageMap path\'s start fact with `PmEx` and `PmRoot`** (module docstring). -/\n',
                   _I7_PMVS),
                  ('  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s\n',
                   '  PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s ∧  -- a64: [J] `PmVs`\n'
-                  '    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV  -- a64 (gen 12): [J] the VCPU placements\n')],
+                  '    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV ∧  -- a64 (gen 12): [J] the VCPU placements\n'
+                  '    InvBufJ8 st K.toKLayout s  -- a64 (P2-A64X gen 28): the entry\'s IPC-buffer placement\n')],
         're': [_I7_CR3],
     },
     'InvPmRoot': {

@@ -205,7 +205,15 @@ the VM-timer interrupt and `arm_vm_entry_ready`, from named premises
 page-table entries (`KLayoutP` / `ownP`), adding the frame-cap PageMap and
 the Delete of a mapped frame cap, under the epoch contract `EpochAP`,
 which is proved at the two boot witnesses `w0` and `w1` (`w0_serial`,
-`w1_serial`). `cargo xtask gate` checks the x86_64
+`w1_serial`). The top family is `fl4LocPBL` (the Delete start checked
+only at its own locked slots), with the CDT tree facts of the replayed
+history kept along every execution (`w0_serial_mdbL`, `w1_serial_mdbL`),
+and the runtime itself is tied to it: a hand transcription of `fl4-sync`'s
+gate and `fl4-store`'s locks (`proofs/Fl4P2Base/GateImpl.lean`, in
+`TRUSTED`) refines the gate model step by step, racy reads and the
+guest's hardware writes included, so the runtime's executions from `w0` /
+`w1` are serializable (`w0_serializable_impl`, `w1_serializable_impl`),
+from four memory-model and IPI premises. `cargo xtask gate` checks the x86_64
 extraction; the AArch64 one is extracted and checked on its own
 (`lake build Fl4ProofsA64`). P3 also covers the x86_64 VCPU/EPT
 extension on a joint VM state (`VmEptState`): retype and untyped, the EPT

@@ -3,7 +3,7 @@
 # P2 (line p3mc, gen 4): the I/O port path's accepted run on a narrowed guard (`io_accN`)
 
 `io_acc` with the read set `IoRS ∧ NN` and the write set `IoWS ∧ NW` for any two word predicates `NN`, `NW` that hold
-on the objects the accepted run touches (`IoNar`): the core's node, the current thread's words from offset 192 on
+on the objects the accepted run touches (`IoNar`): the core's node, the current thread's words from offset 224 on
 (written: all but `AFFINITY`), every capability slot, the kernel-global words, the current SC (its `ScAcc`, where the
 current thread has an SC), the earliest timer's `TIMER_DEADLINE`, the release head's `SC` field and its SC's words.
 `AccessIoEnt.IoAcc` / `AccessIoPath.IoMid` are generic in the sets, so `io_acc`'s proof goes through with
@@ -29,8 +29,8 @@ variable {Locks : S → U64 → Prop}
 /-- **The words the I/O port path touches, in `NN` (read) and `NW` (written)** (module docstring). -/
 structure IoNar (K : KLayout) (Z : U64 → Nat) (NN NW : U64 → Prop) (s : S) : Prop where
   nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → NN (L.nodeAt s (L.cpu s) o) ∧ NW (L.nodeAt s (L.cpu s) o)
-  cur : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → NN (core.num.U64.wrapping_add (L.curW s) off)
-  curW : ∀ off : U64, 192 ≤ off.val → off.val < 4096 → off.val ≠ 3520 →
+  cur : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → NN (core.num.U64.wrapping_add (L.curW s) off)
+  curW : ∀ off : U64, 224 ≤ off.val → off.val < 4096 → off.val ≠ 3520 →
     NW (core.num.U64.wrapping_add (L.curW s) off)
   slot : ∀ sl ∈ K.slots, NN sl ∧ NN (core.num.U64.wrapping_add sl 8#u64)
   ks : ∀ o : U64, o.val < 256 → o.val % 8 = 0 → NN (core.num.U64.wrapping_add (L.ksb s) o)

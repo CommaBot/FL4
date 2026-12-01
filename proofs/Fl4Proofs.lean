@@ -2925,3 +2925,7 @@ import Fl4Proofs.P2.OwnXfer
 import Fl4Proofs.P2.OwnXferPm
 import Fl4Proofs.P2.V15PlatW
 import Fl4Proofs.P2.BootV15
+import Fl4P2Base.SerialW
+import Fl4P2Base.GateImpl
+import Fl4P2Base.GateLock
+import Fl4P2Base.SafeW

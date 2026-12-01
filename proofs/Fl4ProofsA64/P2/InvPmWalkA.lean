@@ -259,7 +259,7 @@ theorem pm_leafA {s : S} (hE : PmPreG st Cs Ω Sg Ac Locks p K μ s) :
       vspace.lookup_pt_slot st s root (L.mem s (regA (L.curW s) layout.reg.X2)) =
         ok { slot := e, shift := vspace.PAGE_BITS } ∧
       e ∈ K.ptes ∧ e ≠ 0#u64 ∧ Locks s e ∧ PmRS st K Locks s e ∧ PmWS st K Locks s e := by
-  obtain ⟨⟨-, hq, hG⟩, hEx, hRt, ⟨Pp, Tb, Lv, hV, h0T⟩, -, hvt⟩ := hE
+  obtain ⟨⟨-, hq, hG⟩, hEx, hRt, ⟨Pp, Tb, Lv, hV, h0T⟩, -, hvt, -⟩ := hE
   have Pb := hq.1.1.1
   obtain ⟨⟨-, ⟨t, info, ex, ht, hi, hpw⟩, harm, hlk⟩, -⟩ := hq
   have et : t = L.curW s := by rw [cur_thread_ok] at ht; exact (ok_inj_ff ht).symm
@@ -309,7 +309,7 @@ theorem pm_walkS2 (hA : P0.ArchTotal ar) {s : S} {a : A} {nx : U64} {s1 s2 : S} 
     (∀ asid, vspace.find_vspace_for_asid st s2 asid = vspace.find_vspace_for_asid st s asid) ∧
     ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
       vspace.lookup_pt_slot st s2 root va = vspace.lookup_pt_slot st s root va := by
-  obtain ⟨⟨-, hq, hG⟩, -, -, ⟨Pp, Tb, Lv, hV, -⟩, -, hvt⟩ := hE
+  obtain ⟨⟨-, hq, hG⟩, -, -, ⟨Pp, Tb, Lv, hV, -⟩, -, hvt, -⟩ := hE
   have Pb := hq.1.1.1
   obtain ⟨-, es1, eu, -, -, -, -⟩ := C
   have w0 := prefix_writes ar hA Pb.tp Pb.np Pb.cT es1 eu
@@ -333,7 +333,7 @@ theorem pm_decWalkV (hA : P0.ArchTotal ar) {s : S} {R : U64 → Prop} {gS : mach
     ∀ asid root va, vspace.find_vspace_for_asid st s asid = ok (.Ok root) →
       vspace.lookup_pt_slot gS s2 root va = vspace.lookup_pt_slot st s root va ∧
       vspace.lookup_pt_slot st s2 root va = vspace.lookup_pt_slot st s root va := by
-  obtain ⟨⟨-, hq, hG⟩, -, -, ⟨Pp, Tb, Lv, hV, -⟩, -, hvt⟩ := hE
+  obtain ⟨⟨-, hq, hG⟩, -, -, ⟨Pp, Tb, Lv, hV, -⟩, -, hvt, -⟩ := hE
   have Pb := hq.1.1.1
   obtain ⟨-, es1, eu, -, -, -, -⟩ := C
   have w0 := prefix_writes ar hA Pb.tp Pb.np Pb.cT es1 eu

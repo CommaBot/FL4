@@ -34,6 +34,26 @@ a64-core: crates/fl4-core/src/arch/aarch64
 runtime: crates/fl4-store/src
 runtime: crates/fl4-sync/src
 
+# The hand transcription of that runtime's protocol core into Lean
+# (DESIGN.md §9 item 4, Half 2): fl4-sync's gate (try_enter_local,
+# leave_local, acquire, serial, release) and fl4-store's lock table
+# (try_lock_object, unlock_held) as the configuration ICfg and the steps
+# IStepG / IStepL / IStepHw that P2 proves refine Serial.Step. Its fidelity
+# to the Rust is reviewed, not proved. Modelling choices (stated in the
+# module docstring): one atomic Mem operation, one plain access or the
+# serial body per step, justified by the named premises [P] MM-SB (the
+# Dekker store->load order), MM-DRF (plain accesses to lock- or
+# gate-owned words), MM-RACY (a racy aligned read returns some value of the
+# word's coherence order) and IPI (remote calls run inside the requesting
+# serial body); tickets as naturals (at most MAX_CPUS outstanding);
+# `closed` as the three-valued Gate; the flag scan as one phase of
+# per-core loads; fences as no-ops under SC except the SeqCst one;
+# `owner`, `local_hit` and the policy word not modelled; the serial and
+# local programs fixed at the ticket and at the first open load; ghost
+# state (programs, taken objects, written words, ghost maps) beside the
+# runtime words. GateLock.lean (the lock side) only proves facts about it.
+transcription: proofs/Fl4P2Base/GateImpl.lean
+
 # The interface between the verified core and the trusted world: what P0
 # assumes the Store and Arch implementations do (that they are total), for
 # each extraction. The x86_64 Arch methods are machine.rs and the macro it
@@ -46,8 +66,9 @@ interface: proofs/Fl4Core/FunsExternal.lean
 interface: proofs/Fl4ProofsA64/P0/Totality.lean
 interface: proofs/Fl4CoreA64/FunsExternal.lean
 
-# The abstract model of the transactional runtime P2 was proved about,
-# superseded with it (DESIGN.md §9). Nothing is proved about the serial
-# gate and local paths that replaced it (P2 not started): the runtime
-# group above is trusted and tested by fl4-sim.
+# The abstract model of the transactional runtime P2 was first proved
+# about, superseded with it (DESIGN.md §9). The serial gate and local paths
+# that replaced it are related to P2's Serial model through the
+# transcription above; the runtime group itself stays trusted and tested by
+# fl4-sim.
 model: proofs/Fl4Proofs/P2/Runtime.lean
