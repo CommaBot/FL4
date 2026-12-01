@@ -28,6 +28,11 @@ Gen 4 (ruling 22:45Z): `sch` is the state-free **`SchedRelNoStA`** (`SchedRelA` 
 `SchedRelA.noSt` / `SchedRelNoStA.withSt` with **`StEqA`**), and `SchedSRA` gains **`rd : RdA σ`** and **`actOn`** (a
 switch target is a TCB of the current core); `schedulable_eqA` / `schedule_tcb_refinesA` take `StEqA`.
 
+Gen 6 (ruling 23:44Z): `SchedSRA` is **`SchedSRN`** (every field but `rd`) extended with `rd`; **`SchedSRN.rebuildG`**
+(gen 5's `rebuildS` without `rd`, new release lists `R'`, the TCBs' SC words given); `ScInvA` gains `relSc` /
+`sorted` / `back` (x86 `Inv.rel` / `sorted` / `back`, **`specRtA`** = x86 `specRt`); `scPart` / `relOn` /
+`ksb_al` / `tcb_ks` are stated on `SchedSRN`.
+
 No named premise. `curOn` is the one field that is not a projection of `JAtZA` / P1's queue invariant: FL4's
 `migrate_tcb` may move the current thread's affinity mid-entry (open question for the join).
 -/

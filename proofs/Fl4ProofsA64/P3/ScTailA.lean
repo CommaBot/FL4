@@ -12,7 +12,9 @@ gen-5 item 2; x86 `P3/ScNtfn`'s `unblock_sporadic_refines`, `P3/IpcEpTail`).
   thread on the current core (`affA t = cur_cpu`, ruling 23:14Z item 2), single spec outcome and `SchedSRA` after with
   new lists `Q'`.
 
-No named premise. Hypotheses: `ht`, `hon` (the local case), `hrun`, `hst` (`StEqA`, ruled 22:45Z).
+No named premise. Hypotheses: `ht`, `hon` (the local case), `hrun`, `hst` (`StEqA`, ruled 22:45Z); gen 6: `hnq`
+(`t` not in the release queue: IPC's `NotQueued`, so that the unblock keeps `ScInvA.sorted`) and, for
+`unblock_sporadic_SRA`, `hrq` (if `t` is released its SC's head is not ready).
 -/
 import Fl4ProofsA64.P3.ScSporA
 open Aeneas Aeneas.Std Result
