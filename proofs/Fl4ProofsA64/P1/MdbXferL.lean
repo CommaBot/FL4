@@ -315,7 +315,7 @@ theorem faults.set_mrs_fault.gx {A : Type _} {ar : machine.Arch A} {s : S} {a : 
   split
   · split
     · gml
-    · exact (WP.spec_ok _).2 h
+    · gml
   split
   · gml
   · exact (WP.spec_ok _).2 h

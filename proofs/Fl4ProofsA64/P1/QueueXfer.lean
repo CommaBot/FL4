@@ -763,7 +763,7 @@ theorem faults.set_mrs_fault.xs {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
   split
   · split
     · exact set_mr_last h hr hb (by simp)
-    · exact (WP.spec_ok _).2 h
+    · exact set_mr_last h hr hb (by simp)
   split
   · exact set_mr_last h hr hb (by simp)
   · exact (WP.spec_ok _).2 h
