@@ -33,20 +33,24 @@ section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {T E R : Set U64}
   {Bf : Set (U64 × Fl4SpecA64.Word)}
 
+variable (st ar) in
+/-- (gen 14) **`receive_ipc`'s endpoint dispatch** (the program after the bound-notification check): the state word,
+then `wait_for_sender` or `receive_from_sender`. -/
+def rcvDispA (s : S) (a : A) (t e : U64) (blk : Bool) (rv : U64) : Result (S × A) := do
+  let st1 ← obj.Ep.state st e s
+  if st1 = obj.EP_IDLE then do
+    let s3 ← endpoint.wait_for_sender st s t e blk rv
+    ok (s3, a)
+  else if st1 = obj.EP_RECV then do
+    let s3 ← endpoint.wait_for_sender st s t e blk rv
+    ok (s3, a)
+  else endpoint.receive_from_sender st ar s a t e rv
+
 /-- **What `receive_ipc` does before looking at the endpoint**, without a bound notification and with a reply cap as in
 `ReplyArgA` (x86 `receive_ipc_pre`). -/
 theorem receive_ipc_preA (s : S) (a : A) (t e cb : U64) (c1 c2 c3 c4 blk : Bool) (rc : capability.Cap)
     (rc' : Fl4SpecA64.Cap) (rv : U64) (hrc : ReplyArgA R (L.mem s) rc rc' rv) (hbound : L.mem s (tBoundA t) = 0#u64)
-    {P : S × A → Prop}
-    (h : (do
-      let st1 ← obj.Ep.state st e s
-      if st1 = obj.EP_IDLE then do
-        let s3 ← endpoint.wait_for_sender st s t e blk rv
-        ok (s3, a)
-      else if st1 = obj.EP_RECV then do
-        let s3 ← endpoint.wait_for_sender st s t e blk rv
-        ok (s3, a)
-      else endpoint.receive_from_sender st ar s a t e rv) ⦃ P ⦄) :
+    {P : S × A → Prop} (h : rcvDispA st ar s a t e blk rv ⦃ P ⦄) :
     endpoint.receive_ipc st ar s a t (.Endpoint e cb c1 c2 c3 c4) blk rc ⦃ P ⦄ := by
   unfold endpoint.receive_ipc
   simp only [capability.Cap.ptr, bind_tc_ok]
@@ -147,8 +151,43 @@ theorem replyArg_specA (hP : EPlaced T E R Bf) {s : S} {σ : Fl4SpecA64.State Un
     exact ⟨Or.inr ⟨_, r', x, rfl, optRef_ne hne, hk, by rw [hx, h0, optRef_zero]⟩, fun _ => hr⟩
 
 open Fl4SpecA64 in
+/-- (gen 14) **The endpoint dispatch on a waiting sender** (`receive_ipc_sendA`'s tail, at any state after the
+reply cap and the bound notification): the state word `EP_SEND`, then `receive_from_senderA`. -/
+theorem rcv_disp_sendA (hO : SchedOpsEA st T E R Bf SR)
+    (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
+    (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
+    (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
+    {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hnb : tsCode xt.tcbState ≠ 4)
+    {e sd : U64} (he : e ∈ E) {q : List ObjRef}
+    (hk : σ.kheap (specPtr e) = some (.endpoint (.sendEP (specPtr sd :: q))))
+    (hsh : th sd = some .tcb) {xs : Tcb} (hks : σ.kheap (specPtr sd) = some (.tcb xs))
+    (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
+    (blk : Bool) (rv : U64)
+    (hcase : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (xs.tcbFault = none ∧ (dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
+      ∃ f, xs.tcbFault = some f ∧ FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f)
+    (hbr : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (dd.senderIsCall = false ∧ xs.tcbFault = none ∧ L.mem s (affA sd) = L.cpu s) ∨
+      ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧
+        ((dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) ∨ optRef rv = none))) :
+    rcvDispA st ar s a t e blk rv ⦃ r => r.2 = a ∧
+      ¬ (specRecvSendA (specPtr t) (specPtr e) (optRef rv) (specPtr sd :: q) σ).2 ∧
+      ∃ σ', ((), σ') ∈ (specRecvSendA (specPtr t) (specPtr e) (optRef rv) (specPtr sd :: q) σ).1 ∧
+        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+  obtain ⟨hst1, -⟩ := hR.at_ep he hk
+  unfold rcvDispA
+  step with obj.Ep.state.spec as ⟨st0, hst0⟩
+  rw [epState_eq, hst1] at hst0
+  subst hst0
+  rw [if_neg (by rw [ep_state_vals.1]; decide), if_neg (by rw [ep_state_vals.2.2]; decide)]
+  exact receive_from_senderA hO hP hPl s a σ hR hSR hSt hV hC hoff ht hth hkt hnb he hk hsh hks hu rv rfl hcase hbr
+
+open Fl4SpecA64 in
 /-- **`receive_ipc` from a waiting sender** (x86 `receive_ipc_send_gen`): the preamble, then
-`receive_from_senderA`. -/
+`receive_from_senderA` (gen 14: by `rcv_disp_sendA`). -/
 theorem receive_ipc_sendA (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
@@ -178,35 +217,22 @@ theorem receive_ipc_sendA (hO : SchedOpsEA st T E R Bf SR)
   have hbound : L.mem s (tBoundA t) = 0#u64 := optRef_none (hxt.bound.symm.trans hbn)
   obtain ⟨hsr, -⟩ := replyArg_specA hP hR hrc
   rw [receiveIpc_sendA b rights blk hsr hkt hbn hk]
-  apply receive_ipc_preA s a t e cb c1 c2 c3 c4 blk rc rc' rv hrc hbound
-  obtain ⟨hst1, -⟩ := hR.at_ep he hk
-  step with obj.Ep.state.spec as ⟨st0, hst0⟩
-  rw [epState_eq, hst1] at hst0
-  subst hst0
-  rw [if_neg (by rw [ep_state_vals.1]; decide), if_neg (by rw [ep_state_vals.2.2]; decide)]
-  exact receive_from_senderA hO hP hPl s a σ hR hSR hSt hV hC hoff ht hth hkt hnb he hk hsh hks hu rv rfl hcase hbr
+  exact receive_ipc_preA s a t e cb c1 c2 c3 c4 blk rc rc' rv hrc hbound
+    (rcv_disp_sendA hO hP hPl s a σ hR hSR hSt hV hC hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)
 
-/-- **`receive_ipc` with no waiting sender** (x86 `receive_ipc_block` / `receive_ipc_poll`): the preamble, then
-`wait_for_sender_blockA` (blocking: the receiver's `SndRunA` and the queue's sortedness) or `wait_for_sender_pollA`;
-one spec outcome, related. -/
-theorem receive_ipc_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
+/-- (gen 14) **The endpoint dispatch with no waiting sender** (`receive_ipc_waitA`'s tail, at any state after the
+reply cap and the bound notification): `wait_for_sender_blockA` or `wait_for_sender_pollA`; one spec outcome. -/
+theorem rcv_disp_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
-    (hbn : xt.tcbBoundNotification = none)
     {e : U64} (he : e ∈ E) {x : Fl4SpecA64.Endpoint} (hk : σ.kheap (specPtr e) = some (.endpoint x))
-    (hc : CanBlockA true x)
-    (cb : U64) (c1 c2 c3 c4 : Bool) {rc : capability.Cap} {rc' : Fl4SpecA64.Cap} {rv : U64}
-    (hrc : ReplyArgA R (L.mem s) rc rc' rv) (b : Fl4SpecA64.Badge) (rights : Fl4SpecA64.CapRights) (blk : Bool)
+    (hc : CanBlockA true x) (rv : U64) (hrR : optRef rv ≠ none → rv ∈ R) (blk : Bool)
     (hblk : blk = true → SndRunA σ (specPtr t) xt ∧
       ∀ xs, QueueRel (L.mem s) T .Ep (qOf (L.mem s) e) xs → PrioSorted (fun y => L.mem s (prioA y)) xs) :
-    endpoint.receive_ipc st ar s a t (.Endpoint e cb c1 c2 c3 c4) blk rc ⦃ r => r.2 = a ∧ ∃ σ',
-      Fl4SpecA64.receiveIpc (Z := Unit) (specPtr t) (.endpointCap (specPtr e) b rights) blk rc' σ =
-        ({((), σ')}, False) ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
-  have hxt := hR.at_tcb ht hkt
+    rcvDispA st ar s a t e blk rv ⦃ r => r.2 = a ∧ ∃ σ',
+      Fl4SpecA64.receiveIpcBlocked (Z := Unit) blk (specPtr t) (specPtr e) (optRef rv) σ = ({((), σ')}, False) ∧
+        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
   have hx := hR.at_ep he hk
-  have hbound : L.mem s (tBoundA t) = 0#u64 := optRef_none (hxt.bound.symm.trans hbn)
-  obtain ⟨hsr, hrR⟩ := replyArg_specA hP hR hrc
-  rw [receiveIpc_waitA b rights blk hsr hkt hbn hk hc]
   have hwait : (do
       let s3 ← endpoint.wait_for_sender st s t e blk rv
       ok (s3, a)) ⦃ r => r.2 = a ∧ ∃ σ',
@@ -224,7 +250,7 @@ theorem receive_ipc_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R B
       rintro s3 ⟨σ', h1, h2, h3⟩
       rw [WP.spec_ok]
       exact ⟨rfl, σ', h1, h2, h3⟩
-  apply receive_ipc_preA s a t e cb c1 c2 c3 c4 blk rc rc' rv hrc hbound
+  unfold rcvDispA
   step with obj.Ep.state.spec as ⟨st0, hst0⟩
   rw [epState_eq] at hst0
   cases x with
@@ -239,6 +265,29 @@ theorem receive_ipc_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R B
     rw [if_neg (by rw [ep_state_vals.1]; decide), if_pos ep_state_vals.2.2.symm]
     exact hwait
   | sendEP q => simp [CanBlockA] at hc
+
+/-- **`receive_ipc` with no waiting sender** (x86 `receive_ipc_block` / `receive_ipc_poll`): the preamble, then
+`wait_for_sender_blockA` (blocking: the receiver's `SndRunA` and the queue's sortedness) or `wait_for_sender_pollA`;
+one spec outcome, related (gen 14: by `rcv_disp_waitA`). -/
+theorem receive_ipc_waitA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
+    (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
+    {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hbn : xt.tcbBoundNotification = none)
+    {e : U64} (he : e ∈ E) {x : Fl4SpecA64.Endpoint} (hk : σ.kheap (specPtr e) = some (.endpoint x))
+    (hc : CanBlockA true x)
+    (cb : U64) (c1 c2 c3 c4 : Bool) {rc : capability.Cap} {rc' : Fl4SpecA64.Cap} {rv : U64}
+    (hrc : ReplyArgA R (L.mem s) rc rc' rv) (b : Fl4SpecA64.Badge) (rights : Fl4SpecA64.CapRights) (blk : Bool)
+    (hblk : blk = true → SndRunA σ (specPtr t) xt ∧
+      ∀ xs, QueueRel (L.mem s) T .Ep (qOf (L.mem s) e) xs → PrioSorted (fun y => L.mem s (prioA y)) xs) :
+    endpoint.receive_ipc st ar s a t (.Endpoint e cb c1 c2 c3 c4) blk rc ⦃ r => r.2 = a ∧ ∃ σ',
+      Fl4SpecA64.receiveIpc (Z := Unit) (specPtr t) (.endpointCap (specPtr e) b rights) blk rc' σ =
+        ({((), σ')}, False) ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+  have hxt := hR.at_tcb ht hkt
+  have hbound : L.mem s (tBoundA t) = 0#u64 := optRef_none (hxt.bound.symm.trans hbn)
+  obtain ⟨hsr, hrR⟩ := replyArg_specA hP hR hrc
+  rw [receiveIpc_waitA b rights blk hsr hkt hbn hk hc]
+  exact receive_ipc_preA s a t e cb c1 c2 c3 c4 blk rc rc' rv hrc hbound
+    (rcv_disp_waitA hO hP s a σ hR hSR ht hkt he hk hc rv hrR blk hblk)
 
 end
 
