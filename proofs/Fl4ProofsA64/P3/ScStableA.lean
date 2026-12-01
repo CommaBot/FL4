@@ -18,6 +18,9 @@ P3 (aarch64, A64-P3-MCS gen 3): **`SchedSRA`'s frames**: the `stable` / `notQueu
   (`NoBlockESc`), FL4's state words related to the spec's states after (the IPC relations' `TcbRel1.st` /
   `TcbRelE.st` at the end state) ⇒ `SchedSRA` after. `NoBlockESc` keeps the spec queues runnable (`RunQA`): branch 3
   (`Inactive` from a non-runnable state) never hits a queued thread.
+* (gen 8) **`SchedSRA.stableR`** (the body of `stable`, taking `RunQA` / `RdA` after) and **`SchedSRA.block`** (the
+  `block` law, x86 `SchedHyps.block`): the blocked thread is in no queue and has `RelIfBound`; every other TCB keeps
+  its state with `inClassR` reflected back (stronger than IPC's `block` frame, which lets faults change: handoff).
 * **`SchedSRA.notQueued`** — the `notQueued` law: a TCB that is not runnable is in no spec queue.
 * **`RdA`** / **`RdA.step`** / `RelIfBoundSc.step` (Architect 22:35Z, for the IPC line's gen-6 `SchedOpsEA.rd`; x86
   `ScInv.Inv.rd`, l4v `released_ipc_queues`): a TCB in `inClassR` has `RelIfBound`; it survives every `SStepA` step
@@ -155,12 +158,12 @@ end
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
-/-- **`SchedHypsA.stable` / `SchedOpsEA.stable` for `SchedSRA`** (x86 `SchedRel.stable` / `stableE`; module
-docstring): FL4 writes outside `SReadA`, the spec takes an `SStepA` step blocking no thread, FL4's state words are
-the spec's states after. -/
-theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+/-- (gen 8) **`SchedSRA` across an `SStepA` step given the spec queues' runnability and `RdA` after** (the body of
+`SchedSRA.stable`, shared with `SchedSRA.block`). -/
+theorem SchedSRA.stableR {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ a, W a → ¬ SReadA st Z m s σ a)
-    (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : SchedSRA st Z m κ s' σ' := by
+    (hS : SStepA σ σ') (hrun : RunQA σ') (hrd : RdA σ') : SchedSRA st Z m κ s' σ' := by
   have keep : ∀ a, Aligned a → SReadA st Z m s σ a → L.mem s' a = L.mem s a :=
     fun a ha hr => hw.mem_eq ha (fun h => hW a h hr)
   have hT := H.core.tcbs
@@ -198,9 +201,46 @@ theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
       rw [hS.act, nK _ H.sch.cpuCs layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
         (by simp [layout.node.SCHED_ACTION])]
       exact H.sch.act)
-    (fun u hu => H.actOn u (by rw [← hS.act]; exact hu)) (H.rd.step hS hb) (H.inv.step hS)
+    (fun u hu => H.actOn u (by rw [← hS.act]; exact hu)) hrd (H.inv.step hS)
     hcore (fun p hp => by rw [hS.rq]; exact H.rest.rq p hp) (fun d p hd => by rw [hS.rq]; exact H.rest.rqDom d p hd)
-    hS.rel (H.run.step hS hb)
+    hS.rel hrun
+
+/-- **`SchedHypsA.stable` / `SchedOpsEA.stable` for `SchedSRA`** (x86 `SchedRel.stable` / `stableE`; module
+docstring): FL4 writes outside `SReadA`, the spec takes an `SStepA` step blocking no thread, FL4's state words are
+the spec's states after. -/
+theorem SchedSRA.stable {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ a, W a → ¬ SReadA st Z m s σ a)
+    (hS : SStepA σ σ') (hb : NoBlockESc σ σ') : SchedSRA st Z m κ s' σ' :=
+  H.stableR hw hW hS (H.run.step hS hb) (H.rd.step hS hb)
+
+/-- (gen 8) **`SchedHypsA.block` for `SchedSRA`** (x86 `SchedHyps.block` via `SchedRel.stable`): blocking a thread
+`p` that is in no spec queue and has `RelIfBound`, while every other TCB keeps its state with `inClassR` reflected
+back (NoBlockE's first branch). The IPC contract's frame (`y.tcbState = x.tcbState` only, `NtfnStep` letting faults
+change) does not suffice: a thread blocked on send with a timeout fault and no released SC whose fault is cleared
+enters `inClassR` without `RelIfBound` (handoff, stop-first). -/
+theorem SchedSRA.block {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) (hW : ∀ a, W a → ¬ SReadA st Z m s σ a)
+    (hS : SStepA σ σ') {p : Fl4SpecA64.ObjRef} (hnq : (∀ d q, p ∉ σ.readyQueues d q) ∧ p ∉ σ.releaseQueue)
+    (hrib : RelIfBoundSc σ p)
+    (hk : ∀ u x y, σ.kheap u = some (.tcb x) → σ'.kheap u = some (.tcb y) → u ≠ p →
+      y.tcbState = x.tcbState ∧ (inClassRSc y.tcbState y.tcbFault → inClassRSc x.tcbState x.tcbFault)) :
+    SchedSRA st Z m κ s' σ' := by
+  have k : ∀ u, u ≠ p → (∃ x, σ.kheap u = some (.tcb x) ∧ Fl4SpecA64.runnable x.tcbState = true) →
+      ∃ y, σ'.kheap u = some (.tcb y) ∧ Fl4SpecA64.runnable y.tcbState = true := by
+    rintro u hu ⟨x, hx, hr⟩
+    obtain ⟨y, hy, -⟩ := hS.tcb u x hx
+    exact ⟨y, hy, by rw [(hk u x y hx hy hu).1]; exact hr⟩
+  refine H.stableR hw hW hS ⟨fun d q u hu => ?_, fun u hu => ?_⟩ ?_
+  · rw [hS.rq] at hu
+    exact k u (fun e => hnq.1 d q (e ▸ hu)) (H.run.1 d q u hu)
+  · rw [hS.rel] at hu
+    exact k u (fun e => hnq.2 (e ▸ hu)) (H.run.2 u hu)
+  · intro u y hy hcls
+    obtain ⟨x, hx⟩ := hS.tcbBack u y hy
+    by_cases e : u = p
+    · subst e; exact hrib.step hS hx
+    · exact (H.rd u x hx ((hk u x y hx hy e).2 hcls)).step hS hx
 
 /-- **`SchedHypsA.notQueued` for `SchedSRA`**: a TCB that is not runnable is in no spec queue. -/
 theorem SchedSRA.notQueued {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}

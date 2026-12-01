@@ -245,12 +245,13 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     · have e2 : u ≠ scNameA m sc := fun e => by rw [e, hks] at hu; cases hu
       exact ⟨x, by rw [hk2 u e1 e2]; exact hu, rfl, rfl, rfl⟩
   have hSC : ∀ p y n, σ2.kheap p = some (.schedContext y n) →
-      σ.kheap p = some (.schedContext y n) ∨ (y = { xs with scTcb := some (specPtr t) } ∧ n = ns) := by
+      σ.kheap p = some (.schedContext y n) ∨
+        (p = scNameA m sc ∧ y = { xs with scTcb := some (specPtr t) } ∧ n = ns) := by
     intro p y n hp
     by_cases e1 : p = specPtr t
     · rw [e1, hk2T] at hp; cases hp
     · by_cases e2 : p = scNameA m sc
-      · rw [e2, hk2N] at hp; cases hp; exact Or.inr ⟨rfl, rfl⟩
+      · rw [e2, hk2N] at hp; cases hp; exact Or.inr ⟨e2, rfl, rfl⟩
       · rw [hk2 p e1 e2] at hp; exact Or.inl hp
   have hNf : ∀ q z, σ2.kheap q = some (.notification z) → σ.kheap q = some (.notification z) := by
     intro q z hq
@@ -266,10 +267,10 @@ theorem SchedSRA.donateB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       (fun u _ x p hx hp => hk2 p (hpN u x p hx hp).1 (hpN u x p hx hp).2)
     refine ⟨fun p y n hy ha hp => ?_, fun p y n hy ha hp => ?_, fun q z hz => H.inv.ntfnIdle q z (hNf q z hz),
       fun q z hz => H.inv.ntfnIdleOf q z (hNf q z hz), hR.1, hR.2, fun u x p hx hp => ?_⟩
-    · rcases hSC p y n hy with h | ⟨rfl, rfl⟩
+    · rcases hSC p y n hy with h | ⟨rfl, rfl, rfl⟩
       · exact H.inv.refills p y n h ha hp
       · exact H.inv.refills _ xs _ hks ha hp
-    · rcases hSC p y n hy with h | ⟨rfl, rfl⟩
+    · rcases hSC p y n hy with h | ⟨rfl, rfl, rfl⟩
       · exact H.inv.rr p y n h ha hp
       · exact H.inv.rr _ xs _ hks ha hp
     · by_cases e1 : u = specPtr t

@@ -87,6 +87,10 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
   have hxt0 : xt.tcbSchedContext = none := by rw [hsct, hts0]; simp [optScA]
   obtain ⟨z, hkn, hzs⟩ := hN
   obtain ⟨xs, ns, hks, hxs⟩ := H.scr.sc sc hC
+  have hzN : z.ntfnSc = some (scNameA m sc) := by
+    rw [hzs, hscn]; unfold optScA; rw [if_neg hsc0]; rfl
+  have hni : NotIdleScA m (scNameA m sc) :=
+    ⟨fun e => H.inv.ntfnIdle _ z hkn (by rw [hzN, e]), fun c hc e => H.inv.ntfnIdleOf _ z hkn c hc (by rw [hzN, e])⟩
   have hx0 : xs.scTcb = none := by rw [hxs.tcb, ← scTcbA_eqSc, htw0, optRefS_zero]
   have hNT : scNameA m sc ≠ specPtr t := fun e => by rw [e, hkt] at hks; cases hks
   obtain ⟨hA1, hA2, hne⟩ := H.donAddr hC ht
@@ -153,7 +157,7 @@ theorem maybe_donate_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
   rw [if_pos htw0]
   refine WP.spec_bind (donate_localA s a sc t htw0 (by rw [hon2, hcpuS])) ?_
   rintro r rfl
-  refine WP.spec_mono (resume_refinesA H2 a hmb hC ht hon2 htw2 hts2 hsc0 hcpuS (H2.qBit0 ht hon2 hnqs)
+  refine WP.spec_mono (resume_refinesA H2 a hmb hC ht hon2 htw2 hts2 hsc0 hcpuS hni (H2.qBit0 ht hon2 hnqs)
     ((H2.relOn ht hon2).2 hnq) hnqs hrunt2 hst2) ?_
   rintro r ⟨hr2, σ', R', hres, hk', -, hct', -, hrel', hst', H'⟩
   refine ⟨hr2, σ', R', hspec σ' hres, hct', fun hm y k hy => ?_, fun u x hx => ?_, fun x hx => ?_,

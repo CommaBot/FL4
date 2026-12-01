@@ -153,6 +153,10 @@ theorem specRtA_of {σ : State Unit} {u p : ObjRef} {x : Tcb} {y : SchedContext}
     specRtA σ u = (refillHd y).rTime := by
   unfold specRtA; rw [readTcbReadyTime_eqA hk hsc hky hne]; rfl
 
+/-- (gen 8, ruling 00:50Z) **`p` names no idle SC**: neither `idle_sc_ptr` nor any core's idle-SC address. -/
+def NotIdleScA (m : Fl4SpecA64.McState) (p : ObjRef) : Prop :=
+  p ≠ Fl4SpecA64.idleScPtr ∧ ∀ c < Fl4SpecA64.fl4A64Platform.numNodes, p ≠ m.idleScOf c
+
 /-- **(gen 5, ruling 23:14Z items 2–3; gen 6 + `relSc` / `sorted` / `back`) The spec-side SC invariant `SchedSRA`
 carries**: x86 `ScInv.Inv.refills` / `rr` (`valid_refills`), no notification's SC is the view's idle SC, by either of
 its names (`idle_sc_ptr`, and the current core's idle-SC address `m.idleScOf m.curCore`: the FL4 side of
@@ -161,9 +165,15 @@ its names (`idle_sc_ptr`, and the current core's idle-SC address `m.idleScOf m.c
 `sorted_release_q`) and `Inv.back` (l4v `sym_refs` of the TCB / SC binding). -/
 structure ScInvA (m : Fl4SpecA64.McState) (σ : State Unit) : Prop where
   refills : ∀ p y n, σ.kheap p = some (.schedContext y n) → scActive y = true → y.scPeriod ≠ 0 → RefOKA y
-  rr : ∀ p y n, σ.kheap p = some (.schedContext y n) → scActive y = true → y.scPeriod = 0 → RRokA y
+  /-- (gen 8, ruling 00:50Z) Idle SCs are excluded from `RRokA` (`NotIdleScA`: l4v's boot idle SC has a single
+  `⟨0, 0⟩` refill and is never charged, unblocked, donated or postponed); every active round-robin SC, idle or not,
+  has refills (x86 `Inv.ne`). -/
+  rr : ∀ p y n, σ.kheap p = some (.schedContext y n) → scActive y = true → y.scPeriod = 0 →
+    y.scRefills ≠ [] ∧ (NotIdleScA m p → RRokA y)
   ntfnIdle : ∀ q x, σ.kheap q = some (.notification x) → x.ntfnSc ≠ some Fl4SpecA64.idleScPtr
-  ntfnIdleOf : ∀ q x, σ.kheap q = some (.notification x) → x.ntfnSc ≠ some (m.idleScOf m.curCore)
+  /-- (gen 8) Every core's idle SC (was: the view's), so a donated SC is `NotIdleScA`. -/
+  ntfnIdleOf : ∀ q x, σ.kheap q = some (.notification x) → ∀ c < Fl4SpecA64.fl4A64Platform.numNodes,
+    x.ntfnSc ≠ some (m.idleScOf c)
   /-- (gen 6) x86 `Inv.rel` without `runnable` (that is `RunQA`'s). -/
   relSc : ∀ u ∈ σ.releaseQueue, ∃ x p y n, σ.kheap u = some (.tcb x) ∧ x.tcbSchedContext = some p ∧
     σ.kheap p = some (.schedContext y n) ∧ scActive y = true
@@ -177,8 +187,7 @@ structure ScInvA (m : Fl4SpecA64.McState) (σ : State Unit) : Prop where
 theorem ScInvA.ne {m : Fl4SpecA64.McState} {σ : State Unit} (h : ScInvA m σ) {p : ObjRef} {y : SchedContext}
     {n : Nat} (hk : σ.kheap p = some (.schedContext y n)) (ha : scActive y = true) : y.scRefills ≠ [] := by
   by_cases hp : y.scPeriod = 0
-  · have := (h.rr p y n hk ha hp).1
-    intro e; rw [e] at this; simp at this
+  · exact (h.rr p y n hk ha hp).1
   · exact (h.refills p y n hk ha hp).1
 
 /-- (gen 6) **The release-queue part of `ScInvA` across a step** that keeps the queue, each member's TCB's SC and

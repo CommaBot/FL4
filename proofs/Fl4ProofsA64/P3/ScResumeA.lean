@@ -4,6 +4,8 @@ item 1; x86 `P3/ScResume`'s `resume_spec_eq` / `resume_refines`, ported).
 
 * `sufficient_of_minA` / **`ScInvA.suff`**: with `ScInvA` (`RefOKA` / `RRokA`: the head holds `MIN_BUDGET`) an active
   SC's head refill is always sufficient, so `resume` postpones exactly when the head is not ready.
+  (gen 8) Only for a non-idle SC (`NotIdleScA`, ruling 00:50Z: `ScInvA.rr` excludes idle SCs); `resume_refinesA`
+  takes `hni`, which `maybe_donate_localA` derives from `ScInvA.ntfnIdle` / `ntfnIdleOf`.
 * **`resume_spec_eqA`** (x86 `resume_spec_eq`): l4v `sched_context_resume` of a bound SC.
 * **`resume_refinesA`** (x86 `resume_refines`): FL4's `schedcontext::resume sc` of an SC bound both ways to a local
   runnable thread `t` in no queue refines `sched_context_resume`: single outcome, heap / action / clock / ready
@@ -35,10 +37,10 @@ theorem sufficient_of_minA {y : SchedContext} (h : MIN_BUDGET ≤ (refillHd y).r
 
 /-- An active SC's head refill is sufficient (`RefOKA` / `RRokA` hold `MIN_BUDGET`). -/
 theorem ScInvA.suff {m : McState} {σ : State Unit} (h : ScInvA m σ) {p : ObjRef} {y : SchedContext} {n : Nat}
-    (hk : σ.kheap p = some (.schedContext y n)) (ha : scActive y = true) :
+    (hk : σ.kheap p = some (.schedContext y n)) (ha : scActive y = true) (hni : NotIdleScA m p) :
     refillSufficient 0 (refillHd y) = true := by
   by_cases hp : y.scPeriod = 0
-  · exact sufficient_of_minA (h.rr p y n hk ha hp).2.2
+  · exact sufficient_of_minA ((h.rr p y n hk ha hp).2 hni).2.2
   · exact sufficient_of_minA (h.refills p y n hk ha hp).2.2.2
 
 /-- l4v `sched_context_resume` of a bound SC (x86 `resume_spec_eq`). -/
@@ -76,7 +78,7 @@ theorem resume_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     {sc t : U64} (H : SchedSRB st Z m κ s σ (specPtr t)) (a : A)
     (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) (hsc : sc ∈ Z.C) (ht : t ∈ Z.T)
     (hon : L.mem s (affA t) = L.cpu s) (htw : L.mem s (scTcbA sc) = t) (hts : L.mem s (scA t) = sc)
-    (hsc0 : sc ≠ 0#u64) (hcpu : L.mem s (scCoreA sc) = L.cpu s)
+    (hsc0 : sc ≠ 0#u64) (hcpu : L.mem s (scCoreA sc) = L.cpu s) (hni : NotIdleScA m (scNameA m sc))
     (hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64) (hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64)
     (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p)
     (hrunt : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
@@ -133,7 +135,7 @@ theorem resume_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
   by_cases ha : Fl4SpecA64.scActive xs = true
   · rw [if_pos ha]
     have hne := H.inv.ne hks ha
-    have hsf := H.inv.suff hks ha
+    have hsf := H.inv.suff hks ha hni
     refine WP.spec_bind (ready_refinesA H.scr H.sch.time hsc hks ha) ?_
     intro b3 hb3
     rw [getScRefillReady_eqA hks hne] at hb3
