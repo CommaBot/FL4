@@ -6,8 +6,9 @@ label (`fl4LabelOf`, as `fl4DecodeInvocation` calls it) and `fl4ArchPerformInvoc
 cap kind, every label, `TopPost`).
 
 * **`VsTopPostA`** (x86 `TopPost`, A64 shape of `PtMapJPostA`): an error leaves FL4's state and arch state unchanged,
-  the spec's decode has the single related error outcome (`VsErrRelA`) at `σ`; a success is a single spec decode outcome
-  `inv`, the caller's restart `σ1`, an outcome of `fl4ArchPerformInvocation inv` at `σ1`, and at FL4's returned state
+  the spec's decode has the single related error outcome (`VsErrRelA`) at `σ`; a success is an outcome `(.ok inv, σ)` of
+  the spec's decode with no failure (S3 gen 33, ruling 02:15Z F2: membership, `okD_memA`; l4v's `select_ext` is
+  nondeterministic), the caller's restart `σ1`, an outcome of `fl4ArchPerformInvocation inv` at `σ1`, and at FL4's returned state
   `JAtZAX` at some ghosts `Z'` (same `th`, same MDB ghost `G`), the MDB tree, and `CarryA Z → CarryA Z'`.
   Bridges: **`vsTop_ofPtMapA`** (from `PtMapJPostA` through `liftME .spec`), **`vsTop_ofFaA`** (from the unmap tops'
   `fa ⦃ JAtZAX ⦄` shape), **`mem_archNRA`** (l4v's `arch_no_return` of a page-table perform), **`run_liftME_okA`** /
@@ -53,12 +54,17 @@ def VsTopPostA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (m : Fl
     (D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop)
     (s : S) (a : A) : core.result.Result Unit error.Exc × S × A → Prop
   | (.Err e, s', a') => s' = s ∧ a' = a ∧ ∃ e', D = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
-  | (.Ok (), s', a') => ∃ inv, D = ({(.ok inv, σ)}, False) ∧ ∃ σ1,
+  | (.Ok (), s', a') => ∃ inv, ((.ok inv, σ) ∈ D.1 ∧ ¬ D.2) ∧ ∃ σ1,
       Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       ∃ (σ' : Fl4SpecA64.State Unit) (rv : List Fl4SpecA64.Data),
         (.ok rv, σ') ∈ ((Fl4SpecA64.fl4ArchPerformInvocation (Z := Unit) inv).run σ1).1 ∧
         ∃ Z' : XSetsA, Z'.th = Z.th ∧ Z'.G = Z.G ∧ JAtZAX (L := L) AR Z' s' a' σ' m ∧
           TreeA st OS Z.G.chains Z.G.par s' ∧ (CarryA Z (L.mem s) σ → CarryA Z' (L.mem s') σ')
+
+/-- (S3 gen 33, ruling 02:15Z F2) A single decode outcome is one of the decode's outcomes. -/
+theorem okD_memA {α : Type} {D : Set (Except Fl4SpecA64.SyscallError α × Fl4SpecA64.State Unit) × Prop}
+    {σ : Fl4SpecA64.State Unit} {x : α} (h : D = ({(.ok x, σ)}, False)) : (.ok x, σ) ∈ D.1 ∧ ¬ D.2 := by
+  subst h; exact ⟨rfl, id⟩
 
 theorem run_liftME_okA {α β : Type} {f : α → β} {m : Fl4Spec.NonDetE (Fl4SpecA64.State Unit) Fl4SpecA64.SyscallError α}
     {σ : Fl4SpecA64.State Unit} {x : α} (h : m.run σ = ({(.ok x, σ)}, False)) :
@@ -101,7 +107,7 @@ theorem vsTop_ofPtMapA {ptr : U64} {m0 : Fl4SpecA64.SEMonad Unit Fl4SpecA64.Arch
   | (.Err _, _, _), ⟨h1, h2, e', hD, he⟩ => ⟨h1, h2, e', run_liftME_errA hD, he⟩
   | (.Ok (), _, _), ⟨h1, iv, hD, σ1, h3, σ', n, h4, J, T, C⟩ => by
     subst h1
-    exact ⟨.spec (.invokePageTable iv), run_liftME_okA hD, σ1, h3, σ', [], mem_archNRA h4,
+    exact ⟨.spec (.invokePageTable iv), okD_memA (run_liftME_okA hD), σ1, h3, σ', [], mem_archNRA h4,
       { Z with S1 := insert ptr Z.S1, Lv := Function.update Z.Lv ptr n }, rfl, rfl, J, T, C⟩
 
 /-- **The unmap tops' outcome shape** (module docstring). -/
@@ -114,7 +120,7 @@ theorem vsTop_ofFaA {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchI
     (hC : CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3) :
     (do let a1 ← fa; ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1)) ⦃ res =>
       VsTopPostA (L := L) AR Z OS m σ D s a res ⦄ :=
-  WP.spec_bind hJ fun _ hJ1 => (WP.spec_ok _).2 ⟨inv, hD, σ1, h1, σ3, rv, hp, Z, rfl, rfl, hJ1, hT3, hC⟩
+  WP.spec_bind hJ fun _ hJ1 => (WP.spec_ok _).2 ⟨inv, okD_memA hD, σ1, h1, σ3, rv, hp, Z, rfl, rfl, hJ1, hT3, hC⟩
 
 end post
 
@@ -316,7 +322,7 @@ theorem decInv_pt_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         xSlot exs cte hab ptr asid va hcap hFI hf
       obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
       rw [hdec]
-      exact (WP.spec_ok _).2 ⟨_, hD, _, hset, σ3, [], mem_archNRA hp, Z, rfl, rfl, J3, T3, C3⟩
+      exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archNRA hp, Z, rfl, rfl, J3, T3, C3⟩
     rw [show mapDataA true asid va = some (BitVec.ofNat 16 asid.val, va.bv) from rfl]
     have hS1 : ∀ k, Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = k → (k = none ∨ k = some .stage1) →
         vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte)

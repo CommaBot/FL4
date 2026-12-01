@@ -469,7 +469,7 @@ theorem vs_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     rw [if_neg hpg', hst, bind_ok]
     rw [if_neg (fun h => hpg' (hpg.2 h))] at hT2
     obtain ⟨σ', hp', hms⟩ := perfVs_memA .vspaceNothing (stUpdA σ σ.curThread x .restart)
-    refine (WP.spec_ok _).2 ⟨_, run_liftME_okA (hT2.trans vsFF_noneA), _, hset, σ', [], hp', Z, rfl, rfl,
+    refine (WP.spec_ok _).2 ⟨_, okD_memA (run_liftME_okA (hT2.trans vsFF_noneA)), _, hset, σ', [], hp', Z, rfl, rfl,
       J1.of_msA hms, T1, fun C => (C1 C).of_tyA (TyKeepA.of_kheap (by obtain ⟨ms, rfl⟩ := hms; rfl))⟩
   rw [if_pos hpg']
   obtain ⟨hpP, hl2⟩ := hpg.1 hpg'
@@ -559,7 +559,7 @@ theorem vs_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     by_cases hrr : r = capability.VM_READ_WRITE
     · rw [if_neg (show ¬ ((r != capability.VM_READ_WRITE) = true) by rw [hrr, bne_self_eq_false]; exact Bool.false_ne_true), hst, bind_ok, hpbs, bind_ok, hc, bind_ok, hd, bind_ok]
       exact WP.spec_bind (K.cacheOp a Z.hw _ _ _ _ _ _ J1.1.ar) fun a' ha' => (WP.spec_ok _).2
-        ⟨_, run_liftME_okA (hT2.trans (vsFF_okA heq (hn1 hinv (hriff.1 hrr)))), _, hset, σ', [], hp', Z, rfl, rfl,
+        ⟨_, okD_memA (run_liftME_okA (hT2.trans (vsFF_okA heq (hn1 hinv (hriff.1 hrr))))), _, hset, σ', [], hp', Z, rfl, rfl,
           (J1.of_arA ha').of_msA hms, T1, hTC⟩
     · rw [if_pos (bne_iff_ne.2 hrr)]
       simp only [error.illegal, bind_ok, WP.spec_ok]
@@ -568,7 +568,7 @@ theorem vs_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         Or.inl trivial⟩
   · rw [if_neg (by simpa using hinv), hst, bind_ok, hpbs, bind_ok, hc, bind_ok, hd, bind_ok]
     exact WP.spec_bind (K.cacheOp a Z.hw _ _ _ _ _ _ J1.1.ar) fun a' ha' => (WP.spec_ok _).2
-      ⟨_, run_liftME_okA (hT2.trans (vsFF_okA heq (hn2 hinv))), _, hset, σ', [], hp', Z, rfl, rfl,
+      ⟨_, okD_memA (run_liftME_okA (hT2.trans (vsFF_okA heq (hn2 hinv)))), _, hset, σ', [], hp', Z, rfl, rfl,
         (J1.of_arA ha').of_msA hms, T1, hTC⟩
 
 /-! ## The top -/

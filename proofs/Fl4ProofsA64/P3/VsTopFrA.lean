@@ -195,7 +195,7 @@ theorem vsTop_ofPgMapA {ar : machine.Arch A} {m0 : Fl4SpecA64.SEMonad Unit Fl4Sp
   · rw [hr]; exact (WP.spec_ok _).2 ⟨rfl, rfl, e', run_liftME_errA hD, he⟩
   · exact WP.spec_mono hr fun _ ⟨a', hx, J, T, C⟩ => by
       subst hx
-      exact ⟨.spec (.invokePage iv), run_liftME_okA hD, σ1, h3, σ', [], mem_archPgA h4, Z, rfl, rfl, J, T, C⟩
+      exact ⟨.spec (.invokePage iv), okD_memA (run_liftME_okA hD), σ1, h3, σ', [], mem_archPgA h4, Z, rfl, rfl, J, T, C⟩
 
 /-- FL4's `decode_frame` at a label outside 49..57: `IllegalOperation`, nothing written. -/
 theorem decode_frame_otherA {ar : machine.Arch A} (lbl length slot buf : U64) (ex : Aeneas.Std.Array obj.Slot 3#usize)
@@ -350,12 +350,12 @@ theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev hcap
         obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
         rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, hD, _, hset, σ3, [], mem_archPgA hp, Z, rfl, rfl, J3, T3, C3⟩
+        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archPgA hp, Z, rfl, rfl, J3, T3, C3⟩
       · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS2U_decJA (ar := ar) E RS length buf call calling ex
           (args.map UScalar.bv) xSlot exs cte hab fp rt asid va sz dev hcap
         obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
         rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, hD, _, hset, σ3, [], mem_archExtA hp, Z, rfl, rfl, J3, T3, C3⟩
+        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archExtA hp, Z, rfl, rfl, J3, T3, C3⟩
     rw [show mapDataA true asid va = some (BitVec.ofNat 16 asid.val, va.bv) from rfl]
     by_cases h0 : asid = 0#u64
     · subst h0
@@ -364,12 +364,12 @@ theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           (args.map UScalar.bv) xSlot exs cte hab fp rt va sz dev hcap
         obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
         rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, hD, _, hset, σ3, [], mem_archPgA hp, Z, rfl, rfl, J3, T3, C3⟩
+        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archPgA hp, Z, rfl, rfl, J3, T3, C3⟩
       · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS2Z_decJA (ar := ar) E RS length buf call calling ex
           (args.map UScalar.bv) xSlot exs cte hab fp rt va sz dev hcap
         obtain ⟨s3, σ3, hdec, hp, J3, T3, C3⟩ := hrest hTr hnul
         rw [hdec]
-        exact (WP.spec_ok _).2 ⟨_, hD, _, hset, σ3, [], mem_archExtA hp, Z, rfl, rfl, J3, T3, C3⟩
+        exact (WP.spec_ok _).2 ⟨_, okD_memA hD, _, hset, σ3, [], mem_archExtA hp, Z, rfl, rfl, J3, T3, C3⟩
     cases e
     · rcases hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) with _ | k
       · obtain ⟨hD, x, -, hset, hrest⟩ := page_unmapS1_decJA K E RS hTO hK hT length buf call calling ex
