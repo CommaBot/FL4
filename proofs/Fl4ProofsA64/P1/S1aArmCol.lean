@@ -8,8 +8,9 @@ arms** (Architect ruling for gen 7, items 2 and 4; after a64 gen 141's `makePool
   `PoolPost.ubPool`, whose new-entry input is S1aUbW's `SysL.offNoCh`. That reads `UbFr` and aligned `Ub` at the
   decode's start and the source's `ensure_no_children = Ok`.
 * **`TabKeep st s s'`** (item 4): the block base and every ASID-table entry kept. It is the pair MdbArmTab's
-  `PoolOff.ofTab` / `PoolNamed.ofTab` read. **`TabKeep.ofW`** gets it from a footprint with no `AsW` word (MdbArmTab's
-  `tab_of_w`). Its three wrapper instances take the hypotheses of a64's wrappers:
+  `PoolOff.ofTab` / `PoolNamed.ofTab` read. (gen 8) The definition and **`TabKeep.ofW`** (from a footprint with no
+  `AsW` word, MdbArmTab's `tab_of_w`) are now a64's (MdbTabKeep / MdbArmTab, stated verbatim as gen 7 had them here);
+  the local copies were dropped. Its three wrapper instances take the hypotheses of a64's wrappers:
   * **`TabKeep.ofDF`**: the `DF` words, by `DfW.notAsW`;
   * **`TabKeep.ofDFB`**: also the `FrBw` words, by `frObj_notAsW` under `HeapKsOff`;
   * **`TabKeep.ofDM`**: also the `K8.KW … (EH H)` words, by `K8.KW.notAsWE`.
@@ -66,19 +67,8 @@ theorem syscall.decode_invocation.makePool_ubPoolT {s : S} {extra : Aeneas.Std.A
 
 /-! ## Item 4: the table frame of the DF / DFB / DM arms -/
 
-variable (st) in
-/-- **The block base and every ASID-table entry kept** (module docstring). -/
-def TabKeep (s s' : S) : Prop :=
-  L.ksb s' = L.ksb s ∧ ∀ j, L.mem s' (wa (L.ksb s') (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j))
-
 section tk
 variable {s s' : S}
-
-/-- **`TabKeep` from a footprint with no table word** (MdbArmTab's `tab_of_w`). -/
-theorem TabKeep.ofW {Ω Sg Scs Vc' Ub' Pt' : Set U64} {Z : U64 → Nat} {W : U64 → Prop}
-    (hvr : VrOK Ω Sg Scs Z OS Vc' Ub' (L.ksb s) Pt') (w : WritesIn st s s' W) (hW : ∀ b, W b → ¬ AsW (L.ksb s) b) :
-    TabKeep st s s' :=
-  ⟨w.1, tab_of_w hvr w hW⟩
 
 /-- Every aligned table offset is kept. -/
 theorem TabKeep.off (h : TabKeep st s s') {o : U64} (h1 : 772352 ≤ o.val) (h2 : o.val < 773376)

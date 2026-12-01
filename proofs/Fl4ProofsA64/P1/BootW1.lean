@@ -5,8 +5,8 @@ piecewise, never enumerated). It extends `w0` (`BootWit`): the kernel-state bloc
 are `w0`'s, with the words `create_root_task` writes there changed, and the root task's objects are added.
 
 **What `w1` holds** (crates/fl4-core/src/boot.rs `create_root_task` l.490–515, read write by write):
-* `rootserver_objects` / `alloc_root_objects` (l.566–620): one root-server block at `RR = 2^40` (aligned to
-  `max_bits = 18`), allocated in order: the root CNode (`2^18` bytes, 8192 slots; an `other 18` object), the extra
+* `rootserver_objects` / `alloc_root_objects` (l.566–620): one root-server block at `RR = PPTR_BASE + 2^40` (gen 9:
+  inside the kernel window `[PPTR_BASE, PPTR_TOP)`, aligned to `max_bits = 18`), allocated in order: the root CNode (`2^18` bytes, 8192 slots; an `other 18` object), the extra
   BootInfo (`2^17` bytes: `extra_bi_size_bits` of the l4h 0047 reserve, `ebits = 17 < cnode_bits = 18`), the VSpace
   root (`pml4`), the ASID pool, the IPC buffer, the BootInfo frame, the TCB (4 KiB each), the three page tables
   `create_it_address_space` takes from the allocator (levels 1–3), and last the 128-byte SC (`MIN_SCHED_CONTEXT`).
@@ -30,7 +30,7 @@ are `w0`'s, with the words `create_root_task` writes there changed, and the root
 * `init_core_state`: the root TCB, then every idle thread, on its core's debug list (head insertion: core 0's list is
   `idle₀ → root`, so `idle₀.DEBUG_NEXT = root`, `root.DEBUG_PREV = idle₀`), core 0's `SCHED_ACTION` = the root TCB,
   the domain words as `w0`.
-* `create_untypeds`: no device region; the free regions are `[UT, UT + 2^20)` (`UT = 2^41`) and the root-server block
+* `create_untypeds`: no device region; the free regions are `[UT, UT + 2^20)` (`UT = PPTR_BASE + 2^41`) and the root-server block
   (which `take_rootserver_mem` takes whole), so one RAM untyped `Untyped (UT, 20, 0, false)` in slot `52 + nc`, its
   memory cleared (`clear_dirty`).
 * (gen 4) **the slots' CDT (MDB) words** (`mdbR`, `rtW` at 16 / 48 / 80): every root CNode slot `write_slot` fills
@@ -39,7 +39,7 @@ are `w0`'s, with the words `create_root_task` writes there changed, and the root
   CNode / PML4 / frame cap, `src.next` null) set the TCB slots' `PREV` to the source slots 2 / 3 / 10, their `NEXT`
   to 0, and the sources' `NEXT` link to the TCB slots (flags kept).
 
-**Fixed small counts** (what this witness fixes): one image page (at `IM = 2^42`, virtual `V0 = 2^22`), so one
+**Fixed small counts** (what this witness fixes): one image page (at `IM = PPTR_BASE + 2^42`, virtual `V0 = 2^22`), so one
 table per level; one RAM untyped; no device untyped; `v_entry = V0`. The cores `nc ≤ 128`, the block `kb`, the idle
 area `ib`, `now`, the idle period `mt`, the time slice `sl` and `KERNEL_ROOT = r` stay parameters.
 
@@ -49,6 +49,12 @@ area `ib`, `now`, the idle period `mt`, the time slice `sl` and `KERNEL_ROOT = r
 * the `EL2` re-labelling of IRQ states after `create_root_task` (aarch64 lib.rs:756–767) is not applied (the EL1
   case);
 * memory outside the objects is zero, as in `w0`.
+
+(gen 9, Architect ruling 16:38Z) **Window placement.** The root task's objects are kernel-window pointers, as FL4's
+allocator hands them out: `RR`, `UT`, `IM` at `PPTR_BASE + 2^40 / 2^41 / 2^42` (all relative offsets kept). So
+`paddr p = p - PPTR_BASE` (`layout::paddr`) is the small physical address `2^40 …` with no 64-bit wrap, the table and
+page entries (`tabE`, `pgE`) carry address bits `< 2^44`, and the cap and MDB words store a pointer's low 48 bits
+(`pack_ptr`, `MDB_PTR_MASK`: `p % 2^48`), which `unpack_ptr` / `sext48` sign-extend back to `p` (bit 47 set).
 
 This module: the definitions, the layout `BootLay1`, the memory readings, the heap facts (`HeapOK`, `HeapKsOff`),
 the slot facts and every slot's cap (`cap_root`, `cap_rt`, `cap_idle`).
@@ -71,34 +77,36 @@ namespace BootWit
 
 /-! ## The root task's addresses (module docstring) -/
 
-/-- The root-server block `RR = 2^40`. -/
-scoped notation "RRb" => (1099511627776 : Nat)
+/-- The root-server block `RR = PPTR_BASE + 2^40` (gen 9: inside the kernel window). -/
+scoped notation "RRb" => (18446604435732824064 : Nat)
 /-- The extra BootInfo, `RR + 2^18`. -/
-scoped notation "EFb" => (1099511889920 : Nat)
+scoped notation "EFb" => (18446604435733086208 : Nat)
 /-- The VSpace root. -/
-scoped notation "VSb" => (1099512020992 : Nat)
+scoped notation "VSb" => (18446604435733217280 : Nat)
 /-- The ASID pool. -/
-scoped notation "PLb" => (1099512025088 : Nat)
+scoped notation "PLb" => (18446604435733221376 : Nat)
 /-- The IPC buffer. -/
-scoped notation "IPb" => (1099512029184 : Nat)
+scoped notation "IPb" => (18446604435733225472 : Nat)
 /-- The BootInfo frame. -/
-scoped notation "BIb" => (1099512033280 : Nat)
+scoped notation "BIb" => (18446604435733229568 : Nat)
 /-- The root TCB. -/
-scoped notation "RTb" => (1099512037376 : Nat)
+scoped notation "RTb" => (18446604435733233664 : Nat)
 /-- The three page tables. -/
-scoped notation "L1b" => (1099512041472 : Nat)
-scoped notation "L2b" => (1099512045568 : Nat)
-scoped notation "L3b" => (1099512049664 : Nat)
+scoped notation "L1b" => (18446604435733237760 : Nat)
+scoped notation "L2b" => (18446604435733241856 : Nat)
+scoped notation "L3b" => (18446604435733245952 : Nat)
 /-- The root SC. -/
-scoped notation "SCb" => (1099512053760 : Nat)
-/-- The RAM untyped `UT = 2^41`. -/
-scoped notation "UTb" => (2199023255552 : Nat)
-/-- The image page `IM = 2^42`. -/
-scoped notation "IMb" => (4398046511104 : Nat)
+scoped notation "SCb" => (18446604435733250048 : Nat)
+/-- The RAM untyped `UT = PPTR_BASE + 2^41`. -/
+scoped notation "UTb" => (18446605535244451840 : Nat)
+/-- The image page `IM = PPTR_BASE + 2^42`. -/
+scoped notation "IMb" => (18446607734267707392 : Nat)
 /-- `2^59`, a cap's tag unit. -/
 scoped notation "TGb" => (576460752303423488 : Nat)
 /-- `2^48`. -/
 scoped notation "P48b" => (281474976710656 : Nat)
+/-- `PPTR_BASE = 0xffff_8000_0000_0000` (aarch64 layout.rs). -/
+scoped notation "PPb" => (18446603336221196288 : Nat)
 
 noncomputable section
 
@@ -120,33 +128,33 @@ def ksW1 (ib : U64) (nc : Nat) (r now : U64) (o : Nat) : U64 :=
   if 224 ≤ o ∧ o < 43232 then irqW ((o - 224) / 8) else ksW ib nc r now o
 
 /-- A mapped `Small` read-write frame cap's first word (`Cap::encode`, `IT_ASID` = 1: `asid_high` 0). -/
-def frW0 (p : Nat) : Nat := 13 * TGb + 3 * 1125899906842624 + 9007199254740992 + p
+def frW0 (p : Nat) : Nat := 13 * TGb + 3 * 1125899906842624 + 9007199254740992 + p % P48b
 
 /-- A mapped root frame cap. -/
 def frC (p v : Nat) : capability.Cap := .Frame (bwv p) .Small 3#u64 false true false 1#u64 (bwv v)
 
 /-- **The fixed root CNode slots `i < 16`** (`seL4_RootCNodeCapSlots`): cap and the two cap words (`Cap::encode`). -/
 def fixC (i : Nat) : capability.Cap × Nat × Nat :=
-  if i = 1 then (.Thread (bwv RTb), 6 * TGb + RTb, 0) else
-  if i = 2 then (.CNode (bwv RRb) 13#u64 51#u64 0#u64, 5 * TGb + 13 * P48b + RRb, 51 * 288230376151711744) else
-  if i = 3 then (.Pml4 (bwv VSb) true 1#u64, 17 * TGb + P48b + VSb, 1) else
+  if i = 1 then (.Thread (bwv RTb), 6 * TGb + RTb % P48b, 0) else
+  if i = 2 then (.CNode (bwv RRb) 13#u64 51#u64 0#u64, 5 * TGb + 13 * P48b + RRb % P48b, 51 * 288230376151711744) else
+  if i = 3 then (.Pml4 (bwv VSb) true 1#u64, 17 * TGb + P48b + VSb % P48b, 1) else
   if i = 4 then (.IrqControl, 7 * TGb, 0) else if i = 5 then (.AsidControl, 18 * TGb, 0) else
-  if i = 6 then (.AsidPool (bwv PLb) 0#u64, 19 * TGb + PLb, 0) else
+  if i = 6 then (.AsidPool (bwv PLb) 0#u64, 19 * TGb + PLb % P48b, 0) else
   if i = 9 then (frC BIb 4202496, frW0 BIb, P48b + 4202496) else
   if i = 10 then (frC IPb 4198400, frW0 IPb, P48b + 4198400) else
   if i = 11 then (.Domain, 10 * TGb, 0) else
-  if i = 14 then (.SchedContext (bwv SCb) 7#u64, 11 * TGb + 7 * P48b + SCb, 0) else (.Null, 0, 0)
+  if i = 14 then (.SchedContext (bwv SCb) 7#u64, 11 * TGb + 7 * P48b + SCb % P48b, 0) else (.Null, 0, 0)
 
 /-- **The root CNode slots after the `SchedControl` caps**, by `k = i - (16 + nc)`: the three page tables, the 32
 extra-BootInfo frames, the image frame, the RAM untyped. -/
 def tailC (k : Nat) : capability.Cap × Nat × Nat :=
-  if k = 0 then (.PageTable (bwv L1b) true 1#u64 0#u64, 14 * TGb + P48b + L1b, P48b) else
-  if k = 1 then (.PageTable (bwv L2b) true 1#u64 0#u64, 14 * TGb + P48b + L2b, P48b) else
-  if k = 2 then (.PageTable (bwv L3b) true 1#u64 (bwv 4194304), 14 * TGb + P48b + L3b, P48b + 4194304) else
+  if k = 0 then (.PageTable (bwv L1b) true 1#u64 0#u64, 14 * TGb + P48b + L1b % P48b, P48b) else
+  if k = 1 then (.PageTable (bwv L2b) true 1#u64 0#u64, 14 * TGb + P48b + L2b % P48b, P48b) else
+  if k = 2 then (.PageTable (bwv L3b) true 1#u64 (bwv 4194304), 14 * TGb + P48b + L3b % P48b, P48b + 4194304) else
   if 3 ≤ k ∧ k < 35 then
     (frC (EFb + 4096 * (k - 3)) (4206592 + 4096 * (k - 3)), frW0 (EFb + 4096 * (k - 3)), P48b + 4206592 + 4096 * (k - 3))
   else if k = 35 then (frC IMb 4194304, frW0 IMb, P48b + 4194304) else
-  if k = 36 then (.Untyped (bwv UTb) 20#u64 0#u64 false, TGb + 20 * P48b + UTb, 0) else (.Null, 0, 0)
+  if k = 36 then (.Untyped (bwv UTb) 20#u64 0#u64 false, TGb + 20 * P48b + UTb % P48b, 0) else (.Null, 0, 0)
 
 /-- **Root CNode slot `i`** (module docstring): its cap and its two cap words. -/
 def slotC (nc i : Nat) : capability.Cap × Nat × Nat :=
@@ -190,17 +198,17 @@ theorem cap_dec (nc i : Nat) :
   · interval_cases k <;> rfl
   · rw [tailC_big (by omega)]; rfl
 
-/-- `it_table_entry (paddr t)` for a table at `t < 2^47`. -/
-def tabE (t : Nat) : Nat := t + 140737488355328 + 576460752303423488 + 3
+/-- `it_table_entry (paddr t)` for a table at `t` in the kernel window (`paddr t = t - PPTR_BASE`). -/
+def tabE (t : Nat) : Nat := t - PPb + 576460752303423488 + 3
 
-/-- `it_page_entry (paddr f)` for a page at `f < 2^47`. -/
-def pgE (f : Nat) : Nat := f + 140737488355328 + 3907 + 9007199254740992
+/-- `it_page_entry (paddr f)` for a page at `f` in the kernel window. -/
+def pgE (f : Nat) : Nat := f - PPb + 3907 + 9007199254740992
 
 /-- The root TCB's word `o` (module docstring). -/
 def rtW (ib : U64) (o : Nat) : U64 :=
-  if o = 0 then bwv (5 * TGb + 13 * P48b + RRb) else if o = 8 then bwv (51 * 288230376151711744) else
-  if o = 32 then bwv (17 * TGb + P48b + VSb) else if o = 40 then 1#u64 else
-  if o = 64 then bwv (13 * TGb + 3 * 1125899906842624 + IPb) else if o = 256 then bwv 4202496 else
+  if o = 0 then bwv (5 * TGb + 13 * P48b + RRb % P48b) else if o = 8 then bwv (51 * 288230376151711744) else
+  if o = 32 then bwv (17 * TGb + P48b + VSb % P48b) else if o = 40 then 1#u64 else
+  if o = 64 then bwv (13 * TGb + 3 * 1125899906842624 + IPb % P48b) else if o = 256 then bwv 4202496 else
   if o = 512 ∨ o = 528 then bwv 4194304 else if o = 520 then 320#u64 else if o = 3328 then 1#u64 else
   if o = 3440 ∨ o = 3448 then 255#u64 else if o = 3464 then bwv SCb else if o = 3512 then bwv 4198400 else
   if o = 3584 then ib else if o = 3600 then 8534995790369615730#u64 else if o = 3608 then 29285#u64 else
@@ -221,8 +229,8 @@ def l3W (o : Nat) : U64 :=
 (`InitThreadCNode` / `InitThreadVSpace` / `InitThreadIPCBuffer`) also the link `cdt::insert` sets to the root TCB's
 `CTABLE` / `VTABLE` / `BUFFER` slot (`src.set_next(dest)`); a `Null` slot (first cap word 0) is never written. -/
 def mdbR (nc i o : Nat) : U64 :=
-  if o < 24 ∨ cw0 nc i = 0 then 0#u64 else if i = 2 then bwv (3 * P48b + RTb) else
-  if i = 3 then bwv (3 * P48b + RTb + 32) else if i = 10 then bwv (3 * P48b + RTb + 64) else bwv (3 * P48b)
+  if o < 24 ∨ cw0 nc i = 0 then 0#u64 else if i = 2 then bwv (3 * P48b + RTb % P48b) else
+  if i = 3 then bwv (3 * P48b + RTb % P48b + 32) else if i = 10 then bwv (3 * P48b + RTb % P48b + 64) else bwv (3 * P48b)
 
 /-- **Word `o` of the root-server block** (module docstring); `b` its address, for the user frames' `uw`. -/
 def rootW (ib : U64) (nc : Nat) (now sl : U64) (uw : U64 → U64) (o : Nat) (b : U64) : U64 :=

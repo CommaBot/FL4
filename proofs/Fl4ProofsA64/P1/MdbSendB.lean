@@ -18,7 +18,8 @@ idle or sending endpoint the sender blocks (`BLOCKED_ON_SEND`, its block object 
   **`endpoint.send_ipc.blockL`** (`send_ipc` on an idle or sending endpoint, as QueueBlock's `send_ipc.block`),
   **`syscall.decode_invocation.ep_blockL`** (the Endpoint arm of `decode_invocation` on an endpoint that is not
   receiving: the restart, then `send_ipc.blockL`; the receiving endpoint is the receive half, owed — `DecArmLD9` /
-  `armLD9` land with it). `names_ep`.
+  `armLD9` land with it). `names_ep`. (gen 151) `send_block.sysL`, `send_ipc.blockL` and `ep_blockL` moved to
+  MdbSendE as projections of MdbSendQ's `send_block.sysG` / `send_ipc.blockG` (statements unchanged).
 
 Named premises: none. Case facts: none new.
 -/
@@ -247,81 +248,6 @@ theorem SndT.dmdE {Xq : Set U64} {p : U64} {E : U64 → Prop} {s0 s : S} (h : BX
       (fun n hn hn' => M2 n hn fun h => hn' (Or.inl h))) Y T.sym
     ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩ h0, T.idle, by rw [T.idle]; exact T.isc, T.vr, T.sym⟩
 
-/-! ## The tops -/
-
-set_option maxHeartbeats 4000000 in
-/-- **The blocking send keeps `SysL ∧ SymL`** (module docstring): a `DMD e` step (the sender `t`, live before, is the
-only object whose liveness words change besides the endpoint `e`, named by an `OS` slot). -/
-theorem endpoint.send_block.sysL {A : Type _} {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    {slot : U64} {s : S} (a : A) (t e badge : U64) (can_grant can_grant_reply do_call : Bool)
-    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
-    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
-    (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64)
-    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
-    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) :
-    (do
-      let s1 ← obj.Tcb.set_state st t s sched.TS_BLOCKED_ON_SEND
-      let s2 ← obj.Tcb.set_block_obj st t s1 e
-      let s3 ← obj.Tcb.set_block_badge st t s2 badge
-      let i ← if can_grant then ok endpoint.FLAG_GRANT else ok 0#u64
-      let i1 ← if can_grant_reply then ok endpoint.FLAG_GRANT_REPLY else ok 0#u64
-      let i2 ← lift (i ||| i1)
-      let i3 ← if do_call then ok endpoint.FLAG_CALL else ok 0#u64
-      let f ← lift (i2 ||| i3)
-      let s4 ← obj.Tcb.set_block_flags st t s3 f
-      let s5 ← sched.schedule_tcb st s4 t
-      let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
-      ok (s6, a)) ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ⦄ := by
-  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
-  have C := LvC.of_blk h
-  refine WP.spec_mono (WP.spec_and (send_block.sbw (Ac := Ac) s a t e badge can_grant can_grant_reply do_call q hc hH)
-    (send_block s a t e badge can_grant can_grant_reply do_call Q R q hB hX hS hSg hc hH hst0)) ?_
-  rintro ⟨s', a'⟩ hh
-  simp only [WP.uncurry'_pair] at hh ⊢
-  obtain ⟨⟨W, hW, w⟩, h1, hB1, hX1, hS1, hSg1⟩ := hh
-  obtain ⟨g, kE⟩ := SBW.frame q C hc.mem hW hH w
-  have f := SBW.kw8 q hc.mem hW hH w
-  have VR' : ValidReplies st H s' := ValidReplies.lv B.vr hX.2.1 g (fun _ _ e => (e : False).elim) (fun _ _ e => e)
-    (BorK.of_eq t hc.nrp fun z hz hzt => by
-      rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun e => hzt e.1)
-  have T : SndT st H Cs (fun q => q = t) s s' := SndT.ofLv h Y g (fun _ _ hk => ⟨hk.2, hk.1⟩) (fun _ _ e => e)
-    (fun _ _ e => e) (fun _ _ e => (e : False).elim) f VR'
-  have d : DMD st H Cs e s s' := SndT.dmdE h B.ly.h0 Y T
-    (fun q hq => Or.inr (Or.inr (by rw [hq]; exact LiveQ.tcb hc.mem (Or.inl hrun))))
-    (fun e' he' hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE e' (Or.inl he') hne] at hs)
-    (fun n hn hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE n (Or.inr hn) hne] at hs)
-  obtain ⟨B1, Y1⟩ := SysL.dfMDX P h hSA hp B d
-  exact ⟨B1, Y1, ⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩
-
-/-- **`send_ipc` on an idle or sending endpoint keeps `SysL ∧ SymL`** (module docstring; QueueBlock's
-`send_ipc.block`). -/
-theorem endpoint.send_ipc.blockL {A : Type _} {ar : machine.Arch A} {Rp Nt : Set U64}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
-    (can_grant can_grant_reply can_donate : Bool) (t e : U64)
-    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
-    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
-    (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64)
-    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
-    (hc : blocking = true → CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) :
-    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
-      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ⦄ := by
-  unfold endpoint.send_ipc
-  step with obj.Ep.state.spec as ⟨v, hv⟩
-  split
-  · split
-    · exact endpoint.send_block.sysL a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp (hc ‹_›)
-        hrun
-    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h⟩
-  · split
-    · split
-      · exact endpoint.send_block.sysL a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp
-          (hc ‹_›) hrun
-      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h⟩
-    · exfalso
-      rename_i h1 h2
-      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
-      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
-
 /-! ## The Endpoint arm, block half -/
 
 /-- An `Endpoint` cap names its endpoint. -/
@@ -332,52 +258,6 @@ theorem names_ep {e b : U64} {sd rv g gr : Bool} : NamesA (.Endpoint e b sd rv g
     have h := ptrA_eq (.Endpoint e b sd rv g gr); simp only [capability.Cap.ptr] at h; exact (okinj h).symm
   refine ⟨⟨hp, rfl, rfl⟩, by rw [ep], ?_, by simp [kindA], by simp [KMatchA, kindA]⟩
   rw [ep]; have := Nat.one_le_two_pow (n := HKind.ep.bits); omega
-
-set_option maxHeartbeats 2000000 in
-/-- **The Endpoint arm of `decode_invocation` on an endpoint not receiving keeps `SysL ∧ SymL`** (module
-docstring): with the send right the caller's restart (MdbIrqC's `sched.set_thread_state.restartS`) and
-`send_ipc.blockL` (the caller can block by QueueInvoke's `CanBlock.restart`, the invoked slot names the endpoint);
-otherwise the error leaf. `hst` selects the block half of `send_ipc`: the receiving endpoint (state 2) is the
-receive half, owed (`endpoint.send_ipc.recvL`, handoff §128). -/
-theorem syscall.decode_invocation.ep_blockL {A : Type _} {ar : machine.Arch A} {s : S}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Rp Nt : Set U64} {e b : U64} {sd rv g gr : Bool}
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Endpoint e b sd rv g gr)
-      extra)
-    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
-    (hSA : ScApart H.scs H.scBits OS) (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b sd rv g gr))
-    (hst : L.epState s e ≠ 2#u64) (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b sd rv g gr) blk call don fp buf extra
-      ⦃ r s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ⦄ := by
-  have hH : H e = some .ep := D.cap.1.1 e b sd rv g gr rfl
-  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
-  have hT := D.bxi.1.choose_spec.choose_spec.tcbs
-  unfold syscall.decode_invocation
-  step with sched.cur_thread.spec as ⟨ct, ect⟩
-  have e' : ct = L.curW s := ect
-  subst e'
-  split
-  · refine WP.spec_bind (WP.spec_and (sched.set_thread_state.restartS D P B Y)
-      (sched.set_thread_state.restart_blk (Es := ∅) s _ D.bxi.blk hct (runnable_ok D.run).1
-        (runnable_ok D.run).2)) ?_
-    rintro s1 ⟨⟨h1, k1, kb1, B1, Y1⟩, -, f1, e1, kt1⟩
-    have hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s1 x) e k := fun k hk => by
-      rw [hH] at hk; cases hk
-      exact ⟨slot, P.src, by rw [k1.capA P.src, okinj ((capA_eq s slot).symm.trans hcap)]; exact names_ep⟩
-    obtain ⟨⟨Q, R, q⟩, -, hX, -, hSg⟩ := D.bxi.blk
-    have es : L.epState s1 e = L.epState s e := by
-      unfold LawfulStore.epState; rw [(f1.epQ q hX.1 hSg.sub (Or.inl hH)).2]
-    have hst0 : L.epState s1 e = 0#u64 ∨ L.epState s1 e = 1#u64 := by
-      obtain ⟨⟨Q1, R1, q1⟩, -⟩ := h1
-      rcases ep_state3 q1 hH with e0 | e0 | e0
-      · exact Or.inl e0
-      · exact Or.inr e0
-      · rw [es] at e0; exact absurd e0 hst
-    refine WP.spec_bind (endpoint.send_ipc.blockL a blk call b g gr don (L.curW s) e (P.keepO k1 kb1) h1 hSA B1 Y1
-      hH hst0 hp (fun _ => D.cb.restart hT kt1 e1) (by rw [e1]; exact fun h => not_runnable_inactive (h ▸ runnable_restart))) ?_
-    rintro ⟨s2, a2⟩ hh
-    simp only [WP.uncurry'_pair] at hh
-    exact (WP.spec_ok _).2 ⟨hh.1, hh.2.1⟩
-  · exact (WP.spec_ok _).2 (show SysL st H Cs OS ia ie s ∧ SymL st H Cs s from ⟨B, Y⟩)
 
 end ST
 end R

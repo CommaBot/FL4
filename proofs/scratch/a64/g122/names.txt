@@ -1,0 +1,11 @@
+Fl4ProofsA64.P1.W7.R.ST.sched.schedule_tcb.lvn
+Fl4ProofsA64.P1.W7.R.ST.sched.set_blocked_on_reply.lvv
+Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.lvN
+Fl4ProofsA64.P1.W7.R.ST.ValidReplies.pushN
+Fl4ProofsA64.P1.W7.R.ST.ValidReplies.push
+Fl4ProofsA64.P1.W7.R.ST.SndT.ofLv
+Fl4ProofsA64.P1.W7.R.ST.SndT.ofNone
+Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.snd
+Fl4ProofsA64.P1.W7.R.ST.ipc.reply_push.sndN
+Fl4ProofsA64.P1.W7.R.ST.endpoint.unblock_sporadic.snd
+Fl4ProofsA64.P1.W7.R.ST.sched.possible_switch_to.snd
