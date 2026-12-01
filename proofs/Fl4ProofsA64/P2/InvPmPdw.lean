@@ -40,6 +40,7 @@ half (`pmEx_wr`, `vsAg_userWr`, `pageEntry_userWr`, `pmRoot_wr`, `planMap_userWr
 facts; the AArch64 path keeps `huf` [J]) and `LkOr0` / `lookup_extra_*` / `pmEx_of_plan` (P3 `Ipc.exAt` helpers).
 -/
 import Fl4ProofsA64.P2.InvPmU
+import Fl4ProofsA64.P2.InvTrunc8C  -- a64: x86_64 P2.InvPD
 import Fl4ProofsA64.P2.PteReachV  -- a64: x86_64 P3.IpcGrant
 open Aeneas Aeneas.Std Result
 
@@ -119,11 +120,13 @@ def PmVs (K : KLayoutP) (s : S) : Prop :=
 
 variable (st) in
 /-- **The PageMap path's start fact with `PmEx` and `PmRoot`** (module docstring; a64: and [J] `PmVs`; gen 12: and the
-[J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`, in place of `GateEp`'s `K.vcpus = ∅`). -/
+[J] VCPU placements `VcKsA` / `VcTabA`, `P2/InvPmUb.lean`, in place of `GateEp`'s `K.vcpus = ∅`; P2-A64X gen 28: and
+the entry's IPC-buffer placement `InvBufJ8`, last, so that `hbuf` at `PmPreG` is a lemma, `invBufJ8_pmPreG`). -/
 def PmPreG (Cs Ω Sg Ac : Set U64) (Locks : S → U64 → Prop) (p : localinv.Plan) (K : KLayoutP) (m : U64 → U64)
     (s : S) : Prop :=
   PmPreF st Cs Ω Sg Ac Locks p K m s ∧ PmEx st p s ∧ PmRoot st p s ∧ PmVs st K s ∧  -- a64: [J] `PmVs`
-    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV  -- a64 (gen 12): [J] the VCPU placements
+    VcKsA K.toKLayoutV ∧ VcTabA K.toKLayoutV ∧  -- a64 (gen 12): [J] the VCPU placements
+    InvBufJ8 st K.toKLayout s  -- a64 (P2-A64X gen 28): the entry's IPC-buffer placement
 
 -- a64: not ported pm_pdwG
 

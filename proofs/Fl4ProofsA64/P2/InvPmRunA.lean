@@ -23,6 +23,8 @@ that writes no store word).
   the error named: no error is a lookup failure when the leaf is a page's (`check_vspace` and the walk answer `Ok` at
   the accepted run's state; AArch64 answers another shift with `FailedLookup`), `shift_leafA`;
   `dpm_runA` is now its corollary (statement unchanged).
+* (P2-A64X gen 32) `DpmOutA3`, `dpmOut_ofA3`, **`dpm_runA3`**: the same run with the slot's new cap named a `Frame`
+  cap (what P1's in-place `set_cap` lemmas need); `dpm_runA2` is now its corollary (statement unchanged).
 
 No named premise. New module; no existing statement changes.
 -/
@@ -155,6 +157,25 @@ def DpmOutA2 (x : S) (a : A) (t slot : U64) (lu : vspace.PtSlot) (y : (core.resu
     obj.Slot.set_cap st slot s1 c = ok s2 ∧
     vspace.install_page st ar s2 a lu e' r' as' va' f' at' false = ok (y.2.1, y.2.2))
 
+variable (st) in
+/-- (P2-A64X gen 32) `DpmOutA2` with the slot's new cap a `Frame` cap (the decode writes
+`Frame f.ptr f.size f.rights f.is_device true false asid vaddr`). -/
+def DpmOutA3 (x : S) (a : A) (t slot : U64) (lu : vspace.PtSlot) (y : (core.result.Result Unit error.Exc) × S × A) :
+    Prop :=
+  (y.2.1 = x ∧ y.2.2 = a ∧ ∃ se, y.1 = .Err (.Sys se) ∧ (lu.shift = vspace.PAGE_BITS → PmNoLk se)) ∨
+  (y.1 = .Ok () ∧ ∃ s1 s2 fp fz fr fd fm fe fa fv e' r' as' va' f' at',
+    sched.set_thread_state st x t sched.TS_RESTART = ok s1 ∧
+    obj.Slot.set_cap st slot s1 (.Frame fp fz fr fd fm fe fa fv) = ok s2 ∧
+    vspace.install_page st ar s2 a lu e' r' as' va' f' at' false = ok (y.2.1, y.2.2))
+
+/-- (P2-A64X gen 32) The `Frame`-cap outcomes are named-error outcomes. -/
+theorem dpmOut_ofA3 {x : S} {a : A} {t slot : U64} {lu : vspace.PtSlot}
+    {y : (core.result.Result Unit error.Exc) × S × A} (h : DpmOutA3 st ar x a t slot lu y) :
+    DpmOutA2 st ar x a t slot lu y := by
+  rcases h with h | ⟨h0, s1, s2, fp, fz, fr, fd, fm, fe, fa, fv, h⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨h0, s1, s2, _, h⟩
+
 /-- (gen 8) The named-error outcomes are outcomes (x86_64 `dpmOut_of2`). -/
 theorem dpmOut_ofA2 {x : S} {a : A} {t slot : U64} {lu : vspace.PtSlot}
     {y : (core.result.Result Unit error.Exc) × S × A} (h : DpmOutA2 st ar x a t slot lu y) :
@@ -191,7 +212,7 @@ local macro "pmtailA" : tactic => `(tactic| (
   refine WP.spec_bind (spec_selfA (P0.obj.Slot.set_cap.p0 st slot _ _ hS)) fun _ h2 => ?_
   refine WP.spec_bind (spec_selfA (P0.vspace.install_page.p0 st ar _ a _ _ _ _ _ _ _ _ hS hA)) ?_
   rintro ⟨s3, a3⟩ h3
-  exact (WP.spec_ok _).2 (Or.inr ⟨rfl, _, _, _, _, _, _, _, _, _, h1, h2, h3⟩)))
+  exact (WP.spec_ok _).2 (Or.inr ⟨rfl, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h1, h2, h3⟩)))
 
 set_option hygiene false in
 /-- After `check_vspace`: the shift, the alignment, the frame cap's ASID / address or the range, then `pmtailA`. -/
@@ -214,9 +235,10 @@ local macro "pmbodyA" : tactic => `(tactic| (
     try simp only [hl, bind_ok]
     pmtailA))
 
-/-- (gen 8) **The outcomes of the AArch64 PageMap decode on `st`, no error a lookup failure** (x86_64 `dpm_run2`): at
-the accepted run's state `check_vspace` and the walk answer `Ok` with a page leaf, so every error is a pure check's. -/
-theorem dpm_runA2 (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slot : obj.Slot}
+/-- (P2-A64X gen 32; gen 8's `dpm_runA2` proof) **The outcomes of the AArch64 PageMap decode on `st`, no error a
+lookup failure, the slot's new cap a `Frame` cap** (x86_64 `dpm_run2`): at the accepted run's state `check_vspace` and
+the walk answer `Ok` with a page leaf, so every error is a pure check's. -/
+theorem dpm_runA3 (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slot : obj.Slot}
     {ex : Array obj.Slot 3#usize} {fp rt asid va : U64} {mp : Bool} {t x0 root rasid v0 v1 v2 : U64}
     {lu : vspace.PtSlot}
     (hc : sched.cur_thread st x = ok t) (hx0 : vspace.extra ex 0#usize = ok (some x0))
@@ -227,7 +249,7 @@ theorem dpm_runA2 (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slo
     (hl : vspace.lookup_pt_slot st x root v0 = ok lu) :
     vspace.decode_page_map st ar x a length slot
         { ptr := fp, size := .Small, rights := rt, is_device := false, mapped := mp, is_ept := false, asid,
-          vaddr := va } buf ex ⦃ y => DpmOutA2 st ar x a t slot lu y ⦄ := by
+          vaddr := va } buf ex ⦃ y => DpmOutA3 st ar x a t slot lu y ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold vspace.decode_page_map
   simp only [hc, hx0, bind_ok]
@@ -240,6 +262,22 @@ theorem dpm_runA2 (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slo
   refine spec_ite (fun _ => ?_) (fun _ => ?_)
   · pmbodyA
   · pmbodyA
+
+/-- (gen 8) **The outcomes of the AArch64 PageMap decode on `st`, no error a lookup failure** (x86_64 `dpm_run2`;
+P2-A64X gen 32: `dpm_runA3` with the cap forgotten, statement unchanged). -/
+theorem dpm_runA2 (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slot : obj.Slot}
+    {ex : Array obj.Slot 3#usize} {fp rt asid va : U64} {mp : Bool} {t x0 root rasid v0 v1 v2 : U64}
+    {lu : vspace.PtSlot}
+    (hc : sched.cur_thread st x = ok t) (hx0 : vspace.extra ex 0#usize = ok (some x0))
+    (ha0 : msg.syscall_arg st x t buf 0#u64 = ok v0) (ha1 : msg.syscall_arg st x t buf 1#u64 = ok v1)
+    (ha2 : msg.syscall_arg st x t buf 2#u64 = ok v2)
+    (hk : obj.Slot.cap st x0 x = ok (.Pml4 root true rasid))
+    (hcv : vspace.check_vspace st x (.Pml4 root true rasid) 1#u64 = ok (.Ok (root, rasid)))
+    (hl : vspace.lookup_pt_slot st x root v0 = ok lu) :
+    vspace.decode_page_map st ar x a length slot
+        { ptr := fp, size := .Small, rights := rt, is_device := false, mapped := mp, is_ept := false, asid,
+          vaddr := va } buf ex ⦃ y => DpmOutA2 st ar x a t slot lu y ⦄ :=
+  WP.spec_mono (dpm_runA3 ar hA hc hx0 ha0 ha1 ha2 hk hcv hl) fun _ h => dpmOut_ofA3 ar h
 
 /-- **The outcomes of the AArch64 PageMap decode on `st`** (module docstring). -/
 theorem dpm_runA (hA : P0.ArchTotal ar) {x : S} {a : A} {length buf : U64} {slot : obj.Slot}
