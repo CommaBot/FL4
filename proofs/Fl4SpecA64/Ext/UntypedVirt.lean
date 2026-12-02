@@ -57,7 +57,8 @@ theorem fl4DecodeUntypedInvocationVirt_other {label : Data} {args : List Data} {
 theorem fl4DecodeUntypedInvocationVirt_virt (h : fl4A64Virt = true) :
     fl4DecodeUntypedInvocationVirt (Z := Z) = fl4DecodeUntypedInvocation := by
   funext label args slot cap excaps
-  exact fl4DecodeUntypedInvocationVirt_other (fun hr => by rw [h] at hr; exact Bool.noConfusion hr.1) slot cap
+  exact fl4DecodeUntypedInvocationVirt_other
+    (fun hr : fl4UntypedVirtRefused label args excaps => Bool.noConfusion (h.symm.trans hr.1)) slot cap
 
 end
 
