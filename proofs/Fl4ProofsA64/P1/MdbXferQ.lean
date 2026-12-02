@@ -329,6 +329,22 @@ theorem XJX.fw1Q {Vc' Ub Pt : Set U64} {s : S} (h : XJX st H Cs OS ia ie Ac Xq s
     x.trans (XV.keep (ArmVsK.ofFoot hH q d.w (fun b hd => Or.inl hd)
       fun b hd => DfW.notAsW hH F hvr (fun c hc => q.nodes c hc) hd) k)⟩
 
+/-- `consQ` with every `OS` word kept (A64-S1A gen 41). -/
+theorem XJX.consS {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (hSA : ScApart H.scs H.scBits OS)
+    (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (h : XJX st H Cs OS ia ie Ac Xq s s) {c : U64} (hc : c ∈ H.scs) :
+    schedcontext.update_consumed st ar s a c ⦃ r => XJX st H Cs OS ia ie Ac Xq s r.2 ∧ XC st OS Vc s r.2 ∧
+      XV st H OS Vc s r.2 ∧ OSKeep st OS s r.2 ⦄ := by
+  obtain ⟨Q, R, q⟩ := h.blk.1
+  refine WP.spec_mono (WP.spec_and (XJX.cons hA a P hSA h hc)
+    (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc)) ?_
+  rintro ⟨c1, s1⟩ ⟨h1, -, f1, -⟩
+  obtain ⟨k, t, v⟩ := FootD.oskTabV (Vc := Vc) hH hO hSA hvr hks h.sys.ly.ksw hc0 q h.blk.2.2.2.2.sub
+    (fun e he => absurd he (Set.notMem_empty e)) (K8.Foot.d f1)
+  exact ⟨h1, XC.keep k t, XV.keep v k, k⟩
+
 /-- `update_consumed` of a heap SC at the start state, with the carry. -/
 theorem XJX.consQ {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A)
@@ -336,14 +352,10 @@ theorem XJX.consQ {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Rp 
     (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (h : XJX st H Cs OS ia ie Ac Xq s s) {c : U64} (hc : c ∈ H.scs) :
     schedcontext.update_consumed st ar s a c ⦃ r => XJX st H Cs OS ia ie Ac Xq s r.2 ∧ XC st OS Vc s r.2 ∧
-      XV st H OS Vc s r.2 ⦄ := by
-  obtain ⟨Q, R, q⟩ := h.blk.1
-  refine WP.spec_mono (WP.spec_and (XJX.cons hA a P hSA h hc)
-    (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc)) ?_
-  rintro ⟨c1, s1⟩ ⟨h1, -, f1, -⟩
-  obtain ⟨k, t, v⟩ := FootD.oskTabV (Vc := Vc) hH hO hSA hvr hks h.sys.ly.ksw hc0 q h.blk.2.2.2.2.sub
-    (fun e he => absurd he (Set.notMem_empty e)) (K8.Foot.d f1)
-  exact ⟨h1, XC.keep k t, XV.keep v k⟩
+      XV st H OS Vc s r.2 ⦄ :=
+  WP.spec_mono (XJX.consS hH hO hc0 hA a P hSA hks hvr h hc) fun r h => by
+    obtain ⟨_, _⟩ := r
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
 
 set_option maxHeartbeats 2000000 in
 /-- `cdt.insert` of `derive_cap`'s result into the loop's destination, with the carry. -/
@@ -397,7 +409,124 @@ theorem XJX.insQ (hW : WinOK H.tcbs H.omega) {Ω' Sg' Scs' Vc' Ub' Pt' : Set U64
 
 end steps
 
+/-! ## The transfer's slot fact -/
+
+/-- (A64-S1A gen 41) **The slot fact of a transfer**: every `OS` slot keeps its capability, or one derived copy of a
+slot's capability went into an empty slot and that source's untyped index may have moved. -/
+def XferSlots (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s r : S) : Prop :=
+  (∀ z ∈ OS, capA st r z = capA st s z) ∨ ∃ src ∈ OS, ∃ dest ∈ OS, src ≠ dest ∧ capA st s dest = .Null ∧
+    (∃ q c, objects.derive_cap st q src (capA st s src) = ok (.Ok c) ∧ capA st r dest = c) ∧
+    FullA (capA st r src) (capA st s src) ∧ ∀ z ∈ OS, z ≠ src → z ≠ dest → capA st r z = capA st s z
+
+theorem XferSlots.refl (s : S) : XferSlots st OS s s := Or.inl fun _ _ => rfl
+
+theorem XferSlots.keep {s q r : S} (h : XferSlots st OS s q) (k : ∀ z ∈ OS, capA st r z = capA st q z) :
+    XferSlots st OS s r := by
+  rcases h with same | ⟨src, hs, dest, hd, ne, empty, ⟨x, c, derived, new⟩, turned, others⟩
+  · exact Or.inl fun z hz => (k z hz).trans (same z hz)
+  · exact Or.inr ⟨src, hs, dest, hd, ne, empty, ⟨x, c, derived, (k dest hd).trans new⟩, (k src hs).symm ▸ turned,
+      fun z hz n1 n2 => (k z hz).trans (others z hz n1 n2)⟩
+
+theorem XferSlots.before {s q r : S} (k : ∀ z ∈ OS, capA st q z = capA st s z) (h : XferSlots st OS q r) :
+    XferSlots st OS s r := by
+  rcases h with same | ⟨src, hs, dest, hd, ne, empty, ⟨x, c, derived, new⟩, turned, others⟩
+  · exact Or.inl fun z hz => (same z hz).trans (k z hz)
+  · exact Or.inr ⟨src, hs, dest, hd, ne, (k dest hd).symm.trans empty, ⟨x, c, k src hs ▸ derived, new⟩,
+      k src hs ▸ turned, fun z hz n1 n2 => (others z hz n1 n2).trans (k z hz)⟩
+
+/-- `cdt.insert`'s slots: the new capability, the source possibly turned, every other slot kept. -/
+theorem cdt.insert.slots (hO : OSOK H.tcbs H.omega H.frame OS) {s : S} (hm : MdbS st OS s) {nc : capability.Cap}
+    {src dest : U64} (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest) (hdc : obj.sext48 dest = ok dest)
+    (hsc0 : capA st s src ≠ .Null) (hw : CapRt.EncWf nc) :
+    cdt.insert st s nc src dest ⦃ s' => capA st s' dest = nc ∧ FullA (capA st s' src) (capA st s src) ∧
+      ∀ z ∈ OS, z ≠ src → z ≠ dest → capA st s' z = capA st s z ⦄ := by
+  have next := (hm.lnk hO hsrc).2
+  unfold cdt.insert
+  rw [capA_eq, bind_ok]
+  refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.lrF hO (LR.self s) hsrc hd hsd hdc rfl hsc0 hw next)
+    (cdt.insert_with_cap.srcF hO hsrc hd hsd rfl hw next)) fun s' ⟨⟨_, _, new, _, _, others, _⟩, turned⟩ => ?_
+  exact ⟨new, turned, others⟩
+
 /-! ## `transfer_caps` and the transfer -/
+
+set_option maxHeartbeats 4000000 in
+/-- **`transfer_caps`' loop with the carry and the slot fact** (A64-S1A gen 41). -/
+theorem ipc.transfer_caps_loop.xjS {Xq Vc' Ub Pt : Set U64} {s0 s : S} (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega H.frame OS) (hc0 : 0#u64 ∈ Cs) (hW : WinOK H.tcbs H.omega)
+    (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {ep rb : U64}
+    {out : msginfo.MessageInfo} {dest i : U64} (h : XJX st H Cs OS ia ie Ac Xq s0 s) (hD : XD st H OS s dest)
+    (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hb : BufIn H OS rb) (hK : BufK H rb) (h0 : rb ≠ 0#u64)
+    (hcw : BufCw st OS s0 rb) (xv : XV st H OS Vc s0 s) :
+    ipc.transfer_caps_loop st s extra ep rb out dest i ⦃ r =>
+      XJX st H Cs OS ia ie Ac Xq s0 r.1 ∧ XC st OS Vc s r.1 ∧ XV st H OS Vc s0 r.1 ∧ XferSlots st OS s r.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  unfold ipc.transfer_caps_loop
+  apply loop.spec_decr_nat (measure := fun y => 3 - y.2.2.2.val)
+    (inv := fun y => (XJX st H Cs OS ia ie Ac Xq s0 y.1 ∧ XC st OS Vc s y.1 ∧ XV st H OS Vc s0 y.1) ∧
+      XD st H OS y.1 y.2.2.1 ∧ (y.2.2.1 ≠ 0#u64 → ∀ z ∈ OS, capA st y.1 z = capA st s z) ∧
+      XferSlots st OS s y.1)
+  · rintro ⟨s1, o1, d1, j⟩ ⟨⟨h1, c1, x1⟩, hd1, w1, S1⟩
+    have hk1 : L.ksb s1 = L.ksb s := c1.2.2.1
+    have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s1) Pt := by rw [hk1]; exact hvr
+    have hks1 : HeapKsOff H (L.ksb s1) := by rw [hk1]; exact hks
+    unfold ipc.transfer_caps_loop.body
+    refine spec_ite (fun hj => ?_) fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩
+    have hj' : j.val < 3 := by simpa using hj
+    have hl : (UScalar.cast .Usize j).val < extra.val.length := by
+      have : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
+        rcases System.Platform.numBits_eq with e | e <;> simp [e]
+      rw [extra.property, UScalar.cast_val_eq]; simp only [UScalar.size, UScalarTy.numBits]
+      rw [Nat.mod_eq_of_lt (by omega)]; simp; omega
+    simp only [lift, bind_ok]
+    refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra _ hl) fun sl hsl => ?_
+    simp only [obj.Slot.is_null, bind_ok]
+    refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩) fun hsl0 => ?_
+    refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra _ hl) fun x hxs => ?_
+    have hxO : x ∈ OS := hx x (hxs ▸ List.getElem_mem hl) (by rw [hxs, ← hsl]; simpa using hsl0)
+    rw [capA_eq, bind_ok]
+    refine WP.spec_bind (P0.ipc.unwrapped_badge.p0 (capA st s1 x) ep) fun o _ => ?_
+    rcases o with _ | badge
+    · simp only [obj.Slot.is_null, bind_ok]
+      refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩) fun hd0 => ?_
+      have hd0' : d1 ≠ 0#u64 := by simpa using hd0
+      obtain ⟨G, par, hT⟩ := h1.sys.sys.stz.1.1.tu
+      refine WP.spec_bind (WP.spec_and (WP.spec_and (derive_insCU hO hT h1.sys.sys.stz.1.2.1 hxO)
+        (objects.derive_cap.apE s1 x (capA st s1 x)))
+        (spec_eqv (P0.objects.derive_cap.p0 st s1 x (capA st s1 x) L.total))) fun r ⟨⟨hr, hra⟩, eq, _⟩ => ?_
+      rcases r with c | _
+      · simp only
+        by_cases hc0' : c = .Null
+        · subst hc0'
+          rw [is_null_t, bind_ok]
+          simp only [↓reduceIte]
+          exact (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩
+        rw [is_null_f hc0', bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨C, hw, hut⟩ := hr c rfl hc0'
+        obtain ⟨hdO, hdN, -, -, -⟩ := hd1 hd0'
+        have hxd : x ≠ d1 := fun e => C.nn (by rw [e]; exact hdN)
+        refine WP.spec_bind (WP.spec_and
+          (XJX.insQ (Vc := Vc) hH hO hc0 hW h1 hvr1 hxO hd1 hd0' hT C hw hc0' hut (hra c rfl) x1)
+          (cdt.insert.slots hO h1.sys.sys.stz.1.1.mdbS hxO hdO hxd (hO.canon hW hdO) C.nn hw))
+          fun s2 ⟨⟨h2, c2, x2⟩, new, turned, others⟩ => ?_
+        have S2 : XferSlots st OS s s2 := XferSlots.before (w1 hd0')
+          (Or.inr ⟨x, hxO, d1, hdO, hxd, hdN, ⟨s1, c, eq, new⟩, turned, others⟩)
+        step
+        exact ⟨h2, c1.trans c2, x2, fun h => absurd rfl h, fun h => absurd rfl h, S2, by omega⟩
+      · exact (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩
+    · simp only [msg.BUF_CAPS, msg.BUF_USER_DATA, msg.MSG_MAX_LENGTH]
+      step
+      step
+      try simp only [lift, bind_ok]
+      have hix : (core.num.U64.wrapping_add i3 j).val < 128 := by
+        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+      refine WP.spec_bind (WP.spec_and (XJX.bufQ (Vc := Vc) hH hO hc0 h1 hks1 hvr1 hb hK h0 (v := badge) hix hcw x1)
+        (XJX.buf hH hO h1 hb h0 (v := badge) hix)) fun s2 ⟨⟨h2, c2, x2⟩, _, k2⟩ => ?_
+      step*
+      exact ⟨h2, c1.trans c2, x2, hd1.keep k2, fun nz z hz => (k2.capA hz).trans (w1 nz z hz),
+        S1.keep fun z hz => k2.capA hz, by omega⟩
+  · exact ⟨⟨h, XC.refl s, xv⟩, hD, fun _ _ _ => rfl, XferSlots.refl s⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`transfer_caps`' loop with the carry** (MdbXferL's `ipc.transfer_caps_loop.xjX` text). -/
@@ -409,65 +538,11 @@ theorem ipc.transfer_caps_loop.xjQ {Xq Vc' Ub Pt : Set U64} {s0 s : S} (hH : Hea
     (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hb : BufIn H OS rb) (hK : BufK H rb) (h0 : rb ≠ 0#u64)
     (hcw : BufCw st OS s0 rb) (xv : XV st H OS Vc s0 s) :
     ipc.transfer_caps_loop st s extra ep rb out dest i ⦃ r =>
-      XJX st H Cs OS ia ie Ac Xq s0 r.1 ∧ XC st OS Vc s r.1 ∧ XV st H OS Vc s0 r.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold ipc.transfer_caps_loop
-  apply loop.spec_decr_nat (measure := fun y => 3 - y.2.2.2.val)
-    (inv := fun y => (XJX st H Cs OS ia ie Ac Xq s0 y.1 ∧ XC st OS Vc s y.1 ∧ XV st H OS Vc s0 y.1) ∧
-      XD st H OS y.1 y.2.2.1)
-  · rintro ⟨s1, o1, d1, j⟩ ⟨⟨h1, c1, x1⟩, hd1⟩
-    have hk1 : L.ksb s1 = L.ksb s := c1.2.2.1
-    have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s1) Pt := by rw [hk1]; exact hvr
-    have hks1 : HeapKsOff H (L.ksb s1) := by rw [hk1]; exact hks
-    unfold ipc.transfer_caps_loop.body
-    refine spec_ite (fun hj => ?_) fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1⟩
-    have hj' : j.val < 3 := by simpa using hj
-    have hl : (UScalar.cast .Usize j).val < extra.val.length := by
-      have : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
-        rcases System.Platform.numBits_eq with e | e <;> simp [e]
-      rw [extra.property, UScalar.cast_val_eq]; simp only [UScalar.size, UScalarTy.numBits]
-      rw [Nat.mod_eq_of_lt (by omega)]; simp; omega
-    simp only [lift, bind_ok]
-    refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra _ hl) fun sl hsl => ?_
-    simp only [obj.Slot.is_null, bind_ok]
-    refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1⟩) fun hsl0 => ?_
-    refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra _ hl) fun x hxs => ?_
-    have hxO : x ∈ OS := hx x (hxs ▸ List.getElem_mem hl) (by rw [hxs, ← hsl]; simpa using hsl0)
-    rw [capA_eq, bind_ok]
-    refine WP.spec_bind (P0.ipc.unwrapped_badge.p0 (capA st s1 x) ep) fun o _ => ?_
-    rcases o with _ | badge
-    · simp only [obj.Slot.is_null, bind_ok]
-      refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1⟩) fun hd0 => ?_
-      have hd0' : d1 ≠ 0#u64 := by simpa using hd0
-      obtain ⟨G, par, hT⟩ := h1.sys.sys.stz.1.1.tu
-      refine WP.spec_bind (WP.spec_and (derive_insCU hO hT h1.sys.sys.stz.1.2.1 hxO)
-        (objects.derive_cap.apE s1 x (capA st s1 x))) fun r ⟨hr, hra⟩ => ?_
-      rcases r with c | _
-      · simp only
-        by_cases hc0' : c = .Null
-        · subst hc0'
-          rw [is_null_t, bind_ok]
-          simp only [↓reduceIte]
-          exact (WP.spec_ok _).2 ⟨h1, c1, x1⟩
-        rw [is_null_f hc0', bind_ok]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨C, hw, hut⟩ := hr c rfl hc0'
-        refine WP.spec_bind (XJX.insQ (Vc := Vc) hH hO hc0 hW h1 hvr1 hxO hd1 hd0' hT C hw hc0' hut (hra c rfl) x1)
-          fun s2 ⟨h2, c2, x2⟩ => ?_
-        step
-        exact ⟨h2, c1.trans c2, x2, fun h => absurd rfl h, by omega⟩
-      · exact (WP.spec_ok _).2 ⟨h1, c1, x1⟩
-    · simp only [msg.BUF_CAPS, msg.BUF_USER_DATA, msg.MSG_MAX_LENGTH]
-      step
-      step
-      try simp only [lift, bind_ok]
-      have hix : (core.num.U64.wrapping_add i3 j).val < 128 := by
-        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      refine WP.spec_bind (WP.spec_and (XJX.bufQ (Vc := Vc) hH hO hc0 h1 hks1 hvr1 hb hK h0 (v := badge) hix hcw x1)
-        (XJX.buf hH hO h1 hb h0 (v := badge) hix)) fun s2 ⟨⟨h2, c2, x2⟩, _, k2⟩ => ?_
-      step*
-      exact ⟨h2, c1.trans c2, x2, hd1.keep k2, by omega⟩
-  · exact ⟨⟨h, XC.refl s, xv⟩, hD⟩
+      XJX st H Cs OS ia ie Ac Xq s0 r.1 ∧ XC st OS Vc s r.1 ∧ XV st H OS Vc s0 r.1 ⦄ :=
+  WP.spec_mono (ipc.transfer_caps_loop.xjS (Vc := Vc) (out := out) (i := i) hH hO hc0 hW hks hvr h hD hx hb hK h0 hcw
+    xv) fun r h => by
+    obtain ⟨_, _, _⟩ := r
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
 
 /-- The normal transfer's copy-phase invariant: `XJX`, every `OS` word and the table kept since `s`. -/
 def XKoQ (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64) (ia ie : Nat) (Ac Xq : Set U64)
@@ -475,15 +550,15 @@ def XKoQ (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set U64
   (XJX st H Cs OS ia ie Ac Xq s s2 ∧ OSKeep st OS s s2) ∧ TabKeep st s s2
 
 set_option maxHeartbeats 4000000 in
-/-- **`do_normal_transfer` with the carry** (MdbXferL's `ipc.do_normal_transfer.xjX` text). -/
-theorem ipc.do_normal_transfer.xjQ {Xq Rp Nt Vc' Ub Pt : Set U64} {s : S} (hH : HeapOK H)
+/-- **`do_normal_transfer` with the carry and the slot fact** (A64-S1A gen 41). -/
+theorem ipc.do_normal_transfer.xjS {Xq Rp Nt Vc' Ub Pt : Set U64} {s : S} (hH : HeapOK H)
     (hO : OSOK H.tcbs H.omega H.frame OS) (hc0 : 0#u64 ∈ Cs) (hW : WinOK H.tcbs H.omega)
     (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
     (hTy : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hTS : TcbSlotsOS H.tcbs OS)
     (h : XJX st H Cs OS ia ie Ac Xq s s) {snd sb ep badge rcv rb : U64} {grant : Bool} (hs : snd ∈ H.tcbs)
     (hr : rcv ∈ H.tcbs) (hb : rb ≠ 0#u64 → BufIn H OS rb ∧ BufK H rb ∧ BufCw st OS s rb) :
     ipc.do_normal_transfer st s snd sb ep badge grant rcv rb ⦃ s' =>
-      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ⦄ := by
+      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ∧ XferSlots st OS s s' ⦄ := by
   have hP : P0.StoreTotal st := L.total
   have hR : ∀ s2 r v, (XKoQ st H Cs OS ia ie Ac Xq s s2 ∧ XV st H OS Vc s s2) → r.val < 384 →
       obj.Tcb.set_reg st rcv s2 r v ⦃ s3 => XKoQ st H Cs OS ia ie Ac Xq s s3 ∧ XV st H OS Vc s s3 ⦄ :=
@@ -519,41 +594,59 @@ theorem ipc.do_normal_transfer.xjQ {Xq Rp Nt Vc' Ub Pt : Set U64} {s : S} (hH : 
   have c1 : XC st OS Vc s s1 := XC.keep k1 t1
   have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s1) Pt := by rw [t1.1]; exact hvr
   have hks1 : HeapKsOff H (L.ksb s1) := by rw [t1.1]; exact hks
+  have S1 : XferSlots st OS s s1 := Or.inl fun z hz => k1.capA hz
   refine WP.spec_bind (Pₘ := fun r : msginfo.MessageInfo × S =>
-    XJX st H Cs OS ia ie Ac Xq s r.2 ∧ XC st OS Vc s r.2 ∧ XV st H OS Vc s r.2) ?_ ?_
+    XJX st H Cs OS ia ie Ac Xq s r.2 ∧ XC st OS Vc s r.2 ∧ XV st H OS Vc s r.2 ∧ XferSlots st OS s r.2) ?_ ?_
   · unfold ipc.transfer_caps
     refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun out _ => ?_
     have hl0 : (0#usize).val < extra.val.length := by rw [extra.property]; simp
     refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra 0#usize hl0) fun x0 _ => ?_
     simp only [obj.Slot.is_null, bind_ok]
-    refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1⟩) fun _ =>
-      spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1⟩) fun h0 => ?_
+    refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩) fun _ =>
+      spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1⟩) fun h0 => ?_
     have hTy1 := hTy.keep k1
     refine WP.spec_bind (ipc.get_receive_slot.cov hTy1 hr0 rb) fun d hd => ?_
     have hD : XD st H OS s1 d := fun hd0 => by
       obtain ⟨hdO, hcv, hdN⟩ := hd hd0
       have hof := SlotCov.offs hH h1.sys hcv
       exact ⟨hdO, hdN, SlotCov.covZ hO hTy1 h1.sys.sys.stz.1.1 hdO hcv, hof.2.2, hof.2.1⟩
-    refine WP.spec_bind (ipc.transfer_caps_loop.xjQ (Vc := Vc) (out := out) (i := 0#u64) hH hO hc0 hW hks1 hvr1 h1 hD hx
+    refine WP.spec_bind (ipc.transfer_caps_loop.xjS (Vc := Vc) (out := out) (i := 0#u64) hH hO hc0 hW hks1 hvr1 h1 hD hx
       (hb h0).1 (hb h0).2.1 h0 (hb h0).2.2 x1) ?_
-    rintro ⟨s2, o2, i⟩ ⟨h2, c2, x2⟩
-    exact (WP.spec_ok _).2 ⟨h2, c1.trans c2, x2⟩
-  rintro ⟨out, s2⟩ ⟨h2, c2, x2⟩
+    rintro ⟨s2, o2, i⟩ ⟨h2, c2, x2, S2⟩
+    exact (WP.spec_ok _).2 ⟨h2, c1.trans c2, x2, XferSlots.before (fun z hz => k1.capA hz) S2⟩
+  rintro ⟨out, s2⟩ ⟨h2, c2, x2, S2⟩
   try simp only [WP.uncurry'_pair]
   have hvr2 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s2) Pt := by rw [c2.2.2.1]; exact hvr
-  refine WP.spec_bind (Pₘ := fun s3 => XJX st H Cs OS ia ie Ac Xq s s3 ∧ XC st OS Vc s s3 ∧ XV st H OS Vc s s3) ?_
-    fun s3 ⟨h3, c3, x3⟩ => ?_
+  refine WP.spec_bind (Pₘ := fun s3 => XJX st H Cs OS ia ie Ac Xq s s3 ∧ XC st OS Vc s s3 ∧ XV st H OS Vc s s3 ∧
+    XferSlots st OS s s3) ?_ fun s3 ⟨h3, c3, x3, S3⟩ => ?_
   · unfold msg.set_msg_info
     exact WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ =>
-      WP.spec_mono (XJX.regQ (Vc := Vc) hH hO hc0 h2 hvr2 hr (v := w) (by simp [layout.reg.MSG_INFO, layout.reg.X1]) x2)
-        fun _ ⟨h', c', x'⟩ => ⟨h', c2.trans c', x'⟩
+      WP.spec_mono (WP.spec_and
+        (XJX.regQ (Vc := Vc) hH hO hc0 h2 hvr2 hr (v := w) (by simp [layout.reg.MSG_INFO, layout.reg.X1]) x2)
+        (XJX.reg hH hO h2 hr (v := w) (by simp [layout.reg.MSG_INFO, layout.reg.X1])))
+        fun _ ⟨⟨h', c', x'⟩, _, k⟩ => ⟨h', c2.trans c', x', S2.keep fun z hz => k.capA hz⟩
   · have hvr3 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s3) Pt := by rw [c3.2.2.1]; exact hvr
-    exact WP.spec_mono (XJX.regQ (Vc := Vc) hH hO hc0 h3 hvr3 hr (by simp [layout.reg.BADGE, layout.reg.X0]) x3)
-      fun _ ⟨h', c', x'⟩ => ⟨h', c3.trans c', x'⟩
+    exact WP.spec_mono (WP.spec_and
+      (XJX.regQ (Vc := Vc) hH hO hc0 h3 hvr3 hr (by simp [layout.reg.BADGE, layout.reg.X0]) x3)
+      (XJX.reg hH hO h3 hr (by simp [layout.reg.BADGE, layout.reg.X0])))
+      fun _ ⟨⟨h', c', x'⟩, _, k⟩ => ⟨h', c3.trans c', x', S3.keep fun z hz => k.capA hz⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **`do_ipc_transfer` with the carry** (MdbXferL's `ipc.do_ipc_transfer.xjX` text; module docstring). -/
-theorem ipc.do_ipc_transfer.xjQ {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Xq Rp Nt Vc' Ub Pt : Set U64}
+/-- **`do_normal_transfer` with the carry** (MdbXferL's `ipc.do_normal_transfer.xjX` text). -/
+theorem ipc.do_normal_transfer.xjQ {Xq Rp Nt Vc' Ub Pt : Set U64} {s : S} (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega H.frame OS) (hc0 : 0#u64 ∈ Cs) (hW : WinOK H.tcbs H.omega)
+    (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt)
+    (hTy : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hTS : TcbSlotsOS H.tcbs OS)
+    (h : XJX st H Cs OS ia ie Ac Xq s s) {snd sb ep badge rcv rb : U64} {grant : Bool} (hs : snd ∈ H.tcbs)
+    (hr : rcv ∈ H.tcbs) (hb : rb ≠ 0#u64 → BufIn H OS rb ∧ BufK H rb ∧ BufCw st OS s rb) :
+    ipc.do_normal_transfer st s snd sb ep badge grant rcv rb ⦃ s' =>
+      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ⦄ :=
+  WP.spec_mono (ipc.do_normal_transfer.xjS (Vc := Vc) hH hO hc0 hW hks hvr hTy hTS h hs hr hb) fun _ h =>
+    ⟨h.1, h.2.1, h.2.2.1⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`do_ipc_transfer` with the carry and the slot fact** (A64-S1A gen 41). -/
+theorem ipc.do_ipc_transfer.xjS {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Xq Rp Nt Vc' Ub Pt : Set U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (hSA : ScApart H.scs H.scBits OS)
     (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
@@ -561,7 +654,7 @@ theorem ipc.do_ipc_transfer.xjQ {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
     (Y : SymL st H Cs s) (hbk : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     {snd ep badge rcv : U64} {grant : Bool} (hs : snd ∈ H.tcbs) (hr : rcv ∈ H.tcbs) :
     ipc.do_ipc_transfer st ar s a snd ep badge grant rcv ⦃ s' =>
-      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ⦄ := by
+      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ∧ XferSlots st OS s s' ⦄ := by
   have hP : P0.StoreTotal st := L.total
   have h := XJX.start B Y hbk
   have hH := P.heap
@@ -573,21 +666,46 @@ theorem ipc.do_ipc_transfer.xjQ {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
   refine WP.spec_bind (P0.obj.Tcb.fault_type.p0 st snd s hP) fun ft _ => ?_
   split
   · refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s false snd hP) fun sb _ => ?_
-    exact ipc.do_normal_transfer.xjQ hH hO hc0 P.win hks hvr P.ty hTS h hs hr hb
-  · have hk : ∀ s2, (XJX st H Cs OS ia ie Ac Xq s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2) →
+    exact ipc.do_normal_transfer.xjS hH hO hc0 P.win hks hvr P.ty hTS h hs hr hb
+  · have hk : ∀ s2, (XJX st H Cs OS ia ie Ac Xq s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ∧ OSKeep st OS s s2) →
         L.ksb s2 = L.ksb s :=
       fun s2 h2 => h2.2.1.2.2.1
-    exact ipc.do_fault_transfer.gx
-      (I := fun s2 => XJX st H Cs OS ia ie Ac Xq s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2)
-      ⟨h, XC.refl s, XV.refl s⟩
-      (fun s2 _ _ h2 hr' => WP.spec_mono (XJX.regQ (Vc := Vc) hH hO hc0 h2.1
-        (by rw [hk s2 h2]; exact hvr) hr hr' h2.2.2) fun _ ⟨h', c', x'⟩ => ⟨h', h2.2.1.trans c', x'⟩)
-      (fun h0 s2 _ _ h2 hj => WP.spec_mono (XJX.bufQ (Vc := Vc) hH hO hc0 h2.1 (by rw [hk s2 h2]; exact hks)
-        (by rw [hk s2 h2]; exact hvr) (hb h0).1 (hb h0).2.1 h0 hj (hb h0).2.2 h2.2.2)
-          fun _ ⟨h', c', x'⟩ => ⟨h', h2.2.1.trans c', x'⟩)
-      (fun s2 _ h2 => let e := XJX.fw1Q (Vc := Vc) hH hO hc0 h2.1 (by rw [hk s2 h2]; exact hvr) hs h2.2.2
-        ⟨e.1, h2.2.1.trans e.2.1, e.2.2⟩)
-      (fun hc0' => XJX.consQ hH hO hc0 hA a P hSA hks hvr h ((hbk.2.2.1.2.2.bound snd hs hc0').1))
+    refine WP.spec_mono (ipc.do_fault_transfer.gx
+      (I := fun s2 => XJX st H Cs OS ia ie Ac Xq s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ∧ OSKeep st OS s s2)
+      ⟨h, XC.refl s, XV.refl s, OSKeep.rfl' s⟩
+      (fun s2 _ _ h2 hr' => WP.spec_mono (WP.spec_and (XJX.regQ (Vc := Vc) hH hO hc0 h2.1
+        (by rw [hk s2 h2]; exact hvr) hr hr' h2.2.2.1) (XJX.reg hH hO h2.1 hr hr'))
+          fun _ ⟨⟨h', c', x'⟩, _, k⟩ => ⟨h', h2.2.1.trans c', x', OSKeep.trans' h2.2.2.2 k⟩)
+      (fun h0 s2 _ _ h2 hj => WP.spec_mono (WP.spec_and (XJX.bufQ (Vc := Vc) hH hO hc0 h2.1
+        (by rw [hk s2 h2]; exact hks) (by rw [hk s2 h2]; exact hvr) (hb h0).1 (hb h0).2.1 h0 hj (hb h0).2.2 h2.2.2.1)
+        (XJX.buf hH hO h2.1 (hb h0).1 h0 hj))
+          fun _ ⟨⟨h', c', x'⟩, _, k⟩ => ⟨h', h2.2.1.trans c', x', OSKeep.trans' h2.2.2.2 k⟩)
+      (fun s2 v h2 => by
+        have e := XJX.fw1Q (Vc := Vc) hH hO hc0 h2.1 (t := snd) (v := v) (by rw [hk s2 h2]; exact hvr) hs h2.2.2.1
+        have C := LvC.of_blkX h2.1.blk
+        have d : DF st H Cs (L.curW s2) ∅ s2 (L.wr s2 (wa snd 3392#u64) v) :=
+          tcb_wr_df C hs (by simp) (by simp) (by simp) (by simp) (by unfold LvO; simp)
+        have k := DFB.oskX (Bw := fun _ => False) hO h2.1.blk (fun _ _ _ _ _ h => h) (DFB.ofDF d)
+        exact ⟨e.1, h2.2.1.trans e.2.1, e.2.2, OSKeep.trans' h2.2.2.2 k⟩)
+      (fun hc0' => WP.spec_mono (XJX.consS hH hO hc0 hA a P hSA hks hvr h ((hbk.2.2.1.2.2.bound snd hs hc0').1))
+        fun r h => by
+          obtain ⟨_, _⟩ := r
+          exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩)) fun s' h =>
+      ⟨h.1, h.2.1, h.2.2.1, Or.inl fun z hz => h.2.2.2.capA hz⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`do_ipc_transfer` with the carry** (MdbXferL's `ipc.do_ipc_transfer.xjX` text; module docstring). -/
+theorem ipc.do_ipc_transfer.xjQ {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Xq Rp Nt Vc' Ub Pt : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (hSA : ScApart H.scs H.scBits OS)
+    (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hbk : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
+    {snd ep badge rcv : U64} {grant : Bool} (hs : snd ∈ H.tcbs) (hr : rcv ∈ H.tcbs) :
+    ipc.do_ipc_transfer st ar s a snd ep badge grant rcv ⦃ s' =>
+      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ⦄ :=
+  WP.spec_mono (ipc.do_ipc_transfer.xjS (Vc := Vc) hA a P hSA hTS hks hvr B Y hbk hs hr) fun _ h =>
+    ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R

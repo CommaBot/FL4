@@ -44,10 +44,8 @@ local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.
 local notation "BX" Xq "," s => BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s
 
 set_option maxHeartbeats 4000000 in
-/-- **`send_ipc` on a receiving endpoint, the carry under the table hypotheses** (module docstring; the one body of
-MdbSendE's `endpoint.send_ipc.recvL` and `recvQ`): the dequeue's and the tail's `DMD` footprints by `FootD.oskTab`,
-the transfer by `do_ipc_transfer.xjQ` when `HeapKsOff` / `VrOK` hold, by MdbXferL's `xjX` otherwise. -/
-theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
+/-- **`send_ipc` on a receiving endpoint with the carry and the slot fact** (A64-S1A gen 41). -/
+theorem endpoint.send_ipc.recvS (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
     (can_grant can_grant_reply can_donate : Bool) (t e : U64)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
@@ -58,7 +56,7 @@ theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
       ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
         (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s' ∧
-          XV st H OS Vc s s') ⦄ := by
+          XV st H OS Vc s s' ∧ XferSlots st OS s s') ⦄ := by
   obtain ⟨⟨Q, R, q⟩, hB, -, -, hSg⟩ := id h
   have hT := q.tcbs
   have ht := hc.mem
@@ -80,15 +78,15 @@ theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
   refine WP.spec_bind (endpoint.ep_dequeue.sysL P h hSA B Y hH hst hp) ?_
   rintro s1 ⟨B1, Y1, b1, P1, d1, f1, ea1, -, ei1⟩
   have g1 : HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt →
-      XC st OS Vc s s1 ∧ XV st H OS Vc s s1 := fun hks hvr => by
+      XC st OS Vc s s1 ∧ XV st H OS Vc s s1 ∧ OSKeep st OS s s1 := fun hks hvr => by
     obtain ⟨k1, t1, v1⟩ := FootD.oskTabV (Vc := Vc) P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he)
       d1.w
-    exact ⟨XC.keep k1 t1, XV.keep v1 k1⟩
+    exact ⟨XC.keep k1 t1, XV.keep v1 k1, k1⟩
   have XT : ipc.do_ipc_transfer st ar s1 a t e badge can_grant hd ⦃ s2 => XJX st H Cs OS ia ie Ac
       {y | y ∈ (∅ : Set U64) ∨ y = hd} s1 s2 ∧ (HeapKsOff H (L.ksb s1) ∧ VrOK H.omega H.frame H.scs H.scBits OS Vc'
-        Ub (L.ksb s1) Pt → XC st OS Vc s1 s2 ∧ XV st H OS Vc s1 s2) ⦄ := by
+        Ub (L.ksb s1) Pt → XC st OS Vc s1 s2 ∧ XV st H OS Vc s1 s2 ∧ XferSlots st OS s1 s2) ⦄ := by
     by_cases hkv : HeapKsOff H (L.ksb s1) ∧ VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s1) Pt
-    · exact WP.spec_mono (ipc.do_ipc_transfer.xjQ (Vc := Vc) hA a P1 hSA hTS hkv.1 hkv.2 B1 Y1 b1 ht hdT)
+    · exact WP.spec_mono (ipc.do_ipc_transfer.xjS (Vc := Vc) hA a P1 hSA hTS hkv.1 hkv.2 B1 Y1 b1 ht hdT)
         fun _ h => ⟨h.1, fun _ => h.2⟩
     · exact WP.spec_mono (ipc.do_ipc_transfer.xjX hA a P1 hSA hTS B1 Y1 b1 ht hdT) fun _ h => ⟨h, fun h' => absurd h' hkv⟩
   refine WP.spec_bind XT fun s2 ⟨J, c2⟩ => ?_
@@ -203,13 +201,14 @@ theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
       SndT.dmd J.blk J.sys.ly.h0 J.sym (T3.trans T7) (fun _ hq => Or.inr hq) (EpM.ofFootDX J.blk (F3.trans f7))
     obtain ⟨B7, Y7⟩ := SysL.dfMDO P.heap P.os J.blk hSA (fun k hk => by rw [J.sys.ly.h0] at hk; cases hk) J.sys d
     refine ⟨B7, Y7, b7, fun hks hvr => ?_⟩
-    obtain ⟨c1, x1⟩ := g1 hks hvr
+    obtain ⟨c1, x1, k1⟩ := g1 hks hvr
     have e1 : L.ksb s1 = L.ksb s := c1.2.2.1
-    obtain ⟨c2', x2⟩ := c2 ⟨by rw [e1]; exact hks, by rw [e1]; exact hvr⟩
+    obtain ⟨c2', x2, S2⟩ := c2 ⟨by rw [e1]; exact hks, by rw [e1]; exact hvr⟩
     have hk2 : L.ksb s2 = L.ksb s := c2'.2.2.1.trans e1
     obtain ⟨k7, t7, v7⟩ := FootD.oskTabV (Vc := Vc) P.heap P.os hSA (by rw [hk2]; exact hvr) (by rw [hk2]; exact hks)
       J.sys.ly.ksw P.core0 q2 hSg2.sub (fun _ he => he) d.w
-    exact ⟨c1.trans (c2'.trans (XC.keep k7 t7)), x1.trans (x2.trans (XV.keep v7 k7))⟩
+    exact ⟨c1.trans (c2'.trans (XC.keep k7 t7)), x1.trans (x2.trans (XV.keep v7 k7)),
+      XferSlots.before (fun z hz => k1.capA hz) (S2.keep fun z hz => k7.capA hz)⟩
   split
   · repeat' split
     all_goals first
@@ -222,6 +221,27 @@ theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
       | exact ipc.reply_push.rcv hA a _ M (by assumption)
       | exact schedcontext.donate.rcv hA M a (by rw [sc3]; exact hdon (by assumption))
       | exact rcv_ok M a
+
+set_option maxHeartbeats 4000000 in
+/-- **`send_ipc` on a receiving endpoint, the carry under the table hypotheses** (module docstring; the one body of
+MdbSendE's `endpoint.send_ipc.recvL` and `recvQ`): the dequeue's and the tail's `DMD` footprints by `FootD.oskTab`,
+the transfer by `do_ipc_transfer.xjQ` when `HeapKsOff` / `VrOK` hold, by MdbXferL's `xjX` otherwise. -/
+theorem endpoint.send_ipc.recvG (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
+    (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (hTS : TcbSlotsOS H.tcbs OS) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
+    (hst : L.epState s e = 2#u64) (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
+    (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64) (hRV : RunVcpuInv st H.tcbs s) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
+        (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s' ∧
+          XV st H OS Vc s s') ⦄ :=
+  WP.spec_mono (endpoint.send_ipc.recvS (Vc := Vc) (Vc' := Vc') (Ub := Ub) (Pt := Pt) hA a blocking do_call badge
+    can_grant can_grant_reply can_donate t e P h hSA hTS B Y hH hst hp hc hrun hdon hRV) fun r hh => by
+      obtain ⟨_, _⟩ := r
+      exact ⟨hh.1, hh.2.1, hh.2.2.1, fun hks hvr => ⟨(hh.2.2.2 hks hvr).1, (hh.2.2.2 hks hvr).2.1⟩⟩
 
 /-- **`send_ipc` on a receiving endpoint with the carry** (module docstring): `recvG` at the table hypotheses. -/
 theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U64}
@@ -240,6 +260,54 @@ theorem endpoint.send_ipc.recvQ (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub Pt : Set U6
     can_grant can_grant_reply can_donate t e P h hSA hTS B Y hH hst hp hc hrun hdon hRV) fun r hh => by
       obtain ⟨_, _⟩ := r
       exact ⟨hh.1, hh.2.1, hh.2.2.1, hh.2.2.2 hks hvr⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The blocking send with the carry and the slot fact** (A64-S1A gen 41). -/
+theorem endpoint.send_block.sysS {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (t e badge : U64) (can_grant can_grant_reply do_call : Bool)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
+    (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) :
+    (do
+      let s1 ← obj.Tcb.set_state st t s sched.TS_BLOCKED_ON_SEND
+      let s2 ← obj.Tcb.set_block_obj st t s1 e
+      let s3 ← obj.Tcb.set_block_badge st t s2 badge
+      let i ← if can_grant then ok endpoint.FLAG_GRANT else ok 0#u64
+      let i1 ← if can_grant_reply then ok endpoint.FLAG_GRANT_REPLY else ok 0#u64
+      let i2 ← lift (i ||| i1)
+      let i3 ← if do_call then ok endpoint.FLAG_CALL else ok 0#u64
+      let f ← lift (i2 ||| i3)
+      let s4 ← obj.Tcb.set_block_flags st t s3 f
+      let s5 ← sched.schedule_tcb st s4 t
+      let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
+      ok (s6, a)) ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
+        (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s' ∧
+          XV st H OS Vc s s' ∧ OSKeep st OS s s') ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have C := LvC.of_blk h
+  refine WP.spec_mono (WP.spec_and (send_block.sbw (Ac := Ac) s a t e badge can_grant can_grant_reply do_call q hc hH)
+    (send_block s a t e badge can_grant can_grant_reply do_call Q R q hB hX hS hSg hc hH hst0)) ?_
+  rintro ⟨s', a'⟩ hh
+  simp only [WP.uncurry'_pair] at hh ⊢
+  obtain ⟨⟨W, hW, w⟩, h1, hB1, hX1, hS1, hSg1⟩ := hh
+  obtain ⟨g, kE⟩ := SBW.frame q C hc.mem hW hH w
+  have f := SBW.kw8 q hc.mem hW hH w
+  have VR' : ValidReplies st H s' := ValidReplies.lv B.vr hX.2.1 g (fun _ _ e => (e : False).elim) (fun _ _ e => e)
+    (BorK.of_eq t hc.nrp fun z hz hzt => by
+      rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun e => hzt e.1)
+  have T : SndT st H Cs (fun q => q = t) s s' := SndT.ofLv h Y g (fun _ _ hk => ⟨hk.2, hk.1⟩) (fun _ _ e => e)
+    (fun _ _ e => e) (fun _ _ e => (e : False).elim) f VR'
+  have d : DMD st H Cs e s s' := SndT.dmdE h B.ly.h0 Y T
+    (fun q hq => Or.inr (Or.inr (by rw [hq]; exact LiveQ.tcb hc.mem (Or.inl hrun))))
+    (fun e' he' hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE e' (Or.inl he') hne] at hs)
+    (fun n hn hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE n (Or.inr hn) hne] at hs)
+  obtain ⟨B1, Y1⟩ := SysL.dfMDX P h hSA hp B d
+  refine ⟨B1, Y1, ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩, fun hks hvr => ?_⟩
+  obtain ⟨k, tk, v⟩ := FootD.oskTabV (Vc := Vc) P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he)
+    d.w
+  exact ⟨XC.keep k tk, XV.keep v k, k⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The blocking send, the carry under the table hypotheses** (the one body of MdbSendE's `endpoint.send_block.sysL`
@@ -265,31 +333,11 @@ theorem endpoint.send_block.sysG {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra
       let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
       ok (s6, a)) ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
         (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s' ∧
-          XV st H OS Vc s s') ⦄ := by
-  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
-  have C := LvC.of_blk h
-  refine WP.spec_mono (WP.spec_and (send_block.sbw (Ac := Ac) s a t e badge can_grant can_grant_reply do_call q hc hH)
-    (send_block s a t e badge can_grant can_grant_reply do_call Q R q hB hX hS hSg hc hH hst0)) ?_
-  rintro ⟨s', a'⟩ hh
-  simp only [WP.uncurry'_pair] at hh ⊢
-  obtain ⟨⟨W, hW, w⟩, h1, hB1, hX1, hS1, hSg1⟩ := hh
-  obtain ⟨g, kE⟩ := SBW.frame q C hc.mem hW hH w
-  have f := SBW.kw8 q hc.mem hW hH w
-  have VR' : ValidReplies st H s' := ValidReplies.lv B.vr hX.2.1 g (fun _ _ e => (e : False).elim) (fun _ _ e => e)
-    (BorK.of_eq t hc.nrp fun z hz hzt => by
-      rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun e => hzt e.1)
-  have T : SndT st H Cs (fun q => q = t) s s' := SndT.ofLv h Y g (fun _ _ hk => ⟨hk.2, hk.1⟩) (fun _ _ e => e)
-    (fun _ _ e => e) (fun _ _ e => (e : False).elim) f VR'
-  have d : DMD st H Cs e s s' := SndT.dmdE h B.ly.h0 Y T
-    (fun q hq => Or.inr (Or.inr (by rw [hq]; exact LiveQ.tcb hc.mem (Or.inl hrun))))
-    (fun e' he' hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE e' (Or.inl he') hne] at hs)
-    (fun n hn hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE n (Or.inr hn) hne] at hs)
-  obtain ⟨B1, Y1⟩ := SysL.dfMDX P h hSA hp B d
-  refine ⟨B1, Y1, ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩, fun hks hvr => ?_⟩
-  obtain ⟨k, tk, v⟩ := FootD.oskTabV (Vc := Vc) P.heap P.os hSA hvr hks B.ly.ksw P.core0 q hSg.sub (fun _ he => he)
-    d.w
-  exact ⟨XC.keep k tk, XV.keep v k⟩
-
+          XV st H OS Vc s s') ⦄ :=
+  WP.spec_mono (endpoint.send_block.sysS (Vc := Vc) (Vc' := Vc') (Ub := Ub) (Pt := Pt) a t e badge can_grant
+    can_grant_reply do_call P h hSA B Y hH hst0 hp hc hrun) fun r hh => by
+      obtain ⟨_, _⟩ := r
+      exact ⟨hh.1, hh.2.1, hh.2.2.1, fun hks hvr => ⟨(hh.2.2.2 hks hvr).1, (hh.2.2.2 hks hvr).2.1⟩⟩
 
 /-- **The blocking send with the carry**: `send_block.sysG` at the table hypotheses. -/
 theorem endpoint.send_block.sysQ {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -320,6 +368,36 @@ theorem endpoint.send_block.sysQ {A : Type _} {Rp Nt Vc' Ub Pt : Set U64} {extra
       exact ⟨hh.1, hh.2.1, hh.2.2.1, hh.2.2.2 hks hvr⟩
 
 
+/-- **The send on an idle or sending endpoint with the carry and the slot fact** (A64-S1A gen 41). -/
+theorem endpoint.send_ipc.blockS {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' Ub Pt : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (blocking do_call : Bool) (badge : U64)
+    (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep)
+    (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hc : blocking = true → CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
+        (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s' ∧
+          XV st H OS Vc s s' ∧ OSKeep st OS s s') ⦄ := by
+  unfold endpoint.send_ipc
+  step with obj.Ep.state.spec as ⟨v, hv⟩
+  split
+  · split
+    · exact endpoint.send_block.sysS a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp (hc ‹_›)
+        hrun
+    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, fun _ _ => ⟨XC.refl s, XV.refl s, OSKeep.rfl' s⟩⟩
+  · split
+    · split
+      · exact endpoint.send_block.sysS a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp
+          (hc ‹_›) hrun
+      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, fun _ _ => ⟨XC.refl s, XV.refl s, OSKeep.rfl' s⟩⟩
+    · exfalso
+      rename_i h1 h2
+      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
+      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
+
 /-- **`send_ipc` on an idle or sending endpoint, the carry under the table hypotheses** (the one body of MdbSendE's
 `endpoint.send_ipc.blockL` and `blockQ`). -/
 theorem endpoint.send_ipc.blockG {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' Ub Pt : Set U64}
@@ -333,24 +411,11 @@ theorem endpoint.send_ipc.blockG {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' U
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
       ⦃ s' _ => SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ (BK s') ∧
         (HeapKsOff H (L.ksb s) → VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub (L.ksb s) Pt → XC st OS Vc s s' ∧
-          XV st H OS Vc s s') ⦄ := by
-  unfold endpoint.send_ipc
-  step with obj.Ep.state.spec as ⟨v, hv⟩
-  split
-  · split
-    · exact endpoint.send_block.sysG a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp (hc ‹_›)
-        hrun
-    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, fun _ _ => ⟨XC.refl s, XV.refl s⟩⟩
-  · split
-    · split
-      · exact endpoint.send_block.sysG a t e badge can_grant can_grant_reply do_call P h hSA B Y hH hst0 hp
-          (hc ‹_›) hrun
-      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨B, Y, h, fun _ _ => ⟨XC.refl s, XV.refl s⟩⟩
-    · exfalso
-      rename_i h1 h2
-      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
-      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
-
+          XV st H OS Vc s s') ⦄ :=
+  WP.spec_mono (endpoint.send_ipc.blockS (ar := ar) (Vc := Vc) (Vc' := Vc') (Ub := Ub) (Pt := Pt) a blocking do_call
+    badge can_grant can_grant_reply can_donate t e P h hSA B Y hH hst0 hp hc hrun) fun r hh => by
+      obtain ⟨_, _⟩ := r
+      exact ⟨hh.1, hh.2.1, hh.2.2.1, fun hks hvr => ⟨(hh.2.2.2 hks hvr).1, (hh.2.2.2 hks hvr).2.1⟩⟩
 
 /-- **`send_ipc` on an idle or sending endpoint with the carry**: `blockG` at the table hypotheses. -/
 theorem endpoint.send_ipc.blockQ {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' Ub Pt : Set U64}
@@ -372,8 +437,8 @@ theorem endpoint.send_ipc.blockQ {A : Type _} {ar : machine.Arch A} {Rp Nt Vc' U
 
 
 set_option maxHeartbeats 2000000 in
-/-- **The Endpoint arm of `decode_invocation` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set U64} {K : capability.Cap → Prop}
+/-- **`ep_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.ep_armSAt (hA : P0.ArchTotal ar) {Ub Pt : Set U64} {K : capability.Cap → Prop}
     {Ty : S → Prop} {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {e b : U64}
     {sd rv g gr : Bool} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Endpoint e b sd rv g gr)
@@ -383,7 +448,7 @@ theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set
     (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b sd rv g gr)) (a : A) (lbl len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b sd rv g gr) blk call don fp buf extra
-      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ XferSlots st OS s s' ⦄ := by
   have hSA : ScApart H.scs H.scBits OS := I.del.sca
   have hTS : TcbSlotsOS H.tcbs OS := I.ts
   have hH : H e = some .ep := D.cap.1.1 e b sd rv g gr rfl
@@ -410,33 +475,53 @@ theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set
     have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s1) Pt := by rw [kb1]; exact I.del.vr
     have hks1 : HeapKsOff H (L.ksb s1) := by rw [kb1]; exact hks
     have post : ∀ r : S × A, SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1 ∧ (BlkOK st H.tcbs Cs H.omega H H.frame
-        H.replies H.scs H.ntfns H.scBits Ac r.1) ∧ XC st OS Vc s1 r.1 ∧ XV st H OS Vc s1 r.1 → (ok ((core.result.Result.Ok () :
+        H.replies H.scs H.ntfns H.scBits Ac r.1) ∧ XC st OS Vc s1 r.1 ∧ XV st H OS Vc s1 r.1 ∧
+          XferSlots st OS s1 r.1 → (ok ((core.result.Result.Ok () :
           core.result.Result Unit error.Exc), r.1, r.2) : Result _) ⦃ r s' _ =>
-            ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+            ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ XferSlots st OS s s' ⦄ :=
       fun r hh => (WP.spec_ok _).2 (by
-        have A2 := ArmQIAt.ofXC (ia := ia) (ie := ie) ⟨hh.1, hh.2.1⟩ ⟨Ac, hh.2.2.1⟩ hh.2.2.2.1 hh.2.2.2.2.1.toVs
-        have vk := ArmVsK.trans a1 k1 hh.2.2.2.2.1
-        exact ⟨A1.1.transV A2.1 vk.toVs, A1.2.trans A2.2, vk⟩)
+        have A2 := ArmQIAt.ofXC (ia := ia) (ie := ie) ⟨hh.1, hh.2.1⟩ ⟨Ac, hh.2.2.1⟩ hh.2.2.2.1 hh.2.2.2.2.1.1.toVs
+        have vk := ArmVsK.trans a1 k1 hh.2.2.2.2.1.1
+        exact ⟨A1.1.transV A2.1 vk.toVs, A1.2.trans A2.2, vk,
+          XferSlots.before (fun z hz => k1.capA hz) hh.2.2.2.2.2⟩)
     by_cases hst1 : L.epState s1 e = 2#u64
-    · refine WP.spec_bind (endpoint.send_ipc.recvQ (Vc := Vc) hA a blk call b g gr don (L.curW s) e (P.keepO k1 kb1)
-        h1 hSA hTS R1.sys R1.sym hH hst1 hp hc1 hr1 (fun _ => by rw [kt1.scf hct]; exact hsc)
-        (D.rv.restart kt1 (D.rv.zero hct D.nvm)) hks1 hvr1) fun r hh => ?_
+    · refine WP.spec_bind (endpoint.send_ipc.recvS (Vc := Vc) (Vc' := Vc) (Ub := Ub) (Pt := Pt) hA a blk call b g gr
+        don (L.curW s) e (P.keepO k1 kb1) h1 hSA hTS R1.sys R1.sym hH hst1 hp hc1 hr1
+        (fun _ => by rw [kt1.scf hct]; exact hsc) (D.rv.restart kt1 (D.rv.zero hct D.nvm))) fun r hh => ?_
       obtain ⟨s2, a2⟩ := r
       simp only [WP.uncurry'_pair] at hh
-      exact post (s2, a2) hh
+      have carry := hh.2.2.2 hks1 hvr1
+      exact post (s2, a2) ⟨hh.1, hh.2.1, hh.2.2.1, carry.1, carry.2.1, carry.2.2⟩
     · obtain ⟨⟨Q2, R2, q2⟩, -⟩ := id h1
       have hst0 : L.epState s1 e = 0#u64 ∨ L.epState s1 e = 1#u64 := by
         rcases ep_state3 q2 hH with e0 | e0 | e0
         · exact Or.inl e0
         · exact Or.inr e0
         · exact absurd e0 hst1
-      refine WP.spec_bind (endpoint.send_ipc.blockQ (Vc := Vc) a blk call b g gr don (L.curW s) e (P.keepO k1 kb1) h1
-        hSA R1.sys R1.sym hH hst0 hp (fun _ => hc1) hr1 hks1 hvr1) fun r hh => ?_
+      refine WP.spec_bind (endpoint.send_ipc.blockS (Vc := Vc) (Vc' := Vc) (Ub := Ub) (Pt := Pt) a blk call b g gr don
+        (L.curW s) e (P.keepO k1 kb1) h1 hSA R1.sys R1.sym hH hst0 hp (fun _ => hc1) hr1) fun r hh => ?_
       obtain ⟨s2, a2⟩ := r
       simp only [WP.uncurry'_pair] at hh
-      exact post (s2, a2) hh
-  · exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s from
-      (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
+      have carry := hh.2.2.2 hks1 hvr1
+      exact post (s2, a2) ⟨hh.1, hh.2.1, hh.2.2.1, carry.1, carry.2.1, Or.inl fun z hz => carry.2.2.capA hz⟩
+  · exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s ∧
+      XferSlots st OS s s from (fun h => ⟨h.1, h.2, ArmVsK.refl s, XferSlots.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
+
+set_option maxHeartbeats 2000000 in
+/-- **The Endpoint arm of `decode_invocation` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem syscall.decode_invocation.ep_armQIAt (hA : P0.ArchTotal ar) {Ub Pt : Set U64} {K : capability.Cap → Prop}
+    {Ty : S → Prop} {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {e b : U64}
+    {sd rv g gr : Bool} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Endpoint e b sd rv g gr)
+      extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s))
+    (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b sd rv g gr)) (a : A) (lbl len : U64) (blk call don fp : Bool)
+    (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b sd rv g gr) blk call don fp buf extra
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.ep_armSAt hA I D P B Y hks hcap a lbl len blk call don fp buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R
