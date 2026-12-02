@@ -1220,3 +1220,6 @@ import Fl4ProofsA64.P3.TcbResumeLocalA
 import Fl4ProofsA64.P3.TcbRegsContA
 import Fl4ProofsA64.P3.TcbWriteContA
 import Fl4ProofsA64.P3.TcbWriteSchedA
+import Fl4ProofsA64.P3.TcbRegViewA
+import Fl4ProofsA64.P3.TcbWriteViewA
+import Fl4ProofsA64.P3.TcbCopyViewA
