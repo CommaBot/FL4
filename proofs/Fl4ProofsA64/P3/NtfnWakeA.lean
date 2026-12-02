@@ -7,8 +7,7 @@ over the scheduler interface `SchedHypsA` / `SchedOpsA` (`P3/SchedOpsA`); x86 `P
   `schedule_tcb`; the badge register `X0`; then the scheduler tail `rustWakeTail` ↔ `specWakeTail`);
 * `send_signal_waiting`: on a waiting notification, the first waiter is dequeued (the notification becomes idle if
   it was the last), set running, gets the badge, then the scheduler tail;
-* `send_signal_idle_bound_recv`: on an idle notification whose bound TCB is blocked on a receive, its IPC is
-  cancelled (`SchedOpsA.cancelIpc`), then the same wake-up.
+* `IpcCancelA.send_signal_idle_bound_recv`: a bound receiver is cancelled with the endpoint facts, then woken.
 
 From states related by `NtfnStateRel` and `SR`, the spec does not fail and every FL4 outcome is related
 (`NtfnStateRel ∧ SR`) to one of the spec's. Case hypotheses only (`hw` / `hidle` / `hb` / `hrb`), the placement
@@ -524,62 +523,6 @@ theorem send_signal_waiting (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N 
   exact wake_refines hH hO hP s1 a σ1 hR1 hSR1 hdT hn hk1 hq1 badge hcls hnr hni
     ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hdT (hon d hdT (by simp))) hR hSR hdl
     (NScK.updN hk (afterDequeue x d) rfl)
-
-/-- **Idle, bound TCB blocked on a receive**: its IPC is cancelled, then it
-is woken with the badge. -/
-theorem send_signal_idle_bound_recv (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N) (s : S) (a : A)
-    (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ) {n : U64} (hn : n ∈ N)
-    {x : Fl4SpecA64.Notification} (hk : σ.kheap (specPtr n) = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
-    {t : Fl4SpecA64.ObjRef} {tcb : Fl4SpecA64.Tcb} (hb : x.ntfnBoundTcb = some t) (hkt : σ.kheap t = some (.tcb tcb))
-    (hrb : Fl4SpecA64.receiveBlocked tcb.tcbState = true) (badge : U64)
-    (hon : L.mem s (affA (L.mem s (nBoundA n))) = L.cpu s) (hdl : DL s n) :
-    notification.send_signal st ar s a n badge ⦃ r => ¬ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).2 ∧
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.sendSignal (specPtr n) badge.bv σ).1 ∧ NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
-  have hx := hR.at_ntfn hn hk
-  obtain ⟨hb0, hbt⟩ := optRef_some (hx.bound ▸ hb)
-  subst hbt
-  have hiT := hx.bound_mem hb0
-  have hy := hR.at_tcb hiT hkt
-  have hs3 : L.mem s (stA (L.mem s (nBoundA n))) = sched.TS_BLOCKED_ON_RECV := by
-    have h3 := hy.st
-    rw [tsVals.2.2.1]
-    apply UScalar.eq_of_val_eq
-    revert hrb h3
-    cases tcb.tcbState with
-    | ext e => cases e <;> simp [tsCode, Fl4SpecA64.receiveBlocked]
-    | _ => simp [tsCode, Fl4SpecA64.receiveBlocked]
-  unfold notification.send_signal
-  step
-  have : st = obj.NTFN_IDLE := by rw [st_post]; exact stOf_idle hx.obj hidle
-  simp only [this, ↓reduceIte]
-  step
-  step
-  subst i_post
-  simp only [b_post, hb0, decide_false, Bool.false_eq_true, ↓reduceIte]
-  step
-  simp only [i1_post, hs3, ↓reduceIte]
-  refine WP.spec_bind (hO.cancelIpc s a σ _ tcb hR hSR hiT hkt hrb) ?_
-  rintro ⟨s1, a1⟩ ⟨σ1, x1, hc, hR1, hSR1, hk1, hin, hrb1⟩
-  have hspec : Fl4SpecA64.sendSignal (specPtr n) badge.bv σ = specWake (specPtr (L.mem s (nBoundA n))) (specPtr n) badge.bv σ1 := by
-    unfold Fl4SpecA64.sendSignal
-    rw [nd_bind_one (getNotification_eq hk)]
-    simp only [hidle, hb]
-    rw [nd_bind_one (getThreadState_eq hkt)]
-    simp only [hrb, ↓reduceIte]
-    rw [nd_bind_one hc]
-    rfl
-  rw [hspec]
-  have hq1 : ∀ n' ∈ N, ∀ z, σ1.kheap (specPtr n') = some (.notification z) →
-      specPtr (L.mem s (nBoundA n)) ∉ z.ntfnObj.ntfnQueue := by
-    intro n' hn' z hz hm
-    obtain ⟨-, h6, -⟩ := (hR1.at_ntfn hn' hz).obj.blocked hm
-    have := (hR1.at_tcb hiT hk1).st
-    rw [hin, h6] at this
-    cases this
-  exact wake_refines hH hO hP s1 a1 σ1 hR1 hSR1 hiT hn hk1 hq1 badge (Or.inr hrb1) (by rw [hin]; rfl)
-    (by rw [hin]; exact fun h => by cases h) ((hO.coreKeep _ _ _ _ hSR hSR1).onCore hiT hon) hR hSR hdl
-    (cancelIpc_recv_nscK hkt hrb hc)
-
 
 end
 

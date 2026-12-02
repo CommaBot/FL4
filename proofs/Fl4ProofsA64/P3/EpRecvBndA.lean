@@ -20,8 +20,7 @@ a thread** (closes `P3/EpRecvTopA`'s two scope limits; x86 `P3/XTopJointRecvIpcB
   cancel: `cancel_ipc`'s single outcome with `NtfnStateRel ∧ EpStateRel ∧ SR`), against l4v `receive_ipc`.
 
 Interfaces (composition, no named premise): `SchedHypsA` / `SchedOpsA` / `SchedOpsEA` for `cancel_ipc_rel`; for
-`complete_signal`, `SchedOpsA` at the relation `EpStateRel ∧ SR` (as gen 7's `cancelIpc_of_rel`: the notification
-paths' `SR` at the join is the endpoint relation and the rest). Case selectors: `CancelOKA`, `BndOKA` (the
+`complete_signal`, `SchedOpsA` at the relation `EpStateRel ∧ SR` (the endpoint relation and the rest). Case selectors: `CancelOKA`, `BndOKA` (the
 `maybe_return_sc` no-op, read on both sides: the TCB's SC word is `SR`'s), the active receive's `hNQ` / `hRun` / `hon`
 / `hdl` (NtfnBlockA's). **Stop-first (not covered):** `maybe_return_sc` that returns the notification's SC (the
 receiver's SC is the notification's): `SchedOpsA.returnSc` is stated after a block (`BlockStep`: the thread not
@@ -541,7 +540,7 @@ theorem take_reply_cancelA (hH : SchedHypsA st N T SR) (hO : SchedOpsA st ar N T
   rw [tcb_ne_eqA]
   apply spec_ok_bindA
   simp only [hit, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
-  refine WP.spec_bind (cancel_ipc_rel hH hO hOE hP s a σ hRN hRE hSR hiT hki hnr hE hN hrep) ?_
+  refine WP.spec_bind (cancel_ipc_rel hH hO.scheduleTcb hOE hP s a σ hRN hRE hSR hiT hki hnr hE hN hrep) ?_
   rintro ⟨s1, a1⟩ ⟨ha, σ1, h1, h2, h3, h4⟩
   exact (WP.spec_ok _).2 ⟨rfl, ha, σ1, h1, h2, h3, h4⟩
 

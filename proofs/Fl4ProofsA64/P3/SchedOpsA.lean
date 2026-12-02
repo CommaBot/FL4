@@ -21,7 +21,6 @@ Notification, Endpoint, Reply and Timer leaves alike.
   - `scheduleTcb`: `sched::schedule_tcb t` against `set_thread_state_act t` (`stsAct`);
   - `wakeTail`: `rustWakeTail` (`maybe_donate_sched_context`, `is_schedulable` / `possible_switch_to`,
     `unblock_sporadic`) against `specWakeTail`;
-  - `cancelIpc`: `ipc::cancel_ipc t` of a receive-blocked TCB against `cancel_ipc t` (single outcome, TCB inactive);
   - `recvTail` / `completeTail`: the SC tails of `receive_signal` / `complete_signal` on an active notification;
   - `returnSc`: `maybe_return_sched_context` against `maybe_return_sc` after a block (`BlockStep`, `ActReady`);
   - (gen 5) `restartTail`: `notification::unblock_sporadic t` then `possible_switch_to t` (`rustRestartTailN`)
@@ -383,7 +382,7 @@ structure SchedHypsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop)
     SR s' σ'
 
 /-- **The scheduler operations of the notification wake / block paths, each with its relational contract and
-frame** (x86 `SchedHyps`' `scheduleTcb` / `wakeTail` / `cancelIpc` and `RecvHyps`; subsystem-composition
+frame** (x86 `SchedHyps`' `scheduleTcb` / `wakeTail` and `RecvHyps`; subsystem-composition
 interface, see the module docstring). -/
 structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) (donLocal : S → U64 → Prop) : Prop where
   /-- `sched::schedule_tcb t` refines `set_thread_state_act t`. -/
@@ -396,12 +395,6 @@ structure SchedOpsA (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) 
     n ∈ N → σ.kheap (specPtr t) = some (.tcb x) → x.tcbState = .running → NotQueued σ (specPtr t) →
     L.mem s (affA t) = L.cpu s → donLocal s n →
     TailRef st N T SR Prod.fst s σ (rustWakeTail st ar s a t n) (specWakeTail (specPtr t) (specPtr n))
-  /-- `ipc::cancel_ipc t` of a TCB blocked on a receive (single spec outcome, the TCB inactive after). -/
-  cancelIpc : ∀ s (a : A) σ (t : U64) (x : Fl4SpecA64.Tcb), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T →
-    σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.receiveBlocked x.tcbState = true →
-    ipc.cancel_ipc st ar s a t ⦃ r => ∃ σ' x', Fl4SpecA64.cancelIpc (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧
-      NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧ σ'.kheap (specPtr t) = some (.tcb x') ∧ x'.tcbState = .inactive ∧
-      RelIfBound σ' (specPtr t) ⦄
   /-- The SC tail of `receive_signal` on an active notification. (gen 12, Architect 01:39Z) With `wakeTail`'s
   local-core preconditions: the thread on the current core and the donation clause `donLocal s n`. -/
   recvTail : ∀ s (a : A) σ (t n : U64), NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
