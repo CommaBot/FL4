@@ -1,3 +1,5 @@
+import Fl4ProofsA64.P1.S1aR2OfImage
+import Fl4ProofsA64.P1.S1aR2CnodeImage
 import Fl4ProofsA64.P1.S1aR2DelArm
 import Fl4ProofsA64.P1.S1aR2Delete
 import Fl4ProofsA64.P1.S1aR2FinAlias
@@ -7572,3 +7574,29 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.r2F
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_r2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_sched_params.armQIPAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTableCaps.refs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableCap.reads
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTableKey.reads
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.refs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.perm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.ofSame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.swap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.copy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aIsFrame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCopyRel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMoveRel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDerived
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCopyRel.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCopyRel.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMoveRel.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.update_cap_data.s1aRel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capability.mask_cap_rights.s1aRel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.derive_cap.s1aRel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.s1aCopy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDerived.same
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotImage.move
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCapSame.insertSource
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.s1aImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeExactR2
