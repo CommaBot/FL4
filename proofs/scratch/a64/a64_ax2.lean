@@ -470,6 +470,7 @@ import Fl4ProofsA64.P1.MdbDelVsZ
 import Fl4ProofsA64.P1.MdbArmVsV
 import Fl4ProofsA64.P1.S1aHiCap
 import Fl4ProofsA64.P1.S1aHiK
+import Fl4ProofsA64.P1.S1aHiDelDec
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6827,3 +6828,26 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKK3_hi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHK_hi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.armVsK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_sched_params.armQITyAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn.forHiDel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.finKZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofDelTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.rvDelTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.clear_s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.set_s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_high_vspace.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_timeout_endpoint.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_buffer.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_ipc_buffer.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_space.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_configure.s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setEpt_s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.del_s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_s1aTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armDel_hi
