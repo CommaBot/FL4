@@ -1,3 +1,5 @@
+import Fl4ProofsA64.P1.S1aR2Slots
+import Fl4ProofsA64.P1.S1aR2Del
 import Fl4ProofsA64.P1.S1aR2MakePool
 import Fl4ProofsA64.P1.S1aR2RetypeTop
 import Fl4ProofsA64.P1.S1aR2RetypePost
@@ -7481,3 +7483,17 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.offset
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.addPool
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopME.toP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_deferred.zqGMPE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_deferred.zqGMPE
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.zqGTMPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTMPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.congrSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Del
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.toDel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Del.exit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Reads
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.permute
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.keepImageActive
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.headerWord

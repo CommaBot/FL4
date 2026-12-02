@@ -70,7 +70,7 @@ theorem S1aR2.pathWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
       · decide
     exact ⟨t, h.place.tables typed.1, o, lt_of_lt_of_le bound size, aligned, rfl⟩
 
-private theorem S1aR2.headerWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2.headerWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     {a raw : U64} (entry : ActiveAsidRoot st Pp s a raw) (kind : raw &&& 3#u64 = 2#u64) :
     PtW Pt (wa (raw &&& ~~~3#u64) 4088#u64) := by
   obtain ⟨x, hx, cap⟩ := h.core.root.backed a raw entry

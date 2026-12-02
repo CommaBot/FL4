@@ -961,6 +961,8 @@ import Fl4ProofsA64.P1.S1aR2RetypeTop
 import Fl4ProofsA64.P1.S1aR2Restrict
 import Fl4ProofsA64.P1.S1aR2AddPool
 import Fl4ProofsA64.P1.S1aR2MakePool
+import Fl4ProofsA64.P1.S1aR2Del
+import Fl4ProofsA64.P1.S1aR2Slots
 import Fl4ProofsA64.P1.S1aR2Transport
 import Fl4ProofsA64.P1.S1aR2MapRoots
 import Fl4ProofsA64.P1.S1aR2MapWalk

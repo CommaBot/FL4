@@ -1130,3 +1130,17 @@ Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.caps
 Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.offset
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.addPool
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolExactR2
+Fl4ProofsA64.P1.W7.R.ST.LoopME.toP
+Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_deferred.zqGMPE
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete_deferred.zqGMPE
+Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.zqGTMPQ
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete.zqIGTMPQ
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.congrSlots
+Fl4ProofsA64.P1.W7.R.ST.S1aR2Del
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.toDel
+Fl4ProofsA64.P1.W7.R.ST.S1aR2Del.exit
+Fl4ProofsA64.P1.W7.R.ST.LoopMP
+Fl4ProofsA64.P1.W7.R.ST.S1aR2Reads
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.permute
+Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.keepImageActive
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.headerWord

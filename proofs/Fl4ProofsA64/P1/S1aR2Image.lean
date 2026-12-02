@@ -177,16 +177,15 @@ theorem VsLk.keepImage (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (caps : R2Cap
     fun _ => S2Reach.backOf table.poolSet hp h2
   exact h.keepImageOfReach caps r1 r2 zero
 
-/-- A fixed VSpace layout and the same table caps, possibly in different slots,
-preserve the entire R2 bundle. -/
-theorem S1aR2Core.keepImage (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
-    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
+/-- `keepImage` from the placement of the active pools only (the form R2 itself carries). -/
+theorem S1aR2Core.keepImageActive (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (place : S1aR2Place Pt (PoolSet st Pp s) Tb Hr Te Lv bits (L.ksb s))
     (base : L.ksb s' = L.ksb s) (mem : VsKeep st (L.ksb s) Pt s s')
     (caps : R2CapImage st OS s s')
     (zero : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
       L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
   have table : TabKeep st s s' := ⟨base, fun i => by rw [base]; exact mem _ (Or.inr (asW_at _ i))⟩
-  have includePool : PoolSet st Pp s ⊆ Pt := fun _ hp => place.pools hp.1
+  have includePool : PoolSet st Pp s ⊆ Pt := fun _ hp => place.pools hp
   have keepPool p (hp : p ∈ PoolSet st Pp s) o (ho : o.val < 4096) (h8 : o.val % 8 = 0) :
       L.mem s' (wa p o) = L.mem s (wa p o) :=
     mem _ (Or.inl ⟨p, includePool hp, o, ho, h8, rfl⟩)
@@ -199,8 +198,7 @@ theorem S1aR2Core.keepImage (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s
       ⟨p, (h.stage2.sub.reach hp).1, o, ho, h8, rfl⟩)))
   have keepHeader : HrW st Hr s s' := fun r hr =>
     mem _ (Or.inl ⟨r, place.tables (place.high.sub hr), 4088#u64, by simp, by simp, rfl⟩)
-  have placeHigh : HrOK (L.ksb s) (PoolSet st Pp s) Tb Lv Hr :=
-    { place.high with pp := fun p hp => place.high.pp p hp.1 }
+  have placeHigh : HrOK (L.ksb s) (PoolSet st Pp s) Tb Lv Hr := place.high
   refine ⟨h.lookup.keepImage caps table.toDel keepPool keep1 keep2 zero, ?_,
     h.root.keepImage table.toDel caps (fun p hp o ho h8 => Or.inl (keepPool p hp o ho h8)), ?_, ?_, h.heap⟩
   · intro x hx p a va hm
@@ -213,6 +211,17 @@ theorem S1aR2Core.keepImage (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s
     exact h.stage1.keepZ includePool place.tables (by simp) mem.vsz
   · rw [table.poolSet_eq (Pp := Pp)]
     exact h.stage2.keep includePool place.granules place.stage2 mem.vsz keepHeader
+
+/-- A fixed VSpace layout and the same table caps, possibly in different slots,
+preserve the entire R2 bundle. -/
+theorem S1aR2Core.keepImage (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
+    (base : L.ksb s' = L.ksb s) (mem : VsKeep st (L.ksb s) Pt s s')
+    (caps : R2CapImage st OS s s')
+    (zero : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' :=
+  h.keepImageActive ⟨fun _ hp => place.pools hp.1, place.tables, place.granules,
+    { place.high with pp := fun p hp => place.high.pp p hp.1 }, place.stage2⟩ base mem caps zero
 
 end frame
 
