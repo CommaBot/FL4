@@ -233,11 +233,15 @@ theorem fl4PreemptionPath_eq_l4v
   simp only [fl4PreemptionPath, preemptionPath, fl4CheckBudget_eq_l4v limit minimum cap conversion,
     fl4ChargeWithoutTimeout_eq_l4v _ limit minimum cap conversion]
 
+/-- The single preemption handler used by the serial dispatcher. -/
+def fl4SettleDispatch (pending : SMonad Z Unit) (body : PMonad Z Unit) : SMonad Z Unit :=
+  NonDetE.catch body fun _ => fl4PreemptionPath pending
+
 /-- The serial core entry runs the preemption tail on an exceptional
 invocation result and finishes once. -/
 def fl4CallSerial (limit : Nat) (timer : State Z → Fl4TimerView)
     (pending : SMonad Z Unit) (body : PMonad Z Unit) : SMonad Z Unit := do
-  NonDetE.catch body fun _ => fl4PreemptionPath pending
+  fl4SettleDispatch pending body
   fl4Finish limit timer
 
 /-- The API body has one entry budget check. -/
@@ -263,6 +267,18 @@ theorem fl4VmFault_eq_masked (addr esr : Word) (width : esr &&& mask 32 = esr) :
       .archFault (.vmFault addr [if (esr >>> 26) &&& 63 = 32 then 1 else 0, esr &&& mask 32]) := by
   rw [width]
   rfl
+
+/-- The native synchronous slow vector uses the full shifted ESR to
+choose FAR, the saved ELR, or the full-word UserException payload. -/
+def fl4NativeSyncFault (esr far elr : Word) : Fault :=
+  if esr >>> 26 = 0x24 then fl4VmFault far esr
+  else if esr >>> 26 = 0x20 then fl4VmFault elr esr
+  else .userException esr 0
+
+theorem fl4UserException_eq_masked (number code : Word)
+    (numberWidth : number &&& mask 32 = number) (codeWidth : code &&& mask 28 = code) :
+    Fault.userException number code = .userException (number &&& mask 32) (code &&& mask 28) := by
+  rw [numberWidth, codeWidth]
 
 /-- An accepted IRQ uses the already observed interrupt and the plain
 budget check. IRQ service continues even when the budget check fails. -/
