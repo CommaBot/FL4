@@ -1137,3 +1137,6 @@ import Fl4ProofsA64.P3.TcbInvokeTlsPostA
 import Fl4ProofsA64.P3.TcbInvokeBufferA
 import Fl4ProofsA64.P3.TcbInvokeBufferCheckA
 import Fl4ProofsA64.P3.TcbInvokeRegOrderA
+import Fl4ProofsA64.P3.TcbInvokeWriteLoopsA
+import Fl4ProofsA64.P3.TcbInvokeWriteSpecA
+import Fl4ProofsA64.P3.TcbInvokeWriteStepA
