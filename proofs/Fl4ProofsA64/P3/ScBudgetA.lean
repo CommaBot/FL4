@@ -7,8 +7,8 @@ FL4's AArch64 `sporadic::budget_check` and its two loops are the x86 text (extra
 with `RingAtA` / `schedUsedLA` / `chargeLA` (`P3/ScRingA`) and the SC named `p` (= `scNameA m sc` at the use):
 * `lsum` / `Pos` (x86 `lsum` / `Pos`): only the refill amounts matter for the simulation; they are positive (each
   round consumes usage, FL4's fuel `U64::MAX` never runs out) and their sum is fixed and below `2 ^ 64`.
-* **`loop0_refinesA`** (x86 `loop0_refines`): `budget_check_loop0` is `handle_overrun`.
-* **`loop1_refinesA`** (x86 `loop1_refines`): `budget_check_loop1` is `head_insufficient_loop`.
+* **`loop0_refinesWithA`** (x86 `loop0_refines`): `budget_check_loop0` is `handle_overrun`.
+* **`loop1_refinesWithA`** (x86 `loop1_refines`): `budget_check_loop1` is `head_insufficient_loop`.
 * **`budget_check_refinesA`** (x86 `budget_check_refines`): the whole `budget_check` of the current SC is
   `refill_budget_check`, with a single spec outcome; `ScStateRelA` and `ScPlacedA` hold after, FL4 writes inside the
   SC's object, and `BudgetPostA` (x86 `BudgetPost`) describes the new refills.
@@ -20,6 +20,7 @@ round-robin (`hrr`, seL4 asserts it); its amounts are positive, sum below `2 ^ 6
 (`hmrt` / `hmb`, x86's platform facts; `hmb` is gen 1's, both to move into the `[P]` platform record at the join).
 -/
 import Fl4ProofsA64.P3.ScRingA
+import Fl4SpecA64.Ext.SchedBudget
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -114,10 +115,18 @@ abbrev specAtA (σ : Fl4SpecA64.State Unit) (p : Fl4SpecA64.ObjRef) (sc : U64) (
 /-! ## The overrun loop -/
 
 /-- **The overrun loop refines `handle_overrun`** (x86 `loop0_refines`). -/
-theorem loop0_refinesA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {sc : U64}
+theorem headRefillOverrunWith_eqA (limit : Fl4SpecA64.Ticks)
+    {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.SchedContext} {n : Nat}
+    {u : Fl4SpecA64.Ticks} (hk : σ.kheap p = some (.schedContext x n)) (hne : x.scRefills ≠ []) :
+    Fl4SpecA64.headRefillOverrunWith (Z := Unit) limit p u σ =
+      some (decide ((Fl4SpecA64.refillHd x).rAmount ≤ u ∧ (Fl4SpecA64.refillHd x).rTime < limit)) := by
+  show Option.bind (Fl4SpecA64.readRefillHead p σ) (fun _ => Fl4Spec.Lookup.oreturn _ σ) = _
+  rw [readRefillHead_eqA hk hne]; rfl
+
+theorem loop0_refinesWithA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {sc : U64}
     {x : Fl4SpecA64.SchedContext} {n : Nat}
     (hk : σ0.kheap p = some (.schedContext x n)) (hx : ScRel1A st s0 sc x n)
-    (mrt period : U64) (hmrt : mrt.bv = Fl4SpecA64.MAX_RELEASE_TIME) (hper : L.rperiod s0 sc = period)
+    (limit : Fl4SpecA64.Ticks) (mrt period : U64) (hmrt : mrt.bv = limit) (hper : L.rperiod s0 sc = period)
     (hpos : PosA (L.refills s0 sc)) (hsum : lsumA (L.refills s0 sc) < 2 ^ 64)
     (usage fuel : U64) (hu : usage.val ≤ fuel.val) :
     sporadic.budget_check_loop0 st s0 sc mrt period usage fuel ⦃ s1 u1 =>
@@ -125,7 +134,7 @@ theorem loop0_refinesA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.Ob
       lsumA (LawfulStore.refills (st := st) s1 sc) = lsumA (L.refills s0 sc) ∧
       ¬ (((LawfulStore.refills (st := st) s1 sc).headD zRA).amount ≤ u1 ∧
         ((LawfulStore.refills (st := st) s1 sc).headD zRA).time < mrt) ∧
-      Fl4SpecA64.handleOverrun (Z := Unit) p usage.bv σ0 =
+      Fl4SpecA64.handleOverrunWith (Z := Unit) limit p usage.bv σ0 =
         ({(u1.bv, specAtA (st := st) σ0 p sc x n s1)}, False) ⦄ := by
   have hkk : ∀ s : S, (specAtA (st := st) σ0 p sc x n s).kheap p =
       some (.schedContext { x with scRefills := (L.refills s sc).map toRefillA } n) := fun s => updKSc_same _ _ _
@@ -137,8 +146,8 @@ theorem loop0_refinesA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.Ob
   apply loop.spec_decr_nat (measure := fun y => y.2.2.val)
     (inv := fun y => RingAtA st s0 y.1 sc n ∧ PosA (L.refills y.1 sc) ∧
       lsumA (L.refills y.1 sc) = lsumA (L.refills s0 sc) ∧ y.2.1.val ≤ y.2.2.val ∧
-      Fl4SpecA64.handleOverrun (Z := Unit) p usage.bv σ0 =
-        Fl4SpecA64.handleOverrun (Z := Unit) p y.2.1.bv (specAtA (st := st) σ0 p sc x n y.1))
+      Fl4SpecA64.handleOverrunWith (Z := Unit) limit p usage.bv σ0 =
+        Fl4SpecA64.handleOverrunWith (Z := Unit) limit p y.2.1.bv (specAtA (st := st) σ0 p sc x n y.1))
   · rintro ⟨x0, x1, x2⟩ ⟨hR, hP, hS, hle, hsp⟩
     dsimp only at hR hP hS hle hsp
     have hW := hR.wf
@@ -148,18 +157,18 @@ theorem loop0_refinesA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.Ob
     have hdm : hd ∈ L.refills x0 sc := by
       obtain ⟨a, l, e⟩ := List.exists_cons_of_ne_nil hne; rw [hhd, e]; exact List.mem_cons_self
     have hpos0 := hP hd hdm
-    have hC : Fl4SpecA64.the (Fl4SpecA64.headRefillOverrun (Z := Unit) p x1.bv
+    have hC : Fl4SpecA64.the (Fl4SpecA64.headRefillOverrunWith (Z := Unit) limit p x1.bv
         (specAtA (st := st) σ0 p sc x n x0)) = true ↔ (hd.amount ≤ x1 ∧ hd.time < mrt) := by
-      rw [headRefillOverrun_eqA (hkk x0) hne', refillHd_mapA rfl hne, the_someA, decide_eq_true_iff, ← hhd]
+      rw [headRefillOverrunWith_eqA limit (hkk x0) hne', refillHd_mapA rfl hne, the_someA, decide_eq_true_iff, ← hhd]
       simp only [toRefillA, ← u64_le_bvA, ← hmrt, ← u64_lt_bvA]
     have fin : ¬ (hd.amount ≤ x1 ∧ hd.time < mrt) →
         RingAtA st s0 x0 sc n ∧ PosA (L.refills x0 sc) ∧ lsumA (L.refills x0 sc) = lsumA (L.refills s0 sc) ∧
         ¬ (((L.refills x0 sc).headD zRA).amount ≤ x1 ∧ ((L.refills x0 sc).headD zRA).time < mrt) ∧
-        Fl4SpecA64.handleOverrun (Z := Unit) p usage.bv σ0 =
+        Fl4SpecA64.handleOverrunWith (Z := Unit) limit p usage.bv σ0 =
           ({(x1.bv, specAtA (st := st) σ0 p sc x n x0)}, False) :=
       fun hnc => ⟨hR, hP, hS, hnc, by
-        rw [hsp]; unfold Fl4SpecA64.handleOverrun
-        exact wl_doneSc (C := fun usage s => Fl4SpecA64.the (Fl4SpecA64.headRefillOverrun (Z := Unit) p usage s) = true)
+        rw [hsp]; unfold Fl4SpecA64.handleOverrunWith
+        exact wl_doneSc (C := fun usage s => Fl4SpecA64.the (Fl4SpecA64.headRefillOverrunWith (Z := Unit) limit p usage s) = true)
           (B := fun usage => Fl4SpecA64.chargeEntireHeadRefill p usage) (fun h => hnc (hC.1 h))⟩
     unfold sporadic.budget_check_loop0.body
     refine WP.spec_bind (sporadic.head.spec _ _) ?_
@@ -187,27 +196,27 @@ theorem loop0_refinesA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.Ob
             have hA' : hd.amount.val ≤ x1.val := by rw [UScalar.le_equiv] at hA; exact hA
             have hu1 : (core.num.U64.wrapping_sub x1 hd.amount).val = x1.val - hd.amount.val := wsub_val hA'
             have hspc := chargeEntire_eqA (hkk x0) rfl hne (per := period) hper' x1.bv
-            have hstep : Fl4SpecA64.handleOverrun (Z := Unit) p x1.bv (specAtA (st := st) σ0 p sc x n x0) =
-                Fl4SpecA64.handleOverrun (Z := Unit) p (x1.bv - (toRefillA hd).rAmount)
+            have hstep : Fl4SpecA64.handleOverrunWith (Z := Unit) limit p x1.bv (specAtA (st := st) σ0 p sc x n x0) =
+                Fl4SpecA64.handleOverrunWith (Z := Unit) limit p (x1.bv - (toRefillA hd).rAmount)
                   (updKSc σ0 p (.schedContext
                     { x with scRefills := (chargeLA x.scRefillMax period (L.refills x0 sc)).map toRefillA } n)) := by
-              unfold Fl4SpecA64.handleOverrun
+              unfold Fl4SpecA64.handleOverrunWith
               rw [wl_stepSc (C := fun usage s =>
-                  Fl4SpecA64.the (Fl4SpecA64.headRefillOverrun (Z := Unit) p usage s) = true)
+                  Fl4SpecA64.the (Fl4SpecA64.headRefillOverrunWith (Z := Unit) limit p usage s) = true)
                 (B := fun usage => Fl4SpecA64.chargeEntireHeadRefill p usage) (hC.2 ⟨hA, hT⟩) hspc, updKSc_updKSc]
             have hcont : ∀ s1 : S, RingAtA st s0 s1 sc n →
                 L.refills s1 sc = chargeLA x.scRefillMax period (L.refills x0 sc) →
                 PosA (L.refills s1 sc) → lsumA (L.refills s1 sc) = lsumA (L.refills s0 sc) →
                 RingAtA st s0 s1 sc n ∧ PosA (L.refills s1 sc) ∧ lsumA (L.refills s1 sc) = lsumA (L.refills s0 sc) ∧
                   (core.num.U64.wrapping_sub x1 hd.amount).val ≤ fuel1.val ∧
-                  Fl4SpecA64.handleOverrun (Z := Unit) p usage.bv σ0 = Fl4SpecA64.handleOverrun (Z := Unit) p
+                  Fl4SpecA64.handleOverrunWith (Z := Unit) limit p usage.bv σ0 = Fl4SpecA64.handleOverrunWith (Z := Unit) limit p
                     (core.num.U64.wrapping_sub x1 hd.amount).bv (specAtA (st := st) σ0 p sc x n s1) ∧
                   fuel1.val < x2.val := by
               intro s1 h1 hl1 hp1 hs1
               refine ⟨h1, hp1, hs1, ?_, ?_, ?_⟩
               · rw [hu1, fuel1_post]; omega
               · rw [hsp, hstep, core.num.U64.wrapping_sub_bv_eq]
-                show _ = Fl4SpecA64.handleOverrun (Z := Unit) p _
+                show _ = Fl4SpecA64.handleOverrunWith (Z := Unit) limit p _
                   (updKSc σ0 p (.schedContext { x with scRefills := (L.refills s1 sc).map toRefillA } n))
                 rw [hl1]; rfl
               · rw [fuel1_post]
@@ -281,10 +290,10 @@ theorem loop0_refinesA {s0 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.Ob
 
 /-! ## The insufficient-head loop -/
 
-theorem refillHeadInsufficient_eqA {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef}
+theorem refillHeadInsufficientWith_eqA (minimum : Fl4SpecA64.Ticks) {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef}
     {x : Fl4SpecA64.SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n)) (hne : x.scRefills ≠ []) :
-    Fl4SpecA64.refillHeadInsufficient (Z := Unit) p σ =
-      some (decide ((Fl4SpecA64.refillHd x).rAmount < Fl4SpecA64.MIN_BUDGET)) := by
+    Fl4SpecA64.refillHeadInsufficientWith (Z := Unit) minimum p σ =
+      some (decide ((Fl4SpecA64.refillHd x).rAmount < minimum)) := by
   show Option.bind (Fl4SpecA64.readRefillHead p σ) (fun h => Fl4Spec.Lookup.oreturn _ σ) = _
   rw [readRefillHead_eqA hk hne]; rfl
 
@@ -312,16 +321,16 @@ theorem mergeNH_eqA {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl
 
 /-- **The insufficient-head loop refines `head_insufficient_loop`** (x86 `loop1_refines`), for positive amounts
 whose sum is at least the minimum budget. -/
-theorem loop1_refinesA {s0 s1 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {sc : U64}
+theorem loop1_refinesWithA {s0 s1 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {sc : U64}
     {x : Fl4SpecA64.SchedContext} {n : Nat}
     (h1 : RingAtA st s0 s1 sc n) (hpos : PosA (L.refills s1 sc)) (hsum : lsumA (L.refills s1 sc) < 2 ^ 64)
-    (mb : U64) (hmb : mb.bv = Fl4SpecA64.MIN_BUDGET) (hmin : mb.val ≤ lsumA (L.refills s1 sc))
+    (minimum : Fl4SpecA64.Ticks) (mb : U64) (hmb : mb.bv = minimum) (hmin : mb.val ≤ lsumA (L.refills s1 sc))
     (fuel2 : U64) (hf : (L.refills s1 sc).length ≤ fuel2.val) :
     sporadic.budget_check_loop1 st s1 sc mb fuel2 ⦃ s2 => RingAtA st s0 s2 sc n ∧
       PosA (LawfulStore.refills (st := st) s2 sc) ∧
       lsumA (LawfulStore.refills (st := st) s2 sc) = lsumA (L.refills s1 sc) ∧
       ¬ ((LawfulStore.refills (st := st) s2 sc).headD zRA).amount < mb ∧
-      Fl4SpecA64.headInsufficientLoop (Z := Unit) p (specAtA (st := st) σ0 p sc x n s1) =
+      Fl4SpecA64.headInsufficientLoopWith (Z := Unit) minimum p (specAtA (st := st) σ0 p sc x n s1) =
         ({((), specAtA (st := st) σ0 p sc x n s2)}, False) ⦄ := by
   have hkk : ∀ s : S, (specAtA (st := st) σ0 p sc x n s).kheap p =
       some (.schedContext { x with scRefills := (L.refills s sc).map toRefillA } n) := fun s => updKSc_same _ _ _
@@ -329,24 +338,24 @@ theorem loop1_refinesA {s0 s1 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64
   apply loop.spec_decr_nat (measure := fun y => y.2.val)
     (inv := fun y => RingAtA st s0 y.1 sc n ∧ PosA (L.refills y.1 sc) ∧
       lsumA (L.refills y.1 sc) = lsumA (L.refills s1 sc) ∧ (L.refills y.1 sc).length ≤ y.2.val ∧
-      Fl4SpecA64.headInsufficientLoop (Z := Unit) p (specAtA (st := st) σ0 p sc x n s1) =
-        Fl4SpecA64.headInsufficientLoop (Z := Unit) p (specAtA (st := st) σ0 p sc x n y.1))
+      Fl4SpecA64.headInsufficientLoopWith (Z := Unit) minimum p (specAtA (st := st) σ0 p sc x n s1) =
+        Fl4SpecA64.headInsufficientLoopWith (Z := Unit) minimum p (specAtA (st := st) σ0 p sc x n y.1))
   · rintro ⟨x0, x1⟩ ⟨hR, hP, hS, hle, hsp⟩
     dsimp only at hR hP hS hle hsp
     have hW := hR.wf
     have hne := refills_neL hW
     have hne' : ((L.refills x0 sc).map toRefillA) ≠ [] := by simpa using hne
     set hd := (L.refills x0 sc).headD zRA with hhd
-    have hC : Fl4SpecA64.the (Fl4SpecA64.refillHeadInsufficient (Z := Unit) p
+    have hC : Fl4SpecA64.the (Fl4SpecA64.refillHeadInsufficientWith (Z := Unit) minimum p
         (specAtA (st := st) σ0 p sc x n x0)) = true ↔ hd.amount < mb := by
-      rw [refillHeadInsufficient_eqA (hkk x0) hne', refillHd_mapA rfl hne, the_someA, decide_eq_true_iff, ← hhd]
+      rw [refillHeadInsufficientWith_eqA minimum (hkk x0) hne', refillHd_mapA rfl hne, the_someA, decide_eq_true_iff, ← hhd]
       simp only [toRefillA, ← hmb, ← u64_lt_bvA]
     have fin : ¬ hd.amount < mb → RingAtA st s0 x0 sc n ∧ PosA (L.refills x0 sc) ∧
         lsumA (L.refills x0 sc) = lsumA (L.refills s1 sc) ∧ ¬ ((L.refills x0 sc).headD zRA).amount < mb ∧
-        Fl4SpecA64.headInsufficientLoop (Z := Unit) p (specAtA (st := st) σ0 p sc x n s1) =
+        Fl4SpecA64.headInsufficientLoopWith (Z := Unit) minimum p (specAtA (st := st) σ0 p sc x n s1) =
           ({((), specAtA (st := st) σ0 p sc x n x0)}, False) := fun hnc => ⟨hR, hP, hS, by rw [← hhd]; exact hnc, by
-      rw [hsp]; unfold Fl4SpecA64.headInsufficientLoop
-      exact wl_doneSc (C := fun _ s => Fl4SpecA64.the (Fl4SpecA64.refillHeadInsufficient (Z := Unit) p s) = true)
+      rw [hsp]; unfold Fl4SpecA64.headInsufficientLoopWith
+      exact wl_doneSc (C := fun _ s => Fl4SpecA64.the (Fl4SpecA64.refillHeadInsufficientWith (Z := Unit) minimum p s) = true)
         (B := fun _ => Fl4SpecA64.mergeNonoverlappingHeadRefill p) (fun h => hnc (hC.1 h))⟩
     unfold sporadic.budget_check_loop1.body
     refine WP.spec_bind (sporadic.head.spec _ _) ?_
@@ -411,8 +420,8 @@ theorem loop1_refinesA {s0 s1 : S} {σ0 : Fl4SpecA64.State Unit} {p : Fl4SpecA64
           · rw [hl3', e, fuel21_post]; rw [e] at hle
             simp only [mergeLA, List.tail_cons, List.length_cons] at hle ⊢
             omega
-          · rw [hsp]; unfold Fl4SpecA64.headInsufficientLoop
-            rw [wl_stepSc (C := fun _ s => Fl4SpecA64.the (Fl4SpecA64.refillHeadInsufficient (Z := Unit) p s) = true)
+          · rw [hsp]; unfold Fl4SpecA64.headInsufficientLoopWith
+            rw [wl_stepSc (C := fun _ s => Fl4SpecA64.the (Fl4SpecA64.refillHeadInsufficientWith (Z := Unit) minimum p s) = true)
               (B := fun _ => Fl4SpecA64.mergeNonoverlappingHeadRefill p) (hC.2 hlt)
               (mergeNH_eqA (hkk x0) rfl (by rw [e]; simp)), updKSc_updKSc]
             show _ = Fl4Spec.NonDet.whileLoop _ _ ()
@@ -434,21 +443,21 @@ end
 /-! ## `refill_budget_check` (x86 `ScBudgetTop`) -/
 
 /-- The spec's `refill_budget_check` after `handle_overrun` (x86 `specTail`). -/
-def specTailA (scPtr : Fl4SpecA64.ObjRef) (usage' : Fl4SpecA64.Ticks) : Fl4SpecA64.SMonad Unit Unit := do
+def specTailWithA (limit minimum : Fl4SpecA64.Ticks) (scPtr : Fl4SpecA64.ObjRef) (usage' : Fl4SpecA64.Ticks) : Fl4SpecA64.SMonad Unit Unit := do
   let head ← Fl4SpecA64.getRefillHead scPtr
-  Fl4Spec.NonDet.when (usage' > 0 ∧ head.rTime < Fl4SpecA64.MAX_RELEASE_TIME) <| do
+  Fl4Spec.NonDet.when (usage' > 0 ∧ head.rTime < limit) <| do
     let sc ← Fl4SpecA64.getSchedContext scPtr
     let used ← pure { rTime := head.rTime + sc.scPeriod, rAmount := usage' : Fl4SpecA64.Refill }
     Fl4SpecA64.updateRefillHd scPtr fun r => { r with rAmount := head.rAmount - usage' }
     Fl4SpecA64.updateRefillHd scPtr fun r => { r with rTime := head.rTime + usage' }
     Fl4SpecA64.scheduleUsed scPtr used
-  Fl4SpecA64.headInsufficientLoop scPtr
+  Fl4SpecA64.headInsufficientLoopWith minimum scPtr
 
-theorem refillBudgetCheck_eqA {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.SchedContext}
+theorem refillBudgetCheckWith_eqA (limit minimum : Fl4SpecA64.Ticks) {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.SchedContext}
     {n : Nat} (hcur : σ.curSc = p) (hk : σ.kheap p = some (.schedContext x n)) (hrr : x.scPeriod ≠ 0)
     (u : Fl4SpecA64.Ticks) :
-    Fl4SpecA64.refillBudgetCheck (Z := Unit) u σ = (Fl4SpecA64.handleOverrun p u >>= fun u' => specTailA p u') σ := by
-  unfold Fl4SpecA64.refillBudgetCheck
+    Fl4SpecA64.refillBudgetCheckWith (Z := Unit) limit minimum u σ = (Fl4SpecA64.handleOverrunWith limit p u >>= fun u' => specTailWithA limit minimum p u') σ := by
+  unfold Fl4SpecA64.refillBudgetCheckWith
   rw [nd_gets_bindSc, hcur, nd_bind_oneSc (isRoundRobin_eqA hk),
     nd_bind_oneSc (assert_trueSc (by simpa using hrr) σ)]
   rfl
@@ -479,27 +488,29 @@ theorem postBody_eqA {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {y : F
 
 /-- What `refill_budget_check` leaves (x86 `BudgetPost`): the SC at `p` with new refills, non-empty, positive,
 summing below `2 ^ 64`, the head holding at least `MIN_BUDGET`. -/
-def BudgetPostA (σ σ' : Fl4SpecA64.State Unit) (p : Fl4SpecA64.ObjRef) : Prop :=
+def BudgetPostWithA (minimum : Fl4SpecA64.Ticks) (σ σ' : Fl4SpecA64.State Unit) (p : Fl4SpecA64.ObjRef) : Prop :=
   ∀ y m, σ.kheap p = some (.schedContext y m) → ∃ y', σ' = updKSc σ p (.schedContext y' m) ∧
     y' = { y with scRefills := y'.scRefills } ∧ y'.scRefills ≠ [] ∧
     (∀ r ∈ y'.scRefills, 0 < r.rAmount.toNat) ∧ (y'.scRefills.map fun r => r.rAmount.toNat).sum < 2 ^ 64 ∧
-    Fl4SpecA64.MIN_BUDGET ≤ (Fl4SpecA64.refillHd y').rAmount
+    minimum ≤ (Fl4SpecA64.refillHd y').rAmount
+
+abbrev BudgetPostA := BudgetPostWithA Fl4SpecA64.MIN_BUDGET
 
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
 /-- **`budget_check` refines `refill_budget_check`** (x86 `budget_check_refines`, on `ScStateRelA`). -/
-theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A)
+theorem budget_check_refinesWithA (limit minimum : Fl4SpecA64.Ticks) {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A)
     {σ : Fl4SpecA64.State Unit} (h : ScStateRelA st C m s σ) (P : ScPlacedA th ksb C m σ) {sc : U64}
     (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc) (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true)
-    (hmrt : sporadic.max_release_time ar a ⦃ mrt => mrt.bv = Fl4SpecA64.MAX_RELEASE_TIME ⦄)
-    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hmrt : sporadic.max_release_time ar a ⦃ mrt => mrt.bv = limit ⦄)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = minimum ⦄)
     (hrr : L.rperiod s sc ≠ 0#u64) (hpos : PosA (L.refills s sc)) (hsum : lsumA (L.refills s sc) < 2 ^ 64)
-    (hmin : Fl4SpecA64.MIN_BUDGET.toNat ≤ lsumA (L.refills s sc)) (usage : U64) :
-    sporadic.budget_check st ar s a usage ⦃ s' => ∃ σ', Fl4SpecA64.refillBudgetCheck (Z := Unit) usage.bv σ =
+    (hmin : minimum.toNat ≤ lsumA (L.refills s sc)) (usage : U64) :
+    sporadic.budget_check st ar s a usage ⦃ s' => ∃ σ', Fl4SpecA64.refillBudgetCheckWith (Z := Unit) limit minimum usage.bv σ =
       ({((), σ')}, False) ∧ ScStateRelA st C m s' σ' ∧ ScPlacedA th ksb C m σ' ∧ WritesIn st s s' (ScObjA sc n) ∧
-      BudgetPostA σ σ' (scNameA m sc) ⦄ := by
+      BudgetPostWithA minimum σ σ' (scNameA m sc) ∧ RingAtA st s s' sc n ⦄ := by
   obtain ⟨x', n', hk', hxw⟩ := h.sc sc hc
   rw [hk] at hk'; cases hk'
   have hx := hxw.strong ha
@@ -507,7 +518,7 @@ theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : F
     rw [hx.period]; intro e; exact hrr (eq_of_bv (by rw [e]; rfl))
   have hkk : ∀ s' : S, (specAtA (st := st) σ (scNameA m sc) sc x n s').kheap (scNameA m sc) =
       some (.schedContext { x with scRefills := (L.refills s' sc).map toRefillA } n) := fun s' => updKSc_same _ _ _
-  have hspec := refillBudgetCheck_eqA (σ := σ) hcur hk hrr' usage.bv
+  have hspec := refillBudgetCheckWith_eqA limit minimum (σ := σ) hcur hk hrr' usage.bv
   unfold sporadic.budget_check
   refine WP.spec_bind (LawfulStore.cur_cpu_spec s) ?_
   rintro i rfl
@@ -520,7 +531,7 @@ theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : F
   rintro period period_post
   have hu : usage.val ≤ layout.WALK_FUEL.val := by
     have := usage.hBounds; rw [walk_fuel_val]; simp [U64.size] at this ⊢; omega
-  refine WP.spec_bind (loop0_refinesA hk hx mrt period hmrt' period_post.symm hpos hsum usage _ hu) ?_
+  refine WP.spec_bind (loop0_refinesWithA hk hx limit mrt period hmrt' period_post.symm hpos hsum usage _ hu) ?_
   rintro ⟨s1, u1⟩ ⟨hR1, hP1, hS1, hex, hov⟩
   have hW1 := hR1.wf
   have hne1 := refills_neL hW1
@@ -533,14 +544,14 @@ theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : F
   generalize hhd : (L.refills s1 sc).headD zRA = hd at *
   have hq : hd = q := by rw [← hhd, e]; rfl
   have hdm : hd ∈ L.refills s1 sc := by rw [hq, e]; exact List.mem_cons_self
-  have hcond : (u1.bv > 0 ∧ (toRefillA hd).rTime < Fl4SpecA64.MAX_RELEASE_TIME) ↔ (u1 > 0#u64 ∧ hd.time < mrt) := by
+  have hcond : (u1.bv > 0 ∧ (toRefillA hd).rTime < limit) ↔ (u1 > 0#u64 ∧ hd.time < mrt) := by
     simp only [toRefillA, ← hmrt', ← u64_lt_bvA, GT.gt]
     rw [u64_lt_bvA]; rfl
   -- the charge after the overrun loop
   refine WP.spec_bind (Pₘ := fun s2 => RingAtA st s s2 sc n ∧ PosA (L.refills s2 sc) ∧
       lsumA (L.refills s2 sc) = lsumA (L.refills s sc) ∧
-      specTailA (scNameA m sc) u1.bv (specAtA (st := st) σ (scNameA m sc) sc x n s1) =
-        Fl4SpecA64.headInsufficientLoop (Z := Unit) (scNameA m sc)
+      specTailWithA limit minimum (scNameA m sc) u1.bv (specAtA (st := st) σ (scNameA m sc) sc x n s1) =
+        Fl4SpecA64.headInsufficientLoopWith (Z := Unit) minimum (scNameA m sc)
           (specAtA (st := st) σ (scNameA m sc) sc x n s2)) ?_ ?_
   · by_cases hc1 : u1 > 0#u64 ∧ hd.time < mrt
     · have hgt : hd.amount > u1 := by
@@ -575,19 +586,19 @@ theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : F
         · exact hP1 r (by rw [e]; exact List.mem_cons_of_mem _ hr)
       · rw [hl4, hl3', lsum_schedUsedLA (by simp) hno, lsumA_cons, ← hS1, hS1']
         simp only; omega
-      · unfold specTailA
+      · unfold specTailWithA
         rw [nd_bind_oneSc (getRefillHead_eqA (hkk s1) hne1'), refillHd_mapA rfl hne1, hhd, Fl4Spec.NonDet.when,
           if_pos (hcond.2 hc1), nd_bind_oneSc (postBody_eqA (hkk s1) (hd := q) (tl := l) (by rw [e])
             (per := period) (by rw [hx.period, period_post]) (toRefillA hd) (by rw [hq]) u1), updKSc_updKSc]
-        show Fl4SpecA64.headInsufficientLoop (scNameA m sc)
+        show Fl4SpecA64.headInsufficientLoopWith minimum (scNameA m sc)
             (updKSc σ (scNameA m sc) (.schedContext { x with scRefills := _ } n)) =
-          Fl4SpecA64.headInsufficientLoop (scNameA m sc)
+          Fl4SpecA64.headInsufficientLoopWith minimum (scNameA m sc)
             (updKSc σ (scNameA m sc) (.schedContext { x with scRefills := (L.refills s4 sc).map toRefillA } n))
         rw [hl4, hl3', hR3.mx, hx.max, i2_post, i3_post, i4_post, hq]
-    · have hfin : specTailA (scNameA m sc) u1.bv (specAtA (st := st) σ (scNameA m sc) sc x n s1) =
-          Fl4SpecA64.headInsufficientLoop (Z := Unit) (scNameA m sc)
+    · have hfin : specTailWithA limit minimum (scNameA m sc) u1.bv (specAtA (st := st) σ (scNameA m sc) sc x n s1) =
+          Fl4SpecA64.headInsufficientLoopWith (Z := Unit) minimum (scNameA m sc)
             (specAtA (st := st) σ (scNameA m sc) sc x n s1) := by
-        unfold specTailA
+        unfold specTailWithA
         rw [nd_bind_oneSc (getRefillHead_eqA (hkk s1) hne1'), refillHd_mapA rfl hne1, hhd, Fl4Spec.NonDet.when,
           if_neg (fun h => hc1 (hcond.1 h))]
         exact nd_pure_bindSc _ _ _
@@ -607,12 +618,12 @@ theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : F
       have h1 := hR2.wf.size_le; have h2 := hR2.wf.le_abs
       have h3 := absMax_lt (n + Fl4SpecA64.minSchedContextBits)
       rw [fuel2_post, refills_lengthA, wadd_val (by rw [i2_post]; simp; omega), i2_post]; simp; omega
-    have hmbv : mb.val = Fl4SpecA64.MIN_BUDGET.toNat := by rw [← hmb']; rfl
-    refine WP.spec_mono (loop1_refinesA (σ0 := σ) (p := scNameA m sc) (x := x) hR2 hP2 (by rw [hS2]; exact hsum) mb
+    have hmbv : mb.val = minimum.toNat := by rw [← hmb']; rfl
+    refine WP.spec_mono (loop1_refinesWithA (σ0 := σ) (p := scNameA m sc) (x := x) hR2 hP2 (by rw [hS2]; exact hsum) minimum mb
       hmb' (by rw [hS2, hmbv]; exact hmin) fuel2 hf2) ?_
     rintro s3 ⟨hR3, hp3, hs3, hm3, hl⟩
     obtain ⟨hS3, hP3, hw3⟩ := h.ringAtA P hc hk hx hR3
-    refine ⟨_, by rw [hspec, nd_bind_oneSc hov, ht2, hl], hS3, hP3, hw3, fun y m' hy => ?_⟩
+    refine ⟨_, by rw [hspec, nd_bind_oneSc hov, ht2, hl], hS3, hP3, hw3, (fun y m' hy => ?_), hR3⟩
     rw [hk] at hy; cases hy
     have hne3 := refills_neL hR3.wf
     refine ⟨_, rfl, rfl, by simpa using hne3, fun r hr => ?_, ?_, ?_⟩
@@ -627,6 +638,25 @@ theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : F
       rw [u64_lt_bvA] at hm3
       show mb.bv ≤ q.amount.bv
       rw [BitVec.le_def]; rw [BitVec.lt_def] at hm3; omega
+
+
+/-- The fixed-constant variant used by the existing l4v refinement. -/
+theorem budget_check_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A)
+    {σ : Fl4SpecA64.State Unit} (h : ScStateRelA st C m s σ) (P : ScPlacedA th ksb C m σ) {sc : U64}
+    (hcs : L.cscW s = sc) (hcur : σ.curSc = scNameA m sc) (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat}
+    (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true)
+    (hmrt : sporadic.max_release_time ar a ⦃ mrt => mrt.bv = Fl4SpecA64.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
+    (hrr : L.rperiod s sc ≠ 0#u64) (hpos : PosA (L.refills s sc)) (hsum : lsumA (L.refills s sc) < 2 ^ 64)
+    (hmin : Fl4SpecA64.MIN_BUDGET.toNat ≤ lsumA (L.refills s sc)) (usage : U64) :
+    sporadic.budget_check st ar s a usage ⦃ s' => ∃ σ', Fl4SpecA64.refillBudgetCheck (Z := Unit) usage.bv σ =
+      ({((), σ')}, False) ∧ ScStateRelA st C m s' σ' ∧ ScPlacedA th ksb C m σ' ∧ WritesIn st s s' (ScObjA sc n) ∧
+      BudgetPostA σ σ' (scNameA m sc) ⦄ := by
+  refine WP.spec_mono
+    (budget_check_refinesWithA Fl4SpecA64.MAX_RELEASE_TIME Fl4SpecA64.MIN_BUDGET
+      a h P hcs hcur hc hk ha hmrt hmb hrr hpos hsum hmin usage) ?_
+  rintro s' ⟨σ', he, hrel, hplaced, hw, hp, _⟩
+  exact ⟨σ', he, hrel, hplaced, hw, hp⟩
 
 end
 

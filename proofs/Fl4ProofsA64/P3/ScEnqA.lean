@@ -83,15 +83,15 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 /-! ## Writes inside a queue footprint -/
 
 /-- **`SchedSRA` after a step writing inside a queue footprint** (module docstring; x86 `SchedRel.qstep`'s frame). -/
-theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
-    (H : SchedSRA st Z m κ s σ) {W : List U64} {c t : U64} (hW : ∀ w ∈ W, w ∈ Z.T) (hc : c ∈ Z.Cs) (ht : t ∈ Z.T)
+theorem SchedSRN.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {W : List U64} {c t : U64} (hW : ∀ w ∈ W, w ∈ Z.T) (hc : c ∈ Z.Cs) (ht : t ∈ Z.T)
     (hw : WritesIn st s s' (L.QFoot s W c (136 ≤ ·) t)) {Q' : U64 → U64 → List U64}
     (hk : σ'.kheap = σ.kheap) (hfix : SFixA σ σ') (hact : σ'.schedulerAction = σ.schedulerAction)
     (hcore : SchedCoreA st Z.T Z.Cs s' Q' Z.R)
     (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
     (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
     (hrel : σ'.releaseQueue = σ.releaseQueue) (hrun : RunQA σ') :
-    SchedSRA st { Z with Q := Q' } m κ s' σ' := by
+    SchedSRN st { Z with Q := Q' } m κ s' σ' := by
   have hT := H.core.tcbs
   have hcur := H.sch.cpuCs
   have hN := H.core.nodes c hc
@@ -116,10 +116,10 @@ theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} 
     have hK' : K.val = 3520 ∨ K.val = 3448 ∨ K.val = 3432 ∨ K.val = 3464 := by
       rcases hK with rfl | rfl | rfl | rfl <;> simp
     exact field_qfoot hT hW hN hN' ht hw hy (by omega) (by omega) (by omega) (fun _ => by omega)
-  refine H.rebuild hw.1 hw.2.1 (fun c' hc' o h1 h2 _ => nK c' hc' o h1 h2) (fun K hK => ?_) tK
+  refine H.rebuildQueues hw.1 hw.2.1 (fun c' hc' o h1 h2 _ => nK c' hc' o h1 h2) (fun K hK => ?_) tK
     (fun a ha hfa => out a ⟨ha, fun y hy => ?_, fun c' hc' => ?_⟩)
     (fun c' _ => by rw [hk]) (SchedSRA.tcb_keep hk) hfix ?_
-    (fun u hu => H.actOn u (by rw [← hact]; exact hu)) (RdA.of_eq H.rd hk hfix.curTime hrel)
+    (fun u hu => H.actOn u (by rw [← hact]; exact hu))
     (ScInvA.of_kheap H.inv hk hrel) hcore hrq hrqd hrel hrun
   · have hK' : K.val = 8 ∨ K.val = 16 := by rcases hK with rfl | rfl <;> simp
     have hv : (wa (L.ksb s) K).val = (L.ksb s).val + K.val := by rw [wa_valm]; unfold ksSizeA at hf; omega
@@ -131,6 +131,18 @@ theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} 
   · rw [hact, nK _ hcur layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
       (by simp [layout.node.SCHED_ACTION])]
     exact H.sch.act
+
+theorem SchedSRA.qfoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) {W : List U64} {c t : U64} (hW : ∀ w ∈ W, w ∈ Z.T) (hc : c ∈ Z.Cs) (ht : t ∈ Z.T)
+    (hw : WritesIn st s s' (L.QFoot s W c (136 ≤ ·) t)) {Q' : U64 → U64 → List U64}
+    (hk : σ'.kheap = σ.kheap) (hfix : SFixA σ σ') (hact : σ'.schedulerAction = σ.schedulerAction)
+    (hcore : SchedCoreA st Z.T Z.Cs s' Q' Z.R)
+    (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
+    (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
+    (hrel : σ'.releaseQueue = σ.releaseQueue) (hrun : RunQA σ') :
+    SchedSRA st { Z with Q := Q' } m κ s' σ' :=
+  ⟨H.toSchedSRN.qfoot hW hc ht hw hk hfix hact hcore hrq hrqd hrel hrun,
+    RdA.of_eq H.rd hk hfix.curTime hrel⟩
 
 /-! ## `enqueue` -/
 

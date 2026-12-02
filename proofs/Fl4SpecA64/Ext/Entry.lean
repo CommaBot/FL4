@@ -6,7 +6,8 @@ AArch64 dispatcher, with AArch64's 4-byte `svc` in the `FaultIP` write.
 * `fl4HandleEvent rep` is l4v's `handle_event` (Syscall_A, `handleEvent`)
   with `handle_invocation` replaced by FL4's `fl4HandleInvocationR rep`
   (Ext/ReplyError over Ext/Invocation): the same substitution one level up.
-  The other events do not invoke (`fl4HandleEvent_other`, by `rfl`).
+  Other events use the FL4 timer guards and agree with l4v when the
+  minimum budget and release-time bound agree (`fl4HandleEvent_other`).
 * `fl4CallKernel rep` is l4v's `call_kernel` (`callKernel`) with
   `fl4HandleEvent rep` for `handleEvent` and FL4's TCB timer step
   `fl4Awaken` (Ext/Timer, l4h 0003) before `schedule`: FL4's
@@ -74,21 +75,48 @@ def fl4HandleSyscall (rep : Bool) : Syscall → PMonad Z Unit
   | .sysNBWait => withoutPreemption <| handleRecv false false
   | .sysNBRecv => withoutPreemption <| handleRecv false true
 
-/-- l4v's `handle_event` with FL4's dispatcher `fl4HandleInvocationR rep`
-for `handleInvocation` (the module docstring). -/
+/-- The kernel event uses FL4's budget check and syscall dispatcher. -/
 def fl4HandleEvent (rep : Bool) : Event → PMonad Z Unit
   | .syscallEvent call => do
-    NonDetE.liftE updateTimeStamp
-    let restart ← NonDetE.liftE checkBudgetRestart
+    let restart ← NonDetE.liftE fl4BudgetOk
     NonDetE.whenE restart (fl4HandleSyscall rep call)
-  | ev => handleEvent ev
+  | .unknownSyscall n => withoutPreemption <| do
+    updateTimeStamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      handleFault thread <| .unknownSyscallException <| BitVec.ofNat 64 n
+  | .userLevelFault w1 w2 => withoutPreemption <| do
+    updateTimeStamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      handleFault thread <| .userException (w1 &&& mask 32) (w2 &&& mask 28)
+  | .interrupt => withoutPreemption <| do
+    updateTimeStamp
+    let _ ← fl4CheckBudget
+    maybeHandleInterrupt false
+  | .vmFaultEvent faultType => withoutPreemption <| do
+    updateTimeStamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      NonDetE.catch (handleVmFault thread faultType) (handleFault thread)
+  | .hypervisorEvent hypfaultType => withoutPreemption <| do
+    updateTimeStamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      handleHypervisorFault thread hypfaultType
 
-/-- The non-syscall events are l4v's. -/
-theorem fl4HandleEvent_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEvent c) :
+/-- The non-syscall events agree with l4v under timer-limit agreement. -/
+theorem fl4HandleEvent_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEvent c)
+    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET) :
     fl4HandleEvent (Z := Z) rep ev = handleEvent ev := by
   cases ev with
   | syscallEvent c => exact absurd rfl (h c)
-  | _ => rfl
+  | _ => simp only [fl4HandleEvent, handleEvent, fl4CheckBudgetRestart_eq_l4v hlimit hmin,
+      fl4CheckBudget_eq_l4v hlimit hmin]
 
 /-- l4v's `activate_thread` with FL4's `TS_RUNNING_VM`: a thread in an
 `ARMVCPURun` is resumed into its guest (no change of the abstract state);

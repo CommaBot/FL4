@@ -45,9 +45,9 @@ theorem deqQA_notMemA {T Cs : Set U64} {s : S} {Q : U64 → U64 → List U64} {R
   · rw [Function.update_of_ne e]
     exact fun hm => e (H.inQ _ hc _ hp t hm).1.symm
 
-theorem SchedSRA.ready_after_dequeueA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
-    {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
-    (H' : SchedSRA st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ') :
+theorem SchedSRN.ready_after_dequeueA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
+    (H' : SchedSRN st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ') :
     ∀ d p, specPtr t ∉ σ'.readyQueues d p := by
   intro d p
   by_cases hd : d = 0
@@ -61,20 +61,27 @@ theorem SchedSRA.ready_after_dequeueA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ 
       rw [BitVec.toNat_ofNat, hp']
       exact Nat.mod_eq_of_lt p.isLt
     have hq := H'.rest.rq p' (by rw [hp']; exact p.isLt)
-    rw [← e, hq, mem_map_specPtrSc, H.cpu_eq H']
+    have hcpu : L.cpu s' = L.cpu s := UScalar.eq_of_val_eq (H'.sch.core.symm.trans H.sch.core)
+    rw [← e, hq, mem_map_specPtrSc, hcpu]
     exact deqQA_notMemA H.core ht H.sch.cpuCs (by rw [hp']; exact p.isLt)
   · rw [H'.rest.rqDom _ _ hd]
     exact List.not_mem_nil
 
+theorem SchedSRA.ready_after_dequeueA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
+    (H' : SchedSRA st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ') :
+    ∀ d p, specPtr t ∉ σ'.readyQueues d p :=
+  H.toSchedSRN.ready_after_dequeueA ht H'.toSchedSRN
+
 set_option maxHeartbeats 500000 in
 /-- Dequeue refines the removal of the TCB from its spec ready queue (x86 `dequeue_refines`). -/
-theorem dequeue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
-    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
+theorem dequeue_refines_nodeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
     (hon : L.mem s (affA t) = L.cpu s) :
     sched.dequeue st s t ⦃ s' => ∃ σ', Fl4SpecA64.tcbSchedAction (Z := Unit) Fl4SpecA64.tcbSchedDequeue (specPtr t) σ =
-      ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧ SFixA σ σ' ∧ σ'.schedulerAction = σ.schedulerAction ∧
       (∀ u ∈ Z.T, L.mem s' (scA u) = L.mem s (scA u)) ∧
-      SchedSRA st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ := by
+      SchedSRN st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ := by
   let c := L.mem s (affA t)
   let p := L.mem s (prioA t)
   have hc : c ∈ Z.Cs := H.core.aff t ht
@@ -88,7 +95,7 @@ theorem dequeue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
   rintro s' ⟨hcore, hw⟩
   have hdeq := tcbSchedDequeue_mapA ((H.core.ready c hc).1.rel p hp).nodup t
   let σ' := setRqA σ x.tcbPriority (Fl4SpecA64.tcbSchedDequeue (specPtr t) (σ.readyQueues 0 x.tcbPriority))
-  have hS : SchedSRA st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ' := by
+  have hS : SchedSRN st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ' := by
     refine H.qfoot (σ' := σ') hW hc ht hw rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl hcore ?_ ?_ rfl ?_
     · intro p' hp'
       change (if (0 : Fl4SpecA64.Domain) = 0 ∧ BitVec.ofNat 8 p'.val = x.tcbPriority then _ else _) = _
@@ -108,9 +115,20 @@ theorem dequeue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 �
       · obtain ⟨rfl, rfl⟩ := e
         exact H.run.1 _ _ _ (List.mem_filter.1 hu).1
       · exact H.run.1 _ _ _ hu
-  exact ⟨σ', tcbSchedAction_eqA hk hd _, rfl, rfl,
+  exact ⟨σ', tcbSchedAction_eqA hk hd _, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
     fun u hu => sc_qfoot H.core.tcbs hW (H.core.nodes c hc) (H.core.nodes _ H.sch.cpuCs) ht hw hu,
-    hS, MFrA.of_sw rfl (hw.mono fun _ hb => H.toSchedSRN.qfoot_swr hW hc ht hb)⟩
+    hS, MFrA.of_sw rfl (hw.mono fun _ hb => H.qfoot_swr hW hc ht hb)⟩
+
+theorem dequeue_refines_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
+    (hon : L.mem s (affA t) = L.cpu s) :
+    sched.dequeue st s t ⦃ s' => ∃ σ', Fl4SpecA64.tcbSchedAction (Z := Unit) Fl4SpecA64.tcbSchedDequeue (specPtr t) σ =
+      ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      (∀ u ∈ Z.T, L.mem s' (scA u) = L.mem s (scA u)) ∧
+      SchedSRA st { Z with Q := deqQA (st := st) s t Z.Q } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ := by
+  refine WP.spec_mono (dequeue_refines_nodeA H.toSchedSRN ht hon) ?_
+  rintro s' ⟨σ', e, hk, hr, hf, -, hsc, H', F⟩
+  exact ⟨σ', e, hk, hr, hsc, ⟨H', RdA.of_eq H.rd hk hf.curTime hr⟩, F⟩
 
 end
 

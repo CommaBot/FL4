@@ -59,6 +59,7 @@ import Fl4SpecA64.Ext.IrqControl
 import Fl4SpecA64.Ext.VSpace
 import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.ArmHighVSpace
+import Fl4SpecA64.Ext.SchedBudget
 
 namespace Fl4SpecA64
 
@@ -290,7 +291,7 @@ def fl4DecodeInvocation (calling firstPhase : Bool) (label : Data) (args : List 
     if firstPhase
     then NonDetE.throwError <| .invalidCapability 0
     else NonDetE.liftME Fl4Invocation.invokeSchedControl <|
-      decodeSchedControlInvocationFlags specL args (excaps.map Prod.fst)
+      decodeFl4SchedControlInvocation specL args (excaps.map Prod.fst)
   | .cnodeCap _ptr _bits _ =>
     if firstPhase
     then NonDetE.throwError <| .invalidCapability 0
@@ -345,7 +346,7 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
   | _, _, _, .invokeSchedContext i =>
     withoutPreemption (invokeSchedContext i)
   | _, _, _, .invokeSchedControl i => do
-    NonDetE.liftE <| invokeSchedControlConfigureFlags i
+    NonDetE.liftE <| invokeFl4SchedControlConfigureFlags i
     NonDetE.returnOk []
   | _, _, _, .invokeArchObject i =>
     fl4ArchPerformInvocation i

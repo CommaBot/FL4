@@ -17,14 +17,35 @@ noncomputable section
 when `CONFIG_KERNEL_STATIC_MAX_PERIOD_US = 0`. -/
 opaque fl4MaxPeriodUs : Word64
 
+/-- The AArch64 counter's boot frequency, read from `CNTFRQ_EL0`. -/
+opaque fl4TimerFrequencyHz : Word64
+
+/-- `crates/fl4-arch-aarch64/src/timer.rs`: compute the product and
+quotient before saturating to a 64-bit tick count. -/
+def fl4UsToTicks (us : Word64) : Ticks :=
+  BitVec.ofNat 64 (min maxTime.toNat (us.toNat * fl4TimerFrequencyHz.toNat / 1000000))
+
+/-- `sporadic::min_budget`: twice the converted kernel WCET. -/
+def fl4MinBudget : Ticks := 2 * fl4UsToTicks kernelWCETUs
+
+/-- [P] The supported timer platform has a positive minimum in ticks.
+This is the FL4 counterpart of l4v's `MIN_BUDGET_pos'`. -/
+def Fl4MinBudgetPos : Prop := 0 < fl4MinBudget
+
+theorem fl4MinBudget_eq_l4v (h : fl4UsToTicks kernelWCETUs = usToTicks kernelWCETUs) :
+    fl4MinBudget = MIN_BUDGET := by
+  unfold fl4MinBudget MIN_BUDGET kernelWCETTicks
+  rw [h]
+
 /-- The release-time limit reserves five maximum periods in counter ticks. -/
-def fl4MaxReleaseTime : Time := maxTime - 5 * usToTicks fl4MaxPeriodUs
+def fl4MaxReleaseTime : Time := maxTime - 5 * fl4UsToTicks fl4MaxPeriodUs
 
 set_option maxRecDepth 1024 in
-theorem fl4MaxReleaseTime_eq_l4v (hmax : fl4MaxPeriodUs = MAX_PERIOD_US) :
+theorem fl4MaxReleaseTime_eq_l4v (hmax : fl4MaxPeriodUs = MAX_PERIOD_US)
+    (hconv : fl4UsToTicks MAX_PERIOD_US = usToTicks MAX_PERIOD_US) :
     fl4MaxReleaseTime = MAX_RELEASE_TIME := by
   unfold fl4MaxReleaseTime MAX_RELEASE_TIME MAX_PERIOD
-  rw [hmax]
+  rw [hmax, hconv]
 
 variable {Z : Type} [StateExt Z]
 
@@ -43,11 +64,11 @@ def decodeFl4SchedControlInvocation (label : Data) (args : List Data) (excaps : 
   let periodUs ← NonDetE.returnOk <| parseTimeArgA timeArgLen args
   NonDetE.whenE (periodUs > fl4MaxPeriodUs) <|
     NonDetE.throwError (.rangeError (ucast 64 MIN_BUDGET_US) (ucast 64 fl4MaxPeriodUs))
-  let budgetTicks := usToTicks budgetUs
-  let periodTicks := usToTicks periodUs
-  NonDetE.whenE (budgetTicks < MIN_BUDGET) <|
+  let budgetTicks := fl4UsToTicks budgetUs
+  let periodTicks := fl4UsToTicks periodUs
+  NonDetE.whenE (budgetTicks < fl4MinBudget) <|
     NonDetE.throwError (.rangeError (ucast 64 MIN_BUDGET_US) (ucast 64 fl4MaxPeriodUs))
-  NonDetE.whenE (periodTicks < MIN_BUDGET) <|
+  NonDetE.whenE (periodTicks < fl4MinBudget) <|
     NonDetE.throwError (.rangeError (ucast 64 MIN_BUDGET_US) (ucast 64 fl4MaxPeriodUs))
   NonDetE.whenE (periodTicks < budgetTicks) <|
     NonDetE.throwError (.rangeError (ucast 64 MIN_BUDGET_US) (ucast 64 periodUs))
@@ -76,19 +97,23 @@ private theorem returnOk_bind {α β : Type} (x : α) (f : α → SEMonad Z β) 
   rfl
 
 /-- The FL4 decoder agrees with l4v when the maximum and the three time
-comparisons agree for the arguments being decoded. -/
+comparisons and the converted values agree for the arguments being decoded. -/
 theorem decodeFl4SchedControlInvocation_eq_l4v (label : Data) (args : List Data) (excaps : List Cap)
     (hmax : fl4MaxPeriodUs = MAX_PERIOD_US)
-    (hbudget : usToTicks (parseTimeArgA 0 args) < MIN_BUDGET ↔ parseTimeArgA 0 args < MIN_BUDGET_US)
-    (hperiod : usToTicks (parseTimeArgA timeArgLen args) < MIN_BUDGET ↔
+    (hbudgetTicks : fl4UsToTicks (parseTimeArgA 0 args) = usToTicks (parseTimeArgA 0 args))
+    (hperiodTicks : fl4UsToTicks (parseTimeArgA timeArgLen args) = usToTicks (parseTimeArgA timeArgLen args))
+    (hbudget : fl4UsToTicks (parseTimeArgA 0 args) < fl4MinBudget ↔
+      parseTimeArgA 0 args < MIN_BUDGET_US)
+    (hperiod : fl4UsToTicks (parseTimeArgA timeArgLen args) < fl4MinBudget ↔
       parseTimeArgA timeArgLen args < MIN_BUDGET_US)
-    (horder : usToTicks (parseTimeArgA timeArgLen args) < usToTicks (parseTimeArgA 0 args) ↔
+    (horder : fl4UsToTicks (parseTimeArgA timeArgLen args) < fl4UsToTicks (parseTimeArgA 0 args) ↔
       parseTimeArgA timeArgLen args < parseTimeArgA 0 args) :
     decodeFl4SchedControlInvocation (Z := Z) label args excaps =
       decodeSchedControlInvocationFlags label args excaps := by
   unfold decodeFl4SchedControlInvocation decodeSchedControlInvocationFlags
   rw [hmax]
   simp only [returnOk_bind, NonDetE.whenE, hbudget, hperiod, horder]
+  simp only [hbudgetTicks, hperiodTicks]
 
 end
 

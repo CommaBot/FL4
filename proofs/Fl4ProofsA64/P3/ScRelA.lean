@@ -196,20 +196,28 @@ theorem ScRelWA.in_obj {ii : Prop} {s : S} {sc : U64} {x : Fl4SpecA64.SchedConte
 def ScAgreeA (st : machine.Store S) [L : LawfulStore st] (s s' : S) (sc : U64) : Prop :=
   ∀ a, Aligned a → ScInA st s sc a → L.mem s' a = L.mem s a
 
-/-- The full relation only reads `ScInA` (x86 `ScRel1.agree`). -/
-theorem ScRel1A.agree {s s' : S} {sc : U64} {x : Fl4SpecA64.SchedContext} {n : Nat} (h : ScRel1A st s sc x n)
-    (ha : ScAgreeA st s s' sc) : ScRel1A st s' sc x n := by
+/-- Frame the ring and unchanged header words when the core, badge and
+sporadic flag may be rewritten. -/
+theorem ScRel1A.cfgWords {s s' : S} {sc : U64} {x : Fl4SpecA64.SchedContext} {n : Nat} (h : ScRel1A st s sc x n)
+    (ha : ∀ a, Aligned a → ScInA st s sc a → a.val ≠ sc.val + 16 → a.val ≠ sc.val + 48 →
+      a.val ≠ sc.val + 64 → L.mem s' a = L.mem s a) (badge : Fl4SpecA64.Word64) (sporadic : Bool)
+    (hb : badge = (L.mem s' (scWA sc 48#u64)).bv)
+    (hs : sporadic = decide (L.mem s' (scWA sc 64#u64) ≠ 0#u64)) :
+    ScRel1A st s' sc { x with scBadge := badge, scSporadic := sporadic } n := by
   obtain ⟨h8, h2, hfit⟩ := h.bounds
-  have hw : ∀ K : U64, K.val < 96 → K.val % 8 = 0 → L.mem s' (scWA sc K) = L.mem s (scWA sc K) :=
-    fun K h1 h2 => ha _ ((h.toW (ii := True)).hdr h1 h2).1 ((h.toW (ii := True)).hdr h1 h2).2
+  have hw : ∀ K : U64, K.val < 96 → K.val % 8 = 0 → K.val ≠ 16 → K.val ≠ 48 → K.val ≠ 64 →
+      L.mem s' (scWA sc K) = L.mem s (scWA sc K) := by
+    intro K h1 h2 h16 h48 h64
+    have hA := (h.toW (ii := True)).hdr h1 h2
+    apply ha _ hA.1 hA.2 <;> rw [scWA_val (by omega)] <;> omega
   have em : L.rmax s' sc = L.rmax s sc := by
-    simp only [LawfulStore.rmax, maxA_eqS]; exact hw _ (by simp) (by simp)
+    simp only [LawfulStore.rmax, maxA_eqS]; exact hw _ (by simp) (by simp) (by simp) (by simp) (by simp)
   have eh : L.rhead s' sc = L.rhead s sc := by
-    simp only [LawfulStore.rhead, headA_eqS]; exact hw _ (by simp) (by simp)
+    simp only [LawfulStore.rhead, headA_eqS]; exact hw _ (by simp) (by simp) (by simp) (by simp) (by simp)
   have et : L.rtail s' sc = L.rtail s sc := by
-    simp only [LawfulStore.rtail, tailA_eqS]; exact hw _ (by simp) (by simp)
+    simp only [LawfulStore.rtail, tailA_eqS]; exact hw _ (by simp) (by simp) (by simp) (by simp) (by simp)
   have ep : L.rperiod s' sc = L.rperiod s sc := by
-    simp only [LawfulStore.rperiod, periodA_eqS]; exact hw _ (by simp) (by simp)
+    simp only [LawfulStore.rperiod, periodA_eqS]; exact hw _ (by simp) (by simp) (by simp) (by simp) (by simp)
   have hW' : RefillsWF st s' sc (n + Fl4SpecA64.minSchedContextBits) :=
     h.wf.of_hdr em (by rw [eh]; exact h.wf.head_lt) (by rw [et]; exact h.wf.tail_lt)
   have hsz : L.size s' sc = L.size s sc := by simp only [LawfulStore.size, em, eh, et]
@@ -220,16 +228,30 @@ theorem ScRel1A.agree {s s' : S} {sc : U64} {x : Fl4SpecA64.SchedContext} {n : N
     obtain ⟨-, -, -, -, -, hin⟩ := h.wf.inside
     obtain ⟨h1, h2', h3⟩ := hin _ hk
     unfold LawfulStore.rf LawfulStore.refill
-    rw [hix, ha _ (by unfold Aligned; rw [h1]; omega) (by unfold ScInA; rw [h1]; omega),
-      ha _ (by unfold Aligned; rw [h2']; omega) (by unfold ScInA; rw [h2']; omega)]
+    rw [hix, ha _ (by unfold Aligned; rw [h1]; omega) (by unfold ScInA; rw [h1]; omega)
+        (by rw [h1]; omega) (by rw [h1]; omega) (by rw [h1]; omega),
+      ha _ (by unfold Aligned; rw [h2']; omega) (by unfold ScInA; rw [h2']; omega)
+        (by rw [h2']; omega) (by rw [h2']; omega) (by rw [h2']; omega)]
   have hrs : L.refills s' sc = L.refills s sc := by
     simp only [LawfulStore.refills, hsz]
     exact List.map_congr_left (fun k _ => hrf k)
-  exact ⟨hW', by rw [ep]; exact h.period, by rw [hw _ (by simp) (by simp)]; exact h.consumed,
-    by rw [hw _ (by simp) (by simp)]; exact h.tcb, by rw [hw _ (by simp) (by simp)]; exact h.reply,
-    by rw [hw _ (by simp) (by simp)]; exact h.ntfn,
-    by rw [hw _ (by simp) (by simp)]; exact h.badge, by rw [hw _ (by simp) (by simp)]; exact h.yieldFrom,
-    by rw [hw _ (by simp) (by simp)]; exact h.sporadic, by rw [em]; exact h.max, by rw [hrs]; exact h.refills⟩
+  exact ⟨hW', by rw [ep]; exact h.period, by rw [hw _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h.consumed,
+    by rw [hw _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h.tcb, by rw [hw _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h.reply,
+    by rw [hw _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h.ntfn,
+    hb, by rw [hw _ (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h.yieldFrom,
+    hs, by rw [em]; exact h.max, by rw [hrs]; exact h.refills⟩
+
+/-- The full relation only reads `ScInA` (x86 `ScRel1.agree`). -/
+theorem ScRel1A.agree {s s' : S} {sc : U64} {x : Fl4SpecA64.SchedContext} {n : Nat} (h : ScRel1A st s sc x n)
+    (ha : ScAgreeA st s s' sc) : ScRel1A st s' sc x n := by
+  have h8 := h.toW (ii := True)
+  have b := h8.hdr (K := 48#u64) (by simp) (by simp)
+  have q := h8.hdr (K := 64#u64) (by simp) (by simp)
+  have r := h.cfgWords (fun a ha' hA _ _ _ => ha a ha' hA) x.scBadge x.scSporadic
+    (by rw [ha _ b.1 b.2]; exact h.badge)
+    (by rw [ha _ q.1 q.2]; exact h.sporadic)
+  cases x
+  exact r
 
 /-- The weak relation only reads `ScInA` (x86 `ScRelW.agree`). -/
 theorem ScRelWA.agree {ii : Prop} {s s' : S} {sc : U64} {x : Fl4SpecA64.SchedContext} {n : Nat}

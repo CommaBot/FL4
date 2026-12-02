@@ -79,7 +79,7 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
 | `Fl4SpecA64/Decode.lean`          | AARCH64/ArchDecode_A, Decode_A                                               |
 | `Fl4SpecA64/Init.lean`            | AARCH64/Init_A                                                               |
 | `Fl4SpecA64/Syscall.lean`         | Event_H (Haskell `SEL4/API/Syscall.lhs`), AARCH64/Hypervisor_A, Syscall_A    |
-| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode, SchedControl |
+| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode, SchedControl, SchedBudget |
 
 The module order is l4v `rt`'s AARCH64 import graph: KHeap_A (with
 ArchVSpaceAcc_A) → CSpaceAcc_A → Sporadic_A → ArchInvocation_A/Invocations_A
@@ -459,6 +459,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
 | `Ext/SchedControl` | FL4's platform-dependent maximum scheduling-context period, release-time limit and ConfigureFlags decoder | `TimeConsts.maxPeriodUs` (in-port) |
+| `Ext/SchedBudget` | The FL4 release-time and minimum-budget guards in charging, ConfigureFlags execution, and the kernel entry budget check | in-port scheduling-context proofs |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
 | `Ext/IrqControl` | FL4's IRQControl: plain and `GetTrigger` with FL4's checks, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
 | `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
@@ -487,12 +488,25 @@ maximum period to `getMaxUsToTicks() / 8` when
 periods in ticks when computing `MAX_RELEASE_TIME`.
 FL4 implements those formulas in `crates/fl4-core/src/sporadic.rs:30–38`.
 `Ext/SchedControl` supplies the opaque platform value `fl4MaxPeriodUs`
-and derives `fl4MaxReleaseTime`. Its ConfigureFlags decoder uses this
+and derives `fl4MaxReleaseTime`. Its `fl4UsToTicks` models the u128
+multiply and divide followed by saturation in
+`crates/fl4-arch-aarch64/src/timer.rs`. The decoder and release-time
+limit use that full-width conversion, as does `fl4MinBudget` for the
+kernel WCET. The named platform premise `Fl4MinBudgetPos` requires
+the tick minimum to be positive for scheduler refinement. This matches
+l4v's `MIN_BUDGET_pos'` and excludes counters so slow that the converted
+kernel WCET rounds to zero. The ConfigureFlags decoder uses the platform
 maximum for the time checks and range-error bounds. The minimum-budget
 and budget-versus-period checks compare ticks, as in seL4
 `src/object/schedcontrol.c:118–140`. Error payloads stay in microseconds.
-The release-time limit agrees with l4v when the maxima agree. The decoder
-also requires agreement of its three tick guards with l4v's guards.
+The release-time limit agrees with l4v when the maximum periods and
+their conversions agree. Decoder agreement requires the same maximum,
+matching argument conversions, and agreement on the three guards.
+`Ext/SchedBudget` uses the dynamic release time in the overrun loop
+and the partial charge, including when `sched::commit_time` charges a
+bound current SC during ConfigureFlags. The entry budget check uses the
+same charge operation. The corresponding l4v operations agree when the
+release-time limit and minimum budget in ticks agree.
 
 ### The three extensions (generation 4)
 
