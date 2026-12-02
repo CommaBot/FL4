@@ -1111,3 +1111,6 @@ import Fl4ProofsA64.P3.IpcScReplyBodyA
 import Fl4ProofsA64.P3.IpcScReplyTimeoutA
 import Fl4ProofsA64.P3.TcbInvokeDispatchA
 import Fl4ProofsA64.P3.TcbInvokePacA
+import Fl4ProofsA64.P3.TcbInvokeRegsA
+import Fl4ProofsA64.P3.TcbInvokeFlagsA
+import Fl4ProofsA64.P3.TcbInvokeFpuA
