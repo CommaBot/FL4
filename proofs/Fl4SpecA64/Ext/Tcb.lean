@@ -1,48 +1,13 @@
 /-
-FL4 difference (Fl4SpecA64/PORTING.md, "Ext boundary"): **TCB extensions on
-AArch64**, the TCB invocations of FL4 that l4v's `decode_tcb_invocation`
-does not have, modelled on FL4's Rust (`crates/fl4-core/src/tcb.rs`,
-`crates/fl4-core/src/arch/aarch64/tcb.rs`). The x86 port's
-`Fl4Spec/Ext/Tcb` with the AArch64 differences: no debug API (FL4's AArch64
-build has no `HARDWARE_DEBUG_API`), a 520-byte FPU image, l4v's AArch64
-FPU state, and the AArch64 labels `TCBSetPACKeys` and `TCBSetHighVSpace`.
-
-1. l4h 0002: `TCBReadFPU` (to a frame) and `TCBWriteFPU` (from a frame):
-   the first extra cap, a non-device frame cap that is not kernel-only (and
-   read-write for ReadFPU), and an offset in it, 64-byte aligned, with room
-   for the FPU image (`FPU_STATE_SIZE`, `64 * 8 + 8` = 520 bytes: V0..V31,
-   FPSR, FPCR). FL4 first saves the target's live FPU registers into its TCB
-   (`Arch::fpu_flush`; the registers and the owner are left as they were),
-   which is l4v's `save_fpu_state` when the target is the FPU owner. ReadFPU
-   then writes the 520 bytes at the frame offset (`fl4FpuToFrame`: only those
-   bytes change, their values are left open, since the byte layout of l4v's
-   `fpu_state` is not modelled). WriteFPU sets the target's saved FPU state
-   (l4v's `user_context` keeps it) to the frame's image (any value here, the
-   decoding is not modelled), and reloads the registers when the target owns
-   the FPU (`fpu_reload`, l4v's `load_fpu_state`).
-2. l4h 0003: `TCBSetTimer` (two arguments): a deadline and a badge for the
-   thread's TCB timer (`Ext/Timer`; the timer queue is not modelled: the
-   invocation may set `reprogram_timer`, never clears it).
-3. FL4's `TCBSetFlags`: l4v's, except that the flags word is FL4's (the
-   `TRAP_SYSCALLS` bit of l4h 0001 is not one of l4v's `TcbFlag`s, so it is
-   not kept, and the reply's word is any word of the new flags), and FL4
-   does not restore the FPU lazily when the FPU is enabled
-   (`arch_post_set_flags`'s `lazy_fpu_restore`).
-4. FL4 AArch64: `TCBSetPACKeys(flags, ten key words)`: eleven words
-   (`TruncatedMessage`); flags within `pac_flag::MASK` (`InvalidArgument
-   0`); non-zero flags only with pointer authentication
-   (`Fl4A64Platform.hasPauth`, else `IllegalOperation`). The keys, the
-   enables and the key epoch are TCB state that l4v's `arch_tcb` does not
-   have: the invocation changes no modelled state.
-5. FL4 AArch64: `TCBSetHighVSpace` binds an `ArmHighVSpace` cap in the
-   seventh TCB slot (6): `Ext/ArmHighVSpace` (generation 4); the
-   dispatcher does not route it here.
-
-The ported modules are not changed.
+FL4's AArch64 TCB invocation extensions. See PORTING.md for the comparison
+with the ported TCB operations and seL4. These definitions use the existing
+architecture cap, FPU state, timer, and MCS budget types.
 -/
 import Fl4SpecA64.Decode
 import Fl4SpecA64.Ext.Platform
 import Fl4SpecA64.Ext.Label
+import Fl4SpecA64.Ext.SchedControl
+import Fl4SpecA64.Ext.Timer
 
 namespace Fl4SpecA64
 
@@ -65,14 +30,74 @@ def fl4FpuStateSize : Nat := 64 * 8 + 8
 /-- `fl4_abi::consts::pac_flag::MASK`. -/
 def fl4PacFlagMask : Data := 0xf
 
-/-- **FL4's ReadFPU write of the FPU image into the user frame**: only
-`underlyingMemory` changes, at the addresses whose offset from `frame`
-(modulo `2^64`) is below `fl4FpuStateSize`; the values are left open. -/
-def fl4FpuToFrame (frame : Word) : MachineMonad Unit := do
-  let um ← NonDet.gets MachineState.underlyingMemory
-  let um' ← NonDet.select
-    {um' : Word → Word8 | ∀ a : Word, fl4FpuStateSize ≤ (a - frame).toNat → um' a = um a}
-  NonDet.modify fun ms => { ms with underlyingMemory := um' }
+/-- A native or Stage-2 frame has the same object, geometry, and rights for
+TCB operations. Mapping metadata does not participate. -/
+def fl4TcbFrame : Cap → Option (ObjRef × CapRights × VMPageSize × Bool)
+  | .archObjectCap c =>
+      if c.isFrameCap then some (c.acapObj, c.acapRights, c.acapFsize, archCapIsDevice c) else none
+  | _ => none
+
+/-- The slot replacement frame test uses exact object identity in either
+mapping kind. For other cap families it uses the existing object test. -/
+def fl4TcbSameObject (cap live : Cap) : Prop :=
+  match fl4TcbFrame cap, fl4TcbFrame live with
+  | some (p, _, sz, dev), some (q, _, sz', dev') => p = q ∧ sz = sz' ∧ dev = dev'
+  | some _, none => False
+  | none, _ => sameObjectAs cap live
+
+/-- FL4's guest mask and illegal-mode fallback from AArch64 `regs.rs`. -/
+def fl4SanitiseRegister (guest : Bool) (r : Register) (v : Word) : Word :=
+  match r with
+  | .spsrEl1 =>
+    if guest then
+      let mode := v &&& 0x1f
+      (v &&& 0x00000000f3f01fc0) |||
+        (if mode = 0 ∨ mode = 4 ∨ mode = 5 then mode else 5)
+    else sanitiseRegister false r v
+  | _ => v
+
+theorem fl4SanitiseRegister_native (r : Register) (v : Word) :
+    fl4SanitiseRegister false r v = sanitiseRegister false r v := by
+  cases r <;> rfl
+
+theorem fl4SanitiseRegister_guest_agrees (v : Word)
+    (hmode : v &&& 0x1f = 0 ∨ v &&& 0x1f = 4 ∨ v &&& 0x1f = 5)
+    (hbits : (v &&& 0x00000000f3f01fc0) ||| (v &&& 0x1f) = v) :
+    fl4SanitiseRegister true .spsrEl1 v = sanitiseRegister true .spsrEl1 v := by
+  simp only [fl4SanitiseRegister, sanitiseRegister, if_true, true_and, Set.mem_insert_iff,
+    Set.mem_singleton_iff]
+  rw [if_pos hmode, if_pos hmode]
+  exact hbits
+
+/-- AArch64 saves 64 little-endian vector words followed by FPSR/FPCR. -/
+def fl4FpuToFrame (frame : Word) (image : FpuState) : MachineMonad Unit := do
+  NonDet.mapMx (fun i : Fin fpuRegsLen =>
+    storeWord (frame + BitVec.ofNat 64 (8 * i.val)) (image.fpuRegs i)) (List.finRange fpuRegsLen)
+  storeWord (frame + 512)
+    (BitVec.ofNat 64 (image.fpuSr.toNat + image.fpuCr.toNat * 2 ^ 32))
+
+/-- FL4 sanitises the two 32-bit control words of the user-written image. -/
+def fl4FpuFromFrame (frame : Word) : MachineMonad FpuState := do
+  let words ← NonDet.mapM (fun i => loadWord (frame + BitVec.ofNat 64 (8 * i))) (List.range fpuRegsLen)
+  let control ← loadWord (frame + 512)
+  return ⟨fun i => words.getD i.val 0,
+    BitVec.ofNat 32 control.toNat &&& 0xf800009f,
+    BitVec.ofNat 32 (control.toNat / 2 ^ 32) &&& 0x07ff9f07⟩
+
+/-- FL4's raw flags word. Its ported projection forgets TRAP_SYSCALLS. -/
+def fl4TcbFlagsWord (old clear set : Word) : Word := (old &&& ~~~clear) ||| (set &&& 3)
+
+/-- The local per-core deadline queue. The order among existing equal deadlines
+is retained. FL4 removes the old target entry first, then inserts after all
+existing entries with deadline ≤ the supplied deadline. -/
+def fl4SetTcbTimer (queue : List (ObjRef × Fl4TcbTimer)) (target : ObjRef)
+    (deadline : Time) (badge : Data) : List (ObjRef × Fl4TcbTimer) × Bool :=
+  let rest := queue.filter fun e => e.1 != target
+  if deadline = 0 then (rest, false)
+  else
+    let before := fun e : ObjRef × Fl4TcbTimer => decide (e.2.deadline ≤ deadline)
+    let earlier := rest.takeWhile before
+    (earlier ++ [(target, ⟨deadline, badge⟩)] ++ rest.dropWhile before, earlier.isEmpty)
 
 section
 variable {Z : Type} [StateExt Z]
@@ -96,8 +121,8 @@ def decodeFl4FpuTransfer (toFrame : Bool) (args : List Data) (t : ObjRef)
     (excaps : List (Cap × CslotPtr)) : SEMonad Z Fl4TcbInvocation := do
   NonDetE.whenE (excaps = [] ∨ args.length < 1) <| NonDetE.throwError .truncatedMessage
   let offset ← NonDetE.returnOk <| the args[0]?
-  match (the excaps[0]?).1 with
-  | .archObjectCap (.frameCap base rights sz dev _) =>
+  match fl4TcbFrame (the excaps[0]?).1 with
+  | some (base, rights, sz, dev) =>
     if dev ∨ rights = vmKernelOnly ∨ (toFrame ∧ rights ≠ vmReadWrite)
     then NonDetE.throwError (.invalidCapability 1)
     else do
@@ -138,6 +163,101 @@ def decodeFl4TcbExt? (l : Fl4ExtLabel) (args : List Data) (t : ObjRef)
   | .tcbSetPACKeys => some (decodeFl4SetPacKeys args buf t)
   | _ => none
 
+/-- FL4 accepts mapped Stage-2 VSpace roots in the ordinary VTable slot. -/
+def fl4MappedStage2Root : Cap → Bool
+  | .archObjectCap (.ext (.stage2VSpaceCap _ (some _))) => true
+  | _ => false
+
+/-- The common CSpace/VSpace decode, extending the derived root check. -/
+def fl4DecodeCvSpace (args : List Data) (cap : Cap) (slot : CslotPtr)
+    (excaps : List (Cap × CslotPtr)) : SEMonad Z TcbInvocation := do
+  NonDetE.whenE (args.length < 2 ∨ excaps.length < 2) <| NonDetE.throwError .truncatedMessage
+  let crootData := the args[0]?
+  let vrootData := the args[1]?
+  let (crootCap, crootSlot) := the excaps[0]?
+  let (vrootCap, vrootSlot) := the excaps[1]?
+  let canChgCr ← NonDetE.liftE <| NonDet.liftM not <| slotCapLongRunningDelete <|
+    getTcbCtablePtr (objRefOf cap)
+  let canChgVr ← NonDetE.liftE <| NonDet.liftM not <| slotCapLongRunningDelete <|
+    getTcbVtablePtr (objRefOf cap)
+  NonDetE.unlessE (canChgCr ∧ canChgVr) <| NonDetE.throwError .illegalOperation
+  let croot ← deriveCap crootSlot <|
+    (if crootData = 0 then id else updateCapData false crootData) crootCap
+  NonDetE.unlessE (isCnodeCap croot) <| NonDetE.throwError .illegalOperation
+  let vroot ← deriveCap vrootSlot <|
+    (if vrootData = 0 then id else updateCapData false vrootData) vrootCap
+  NonDetE.unlessE (isValidVtableRoot vroot ∨ fl4MappedStage2Root vroot) <|
+    NonDetE.throwError .illegalOperation
+  NonDetE.returnOk <| .threadControlCaps (objRefOf cap) slot none none
+    (some (croot, crootSlot)) (some (vroot, vrootSlot)) none
+
+/-- The native and unmatched-cap cases run the ported decode directly,
+including its derivation and error order. Inspecting the Stage-2 variant
+does not perform a lookup or a failing state action. -/
+def fl4DecodeTcbConfigure (args : List Data) (cap : Cap) (slot : CslotPtr)
+    (excaps : List (Cap × CslotPtr)) : SEMonad Z TcbInvocation :=
+  if fl4MappedStage2Root (the excaps[1]?).1 then do
+    NonDetE.whenE (args.length < 3) <| NonDetE.throwError .truncatedMessage
+    NonDetE.whenE (excaps.length < 3) <| NonDetE.throwError .truncatedMessage
+    let buffer ← decodeSetIpcBuffer [the args[2]?] cap slot [the excaps[2]?]
+    let space ← fl4DecodeCvSpace (args.take 2) cap slot (excaps.take 2)
+    NonDetE.returnOk <| .threadControlCaps (objRefOf cap) slot none none
+      space.tcNewCroot space.tcNewVroot buffer.tcNewBuffer
+  else decodeTcbConfigure args cap slot excaps
+
+def fl4DecodeSetSpace (args : List Data) (cap : Cap) (slot : CslotPtr)
+    (excaps : List (Cap × CslotPtr)) : SEMonad Z TcbInvocation :=
+  if fl4MappedStage2Root (the excaps[2]?).1 then do
+    NonDetE.whenE (args.length < 2 ∨ excaps.length < 3) <| NonDetE.throwError .truncatedMessage
+    let space ← fl4DecodeCvSpace (args.take 2) cap slot ((excaps.drop 1).take 2)
+    let faultHandler ← checkHandlerEp 1 (the excaps[0]?)
+    NonDetE.returnOk <| .threadControlCaps (objRefOf cap) slot (some faultHandler) none
+      space.tcNewCroot space.tcNewVroot none
+  else decodeSetSpace args cap slot excaps
+
+theorem fl4DecodeTcbConfigure_eq_l4v (args : List Data) (cap : Cap) (slot : CslotPtr)
+    (excaps : List (Cap × CslotPtr)) (h : fl4MappedStage2Root (the excaps[1]?).1 = false) :
+    fl4DecodeTcbConfigure (Z := Z) args cap slot excaps = decodeTcbConfigure args cap slot excaps := by
+  simp [fl4DecodeTcbConfigure, h]
+
+theorem fl4DecodeSetSpace_eq_l4v (args : List Data) (cap : Cap) (slot : CslotPtr)
+    (excaps : List (Cap × CslotPtr)) (h : fl4MappedStage2Root (the excaps[2]?).1 = false) :
+    fl4DecodeSetSpace (Z := Z) args cap slot excaps = decodeSetSpace args cap slot excaps := by
+  simp [fl4DecodeSetSpace, h]
+
+/-- The local resume step uses the shared MCS-18 budget predicate, with
+the concrete unset-SC and unbound-SC no-op cases. -/
+def fl4SchedContextResume (scPtr : ObjRef) : SMonad Z Unit := do
+  let sc ← getSchedContext scPtr
+  NonDet.maybeM (fun t => do
+    let eligible ← NonDet.gets (schedulable t)
+    NonDet.when eligible <| do
+      let head ← NonDet.getsThe (readRefillHead scPtr)
+      let now ← NonDet.gets fun s : State Z => s.curTime
+      NonDet.when (¬(refillReady now head ∧ fl4RefillSufficient 0 head)) (postpone scPtr)) sc.scTcb
+
+/-- FL4 re-reads the SC after IPC cancellation and the Restart write. -/
+def fl4TcbRestart (t : ObjRef) : SMonad Z Unit := do
+  let state ← getThreadState t
+  NonDet.when (¬runnable state ∧ ¬idle state) <| do
+    cancelIpc t
+    setThreadState t .restart
+    let sc ← getTcbObjRef Tcb.tcbSchedContext t
+    ifSporadicCurScTestRefillUnblockCheck sc
+    NonDet.maybeM fl4SchedContextResume sc
+    testPossibleSwitchTo t
+
+/-- Binding a TCB to an SC in the local view, where migration is identity. -/
+def fl4TcbBindSc (sc t : ObjRef) : SMonad Z Unit := do
+  setTcbObjRef tcbSchedContextUpdate t (some sc)
+  setScObjRef scTcbUpdate sc (some t)
+  ifSporadicActiveCurScTestRefillUnblockCheck (some sc)
+  fl4SchedContextResume sc
+  let eligible ← NonDet.gets (schedulable t)
+  NonDet.when eligible <| do
+    tcbSchedAction tcbSchedEnqueue t
+    rescheduleRequired
+
 /-- FL4's `Arch::fpu_flush` of a thread: its live FPU registers saved into
 its TCB if it owns the FPU. -/
 def fl4FpuFlush (t : ObjRef) : SMonad Z Unit := do
@@ -149,24 +269,27 @@ def invokeFl4Tcb : Fl4TcbInvocation → PMonad Z (List Data)
   | .fpuTransfer t toFrame frame => NonDetE.liftE <| do
     fl4FpuFlush t
     if toFrame then
-      doMachineOp (fl4FpuToFrame frame)
+      let image ← asUser t getFPUState
+      doMachineOp (fl4FpuToFrame frame image)
     else do
-      let v ← NonDet.select (Set.univ : Set FpuState)
-      asUser t (NonDet.modify fun uc => { uc with userFpuState := v })
+      let image ← doMachineOp (fl4FpuFromFrame frame)
+      asUser t (setFPUState image)
       let owner ← NonDet.gets fun s : State Z => s.archState.armCurrentFpuOwner
-      NonDet.when (owner = some t) (loadFpuState t)
+      NonDet.when (owner = some t) (setArmCurrentFpuOwner none)
     return []
-  | .setTimer .. => NonDetE.liftE <| do
-    let b ← NonDet.select (Set.univ : Set Bool)
-    NonDet.modify fun σ => { σ with reprogramTimer := σ.reprogramTimer || b }
+  | .setTimer target deadline badge => NonDetE.liftE <| do
+    -- The per-core timer footprint is related outside the ported state.
+    let queue ← NonDet.select (Set.univ : Set (List (ObjRef × Fl4TcbTimer)))
+    let (_, earliest) := fl4SetTcbTimer queue target deadline badge
+    NonDet.modify fun σ => { σ with reprogramTimer := σ.reprogramTimer || earliest }
     return []
   | .setFlags t clearFlags setFlags' => NonDetE.liftE <| do
     let flags ← threadGet Tcb.tcbFlags t
-    let newFlags ← pure (flags \ wordToTcbFlags clearFlags ∪ wordToTcbFlags setFlags')
-    Fl4SpecA64.setFlags t newFlags
-    NonDet.when (TcbFlag.fpuDisabled ∈ newFlags) (fpuRelease t)
-    let w ← NonDet.select {w | wordToTcbFlags w = newFlags}
-    return [w]
+    let old ← NonDet.select {old : Word | wordToTcbFlags old = flags}
+    let newWord := fl4TcbFlagsWord old clearFlags setFlags'
+    Fl4SpecA64.setFlags t (wordToTcbFlags newWord)
+    NonDet.when (newWord &&& 1 ≠ 0) (fpuRelease t)
+    return [newWord]
   | .setPacKeys .. => NonDetE.returnOk []
 
 end
