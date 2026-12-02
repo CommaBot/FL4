@@ -703,3 +703,8 @@ Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.forWord
 Fl4ProofsA64.P1.W7.R.ST.RootAgreement.pageTableNoRoot
 Fl4ProofsA64.P1.W7.R.ST.ActiveHigh
 Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeUnr
+Fl4ProofsA64.P1.W7.R.ST.UnmCap.toSlot
+Fl4ProofsA64.P1.W7.R.ST.VsLk.unmZPlaced
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofKeepingArm
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keeping_r2
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_r2
