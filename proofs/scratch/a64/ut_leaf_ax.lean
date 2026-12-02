@@ -1,6 +1,8 @@
 import Fl4ProofsA64.P3.UtObjA
 import Fl4ProofsA64.P3.UtTcbScA
 import Fl4ProofsA64.P3.UtVcpuA
+import Fl4ProofsA64.P3.UtVsObjA
+import Fl4ProofsA64.P3.UtTcbCreateA
 #print axioms Fl4ProofsA64.P3.utRangedA
 #print axioms Fl4ProofsA64.P3.utNewCap_relA
 #print axioms Fl4ProofsA64.P3.create_object_pureA
@@ -18,3 +20,9 @@ import Fl4ProofsA64.P3.UtVcpuA
 #print axioms Fl4ProofsA64.P3.utVcpu_specA
 #print axioms Fl4ProofsA64.P3.utVcpu_headerA
 #print axioms Fl4ProofsA64.P3.ut_freshVcpuA
+#print axioms Fl4ProofsA64.P3.utHighDesc_relA
+#print axioms Fl4ProofsA64.P3.ut_highVSpaceA
+#print axioms Fl4ProofsA64.P3.ut_initContextA
+#print axioms Fl4ProofsA64.P3.ut_childNameA
+#print axioms Fl4ProofsA64.P3.ut_createTcbA
+#print axioms Fl4ProofsA64.P3.ut_createTcb_relA
