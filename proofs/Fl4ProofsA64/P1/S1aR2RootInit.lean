@@ -2,6 +2,7 @@
 P1 (aarch64): initialize the root-slot contract at Retype.
 Named premises: none. KTab is the existing architecture premise.
 -/
+import Fl4ProofsA64.P1.MdbArmVsV
 import Fl4ProofsA64.P1.S1aR2Contract
 import Fl4ProofsA64.P1.S1aKTab
 import Fl4ProofsA64.P1.S1aHiInit
@@ -12,6 +13,7 @@ namespace Fl4ProofsA64.P1.W7.R.ST
 open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4Proofs.P3
 
 local notation "wa" => core.num.U64.wrapping_add
+local notation "ws" => core.num.U64.wrapping_sub
 
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {A : Type _} {ar : machine.Arch A}
   {Kt : Set U64} {KLv : U64 → Nat}
@@ -131,6 +133,69 @@ theorem vspace.init_high_vspace.rootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt
   rw [write.mem_eq (by unfold Aligned; rw [address]; omega)
     (by simp only [InWin, address]; omega)]
   exact privateZero o bound oa
+
+private theorem highPrivateAddress {p : U64} (canon : CapRt.Canonical p)
+    (al : p.val % 8192 = 0) (fits : p.val + 8192 ≤ 2 ^ 64) :
+    CapRt.Canonical (wa p 4096#u64) ∧ (wa p 4096#u64).val % 4096 = 0 := by
+  have value : (wa p 4096#u64).val = p.val + 4096 :=
+    rootWordVal (limit := 8192) fits (by decide)
+  exact ⟨canon_reg (sb := 13) canon al (by decide) (by omega) (by omega), by omega⟩
+
+private theorem highPrivateDescriptor {p : U64} (canon : CapRt.Canonical p) (al : p.val % 4096 = 0) :
+    wa ((((ws p layout.PPTR_BASE &&& vspace.ADDR_MASK) ||| 576460752303423488#u64 ||| 1#u64 ||| 2#u64)
+      &&& vspace.ADDR_MASK)) layout.PPTR_BASE = p := by
+  have address := paddr_andM canon al
+  rw [address]
+  have masked : ((ws p layout.PPTR_BASE ||| 576460752303423488#u64 ||| 1#u64 ||| 2#u64) &&& vspace.ADDR_MASK) =
+      ws p layout.PPTR_BASE := by
+    apply UScalar.eq_of_val_eq
+    simp only [UScalar.val_and, UScalar.val_or, vspace.ADDR_MASK.val_eq]
+    let physical := (ws p layout.PPTR_BASE).val
+    change ((physical ||| 576460752303423488 ||| 1 ||| 2) &&& 281474976706560) = physical
+    rw [nat_or_offM (physical ||| 576460752303423488 ||| 1) (c := 2) (by decide),
+      nat_or_offM (physical ||| 576460752303423488) (c := 1) (by decide),
+      nat_or_offM physical (c := 576460752303423488) (by decide)]
+    simpa only [UScalar.val_and, vspace.ADDR_MASK.val_eq] using congrArg UScalar.val address
+  rw [masked, UScalar.eq_equiv_bv_eq]
+  simp [core.num.U64.wrapping_add_bv_eq, core.num.U64.wrapping_sub_bv_eq]
+
+/-- The initializer links entry 511 to the root's own private second granule. -/
+theorem vspace.init_high_vspace.privateLink (hA : P0.ArchTotal ar) (s : S) (a : A) {p : U64}
+    (canon : CapRt.Canonical p) (al : p.val % 8192 = 0) (fit : p.val + 8192 ≤ 2 ^ 64) :
+    vspace.init_high_vspace st ar s a p ⦃ out =>
+      wa (L.mem out.1 (wa p 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE = wa p 4096#u64 ⦄ := by
+  have pAligned : p.val % 8 = 0 := by omega
+  have ⟨l1Canon, l1Aligned⟩ := highPrivateAddress canon al fit
+  unfold vspace.init_high_vspace
+  simp only [lift, bind_ok]
+  refine WP.spec_bind (vspace.init_high_vspace_loop.win hA s a pAligned (by omega)) fun q _ => ?_
+  have last : vspace.HIGH_L0_INDEX.val = 511 := by simp [vspace.HIGH_L0_INDEX]
+  obtain ⟨idx, eq, val⟩ := spec_exA (U64.mul_spec (x := vspace.HIGH_L0_INDEX) (y := 8#u64)
+    (by rw [last]; scalar_tac))
+  have index : idx = 4088#u64 := UScalar.eq_of_val_eq (by simp only [val, last]; decide)
+  rw [eq, index, bind_ok]
+  try simp only [lift, bind_ok]
+  refine WP.spec_bind (paddr_spec _) fun physical value => ?_
+  subst value
+  rw [eq_of_spec_fd P0.Consts.vspace.D_PXN_TABLE.spec, bind_ok,
+    eq_of_spec_fd P0.Consts.vspace.D_VALID.spec, bind_ok, eq_of_spec_fd P0.Consts.vspace.D_TABLE_OR_PAGE.spec]
+  simp only [lift, bind_ok]
+  refine WP.spec_bind (LawfulStore.write_spec q _ _) fun _ wr => ?_
+  subst wr
+  exact (WP.spec_ok _).2 (by
+    rw [L.mem_wr_same (rootWordAligned pAligned (by decide))]
+    exact highPrivateDescriptor l1Canon l1Aligned)
+
+/-- The initializer frames the entire private granule, including the user slots. -/
+theorem vspace.init_high_vspace.privateEmpty (hA : P0.ArchTotal ar) (s : S) (a : A) {p : U64}
+    (al : p.val % 8 = 0) (fit : p.val + 8192 ≤ 2 ^ 64)
+    (empty : S1aRootZero st s (wa p 4096#u64) (· < 4096)) :
+    vspace.init_high_vspace st ar s a p ⦃ out =>
+      S1aRootZero st out.1 (wa p 4096#u64) (· < 4096) ⦄ := by
+  refine WP.spec_mono (vspace.init_high_vspace.win hA s a al (by omega)) fun _ writes o bound oa => ?_
+  have address := highPrivateWord fit bound
+  exact (writes.mem_eq (by unfold Aligned; rw [address]; omega) (by simp only [InWin, address]; omega)).trans
+    (empty o bound oa)
 
 set_option maxHeartbeats 2000000 in
 /-- The type-14 initializer establishes the two HighVSpace root-slot clauses. -/
@@ -287,6 +352,15 @@ private theorem CrtE.zeroRootWord (E : CrtE st H1 Sg OS s q slot p sb false base
   have objectFits : (bjA base (zA nt.val us) i).val + 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := winEnd.trans fit
   have word := rootWordVal objectFits bound
   exact E.zero rfl nw _ (rootWordAligned ia oa) (by rw [word, pos]; omega) (by rw [word]; omega)
+
+/-- A new ordinary table or root that writes no descriptors stays zero throughout its allocation. -/
+theorem CrtE.zeroTable (E : CrtE st H1 Sg OS s q slot p sb false base nt us dest off win)
+    (kind : nt.val = 8 ∨ nt.val = 11 ∨ nt.val = 13) (al : base.val % 8 = 0)
+    (fit : base.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64) (hi : i < win.val) :
+    S1aRootZero st q (bjA base (zA nt.val us) i) (· < 2 ^ (zA nt.val us).val) := by
+  have noWrites : ¬ WKA nt := by rcases kind with h | h | h <;> simp [WKA, h]
+  have size : 3 ≤ (zA nt.val us).val := by rcases kind with h | h | h <;> simp [zA, h]
+  exact fun _ bound aligned => E.zeroRootWord noWrites al fit hi size bound aligned
 
 /-- Retype's native root words are zero, including the upper half. -/
 theorem CrtE.nativeRootSlots (E : CrtE st H1 Sg OS s q slot p sb false base nt us dest off win)

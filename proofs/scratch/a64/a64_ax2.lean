@@ -7409,3 +7409,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.activeRootIff
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.iffOfWords
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepActivePaths
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateLink
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateEmpty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.zeroTable
