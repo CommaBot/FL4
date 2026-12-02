@@ -505,6 +505,7 @@ import Fl4ProofsA64.P1.S1aR2FrameBacking
 import Fl4ProofsA64.P1.S1aR2FrameMapPost
 import Fl4ProofsA64.P1.S1aR2FrameUnmapPost
 import Fl4ProofsA64.P1.S1aR2AccessPost
+import Fl4ProofsA64.P1.S1aR2AssignRoot
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7329,3 +7330,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.backing
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAccessWrite
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.accessExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aUnassignedRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.assignExactWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.fresh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.value
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.table
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.poolFrame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.entry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rootAgreement

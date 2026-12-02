@@ -988,3 +988,12 @@ Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.raw
 Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.backing
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAccessWrite
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.accessExactR2
+Fl4ProofsA64.P1.W7.R.ST.S1aUnassignedRoot
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode.assignExactWrite
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.fresh
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.value
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.table
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.poolFrame
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.entry
+Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rootAgreement
