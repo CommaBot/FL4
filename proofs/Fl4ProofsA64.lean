@@ -1004,3 +1004,4 @@ import Fl4ProofsA64.P3.ScRelRmA
 import Fl4ProofsA64.P3.ScUnbTcbA
 import Fl4ProofsA64.P3.ScUnbEmptyA
 import Fl4ProofsA64.P3.ScUnbAllA
+import Fl4ProofsA64.P3.ScBindCoreA
