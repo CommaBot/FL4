@@ -65,10 +65,10 @@ theorem S1aMapWrite.tableCaps {oldAsid oldVa : U64}
 
 /-- A Map in the active user window preserves every word of an unmapped
 object whose cap survives. -/
-theorem S1aMapWrite.keepUnmappedWord {x p o : U64} {size : Nat}
+theorem S1aMapWrite.keepUnmappedWordOfWrite {written : capability.Cap} {x p o : U64} {size : Nat}
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (heap : HeapOK H)
     (path : S1aSlotAt st Pp n s tag asid va level addr)
-    (write : S1aMapWrite st OS Pt s q slot addr word (.PageTable ptr true asid vaSaved))
+    (write : S1aMapWrite st OS Pt s q slot addr word written)
     (hx : x ∈ OS) (cap : UnmCap (capA st s x) p size)
     (bound : o.val < size) (al : o.val % 8 = 0) :
     L.mem q (wa p o) = L.mem s (wa p o) := by
@@ -86,5 +86,15 @@ theorem S1aMapWrite.keepUnmappedWord {x p o : U64} {size : Nat}
     rw [position, atWord]
     exact tableWordsNe heap object obj apart (span ▸ bound) limit
   exact write.memory _ (Or.inl loc) different
+
+/-- A PageTable Map keeps the words of objects that remain unmapped. -/
+theorem S1aMapWrite.keepUnmappedWord {x p o : U64} {size : Nat}
+    (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (heap : HeapOK H)
+    (path : S1aSlotAt st Pp n s tag asid va level addr)
+    (write : S1aMapWrite st OS Pt s q slot addr word (.PageTable ptr true asid vaSaved))
+    (hx : x ∈ OS) (cap : UnmCap (capA st s x) p size)
+    (bound : o.val < size) (al : o.val % 8 = 0) :
+    L.mem q (wa p o) = L.mem s (wa p o) :=
+  write.keepUnmappedWordOfWrite h heap path hx cap bound al
 
 end Fl4ProofsA64.P1.W7.R.ST

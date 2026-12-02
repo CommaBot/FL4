@@ -69,15 +69,16 @@ private theorem rootCapKept (write : S1aMapWrite st OS Pt s q slot addr word (.P
   · exact (write.other x hx same).symm.trans eq
 
 set_option maxHeartbeats 3400000 in
-/-- PageTable Map preserves the approved zero and copied-subtree root slots. -/
-theorem S1aMapWrite.rootSlots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+/-- An exact user-slot write preserves the root domains when the root caps survive. -/
+theorem S1aMapWrite.rootSlotsOfCaps {written : capability.Cap} (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) (kinds : KindA st OS s)
     (path : S1aSlotAt st Pp n s tag asid va level addr)
-    (write : S1aMapWrite st OS Pt s q slot addr word (.PageTable ptr true asid saved)) :
+    (write : S1aMapWrite st OS Pt s q slot addr word written)
+    (keep : ∀ x ∈ OS, ∀ c, (kindA c = 17 ∨ kindA c = 19 ∨ kindA c = 25) → capA st q x = c → capA st s x = c) :
     S1aRootSlots st OS Kt n q := by
   constructor
   · intro x hx p m a cap o ⟨lower, bound⟩ al
-    have old := rootCapKept write hx (by intro e; cases e) cap
+    have old := keep x hx _ (by simp [kindA]) cap
     have obj := h.nativeRoots x hx p m a old
     have outside : wa p o ≠ addr := by
       intro eq
@@ -94,7 +95,7 @@ theorem S1aMapWrite.rootSlots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
     rw [write.memory _ (Or.inl ⟨p, obj.2, o, bound, al, rfl⟩) outside]
     exact h.rootSlots.native x hx p m a old o ⟨lower, bound⟩ al
   · intro x hx p m a v cap o ⟨lower, bound⟩ al
-    have old := rootCapKept write hx (by intro e; cases e) cap
+    have old := keep x hx _ (by simp [kindA]) cap
     have obj := h.eptRoots x hx p 0#u64 m a v old
     have outside : wa p o ≠ addr := by
       intro eq
@@ -112,13 +113,13 @@ theorem S1aMapWrite.rootSlots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
     rw [write.memory _ (Or.inl loc) outside]
     exact h.rootSlots.stage2 x hx p m a v old o ⟨lower, bound⟩ al
   · intro x hx p m a cap o bound al valid
-    have old := rootCapKept write hx (by intro e; cases e) cap
+    have old := keep x hx _ (by simp [kindA]) cap
     have live : p ∈ Hr := by rw [h.highRoots]; exact ⟨x, hx, m, a, old⟩
     have keep := write.highHeader h heap kinds path live o (by omega) al
     rw [keep] at valid ⊢
     exact h.rootSlots.highCopies x hx p m a old o bound al valid
   · intro x hx p m a cap o unused al
-    have old := rootCapKept write hx (by intro e; cases e) cap
+    have old := keep x hx _ (by simp [kindA]) cap
     have live : p ∈ Hr := by rw [h.highRoots]; exact ⟨x, hx, m, a, old⟩
     have obj := h.highObjects x hx p m a old
     have outside : wa (wa p 4096#u64) o ≠ addr := by
@@ -146,6 +147,18 @@ theorem S1aMapWrite.rootSlots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
     rw [write.memory _ (Or.inl ⟨_, placed, o, unused.1, al, rfl⟩) outside]
     exact h.rootSlots.highPrivate x hx p m a old o unused al
 
+/-- PageTable Map preserves the approved zero and copied-subtree root slots. -/
+theorem S1aMapWrite.rootSlots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (heap : HeapOK H) (kinds : KindA st OS s)
+    (path : S1aSlotAt st Pp n s tag asid va level addr)
+    (write : S1aMapWrite st OS Pt s q slot addr word (.PageTable ptr true asid saved)) :
+    S1aRootSlots st OS Kt n q :=
+  write.rootSlotsOfCaps h heap kinds path fun x hx c kind eq =>
+    rootCapKept write hx (by
+      intro same
+      rw [same] at kind
+      simp [kindA] at kind) eq
+
 private theorem mapVNative {p : U64} {c : capability.Cap}
     (kind : kindA c = 17) (mapped : MapV c p) : ∃ a, c = .Pml4 p true a := by
   cases c <;> simp_all [kindA, MapV]
@@ -157,17 +170,18 @@ private theorem mapVHigh {p : U64} {c : capability.Cap}
   exact mapped.elim id And.left
 
 /-- User-slot writes cannot populate either kind of unassigned Stage-1 root. -/
-theorem S1aMapWrite.emptyRoots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aMapWrite.emptyRootsOfCaps {written : capability.Cap} (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) (kinds : KindA st OS s)
     (path : S1aSlotAt st Pp n s tag asid va level addr)
-    (write : S1aMapWrite st OS Pt s q slot addr word (.PageTable ptr true asid saved)) :
+    (write : S1aMapWrite st OS Pt s q slot addr word written)
+    (keep : ∀ x ∈ OS, ∀ c, (kindA c = 17 ∨ kindA c = 19 ∨ kindA c = 25) → capA st q x = c → capA st s x = c) :
     (∀ x ∈ OS, ∀ p a, capA st q x = .Pml4 p false a →
       ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa p o) = 0#u64) ∧
     (∀ x ∈ OS, ∀ p a, capA st q x = .HighVSpace p false a →
       ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa (wa p 4096#u64) o) = 0#u64) := by
   constructor
   · intro x hx p a cap o bound al
-    have old := rootCapKept write hx (by intro e; cases e) cap
+    have old := keep x hx _ (by simp [kindA]) cap
     have obj := h.nativeRoots x hx p false a old
     have off : wa p o ≠ addr := by
       intro eq
@@ -182,7 +196,7 @@ theorem S1aMapWrite.emptyRoots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n
     rw [write.memory _ (Or.inl ⟨p, obj.2, o, bound, al, rfl⟩) off]
     exact h.capRefs.nativeEmpty x hx p a old o bound al
   · intro x hx p a cap o bound al
-    have old := rootCapKept write hx (by intro e; cases e) cap
+    have old := keep x hx _ (by simp [kindA]) cap
     have live : p ∈ Hr := by rw [h.highRoots]; exact ⟨x, hx, false, a, old⟩
     have off : wa (wa p 4096#u64) o ≠ addr := by
       intro eq
@@ -203,5 +217,20 @@ theorem S1aMapWrite.emptyRoots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n
     have placed := h.highFootprint ⟨p, live, Or.inr ⟨rfl, rfl⟩⟩
     rw [write.memory _ (Or.inl ⟨_, placed, o, bound, al, rfl⟩) off]
     exact h.capRefs.highEmpty x hx p a old o bound al
+
+/-- An exact user-slot write preserves the empty unassigned Stage-1 roots. -/
+theorem S1aMapWrite.emptyRoots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (heap : HeapOK H) (kinds : KindA st OS s)
+    (path : S1aSlotAt st Pp n s tag asid va level addr)
+    (write : S1aMapWrite st OS Pt s q slot addr word (.PageTable ptr true asid saved)) :
+    (∀ x ∈ OS, ∀ p a, capA st q x = .Pml4 p false a →
+      ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa p o) = 0#u64) ∧
+    (∀ x ∈ OS, ∀ p a, capA st q x = .HighVSpace p false a →
+      ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa (wa p 4096#u64) o) = 0#u64) :=
+  write.emptyRootsOfCaps h heap kinds path fun x hx c kind eq =>
+    rootCapKept write hx (by
+      intro same
+      rw [same] at kind
+      simp [kindA] at kind) eq
 
 end Fl4ProofsA64.P1.W7.R.ST

@@ -124,19 +124,11 @@ section frame
 variable {H : Heap} {Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
 
 /-- A frame on memory and the exact table-cap image preserve lookup and zeroing. -/
-theorem VsLk.keepImage (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (caps : R2CapImage st OS s s')
-    (table : TabKeepOrZero st s s')
-    (hp : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa p o) = L.mem s (wa p o))
-    (h1 : ∀ p, VsReach st (PoolSet st Pp s) ∅ Lv s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
-      L.mem s' (wa p o) = L.mem s (wa p o))
-    (h2 : ∀ p, S2Reach st (PoolSet st Pp s) Re bits s p → ∀ o : U64, o.val < 2 ^ bits p → o.val % 8 = 0 →
-      L.mem s' (wa p o) = L.mem s (wa p o))
+theorem VsLk.keepImageOfReach (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (caps : R2CapImage st OS s s')
+    (r1 : ∀ p, VsReach st (PoolSet st Pp s') ∅ Lv s' p → VsReach st (PoolSet st Pp s) ∅ Lv s p)
+    (r2 : ∀ p, S2Reach st (PoolSet st Pp s') Re bits s' p → S2Reach st (PoolSet st Pp s) Re bits s p)
     (zero : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
       L.mem s' (wa p o) = L.mem s (wa p o)) : VsLk st H OS Pp Tb Te Kt Lv Re bits s' := by
-  have r1 : ∀ p, VsReach st (PoolSet st Pp s') ∅ Lv s' p → VsReach st (PoolSet st Pp s) ∅ Lv s p :=
-    fun _ => VsReach.backOf table.poolSet hp h1
-  have r2 : ∀ p, S2Reach st (PoolSet st Pp s') Re bits s' p → S2Reach st (PoolSet st Pp s) Re bits s p :=
-    fun _ => S2Reach.backOf table.poolSet hp h2
   have unm : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s' x) p size →
       ∃ y ∈ OS, UnmCap (capA st s y) p size :=
     fun x hx p size hm => by
@@ -168,6 +160,22 @@ theorem VsLk.keepImage (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (caps : R2Cap
       have kind : R2TableCap (capA st s x) := by rw [cap]; trivial
       obtain ⟨y, hy, eq⟩ := caps.forward hx kind
       exact Or.inr ⟨r, heap, granule, y, hy, a, eq.trans cap⟩
+
+/-- Exact table-cap moves and keeping writes preserve lookup and zeroing. -/
+theorem VsLk.keepImage (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (caps : R2CapImage st OS s s')
+    (table : TabKeepOrZero st s s')
+    (hp : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa p o) = L.mem s (wa p o))
+    (h1 : ∀ p, VsReach st (PoolSet st Pp s) ∅ Lv s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o))
+    (h2 : ∀ p, S2Reach st (PoolSet st Pp s) Re bits s p → ∀ o : U64, o.val < 2 ^ bits p → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o))
+    (zero : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o)) : VsLk st H OS Pp Tb Te Kt Lv Re bits s' := by
+  have r1 : ∀ p, VsReach st (PoolSet st Pp s') ∅ Lv s' p → VsReach st (PoolSet st Pp s) ∅ Lv s p :=
+    fun _ => VsReach.backOf table.poolSet hp h1
+  have r2 : ∀ p, S2Reach st (PoolSet st Pp s') Re bits s' p → S2Reach st (PoolSet st Pp s) Re bits s p :=
+    fun _ => S2Reach.backOf table.poolSet hp h2
+  exact h.keepImageOfReach caps r1 r2 zero
 
 /-- A fixed VSpace layout and the same table caps, possibly in different slots,
 preserve the entire R2 bundle. -/

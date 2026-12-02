@@ -500,6 +500,9 @@ import Fl4ProofsA64.P1.S1aR2FrameMapStage1
 import Fl4ProofsA64.P1.S1aR2FrameMapStage2
 import Fl4ProofsA64.P1.S1aR2FrameMapDecode
 import Fl4ProofsA64.P1.S1aR2FrameRaw
+import Fl4ProofsA64.P1.S1aR2SlotUnique
+import Fl4ProofsA64.P1.S1aR2FrameBacking
+import Fl4ProofsA64.P1.S1aR2FrameMapPost
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7289,3 +7292,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMapExactEffect
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.frameRawStage1
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.frameRawStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.sameTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.unique
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFrameMap.backing
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofFrameMap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMapExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rootSlotsOfCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.emptyRootsOfCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepUnmappedWordOfWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.keepImageOfReach

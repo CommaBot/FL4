@@ -953,3 +953,12 @@ Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_map.exactEffect
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMapExactEffect
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.frameRawStage1
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.frameRawStage2
+Fl4ProofsA64.P1.W7.R.ST.S1aPath.sameTable
+Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.unique
+Fl4ProofsA64.P1.W7.R.ST.S1aFrameMap.backing
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofFrameMap
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMapExactR2
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rootSlotsOfCaps
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.emptyRootsOfCaps
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepUnmappedWordOfWrite
+Fl4ProofsA64.P1.W7.R.ST.VsLk.keepImageOfReach
