@@ -1390,7 +1390,7 @@ theorem fr_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA E.j.1.st hab
   rw [hcap] at hrel0
-  obtain ⟨⟨-, -, ⟨h16a, hmz⟩, -⟩, -⟩ := hrel0
+  obtain ⟨⟨-, -, ⟨h16a, hmz, _, _⟩, -⟩, -⟩ := hrel0
   have h16 : asid.val < 65536 := lt_of_lt_of_eq h16a (by norm_num)
   obtain ⟨hfl, -, hd, ht⟩ := labNA_frFlA lbl.val hl.1 hl.2
   have hf : Fl4SpecA64.isPageFlushLabel (Fl4SpecA64.invocationType (Fl4SpecA64.specLabelWord (labNA lbl.val))) =

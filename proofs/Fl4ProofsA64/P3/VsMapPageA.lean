@@ -579,7 +579,8 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 /-- What `check_vspace` of a mapped `Pml4` cap says against l4v's root compare before `k` (module docstring). -/
 def ChkGA {β : Type} (Tb : Set U64) (Lv : U64 → Nat) (σ : Fl4SpecA64.State Unit) (r asid : U64)
     (k : Fl4SpecA64.SEMonad Unit β) : core.result.Result (U64 × U64) error.Exc → Prop
-  | .Ok x => x = (r, asid) ∧ r ∈ Tb ∧ Lv r = 0 ∧ (rootCmpA (specPtr r) (asidOfA asid) k).run σ = k.run σ
+  | .Ok x => x = (r, asid) ∧ r ∈ Tb ∧ Lv r = 0 ∧ asid ≠ 0#u64 ∧
+      (rootCmpA (specPtr r) (asidOfA asid) k).run σ = k.run σ
   | .Err e => ∃ e', (rootCmpA (specPtr r) (asidOfA asid) k).run σ = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
 
 /-- **`check_vspace` against l4v's root compare, for any continuation** (module docstring). -/
@@ -595,7 +596,13 @@ theorem check_vspaceGA {β : Type} {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (
     by_cases hw : w = r
     · subst hw
       simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-      refine (WP.spec_ok _).2 ⟨rfl, ht.1, ht.2, ?_⟩
+      have hne : asid ≠ 0#u64 := by
+        intro h
+        subst asid
+        change Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 0) σ = _ at hv
+        rw [vspaceForAsid_zeroA] at hv
+        cases hv
+      refine (WP.spec_ok _).2 ⟨rfl, ht.1, ht.2, hne, ?_⟩
       unfold rootCmpA asidOfA
       rw [run_bind_okA hrun]
       exact run_bind_okA (run_whenE_falseA (by simp) _ _) _
@@ -831,7 +838,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok, ite_self, Bool.false_eq_true, ↓reduceIte]
       exact Or.inl ⟨_, _, rfl, he', hrel⟩
-    obtain ⟨he, hrT, hrL, hrun'⟩ := hpost
+    obtain ⟨he, hrT, hrL, hasid1, hrun'⟩ := hpost
     simp only [Prod.mk.injEq] at he
     obtain ⟨he1, he2⟩ := he
     subst rr
@@ -949,7 +956,7 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
         simp only [CapRt.EncWf]; exact ⟨hcanP, by omega, by omega, hcan⟩
       have hca : CapRelA (.Frame fp sz rt dev true false asid1 a0) (.archObjectCap (.frameCap (specPtr fp)
           (vmRightsOfA rt) (frameSizeOfA sz) dev (some (asidOfA asid1, a0.bv)))) :=
-        ⟨⟨hr1, hr3, ⟨hwf, fun h => by cases h⟩, hov⟩, rfl⟩
+        ⟨⟨hr1, hr3, ⟨hwf, by simp, fun _ => hasid1, by simp⟩, hov⟩, rfl⟩
       obtain ⟨x, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, -, hJ2, hFr2⟩ :=
         restart_setcapJA E RS cte hab hos hEnc hca
       rw [hst, bind_ok, hsc, bind_ok]

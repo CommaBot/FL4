@@ -130,7 +130,8 @@ radix, guard size and guard fit; an IRQ handler is one of FL4's 5376 IRQs; an SC
 `min_sched_context_bits`; a frame's rights word is 1..3; a mapped cap's ASID fits l4v's 16 bits; (gen 12) an untyped's or a frame's range
 does not wrap under `specPtr` (`SpNoOvA`); (S3 gen 34, ruling F4) an unmapped frame cap has ASID 0 (l4v's
 `Option (asid × vaddr)`: FL4 writes `asid: 0` with `mapped: false` on every path, `vspace.rs` 659–660, 782, 889,
-`capability.rs` 374–383, and `derive_cap` keeps `(mapped, asid)`; carried beside the 16-bit bound); a Stage-2 cap is
+`capability.rs` 374–383, and `derive_cap` keeps `(mapped, asid)`; carried beside the 16-bit bound); a mapped frame has a nonzero ASID, and a Stage-2 frame is mapped
+(the frame writers use assigned ASIDs or reset mapping metadata together); a Stage-2 root cap is
 level 0 (FL4's AArch64 kernel makes no other level); an ASID pool base is aligned to 512 (l4v `valid_cap`;
 FL4's boot masks off the low nine bits and MakePool shifts the index left by nine); the x86-only caps never occur. -/
 def CapWfA : capability.Cap → Prop
@@ -139,8 +140,9 @@ def CapWfA : capability.Cap → Prop
   | .Zombie _ zt _ => zt.val ≤ 64 ∨ zt.val = 65
   | .SchedContext _ sb => Fl4SpecA64.minSchedContextBits ≤ sb.val
   | .Untyped p sb _ _ => SpNoOvA p sb.val
-  | .Frame p sz r _ m _ asid _ => 1 ≤ r.val ∧ r.val ≤ 3 ∧ (asid.val < 2 ^ 16 ∧ (m = false → asid.val = 0)) ∧
-    SpNoOvA p (Fl4SpecA64.pageBitsForSize (frameSizeOfA sz))
+  | .Frame p sz r _ m ept asid _ => 1 ≤ r.val ∧ r.val ≤ 3 ∧
+    (asid.val < 2 ^ 16 ∧ (m = false → asid.val = 0) ∧ (m = true → asid ≠ 0#u64) ∧
+      (ept = true → m = true)) ∧ SpNoOvA p (Fl4SpecA64.pageBitsForSize (frameSizeOfA sz))
   | .PageTable _ _ asid _ => asid.val < 2 ^ 16
   | .Pml4 _ _ asid => asid.val < 2 ^ 16
   | .Ept _ level _ asid _ => level.val = 0 ∧ asid.val < 2 ^ 16
