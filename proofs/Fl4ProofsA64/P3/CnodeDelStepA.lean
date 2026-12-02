@@ -4,13 +4,14 @@ P3 (AArch64, A64-P3 CNode wave 2): **the deletion's related states across its sl
 `DStateA` (`P3/CnodeDelInvA`) holds A64 P1's MDB facts and the three [J] facts of finality (`P3/CnodeFinalA`). Here
 each of them is carried across a swap of two caps (**`DStateA.swapped`**) and across the removal of one slot
 (**`DStateA.removed`**); the spec side of the converse object coverage `FinCovA` is **`WfKeepA`** (a spec slot step
-keeps which objects are well-formed CNodes of each radix). The two leaves of `P3/CnodeDelFootA` then give `DStateA`
-again: **`empty_slot_sA`**, **`cap_swap_for_delete_sA`**.
+keeps which objects are well-formed CNodes of each radix). FL4's two slot steps then give `DStateA` again, from `DStateA` alone:
+**`empty_slot_sA`**, **`cap_swap_for_delete_sA`**.
 
 No new named premise: `FrBaseApartA` and `IrqRunA` (module docstring of `P3/CnodeFinalA`) are preserved here by the
 loop's steps.
 -/
-import Fl4ProofsA64.P3.CnodeDelFootA
+import Fl4ProofsA64.P3.CnodeDelHookA
+import Fl4ProofsA64.P3.SlotJA
 import Fl4ProofsA64.P1.MdbLoop
 import Fl4ProofsA64.P1.MdbSwap
 
@@ -205,7 +206,7 @@ theorem DStateA.swapped (D : DStateA st th OS s σ G) {x1 x2 : U64} (hx1 : x1 �
     { rel := hrel, place := hplace, cov := hcov, lk := htree.lk, rng := D.rng.ren hc'',
       kind := D.kind.ren hx1 hx2 hc', cls := D.cls.ren hx1 hx2 hc', zf := hzf, nz := D.nz, sub := D.sub,
       nul := fun y hy hn => ?_, fr := ?_, irq := D.irq.ren hc'', cdt := hcdt, tree := htree, nl := hnl,
-      zw := ?_ }
+      zw := ?_, cv := fun y hy => by rw [hc y hy]; exact D.cv _ (swp_os hx1 hx2 hy) }
   · have e : swp x1 x2 y = y := by
       unfold swp
       rw [if_neg (fun e => hn (by rw [e]; exact hs1)), if_neg (fun e => hn (by rw [e]; exact hs2))]
@@ -239,7 +240,10 @@ theorem DStateA.removed (D : DStateA st th OS s σ G) {x : U64} (hx : x ∈ OS)
       cls := D.cls.rem hx0 (fun y hy ne => hk y hy ne), zf := zombiesFinal_keptA D.zf kn, nz := D.nz, sub := D.sub,
       nul := fun y hy hn => ?_, fr := ?_,
       irq := D.irq.rem D.lk.nodup (fun y hy ne => hk y (inOS y hy) ne), cdt := hcdt, tree := htree, nl := hnl,
-      zw := ?_ }
+      zw := ?_, cv := fun y hy => by
+        rcases kn y hy with e | e <;> rw [e]
+        · exact D.cv y hy
+        · trivial }
   · rcases kn y hy with e | e
     · rw [e]; exact D.nul y hy hn
     · exact e
@@ -262,78 +266,97 @@ end
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
-variable {A : Type} {AR : A → HwRootA → Prop} {Z : XSetsA} {T Ω Sg OS : Set U64} {s0 s : S} {a : A}
-  {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {G : MdbGhostA}
+variable {A : Type} {T Ω Sg OS : Set U64} {th : TypedHeapA} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+  {G : MdbGhostA}
 
 /-- **`cdt::empty_slot` with a `Null` cleanup keeps the deletion's states.** -/
-theorem empty_slot_sA {ar : machine.Arch A} (F : DelFootA st Z T Ω Sg OS s0) (hk : SameCoreA st s0 s)
-    (J : JAtZAX (L := L) AR { Z with G := G } s a σ m) (D : DStateA st Z.th OS s σ G)
-    {xs : CslotPtr} (hxs : AbsSlotA Z.th xs) (hcn : capA st s (cslotAddrA xs) ≠ .Null) :
-    cdt.empty_slot st ar s a (cslotAddrA xs) .Null ⦃ q => q.2 = a ∧ SameCoreA st s0 q.1 ∧
-      SlotFrameA (st := st) T OS s q.1 ∧
+theorem empty_slot_sA {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
+    {xs : CslotPtr} (hxs : AbsSlotA th xs) (hcn : capA st s (cslotAddrA xs) ≠ .Null) :
+    cdt.empty_slot st ar s a (cslotAddrA xs) .Null ⦃ q => q.2 = a ∧ SlotFrameA (st := st) T OS s q.1 ∧
       capA st q.1 (cslotAddrA xs) = .Null ∧
       (∀ y ∈ OS, y ≠ cslotAddrA xs → capA st q.1 y = capA st s y) ∧
-      ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) xs .nullCap σ).1 ∧
-        JAtZAX (L := L) AR { Z with G := remGA G (cslotAddrA xs) } q.1 a σ' m ∧
-        DStateA st Z.th OS q.1 σ' (remGA G (cslotAddrA xs)) ⦄ := by
-  have hP := D.place
+      ∃ σ', ((), σ') ∈ (emptySlot (Z := Unit) xs .nullCap σ).1 ∧ SpecSlotA σ σ' ∧
+        DStateA st th OS q.1 σ' (remGA G (cslotAddrA xs)) ⦄ := by
   have hxO : cslotAddrA xs ∈ OS := D.mem_slot hxs
-  refine WP.spec_mono (WP.spec_and (WP.spec_and
-    (empty_slot_dA F hk J D.tree D.rng D.kind D.sub D.nul hxs hcn)
-    (emptySlot_treeGA F.os D.tree D.rng D.kind a hxO hcn))
-    (cdt.empty_slot.mdbN F.os D.nz D.lk D.rng D.kind D.nl D.cls (ar := ar) (a := a) hxO (cl := .Null)
+  have hxG : cslotAddrA xs ∈ G.chains.flatten := (D.lk.members _).2 ⟨hxO, hcn⟩
+  have Fl := D.lk.lkF hO.nz
+  have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((D.lk.members y).1 hy).1
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
+    (empty_slot_refinesA s a σ G D.rel D.cdt D.place hO D.tree D.rng D.kind D.sub D.nul hxs hcn)
+    (emptySlot_osA hO a hxO (fun h => inOS _ (Fl.pvm _ hxG h)) (fun h => inOS _ (Fl.nxm _ hxG h))))
+    (emptySlot_treeGA hO D.tree D.rng D.kind a hxO hcn))
+    (cdt.empty_slot.mdbN hO D.nz D.lk D.rng D.kind D.nl D.cls (ar := ar) (a := a) hxO (cl := .Null)
       (Pw := fun _ => False) (fun _ h => h.elim)
       (fun s1 a1 _ => by rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)))) ?_
-  rintro q ⟨⟨⟨har, hk', hw, σ', hm, hJ, hT, hRO, hK⟩, -, -, -, hcr, hx0, -⟩, -, -, -, -, hnl, -⟩
+  rintro q ⟨⟨⟨⟨har, σ', hm, hst, hcdt, hT, hRO, hK, hSS, -⟩, hw⟩, -, -, -, hcr, hx0, -⟩,
+    -, -, -, -, hnl, -⟩
   have H : SchedFrA σ σ' := emptySlot_ndr xs .nullCap σ _ hm
   have W : WfKeepA σ σ' := emptySlot_wfA xs .nullCap σ _ hm
-  exact ⟨har, hk', hw, hx0, hcr, σ', hm, hJ,
-    D.removed hxO hJ.1.st hJ.1.place hJ.1.cdt hT (D.cov.step H W) hRO hK hnl hx0 hcr⟩
+  have hP : PlaceA th (L.ksb q.1) := by rw [hw.1]; exact D.place
+  exact ⟨har, hw, hx0, hcr, σ', hm, hSS,
+    D.removed hxO hst hP hcdt hT (D.cov.step H W) hRO hK hnl hx0 hcr⟩
 
 /-- **`cdt::cap_swap_for_delete` of two non-null slots keeps the deletion's states.** -/
-theorem cap_swap_for_delete_sA (F : DelFootA st Z T Ω Sg OS s0) (hk : SameCoreA st s0 s)
-    (J : JAtZAX (L := L) AR { Z with G := G } s a σ m) (D : DStateA st Z.th OS s σ G)
-    {sa sb : CslotPtr} (hA1 : AbsSlotA Z.th sa) (hA2 : AbsSlotA Z.th sb) (hne : sa ≠ sb)
+theorem cap_swap_for_delete_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
+    {sa sb : CslotPtr} (hA1 : AbsSlotA th sa) (hA2 : AbsSlotA th sb) (hne : sa ≠ sb)
     (hn1 : capA st s (cslotAddrA sa) ≠ .Null) (hn2 : capA st s (cslotAddrA sb) ≠ .Null)
     (hs1 : obj.sext48 (cslotAddrA sa) = ok (cslotAddrA sa))
     (hs2 : obj.sext48 (cslotAddrA sb) = ok (cslotAddrA sb)) :
-    cdt.cap_swap_for_delete st s (cslotAddrA sa) (cslotAddrA sb) ⦃ s' => SameCoreA st s0 s' ∧
-      SlotFrameA (st := st) T OS s s' ∧
+    cdt.cap_swap_for_delete st s (cslotAddrA sa) (cslotAddrA sb) ⦃ s' => SlotFrameA (st := st) T OS s s' ∧
       (∀ y ∈ OS, capA st s' y = capA st s (swp (cslotAddrA sa) (cslotAddrA sb) y)) ∧
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 ∧
-        JAtZAX (L := L) AR { Z with G := swGA G (cslotAddrA sa) (cslotAddrA sb) } s' a σ' m ∧
-        DStateA st Z.th OS s' σ' (swGA G (cslotAddrA sa) (cslotAddrA sb)) ⦄ := by
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 ∧ SpecSlotA σ σ' ∧
+        DStateA st th OS s' σ' (swGA G (cslotAddrA sa) (cslotAddrA sb)) ⦄ := by
   have hP := D.place
   have hx1 : cslotAddrA sa ∈ OS := D.mem_slot hA1
   have hx2 : cslotAddrA sb ∈ OS := D.mem_slot hA2
-  have hS1 : IsSlotA Z.th (cslotAddrA sa) := AbsSlotA.isSlot hP hA1
-  have hS2 : IsSlotA Z.th (cslotAddrA sb) := AbsSlotA.isSlot hP hA2
+  have hS1 : IsSlotA th (cslotAddrA sa) := AbsSlotA.isSlot hP hA1
+  have hS2 : IsSlotA th (cslotAddrA sb) := AbsSlotA.isSlot hP hA2
   have hAne : cslotAddrA sa ≠ cslotAddrA sb := fun h => hne (cslotAddrA_inj hP hA1 hA2 h)
+  have hG1 : cslotAddrA sa ∈ G.chains.flatten := (D.lk.members _).2 ⟨hx1, hn1⟩
   have hG2 : cslotAddrA sb ∈ G.chains.flatten := (D.lk.members _).2 ⟨hx2, hn2⟩
-  have hcaps : cdt.cap_swap_for_delete st s (cslotAddrA sa) (cslotAddrA sb) ⦃ s' =>
-      ∀ y ∈ OS, capA st s' y = capA st s (swp (cslotAddrA sa) (cslotAddrA sb) y) ⦄ := by
+  have Fl := D.lk.lkF hO.nz
+  have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((D.lk.members y).1 hy).1
+  have hmain : cdt.cap_swap_for_delete st s (cslotAddrA sa) (cslotAddrA sb) ⦃ s' =>
+      (SlotFrameA (st := st) T OS s s' ∧
+        ∀ y ∈ OS, capA st s' y = capA st s (swp (cslotAddrA sa) (cslotAddrA sb) y)) ∧
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capSwapForDelete (Z := Unit) sa sb σ).1 ∧ SpecSlotA σ σ' ∧
+        StateRelA th (L.mem s') σ' ∧ CdtRelA st th s' σ' (swGA G (cslotAddrA sa) (cslotAddrA sb)) ∧
+        TreeA st OS (swGA G (cslotAddrA sa) (cslotAddrA sb)).chains
+          (swGA G (cslotAddrA sa) (cslotAddrA sb)).par s' ⦄ := by
     unfold cdt.cap_swap_for_delete
     simp only [obj.Slot.Insts.CoreCmpPartialEqSlot.eq, bind_ok]
     split
     · rename_i heq
       exact absurd (by simpa using heq) hAne
     rw [capA_eq, bind_ok, capA_eq, bind_ok]
-    refine WP.spec_mono (cdt.swap.lrN F.os D.nz D.lk D.nl hx1 hG2 hAne hs1 hs2 rfl rfl) ?_
-    rintro s' ⟨-, e1, e2, ek⟩ y hy
-    unfold swp
-    split_ifs with h1 h2
-    · subst h1; exact e1
-    · subst h2; exact e2
-    · exact ek y hy h1 h2
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and
-    (cap_swap_for_delete_dA F hk J D.tree D.sub D.nul hA1 hA2 hne hn1 hn2 hs1 hs2) hcaps)
-    (cdt.cap_swap_for_delete.zf F.os D.zf D.mdbS hx1 hx2 hs1 hs2))
-    (cdt.cap_swap_for_delete.mdbN F.os D.nz D.lk D.rng D.kind D.nl D.cls hx1 hG2 hs1 hs2)) ?_
-  rintro s' ⟨⟨⟨⟨hk', hw, σ', hm, hJ, hT⟩, hc⟩, hzf⟩, -, -, -, -, hnl, -⟩
+    obtain ⟨b1, hg1, hcb1⟩ := D.rel.getAbsA hA1
+    obtain ⟨b2, hg2, hcb2⟩ := D.rel.getAbsA hA2
+    have hw1 : CapRt.EncWf (capA st s (cslotAddrA sa)) := CapRt.decodeF_encWf _ _
+    have hw2 : CapRt.EncWf (capA st s (cslotAddrA sb)) := CapRt.decodeF_encWf _ _
+    refine WP.spec_mono (WP.spec_and (WP.spec_and
+      (cap_swap_refinesA s σ G D.rel D.cdt hP hO D.tree D.sub D.nul hA1 hA2 hne hn1 hn2 hs1 hs2 hcb1 hcb2
+        hw1 hw2 hn1 hn2 (UA.refl _) (UA.refl _))
+      (cdt.swap.lrWF (osokA hO) (LR.self s) (inOS _ hG1) (inOS _ hG2) hAne hs1 hs2 hw1 hw2
+        (fun h => inOS _ (Fl.pvm _ hG1 h)) (fun h => inOS _ (Fl.nxm _ hG1 h))
+        (fun h => inOS _ (Fl.pvm _ hG2 h)) (fun h => inOS _ (Fl.nxm _ hG2 h))))
+      (cdt.swap.lrN hO D.nz D.lk D.nl hx1 hG2 hAne hs1 hs2 rfl rfl)) ?_
+    rintro s' ⟨⟨⟨σ', hm, hst, hcdt, hT, hSS, -⟩, hw, -⟩, -, e1, e2, ek⟩
+    refine ⟨⟨hw, fun y hy => ?_⟩, σ', ?_, hSS, hst, hcdt, hT⟩
+    · unfold swp
+      split_ifs with h1 h2
+      · subst h1; exact e1
+      · subst h2; exact e2
+      · exact ek y hy h1 h2
+    · unfold Fl4SpecA64.capSwapForDelete NonDet.when
+      rw [if_pos hne]
+      exact mem_bindA.2 ⟨(b1, σ), hg1, mem_bindA.2 ⟨(b2, σ), hg2, hm⟩⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and hmain (cdt.cap_swap_for_delete.zf hO D.zf D.mdbS hx1 hx2 hs1 hs2))
+    (cdt.cap_swap_for_delete.mdbN hO D.nz D.lk D.rng D.kind D.nl D.cls hx1 hG2 hs1 hs2)) ?_
+  rintro s' ⟨⟨⟨⟨hw, hc⟩, σ', hm, hSS, hst, hcdt, hT⟩, hzf⟩, -, -, -, -, hnl, -⟩
   have H : SchedFrA σ σ' := capSwapForDelete_ndr sa sb σ _ hm
   have W : WfKeepA σ σ' := capSwapForDelete_wfA sa sb σ _ hm
-  exact ⟨hk', hw, hc, σ', hm, hJ,
-    D.swapped hx1 hx2 hS1 hS2 hJ.1.st hJ.1.place hJ.1.cdt hT (D.cov.step H W) hzf hnl hc⟩
+  have hP' : PlaceA th (L.ksb s') := by rw [hw.1]; exact D.place
+  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc⟩
 
 end
 

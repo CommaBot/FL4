@@ -135,7 +135,7 @@ def ZombieHypA (T : Set U64) (th : TypedHeapA) (OS : Set U64) (W : DelWA S A)
         capA st s (cslotAddrA (specPtr p, natToCref (zombieCteBits (zombieBitsA zt)) n.val)) = .Null))) →
     (¬ IsZombieA (capA st s (cslotAddrA sl)) →
       (∃ q, capA st s (cslotAddrA sl) = .Thread q) ∨ ∃ q r gs g, capA st s (cslotAddrA sl) = .CNode q r gs g) →
-    DStateA st th OS s σ G → DStateA st th OS s' σ' G → SlotFrameA (st := st) T OS s s' →
+    DStateA st th OS s σ G → DStateA st th OS s' σ' G → SlotFrameA (st := st) T OS s s' → SpecSlotA σ σ' →
     setCap (Z := Unit) (absCapA (.Zombie p zt n)) sl σ = ({((), σ')}, False) → AbsSlotA th sl →
     capA st s (cslotAddrA sl) ≠ .Null → capA st s' (cslotAddrA sl) = .Zombie p zt n →
     (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) →
@@ -146,7 +146,7 @@ variable (st) in
 def SwapHypA (T : Set U64) (th : TypedHeapA) (OS : Set U64) (W : DelWA S A) : Prop :=
   ∀ (s s' : S) (a : A) (σ σ' : Fl4SpecA64.State Unit) (G : MdbGhostA) (sl : CslotPtr) (p zt n : U64),
     W s a σ G → 1 ≤ n.val → DStateA st th OS s σ G →
-    DStateA st th OS s' σ' (swGA G p (cslotAddrA sl)) → SlotFrameA (st := st) T OS s s' →
+    DStateA st th OS s' σ' (swGA G p (cslotAddrA sl)) → SlotFrameA (st := st) T OS s s' → SpecSlotA σ σ' →
     ((), σ') ∈ (capSwapForDelete (Z := Unit) (homeSlA p zt) sl σ).1 → AbsSlotA th sl →
     capA st s (cslotAddrA sl) = .Zombie p zt n → p ≠ cslotAddrA sl →
     (∀ y ∈ OS, capA st s' y = if y = cslotAddrA sl then capA st s p
@@ -160,7 +160,7 @@ def EmptyHypA (T : Set U64) (th : TypedHeapA) (OS : Set U64) (W Wx : DelWA S A)
     (Rd : S → A → Fl4SpecA64.State Unit → MdbGhostA → U64 → Prop) : Prop :=
   ∀ (s s' : S) (a : A) (σ σ' : Fl4SpecA64.State Unit) (G : MdbGhostA) (sl : CslotPtr),
     Wx s a σ G → Rd s a σ G (cslotAddrA sl) → DStateA st th OS s σ G →
-    DStateA st th OS s' σ' (remGA G (cslotAddrA sl)) → SlotFrameA (st := st) T OS s s' →
+    DStateA st th OS s' σ' (remGA G (cslotAddrA sl)) → SlotFrameA (st := st) T OS s s' → SpecSlotA σ σ' →
     ((), σ') ∈ (emptySlot (Z := Unit) sl .nullCap σ).1 → AbsSlotA th sl →
     capA st s (cslotAddrA sl) ≠ .Null → capA st s' (cslotAddrA sl) = .Null →
     (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) →

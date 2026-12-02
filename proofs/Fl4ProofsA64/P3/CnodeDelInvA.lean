@@ -4,7 +4,7 @@ P3 (AArch64, A64-P3 CNode wave 1): **the deletion's invariant and measure** (x86
 * **`ZOKA th p zt n`**: a well-formed zombie, over a TCB (type 65, at most 7 slots) or over a CNode of radix `zt`
   (at most `2 ^ zt` slots). **`DelInvA`**: every zombie of a typed slot is well formed.
 * **`DStateA`**: the related states of the deletion loops: `FinStA` (`P3/CnodeFinalA`, with its named premises),
-  the CDT relation, A64 P1's tree over `OS`, `NullLk` (an empty slot has clear links) and `DelInvA`. x86's other two
+  the CDT relation, A64 P1's tree over `OS`, `NullLk` (an empty slot has clear links), `DelInvA` and the caps' validity (`CapValidA`). x86's other two
   `DelInv` fields are A64 P1's: no two zombies cover one object (`ZombiesFinal`, **`DStateA.zu`**) and `NullLk`.
 * The zombie's first slot (**`homeSlA`**), the agreement of `cap_removable` / `cap_cyclic_zombie` with the spec, and
   the spec's `assertE (first_cslot_of cap ≠ slot)` for a non-cyclic zombie (**`homeSl_neA`**).
@@ -46,6 +46,8 @@ structure DStateA (st : machine.Store S) [L : LawfulStore st] (th : TypedHeapA) 
   tree : TreeA st OS G.chains G.par s
   nl : NullLk st OS s
   zw : DelInvA st th s
+  /-- Every cap of `OS` is valid (a CNode / thread cap names its object; part of `JAtZAX.capObj`). -/
+  cv : ∀ y ∈ OS, CapValidA th (capA st s y)
 
 variable {th : TypedHeapA} {OS : Set U64} {s : S} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA}
 
