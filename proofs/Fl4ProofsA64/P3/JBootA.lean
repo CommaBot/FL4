@@ -754,6 +754,7 @@ theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
       · exact irqN_ne_sc hW.ks hn
     all_goals exact absurd hp (Set.notMem_empty _)
   cv y hy := by rw [boot_null hL hW hy]; trivial
+  pml y hy _ _ _ e := by rw [boot_null hL hW hy] at e; cases e
   vs := by rw [hW.ksb]; exact boot_vsRelA_of (fun hi hh => hW.asid hi hh) _
   ext := ExtVsRelA.empty _ _ _ _ _
 

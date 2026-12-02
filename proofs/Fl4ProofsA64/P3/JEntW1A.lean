@@ -257,6 +257,44 @@ theorem w1_irqRelA : IrqRelA (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) w
 
 /-! ## The joint relation at `w1` -/
 
+/-- The only root named by the root CNode's caps is the initial VSpace. -/
+private theorem capOf_rootA (nc i : Nat) {p : U64} {mp : Bool} {asid : U64}
+    (h : capOf nc i = .Pml4 p mp asid) : p = bwv VSb := by
+  unfold capOf at h
+  by_cases hlo : i < 16
+  · rw [slotC_lo hlo] at h
+    interval_cases i <;> cases h <;> rfl
+  by_cases hsc : i < 16 + nc
+  · rw [slotC_sch (by omega) hsc] at h
+    cases h
+  rw [slotC_hi (by omega)] at h
+  generalize i - (16 + nc) = k at h
+  by_cases hlt : k < 37
+  · interval_cases k <;> cases h
+  · rw [tailC_big (by omega)] at h
+    cases h
+
+include hL hK P in
+/-- Both copies of the root cap at `w1` name the depth-0 table in `w1Tb`. -/
+theorem w1_pmlA (y : U64) (hy : IsSlotA (w1ThA kb ib nc) y) (p : U64) (mp : Bool) (asid : U64)
+    (hc : capAtA (bL.mem S1) y = .Pml4 p mp asid) : p ∈ w1Tb ∧ w1Lv p = 0 := by
+  have hy' : y ∈ w1OS kb ib nc :=
+    (congrArg (fun slots : Set U64 => y ∈ slots) (w1OS_eqA hL hK P)).mp hy
+  change capA bst S1 y = .Pml4 p mp asid at hc
+  have hp : p = bwv VSb := by
+    rcases w1_capS P hy' with e | ⟨i, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨i, -, -, -, e⟩ <;> rw [e] at hc
+    · cases hc
+    · exact capOf_rootA nc i hc
+    · exact capOf_rootA nc 2 hc
+    · exact capOf_rootA nc 3 hc
+    · cases hc
+    · cases hc
+  subst p
+  refine ⟨Or.inl vVS, ?_⟩
+  unfold w1Lv
+  rw [vVS]
+  decide
+
 include hL hK P hW in
 /-- **`JAtZA` at `w1`** (module docstring). -/
 theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
@@ -312,6 +350,7 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
         · exact irqN_ne_sc hK hn
     all_goals exact absurd hp (Set.notMem_empty _)
   cv := w1_cvA hL hK P
+  pml := w1_pmlA hL hK P
   vs := w1_vsRelA P
   ext := ExtVsRelA.empty _ _ _ _ _
 

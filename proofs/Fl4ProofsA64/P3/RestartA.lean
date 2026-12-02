@@ -417,6 +417,7 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
       ksFit := by rw [kb]; exact J.ksFit
       scOffD := J.scOffD
       cv := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.cv y hy
+      pml := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.pml y hy
       vs := by
         rw [kb]
         refine (J.vs.of_mem fun b hb => hm b (.nslot _ (.vs b hb)) (O.vs b hb)).of_spec rfl fun p hp => ?_

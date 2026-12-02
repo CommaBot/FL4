@@ -227,8 +227,8 @@ over; gen 7–8's `of_kindA` asked the kind and pointer; S3 gen 18: `CapValidA` 
 address, which `shapeA` forgets, so it is the hypothesis `hv`, from the decode's cap relation; statement changed). -/
 theorem CapObjOkA.of_shapeA {Z : XSetsA} {d c : capability.Cap} (hsh : shapeA d = shapeA c)
     (h : CapObjOkA Z c) (hv : CapValidA Z.th c → CapValidA Z.th d) : CapObjOkA Z d := by
-  obtain ⟨h1, h2, h3, h4⟩ := h
-  refine ⟨fun p e => ?_, fun p l mp asid va e => ?_, fun p mp asid e => ?_, hv h4⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  refine ⟨fun p e => ?_, fun p l mp asid va e => ?_, fun p mp asid e => ?_, fun p mp asid e => ?_, hv h5⟩
   · subst e
     cases c <;> simp [shapeA] at hsh
     subst hsh; exact h1 _ rfl
@@ -238,6 +238,9 @@ theorem CapObjOkA.of_shapeA {Z : XSetsA} {d c : capability.Cap} (hsh : shapeA d 
   · subst e
     cases c <;> simp [shapeA] at hsh
     subst hsh; exact h3 _ _ _ rfl
+  · subst e
+    cases c <;> simp [shapeA] at hsh
+    subst hsh; exact h4 _ _ _ rfl
 
 /-- A CNode cap off FL4's IRQ-node slots (A64 P1's `CtOffP` at slot 0). -/
 def NodeOffA (kb : U64) (c : capability.Cap) : Prop := ∀ p r g b, c = .CNode p r g b → ¬ IslN kb p

@@ -361,6 +361,8 @@ structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   /-- (gen 9) **Every slot's CNode / thread cap names a CNode / TCB of `th`** (`CapValidA`; x86 `SlotsValid`): what
   the CSpace walk (`P3/LookupA`) needs to read the CNodes it reaches through the CSpace relation. -/
   cv : ∀ y, IsSlotA Z.th y → CapValidA Z.th (capAtA (L.mem s) y)
+  /-- A root cap names a depth-0 Stage-1 table, including before ASID assignment. -/
+  pml : ∀ y, IsSlotA Z.th y → ∀ p mp asid, capAtA (L.mem s) y = .Pml4 p mp asid → p ∈ Z.S1 ∧ Z.Lv p = 0
   /-- (gen 12, ruling 15:01Z item 3 / 15:08Z) **The VSpace relation** (`P3/VsRelA`, VS gens 1–4; x86 `VsRel` +
   `PtRel` inside x86's `JAtZ`): FL4's ASID table, pools `Z.Pp`, Stage-1 tables `Z.S1` (depths `Z.Lv`) and the high
   windows `Z.Y` against the spec's ASID table, `ASIDPool` / `PageTable` objects and `ext (highVSpace _)` windows. -/

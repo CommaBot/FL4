@@ -78,7 +78,7 @@ theorem page_unmapU_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
       (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨⟨hr1, hr3, by simp, hov⟩, rfl⟩
   have hok : CapObjOkA Z (.Frame fp sz rt dev false false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
   obtain ⟨Rp, Nt, extra, sp, P⟩ := RS.pl
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P RS.sym RS.run RS.cur RS.vs RS.vc
   refine ⟨x, hkx, hset, fun hTr hnul => ?_⟩
@@ -199,7 +199,7 @@ theorem pt_unmapU_decJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ
       (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none)) :=
     ⟨show (0#u64 : U64).val < 2 ^ 16 by simp, rfl⟩
   have hok : CapObjOkA Z (.PageTable ptr false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
   obtain ⟨Rp, Nt, extra, sp, P⟩ := RS.pl
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P RS.sym RS.run RS.cur RS.vs RS.vc
   refine ⟨dec_ptUnmap_specA calling args xSlot cte exs _ none trivial hfS, x, hkx, hset, fun hTr hnul => ?_⟩
@@ -264,7 +264,7 @@ theorem page_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨⟨hr1, hr3, by simp, hov⟩, rfl⟩
   have hok : CapObjOkA Z (.Frame fp sz rt dev false false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
   have hpOS := VsPgOffOSA.of_apA E.ap
   obtain ⟨Rp, Nt, extra, sp, P⟩ := RS.pl
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P RS.sym RS.run RS.cur RS.vs RS.vc

@@ -110,7 +110,7 @@ theorem JAtZAX.of_extPageA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Foo
       · exact ⟨p0, h, rfl⟩
     · exact J.2.2.2.back p l1 (by rwa [hkh p hp] at e)
   exact J.of_sameXA (σ' := { σ with kheap := kh }) H (by constructor <;> rfl) (fun p hp => hkh p (hne p hp)) rfl rfl
-    hv hx hy VR ER
+    hv hx hy (fun _ hq hl => ⟨hq, hl⟩) VR ER
 
 /-- **`JAtZAX` across an Ext unmap's zero write and its spec outcome** (module docstring). -/
 theorem JAtZAX.of_extClearA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, FootA (L := L) Z s w → Aligned w)

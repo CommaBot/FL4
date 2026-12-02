@@ -133,7 +133,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       (.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT none)) :=
     ⟨show (0#u64 : U64).val < 2 ^ 16 by simp, rfl⟩
   have hok : CapObjOkA Z (.PageTable ptr false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
   have hpOS := VsPgOffOSA.of_apA E.ap
   obtain ⟨Rp, Nt, extra, sp, P⟩ := RS.pl
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P RS.sym RS.run RS.cur RS.vs RS.vc
@@ -242,7 +242,7 @@ theorem page_unmapZ_decJA {ar : machine.Arch A}
       (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨⟨hr1, hr3, by simp, hov⟩, rfl⟩
   have hok : CapObjOkA Z (.Frame fp sz rt dev false false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
   have hk0 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 (0#u64 : U64).val) = none ∨
       Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 (0#u64 : U64).val) = some .stage1 := by
     left; unfold Fl4SpecA64.asidRootKind; rw [e0, vspaceForAsid_zeroA]; rfl

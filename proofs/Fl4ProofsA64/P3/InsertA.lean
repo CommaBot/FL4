@@ -746,7 +746,7 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact E.j.capObj hy
   · exact hno
-  · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
+  · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
 
 end
 

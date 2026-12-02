@@ -432,7 +432,7 @@ theorem page_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap}
         (some (BitVec.ofNat 16 asid.val, va.bv))))) :=
     ⟨⟨hr1, hr3, by simp, hov⟩, by cases isEpt <;> rfl⟩
   have hok : CapObjOkA Z (.Frame fp sz rt dev false false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
   obtain ⟨x, hkx, hset, hrest⟩ := page_unmap_jA K E RS hTO hEO (VsPgOffOSA.of_apA E.ap) hK hT hIpa length buf call
     ex cte hab fp rt asid va sz dev isEpt h0 (lt_of_lt_of_eq h16a (by norm_num)) hVa (vmRightsOfA rt) hcap hEnc hca
     (UA.of_shapeA rfl fun h => by cases h) hok
@@ -493,7 +493,7 @@ theorem pt_unmap_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR) {H : Heap} {
       (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) none)) :=
     ⟨show (0#u64 : U64).val < 2 ^ 16 by simp, rfl⟩
   have hok : CapObjOkA Z (.PageTable ptr false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
   obtain ⟨x, hkx, hset, hrest⟩ := pt_unmap_jA K E RS hTO hEO (VsPgOffOSA.of_apA E.ap) hK hT hIpa length buf ex cte
     hab ptr asid va (lt_of_lt_of_eq h16a (by norm_num)) hp hf hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok
   exact ⟨dec_ptUnmapA calling args xSlot cte exs _ _ _ hk hk1 hfS, x, hkx, hset, fun hTr hnul =>

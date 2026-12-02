@@ -286,7 +286,7 @@ theorem page_unmapS2Z_decJA {ar : machine.Arch A}
       (.archObjectCap (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none)) :=
     ⟨⟨hr1, hr3, by simp, hov⟩, rfl⟩
   have hok : CapObjOkA Z (.Frame fp sz rt dev false false 0#u64 0#u64) :=
-    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
+    ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), (by intro h; cases h)⟩
   obtain ⟨Rp, Nt, extra, sp, P⟩ := RS.pl
   obtain ⟨x, hkx, hst, hset, E1, -, hOK, -, -⟩ := E.restartA P RS.sym RS.run RS.cur RS.vs RS.vc
   refine ⟨dec_pgUnmapS2A calling args xSlot cte exs _ _ _ dev _, x, hkx, hset, fun hTr hnul => ?_⟩
