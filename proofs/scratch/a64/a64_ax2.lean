@@ -464,6 +464,8 @@ import Fl4ProofsA64.P1.S1aBootK
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aVsUnmB
 import Fl4ProofsA64.P1.S1aR2Frame
+import Fl4ProofsA64.P1.S1aR2Caps
+import Fl4ProofsA64.P1.S1aR2Image
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -6949,3 +6951,28 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.r2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmR2Cache
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cache_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableFields
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableFields.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableFields.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableFields.iff_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capability.mask_cap_rights.r2TableFields
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.update_cap_data.r2TableFields
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.derive_cap.r2TableFields
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.r2TableFields
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.copied_cap.r2TableFieldsMove
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.ofSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.writeDest
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.swap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableCap.names
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2TableCap.root
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.back
+#print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.forward
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.keepImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.keepImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.keepImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.r2Image
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_r2Image
