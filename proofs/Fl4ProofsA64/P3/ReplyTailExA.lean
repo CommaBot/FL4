@@ -13,13 +13,16 @@ SC tail (`replyTailProgramA`) from there and restores `SchedSRA` in each branch:
   FL4 timeout send blocks `t` with a timeout fault, outside `inClassR`).
 
 No named premise. Hypotheses: `hidle` (`t` is no core's idle thread), `active` (a bound SC is
-active), `hv` / `hf` (the actual timeout-handler test and original fault tag), and at the
-start state the postpone side conditions `htw` / `hcpu` / `hq0` / `hr0` / `hnqs` (as
+active), `hv` / `hf` (the actual timeout-handler test and original fault tag), `hcls` (`t`
+runnable, or outside `inClassR` when the tail skips), `hnqs` / `hnrel` (`t` in no spec
+queue), `hon` / `hcpu` (`t` and its SC on the current core, the [S] scope of
 `postpone_refinesA`).
 -/
 import Fl4ProofsA64.P3.IpcScReplyTransferA
 import Fl4ProofsA64.P3.ScResumeA
 import Fl4ProofsA64.P3.ReplyRunExA
+import Fl4ProofsA64.P3.ScWakeDonA
+import Fl4ProofsA64.P3.ReplyRemoveBorA
 
 open Aeneas Aeneas.Std Result
 
@@ -76,17 +79,14 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (hst : StEqA Z.T (L.mem s) σ) (ht : t ∈ Z.T)
     (hon : L.mem s (affA t) = L.cpu s) (hmb : Fl4MinBudgetAgreeA ar a)
     (fault : Option Fault) {x : Tcb} (hkx : σ.kheap (specPtr t) = some (.tcb x))
-    (hrun : runnable x.tcbState = true)
+    (hcls : runnable x.tcbState = true ∨ ¬ inClassRSc x.tcbState x.tcbFault)
     (hidle : ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c)
     (active : ∀ sc y n, L.mem s (scA t) = sc → sc ≠ 0#u64 →
       σ.kheap (scNameA m sc) = some (.schedContext y n) → scActive y = true)
     (hv : faults.valid_timeout_handler st s t = ok (isEpCap x.tcbTimeoutHandler))
     (hf : (ft != fl4_abi.consts.fault.Timeout) = !fault.elim false isTimeoutFault)
-    (htw : L.mem s (scA t) ≠ 0#u64 → L.mem s (scTcbA (L.mem s (scA t))) = t)
     (hcpu : L.mem s (scA t) ≠ 0#u64 → L.mem s (scCoreA (L.mem s (scA t))) = L.cpu s)
-    (hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64)
-    (hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64)
-    (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p)
+    (hnqs : ∀ d p, specPtr t ∉ σ.readyQueues d p) (hnrel : specPtr t ∉ σ.releaseQueue)
     {R : S → A → State Unit → Prop}
     (same : SchedSRA st Z m κ s σ → R s a σ)
     (afterSwitch : ∀ s' σ' Q', SchedSRA st { Z with Q := Q' } m κ s' σ' →
@@ -124,8 +124,15 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [hs] at h2
     cases h2
   simp only [decide_eq_false h0, Bool.false_eq_true, ↓reduceIte]
-  rw [replyRunnableExA hst ht hkx, bind_ok, hrun]
+  rw [replyRunnableExA hst ht hkx, bind_ok]
+  cases hrun' : runnable x.tcbState
+  · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    have hnc : ¬ inClassRSc x.tcbState x.tcbFault := hcls.resolve_left (by rw [hrun']; decide)
+    exact ⟨σ, by rw [replyTailSpec_skipA hkx (Or.inr hrun')]; rfl, same (H.toA_ncA hkx hnc)⟩
+  have hrun : runnable x.tcbState = true := hrun'
   simp only [↓reduceIte]
+  have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := H.toSchedSRN.qBit0 ht hon hnqs
+  have hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 := (H.relOn ht hon).2 hnrel
   have hc : sc ∈ Z.C := H.rest.scMem t ht h0
   obtain ⟨y, n, hy, hyR⟩ := H.scr.sc sc hc
   have hxs' : x.tcbSchedContext = some (scNameA m sc) := by
@@ -133,6 +140,17 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [hxs, optScA, if_neg h0]
     rfl
   have hya := active sc y n rfl h0 hy
+  have htw : L.mem s (scTcbA sc) = t := by
+    obtain ⟨y', n', hy', hb'⟩ := H.inv.back _ x _ hkx hxs'
+    rw [hy] at hy'
+    cases hy'
+    have e := hyR.tcb
+    rw [hb', ← scTcbA_eqSc] at e
+    by_cases hw0 : L.mem s (scTcbA sc) = 0#u64
+    · rw [hw0, optRefS_zero] at e
+      cases e
+    · rw [optRefS_ne hw0] at e
+      exact specPtr_inj (Option.some.inj e).symm
   have hspec := replyTailSpec_runA hkx hxs' hrun hy fault
   refine WP.spec_bind (fl4ReplyBudgetTestExA H.toSchedSRN hc hy hya hmb) ?_
   intro eligible he
@@ -152,7 +170,7 @@ theorem replyTailExA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       (q := scNameA m sc) (y := y) (fault := fault) (R := R) hkx hv hf hb (by rw [hyR.badge])
       (fun h1 h2 => timeout sc y n _ rfl h0 hy (by rw [hyR.badge]) h1 h2)
       (fun _ => by
-        refine WP.spec_mono (postpone_refinesA (st := st) H hc ht hon (htw h0) rfl h0 (hcpu h0) hq0 hr0 hta hnqs
+        refine WP.spec_mono (postpone_refinesA (st := st) H hc ht hon htw rfl h0 (hcpu h0) hq0 hr0 hta hnqs
           (fun x' hx' => by rw [hkx] at hx'; cases hx'; exact hrun)) ?_
         rintro s' ⟨σ', R', e, hk, -, -, -, hrel, -, -, w, HS⟩
         exact ⟨σ', by rw [e]; rfl, afterPostpone s' σ' R' HS hk hrel w⟩)
