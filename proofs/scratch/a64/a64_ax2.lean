@@ -495,6 +495,11 @@ import Fl4ProofsA64.P1.S1aR2MapPost
 import Fl4ProofsA64.P1.S1aR2MapDispatch
 import Fl4ProofsA64.P1.S1aR2FrameWord
 import Fl4ProofsA64.P1.S1aR2FramePaths
+import Fl4ProofsA64.P1.S1aR2FrameMapWrite
+import Fl4ProofsA64.P1.S1aR2FrameMapStage1
+import Fl4ProofsA64.P1.S1aR2FrameMapStage2
+import Fl4ProofsA64.P1.S1aR2FrameMapDecode
+import Fl4ProofsA64.P1.S1aR2FrameRaw
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7264,3 +7269,23 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ept.make_s2_leaf.leafValid
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s1aLeafNotTable
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.framePaths
+#print axioms Fl4ProofsA64.P1.W7.R.ST.capability.FrameSize.bits.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.page_shift.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameScale
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameVAAligned
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameAligned4K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aIpaWidthBounds
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameNormalized
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.make_user_page.exactLeaf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.make_s2_leaf.exactLeaf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFrameMap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.frameMapTail1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.frameMapTail2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.frameMapFinish1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aNativeHighIndex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_high_page_map.exactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.map_frame.exactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_map.exactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMapExactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.frameRawStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.frameRawStage2

@@ -975,6 +975,11 @@ import Fl4ProofsA64.P1.S1aR2MapPost
 import Fl4ProofsA64.P1.S1aR2MapDispatch
 import Fl4ProofsA64.P1.S1aR2FrameWord
 import Fl4ProofsA64.P1.S1aR2FramePaths
+import Fl4ProofsA64.P1.S1aR2FrameMapWrite
+import Fl4ProofsA64.P1.S1aR2FrameMapStage1
+import Fl4ProofsA64.P1.S1aR2FrameMapStage2
+import Fl4ProofsA64.P1.S1aR2FrameMapDecode
+import Fl4ProofsA64.P1.S1aR2FrameRaw
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
