@@ -472,6 +472,8 @@ import Fl4ProofsA64.P1.S1aHiCap
 import Fl4ProofsA64.P1.S1aHiK
 import Fl4ProofsA64.P1.S1aHiDelDec
 import Fl4ProofsA64.P1.S1aHiVs
+import Fl4ProofsA64.P1.S1aHiAsg
+import Fl4ProofsA64.P1.S1aHiRetype
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6876,3 +6878,25 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_test_and_clear_accessed.keepHr
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQHV
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armVs_hi
+
+-- A64-S1A gen 41. Assign, MakePool and Retype preserve HighVSpace entry 511.
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.hiCap511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.assignHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignHi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolPost.hiCap511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_s1aHi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.hiTag
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.highInit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WinHi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WinHi.addr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.WinHi.capw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.winHi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.liveRWH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.live0IBH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLBH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.sysLNBH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.blkIH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtVJH
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepOldHi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.hiCap511
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVHi

@@ -54,6 +54,39 @@ variable {A : Type _} {ar : machine.Arch A}
 set_option maxHeartbeats 2000000 in
 /-- (gen 21) **The joint retype top with one more creation-end hook `J`** at the same `(H', OS')` (module docstring;
 `s1aRtV` is its instance at `J = True`; S1aPtStep's `untyped_s1aRtVPt` at `PtCap ∧ PtHG`). -/
+theorem untyped.decode.s1aRtVJH (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc' Ub' Pt Vc Ub : Set U64} {Z : U64 → Nat}
+    {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0) (Y : SymL st H Cs s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s0)
+    (hvr : VrOK H.omega Sg Scs Z OS Vc' Ub' (L.ksb s0) Pt) (hPN : PoolNamed st OS s0)
+    (C : S1aArmCol st H Cs OS Vc Ub s0) (K : S1aCapCol st H OS Ub s0) (hal : ∀ b ∈ Ub, Aligned b)
+    (hVC : VcCap st Vc OS s0) (a : A) (lbl len buf : U64) (J : Heap → Set U64 → S → Prop) (hJ0 : J H OS s0)
+    (hJ : ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
+      UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
+        (H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+          hi = p.val + 2 ^ sb.val)) →
+        WinHi st s' aligned nt us win.val → J H' (OS1 ∪ NewSl dev nt us aligned win) s') :
+    untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' Vn Vc'' : Set U64), (ArmQIVAt st H Cs OS ia ie s0 H' OS' Vn s' ∧ TabKeep st s0 s' ∧
+        Vc'' ⊆ Vc ∪ Vn ∧ VcCap st Vc'' OS' s' ∧ S1aArmCol st H' Cs OS' Vc'' Ub s' ∧ S1aCapCol st H' OS' Ub s') ∧
+        J H' OS' s' ⦄ := by
+  refine WP.spec_mono (WP.spec_and (untyped.decode.blkIH hA D P B hcap hfm a lbl len buf
+    (fun H' O s' => (RtArmI st H Cs OS s0 H' O s' ∧ S1aEndV st H Cs OS Vc Ub s0 H' O s') ∧ J H' O s')
+    ⟨⟨RtArmI.init Y, S1aEndV.init C K hVC⟩, hJ0⟩
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp WH =>
+      ⟨⟨UtEnd.rtArmI D P B Y hcap H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp,
+        UtEnd.s1aEndV D P B hcap C K hal hVC H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp⟩,
+        hJ H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp WH⟩)
+    (untyped.decode.tabK hA D P B hcap hfm hvr a lbl len buf)) ?_
+  rintro ⟨r, s', a'⟩ ⟨⟨H', OS', B', hb', ⟨hR, hE⟩, hJ'⟩, hW⟩
+  have tk : TabKeep st s0 s' := TabKeep.ofW hvr hW fun _ h => h
+  obtain ⟨_, hQ⟩ := RtArmI.fin P.heap hPN C.case.pobj B' hb' hR tk
+  obtain ⟨Vn, Vc'', hVn, hVT, hsub, hC, hcol, hK⟩ := S1aEndV.fin P hvr hPN C B' hW hE
+  exact ⟨H', OS', Vn, Vc'', ⟨hQ.reVn hVT hVn, tk, hsub, hC, hcol, hK⟩, hJ'⟩
+
+/-- The original post follows from the shared creation proof. -/
 theorem untyped.decode.s1aRtVJ (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc' Ub' Pt Vc Ub : Set U64} {Z : U64 → Nat}
     {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
@@ -71,20 +104,10 @@ theorem untyped.decode.s1aRtVJ (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc' Ub' Pt Vc
     untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
       ∃ (H' : Heap) (OS' Vn Vc'' : Set U64), (ArmQIVAt st H Cs OS ia ie s0 H' OS' Vn s' ∧ TabKeep st s0 s' ∧
         Vc'' ⊆ Vc ∪ Vn ∧ VcCap st Vc'' OS' s' ∧ S1aArmCol st H' Cs OS' Vc'' Ub s' ∧ S1aCapCol st H' OS' Ub s') ∧
-        J H' OS' s' ⦄ := by
-  refine WP.spec_mono (WP.spec_and (untyped.decode.blkI hA D P B hcap hfm a lbl len buf
-    (fun H' O s' => (RtArmI st H Cs OS s0 H' O s' ∧ S1aEndV st H Cs OS Vc Ub s0 H' O s') ∧ J H' O s')
-    ⟨⟨RtArmI.init Y, S1aEndV.init C K hVC⟩, hJ0⟩
-    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp =>
-      ⟨⟨UtEnd.rtArmI D P B Y hcap H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp,
-        UtEnd.s1aEndV D P B hcap C K hal hVC H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp⟩,
-        hJ H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp⟩)
-    (untyped.decode.tabK hA D P B hcap hfm hvr a lbl len buf)) ?_
-  rintro ⟨r, s', a'⟩ ⟨⟨H', OS', B', hb', ⟨hR, hE⟩, hJ'⟩, hW⟩
-  have tk : TabKeep st s0 s' := TabKeep.ofW hvr hW fun _ h => h
-  obtain ⟨_, hQ⟩ := RtArmI.fin P.heap hPN C.case.pobj B' hb' hR tk
-  obtain ⟨Vn, Vc'', hVn, hVT, hsub, hC, hcol, hK⟩ := S1aEndV.fin P hvr hPN C B' hW hE
-  exact ⟨H', OS', Vn, Vc'', ⟨hQ.reVn hVT hVn, tk, hsub, hC, hcol, hK⟩, hJ'⟩
+        J H' OS' s' ⦄ :=
+  untyped.decode.s1aRtVJH hA D P B Y hcap hfm hvr hPN C K hal hVC a lbl len buf J hJ0
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp _ =>
+      hJ H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp
 
 /-- **The joint retype top with one shared `Vn`** (module docstring; gen 21: `s1aRtVJ` at `J = True`). -/
 theorem untyped.decode.s1aRtV (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc' Ub' Pt Vc Ub : Set U64} {Z : U64 → Nat}

@@ -932,6 +932,8 @@ import Fl4ProofsA64.P1.S1aHvPt
 import Fl4ProofsA64.P1.S1aHiK
 import Fl4ProofsA64.P1.S1aHiDelDec
 import Fl4ProofsA64.P1.S1aHiVs
+import Fl4ProofsA64.P1.S1aHiAsg
+import Fl4ProofsA64.P1.S1aHiRetype
 import Fl4ProofsA64.P1.S1aVsDec
 import Fl4ProofsA64.P1.S1aPtCol
 import Fl4ProofsA64.P1.S1aBootW1
