@@ -1122,3 +1122,5 @@ import Fl4ProofsA64.P3.TcbInvokeSetTimerEntryA
 import Fl4ProofsA64.P3.TcbInvokeRootsA
 import Fl4ProofsA64.P3.TcbInvokeSlotFinalA
 import Fl4ProofsA64.P3.TcbInvokeThreadFieldsA
+import Fl4ProofsA64.P3.TcbInvokeMcpA
+import Fl4ProofsA64.P3.TcbInvokeTimerSpecA
