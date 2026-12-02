@@ -986,6 +986,7 @@ import Fl4ProofsA64.P3.VsTopRootA
 import Fl4ProofsA64.P3.VsAssignA
 import Fl4ProofsA64.P3.VsFlushA
 import Fl4ProofsA64.P3.ExtMapFrA
+import Fl4ProofsA64.P3.ExtMapPtA
 import Fl4ProofsA64.P3.FrFlushA
 import Fl4ProofsA64.P3.VsS2FlushA
 import Fl4ProofsA64.P3.VsMakePoolA
