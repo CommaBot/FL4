@@ -1135,3 +1135,5 @@ import Fl4ProofsA64.P3.TcbInvokePriorityA
 import Fl4ProofsA64.P3.TcbInvokeTimeoutA
 import Fl4ProofsA64.P3.TcbInvokeTlsPostA
 import Fl4ProofsA64.P3.TcbInvokeBufferA
+import Fl4ProofsA64.P3.TcbInvokeBufferCheckA
+import Fl4ProofsA64.P3.TcbInvokeRegOrderA
