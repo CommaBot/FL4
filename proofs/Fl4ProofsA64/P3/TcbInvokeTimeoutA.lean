@@ -46,7 +46,7 @@ section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A}
 variable {s sRestart : S} {a : A} {t src : U64} {ctx : tcb.Ctx} {cap : capability.Cap}
 
-private theorem timeoutControl_returnA (r : core.result.Result Unit error.Exc) (sFinal : S) (aFinal : A) :
+theorem tcbCapControl_returnA (r : core.result.Result Unit error.Exc) (sFinal : S) (aFinal : A) :
     (do
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
@@ -106,7 +106,7 @@ theorem tcbSetTimeoutEndpoint_selectedA
   congr 1
   funext r
   rcases r with ⟨r, sFinal, aFinal⟩
-  exact timeoutControl_returnA r sFinal aFinal
+  exact tcbCapControl_returnA r sFinal aFinal
 
 end
 

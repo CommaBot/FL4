@@ -1133,3 +1133,5 @@ import Fl4ProofsA64.P3.TcbInvokeSchedSelectA
 import Fl4ProofsA64.P3.TcbInvokeSchedControlA
 import Fl4ProofsA64.P3.TcbInvokePriorityA
 import Fl4ProofsA64.P3.TcbInvokeTimeoutA
+import Fl4ProofsA64.P3.TcbInvokeTlsPostA
+import Fl4ProofsA64.P3.TcbInvokeBufferA
