@@ -13,7 +13,8 @@ these substitutions:
 1. untyped caps: FL4's 4 KiB TCBs (`Ext/TcbSize`,
    `decodeUntypedInvocationWith fl4ObjBitsApi fl4DataToObjType`,
    `invokeUntypedWith fl4ObjBitsApi`). `UntypedRetypeShared` decodes as FL4's AArch64 kernel
-   answers it (`IllegalOperation`, no shared frames on AArch64);
+   answers it (`IllegalOperation`, no shared frames on AArch64); without virtualization a retype into `ArmVcpu` or
+   `ArmStage2VSpace` is `InvalidArgument 0` (`fl4DecodeUntypedInvocationVirt`, `Ext/UntypedVirt`);
 2. the IRQControl cap: `decodeFl4IrqControl` / `invokeFl4IrqControl`
    (`Ext/IrqControl`: FL4's checks, `GetTriggerCore`, `GetMSI`);
 3. thread caps: FL4's `TCBSetFlags`, `TCBReadFPU`, `TCBWriteFPU`,
@@ -58,6 +59,7 @@ The ported modules are not changed.
 import Fl4SpecA64.Syscall
 import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.TcbSize
+import Fl4SpecA64.Ext.UntypedVirt
 import Fl4SpecA64.Ext.IrqControl
 import Fl4SpecA64.Ext.VSpace
 import Fl4SpecA64.Ext.Tcb
@@ -314,7 +316,7 @@ def fl4DecodeInvocation (calling firstPhase : Bool) (label : Data) (args : List 
       decodeCnodeInvocation specL args cap (excaps.map Prod.fst)
   | .untypedCap _dev _ptr _sz _fi =>
     NonDetE.liftME Fl4Invocation.invokeUntyped <|
-      fl4DecodeUntypedInvocation specL args slot cap (excaps.map Prod.fst)
+      fl4DecodeUntypedInvocationVirt specL args slot cap (excaps.map Prod.fst)
   | .archObjectCap archCap =>
     NonDetE.liftME Fl4Invocation.invokeArchObject <|
       fl4ArchDecodeInvocation calling l args capIndex slot archCap excaps

@@ -39,6 +39,7 @@ import Fl4SpecA64.Ext.IrqNode
 import Fl4SpecA64.Ext.Stage2
 import Fl4SpecA64.Ext.ARMVCPURun
 import Fl4SpecA64.Ext.Finalise
+import Fl4SpecA64.Ext.UntypedVirt
 import Fl4SpecA64.Ext.Platform
 import Fl4SpecA64.Ext.Label
 import Fl4SpecA64.Ext.IrqControl

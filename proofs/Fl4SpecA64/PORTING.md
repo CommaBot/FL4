@@ -470,6 +470,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/SchedControl` | FL4's platform-dependent maximum scheduling-context period, release-time limit and ConfigureFlags decoder | `TimeConsts.maxPeriodUs` (in-port) |
 | `Ext/SchedBudget` | The FL4 release-time and minimum-budget guards in charging, ConfigureFlags execution, and the kernel entry budget check | in-port scheduling-context proofs |
 | `Ext/Timestamp` | Raw AArch64 counter observation with wrapping elapsed and accumulated time, as used by the syscall and interrupt budget checks | `Machine.getCurrentTime` and `updateTimeStamp` |
+| `Ext/UntypedVirt` | FL4's virtualization check of `Retype` (`fl4A64Virt`, `fl4DecodeUntypedInvocationVirt`, conservativity) | none |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
 | `Ext/IrqControl` | FL4's IRQControl: plain, `GetTrigger` with an SPI route to core 0, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
 | `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe`; (P3 S3 gen 33) FL4's EL1 cache-maintenance decoders `decodeFl4VsInvFlush` / `decodeFl4FrInvFlush` (below) | `Ext/VSpace` (frame part) |
@@ -565,6 +566,19 @@ descriptor's rights), and `fl4ArchDecodeInvocation` (`Ext/Invocation`)
 dispatches the VSpace cache labels of a `VSRootPT_T` cap and the frame cache
 labels of a frame in l4v's tables to them. The ported decoders are not
 called by FL4's dispatcher.
+
+### Untyped retype without virtualization (A64-P3 Untyped, Architect D3)
+
+FL4's `untyped::decode` (`crates/fl4-core/src/untyped.rs`) refuses a retype
+into `ArmVcpu` (12) or `ArmStage2VSpace` (13) with `InvalidArgument 0` when
+`Arch::virtualization()` is 0 (AArch64 without EL2), after the label, length
+and extra-cap checks and before every other argument check. l4v's
+`decode_untyped_invocation` has no such arm (seL4 decides virtualization at
+build time). `Ext/UntypedVirt` adds it on top of `fl4DecodeUntypedInvocation`:
+`opaque fl4A64Virt` and `fl4DecodeUntypedInvocationVirt`, which
+`fl4DecodeInvocation`'s untyped arm (`Ext/Invocation`) calls. With
+virtualization it is `fl4DecodeUntypedInvocation`
+(`fl4DecodeUntypedInvocationVirt_virt`). No ported file is changed.
 
 ### The three extensions (generation 4)
 
