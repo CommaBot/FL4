@@ -468,6 +468,7 @@ import Fl4ProofsA64.P1.S1aR2Caps
 import Fl4ProofsA64.P1.S1aR2Image
 import Fl4ProofsA64.P1.S1aR2Shrink
 import Fl4ProofsA64.P1.S1aR2Keep
+import Fl4ProofsA64.P1.S1aR2Ept
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -6995,3 +6996,19 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofKeepingArm
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keeping_r2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_r2
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptPlaceP
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptPlaceP.closed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.eptPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.eptPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptPlaced.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptPlaced.unmZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NewEpt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EptPlaced.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.eptPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.newEptPtHG
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.eptAndPt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.retype_eptPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_eptPlaced
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_eptPlaced
