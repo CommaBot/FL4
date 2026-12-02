@@ -35,7 +35,7 @@ theorem S1aR2.toDelM (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) :
 theorem S1aDelM.drop (h : S1aDelM st H OS Pt Pp Tb Te Kt Lv Re bits n s) (unread : ¬ S1aR2Reads (capA st s x)) :
     S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x :=
   (S1aR2.congrSlots (O' := OS \ {x}) h (fun _ hy _ => hy.1)
-    (fun _ hy reads => ⟨hy, fun same => unread (Set.mem_singleton_iff.1 same ▸ reads)⟩)).toDelM
+    (fun y hy reads => ⟨y, ⟨hy, fun same => unread (Set.mem_singleton_iff.1 same ▸ reads)⟩, rfl⟩)).toDelM
 
 /-- The capability at a slot is the same, or R2 reads neither the old nor the new one. -/
 def S1aCapSame (st : machine.Store S) [L : LawfulStore st] (s r : S) (y : U64) : Prop :=
@@ -49,12 +49,12 @@ theorem S1aDelM.keep (h : S1aDelM st H OS Pt Pp Tb Te Kt Lv Re bits n s)
   have unchanged {y : U64} (hy : y ∈ OS) (ne : capA st r y ≠ capA st s y) :
       ¬ S1aR2Reads (capA st s y) ∧ ¬ S1aR2Reads (capA st r y) := (caps y hy).resolve_left ne
   have narrow := (S1aR2.congrSlots (O' := {y | y ∈ OS ∧ capA st r y = capA st s y}) h (fun _ hy _ => hy.1)
-    (fun y hy reads => ⟨hy, by_contra fun ne => (unchanged hy ne).1 reads⟩)).toDelM
+    (fun y hy reads => ⟨y, ⟨hy, by_contra fun ne => (unchanged hy ne).1 reads⟩, rfl⟩)).toDelM
   have moved : S1aDelM st H {y | y ∈ OS ∧ capA st r y = capA st s y} Pt Pp Tb Te Kt Lv Re bits n r :=
     (S1aR2.permute narrow base mem id (fun _ hy => hy) same (fun _ _ _ _ e => e)
       (fun y hy => ⟨y, hy, rfl⟩)).toDelM
   exact (S1aR2.congrSlots (O' := OS) moved
-    (fun y hy reads => ⟨hy, by_contra fun ne => (unchanged hy ne).2 reads⟩) (fun _ hy _ => hy.1)).toDelM
+    (fun y hy reads => ⟨hy, by_contra fun ne => (unchanged hy ne).2 reads⟩) (fun y hy _ => ⟨y, hy.1, rfl⟩)).toDelM
 
 /-- Once the pending slot holds a capability R2 does not read, `M` holds again. -/
 theorem S1aDelPn.restore (h : S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x)
@@ -65,7 +65,7 @@ theorem S1aDelPn.restore (h : S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x)
     S1aDelM.keep h base mem (fun y hy => other y hy.1 hy.2)
   exact (S1aR2.congrSlots (O' := OS) kept
     (fun y hy reads => ⟨hy, fun same => unread (Set.mem_singleton_iff.1 same ▸ reads)⟩)
-    (fun _ hy _ => hy.1)).toDelM
+    (fun y hy _ => ⟨y, hy.1, rfl⟩)).toDelM
 
 /-- `cap_swap_for_delete` keeps `M`. -/
 theorem S1aDelM.swap (h : S1aDelM st H OS Pt Pp Tb Te Kt Lv Re bits n s) {p y : U64} (hp : p ∈ OS) (hy : y ∈ OS)

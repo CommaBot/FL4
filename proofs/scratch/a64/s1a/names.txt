@@ -1157,3 +1157,9 @@ Fl4ProofsA64.P1.W7.R.ST.S1aVsCap.unread
 Fl4ProofsA64.P1.W7.R.ST.S1aFinVs
 Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.zombieCaps
 Fl4ProofsA64.P1.W7.R.ST.LoopMP.r2M
+Fl4ProofsA64.P1.W7.R.ST.S1aR2Place.monoHigh
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.zeroedOn
+Fl4ProofsA64.P1.W7.R.ST.S1aDelM.dropCopy
+Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.exact
+Fl4ProofsA64.P1.W7.R.ST.is_final.pool_only
+Fl4ProofsA64.P1.W7.R.ST.S1aFin.pool

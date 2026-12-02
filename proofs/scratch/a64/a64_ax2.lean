@@ -1,3 +1,5 @@
+import Fl4ProofsA64.P1.S1aR2Zeroed
+import Fl4ProofsA64.P1.S1aR2FinPool
 import Fl4ProofsA64.P1.S1aR2Field
 import Fl4ProofsA64.P1.S1aR2Slots
 import Fl4ProofsA64.P1.S1aR2Del
@@ -7511,3 +7513,9 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFinVs
 #print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.zombieCaps
 #print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMP.r2M
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Place.monoHigh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.zeroedOn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelM.dropCopy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid_pool.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.is_final.pool_only
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.pool

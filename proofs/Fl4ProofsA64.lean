@@ -965,6 +965,8 @@ import Fl4ProofsA64.P1.S1aR2Del
 import Fl4ProofsA64.P1.S1aR2Slots
 import Fl4ProofsA64.P1.S1aR2Loop
 import Fl4ProofsA64.P1.S1aR2Field
+import Fl4ProofsA64.P1.S1aR2Zeroed
+import Fl4ProofsA64.P1.S1aR2FinPool
 import Fl4ProofsA64.P1.S1aR2Transport
 import Fl4ProofsA64.P1.S1aR2MapRoots
 import Fl4ProofsA64.P1.S1aR2MapWalk
