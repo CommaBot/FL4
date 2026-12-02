@@ -639,6 +639,217 @@ theorem interruptEntry_refinesA {s : S} {a : A} {σ : State Unit} (irq : U64)
   simp only [checked, bind_ok] at h ⊢
   exact h
 
+/-- The serial wrapper settles a preempted body before the common finish. -/
+def settleDispatchA (pending : SMonad Unit Unit) (body : PMonad Unit Unit) : SMonad Unit Unit :=
+  NonDetE.catch body fun _ => fl4PreemptionPath pending
+
+private theorem settle_ok_memA {pending : SMonad Unit Unit} {op : PMonad Unit Unit}
+    {σ τ : State Unit} (h : (.ok (), τ) ∈ (op.run σ).1) :
+    ((), τ) ∈ (settleDispatchA pending op σ).1 :=
+  mem_bindA.2 ⟨(.ok (), τ), h, rfl⟩
+
+private theorem settle_error_memA {pending : SMonad Unit Unit} {op : PMonad Unit Unit}
+    {σ τ υ : State Unit} (h : (.error (), τ) ∈ (op.run σ).1)
+    (tail : ((), υ) ∈ (fl4PreemptionPath pending τ).1) :
+    ((), υ) ∈ (settleDispatchA pending op σ).1 :=
+  mem_bindA.2 ⟨(.error (), τ), h, tail⟩
+
+/-- Encode the standard eleven syscall cases using the extracted ABI. -/
+def syscallNumberA : Syscall → I64
+  | .sysCall => fl4_abi.syscall.SysCall
+  | .sysReplyRecv => fl4_abi.syscall.SysReplyRecv
+  | .sysNBSendRecv => fl4_abi.syscall.SysNBSendRecv
+  | .sysNBSendWait => fl4_abi.syscall.SysNBSendWait
+  | .sysSend => fl4_abi.syscall.SysSend
+  | .sysNBSend => fl4_abi.syscall.SysNBSend
+  | .sysRecv => fl4_abi.syscall.SysRecv
+  | .sysNBRecv => fl4_abi.syscall.SysNBRecv
+  | .sysWait => fl4_abi.syscall.SysWait
+  | .sysNBWait => fl4_abi.syscall.SysNBWait
+  | .sysYield => fl4_abi.syscall.SysYield
+
+theorem syscallNumberInRangeA (call : Syscall) :
+    ¬syscallNumberA call < fl4_abi.syscall.SYSCALL_MIN ∧
+    ¬fl4_abi.syscall.SYSCALL_MAX < syscallNumberA call := by
+  cases call <;> simp only [syscallNumberA, fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
+    fl4_abi.syscall.SysCall, fl4_abi.syscall.SysReplyRecv, fl4_abi.syscall.SysNBSendRecv,
+    fl4_abi.syscall.SysNBSendWait, fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend,
+    fl4_abi.syscall.SysRecv, fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait,
+    fl4_abi.syscall.SysNBWait, fl4_abi.syscall.SysYield] <;> decide
+
+private theorem syscallNumber_injA (x y : Syscall) : syscallNumberA x = syscallNumberA y ↔ x = y := by
+  constructor
+  · intro h
+    cases x <;> cases y <;> try rfl
+    all_goals exfalso
+    all_goals simp only [syscallNumberA, fl4_abi.syscall.SysCall, fl4_abi.syscall.SysReplyRecv,
+      fl4_abi.syscall.SysNBSendRecv, fl4_abi.syscall.SysNBSendWait, fl4_abi.syscall.SysSend,
+      fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysRecv, fl4_abi.syscall.SysNBRecv,
+      fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait, fl4_abi.syscall.SysYield] at h
+    all_goals revert h
+    all_goals decide
+  · exact congrArg syscallNumberA
+
+/-- [J] A concrete invocation returns the same success or preemption as
+the chosen dispatcher and relates the corresponding successor. The
+post-preemption and combined receive hooks consume only reached results. -/
+structure DispatchBranchesA (st : machine.Store S) (ar : machine.Arch A)
+    (s : S) (a : A) (σ : State Unit)
+    (invoke : Bool → Bool → Bool → Bool → CapRef → PMonad Unit Unit)
+    (pending : SMonad Unit Unit) (InvRel : Except Unit Unit → S → A → State Unit → Prop)
+    (Rel : S → A → State Unit → Prop) : Prop where
+  inv : ∀ calling blocking donate first (cptr : U64),
+    syscall.handle_invocation st ar s a calling blocking donate first cptr ⦃ r =>
+      ∃ e τ, (e, τ) ∈ ((invoke calling blocking donate first (toBl cptr.bv)).run σ).1 ∧
+        r.1 = (match e with | .ok _ => .Ok () | .error _ => .Err .Preempted) ∧
+        InvRel e r.2.1 r.2.2 τ ⦄
+  done : ∀ calling blocking donate first (cptr : U64) s' a' τ,
+    syscall.handle_invocation st ar s a calling blocking donate first cptr = ok (.Ok (), s', a') →
+    (.ok (), τ) ∈ ((invoke calling blocking donate first (toBl cptr.bv)).run σ).1 →
+    InvRel (.ok ()) s' a' τ → Rel s' a' τ
+  preempt : ∀ calling blocking donate first (cptr : U64) s' a' τ,
+    syscall.handle_invocation st ar s a calling blocking donate first cptr = ok (.Err .Preempted, s', a') →
+    (.error (), τ) ∈ ((invoke calling blocking donate first (toBl cptr.bv)).run σ).1 →
+    InvRel (.error ()) s' a' τ →
+    syscall.after_invocation st ar s' a' (.Err .Preempted) ⦃ r =>
+      r.1 = false ∧ StepPostA Rel (fl4PreemptionPath pending) τ r.2 ⦄
+  combined : ∀ (cptr : U64) (reply : Bool) s' a' τ,
+    syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s', a') →
+    (.ok (), τ) ∈ ((invoke false false true true (toBl cptr.bv)).run σ).1 →
+    InvRel (.ok ()) s' a' τ →
+    syscall.handle_recv st ar s' a' true reply ⦃ r => StepPostA Rel (handleRecv true reply) τ r ⦄
+  recv : ∀ blocking reply, syscall.handle_recv st ar s a blocking reply ⦃ r =>
+    StepPostA Rel (handleRecv blocking reply) σ r ⦄
+  yield : syscall.handle_yield st ar s a ⦃ r => StepPostA Rel fl4HandleYield σ r ⦄
+
+private theorem dispatchInvokeOnlyA
+    {s : S} {a : A} {σ : State Unit} {invoke pending InvRel Rel}
+    (B : DispatchBranchesA st ar s a σ invoke pending InvRel Rel)
+    (calling blocking donate first : Bool) (cp : U64) :
+    (do let (e, s1, a1) ← syscall.handle_invocation st ar s a calling blocking donate first cp
+        let (_, s2, a2) ← syscall.after_invocation st ar s1 a1 e
+        ok (s2, a2)) ⦃ r =>
+      StepPostA Rel (settleDispatchA pending (invoke calling blocking donate first (toBl cp.bv))) σ r ⦄ := by
+  refine WP.spec_bind (withReachedA (B.inv calling blocking donate first cp)) ?_
+  rintro ⟨r, s1, a1⟩ ⟨eq, e, τ, mem, rEq, R⟩
+  cases e with
+  | ok u =>
+    cases u
+    change r = .Ok () at rEq
+    subst r
+    change (do let (_, s2, a2) ← syscall.after_invocation st ar s1 a1 (.Ok ())
+               ok (s2, a2)) ⦃ _ ⦄
+    rw [show syscall.after_invocation st ar s1 a1 (.Ok ()) = ok (true, s1, a1) from rfl, bind_ok]
+    refine (WP.spec_ok _).2 ⟨τ, settle_ok_memA mem, ?_⟩
+    exact B.done calling blocking donate first cp s1 a1 τ eq mem R
+  | error u =>
+    cases u
+    change r = .Err .Preempted at rEq
+    subst r
+    refine WP.spec_bind (B.preempt calling blocking donate first cp s1 a1 τ eq mem R) ?_
+    rintro ⟨b, s2, a2⟩ ⟨_, υ, tail, related⟩
+    exact (WP.spec_ok _).2 ⟨υ, settle_error_memA mem tail, related⟩
+
+private theorem dispatchCombinedA
+    {s : S} {a : A} {σ : State Unit} {invoke pending InvRel Rel}
+    (B : DispatchBranchesA st ar s a σ invoke pending InvRel Rel) (cp : U64) (reply : Bool) :
+    (do let (e, s1, a1) ← syscall.handle_invocation st ar s a false false true true cp
+        let (go, s2, a2) ← syscall.after_invocation st ar s1 a1 e
+        if go then syscall.handle_recv st ar s2 a2 true reply else ok (s2, a2)) ⦃ r =>
+      StepPostA Rel (settleDispatchA pending (do
+        invoke false false true true (toBl cp.bv)
+        withoutPreemption (handleRecv true reply))) σ r ⦄ := by
+  refine WP.spec_bind (withReachedA (B.inv false false true true cp)) ?_
+  rintro ⟨r, s1, a1⟩ ⟨eq, e, τ, mem, rEq, R⟩
+  cases e with
+  | ok u =>
+    cases u
+    change r = .Ok () at rEq
+    subst r
+    change (do let (b, s2, a2) ← syscall.after_invocation st ar s1 a1 (.Ok ())
+               if b then syscall.handle_recv st ar s2 a2 true reply else ok (s2, a2)) ⦃ _ ⦄
+    rw [show syscall.after_invocation st ar s1 a1 (.Ok ()) = ok (true, s1, a1) from rfl, bind_ok]
+    change syscall.handle_recv st ar s1 a1 true reply ⦃ _ ⦄
+    refine WP.spec_mono (B.combined cp reply s1 a1 τ eq mem R) ?_
+    rintro out ⟨υ, tail, related⟩
+    refine ⟨υ, settle_ok_memA ?_, related⟩
+    rw [ExceptT.run_bind]
+    exact mem_bindA.2 ⟨(.ok (), τ), mem, liftE_memA tail⟩
+  | error u =>
+    cases u
+    change r = .Err .Preempted at rEq
+    subst r
+    have errorMem : (.error (), τ) ∈ ((do
+          invoke false false true true (toBl cp.bv)
+          withoutPreemption (handleRecv (Z := Unit) true reply) : PMonad Unit Unit).run σ).1 := by
+      rw [ExceptT.run_bind]
+      exact mem_bindA.2 ⟨(.error (), τ), mem, rfl⟩
+    refine WP.spec_bind (B.preempt false false true true cp s1 a1 τ eq mem R) ?_
+    rintro ⟨b, s2, a2⟩ ⟨stopped, υ, tail, related⟩
+    change b = false at stopped
+    subst b
+    exact (WP.spec_ok _).2 ⟨υ, settle_error_memA errorMem tail, related⟩
+
+/-- [J] The CAP, REPLY and destination registers come from the current
+TCB and the same abstract context. This theorem matches the eleven
+serial cases, including the three conditional receive continuations. -/
+theorem dispatchSyscall_refinesA {s : S} {a : A} {σ : State Unit} {invoke pending InvRel Rel}
+    (B : DispatchBranchesA st ar s a σ invoke pending InvRel Rel) (call : Syscall)
+    {t : U64} {x : Tcb} (hct : sched.cur_thread st s = ok t)
+    (hcur : σ.curThread = specPtr t) (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (cap : x.tcbArch.tcbContext.userRegs cap_register = (L.mem s (regWA t layout.reg.CAP)).bv)
+    (reply : x.tcbArch.tcbContext.userRegs replyRegister = (L.mem s (regWA t layout.reg.REPLY)).bv)
+    (dest : x.tcbArch.tcbContext.userRegs nbsendRecvDest = (L.mem s (regWA t layout.reg.NBSEND_RECV_DEST)).bv) :
+    syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
+      StepPostA Rel (settleDispatchA pending (fl4DispatchSyscall invoke call)) σ r ⦄ := by
+  have capRead := run_liftEA (ε := Unit) (capRegisterReadA hcur hk cap_register)
+  have replyRead := run_liftEA (ε := Unit) (capRegisterReadA hcur hk replyRegister)
+  have destRead := run_liftEA (ε := Unit) (capRegisterReadA hcur hk nbsendRecvDest)
+  rw [cap] at capRead
+  rw [reply] at replyRead
+  rw [dest] at destRead
+  unfold syscall.dispatch_syscall
+  rw [hct, bind_ok, tcb_reg_eqA, bind_ok, tcb_reg_eqA, bind_ok]
+  simp only [← syscallNumberA.eq_1, ← syscallNumberA.eq_2, ← syscallNumberA.eq_3,
+    ← syscallNumberA.eq_4, ← syscallNumberA.eq_5, ← syscallNumberA.eq_6, ← syscallNumberA.eq_7,
+    ← syscallNumberA.eq_8, ← syscallNumberA.eq_9, ← syscallNumberA.eq_10, ← syscallNumberA.eq_11,
+    syscallNumber_injA]
+  cases call <;> simp only [fl4DispatchSyscall, fl4HandleSyscallWith,
+    reduceCtorEq, ↓reduceIte]
+  case sysRecv | sysNBRecv | sysWait | sysNBWait =>
+    exact WP.spec_mono (B.recv _ _) fun r ⟨τ, mem, related⟩ =>
+      ⟨τ, settle_ok_memA (liftE_memA mem), related⟩
+  case sysYield =>
+    exact WP.spec_mono B.yield fun r ⟨τ, mem, related⟩ =>
+      ⟨τ, settle_ok_memA (liftE_memA mem), related⟩
+  case sysSend | sysNBSend | sysCall =>
+    refine WP.spec_mono (dispatchInvokeOnlyA B _ _ _ _ _) ?_
+    rintro r ⟨τ, mem, related⟩
+    refine ⟨τ, ?_, related⟩
+    obtain ⟨step, body, after⟩ := mem_bindA.1 mem
+    refine mem_bindA.2 ⟨step, ?_, after⟩
+    rw [run_bind_okA capRead]
+    exact body
+  case sysReplyRecv | sysNBSendWait =>
+    refine WP.spec_mono (dispatchCombinedA B _ _) ?_
+    rintro r ⟨τ, mem, related⟩
+    refine ⟨τ, ?_, related⟩
+    obtain ⟨step, body, after⟩ := mem_bindA.1 mem
+    refine mem_bindA.2 ⟨step, ?_, after⟩
+    unfold withoutPreemption
+    rw [run_bind_okA replyRead]
+    exact body
+  case sysNBSendRecv =>
+    rw [tcb_reg_eqA, bind_ok]
+    refine WP.spec_mono (dispatchCombinedA B _ _) ?_
+    rintro r ⟨τ, mem, related⟩
+    refine ⟨τ, ?_, related⟩
+    obtain ⟨step, body, after⟩ := mem_bindA.1 mem
+    refine mem_bindA.2 ⟨step, ?_, after⟩
+    unfold withoutPreemption
+    rw [run_bind_okA destRead]
+    exact body
+
 end
 
 end Fl4ProofsA64.P3.OuterEntry
