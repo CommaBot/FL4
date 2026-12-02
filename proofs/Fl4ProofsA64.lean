@@ -1019,3 +1019,8 @@ import Fl4ProofsA64.P3.ScInvokeTopA
 import Fl4ProofsA64.P3.ScUnbTopA
 import Fl4ProofsA64.P3.ScConsumeMsgA
 import Fl4ProofsA64.P3.ScYieldRelA
+import Fl4ProofsA64.P3.ScBindLinkA
+import Fl4ProofsA64.P3.ScBindUnblockA
+import Fl4ProofsA64.P3.ScBindExecA
+import Fl4ProofsA64.P3.ScBindTcbA
+import Fl4ProofsA64.P3.ScBindTopA
