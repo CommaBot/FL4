@@ -167,13 +167,15 @@ theorem RelPA.extMonoA {Z : XSetsA} {m : Fl4SpecA64.McState} {p : Fl4SpecA64.Obj
   · exact absurd h (Set.notMem_empty _)
 
 set_option maxHeartbeats 1000000 in
-/-- (gen 25) **`JAtZAX` across a change that keeps the footprint and related objects outside every VSpace table /
-root / window** (`SameA` at `extZA Z`; the spec: the globals, CDT, original-cap map and the objects of `RelPA` at
-`extZA Z` kept, every VCPU an old one, every Stage-2 root / window a member of `Z.X` / `Z.Y`), at new Stage-1 ghosts
-given `VsRelA` and `ExtVsRelA` there (which give the Stage-2 / window records' `obj`). The core of
-`JAtZAX.of_sameS1A` (gen 24, now its corollary) and of `P3/FinVsXA`'s Ext unmap lift. -/
-theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L) (extZA Z) s s')
-    (HG : SpecGlobA σ σ') (hkh : ∀ p, RelPA (extZA Z) m p → σ'.kheap p = σ.kheap p)
+/-- Frame the non-VSpace relation while replacing the VSpace relations. -/
+theorem JAtZAX.of_sameVsA (J : JAtZAX (L := L) AR Z s a σ m) {P0 : Set U64}
+    (H : SameA (L := L) { extZA Z with Pp := P0 } s s')
+    (HG : SpecGlobA σ σ')
+    (hcn : ∀ p r, Z.th p = some (.cnode r) → σ'.kheap (specPtr p) = σ.kheap (specPtr p))
+    (htc : ∀ p, Z.th p = some .tcb → σ'.kheap (specPtr p) = σ.kheap (specPtr p))
+    (ht : ∀ t ∈ Z.T, σ'.kheap (specPtr t) = σ.kheap (specPtr t))
+    (hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c))
+    (hV : ∀ v ∈ Z.V, σ'.kheap (specPtr v) = σ.kheap (specPtr v))
     (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
     (hv : ∀ p x, σ'.kheap p = some (.archObj (.vcpu x)) → σ.kheap p = some (.archObj (.vcpu x)))
     (hx : ∀ p es, σ'.kheap p = some (.archObj (.ext (.stage2Root es))) → ∃ r ∈ Z.X, specPtr r = p)
@@ -183,26 +185,21 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
     (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
     JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m := by
   obtain ⟨J, V, X0, Y0⟩ := J
-  have hth : ∀ {q : U64} {k : ObjKindA}, Z.th q = some k → σ'.kheap (specPtr q) = σ.kheap (specPtr q) :=
-    fun {q} {_} h => hkh _ (Or.inl ⟨q, by rw [h]; exact Option.some_ne_none _, rfl⟩)
-  have ht : ∀ t ∈ Z.T, σ'.kheap (specPtr t) = σ.kheap (specPtr t) := fun t h => hkh _ (Or.inr (Or.inl ⟨t, h, rfl⟩))
   have hT : TcbKeepA Z.T σ σ' := TcbKeepA.of_eq ht
-  have hC : ∀ c ∈ Z.C, σ'.kheap (scRenA m c) = σ.kheap (scRenA m c) := fun c h =>
-    hkh _ (Or.inr (Or.inr (Or.inl ⟨c, h, rfl⟩)))
-  have R0 : SchedRestA (L := L) (extZA Z) s σ m :=
+  have R0 : SchedRestA (L := L) { extZA Z with Pp := P0 } s σ m :=
     ⟨J.rest.rq, J.rest.rqDom, J.rest.rel, J.rest.consumed, J.rest.repr, J.rest.curDom, J.rest.domTime, J.rest.prio,
       J.rest.scMem, J.rest.refillMax⟩
   have hR := (R0.of_mem H.toN).of_spec hT hC HG
-  have S0 := StateRelA.of_mem (Z := extZA Z) J.st H
-  have C0 := CdtRelA.of_mem (Z := extZA Z) J.cdt H
+  have S0 := StateRelA.of_mem (Z := { extZA Z with Pp := P0 }) J.st H
+  have C0 := CdtRelA.of_mem (Z := { extZA Z with Pp := P0 }) J.cdt H
   have J' : JAtZA (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
-    { st := ⟨fun p r hp => by rw [hth hp]; exact S0.cnode p r hp, fun t' h => by rw [hth h]; exact S0.tcb t' h⟩
+    { st := ⟨fun p r hp => by rw [hcn p r hp]; exact S0.cnode p r hp, fun t' h => by rw [htc t' h]; exact S0.tcb t' h⟩
       cdt := ⟨C0.tree, by rw [hcdt]; exact C0.cdt, by rw [hcdt]; exact C0.cdt_slot, by rw [horig]; exact C0.orig,
         C0.par_slot, C0.prev⟩
-      sch := (SchedRelA.of_mem (Z := extZA Z) J.sch H.toN).of_spec hT hC HG
+      sch := (SchedRelA.of_mem (Z := { extZA Z with Pp := P0 }) J.sch H.toN).of_spec hT hC HG
       ar := J.ar
       place := by rw [H.ksb]; exact J.place
-      irq := (IrqRelA.of_mem (Z := extZA Z) J.irq H.toN).of_spec HG
+      irq := (IrqRelA.of_mem (Z := { extZA Z with Pp := P0 }) J.irq H.toN).of_spec HG
       rest := ⟨hR.rq, hR.rqDom, hR.rel, hR.consumed, hR.repr, hR.curDom, hR.domTime, hR.prio, hR.scMem,
         hR.refillMax⟩
       thT := J.thT
@@ -224,7 +221,7 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
   · refine ⟨fun v hv' => ?_, fun q x e => V.back q x (hv q x e), fun t h => ?_,
       fun y hy q e => V.cap y hy q (by rw [← H.cap (Or.inl hy)]; exact e)⟩
     · obtain ⟨x, e, h2⟩ := V.obj v hv'
-      rw [(H.toN.vcW hv').1, (H.toN.vcW hv').2, hkh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, hv', rfl⟩))))]
+      rw [(H.toN.vcW hv').1, (H.toN.vcW hv').2, hV v hv']
       exact ⟨x, e, h2⟩
     · obtain ⟨x, e, h1, h2⟩ := V.tcb t h
       rw [(H.toN.tcbW h).2.2.2.1, (H.toN.tcbW h).2.2.2.2, ht t h]
@@ -237,6 +234,29 @@ theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L)
       (by rw [← H.cap (Or.inl hy)]; exact e)⟩
     obtain ⟨l1, e, -⟩ := VR.high r hr
     exact ⟨l1, e⟩
+
+/-- (gen 25) **`JAtZAX` across a change that keeps the footprint and related objects outside every VSpace table /
+root / window** (`SameA` at `extZA Z`; the spec: the globals, CDT, original-cap map and the objects of `RelPA` at
+`extZA Z` kept, every VCPU an old one, every Stage-2 root / window a member of `Z.X` / `Z.Y`), at new Stage-1 ghosts
+given `VsRelA` and `ExtVsRelA` there (which give the Stage-2 / window records' `obj`). The core of
+`JAtZAX.of_sameS1A` (gen 24, now its corollary) and of `P3/FinVsXA`'s Ext unmap lift. -/
+theorem JAtZAX.of_sameXA (J : JAtZAX (L := L) AR Z s a σ m) (H : SameA (L := L) (extZA Z) s s')
+    (HG : SpecGlobA σ σ') (hkh : ∀ p, RelPA (extZA Z) m p → σ'.kheap p = σ.kheap p)
+    (hcdt : σ'.cdt = σ.cdt) (horig : σ'.isOriginalCap = σ.isOriginalCap)
+    (hv : ∀ p x, σ'.kheap p = some (.archObj (.vcpu x)) → σ.kheap p = some (.archObj (.vcpu x)))
+    (hx : ∀ p es, σ'.kheap p = some (.archObj (.ext (.stage2Root es))) → ∃ r ∈ Z.X, specPtr r = p)
+    (hy : ∀ p l1, σ'.kheap p = some (.archObj (.ext (.highVSpace l1))) → ∃ r ∈ Z.Y, specPtr r = p)
+    {S1' : Set U64} {Lv' : U64 → Nat} (hroot : ∀ q ∈ Z.S1, Z.Lv q = 0 → q ∈ S1' ∧ Lv' q = 0)
+    (VR : VsRelA Z.Pp S1' Lv' Z.X Z.Y (L.mem s') (L.ksb s') σ')
+    (ER : ExtVsRelA Z.Pp S1' Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ') :
+    JAtZAX (L := L) AR { Z with S1 := S1', Lv := Lv' } s' a σ' m :=
+  J.of_sameVsA (P0 := Z.Pp) H HG
+    (fun p _ h => hkh _ (Or.inl ⟨p, by rw [h]; exact Option.some_ne_none _, rfl⟩))
+    (fun p h => hkh _ (Or.inl ⟨p, by rw [h]; exact Option.some_ne_none _, rfl⟩))
+    (fun t h => hkh _ (Or.inr (Or.inl ⟨t, h, rfl⟩)))
+    (fun c h => hkh _ (Or.inr (Or.inr (Or.inl ⟨c, h, rfl⟩))))
+    (fun v h => hkh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, h, rfl⟩)))))
+    hcdt horig hv hx hy hroot VR ER
 
 /-- (gen 24) **`JAtZAX` across a change that keeps the non-Stage-1 footprint and related objects** (`SameA` /
 `SpecSameA` at `{Z with S1 := ∅}`), at new Stage-1 ghosts given `VsRelA` and `ExtVsRelA` there: the core of

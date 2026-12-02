@@ -12,7 +12,7 @@ tops, at the labels that agree with the spec as written** — FL4's `syscall::de
   unchanged.
 * **FL4's decoder**: **`decode_vs_otherA`**, **`decode_pool_otherA`**, **`decode_ctl_otherA`** (the same labels:
   `IllegalOperation`, nothing written).
-* **The tops** **`decInv_asidPool_jA`**, **`decInv_asidControl_jA`**: the illegal-label fallthrough, under the label
+* **The tops** **`decInv_asidPool_other_jA`**, **`decInv_asidControl_jA`**: the illegal-label fallthrough, under the label
   selector `hLbl`. (S3 gen 33: `decInv_vspace_jA` moved to `P3/VsFlushA`, total; `dec_vsOtherA` follows the
   dispatcher's new VSpace cache arm, `Fl4SpecA64/Ext/Invocation`.)
 
@@ -22,8 +22,7 @@ against the spec as written (gen-32 findings, handoff `# A64-P3 S3 gen 32`):
   (`#ifndef CONFIG_ARM_HYPERVISOR_SUPPORT`) path — write rights required for `ARMVSpaceInvalidate_Data`, no kernel-window
   check on `pstart` — while l4v's `decode_vs_inv_flush` (`Fl4SpecA64/Decode.lean` `decodeVsInvFlush`) is the EL2 path
   (no rights check, `pstart + (end - start) > paddrTop` → `IllegalOperation`, `paddrTop = 2^39 - 2^30`).
-* `decInv_asidPool_jA`: `ARMASIDPoolAssign` (l4v picks the free ASID with `select_ext` over the free set, which at
-  `StateExt Unit` is a nondeterministic `select`; `VsTopPostA` asks for a single decode outcome).
+* `decInv_asidPool_other_jA`: the illegal-label case used by the total `decInv_asidPool_jA` in `P3/VsAssignA`.
 * `decInv_asidControl_jA`: `ARMASIDControlMakePool` (the same `select_ext` over the free ASID-table set, plus the
   retype).
 
@@ -178,7 +177,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64} {s : S} {a : 
 
 /-- **The ASID-pool cap-kind top** (module docstring; ruling 02:01Z item 3): `ARMASIDPoolAssign` excluded by
 `hLbl`. -/
-theorem decInv_asidPool_jA (ar : machine.Arch A) (cte : Fl4SpecA64.CslotPtr) (ptr base : U64)
+theorem decInv_asidPool_other_jA (ar : machine.Arch A) (cte : Fl4SpecA64.CslotPtr) (ptr base : U64)
     (lbl length buf : U64) (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (args : List U64) (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
     (hLbl : lbl ≠ fl4_abi.label.ARMASIDPoolAssign) :
