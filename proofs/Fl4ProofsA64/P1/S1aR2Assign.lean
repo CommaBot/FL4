@@ -70,6 +70,55 @@ theorem assign_asid_offset {base index entry : U64} (hbase : base.val = index.va
     Nat.and_two_pow_sub_one_eq_mod]
   omega
 
+/-- A successful concrete lookup comes from the exact active pool and offset
+selected by its ASID. -/
+theorem vspace.find_asid_raw.active {Tb : Set U64} {Lv : U64 → Nat}
+    (ty : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (asid : U64) :
+    vspace.find_asid_raw st s asid ⦃ r =>
+      ∀ raw, r = .Ok raw → ActiveAsidRoot st Pp s asid raw ⦄ := by
+  unfold vspace.find_asid_raw vspace.ASID_BITS vspace.ASID_LOW_BITS
+  step as ⟨upper, hu⟩
+  split
+  · exact (WP.spec_ok _).2 fun _ h => by cases h
+  rename_i highZero
+  have zero : upper.val = 0 := by simpa using highZero
+  have bound : asid.val < 65536 := by
+    rw [hu, Nat.shiftRight_eq_div_pow] at zero
+    change asid.val / 65536 = 0 at zero
+    omega
+  step as ⟨i, hi⟩
+  rw [vspace.asid_table.eq, bind_ok]
+  split
+  · exact (WP.spec_ok _).2 fun _ h => by cases h
+  rename_i poolNZ
+  let pool := L.mem s (wa (L.ksb s) (AtOff i))
+  have poolActive : pool ∈ PoolSet st Pp s :=
+    ty.tbl (AtOff i) (AtOff.v i).1 (AtOff.v i).2.1 (AtOff.v i).2.2 poolNZ
+  let off := core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64
+  have indexVal : i.val = asid.val / 512 := by
+    rw [hi, Nat.shiftRight_eq_div_pow]
+  have offsetVal : off.val = (asid.val % 512) * 8 := by
+    rw [mul8_val (and511 asid), UScalar.val_and, show (511#u64 : U64).val = 2 ^ 9 - 1 by rfl,
+      Nat.and_two_pow_sub_one_eq_mod]
+  simp only [lift, bind_ok, L.read_eq]
+  split
+  · exact (WP.spec_ok _).2 fun _ h => by cases h
+  rename_i rawNZ
+  refine (WP.spec_ok _).2 ?_
+  intro raw same
+  cases same
+  exact ⟨i, off, by rw [indexVal]; omega, by rw [offsetVal]; omega, by rw [offsetVal]; omega,
+    by rw [indexVal, offsetVal]; omega, pool, poolActive, rfl, rfl, rawNZ⟩
+
+/-- The successful lookup has a live cap matching its kind, pointer and ASID. -/
+theorem S1aR2.findBacked {H : Heap} {Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n asid raw : U64}
+    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (lookup : vspace.find_asid_raw st s asid = ok (.Ok raw)) :
+    ∃ x ∈ OS, MappedAsidRoot (capA st s x) (raw &&& ~~~3#u64) asid (raw &&& 3#u64) := by
+  have active := vspace.find_asid_raw.active h.stage1 asid
+  rw [lookup, WP.spec_ok] at active
+  exact h.root.backed asid raw (active raw rfl)
+
 /-- A pool word written while the ASID table is fixed can only affect the ASID
 formed from the active pool index and that word's offset. -/
 theorem ActiveAsidRoot.replaceWord {pool off index asid raw value : U64}

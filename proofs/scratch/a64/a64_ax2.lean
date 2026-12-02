@@ -7037,3 +7037,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.assign_asid_offset
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.replaceWord
 #print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.assignWord
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.find_asid_raw.active
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.findBacked

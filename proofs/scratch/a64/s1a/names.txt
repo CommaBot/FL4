@@ -743,3 +743,5 @@ Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop3.eq_loop1
 Fl4ProofsA64.P1.W7.R.ST.assign_asid_offset
 Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.replaceWord
 Fl4ProofsA64.P1.W7.R.ST.RootAgreement.assignWord
+Fl4ProofsA64.P1.W7.R.ST.vspace.find_asid_raw.active
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.findBacked
