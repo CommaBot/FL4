@@ -7,8 +7,8 @@ idle SCs excluded from `ScInvA.rr` (ruling 00:50Z: l4v's boot idle SC, `JBootA.i
   `nc ≤ numNodes` (`hnc`: the booted cores are platform cores; `NotIdleScA` quantifies below
   `fl4A64Platform.numNodes`, S3's boot below `nc`).
 * `bootKA_backA`: an idle TCB's SC is bound back to it (x86 `Inv.back` at boot).
-* **`boot_scInvA`**: `ScInvA (bootMA ib nc) (bootSA kb ib nc now)` (no notification, empty release queue).
-* **`w1_scInvA`**: `ScInvA (w1MA ib nc) (w1SA kb ib nc now sl)`; `w1` adds the root TCB and the root SC
+* **`boot_scInvA`**: `ScInvA (bootMA ib nc) (bootSA kb ib nc now mt)` (no notification, empty release queue).
+* **`w1_scInvA`**: `ScInvA (w1MA ib nc) (w1SA kb ib nc now mt sl)`; `w1` adds the root TCB and the root SC
   (`rootScA now sl`: period 0, refills `⟨now, sl⟩, ⟨now, 0⟩`), whose `RRokA` needs `MIN_BUDGET ≤ sl` (`hsl`, the
   boot time slice).
 
@@ -29,11 +29,11 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3 Fl4ProofsA64.P1.W7.R.ST Fl4Pro
 noncomputable section
 
 section
-variable {kb ib now sl : U64} {nc : Nat}
+variable {kb ib now mt sl : U64} {nc : Nat}
 
 /-- A boot SC has period 0 and refills, and is an idle SC. -/
 theorem bootKA_scA (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) {p : Fl4SpecA64.ObjRef}
-    {y : Fl4SpecA64.SchedContext} {n : Nat} (h : bootKA kb ib nc p = some (.schedContext y n)) :
+    {y : Fl4SpecA64.SchedContext} {n : Nat} (h : bootKA kb ib nc now mt p = some (.schedContext y n)) :
     y.scPeriod = 0 ∧ y.scRefills ≠ [] ∧ ¬ NotIdleScA (bootMA ib nc) p := by
   unfold bootKA at h
   split_ifs at h with h1 h2 h3
@@ -46,8 +46,8 @@ theorem bootKA_scA (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) {p : Fl4Spe
 
 /-- An idle TCB's SC is bound back to it. -/
 theorem bootKA_backA (hL : BootLayA ib nc) {u q : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
-    (hx : bootKA kb ib nc u = some (.tcb x)) (hq : x.tcbSchedContext = some q) :
-    ∃ y n, bootKA kb ib nc q = some (.schedContext y n) ∧ y.scTcb = some u := by
+    (hx : bootKA kb ib nc now mt u = some (.tcb x)) (hq : x.tcbSchedContext = some q) :
+    ∃ y n, bootKA kb ib nc now mt q = some (.schedContext y n) ∧ y.scTcb = some u := by
   rcases bootKA_cases hL hx with ⟨c, hc, rfl, -⟩ | ⟨_, e⟩ | e
   · rw [bootKA_tcb hL hc] at hx; cases hx; cases hq
     by_cases h0 : c = 0
@@ -59,7 +59,7 @@ theorem bootKA_backA (hL : BootLayA ib nc) {u q : Fl4SpecA64.ObjRef} {x : Fl4Spe
 
 /-- **`ScInvA` at `w0`** (module docstring). -/
 theorem boot_scInvA (hL : BootLayA ib nc) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) :
-    ScInvA (bootMA ib nc) (bootSA kb ib nc now) where
+    ScInvA (bootMA ib nc) (bootSA kb ib nc now mt) where
   refills _ _ _ h _ hp := absurd (bootKA_scA hnc h).1 hp
   rr _ _ _ h _ _ := ⟨(bootKA_scA hnc h).2.1, fun hn => absurd hn (bootKA_scA hnc h).2.2⟩
   ntfnIdle _ _ h := by rcases bootKA_cases hL h with ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e <;> cases e
@@ -95,30 +95,30 @@ theorem w1_rootSc_notIdleA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc)
 /-- **`ScInvA` at `w1`** (module docstring; gen 11: + `hnn` for `tcbScNotIdle`). -/
 theorem w1_scInvA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes)
     (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) : ScInvA (w1MA ib nc) (w1SA kb ib nc now sl) where
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) : ScInvA (w1MA ib nc) (w1SA kb ib nc now mt sl) where
   refills p y n h _ hp := by
-    change w1KA kb ib nc now sl p = _ at h
+    change w1KA kb ib nc now mt sl p = _ at h
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨h0, -⟩
     all_goals try (cases e; done)
     · cases e; exact absurd rfl hp
     · exact absurd (bootKA_scA hnc h0).1 hp
   rr p y n h _ _ := by
-    change w1KA kb ib nc now sl p = _ at h
+    change w1KA kb ib nc now mt sl p = _ at h
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨h0, -⟩
     all_goals try (cases e; done)
     · cases e; exact ⟨by simp [rootScA], fun _ => rootScA_rr hsl⟩
     · exact ⟨(bootKA_scA hnc h0).2.1, fun hn => absurd hn (bootKA_scA hnc h0).2.2⟩
   ntfnIdle _ _ h := by
-    change w1KA kb ib nc now sl _ = _ at h
+    change w1KA kb ib nc now mt sl _ = _ at h
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e⟩ <;> cases e
   ntfnIdleOf _ _ h := by
-    change w1KA kb ib nc now sl _ = _ at h
+    change w1KA kb ib nc now mt sl _ = _ at h
     rcases w1KA_cases hL h with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e⟩ <;> cases e
   relSc _ hu := by cases hu
   sorted := List.Pairwise.nil
   back u x q hx hq := by
-    change w1KA kb ib nc now sl u = _ at hx
-    change ∃ y n, w1KA kb ib nc now sl q = _ ∧ _
+    change w1KA kb ib nc now mt sl u = _ at hx
+    change ∃ y n, w1KA kb ib nc now mt sl q = _ ∧ _
     unfold w1KA at hx
     split_ifs at hx with h1 h2 h3 h4 h5 h6
     · cases hx
@@ -139,50 +139,13 @@ theorem w1_scInvA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hnc : nc ≤ Fl
       · cases e
       · cases e
   tcbScNotIdle u x q hx hq hi := by
-    change w1KA kb ib nc now sl u = _ at hx
+    change w1KA kb ib nc now mt sl u = _ at hx
     rcases w1KA_cases hL hx with e | e | e | e | ⟨-, e⟩ | e | ⟨-, ⟨c, hc, rfl, -⟩ | ⟨_, e⟩ | e⟩
     all_goals try (cases e; done)
     · cases e; cases hq; exact w1_rootSc_notIdleA hL P hnn
     · exact (hi c (by omega) rfl).elim
 
 end
-
-end
-
-/-! ## The SC relation at `w0` is false against `bootSA` (stop-first finding, gen 8) -/
-
-local notation "wa" => core.num.U64.wrapping_add
-
-section
-variable {kb ib r now mt : U64} {nc : Nat}
-
-/-- **`ScStateRelA` fails at A64-Boot's `w0` against S3's `bootSA`**: FL4's boot idle SC (`P1/BootWit.scW`) has
-`REFILL_MAX` = 2, head 0, tail 1, so two refills `(now, mt), (now, 0)`, while `JBootA.idleScObjA` has the single
-refill `⟨0, 0⟩`; the idle SC is active (`ScRelWA.idle`), so `ScRel1A.refills` would equate lists of lengths 1 and 2.
-The join `SR` witness at boot therefore needs `idleScObjA`'s refills changed (S3's file). -/
-theorem w0_scStateRelA_false (P : BootLay kb ib nc)
-    (hsc : 18446603336221208576 < ib.val ∨ ib.val + nc * 8192 ≤ 18446603336221208576) :
-    ¬ ScStateRelA (L := bL) bst (bootCA ib nc) (bootMA ib nc) (bootS kb ib nc r now mt) (bootSA kb ib nc now) := by
-  intro h
-  have hL := bootLayA_of P hsc
-  obtain ⟨x, n, hk, hr⟩ := h.sc (idleSA ib 0) ⟨0, hL.nc0, rfl⟩
-  have e0 : scNameA (bootMA ib nc) (idleSA ib 0) = Fl4SpecA64.idleScPtr := if_pos rfl
-  rw [e0, bootSA_kheap, bootKA_sc0 hL] at hk
-  cases hk
-  have rd : ∀ K : U64, K.val < 256 →
-      bL.mem (bootS kb ib nc r now mt) (wa (idleSA ib 0) K) = scW ib 0 now mt K.val :=
-    fun K hK => scM (r := r) (now := now) (mt := mt) P hL.nc0 (idleSA_val' hL hL.nc0) hK
-  have em : bL.rmax (bootS kb ib nc r now mt) (idleSA ib 0) = 2#u64 := by
-    unfold LawfulStore.rmax; rw [maxA_eqS]; exact (rd 72#u64 (by simp)).trans (by simp [scW])
-  have eh : bL.rhead (bootS kb ib nc r now mt) (idleSA ib 0) = 0#u64 := by
-    unfold LawfulStore.rhead; rw [headA_eqS]; exact (rd 80#u64 (by simp)).trans (by simp [scW])
-  have et : bL.rtail (bootS kb ib nc r now mt) (idleSA ib 0) = 1#u64 := by
-    unfold LawfulStore.rtail; rw [tailA_eqS]; exact (rd 88#u64 (by simp)).trans (by simp [scW])
-  have hmax : (bL.rmax (bootS kb ib nc r now mt) (idleSA ib 0)).val ≠ 0 := by rw [em]; simp
-  have hl := congrArg List.length (hr.act hmax).refills
-  simp only [idleScObjA, List.length_cons, List.length_nil, List.length_map, LawfulStore.refills,
-    List.length_range, LawfulStore.size, em, eh, et] at hl
-  simp [ringN] at hl
 
 end
 

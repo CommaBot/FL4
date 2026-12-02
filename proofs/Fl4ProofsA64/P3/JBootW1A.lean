@@ -127,7 +127,7 @@ theorem capOf_wfA (nc i : Nat) : CapWfA (capOf nc i) := by
       | exact ⟨by decide, by decide, by decide⟩
       | exact frC_wfA (by norm_num) (by norm_num)
       | exact (by decide : (1 : Nat) < 2 ^ 16)
-      | exact (by decide : (0 : Nat) < 2 ^ 16)
+      | exact (by decide : (0 : Nat) < 2 ^ 16 ∧ (0 : Nat) % 512 = 0)
       | exact (by decide : (7 : Nat) ≤ 7)
   by_cases h2 : i < 16 + nc
   · rw [slotC_sch (by omega) h2]; exact trivial
@@ -395,7 +395,7 @@ theorem w1_stateRelA (C : W1CsA kb ib nc σ) :
       refine ⟨_, C.cn, rootCsA_wf nc, fun idx hl => ?_⟩
       obtain ⟨-, -, hc⟩ := rr_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
       refine ⟨absCapA (capOf nc (blvA idx)), by simp [rootCsA, hl], ?_⟩
-      rw [hc]; exact ⟨capOf_wfA nc _, rfl⟩
+      rw [hc]; exact CapRelA.of_abs (capOf_wfA nc _) rfl
     · cases e
     · rcases bootTh_loc hL hK hb with ⟨-, -, -, -, e, -⟩ | ⟨hn, -, -, -, e, -⟩
       · cases e
@@ -410,7 +410,7 @@ theorem w1_stateRelA (C : W1CsA kb ib nc σ) :
     · cases e
     · obtain ⟨x, hx, hs⟩ := C.rt
       refine ⟨x, hx, fun i hi => ⟨_, hs i hi, ?_⟩⟩
-      rw [rt_capA P hi]; exact ⟨rtCapA_wf i, rfl⟩
+      rw [rt_capA P hi]; exact CapRelA.of_abs (rtCapA_wf i) rfl
     · obtain ⟨c, hc, rfl⟩ := bootThA_tcb hL hK hb
       obtain ⟨x, hx, hs⟩ := C.idle c hc
       refine ⟨x, hx, fun i hi => ⟨_, hs i hi, ?_⟩⟩

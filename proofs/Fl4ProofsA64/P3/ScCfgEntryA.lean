@@ -89,50 +89,51 @@ private theorem idleCurAtBootA {σ : State Unit} (hcur : σ.curThread = σ.idleT
 
 private theorem offAtBootA {σ : State Unit} {y : SchedContext} {n : Nat}
     (hy : σ.kheap σ.curSc = some (.schedContext y n)) (hc : σ.consumedTime = 0)
-    (ht : (refillHd y).rTime = 0) : OffOKA σ ∧ OffReadyA σ := by
+    (ht : (refillHd y).rTime.toNat ≤ σ.curTime.toNat) : OffOKA σ ∧ OffReadyA σ := by
   refine ⟨fun hu => ?_, ?_⟩
   · rw [hc] at hu; exact (BitVec.lt_irrefl _ hu).elim
   · intro z k hz
     rw [hy] at hz; cases hz
-    simp [hc, ht]
+    simp only [hc]
+    simpa using ht
 
-theorem w0_curTimingA {kb ib now : U64} {nc : Nat} (hL : BootLayA ib nc) :
-    CurInvA (bootSA kb ib nc now) ∧ OffOKA (bootSA kb ib nc now) ∧
-      OffReadyA (bootSA kb ib nc now) ∧ ActIdleA (bootSA kb ib nc now) := by
-  have ht := bootKA_tcb (kb := kb) hL hL.nc0
-  have hsc := bootKA_sc0 (kb := kb) hL
+theorem w0_curTimingA {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc) :
+    CurInvA (bootSA kb ib nc now mt) ∧ OffOKA (bootSA kb ib nc now mt) ∧
+      OffReadyA (bootSA kb ib nc now mt) ∧ ActIdleA (bootSA kb ib nc now mt) := by
+  have ht := bootKA_tcb (kb := kb) (now := now) (mt := mt) hL hL.nc0
+  have hsc := bootKA_sc0 (kb := kb) (now := now) (mt := mt) hL
   have hb : (idleTcbA (scRenA (bootMA ib nc) (idleSA ib 0))).tcbSchedContext = some idleScPtr := by
     rw [bootRen0 hL]; rfl
-  have h := offAtBootA (σ := bootSA kb ib nc now) hsc rfl rfl
+  have h := offAtBootA (σ := bootSA kb ib nc now mt) hsc rfl (Nat.le_refl _)
   refine ⟨idleCurAtBootA rfl rfl ht hb rfl ⟨_, _, hsc⟩ rfl, h.1, h.2, ?_⟩
   refine ⟨fun t e => ?_, ⟨_, ht, hb, rfl, by simp [bootSA, initASt]⟩⟩
   change SchedulerAction.resumeCurThread = .switchThread t at e
   cases e
 
-theorem w1_curTimingA {kb ib now sl : U64} {nc : Nat} (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
-    CurInvA (w1SA kb ib nc now sl) ∧ OffOKA (w1SA kb ib nc now sl) ∧
-      OffReadyA (w1SA kb ib nc now sl) ∧ ActIdleA (w1SA kb ib nc now sl) := by
-  have ht := w1KA_idle (now := now) (sl := sl) hL P hL.nc0
-  have hsc := w1KA_sc0 (now := now) (sl := sl) (kb := kb) hL
+theorem w1_curTimingA {kb ib now mt sl : U64} {nc : Nat} (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
+    CurInvA (w1SA kb ib nc now mt sl) ∧ OffOKA (w1SA kb ib nc now mt sl) ∧
+      OffReadyA (w1SA kb ib nc now mt sl) ∧ ActIdleA (w1SA kb ib nc now mt sl) := by
+  have ht := w1KA_idle (now := now) (mt := mt) (sl := sl) hL P hL.nc0
+  have hsc := w1KA_sc0 (now := now) (mt := mt) (sl := sl) (kb := kb) hL
   have hb : (idleTcbA (scRenA (bootMA ib nc) (idleSA ib 0))).tcbSchedContext = some idleScPtr := by
     rw [bootRen0 hL]; rfl
-  have h := offAtBootA (σ := w1SA kb ib nc now sl) hsc rfl rfl
+  have h := offAtBootA (σ := w1SA kb ib nc now mt sl) hsc rfl (Nat.le_refl _)
   refine ⟨idleCurAtBootA rfl rfl ht hb rfl ⟨_, _, hsc⟩ rfl, h.1, h.2, ?_⟩
   refine ⟨fun t e => ?_, ⟨_, ht, hb, rfl, by simp [w1SA, bootSA, initASt]⟩⟩
   change SchedulerAction.switchThread (specPtr (bwv RTb)) = .switchThread t at e
   cases e
-  have hkt := w1KA_rt (kb := kb) (ib := ib) (nc := nc) (now := now) (sl := sl)
-  have hks := w1KA_sc (kb := kb) (ib := ib) (nc := nc) (now := now) (sl := sl)
+  have hkt := w1KA_rt (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl)
+  have hks := w1KA_sc (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl)
   classical
   unfold schedulable
   apply decide_eq_true
-  have ht0 : tcbsOf (w1SA kb ib nc now sl) (specPtr (bwv RTb)) = some rootTcbA := by
-    show tcbsOfKh (w1KA kb ib nc now sl) (specPtr (bwv RTb)) = _
+  have ht0 : tcbsOf (w1SA kb ib nc now mt sl) (specPtr (bwv RTb)) = some rootTcbA := by
+    show tcbsOfKh (w1KA kb ib nc now mt sl) (specPtr (bwv RTb)) = _
     simp [tcbsOfKh, optMap, tcbOf, hkt]
-  have hs0 : scsOf (w1SA kb ib nc now sl) (specPtr (bwv SCb)) = some (rootScA now sl) := by
-    show scsOfKh (w1KA kb ib nc now sl) (specPtr (bwv SCb)) = _
+  have hs0 : scsOf (w1SA kb ib nc now mt sl) (specPtr (bwv SCb)) = some (rootScA now sl) := by
+    show scsOfKh (w1KA kb ib nc now mt sl) (specPtr (bwv SCb)) = _
     simp [scsOfKh, optMap, scOf, hks]
-  have hr0 : (w1SA kb ib nc now sl).releaseQueue = [] := rfl
+  have hr0 : (w1SA kb ib nc now mt sl).releaseQueue = [] := rfl
   simp [optPred, optMapSome, optMap, ht0, hs0, rootTcbA, rootScA, scActive, activeSc, hr0, runnable]
 
 end

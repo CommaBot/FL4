@@ -31,11 +31,11 @@ theorem scNameA_eq_of_notIdle {m : Fl4SpecA64.McState} {sc : U64} (h : NotIdleSc
   · rw [if_neg e]
 
 /-- **At boot a TCB is bound to an idle SC** (module docstring): the unrestricted `tcbScNotIdle` fails at `w0`. -/
-theorem boot_tcbSc_idleA {kb ib now : U64} {nc : Nat} (hL : BootLayA ib nc)
+theorem boot_tcbSc_idleA {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc)
     (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) :
-    ∃ u x p, (bootSA kb ib nc now).kheap u = some (.tcb x) ∧ x.tcbSchedContext = some p ∧
+    ∃ u x p, (bootSA kb ib nc now mt).kheap u = some (.tcb x) ∧ x.tcbSchedContext = some p ∧
       ¬ NotIdleScA (bootMA ib nc) p := by
-  have hx := bootKA_tcb (kb := kb) hL hL.nc0
+  have hx := bootKA_tcb (kb := kb) (now := now) (mt := mt) hL hL.nc0
   obtain ⟨y, n, hy, -⟩ := bootKA_backA hL hx rfl
   exact ⟨_, _, _, hx, rfl, (bootKA_scA hnc hy).2.2⟩
 

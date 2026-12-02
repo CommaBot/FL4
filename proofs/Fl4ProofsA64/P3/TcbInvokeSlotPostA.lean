@@ -94,7 +94,8 @@ theorem tcbSlotInsert_afterDeleteA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
   rw [tcbInstallCap_afterDeleteA t (cslotAddrA invoked) indexWord (cslotAddrA src)
     (cslotAddrA (specPtr t, tcbCnodeIndex index)) nc hroot hdel]
   simp only [hnull, bind_ok, Bool.false_eq_true, ite_false, hcheck, ite_true]
-  refine WP.spec_bind (cap_insert_dA E hT hsub hnul hAs hAd hsn hdn hdc hwf hw hn hal hk hut hsh hz hbd hdo hcv) ?_
+  refine WP.spec_bind (cap_insert_dA E hT hsub hnul hAs hAd hsn hdn hdc hwf (CapEqA.of_abs rfl) hw hn hal hk hut
+    hsh hz hbd hdo hcv) ?_
   rintro sFinal ⟨σFinal, hinsert, hJ, htree, hinv⟩
   exact (WP.spec_ok _).2 ⟨rfl, rfl, σFinal,
     tcbSlotInsert_specA hdelSpec hnSpec hsource hmatch hinvoked htarget hinsert, hJ, htree, hinv⟩

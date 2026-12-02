@@ -733,8 +733,8 @@ variable {th : TypedHeapA} {kb : U64} {m : U64 → U64} {e : Aeneas.Std.Array ob
 def ExtraSRelA (th : TypedHeapA) (mem : U64 → U64) (x0 : U64) (cps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) :
     Prop :=
   (x0 = 0#u64 ∧ cps = []) ∨
-  (x0 ≠ 0#u64 ∧ ∃ ps idxs rest, th ps = some (.cnode idxs.length) ∧ x0 = cslotAddrA (specPtr ps, idxs) ∧
-    cps = (absCapA (capAtA mem x0), (specPtr ps, idxs)) :: rest)
+  (x0 ≠ 0#u64 ∧ ∃ ps idxs rest a, th ps = some (.cnode idxs.length) ∧ x0 = cslotAddrA (specPtr ps, idxs) ∧
+    CapEqA (capAtA mem x0) a ∧ cps = (a, (specPtr ps, idxs)) :: rest)
 
 /-- FL4's extra slots `x0 x1 x2` against the spec's extra caps (x86 `XcRel`): in order, `0` past the end; each a CNode
 slot of `th` whose cap is the spec's. -/
@@ -742,7 +742,7 @@ def XcRelA (th : TypedHeapA) (mem : U64 → U64) (x0 x1 x2 : U64)
     (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) : Prop :=
   excaps.length ≤ 3 ∧ ∀ (i : Nat) (x : U64), [x0, x1, x2][i]? = some x →
     (x = 0#u64 ↔ excaps.length ≤ i) ∧ ∀ y, excaps[i]? = some y →
-      x = cslotAddrA y.2 ∧ y.1 = absCapA (capAtA mem x) ∧ ∃ ps, th ps = some (.cnode y.2.2.length) ∧ y.2.1 = specPtr ps
+      x = cslotAddrA y.2 ∧ CapEqA (capAtA mem x) y.1 ∧ ∃ ps, th ps = some (.cnode y.2.2.length) ∧ y.2.1 = specPtr ps
 
 /-- A source slot of `ExtraOKA` (x86 `srcOK_facts`). -/
 theorem srcOK_factsA (hP : PlaceA th kb) {x : U64}
@@ -788,14 +788,13 @@ theorem ExtraOKA.relS (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     obtain ⟨y1, y2a, y2b⟩ := y
     simp only [List.getElem_cons_zero] at hth hy1 hx hcr
     subst hy1
-    refine Or.inr ⟨hne, ps, y2b, rest, hth, hx, ?_⟩
-    rw [hcr.2]
+    refine Or.inr ⟨hne, ps, y2b, rest, y1, hth, hx, hcr.2, rfl⟩
 
 theorem ExtraOKA.xc (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     XcRelA th m (exAtA e 0) (exAtA e 1) (exAtA e 2) caps := by
   obtain ⟨hl, hs, hz⟩ := h
   suffices H : ∀ i < 3, (exAtA e i = 0#u64 ↔ caps.length ≤ i) ∧ ∀ y, caps[i]? = some y →
-      exAtA e i = cslotAddrA y.2 ∧ y.1 = absCapA (capAtA m (exAtA e i)) ∧
+      exAtA e i = cslotAddrA y.2 ∧ CapEqA (capAtA m (exAtA e i)) y.1 ∧
         ∃ ps, th ps = some (.cnode y.2.2.length) ∧ y.2.1 = specPtr ps by
     refine ⟨hl, fun i x hx => ?_⟩
     rcases i with _ | _ | _ | i
@@ -807,7 +806,7 @@ theorem ExtraOKA.xc (hP : PlaceA th kb) (h : ExtraOKA th m e caps) :
     refine ⟨⟨fun h0 => absurd h0 hne, fun h => by omega⟩, fun y hy => ?_⟩
     rw [List.getElem?_eq_getElem hlt] at hy
     cases hy
-    exact ⟨hxa, hcr.2.symm, hps⟩
+    exact ⟨hxa, hcr.2, hps⟩
   · refine ⟨⟨fun _ => by omega, fun _ => hz i (by omega) hi⟩, fun y hy => ?_⟩
     rw [List.getElem?_eq_none (by omega)] at hy; cases hy
 

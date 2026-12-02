@@ -411,6 +411,91 @@ theorem InvPostA.of_run {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set U64
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
+private theorem copyRestA_pt_run (slbl : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
+    (sl dsl : Fl4SpecA64.CslotPtr) (σ : Fl4SpecA64.State Unit)
+    (p : Fl4SpecA64.ObjRef) (asid : Fl4SpecA64.Asid) (vx : Fl4SpecA64.VSpaceRef)
+    (hgt4 : IsCopyLabelA (Fl4SpecA64.genInvocationType slbl)) :
+    let cx := Fl4SpecA64.Cap.archObjectCap (.pageTableCap p .normalPtT (some (asid, vx)))
+    (copyRestA slbl args sl dsl cx).run σ =
+      match Fl4SpecA64.genInvocationType slbl, args with
+      | .cnodeCopy, _ :: _ => ({(finishResA false sl dsl (.ok cx), σ)}, False)
+      | .cnodeMint, _ :: _ :: _ => ({(finishResA false sl dsl (.ok cx), σ)}, False)
+      | .cnodeMove, _ => ({(finishResA true sl dsl (.ok cx), σ)}, False)
+      | .cnodeMutate, _ :: _ => ({(finishResA true sl dsl (.ok cx), σ)}, False)
+      | _, _ => ({(.error .truncatedMessage, σ)}, False) := by
+  intro cx
+  have hm : ∀ r, Fl4SpecA64.maskCap r cx = cx := fun _ => rfl
+  have hu : ∀ b d, Fl4SpecA64.updateCapData b d cx = cx := fun _ _ => rfl
+  have hd : (Fl4SpecA64.deriveCap (Z := Unit) sl cx).run σ = ({(.ok cx, σ)}, False) := rfl
+  rcases hgt4 with hgt | hgt | hgt | hgt
+  · cases args with
+    | nil => rw [hgt]; exact copyRest_truncA _ _ _ _ σ [] (Or.inl ⟨hgt, rfl⟩)
+    | cons w rs => rw [copyRest_copyA _ _ _ _ σ hgt w rs (by rw [hm]; exact hd), hgt]
+  · cases args with
+    | nil => rw [hgt]; exact copyRest_truncA _ _ _ _ σ [] (Or.inr (Or.inl ⟨hgt, by simp⟩))
+    | cons w rs =>
+      cases rs with
+      | nil => rw [hgt]; exact copyRest_truncA _ _ _ _ σ [w] (Or.inr (Or.inl ⟨hgt, by simp⟩))
+      | cons d rs' => rw [copyRest_mintA _ _ _ _ σ hgt w d rs' (by rw [hm, hu]; exact hd), hgt]
+  · rw [copyRest_moveA _ _ _ _ σ hgt args, hm, hgt]
+  · cases args with
+    | nil => rw [hgt]; exact copyRest_truncA _ _ _ _ σ [] (Or.inr (Or.inr ⟨hgt, rfl⟩))
+    | cons d rs => rw [copyRest_mutateA _ _ _ _ σ hgt d rs, hm, hu, hgt]
+
+private theorem pair_singleton_eqA {α β : Type} {x y : α} {b : β}
+    (h : ({(x, b)}, False) = (({(y, b)}, False) : Set (α × β) × Prop)) : x = y := by
+  have := congrArg Prod.fst h
+  simpa using this
+
+private theorem copyRestA_pt_err (slbl : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
+    (sl dsl : Fl4SpecA64.CslotPtr) (σ : Fl4SpecA64.State Unit)
+    (p : Fl4SpecA64.ObjRef) (asid : Fl4SpecA64.Asid) (v1 v2 : Fl4SpecA64.VSpaceRef)
+    (hgt4 : IsCopyLabelA (Fl4SpecA64.genInvocationType slbl)) (e : Fl4SpecA64.SyscallError)
+    (h : (copyRestA slbl args sl dsl (.archObjectCap (.pageTableCap p .normalPtT (some (asid, v1))))).run σ =
+      ({(.error e, σ)}, False)) :
+    (copyRestA slbl args sl dsl (.archObjectCap (.pageTableCap p .normalPtT (some (asid, v2))))).run σ =
+      ({(.error e, σ)}, False) := by
+  rw [copyRestA_pt_run _ _ _ _ _ _ _ _ hgt4] at h ⊢
+  rcases hgt4 with hgt | hgt | hgt | hgt <;> rw [hgt] at h ⊢ <;>
+    cases args with
+    | nil =>
+      first | exact h | (have h0 := pair_singleton_eqA h; simp [finishResA] at h0)
+    | cons w1 rs1 =>
+      cases rs1 with
+      | nil => first | exact h | (have h0 := pair_singleton_eqA h; simp [finishResA] at h0)
+      | cons w2 rs2 => have h0 := pair_singleton_eqA h; simp [finishResA] at h0
+
+private theorem copyRestA_pt_ok (slbl : Fl4SpecA64.Data) (args : List Fl4SpecA64.Data)
+    (sl dsl : Fl4SpecA64.CslotPtr) (σ : Fl4SpecA64.State Unit)
+    (p : Fl4SpecA64.ObjRef) (asid : Fl4SpecA64.Asid) (v1 v2 : Fl4SpecA64.VSpaceRef)
+    (hgt4 : IsCopyLabelA (Fl4SpecA64.genInvocationType slbl)) (mv : Bool) (c : Fl4SpecA64.Cap)
+    (h : (copyRestA slbl args sl dsl (.archObjectCap (.pageTableCap p .normalPtT (some (asid, v1))))).run σ =
+      ({(finishResA mv sl dsl (.ok c), σ)}, False)) :
+    c = .archObjectCap (.pageTableCap p .normalPtT (some (asid, v1))) ∧
+    (copyRestA slbl args sl dsl (.archObjectCap (.pageTableCap p .normalPtT (some (asid, v2))))).run σ =
+      ({(finishResA mv sl dsl (.ok (.archObjectCap (.pageTableCap p .normalPtT (some (asid, v2))))), σ)}, False) := by
+  have hne1 : Fl4SpecA64.Cap.archObjectCap (.pageTableCap p .normalPtT (some (asid, v1))) ≠ .nullCap := by simp
+  rw [copyRestA_pt_run _ _ _ _ _ _ _ _ hgt4] at h ⊢
+  rcases hgt4 with hgt | hgt | hgt | hgt <;> rw [hgt] at h ⊢ <;>
+    cases args with
+    | nil =>
+      have h0 := pair_singleton_eqA h
+      by_cases hc : c = .nullCap <;>
+        cases mv <;> simp only [finishResA, Bool.false_eq_true, ↓reduceIte, hne1, hc] at h0 <;>
+        first | (injection h0 with h1; injection h1 with h2; exact ⟨h2.symm, rfl⟩) | cases h0
+    | cons w1 rs1 =>
+      cases rs1 with
+      | nil =>
+        have h0 := pair_singleton_eqA h
+        by_cases hc : c = .nullCap <;>
+          cases mv <;> simp only [finishResA, Bool.false_eq_true, ↓reduceIte, hne1, hc] at h0 <;>
+          first | (injection h0 with h1; injection h1 with h2; exact ⟨h2.symm, rfl⟩) | cases h0
+      | cons w2 rs2 =>
+        have h0 := pair_singleton_eqA h
+        by_cases hc : c = .nullCap <;>
+          cases mv <;> simp only [finishResA, Bool.false_eq_true, ↓reduceIte, hne1, hc] at h0 <;>
+          first | (injection h0 with h1; injection h1 with h2; exact ⟨h2.symm, rfl⟩) | cases h0
+
 /-- **`decode_copy` refines the spec's Copy / Mint / Move / Mutate branch** (`copyTailA`, after the target slot
 lookup), then `set_thread_state Restart` and `invoke_cnode` (x86 `decode_copy_rel`; module docstring). -/
 theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
@@ -475,10 +560,11 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame,
       core.convert.FromSame.from, bind_tc_ok]
     rw [WP.spec_ok]
-    have : ad ≠ .nullCap := fun h => hdn ((absA_null_iff hcad.1).1 (hcad.2.trans h))
+    have : ad ≠ .nullCap := hcad.ne_null hdn
     simp only [this, ↓reduceIte] at hee
     exact ⟨rfl, .deleteFirst, run_bind_errorA hee _, trivial⟩
-  have hadn : ad = .nullCap := by rw [← hcad.2, hdn]; rfl
+  have hadn : ad = .nullCap := by
+    have h := hcad.2; rw [hdn] at h; exact h.symm
   simp only [hadn, ↓reduceIte] at hee
   rw [hdn, cap_is_null_nullA]
   simp only [bind_ok, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch]
@@ -515,12 +601,13 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
       refine InvPostA.congr (run_bind_okA (run_liftEA hgs) _) ?_
       by_cases hsn : capA st s (cslotAddrA sl) = .Null
       · rw [hsn, cap_is_null_nullA]
-        have : srcA = .nullCap := by rw [← hsca.2, hsn]; rfl
+        have : srcA = .nullCap := by
+          have h := hsca.2; rw [hsn] at h; exact h.symm
         simp only [bind_ok, ↓reduceIte, cnode.missing_source]
         rw [WP.spec_ok]
         refine ⟨rfl, .failedLookup true (.missingCapability d1.val), ?_, ⟨rfl, rfl⟩⟩
         simp only [this, Fl4Spec.NonDetE.whenE, ↓reduceIte, Fl4Spec.NonDetE.throwError, ndE_throw_bindA]; rfl
-      have hsan : srcA ≠ .nullCap := fun h => hsn ((absA_null_iff hsca.1).1 (hsca.2.trans h))
+      have hsan : srcA ≠ .nullCap := hsca.ne_null hsn
       rw [cap_is_null_neA hsn]
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
       refine InvPostA.congr (show _ = (copyRestA slbl (rest.map UScalar.bv) sl dsl srcA).run σ by
@@ -540,29 +627,95 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
         exact noChildren_of_adjA hP E.sys.ent.os hT E.j.1.cdt hAs hsO hcu (E.sys.sysl.sys.stz.1.2.1 _ hsO hu)
       obtain ⟨r2, hr2, R, hR2, hrel2⟩ := copied_relA s σ lbl slbl hlbl hl length buf (L.curW s) hct rest hlen'
         hargs' sl dsl _ hsca.1 (CapRt.decodeF_encWf _ _) hnc0
-      rw [hsca.2] at hR2
-      refine InvPostA.congr (hR2.trans (run_ofExceptA R σ).symm) ?_
+      have hR2' : ∃ R', (copyRestA slbl (rest.map UScalar.bv) sl dsl srcA).run σ = ({(R', σ)}, False) ∧
+          (∀ e, R = .error e → R' = .error e) ∧
+          (∀ nc mv, r2 = .Ok (nc, mv) → R = finishResA mv sl dsl (.ok (absCapA nc)) →
+            ∃ anc, CapEqA nc anc ∧ R' = finishResA mv sl dsl (.ok anc) ∧
+              (nc ≠ .Null → anc ≠ .nullCap) ∧ (nc = .Null → anc = .nullCap)) := by
+        have h := hsca.2
+        cases hc' : capA st s (cslotAddrA sl) with
+        | PageTable p m asid va =>
+          rw [hc'] at h
+          cases m
+          · rw [hc', h] at hR2
+            refine ⟨R, hR2, fun _ he => he, fun nc mv hr2eq hR => ⟨absCapA nc, CapEqA.of_abs rfl, hR,
+              fun hnn => by
+                rw [hr2eq] at hrel2
+                exact fun e => hnn ((absA_null_iff hrel2.2.1).1 e),
+              fun hnn => by subst hnn; rfl⟩⟩
+          · obtain ⟨asid', va', rfl, has, hva⟩ := CapEqA.pt_mapped_iff.mp h
+            have hgt4 : IsCopyLabelA (Fl4SpecA64.genInvocationType slbl) := by
+              have h4 : lbl.val = 24 ∨ lbl.val = 25 ∨ lbl.val = 26 ∨ lbl.val = 27 := by omega
+              rcases h4 with hv | hv | hv | hv
+              · exact Or.inl (by simp [hlbl, cnodeLabelOfA, hv])
+              · exact Or.inr (Or.inl (by simp [hlbl, cnodeLabelOfA, hv]))
+              · exact Or.inr (Or.inr (Or.inl (by simp [hlbl, cnodeLabelOfA, hv])))
+              · exact Or.inr (Or.inr (Or.inr (by simp [hlbl, cnodeLabelOfA, hv])))
+            rw [hc', show absCapA (.PageTable p true asid va) =
+              Fl4SpecA64.Cap.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va.bv))) from by
+                simp [absCapA, mapDataA, has]] at hR2
+            cases r2 with
+            | Err e =>
+              cases R with
+              | ok _ => exact hrel2.elim
+              | error e' =>
+                exact ⟨.error e', copyRestA_pt_err slbl (rest.map UScalar.bv) sl dsl σ (specPtr p) asid' va.bv va' hgt4 e' hR2,
+                  fun _ he => by cases he; rfl, fun _ _ h0 => by cases h0⟩
+            | Ok v =>
+              obtain ⟨nc, mv⟩ := v
+              obtain ⟨hReq, hw', _, _, hsh', _, _⟩ := hrel2
+              rw [hReq] at hR2
+              obtain ⟨habsNc, hok'⟩ := copyRestA_pt_ok slbl (rest.map UScalar.bv) sl dsl σ (specPtr p) asid' va.bv va' hgt4 mv (absCapA nc) hR2
+              have hncEq : CapEqA nc (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va')))) := by
+                cases nc with
+                | PageTable p' m' asid'' va'' =>
+                  cases m'
+                  · simp [absCapA, mapDataA] at habsNc
+                  · simp only [absCapA, mapDataA, ↓reduceIte, Fl4SpecA64.Cap.archObjectCap.injEq,
+                      Fl4SpecA64.ArchCap.pageTableCap.injEq, Option.some.injEq, Prod.mk.injEq, true_and] at habsNc
+                    exact ⟨habsNc.1, habsNc.2.1, by rw [habsNc.2.2]; exact hva⟩
+                | Frame _ _ _ _ _ ept _ _ => cases ept <;> simp [absCapA, absFrameE] at habsNc
+                | _ => simp [absCapA] at habsNc
+              refine ⟨finishResA mv sl dsl (.ok (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va'))))),
+                hok', fun _ he => by rw [hReq, habsNc] at he; cases mv <;> simp [finishResA] at he,
+                fun nc' mv' hv _ => ?_⟩
+              cases hv
+              exact ⟨.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va'))),
+                hncEq, rfl, fun _ => by simp, fun h0 => by subst h0; simp [absCapA] at habsNc⟩
+        | _ =>
+          rw [hc'] at h; rw [hc', h] at hR2
+          refine ⟨R, hR2, fun _ he => he, fun nc mv hr2eq hR => ⟨absCapA nc, CapEqA.of_abs rfl, hR,
+            fun hnn => by
+              rw [hr2eq] at hrel2
+              exact fun e => hnn ((absA_null_iff hrel2.2.1).1 e),
+            fun hnn => by subst hnn; rfl⟩⟩
+      obtain ⟨R', hR2', hRerr, hRok⟩ := hR2'
+      refine InvPostA.congr (hR2'.trans (run_ofExceptA R' σ).symm) ?_
       rw [hr2]; simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
       cases r2 with
       | Err e =>
         cases R with
         | ok _ => exact hrel2.elim
         | error e' =>
+          have hRe' := hRerr e' rfl
+          subst hRe'
           simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame, core.convert.FromSame.from, bind_ok, bind_tc_ok]
           rw [WP.spec_ok]
           exact ⟨rfl, e', run_ofExceptA _ σ, hrel2⟩
       | Ok v =>
         obtain ⟨nc, mv⟩ := v
-        obtain ⟨rfl, hw', he', hcv', hsh', hut', hok'⟩ := hrel2
+        obtain ⟨hReq, hw', he', hcv', hsh', hut', hok'⟩ := hrel2
+        obtain ⟨anc, hanc, hR'eq, hannOf, hnullOf⟩ := hRok nc mv rfl hReq
+        subst hR'eq
         simp only [bind_ok, uncurry_apply_pair]
         by_cases hnn : nc = .Null
         · subst hnn
           rw [cap_is_null_nullA]
           simp only [bind_ok, ↓reduceIte, error.illegal]
           rw [WP.spec_ok]
-          exact ⟨rfl, .illegalOperation, by rw [run_ofExceptA]; simp [finishResA, absCapA], trivial⟩
-        have hann : absCapA nc ≠ .nullCap := fun h => hnn ((absA_null_iff hw').1 h)
+          exact ⟨rfl, .illegalOperation, by rw [run_ofExceptA, hnullOf rfl]; simp [finishResA], trivial⟩
+        have hann : anc ≠ .nullCap := hannOf hnn
         rw [cap_is_null_neA hnn]
         simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
         -- the caller's restart
@@ -601,7 +754,7 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
             unfold cdt.insert; rw [capA_eq, hsc2]; simp only [bind_ok]
           rw [← hins]
           obtain ⟨s3, hs3, σ', hm, hJ, hT', hI⟩ := spec_existsA (cap_insert_dA E2 hT2 hsub hnul2 hAs hAd hsn2 hdn2
-            hcan hw' he' hnn hal (by rw [hsc2]; exact sbk_of_shapeA (hsh' hnn))
+            hcan hw' hanc he' hnn hal (by rw [hsc2]; exact sbk_of_shapeA (hsh' hnn))
             (fun hu y hy => by
               rw [hsc2] at hu
               obtain ⟨p, b, i, e, hcu⟩ := isUtA_ut hu
@@ -611,7 +764,7 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
             (by rw [hsc2]; exact hok.2.1) hdo (fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
-          refine ⟨.insertCall (absCapA nc) sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',
+          refine ⟨.insertCall anc sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',
             fun n h => hI n (hSI n h)⟩
           rw [run_ofExceptA]; simp [finishResA, hann]
         · -- move
@@ -619,12 +772,23 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
           have hoff : NodeOffA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) nc :=
             (NodeOffA.of_ctOff (E2.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh2
           obtain ⟨s3, hs3, σ', hm, hJ, hT'⟩ := spec_existsA (cap_move_jA E2 hT2 hsub hnul2 hAs hAd hsn2 hdn2
-            hcan ⟨hw', rfl⟩ he' hnn hal ((E2.j.capObj hsS).of_shapeA hsh2
+            hcan ⟨hw', hanc⟩ he' hnn hal ((E2.j.capObj hsS).of_shapeA hsh2
               fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
-          refine ⟨.moveCall (absCapA nc) sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',
-            fun n h => (hSI n h).capMove (capOk_insA E2.j.1.irq hdo hoff) hm⟩
+          have hokAnc : CapOkA σ.interruptIrqNode dsl anc := by
+            have h0 := capOk_insA E2.j.1.irq hdo hoff
+            cases nc with
+            | PageTable p m asid va =>
+              cases m
+              · rw [← hanc]; exact h0
+              · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hanc
+                refine ⟨fun irq hirq hsl => ?_, fun ⟨_, _, _, _, e⟩ => by cases e⟩
+                have hi := h0.1 irq hirq hsl
+                simp [IrqCapA, absCapA] at hi
+            | _ => rw [← hanc]; exact h0
+          refine ⟨.moveCall anc sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',
+            fun n h => (hSI n h).capMove hokAnc hm⟩
           rw [run_ofExceptA]; simp [finishResA, hann]
 
 

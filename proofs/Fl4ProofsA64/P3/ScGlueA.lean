@@ -113,15 +113,15 @@ end
 /-! ## The SC placement at boot -/
 
 /-- **`ScPlacedA` at boot** (module docstring). -/
-theorem boot_scPlacedA {kb ib now : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
-    ScPlacedA (bootThA kb ib nc) kb (bootCA ib nc) (bootMA ib nc) (bootSA kb ib nc now) := by
+theorem boot_scPlacedA {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
+    ScPlacedA (bootThA kb ib nc) kb (bootCA ib nc) (bootMA ib nc) (bootSA kb ib nc now mt) := by
   have hname : ∀ i, i < nc → scNameA (bootMA ib nc) (idleSA ib i) =
       if i = 0 then Fl4SpecA64.idleScPtr else specPtr (idleSA ib i) := by
     intro i hi
     by_cases e : i = 0
     · subst e; rw [if_pos rfl]; exact bootRen0 hL
     · rw [if_neg e]; exact bootRen hL (Nat.pos_of_ne_zero e) hi
-  have hsz : ∀ p x n, (bootSA kb ib nc now).kheap p = some (.schedContext x n) → n = 0 := by
+  have hsz : ∀ p x n, (bootSA kb ib nc now mt).kheap p = some (.schedContext x n) → n = 0 := by
     intro p x n h
     rw [bootSA_kheap] at h
     unfold bootKA at h

@@ -81,6 +81,39 @@ structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
 def PtHA (H : Heap) (P : Set U64) : Prop :=
   ∀ p ∈ P, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z
 
+/-- The retained ASID pools, translation tables, VCPUs, typed-heap objects, P1 heap objects
+    (covering scheduling contexts `Z.C = H.scs` at size `2 ^ H.scBits c`, endpoints, notifications,
+    replies, TCBs, and per-core idle TCBs/SCs), and the spec's idle-SC anchor `fl4Ptr idleScPtr`,
+    with their allocation sizes (frozen S3 gen 40, Architect 10:07Z ruling 1). -/
+def JointObjectA (Z : XSetsA) (H : Heap) (p : U64) (bytes : Nat) : Prop :=
+  (bytes = 4096 ∧ (p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 ∨ p ∈ Z.V ∨ p = fl4Ptr Fl4SpecA64.idleScPtr)) ∨
+  (bytes = 8192 ∧ (p ∈ Z.X ∨ p ∈ Z.Y)) ∨
+  (∃ kind, Z.th p = some kind ∧ bytes = kind.size) ∨
+  (∃ k, H p = some k ∧ bytes = 2 ^ k.bits)
+
+/-- Every SC in `H.scs` (which equals `Z.C` in `JEntA`) is a `JointObjectA` at size `2 ^ H.scBits c`. -/
+theorem JointObjectA.of_sc {Z : XSetsA} {H : Heap} {c : U64} (hc : c ∈ H.scs) :
+    JointObjectA Z H c (2 ^ H.scBits c) := by
+  obtain ⟨z, hz⟩ := hc
+  refine Or.inr (Or.inr (Or.inr ⟨.sc z, hz, ?_⟩))
+  simp [Heap.scBits, hz, HKind.bits]
+
+/-- Each retained object is covered by a key cap at its base, or its allocation is off all untyped regions. -/
+def ObjNamedA (Z : XSetsA) (H : Heap) (OS : Set U64) (s : S) : Prop :=
+  ∀ p bytes, JointObjectA Z H p bytes →
+    (∃ y ∈ OS, RngKeyA (capA st s y) ∧ baseA (capA st s y) = p.val ∧ p.val + bytes ≤ topA (capA st s y) + 1) ∨
+    ∀ u ∈ OS, ∀ q b i d, capA st s u = .Untyped q b i d →
+      p.val + bytes ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val
+
+/-- Preserving all slot caps preserves the ownership witnesses. -/
+theorem ObjNamedA.keep {Z : XSetsA} {H : Heap} {OS : Set U64} {s s' : S}
+    (h : ObjNamedA (st := st) Z H OS s) (hk : OSKeep st OS s s') : ObjNamedA (st := st) Z H OS s' := by
+  intro p bytes hp
+  rcases h p bytes hp with ⟨y, hy, hkey, hp, hb⟩ | hoff
+  · exact Or.inl ⟨y, hy, by rw [hk.capA hy]; exact hkey, by rw [hk.capA hy]; exact hp,
+      by rw [hk.capA hy]; exact hb⟩
+  · exact Or.inr fun u hu q b i d hc => hoff u hu q b i d ((hk.capA hu).symm.trans hc)
+
 /-- **The entry-level relation `SysInvA ∧ JAtZAX`** (module docstring). -/
 structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
     (ia ie : Nat) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) : Prop where
@@ -103,6 +136,129 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   ko : HeapKsOff H (L.ksb s)
   /-- (gen 13) The pools' and Stage-1 tables' pages lie inside `other` objects of `H` (`PtHA`). -/
   ptH : PtHA H (Z.Pp ∪ Z.S1)
+  /-- The ASID table is injective on its occupied entries (`SpecVsA.tabInj`). -/
+  tabInj : ∀ i j p, σ.archState.armAsidTable i = some p → σ.archState.armAsidTable j = some p → i = j
+  /-- The live pools' words have P1's `PoolOff` placement. -/
+  poolOff : PoolOff st H Z.Cs OS s
+  /-- The retained joint objects are named or off untyped memory. -/
+  objNamed : ObjNamedA (st := st) Z H OS s
+  /-- The VSpace footprint misses the VCPU words (`VrOK.vc` on this relation's pages). -/
+  vsVc : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → ¬ VcW Z.V b
+
+/-- Childlessness excludes overlapping key-cap ranges, including a root whose base precedes the untyped frame. -/
+theorem keyDisjoint_of_childlessA {T Ω Sg OS : Set U64} {G : MdbGhostA} {s : S}
+    (hO : OSOK T Ω Sg OS) (hTr : TreeA st OS G.chains G.par s) (hRev : UtRev st OS s)
+    {u q b i : U64} {d : Bool} (hu : u ∈ OS) (hc : capA st s u = .Untyped q b i d)
+    (he : cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()))
+    {y : U64} (hy : y ∈ OS) (hk : RngKeyA (capA st s y)) :
+    DisjRA (capA st s y) q.val (q.val + 2 ^ b.val) := by
+  have huy : y ≠ u := fun e => by
+    have h := hk.2.1
+    rw [e, hc] at h
+    cases h
+  have hut : isUtA (capA st s u) = true := by rw [hc]; rfl
+  have hnd := cdt.ensure_no_children.noDesc hO hTr hu hc (hRev u hu hut) he
+  have hdisj : DisjA (capA st s y) (capA st s u) := by
+    by_contra hn
+    rcases hTr.ut.drange u hu q b i d hc y hy huy hk.1 hn with hd | hd
+    · exact hnd y hd
+    · have bad := hTr.ut.anc y u hd hut
+      rw [hk.2.1] at bad
+      cases bad
+  have hreg := hTr.ut.reg u hu (by rw [hc]; exact physA_ut _ _ _ _)
+  rw [hc] at hreg
+  obtain ⟨hbase, htop, _⟩ := ut_rangeA (capA_ut_b hc) hreg
+  have hpos : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
+  rcases hdisj with h | h
+  · exact Or.inl (by rw [hc, hbase] at h; exact h)
+  · exact Or.inr (by rw [hc, htop] at h; omega)
+
+/-- All retained object allocations miss the region of a childless untyped cap. -/
+theorem ObjNamedA.disjoint_of_childless {T Ω Sg OS : Set U64} {G : MdbGhostA} {Z : XSetsA} {H : Heap} {s : S}
+    (hN : ObjNamedA (st := st) Z H OS s) (hO : OSOK T Ω Sg OS) (hTr : TreeA st OS G.chains G.par s)
+    (hRev : UtRev st OS s) {u q b i : U64} {d : Bool} (hu : u ∈ OS) (hc : capA st s u = .Untyped q b i d)
+    (he : cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()))
+    {p : U64} {bytes : Nat} (hp : JointObjectA Z H p bytes) :
+    p.val + bytes ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val := by
+  rcases hN p bytes hp with ⟨y, hy, hk, hbase, htop⟩ | h
+  · rcases keyDisjoint_of_childlessA hO hTr hRev hu hc he hy hk with h | h
+    · exact Or.inl (by omega)
+    · exact Or.inr (hbase ▸ h)
+  · exact h u hu q b i d hc
+
+/-- MakePool preserves ownership for the retained objects and names the newly allocated pool. -/
+theorem ObjNamedA.of_makePool {Z : XSetsA} {H H' : Heap} {OS : Set U64} {s s' : S}
+    {x v frame sb fi bank base : U64} (hN : ObjNamedA (st := st) Z H OS s)
+    (hx : capA st s x = .Untyped frame sb fi false) (hv : capA st s v = .Null)
+    (hP : PoolPost st H OS s s' x v frame sb bank base) (hFit : frame.val + 4096 ≤ 2 ^ 64)
+    (hH' : ∀ p k, H' p = some k → (p = frame ∧ k.bits = 12) ∨ H p = some k)
+    (hUt : ∀ u ∈ OffR frame.val (frame.val + 2 ^ sb.val) OS, ∀ p b i d,
+      capA st s' u = .Untyped p b i d → ∃ i', capA st s u = .Untyped p b i' d) :
+    ObjNamedA (st := st) { Z with Pp := insert frame Z.Pp } H' (OffR frame.val (frame.val + 2 ^ sb.val) OS) s' := by
+  intro p bytes hpt
+  have hObj : JointObjectA Z H p bytes ∨ (p = frame ∧ bytes = 4096) := by
+    rcases hpt with ⟨rfl, hp | hp⟩ | hp | hp | ⟨k, hk, rfl⟩
+    · rcases (Set.mem_insert_iff.mp hp) with rfl | hp
+      · exact Or.inr ⟨rfl, rfl⟩
+      · exact Or.inl (Or.inl ⟨rfl, Or.inl hp⟩)
+    · exact Or.inl (Or.inl ⟨rfl, Or.inr hp⟩)
+    · exact Or.inl (Or.inr (Or.inl hp))
+    · exact Or.inl (Or.inr (Or.inr (Or.inl hp)))
+    · rcases hH' p k hk with ⟨rfl, hb⟩ | hk'
+      · exact Or.inr ⟨rfl, by rw [hb]; rfl⟩
+      · exact Or.inl (Or.inr (Or.inr (Or.inr ⟨k, hk', rfl⟩)))
+  rcases hObj with hOld | ⟨rfl, rfl⟩
+  swap
+  · refine Or.inl ⟨v, hP.vR, ?_⟩
+    rw [hP.capV]
+    refine ⟨RngKeyA.ap _ _, ?_, ?_⟩
+    · unfold baseA; rw [ptrA_ap]
+    · have hb : fl4_abi.consts.bits.ASID_POOL.val = 12 := by simp [fl4_abi.consts.bits.ASID_POOL]
+      have hm := mskA_val (b := fl4_abi.consts.bits.ASID_POOL) (by omega)
+      rw [hb] at hm
+      unfold topA
+      rw [ptrA_ap, sizeA_ap, wa_val, hm]
+      norm_num
+      rw [Nat.mod_eq_of_lt (by omega)]
+  rcases hN p bytes hOld with ⟨y, hy, hk, hb, ht⟩ | h
+  · have hyx : y ≠ x := fun e => by have bad := hk.2.1; rw [e, hx] at bad; cases bad
+    have hyv : y ≠ v := fun e => by rw [e, hv] at hk; exact RngKeyA.not_null hk
+    obtain ⟨hy', hcap⟩ := hP.kept y hy hyx hyv (fun e => RngKeyA.not_null (e ▸ hk))
+    exact Or.inl ⟨y, hy', hcap.symm ▸ hk, hcap.symm ▸ hb, hcap.symm ▸ ht⟩
+  · apply Or.inr
+    intro u hu q b i d hc
+    obtain ⟨i', hc'⟩ := hUt u hu q b i d hc
+    exact h u hu.1 q b i' d hc'
+
+/-- By `VsRelA.table`, a live pool appears at only one high index in the concrete ASID table. -/
+theorem JEntA.poolTable_injA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {i j p : U64}
+    (hi : i.val < 128) (hj : j.val < 128) (hp : p ≠ 0#u64)
+    (ei : L.mem s (atAF (L.ksb s) i) = p) (ej : L.mem s (atAF (L.ksb s) j) = p) : i = j := by
+  have ti := E.j.1.vs.table i hi
+  have tj := E.j.1.vs.table j hj
+  rw [ei, optPtrA, if_neg hp] at ti
+  rw [ej, optPtrA, if_neg hp] at tj
+  have e := congrArg BitVec.toNat (E.tabInj _ _ _ ti tj)
+  simp only [BitVec.toNat_ofNat] at e
+  change i.val % 128 = j.val % 128 at e
+  rw [Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at e
+  exact UScalar.eq_of_val_eq e
+
+/-- A step keeping the state-block base and ASID table carries P1's pool placement. -/
+theorem poolOff_keepTableA {Z : XSetsA} {H : Heap} {OS : Set U64} {s s' : S}
+    (P : PoolOff st H Z.Cs OS s) (hk : L.ksb s' = L.ksb s)
+    (h : ∀ i, L.mem s' (core.num.U64.wrapping_add (L.ksb s) (AtOff i)) =
+      L.mem s (core.num.U64.wrapping_add (L.ksb s) (AtOff i))) :
+    PoolOff st H Z.Cs OS s' := by
+  intro i
+  have hi := P i
+  rw [vspace.asid_table.eq] at hi ⊢
+  rw [hk, h i]
+  refine (WP.spec_ok _).2 fun hne asid => ?_
+  have w := (WP.spec_ok _).1 hi hne asid
+  exact ⟨w.al, w.om, w.sg, w.os, RegionOffNodes.ksb hk w.ks⟩
 
 /-! ## Bridges from `BXI` -/
 

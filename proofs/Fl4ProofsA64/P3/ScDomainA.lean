@@ -66,10 +66,10 @@ theorem initial_domain_list_zeroA (e : Domain × DomainDuration)
     rcases h' with rfl | rfl <;> rfl) h
 
 /-- Both AArch64 boot views inherit the single-domain schedule. -/
-theorem boot_domain_list_zeroA (kb ib : U64) (nc : Nat) (now slice : U64)
+theorem boot_domain_list_zeroA (kb ib : U64) (nc : Nat) (now mt slice : U64)
     (e : Domain × DomainDuration) :
-    (e ∈ (bootSA kb ib nc now).domainList → e.1 = 0) ∧
-    (e ∈ (w1SA kb ib nc now slice).domainList → e.1 = 0) :=
+    (e ∈ (bootSA kb ib nc now mt).domainList → e.1 = 0) ∧
+    (e ∈ (w1SA kb ib nc now mt slice).domainList → e.1 = 0) :=
   ⟨initial_domain_list_zeroA e, initial_domain_list_zeroA e⟩
 
 /-- `DomainScheduleConfigure` checks the domain argument against

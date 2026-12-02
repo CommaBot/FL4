@@ -18,6 +18,9 @@ docstring of `P3/ExtVsUnmapA` for the parts; this module puts them together).
   `hX` / `hT`), so its level-0 index is `< 256` or `511` (`vaIdxE`). (S3 gen 18: `VaOkE` and `absFrameE` moved to
   `P3/StateRelA` / `P3/CapRelA`; at `JAtZA` the hypothesis is `JAtZA.vaOkE`, and `absCapA` of a frame is `absFrameE`.)
 
+(S3 gen 26, ruling Q4) The `…XGE` tops expose FL4's continuation as one flush of the entry's arch state (`FlushE`,
+`ArchFlE`; was `ArchContE`, its corollary `ArchFlE.cont`), so the whole-step tops can relate the returned arch state.
+
 Named premises: **`S2IpaE ar a` [P]** (`Arch::s2_ipa_bits` returns the platform's IPA size). No [J], no [W]
 (gen 1's [J] `FrameKindE` was eliminated in gen 3 by the Architect's ruling (b′): the spec's `stage2FrameCap`).
 -/
@@ -89,6 +92,48 @@ theorem wsub1E {x : U64} (h : 1 ≤ x.val) : (core.num.U64.wrapping_sub x 1#u64)
   simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
 
 theorem frameBitsE (sz : capability.FrameSize) : capability.FrameSize.bits sz = ok (psA sz) := by cases sz <;> rfl
+
+/-- (gen 23) **FL4's continuation after an Ext unmap's zero write is an arch step**: it keeps the store state (its
+flush, or nothing). Exposed by the `…XGE` tops for `P3/FinVsA`. -/
+def ArchContE {S A : Type} (fk : S → Result (S × A)) : Prop :=
+  ∀ s1, ∃ fa : Result A, fk s1 = (do let a1 ← fa; ok (s1, a1))
+
+theorem archContE_bind {S A : Type} (fa : Result A) : ArchContE (fun s1 : S => do let a1 ← fa; ok (s1, a1)) :=
+  fun _ => ⟨fa, rfl⟩
+
+theorem archContE_ok {S A : Type} (a : A) : ArchContE (fun s1 : S => ok (s1, a)) :=
+  fun _ => ⟨ok a, by rw [bind_ok]⟩
+
+/-- (gen 26, ruling Q4) **The Ext unmaps' arch step is one flush** (or none): `invalidate_stage2_page` /
+`invalidate_stage2_vmid` (`ept::unmap` / `unmap_table`), `invalidate_high_page` / `invalidate_high_vspace` (the
+`ROOT_HIGH` branches). `P3/VsMapJA`'s `ArchKeepsA` [P] keeps the arch relation across each (`P3/UnmapTopJA`). -/
+def FlushE {A : Type} (ar : machine.Arch A) (a : A) (fa : Result A) : Prop :=
+  fa = ok a ∨ (∃ asid va : U64, fa = ar.invalidate_stage2_page a asid va) ∨
+    (∃ asid : U64, fa = ar.invalidate_stage2_vmid a asid) ∨ (∃ va : U64, fa = ar.invalidate_high_page a va) ∨
+    ∃ y : U64, fa = ar.invalidate_high_vspace a y
+
+/-- (gen 26, ruling Q4) **`ArchContE` with the arch step a flush of `a`** (`FlushE`): exposed by the `…XGE` tops so
+the whole-step tops conclude `JAtZAX` at FL4's returned arch state. -/
+def ArchFlE {S A : Type} (ar : machine.Arch A) (a : A) (fk : S → Result (S × A)) : Prop :=
+  ∀ s1, ∃ fa : Result A, FlushE ar a fa ∧ fk s1 = (do let a1 ← fa; ok (s1, a1))
+
+theorem ArchFlE.cont {S A : Type} {ar : machine.Arch A} {a : A} {fk : S → Result (S × A)} (h : ArchFlE ar a fk) :
+    ArchContE fk := fun s1 => (h s1).imp fun _ h => h.2
+
+theorem archFlE_bind {S A : Type} {ar : machine.Arch A} {a : A} {fa : Result A} (h : FlushE ar a fa) :
+    ArchFlE ar a (fun s1 : S => do let a1 ← fa; ok (s1, a1)) := fun _ => ⟨fa, h, rfl⟩
+
+theorem archFlE_ok {S A : Type} {ar : machine.Arch A} (a : A) : ArchFlE ar a (fun s1 : S => ok (s1, a)) :=
+  fun _ => ⟨ok a, Or.inl rfl, by rw [bind_ok]⟩
+
+theorem flE_s2pageA {A : Type} {ar : machine.Arch A} {a : A} {x y : U64} :
+    FlushE ar a (ar.invalidate_stage2_page a x y) := Or.inr (Or.inl ⟨x, y, rfl⟩)
+theorem flE_s2vmidA {A : Type} {ar : machine.Arch A} {a : A} {x : U64} :
+    FlushE ar a (ar.invalidate_stage2_vmid a x) := Or.inr (Or.inr (Or.inl ⟨x, rfl⟩))
+theorem flE_hiPageA {A : Type} {ar : machine.Arch A} {a : A} {x : U64} :
+    FlushE ar a (ar.invalidate_high_page a x) := Or.inr (Or.inr (Or.inr (Or.inl ⟨x, rfl⟩)))
+theorem flE_hiVsA {A : Type} {ar : machine.Arch A} {a : A} {x : U64} :
+    FlushE ar a (ar.invalidate_high_vspace a x) := Or.inr (Or.inr (Or.inr (Or.inr ⟨x, rfl⟩)))
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -181,7 +226,7 @@ theorem ept_unmapE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     simp only [ept_is_leafE, ept_leaf_baseE]
     exact pageTailE (sz := sz) (pptr := ptr) (a := a)
       (fun s1 => do let a1 ← ar.invalidate_stage2_page a asid va; ok (s1, a1)) E.goodE (topOkS2E E)
-      (fun x sl sh h => writeS2E R E hK hT h) (Or.inl (fun h => by cases h)) hv hkd rfl hpost
+      (fun x sl sh h => writeS2E R E hK hT h) (fun x sl sh h => wrS2E E h) (Or.inl (fun h => by cases h)) hv hkd rfl hpost
   · exact Or.inl ⟨rfl, extUnmapPage_errE (herr e rfl)⟩
 
 set_option maxHeartbeats 4000000 in
@@ -214,7 +259,7 @@ theorem ept_unmap_tableE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
         Or.inr ⟨w, _, hwX, hj, rfl, hsl, rfl⟩⟩)
     rw [hres', bind_ok]
     exact tableTailE (a := a) (fun s1 => do let a1 ← ar.invalidate_stage2_vmid a asid; ok (s1, a1))
-      (fun x sl sh h => writeS2E R E hK hT h) hv hkd rfl hpost
+      (fun x sl sh h => writeS2E R E hK hT h) (fun x sl sh h => wrS2E E h) hv hkd rfl hpost
   · exact Or.inl ⟨rfl, extUnmapTable_errE (herr e rfl)⟩
 
 set_option maxHeartbeats 4000000 in
@@ -267,7 +312,7 @@ theorem unmap_page_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   have hk2 : Fl4SpecA64.rootKindAt σ (specPtr (untagA w)) = .high := hk0
   exact pageTailE (sz := sz) (pptr := ptr) (a := a)
     (fun s1 => do let a1 ← ar.invalidate_high_page a va; ok (s1, a1)) R.goodE (topOkHiE R)
-    (fun x sl sh h => writeHiE R E hK hT h) (extVaOk_hiE hva) hv hk2 rfl hpost
+    (fun x sl sh h => writeHiE R E hK hT h) (fun x sl sh h => wrHiE R h) (extVaOk_hiE hva) hv hk2 rfl hpost
 
 set_option maxHeartbeats 4000000 in
 /-- **`vspace::unmap_page_table` at a `ROOT_HIGH` ASID against `extUnmapTable .high`** (module docstring). -/
@@ -332,7 +377,7 @@ theorem unmap_page_table_hiE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
   rw [hres', bind_ok]
   have hk2 : Fl4SpecA64.rootKindAt σ (specPtr (untagA w)) = .high := hk0
   exact tableTailE (a := a) (fun s1 => do let a1 ← ar.invalidate_high_vspace a (untagA w); ok (s1, a1))
-    (fun x sl sh h => writeHiE R E hK hT h) hv hk2 rfl hpost
+    (fun x sl sh h => writeHiE R E hK hT h) (fun x sl sh h => wrHiE R h) hv hk2 rfl hpost
 
 set_option maxHeartbeats 2000000 in
 /-- **`vspace::unmap_page_table` at a `ROOT_S2` ASID is `ept::unmap_table`.** -/
@@ -370,8 +415,8 @@ theorem unmap_page_table_s2E {A : Type} {ar : machine.Arch A} {s : S} {a : A}
 /-! ## The combined tops -/
 
 set_option maxHeartbeats 2000000 in
-/-- **The final mapped page table cap's unmap, all root kinds, no `hS1`** (module docstring). -/
-theorem unmap_page_tableXE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
+/-- (gen 23) **`unmap_page_tableXE` with FL4's continuation an arch step** (`ArchContE`; gen 26: a flush, `ArchFlE`). -/
+theorem unmap_page_tableXGE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Pp Tb X Y T2 (L.ksb s))
     (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
@@ -384,7 +429,7 @@ theorem unmap_page_tableXE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
             return (Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap) : Fl4SpecA64.SMonad Unit (Fl4SpecA64.Cap × Fl4SpecA64.Cap)) σ ∧
       UnmapRelA Pp Tb Lv X Y σ st s a (ar.invalidate_asid a asid) (vspace.unmap_page_table st ar s a asid va pt)
         (Fl4SpecA64.unmapPageTable (Z := Unit) (BitVec.ofNat 16 asid.val) va.bv (specPtr pt) σ)) ∨
-    ∃ k fk, k ≠ .stage1 ∧
+    ∃ k fk, k ≠ .stage1 ∧ ArchFlE ar a fk ∧
       Fl4SpecA64.fl4FinaliseCap (Z := Unit)
         (.archObjectCap (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv)))) true σ =
         ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap),
@@ -398,13 +443,36 @@ theorem unmap_page_tableXE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     rw [hk] at hak
     cases k with
     | stage1 => exact absurd rfl hk1
-    | stage2 => exact ⟨.stage2, _, hk1, hF, unmap_page_table_s2E R E hK hT hX hIpa h16 hak va pt⟩
+    | stage2 => exact ⟨.stage2, _, hk1, archFlE_bind flE_s2vmidA, hF, unmap_page_table_s2E R E hK hT hX hIpa h16 hak va pt⟩
     | high =>
       obtain ⟨y, hy⟩ := unmap_page_table_hiE (ar := ar) (a := a) R E hK hT hX h16 hak va pt
-      exact ⟨.high, _, hk1, hF, hy⟩
+      exact ⟨.high, _, hk1, archFlE_bind flE_hiVsA, hF, hy⟩
   · left
     exact ⟨hn, hF, unmap_page_tableA R hK (fun p hp i hi => hT p i hi (Or.inr (Or.inr (Or.inl hp)))) hX h16
       (hs1_ofE hn) va pt⟩
+
+/-- **The final mapped page table cap's unmap, all root kinds, no `hS1`** (module docstring; gen 23: the corollary
+of `unmap_page_tableXGE`, statement unchanged). -/
+theorem unmap_page_tableXE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
+    (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    (hK : Aligned (L.ksb s)) (hT : OffAsE Pp Tb X Y T2 (L.ksb s))
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    (hIpa : S2IpaE ar a) {asid : U64} (h16 : asid.val < 65536) (va pt : U64) :
+    ((Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+        Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) ∧
+      Fl4SpecA64.fl4FinaliseCap (Z := Unit)
+        (.archObjectCap (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv)))) true σ =
+        (do Fl4SpecA64.unmapPageTable (BitVec.ofNat 16 asid.val) va.bv (specPtr pt)
+            return (Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap) : Fl4SpecA64.SMonad Unit (Fl4SpecA64.Cap × Fl4SpecA64.Cap)) σ ∧
+      UnmapRelA Pp Tb Lv X Y σ st s a (ar.invalidate_asid a asid) (vspace.unmap_page_table st ar s a asid va pt)
+        (Fl4SpecA64.unmapPageTable (Z := Unit) (BitVec.ofNat 16 asid.val) va.bv (specPtr pt) σ)) ∨
+    ∃ k fk, k ≠ .stage1 ∧ Fl4SpecA64.fl4FinaliseCap (Z := Unit)
+        (.archObjectCap (.pageTableCap (specPtr pt) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv)))) true σ =
+        ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap),
+          extUnmapTableStX σ k (BitVec.ofNat 16 asid.val) va.bv (specPtr pt))}, False) ∧
+      ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk (vspace.unmap_page_table st ar s a asid va pt)
+        (Fl4SpecA64.extUnmapTable (Z := Unit) k (BitVec.ofNat 16 asid.val) va.bv (specPtr pt) σ) :=
+  (unmap_page_tableXGE R E hK hT hX hIpa h16 va pt).imp_right fun ⟨k, fk, h1, _, h2, h3⟩ => ⟨k, fk, h1, h2, h3⟩
 
 /-! ## FL4 `unmap_page` finding nothing (ExtVsA gen 3) -/
 
@@ -512,7 +580,50 @@ set_option maxHeartbeats 4000000 in
 /-- **A plain frame cap's unmap** (`Cap::Frame { is_ept: false }`: `vspace::unmap_page`, against `fl4FinaliseCap`
 of a mapped `frameCap`, final or not), all root kinds, no `hS1`, no premise: an l4v root or none → VS gen 4's
 `unmap_pageA`; a high window → `unmap_page_hiE` at `HIGH_L0_INDEX`, else nothing on both sides (`wlo`, the spec's
-guard); a Stage-2 root → nothing on both sides. -/
+guard); a Stage-2 root → nothing on both sides. (Gen 23: FL4's continuation an arch step, `ArchContE`; gen 26: a
+flush, `ArchFlE`;
+`unmap_frame_s1XE` is its corollary.) -/
+theorem unmap_frame_s1XGE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
+    (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    (hK : Aligned (L.ksb s)) (hT : OffAsE Pp Tb X Y T2 (L.ksb s))
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    {asid : U64} (h16 : asid.val < 65536) (sz : capability.FrameSize) (va pptr : U64) (hVa : VaOkE va)
+    (Rt : Fl4SpecA64.CapRights) (dev final : Bool) :
+    ((Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+        Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) ∧
+      Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap (specPtr pptr) Rt (frameSizeOfA sz) dev
+        (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
+        (do Fl4SpecA64.unmapPage (frameSizeOfA sz) (BitVec.ofNat 16 asid.val) va.bv (specPtr pptr)
+            return (Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap) : Fl4SpecA64.SMonad Unit (Fl4SpecA64.Cap × Fl4SpecA64.Cap)) σ ∧
+      UnmapRelA Pp Tb Lv X Y σ st s a (ar.invalidate_page a asid va) (vspace.unmap_page st ar s a sz asid va pptr)
+        (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz) (BitVec.ofNat 16 asid.val) va.bv (specPtr pptr) σ)) ∨
+    ∃ σ' fk, ArchFlE ar a fk ∧
+      Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap (specPtr pptr) Rt (frameSizeOfA sz) dev
+        (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
+        ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap), σ')}, False) ∧
+      ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk (vspace.unmap_page st ar s a sz asid va pptr) ({((), σ')}, False) := by
+  rcases fl4FinaliseCap_frame_splitX (σ := σ) (asid := BitVec.ofNat 16 asid.val) (va := va.bv)
+      (p := specPtr pptr) (R := Rt) (sz := frameSizeOfA sz) (dev := dev) (final := final) with
+    ⟨r, hv, hk, hF⟩ | ⟨r, hv, hk, hF⟩ | ⟨hn, hF⟩
+  · right
+    have hak := asidRootKind_ofE hv
+    rw [hk] at hak
+    refine ⟨_, fun s1 => do let a1 ← ar.invalidate_high_page a va; ok (s1, a1), archFlE_bind flE_hiPageA, hF, ?_⟩
+    rcases vaIdxE hVa with hlo | h511
+    · rw [extUnmapPageStX_missX (fun hg => absurd hg (extVaOk_loE hlo))]
+      exact Or.inl ⟨unmap_page_hiLoE R E hX h16 hak sz hlo pptr, rfl⟩
+    · rw [← extUnmapPage_runX]
+      exact unmap_page_hiE R E hK hT hX h16 hak sz h511 pptr
+  · right
+    have hak := asidRootKind_ofE hv
+    rw [hk] at hak
+    exact ⟨σ, fun s1 => ok (s1, a), archFlE_ok a, hF, Or.inl ⟨unmap_page_s2E R hX h16 hak sz va pptr, rfl⟩⟩
+  · left
+    have hT1 : ∀ p ∈ Tb, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i) :=
+      fun p hp i hi => hT p i hi (Or.inr (Or.inr (Or.inl hp)))
+    exact ⟨hn, hF, unmap_pageA R hK hT1 hX sz h16 (hs1_ofE hn) va pptr⟩
+
+/-- **A plain frame cap's unmap** (gen 23: the corollary of `unmap_frame_s1XGE`, statement unchanged). -/
 theorem unmap_frame_s1XE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Pp Tb X Y T2 (L.ksb s))
@@ -527,35 +638,49 @@ theorem unmap_frame_s1XE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
             return (Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap) : Fl4SpecA64.SMonad Unit (Fl4SpecA64.Cap × Fl4SpecA64.Cap)) σ ∧
       UnmapRelA Pp Tb Lv X Y σ st s a (ar.invalidate_page a asid va) (vspace.unmap_page st ar s a sz asid va pptr)
         (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz) (BitVec.ofNat 16 asid.val) va.bv (specPtr pptr) σ)) ∨
-    ∃ σ' fk,
-      Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap (specPtr pptr) Rt (frameSizeOfA sz) dev
-        (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
+    ∃ σ' fk, Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (.frameCap (specPtr pptr) Rt (frameSizeOfA sz)
+        dev (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
         ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap), σ')}, False) ∧
-      ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk (vspace.unmap_page st ar s a sz asid va pptr) ({((), σ')}, False) := by
-  rcases fl4FinaliseCap_frame_splitX (σ := σ) (asid := BitVec.ofNat 16 asid.val) (va := va.bv)
-      (p := specPtr pptr) (R := Rt) (sz := frameSizeOfA sz) (dev := dev) (final := final) with
-    ⟨r, hv, hk, hF⟩ | ⟨r, hv, hk, hF⟩ | ⟨hn, hF⟩
-  · right
-    have hak := asidRootKind_ofE hv
-    rw [hk] at hak
-    refine ⟨_, fun s1 => do let a1 ← ar.invalidate_high_page a va; ok (s1, a1), hF, ?_⟩
-    rcases vaIdxE hVa with hlo | h511
-    · rw [extUnmapPageStX_missX (fun hg => absurd hg (extVaOk_loE hlo))]
-      exact Or.inl ⟨unmap_page_hiLoE R E hX h16 hak sz hlo pptr, rfl⟩
-    · rw [← extUnmapPage_runX]
-      exact unmap_page_hiE R E hK hT hX h16 hak sz h511 pptr
-  · right
-    have hak := asidRootKind_ofE hv
-    rw [hk] at hak
-    exact ⟨σ, fun s1 => ok (s1, a), hF, Or.inl ⟨unmap_page_s2E R hX h16 hak sz va pptr, rfl⟩⟩
-  · left
-    have hT1 : ∀ p ∈ Tb, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i) :=
-      fun p hp i hi => hT p i hi (Or.inr (Or.inr (Or.inl hp)))
-    exact ⟨hn, hF, unmap_pageA R hK hT1 hX sz h16 (hs1_ofE hn) va pptr⟩
+      ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk (vspace.unmap_page st ar s a sz asid va pptr) ({((), σ')}, False) :=
+  (unmap_frame_s1XGE (ar := ar) (a := a) R E hK hT hX h16 sz va pptr hVa Rt dev final).imp_right
+    fun ⟨σ', fk, _, h1, h2⟩ => ⟨σ', fk, h1, h2⟩
 
 /-- **The `Cap::Frame` arm's unmap** (`objects.rs` `finalise_cap_object`: `is_ept ? ept::unmap : unmap_page`)
 against `fl4FinaliseCap` of the frame's abstract cap (`absFrameE`), final or not, all root kinds, **no premise**
-(ExtVsA gen 1's [J] `FrameKindE` is gone: the cap's kind is FL4's `is_ept`). `hVa` only for a plain frame. -/
+(ExtVsA gen 1's [J] `FrameKindE` is gone: the cap's kind is FL4's `is_ept`). `hVa` only for a plain frame. (Gen 23:
+FL4's continuation an arch step, `ArchContE`, gen 26 `ArchFlE`; `unmap_frameXE` is its corollary.) -/
+theorem unmap_frameXGE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
+    (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    (hK : Aligned (L.ksb s)) (hT : OffAsE Pp Tb X Y T2 (L.ksb s))
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    (hIpa : S2IpaE ar a) {asid : U64} (h16 : asid.val < 65536) (sz : capability.FrameSize) (va pptr : U64)
+    (isEpt : Bool) (hVa : isEpt = false → VaOkE va) (Rt : Fl4SpecA64.CapRights) (dev final : Bool) :
+    (isEpt = false ∧ (Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+        Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1) ∧
+      Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (absFrameE isEpt (specPtr pptr) Rt (frameSizeOfA sz) dev
+        (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
+        (do Fl4SpecA64.unmapPage (frameSizeOfA sz) (BitVec.ofNat 16 asid.val) va.bv (specPtr pptr)
+            return (Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap) : Fl4SpecA64.SMonad Unit (Fl4SpecA64.Cap × Fl4SpecA64.Cap)) σ ∧
+      UnmapRelA Pp Tb Lv X Y σ st s a (ar.invalidate_page a asid va) (vspace.unmap_page st ar s a sz asid va pptr)
+        (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz) (BitVec.ofNat 16 asid.val) va.bv (specPtr pptr) σ)) ∨
+    ∃ σ' fk, ArchFlE ar a fk ∧
+      Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (absFrameE isEpt (specPtr pptr) Rt (frameSizeOfA sz) dev
+        (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
+        ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap), σ')}, False) ∧
+      ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk
+        (if isEpt then (do let i ← capability.FrameSize.bits sz; ept.unmap st ar s a asid va pptr i false)
+          else vspace.unmap_page st ar s a sz asid va pptr) ({((), σ')}, False) := by
+  cases isEpt with
+  | true =>
+    obtain ⟨hF, hU⟩ := unmap_frame_eptXE (ar := ar) (a := a) R E hK hT hX hIpa h16 sz va pptr Rt dev final
+    exact Or.inr ⟨_, _, archFlE_bind flE_s2pageA, hF, hU⟩
+  | false =>
+    rcases unmap_frame_s1XGE (ar := ar) (a := a) R E hK hT hX h16 sz va pptr (hVa rfl) Rt dev final with
+      ⟨hn, hF, hU⟩ | ⟨σ', fk, hk, hF, hU⟩
+    · exact Or.inl ⟨rfl, hn, hF, hU⟩
+    · exact Or.inr ⟨σ', fk, hk, hF, hU⟩
+
+/-- **The `Cap::Frame` arm's unmap** (gen 23: the corollary of `unmap_frameXGE`, statement unchanged). -/
 theorem unmap_frameXE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
     (hK : Aligned (L.ksb s)) (hT : OffAsE Pp Tb X Y T2 (L.ksb s))
@@ -570,22 +695,14 @@ theorem unmap_frameXE {A : Type} {ar : machine.Arch A} {s : S} {a : A}
             return (Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap) : Fl4SpecA64.SMonad Unit (Fl4SpecA64.Cap × Fl4SpecA64.Cap)) σ ∧
       UnmapRelA Pp Tb Lv X Y σ st s a (ar.invalidate_page a asid va) (vspace.unmap_page st ar s a sz asid va pptr)
         (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz) (BitVec.ofNat 16 asid.val) va.bv (specPtr pptr) σ)) ∨
-    ∃ σ' fk,
-      Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (absFrameE isEpt (specPtr pptr) Rt (frameSizeOfA sz) dev
-        (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
+    ∃ σ' fk, Fl4SpecA64.fl4FinaliseCap (Z := Unit) (.archObjectCap (absFrameE isEpt (specPtr pptr) Rt
+        (frameSizeOfA sz) dev (some (BitVec.ofNat 16 asid.val, va.bv)))) final σ =
         ({((Fl4SpecA64.Cap.nullCap, Fl4SpecA64.Cap.nullCap), σ')}, False) ∧
       ExtUnmapRelE Pp Tb Lv X Y T2 Sh2 σ st s a fk
         (if isEpt then (do let i ← capability.FrameSize.bits sz; ept.unmap st ar s a asid va pptr i false)
-          else vspace.unmap_page st ar s a sz asid va pptr) ({((), σ')}, False) := by
-  cases isEpt with
-  | true =>
-    obtain ⟨hF, hU⟩ := unmap_frame_eptXE (ar := ar) (a := a) R E hK hT hX hIpa h16 sz va pptr Rt dev final
-    exact Or.inr ⟨_, _, hF, hU⟩
-  | false =>
-    rcases unmap_frame_s1XE (ar := ar) (a := a) R E hK hT hX h16 sz va pptr (hVa rfl) Rt dev final with
-      ⟨hn, hF, hU⟩ | ⟨σ', fk, hF, hU⟩
-    · exact Or.inl ⟨rfl, hn, hF, hU⟩
-    · exact Or.inr ⟨σ', fk, hF, hU⟩
+          else vspace.unmap_page st ar s a sz asid va pptr) ({((), σ')}, False) :=
+  (unmap_frameXGE R E hK hT hX hIpa h16 sz va pptr isEpt hVa Rt dev final).imp_right
+    fun ⟨σ', fk, _, h1, h2⟩ => ⟨σ', fk, h1, h2⟩
 
 end
 

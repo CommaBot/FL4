@@ -54,7 +54,7 @@ theorem irqInsertNotification_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     rw [← hc]
     exact CapRt.decodeF_encWf _ _
   have hcall := cap_insert_dA E hT hsub hnul hs hd hs0 he hcanon
-    (nc := c) trivial hwf (show c ≠ .Null by simp [c])
+    (nc := c) (anc := absCapA c) trivial (CapEqA.of_abs rfl) hwf (show c ≠ .Null by simp [c])
     (by rw [hc]; exact UA.refl c) (by rw [hc]; trivial)
     (by rw [hc]; simp [isUtA]) (by rw [hc])
     (by rw [hc]; simp) hbadge (Or.inr hnode) (by rw [hc]; exact id)

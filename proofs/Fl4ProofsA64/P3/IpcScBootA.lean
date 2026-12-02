@@ -1,8 +1,7 @@
 /-
 P3 (AArch64): the scheduler's boot-state witnesses for the IPC join.
 The S3 branch adds the idle-SC refill list [(now, mt), (now, 0)] to both
-boot states. The join expresses that change as a heap map until the Stage-3
-merge supplies S3's definitions. The root SC at w1 keeps its own time slice.
+boot states. The Stage-3 merge makes the adapters below equal to S3's boot states. The root SC at w1 keeps its own time slice.
 -/
 import Fl4ProofsA64.P3.ScBootA
 import Fl4ProofsA64.P2.BootVt
@@ -13,40 +12,16 @@ namespace Fl4ProofsA64.P3.Endp
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4SpecA64 Sched
 noncomputable section
 
-private def bootRefillObjA (now mt : U64) (root : Option ObjRef) (p : ObjRef) : KernelObject → KernelObject
-  | .schedContext x n =>
-      if root = some p then .schedContext x n
-      else .schedContext { x with scRefills := [⟨now.bv, mt.bv⟩, ⟨now.bv, 0⟩] } n
-  | obj => obj
-
-private def bootRefillStateA (σ : State Unit) (now mt : U64) (root : Option ObjRef) : State Unit :=
-  { σ with kheap := fun p => (σ.kheap p).map (bootRefillObjA now mt root p) }
-
 /-- The w0 state with S3's two-refill idle SCs. -/
 def w0SchedStateA (kb ib : U64) (nc : Nat) (now mt : U64) : State Unit :=
-  bootRefillStateA (bootSA kb ib nc now) now mt none
+  bootSA kb ib nc now mt
 
 /-- The w1 state with S3's two-refill idle SCs and the root SC's own time slice. -/
 def w1SchedStateA (kb ib : U64) (nc : Nat) (now mt sl : U64) : State Unit :=
-  bootRefillStateA (w1SA kb ib nc now sl) now mt (some (specPtr (bwv SCb)))
+  w1SA kb ib nc now mt sl
 
-private theorem bootRefillScInvA {σ : State Unit} {p : ObjRef} {x : SchedContext} {n : Nat}
-    {now mt : U64} {root : Option ObjRef}
-    (hk : (bootRefillStateA σ now mt root).kheap p = some (.schedContext x n)) :
-    ∃ y, σ.kheap p = some (.schedContext y n) := by
-  change Option.map _ (σ.kheap p) = _ at hk
-  cases h : σ.kheap p with
-  | none => rw [h] at hk; cases hk
-  | some obj =>
-    rw [h] at hk
-    cases obj <;> simp only [Option.map_some, bootRefillObjA] at hk
-    case schedContext y k =>
-      by_cases he : root = some p <;> simp only [he, ↓reduceIte] at hk <;> cases hk
-      all_goals exact ⟨_, rfl⟩
-    all_goals cases hk
-
-private theorem bootHeapScNameA {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc)
-    {p : ObjRef} {x : SchedContext} {n : Nat} (hk : bootKA kb ib nc p = some (.schedContext x n)) :
+private theorem bootHeapScNameA {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc)
+    {p : ObjRef} {x : SchedContext} {n : Nat} (hk : bootKA kb ib nc now mt p = some (.schedContext x n)) :
     ∃ c ∈ bootCA ib nc, p = scNameA (bootMA ib nc) c := by
   unfold bootKA at hk
   split_ifs at hk with e _ hsc _
@@ -60,27 +35,25 @@ private theorem bootHeapScNameA {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc)
 theorem w0_scCovA {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc) :
     ScCovA (bootZA kb ib nc).C (bootMA ib nc) (w0SchedStateA kb ib nc now mt) := by
   intro p x n hk
-  obtain ⟨y, hy⟩ := bootRefillScInvA hk
-  exact bootHeapScNameA hL hy
+  exact bootHeapScNameA hL hk
 
 /-- All spec SCs in the w1 heap are named by the idle or root SC ghosts. -/
 theorem w1_scCovA {kb ib now mt sl : U64} {nc : Nat} (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
     ScCovA (w1ZA kb ib nc).C (w1MA ib nc) (w1SchedStateA kb ib nc now mt sl) := by
   intro p x n hk
-  obtain ⟨y, hy⟩ := bootRefillScInvA hk
-  change w1KA kb ib nc now sl p = _ at hy
-  unfold w1KA at hy
-  split_ifs at hy with _ _ er _ _ _
-  · cases hy
-  · cases hy
+  change w1KA kb ib nc now mt sl p = _ at hk
+  unfold w1KA at hk
+  split_ifs at hk with _ _ er _ _ _
+  · cases hk
+  · cases hk
   · have ep : p = specPtr (bwv SCb) := by
       rw [← specPtr_fl4Ptr p]
       exact congrArg specPtr (UScalar.eq_of_val_eq (er.trans vSC.symm))
     exact ⟨bwv SCb, w1_rsc, ep.trans (w1Ren_SC hL P).symm⟩
-  · cases hy
-  · cases hy
-  · cases hy
-  · obtain ⟨c, hc, ep⟩ := bootHeapScNameA hL hy
+  · cases hk
+  · cases hk
+  · cases hk
+  · obtain ⟨c, hc, ep⟩ := bootHeapScNameA hL hk
     have hc1 : c ∈ (bootH kb ib nc).scs := by rw [← bootCA_eq hL]; exact hc
     exact ⟨c, (w1_idleS P hc1).1, ep⟩
 
@@ -93,127 +66,6 @@ private def bootScValueA (t now budget : U64) : SchedContext :=
 private def bootScWordA (t now budget : U64) (k : Nat) : U64 :=
   if k = 24 then t else if k = 72 then 2#u64 else if k = 88 then 1#u64
   else if k = 96 ∨ k = 112 then now else if k = 104 then budget else 0#u64
-
-private theorem bootRefillTcbA {σ : State Unit} {now mt : U64} {root : Option ObjRef}
-    {p : ObjRef} {x : Tcb} :
-    (bootRefillStateA σ now mt root).kheap p = some (.tcb x) ↔ σ.kheap p = some (.tcb x) := by
-  change Option.map _ (σ.kheap p) = _ ↔ _
-  cases σ.kheap p with
-  | none => simp
-  | some obj =>
-    cases obj <;> simp only [Option.map_some, bootRefillObjA]
-    case schedContext y n =>
-      by_cases he : root = some p <;> simp [he]
-
-private theorem bootRefillNtfnA {σ : State Unit} {now mt : U64} {root : Option ObjRef}
-    {p : ObjRef} {x : Notification} :
-    (bootRefillStateA σ now mt root).kheap p = some (.notification x) ↔ σ.kheap p = some (.notification x) := by
-  change Option.map _ (σ.kheap p) = _ ↔ _
-  cases σ.kheap p with
-  | none => simp
-  | some obj =>
-    cases obj <;> simp only [Option.map_some, bootRefillObjA]
-    case schedContext y n =>
-      by_cases he : root = some p <;> simp [he]
-
-private def bootScReplaceA (now mt : U64) (root : Option ObjRef) (p : ObjRef) (x : SchedContext) : SchedContext :=
-  if root = some p then x else { x with scRefills := [⟨now.bv, mt.bv⟩, ⟨now.bv, 0⟩] }
-
-private theorem bootRefillScA {σ : State Unit} {now mt : U64} {root : Option ObjRef}
-    {p : ObjRef} {x : SchedContext} {n : Nat} (h : σ.kheap p = some (.schedContext x n)) :
-    (bootRefillStateA σ now mt root).kheap p = some (.schedContext (bootScReplaceA now mt root p x) n) := by
-  change Option.map _ (σ.kheap p) = _
-  rw [h]
-  by_cases he : root = some p <;> simp only [Option.map_some, bootRefillObjA, bootScReplaceA, he, ↓reduceIte]
-
-private theorem bootScReplace_periodA (now mt : U64) (root : Option ObjRef) (p : ObjRef) (x : SchedContext) :
-    (bootScReplaceA now mt root p x).scPeriod = x.scPeriod := by
-  unfold bootScReplaceA
-  by_cases he : root = some p <;> simp only [he, ↓reduceIte]
-
-private theorem bootScReplace_tcbA (now mt : U64) (root : Option ObjRef) (p : ObjRef) (x : SchedContext) :
-    (bootScReplaceA now mt root p x).scTcb = x.scTcb := by
-  unfold bootScReplaceA
-  by_cases he : root = some p <;> simp only [he, ↓reduceIte]
-
-private theorem bootScReplace_maxA (now mt : U64) (root : Option ObjRef) (p : ObjRef) (x : SchedContext) :
-    (bootScReplaceA now mt root p x).scRefillMax = x.scRefillMax := by
-  unfold bootScReplaceA
-  by_cases he : root = some p <;> simp only [he, ↓reduceIte]
-
-private theorem bootRefillInvA {σ : State Unit} {m : McState} {now mt : U64} {root : Option ObjRef}
-    (H : ScInvA m σ) (hrel : σ.releaseQueue = [])
-    (hp : ∀ p x n, σ.kheap p = some (.schedContext x n) → x.scPeriod = 0)
-    (hi : ∀ p x n, σ.kheap p = some (.schedContext x n) → root ≠ some p → ¬ NotIdleScA m p) :
-    ScInvA m (bootRefillStateA σ now mt root) where
-  refills p y n h _ hne := by
-    obtain ⟨x, hx⟩ := bootRefillScInvA h
-    rw [bootRefillScA hx] at h
-    cases h
-    exact (hne ((bootScReplace_periodA now mt root p x).trans (hp p x n hx))).elim
-  rr p y n h ha _ := by
-    obtain ⟨x, hx⟩ := bootRefillScInvA h
-    rw [bootRefillScA hx] at h
-    cases h
-    by_cases hr : root = some p
-    · simp only [bootScReplaceA, hr, ↓reduceIte] at ha ⊢
-      exact H.rr p x n hx ha (hp p x n hx)
-    · refine ⟨?_, fun hni => (hi p x n hx hr hni).elim⟩
-      simp [bootScReplaceA, hr]
-  ntfnIdle p x h := H.ntfnIdle p x (bootRefillNtfnA.1 h)
-  ntfnIdleOf p x h := H.ntfnIdleOf p x (bootRefillNtfnA.1 h)
-  relSc u hu := by
-    change u ∈ σ.releaseQueue at hu
-    rw [hrel] at hu
-    cases hu
-  sorted := by
-    change σ.releaseQueue.Pairwise _
-    rw [hrel]
-    exact List.Pairwise.nil
-  back u x p hk hs := by
-    obtain ⟨y, n, hy, ht⟩ := H.back u x p (bootRefillTcbA.1 hk) hs
-    exact ⟨_, n, bootRefillScA hy, (bootScReplace_tcbA now mt root p y).trans ht⟩
-  tcbScNotIdle u x p hk := H.tcbScNotIdle u x p (bootRefillTcbA.1 hk)
-
-section BootRelation
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
-
-private theorem bootRefillSchedA {Z : XSetsA} {s : S} {σ : State Unit} {m : McState}
-    {now mt : U64} {root : Option ObjRef}
-    (h : SchedRelNoStA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s σ m) :
-    SchedRelNoStA (L := L) Z.T Z.C Z.Cs Z.curOf Z.curScOf s (bootRefillStateA σ now mt root) m where
-  __ := h
-  tcb t ht := by
-    obtain ⟨x, hx, hs⟩ := h.tcb t ht
-    exact ⟨x, bootRefillTcbA.2 hx, hs⟩
-  sc c hc := by
-    obtain ⟨x, n, hx, hs⟩ := h.sc c hc
-    exact ⟨_, n, bootRefillScA hx, (bootScReplace_tcbA now mt root (scNameA m c) x).trans hs⟩
-
-private theorem bootRefillRestA {Z : XSetsA} {s : S} {σ : State Unit} {m : McState}
-    {now mt : U64} {root : Option ObjRef} (h : SchedRestA (L := L) Z s σ m) :
-    SchedRestA (L := L) Z s (bootRefillStateA σ now mt root) m where
-  __ := h
-  prio t ht := by
-    obtain ⟨x, hx, hs⟩ := h.prio t ht
-    exact ⟨x, bootRefillTcbA.2 hx, hs⟩
-  refillMax c hc := by
-    obtain ⟨x, n, hx, hs⟩ := h.refillMax c hc
-    exact ⟨_, n, bootRefillScA hx, (bootScReplace_maxA now mt root (scNameA m c) x).trans hs⟩
-
-private theorem bootRefillPlaceA {C : Set U64} {th : TypedHeapA} {kb now mt : U64}
-    {σ : State Unit} {m : McState} {root : Option ObjRef} (h : ScPlacedA th kb C m σ) :
-    ScPlacedA th kb C m (bootRefillStateA σ now mt root) where
-  inj := h.inj
-  disj c hc d hd hne _ _ _ _ hx hy a ha :=
-    let ⟨_, hx0⟩ := bootRefillScInvA hx
-    let ⟨_, hy0⟩ := bootRefillScInvA hy
-    h.disj c hc d hd hne _ _ _ _ hx0 hy0 a ha
-  out c hc _ _ hx a ha :=
-    let ⟨_, hx0⟩ := bootRefillScInvA hx
-    h.out c hc _ _ hx0 a ha
-
-end BootRelation
 
 section BootScRelation
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -314,8 +166,8 @@ private theorem idleBootWordsA (P : BootLay kb ib nc) (hL : BootLayA ib nc) {c :
       simp [h96, h112]
 
 private theorem bootIdleHeapA (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
-    bootKA kb ib nc (scNameA (bootMA ib nc) (idleSA ib c)) =
-      some (.schedContext (idleScObjA (specPtr (idleTA ib c))) 0) := by
+    bootKA kb ib nc now mt (scNameA (bootMA ib nc) (idleSA ib c)) =
+      some (.schedContext (idleScObjA now mt (specPtr (idleTA ib c))) 0) := by
   rcases Nat.eq_zero_or_pos c with rfl | hp
   · rw [show scNameA (bootMA ib nc) (idleSA ib 0) = idleScPtr from bootRen0 hL]
     exact bootKA_sc0 hL
@@ -328,7 +180,7 @@ theorem w0_scStateRelA (P : BootLay kb ib nc) (hL : BootLayA ib nc) :
   rintro _ ⟨c, hc, rfl⟩
   refine ⟨bootScValueA (idleTA ib c) now mt, 0, ?_,
     bootScValueRelA (idleBootScPlacedA hL hc) (idleTA_ne0 hL hc) (idleBootWordsA P hL hc)⟩
-  change Option.map _ (bootKA kb ib nc _) = _
+  change bootKA kb ib nc now mt _ = _
   rw [bootIdleHeapA hL hc]
   rfl
 
@@ -347,12 +199,10 @@ theorem w1_scStateRelA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
       exact idleBootWordsA P.w0 hL hc K hK hcore
     refine ⟨bootScValueA (idleTA ib c) now mt, 0, ?_,
       bootScValueRelA (idleBootScPlacedA hL hc) (idleTA_ne0 hL hc) word⟩
-    change Option.map _ (w1KA kb ib nc now sl _) = _
+    change w1KA kb ib nc now mt sl _ = _
     rcases Nat.eq_zero_or_pos c with rfl | hp
     · rw [show scNameA (w1MA ib nc) (idleSA ib 0) = idleScPtr from bootRen0 hL, w1KA_sc0 hL]
-      simp only [Option.map_some, bootRefillObjA, if_neg (show some (specPtr (bwv SCb)) ≠ some idleScPtr from
-        fun e => (w1_rootSc_notIdleA hL P hnn).1 (Option.some.inj e))]
-      <;> rfl
+      all_goals rfl
     · rw [show scNameA (w1MA ib nc) (idleSA ib c) = specPtr (idleSA ib c) from bootRen hL hp hc,
         w1KA_scc hL P hp hc]
       have e : specPtr (bwv SCb) ≠ specPtr (idleSA ib c) := by
@@ -361,9 +211,7 @@ theorem w1_scStateRelA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
         rw [vSC, idleSA_val hL hc] at hh
         have := P.ibR
         omega
-      simp only [Option.map_some, bootRefillObjA, if_neg (show some (specPtr (bwv SCb)) ≠ some (specPtr (idleSA ib c)) from
-        fun he => e (Option.some.inj he))]
-      <;> rfl
+      all_goals rfl
   · have word (K : U64) (hK : K.val < 128) (_ : K.val ≠ 16) :
         bL.mem (w1S kb ib nc r now mt sl uw) (scWA (bwv SCb) K) =
           bootScWordA (bwv RTb) now sl K.val := by
@@ -374,13 +222,12 @@ theorem w1_scStateRelA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
       refine ⟨by decide, ?_, ?_⟩ <;> rw [vSC] <;> decide
     have ht : bwv RTb ≠ 0#u64 := fun e => by have z := congrArg UScalar.val e; rw [vRT] at z; contradiction
     refine ⟨rootScA now sl, 7, ?_, bootScValueRelA pl ht word⟩
-    change Option.map _ (w1KA kb ib nc now sl _) = _
+    change w1KA kb ib nc now mt sl _ = _
     rw [show scNameA (w1MA ib nc) (bwv SCb) = specPtr (bwv SCb) from w1Ren_SC hL P, w1KA_sc]
-    simp only [Option.map_some, bootRefillObjA, ↓reduceIte]
 
 private theorem w1IdleHeapA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) {c : Nat} (hc : c < nc) :
-    w1KA kb ib nc now sl (scNameA (w1MA ib nc) (idleSA ib c)) =
-      some (.schedContext (idleScObjA (specPtr (idleTA ib c))) 0) := by
+    w1KA kb ib nc now mt sl (scNameA (w1MA ib nc) (idleSA ib c)) =
+      some (.schedContext (idleScObjA now mt (specPtr (idleTA ib c))) 0) := by
   rcases Nat.eq_zero_or_pos c with rfl | hp
   · rw [show scNameA (w1MA ib nc) (idleSA ib 0) = idleScPtr from bootRen0 hL]
     exact w1KA_sc0 hL
@@ -404,11 +251,11 @@ private theorem rootScNameNeIdleA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
 private theorem w1BootScRangeA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
     {c a : U64} (hc : c ∈ (w1H kb ib nc).scs)
     {x : SchedContext} {n : Nat}
-    (hk : (w1SA kb ib nc now sl).kheap (scNameA (w1MA ib nc) c) = some (.schedContext x n))
+    (hk : (w1SA kb ib nc now mt sl).kheap (scNameA (w1MA ib nc) c) = some (.schedContext x n))
     (ha : ScObjA c n a) :
     (∃ j < nc, c = idleSA ib j ∧ c.val ≤ a.val ∧ a.val < c.val + 128) ∨
     (c = bwv SCb ∧ SCb ≤ a.val ∧ a.val < SCb + 16384) := by
-  change w1KA kb ib nc now sl _ = _ at hk
+  change w1KA kb ib nc now mt sl _ = _ at hk
   rcases w1Sc P hc with ⟨hI, _⟩ | ⟨rfl, _⟩
   · obtain ⟨j, hj, rfl⟩ := bootC_of hL hI
     rw [w1IdleHeapA P hL hj] at hk
@@ -422,8 +269,8 @@ private theorem w1BootScRangeA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc)
 
 private theorem w1BootScPlacedA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
     (hnn : fl4A64Platform.numNodes ≤ nc) :
-    ScPlacedA (w1ZA kb ib nc).th kb (w1ZA kb ib nc).C (w1MA ib nc) (w1SA kb ib nc now sl) := by
-  have old := boot_scPlacedA (now := now) hL hK
+    ScPlacedA (w1ZA kb ib nc).th kb (w1ZA kb ib nc).C (w1MA ib nc) (w1SA kb ib nc now mt sl) := by
+  have old := boot_scPlacedA (now := now) (mt := mt) hL hK
   have ibR := P.ibR
   have kbR := P.kbR
   constructor
@@ -477,9 +324,9 @@ private theorem w1BootScPlacedA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) (h
         · rw [hv, hs]; omega
 
 private theorem w1BootScCaseA {p : ObjRef} {x : SchedContext} {n : Nat}
-    (hk : w1KA kb ib nc now sl p = some (.schedContext x n)) :
+    (hk : w1KA kb ib nc now mt sl p = some (.schedContext x n)) :
     (p = specPtr (bwv SCb) ∧ x = rootScA now sl ∧ n = 7) ∨
-    bootKA kb ib nc p = some (.schedContext x n) := by
+    bootKA kb ib nc now mt p = some (.schedContext x n) := by
   unfold w1KA at hk
   split_ifs at hk with _ _ he _ _ _
   · cases hk
@@ -500,8 +347,8 @@ private theorem idleNotInClassA (p : ObjRef) :
 private theorem w0RefillReadyA (hL : BootLayA ib nc) :
     RdA (w0SchedStateA kb ib nc now mt) := by
   intro u x hx hrun
-  have ho := bootRefillTcbA.1 hx
-  change bootKA kb ib nc u = _ at ho
+  have ho := hx
+  change bootKA kb ib nc now mt u = _ at ho
   rcases bootKA_cases hL ho with ⟨_, _, _, p, he⟩ | ⟨_, he⟩ | he
   · cases he
     exact (idleNotInClassA p hrun).elim
@@ -519,8 +366,8 @@ private theorem w1RootRefillReadyA (hsl : MIN_BUDGET ≤ sl.bv) :
 private theorem w1RefillReadyA (hL : BootLayA ib nc) (hsl : MIN_BUDGET ≤ sl.bv) :
     RdA (w1SchedStateA kb ib nc now mt sl) := by
   intro u x hx hr x' p y n hx' hp hy _ _
-  have ho := bootRefillTcbA.1 hx
-  change w1KA kb ib nc now sl u = _ at ho
+  have ho := hx
+  change w1KA kb ib nc now mt sl u = _ at ho
   rcases w1KA_cases hL ho with he | he | he | he | ⟨_, he⟩ | he | ⟨_, ⟨_, _, _, q, he⟩ | ⟨_, he⟩ | he⟩
   all_goals try (cases he; done)
   · cases he
@@ -528,11 +375,9 @@ private theorem w1RefillReadyA (hL : BootLayA ib nc) (hsl : MIN_BUDGET ≤ sl.bv
     cases hx'
     have eh : some (specPtr (bwv SCb)) = some p := hp
     cases eh
-    have ho : (w1SA kb ib nc now sl).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 7) := w1KA_sc
-    have hnew := bootRefillScA (now := now) (mt := mt) (root := some (specPtr (bwv SCb))) ho
-    rw [bootScReplaceA, if_pos rfl] at hnew
+    have ho : (w1SA kb ib nc now mt sl).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 7) := w1KA_sc
     unfold w1SchedStateA at hy
-    rw [hnew] at hy
+    rw [ho] at hy
     cases hy
     exact w1RootRefillReadyA hsl
   · cases he
@@ -575,13 +420,9 @@ theorem w0_schedWitnessA (P : BootLay kb ib nc)
     rw [bootTA_eq (kb := kb) hL]
     exact (boot_sqi P).toCoreA
   have inv : ScInvA (bootMA ib nc) (w0SchedStateA kb ib nc now mt) := by
-    apply bootRefillInvA (boot_scInvA hL hnc) rfl
-    · intro p x n h
-      exact (bootKA_scA hnc h).1
-    · intro p x n h _
-      exact (bootKA_scA hnc h).2.2
-  refine ⟨⟨⟨bootRefillSchedA (Z := bootZA kb ib nc) (Sched.SchedRelA.noSt J.sch), bootRefillRestA J.rest, w0_scStateRelA P hL,
-    bootRefillPlaceA (boot_scPlacedA hL hK), J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs,
+    exact boot_scInvA hL hnc
+  refine ⟨⟨⟨Sched.SchedRelA.noSt J.sch, J.rest, w0_scStateRelA P hL,
+    boot_scPlacedA hL hK, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs,
     hCore, Fl4ProofsA64.P2.BootVt.b0_aff P, ⟨?_, ?_⟩, ?_, J.cscC _ J.sch.cpuCs, inv, ?_⟩,
     w0RefillReadyA hL⟩, w0_scCovA hL⟩
   · intro d p t ht; cases ht
@@ -610,17 +451,9 @@ theorem w1_schedWitnessA (P : BootLay1 kb ib nc)
     exact (w1_tI P (cur_mem P.w0) (K := 3520#u64) (by decide) (fun _ => by decide)).trans
       (Fl4ProofsA64.P2.BootVt.b0_aff P.w0)
   have inv : ScInvA (w1MA ib nc) (w1SchedStateA kb ib nc now mt sl) := by
-    apply bootRefillInvA (w1_scInvA hL P hnc hnn hsl) rfl
-    · intro p x n hk
-      rcases w1BootScCaseA hk with ⟨_, rfl, _⟩ | he
-      · rfl
-      · exact (bootKA_scA hnc he).1
-    · intro p x n hk hn
-      rcases w1BootScCaseA hk with ⟨rfl, _, _⟩ | he
-      · exact (hn rfl).elim
-      · exact (bootKA_scA hnc he).2.2
-  refine ⟨⟨⟨bootRefillSchedA (Z := w1ZA kb ib nc) (Sched.SchedRelA.noSt J.sch), bootRefillRestA J.rest, w1_scStateRelA P hL hnn,
-    bootRefillPlaceA (w1BootScPlacedA P hL hK hnn), J.thT, J.place, J.csN, J.ksFit,
+    exact w1_scInvA hL P hnc hnn hsl
+  refine ⟨⟨⟨Sched.SchedRelA.noSt J.sch, J.rest, w1_scStateRelA P hL hnn,
+    w1BootScPlacedA P hL hK hnn, J.thT, J.place, J.csN, J.ksFit,
     J.curT _ J.sch.cpuCs, hCore, hOn, ⟨?_, ?_⟩, ?_, J.cscC _ J.sch.cpuCs, inv, ?_⟩,
     w1RefillReadyA hL hsl⟩, w1_scCovA hL P⟩
   · intro d p t ht; cases ht

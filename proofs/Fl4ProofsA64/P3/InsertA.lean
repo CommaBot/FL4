@@ -565,6 +565,124 @@ end cdt
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
+private theorem CapEqA.isCapRevocable_eq {nc sc : capability.Cap} {anc asc : Fl4SpecA64.Cap}
+    (h1 : CapEqA nc anc) (h2 : CapEqA sc asc) :
+    Fl4SpecA64.isCapRevocable anc asc ↔ Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA sc) := by
+  have h1' : Fl4SpecA64.isCapRevocable anc asc ↔ Fl4SpecA64.isCapRevocable (absCapA nc) asc := by
+    cases nc with
+    | PageTable p m asid va =>
+      cases m
+      · rw [← h1]
+      · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h1
+        simp [absCapA, mapDataA, Fl4SpecA64.isCapRevocable, Fl4SpecA64.archIsCapRevocable]
+    | _ => rw [← h1]
+  rw [h1']
+  cases sc with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← h2]
+    · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h2
+      cases nc <;> simp only [absCapA, absFrameE] <;> (try split_ifs) <;>
+        simp [mapDataA, Fl4SpecA64.isCapRevocable, Fl4SpecA64.archIsCapRevocable, Fl4SpecA64.capEpBadge]
+  | _ => rw [← h2]
+
+private theorem CapEqA.setUntypedCapAsFull_eq {sc nc : capability.Cap} {asc anc : Fl4SpecA64.Cap}
+    (h1 : CapEqA sc asc) (h2 : CapEqA nc anc) (ss : CslotPtr) (σ : State Unit) :
+    Fl4SpecA64.setUntypedCapAsFull (Z := Unit) asc anc ss σ =
+      Fl4SpecA64.setUntypedCapAsFull (Z := Unit) (absCapA sc) (absCapA nc) ss σ := by
+  have h1' : Fl4SpecA64.setUntypedCapAsFull (Z := Unit) asc anc ss σ =
+      Fl4SpecA64.setUntypedCapAsFull (Z := Unit) (absCapA sc) anc ss σ := by
+    cases sc with
+    | PageTable p m asid va =>
+      cases m
+      · rw [← h1]
+      · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h1
+        simp [Fl4SpecA64.setUntypedCapAsFull, Fl4SpecA64.isUntypedCap, absCapA]
+    | _ => rw [← h1]
+  rw [h1']
+  cases nc with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← h2]
+    · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h2
+      simp [Fl4SpecA64.setUntypedCapAsFull, Fl4SpecA64.isUntypedCap, absCapA]
+  | _ => rw [← h2]
+
+private theorem CapEqA.shouldBeParentOf_eq {sc nc : capability.Cap} {asc anc : Fl4SpecA64.Cap}
+    (h1 : CapEqA sc asc) (h2 : CapEqA nc anc) (o r : Bool) :
+    Fl4SpecA64.shouldBeParentOf asc o anc r ↔ Fl4SpecA64.shouldBeParentOf (absCapA sc) o (absCapA nc) r := by
+  have hsr : Fl4SpecA64.sameRegionAs asc anc ↔ Fl4SpecA64.sameRegionAs (absCapA sc) (absCapA nc) := by
+    have ha : Fl4SpecA64.sameRegionAs asc anc ↔ Fl4SpecA64.sameRegionAs (absCapA sc) anc := by
+      cases sc with
+      | PageTable p m asid va =>
+        cases m
+        · rw [← h1]
+        · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h1
+          cases anc <;> simp [Fl4SpecA64.sameRegionAs, Fl4SpecA64.archSameRegionAs, absCapA, mapDataA]
+      | _ => rw [← h1]
+    rw [ha]
+    cases nc with
+    | PageTable p m asid va =>
+      cases m
+      · rw [← h2]
+      · obtain ⟨w1, w2, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h2
+        have hp1 : Fl4SpecA64.isPhysical (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (w1, w2)))) =
+            Fl4SpecA64.isPhysical (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asidOfA asid, va.bv)))) := rfl
+        have hp2 : Fl4SpecA64.objRefOf (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (w1, w2)))) =
+            Fl4SpecA64.objRefOf (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asidOfA asid, va.bv)))) := rfl
+        have hp3 : Fl4SpecA64.objSize (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (w1, w2)))) =
+            Fl4SpecA64.objSize (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asidOfA asid, va.bv)))) := rfl
+        have hp4 : Fl4SpecA64.isIrqControlDescendant (.pageTableCap (specPtr p) .normalPtT (some (w1, w2))) =
+            Fl4SpecA64.isIrqControlDescendant (.pageTableCap (specPtr p) .normalPtT (some (asidOfA asid, va.bv))) := rfl
+        generalize absCapA sc = asc0
+        cases asc0 with
+        | archObjectCap ac =>
+          cases ac <;> simp [Fl4SpecA64.sameRegionAs, Fl4SpecA64.archSameRegionAs,
+            Fl4SpecA64.ArchCap.isFrameCap, Fl4SpecA64.ArchCap.isSMCCap, Fl4SpecA64.ArchCap.acapObj,
+            Fl4SpecA64.ArchCap.acapFsize, absCapA, mapDataA]
+        | _ =>
+          simp [Fl4SpecA64.sameRegionAs, Fl4SpecA64.isEpCap, Fl4SpecA64.isNtfnCap, Fl4SpecA64.isCnodeCap,
+            Fl4SpecA64.isThreadCap, Fl4SpecA64.isSchedContextCap, Fl4SpecA64.isArchCap,
+            Fl4SpecA64.Cap.theArchCap, absCapA, mapDataA, hp1, hp2, hp3, hp4]
+    | _ => rw [← h2]
+  have h1' : Fl4SpecA64.shouldBeParentOf asc o anc r ↔
+      (o ∧ Fl4SpecA64.sameRegionAs (absCapA sc) (absCapA nc) ∧
+        (match absCapA sc with
+         | .endpointCap _ badge _ => badge ≠ 0 → Fl4SpecA64.capEpBadge (absCapA nc) = badge ∧ ¬r
+         | .notificationCap _ badge _ => badge ≠ 0 → Fl4SpecA64.capEpBadge (absCapA nc) = badge ∧ ¬r
+         | .archObjectCap ac => Fl4SpecA64.shouldBeArchParentOf ac (absCapA nc).theArchCap r
+         | _ => True)) := by
+    unfold Fl4SpecA64.shouldBeParentOf
+    rw [hsr]
+    have hbd : Fl4SpecA64.capEpBadge anc = Fl4SpecA64.capEpBadge (absCapA nc) := by
+      cases nc with
+      | PageTable p m asid va =>
+        cases m
+        · rw [← h2]
+        · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h2; rfl
+      | _ => rw [← h2]
+    have harch : ∀ ac, Fl4SpecA64.shouldBeArchParentOf ac anc.theArchCap r ↔
+        Fl4SpecA64.shouldBeArchParentOf ac (absCapA nc).theArchCap r := by
+      intro ac
+      cases nc with
+      | PageTable p m asid va =>
+        cases m
+        · rw [← h2]
+        · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h2
+          simp [Fl4SpecA64.shouldBeArchParentOf, Fl4SpecA64.Cap.theArchCap, Fl4SpecA64.ArchCap.acapSmcBadge, absCapA, mapDataA]
+      | _ => rw [← h2]
+    cases sc with
+    | PageTable p m asid va =>
+      cases m
+      · rw [← h1]; simp [absCapA, harch]
+      · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h1
+        simp [absCapA, mapDataA, Fl4SpecA64.shouldBeArchParentOf, Fl4SpecA64.ArchCap.isSGISignalCap,
+          Fl4SpecA64.ArchCap.isSMCCap]
+    | _ =>
+      rw [← h1]
+      cases absCapA _ <;> simp [hbd, harch]
+  exact h1'
+
 open Classical in
 set_option maxHeartbeats 4000000 in
 /-- **FL4's `cdt::insert` refines l4v `cap_insert`** between two slots of the typed heap (gen 8: CNode or
@@ -578,7 +696,8 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
     (hsn : capAtA (L.mem s) (cslotAddrA ss) ≠ .Null)
     (hdn : capAtA (L.mem s) (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    {nc : capability.Cap} (hwf : CapWfA nc) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hut : isUtA (capA st s (cslotAddrA ss)) = true →
@@ -588,7 +707,7 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
     (hsib : insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) = false →
       ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc G.par y (cslotAddrA ss)) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         StateRelA th (L.mem s') σ' ∧
         CdtRelA st th s' σ' (insGA G (cslotAddrA ss) (cslotAddrA sd)
           (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) ∧
@@ -608,10 +727,16 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
   have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((hT.lk.members y).1 hy).1
   obtain ⟨asc, hgs, hsrel⟩ := hR.getAbsA hAs
   obtain ⟨adc, hgd, hdrel⟩ := hR.getAbsA hAd
-  have hasc : absCapA (capA st s (cslotAddrA ss)) = asc := hsrel.2
   have hadc : adc = .nullCap := by
-    rw [← hdrel.2]; show absCapA (capAtA (L.mem s) (cslotAddrA sd)) = _; rw [hdn]; rfl
-  subst hasc hadc
+    have h := hdrel.2
+    rw [hdn] at h; exact h.symm
+  subst hadc
+  have hisRev : Fl4SpecA64.isCapRevocable anc asc ↔
+      Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA (capA st s (cslotAddrA ss))) :=
+    CapEqA.isCapRevocable_eq hanc hsrel.2
+  have hsetUtEq : Fl4SpecA64.setUntypedCapAsFull (Z := Unit) asc anc ss σ =
+      Fl4SpecA64.setUntypedCapAsFull (Z := Unit) (absCapA (capA st s (cslotAddrA ss))) (absCapA nc) ss σ :=
+    CapEqA.setUntypedCapAsFull_eq hsrel.2 hanc ss σ
   have hv : revFA nc (capA st s (cslotAddrA ss)) =
       decide (Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA (capA st s (cslotAddrA ss)))) := by
     rw [Bool.eq_iff_iff]; simp only [decide_eq_true_eq]; exact revFA_spec _ _ hk hwf
@@ -644,8 +769,8 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
         rw [hms, e2, e1]
         have hwu : CapWfA (capA st s (cslotAddrA ss)) := hsrel.1
         rw [e1] at hwu
-        exact ⟨hwu, by simp only [absCapA, Fl4SpecA64.maxFreeIndexUpdate, Fl4SpecA64.freeIndexUpdate, Fl4SpecA64.maxFreeIndex,
-          Fl4SpecA64.untypedSzBits, e3]⟩
+        exact CapRelA.of_abs hwu (by simp only [absCapA, Fl4SpecA64.maxFreeIndexUpdate, Fl4SpecA64.freeIndexUpdate,
+          Fl4SpecA64.maxFreeIndex, Fl4SpecA64.untypedSzBits, e3])
       obtain ⟨o, hm, hRx, hSx⟩ := StateRelA.setAbsA hR hP hAs hcf hm1
       refine ⟨_, ?_, hRx, hSx, rfl, rfl⟩
       unfold Fl4SpecA64.setUntypedCapAsFull
@@ -660,10 +785,20 @@ theorem cap_insert_refinesA {T Ω Sg OS : Set U64} {th : TypedHeapA} {kb : U64} 
         · rw [e, hms]; exact hnf hc
         · exact hm1 y hy' e
   -- `set_cap` of the new cap at `dest`
-  obtain ⟨o2, h2, hR2, hS2⟩ := StateRelA.setAbsA (mem' := L.mem s') hR1 hP hAd (a := absCapA nc)
-    (by show CapRelA (capA st s' _) _; rw [ed]; exact ⟨hwf, rfl⟩)
+  obtain ⟨o2, h2, hR2, hS2⟩ := StateRelA.setAbsA (mem' := L.mem s') hR1 hP hAd (a := anc)
+    (by show CapRelA (capA st s' _) _; rw [ed]; exact ⟨hwf, hanc⟩)
     (fun y hy hyd => (capAt_mixA_other _ _ (slot_ne8 hP hdS hy hyd)).symm)
-  refine ⟨_, capInsert_memA hgs hgd h1 h2, hR2.of_kheap rfl,
+  have h1' : ((), σ1) ∈ (Fl4SpecA64.setUntypedCapAsFull (Z := Unit) asc anc ss σ).1 := by
+    rw [hsetUtEq]; exact h1
+  have hinsEq : decide (Fl4SpecA64.isCapRevocable anc asc) =
+      decide (Fl4SpecA64.isCapRevocable (absCapA nc) (absCapA (capA st s (cslotAddrA ss)))) :=
+    decide_eq_decide.mpr hisRev
+  have hsbEq : ∀ o r, Fl4SpecA64.shouldBeParentOf asc o anc r ↔
+      Fl4SpecA64.shouldBeParentOf (absCapA (capA st s (cslotAddrA ss))) o (absCapA nc) r :=
+    fun o r => CapEqA.shouldBeParentOf_eq hsrel.2 hanc o r
+  have hmem := capInsert_memA hgs hgd h1' h2
+  simp only [hinsEq, decide_eq_decide.mpr (hsbEq _ _)] at hmem
+  refine ⟨_, hmem, hR2.of_kheap rfl,
     CdtRelA.insertA hP hC hAs hAd _ (decide (Fl4SpecA64.isCapRevocable (absCapA nc)
       (absCapA (capA st s (cslotAddrA ss))))) ?_ ?_ ?_ ?_ hne
       (fun h => by unfold insBA at h; exact (of_decide_eq_true h).1)
@@ -704,7 +839,8 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hsn : capAtA (L.mem s) (cslotAddrA ss) ≠ .Null)
     (hdn : capAtA (L.mem s) (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    {nc : capability.Cap} (hwf : CapWfA nc) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hut : isUtA (capA st s (cslotAddrA ss)) = true →
@@ -715,13 +851,13 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc Z.G.par y (cslotAddrA ss))
     (hno : CapObjOkA Z nc) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
           (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } s' a σ' m ∧
         TreeA st OS (insG (cslotAddrA ss) (cslotAddrA sd) Z.G.chains)
           (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
             (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))).par s' ∧
-        (CapOkA σ.interruptIrqNode sd (absCapA nc) → ∀ n, SInvXA σ m n → SInvXA σ' m n) ⦄ := by
+        (CapOkA σ.interruptIrqNode sd anc → ∀ n, SInvXA σ m n → SInvXA σ' m n) ⦄ := by
   have hO := E.sys.ent.os
   have hP := E.j.1.place
   have hsS : IsSlotA Z.th (cslotAddrA ss) := AbsSlotA.isSlot hP hAs
@@ -738,7 +874,7 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     exact WP.spec_mono (cdt.insert_with_cap.lrF (osokA hO) (LR.self s) (hsub _ hsS) (hsub _ hdS) hsd hdc rfl hsn hw
       (fun h => inOS _ (F.nxm _ hsG h))) fun _ h => h.1
   refine WP.spec_mono (WP.spec_and (cap_insert_refinesA s σ Z.G E.j.1.st E.j.1.cdt hP hO hT hsub hnul
-    hAs hAd hsn hdn hdc hwf hw hn hal hk hut hub hsib) hwr) ?_
+    hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut hub hsib) hwr) ?_
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw'⟩
   refine ⟨σ', hm, E.j.of_slotWrites hw' (fun b hb' hb => footN_offA E b hb hb')
     (FootNA.aligned E.j.1 (bxi_nodes E.sys.ent.bxi) E.scAl E.ap.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
@@ -746,7 +882,7 @@ theorem cap_insert_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact E.j.capObj hy
   · exact hno
-  · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
+  · exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
 
 end
 

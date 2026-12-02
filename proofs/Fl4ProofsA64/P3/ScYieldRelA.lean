@@ -50,7 +50,7 @@ private theorem bootM_mcpA (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH k
 
 /-- Every idle thread has MCP zero at `w0`. -/
 theorem w0_mcpRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
-    McpRelA (bootZA kb ib nc).T (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now) := by
+    McpRelA (bootZA kb ib nc).T (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now mt) := by
   intro t ht
   change t ∈ bootTA ib nc at ht
   have hm : t ∈ (bootH kb ib nc).tcbs := by rwa [bootTA_eq hL] at ht
@@ -60,7 +60,7 @@ theorem w0_mcpRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
 /-- The idle TCBs and SCs have no yield links at `w0`. -/
 theorem w0_yieldRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
     YieldRelA (bootZA kb ib nc).T (bootZA kb ib nc).C (bootMA ib nc)
-      (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now) where
+      (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now mt) where
   tcb t ht := by
     change t ∈ bootTA ib nc at ht
     have hm : t ∈ (bootH kb ib nc).tcbs := by rwa [bootTA_eq hL] at ht
@@ -78,7 +78,7 @@ theorem w0_yieldRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
 
 /-- The idle threads keep MCP zero, and the root thread has MCP 255 at `w1`. -/
 theorem w1_mcpRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
-    McpRelA (w1ZA kb ib nc).T (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now sl) := by
+    McpRelA (w1ZA kb ib nc).T (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now mt sl) := by
   intro t ht
   change t ∈ (w1H kb ib nc).tcbs at ht
   rcases w1T P ht with hi | rfl
@@ -99,7 +99,7 @@ theorem w1_mcpRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
 /-- Neither the idle threads nor the root task have a yield link at `w1`. -/
 theorem w1_yieldRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
     YieldRelA (w1ZA kb ib nc).T (w1ZA kb ib nc).C (w1MA ib nc)
-      (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now sl) where
+      (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now mt sl) where
   tcb t ht := by
     change t ∈ (w1H kb ib nc).tcbs at ht
     rcases w1T P ht with hi | rfl
@@ -108,7 +108,7 @@ theorem w1_yieldRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
     · exact ⟨_, w1KA_rt, by rw [m1_yield P ht]; rfl⟩
   toSc _ ht h := (h (m1_yield P ht)).elim
   frm _ _ _ _ hk _ hp := by
-    change w1KA kb ib nc now sl _ = _ at hk
+    change w1KA kb ib nc now mt sl _ = _ at hk
     rcases w1KA_cases hL hk with e | e | e | e | ⟨_, e⟩ | e | ⟨_, e⟩
     all_goals try (cases e; done)
     · cases e; cases hp

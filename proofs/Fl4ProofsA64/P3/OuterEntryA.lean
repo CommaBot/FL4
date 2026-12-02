@@ -183,13 +183,15 @@ theorem handle_recv_refinesA (Rel : S → A → State Unit → Prop) (th : Typed
     cases e with
     | error _ => exact hr.elim
     | ok ac =>
-      obtain ⟨wellFormed, rfl⟩ := hr
-      have hcap : (capFaultOnFailure (ofBl (toBl cp.bv)) true
-          (lookupCap (Z := Unit) (specPtr t) (toBl cp.bv))).run σ = ({(.ok (absCapA c), σ)}, False) :=
+      obtain ⟨wellFormed, hceq⟩ := hr
+      have hcap0 : (capFaultOnFailure (ofBl (toBl cp.bv)) true
+          (lookupCap (Z := Unit) (specPtr t) (toBl cp.bv))).run σ = ({(.ok ac, σ)}, False) :=
         recvLookupCapA he _
       clear wellFormed he
       cases c
       case Endpoint p badge send recv grant grantReply =>
+        obtain rfl : absCapA (.Endpoint p badge send recv grant grantReply) = ac := hceq
+        have hcap := hcap0
         have rights : (AllowRecv ∈ rightsOfA send recv grant grantReply) ↔ recv = true := by
           simp [AllowRecv, rightsOfA]
         cases recv
@@ -247,11 +249,12 @@ theorem handle_recv_refinesA (Rel : S → A → State Unit → Prop) (th : Typed
               cases e' with
               | error _ => exact hr'.elim
               | ok arc =>
-                obtain ⟨replyWellFormed, rfl⟩ := hr'
+                obtain ⟨replyWellFormed, hceq'⟩ := hr'
                 have hrp := recvLookupCapA he' rp.bv
                 clear replyWellFormed he'
                 cases rc
                 case Reply p' grant' =>
+                  obtain rfl : absCapA (.Reply p' grant') = arc := hceq'
                   refine WP.spec_mono
                     (leaves.endpoint p badge send grant grantReply _ seen (Or.inr ⟨p', grant', rfl, replySeen⟩)) ?_
                   rintro r ⟨τ, hm, hRel⟩
@@ -285,10 +288,12 @@ theorem handle_recv_refinesA (Rel : S → A → State Unit → Prop) (th : Typed
                     unfold lookupReply
                     rw [run_bind_okA (run_liftEA replyRead), run_bind_okA (run_liftEA currentRead),
                       ofBl_toBlA, run_bind_okA hrp]
-                    rfl
+                    rcases CapEqA.eq_or_pt hceq' with rfl | ⟨p'', a'', v'', rfl⟩ <;> rfl
                   rw [run_bind_errorA hReply]
                   rfl
       case Notification p badge send recv =>
+        obtain rfl : absCapA (.Notification p badge send recv) = ac := hceq
+        have hcap := hcap0
         have rights : (AllowRecv ∈ rightsOfA send recv false false) ↔ recv = true := by
           simp [AllowRecv, rightsOfA]
         refine WP.spec_bind (Notif.obj.Ntfn.bound_tcb.spec s p) ?_
@@ -358,8 +363,8 @@ theorem handle_recv_refinesA (Rel : S → A → State Unit → Prop) (th : Typed
         rw [handleRecv, nd_gets_bindSc, hcur, nd_bind_oneSc capRead]
         apply mem_bindA.2
         refine ⟨(.error (.capFault cp.bv true (.missingCapability 0)), σ), ?_, hm⟩
-        rw [run_bind_okA hcap]
-        simp [absCapA, ofBl_toBlA]
+        rw [run_bind_okA hcap0]
+        rcases CapEqA.eq_or_pt hceq with rfl | ⟨p', a', v', rfl⟩ <;> simp [absCapA, ofBl_toBlA]
 
 private theorem restoreYieldConsumedA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s σ) {sc : U64} (hc : sc ∈ Z.C) (v : U64) :

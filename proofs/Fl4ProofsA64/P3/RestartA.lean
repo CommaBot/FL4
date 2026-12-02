@@ -32,6 +32,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.CnodeCapsA
 import Fl4ProofsA64.P1.FastRR
 import Fl4ProofsA64.P1.MdbIrqC
+import Fl4ProofsA64.P1.MdbArmTab
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -417,6 +418,7 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
       ksFit := by rw [kb]; exact J.ksFit
       scOffD := J.scOffD
       cv := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.cv y hy
+      pml := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.pml y hy
       vs := by
         rw [kb]
         refine (J.vs.of_mem fun b hb => hm b (.nslot _ (.vs b hb)) (O.vs b hb)).of_spec rfl fun p hp => ?_
@@ -502,7 +504,7 @@ theorem SInvXA.restartA {σ : State Unit} {m : McState} {n : Nat} (h : SInvXA σ
       idleQ := h.idleQ
       rq := fun d p y hy => ?_
       rls := fun y hy => ?_
-      rpos := fun p y k e => h.rpos p y k ((scK p y k).1 e)
+      rpos := fun p y k e a => h.rpos p y k ((scK p y k).1 e) a
       irqN := h.irqN.updTcbA hk rfl }
   · obtain ⟨y, e⟩ := h.curTcb
     obtain ⟨y', e', -⟩ := tcbK _ y e
@@ -621,11 +623,17 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
     unfold capAtA
     rw [mem_wr_ne' sA (hal _ (.slot _ _ hy (Or.inl rfl))) n0,
       mem_wr_ne' sA (hal _ (.slot _ _ hy (Or.inr (Or.inl rfl)))) n8]
+  have hOS := DF.osk P E.sys.ent.bxi hKo d
+  have hTable (i : U64) :
+      L.mem (L.wr s (stA t) sched.TS_RESTART) (wa (L.ksb s) (AtOff i)) = L.mem s (wa (L.ksb s) (AtOff i)) := by
+    have h := hvs _ (.inr (asW_at _ i))
+    exact mem_wr_ne' sA h.1 (Ne.symm h.2)
   rw [hcT]
-  refine ⟨x, hk, heq, hset, ?_, Y2, DF.osk P E.sys.ent.bxi hKo d, hcap, fun k hI => ?_⟩
+  refine ⟨x, hk, heq, hset, ?_, Y2, hOS, hcap, fun k hI => ?_⟩
   · refine ⟨⟨⟨E.sys.ent.heap, ⟨⟨Z.Q, Z.R, q2'⟩, hB2, hX2, hSg2, hS2⟩, E.sys.ent.os,
       E.sys.ent.user.ksb kb, ?_, by rw [kb]; exact E.sys.ent.ksw⟩, B2⟩, hJ, E.tcbs, E.scs, q2', ?_,
-      E.pp, E.s1, (by rw [kb]; exact E.ko), E.ptH⟩
+      E.pp, E.s1, (by rw [kb]; exact E.ko), E.ptH, E.tabInj, poolOff_keepTableA (Z := Z) E.poolOff kb hTable,
+      E.objNamed.keep hOS, by rw [kb]; exact E.vsVc⟩
     · rw [kb]
       refine VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right E.sys.ent.vs
         (VsZ.of_keep fun b hb => ?_)

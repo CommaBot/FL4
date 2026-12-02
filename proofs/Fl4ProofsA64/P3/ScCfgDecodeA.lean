@@ -128,7 +128,17 @@ theorem cfg_decode_sched_controlA (th : TypedHeapA) (s : S) (a : A) (hT : ScCfgT
     hargs 3#u64 bd (by simp), hargs 4#u64 fl (by simp)]
   simp only [List.map_cons, Fl4Spec.NonDetE.returnOk, ndE_pure_bindA, Fl4SpecA64.parseTimeArgA, Fl4SpecA64.timeArgLen,
     List.getElem?_cons_zero, List.getElem?_cons_succ, Fl4SpecA64.the, cfg_ucast_idA, List.head?_cons]
-  rcases hca0 with ⟨hwf, rfl⟩
+  obtain ⟨hwf, hce⟩ := hca0
+  obtain ⟨hsc0, hsc1⟩ : Fl4SpecA64.isSchedContextCap a0 = Fl4SpecA64.isSchedContextCap (absCapA c0) ∧
+      (∀ p sb, c0 = .SchedContext p sb → a0 = absCapA c0) := by
+    by_cases hpt : ∃ p asid va, c0 = .PageTable p true asid va
+    · obtain ⟨p, asid, va, e⟩ := hpt
+      subst e
+      obtain ⟨asid', va', e', -⟩ := CapEqA.pt_mapped_iff.1 hce
+      subst e'
+      exact ⟨rfl, fun _ _ h => by cases h⟩
+    · have e := hce.eq_abs (fun p asid va h => hpt ⟨p, asid, va, h⟩)
+      exact ⟨by rw [e], fun _ _ _ => e.symm⟩
   have hmin : Fl4SpecA64.MIN_BUDGET_US = (20#u64 : U64).bv := cfg_minUs_eqA hT
   -- the budget and period against the maximum
   by_cases g1 : bu > mx
@@ -186,6 +196,7 @@ theorem cfg_decode_sched_controlA (th : TypedHeapA) (s : S) (a : A) (hT : ScCfgT
   cases c0
   case SchedContext p sb =>
     dsimp only
+    obtain rfl := hsc1 p sb rfl
     have h7 : 7 ≤ sb.val := hwf
     have h64 := hsb hx0n p sb rfl
     refine WP.spec_bind (cfg_refill_maxA sb h64) ?_
@@ -246,7 +257,7 @@ theorem cfg_decode_sched_controlA (th : TypedHeapA) (s : S) (a : A) (hT : ScCfgT
   all_goals
     simp only [error.invalid_cap, bind_ok]
     refine ScCfgPostA.err (e' := .invalidCapability 1) ?_ (Or.inr ⟨1#u64, rfl, rfl⟩)
-    simp only [cfg_isSc_absCapA, Bool.false_eq_true, not_false_eq_true, ↓reduceIte, Fl4Spec.NonDetE.throwError,
+    simp only [hsc0, cfg_isSc_absCapA, Bool.false_eq_true, not_false_eq_true, ↓reduceIte, Fl4Spec.NonDetE.throwError,
       ndE_throw_bindA]
     rfl
 

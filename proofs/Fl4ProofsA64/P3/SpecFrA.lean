@@ -129,7 +129,7 @@ theorem SInvXA.of_fr {σ σ' : State Unit} {m : McState} {n : Nat} (h : SInvXA �
     obtain ⟨x, e⟩ := h.rls t ht
     obtain ⟨x', e', -⟩ := H.tcb _ x e
     exact ⟨x', e'⟩
-  rpos p y k e := h.rpos p y k ((H.sc p y k).1 e)
+  rpos p y k e a := h.rpos p y k ((H.sc p y k).1 e) a
   irqN := hI
 
 /-- A heap update at `p` that replaces a TCB by one with the same state and SC, or a non-scheduler object by a

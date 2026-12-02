@@ -20,7 +20,10 @@ these substitutions:
    `TCBSetTimer` and `TCBSetPACKeys` (`Ext/Tcb`); every other label is l4v's
    `decode_tcb_invocation`;
 4. frame caps: `ARMPageDeriveSubframe` and `ARMPageTestAndClearAccessed`
-   (`Ext/VSpace`); every other arch label is l4v's `arch_decode_invocation`.
+   (`Ext/VSpace`); (P3 S3 gen 33) the cache-maintenance labels of VSpace root
+   caps and of frames in l4v's tables are FL4's EL1 decoders
+   `decodeFl4VsInvFlush` / `decodeFl4FrInvFlush` (`Ext/VSpace` item 3, l4v's
+   invocations); every other arch label is l4v's `arch_decode_invocation`.
 
 `fl4HandleInvocation` is l4v's `handle_invocation` (Syscall_A) with this
 dispatcher. FL4's run never replies in `handle_invocation`'s tail: it
@@ -153,7 +156,9 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | none => NonDetE.returnOk none
       match k with
       | some _ => ext <| decodeExtPageFlush (specLabelWord l) args cap
-      | none => spec
+      | none =>
+        -- P3 S3 gen 33: FL4's EL1 decoder (`Ext/VSpace` item 3), in place of l4v's EL2 `decode_fr_inv_flush`
+        NonDetE.liftME Fl4ArchInvocation.spec <| decodeFl4FrInvFlush (specLabelWord l) args cte cap extraCaps
     else if l = archL .armPageMap ∧ args.length > 2 ∧ extraCaps.length > 0 then
       let vcap := (the extraCaps[0]?).1
       match vcap with
@@ -170,6 +175,11 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | some k => NonDetE.returnOk (.extVSpace (.pageUnmap k cap cte))
         | none => spec
       | none => spec
+    else spec
+  | .pageTableCap _ .vsRootPtT _ =>
+    -- P3 S3 gen 33: FL4's EL1 decoder (`Ext/VSpace` item 3), in place of l4v's EL2 `decode_vs_inv_flush`
+    if isVSpaceFlushLabel (invocationType (specLabelWord l)) then
+      NonDetE.liftME Fl4ArchInvocation.spec <| decodeFl4VsInvFlush (specLabelWord l) args cte cap extraCaps
     else spec
   | .pageTableCap _ .normalPtT mapped =>
     if l = archL .armPageTableMap ∧ args.length > 1 ∧ extraCaps.length > 0 then

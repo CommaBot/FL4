@@ -16,7 +16,7 @@ x86's `SInvX σ := SInvW σ ∧ RPos σ` (P3/XTopJointKEntry35), with only the c
 | `idleQ` | `valid_idle` / `idle_thread_not_queued`, multi-core | no core's idle thread is in a ready queue |
 | `rq` | `valid_ready_qs` (core) | ready-queue members are runnable TCBs |
 | `rls` | `valid_release_q` (core) | release-queue members are TCBs |
-| `rpos` | `valid_refills` (x86 `RPos`'s non-empty part) | every SC has a refill |
+| `rpos` | `valid_refills` (x86 `RPos`'s non-empty part; Stage-3: active only, `ScInvA.ne`) | every active SC has a refill |
 | `irqN` | (gen 4) `Ext/IrqNode` `IrqNodeFl4` + x86 `SpecGlob` / `SpecIrqNode` | `SpecIrqA` below |
 
 **Why `onlyIdle` is multi-core.** x86's `OnlyIdle` (`t` in `IdleThreadState` ⇒ `t = σ.idleThread`) is false at
@@ -67,7 +67,7 @@ structure SInvXA (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (n : Nat)
   idleQ : ∀ d p, ∀ c < n, m.idleThreadOf c ∉ σ.readyQueues d p
   rq : ∀ d p t, t ∈ σ.readyQueues d p → ∃ x, σ.kheap t = some (.tcb x) ∧ Fl4SpecA64.runnable x.tcbState = true
   rls : ∀ t ∈ σ.releaseQueue, ∃ x, σ.kheap t = some (.tcb x)
-  rpos : ∀ p y k, σ.kheap p = some (.schedContext y k) → y.scRefills ≠ []
+  rpos : ∀ p y k, σ.kheap p = some (.schedContext y k) → Fl4SpecA64.scActive y = true → y.scRefills ≠ []
   /-- (gen 4) The IRQ node (`SpecIrqA`). -/
   irqN : SpecIrqA σ
 

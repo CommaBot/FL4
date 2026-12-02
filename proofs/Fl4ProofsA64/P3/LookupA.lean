@@ -381,11 +381,12 @@ theorem body_specA (th : TypedHeapA) (s : S) (σ : State Unit) (hR : StateRelA t
       match r with
       | .done y => SingleA (rabA p0 σ) σ (WalkRelA th (L.mem s) c0 y)
       | .cont x' => WalkInvA th (L.mem s) σ cptr c0 p0 x' ∧ x'.2.1.val < n.val ⦄ := by
-  obtain ⟨hrf, hn, hf, a, ⟨hwf, rfl⟩, hcv, hrab⟩ := hx
-  simp only at hn hf hrab hcv hwf hrf ⊢
+  obtain ⟨hrf, hn, hf, a, ⟨hwf, heq⟩, hcv, hrab⟩ := hx
+  simp only at hn hf hrab hcv hwf hrf heq ⊢
   rw [← hrab]
   cases cap
   case CNode ptr radix gs guard =>
+    subst heq
     obtain ⟨hr, hgs, hg⟩ := hwf
     obtain ⟨hth, hr0⟩ := hcv
     unfold cspace.resolve_address_bits_loop.body
@@ -519,11 +520,11 @@ theorem body_specA (th : TypedHeapA) (s : S) (σ : State Unit) (hR : StateRelA t
         show i3.val < fuel1.val by omega, a', hrel, hval, hcont (by rw [← ha']; rfl)⟩, show i3.val < n.val by omega⟩
     all_goals
       simp only [WP.spec_ok]
-      exact hdone (by rw [← ha']; rfl)
+      exact hdone (by rw [ha'.isCnode_eq]; rfl)
   all_goals
     unfold cspace.resolve_address_bits_loop.body
     simp only [WP.spec_ok]
-    exact ⟨_, rab_noncnodeA _ _ _ rfl, trivial, trivial⟩
+    exact ⟨_, rab_noncnodeA _ _ _ (by rw [heq.isCnode_eq]; rfl), trivial, trivial⟩
 
 /-- **FL4's `resolve_address_bits` refines l4v `resolve_address_bits'`** (x86 `resolve_address_bits_refines`;
 module docstring). -/
@@ -625,10 +626,11 @@ theorem lookup_slot_for_cnode_op_refinesA (th : TypedHeapA) (s : S) (σ : State 
     cspace.lookup_slot_for_cnode_op st s b root cptr depth ⦃ r =>
       SingleA ((lookupSlotForCnodeOp (Z := Unit) b a (toBl cptr.bv) depth.val).run σ) σ
         (SlotResRelA th (L.mem s) root r) ⦄ := by
-  obtain ⟨hwf, rfl⟩ := hc
+  obtain ⟨hwf, heq⟩ := hc
   unfold cspace.lookup_slot_for_cnode_op
   cases root
   case CNode ptr radix gs guard =>
+    subst heq
     have hcn : isCnodeCap (absCapA (.CNode ptr radix gs guard)) = true := rfl
     simp only [bind_ok, ↓reduceIte]
     by_cases h1 : depth < 1#u64
@@ -678,7 +680,7 @@ theorem lookup_slot_for_cnode_op_refinesA (th : TypedHeapA) (s : S) (σ : State 
         exact ⟨_, rfl, rfl, hrel⟩
   all_goals
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    exact ⟨_, lsfco_noncnodeA _ _ _ _ σ rfl, rfl, trivial⟩
+    exact ⟨_, lsfco_noncnodeA _ _ _ _ σ (by rw [heq.isCnode_eq]; rfl), rfl, trivial⟩
 
 end LookupProof
 

@@ -223,7 +223,8 @@ def RotRelA (th : TypedHeapA) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (
   | .Ok (x, y) => ∃ sl pl, SlotResRelA th mem c1 (.Ok x) (.ok sl) ∧ SlotResRelA th mem c0 (.Ok y) (.ok pl) ∧
       pl ≠ sl ∧ pl ≠ dsl ∧ (sl ≠ dsl → capAtA mem (cslotAddrA dsl) = .Null) ∧
       capAtA mem x ≠ .Null ∧ capAtA mem y ≠ .Null ∧
-      msp.run σ = (K sl pl (absCapA (capAtA mem x)) (absCapA (capAtA mem y))).run σ
+      ∃ srcA pivA, CapEqA (capAtA mem x) srcA ∧ CapEqA (capAtA mem y) pivA ∧
+        msp.run σ = (K sl pl srcA pivA).run σ
 
 theorem RotRelA.congr {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} {c0 c1 : capability.Cap}
     {dsl : Fl4SpecA64.CslotPtr} {msp msp' : Fl4SpecA64.SEMonad Unit Fl4SpecA64.CnodeInvocation}
@@ -236,7 +237,8 @@ theorem RotRelA.congr {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.Sta
   intro r hq
   match r, hq with
   | .Err e, ⟨e', h2, h3⟩ => exact ⟨e', h.trans h2, h3⟩
-  | .Ok (x, y), ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, h8⟩ => exact ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, h.trans h8⟩
+  | .Ok (x, y), ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, srcA, pivA, h8, h9, h10⟩ =>
+    exact ⟨sl, pl, a1, a2, a3, a4, a5, a6, a7, srcA, pivA, h8, h9, h.trans h10⟩
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -366,10 +368,10 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
                 core.convert.FromSame.from, bind_tc_ok]
               rw [WP.spec_ok]
-              have : ad ≠ .nullCap := fun h => hdn ((absA_null_iff hcad.1).1 (hcad.2.trans h))
+              have : ad ≠ .nullCap := hcad.ne_null hdn
               simp only [this, ↓reduceIte] at hee
               exact ⟨.deleteFirst, run_bind_errorA (hun.trans hee) _, trivial⟩
-            have hadn : ad = .nullCap := by rw [← hcad.2, hdn]; rfl
+            have hadn : ad = .nullCap := by have h := hcad.2; rw [hdn] at h; exact h.symm
             simp only [hadn, ↓reduceIte] at hee
             rw [hdn, cap_is_null_nullA]
             simp only [bind_ok, ↓reduceIte]
@@ -382,12 +384,12 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
             refine RotRelA.congr (run_bind_okA (run_liftEA hgs) _) ?_
             by_cases hsn : capA st s (cslotAddrA sl) = .Null
             · rw [hsn, cap_is_null_nullA]
-              have : srcA = .nullCap := by rw [← hsca.2]; exact congrArg absCapA hsn
+              have : srcA = .nullCap := by have h := hsca.2; rw [capAtA_eq, hsn] at h; exact h.symm
               simp only [bind_ok, ↓reduceIte, cnode.missing_source]
               rw [WP.spec_ok]
               refine ⟨.failedLookup true (.missingCapability a7.val), ?_, ⟨rfl, rfl⟩⟩
               simp only [this, Fl4Spec.NonDetE.whenE, ↓reduceIte, Fl4Spec.NonDetE.throwError, ndE_throw_bindA]; rfl
-            have hsan : srcA ≠ .nullCap := fun h => hsn ((absA_null_iff hsca.1).1 (hsca.2.trans h))
+            have hsan : srcA ≠ .nullCap := hsca.ne_null hsn
             rw [cap_is_null_neA hsn]
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
             rw [capA_eq s (cslotAddrA pl)]
@@ -396,22 +398,59 @@ theorem rotate_slots_relA {th : TypedHeapA} {kb : U64} (s : S) (σ : Fl4SpecA64.
               (RotRelA.congr (run_bind_okA (run_liftEA hgp) _) ?_)
             by_cases hpn : capA st s (cslotAddrA pl) = .Null
             · rw [hpn, cap_is_null_nullA]
-              have : pivA = .nullCap := by rw [← hpca.2]; exact congrArg absCapA hpn
+              have : pivA = .nullCap := by have h := hpca.2; rw [capAtA_eq, hpn] at h; exact h.symm
               simp only [bind_ok, ↓reduceIte, cnode.missing_source]
               rw [WP.spec_ok]
               refine ⟨.failedLookup false (.missingCapability a4.val), ?_, ⟨rfl, rfl⟩⟩
               simp only [this, Fl4Spec.NonDetE.whenE, ↓reduceIte, Fl4Spec.NonDetE.throwError, ndE_throw_bindA]; rfl
-            have hpan : pivA ≠ .nullCap := fun h => hpn ((absA_null_iff hpca.1).1 (hpca.2.trans h))
+            have hpan : pivA ≠ .nullCap := hpca.ne_null hpn
             rw [cap_is_null_neA hpn]
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
             refine RotRelA.congr (run_bind_okA (run_whenE_falseA hpan _ σ) _) ?_
             rw [WP.spec_ok]
-            refine ⟨sl, pl, ⟨rfl, ps, hps1, hps, hcr1⟩, ⟨rfl, pp, hpl1, hpl, hcr2⟩, e1', e2', hdd, hsn, hpn, ?_⟩
-            rw [← hsca.2, ← hpca.2]
+            exact ⟨sl, pl, ⟨rfl, ps, hps1, hps, hcr1⟩, ⟨rfl, pp, hpl1, hpl, hcr2⟩, e1', e2', hdd, hsn, hpn,
+              srcA, pivA, hsca.2, hpca.2, rfl⟩
 
 end
 
 /-! ## `decode_rotate` -/
+
+private theorem capEqA_update {c nc : capability.Cap} {a : Fl4SpecA64.Cap} {d : Fl4SpecA64.Data}
+    (heq : CapEqA c a) (hupd : absCapA nc = Fl4SpecA64.updateCapData true d (absCapA c)) :
+    CapEqA nc (Fl4SpecA64.updateCapData true d a) := by
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← heq]; exact CapEqA.of_abs hupd
+    · obtain ⟨asid', va', rfl, has, hva⟩ := CapEqA.pt_mapped_iff.mp heq
+      have hu1 : Fl4SpecA64.updateCapData true d (.archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va')))) =
+          .archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va'))) := rfl
+      have hu2 : Fl4SpecA64.updateCapData true d (absCapA (.PageTable p true asid va)) =
+          .archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va.bv))) := by
+        rw [← has]; rfl
+      rw [hu1]; rw [hu2] at hupd
+      cases nc with
+      | PageTable p' m' asid'' va'' =>
+        cases m'
+        · simp [absCapA, mapDataA] at hupd
+        · simp only [absCapA, mapDataA, ↓reduceIte, Fl4SpecA64.Cap.archObjectCap.injEq,
+            Fl4SpecA64.ArchCap.pageTableCap.injEq, Option.some.injEq, Prod.mk.injEq, true_and] at hupd
+          exact ⟨hupd.1, hupd.2.1, by rw [hupd.2.2]; exact hva⟩
+      | Frame _ _ _ _ _ ept _ _ => cases ept <;> simp [absCapA, absFrameE] at hupd
+      | _ => simp [absCapA] at hupd
+  | _ => rw [← heq]; exact CapEqA.of_abs hupd
+
+private theorem capOk_of_capEqA {nd : Fl4SpecA64.Irq → Fl4SpecA64.ObjRef} {sl : Fl4SpecA64.CslotPtr}
+    {c : capability.Cap} {a : Fl4SpecA64.Cap} (h : CapEqA c a) (hok : CapOkA nd sl (absCapA c)) :
+    CapOkA nd sl a := by
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← h]; exact hok
+    · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h
+      refine ⟨fun irq hirq hsl => ?_, fun ⟨_, _, _, _, e⟩ => by cases e⟩
+      have hi := hok.1 irq hirq hsl; simp [IrqCapA, absCapA] at hi
+  | _ => rw [← h]; exact hok
 
 /-- An untyped cap is kept by `update_cap_data true` (Rotate's and Mutate's preserving update). -/
 theorem update_utA {c c' : capability.Cap} {w : Fl4SpecA64.Data} (hu : isUtA c = true)
@@ -492,8 +531,9 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
     exact ⟨rfl, e', h1, h2⟩
   | Ok v =>
     obtain ⟨x, y⟩ := v
-    obtain ⟨sl, pl, ⟨rfl, ps, hps1, hps, hcr1⟩, ⟨rfl, pp, hpl1, hpl, hcr2⟩, hne1, hne2, hdd, hsn, hpn, hmsp⟩ := hrel
-    simp only [capAtA_eq] at hsn hpn hmsp hdd
+    obtain ⟨sl, pl, ⟨rfl, ps, hps1, hps, hcr1⟩, ⟨rfl, pp, hpl1, hpl, hcr2⟩, hne1, hne2, hdd, hsn, hpn,
+      srcA, pivA, hsrcEq, hpivEq, hmsp⟩ := hrel
+    simp only [capAtA_eq] at hsn hpn hsrcEq hpivEq hmsp hdd
     refine InvPostA.congr hmsp ?_
     have hAs : AbsSlotA Z.th sl := ⟨ps, hps1, Or.inl hps⟩
     have hAp : AbsSlotA Z.th pl := ⟨pp, hpl1, Or.inl hpl⟩
@@ -504,33 +544,37 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
       update_relA true a5 (capA st s (cslotAddrA sl)) hsca.1 (CapRt.decodeF_encWf _ _)
     obtain ⟨np, hnp, hnpw, hnpa, hnpe, hnpv, -, hnpsh⟩ :=
       update_relA true a2 (capA st s (cslotAddrA pl)) hpca.1 (CapRt.decodeF_encWf _ _)
-    have hfin := rotFin_runA a2.bv a5.bv dsl sl pl (absCapA (capA st s (cslotAddrA sl)))
-      (absCapA (capA st s (cslotAddrA pl))) σ
-    rw [← hnsa, ← hnpa] at hfin
+    set nsA := Fl4SpecA64.updateCapData true a5.bv srcA
+    set npA := Fl4SpecA64.updateCapData true a2.bv pivA
+    have hnsEq : CapEqA ns nsA := capEqA_update hsrcEq hnsa
+    have hnpEq : CapEqA np npA := capEqA_update hpivEq hnpa
+    have hfin := rotFin_runA a2.bv a5.bv dsl sl pl srcA pivA σ
     refine InvPostA.congr (hfin.trans (run_ofExceptA _ σ).symm) ?_
     simp only [bind_ok, uncurry_apply_pair, capA_eq, hns, hnp]
     by_cases hnsn : ns = .Null
     · subst hnsn
+      have hnsAn : nsA = .nullCap := hnsEq.symm
       rw [cap_is_null_nullA]
       simp only [bind_ok, ↓reduceIte, error.illegal]
       rw [WP.spec_ok]
-      exact ⟨rfl, .illegalOperation, by rw [run_ofExceptA]; simp [absCapA], trivial⟩
-    have hnsan : absCapA ns ≠ .nullCap := fun h => hnsn ((absA_null_iff hnsw).1 h)
+      exact ⟨rfl, .illegalOperation, by rw [run_ofExceptA]; simp [nsA, hnsAn], trivial⟩
+    have hnsan : nsA ≠ .nullCap := CapRelA.ne_null ⟨hnsw, hnsEq⟩ hnsn
     rw [cap_is_null_neA hnsn]
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hnpn : np = .Null
     · subst hnpn
+      have hnpAn : npA = .nullCap := hnpEq.symm
       rw [cap_is_null_nullA]
       simp only [bind_ok, ↓reduceIte, error.illegal]
       rw [WP.spec_ok]
-      exact ⟨rfl, .illegalOperation, by rw [run_ofExceptA]; simp [absCapA], trivial⟩
-    have hnpan : absCapA np ≠ .nullCap := fun h => hnpn ((absA_null_iff hnpw).1 h)
+      exact ⟨rfl, .illegalOperation, by rw [run_ofExceptA]; simp [nsA, npA, hnsan, hnpAn], trivial⟩
+    have hnpan : npA ≠ .nullCap := CapRelA.ne_null ⟨hnpw, hnpEq⟩ hnpn
     rw [cap_is_null_neA hnpn]
     simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-    have hinv : (ofExceptA (if absCapA ns = .nullCap then .error .illegalOperation
-        else if absCapA np = .nullCap then .error .illegalOperation
-        else .ok (Fl4SpecA64.CnodeInvocation.rotateCall (absCapA ns) (absCapA np) sl pl dsl))).run σ =
-        ({(.ok (.rotateCall (absCapA ns) (absCapA np) sl pl dsl), σ)}, False) := by
+    have hinv : (ofExceptA (if nsA = .nullCap then .error .illegalOperation
+        else if npA = .nullCap then .error .illegalOperation
+        else .ok (Fl4SpecA64.CnodeInvocation.rotateCall nsA npA sl pl dsl))).run σ =
+        ({(.ok (.rotateCall nsA npA sl pl dsl), σ)}, False) := by
       rw [run_ofExceptA]; simp [hnsan, hnpan]
     -- the caller's restart
     obtain ⟨xx, -, heq, hset, E2, -, hOK, -, hSI⟩ := E.restartA P Y hrun hcur hvs hvc
@@ -580,13 +624,13 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
       have e3' : sl = dsl := cslotAddrA_inj hP hAs hAd e3
       simp only [show decide (cslotAddrA sl = cslotAddrA dsl) = true from decide_eq_true e3, ↓reduceIte]
       obtain ⟨s3, hs3, σ', hm, hJ, hT', hI⟩ := spec_existsA (cap_swap_jA E2 hT2 hsub hnul2 hAs hAp
-        (fun h => hne1 h.symm) hsn2 hpn2 (hcan _ hsO) (hcan _ hpO) ⟨hnsw, rfl⟩ ⟨hnpw, rfl⟩ hnse hnpe hnsn hnpn
+        (fun h => hne1 h.symm) hsn2 hpn2 (hcan _ hsO) (hcan _ hpO) ⟨hnsw, hnsEq⟩ ⟨hnpw, hnpEq⟩ hnse hnpe hnsn hnpn
         hals halp hos hop)
       rw [hs3]; simp only [bind_ok]
       rw [WP.spec_ok]
-      refine ⟨.rotateCall (absCapA ns) (absCapA np) sl pl dsl, hinv, _, hset, σ', _, ?_, hJ, hT',
-        fun n h => hI (capOk_insA E2.j.1.irq (Or.inl hsI) hofp) (capOk_insA E2.j.1.irq (Or.inl hpI) hofs) n
-          (hSI n h)⟩
+      refine ⟨.rotateCall nsA npA sl pl dsl, hinv, _, hset, σ', _, ?_, hJ, hT',
+        fun n h => hI (capOk_of_capEqA hnpEq (capOk_insA E2.j.1.irq (Or.inl hsI) hofp))
+          (capOk_of_capEqA hnsEq (capOk_insA E2.j.1.irq (Or.inl hpI) hofs)) n (hSI n h)⟩
       dsimp only [Fl4SpecA64.invokeCnode]
       rw [if_pos e3']
       exact liftE_memA hm
@@ -598,14 +642,14 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
         rw [capAtA_eq, hOK.capA hdO]; exact hdd e3'
       have hsp : cslotAddrA sl ≠ cslotAddrA pl := fun h => hne1 (cslotAddrA_inj hP hAp hAs h.symm)
       obtain ⟨s4, hs4, L3⟩ := spec_existsA (cap_move2_jA E2 hT2 hsub hnul2 hAs hAp hAd hsp hsn2 hpn2 hdn2
-        (hcan _ hpO) (hcan _ hdO) ⟨hnpw, rfl⟩ hnpe hnpn halp hop ⟨hnsw, rfl⟩ hnse hnsn hals hos)
+        (hcan _ hpO) (hcan _ hdO) ⟨hnpw, hnpEq⟩ hnpe hnpn halp hop ⟨hnsw, hnsEq⟩ hnse hnsn hals hos)
       obtain ⟨s5, hs5, σ1', σ', hm1, hm2, hJ, hT', hI⟩ := spec_existsA L3
       rw [hs4]; simp only [bind_ok]
       rw [hs5]; simp only [bind_ok]
       rw [WP.spec_ok]
-      refine ⟨.rotateCall (absCapA ns) (absCapA np) sl pl dsl, hinv, _, hset, σ', _, ?_, hJ, hT',
-        fun n h => hI (capOk_insA E2.j.1.irq (Or.inl hdI) hofp) (capOk_insA E2.j.1.irq (Or.inl hpI) hofs) n
-          (hSI n h)⟩
+      refine ⟨.rotateCall nsA npA sl pl dsl, hinv, _, hset, σ', _, ?_, hJ, hT',
+        fun n h => hI (capOk_of_capEqA hnpEq (capOk_insA E2.j.1.irq (Or.inl hdI) hofp))
+          (capOk_of_capEqA hnsEq (capOk_insA E2.j.1.irq (Or.inl hpI) hofs)) n (hSI n h)⟩
       dsimp only [Fl4SpecA64.invokeCnode]
       rw [if_neg e3']
       exact liftE_memA (mem_bindA.2 ⟨((), σ1'), hm1, hm2⟩)

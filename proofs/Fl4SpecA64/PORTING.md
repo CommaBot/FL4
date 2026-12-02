@@ -463,7 +463,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/Timestamp` | Raw AArch64 counter observation with wrapping elapsed and accumulated time, as used by the syscall and interrupt budget checks | `Machine.getCurrentTime` and `updateTimeStamp` |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
 | `Ext/IrqControl` | FL4's IRQControl: plain, `GetTrigger` with an SPI route to core 0, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
-| `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
+| `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe`; (P3 S3 gen 33) FL4's EL1 cache-maintenance decoders `decodeFl4VsInvFlush` / `decodeFl4FrInvFlush` (below) | `Ext/VSpace` (frame part) |
 | `Ext/Tcb` | `TCBReadFPU`/`WriteFPU` (520 bytes, l4v's AArch64 FPU state), `TCBSetTimer`, FL4's `TCBSetFlags`, `TCBSetPACKeys` | `Ext/Tcb` (no debug API on AArch64) |
 | `Ext/Stage2` | FL4's roots (`rootKindAt`: the kind of object an ASID pool entry names, FL4's `ROOT_*` tag), FL4's walk (`extLookupSlot`), unmapping; Stage-2 VSpaces: `ARMPageMap` / `ARMPageTableMap` into one, its cache invocations, `ARMASIDPoolAssign` of an FL4 root; frames in FL4 roots: the frame cache invocations and `ARMPageTestAndClearAccessed` (`decodeExtPageFlush`, `decodeExtTestAndClearAccessed`) | `Ext/VirtEpt`, `Ext/VirtEptInv` |
 | `Ext/ARMVCPURun` | FL4's 64-register view, the state window, `ARMVCPUReadState` / `WriteState` / `Run`, FL4's `ARMVCPUReadReg` / `WriteReg` / `InjectIRQ` / `AckVPPI`, `complete_run`, `vcpu::check`, `cancel_run`, guest exits, `vcpu::init` | `Ext/VirtVcpu`, `Ext/VirtEntry` |
@@ -536,6 +536,26 @@ test and timeout helper. `Ext/Invocation.fl4PerformInvocation` calls
 that operation for Reply. `fl4DoReplyTransfer_eq_l4v` recovers the
 ported operation when the minimum, conversion and consumed-tick cap
 agree.
+
+### EL1 cache maintenance (P3 S3 gen 33, Architect ruling 02:15Z)
+
+l4v's AARCH64 `decode_vs_inv_flush` / `decode_fr_inv_flush` (ported unchanged
+as `decodeVsInvFlush` / `decodeFrInvFlush`) are seL4's
+`CONFIG_ARM_HYPERVISOR_SUPPORT` (EL2) path: they flush through the kernel
+window, so a `pstart` outside `[paddrBase, paddrTop]` is `IllegalOperation`.
+FL4's kernel runs at EL1 and implements seL4's `#ifndef` branch
+(`src/arch/arm/64/kernel/vspace.c` at c98d70ad, 1499–1506, 1779–1807):
+`mmu::cache_op` borrows the user page table when the range is outside the
+window, `ARMVSpaceInvalidate_Data` / `ARMPageInvalidate_Data` need a
+read-write mapping, and a frame cap whose recorded mapping is stale is
+`InvalidCapability 0`. This is FL4 behaviour, not a port deviation:
+`Ext/VSpace` defines `decodeFl4VsInvFlush` and `decodeFl4FrInvFlush` from
+FL4's `decode_vspace_flush` / `decode_page_flush` (FL4's check order, l4v's
+`.invokeVSpace` / `.invokePage` invocations, `lookupFramePte` for the
+descriptor's rights), and `fl4ArchDecodeInvocation` (`Ext/Invocation`)
+dispatches the VSpace cache labels of a `VSRootPT_T` cap and the frame cache
+labels of a frame in l4v's tables to them. The ported decoders are not
+called by FL4's dispatcher.
 
 ### The three extensions (generation 4)
 

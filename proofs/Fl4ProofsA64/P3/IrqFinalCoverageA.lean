@@ -10,6 +10,7 @@ KindA proves the corresponding exclusion for non-frame caps.
 import Fl4ProofsA64.P3.SlotCoverageA
 import Fl4ProofsA64.P3.DevFrDisjA
 import Fl4ProofsA64.P3.IrqInvokeFinalA
+import Fl4ProofsA64.P3.FinDefsA
 
 open Aeneas Aeneas.Std Result
 
@@ -54,8 +55,8 @@ theorem SlotHeapCovA.ntfnFinalCover {th : TypedHeapA} {s : S} {σ : State Unit} 
   have hg' : (c, σ) ∈ (Fl4SpecA64.getCap (Z := Unit) q σ).1 := by rw [hg]; rfl
   obtain ⟨hq, hr⟩ := cov.getCap rel hg'
   let d := capA st s (cslotAddrA q)
-  have hd : absCapA d = c := by simpa only [d, capAtA_eq] using hr.2
-  rw [← hd] at href
+  have hd : CapEqA d c := by simpa only [d, capAtA_eq] using hr.2
+  rw [CapEqA.genObjRefs_eq hd] at href
   obtain ⟨hp, hr | hf⟩ := objRef_of_absCapA href
   · have hn : RngKeyA (.Notification p b send recv) := ⟨(okinj (physA_eq (.Notification p b send recv))).symm, rfl, rfl⟩
     have hbase : ptrA (.Notification p b send recv) = p :=

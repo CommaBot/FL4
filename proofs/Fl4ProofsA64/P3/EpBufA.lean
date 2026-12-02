@@ -313,15 +313,14 @@ theorem lookup_buf_none {th : TypedHeapA} {T : Set U64} (s : S) (σ : Fl4SpecA64
       let i3 ← lift (wv &&& i2)
       ok (core.num.U64.wrapping_add p i3)) ⦃ w => ipcBufOfA b x = none → w = 0#u64 ⦄ :=
     fun sz p hn => WP.spec_mono (frame_off_okA sz p wv) fun _ _ h => absurd h hn
-  replace hab : absCapA (Fl4ProofsA64.P1.W7.R.ST.capA st s (slotAddrA (specPtr t) (BitVec.ofNat 64 2))) =
-    x.tcbIpcframe := hab
   have hNativeT := hNative t htT
-  rw [capAtA_eq] at hNativeT
+  rw [capAtA_eq] at hNativeT hab
   generalize Fl4ProofsA64.P1.W7.R.ST.capA st s (slotAddrA (specPtr t) (BitVec.ofNat 64 2)) = c at hab hNativeT ⊢
   cases c with
   | Frame p sz r dev m ept asid va =>
     have hept : ept = false := hNativeT
     subst ept
+    replace hab : absCapA (.Frame p sz r dev m false asid va) = x.tcbIpcframe := hab
     simp only [absCapA, absFrameE, Bool.false_eq_true, ↓reduceIte] at hab
     cases dev with
     | true => simp only [↓reduceIte]; exact hz

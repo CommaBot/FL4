@@ -87,9 +87,11 @@ theorem irqInsertHandler_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       (decide (isCapRevocable (.irqHandlerCap (BitVec.ofNat 13 irq.val)) .irqControlCap)) := by
     exact ⟨rfl, Or.inr (Or.inl ⟨_, rfl⟩), trivial⟩
   have hn : CapObjOkA Z (.IrqHandler irq) :=
-    ⟨(fun _ h => by cases h), (fun _ _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h), trivial⟩
+    ⟨(fun _ h => by cases h), (fun _ _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h),
+      (fun _ _ _ h => by cases h), trivial⟩
   have hcall := cap_insert_jA E hT hsub hnul hs hd hs0 he hcanon
-    (show CapWfA (.IrqHandler irq) from hi) (show CapRt.EncWf (.IrqHandler irq) from trivial)
+    (show CapWfA (.IrqHandler irq) from hi)
+    (anc := .irqHandlerCap (BitVec.ofNat 13 irq.val)) (CapEqA.of_abs rfl) (show CapRt.EncWf (.IrqHandler irq) from trivial)
     (show capability.Cap.IrqHandler irq ≠ .Null by simp)
     (show UA (.IrqHandler irq) (capA st s (cslotAddrA src)) by rw [hc]; exact handlerFromControlA irq)
     (by rw [hc]; trivial) (by rw [hc]; simp [isUtA]) (by rw [hc]; simp [isUtA])
@@ -99,7 +101,7 @@ theorem irqInsertHandler_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
   rw [hc] at HJ HT
   refine ⟨σ', hm, HJ, HT, ?_⟩
   intro n hsInv
-  exact HI (capOk_insA E.j.1.irq (Or.inl hoff) (by intro p r g b e; cases e)) n hsInv
+  exact HI (capOk_insA (nc := .IrqHandler irq) E.j.1.irq (Or.inl hoff) (by intro p r g b e; cases e)) n hsInv
 
 /-- The actual final-notification finaliser. [J] The two unlink transitions
 supply their exact successor relations. [S] Waiters are local at the point

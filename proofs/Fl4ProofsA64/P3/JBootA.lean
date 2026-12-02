@@ -3,11 +3,12 @@ P3 (aarch64, A64-P3 S3 gens 1–2): **the early non-vacuity witness `jbootA`**: 
 three extension records) and `SInvXA` hold **jointly**, at `nc` cores (`0 < nc ≤ 128`), at the pair
 
 * implementation: any `LawfulStore` state `s` whose words are A64-Boot's `w0` (`BootWordsA`, below), and
-* abstract: **`bootSA kb ib nc now`**, l4v's `init_A_st` (`Fl4SpecA64.initASt`) with the heap laid out as FL4's boot
+* abstract: **`bootSA kb ib nc now mt`**, l4v's `init_A_st` (`Fl4SpecA64.initASt`) with the heap laid out as FL4's boot
   (`bootKA`: core `c`'s idle TCB at `ib + 8192 c`, its idle SC at `+ 4096`; core 0's idle SC named
   `idle_sc_ptr`, `scRenA`; gen 3: the IRQ node's 5376 empty one-slot CNodes at `kb + 43232 + 32 i`, and
   `interrupt_irq_node` naming them, `irqNodeOfA`), with `m = bootMA ib nc` (core 0's view, each core's idle thread
-  and SC, each idle TCB's affinity its core).
+  and SC, each idle TCB's affinity its core). Gen 30: each idle SC carries FL4's two boot refills `(now, mt), (now, 0)`
+  (`idleScObjA now mt`, `configure_sched_context`), so `bootSA` takes the boot time slice `mt`.
 
 So the relation is not vacuous at FL4's boot layout **with any number of cores**, unlike x86's (jboot gen 6:
 `idle2_not_sinvX`, two idle TCBs against x86's `OnlyIdle`). `initASt` itself is not used as the abstract state for
@@ -199,15 +200,16 @@ def bootZA (kb ib : U64) (nc : Nat) : XSetsA :=
 def idleTcbA (sc : Fl4SpecA64.ObjRef) : Fl4SpecA64.Tcb :=
   { Fl4SpecA64.defaultTcb 0 with tcbState := .idleThreadState, tcbSchedContext := some sc }
 
-/-- An idle SC bound to `t` (one refill; gen 3: `sc_refill_max` 2, FL4's `REFILL_MAX` at boot). -/
-def idleScObjA (t : Fl4SpecA64.ObjRef) : Fl4SpecA64.SchedContext :=
-  { Fl4SpecA64.defaultSchedContext with scTcb := some t, scRefills := [⟨0, 0⟩], scRefillMax := 2 }
+/-- An idle SC bound to `t` (gen 3: `sc_refill_max` 2, FL4's `REFILL_MAX` at boot; gen 30: FL4's two boot refills
+`(now, mt), (now, 0)`, `configure_sched_context` → `refill_new` at period 0 + `maybe_add_empty_tail`). -/
+def idleScObjA (now mt : U64) (t : Fl4SpecA64.ObjRef) : Fl4SpecA64.SchedContext :=
+  { Fl4SpecA64.defaultSchedContext with scTcb := some t, scRefills := [⟨now.bv, mt.bv⟩, ⟨now.bv, 0⟩], scRefillMax := 2 }
 
 /-- **The boot heap** (module docstring): the idle TCBs and SCs and (gen 3) the IRQ node's empty one-slot CNodes. -/
-def bootKA (kb ib : U64) (nc : Nat) : Fl4SpecA64.KHeap := fun p =>
-  if p = Fl4SpecA64.idleScPtr then some (.schedContext (idleScObjA (specPtr (idleTA ib 0))) 0)
+def bootKA (kb ib : U64) (nc : Nat) (now mt : U64) : Fl4SpecA64.KHeap := fun p =>
+  if p = Fl4SpecA64.idleScPtr then some (.schedContext (idleScObjA now mt (specPtr (idleTA ib 0))) 0)
   else if ∃ c, c < nc ∧ p = (specPtr (idleTA ib c)) then some (.tcb (idleTcbA (scRenA (bootMA ib nc) (fl4Ptr (p + 4096#64)))))
-  else if ∃ c, 0 < c ∧ c < nc ∧ p = (specPtr (idleSA ib c)) then some (.schedContext (idleScObjA (p - 4096#64)) 0)
+  else if ∃ c, 0 < c ∧ c < nc ∧ p = (specPtr (idleSA ib c)) then some (.schedContext (idleScObjA now mt (p - 4096#64)) 0)
   else if ∃ q, IrqNodeA kb q ∧ p = (specPtr q) then some (.cnode 0 (Fl4SpecA64.emptyCnode 0))
   else none
 
@@ -217,9 +219,9 @@ def irqNodeOfA (kb : U64) (irq : Fl4SpecA64.Irq) : Fl4SpecA64.ObjRef :=
 
 /-- **The abstract boot state** (module docstring): `initASt` with FL4's boot heap, idle thread and (gen 3) IRQ
 node. -/
-def bootSA (kb ib : U64) (nc : Nat) (now : U64) : Fl4SpecA64.State Unit :=
+def bootSA (kb ib : U64) (nc : Nat) (now mt : U64) : Fl4SpecA64.State Unit :=
   { Fl4SpecA64.initASt (Z := Unit) with
-    kheap := bootKA kb ib nc,
+    kheap := bootKA kb ib nc now mt,
     isOriginalCap := fun _ => false,
     curThread := (specPtr (idleTA ib 0)),
     idleThread := (specPtr (idleTA ib 0)),
@@ -229,9 +231,9 @@ def bootSA (kb ib : U64) (nc : Nat) (now : U64) : Fl4SpecA64.State Unit :=
     interruptIrqNode := irqNodeOfA kb }
 
 /-- The boot state's heap is `bootKA`. -/
-theorem bootSA_kheap (kb ib : U64) (nc : Nat) (now : U64) : (bootSA kb ib nc now).kheap = bootKA kb ib nc := rfl
+theorem bootSA_kheap (kb ib : U64) (nc : Nat) (now mt : U64) : (bootSA kb ib nc now mt).kheap = bootKA kb ib nc now mt := rfl
 
-theorem idleScObjA_tcb (t : Fl4SpecA64.ObjRef) : (idleScObjA t).scTcb = some t := rfl
+theorem idleScObjA_tcb {now mt : U64} (t : Fl4SpecA64.ObjRef) : (idleScObjA now mt t).scTcb = some t := rfl
 
 /-! ## The boot words -/
 
@@ -302,7 +304,7 @@ theorem emptyCnode_wf (n : Nat) : Fl4SpecA64.wellFormedCnodeN n (Fl4SpecA64.empt
   ext x; by_cases h : x.length = n <;> simp [h]
 
 section ks
-variable {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
+variable {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
 include hK
 
 /-- An IRQ-node slot by value. -/
@@ -362,7 +364,7 @@ theorem bootThA_tcb {p : U64} (h : bootThA kb ib nc p = some .tcb) : p ∈ bootT
 
 /-- The heap at an IRQ-node slot. -/
 theorem bootKA_irq {q : U64} (h : IrqNodeA kb q) :
-    bootKA kb ib nc (specPtr q) = some (.cnode 0 (Fl4SpecA64.emptyCnode 0)) := by
+    bootKA kb ib nc now mt (specPtr q) = some (.cnode 0 (Fl4SpecA64.emptyCnode 0)) := by
   unfold bootKA
   rw [if_neg (irqN_ne_sc hK h), if_neg (fun ⟨c, hc, e⟩ => irqN_ne_TA hL hK h hc e),
     if_neg (fun ⟨c, _, hc, e⟩ => irqN_ne_SA hL hK h hc e), if_pos ⟨q, h, rfl⟩]
@@ -370,29 +372,29 @@ theorem bootKA_irq {q : U64} (h : IrqNodeA kb q) :
 end ks
 
 section heap
-variable {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc)
+variable {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc)
 include hL
 
 /-- The heap at an idle TCB. -/
 theorem bootKA_tcb {c : Nat} (hc : c < nc) :
-    bootKA kb ib nc (specPtr (idleTA ib c)) = some (.tcb (idleTcbA (scRenA (bootMA ib nc) (idleSA ib c)))) := by
+    bootKA kb ib nc now mt (specPtr (idleTA ib c)) = some (.tcb (idleTcbA (scRenA (bootMA ib nc) (idleSA ib c)))) := by
   unfold bootKA
   rw [if_neg (idleTA_ne_sc hL hc), if_pos ⟨c, hc, rfl⟩, idleTA_add]
 
 /-- The heap at `idle_sc_ptr`. -/
-theorem bootKA_sc0 : bootKA kb ib nc Fl4SpecA64.idleScPtr = some (.schedContext (idleScObjA (specPtr (idleTA ib 0))) 0) := by
+theorem bootKA_sc0 : bootKA kb ib nc now mt Fl4SpecA64.idleScPtr = some (.schedContext (idleScObjA now mt (specPtr (idleTA ib 0))) 0) := by
   unfold bootKA; rw [if_pos rfl]
 
 /-- The heap at another core's idle SC. -/
 theorem bootKA_sc {c : Nat} (h0 : 0 < c) (hc : c < nc) :
-    bootKA kb ib nc (specPtr (idleSA ib c)) = some (.schedContext (idleScObjA (specPtr (idleTA ib c))) 0) := by
+    bootKA kb ib nc now mt (specPtr (idleSA ib c)) = some (.schedContext (idleScObjA now mt (specPtr (idleTA ib c))) 0) := by
   unfold bootKA
   rw [if_neg (idleSA_ne_sc hL hc), if_neg, if_pos ⟨c, h0, hc, rfl⟩, idleSA_sub]
   rintro ⟨d, hd, e⟩; exact idleSA_ne_TA hL hc hd e
 
 /-- What the heap holds: idle TCBs, idle SCs and (gen 3) empty one-slot CNodes. -/
-theorem bootKA_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : bootKA kb ib nc p = some ko) :
-    (∃ c < nc, p = (specPtr (idleTA ib c)) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨ (∃ t, ko = .schedContext (idleScObjA t) 0) ∨
+theorem bootKA_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : bootKA kb ib nc now mt p = some ko) :
+    (∃ c < nc, p = (specPtr (idleTA ib c)) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨ (∃ t, ko = .schedContext (idleScObjA now mt t) 0) ∨
       ko = .cnode 0 (Fl4SpecA64.emptyCnode 0) := by
   unfold bootKA at h
   split_ifs at h with h1 h2 h3 h4
@@ -402,9 +404,9 @@ theorem bootKA_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h :
   · cases h; exact Or.inr (Or.inr rfl)
 
 /-- `bootKA_cases` at the boot state. -/
-theorem bootSA_cases {now : U64} {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
-    (h : (bootSA kb ib nc now).kheap p = some ko) :
-    (∃ c < nc, p = (specPtr (idleTA ib c)) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨ (∃ t, ko = .schedContext (idleScObjA t) 0) ∨
+theorem bootSA_cases {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject}
+    (h : (bootSA kb ib nc now mt).kheap p = some ko) :
+    (∃ c < nc, p = (specPtr (idleTA ib c)) ∧ ∃ sc, ko = .tcb (idleTcbA sc)) ∨ (∃ t, ko = .schedContext (idleScObjA now mt t) 0) ∨
       ko = .cnode 0 (Fl4SpecA64.emptyCnode 0) := by
   rw [bootSA_kheap] at h; exact bootKA_cases hL h
 
@@ -449,7 +451,7 @@ theorem irqU_lt (i : Fl4SpecA64.Irq) : i.toNat < 8192 := by
   rwa [e] at h
 
 section irq
-variable {kb ib : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
+variable {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc)
 include hL hK
 
 /-- The boot IRQ node by value (gen 12: of the FL4 pointer it names). -/
@@ -461,7 +463,7 @@ theorem irqNodeOfA_val (i : Fl4SpecA64.Irq) : (fl4Ptr (irqNodeOfA kb i)).val = k
 
 /-- Every cap of the boot heap is null. -/
 theorem bootKA_null {p : Fl4SpecA64.ObjRef} {o : Fl4SpecA64.KernelObject} {b : List Bool} {a : Fl4SpecA64.Cap}
-    (h : bootKA kb ib nc p = some o) (hb : Fl4SpecA64.capOf o b = some a) : a = .nullCap := by
+    (h : bootKA kb ib nc now mt p = some o) (hb : Fl4SpecA64.capOf o b = some a) : a = .nullCap := by
   rcases bootKA_cases hL h with ⟨_, _, _, sc, rfl⟩ | ⟨t, rfl⟩ | rfl
   · simp only [Fl4SpecA64.capOf, Fl4SpecA64.tcbCnodeMap, Function.update_apply] at hb
     split_ifs at hb <;> (cases hb <;> simp [idleTcbA, Fl4SpecA64.defaultTcb, Fl4SpecA64.ExtTcb.default])
@@ -470,7 +472,7 @@ theorem bootKA_null {p : Fl4SpecA64.ObjRef} {o : Fl4SpecA64.KernelObject} {b : L
     split_ifs at hb <;> cases hb <;> rfl
 
 /-- (gen 4) **`SpecIrqA` at boot**: 5376 empty one-slot CNodes at FL4's IRQ node, none above, every cap null. -/
-theorem boot_specIrq {now : U64} : SpecIrqA (bootSA kb ib nc now) where
+theorem boot_specIrq : SpecIrqA (bootSA kb ib nc now mt) where
   node := by
     refine ⟨⟨fun i j hi hj e => ?_, fun irq hi => ?_⟩, fun irq hi n hc => ?_⟩
     · have e' : (fl4Ptr (irqNodeOfA kb i)).val = (fl4Ptr (irqNodeOfA kb j)).val :=
@@ -479,7 +481,7 @@ theorem boot_specIrq {now : U64} : SpecIrqA (bootSA kb ib nc now) where
       exact BitVec.eq_of_toNat_eq (by omega)
     · refine ⟨_, bootKA_irq hL hK ⟨⟨BitVec.ofNat 64 irq.toNat⟩, by rw [irqU_val]; exact hi, rfl⟩, emptyCnode_wf 0⟩
     · obtain ⟨cs, e, -⟩ := hc
-      change bootKA kb ib nc (irqNodeOfA kb irq) = _ at e
+      change bootKA kb ib nc now mt (irqNodeOfA kb irq) = _ at e
       unfold bootKA at e
       split_ifs at e with h1 h2 h3 h4
       · cases e
@@ -491,9 +493,9 @@ theorem boot_specIrq {now : U64} : SpecIrqA (bootSA kb ib nc now) where
         have : Fl4SpecA64.fl4IrqCount = 5376 := rfl
         omega
   slot irq hi o b a ho hb := by
-    have e2 : bootKA kb ib nc (irqNodeOfA kb irq) = some (.cnode 0 (Fl4SpecA64.emptyCnode 0)) :=
+    have e2 : bootKA kb ib nc now mt (irqNodeOfA kb irq) = some (.cnode 0 (Fl4SpecA64.emptyCnode 0)) :=
       bootKA_irq hL hK ⟨⟨BitVec.ofNat 64 irq.toNat⟩, by rw [irqU_val]; exact hi, rfl⟩
-    change bootKA kb ib nc (irqNodeOfA kb irq) = some o at ho
+    change bootKA kb ib nc now mt (irqNodeOfA kb irq) = some o at ho
     rw [e2] at ho
     cases ho
     exact Or.inl (bootKA_null hL hK e2 hb)
@@ -508,7 +510,7 @@ end irq
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-variable {kb ib now : U64} {nc : Nat} {s : S}
+variable {kb ib now mt : U64} {nc : Nat} {s : S}
 
 /-- The boot slots are null: the idle TCBs' and (gen 3) the IRQ node's. -/
 theorem boot_null (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) {y : U64}
@@ -526,7 +528,7 @@ theorem boot_null (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) {y :
 
 /-- **`StateRelA` at boot.** -/
 theorem boot_stateRel (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
-    StateRelA (bootThA kb ib nc) (L.mem s) (bootSA kb ib nc now) where
+    StateRelA (bootThA kb ib nc) (L.mem s) (bootSA kb ib nc now mt) where
   cnode p r h := by
     rcases bootTh_loc hL hW.ks h with ⟨-, -, -, -, e, -⟩ | ⟨hn, -, -, -, e, -⟩
     · cases e
@@ -544,7 +546,7 @@ theorem boot_stateRel (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) 
 
 /-- **`CdtRelA` at boot** (the empty ghost). -/
 theorem boot_cdtRel (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
-    CdtRelA st (bootThA kb ib nc) s (bootSA kb ib nc now) ⟨[], fun _ => none⟩ := by
+    CdtRelA st (bootThA kb ib nc) s (bootSA kb ib nc now mt) ⟨[], fun _ => none⟩ := by
   refine CdtRelA.empty (fun y hy => boot_null hL hW hy) (fun _ => rfl) ?_
   rintro ⟨q, idx⟩ ⟨p, e1, hcn | ⟨ht, i, hi, e2⟩⟩
   · rcases bootTh_loc hL hW.ks hcn with ⟨-, -, -, -, e, -⟩ | ⟨hn, -, -, -, e, -⟩
@@ -575,7 +577,7 @@ theorem bootZA_curSc (c : Nat) : (bootZA kb ib nc).curScOf c = scRenA (bootMA ib
 /-- **`SchedRelA` at boot.** -/
 theorem boot_schedRel (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
     SchedRelA (L := L) (bootTA ib nc) (bootCA ib nc) {c | c.val < nc} (bootZA kb ib nc).curOf (bootZA kb ib nc).curScOf s
-      (bootSA kb ib nc now) (bootMA ib nc) where
+      (bootSA kb ib nc now mt) (bootMA ib nc) where
   core := by rw [hW.cpu]; rfl
   cpuCs := by rw [hW.cpu]; exact hL.nc0
   curOfW c hc := by
@@ -657,7 +659,7 @@ theorem boot_place (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
       omega
 
 /-- (gen 3) **`IrqRelA` at boot**: every IRQ inactive, the spec's IRQ node FL4's. -/
-theorem boot_irqRel (hW : BootWordsA st s kb ib now nc) : IrqRelA (L.mem s) (L.ksb s) (bootSA kb ib nc now) where
+theorem boot_irqRel (hW : BootWordsA st s kb ib now nc) : IrqRelA (L.mem s) (L.ksb s) (bootSA kb ib nc now mt) where
   st i hi := by
     rw [hW.ksb, hW.irqSt i hi]
     exact ((irqStOfA_inactive _).2 rfl).symm
@@ -673,7 +675,7 @@ theorem boot_irqRel (hW : BootWordsA st s kb ib now nc) : IrqRelA (L.mem s) (L.k
 
 /-- (gen 3) **`SchedRestA` at boot**: empty queues, one domain, FL4's boot words. -/
 theorem boot_rest (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
-    SchedRestA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now) (bootMA ib nc) where
+    SchedRestA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now mt) (bootMA ib nc) where
   rq _ _ := rfl
   rqDom _ _ _ := rfl
   rel := rfl
@@ -706,7 +708,7 @@ theorem boot_rest (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
 /-- (gen 12; VS gen 1's `boot_vsRelA`, generalised to any memory with an empty ASID table) **`VsRelA` at boot**: no
 pool, table or window; the spec's ASID table is `init_arch_state`'s empty one. -/
 theorem boot_vsRelA_of {mem : U64 → U64} (hz : ∀ hi : U64, hi.val < 128 → mem (atAF kb hi) = 0#u64)
-    (Lv : U64 → Nat) : VsRelA ∅ ∅ Lv ∅ ∅ mem kb (bootSA kb ib nc now) where
+    (Lv : U64 → Nat) : VsRelA ∅ ∅ Lv ∅ ∅ mem kb (bootSA kb ib nc now mt) where
   table hi hh := by
     show (none : Option Fl4SpecA64.ObjRef) = _
     rw [hz hi hh]
@@ -726,7 +728,7 @@ theorem boot_vsRelA_of {mem : U64 → U64} (hz : ∀ hi : U64, hi.val < 128 → 
 /-- **`JAtZA` at boot.** -/
 theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
     (hW : BootWordsA st s kb ib now nc) (hAR : AR a (bootZA kb ib nc).hw) :
-    JAtZA (L := L) AR (bootZA kb ib nc) s a (bootSA kb ib nc now) (bootMA ib nc) where
+    JAtZA (L := L) AR (bootZA kb ib nc) s a (bootSA kb ib nc now mt) (bootMA ib nc) where
   st := boot_stateRel hL hW
   cdt := boot_cdtRel hL hW
   sch := boot_schedRel hL hW
@@ -752,13 +754,14 @@ theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
       · exact irqN_ne_sc hW.ks hn
     all_goals exact absurd hp (Set.notMem_empty _)
   cv y hy := by rw [boot_null hL hW hy]; trivial
+  pml y hy _ _ _ e := by rw [boot_null hL hW hy] at e; cases e
   vs := by rw [hW.ksb]; exact boot_vsRelA_of (fun hi hh => hW.asid hi hh) _
   ext := ExtVsRelA.empty _ _ _ _ _
 
 /-- **The extension records at boot** (no VCPU, Stage-2 root or high window; every slot null). -/
 theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
-    VcpuCoreA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now) ∧ Stage2CoreA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now) ∧
-      HighVSpaceCoreA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now) := by
+    VcpuCoreA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now mt) ∧ Stage2CoreA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now mt) ∧
+      HighVSpaceCoreA (L := L) (bootZA kb ib nc) s (bootSA kb ib nc now mt) := by
   refine ⟨⟨fun _ h => absurd h (Set.notMem_empty _), fun p x h => ?_, fun t ht => ?_,
       fun y hy p e => by rw [boot_null hL hW hy] at e; cases e⟩,
     ⟨fun _ h => absurd h (Set.notMem_empty _), fun p es h => ?_,
@@ -775,7 +778,7 @@ theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
 
 /-- **`SInvXA` at boot**, at `nc` cores (gen 4: with the IRQ node, given the block's layout `hK`). -/
 theorem boot_sinvXA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
-    SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc where
+    SInvXA (bootSA kb ib nc now mt) (bootMA ib nc) nc where
   mc := ⟨hL.nc0, fun c d hc hd e => idleTA_inj hL hc hd e, fun c d hc hd e => idleSA_inj hL hc hd e,
     fun t c h => by
       simp only [bootMA] at h
@@ -795,7 +798,7 @@ theorem boot_sinvXA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
   idleQ _ _ _ _ h := by cases h
   rq _ _ _ h := by cases h
   rls _ h := by cases h
-  rpos p y k h := by
+  rpos p y k h _ := by
     rcases bootSA_cases hL h with ⟨_, _, _, _, e⟩ | ⟨t, e⟩ | e
     · cases e
     · cases e; simp [idleScObjA]
@@ -806,8 +809,8 @@ theorem boot_sinvXA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
 the arch relation at boot `hAR` [P], `JAtZAX ∧ SInvXA` hold jointly at `nc` cores. -/
 theorem jbootA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
     (hW : BootWordsA st s kb ib now nc) (hAR : AR a (bootZA kb ib nc).hw) :
-    JAtZAX (L := L) AR (bootZA kb ib nc) s a (bootSA kb ib nc now) (bootMA ib nc) ∧
-      SInvXA (bootSA kb ib nc now) (bootMA ib nc) nc :=
+    JAtZAX (L := L) AR (bootZA kb ib nc) s a (bootSA kb ib nc now mt) (bootMA ib nc) ∧
+      SInvXA (bootSA kb ib nc now mt) (bootMA ib nc) nc :=
   ⟨⟨boot_jAtZA AR hL hW hAR, boot_ext hL hW⟩, boot_sinvXA hL hW.ks⟩
 
 end

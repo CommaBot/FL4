@@ -886,19 +886,19 @@ theorem IdleNoFaultA.of_timeout_transfer {m : McState} {σ σ' : State Unit} (hi
     exact ⟨x, (hkeep _ he hs).trans hx, hf⟩
 
 /-- The specification's `w0` TCBs start without faults. -/
-theorem w0_idleNoFaultA {kb ib now : U64} {nc : Nat} (hL : BootLayA ib nc)
-    (hnn : fl4A64Platform.numNodes ≤ nc) : IdleNoFaultA (bootMA ib nc) (bootSA kb ib nc now) := by
+theorem w0_idleNoFaultA {kb ib now mt : U64} {nc : Nat} (hL : BootLayA ib nc)
+    (hnn : fl4A64Platform.numNodes ≤ nc) : IdleNoFaultA (bootMA ib nc) (bootSA kb ib nc now mt) := by
   intro c hc
   have hcn := lt_of_lt_of_le hc hnn
-  exact ⟨_, bootKA_tcb hL hcn, rfl⟩
+  exact ⟨_, bootKA_tcb (now := now) (mt := mt) hL hcn, rfl⟩
 
 /-- The specification's `w1` retains the idle TCBs and their empty faults. -/
-theorem w1_idleNoFaultA {kb ib now sl : U64} {nc : Nat} (hL : BootLayA ib nc)
+theorem w1_idleNoFaultA {kb ib now mt sl : U64} {nc : Nat} (hL : BootLayA ib nc)
     (P : Fl4ProofsA64.P1.W7.R.ST.BootWit.BootLay1 kb ib nc) (hnn : fl4A64Platform.numNodes ≤ nc) :
-    IdleNoFaultA (w1MA ib nc) (w1SA kb ib nc now sl) := by
+    IdleNoFaultA (w1MA ib nc) (w1SA kb ib nc now mt sl) := by
   intro c hc
   have hcn := lt_of_lt_of_le hc hnn
-  exact ⟨_, w1KA_idle hL P hcn, rfl⟩
+  exact ⟨_, w1KA_idle (now := now) (mt := mt) (sl := sl) hL P hcn, rfl⟩
 
 end
 end Fl4ProofsA64.P3.Endp
