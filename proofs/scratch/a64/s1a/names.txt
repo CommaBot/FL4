@@ -737,3 +737,9 @@ Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptObjects
 Fl4ProofsA64.P1.W7.R.ST.UnmU.ofTableObjects
 Fl4ProofsA64.P1.W7.R.ST.PoolIdx.activeInjective
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_tableObjects
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop1.emptyWord
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop2.eq_loop1
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop3.eq_loop1
+Fl4ProofsA64.P1.W7.R.ST.assign_asid_offset
+Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.replaceWord
+Fl4ProofsA64.P1.W7.R.ST.RootAgreement.assignWord

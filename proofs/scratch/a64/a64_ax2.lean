@@ -469,6 +469,7 @@ import Fl4ProofsA64.P1.S1aR2Image
 import Fl4ProofsA64.P1.S1aR2Shrink
 import Fl4ProofsA64.P1.S1aR2Keep
 import Fl4ProofsA64.P1.S1aR2Ept
+import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -7029,3 +7030,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UnmU.ofTableObjects
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.activeInjective
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_tableObjects
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop1.emptyWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop2.eq_loop1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop3.eq_loop1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.assign_asid_offset
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.replaceWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.assignWord
