@@ -144,9 +144,16 @@ def ptOfA (p : U64) : Fl4SpecA64.PT :=
 /-- **The root ASID pool** (`init_asid_pool`: entry `IT_ASID & 511 = 1` the VSpace root). -/
 def w1PoolA : Fl4SpecA64.AsidPool := fun lo => if lo = 1 then some (.asidPoolVSpace (specPtr (bwv VSb))) else none
 
+/-- **The root TCB's registers** (A64-Boot's `rtW`: `x0` the BootInfo address, `ELR` / `FaultIP` the entry point,
+`SPSR = 0x140`, the others 0). -/
+def rootRegsA : Fl4SpecA64.Register → Fl4SpecA64.Word
+  | .x0 => 4202496 | .nextIP => 4194304 | .faultIP => 4194304 | .spsrEl1 => 0x140 | _ => 0
+
 /-- **The root TCB** (module docstring; A64-Boot's `rtW`: `init_root_thread`). -/
 def rootTcbA : Fl4SpecA64.Tcb :=
   { Fl4SpecA64.defaultTcb 0 with
+    tcbArch := { (Fl4SpecA64.defaultTcb 0).tcbArch with
+      tcbContext := { (Fl4SpecA64.defaultTcb 0).tcbArch.tcbContext with userRegs := rootRegsA } }
     tcbCtable := absCapA (rtCapA 0)
     tcbVtable := absCapA (rtCapA 1)
     tcbIpcframe := absCapA (rtCapA 2)

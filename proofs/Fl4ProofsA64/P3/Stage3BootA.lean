@@ -1,0 +1,421 @@
+/-
+P3 (aarch64, A64-P3 Stage-3 integration step 1): **boot witnesses of the unified Stage-3 record** (`P3/Stage3A`) at
+A64-Boot's concrete `w0` and `w1` (`kb = 2^30`, `ib = 2^31`, 128 cores): **`boot_stage3_ex`** (`w0`, empty IPC ghosts)
+and **`w1_stage3_ex`** (`w1` at `w1SUA`, the root IPC buffer tracked), with the entry-phase facts
+(`JStage3EntryA`). The J5 / J7 slots are arbitrary, given a proof at the boot state.
+
+Hypotheses: the platform's node count is 128 (`hnc` / `hnn`), and `sl ≥ MIN_BUDGET` at `w1` (as
+`w1_schedWitnessA`). New module; no existing statement changed.
+-/
+import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.JEntW0A
+import Fl4ProofsA64.P3.W1UserBytesA
+import Fl4ProofsA64.P3.TabOffW1A
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Endp
+  Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
+
+noncomputable section
+
+/-! ## The scheduler relation across the byte memory -/
+
+section Um
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+theorem Sched.SchedSRA.withUmA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (um : Fl4SpecA64.Word → Fl4SpecA64.Word8) :
+    SchedSRA st Z m κ s (Fl4ProofsA64.P3.withUmA σ um) :=
+  { H with
+    sch := { H.sch with }
+    rest := { H.rest with }
+    scr := { H.scr with }
+    scp := { H.scp with }
+    inv := H.inv.of_kheap rfl rfl
+    run := H.run
+    rd := H.rd }
+
+end Um
+
+/-! ## The TCB relations of a boot TCB, from its words -/
+
+/-- A TCB's word at offset `o`, read through any address of that value. -/
+def TcbWordsA (mem : U64 → U64) (t : U64) (f : Nat → U64) : Prop :=
+  ∀ (x : U64) (o : Nat), o < 4096 → o ≠ 3576 → x.val = t.val + o → mem x = f o
+
+theorem tcbRels_of_wordsA {mem : U64 → U64} {t : U64} {f : Nat → U64} {x : Fl4SpecA64.Tcb} (ht : TcbAddr t)
+    (W : TcbWordsA mem t f)
+    (hst : (f 3328).val = tsCode x.tcbState)
+    (hs : x.tcbState = .running ∨ x.tcbState = .idleThreadState)
+    (hregs : ∀ r, (f (256 + 8 * (regIdxA r).val)).bv = x.tcbArch.tcbContext.userRegs r)
+    (hprio : (f 3448).val = x.tcbPriority.toNat)
+    (hfault : f 3376 = 0#u64) (hf : x.tcbFault = none)
+    (hbnd : f 3368 = 0#u64) (hb : x.tcbBoundNotification = none) :
+    TcbRelE ∅ mem t x ∧ TcbRel1 mem t x := by
+  have wd : ∀ (K : U64) (o : Nat), K.val = o → o < 4096 → o ≠ 3576 →
+      mem (core.num.U64.wrapping_add t K) = f o := fun K o hK h1 h2 =>
+    W _ o h1 h2 (by rw [tfield_val ht (by omega), hK])
+  have wreg : ∀ r, mem (Endp.regA t (regIdxA r)) = f (256 + 8 * (regIdxA r).val) := fun r => by
+    have := regIdxA_lt r
+    exact W _ _ (by omega) (by omega) (by rw [Endp.regA_val ht (regIdxA_lt r)]; omega)
+  have est : mem (stA t) = f 3328 := by rw [stA_eq]; exact wd 3328#u64 3328 rfl (by omega) (by omega)
+  have epr : mem (prioA t) = f 3448 := wd 3448#u64 3448 rfl (by omega) (by omega)
+  have efa : mem (tFaultA t) = 0#u64 := (wd 3376#u64 3376 rfl (by omega) (by omega)).trans hfault
+  have ebd : mem (tBoundA t) = 0#u64 := (wd 3368#u64 3368 rfl (by omega) (by omega)).trans hbnd
+  have ebadge : (mem (badgeRegA t)).bv = badgeOf x := by
+    rw [Endp.badgeRegA_eq_regA, wreg]; exact hregs _
+  refine ⟨⟨by rw [est]; exact hst, ?_, ?_, ?_, ?_, fun r => by rw [wreg]; exact hregs r,
+    by rw [epr]; exact hprio, ?_, ?_, ?_, ?_⟩, ⟨by rw [est]; exact hst, ?_, ebadge, by rw [epr]; exact hprio⟩⟩
+  · intro e h; rcases hs with hs | hs <;> rw [hs] at h <;> cases h
+  · intro e d h; rcases hs with hs | hs <;> rw [hs] at h <;> cases h
+  · intro e r d h; rcases hs with hs | hs <;> rw [hs] at h <;> cases h
+  · intro r h; rcases hs with hs | hs <;> rw [hs] at h <;> cases h
+  · rw [efa, hf]; simp
+  · rw [efa, hf]; simp
+  · rw [ebd, hb]; simp [optRef]
+  · unfold FaultRel; rw [hf, efa]; rfl
+  · intro n h; rcases hs with hs | hs <;> rw [hs] at h <;> cases h
+
+theorem idle_regsA (ib : U64) (c : Nat) (sc : Fl4SpecA64.ObjRef) (r : Fl4SpecA64.Register) :
+    (tcbW ib c (256 + 8 * (regIdxA r).val)).bv = (idleTcbA sc).tcbArch.tcbContext.userRegs r := by
+  cases r <;> rfl
+
+theorem root_regsA (ib : U64) (r : Fl4SpecA64.Register) :
+    (rtW ib (256 + 8 * (regIdxA r).val)).bv = rootTcbA.tcbArch.tcbContext.userRegs r := by
+  cases r <;> rfl
+
+theorem idle_relsA {mem : U64 → U64} {t ib : U64} {c : Nat} (sc : Fl4SpecA64.ObjRef) (ht : TcbAddr t)
+    (W : TcbWordsA mem t (tcbW ib c)) : TcbRelE ∅ mem t (idleTcbA sc) ∧ TcbRel1 mem t (idleTcbA sc) :=
+  tcbRels_of_wordsA ht W rfl (Or.inr rfl) (idle_regsA ib c sc) rfl rfl rfl rfl rfl
+
+theorem root_relsA {mem : U64 → U64} {t ib : U64} (ht : TcbAddr t) (W : TcbWordsA mem t (rtW ib)) :
+    TcbRelE ∅ mem t rootTcbA ∧ TcbRel1 mem t rootTcbA :=
+  tcbRels_of_wordsA ht W rfl (Or.inl rfl) (root_regsA ib) rfl rfl rfl rfl rfl
+
+section Words
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+theorem w0_wordsA (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) :
+    ∃ c < nc, TcbWordsA (bL.mem (bootS kb ib nc r now mt)) t (tcbW ib c) := by
+  obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P ht (K := 0#u64) (k := 0) rfl (by omega)
+  refine ⟨c, hc, fun x o ho _ hx => ?_⟩
+  exact tcbV P hc ho (by omega)
+
+theorem w1_wordsA (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) :
+    ∃ c < nc, TcbWordsA (w1M kb ib nc r now mt sl uw) t (tcbW ib c) := by
+  obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 ht (K := 0#u64) (k := 0) rfl (by omega)
+  refine ⟨c, hc, fun x o ho h' hx => ?_⟩
+  have := P.w0.ibw
+  rw [w1M_idle P (by omega) (by omega) (by omega)]
+  exact tcbV P.w0 hc ho (by omega)
+
+theorem w1_rootWordsA (P : BootLay1 kb ib nc) : TcbWordsA (w1M kb ib nc r now mt sl uw) (bwv RTb) (rtW ib) :=
+  fun x o ho _ hx => w1M_rt P ho (by rw [hx, vRT])
+
+end Words
+
+/-! ## Boot caps -/
+
+/-- No root CNode cap is an unmapped table cap. -/
+def NoUnmCapA (c : capability.Cap) : Prop :=
+  (∀ p asid va, c ≠ .PageTable p false asid va) ∧ ∀ p asid, c ≠ .Pml4 p false asid
+
+macro "nounm" : tactic => `(tactic| (unfold NoUnmCapA; refine ⟨fun _ _ _ h => ?_, fun _ _ h => ?_⟩ <;> cases h))
+
+theorem capOf_noUnmA (nc i : Nat) : NoUnmCapA (capOf nc i) := by
+  unfold capOf
+  by_cases h1 : i < 16
+  · rw [slotC_lo h1]; interval_cases i <;> nounm
+  by_cases h2 : i < 16 + nc
+  · rw [slotC_sch (by omega) h2]; nounm
+  rw [slotC_hi (by omega)]
+  generalize i - (16 + nc) = k
+  by_cases h3 : k < 37
+  · interval_cases k <;> nounm
+  · rw [tailC_big (by omega)]; nounm
+
+/-! ## `w0` -/
+
+theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt : U64) (Lv : U64 → Nat)
+    (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (J5 J7 : JSlotA _)
+    (h5 : J5 (bootZA 1073741824#u64 2147483648#u64 128) (bootH 1073741824#u64 2147483648#u64 128)
+      (bootOS 1073741824#u64 2147483648#u64 128) (bootS 1073741824#u64 2147483648#u64 128 r now mt)
+      (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128))
+    (h7 : J7 (bootZA 1073741824#u64 2147483648#u64 128) (bootH 1073741824#u64 2147483648#u64 128)
+      (bootOS 1073741824#u64 2147483648#u64 128) (bootS 1073741824#u64 2147483648#u64 128 r now mt)
+      (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128)) :
+    JStage3EntryA bst AR (bootZA 1073741824#u64 2147483648#u64 128) (bootH 1073741824#u64 2147483648#u64 128)
+      (bootOS 1073741824#u64 2147483648#u64 128) ∅ (bootH 1073741824#u64 2147483648#u64 128).scs ∅ ∅ Lv
+      (2147483648#u64 : U64).val ((2147483648#u64 : U64).val + 128 * 8192) ∅ ∅ ∅ ∅ (fun _ => [])
+      (bootSchedScCoreA 2147483648#u64) 128 J5 J7 (bootS 1073741824#u64 2147483648#u64 128 r now mt) a
+      (bootSA 1073741824#u64 2147483648#u64 128 now mt) (bootMA 2147483648#u64 128) := by
+  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
+  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
+  have P : BootLay 1073741824#u64 2147483648#u64 128 := bootLay_ex
+  have hsc : 18446603336221208576 < (2147483648#u64 : U64).val ∨
+      (2147483648#u64 : U64).val + 128 * 8192 ≤ 18446603336221208576 := Or.inr (by rw [hi]; omega)
+  have hsk : 18446603336221208576 < (1073741824#u64 : U64).val ∨
+      (1073741824#u64 : U64).val + 788736 ≤ 18446603336221208576 := Or.inr (by rw [hk]; omega)
+  obtain ⟨J, SI⟩ := boot_jEntA_ex (r := r) (now := now) (mt := mt) AR (a := a) Lv hAR
+  have hL := bootLayA_of P hsc
+  obtain ⟨SR, SC⟩ := w0_schedWitnessA (r := r) (now := now) (mt := mt) P hsc hsk hnc
+  have hT : ∀ t ∈ (bootZA 1073741824#u64 2147483648#u64 128).T,
+      t ∈ (bootH 1073741824#u64 2147483648#u64 128).tcbs := fun t ht => by rw [J.tcbs]; exact ht
+  have TP : TcbPlaced (bootZA 1073741824#u64 2147483648#u64 128).T := fun t ht =>
+    J.sys.ent.bxi.1.choose_spec.choose_spec.tcbs t (hT t ht)
+  have idle : ∀ t ∈ (bootZA 1073741824#u64 2147483648#u64 128).T, ∃ sc,
+      (bootSA 1073741824#u64 2147483648#u64 128 now mt).kheap (specPtr t) = some (.tcb (idleTcbA sc)) ∧
+      TcbRelE ∅ (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt)) t (idleTcbA sc) ∧
+      TcbRel1 (bL.mem (bootS 1073741824#u64 2147483648#u64 128 r now mt)) t (idleTcbA sc) := by
+    intro t ht
+    obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+    obtain ⟨c', hc', rfl⟩ := bootT_of hL (hT t ht)
+    exact ⟨_, bootKA_tcb hL hc', idle_relsA _ (TP _ ht) W⟩
+  have nul : ∀ u ∈ bootOS 1073741824#u64 2147483648#u64 128,
+      capA bst (bootS 1073741824#u64 2147483648#u64 128 r now mt) u = .Null := Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_null P
+  have noFree : ∀ dev x, ¬ UtFreeA bst (bootOS 1073741824#u64 2147483648#u64 128)
+      (bootS 1073741824#u64 2147483648#u64 128 r now mt) dev x := by
+    rintro dev x ⟨u, hu, q, b, fi, d, hc, -⟩
+    rw [nul u hu] at hc; cases hc
+  have cur := w0_curTimingA (kb := 1073741824#u64) (now := now) (mt := mt) hL
+  refine
+    { toJEntA := J
+      sr := SR
+      scCov := SC
+      ep := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+        fun t ht => let ⟨_, hk, h, _⟩ := idle t ht; ⟨_, hk, h⟩, fun _ h => absurd h (Set.notMem_empty _)⟩
+      ntfn := ⟨fun _ h => absurd h (Set.notMem_empty _), fun t ht => let ⟨_, hk, _, h⟩ := idle t ht; ⟨_, hk, h⟩⟩
+      reply := ?_
+      bufCover := ?_
+      bufNative := J.tcbs ▸ w0_bufNativeA (r := r) (now := now) (mt := mt) P
+      iplaced := ?_
+      ipcPlace := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+        fun _ h => absurd h (Set.notMem_empty _), fun b ⟨_, h, _⟩ => absurd h (Set.notMem_empty _)⟩
+      idleNoFault := w0_idleNoFaultA hL hnn
+      mcp := w0_mcpRelA hL P
+      yieldRel := w0_yieldRelA hL P
+      sinv := SI
+      setsInH := ?_
+      deadExt := ?_
+      specFree := ⟨fun p h => (noFree _ _ h).elim, fun _ _ _ p h => (noFree _ _ h).elim,
+        fun _ _ p h => (noFree _ _ h).elim⟩
+      utBlk := fun u hu q b fi d hc => by rw [nul u hu] at hc; cases hc
+      unmPt := ⟨fun u hu p asid va hc => (by rw [nul u hu] at hc; cases hc),
+        fun u hu p asid hc => (by rw [nul u hu] at hc; cases hc)⟩
+      tabS1 := fun q h => absurd h (Set.notMem_empty _)
+      tabExt := ?_
+      specZero := fun _ h => (noFree _ _ h).elim
+      j5 := h5
+      j7 := h7
+      curInv := cur.1
+      offOK := cur.2.1
+      offReady := cur.2.2.1
+      actIdle := cur.2.2.2 }
+  · refine ⟨fun c hc => ?_, fun _ _ _ _ _ h => absurd h List.not_mem_nil,
+      fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _)⟩
+    obtain ⟨x, n, hk, -⟩ := SR.scr.sc c hc
+    refine ⟨⟨x, n, hk, ?_⟩, fun _ h => absurd h List.not_mem_nil, List.nodup_nil,
+      fun i hi => absurd hi (Nat.not_lt_zero _)⟩
+    change bootKA 1073741824#u64 2147483648#u64 128 now mt _ = _ at hk
+    unfold bootKA at hk
+    split_ifs at hk <;> cases hk <;> rfl
+  · intro t ht x b sb w hk hb _
+    obtain ⟨sc, hk', -⟩ := idle t ht
+    rw [hk'] at hk; cases hk
+    cases hb
+  · have e : ∀ x : U64, x ∈ (∅ : Set U64) → False := fun _ h => h
+    have bw : ∀ a, ¬ BufW (∅ : Set (U64 × Fl4SpecA64.Word)) a := fun a ⟨_, h, _⟩ => h
+    exact ⟨⟨TP, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩,
+      ⟨TP, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
+        fun _ h => (e _ h).elim, fun a h => (bw a h).elim, fun a h => (bw a h).elim, fun a h => (bw a h).elim,
+        fun a h => (bw a h).elim, fun _ h => absurd h (Set.notMem_empty _)⟩,
+      fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩
+  · refine ⟨fun p h => ?_, fun p h => ?_⟩
+    · rcases h with ((h | h) | h) | h <;> exact absurd h (Set.notMem_empty _)
+    · rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
+  · refine ⟨fun v h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _), fun i p h => ?_⟩
+    simp [bootSA, Fl4SpecA64.initASt] at h
+    cases h
+  · refine ⟨fun q h => ?_, fun p h => ?_⟩
+    · rcases h with (h | ⟨_, h, -⟩) | ⟨_, h, -⟩ <;> exact absurd h (Set.notMem_empty _)
+    · rcases h with h | h | h <;> exact absurd h (Set.notMem_empty _)
+
+/-! ## `w1` -/
+
+theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt sl : U64) (uw : U64 → U64)
+    (hAR : AR a bootHwA) (hnc : 128 ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+    (hnn : Fl4SpecA64.fl4A64Platform.numNodes ≤ 128) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (J5 J7 : JSlotA _)
+    (h5 : J5 (w1ZA 1073741824#u64 2147483648#u64 128) (w1H 1073741824#u64 2147483648#u64 128)
+      (w1OS 1073741824#u64 2147483648#u64 128) (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)
+      (w1SUA 1073741824#u64 2147483648#u64 128 now mt sl uw) (w1MA 2147483648#u64 128))
+    (h7 : J7 (w1ZA 1073741824#u64 2147483648#u64 128) (w1H 1073741824#u64 2147483648#u64 128)
+      (w1OS 1073741824#u64 2147483648#u64 128) (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)
+      (w1SUA 1073741824#u64 2147483648#u64 128 now mt sl uw) (w1MA 2147483648#u64 128)) :
+    JStage3EntryA bst AR (w1ZA 1073741824#u64 2147483648#u64 128) (w1H 1073741824#u64 2147483648#u64 128)
+      (w1OS 1073741824#u64 2147483648#u64 128) w1U (w1H 1073741824#u64 2147483648#u64 128).scs
+      (Fl4ProofsA64.P2.BootEpB.w1Pp 1073741824#u64 2147483648#u64 128 r now mt sl uw) w1Tb w1Lv
+      (2147483648#u64 : U64).val ((2147483648#u64 : U64).val + 128 * 8192) ∅ ∅ ∅ w1BfA (fun _ => [])
+      (w1SchedScCoreA 2147483648#u64) 128 J5 J7 (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) a
+      (w1SUA 1073741824#u64 2147483648#u64 128 now mt sl uw) (w1MA 2147483648#u64 128) := by
+  have hi : (2147483648#u64 : U64).val = 2147483648 := by simp
+  have hk : (1073741824#u64 : U64).val = 1073741824 := by simp
+  have P : BootLay1 1073741824#u64 2147483648#u64 128 :=
+    ⟨bootLay_ex, by rw [hk]; norm_num, by rw [hi]; norm_num⟩
+  have hsc : 18446603336221208576 < (2147483648#u64 : U64).val ∨
+      (2147483648#u64 : U64).val + 128 * 8192 ≤ 18446603336221208576 := Or.inr (by rw [hi]; omega)
+  have hsk : 18446603336221208576 < (1073741824#u64 : U64).val ∨
+      (1073741824#u64 : U64).val + 788736 ≤ 18446603336221208576 := Or.inr (by rw [hk]; omega)
+  obtain ⟨J, SI, -, -⟩ := w1_jEntA_exU (a := a) AR r now mt sl uw none hAR
+  have hL := bootLayA_of P.w0 hsc
+  have hK := bootKsA_of P.w0 hsk
+  obtain ⟨SR, SC⟩ := w1_schedWitnessA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hsc hsk hnc hnn hsl
+  have TP : TcbPlaced (w1ZA 1073741824#u64 2147483648#u64 128).T := fun t ht =>
+    J.sys.ent.bxi.1.choose_spec.choose_spec.tcbs t (by rw [J.tcbs]; exact ht)
+  have tcbs : ∀ t ∈ (w1ZA 1073741824#u64 2147483648#u64 128).T, ∃ x,
+      (w1SUA 1073741824#u64 2147483648#u64 128 now mt sl uw).kheap (specPtr t) = some (.tcb x) ∧
+      TcbRelE ∅ (bL.mem (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)) t x ∧
+      TcbRel1 (bL.mem (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw)) t x := by
+    intro t ht
+    have htp := TP t ht
+    change t ∈ (w1H _ _ _).tcbs at ht
+    rcases w1T P ht with h | rfl
+    · obtain ⟨c, hc, W⟩ := w1_wordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P h
+      obtain ⟨c', hc', rfl⟩ := bootT_of hL h
+      exact ⟨_, w1KA_idle hL P hc', idle_relsA _ htp W⟩
+    · exact ⟨_, w1KA_rt, root_relsA htp (w1_rootWordsA P)⟩
+  have C := w1SA_cs (now := now) (mt := mt) (sl := sl) hL hK P
+  have free : ∀ dev x, UtFreeA bst (w1OS 1073741824#u64 2147483648#u64 128)
+      (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) dev x → UTb ≤ x ∧ x < UTb + 1048576 := by
+    rintro dev x ⟨u, hu, q, b, fi, d, hc, -, h1, h2⟩
+    obtain ⟨-, rfl, rfl, rfl, -⟩ := w1_ut P hu hc
+    rw [vUT] at h1 h2
+    have e0 : (0#u64 : U64).val = 0 := rfl
+    have e20 : (20#u64 : U64).val = 20 := rfl
+    rw [e0] at h1; rw [e20] at h2
+    exact ⟨by omega, by simpa using h2⟩
+  have cur := w1_curTimingA (kb := 1073741824#u64) (now := now) (mt := mt) (sl := sl) hL P
+  have yl := w1_yieldRelA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL P
+  have e : ∀ x : U64, x ∈ (∅ : Set U64) → False := fun _ h => h
+  refine
+    { toJEntA := J
+      sr := SR.withUmA (userBytesA uw)
+      scCov := SC
+      ep := ⟨fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
+        fun t ht => let ⟨_, hk, h, _⟩ := tcbs t ht; ⟨_, hk, h⟩, w1_bufRelA P⟩
+      ntfn := ⟨fun _ h => (e _ h).elim, fun t ht => let ⟨_, hk, _, h⟩ := tcbs t ht; ⟨_, hk, h⟩⟩
+      reply := ?_
+      bufCover := w1_bufCoverA hL hK P
+      bufNative := w1_bufNativeA P
+      iplaced := ?_
+      ipcPlace := ⟨fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, ?_⟩
+      idleNoFault := w1_idleNoFaultA hL P hnn
+      mcp := w1_mcpRelA hL P
+      yieldRel := { tcb := yl.tcb, toSc := yl.toSc, frm := yl.frm }
+      sinv := SI
+      setsInH := ?_
+      deadExt := ?_
+      specFree := ?_
+      utBlk := ?_
+      unmPt := ?_
+      tabS1 := fun q hq => tabOff_w1A hL hK P hq
+      tabExt := ?_
+      specZero := ?_
+      j5 := h5
+      j7 := h7
+      curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }
+      offOK := cur.2.1
+      offReady := cur.2.2.1
+      actIdle := cur.2.2.2 }
+  · refine ⟨fun c hc => ?_, fun _ _ _ _ _ h => absurd h List.not_mem_nil, fun _ h => (e _ h).elim,
+      fun _ h => (e _ h).elim⟩
+    obtain ⟨x, n, hk, -⟩ := SR.scr.sc c hc
+    refine ⟨⟨x, n, hk, ?_⟩, fun _ h => absurd h List.not_mem_nil, List.nodup_nil,
+      fun i hi => absurd hi (Nat.not_lt_zero _)⟩
+    change w1KA 1073741824#u64 2147483648#u64 128 now mt sl _ = _ at hk
+    rcases w1KA_cases hL hk with h | h | h | h | ⟨-, h⟩ | h | ⟨-, ⟨_, _, _, _, h⟩ | ⟨_, h⟩ | h⟩ <;> cases h <;> rfl
+  · exact ⟨⟨TP, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩,
+      ⟨TP, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim,
+        fun _ h => (e _ h).elim, w1Bf_align, w1Bf_tcb hL P, fun _ _ _ h => (e _ h).elim,
+        fun _ _ _ h => (e _ h).elim, w1Bf_inj⟩,
+      fun _ h => (e _ h).elim, fun _ h => (e _ h).elim, fun _ h => (e _ h).elim⟩
+  · rintro b ⟨bp, hbp, k, hk', rfl⟩
+    obtain rfl : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
+    refine ⟨bwv IPb, 4096, w1ThA_ip (kb := 1073741824#u64) (ib := 2147483648#u64) (nc := 128), ?_, ?_⟩
+    all_goals dsimp only; rw [bufW_ipb hk', vIP]; omega
+  · refine ⟨fun p h => ?_, fun p h => ?_⟩
+    · rcases h with ((h | h) | h) | h
+      · exact w1_ptHA p (Or.inl h)
+      · exact w1_ptHA p (Or.inr h)
+      · exact (e _ h).elim
+      · exact (e _ h).elim
+    · rcases h with h | h <;> exact (e _ h).elim
+  · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_⟩
+    change w1AsidA i = some (specPtr p) at h
+    unfold w1AsidA at h
+    split_ifs at h
+    have hp : p = bwv PLb := specPtr_inj (Option.some.inj h).symm
+    have h6 : rs 6 ∈ w1OS 1073741824#u64 2147483648#u64 128 := Or.inr ⟨6, by norm_num, rfl⟩
+    have hc : capA bst (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) (rs 6) =
+        .AsidPool (bwv PLb) 0#u64 := by
+      rw [cap_root P (i := 6) (by norm_num) (rs_val (by norm_num))]
+      rfl
+    refine hd (rs 6) h6 ?_ ?_
+    · rw [hc]; exact okinj ((physA_eq _).symm.trans rfl)
+    · rw [hc, hp]; exact ptrA_of rfl
+  · refine ⟨fun p h => ?_, fun x y h => ?_, fun x h p hp => ?_⟩
+    · obtain ⟨h1, h2⟩ := free _ _ h
+      have ib := P.ibR; have kbR := P.kbR
+      change w1KA 1073741824#u64 2147483648#u64 128 now mt sl _ = none
+      unfold w1KA
+      rw [fl4Ptr_specPtr, if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+        if_neg (by rintro (h | h | h | h) <;> omega), if_neg (by unfold FrPg; omega)]
+      unfold bootKA
+      rw [if_neg (fun h => by rw [specPtr_eq_idleSc] at h; omega), if_neg, if_neg, if_neg]
+      · rintro ⟨q, ⟨j, hj, rfl⟩, h⟩
+        have := congrArg UScalar.val (specPtr_inj h)
+        rw [irqSlotA_val hK.fit hj] at this; omega
+      · rintro ⟨c, -, hc, h⟩
+        have := congrArg UScalar.val (specPtr_inj h)
+        rw [idleSA_val hL hc] at this; omega
+      · rintro ⟨c, hc, h⟩
+        have := congrArg UScalar.val (specPtr_inj h)
+        rw [idleTA_val' hL hc] at this; omega
+    · have := C.cdt x
+      change (w1SA 1073741824#u64 2147483648#u64 128 now mt sl).cdt x = _ at h
+      rw [this] at h; cases h
+    · obtain ⟨h1, -⟩ := free _ _ hp
+      change (w1SA 1073741824#u64 2147483648#u64 128 now mt sl).isOriginalCap x = true at h
+      rw [C.orig] at h
+      unfold w1OrigA at h
+      split_ifs at h with hx
+      rw [hx.1]
+      intro heq
+      have := congrArg UScalar.val (specPtr_inj heq)
+      rw [vRR] at this; omega
+  · intro u hu q b fi d hc
+    obtain ⟨-, -, rfl, -⟩ := w1_ut P hu hc
+    decide
+  · have no : ∀ u ∈ w1OS 1073741824#u64 2147483648#u64 128,
+        NoUnmCapA (capA bst (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) u) := by
+      intro u hu
+      rcases w1_capS P hu with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨i, -, -, -, h⟩ <;> rw [h]
+      · nounm
+      · exact capOf_noUnmA _ _
+      · exact capOf_noUnmA _ _
+      · exact capOf_noUnmA _ _
+      · nounm
+      · nounm
+    exact ⟨fun u hu p asid va hc => ((no u hu).1 p asid va hc).elim,
+      fun u hu p asid hc => ((no u hu).2 p asid hc).elim⟩
+  · refine ⟨fun q h => ?_, fun p h => ?_⟩
+    · rcases h with (h | ⟨_, h, -⟩) | ⟨_, h, -⟩ <;> exact (e _ h).elim
+    · rcases h with h | h | h <;> exact (e _ h).elim
+  · intro a h
+    obtain ⟨h1, h2⟩ := free _ _ h
+    exact userBytesA_ut uw h1 h2
+
+end
+
+end Fl4ProofsA64.P3
