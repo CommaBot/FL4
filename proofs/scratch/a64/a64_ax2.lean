@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2MakePool
 import Fl4ProofsA64.P1.S1aR2RetypeTop
 import Fl4ProofsA64.P1.S1aR2RetypePost
 import Fl4ProofsA64.P1.S1aR2RetypeEnd
@@ -7461,3 +7462,22 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEIPAtX
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIEAtX
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIEAtX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_loop0.free
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.restrict
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.heapOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.named
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.objKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.placed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.inside
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRestrict.granule
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.congrRoots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.zeroPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.zeroPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.fresh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.grow
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.pool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.caps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolAdded.offset
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.addPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolExactR2

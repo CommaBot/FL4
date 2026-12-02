@@ -958,6 +958,9 @@ import Fl4ProofsA64.P1.S1aR2RetypeEnd
 import Fl4ProofsA64.P1.S1aR2RetypeNew
 import Fl4ProofsA64.P1.S1aR2RetypePost
 import Fl4ProofsA64.P1.S1aR2RetypeTop
+import Fl4ProofsA64.P1.S1aR2Restrict
+import Fl4ProofsA64.P1.S1aR2AddPool
+import Fl4ProofsA64.P1.S1aR2MakePool
 import Fl4ProofsA64.P1.S1aR2Transport
 import Fl4ProofsA64.P1.S1aR2MapRoots
 import Fl4ProofsA64.P1.S1aR2MapWalk
