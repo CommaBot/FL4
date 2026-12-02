@@ -1199,3 +1199,4 @@ import Fl4ProofsA64.P3.SlotCoverageA
 import Fl4ProofsA64.P3.SlotCoverageBootA
 import Fl4ProofsA64.P3.TcbReadJointA
 import Fl4ProofsA64.P3.CancelSchedA
+import Fl4ProofsA64.P3.ScCancelYieldA
