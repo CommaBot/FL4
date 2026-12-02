@@ -174,11 +174,35 @@ theorem recv_run_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
   exact ⟨rfl, hnf, σ', hm, hR4.frame hP hf hv, hS5⟩
 
 open Fl4SpecA64 in
-/-- **`receive_from_sender` refines l4v `receive_ipc`'s `SendEP` arm** (x86 `receive_ipc_send_gen` /
-`receive_ipc_cfInactive_gen`): one spec outcome related (`EpStateRel ∧ SR`), the spec not failing. Both IPC buffers and
-a faulted or non-faulted sender (`hcase`); branches (`hbr`, case selectors): a non-call sender without fault on the
-current core runs; a call or faulted sender without a reply push becomes `Inactive`. -/
-theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
+/-- The receive-from-sender program after the sender's sporadic check. -/
+def recvSendAfterCheckA (s3 : S) (a : A) (t sd rv : U64) (dd : SenderPayload) : Result (S × A) := do
+  let ftype ← obj.Tcb.fault_type st sd s3
+  let inactive := do
+    let s4 ← sched.set_thread_state st s3 sd sched.TS_INACTIVE
+    ok (s4, a)
+  let push := do
+    let sc ← obj.Tcb.sc st sd s3
+    let donate ← if sc != 0#u64 then ok (ftype != fl4_abi.consts.fault.Timeout) else ok false
+    ipc.reply_push st ar s3 a sd t rv donate
+  let withReply := if rv != 0#u64 then push else inactive
+  let callTail := if dd.senderCanGrant then withReply else
+    if dd.senderCanGrantReply then withReply else inactive
+  if dd.senderIsCall then callTail
+  else if ftype != fl4_abi.consts.fault.NullFault then callTail
+  else
+    let s4 ← sched.set_thread_state st s3 sd sched.TS_RUNNING
+    let s5 ← sched.possible_switch_to st s4 sd
+    ok (s5, a)
+
+open Fl4SpecA64 in
+/-- The receive-from-sender program after transfer, beginning with the sender's sporadic check. -/
+def recvSendAfterTransferA (s2 : S) (a : A) (t sd rv : U64) (dd : SenderPayload) : Result (S × A) := do
+  let s3 ← endpoint.unblock_sporadic st s2 sd
+  recvSendAfterCheckA (st := st) (ar := ar) s3 a t sd rv dd
+
+open Fl4SpecA64 in
+/-- Share the dequeue and transfer with the endpoint reply-push proof. -/
+theorem receive_from_senderContA (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
@@ -190,19 +214,24 @@ theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
     (hk : σ.kheap (specPtr e) = some (.endpoint (.sendEP (specPtr sd :: q))))
     (hsh : th sd = some .tcb) {xs : Tcb} (hks : σ.kheap (specPtr sd) = some (.tcb xs))
     (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
-    (rv : U64) {rep : Option ObjRef} (hrv : optRef rv = rep)
+    (rv : U64)
     (hcase : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
       (xs.tcbFault = none ∧ (dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
         unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
       ∃ f, xs.tcbFault = some f ∧ FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f)
-    (hbr : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
-      (dd.senderIsCall = false ∧ xs.tcbFault = none ∧ L.mem s (affA sd) = L.cpu s) ∨
-      ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧
-        ((dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) ∨ rep = none))) :
-    endpoint.receive_from_sender st ar s a t e rv ⦃ r => r.2 = a ∧
-      ¬ (specRecvSendA (specPtr t) (specPtr e) rep (specPtr sd :: q) σ).2 ∧
-      ∃ σ', ((), σ') ∈ (specRecvSendA (specPtr t) (specPtr e) rep (specPtr sd :: q) σ).1 ∧
-        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+    {Post : S × A → Prop}
+    (hFinish : ∀ {s2 : S} {σ2 : State Unit} {dd : SenderPayload},
+      sd ∈ T → t ≠ sd → specPtr sd ≠ specPtr e →
+      xs.tcbState = .blockedOnSend (specPtr e) dd →
+      EpStateRel T E R Bf (L.mem s2) σ2 → SR s2 σ2 →
+      WritesIn st s s2 (EWrite T E R Bf) → EpStep σ σ2 →
+      σ2.kheap (specPtr sd) = some (.tcb xs) →
+      (∀ e' ∈ E, ∀ z, σ2.kheap (specPtr e') = some (.endpoint z) → specPtr sd ∉ z.epQueue) →
+      (doIpcTransfer (Z := Unit) (specPtr sd) (some (specPtr e)) dd.senderBadge dd.senderCanGrant (specPtr t)
+        (updK σ (specPtr e) (.endpoint (epDeq (.sendEP (specPtr sd :: q)) (specPtr sd)))) =
+        ({((), σ2)}, False)) →
+      recvSendAfterTransferA (st := st) (ar := ar) s2 a t sd rv dd ⦃ Post ⦄) :
+    endpoint.receive_from_sender st ar s a t e rv ⦃ Post ⦄ := by
   obtain ⟨-, xs0, hxs0, hq, hQ, hB⟩ := hR.at_ep he hk
   obtain ⟨sd', xs', rfl⟩ := List.exists_cons_of_ne_nil hxs0
   simp only [List.map_cons, List.cons.injEq] at hq
@@ -272,7 +301,7 @@ theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
     hkt1 hu1 hoff e bdg dd.senderCanGrant
     ((hcase _ _ hstd).imp id fun ⟨f, hf, hok⟩ => ⟨f, hf, FaultOKA.ewA hP hW1 hsT hok⟩) (some (specPtr e))) ?_
   rintro s2 ⟨σ2, hT, hpost⟩
-  obtain ⟨hR2, hS2, -, -, -, hfr2, x2, hkt2, -⟩ := hpost
+  obtain ⟨hR2, hS2, -, hW2, hE2, hfr2, x2, hkt2, -⟩ := hpost
   rw [hbb] at hT
   have hks2 : σ2.kheap (specPtr sd) = some (.tcb xs) := by rw [hfr2 _ (Ne.symm hts'), hks1]
   have hk1e : (updK σ (specPtr e) (.endpoint (epDeq (.sendEP (specPtr sd :: q)) (specPtr sd)))).kheap (specPtr e) =
@@ -284,6 +313,42 @@ theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
     intro e'' he'' z hz
     have hne : specPtr e'' ≠ specPtr t := by intro h; rw [h, hkt2] at hz; cases hz
     exact hq1 e'' he'' z (by rwa [hfr2 _ hne] at hz)
+  exact hFinish hsT hts hse hstd hR2 hS2 (WritesIn.ew hW1 hW2) (hE1.trans hE2) hks2 hq2 hT
+
+open Fl4SpecA64 in
+/-- **`receive_from_sender` refines l4v `receive_ipc`'s `SendEP` arm** (x86 `receive_ipc_send_gen` /
+`receive_ipc_cfInactive_gen`): one spec outcome related (`EpStateRel ∧ SR`), the spec not failing. Both IPC buffers and
+a faulted or non-faulted sender (`hcase`); branches (`hbr`, case selectors): a non-call sender without fault on the
+current core runs; a call or faulted sender without a reply push becomes `Inactive`. -/
+theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
+    (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
+    (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
+    (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
+    (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
+    {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hnb : tsCode xt.tcbState ≠ 4)
+    {e sd : U64} (he : e ∈ E) {q : List ObjRef}
+    (hk : σ.kheap (specPtr e) = some (.endpoint (.sendEP (specPtr sd :: q))))
+    (hsh : th sd = some .tcb) {xs : Tcb} (hks : σ.kheap (specPtr sd) = some (.tcb xs))
+    (hu : ∀ rp, ipcBufOfA true xt = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
+    (rv : U64) {rep : Option ObjRef} (hrv : optRef rv = rep)
+    (hcase : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (xs.tcbFault = none ∧ (dd.senderCanGrant = false ∨ ipcBufOfA false xs = none ∨
+        unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)) ∨
+      ∃ f, xs.tcbFault = some f ∧ FaultOKA (L := L) s sd (ipcBufOfA true xt) xs f)
+    (hbr : ∀ e' dd, xs.tcbState = .blockedOnSend e' dd →
+      (dd.senderIsCall = false ∧ xs.tcbFault = none ∧ L.mem s (affA sd) = L.cpu s) ∨
+      ((dd.senderIsCall = true ∨ xs.tcbFault ≠ none) ∧
+        ((dd.senderCanGrant = false ∧ dd.senderCanGrantReply = false) ∨ rep = none))) :
+    endpoint.receive_from_sender st ar s a t e rv ⦃ r => r.2 = a ∧
+      ¬ (specRecvSendA (specPtr t) (specPtr e) rep (specPtr sd :: q) σ).2 ∧
+      ∃ σ', ((), σ') ∈ (specRecvSendA (specPtr t) (specPtr e) rep (specPtr sd :: q) σ).1 ∧
+        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+  refine receive_from_senderContA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb
+    he hk hsh hks hu rv hcase ?_
+  intro s2 σ2 dd hsT hts hse hstd hR2 hS2 _ _ hks2 hq2 hT
+  unfold recvSendAfterTransferA recvSendAfterCheckA
   -- the sporadic unblock of the sender, still blocked
   have hnr : runnable xs.tcbState = false := by rw [hstd]; rfl
   refine WP.spec_bind (hO.unblockSporadic s2 σ2 sd xs hR2 hS2 hsT hks2 hnr

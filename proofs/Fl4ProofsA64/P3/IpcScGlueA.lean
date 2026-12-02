@@ -163,7 +163,7 @@ private theorem rescheduleKeepsUserMemory : KeepsUserMemory (rescheduleRequired 
       setSchedulerAction] <;>
     keep_user_memory
 
-private theorem switchKeepsUserMemory (t : ObjRef) : KeepsUserMemory (possibleSwitchTo (Z := Unit) t) := by
+theorem switchKeepsUserMemory (t : ObjRef) : KeepsUserMemory (possibleSwitchTo (Z := Unit) t) := by
   unfold possibleSwitchTo getTcbObjRef
   simp only [threadGet]
   keep_user_memory

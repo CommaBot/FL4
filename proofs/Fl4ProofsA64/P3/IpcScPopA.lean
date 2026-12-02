@@ -57,7 +57,7 @@ theorem setPrevZeroEq (s : S) (r : U64) :
   exact eq_of_spec_fd (WP.spec_mono (obj.Reply.set_prev.val s r 0#u64) (fun _ h => h.trans (by rfl)))
 
 /-- The final unlink, including the state write, leaves the IPC stack words. -/
-theorem unlinkReplyRelA {s : S} {σ : State Unit} {stack : U64 → List U64}
+theorem unlinkReplyRelFrameA {s : S} {σ : State Unit} {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
     (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
     (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack) {t r : U64} (ht : t ∈ Z.T) (hr : r ∈ R)
@@ -70,7 +70,9 @@ theorem unlinkReplyRelA {s : S} {σ : State Unit} {stack : U64 → List U64}
     ipc.reply_unlink st s r t ⦃ s' => ∃ σ',
       replyUnlinkTcb (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ')}, False) ∧
       SchedSRA st Z m κ s' σ' ∧ EpStateRel Z.T E R Bf (L.mem s') σ' ∧
-      ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack ∧ ReplyIsolatedA (L.mem s') Z.C stack r ⦄ := by
+      ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack ∧ ReplyIsolatedA (L.mem s') Z.C stack r ∧
+      (∀ u ∈ Z.T, L.mem s' (core.num.U64.wrapping_add u 3664#u64) =
+        L.mem s (core.num.U64.wrapping_add u 3664#u64)) ⦄ := by
   have hrt : specPtr r ≠ specPtr t := by intro e; rw [e, hk] at hkr; cases hkr
   have hta := PE.tcb t ht
   have hra := (a_rtcb PE hr).1
@@ -118,7 +120,7 @@ theorem unlinkReplyRelA {s : S} {σ : State Unit} {stack : U64 → List U64}
           (fun h => replyLinkOffEp H.toSchedSRN P PE hq hlo hhi (EWrite.foot h)))
     exact ⟨keep _ ha (by omega) (by omega), keep _ hb (by omega) (by omega)⟩
   refine ⟨stsAct σ2 (specPtr t), unlinkTcbSpecA hk hkr hback hblock, H3, ep3, HS.frame hlinks ?_ ?_,
-    hi.1, (hlinks r hr).1.trans hi.2.1, (hlinks r hr).2.trans hi.2.2⟩
+    ⟨hi.1, (hlinks r hr).1.trans hi.2.1, (hlinks r hr).2.trans hi.2.2⟩, ?_⟩
   · intro c hc y n hy
     have h1 : scNameA m c ≠ specPtr t := by intro e; rw [e, hk] at hy; cases hy
     have h2 : scNameA m c ≠ specPtr r := by intro e; rw [e, hkr] at hy; cases hy
@@ -135,6 +137,32 @@ theorem unlinkReplyRelA {s : S} {σ : State Unit} {stack : U64 → List U64}
       exact ⟨xr, hkr, rfl⟩
     · rw [Function.update_of_ne (fun ep => e (specPtr_inj ep))] at hy
       exact ⟨y, hy, rfl⟩
+
+  · intro u hu
+    have aligned : Aligned (core.num.U64.wrapping_add u 3664#u64) :=
+      field_aligned (K := 3664#u64) (PE.tcb u hu) (by decide) (by decide)
+    have off : ¬ EWrite Z.T E R Bf (core.num.U64.wrapping_add u 3664#u64) :=
+      not_ew_offA PE hu (K := 3664#u64) (by decide) (by change ¬ TWOffN 3664; unfold TWOffN; omega) (by decide) (by decide)
+    exact (hwa.mem_eq aligned (fun e => vcpuWordOffMcsA H2.toSchedSRN hu (e ▸ swAction H2))).trans
+      ((WritesIn.ew hw1 hw2).mem_eq aligned off)
+
+/-- Unlink a detached reply and retain the endpoint, scheduler, and stack relations. -/
+theorem unlinkReplyRelA {s : S} {σ : State Unit} {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack) {t r : U64} (ht : t ∈ Z.T) (hr : r ∈ R)
+    (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    {x : Tcb} {xr : Reply} (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (hkr : σ.kheap (specPtr r) = some (.reply xr)) (hback : xr.replyTcb = some (specPtr t))
+    (hblock : x.tcbState = .blockedOnReply (specPtr r) ∨
+      ∃ ep d, x.tcbState = .blockedOnReceive ep (some (specPtr r)) d)
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) :
+    ipc.reply_unlink st s r t ⦃ s' => ∃ σ',
+      replyUnlinkTcb (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ')}, False) ∧
+      SchedSRA st Z m κ s' σ' ∧ EpStateRel Z.T E R Bf (L.mem s') σ' ∧
+      ReplyStackRelA (L.mem s') R Z.C σ' (scNameA m) stack ∧ ReplyIsolatedA (L.mem s') Z.C stack r ⦄ :=
+  WP.spec_mono (unlinkReplyRelFrameA H P PE HE HS ht hr hi hk hkr hback hblock hq)
+    fun _ ⟨σ', h, H', HE', HS', hi', _⟩ => ⟨σ', h, H', HE', HS', hi'⟩
 
 end Store
 end

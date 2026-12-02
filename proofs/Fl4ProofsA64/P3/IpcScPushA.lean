@@ -762,15 +762,14 @@ theorem bindReplyLinksA {s : S} {σ : State Unit} {stack : U64 → List U64}
 affinity. This makes migration a no-op. See `endpoint.rs:167–182`,
 `ipc.rs:167–181`, `schedcontext.rs:65–78` and seL4 `schedcontext.c:320`.
 -/
-theorem replyPushDonateTailA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+theorem replyPushDonateTailViewA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
     (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
-    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
-    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack) {sc r f d : U64}
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ) (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {sc r f d : U64}
     (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
     (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hfd : f ≠ d) (hfs : L.mem s (scA f) = sc)
     (hd0 : L.mem s (scA d) = 0#u64) (hfon : L.mem s (affA f) = L.cpu s)
-    (hmig : L.mem s (affA d) = L.mem s (scCoreA sc))
-    (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hmig : L.mem s (affA d) = L.mem s (scCoreA sc)) (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
     (hni : NotIdleScA m (scNameA m sc)) (hQ : NotQueued σ (specPtr f))
     (hpost : ∀ σ', ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
       schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) → RelIfBoundSc σ' (specPtr d)) :
@@ -779,7 +778,7 @@ theorem replyPushDonateTailA {s : S} {σ : State Unit} (a : A) {stack : U64 → 
         ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
           schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) ∧
         IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
-        ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ⦄ := by
+        ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ∧ KView σ σ' ⦄ := by
   refine WP.spec_bind (bindReplyLinksA H P PE HE HS hc hr hi) ?_
   rintro s1 ⟨x, n, hk, hbind, H1, E1, S1, V1⟩
   obtain ⟨xf, hxf, ef⟩ := H.sch.tcb f hf
@@ -843,7 +842,7 @@ theorem replyPushDonateTailA {s : S} {σ : State Unit} (a : A) {stack : U64 → 
       (bindStA σ (scNameA m sc) x n (specPtr r))).1 := by rw [hD]; exact Set.mem_singleton _
   obtain ⟨FW, KW⟩ := epFrameOfMcsA H1.toSchedSRN P F
     (schedContextDonateKeepsUserMemory _ _ _ _ hRes)
-  refine ⟨hArch, σ', specAll, ⟨Q', Z.R, HB.toA (hpost σ' specAll)⟩, E1.frame PE FW KW, ?_⟩
+  refine ⟨hArch, σ', specAll, ⟨Q', Z.R, HB.toA (hpost σ' specAll)⟩, E1.frame PE FW KW, ?_, (bindStA_epView hk (specPtr r)).trans KW⟩
   refine S1.frame ?_ (fun q _ y k hq => ?_) ?_
   · intro q hq
     have hn := replyNextPlaceA (Z := Z) PE hq
@@ -861,6 +860,28 @@ theorem replyPushDonateTailA {s : S} {σ : State Unit} (a : A) {stack : U64 → 
     cases hky
     exact ⟨_, hkq, rfl⟩
 
+
+/-- Finish a migration-free donating reply push after the caller block. -/
+theorem replyPushDonateTailA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack) {sc r f d : U64}
+    (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hfd : f ≠ d) (hfs : L.mem s (scA f) = sc)
+    (hd0 : L.mem s (scA d) = 0#u64) (hfon : L.mem s (affA f) = L.cpu s)
+    (hmig : L.mem s (affA d) = L.mem s (scCoreA sc))
+    (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hni : NotIdleScA m (scNameA m sc)) (hQ : NotQueued σ (specPtr f))
+    (hpost : ∀ σ', ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
+      schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) → RelIfBoundSc σ' (specPtr d)) :
+    (do let s1 ← replyBindProgramA (st := st) s sc r; schedcontext.donate st ar s1 a sc d) ⦃ out =>
+      out.2 = a ∧ ∃ σ',
+        ((bindScReply (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
+          schedContextDonate (scNameA m sc) (specPtr d)) σ = ({((), σ')}, False) ∧
+        IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
+        ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ⦄ :=
+  WP.spec_mono (replyPushDonateTailViewA a H P PE HE HS hc hsc0 hr hi hf hd hfd hfs hd0 hfon hmig hV hni hQ hpost)
+    fun _ ⟨ha, σ', h, H', E', S', _⟩ => ⟨ha, σ', h, H', E', S'⟩
 
 end Store
 

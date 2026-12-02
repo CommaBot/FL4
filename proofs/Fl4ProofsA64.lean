@@ -1056,3 +1056,12 @@ import Fl4ProofsA64.P3.IpcScRemoveA
 import Fl4ProofsA64.P3.IpcScRemoveCutA
 import Fl4ProofsA64.P3.IpcScRemoveTopA
 import Fl4ProofsA64.P3.IpcScBootA
+import Fl4ProofsA64.P3.IpcScEndpointFrameA
+import Fl4ProofsA64.P3.IpcScEndpointPushSpecA
+import Fl4ProofsA64.P3.IpcScEndpointPushProgramA
+import Fl4ProofsA64.P3.IpcScEndpointRefillA
+import Fl4ProofsA64.P3.IpcScRecvPushA
+import Fl4ProofsA64.P3.IpcScSendRunningA
+import Fl4ProofsA64.P3.IpcScSendSwitchA
+import Fl4ProofsA64.P3.IpcScSendWakeA
+import Fl4ProofsA64.P3.IpcScSendPushA
