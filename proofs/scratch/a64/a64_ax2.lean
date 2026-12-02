@@ -489,6 +489,7 @@ import Fl4ProofsA64.P1.S1aR2UnmapS2
 import Fl4ProofsA64.P1.S1aR2UnmapRoute
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
+import Fl4ProofsA64.P1.S1aR2UnmapPost
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -7184,3 +7185,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyPageTableParent1
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyPageTableParent2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.ept.geom.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofClearedPageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapMappedExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.toStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.toStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedInvariant
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tableWordsNe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.zero

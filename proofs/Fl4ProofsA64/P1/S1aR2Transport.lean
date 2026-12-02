@@ -115,11 +115,11 @@ theorem S1aPathBacking.shrink (h : S1aPathBacking st H OS Pp Tb Te Lv Re bits n 
       · exact ((by decide : (0#u64 &&& 3#u64) ≠ 3#u64) impossible).elim
       · exact ((by decide : (0#u64 &&& 3#u64) ≠ 1#u64) impossible).elim
 
-/-- Exact pool-cap links survive when the table, its pool words, and its caps stay fixed. -/
-theorem S1aPoolCaps.keep (h : S1aPoolCaps st H OS Pt Pp s)
+/-- Exact pool-cap links survive when the ASID table and caps stay fixed and pool entries only clear. -/
+theorem S1aPoolCaps.zero (h : S1aPoolCaps st H OS Pt Pp s)
     (table : TabKeep st s s')
     (poolWord : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
-      L.mem s' (wa p o) = L.mem s (wa p o))
+      L.mem s' (wa p o) = L.mem s (wa p o) ∨ L.mem s' (wa p o) = 0#u64)
     (cap : ∀ x ∈ OS, ∀ p a, capA st s' x = .AsidPool p a ↔ capA st s x = .AsidPool p a) :
     S1aPoolCaps st H OS Pt Pp s' where
   present i hi p word nz := by
@@ -130,7 +130,16 @@ theorem S1aPoolCaps.keep (h : S1aPoolCaps st H OS Pt Pp s)
     exact ⟨i, hi, low, nz, (table.2 i).trans word⟩
   index i j p hi hj nz wi wj :=
     h.index i j p hi hj nz ((table.2 i).symm.trans wi) ((table.2 j).symm.trans wj)
-  noZero raw entry := h.noZero raw (entry.back table.toDel (fun p hp o ho al => Or.inl (poolWord p hp o ho al)))
+  noZero raw entry := h.noZero raw (entry.back table.toDel poolWord)
+
+/-- Exact pool-cap links survive when the table, its pool words, and its caps stay fixed. -/
+theorem S1aPoolCaps.keep (h : S1aPoolCaps st H OS Pt Pp s)
+    (table : TabKeep st s s')
+    (poolWord : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o))
+    (cap : ∀ x ∈ OS, ∀ p a, capA st s' x = .AsidPool p a ↔ capA st s x = .AsidPool p a) :
+    S1aPoolCaps st H OS Pt Pp s' :=
+  h.zero table (fun p hp o ho al => Or.inl (poolWord p hp o ho al)) cap
 
 /-- Root slots are preserved when old root capabilities survive and the relevant
 words are kept or cleared. The surviving slots may have moved or been removed. -/

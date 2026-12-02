@@ -868,3 +868,11 @@ Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyStage2
 Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyPageTableParent1
 Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyPageTableParent2
 Fl4ProofsA64.P1.W7.R.ST.ept.geom.exact
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofClearedPageTable
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapMappedExactR2
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedExactR2
+Fl4ProofsA64.P1.W7.R.ST.S1aPath.toStage1
+Fl4ProofsA64.P1.W7.R.ST.S1aPath.toStage2
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedInvariant
+Fl4ProofsA64.P1.W7.R.ST.tableWordsNe
+Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.zero

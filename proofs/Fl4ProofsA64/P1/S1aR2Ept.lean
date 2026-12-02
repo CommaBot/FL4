@@ -146,7 +146,7 @@ private theorem vsCapObject {x p : U64} {size : Nat}
     rw [eq]
     exact ⟨RngKeyA.ept _ _ _ _ _, ptrA_ept _ _ _ _ _, by change 19 ≠ 21; decide⟩
 
-private theorem tableWordsNe (heap : HeapOK H) {p q o o' : U64} {z z' : Nat}
+theorem tableWordsNe (heap : HeapOK H) {p q o o' : U64} {z z' : Nat}
     (hp : H p = some (.other z)) (hq : H q = some (.other z')) (ne : p ≠ q)
     (lo : o.val < 2 ^ z) (lo' : o'.val < 2 ^ z') :
     wa p o ≠ wa q o' := by

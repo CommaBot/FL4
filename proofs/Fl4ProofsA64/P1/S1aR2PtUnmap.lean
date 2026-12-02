@@ -111,29 +111,43 @@ variable
   (pt : PtCap st Pt OS s) (ept : EptPlaced st H OS Pt s)
 include h place I D P cap pt ept
 
-/-- PageTableUnmap on an already unmapped cap preserves the complete R2 witness. -/
-theorem vspace.decode_page_table.unmapUnmappedR2 (a : A) (len buf : U64) :
+omit h place pt ept in
+/-- An already unmapped PageTable decoder keeps VSpace memory and rewrites
+only the invoked capability when it restarts the caller. -/
+theorem vspace.decode_page_table.unmapUnmappedInvariant {Inv : S → Prop}
+    (entry : Inv s)
+    (reset : ∀ q, L.ksb q = L.ksb s → VsKeep st (L.ksb s) Pt s q →
+      capA st q slot = .PageTable ptr false 0#u64 0#u64 →
+      (∀ x ∈ OS, x ≠ slot → capA st q x = capA st s x) → Inv q)
+    (a : A) (len buf : U64) :
     vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap len slot (.PageTable ptr false asid va)
-      buf extra ⦃ _ q _ => S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
+      buf extra ⦃ _ q _ => Inv q ⦄ := by
   have queues := D.bxi.1.choose_spec.choose_spec
   unfold vspace.decode_page_table
   rw [cur_thread_ok, bind_ok]
   dsimp only
   rw [if_pos rfl]
   refine WP.spec_bind (P0.cdt.is_final_capability.p0 st s slot L.total) fun final _ => ?_
-  refine spec_ite (fun _ => ?_) (fun _ => (WP.spec_ok _).2 h)
+  refine spec_ite (fun _ => ?_) (fun _ => (WP.spec_ok _).2 entry)
   refine WP.spec_bind (stt_vk I.del.vr queues queues.curT) fun q ⟨w, frame⟩ => ?_
   simp only [Bool.false_eq_true, if_false, bind_ok, uncurry_apply_pair]
   refine WP.spec_bind (set_cap_ptu I.del.vr P.os P.src (canon_pt cap) q) fun out ⟨same, kept, written, base⟩ => ?_
-  have oldCap := okinj ((capA_eq s slot).symm.trans cap)
   have newCap := okinj ((capA_eq out slot).symm.trans written)
   have others : ∀ x ∈ OS, x ≠ slot → capA st out x = capA st s x := by
     intro x hx ne
     have keep := (kept x hx ne).trans (stt_capk P.os queues queues.curT w x hx)
     rw [capA_eq, capA_eq] at keep
     exact okinj keep
-  exact (WP.spec_ok _).2 (h.resetUnmappedPageTable place (base.trans w.1) (frame.trans same)
-    (ept.unmZ h P.heap pt) oldCap newCap others)
+  exact (WP.spec_ok _).2 (reset out (base.trans w.1) (frame.trans same) newCap others)
+
+/-- PageTableUnmap on an already unmapped cap preserves the lookup and typing core of R2. -/
+theorem vspace.decode_page_table.unmapUnmappedR2 (a : A) (len buf : U64) :
+    vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap len slot (.PageTable ptr false asid va)
+      buf extra ⦃ _ q _ => S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
+  have oldCap := okinj ((capA_eq s slot).symm.trans cap)
+  exact vspace.decode_page_table.unmapUnmappedInvariant I D P cap h
+    (fun _ base mem newCap others => h.resetUnmappedPageTable place base mem
+      (ept.unmZ h P.heap pt) oldCap newCap others) a len buf
 
 /-- The unmapped PageTableUnmap case reaches the R2 post at syscall dispatch. -/
 theorem syscall.decode_invocation.unmapUnmappedR2 (a : A) (len : U64) (blk call don fp : Bool) (buf : U64) :
@@ -259,10 +273,12 @@ theorem S1aR2Core.clearMappedPageTable {slot ptr asid va : U64}
 
 /-- The exact post of a final mapped PageTable unmap. -/
 structure S1aPageTableClear (st : machine.Store S) [L : LawfulStore st]
-    (H : Heap) (OS Pt Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat)
+    (H : Heap) (OS Pt Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat)
     (s out : S) (slot ptr : U64) : Prop where
   lookup : VsLk st H OS Pp Tb Te Kt Lv Re bits out
-  table : TabKeepOrZero st s out
+  table : TabKeep st s out
+  headers : HrW st Hr s out
+  finality : ∀ y ∈ OS, y ≠ slot → ¬ NmC st y ptr s
   memory : VsZ st (L.ksb s) Pt s out
   cap : capA st out slot = .PageTable ptr false 0#u64 0#u64
   other : ∀ x ∈ OS, x ≠ slot → capA st out x = capA st s x
@@ -286,9 +302,11 @@ theorem vspace.decode_page_table.unmapMappedEffect {A : Type _} {ar : machine.Ar
     (cap : obj.Slot.cap st slot s = ok (.PageTable ptr true asid va))
     (pt : PtCap st Pt OS s) (ept : EptPlaced st H OS Pt s)
     (objects : PtObjects st H OS s) (high : HvObjects st H OS s)
+    (headerObjects : ∀ r ∈ Hr, H r = some (.other 13))
+    (ptKs : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b)
     (a : A) (len buf : U64) :
     vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap len slot (.PageTable ptr true asid va)
-      buf extra ⦃ _ q _ => q = s ∨ S1aPageTableClear st H OS Pt Pp Tb Te Kt Lv Re bits s q slot ptr ⦄ := by
+      buf extra ⦃ _ q _ => q = s ∨ S1aPageTableClear st H OS Pt Pp Tb Hr Te Kt Lv Re bits s q slot ptr ⦄ := by
   have vr := I.del.vr
   have queues := D.bxi.1.choose_spec.choose_spec
   have oldCap := okinj ((capA_eq s slot).symm.trans cap)
@@ -349,9 +367,9 @@ theorem vspace.decode_page_table.unmapMappedEffect {A : Type _} {ar : machine.Ar
   subst qz
   simp only [bind_ok, uncurry_apply_pair]
   refine WP.spec_bind (set_cap_ptu vr P.os P.src (canon_pt cap) _) fun out ⟨keep, others, written, kout⟩ => ?_
-  have zeroWrites : WritesIn st m (L.zr m ptr 4096#u64) (VsR (L.ksb s) Pt) :=
+  have zeroWrites : WritesIn st m (L.zr m ptr 4096#u64) (PtW Pt) :=
     ⟨L.ksb_zr _ _ _, L.cpu_zr _ _ _, fun b hb hn => zr_ptw ptrAligned fits hb
-      (fun ⟨o, ho, al, addr⟩ => hn (Or.inl ⟨ptr, ptrPlaced, o, ho, al, addr⟩))⟩
+      (fun ⟨o, ho, al, addr⟩ => hn ⟨ptr, ptrPlaced, o, ho, al, addr⟩)⟩
   have baseOut := kout.trans ((L.ksb_zr _ _ _).trans baseM)
   have after : VsZ st (L.ksb s) Pt m out := (zr_vsz vr.al ptrAligned fits).trans keep.vsz
   have afterM : VsZ st (L.ksb m) Pt m out := by rw [baseM]; exact after
@@ -366,7 +384,7 @@ theorem vspace.decode_page_table.unmapMappedEffect {A : Type _} {ar : machine.Ar
     exact post _ (Or.inr (asW_at (L.ksb s) j))⟩
   have keptCaps : ∀ x ∈ OS, x ≠ slot → capA st out x = capA st s x := by
     intro x hx different
-    have eq := (others x hx different).trans ((capk_vsr vr P.os zeroWrites x hx).trans (beforeZero x hx))
+    have eq := (others x hx different).trans ((capk_vsr vr P.os (zeroWrites.mono fun _ hw => Or.inl hw) x hx).trans (beforeZero x hx))
     rw [capA_eq, capA_eq] at eq
     exact okinj eq
   have newCap := okinj ((capA_eq out slot).symm.trans written)
@@ -379,7 +397,26 @@ theorem vspace.decode_page_table.unmapMappedEffect {A : Type _} {ar : machine.Ar
     exact zr_ptw0 ptrAligned fits ho al
   have lookup := h.clearMappedPageTable place tab post unmapped absent1 absent2
     pageObject oldCap newCap keptCaps (MapV.notOfFinalPageTable P.heap high kinds P.src oldCap pageObject uniqueCap) empty
-  exact (WP.spec_ok _).2 (Or.inr ⟨lookup, tab, post, newCap, keptCaps, absent1, absent2, empty⟩)
+  have asids : TabKeep st s out := ⟨baseOut, fun i => by
+    rw [baseOut]
+    have wi := asW_at (L.ksb s) i
+    have ow := vr.al _ (Or.inr wi)
+    exact (keep _ (Or.inr wi)).trans
+      ((zeroWrites.mem_eq ow (fun p => ptKs _ p wi)).trans
+        ((writesM.mem_eq ow (fun p => ptKs _ p wi)).trans (frame _ (Or.inr wi))))⟩
+  have headers : HrW st Hr s out := by
+    intro r hr
+    have placeWord : PtW Pt (wa r 4088#u64) :=
+      ⟨r, place.tables (place.high.sub hr), 4088#u64, by decide, by decide, rfl⟩
+    have obj := headerObjects r hr
+    have distinct : r ≠ ptr := by rintro rfl; rw [pageObject] at obj; cases obj
+    have outside : ¬ ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ wa r 4088#u64 = wa ptr o := by
+      rintro ⟨o, ho, _, eq⟩
+      exact tableWordsNe P.heap obj pageObject distinct (by decide) ho eq
+    exact (keep _ (Or.inl placeWord)).trans
+      ((zr_ptw ptrAligned fits (vr.al _ (Or.inl placeWord)) outside).trans
+        ((highKeep r hr).trans (frame _ (Or.inl placeWord))))
+  exact (WP.spec_ok _).2 (Or.inr ⟨lookup, asids, headers, uniqueCap, post, newCap, keptCaps, absent1, absent2, empty⟩)
 
 
 end mapped

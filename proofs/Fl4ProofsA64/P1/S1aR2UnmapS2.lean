@@ -203,4 +203,25 @@ theorem S1aPath.unmapFind2 (p : S1aPath st Pp n s 1#u64 asid sh base table)
   rw [ite_eq_left next] at found
   exact ⟨r, first, g, start, walk.trans found⟩
 
+/-- Every exact IPA path is also a raw Stage-2 reach. -/
+theorem S1aPath.toStage2 {bits : U64 → Nat} (p : S1aPath st Pp n s 1#u64 asid sh base table)
+    (typed : ∀ k b t, S1aPath st Pp n s 1#u64 asid k b t →
+      k = 12 + 9 * Re t ∧ s1aTableWidth 1#u64 n k ≤ 2 ^ bits t) :
+    S2Reach st (PoolSet st Pp s) Re bits s table := by
+  generalize stage : (1#u64 : U64) = k at p typed
+  induction p with
+  | native => cases stage
+  | high => cases stage
+  | @stage2 a raw entry kind =>
+    obtain ⟨_, o, _, ho, al, _, pool, hp, _, word, _⟩ := entry
+    subst_vars
+    exact .root hp ho al kind
+  | @child k a t o sh base path deep width aligned range edge ih =>
+    subst k
+    obtain ⟨depth, size⟩ := typed _ _ _ path
+    have maskSame : ept.ADDR_MASK = vspace.ADDR_MASK := UScalar.eq_of_val_eq (by
+      simp only [P0.Consts.ept.ADDR_MASK.val_eq, P0.Consts.vspace.ADDR_MASK.val_eq])
+    rw [← maskSame]
+    exact .step (ih rfl typed) (by omega) (lt_of_lt_of_le width size) aligned edge
+
 end Fl4ProofsA64.P1.W7.R.ST

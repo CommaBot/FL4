@@ -137,4 +137,27 @@ theorem S1aPath.unmapFind1 (p : S1aPath st Pp n s tag asid sh base table)
   rw [ite_eq_left next] at found
   exact ⟨r, t0, sh0, l0, start, walk.trans found⟩
 
+/-- Every native or HighVSpace user path is also a raw Stage-1 reach. -/
+theorem S1aPath.toStage1 (p : S1aPath st Pp n s tag asid sh base table)
+    (stage : tag ≠ 1#u64)
+    (typed : ∀ k b t, S1aPath st Pp n s tag asid k b t → k + 9 * Lv t = 39)
+    (highLevel : ∀ a raw, ActiveAsidRoot st Pp s a raw → (raw &&& 3#u64) = 2#u64 →
+      Lv (raw &&& ~~~3#u64) = 0) :
+    VsReach st (PoolSet st Pp s) ∅ Lv s table := by
+  induction p with
+  | native entry kind =>
+    obtain ⟨_, o, _, ho, al, _, pool, hp, _, word, nz⟩ := entry
+    subst_vars
+    exact .root0 hp ho al nz kind
+  | @high a raw entry kind valid =>
+    have rootLevel := highLevel a raw entry kind
+    obtain ⟨_, o, _, ho, al, _, pool, hp, _, word, _⟩ := entry
+    subst_vars
+    exact .step (.root2 hp ho al kind) (by omega) (by decide) (by decide) valid
+  | stage2 => exact (stage rfl).elim
+  | @child k a t o sh base path deep width aligned range edge ih =>
+    have depth := typed _ _ _ path
+    have bound := lt_of_lt_of_le width (stage1Width stage sh)
+    exact .step (ih stage typed) (by omega) bound aligned edge
+
 end Fl4ProofsA64.P1.W7.R.ST
