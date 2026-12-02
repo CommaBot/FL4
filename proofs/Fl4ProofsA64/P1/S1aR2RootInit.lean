@@ -119,21 +119,6 @@ private theorem highPrivateWord {p o : U64} (fit : p.val + 8192 ≤ 2 ^ 64) (bou
   have part := rootWordVal fit (by decide : (4096#u64 : U64).val < 8192)
   rw [rootWordVal (limit := 4096) (by rw [part, off]; omega) bound, part, off]
 
-/-- The HighVSpace initializer leaves the zeroed private granule intact. -/
-theorem vspace.init_high_vspace.rootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
-    (s : S) (a : A) {p : U64} (al : p.val % 8 = 0) (fit : p.val + 8192 ≤ 2 ^ 64)
-    (header : S1aRootZero st s p (· < 4088))
-    (privateZero : S1aRootZero st s (wa p 4096#u64) s1aHighUnused) :
-    vspace.init_high_vspace st ar s a p ⦃ out =>
-      S1aHighCopies st Kt out.1 p ∧ S1aRootZero st out.1 (wa p 4096#u64) s1aHighUnused ⦄ := by
-  refine WP.spec_mono (WP.spec_and (vspace.init_high_vspace.copies hA K s a al (by omega) header)
-    (vspace.init_high_vspace.win hA s a al (by omega))) fun out ⟨copies, write⟩ => ⟨copies, ?_⟩
-  intro o bound oa
-  have address := highPrivateWord fit bound.1
-  rw [write.mem_eq (by unfold Aligned; rw [address]; omega)
-    (by simp only [InWin, address]; omega)]
-  exact privateZero o bound oa
-
 private theorem highPrivateAddress {p : U64} (canon : CapRt.Canonical p)
     (al : p.val % 8192 = 0) (fits : p.val + 8192 ≤ 2 ^ 64) :
     CapRt.Canonical (wa p 4096#u64) ∧ (wa p 4096#u64).val % 4096 = 0 := by
@@ -197,15 +182,30 @@ theorem vspace.init_high_vspace.privateEmpty (hA : P0.ArchTotal ar) (s : S) (a :
   exact (writes.mem_eq (by unfold Aligned; rw [address]; omega) (by simp only [InWin, address]; omega)).trans
     (empty o bound oa)
 
-set_option maxHeartbeats 2000000 in
-/-- The type-14 initializer establishes the two HighVSpace root-slot clauses. -/
-theorem create_object.highRootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
-    (s : S) (a : A) (nt p us : U64) (high : nt.val = 14)
-    (al : p.val % 8 = 0) (fit : p.val + 8192 ≤ 2 ^ 64)
+/-- A newly initialized HighVSpace root: copied kernel edges, the private link and an empty private granule. -/
+def S1aHighInit (st : machine.Store S) [L : LawfulStore st] (Kt : Set U64) (s : S) (p : U64) : Prop :=
+  S1aHighCopies st Kt s p ∧
+    wa (L.mem s (wa p 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE = wa p 4096#u64 ∧
+    S1aRootZero st s (wa p 4096#u64) (· < 4096)
+
+/-- The HighVSpace initializer establishes all three clauses on a zeroed, aligned root. -/
+theorem vspace.init_high_vspace.rootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
+    (s : S) (a : A) {p : U64} (canon : CapRt.Canonical p) (al : p.val % 8192 = 0) (fit : p.val + 8192 ≤ 2 ^ 64)
     (header : S1aRootZero st s p (· < 4088))
-    (privateZero : S1aRootZero st s (wa p 4096#u64) s1aHighUnused) :
-    objects.create_object st ar s a nt p us false ⦃ out =>
-      S1aHighCopies st Kt out.2.1 p ∧ S1aRootZero st out.2.1 (wa p 4096#u64) s1aHighUnused ⦄ := by
+    (privateZero : S1aRootZero st s (wa p 4096#u64) (· < 4096)) :
+    vspace.init_high_vspace st ar s a p ⦃ out => S1aHighInit st Kt out.1 p ⦄ :=
+  WP.spec_and (vspace.init_high_vspace.copies hA K s a (by omega) (by omega) header)
+    (WP.spec_and (vspace.init_high_vspace.privateLink hA s a canon al fit)
+      (vspace.init_high_vspace.privateEmpty hA s a (by omega) fit privateZero))
+
+set_option maxHeartbeats 2000000 in
+/-- The type-14 initializer establishes `S1aHighInit`. -/
+theorem create_object.highRootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
+    (s : S) (a : A) (nt p us : U64) (high : nt.val = 14) (canon : CapRt.Canonical p)
+    (al : p.val % 8192 = 0) (fit : p.val + 8192 ≤ 2 ^ 64)
+    (header : S1aRootZero st s p (· < 4088))
+    (privateZero : S1aRootZero st s (wa p 4096#u64) (· < 4096)) :
+    objects.create_object st ar s a nt p us false ⦃ out => S1aHighInit st Kt out.2.1 p ⦄ := by
   obtain rfl : nt = 14#u64 := UScalar.eq_of_val_eq (by simp [high])
   unfold objects.create_object objects.create_arch_object
   simp (config := { decide := true }) only [fl4_abi.consts.object.Tcb, fl4_abi.consts.object.Endpoint,
@@ -213,28 +213,25 @@ theorem create_object.highRootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
     fl4_abi.consts.object.SchedContext, fl4_abi.consts.object.Reply, fl4_abi.consts.object.ArmPageTable,
     fl4_abi.consts.object.ArmVSpace, fl4_abi.consts.object.ArmVcpu, fl4_abi.consts.object.ArmStage2VSpace,
     fl4_abi.consts.object.ArmHighVSpace, ↓reduceIte, ite_true, ite_false]
-  refine WP.spec_bind (vspace.init_high_vspace.rootSlots hA K s a al fit header privateZero) ?_
+  refine WP.spec_bind (vspace.init_high_vspace.rootSlots hA K s a canon al fit header privateZero) ?_
   rintro ⟨q, a'⟩ h
   exact (WP.spec_ok _).2 h
 
 private theorem highSlotsCongr {s q : S} {p : U64}
-    (keep : ∀ o : U64, o.val < 4088 → o.val % 8 = 0 → L.mem q (wa p o) = L.mem s (wa p o))
-    (keepPrivate : ∀ o : U64, s1aHighUnused o.val → o.val % 8 = 0 →
+    (keep : ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa p o) = L.mem s (wa p o))
+    (keepPrivate : ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
       L.mem q (wa (wa p 4096#u64) o) = L.mem s (wa (wa p 4096#u64) o))
-    (h : S1aHighCopies st Kt s p ∧ S1aRootZero st s (wa p 4096#u64) s1aHighUnused) :
-    S1aHighCopies st Kt q p ∧ S1aRootZero st q (wa p 4096#u64) s1aHighUnused := by
-  constructor
-  · intro o bound al edge
-    rw [keep o bound al] at edge ⊢
+    (h : S1aHighInit st Kt s p) : S1aHighInit st Kt q p := by
+  refine ⟨fun o bound al edge => ?_, ?_, fun o bound al => (keepPrivate o bound al).trans (h.2.2 o bound al)⟩
+  · rw [keep o (by omega) al] at edge ⊢
     exact h.1 o bound al edge
-  · intro o bound al
-    exact (keepPrivate o bound al).trans (h.2 o bound al)
+  · rw [keep 4088#u64 (by decide) (by decide)]
+    exact h.2.1
 
 /-- The initialized HighVSpace objects of the first `j` batch positions. -/
 def S1aHighBatch (st : machine.Store S) [L : LawfulStore st] (Kt : Set U64)
     (s : S) (base size : U64) (j : Nat) : Prop :=
-  ∀ i < j, S1aHighCopies st Kt s (bjA base size i) ∧
-    S1aRootZero st s (wa (bjA base size i) 4096#u64) s1aHighUnused
+  ∀ i < j, S1aHighInit st Kt s (bjA base size i)
 
 private theorem highBatchAddr {base size : U64} {count n : Nat} (hsize : size.val = 13)
     (bound : n < count) (al : base.val % 8 = 0)
@@ -248,6 +245,7 @@ private theorem highBatchAddr {base size : U64} {count n : Nat} (hsize : size.va
 private theorem create_object.highBatch (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
     {H1 : Heap} {s0 s : S} {a : A} {base nt us : U64} {j count : Nat}
     (high : nt.val = 14) (hi : j < count) (al : base.val % 8 = 0)
+    (full : base.val % 8192 = 0) (canon : CapRt.Canonical (bjA base (zA nt.val us) j))
     (fit : base.val + count * 2 ^ (zA nt.val us).val ≤ 2 ^ 64)
     (zero : ZTc st H1 s0 base (zA nt.val us) count s j)
     (done : S1aHighBatch st Kt s base (zA nt.val us) j) :
@@ -259,13 +257,13 @@ private theorem create_object.highBatch (hA : P0.ArchTotal ar) (K : KTab ar Kt K
   have empty : ∀ b : U64, Aligned b → base.val + j * 8192 ≤ b.val →
       b.val < base.val + count * 8192 → L.mem s b = 0#u64 := by
     simpa only [size, show (2 : Nat) ^ 13 = 8192 by decide] using zero.2.1
-  refine WP.spec_mono (WP.spec_and (create_object.highRootSlots hA K s a nt _ us high ha hf ?_ ?_)
+  have aligned : (bjA base (zA nt.val us) j).val % 8192 = 0 := by rw [hv]; omega
+  refine WP.spec_mono (WP.spec_and (create_object.highRootSlots hA K s a nt _ us high canon aligned hf ?_ ?_)
     (create_object.highW hA s a nt _ us false high ha (by omega))) ?_
   · intro o lim oa
     have v := rootWordVal hf (by omega : o.val < 8192)
     exact empty _ (rootWordAligned ha oa) (by rw [v, hv]; omega) (by rw [v, hv]; omega)
-  · intro o lim oa
-    have offBound := lim.1
+  · intro o offBound oa
     have v := highPrivateWord hf offBound
     exact empty _ (by unfold Aligned; rw [v]; omega) (by rw [v, hv]; omega) (by rw [v, hv]; omega)
   · rintro out ⟨current, _, framed⟩ i hi'
@@ -278,22 +276,19 @@ private theorem create_object.highBatch (hA : P0.ArchTotal ar) (K : KTab ar Kt K
       · intro o lim oa
         have b := rootWordVal fi (by omega : o.val < 8192)
         exact framed.mem_eq (rootWordAligned ai oa) (by simp only [InWin, b, hv, v]; omega)
-      · intro o lim oa
-        have offBound := lim.1
+      · intro o offBound oa
         have b := highPrivateWord fi offBound
         exact framed.mem_eq (by unfold Aligned; rw [b]; omega) (by simp only [InWin, b, hv, v]; omega)
 
 private theorem highSlotsInWin {s q : S} {p : U64} (al : p.val % 8 = 0)
     (fit : p.val + 8192 ≤ 2 ^ 64)
     (keep : ∀ b : U64, Aligned b → InWin p 8192 b → L.mem q b = L.mem s b)
-    (old : S1aHighCopies st Kt s p ∧ S1aRootZero st s (wa p 4096#u64) s1aHighUnused) :
-    S1aHighCopies st Kt q p ∧ S1aRootZero st q (wa p 4096#u64) s1aHighUnused := by
+    (old : S1aHighInit st Kt s p) : S1aHighInit st Kt q p := by
   refine highSlotsCongr ?_ ?_ old
   · intro o bound oa
     have v := rootWordVal fit (by omega : o.val < 8192)
     exact keep _ (rootWordAligned al oa) (by unfold InWin; rw [v]; omega)
-  · intro o bound oa
-    have offBound := bound.1
+  · intro o offBound oa
     have v := highPrivateWord fit offBound
     exact keep _ (by unfold Aligned; rw [v]; omega) (by unfold InWin; rw [v]; omega)
 
@@ -302,7 +297,8 @@ set_option maxHeartbeats 2000000 in
 /-- The RAM Retype loop produces the HighVSpace slot facts at every new batch position. -/
 theorem untyped.retype.highRootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
     {H1 : Heap} {Cs Sg OS : Set U64} {s : S} {slot p sb fi base nt us dest off win : U64}
-    (C : CrtP st H1 Cs Sg OS s slot p sb fi false base nt us dest off win) (high : nt.val = 14) (a : A) :
+    (C : CrtP st H1 Cs Sg OS s slot p sb fi false base nt us dest off win) (high : nt.val = 14)
+    (full : base.val % 2 ^ (zA nt.val us).val = 0) (a : A) :
     untyped.retype st ar s a slot false base nt us dest off win false ⦃ out =>
       S1aHighBatch st Kt out.2.1 base (zA nt.val us) win.val ⦄ := by
   obtain ⟨_, al, hfi, lower, upper, injective, canonical, _⟩ := C.ar
@@ -316,11 +312,12 @@ theorem untyped.retype.highRootSlots (hA : P0.ArchTotal ar) (K : KTab ar Kt KLv)
     rwa [C.cap] at h)
   have fit := upper.trans fi'
   have size : (zA nt.val us).val = 13 := by rw [high, zA_14]
+  have wide : base.val % 8192 = 0 := by simpa only [size, show (2 : Nat) ^ 13 = 8192 by decide] using full
   refine WP.spec_mono (untyped.retype.lvRG hA C.heap C.os T null ut UZ a C.src C.cap nt us dest off win base
     false rfl C.hn C.hz al hfi lower upper headAl C.nc headOff C.hd C.dO C.dn C.dc injective canonical C.hus
     (Z2 := fun q j => j ≤ win.val ∧ S1aHighBatch st Kt q base (zA nt.val us) j) ?_ ?_ ?_) fun _ h => h.2.2.2.2
   · intro q a' j hj zero _ inv
-    exact WP.spec_mono (create_object.highBatch hA K high hj al fit zero inv.2) fun _ fresh =>
+    exact WP.spec_mono (create_object.highBatch hA K high hj al wide (canonical _ hj) fit zero inv.2) fun _ fresh =>
       ⟨by omega, fresh⟩
   · rintro q q' j ⟨count, batch⟩ writes
     refine ⟨count, ?_⟩
