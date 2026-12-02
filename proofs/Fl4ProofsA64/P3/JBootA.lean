@@ -228,7 +228,9 @@ def bootSA (kb ib : U64) (nc : Nat) (now mt : U64) : Fl4SpecA64.State Unit :=
     curTime := now.bv,
     reprogramTimer := true,
     domainTime := 72057594037927935#64,
-    interruptIrqNode := irqNodeOfA kb }
+    interruptIrqNode := irqNodeOfA kb,
+    -- boot has read the counter at `now`
+    machineState := { (Fl4SpecA64.initASt (Z := Unit)).machineState with lastMachineTime := now.bv } }
 
 /-- The boot state's heap is `bootKA`. -/
 theorem bootSA_kheap (kb ib : U64) (nc : Nat) (now mt : U64) : (bootSA kb ib nc now mt).kheap = bootKA kb ib nc now mt := rfl

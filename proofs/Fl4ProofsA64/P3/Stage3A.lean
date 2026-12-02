@@ -18,7 +18,7 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
 * **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
-  and `curScNotIdle`.
+  `curScNotIdle` and `validTime`.
 
 Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. New module; no existing statement changed.
 -/
@@ -31,6 +31,7 @@ import Fl4ProofsA64.P3.ScCfgEntryA
 import Fl4ProofsA64.P3.IpcCancelA
 import Fl4ProofsA64.P3.EpReplyStackA
 import Fl4ProofsA64.P3.FinVsXA
+import Fl4ProofsA64.P3.ScTimeA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -138,6 +139,8 @@ structure JStage3EntryA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
   actIdle : ActIdleA σ
   /-- [J] (Architect R1) A non-idle current SC is no core's idle SC. -/
   curScNotIdle : σ.curSc ≠ Fl4SpecA64.idleScPtr → Sched.NotIdleScA m σ.curSc
+  /-- [J] (Architect R1) The current time is bounded by the last counter observation. -/
+  validTime : Sched.ValidMachineTimeA σ
 
 end
 
