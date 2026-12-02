@@ -4,7 +4,7 @@ with a scheduling context** (x86 `P3/IpcTmo`'s `makeFaultMsg_timeoutSC` / `sched
 endpoint relation).
 
 * **`TimeoutScOpA`** (composition op, not a premise; MCS discharges it): FL4's `schedcontext::update_consumed` of the
-  nonzero SC word of a timeout-faulted `t ∈ T` under `EpStateRel ∧ SR` has the spec's one outcome `(v.bv, σ')` of
+  nonzero SC word of a timeout-faulted `t ∈ T` with caller-local `NotIdle t` under `EpStateRel ∧ SR` has one outcome for
   `sched_context_update_consumed`, keeps the footprint (`FootEq`), `KView σ σ'` and `SR`.
 * Spec: `getSchedContext_eqA`, `updateSchedContext_eqA`, **`updateConsumed_oneA`** (an SC object: one outcome, only
   that SC changed), `nd_one_injA`, **`makeFaultMsg_timeoutScA`**.
@@ -81,23 +81,23 @@ open Fl4SpecA64 in
 it): FL4's `update_consumed` of the nonzero SC word of `t ∈ T` refines l4v `sched_context_update_consumed` (one
 outcome `(v.bv, σ')`), keeping the endpoint footprint, `KView` and `SR`. -/
 structure TimeoutScOpA {A : Type} (ar : machine.Arch A) (T E R : Set U64) (Bf : Set (U64 × Word))
-    (SR : S → State Unit → Prop) : Prop where
+    (SR : S → State Unit → Prop) (NotIdle : U64 → Prop) : Prop where
   upd : ∀ (s : S) (a : A) (σ : State Unit) (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
-    ∀ {x : Tcb} {b : Word}, σ.kheap (specPtr t) = some (.tcb x) → x.tcbFault = some (.timeout b) →
+    NotIdle t →
     L.mem s (scA t) ≠ 0#u64 →
     schedcontext.update_consumed st ar s a (L.mem s (scA t)) ⦃ r => ∃ σ',
       schedContextUpdateConsumed (Z := Unit) (specPtr (L.mem s (scA t))) σ = ({(r.1.bv, σ')}, False) ∧
       FootEq T E R Bf (L.mem s) (L.mem r.2) ∧ KView σ σ' ∧ SR r.2 σ' ⦄
 
-variable {A : Type} {ar : machine.Arch A}
+variable {A : Type} {ar : machine.Arch A} {NotIdle : U64 → Prop}
 
 open Fl4SpecA64 in
 /-- **`set_mrs_fault` of a timeout of a sender with an SC**: `update_consumed`, then `[badge, consumed]` written
 under the message law `J s1 σ1` of the state after it. -/
-theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit)
+theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit)
     (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {snd rcv : U64} (hs : snd ∈ T) {xs : Tcb}
     (hks : σ.kheap (specPtr snd) = some (.tcb xs)) {b : Word} (hf : xs.tcbFault = some (.timeout b))
-    (hsc0 : L.mem s (scA snd) ≠ 0#u64) {J : S → State Unit → S → List Word → Prop} {buf : U64} {g : Nat → Nat}
+    (hni : NotIdle snd) (hsc0 : L.mem s (scA snd) ≠ 0#u64) {J : S → State Unit → S → List Word → Prop} {buf : U64} {g : Nat → Nat}
     (hg1 : g 1 = 1)
     (hJ : ∀ s1 σ1 v, schedContextUpdateConsumed (Z := Unit) (specPtr (L.mem s (scA snd))) σ = ({(v, σ1)}, False) →
       EpStateRel T E R Bf (L.mem s1) σ1 → SR s1 σ1 → MsgLawA st Bf (J s1 σ1) rcv buf g s1) :
@@ -111,7 +111,7 @@ theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR) (hP : EP
   rw [hf] at hfr
   obtain ⟨hty, hw0⟩ := hfr
   refine set_mrs_fault_tmo_specA s a hty (fun h => absurd h hsc0) (fun _ => ?_)
-  refine WP.spec_bind (hTO.upd s a σ snd hR hSR hs hks hf hsc0) ?_
+  refine WP.spec_bind (hTO.upd s a σ snd hR hSR hs hni hsc0) ?_
   rintro ⟨cv, s1⟩ ⟨σ1, heq, hF, hK, hS1⟩
   have hR1 := hR.frame hP hF hK
   have hM := hJ s1 σ1 cv.bv heq hR1 hS1
@@ -128,12 +128,12 @@ open Fl4SpecA64 in
 /-- **`do_fault_transfer` of a timeout of a sender with an SC**, with or without a receive buffer: l4v
 `do_fault_transfer`'s one outcome (`update_consumed`, then `[badge, consumed]`); the kheap kept but at the receiver
 and the SC, the writes in `EWrite` after `update_consumed`. -/
-theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR) (hO : SchedOpsEA st T E R Bf SR)
+theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR NotIdle) (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {snd rcv : U64} (hs : snd ∈ T) (hr : rcv ∈ T) (hne : snd ≠ rcv) {xs xr : Tcb}
     (hks : σ.kheap (specPtr snd) = some (.tcb xs)) (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) {b : Word}
     (hf : xs.tcbFault = some (.timeout b)) (hsc : xs.tcbSchedContext = some (specPtr (L.mem s (scA snd))))
-    (hsc0 : L.mem s (scA snd) ≠ 0#u64) {y : SchedContext} {n : Nat}
+    (hni : NotIdle snd) (hsc0 : L.mem s (scA snd) ≠ 0#u64) {y : SchedContext} {n : Nat}
     (hky : σ.kheap (specPtr (L.mem s (scA snd))) = some (.schedContext y n))
     {rbw : U64} {rbo : Option ObjRef}
     (hrw : (rbo = none ∧ rbw = 0#u64) ∨ (∃ br ∈ Bf, rbo = some br.2 ∧ rbw = br.1 ∧ br.1 ≠ 0#u64)) (badge : U64) :
@@ -158,7 +158,7 @@ theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR) (hO 
   have hlab : (L.mem s (tFaultA snd)).bv &&& mask msgLabelBits = 5 := by rw [hfr.1, mask52A]; decide
   have hfoot : EFoot T E R Bf (tFaultA snd) := Or.inr (Or.inr (Or.inl ⟨snd, hs, Or.inl (a_fault hsa).2⟩))
   rcases hrw with ⟨rfl, rfl⟩ | ⟨br, hbr, rfl, rfl, hbr0⟩
-  · have harm := set_mrs_fault_timeoutScA (ar := ar) hTO hP s a σ hR hSR hs hks hf hsc0 (rcv := rcv)
+  · have harm := set_mrs_fault_timeoutScA (ar := ar) hTO hP s a σ hR hSR hs hks hf hni hsc0 (rcv := rcv)
       (buf := 0#u64) (J := fun s1 σ1 s' ms => MrInvNA (L := L) T E R Bf SR s1 σ1 rcv xr s' ms ∧
         WritesIn st s1 s' (EWrite T E R Bf)) (g := fun n => min n 4) rfl (fun s1 σ1 v heq hR1 hS1 => by
         obtain ⟨-, rfl⟩ := hσ1 _ _ heq
@@ -177,7 +177,7 @@ theorem do_fault_transfer_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR) (hO 
     · rw [updK_kheap, Function.update_of_ne hq]
       unfold mrStateNA
       rw [updK_kheap, Function.update_of_ne hq, updK_kheap, Function.update_of_ne hq']
-  · have harm := set_mrs_fault_timeoutScA (ar := ar) hTO hP s a σ hR hSR hs hks hf hsc0 (rcv := rcv)
+  · have harm := set_mrs_fault_timeoutScA (ar := ar) hTO hP s a σ hR hSR hs hks hf hni hsc0 (rcv := rcv)
       (buf := br.1) (J := fun s1 σ1 s' ms => MrInvA (L := L) T E R Bf SR s1 σ1 rcv xr br.2 s' ms ∧
         WritesIn st s1 s' (EWrite T E R Bf)) (g := id) rfl (fun s1 σ1 v heq hR1 hS1 => by
         obtain ⟨-, rfl⟩ := hσ1 _ _ heq

@@ -2,7 +2,7 @@
 P3 (AArch64): the timeout-message SC update at the IPC and MCS join.
 
 A timeout-faulted sender cannot be any core's idle thread. Its SC therefore has its native spec name.
-The update touches only the SC's consumed word and preserves the idle TCBs.
+The timeout caller supplies the non-idle witness. The update touches only the SC's consumed word.
 
 No named premises. The time conversion laws are those of `update_consumed_tcbA`.
 -/
@@ -39,16 +39,17 @@ theorem IdleNoFaultA.of_skeep {m : McState} {σ σ' : State Unit} (hi : IdleNoFa
   obtain ⟨y, hy, sc, rfl⟩ := hkeep.tcb _ x hx
   exact ⟨_, hy, hf⟩
 
-/-- The timeout-update field at the scheduler relation with the idle no-fault invariant. -/
+/-- The timeout-update field at the scheduler relation, with the non-idle fact supplied by its caller. -/
 theorem timeoutScOpA_of_sched {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
     {Z : XSetsA} {m : McState} {κ : U64 → U64} {E R : Set U64} {Bf : Set (U64 × Word)}
     (hscOut : ∀ s σ, SchedSRA st Z m κ s σ → ∀ a, EFoot Z.T E R Bf a → ¬ ScFootA Z.C m σ a)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
-    TimeoutScOpA st ar Z.T E R Bf (fun s σ => SchedSRA st Z m κ s σ ∧ IdleNoFaultA m σ) := by
+    TimeoutScOpA st ar Z.T E R Bf (SchedSRA st Z m κ)
+      (fun t => ∀ c < fl4A64Platform.numNodes, specPtr t ≠ m.idleThreadOf c) := by
   constructor
-  intro s a σ t _ ⟨H, hi⟩ ht x b hk hf h0
-  have hname := H.scName_of_notIdle ht h0 (hi.notIdle hk hf)
+  intro s a σ t _ H ht hni h0
+  have hname := H.scName_of_notIdle ht h0 hni
   obtain ⟨_, hup⟩ := update_consumed_tcbA H a ht h0 hmax (htu a)
   refine WP.spec_mono hup ?_
   rintro r ⟨y, n, v, hky, hspec, _, hw, H'⟩
@@ -68,10 +69,29 @@ theorem timeoutScOpA_of_sched {S A : Type} {st : machine.Store S} {ar : machine.
     · exact fun q z hz => hkeep q _ hz (by intro z k e; cases e)
     · exact fun q z hz => ⟨z, hkeep q _ hz (by intro z k e; cases e), rfl⟩
     · exact fun q z hz => ⟨z, hkeep q _ hz (by intro z k e; cases e), rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨σ', ?_, ?_, hview, H', hi.of_skeep (SKeepA.of_obj hkeep)⟩
+  refine ⟨σ', ?_, ?_, hview, H'⟩
   · rw [← hname]; exact hspec
   · intro w hwA hwE
     exact hw.2.2 w hwA (fun hwSc => hscOut s σ H w hwE ⟨_, H.rest.scMem t ht h0, y, n, hky, hwSc⟩)
+
+/-- The concrete timeout transfer changes only the receiver's registers and the SC in the heap. -/
+theorem IdleNoFaultA.of_timeout_transfer {m : McState} {σ σ' : State Unit} (hi : IdleNoFaultA m σ)
+    {rcv sc : ObjRef} {xr xr' : Tcb} {y : SchedContext} {n : Nat}
+    (hr : σ.kheap rcv = some (.tcb xr)) (hsc : σ.kheap sc = some (.schedContext y n))
+    (hkeep : ∀ p, p ≠ rcv → p ≠ sc → σ'.kheap p = σ.kheap p)
+    (hr' : σ'.kheap rcv = some (.tcb xr')) (hxr' : xr' = { xr with tcbArch := xr'.tcbArch }) :
+    IdleNoFaultA m σ' := by
+  intro c hc
+  obtain ⟨x, hx, hf⟩ := hi c hc
+  by_cases he : m.idleThreadOf c = rcv
+  · rw [he, hr] at hx
+    cases hx
+    exact ⟨xr', he.symm ▸ hr', by rw [hxr']; exact hf⟩
+  · have hs : m.idleThreadOf c ≠ sc := by
+      intro eq
+      rw [eq, hsc] at hx
+      cases hx
+    exact ⟨x, (hkeep _ he hs).trans hx, hf⟩
 
 /-- The specification's `w0` TCBs start without faults. -/
 theorem w0_idleNoFaultA {kb ib now : U64} {nc : Nat} (hL : BootLayA ib nc)
