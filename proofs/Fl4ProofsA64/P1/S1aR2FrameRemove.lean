@@ -103,7 +103,7 @@ private theorem vspace.unmap_page.frameFootprint (hA : P0.ArchTotal ar) (a : A)
     fun _ writes => writes.mono (show TbO tables (Hr ∩ tables) ⊆ TbO Tb Hr from
       fun _ ht => ⟨ht.1.1, fun hr => ht.2 ⟨hr, ht.1⟩⟩)
 
-private theorem s1aFrameRemove (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (a : A)
+theorem s1aFrameRemove (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (a : A)
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
     (aligned : ∀ b, PtW Pt b → Aligned b) :
     (if f.mapped then
@@ -139,7 +139,7 @@ structure S1aFrameUnmap (st : machine.Store S) [L : LawfulStore st]
   cap : capA st q slot = .Frame f.ptr f.size f.rights f.is_device false false 0#u64 0#u64
   other : ∀ x ∈ OS, x ≠ slot → capA st q x = capA st s x
 
-private theorem obj.Slot.set_cap.frameUnmapTail {Vc Ub : Set U64} {slot : U64} {mid : S}
+theorem obj.Slot.set_cap.frameUnmapTail {Vc Ub : Set U64} {slot : U64} {mid : S}
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
     (os : OSOK H.tcbs H.omega H.frame OS) (member : slot ∈ OS)
