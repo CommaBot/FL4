@@ -1204,3 +1204,4 @@ import Fl4ProofsA64.P3.TcbCancelRunA
 import Fl4ProofsA64.P3.CancelIpcFootA
 import Fl4ProofsA64.P3.CancelIpcKeepA
 import Fl4ProofsA64.P3.TcbInactiveExA
+import Fl4ProofsA64.P3.ScCancelYieldBA
