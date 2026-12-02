@@ -82,6 +82,12 @@ theorem UnmC.capA {x p : U64} {n : Nat} {s : S} (h : UnmC st x p n s) : UnmCap (
 
 /-! ## The invariant -/
 
+/-- The heap object backing a non-kernel Stage-1 table granule.
+A mapped HighVSpace names one object at its base, covering both its granules. -/
+def S1GranuleH (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (s : S) (t : U64) : Prop :=
+  H t = some (.other 12) ∨ ∃ R, H R = some (.other 13) ∧
+    (t = R ∨ t = wa R 4096#u64) ∧ ∃ y ∈ OS, ∃ a, capA st s y = .HighVSpace R true a
+
 variable (st) in
 /-- **`valid_vs_lookup` over `Pt \ Kt` with the unmapped-object facts** (module docstring). -/
 structure VsLk (H : Heap) (OS Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat) (s : S) : Prop where
@@ -90,11 +96,10 @@ structure VsLk (H : Heap) (OS Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat) 
   kt : ∀ t ∈ Kt, ∀ y ∈ OS, ¬ NamesV (capA st s y) t
   ex : ∀ x ∈ OS, ∀ y ∈ OS, ∀ p n, UnmCap (capA st s x) p n → ¬ MapV (capA st s y) p
   zr : ∀ x ∈ OS, ∀ p n, UnmCap (capA st s x) p n → ∀ o : U64, o.val < n → o.val % 8 = 0 → L.mem s (wa p o) = 0#u64
-  /-- (gen 27, Architect 20:56Z, S1A-a) **Object exactness**: an unmapped cap's object, every reachable Stage-1
-  table outside `Kt` and every reachable Stage-2 object are exact `other` objects of `H` of their size (4 KiB /
-  8 KiB, resp. `2 ^ bits t`), so `HeapOK.disj` separates their words. -/
+  /-- Object exactness for unmapped caps and reachable Stage-2 objects, and the enclosing object
+  of each reachable non-kernel Stage-1 table granule. -/
   vh : (∀ x ∈ OS, ∀ p n, UnmCap (capA st s x) p n → ∃ z, n = 2 ^ z ∧ H p = some (.other z)) ∧
-    (∀ t, VsReach st Pp ∅ Lv s t → t ∈ Tb → t ∉ Kt → H t = some (.other 12)) ∧
+    (∀ t, VsReach st Pp ∅ Lv s t → t ∈ Tb → t ∉ Kt → S1GranuleH st H OS s t) ∧
     (∀ t, S2Reach st Pp Re bits s t → t ∈ Te → H t = some (.other (bits t)))
 
 variable {H : Heap} {OS Pp Tb Te Kt : Set U64} {Lv Re bits : U64 → Nat} {s : S}
@@ -154,12 +159,37 @@ theorem VsLk.unmT (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (hH : HeapOK H)
     ¬ PtW (VsRt st Pp ∅ Tb Lv s) (wa p o) := by
   rintro ⟨q, hq, o', ho', -, e⟩
   obtain ⟨z, rfl, hp⟩ := h.vh.1 x hx p _ hu
-  have hpq : p ≠ q := fun e' => h.unmR1 hx hu (by rw [e']; exact hq)
-  have hq' : H q = some (.other 12) := by
-    by_cases hk : q ∈ Kt
-    · exact hK q hk
-    · exact h.vh.2.1 q hq.2 hq.1 hk
-  exact heap_wa_ne hH hp hq' hpq (by simpa [HKind.bits] using ho) (by simpa [HKind.bits] using ho') e
+  have exact4 (hqH : H q = some (.other 12)) : False :=
+    heap_wa_ne hH hp hqH (fun eq => h.unmR1 hx hu (by rw [eq]; exact hq)) (by simpa [HKind.bits] using ho)
+      (by simpa [HKind.bits] using ho') e
+  by_cases hk : q ∈ Kt
+  · exact exact4 (hK q hk)
+  rcases h.vh.2.1 q hq.2 hq.1 hk with ordinary | ⟨R, hR, granule, y, hy, a, hc⟩
+  · exact exact4 ordinary
+  have diff : p ≠ R := by
+    intro eq
+    subst p
+    exact h.ex x hx y hy R _ hu (Or.inr (Or.inr (Or.inl ⟨a, hc⟩)))
+  have cover : R.val ≤ q.val ∧ q.val + 4096 ≤ R.val + 2 ^ (HKind.other 13).bits := by
+    rcases granule with rfl | rfl
+    · simp [HKind.bits]
+    · have fit := hH.fits R _ hR
+      change R.val + 8192 ≤ 2 ^ 64 at fit
+      have offset : (wa R 4096#u64).val = R.val + 4096 :=
+        wadd_val (by change R.val + 4096 < 2 ^ 64; omega)
+      rw [offset]
+      simp [HKind.bits]
+  have fitP := hH.fits p _ hp
+  have fitR := hH.fits R _ hR
+  have disj := hH.disj p _ R _ hp hR diff
+  change p.val + 2 ^ z ≤ 2 ^ 64 at fitP
+  change R.val + 2 ^ (HKind.other 13).bits ≤ 2 ^ 64 at fitR
+  have valueP := wadd_val (x := p) (y := o) (by omega)
+  have valueQ := wadd_val (x := q) (y := o') (by omega)
+  have value := congrArg UScalar.val e
+  rw [valueP, valueQ] at value
+  change p.val + 2 ^ z ≤ R.val ∨ R.val + 2 ^ (HKind.other 13).bits ≤ p.val at disj
+  omega
 
 /-- **Word-level `UnmZ`'s "off `Te`" over the reachable Stage-2 objects** (QueueS2Map's `UnmZ` at `S2Rt`). -/
 theorem VsLk.unmTZ (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (hH : HeapOK H) {x p : U64} {n : Nat}
@@ -243,7 +273,10 @@ theorem VsLk.keep {s' : S} (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (hc : ∀
     rw [hz x hx p n hu o ho h8]
     exact h.zr x hx p n hu o ho h8
   vh := ⟨fun x hx p n hu => by rw [hc x hx] at hu; exact h.vh.1 x hx p n hu,
-    fun t hr ht hk => h.vh.2.1 t (VsReach.back hP hT1 hr) ht hk,
+    fun t hr ht hk => by
+      rcases h.vh.2.1 t (VsReach.back hP hT1 hr) ht hk with ordinary | ⟨R, hR, granule, y, hy, a, eq⟩
+      · exact Or.inl ordinary
+      · exact Or.inr ⟨R, hR, granule, y, hy, a, (hc y hy).trans eq⟩,
     fun t hr ht => h.vh.2.2 t (S2Reach.back hP hT2 hr) ht⟩
 
 end ST

@@ -127,7 +127,7 @@ theorem w1_vsLk (Re bits : U64 → Nat) :
   kt t ht := absurd ht (by simp)
   ex x hx _ _ p n hu := absurd hu ((w1_capV P hx).1 p n)
   zr x hx p n hu := absurd hu ((w1_capV P hx).1 p n)
-  vh := ⟨fun x hx p n hu => absurd hu ((w1_capV P hx).1 p n), fun t _ ht _ => w1Tb_h ht,
+  vh := ⟨fun x hx p n hu => absurd hu ((w1_capV P hx).1 p n), fun t _ ht _ => Or.inl (w1Tb_h ht),
     fun t _ ht => absurd ht (by simp)⟩
 
 /-- **`VsLk` at `w1` with the kernel table `kt`** (module docstring). -/
@@ -148,7 +148,7 @@ theorem w1K_vsLk (Re bits : U64 → Nat) :
   vh := ⟨fun x hx p n hu => absurd hu ((w1_capV P hx).1 p n), fun t _ ht hk => by
       rcases ht with rfl | ht
       · exact absurd rfl hk
-      · exact (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) hk).trans (w1Tb_h ht),
+      · exact Or.inl ((Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) hk).trans (w1Tb_h ht)),
     fun t _ ht => absurd ht (by simp)⟩
 
 end w1

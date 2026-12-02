@@ -6907,3 +6907,6 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ2_hi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ2_hi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_hi
+
+-- A64-S1A gen 41. The enclosing object of a Stage-1 table granule.
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1GranuleH
