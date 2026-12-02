@@ -509,6 +509,7 @@ import Fl4ProofsA64.P1.S1aR2AccessPost
 import Fl4ProofsA64.P1.S1aR2AssignRoot
 import Fl4ProofsA64.P1.S1aR2AssignStage1
 import Fl4ProofsA64.P1.S1aR2AssignPost
+import Fl4ProofsA64.P1.S1aR2RetypeFrame
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7400,3 +7401,11 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_s1aKtUt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aKtUt
 #print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.s1aKtUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepVsWords
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untypedWordOffNamed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRetypeWordOwner
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepOwnedVsWords
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepKernelTables
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.activeRootIff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.iffOfWords
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepActivePaths

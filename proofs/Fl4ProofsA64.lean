@@ -995,6 +995,7 @@ import Fl4ProofsA64.P1.S1aR2AssignPlace
 import Fl4ProofsA64.P1.S1aR2AssignLive
 import Fl4ProofsA64.P1.S1aR2AssignLookup
 import Fl4ProofsA64.P1.S1aR2AssignPost
+import Fl4ProofsA64.P1.S1aR2RetypeFrame
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk

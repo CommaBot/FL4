@@ -1055,3 +1055,11 @@ Fl4ProofsA64.P1.W7.R.ST.UtEnd.kernelTables
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_s1aKtUt
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aKtUt
 Fl4ProofsA64.P1.W7.R.ST.KtOut.s1aKtUt
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepVsWords
+Fl4ProofsA64.P1.W7.R.ST.untypedWordOffNamed
+Fl4ProofsA64.P1.W7.R.ST.S1aRetypeWordOwner
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepOwnedVsWords
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepKernelTables
+Fl4ProofsA64.P1.W7.R.ST.TabKeep.activeRootIff
+Fl4ProofsA64.P1.W7.R.ST.S1aPath.iffOfWords
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepActivePaths

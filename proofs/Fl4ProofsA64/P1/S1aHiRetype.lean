@@ -16,20 +16,20 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 variable {OS Cs Rp Nt Pt : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
-/-- Retype preserves the reserved word of every root named before the decode. -/
-theorem untyped.decode.keepOldHi (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
+/-- Retype frames placed VSpace words outside the allocation window and any RAM reset. -/
+theorem untyped.decode.keepVsWords (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
     {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
-    (vr : VrOK H.omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) (hg : PtHG H Pt) (hv : HvPt st Pt OS s)
+    (vr : VrOK H.omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) {X : Set U64}
+    (pt : ∀ b ∈ X, VsR (L.ksb s) Pt b)
+    (freeOff : dev = false → ∀ b ∈ X, ¬ (p.val + fi.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val))
+    (resetOff : dev = false → cdt.ensure_no_children st s slot = ok (.Ok ()) →
+      ∀ b ∈ X, ¬ (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val))
     (a : A) (lbl len buf : U64) :
     untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
-      HrW st (HvRt st OS s) s s' ⦄ := by
-  let X : Set U64 := {b | ∃ t ∈ HvRt st OS s, b = wa t 4088#u64}
-  have pt : ∀ b ∈ X, VsR (L.ksb s) Pt b := by
-    rintro _ ⟨t, ht, rfl⟩
-    exact Or.inl ⟨t, hv.rt ht, 4088#u64, by simp, by simp, rfl⟩
+      ∀ b ∈ X, L.mem s' b = L.mem s b ⦄ := by
   have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
   obtain ⟨_, hb⟩ := R.blk
   obtain ⟨_, _, q⟩ := hb.1
@@ -56,28 +56,6 @@ theorem untyped.decode.keepOldHi (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set
         rw [wadd_val (by rw [hzero]; omega), hzero, Nat.add_zero])
       exact osOff slot R.src 0#u64 (by simp) (eq.symm ▸ hb)
     · exact osOff slot R.src 8#u64 (by simp) (e ▸ hb)
-  have val : ∀ t ∈ HvRt st OS s, (wa t 4088#u64).val = t.val + 4088 := by
-    intro t ht
-    have hf := hg.fit R.heap t (hv.rt ht)
-    exact wadd_val (by change t.val + 4088 < 2 ^ 64; omega)
-  have freeOff (hd : dev = false) : ∀ b ∈ X, ¬ (p.val + fi.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) := by
-    rintro b ⟨t, ht, rfl⟩ bounds
-    obtain ⟨_, obj, z, he, hlo, hhi⟩ := hg t (hv.rt ht)
-    have hc : capA st s slot = .Untyped p sb fi false := hd ▸ R.cap
-    obtain ⟨⟨_, _, hvalid, _, _⟩, _, _⟩ := R.stz
-    have hoff := hvalid slot R.src p sb fi hc obj (.other z) he
-    simp only [HKind.bits] at hoff
-    rw [val t ht] at bounds
-    omega
-  have resetOff (hd : dev = false) (he : cdt.ensure_no_children st s slot = ok (.Ok ())) :
-      ∀ b ∈ X, ¬ (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) := by
-    rintro b ⟨t, ht, rfl⟩ bounds
-    have named := ht
-    obtain ⟨x, hx, m, asid, hc⟩ := named
-    have hoff := PtHG.keyOffNC P B R.src (hd ▸ R.cap) he hg hx
-      (by rw [hc]; exact RngKeyA.hv t m asid) (by rw [hc, ptrA_hv]) (hv.rt ht)
-    rw [val t ht] at bounds
-    omega
   have decoded : untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r =>
       WritesIn st s r.2.1 (fun b => b ∉ X) ⦄ := by
     refine untyped.decode.decG (P := fun _ s' => WritesIn st s s' fun b => b ∉ X) hA a lbl len slot
@@ -161,9 +139,49 @@ theorem untyped.decode.keepOldHi (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set
       · rintro _ ⟨_, _, _, _, _, _, h⟩
         exact h
   refine WP.spec_mono decoded ?_
-  rintro ⟨_, s', _⟩ wr t ht
-  exact wr.mem_eq (vr.al _ (pt _ ⟨t, ht, rfl⟩)) (fun h => h ⟨t, ht, rfl⟩)
+  rintro ⟨_, s', _⟩ wr b hb
+  exact wr.mem_eq (vr.al b (pt b hb)) (fun h => h hb)
 
+set_option maxHeartbeats 4000000 in
+/-- Retype preserves the reserved word of every root named before the decode. -/
+theorem untyped.decode.keepOldHi (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
+    {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
+    (vr : VrOK H.omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) (hg : PtHG H Pt) (hv : HvPt st Pt OS s)
+    (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      HrW st (HvRt st OS s) s s' ⦄ := by
+  let X : Set U64 := {b | ∃ t ∈ HvRt st OS s, b = wa t 4088#u64}
+  have pt : ∀ b ∈ X, VsR (L.ksb s) Pt b := by
+    rintro _ ⟨t, ht, rfl⟩
+    exact Or.inl ⟨t, hv.rt ht, 4088#u64, by simp, by simp, rfl⟩
+  have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
+  have val : ∀ t ∈ HvRt st OS s, (wa t 4088#u64).val = t.val + 4088 := by
+    intro t ht
+    have hf := hg.fit R.heap t (hv.rt ht)
+    exact wadd_val (by change t.val + 4088 < 2 ^ 64; omega)
+  have freeOff (hd : dev = false) : ∀ b ∈ X, ¬ (p.val + fi.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) := by
+    rintro b ⟨t, ht, rfl⟩ bounds
+    obtain ⟨_, obj, z, he, hlo, hhi⟩ := hg t (hv.rt ht)
+    have hc : capA st s slot = .Untyped p sb fi false := hd ▸ R.cap
+    obtain ⟨⟨_, _, hvalid, _, _⟩, _, _⟩ := R.stz
+    have hoff := hvalid slot R.src p sb fi hc obj (.other z) he
+    simp only [HKind.bits] at hoff
+    rw [val t ht] at bounds
+    omega
+  have resetOff (hd : dev = false) (he : cdt.ensure_no_children st s slot = ok (.Ok ())) :
+      ∀ b ∈ X, ¬ (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) := by
+    rintro b ⟨t, ht, rfl⟩ bounds
+    have named := ht
+    obtain ⟨x, hx, m, asid, hc⟩ := named
+    have hoff := PtHG.keyOffNC P B R.src (hd ▸ R.cap) he hg hx
+      (by rw [hc]; exact RngKeyA.hv t m asid) (by rw [hc, ptrA_hv]) (hv.rt ht)
+    rw [val t ht] at bounds
+    omega
+  exact WP.spec_mono (untyped.decode.keepVsWords hA D P B cap mask vr pt freeOff resetOff a lbl len buf)
+    fun _ keep t ht => keep _ ⟨t, ht, rfl⟩
 
 /-- The creation's end has either the old reserved word or the initialized word of a new root. -/
 theorem UtEnd.hiCap511 {s s1 s' : S} {slot p sb : U64} {dev : Bool} {H1 H' : Heap} {OS1 : Set U64}
