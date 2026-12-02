@@ -485,6 +485,9 @@ import Fl4ProofsA64.P1.S1aR2MapReference
 import Fl4ProofsA64.P1.S1aR2MapStage1Post
 import Fl4ProofsA64.P1.S1aR2MapPlacement
 import Fl4ProofsA64.P1.S1aR2MapPaths
+import Fl4ProofsA64.P1.S1aR2MapBacking
+import Fl4ProofsA64.P1.S1aR2MapReach
+import Fl4ProofsA64.P1.S1aR2MapTypes
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7215,3 +7218,21 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTablePaths
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tablePaths
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTableMap.activePaths
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTableStorage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTableWidth.leStorage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathStorageWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.sameStorageWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.stage2Storage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathOffKernel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathOffHighHeader
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.mapStage1Source
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.mapStage2Source
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathNeUnmapped
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTablePaths.backing
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTyR.reachableMember
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2TyR.reachableMember
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DescTo.tableTargets
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rawStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rawStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.stage1Typed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.stage2Typed
