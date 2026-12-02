@@ -431,6 +431,214 @@ theorem handle_yield_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s :
   · rw [machine]
     exact hClock
 
+/-- An operation has an actual abstract successor related to its concrete
+system and architecture return. -/
+def StepPostA (Rel : S → A → State Unit → Prop) (operation : SMonad Unit Unit)
+    (σ : State Unit) (r : S × A) : Prop :=
+  ∃ τ, ((), τ) ∈ (operation σ).1 ∧ Rel r.1 r.2 τ
+
+/-- [J] Build the existing MCS phase inputs from a reached state before
+using this theorem. The post uses the actual scheduler and activation
+result and the updated queue and current-owner projections. -/
+theorem finish_entry_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {a : A} {σ : State Unit} {timer : A → Nat → DeadlineViewA}
+    {AR : A → HwRootA → Prop} (arch : ArchSwFA st ar) (view : State Unit → Fl4TimerView)
+    (inputs : ScheduleInputsA (st := st) Z m κ s a σ ar timer view AR)
+    (activation : ∀ (r : S × A) τ Q R Tcur Ccur,
+      sched.schedule st ar s a = ok r →
+      ((), τ) ∈ (fl4Schedule layout.NUM_DOMAIN_SCHEDULES.val view σ).1 →
+      YieldQueueRelA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur} m κ r.1 τ →
+      ScheduleFinishInputsA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur}
+        m κ r.1 r.2 τ ar) :
+    syscall.finish st ar s a ⦃ r =>
+      StepPostA (fun s' _ τ => ∃ Q R Tcur Ccur,
+        YieldQueueRelA (st := st) {Z with Q := Q, R := R, curOf := Tcur, curScOf := Ccur} m κ s' τ)
+        (fl4Finish layout.NUM_DOMAIN_SCHEDULES.val view) σ r ⦄ := by
+  refine WP.spec_mono (finish_refinesA arch view inputs activation) ?_
+  rintro r ⟨τ, Q, R, Tcur, Ccur, h, post⟩
+  exact ⟨τ, h, Q, R, Tcur, Ccur, post⟩
+
+/-- [J] The finish producer is applied to a body outcome at the state
+which the body actually returned. -/
+private theorem serialFinishBindA
+    {body : Result (S × A)} {op : SMonad Unit Unit} {σ : State Unit}
+    {Rel Final : S → A → State Unit → Prop} {limit : Nat} {view : State Unit → Fl4TimerView}
+    (step : body ⦃ r => StepPostA Rel op σ r ⦄)
+    (finish : ∀ r τ, body = ok r → ((), τ) ∈ (op σ).1 → Rel r.1 r.2 τ →
+      syscall.finish st ar r.1 r.2 ⦃ out => StepPostA Final (fl4Finish limit view) τ out ⦄) :
+    (do let (s', a') ← body; syscall.finish st ar s' a') ⦃ r =>
+      StepPostA Final (op >>= fun _ => fl4Finish limit view) σ r ⦄ := by
+  refine WP.spec_bind (withReachedA step) ?_
+  rintro ⟨s', a'⟩ ⟨eq, τ, bodyMem, H⟩
+  refine WP.spec_mono (finish (s', a') τ eq bodyMem H) ?_
+  rintro r ⟨υ, tail, out⟩
+  exact ⟨υ, mem_bindA.2 ⟨((), τ), bodyMem, tail⟩, out⟩
+
+/-- [J] The prefix comes from `budget_ok_refinesA` with the contract's
+clock and scheduler projections. The fault leaf is used only at an
+actual successful prefix, with its full concrete and abstract payload. -/
+theorem budgetFault_refinesA {s : S} {a : A} {σ : State Unit}
+    {Rel : S → A → State Unit → Prop} {fault : Fault} {concrete : error.Fault}
+    (budget : syscall.budget_ok st ar s a ⦃ r => ∃ τ,
+      fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (deliver : ∀ s' a' τ, syscall.budget_ok st ar s a = ok (true, s', a') →
+      fl4BudgetOk (Z := Unit) σ = ({(true, τ)}, False) → Rel s' a' τ →
+      (do let t ← sched.cur_thread st s'; faults.handle_fault st ar s' a' t concrete) ⦃ r =>
+        StepPostA Rel (do let t ← NonDet.gets fun k : State Unit => k.curThread; handleFault t fault) τ r ⦄) :
+    (do
+      let (b, s', a') ← syscall.budget_ok st ar s a
+      if b then do
+        let t ← sched.cur_thread st s'
+        faults.handle_fault st ar s' a' t concrete
+      else ok (s', a')) ⦃ r => StepPostA Rel (fl4BudgetFault fault) σ r ⦄ := by
+  refine WP.spec_bind (withReachedA budget) ?_
+  rintro ⟨b, s', a'⟩ ⟨eq, τ, bspec, H⟩
+  cases b
+  · refine (WP.spec_ok _).2 ⟨τ, ?_, H⟩
+    rw [fl4BudgetFault, nd_bind_oneSc bspec]
+    rfl
+  · refine WP.spec_mono (deliver s' a' τ eq bspec H) ?_
+    rintro r ⟨υ, mem, rel⟩
+    refine ⟨υ, ?_, rel⟩
+    rw [fl4BudgetFault, nd_bind_oneSc bspec]
+    exact mem
+
+/-- [J] A user exception uses the full words and the reached fault and
+finish projections. The port's masked event is an agreement case. -/
+theorem userExceptionEntry_refinesA {s : S} {a : A} {σ : State Unit} (number code : U64)
+    {Rel Final : S → A → State Unit → Prop} (limit : Nat) (view : State Unit → Fl4TimerView)
+    (budget : syscall.budget_ok st ar s a ⦃ r => ∃ τ,
+      fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (deliver : ∀ s' a' τ, syscall.budget_ok st ar s a = ok (true, s', a') →
+      fl4BudgetOk (Z := Unit) σ = ({(true, τ)}, False) → Rel s' a' τ →
+      (do let t ← sched.cur_thread st s'; faults.handle_fault st ar s' a' t (.UserException number code)) ⦃ r =>
+        StepPostA Rel (do let t ← NonDet.gets fun k : State Unit => k.curThread
+                          handleFault t (.userException number.bv code.bv)) τ r ⦄)
+    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.userException number.bv code.bv) σ).1 →
+      Rel s' a' τ → syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
+    syscall.handle_user_exception st ar s a number code ⦃ r =>
+      StepPostA Final (fl4BudgetFault (.userException number.bv code.bv) >>= fun _ => fl4Finish limit view) σ r ⦄ := by
+  unfold syscall.handle_user_exception
+  have h := serialFinishBindA (budgetFault_refinesA budget deliver)
+    (fun r τ _ mem rel => finish r.1 r.2 τ mem rel)
+  obtain ⟨⟨b, s', a'⟩, budgetEq, _⟩ := spec_existsA budget
+  simp only [budgetEq, bind_ok] at h ⊢
+  exact h
+
+private theorem vmFaultWordsA (addr esr : U64) :
+    (do
+      let status ← esr >>> 26#i32
+      let ec ← lift (status &&& 63#u64)
+      vspace.vm_fault addr esr (ec = 32#u64)) =
+      ok (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32))) := by
+  rw [shr_eqA esr 26#i32 (by decide) (by decide), bind_ok]
+  simp only [lift, bind_ok, vspace.vm_fault]
+  congr 2
+  apply Bool.eq_iff_iff.2
+  simp only [decide_eq_true_eq]
+  exact ⟨fun h => congrArg UScalar.bv h, P1.eq_of_bv⟩
+
+/-- [J] A native abort follows the actual budget and IRQ-independent
+finish path. ESR and FAR/ELR observations enter with their full widths. -/
+theorem vmFaultEntry_refinesA {s : S} {a : A} {σ : State Unit} (addr esr : U64)
+    {Rel Final : S → A → State Unit → Prop} (limit : Nat) (view : State Unit → Fl4TimerView)
+    (budget : syscall.budget_ok st ar s a ⦃ r => ∃ τ,
+      fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (deliver : ∀ s' a' τ, syscall.budget_ok st ar s a = ok (true, s', a') →
+      fl4BudgetOk (Z := Unit) σ = ({(true, τ)}, False) → Rel s' a' τ →
+      (do let t ← sched.cur_thread st s'
+          faults.handle_fault st ar s' a' t (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32)))) ⦃ r =>
+        StepPostA Rel (do let t ← NonDet.gets fun k : State Unit => k.curThread
+                          handleFault t (fl4VmFault addr.bv esr.bv)) τ r ⦄)
+    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (fl4VmFault addr.bv esr.bv) σ).1 →
+      Rel s' a' τ → syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
+    syscall.handle_vm_fault st ar s a addr esr ⦃ r =>
+      StepPostA Final (fl4BudgetFault (fl4VmFault addr.bv esr.bv) >>= fun _ => fl4Finish limit view) σ r ⦄ := by
+  unfold syscall.handle_vm_fault
+  have step (s' : S) (a' : A) :
+      (do
+        let t ← sched.cur_thread st s'
+        let i ← esr >>> 26#i32
+        let ec ← lift (i &&& 63#u64)
+        let fault ← vspace.vm_fault addr esr (ec = 32#u64)
+        faults.handle_fault st ar s' a' t fault) =
+      (do
+        let t ← sched.cur_thread st s'
+        faults.handle_fault st ar s' a' t (.VmFault addr esr (decide (((esr.bv >>> 26) &&& 63) = 32)))) := by
+    apply congrArg (fun k => Std.bind (sched.cur_thread st s') k)
+    funext t
+    have reassoc :
+        Std.bind (do let i ← esr >>> 26#i32
+                     let ec ← lift (i &&& 63#u64)
+                     vspace.vm_fault addr esr (ec = 32#u64))
+          (fun fault => faults.handle_fault st ar s' a' t fault) =
+        (do let i ← esr >>> 26#i32
+            let ec ← lift (i &&& 63#u64)
+            let fault ← vspace.vm_fault addr esr (ec = 32#u64)
+            faults.handle_fault st ar s' a' t fault) := by
+      rw [Std.bind_assoc]
+      apply congrArg (Std.bind (esr >>> 26#i32))
+      funext i
+      rw [Std.bind_assoc]
+    exact reassoc.symm.trans (by rw [vmFaultWordsA, bind_ok])
+  have h := serialFinishBindA (budgetFault_refinesA budget deliver)
+    (fun r τ _ mem rel => finish r.1 r.2 τ mem rel)
+  obtain ⟨⟨b, s', a'⟩, budgetEq, _⟩ := spec_existsA budget
+  simp only [budgetEq, bind_ok] at h ⊢
+  cases b
+  · exact h
+  · exact (congrArg (fun p : Result (S × A) =>
+      (do let (sf, af) ← p; syscall.finish st ar sf af) ⦃ r =>
+        StepPostA Final (fl4BudgetFault (fl4VmFault addr.bv esr.bv) >>= fun _ => fl4Finish limit view) σ r ⦄)
+      (step s' a')).mpr h
+
+/-- [J] The timestamp and plain budget prefix supplies the reached IRQ
+state. The service contract consumes the observed IRQ on both Boolean
+outcomes before entering the common finish. -/
+theorem interruptEntry_refinesA {s : S} {a : A} {σ : State Unit} (irq : U64)
+    {Rel Final : S → A → State Unit → Prop} (limit : Nat) (view : State Unit → Fl4TimerView)
+    (service : SMonad Unit Unit)
+    (budget : (do let (s', a') ← sched.update_timestamp st ar s a; sched.check_budget st ar s' a') ⦃ r =>
+      ∃ τ, ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(r.1, τ)}, False) ∧
+        Rel r.2.1 r.2.2 τ ⦄)
+    (handle : ∀ b s' a' τ,
+      (do let (s0, a0) ← sched.update_timestamp st ar s a; sched.check_budget st ar s0 a0) =
+        ok (b, s', a') →
+      ((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ = ({(b, τ)}, False) →
+      Rel s' a' τ → interrupt.handle_interrupt st ar s' a' irq ⦃ r => StepPostA Rel service τ r ⦄)
+    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4AcceptedIrqBody service σ).1 →
+      Rel s' a' τ → syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
+    syscall.handle_interrupt_entry st ar s a irq ⦃ r =>
+      StepPostA Final (fl4AcceptedIrqBody service >>= fun _ => fl4Finish limit view) σ r ⦄ := by
+  have body : (do
+      let (_, s', a') ← do
+        let (s0, a0) ← sched.update_timestamp st ar s a
+        sched.check_budget st ar s0 a0
+      interrupt.handle_interrupt st ar s' a' irq) ⦃ r => StepPostA Rel (fl4AcceptedIrqBody service) σ r ⦄ := by
+    refine WP.spec_bind (withReachedA budget) ?_
+    rintro ⟨b, s', a'⟩ ⟨budgetEq, τ, bspec, H⟩
+    refine WP.spec_mono (handle b s' a' τ budgetEq bspec H) ?_
+    rintro r ⟨υ, mem, related⟩
+    refine ⟨υ, ?_, related⟩
+    unfold fl4AcceptedIrqBody
+    rw [← nd_bind_assocSc, nd_bind_oneSc bspec]
+    exact mem
+  unfold syscall.handle_interrupt_entry
+  have h := serialFinishBindA body (fun r τ _ mem rel => finish r.1 r.2 τ mem rel)
+  obtain ⟨⟨b, s', a'⟩, budgetEq, _⟩ := spec_existsA budget
+  obtain ⟨⟨s0, a0⟩, timestamp, checked⟩ := bind_eq_ok budgetEq
+  change sched.check_budget st ar s0 a0 = ok (b, s', a') at checked
+  simp only [timestamp, bind_ok] at h ⊢
+  change (do let (_, s2, a2) ← sched.check_budget st ar s0 a0
+             let (s3, a3) ← interrupt.handle_interrupt st ar s2 a2 irq
+             syscall.finish st ar s3 a3) ⦃ _ ⦄
+  change (do
+    let (s2, a2) ← (do let (_, s1, a1) ← sched.check_budget st ar s0 a0
+                       interrupt.handle_interrupt st ar s1 a1 irq)
+    syscall.finish st ar s2 a2) ⦃ _ ⦄ at h
+  simp only [checked, bind_ok] at h ⊢
+  exact h
+
 end
 
 end Fl4ProofsA64.P3.OuterEntry
