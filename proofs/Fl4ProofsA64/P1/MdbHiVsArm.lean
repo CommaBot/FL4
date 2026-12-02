@@ -26,6 +26,8 @@ moved, and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 (A64-S1A gen 40, Architect ruling for gen 40, R3) **`tcb.restart_caller.armVsK`**: the caller's restart after the
 stall as an `ArmVsK` step with `OSKeep` (`delRP`'s keeping step before its `.toZ`).
 
+(A64-S1A gen 41) **`cdt.insert_with_cap.armVsK`**: the insert's `OS` footprint keeps every placed `VsR` word.
+
 Named premises: none. Case facts: MdbDelIn's `DelIn`; MdbPoolN's ruled `PoolIdx` at the decode's state; the class
 fact `FinKZ` (MdbPoolDelR, discharged for `S2Q` by `finKZ_s2`).
 -/
@@ -112,6 +114,14 @@ theorem cdt.insert_with_cap.armVsZ {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) {s
             · rw [e]; exact hf' y hy
             · rw [e]; exact fun _ _ _ _ _ _ _ h => by cases h
           · rw [ek y hy a2 a1]; exact hf' y hy
+
+/-- **`insert_with_cap` keeps every placed `VsR` word**: its write footprint contains only `OS` slot words. -/
+theorem cdt.insert_with_cap.armVsK {T Ω Sg : Set U64} (hO : OSOK T Ω Sg OS) {s : S} (hm : MdbS st OS s)
+    {src dest : U64} {nc sc : capability.Cap} (hsrc : src ∈ OS) (hd : dest ∈ OS) (hsd : src ≠ dest)
+    (hdc : obj.sext48 dest = ok dest) (hsc : capA st s src = sc) (hsc0 : sc ≠ .Null) (hw : CapRt.EncWf nc) :
+    cdt.insert_with_cap st s nc sc src dest ⦃ s' => ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (cdt.insert_with_cap.lrF hO.inOS (LR.self s) hsrc hd hsd hdc hsc hsc0 hw (hm.lnk hO hsrc).2)
+    fun _ ⟨w, _, _, _, _, _, _⟩ => ⟨w.1, fun _ _ hvr _ => vsk_cw0 hvr w⟩
 
 theorem TcbK.noAp {c : capability.Cap} (h : TcbK c) : NoAp c := by
   intro p b e

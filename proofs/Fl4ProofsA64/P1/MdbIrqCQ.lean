@@ -16,6 +16,8 @@ with the end `BlkOK`, the `VcCap` carry and MdbPoolDelR's `PoolR`, then MdbHiVsA
   every error leaf `ArmQIAt.ofPR` at the decode's state), top **`syscall.decode_invocation.irqCtl_armQIAt`**.
 
 (A64-S1A gen 37, K1) the new `IrqHandler` cap's carry by `CapSrc.irq`.
+(A64-S1A gen 41) the IRQ-state write and CTE insert keep every placed `VsR` word. The invocation
+and decode tops export their `ArmVsK` as the last conjunct.
 
 Named premises: QueueDecIrq's [P] `MaxSpi` (the arch's `max_spi ≤ 1019`, existing; a pure arch-level platform contract,
 placed beside `P0.ArchTotal`). Case facts: MdbDelIn's `DelIn` (its `IrqStApart`, `VrOK`).
@@ -81,7 +83,8 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (hyB : y ∉ BufS H.tcbs) (hyE : y ∉ EptS H.tcbs) (hcd : ∃ z ∈ OS, CovZ (capA st s z) y) :
     interrupt.invoke_irq_control st ar s a irq y x ⦃ r => (SysL st H Cs OS ia ie r.1 ∧ SymL st H Cs r.1) ∧
       (∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.1) ∧
-      VcCap st Vc OS r.1 ∧ PoolR st OS s0 r.1 ∧ ArmVsZ st H OS Vc s0 r.1 ∧ FrC st OS s0 r.1 ⦄ := by
+      VcCap st Vc OS r.1 ∧ PoolR st OS s0 r.1 ∧ ArmVsZ st H OS Vc s0 r.1 ∧ FrC st OS s0 r.1 ∧
+      ArmVsK st H OS Vc s r.1 ⦄ := by
   unfold interrupt.invoke_irq_control
   refine WP.spec_bind (WP.spec_and (interrupt.set_irq_state.sysL hA hH hO a _ irq h hap hi B Y)
     (interrupt.set_irq_state.tabK (Vc := Vc) hA a _ irq h (by rw [hk]; exact hvr) hi)) ?_
@@ -99,7 +102,7 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
   have hm : MdbS st OS s1 := B1.sys.stz.1.1.mdbS
   have V1 : VcCap st Vc OS s1 := V.keepO k1
   have hyc : obj.sext48 y = ok y := OSOK.canon hO hW hy
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
       hx hy hyc
       hsc' hy0' hyB hyE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩)
     (cdt.insert_with_cap.lrF (nc := .IrqHandler irq) hO (LR.self s1) hx hy hxy hyc hsc' (fun h => by cases h)
@@ -107,9 +110,12 @@ theorem interrupt.invoke_irq_control.armQ (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (cdt.insert_with_cap.poolR (nc := .IrqHandler irq) hO hvr hk1 hm hx hy hxy hyc hsc' (fun h => by cases h)
       trivial (fun _ _ h => by cases h) (fun _ _ h => by cases h) (CapSrc.irq _ irq) hy0' Q1))
     (cdt.insert_with_cap.armVsZ (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc' (fun h => by cases h) trivial
-      (fun _ _ _ _ _ _ _ _ _ h => by cases h) Z1)) ?_
-  rintro s2 ⟨⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩, z2⟩
-  refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2, z2⟩
+      (fun _ _ _ _ _ _ _ _ _ h => by cases h) Z1))
+    (cdt.insert_with_cap.armVsK (H := H) (Vc := Vc) (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc'
+      (fun h => by cases h) trivial)) ?_
+  rintro s2 ⟨⟨⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩, z2⟩, K2⟩
+  refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2,
+    z2.1, z2.2, t1.2.trans k1 K2⟩
   by_cases e1 : z = y
   · rw [e1, ed]; exact fun _ h => by cases h
   by_cases e2 : z = x
@@ -144,14 +150,14 @@ theorem sched.set_thread_state.restartQ {s : S} {cap : capability.Cap} {extra : 
 
 set_option hygiene false in
 /-- An error leaf with the state unchanged. -/
-local macro "errQ" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s from
-      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))
+local macro "errQ" : tactic => `(tactic| (
+  obtain ⟨q, t⟩ := ArmQIAt.ofPR (Vc := Vc) ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
+  first
+  | exact (WP.spec_ok _).2 ⟨q, t, ArmVsK.refl s⟩
   | (simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok,
       error.illegal, error.truncated, error.range, error.invalid_cap, error.invalid_arg]
-     exact (WP.spec_ok _).2 (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s from
-      ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s))))
+     exact (WP.spec_ok _).2 ⟨q, t, ArmVsK.refl s⟩)))
 
 set_option hygiene false in
 /-- The target slot's lookup from the extra cap `c` (held by a nonzero extra slot, `ho`) and its empty check. -/
@@ -182,8 +188,9 @@ local macro "invQ" : tactic => `(tactic| (
   refine WP.spec_bind (interrupt.invoke_irq_control.armQ hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
     (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩ P.src (by rw [k1.capA P.src]; exact hsc) hv
     (by rw [k1.capA hv]; exact hv0) hvB hvE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩) ?_
-  rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2⟩
-  exact (WP.spec_ok _).2 (ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.1.toVs)))
+  rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2, _, K2⟩
+  obtain ⟨q, t⟩ := ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.toVs
+  exact (WP.spec_ok _).2 ⟨q, t, K1.trans k1 K2⟩))
 
 /-- The decode's walk (MdbIrqC's `gicRL` with the `ArmQIAt` leaves). -/
 syntax "gicRQ" : tactic
@@ -220,7 +227,7 @@ theorem interrupt.decode_irq_control_msi.armQAt (hA : P0.ArchTotal ar) {s : S}
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hsc : capA st s slot = .IrqControl) (a : A) (len buf : U64) :
     interrupt.decode_irq_control_msi st ar s a len slot buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hap : IrqStApart OS (L.ksb s) := I.del.irqSt
   unfold interrupt.decode_irq_control_msi
@@ -263,8 +270,9 @@ theorem interrupt.decode_irq_control_msi.armQAt (hA : P0.ArchTotal ar) {s : S}
     refine WP.spec_bind (interrupt.invoke_irq_control.armQ hA P.heap P.os P.win a1 I.del.vr R1.jv.ksb hb1.blk
       (by rw [R1.jv.ksb]; exact hap) hi R1.sys R1.sym R1.vc Q1 ⟨K1.toZ, fun _ hf => FrUb.keepO hf k1⟩ P.src (by rw [k1.capA P.src]; exact hsc) hv
       (by rw [k1.capA hv]; exact hv0) hvB hvE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩) ?_
-    rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2⟩
-    exact (WP.spec_ok _).2 (ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.1.toVs)
+    rintro ⟨s2, a2⟩ ⟨h2, b2, v2, q2, z2, _, K2⟩
+    obtain ⟨q, t⟩ := ArmQIAt.ofPR h2 b2 (fun _ => v2) q2 z2.toVs
+    exact (WP.spec_ok _).2 ⟨q, t, K1.trans k1 K2⟩
   all_goals errQ
 
 set_option maxHeartbeats 4000000 in
@@ -276,7 +284,7 @@ theorem interrupt.decode_irq_control.armQAt (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hsc : capA st s slot = .IrqControl) (a : A) (lbl len buf : U64) :
     interrupt.decode_irq_control st ar s a lbl len slot buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hap : IrqStApart OS (L.ksb s) := I.del.irqSt
   unfold interrupt.decode_irq_control
@@ -293,7 +301,7 @@ theorem syscall.decode_invocation.irqCtl_armQIAt (hA : P0.ArchTotal ar) (hM : Ma
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok .IrqControl) (a : A) (lbl len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .IrqControl blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
   exact interrupt.decode_irq_control.armQAt hA hM I D P B Y (okinj ((capA_eq s slot).symm.trans hcap)) a lbl len buf

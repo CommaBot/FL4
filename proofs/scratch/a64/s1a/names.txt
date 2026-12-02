@@ -562,3 +562,4 @@ Fl4ProofsA64.P1.W7.R.ST.HiCap511.ofK
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKK3At
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKK3_hi
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHK_hi
+Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.armVsK

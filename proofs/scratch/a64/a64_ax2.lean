@@ -6826,3 +6826,4 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKK3At
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKK3_hi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHK_hi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.armVsK

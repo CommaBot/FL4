@@ -10,7 +10,7 @@ non-deleting arms that keep the `OS` words** (`DecArmKK3`: S1aArmZ2's `DecArmKK`
 * **`syscall.decode_invocation.armKK3At`**: every `DecArmKK3` arm to `ArmQIAt ∧ TabKeep ∧ OSKeep ∧ ArmVsK`
   (`armKKAt`; SetPriority by a64's `prio_armQIKAt`); **`syscall.decode_invocation.armKK3_hi`**: on the same arms,
   `HiCap511` kept.
-* **`DecArmQHK`**: the `DecArmQH` arms outside `DecArmKK3` that neither delete nor edit a VSpace — Notification /
+* **`DecArmQHK`**: the `DecArmQH` arms outside `DecArmKK3` that neither delete nor edit a VSpace — IRQ control (gen 41), Notification /
   Endpoint send, TCB Suspend / ReadRegisters, VCPU Run / AckVPPI / WriteReg / InjectIRQ / ReadState / WriteState /
   SetTCB, the cache arms (`Pml4`, page flushes, `PageDirectory` / `Pdpt`, `Ept`) and Page GetAddress; a64's tops
   (`ntfn_armQIAt` … `ept_armQIAt`) now export `ArmVsK` (the TCB arms through MdbHiVsArm's new
@@ -74,7 +74,7 @@ theorem syscall.decode_invocation.armKK3_hi (hA : P0.ArchTotal ar) {s : S} {cap 
 
 /-- **The `DecArmQH` arms outside `DecArmKK3` whose a64 tops export `ArmVsK`** (module docstring). -/
 def DecArmQHK (cap : capability.Cap) (lbl : U64) : Prop :=
-  (∃ n b sd rv, cap = .Notification n b sd rv) ∨ (∃ e b sd rv g gr, cap = .Endpoint e b sd rv g gr) ∨
+  cap = .IrqControl ∨ (∃ n b sd rv, cap = .Notification n b sd rv) ∨ (∃ e b sd rv g gr, cap = .Endpoint e b sd rv g gr) ∨
     (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSuspend) ∨
     (∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBReadRegisters) ∨
     (∃ v, cap = .Vcpu v ∧ lbl = fl4_abi.label.ARMVCPURun) ∨
@@ -92,7 +92,7 @@ def DecArmQHK (cap : capability.Cap) (lbl : U64) : Prop :=
 
 /-- **`HiCap511` kept on every `DecArmQHK` arm** (module docstring; a64's per-arm tops with their exported
 `ArmVsK`). -/
-theorem syscall.decode_invocation.armQHK_hi (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+theorem syscall.decode_invocation.armQHK_hi (hA : P0.ArchTotal ar) (hM : MaxSpi ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (Hv : HvPt st Pt OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
@@ -103,10 +103,12 @@ theorem syscall.decode_invocation.armQHK_hi (hA : P0.ArchTotal ar) {s : S} {cap 
       HiCap511 st OS s → HiCap511 st OS s' ⦄ := by
   have Q : ∀ {s' : S}, ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' →
       HiCap511 st OS s → HiCap511 st OS s' := fun d => HiCap511.ofK I Hv d.1 d.2.2
-  rcases hc with ⟨n, b, sd, rv, rfl⟩ | ⟨e, b, sd, rv, g, gr, rfl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
+  rcases hc with rfl | ⟨n, b, sd, rv, rfl⟩ | ⟨e, b, sd, rv, g, gr, rfl⟩ | ⟨t, rfl, hl⟩ | ⟨t, rfl, hl⟩ | ⟨v, rfl, hl⟩ |
     ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨v, rfl, hl⟩ | ⟨p, m, x, rfl⟩ |
     ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ | hc | ⟨fp', fsz, fr, fd, fm, fe, fa, fv, rfl, hl⟩ |
     ⟨p, l, m, x, v, rfl⟩
+  · exact WP.spec_mono (syscall.decode_invocation.irqCtl_armQIAt hA hM I D P B Y hcap a lbl len blk call don fp buf)
+      fun _ d => Q d
   · exact WP.spec_mono (syscall.decode_invocation.ntfn_armQIAt hA I D P B Y hks hcap a lbl len blk call don fp
       buf) fun _ d => Q d
   · exact WP.spec_mono (syscall.decode_invocation.ep_armQIAt hA I D P B Y hks hcap a lbl len blk call don fp buf)
