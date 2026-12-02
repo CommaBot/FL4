@@ -29,7 +29,7 @@ theorem tcbResumeSc_fromTargetA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s
     schedcontext.resume st ar s a (L.mem s (scA t)) ⦃ r => r.2 = a ∧ ∃ σ',
       (do
         let p ← getTcbObjRef Tcb.tcbSchedContext (specPtr t)
-        NonDet.maybeM fl4TcbResumeScBeforeJoin p) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
+        NonDet.maybeM fl4SchedContextResume p) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
   obtain ⟨x, hkt, hx⟩ := H.sch.tcb t ht
   let q := L.mem s (scA t)
   have hx' : x.tcbSchedContext = optScA m q := hx
@@ -98,7 +98,7 @@ theorem tcbBindSc_resumeFromLinksA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (R : S → State Unit → Prop) (hR : R s σ)
     (hp : sched.postpone st s q ⦃ s' => ∃ σ', postpone (scNameA m q) σ = ({((), σ')}, False) ∧ R s' σ' ⦄) :
     schedcontext.resume st ar s a q ⦃ r => r.2 = a ∧ ∃ σ',
-      fl4TcbResumeScBeforeJoin (scNameA m q) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
+      fl4SchedContextResume (scNameA m q) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
   have hPost : L.mem s (scA t) ≠ 0#u64 →
       sched.postpone st s (L.mem s (scA t)) ⦃ s' => ∃ σ',
         postpone (scNameA m (L.mem s (scA t))) σ = ({((), σ')}, False) ∧ R s' σ' ⦄ := by
@@ -128,7 +128,7 @@ theorem tcbRestart_scContinuationA {σ σCancel σRestart σUnblock σResume σF
     (hRead : σRestart.kheap t = some (.tcb restarted))
     (hUnblock : ifSporadicCurScTestRefillUnblockCheck (Z := Unit) restarted.tcbSchedContext σRestart =
       ({((), σUnblock)}, False))
-    (hResume : NonDet.maybeM fl4TcbResumeScBeforeJoin restarted.tcbSchedContext σUnblock = ({((), σResume)}, False))
+    (hResume : NonDet.maybeM fl4SchedContextResume restarted.tcbSchedContext σUnblock = ({((), σResume)}, False))
     (hSwitch : testPossibleSwitchTo (Z := Unit) t σResume = ({((), σFinal)}, False)) :
     fl4TcbRestart (Z := Unit) t σ = ({((), σFinal)}, False) := by
   unfold fl4TcbRestart
@@ -146,7 +146,7 @@ theorem tcbBindSc_continuationA {σ σUnblock σResume σFinal : State Unit}
     (hks : σ.kheap p = some (.schedContext sc n)) (hkt : σ.kheap t = some (.tcb x))
     (hUnblock : ifSporadicActiveCurScTestRefillUnblockCheck (Z := Unit) (some p) (donStA σ p t sc n x) =
       ({((), σUnblock)}, False))
-    (hResume : fl4TcbResumeScBeforeJoin p σUnblock = ({((), σResume)}, False))
+    (hResume : fl4SchedContextResume p σUnblock = ({((), σResume)}, False))
     (hEnqueue : (do
       let eligible ← NonDet.gets (schedulable (Z := Unit) t)
       NonDet.when eligible (do tcbSchedAction tcbSchedEnqueue t; rescheduleRequired)) σResume =
