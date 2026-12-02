@@ -46,6 +46,7 @@ a64's ruled `ArmDecHyps` fields). Case facts: none new (`HeapKsOff`, S1aPlace).
 import Fl4ProofsA64.P1.S1aStepH
 import Fl4ProofsA64.P1.S1aPtCap
 import Fl4ProofsA64.P1.S1aVsDec
+import Fl4ProofsA64.P1.S1aR2Frame
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -177,9 +178,8 @@ theorem syscall.decode_invocation.armQH_s1aPt (hA : P0.ArchTotal ar) (hM : MaxSp
 
 variable {Uq : Set U64}
 
-/-- (gen 21) **`s1aStepH` with its decode-hypothesis record built from the column** (`S1aDecHyps.of`; the column's
-`PtCap ∧ PtHG` is `s1aStepH`'s `Cp`, and the post `S1aStep` carries it to the end). -/
-theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+/-- Build the common step's decode inputs from the active R2 witness and the placement column. -/
+theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat}
     (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
@@ -196,16 +196,19 @@ theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te : Set U64} {Lv Re bits 
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
-      Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
-      S2DecTy st Pp Te Re hPl.ipa s)
+    (R2 : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
     (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s)
     (Ep : EptPlaced st H OS Pt s) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      S1aStep st Cs Ub ia ie s' ⦄ :=
-  syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf Hv Cq.hi Ep a hc
-    hIq hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap hdf) len blk call don fp buf
+      S1aStep st Cs Ub ia ie s' ⦄ := by
+  obtain ⟨pools, tables, level, _, stage2, depth, width, hp, ht, he, ty, no3, hi, ty2, place2, heap2⟩ :=
+    R2.hvs W.pools W.tables W.granules W.stage2
+  have dec := S1aDecHyps.of mcp cs fh
+    ⟨pools, tables, level, Gran stage2 width, s2gRe stage2 depth, hp, ht, he, ty, no3, hi,
+      S2DecTy.ofTeH P.heap ty2 place2 heap2⟩ Cq P B hks hcap hdf
+  exact syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩
+    hdf Hv Cq.hi Ep a hc hIq hSC dec len blk call don fp buf
 
 end top
 
