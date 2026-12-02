@@ -201,6 +201,18 @@ private theorem completeTailKeepsUserMemory (t n : ObjRef) : KeepsUserMemory (No
   simp only [getTcbObjRef, getNtfnObjRef, getSkObjRef, threadGet]
   keep_user_memory
 
+/-- The scheduler context donation updates only heap and scheduler fields. -/
+theorem schedContextDonateKeepsUserMemory (sc t : ObjRef) :
+    ∀ σ σ' : State Unit, ((), σ') ∈ (schedContextDonate (Z := Unit) sc t σ).1 →
+      σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory := by
+  have h : KeepsUserMemory (schedContextDonate (Z := Unit) sc t) := by
+    have hReschedule := rescheduleKeepsUserMemory
+    unfold schedContextDonate
+    simp only [getScObjRef, getTcbObjRef, getSkObjRef, threadGet, tcbSchedAction, getTcbQueue,
+      setTcbQueue, tcbReleaseRemove, threadSet, testReschedule]
+    keep_user_memory
+  exact fun σ σ' => h σ σ' ()
+
 end UserMemory
 
 
@@ -390,6 +402,13 @@ private theorem tcbFieldOffWrite (H : SchedSRN st Z m κ s σ) {t b : U64} (ht :
     tcbFieldOffDistinct H ht hlo hhi hu (off := 3488#u64) (by decide) (hoff _ (by decide)),
     tcbFieldOffDistinct H ht hlo hhi hu (off := 3592#u64) (by decide) (hoff _ (by decide))⟩
 
+/-- Scheduler writes leave the bound VCPU word untouched. -/
+theorem vcpuWordOffMcsA (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) :
+    ¬ MWrA (st := st) Z m σ s (wa t 3664#u64) := by
+  have hv : (wa t 3664#u64).val = t.val + 3664 :=
+    Notif.tfield_val (H.core.tcbs t ht) (K := 3664#u64) (by decide)
+  exact tcbFieldOffWrite H ht (by rw [hv]; omega) (by rw [hv]; omega) (by rw [hv]; omega)
+
 private theorem notifFootOffWrite {N : Set U64} (H : SchedSRN st Z m κ s σ)
     (hN : ∀ n ∈ N, Z.th n = some (.other 64)) {b : U64} (hb : Notif.NFoot N Z.T b) :
     ¬ MWrA (st := st) Z m σ s b := by
@@ -445,6 +464,13 @@ private theorem endpWriteOffRead {N E R : Set U64} {Bf : Set (U64 × Word)} (H :
   · obtain ⟨p, len, hp, hlo, hhi⟩ := P.buffer b h
     exact (otherWordOffSched H hp hlo hhi).1
 
+/-- A word in a placed reply object is separate from scheduler reads and writes. -/
+theorem replyWordOffSchedA {N E R : Set U64} {Bf : Set (U64 × Word)} (H : SchedSRN st Z m κ s σ)
+    (P : IpcSchedPlacementA Z.th N E R Bf) {r b : U64} (hr : r ∈ R)
+    (hlo : r.val ≤ b.val) (hhi : b.val < r.val + 32) :
+    (¬ SReadA st Z m s σ b) ∧ (¬ MWrA (st := st) Z m σ s b) :=
+  otherWordOffSched H (P.reply r hr) hlo hhi
+
 end Placement
 
 section Scheduler
@@ -491,6 +517,14 @@ private theorem endpKView {σ σ' : State Unit} (h : SKeepA σ σ')
   · intro p x hx
     obtain ⟨y, hy, sc, rfl⟩ := h.tcb p x hx
     exact ⟨_, hy, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The concrete and spec frames on an MCS step preserve the endpoint relation. -/
+theorem epFrameOfMcsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64}
+    {Bf : Set (U64 × Word)} {s s' : S} {σ σ' : State Unit}
+    (H : SchedSRN st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf)
+    (F : MFrA (st := st) Z m s s' σ σ') (hm : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) :
+    FootEq Z.T E R Bf (L.mem s) (L.mem s') ∧ KView σ σ' :=
+  ⟨fun b ha hb => F.wr.mem_eq ha (endpFootOffWrite H P hb), endpKView F.keep hm⟩
 
 private theorem completeTailFromSched {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : Set U64}
     {s : S} {σ : State Unit} {t n : U64} (H : SchedSRA st Z m κ s σ) (a : A)
