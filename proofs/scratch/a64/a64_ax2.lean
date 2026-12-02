@@ -506,6 +506,7 @@ import Fl4ProofsA64.P1.S1aR2FrameMapPost
 import Fl4ProofsA64.P1.S1aR2FrameUnmapPost
 import Fl4ProofsA64.P1.S1aR2AccessPost
 import Fl4ProofsA64.P1.S1aR2AssignRoot
+import Fl4ProofsA64.P1.S1aR2AssignStage1
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7339,3 +7340,34 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.poolFrame
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.entry
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rootAgreement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aUnassignedRoot.rangeKey
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highHeader
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.oldPathWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.edgeKept
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.poolWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignedPath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.assignedEmpty
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.pathCases
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.selectedCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.capIff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.pageTableIff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.poolCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.referenceAgreement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.pathBacking
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAssignEpt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAssignRe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAssignBits
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.unmappedStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage2KeepType
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rawStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage2Typing
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAssignTables
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAssignLv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.nativeCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage1KeepType
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highMember
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highChild
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignRawStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rawStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage1Typing

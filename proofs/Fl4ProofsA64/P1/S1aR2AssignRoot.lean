@@ -20,7 +20,7 @@ private theorem assignNativeKey (p : U64) (m : Bool) (a : U64) :
     RngKeyA (.Pml4 p m a) ∧ ptrA (.Pml4 p m a) = p :=
   ⟨⟨(okinj (physA_eq (.Pml4 p m a))).symm, rfl, rfl⟩, (okinj (ptrA_eq (.Pml4 p m a))).symm⟩
 
-private theorem S1aUnassignedRoot.rangeKey {c : capability.Cap} {p k : U64}
+theorem S1aUnassignedRoot.rangeKey {c : capability.Cap} {p k : U64}
     (h : S1aUnassignedRoot c p k) : RngKeyA c ∧ ptrA c = p := by
   rcases h with ⟨_, a, rfl⟩ | ⟨_, a, rfl⟩ | ⟨_, a, v, rfl⟩
   · exact assignNativeKey p false a
