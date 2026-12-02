@@ -49,7 +49,7 @@ def S1aRetypeWordOwner (st : machine.Store S) [LawfulStore st] (H : Heap)
   ∃ t k, H t = some k ∧ InObj t k b ∧
     ((t ∈ Kt ∧ k = .other 12) ∨ ∃ y ∈ OS, RngKeyA (capA st s y) ∧ ptrA (capA st s y) = t)
 
-private theorem inObjWord (heap : HeapOK H) {t o : U64} {k : HKind}
+theorem inObjWord (heap : HeapOK H) {t o : U64} {k : HKind}
     (obj : H t = some k) (off : o.val < 2 ^ k.bits) : InObj t k (wa t o) := by
   have fit := heap.fits t k obj
   have address : (wa t o).val = t.val + o.val := wadd_val (by omega)
@@ -141,7 +141,7 @@ theorem S1aPath.iffOfWords
     rw [← keep] at valid ⊢
     exact .child ih depth bound al range valid
 
-private theorem S1aR2.poolWordOwner (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2.poolWordOwner (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) {t o : U64} (active : t ∈ PoolSet st Pp s) (bound : o.val < 4096)
     (al : o.val % 8 = 0) :
     PtW Pt (wa t o) ∧ S1aRetypeWordOwner st H OS Kt s (wa t o) := by
@@ -158,7 +158,7 @@ private theorem S1aR2.poolWordOwner (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re b
   rw [cap]
   exact ⟨RngKeyA.ap t base, ptrA_ap t base⟩
 
-private theorem S1aR2.highWordOwner (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2.highWordOwner (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) {asid raw : U64} (active : ActiveAsidRoot st Pp s asid raw) (tag : raw &&& 3#u64 = 2#u64) :
     PtW Pt (wa (raw &&& ~~~3#u64) 4088#u64) ∧
       S1aRetypeWordOwner st H OS Kt s (wa (raw &&& ~~~3#u64) 4088#u64) := by
@@ -211,7 +211,7 @@ theorem untyped.decode.keepActivePaths (total : P0.ArchTotal ar)
     exact keep _ (Or.inl (h.pathWord path width al)) (h.pathWordOwner P.heap path width)
 
 /-- Every allocated descriptor word of a table on an exact user walk is owned and placed. -/
-private theorem S1aR2.storageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2.storageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) {tag asid t o : U64} {sh base : Nat} (path : S1aPath st Pp n s tag asid sh base t)
     (bound : o.val < s1aTableStorage tag n sh) (al : o.val % 8 = 0) :
     PtW Pt (wa t o) ∧ S1aRetypeWordOwner st H OS Kt s (wa t o) := by

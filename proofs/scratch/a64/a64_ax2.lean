@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2RetypePost
 import Fl4ProofsA64.P1.S1aR2RetypeEnd
 import Fl4ProofsA64.P1.S1aR2RetypeHigh
 import Fl4ProofsA64.P1.Queue
@@ -7433,3 +7434,24 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.baseInj
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.destOff
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.highInit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_notMapV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_notMappedRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_namesV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_tableKey
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_unm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_pml4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.newCapA_eptShape
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RngKeyA.pml4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ptrA_pml4
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.heapOK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.objOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.tableObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.namedOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.newT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.newPt_sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.footprintAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.poolWordOwner
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.highWordOwner
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.storageWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.inObjWord
