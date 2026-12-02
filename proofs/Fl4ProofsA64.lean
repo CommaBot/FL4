@@ -954,6 +954,7 @@ import Fl4ProofsA64.P1.S1aR2Contract
 import Fl4ProofsA64.P1.S1aR2Domains
 import Fl4ProofsA64.P1.S1aR2RootInit
 import Fl4ProofsA64.P1.S1aR2RetypeHigh
+import Fl4ProofsA64.P1.S1aR2RetypeEnd
 import Fl4ProofsA64.P1.S1aR2Transport
 import Fl4ProofsA64.P1.S1aR2MapRoots
 import Fl4ProofsA64.P1.S1aR2MapWalk

@@ -1072,3 +1072,16 @@ Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord1
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord2
 Fl4ProofsA64.P1.W7.R.ST.VsReach.congrWords
 Fl4ProofsA64.P1.W7.R.ST.S2Reach.congrWords
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.sourceCap
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.ksb
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.old
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.kernel
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.owner
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.tableOff
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.capAt
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.capKeep
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.newSlot
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.newObj
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.baseInj
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.destOff
+Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.highInit

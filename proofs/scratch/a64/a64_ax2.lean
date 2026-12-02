@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2RetypeEnd
 import Fl4ProofsA64.P1.S1aR2RetypeHigh
 import Fl4ProofsA64.P1.Queue
 import Fl4ProofsA64.P1.QueueAppend
@@ -7419,3 +7420,16 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.congrWords
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.congrWords
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.sourceCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.ksb
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.old
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.kernel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.owner
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.tableOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.capAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.capKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.newSlot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.newObj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.baseInj
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.destOff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.highInit
