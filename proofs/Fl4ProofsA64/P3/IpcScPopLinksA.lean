@@ -12,7 +12,7 @@ noncomputable section
 private def Detached (C : Set U64) (Lst : U64 → List U64) (r : U64) : Prop :=
   ∀ sc ∈ C, r ∉ Lst sc
 
-private theorem headBitEvenA {r : U64} (h : r.val % 2 = 0) : headBit r = false := by
+theorem headBitEvenA {r : U64} (h : r.val % 2 = 0) : headBit r = false := by
   have eq : r &&& 1#u64 = 0#u64 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, show (1#u64 : U64).val = 2 ^ 1 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]

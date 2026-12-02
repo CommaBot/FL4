@@ -1044,3 +1044,11 @@ import Fl4ProofsA64.P3.IpcScPushA
 import Fl4ProofsA64.P3.IpcScPopLinksA
 import Fl4ProofsA64.P3.IpcScPopA
 import Fl4ProofsA64.P3.IpcScPopReadA
+import Fl4ProofsA64.P3.IpcScPopHeapA
+import Fl4ProofsA64.P3.IpcScPopPrepA
+import Fl4ProofsA64.P3.IpcScPopDonateA
+import Fl4ProofsA64.P3.IpcScPopTopA
+import Fl4ProofsA64.P3.IpcScRemoveSpliceA
+import Fl4ProofsA64.P3.IpcScRemoveA
+import Fl4ProofsA64.P3.IpcScRemoveCutA
+import Fl4ProofsA64.P3.IpcScRemoveTopA
