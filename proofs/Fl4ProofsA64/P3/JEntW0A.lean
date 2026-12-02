@@ -15,7 +15,7 @@ the joint relation of `JBootW0A` (x86 `JBoot`'s `w0` with `JAtZB.zH` / `P1Inv`).
 
 Premises: those of `jbootA_w0` (`hAR` [P]); `hsc` / `hsk` case hypotheses closed at the concrete layout.
 -/
-import Fl4ProofsA64.P3.JBootW0A
+import Fl4ProofsA64.P3.VsBootA
 import Fl4ProofsA64.P3.SlotJA
 import Fl4ProofsA64.P1.BootSysL0
 import Fl4ProofsA64.P1.BootIrq
@@ -83,6 +83,9 @@ theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay
   s1 := fun _ h => h
   ko := bootH_ksOff P
   ptH := fun _ h => by rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
+  tabInj := (boot_specVsA (kb := kb) (now := now) (mt := mt) (bootLayA_of P hsc)).tabInj
+  poolOff := PoolOff.boot (boot_asZero P)
+  vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 /-- **`JEntA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores), with `SInvXA`. -/
 theorem boot_jEntA_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (Lv : U64 → Nat) (hAR : AR a bootHwA) :

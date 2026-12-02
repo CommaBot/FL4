@@ -591,6 +591,9 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
   s1 := fun _ h => h
   ko := w1H_ksOff P
   ptH := w1_ptHA
+  tabInj := (w1_specVsA (kb := kb) (now := now) (mt := mt) (sl := sl) hL).tabInj
+  poolOff := PoolOff.bootG (w1H_ok P) (w1_bootTab P)
+  vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 end
 

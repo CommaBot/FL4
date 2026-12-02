@@ -103,6 +103,42 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   ko : HeapKsOff H (L.ksb s)
   /-- (gen 13) The pools' and Stage-1 tables' pages lie inside `other` objects of `H` (`PtHA`). -/
   ptH : PtHA H (Z.Pp ∪ Z.S1)
+  /-- The ASID table is injective on its occupied entries (`SpecVsA.tabInj`). -/
+  tabInj : ∀ i j p, σ.archState.armAsidTable i = some p → σ.archState.armAsidTable j = some p → i = j
+  /-- The live pools' words have P1's `PoolOff` placement. -/
+  poolOff : PoolOff st H Z.Cs OS s
+  /-- The VSpace footprint misses the VCPU words (`VrOK.vc` on this relation's pages). -/
+  vsVc : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → ¬ VcW Z.V b
+
+/-- By `VsRelA.table`, a live pool appears at only one high index in the concrete ASID table. -/
+theorem JEntA.poolTable_injA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {i j p : U64}
+    (hi : i.val < 128) (hj : j.val < 128) (hp : p ≠ 0#u64)
+    (ei : L.mem s (atAF (L.ksb s) i) = p) (ej : L.mem s (atAF (L.ksb s) j) = p) : i = j := by
+  have ti := E.j.1.vs.table i hi
+  have tj := E.j.1.vs.table j hj
+  rw [ei, optPtrA, if_neg hp] at ti
+  rw [ej, optPtrA, if_neg hp] at tj
+  have e := congrArg BitVec.toNat (E.tabInj _ _ _ ti tj)
+  simp only [BitVec.toNat_ofNat] at e
+  change i.val % 128 = j.val % 128 at e
+  rw [Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at e
+  exact UScalar.eq_of_val_eq e
+
+/-- A step keeping the state-block base and ASID table carries P1's pool placement. -/
+theorem poolOff_keepTableA {Z : XSetsA} {H : Heap} {OS : Set U64} {s s' : S}
+    (P : PoolOff st H Z.Cs OS s) (hk : L.ksb s' = L.ksb s)
+    (h : ∀ i, L.mem s' (core.num.U64.wrapping_add (L.ksb s) (AtOff i)) =
+      L.mem s (core.num.U64.wrapping_add (L.ksb s) (AtOff i))) :
+    PoolOff st H Z.Cs OS s' := by
+  intro i
+  have hi := P i
+  rw [vspace.asid_table.eq] at hi ⊢
+  rw [hk, h i]
+  refine (WP.spec_ok _).2 fun hne asid => ?_
+  have w := (WP.spec_ok _).1 hi hne asid
+  exact ⟨w.al, w.om, w.sg, w.os, RegionOffNodes.ksb hk w.ks⟩
 
 /-! ## Bridges from `BXI` -/
 
