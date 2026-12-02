@@ -961,6 +961,12 @@ import Fl4ProofsA64.P1.S1aR2MapHigh
 import Fl4ProofsA64.P1.S1aR2MapStage2
 import Fl4ProofsA64.P1.S1aR2MapWrite
 import Fl4ProofsA64.P1.S1aR2MapStage2Post
+import Fl4ProofsA64.P1.S1aR2PathReference
+import Fl4ProofsA64.P1.S1aR2UnmapAddress
+import Fl4ProofsA64.P1.S1aR2UnmapWalk
+import Fl4ProofsA64.P1.S1aR2UnmapS1
+import Fl4ProofsA64.P1.S1aR2UnmapS2
+import Fl4ProofsA64.P1.S1aR2UnmapRoute
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs

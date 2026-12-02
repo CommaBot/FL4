@@ -481,6 +481,12 @@ import Fl4ProofsA64.P1.S1aR2MapHigh
 import Fl4ProofsA64.P1.S1aR2MapStage2
 import Fl4ProofsA64.P1.S1aR2MapWrite
 import Fl4ProofsA64.P1.S1aR2MapStage2Post
+import Fl4ProofsA64.P1.S1aR2PathReference
+import Fl4ProofsA64.P1.S1aR2UnmapAddress
+import Fl4ProofsA64.P1.S1aR2UnmapWalk
+import Fl4ProofsA64.P1.S1aR2UnmapS1
+import Fl4ProofsA64.P1.S1aR2UnmapS2
+import Fl4ProofsA64.P1.S1aR2UnmapRoute
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs
@@ -7150,3 +7156,31 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.clearMappedPageTable
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPageTableClear
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapMappedEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.rootEntry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.sameTag
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPathBacking.childRef
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPathBacking.childAgreement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aWalkWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aWalkWord.val
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.baseAligned
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.entry_addr.ofInterval
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.entry_addr.ofIpaInterval
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.entry_addr.ofInterval
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.is_table.ofTag
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.is_table.ofTag
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table_loop.routeStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.unmap_table_loop.routeStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aUnmapStart1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.unmapContinue1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.unmapFind1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aUnmapStart2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.unmapContinue2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.unmapFind2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.recoverWalk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.routeFacts
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyPageTableParent1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyPageTableParent2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.geom.exact

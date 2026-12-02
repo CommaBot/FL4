@@ -13,7 +13,7 @@ section walk
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
   {Pp : Set U64} {n tag asid : U64} {s : S} {address : Nat}
 
-private theorem ept.geom.exact (n : U64) :
+theorem ept.geom.exact (n : U64) :
     ept.geom n ⦃ g => g.top_shift.val = s1aTopShift 1#u64 n ∧
       g.top_shift.val ≤ s1aIpaWidth n ∧
       g.top_mask.val = 2 ^ (s1aIpaWidth n - g.top_shift.val) - 1 ∧
