@@ -8,6 +8,7 @@ detached splice) each reuse the relational lemma that already reached the
 state in which the next concrete step runs.
 -/
 import Fl4ProofsA64.P3.ReplyPopFootA
+import Fl4ProofsA64.P3.ReplyRemoveKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -30,6 +31,15 @@ theorem replyMaskFA (PE : EPlaced Z.T E R Bf) (r : U64)
 theorem nodeAt_cvtA {s s' : S} {B : U64 → Prop} (w : WritesIn st s s' B) {b o : U64}
     (h : b = L.nodeAt s' (L.cpu s') o) : b = L.nodeAt s (L.cpu s) o := by
   rw [h, nodeAt_of_ksb w.1, w.2.1]
+
+theorem cutPopSpecFA {σ σ1 : State Unit} {p t r h : ObjRef} {l : List ObjRef} {o : Option ObjRef}
+    (hh : l.head? = some h) (hne : h ≠ r)
+    (hu : replyUnlinkSc (Z := Unit) p r σ = ({((), σ1)}, False)) :
+    replyPopSpecA p t r l o σ = replyUnlinkTcb t r σ1 := by
+  unfold replyPopSpecA
+  rw [nd_bind_oneSc hu, hh]
+  simp only [Fl4Spec.NonDet.when, show the (some h) = h from rfl, hne, false_and, ↓reduceIte]
+  exact nd_bind_oneSc (show Fl4Spec.NonDet.pure () σ1 = ({((), σ1)}, False) from rfl) _
 
 /-- A copy of the link-clear step: write zero into one reply's NEXT or PREV word. -/
 def clearLinkFA (s : S) (next : Bool) (r : U64) : Result S :=
@@ -126,9 +136,11 @@ theorem replyRemoveDetachedFootA {s : S} {σ : State Unit} (a : A) {stack : U64 
     (hkr : σ.kheap (specPtr r) = some (.reply xr))
     (hst : xt.tcbState = .blockedOnReply (specPtr r) ∨
       ∃ ep d, xt.tcbState = .blockedOnReceive ep (some (specPtr r)) d)
-    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) :
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (hb : xr.replyTcb = some (specPtr t)) (cov : ScReplyCovA Z.C m σ (specPtr r)) :
     ipc.reply_remove st ar s a r t ⦃ out =>
-      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ⦄ := by
+      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ ∃ σ', 
+        replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ')}, False) ∧ RemKeepA σ σ' ⦄ := by
   obtain ⟨hh, hn, hp⟩ := HS.detached r hr hd
   have hnR : L.mem s (rNextA r) ≠ 0#u64 → L.mem s (rNextA r) ∈ R := fun h => (hn h).1
   have hpR : L.mem s (rPrevA r) ≠ 0#u64 → L.mem s (rPrevA r) ∈ R := fun h => (hp h).1
@@ -137,9 +149,11 @@ theorem replyRemoveDetachedFootA {s : S} {σ : State Unit} (a : A) {stack : U64 
   have ep := (eq_of_spec_fd (obj.Reply.prev.spec (L := L) s r)).trans
     (congrArg ok (replyMaskFA (Z := Z) PE _ hpR))
   rw [replyRemoveSpliceProgramA (ar := ar) s a r t _ _ en ep hh]
+  obtain ⟨σ2, hu, hkeep⟩ := replyUnlinkKeepA hkt hkr hb hst
   refine WP.spec_mono (replySpliceArmFootA a H P PE HE hr ht hnR hpR hkt hkr hst hq) ?_
   intro out w
-  exact w.mono fun b hb => footW_of_arm H hb
+  exact ⟨w.mono fun b hb' => footW_of_arm H hb', σ2,
+    (replyRemoveNoneA hkr hb (HS.scWithReply_none hd cov)).trans hu, hkeep⟩
 
 private theorem cutReadNextFA {s : S} {l : List U64} {sc : U64}
     (hW : ReplyStackWordsA (L.mem s) sc l) (hR : ∀ d ∈ l, d ∈ R) (PE : EPlaced Z.T E R Bf)
@@ -181,9 +195,12 @@ theorem replyRemoveCutFootA {s : S} {σ : State Unit} (a : A) {stack : U64 → L
     (hkr : σ.kheap (specPtr (stack sc)[k + 1]) = some (.reply xr))
     (hst : xt.tcbState = .blockedOnReply (specPtr (stack sc)[k + 1]) ∨
       ∃ ep d, xt.tcbState = .blockedOnReceive ep (some (specPtr (stack sc)[k + 1])) d)
-    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue) :
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (hb : xr.replyTcb = some (specPtr t)) (cov : ScReplyCovA Z.C m σ (specPtr (stack sc)[k + 1])) :
     ipc.reply_remove st ar s a (stack sc)[k + 1] t ⦃ out =>
-      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ⦄ := by
+      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ ∃ σ',
+        replyRemove (Z := Unit) (specPtr t) (specPtr (stack sc)[k + 1]) σ = ({((), σ')}, False) ∧
+        RemKeepA σ σ' ⦄ := by
   obtain ⟨⟨x, n, hx, hL⟩, hR, hnd, hW⟩ := HS.stackRel sc hc
   have hrM : (stack sc)[k + 1] ∈ stack sc := List.getElem_mem hk
   have hrR := hR _ hrM
@@ -225,9 +242,14 @@ theorem replyRemoveCutFootA {s : S} {σ : State Unit} (a : A) {stack : U64 → L
   obtain ⟨en, eb⟩ := cutReadNextFA (Z := Z) hW hR PE hk
   obtain ⟨ep, hp⟩ := cutReadPrevFA (Z := Z) hW hR PE hk
   rw [replyRemoveSpliceProgramA (ar := ar) s a _ t _ _ en ep eb]
+  have heq : replyRemove (Z := Unit) (specPtr t) (specPtr (stack sc)[k + 1]) σ =
+      replyUnlinkTcb (Z := Unit) (specPtr t) (specPtr (stack sc)[k + 1]) σ1 := by
+    rw [replyRemoveSomeA hkr hb (HS.scWithReply_some hc hrM cov) hx hkt, cutPopSpecFA hh hnePtr hU]
+  obtain ⟨σ2, hu, hkeep⟩ := replyUnlinkKeepA kt1 kr1 hb hst
   refine WP.spec_mono (replySpliceArmFootA a HS1 P PE E1 hrR ht (fun _ => hprevR) hp kt1 kr1 hst hq1) ?_
   intro out w
-  exact w.mono fun b hb => footW_of_arm H hb
+  exact ⟨w.mono fun b hb' => footW_of_arm H hb', σ2, heq.trans hu,
+    (RemKeepA.of_repSt _ hx).trans hkeep⟩
 
 /-- Head arm: the pop footprint. -/
 theorem replyPopFootA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
@@ -245,7 +267,9 @@ theorem replyPopFootA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U6
     (hpost : ∀ σ', ((replyUnlinkSc (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
       schedContextDonate (scNameA m sc) (specPtr t)) σ = ({((), σ')}, False) → RelIfBoundSc σ' (specPtr t)) :
     ipc.reply_pop st ar s a r t ⦃ out =>
-      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ⦄ := by
+      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ ∃ σ',
+        replyPopSpecA (scNameA m sc) (specPtr t) (specPtr r) ((stack sc).map specPtr) xt.tcbSchedContext σ =
+          ({((), σ')}, False) ∧ RemKeepA σ σ' ⦄ := by
   have hr := (HS.stackRel sc hc).2.1 r (by simp [hl])
   have nx : obj.Reply.next st r s = ok sc :=
     eq_of_spec_fd (WP.spec_mono (obj.Reply.next.spec s r) fun _ h => h.trans (replyHeadWordsA H PE HS hc hl).2.1)
@@ -277,19 +301,38 @@ theorem replyPopFootA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U6
     rw [hz] at hz2
     cases hz2
     exact hq e he _ hz0
-  refine WP.spec_bind (finishPoppedFootA H2 P PE E2 hr ht kt2 kr2 (by rw [ex2]; exact hst) hq2) ?_
-  intro s3 w3
-  refine (WP.spec_ok _).2 ?_
+  have hmem2 : σ2.machineState.underlyingMemory = σ1.machineState.underlyingMemory := by
+    unfold Fl4Spec.NonDet.when at hD
+    by_cases hc' : (the ((stack sc).map specPtr).head? = specPtr r ∧ xt.tcbSchedContext = none)
+    · rw [if_pos hc'] at hD
+      exact schedContextDonateKeepsUserMemory _ _ _ _ (by rw [hD]; exact Set.mem_singleton _)
+    · rw [if_neg hc'] at hD
+      have e : σ2 = σ1 := det_outA hD (show Fl4Spec.NonDet.pure () σ1 = ({((), σ1)}, False) from rfl)
+      rw [e]
+  have hst2 : x2.tcbState = .blockedOnReply (specPtr r) ∨
+      ∃ ep d, x2.tcbState = .blockedOnReceive ep (some (specPtr r)) d := by rw [ex2]; exact hst
+  refine WP.spec_bind (WP.spec_and
+    (finishPoppedReplyA H2 P PE E2 hr ht S2 iso2 kt2 kr2 (yr.trans hb) hst2 hq2)
+    (finishPoppedFootA H2 P PE E2 hr ht kt2 kr2 hst2 hq2)) ?_
+  rintro s3 ⟨⟨σ3, hF, -⟩, w3⟩
   have w12 := w1.trans (w2.mono fun _ h => h)
   have w123 := w12.trans w3
-  refine w123.mono fun b hb => ?_
-  rcases hb with ((h | h) | h) | h | h | h
-  · exact Or.inr (Or.inl h)
-  · exact Or.inr (Or.inr h)
-  · exact Or.inr (Or.inl (mwr_back rfl rfl hsz w1.1 h))
-  · exact Or.inl h
-  · exact Or.inr (Or.inl (Or.inr (schedAction_swrA H (nodeAt_cvtA w12 h))))
-  · exact Or.inr (Or.inr ⟨r, hr, Or.inr h⟩)
+  refine (WP.spec_ok _).2 ⟨?_, σ3, ?_, ?_⟩
+  · refine w123.mono fun b hb => ?_
+    rcases hb with ((h | h) | h) | h | h | h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+    · exact Or.inr (Or.inl (mwr_back rfl rfl hsz w1.1 h))
+    · exact Or.inl h
+    · exact Or.inr (Or.inl (Or.inr (schedAction_swrA H (nodeAt_cvtA w12 h))))
+    · exact Or.inr (Or.inr ⟨r, hr, Or.inr h⟩)
+  · unfold replyPopSpecA
+    rw [nd_bind_oneSc hU, nd_bind_oneSc hD]
+    exact hF
+  · have eU := unlinkTcbSpecFA kt2 kr2 (yr.trans hb) hst2
+    have e3 := det_outA hF eU
+    rw [e3]
+    exact ((RemKeepA.of_popSt hk).trans (RemKeepA.of_skeep keep hmem2)).trans (RemKeepA.of_unlink kt2 kr2)
 
 end Store
 end

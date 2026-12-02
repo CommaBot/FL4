@@ -8,6 +8,7 @@ words, the MCS (SC and scheduler) words and the reply link words. The
 hypotheses are those of `reply_remove_relA`.
 -/
 import Fl4ProofsA64.P3.ReplyRemoveTopFootA
+import Fl4ProofsA64.P3.ReplyRemoveKeepA
 
 open Aeneas Aeneas.Std Result
 
@@ -32,17 +33,26 @@ theorem replyRemoveHeadFootA {s : S} {σ : State Unit} (a : A) {stack : U64 → 
     (hst : xt.tcbState = .blockedOnReply (specPtr r) ∨
       ∃ ep d, xt.tcbState = .blockedOnReceive ep (some (specPtr r)) d)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (cov : ScReplyCovA Z.C m σ (specPtr r))
     (hlocal : xt.tcbSchedContext = none → ReplyPopLocalA (st := st) (Z := Z) (m := m) s σ sc t)
     (hpost : ∀ σ', ((replyUnlinkSc (Z := Unit) (scNameA m sc) (specPtr r)) >>= fun _ =>
       schedContextDonate (scNameA m sc) (specPtr t)) σ = ({((), σ')}, False) → RelIfBoundSc σ' (specPtr t)) :
     ipc.reply_remove st ar s a r t ⦃ out =>
-      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ⦄ := by
+      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ ∃ σ',
+        replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ')}, False) ∧ RemKeepA σ σ' ⦄ := by
   obtain ⟨rwNext, decNext, _⟩ := replyHeadWordsA H PE HS hc hl
   have nx := (eq_of_spec_fd (obj.Reply.next.spec (L := L) s r)).trans (congrArg ok decNext)
   have hh := nx_head1 (L.mem s (rNextA r))
   rw [decNext, ← rwNext] at hh
   rw [replyRemoveHeadProgramA (ar := ar) s a r t sc nx hsc0 hh]
-  exact replyPopFootA a H P PE HE HS hc hsc0 ht hl hkt hkr hb hst hq hlocal hpost
+  obtain ⟨⟨x, n, hk, hL⟩, _⟩ := HS.stackRel sc hc
+  have hm : r ∈ stack sc := by simp [hl]
+  have hSome := replyRemoveSomeA hkr hb (HS.scWithReply_some hc hm cov) hk hkt
+  refine WP.spec_mono (replyPopFootA a H P PE HE HS hc hsc0 ht hl hkt hkr hb hst hq hlocal hpost) ?_
+  rintro out ⟨w, σ', hpop, hkeep⟩
+  refine ⟨w, σ', ?_, hkeep⟩
+  rw [hSome, hL]
+  exact hpop
 
 /-- **`reply_remove` writes only `ReplyFootW`.** Same hypotheses as `reply_remove_relA`. -/
 theorem reply_remove_footA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
@@ -55,6 +65,7 @@ theorem reply_remove_footA {s : S} {σ : State Unit} (a : A) {stack : U64 → Li
     (hst : xt.tcbState = .blockedOnReply (specPtr r) ∨
       ∃ ep d, xt.tcbState = .blockedOnReceive ep (some (specPtr r)) d)
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (cov : ScReplyCovA Z.C m σ (specPtr r))
     (hsc0 : ∀ sc ∈ Z.C, (stack sc).head? = some r → sc ≠ 0#u64)
     (hlocal : ∀ sc ∈ Z.C, (stack sc).head? = some r → xt.tcbSchedContext = none →
       ReplyPopLocalA (st := st) (Z := Z) (m := m) s σ sc t)
@@ -63,10 +74,11 @@ theorem reply_remove_footA {s : S} {σ : State Unit} (a : A) {stack : U64 → Li
         schedContextDonate (scNameA m sc) (specPtr t)) σ = ({((), σ')}, False) →
       RelIfBoundSc σ' (specPtr t)) :
     ipc.reply_remove st ar s a r t ⦃ out =>
-      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ⦄ := by
+      WritesIn st s out.1 (ReplyFootW (st := st) Z m σ s E R Bf) ∧ ∃ σ',
+        replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ')}, False) ∧ RemKeepA σ σ' ⦄ := by
   classical
   by_cases hd : ∀ sc ∈ Z.C, r ∉ stack sc
-  · exact replyRemoveDetachedFootA a H P PE HE HS hr ht hd hkt hkr hst hq
+  · exact replyRemoveDetachedFootA a H P PE HE HS hr ht hd hkt hkr hst hq hb cov
   · have hLive : ∃ sc ∈ Z.C, r ∈ stack sc := by push_neg at hd; exact hd
     obtain ⟨sc, hc, hm⟩ := hLive
     obtain ⟨k, hk, he⟩ := List.getElem_of_mem hm
@@ -81,11 +93,11 @@ theorem reply_remove_footA {s : S} {σ : State Unit} (a : A) {stack : U64 → Li
               rw [ee] at hh
               cases hh
               exact ⟨l, rfl⟩
-        exact replyRemoveHeadFootA a H P PE HE HS hc (hsc0 sc hc hh) ht hl hkt hkr hb hst hq
+        exact replyRemoveHeadFootA a H P PE HE HS hc (hsc0 sc hc hh) ht hl hkt hkr hb hst hq cov
           (hlocal sc hc hh) (hpost sc hc hh)
     | succ k =>
         subst he
-        exact replyRemoveCutFootA a H P PE HE HS hc ht hk hkt hkr hst hq
+        exact replyRemoveCutFootA a H P PE HE HS hc ht hk hkt hkr hst hq hb cov
 
 end Store
 end
