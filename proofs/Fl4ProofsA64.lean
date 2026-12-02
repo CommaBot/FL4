@@ -1499,3 +1499,6 @@ import Fl4ProofsA64.P3.Stage3PartialSpecA
 import Fl4ProofsA64.P3.Stage3PartialA
 import Fl4ProofsA64.P3.UtSpecA
 import Fl4ProofsA64.P3.UtDecodeA
+import Fl4ProofsA64.P3.UtObjA
+import Fl4ProofsA64.P3.UtTcbScA
+import Fl4ProofsA64.P3.UtVcpuA
