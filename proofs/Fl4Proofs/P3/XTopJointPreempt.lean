@@ -48,6 +48,10 @@ state (XTopJointPPH's `jAtPre_hole`: a `JHole`).
   [P], `JIrqHyp` [W] and `JPreemptRestHyp` [W]; `dispatch_invokeJP` /
   `dispatch_invokeJEP` are `dispatch_invokeJ` / `dispatch_invokeJE` with it
   (no `hPre`).
+
+(mmuAD gen 42b74) **`ppG tl`**: `preemption_path` with its last step (`maybe_handle_interrupt true`) a parameter
+(`preemptionPath_ppG`, `rfl`); `mem_ppG_sched` / `mem_ppG_charge` / `fail_ppG_sched` / `fail_ppG_charge` over any last
+step, the `mem_pp_*` / `fail_pp_*` names their corollaries (statements unchanged).
 -/
 import Fl4Proofs.P3.XTopJointPPH
 import Fl4Proofs.P3.XTopJointBudgetT
@@ -62,26 +66,43 @@ noncomputable section
 section Spec
 open Fl4Spec
 
-/-- **An outcome of `preemption_path`, schedulable current thread**: an
-outcome of `check_budget`, then of `maybe_handle_interrupt true`. -/
-theorem mem_pp_sched {σ σ' : State Unit} {b : Bool} {y : Unit × State Unit}
+/-- (mmuAD gen 42b74) **`preemption_path` with its last step `tl` a parameter** (module docstring). -/
+def ppG (tl : SMonad Unit Unit) : SMonad Unit Unit := do
+  let ct ← NonDet.gets fun s : State Unit => s.curThread
+  let sched ← NonDet.gets (schedulable ct)
+  if sched then do
+    let _ ← checkBudget
+    pure ()
+  else do
+    let csc ← NonDet.gets fun s : State Unit => s.curSc
+    let active ← getScActive csc
+    if active
+    then do
+      let consumed ← NonDet.gets fun s : State Unit => s.consumedTime
+      chargeBudget consumed false
+    else NonDet.modify fun s : State Unit => { s with consumedTime := 0 }
+  tl
+
+theorem preemptionPath_ppG : preemptionPath (Z := Unit) = ppG (maybeHandleInterrupt true) := rfl
+
+/-- **An outcome of `ppG tl`, schedulable current thread**: an outcome of `check_budget`, then of `tl`. -/
+theorem mem_ppG_sched {tl : SMonad Unit Unit} {σ σ' : State Unit} {b : Bool} {y : Unit × State Unit}
     (hs : schedulable σ.curThread σ = true) (h1 : (b, σ') ∈ (checkBudget (Z := Unit) σ).1)
-    (h2 : y ∈ (maybeHandleInterrupt (Z := Unit) true σ').1) : y ∈ (preemptionPath (Z := Unit) σ).1 := by
-  unfold preemptionPath
+    (h2 : y ∈ (tl σ').1) : y ∈ (ppG tl σ).1 := by
+  unfold ppG
   refine mem_bind_nd (x := (σ.curThread, σ)) rfl (mem_bind_nd (x := (schedulable σ.curThread σ, σ)) rfl ?_)
   show y ∈ ((if schedulable σ.curThread σ = true then (_ : SMonad Unit Unit) else _) σ).1
   rw [if_pos hs]
   exact mem_bind_nd h1 h2
 
-/-- **An outcome of `preemption_path`, current thread not schedulable, active
-current SC**: an outcome of `charge_budget consumed false`, then of
-`maybe_handle_interrupt true`. -/
-theorem mem_pp_charge {σ σ' : State Unit} {y : Unit × State Unit}
+/-- **An outcome of `ppG tl`, current thread not schedulable, active current SC**: an outcome of
+`charge_budget consumed false`, then of `tl`. -/
+theorem mem_ppG_charge {tl : SMonad Unit Unit} {σ σ' : State Unit} {y : Unit × State Unit}
     (hs : schedulable σ.curThread σ = false)
     (hga : getScActive (Z := Unit) σ.curSc σ = ({(true, σ)}, False))
     (h1 : ((), σ') ∈ (chargeBudget (Z := Unit) σ.consumedTime false σ).1)
-    (h2 : y ∈ (maybeHandleInterrupt (Z := Unit) true σ').1) : y ∈ (preemptionPath (Z := Unit) σ).1 := by
-  unfold preemptionPath
+    (h2 : y ∈ (tl σ').1) : y ∈ (ppG tl σ).1 := by
+  unfold ppG
   refine mem_bind_nd (x := (σ.curThread, σ)) rfl (mem_bind_nd (x := (schedulable σ.curThread σ, σ)) rfl ?_)
   show y ∈ ((if schedulable σ.curThread σ = true then (_ : SMonad Unit Unit) else _) σ).1
   rw [if_neg (by simp [hs])]
@@ -90,21 +111,21 @@ theorem mem_pp_charge {σ σ' : State Unit} {y : Unit × State Unit}
   rw [if_pos rfl]
   exact mem_bind_nd (x := (σ.consumedTime, σ)) rfl (mem_bind_nd h1 h2)
 
-theorem fail_pp_sched {σ σ' : State Unit} {b : Bool}
+theorem fail_ppG_sched {tl : SMonad Unit Unit} {σ σ' : State Unit} {b : Bool}
     (hs : schedulable σ.curThread σ = true) (h1 : (b, σ') ∈ (checkBudget (Z := Unit) σ).1)
-    (h2 : (maybeHandleInterrupt (Z := Unit) true σ').2) : (preemptionPath (Z := Unit) σ).2 := by
-  unfold preemptionPath
+    (h2 : (tl σ').2) : (ppG tl σ).2 := by
+  unfold ppG
   refine Or.inr ⟨(σ.curThread, σ), rfl, Or.inr ⟨(schedulable σ.curThread σ, σ), rfl, ?_⟩⟩
   show ((if schedulable σ.curThread σ = true then (_ : SMonad Unit Unit) else _) σ).2
   rw [if_pos hs]
   exact Or.inr ⟨_, h1, h2⟩
 
-theorem fail_pp_charge {σ σ' : State Unit}
+theorem fail_ppG_charge {tl : SMonad Unit Unit} {σ σ' : State Unit}
     (hs : schedulable σ.curThread σ = false)
     (hga : getScActive (Z := Unit) σ.curSc σ = ({(true, σ)}, False))
     (h1 : ((), σ') ∈ (chargeBudget (Z := Unit) σ.consumedTime false σ).1)
-    (h2 : (maybeHandleInterrupt (Z := Unit) true σ').2) : (preemptionPath (Z := Unit) σ).2 := by
-  unfold preemptionPath
+    (h2 : (tl σ').2) : (ppG tl σ).2 := by
+  unfold ppG
   refine Or.inr ⟨(σ.curThread, σ), rfl, Or.inr ⟨(schedulable σ.curThread σ, σ), rfl, ?_⟩⟩
   show ((if schedulable σ.curThread σ = true then (_ : SMonad Unit Unit) else _) σ).2
   rw [if_neg (by simp [hs])]
@@ -112,6 +133,35 @@ theorem fail_pp_charge {σ σ' : State Unit}
   show ((if true = true then (_ : SMonad Unit Unit) else _) σ).2
   rw [if_pos rfl]
   exact Or.inr ⟨(σ.consumedTime, σ), rfl, Or.inr ⟨_, h1, h2⟩⟩
+
+/-- **An outcome of `preemption_path`, schedulable current thread**: an
+outcome of `check_budget`, then of `maybe_handle_interrupt true`. -/
+theorem mem_pp_sched {σ σ' : State Unit} {b : Bool} {y : Unit × State Unit}
+    (hs : schedulable σ.curThread σ = true) (h1 : (b, σ') ∈ (checkBudget (Z := Unit) σ).1)
+    (h2 : y ∈ (maybeHandleInterrupt (Z := Unit) true σ').1) : y ∈ (preemptionPath (Z := Unit) σ).1 :=
+  mem_ppG_sched hs h1 h2
+
+/-- **An outcome of `preemption_path`, current thread not schedulable, active
+current SC**: an outcome of `charge_budget consumed false`, then of
+`maybe_handle_interrupt true`. -/
+theorem mem_pp_charge {σ σ' : State Unit} {y : Unit × State Unit}
+    (hs : schedulable σ.curThread σ = false)
+    (hga : getScActive (Z := Unit) σ.curSc σ = ({(true, σ)}, False))
+    (h1 : ((), σ') ∈ (chargeBudget (Z := Unit) σ.consumedTime false σ).1)
+    (h2 : y ∈ (maybeHandleInterrupt (Z := Unit) true σ').1) : y ∈ (preemptionPath (Z := Unit) σ).1 :=
+  mem_ppG_charge hs hga h1 h2
+
+theorem fail_pp_sched {σ σ' : State Unit} {b : Bool}
+    (hs : schedulable σ.curThread σ = true) (h1 : (b, σ') ∈ (checkBudget (Z := Unit) σ).1)
+    (h2 : (maybeHandleInterrupt (Z := Unit) true σ').2) : (preemptionPath (Z := Unit) σ).2 :=
+  fail_ppG_sched hs h1 h2
+
+theorem fail_pp_charge {σ σ' : State Unit}
+    (hs : schedulable σ.curThread σ = false)
+    (hga : getScActive (Z := Unit) σ.curSc σ = ({(true, σ)}, False))
+    (h1 : ((), σ') ∈ (chargeBudget (Z := Unit) σ.consumedTime false σ).1)
+    (h2 : (maybeHandleInterrupt (Z := Unit) true σ').2) : (preemptionPath (Z := Unit) σ).2 :=
+  fail_ppG_charge hs hga h1 h2
 
 theorem checkBudget_suff {σ : State Unit} (hnd : numDomains = 1)
     (hb : getScRefillSufficient (Z := Unit) σ.curSc σ.consumedTime σ = ({(true, σ)}, False)) :
@@ -177,7 +227,7 @@ variable (arI) in
 path carries (its outcomes become kernel exits, where `JAt` asks `VxE`). -/
 def JHoleAtV (AR : A → Fl4Spec.Cr3 → Prop) (s : S) (a : A) (σ : Fl4Spec.State Unit) : Prop :=
   ∃ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s0 : S) (a0 : A)
-    (σ0 : Fl4Spec.State Unit), JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ ∧ VxE Z
+    (σ0 : Fl4Spec.State Unit), JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ ∧ JExt (L := L) Z.th s0 ∧ VxE Z
 
 /-- **The cases of the preemption path proved here**: `CurInv`, the current
 thread not idle, no switch to it pending, no timeout fault raisable. -/

@@ -10,7 +10,7 @@ noncomputable section
 set_option maxHeartbeats 1000000
 set_option maxErrors 2000
 
-variable {N : ObjRef}
+variable {N : OIx}
 
 theorem oi_getExtraCptrs (b : Option ObjRef) (mi : MessageInfo) : OIK N (getExtraCptrs (Z := Unit) b mi) := by
   unfold getExtraCptrs

@@ -15,7 +15,10 @@ spec's `callKernel`); P1 has only `handle_syscall.entry` (`EntryInv`).
 * `HIPostMXP`, `handle_invocation_refinesMXP`: `handle_invocation_refinesMX`
   with `XP` after a preempted invocation (`X` after any other), the decode's
   statement `XCapP` (XTopJointCnDel), and the invoked slot a CNode slot of
-  the typed heap (from the lookup, `WalkRel`) passed to `hDec`. Its reply
+  the typed heap (from the lookup, `WalkRel`) passed to `hDec`. (mmuAD
+  42b66: the instance at the native decoder and dispatcher of HandleTopG's
+  `handle_invocation_refinesMXPG`, where its proof and `ifP_ok` / `ifP_X`
+  moved; `HIPostMXP_G`; statement unchanged.) Its reply
   premises are narrower than HandleTopX's `ReplyHypMX`: the success tail
   (`hRepS`) only from states whose current thread is still the invoker
   (`hPK`: the invocation keeps the current thread), the error reply
@@ -53,6 +56,7 @@ import Fl4Proofs.P3.XTopJointTcb
 import Fl4Proofs.P3.JEntryKs
 import Fl4Proofs.P3.JEntryIrq
 import Fl4Proofs.P3.XTopJointCnDel
+import Fl4Proofs.P3.HandleTopG
 import Fl4Proofs.P3.XTopJointIrqDel
 import Fl4Proofs.P3.XTopJointIrqL
 import Fl4Proofs.P3.ScMsgOK
@@ -107,15 +111,13 @@ def HIPostMXP (X XP : S → A → Fl4Spec.State Unit → Prop) (rep : Bool) (σ 
     RelTopM (L := L) res.2.1 y.2 ∧
     (if res.1 = .Err .Preempted then XP res.2.1 res.2.2 y.2 else X res.2.1 res.2.2 y.2)
 
-theorem ifP_ok {X XP : S → A → Fl4Spec.State Unit → Prop} {r : core.result.Result Unit error.Exc} {s : S} {a : A}
-    {σ : Fl4Spec.State Unit} (h : r = .Ok ()) (hx : X s a σ) :
-    (if r = .Err .Preempted then XP s a σ else X s a σ) := by
-  subst h; rw [if_neg (fun h => by cases h)]; exact hx
-
-theorem ifP_X {X XP : S → A → Fl4Spec.State Unit → Prop} {r : core.result.Result Unit error.Exc} {s : S} {a : A}
-    {σ : Fl4Spec.State Unit} (h : r ≠ .Err .Preempted)
-    (hx : if r = .Err .Preempted then XP s a σ else X s a σ) : X s a σ := by
-  rw [if_neg h] at hx; exact hx
+/-- `HIPostMXP` is HandleTopG's `HIPostMXPG` at the native decoder and dispatcher. -/
+theorem HIPostMXP_G {X XP : S → A → Fl4Spec.State Unit → Prop} {rep : Bool} {σ : Fl4Spec.State Unit}
+    {calling blocking canDonate firstPhase : Bool} {cptr : Fl4Spec.CapRef}
+    {res : core.result.Result Unit error.Exc × S × A} :
+    HIPostMXP (L := L) X XP rep σ calling blocking canDonate firstPhase cptr res =
+      HIPostMXPG (L := L) Fl4Spec.fl4DecodeInvocation Fl4Spec.fl4PerformInvocation X XP rep σ calling blocking
+        canDonate firstPhase cptr res := rfl
 
 /-- **`handle_invocation` refines l4v's, keeping `X` (`XP` if preempted)**
 (`handle_invocation_refinesMX` with the decode's `XCapP`; `hDec` also gets
@@ -170,125 +172,10 @@ theorem handle_invocation_refinesMXP (X XP : S → A → Fl4Spec.State Unit → 
       XCapP (L := L) arI X XP s ar σ info.label (msgLen info buf) (cslotAddr sl) c blocking is_call can_donate
         first_phase buf e mi.miLabel args (Fl4Spec.toBl cptr.bv) sl exs buffer ct) :
     syscall.handle_invocation st arI s ar is_call blocking can_donate first_phase cptr ⦃ res =>
-      HIPostMXP (L := L) X XP rep σ is_call blocking can_donate first_phase (Fl4Spec.toBl cptr.bv) res ⦄ := by
-  have hRT0 : RelTopM (L := L) s σ := ⟨th, G, hP, hCR, hFI, hDR, hFR⟩
-  unfold syscall.handle_invocation
-  rw [hct]; simp only [bind_ok, hinfo]
-  refine WP.spec_bind (lookup_slot_refines (Z := Unit) th s σ hCR.1 hCR.2.1 ct htcb cptr) ?_
-  rintro r ⟨e, he, hrel, hok⟩
-  cases r with
-  | Err lf =>
-    cases e with
-    | ok v => exact hrel.elim
-    | error lf' =>
-      simp only
-      have hl : (Fl4Spec.lookupCapAndSlot (Z := Unit) ct.bv (Fl4Spec.toBl cptr.bv)).run σ =
-          ({(.error lf', σ)}, False) := by
-        unfold Fl4Spec.lookupCapAndSlot; exact run_bind_error (s := σ) he _
-      have hmF := hiMF_lookup_err (mi := mi) hl
-      cases blocking
-      · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-        exact ⟨(.ok (), σ), hi_memR rep hcur hmi (mem_syscall_fault (z := ((), σ)) hmF
-          (mem_when (fun h => by cases h) (fun _ => rfl))), Or.inl ⟨rfl, rfl⟩, hRT0, ifP_ok rfl hX0⟩
-      · simp only [↓reduceIte]
-        refine WP.spec_bind (hFL rfl lf lf' hrel) ?_
-        rintro ⟨s1, a1⟩ ⟨z, hz, hRT, hXz⟩
-        refine (WP.spec_ok _).2 ?_
-        exact ⟨(.ok z.1, z.2), hi_memR rep hcur hmi (mem_syscall_fault hmF (mem_when (fun _ => hz) (fun h => by cases h))),
-          Or.inl ⟨rfl, rfl⟩, hRT, ifP_ok rfl hXz⟩
-  | Ok r1 =>
-    cases e with
-    | error lf' => exact hrel.elim
-    | ok v =>
-      obtain ⟨sl, rest⟩ := v
-      obtain ⟨hsl, -⟩ := hrel
-      obtain ⟨p, hp, hth, -⟩ := hok
-      obtain ⟨c, a, hc, hca, hget⟩ := hCR.1.slot_cap hp hth
-      have hl : (Fl4Spec.lookupCapAndSlot (Z := Unit) ct.bv (Fl4Spec.toBl cptr.bv)).run σ =
-          ({(.ok (a, sl), σ)}, False) := by
-        unfold Fl4Spec.lookupCapAndSlot
-        rw [run_bind_ok he]
-        simp only
-        rw [run_bind_ok (run_liftE hget)]
-        rfl
-      simp only
-      rw [slot_cap_eq, hsl, hc]
-      simp only [bind_ok, hbuf, hr2]
-      rcases hrr with ⟨ex, exs, rfl, rfl⟩ | ⟨f, f', rfl, rfl, hfh⟩
-      · simp only
-        rw [msgLen_eq]; simp only [bind_ok]
-        have hca' : absCap c = a := hca.2
-        subst hca'
-        have hmF := hiMF_ok (mi := mi) hl hbuffer her
-        have hmE := hiME_run (cptr := Fl4Spec.toBl cptr.bv) (fp := first_phase) (a := absCap c) (sl := sl)
-          (exs := exs) hmrs
-        rcases hDec sl c ex exs ⟨p, hp, hth⟩ hc hget rfl rfl with hD | hD
-        swap
-        · refine WP.spec_bind hD ?_
-          rintro ⟨r3, s1, a1⟩ (⟨e3, he3, hs1, ⟨e', hdec, herr⟩, hXe⟩ | ⟨hok3, hne, inv, hdec, σ1, hst, rr, σy, hy, z, hz, hRT, hXz⟩)
-          · simp only at he3 hs1
-            subst he3 hs1
-            cases e3 with
-            | Sys e2 =>
-              refine WP.spec_mono (hRepF a1 e2 e' hXe herr) ?_
-              rintro res ⟨hres, z, hz, hRT, hXz⟩
-              exact ⟨(.ok z.1, z.2), hi_memR rep hcur hmi (mem_syscall_err hmF (by rw [hmE, hdec]; rfl) hz),
-                Or.inl ⟨hres, rfl⟩, hRT, ifP_ok hres hXz⟩
-            | Fault _ => exact absurd herr (by rintro (h | ⟨n, h, -⟩) <;> cases h)
-            | Lookup _ => exact absurd herr (by rintro (h | ⟨n, h, -⟩) <;> cases h)
-            | Preempted => exact absurd herr (by rintro (h | ⟨n, h, -⟩) <;> cases h)
-          simp only at hok3; subst hok3
-          refine WP.spec_bind (tcb_state_spec' (st := st) s1 ct) ?_
-          rintro v rfl
-          rw [if_neg hne]
-          refine (WP.spec_ok _).2 ?_
-          exact ⟨(.ok z.1, z.2), hi_memR rep hcur hmi (mem_syscall_fin hmF (by rw [hmE]; exact hdec.1)
-            (hiMFin_ok (by rw [← hcur]; exact hst) hy hz)), Or.inl ⟨rfl, rfl⟩, hRT, ifP_ok rfl hXz⟩
-        refine WP.spec_bind hD ?_
-        rintro ⟨r3, s1, a1⟩ hq
-        rcases hq with ⟨e3, he3, hs1, ⟨e', hdec, herr⟩, hXe⟩ |
-            ⟨inv, hdec, σ1, hst, y, hy, ⟨th', G', hcase, hP', hCR', hFI', hDR', hFR'⟩, hXy⟩
-        · simp only at he3 hs1
-          subst he3 hs1
-          cases e3 with
-          | Sys e2 =>
-            refine WP.spec_mono (hRepF a1 e2 e' (ifP_X (r := .Err (.Sys e2)) (fun h => by cases h) hXe) herr) ?_
-            rintro res ⟨hres, z, hz, hRT, hXz⟩
-            exact ⟨(.ok z.1, z.2), hi_memR rep hcur hmi (mem_syscall_err hmF (by rw [hmE, hdec]; rfl) hz),
-              Or.inl ⟨hres, rfl⟩, hRT, ifP_ok hres hXz⟩
-          | Fault _ => exact absurd herr (by rintro (h | ⟨n, h, -⟩) <;> cases h)
-          | Lookup _ => exact absurd herr (by rintro (h | ⟨n, h, -⟩) <;> cases h)
-          | Preempted => exact absurd herr (by rintro (h | ⟨n, h, -⟩) <;> cases h)
-        · rcases hcase with ⟨hok3, hyr⟩ | ⟨hpre, hyr⟩
-          · simp only at hok3
-            subst hok3
-            refine WP.spec_mono (hRepS s1 a1 y.2 ⟨th', G', hP', hCR', hFI', hDR', hFR'⟩ (ifP_X (r := .Ok ()) (fun h => by cases h) hXy)
-              (hPK inv σ1 y hst hy)) ?_
-            rintro res ⟨hres, z, hz, hRT, hXz⟩
-            obtain ⟨y1, y2⟩ := y
-            simp only at hyr; subst hyr
-            exact ⟨(.ok z.1, z.2), hi_memR rep hcur hmi (mem_syscall_fin hmF (by rw [hmE]; exact hdec.1)
-              (hiMFin_ok (by rw [← hcur]; exact hst) hy hz)), Or.inl ⟨hres, rfl⟩, hRT, ifP_ok hres hXz⟩
-          · simp only at hpre
-            subst hpre
-            refine (WP.spec_ok _).2 ?_
-            obtain ⟨y1, y2⟩ := y
-            simp only at hyr; subst hyr
-            exact ⟨(.error (), y2), hi_memR rep hcur hmi (mem_syscall_fin hmF (by rw [hmE]; exact hdec.1)
-              (hiMFin_pre (by rw [← hcur]; exact hst) hy)), Or.inr ⟨rfl, rfl⟩,
-              ⟨th', G', hP', hCR', hFI', hDR', hFR'⟩, hXy⟩
-      · simp only
-        have hmF := hiMF_extra_err (cptr := Fl4Spec.toBl cptr.bv) hl hbuffer her
-        cases blocking
-        · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-          exact ⟨(.ok (), σ), hi_memR rep hcur hmi (mem_syscall_fault (z := ((), σ)) hmF
-            (mem_when (fun h => by cases h) (fun _ => rfl))), Or.inl ⟨rfl, rfl⟩, hRT0, ifP_ok rfl hX0⟩
-        · simp only [↓reduceIte]
-          refine WP.spec_bind (hfh rfl) ?_
-          rintro ⟨s1, a1⟩ ⟨z, hz, hRT, hXz⟩
-          refine (WP.spec_ok _).2 ?_
-          exact ⟨(.ok z.1, z.2), hi_memR rep hcur hmi (mem_syscall_fault hmF (mem_when (fun _ => hz) (fun h => by cases h))),
-            Or.inl ⟨rfl, rfl⟩, hRT, ifP_ok rfl hXz⟩
+      HIPostMXP (L := L) X XP rep σ is_call blocking can_donate first_phase (Fl4Spec.toBl cptr.bv) res ⦄ :=
+  handle_invocation_refinesMXPG (L := L) arI Fl4Spec.fl4DecodeInvocation Fl4Spec.fl4PerformInvocation X XP rep s ar σ th G
+    hP hCR hFI hDR hFR hX0 ct hct hcur htcb is_call blocking can_donate first_phase cptr info hinfo mi hmi buf hbuf
+    buffer hbuffer r2 hr2 er her hrr args hmrs hFL hRepS hRepF hPK hDec
 
 end
 

@@ -30,6 +30,9 @@ is the badge branch below. This module states and proves the branch against `sen
   completing: `vcpu::report` = `vmReportF` (gen 34's `reportJ3`), then `SigVmTailJ3`.
 
 Premises: `SigVmTailJ3` [J] (above), [P] `ZvVirtAgree`, `P0.ArchTotal`, `ARKeep`. No existing statement changed.
+
+(mmuAD gen 42b71, ruling (c2) item 2) **`signalVmWG`**: `signalVmW` over any VM-epoch record `P` (giving `VmBase`, kept by
+FL4's report and by the tail); `JAtZV3.signalVmW` its corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.JAtZV3SigComp
 import Fl4Proofs.P3.JAtZBSchedR
@@ -59,21 +62,41 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 16000000 in
 /-- **FL4's walk of `send_signal` to the `RunningVM` branch** (module docstring): completing, the whole outcome;
-not completing, the activation as `SingleRelI` with `AR` kept. -/
-theorem JAtZV3.signalVmW (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI) (hK : ARKeep arI AR)
-    (hTl : SigVmTailJ3 st arI V X AR Z H Cs D)
-    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N)
+not completing, the activation as `SingleRelI` with `AR` kept. (mmuAD gen 42b71, ruling (c2) item 2) Over any VM-epoch
+record `P` that gives `VmBase` (`hB`), is kept by FL4's report (`hRep`) and by the tail (`hTl`, `SigVmTailJ3`'s
+statement at `P`); `JAtZV3.signalVmW` is it at `JAtZV3`, P3/VmSignal's `VmEptState.signalVmW` at `VmEptState`.
+(gen 42b73) `hRep` / `hTl` only for the bound thread `t`, the report and the tail into records `Pm` / `Pf` of their
+own, and the not-completing outcome records FL4's `signal_completes` result (`ok false`), for P3/VmSignal's
+`VmEptState.signalVmK`. -/
+theorem signalVmWG {P Pm Pf : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop} {t : U64}
+    (hB : ∀ {Ac' : Set U64} {Lst' : U64 → List U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit},
+      P Ac' Lst' s' a' σ' → VmBase (L := L) arI V AR Z H Cs Ac' Lst' D s' a' σ')
+    (hRep : ∀ {Ac' : Set U64} {Lst' : U64 → List U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit},
+      P Ac' Lst' s' a' σ' → Z.th t = some .tcb →
+      (∃ x, σ'.kheap t.bv = some (.tcb x) ∧ x.tcbState = .runningVM) → ∀ badge : U64,
+      vcpu.report st arI s' a' t badge ⦃ s'' => ∃ (σr : Fl4Spec.State Unit) (Ac'' : Set U64)
+        (Lst'' : U64 → List U64), Fl4Spec.vmReportF (Z := Unit) t.bv badge.bv σ' = ({((), σr)}, False) ∧
+        Pm Ac'' Lst'' s'' a' σr ⦄)
+    (hTl : ∀ (Ac' : Set U64) (Lst' : U64 → List U64) (s1 : S) (a' : A) (σr : Fl4Spec.State Unit) (n : U64),
+      Pm Ac' Lst' s1 a' σr → Z.th t = some .tcb → n ∈ Z.N →
+      (∃ x, σr.kheap t.bv = some (.tcb x) ∧ x.tcbState = .running) →
+      (∃ y, σr.kheap n.bv = some (.notification y) ∧ y.ntfnObj = .idleNtfn ∧ y.ntfnBoundTcb = some t.bv) →
+      sigVmTailF st arI s1 a' t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac'' : Set U64) (Lst'' : U64 → List U64),
+        sigVmTailS n.bv t.bv σr = ({((), σ')}, False) ∧ σ'.domainTime = σr.domainTime ∧ Pf Ac'' Lst'' r.1 r.2 σ' ⦄)
+    (hAT : P0.ArchTotal arI) (hK : ARKeep arI AR)
+    (J : P Ac Lst s a σ) {n : U64} (hn : n ∈ Z.N)
     {x : Fl4Spec.Notification} (hk : σ.kheap n.bv = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
-    {t : U64} (hb : x.ntfnBoundTcb = some t.bv) {y : Fl4Spec.Tcb} (hkt : σ.kheap t.bv = some (.tcb y))
+    (hb : x.ntfnBoundTcb = some t.bv) {y : Fl4Spec.Tcb} (hkt : σ.kheap t.bv = some (.tcb y))
     (hrs : y.tcbState = .runningVM) (badge : U64) :
     notification.send_signal st arI s a n badge ⦃ r =>
       (∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
         Fl4Spec.sendSignalVF (Z := Unit) (v3OnCore st s) (v3RemCur st s) n.bv badge.bv σ = ({((), σ')}, False) ∧
-        σ'.domainTime = σ.domainTime ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D r.1 r.2 σ') ∨
+        σ'.domainTime = σ.domainTime ∧ Pf Ac' Lst' r.1 r.2 σ') ∨
       (Fl4Spec.sendSignalVF (Z := Unit) (v3OnCore st s) (v3RemCur st s) n.bv badge.bv σ =
           Fl4Spec.sendSignal n.bv badge.bv σ ∧ AR r.2 σ.archState.x64CurrentCr3 ∧
-        SingleRelI (st := st) Z.N Z.T Z.E Z.R Z.B s σ (Fl4Spec.sendSignal n.bv badge.bv σ) r.1) ⦄ := by
-  have B := J.z2.zv.base
+        SingleRelI (st := st) Z.N Z.T Z.E Z.R Z.B s σ (Fl4Spec.sendSignal n.bv badge.bv σ) r.1 ∧
+        vcpu.signal_completes st s t = ok false) ⦄ := by
+  have B := (hB J).base
   have hI := B.xtop.irelK B.ks B.buf
   have hR := hI.1
   have hAR : AR a σ.archState.x64CurrentCr3 := B.xtop.fin.1.1.2.2.2.2.2.2
@@ -104,17 +127,17 @@ theorem JAtZV3.signalVmW (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI) (hK : 
   have hns2 : i1 ≠ sched.TS_BLOCKED_ON_RECV := by rw [ei1]; exact hns
   have hvm2 : i1 = sched.TS_RUNNING_VM := by rw [ei1]; exact h8
   rw [if_neg hns2, if_neg Bool.false_ne_true, if_pos hvm2]
-  refine WP.spec_bind (J.sigCompR hth hkt) fun c hc => ?_
+  refine WP.spec_bind (WP.spec_and ((hB J).sigCompR hth hkt) (spec_self ((hB J).sigCompR hth hkt))) fun c ⟨hc, ec⟩ => ?_
   cases c with
   | true =>
     rw [if_pos rfl]
-    refine WP.spec_bind (J.reportJ3 hAT hVA hth ⟨y, hkt, hrs⟩ badge) ?_
-    rintro s1 ⟨σr, Ac1, Lst1, hr, J1, -, -⟩
-    obtain ⟨hkh, hrun, hdt⟩ := J.repKh hth hkt hr
+    refine WP.spec_bind (hRep J hth ⟨y, hkt, hrs⟩ badge) ?_
+    rintro s1 ⟨σr, Ac1, Lst1, hr, J1⟩
+    obtain ⟨hkh, hrun, hdt⟩ := B.repKh hth hkt hr
     have hnt : n.bv ≠ t.bv := by intro e; rw [e, hkt] at hk; cases hk
     have hkn : σr.kheap n.bv = some (.notification x) := by
       rw [hkh n.bv hnt (fun vs e => by rw [hk] at e; cases e)]; exact hk
-    refine WP.spec_mono (hTl Ac1 Lst1 s1 a σr t n J1 hth hn hrun ⟨x, hkn, hidle, hb⟩) ?_
+    refine WP.spec_mono (hTl Ac1 Lst1 s1 a σr n J1 hth hn hrun ⟨x, hkn, hidle, hb⟩) ?_
     rintro r ⟨σ', Ac', Lst', h1, h2, J'⟩
     refine Or.inl ⟨σ', Ac', Lst', ?_, h2.trans hdt, J'⟩
     rw [v3_ssVF_comp _ _ _ hk hidle hb hkt hc hrs hr]
@@ -147,7 +170,30 @@ theorem JAtZV3.signalVmW (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI) (hK : 
     refine WP.spec_mono (v3_kick hAT hK _ a t hAR) ?_
     rintro r ⟨e1, hA1⟩
     rw [e1]
-    exact Or.inr ⟨hnc, hA1, hSR⟩
+    exact Or.inr ⟨hnc, hA1, hSR, ec⟩
+
+/-- **FL4's walk of `send_signal` to the `RunningVM` branch** at `JAtZV3` (`signalVmWG`; statement unchanged). -/
+theorem JAtZV3.signalVmW (hAT : P0.ArchTotal arI) (hVA : ZvVirtAgree arI) (hK : ARKeep arI AR)
+    (hTl : SigVmTailJ3 st arI V X AR Z H Cs D)
+    (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N)
+    {x : Fl4Spec.Notification} (hk : σ.kheap n.bv = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn)
+    {t : U64} (hb : x.ntfnBoundTcb = some t.bv) {y : Fl4Spec.Tcb} (hkt : σ.kheap t.bv = some (.tcb y))
+    (hrs : y.tcbState = .runningVM) (badge : U64) :
+    notification.send_signal st arI s a n badge ⦃ r =>
+      (∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
+        Fl4Spec.sendSignalVF (Z := Unit) (v3OnCore st s) (v3RemCur st s) n.bv badge.bv σ = ({((), σ')}, False) ∧
+        σ'.domainTime = σ.domainTime ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D r.1 r.2 σ') ∨
+      (Fl4Spec.sendSignalVF (Z := Unit) (v3OnCore st s) (v3RemCur st s) n.bv badge.bv σ =
+          Fl4Spec.sendSignal n.bv badge.bv σ ∧ AR r.2 σ.archState.x64CurrentCr3 ∧
+        SingleRelI (st := st) Z.N Z.T Z.E Z.R Z.B s σ (Fl4Spec.sendSignal n.bv badge.bv σ) r.1) ⦄ :=
+  WP.spec_mono (signalVmWG (P := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (Pm := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (Pf := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (fun J' => J'.toB)
+    (@fun _ _ _ _ _ J' ht hr b => WP.spec_mono (J'.toF.reportJ3 hAT hVA ht hr b) fun _ ⟨σr, Ac', Lst', h1, J'', _, _⟩ =>
+      ⟨σr, Ac', Lst', h1, J'.ofF J''⟩)
+    (fun Ac' Lst' s1 a' σr n' => hTl Ac' Lst' s1 a' σr t n') hAT hK J hn hk hidle hb hkt hrs badge)
+    fun _ h => h.imp id fun ⟨h1, h2, h3, _⟩ => ⟨h1, h2, h3⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **`send_signal` to an idle notification bound to a `RunningVM` thread, at `JAtZV3`, against

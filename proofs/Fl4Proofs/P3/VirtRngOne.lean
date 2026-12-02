@@ -213,7 +213,7 @@ theorem mdbStep_rngOne {mem mem' : U64 → U64} {G G' : MdbGhost} (hS : MdbStep 
     obtain ⟨d, hd, h1, h2⟩ := hO z hz0 z' hz0' (noA_key a k) (noA_key a' k')
       (by rw [← a.base, ← a'.base]; exact hb) (by rw [← a.top, ← a'.top]; exact ht)
     exact ⟨d.map e, List.mem_map.2 ⟨d, hd, rfl⟩, List.mem_map.2 ⟨z, h1, rfl⟩, List.mem_map.2 ⟨z', h2, rfl⟩⟩
-  | @frameAlias th m m' g hM hI src dest b hsrc hdest ptr rt fa fv q0 vm mm hsC hcd hq1 hq2 hcin hcr halg hc hrd hr _ _ =>
+  | @frameAlias th m m' g hM hI src dest b hsrc hdest ptr rt fa fv q0 vm mm epSrc hsC hcd hq1 hq2 hcin hcr halg hc hrd hr _ _ =>
     intro hU hO
     have hsF : isFrame (capV m src) = true := by rw [hsC]; rfl
     have hcF : isFrame (capV m' dest) = true := by rw [hcd]; rfl

@@ -33,6 +33,7 @@ through `JAtZV3`. New file; the in-place generalisation it uses is P3/JAtZV3VDio
 -/
 import Fl4Proofs.P3.EptDelVcpu
 import Fl4Proofs.P3.JAtZV3VDio
+import Fl4Proofs.P3.JAtZV3SlotIo
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
@@ -288,30 +289,28 @@ theorem VmEptState.portsAt (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X
       (ioWOf_ne Ly.vfit Ly.vv hw hv (by omega))
   exact ⟨Ac, Lst, J.ofF J4 htc, J4.ss, J4.fw.1, hw4⟩
 
+/-- The decoder walks the same list as finalisation, with the arguments reordered. -/
+theorem decode_loop3_eq_revoke (s : S) (a : A) (f l w head fuel : U64) :
+    vcpu.decode_loop3 st arI s a f l w head fuel =
+      vcpu.revoke_ports_loop st arI s a w f l head fuel := rfl
+
 set_option maxHeartbeats 4000000 in
-/-- **`vcpu::revoke_ports` at `VmEptState`, the four owner cases** (module docstring). -/
-theorem VmEptState.revokeV (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
-    {f l w : U64} (hfl : f.val ≤ l.val) (hl : l.val < 65536) :
-    vcpu.revoke_ports st arI s a w f l ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
+/-- The list walk shared by finalisation and EnableIOPort. A zero owner is absent from the list. -/
+theorem VmEptState.revokeWalk (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {f l w : U64} (hfl : f.val ≤ l.val) (hl : l.val < 65536)
+    {a1 : A} (har1 : AR a1 σ.archState.x64CurrentCr3) :
+    (do
+      let head ← obj.ks_get st s layout.ks.VCPU_HEAD
+      vcpu.revoke_ports_loop st arI s a1 w f l head layout.WALK_FUEL) ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
       Fl4Spec.ioPortRevoke (Z := Unit) (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val) (ioOwnerOf w)) σ =
         ({((), σ')}, False) ∧
       VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ∧
       SlotsSame Z.th (L.mem s) (L.mem r.1) ∧ L.ksb r.1 = L.ksb s ⦄ := by
   have B := J.1.1
   have C := J.1.2
-  have har := B.ar
-  unfold vcpu.revoke_ports
-  split
-  · rename_i hw0
-    subst hw0
-    rw [WP.spec_ok]
-    exact ⟨σ, Ac, Lst, Fl4Spec.ioPortRevoke_eq fun _ h => by simp [Fl4Spec.ioPortOwner] at h, J,
-      SlotsSame.refl _ _, rfl⟩
-  rename_i hw0
-  have hwv : w.val ≠ 0 := fun e => hw0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-  have hown : ioOwnerOf w = some w.bv := by simp [ioOwnerOf, hwv]
-  rw [hown]
-  refine WP.spec_bind (hK.vcpu_barrier a _ har) fun a1 har1 => ?_
+  have hown : w ≠ 0#u64 → ioOwnerOf w = some w.bv := fun hw => by
+    have hv : w.val ≠ 0 := fun e => hw (UScalar.eq_of_val_eq (by rw [e]; rfl))
+    simp [ioOwnerOf, hv]
   refine WP.spec_bind (obj.ks_get.spec s _) fun v ev => ?_
   have ev' : v = L.mem s (P1.vHeadA st s) := ev
   subst ev'
@@ -353,6 +352,7 @@ theorem VmEptState.revokeV (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X
           (ioWOf_ne Ly.vfit Ly.vv hwV huV (by omega)))
       _ hfuel har1) ?_
     rintro r ⟨Ac', Lst', J', hSS, hks, -⟩
+    rw [hown (C.extv.nz w hwV)]
     exact ⟨_, Ac', Lst', ioPortRevoke_live hk, J', hSS, hks⟩
   · -- a stale owner: no FL4 write
     refine WP.spec_mono (revoke_loop_list (Ra := fun a2 => AR a2 σ.archState.x64CurrentCr3)
@@ -363,6 +363,11 @@ theorem VmEptState.revokeV (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X
     simp only at e har'
     subst s'
     have J1 : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a' σ := ⟨⟨J.1.1.archV har', J.1.2⟩, J.2⟩
+    by_cases hw0 : w = 0#u64
+    · subst w
+      exact ⟨σ, Ac, Lst, Fl4Spec.ioPortRevoke_eq fun _ h => by simp [Fl4Spec.ioPortOwner, ioOwnerOf] at h,
+        J1, SlotsSame.refl _ _, rfl⟩
+    rw [hown hw0]
     cases hv : Fl4Spec.vcpuAt σ w.bv with
     | none =>
       exact ⟨σ, Ac, Lst, Fl4Spec.ioPortRevoke_eq fun u h => by
@@ -376,6 +381,116 @@ theorem VmEptState.revokeV (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X
       -- a detached spec VCPU (`VOnly`)
       exact ⟨_, Ac, Lst, ioPortRevoke_live hk, J1.deadSpec hwV hk _ rfl, SlotsSame.refl _ _, rfl⟩
 
+
+set_option maxHeartbeats 4000000 in
+/-- **`vcpu::revoke_ports` at `VmEptState`, the four owner cases** (module docstring). -/
+theorem VmEptState.revokeV (hK : ARKeep arI AR) (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {f l w : U64} (hfl : f.val ≤ l.val) (hl : l.val < 65536) :
+    vcpu.revoke_ports st arI s a w f l ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
+      Fl4Spec.ioPortRevoke (Z := Unit) (.ioPortCap (BitVec.ofNat 16 f.val) (BitVec.ofNat 16 l.val) (ioOwnerOf w)) σ =
+        ({((), σ')}, False) ∧
+      VmEptState (L := L) arI V X XL AR Z H Cs Ac' Lst' D r.1 r.2 σ' ∧
+      SlotsSame Z.th (L.mem s) (L.mem r.1) ∧ L.ksb r.1 = L.ksb s ⦄ := by
+  unfold vcpu.revoke_ports
+  split
+  · rename_i hw0
+    subst w
+    rw [WP.spec_ok]
+    exact ⟨σ, Ac, Lst, Fl4Spec.ioPortRevoke_eq fun _ h => by simp [Fl4Spec.ioPortOwner, ioOwnerOf] at h,
+      J, SlotsSame.refl _ _, rfl⟩
+  exact WP.spec_bind (hK.vcpu_barrier a _ J.1.1.ar) fun _ har1 => J.revokeWalk hK hfl hl har1
+
+
+set_option maxHeartbeats 4000000 in
+/-- Write an EnableIOPort owner while retaining the VCPU and EPT relations. -/
+theorem VmEptState.ioOwnJ (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {pc : U64} {r : Nat} {idx : List Bool} (hpc : Z.th pc = some (.cnode r)) (hidx : idx.length = r)
+    {f l prior : U64} (hcx : capV (L.mem s) (cslotAddr (pc.bv, idx)) = .IoPort f l prior)
+    {p : U64} (hcan : Canonical p) :
+    obj.Slot.set_cap st (cslotAddr (pc.bv, idx)) s (.IoPort f l p) ⦃ s' =>
+      ∃ σ', Fl4Spec.setCap (Z := Unit) (absCap (.IoPort f l p)) (pc.bv, idx) σ = ({((), σ')}, False) ∧
+      (∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv) ∧
+      VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s' a σ' ⦄ := by
+  have B := J.1.1
+  have C := J.1.2
+  have E := J.2
+  refine WP.spec_mono (J.toB.ioOwnJ hpc hidx hcx hcan) ?_
+  rintro s' ⟨σ', hsc, hvk, J', F, hc', hw⟩
+  let x := cslotAddr (pc.bv, idx)
+  have hcap : ∀ y, IsSlot Z.th y → ∀ p lv mm a v,
+      capV (L.mem s') y = .Ept p lv mm a v ↔ capV (L.mem s) y = .Ept p lv mm a v := by
+    intro y hy p lv mm a v
+    by_cases e : y = x
+    · subst y
+      simp [hcx, hc', x]
+    · rw [F.cap y hy e]
+  have hframe : ∀ y, IsSlot Z.th y → ∀ p sz r d a v,
+      capV (L.mem s') y = .Frame p sz r d true true a v → capV (L.mem s) y = .Frame p sz r d true true a v := by
+    intro y hy p sz r d a v h
+    by_cases e : y = x
+    · subst y
+      rw [show x = cslotAddr (pc.bv, idx) from rfl, hc'] at h
+      cases h
+    · rwa [F.cap y hy e] at h
+  have hExt : JExtEpt (L := L) X Z.th s' :=
+    ⟨fun y hy => by
+       by_cases e : y = x
+       · rw [e, show x = cslotAddr (pc.bv, idx) from rfl, hc']; trivial
+       · rw [F.cap y hy e]; exact E.exte.cap y hy,
+      ⟨fun y hy p l a v h => E.exte.vtop.1 y hy p l a v ((hcap y hy p l true a v).1 h),
+       fun y hy p sz r d a v h => E.exte.vtop.2 y hy p sz r d a v (hframe y hy p sz r d a v h)⟩,
+      fun y hy p l a v h => E.exte.anz y hy p l a v ((hcap y hy p l true a v).1 h)⟩
+  have hPool : ∀ hi lo e, PoolAt σ' hi lo e → PoolAt σ hi lo e := by
+    rintro hi lo e ⟨p, f, h1, h2, h3⟩
+    exact ⟨p, f, by simpa only [F.asid] using h1, (F.archObj p _).1 h2, h3⟩
+  have hObj : ∀ q lv es, σ'.kheap q = some (.archObj (.ept lv es)) →
+      σ.kheap q = some (.archObj (.ept lv es)) := fun q lv es => (F.archObj q (.ept lv es)).1
+  have E' : EptCore (L := L) X XL Z.th s' σ' := by
+    refine E.frame hw (fun b hb t ht => ?_) (fun y hy p l a v mm hc => ⟨hy, (hcap y hy p l mm a v).1 hc⟩)
+      hExt (fun t ht => ?_) (fun q l es h => ⟨l, es, hObj q l es h⟩)
+      (fun e ⟨hi, p, f, lo, h1, h2, h3⟩ => ⟨hi, p, f, lo, by simpa only [F.asid] using h1, (F.archObj p _).1 h2, h3⟩)
+      F.size (fun t ht => Or.inr (Or.inr ⟨ht, ?_⟩)) ?_
+    · have hH := (B.cslot_other hpc hidx).1
+      have hne : pc ≠ t := fun e => by
+        subst pc
+        obtain ⟨_, ht', _⟩ := E.rel.obj t ht
+        obtain ⟨cn, hk, -⟩ := B.xtop.rel.2.1.1.cnode t r hpc
+        rw [hk] at ht'
+        cases ht'
+      have hap := B.eptApartH E ht pc _ hH hne
+      obtain ⟨h1, h2, -, -⟩ := B.cslotW_val hpc hidx hb
+      simp only [P1.HKind.bits] at hap
+      rcases hap with h | h <;> omega
+    · obtain ⟨es, hk, -⟩ := E.rel.obj t ht
+      exact ((F.archObj t.bv _).2 hk).trans hk.symm
+    · have he : cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 5) = slotOf t 5 := by
+        show slotAddr t.bv (Fl4Spec.ofBl _) = _
+        rw [slotAddr_ofBl, tcbCnodeIndex_blVal 5 (by decide)]
+      rw [he]
+      exact F.tcbSlot t ht 5 (by decide)
+    · exact E.named.frameA F.asid (fun hi lo e h _ => hPool hi lo e h) hObj
+        (fun y p lv a v hy hc _ => ⟨y, hy, (hcap y hy p lv true a v).2 hc⟩)
+        (fun y p lv mm a v hy hc => ⟨y, hy, (hcap y hy p lv mm a v).1 hc⟩)
+        (fun _ _ _ _ _ _ y p lv a v hy _ hl hc => ⟨y, lv, a, v, hy, hl, (hcap y hy p lv true a v).2 hc⟩)
+  refine ⟨σ', hsc, hvk, ⟨⟨J'.base, J'.extv, J'.vo, J'.vr, ?_, J'.rvm, J'.vm, J'.vl, J'.vb, ?_, ?_⟩, E'⟩⟩
+  · have hM := B.xtop.rel.2.1.2.2.1
+    refine VirtRngOne.rngOne_congr C.rngOne fun y hy _ => ?_
+    by_cases e : y = x
+    · subst y
+      rw [show x = cslotAddr (pc.bv, idx) from rfl, hc', hcx]
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · rw [F.cap y ((hM.members y).1 hy).1 e]
+      exact NoA.refl _
+  · intro u hu
+    obtain ⟨y, hy, hc⟩ := C.vcap u hu
+    have hne : y ≠ x := by
+      rintro rfl
+      rw [show x = cslotAddr (pc.bv, idx) from rfl, hcx] at hc
+      cases hc
+    exact ⟨y, hy, (F.cap y hy hne).trans hc⟩
+  · exact C.tcap.of_update F.bound (fun t e => by
+      rw [hcx] at e
+      cases e) F.cap
 
 /-- FL4's `finalise_cap` of an IO-port cap (objects.rs): `revoke_ports`, then the cap as the cleanup cap when final. -/
 theorem finCap_ioPort_eq (s : S) (a : A) (f l w : U64) (fin : Bool) :

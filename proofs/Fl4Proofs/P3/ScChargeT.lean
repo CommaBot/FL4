@@ -35,6 +35,15 @@ Pieces (this module):
   Not covered: a timeout handler endpoint with waiting receivers (the
   timeout fault's transfer to a receiver for the current thread: an
   XTopJointFaultTmo `sendTmoRecvIJ`/`PJ` analogue from a `JTH`).
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2) **`JTH.j0 : JAtZB`** (was `JAtZ`; the ruled structure change,
+as `JHole.j0` in gen 42b69): nothing built from the state inside the charge reads the base's `JExt`. The posts are
+`JAtZB` plus `NatFoot` from the base: `JTH.tmoBlockJA` (FL4's `CnW` writes from the base, the spec frame `ScOnly` then
+`BFrT`: **`ScOnly.natK`**, `natK_bfrt`), `JTH.endTimesliceTmoJA`, `JHole.chargeBudgetTmoJA` (no `JExt` asked; the
+tail by `JAtZB.reschedJ` / `JAtZB.reprogramJ`, the flag's footprint **`JAtZB.reprogramN`**). The three are ScChargeTA's
+generalised copies (`hres` the disjunction) moved here in place of the originals, which are now their
+`ResumeCurThread` corollaries (`tmoBlockJ`, `endTimesliceTmoJ`, `chargeBudgetTmoJ`).
+
+(mmuAD gen 42b71) `JAtZB.reprogramN` moved to P3/ScFireJ (statement unchanged).
 -/
 import Fl4Proofs.P3.ScChargeH
 import Fl4Proofs.P3.XTopJointSendBlockG
@@ -321,6 +330,11 @@ theorem ScOnly.ipcFr (h : ScOnly c σ σ') : IpcFrKeep σ σ' := by
   refine ⟨fun t x' hx => Or.inr ⟨x', h.tcbB hx, rfl, rfl⟩, fun p vms hp => h.othF hp (fun _ _ e => by cases e),
     fun p vms hp => h.othB hp (fun _ _ e => by cases e), fun p ao hp => ⟨ao, h.othF hp (fun _ _ e => by cases e), rfl⟩⟩
 
+/-- (mmuAD gen 42b70) **An `ScOnly` step is a native step** (P3/NatFoot's `natK_kh`: one SC changed in place, its
+size kept). -/
+theorem ScOnly.natK (h : ScOnly c σ σ') : NatK σ σ' :=
+  natK_kh (R := ScChgO c) (fun _ _ _ h => by obtain ⟨-, y, z, n, rfl, rfl, -⟩ := h; exact zvChg_sc) h
+
 end
 
 end
@@ -351,7 +365,8 @@ node-0 debug word. -/
 structure JTH (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64)
     (Lst : U64 → List U64) (D : Set U64) (s0 : S) (a0 : A) (σ0 : Fl4Spec.State Unit)
     (s : S) (a : A) (σ : Fl4Spec.State Unit) : Prop where
-  j0 : JAtZ (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0
+  /-- `JAtZB` at the base (mmuAD gen 42b70: was `JAtZ`; no construction from the state reads `JExt`). -/
+  j0 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0
   ws : P1.WritesIn st s0 s (KFoot st Z.T Z.N Z.C Z.c s0 σ0)
   xtop : XTopAt (L := L) AR Z s a σ
   buf : BufWordRel Z.T (L.mem s) σ
@@ -385,7 +400,7 @@ XTopJointSendBlockG's `JAtZ.runTmoJ` tail for the current thread (no
 assembled from the base `JAtZ` with the composite frame (the head's
 `ScOnly`, then the send's `BFrT`); `Inv` after from `InvBut` at the hole by
 `InvBut.ik` and `inClassR`'s exemption of a sender with a timeout fault. -/
-theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JTH.tmoBlockJA {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hj : JTH (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) {t : U64} (ht : t ∈ Z.T)
     (htc : t.bv = σ.curThread) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
     (hrr : x.tcbState = .running ∨ x.tcbState = .restart)
@@ -394,11 +409,12 @@ theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : 
     (hya : Fl4Spec.scActive y = true)
     {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : x.tcbTimeoutHandler = .endpointCap p bd r)
     (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe)
-    (hres : σ.schedulerAction = .resumeCurThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv)
+    (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv)
     (b : U64) :
     faults.handle_timeout st arI s a t (error.Fault.Timeout b) ⦃ res => ∃ z ∈
       (Fl4Spec.handleTimeout (Z := Unit) t.bv (.timeout b.bv) σ).1,
-      ∃ (V : XVs) (D' : Set U64), JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' res.1 res.2 z.2 ⦄ := by
+      ∃ (V : XVs) (D' : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' res.1 res.2 z.2 ∧
+        NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ := by
   have J := Hj.j0
   have hO := Hj.ksc
   have hP0 := J.ip
@@ -477,7 +493,8 @@ theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : 
     obtain rfl : g = g' := hg.symm
     obtain rfl : gr = gr' := hgr.symm
     refine WP.spec_bind (Pₘ := fun r : Bool × S × A => ∃ z ∈ (Fl4Spec.handleTimeout (Z := Unit) t.bv (.timeout b.bv) σ).1,
-      ∃ (V : XVs) (D' : Set U64), JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' r.2.1 r.2.2 z.2) ?_ ?_
+      ∃ (V : XVs) (D' : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' r.2.1 r.2.2 z.2 ∧
+        NatFoot (L := L) Z s0 σ0 r.2.1 z.2) ?_ ?_
     swap
     · rintro ⟨b0, s2, a2⟩ hr0
       exact (WP.spec_ok _).2 hr0
@@ -519,7 +536,7 @@ theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : 
       · by_contra hq'
         have hm := (hcq.released t ht).1 hq'
         exact hnq.2 (by rw [hs.rel, mem_map_bv]; exact hm)
-      · exact actionW_ne_of hS ht (by rw [hres]; intro e; cases e)
+      · exact actionW_ne_of hS ht (by rcases hres with e | e <;> rw [e] <;> intro e' <;> cases e')
       · intro h
         have ei : L.idleW s = nodeW st s Z.c layout.node.IDLE_THREAD := by
           unfold P1.LawfulStore.idleW nodeW; rw [hcq.cur]
@@ -675,7 +692,12 @@ theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : 
       rw [← Hj.dbg]
       exact hfoot.mem_eq J.kern.dwAl fun hk => P1.dbg0_not_schedW Hj.blk J.kern.cs0 (Or.inl (by rw [eN]; exact hk))
     have hS3 : SchedRel st Z.N Z.T Z.C Z.c s' σ' := hIR.2.2.1
-    have hact3 : σ'.schedulerAction = .chooseNewThread := hact'' (by rw [hσf]; exact htc) (by rw [hσf]; exact hres)
+    have hact3 : σ'.schedulerAction = .chooseNewThread := by
+      rcases hres with e | e
+      · exact hact'' (by rw [hσf]; exact htc) (by rw [hσf]; exact e)
+      · rcases hact' with e' | e'
+        · exact e'.trans e
+        · exact e'
     have hAI3 : ActIdle σ' :=
       ⟨fun u hu => (by rw [hact3] at hu; cases hu), F.idleOK Hj.act.2 hidt⟩
     have hrun3 : CurRunM σ' := Or.inl (by rw [hact3]; intro e; cases e)
@@ -753,12 +775,32 @@ theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : 
         J.cnW_utc hW hF.1 e_cdt e_orig e_arch hDbg, F.nsc Hj.nsc, I3, Or.inl hact3, F.own Hj.own, hoff,
         hAI3, F.bsa Hj.bsa hscA, F.isorted Hj.isorted fun y1 hy1 => (hsrt y1 hy1).congr fun u _ => (hprf u).symm,
         hrun3, hblk⟩
-    have hC0 := JCs.same J hF.1 hkszc
+    have hC0 := JCs.sameB J hF.1 hkszc
     have hCs : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
     exact ⟨Z.vs, D \ {ptr}, J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) e_arch haoc hszc
       hF.1 hkbc hfkc hCs R hKd e_orig
-      (XTopAt.idleW_eqS J.xtop hX3 e_idle) (J.zD_diffE hpE)⟩
+      (XTopAt.idleW_eqS J.xtop hX3 e_idle) (J.zD_diffE hpE),
+      NatFoot.ofW J.xtop hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb)
+        (fun b hb => J.cnW_nh hb) (hO.natK.trans (natK_bfrt F))⟩
   all_goals simp [absCap] at habs6
+
+/-- `JTH.tmoBlockJA` under `ResumeCurThread` (mmuAD gen 42b70: ScChargeTA's generalised copy is now the proof here). -/
+theorem JTH.tmoBlockJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hj : JTH (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) {t : U64} (ht : t ∈ Z.T)
+    (htc : t.bv = σ.curThread) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (hrr : x.tcbState = .running ∨ x.tcbState = .restart)
+    {sc : U64} (hsc : sc ∈ Z.C) (hxsc : x.tcbSchedContext = some sc.bv)
+    {y : Fl4Spec.SchedContext} {n : Nat} (hky : σ.kheap sc.bv = some (.schedContext y n))
+    (hya : Fl4Spec.scActive y = true)
+    {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : x.tcbTimeoutHandler = .endpointCap p bd r)
+    (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe)
+    (hres : σ.schedulerAction = .resumeCurThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv)
+    (b : U64) :
+    faults.handle_timeout st arI s a t (error.Fault.Timeout b) ⦃ res => ∃ z ∈
+      (Fl4Spec.handleTimeout (Z := Unit) t.bv (.timeout b.bv) σ).1,
+      ∃ (V : XVs) (D' : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' res.1 res.2 z.2 ∧
+        NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ :=
+  Hj.tmoBlockJA ht htc hk hrr hsc hxsc hky hya hth hcb (Or.inl hres) hnq hidt b
 
 set_option maxHeartbeats 16000000 in
 /-- **`end_timeslice` with `can_timeout_fault = true` at a `JTH` state, the
@@ -766,7 +808,7 @@ current thread with an endpoint timeout handler on an idle or sending
 endpoint and a non-round-robin SC**: both sides take the timeout-fault branch
 (`handle_timeout` of the current thread with the SC's badge), then
 `JTH.tmoBlockJ`. -/
-theorem JTH.endTimesliceTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JTH.endTimesliceTmoJA {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hj : JTH (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) {t : U64} (ht : t ∈ Z.T)
     (htc : t.bv = σ.curThread) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
     (hrr : x.tcbState = .running ∨ x.tcbState = .restart)
@@ -775,9 +817,10 @@ theorem JTH.endTimesliceTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (hya : Fl4Spec.scActive y = true) (hper : y.scPeriod ≠ 0)
     {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : x.tcbTimeoutHandler = .endpointCap p bd r)
     (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe)
-    (hres : σ.schedulerAction = .resumeCurThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv) :
+    (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv) :
     sched.end_timeslice st arI s a true ⦃ res => ∃ z ∈ (Fl4Spec.endTimeslice (Z := Unit) true σ).1,
-      ∃ (V : XVs) (D' : Set U64), JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' res.1 res.2 z.2 ⦄ := by
+      ∃ (V : XVs) (D' : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' res.1 res.2 z.2 ∧
+        NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ := by
   have J := Hj.j0
   have hS := Hj.xtop.fin.1.1.1
   have hR := Hj.xtop.fin.1.1.2.2.1
@@ -835,10 +878,26 @@ theorem JTH.endTimesliceTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
   simp only [↓reduceIte, Bool.false_eq_true]
   step with obj.Sc.badge.spec' as ⟨bd', hbd'⟩
   subst hbd'
-  refine WP.spec_mono (Hj.tmoBlockJ ht htc hk hrr hsc hxsc hky hya hth hcb hres hnq hidt _) ?_
+  refine WP.spec_mono (Hj.tmoBlockJA ht htc hk hrr hsc hxsc hky hya hth hcb hres hnq hidt _) ?_
   rintro res ⟨z, hz, V, D', J'⟩
   exact ⟨z, by rw [hspec]; exact hz, V, D', J'⟩
 
+
+/-- `JTH.endTimesliceTmoJA` under `ResumeCurThread` (mmuAD gen 42b70). -/
+theorem JTH.endTimesliceTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hj : JTH (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) {t : U64} (ht : t ∈ Z.T)
+    (htc : t.bv = σ.curThread) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (hrr : x.tcbState = .running ∨ x.tcbState = .restart)
+    {sc : U64} (hsc : sc ∈ Z.C) (hcs : σ.curSc = sc.bv) (hxsc : x.tcbSchedContext = some sc.bv)
+    {y : Fl4Spec.SchedContext} {n : Nat} (hky : σ.kheap sc.bv = some (.schedContext y n))
+    (hya : Fl4Spec.scActive y = true) (hper : y.scPeriod ≠ 0)
+    {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : x.tcbTimeoutHandler = .endpointCap p bd r)
+    (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe)
+    (hres : σ.schedulerAction = .resumeCurThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv) :
+    sched.end_timeslice st arI s a true ⦃ res => ∃ z ∈ (Fl4Spec.endTimeslice (Z := Unit) true σ).1,
+      ∃ (V : XVs) (D' : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D' res.1 res.2 z.2 ∧
+        NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ :=
+  Hj.endTimesliceTmoJA ht htc hk hrr hsc hcs hxsc hky hya hper hth hcb (Or.inl hres) hnq hidt
 
 set_option maxHeartbeats 64000000 in
 /-- **`charge_budget` with `can_timeout_fault = true` from a `JHole`, the
@@ -850,9 +909,9 @@ its SC is not round-robin. The head charge at the hole (SchedRel-level
 consumed-time reset, the `JTH` state there (`ScOnly` from the base), then
 `end_timeslice` (`JTH.endTimesliceTmoJ`), `reschedule_required`
 (`JAtZ.reschedJ`) and the reprogram flag (`JAtZ.reprogramJ`) at `J`. -/
-theorem JHole.chargeBudgetTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.chargeBudgetTmoJA {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
-    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread) (hres : σ.schedulerAction = .resumeCurThread)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread) (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread)
     (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
@@ -863,7 +922,7 @@ theorem JHole.chargeBudgetTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
     (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe) (used : U64) :
     sched.charge_budget st arI s a used true ⦃ res => ∃ z ∈ (Fl4Spec.chargeBudget (Z := Unit) used.bv true σ).1,
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.1 res.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.1 res.2 z.2 ∧ NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ := by
   have J := Hh.j0
   obtain ⟨hK0, hsok0, hlk0, hfk0, ekh, ect0, eact0, eidle0, earch0, erel0, -, hbsaσ⟩ := Hh.sfacts
   obtain ⟨ms0, tm0, cn0, -, eσ⟩ := Hh.spec
@@ -1034,7 +1093,8 @@ theorem JHole.chargeBudgetTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
       by rw [show σ3.releaseQueue = σ.releaseQueue from hrel2, hpt]; exact hC.notRel⟩
   have hidt3 : σ3.idleThread ≠ ct.bv := by
     rw [show σ3.idleThread = σ.idleThread from hid2, hpt]; exact fun e => hni e.symm
-  have hres3 : σ3.schedulerAction = .resumeCurThread := hact2.trans hres
+  have hres3 : σ3.schedulerAction = .resumeCurThread ∨ σ3.schedulerAction = .chooseNewThread :=
+    hres.imp (fun e => hact2.trans e) (fun e => hact2.trans e)
   have hp3 : ∀ xe, σ3.kheap p = some (.endpoint xe) → Endp.CanBlock false xe := fun xe h => by
     by_cases e : p = sc.bv
     · rw [e, hky3] at h; cases h
@@ -1053,10 +1113,10 @@ theorem JHole.chargeBudgetTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
       rw [hy'.period] at h1'
       exact P1.eq_of_bv h1'
     rw [e3, ← hx.period]; exact hper0
-  refine WP.spec_bind (Hj.endTimesliceTmoJ hct hct3.symm hkt3 hrr hscC (hcs2.trans hpc.symm) hxs hky3 hya2 hper2
+  refine WP.spec_bind (Hj.endTimesliceTmoJA hct hct3.symm hkt3 hrr hscC (hcs2.trans hpc.symm) hxs hky3 hya2 hper2
     hth hp3 hres3 hnq3 hidt3) ?_
-  rintro ⟨s4, a1⟩ ⟨z4, hz4, V4, D4, J4⟩
-  obtain ⟨s5, hs5, σ5, h5, Ac5, Lst5, D5, J5⟩ := J4.reschedJ
+  rintro ⟨s4, a1⟩ ⟨z4, hz4, V4, D4, J4, F4⟩
+  obtain ⟨s5, hs5, σ5, h5, Ac5, Lst5, D5, J5, F5⟩ := J4.reschedJ
   refine WP.spec_bind (show sched.reschedule_required st s4 ⦃ s' => s' = s5 ⦄ by
     rw [hs5]; exact (WP.spec_ok _).2 rfl) ?_
   rintro _ rfl
@@ -1064,11 +1124,30 @@ theorem JHole.chargeBudgetTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
   rintro s6 rfl
   rw [WP.spec_ok]
   beta_reduce
-  refine ⟨((), { σ5 with reprogramTimer := true }), ?_, V4, Ac5, Lst5, D5, J5.reprogramJ⟩
+  refine ⟨((), { σ5 with reprogramTimer := true }), ?_, V4, Ac5, Lst5, D5, J5.reprogramJ,
+    J.natTrans (J.natTrans F4 F5.cast) J5.reprogramN.cast⟩
   rw [chargeBudget_eq, nd_bind_one h2, chargeTail_eq true σ2 (hcc2.trans hs.curThread), if_pos hsch]
   refine mem_bind_nd (x := z4) hz4 (mem_bind_nd (x := ((), σ5))
     (show ((), σ5) ∈ (Fl4Spec.rescheduleRequired (Z := Unit) z4.2).1 by rw [h5]; exact Set.mem_singleton _) ?_)
   simp [Fl4Spec.NonDet.modify]
+
+/-- `JHole.chargeBudgetTmoJA` under `ResumeCurThread` (mmuAD gen 42b70). -/
+theorem JHole.chargeBudgetTmoJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread) (hres : σ.schedulerAction = .resumeCurThread)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    {xt : Fl4Spec.Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    (hrr : xt.tcbState = .running ∨ xt.tcbState = .restart)
+    {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : xt.tcbTimeoutHandler = .endpointCap p bd r)
+    (hper : ∀ x n, σ.kheap σ.curSc = some (.schedContext x n) → x.scPeriod ≠ 0)
+    (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe) (used : U64) :
+    sched.charge_budget st arI s a used true ⦃ res => ∃ z ∈ (Fl4Spec.chargeBudget (Z := Unit) used.bv true σ).1,
+      ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.1 res.2 z.2 ∧ NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ :=
+  Hh.chargeBudgetTmoJA hAT hC hni (Or.inl hres) hnq hmrt hmb hkt hrr hth hper hcb used
+
 end
 
 end

@@ -11,7 +11,7 @@ noncomputable section
 set_option maxHeartbeats 1000000
 set_option maxErrors 2000
 
-variable {N : ObjRef}
+variable {N : OIx}
 
 theorem oi_subframeNode (nodeCap : Cap) (index depth : Data) : OIKE N (subframeNode (Z := Unit) nodeCap index depth) := by
   unfold subframeNode; oi_auto

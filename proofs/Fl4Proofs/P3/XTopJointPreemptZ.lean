@@ -38,6 +38,9 @@ update, without carrying anything through the invocation:
   `hPre_ofI` / `dispatch_invokeJPI` / `dispatch_invokeJEPI` without
   `JIrqSigHyp` (remaining: `IrqPlat`, `PPPlat` [P], `hNS` [S],
   `JPreemptRestHypN` [W], as there).
+
+(mmuAD gen 42b71) **`JAtZB.msArJ`**: `JAtZ.msArJ` at `JAtZB` with the native footprint; `JAtZ.msArJ` its corollary.
+`jIrqHypZ_ofN` calls `JHole.handleIrqJN` without `JExt` (its `hE` dropped, XTopJointIrq).
 -/
 import Fl4Proofs.P3.XTopJointIrq
 open Aeneas Aeneas.Std Result
@@ -64,11 +67,11 @@ variable (arI) in
 /-- Some `JHole` with `TShift` from its base ends at `(s, a, σ)`. -/
 def JHoleAtT (AR : A → Fl4Spec.Cr3 → Prop) (s : S) (a : A) (σ : Fl4Spec.State Unit) : Prop :=
   ∃ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s0 : S) (a0 : A)
-    (σ0 : Fl4Spec.State Unit), JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ ∧ TShift σ0 σ ∧ VxE Z
+    (σ0 : Fl4Spec.State Unit), JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ ∧ JExt (L := L) Z.th s0 ∧ TShift σ0 σ ∧ VxE Z
 
 theorem JHoleAtT.hole {s : S} {a : A} {σ : Fl4Spec.State Unit} (h : JHoleAtT (L := L) arI AR s a σ) :
     JHoleAtV (L := L) arI AR s a σ :=
-  let ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, _, _⟩ := h; ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, inferInstance⟩
+  let ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hEx, _, _⟩ := h; ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hEx, inferInstance⟩
 
 /-- **`OffOK` at a shifted hole with a sufficient head** (module docstring). -/
 theorem JHole.offOK_suff {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -101,14 +104,25 @@ theorem JHole.offOK_suff {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a
     rw [show c = σ0.consumedTime + (t - σ0.curTime) from hT.2]; exact hs1
   · simp only [Fl4Spec.refillReady, Fl4Spec.refillReady', decide_eq_true_eq, bv_add0]; exact hs2
 
+/-- (mmuAD gen 42b71) **A `JAtZB` state at another machine state (same memory) and arch state keeping `AR`**, a
+native step (`JHole.msAr` / `JHole.toJ` over `JAtZB.toHole`). -/
+theorem JAtZB.msArJ {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (ms : Fl4Spec.MachineState) (a' : A)
+    (hum : ms.underlyingMemory = σ.machineState.underlyingMemory)
+    (hAR : AR a σ.archState.x64CurrentCr3 → AR a' σ.archState.x64CurrentCr3) :
+    ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s a' { σ with machineState := ms } ∧
+      NatFoot (L := L) Z s σ s { σ with machineState := ms } :=
+  (J.toHole.msAr ms a' hum hAR).toJ J.off J.own
+
 /-- **A `JAtZ` state at another machine state (same memory) and arch state
-keeping `AR`** (the IRQ check). -/
+keeping `AR`** (the IRQ check). (mmuAD gen 42b71) `JAtZB.msArJ`'s corollary. -/
 theorem JAtZ.msArJ {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (ms : Fl4Spec.MachineState) (a' : A)
     (hum : ms.underlyingMemory = σ.machineState.underlyingMemory)
     (hAR : AR a σ.archState.x64CurrentCr3 → AR a' σ.archState.x64CurrentCr3) :
     ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D s a' { σ with machineState := ms } :=
-  (J.toHole.msAr ms a' hum hAR).toJ J.off J.own
+  let ⟨Lst', B', F'⟩ := J.toB.msArJ ms a' hum hAR
+  ⟨Lst', B'.toJN J F'⟩
 
 /-- **`JIrqHypZ` per state** (g3e): at every `JAt` state with `NativeScope`
 there, no ∀-form `hNS`. -/

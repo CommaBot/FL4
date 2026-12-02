@@ -28,6 +28,8 @@ inactive idle SC). `CurInv` is not needed: the step touches one node word.
   the preemption point's base, XTopJointPreemptZ's `jAtPre_holeTN`;
   `jPreemptRestHypJ_of`), `hPre_ofZJ`, `dispatch_invokeJPZJ` /
   `dispatch_invokeJEPZJ`.
+* (mmuAD gen 42b75) `mem_ppG_inact` / `fail_ppG_inact`: the inactive-SC outcomes of XTopJointPreempt's `ppG tl`
+  over any last step; `mem_pp_inact` / `fail_pp_inact` their corollaries (statements unchanged).
 -/
 import Fl4Proofs.P3.XTopJointPreemptZ
 open Aeneas Aeneas.Std Result
@@ -40,12 +42,14 @@ noncomputable section
 section Spec
 open Fl4Spec
 
-theorem mem_pp_inact {σ : State Unit} {y : Unit × State Unit}
+/-- (mmuAD gen 42b75) **An outcome of `ppG tl`, inactive current SC** (XTopJointPreempt's `ppG`): `consumedTime := 0`,
+then `tl`. `mem_pp_inact` is it at `maybeHandleInterrupt true`. -/
+theorem mem_ppG_inact {tl : SMonad Unit Unit} {σ : State Unit} {y : Unit × State Unit}
     (hs : schedulable σ.curThread σ = false)
     (hga : getScActive (Z := Unit) σ.curSc σ = ({(false, σ)}, False))
-    (h2 : y ∈ (maybeHandleInterrupt (Z := Unit) true { σ with consumedTime := 0 }).1) :
-    y ∈ (preemptionPath (Z := Unit) σ).1 := by
-  unfold preemptionPath
+    (h2 : y ∈ (tl { σ with consumedTime := 0 }).1) :
+    y ∈ (ppG tl σ).1 := by
+  unfold ppG
   refine mem_bind_nd (x := (σ.curThread, σ)) rfl (mem_bind_nd (x := (schedulable σ.curThread σ, σ)) rfl ?_)
   show y ∈ ((if schedulable σ.curThread σ = true then (_ : SMonad Unit Unit) else _) σ).1
   rw [if_neg (by simp [hs])]
@@ -54,12 +58,13 @@ theorem mem_pp_inact {σ : State Unit} {y : Unit × State Unit}
   rw [if_neg (by simp)]
   exact mem_bind_nd (Set.mem_singleton _) h2
 
-theorem fail_pp_inact {σ : State Unit}
+/-- (mmuAD gen 42b75) `ppG tl` fails where `tl` fails after the inactive-SC branch; `fail_pp_inact` its corollary. -/
+theorem fail_ppG_inact {tl : SMonad Unit Unit} {σ : State Unit}
     (hs : schedulable σ.curThread σ = false)
     (hga : getScActive (Z := Unit) σ.curSc σ = ({(false, σ)}, False))
-    (h2 : (maybeHandleInterrupt (Z := Unit) true { σ with consumedTime := 0 }).2) :
-    (preemptionPath (Z := Unit) σ).2 := by
-  unfold preemptionPath
+    (h2 : (tl { σ with consumedTime := 0 }).2) :
+    (ppG tl σ).2 := by
+  unfold ppG
   refine Or.inr ⟨(σ.curThread, σ), rfl, Or.inr ⟨(schedulable σ.curThread σ, σ), rfl, ?_⟩⟩
   show ((if schedulable σ.curThread σ = true then (_ : SMonad Unit Unit) else _) σ).2
   rw [if_neg (by simp [hs])]
@@ -67,6 +72,20 @@ theorem fail_pp_inact {σ : State Unit}
   show ((if false = true then (_ : SMonad Unit Unit) else _) σ).2
   rw [if_neg (by simp)]
   exact Or.inr ⟨_, Set.mem_singleton _, h2⟩
+
+theorem mem_pp_inact {σ : State Unit} {y : Unit × State Unit}
+    (hs : schedulable σ.curThread σ = false)
+    (hga : getScActive (Z := Unit) σ.curSc σ = ({(false, σ)}, False))
+    (h2 : y ∈ (maybeHandleInterrupt (Z := Unit) true { σ with consumedTime := 0 }).1) :
+    y ∈ (preemptionPath (Z := Unit) σ).1 :=
+  mem_ppG_inact hs hga h2
+
+theorem fail_pp_inact {σ : State Unit}
+    (hs : schedulable σ.curThread σ = false)
+    (hga : getScActive (Z := Unit) σ.curSc σ = ({(false, σ)}, False))
+    (h2 : (maybeHandleInterrupt (Z := Unit) true { σ with consumedTime := 0 }).2) :
+    (preemptionPath (Z := Unit) σ).2 :=
+  fail_ppG_inact hs hga h2
 
 end Spec
 

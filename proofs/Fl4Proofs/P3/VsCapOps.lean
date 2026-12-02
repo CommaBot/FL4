@@ -127,8 +127,8 @@ theorem pam_iff_large (p : U64) : PaM p 4503599625273344#u64 ↔
   pam_iff (by decide) mask_large_bits
 
 /-- **The alias of a page of a well-placed large frame is well placed.** -/
-theorem vcap_alias {P L4 L3 L2 L1 : Set U64} {ptr rt fa fv q vm : U64} {mm : Bool}
-    (h : VCapOK P L4 L3 L2 L1 (.Frame ptr .Large rt false mm false fa fv))
+theorem vcap_aliasMap {P L4 L3 L2 L1 : Set U64} {ptr rt fa fv q vm : U64} {mm ep : Bool}
+    (h : VCapOK P L4 L3 L2 L1 (.Frame ptr .Large rt false mm ep fa fv))
     (hq1 : ptr.val ≤ q.val) (hq2 : q.val + 4096 ≤ ptr.val + 2 ^ 21) (hqal : q.val % 4096 = 0) :
     VCapOK P L4 L3 L2 L1 (.Frame q .Small vm false false false 0#u64 0#u64) := by
   have hp : PaM ptr 4503599625273344#u64 := by
@@ -246,6 +246,14 @@ theorem UtKsOut.pool {th : TypedHeap} (h : UtKsOut ksb mem G) (hM : MdbLinks th 
   have := h x ((hM.members x).2 ⟨hx, _, hc, by simp⟩) p _ fi (capV_of_capAt hc)
   have e : fl4_abi.consts.bits.ASID_POOL.val = 12 := by unfold fl4_abi.consts.bits.ASID_POOL; rfl
   rw [e] at this; simpa using this
+
+
+/-- The alias lemma for a native source frame. -/
+theorem vcap_alias {P L4 L3 L2 L1 : Set U64} {ptr rt fa fv q vm : U64} {mm : Bool}
+    (h : VCapOK P L4 L3 L2 L1 (.Frame ptr .Large rt false mm false fa fv))
+    (hq1 : ptr.val ≤ q.val) (hq2 : q.val + 4096 ≤ ptr.val + 2 ^ 21) (hqal : q.val % 4096 = 0) :
+    VCapOK P L4 L3 L2 L1 (.Frame q .Small vm false false false 0#u64 0#u64) :=
+  vcap_aliasMap h hq1 hq2 hqal
 
 end
 

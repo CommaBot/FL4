@@ -33,23 +33,32 @@ open Fl4Spec
 
 /-- **`endTimeslice` without a valid timeout handler** does not depend on
 `canTimeout`. -/
-theorem endTimeslice_noTmo {σ : State Unit} {x : SchedContext} {n : Nat} {xt : Tcb}
+theorem endTimeslice_noTmoG {σ : State Unit} {x : SchedContext} {n : Nat} {xt : Tcb}
     (hk : σ.kheap σ.curSc = some (.schedContext x n)) (hkt : σ.kheap σ.curThread = some (.tcb xt))
-    (hv : isEpCap xt.tcbTimeoutHandler = false) :
+    (hv : isEpCap xt.tcbTimeoutHandler = false ∨ xt.tcbState = .runningVM) :
     endTimeslice (Z := Unit) true σ = endTimeslice false σ := by
   unfold endTimeslice
   simp only [nd_gets_bind, nd_bind_one (isRoundRobin_eq hk), nd_bind_one (getThreadState_eq hkt)]
   by_cases hvm : xt.tcbState = .runningVM
   · simp only [hvm, ↓reduceIte, nd_pure_bind', Bool.false_eq_true, and_false]
-  · simp only [hvm, ↓reduceIte, nd_bind_one (Endp.isValidTimeoutHandler_eq hkt), hv, Bool.false_eq_true,
+  · have hv := hv.resolve_right hvm
+    simp only [hvm, ↓reduceIte, nd_bind_one (Endp.isValidTimeoutHandler_eq hkt), hv, Bool.false_eq_true,
       and_false]
+
+/-- The instance with no endpoint timeout handler. -/
+theorem endTimeslice_noTmo {σ : State Unit} {x : SchedContext} {n : Nat} {xt : Tcb}
+    (hk : σ.kheap σ.curSc = some (.schedContext x n)) (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    (hv : isEpCap xt.tcbTimeoutHandler = false) :
+    endTimeslice (Z := Unit) true σ = endTimeslice false σ :=
+  endTimeslice_noTmoG hk hkt (Or.inl hv)
+
 
 /-- **`chargeBudget` without a valid timeout handler** does not depend on
 `canTimeout` (the head keeps the current thread's TCB). -/
-theorem chargeBudget_noTmo {σ σ2 : State Unit} (u : Ticks) (h2 : chargeHead u σ = ({((), σ2)}, False))
+theorem chargeBudget_noTmoG {σ σ2 : State Unit} (u : Ticks) (h2 : chargeHead u σ = ({((), σ2)}, False))
     (hK : HeadKeeps σ σ2 σ.curSc) {x : SchedContext} {n : Nat}
     (hk : σ.kheap σ.curSc = some (.schedContext x n)) {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
-    (hne : σ.curThread ≠ σ.curSc) (hv : isEpCap xt.tcbTimeoutHandler = false) :
+    (hne : σ.curThread ≠ σ.curSc) (hv : isEpCap xt.tcbTimeoutHandler = false ∨ xt.tcbState = .runningVM) :
     chargeBudget (Z := Unit) u true σ = chargeBudget u false σ := by
   obtain ⟨hcs, hcc, -, -, -, -, -, -, hfr, hsk⟩ := hK
   obtain ⟨y, hy, -, -⟩ := hsk x n hk
@@ -57,12 +66,21 @@ theorem chargeBudget_noTmo {σ σ2 : State Unit} (u : Ticks) (h2 : chargeHead u 
     chargeTail_eq false σ2 rfl]
   split_ifs
   · refine nd_bind_congr ?_
-    refine endTimeslice_noTmo (σ := { σ2 with consumedTime := 0 }) (x := y) (n := n) (xt := xt) ?_ ?_ hv
+    refine endTimeslice_noTmoG (σ := { σ2 with consumedTime := 0 }) (x := y) (n := n) (xt := xt) ?_ ?_ hv
     · show σ2.kheap σ2.curSc = _
       rw [hcs]; exact hy
     · show σ2.kheap σ2.curThread = _
       rw [hcc, hfr _ hne]; exact hkt
   · rfl
+
+/-- The instance with no endpoint timeout handler. -/
+theorem chargeBudget_noTmo {σ σ2 : State Unit} (u : Ticks) (h2 : chargeHead u σ = ({((), σ2)}, False))
+    (hK : HeadKeeps σ σ2 σ.curSc) {x : SchedContext} {n : Nat}
+    (hk : σ.kheap σ.curSc = some (.schedContext x n)) {xt : Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    (hne : σ.curThread ≠ σ.curSc) (hv : isEpCap xt.tcbTimeoutHandler = false) :
+    chargeBudget (Z := Unit) u true σ = chargeBudget u false σ :=
+  chargeBudget_noTmoG u h2 hK hk hkt hne (Or.inl hv)
+
 
 end Spec
 
@@ -78,15 +96,21 @@ theorem bind_congr_spec {α β : Type} {m : Result α} {P : α → Prop} (hm : m
 
 /-- **FL4's `end_timeslice` without a valid timeout handler** does not depend
 on `can_timeout_fault`. -/
-theorem end_timeslice_noTmo (s : S) (a : A) {ct : U64} (hct : sched.cur_thread st s = ok ct)
-    (hv : faults.valid_timeout_handler st s ct = ok false) :
+theorem end_timeslice_noTmoG (s : S) (a : A) {ct : U64} (hct : sched.cur_thread st s = ok ct)
+    (hv : faults.valid_timeout_handler st s ct = ok false ∨
+      obj.Tcb.state st ct s = ok sched.TS_RUNNING_VM) :
     sched.end_timeslice st ar s a true = sched.end_timeslice st ar s a false := by
   obtain ⟨sc, hsc, -⟩ := spec_exists (sched.cur_sc.spec' (L := L) s)
   obtain ⟨rr, hrr, -⟩ := spec_exists (sporadic.is_round_robin.spec (L := L) s sc)
   obtain ⟨i, hi, -⟩ := spec_exists (Notif.obj.Tcb.state.spec (L := L) s ct)
   have hg : (if i != sched.TS_RUNNING_VM then faults.valid_timeout_handler st s ct else ok false) = ok false := by
     split
-    · exact hv
+    · rename_i hn
+      rcases hv with hv | he
+      · exact hv
+      · rw [hi, ok.injEq] at he
+        subst i
+        exact False.elim (by simpa using hn)
     · rfl
   unfold sched.end_timeslice
   rw [hsc, hct]
@@ -96,10 +120,17 @@ theorem end_timeslice_noTmo (s : S) (a : A) {ct : U64} (hct : sched.cur_thread s
   rw [hg]
   simp only [bind_ok, ↓reduceIte, Bool.false_eq_true, ite_self]
 
+/-- The instance with no endpoint timeout handler. -/
+theorem end_timeslice_noTmo (s : S) (a : A) {ct : U64} (hct : sched.cur_thread st s = ok ct)
+    (hv : faults.valid_timeout_handler st s ct = ok false) :
+    sched.end_timeslice st ar s a true = sched.end_timeslice st ar s a false :=
+  end_timeslice_noTmoG s a hct (Or.inl hv)
+
+
 /-- **`charge_budget` with `can_timeout_fault = true` and no valid timeout
 handler** is `charge_budget` with `can_timeout_fault = false`, on both sides
 (module docstring; `charge_budget_refinesF`'s premises). -/
-theorem charge_budget_noTmo {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
+theorem charge_budget_noTmoG {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
     (hS : SchedRel st N T C c s σ) (hR : NtfnStateRel N T (L.mem s) σ) (hN : NSC N C σ) (hI : Inv σ)
     (hscC : nodeW st s c layout.node.CUR_SC ∈ C)
     (htw : L.mem s (scW (nodeW st s c layout.node.CUR_SC) 24#u64) = nodeW st s c layout.node.CUR_THREAD)
@@ -115,7 +146,7 @@ theorem charge_budget_noTmo {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl
         Fl4Spec.isValidTimeoutHandler (Z := Unit) (nodeW st s c layout.node.CUR_THREAD).bv σ' =
           ({(b, σ')}, False) ⦄)
     (hnt : ∀ xt, σ.kheap (nodeW st s c layout.node.CUR_THREAD).bv = some (.tcb xt) →
-      Fl4Spec.isEpCap xt.tcbTimeoutHandler = false)
+      Fl4Spec.isEpCap xt.tcbTimeoutHandler = false ∨ xt.tcbState = .runningVM)
     (used : U64) :
     sched.charge_budget st ar s a used true = sched.charge_budget st ar s a used false ∧
       Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = Fl4Spec.chargeBudget used.bv false σ := by
@@ -143,7 +174,7 @@ theorem charge_budget_noTmo {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl
     rw [sc_ne_eq]
     simp only [bind_ok]
     refine bind_congr_spec H ?_
-    rintro s2 ⟨σ2', -, hS2, -, -, -, hK, hTK, -⟩
+    rintro s2 ⟨σ2', -, hS2, hR2, -, -, hK, hTK, -⟩
     obtain ⟨-, hcc, -, -, -, -, -, -, hfr, -⟩ := hK
     have hc2 := hS2.lists.choose_spec.choose_spec.1.cur
     obtain ⟨s3, hs3e, hs3⟩ := spec_exists (sched.set_consumed.spec' (L := L) s2 0#u64)
@@ -151,7 +182,7 @@ theorem charge_budget_noTmo {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl
     subst hs3
     rw [hs3e]
     simp only [bind_ok]
-    obtain ⟨hS3, -, -⟩ := hS2.set_node_consumed 0#u64
+    obtain ⟨hS3, hF3, -⟩ := hS2.set_node_consumed 0#u64
     have e1 : nodeW st (L.wr s2 (L.nodeAt s2 c layout.node.CONSUMED) 0#u64) c layout.node.CUR_THREAD = ct :=
       eq_of_bv (by rw [← hS3.lists.choose_spec.choose_spec.2.curThread]; exact hcc.trans hs.curThread)
     have hc3 := hS3.lists.choose_spec.choose_spec.1.cur
@@ -168,21 +199,61 @@ theorem charge_budget_noTmo {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl
     have hkt3 : ({ σ2' with consumedTime := (0#u64).bv } : Fl4Spec.State Unit).kheap ct.bv = some (.tcb xt) := by
       show σ2'.kheap ct.bv = _
       rw [hfr _ hcts]; exact hkt
-    have hb3 : b = false := by
-      have e := (Prod.mk.inj ((Endp.isValidTimeoutHandler_eq hkt3).symm.trans hbs)).1
-      have e' := Set.singleton_eq_singleton_iff.1 e
-      rw [← hnt xt hkt]; exact (Prod.mk.inj e').1.symm
-    subst hb3
+    have hv3' : faults.valid_timeout_handler st
+        (L.wr s2 (L.nodeAt s2 c layout.node.CONSUMED) 0#u64) ct = ok false ∨
+        obj.Tcb.state st ct (L.wr s2 (L.nodeAt s2 c layout.node.CONSUMED) 0#u64) = ok sched.TS_RUNNING_VM := by
+      rcases hnt xt hkt with hnt | hvm
+      · left
+        have hb3 : b = false := by
+          have e := (Prod.mk.inj ((Endp.isValidTimeoutHandler_eq hkt3).symm.trans hbs)).1
+          have e' := Set.singleton_eq_singleton_iff.1 e
+          rw [← hnt]; exact (Prod.mk.inj e').1.symm
+        rwa [hb3] at hbe
+      · right
+        have hR3 := hR2.frame hS2.placed hF3 (KView.of_kheap rfl)
+        have e := (hR3.at_tcb hct hkt3).st
+        rw [hvm] at e
+        obtain ⟨w, hw, ew⟩ := spec_exists (Notif.obj.Tcb.state.spec (L := L) _ ct)
+        have hv : w = sched.TS_RUNNING_VM := UScalar.eq_of_val_eq (by
+          rw [ew, e]
+          unfold Notif.tsCode sched.TS_RUNNING_VM
+          rfl)
+        exact hw.trans (congrArg ok hv)
     refine bind_congr_spec (sched.is_schedulable.spec' (L := L) _ ct) ?_
     intro b1 _
     cases b1
     · simp only [Bool.false_eq_true, ↓reduceIte]
     · simp only [↓reduceIte]
-      rw [end_timeslice_noTmo _ a hv3 hbe]
+      rw [end_timeslice_noTmoG _ a hv3 hv3']
   · have ecs : σ.curSc = sc.bv := hs.curSc
     have ecc : σ.curThread = ct.bv := hs.curThread
-    refine chargeBudget_noTmo used.bv h2 (by rw [ecs]; exact hK2) (by rw [ecs]; exact hk) (by rw [ecc]; exact hkt)
+    refine chargeBudget_noTmoG used.bv h2 (by rw [ecs]; exact hK2) (by rw [ecs]; exact hk) (by rw [ecc]; exact hkt)
       (by rw [ecs, ecc]; exact hcts) (hnt xt hkt)
+
+/-- The instance with no endpoint timeout handler. -/
+theorem charge_budget_noTmo {N T C : Set U64} {c : U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (hS : SchedRel st N T C c s σ) (hR : NtfnStateRel N T (L.mem s) σ) (hN : NSC N C σ) (hI : Inv σ)
+    (hscC : nodeW st s c layout.node.CUR_SC ∈ C)
+    (htw : L.mem s (scW (nodeW st s c layout.node.CUR_SC) 24#u64) = nodeW st s c layout.node.CUR_THREAD)
+    (hidle : (nodeW st s c layout.node.IDLE_SC).bv = σ.idleSc)
+    (hact : (nodeW st s c layout.node.CUR_SC).bv ≠ σ.idleSc → ∀ x n,
+      σ.kheap (nodeW st s c layout.node.CUR_SC).bv = some (.schedContext x n) → Fl4Spec.scActive x = true)
+    (hnr : (nodeW st s c layout.node.CUR_THREAD).bv ∉ σ.releaseQueue)
+    (hmrt : sporadic.max_release_time ar a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hval : ∀ (s' : S) (σ' : Fl4Spec.State Unit), SchedRel st N T C c s' σ' →
+      TmoKeep st (nodeW st s c layout.node.CUR_THREAD) s σ s' σ' →
+      faults.valid_timeout_handler st s' (nodeW st s c layout.node.CUR_THREAD) ⦃ b =>
+        Fl4Spec.isValidTimeoutHandler (Z := Unit) (nodeW st s c layout.node.CUR_THREAD).bv σ' =
+          ({(b, σ')}, False) ⦄)
+    (hnt : ∀ xt, σ.kheap (nodeW st s c layout.node.CUR_THREAD).bv = some (.tcb xt) →
+      Fl4Spec.isEpCap xt.tcbTimeoutHandler = false)
+    (used : U64) :
+    sched.charge_budget st ar s a used true = sched.charge_budget st ar s a used false ∧
+      Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = Fl4Spec.chargeBudget used.bv false σ :=
+  charge_budget_noTmoG s a σ hS hR hN hI hscC htw hidle hact hnr hmrt hmb hval
+    (fun xt hk => Or.inl (hnt xt hk)) used
+
 
 end
 

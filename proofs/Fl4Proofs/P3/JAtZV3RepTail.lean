@@ -57,10 +57,10 @@ variable {σ0 : Fl4Spec.State Unit} {x0 : Fl4Spec.Tcb} {pb : Option Fl4Spec.ObjR
 
 set_option maxHeartbeats 16000000 in
 /-- **The `if full …` block** (module docstring). -/
-theorem VmBaseF.repFull (hVA : ZvVirtAgree arI) {t b v : U64} {F : Nat → Fl4Spec.Word} {s6 : S}
+theorem VmBaseF.repFullRunning (hVA : ZvVirtAgree arI) {t b v : U64} {F : Nat → Fl4Spec.Word} {s6 : S}
     (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s6 a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F)))
     (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B b pb)
-    (hrs : x0.tcbState = .runningVM) (hv : v ∈ V) (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs)))
+    (hrs : x0.tcbState = .running ∨ x0.tcbState = .runningVM) (hv : v ∈ V) (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs)))
     (hvt : v.bv ≠ t.bv) (pending saved full : Bool) (hsaved : saved = vs.exit.valid)
     (hpf : pending = false → full = true) (badge : U64) :
     (do
@@ -119,7 +119,7 @@ theorem VmBaseF.repFull (hVA : ZvVirtAgree arI) {t b v : U64} {F : Nat → Fl4Sp
     have e : (List.range 30).map (rpFullF false F) = (List.range 30).map F :=
       v3_map_congr 30 (fun k _ => by simp [rpFullF])
     simp only [repEnd, ↓reduceIte, e]
-    exact J.repFinP hr hkt hrs hv hk
+    exact J.repFinPRunning hr hkt hrs hv hk
   | true =>
     simp only [↓reduceIte]
     refine WP.spec_bind (v3_syscall_arg2 s6 t b) fun i3 hi3 => ?_
@@ -147,7 +147,7 @@ theorem VmBaseF.repFull (hVA : ZvVirtAgree arI) {t b v : U64} {F : Nat → Fl4Sp
     | true =>
       simp only [↓reduceIte]
       simp only [repEnd, ↓reduceIte]
-      exact J7.repFinP hr (jMrSt_rcv _ _ _ _ _) hrs hv hk7
+      exact J7.repFinPRunning hr (jMrSt_rcv _ _ _ _ _) hrs hv hk7
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
       simp only [repEnd, Bool.false_eq_true, ↓reduceIte]
@@ -173,7 +173,58 @@ theorem VmBaseF.repFull (hVA : ZvVirtAgree arI) {t b v : U64} {F : Nat → Fl4Sp
           simp [rpVecOf, ← hsaved]
       · intro vec hvec
         subst hvec
-        exact J7.repFinN hVA hr hq hb hrs badge _
+        exact J7.repFinNRunning hVA hr hq hb hrs badge _
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.repFull (hVA : ZvVirtAgree arI) {t b v : U64} {F : Nat → Fl4Spec.Word} {s6 : S}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s6 a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F)))
+    (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B b pb)
+    (hrs : x0.tcbState = .runningVM) (hv : v ∈ V) (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs)))
+    (hvt : v.bv ≠ t.bv) (pending saved full : Bool) (hsaved : saved = vs.exit.valid)
+    (hpf : pending = false → full = true) (badge : U64) :
+    (do
+      if full
+      then
+        let i3 ← msg.syscall_arg st s6 t b 2#u64
+        let descriptor ← lift (i3 &&& 4294967295#u64)
+        let (_, s7) ← msg.set_mr st s6 t b 2#u64 descriptor
+        if pending
+        then
+          let s8 ← vcpu.set st s7 v vcpu.PENDING 0#u64
+          let s9 ←
+            obj.Tcb.set_reg st t s8 layout.reg.MSG_INFO 1#u64
+          let s10 ←
+            obj.Tcb.set_reg st t s9 layout.reg.BADGE 0#u64
+          let ip1 ← obj.Tcb.reg st t s10 layout.reg.NEXT_IP
+          let s11 ←
+            obj.Tcb.set_reg st t s10 layout.reg.FAULT_IP ip1
+          sched.set_thread_state st s11 t sched.TS_RUNNING
+        else
+          let vectoring ←
+            if saved
+            then
+              do
+              let i4 ← 27#u64 * 8#u64
+              let i5 ← vcpu.EXIT + i4
+              let i6 ← vcpu.get st s7 v i5
+              let i7 ← 1#u64 <<< 31#i32
+              let i8 ← lift (i6 &&& i7)
+              ok (i8 != 0#u64)
+            else ok false
+          vcpu.finish_notification st arI s7 a t b
+            badge vectoring
+      else
+        let s7 ← vcpu.set st s6 v vcpu.PENDING 0#u64
+        let s8 ←
+          obj.Tcb.set_reg st t s7 layout.reg.MSG_INFO 1#u64
+        let s9 ←
+          obj.Tcb.set_reg st t s8 layout.reg.BADGE 0#u64
+        let ip1 ← obj.Tcb.reg st t s9 layout.reg.NEXT_IP
+        let s10 ←
+          obj.Tcb.set_reg st t s9 layout.reg.FAULT_IP ip1
+        sched.set_thread_state st s10 t sched.TS_RUNNING) ⦃ s' => ∃ Lst' : U64 → List U64, VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a
+        (repEnd σ0 t x0 pb v vs pending saved full badge F) ⦄ :=
+  J.repFullRunning hVA hr hq hb (Or.inr hrs) hv hkv hvt pending saved full hsaved hpf badge
 
 set_option maxHeartbeats 16000000 in
 /-- **The `if full …` block** (module docstring). -/
@@ -234,10 +285,10 @@ def rpTailF (vs : Fl4Spec.VcpuState) (F0 : Nat → Fl4Spec.Word) : Nat → Fl4Sp
 
 set_option maxHeartbeats 32000000 in
 /-- **The tail of the report after its first loop, with a VCPU** (module docstring). -/
-theorem VmBaseF.repTail (hVA : ZvVirtAgree arI) {t b v : U64} {F0 : Nat → Fl4Spec.Word} {s1 : S}
+theorem VmBaseF.repTailRunning (hVA : ZvVirtAgree arI) {t b v : U64} {F0 : Nat → Fl4Spec.Word} {s1 : S}
     (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F0)))
     (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B b pb)
-    (hrs : x0.tcbState = .runningVM) (hv : v ∈ V) (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs)))
+    (hrs : x0.tcbState = .running ∨ x0.tcbState = .runningVM) (hv : v ∈ V) (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs)))
     (hvt : v.bv ≠ t.bv) (pending saved full : Bool) (hsaved : saved = vs.exit.valid)
     (hpf : pending = false → full = true) (badge : U64) (lp : S → Result S)
     (R : S → Fl4Spec.State Unit → Prop) (hR : R sA σA)
@@ -439,7 +490,7 @@ theorem VmBaseF.repTail (hVA : ZvVirtAgree arI) {t b v : U64} {F0 : Nat → Fl4S
     rw [if_neg hi0, if_neg hi0, bind_ok]
     unfold rpTailF
     rw [if_pos hval]
-    exact WP.spec_mono (J.repFull hVA hr hq hb hrs hv hkv hvt pending saved full hsaved hpf badge)
+    exact WP.spec_mono (J.repFullRunning hVA hr hq hb hrs hv hkv hvt pending saved full hsaved hpf badge)
       fun _ h => ⟨sA, σA, hR, h⟩
   · have hval' : vs.exit.valid = false := by simpa using hval
     have hi0 : L.mem s1 (core.num.U64.wrapping_add v vcpu.VALID) = 0#u64 := (J.rdValid0 hv hk).2 hval'
@@ -471,8 +522,208 @@ theorem VmBaseF.repTail (hVA : ZvVirtAgree arI) {t b v : U64} {F0 : Nat → Fl4S
     refine WP.spec_bind (J5.repCr hVA hr hq hb hv hkv hvt) fun s6 J6 => ?_
     unfold rpTailF
     rw [if_neg hval]
-    exact WP.spec_mono (J6.repFull hVA hr hq hb hrs hv hkv hvt pending saved full hsaved hpf badge)
+    exact WP.spec_mono (J6.repFullRunning hVA hr hq hb hrs hv hkv hvt pending saved full hsaved hpf badge)
       fun _ h => ⟨sB, σB, hRB, h⟩
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.repTail (hVA : ZvVirtAgree arI) {t b v : U64} {F0 : Nat → Fl4Spec.Word} {s1 : S}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s1 a (jMrSt σ0 t.bv x0 pb ((List.range 30).map F0)))
+    (hr : t ∈ Z.T) (hq : ∀ p, pb = some p → Endp.ipcBufOf true x0 = some p) (hb : JBufR Z.B b pb)
+    (hrs : x0.tcbState = .runningVM) (hv : v ∈ V) (hkv : σ0.kheap v.bv = some (.archObj (.vcpu vs)))
+    (hvt : v.bv ≠ t.bv) (pending saved full : Bool) (hsaved : saved = vs.exit.valid)
+    (hpf : pending = false → full = true) (badge : U64) (lp : S → Result S)
+    (R : S → Fl4Spec.State Unit → Prop) (hR : R sA σA)
+    (hlp : ∀ s4, VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s4 a
+        (jMrSt σ0 t.bv x0 pb ((List.range 30).map (rpEntF vs F0))) →
+      lp s4 ⦃ s5 => ∃ (sB : S) (σB : Fl4Spec.State Unit), R sB σB ∧ VmBaseF (L := L) arI sB σB V AR Z H Cs Ac Lst D
+        s5 a (jMrSt σ0 t.bv x0 pb ((List.range 30).map (gprOv vs (rpEntF vs F0) 15))) ⦄) :
+    (do
+      let i ← vcpu.get st s1 v vcpu.VALID
+      if i = 0#u64
+      then
+        let i1 ← arI.virtualization a
+        let ip ←
+          if i1 = 2#u64
+          then do
+               let i2 ← vcpu.svm.RIP
+               vcpu.get st s1 v i2
+          else vcpu.read_vmcs st s1 v vcpu.vmx.GUEST_RIP
+        let ctl ←
+          if i1 = 2#u64
+          then
+            do
+            let i2 ← vcpu.get st s1 v vcpu.svm.INTERCEPT_EXC
+            i2 >>> 32#i32
+          else
+            vcpu.read_vmcs st s1 v
+              vcpu.vmx.CONTROL_PRIMARY_PROCESSOR_CONTROLS
+        let intr ←
+          if i1 = 2#u64
+          then vcpu.get st s1 v vcpu.svm.EVENT_INJ
+          else
+            vcpu.read_vmcs st s1 v
+              vcpu.vmx.CONTROL_ENTRY_INTERRUPTION_INFO
+        let (_, s2) ← msg.set_mr st s1 t b 0#u64 ip
+        let (_, s3) ← msg.set_mr st s2 t b 1#u64 ctl
+        let (_, s4) ← msg.set_mr st s3 t b 2#u64 intr
+        let s5 ← lp s4
+        let i2 ← vcpu.get st s5 v vcpu.VALID
+        let s6 ←
+          if i2 = 0#u64
+          then
+            do
+            let i3 ← arI.virtualization a
+            let flags ←
+              if i3 = 2#u64
+              then
+                do
+                let i4 ← vcpu.svm.RFLAGS
+                vcpu.get st s5 v i4
+              else vcpu.read_vmcs st s5 v vcpu.vmx.GUEST_RFLAGS
+            let int ←
+              if i3 = 2#u64
+              then vcpu.get st s5 v vcpu.svm.INT_STATE
+              else
+                vcpu.read_vmcs st s5 v
+                  vcpu.vmx.GUEST_INTERRUPTABILITY
+            let cr3 ←
+              if i3 = 2#u64
+              then do
+                   let i4 ← vcpu.svm.CR3
+                   vcpu.get st s5 v i4
+              else ok 0#u64
+            let cr2 ←
+              if i3 = 2#u64
+              then do
+                   let i4 ← vcpu.svm.CR2
+                   vcpu.get st s5 v i4
+              else vcpu.get st s5 v vcpu.CR2
+            let (_, s7) ← msg.set_mr st s5 t b 7#u64 flags
+            let (_, s8) ← msg.set_mr st s7 t b 8#u64 int
+            let (_, s9) ← msg.set_mr st s8 t b 9#u64 cr3
+            let (_, s10) ← msg.set_mr st s9 t b 29#u64 cr2
+            ok s10
+          else ok s5
+        if full
+        then
+          let i3 ← msg.syscall_arg st s6 t b 2#u64
+          let descriptor ← lift (i3 &&& 4294967295#u64)
+          let (_, s7) ← msg.set_mr st s6 t b 2#u64 descriptor
+          if pending
+          then
+            let s8 ← vcpu.set st s7 v vcpu.PENDING 0#u64
+            let s9 ←
+              obj.Tcb.set_reg st t s8 layout.reg.MSG_INFO 1#u64
+            let s10 ←
+              obj.Tcb.set_reg st t s9 layout.reg.BADGE 0#u64
+            let ip1 ← obj.Tcb.reg st t s10 layout.reg.NEXT_IP
+            let s11 ←
+              obj.Tcb.set_reg st t s10 layout.reg.FAULT_IP ip1
+            sched.set_thread_state st s11 t sched.TS_RUNNING
+          else
+            let vectoring ←
+              if saved
+              then
+                do
+                let i4 ← 27#u64 * 8#u64
+                let i5 ← vcpu.EXIT + i4
+                let i6 ← vcpu.get st s7 v i5
+                let i7 ← 1#u64 <<< 31#i32
+                let i8 ← lift (i6 &&& i7)
+                ok (i8 != 0#u64)
+              else ok false
+            vcpu.finish_notification st arI s7 a t b
+              badge vectoring
+        else
+          let s7 ← vcpu.set st s6 v vcpu.PENDING 0#u64
+          let s8 ←
+            obj.Tcb.set_reg st t s7 layout.reg.MSG_INFO 1#u64
+          let s9 ←
+            obj.Tcb.set_reg st t s8 layout.reg.BADGE 0#u64
+          let ip1 ← obj.Tcb.reg st t s9 layout.reg.NEXT_IP
+          let s10 ←
+            obj.Tcb.set_reg st t s9 layout.reg.FAULT_IP ip1
+          sched.set_thread_state st s10 t sched.TS_RUNNING
+      else
+        let s2 ←
+          if i = 0#u64
+          then
+            do
+            let i1 ← arI.virtualization a
+            let flags ←
+              if i1 = 2#u64
+              then
+                do
+                let i2 ← vcpu.svm.RFLAGS
+                vcpu.get st s1 v i2
+              else vcpu.read_vmcs st s1 v vcpu.vmx.GUEST_RFLAGS
+            let int ←
+              if i1 = 2#u64
+              then vcpu.get st s1 v vcpu.svm.INT_STATE
+              else
+                vcpu.read_vmcs st s1 v
+                  vcpu.vmx.GUEST_INTERRUPTABILITY
+            let cr3 ←
+              if i1 = 2#u64
+              then do
+                   let i2 ← vcpu.svm.CR3
+                   vcpu.get st s1 v i2
+              else ok 0#u64
+            let cr2 ←
+              if i1 = 2#u64
+              then do
+                   let i2 ← vcpu.svm.CR2
+                   vcpu.get st s1 v i2
+              else vcpu.get st s1 v vcpu.CR2
+            let (_, s3) ← msg.set_mr st s1 t b 7#u64 flags
+            let (_, s4) ← msg.set_mr st s3 t b 8#u64 int
+            let (_, s5) ← msg.set_mr st s4 t b 9#u64 cr3
+            let (_, s6) ← msg.set_mr st s5 t b 29#u64 cr2
+            ok s6
+          else ok s1
+        if full
+        then
+          let i1 ← msg.syscall_arg st s2 t b 2#u64
+          let descriptor ← lift (i1 &&& 4294967295#u64)
+          let (_, s3) ← msg.set_mr st s2 t b 2#u64 descriptor
+          if pending
+          then
+            let s4 ← vcpu.set st s3 v vcpu.PENDING 0#u64
+            let s5 ←
+              obj.Tcb.set_reg st t s4 layout.reg.MSG_INFO 1#u64
+            let s6 ←
+              obj.Tcb.set_reg st t s5 layout.reg.BADGE 0#u64
+            let ip ← obj.Tcb.reg st t s6 layout.reg.NEXT_IP
+            let s7 ←
+              obj.Tcb.set_reg st t s6 layout.reg.FAULT_IP ip
+            sched.set_thread_state st s7 t sched.TS_RUNNING
+          else
+            let vectoring ←
+              if saved
+              then
+                do
+                let i2 ← 27#u64 * 8#u64
+                let i3 ← vcpu.EXIT + i2
+                let i4 ← vcpu.get st s3 v i3
+                let i5 ← 1#u64 <<< 31#i32
+                let i6 ← lift (i4 &&& i5)
+                ok (i6 != 0#u64)
+              else ok false
+            vcpu.finish_notification st arI s3 a t b
+              badge vectoring
+        else
+          let s3 ← vcpu.set st s2 v vcpu.PENDING 0#u64
+          let s4 ←
+            obj.Tcb.set_reg st t s3 layout.reg.MSG_INFO 1#u64
+          let s5 ←
+            obj.Tcb.set_reg st t s4 layout.reg.BADGE 0#u64
+          let ip ← obj.Tcb.reg st t s5 layout.reg.NEXT_IP
+          let s6 ←
+            obj.Tcb.set_reg st t s5 layout.reg.FAULT_IP ip
+          sched.set_thread_state st s6 t sched.TS_RUNNING) ⦃ s' => ∃ (sB : S) (σB : Fl4Spec.State Unit), R sB σB ∧
+        ∃ Lst' : U64 → List U64, VmBaseF (L := L) arI sB σB V AR Z H Cs Ac Lst' D s' a
+        (repEnd σ0 t x0 pb v vs pending saved full badge (rpTailF vs F0)) ⦄ :=
+  J.repTailRunning hVA hr hq hb (Or.inr hrs) hv hkv hvt pending saved full hsaved hpf badge lp R hR hlp
 
 set_option maxHeartbeats 32000000 in
 /-- **The tail of the report after its first loop, with a VCPU** (module docstring). -/

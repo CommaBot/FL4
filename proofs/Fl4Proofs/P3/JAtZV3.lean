@@ -690,6 +690,38 @@ set_option maxHeartbeats 4000000 in
 /-- **`VmBase` across a native step that may change the spec heap, from the slots kept and the writes' VCPU
 apartness** (gen 42b46: `VmBase.ofBS`'s proof with `hSS` / `nV` for `hO`, the end state at any `Z.mv Z.G V'`, for
 P3/NatFoot's `TmNode` words; `VmBase.ofBS` its corollary). -/
+theorem VmBase.ofBSSCore (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit} {V' : XVs}
+    (B' : JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
+    (hSS : SlotsSame Z.th (L.mem s) (L.mem s'))
+    (nV : ∀ u ∈ V, ∀ b, W b → b.val < u.val ∨ u.val + 32768 ≤ b.val) (hh : ∀ b, W b → b ≠ P1.vHeadA st s)
+    (hv : VKeep (L := L) Z.th s s')
+    (hvk : ∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv)
+    (hsz : ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko)
+    (hRun : RunVmB (L := L) Z.th s')
+    (hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
+      σ.kheap p = some (.archObj (.vcpu vs))) :
+    VmBase (L := L) arI V AR (Z.mv Z.G V') H Cs Ac' Lst' D' s' a' σ' := by
+  have B := J.base
+  have Ly := B.jvLay J.vm
+  have kV := B.kVn J.vm hw nV
+  have E' : JExtVcpu (L := L) V Z.th s' :=
+    (J.extv.toV2u.of_eq (fun y hy => hSS.capV hy) hv kV).vcpu
+  have Jv' : JVm (L := L) V H s' σ' :=
+    J.vm.step (fun _ h => h) (fun _ _ => rfl) hw.1 (fun u hu => by rw [hvk u hu]; exact J.vm.spec u hu)
+      (fun o ko' ho => Or.inl (hsz o ko' ho))
+  have Vl' : VList st V Z.th s' := J.vl.writes hw fun b hb => by
+    refine ⟨J.vl.lw_al Ly.vfit hb, fun hW => ?_⟩
+    rcases hb with rfl | ⟨u, hu, rfl | rfl⟩
+    · exact hh _ hW rfl
+    · have := lay_next_val (Ly.vfit u hu).2
+      rcases nV u hu _ hW with h | h <;> omega
+    · have := lay_prev_val (Ly.vfit u hu).2
+      rcases nV u hu _ hW with h | h <;> omega
+  exact ⟨B', E', hRun, Jv', Vl', J.vb.ofV hvk kV, J.vo.frame hnv,
+    J.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV)⟩
+
+/-- A native step uses the old binding of every surviving VM thread. -/
 theorem VmBase.ofBSS (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
     {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit} {V' : XVs}
     (B' : JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' s' a' σ') {W : U64 → Prop} (hw : P1.WritesIn st s s' W)
@@ -703,11 +735,6 @@ theorem VmBase.ofBSS (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
     (hnv : ∀ p (vs : Fl4Spec.VcpuState), σ'.kheap p = some (.archObj (.vcpu vs)) →
       σ.kheap p = some (.archObj (.vcpu vs))) :
     VmBase (L := L) arI V AR (Z.mv Z.G V') H Cs Ac' Lst' D' s' a' σ' := by
-  have B := J.base
-  have Ly := B.jvLay J.vm
-  have kV := B.kVn J.vm hw nV
-  have E' : JExtVcpu (L := L) V Z.th s' :=
-    (J.extv.toV2u.of_eq (fun y hy => hSS.capV hy) hv kV).vcpu
   have R' : RunVmB (L := L) Z.th s' := by
     intro t ht h8
     rw [hv t ht]
@@ -719,23 +746,12 @@ theorem VmBase.ofBSS (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
     have hx' : x'.tcbState = .runningVM := by
       cases hx : x'.tcbState <;> rw [hx] at w' <;> simp_all [Notif.tsCode]
     obtain ⟨x, hk, hx⟩ := hrv _ x' hk' hx'
-    have w0 := (B.xtop.fin.1.1.2.2.1.at_tcb (B.thT t ht) hk).st
+    have w0 := (J.base.xtop.fin.1.1.2.2.1.at_tcb (J.base.thT t ht) hk).st
     rw [hx] at w0
     apply UScalar.eq_of_val_eq
     rw [w0]; simp [Notif.tsCode]
-  have Jv' : JVm (L := L) V H s' σ' :=
-    J.vm.step (fun _ h => h) (fun _ _ => rfl) hw.1 (fun u hu => by rw [hvk u hu]; exact J.vm.spec u hu)
-      (fun o ko' ho => Or.inl (hsz o ko' ho))
-  have Vl' : VList st V Z.th s' := J.vl.writes hw fun b hb => by
-    refine ⟨J.vl.lw_al Ly.vfit hb, fun hW => ?_⟩
-    rcases hb with rfl | ⟨u, hu, rfl | rfl⟩
-    · exact hh _ hW rfl
-    · have := lay_next_val (Ly.vfit u hu).2
-      rcases nV u hu _ hW with h | h <;> omega
-    · have := lay_prev_val (Ly.vfit u hu).2
-      rcases nV u hu _ hW with h | h <;> omega
-  exact ⟨B', E', R', Jv', Vl', J.vb.ofV hvk kV, J.vo.frame hnv,
-    J.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW (L := L) hw (fun u hu => (Ly.vfit u hu).2) nV)⟩
+  exact J.ofBSSCore B' hw hSS nV hh hv hvk hsz R' hnv
+
 
 /-- **`VmBase` across a native step that may change the spec heap** (gen 42b42: P3/VmState's `VcpuCore.ofBS` proof,
 moved here; `VcpuCore.ofBS` and `JAtZV3.ofBS` are its corollaries; gen 42b46: `VmBase.ofBSS`'s corollary). -/

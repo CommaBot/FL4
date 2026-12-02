@@ -154,30 +154,50 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUEnableIOPort at `JAtZV3`, VMX, `len ≥ 2`** (module docstring). -/
-theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
-    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) (hcan : Canonical p)
-    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 2 ≤ len.val)
+theorem VmBase.enableIoPortJ
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V)  {len : U64} (hlen : 2 ≤ len.val)
     (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) {sl : obj.Slot} {b : Bool}
     (hsl : Array.index_usize ex 0#usize = ok sl) (hbn : obj.Slot.is_null sl = ok b) {c : capability.Cap}
-    (hc : b = false → obj.Slot.cap st sl s = ok c) (hio : IoFresh b c)
-    (hsc : b = false → ∃ pc r idx, Z.th pc = some (.cnode r) ∧ idx.length = r ∧ sl = cslotAddr (pc.bv, idx)) :
+    (hc : b = false → obj.Slot.cap st sl s = ok c)
+    (hsc : b = false → ∃ pc r idx, Z.th pc = some (.cnode r) ∧ idx.length = r ∧ sl = cslotAddr (pc.bv, idx))
+    (hCore : ∀ a' ct first last prior lo hi pc r idx,
+      Q Ac Lst s a' σ → Z.th pc = some (.cnode r) → idx.length = r →
+      sl = cslotAddr (pc.bv, idx) → b = false → c = .IoPort first last prior →
+      capV (L.mem s) sl = .IoPort first last prior →
+      first.val < 65536 → last.val < 65536 → first.val ≤ last.val →
+      lo.val ≤ hi.val → hi.val < 65536 →
+      (do
+        let old ← obj.ks_get st s layout.ks.VCPU_HEAD
+        let (s3, a2) ← vcpu.decode_loop3 st arI s a' first last prior old layout.WALK_FUEL
+        let s5 ← obj.Slot.set_cap st sl s3 (.IoPort first last p)
+        let s6 ← vcpu.ports st s5 p lo hi false
+        let s7 ← sched.set_thread_state st s6 ct sched.TS_RESTART
+        ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s7, a2)) ⦃ res =>
+          ∃ σ' Ac' Lst' s6, res.1 = .Ok () ∧
+            Fl4Spec.performVcpuInvocationF (Z := Unit) (.enableIoPort p.bv lo.bv hi.bv
+              (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) (ioOwnerOf prior)) (pc.bv, idx)) σ =
+                ({([], σ')}, False) ∧ Q Ac' Lst' s6 res.2.2 σ' ∧
+            sched.set_thread_state st s6 ct sched.TS_RESTART = ok res.2.1 ⦄) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUEnableIOPort len p call buf ex ⦃ rr =>
-      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUEnableIOPort len p call buf b c (Ipc.exAt ex 0)
+      VDecPostQ st Q (VCaps Z.th (Ipc.exAt ex 0) b c) Ac Lst s σ fl4_abi.label.X86VCPUEnableIOPort len p call buf
         rr ⦄ := by
   have g0 : len > 0#u64 := by scalar_tac
   have g1 : len > 1#u64 := by scalar_tac
   have g2 : ¬ len < 2#u64 := by scalar_tac
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, hi2, -⟩ := hVA a1
@@ -235,8 +255,8 @@ theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a
     have ILL : (∀ f' l' q, c ≠ .IoPort f' l' q) →
         (do
           let r ← error.illegal Unit
-          ok (r, s, a1)) ⦃ rr => VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ
-            fl4_abi.label.X86VCPUEnableIOPort len p call buf false c (Ipc.exAt ex 0) rr ⦄ := by
+          ok (r, s, a1)) ⦃ rr => VDecPostQ st Q (VCaps Z.th (Ipc.exAt ex 0) false c) Ac Lst s σ
+            fl4_abi.label.X86VCPUEnableIOPort len p call buf rr ⦄ := by
       intro hni
       simp only [error.illegal, bind_ok, WP.spec_ok]
       refine ⟨ct, hct, fun args ec hA hC => Or.inl ⟨_, .illegalOperation, rfl, trivial, ?_, rfl, J1⟩⟩
@@ -246,11 +266,9 @@ theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a
     cases c
     case IoPort first last prior =>
       dsimp only
-      have hpr : prior = 0#u64 := hio rfl first last prior rfl
-      subst hpr
       obtain ⟨pc, r, idx, hpc, hidx, hsle⟩ := hsc rfl
       subst hsle
-      have hcx : capV (L.mem s) (cslotAddr (pc.bv, idx)) = .IoPort first last 0#u64 := by
+      have hcx : capV (L.mem s) (cslotAddr (pc.bv, idx)) = .IoPort first last prior := by
         have h' := hc rfl
         rw [slot_cap_eq] at h'
         exact capV_of_capAt h'
@@ -263,8 +281,8 @@ theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a
         exact hr0.1
       have hfs : BitVec.setWidth 64 (BitVec.ofNat 16 first.val) = first.bv := zv_sw16 hwf.1
       have hls : BitVec.setWidth 64 (BitVec.ofNat 16 last.val) = last.bv := zv_sw16 hwf.2.1
-      have habs : absCap (.IoPort first last 0#u64) =
-          .archObjectCap (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none) := rfl
+      have habs : absCap (.IoPort first last prior) =
+          .archObjectCap (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) (ioOwnerOf prior)) := rfl
       by_cases hl1 : (f &&& 65535#u64) < first
       · rw [if_pos hl1]
         simp only [error.invalid_arg, bind_ok, WP.spec_ok]
@@ -287,41 +305,11 @@ theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a
         rintro (h | h)
         · exact hl1 ((Sched.lt_bv _ _).2 h)
         · exact hl2 ((Sched.gt_bv _ _).2 h)
-      obtain ⟨old, hold, -⟩ := P1.spec_ex_fd
-        (P0.obj.ks_get.p0 st s layout.ks.VCPU_HEAD (P1.LawfulStore.total (st := st)))
-      rw [hold, bind_ok]
-      refine WP.spec_bind (zv_walk0 (arI := arI) s a1 first last old layout.WALK_FUEL) ?_
-      rintro r3 rfl
-      show (do
-        let s4 ← ok (cslotAddr (pc.bv, idx))
-        let s5 ← obj.Slot.set_cap st s4 s (capability.Cap.IoPort first last p)
-        let s6 ← vcpu.ports st s5 p (f &&& 65535#u64) (x &&& 65535#u64) false
-        let s7 ← sched.set_thread_state st s6 ct sched.TS_RESTART
-        ok (core.result.Result.Ok (), s7, a1)) ⦃ rr => VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ
-          fl4_abi.label.X86VCPUEnableIOPort len p call buf false (.IoPort first last 0#u64) (Ipc.exAt ex 0) rr ⦄
-      rw [bind_ok]
-      refine WP.spec_bind (J1.ioOwnJ hpc hidx hcx hp hcan) ?_
-      rintro s5 ⟨σ5, hσ5, hvk5, J5, -, -⟩
-      have hk5 : σ5.kheap p.bv = some (.archObj (.vcpu vs)) := by rw [hvk5 p hp]; exact hk
-      have hop : ioOwnerOf p = some p.bv := by
-        unfold ioOwnerOf
-        rw [if_neg (fun h => J.z2.zv.extv.nz p hp (UScalar.eq_of_val_eq (by rw [h]; rfl)))]
-      have hσ5' : Fl4Spec.setCap (Z := Unit) (.archObjectCap (.ioPortCap (BitVec.ofNat 16 first.val)
-          (BitVec.ofNat 16 last.val) (some p.bv))) (pc.bv, idx) σ = ({((), σ5)}, False) := by
-        rw [← hop]; exact hσ5
-      unfold vcpu.ports
-      have J5' : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s5 a1
-          (Notif.updK σ5 p.bv (.archObj (.vcpu (vsIoLt vs (f &&& 65535#u64).val (f &&& 65535#u64).val false)))) := by
-        rw [vsIoLt_self, v3_updK_self hk5]; exact J5
-      refine WP.spec_bind (J5'.portsLoopJ hvk hp (zv_mask_lt x) false hk5 _ s5 (f &&& 65535#u64) le_rfl
-        (by omega)) fun s6 J6 => ?_
-      obtain ⟨s7, h7, -⟩ := P1.spec_ex_fd
-        (P0.sched.set_thread_state.p0 st s6 ct sched.TS_RESTART (P1.LawfulStore.total (st := st)))
-      rw [h7, bind_ok, WP.spec_ok]
-      have eP : vsIoLt vs (f &&& 65535#u64).val ((x &&& 65535#u64).val + 1) false =
-          vs.setPorts (f.bv &&& 0xffff) (x.bv &&& 0xffff) false :=
-        vsIoLt_setPorts vs false (by rw [← zv_mask_bv, UScalar.bv_toNat]) (by rw [← zv_mask_bv, UScalar.bv_toNat])
-      rw [eP] at J6
+      simp only [bind_ok]
+      refine WP.spec_mono (hCore a1 ct first last prior (f &&& 65535#u64) (x &&& 65535#u64)
+        pc r idx J1 hpc hidx rfl rfl rfl hcx hwf.1 hwf.2.1 hwf.2.2
+        (by exact le_of_not_gt hlh) (zv_mask_lt x)) ?_
+      rintro res ⟨σ', Ac', Lst', s6, hok, hperf, J6, h7⟩
       refine ⟨ct, hct, fun args ec hA' hC => ?_⟩
       obtain ⟨cp, rest, hec, hAc, hcxe⟩ := hC.2 rfl
       have hx0 : Ipc.exAt ex 0 = cslotAddr (pc.bv, idx) := by
@@ -331,11 +319,55 @@ theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a
       have hcp : cp = (pc.bv, idx) := cslotAddr_inj B.xtop.rel.1 hAc hA (hcxe.trans hx0)
       subst hcp
       exact Or.inr ⟨.enableIoPort p.bv (f.bv &&& 0xffff) (x.bv &&& 0xffff)
-        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) none) (pc.bv, idx), [], s6, _, Ac, Lst, rfl,
+        (.ioPortCap (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val) (ioOwnerOf prior)) (pc.bv, idx), [], s6, σ', Ac', Lst', hok,
         by rw [hec, habs, zv_eio_bv, zv_decode_eio_ok hvk (by rw [hA'.1]; exact hlen) (hf0 args hA') (hx1 args hA')
           hle p.bv _ _ _ (pc.bv, idx) rest hr],
-        zv_perform_eio hk5 _ _ _ _ _ hσ5', J6, Or.inl ⟨rfl, h7⟩⟩
+        by rw [← zv_mask_bv, ← zv_mask_bv]; exact hperf, J6, Or.inl ⟨rfl, h7⟩⟩
     all_goals (dsimp only; exact ILL (fun f' l' q e => by cases e))
+
+/-- **X86VCPUEnableIOPort at `JAtZV3`, VMX, `len ≥ 2`** (module docstring). -/
+theorem JAtZV3.enableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) (hcan : Canonical p)
+    {vs : Fl4Spec.VcpuState} (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 2 ≤ len.val)
+    (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) {sl : obj.Slot} {b : Bool}
+    (hsl : Array.index_usize ex 0#usize = ok sl) (hbn : obj.Slot.is_null sl = ok b) {c : capability.Cap}
+    (hc : b = false → obj.Slot.cap st sl s = ok c) (hio : IoFresh b c)
+    (hsc : b = false → ∃ pc r idx, Z.th pc = some (.cnode r) ∧ idx.length = r ∧ sl = cslotAddr (pc.bv, idx)) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUEnableIOPort len p call buf ex ⦃ rr =>
+      VDecPostC (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUEnableIOPort len p call buf b c (Ipc.exAt ex 0)
+        rr ⦄ := by
+  refine J.toB.enableIoPortJ (Q := fun Ac' Lst' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D) (fun _ h => J.archV h) hK hVA hvk hp hlen call buf ex hsl hbn hc hsc ?_
+  intro a1 ct first last prior lo hi pc r idx J1 hpc hidx hsle hb0 hC hcx _ _ _ hlo hhi
+  have hpr : prior = 0#u64 := hio hb0 first last prior hC
+  subst prior sl
+  obtain ⟨old, hold, -⟩ := P1.spec_ex_fd
+    (P0.obj.ks_get.p0 st s layout.ks.VCPU_HEAD (P1.LawfulStore.total (st := st)))
+  rw [hold, bind_ok]
+  refine WP.spec_bind (zv_walk0 (arI := arI) s a1 first last old layout.WALK_FUEL) ?_
+  rintro r3 rfl
+  refine WP.spec_bind (J1.ioOwnJ hpc hidx hcx hp hcan) ?_
+  rintro s5 ⟨σ5, hσ5, hvk5, J5, -, -⟩
+  have hk5 : σ5.kheap p.bv = some (.archObj (.vcpu vs)) := by rw [hvk5 p hp]; exact hk
+  have hop : ioOwnerOf p = some p.bv := by
+    unfold ioOwnerOf
+    rw [if_neg (fun h => J1.z2.zv.extv.nz p hp (UScalar.eq_of_val_eq (by rw [h]; rfl)))]
+  have hσ5' : Fl4Spec.setCap (Z := Unit) (.archObjectCap (.ioPortCap (BitVec.ofNat 16 first.val)
+      (BitVec.ofNat 16 last.val) (some p.bv))) (pc.bv, idx) σ = ({((), σ5)}, False) := by
+    rw [← hop]; exact hσ5
+  unfold vcpu.ports
+  have J5' : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s5 a1
+      (Notif.updK σ5 p.bv (.archObj (.vcpu (vsIoLt vs lo.val lo.val false)))) := by
+    rw [vsIoLt_self, v3_updK_self hk5]; exact J5
+  refine WP.spec_bind (J5'.portsLoopJ hvk hp hhi false hk5 _ s5 lo le_rfl
+    (by omega)) fun s6 J6 => ?_
+  obtain ⟨s7, h7, -⟩ := P1.spec_ex_fd
+    (P0.sched.set_thread_state.p0 st s6 ct sched.TS_RESTART (P1.LawfulStore.total (st := st)))
+  rw [h7, bind_ok, WP.spec_ok]
+  have eP : vsIoLt vs lo.val (hi.val + 1) false =
+      vs.setPorts lo.bv hi.bv false :=
+    vsIoLt_setPorts vs false (UScalar.bv_toNat lo).symm (by rw [UScalar.bv_toNat])
+  rw [eP] at J6
+  exact ⟨_, Ac, Lst, s6, rfl, zv_perform_eio hk5 _ _ _ _ _ hσ5', J6, h7⟩
 
 end
 

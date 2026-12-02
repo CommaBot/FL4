@@ -34,6 +34,9 @@ Premise diff: [J] `SigVmDonJ3` (gen 42a) discharged (the def stays); nothing add
 
 (mmuAD gen 42b18) Removed (the originals are stated over `JAtZB` in place, the `JAtZ` names their corollaries with
 `ext` rebuilt): P3/ScSignalDonJ `wake_postD`.
+
+(mmuAD gen 42b71, ruling (c2) item 2) **`sigVmDonG`**: the donation over any such `P` (`JAtZB.donJ` with `hTK`);
+`sigVmDonJ3_of` its corollary, statement unchanged.
 -/
 import Fl4Proofs.P3.JAtZV3SigTail
 import Fl4Proofs.P3.ScSignalDonJ
@@ -171,15 +174,40 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
-/-- **Gen 42a's [J] `SigVmDonJ3`, proved** (module docstring), from the platform's totality and `MIN_BUDGET`. -/
-theorem sigVmDonJ3_of (hAT : P0.ArchTotal arI)
+/-- (mmuAD gen 42b71, ruling (c2) item 2) **The donation over any VM-epoch record `P`** with a `JAtZB` base (`hB0`)
+kept by an SC-code step (`hTK`): `SigVmDonJ3`'s statement at `P`, by `JAtZB.donJ`. -/
+theorem sigVmDonG {P : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (hB0 : ∀ {Ac' : Set U64} {Lst' : U64 → List U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit},
+      P Ac' Lst' s' a' σ' → JAtZB (L := L) arI AR Z H Cs Ac' Lst' D s' a' σ')
+    (hTK : ∀ {Ac1 : Set U64} {Lst1 : U64 → List U64} {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} {Ac2 : Set U64}
+      {Lst2 : U64 → List U64} {s2 : S} {a2 : A} {σ2 : Fl4Spec.State Unit},
+      P Ac1 Lst1 s1 a1 σ1 → JAtZB (L := L) arI AR Z H Cs Ac2 Lst2 D s2 a2 σ2 →
+      P1.WritesIn st s1 s2 (Sched.TFoot st Z.T Z.N Z.C Z.c s1 σ1) → Sched.ScTKw (fun _ => False) σ1 σ2 →
+      P Ac2 Lst2 s2 a2 σ2)
+    (hAT : P0.ArchTotal arI)
     (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) :
-    SigVmDonJ3 st arI V X AR Z H Cs D := by
+    ∀ (Ac : Set U64) (Lst : U64 → List U64) (s1 : S) (a : A) (σr : Fl4Spec.State Unit) (t n : U64),
+      P Ac Lst s1 a σr → Z.th t = some .tcb → n ∈ Z.N →
+      (∃ x, σr.kheap t.bv = some (.tcb x) ∧ x.tcbState = .running ∧ x.tcbSchedContext = none) →
+      (∃ y p yc k, σr.kheap n.bv = some (.notification y) ∧ y.ntfnObj = .idleNtfn ∧ y.ntfnBoundTcb = some t.bv ∧
+        y.ntfnSc = some p ∧ σr.kheap p = some (.schedContext yc k) ∧ yc.scTcb = none) →
+      notification.maybe_donate_sched_context st arI s1 a t n ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64)
+        (Lst' : U64 → List U64), Fl4Spec.maybeDonateSc (Z := Unit) t.bv n.bv σr = ({((), σ')}, False) ∧
+        σ'.domainTime = σr.domainTime ∧ P Ac' Lst' r.1 r.2 σ' ⦄ := by
   intro Ac Lst s1 a σr t n J hth hn hrun _
   obtain ⟨x, hk, hxr, hx0⟩ := hrun
-  refine WP.spec_mono (J.donJ3 hAT hmb (J.z2.zv.base.thT t hth) hn hk hxr hx0) ?_
-  rintro r ⟨σ', he, hdt, J'⟩
-  exact ⟨σ', Ac, Lst, he, hdt, J'⟩
+  refine WP.spec_mono ((hB0 J).donJ hAT hmb ((hB0 J).thT t hth) hn hk hxr hx0) ?_
+  rintro r ⟨ha, σ', he, hdt, hK, hW, B'⟩
+  rw [ha]
+  exact ⟨σ', Ac, Lst, he, hdt, hTK J B' hW hK⟩
+
+/-- **Gen 42a's [J] `SigVmDonJ3`, proved** (module docstring), from the platform's totality and `MIN_BUDGET`.
+(mmuAD gen 42b71) `sigVmDonG` at `JAtZV3`, statement unchanged. -/
+theorem sigVmDonJ3_of (hAT : P0.ArchTotal arI)
+    (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) :
+    SigVmDonJ3 st arI V X AR Z H Cs D :=
+  sigVmDonG (P := fun Ac' Lst' s' a' σ' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' a' σ')
+    (fun J' => J'.z2.zv.base) (fun J1 B2 hw hK => J1.ofTK B2 hw hK) hAT hmb
 
 set_option maxHeartbeats 4000000 in
 /-- **`send_signal` to an idle notification bound to a `RunningVM` thread at `JAtZV3`, with no [J]**

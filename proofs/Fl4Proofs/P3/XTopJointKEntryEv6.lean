@@ -146,7 +146,8 @@ theorem JHole.chargeBudgetJ0 {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) (used : U64) :
     sched.charge_budget st arI s a used false ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv false σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
   have J := Hh.j0
   obtain ⟨hK0, hsok0, hlk0, hfk0, ekh, -, -, -, earch, -, hcrσ, hbsaσ⟩ := Hh.sfacts
   have hP0 := J.ip
@@ -280,7 +281,7 @@ theorem JHole.chargeBudgetJ0 {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (J.sc_jpl hW hKc hidW.2) (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) hidW hKd subset_rfl)
     (J.sc_kern hW hKc hfkc hX' hDbg fun _ h => h) (J.sc_utc hW hKc hDbg) hN' hI' hcur' hown' hoff hAI' hbsa hcr
     hblk' hKd
-    hidW.1 J.zD⟩
+    hidW.1 J.zD, NatFoot.ofT J.xtop hW (fun _ h => J.tfoot_nh h) (natK_tk hKc)⟩
 
 
 
@@ -306,7 +307,8 @@ theorem JHole.chargeBudgetIJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) (used : U64) :
     sched.charge_budget st arI s a used true ⦃ r => r.2 = a ∧ ∃ σ',
       Fl4Spec.chargeBudget (Z := Unit) used.bv true σ = ({((), σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.1 σ' ⦄ := by
   have hS := Hh.xtop.fin.1.1.1
   have hR := Hh.xtop.fin.1.1.2.2.1
   obtain ⟨Q, R0, hc, hs⟩ := hS.lists
@@ -333,7 +335,8 @@ theorem JHole.checkBudgetFI {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S}
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) :
     sched.check_budget st arI s a ⦃ r => r.1 = false → r.2.2 = a ∧ ∃ σ',
       Fl4Spec.checkBudget (Z := Unit) σ = ({(false, σ')}, False) ∧ ScTKw (fun _ => False) σ σ' ∧
-      ∃ Lst' : U64 → List U64, JAtZ (L := L) arI AR Z H Cs Ac Lst' D r.2.1 a σ' ⦄ := by
+      ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.2.1 a σ' ∧
+        NatFoot (L := L) Z s0 σ0 r.2.1 σ' ⦄ := by
   have hS := Hh.xtop.fin.1.1.1
   obtain ⟨Q, R, hc, hs⟩ := hS.lists
   obtain ⟨hscC, -, -, -, hact, -, -⟩ := CurInv.facts hS Hh.inv hC
@@ -370,6 +373,48 @@ theorem JHole.checkBudgetFI {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S}
     rw [nd_gets_bind, Notif.nd_bind_one h1']
     rfl
 
+set_option maxHeartbeats 4000000 in
+/-- The shared idle entry charge, with the native write footprint. -/
+theorem JAtZB.utCheckIdleNat {s : S} {a : A} {σ0 : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ0)
+    (hres : σ0.schedulerAction = .resumeCurThread) (hidle : σ0.curThread = σ0.idleThread)
+    (hBu : KBudgetB arI a σ0) (hAK : ARKeep arI AR) (hAT : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1)
+    (hmrt : ∀ a, sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : ∀ a, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄) :
+    (do let (s1, a1) ← sched.update_timestamp st arI s a; sched.check_budget st arI s1 a1) ⦃ r =>
+      ∃ z ∈ ((Fl4Spec.updateTimeStamp (Z := Unit) >>= fun _ => Fl4Spec.checkBudget) σ0).1,
+        z.1 = r.1 ∧ ∃ Lst' : U64 → List U64,
+          JAtZB (L := L) arI AR Z H Cs Ac Lst' D r.2.1 r.2.2 z.2 ∧
+          NatFoot (L := L) Z s σ0 r.2.1 z.2 ⦄ := by
+  refine WP.spec_bind (J.timestampJH hAK hAT hnd hBu.now) ?_
+  rintro ⟨s1, a1⟩ ⟨σ1, h1, -, -, -, -, -, hum, hOff, hH⟩
+  have Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s a σ0 s1 a1 σ1 :=
+    hH σ1.machineState a1 hum id
+  obtain ⟨-, -, -, -, -, ect, eact, eid, -, -, -, -⟩ := Hh.sfacts
+  have hr := eact.trans hres
+  have hi : σ1.curThread = σ1.idleThread := by rw [ect, eid]; exact hidle
+  have hC := Hh.cur.resolve_left (by rw [hr]; intro e; cases e)
+  have hnsw : σ1.schedulerAction ≠ .switchThread σ1.curThread := by rw [hr]; intro e; cases e
+  have hS := Hh.xtop.fin.1.1.1
+  obtain ⟨hscC, -, -, -, hact, -, -⟩ := CurInv.facts hS Hh.inv hC
+  refine WP.spec_mono (WP.spec_and (check_budgetT hAT s1 a1 σ1 hS hscC hact (hmb a1))
+    (Hh.checkBudgetFI hAT hC hi hnsw (hmrt a1) (hmb a1))) ?_
+  rintro ⟨rb, s2, a2⟩ ⟨hT, hF⟩
+  rw [Notif.nd_bind_one h1]
+  cases rb with
+  | false =>
+    obtain ⟨ea, σ2, hcb, -, Lst2, J2, F2⟩ := hF rfl
+    simp only at ea
+    subst a2
+    exact ⟨(false, σ2), by rw [hcb]; exact Set.mem_singleton _, rfl, Lst2, J2, F2⟩
+  | true =>
+    obtain ⟨e, hb, hsuf⟩ := hT rfl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
+    have hOwn : CurOwnW Z.T Z.C σ1 := Or.inl (curOwn_of_curInv hS Hh.inv hC)
+    obtain ⟨Lst', J', F'⟩ := Hh.toJ ((hOff hBu.off).ok hsuf) hOwn
+    exact ⟨(true, σ1), by rw [checkBudget_suff hnd hb]; exact Set.mem_singleton _, rfl, Lst', J', F'⟩
+
+
 set_option maxHeartbeats 16000000 in
 /-- **`update_timestamp; check_budget` at an entry state of the idle thread** (`JAtZ.utCheckB` with
 `ct = idle` and a resumed scheduler action in place of `Entered`). -/
@@ -384,60 +429,9 @@ theorem JAtZ.utCheckBI {s : S} {a : A} {σ0 : Fl4Spec.State Unit}
       ∃ z ∈ ((Fl4Spec.updateTimeStamp (Z := Unit) >>= fun _ => Fl4Spec.checkBudget) σ0).1, z.1 = r.1 ∧
         ∃ (Z' : XSets) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
           JAtZ (L := L) arI AR Z' H Cs Ac' Lst' D' r.2.1 r.2.2 z.2 ∧ VxE Z' ⦄ := by
-  have hnow := hBu.now
-  have hS := J0.xtop.fin.1.1.1
-  have hR := J0.xtop.fin.1.1.2.2.1
-  have hnow' : arI.now a ⦃ r => ∃ ms, Fl4Spec.doMachineOp (Z := Unit) Fl4Spec.getCurrentTime σ0 =
-      ({(r.1.bv, { σ0 with machineState := ms })}, False) ∧ σ0.curTime ≤ r.1.bv ⦄ :=
-    WP.spec_mono hnow fun _ ⟨ms, h1, h2, _⟩ => ⟨ms, h1, h2⟩
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (J0.timestampJ arI hAK hA hnd hnow) (J0.timestampJH hAK hA hnd hnow))
-    (update_timestamp_refines s a σ0 hS hR J0.nsc hnd hnow')) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨⟨σ1, h1, -, -, -, -, -, hum1, hO1, hJ1⟩, ⟨σ1', h1', -, -, -, -, -, hum1', -, hH⟩⟩,
-    ⟨σ1'', h1'', hS1, -, -, hI1, hC1, -, -⟩⟩
-  have e1 : σ1 = σ1' := congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (Prod.mk.inj (h1.symm.trans h1')).1)
-  have e2 : σ1 = σ1'' := congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (Prod.mk.inj (h1.symm.trans h1'')).1)
-  subst e1 e2
-  have hsp0 : ∀ y, y ∈ (Fl4Spec.checkBudget (Z := Unit) σ1).1 →
-      y ∈ ((Fl4Spec.updateTimeStamp (Z := Unit) >>= fun _ => Fl4Spec.checkBudget) σ0).1 := by
-    intro y hy; rw [Notif.nd_bind_one h1]; exact hy
-  have Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s a σ0 s1 a1 σ1 := hH σ1.machineState a1 hum1' id
-  have hI1 := hI1 J0.inv
-  have hC1 := hC1 hBu.cur
-  obtain ⟨hscC, -, -, -, hact, -, -⟩ := CurInv.facts hS1 hI1 hC1
-  obtain ⟨-, -, -, -, ekh, ect, eact, eidle, -, -, -, -⟩ := Hh.sfacts
-  obtain ⟨ms1, tm1, cn1, -, eσ1⟩ := Hh.spec
-  have erq : σ1.readyQueues = σ0.readyQueues := by rw [eσ1]
-  have ecs : σ1.curSc = σ0.curSc := by rw [eσ1]
-  have hres1 : σ1.schedulerAction = .resumeCurThread := eact.trans hres0
-  have hCH : CurInv σ1 := Hh.cur.resolve_left (by rw [hres1]; exact fun h => by cases h)
-  have hid1 : σ1.curThread = σ1.idleThread := by rw [ect, eidle]; exact hid0
-  have hnsw1 : σ1.schedulerAction ≠ .switchThread σ1.curThread := by rw [hres1]; exact fun h => by cases h
-  -- the charge (the head is insufficient)
-  have hFalse : sched.check_budget st arI s1 a1 ⦃ r => r.1 = false →
-      ∃ z ∈ (Fl4Spec.checkBudget (Z := Unit) σ1).1, z.1 = false ∧
-        ∃ (Z' : XSets) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-          JAtZ (L := L) arI AR Z' H Cs Ac' Lst' D' r.2.1 r.2.2 z.2 ∧ VxE Z' ⦄ := by
-    refine WP.spec_mono (Hh.checkBudgetFI hA hCH hid1 hnsw1 (hmrt a1) (hmb a1)) ?_
-    rintro ⟨rb, s2, a2⟩ hB hf
-    obtain ⟨ea, σ2, hcb, -, Lst2, J2⟩ := hB hf
-    simp only at ea J2
-    subst ea
-    exact ⟨(false, σ2), by rw [hcb]; exact Set.mem_singleton _, rfl, Z, Ac, Lst2, D, J2, inferInstance⟩
-  refine WP.spec_mono (WP.spec_and (check_budgetT hA s1 a1 σ1 hS1 hscC hact (hmb a1)) hFalse) ?_
-  rintro ⟨rb, s2, a2⟩ ⟨hT, hF⟩
-  cases rb with
-  | false =>
-    obtain ⟨z, hz, hz1, Z', Ac', Lst', D', J', _⟩ := hF rfl
-    exact ⟨z, hsp0 z hz, hz1, Z', Ac', Lst', D', J', inferInstance⟩
-  | true =>
-    obtain ⟨e, hb, hsuf⟩ := hT rfl
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
-    have hOR1 : OffReady σ1 := hO1 hBu.off
-    have hOK : OffOK σ1 := hOR1.ok hsuf
-    have hOw : CurOwnW Z.T Z.C σ1 := Or.inl (curOwn_of_curInv hS1 hI1 hC1)
-    obtain ⟨-, hJ⟩ := hJ1 σ1.machineState _ hum1 id
-    obtain ⟨Ac', Lst', D', J'⟩ := hJ hOK hOw
-    exact ⟨(true, σ1), hsp0 _ (by rw [checkBudget_suff hnd hb]; exact Set.mem_singleton _), rfl, Z, Ac', Lst', D', J', inferInstance⟩
+  exact WP.spec_mono (J0.toB.utCheckIdleNat hres0 hid0 hBu hAK hA hnd hmrt hmb)
+    fun _ ⟨z, hz, hb, Lst', J', F'⟩ =>
+      ⟨z, hz, hb, Z, Ac, Lst', D, J'.toJN J0 F', inferInstance⟩
 
 
 end

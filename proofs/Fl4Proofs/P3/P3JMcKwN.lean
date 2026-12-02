@@ -23,6 +23,8 @@ object), `node_projW` (a node word of a core of `Cs` at an offset `≠ 8, 32`), 
 `capW_projW`.
 
 No premise; no sorry. New module; no existing statement changed.
+
+(mmuAD gen 42b71) `projW_of_cur0wNB`: `projW_of_cur0wN` at `JAtZB`; the `JAtZ` name its corollary.
 -/
 import Fl4Proofs.P3.P3JMcFootC
 import Fl4Proofs.P2.FootN
@@ -106,9 +108,9 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
   {AR : A → Fl4Spec.Cr3 → Prop}
 
 /-- **At a `JAtZ` state: a `WritesIn` footprint into `KWN ∨ DbgW ∨ CapW` over `H`'s sets is a `ProjW`
-footprint** (module docstring). -/
-theorem projW_of_cur0wN {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
-    {s s' : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+footprint** (module docstring). (mmuAD gen 42b71) At a `JAtZB` state; `projW_of_cur0wN` its `JAtZ` corollary. -/
+theorem projW_of_cur0wNB {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s s' : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {Kp : Set U64} {Nd : Prop}
     (hW : P1.WritesIn st s s' (fun b =>
       KWN st Kp Nd (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (EH H) s b ∨
@@ -116,6 +118,16 @@ theorem projW_of_cur0wN {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 �
     P1.WritesIn st s s' (ProjW (L := L) H Cs s) := by
   obtain ⟨Q, R, hq⟩ := J.blk.1
   exact hW.mono fun b hb => cur0wN_projW J.kern.heap (SchedQueuesInvX.nodes hq) hb
+
+/-- `projW_of_cur0wNB` at `JAtZ` (statement unchanged). -/
+theorem projW_of_cur0wN {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
+    {s s' : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {Kp : Set U64} {Nd : Prop}
+    (hW : P1.WritesIn st s s' (fun b =>
+      KWN st Kp Nd (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (EH H) s b ∨
+      DbgW st (P1.Heap.tcbs H) Cs s b ∨ CapW (P1.Heap.tcbs H) (P1.Heap.omega H) (P1.Heap.frame H) b)) :
+    P1.WritesIn st s s' (ProjW (L := L) H Cs s) :=
+  projW_of_cur0wNB J.toB hW
 
 end
 

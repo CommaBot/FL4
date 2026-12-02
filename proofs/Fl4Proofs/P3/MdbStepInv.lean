@@ -262,8 +262,8 @@ theorem Vs.FrameInv.pool (hM : MdbLinks th mem G) (hI : MdbInv mem G) (hU : UtIn
   · have := hI.anc_ut e (by rw [hcx]; rfl); rw [hcy] at this; cases this
 
 theorem Vs.FrameInv.alias' (hV : Vs.FrameInv mem G) {src dest : U64} (b : Bool) (hsrc : src ∈ G.chains.flatten)
-    (hdest : dest ∉ G.chains.flatten) {ptr rt fa fv q0 vm : U64} {mm : Bool}
-    (hsC : capV mem src = .Frame ptr .Large rt false mm false fa fv)
+    (hdest : dest ∉ G.chains.flatten) {ptr rt fa fv q0 vm : U64} {mm epSrc : Bool}
+    (hsC : capV mem src = .Frame ptr .Large rt false mm epSrc fa fv)
     (hcd : capV mem' dest = .Frame q0 .Small vm false false false 0#u64 0#u64)
     (hq1 : ptr.val ≤ q0.val) (hq2 : q0.val < ptr.val + 2 ^ 21)
     (halg : ∀ x ∈ G.chains.flatten, ∀ p r m ep a va, capV mem x = .Frame p .Large r false m ep a va → p.val % 2 ^ 21 = 0)
@@ -651,7 +651,7 @@ theorem MdbStep.inv {mem mem' : U64 → U64} {G G' : MdbGhost} (hS : MdbStep mem
     intro hF hU hN
     exact ⟨hF.rename' e (fun z hz => (ha z hz).1.frA), hU.rename hM e (fun z hz => (ha z hz).1.utEq),
       hN.rename e (fun z hz => ⟨(ha z hz).1.noA, (ha z hz).2⟩)⟩
-  | @frameAlias th m m' g hM hI src dest b hsrc hdest ptr rt fa fv q0 vm mm hsC hcd hq1 hq2 hcin hcr halg hc hrd hr _ _ =>
+  | @frameAlias th m m' g hM hI src dest b hsrc hdest ptr rt fa fv q0 vm mm epSrc hsC hcd hq1 hq2 hcin hcr halg hc hrd hr _ _ =>
     intro hF hU hN
     have hsF : isFrame (capV m src) = true := by rw [hsC]; rfl
     have hcF : isFrame (capV m' dest) = true := by rw [hcd]; rfl

@@ -13,6 +13,8 @@ final packings adjusted (`J.stab` / `JStab.mv`). The IO port chain no longer tak
 -/
 import Fl4Proofs.P3.StPostInv
 import Fl4Proofs.P3.XTopJointReplyTail
+import Fl4Proofs.P3.XTopJointBudgetF
+import Fl4Proofs.P3.XTopJointPreemptZ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
@@ -30,80 +32,12 @@ set_option maxHeartbeats 16000000 in
 success tail has `JAt`. -/
 theorem JAtZ.reply1JSt (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {ct : U64} (hct : ct ∈ Z.T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hrs : x.tcbState = .restart) (call : Bool) (v : U64) :
-    vspace.reply1 st s ct call v ⦃ s2 => ∀ z ∈ (specTail call ct.bv [v.bv] σ).1, JStab (L := L) arI AR Z H Cs s2 a z.2 ⦄ := by
-  unfold vspace.reply1
-  cases call
-  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    refine WP.spec_mono (J.runJ hct hk hrs) ?_
-    rintro s2 ⟨Lst', D', J2⟩ z hz
-    rw [specTail_restart hk hrs false v.bv] at hz
-    simp only [Bool.false_eq_true, ↓reduceIte] at hz
-    rw [Notif.setThreadState_eq .running hk] at hz
-    rw [Set.mem_singleton_iff.1 hz]
-    exact (by first | exact J2.stab | exact J2.stab.mv | exact J2.stab.mv.mv | exact J2.stab.mv.mv.mv)
-  · simp only [↓reduceIte]
-    have hin : (do
-        let buf ← msg.lookup_ipc_buffer st s true ct
-        let s2 ← obj.Tcb.set_reg st ct s layout.reg.BADGE 0#u64
-        let (n, s3) ← msg.set_mr st s2 ct buf 0#u64 v
-        let mi ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 n
-        msg.set_msg_info st s3 ct mi) ⦃ s3 => ∃ w : U64,
-          s3 = L.wr (L.wr (L.wr s (Endp.regA ct (Endp.regIdx Fl4Spec.badge_register)) 0#u64)
-            (Endp.regA ct (Endp.regIdx (Endp.mrIdx 0))) v) (Endp.regA ct (Endp.regIdx Fl4Spec.msg_info_register)) w ∧
-          w.bv = Fl4Spec.messageInfoToData ⟨Fl4Spec.natToLen 1, 0, 0, 0⟩ ⦄ := by
-      refine WP.spec_bind (Fl4Proofs.P0.msg.lookup_ipc_buffer.p0 st s true ct L.total) ?_
-      rintro buf -
-      refine WP.spec_bind (Endp.obj.Tcb.set_reg.spec s ct layout.reg.BADGE 0#u64) ?_
-      rintro s1 rfl
-      have hset : ∀ s1 : S, msg.set_mr st s1 ct buf 0#u64 v ⦃ r =>
-          r = (1#u64, L.wr s1 (Endp.regA ct (Endp.regIdx (Endp.mrIdx 0))) v) ⦄ := by
-        intro s1
-        unfold msg.set_mr
-        have h4 : (0#u64 : U64) < msg.N_MSG_REGISTERS := by unfold msg.N_MSG_REGISTERS; decide
-        simp only [h4, ↓reduceIte]
-        refine WP.spec_bind (Endp.msg_register_spec 0#u64 (by decide)) ?_
-        rintro r0 rfl
-        refine WP.spec_bind (Endp.obj.Tcb.set_reg.spec _ ct _ v) ?_
-        rintro s2 rfl
-        simp only [lift, bind_ok, WP.spec_ok]
-        rfl
-      refine WP.spec_bind (hset _) ?_
-      rintro r rfl
-      unfold msginfo.MessageInfo.new
-      simp only [bind_ok]
-      refine WP.spec_mono (Endp.set_msg_info_spec _ ct 0#u64 1#u64 (by decide)) ?_
-      rintro s3 ⟨w, rfl, hw⟩
-      refine ⟨w, ?_, by rw [hw]; exact msg_info_one_bv⟩
-      rw [Endp.regIdx_badge, Endp.regIdx_msgInfo]
-    refine WP.spec_bind hin ?_
-    rintro s3 ⟨w, rfl, hw⟩
-    -- the badge register
-    have hXb := badge_wr_irel J.ip (J.xtop.irelK J.ks J.buf) hct hk 0#u64
-    rw [badgeRegA_eq_regA] at hXb
-    obtain ⟨V1, J1⟩ := J.regWrJ hct hk Fl4Spec.badge_register 0#u64 hXb
-    set x1 := setReg x Fl4Spec.badge_register (0#u64 : U64).bv with hx1
-    have hk1 : (updK σ ct.bv (.tcb x1)).kheap ct.bv = some (.tcb x1) := by simp [updK]
-    -- the message register
-    have hX2 := reg_wr_irel J1.ip (J1.xtop.irelK J1.ks J1.buf) hct hk1 (Endp.mrIdx 0) (by decide) v
-    obtain ⟨V2, J2⟩ := J1.regWrJ hct hk1 (Endp.mrIdx 0) v hX2
-    set x2 := setReg x1 (Endp.mrIdx 0) v.bv with hx2
-    have hk2 : (updK (updK σ ct.bv (.tcb x1)) ct.bv (.tcb x2)).kheap ct.bv = some (.tcb x2) := by simp [updK]
-    -- the message info
-    have hX3 := reg_wr_irel J2.ip (J2.xtop.irelK J2.ks J2.buf) hct hk2 Fl4Spec.msg_info_register (by decide) w
-    obtain ⟨V3, J3⟩ := J2.regWrJ hct hk2 Fl4Spec.msg_info_register w hX3
-    have hxC : setReg x2 Fl4Spec.msg_info_register w.bv = Endp.replyTcb x v.bv := by
-      rw [hw]; rfl
-    rw [updK_updK, updK_updK, hxC] at J3
-    have hkC : (updK σ ct.bv (.tcb (Endp.replyTcb x v.bv))).kheap ct.bv = some (.tcb (Endp.replyTcb x v.bv)) := by
-      simp [updK]
-    -- `Running`
-    refine WP.spec_mono (J3.runJ hct hkC hrs) ?_
-    rintro s4 ⟨Lst', D', J4⟩ z hz
-    rw [specTail_restart hk hrs true v.bv] at hz
-    simp only [↓reduceIte] at hz
-    rw [Notif.setThreadState_eq .running hkC] at hz
-    rw [Set.mem_singleton_iff.1 hz]
-    exact (by first | exact J4.stab | exact J4.stab.mv | exact J4.stab.mv.mv | exact J4.stab.mv.mv.mv)
+    vspace.reply1 st s ct call v ⦃ s2 => ∀ z ∈ (specTail call ct.bv [v.bv] σ).1, JStab (L := L) arI AR Z H Cs s2 a z.2 ⦄ :=
+  WP.spec_mono (J.toB.reply1JFoot hct hk hrs call v) fun _ ⟨_, σ2, _, hz, J', F⟩ z hz' => by
+    rw [hz] at hz'
+    rw [Set.mem_singleton_iff.mp hz']
+    exact (J'.toJN J F).stab
+
 
 end StIoA
 
@@ -449,12 +383,11 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64}
 
-set_option maxHeartbeats 8000000 in
-/-- (stable ghosts, `JStab`) **The `In` tail at `JAt`** (module docstring). -/
-theorem portInTail_jatSt (hAM : ARMask arI AR) (hJS : JStepHyps (L := L) arI AR Z.th)
-    {s : S} {ar : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z] (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s)) (hC : CurRun σ)
-    {ct : U64} (hcur : σ.curThread = ct.bv) (port z : U64) (call : Bool)
+set_option maxHeartbeats 4000000 in
+/-- Restart, perform an I/O-port read, and write its reply with a native footprint. -/
+theorem JAtZB.portInTailJFoot {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) (hAM : ARMask arI AR) (hC : CurRun σ)
+    {ct : U64} (hct : sched.cur_thread st s = ok ct) (port z : U64) (call : Bool)
     (hin : ∀ (a : A) p z, ∃ v a', arI.port_in a p z = ok (v, a')) (hval : call = true → PortInValAt arI ar σ) :
     portInTail (st := st) arI s ar ct port z call ⦃ res => res.1 = .Ok () ∧
       L.mem res.2.1 (stA ct) ≠ sched.TS_RESTART ∧ ∀ σ1,
@@ -462,19 +395,17 @@ theorem portInTail_jatSt (hAM : ARMask arI AR) (hJS : JStepHyps (L := L) arI AR 
         ∃ rr σy, (.ok rr, σy) ∈ ((Fl4Spec.archPerformInvocation (Z := Unit)
           (.invokeIOPort (.ioPortInvocation (BitVec.ofNat 16 port.val) (inData z.val)))).run σ1).1 ∧
         ∃ w ∈ (specTail call ct.bv rr σy).1, RelTopM (L := L) res.2.1 w.2 ∧
-          JStab (L := L) arI AR Z H Cs res.2.1 res.2.2 w.2 ⦄ := by
-  have hX := J.xtop
-  obtain ⟨htcb, x, hk⟩ := hX.curTcb hcur
-  set σ1 := Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv with hσ1
-  have hst : Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) :=
-    Notif.setThreadState_eq .restart hk
+          ∃ Ac' Lst' D', JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' res.2.1 res.2.2 w.2 ∧
+            NatFoot (L := L) Z s σ res.2.1 w.2 ⦄ := by
+  obtain ⟨hcur, -, -⟩ := J.curEq hct
+  obtain ⟨htcb, x, hk⟩ := J.xtop.curTcb hcur
+  obtain ⟨s1, σ1, hst, hσ1, hr1, Ac1, Lst1, D1, B1, F1⟩ :=
+    J.restartRunJ hct hk (hC x (by rw [hcur]; exact hk))
+  rw [hcur] at hst
   unfold portInTail
-  have hts := WP.spec_and (set_thread_state_cpu (L := L) s ct sched.TS_RESTART)
-    (spec_self (set_thread_state_cpu (L := L) s ct sched.TS_RESTART))
-  refine WP.spec_bind hts ?_
-  rintro s1 ⟨⟨hk1, hc1⟩, hr1⟩
   obtain ⟨v, a1, hv⟩ := hin ar port z
-  rw [hv]; simp only [bind_ok]
+  rw [hr1, bind_ok, hv]
+  simp only [bind_ok, uncurry_apply_pair]
   -- the spec's `In`
   obtain ⟨rr, ms, hu, hmem, hrr⟩ : ∃ rr, ∃ ms : Fl4Spec.MachineState,
       ms.underlyingMemory = σ1.machineState.underlyingMemory ∧
@@ -493,62 +424,67 @@ theorem portInTail_jatSt (hAM : ARMask arI AR) (hJS : JStepHyps (L := L) arI AR 
     · obtain ⟨ms, hu, hmem⟩ := hval rfl a1 port z v hv σ1 (by rw [hσ1]; unfold Notif.stsAct; split_ifs <;> rfl)
       exact ⟨[v.bv], ms, hu, hmem, rfl⟩
   set σy : Fl4Spec.State Unit := { σ1 with machineState := ms } with hσy
-  -- the restart and the access, as primitive steps
-  have hstp : Steps (L := L) arI Z.th s ar σ s1 a1 σy :=
-    ((Steps.restart arI hcur hk htcb hr1 (by rw [hcur]; exact hst) hC).trans arI
-      (Steps.ksSpec arI (s := s1) (σ := σ1) (σ' := σy) (by constructor <;> first | rfl | exact hu) rfl rfl
-        (fun h => ⟨h.st, h.node⟩) (fun h => h))).trans arI
-      (Steps.arch arI (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨port, z, v, hv⟩))))))
-  obtain ⟨G', V', Ac', Lst', D', J', -⟩ := hstp _ (stepClosed_jat arI hAM hJS) Z H Cs Ac Lst D rfl J hZB
-  -- `reply1`
-  set Z' : XSets := Z.mv G' V'
-  have hXy := J'.xtop
-  have hI : Vs.RInv (L := L) Z'.th Z'.P Z'.L4 Z'.L3 Z'.L2 Z'.L1 Z'.N Z'.T Z'.C Z'.E Z'.R Z'.B Z'.c AR Z'.G s1 a1 σy :=
-    ⟨hXy.rel.2.1, hXy.rel.2.2.1, hXy.rel.2.2.2.2.1, hXy.rel.2.2.2.1, hXy.fin⟩
+  have har : ArchIrqStep arI ar a1 := Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨port, z, v, hv⟩))))
+  obtain ⟨LstY, BY, FY⟩ := B1.msArJ ms a1 hu (fun h => hAM _ _ _ h har)
   have hkY : σy.kheap ct.bv = some (.tcb { x with tcbState := .restart }) := by
-    show σ1.kheap ct.bv = _; rw [hσ1, Notif.stsAct_kheap, Notif.updK_kheap, Function.update_self]
-  have hcurY : ct.bv = σy.curThread := by
-    show ct.bv = σ1.curThread; rw [hσ1, stsAct_cur]; exact hcur.symm
-  have hR1 := Vs.reply1_invT s1 a1 σy hI ct htcb hcurY hkY rfl J'.kern.act call v
-  refine spec_bind_assoc (WP.spec_and hR1 (spec_self hR1)) ?_
-  rintro s3 ⟨⟨hne, hks3, w, hw, hI3, hz3⟩, heq⟩
+    show σ1.kheap ct.bv = _
+    rw [hσ1, Notif.stsAct_kheap, Notif.updK_kheap, Function.update_self]
+  refine spec_bind_assoc (BY.reply1JFoot (J.thT ct htcb) hkY rfl call v) ?_
+  rintro s3 ⟨hne, σ3, Lst3, hz, B3, F3⟩
   rw [WP.spec_ok]
   refine ⟨rfl, hne, fun σ1' hσ1' => ?_⟩
-  have e : σ1' = σ1 := by
-    rw [hst] at hσ1'
-    exact ((Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hσ1'))).2).symm
-  subst e
-  have hSch := hI3.2.2.2.2.1.1.1
-  have hXT : XTop (L := L) AR s3 a1 w.2 := ⟨Z', hI3.2.2.2.2, ⟨hXy.rel.1, hI3.1, hI3.2.1,
-    hI3.2.2.2.1, hI3.2.2.1, by rw [hks3]; exact hXy.rel.2.2.2.2.2.1, hXy.rel.2.2.2.2.2.2.mono hz3⟩,
-    IpcRel.of hI3.2.2.2.2.1.1.2.2.1 hI3.2.2.2.2.1.1.2.1 (sched_sc hSch), hXy.esa.mono hks3 hz3⟩
-  refine ⟨rr, σy, hmem, w, by rw [hrr]; exact hw, hI3.relTop, ?_⟩
-  have hctY : ct ∈ Z'.T := J'.thT ct (J'.xtop.curTcb hcurY.symm).1
-  have hp := J'.reply1JSt hctY hkY rfl call v
-  have heq' : vspace.reply1 st s1 ct call v = ok s3 := by unfold vspace.reply1; exact heq
-  rw [heq', WP.spec_ok] at hp
-  exact (hp w hw).mv
+  rw [hst] at hσ1'
+  have e : σ1' = σ1 := (Prod.mk.inj (Set.singleton_eq_singleton_iff.mp (congrArg Prod.fst hσ1'))).2.symm
+  subst σ1'
+  refine ⟨rr, σy, hmem, ((), σ3), ?_, B3.xtop.relTop, Ac1, Lst3, D1, B3,
+    J.natTrans F1 (B1.natTrans FY F3)⟩
+  rw [hrr, hz]
+  exact Set.mem_singleton _
 
 set_option maxHeartbeats 8000000 in
-/-- (stable ghosts, `JStab`) **IOPort `In`** (labels 64..66, any `call`) at `JAt`: the replying shape
-(`DecOKRMX`), from `portInTail_jat` (as `decode_invocation_ioport_inX`). -/
-theorem decode_invocation_ioport_inJSt (hAM : ARMask arI AR) (hJS : JStepHyps (L := L) arI AR Z.th)
-    (s : S) (ar : A)
-    (σ : Fl4Spec.State Unit) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z]
-    (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s)) (lbl : U64) (hl : 64 ≤ lbl.val ∧ lbl.val ≤ 66)
-    (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.invocationType slbl = .archInvocationLabel (inLabel (portSz lbl)))
+/-- (stable ghosts, `JStab`) **The `In` tail at `JAt`** (module docstring). -/
+theorem portInTail_jatSt (hAM : ARMask arI AR) (hJS : JStepHyps (L := L) arI AR Z.th)
+    {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z] (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s)) (hC : CurRun σ)
+    {ct : U64} (hcur : σ.curThread = ct.bv) (port z : U64) (call : Bool)
+    (hin : ∀ (a : A) p z, ∃ v a', arI.port_in a p z = ok (v, a')) (hval : call = true → PortInValAt arI ar σ) :
+    portInTail (st := st) arI s ar ct port z call ⦃ res => res.1 = .Ok () ∧
+      L.mem res.2.1 (stA ct) ≠ sched.TS_RESTART ∧ ∀ σ1,
+        Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) →
+        ∃ rr σy, (.ok rr, σy) ∈ ((Fl4Spec.archPerformInvocation (Z := Unit)
+          (.invokeIOPort (.ioPortInvocation (BitVec.ofNat 16 port.val) (inData z.val)))).run σ1).1 ∧
+        ∃ w ∈ (specTail call ct.bv rr σy).1, RelTopM (L := L) res.2.1 w.2 ∧
+          JStab (L := L) arI AR Z H Cs res.2.1 res.2.2 w.2 ⦄ := by
+  obtain ⟨c, hc, -⟩ := P1.spec_ex_fd (P0.sched.cur_thread.p0 st s (P1.LawfulStore.total (st := st)))
+  have hcEq : c = ct := P1.eq_of_bv ((J.toB.curEq hc).1.symm.trans hcur)
+  subst c
+  refine WP.spec_mono (J.toB.portInTailJFoot arI hAM hC hc port z call hin hval) ?_
+  rintro res ⟨hr, hnr, h⟩
+  refine ⟨hr, hnr, fun σ1 hσ1 => ?_⟩
+  obtain ⟨rr, σy, hy, w, hw, hRel, Ac', Lst', D', B', F⟩ := h σ1 hσ1
+  exact ⟨rr, σy, hy, w, hw, hRel, (B'.toJN J F).stab⟩
+
+set_option maxHeartbeats 4000000 in
+/-- I/O-port input validation and dispatch, with a caller-supplied proof of the reply tail. -/
+theorem decode_invocation_ioport_inQ {Q : S → A → Fl4Spec.State Unit → Prop}
+    (s : S) (ar : A) (σ : Fl4Spec.State Unit) (hX : XTopAt (L := L) AR Z s ar σ) (hJ0 : Q s ar σ)
+    (lbl : U64) (hl : 64 ≤ lbl.val ∧ lbl.val ≤ 66) (slbl : Fl4Spec.Data)
+    (hlbl : Fl4Spec.invocationType slbl = .archInvocationLabel (inLabel (portSz lbl)))
     (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
     (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
     (hcur : σ.curThread = ct.bv) (first last : U64) (hfl : first.val ≤ last.val) (hl16 : last.val < 65536)
-    (hC : CurRun σ)
-    (hin : ∀ (a : A) p z, ∃ v a', arI.port_in a p z = ok (v, a')) (call : Bool)
-    (hval : call = true → PortInValAt arI ar σ)
-    (slot : U64) (blk don fp : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
-    (sl : Fl4Spec.CslotPtr) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) :
-    DecOKRMX (L := L) arI (JStab (L := L) arI AR Z H Cs) s ar σ lbl length slot (.IoPort first last 0#u64) blk call don fp buf
+    (call : Bool) (slot : U64) (blk don fp : Bool) (extra : Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
+    (sl : Fl4Spec.CslotPtr) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef)
+    (hTail : ∀ port, portInTail (st := st) arI s ar ct port ⟨BitVec.ofNat 64 (portSz lbl)⟩ call ⦃ res =>
+      res.1 = .Ok () ∧ L.mem res.2.1 (stA ct) ≠ sched.TS_RESTART ∧ ∀ σ1,
+        Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ = ({((), σ1)}, False) →
+        ∃ rr σy, (.ok rr, σy) ∈ ((Fl4Spec.archPerformInvocation (Z := Unit)
+          (.invokeIOPort (.ioPortInvocation (BitVec.ofNat 16 port.val)
+            (inData (⟨BitVec.ofNat 64 (portSz lbl)⟩ : U64).val)))).run σ1).1 ∧
+          ∃ w ∈ (specTail call ct.bv rr σy).1, RelTopM (L := L) res.2.1 w.2 ∧ Q res.2.1 res.2.2 w.2 ⦄) :
+    DecOKRMX (L := L) arI Q s ar σ lbl length slot (.IoPort first last 0#u64) blk call don fp buf
       extra slbl (args.map UScalar.bv) ci sl excaps buffer ct := by
-  have hJ0 : JStab (L := L) arI AR Z H Cs s ar σ := J.stab
   unfold DecOKRMX syscall.decode_invocation
   rw [hct]; simp only [bind_ok]
   have hsz : portSz lbl = 1 ∨ portSz lbl = 2 ∨ portSz lbl = 4 := by unfold portSz; split_ifs <;> simp
@@ -613,10 +549,9 @@ theorem decode_invocation_ioport_inJSt (hAM : ARMask arI AR) (hJS : JStepHyps (L
   rw [if_neg hc]
   rw [if_neg hc] at hens
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_mono (portInTail_jatSt arI hAM hJS J hZB hC hcur port ⟨BitVec.ofNat 64 (portSz lbl)⟩
-    call hin hval) ?_
+  refine WP.spec_mono (hTail port) ?_
   rintro res ⟨hres, hne, hall⟩
-  obtain ⟨htcb, x, hk⟩ := J.xtop.curTcb hcur
+  obtain ⟨htcb, x, hk⟩ := hX.curTcb hcur
   have hst : Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ =
       ({((), Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv)}, False) :=
     Notif.setThreadState_eq .restart hk
@@ -625,6 +560,29 @@ theorem decode_invocation_ioport_inJSt (hAM : ARMask arI AR) (hJS : JStepHyps (L
   refine Or.inr ⟨hres, hne, .invokeArchObject (.spec (.invokeIOPort (.ioPortInvocation (BitVec.ofNat 16 port.val)
     (inData (portSz lbl))))), ?_, _, by rw [hcur]; exact hst, rr, σy, hy, z, hz, hRT, hXT⟩
   exact DecOut.of_eq (run_liftME_ok (run_liftME_ok ((run_bind_ok hens _).trans rfl)))
+
+set_option maxHeartbeats 8000000 in
+/-- (stable ghosts, `JStab`) **IOPort `In`** (labels 64..66, any `call`) at `JAt`: the replying shape
+(`DecOKRMX`), from `portInTail_jat` (as `decode_invocation_ioport_inX`). -/
+theorem decode_invocation_ioport_inJSt (hAM : ARMask arI AR) (hJS : JStepHyps (L := L) arI AR Z.th)
+    (s : S) (ar : A)
+    (σ : Fl4Spec.State Unit) (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z]
+    (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s)) (lbl : U64) (hl : 64 ≤ lbl.val ∧ lbl.val ≤ 66)
+    (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.invocationType slbl = .archInvocationLabel (inLabel (portSz lbl)))
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (hcur : σ.curThread = ct.bv) (first last : U64) (hfl : first.val ≤ last.val) (hl16 : last.val < 65536)
+    (hC : CurRun σ)
+    (hin : ∀ (a : A) p z, ∃ v a', arI.port_in a p z = ok (v, a')) (call : Bool)
+    (hval : call = true → PortInValAt arI ar σ)
+    (slot : U64) (blk don fp : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
+    (sl : Fl4Spec.CslotPtr) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) :
+    DecOKRMX (L := L) arI (JStab (L := L) arI AR Z H Cs) s ar σ lbl length slot (.IoPort first last 0#u64) blk call don fp buf
+      extra slbl (args.map UScalar.bv) ci sl excaps buffer ct :=
+  decode_invocation_ioport_inQ arI s ar σ J.xtop J.stab lbl hl slbl hlbl length buf ct hct args hlen hargs hcur
+    first last hfl hl16 call slot blk don fp extra ci sl excaps buffer
+    (fun port => portInTail_jatSt arI hAM hJS J hZB hC hcur port ⟨BitVec.ofNat 64 (portSz lbl)⟩ call hin hval)
 
 set_option maxHeartbeats 4000000 in
 /-- (stable ghosts, `JStab`) **An IO port cap, `JAt` after, every label**: `Out`, the errors and the

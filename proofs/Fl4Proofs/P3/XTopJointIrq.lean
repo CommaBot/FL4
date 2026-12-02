@@ -81,10 +81,34 @@ theorem mem_dmo_mask (i : Irq) (b : Bool) (σ : State Unit) :
   refine mem_bind_nd (x := ((), maskMs σ i b)) (Set.mem_singleton _) ?_
   rfl
 
-/-- A line above `maxIRQ`: masked and acknowledged. -/
-theorem mem_hi_big {i : Irq} (h : i > maxIRQ) (σ : State Unit) :
-    ((), maskMs σ i true) ∈ (handleInterrupt (Z := Unit) i σ).1 := by
-  unfold handleInterrupt
+/-- (mmuAD gen 42b72) **`handleInterrupt` with the signal a parameter** (`handleInterrupt_hiS`: the port is it at
+`sendSignal`; P3/VmOracle's `handleInterruptVF_hiS`: the VMEnter-report handler is it at `sendSignalVF`). -/
+def hiS (sig : ObjRef → Badge → SMonad Unit Unit) (irq : Irq) : SMonad Unit Unit :=
+  if irq > maxIRQ then doMachineOp (do
+    maskInterrupt true irq
+    ackInterrupt irq)
+  else do
+    let st ← getIrqState irq
+    match st with
+    | .irqSignal => do
+      let slot ← getIrqSlot irq
+      let cap ← getCap slot
+      NonDet.when (isNtfnCap cap ∧ AllowSend ∈ capRights cap) <|
+        sig (objRefOf cap) (capEpBadge cap)
+      archMaskIrqSignal irq
+    | .irqTimer => do
+      doMachineOp ackDeadlineIRQ
+      NonDet.modify fun s : State Unit => { s with reprogramTimer := true }
+    | .irqInactive => NonDet.fail
+    | .irqReserved => handleReservedIrq irq
+    doMachineOp <| ackInterrupt irq
+
+theorem handleInterrupt_hiS (i : Irq) : handleInterrupt (Z := Unit) i = hiS sendSignal i := rfl
+
+/-- A line above `maxIRQ`: masked and acknowledged (any signal, gen 42b72). -/
+theorem mem_hiS_big (sig : ObjRef → Badge → SMonad Unit Unit) {i : Irq} (h : i > maxIRQ) (σ : State Unit) :
+    ((), maskMs σ i true) ∈ (hiS sig i σ).1 := by
+  unfold hiS
   rw [if_pos h]
   unfold doMachineOp maskInterrupt ackInterrupt
   refine mem_bind_nd (x := (σ.machineState, σ)) rfl ?_
@@ -93,31 +117,68 @@ theorem mem_hi_big {i : Irq} (h : i > maxIRQ) (σ : State Unit) :
   refine mem_bind_nd (x := ((), maskMs σ i true)) (Set.mem_singleton _) ?_
   rfl
 
-/-- An inactive line: the spec fails. -/
-theorem fail_hi_inactive {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
-    (hst : σ.interruptStates i = .irqInactive) : (handleInterrupt (Z := Unit) i σ).2 := by
-  unfold handleInterrupt
+/-- A line above `maxIRQ`: masked and acknowledged. -/
+theorem mem_hi_big {i : Irq} (h : i > maxIRQ) (σ : State Unit) :
+    ((), maskMs σ i true) ∈ (handleInterrupt (Z := Unit) i σ).1 := mem_hiS_big sendSignal h σ
+
+/-- An inactive line: the spec fails (any signal, gen 42b72). -/
+theorem fail_hiS_inactive (sig : ObjRef → Badge → SMonad Unit Unit) {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
+    (hst : σ.interruptStates i = .irqInactive) : (hiS sig i σ).2 := by
+  unfold hiS
   rw [if_neg h]
   refine Or.inr ⟨(.irqInactive, σ), by show _ ∈ ({(σ.interruptStates i, σ)} : Set _); rw [hst]; rfl, ?_⟩
   exact Or.inl trivial
 
-/-- A reserved line: nothing but the acknowledgement. -/
-theorem mem_hi_reserved {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
-    (hst : σ.interruptStates i = .irqReserved) : ((), σ) ∈ (handleInterrupt (Z := Unit) i σ).1 := by
-  unfold handleInterrupt
+/-- An inactive line: the spec fails. -/
+theorem fail_hi_inactive {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
+    (hst : σ.interruptStates i = .irqInactive) : (handleInterrupt (Z := Unit) i σ).2 :=
+  fail_hiS_inactive sendSignal h hst
+
+/-- A reserved line: nothing but the acknowledgement (any signal, gen 42b72). -/
+theorem mem_hiS_reserved (sig : ObjRef → Badge → SMonad Unit Unit) {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
+    (hst : σ.interruptStates i = .irqReserved) : ((), σ) ∈ (hiS sig i σ).1 := by
+  unfold hiS
   rw [if_neg h]
   refine mem_bind_nd (x := (.irqReserved, σ)) (by show _ ∈ ({(σ.interruptStates i, σ)} : Set _); rw [hst]; rfl) ?_
   exact mem_bind_nd (x := ((), σ)) rfl (mem_dmo_ack i σ)
 
-/-- The timer line: `reprogram_timer` set. -/
-theorem mem_hi_timer {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
+/-- A reserved line: nothing but the acknowledgement. -/
+theorem mem_hi_reserved {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
+    (hst : σ.interruptStates i = .irqReserved) : ((), σ) ∈ (handleInterrupt (Z := Unit) i σ).1 :=
+  mem_hiS_reserved sendSignal h hst
+
+/-- The timer line: `reprogram_timer` set (any signal, gen 42b72). -/
+theorem mem_hiS_timer (sig : ObjRef → Badge → SMonad Unit Unit) {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
     (hst : σ.interruptStates i = .irqTimer) :
-    ((), { σ with reprogramTimer := true }) ∈ (handleInterrupt (Z := Unit) i σ).1 := by
-  unfold handleInterrupt
+    ((), { σ with reprogramTimer := true }) ∈ (hiS sig i σ).1 := by
+  unfold hiS
   rw [if_neg h]
   refine mem_bind_nd (x := (.irqTimer, σ)) (by show _ ∈ ({(σ.interruptStates i, σ)} : Set _); rw [hst]; rfl) ?_
   refine mem_bind_nd (x := ((), σ)) (by unfold ackDeadlineIRQ; exact mem_dmo_ack deadlineIRQ σ) ?_
   exact mem_bind_nd (x := ((), { σ with reprogramTimer := true })) (Set.mem_singleton _) (mem_dmo_ack i _)
+
+/-- The timer line: `reprogram_timer` set. -/
+theorem mem_hi_timer {i : Irq} (h : ¬ i > maxIRQ) {σ : State Unit}
+    (hst : σ.interruptStates i = .irqTimer) :
+    ((), { σ with reprogramTimer := true }) ∈ (handleInterrupt (Z := Unit) i σ).1 :=
+  mem_hiS_timer sendSignal h hst
+
+/-- A signal line: the handler's notification signalled by `sig` (when its cap is a notification cap with the send
+right), then the line masked (gen 42b72). -/
+theorem mem_hiS_signal (sig : ObjRef → Badge → SMonad Unit Unit) {i : Irq} (h : ¬ i > maxIRQ) {σ σ1 : State Unit}
+    (hst : σ.interruptStates i = .irqSignal) {ac : Cap}
+    (hcap : getCap (Z := Unit) (σ.interruptIrqNode i, []) σ = ({(ac, σ)}, False))
+    (h1 : ((), σ1) ∈ (NonDet.when (isNtfnCap ac ∧ AllowSend ∈ capRights ac)
+      (sig (objRefOf ac) (capEpBadge ac)) σ).1) :
+    ((), maskMs σ1 i true) ∈ (hiS sig i σ).1 := by
+  unfold hiS
+  rw [if_neg h]
+  refine mem_bind_nd (x := (.irqSignal, σ)) (by show _ ∈ ({(σ.interruptStates i, σ)} : Set _); rw [hst]; rfl) ?_
+  refine mem_bind_nd (x := ((σ.interruptIrqNode i, []), σ)) rfl ?_
+  refine mem_bind_nd (x := (ac, σ)) (by rw [hcap]; rfl) ?_
+  refine mem_bind_nd (x := ((), σ1)) h1 ?_
+  exact mem_bind_nd (x := ((), maskMs σ1 i true)) (by unfold archMaskIrqSignal; exact mem_dmo_mask i true σ1)
+    (mem_dmo_ack i _)
 
 /-- A signal line: the handler's notification signalled (when its cap is a
 notification cap with the send right), then the line masked. -/
@@ -126,15 +187,8 @@ theorem mem_hi_signal {i : Irq} (h : ¬ i > maxIRQ) {σ σ1 : State Unit}
     (hcap : getCap (Z := Unit) (σ.interruptIrqNode i, []) σ = ({(ac, σ)}, False))
     (h1 : ((), σ1) ∈ (NonDet.when (isNtfnCap ac ∧ AllowSend ∈ capRights ac)
       (sendSignal (Z := Unit) (objRefOf ac) (capEpBadge ac)) σ).1) :
-    ((), maskMs σ1 i true) ∈ (handleInterrupt (Z := Unit) i σ).1 := by
-  unfold handleInterrupt
-  rw [if_neg h]
-  refine mem_bind_nd (x := (.irqSignal, σ)) (by show _ ∈ ({(σ.interruptStates i, σ)} : Set _); rw [hst]; rfl) ?_
-  refine mem_bind_nd (x := ((σ.interruptIrqNode i, []), σ)) rfl ?_
-  refine mem_bind_nd (x := (ac, σ)) (by rw [hcap]; rfl) ?_
-  refine mem_bind_nd (x := ((), σ1)) h1 ?_
-  exact mem_bind_nd (x := ((), maskMs σ1 i true)) (by unfold archMaskIrqSignal; exact mem_dmo_mask i true σ1)
-    (mem_dmo_ack i _)
+    ((), maskMs σ1 i true) ∈ (handleInterrupt (Z := Unit) i σ).1 :=
+  mem_hiS_signal sendSignal h hst hcap h1
 
 /-- `when` with a false condition. -/
 theorem mem_when_false {P : Prop} [Decidable P] (hP : ¬ P) (m : NonDet (State Unit) Unit) (σ : State Unit) :
@@ -183,7 +237,7 @@ gap (the frames-from-the-base `send_signal`), not a missing invariant. -/
 def JIrqSigHyp (AR : A → Fl4Spec.Cr3 → Prop) : Prop :=
   ∀ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s0 : S) (a0 : A)
     (σ0 : Fl4Spec.State Unit) (s : S) (a : A) (σ : Fl4Spec.State Unit) (w n badge : U64) (r : Bool),
-    JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ → ¬ (OffOK σ ∧ CurOwnW Z.T Z.C σ) →
+    JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ → JExt (L := L) Z.th s0 → ¬ (OffOK σ ∧ CurOwnW Z.T Z.C σ) →
     w.val < 128 → capAt (L.mem s) (nodeA (L.ksb s) w) = ok (.Notification n badge true r) →
     notification.send_signal st arI s a n badge ⦃ r' =>
       ∃ z ∈ (Fl4Spec.sendSignal (Z := Unit) n.bv badge.bv σ).1, ∃ Z', XTopAt (L := L) AR Z' r'.1 r'.2 z.2 ⦄
@@ -192,7 +246,8 @@ set_option maxHeartbeats 16000000 in
 /-- **`handle_interrupt` from one `JHole`** (module docstring): the signal
 from the hole when it is not `JAtZ` (`¬ (OffOK ∧ CurOwnW)`) is the premise
 `hSig` of this hole only (`jIrqHyp_of` passes `JIrqSigHyp`; from a `JAtZ`
-state it is vacuous, XTopJointPreemptZ). -/
+state it is vacuous, XTopJointPreemptZ). (mmuAD gen 42b71, ruling (c2) item 1) No `JExt` at the hole's base (gen
+42b69's bridge `hE` dropped): the signal from `JHole.toJ`'s `JAtZB` by ScSignalJN's `JAtZB.signal_atN`. -/
 theorem JHole.handleIrqJN (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI) (hIP : IrqPlat arI AR)
     (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
     {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
@@ -319,11 +374,11 @@ theorem JHole.handleIrqJN (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI) (hIP 
                 (Fl4Spec.sendSignal (Z := Unit) (Fl4Spec.objRefOf ac) (Fl4Spec.capEpBadge ac)) σ).1 := by
             intro σ1 h; unfold Fl4Spec.NonDet.when; rw [if_pos hP, hobj, hbd]; exact h
           by_cases hO : OffOK σ ∧ CurOwnW Z.T Z.C σ
-          · obtain ⟨Lst', J⟩ := Hh.toJ hO.1 hO.2
+          · obtain ⟨Lst', JB, -⟩ := Hh.toJ hO.1 hO.2
             have hA : AbsSlot Z.th ((nodeA (L.ksb s) w).bv, []) := ⟨_, rfl, Or.inl hnode⟩
-            have hpN := (J.slotN hA (by rw [cslotAddr_nil]; exact hcap)).1
-            refine WP.spec_bind (J.signal_atN hAT hmb hN p b hpN) ?_
-            rintro ⟨s2, a2⟩ ⟨σ', V', Ac', Lst'', D', hsp, -, J'⟩
+            have hpN := (JB.slotN hA (by rw [cslotAddr_nil]; exact hcap)).1
+            refine WP.spec_bind (JB.signal_atN hAT hmb hN p b hpN) ?_
+            rintro ⟨s2, a2⟩ ⟨σ', Ac', Lst'', D', hsp, -, J', -⟩
             exact hmask s2 a2 σ' _ (hwhen σ' (by rw [hsp]; rfl)) J'.xtop
           · refine WP.spec_bind (hSig hO w p b rv hw128 hcap) ?_
             rintro ⟨s2, a2⟩ ⟨z, hz, Z', hX2⟩
@@ -404,9 +459,9 @@ theorem jIrqHyp_ofN (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI) (hIP : IrqP
       (Fl4Spec.handleInterrupt (Z := Unit) i σ).2 ∨
         ∃ z ∈ (Fl4Spec.handleInterrupt (Z := Unit) i σ).1, ∃ Z', XTopAt (L := L) AR Z' r.1 r.2 z.2 ⦄ := by
   intro s a σ w i hJ hN hwi _ h126 h127
-  obtain ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, _⟩ := hJ
+  obtain ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hEx, _⟩ := hJ
   exact Hh.handleIrqJN hARI hAT hIP hmb hN
-    (fun hO w' n b r h1 h2 => hSig Z H Cs Ac Lst D s0 a0 σ0 s a σ w' n b r Hh hO h1 h2) w i hwi h126 h127
+    (fun hO w' n b r h1 h2 => hSig Z H Cs Ac Lst D s0 a0 σ0 s a σ w' n b r Hh hEx hO h1 h2) w i hwi h126 h127
 
 variable (arI) in
 /-- **`JPreemptRestHyp` in the native scope** [W] (module docstring): the

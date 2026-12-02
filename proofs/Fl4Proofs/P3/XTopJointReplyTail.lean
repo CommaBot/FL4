@@ -19,6 +19,12 @@ XTopJointEntry's `handle_invocation_refinesJ`, replacing HandleTopX's
   itself (BufJ's `JAtZ.xferH`).
 * `JAtZ.replyFailJ`: the error reply when called (`ReplyHypMX.fail`'s
   program), at `JAt`.
+
+(mmuAD gen 42b66, option (b) step b2) `flTailJ`, `replyErrJ`, `replyFailJ` stated over `JAtZB` in place (sources'
+heartbeat options kept), their posts `∃ V …, JAtZB (Z.mv Z.G V) …` with the native footprint `NatFoot Z s σ`
+(P3/NatFoot: composed by `JAtZB.natTrans` from XTopJointReply's `JAtZB.regWrJ` / `JAtZB.runJ` and XTopJointData's
+`JAtZB.setmrJ` / `JAtZB.replyTailJ` / `JAtZB.userWrN`), toward the VM-side `handle_invocation` (`VmEptState.ofNat`).
+The `JAtZ` names are one-line corollaries (`JAtZ.toB`, `JAtZB.toJN`), statements unchanged. No named premise.
 -/
 import Fl4Proofs.P3.XTopJointData
 import Fl4Proofs.P3.BufJ
@@ -205,10 +211,12 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 16000000 in
 /-- **FL4's success tail for an empty result at `J`** (module docstring). -/
-theorem JAtZ.flTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {ct : U64} (hcur : σ.curThread = ct.bv)
+theorem JAtZB.flTailJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64} (hcur : σ.curThread = ct.bv)
     (call : Bool) :
     flTail (st := st) ct call s a ⦃ res => res.1 = .Ok () ∧
-      ∃ z ∈ (specTail call ct.bv [] σ).1, RelTopM (L := L) res.2.1 z.2 ∧ JAt (L := L) arI AR res.2.1 res.2.2 z.2 ⦄ := by
+      ∃ z ∈ (specTail call ct.bv [] σ).1, RelTopM (L := L) res.2.1 z.2 ∧ ∃ (V : XVs) (Lst' : U64 → List U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D res.2.1 res.2.2 z.2 ∧
+        NatFoot (L := L) Z s σ res.2.1 z.2 ⦄ := by
   have hct : ct ∈ Z.T := TopSR.cur_mem J.xtop.fin.1 hcur.symm
   obtain ⟨htcb, x, hk⟩ := J.xtop.curTcb hcur
   have hI := J.xtop.irelK J.ks J.buf
@@ -230,12 +238,12 @@ theorem JAtZ.flTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {
     cases call
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
       refine WP.spec_bind (J.runJ hct hk hrs) ?_
-      rintro s2 ⟨Lst', D', J2⟩
+      rintro s2 ⟨Lst', J2, F2⟩
       refine (WP.spec_ok _).2 ⟨rfl, ((), stsAct (updK σ ct.bv (.tcb { x with tcbState := .running })) ct.bv), ?_,
-        J2.xtop.relTop, _, _, _, _, _, _, J2, inferInstance⟩
+        J2.xtop.relTop, Z.vs, Lst', J2, F2⟩
       rw [Notif.setThreadState_eq .running hk]; exact Set.mem_singleton _
     · simp only [↓reduceIte]
-      have J0 : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ ct.bv x (Endp.ipcBufOf true x) []) := by
+      have J0 : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ ct.bv x (Endp.ipcBufOf true x) []) := by
         rw [MrS_nil hk]; exact J
       have hR := J0.replyTailJ hct hk hrs (by simp) (fun p _ z hz => by simp [Endp.mrPairs] at hz) 0#u64
         (by cases Endp.ipcBufOf true x <;> rfl) (by decide)
@@ -252,9 +260,9 @@ theorem JAtZ.flTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {
         rw [specTail_nil hk true, if_pos hrs]
         simp only [↓reduceIte]
         rw [Notif.setThreadState_eq .running hkN]; exact Set.mem_singleton _
-      have hJ := h5 _ hz
-      obtain ⟨Z5, H5, Cs5, Ac5, Lst5, D5, J5, _⟩ := hJ
-      refine (WP.spec_ok _).2 ⟨rfl, _, ?_, J5.xtop.relTop, Z5, H5, Cs5, Ac5, Lst5, D5, J5, inferInstance⟩
+      obtain ⟨V5, Lst5, J5, F5⟩ := h5 _ hz
+      rw [MrS_nil hk] at F5
+      refine (WP.spec_ok _).2 ⟨rfl, _, ?_, J5.xtop.relTop, V5, Lst5, J5, F5⟩
       rw [Notif.setThreadState_eq .running hkN]; exact Set.mem_singleton _
   · rw [if_neg hr]
     have hrs : x.tcbState ≠ .restart := by
@@ -263,17 +271,26 @@ theorem JAtZ.flTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {
       apply UScalar.eq_of_val_eq
       show (L.mem s (P1.stA ct)).val = _
       rw [hss, h]; unfold sched.TS_RESTART; rfl
-    refine (WP.spec_ok _).2 ⟨rfl, ((), σ), ?_, J.xtop.relTop, Z, H, Cs, Ac, Lst, D, J, inferInstance⟩
+    refine (WP.spec_ok _).2 ⟨rfl, ((), σ), ?_, J.xtop.relTop, Z.vs, Lst, J, NatFoot.refl _ _ _⟩
     rw [specTail_nil hk call, if_neg hrs]; exact Set.mem_singleton _
+
+/-- `JAtZB.flTailJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.flTailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {ct : U64} (hcur : σ.curThread = ct.bv)
+    (call : Bool) :
+    flTail (st := st) ct call s a ⦃ res => res.1 = .Ok () ∧
+      ∃ z ∈ (specTail call ct.bv [] σ).1, RelTopM (L := L) res.2.1 z.2 ∧ JAt (L := L) arI AR res.2.1 res.2.2 z.2 ⦄ :=
+  WP.spec_mono (J.toB.flTailJ hcur call) fun _ ⟨h1, z, hz, hRT, _, _, B', F⟩ =>
+    ⟨h1, z, hz, hRT, _, _, _, _, _, _, B'.toJN J F, inferInstance⟩
 
 set_option maxHeartbeats 64000000 in
 /-- **FL4's `reply_error` at `J`** (module docstring). -/
-theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+theorem JAtZB.replyErrJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {ct : U64} (hcur : σ.curThread = ct.bv) (e : error.SysError) (e' : Fl4Spec.SyscallError)
     (he : ErrRel (.Sys e) e') :
     syscall.reply_error st s ct e ⦃ s2 =>
       ∃ z ∈ (Fl4Spec.fl4ReplyFromKernelError (Z := Unit) true ct.bv (Fl4Spec.msgFromSyscallError e') σ).1,
-        RelTopM (L := L) s2 z.2 ∧ JAt (L := L) arI AR s2 a z.2 ⦄ := by
+        RelTopM (L := L) s2 z.2 ∧ ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s2 a z.2 ∧
+          NatFoot (L := L) Z s σ s2 z.2 ⦄ := by
   have hct : ct ∈ Z.T := TopSR.cur_mem J.xtop.fin.1 hcur.symm
   obtain ⟨htcb, x, hk⟩ := J.xtop.curTcb hcur
   obtain ⟨x', hk', hwx⟩ := J.buf ct hct
@@ -316,22 +333,24 @@ theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
       let i ← error.SysError.code e
       let mi ← msginfo.MessageInfo.new i 0#u64 0#u64 len1
       msg.set_msg_info st s3 ct mi) ⦃ s2 =>
-        JAt (L := L) arI AR s2 a (replyErrState σ ct.bv x (Fl4Spec.msgFromSyscallError e').1
+        ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s2 a (replyErrState σ ct.bv x
+          (Fl4Spec.msgFromSyscallError e').1 (Fl4Spec.msgFromSyscallError e').2) ∧
+        NatFoot (L := L) Z s σ s2 (replyErrState σ ct.bv x (Fl4Spec.msgFromSyscallError e').1
           (Fl4Spec.msgFromSyscallError e').2) ⦄ by
     refine WP.spec_mono hsuf ?_
-    rintro s2 ⟨Z2, H2, Cs2, Ac2, Lst2, D2, J2, _⟩
+    rintro s2 ⟨V2, J2, F2⟩
     refine ⟨((), replyErrState σ ct.bv x (Fl4Spec.msgFromSyscallError e').1 (Fl4Spec.msgFromSyscallError e').2),
-      ?_, J2.xtop.relTop, Z2, H2, Cs2, Ac2, Lst2, D2, J2, inferInstance⟩
+      ?_, J2.xtop.relTop, V2, J2, F2⟩
     rw [hspec]; exact Set.mem_singleton _
   refine WP.spec_bind (Endp.obj.Tcb.set_reg.spec s ct layout.reg.BADGE 0#u64) ?_
   rintro s1 rfl
   -- the badge
   have hXb := badge_wr_irel J.ip (J.xtop.irelK J.ks J.buf) hct hk 0#u64
   rw [badgeRegA_eq_regA] at hXb
-  obtain ⟨V1, J1⟩ := J.regWrJ hct hk Fl4Spec.badge_register 0#u64 hXb
-  rw [Endp.regIdx_badge] at J1
+  obtain ⟨V1, J1, F1⟩ := J.regWrJ hct hk Fl4Spec.badge_register 0#u64 hXb
+  rw [Endp.regIdx_badge] at J1 F1
   have e0 : U64.bv 0#u64 = (0 : Fl4Spec.Word) := rfl
-  rw [e0] at J1
+  rw [e0] at J1 F1
   set xA := Notif.setReg x Fl4Spec.badge_register 0 with hxA
   set σA := Notif.updK σ ct.bv (.tcb xA) with hσA
   have hkA : σA.kheap ct.bv = some (.tcb xA) := by simp [σA, Notif.updK]
@@ -345,27 +364,28 @@ theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
   have hOK1 := J1.xferH.1
   have hWOK : ∀ q, Endp.ipcBufOf true x = some q → ∀ i : U64, i.val < 128 →
       BufWordOK H σA (fl4BufA w i) := fun q hq i hi =>
-    J1.bufWord hOK1 htcb hkA hq i.val hi (by rw [fl4BufA_bv, hwp hwx q hq])
+    J1.bufWordG hOK1 htcb hkA hq i.val hi (by rw [fl4BufA_bv, hwp hwx q hq])
   set buf := Endp.ipcBufOf true x with hbuf
   -- the words
   let I : S → List Fl4Spec.Word → Prop := fun s' ms => L.ksb s' = L.ksb s ∧
-    ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s' a (MrS σA ct.bv xA buf ms)
-  have hI0 : I s1 [] := ⟨hks1, V1, by rw [MrS_nil hkA]; exact J1⟩
+    ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s' a (MrS σA ct.bv xA buf ms) ∧
+      NatFoot (L := L) Z s σ s' (MrS σA ct.bv xA buf ms)
+  have hI0 : I s1 [] := ⟨hks1, V1, by rw [MrS_nil hkA]; exact ⟨J1, F1⟩⟩
   have step : ∀ (s' : S) (ms1 : List Fl4Spec.Word), I s' ms1 → ∀ (i : U64), i.val = ms1.length →
       ms1.length < 120 → ∀ v : U64, msg.set_mr st s' ct w i v ⦃ r => r.1.val = mrLen buf (ms1.length + 1) ∧
         I r.2 (ms1 ++ [v.bv]) ⦄ := by
-    rintro s' ms1 ⟨hk', V, J'⟩ i hi hi' v
+    rintro s' ms1 ⟨hk', V, J', F'⟩ i hi hi' v
     refine WP.spec_mono (J'.setmrJ hct hkA w hw0 hbm (hBPA s' hk') hWOK i hi hi' v) ?_
-    rintro r ⟨h1, h2, V', J''⟩
-    exact ⟨h1, h2.trans hk', V', J''⟩
+    rintro r ⟨h1, h2, V', J'', F''⟩
+    exact ⟨h1, h2.trans hk', V', J'', J.natTrans F' F''.cast⟩
   refine WP.spec_bind (error_mrs_gen ct buf w I step s1 hI0 e e' he) ?_
-  rintro ⟨len, s3⟩ ⟨hlen, hk3, V3, J3⟩
-  simp only at hlen hk3 J3
+  rintro ⟨len, s3⟩ ⟨hlen, hk3, V3, J3, F3⟩
+  simp only at hlen hk3 J3 F3
   have hkM := MrS_kheap_t σA ct.bv xA buf (Fl4Spec.msgFromSyscallError e').2
   cases hb : Endp.ipcBufOf true x with
   | none =>
     have hbn : buf = none := hb
-    rw [hbn] at J3 hlen hkM
+    rw [hbn] at J3 F3 hlen hkM
     have hw : w = 0#u64 := hw0.2 hb
     simp only [hflag, hw, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
     refine WP.spec_bind (code_label he) ?_
@@ -377,17 +397,17 @@ theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
     rintro s4 ⟨v, rfl, hv⟩
     rw [← Endp.regIdx_msgInfo]
     have hX4 := reg_wr_irel J3.ip (J3.xtop.irelK J3.ks J3.buf) hct hkM Fl4Spec.msg_info_register (by decide) v
-    obtain ⟨V4, J4⟩ := J3.regWrJ hct hkM Fl4Spec.msg_info_register v hX4
+    obtain ⟨V4, J4, F4⟩ := J3.regWrJ hct hkM Fl4Spec.msg_info_register v hX4
     have hvd : v.bv = Fl4Spec.messageInfoToData ⟨Fl4Spec.natToLen (mrLen none (Fl4Spec.msgFromSyscallError e').2.length),
         0, 0, (Fl4Spec.msgFromSyscallError e').1⟩ := by
       rw [hv, hcd]; congr 2
       apply BitVec.eq_of_toNat_eq; simp only [Fl4Spec.natToLen, BitVec.toNat_ofNat, UScalar.bv_toNat, hlen, mrLen]; omega
     unfold replyErrState
     simp only [hb]
-    rw [← hvd]; exact ⟨_, _, _, _, _, _, J4, inferInstance⟩
+    rw [← hvd]; exact ⟨V4, J4, J.natTrans F3 F4.cast⟩
   | some p =>
     have hbs : buf = some p := hb
-    rw [hbs] at J3 hlen hkM
+    rw [hbs] at J3 F3 hlen hkM
     have hw : w ≠ 0#u64 := fun h => by rw [hbs] at hw0; cases hw0.1 h
     have hbw : (w != 0#u64) = true := by simp [hw]
     simp only [hflag, hbw, ↓reduceIte, hdm, bind_ok]
@@ -423,7 +443,8 @@ theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
       · exact ⟨o, ko, by rw [hσM, MrS_kheap_ne _ _ _ _ _ e]; exact hko, g1, g2⟩
     have hBP3 : Vs.BufPlaced (L := L) Z.N Z.C Z.B Z.c s3 σM := (hBPA s3 hk3).mono rfl (MrS_sc hkA _ _)
     have J4 := J3.userWrJ hBP3 hpair hAp hObj (L.mem s3 (Endp.fl4BufA w 7#u64) &&& ~~~255#u64)
-    simp only [hval] at J4
+    have F4 := J3.userWrN hBP3 hpair hAp (L.mem s3 (Endp.fl4BufA w 7#u64) &&& ~~~255#u64)
+    simp only [hval] at J4 F4
     refine WP.spec_bind (code_label he) ?_
     rintro cd hcd
     unfold msginfo.MessageInfo.new
@@ -438,7 +459,7 @@ theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
         some (.tcb (Endp.withRegs xA (Endp.mrRegs xA.tcbArch.tcbContext.userRegs (Fl4Spec.msgFromSyscallError e').2))) :=
       hkM
     have hX5 := reg_wr_irel J4.ip (J4.xtop.irelK J4.ks J4.buf) hct hkD Fl4Spec.msg_info_register (by decide) v
-    obtain ⟨V5, J5⟩ := J4.regWrJ hct hkD Fl4Spec.msg_info_register v hX5
+    obtain ⟨V5, J5, F5⟩ := J4.regWrJ hct hkD Fl4Spec.msg_info_register v hX5
     have hvd : v.bv = Fl4Spec.messageInfoToData ⟨Fl4Spec.natToLen (mrLen (some p)
         (Fl4Spec.msgFromSyscallError e').2.length) + 1, 0, 0, (Fl4Spec.msgFromSyscallError e').1⟩ := by
       rw [hv, hcd]; congr 2
@@ -446,11 +467,46 @@ theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
       simp [Fl4Spec.natToLen, core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits, hlen, mrLen]
     unfold replyErrState
     simp only [hb]
-    rw [← hvd]; exact ⟨_, _, _, _, _, _, J5, inferInstance⟩
+    rw [← hvd]; exact ⟨V5, J5, J.natTrans (J.natTrans F3 F4.cast) F5.cast⟩
+
+/-- `JAtZB.replyErrJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.replyErrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
+    {ct : U64} (hcur : σ.curThread = ct.bv) (e : error.SysError) (e' : Fl4Spec.SyscallError)
+    (he : ErrRel (.Sys e) e') :
+    syscall.reply_error st s ct e ⦃ s2 =>
+      ∃ z ∈ (Fl4Spec.fl4ReplyFromKernelError (Z := Unit) true ct.bv (Fl4Spec.msgFromSyscallError e') σ).1,
+        RelTopM (L := L) s2 z.2 ∧ JAt (L := L) arI AR s2 a z.2 ⦄ :=
+  WP.spec_mono (J.toB.replyErrJ hcur e e' he) fun _ ⟨z, hz, hRT, _, B', F⟩ =>
+    ⟨z, hz, hRT, _, _, _, _, _, _, B'.toJN J F, inferInstance⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The error reply at `J`** (`ReplyHypMX.fail`'s program, module
 docstring). -/
+theorem JAtZB.replyFailJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {ct : U64} (hcur : σ.curThread = ct.bv) (is_call : Bool) (e : error.SysError) (e' : Fl4Spec.SyscallError)
+    (he : ErrRel (.Sys e) e') :
+    ((if is_call then do
+        let s2 ← syscall.reply_error st s ct e
+        ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s2, a)
+      else ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s, a)) :
+      Result ((core.result.Result Unit error.Exc) × S × A)) ⦃ res =>
+      res.1 = .Ok () ∧ ∃ z ∈ ((Fl4Spec.NonDet.when is_call <|
+        Fl4Spec.fl4ReplyFromKernelError true ct.bv (Fl4Spec.msgFromSyscallError e')) σ).1,
+        RelTopM (L := L) res.2.1 z.2 ∧ ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D res.2.1 res.2.2 z.2 ∧
+          NatFoot (L := L) Z s σ res.2.1 z.2 ⦄ := by
+  cases is_call
+  · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+    refine ⟨trivial, ((), σ), ?_, J.xtop.relTop, Z.vs, J, NatFoot.refl _ _ _⟩
+    rw [Endp.nd_when_false (by simp)]; exact Set.mem_singleton _
+  simp only [↓reduceIte]
+  refine WP.spec_bind (J.replyErrJ hcur e e' he) ?_
+  rintro s2 ⟨z, hz, hRT, hJ⟩
+  refine (WP.spec_ok _).2 ⟨rfl, z, ?_, hRT, hJ⟩
+  unfold Fl4Spec.NonDet.when
+  simp only [↓reduceIte]
+  exact hz
+
+/-- `JAtZB.replyFailJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
 theorem JAtZ.replyFailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z]
     {ct : U64} (hcur : σ.curThread = ct.bv) (is_call : Bool) (e : error.SysError) (e' : Fl4Spec.SyscallError)
     (he : ErrRel (.Sys e) e') :
@@ -461,18 +517,9 @@ theorem JAtZ.replyFailJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z
       Result ((core.result.Result Unit error.Exc) × S × A)) ⦃ res =>
       res.1 = .Ok () ∧ ∃ z ∈ ((Fl4Spec.NonDet.when is_call <|
         Fl4Spec.fl4ReplyFromKernelError true ct.bv (Fl4Spec.msgFromSyscallError e')) σ).1,
-        RelTopM (L := L) res.2.1 z.2 ∧ JAt (L := L) arI AR res.2.1 res.2.2 z.2 ⦄ := by
-  cases is_call
-  · simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    refine ⟨trivial, ((), σ), ?_, J.xtop.relTop, Z, H, Cs, Ac, Lst, D, J, inferInstance⟩
-    rw [Endp.nd_when_false (by simp)]; exact Set.mem_singleton _
-  simp only [↓reduceIte]
-  refine WP.spec_bind (J.replyErrJ hcur e e' he) ?_
-  rintro s2 ⟨z, hz, hRT, hJ⟩
-  refine (WP.spec_ok _).2 ⟨rfl, z, ?_, hRT, hJ⟩
-  unfold Fl4Spec.NonDet.when
-  simp only [↓reduceIte]
-  exact hz
+        RelTopM (L := L) res.2.1 z.2 ∧ JAt (L := L) arI AR res.2.1 res.2.2 z.2 ⦄ :=
+  WP.spec_mono (J.toB.replyFailJ hcur is_call e e' he) fun _ ⟨h1, z, hz, hRT, _, B', F⟩ =>
+    ⟨h1, z, hz, hRT, _, _, _, _, _, _, B'.toJN J F, inferInstance⟩
 
 end
 

@@ -132,19 +132,16 @@ end Spec
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (arI : machine.Arch A)
 
+variable {arI} in
 set_option maxHeartbeats 8000000 in
-/-- **`JStepHyps.restart` at a fixed dead set** (module docstring): with no
-premise, the dead set kept (every dead object stays dead); P1's `BlkOK`
-after by `set_thread_state.restart_ok` (the current thread runnable, so
-neither blocked nor waiting for a reply), the node-0 `DEBUG_TCBS` word kept
-(`set_thread_state` writes the TCB's state word and the scheduler-action
-word only, `JKern.dwNe`). -/
-theorem jowes_restartD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+/-- **`JStepHyps.restart` at a fixed dead set, over `JAtZB`** (`jowes_restartD`'s proof, mmuAD gen 42b70: moved here from
+P3/JAtZV3HiRun, where it was a verbatim copy; `jowes_restartD` is now its corollary). -/
+theorem JAtZB.restartRest {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
     (ct : U64) (x : Fl4Spec.Tcb) (s1 : S) (hcur : σ.curThread = ct.bv) (hk : σ.kheap ct.bv = some (.tcb x))
     (htcb : Z.th ct = some .tcb) (hrun : Fl4Spec.runnable x.tcbState = true)
     (hs1 : sched.set_thread_state st s ct sched.TS_RESTART = ok s1)
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hX1 : XTopAt (L := L) AR Z s1 a (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv)) :
     ∃ Lst' : U64 → List U64, JRest (L := L) arI Z H Cs Ac Lst' D s1
       (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) := by
@@ -227,6 +224,23 @@ theorem jowes_restartD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Hea
     J.sc_utc hwT hK hDbg, hNsc, hI1, hcur', curOwnW_updTcb J.own hk _, OffOK.restart J.off _, hAI, hB',
     J.isorted.tkw hK, Or.inr (Or.inl hCR''), hBlk'⟩⟩
 
+/-- **`JStepHyps.restart` at a fixed dead set** (module docstring; mmuAD gen 42b70: `JAtZB.restartRest` at `J.toB`): with no
+premise, the dead set kept (every dead object stays dead); P1's `BlkOK`
+after by `set_thread_state.restart_ok` (the current thread runnable, so
+neither blocked nor waiting for a reply), the node-0 `DEBUG_TCBS` word kept
+(`set_thread_state` writes the TCB's state word and the scheduler-action
+word only, `JKern.dwNe`). -/
+theorem jowes_restartD {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (ct : U64) (x : Fl4Spec.Tcb) (s1 : S) (hcur : σ.curThread = ct.bv) (hk : σ.kheap ct.bv = some (.tcb x))
+    (htcb : Z.th ct = some .tcb) (hrun : Fl4Spec.runnable x.tcbState = true)
+    (hs1 : sched.set_thread_state st s ct sched.TS_RESTART = ok s1)
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hX1 : XTopAt (L := L) AR Z s1 a (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv)) :
+    ∃ Lst' : U64 → List U64, JRest (L := L) arI Z H Cs Ac Lst' D s1
+      (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) :=
+  JAtZB.restartRest s a σ ct x s1 hcur hk htcb hrun hs1 J.toB hX1
+
 /-- **`JStepHyps.restart`** (`jowes_restartD`, at the same dead set). -/
 theorem jowes_restart {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s : S) (a : A) (σ : Fl4Spec.State Unit)
     (ct : U64) (x : Fl4Spec.Tcb) (s1 : S) (hcur : σ.curThread = ct.bv) (hk : σ.kheap ct.bv = some (.tcb x))
@@ -238,6 +252,54 @@ theorem jowes_restart {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s : S)
   subst hth
   obtain ⟨Lst', R⟩ := jowes_restartD arI s a σ ct x s1 hcur hk htcb hrun hs1 J hX1
   exact ⟨Ac, Lst', D, R⟩
+
+variable {arI} in
+set_option maxHeartbeats 4000000 in
+/-- **The caller's restart at `JAtZB`** (P3/XTopJointStep's `JAtZ.restartSJ` over `JAtZB`: `jStepHyps`'s `restart`
+field is `jowes_restartD`, here `JAtZB.restartRest`; mmuAD gen 42b70: moved here from P3/JAtZV3HiRun; `JAtZB.cs_frame` (no `VKeep` argument), `JCs.sameB`; the post
+adds the `TFoot` footprint, as `jowes_restartD` derives it; source setting `maxHeartbeats 4000000`). -/
+theorem JAtZB.restartJB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {ct : U64} {x : Fl4Spec.Tcb} {s1 : S} (hcur : σ.curThread = ct.bv) (hk : σ.kheap ct.bv = some (.tcb x))
+    (htcb : Z.th ct = some .tcb) (hrun : Fl4Spec.runnable x.tcbState = true)
+    (hs1 : sched.set_thread_state st s ct sched.TS_RESTART = ok s1) :
+    ∃ Lst' : U64 → List U64, JAtZB (L := L) arI AR Z H Cs Ac Lst' D s1 a
+      (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) ∧
+      P1.WritesIn st s s1 (TFoot st Z.T Z.N Z.C Z.c s σ) := by
+  have h := XTopAt.restart J.xtop hcur hk hrun
+  rw [hs1, WP.spec_ok] at h
+  obtain ⟨hX1, hSS, hk1⟩ := h
+  obtain ⟨hkb, hkz⟩ := kback_ksz_upd (σ' := Notif.stsAct (Notif.updK σ ct.bv
+    (.tcb { x with tcbState := .restart })) ct.bv) hk (by rw [stsAct_kheap]; rfl)
+  obtain ⟨Lst', R⟩ := J.restartRest s a σ ct x s1 hcur hk htcb hrun hs1 hX1
+  have hT : ct ∈ Z.T := J.thT ct htcb
+  have hK : P1.DbgKeep st (P1.Heap.tcbs H) Cs s s1 := by
+    obtain ⟨x', hk', hRt⟩ := J.xtop.ipc.tcb ct hT
+    rw [hk] at hk'; cases hk'
+    have hnbr : ¬ P1.BlockedR (L.mem s (P1.stA ct)) := fun hb => by
+      have hq := Sched.blockedR_queued hRt.st hb
+      cases hx : x.tcbState <;> simp_all [Fl4Spec.runnable, Fl4Spec.ipcQueuedThreadState]
+    have hT' : ct ∈ P1.Heap.tcbs H := by rw [← J.tcbs_eq.1]; exact hT
+    exact P1.Foot.dbgKeep J.blk (Set.empty_subset _)
+      (P1.sched.set_thread_state.restart_ok (Es := ∅) J.blk hT' (fun h => hnbr (Or.inl h))
+        (fun h => hnbr (Or.inr h)) hs1).2.1
+  have hid : (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv).idleThread =
+      σ.idleThread := by unfold Notif.stsAct; split <;> rfl
+  have hwT : P1.WritesIn st s s1 (TFoot st Z.T Z.N Z.C Z.c s σ) := by
+    have h := set_thread_state_sfoot (L := L) J.xtop.fin.1.1.1 hT sched.TS_RESTART
+    rw [hs1, WP.spec_ok] at h
+    exact WritesIn.tfoot_of_kfoot (h.mono fun b hb => KFoot.of_sfoot hb)
+  refine ⟨Lst', ?_, hwT⟩
+  exact J.cs_frame (G' := Z.G) (hvn := J.vsSS (G' := Z.G) hX1 hk1 hSS
+      (Vs.ArchShr.of_keep (Vs.sts_keep hk { x with tcbState := .restart }).1 (Vs.sts_keep hk _).2)) hk1 hX1 hkb
+    ((IpcFrKeep.of_updTcb (y := { x with tcbState := .restart }) hk rfl rfl).trans
+      (IpcFrKeep.of_kheap (by rw [stsAct_kheap]))) (J.carry.frame subset_rfl ((IpcFrKeep.of_updTcb (y := { x with tcbState := .restart }) hk rfl rfl).trans
+      (IpcFrKeep.of_kheap (by rw [stsAct_kheap]))) hkz)
+    (devFrom_same J.xtop.rel.2.1.2.2.1 hX1.rel.2.1.2.2.1 hSS) (JCs.sameB J hSS hkz) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
+    (J.liveX hX1 rfl rfl rfl hSS hK
+      (orig_eq_of_slots J.xtop.rel.2.1.2.2.2.1 hX1.rel.2.1.2.2.2.1 J.kern.orig R.kern.orig hSS)
+      (XTopAt.idleW_eqS J.xtop hX1 hid) fun p hp => R.jcov.dead p (J.zD p hp))
+    (J.zDX hSS J.zD)
 
 /-! ## The slot steps (an insertion, a CNode-only step) -/
 
@@ -1157,9 +1219,9 @@ theorem jowes_ks {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s s' : S) (
 
 /-- **The scheduler's words a scheduler step keeps** (as `inSlot_keeps`, for
 `SchW`: the TCBs' queue words, the node, the domain words). -/
-theorem schW_keeps {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem schW_keepsB {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (SchW (L := L) Z.T Z.c s)) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (SchW (L := L) Z.T Z.c s)) :
     (∀ t ∈ Z.T, L.mem s' (mcpA t) = L.mem s (mcpA t) ∧ L.mem s' (flagsA t) = L.mem s (flagsA t)) ∧ (∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t)) ∧
     (∀ t ∈ Z.T, L.mem s' (tIpcBufA t) = L.mem s (tIpcBufA t)) ∧
     (∀ q ∈ Z.C, L.mem s' (scReplyA q) = L.mem s (scReplyA q)) ∧
@@ -1213,6 +1275,16 @@ theorem schW_keeps {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {
     · rcases ht y hy with h | h <;> omega
     · rcases ht y hy with h | h <;> omega
 
+/-- `schW_keepsB` at `JAtZ` (mmuAD gen 42b70: via `JAtZ.toB`). -/
+theorem schW_keeps {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hw : P1.WritesIn st s s' (SchW (L := L) Z.T Z.c s)) :
+    (∀ t ∈ Z.T, L.mem s' (mcpA t) = L.mem s (mcpA t) ∧ L.mem s' (flagsA t) = L.mem s (flagsA t)) ∧ (∀ t ∈ Z.T, L.mem s' (yieldA t) = L.mem s (yieldA t)) ∧
+    (∀ t ∈ Z.T, L.mem s' (tIpcBufA t) = L.mem s (tIpcBufA t)) ∧
+    (∀ q ∈ Z.C, L.mem s' (scReplyA q) = L.mem s (scReplyA q)) ∧
+    (∀ r ∈ Z.R, L.mem s' (rPrevA r) = L.mem s (rPrevA r) ∧ L.mem s' (rNextA r) = L.mem s (rNextA r)) :=
+  schW_keepsB arI J.toB hw
+
 set_option maxHeartbeats 4000000 in
 /-- **`JStepHyps.sched`**, with no premise: FL4 writes the scheduler's words
 (`schW_keeps`), the spec keeps the heap (`SchedK`, so `HStep`); `Inv`, the
@@ -1220,15 +1292,17 @@ current thread's invariant and `ActIdle` after (`SchedQOK`: the ready queues
 gain schedulable threads only, the action kept or `chooseNewThread`); P1's
 `BlkOK` after (`BlkKeep`); the node-0 debug word and the untyped caps'
 facts kept (the footprint `SchW` misses them). -/
-theorem jowes_sched {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s s' : S) (a : A) (σ σ' : Fl4Spec.State Unit)
+theorem jowes_schedDB {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s s' : S) (a : A) (σ σ' : Fl4Spec.State Unit)
     (hS : SchedStep (L := L) th s σ s' σ') :
-    JOwesD (L := L) arI AR th s a σ s' a σ' := by
+    ∀ (Z : XSets) (H : P1.Heap) (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64), Z.th = th →
+      JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ → XTopAt (L := L) AR Z s' a σ' →
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64), JRest (L := L) arI Z H Cs Ac' Lst' D s' σ' := by
   intro Z H Cs Ac Lst D hth J hX'
   subst hth
   obtain ⟨hK, hS2, hQ, hBK⟩ := hS
   have hw := (hS2 Z.N Z.T Z.C Z.c J.thT J.xtop.fin.1.1.1 J.xtop.fin.1.1.2.2.1).2.1
   have hC : HStep σ σ' := ⟨fun p => Or.inl (by rw [hK.kh]), hK.rel, hK.ct, hK.csc, hK.ctime, hK.cons, hK.idle, hK.isc⟩
-  obtain ⟨k1, k2, kb, k3, k4⟩ := schW_keeps arI J hw
+  obtain ⟨k1, k2, kb, k3, k4⟩ := schW_keepsB arI J hw
   have ck : Sched.CKeep σ σ' := ⟨fun q y n hq => ⟨y, hC.sc.2 hq, rfl⟩, fun q x hq => ⟨x, (hC.look (fun _ _ e => by cases e) (fun _ e => by cases e)).2 hq,
     rfl, rfl⟩, fun p x n hp => ⟨x, hC.sc.1 hp⟩⟩
   have yk : YKeep σ σ' := ⟨fun p x hp => let ⟨y, hy, hc⟩ := hC.tcbF hp; ⟨y, hy, hc.yld⟩, fun p x n hp => ⟨x, hC.sc.2 hp, rfl⟩,
@@ -1340,6 +1414,12 @@ theorem jowes_sched {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s s' : S
       (DXKeep.of_dbg (dbgKeep_of_writes J.blk hw fun _ hb => J.schW_notDbg hb) (J.tdkeep_of hw fun _ hb => J.schW_ntd hb)),
     hkern, hutc, J.nsc.cn hC, hI', hcur', J.own.cn hC, J.off.cn hC, hA', J.bsa.cn hC, J.isorted.cn hC,
     J.curRun.cn hC hQ.2, hblk⟩⟩
+
+/-- `jowes_schedDB` at `JAtZ` (`JOwesD`; mmuAD gen 42b70: via `JAtZ.toB`). -/
+theorem jowes_sched {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} (s s' : S) (a : A) (σ σ' : Fl4Spec.State Unit)
+    (hS : SchedStep (L := L) th s σ s' σ') :
+    JOwesD (L := L) arI AR th s a σ s' a σ' :=
+  fun Z H Cs Ac Lst D hth J hX' => jowes_schedDB arI s s' a σ σ' hS Z H Cs Ac Lst D hth J.toB hX'
 
 
 /-- **`JStepHyps`, proved**: every primitive step's residue is discharged

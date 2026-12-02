@@ -695,6 +695,25 @@ theorem xferOK_of {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (E :
     exact ipc.do_normal_transfer.xs E h0 hs hr hb hG
   · exact ipc.do_fault_transfer.xs hA h0 hs hr hb
 
+/-- (mmuAD gen 42b77) **The transfer from a faulting sender keeps the invariants within `XferFr`**, premise-free:
+the receiver's buffer by `BufAt`, the fault branch by the sender's fault type (not `NullFault`), then
+`do_fault_transfer.xs` (`xferOK_of`'s fault branch). -/
+theorem xferOKAt_fault {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64} {snd : U64}
+    (hs : snd ∈ T) :
+    XferOKAt st ar T Cs Ω H Sg Rp Scs Nt Z U (fun s => BufAt st T Cs H Sg Scs Z U s ∧
+      obj.Tcb.fault_type st snd s ⦃ i => i ≠ fl4_abi.consts.fault.NullFault ⦄) snd := by
+  intro Ac X Q R s a ep badge grant rcv hr h hB hX hS hSg hU hG0
+  obtain ⟨hBA, hft⟩ := hG0
+  have h0 : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac X Q R s s := XS.start ⟨h, hB, hX, hS, hSg, hU⟩
+  refine WP.spec_mono (P₀ := fun s' => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac X Q R s s') ?_
+    fun s' h'' => ⟨h''.1.1, h''.1.2.1, h''.1.2.2.1, h''.1.2.2.2.1, h''.1.2.2.2.2.1, h''.fr⟩
+  unfold ipc.do_ipc_transfer
+  refine WP.spec_bind (hBA.2 rcv hr) fun rb hb => ?_
+  refine WP.spec_bind hft fun ft hft' => ?_
+  split
+  · exact absurd (by assumption) hft'
+  · exact ipc.do_fault_transfer.xs hA h0 hs hr hb
+
 end
 
 end Fl4Proofs.P1

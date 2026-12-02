@@ -29,6 +29,11 @@ then `sendIpc` (blocking, call), then `return true`.
   pending reschedule after, `Inv.rd` of the now blocked sender carried from
   the runnable thread's `RelIfBound`; a cap fault is no timeout fault, so
   `inClassR` holds for it and `Inv.rd` must hold, and does).
+
+(mmuAD gen 42b67, option (b) step b3) `faultBlockJ` stated over `JAtZB` in place, post `JAtN` (FL4's `CnW` writes,
+the spec frame `BFrT`: **`natK_bfrt`**, from `zv_bfrt`, moved here from P3/JAtZV3FaultBlk with its statement;
+both moved on to P3/XTopJointSendBlockG in gen 42b70);
+`JAtZ.faultBlockJ` its corollary (`JAtN.post`), statement unchanged. No named premise.
 -/
 import Fl4Proofs.P3.XTopJointNoFault
 import Fl4Proofs.P3.XTopJointSendBlockG
@@ -318,9 +323,209 @@ theorem set_fault_cap_top (hP0 : IPlaced N T E R B) {s : S} {σ : Fl4Spec.State 
 
 end Fault
 
+/-- **FL4's and the spec's non-cap fault** (module docstring). -/
+def FaultCorrN (f : error.Fault) (f' : Fl4Spec.Fault) : Prop :=
+  (∃ n : U64, f = .UnknownSyscall n ∧ f' = .unknownSyscallException n.bv) ∨
+  (∃ n c : U64, f = .UserException n c ∧ f' = .userException n.bv c.bv) ∨
+  (∃ (ad fsr : U64) (ins : Bool), f = .VmFault ad fsr ins ∧
+    f' = .archFault (.vmFault ad.bv [(if ins then 1#u64 else 0#u64).bv, fsr.bv]))
+
+/-- **Every fault kind the entries raise** (module docstring). -/
+def FaultCorrG (f : error.Fault) (f' : Fl4Spec.Fault) : Prop := CapFaultCorr f f' ∨ FaultCorrN f f'
+
+theorem FaultCorrG.nt {f : error.Fault} {f' : Fl4Spec.Fault} (h : FaultCorrG f f') : ∀ b, f' ≠ .timeout b := by
+  intro b e
+  subst e
+  rcases h with ⟨_, _, _, _, -, h, -⟩ | ⟨_, -, h⟩ | ⟨_, _, -, h⟩ | ⟨_, _, _, -, h⟩ <;> cases h
+
+theorem FaultCorrG.cap {f : error.Fault} {f' : Fl4Spec.Fault} (h : CapFaultCorr f f') : FaultCorrG f f' := Or.inl h
+
+/-- The fault-word range of the TCB at `t` (`[t + 3376, t + 3432)`). -/
+def FRng (t w : U64) : Prop := ∃ K : Nat, 3376 ≤ K ∧ K < 3432 ∧ w.val = t.val + K
+
+section Fault
+open Fl4Proofs.P3.Sched
+variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
+variable {th : TypedHeap} {cr : Fl4Spec.Cr3} {N T C E R : Set U64} {B : Set (U64 × Fl4Spec.Word)} {c : U64}
+
+/-- The four fault words written. -/
+def W4 (s : S) (t ty w0 w1 w2 : U64) : S :=
+  L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0) (tFw1A t) w1) (tFw2A t) w2
+
+/-- **`set_fault` of a non-cap fault** writes the four fault words, which
+encode the spec's fault. -/
+theorem set_fault_N_eq {f : error.Fault} {f' : Fl4Spec.Fault} (hf : FaultCorrN f f') (t : U64) :
+    ∃ ty w0 w1 w2 : U64, (ty ≠ 0#u64 ∧ ty ≠ 5#u64 ∧ (∀ b, f' ≠ .timeout b) ∧
+      ∀ lt l0 l1, FaultRel' ty w0 w1 w2 lt l0 l1 (some f')) ∧
+      ∀ s : S, faults.set_fault st s t f ⦃ s' => s' = W4 (L := L) s t ty w0 w1 w2 ⦄ := by
+  rcases hf with ⟨n, rfl, rfl⟩ | ⟨n, c, rfl, rfl⟩ | ⟨ad, fsr, ins, rfl, rfl⟩
+  · refine ⟨fl4_abi.consts.fault.UnknownSyscall, n, 0#u64, 0#u64,
+      ⟨by unfold fl4_abi.consts.fault.UnknownSyscall; decide, by unfold fl4_abi.consts.fault.UnknownSyscall; decide,
+        fun b h => by injection h, fun _ _ _ => by unfold FaultRel' fl4_abi.consts.fault.UnknownSyscall; exact ⟨rfl, rfl⟩⟩,
+      fun s => ?_⟩
+    unfold faults.set_fault
+    simp only [bind_ok]
+    step with Fl4Proofs.P1.obj.Tcb.set_fault_type.spec as ⟨s1, hs1⟩
+    step with set_fault_w0_spec as ⟨s2, hs2⟩
+    step with set_fault_w1_spec as ⟨s3, hs3⟩
+    refine WP.spec_mono (set_fault_w2_spec s3 t _) ?_
+    rintro s4 rfl
+    subst hs1 hs2 hs3
+    rfl
+  · refine ⟨fl4_abi.consts.fault.UserException, n, c, 0#u64,
+      ⟨by unfold fl4_abi.consts.fault.UserException; decide, by unfold fl4_abi.consts.fault.UserException; decide,
+        fun b h => by injection h, fun _ _ _ => by unfold FaultRel' fl4_abi.consts.fault.UserException; exact ⟨rfl, rfl, rfl⟩⟩,
+      fun s => ?_⟩
+    unfold faults.set_fault
+    simp only [bind_ok]
+    step with Fl4Proofs.P1.obj.Tcb.set_fault_type.spec as ⟨s1, hs1⟩
+    step with set_fault_w0_spec as ⟨s2, hs2⟩
+    step with set_fault_w1_spec as ⟨s3, hs3⟩
+    refine WP.spec_mono (set_fault_w2_spec s3 t _) ?_
+    rintro s4 rfl
+    subst hs1 hs2 hs3
+    rfl
+  · refine ⟨fl4_abi.consts.fault.VMFault, ad, fsr, (if ins then 1#u64 else 0#u64),
+      ⟨by unfold fl4_abi.consts.fault.VMFault; decide, by unfold fl4_abi.consts.fault.VMFault; decide,
+        fun b h => by injection h, fun _ _ _ => by unfold FaultRel' fl4_abi.consts.fault.VMFault; exact ⟨rfl, rfl, rfl⟩⟩,
+      fun s => ?_⟩
+    unfold faults.set_fault
+    cases ins <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;>
+    · step with Fl4Proofs.P1.obj.Tcb.set_fault_type.spec as ⟨s1, hs1⟩
+      step with set_fault_w0_spec as ⟨s2, hs2⟩
+      step with set_fault_w1_spec as ⟨s3, hs3⟩
+      refine WP.spec_mono (set_fault_w2_spec s3 t _) ?_
+      rintro s4 rfl
+      subst hs1 hs2 hs3
+      rfl
+
+set_option maxHeartbeats 4000000 in
+/-- **The four fault words of a non-timeout fault** refine l4v's `thread_set`
+of the fault, on `IRel` (IpcTimeout's `set_fault_timeout_top` with the words
+of any fault). -/
+theorem set_fault_N_top (hP0 : IPlaced N T E R B) {s : S} {σ : Fl4Spec.State Unit}
+    (hX : IRel st th cr N T C E R B c s σ) {t : U64} (ht : t ∈ T) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    {f' : Fl4Spec.Fault} {ty w0 w1 w2 : U64} (hty0 : ty ≠ 0#u64) (hty5 : ty ≠ 5#u64) (hnt : ∀ b, f' ≠ .timeout b)
+    (hfr : ∀ lt l0 l1, FaultRel' ty w0 w1 w2 lt l0 l1 (some f')) :
+    IRel st th cr N T C E R B c (W4 (L := L) s t ty w0 w1 w2) (updK σ t.bv (.tcb { x with tcbFault := some f' })) := by
+  obtain ⟨hIR, hSRT⟩ := hX
+  have hta := hP0.e.tcb t ht
+  set f : Option Fl4Spec.Fault := some f'
+  set y : Fl4Spec.Tcb := { x with tcbFault := f }
+  set σ' := updK σ t.bv (.tcb y)
+  have hk' : σ'.kheap t.bv = some (.tcb y) := by simp [σ']
+  have hidem : updK σ' t.bv (.tcb { y with tcbFault := f }) = σ' := by
+    show updK (updK σ t.bv (.tcb y)) t.bv (.tcb y) = _; rw [updK_idem']
+  unfold W4
+  refine ⟨?_, ?_⟩
+  · -- the IPC relation
+    have hfa := (a_fault hta).1
+    have h0a := (a_fw0 hta).1
+    have h1a := (a_fw1 hta).1
+    have h2a := (a_fw2 hta).1
+    have vf := val_fault hta
+    have v0 := val_fw0 hta
+    have v1 := val_fw1 hta
+    have v2 := val_fw2 hta
+    have rd : ∀ w, Aligned w → w ≠ tFw0A t → w ≠ tFw1A t → w ≠ tFw2A t →
+        L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0) (tFw1A t) w1)
+          (tFw2A t) w2) w = L.mem (L.wr s (tFaultA t) ty) w := by
+      intro w hw n0 n1 n2
+      rw [rd_wr_ne h2a hw (Ne.symm n2), rd_wr_ne h1a hw (Ne.symm n1), rd_wr_ne h0a hw (Ne.symm n0)]
+    have rft : L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0)
+        (tFw1A t) w1) (tFw2A t) w2) (tFaultA t) = ty := by
+      rw [rd (tFaultA t) hfa (fun e => by have := congrArg UScalar.val e; omega)
+        (fun e => by have := congrArg UScalar.val e; omega) (fun e => by have := congrArg UScalar.val e; omega)]
+      rw [rd_wr_eq hfa]
+    have rf0 : L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0)
+        (tFw1A t) w1) (tFw2A t) w2) (tFw0A t) = w0 := by
+      rw [rd_wr_ne h2a h0a (fun e => by have := congrArg UScalar.val e; omega),
+        rd_wr_ne h1a h0a (fun e => by have := congrArg UScalar.val e; omega), rd_wr_eq h0a]
+    have rf1 : L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0)
+        (tFw1A t) w1) (tFw2A t) w2) (tFw1A t) = w1 := by
+      rw [rd_wr_ne h2a h1a (fun e => by have := congrArg UScalar.val e; omega), rd_wr_eq h1a]
+    have rf2 : L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0)
+        (tFw1A t) w1) (tFw2A t) w2) (tFw2A t) = w2 := by
+      rw [rd_wr_eq h2a]
+    have h0 : L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0)
+        (tFw1A t) w1) (tFw2A t) w2) (tFaultA t) = 0#u64 ↔ f = none :=
+      ⟨fun h => absurd (rft.symm.trans h) hty0, fun h => by simp [f] at h⟩
+    have h5 : L.mem (L.wr (L.wr (L.wr (L.wr s (tFaultA t) ty) (tFw0A t) w0)
+        (tFw1A t) w1) (tFw2A t) w2) (tFaultA t) = 5#u64 ↔ ∃ b', f = some (.timeout b') :=
+      ⟨fun h => absurd (rft.symm.trans h) hty5, fun ⟨b', hb⟩ => absurd (Option.some.inj hb) (hnt b')⟩
+    refine fault_set_ipc hP0 hIR ht hk f (fun w hw hr => ?_) h0 h5 ?_
+    · have n0 : w ≠ tFw0A t := fun e => by subst e; omega
+      have n1 : w ≠ tFw1A t := fun e => by subst e; omega
+      have n2 : w ≠ tFw2A t := fun e => by subst e; omega
+      rw [rd w hw n0 n1 n2, rd_wr_ne hfa hw (fun e => by subst e; omega)]
+    · show FaultRel' _ _ _ _ _ _ _ f
+      rw [rft, rf0, rf1, rf2]
+      exact hfr _ _ _
+  · -- the scheduler and top relations
+    have e1 := fault_word_top hSRT ht hk f (K := 3376#u64) (Or.inl rfl) ty
+    have e2 := fault_word_top e1 ht hk' f (K := 3384#u64) (Or.inr (Or.inl rfl)) w0
+    rw [hidem] at e2
+    have e3 := fault_word_top e2 ht hk' f (K := 3392#u64) (Or.inr (Or.inr (Or.inl rfl))) w1
+    rw [hidem] at e3
+    have e4 := fault_word_top e3 ht hk' f (K := 3400#u64) (Or.inr (Or.inr (Or.inr rfl))) w2
+    rw [hidem] at e4
+    exact e4
+
+set_option maxHeartbeats 8000000 in
+/-- **`set_fault` of any fault with `FaultCorrG`** refines l4v's `thread_set`
+of the fault on `IRel`, writing only the fault-word range. -/
+theorem set_fault_G_top (hP0 : IPlaced N T E R B) {s : S} {σ : Fl4Spec.State Unit}
+    (hX : IRel st th cr N T C E R B c s σ) {t : U64} (ht : t ∈ T) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    {f : error.Fault} {f' : Fl4Spec.Fault} (hf : FaultCorrG f f') :
+    faults.set_fault st s t f ⦃ s' =>
+      (Fl4Spec.threadSet (Z := Unit) (fun tcb => { tcb with tcbFault := some f' }) t.bv σ =
+        ({((), updK σ t.bv (.tcb { x with tcbFault := some f' }))}, False) ∧
+      IRel st th cr N T C E R B c s' (updK σ t.bv (.tcb { x with tcbFault := some f' }))) ∧
+      P1.WritesIn st s s' (FRng t) ⦄ := by
+  have hta := hP0.e.tcb t ht
+  rcases hf with hc | hn
+  · obtain ⟨a0, rp, lf, lf', rfl, rfl, hlf⟩ := hc
+    obtain ⟨⟨lt, l0, l1⟩, he, -⟩ := spec_exists (encode_lfRel hlf)
+    refine WP.spec_mono (WP.spec_and (set_fault_cap_top hP0 hX ht hk ⟨a0, rp, lf, lf', rfl, rfl, hlf⟩)
+      (set_fault_cap_eq (L := L) s t a0 rp lf he)) ?_
+    rintro s7 ⟨h1, hs7⟩
+    refine ⟨h1, ?_⟩
+    subst hs7
+    have w := ((((((writesIn_wr (st := st) (s := s) (v := lt) (a_lf hta).1).trans
+      (writesIn_wr (v := l0) (a_lf0 hta).1)).trans (writesIn_wr (v := l1) (a_lf1 hta).1)).trans
+      (writesIn_wr (v := fl4_abi.consts.fault.CapFault) (a_fault hta).1)).trans (writesIn_wr (v := a0) (a_fw0 hta).1)).trans
+      (writesIn_wr (v := if rp then 1#u64 else 0#u64) (a_fw1 hta).1)).trans
+      (writesIn_wr (v := 0#u64) (a_fw2 hta).1)
+    refine w.mono fun w0 hw0 => ?_
+    rcases hw0 with ((((((h | h) | h) | h) | h) | h) | h) <;> subst h
+    · exact ⟨3408, by omega, by omega, val_lf hta⟩
+    · exact ⟨3416, by omega, by omega, val_lf0 hta⟩
+    · exact ⟨3424, by omega, by omega, val_lf1 hta⟩
+    · exact ⟨3376, by omega, by omega, val_fault hta⟩
+    · exact ⟨3384, by omega, by omega, val_fw0 hta⟩
+    · exact ⟨3392, by omega, by omega, val_fw1 hta⟩
+    · exact ⟨3400, by omega, by omega, val_fw2 hta⟩
+  · obtain ⟨ty, w0, w1, w2, ⟨h0, h5, hnt, hfr⟩, hs⟩ := set_fault_N_eq (st := st) (L := L) hn t
+    refine WP.spec_mono (hs s) ?_
+    rintro s' rfl
+    refine ⟨⟨Notif.threadSet_eq _ hk, set_fault_N_top hP0 hX ht hk h0 h5 hnt hfr⟩, ?_⟩
+    have w := (((writesIn_wr (st := st) (s := s) (v := ty) (a_fault hta).1).trans
+      (writesIn_wr (v := w0) (a_fw0 hta).1)).trans (writesIn_wr (v := w1) (a_fw1 hta).1)).trans
+      (writesIn_wr (v := w2) (a_fw2 hta).1)
+    refine w.mono fun u hu => ?_
+    rcases hu with (((h | h) | h) | h) <;> subst h
+    · exact ⟨3376, by omega, by omega, val_fault hta⟩
+    · exact ⟨3384, by omega, by omega, val_fw0 hta⟩
+    · exact ⟨3392, by omega, by omega, val_fw1 hta⟩
+    · exact ⟨3400, by omega, by omega, val_fw2 hta⟩
+
+end Fault
+
 end
 
 end Fl4Proofs.P3.Endp
+
+
 
 namespace Fl4Proofs.P3
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
@@ -356,19 +561,85 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
 
+/-- The fault-entry thread can block, and its concrete SC word agrees with the spec's donation flag. -/
+theorem JAtZB.faultEntryBlock (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hni : Entered σ) {ct : U64} (ht : ct ∈ Z.T) (hcur : σ.curThread = ct.bv)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x)) (hrn : Fl4Spec.runnable x.tcbState = true)
+    (hnq : ∀ d p, ct.bv ∉ σ.readyQueues d p) :
+    P1.CanBlock st (P1.Heap.tcbs H) Ac s ct ∧
+      (L.mem s (scA ct) != 0#u64) = decide (x.tcbSchedContext ≠ none) := by
+  have hI := J.xtop.irelK J.ks J.buf
+  have hS := J.xtop.fin.1.1.1
+  obtain ⟨Q, R, hcq, hs⟩ := hS.lists
+  have htH : ct ∈ P1.Heap.tcbs H := J.zH.1 ct ht
+  have hC : CurInv σ := J.curInv (by rw [hni.2]; intro e; cases e)
+  have hnr : ct.bv ∉ σ.releaseQueue := by rw [← hcur]; exact hC.notRel
+  have hti : σ.curThread ≠ σ.idleThread := hni.1
+  -- P1's `CanBlock` of the current thread
+  obtain ⟨bq, br⟩ := J.curBits ht hnq hnr
+  obtain ⟨hna, -⟩ := J.words_of_spec ht (fun u hu => by rw [hni.2] at hu; cases hu)
+    (fun e => hni.1 (by rw [hcur, e]))
+  obtain ⟨x0, hk0, hTR⟩ := hI.1.tcb ct ht
+  rw [hk] at hk0; cases hk0
+  have hv : (L.mem s (P1.stA ct)).val = tsCode x.tcbState := by
+    rw [P1.stA_eq, ← tStA_eq]; exact hTR.st
+  obtain ⟨hnb, hnrp⟩ := P1.run_word (w := L.mem s (P1.stA ct)) (by rw [hv]; exact runnable_code hrn)
+  have ha0 : L.actionW s = 0#u64 := by
+    have h := hS.act
+    rw [hni.2] at h
+    unfold P1.LawfulStore.actionW; rw [hcq.cur]; exact h
+  have hcw : L.curW s = ct := by
+    apply P1.eq_of_bv
+    rw [← hcur, hs.curThread]
+    unfold P1.LawfulStore.curW Sched.nodeW; rw [hcq.cur]
+  have hcbP : P1.CanBlock st (P1.Heap.tcbs H) Ac s ct := by
+    obtain ⟨⟨Q0, R0, h0⟩, hB0, hX0, hS0, hSg0⟩ := J.blk
+    refine ⟨htH, hnb, hnrp, bq, br, hna, ?_, ?_⟩
+    · intro h
+      have ei : L.idleW s = Sched.nodeW st s Z.c layout.node.IDLE_THREAD := by
+        unfold P1.LawfulStore.idleW Sched.nodeW; rw [hcq.cur]
+      exact hti (by rw [hcur, hs.idleTh, ← ei, h])
+    · exact fun h1 => hB0.sact ct htH (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨ha0, hcw⟩))))) h1
+  -- the spec's donation flag is FL4's
+  obtain ⟨xt6, hkt6, -, -, hsct6, -⟩ := hs.tcb ct ht
+  rw [hk] at hkt6; cases hkt6
+  have hdon : (L.mem s (scA ct) != 0#u64) = decide (x.tcbSchedContext ≠ none) := by
+    rw [hsct6]
+    by_cases h0 : L.mem s (scA ct) = 0#u64
+    · simp [h0, Notif.optRef]
+    · simp [h0, Notif.optRef]
+  exact ⟨hcbP, hdon⟩
+
+/-- A successful endpoint fault send returns directly from `handle_fault`. -/
+theorem handleFault_ep_wp {ct ptr bdg : U64} {sd rv g gr : Bool} {f : error.Fault} {P : S × A → Prop}
+    (hep : capAt (L.mem s) (cslotAddr (ct.bv, Fl4Spec.tcbCnodeIndex 3)) = ok (.Endpoint ptr bdg sd rv g gr))
+    (h : faults.send_fault_ipc st arI s a ct (.Endpoint ptr bdg sd rv g gr) (L.mem s (scA ct) != 0#u64) f
+      ⦃ r => r.1 = true ∧ P r.2 ⦄) : faults.handle_fault st arI s a ct f ⦃ P ⦄ := by
+  unfold faults.handle_fault
+  rw [tcb_slot_fault]
+  apply ok_bind_spec
+  rw [slot_cap_eq, hep]
+  apply ok_bind_spec
+  step with Fl4Proofs.P1.obj.Tcb.sc.spec as ⟨i, hi⟩
+  subst hi
+  refine WP.spec_bind h ?_
+  rintro ⟨b, s', a'⟩ ⟨hb, hp⟩
+  simp only at hb hp
+  subst hb
+  exact (WP.spec_ok _).2 hp
+
 set_option maxHeartbeats 64000000 in
 /-- **`handle_fault` with an endpoint handler and no waiting receiver at
-`J`** (module docstring). -/
-theorem JAtZ.faultBlockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] (hni : Entered σ) {ct : U64}
+`J`** (module docstring; (mmuAD gen 42b67) over `JAtZB` in place, post `JAtN`: FL4's writes `CnW`, the spec frame
+`BFrT`, `natK_bfrt`). -/
+theorem JAtZB.faultBlockJG (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ) {ct : U64}
     (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     {ptr bdg : U64} {sd rv g gr : Bool}
     (hep : capAt (L.mem s) (cslotAddr (ct.bv, Fl4Spec.tcbCnodeIndex 3)) = ok (.Endpoint ptr bdg sd rv g gr))
     (hcb : ∀ xe, σ.kheap ptr.bv = some (.endpoint xe) → Endp.CanBlock false xe)
-    {f : error.Fault} {f' : Fl4Spec.Fault} (hf : CapFaultCorr f f') :
+    {f : error.Fault} {f' : Fl4Spec.Fault} (hf : FaultCorrG f f') :
     faults.handle_fault st arI s a ct f ⦃ r => ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv f' σ).1,
-      RelTopM (L := L) r.1 z.2 ∧ JAt (L := L) arI AR r.1 r.2 z.2 ⦄ := by
-  obtain ⟨a0, rp, lf, lf', rfl, rfl, hlf⟩ := hf
-  obtain ⟨⟨lt, l0, l1⟩, he, -⟩ := spec_exists (encode_lfRel hlf)
+      RelTopM (L := L) r.1 z.2 ∧ JAtN (L := L) arI AR Z H Cs s σ r.1 r.2 z.2 ⦄ := by
   obtain ⟨hcur, x, hk, hrn⟩ := J.curRunnable hni hct
   have hP0 := J.ip
   have hI := J.xtop.irelK J.ks J.buf
@@ -381,7 +652,6 @@ theorem JAtZ.faultBlockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE 
     have h := sched.cur_thread.spec' (L := L) s
     rw [hct, WP.spec_ok, hcq.cur] at h; exact h
   have ht : ct ∈ Z.T := by rw [hct']; exact hcq.curT
-  have hta := hP0.e.tcb ct ht
   have htH : ct ∈ P1.Heap.tcbs H := J.zH.1 ct ht
   have htD : ct ∉ D := fun h => J.notDead ht hk (by have := runnable_code hrn; omega) ct h rfl
   have hnq' : ∀ d p, ct.bv ∉ σ.readyQueues d p := by rw [← hcur]; exact hnq
@@ -409,68 +679,19 @@ theorem JAtZ.faultBlockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE 
     (range_ep ptr bdg sd rv g gr hfit) fun k hk' => by
       rw [hHe] at hk'; cases hk'
       exact ⟨by simp only [P1.HKind.bits]; omega, fun z h => by cases h⟩
-  -- P1's `CanBlock` of the current thread
-  obtain ⟨bq, br⟩ := J.curBits ht hnq' hnr
-  obtain ⟨hna, -⟩ := J.words_of_spec ht (fun u hu => by rw [hni.2] at hu; cases hu)
-    (fun e => hni.1 (by rw [hcur, e]))
-  obtain ⟨x0, hk0, hTR⟩ := hI.1.tcb ct ht
-  rw [hk] at hk0; cases hk0
-  have hv : (L.mem s (P1.stA ct)).val = tsCode x.tcbState := by
-    rw [P1.stA_eq, ← tStA_eq]; exact hTR.st
-  obtain ⟨hnb, hnrp⟩ := P1.run_word (w := L.mem s (P1.stA ct)) (by rw [hv]; exact runnable_code hrn)
-  have ha0 : L.actionW s = 0#u64 := by
-    have h := hS.act
-    rw [hni.2] at h
-    unfold P1.LawfulStore.actionW; rw [hcq.cur]; exact h
-  have hcw : L.curW s = ct := by
-    apply P1.eq_of_bv
-    rw [← hcur, hs.curThread]
-    unfold P1.LawfulStore.curW nodeW; rw [hcq.cur]
-  have hcbP : P1.CanBlock st (P1.Heap.tcbs H) Ac s ct := by
-    obtain ⟨⟨Q0, R0, h0⟩, hB0, hX0, hS0, hSg0⟩ := J.blk
-    refine ⟨htH, hnb, hnrp, bq, br, hna, ?_, ?_⟩
-    · intro h
-      have ei : L.idleW s = nodeW st s Z.c layout.node.IDLE_THREAD := by
-        unfold P1.LawfulStore.idleW nodeW; rw [hcq.cur]
-      exact hti (by rw [hcur, hs.idleTh, ← ei, h])
-    · exact fun h1 => hB0.sact ct htH (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨ha0, hcw⟩))))) h1
-  -- the spec's donation flag is FL4's
-  obtain ⟨xt6, hkt6, -, -, hsct6, -⟩ := hs.tcb ct ht
-  rw [hk] at hkt6; cases hkt6
-  have hdon : (L.mem s (scA ct) != 0#u64) = decide (x.tcbSchedContext ≠ none) := by
-    rw [hsct6]
-    by_cases h0 : L.mem s (scA ct) = 0#u64
-    · simp [h0, Notif.optRef]
-    · simp [h0, Notif.optRef]
-  -- `handle_fault`: the handler cap
-  unfold faults.handle_fault
-  rw [tcb_slot_fault]
-  apply ok_bind_spec
-  rw [slot_cap_eq, hep]
-  apply ok_bind_spec
-  step with Fl4Proofs.P1.obj.Tcb.sc.spec as ⟨i, hi⟩
-  subst hi
-  refine WP.spec_bind (Pₘ := fun r : Bool × S × A => r.1 = true ∧
-      ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv (.capFault a0.bv rp lf') σ).1,
-      RelTopM (L := L) r.2.1 z.2 ∧ JAt (L := L) arI AR r.2.1 r.2.2 z.2) ?_ ?_
-  swap
-  · rintro ⟨b0, s2, a2⟩ ⟨hb, hr0⟩
-    simp only at hb hr0
-    subst hb
-    exact (WP.spec_ok _).2 hr0
+  obtain ⟨hcbP, hdon⟩ := J.faultEntryBlock hni ht hcur hk hrn hnq'
+  refine handleFault_ep_wp hep ?_
   unfold faults.send_fault_ipc
   dsimp only
   -- `set_fault`
-  set f' : Fl4Spec.Fault := .capFault a0.bv rp lf' with hf'
   set x2 : Fl4Spec.Tcb := { x with tcbFault := some f' } with hx2
   set σf := updK σ ct.bv (.tcb x2) with hσf
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (set_fault_cap_top hP0 hI ht hk ⟨a0, rp, lf, lf', rfl, rfl, hlf⟩)
-      (set_fault_cap_eq (L := L) s ct a0 rp lf he))
-      (WP.spec_and (P1.faults.set_fault.blk (U := ∅) s ct (.Cap a0 rp lf) (t0 := ct) J.blk htH
+  refine WP.spec_bind (WP.spec_and (set_fault_G_top hP0 hI ht hk hf)
+      (WP.spec_and (P1.faults.set_fault.blk (U := ∅) s ct f (t0 := ct) J.blk htH
         (fun _ h => by simp at h) hcbP)
         (P1.faults.set_fault.kw (Cs := Cs) (Sg := P1.Heap.frame H) (Scs := P1.Heap.scs H) (Z := P1.Heap.scBits H)
-          (Es := P1.EH H) s ct (.Cap a0 rp lf) hTH htH))) ?_
-  rintro s7 ⟨⟨⟨-, hI7⟩, hs7⟩, ⟨hblk7, -, hcb7⟩, hfoot7⟩
+          (Es := P1.EH H) s ct f hTH htH))) ?_
+  rintro s7 ⟨⟨⟨-, hI7⟩, hw7⟩, ⟨hblk7, -, hcb7⟩, hfoot7⟩
   have hkf : σf.kheap ct.bv = some (.tcb x2) := by simp [hσf, updK]
   have hkfp : ∀ q, q ≠ ct.bv → σf.kheap q = σ.kheap q := by
     intro q hq'; rw [hσf]; simp only [updK, Function.update_of_ne hq']
@@ -478,24 +699,9 @@ theorem JAtZ.faultBlockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE 
   -- the FL4 step of `set_fault`: the seven words
   have hC2 : Ipc.CnStep (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ s7 σf := by
     refine ⟨?_, SzKeepC.of (SzKeep.of_tcb (p := ct.bv) (x' := x2) (fun q hq' => by simp [hσf, updK, hq']) hkf)⟩
-    subst hs7
-    have w := ((((((writesIn_wr (st := st) (s := s) (v := lt) (a_lf hta).1).trans
-      (writesIn_wr (v := l0) (a_lf0 hta).1)).trans (writesIn_wr (v := l1) (a_lf1 hta).1)).trans
-      (writesIn_wr (v := fl4_abi.consts.fault.CapFault) (a_fault hta).1)).trans (writesIn_wr (v := a0) (a_fw0 hta).1)).trans
-      (writesIn_wr (v := if rp then 1#u64 else 0#u64) (a_fw1 hta).1)).trans
-      (writesIn_wr (v := 0#u64) (a_fw2 hta).1)
-    refine w.mono fun w0 hw0 => ?_
-    have k : ∃ K : Nat, 256 ≤ K ∧ K < 4096 ∧ K ≠ 3440 ∧ K ≠ 3472 ∧ ((K ≠ 3512 ∧ K ≠ 3528) ∧ K ≠ 3664 ∧ K ≠ 3456) ∧ w0.val = ct.val + K := by
-      rcases hw0 with ((((((h | h) | h) | h) | h) | h) | h) <;> subst h
-      · exact ⟨3408, by omega, by omega, by omega, by omega, by omega, val_lf hta⟩
-      · exact ⟨3416, by omega, by omega, by omega, by omega, by omega, val_lf0 hta⟩
-      · exact ⟨3424, by omega, by omega, by omega, by omega, by omega, val_lf1 hta⟩
-      · exact ⟨3376, by omega, by omega, by omega, by omega, by omega, val_fault hta⟩
-      · exact ⟨3384, by omega, by omega, by omega, by omega, by omega, val_fw0 hta⟩
-      · exact ⟨3392, by omega, by omega, by omega, by omega, by omega, val_fw1 hta⟩
-      · exact ⟨3400, by omega, by omega, by omega, by omega, by omega, val_fw2 hta⟩
-    obtain ⟨K, k1, k2, k3, k4, k5, k6⟩ := k
-    exact Or.inl (Or.inr ⟨ct, ht, K, k1, k2, k3, k4, k5, k6⟩)
+    refine hw7.mono fun w0 hw0 => ?_
+    obtain ⟨K, k1, k2, k6⟩ := hw0
+    exact Or.inl (Or.inr ⟨ct, ht, K, by omega, by omega, by omega, by omega, ⟨by omega, by omega⟩, k6⟩)
   -- the spec's blocking send at `σf`
   have hprf : ∀ u, Sched.prioOf σf u = Sched.prioOf σ u := by
     intro u
@@ -662,12 +868,35 @@ theorem JAtZ.faultBlockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE 
       J.cnW_utc hW hF.1 F.sk.cdt F.sk.orig F.sk.arch hDbg, F.nsc J.nsc, I3, hcur3, F.own J.own, F.off J.off,
       hAI3, F.bsa J.bsa hscA, F.isorted J.isorted fun y1 hy1 => (hsrt y1 hy1).congr fun u _ => (hprf u).symm,
       hrun3, hblk⟩
-  have hC0 := JCs.same J hF.1 F.ksz
+  have hC0 := JCs.sameB J hF.1 F.ksz
   have hCs : JCs (L := L) (Z.mv Z.G V') s' σ' := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
   have J' := J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) F.sk.arch
     (fun q ao h => F.othF h (fun _ e => by cases e) (fun _ e => by cases e)) F.szKeep hF.1 F.kback F.ipcFr hCs R hKd F.sk.orig hidl.1 (J.zD_diffE hpE)
   exact ⟨⟨_, _, J'.xtop.rel.1, J'.xtop.rel.2.1, J'.xtop.rel.2.2.1, J'.xtop.rel.2.2.2.1, J'.xtop.rel.2.2.2.2.1⟩,
-    ⟨_, H, Cs, Ac, Lst, D \ {ptr}, J', inferInstance⟩⟩
+    ⟨Z.vs, Ac, Lst, D \ {ptr}, J', NatFoot.ofW J.xtop hW (fun b hb => CnW.oobj hS hb) (fun b hb => J.cnW_nv hb)
+      (fun b hb => J.cnW_nh hb) (natK_bfrt F)⟩⟩
+
+/-- The cap-fault instance of the endpoint blocking proof. -/
+theorem JAtZB.faultBlockJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ) {ct : U64}
+    (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    {ptr bdg : U64} {sd rv g gr : Bool}
+    (hep : capAt (L.mem s) (cslotAddr (ct.bv, Fl4Spec.tcbCnodeIndex 3)) = ok (.Endpoint ptr bdg sd rv g gr))
+    (hcb : ∀ xe, σ.kheap ptr.bv = some (.endpoint xe) → Endp.CanBlock false xe)
+    {f : error.Fault} {f' : Fl4Spec.Fault} (hf : CapFaultCorr f f') :
+    faults.handle_fault st arI s a ct f ⦃ r => ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv f' σ).1,
+      RelTopM (L := L) r.1 z.2 ∧ JAtN (L := L) arI AR Z H Cs s σ r.1 r.2 z.2 ⦄ :=
+  J.faultBlockJG hni hct hnq hep hcb (FaultCorrG.cap hf)
+
+/-- `JAtZB.faultBlockJ` at `JAtZ` (`JAtN.post`). -/
+theorem JAtZ.faultBlockJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] (hni : Entered σ) {ct : U64}
+    (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    {ptr bdg : U64} {sd rv g gr : Bool}
+    (hep : capAt (L.mem s) (cslotAddr (ct.bv, Fl4Spec.tcbCnodeIndex 3)) = ok (.Endpoint ptr bdg sd rv g gr))
+    (hcb : ∀ xe, σ.kheap ptr.bv = some (.endpoint xe) → Endp.CanBlock false xe)
+    {f : error.Fault} {f' : Fl4Spec.Fault} (hf : CapFaultCorr f f') :
+    faults.handle_fault st arI s a ct f ⦃ r => ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv f' σ).1,
+      RelTopM (L := L) r.1 z.2 ∧ JAt (L := L) arI AR r.1 r.2 z.2 ⦄ :=
+  WP.spec_mono (J.toB.faultBlockJ hni hct hnq hep hcb hf) fun _ h => JAtN.post J h
 
 end
 

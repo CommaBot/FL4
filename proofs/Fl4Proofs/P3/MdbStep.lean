@@ -347,8 +347,8 @@ inductive MdbStep : (U64 → U64) → MdbGhost → (U64 → U64) → MdbGhost �
   inserted after it; the MDB's large frames 2 MiB aligned. -/
   | frameAlias {th : TypedHeap} {mem mem' : U64 → U64} {G : MdbGhost} (hM : MdbLinks th mem G) (hI : MdbInv mem G)
       {src dest : U64} (b : Bool) (hsrc : src ∈ G.chains.flatten) (hdest : dest ∉ G.chains.flatten)
-      {ptr rt fa fv q0 vm : U64} {mm : Bool}
-      (hsC : capV mem src = .Frame ptr .Large rt false mm false fa fv)
+      {ptr rt fa fv q0 vm : U64} {mm epSrc : Bool}
+      (hsC : capV mem src = .Frame ptr .Large rt false mm epSrc fa fv)
       (hcd : capV mem' dest = .Frame q0 .Small vm false false false 0#u64 0#u64)
       (hq1 : ptr.val ≤ q0.val) (hq2 : q0.val < ptr.val + 2 ^ 21)
       (hcin : Within (capV mem' dest) (capV mem src)) (hcr : baseF (capV mem' dest) ≤ topF (capV mem' dest))

@@ -1293,17 +1293,18 @@ section J
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-namespace JAtZR
-/-- **P1's kernel-write words of `JAtZR`'s sets miss the domain schedule**
+namespace JKern
+/-- **P1's kernel-write words of `JKern`'s heap miss the domain schedule**
 (IrqDom's `KWApart`), at any state with the same kernel-state base whose
-cores' nodes are placed (P1's `TimerOK.npl`). -/
-theorem kwApartJ (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hk : L.ksb s' = L.ksb s)
+cores' nodes are placed (P1's `TimerOK.npl`). (mmuAD gen 42b80) `JAtZR.kwApartJ`'s proof, which reads only `kern`,
+moved here; `JAtZR.kwApartJ` is it at `J.kern`. -/
+theorem kwApartJ {th : TypedHeap} (J : JKern (L := L) arI H Cs D th s σ) {s' : S} (hk : L.ksb s' = L.ksb s)
     (hN : ∀ c ∈ Cs, P1.NodePlaced st (P1.Heap.tcbs H) s' c) :
     KWApart (L := L) (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) s' := by
-  have hf := J.kern.ksbFit
-  have hal := J.kern.ksbAl
-  have hks := J.kern.hks
-  have hH := J.kern.heap
+  have hf := J.ksbFit
+  have hal := J.ksbAl
+  have hks := J.hks
+  have hH := J.heap
   intro b hb hkw
   unfold P1.Aligned at hb
   suffices h : b.val + 8 ≤ (L.ksb s).val ∨ (L.ksb s).val + 256 ≤ b.val by rw [hk]; exact h
@@ -1359,6 +1360,13 @@ theorem kwApartJ (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hk
       omega
     · right; rw [hv]; omega
 
+end JKern
+namespace JAtZR
+/-- **P1's kernel-write words of `JAtZR`'s sets miss the domain schedule** (`JKern.kwApartJ` at `kern`). -/
+theorem kwApartJ (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} (hk : L.ksb s' = L.ksb s)
+    (hN : ∀ c ∈ Cs, P1.NodePlaced st (P1.Heap.tcbs H) s' c) :
+    KWApart (L := L) (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) s' :=
+  J.kern.kwApartJ hk hN
 
 end JAtZR
 end J
@@ -1924,6 +1932,19 @@ noncomputable section
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop}
+/-- (mmuAD gen 42b80) **`FpuOwnOK` kept by a step keeping the FPU owner** (`fpuOwnOK_firesZR`'s proof over the
+fields it reads): the owner is a spec TCB before, hence a related TCB (ObjCover), and every related TCB is a spec
+TCB after (`NtfnStateRel.tcb`). -/
+theorem fpuOwnOK_of_own {N T E R C : Set U64} {σ σ1 : Fl4Spec.State Unit} {m : U64 → U64}
+    (hO : Sched.ObjCover N T E R C σ) (hN : NtfnStateRel N T m σ1)
+    (how : σ1.archState.x64CurrentFpuOwner = σ.archState.x64CurrentFpuOwner) (hfo : FpuOwnOK σ) : FpuOwnOK σ1 := by
+  intro o ho
+  rw [how] at ho
+  obtain ⟨x, hx⟩ := hfo o ho
+  obtain ⟨t, ht, rfl⟩ := hO.tcb o x hx
+  obtain ⟨y, hy, -⟩ := hN.tcb t ht
+  exact ⟨y, hy⟩
+
 /-- **`FpuOwnOK` [J] after FL4's TCB timers from `FpuOwnOK` at the entry**
 (sch5 (A)): the timers keep the owner (`owF_fires`); the owner is a spec TCB at
 entry, hence a related TCB (`JAtZR.obj`, ObjCover), and every related TCB is a
@@ -1931,13 +1952,8 @@ spec TCB after the timers (`NtfnStateRel.tcb`). -/
 theorem fpuOwnOK_firesZR {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ σ1 : Fl4Spec.State Unit} {m : U64 → U64}
     (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ) (hF : Fires σ σ1) (hN : NtfnStateRel Z.N Z.T m σ1)
-    (hfo : FpuOwnOK σ) : FpuOwnOK σ1 := by
-  intro o ho
-  rw [owF_fires hF] at ho
-  obtain ⟨x, hx⟩ := hfo o ho
-  obtain ⟨t, ht, rfl⟩ := J.obj.tcb o x hx
-  obtain ⟨y, hy, -⟩ := hN.tcb t ht
-  exact ⟨y, hy⟩
+    (hfo : FpuOwnOK σ) : FpuOwnOK σ1 :=
+  fpuOwnOK_of_own J.obj hN (owF_fires hF) hfo
 
 
 
@@ -1952,58 +1968,38 @@ noncomputable section
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
 variable {AR : A → Fl4Spec.Cr3 → Prop}
-/-- **`NdOK` after FL4's TCB timers** (module docstring). -/
+namespace JKern
+/-- (mmuAD gen 42b80) **FL4's timers keep the kernel-global words** (G7eRoot's `JAtZR.fire_ks`, whose proof was
+`JAtZR.ndOK_fire`'s: SchedIdx's `fire_ks_of` at the fields of `kern` and the cores' node placement). -/
+theorem fire_ks {H : P1.Heap} {Cs D : Set U64} {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit}
+    (J : JKern (L := L) arI H Cs D th s σ) (hN : ∀ c ∈ Cs, P1.NodePlaced st (P1.Heap.tcbs H) s c) {s1 : S}
+    {U : Set U64} (hf : P1.FootDU st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) U s s1)
+    (hU : ∀ b ∈ U, ∀ o : U64, o.val < 13568 → o.val % 8 = 0 → core.num.U64.wrapping_add (L.ksb s) o ≠ b) :
+    ∀ o : U64, o.val < 256 → o.val % 8 = 0 → L.mem s1 (ksW (L.ksb s) o) = L.mem s (ksW (L.ksb s) o) :=
+  fire_ks_of J.ksbFit J.ksbAl J.hks J.heap (J.kwApartJ (s' := s) rfl hN) hN hf hU
+
+/-- (mmuAD gen 42b80) **`NdOK` after FL4's TCB timers** for any spec step keeping the domain schedule
+(`JAtZR.ndOK_fire` over `kern`, the node placement and the domain fields). -/
+theorem ndOK_fire {H : P1.Heap} {Cs D : Set U64} {th : TypedHeap} {s : S} {σ σ1 : Fl4Spec.State Unit}
+    (J : JKern (L := L) arI H Cs D th s σ) (hN : ∀ c ∈ Cs, P1.NodePlaced st (P1.Heap.tcbs H) s c)
+    (hNd : NdOK (L := L) s σ) {s1 : S}
+    {U : Set U64} (hf : P1.FootDU st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) U s s1)
+    (hU : ∀ b ∈ U, ∀ o : U64, o.val < 13568 → o.val % 8 = 0 → core.num.U64.wrapping_add (L.ksb s) o ≠ b)
+    (hdl : σ1.domainList = σ.domainList) (hdi : σ1.domainIndex = σ.domainIndex)
+    (hds : σ1.domainStartIndex = σ.domainStartIndex) : NdOK (L := L) s1 σ1 :=
+  hNd.keep hf.1 (J.fire_ks hN hf hU) hdl hdi hds
+end JKern
+
+/-- **`NdOK` after FL4's TCB timers** (module docstring; `JKern.ndOK_fire` at `kern`, the domain schedule kept by
+`fires_dom`). -/
 theorem JAtZR.ndOK_fire {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ σ1 : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hNd : NdOK (L := L) s σ) {s1 : S}
     {U : Set U64} (hf : P1.FootDU st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) (P1.EH H) U s s1)
     (hU : ∀ b ∈ U, ∀ o : U64, o.val < 13568 → o.val % 8 = 0 → core.num.U64.wrapping_add (L.ksb s) o ≠ b)
     (hF : Fires σ σ1) : NdOK (L := L) s1 σ1 := by
-  have hkf := J.kern.ksbFit
-  have hka := J.kern.ksbAl
-  have hks := J.kern.hks
-  have hH := J.kern.heap
-  have hKW := J.kwApartJ (s' := s) rfl (fun c hc => J.blk.2.2.1.2.2.tm.npl c hc)
   obtain ⟨hdl, hdi, hds⟩ := fires_dom hF
-  refine hNd.keep hf.1 (fun o ho h8 => hf.mem_eq (ksW_al hkf hka ho h8) fun hb => ?_) hdl hdi hds
-  rcases hb with hb | hu
-  swap
-  · exact hU _ hu o (by omega) h8 rfl
-  have hv := ksW_val (kb := L.ksb s) (o := o) (by omega)
-  rcases hb with hb | hb
-  · rcases hKW _ (ksW_al hkf hka ho h8) hb with e | e <;> rw [hv] at e <;> omega
-  · rcases hb with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
-    · have hy' : H y = some .tcb := hy
-      have hfit := hH.fits y _ hy'
-      simp only [P1.HKind.bits] at hfit
-      have h12 : (2 : Nat) ^ 12 = 4096 := by norm_num
-      rw [h12] at hfit
-      have hdv : (P1.dnA y).val = y.val + 3576 := by
-        unfold P1.dnA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      have h3 := hks y .tcb hy' (fun z h => by cases h)
-      simp only [P1.HKind.bits, h12] at h3
-      have := congrArg UScalar.val e
-      rw [hv, hdv] at this
-      omega
-    · have hy' : H y = some .tcb := hy
-      have hfit := hH.fits y _ hy'
-      simp only [P1.HKind.bits] at hfit
-      have h12 : (2 : Nat) ^ 12 = 4096 := by norm_num
-      rw [h12] at hfit
-      have hdv : (P1.dpA y).val = y.val + 3584 := by
-        unfold P1.dpA; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-      have h3 := hks y .tcb hy' (fun z h => by cases h)
-      simp only [P1.HKind.bits, h12] at h3
-      have := congrArg UScalar.val e
-      rw [hv, hdv] at this
-      omega
-    · have hnv := P1.nodeAt_val (J.blk.2.2.1.2.2.tm.npl c hc) (off := layout.node.DEBUG_TCBS) (by simp)
-      unfold P1.LawfulStore.nodeBase at hnv
-      have := congrArg UScalar.val e
-      rw [hv, hnv] at this
-      simp [layout.node.DEBUG_TCBS] at this
-      omega
-
+  exact J.kern.ndOK_fire (fun c hc => J.blk.2.2.1.2.2.tm.npl c hc) hNd hf hU hdl hdi hds
 end
 end
 end Fl4Proofs.P3

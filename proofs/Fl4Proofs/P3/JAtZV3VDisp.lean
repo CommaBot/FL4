@@ -82,19 +82,8 @@ def VDecPostC (arI : machine.Arch A) (V X : Set U64) (AR : A → Fl4Spec.Cr3 →
     (Cs Ac : Set U64) (Lst : U64 → List U64) (D : Set U64) (s : S) (σ : Fl4Spec.State Unit)
     (lbl len p : U64) (call : Bool) (buf : U64) (b : Bool) (c : capability.Cap) (x : U64)
     (r : core.result.Result Unit error.Exc × S × A) : Prop :=
-  ∃ ct : U64, sched.cur_thread st s = ok ct ∧
-    ∀ (args : List Fl4Spec.Data) (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), VArgs st s ct buf len args →
-      VCaps Z.th x b c ec →
-      (∃ e e', r.1 = .Err e ∧ SysErrRel e e' ∧
-        ExceptT.run (Fl4Spec.decodeVcpuInvocation (Z := Unit) lbl.bv args p.bv ec) σ =
-          ExceptT.run (Fl4Spec.NonDetE.throwError (σ := Fl4Spec.State Unit) (α := Fl4Spec.VcpuInvocation) e') σ ∧
-        r.2.1 = s ∧ JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s r.2.2 σ) ∨
-      (∃ (inv : Fl4Spec.VcpuInvocation) (rep : List Fl4Spec.Data) (s' : S) (σ' : Fl4Spec.State Unit)
-          (Ac' : Set U64) (Lst' : U64 → List U64), r.1 = .Ok () ∧
-        ExceptT.run (Fl4Spec.decodeVcpuInvocation (Z := Unit) lbl.bv args p.bv ec) σ =
-          ExceptT.run (Fl4Spec.NonDetE.returnOk (σ := Fl4Spec.State Unit) (ε := Fl4Spec.SyscallError) inv) σ ∧
-        Fl4Spec.performVcpuInvocationF (Z := Unit) inv σ = ({(rep, σ')}, False) ∧
-        JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D s' r.2.2 σ' ∧ VDecTail st ct call rep s' r.2.1)
+  VDecPostQ st (fun Ac' Lst' => JAtZV3 (L := L) arI V X AR Z H Cs Ac' Lst' D)
+    (VCaps Z.th x b c) Ac Lst s σ lbl len p call buf r
 
 theorem VDecPost.toC {arI : machine.Arch A} {V X : Set U64} {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets}
     {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64} {s : S} {σ : Fl4Spec.State Unit}

@@ -34,7 +34,42 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
   {AR : A → Fl4Spec.Cr3 → Prop}
 
 set_option maxHeartbeats 4000000 in
-/-- **The narrowed tail at a finish state** (module docstring). -/
+/-- (mmuAD gen 42b80) **The tail's CR3 at a pinned timers' outcome** (`kfin_tail_of`'s step, shared with
+VmSchedTail's `kfin_tail_ofB`): FL4's `schedule` run `r`, its timers' outcome `rf` related to `σ1` (an `F`-outcome
+of `σ` with `schedule σ1 = {σ'}`) by the facts `schedule_refinesWP0FRA` reads; that lemma run with the fire predicate
+pinned to `(rf, σ1)` gives `AR r.2 σ'.cr3`. -/
+theorem kfin_tail_at {N T C P : Set U64} {c : U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (hS : SchedRel st N T C c s σ) (hR : NtfnStateRel N T (L.mem s) σ) (hN : NSC N C σ)
+    (hnd : Fl4Spec.numDomains = 1) (hAT : P0.ArchTotal arI) (hK : ARKeep arI AR) (hRef : ArchRefines arI AR)
+    (hA : ArchSwF st arI N T C c) (hAN : ArchNdF st N T C c)
+    (hsni : SniHyp st arI N T C c) (hsend : SendHyp st arI N T C c) (hT : TimeAgree arI)
+    {F : Fl4Spec.State Unit → Fl4Spec.State Unit → Prop} {r rf : S × A} {σ1 σ' : Fl4Spec.State Unit}
+    (hr : sched.schedule st arI s a = ok r) (hfr : timer.fire st arI s a = ok rf) (hF : F σ σ1)
+    (hsc : Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False))
+    (hS1 : SchedRel st N T C c rf.1 σ1) (hR1 : NtfnStateRel N T (L.mem rf.1) σ1) (hN1 : NSC N C σ1)
+    (hW1 : SchedPreW0R T C σ1) (hdt1 : σ1.domainTime ≠ 0 ∨ NdOK (L := L) rf.1 σ1)
+    (hnk1 : ∀ n ∈ N, n.val + 40 ≤ (L.ksb rf.1).val ∨ (L.ksb rf.1).val + 13568 ≤ n.val)
+    (hFO1 : FpuOwnOK σ1) (hV1 : VsRootOK T σ1) (hRF1 : RootFr (L := L) AR T P c rf.1 rf.2 σ1)
+    (hAR1 : AR rf.2 σ1.archState.x64CurrentCr3) : AR r.2 σ'.archState.x64CurrentCr3 := by
+  have hSt : P0.StoreTotal st := P1.LawfulStore.total
+  have hfire : timer.fire st arI s a ⦃ r => ∃ σ1', F σ σ1' ∧ SchedRel st N T C c r.1 σ1' ∧
+      NtfnStateRel N T (L.mem r.1) σ1' ∧ NSC N C σ1' ∧ SchedPreW0R T C σ1' ∧
+      ((σ1'.domainTime ≠ 0 ∨ NdOK (L := L) r.1 σ1') ∧
+        (∀ n ∈ N, n.val + 40 ≤ (L.ksb r.1).val ∨ (L.ksb r.1).val + 13568 ≤ n.val) ∧
+        (σ1' = σ1 ∧ FpuOwnOK σ1' ∧ VsRootOK T σ1' ∧
+          (RootFr (L := L) AR T P c r.1 r.2 σ1' ∧ AR r.2 σ1'.archState.x64CurrentCr3))) ⦄ := by
+    rw [hfr, WP.spec_ok]
+    exact ⟨σ1, hF, hS1, hR1, hN1, hW1, hdt1, hnk1, rfl, hFO1, hV1, hRF1, hAR1⟩
+  have hC := spec_ok_post (schedule_refinesWP0FRA hRef hSt hAT hK s a σ hS hR hN
+    hnd hfire (fun _ _ h => h.2.1) (fun _ _ h => h.2.2.1) (fun _ _ h => h.2.2.2) hA hAN hsni hsend hT) hr
+  obtain ⟨σ1', σ'', -, hsc', -, -, -, -, -, -, rf', ⟨e1, -⟩, -, σ3, -, -, -, hAR⟩ := hC
+  rw [e1, hsc] at hsc'
+  have e2 : ((), σ') = ((), σ'') := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hsc')
+  have e3 : σ' = σ'' := congrArg Prod.snd e2
+  rw [e3]; exact hAR
+
+set_option maxHeartbeats 4000000 in
+/-- **The narrowed tail at a finish state** (module docstring; (mmuAD gen 42b80) its step is `kfin_tail_at`). -/
 theorem kfin_tail_of {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64}
     {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZR (L := L) arI AR Z H Cs Ac Lst D s a σ)
     (hd : σ.domainTime ≠ 0 ∨ NdOK (L := L) s σ) (hnd : Fl4Spec.numDomains = 1)
@@ -68,23 +103,10 @@ theorem kfin_tail_of {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → 
   have hdt1 : σ1.domainTime ≠ 0 ∨ NdOK (L := L) s1 σ1 :=
     hd.imp (fun h => by rw [fire_dt J.xtop.fin.1.1.1 J1.xtop.fin.1.1.1 hfk.1 hm]; exact h)
       (fun h => J.ndOK_fire h hfk hUk hF)
-  have hfire : timer.fire st arI s a ⦃ r => ∃ σ1', Fires σ σ1' ∧ SchedRel st Z.N Z.T Z.C Z.c r.1 σ1' ∧
-      NtfnStateRel Z.N Z.T (L.mem r.1) σ1' ∧ NSC Z.N Z.C σ1' ∧ SchedPreW0R Z.T Z.C σ1' ∧
-      ((σ1'.domainTime ≠ 0 ∨ NdOK (L := L) r.1 σ1') ∧
-        (∀ n ∈ Z.N, n.val + 40 ≤ (L.ksb r.1).val ∨ (L.ksb r.1).val + 13568 ≤ n.val) ∧
-        (σ1' = σ1 ∧ FpuOwnOK σ1' ∧ VsRootOK Z.T σ1' ∧
-          (RootFr (L := L) AR Z.T (Z.mv Z.G V1).P Z.c r.1 r.2 σ1' ∧ AR r.2 σ1'.archState.x64CurrentCr3))) ⦄ := by
-    rw [hfr, WP.spec_ok]
-    exact ⟨σ1, hF, J1.xtop.fin.1.1.1, J1.xtop.fin.1.1.2.2.1, J1.nsc, ⟨J1.inv, J1.cur, J1.off, J1.act, J1.own⟩,
-      hdt1, J1.nk, rfl, fpuOwnOK_firesZR J hF J1.xtop.fin.1.1.2.2.1 hFO, J1.vsRootOK,
-      J1.rootFr (J.idleVt_fire hAT hIV hfr hF J1), J1.xtop.fin.1.1.2.2.2.2.2.2⟩
-  have hC := spec_ok_post (schedule_refinesWP0FRA hRef hSt hAT hK s a σ J.xtop.fin.1.1.1 J.xtop.fin.1.1.2.2.1 J.nsc
-    hnd hfire (fun _ _ h => h.2.1) (fun _ _ h => h.2.2.1) (fun _ _ h => h.2.2.2) hA hAN hsni hsend hT) hr
-  obtain ⟨σ1', σ'', -, hsc', -, -, -, -, -, -, rf', ⟨e1, -⟩, -, σ3, -, -, -, hAR⟩ := hC
-  rw [e1, hsc] at hsc'
-  have e2 : ((), σ') = ((), σ'') := Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hsc')
-  have e3 : σ' = σ'' := congrArg Prod.snd e2
-  exact ⟨by rw [e3]; exact hAR⟩
+  exact ⟨kfin_tail_at J.xtop.fin.1.1.1 J.xtop.fin.1.1.2.2.1 J.nsc hnd hAT hK hRef hA hAN hsni hsend hT hr hfr hF hsc
+    J1.xtop.fin.1.1.1 J1.xtop.fin.1.1.2.2.1 J1.nsc ⟨J1.inv, J1.cur, J1.off, J1.act, J1.own⟩ hdt1 J1.nk
+    (fpuOwnOK_firesZR J hF J1.xtop.fin.1.1.2.2.1 hFO) J1.vsRootOK (J1.rootFr (J.idleVt_fire hAT hIV hfr hF J1))
+    J1.xtop.fin.1.1.2.2.2.2.2.2⟩
 
 variable (arI)
 

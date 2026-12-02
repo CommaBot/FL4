@@ -72,7 +72,7 @@ def PortInXHyp (AR : A → Fl4Spec.Cr3 → Prop) (s : S) (ar : A) (σ : Fl4Spec.
 
 /-- **The IO port cap at any `X` reached by the primitive steps** (as
 `decode_invocation_ioportX`; `In` given at `X`). -/
-theorem decode_invocation_ioportXS {AR : A → Fl4Spec.Cr3 → Prop}
+theorem decode_invocation_ioportXQ {AR : A → Fl4Spec.Cr3 → Prop}
     (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ : Fl4Spec.State Unit)
     (lbl : U64) (slbl : Fl4Spec.Data) (hlbl : PortLabel lbl slbl)
     (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
@@ -82,9 +82,15 @@ theorem decode_invocation_ioportXS {AR : A → Fl4Spec.Cr3 → Prop}
     (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
     (first last : U64) (hfl : first.val ≤ last.val) (hl16 : last.val < 65536) (call : Bool)
     (hout : ∀ (a : A) p z d, ∃ a', arI.port_out a p z d = ok a')
-    {Z : XSets} (hth : Z.th = th) (hXZ : XTopAt (L := L) AR Z s ar σ) (hC : CurRun σ)
+    {Z : XSets} (hth : Z.th = th) (hXZ : XTopAt (L := L) AR Z s ar σ)
     {X : S → A → Fl4Spec.State Unit → Prop} (hX0 : X s ar σ)
-    (hstep : ∀ s' a' σ', Steps (L := L) arI th s ar σ s' a' σ' → X s' a' σ')
+    (hOut : ∀ (s' : S) (a' : A) (σ1 : Fl4Spec.State Unit) (ms : Fl4Spec.MachineState) (p raw : U64)
+      (x : Fl4Spec.Tcb), σ.kheap ct.bv = some (.tcb x) →
+      sched.set_thread_state st s ct sched.TS_RESTART = ok s' →
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) →
+      ms.underlyingMemory = σ1.machineState.underlyingMemory →
+      arI.port_out ar p ⟨BitVec.ofNat 64 (portSz lbl)⟩ raw = ok a' →
+      X s' a' { σ1 with machineState := ms })
     (hXX : ∀ s' a' σ', X s' a' σ' → XTop (L := L) AR s' a' σ')
     (slot : U64) (blk don fp : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
     (sl : Fl4Spec.CslotPtr) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef)
@@ -124,12 +130,7 @@ theorem decode_invocation_ioportXS {AR : A → Fl4Spec.Cr3 → Prop}
     have hst : Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) := by
       rw [hcur, Notif.setThreadState_eq .restart hk]
     obtain ⟨ms, hu, hmem⟩ := port_out_perform σ1 (BitVec.ofNat 16 port.val) raw.bv (portSz lbl)
-    have hstp : Steps (L := L) arI th s ar σ s' a' { σ1 with machineState := ms } :=
-      (Steps.restart arI hcur hk htcb hr1 hst hC).trans arI
-        ((Steps.ksSpec arI (s := s') (σ := σ1) (σ' := { σ1 with machineState := ms })
-          (by constructor <;> first | rfl | exact hu) rfl rfl (fun h => ⟨h.st, h.node⟩) (fun h => h)).trans arI
-          (Steps.arch arI (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, ha1⟩))))))))
-    have hXa := hstep _ _ _ hstp
+    have hXa := hOut _ _ _ _ _ _ _ hk hr1 hst hu ha1
     obtain ⟨Z', hZ'⟩ := hXX _ _ _ hXa
     exact Or.inr ⟨_, DecOut.of_eq (run_liftME_ok (run_liftME_ok hrun)), σ1, hst, (.ok [], { σ1 with machineState := ms }),
       hmem, ⟨Z'.th, Z'.G, Or.inl ⟨rfl, rfl⟩, hZ'.rel.1, hZ'.rel.2.1, hZ'.rel.2.2.1, hZ'.rel.2.2.2.1,
@@ -138,6 +139,36 @@ theorem decode_invocation_ioportXS {AR : A → Fl4Spec.Cr3 → Prop}
     exact WP.spec_mono (port_other_refines arI s ar σ lbl hX slbl (hlX hX) length buf ct hct _ first last call)
       fun res h => herr res (fun _ _ _ _ h => h.elim) h
 
+
+/-- I/O-port outputs and other labels at any relation closed under the native steps. -/
+theorem decode_invocation_ioportXS {AR : A → Fl4Spec.Cr3 → Prop}
+    (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ : Fl4Spec.State Unit)
+    (lbl : U64) (slbl : Fl4Spec.Data) (hlbl : PortLabel lbl slbl)
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (first last : U64) (hfl : first.val ≤ last.val) (hl16 : last.val < 65536) (call : Bool)
+    (hout : ∀ (a : A) p z d, ∃ a', arI.port_out a p z d = ok a')
+    {Z : XSets} (hth : Z.th = th) (hXZ : XTopAt (L := L) AR Z s ar σ) (hC : CurRun σ)
+    {X : S → A → Fl4Spec.State Unit → Prop} (hX0 : X s ar σ)
+    (hstep : ∀ s' a' σ', Steps (L := L) arI th s ar σ s' a' σ' → X s' a' σ')
+    (hXX : ∀ s' a' σ', X s' a' σ' → XTop (L := L) AR s' a' σ')
+    (slot : U64) (blk don fp : Bool) (extra : Aeneas.Std.Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
+    (sl : Fl4Spec.CslotPtr) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef)
+    (hIn : 64 ≤ lbl.val ∧ lbl.val ≤ 66 → XCap (L := L) arI X s ar σ lbl length slot (.IoPort first last 0#u64) blk
+      call don fp buf extra slbl (args.map UScalar.bv) ci sl excaps buffer ct) :
+    XCap (L := L) arI X s ar σ lbl length slot (.IoPort first last 0#u64) blk call don fp buf extra
+      slbl (args.map UScalar.bv) ci sl excaps buffer ct :=
+  decode_invocation_ioportXQ arI th hP s ar σ lbl slbl hlbl length buf ct hct args hlen hargs hcur htcb
+    hact first last hfl hl16 call hout hth hXZ hX0
+    (fun s' a' σ1 ms _ _ _ hk hr1 hst hu hp =>
+      hstep _ _ _ ((Steps.restart arI hcur hk htcb hr1 hst hC).trans arI
+        ((Steps.ksSpec arI (s := s') (σ := σ1) (σ' := { σ1 with machineState := ms })
+          (by constructor <;> first | rfl | exact hu) rfl rfl (fun h => ⟨h.st, h.node⟩) id).trans arI
+          (Steps.arch arI (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, _, hp⟩))))))))))
+    hXX slot blk don fp extra ci sl excaps buffer hIn
 
 /-- **`IoXHyp` for the IO port cap**: `Out`, the errors and the other
 labels proved; `In` from `PortInXHyp`. Beyond `port_out_refines`'

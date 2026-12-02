@@ -117,9 +117,9 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64}
 
-/-- **A `JAtZ` state is a `JHole` over itself.** -/
-theorem JAtZ.toHole {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+/-- **A `JAtZB` state is a `JHole` over itself** (gen 42b69: from `JAtZB`, `JHole.j0` being `JAtZB`). -/
+theorem JAtZB.toHole {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) :
     JHole (L := L) arI AR Z H Cs Ac Lst D s a σ s a σ where
   j0 := J
   spec := ⟨σ.machineState, σ.curTime, σ.consumedTime, rfl, rfl⟩
@@ -132,6 +132,12 @@ theorem JAtZ.toHole {s : S} {a : A} {σ : Fl4Spec.State Unit}
   blk := J.blk
   dbg := rfl
   dbgK := P1.DbgKeep.refl s
+
+/-- **A `JAtZ` state is a `JHole` over itself** (`JAtZB.toHole` via `JAtZ.toB`). -/
+theorem JAtZ.toHole {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+    JHole (L := L) arI AR Z H Cs Ac Lst D s a σ s a σ :=
+  J.toB.toHole
 
 end
 

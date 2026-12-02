@@ -221,9 +221,26 @@ syscalls through the dispatcher, the VCPU report and detach, the IO-port
 cap's owner, revoke and delete, capability delete of every cap
 (`VmEptState.capDelete`), and every CNode invocation (labels 25–32:
 Revoke, Delete, CancelBadgedSends, Copy, Mint, Move, Mutate, Rotate) at
-that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`); the
-VM-side `kernel_entry` wiring of that dispatcher top is not proved yet
-(DESIGN.md §9).
+that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`).
+Stage 2 proves the native x86 syscall entry and VM-aware scheduler
+finish. The entry discharges the VM-specific capability routes and
+takes the native-capability dispatcher cases as a premise. Separate
+refinements cover VMEnter on VMX and SVM, ordinary unknown and trapped
+syscalls, host interrupts, user exceptions, VM faults, and stalled and
+unstalled VCPU exits. The proofs start from the joint VM state under
+the entry and platform premises in [DESIGN.md §9](DESIGN.md#9-proof-plan).
+
+The [S] scope is serial core entry after the gate, with one scheduling
+domain and the single-core IRQ view. Assembly, hardware guest execution
+and the capture of the VCPU image and vector lie at the trusted boundary.
+Both fresh host and saved guest interrupt vectors exclude cross-core IPIs
+126 and 127. The saved path covers no vector, active and inactive device
+lines, and non-IPI vectors above the device range. Native syscall numbers
+are −11 through −1 with the trap flag clear. VMEnter (−23) also requires
+an agreed enabled backend and a bound VCPU. Ordinary unknown syscalls use
+`UnkSys`, exclude debug/TLS calls, and require the spec to select the
+ordinary fault case. Software-trap vectors are below 256 and use FL4's
+zero-extended payload.
 
 ## x86 virtualization
 
@@ -331,9 +348,11 @@ most 3 words and at most 255 entries, which its only caller
 leaf, extracting its address and removing the visibility bits recovers the
 frame's aligned GPA. The store laws admit private and shared address masks.
 The native l4v page and untyped refinements assume plain frame addresses.
-The l4v semantic scope excludes SEV memory sharing, VMEnter, SetEPTRoot, EPT
-mapping, guest-root ASID assignment, and VCPU/EPT refinement. The entry/exit
-assembly and architecture backend are trusted. See [DESIGN.md §9](DESIGN.md#9-proof-plan) for the exact claims.
+The x86 proofs refine VMEnter, SetEPTRoot, EPT mapping, guest-root ASID
+assignment, and VCPU operations against FL4's extended specification.
+SEV memory sharing is outside the native l4v refinement scope. The
+entry/exit assembly, hardware guest execution, and the architecture
+backend are trusted. See [DESIGN.md §9](DESIGN.md#9-proof-plan) for the exact claims.
 
 Real-guest execution passes on AMD-V under QEMU/KVM, including SMP,
 release, reduced-feature and no-PMU configurations. The retained Intel

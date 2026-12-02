@@ -29,6 +29,8 @@ finalisation premises are re-scoped to the states the deletion loop carries.
 deleted).
 
 (mmuAD gen 42b56) Stated over `JAtZB` in place: `epFinPre`.
+
+(mmuAD gen 42b71) Stated over `JAtZB` in place: `slotN`.
 -/
 import Fl4Proofs.P3.XTopJointFin
 import Fl4Proofs.P3.IpcCancelAllIpc
@@ -61,11 +63,17 @@ theorem JAtZ.thOfT (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
   exact (hJ.tcb t).2 (J.zH.1 t ht)
 
-/-- A notification cap in a slot names one of the notifications, not 0. -/
-theorem JAtZ.slotN (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+/-- A notification cap in a slot names one of the notifications, not 0. (mmuAD gen 42b71) Over `JAtZB` in place. -/
+theorem JAtZB.slotN (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
     (hA : AbsSlot Z.th sl) {p b : U64} {w r : Bool}
     (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Notification p b w r)) : p ∈ Z.N ∧ p ≠ 0#u64 :=
   J.capN ⟨cslotAddr sl, b, w, r, hA.isSlot, capV_of_capAt hc⟩
+
+/-- `JAtZB.slotN` at `JAtZ`. -/
+theorem JAtZ.slotN (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}
+    (hA : AbsSlot Z.th sl) {p b : U64} {w r : Bool}
+    (hc : capAt (L.mem s) (cslotAddr sl) = ok (.Notification p b w r)) : p ∈ Z.N ∧ p ≠ 0#u64 :=
+  J.toB.slotN hA hc
 
 /-- An endpoint cap in a slot names one of the endpoints (`CapTyped`, `hset`). -/
 theorem JAtZB.slotE (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {sl : Fl4Spec.CslotPtr}

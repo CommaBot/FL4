@@ -715,9 +715,9 @@ theorem schW_oobj {Z : XSets} {s : S} {σ : Fl4Spec.State Unit} (hT : P1.TcbPlac
 
 variable {arI} in
 /-- A scheduler-step word (`SchW`) is no TCB's VCPU word. -/
-theorem JAtZ.schW_nv {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+theorem JAtZB.schW_nv {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h : SchW (L := L) Z.T Z.c s b) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h : SchW (L := L) Z.T Z.c s b) :
     ∀ t ∈ Z.T, b ≠ tVcpuA t := by
   have hT : P1.TcbPlaced Z.T := J.ip.e.tcb
   intro u hu
@@ -730,10 +730,18 @@ theorem JAtZ.schW_nv {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap}
     exact J.ks_nv (by omega) (by omega) u hu
 
 variable {arI} in
-/-- A scheduler-step word (`SchW`) is no TCB's deadline word (KENTRY-PLAN jc6e). -/
-theorem JAtZ.schW_ntd {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+/-- `JAtZB.schW_nv` at `JAtZ` (mmuAD gen 42b70: via `JAtZ.toB`). -/
+theorem JAtZ.schW_nv {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h : SchW (L := L) Z.T Z.c s b) :
+    ∀ t ∈ Z.T, b ≠ tVcpuA t :=
+  J.toB.schW_nv h
+
+variable {arI} in
+/-- A scheduler-step word (`SchW`) is no TCB's deadline word (KENTRY-PLAN jc6e). -/
+theorem JAtZB.schW_ntd {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h : SchW (L := L) Z.T Z.c s b) :
     ∀ t ∈ Z.T, b ≠ P1.tdA t := by
   have hT : P1.TcbPlaced Z.T := J.ip.e.tcb
   intro u hu
@@ -744,6 +752,14 @@ theorem JAtZ.schW_ntd {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
   · exact Sched.KFoot.ne_td J.xtop.fin.1.1.1 (Sched.KFoot.of_sfoot (Or.inr ⟨h.1, h.2.1⟩)) hu
   · have := domKW_val h
     exact J.ks_ntd (by omega) (by omega) u hu
+
+variable {arI} in
+/-- `JAtZB.schW_ntd` at `JAtZ` (mmuAD gen 42b70: via `JAtZ.toB`). -/
+theorem JAtZ.schW_ntd {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {b : U64} (h : SchW (L := L) Z.T Z.c s b) :
+    ∀ t ∈ Z.T, b ≠ P1.tdA t :=
+  J.toB.schW_ntd h
 
 variable {arI} in
 /-- **`set_thread_state` keeps the deadline words** (its scheduler footprint). -/

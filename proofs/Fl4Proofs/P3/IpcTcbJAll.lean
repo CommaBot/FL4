@@ -2,6 +2,8 @@
 P3 (DESIGN.md §9), TCB invocations: **the IPC side's TCB leaves from
 `JAtZ`, bundled** (`TcbXIpc`, CSpace's `decode_invocation_threadJAt`'s
 `hI`): `tcbXIpc_ofJ`.
+
+(mmuAD gen 42b71) `JAtZB.capN`: `JAtZ.capN` at `JAtZB`; the `JAtZ` name its corollary.
 -/
 import Fl4Proofs.P3.IpcSchedTailJ
 import Fl4Proofs.P3.IpcReadRegsJ
@@ -17,16 +19,24 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 open Fl4Proofs.P3.Notif (inClass inClassR released)
 
 /-- A notification cap's object in a slot is one of `JAtZ`'s notifications,
-not at address 0 (`JPlaced.typed`, `JKern.h0`). -/
-theorem JAtZ.capN {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+not at address 0 (`JPlaced.typed`, `JKern.h0`). (mmuAD gen 42b71) Over `JAtZB` in place; `JAtZ.capN` its
+corollary. -/
+theorem JAtZB.capN {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U64}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U64}
     (hq : ∃ x b w r, IsSlot Z.th x ∧ capV (L.mem s) x = .Notification q b w r) : q ∈ Z.N ∧ q ≠ 0#u64 := by
   obtain ⟨x, b, w, r, hx, hc⟩ := hq
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
   have hH : H q = some .ntfn := ((hJ.typed x hx).2.1 q b w r hc).2
   refine ⟨J.hset.2.1 q hH, fun e => ?_⟩
   rw [e, J.kern.h0] at hH; cases hH
+
+/-- `JAtZB.capN` at `JAtZ`. -/
+theorem JAtZ.capN {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {q : U64}
+    (hq : ∃ x b w r, IsSlot Z.th x ∧ capV (L.mem s) x = .Notification q b w r) : q ∈ Z.N ∧ q ≠ 0#u64 :=
+  J.toB.capN hq
 
 set_option maxHeartbeats 8000000 in
 /-- **`TcbXIpc` from `JAtZ`** at the decode's state (module docstring).

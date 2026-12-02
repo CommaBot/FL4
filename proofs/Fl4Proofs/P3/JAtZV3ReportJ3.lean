@@ -55,9 +55,12 @@ theorem v3_bound (s : S) (t : U64) : vcpu.bound st s t ⦃ v => v = L.mem s (tVc
 
 set_option maxHeartbeats 8000000 in
 /-- **The refinement part of `ReportJ3`** (module docstring). -/
-theorem VmBaseF.reportJ3M (hVA : ZvVirtAgree arI) (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64}
+theorem VmBaseF.reportRunnableJ (hVA : ZvVirtAgree arI) (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64}
     (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
-    (hrs : x.tcbState = .runningVM) (badge : U64) :
+    (hrs : x.tcbState = .runningVM ∨
+      (x.tcbState = .running ∧ Fl4Proofs.P3.repFull x = true ∧ ∃ v vs,
+        Fl4Spec.tcbVcpuOf σ t.bv = some v ∧ σ.kheap v = some (.archObj (.vcpu vs)) ∧
+        vs.exit.pending = false)) (badge : U64) :
     vcpu.report st arI s a t badge ⦃ s' => ∃ (σr : Fl4Spec.State Unit) (Lst' : U64 → List U64),
       Fl4Spec.vmReportF (Z := Unit) t.bv badge.bv σ = ({((), σr)}, False) ∧
       VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a σr ⦄ := by
@@ -95,6 +98,10 @@ theorem VmBaseF.reportJ3M (hVA : ZvVirtAgree arI) (J : VmBaseF (L := L) arI sA �
     have hTV : Fl4Spec.tcbVcpuOf σ t.bv = none := zv_tcbVcpuOf_none fun w ws hw hwt => by
       obtain ⟨u, hu, -, h1, -⟩ := J.specBound hO ht hw hwt
       exact Jz.extv.nz u hu (h1.symm.trans h0)
+    have hrs : x.tcbState = .runningVM := hrs.resolve_right (by
+      rintro ⟨_, _, v, vs, hv, _, _⟩
+      rw [hTV] at hv
+      cases hv)
     refine WP.spec_bind (Pₘ := fun p => p = false) (by
       rw [if_neg (by simp [hv0])]; exact (WP.spec_ok _).2 rfl) fun pending hpend => ?_
     subst hpend
@@ -126,11 +133,42 @@ theorem VmBaseF.reportJ3M (hVA : ZvVirtAgree arI) (J : VmBaseF (L := L) arI sA �
     refine WP.spec_bind (lookup_buf_full s σ B.xtop.rel.2.1.1 B.xtop.rel.2.1.2.1 ht hk hOK true) fun b hb0 => ?_
     have hb := hbuf b hb0
     refine WP.spec_bind (J.fullReply htT hk) fun full hfull => ?_
-    refine v3_ite_spec (fun hp => J.repBrB hVA htT hk hrs hb (halF b hb) hv0 hvV hkv hvt' hTV hpend hp hfull badge)
-      (fun hp => ?_)
-    have hp' : pending = false := by simpa using hp
-    refine v3_ite_spec (fun hf => J.repBrC2 hVA htT hk hrs hb (halF b hb) hv0 hvV hkv hvt' hTV hpend hp' hf hfull badge)
-      (fun hf => J.repBrA2 hVA htT hk hrs hb (halF b hb) hv0 hvV hkv hvt' hTV hpend hp' (by simpa using hf) hfull badge)
+    have hRun : x.tcbState = .running ∨ x.tcbState = .runningVM := by
+      rcases hrs with he | ⟨he, -⟩
+      · exact Or.inr he
+      · exact Or.inl he
+    have hHost : x.tcbState ≠ .runningVM → pending = false ∧ full = true := by
+      intro hNotVM
+      obtain ⟨_, hf, v', vs', hv', hk', hp'⟩ := hrs.resolve_left hNotVM
+      rw [hTV, Option.some.injEq] at hv'
+      subst v'
+      rw [hkv, Option.some.injEq, Fl4Spec.KernelObject.archObj.injEq,
+        Fl4Spec.ArchKernelObj.vcpu.injEq] at hk'
+      subst vs'
+      exact ⟨hpend.trans hp', hfull.trans hf⟩
+    refine v3_ite_spec (fun hp => ?_) (fun hp => ?_)
+    · have hrs' : x.tcbState = .runningVM := by
+        by_contra hNotVM
+        rw [(hHost hNotVM).1] at hp
+        cases hp
+      exact J.repBrB hVA htT hk hrs' hb (halF b hb) hv0 hvV hkv hvt' hTV hpend hp hfull badge
+    · have hp' : pending = false := by simpa using hp
+      refine v3_ite_spec (fun hf => ?_) (fun hf => ?_)
+      · exact J.repBrC2Running hVA htT hk hRun hb (halF b hb) hv0 hvV hkv hvt' hTV hpend hp' hf hfull badge
+      · have hrs' : x.tcbState = .runningVM := by
+          by_contra hNotVM
+          exact hf (hHost hNotVM).2
+        exact J.repBrA2 hVA htT hk hrs' hb (halF b hb) hv0 hvV hkv hvt' hTV hpend hp' (by simpa using hf) hfull badge
+
+/-- Report after a VCPU has exited to FL4. -/
+theorem VmBaseF.reportJ3M (hVA : ZvVirtAgree arI) (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64}
+    (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (hrs : x.tcbState = .runningVM) (badge : U64) :
+    vcpu.report st arI s a t badge ⦃ s' => ∃ (σr : Fl4Spec.State Unit) (Lst' : U64 → List U64),
+      Fl4Spec.vmReportF (Z := Unit) t.bv badge.bv σ = ({((), σr)}, False) ∧
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s' a σr ⦄
+    :=
+  J.reportRunnableJ hVA ht hk (Or.inl hrs) badge
 
 set_option maxHeartbeats 8000000 in
 /-- **The refinement part of `ReportJ3`** (module docstring). -/

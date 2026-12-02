@@ -77,7 +77,7 @@ set_option maxHeartbeats 4000000 in
 /-- **XTopJointDel's `jowes_slotDF` with `TypedKeptH`.** -/
 theorem jowes_slotDFH {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
     {G' : MdbGhost} {V' : XVs} (hX' : XTopAt (L := L) AR (Z.mv G' V') s' a' σ')
     (hcn : Ipc.CnK σ σ') (hkc : KeepCT σ σ') (hw : P1.WritesIn st s s' (InSlot Z.th))
     {kb : U64} (hFI : FinInv Z.th (L.mem s') σ' G') (hMO : MdbOKV kb (L.mem s') G') (hkz : KSz σ σ')
@@ -92,7 +92,7 @@ theorem jowes_slotDFH {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap
       UtCapP3 (L := L) arI Z.th s' σ' G' sl p sb fi) :
     JCs (L := L) (Z.mv G' V') s' σ' ∧ JRest (L := L) arI (Z.mv G' V') H Cs Ac Lst D' s' σ' := by
   have hC := CnStep.of_cnK hcn
-  obtain ⟨k1, k2, kb', k3, k4⟩ := inSlot_keeps arI J hw
+  obtain ⟨k1, k2, kb', k3, k4⟩ := inSlot_keepsB arI J hw
   have ck : Sched.CKeep σ σ' := ⟨fun q y n hq => ⟨y, hC.sc.2 hq, rfl⟩, fun q x hq => ⟨x, (hC.look (fun _ _ e => by cases e) (fun _ e => by cases e)).2 hq,
     rfl, rfl⟩, fun p x n hp => ⟨x, hC.sc.1 hp⟩⟩
   have yk : YKeep σ σ' := ⟨fun p x hp => let ⟨y, hy, hc⟩ := hC.tcbF hp; ⟨y, hy, hc.yld⟩, fun p x n hp => ⟨x, hC.sc.2 hp, rfl⟩,
@@ -142,29 +142,37 @@ abbrev subSRJ (st : machine.Store S) [L : P1.LawfulStore st] (Z : XSets) (AR : A
 
 set_option maxHeartbeats 16000000 in
 /-- **One alias insert at `J`** (module docstring). -/
-theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.subInsQ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {pp : U64} {rs : Nat} (hpp : Z.th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
-    {ptr rt fa fv : U64} {mm rv : Bool}
+    {ptr rt fa fv : U64} {mm ep rv : Bool}
     (hS : SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
-      (.Frame ptr .Large rt false mm false fa fv) rv s a σ Z.G)
+      (.Frame ptr .Large rt false mm ep fa fv) rv s a σ Z.G)
     (hal : ptr.val % 2 ^ 21 = 0)
     {dp : U64} {r : Nat} (hdp : Z.th dp = some (.cnode r)) (hr : r < 64) {k : Nat} (hk : k < 2 ^ r)
     (hdst : capAt (L.mem s) (slotAddr dp.bv (BitVec.ofNat 64 k)) = ok .Null)
     {q vm : U64} (hq1 : ptr.val ≤ q.val) (hq2 : q.val + 4096 ≤ ptr.val + 2 ^ 21) (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3)
-    (hqal : q.val % 4096 = 0) (hDLc : DestCap Z.th (L.mem s) dp) :
+    (hqal : q.val % 4096 = 0) (hDLc : DestCap Z.th (L.mem s) dp)
+    {Q : MdbGhost → S → Fl4Spec.State Unit → Prop}
+    (hQ : ∀ {s' σ' G'}, JAtZB (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac Lst D s' a σ' →
+      P1.WritesIn st s s' (InSlot Z.th) → Vs.VsSlotsT Z.th (L.mem s) (L.mem s') →
+      Ipc.CnK σ σ' → MdbStep (L.mem s) Z.G (L.mem s') G' →
+      (∀ y, IsSlot Z.th y → y ≠ slotAddr dp.bv (BitVec.ofNat 64 k) →
+        capV (L.mem s') y = capV (L.mem s) y) →
+      capV (L.mem s') (slotAddr dp.bv (BitVec.ofNat 64 k)) = .Frame q .Small vm false false false 0#u64 0#u64 →
+      (∀ n, n < tcbSlots → ∀ t, Z.th t = some .tcb →
+        capAt (L.mem s') (slotOf t n) = capAt (L.mem s) (slotOf t n)) →
+      Q G' s' σ') :
     cdt.insert st s (.Frame q .Small vm false false false 0#u64 0#u64) (cslotAddr (pp.bv, idx))
       (slotAddr dp.bv (BitVec.ofNat 64 k)) ⦃ s' => ∃ σ',
         Fl4Spec.capInsert (Z := Unit) (absCap (.Frame q .Small vm false false false 0#u64 0#u64)) (pp.bv, idx)
           (dp.bv, Fl4Spec.natToCref r k) σ = ({((), σ')}, False) ∧
         SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
-          (.Frame ptr .Large rt false mm false fa fv) rv s' a σ'
+          (.Frame ptr .Large rt false mm ep fa fv) rv s' a σ'
           (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
         L.ksb s' = L.ksb s ∧
         MdbStep (L.mem s) Z.G (L.mem s') (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
         (∀ y, IsSlot Z.th y → y ≠ slotAddr dp.bv (BitVec.ofNat 64 k) → capAt (L.mem s') y = capAt (L.mem s) y) ∧
-        ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-          JAtZ (L := L) arI AR (Z.mv (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) Z.vs)
-            H Cs Ac' Lst' D' s' a σ' ⦄ := by
+        Q (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) s' σ' ⦄ := by
   have hDL : DestLive Z.th (L.mem s) (L.ksb s) dp := Or.inl hDLc
   have hX := J.xtop
   obtain ⟨hPl, ⟨hSt, hV, hM, hC, hI⟩, hFI, -, hMO, -, -⟩ := hX.rel
@@ -172,7 +180,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
   set src := cslotAddr (pp.bv, idx) with hsrcdef
   set dest := slotAddr dp.bv (BitVec.ofNat 64 k) with hdestdef
   set c : capability.Cap := .Frame q .Small vm false false false 0#u64 0#u64 with hcdef
-  set srcC : capability.Cap := .Frame ptr .Large rt false mm false fa fv with hsrcCdef
+  set srcC : capability.Cap := .Frame ptr .Large rt false mm ep fa fv with hsrcCdef
   have hcap := hS.cap
   have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
   have hs : IsSlot Z.th src := hAs.isSlot
@@ -188,7 +196,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
   have hdnm : dest ∉ Z.G.chains.flatten := by
     intro h; obtain ⟨-, c0, h0, hn⟩ := (hM.members dest).1 h
     rw [hdst] at h0; exact hn (eq_of_ok_eq h0).symm
-  refine WP.spec_mono (WP.spec_and (Vs.sub_step (L := L) (Vs.vsSubHyps_top (st := st) (L := L)) hTP.pl hTP.pt hpp
+  refine WP.spec_mono (WP.spec_and (Vs.sub_stepMap (L := L) (Vs.vsSubHyps_top (st := st) (L := L)) hTP.pl hTP.pt hpp
       hidx s a σ Z.G hTP.vs hTP.vo hTP.po hS hal hdp hr hk hdst hq1 hq2 hvm hqal)
     (WP.spec_and (Vs.insert_trace hPl s Z.G hM hsm hd hdnm hcap c he)
       (insert_delinv_imp hPl s Z.G hM hsm hd hdnm hcap c he (by simp [hcdef]) rfl))) ?_
@@ -238,9 +246,11 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
     · left; rw [← capInsert_orig (absCap c) _ _ σ ((), σ') hmem sl e]; exact h
   have hgp : σ'.archState.x64GlobalPml4 = σ.archState.x64GlobalPml4 := by
     have e := congrArg (fun z => z.archState.x64GlobalPml4) hcn.1; exact e
-  have hutc := J.ins_utc arI (G' := G') hdp hlen (by rw [hdest']; exact hcapV) (by rw [hdest']; exact hdst)
+  have hAd : AbsSlot Z.th (dp.bv, Fl4Spec.natToCref r k) := ⟨dp, rfl, Or.inl (by rw [hlen]; exact hdp)⟩
+  have hutc := J.ins_utcG arI (G' := G') hAd (by rw [hdest']; exact hcapV) (by rw [hdest']; exact hdst)
     (by rw [hdest']; exact hnu) hw (capInsert_cdt (absCap c) _ _ σ _ hmem)
-    (fun sl e => capInsert_orig (absCap c) _ _ σ ((), σ') hmem sl e) hgp hS'.M hDL
+    (fun sl e => capInsert_orig (absCap c) _ _ σ ((), σ') hmem sl e) hgp hS'.M
+    (fun _ _ _ _ _ hsl hcv hdv hnc => J.live_slot arI hsl hcv hdv hnc ⟨dp, r, rfl, hdp, hlen, hDL⟩)
   have hjc := J.jcov_cover hw.1 hS'.M hCK hUK
     (fun q hq => J.deadP_slot hX1' hcn hkcT hw (J.jcov.dead q hq))
     (J.idleW_keep hX1'.fin.1.1.1 (CnStep.of_cnK hcn).idle (CnStep.of_cnK hcn).isc)
@@ -254,7 +264,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
     rw [capAt_capV, capAt_capV] at e
     rw [cslot_tcb3, eq_of_ok_eq e, ← cslot_tcb3]; exact hJ.fh t ht
   -- the alias's objects: inside the large frame's range
-  obtain ⟨bs, ts⟩ := frame_range ptr .Large rt false mm fa fv false
+  obtain ⟨bs, ts⟩ := frame_range ptr .Large rt false mm fa fv ep
   obtain ⟨bc, tc⟩ := frame_range q .Small vm false false 0#u64 0#u64 false
   have hmL : (maskF (fbitsF .Large)).val = 2 ^ 21 - 1 := by
     rw [maskF_val (by rw [fbitsF_val]; decide), fbitsF_val]; rfl
@@ -267,7 +277,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
   have tcv : topF c = q.val + 4095 := by
     rw [tc]; simp [core.num.U64.wrapping_add_val_eq, U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits, hmS]
     omega
-  have tsv' : topF (.Frame ptr .Large rt false mm false fa fv) = ptr.val + 2 ^ 21 - 1 := tsv
+  have tsv' : topF (.Frame ptr .Large rt false mm ep fa fv) = ptr.val + 2 ^ 21 - 1 := tsv
   have tcv' : topF (.Frame q .Small vm false false false 0#u64 0#u64) = q.val + 4095 := tcv
   have hTKH : TypedKeptH Z.th H (Sched.idleScW (L := L) s) (L.mem s) (L.mem s') := by
     intro y hy
@@ -275,7 +285,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
     · right; right
       rw [e, hdc]
       obtain ⟨Tr, Cq, hJ⟩ := J.jpl
-      have hob : FrApartH H (.Frame ptr .Large rt false mm false fa fv) := by
+      have hob : FrApartH H (.Frame ptr .Large rt false mm ep fa fv) := by
         have h := hJ.cobj src hs; rw [capV_of_capAt hcap] at h; exact h
       refine ⟨⟨fun _ _ _ _ _ _ e => (by rw [hcdef] at e; cases e), fun _ _ _ _ e => (by rw [hcdef] at e; cases e),
         fun _ _ e => (by rw [hcdef] at e; cases e)⟩, ?_⟩
@@ -293,7 +303,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
       have h0 := h src hs
       rw [capV_of_capAt hcap] at h0
       rw [hdc]
-      exact (vcap_alias (h0.ok_of fun _ _ _ => ⟨by simp [hsrcCdef], by simp [hsrcCdef], by simp [hsrcCdef], by simp [hsrcCdef]⟩) hq1 hq2 hqal).toW)
+      exact (vcap_aliasMap (h0.ok_of fun _ _ _ => ⟨by simp [hsrcCdef], by simp [hsrcCdef], by simp [hsrcCdef], by simp [hsrcCdef]⟩) hq1 hq2 hqal).toW)
       (fun y _ e U h => by
         subst e
         have h0 := h src hs
@@ -311,7 +321,7 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
     by_cases e : y = dest
     · subst e; rw [hdc, hcdef] at h; cases h
     · exact ⟨y, hy, by rw [← hcapV y hy e]; exact h⟩
-  have hLv' := LiveDN.wstepC J J.live hX1' (fun p hp => R.jcov.dead p (J.zD p hp)) hcn.idle hw
+  have hLv' := LiveDN.wstepCB J J.live hX1' (fun p hp => R.jcov.dead p (J.zD p hp)) hcn.idle hw
     [(dp.bv, Fl4Spec.natToCref r k)]
     (fun sl hsl => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hsl
@@ -328,15 +338,47 @@ theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L
     (fun y0 hy0 hn => by
       have e : y0 ≠ dest := fun e => hn (by rw [e]; exact hn0)
       exact ⟨y0, hy0, by rw [hcapV y0 hy0 e]; exact hn, by rw [hcapV y0 hy0 e]⟩)
-  exact ⟨σ', hci, hS', hks, hMS, hoth, Ac, Lst, D,
-    J.cs_frameV (hvn := J.vsShr hX1' hw.1
+  have B' := J.cs_frameV (hvn := J.vsShr hX1' hw.1
         (Vs.VsKeep.of_nokey (W := (· = dest)) (fun y hy hn => hcapV y hy hn)
           (fun y _ e => by subst e; rw [hn0]; rfl) (fun y _ e => by subst e; rw [hdc, hcdef]; rfl))
         (Vs.ArchShr.of_objCn hcn.2 (by have e := congrArg Fl4Spec.AbstractState.archState hcn.1; exact e)))
       hw.1 hX1' (KBack.of_keepCT hkcT)
-      (J.bfK (J.slot2Fr hkcT hX1'.rel.2.1.1 fun q hq => Or.inl (hTS 2 (by decide) q hq)) hvT) hJC R (J.vsc.step hvT) (J.ext.step hvT (J.vkeep_slot hw))
+      (J.bfK (J.slot2Fr hkcT hX1'.rel.2.1.1 fun q hq => Or.inl (hTS 2 (by decide) q hq)) hvT) hJC R (J.vsc.step hvT)
       hLv' (fun p hp => J.zD p (ZTcb.of_zombies hZf hp)) (J.carry.of_objCn hkcT)
-      (devFrom_kept J.mdbL hS'.M J.ut hUK) (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hw.1 (ArchFwd.of_objCn hkcT)) (ArchFwd.of_objCn hkcT)⟩
+      (devFrom_kept J.mdbL hS'.M J.ut hUK) (J.carry.vsStep rfl hvT subset_rfl subset_rfl subset_rfl subset_rfl rfl hw.1 (ArchFwd.of_objCn hkcT)) (ArchFwd.of_objCn hkcT)
+  exact ⟨σ', hci, hS', hks, hMS, hoth, hQ B' hw hvT hcn hMS hcapV hdc hTS⟩
+
+set_option maxHeartbeats 4000000 in
+/-- Insert one alias from a native frame. -/
+theorem JAtZ.subInsJ {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {pp : U64} {rs : Nat} (hpp : Z.th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
+    {ptr rt fa fv : U64} {mm rv : Bool}
+    (hS : SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+      (.Frame ptr .Large rt false mm false fa fv) rv s a σ Z.G)
+    (hal : ptr.val % 2 ^ 21 = 0)
+    {dp : U64} {r : Nat} (hdp : Z.th dp = some (.cnode r)) (hr : r < 64) {k : Nat} (hk : k < 2 ^ r)
+    (hdst : capAt (L.mem s) (slotAddr dp.bv (BitVec.ofNat 64 k)) = ok .Null)
+    {q vm : U64} (hq1 : ptr.val ≤ q.val) (hq2 : q.val + 4096 ≤ ptr.val + 2 ^ 21) (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3)
+    (hqal : q.val % 4096 = 0) (hDLc : DestCap Z.th (L.mem s) dp) :
+    cdt.insert st s (.Frame q .Small vm false false false 0#u64 0#u64) (cslotAddr (pp.bv, idx))
+      (slotAddr dp.bv (BitVec.ofNat 64 k)) ⦃ s' => ∃ σ',
+        Fl4Spec.capInsert (Z := Unit) (absCap (.Frame q .Small vm false false false 0#u64 0#u64)) (pp.bv, idx)
+          (dp.bv, Fl4Spec.natToCref r k) σ = ({((), σ')}, False) ∧
+        SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+          (.Frame ptr .Large rt false mm false fa fv) rv s' a σ'
+          (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
+        L.ksb s' = L.ksb s ∧
+        MdbStep (L.mem s) Z.G (L.mem s') (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
+        (∀ y, IsSlot Z.th y → y ≠ slotAddr dp.bv (BitVec.ofNat 64 k) → capAt (L.mem s') y = capAt (L.mem s) y) ∧
+        ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+          JAtZ (L := L) arI AR (Z.mv (insG Z.G (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) Z.vs)
+            H Cs Ac' Lst' D' s' a σ' ⦄ := by
+  refine J.toB.subInsQ hpp hidx hS hal hdp hr hk hdst hq1 hq2 hvm hqal hDLc
+    (Q := fun G' s' σ' => ∃ Ac' Lst' D',
+      JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' s' a σ') ?_
+  intro s' σ' G' B' hw hvT _ _ _ _ _
+  exact ⟨Ac, Lst, D, B'.toJAtZ (J.ext.step hvT (J.vkeep_slot hw))⟩
+
 
 end
 
@@ -418,27 +460,44 @@ set_option maxHeartbeats 8000000 in
 /-- **The alias loop at `J`** (VsSubRel's `insert_subframes_rel`, each
 insert by `JAtZ.subInsJ`; the destination's CNode stays live: its naming
 cap is in no destination slot, those held nothing). -/
-theorem insert_subframesJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {Lst : U64 → List U64}
-    {D : Set U64} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem insert_subframesQ {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    {Q : MdbGhost → S → Fl4Spec.State Unit → Prop} (hQ : Q Z.G s σ)
     {pp : U64} {rs : Nat} (hpp : Z.th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
-    {ptr rt fa fv : U64} {mm rv : Bool}
+    {ptr rt fa fv : U64} {mm ep rv : Bool}
     (hS : SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
-      (.Frame ptr .Large rt false mm false fa fv) rv s a σ Z.G)
+      (.Frame ptr .Large rt false mm ep fa fv) rv s a σ Z.G)
     (hal : ptr.val % 2 ^ 21 = 0)
     {dp : U64} {r : Nat} (hdp : Z.th dp = some (.cnode r)) (hr : r < 64) {first count base vm : U64}
     (hfc : first.val + count.val ≤ 2 ^ r) (hb1 : ptr.val ≤ base.val) (hb2 : base.val + count.val * 4096 ≤ ptr.val + 2 ^ 21)
     (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3) (hbal : base.val % 4096 = 0)
     (hempty : ∀ j : Nat, first.val ≤ j → j < first.val + count.val →
       capAt (L.mem s) (slotAddr dp.bv (BitVec.ofNat 64 j)) = ok .Null)
-    (hDL : DestCap Z.th (L.mem s) dp) :
+    (hDL : DestCap Z.th (L.mem s) dp)
+    (hAdd : ∀ {si σi Gi k q}, Q Gi si σi →
+      SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+        (.Frame ptr .Large rt false mm ep fa fv) rv si a σi Gi →
+      k < 2 ^ r → capAt (L.mem si) (slotAddr dp.bv (BitVec.ofNat 64 k)) = ok .Null →
+      ptr.val ≤ q.val → q.val + 4096 ≤ ptr.val + 2 ^ 21 → q.val % 4096 = 0 →
+      DestCap Z.th (L.mem si) dp →
+      cdt.insert st si (.Frame q .Small vm false false false 0#u64 0#u64) (cslotAddr (pp.bv, idx))
+        (slotAddr dp.bv (BitVec.ofNat 64 k)) ⦃ s' => ∃ σ',
+          Fl4Spec.capInsert (Z := Unit) (absCap (.Frame q .Small vm false false false 0#u64 0#u64))
+            (pp.bv, idx) (dp.bv, Fl4Spec.natToCref r k) σi = ({((), σ')}, False) ∧
+          SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+            (.Frame ptr .Large rt false mm ep fa fv) rv s' a σ'
+            (insG Gi (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
+          L.ksb s' = L.ksb si ∧
+          MdbStep (L.mem si) Gi (L.mem s') (insG Gi (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) ∧
+          (∀ y, IsSlot Z.th y → y ≠ slotAddr dp.bv (BitVec.ofNat 64 k) →
+            capAt (L.mem s') y = capAt (L.mem si) y) ∧
+          Q (insG Gi (cslotAddr (pp.bv, idx)) (slotAddr dp.bv (BitVec.ofNat 64 k)) rv) s' σ' ⦄) :
     vspace.insert_subframes st s (cslotAddr (pp.bv, idx)) dp first base count vm ⦃ s' => ∃ σ' G',
       Fl4Spec.NonDet.mapMx (subIns (pp.bv, idx) base.bv (vmRightsOf vm)) (subList dp r first.val count.val) σ =
         ({((), σ')}, False) ∧
       SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
-        (.Frame ptr .Large rt false mm false fa fv) rv s' a σ' G' ∧
+        (.Frame ptr .Large rt false mm ep fa fv) rv s' a σ' G' ∧
       L.ksb s' = L.ksb s ∧ MdbStep (L.mem s) Z.G (L.mem s') G' ∧
-      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' s' a σ' ⦄ := by
+      Q G' s' σ' ⦄ := by
   have hfit : ptr.val + 2 ^ 21 ≤ 2 ^ 64 := by have : ptr.val < 2 ^ 64 := ptr.hBounds; omega
   have hPl : Placed Z.th := hS.sr.2.pl
   set Lst0 := subList dp r first.val count.val with hLst
@@ -447,16 +506,15 @@ theorem insert_subframesJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U6
   apply loop.spec_decr_nat (measure := fun x : S × U64 => count.val - x.2.val)
     (inv := fun x : S × U64 => x.2.val ≤ count.val ∧ ∃ σi Gi,
       SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
-        (.Frame ptr .Large rt false mm false fa fv) rv x.1 a σi Gi ∧
+        (.Frame ptr .Large rt false mm ep fa fv) rv x.1 a σi Gi ∧
       MdbStep (L.mem s) Z.G (L.mem x.1) Gi ∧ L.ksb x.1 = L.ksb s ∧
       (∀ j : Nat, first.val + x.2.val ≤ j → j < first.val + count.val →
         capAt (L.mem x.1) (slotAddr dp.bv (BitVec.ofNat 64 j)) = ok .Null) ∧
       (∀ σf, Fl4Spec.NonDet.mapMx g (Lst0.drop x.2.val) σi = ({((), σf)}, False) →
         Fl4Spec.NonDet.mapMx g Lst0 σ = ({((), σf)}, False)) ∧
-      (∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Gi Z.vs) H Cs Ac' Lst' D' x.1 a σi) ∧
+      Q Gi x.1 σi ∧
       DestCap Z.th (L.mem x.1) dp)
-  · rintro ⟨si, i⟩ ⟨hic, σi, Gi, hSi, hMSi, hksi, hemp, hcont, ⟨Aci, Lsti, Di, Ji⟩, hDLi⟩
+  · rintro ⟨si, i⟩ ⟨hic, σi, Gi, hSi, hMSi, hksi, hemp, hcont, hQi, hDLi⟩
     unfold vspace.insert_subframes_loop.body
     simp only at hic hksi hemp hcont hDLi ⊢
     by_cases hlt : i < count
@@ -481,15 +539,15 @@ theorem insert_subframesJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U6
         simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits, hi1v]; omega
       rw [hfiv]
       have hnull := hemp (first.val + i.val) (by omega) (by omega)
-      refine WP.spec_bind (JAtZ.subInsJ (Z := Z.mv Gi Z.vs) Ji hpp hidx hSi hal hdp hr hk2 hnull
+      refine WP.spec_bind (hAdd hQi hSi hk2 hnull
         (q := core.num.U64.wrapping_add base i1) (by rw [hqv]; omega) (by
           rw [hqv]; have := Nat.mul_le_mul_right 4096 (show i.val + 1 ≤ count.val by omega)
-          rw [Nat.add_mul] at this; omega) hvm (by rw [hqv]; omega) hDLi) ?_
-      rintro s2 ⟨σ2, hci, hS2, hks2, hMS2, hoth, Ac2, Lst2, D2, J2⟩
+          rw [Nat.add_mul] at this; omega) (by rw [hqv]; omega) hDLi) ?_
+      rintro s2 ⟨σ2, hci, hS2, hks2, hMS2, hoth, hQ2⟩
       step as ⟨i4, hi4⟩
       have hi4v : i4.val = i.val + 1 := by simpa using hi4
       refine ⟨by omega, ⟨σ2, _, hS2, hMSi.trans hMS2, hks2.trans hksi, fun j h1 h2 => ?_, fun σf hf => hcont σf ?_,
-        ⟨Ac2, Lst2, D2, J2⟩, ?_⟩, by omega⟩
+        hQ2, ?_⟩, by omega⟩
       · have hne : slotAddr dp.bv (BitVec.ofNat 64 j) ≠ slotAddr dp.bv (BitVec.ofNat 64 (first.val + i.val)) := by
           intro e
           have hj : IsSlotAt Z.th dp j := Or.inl ⟨r, hdp, by omega⟩
@@ -518,12 +576,38 @@ theorem insert_subframesJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U6
       have hic' : i.val = count.val := by
         have : ¬ i.val < count.val := hlt
         omega
-      refine (WP.spec_ok _).2 ⟨σi, Gi, hcont σi ?_, hSi, hksi, hMSi, Aci, Lsti, Di, Ji⟩
+      refine (WP.spec_ok _).2 ⟨σi, Gi, hcont σi ?_, hSi, hksi, hMSi, hQi⟩
       rw [hic', subList_drop_all]; rfl
   · refine ⟨by simp, σ, Z.G, hS, MdbStep.refl hS.M, rfl, fun j h1 h2 => hempty j (by simpa using h1) h2,
-      fun σf hf => ?_, ⟨Ac, Lst, D, ?_⟩, hDL⟩
-    · simpa using hf
-    · exact J
+      fun σf hf => ?_, hQ, hDL⟩
+    simpa using hf
+
+/-- The alias loop at the native joint relation. -/
+theorem insert_subframesJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {Lst : U64 → List U64}
+    {D : Set U64} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {pp : U64} {rs : Nat} (hpp : Z.th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
+    {ptr rt fa fv : U64} {mm rv : Bool}
+    (hS : SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+      (.Frame ptr .Large rt false mm false fa fv) rv s a σ Z.G)
+    (hal : ptr.val % 2 ^ 21 = 0)
+    {dp : U64} {r : Nat} (hdp : Z.th dp = some (.cnode r)) (hr : r < 64) {first count base vm : U64}
+    (hfc : first.val + count.val ≤ 2 ^ r) (hb1 : ptr.val ≤ base.val) (hb2 : base.val + count.val * 4096 ≤ ptr.val + 2 ^ 21)
+    (hvm : 1 ≤ vm.val ∧ vm.val ≤ 3) (hbal : base.val % 4096 = 0)
+    (hempty : ∀ j : Nat, first.val ≤ j → j < first.val + count.val →
+      capAt (L.mem s) (slotAddr dp.bv (BitVec.ofNat 64 j)) = ok .Null)
+    (hDL : DestCap Z.th (L.mem s) dp) :
+    vspace.insert_subframes st s (cslotAddr (pp.bv, idx)) dp first base count vm ⦃ s' => ∃ σ' G',
+      Fl4Spec.NonDet.mapMx (subIns (pp.bv, idx) base.bv (vmRightsOf vm)) (subList dp r first.val count.val) σ =
+        ({((), σ')}, False) ∧
+      SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+        (.Frame ptr .Large rt false mm false fa fv) rv s' a σ' G' ∧
+      L.ksb s' = L.ksb s ∧ MdbStep (L.mem s) Z.G (L.mem s') G' ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+        JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' s' a σ' ⦄ := by
+  refine insert_subframesQ (Z := Z) ⟨Ac, Lst, D, J⟩ hpp hidx hS hal hdp hr hfc hb1 hb2 hvm hbal hempty hDL ?_
+  rintro si σi Gi k q ⟨Aci, Lsti, Di, Ji⟩ hSi hk hn hq1 hq2 hqa hDLi
+  exact JAtZ.subInsJ (Z := Z.mv Gi Z.vs) Ji hpp hidx hSi hal hdp hr hk hn hq1 hq2 hvm hqa hDLi
+
 
 end
 
@@ -541,45 +625,65 @@ set_option maxHeartbeats 8000000 in
 `insert_subframesJ`, the destination's CNode live by `subframe_dest_live`):
 an error with the states unchanged, or the spec's single invocation after
 the restart, its single outcome at `JAtZ`. -/
-theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {Lst : U64 → List U64}
-    {D : Set U64} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
+theorem derive_subframeQ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {Lst : U64 → List U64}
+    {D : Set U64} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {pp : U64} {rs : Nat} (hpp : Z.th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
-    {ptr rt fa fv : U64} {sz : capability.FrameSize} {dev mm : Bool}
-    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Frame ptr sz rt dev mm false fa fv))
+    {ptr rt fa fv : U64} {sz : capability.FrameSize} {dev mm ep : Bool}
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Frame ptr sz rt dev mm ep fa fv))
     (hno : sz = .Large → dev = false → ∀ x ∈ Z.G.chains.flatten, physF (capV (L.mem s) x) = true →
-      Disj (capV (L.mem s) x) (.Frame ptr sz rt dev mm false fa fv) ∨
+      Disj (capV (L.mem s) x) (.Frame ptr sz rt dev mm ep fa fv) ∨
       (isFrame (capV (L.mem s) x) = true ∧ revOf (L.mem s) x = false) ∨
-      Within (.Frame ptr sz rt dev mm false fa fv) (capV (L.mem s) x))
+      Within (.Frame ptr sz rt dev mm ep fa fv) (capV (L.mem s) x))
     (hVC : VsCapsW Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.mem s) Z.G)
     (ct : U64) (hct : sched.cur_thread st s = ok ct)
     (length buf : U64) (args : List U64) (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
     (ex : Array obj.Slot 3#usize) {y : obj.Slot} (hex0 : vspace.extra ex 0#usize = ok (some y)) (hy : IsSlot Z.th y)
     {nc : capability.Cap} (hcy : capAt (L.mem s) y = ok nc) {nc' : Fl4Spec.Cap} (hnr : CapRel nc nc')
-    (hnv : CapValid Z.th nc) (nsl : Fl4Spec.CslotPtr) (rest : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) :
-    vspace.derive_subframe st arI s a length (cslotAddr (pp.bv, idx)) (.Frame ptr sz rt dev mm false fa fv) buf ex ⦃ res =>
+    (hnv : CapValid Z.th nc) (nsl : Fl4Spec.CslotPtr) (rest : List (Fl4Spec.Cap × Fl4Spec.CslotPtr))
+    {Q : MdbGhost → S → Fl4Spec.State Unit → Prop}
+    (hRestart : ∃ s1 σ1, Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      sched.set_thread_state st s ct sched.TS_RESTART = ok s1 ∧ Q Z.G s1 σ1)
+    (hBase : ∀ {s1 σ1 G1}, Q G1 s1 σ1 → ∃ Ac1 Lst1 D1,
+      JAtZB (L := L) arI AR (Z.mv G1 Z.vs) H Cs Ac1 Lst1 D1 s1 a σ1)
+    (hAlias : ∀ {s1 σ1},
+      Q Z.G s1 σ1 →
+      SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
+        (.Frame ptr .Large rt false mm ep fa fv) (revOf (L.mem s) (cslotAddr (pp.bv, idx))) s1 a σ1 Z.G →
+      ptr.val % 2 ^ 21 = 0 →
+      ∀ {dp : U64} {r : Nat}, Z.th dp = some (.cnode r) → r < 64 →
+      ∀ {first count base vm : U64}, first.val + count.val ≤ 2 ^ r → ptr.val ≤ base.val →
+        base.val + count.val * 4096 ≤ ptr.val + 2 ^ 21 → (1 ≤ vm.val ∧ vm.val ≤ 3) →
+        base.val % 4096 = 0 →
+        (∀ j : Nat, first.val ≤ j → j < first.val + count.val →
+          capAt (L.mem s1) (slotAddr dp.bv (BitVec.ofNat 64 j)) = ok .Null) →
+        DestCap Z.th (L.mem s1) dp →
+        vspace.insert_subframes st s1 (cslotAddr (pp.bv, idx)) dp first base count vm ⦃ s' => ∃ σ' G',
+          Fl4Spec.NonDet.mapMx (subIns (pp.bv, idx) base.bv (vmRightsOf vm)) (subList dp r first.val count.val) σ1 =
+            ({((), σ')}, False) ∧ Q G' s' σ' ⦄) :
+    vspace.derive_subframe st arI s a length (cslotAddr (pp.bv, idx)) (.Frame ptr sz rt dev mm ep fa fv) buf ex ⦃ res =>
       (∃ e e', res.1 = .Err e ∧ SysErrRel e e' ∧
         ExceptT.run (Fl4Spec.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) (pp.bv, idx)
-          (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then .vmVSpaceMap else .vmNoMap) (frameSizeOf sz)
+          (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then (if ep then .vmEptMap else .vmVSpaceMap) else .vmNoMap) (frameSizeOf sz)
             (if mm then some (fa.bv, fv.bv) else none)) ((nc', nsl) :: rest)) σ = ({(.error e', σ)}, False) ∧
         res.2.1 = s ∧ res.2.2 = a) ∨
       (res.1 = .Ok () ∧ res.2.2 = a ∧ ∃ iv,
         ExceptT.run (Fl4Spec.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) (pp.bv, idx)
-          (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then .vmVSpaceMap else .vmNoMap) (frameSizeOf sz)
+          (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then (if ep then .vmEptMap else .vmVSpaceMap) else .vmNoMap) (frameSizeOf sz)
             (if mm then some (fa.bv, fv.bv) else none)) ((nc', nsl) :: rest)) σ = ({(.ok iv, σ)}, False) ∧
         ∃ σ', (Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart >>= fun _ =>
           Fl4Spec.performDeriveSubframe iv) σ = ({((), σ')}, False) ∧
-        ∃ (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-          JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' res.2.1 a σ') ⦄ := by
+        ∃ G', Q G' res.2.1 σ') ⦄ := by
   have hX := J.xtop
   obtain ⟨hPl, ⟨hSt, hSV, hM, hC, hI⟩, hFI, -, hMO, -, -⟩ := hX.rel
   have hU : UtInv (L.mem s) Z.G := J.ut
   have hFR : Vs.FrameInv (L.mem s) Z.G := hMO.1.1
-  obtain ⟨hcur, htcb⟩ := J.ctTcb arI hct
+  have htcb := (J.xtop.curTcb (J.curEq hct).1).1
   have hact := J.kern.act
-  obtain ⟨s1, σ1, x1, -, hst1, -, -, -, -, -, -, hs1, Ac1, Lst1, D1, J1⟩ := J.restartJ hni hct
+  obtain ⟨s1, σ1, hst1, hs1, hQ1⟩ := hRestart
+  obtain ⟨_, _, _, J1⟩ := hBase hQ1
   generalize hD : ExceptT.run (Fl4Spec.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) (pp.bv, idx)
-    (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then .vmVSpaceMap else .vmNoMap) (frameSizeOf sz)
+    (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then (if ep then .vmEptMap else .vmVSpaceMap) else .vmNoMap) (frameSizeOf sz)
       (if mm then some (fa.bv, fv.bv) else none)) ((nc', nsl) :: rest)) σ = DD
   obtain ⟨cS, aS, hcS, hcaS, -⟩ := hSt.slot_cap (Z := Unit) (sl := (pp.bv, idx)) (p := pp) rfl
     (by simpa [hidx] using hpp)
@@ -597,7 +701,7 @@ theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64
     exact decodeSub_trunc (Or.inr (by rw [List.length_map, ← hlen]; scalar_tac)) _ _ σ
   rw [if_pos hl6]
   have hill : (∀ p r mt mp, (Fl4Spec.ArchCap.pageCap dev ptr.bv (vmRightsOf rt)
-      (if mm then .vmVSpaceMap else .vmNoMap) (frameSizeOf sz) (if mm then some (fa.bv, fv.bv) else none)) ≠
+      (if mm then (if ep then .vmEptMap else .vmVSpaceMap) else .vmNoMap) (frameSizeOf sz) (if mm then some (fa.bv, fv.bv) else none)) ≠
       .pageCap false p r mt .x64LargePage mp) → DD = ({(.error .illegalOperation, σ)}, False) := fun h => by
     rw [← hD]; exact decodeSub_illegal (by simp) (by rw [List.length_map, ← hlen]; scalar_tac) _ h σ
   cases sz <;> cases dev
@@ -719,7 +823,7 @@ theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64
     have hAs : AbsSlot Z.th (pp.bv, idx) := ⟨pp, rfl, Or.inl (by simpa [hidx] using hpp)⟩
     have hs : IsSlot Z.th (cslotAddr (pp.bv, idx)) := hAs.isSlot
     have hSub1 : SubRel st Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (subSRJ st Z AR) (cslotAddr (pp.bv, idx))
-        (.Frame ptr .Large rt false mm false fa fv) (revOf (L.mem s) (cslotAddr (pp.bv, idx))) s1 a σ1 Z.G :=
+        (.Frame ptr .Large rt false mm ep fa fv) (revOf (L.mem s) (cslotAddr (pp.bv, idx))) s1 a σ1 Z.G :=
       { R := hSt1, V := hSV1, M := hM1, C := hC1, I := hI1, U := UtInv.of_same hM hU hSS
         vs := J1.xtop.fin.2.1, pt := J1.xtop.fin.2.2.1, sr := J1.xtop.fin.1
         cap := by rw [hSS.capAt hs]; exact hcap, rev := hSS.revOf hs
@@ -730,7 +834,7 @@ theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64
         fr := fun w hw q vm h1 h2 hov => by
           have hws := ((hM.members w).1 hw).1
           rw [hSS.capV hws] at hov ⊢
-          rw [(frame_range ptr .Large rt false mm fa fv false).1] at h1 h2
+          rw [(frame_range ptr .Large rt false mm fa fv ep).1] at h1 h2
           exact hfr0' w hw q vm h1 h2 hov
         FR := hFR.of_caps (fun z hz => hSS.capV ((hM.members z).1 hz).1)
         VC := hVC.of_caps (fun z hz => hSS.capV ((hM.members z).1 hz).1) }
@@ -740,11 +844,11 @@ theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64
       calc a4.val * 4096 ≤ (2 ^ 21 - a3.val) / 4096 * 4096 :=
             Nat.mul_le_mul_right 4096 (by rw [← hmxv]; exact hc2')
         _ ≤ 2 ^ 21 - a3.val := Nat.div_mul_le_self _ _
-    refine WP.spec_bind (insert_subframesJ (L := L) J1 hpp hidx hSub1 hal' hdp hr64 hfc (by rw [hbv]; omega)
+    refine WP.spec_bind (hAlias hQ1 hSub1 hal' hdp hr64 hfc (by rw [hbv]; omega)
       (by rw [hbv]; omega) ⟨hm1, hm3⟩ (by rw [hbv]; omega) (fun j h1 h2 => by
         rw [hSS.capAt ⟨dest, j, Or.inl ⟨rr, hdp, by omega⟩, rfl⟩]; exact hemp j h1 h2)
       (hDL.same hSS)) ?_
-    rintro s2 ⟨σ', G', hmap, -, -, -, Ac2, Lst2, D2, J2⟩
+    rintro s2 ⟨σ', G', hmap, hQ2⟩
     have hbase : (core.num.U64.wrapping_add ptr a3).bv = ptr.bv + a3.bv := core.num.U64.wrapping_add_bv_eq _ _
     have hrights : vmRightsOf m = Fl4Spec.maskVmRights (vmRightsOf rt) (Fl4Spec.dataToRights a5.bv) := by
       rw [hmv, rightsW_spec]; rfl
@@ -761,7 +865,50 @@ theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64
             (List.range' a2.val a4.val).map fun i => (dest.bv, Fl4Spec.natToCref rr i)⟩) σ =
         ({((), σ')}, False) := by
       rw [Fl4Proofs.P3.nd_bind_one hst1, hperf]; exact hmap
-    exact (WP.spec_ok _).2 (Or.inr ⟨rfl, rfl, _, hE, σ', hrun2, G', Ac2, Lst2, D2, J2⟩)
+    exact (WP.spec_ok _).2 (Or.inr ⟨rfl, rfl, _, hE, σ', hrun2, G', hQ2⟩)
+
+/-- Derive a subframe from a native frame. -/
+theorem derive_subframeJ {s : S} {a : A} {σ : Fl4Spec.State Unit} {Ac : Set U64} {Lst : U64 → List U64}
+    {D : Set U64} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
+    {pp : U64} {rs : Nat} (hpp : Z.th pp = some (.cnode rs)) {idx : List Bool} (hidx : idx.length = rs)
+    {ptr rt fa fv : U64} {sz : capability.FrameSize} {dev mm : Bool}
+    (hcap : capAt (L.mem s) (cslotAddr (pp.bv, idx)) = ok (.Frame ptr sz rt dev mm false fa fv))
+    (hno : sz = .Large → dev = false → ∀ x ∈ Z.G.chains.flatten, physF (capV (L.mem s) x) = true →
+      Disj (capV (L.mem s) x) (.Frame ptr sz rt dev mm false fa fv) ∨
+      (isFrame (capV (L.mem s) x) = true ∧ revOf (L.mem s) x = false) ∨
+      Within (.Frame ptr sz rt dev mm false fa fv) (capV (L.mem s) x))
+    (hVC : VsCapsW Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.mem s) Z.G)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct)
+    (length buf : U64) (args : List U64) (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (ex : Array obj.Slot 3#usize) {y : obj.Slot} (hex0 : vspace.extra ex 0#usize = ok (some y)) (hy : IsSlot Z.th y)
+    {nc : capability.Cap} (hcy : capAt (L.mem s) y = ok nc) {nc' : Fl4Spec.Cap} (hnr : CapRel nc nc')
+    (hnv : CapValid Z.th nc) (nsl : Fl4Spec.CslotPtr) (rest : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) :
+    vspace.derive_subframe st arI s a length (cslotAddr (pp.bv, idx)) (.Frame ptr sz rt dev mm false fa fv) buf ex ⦃ res =>
+      (∃ e e', res.1 = .Err e ∧ SysErrRel e e' ∧
+        ExceptT.run (Fl4Spec.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) (pp.bv, idx)
+          (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then .vmVSpaceMap else .vmNoMap) (frameSizeOf sz)
+            (if mm then some (fa.bv, fv.bv) else none)) ((nc', nsl) :: rest)) σ = ({(.error e', σ)}, False) ∧
+        res.2.1 = s ∧ res.2.2 = a) ∨
+      (res.1 = .Ok () ∧ res.2.2 = a ∧ ∃ iv,
+        ExceptT.run (Fl4Spec.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) (pp.bv, idx)
+          (.pageCap dev ptr.bv (vmRightsOf rt) (if mm then .vmVSpaceMap else .vmNoMap) (frameSizeOf sz)
+            (if mm then some (fa.bv, fv.bv) else none)) ((nc', nsl) :: rest)) σ = ({(.ok iv, σ)}, False) ∧
+        ∃ σ', (Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart >>= fun _ =>
+          Fl4Spec.performDeriveSubframe iv) σ = ({((), σ')}, False) ∧
+        ∃ (G' : MdbGhost) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+          JAtZ (L := L) arI AR (Z.mv G' Z.vs) H Cs Ac' Lst' D' res.2.1 a σ') ⦄ := by
+  let Q := fun G s' σ' => ∃ Ac' Lst' D', JAtZ (L := L) arI AR (Z.mv G Z.vs) H Cs Ac' Lst' D' s' a σ'
+  obtain ⟨s1, σ1, -, -, hst1, -, -, -, -, -, -, hs1, Ac1, Lst1, D1, J1⟩ := J.restartJ hni hct
+  refine derive_subframeQ arI J.toB hpp hidx hcap hno hVC ct hct length buf args hlen hargs ex hex0 hy hcy hnr hnv
+    nsl rest (Q := Q) ⟨s1, σ1, hst1, hs1, Ac1, Lst1, D1, J1⟩ ?_ ?_
+  · rintro _ _ _ ⟨Aci, Lsti, Di, Ji⟩
+    exact ⟨Aci, Lsti, Di, Ji.toB⟩
+  · rintro _ _ ⟨Aci, Lsti, Di, Ji⟩ hS hal dp r hdp hr first count base vm hfc hb1 hb2 hvm hbal hemp hDL
+    refine WP.spec_mono (insert_subframesJ (Z := Z) Ji hpp hidx hS hal hdp hr hfc hb1 hb2 hvm hbal hemp hDL) ?_
+    rintro s' ⟨σ', G', hmap, -, -, -, hQ⟩
+    exact ⟨σ', G', hmap, hQ⟩
+
 
 end
 

@@ -42,26 +42,39 @@ set_option maxHeartbeats 4000000 in
 /-- **FL4's `schedule` refines the spec's at `J`** (KENTRY-PLAN.md M7):
 `jat_scheduleF`'s proof with the spec outcome kept: some `Fires σ σ1`, then
 `Fl4Spec.schedule σ1 = {((), σ')}`, with `JAtZB`, `CurInv` and
-`CurRunW` at `σ'` (`XTopJointSchedR.jat_scheduleFR` over `JAtZB`, gen 32: `RJ` dropped, it packs a `JAtZ`). -/
-theorem JAtZB.jat_scheduleFR {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+`CurRunW` at `σ'` (`XTopJointSchedR.jat_scheduleFR` over `JAtZB`, gen 32: `RJ` dropped, it packs a `JAtZ`).
+(mmuAD gen 42b76) Over any fire relation `F` and record `Pf` of the timers' outcome (`hfJ`: `F`, the domain time
+kept, `JAtZB` and `Pf` after `timer.fire`); the post adds the timers' outcome `rf` (`Pf`), the scheduler's native
+footprint from it (`TFoot`) and its spec step (`SchStep`). `jat_scheduleFR` is it at `F := Fires` by `fireJ`.
+(mmuAD gen 42b80) The tail `hTail` also receives FL4's timers' outcome `rf` (`timer.fire s a = ok rf`), `JAtZB` and
+`Pf` at `(rf, σ1)`, so it can be discharged at the actual outcome (VmSchedTail's `kfin_tail_ofB`). -/
+theorem JAtZB.jat_scheduleFRG {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
     (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hd : σ.domainTime ≠ 0) (hnd : Fl4Spec.numDomains = 1)
     (hAT : P0.ArchTotal arI)
     (hVt : ∀ (V1 : XVs) (s1 : S) (a1 : A) (σ1 : Fl4Spec.State Unit) (Ac1 : Set U64) (Lst1 : U64 → List U64)
       (D1 : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s1 a1 σ1 → ∀ t ∈ Z.T,
         Z.th t = some .tcb ∧ ∀ p asid, capAt (L.mem s1) (slotOf t 1) = ok (.Pml4 p true asid) → asid ≠ 0#u64)
-    (hSig : SignalJHypB (L := L) arI AR H Cs)
+    {F : Fl4Spec.State Unit → Fl4Spec.State Unit → Prop} {Pf : S × A → Fl4Spec.State Unit → Prop}
+    (hfJ : timer.fire st arI s a ⦃ r => ∃ σ1 : Fl4Spec.State Unit, F σ σ1 ∧ σ1.domainTime = σ.domainTime ∧
+      (∃ (V1 : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64) (D1 : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 r.1 r.2 σ1) ∧ Pf r σ1 ⦄)
     (hA : ArchSw st arI Z.N Z.T Z.C Z.c)
     (hsni : SniHyp st arI Z.N Z.T Z.C Z.c) (hsend : SendHyp st arI Z.N Z.T Z.C Z.c) (hT : TimeAgree arI)
-    (hTail : sched.schedule st arI s a ⦃ r => ∀ (rf : S × A) σ1 σ' (D1 : Set U64), Fires σ σ1 →
+    (hTail : sched.schedule st arI s a ⦃ r => ∀ (rf : S × A) σ1 σ' (D1 : Set U64), F σ σ1 →
+      timer.fire st arI s a = ok rf →
+      (∃ (V1 : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64) (D2 : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D2 rf.1 rf.2 σ1) → Pf rf σ1 →
       Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False) →
       P1.WritesIn st rf.1 r.1 (KFoot st Z.T Z.N Z.C Z.c rf.1 σ1) →
       SchedRel st Z.N Z.T Z.C Z.c r.1 σ' → Inv σ' → CurInv σ' → ActIdle σ' →
       SchTailHypsR AR Z H D1 r.1 r.2 σ' ⦄) :
-    sched.schedule st arI s a ⦃ r => ∃ (σ1 σ' : Fl4Spec.State Unit), Fires σ σ1 ∧
+    sched.schedule st arI s a ⦃ r => ∃ (σ1 σ' : Fl4Spec.State Unit), F σ σ1 ∧
       Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False) ∧
       (∃ (V' : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ') ∧ CurInv σ' ∧ CurRunW σ' ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ') ∧ CurInv σ' ∧ CurRunW σ' ∧
+      ∃ rf : S × A, Pf rf σ1 ∧ P1.WritesIn st rf.1 r.1 (TFoot st Z.T Z.N Z.C Z.c rf.1 σ1) ∧
+        SchStep (fun _ => False) σ1 σ' ⦄ := by
   have h0Cs : 0#u64 ∈ Cs := J.kern.cs0
   have hX := J.xtop
   have hS := hX.fin.1.1.1
@@ -71,26 +84,26 @@ theorem JAtZB.jat_scheduleFR {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   have hNt : ∀ n ∈ P1.Heap.ntfns H, H n = some .ntfn := fun _ h => h
   have hal : P1.Aligned (L.nodeAt s 0#u64 layout.node.DEBUG_TCBS) :=
     P1.nodeAt_aligned (hq.nodes 0#u64 h0Cs) (by simp) (by simp)
-  have hfire2 : timer.fire st arI s a ⦃ r => ∃ σ1, Fires σ σ1 ∧ SchedRel st Z.N Z.T Z.C Z.c r.1 σ1 ∧
+  have hfire2 : timer.fire st arI s a ⦃ r => ∃ σ1, F σ σ1 ∧ SchedRel st Z.N Z.T Z.C Z.c r.1 σ1 ∧
       NtfnStateRel Z.N Z.T (L.mem r.1) σ1 ∧ NSC Z.N Z.C σ1 ∧ SchedPreW Z.T Z.C σ1 ∧
       ((∃ (V1 : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64) (D1 : Set U64),
         JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 r.1 r.2 σ1) ∧
-        timer.fire st arI s a = ok r ∧ L.ksb r.1 = L.ksb s) ⦄ := by
-    refine WP.spec_mono (P1.spec_eq' (WP.spec_and (J.fireJ hSig) (P1.timer.fire.kw hAT (P1.ibKeep_holds hAT) hNt s a hB J.bufAtJ))) ?_
-    rintro ⟨s1, a1⟩ ⟨hf, ⟨σ1, V1, Ac1, Lst1, D1, h1, hd1, J1⟩, hk⟩
+        timer.fire st arI s a = ok r ∧ L.ksb r.1 = L.ksb s ∧ Pf r σ1) ⦄ := by
+    refine WP.spec_mono (P1.spec_eq' (WP.spec_and hfJ (P1.timer.fire.kw hAT (P1.ibKeep_holds hAT) hNt s a hB J.bufAtJ))) ?_
+    rintro ⟨s1, a1⟩ ⟨hf, ⟨σ1, h1, hd1, ⟨V1, Ac1, Lst1, D1, J1⟩, hPf⟩, hk⟩
     simp only [WP.uncurry'_pair] at hk
     have hd1' : σ1.domainTime ≠ 0 := by rw [hd1]; exact hd
     exact ⟨σ1, h1, J1.xtop.fin.1.1.1, J1.xtop.fin.1.1.2.2.1, J1.nsc, J1.schedPreW hd1',
-      ⟨V1, Ac1, Lst1, D1, J1⟩, hf, hk.1⟩
+      ⟨V1, Ac1, Lst1, D1, J1⟩, hf, hk.1, hPf⟩
   refine WP.spec_mono (WP.spec_and (WP.spec_and (schedule_refinesWP s a σ hS hR J.nsc hnd hfire2 hA hsni hsend hT)
     (P1.sched.schedule.kw hAT (P1.ibKeep_holds hAT) hNt s a hB J.bufAtJ)) (WP.spec_and (P1.sched.schedule.tinv hAT (P1.ibKeep_holds hAT) hNt s a Q R hq hBd hSc hXi hSg J.bufAtJ)
       hTail)) ?_
-  rintro ⟨s', a'⟩ ⟨⟨⟨σ1, σ', hF, hsc, hS', hR', hN', hI', hC', hA', rf, ⟨⟨V1, Ac1, Lst1, D1, J1⟩, hfr, hkf⟩, hw, hrun⟩,
+  rintro ⟨s', a'⟩ ⟨⟨⟨σ1, σ', hF, hsc, hS', hR', hN', hI', hC', hA', rf, ⟨⟨V1, Ac1, Lst1, D1, J1⟩, hfr, hkf, hPf⟩, hw, hrun⟩,
     hkw⟩, ⟨htinv, hRest⟩⟩
   simp only [WP.uncurry'_pair] at hkw htinv
   obtain ⟨rf', hrf', -, hkw⟩ := hkw
   obtain rfl : rf = rf' := by simpa using (hrf'.symm.trans hfr).symm
-  have hTl := hRest rf σ1 σ' D1 hF hsc hw hS' hI' hC' hA'
+  have hTl := hRest rf σ1 σ' D1 hF hfr ⟨V1, Ac1, Lst1, D1, J1⟩ hPf hsc hw hS' hI' hC' hA'
   obtain ⟨⟨Q', R', hq'⟩, hBd', hXi', hSc', -, -, -, -⟩ := htinv
   have hks' : L.ksb s' = L.ksb s := hkw.1.trans hkf
   have hnA : L.nodeAt rf.1 0#u64 layout.node.DEBUG_TCBS = L.nodeAt s 0#u64 layout.node.DEBUG_TCBS :=
@@ -139,7 +152,35 @@ theorem JAtZB.jat_scheduleFR {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   obtain ⟨Lst', J'⟩ := J1.sch_tail hsc hw hS' hR' hN' hI' hC' hA' (RunW.scAndTimer (hr3 J1.curRun) he3)
     (OffOK.scAndTimer ho3 he3) (bsa_schedule J1.bsa hsc) hT2
   exact ⟨σ1, σ', hF, hsc, ⟨V1, Ac, Lst', D1, J'⟩, hC',
-    RunW.scAndTimer (hr3 J1.curRun) he3⟩
+    RunW.scAndTimer (hr3 J1.curRun) he3, rf, hPf, hwT, hK1⟩
+
+/-- **FL4's `schedule` refines the spec's at `J`** (KENTRY-PLAN.md M7; statement of gen 32): `jat_scheduleFRG`
+(mmuAD gen 42b76) at `F := Fires`, the timers by `fireJ` (`SignalJHypB` [J]). -/
+theorem JAtZB.jat_scheduleFR {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hd : σ.domainTime ≠ 0) (hnd : Fl4Spec.numDomains = 1)
+    (hAT : P0.ArchTotal arI)
+    (hVt : ∀ (V1 : XVs) (s1 : S) (a1 : A) (σ1 : Fl4Spec.State Unit) (Ac1 : Set U64) (Lst1 : U64 → List U64)
+      (D1 : Set U64), JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s1 a1 σ1 → ∀ t ∈ Z.T,
+        Z.th t = some .tcb ∧ ∀ p asid, capAt (L.mem s1) (slotOf t 1) = ok (.Pml4 p true asid) → asid ≠ 0#u64)
+    (hSig : SignalJHypB (L := L) arI AR H Cs)
+    (hA : ArchSw st arI Z.N Z.T Z.C Z.c)
+    (hsni : SniHyp st arI Z.N Z.T Z.C Z.c) (hsend : SendHyp st arI Z.N Z.T Z.C Z.c) (hT : TimeAgree arI)
+    (hTail : sched.schedule st arI s a ⦃ r => ∀ (rf : S × A) σ1 σ' (D1 : Set U64), Fires σ σ1 →
+      Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False) →
+      P1.WritesIn st rf.1 r.1 (KFoot st Z.T Z.N Z.C Z.c rf.1 σ1) →
+      SchedRel st Z.N Z.T Z.C Z.c r.1 σ' → Inv σ' → CurInv σ' → ActIdle σ' →
+      SchTailHypsR AR Z H D1 r.1 r.2 σ' ⦄) :
+    sched.schedule st arI s a ⦃ r => ∃ (σ1 σ' : Fl4Spec.State Unit), Fires σ σ1 ∧
+      Fl4Spec.schedule (Z := Unit) σ1 = ({((), σ')}, False) ∧
+      (∃ (V' : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ') ∧ CurInv σ' ∧ CurRunW σ' ⦄ :=
+  WP.spec_mono (J.jat_scheduleFRG (Pf := fun _ _ => True) s a σ hd hnd hAT hVt
+      (WP.spec_mono (J.fireJ hSig) fun _ h => by
+        obtain ⟨σ1, V1, Ac1, Lst1, D1, h1, hd1, J1⟩ := h
+        exact ⟨σ1, h1, hd1, ⟨V1, Ac1, Lst1, D1, J1⟩, trivial⟩) hA hsni hsend hT
+      (WP.spec_mono hTail fun _ h rf σ1 σ' D1 hF _ _ _ => h rf σ1 σ' D1 hF))
+    fun _ ⟨σ1, σ', h1, h2, h3, h4, h5, _⟩ => ⟨σ1, σ', h1, h2, h3, h4, h5⟩
 
 end
 

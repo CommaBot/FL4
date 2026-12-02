@@ -25,6 +25,11 @@ blocked but in no queue, so no `JAtZ` state), and the way back to `JAtZ`.
   the words of `Ω`, `xfer_all`'s `UserOK` for the others), split by `mixS`.
 * `xferStepJ`: the transfer step of the send-to-receiver lemmas, uniform in
   the receive buffer (no cap transferred: `XferNoCap`).
+
+(mmuAD gen 42b67, option (b) step b3) `bufWrites`, `bufRebase`, `bufRebaseX` stated over `JAtZB` in place, each post
+with the native footprint of the buffer words (`NatFoot` from the start to the virtual state, P3/NatFoot; every word
+by XTopJointData's `JAtZB.userWrN`, composed by `JAtZB.natTrans`); the `JAtZ` names are one-line corollaries
+(`JAtZ.toB`, `JAtZB.toJN`), statements unchanged. No named premise.
 -/
 import Fl4Proofs.P3.XTopJointIpcJ
 import Fl4Proofs.P3.BufJ
@@ -702,32 +707,78 @@ theorem do_ipc_transfer_bufE {T E R : Set U64} {B : Set (U64 × Fl4Spec.Word)}
 
 set_option maxHeartbeats 16000000 in
 /-- The receiver's buffer words of a list written at `J` with the values of
-`t`, each by `JAtZ.userWrJ` (the spec changing only user memory). -/
-theorem JAtZ.bufWrites {d : U64} (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb)
+`t`, each by `JAtZB.userWrJ` (the spec changing only user memory); (mmuAD gen 42b67) over `JAtZB` in place, each
+word's step native (`JAtZB.userWrN`), composed into `NatFoot`. -/
+theorem JAtZB.bufWrites {d : U64} (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb)
     {xd : Fl4Spec.Tcb} (hkd : σ.kheap d.bv = some (.tcb xd)) {rp : Fl4Spec.ObjRef}
     (hrp : Endp.ipcBufOf true xd = some rp) (t : S) :
     ∀ (l : List U64), (∀ b ∈ l, RBufW ⟨rp⟩ b) → ∀ (s0 : S) (um : Fl4Spec.Word → Fl4Spec.Word8),
-      JAtZ (L := L) arI AR Z H Cs Ac Lst D s0 a (Endp.setUm σ um) →
-      ∃ um', JAtZ (L := L) arI AR Z H Cs Ac Lst D (mixS (L := L) s0 t l) a (Endp.setUm σ um') := by
+      JAtZB (L := L) arI AR Z H Cs Ac Lst D s0 a (Endp.setUm σ um) →
+      ∃ um', JAtZB (L := L) arI AR Z H Cs Ac Lst D (mixS (L := L) s0 t l) a (Endp.setUm σ um') ∧
+        NatFoot (L := L) Z s0 (Endp.setUm σ um) (mixS (L := L) s0 t l) (Endp.setUm σ um') := by
   intro l
   induction l with
-  | nil => intro _ s0 um J0; exact ⟨um, J0⟩
+  | nil => intro _ s0 um J0; exact ⟨um, J0, NatFoot.refl _ _ _⟩
   | cons b l ih =>
     intro hl s0 um J0
     obtain ⟨i, hi, rfl⟩ := hl _ (List.mem_cons_self ..)
     obtain ⟨hOK, hBC, hBP⟩ := J0.xferH
     have hkd' : (Endp.setUm σ um).kheap d.bv = some (.tcb xd) := hkd
     have hwB : (Endp.fl4BufA ⟨rp⟩ i, Endp.bufAddr rp i.val) ∈ Z.B := hBC d hdT xd true rp hkd' hrp ⟨rp⟩ rfl i hi
-    obtain ⟨hAp, hObj⟩ := J0.bufWord hOK hdth hkd' hrp i.val hi (b := Endp.fl4BufA ⟨rp⟩ i) (by rw [fl4BufA_bv])
+    obtain ⟨hAp, hObj⟩ := J0.bufWordG hOK hdth hkd' hrp i.val hi (b := Endp.fl4BufA ⟨rp⟩ i) (by rw [fl4BufA_bv])
     have J1 := J0.userWrJ hBP hwB hAp hObj (L.mem t (Endp.fl4BufA ⟨rp⟩ i))
-    exact ih (fun x hx => hl x (List.mem_cons_of_mem _ hx)) _ _ J1
+    have F1 := J0.userWrN hBP hwB hAp (L.mem t (Endp.fl4BufA ⟨rp⟩ i))
+    obtain ⟨um', J2, F2⟩ := ih (fun x hx => hl x (List.mem_cons_of_mem _ hx)) _ _ J1
+    exact ⟨um', J2, J0.natTrans F1 F2⟩
+
+/-- `JAtZB.bufWrites` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.bufWrites {d : U64} (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb)
+    {xd : Fl4Spec.Tcb} (hkd : σ.kheap d.bv = some (.tcb xd)) {rp : Fl4Spec.ObjRef}
+    (hrp : Endp.ipcBufOf true xd = some rp) (t : S) :
+    ∀ (l : List U64), (∀ b ∈ l, RBufW ⟨rp⟩ b) → ∀ (s0 : S) (um : Fl4Spec.Word → Fl4Spec.Word8),
+      JAtZ (L := L) arI AR Z H Cs Ac Lst D s0 a (Endp.setUm σ um) →
+      ∃ um', JAtZ (L := L) arI AR Z H Cs Ac Lst D (mixS (L := L) s0 t l) a (Endp.setUm σ um') :=
+  fun l hl s0 um J0 =>
+    match JAtZB.bufWrites hdT hdth hkd hrp t l hl s0 um J0.toB with
+    | ⟨um', B', F⟩ => ⟨um', B'.toJN J0 F⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **Back to `JAtZ` across the receiver's buffer words** (module
 docstring): from `J` at `s` and a state `s'` written from `s` in `CnW` (and
 `KW`) and the buffer words, `JAtZ` at `mixS s s'` (the buffer words of `s'`
 written at `J`, `JAtZ.bufWrites`) with the spec's user memory changed, from
-which `s'` writes only in `CnW` and `KW`. -/
+which `s'` writes only in `CnW` and `KW`. (mmuAD gen 42b67) Over `JAtZB` in place, with the native footprint of
+the buffer words (`NatFoot` from `(s, σ)` to the virtual state). -/
+theorem JAtZB.bufRebase (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {d : U64}
+    (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb) {xd : Fl4Spec.Tcb} (hkd : σ.kheap d.bv = some (.tcb xd))
+    {rp : Fl4Spec.ObjRef} (hrp : Endp.ipcBufOf true xd = some rp) {s' : S}
+    (hw : P1.WritesIn st s s' (fun b => CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ b ∨ RBufW ⟨rp⟩ b))
+    (hfoot : P1.WritesIn st s s' (fun b => P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
+      (P1.Heap.scBits H) (P1.EH H) s b ∨ RBufW ⟨rp⟩ b)) :
+    ∃ (su : S) (um : Fl4Spec.Word → Fl4Spec.Word8), JAtZB (L := L) arI AR Z H Cs Ac Lst D su a (Endp.setUm σ um) ∧
+      P1.WritesIn st su s' (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c su (Endp.setUm σ um)) ∧
+      P1.WritesIn st su s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H)
+        (P1.EH H) su) ∧
+      L.ksb su = L.ksb s ∧ (∀ b, P1.Aligned b → ¬ RBufW ⟨rp⟩ b → L.mem su b = L.mem s b) ∧
+      NatFoot (L := L) Z s σ su (Endp.setUm σ um) := by
+  obtain ⟨-, hBC, -⟩ := J.xferH
+  have hal : ∀ b ∈ rbList ⟨rp⟩, P1.Aligned b := fun b hb => by
+    obtain ⟨i, hi, rfl⟩ := mem_rbList.1 hb
+    exact (J.xtop.fin.1.2.ep.balign _ (hBC d hdT xd true rp hkd hrp ⟨rp⟩ rfl i hi)).1
+  obtain ⟨um, Ju, Fu⟩ := JAtZB.bufWrites hdT hdth hkd hrp s' (rbList ⟨rp⟩) (fun b hb => mem_rbList.1 hb) s
+    σ.machineState.underlyingMemory J
+  have hks : L.ksb (mixS (L := L) s s' (rbList ⟨rp⟩)) = L.ksb s := mixS_ksb _ _ _
+  refine ⟨_, um, Ju, ?_, ?_, hks, fun b hb hn => ?_, Fu⟩
+  · refine (mixS_writes hal (hw.mono fun b hb => hb.imp_right mem_rbList.2)).mono fun b hb => ?_
+    exact cnW_back (s := mixS (L := L) s s' (rbList ⟨rp⟩)) (s' := s) (σ := Endp.setUm σ um) (σ' := σ) hks.symm
+      (fun sc _ x n hk => ⟨x, hk⟩) hb
+  · refine (mixS_writes hal (hfoot.mono fun b hb => hb.imp_right mem_rbList.2)).mono fun b hb => ?_
+    have e : ∀ c o, L.nodeAt (mixS (L := L) s s' (rbList ⟨rp⟩)) c o = L.nodeAt s c o := P1.nodeAt_of_ksb hks
+    unfold P1.KW at hb ⊢
+    simp only [e]; exact hb
+  · rw [mixS_mem s s' _ hal hb, if_neg (fun h => hn (mem_rbList.1 h))]
+
+/-- `JAtZB.bufRebase` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
 theorem JAtZ.bufRebase (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d : U64}
     (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb) {xd : Fl4Spec.Tcb} (hkd : σ.kheap d.bv = some (.tcb xd))
     {rp : Fl4Spec.ObjRef} (hrp : Endp.ipcBufOf true xd = some rp) {s' : S}
@@ -738,24 +789,9 @@ theorem JAtZ.bufRebase (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d : U6
       P1.WritesIn st su s' (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c su (Endp.setUm σ um)) ∧
       P1.WritesIn st su s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H)
         (P1.EH H) su) ∧
-      L.ksb su = L.ksb s ∧ (∀ b, P1.Aligned b → ¬ RBufW ⟨rp⟩ b → L.mem su b = L.mem s b) := by
-  obtain ⟨-, hBC, -⟩ := J.xferH
-  have hal : ∀ b ∈ rbList ⟨rp⟩, P1.Aligned b := fun b hb => by
-    obtain ⟨i, hi, rfl⟩ := mem_rbList.1 hb
-    exact (J.xtop.fin.1.2.ep.balign _ (hBC d hdT xd true rp hkd hrp ⟨rp⟩ rfl i hi)).1
-  obtain ⟨um, Ju⟩ := JAtZ.bufWrites hdT hdth hkd hrp s' (rbList ⟨rp⟩) (fun b hb => mem_rbList.1 hb) s
-    σ.machineState.underlyingMemory J
-  have hks : L.ksb (mixS (L := L) s s' (rbList ⟨rp⟩)) = L.ksb s := mixS_ksb _ _ _
-  refine ⟨_, um, Ju, ?_, ?_, hks, fun b hb hn => ?_⟩
-  · refine (mixS_writes hal (hw.mono fun b hb => hb.imp_right mem_rbList.2)).mono fun b hb => ?_
-    exact cnW_back (s := mixS (L := L) s s' (rbList ⟨rp⟩)) (s' := s) (σ := Endp.setUm σ um) (σ' := σ) hks.symm
-      (fun sc _ x n hk => ⟨x, hk⟩) hb
-  · refine (mixS_writes hal (hfoot.mono fun b hb => hb.imp_right mem_rbList.2)).mono fun b hb => ?_
-    have e : ∀ c o, L.nodeAt (mixS (L := L) s s' (rbList ⟨rp⟩)) c o = L.nodeAt s c o := P1.nodeAt_of_ksb hks
-    unfold P1.KW at hb ⊢
-    simp only [e]; exact hb
-  · rw [mixS_mem s s' _ hal hb, if_neg (fun h => hn (mem_rbList.1 h))]
-
+      L.ksb su = L.ksb s ∧ (∀ b, P1.Aligned b → ¬ RBufW ⟨rp⟩ b → L.mem su b = L.mem s b) :=
+  match J.toB.bufRebase hdT hdth hkd hrp hw hfoot with
+  | ⟨su, um, Ju, h1, h2, h3, h4, F⟩ => ⟨su, um, Ju.toJN J F, h1, h2, h3, h4⟩
 
 /-! ## The uniform transfer step -/
 
@@ -769,7 +805,30 @@ def XferNoCap (g : Bool) (xs xd : Fl4Spec.Tcb) : Prop :=
 theorem setUm_self (σ0 : Fl4Spec.State Unit) : Endp.setUm σ0 σ0.machineState.underlyingMemory = σ0 := rfl
 
 set_option maxHeartbeats 8000000 in
-/-- `JAtZ.bufRebase` for the receiver's buffer words, none or some. -/
+/-- `JAtZB.bufRebase` for the receiver's buffer words, none or some ((mmuAD gen 42b67) over `JAtZB` in place, with
+`NatFoot` to the virtual state). -/
+theorem JAtZB.bufRebaseX (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {d : U64}
+    (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb) {xd : Fl4Spec.Tcb} (hkd : σ.kheap d.bv = some (.tcb xd)) {s' : S}
+    (hw : P1.WritesIn st s s' (fun b => CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ b ∨ RcvBufW xd b))
+    (hfoot : P1.WritesIn st s s' (fun b => P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
+      (P1.Heap.scBits H) (P1.EH H) s b ∨ RcvBufW xd b)) :
+    ∃ (su : S) (um : Fl4Spec.Word → Fl4Spec.Word8), JAtZB (L := L) arI AR Z H Cs Ac Lst D su a (Endp.setUm σ um) ∧
+      P1.WritesIn st su s' (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c su (Endp.setUm σ um)) ∧
+      P1.WritesIn st su s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H)
+        (P1.EH H) su) ∧ L.ksb su = L.ksb s ∧ (∀ b, P1.Aligned b → ¬ RcvBufW xd b → L.mem su b = L.mem s b) ∧
+      NatFoot (L := L) Z s σ su (Endp.setUm σ um) := by
+  cases hrp : Endp.ipcBufOf true xd with
+  | none =>
+    have hn : ∀ b, ¬ RcvBufW xd b := fun b ⟨rp, h, _⟩ => by rw [hrp] at h; cases h
+    exact ⟨s, σ.machineState.underlyingMemory, J, hw.mono fun b hb => hb.resolve_right (hn b),
+      hfoot.mono fun b hb => hb.resolve_right (hn b), rfl, fun _ _ _ => rfl, NatFoot.refl _ _ _⟩
+  | some rp =>
+    have hc : ∀ b, RcvBufW xd b → RBufW ⟨rp⟩ b := fun b ⟨rp', h, hb⟩ => by rw [hrp] at h; cases h; exact hb
+    obtain ⟨su, um, Ju, h1, h2, h3, h4, F⟩ := J.bufRebase hdT hdth hkd hrp
+      (hw.mono fun b hb => hb.imp_right (hc b)) (hfoot.mono fun b hb => hb.imp_right (hc b))
+    exact ⟨su, um, Ju, h1, h2, h3, fun b hb hn => h4 b hb fun h => hn ⟨rp, hrp, h⟩, F⟩
+
+/-- `JAtZB.bufRebaseX` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
 theorem JAtZ.bufRebaseX (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d : U64}
     (hdT : d ∈ Z.T) (hdth : Z.th d = some .tcb) {xd : Fl4Spec.Tcb} (hkd : σ.kheap d.bv = some (.tcb xd)) {s' : S}
     (hw : P1.WritesIn st s s' (fun b => CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ b ∨ RcvBufW xd b))
@@ -778,17 +837,9 @@ theorem JAtZ.bufRebaseX (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {d : U
     ∃ (su : S) (um : Fl4Spec.Word → Fl4Spec.Word8), JAtZ (L := L) arI AR Z H Cs Ac Lst D su a (Endp.setUm σ um) ∧
       P1.WritesIn st su s' (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c su (Endp.setUm σ um)) ∧
       P1.WritesIn st su s' (P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H)
-        (P1.EH H) su) ∧ L.ksb su = L.ksb s ∧ (∀ b, P1.Aligned b → ¬ RcvBufW xd b → L.mem su b = L.mem s b) := by
-  cases hrp : Endp.ipcBufOf true xd with
-  | none =>
-    have hn : ∀ b, ¬ RcvBufW xd b := fun b ⟨rp, h, _⟩ => by rw [hrp] at h; cases h
-    exact ⟨s, σ.machineState.underlyingMemory, J, hw.mono fun b hb => hb.resolve_right (hn b),
-      hfoot.mono fun b hb => hb.resolve_right (hn b), rfl, fun _ _ _ => rfl⟩
-  | some rp =>
-    have hc : ∀ b, RcvBufW xd b → RBufW ⟨rp⟩ b := fun b ⟨rp', h, hb⟩ => by rw [hrp] at h; cases h; exact hb
-    obtain ⟨su, um, Ju, h1, h2, h3, h4⟩ := J.bufRebase hdT hdth hkd hrp
-      (hw.mono fun b hb => hb.imp_right (hc b)) (hfoot.mono fun b hb => hb.imp_right (hc b))
-    exact ⟨su, um, Ju, h1, h2, h3, fun b hb hn => h4 b hb fun h => hn ⟨rp, hrp, h⟩⟩
+        (P1.EH H) su) ∧ L.ksb su = L.ksb s ∧ (∀ b, P1.Aligned b → ¬ RcvBufW xd b → L.mem su b = L.mem s b) :=
+  match J.toB.bufRebaseX hdT hdth hkd hw hfoot with
+  | ⟨su, um, Ju, h1, h2, h3, h4, F⟩ => ⟨su, um, Ju.toJN J F, h1, h2, h3, h4⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The transfer step of `send_ipc` to a waiting receiver, with or without

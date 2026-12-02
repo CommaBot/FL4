@@ -14,6 +14,9 @@ extended spec's `sendSignalVF` (Fl4Spec/Ext/VirtReport: on x86 FL4's `send_signa
   t`), `v3_kick` (`kick_guest` writes nothing and keeps `AR`, by `ARKeep.send_reschedule`).
 
 No premise beyond those named in each statement ([P] `ARKeep`); no existing statement changed.
+
+(mmuAD gen 42b71, ruling (c2) item 2) **`VmBase.sigCompR`** and **`JAtZB.repKh`**: `sigCompR` / `repKh` over the
+shared record (`VmBase`, P3/JAtZV3) resp. the base; the `JAtZV3` names their corollaries, statements unchanged.
 -/
 import Fl4Proofs.P3.JAtZV3Check
 open Aeneas Aeneas.Std Result
@@ -139,13 +142,13 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
 set_option maxHeartbeats 4000000 in
-/-- **The spec's report changes only the thread and a VCPU object; the thread ends `running`** (module docstring). -/
-theorem JAtZV3.repKh (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64}
+/-- **The spec's report changes only the thread and a VCPU object; the thread ends `running`** (module docstring).
+(mmuAD gen 42b71) At a `JAtZB` state (only the base is read); `JAtZV3.repKh` its corollary. -/
+theorem JAtZB.repKh (B : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64}
     (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {b : Fl4Spec.Word}
     {σr : Fl4Spec.State Unit} (hr : Fl4Spec.vmReportF (Z := Unit) t.bv b σ = ({((), σr)}, False)) :
     (∀ o, o ≠ t.bv → (∀ vs, σ.kheap o ≠ some (.archObj (.vcpu vs))) → σr.kheap o = σ.kheap o) ∧
     (∃ y, σr.kheap t.bv = some (.tcb y) ∧ y.tcbState = .running) ∧ σr.domainTime = σ.domainTime := by
-  have B := J.z2.zv.base
   have htT := B.thT t ht
   have hOK := B.bok
   have hBC := bufCover_of_frameCover (T := Z.T) B.bok B.fcov
@@ -184,6 +187,14 @@ theorem JAtZV3.repKh (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t 
     · simp only [updK_kheap, Function.update_of_ne hov]
       exact v3_jMrSt_kh _ _ _ _ _ ho
     · exact v3_jMrSt_kh _ _ _ _ _ ho
+
+/-- `JAtZB.repKh` at `JAtZV3` (statement unchanged). -/
+theorem JAtZV3.repKh (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64}
+    (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) {b : Fl4Spec.Word}
+    {σr : Fl4Spec.State Unit} (hr : Fl4Spec.vmReportF (Z := Unit) t.bv b σ = ({((), σr)}, False)) :
+    (∀ o, o ≠ t.bv → (∀ vs, σ.kheap o ≠ some (.archObj (.vcpu vs))) → σr.kheap o = σ.kheap o) ∧
+    (∃ y, σr.kheap t.bv = some (.tcb y) ∧ y.tcbState = .running) ∧ σr.domainTime = σ.domainTime :=
+  J.z2.zv.base.repKh ht hk hr
 
 /-- FL4's tail of `send_signal` after `vcpu::report` (verbatim from the extracted `send_signal`; since FL4 #114 the
 sporadic `unblock_check` is skipped for a thread in the release queue, `sched.in_release_queue`). -/
@@ -239,13 +250,13 @@ theorem v3_kick (hAT : P0.ArchTotal arI) (hK : ARKeep arI AR) {c : Fl4Spec.Cr3} 
 
 set_option maxHeartbeats 8000000 in
 /-- **FL4's `signal_completes` is the spec's `vmSignalCompletes` with the oracles read off FL4's state** (module
-docstring). -/
-theorem JAtZV3.sigCompR (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64}
+docstring). (mmuAD gen 42b71) At a `VmBase` state (the fields read are the shared record's); `JAtZV3.sigCompR` its
+corollary. -/
+theorem VmBase.sigCompR (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ) {t : U64}
     (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) :
     vcpu.signal_completes st s t ⦃ b =>
       Fl4Spec.vmSignalCompletes (Z := Unit) (v3OnCore st s) (v3RemCur st s) t.bv σ = ({(b, σ)}, False) ⦄ := by
-  have Jz := J.z2.zv
-  have B := Jz.base
+  have B := J.base
   have hO := J.vo
   have htT := B.thT t ht
   unfold vcpu.signal_completes
@@ -254,27 +265,27 @@ theorem JAtZV3.sigCompR (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
   by_cases hv0 : v = 0#u64
   · have h0 : L.mem s (tVcpuA t) = 0#u64 := ev'.symm.trans hv0
     have hTV : Fl4Spec.tcbVcpuOf σ t.bv = none := zv_tcbVcpuOf_none fun w ws hw hwt => by
-      obtain ⟨u, hu, -, h1, -⟩ := J.z2.specBound hO ht hw hwt
-      exact Jz.extv.nz u hu (h1.symm.trans h0)
+      obtain ⟨u, hu, -, h1, -⟩ := J.specBound hO ht hw hwt
+      exact J.extv.nz u hu (h1.symm.trans h0)
     rw [if_neg (by simp [hv0])]
     exact (WP.spec_ok _).2 (v3_sigComp_none _ _ hTV)
   have hne0 : L.mem s (tVcpuA t) ≠ 0#u64 := fun h => hv0 (ev'.trans h)
-  obtain ⟨hvV, hvt⟩ := (Jz.extv.bnd t ht).resolve_left hne0
+  obtain ⟨hvV, hvt⟩ := (J.extv.bnd t ht).resolve_left hne0
   rw [← ev'] at hvV hvt
-  obtain ⟨vs, hkv, hbv⟩ := J.z2.vb v hvV
+  obtain ⟨vs, hkv, hbv⟩ := J.vb v hvV
   have hvs : Fl4Spec.VcpuState.tcb vs = some t.bv := by
     rcases hbv with ⟨-, h0⟩ | ⟨t', -, h1, h2⟩
     · have e : t = 0#u64 := hvt.symm.trans h0
       subst e
-      exact absurd ht (B.detPl Jz.vm).h0
+      exact absurd ht (B.detPl J.vm).h0
     · have e : t' = t := h2.symm.trans hvt
       rw [h1, e]
   have hTV : Fl4Spec.tcbVcpuOf σ t.bv = some v.bv := zv_tcbVcpuOf_eq hkv hvs fun w ws hw hwt => by
-    obtain ⟨u, hu, rfl, h1, -⟩ := J.z2.specBound hO ht hw hwt
+    obtain ⟨u, hu, rfl, h1, -⟩ := J.specBound hO ht hw hwt
     rw [← h1, ← ev']
   have hS := v3_sigComp_some (v3OnCore st s) (v3RemCur st s) hk hTV hkv
   rw [if_pos (by simp [hv0]), v3_get_eq, bind_ok]
-  have hpd := J.rdPend hvV hkv
+  have hpd := J.toF.rdPend hvV hkv
   by_cases hp : vs.exit.pending = true
   · have hi : ¬ L.mem s (core.num.U64.wrapping_add v vcpu.PENDING) = 0#u64 := by
       intro e; rw [e, hp] at hpd; simp at hpd
@@ -297,7 +308,7 @@ theorem JAtZV3.sigCompR (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     rw [hS]
     simp [hp', hon, hcc]
   rw [if_neg hcc]
-  refine WP.spec_bind (v3_full_reply J htT hk) fun full hfull => ?_
+  refine WP.spec_bind (J.fullReply htT hk) fun full hfull => ?_
   subst hfull
   cases hf : Fl4Proofs.P3.repFull x with
   | false =>
@@ -324,6 +335,13 @@ theorem JAtZV3.sigCompR (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
       · rw [decide_eq_false e, show (i2 != t) = true from bne_iff_ne.mpr e]; decide
     rw [hS, key]
 
+
+/-- `VmBase.sigCompR` at `JAtZV3` (statement unchanged). -/
+theorem JAtZV3.sigCompR (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64}
+    (ht : Z.th t = some .tcb) {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) :
+    vcpu.signal_completes st s t ⦃ b =>
+      Fl4Spec.vmSignalCompletes (Z := Unit) (v3OnCore st s) (v3RemCur st s) t.bv σ = ({(b, σ)}, False) ⦄ :=
+  J.toB.sigCompR ht hk
 end
 
 end
