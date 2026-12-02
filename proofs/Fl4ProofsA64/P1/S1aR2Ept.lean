@@ -112,6 +112,79 @@ theorem PtObjects.poolEnd {x v p sb fi i base slot : U64}
     norm_num
   exact (Heap.add_of_not (N := (· = p)) (kd := .other sb.val) diff).trans ((Heap.drop_of_not off).trans obj)
 
+
+private theorem vsCapObject {x p : U64} {size : Nat}
+    (tables : PtObjects st H OS s) (ept : EptPlaced st H OS Pt s) (hx : x ∈ OS)
+    (cap : VsC st x p size s) :
+    ∃ z, size = 2 ^ z ∧ H p = some (.other z) ∧ RngKeyA (capA st s x) ∧
+      ptrA (capA st s x) = p ∧ kindA (capA st s x) ≠ 21 := by
+  rcases cap with ⟨rfl, m, a, v, hc⟩ | ⟨rfl, m, a, v, hc⟩
+  · have eq := okinj ((capA_eq s x).symm.trans hc)
+    refine ⟨12, by norm_num, tables x hx p m a v eq, ?_⟩
+    rw [eq]
+    exact ⟨RngKeyA.pt _ _ _ _, ptrA_pt _ _ _ _, by change 14 ≠ 21; decide⟩
+  · have eq := okinj ((capA_eq s x).symm.trans hc)
+    refine ⟨13, by norm_num, (ept x hx p 0#u64 m a v eq).1, ?_⟩
+    rw [eq]
+    exact ⟨RngKeyA.ept _ _ _ _ _, ptrA_ept _ _ _ _ _, by change 19 ≠ 21; decide⟩
+
+private theorem tableWordsNe (heap : HeapOK H) {p q o o' : U64} {z z' : Nat}
+    (hp : H p = some (.other z)) (hq : H q = some (.other z')) (ne : p ≠ q)
+    (lo : o.val < 2 ^ z) (lo' : o'.val < 2 ^ z') :
+    wa p o ≠ wa q o' := by
+  have pf := heap.fits p _ hp
+  have qf := heap.fits q _ hq
+  have sep := heap.disj p _ q _ hp hq ne
+  simp only [HKind.bits] at pf qf sep
+  intro eq
+  have hv := congrArg UScalar.val eq
+  rw [wadd_val (by omega : p.val + o.val < 2 ^ 64),
+    wadd_val (by omega : q.val + o'.val < 2 ^ 64)] at hv
+  rcases sep with h | h <;> omega
+
+/-- Exact table objects and active pool placement supply the two separation
+clauses of the existing unmap case fact. -/
+theorem UnmU.ofTableObjects {Pp : Set U64}
+    (heap : HeapOK H) (tables : PtObjects st H OS s) (ept : EptPlaced st H OS Pt s)
+    (pools : PoolObj st H s) (named : PoolNamed st OS s) (kinds : KindA st OS s)
+    (unique : ∀ x ∈ OS, ∀ y ∈ OS, ∀ p size, UnmC st x p size s → NmC st y p s → y = x) :
+    UnmU st OS (PoolSet st Pp s) s where
+  one := unique
+  dis x hx y hy p q size size' c d ne o o' ho _ ho' _ := by
+    obtain ⟨z, rfl, hp, _⟩ := vsCapObject tables ept hx c
+    obtain ⟨z', rfl, hq, _⟩ := vsCapObject tables ept hy d
+    exact tableWordsNe heap hp hq ne ho ho'
+  pool x hx p size c o ho _ := by
+    rintro ⟨q, hq, o', ho', _, eq⟩
+    obtain ⟨_, off, low, high, align, entry, nz⟩ := hq
+    obtain ⟨i, asidOff⟩ := atOff_of_off low high align
+    have poolCap := named i
+    rw [vspace.asid_table.eq, asidOff, entry, WP.spec_ok] at poolCap
+    obtain ⟨y, hy, base, hc⟩ := poolCap nz
+    obtain ⟨z, rfl, hp, key, ptr, kind⟩ := vsCapObject tables ept hx c
+    have hobj := pool_of_poolObjO pools low high align (by rwa [entry])
+    rw [entry] at hobj
+    have key' : RngKeyA (capA st s y) := by rw [hc]; exact RngKeyA.ap _ _
+    have neq : p ≠ q := by
+      intro same
+      apply kind
+      have sameKind := kinds.kind x hx y hy key key' (by rw [ptr, hc, ptrA_ap, same])
+      rw [hc] at sameKind
+      exact sameKind
+    exact tableWordsNe heap hp hobj neq ho (by simpa using ho') eq
+
+
+/-- A nonzero pool appears at most once among the real ASID-table indices. -/
+theorem PoolIdx.activeInjective (idx : PoolIdx st OS s) (named : PoolNamed st OS s)
+    {i j p : U64} (hi : i.val < 128) (hj : j.val < 128) (hn : p ≠ 0#u64)
+    (left : L.mem s (wa (L.ksb s) (AtOff i)) = p) (right : L.mem s (wa (L.ksb s) (AtOff j)) = p) :
+    i = j := by
+  have poolCap := named i
+  rw [vspace.asid_table.eq, left, WP.spec_ok] at poolCap
+  obtain ⟨slot, member, base, cap⟩ := poolCap hn
+  have sameIndex := (idx.get member cap).2
+  exact UScalar.eq_of_val_eq ((sameIndex i hi left hn).trans (sameIndex j hj right hn).symm)
+
 /-- The allocation bases of Stage-2 VSpace objects in a retype. -/
 def NewEpt (nt aligned us win : U64) : Set U64 :=
   {p | nt.val = 13 ∧ ∃ j, j < win.val ∧ p = bjA aligned (zA nt.val us) j}

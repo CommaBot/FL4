@@ -7025,3 +7025,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptObjects
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptObjects
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptObjects
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UnmU.ofTableObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PoolIdx.activeInjective
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_tableObjects

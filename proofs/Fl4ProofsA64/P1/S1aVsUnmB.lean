@@ -524,6 +524,20 @@ theorem w1K_s1aR2 (Re bits : U64 → Nat) (n : U64) :
   rw [w1_active_root P hp ho hn]
   exact Or.inl ⟨rfl, Set.notMem_empty _⟩
 
+/-- The kernel table in the w1 B2 witness shares the same PageTable and Ept placement. -/
+theorem w1K_tableObjects (Pt : Set U64) :
+    PtObjects bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 S1 ∧
+    EptPlaced bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 Pt S1 := by
+  constructor
+  · intro y hy t m a v cap
+    have orig := w1_ptObjects P y hy t m a v cap
+    by_cases member : t ∈ ({bwv KTb} : Set U64)
+    · exact KtH.kt _ member
+    · exact (Heap.add_of_not (kd := .other 12) member).trans orig
+  · intro y hy t l m a v cap
+    have none := w1_eptPlaced P ∅ y hy t l m a v cap
+    exact (Set.notMem_empty _ (none.2 ⟨t, Set.mem_singleton t, Or.inl rfl⟩)).elim
+
 end w1
 
 end

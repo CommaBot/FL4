@@ -734,3 +734,6 @@ Fl4ProofsA64.P1.W7.R.ST.PtObjects.poolEnd
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptObjects
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptObjects
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptObjects
+Fl4ProofsA64.P1.W7.R.ST.UnmU.ofTableObjects
+Fl4ProofsA64.P1.W7.R.ST.PoolIdx.activeInjective
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_tableObjects
