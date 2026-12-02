@@ -316,8 +316,16 @@ theorem emptySlot_memA {σ σ2 : State Unit} {slot : CslotPtr} {c : Cap} (hg : (
 /-! ## The relations after a CNode slot's update -/
 
 theorem CapRelA.ne_null {c : capability.Cap} {a : Cap} (h : CapRelA c a) (hc : c ≠ .Null) : a ≠ .nullCap := by
-  obtain ⟨hw, rfl⟩ := h
-  cases c <;> simp_all [absCapA, CapWfA]
+  obtain ⟨hw, heq⟩ := h
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← heq]; simp [absCapA]
+    · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp heq
+      simp
+  | _ =>
+    rw [← heq]
+    simp_all [absCapA, CapWfA]
 
 theorem bv_ne {p q : U64} (h : p ≠ q) : specPtr p ≠ specPtr q := fun e => h (specPtr_inj e)
 

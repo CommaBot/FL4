@@ -254,11 +254,12 @@ theorem NoExtXA.spec {th : TypedHeapA} {mem : U64 → U64} {x0 : U64}
   cases cc with
   | Frame p sz r dev mp ept asid va =>
     cases ept
-    · simp [absCapA, absFrameE] at habs
+    · simp [CapEqA, absCapA, absFrameE] at habs
     · exact hN
   | Ept _ _ _ _ _ => exact hN
   | HighVSpace _ _ _ => exact hN
-  | _ => simp [absCapA] at habs
+  | PageTable p m asid va => cases m <;> simp [CapEqA, absCapA] at habs
+  | _ => simp [CapEqA, absCapA] at habs
 
 end sel
 

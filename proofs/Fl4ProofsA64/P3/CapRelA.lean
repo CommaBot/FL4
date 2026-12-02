@@ -155,10 +155,156 @@ def CapWfA : capability.Cap → Prop
   | .TdxControl => False
   | _ => True
 
+/-- 48-bit sign-extension (matching `CapRt.unpackF` on 48-bit values): when a Stage-2 `PageTable`
+    cap stores a 48-bit IPA `va' < 2^48`, `Cap::decode` sign-extends bit 47 into bits `63..48`,
+    while `ept::unmap_table` / `ept::map_table` only index bits `47..21`. -/
+def unpack48A (va : BitVec 64) : BitVec 64 :=
+  if va &&& 0x800000000000#64 = 0#64 then va else va ||| 0xffff000000000000#64
+
+/-- **Normalized capability equality** (S3 gen 40, Architect 09:59Z ruling 1): identical to
+    `absCapA c = a`, except that a mapped `PageTable` cap may carry `unpack48A va'` when
+    `va'.toNat < 2 ^ 48` (Stage-2 IPA with bit 47 set). For Stage-1 (`va' < 2^47`) and
+    HighVSpace (`va' ≥ 2^48`), this forces `va.bv = va'` strictly. -/
+def CapEqA : capability.Cap → Fl4SpecA64.Cap → Prop
+  | .PageTable p true asid va, .archObjectCap (.pageTableCap p' .normalPtT (some (asid', va'))) =>
+    specPtr p = p' ∧ asidOfA asid = asid' ∧
+      (va.bv = va' ∨ (va.bv = unpack48A va' ∧ va'.toNat < 2 ^ 48))
+  | c, a => absCapA c = a
+
 /-- **The capability relation**: FL4 cap `c` represents abstract cap `a` (x86 `CapRel`). -/
-def CapRelA (c : capability.Cap) (a : Fl4SpecA64.Cap) : Prop := CapWfA c ∧ absCapA c = a
+def CapRelA (c : capability.Cap) (a : Fl4SpecA64.Cap) : Prop := CapWfA c ∧ CapEqA c a
+
+theorem CapEqA.of_abs {c : capability.Cap} {a : Fl4SpecA64.Cap} (h : absCapA c = a) : CapEqA c a := by
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · exact h
+    · subst h
+      exact ⟨rfl, rfl, Or.inl rfl⟩
+  | _ => exact h
+
+theorem CapRelA.of_abs {c : capability.Cap} {a : Fl4SpecA64.Cap} (hw : CapWfA c) (h : absCapA c = a) :
+    CapRelA c a := ⟨hw, CapEqA.of_abs h⟩
 
 theorem CapRelA.null : CapRelA .Null .nullCap := ⟨trivial, rfl⟩
+
+/-- On a 48-bit value, masking `unpack48A va'` to 48 bits recovers `va'`. -/
+theorem unpack48A_and_m48 {va' : BitVec 64} (h : va'.toNat < 2 ^ 48) :
+    unpack48A va' &&& 0xffffffffffff#64 = va' := by
+  unfold unpack48A
+  have hm : va' &&& 0xffffffffffff#64 = va' := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_and, BitVec.toNat_ofNat]
+    exact (Nat.and_two_pow_sub_one_eq_mod va'.toNat 48).trans (Nat.mod_eq_of_lt h)
+  split_ifs
+  · exact hm
+  · apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_and, BitVec.toNat_or, BitVec.toNat_ofNat]
+    apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [Nat.testBit_and, Nat.testBit_or]
+    have hhi : (0xffff000000000000 : Nat) = (2 ^ 16 - 1) * 2 ^ 48 := by norm_num
+    have hlo : (0xffffffffffff : Nat) = 2 ^ 48 - 1 := by norm_num
+    change ((va'.toNat.testBit i || (0xffff000000000000 : Nat).testBit i) && (0xffffffffffff : Nat).testBit i) =
+      va'.toNat.testBit i
+    rw [hhi, hlo, Nat.testBit_two_pow_sub_one]
+    by_cases hi : i < 48
+    · have h0 : ((2 ^ 16 - 1) * 2 ^ 48).testBit i = false := by
+        rw [Nat.testBit_mul_two_pow]; simp [Nat.not_le.mpr hi]
+      rw [h0, Bool.or_false, decide_eq_true hi, Bool.and_true]
+    · have h0 : va'.toNat.testBit i = false :=
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_not_lt hi)))
+      rw [h0, decide_eq_false hi, Bool.and_false]
+
+/-- For any mapped `PageTable` related by `CapEqA` whose spec address is `< 2^47` (Stage-1),
+    the concrete and abstract virtual addresses are equal. -/
+theorem CapEqA.pt_va_eq_of_lt47 {p asid va : U64} {p' : Fl4SpecA64.ObjRef} {asid' : Fl4SpecA64.Asid}
+    {va' : Fl4SpecA64.VSpaceRef}
+    (h : CapEqA (.PageTable p true asid va) (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va')))))
+    (hlt : va'.toNat < 2 ^ 47) : va.bv = va' := by
+  rcases h.2.2 with hv | ⟨hv, _⟩
+  · exact hv
+  · have hbit : va' &&& 0x800000000000#64 = 0#64 := by
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_and, BitVec.toNat_ofNat]
+      have h47 : (0x800000000000 : Nat) = 2 ^ 47 := by norm_num
+      apply Nat.eq_of_testBit_eq
+      intro i
+      change (va'.toNat &&& (0x800000000000 : Nat)).testBit i = (0 : Nat).testBit i
+      rw [h47, Nat.testBit_and, Nat.zero_testBit]
+      by_cases hi : i = 47
+      · subst hi; rw [Nat.testBit_lt_two_pow hlt, Bool.false_and]
+      · rw [Nat.testBit_two_pow, decide_eq_false (Ne.symm hi), Bool.and_false]
+    rw [hv, unpack48A, if_pos hbit]
+
+/-- For any mapped `PageTable` related by `CapEqA` whose spec address is `≥ 2^48` (HighVSpace),
+    the concrete and abstract virtual addresses are equal. -/
+theorem CapEqA.pt_va_eq_of_ge48 {p asid va : U64} {p' : Fl4SpecA64.ObjRef} {asid' : Fl4SpecA64.Asid}
+    {va' : Fl4SpecA64.VSpaceRef}
+    (h : CapEqA (.PageTable p true asid va) (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va')))))
+    (hge : 2 ^ 48 ≤ va'.toNat) : va.bv = va' := by
+  rcases h.2.2 with hv | ⟨_, hlt⟩
+  · exact hv
+  · omega
+
+/-- For any mapped `PageTable` related by `CapEqA` whose spec address is `< 2^48` (Stage-2),
+    masking `va.bv` to 48 bits recovers `va'`. -/
+theorem CapEqA.pt_va_mask48 {p asid va : U64} {p' : Fl4SpecA64.ObjRef} {asid' : Fl4SpecA64.Asid}
+    {va' : Fl4SpecA64.VSpaceRef}
+    (h : CapEqA (.PageTable p true asid va) (.archObjectCap (.pageTableCap p' .normalPtT (some (asid', va')))))
+    (hlt : va'.toNat < 2 ^ 48) : va.bv &&& 0xffffffffffff#64 = va' := by
+  rcases h.2.2 with hv | ⟨hv, _⟩
+  · rw [hv]
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_and, BitVec.toNat_ofNat]
+    exact (Nat.and_two_pow_sub_one_eq_mod va'.toNat 48).trans (Nat.mod_eq_of_lt hlt)
+  · rw [hv]; exact unpack48A_and_m48 hlt
+
+/-- `CapEqA` on a mapped `PageTable` always implies `a` is an `archObjectCap (.pageTableCap … .normalPtT (some …))`. -/
+theorem CapEqA.pt_mapped_iff {p asid va : U64} {a : Fl4SpecA64.Cap} :
+    CapEqA (.PageTable p true asid va) a ↔
+      ∃ asid' va', a = .archObjectCap (.pageTableCap (specPtr p) .normalPtT (some (asid', va'))) ∧
+        asidOfA asid = asid' ∧ (va.bv = va' ∨ (va.bv = unpack48A va' ∧ va'.toNat < 2 ^ 48)) := by
+  cases a with
+  | archObjectCap ac =>
+    cases ac with
+    | pageTableCap p' ty md =>
+      cases ty with
+      | normalPtT =>
+        cases md with
+        | none => exact ⟨fun h => by simp [CapEqA, absCapA, mapDataA] at h, fun ⟨_, _, h, _⟩ => by cases h⟩
+        | some av =>
+          rcases av with ⟨asid', va'⟩
+          constructor
+          · rintro ⟨rfl, ha, hv⟩
+            exact ⟨asid', va', rfl, ha, hv⟩
+          · rintro ⟨_, _, h, ha, hv⟩
+            cases h
+            exact ⟨rfl, ha, hv⟩
+      | vsRootPtT => exact ⟨fun h => by simp [CapEqA, absCapA, mapDataA] at h, fun ⟨_, _, h, _⟩ => by cases h⟩
+    | _ => exact ⟨fun h => by simp [CapEqA, absCapA, mapDataA] at h, fun ⟨_, _, h, _⟩ => by cases h⟩
+  | _ => exact ⟨fun h => by simp [CapEqA, absCapA, mapDataA] at h, fun ⟨_, _, h, _⟩ => by cases h⟩
+
+/-- For any cap that is not a mapped `PageTable`, `CapEqA c a` is `absCapA c = a`. -/
+theorem CapEqA.eq_abs {c : capability.Cap} {a : Fl4SpecA64.Cap}
+    (h : CapEqA c a) (hne : ∀ p asid va, c ≠ .PageTable p true asid va) : absCapA c = a := by
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · exact h
+    · exact absurd rfl (hne p asid va)
+  | _ => exact h
+
+/-- `CapEqA` preserves `isCnodeCap`. -/
+theorem CapEqA.isCnode_eq {c : capability.Cap} {a : Fl4SpecA64.Cap} (h : CapEqA c a) :
+    Fl4SpecA64.isCnodeCap a = Fl4SpecA64.isCnodeCap (absCapA c) := by
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← h]
+    · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h
+      rfl
+  | _ => rw [← h]
 
 end
 

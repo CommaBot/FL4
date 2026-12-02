@@ -416,12 +416,31 @@ theorem cov_of_ktA {th : TypedHeapA} {mem : U64 → U64} {σ : State Unit} (hK :
     exact ⟨p, rfl, Or.inr ⟨hp, i, hi, rfl⟩⟩
   | _ => simp [capOf] at hc
 
-/-- The cap of a slot of `th`, as `get_cap`'s only outcome. -/
-theorem getCap_absA {th : TypedHeapA} {mem : U64 → U64} {σ : State Unit} (hR : StateRelA th mem σ)
+/-- `CapEqA` preserves `genObjRefs` (mapped `PageTable` virtual-address normalization does not change object refs). -/
+theorem CapEqA.genObjRefs_eq {c : capability.Cap} {a : Cap} (h : CapEqA c a) :
+    genObjRefs a = genObjRefs (absCapA c) := by
+  cases c with
+  | PageTable p m asid va =>
+    cases m
+    · rw [← h]
+    · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp h
+      rfl
+  | _ => rw [← h]
+
+/-- The cap of a slot of `th`, as `get_cap`'s only outcome, related by `CapEqA`. -/
+theorem getCap_eqA {th : TypedHeapA} {mem : U64 → U64} {σ : State Unit} (hR : StateRelA th mem σ)
     {sl : CslotPtr} (hs : AbsSlotA th sl) :
+    ∃ c, (getCap (Z := Unit) sl σ).1 = {(c, σ)} ∧ CapEqA (capAtA mem (cslotAddrA sl)) c := by
+  obtain ⟨c, hc, hrel⟩ := StateRelA.getAbsA hR hs
+  exact ⟨c, getCap_singleA hc, hrel.2⟩
+
+/-- The cap of a slot of `th`, as `get_cap`'s only outcome, when it is not a mapped `PageTable`. -/
+theorem getCap_absA {th : TypedHeapA} {mem : U64 → U64} {σ : State Unit} (hR : StateRelA th mem σ)
+    {sl : CslotPtr} (hs : AbsSlotA th sl)
+    (hne : ∀ p asid va, capAtA mem (cslotAddrA sl) ≠ .PageTable p true asid va) :
     (getCap (Z := Unit) sl σ).1 = {(absCapA (capAtA mem (cslotAddrA sl)), σ)} := by
   obtain ⟨c, hc, hrel⟩ := StateRelA.getAbsA hR hs
-  rw [← hrel.2] at hc
+  rw [← hrel.2.eq_abs hne] at hc
   exact getCap_singleA hc
 
 theorem refs_nullA : genObjRefs (absCapA .Null) = ∅ := by
@@ -438,26 +457,28 @@ theorem final_iffA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s : S} {σ 
     isFinalCap' (absCapA (capAtA (L.mem s) (cslotAddrA sl))) σ ↔
       ∀ y ∈ G.flatten, y ≠ cslotAddrA sl →
         ¬ OvlA (absCapA (capAtA (L.mem s) (cslotAddrA sl))) (absCapA (capAtA (L.mem s) y)) := by
-  have hgx := getCap_absA hR hA
+  obtain ⟨cx, hgx, heqx⟩ := getCap_eqA hR hA
   constructor
   · rintro ⟨cref, hset⟩ y hy hyx hov
     obtain ⟨hys, -⟩ := (hM.members y).1 hy
     obtain ⟨ysl, hysl, rfl⟩ := IsSlotA.absA hP hys
-    have hgy := getCap_absA hR hysl
+    obtain ⟨cy, hgy, heqy⟩ := getCap_eqA hR hysl
     have hx : sl ∈ {cref' : CslotPtr | ∃ cap', ((getCap (Z := Unit) cref' : SMonad Unit Cap) σ).1 = {(cap', σ)} ∧
         genObjRefs (absCapA (capAtA (L.mem s) (cslotAddrA sl))) ∩ genObjRefs cap' ≠ ∅} :=
-      ⟨_, hgx, by rw [Set.inter_self]; exact hne⟩
+      ⟨cx, hgx, by rw [heqx.genObjRefs_eq, Set.inter_self]; exact hne⟩
     have hy' : ysl ∈ {cref' : CslotPtr | ∃ cap', ((getCap (Z := Unit) cref' : SMonad Unit Cap) σ).1 = {(cap', σ)} ∧
-        genObjRefs (absCapA (capAtA (L.mem s) (cslotAddrA sl))) ∩ genObjRefs cap' ≠ ∅} := ⟨_, hgy, hov⟩
+        genObjRefs (absCapA (capAtA (L.mem s) (cslotAddrA sl))) ∩ genObjRefs cap' ≠ ∅} :=
+      ⟨cy, hgy, by rw [heqy.genObjRefs_eq]; exact hov⟩
     rw [hset] at hx hy'
     exact hyx (by rw [(Set.mem_singleton_iff.1 hy').trans (Set.mem_singleton_iff.1 hx).symm])
   · intro hno
     refine ⟨sl, Set.ext fun cref => ⟨fun ⟨cap', hg, hov⟩ => ?_, fun h => ?_⟩⟩
     · have hm : (cap', σ) ∈ (getCap (Z := Unit) cref σ).1 := by rw [hg]; rfl
       have hcr := cov_of_ktA hK hR hm
-      rw [getCap_absA hR hcr] at hg
-      obtain rfl : absCapA (capAtA (L.mem s) (cslotAddrA cref)) = cap' :=
-        (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 hg)).1
+      obtain ⟨cc, hgc, heqc⟩ := getCap_eqA hR hcr
+      rw [hgc] at hg
+      obtain rfl : cc = cap' := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 hg)).1
+      rw [heqc.genObjRefs_eq] at hov
       by_cases he : cslotAddrA cref = cslotAddrA sl
       · exact Set.mem_singleton_iff.2 (cslotAddrA_inj hP hcr hA he)
       · exfalso
@@ -465,7 +486,7 @@ theorem final_iffA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {s : S} {σ 
           intro e; rw [e, refs_nullA, Set.inter_empty] at hov; exact hov rfl
         exact hno _ ((hM.members _).2 ⟨AbsSlotA.isSlot hP hcr, hcn⟩) he hov
     · rw [Set.mem_singleton_iff.1 h]
-      exact ⟨_, hgx, by rw [Set.inter_self]; exact hne⟩
+      exact ⟨cx, hgx, by rw [heqx.genObjRefs_eq, Set.inter_self]; exact hne⟩
 
 /-- **FL4's finality is the spec's** (x86 `VsDecFrame.fin_iff_of`): for a `NeedsFinA`, non-zombie cap of a slot of
 `th`, in related states with `FinInvA`. -/

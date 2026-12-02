@@ -84,10 +84,15 @@ theorem page_unmapU_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
   refine ⟨x, hkx, hset, fun hTr hnul => ?_⟩
   obtain ⟨s3, σ3, hsc, -, hσ3, J3, T3⟩ := setcap_coreA E RS E1.j hOK (L.ksb_wr _ _ _) (L.cpu_wr _ _ _) cte hab
     hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
-  have hcur := StateRelA.curA E1.j.1.st hab
+  obtain ⟨cCur, hcCur, hcur1, hcur2⟩ := StateRelA.curA E1.j.1.st hab
   have e0 : capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (cslotAddrA cte) =
       .Frame fp sz rt dev false isEpt asid va := (hOK.capA (RS.sub _ (hab.isSlot E.j.1.place))).trans hcap
-  rw [e0] at hcur
+  rw [e0] at hcCur
+  have hcur : (∀ sz' cn, (stUpdA σ σ.curThread x .restart).kheap cte.1 = some (.cnode sz' cn) →
+      cn cte.2 = some (absCapA (.Frame fp sz rt dev false isEpt asid va))) ∧
+      (∀ t, (stUpdA σ σ.curThread x .restart).kheap cte.1 = some (.tcb t) →
+        Fl4SpecA64.tcbCnodeMap t cte.2 = some (absCapA (.Frame fp sz rt dev false isEpt asid va))) := by
+    rw [hcCur]; exact ⟨hcur1, hcur2⟩
   refine ⟨s3, σ3, ?_, hσ3, fun he => ?_, J3, T3, fun C => C.of_setcapA E1.sys.ent.os RS.sub hTr hOK
     (RS.sub _ (hab.isSlot E.j.1.place)) hEnc hsc (fun _ _ _ h => by cases h)
     (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.frameA _ _ _ _ _ _ _ _)
@@ -205,10 +210,15 @@ theorem pt_unmapU_decJA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ
   refine ⟨dec_ptUnmap_specA calling args xSlot cte exs _ none trivial hfS, x, hkx, hset, fun hTr hnul => ?_⟩
   obtain ⟨s3, σ3, hsc, -, hσ3, J3, T3⟩ := setcap_coreA E RS E1.j hOK (L.ksb_wr _ _ _) (L.cpu_wr _ _ _) cte hab
     hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
-  have hcur := StateRelA.curA E1.j.1.st hab
+  obtain ⟨cCur, hcCur, hcur1, hcur2⟩ := StateRelA.curA E1.j.1.st hab
   have e0 : capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (cslotAddrA cte) =
       .PageTable ptr false asid va := (hOK.capA (RS.sub _ (hab.isSlot E.j.1.place))).trans hcap
-  rw [e0] at hcur
+  rw [e0] at hcCur
+  have hcur : (∀ sz cn, (stUpdA σ σ.curThread x .restart).kheap cte.1 = some (.cnode sz cn) →
+      cn cte.2 = some (absCapA (.PageTable ptr false asid va))) ∧
+      (∀ t, (stUpdA σ σ.curThread x .restart).kheap cte.1 = some (.tcb t) →
+        Fl4SpecA64.tcbCnodeMap t cte.2 = some (absCapA (.PageTable ptr false asid va))) := by
+    rw [hcCur]; exact ⟨hcur1, hcur2⟩
   have hC : CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3 := fun C => C.of_setcapA E1.sys.ent.os RS.sub hTr hOK
     (RS.sub _ (hab.isSlot E.j.1.place)) hEnc hsc (fun _ _ _ h => by cases h)
     (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.ptA _ _ _ _)
@@ -281,9 +291,10 @@ theorem page_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hs1_ofE hS1') va fp
   obtain ⟨s2, fa, σu, hfa, hu, hσu, J2, hk2, hks2, hcpu2⟩ := unmap_postS1JA (unmapPage_kmA _ _ _ _) E1.j
     (FootA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl) (fun q hq => (hTO q hq).of_ksA hks hcpu) E1.sys.ent.os hpOS hU
-  obtain ⟨s3, σ3, hsc, hg, hσ3, J3, T3⟩ := setcap_coreA E RS J2 (hOK.trans' hk2) (hks2.trans hks)
+  obtain ⟨s3, σ3, hsc, ⟨_, heq, hg⟩, hσ3, J3, T3⟩ := setcap_coreA E RS J2 (hOK.trans' hk2) (hks2.trans hks)
     (hcpu2.trans hcpu) cte hab hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h)
     (fun h => by cases h) hTr hnul
+  rw [← heq] at hg
   have hP := perfPgUnmapM_memA (R := vmRightsOfA rt) (dev := dev) hσu hg hσ3
   refine ⟨s3, σ3, fa, ?_, hP, ?_, T3, fun C => C.of_setcapA E1.sys.ent.os RS.sub hTr (hOK.trans' hk2)
     (RS.sub _ (hab.isSlot E.j.1.place)) hEnc hsc (fun _ _ _ h => by cases h)

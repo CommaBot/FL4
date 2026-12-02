@@ -23,12 +23,12 @@ def VsMakePoolPostA {S A : Type} {st : machine.Store S} [L : LawfulStore st]
       let iv := Fl4ArchInvocation.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent base))
       ((.ok iv, σ) ∈ D.1 ∧ ¬ D.2) ∧ ∃ σ1,
         setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
-        ∃ (σ' : State Unit) (rv : List Data) (Z' : XSetsA) (OS' : Set U64),
+        ∃ (σ' : State Unit) (rv : List Data) (Z' : XSetsA) (H' : Heap) (OS' : Set U64),
           (.ok rv, σ') ∈ ((fl4ArchPerformInvocation (Z := Unit) iv).run σ1).1 ∧
           Z'.Pp = (insert frame Z.Pp : Set U64) ∧ TreeA st OS' Z'.G.chains Z'.G.par s' ∧
           JAtZAX (L := L) AR Z' s' a' σ' m ∧
           (∀ i j p, σ'.archState.armAsidTable i = some p → σ'.archState.armAsidTable j = some p → i = j) ∧
-          ObjNamedA (st := st) Z' OS' s'
+          ObjNamedA (st := st) Z' H' OS' s'
 
 /-- The first free bank produces a 16-bit, 512-aligned base for the new pool cap. -/
 theorem makePoolBaseWf (p : U64) {i : U64} (hi : i.val < 128) :

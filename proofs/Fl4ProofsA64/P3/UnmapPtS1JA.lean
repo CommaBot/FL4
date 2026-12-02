@@ -162,12 +162,13 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (specPtr ptr + Fl4SpecA64.mask (Fl4SpecA64.ptBits .normalPtT)) (Fl4SpecA64.addrFromPPtr (specPtr ptr)))
     (machineOpLift_okA _) (ptSetA σu (specPtr ptr) t')
   have J5 := J4.of_msA (σ' := σ5) (h5m _ h5)
-  obtain ⟨s5, σ6, hsc, hg, hσ6, J6, T6⟩ := setcap_coreA E RS J5 ((hOK.trans' hk2).trans' hk3) (hks3.trans hks2')
+  obtain ⟨s5, σ6, hsc, ⟨c', hc', hg⟩, hσ6, J6, T6⟩ := setcap_coreA E RS J5 ((hOK.trans' hk2).trans' hk3) (hks3.trans hks2')
     (hcpu3.trans hcpu2') cte hab
     hcap hEnc hca (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
+  obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hc'
   have hP := perfPtUnmapN_memA (p := specPtr ptr) (asid := BitVec.ofNat 16 asid.val) (v := va.bv) (cte := cte)
     (σz := ptSetA σu (specPtr ptr) t')
-    (ac := .pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) hσu hrun0 h5 hg rfl hσ6
+    (ac := .pageTableCap (specPtr ptr) .normalPtT (some (asid', va'))) hσu hrun0 h5 hg rfl hσ6
   refine ⟨s5, σ6, fa, ?_, hP, ?_, T6, fun C => C.of_setcapA hO RS.sub hTr ((hOK.trans' hk2).trans' hk3)
     (RS.sub _ (hab.isSlot E.j.1.place)) hEnc hsc (fun _ _ _ h => by cases h)
     (by show CapFinEqA _ (capA st s _); rw [hcap]; exact CapFinEqA.ptA _ _ _ _)
@@ -252,8 +253,9 @@ theorem page_unmapZ_decJA {ar : machine.Arch A}
   have hks : L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.ksb s := L.ksb_wr _ _ _
   have hcpu : L.cpu (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.cpu s := L.cpu_wr _ _ _
   generalize L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at hst E1 hOK hks hcpu
-  obtain ⟨s3, σ3, hsc, hg, hσ3, J3, T3⟩ := setcap_coreA E RS E1.j hOK hks hcpu cte hab hcap hEnc hca
+  obtain ⟨s3, σ3, hsc, ⟨_, heq, hg⟩, hσ3, J3, T3⟩ := setcap_coreA E RS E1.j hOK hks hcpu cte hab hcap hEnc hca
     (UA.of_shapeA rfl fun h => by cases h) hok (fun h => by cases h) (fun h => by cases h) hTr hnul
+  rw [← heq] at hg
   have hu0 : ((), stUpdA σ σ.curThread x .restart) ∈ (Fl4SpecA64.unmapPage (Z := Unit) (frameSizeOfA sz)
       (BitVec.ofNat 16 (0#u64 : U64).val) va.bv (specPtr fp) (stUpdA σ σ.curThread x .restart)).1 := by
     rw [e0]; exact unmapPage_zeroA _ _ _ _

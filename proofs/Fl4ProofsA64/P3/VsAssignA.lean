@@ -922,9 +922,12 @@ private theorem assignFinishA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie 
   obtain ⟨x', hx', _, _, E1, _, OK1, _, _⟩ := E.restartA P Y hrun hcur hvs hvc
   have exx : x' = x := by rw [hx] at hx'; cases hx'; rfl
   subst x'
-  have hg := getCap_absA E1.j.1.st hab
-  change _ = {(absCapA (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA dst)), _)} at hg
-  rw [OK1.capA hos, hcap, habs] at hg
+  obtain ⟨ac, hg, heq⟩ := getCap_eqA E1.j.1.st hab
+  change CapEqA (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA dst)) ac at heq
+  rw [OK1.capA hos, hcap] at heq
+  have hac : ac = .archObjectCap (assignRootCapA k (specPtr root) none) := by
+    rw [← habs]; exact (heq.eq_abs (by cases k <;> simp [assignUnmappedA])).symm
+  subst hac
   have hget : (.archObjectCap (assignRootCapA k (specPtr root) none), stUpdA σ σ.curThread x .restart) ∈
       (getCap (Z := Unit) dst (stUpdA σ σ.curThread x .restart)).1 := by rw [hg]; rfl
   have hlo : asidLowBitsOf (asidOfA (wa base i)) = BitVec.ofNat 9 i.val := by
@@ -1129,7 +1132,7 @@ theorem decInv_asidPool_assign_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z
   change CapWfA (capA st s (cslotAddrA cte)) at hwf
   rw [hpool] at hwf
   have hread := extra0_eqA (exAtA_idx0 ex)
-  rcases hex.relS E.j.1.place with ⟨h0, rfl⟩ | ⟨hn, q, idx, rest, hq, haddr, rfl⟩
+  rcases hex.relS E.j.1.place with ⟨h0, rfl⟩ | ⟨hn, q, idx, rest, hcap0, hq, haddr, hce, rfl⟩
   · rw [h0, if_pos rfl] at hread
     have hRun : syscall.decode_invocation st ar s a fl4_abi.label.ARMASIDPoolAssign length (cslotAddrA cte)
         (.AsidPool p base) block call cd fp buf ex = ok (.Err (.Sys .TruncatedMessage), s, a) := by
@@ -1146,23 +1149,42 @@ theorem decInv_asidPool_assign_jA (ar : machine.Arch A) (E : JEntA (L := L) AR Z
     rw [hRun, hSpec]
     exact (WP.spec_ok _).2 ⟨rfl, rfl, .truncatedMessage, rfl, Or.inl trivial⟩
   · rw [if_neg hn, haddr] at hread
-    rw [haddr]
+    rw [haddr] at hce
     let dst : CslotPtr := (specPtr q, idx)
     have hd : AbsSlotA Z.th dst := ⟨q, rfl, Or.inl hq⟩
-    change _ ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((fl4ArchDecodeInvocation (Z := Unit) calling
-      (archL .armASIDPoolAssign) (args.map UScalar.bv) xSlot cte (.asidPoolCap (specPtr p) (asidOfA base))
-      ((absCapA (capA st s (cslotAddrA dst)), dst) :: rest)).run σ) s a res ⦄
+    change CapEqA (capA st s (cslotAddrA dst)) hcap0 at hce
     by_cases hg : ∃ k root oldAsid oldVa, capA st s (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa
     · obtain ⟨k, root, oldAsid, oldVa, he⟩ := hg
+      have hceq : hcap0 = absCapA (assignUnmappedA k root oldAsid oldVa) := by
+        rw [he] at hce; exact (hce.eq_abs (by cases k <;> simp [assignUnmappedA])).symm
+      subst hceq
       have ha : absCapA (assignUnmappedA k root oldAsid oldVa) =
           .archObjectCap (assignRootCapA k (specPtr root) none) := by cases k <;> rfl
       rw [decodeAssignRunA ar s a k root p base oldAsid oldVa cte dst length buf block call cd fp ex hread he,
-        he, ha, specDecodeAssignA]
+        ha, specDecodeAssignA]
       exact assignRootRelA E RS T hnul k dst hd he hwf
     · obtain ⟨_, _, hw, _⟩ := StateRelA.getAbsA E.j.1.st hd
       change CapWfA (capA st s (cslotAddrA dst)) at hw
-      rw [rejectAssignRunA ar p base cte length buf block call cd fp ex hread rfl hw hg,
-        rejectAssignSpecA calling (args.map UScalar.bv) xSlot cte dst _ _ rest σ hw hg]
+      rw [rejectAssignRunA ar p base cte length buf block call cd fp ex hread rfl hw hg]
+      have hSpec : (fl4ArchDecodeInvocation (Z := Unit) calling (archL .armASIDPoolAssign) (args.map UScalar.bv)
+          xSlot cte (.asidPoolCap (specPtr p) (asidOfA base)) ((hcap0, dst) :: rest)).run σ =
+          ({(.error (.invalidCapability 1), σ)}, False) := by
+        by_cases hpt : ∃ pt asid va, capA st s (cslotAddrA dst) = .PageTable pt true asid va
+        · obtain ⟨pt, asid, va, hpt⟩ := hpt
+          rw [hpt] at hce
+          obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hce
+          have hl : invocationType (specLabelWord (archL .armASIDPoolAssign)) = .archInvocationLabel .armASIDPoolAssign :=
+            by rw [invType_specA]; rfl
+          unfold fl4ArchDecodeInvocation
+          apply run_liftME_errA
+          simp only [archDecodeInvocation, decodeAsidPoolInvocation, hl, ↓reduceIte, List.length_cons, Nat.zero_lt_succ,
+            List.getElem?_cons_zero, the]
+          rfl
+        · have hceq : hcap0 = absCapA (capA st s (cslotAddrA dst)) :=
+            (hce.eq_abs (fun pt asid va h => hpt ⟨pt, asid, va, h⟩)).symm
+          subst hceq
+          exact rejectAssignSpecA calling (args.map UScalar.bv) xSlot cte dst _ _ rest σ hw hg
+      rw [hSpec]
       exact (WP.spec_ok _).2 ⟨rfl, rfl, .invalidCapability 1, rfl, Or.inr ⟨1#u64, rfl, rfl⟩⟩
 
 

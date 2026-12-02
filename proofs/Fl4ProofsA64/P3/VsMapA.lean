@@ -642,7 +642,13 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       ∃ e', (Fl4SpecA64.decodePtInvMap (Z := Unit) slbl (a0.bv :: a1.bv :: List.map UScalar.bv r') cte
         (.pageTableCap (specPtr ptr) .normalPtT none) ((vc'', xsl) :: rest)).run σ = ({(.error e', σ)}, False) ∧
         VsErrRelA (.Sys (.InvalidCapability 1#u64)) e' := fun vc hr h1 h2 h3 =>
-    ⟨.invalidCapability 1, by rw [← hr.2]; exact ptDec_noRootA _ _ _ _ _ _ _ _ _ _ σ (absCap_noRootA h1 h2 h3),
+    ⟨.invalidCapability 1, ptDec_noRootA _ _ _ _ _ _ _ _ _ _ σ (by
+      cases vc with
+      | PageTable p m asid va =>
+        cases m
+        · rw [← hr.2]; exact absCap_noRootA h1 h2 h3
+        · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hr.2; intro _ _ _ h; cases h
+      | _ => rw [← hr.2]; exact absCap_noRootA h1 h2 h3),
       Or.inr ⟨1#u64, rfl, rfl⟩⟩
   cases vc with
   | Ept p l mp' asid va => exact absurd rfl (hS1 p l mp' asid va)
@@ -737,10 +743,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       simp only [CapRt.EncWf]; exact ⟨hcanon, by omega, canon_ltA hbl⟩
     have hca : CapRelA (.PageTable ptr true asid1 base) (.archObjectCap (.pageTableCap (specPtr ptr)
         .normalPtT (some (asidOfA asid1, a0.bv &&& ~~~(Fl4SpecA64.mask (Fl4SpecA64.ptBitsLeft (lvA l))))))) := by
-      refine ⟨show asid1.val < 2 ^ 16 from hwf, ?_⟩
-      simp only [absCapA, mapDataA, ↓reduceIte]
-      exact congrArg (fun x => Fl4SpecA64.Cap.archObjectCap (.pageTableCap (specPtr ptr) .normalPtT
-        (some (asidOfA asid1, x)))) hbv
+      exact ⟨hwf, rfl, rfl, Or.inl hbv⟩
     obtain ⟨xc, s2, σ2, hkx, hst, hset, hsc, hσ2, HS, hksb, R2, hcpu2, hw2, hJ2, hFr2⟩ :=
       restart_setcapJA E RS cte hab hos hEnc hca
     rw [hst, bind_ok, hsc, bind_ok]

@@ -169,24 +169,24 @@ theorem setCap_selfA {a : Fl4SpecA64.Cap} {sl : Fl4SpecA64.CslotPtr} {σ : Fl4Sp
 /-- The spec slot of a related slot holds the abstract cap of FL4's (as `getCap` reads it, for `setCap_selfA`). -/
 theorem StateRelA.curA {th : TypedHeapA} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit}
     (hR : StateRelA th mem σ) {sl : Fl4SpecA64.CslotPtr} (hs : AbsSlotA th sl) :
-    (∀ sz cn, σ.kheap sl.1 = some (.cnode sz cn) → cn sl.2 = some (absCapA (capAtA mem (cslotAddrA sl)))) ∧
-    (∀ t, σ.kheap sl.1 = some (.tcb t) →
-      Fl4SpecA64.tcbCnodeMap t sl.2 = some (absCapA (capAtA mem (cslotAddrA sl)))) := by
+    ∃ c, CapEqA (capAtA mem (cslotAddrA sl)) c ∧
+      (∀ sz cn, σ.kheap sl.1 = some (.cnode sz cn) → cn sl.2 = some c) ∧
+      (∀ t, σ.kheap sl.1 = some (.tcb t) → Fl4SpecA64.tcbCnodeMap t sl.2 = some c) := by
   obtain ⟨o, idx⟩ := sl
   obtain ⟨p, e1, hc | ⟨ht, i, hi, e2⟩⟩ := hs
   · simp only at e1 hc; subst e1
     obtain ⟨cs, hk, -, hr⟩ := hR.cnode p _ hc
     obtain ⟨c, hc', hrel⟩ := hr idx rfl
-    refine ⟨fun sz cn h => ?_, fun t h => ?_⟩
-    · rw [hk] at h; cases h; rw [hc']; exact congrArg some hrel.2.symm
+    refine ⟨c, hrel.2, fun sz cn h => ?_, fun t h => ?_⟩
+    · rw [hk] at h; cases h; exact hc'
     · rw [hk] at h; cases h
   · simp only at e1 e2; subst e1 e2
     obtain ⟨x, hk, hr⟩ := hR.tcb p ht
     obtain ⟨c, hc', hrel⟩ := hr i hi
     have hrel' : CapRelA (capAtA mem (cslotAddrA (specPtr p, Fl4SpecA64.tcbCnodeIndex i))) c := by
       unfold cslotAddrA; rw [ofBl_tcbIdx i (by unfold tcbSlotsA at hi; omega)]; exact hrel
-    refine ⟨fun sz cn h => (by rw [hk] at h; cases h), fun t h => ?_⟩
-    rw [hk] at h; cases h; rw [hc']; exact congrArg some hrel'.2.symm
+    refine ⟨c, hrel'.2, fun sz cn h => (by rw [hk] at h; cases h), fun t h => ?_⟩
+    rw [hk] at h; cases h; exact hc'
 
 end spec
 
@@ -217,7 +217,7 @@ theorem setcap_coreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     (hua : UA c c0) (hok : CapObjOkA Z c) (hcn : c ≠ .Null) (hc0 : c0 ≠ .Null)
     (hT : TreeA st OS Z.G.chains Z.G.par s) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) :
     ∃ s3 σ3, obj.Slot.set_cap st (cslotAddrA cte) s2 c = ok s3 ∧
-      (absCapA c0, σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1 ∧
+      (∃ c', CapEqA c0 c' ∧ (c', σ2) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ2).1) ∧
       ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) sc cte σ2).1 ∧
       JAtZAX (L := L) AR Z s3 a σ3 m ∧ TreeA st OS Z.G.chains Z.G.par s3 := by
   have hos : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot E.j.1.place)
@@ -226,12 +226,11 @@ theorem setcap_coreA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
   obtain ⟨c', hg, -, hc'⟩ := StateRelA.getAbsA J2.1.st hab
   have e1 : capAtA (L.mem s2) (cslotAddrA cte) = c0 := e0
   rw [e1] at hc'
-  subst hc'
   obtain ⟨s3, σ3, hsc, hσ3, -, -, J3, T3⟩ := J2.of_setcapA E.sys.ent.os RS.sub
     (footNOff_ksA hks hcpu (footN_offA E)) (footNAl_ksA hks hcpu (FootNA.aligned E.j.1 hN E.scAl E.ap.vcAl))
     cte hab hEnc hca (hT.keepO hk) (fun y hy hn => by rw [hk.capA hy]; exact hnul y hy hn) hcn
     (by rw [e0]; exact hc0) (by rw [e0]; exact hua) hok
-  exact ⟨s3, σ3, hsc, hg, hσ3, J3, T3⟩
+  exact ⟨s3, σ3, hsc, ⟨c', hc', hg⟩, hσ3, J3, T3⟩
 
 /-- **After a Stage-1 unmap** (module docstring; the Stage-1 twin of `unmap_postJA`). -/
 theorem unmap_postS1JA {fl : Result A} {u : Result (S × A)} {mm : Fl4SpecA64.SMonad Unit Unit} (hmm : OutKmA mm)

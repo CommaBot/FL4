@@ -598,29 +598,25 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     apply Or.inr
     intro u hu q b i d hc
     obtain ⟨_, rfl, rfl, _, _⟩ := w1_ut P hu hc
-    apply Or.inl
     rw [vUT]
-    rcases hp with ⟨rfl, hp | hp | hp | hp⟩ | ⟨rfl, hp | hp⟩ | ⟨kind, hk, rfl⟩
-    · have h : p.val = PLb := hp
-      rw [h]
-      norm_num
-    · rcases w1Tb_val hp with h | h | h | h <;> rw [h] <;> norm_num
+    rcases hp with ⟨rfl, hp | hp | hp | hp | rfl⟩ | ⟨rfl, hp | hp⟩ | ⟨kind, hk, rfl⟩ | ⟨k, hk, rfl⟩
+    · left; have h : p.val = PLb := hp; rw [h]; norm_num
+    · left; rcases w1Tb_val hp with h | h | h | h <;> rw [h] <;> norm_num
     · exact (Set.notMem_empty p hp).elim
     · exact (Set.notMem_empty p hp).elim
+    · left; rw [fl4Ptr_idleSc]; norm_num
     · exact (Set.notMem_empty p hp).elim
     · exact (Set.notMem_empty p hp).elim
-    · rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hOld
-      · rw [vRR]
-        norm_num [ObjKindA.size]
-      · rw [vRT]
-        norm_num [ObjKindA.size]
+    · left
+      rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hOld
+      · rw [vRR]; norm_num [ObjKindA.size]
+      · rw [vRT]; norm_num [ObjKindA.size]
       · rcases bootTh_loc hL hK hOld with ⟨c, hc, _, hv, _, hn⟩ | ⟨_, i, hi, hv, _, hn⟩
-        · rw [hv, hn]
-          have ht := P.ibR
-          omega
-        · rw [hv, hn]
-          have ht := P.kbR
-          omega
+        · rw [hv, hn]; have ht := P.ibR; omega
+        · rw [hv, hn]; have ht := P.kbR; omega
+    · have h20 : (20#u64 : U64).val = 20 := rfl
+      rw [h20]
+      simpa using w1H_offUT P hk
   vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 end

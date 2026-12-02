@@ -1788,8 +1788,13 @@ theorem page_map_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       | Ept _ _ _ _ _ => exact (hneEpt _ _ _ _ _ rfl).elim
       | HighVSpace _ _ _ => exact (hneHi _ _ _ rfl).elim
       | Frame _ _ _ _ _ isE _ _ =>
-        cases isE <;> constructor <;> intro q a h <;> simp [absCapA, absFrameE] at habs <;> rw [← habs] at h <;> cases h
-      | _ => constructor <;> intro q a h <;> simp [absCapA] at habs <;> rw [← habs] at h <;> cases h
+        cases isE <;> constructor <;> intro q a h <;> simp [CapEqA, absCapA, absFrameE] at habs <;> rw [← habs] at h <;> cases h
+      | PageTable p m asid va =>
+        cases m
+        · constructor <;> intro q a h <;> simp [CapEqA, absCapA] at habs <;> rw [← habs] at h <;> cases h
+        · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp habs
+          constructor <;> intro q a h <;> cases h
+      | _ => constructor <;> intro q a h <;> simp [CapEqA, absCapA] at habs <;> rw [← habs] at h <;> cases h
     rw [show absFrameE false (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va) =
       .frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va) from rfl,
       dec_pgMap_s1_noExtRootA calling _ xSlot cte exs _ _ _ _ _ hno]
@@ -1993,10 +1998,11 @@ theorem page_map_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     refine (WP.spec_ok _).2 ⟨rfl, rfl, .invalidCapability 1, ?_, Or.inr ⟨1#u64, rfl, rfl⟩⟩
     have hnotS2 : ∀ q a', vc ≠ .archObjectCap (.ext (.stage2VSpaceCap q a')) := by
       rw [hvc] at habsX
-      intro q a' h
-      rw [← habsX] at h
-      simp only [absCapA, absFrameE] at h
-      first | cases h | (split at h <;> cases h)
+      intro q a' h; subst h
+      simp only [CapEqA] at habsX
+      first
+      | (split at habsX <;> simp [absCapA, absFrameE] at habsX)
+      | (simp only [absCapA, absFrameE] at habsX; first | cases habsX | (split at habsX <;> cases habsX))
     unfold fl4ArchDecodeInvocation
     simp only [show archL .armPageMap ≠ .ext .armPageDeriveSubframe by decide,
       show archL .armPageMap ≠ .ext .armPageTestAndClearAccessed by decide,

@@ -81,22 +81,33 @@ structure SlotApA (Z : XSetsA) (H : Heap) (OS : Set U64) (kb : U64) : Prop where
 def PtHA (H : Heap) (P : Set U64) : Prop :=
   ∀ p ∈ P, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 4096 ≤ q.val + 2 ^ z
 
-/-- The retained ASID pools, translation tables, VCPUs and typed-heap objects, with their allocation sizes. -/
-def JointObjectA (Z : XSetsA) (p : U64) (bytes : Nat) : Prop :=
-  (bytes = 4096 ∧ (p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 ∨ p ∈ Z.V)) ∨
+/-- The retained ASID pools, translation tables, VCPUs, typed-heap objects, P1 heap objects
+    (covering scheduling contexts `Z.C = H.scs` at size `2 ^ H.scBits c`, endpoints, notifications,
+    replies, TCBs, and per-core idle TCBs/SCs), and the spec's idle-SC anchor `fl4Ptr idleScPtr`,
+    with their allocation sizes (frozen S3 gen 40, Architect 10:07Z ruling 1). -/
+def JointObjectA (Z : XSetsA) (H : Heap) (p : U64) (bytes : Nat) : Prop :=
+  (bytes = 4096 ∧ (p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 ∨ p ∈ Z.V ∨ p = fl4Ptr Fl4SpecA64.idleScPtr)) ∨
   (bytes = 8192 ∧ (p ∈ Z.X ∨ p ∈ Z.Y)) ∨
-  ∃ kind, Z.th p = some kind ∧ bytes = kind.size
+  (∃ kind, Z.th p = some kind ∧ bytes = kind.size) ∨
+  (∃ k, H p = some k ∧ bytes = 2 ^ k.bits)
+
+/-- Every SC in `H.scs` (which equals `Z.C` in `JEntA`) is a `JointObjectA` at size `2 ^ H.scBits c`. -/
+theorem JointObjectA.of_sc {Z : XSetsA} {H : Heap} {c : U64} (hc : c ∈ H.scs) :
+    JointObjectA Z H c (2 ^ H.scBits c) := by
+  obtain ⟨z, hz⟩ := hc
+  refine Or.inr (Or.inr (Or.inr ⟨.sc z, hz, ?_⟩))
+  simp [Heap.scBits, hz, HKind.bits]
 
 /-- Each retained object is covered by a key cap at its base, or its allocation is off all untyped regions. -/
-def ObjNamedA (Z : XSetsA) (OS : Set U64) (s : S) : Prop :=
-  ∀ p bytes, JointObjectA Z p bytes →
+def ObjNamedA (Z : XSetsA) (H : Heap) (OS : Set U64) (s : S) : Prop :=
+  ∀ p bytes, JointObjectA Z H p bytes →
     (∃ y ∈ OS, RngKeyA (capA st s y) ∧ baseA (capA st s y) = p.val ∧ p.val + bytes ≤ topA (capA st s y) + 1) ∨
     ∀ u ∈ OS, ∀ q b i d, capA st s u = .Untyped q b i d →
       p.val + bytes ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val
 
 /-- Preserving all slot caps preserves the ownership witnesses. -/
-theorem ObjNamedA.keep {Z : XSetsA} {OS : Set U64} {s s' : S}
-    (h : ObjNamedA (st := st) Z OS s) (hk : OSKeep st OS s s') : ObjNamedA (st := st) Z OS s' := by
+theorem ObjNamedA.keep {Z : XSetsA} {H : Heap} {OS : Set U64} {s s' : S}
+    (h : ObjNamedA (st := st) Z H OS s) (hk : OSKeep st OS s s') : ObjNamedA (st := st) Z H OS s' := by
   intro p bytes hp
   rcases h p bytes hp with ⟨y, hy, hkey, hp, hb⟩ | hoff
   · exact Or.inl ⟨y, hy, by rw [hk.capA hy]; exact hkey, by rw [hk.capA hy]; exact hp,
@@ -130,7 +141,7 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   /-- The live pools' words have P1's `PoolOff` placement. -/
   poolOff : PoolOff st H Z.Cs OS s
   /-- The retained joint objects are named or off untyped memory. -/
-  objNamed : ObjNamedA (st := st) Z OS s
+  objNamed : ObjNamedA (st := st) Z H OS s
   /-- The VSpace footprint misses the VCPU words (`VrOK.vc` on this relation's pages). -/
   vsVc : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → ¬ VcW Z.V b
 
@@ -163,11 +174,11 @@ theorem keyDisjoint_of_childlessA {T Ω Sg OS : Set U64} {G : MdbGhostA} {s : S}
   · exact Or.inr (by rw [hc, htop] at h; omega)
 
 /-- All retained object allocations miss the region of a childless untyped cap. -/
-theorem ObjNamedA.disjoint_of_childless {T Ω Sg OS : Set U64} {G : MdbGhostA} {Z : XSetsA} {s : S}
-    (hN : ObjNamedA (st := st) Z OS s) (hO : OSOK T Ω Sg OS) (hTr : TreeA st OS G.chains G.par s)
+theorem ObjNamedA.disjoint_of_childless {T Ω Sg OS : Set U64} {G : MdbGhostA} {Z : XSetsA} {H : Heap} {s : S}
+    (hN : ObjNamedA (st := st) Z H OS s) (hO : OSOK T Ω Sg OS) (hTr : TreeA st OS G.chains G.par s)
     (hRev : UtRev st OS s) {u q b i : U64} {d : Bool} (hu : u ∈ OS) (hc : capA st s u = .Untyped q b i d)
     (he : cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()))
-    {p : U64} {bytes : Nat} (hp : JointObjectA Z p bytes) :
+    {p : U64} {bytes : Nat} (hp : JointObjectA Z H p bytes) :
     p.val + bytes ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val := by
   rcases hN p bytes hp with ⟨y, hy, hk, hbase, htop⟩ | h
   · rcases keyDisjoint_of_childlessA hO hTr hRev hu hc he hy hk with h | h
@@ -176,21 +187,26 @@ theorem ObjNamedA.disjoint_of_childless {T Ω Sg OS : Set U64} {G : MdbGhostA} {
   · exact h u hu q b i d hc
 
 /-- MakePool preserves ownership for the retained objects and names the newly allocated pool. -/
-theorem ObjNamedA.of_makePool {Z : XSetsA} {H : Heap} {OS : Set U64} {s s' : S}
-    {x v frame sb fi bank base : U64} (hN : ObjNamedA (st := st) Z OS s)
+theorem ObjNamedA.of_makePool {Z : XSetsA} {H H' : Heap} {OS : Set U64} {s s' : S}
+    {x v frame sb fi bank base : U64} (hN : ObjNamedA (st := st) Z H OS s)
     (hx : capA st s x = .Untyped frame sb fi false) (hv : capA st s v = .Null)
     (hP : PoolPost st H OS s s' x v frame sb bank base) (hFit : frame.val + 4096 ≤ 2 ^ 64)
+    (hH' : ∀ p k, H' p = some k → (p = frame ∧ k.bits = 12) ∨ H p = some k)
     (hUt : ∀ u ∈ OffR frame.val (frame.val + 2 ^ sb.val) OS, ∀ p b i d,
       capA st s' u = .Untyped p b i d → ∃ i', capA st s u = .Untyped p b i' d) :
-    ObjNamedA (st := st) { Z with Pp := insert frame Z.Pp } (OffR frame.val (frame.val + 2 ^ sb.val) OS) s' := by
+    ObjNamedA (st := st) { Z with Pp := insert frame Z.Pp } H' (OffR frame.val (frame.val + 2 ^ sb.val) OS) s' := by
   intro p bytes hpt
-  have hObj : JointObjectA Z p bytes ∨ (p = frame ∧ bytes = 4096) := by
-    rcases hpt with ⟨rfl, hp | hp⟩ | hp
+  have hObj : JointObjectA Z H p bytes ∨ (p = frame ∧ bytes = 4096) := by
+    rcases hpt with ⟨rfl, hp | hp⟩ | hp | hp | ⟨k, hk, rfl⟩
     · rcases (Set.mem_insert_iff.mp hp) with rfl | hp
       · exact Or.inr ⟨rfl, rfl⟩
       · exact Or.inl (Or.inl ⟨rfl, Or.inl hp⟩)
     · exact Or.inl (Or.inl ⟨rfl, Or.inr hp⟩)
-    · exact Or.inl (Or.inr hp)
+    · exact Or.inl (Or.inr (Or.inl hp))
+    · exact Or.inl (Or.inr (Or.inr (Or.inl hp)))
+    · rcases hH' p k hk with ⟨rfl, hb⟩ | hk'
+      · exact Or.inr ⟨rfl, by rw [hb]; rfl⟩
+      · exact Or.inl (Or.inr (Or.inr (Or.inr ⟨k, hk', rfl⟩)))
   rcases hObj with hOld | ⟨rfl, rfl⟩
   swap
   · refine Or.inl ⟨v, hP.vR, ?_⟩

@@ -806,7 +806,13 @@ theorem page_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U
       (Fl4SpecA64.decodeFrInvMap (Z := Unit) slbl (a0.bv :: a1.bv :: a2.bv :: List.map UScalar.bv r') cte
         (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid0 va0))
         ((vc'', xsl) :: rest)).run σ = ({(.error (.invalidCapability 1), σ)}, False) := fun vc hr h1 h2 h3 => by
-    rw [← hr.2]; exact frDec_noRootA _ _ _ _ _ _ _ _ _ _ _ _ _ _ σ (absCap_noRootA h1 h2 h3)
+    exact frDec_noRootA _ _ _ _ _ _ _ _ _ _ _ _ _ _ σ (by
+      cases vc with
+      | PageTable p m asid va =>
+        cases m
+        · rw [← hr.2]; exact absCap_noRootA h1 h2 h3
+        · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hr.2; intro _ _ _ h; cases h
+      | _ => rw [← hr.2]; exact absCap_noRootA h1 h2 h3)
   have errNR : VsErrRelA (.Sys (.InvalidCapability 1#u64)) (.invalidCapability 1) := Or.inr ⟨1#u64, rfl, rfl⟩
   cases vc with
   | Ept p l mp' asid va => exact absurd rfl (hS1 p l mp' asid va)

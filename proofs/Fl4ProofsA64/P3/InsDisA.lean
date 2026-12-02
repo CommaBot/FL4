@@ -305,7 +305,8 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hsn : capAtA (L.mem s) (cslotAddrA ss) ≠ .Null)
     (hdn : capAtA (L.mem s) (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    {nc : capability.Cap} (hwf : CapWfA nc) (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
     (hut : isUtA (capA st s (cslotAddrA ss)) = true →
@@ -318,7 +319,7 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
     (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
-      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
+      ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) anc ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
           (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))) } s' a σ' m ∧
         TreeA st OS (insG (cslotAddrA ss) (cslotAddrA sd) Z.G.chains)
@@ -332,10 +333,21 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have hno : CapObjOkA Z nc := (E.j.capObj hsS).of_shapeA hsh hcv
   have hoff : NodeOffA (L.ksb s) nc :=
     (NodeOffA.of_ctOff (E.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh
-  refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf hw hn hal hk hut
+  have hokAnc : CapOkA σ.interruptIrqNode sd anc := by
+    have h0 := capOk_insA E.j.1.irq hdo hoff
+    cases nc with
+    | PageTable p m asid va =>
+      cases m
+      · rw [← hanc]; exact h0
+      · obtain ⟨_, _, rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp hanc
+        refine ⟨fun irq hirq hsl => ?_, fun ⟨_, _, _, _, e⟩ => by cases e⟩
+        have hi := h0.1 irq hirq hsl
+        simp [IrqCapA, absCapA] at hi
+    | _ => rw [← hanc]; exact h0
+  refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut
     (hub_ofA E hAs (hsub _ hsS) hd) (hsib_ofA E.j.1.cdt hAs hd) hno) ?_
   rintro s' ⟨σ', hm, hJ, hT', hI⟩
-  exact ⟨σ', hm, hJ, hT', hI (capOk_insA E.j.1.irq hdo hoff)⟩
+  exact ⟨σ', hm, hJ, hT', hI hokAnc⟩
 
 end
 
