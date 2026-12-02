@@ -993,3 +993,5 @@ import Fl4ProofsA64.P3.VsMakePoolA
 import Fl4ProofsA64.P3.PtCapBootA
 import Fl4ProofsA64.P3.ExtVsPerfA
 import Fl4ProofsA64.P3.ExtVsDefA
+import Fl4ProofsA64.P3.FrReplyA
+import Fl4ProofsA64.P3.FrSubframeA
