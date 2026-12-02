@@ -471,6 +471,7 @@ import Fl4ProofsA64.P1.MdbArmVsV
 import Fl4ProofsA64.P1.S1aHiCap
 import Fl4ProofsA64.P1.S1aHiK
 import Fl4ProofsA64.P1.S1aHiDelDec
+import Fl4ProofsA64.P1.S1aHiVs
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6851,3 +6852,27 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.del_s1aTy
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_s1aTy
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armDel_hi
+
+-- A64-S1A gen 41. VSpace arms preserve HighVSpace entry 511.
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.word
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.aligned
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepWr0
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepSlot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepStage1Leaf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepInvalid
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.keepTableZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapHv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.restartCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.map_table.keepHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.map_high_page_table.keepHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_high_page_map.keepHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.map_frame.keepHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_map.keepHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.mapped_entry.leafSlot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_test_and_clear_accessed.keepHr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmQHV
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armVs_hi
