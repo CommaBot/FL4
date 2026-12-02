@@ -1050,6 +1050,146 @@ theorem syscallFaultIP_eqA {s : S} {σ : State Unit} {t : U64} {x : Tcb}
     rfl
   rw [regs] <;> rfl
 
+/-- The pending IRQ reported by the platform is independent of any
+earlier budget preemption probe. An absent IRQ keeps the poll's state. -/
+def pendingIrqA (poll : SMonad Unit (Option Word)) (service : Word → SMonad Unit Unit) :
+    SMonad Unit Unit := do
+  let irq ← poll
+  match irq with
+  | none => pure ()
+  | some irq => service irq
+
+/-- [P] The take operation relates the concrete IAR/filtering observation
+to the abstract IRQ option and carries its architecture successor.
+[J] Service consumes that exact observation and successor. -/
+theorem pendingIrq_refinesA {s : S} {a : A} {σ : State Unit}
+    {poll : SMonad Unit (Option Word)} {service : Word → SMonad Unit Unit}
+    {Rel : S → A → State Unit → Prop}
+    (take : ar.take_pending_irq a ⦃ r =>
+      ∃ τ, (if r.1 = syscall.NO_IRQ then none else some r.1.bv, τ) ∈ (poll σ).1 ∧ Rel s r.2 τ ⦄)
+    (handle : ∀ irq a' τ, ar.take_pending_irq a = ok (irq, a') →
+      irq ≠ syscall.NO_IRQ → (some irq.bv, τ) ∈ (poll σ).1 → Rel s a' τ →
+      interrupt.handle_interrupt st ar s a' irq ⦃ r => StepPostA Rel (service irq.bv) τ r ⦄) :
+    (do let (irq, a') ← ar.take_pending_irq a
+        syscall.check_interrupt st ar s a' irq) ⦃ r =>
+      StepPostA Rel (pendingIrqA poll service) σ r ⦄ := by
+  refine WP.spec_bind (withReachedA take) ?_
+  rintro ⟨irq, a'⟩ ⟨obs, τ, mem, rel⟩
+  change ((if irq = syscall.NO_IRQ then none else some irq.bv), τ) ∈ (poll σ).1 at mem
+  change syscall.check_interrupt st ar s a' irq ⦃ _ ⦄
+  unfold syscall.check_interrupt
+  by_cases h : irq = syscall.NO_IRQ
+  · subst irq
+    have guard : ¬ ((syscall.NO_IRQ != syscall.NO_IRQ) = true) := by simp
+    rw [if_neg guard, WP.spec_ok]
+    simp only [↓reduceIte] at mem
+    exact ⟨τ, mem_bindA.2 ⟨(none, τ), mem, rfl⟩, rel⟩
+  · have guard : (irq != syscall.NO_IRQ) = true := by simpa using h
+    rw [if_pos guard]
+    rw [if_neg h] at mem
+    refine WP.spec_mono (handle irq a' τ obs h mem rel) ?_
+    rintro r ⟨υ, tail, rel'⟩
+    exact ⟨υ, mem_bindA.2 ⟨(some irq.bv, τ), mem, tail⟩, rel'⟩
+
+/-- [J] At a partial invocation successor the runnable branch uses the
+existing plain budget check. An active outgoing SC uses timeout-disabled
+charge. The inactive branch resets the node accumulator.
+[P] The pending IRQ is taken once, after each of those paths. -/
+theorem afterInvocationPreempt_refinesA {s : S} {a : A} {σ : State Unit}
+    {pending : SMonad Unit Unit} {Rel Final : S → A → State Unit → Prop}
+    {t : U64} (thread : sched.cur_thread st s = ok t)
+    (eligible : sched.is_schedulable st s t = ok (schedulable σ.curThread σ))
+    (check : schedulable σ.curThread σ = true → sched.check_budget st ar s a ⦃ r =>
+      ∃ τ, (r.1, τ) ∈ (fl4CheckBudget σ).1 ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (readSC : schedulable σ.curThread σ = false → ∃ (sc : U64) (active : Bool),
+      sched.cur_sc st s = ok sc ∧ sporadic.sc_active st s sc = ok active ∧
+        getScActive σ.curSc σ = ({(active, σ)}, False))
+    (consumed : sched.consumed st s = ok ⟨σ.consumedTime⟩)
+    (charge : schedulable σ.curThread σ = false →
+      getScActive σ.curSc σ = ({(true, σ)}, False) →
+      sched.charge_budget st ar s a ⟨σ.consumedTime⟩ false ⦃ r =>
+        StepPostA Rel (fl4ChargeBudget σ.consumedTime false) σ r ⦄)
+    (clear : schedulable σ.curThread σ = false →
+      getScActive σ.curSc σ = ({(false, σ)}, False) →
+      (do let cpu ← st.cur_cpu s
+          let s' ← obj.node_set st s cpu layout.node.CONSUMED 0#u64
+          ok (s', a)) ⦃ r => Rel r.1 r.2 {σ with consumedTime := 0} ⦄)
+    (take : ∀ r τ, syscall.mcs_preemption_point st ar s a = ok r → Rel r.1 r.2 τ →
+      (do let (irq, a') ← ar.take_pending_irq r.2
+          syscall.check_interrupt st ar r.1 a' irq) ⦃ out => StepPostA Final pending τ out ⦄) :
+    syscall.after_invocation st ar s a (.Err .Preempted) ⦃ r =>
+      r.1 = false ∧ StepPostA Final (fl4PreemptionPath pending) σ r.2 ⦄ := by
+  have continueFrom (r : S × A) (τ : State Unit)
+      (seen : syscall.mcs_preemption_point st ar s a = ok r) (related : Rel r.1 r.2 τ)
+      (advance : ∀ υ, ((), υ) ∈ (pending τ).1 → ((), υ) ∈ (fl4PreemptionPath pending σ).1) :
+      syscall.after_invocation st ar s a (.Err .Preempted) ⦃ out =>
+        out.1 = false ∧ StepPostA Final (fl4PreemptionPath pending) σ out.2 ⦄ := by
+    obtain ⟨s', a'⟩ := r
+    unfold syscall.after_invocation
+    rw [seen, bind_ok]
+    change (do let (irq, ap) ← ar.take_pending_irq a'
+               let (sf, af) ← syscall.check_interrupt st ar s' ap irq
+               ok (false, sf, af)) ⦃ _ ⦄
+    obtain ⟨out, taken, υ, tail, related'⟩ := spec_existsA (take (s', a') τ seen related)
+    obtain ⟨⟨irq, a2⟩, hw, checked⟩ := bind_eq_ok taken
+    change syscall.check_interrupt st ar s' a2 irq = ok out at checked
+    rw [hw, bind_ok]
+    change (do let (sf, af) ← syscall.check_interrupt st ar s' a2 irq
+               ok (false, sf, af)) ⦃ _ ⦄
+    rw [checked, bind_ok]
+    obtain ⟨sf, af⟩ := out
+    exact (WP.spec_ok (false, sf, af)).2 ⟨rfl, υ, advance υ tail, related'⟩
+  have mcsEq : syscall.mcs_preemption_point st ar s a =
+      (if schedulable σ.curThread σ then
+        (do let (_, s', a') ← sched.check_budget st ar s a; ok (s', a'))
+       else do
+         let sc ← sched.cur_sc st s
+         let active ← sporadic.sc_active st s sc
+         if active then
+           let c ← sched.consumed st s
+           sched.charge_budget st ar s a c false
+         else
+           let cpu ← st.cur_cpu s
+           let s' ← obj.node_set st s cpu layout.node.CONSUMED 0#u64
+           ok (s', a)) := by
+    unfold syscall.mcs_preemption_point
+    rw [thread, bind_ok, eligible, bind_ok]
+  cases e : schedulable σ.curThread σ
+  · obtain ⟨sc, active, hsc, hactive, specActive⟩ := readSC e
+    simp only [e, Bool.false_eq_true, ↓reduceIte] at mcsEq
+    rw [hsc, bind_ok, hactive, bind_ok] at mcsEq
+    cases active
+    · simp only [Bool.false_eq_true, ↓reduceIte] at mcsEq
+      obtain ⟨r, eq, related⟩ := spec_existsA (clear e specActive)
+      refine continueFrom r {σ with consumedTime := 0} (mcsEq.trans eq) related ?_
+      intro υ mem
+      unfold fl4PreemptionPath
+      rw [nd_gets_bindSc, nd_gets_bindSc]
+      simp only [e, Bool.false_eq_true, ↓reduceIte]
+      rw [nd_gets_bindSc, nd_bind_oneSc specActive]
+      exact mem_bindA.2 ⟨((), {σ with consumedTime := 0}), rfl, mem⟩
+    · simp only [↓reduceIte] at mcsEq
+      rw [consumed, bind_ok] at mcsEq
+      obtain ⟨r, eq, τ, charged, related⟩ := spec_existsA (charge e specActive)
+      refine continueFrom r τ (mcsEq.trans eq) related ?_
+      intro υ mem
+      unfold fl4PreemptionPath
+      rw [nd_gets_bindSc, nd_gets_bindSc]
+      simp only [e, Bool.false_eq_true, ↓reduceIte]
+      rw [nd_gets_bindSc, nd_bind_oneSc specActive]
+      change ((), υ) ∈ ((NonDet.gets (fun k : State Unit => k.consumedTime) >>= fun c =>
+        fl4ChargeBudget c false >>= fun _ => pending) σ).1
+      rw [nd_gets_bindSc]
+      exact mem_bindA.2 ⟨((), τ), charged, mem⟩
+  · obtain ⟨⟨b, s', a'⟩, eq, τ, checked, related⟩ := spec_existsA (check e)
+    simp only [e, ↓reduceIte, eq, bind_ok] at mcsEq
+    refine continueFrom (s', a') τ mcsEq related ?_
+    intro υ mem
+    unfold fl4PreemptionPath
+    rw [nd_gets_bindSc, nd_gets_bindSc]
+    simp only [e, ↓reduceIte]
+    exact mem_bindA.2 ⟨(b, τ), checked, mem⟩
+
 end
 
 end Fl4ProofsA64.P3.OuterEntry
