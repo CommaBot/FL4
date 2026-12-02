@@ -633,7 +633,8 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
   · refine ⟨⟨⟨E.sys.ent.heap, ⟨⟨Z.Q, Z.R, q2'⟩, hB2, hX2, hSg2, hS2⟩, E.sys.ent.os,
       E.sys.ent.user.ksb kb, ?_, by rw [kb]; exact E.sys.ent.ksw⟩, B2⟩, hJ, E.tcbs, E.scs, q2', ?_,
       E.pp, E.s1, (by rw [kb]; exact E.ko), E.ptH, E.tabInj, poolOff_keepTableA (Z := Z) E.poolOff kb hTable,
-      PoolNamed.ofTab kb (fun i => by rw [kb]; exact hTable i) hOS E.poolNamed, by rw [kb]; exact E.vsVc⟩
+      PoolNamed.ofTab kb (fun i => by rw [kb]; exact hTable i) hOS E.poolNamed, E.vsNamed.keep hOS,
+      by rw [kb]; exact E.vsVc⟩
     · rw [kb]
       refine VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right E.sys.ent.vs
         (VsZ.of_keep fun b hb => ?_)

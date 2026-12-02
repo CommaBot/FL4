@@ -594,6 +594,16 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
   tabInj := (w1_specVsA (kb := kb) (now := now) (mt := mt) (sl := sl) hL).tabInj
   poolOff := PoolOff.bootG (w1H_ok P) (w1_bootTab P)
   poolNamed := PoolNamed.bootG (w1_bootTab P)
+  vsNamed := by
+    intro p bytes hp
+    have h : bytes = 4096 ∧ p ∈ w1Tb := by simpa [VsObjectA, w1ZA] using hp
+    obtain ⟨rfl, hTable⟩ := h
+    apply Or.inr
+    intro u hu q b i d hc
+    obtain ⟨_, rfl, rfl, _, _⟩ := w1_ut P hu hc
+    apply Or.inl
+    rw [vUT]
+    rcases w1Tb_val hTable with h | h | h | h <;> rw [h] <;> norm_num
   vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 end
