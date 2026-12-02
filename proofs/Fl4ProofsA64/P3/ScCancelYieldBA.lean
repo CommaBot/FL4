@@ -411,7 +411,10 @@ theorem cancel_yield_to_refinesB {Z : XSetsA} {m : McState} {κ : U64 → U64} {
         x' = { x with tcbYieldTo := x'.tcbYieldTo }) ∧
       (∀ u o, σ.kheap u = some o → (∀ y n, o ≠ .schedContext y n) → (∀ x, o ≠ .tcb x) →
         σ'.kheap u = some o) ∧
-      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ b = yieldA t) ⦄ := by
+      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ b = yieldA t) ∧
+      σ'.machineState = σ.machineState ∧
+      (∀ u y n, σ.kheap u = some (.schedContext y n) → ∃ y', σ'.kheap u = some (.schedContext y' n) ∧
+        y' = { y with scYieldFrom := y'.scYieldFrom }) ⦄ := by
   have ht0 : t ≠ 0#u64 := fun e => (H.core.tcbs t ht).ne0 (by rw [e]; rfl)
   obtain ⟨x, hx, hxt⟩ := Y.tcb t ht
   unfold schedcontext.cancel_yield_to
@@ -423,7 +426,8 @@ theorem cancel_yield_to_refinesB {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
     have hn : x.tcbYieldTo = none := by rw [hxt, h0]; simp [optScA]
     refine ⟨σ, yieldCancel_noneBA hx hn, H, hst, M, Y, SSzA.refl σ, rfl, rfl, rfl, rfl,
-      fun u x hu => ⟨x, hu, (by cases x; rfl : x = { x with tcbYieldTo := x.tcbYieldTo })⟩, fun _ _ h _ _ => h, WritesIn.refl _ _⟩
+      fun u x hu => ⟨x, hu, (by cases x; rfl : x = { x with tcbYieldTo := x.tcbYieldTo })⟩, fun _ _ h _ _ => h, WritesIn.refl _ _,
+      rfl, fun u y n h => ⟨y, h, (by cases y; rfl : y = { y with scYieldFrom := y.scYieldFrom })⟩⟩
   · obtain ⟨hc, y, n, hy, hyf⟩ := Y.toSc t ht h0
     let sc := L.mem s (yieldA t)
     have hcn := hC0 sc hc
@@ -435,7 +439,7 @@ theorem cancel_yield_to_refinesB {Z : XSetsA} {m : McState} {κ : U64 → U64} {
     obtain ⟨H3, S3, M3, Y3, hz3, W3⟩ := yield_pair_wordsBA H hst M Y hc ht hC0 hx hy (Or.inl ⟨rfl, hyf⟩) false
     have hne : specPtr t ≠ scNameA m sc := fun e => by rw [e, hy] at hx; cases hx
     refine ⟨yieldPairStA σ (scNameA m sc) (specPtr t) x y n false, yieldCancel_eqBA hx hy hyt,
-      H3, S3, M3, Y3, hz3, rfl, rfl, rfl, rfl, ?_, ?_, W3⟩
+      H3, S3, M3, Y3, hz3, rfl, rfl, rfl, rfl, ?_, ?_, W3, rfl, ?_⟩
     · intro u x' hu
       by_cases e : u = specPtr t
       · subst u
@@ -452,6 +456,17 @@ theorem cancel_yield_to_refinesB {Z : XSetsA} {m : McState} {κ : U64 → U64} {
       have ep : u ≠ scNameA m sc := fun he => by rw [he, hy] at hu; cases hu; exact h1 y n rfl
       simp only [yieldPairStA, updKSc_kheap, Function.update_of_ne e, Function.update_of_ne ep]
       exact hu
+    · intro u y' n' hu
+      have e : u ≠ specPtr t := fun he => by rw [he, hx] at hu; cases hu
+      by_cases ep : u = scNameA m sc
+      · subst u
+        rw [hy] at hu
+        cases hu
+        refine ⟨{ y with scYieldFrom := none }, ?_, rfl⟩
+        simp [yieldPairStA, updKSc_kheap, Function.update_of_ne e]
+      · refine ⟨y', ?_, (by cases y'; rfl : y' = { y' with scYieldFrom := y'.scYieldFrom })⟩
+        simp only [yieldPairStA, updKSc_kheap, Function.update_of_ne e, Function.update_of_ne ep]
+        exact hu
 
 
 end

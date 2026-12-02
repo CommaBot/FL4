@@ -1205,3 +1205,7 @@ import Fl4ProofsA64.P3.CancelIpcFootA
 import Fl4ProofsA64.P3.CancelIpcKeepA
 import Fl4ProofsA64.P3.TcbInactiveExA
 import Fl4ProofsA64.P3.ScCancelYieldBA
+import Fl4ProofsA64.P3.ReplyStackPopAllA
+import Fl4ProofsA64.P3.CancelIpcReplyA
+import Fl4ProofsA64.P3.CancelIpcReplyProgA
+import Fl4ProofsA64.P3.TcbSuspendCancelA
