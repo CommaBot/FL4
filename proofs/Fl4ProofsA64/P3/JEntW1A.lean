@@ -593,17 +593,34 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
   ptH := w1_ptHA
   tabInj := (w1_specVsA (kb := kb) (now := now) (mt := mt) (sl := sl) hL).tabInj
   poolOff := PoolOff.bootG (w1H_ok P) (w1_bootTab P)
-  poolNamed := PoolNamed.bootG (w1_bootTab P)
-  vsNamed := by
+  objNamed := by
     intro p bytes hp
-    have h : bytes = 4096 ∧ p ∈ w1Tb := by simpa [VsObjectA, w1ZA] using hp
-    obtain ⟨rfl, hTable⟩ := h
     apply Or.inr
     intro u hu q b i d hc
     obtain ⟨_, rfl, rfl, _, _⟩ := w1_ut P hu hc
     apply Or.inl
     rw [vUT]
-    rcases w1Tb_val hTable with h | h | h | h <;> rw [h] <;> norm_num
+    rcases hp with ⟨rfl, hp | hp | hp | hp⟩ | ⟨rfl, hp | hp⟩ | ⟨kind, hk, rfl⟩
+    · have h : p.val = PLb := hp
+      rw [h]
+      norm_num
+    · rcases w1Tb_val hp with h | h | h | h <;> rw [h] <;> norm_num
+    · exact (Set.notMem_empty p hp).elim
+    · exact (Set.notMem_empty p hp).elim
+    · exact (Set.notMem_empty p hp).elim
+    · exact (Set.notMem_empty p hp).elim
+    · rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hOld
+      · rw [vRR]
+        norm_num [ObjKindA.size]
+      · rw [vRT]
+        norm_num [ObjKindA.size]
+      · rcases bootTh_loc hL hK hOld with ⟨c, hc, _, hv, _, hn⟩ | ⟨_, i, hi, hv, _, hn⟩
+        · rw [hv, hn]
+          have ht := P.ibR
+          omega
+        · rw [hv, hn]
+          have ht := P.kbR
+          omega
   vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 end

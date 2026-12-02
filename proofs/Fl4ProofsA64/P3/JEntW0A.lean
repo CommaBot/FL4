@@ -85,8 +85,12 @@ theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay
   ptH := fun _ h => by rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
   tabInj := (boot_specVsA (kb := kb) (now := now) (mt := mt) (bootLayA_of P hsc)).tabInj
   poolOff := PoolOff.boot (boot_asZero P)
-  poolNamed := PoolNamed.boot (boot_asZero P)
-  vsNamed := by intro p bytes hp; simp [VsObjectA, bootZA] at hp
+  objNamed := by
+    intro p bytes _
+    apply Or.inr
+    intro u hu q b i d hc
+    rw [Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_null P u hu] at hc
+    cases hc
   vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 /-- **`JEntA` at A64-Boot's concrete witness** (`kb = 2^30`, `ib = 2^31`, 128 cores), with `SInvXA`. -/

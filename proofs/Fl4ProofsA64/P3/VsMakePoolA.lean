@@ -1,6 +1,6 @@
 /-
 P3 (aarch64): the MakePool post with the new ASID pool and post-insertion CDT.
-The placement argument for live translation tables is `VsNamedA.disjoint_of_childless`.
+The placement argument for the retained joint objects is `ObjNamedA.disjoint_of_childless`.
 -/
 import Fl4ProofsA64.P3.VsAssignA
 import Fl4ProofsA64.P1.MdbPoolA
@@ -28,7 +28,7 @@ def VsMakePoolPostA {S A : Type} {st : machine.Store S} [L : LawfulStore st]
           Z'.Pp = (insert frame Z.Pp : Set U64) ∧ TreeA st OS' Z'.G.chains Z'.G.par s' ∧
           JAtZAX (L := L) AR Z' s' a' σ' m ∧
           (∀ i j p, σ'.archState.armAsidTable i = some p → σ'.archState.armAsidTable j = some p → i = j) ∧
-          PoolNamed st OS' s' ∧ VsNamedA (st := st) Z' OS' s'
+          ObjNamedA (st := st) Z' OS' s'
 
 /-- The first free bank produces a 16-bit, 512-aligned base for the new pool cap. -/
 theorem makePoolBaseWf (p : U64) {i : U64} (hi : i.val < 128) :
