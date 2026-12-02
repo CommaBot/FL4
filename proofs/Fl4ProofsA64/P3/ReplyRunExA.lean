@@ -140,7 +140,7 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 open Fl4SpecA64
 
-private theorem stateOffExA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+theorem stateOffExA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRN st Z m κ s σ) {t : U64} (ht : t ∈ Z.T) : ¬ SReadA st Z m s σ (stA t) := by
   have htA := H.core.tcbs t ht
   have hfit := htA.fits
