@@ -876,3 +876,12 @@ Fl4ProofsA64.P1.W7.R.ST.S1aPath.toStage2
 Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedInvariant
 Fl4ProofsA64.P1.W7.R.ST.tableWordsNe
 Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.zero
+Fl4ProofsA64.P1.W7.R.ST.ept.root.path
+Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.levels
+Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.alignedAddress
+Fl4ProofsA64.P1.W7.R.ST.s1aMapBase
+Fl4ProofsA64.P1.W7.R.ST.S1aPath.asidFits
+Fl4ProofsA64.P1.W7.R.ST.ept.ipa_limit.exact
+Fl4ProofsA64.P1.W7.R.ST.S1aTableMap
+Fl4ProofsA64.P1.W7.R.ST.vspace.map_high_page_table.exactEffect
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapExactEffect

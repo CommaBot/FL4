@@ -481,6 +481,8 @@ import Fl4ProofsA64.P1.S1aR2MapHigh
 import Fl4ProofsA64.P1.S1aR2MapStage2
 import Fl4ProofsA64.P1.S1aR2MapWrite
 import Fl4ProofsA64.P1.S1aR2MapStage2Post
+import Fl4ProofsA64.P1.S1aR2MapReference
+import Fl4ProofsA64.P1.S1aR2MapStage1Post
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7193,3 +7195,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedInvariant
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tableWordsNe
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.zero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.root.path
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.levels
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.alignedAddress
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aMapBase
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.asidFits
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.ipa_limit.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTableMap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.map_high_page_table.exactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapExactEffect

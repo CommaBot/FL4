@@ -51,6 +51,30 @@ theorem ept.find.path (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (asid
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
     exact (WP.spec_ok _).2 fun _ eq => by cases eq
 
+/-- The Stage-2 root check seeds the active walk at the configured top level. -/
+theorem ept.root.path (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (c : capability.Cap) (arg : U64) :
+    ept.root st s c arg ⦃ r => ∀ v, r = .Ok v →
+      S1aPath st Pp n s 1#u64 v.2 (s1aTopShift 1#u64 n) 0 v.1 ⦄ := by
+  unfold ept.root
+  split
+  all_goals try (simp only [error.invalid_cap]; exact (WP.spec_ok _).2 fun v e => by cases e)
+  split
+  all_goals try (simp only [error.invalid_cap]; exact (WP.spec_ok _).2 fun v e => by cases e)
+  split
+  all_goals try (simp only [error.invalid_cap]; exact (WP.spec_ok _).2 fun v e => by cases e)
+  refine WP.spec_bind (ept.find.path h _) fun r hr => ?_
+  refine WP.spec_bind (root_map_ok (st := st) r) fun r1 hr1 => ?_
+  rcases r1 with v | e
+  · simp only [irq_branch_ok, bind_ok]
+    split
+    · simp only [error.invalid_cap]; exact (WP.spec_ok _).2 fun w e => by cases e
+    · exact (WP.spec_ok _).2 fun w e => by cases e; exact hr v (hr1 v rfl)
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, bind_tc_ok]
+    exact (WP.spec_ok _).2 fun w e => by cases e
+
 /-- A concrete HighVSpace lookup enters the private level-1 granule. -/
 theorem vspace.find_high_asid.path (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (asid : U64) :
     vspace.find_high_asid st s asid ⦃ r => ∀ root, r = .Ok root →
