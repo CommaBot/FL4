@@ -1075,4 +1075,5 @@ import Fl4ProofsA64.P2.BootSysA
 import Fl4ProofsA64.P1.BootW1Win
 import Fl4ProofsA64.P1.S1aR2DelArm
 import Fl4ProofsA64.P1.S1aR2OfImage
+import Fl4ProofsA64.P1.S1aR2Transfer
 import Fl4ProofsA64.P1.S1aR2CnodeImage
