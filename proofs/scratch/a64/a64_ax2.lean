@@ -7415,3 +7415,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.zeroTable
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.newHighInit
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.newHighInit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.congrWords
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.congrWords

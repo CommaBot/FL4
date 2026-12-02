@@ -1068,3 +1068,7 @@ Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateEmpty
 Fl4ProofsA64.P1.W7.R.ST.CrtE.zeroTable
 Fl4ProofsA64.P1.W7.R.ST.untyped.retype.newHighInit
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.newHighInit
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord1
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.reachWord2
+Fl4ProofsA64.P1.W7.R.ST.VsReach.congrWords
+Fl4ProofsA64.P1.W7.R.ST.S2Reach.congrWords

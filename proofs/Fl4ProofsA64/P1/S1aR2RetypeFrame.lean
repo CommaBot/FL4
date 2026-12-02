@@ -210,6 +210,137 @@ theorem untyped.decode.keepActivePaths (total : P0.ArchTotal ar)
   · intro tag asid sh base t path o width al
     exact keep _ (Or.inl (h.pathWord path width al)) (h.pathWordOwner P.heap path width)
 
+/-- Every allocated descriptor word of a table on an exact user walk is owned and placed. -/
+private theorem S1aR2.storageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (heap : HeapOK H) {tag asid t o : U64} {sh base : Nat} (path : S1aPath st Pp n s tag asid sh base t)
+    (bound : o.val < s1aTableStorage tag n sh) (al : o.val % 8 = 0) :
+    PtW Pt (wa t o) ∧ S1aRetypeWordOwner st H OS Kt s (wa t o) := by
+  obtain ⟨x, hx, root, delta, z, obj, _, deltaBound, address, _, key, ptr, _, which, offset, _, _, _, _, upper⟩ :=
+    h.pathStorageOwner path bound
+  refine ⟨?_, root, .other z, obj, address.symm ▸ inObjWord heap obj deltaBound, Or.inr ⟨x, hx, key, ptr⟩⟩
+  have typed := h.paths.tables tag asid sh base t path
+  by_cases stage : tag = 1#u64
+  · rw [ite_eq_left stage] at typed
+    have plain : kindA (capA st s x) ≠ 25 := fun eq => by
+      have bad := (upper eq).1
+      rw [stage] at bad
+      exact (by decide : (1#u64 : U64) ≠ 2#u64) bad
+    rw [ite_eq_right plain] at which offset
+    have object : H t = some (.other z) := which ▸ obj
+    have same : z = bits t := by
+      have other := (h.core.heap t typed.1).1
+      rw [object] at other
+      exact HKind.other.inj (Option.some.inj other)
+    have inside : o.val < 2 ^ bits t := by
+      rw [← same]
+      omega
+    exact ptw_mono h.place.granules (ptwb_gran h.place.stage2.sz ⟨t, typed.1, o, inside, al, rfl⟩)
+  · rw [ite_eq_right stage] at typed
+    have small : s1aTableStorage tag n sh = 4096 := by simp [s1aTableStorage, stage]
+    exact ⟨t, h.place.tables typed.1, o, small ▸ bound, al, rfl⟩
+
+/-- Every word of a raw Stage-1 reachable table is owned and placed. -/
+theorem S1aR2.reachWord1 (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (heap : HeapOK H) {t o : U64} (reach : VsReach st (PoolSet st Pp s) ∅ Lv s t) (bound : o.val < 4096)
+    (al : o.val % 8 = 0) : PtW Pt (wa t o) ∧ S1aRetypeWordOwner st H OS Kt s (wa t o) := by
+  rcases h.classifyStage1 reach with kernel | ⟨raw, asid, active, tag, rfl⟩ | ⟨tag, asid, sh, va, stage, path⟩
+  · have obj := h.kernelTables.2 t kernel
+    exact ⟨⟨t, h.place.tables (h.kernelTables.1 kernel), o, bound, al, rfl⟩,
+      t, .other 12, obj, inObjWord heap obj bound, Or.inl ⟨kernel, rfl⟩⟩
+  · obtain ⟨x, hx, backed⟩ := h.core.root.backed asid raw active
+    rw [tag] at backed
+    rcases backed with ⟨bad, _⟩ | ⟨bad, _⟩ | ⟨_, cap⟩
+    · cases bad
+    · cases bad
+    have held : (raw &&& ~~~3#u64) ∈ Hr := by rw [h.highRoots]; exact ⟨x, hx, true, asid, cap⟩
+    have obj := h.highObjects x hx _ true asid cap
+    refine ⟨⟨_, h.highFootprint ⟨_, held, Or.inl rfl⟩, o, bound, al, rfl⟩, _, .other 13, obj,
+      inObjWord heap obj (lt_trans bound (by decide)), Or.inr ⟨x, hx, ?_⟩⟩
+    rw [cap]
+    exact ⟨RngKeyA.hv _ true asid, ptrA_hv _ true asid⟩
+  · have plain : tag ≠ 1#u64 := by rcases stage with rfl | rfl <;> decide
+    have small : s1aTableStorage tag n sh = 4096 := by simp [s1aTableStorage, plain]
+    exact h.storageWord heap path (small.symm ▸ bound) al
+
+/-- Every word a raw Stage-2 walk can read is owned and placed. -/
+theorem S1aR2.reachWord2 (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (heap : HeapOK H) {t o : U64} (reach : S2Reach st (PoolSet st Pp s) Re bits s t) (bound : o.val < 2 ^ bits t)
+    (al : o.val % 8 = 0) : PtW Pt (wa t o) ∧ S1aRetypeWordOwner st H OS Kt s (wa t o) := by
+  obtain ⟨asid, sh, va, path⟩ := h.classifyStage2 reach
+  have typed := h.paths.tables _ asid sh va t path
+  rw [ite_eq_left rfl] at typed
+  have size : 2 ^ bits t ≤ s1aTableStorage 1#u64 n sh := by
+    rcases path.geometry.2 with ⟨top, _⟩ | ⟨below, _⟩
+    · rw [s1aTableStorage, ite_eq_left ⟨rfl, top⟩]
+      rcases h.place.stage2.sz t typed.1 with e | e <;> rw [e] <;> decide
+    · obtain ⟨x, hx, address, cap, _⟩ := h.paths.children _ asid sh va t path below
+      have table := h.pageObjects x hx t true asid address cap
+      have other := (h.core.heap t typed.1).1
+      change H t = some (.other 12) at table
+      rw [table] at other
+      rw [← HKind.other.inj (Option.some.inj other), s1aTableStorage,
+        ite_eq_right (fun e => (Nat.ne_of_lt below) e.2)]
+      decide
+  exact h.storageWord heap path (lt_of_lt_of_le bound size) al
+
+/-- Raw Stage-1 reachability depends only on the live pool words and the reached tables. -/
+theorem VsReach.congrWords {q : S} {P : Set U64} {Lv Lv' : U64 → Nat} {t : U64}
+    (pools : ∀ p ∈ P, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa p o) = L.mem s (wa p o))
+    (keep : ∀ p, VsReach st P ∅ Lv s p → Lv' p = Lv p ∧
+      ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa p o) = L.mem s (wa p o)) :
+    VsReach st P ∅ Lv' q t ↔ VsReach st P ∅ Lv s t := by
+  constructor
+  · intro reach
+    induction reach with
+    | hr bad => exact (Set.notMem_empty _ bad).elim
+    | root0 hp bound al nz tag =>
+      rw [pools _ hp _ bound al] at nz tag ⊢
+      exact .root0 hp bound al nz tag
+    | root2 hp bound al tag =>
+      rw [pools _ hp _ bound al] at tag ⊢
+      exact .root2 hp bound al tag
+    | step _ level bound al tag ih =>
+      obtain ⟨lv, words⟩ := keep _ ih
+      rw [words _ bound al] at tag ⊢
+      exact .step ih (lv ▸ level) bound al tag
+  · intro reach
+    induction reach with
+    | hr bad => exact (Set.notMem_empty _ bad).elim
+    | root0 hp bound al nz tag =>
+      rw [← pools _ hp _ bound al] at nz tag ⊢
+      exact .root0 hp bound al nz tag
+    | root2 hp bound al tag =>
+      rw [← pools _ hp _ bound al] at tag ⊢
+      exact .root2 hp bound al tag
+    | step old level bound al tag ih =>
+      obtain ⟨lv, words⟩ := keep _ old
+      rw [← words _ bound al] at tag ⊢
+      exact .step ih (lv.symm ▸ level) bound al tag
+
+/-- Raw Stage-2 reachability depends only on the live pool words and the reached tables. -/
+theorem S2Reach.congrWords {q : S} {P : Set U64} {Re bits : U64 → Nat} {t : U64}
+    (pools : ∀ p ∈ P, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem q (wa p o) = L.mem s (wa p o))
+    (keep : ∀ p, S2Reach st P Re bits s p →
+      ∀ o : U64, o.val < 2 ^ bits p → o.val % 8 = 0 → L.mem q (wa p o) = L.mem s (wa p o)) :
+    S2Reach st P Re bits q t ↔ S2Reach st P Re bits s t := by
+  constructor
+  · intro reach
+    induction reach with
+    | root hp bound al tag =>
+      rw [pools _ hp _ bound al] at tag ⊢
+      exact .root hp bound al tag
+    | step _ level bound al tag ih =>
+      rw [keep _ ih _ bound al] at tag ⊢
+      exact .step ih level bound al tag
+  · intro reach
+    induction reach with
+    | root hp bound al tag =>
+      rw [← pools _ hp _ bound al] at tag ⊢
+      exact .root hp bound al tag
+    | step old level bound al tag ih =>
+      rw [← keep _ old _ bound al] at tag ⊢
+      exact .step ih level bound al tag
+
 end paths
 
 end Fl4ProofsA64.P1.W7.R.ST
