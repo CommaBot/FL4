@@ -661,3 +661,8 @@ Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptFndAll
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptFndAll
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2
+Fl4ProofsA64.P1.W7.R.ST.S1aR2Place
+Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartR2
+Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.r2
+Fl4ProofsA64.P1.W7.R.ST.DecArmR2Cache
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cache_r2

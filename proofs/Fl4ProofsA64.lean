@@ -943,6 +943,7 @@ import Fl4ProofsA64.P1.S1aKTab
 import Fl4ProofsA64.P1.S1aBootK
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aVsUnmB
+import Fl4ProofsA64.P1.S1aR2Frame
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG

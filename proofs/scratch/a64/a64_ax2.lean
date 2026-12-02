@@ -463,6 +463,7 @@ import Fl4ProofsA64.P1.S1aKTab
 import Fl4ProofsA64.P1.S1aBootK
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aVsUnmB
+import Fl4ProofsA64.P1.S1aR2Frame
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -6942,3 +6943,9 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptFndAll
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Place
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmR2Cache
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cache_r2
