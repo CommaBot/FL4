@@ -140,7 +140,7 @@ theorem S1aDecHyps.of {n : U64} {s : S} {cap : capability.Cap} {extra : Aeneas.S
     ⟨Pp, Tb, Lv, Te, Re, h1, h2, h3, VsDecTy.ofS1a ty hN hH, h2t⟩
   ptCap := fun p m a v e => let h := C.ptCapB P.heap P.src hcap p m a v e; ⟨h.1, h.2, (C.ph p h.1).1⟩
   ptKs := C.ptKs P.heap hks B.ly.ksw
-  frAl := hdf.invoked P.src hcap
+  frAl := fun _ _ _ _ _ _ _ h => (hdf.invoked P.src hcap).aligned4K h
 
 end dec
 

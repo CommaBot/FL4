@@ -2,11 +2,11 @@
 P1 (aarch64, A64-S1A gen 34): **`DevFrAl` across the S1a step arms Retype and MakePool** (Architect ruling 00:44Z,
 item 2: S1A's carried invariant behind a64's `ArmDecHyps.frAl`, G1).
 
-* **`newCapA_devFr`**: a retype's new device `Frame` cap is of type 7 / 9 / 10 at the creation base, whose object size
-  `zA` is at least 12 bits.
+* **`newCapA_devFr`**: a retype's new device `Frame` cap is of type 7 / 9 / 10 at the creation base, with frame size in bits equal
+  to the object size `zA`.
 * **`UtEnd.devFr`** (at a creation's end over the kept slot set `OS1`: the source slot holds an `Untyped` cap, a
   destination slot a new cap at `bjA aligned z j` with `aligned % 2 ^ z = 0` by MdbUtV's `UtArgs.zalA` —
-  `untyped.rs` `align_up(free_ref, obj_size)` — and `12 ≤ z`, every other slot its decode-state cap) and
+  `untyped.rs` `align_up(free_ref, obj_size)` — and the batch stride is `2 ^ z`, every other slot its decode-state cap) and
   **`UtEnd.devFrN`** (over the grown slot set `OS1 ∪ NewSl …`, MdbGrowN's `CapInv.growN` / `UtEnd.freshN`, as
   S1aPtStep's `UtEnd.ptCapHG`).
 * **`CapInv.poolEnd`** (a cap class holding of `AsidPool` and `Untyped` caps survives MakePool over `OffR`: the new
@@ -19,7 +19,7 @@ item 2: S1A's carried invariant behind a64's `ArmDecHyps.frAl`, G1).
 `UtEnd.devFrN` in S1aRtV's end predicate) and **`syscall.decode_invocation.makePool_s1aDf`** (`makePool_s1aPt` with
 `DevFrAl.poolEnd`), used by S1aStep's post.
 
-(gen 39) `UtEnd.devFr`'s alignment argument is S1aPtStep's `UtEnd.bjAl` (statement unchanged).
+`UtEnd.devFr` uses `UtEnd.bjAligned` to carry full frame-size alignment.
 
 Named premises: none. Case facts: none new.
 -/
@@ -52,20 +52,23 @@ theorem DevFrP.closed : CapSrcClosed DevFrP where
   ut := DevFrP.ut
   irq := fun _ _ _ _ _ _ _ _ e => by cases e
   der := by
-    intro d c _ hf h p sz r m e a v hd
+    intro d c _ hf h p sz r m e a v hd bits hb
     obtain ⟨r', y1, y2, y3, y4, hc⟩ := hf.1 p sz r true m e a v hd
-    exact h p sz r' y1 y2 y3 y4 hc
+    exact h p sz r' y1 y2 y3 y4 hc bits hb
   sub := by
-    intro p p' sz r r' dv m e a v k h hp q sz' r'' m' e' a' v' hq
+    intro p p' sz r r' dv m e a v k h hp q sz' r'' m' e' a' v' hq bits hb
     cases hq
-    have := h p sz r m e a v rfl
+    have al := h.aligned4K rfl
+    have eq : bits = 12#u64 := (okinj hb).symm
+    rw [eq]
+    change p'.val % 4096 = 0
     omega
   remap := by
-    intro d c hm h p sz r m e a v hd
+    intro d c hm h p sz r m e a v hd bits hb
     subst hd
     rcases hm with ⟨_, _, _, _, m0, e0, a0, v0, _, _, _, _, hc, h1⟩ | ⟨_, _, _, _, _, _, _, -, h1⟩ |
       ⟨_, _, _, _, _, -, h1⟩ | ⟨_, _, _, _, _, -, h1⟩ | ⟨_, _, _, _, _, _, _, _, -, h1⟩ <;> cases h1
-    exact h _ _ _ m0 e0 a0 v0 hc
+    exact h _ _ _ m0 e0 a0 v0 hc bits hb
 
 /-- (gen 37) **`ArmQIAt` keeps `DevFrAl`** (its cap-source clause at `DevFrP`). -/
 theorem ArmQIAt.devFr {ia ie : Nat} {Vc : Set U64} {s0 s : S} (h : ArmQIAt st H Cs OS Vc ia ie s0 s)
@@ -82,11 +85,12 @@ theorem AsgPost.devFr {s s' : S} (A : AsgPost st H OS s s') (h : DevFrAl st OS s
     rw [he] at hk
     rcases hk with ⟨_, _, _, h1⟩ | ⟨_, _, _, _, _, h1⟩ | ⟨_, _, _, h1⟩ <;> cases h1
 
-/-- **A retype's new device frame cap** is at the creation base, of an object size of at least 12 bits. -/
+/-- A new device frame cap starts at the creation base and has the size of that object. -/
 theorem newCapA_devFr {n : Nat} (hn : n < 15) {base us ptr rights x3 x4 : U64} {size : capability.FrameSize}
     {dev x1 x2 : Bool} (h : newCapA n base us dev = .Frame ptr size rights true x1 x2 x3 x4) :
-    ptr = base ∧ 12 ≤ (zA n us).val := by
-  interval_cases n <;> simp [newCapA] at h <;> obtain ⟨rfl, -⟩ := h <;> exact ⟨rfl, by simp [zA]⟩
+    ptr = base ∧ size.bits = ok (zA n us) := by
+  interval_cases n <;> simp [newCapA] at h <;> obtain ⟨rfl, rfl, -⟩ := h <;>
+    exact ⟨rfl, by simp [zA, capability.FrameSize.bits]⟩
 
 section rt
 variable {ia ie : Nat}
@@ -109,11 +113,12 @@ theorem UtEnd.devFr {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array o
   by_cases hw : ∃ j, j < win.val ∧ x = djA dest off j
   · obtain ⟨j, hj, rfl⟩ := hw
     rw [U.E.new j hj]
-    intro q sz r m e a v hc
+    intro q sz r m e a v hc bits hb
     obtain ⟨rfl, hz⟩ := newCapA_devFr U.A.hn hc
+    rw [okinj (hb.symm.trans hz)]
     rcases hW with h0 | ⟨_, hU⟩
     · omega
-    exact UtEnd.bjAl D P B hcap U hU hj hz
+    exact UtEnd.bjAligned D P B hcap U hU hj
   · have hk : capA st s' x = capA st s0 x := by
       rw [U.E.keep x hx hxs (fun j hj e => hw ⟨j, hj, e⟩), U.k1 x hx hxs]
     rw [hk]

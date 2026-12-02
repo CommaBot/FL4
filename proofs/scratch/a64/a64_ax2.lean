@@ -7071,3 +7071,5 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrP.aligned4K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.bjAligned

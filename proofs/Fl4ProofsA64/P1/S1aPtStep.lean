@@ -29,7 +29,7 @@ P1 (aarch64, A64-S1A gen 21): **the page-table column across the S1a step arms R
 entry-511 write, MakePool / ASIDPool Assign a footprint of their writes off the roots' `+ 4088` words.
 
 (gen 33, Architect 00:25Z, G1) **`DevFrP`** / **`DevFrAl st OS s`** (`CapInv`: every device `Frame` cap of an `OS` slot
-is 4 KiB aligned; S1A's carried invariant behind a64's `ArmDecHyps.frAl`), **`DevFrAl.invoked`**, **`DevFrAl.empty`**
+is aligned to its size, with a 4 KiB projection for a64's `ArmDecHyps.frAl`), **`DevFrAl.invoked`**, **`DevFrAl.empty`**
 (null slots, `w0`). Its preservation across the S1a steps (Retype: `untyped.rs` `align_up(free_ref, obj_size)`) is
 gen-34 work.
 
@@ -115,17 +115,29 @@ theorem HiCap511.keep {s s' : S} (h : HiCap511 st OS s) (hc : ∀ y ∈ OS, capA
 theorem HiCap511.ofNoHv {s : S} (h : ∀ y ∈ OS, ∀ p m a, capA st s y ≠ .HighVSpace p m a) : HiCap511 st OS s :=
   fun y hy p m a e => absurd e (h y hy p m a)
 
-/-! ## `DevFrAl`: device frames are 4 KiB aligned (gen 33, Architect 00:25Z, G1) -/
+/-! ## Device-frame alignment -/
 
-/-- A cap that is a device `Frame` names a 4 KiB-aligned frame. -/
-def DevFrP (c : capability.Cap) : Prop := ∀ p sz r m e a v, c = .Frame p sz r true m e a v → p.val % 4096 = 0
+/-- A device frame is aligned to its frame size (l4v `valid_cap`'s `cap_aligned`). -/
+def DevFrP (c : capability.Cap) : Prop :=
+  ∀ p sz r m e a v, c = .Frame p sz r true m e a v →
+    ∀ bits : U64, sz.bits = ok bits → p.val % 2 ^ bits.val = 0
+
+/-- Device-frame alignment implies the 4 KiB alignment used by the decoder. -/
+theorem DevFrP.aligned4K {c : capability.Cap} (h : DevFrP c) {p r a v : U64}
+    {sz : capability.FrameSize} {m e : Bool} (hc : c = .Frame p sz r true m e a v) :
+    p.val % 4096 = 0 := by
+  obtain ⟨bits, hb⟩ : ∃ bits : U64, sz.bits = ok bits := by cases sz <;> exact ⟨_, rfl⟩
+  have enough : 12 ≤ bits.val := by
+    cases sz <;> simp only [capability.FrameSize.bits] at hb <;> rw [← okinj hb] <;> decide
+  have divides : 4096 ∣ (2 : Nat) ^ bits.val := Nat.pow_dvd_pow 2 enough
+  exact Nat.mod_eq_zero_of_dvd (divides.trans (Nat.dvd_of_mod_eq_zero (h p sz r m e a v hc bits hb)))
 
 variable (st) in
-/-- **Every device `Frame` cap of an `OS` slot is 4 KiB aligned** (module docstring; S1A's carried invariant behind
-`ArmDecHyps.frAl`: `untyped.rs` retypes device frames at `align_up(free_ref, obj_size)`). -/
+/-- Every device frame cap in `OS` is aligned to its size.
+`untyped.rs` retypes device frames at `align_up(free_ref, obj_size)`. -/
 def DevFrAl (OS : Set U64) (s : S) : Prop := CapInv st DevFrP OS s
 
-/-- **`ArmDecHyps.frAl` from `DevFrAl`** at the invoked `OS` slot. -/
+/-- Frame-size alignment at the invoked slot. -/
 theorem DevFrAl.invoked {s : S} (h : DevFrAl st OS s) {slot : U64} (hx : slot ∈ OS) {cap : capability.Cap}
     (hcap : obj.Slot.cap st slot s = ok cap) : DevFrP cap := by
   have e : capA st s slot = cap := okinj ((capA_eq s slot).symm.trans hcap)
@@ -252,6 +264,24 @@ end fresh
 section rt
 variable {A : Type _} {ar : machine.Arch A} {ia ie : Nat}
 
+/-- Each object in a Retype batch is aligned to the full object size. -/
+theorem UtEnd.bjAligned {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev reset : Bool} {H1 H' : Heap} {OS1 : Set U64} {lo hi : Nat}
+    {aligned nt us dest off win : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U0 Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev))
+    (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
+    (hU : UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) {j : Nat} (hj : j < win.val) :
+    (bjA aligned (zA nt.val us) j).val % 2 ^ (zA nt.val us).val = 0 := by
+  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
+  obtain ⟨ha, -⟩ := UtArgs.zalA R.ty R.ext R.cap R.utv hU
+  have hfit := U.A.aw
+  have hpf := U.A.pf
+  rw [(bj_facts (aligned := aligned) (z := zA nt.val us) hj (by omega)).1]
+  exact Nat.mod_eq_zero_of_dvd
+    (Nat.dvd_add (Nat.dvd_of_mod_eq_zero ha) ((dvd_refl _).mul_left j))
+
 /-- (gen 39) **A creation base at an object size of at least 12 bits is 4 KiB aligned** (`UtArgs.zalA`: `align_up` to
 the object size). -/
 theorem UtEnd.bjAl {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -263,16 +293,9 @@ theorem UtEnd.bjAl {U0 Ac : Set U64} {s0 s1 s' : S} {extra : Aeneas.Std.Array ob
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
     (hU : UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) {j : Nat} (hj : j < win.val)
     (hz : 12 ≤ (zA nt.val us).val) : (bjA aligned (zA nt.val us) j).val % 4096 = 0 := by
-  have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
-  obtain ⟨ha, -⟩ := UtArgs.zalA R.ty R.ext R.cap R.utv hU
-  have hfit := U.A.aw
-  have hpf := U.A.pf
-  rw [(bj_facts (aligned := aligned) (z := zA nt.val us) hj (by omega)).1]
-  have d1 : 4096 ∣ 2 ^ (zA nt.val us).val := by
-    have := Nat.pow_dvd_pow 2 hz
-    norm_num at this
-    exact this
-  exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add (d1.trans (Nat.dvd_of_mod_eq_zero ha)) (d1.mul_left j))
+  have divides : 4096 ∣ (2 : Nat) ^ (zA nt.val us).val := Nat.pow_dvd_pow 2 hz
+  exact Nat.mod_eq_zero_of_dvd
+    (divides.trans (Nat.dvd_of_mod_eq_zero (UtEnd.bjAligned D P B hcap U hU hj)))
 
 /-- **A retype's new page tables are 4 KiB aligned** (gen 34; `UtArgs.zalA`: `align_up` to the object size, 12 bits
 for type 11). -/

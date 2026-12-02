@@ -773,3 +773,5 @@ Fl4ProofsA64.P1.W7.R.ST.S1aPathBacking
 Fl4ProofsA64.P1.W7.R.ST.S1aR2
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
 Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2
+Fl4ProofsA64.P1.W7.R.ST.DevFrP.aligned4K
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.bjAligned
