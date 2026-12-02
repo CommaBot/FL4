@@ -1007,3 +1007,4 @@ import Fl4ProofsA64.P3.ScUnbAllA
 import Fl4ProofsA64.P3.ScBindCoreA
 import Fl4ProofsA64.P3.ScUnbInvokeA
 import Fl4ProofsA64.P3.ScUnbObjA
+import Fl4ProofsA64.P3.ScConsumeOpA
