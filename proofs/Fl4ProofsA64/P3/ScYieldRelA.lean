@@ -1,0 +1,124 @@
+/-
+P3 (AArch64): the caller MCP and reciprocal yield links. These relations
+mirror the MCP field of x86 ScDecodeSc.McpRel and the yield links of
+ScYield.YieldRel. The SC link uses the current core's SC naming convention.
+The Stage-3 join carries both relations independently of SchedSRA and StEqA.
+-/
+import Fl4ProofsA64.P3.ScBootA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Sched
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3 Fl4SpecA64
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-- The MCP word of TCB `t` (AArch64 `layout::tcb::MCP`). -/
+def mcpA (t : U64) : U64 := wa t 3440#u64
+
+/-- The concrete MCP word represents the abstract maximum controlled priority. -/
+def McpRelA (T : Set U64) (mem : U64 → U64) (σ : State Unit) : Prop :=
+  ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ (mem (mcpA t)).val = x.tcbMcpriority.toNat
+
+/-- The TCB word represents its yield target, and the TCB and SC yield
+links point back to each other. The SC-side concrete word is in `ScRelWA`. -/
+structure YieldRelA (T C : Set U64) (m : McState) (mem : U64 → U64) (σ : State Unit) : Prop where
+  tcb : ∀ t ∈ T, ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧
+    x.tcbYieldTo = optScA m (mem (yieldA t))
+  toSc : ∀ t ∈ T, mem (yieldA t) ≠ 0#u64 → mem (yieldA t) ∈ C ∧
+    ∃ y n, σ.kheap (scNameA m (mem (yieldA t))) = some (.schedContext y n) ∧ y.scYieldFrom = some (specPtr t)
+  frm : ∀ c ∈ C, ∀ y n, σ.kheap (scNameA m c) = some (.schedContext y n) → ∀ p, y.scYieldFrom = some p →
+    ∃ t ∈ T, specPtr t = p ∧ mem (yieldA t) = c
+
+theorem obj.Tcb.mcp.specA {S : Type} {st : machine.Store S} [L : LawfulStore st] (s : S) (t : U64) :
+    obj.Tcb.mcp st t s = ok (L.mem s (mcpA t)) := by
+  unfold obj.Tcb.mcp
+  rw [eq_of_spec_fd Fl4ProofsA64.P0.Consts.layout.tcb.MCP.spec, bind_ok]
+  simp only [lift, bind_ok]
+  change st.read s (mcpA t) = _
+  exact L.read_eq s (mcpA t)
+
+section Boot
+open Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit
+
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+private theorem bootM_mcpA (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) :
+    bL.mem (bootS kb ib nc r now mt) (mcpA t) = 0#u64 :=
+  tz P ht (K := 3440#u64) (k := 3440) (by simp) (by omega) (by unfold TZ; decide)
+
+/-- Every idle thread has MCP zero at `w0`. -/
+theorem w0_mcpRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
+    McpRelA (bootZA kb ib nc).T (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now) := by
+  intro t ht
+  change t ∈ bootTA ib nc at ht
+  have hm : t ∈ (bootH kb ib nc).tcbs := by rwa [bootTA_eq hL] at ht
+  obtain ⟨c, hc, rfl⟩ := ht
+  exact ⟨_, bootKA_tcb hL hc, by rw [bootM_mcpA P hm]; rfl⟩
+
+/-- The idle TCBs and SCs have no yield links at `w0`. -/
+theorem w0_yieldRelA (hL : BootLayA ib nc) (P : BootLay kb ib nc) :
+    YieldRelA (bootZA kb ib nc).T (bootZA kb ib nc).C (bootMA ib nc)
+      (bL.mem (bootS kb ib nc r now mt)) (bootSA kb ib nc now) where
+  tcb t ht := by
+    change t ∈ bootTA ib nc at ht
+    have hm : t ∈ (bootH kb ib nc).tcbs := by rwa [bootTA_eq hL] at ht
+    obtain ⟨c, hc, rfl⟩ := ht
+    exact ⟨_, bootKA_tcb hL hc, by rw [m_yield P hm]; rfl⟩
+  toSc t ht h := by
+    change t ∈ bootTA ib nc at ht
+    rw [bootTA_eq hL] at ht
+    exact (h (m_yield P ht)).elim
+  frm _ _ _ _ hk _ hp := by
+    rcases bootSA_cases hL hk with ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e
+    · cases e
+    · cases e; cases hp
+    · cases e
+
+/-- The idle threads keep MCP zero, and the root thread has MCP 255 at `w1`. -/
+theorem w1_mcpRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
+    McpRelA (w1ZA kb ib nc).T (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now sl) := by
+  intro t ht
+  change t ∈ (w1H kb ib nc).tcbs at ht
+  rcases w1T P ht with hi | rfl
+  · obtain ⟨c, hc, rfl⟩ := bootT_of hL hi
+    refine ⟨_, w1KA_idle hL P hc, ?_⟩
+    have hm := w1_tI (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+      P hi (K := 3440#u64) (by simp) (fun _ => by simp)
+    change bL.mem (w1S kb ib nc r now mt sl uw) (mcpA (idleTA ib c)) = _ at hm
+    rw [hm]
+    exact congrArg UScalar.val (bootM_mcpA (r := r) (now := now) (mt := mt) P.w0 hi)
+  · refine ⟨_, w1KA_rt, ?_⟩
+    have hm := w1_tR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+      P (K := 3440#u64) (by simp)
+    change bL.mem (w1S kb ib nc r now mt sl uw) (mcpA (bwv RTb)) = _ at hm
+    rw [hm]
+    rfl
+
+/-- Neither the idle threads nor the root task have a yield link at `w1`. -/
+theorem w1_yieldRelA (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) :
+    YieldRelA (w1ZA kb ib nc).T (w1ZA kb ib nc).C (w1MA ib nc)
+      (bL.mem (w1S kb ib nc r now mt sl uw)) (w1SA kb ib nc now sl) where
+  tcb t ht := by
+    change t ∈ (w1H kb ib nc).tcbs at ht
+    rcases w1T P ht with hi | rfl
+    · obtain ⟨c, hc, rfl⟩ := bootT_of hL hi
+      exact ⟨_, w1KA_idle hL P hc, by rw [m1_yield P ht]; rfl⟩
+    · exact ⟨_, w1KA_rt, by rw [m1_yield P ht]; rfl⟩
+  toSc _ ht h := (h (m1_yield P ht)).elim
+  frm _ _ _ _ hk _ hp := by
+    change w1KA kb ib nc now sl _ = _ at hk
+    rcases w1KA_cases hL hk with e | e | e | e | ⟨_, e⟩ | e | ⟨_, e⟩
+    all_goals try (cases e; done)
+    · cases e; cases hp
+    · rcases e with ⟨_, _, _, _, e⟩ | ⟨_, e⟩ | e
+      · cases e
+      · cases e; cases hp
+      · cases e
+
+end Boot
+
+end
+
+end Fl4ProofsA64.P3.Sched
