@@ -6919,3 +6919,26 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.backOf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.backOf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.poolSet
+
+-- A64-S1A gen 41. R2 root agreement, active walks, and boot witnesses.
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.find
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.back
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MappedAsidRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.asid_unique
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeep.poolSet_eq
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtFnd.vkSeed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtFnd.uniqueS1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtFnd.uniqueS2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtFnd.oneStage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtFndAll.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.hvs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_rootAgreement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_rootAgreement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptFndAll
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptFndAll
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2

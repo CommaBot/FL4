@@ -449,6 +449,29 @@ theorem S2DecTy.ofTeH {n : U64} {Pp Hr Te : Set U64} {Re bits : U64 → Nat} (hH
     S2DecTy st Pp (Gran Te bits) (s2gRe Te Re) n s :=
   S2DecTy.ofS2Ty h hS (fun r hr => (hT r hr).2) (TeH.hD hH hT)
 
+/-- The active R2 typings supply the decoder witness over reachable tables. -/
+theorem S1aR2.hvs {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
+    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (hp : Pp ⊆ Pt) (ht : Tb ⊆ Pt) (he : Gran Te bits ⊆ Pt) (hs : S2OK Te bits Hr) :
+    ∃ (Pp' Tb' : Set U64) (Lv' : U64 → Nat) (Hr' Te' : Set U64) (Re' bits' : U64 → Nat),
+      Pp' ⊆ Pt ∧ Tb' ⊆ Pt ∧ Gran Te' bits' ⊆ Pt ∧ VsTy st (L.ksb s) Pp' Tb' Lv' s ∧
+      NoTag3 st Pp' s ∧ HighRoot511 st Pp' s ∧ S2Ty st n Pp' Hr' Te' Re' bits' s ∧
+      S2OK Te' bits' Hr' ∧ TeH H Te' Re' bits' n := by
+  have hPools : PoolSet st Pp s ⊆ Pt := fun _ hpool => hp hpool.1
+  have hHeap : TeH H (S2Rt st (PoolSet st Pp s) Te Re bits s) Re bits n := fun p hp' => h.heap p hp'.1
+  refine ⟨PoolSet st Pp s, _, Lv, Hr, _, Re, bits, hPools, VsRt_sub.trans ht,
+    (gran_mono S2Rt_sub).trans he, h.stage1.sub, ?_, ?_, h.stage2.sub, S2OK.sub hs S2Rt_sub, hHeap⟩
+  · intro p hp' o ho h8 hn h3
+    rcases h.stage2.tag p hp' o ho h8 hn with ⟨e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ <;>
+      rw [e] at h3 <;> exact (by decide : _ ≠ _) h3
+  · intro p hp' o ho h8 hn h2
+    rcases h.stage2.tag p hp' o ho h8 hn with ⟨e, -⟩ | ⟨_, hr⟩ | ⟨e, -⟩
+    · rw [e] at h2
+      exact ((by decide : _ ≠ _) h2).elim
+    · exact h.stage2.hi _ hr
+    · rw [e] at h2
+      exact ((by decide : _ ≠ _) h2).elim
+
 section dec
 variable {Rp Nt : Set U64} {ia ie : Nat}
 

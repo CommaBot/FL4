@@ -30,12 +30,16 @@ word-level case facts follow by `HeapOK.disj` (**`heap_wa_ne`**): **`VsLk.unmT`*
 reachable tables `VsRt`, with the `Kt` tables `other 12` objects of `H`, **`KtH.kt`**), **`VsLk.unmTZ`** (`UnmZ`'s
 "no `Te` word" at `S2Rt`), and their `UnmC` forms **`unmCT`** / **`unmCTZ`**. `VsLk.keep` carries `vh`.
 
-Preservation across the arms (every VSpace arm, MakePool, Assign, Retype, the deletion family) is the remaining R2
-work (handoff gen 26: sizing and order). Named premises: none. Case facts: none (`VsLk` is the invariant record).
+Gen 41 adds `RootAgreement` to `S1aR2`: an active ASID entry has a matching mapped root cap, and mapped copies
+of a root agree on its ASID. `ActiveAsidRoot.find` connects the entry to the concrete ASID lookup.
+`PtFnd` gives uniqueness of a reachable PageTable's parent descriptor and stage. `S1aR2.keep` frames the
+common entry witness when its caps, VSpace words, and unmapped objects are kept.
+
+Named premises: none. Preservation across the concrete dispatcher arms is separate from these facts.
 -/
 import Fl4ProofsA64.P1.S1aNonUser
 import Fl4ProofsA64.P1.MdbTabKeep
-import Fl4ProofsA64.P1.QueueReach
+import Fl4ProofsA64.P1.QueueUnmD
 import Fl4ProofsA64.P1.MdbDer
 open Aeneas Aeneas.Std Result
 
@@ -111,11 +115,108 @@ def PtFndAll (st : machine.Store S) [L : LawfulStore st] (OS Pp : Set U64) (Lv R
   ∀ y ∈ OS, ∀ p asid va, capA st s y = .PageTable p true asid va →
     PtFnd st n (PoolSet st Pp s) ∅ Lv Re bits s asid va p
 
+/-- A mapped Stage-1 PageTable has at most one reachable parent descriptor. -/
+theorem PtFnd.uniqueS1 {Hr : Set U64} {n a va ptr b b' : U64} (h : PtFnd st n Pp Hr Lv Re bits s a va ptr)
+    (hb : VsNm st Pp Hr Lv s ptr b) (hb' : VsNm st Pp Hr Lv s ptr b') : b = b' := by
+  obtain ⟨raw, t, sh, lv, hr, _, init, run⟩ := h.s1 b hb
+  obtain ⟨raw', t', sh', lv', hr', _, init', run'⟩ := h.s1 b' hb'
+  rw [hr] at hr'
+  have er : raw = raw' := core.result.Result.Ok.inj (okinj hr')
+  subst raw'
+  rcases init with ⟨tag, rfl, rfl, rfl⟩ | ⟨tag, rfl, rfl, rfl⟩ <;>
+    rcases init' with ⟨tag', rfl, rfl, rfl⟩ | ⟨tag', rfl, rfl, rfl⟩
+  · exact Option.some.inj (okinj (run.symm.trans run'))
+  · exact (tag' tag).elim
+  · exact (tag tag').elim
+  · exact Option.some.inj (okinj (run.symm.trans run'))
+
+/-- A mapped Stage-2 PageTable has at most one reachable parent descriptor. -/
+theorem PtFnd.uniqueS2 {Hr : Set U64} {n a va ptr b b' : U64} (h : PtFnd st n Pp Hr Lv Re bits s a va ptr)
+    (hb : S2Nm st Pp Re bits s ptr b) (hb' : S2Nm st Pp Re bits s ptr b') : b = b' := by
+  obtain ⟨_, root, g, _, _, hf, hg, run⟩ := h.s2 b hb
+  obtain ⟨_, root', g', _, _, hf', hg', run'⟩ := h.s2 b' hb'
+  rw [hf] at hf'
+  rw [hg] at hg'
+  have er : root = root' := core.result.Result.Ok.inj (okinj hf')
+  have eg : g = g' := okinj hg'
+  subst root'
+  subst g'
+  exact Option.some.inj (okinj (run.symm.trans run'))
+
+/-- The one active ASID for a mapped PageTable selects just one translation stage. -/
+theorem PtFnd.oneStage {Hr : Set U64} {n a va ptr b b' : U64} (h : PtFnd st n Pp Hr Lv Re bits s a va ptr)
+    (hb : VsNm st Pp Hr Lv s ptr b) (hb' : S2Nm st Pp Re bits s ptr b') : False := by
+  obtain ⟨raw, _, _, _, hr, tag, _, _⟩ := h.s1 b hb
+  obtain ⟨raw', _, _, hr', tag', _, _, _⟩ := h.s2 b' hb'
+  rw [hr] at hr'
+  have er : raw = raw' := core.result.Result.Ok.inj (okinj hr')
+  rw [er] at tag
+  exact tag tag'
+
 /-- **The Stage-2 objects in the typed heap** (module docstring; the authorised `Te`–`H` link, a case fact of the
 `hvs` witness): every object of `Te` is an `other (bits p)` object of `H`, and a top-level one (`Re p + 1 = s2lv n`,
 a Stage-2 root) has 13 bits (`STAGE2_VSPACE = 13`, fl4-abi consts.rs:98; objects.rs:42). -/
 def TeH (H : Heap) (Te : Set U64) (Re bits : U64 → Nat) (n : U64) : Prop :=
   ∀ p ∈ Te, H p = some (.other (bits p)) ∧ (Re p + 1 = s2lv n → bits p = 13)
+
+/-- A live pool entry and the ASID that selects it. -/
+def ActiveAsidRoot (st : machine.Store S) [L : LawfulStore st] (Pp : Set U64) (s : S)
+    (asid raw : U64) : Prop :=
+  ∃ i o : U64, i.val < 128 ∧ o.val < 4096 ∧ o.val % 8 = 0 ∧ asid.val = i.val * 512 + o.val / 8 ∧
+    ∃ pool ∈ PoolSet st Pp s, L.mem s (wa (L.ksb s) (AtOff i)) = pool ∧
+      L.mem s (wa pool o) = raw ∧ raw ≠ 0#u64
+
+private theorem asid_low_offset (asid : U64) :
+    (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64).val = (asid.val % 512) * 8 := by
+  rw [mul8_val (and511 asid), UScalar.val_and, show (511#u64 : U64).val = 2 ^ 9 - 1 by rfl,
+    Nat.and_two_pow_sub_one_eq_mod]
+
+/-- An active ASID entry is exactly what the concrete lookup reads at its ASID. -/
+theorem ActiveAsidRoot.find {asid raw : U64} (h : ActiveAsidRoot st Pp s asid raw) :
+    vspace.find_asid_raw st s asid = ok (.Ok raw) := by
+  obtain ⟨i, o, hi, ho, h8, ha, pool, hp, htab, hraw, hn⟩ := h
+  obtain ⟨_, _, _, _, _, _, hp0⟩ := hp
+  obtain ⟨high, eh, hv⟩ := spec_exists_u (U64.ShiftRight_spec (x := asid) (y := 16#u64) (by decide))
+  obtain ⟨low, el, lv⟩ := spec_exists_u (U64.ShiftRight_spec (x := asid) (y := 9#u64) (by decide))
+  have eh' : high = 0#u64 := UScalar.eq_of_val_eq (by
+    change high.val = 0
+    rw [hv.1, Nat.shiftRight_eq_div_pow]
+    change asid.val / 65536 = 0
+    omega)
+  have el' : low = i := UScalar.eq_of_val_eq (by
+    rw [lv.1, Nat.shiftRight_eq_div_pow]
+    change asid.val / 512 = i.val
+    omega)
+  have eo : core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64 = o := UScalar.eq_of_val_eq (by
+    rw [asid_low_offset, ha]
+    omega)
+  unfold vspace.find_asid_raw vspace.ASID_BITS vspace.ASID_LOW_BITS
+  rw [eh, eh', el, el']
+  simp only [bind_ok, show (0#u64 != 0#u64) = false by rfl, Bool.false_eq_true, if_false, vspace.asid_table.eq]
+  rw [htab, if_neg hp0]
+  simp only [lift, bind_ok, L.read_eq, eo, hraw, if_neg hn]
+
+/-- A mapped root cap with the given object, ASID, and active pool-entry tag. -/
+def MappedAsidRoot (cap : capability.Cap) (root asid tag : U64) : Prop :=
+  (tag = 0#u64 ∧ cap = .Pml4 root true asid) ∨
+    (tag = 1#u64 ∧ ∃ va, cap = .Ept root 0#u64 true asid va) ∨
+    (tag = 2#u64 ∧ cap = .HighVSpace root true asid)
+
+/-- Active entries have matching caps. Copies of the same mapped root retain its assigned ASID. -/
+structure RootAgreement (st : machine.Store S) [L : LawfulStore st] (OS Pp : Set U64) (s : S) : Prop where
+  backed : ∀ asid raw, ActiveAsidRoot st Pp s asid raw →
+    ∃ x ∈ OS, MappedAsidRoot (capA st s x) (raw &&& ~~~3#u64) asid (raw &&& 3#u64)
+  agree : ∀ x ∈ OS, ∀ y ∈ OS, ∀ root a b tag tag',
+    MappedAsidRoot (capA st s x) root a tag → MappedAsidRoot (capA st s y) root b tag' → a = b
+
+/-- An active root object is named at only one ASID. -/
+theorem RootAgreement.asid_unique (h : RootAgreement st OS Pp s) {a b raw raw' : U64}
+    (ha : ActiveAsidRoot st Pp s a raw) (hb : ActiveAsidRoot st Pp s b raw')
+    (root : (raw &&& ~~~3#u64) = (raw' &&& ~~~3#u64)) : a = b := by
+  obtain ⟨x, hx, cx⟩ := h.backed a raw ha
+  obtain ⟨y, hy, cy⟩ := h.backed b raw' hb
+  rw [← root] at cy
+  exact h.agree x hx y hy _ a b _ _ cx cy
 
 /-- R2's lookup and typing facts over the same active ASID pools. The Stage-2 typing retains its all-live
 root set for the reserved entry clause. -/
@@ -123,16 +224,18 @@ structure S1aR2 (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS Pp Tb
     (Lv Re bits : U64 → Nat) (n : U64) (s : S) : Prop where
   lookup : VsLk st H OS Pp Tb Te Kt Lv Re bits s
   walk : PtFndAll st OS Pp Lv Re bits n s
+  root : RootAgreement st OS Pp s
   stage1 : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s
   stage2 : S2TyR st n (PoolSet st Pp s) Hr Te Re bits s
   heap : TeH H Te Re bits n
 
 /-- The existing full typings provide the narrowed active-pool entry facts. -/
 theorem S1aR2.ofTy {Hr : Set U64} {n : U64} (lookup : VsLk st H OS Pp Tb Te Kt Lv Re bits s)
-    (walk : PtFndAll st OS Pp Lv Re bits n s) (vs : VsTy st (L.ksb s) Pp Tb Lv s)
+    (walk : PtFndAll st OS Pp Lv Re bits n s) (root : RootAgreement st OS Pp s)
+    (vs : VsTy st (L.ksb s) Pp Tb Lv s)
     (s2 : S2Ty st n Pp Hr Te Re bits s) (heap : TeH H Te Re bits n) :
     S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s :=
-  ⟨lookup, walk, (vsTy_entries vs).toR,
+  ⟨lookup, walk, root, (vsTy_entries vs).toR,
     ⟨fun p hp o ho h8 nz => s2.tag p hp.1 o ho h8 nz, s2.hi, fun p hp _ => s2.desc p hp⟩, heap⟩
 
 /-- The lookup fact needed by PageTableUnmap at the invoked mapped cap. -/
@@ -309,6 +412,56 @@ theorem TabKeepOrZero.poolSet {s' : S} (h : TabKeepOrZero st s s') :
     exact ⟨hp, AtOff j, a, b, c, keep.symm.trans word, nz⟩
   · exact (nz (word.symm.trans zero)).elim
 
+/-- With the same ASID-table words, the set of active pools is unchanged. -/
+theorem TabKeep.poolSet_eq {s' : S} (h : TabKeep st s s') :
+    PoolSet st Pp s' = PoolSet st Pp s :=
+  Set.Subset.antisymm h.toDel.poolSet
+    (TabKeep.toDel (s := s') (s' := s) ⟨h.1.symm, fun i => (h.2 i).symm⟩).poolSet
+
+/-- No new active ASID entry arises by clearing ASID-table or pool words. -/
+theorem ActiveAsidRoot.back {s' : S} {asid raw : U64} (ht : TabKeepOrZero st s s')
+    (hp : ∀ pool ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (wa pool o) = L.mem s (wa pool o) ∨ L.mem s' (wa pool o) = 0#u64)
+    (h : ActiveAsidRoot st Pp s' asid raw) : ActiveAsidRoot st Pp s asid raw := by
+  obtain ⟨i, o, hi, ho, h8, ha, pool, hp', htable, hword, hn⟩ := h
+  have hp0 := ht.poolSet hp'
+  obtain ⟨_, _, _, _, _, _, hnPool⟩ := hp'
+  rcases ht.2 i with he | hz
+  · rcases hp pool hp0 o ho h8 with hw | hw
+    · exact ⟨i, o, hi, ho, h8, ha, pool, hp0, he.symm.trans htable, hw.symm.trans hword, hn⟩
+    · exact (hn (hword.symm.trans hw)).elim
+  · exact (hnPool (htable.symm.trans hz)).elim
+
+/-- Root-cap agreement when caps are kept and ASID entries are kept or cleared. -/
+theorem RootAgreement.keep {s' : S} (h : RootAgreement st OS Pp s) (ht : TabKeepOrZero st s s')
+    (hc : ∀ x ∈ OS, capA st s' x = capA st s x)
+    (hp : ∀ pool ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (wa pool o) = L.mem s (wa pool o) ∨ L.mem s' (wa pool o) = 0#u64) :
+    RootAgreement st OS Pp s' where
+  backed a raw hr := by
+    obtain ⟨x, hx, cx⟩ := h.backed a raw (hr.back ht hp)
+    exact ⟨x, hx, by rwa [hc x hx]⟩
+  agree x hx y hy ptr a b tag tag' cx cy := by
+    rw [hc x hx] at cx
+    rw [hc y hy] at cy
+    exact h.agree x hx y hy ptr a b tag tag' cx cy
+
+/-- A frame on ASID and table words preserves all mapped PageTable walks over active pools. -/
+theorem PtFndAll.keep {s' : S} {Hr Pt : Set U64} {kb n : U64}
+    (h : PtFndAll st OS Pp Lv Re bits n s) (hP : Pp ⊆ Pt) (hT : Tb ⊆ Pt)
+    (hE : Gran Te bits ⊆ Pt) (hS : S2OK Te bits Hr) (hH : HrOK kb Pp Tb Lv Hr)
+    (h0 : VsTyR st kb (PoolSet st Pp s) ∅ Tb Lv s)
+    (h2 : S2TyR st n (PoolSet st Pp s) Hr Te Re bits s)
+    (hb : L.ksb s = kb) (hTab : TabKeep st s s') (k : VsKeep st kb Pt s s')
+    (hc : ∀ x ∈ OS, capA st s' x = capA st s x) : PtFndAll st OS Pp Lv Re bits n s' := by
+  intro x hx p a va cx
+  rw [hc x hx] at cx
+  rw [hTab.poolSet_eq (Pp := Pp)]
+  have hH' : HrOK kb (PoolSet st Pp s) Tb Lv Hr :=
+    { hH with pp := fun pool hp => hH.pp pool hp.1 }
+  have hp' : PoolSet st Pp s ⊆ Pt := fun _ hpool => hP hpool.1
+  exact (h x hx p a va cx).vkSeed (by simp) hp' hT hE hS hH' h0 h2 hb hTab.1 k
+
 /-- **`VsLk` along a step keeping the caps of `OS`, the pool words, the reachable tables' words and the unmapped
 objects' words** (module docstring). -/
 theorem VsLk.keep {s' : S} (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (hc : ∀ y ∈ OS, capA st s' y = capA st s y)
@@ -339,6 +492,37 @@ theorem VsLk.keep {s' : S} (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (hc : ∀
       · exact Or.inl ordinary
       · exact Or.inr ⟨R, hR, granule, y, hy, a, (hc y hy).trans eq⟩,
     fun t hr ht => h.vh.2.2 t (S2Reach.backOf table.poolSet hP hT2 hr) ht⟩
+
+/-- The whole R2 entry witness frames through writes which keep VSpace words, caps and unmapped objects. -/
+theorem S1aR2.keep {s' : S} {Pt Hr : Set U64} {n : U64}
+    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (hP : Pp ⊆ Pt) (hT : Tb ⊆ Pt) (hE : Gran Te bits ⊆ Pt) (hS : S2OK Te bits Hr)
+    (hH : HrOK (L.ksb s) Pp Tb Lv Hr) (hb : L.ksb s' = L.ksb s)
+    (k : VsKeep st (L.ksb s) Pt s s') (hc : ∀ x ∈ OS, capA st s' x = capA st s x)
+    (hz : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
+  have ht : TabKeep st s s' := ⟨hb, fun i => by rw [hb]; exact k _ (Or.inr (asW_at _ i))⟩
+  have hp' : PoolSet st Pp s ⊆ Pt := fun _ hp => hP hp.1
+  have hp : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o) :=
+    fun p hp o ho h8 => k _ (Or.inl ⟨p, hp' hp, o, ho, h8, rfl⟩)
+  have h1 : ∀ p, VsReach st (PoolSet st Pp s) ∅ Lv s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o) := by
+    intro p hr o ho h8
+    have hsub : (∅ : Set U64) ⊆ Tb := by simp
+    have hp := (h.stage1.sub.reach (hr_rt hsub) hr).1
+    exact k _ (Or.inl ⟨p, hT hp, o, ho, h8, rfl⟩)
+  have h2 : ∀ p, S2Reach st (PoolSet st Pp s) Re bits s p → ∀ o : U64, o.val < 2 ^ bits p → o.val % 8 = 0 →
+      L.mem s' (wa p o) = L.mem s (wa p o) := by
+    intro p hr o ho h8
+    exact k _ (Or.inl (ptw_mono hE (ptwb_gran hS.sz ⟨p, (h.stage2.sub.reach hr).1, o, ho, h8, rfl⟩)))
+  have hh : HrW st Hr s s' := fun R hR => k _ (Or.inl ⟨R, hT (hH.sub hR), 4088#u64, by simp, by simp, rfl⟩)
+  refine ⟨h.lookup.keep hc ht.toDel hp h1 h2 hz, h.walk.keep hP hT hE hS hH h.stage1 h.stage2 rfl ht k hc,
+    h.root.keep ht.toDel hc (fun p hm o ho h8 => Or.inl (hp p hm o ho h8)), ?_, ?_, h.heap⟩
+  · rw [hb, ht.poolSet_eq (Pp := Pp)]
+    exact h.stage1.keepZ hp' hT (by simp) k.vsz
+  · rw [ht.poolSet_eq (Pp := Pp)]
+    exact h.stage2.keep hp' hE hS k.vsz hh
 
 end ST
 end R
