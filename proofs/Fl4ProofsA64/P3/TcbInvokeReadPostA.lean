@@ -51,18 +51,65 @@ theorem tcbReadUserRegisters_specA {σ : State Unit} {p : ObjRef} {x : Tcb}
   change ({(_, updKSc σ p (.tcb x))}, False) = _
   rw [show updKSc σ p (.tcb x) = σ from Endp.updK_selfA hk] <;> rfl
 
+private theorem unlessE_posA {σ ε : Type} {P : Prop} [Decidable P] (h : P)
+    (m : Fl4Spec.NonDetE σ ε Unit) : Fl4Spec.NonDetE.unlessE P m = pure () := if_pos h
+
+private theorem unlessE_negA {σ ε : Type} {P : Prop} [Decidable P] (h : ¬ P)
+    (m : Fl4Spec.NonDetE σ ε Unit) : Fl4Spec.NonDetE.unlessE P m = m := if_neg h
+
+private theorem whenE_negA {σ ε : Type} {P : Prop} [Decidable P] (h : ¬ P)
+    (m : Fl4Spec.NonDetE σ ε Unit) : Fl4Spec.NonDetE.whenE P m = pure () := if_neg h
+
+private theorem readRegisterRangeA :
+    BitVec.ofNat 64 (frameRegisters.length + gpRegisters.length) = (36 : Word) := rfl
+
+/-- ReadRegisters decodes the checked count and suspend bit. The abstract
+range check is evaluated before the current-thread rejection. -/
+theorem tcbReadRegisters_selectedSpecA {σ : State Unit} {t : ObjRef} {flags n : Word}
+    {args : List Word} (hRange : n ≥ 1 ∧ n ≤ 36) (hOther : t ≠ σ.curThread) :
+    (decodeReadRegisters (Z := Unit) (flags :: n :: args) (.threadCap t)).run σ =
+      ({(.ok (.readRegisters t (testBit flags 0) n ArchDefaultExtraRegisters), σ)}, False) := by
+  simp only [decodeReadRegisters, rangeCheck]
+  rw [unlessE_posA (P := n ≥ 1 ∧ n ≤ BitVec.ofNat 64 (frameRegisters.length + gpRegisters.length)) hRange, ndE_pure_bindD]
+  rw [run_bind_okD (run_returnOkD t σ)]
+  rw [run_bind_okD (run_liftE_stD (show (Fl4Spec.NonDet.gets fun s : State Unit => s.curThread) σ =
+    ({(σ.curThread, σ)}, False) from rfl))]
+  rw [whenE_negA hOther, ndE_pure_bindD]
+  rfl
+
+/-- An out-of-range count rejects even when the target is current. -/
+theorem tcbReadRegisters_rangeSpecA (σ : State Unit) (t : ObjRef) (flags n : Word)
+    (args : List Word) (hRange : ¬ (n ≥ 1 ∧ n ≤ 36)) :
+    (decodeReadRegisters (Z := Unit) (flags :: n :: args) (.threadCap t)).run σ =
+      ({(.error (.rangeError 1 36), σ)}, False) := by
+  simp only [decodeReadRegisters, rangeCheck]
+  rw [unlessE_negA (P := n ≥ 1 ∧ n ≤ BitVec.ofNat 64 (frameRegisters.length + gpRegisters.length)) hRange]
+  exact run_bind_errorD (run_throwErrorD (SyscallError.rangeError 1 36) σ) _
+
+/-- The selected cancel-run and suspension phases precede the read of the
+actual source TCB's register list in their common successor. -/
+theorem tcbReadRegisters_specA {σ σCancel σSuspend : State Unit} {p : ObjRef} {x : Tcb}
+    (suspendSource : Bool) (count : Word)
+    (hCancel : Fl4Spec.NonDet.when suspendSource (fl4CancelRun p) σ = ({((), σCancel)}, False))
+    (hSuspend : Fl4Spec.NonDet.when suspendSource (suspend p) σCancel = ({((), σSuspend)}, False))
+    (hk : σSuspend.kheap p = some (.tcb x)) :
+    (fl4InvokeTcb (.readRegisters p suspendSource count ArchDefaultExtraRegisters)).run σ =
+      ({(.ok (((frame_registers ++ gp_registers).take count.toNat).map x.tcbArch.tcbContext.userRegs),
+        σSuspend)}, False) := by
+  simp only [fl4InvokeTcb, invokeTcb]
+  rw [run_bind_okD (run_liftE_stD hCancel)]
+  apply run_liftE_stD
+  rw [nd_bind_oneSc hSuspend]
+  rw [nd_bind_oneSc (show (Fl4Spec.NonDet.gets fun s : State Unit => s.curThread) σSuspend =
+    ({(σSuspend.curThread, σSuspend)}, False) from rfl)]
+  rw [Notif.nd_pure_bind']
+  exact tcbReadUserRegisters_specA hk _
+
 private theorem readRegsSpec_noSuspendA {σ : State Unit} {p : ObjRef} {x : Tcb}
     (hk : σ.kheap p = some (.tcb x)) (count : Word) :
     (fl4InvokeTcb (.readRegisters p false count ArchDefaultExtraRegisters)).run σ =
       ({(.ok (((frame_registers ++ gp_registers).take count.toNat).map x.tcbArch.tcbContext.userRegs), σ)}, False) := by
-  simp only [fl4InvokeTcb, invokeTcb, Fl4Spec.NonDet.when, Bool.false_eq_true, ite_false]
-  rw [run_bind_okD (run_liftE_stD (show Fl4Spec.NonDet.pure () σ = ({((), σ)}, False) from rfl))]
-  apply run_liftE_stD
-  rw [nd_bind_oneSc (show Fl4Spec.NonDet.pure () σ = ({((), σ)}, False) from rfl)]
-  rw [nd_bind_oneSc (show (Fl4Spec.NonDet.gets fun s : State Unit => s.curThread) σ = ({(σ.curThread, σ)}, False)
-    from rfl)]
-  rw [Notif.nd_pure_bind']
-  exact tcbReadUserRegisters_specA hk _
+  exact tcbReadRegisters_specA false count rfl rfl hk
 
 private theorem finishTcbReply_send_specA {σ σ' : State Unit} {words : List Data}
     (h : setThreadState (Z := Unit) σ.curThread .running σ = ({((), σ')}, False)) :

@@ -67,4 +67,40 @@ theorem tcbCopyRegisters_selectedSpecA (σ : State Unit) (dest src : ObjRef)
         (testBit flags 2) (testBit flags 3) ArchDefaultExtraRegisters), σ)}, False) := by
   rw [tcbCopyRegisters_decodeEqA, run_returnOkD]
 
+private theorem whenE_posA {σ ε : Type} {P : Prop} [Decidable P] (h : P)
+    (m : Fl4Spec.NonDetE σ ε Unit) : Fl4Spec.NonDetE.whenE P m = m := if_pos h
+
+private theorem whenE_negA {σ ε : Type} {P : Prop} [Decidable P] (h : ¬ P)
+    (m : Fl4Spec.NonDetE σ ε Unit) : Fl4Spec.NonDetE.whenE P m = pure () := if_neg h
+
+/-- Both ways the abstract CopyRegisters arguments can be truncated. -/
+theorem tcbCopyRegisters_truncatedSpecA (σ : State Unit) (dest : ObjRef)
+    (flags : Word) (args : List Word) (caps : List Cap) :
+    (decodeCopyRegisters (Z := Unit) [] (.threadCap dest) caps).run σ =
+        ({(.error .truncatedMessage, σ)}, False) ∧
+    (decodeCopyRegisters (Z := Unit) (flags :: args) (.threadCap dest) []).run σ =
+        ({(.error .truncatedMessage, σ)}, False) := by
+  refine ⟨?_, ?_⟩
+  · unfold decodeCopyRegisters
+    exact run_throwErrorD _ _
+  · unfold decodeCopyRegisters
+    dsimp only [Fl4Spec.NonDetE.returnOk]
+    rw [ndE_pure_bindD, ndE_pure_bindD, ndE_pure_bindD, ndE_pure_bindD]
+    rw [whenE_posA rfl]
+    exact run_bind_errorD (run_throwErrorD _ σ) _
+
+/-- A present extra cap of the wrong kind is an invalid cap at index one. -/
+theorem tcbCopyRegisters_badSourceSpecA (σ : State Unit) (dest : ObjRef)
+    (flags : Word) (args : List Word) (cap : Cap) (caps : List Cap)
+    (hKind : ∀ p, cap ≠ .threadCap p) :
+    (decodeCopyRegisters (Z := Unit) (flags :: args) (.threadCap dest) (cap :: caps)).run σ =
+        ({(.error (.invalidCapability 1), σ)}, False) := by
+  unfold decodeCopyRegisters
+  dsimp only [Fl4Spec.NonDetE.returnOk]
+  rw [ndE_pure_bindD, ndE_pure_bindD, ndE_pure_bindD, ndE_pure_bindD]
+  rw [whenE_negA (List.cons_ne_nil cap caps), ndE_pure_bindD]
+  cases cap with
+  | threadCap p => exact (hKind p rfl).elim
+  | _ => exact run_bind_errorD (run_throwErrorD (SyscallError.invalidCapability 1) σ) _
+
 end Fl4ProofsA64.P3
