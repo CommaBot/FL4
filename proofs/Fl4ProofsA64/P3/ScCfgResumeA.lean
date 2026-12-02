@@ -38,27 +38,6 @@ private theorem cfgOutcomeA {σ τ : State Unit}
     σ = τ :=
   (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst h))).2
 
-private theorem cfgReschedResultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
-    (H : SchedSRA st Z m κ s σ) :
-    ∃ τ, rescheduleRequired (Z := Unit) σ = ({((), τ)}, False) ∧
-      SFixA σ τ ∧ τ.kheap = σ.kheap ∧ τ.releaseQueue = σ.releaseQueue ∧ τ.schedulerAction = .chooseNewThread := by
-  by_cases hs : ∃ u, σ.schedulerAction = .switchThread u
-  · obtain ⟨u, hu⟩ := hs
-    by_cases hs' : schedulable u σ = true
-    · obtain ⟨z, _, hz, -, -, -⟩ := H.actReady u hu hs'
-      have aa := hu
-      rw [H.sch.act] at aa
-      obtain ⟨-, -, rfl⟩ := actOfA_switchA aa
-      obtain ⟨hw, -⟩ := H.actOn _ hu
-      obtain ⟨v, he, hv, -, -⟩ := H.rest.prio _ hw
-      rw [he] at hz; cases hz
-      exact ⟨_, rescheduleRequired_schedA hu hs' H.actReady (tcbSchedAction_eqA he hv tcbSchedEnqueue),
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-    · exact ⟨_, rescheduleRequired_notschedA hu (by simpa using hs'),
-        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-  · exact ⟨_, rescheduleRequired_noswitchA (fun u hu => hs ⟨u, hu⟩),
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
-
 private theorem cfgSwitchFixA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ σ' : State Unit}
     (H : SchedSRA st Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
     (h : possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False))
@@ -74,7 +53,7 @@ private theorem cfgSwitchFixA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s :
     split at h
     next cond' =>
       -- Derive the exact abstract reschedule from the action.
-      obtain ⟨τ, eq, fix, kh, rh, action⟩ := cfgReschedResultA H
+      obtain ⟨τ, eq, fix, kh, rh, action, _⟩ := rescheduleResultA H
       have hx' : τ.kheap (specPtr t) = some (.tcb x) := kh ▸ hx
       rw [nd_bind_oneSc eq, tcbSchedAction_eqA hx' hd tcbSchedEnqueue] at h
       cases cfgOutcomeA h
@@ -268,7 +247,7 @@ theorem cfg_resume_boundA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} 
     refine WP.spec_bind (reschedule_required_refinesA H1 hst1) ?_
     rintro s2 ⟨σ2, Q', h2, hk, rel2, w2, H2⟩
     rw [WP.spec_ok]
-    obtain ⟨τ, hτ, fix2, -, -, act2⟩ := cfgReschedResultA H1
+    obtain ⟨τ, hτ, fix2, -, -, act2, _⟩ := rescheduleResultA H1
     have e2 : τ = σ2 := cfgOutcomeA (hτ.symm.trans h2)
     subst τ
     exact ⟨rfl, σ2, Q', R', he.trans (by rw [if_pos htc]; exact h2), H2, hk.trans hK1,

@@ -243,10 +243,11 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **What a write inside the SC footprint and one node word of the current core keeps** (the node words of every
 core but that one, the kernel-state block below the nodes, every word of a TCB of `Z.T`). -/
-theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ : Fl4SpecA64.State Unit}
-    (H : SchedSRN st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {o0 : U64} (ho0 : o0.val < 4288)
-    (hW : ∀ b, W b → ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) o0) :
-    (∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ o0.val →
+theorem SchedSRN.keepNodeWordsA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {Offsets : U64 → Prop}
+    (hoff : ∀ o, Offsets o → o.val < 4288)
+    (hW : ∀ b, W b → ScFootA Z.C m σ b ∨ ∃ o, Offsets o ∧ b = L.nodeAt s (L.cpu s) o) :
+    (∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → (∀ k, Offsets k → o.val ≠ k.val) →
       L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o)) ∧
     (∀ K : U64, K.val < 223488 → K.val % 8 = 0 → L.mem s' (wa (L.ksb s) K) = L.mem s (wa (L.ksb s) K)) ∧
     (∀ t ∈ Z.T, ∀ K : U64, K.val + 8 ≤ 4096 → K.val % 8 = 0 → L.mem s' (wa t K) = L.mem s (wa t K)) := by
@@ -255,11 +256,12 @@ theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} 
   have hf := H.ksFit
   have hkb := H.ksb_al
   have hcp := hcl _ H.sch.cpuCs
-  have hA : (L.nodeAt s (L.cpu s) o0).val = (L.ksb s).val + 223488 + (L.cpu s).val * 4288 + o0.val :=
-    nodeAt_valSc hf hcp ho0
-  have keep : ∀ b, Aligned b → ¬ ScFootA Z.C m σ b → b.val ≠ (L.nodeAt s (L.cpu s) o0).val →
+  have hA (o : U64) (ho : Offsets o) :
+      (L.nodeAt s (L.cpu s) o).val = (L.ksb s).val + 223488 + (L.cpu s).val * 4288 + o.val :=
+    nodeAt_valSc hf hcp (hoff o ho)
+  have keep : ∀ b, Aligned b → ¬ ScFootA Z.C m σ b → (∀ o, Offsets o → b.val ≠ (L.nodeAt s (L.cpu s) o).val) →
       L.mem s' b = L.mem s b :=
-    fun b hb h1 h2 => hw.mem_eq hb fun hwb => (hW b hwb).elim h1 (fun e => h2 (by rw [e]))
+    fun b hb h1 h2 => hw.mem_eq hb fun hwb => (hW b hwb).elim h1 (fun ⟨o, ho, e⟩ => h2 o ho (by rw [e]))
   have ksOff : ∀ b : U64, (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + ksSizeA → ¬ ScFootA Z.C m σ b :=
     fun b h1 h2 hfb => by have := H.scp.ks_out hfb; omega
   unfold ksSizeA at hf ksOff
@@ -267,20 +269,36 @@ theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} 
   · have hv := nodeAt_valSc (s := s) H.ksFit (hcl c hc) ho
     have hc' := hcl c hc
     exact keep _ (by unfold Aligned; rw [hv]; omega) (ksOff _ (by rw [hv]; omega) (by rw [hv]; omega))
-      (by rw [hv, hA]; omega)
+      (by
+        intro k hk
+        have := hne k hk
+        have := hoff k hk
+        rw [hv, hA k hk]
+        omega)
   · have hv : (wa (L.ksb s) K).val = (L.ksb s).val + K.val := by rw [wa_valm]; omega
     exact keep _ (by unfold Aligned; rw [hv]; omega) (ksOff _ (by rw [hv]; omega) (by rw [hv]; omega))
-      (by rw [hv, hA]; omega)
+      (by intro k hk; rw [hv, hA k hk]; omega)
   · have hT := H.core.tcbs t ht
     have hfit := hT.fits
     have hal := hT.align
     have hv : (wa t K).val = t.val + K.val := by rw [wa_valm]; omega
     have hks := H.tcb_ks ht
     unfold ksSizeA at hks
-    refine keep _ (by unfold Aligned; rw [hv]; omega) (fun hfb => ?_) (by rw [hv, hA]; omega)
+    refine keep _ (by unfold Aligned; rw [hv]; omega) (fun hfb => ?_) (by intro k hk; have hklt := hoff k hk; rw [hv, hA k hk]; omega)
     have := H.scp.th_out hfb ((H.thT t).2 ht)
     simp only [ObjKindA.size] at this
     omega
+
+theorem SchedSRN.keepW {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s s' : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {W : U64 → Prop} (hw : WritesIn st s s' W) {o0 : U64} (ho0 : o0.val < 4288)
+    (hW : ∀ b, W b → ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) o0) :
+    (∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ o0.val →
+      L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o)) ∧
+    (∀ K : U64, K.val < 223488 → K.val % 8 = 0 → L.mem s' (wa (L.ksb s) K) = L.mem s (wa (L.ksb s) K)) ∧
+    (∀ t ∈ Z.T, ∀ K : U64, K.val + 8 ≤ 4096 → K.val % 8 = 0 → L.mem s' (wa t K) = L.mem s (wa t K)) := by
+  obtain ⟨hn, hg, ht⟩ := H.keepNodeWordsA (Offsets := fun o => o = o0) hw
+    (fun o e => e.symm ▸ ho0) (fun b hb => (hW b hb).imp id fun e => ⟨o0, rfl, e⟩)
+  exact ⟨fun c hc o ho h8 he => hn c hc o ho h8 (fun k ek => by rw [ek]; exact he), hg, ht⟩
 
 /-- **The frame of the sporadic unblock** (gen 5): FL4 writes in the SC footprint and the current core's `REPROGRAM`
 word; the spec keeps every object but the SCs, the action, the queues and the clock. -/

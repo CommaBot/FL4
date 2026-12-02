@@ -7,7 +7,8 @@ AArch64 dispatcher, with AArch64's 4-byte `svc` in the `FaultIP` write.
   with `handle_invocation` replaced by FL4's `fl4HandleInvocationR rep`
   (Ext/ReplyError over Ext/Invocation): the same substitution one level up.
   Other events use the FL4 timer guards and agree with l4v when the
-  minimum budget and release-time bound agree (`fl4HandleEvent_other`).
+  timestamp, budget bounds and timeout conversion agree
+  (`fl4HandleEvent_other`).
 * `fl4CallKernel rep` is l4v's `call_kernel` (`callKernel`) with
   `fl4HandleEvent rep` for `handleEvent` and FL4's TCB timer step
   `fl4Awaken` (Ext/Timer, l4h 0003) before `schedule`: FL4's
@@ -81,29 +82,29 @@ def fl4HandleEvent (rep : Bool) : Event → PMonad Z Unit
     let restart ← NonDetE.liftE fl4BudgetOk
     NonDetE.whenE restart (fl4HandleSyscall rep call)
   | .unknownSyscall n => withoutPreemption <| do
-    updateTimeStamp
+    fl4UpdateTimestamp
     let restart ← fl4CheckBudgetRestart
     NonDet.when restart <| do
       let thread ← NonDet.gets fun s : State Z => s.curThread
       handleFault thread <| .unknownSyscallException <| BitVec.ofNat 64 n
   | .userLevelFault w1 w2 => withoutPreemption <| do
-    updateTimeStamp
+    fl4UpdateTimestamp
     let restart ← fl4CheckBudgetRestart
     NonDet.when restart <| do
       let thread ← NonDet.gets fun s : State Z => s.curThread
       handleFault thread <| .userException (w1 &&& mask 32) (w2 &&& mask 28)
   | .interrupt => withoutPreemption <| do
-    updateTimeStamp
+    fl4UpdateTimestamp
     let _ ← fl4CheckBudget
     maybeHandleInterrupt false
   | .vmFaultEvent faultType => withoutPreemption <| do
-    updateTimeStamp
+    fl4UpdateTimestamp
     let restart ← fl4CheckBudgetRestart
     NonDet.when restart <| do
       let thread ← NonDet.gets fun s : State Z => s.curThread
       NonDetE.catch (handleVmFault thread faultType) (handleFault thread)
   | .hypervisorEvent hypfaultType => withoutPreemption <| do
-    updateTimeStamp
+    fl4UpdateTimestamp
     let restart ← fl4CheckBudgetRestart
     NonDet.when restart <| do
       let thread ← NonDet.gets fun s : State Z => s.curThread
@@ -111,12 +112,14 @@ def fl4HandleEvent (rep : Bool) : Event → PMonad Z Unit
 
 /-- The non-syscall events agree with l4v under timer-limit agreement. -/
 theorem fl4HandleEvent_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEvent c)
-    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET) :
+    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET)
+    (htime : fl4UpdateTimestamp (Z := Z) = updateTimeStamp)
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
     fl4HandleEvent (Z := Z) rep ev = handleEvent ev := by
   cases ev with
   | syscallEvent c => exact absurd rfl (h c)
-  | _ => simp only [fl4HandleEvent, handleEvent, fl4CheckBudgetRestart_eq_l4v hlimit hmin,
-      fl4CheckBudget_eq_l4v hlimit hmin]
+  | _ => simp only [fl4HandleEvent, handleEvent, htime, fl4CheckBudgetRestart_eq_l4v hlimit hmin hcap hconv,
+      fl4CheckBudget_eq_l4v hlimit hmin hcap hconv]
 
 /-- l4v's `activate_thread` with FL4's `TS_RUNNING_VM`: a thread in an
 `ARMVCPURun` is resumed into its guest (no change of the abstract state);

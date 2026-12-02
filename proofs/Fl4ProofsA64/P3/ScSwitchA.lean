@@ -185,6 +185,29 @@ theorem SchedSRA.cpu_eq {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U
     (H : SchedSRA st Z m κ s σ) (H' : SchedSRA st Z' m κ s' σ') : L.cpu s' = L.cpu s :=
   UScalar.eq_of_val_eq (H'.sch.core.symm.trans H.sch.core)
 
+open Fl4SpecA64 in
+/-- The singleton abstract reschedule result requests a new thread and keeps the logical clock. -/
+theorem rescheduleResultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRA st Z m κ s σ) :
+    ∃ τ, rescheduleRequired (Z := Unit) σ = ({((), τ)}, False) ∧
+      SFixA σ τ ∧ τ.kheap = σ.kheap ∧ τ.releaseQueue = σ.releaseQueue ∧ τ.schedulerAction = .chooseNewThread ∧ τ.machineState = σ.machineState := by
+  by_cases hs : ∃ u, σ.schedulerAction = .switchThread u
+  · obtain ⟨u, hu⟩ := hs
+    by_cases hs' : schedulable u σ = true
+    · obtain ⟨z, _, hz, -, -, -⟩ := H.actReady u hu hs'
+      have aa := hu
+      rw [H.sch.act] at aa
+      obtain ⟨-, -, rfl⟩ := actOfA_switchA aa
+      obtain ⟨hw, -⟩ := H.actOn _ hu
+      obtain ⟨v, he, hv, -, -⟩ := H.rest.prio _ hw
+      rw [he] at hz; cases hz
+      exact ⟨_, rescheduleRequired_schedA hu hs' H.actReady (tcbSchedAction_eqA he hv tcbSchedEnqueue),
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+    · exact ⟨_, rescheduleRequired_notschedA hu (by simpa using hs'),
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+  · exact ⟨_, rescheduleRequired_noswitchA (fun u hu => hs ⟨u, hu⟩),
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+
 /-- **`reschedule_required` refines `reschedule_required`** (x86 `reschedule_required_refines`). -/
 theorem reschedule_required_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ) :

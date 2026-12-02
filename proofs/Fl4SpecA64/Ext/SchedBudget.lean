@@ -1,5 +1,6 @@
 import Fl4SpecA64.Ext.SchedControl
-import Fl4SpecA64.Ipc
+import Fl4SpecA64.Ext.Reply
+import Fl4SpecA64.Ext.Timestamp
 
 /-!
 FL4's AArch64 budget charging and scheduler-control execution use the
@@ -20,13 +21,13 @@ variable {Z : Type} [StateExt Z]
 def fl4GetScRefillSufficient (scPtr : ObjRef) (usage : Ticks) : SMonad Z Bool :=
   NonDet.getsThe fun s => (do
     let head ← readRefillHead scPtr
-    Lookup.oreturn (decide (fl4MinBudget ≤ refillCapacity usage head))) s
+    Lookup.oreturn (fl4RefillSufficient usage head)) s
 
 theorem fl4GetScRefillSufficient_eq_l4v (hmin : fl4MinBudget = MIN_BUDGET)
     (scPtr : ObjRef) (usage : Ticks) :
     fl4GetScRefillSufficient (Z := Z) scPtr usage = getScRefillSufficient scPtr usage := by
-  unfold fl4GetScRefillSufficient getScRefillSufficient readScRefillSufficient refillSufficient
-  rw [hmin]
+  unfold fl4GetScRefillSufficient getScRefillSufficient readScRefillSufficient
+  rw [fl4RefillSufficient_eq_l4v hmin]
 
 /-- The first overrun loop stops at the FL4 platform release-time limit. -/
 def headRefillOverrunWith (limit : Ticks) (scPtr : ObjRef) (usage : Ticks) : RMonad Z Bool := do
@@ -169,7 +170,7 @@ def fl4EndTimeslice (canTimeout : Bool) : SMonad Z Unit := do
   if canTimeout ∧ ¬roundRobin ∧ valid
   then do
     let sc ← getSchedContext scPtr
-    handleTimeout ct (.timeout sc.scBadge)
+    fl4HandleTimeout ct (.timeout sc.scBadge)
   else do
     let ready ← getScRefillReady scPtr
     let sufficient ← fl4GetScRefillSufficient scPtr 0
@@ -177,14 +178,17 @@ def fl4EndTimeslice (canTimeout : Bool) : SMonad Z Unit := do
     then tcbSchedAction tcbSchedAppend ct -- not_queued & ready & sufficient & runnable
     else postpone scPtr
 
-def fl4ChargeBudget (consumed : Ticks) (canTimeout : Bool) : SMonad Z Unit := do
-  let cscPtr ← NonDet.gets fun s : State Z => s.curSc
+def fl4ChargeHead (cscPtr : ObjRef) (consumed : Ticks) : SMonad Z Unit :=
   NonDet.when (cscPtr ≠ idleScPtr) <| do
     let robin ← isRoundRobin cscPtr
     if robin
     then refillResetRr cscPtr
     else fl4RefillBudgetCheck consumed
     updateSchedContext cscPtr (fun sc => { sc with scConsumed := sc.scConsumed + consumed })
+
+def fl4ChargeBudget (consumed : Ticks) (canTimeout : Bool) : SMonad Z Unit := do
+  let cscPtr ← NonDet.gets fun s : State Z => s.curSc
+  fl4ChargeHead cscPtr consumed
   NonDet.modify fun s : State Z => { s with consumedTime := 0 }
   let ct ← NonDet.gets fun s : State Z => s.curThread
   let sched ← NonDet.gets (schedulable ct)
@@ -213,35 +217,40 @@ def fl4CheckBudgetRestart : SMonad Z Bool := do
   NonDet.when (¬result ∧ runnable st) <| setThreadState cur .restart
   return result
 
-private theorem fl4EndTimeslice_eq_l4v (hmin : fl4MinBudget = MIN_BUDGET) :
+private theorem fl4EndTimeslice_eq_l4v (hmin : fl4MinBudget = MIN_BUDGET)
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
     (fl4EndTimeslice : Bool → SMonad Z Unit) = endTimeslice := by
   have e : (fl4GetScRefillSufficient : ObjRef → Ticks → SMonad Z Bool) = getScRefillSufficient :=
     funext fun sc => funext fun ticks => fl4GetScRefillSufficient_eq_l4v hmin sc ticks
   unfold fl4EndTimeslice endTimeslice
-  rw [e] <;> rfl
+  rw [e, show (@fl4HandleTimeout Z _) = handleTimeout from funext fun t => funext fun f =>
+    fl4HandleTimeout_eq_l4v hcap hconv t f] <;> rfl
 
 private theorem fl4ChargeBudget_eq_l4v (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
-    (hmin : fl4MinBudget = MIN_BUDGET) :
+    (hmin : fl4MinBudget = MIN_BUDGET)
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
     (fl4ChargeBudget : Ticks → Bool → SMonad Z Unit) = chargeBudget := by
   have e : (fl4RefillBudgetCheck : Ticks → SMonad Z Unit) = refillBudgetCheck :=
     funext fun ticks => fl4RefillBudgetCheck_eq_l4v hlimit hmin ticks
-  unfold fl4ChargeBudget chargeBudget
-  rw [e, fl4EndTimeslice_eq_l4v hmin]
+  unfold fl4ChargeBudget fl4ChargeHead chargeBudget
+  rw [e, fl4EndTimeslice_eq_l4v hmin hcap hconv]
 
 theorem fl4CheckBudget_eq_l4v (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
-    (hmin : fl4MinBudget = MIN_BUDGET) :
+    (hmin : fl4MinBudget = MIN_BUDGET)
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
     fl4CheckBudget (Z := Z) = checkBudget := by
   simp only [fl4CheckBudget, checkBudget, fl4GetScRefillSufficient_eq_l4v hmin,
-    fl4ChargeBudget_eq_l4v hlimit hmin]
+    fl4ChargeBudget_eq_l4v hlimit hmin hcap hconv]
 
 theorem fl4CheckBudgetRestart_eq_l4v (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
-    (hmin : fl4MinBudget = MIN_BUDGET) :
+    (hmin : fl4MinBudget = MIN_BUDGET)
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
     fl4CheckBudgetRestart (Z := Z) = checkBudgetRestart := by
-  simp only [fl4CheckBudgetRestart, checkBudgetRestart, fl4CheckBudget_eq_l4v hlimit hmin]
+  simp only [fl4CheckBudgetRestart, checkBudgetRestart, fl4CheckBudget_eq_l4v hlimit hmin hcap hconv]
 
 /-- The clock reading and budget check at FL4 syscall entry. -/
 def fl4BudgetOk : SMonad Z Bool := do
-  updateTimeStamp
+  fl4UpdateTimestamp
   fl4CheckBudgetRestart
 
 end
