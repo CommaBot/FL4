@@ -107,6 +107,8 @@ structure JEntA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac P
   tabInj : ∀ i j p, σ.archState.armAsidTable i = some p → σ.archState.armAsidTable j = some p → i = j
   /-- The live pools' words have P1's `PoolOff` placement. -/
   poolOff : PoolOff st H Z.Cs OS s
+  /-- Each occupied ASID bank names a pool with a cap in `OS` (P1 `PoolNamed`). -/
+  poolNamed : PoolNamed st OS s
   /-- The VSpace footprint misses the VCPU words (`VrOK.vc` on this relation's pages). -/
   vsVc : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → ¬ VcW Z.V b
 
