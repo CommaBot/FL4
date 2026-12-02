@@ -998,3 +998,9 @@ import Fl4ProofsA64.P3.ScReplyBA
 import Fl4ProofsA64.P3.ScPopA
 import Fl4ProofsA64.P3.ScPopDonA
 import Fl4ProofsA64.P3.ScUnbRepA
+import Fl4ProofsA64.P3.ScDeqCoreA
+import Fl4ProofsA64.P3.ScDeqA
+import Fl4ProofsA64.P3.ScRelRmA
+import Fl4ProofsA64.P3.ScUnbTcbA
+import Fl4ProofsA64.P3.ScUnbEmptyA
+import Fl4ProofsA64.P3.ScUnbAllA
