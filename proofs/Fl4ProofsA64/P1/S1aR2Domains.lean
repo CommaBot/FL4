@@ -1,0 +1,256 @@
+/-
+P1 (aarch64): relate raw VSpace reachability to the executable root domains.
+Named premises: none.
+-/
+import Fl4ProofsA64.P1.S1aR2Contract
+import Fl4ProofsA64.P1.S1aR2Shrink
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P1.W7.R.ST
+open fl4_core_a64
+
+local notation "wa" => core.num.U64.wrapping_add
+
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
+  {OS Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64} {s : S}
+
+/-- A walk is at its initial table or lies in a previously admitted descriptor interval. -/
+theorem S1aPath.geometry {tag asid t : U64} {sh va : Nat}
+    (h : S1aPath st Pp n s tag asid sh va t) :
+    (sh = 12 ∨ sh = 21 ∨ sh = 30 ∨ sh = 39) ∧
+      (sh = s1aTopShift tag n ∧ va = (if tag = 2#u64 then 2 ^ 64 - 2 ^ 39 else 0) ∨
+        sh < s1aTopShift tag n ∧ s1aUserRange tag n va (2 ^ (sh + 9))) := by
+  induction h with
+  | native => exact ⟨Or.inr (Or.inr (Or.inr rfl)), Or.inl ⟨rfl, rfl⟩⟩
+  | high => exact ⟨Or.inr (Or.inr (Or.inl rfl)), Or.inl ⟨rfl, rfl⟩⟩
+  | stage2 =>
+    refine ⟨?_, Or.inl ⟨rfl, rfl⟩⟩
+    simp only [s1aTopShift, show (1#u64 : U64) ≠ 0#u64 by decide,
+      show (1#u64 : U64) ≠ 2#u64 by decide, ite_false]
+    split <;> simp_all
+  | @child tag asid t o sh va p deeper width aligned window edge ih =>
+    have parent : sh ≤ s1aTopShift tag n := ih.2.elim (fun h => h.1.le) (fun h => h.1.le)
+    exact ⟨by rcases ih.1 with e | e | e | e <;> omega,
+      Or.inr ⟨by omega, by simpa only [Nat.sub_add_cancel (by omega : 9 ≤ sh)] using window⟩⟩
+
+private theorem rangeOfSubinterval {tag : U64} {b v span len : Nat}
+    (h : s1aUserRange tag n b span) (lo : b ≤ v) (hi : v + len ≤ b + span) :
+    s1aUserRange tag n v len := by
+  unfold s1aUserRange at h ⊢
+  by_cases hn : tag = 0#u64
+  · simp only [hn, ite_true] at h ⊢
+    omega
+  · rw [if_neg hn] at h ⊢
+    by_cases hh : tag = 2#u64
+    · rw [if_pos hh] at h ⊢
+      exact ⟨by omega, by omega⟩
+    · rw [if_neg hh] at h ⊢
+      omega
+
+private theorem subintervalBound {base sh i count : Nat} (hi : i < count) :
+    base + i * 2 ^ sh + 2 ^ sh ≤ base + count * 2 ^ sh := by
+  have scaled := Nat.mul_le_mul_right (2 ^ sh) (Nat.succ_le_of_lt hi)
+  rw [Nat.succ_mul] at scaled
+  omega
+
+private theorem stage2TopLe (n : U64) : s1aTopShift 1#u64 n ≤ s1aIpaWidth n := by
+  unfold s1aTopShift s1aIpaWidth
+  simp only [show (1#u64 : U64) ≠ 0#u64 by decide, show (1#u64 : U64) ≠ 2#u64 by decide, ite_false]
+  split <;> simp_all
+  split <;> decide
+
+private theorem widthChild {tag : U64} {sh : Nat} (h : sh < s1aTopShift tag n) :
+    s1aTableWidth tag n sh = 4096 := by
+  simp [s1aTableWidth, Nat.ne_of_lt h]
+
+/-- A valid word inside a walk table has a complete user-range interval. At the private
+HighVSpace L1, the explicit interval bounds identify the window entries. -/
+theorem S1aPath.slotRange {tag asid t : U64} {sh va : Nat} {o : U64}
+    (h : S1aPath st Pp n s tag asid sh va t) (width : o.val < s1aTableWidth tag n sh)
+    (high : tag = 2#u64 → sh = s1aTopShift tag n → 384 * 8 ≤ o.val ∧ o.val < 496 * 8) :
+    s1aUserRange tag n (va + o.val / 8 * 2 ^ sh) (2 ^ sh) := by
+  rcases h.geometry.2 with ⟨eq, base⟩ | ⟨lt, full⟩
+  · cases h with
+    | native =>
+      change o.val < 2048 at width
+      have w := subintervalBound (base := 0) (sh := 39) (show o.val / 8 < 256 by omega)
+      simpa [s1aUserRange, P0.Consts.fl4_abi.consts.USER_TOP.val_eq] using w
+    | high =>
+      have win := high rfl rfl
+      simp only [s1aUserRange, show (2#u64 : U64) ≠ 0#u64 by decide, ite_false, ite_true,
+        P0.Consts.fl4_abi.consts.HIGH_VSPACE_BASE.val_eq, P0.Consts.fl4_abi.consts.HIGH_VSPACE_TOP.val_eq]
+      norm_num at win ⊢
+      omega
+    | stage2 =>
+      let top := s1aTopShift 1#u64 n
+      have hw : o.val < 8 * 2 ^ (s1aIpaWidth n - top) := by
+        simpa [s1aTableWidth, top] using width
+      have idx : o.val / 8 < 2 ^ (s1aIpaWidth n - top) := by omega
+      have w := subintervalBound (base := 0) (sh := top) idx
+      rw [← pow_add, Nat.sub_add_cancel (stage2TopLe n)] at w
+      simpa [s1aUserRange, top] using w
+    | child parent deep _ _ _ _ =>
+      have hp := parent.geometry.2
+      have htop := hp.elim (fun z => z.1.le) (fun z => z.1.le)
+      omega
+  · rw [widthChild lt] at width
+    have w := subintervalBound (base := va) (sh := sh) (show o.val / 8 < 512 by omega)
+    have span : 512 * 2 ^ sh = 2 ^ (sh + 9) := by rw [pow_add, Nat.mul_comm]; rfl
+    rw [span] at w
+    exact rangeOfSubinterval full (Nat.le_add_right _ _) w
+
+private theorem S1aR2.nativeCap (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {asid raw : U64} (entry : ActiveAsidRoot st Pp s asid raw)
+    (tag : raw &&& 3#u64 = 0#u64) :
+    ∃ x ∈ OS, capA st s x = .Pml4 raw true asid := by
+  obtain ⟨x, hx, cap⟩ := h.core.root.backed asid raw entry
+  rw [tag, and_not_of raw 3#u64 tag] at cap
+  rcases cap with ⟨_, h⟩ | ⟨bad, _⟩ | ⟨bad, _⟩
+  · exact ⟨x, hx, h⟩
+  · cases bad
+  · cases bad
+
+private theorem S1aR2.highCap (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {asid raw : U64} (entry : ActiveAsidRoot st Pp s asid raw)
+    (tag : raw &&& 3#u64 = 2#u64) :
+    ∃ x ∈ OS, capA st s x = .HighVSpace (raw &&& ~~~3#u64) true asid := by
+  obtain ⟨x, hx, cap⟩ := h.core.root.backed asid raw entry
+  rw [tag] at cap
+  rcases cap with ⟨bad, _⟩ | ⟨bad, _⟩ | ⟨_, h⟩
+  · cases bad
+  · cases bad
+  · exact ⟨x, hx, h⟩
+
+private theorem S1aR2.stage2Cap (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {asid raw : U64} (entry : ActiveAsidRoot st Pp s asid raw)
+    (tag : raw &&& 3#u64 = 1#u64) :
+    ∃ x ∈ OS, ∃ v, capA st s x = .Ept (raw &&& ~~~3#u64) 0#u64 true asid v := by
+  obtain ⟨x, hx, cap⟩ := h.core.root.backed asid raw entry
+  rw [tag] at cap
+  rcases cap with ⟨bad, _⟩ | ⟨_, v, h⟩ | ⟨bad, _⟩
+  · cases bad
+  · exact ⟨x, hx, v, h⟩
+  · cases bad
+
+private theorem s1aNonzero {w tag : U64} (hne : tag ≠ 0#u64) (h : w &&& 3#u64 = tag) :
+    w ≠ 0#u64 := by
+  rintro rfl
+  exact hne h.symm
+
+private theorem edgeNotZero {w : U64} (e : w &&& 3#u64 = 3#u64) : w ≠ 0#u64 :=
+  s1aNonzero (by decide) e
+
+private theorem S1aR2.highMember (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {x p a : U64} (hx : x ∈ OS) (cap : capA st s x = .HighVSpace p true a) : p ∈ Hr := by
+  rw [h.highRoots]
+  exact ⟨x, hx, true, a, cap⟩
+
+private theorem S1aR2.stage1Slot (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {tag asid p o : U64} {sh va : Nat} (stage : tag = 0#u64 ∨ tag = 2#u64)
+    (path : S1aPath st Pp n s tag asid sh va p) (bound : o.val < 4096) (al : o.val % 8 = 0)
+    (edge : L.mem s (wa p o) &&& 3#u64 = 3#u64) :
+    o.val < s1aTableWidth tag n sh ∧ s1aUserRange tag n (va + o.val / 8 * 2 ^ sh) (2 ^ sh) := by
+  have original := path
+  cases path with
+  | native entry kind =>
+    obtain ⟨x, hx, cap⟩ := h.nativeCap entry kind
+    have width : o.val < 2048 := by
+      by_contra hn
+      exact edgeNotZero edge (h.rootSlots.native x hx _ true _ cap o ⟨by omega, bound⟩ al)
+    exact ⟨width, original.slotRange width (fun bad _ => by cases bad)⟩
+  | high entry kind _ =>
+    obtain ⟨x, hx, cap⟩ := h.highCap entry kind
+    rw [h.highLink _ (h.highMember hx cap)] at edge
+    have window : 384 * 8 ≤ o.val ∧ o.val < 496 * 8 := by
+      by_contra hn
+      have unused : s1aHighUnused o.val := ⟨bound, by omega⟩
+      exact edgeNotZero edge (h.rootSlots.highPrivate x hx _ true _ cap o unused al)
+    exact ⟨bound, original.slotRange bound (fun _ _ => window)⟩
+  | stage2 =>
+    rcases stage with z | z <;> cases z
+  | @child _ _ _ _ parentSh _ parent deep _ _ _ _ =>
+    have old := parent.geometry.2.elim (fun z => z.1.le) (fun z => z.1.le)
+    have inner : parentSh - 9 < s1aTopShift tag n := by omega
+    have width : o.val < s1aTableWidth tag n (parentSh - 9) := by rwa [widthChild inner]
+    exact ⟨width, original.slotRange width (fun _ equal => (Nat.ne_of_lt inner equal).elim)⟩
+
+private theorem S1aR2.stage2Slot (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {asid p o : U64} {sh va : Nat}
+    (path : S1aPath st Pp n s 1#u64 asid sh va p) (bound : o.val < 2 ^ bits p) (al : o.val % 8 = 0)
+    (edge : L.mem s (wa p o) &&& 3#u64 = 3#u64) :
+    o.val < s1aTableWidth 1#u64 n sh ∧ s1aUserRange 1#u64 n (va + o.val / 8 * 2 ^ sh) (2 ^ sh) := by
+  have original := path
+  have typed : p ∈ Te := by simpa using (h.paths.tables _ _ _ _ _ path).1
+  have heap := (h.core.heap p typed).1
+  have width : o.val < s1aTableWidth 1#u64 n sh := by
+    cases path with
+    | stage2 entry kind =>
+      obtain ⟨x, hx, v, cap⟩ := h.stage2Cap entry kind
+      have size : bits _ = 13 := HKind.other.inj (Option.some.inj (heap.symm.trans (h.eptRoots x hx _ _ _ _ _ cap).1))
+      rw [size] at bound
+      by_contra hn
+      exact edgeNotZero edge (h.rootSlots.stage2 x hx _ true _ v cap o ⟨by omega, bound⟩ al)
+    | @child _ _ _ _ parentSh _ parent deep _ _ _ _ =>
+      have old := parent.geometry.2.elim (fun z => z.1.le) (fun z => z.1.le)
+      have inner : parentSh - 9 < s1aTopShift 1#u64 n := by omega
+      obtain ⟨x, hx, v, cap, _⟩ := h.paths.children _ _ _ _ _ original inner
+      have size := HKind.other.inj (Option.some.inj (heap.symm.trans (h.pageObjects x hx _ true _ v cap)))
+      rw [size] at bound
+      rw [widthChild inner]
+      exact bound
+  exact ⟨width, path.slotRange width (fun bad _ => by cases bad)⟩
+
+/-- Raw Stage-1 reachability is a High header, a kernel table, or an exact user walk. -/
+theorem S1aR2.classifyStage1 (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {p : U64} (reach : VsReach st (PoolSet st Pp s) ∅ Lv s p) :
+    p ∈ Kt ∨
+      (∃ raw asid, ActiveAsidRoot st Pp s asid raw ∧ raw &&& 3#u64 = 2#u64 ∧ p = raw &&& ~~~3#u64) ∨
+      ∃ tag asid sh va, (tag = 0#u64 ∨ tag = 2#u64) ∧ S1aPath st Pp n s tag asid sh va p := by
+  induction reach with
+  | hr bad => exact (Set.notMem_empty _ bad).elim
+  | root0 hp ho al nz tag =>
+    obtain ⟨asid, entry⟩ := ActiveAsidRoot.forWord hp ho al nz
+    exact Or.inr (Or.inr ⟨0#u64, asid, 39, 0, Or.inl rfl, .native entry tag⟩)
+  | root2 hp ho al tag =>
+    obtain ⟨asid, entry⟩ := ActiveAsidRoot.forWord hp ho al (s1aNonzero (by decide) tag)
+    exact Or.inr (Or.inl ⟨_, asid, entry, tag, rfl⟩)
+  | @step p o _ lv ho al edge ih =>
+    rcases ih with kt | ⟨raw, asid, entry, tag, rfl⟩ | ⟨tag, asid, sh, va, stage, walk⟩
+    · exact Or.inl (h.kernelClosed p kt lv o ho al edge)
+    · obtain ⟨x, hx, cap⟩ := h.highCap entry tag
+      by_cases off : o.val < 4088
+      · exact Or.inl (h.rootSlots.highCopies x hx _ true asid cap o off al edge)
+      · have last : o = 4088#u64 := UScalar.eq_of_val_eq (by
+          change o.val = 4088
+          omega)
+        subst o
+        exact Or.inr (Or.inr ⟨2#u64, asid, 30, 2 ^ 64 - 2 ^ 39, Or.inr rfl, .high entry tag edge⟩)
+    · have geom := h.paths.tables _ _ _ _ _ walk
+      have level : sh + 9 * Lv p = 39 := by
+        rcases stage with rfl | rfl <;> exact (show _ ∧ _ from geom).2
+      have deep : 12 < sh := by omega
+      obtain ⟨width, range⟩ := h.stage1Slot stage walk ho al edge
+      exact Or.inr (Or.inr ⟨tag, asid, sh - 9, va + o.val / 8 * 2 ^ sh, stage,
+        .child walk deep width al range edge⟩)
+
+/-- Raw Stage-2 reachability follows the exact IPA walk. -/
+theorem S1aR2.classifyStage2 (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {p : U64} (reach : S2Reach st (PoolSet st Pp s) Re bits s p) :
+    ∃ asid sh va, S1aPath st Pp n s 1#u64 asid sh va p := by
+  induction reach with
+  | root hp ho al tag =>
+    obtain ⟨asid, entry⟩ := ActiveAsidRoot.forWord hp ho al (s1aNonzero (by decide) tag)
+    exact ⟨asid, _, 0, .stage2 entry tag⟩
+  | @step p o _ lv ho al edge ih =>
+    obtain ⟨asid, sh, va, walk⟩ := ih
+    have geom := h.paths.tables _ _ _ _ _ walk
+    have level : sh = 12 + 9 * Re p := (show _ ∧ _ ∧ _ from geom).2.1
+    have deep : 12 < sh := by omega
+    obtain ⟨width, range⟩ := h.stage2Slot walk ho al edge
+    have masks : ept.ADDR_MASK = vspace.ADDR_MASK := UScalar.eq_of_val_eq (by
+      simp only [P0.Consts.ept.ADDR_MASK.val_eq, P0.Consts.vspace.ADDR_MASK.val_eq])
+    rw [masks]
+    exact ⟨asid, sh - 9, va + o.val / 8 * 2 ^ sh, .child walk deep width al range edge⟩
+
+end Fl4ProofsA64.P1.W7.R.ST

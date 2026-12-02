@@ -470,6 +470,8 @@ import Fl4ProofsA64.P1.S1aR2Shrink
 import Fl4ProofsA64.P1.S1aR2Keep
 import Fl4ProofsA64.P1.S1aR2Ept
 import Fl4ProofsA64.P1.S1aR2Contract
+import Fl4ProofsA64.P1.S1aR2Domains
+import Fl4ProofsA64.P1.S1aR2RootInit
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs
@@ -7073,3 +7075,21 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.DevFrP.aligned4K
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.bjAligned
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRootZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aHighCopies
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aHighUnused
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_rootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_rootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.geometry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.slotRange
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.classifyStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.classifyStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.copies
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.rootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.create_object.highRootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aHighBatch
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.highRootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.nativeRootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.stage2RootSlots

@@ -92,6 +92,23 @@ theorem w0_s1aR2Core {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (L
   · exact ⟨fun q hp => (emptyPool q hp).elim, fun _ h => (Set.notMem_empty _ h).elim,
       fun _ h => (Set.notMem_empty _ h).elim⟩
 
+/-- The pre-user boot state has no live VSpace roots. -/
+theorem w0_rootSlots {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (Kt : Set U64) (n : U64) :
+    S1aRootSlots bst (bootOS kb ib nc) Kt n (bootS kb ib nc r now mt) := by
+  constructor
+  · intro x hx p m a cap
+    rw [boot_null P x hx] at cap
+    cases cap
+  · intro x hx p m a v cap
+    rw [boot_null P x hx] at cap
+    cases cap
+  · intro x hx p m a cap
+    rw [boot_null P x hx] at cap
+    cases cap
+  · intro x hx p m a cap
+    rw [boot_null P x hx] at cap
+    cases cap
+
 /-- The complete R2 contract at the pre-user boot state. -/
 theorem w0_s1aR2 {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc)
     (Lv Re bits : U64 → Nat) (n : U64) :
@@ -118,7 +135,7 @@ theorem w0_s1aR2 {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc)
     simp [s1aTableKey]
   refine ⟨w0_s1aR2Core P Lv Re bits n, ⟨emptyPool, by simp, ?_, HrOK.empty, ⟨by simp, by simp, by simp⟩⟩,
     ⟨?_, ?_, ?_, emptyEntry _⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_,
-    by simp [PtHG], w0_ptObjects P, ?_, w0_eptPlaced P ∅, w0_hvObjects P, ?_, by simp, ?_, ?_, by simp, by simp⟩
+    by simp [PtHG], w0_ptObjects P, ?_, w0_eptPlaced P ∅, w0_hvObjects P, ?_, by simp, ?_, ?_, by simp, by simp, w0_rootSlots P ∅ n⟩
   · rintro t ⟨p, hp, _⟩
     exact hp.elim
   · intro i _ p eq hn
@@ -845,6 +862,20 @@ private theorem w1_pathBacking (n : U64) (Re bits : U64 → Nat) :
       exact (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12)
         (fun h => off (Set.mem_singleton_iff.1 h))).trans old
 
+/-- Boot's native root has a single lower-half edge and no extended root caps. -/
+theorem w1_rootSlots (Kt : Set U64) (n : U64) : S1aRootSlots bst OS1 Kt n S1 := by
+  constructor
+  · intro x hx p m a cap o ho _
+    obtain ⟨rfl, _, _⟩ := w1_nativeExact P hx cap
+    rw [w1_desc0 P o ho.2, ite_eq_right (by omega : o.val ≠ 0)]
+  · intro x hx p m a v cap
+    have absent := w1_eptPlaced P ∅ x hx p 0#u64 m a v cap
+    exact (Set.notMem_empty _ (absent.2 ⟨p, Set.mem_singleton p, Or.inl rfl⟩)).elim
+  · intro x hx p m a cap
+    exact ((w1_ptCapK P hx).2 p m a cap).elim
+  · intro x hx p m a cap
+    exact ((w1_ptCapK P hx).2 p m a cap).elim
+
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 /-- The complete R2 contract at the user boot state with the kernel table. -/
@@ -868,7 +899,7 @@ theorem w1K_s1aR2 (Re bits : U64 → Nat) (n : U64) :
     ⟨by simp, by simp, by simp⟩⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, w1_pathBacking P n Re bits,
     ?_, (w1K_bundle (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).2.2.2.1.ph,
     pt, ?_, ept, w1K_hvObjects P, HiCap511.ofNoHv highAbsent, by simp,
-    highEmpty.symm, ?_, ?_, ?_⟩
+    highEmpty.symm, ?_, ?_, ?_, w1_rootSlots P {bwv KTb} n⟩
   · rwa [w1_active_pool P hp]
   · rintro t ⟨p, hp, _⟩
     exact hp.elim

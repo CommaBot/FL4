@@ -117,6 +117,32 @@ structure S1aPathBacking (st : machine.Store S) [L : LawfulStore st]
       (dev = true ∨ ∃ base z, H base = some (.other z) ∧ base.val ≤ p.val ∧
         p.val + 2 ^ shift ≤ base.val + 2 ^ z)
 
+/-- The aligned words of a root outside its executable walk. -/
+def S1aRootZero (st : machine.Store S) [L : LawfulStore st] (s : S) (p : U64)
+    (unused : Nat → Prop) : Prop :=
+  ∀ o : U64, unused o.val → o.val % 8 = 0 → L.mem s (wa p o) = 0#u64
+
+/-- A HighVSpace header's copied table descriptors enter the kernel subtree. -/
+def S1aHighCopies (st : machine.Store S) [L : LawfulStore st] (Kt : Set U64) (s : S) (p : U64) : Prop :=
+  ∀ o : U64, o.val < 4088 → o.val % 8 = 0 →
+    (L.mem s (wa p o) &&& 3#u64) = 3#u64 →
+    wa (L.mem s (wa p o) &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ Kt
+
+/-- The words beyond the HighVSpace window in its private level-1 granule. -/
+def s1aHighUnused (o : Nat) : Prop := o < 4096 ∧ (o < 384 * 8 ∨ 496 * 8 ≤ o)
+
+/-- The root domains hold for live caps including detached mapped roots. -/
+structure S1aRootSlots (st : machine.Store S) [L : LawfulStore st] (OS Kt : Set U64)
+    (n : U64) (s : S) : Prop where
+  native : ∀ x ∈ OS, ∀ p m a, capA st s x = .Pml4 p m a →
+    S1aRootZero st s p (fun o => 2048 ≤ o ∧ o < 4096)
+  stage2 : ∀ x ∈ OS, ∀ p m a v, capA st s x = .Ept p 0#u64 m a v →
+    S1aRootZero st s p (fun o => s1aTableWidth 1#u64 n (s1aTopShift 1#u64 n) ≤ o ∧ o < 8192)
+  highCopies : ∀ x ∈ OS, ∀ p m a, capA st s x = .HighVSpace p m a →
+    S1aHighCopies st Kt s p
+  highPrivate : ∀ x ∈ OS, ∀ p m a, capA st s x = .HighVSpace p m a →
+    S1aRootZero st s (wa p 4096#u64) s1aHighUnused
+
 /-- The common R2 witness shares the heap, cap slots and VSpace footprint.
 The concrete path domain and all-live HighVSpace headers serve different walks. -/
 structure S1aR2 (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS Pt Pp Tb Hr Te Kt : Set U64)
@@ -141,5 +167,6 @@ structure S1aR2 (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS Pt Pp
   kernelClosed : ∀ t ∈ Kt, Lv t < 3 → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
     (L.mem s (wa t o) &&& 3#u64) = 3#u64 →
     wa (L.mem s (wa t o) &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ Kt
+  rootSlots : S1aRootSlots st OS Kt n s
 
 end Fl4ProofsA64.P1.W7.R.ST
