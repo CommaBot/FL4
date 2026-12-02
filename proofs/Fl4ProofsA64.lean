@@ -1168,3 +1168,4 @@ import Fl4ProofsA64.P3.CnodeDelDefA
 import Fl4ProofsA64.P3.CnodeEmptyClA
 import Fl4ProofsA64.P3.CnodeDelImmA
 import Fl4ProofsA64.P3.CnodeDelFullA
+import Fl4ProofsA64.P3.CnodeRevokeA
