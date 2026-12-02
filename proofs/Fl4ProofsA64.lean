@@ -963,6 +963,8 @@ import Fl4ProofsA64.P1.S1aR2MapWrite
 import Fl4ProofsA64.P1.S1aR2MapStage2Post
 import Fl4ProofsA64.P1.S1aR2MapReference
 import Fl4ProofsA64.P1.S1aR2MapStage1Post
+import Fl4ProofsA64.P1.S1aR2MapPlacement
+import Fl4ProofsA64.P1.S1aR2MapPaths
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk

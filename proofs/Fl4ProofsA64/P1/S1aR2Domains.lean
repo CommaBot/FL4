@@ -159,6 +159,105 @@ private theorem S1aRouteFacts.stage2Cap (h : S1aRouteFacts st H OS Pt Pp Tb Hr T
   · exact ⟨x, hx, v, h⟩
   · cases bad
 
+/-- An active descriptor belongs to the object named by the corresponding
+root cap or PageTable cap. HighVSpace walks use the second granule of the root. -/
+theorem S1aR2.pathWordObject (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {tag asid t o : U64} {sh base : Nat} (path : S1aPath st Pp n s tag asid sh base t)
+    (bound : o.val < s1aTableWidth tag n sh) :
+    ∃ x ∈ OS, ∃ p delta : U64, ∃ z : Nat,
+      H p = some (.other z) ∧ 12 ≤ z ∧ delta.val < 2 ^ z ∧
+      wa t o = wa p delta ∧ MapV (capA st s x) p ∧ RngKeyA (capA st s x) ∧ ptrA (capA st s x) = p ∧
+      let k := kindA (capA st s x)
+      k ∈ ({14, 17, 19, 25} : Set Nat) ∧
+      t = (if k = 25 then wa p 4096#u64 else p) ∧
+      delta.val = (if k = 25 then 4096 else 0) + o.val ∧
+      (k = 14 ↔ sh < s1aTopShift tag n) ∧
+      (k ≠ 14 → ∃ raw, ActiveAsidRoot st Pp s asid raw ∧ (raw &&& ~~~3#u64) = p) := by
+  cases path with
+  | native active tag =>
+    obtain ⟨x, hx, cap⟩ := h.routeFacts.nativeCap active tag
+    have named (p a : U64) : RngKeyA (.Pml4 p true a) ∧ ptrA (.Pml4 p true a) = p := by
+      have phys := physA_eq (.Pml4 p true a)
+      have ptr := ptrA_eq (.Pml4 p true a)
+      simp only [objects.cap_is_physical] at phys
+      simp only [capability.Cap.ptr] at ptr
+      exact ⟨⟨(okinj phys).symm, rfl, rfl⟩, (okinj ptr).symm⟩
+    change o.val < 2048 at bound
+    refine ⟨x, hx, _, o, 12, (h.nativeRoots x hx _ true _ cap).1, by decide, by omega, rfl, ?_⟩
+    rw [cap]
+    exact ⟨Or.inr (Or.inl ⟨_, rfl⟩), (named _ _).1, (named _ _).2, by simp [kindA], by simp [kindA], by simp [kindA],
+      by simp [kindA, s1aTopShift], fun _ => ⟨_, active, and_not_of _ _ tag⟩⟩
+  | @high _ raw active tag header =>
+    obtain ⟨x, hx, cap⟩ := h.routeFacts.highCap active tag
+    let root := raw &&& ~~~3#u64
+    have membership : root ∈ Hr := by rw [h.highRoots]; exact ⟨x, hx, true, asid, cap⟩
+    have link := h.highLink root membership
+    change o.val < 4096 at bound
+    let delta := wa 4096#u64 o
+    have granule : (4096#u64 : U64).val = 4096 := rfl
+    have span : (4096#u64 : U64).val + o.val < 2 ^ 64 := by rw [granule]; omega
+    have off : delta.val = 4096 + o.val := (wadd_val span).trans (congrArg (· + o.val) granule)
+    refine ⟨x, hx, root, delta, 13, h.highObjects x hx root true asid cap, by decide, by omega, ?_, ?_⟩
+    · rw [show _ = wa root 4096#u64 from link]
+      exact waddA_assoc root 4096#u64 o span
+    · rw [cap]
+      exact ⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), RngKeyA.hv _ _ _, ptrA_hv _ _ _, by simp [kindA], by simpa only [kindA, if_pos rfl, ite_true] using link,
+        by simpa only [kindA, if_pos rfl, ite_true] using off, by simp [kindA, s1aTopShift], fun _ => ⟨raw, active, rfl⟩⟩
+  | @stage2 _ raw active tag =>
+    obtain ⟨x, hx, va, cap⟩ := h.routeFacts.stage2Cap active tag
+    let root := raw &&& ~~~3#u64
+    have width : s1aTableWidth 1#u64 n (s1aTopShift 1#u64 n) ≤ 8192 := by
+      simp only [s1aTableWidth, ite_true, s1aIpaWidth, s1aTopShift,
+        show (1#u64 : U64) ≠ 0#u64 by decide, show (1#u64 : U64) ≠ 2#u64 by decide, ite_false]
+      split
+      · decide
+      · split <;> decide
+    refine ⟨x, hx, root, o, 13, (h.eptRoots x hx root 0#u64 true asid va cap).1, by decide,
+      lt_of_lt_of_le bound width, rfl, ?_⟩
+    rw [cap]
+    exact ⟨Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, rfl⟩))), RngKeyA.ept _ _ _ _ _, ptrA_ept _ _ _ _ _, by simp [kindA], by rfl, by simp [kindA],
+      by simp [kindA], fun _ => ⟨raw, active, rfl⟩⟩
+  | @child k _ _ _ sh _ parent deep extent al range edge =>
+    let next := S1aPath.child parent deep extent al range edge
+    have upper := parent.geometry.2.elim (fun h => h.1.le) (fun h => h.1.le)
+    have below : sh - 9 < s1aTopShift tag n := by omega
+    obtain ⟨x, hx, va, cap, ref⟩ := h.paths.children _ _ _ _ _ next below
+    rw [widthChild below] at bound
+    refine ⟨x, hx, _, o, 12, h.pageObjects x hx _ true _ va cap, by decide, bound, rfl, ?_⟩
+    rw [cap]
+    exact ⟨Or.inl ⟨_, _, rfl⟩, RngKeyA.pt _ _ _ _, ptrA_pt _ _ _ _, by simp [kindA], by simp [kindA], by simp [kindA],
+      by simp [kindA, below], by simp [kindA]⟩
+
+/-- A descriptor selected by an active walk cannot share a pool word. -/
+theorem S1aR2.pathWordOffPool (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (heap : HeapOK H) (kinds : KindA st OS s)
+    {tag asid t o pool off : U64} {sh base : Nat} (path : S1aPath st Pp n s tag asid sh base t)
+    (bound : o.val < s1aTableWidth tag n sh) (active : pool ∈ PoolSet st Pp s) (below : off.val < 4096) :
+    wa t o ≠ wa pool off := by
+  obtain ⟨x, hx, p, delta, z, obj, _, deltaBound, address, _, key, ptr, kind, _⟩ := h.pathWordObject path bound
+  obtain ⟨_, idxOff, lo, hi, al, lookup, live⟩ := active
+  obtain ⟨idx, eq⟩ := atOff_of_off lo hi al
+  let index := idx &&& 127#u64
+  have iv : index.val = idx.val % 128 := by
+    simp only [index, UScalar.val_and, show (127#u64 : U64).val = 2 ^ 7 - 1 by rfl, Nat.and_two_pow_sub_one_eq_mod]
+  have indexBound : index.val < 128 := iv ▸ Nat.mod_lt _ (by decide)
+  have same : AtOff index = idxOff := by
+    rw [← eq]
+    apply UScalar.eq_of_val_eq
+    rw [AtOff.val_eq, AtOff.val_eq, Nat.mod_eq_of_lt indexBound, iv]
+  rw [← same] at lookup
+  obtain ⟨_, _, poolObj, y, hy, capBase, cap, _⟩ := h.poolCaps.present index indexBound pool lookup live
+  have apart : p ≠ pool := by
+    intro e
+    have sameKind := kinds.kind x hx y hy key (by rw [cap]; exact RngKeyA.ap _ _)
+      (by rw [ptr, e, cap, ptrA_ap])
+    rw [cap] at sameKind
+    change kindA (capA st s x) = 21 at sameKind
+    rw [sameKind] at kind
+    simpa using kind
+  rw [address]
+  exact tableWordsNe heap obj poolObj apart deltaBound below
+
 private theorem s1aNonzero {w tag : U64} (hne : tag ≠ 0#u64) (h : w &&& 3#u64 = tag) :
     w ≠ 0#u64 := by
   rintro rfl

@@ -885,3 +885,12 @@ Fl4ProofsA64.P1.W7.R.ST.ept.ipa_limit.exact
 Fl4ProofsA64.P1.W7.R.ST.S1aTableMap
 Fl4ProofsA64.P1.W7.R.ST.vspace.map_high_page_table.exactEffect
 Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapExactEffect
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathWordObject
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathWordOffPool
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.samePathWord
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepAsid
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.highHeader
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.activeAsid
+Fl4ProofsA64.P1.W7.R.ST.S1aTablePaths
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tablePaths
+Fl4ProofsA64.P1.W7.R.ST.S1aTableMap.activePaths

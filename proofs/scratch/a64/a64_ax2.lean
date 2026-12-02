@@ -483,6 +483,8 @@ import Fl4ProofsA64.P1.S1aR2MapWrite
 import Fl4ProofsA64.P1.S1aR2MapStage2Post
 import Fl4ProofsA64.P1.S1aR2MapReference
 import Fl4ProofsA64.P1.S1aR2MapStage1Post
+import Fl4ProofsA64.P1.S1aR2MapPlacement
+import Fl4ProofsA64.P1.S1aR2MapPaths
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7204,3 +7206,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTableMap
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.map_high_page_table.exactEffect
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapExactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathWordObject
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathWordOffPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.samePathWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepAsid
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.highHeader
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.activeAsid
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTablePaths
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tablePaths
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTableMap.activePaths
