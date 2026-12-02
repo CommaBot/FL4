@@ -469,6 +469,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/Finalise` | `fl4FinaliseCap` and the delete / revoke / TCB copies, suspension's `cancel_run`, retype with `vcpu::init` | `Ext/VirtFinalise` |
 | `Ext/ArmHighVSpace` | `ArmHighVSpace`: `ARMPageMap` / `ARMPageTableMap` into one, `TCBSetHighVSpace` | none (AArch64 only) |
 | `Ext/Invocation` | the dispatcher: `fl4DecodeInvocation`, `fl4PerformInvocation`, `fl4HandleInvocation` | `Ext/Invocation`, `Ext/VirtDispatch` |
+| `Ext/Reply` | FL4 Reply refill sufficiency and timeout consumed-time IPC | `Ipc_A.do_reply_transfer` |
 | `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
 | `Ext/Entry` | `fl4HandleEvent`, `fl4CallKernel` (with `fl4Awaken`), `fl4ActivateThread`, the guest-exit entry `fl4CallKernelRunExit`, the syscall entry's `FaultIP := NextIP - 4` | copy, `- 2` → `- 4` |
 | `Ext/Timer`, `Ext/Tick`, `Ext/TcbSize`, `Ext/IrqNode` | TCB timers, the clock tick, 4 KiB TCBs and FL4's object type numbers (`fl4DataToObjType`), the 5376-IRQ node | copies (gen 2) |
@@ -507,6 +508,26 @@ and the partial charge, including when `sched::commit_time` charges a
 bound current SC during ConfigureFlags. The entry budget check uses the
 same charge operation. The corresponding l4v operations agree when the
 release-time limit and minimum budget in ticks agree.
+
+### Reply budget and timeout consumed time
+
+The Reply tail uses the same effective timer frequency and
+`fl4MinBudget`. `Ext/SchedControl.fl4TicksToUs` computes the exact product by 1,000,000 and
+divides by the frequency before truncating to u64, as in
+`fl4-arch-aarch64/src/timer.rs`. `fl4SchedContextUpdateConsumed` uses
+the full u64 tick cap from `schedcontext.rs:update_consumed`. It
+writes the remaining ticks and returns the converted amount.
+`Fl4TicksToUsAgreeA` relates the concrete timer operation to the conversion.
+`fl4RefillSufficient` compares saturating head capacity with
+`fl4MinBudget`, including with zero usage in `ipc.rs:do_reply_transfer`.
+`Fl4MinBudgetAgreeA` relates the concrete minimum to the same FL4 value.
+
+`Ext/Reply` threads the converted timeout payload through fault
+transfer and send. Its `fl4DoReplyTransfer` uses both the FL4 refill
+test and timeout helper. `Ext/Invocation.fl4PerformInvocation` calls
+that operation for Reply. `fl4DoReplyTransfer_eq_l4v` recovers the
+ported operation when the minimum, conversion and consumed-tick cap
+agree.
 
 ### The three extensions (generation 4)
 

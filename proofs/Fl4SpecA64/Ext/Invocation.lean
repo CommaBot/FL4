@@ -60,6 +60,7 @@ import Fl4SpecA64.Ext.VSpace
 import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.ArmHighVSpace
 import Fl4SpecA64.Ext.SchedBudget
+import Fl4SpecA64.Ext.Reply
 
 namespace Fl4SpecA64
 
@@ -307,7 +308,7 @@ def fl4DecodeInvocation (calling firstPhase : Bool) (label : Data) (args : List 
     NonDetE.throwError <| .invalidCapability 0
 
 /-- l4v: Syscall_A.perform_invocation, with FL4's untyped, IRQControl, TCB,
-CNode and arch invocations. -/
+CNode and arch invocations, and the FL4 budget and timeout Reply tail. -/
 def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z (List Data)
   | _, _, _, .invokeUntyped i => do
     fl4InvokeUntypedA64 i
@@ -332,7 +333,7 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
   | _, _, _, .invokeReply reply grant =>
     NonDetE.liftE (do
       let sender ← NonDet.gets fun s : State Z => s.curThread
-      doReplyTransfer sender reply grant
+      fl4DoReplyTransfer sender reply grant
       return [])
   | _, _, _, .invokeCNode i => do
     fl4InvokeCnode i

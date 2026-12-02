@@ -37,6 +37,26 @@ theorem fl4MinBudget_eq_l4v (h : fl4UsToTicks kernelWCETUs = usToTicks kernelWCE
   unfold fl4MinBudget MIN_BUDGET kernelWCETTicks
   rw [h]
 
+/-- `timer::ticks_to_us` divides the full u128 product before casting the
+quotient to u64. The effective boot frequency is positive. -/
+def fl4TicksToUs (ticks : Ticks) : Word64 :=
+  BitVec.ofNat 64 (ticks.toNat * 1000000 / fl4TimerFrequencyHz.toNat)
+
+/-- [P] Conditional agreement with l4v's ticks-to-microseconds conversion. -/
+def Fl4TicksToUsLegacyAgree : Prop := ∀ ticks, fl4TicksToUs ticks = ticksToUs ticks
+
+/-- `sporadic::sufficient`, including the Reply tail's zero-usage test. -/
+def fl4RefillSufficient (usage : Ticks) (refill : Refill) : Bool :=
+  decide (fl4MinBudget ≤ refillCapacity usage refill)
+
+theorem fl4RefillSufficient_eq_l4v (hmin : fl4MinBudget = MIN_BUDGET) :
+    fl4RefillSufficient = refillSufficient := by
+  unfold fl4RefillSufficient refillSufficient
+  rw [hmin]
+
+/-- FL4's `schedcontext::update_consumed` uses the full u64 tick cap. -/
+abbrev fl4MaxConsumedTicks : Ticks := maxTime
+
 /-- The release-time limit reserves five maximum periods in counter ticks. -/
 def fl4MaxReleaseTime : Time := maxTime - 5 * fl4UsToTicks fl4MaxPeriodUs
 
@@ -48,6 +68,31 @@ theorem fl4MaxReleaseTime_eq_l4v (hmax : fl4MaxPeriodUs = MAX_PERIOD_US)
   rw [hmax, hconv]
 
 variable {Z : Type} [StateExt Z]
+
+/-- Reduce the SC's consumed ticks by the capped amount and return the
+converted value. The timer model supplies the cap and conversion. -/
+def schedContextUpdateConsumedWith (cap : Ticks) (toUs : Ticks → Word64) (scPtr : ObjRef) : SMonad Z Time := do
+  let sc ← getSchedContext scPtr
+  let consumed ← pure sc.scConsumed
+  if cap ≤ consumed then
+    setScObjRef scConsumedUpdate scPtr (consumed - cap)
+    return toUs cap
+  else
+    setScObjRef scConsumedUpdate scPtr 0
+    return toUs sc.scConsumed
+
+theorem schedContextUpdateConsumedWith_eq_l4v (scPtr : ObjRef) :
+    schedContextUpdateConsumedWith (Z := Z) maxTicksToUs ticksToUs scPtr = schedContextUpdateConsumed scPtr := rfl
+
+/-- The SC read/reset and conversion that supplies the FL4 timeout payload. -/
+def fl4SchedContextUpdateConsumed (scPtr : ObjRef) : SMonad Z Time :=
+  schedContextUpdateConsumedWith fl4MaxConsumedTicks fl4TicksToUs scPtr
+
+theorem fl4SchedContextUpdateConsumed_eq_l4v (hcap : fl4MaxConsumedTicks = maxTicksToUs)
+    (hconv : Fl4TicksToUsLegacyAgree) (scPtr : ObjRef) :
+    fl4SchedContextUpdateConsumed (Z := Z) scPtr = schedContextUpdateConsumed scPtr := by
+  unfold fl4SchedContextUpdateConsumed
+  rw [hcap, funext hconv, schedContextUpdateConsumedWith_eq_l4v]
 
 /-- ConfigureFlags uses FL4's platform maximum and tests converted ticks
 for the minima and ordering, as in seL4 `src/object/schedcontrol.c:118–140`.
