@@ -23,7 +23,7 @@ local notation "wa" => core.num.U64.wrapping_add
 def ScConsumedRegsA (t b : U64) : Prop :=
   b = wa t 256#u64 ∨ b = wa t 264#u64 ∨ b = wa t 272#u64
 
-private theorem tcbLowOffA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem tcbLowOffA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ) {t K : U64}
     (ht : t ∈ Z.T) (hK : K.val ≤ 3328) :
     ((wa t K).val < (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ (wa t K).val) ∧
@@ -56,7 +56,7 @@ private theorem tcbLowOffA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       rw [haddr] at hn
       omega⟩
 
-private theorem setRegFrameA (s : S) {t r K v : U64} (ht : TcbAddr t)
+theorem setRegFrameA (s : S) {t r K v : U64} (ht : TcbAddr t)
     (hK : K.val = 256 + 8 * r.val) (hr : r.val < 384) (ha : Aligned (wa t K)) :
     obj.Tcb.set_reg st t s r v ⦃ s' => WritesIn st s s' (· = wa t K) ⦄ :=
   WP.spec_mono (obj.Tcb.set_reg.wrK s t r v ht hr) fun _ ⟨k, hk, e⟩ => by
@@ -112,19 +112,19 @@ private theorem consumedStEqA {Z : XSetsA} {m : McState} {κ : U64 → U64}
 
 /-- Relate the SC update and its single returned time word. The additional
 concrete writes for a call are restricted to the caller's X0, X1 and X2. -/
-theorem sc_consumed_msg_frameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
+theorem sc_consumed_msg_frameWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
     {σ : State Unit} (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
     (a : A) {sc t : U64} (hc : sc ∈ Z.C) (ht : t ∈ Z.T) (call : Bool)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    (cap : Ticks) (toUs : Ticks → Word64) (hmax : cap = core.num.U64.MAX.bv)
+    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = toUs v.bv ⦄) :
     schedcontext.set_consumed st ar s a sc t call ⦃ s' => ∃ (tm : Ticks) (σ' : State Unit),
-      invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (scNameA m sc)) σ =
+      returnConsumedWith (Z := Unit) cap toUs (scNameA m sc) σ =
         ({(wordsFromTime tm, σ')}, False) ∧
       SchedSRA st Z m κ s' σ' ∧ StEqA Z.T (L.mem s') σ' ∧ SSzA σ σ' ∧
       (∀ u x, σ.kheap (specPtr u) = some (.tcb x) → σ'.kheap (specPtr u) = some (.tcb x)) ∧
       WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ (call = true ∧ ScConsumedRegsA t b)) ⦄ := by
   unfold schedcontext.set_consumed
-  refine WP.spec_bind (update_consumed_refinesA H a hc hmax htu) ?_
+  refine WP.spec_bind (updateConsumedWith_refinesA H a hc cap toUs hmax htu) ?_
   rintro ⟨time, s1⟩ ⟨xs, n, v, hks, hc', -, hw, H1⟩
   let σ1 := updKSc σ (scNameA m sc) (.schedContext { xs with scConsumed := v.bv } n)
   have hkeep : ∀ q o, σ.kheap q = some o → (∀ x k, o ≠ .schedContext x k) → σ1.kheap q = some o := by
@@ -134,10 +134,9 @@ theorem sc_consumed_msg_frameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
     exact hq
   have F : MFrA (st := st) Z m s s1 σ σ1 :=
     ⟨hw.mono fun _ h => mwr_scObj hc hks h, SKeepA.of_obj hkeep, SSzA.of_upd hks (updKSc_kheap _ _ _)⟩
-  have hi : invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (scNameA m sc)) σ =
+  have hi : returnConsumedWith (Z := Unit) cap toUs (scNameA m sc) σ =
       ({(wordsFromTime time.bv, σ1)}, False) := by
-    change returnConsumed (Z := Unit) (scNameA m sc) σ = _
-    unfold returnConsumed
+    unfold returnConsumedWith
     rw [nd_bind_oneSc hc']
     rfl
   have hs1 := consumedStEqA H hst F
@@ -179,6 +178,25 @@ theorem sc_consumed_msg_frameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s 
     exact ⟨time.bv, σ1, hi, H4, hst4, F.sz, hk,
       (F.wr.trans wr).mono fun _ h => h.imp id (fun e => ⟨hcall, e⟩)⟩
   · exact (WP.spec_ok _).2 ⟨time.bv, σ1, hi, H1, hs1, F.sz, hk, F.wr.mono fun _ h => Or.inl h⟩
+
+/-- The legacy Consumed invocation uses the port's cap and conversion. -/
+theorem sc_consumed_msg_frameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
+    {σ : State Unit} (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
+    (a : A) {sc t : U64} (hc : sc ∈ Z.C) (ht : t ∈ Z.T) (call : Bool)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    schedcontext.set_consumed st ar s a sc t call ⦃ s' => ∃ (tm : Ticks) (σ' : State Unit),
+      invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed (scNameA m sc)) σ =
+        ({(wordsFromTime tm, σ')}, False) ∧
+      SchedSRA st Z m κ s' σ' ∧ StEqA Z.T (L.mem s') σ' ∧ SSzA σ σ' ∧
+      (∀ u x, σ.kheap (specPtr u) = some (.tcb x) → σ'.kheap (specPtr u) = some (.tcb x)) ∧
+      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ (call = true ∧ ScConsumedRegsA t b)) ⦄ := by
+  refine WP.spec_mono (sc_consumed_msg_frameWithA H hst a hc ht call _ _ hmax htu) ?_
+  rintro s' ⟨tm, τ, he, hs, hSt, sz, k, w⟩
+  rw [returnConsumedWith_eq_l4v] at he
+  refine ⟨tm, τ, ?_, hs, hSt, sz, k, w⟩
+  change returnConsumed (Z := Unit) (scNameA m sc) σ = _
+  exact he
 
 /-- The concrete Consumed call, from the initial stall through Restart,
 SC consumption and the caller's Running transition. -/

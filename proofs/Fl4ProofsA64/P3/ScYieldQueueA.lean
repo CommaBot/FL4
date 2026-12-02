@@ -22,21 +22,28 @@ theorem yieldAffKeepA {Z Z' : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S
   rw [H.cpu_eq H', ← hon]
   exact UScalar.eq_of_val_eq (Option.some.inj ((H'.sch.aff t ht').symm.trans (H.sch.aff t ht)))
 
-theorem yieldQueueFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
-    (H : SchedSRA st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
+theorem yieldQueueFrameNA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
+    (H : SchedSRN st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
     (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrA (st := st) Z m σ s)) :
     StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' := by
   have W' : WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA (L.curW s) b) :=
     W.mono fun _ h => Or.inl h
   have keep {t k : U64} (ht : t ∈ Z.T) (h : k = 3328#u64 ∨ k = 3440#u64 ∨ k = 3472#u64) :=
-    yieldWordKeepA H.toSchedSRN H.curT W' ht h
+    yieldWordKeepA H H.curT W' ht h
   refine ⟨S0.keep (fun t h => by rw [stA_eq]; exact keep h (Or.inl rfl))
       (fun t x h => ⟨x, hk ▸ h, rfl⟩), ?_⟩
   exact yieldFrameA M Y (fun t h => keep h (Or.inr (Or.inl rfl))) (fun t h => keep h (Or.inr (Or.inr rfl)))
     (fun _ _ x h => ⟨x, hk.symm ▸ h, rfl, rfl⟩) (fun c hc => by
       obtain ⟨y, n, h, -⟩ := H.scr.sc c hc
       exact ⟨y, n, y, h, hk.symm ▸ h, rfl⟩)
+
+theorem yieldQueueFrameA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s s' : S} {σ σ' : State Unit}
+    (H : SchedSRA st Z m κ s σ) (S0 : StEqA Z.T (L.mem s) σ)
+    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (hk : σ'.kheap = σ.kheap) (W : WritesIn st s s' (MWrA (st := st) Z m σ s)) :
+    StEqA Z.T (L.mem s') σ' ∧ McpRelA Z.T (L.mem s') σ' ∧ YieldRelA Z.T Z.C m (L.mem s') σ' :=
+  yieldQueueFrameNA H.toSchedSRN S0 M Y hk W
 
 /-- The three relations after a ready-queue change or reschedule. -/
 structure YieldQueueRelA (Z : XSetsA) (m : McState) (κ : U64 → U64) (s : S) (σ : State Unit) : Prop where

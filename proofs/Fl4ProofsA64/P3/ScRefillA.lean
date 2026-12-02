@@ -254,7 +254,7 @@ theorem pop_head_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4Sp
   rw [refillPopHead_eqA hk hne', refillHd_eqA hW h1.refills]
 
 /-- **`charge_budget`'s round-robin branch is `refill_reset_rr`** (x86 `rr_reset_refines`, `refillResetRr_eq`). -/
-theorem rr_reset_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S}
+theorem rr_reset_coreA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S}
     {σ : Fl4SpecA64.State Unit} (h : ScStateRelA st C m s σ) (P : ScPlacedA th ksb C m σ) {sc : obj.Sc}
     (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
     (ha : Fl4SpecA64.scActive x = true) :
@@ -267,7 +267,8 @@ theorem rr_reset_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4Sp
       let s4 ← sporadic.put st s sc hi { h with amount := i }
       sporadic.put st s4 sc ti { t with amount := 0#u64 }) ⦃ s' => ∃ σ',
         Fl4SpecA64.refillResetRr (Z := Unit) (scNameA m sc) σ = ({((), σ')}, False) ∧ ScStateRelA st C m s' σ' ∧
-        ScPlacedA th ksb C m σ' ∧ WritesIn st s s' (ScObjA sc n) ⦄ := by
+        ScPlacedA th ksb C m σ' ∧ WritesIn st s s' (ScObjA sc n) ∧
+        L.mem s' (scWA sc 16#u64) = L.mem s (scWA sc 16#u64) ⦄ := by
   obtain ⟨x', n', hk', hx⟩ := h.sc sc hc
   rw [hk] at hk'; cases hk'
   have h1 := hx.strong ha
@@ -311,7 +312,26 @@ theorem rr_reset_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4Sp
   rw [hrs] at hx1
   obtain ⟨hS', hP'⟩ := h.upd P hc hk hw hx1.toW
   have hne : L.refills s sc ≠ [] := by rw [refills_consA hW]; simp
-  exact ⟨_, refillResetRr_eqA hk h1.refills hne, hS', hP', hw⟩
+  exact ⟨_, refillResetRr_eqA hk h1.refills hne, hS', hP', hw, hhdr _ (by simp) (by simp)⟩
+
+/-- The refill reset preserves the SC relation and the SC object footprint. -/
+theorem rr_reset_refinesA {th : TypedHeapA} {ksb : U64} {C : Set U64} {m : Fl4SpecA64.McState} {s : S}
+    {σ : Fl4SpecA64.State Unit} (h : ScStateRelA st C m s σ) (P : ScPlacedA th ksb C m σ) {sc : obj.Sc}
+    (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat} (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
+    (ha : Fl4SpecA64.scActive x = true) :
+    (do
+      let hi ← obj.Sc.refill_head st sc s
+      let ti ← obj.Sc.refill_tail st sc s
+      let h ← sporadic.get st s sc hi
+      let t ← sporadic.get st s sc ti
+      let i ← lift (core.num.U64.wrapping_add h.amount t.amount)
+      let s4 ← sporadic.put st s sc hi { h with amount := i }
+      sporadic.put st s4 sc ti { t with amount := 0#u64 }) ⦃ s' => ∃ σ',
+        Fl4SpecA64.refillResetRr (Z := Unit) (scNameA m sc) σ = ({((), σ')}, False) ∧ ScStateRelA st C m s' σ' ∧
+        ScPlacedA th ksb C m σ' ∧ WritesIn st s s' (ScObjA sc n) ⦄ := by
+  refine WP.spec_mono (rr_reset_coreA h P hc hk ha) ?_
+  rintro s' ⟨σ', he, hs, hp, hw, _⟩
+  exact ⟨σ', he, hs, hp, hw⟩
 
 /-- **`charge_budget`'s `consumed` update is `update_sched_context … sc_consumed`** (x86 `SchedRel.set_sc_consumed`,
 `consumed_refines`). -/

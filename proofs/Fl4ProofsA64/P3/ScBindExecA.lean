@@ -27,7 +27,7 @@ theorem bind_resumeA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ :
     (hb : runnable x.tcbState = false → inClassRSc x.tcbState x.tcbFault →
       scActive y = true → refillReady σ.curTime (refillHd y) = true) :
     schedcontext.resume st ar s a sc ⦃ r => r.2 = a ∧ ∃ σ' R',
-      schedContextResume (Z := Unit) (scNameA m sc) σ = ({((), σ')}, False) ∧
+      schedContextResume (Z := Unit) (scNameA m sc) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧
       SchedSRA st { Z with R := R' } m κ r.1 σ' ∧ StEqA Z.T (L.mem r.1) σ' ∧
       MFrA (st := st) Z m s r.1 σ σ' ⦄ := by
   have ht0 := (tcb_ne01Sc (H.core.tcbs t ht)).1
@@ -51,7 +51,7 @@ theorem bind_resumeA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ :
         rcases List.mem_cons.1 hu with rfl | hm
         · exact ht
         · exact H.core.memTR H.sch.cpuCs hm) H.sch.cpuCs ht hh) (fun e => by rw [e]; exact H.repr_swr)
-    exact ⟨ea, σ', R', hr, H', fun u hu z hz => by rw [hw u hu]; exact hst u hu z (by rw [← hk]; exact hz),
+    exact ⟨ea, σ', R', hr, hk, H', fun u hu z hz => by rw [hw u hu]; exact hst u hu z (by rw [← hk]; exact hz),
       MFrA.of_sw hk w⟩
   · have hr : runnable x.tcbState = false := (Bool.not_eq_true _) ▸ hrun
     have hsa : schedulable (specPtr t) σ ≠ true := fun h => hrun ((schedulable_partsA h).1 _ hkt)
@@ -75,7 +75,7 @@ theorem bind_resumeA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ :
     rw [eq_of_spec_fd (obj.Sc.tcb.spec (L := L) s sc), bind_ok, htw,
       eq_of_spec_fd (obj.Tcb.is_null.spec t), bind_ok, decide_eq_false ht0]
     simp only [Bool.false_eq_true, ↓reduceIte, e, bind_ok, WP.spec_ok]
-    refine ⟨True.intro, σ, Z.R, ?_, hf, hst, MFrA.refl Z m s σ⟩
+    refine ⟨True.intro, σ, Z.R, ?_, rfl, hf, hst, MFrA.refl Z m s σ⟩
     rw [resume_spec_eqA hks hstc hkt (H.inv.ne hks) (fun h => (hsa h).elim) (hnq _ _),
       if_neg (fun h => hsa h.1)]
 

@@ -148,7 +148,7 @@ theorem sc_bind_tcb_localA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
   refine WP.spec_bind (bind_resumeA H4 a hmb hc ht h0 hon4 hc4 hni k4 hz ht4 rfl hzt
     (by rw [F4.rq]; exact hnq2) (by rw [F4.rel]; exact hnr2) hst4
     (fun hr hC ha => hread (hb hr hC (hza ▸ ha)) _ _ hz)) ?_
-  rintro ⟨s5, a2⟩ ⟨ea, σ5, R', he5, H5, hst5, F5⟩
+  rintro ⟨s5, a2⟩ ⟨ea, σ5, R', he5, -, H5, hst5, F5⟩
   change a2 = a at ea
   subst a2
   have hon5 : L.mem s5 (affA t) = L.cpu s5 := by

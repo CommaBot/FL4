@@ -169,7 +169,7 @@ section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
 /-- The SC update is independent of the tick conversion supplied by the platform. -/
-private theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+theorem updateConsumedWith_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (a : A) {sc : U64} (hc : sc ∈ Z.C)
     (cap : Fl4SpecA64.Ticks) (toUs : Fl4SpecA64.Ticks → Fl4SpecA64.Word64)
     (hmax : cap = core.num.U64.MAX.bv)

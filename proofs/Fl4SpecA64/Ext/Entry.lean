@@ -1,3 +1,4 @@
+import Fl4SpecA64.Ext.SchedTail
 /-
 FL4 difference (Fl4SpecA64/PORTING.md, "Ext boundary"): **the kernel entry with
 FL4's AArch64 dispatcher**, the x86 port's `Fl4Spec/Ext/Entry.lean` over the
@@ -6,14 +7,17 @@ AArch64 dispatcher, with AArch64's 4-byte `svc` in the `FaultIP` write.
 * `fl4HandleEvent rep` is l4v's `handle_event` (Syscall_A, `handleEvent`)
   with `handle_invocation` replaced by FL4's `fl4HandleInvocationR rep`
   (Ext/ReplyError over Ext/Invocation): the same substitution one level up.
-  The other events do not invoke (`fl4HandleEvent_other`, by `rfl`).
+  Other events use the FL4 timer guards and agree with l4v when the
+  timestamp, budget bounds and timeout conversion agree
+  (`fl4HandleEvent_other`).
 * `fl4CallKernel rep` is l4v's `call_kernel` (`callKernel`) with
   `fl4HandleEvent rep` for `handleEvent` and FL4's TCB timer step
   `fl4Awaken` (Ext/Timer, l4h 0003) before `schedule`: FL4's
   `sched::schedule` first runs `sched::awaken`, which fires the expired TCB
   timers (`timer::fire`) before l4v's release-queue `awaken`.
-* `fl4ActivateThread`: l4v's `activate_thread`, which a thread in
-  `TS_RUNNING_VM` passes unchanged (its guest resumes; generation 4).
+* `fl4ActivateThread` completes a live YieldTo before inspecting the
+  thread state, including `TS_RUNNING_VM`. Both finish paths then call
+  `fl4VcpuCheck` on the current thread.
 * `fl4CallKernelRunExit e`: a guest exit of an `ARMVCPURun` (the guest's
   VM fault, VCPU fault, VGIC maintenance or VPPI while the current thread is
   in `TS_RUNNING_VM`; FL4 `syscall::handle_vcpu_run_exit` /
@@ -74,29 +78,82 @@ def fl4HandleSyscall (rep : Bool) : Syscall → PMonad Z Unit
   | .sysNBWait => withoutPreemption <| handleRecv false false
   | .sysNBRecv => withoutPreemption <| handleRecv false true
 
-/-- l4v's `handle_event` with FL4's dispatcher `fl4HandleInvocationR rep`
-for `handleInvocation` (the module docstring). -/
+/-- The kernel event uses FL4's budget check and syscall dispatcher. -/
 def fl4HandleEvent (rep : Bool) : Event → PMonad Z Unit
   | .syscallEvent call => do
-    NonDetE.liftE updateTimeStamp
-    let restart ← NonDetE.liftE checkBudgetRestart
+    let restart ← NonDetE.liftE fl4BudgetOk
     NonDetE.whenE restart (fl4HandleSyscall rep call)
-  | ev => handleEvent ev
+  | .unknownSyscall n => withoutPreemption <| do
+    fl4UpdateTimestamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      handleFault thread <| .unknownSyscallException <| BitVec.ofNat 64 n
+  | .userLevelFault w1 w2 => withoutPreemption <| do
+    fl4UpdateTimestamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      handleFault thread <| .userException (w1 &&& mask 32) (w2 &&& mask 28)
+  | .interrupt => withoutPreemption <| do
+    fl4UpdateTimestamp
+    let _ ← fl4CheckBudget
+    maybeHandleInterrupt false
+  | .vmFaultEvent faultType => withoutPreemption <| do
+    fl4UpdateTimestamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      NonDetE.catch (handleVmFault thread faultType) (handleFault thread)
+  | .hypervisorEvent hypfaultType => withoutPreemption <| do
+    fl4UpdateTimestamp
+    let restart ← fl4CheckBudgetRestart
+    NonDet.when restart <| do
+      let thread ← NonDet.gets fun s : State Z => s.curThread
+      handleHypervisorFault thread hypfaultType
 
-/-- The non-syscall events are l4v's. -/
-theorem fl4HandleEvent_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEvent c) :
+/-- The non-syscall events agree with l4v under timer-limit agreement. -/
+theorem fl4HandleEvent_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEvent c)
+    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hmin : fl4MinBudget = MIN_BUDGET)
+    (htime : fl4UpdateTimestamp (Z := Z) = updateTimeStamp)
+    (hcap : fl4MaxConsumedTicks = maxTicksToUs) (hconv : Fl4TicksToUsLegacyAgree) :
     fl4HandleEvent (Z := Z) rep ev = handleEvent ev := by
   cases ev with
   | syscallEvent c => exact absurd rfl (h c)
-  | _ => rfl
+  | _ => simp only [fl4HandleEvent, handleEvent, htime, fl4CheckBudgetRestart_eq_l4v hlimit hmin hcap hconv,
+      fl4CheckBudget_eq_l4v hlimit hmin hcap hconv]
 
-/-- l4v's `activate_thread` with FL4's `TS_RUNNING_VM`: a thread in an
-`ARMVCPURun` is resumed into its guest (no change of the abstract state);
-l4v's `activate_thread` has no case for it (the monad's failure). -/
+def fl4ActivateState (ct : ObjRef) : SMonad Z Unit := do
+  let st ← getThreadState ct
+  match st with
+  | .running | .ext .runningVM => return ()
+  | .restart => do
+    let pc ← asUser ct getRestartPC
+    asUser ct <| setNextPC pc
+    setThreadState ct .running
+  | .idleThreadState => archActivateIdleThread ct
+  | _ => NonDet.fail
+
+/-- Complete YieldTo before dispatching every thread state, including
+RunningVM. -/
 def fl4ActivateThread : SMonad Z Unit := do
   let ct ← NonDet.gets fun s : State Z => s.curThread
-  let st ← getThreadState ct
-  if st = .ext .runningVM then return () else activateThread
+  let yt ← getTcbObjRef Tcb.tcbYieldTo ct
+  NonDet.when (yt ≠ none) (fl4CompleteYieldTo ct)
+  fl4ActivateState ct
+
+/-- The selected thread first completes YieldTo and activates. Then the
+guest check uses the state left by that activation. -/
+def fl4FinishAfterSchedule : SMonad Z Unit := do
+  fl4ActivateThread
+  let ct ← NonDet.gets fun s : State Z => s.curThread
+  fl4VcpuCheck ct
+
+/-- FL4's local syscall and interrupt finish with the domain-table bound
+and the current core's timer observations. -/
+def fl4Finish (limit : Nat) (timer : State Z → Fl4TimerView) : SMonad Z Unit := do
+  fl4Schedule limit timer
+  fl4FinishAfterSchedule
 
 /-- l4v's `call_kernel` with `fl4HandleEvent rep`, and FL4's TCB timers
 (`fl4Awaken`, Ext/Timer) before `schedule`. -/
@@ -104,7 +161,7 @@ def fl4CallKernel (rep : Bool) (ev : Event) : SMonad Z Unit := do
   let _ ← ExceptT.run <| NonDetE.handleE (fl4HandleEvent rep ev) (fun _ => withoutPreemption preemptionPath)
   fl4Awaken
   schedule
-  fl4ActivateThread
+  fl4FinishAfterSchedule
 
 /-- The `FaultIP := NextIP - 4` write of FL4's `handle_syscall` on a thread
 (the context that l4v's `kernel_entry` installs). -/
@@ -119,7 +176,7 @@ def fl4CallKernelRunExit (e : RunExit) : SMonad Z Unit := do
   fl4HandleVcpuRunExit e
   fl4Awaken
   schedule
-  fl4ActivateThread
+  fl4FinishAfterSchedule
 
 /-- **The syscall entry** (the module docstring): the `FaultIP` write on the
 current thread, then `fl4CallKernel rep (.syscallEvent c)`. -/

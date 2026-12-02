@@ -79,7 +79,7 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
 | `Fl4SpecA64/Decode.lean`          | AARCH64/ArchDecode_A, Decode_A                                               |
 | `Fl4SpecA64/Init.lean`            | AARCH64/Init_A                                                               |
 | `Fl4SpecA64/Syscall.lean`         | Event_H (Haskell `SEL4/API/Syscall.lhs`), AARCH64/Hypervisor_A, Syscall_A    |
-| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode |
+| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode, SchedControl, SchedBudget, SchedTail, Timestamp, Reply |
 
 The module order is l4v `rt`'s AARCH64 import graph: KHeap_A (with
 ArchVSpaceAcc_A) → CSpaceAcc_A → Sporadic_A → ArchInvocation_A/Invocations_A
@@ -458,6 +458,9 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/UserTop` | (generation 7) FL4's `USER_TOP`, `fl4UserVtop` (the `userVtop` hook, above) | none |
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
+| `Ext/SchedControl` | FL4's platform-dependent maximum scheduling-context period, release-time limit and ConfigureFlags decoder | `TimeConsts.maxPeriodUs` (in-port) |
+| `Ext/SchedBudget` | The FL4 release-time and minimum-budget guards in charging, ConfigureFlags execution, and the kernel entry budget check | in-port scheduling-context proofs |
+| `Ext/Timestamp` | Raw AArch64 counter observation with wrapping elapsed and accumulated time, as used by the syscall and interrupt budget checks | `Machine.getCurrentTime` and `updateTimeStamp` |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
 | `Ext/IrqControl` | FL4's IRQControl: plain, `GetTrigger` with an SPI route to core 0, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
 | `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
@@ -469,7 +472,8 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/Invocation` | the dispatcher: `fl4DecodeInvocation`, `fl4PerformInvocation`, `fl4HandleInvocation` | `Ext/Invocation`, `Ext/VirtDispatch` |
 | `Ext/Reply` | FL4 Reply refill sufficiency and timeout consumed-time IPC | `Ipc_A.do_reply_transfer` |
 | `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
-| `Ext/Entry` | `fl4HandleEvent`, `fl4CallKernel` (with `fl4Awaken`), `fl4ActivateThread`, the guest-exit entry `fl4CallKernelRunExit`, the syscall entry's `FaultIP := NextIP - 4` | copy, `- 2` → `- 4` |
+| `Ext/Entry` | FL4 event and guest-exit entry, syscall `FaultIP := NextIP - 4`, activation with YieldTo completion before the state dispatch, and the post-activation VCPU check | `Ext/Entry` |
+| `Ext/SchedTail` | Local scheduler model. TCB timers fire before release-queue processing. The domain advance uses the bounded schedule and duration sentinel. Root writes are observed at execution and FPU/VCPU changes at return. The timer compares the computed deadline with the armed and custom timer words. | `Schedule_A` |
 | `Ext/Timer`, `Ext/Tick`, `Ext/TcbSize`, `Ext/IrqNode` | TCB timers, the clock tick, 4 KiB TCBs and FL4's object type numbers (`fl4DataToObjType`), the 5376-IRQ node | copies (gen 2) |
 
 FL4's AArch64 `GetTrigger` (label 65) configures the trigger and routes the SPI
@@ -485,11 +489,38 @@ CONFIG_ARCH_AARCH64`, and `arch/aarch64/vspace.rs` has no batch path. The
 generation 1 stub `Ext/FrameBatch` was deleted in generation 4; the frame
 batch is x86-only.
 
+### Scheduling-context time bound
+
+Pinned seL4 `c98d70ad`, `include/kernel/sporadic.h:36–50`, sets the
+maximum period to `getMaxUsToTicks() / 8` when
+`CONFIG_KERNEL_STATIC_MAX_PERIOD_US = 0`, and reserves five maximum
+periods in ticks when computing `MAX_RELEASE_TIME`.
+FL4 implements those formulas in `crates/fl4-core/src/sporadic.rs:30–38`.
+`Ext/SchedControl` supplies the opaque platform value `fl4MaxPeriodUs`
+and derives `fl4MaxReleaseTime`. Its `fl4UsToTicks` models the u128
+multiply and divide followed by saturation in
+`crates/fl4-arch-aarch64/src/timer.rs`. The decoder and release-time
+limit use that full-width conversion, as does `fl4MinBudget` for the
+kernel WCET. The named platform premise `Fl4MinBudgetPos` requires
+the tick minimum to be positive for scheduler refinement. This matches
+l4v's `MIN_BUDGET_pos'` and excludes counters so slow that the converted
+kernel WCET rounds to zero. The ConfigureFlags decoder uses the platform
+maximum for the time checks and range-error bounds. The minimum-budget
+and budget-versus-period checks compare ticks, as in seL4
+`src/object/schedcontrol.c:118–140`. Error payloads stay in microseconds.
+The release-time limit agrees with l4v when the maximum periods and
+their conversions agree. Decoder agreement requires the same maximum,
+matching argument conversions, and agreement on the three guards.
+`Ext/SchedBudget` uses the dynamic release time in the overrun loop
+and the partial charge, including when `sched::commit_time` charges a
+bound current SC during ConfigureFlags. The entry budget check uses the
+same charge operation. The corresponding l4v operations agree when the
+release-time limit and minimum budget in ticks agree.
+
 ### Reply budget and timeout consumed time
 
-`Ext/SchedControl` adds the effective AArch64 timer frequency,
-`fl4UsToTicks`, and the corresponding `fl4MinBudget` for the Reply
-tail. `fl4TicksToUs` computes the exact product by 1,000,000 and
+The Reply tail uses the same effective timer frequency and
+`fl4MinBudget`. `Ext/SchedControl.fl4TicksToUs` computes the exact product by 1,000,000 and
 divides by the frequency before truncating to u64, as in
 `fl4-arch-aarch64/src/timer.rs`. `fl4SchedContextUpdateConsumed` uses
 the full u64 tick cap from `schedcontext.rs:update_consumed`. It

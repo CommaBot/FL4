@@ -11,7 +11,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3 Fl4SpecA64 Fl4Spec
 noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 
-private theorem yieldSetStateSpecA {σ : State Unit} {p : ObjRef} {x : Tcb}
+theorem yieldSetStateSpecA {σ : State Unit} {p : ObjRef} {x : Tcb}
     (hk : σ.kheap p = some (.tcb x)) (ts : ThreadState) :
     setThreadState (Z := Unit) p ts σ =
       ({((), stsActA (updKSc σ p (.tcb {x with tcbState := ts})) p)}, False) := by
