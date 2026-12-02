@@ -60,7 +60,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-! ## The arch backend -/
 
-/-- **[P] FL4's AArch64 flushes keep the arch relation** (module docstring; x86 `ArchRefines`). -/
+/-- **[P] The AArch64 arch backend agrees with the platform and its flushes keep the arch relation**. -/
 structure ArchKeepsA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
   invPage : ∀ a h (asid va : U64), AR a h → ar.invalidate_page a asid va ⦃ a' => AR a' h ⦄
   invAsid : ∀ a h (asid : U64), AR a h → ar.invalidate_asid a asid ⦃ a' => AR a' h ⦄
@@ -71,6 +71,9 @@ structure ArchKeepsA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Pr
   invS2Vmid : ∀ a h (asid : U64), AR a h → ar.invalidate_stage2_vmid a asid ⦃ a' => AR a' h ⦄
   invHiPage : ∀ a h (va : U64), AR a h → ar.invalidate_high_page a va ⦃ a' => AR a' h ⦄
   invHiVs : ∀ a h (y : U64), AR a h → ar.invalidate_high_vspace a y ⦃ a' => AR a' h ⦄
+  /-- **[P]** `hw_access_flag` agrees with the spec's platform value from
+  `ID_AA64MMFR1_EL1.HAFDBS` (fl4-arch-aarch64/cpu.rs and arch.rs). -/
+  hwAccessFlag : ∀ a, ar.hw_access_flag a = ok Fl4SpecA64.fl4A64Platform.hwAccessFlag
 
 /-- **A flush chain keeps the arch relation** (module docstring). -/
 theorem FlA.arA {A B : Type} {ar : machine.Arch A} {AR : A → HwRootA → Prop} (K : ArchKeepsA ar AR)
