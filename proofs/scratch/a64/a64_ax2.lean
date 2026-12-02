@@ -6910,3 +6910,12 @@ open Lean Elab Command in
 
 -- A64-S1A gen 41. The enclosing object of a Stage-1 table granule.
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1GranuleH
+
+-- A64-S1A gen 41. Active ASID-pool reachability and the R2 entry facts.
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtFndAll
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.invoked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.backOf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.backOf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.poolSet

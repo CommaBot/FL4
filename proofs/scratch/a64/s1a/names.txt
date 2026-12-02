@@ -633,3 +633,10 @@ Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ2_hi
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ2_hi
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_hi
 Fl4ProofsA64.P1.W7.R.ST.S1GranuleH
+Fl4ProofsA64.P1.W7.R.ST.PtFndAll
+Fl4ProofsA64.P1.W7.R.ST.S1aR2
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTy
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.invoked
+Fl4ProofsA64.P1.W7.R.ST.VsReach.backOf
+Fl4ProofsA64.P1.W7.R.ST.S2Reach.backOf
+Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.poolSet

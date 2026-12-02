@@ -43,6 +43,7 @@ Named premises: **[P] `KTab`** (new). Case facts: `TeH` (new, authorised); `KtOu
 audit lemmas (the ruled placement of the kernel tables), not a premise of any top.
 -/
 import Fl4ProofsA64.P1.S1aPtCol
+import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aS2Dec
 import Fl4ProofsA64.P1.MdbPoolG
 open Aeneas Aeneas.Std Result
@@ -419,11 +420,8 @@ theorem VsTy.assign2 {A : Type _} {ar : machine.Arch A} {kb R w v : U64} {Pp Tb 
 
 /-! ## The `Te`–`H` link and `hR` / `hD` -/
 
-/-- **The Stage-2 objects in the typed heap** (module docstring; the authorised `Te`–`H` link, a case fact of the
-`hvs` witness): every object of `Te` is an `other (bits p)` object of `H`, and a top-level one (`Re p + 1 = s2lv n`,
-a Stage-2 root) has 13 bits (`STAGE2_VSPACE = 13`, fl4-abi consts.rs:98; objects.rs:42). -/
-def TeH (H : Heap) (Te : Set U64) (Re bits : U64 → Nat) (n : U64) : Prop :=
-  ∀ p ∈ Te, H p = some (.other (bits p)) ∧ (Re p + 1 = s2lv n → bits p = 13)
+/-- The kernel tables are `other 12` objects of `KtH H Kt`. -/
+theorem KtH.kt {Kt : Set U64} : ∀ t ∈ Kt, KtH H Kt t = some (.other 12) := fun _ ht => Heap.add_of_mem ht
 
 /-- **`hD` from the heap**: no Stage-2 object starts at a 13-bit object's upper granule (`HeapOK.disj` / `fits`). -/
 theorem TeH.hD {Te : Set U64} {Re bits : U64 → Nat} {n : U64} (hH : HeapOK H) (h : TeH H Te Re bits n) :

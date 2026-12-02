@@ -121,7 +121,7 @@ theorem w1_backed {t : U64} (ht : t ∈ w1Tb) : ∃ y ∈ OS1, MapV (capA bst S1
 
 /-- **`VsLk` at `w1`** (module docstring; no kernel table, no Stage-2 object). -/
 theorem w1_vsLk (Re bits : U64 → Nat) :
-    VsLk bst (w1H kb ib nc) OS1 (PoolSet bst Set.univ S1) w1Tb ∅ ∅ w1Lv Re bits S1 where
+    VsLk bst (w1H kb ib nc) OS1 Set.univ w1Tb ∅ ∅ w1Lv Re bits S1 where
   bk1 t hr ht _ := w1_backed P ht
   bk2 t _ ht := absurd ht (by simp)
   kt t ht := absurd ht (by simp)
@@ -132,7 +132,7 @@ theorem w1_vsLk (Re bits : U64 → Nat) :
 
 /-- **`VsLk` at `w1` with the kernel table `kt`** (module docstring). -/
 theorem w1K_vsLk (Re bits : U64 → Nat) :
-    VsLk bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 (PoolSet bst Set.univ S1) (insert (bwv KTb) w1Tb) ∅ {bwv KTb}
+    VsLk bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 Set.univ (insert (bwv KTb) w1Tb) ∅ {bwv KTb}
       (Function.update w1Lv (bwv KTb) 1) Re bits S1 where
   bk1 t hr ht hk := by
     rcases ht with rfl | ht
