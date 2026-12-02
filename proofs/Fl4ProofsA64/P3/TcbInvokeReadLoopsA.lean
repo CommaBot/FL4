@@ -69,6 +69,113 @@ theorem tcbReadRegisters_frameInlineA {I : Nat → S → Prop} {s : S} {src call
         exact (WP.spec_ok _).2 hDone
   · exact ⟨hStart, Nat.zero_le _⟩
 
+set_option maxHeartbeats 800000 in
+/-- Continue the frame prefix in the receive buffer, whose first word is
+reserved for the tag. The input index is the number of inline words. -/
+theorem tcbReadRegisters_frameBufferA {I : Nat → S → Prop} {s : S} {src n buf start : U64}
+    (hStart : I start.val s) (hStartBound : start.val ≤ min n.val frameRegisters.length)
+    (hWrite : ∀ (s' : S) (i j : U64) (hi : i.val < frameRegisters.length),
+      i.val < n.val → j.val = i.val + 1 → I i.val s' →
+      msg.buf_set st s' buf j
+        (L.mem s' (Endp.regA src (Endp.regIdxA frameRegisters[i.val])))
+      ⦃ s'' => I j.val s'' ⦄) :
+    tcb.read_registers_loop1 st s src n buf start ⦃ r =>
+      r.2.val = min n.val frameRegisters.length ∧ I r.2.val r.1 ⦄ := by
+  have hFrame : frameRegisters.length = 17 := rfl
+  have hNF : tcb.N_FRAME.val = 17 := by rw [tcb.N_FRAME]; rfl
+  unfold tcb.read_registers_loop1
+  apply loop.spec_decr_nat (measure := fun r => min n.val frameRegisters.length - r.2.val)
+    (inv := fun r => I r.2.val r.1 ∧ r.2.val ≤ min n.val frameRegisters.length)
+  · rintro ⟨s', i⟩ ⟨hI, hLimit⟩
+    change i.val ≤ min n.val frameRegisters.length at hLimit
+    change I i.val s' at hI
+    unfold tcb.read_registers_loop1.body
+    dsimp only
+    by_cases hn : i < n
+    · rw [ite_eq_left hn]
+      have hn' : i.val < n.val := hn
+      by_cases hf : i < tcb.N_FRAME
+      · rw [ite_eq_left hf]
+        have hf' : i.val < tcb.N_FRAME.val := hf
+        have hr : i.val < frameRegisters.length := by omega
+        have hSmall : i.val < 2 ^ 32 := by omega
+        simp only [lift, bind_ok, tcbRegArray_indexA _ _ tcbFrameRegisters_eqA _ hr hSmall,
+          tcb_reg_eqA, show regWA src (Endp.regIdxA frameRegisters[i.val]) =
+            Endp.regA src (Endp.regIdxA frameRegisters[i.val]) from rfl]
+        step as ⟨j, hj⟩
+        have hNext : j.val = i.val + 1 := by omega
+        refine WP.spec_bind (hWrite s' i j hr hn' hNext hI) ?_
+        intro s'' hJ
+        have hBound : j.val ≤ min n.val frameRegisters.length := by omega
+        have hDecrease : min n.val frameRegisters.length - j.val <
+            min n.val frameRegisters.length - i.val := by omega
+        exact (WP.spec_ok _).2 ⟨hJ, hBound, hDecrease⟩
+      · rw [ite_eq_right hf]
+        have hf' : ¬i.val < tcb.N_FRAME.val := hf
+        have he : i.val = min n.val frameRegisters.length := by omega
+        exact (WP.spec_ok _).2 ⟨he, hI⟩
+    · rw [ite_eq_right hn]
+      have hn' : ¬i.val < n.val := hn
+      have he : i.val = min n.val frameRegisters.length := by omega
+      exact (WP.spec_ok _).2 ⟨he, hI⟩
+  · exact ⟨hStart, hStartBound⟩
+
+set_option maxHeartbeats 800000 in
+/-- GP words follow the seventeen frame words in the receive buffer. The
+returned index counts GP words only, and each write skips the tag word. -/
+theorem tcbReadRegisters_gpBufferA {I : Nat → S → Prop} {s : S} {src n buf : U64}
+    (hStart : I 0 s)
+    (hWrite : ∀ (s' : S) (k j : U64) (hk : k.val < gpRegisters.length),
+      k.val + 17 < n.val → j.val = k.val + 18 → I k.val s' →
+      msg.buf_set st s' buf j
+        (L.mem s' (Endp.regA src (Endp.regIdxA gpRegisters[k.val])))
+      ⦃ s'' => I (k.val + 1) s'' ⦄) :
+    tcb.read_registers_loop3 st s src n buf 0#u64 ⦃ r =>
+      r.2.val = min gpRegisters.length (n.val - 17) ∧ I r.2.val r.1 ⦄ := by
+  have hGp : gpRegisters.length = 19 := rfl
+  have hNG : tcb.N_GP.val = 19 := by rw [tcb.N_GP]; rfl
+  have hNF : tcb.N_FRAME.val = 17 := by rw [tcb.N_FRAME]; rfl
+  unfold tcb.read_registers_loop3
+  apply loop.spec_decr_nat (measure := fun r => min gpRegisters.length (n.val - 17) - r.2.val)
+    (inv := fun r => I r.2.val r.1 ∧ r.2.val ≤ min gpRegisters.length (n.val - 17))
+  · rintro ⟨s', k⟩ ⟨hI, hLimit⟩
+    change k.val ≤ min gpRegisters.length (n.val - 17) at hLimit
+    change I k.val s' at hI
+    unfold tcb.read_registers_loop3.body
+    dsimp only
+    by_cases hg : k < tcb.N_GP
+    · rw [ite_eq_left hg]
+      have hg' : k.val < tcb.N_GP.val := hg
+      have hk : k.val < gpRegisters.length := by omega
+      step as ⟨i, hi⟩
+      by_cases hn : i < n
+      · rw [ite_eq_left hn]
+        have hn' : i.val < n.val := hn
+        have hSmall : k.val < 2 ^ 32 := by omega
+        simp only [lift, bind_ok, tcbRegArray_indexA _ _ tcbGpRegisters_eqA _ hk hSmall,
+          tcb_reg_eqA, show regWA src (Endp.regIdxA gpRegisters[k.val]) =
+            Endp.regA src (Endp.regIdxA gpRegisters[k.val]) from rfl]
+        step as ⟨j, hj⟩
+        have hIndex : j.val = k.val + 18 := by omega
+        refine WP.spec_bind (hWrite s' k j hk (by omega) hIndex hI) ?_
+        intro s'' hJ
+        step as ⟨k', hk'⟩
+        refine ⟨?_, ?_, ?_⟩
+        · change I k'.val s''
+          rw [show k'.val = k.val + 1 by omega]
+          exact hJ
+        · omega
+        · omega
+      · rw [ite_eq_right hn]
+        have hn' : ¬i.val < n.val := hn
+        have he : k.val = min gpRegisters.length (n.val - 17) := by omega
+        exact (WP.spec_ok _).2 ⟨he, hI⟩
+    · rw [ite_eq_right hg]
+      have hg' : ¬k.val < tcb.N_GP.val := hg
+      have he : k.val = min gpRegisters.length (n.val - 17) := by omega
+      exact (WP.spec_ok _).2 ⟨he, hI⟩
+  · exact ⟨hStart, Nat.zero_le _⟩
+
 /-- The extracted GP inline variants all start after the four inline words. -/
 theorem tcbReadRegisters_gpInlineEqA (s : S) (src n caller i : U64) :
     tcb.read_registers_loop4 st s src n caller i = tcb.read_registers_loop2 st s src n caller i ∧

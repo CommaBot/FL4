@@ -62,4 +62,24 @@ theorem tcbCopyRegisters_specA {σ σSuspend σRestart σTransfer σFinal : Stat
   rw [nd_bind_oneD hPost]
   exact mem_bind_ndD hFinal rfl
 
+open Aeneas Aeneas.Std Result fl4_core_a64 Fl4ProofsA64.P1 in
+/-- [J] Current-thread agreement is needed only at the transfer successor.
+When the destination differs, neither tail changes the successor. -/
+theorem tcbCopyRegisters_noRescheduleA {S A : Type} {st : machine.Store S}
+    [L : LawfulStore st] {s : S} {a : A} {σ : State Unit} {dest : U64}
+    (hCur : σ.curThread = specPtr (L.curW s)) (hOther : dest ≠ L.curW s) :
+    (if dest = L.curW s then do
+      let s' ← sched.reschedule_required st s
+      ok (core.result.Result.Ok (), s', a)
+    else ok (core.result.Result.Ok (), s, a)) =
+        (ok (core.result.Result.Ok (), s, a) : Result (core.result.Result Unit error.Exc × S × A)) ∧
+    (NonDet.when (specPtr dest = σ.curThread) rescheduleRequired σ) = ({((), σ)}, False) := by
+  have hSpecOther : specPtr dest ≠ σ.curThread := by
+    rw [hCur]
+    exact fun he => hOther (specPtr_inj he)
+  constructor
+  · rw [ite_eq_right hOther]
+  · rw [NonDet.when, ite_eq_right hSpecOther]
+    rfl
+
 end Fl4ProofsA64.P3
