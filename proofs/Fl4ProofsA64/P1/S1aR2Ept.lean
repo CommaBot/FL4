@@ -3,7 +3,7 @@ P1 (aarch64, A64-S1A): The two granules of each Stage-2 root capability.
 Named premises: none.
 -/
 import Fl4ProofsA64.P1.S1aR2Keep
-import Fl4ProofsA64.P1.BootMdb1
+import Fl4ProofsA64.P1.S1aBootW1
 import Fl4ProofsA64.P1.S1aHiRetype
 
 open Aeneas Aeneas.Std Result
@@ -77,6 +77,40 @@ theorem EptPlaced.unmZ {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n 
     (heap : HeapOK H) (pt : PtCap st Pt OS s) :
     UnmZ st OS Pt (S2Rt st (PoolSet st Pp s) Te Re bits s) bits s :=
   r2.lookup.unmZPlaced heap pt fun x hx p a v eq => (h x hx p 0#u64 false a v eq).2
+
+/-- Each PageTable cap names a 4 KiB heap object, including after detachment. -/
+def PtObjects (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (s : S) : Prop :=
+  PtCap st {p | H p = some (.other 12)} OS s
+
+theorem PtObjects.poolEnd {x v p sb fi i base slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (hx : x ∈ OS) (src : capA st s x = .Untyped p sb fi false)
+    (empty : cdt.ensure_no_children st s x = ok (.Ok ()))
+    (post : PoolPost st H OS s s' x v p sb i base)
+    (caps : ∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ v →
+      capA st s' y = capA st s y ∨ ∃ p' b' i' d', capA st s' y = .Untyped p' b' i' d')
+    (pre : PtObjects st H OS s) :
+    PtObjects st (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val)
+      (OffR p.val (p.val + 2 ^ sb.val) OS) s' := by
+  have geom : PtHG H {p | H p = some (.other 12)} := PtHG.ofVcH P.heap fun _ hp => hp
+  have kept := pre.keptR (fun y hy t m a va cap => by
+    have obj : H t = some (.other 12) := pre y hy t m a va cap
+    have outside := PtHG.keyOffNC P B hx src empty geom hy
+      (by rw [cap]; exact RngKeyA.pt _ _ _ _) (by rw [cap, ptrA_pt]) obj
+    intro rem
+    obtain ⟨lo, hi⟩ := RegionD.inside (B.sys.ur.rin hx src) obj rem
+    simp only [HKind.bits] at hi
+    norm_num at hi
+    omega)
+  intro y hy t m a va cap
+  obtain ⟨obj, off⟩ := (PtCap.poolEnd post caps kept) y hy t m a va cap
+  have diff : t ≠ p := by
+    rintro rfl
+    apply off
+    simp only [RegionD, obj, Option.elim, MeetsR, HKind.bits]
+    norm_num
+  exact (Heap.add_of_not (N := (· = p)) (kd := .other sb.val) diff).trans ((Heap.drop_of_not off).trans obj)
 
 /-- The allocation bases of Stage-2 VSpace objects in a retype. -/
 def NewEpt (nt aligned us win : U64) : Set U64 :=
@@ -245,6 +279,14 @@ theorem UtEnd.newEptPtHG :
       exact wadd_val (by change (bjA aligned (zA nt.val us) j).val + 4096 < 2 ^ 64; omega)
     exact ⟨by rw [upper]; omega, _, 13, obj, by rw [upper]; omega, by rw [upper]; norm_num⟩
 
+/-- Retype preserves exact PageTable objects and creates the new ones at type 11's bases. -/
+theorem UtEnd.ptObjects (old : PtObjects st H OS s0) :
+    PtObjects st H' (OS1 ∪ NewSl dev nt us aligned win) endState := by
+  have ksb : (L.ksb endState).val + 788736 ≤ 2 ^ 64 := by rw [E.E.fr.1.trans E.w1.1]; exact B.ly.ksw
+  obtain ⟨cap, obj⟩ := UtEnd.ptCapH D P B source E X window reset old (fun _ h => h)
+  exact CapInv.growN (P := PtCapP {p | H' p = some (.other 12)})
+    (fun y hy t m a v eq => obj t (cap y hy t m a v eq)) (PtCapP.null _) (E.freshN X ksb)
+
 /-- The ordinary and Stage-2 retype footprints share one post-state heap and slot set. -/
 theorem UtEnd.eptAndPt (old : EptPlaced st H OS Pt s0) (pt : PtCap st Pt OS s0) (heap : PtHG H Pt)
     (hv : HvPt st Pt OS s0) :
@@ -277,12 +319,12 @@ theorem syscall.decode_invocation.retype_eptPlaced {A : Type _} {ar : machine.Ar
     (C : S1aArmCol st H Cs OS Vc Ub s) (K : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b)
     (vc : VcCap st Vc OS s) (pt : PtCap st Pt OS s) (ptHeap : PtHG H Pt)
     (ept : EptPlaced st H OS Pt s) (frame : DevFrAl st OS s)
-    (hv : HvPt st Pt OS s) (hi : HiCap511 st OS s) (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
+    (hv : HvPt st Pt OS s) (hi : HiCap511 st OS s) (objects : PtObjects st H OS s) (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Untyped p sb fi dev) blk call don fp buf extra ⦃ _ s' _ =>
       ∃ (H' : Heap) (OS' Vn Vc' Pt' : Set U64), ArmQIVAt st H Cs OS ia ie s H' OS' Vn s' ∧ TabKeep st s s' ∧
         Vc' ⊆ Vc ∪ Vn ∧ VcCap st Vc' OS' s' ∧ S1aArmCol st H' Cs OS' Vc' Ub s' ∧ S1aCapCol st H' OS' Ub s' ∧
         EptPlaced st H' OS' Pt' s' ∧ PtCap st Pt' OS' s' ∧ HvPt st Pt' OS' s' ∧ PtHG H' Pt' ∧ DevFrAl st OS' s' ∧
-        HiCap511 st OS' s' ⦄ := by
+        HiCap511 st OS' s' ∧ PtObjects st H' OS' s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   refine WP.spec_mono (WP.spec_and
@@ -290,17 +332,27 @@ theorem syscall.decode_invocation.retype_eptPlaced {A : Type _} {ar : machine.Ar
       (fun H' O endState =>
         (∃ Pt' : Set U64, EptPlaced st H' O Pt' endState ∧ PtCap st Pt' O endState ∧ HvPt st Pt' O endState ∧
           PtHG H' Pt' ∧ DevFrAl st O endState) ∧
-        (HrW st (HvRt st OS s) s endState → HiCap511 st O endState))
-      ⟨⟨Pt, ept, pt, hv, ptHeap, frame⟩, fun _ => hi⟩ ?_)
+        (HrW st (HvRt st OS s) s endState → HiCap511 st O endState) ∧ PtObjects st H' O endState)
+      ⟨⟨Pt, ept, pt, hv, ptHeap, frame⟩, fun _ => hi, objects⟩ ?_)
     (untyped.decode.keepOldHi hA D P B source masks vr ptHeap hv a lbl len buf)) ?_
   · intro _ _ _ _ _ _ _ _ _ _ _ _ _ E X hw hp init
     obtain ⟨_, e1, e2, e3, e4⟩ := UtEnd.eptAndPt D P B source E X hp hw ept pt ptHeap hv
-    exact ⟨⟨_, e1, e2, e3, e4, UtEnd.devFrN D P B source E X hw frame⟩, fun keep =>
-      E.hiCap511 X B.ly.ksw init keep hi⟩
-  · rintro _ ⟨⟨H', OS', Vn, Vc', ⟨h1, h2, h3, h4, h5, h6⟩, ⟨Pt', e1, e2, e3, e4, e5⟩, finish⟩, keep⟩
-    exact ⟨H', OS', Vn, Vc', Pt', h1, h2, h3, h4, h5, h6, e1, e2, e3, e4, e5, finish keep⟩
+    exact ⟨⟨_, e1, e2, e3, e4, UtEnd.devFrN D P B source E X hw frame⟩,
+      fun keep => E.hiCap511 X B.ly.ksw init keep hi, UtEnd.ptObjects D P B source E X hp hw objects⟩
+  · rintro _ ⟨⟨H', OS', Vn, Vc', ⟨h1, h2, h3, h4, h5, h6⟩, ⟨Pt', e1, e2, e3, e4, e5⟩, finish, objects'⟩, keep⟩
+    exact ⟨H', OS', Vn, Vc', Pt', h1, h2, h3, h4, h5, h6, e1, e2, e3, e4, e5, finish keep, objects'⟩
 
 namespace BootWit
+
+theorem w0_ptObjects {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) :
+    PtObjects bst (bootH kb ib nc) (bootOS kb ib nc) (bootS kb ib nc r now mt) := by
+  intro x hx _ _ _ _ cap
+  rw [boot_null P x hx] at cap
+  cases cap
+
+theorem w1_ptObjects {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc) :
+    PtObjects bst (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) :=
+  fun _ hx t m a v cap => w1_pt t ((w1_ptCapK P hx).1 t m a v cap)
 
 theorem w0_eptPlaced {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (Pt : Set U64) :
     EptPlaced bst (bootH kb ib nc) (bootOS kb ib nc) Pt (bootS kb ib nc r now mt) := by

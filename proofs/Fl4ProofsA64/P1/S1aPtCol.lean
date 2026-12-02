@@ -198,7 +198,7 @@ theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te Kt : Set U64} {Lv Re bi
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
     (R2 : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
     (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s)
-    (Ep : EptPlaced st H OS Pt s) (len : U64)
+    (Ep : EptPlaced st H OS Pt s) (objects : PtObjects st H OS s) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ := by
@@ -208,7 +208,7 @@ theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te Kt : Set U64} {Lv Re bi
     ⟨pools, tables, level, Gran stage2 width, s2gRe stage2 depth, hp, ht, he, ty, no3, hi,
       S2DecTy.ofTeH P.heap ty2 place2 heap2⟩ Cq P B hks hcap hdf
   exact syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩
-    hdf Hv Cq.hi Ep a hc hIq hSC dec len blk call don fp buf
+    hdf Hv Cq.hi Ep objects a hc hIq hSC dec len blk call don fp buf
 
 end top
 

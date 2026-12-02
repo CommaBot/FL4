@@ -65,7 +65,7 @@ def S1aStep (Cs Ub : Set U64) (ia ie : Nat) (s' : S) : Prop :=
   ∃ (H' : Heap) (OS' Vc' Ub' Pt' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ∧ Ub' ⊆ Ub ∧
     VcCap st Vc' OS' s' ∧ S1aArmCol st H' Cs OS' Vc' Ub' s' ∧ S1aCapCol st H' OS' Ub' s' ∧
     PtCap st Pt' OS' s' ∧ HvPt st Pt' OS' s' ∧ PtHG H' Pt' ∧ DevFrAl st OS' s' ∧ HiCap511 st OS' s' ∧
-    EptPlaced st H' OS' Pt' s'
+    EptPlaced st H' OS' Pt' s' ∧ PtObjects st H' OS' s'
 
 /-- **The arms of the S1a step top** (module docstring). -/
 def DecArmS1a (cap : capability.Cap) (lbl : U64) : Prop :=
@@ -87,7 +87,7 @@ theorem syscall.decode_invocation.s1aStep {Pp Tb Hr Te : Set U64} {Lv Re bits : 
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b)
     (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s)
-    (Ep : EptPlaced st H OS Pt s) (a : A) {lbl : U64}
+    (Ep : EptPlaced st H OS Pt s) (objects : PtObjects st H OS s) (a : A) {lbl : U64}
     (hc : DecArmS1a cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
@@ -104,26 +104,26 @@ theorem syscall.decode_invocation.s1aStep {Pp Tb Hr Te : Set U64} {Lv Re bits : 
     obtain ⟨_, _, _⟩ := r
     obtain ⟨Ub', hsub, hC, hK⟩ := (d.2.2.1 C).2
     exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 I.vcc, hC, hK, ArmQIAt.ptCap d.1 Cp.1, d.1.hvPt Hv, Cp.2,
-      d.1.devFr Df, hi Hi, d.1.eptPlaced Ep⟩
+      d.1.devFr Df, hi Hi, d.1.eptPlaced Ep, d.1.ptCap objects⟩
   · refine WP.spec_mono (syscall.decode_invocation.retype_eptPlaced hA D P B Y hcap hfm I.del.vr hPN C Kc hal I.vcc
-      Cp.1 Cp.2 Ep Df Hv Hi a lbl len blk call don fp buf) fun r d => ?_
+      Cp.1 Cp.2 Ep Df Hv Hi objects a lbl len blk call don fp buf) fun r d => ?_
     obtain ⟨_, _, _⟩ := r
-    obtain ⟨H', OS', Vn, Vc'', Pt', hQ, -, -, hV, hC, hK, hEp, hPc, hHv, hPg, hDf, hHi⟩ := d
-    exact ⟨H', OS', Vc'', Ub, Pt', hQ.1, hQ.2.1, Set.Subset.refl _, hV, hC, hK, hPc, hHv, hPg, hDf, hHi, hEp⟩
+    obtain ⟨H', OS', Vn, Vc'', Pt', hQ, -, -, hV, hC, hK, hEp, hPc, hHv, hPg, hDf, hHi, objects'⟩ := d
+    exact ⟨H', OS', Vc'', Ub, Pt', hQ.1, hQ.2.1, Set.Subset.refl _, hV, hC, hK, hPc, hHv, hPg, hDf, hHi, hEp, objects'⟩
   · refine WP.spec_mono (syscall.decode_invocation.assignHi W I D P B Y C.case.po a hl len blk call don fp buf)
       fun r d => ?_
     obtain ⟨_, s', _⟩ := r
     have tk : TabKeep st s s' := ⟨d.2.1.ksb, fun j => by rw [d.2.1.ksb]; exact d.2.1.tab I.del.vr j⟩
     obtain ⟨Ub', hsub, hC, hK⟩ := S1aColU.of d.1.1 (S1aArmCol.ofTab tk C)
     exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2, hsub, d.2.1.vcCap I.vcc, hC, hK, d.2.1.ptCap Cp.1, d.2.1.hvPt Hv, Cp.2,
-      d.2.1.devFr Df, d.2.2 Hi, d.2.1.eptPlaced Ep⟩
-  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aHi W I D P B Y hSC C Kc hal Cp Df Hv Hi Ep a hl len
+      d.2.1.devFr Df, d.2.2 Hi, d.2.1.eptPlaced Ep, d.2.1.ptCap objects⟩
+  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aHi W I D P B Y hSC C Kc hal Cp Df Hv Hi Ep objects a hl len
       blk call don fp buf) fun r d => ?_
     obtain ⟨_, s', _⟩ := r
-    rcases d with rfl | ⟨H', OS', E, hC, ⟨hPc, hPg⟩, hHv, hDf, hHi, hEp⟩
-    · exact ⟨H, OS, Vc, Ub, Pt, B, Y, Set.Subset.refl _, I.vcc, C, Kc, Cp.1, Hv, Cp.2, Df, Hi, Ep⟩
+    rcases d with rfl | ⟨H', OS', E, hC, ⟨hPc, hPg⟩, hHv, hDf, hHi, hEp, objects'⟩
+    · exact ⟨H, OS, Vc, Ub, Pt, B, Y, Set.Subset.refl _, I.vcc, C, Kc, Cp.1, Hv, Cp.2, Df, Hi, Ep, objects⟩
     · obtain ⟨Ub', hsub, hC', hK⟩ := S1aColU.of E.1 hC
-      exact ⟨H', OS', Vc, Ub', Pt, E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK, hPc, hHv, hPg, hDf, hHi, hEp⟩
+      exact ⟨H', OS', Vc, Ub', Pt, E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK, hPc, hHv, hPg, hDf, hHi, hEp, objects'⟩
 
 end ST
 end R

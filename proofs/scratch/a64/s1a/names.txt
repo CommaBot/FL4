@@ -729,3 +729,8 @@ Fl4ProofsA64.P1.W7.R.ST.S2Reach.falseOfNoParent
 Fl4ProofsA64.P1.W7.R.ST.RootAgreement.activeZero
 Fl4ProofsA64.P1.W7.R.ST.VsLk.activeZero
 Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeLookup
+Fl4ProofsA64.P1.W7.R.ST.PtObjects
+Fl4ProofsA64.P1.W7.R.ST.PtObjects.poolEnd
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptObjects
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptObjects
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptObjects

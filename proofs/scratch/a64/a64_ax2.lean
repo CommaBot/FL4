@@ -7019,3 +7019,9 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.activeZero
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.activeZero
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeLookup
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.PtObjects.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.ptObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptObjects
