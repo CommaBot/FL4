@@ -61,10 +61,11 @@ private theorem s1aRootBlock (value count unit : Nat) (countPos : 0 < count) (un
   omega
 
 /-- A Stage-2 walk uses all and only the selected IPA bits from its root onwards. -/
-theorem ept.lookup_slot.exactPath (root ipa : U64)
+theorem ept.lookup_slot.exactStop (root ipa : U64)
     (path : S1aPath st Pp n s 1#u64 asid (s1aTopShift 1#u64 n) 0 root) :
     ept.lookup_slot st s root ipa n ⦃ result =>
-      S1aSlotAt st Pp n s 1#u64 asid (s1aCapAddress 1#u64 n ipa) result.shift.val result.slot ⦄ := by
+      S1aSlotAt st Pp n s 1#u64 asid (s1aCapAddress 1#u64 n ipa) result.shift.val result.slot ∧
+        (12 < result.shift.val → (L.mem s result.slot &&& 3#u64) ≠ 3#u64) ⦄ := by
   unfold ept.lookup_slot
   refine WP.spec_bind (ept.geom.exact n) fun g ⟨top, width, mask, maskBound, levels⟩ => ?_
   have shBound : g.top_shift.val < 64 := by omega
@@ -100,12 +101,20 @@ theorem ept.lookup_slot.exactPath (root ipa : U64)
     dsimp only [rem]
     simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]
     omega
-  refine WP.spec_bind (ept.lookup_slot_loop.exactPath (tag := 1#u64) (asid := asid)
+  refine WP.spec_bind (ept.lookup_slot_loop.exactStop (tag := 1#u64) (asid := asid)
     (address := s1aCapAddress 1#u64 n ipa) ipa g.top_shift slot rem
     (fun k h => by simpa [s1aCapAddress] using s1aIpaChildIndex n ipa.val k h)
     (show _ from ⟨by simp only; omega, by simp only; omega, base⟩)) ?_
   rintro ⟨_, _⟩ exactSlot
   exact (WP.spec_ok _).2 exactSlot
+
+/-- A Stage-2 walk selects an exact slot at the effective IPA. -/
+theorem ept.lookup_slot.exactPath (root ipa : U64)
+    (path : S1aPath st Pp n s 1#u64 asid (s1aTopShift 1#u64 n) 0 root) :
+    ept.lookup_slot st s root ipa n ⦃ result =>
+      S1aSlotAt st Pp n s 1#u64 asid (s1aCapAddress 1#u64 n ipa) result.shift.val result.slot ⦄ :=
+  WP.spec_mono (ept.lookup_slot.exactStop root ipa path) fun _ found => found.1
+
 end walk
 
 end Fl4ProofsA64.P1.W7.R.ST

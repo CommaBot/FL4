@@ -14,11 +14,12 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
   {Pp : Set U64} {n tag asid : U64} {s : S} {address : Nat}
 
 /-- A native walk starts at a user slot in the lower half of the root. -/
-theorem vspace.lookup_pt_slot.nativePath (root va : U64)
+theorem vspace.lookup_pt_slot.nativeStop (root va : U64)
     (path : S1aPath st Pp n s 0#u64 asid 39 0 root)
     (lower : va.val < 2 ^ 47) :
     vspace.lookup_pt_slot st s root va ⦃ result =>
-      S1aSlotAt st Pp n s 0#u64 asid va.val result.shift.val result.slot ⦄ := by
+      S1aSlotAt st Pp n s 0#u64 asid va.val result.shift.val result.slot ∧
+        (12 < result.shift.val → (L.mem s result.slot &&& 3#u64) ≠ 3#u64) ⦄ := by
   unfold vspace.lookup_pt_slot
   rw [show vspace.TOP_LEVEL_SHIFT = 39#u64 by unfold vspace.TOP_LEVEL_SHIFT; rfl]
   refine WP.spec_bind (vspace.entry_addr.exactOffset root va 39#u64 (by decide)) ?_
@@ -35,10 +36,19 @@ theorem vspace.lookup_pt_slot.nativePath (root va : U64)
       simp only [Nat.zero_add, base, s1aUserRange, P0.Consts.fl4_abi.consts.USER_TOP.val_eq]
       norm_num at *
       omega
-  refine WP.spec_bind (vspace.lookup_pt_slot_loop.exactPath (tag := 0#u64) va 39#u64 slot 3#u64
+  refine WP.spec_bind (vspace.lookup_pt_slot_loop.exactStop (tag := 0#u64) va 39#u64 slot 3#u64
     (show _ from ⟨by simp only; decide, by simp only; decide, start⟩)) ?_
   rintro ⟨_, _⟩ exactSlot
   exact (WP.spec_ok _).2 exactSlot
+
+/-- A native walk selects an exact slot in the lower half. -/
+theorem vspace.lookup_pt_slot.nativePath (root va : U64)
+    (path : S1aPath st Pp n s 0#u64 asid 39 0 root)
+    (lower : va.val < 2 ^ 47) :
+    vspace.lookup_pt_slot st s root va ⦃ result =>
+      S1aSlotAt st Pp n s 0#u64 asid va.val result.shift.val result.slot ⦄ :=
+  WP.spec_mono (vspace.lookup_pt_slot.nativeStop root va path lower) fun _ found => found.1
+
 /-- A native address whose L0 index is outside the lower half cannot reach
 a slot at any frame's mapping level. -/
 theorem vspace.lookup_pt_slot.nativeUpper (root va : U64)

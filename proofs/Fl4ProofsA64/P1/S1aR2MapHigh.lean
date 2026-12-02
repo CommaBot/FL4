@@ -43,14 +43,15 @@ private theorem highFirstSlot {t v next off : U64}
 
 set_option maxHeartbeats 900000 in
 /-- A HighVSpace walk enters its private table through L0[511]. -/
-theorem vspace.lookup_pt_slot.highPath (root va : U64)
+theorem vspace.lookup_pt_slot.highStop (root va : U64)
     (header : L.mem s (wa root 4088#u64) &&& 3#u64 = 3#u64)
     (path : S1aPath st Pp n s 2#u64 asid 30 (2 ^ 64 - 2 ^ 39)
       (wa (L.mem s (wa root 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE))
     (lo : fl4_abi.consts.HIGH_VSPACE_BASE.val ≤ va.val)
     (hi : va.val < fl4_abi.consts.HIGH_VSPACE_TOP.val) :
     vspace.lookup_pt_slot st s root va ⦃ result =>
-      S1aSlotAt st Pp n s 2#u64 asid va.val result.shift.val result.slot ⦄ := by
+      S1aSlotAt st Pp n s 2#u64 asid va.val result.shift.val result.slot ∧
+        (12 < result.shift.val → (L.mem s result.slot &&& 3#u64) ≠ 3#u64) ⦄ := by
   let t := wa (L.mem s (wa root 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE
   obtain ⟨next, nextOk, off, index, position⟩ :=
     spec_exists_u (vspace.entry_addr.exactOffset t va 30#u64 (by decide))
@@ -67,8 +68,20 @@ theorem vspace.lookup_pt_slot.highPath (root va : U64)
       vspace.lookup_pt_slot_loop st s va 30#u64 next 2#u64 :=
     vspace.lookup_pt_slot_loop.highHeaderStep va (wa root 4088#u64) next header nextOk
   simp only [entry, bind_ok, loopEq]
-  refine WP.spec_bind (vspace.lookup_pt_slot_loop.exactPath va 30#u64 next 2#u64 start) ?_
+  refine WP.spec_bind (vspace.lookup_pt_slot_loop.exactStop va 30#u64 next 2#u64 start) ?_
   rintro ⟨_, _⟩ exactSlot
   exact (WP.spec_ok _).2 exactSlot
+
+/-- A HighVSpace walk selects an exact slot in the private walk. -/
+theorem vspace.lookup_pt_slot.highPath (root va : U64)
+    (header : L.mem s (wa root 4088#u64) &&& 3#u64 = 3#u64)
+    (path : S1aPath st Pp n s 2#u64 asid 30 (2 ^ 64 - 2 ^ 39)
+      (wa (L.mem s (wa root 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE))
+    (lo : fl4_abi.consts.HIGH_VSPACE_BASE.val ≤ va.val)
+    (hi : va.val < fl4_abi.consts.HIGH_VSPACE_TOP.val) :
+    vspace.lookup_pt_slot st s root va ⦃ result =>
+      S1aSlotAt st Pp n s 2#u64 asid va.val result.shift.val result.slot ⦄ :=
+  WP.spec_mono (vspace.lookup_pt_slot.highStop root va header path lo hi) fun _ found => found.1
+
 
 end Fl4ProofsA64.P1.W7.R.ST

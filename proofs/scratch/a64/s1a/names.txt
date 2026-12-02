@@ -924,3 +924,12 @@ Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage2Heap
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTableMap
 Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapMappedKeeps
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pageTableMapExactR2
+Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot_loop.exactStop
+Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot_loop.exactStop
+Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.nativeStop
+Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.highStop
+Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot.exactStop
+Fl4ProofsA64.P1.W7.R.ST.vspace.make_user_page.leafValid
+Fl4ProofsA64.P1.W7.R.ST.ept.make_s2_leaf.leafValid
+Fl4ProofsA64.P1.W7.R.ST.s1aLeafNotTable
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.framePaths

@@ -973,6 +973,8 @@ import Fl4ProofsA64.P1.S1aR2MapCaps
 import Fl4ProofsA64.P1.S1aR2MapGrow
 import Fl4ProofsA64.P1.S1aR2MapPost
 import Fl4ProofsA64.P1.S1aR2MapDispatch
+import Fl4ProofsA64.P1.S1aR2FrameWord
+import Fl4ProofsA64.P1.S1aR2FramePaths
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk

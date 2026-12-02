@@ -493,6 +493,8 @@ import Fl4ProofsA64.P1.S1aR2MapCaps
 import Fl4ProofsA64.P1.S1aR2MapGrow
 import Fl4ProofsA64.P1.S1aR2MapPost
 import Fl4ProofsA64.P1.S1aR2MapDispatch
+import Fl4ProofsA64.P1.S1aR2FrameWord
+import Fl4ProofsA64.P1.S1aR2FramePaths
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7253,3 +7255,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTableMap
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapMappedKeeps
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pageTableMapExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot_loop.exactStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot_loop.exactStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.nativeStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.highStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot.exactStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.make_user_page.leafValid
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.make_s2_leaf.leafValid
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aLeafNotTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.framePaths

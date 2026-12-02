@@ -241,14 +241,29 @@ abbrev ExactSlot (x : U64 × U64 × U64) : Prop :=
   x.2.2.val ≤ 3 ∧ x.1.val = 12 + 9 * x.2.2.val ∧
     S1aSlotAt st Pp n s tag asid address x.1.val x.2.1
 
+private theorem ept.is_table.edge (e sh : U64) :
+    ept.is_table e sh ⦃ b => b = true ↔ 12 < sh.val ∧ (e &&& 3#u64) = 3#u64 ⦄ := by
+  unfold ept.is_table
+  split
+  · rename_i above
+    rw [eq_of_spec_fd P0.Consts.ept.D_VALID.spec, eq_of_spec_fd P0.Consts.ept.D_TABLE_OR_PAGE.spec]
+    have combined : (1#u64 ||| 2#u64) = 3#u64 := by decide
+    simp only [lift, bind_ok, combined]
+    have h : 12 < sh.val := by simpa [P0.Consts.ept.PAGE_BITS.val_eq] using above
+    exact (WP.spec_ok _).2 (by simp [h])
+  · rename_i notAbove
+    have h : ¬ 12 < sh.val := by simpa [P0.Consts.ept.PAGE_BITS.val_eq] using notAbove
+    exact (WP.spec_ok _).2 (by simp [h])
+
 set_option maxHeartbeats 2000000 in
 /-- Both hardware translation stages use the same descent after the initial slot. -/
-theorem ept.lookup_slot_loop.exactPath (va shift slot rem : U64)
+theorem ept.lookup_slot_loop.exactStop (va shift slot rem : U64)
     (index : ∀ k, k = 12 ∨ k = 21 ∨ k = 30 → (va.val >>> k) &&& 511 = (address >>> k) &&& 511)
     (init : ExactSlot (st := st) (Pp := Pp) (n := n) (s := s) (tag := tag) (asid := asid)
       (address := address) (shift, slot, rem)) :
     ept.lookup_slot_loop st s va shift slot rem ⦃ result =>
-      S1aSlotAt st Pp n s tag asid address result.1.val result.2 ⦄ := by
+      S1aSlotAt st Pp n s tag asid address result.1.val result.2 ∧
+        (12 < result.1.val → (L.mem s result.2 &&& 3#u64) ≠ 3#u64) ⦄ := by
   unfold ept.lookup_slot_loop
   apply loop.spec_decr_nat (measure := fun x => x.2.2.val)
     (inv := ExactSlot (st := st) (Pp := Pp) (n := n) (s := s) (tag := tag) (asid := asid) (address := address))
@@ -260,7 +275,7 @@ theorem ept.lookup_slot_loop.exactPath (va shift slot rem : U64)
     · rename_i live
       have positive : 0 < rm.val := by simpa using live
       rw [L.read_eq, bind_ok]
-      refine WP.spec_bind (ept.is_table.tag _ sh) fun table result => ?_
+      refine WP.spec_bind (ept.is_table.edge _ sh) fun table result => ?_
       split
       · rename_i yes
         have parentLevel : sh.val = 21 ∨ sh.val = 30 ∨ sh.val = 39 := by omega
@@ -279,7 +294,7 @@ theorem ept.lookup_slot_loop.exactPath (va shift slot rem : U64)
         rintro next ⟨off, offEq, nextEq⟩
         have pos : off.val = ((address >>> (sh.val - 9)) &&& 511) * 8 := by
           rw [offEq, deeperVal, show (511#u64 : U64).val = 511 from rfl, index _ childLevel]
-        have found := current.child parentLevel (result yes) pos nextEq
+        have found := current.child parentLevel (result.mp yes).2 pos nextEq
         have exactNext : ExactSlot (st := st) (Pp := Pp) (n := n) (s := s) (tag := tag) (asid := asid)
             (address := address) (deeper, next, rm') := by
           refine ⟨by simp only; omega, ?_, ?_⟩
@@ -287,9 +302,23 @@ theorem ept.lookup_slot_loop.exactPath (va shift slot rem : U64)
           · simp only; rw [deeperVal]; exact found
         refine (WP.spec_ok _).2 ?_
         exact ⟨exactNext.1, exactNext.2.1, exactNext.2.2, by change rm'.val < rm.val; omega⟩
-      · exact (WP.spec_ok _).2 current
-    · exact (WP.spec_ok _).2 current
+      · rename_i no
+        exact (WP.spec_ok _).2 ⟨current, fun above entry => no (result.mpr ⟨above, entry⟩)⟩
+    · rename_i done
+      have remZero : ¬ 0 < rm.val := by simpa using done
+      exact (WP.spec_ok _).2 ⟨current, fun above => by
+        change 12 < sh.val at above
+        omega⟩
   · exact init
+
+/-- Both hardware translation stages use the same descent after the initial slot. -/
+theorem ept.lookup_slot_loop.exactPath (va shift slot rem : U64)
+    (index : ∀ k, k = 12 ∨ k = 21 ∨ k = 30 → (va.val >>> k) &&& 511 = (address >>> k) &&& 511)
+    (init : ExactSlot (st := st) (Pp := Pp) (n := n) (s := s) (tag := tag) (asid := asid)
+      (address := address) (shift, slot, rem)) :
+    ept.lookup_slot_loop st s va shift slot rem ⦃ result =>
+      S1aSlotAt st Pp n s tag asid address result.1.val result.2 ⦄ :=
+  WP.spec_mono (ept.lookup_slot_loop.exactStop va shift slot rem index init) fun _ h => h.1
 
 omit L in
 theorem vspace.lookup_pt_slot_loop.unfoldOnce (va sh slot rem : U64) :
@@ -315,6 +344,16 @@ private theorem lookupLoopEq (va shift slot rem : U64) :
     vspace.PAGE_BITS ept.PAGE_BITS vspace.D_VALID ept.D_VALID vspace.D_TABLE_OR_PAGE ept.D_TABLE_OR_PAGE
     vspace.ADDR_MASK ept.ADDR_MASK
   rfl
+
+/-- At a termination above L3, the descriptor is not a table edge. -/
+theorem vspace.lookup_pt_slot_loop.exactStop (va shift slot rem : U64)
+    (init : ExactSlot (st := st) (Pp := Pp) (n := n) (s := s) (tag := tag) (asid := asid)
+      (address := va.val) (shift, slot, rem)) :
+    vspace.lookup_pt_slot_loop st s va shift slot rem ⦃ result =>
+      S1aSlotAt st Pp n s tag asid va.val result.1.val result.2 ∧
+        (12 < result.1.val → (L.mem s result.2 &&& 3#u64) ≠ 3#u64) ⦄ := by
+  rw [lookupLoopEq]
+  exact ept.lookup_slot_loop.exactStop va shift slot rem (fun _ _ => rfl) init
 
 /-- The native and HighVSpace walks reuse the same exact slot invariant. -/
 theorem vspace.lookup_pt_slot_loop.exactPath (va shift slot rem : U64)
