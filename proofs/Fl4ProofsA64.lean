@@ -1148,3 +1148,5 @@ import Fl4ProofsA64.P3.TcbInvokeCopyPostA
 import Fl4ProofsA64.P3.TcbInvokeCopyTransferA
 import Fl4ProofsA64.P3.TcbInvokeCopySelectA
 import Fl4ProofsA64.P3.TcbInvokeCopySpecA
+import Fl4ProofsA64.P3.TcbInvokePacSelectA
+import Fl4ProofsA64.P3.TcbInvokeReadLoopsA
