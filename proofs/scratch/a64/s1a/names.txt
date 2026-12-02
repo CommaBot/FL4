@@ -1182,3 +1182,7 @@ Fl4ProofsA64.P1.W7.R.ST.S1aFin.eptInner
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropSlot
 Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyEdge1
 Fl4ProofsA64.P1.W7.R.ST.maskedRoot
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.clearing
+Fl4ProofsA64.P1.W7.R.ST.S1aFin.alias
+Fl4ProofsA64.P1.W7.R.ST.S1aFinVs.of
+Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeWrites

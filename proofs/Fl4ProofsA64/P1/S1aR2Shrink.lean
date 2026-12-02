@@ -303,6 +303,57 @@ private theorem PtFnd.activeHigh {asid va ptr : U64}
     obtain ⟨p, o, reach, level, ho, al, e, tag, target⟩ := hb
     exact h.s1 b ⟨p, o, reach.dropActiveHigh, level, ho, al, e, tag, target⟩
 
+/-- The typings and placement a walk needs, with the active HighVSpace roots as seeds. -/
+private theorem S1aR2Core.activeTyping (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s)) :
+    HrOK (L.ksb s) (PoolSet st Pp s) Tb Lv (ActiveHigh st Pp s) ∧ S2OK Te bits (ActiveHigh st Pp s) ∧
+      VsTyR st (L.ksb s) (PoolSet st Pp s) (ActiveHigh st Pp s) Tb Lv s := by
+  have sub : ActiveHigh st Pp s ⊆ Hr := fun _ hr => ActiveHigh.sub hr h.stage2
+  exact ⟨⟨fun _ hr => place.high.sub (sub hr), fun r hr => place.high.lv r (sub hr),
+      fun t ht o ho al r hr => place.high.tb t ht o ho al r (sub hr),
+      fun p hp o ho al r hr => place.high.pp p hp.1 o ho al r (sub hr),
+      fun r hr => place.high.asw r (sub hr)⟩,
+    ⟨place.stage2.sz, place.stage2.al, fun b hb r hr => place.stage2.hr b hb r (sub hr)⟩,
+    ⟨h.stage1.tbl, h.stage1.pool, fun p hp reach => h.stage1.desc p hp reach.dropActiveHigh⟩⟩
+
+/-- A write inside the active walk footprint keeps or clears the VSpace words and keeps every live
+HighVSpace root's reserved word. -/
+private theorem S1aR2Core.walkFacts {s' : S} (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
+    (aligned : ∀ b, VsR (L.ksb s) Pt b → Aligned b)
+    (write : Wr0 st (TbO (VsRt st (PoolSet st Pp s) (ActiveHigh st Pp s) Tb Lv s) (ActiveHigh st Pp s) ∪
+      Gran (S2Rt st (PoolSet st Pp s) Te Re bits s) bits) s s') :
+    VsZ st (L.ksb s) Pt s s' ∧ HrW st Hr s s' ∧ Wr0 st Pt s s' := by
+  have covers : TbO (VsRt st (PoolSet st Pp s) (ActiveHigh st Pp s) Tb Lv s) (ActiveHigh st Pp s) ∪
+      Gran (S2Rt st (PoolSet st Pp s) Te Re bits s) bits ⊆ Pt :=
+    Set.union_subset (fun _ ht => place.tables ht.1.1) ((gran_mono S2Rt_sub).trans place.granules)
+  have allHeaders : HrW st Hr s s' := by
+    refine Wr0.hrw (fun b hb => aligned b (Or.inl (ptw_mono covers hb)))
+      (fun r hr => aligned _ (Or.inl ⟨r, place.tables (place.high.sub hr), 4088#u64, by simp, by simp, rfl⟩))
+      ?_ write
+    intro b hb r hr eq
+    rcases ptw_union hb with htb | hte
+    · obtain ⟨t, ht, o, ho, al, rfl⟩ := htb
+      have same := place.high.tb t ht.1.1 o ho al r hr eq
+      subst t
+      exact ht.2 (h.highOfReach place.high hr ht.1.2.dropActiveHigh)
+    · exact place.stage2.hr b (ptwb_mono S2Rt_sub (gran_ptwb (fun q (hq : q ∈ S2Rt st (PoolSet st Pp s) Te Re bits s) => place.stage2.sz q hq.1) hte)) r hr eq
+  exact ⟨Wr0.vsz aligned covers write, allHeaders, write.imp id fun ⟨b, hb, eq⟩ => ⟨b, ptw_mono covers hb, eq⟩⟩
+
+/-- Whatever table it is asked for, `unmap_page_table` keeps or clears the VSpace words and keeps every
+live HighVSpace root's reserved word. -/
+theorem vspace.unmap_page_table.activeWrites {A : Type _} {ar : machine.Arch A}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (a : A)
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
+    (aligned : ∀ b, VsR (L.ksb s) Pt b → Aligned b) (asid va ptr : U64) :
+    vspace.unmap_page_table st ar s a asid va ptr ⦃ out =>
+      VsZ st (L.ksb s) Pt s out.1 ∧ HrW st Hr s out.1 ∧ Wr0 st Pt s out.1 ⦄ := by
+  obtain ⟨high, s2place, h1⟩ := h.activeTyping place
+  exact WP.spec_mono
+    (vspace.unmap_page_table.s2R hA hPl high s2place h1 h.stage2.activeHigh rfl a asid va ptr)
+    fun _ write => h.walkFacts place aligned write
+
 /-- The concrete PageTable unmap walk erases every reachable parent of its target
 and preserves the reserved word of every live HighVSpace root. -/
 theorem vspace.unmap_page_table.activeUnr {A : Type _} {ar : machine.Arch A}
@@ -315,38 +366,14 @@ theorem vspace.unmap_page_table.activeUnr {A : Type _} {ar : machine.Arch A}
       VsZ st (L.ksb s) Pt s out.1 ∧ HrW st Hr s out.1 ∧
       (¬ ∃ b, S2Nm st (PoolSet st Pp s) Re bits out.1 ptr b) ∧
         (¬ ∃ b, VsNm st (PoolSet st Pp s) ∅ Lv out.1 ptr b) ∧ Wr0 st Pt s out.1 ⦄ := by
-  have sub : ActiveHigh st Pp s ⊆ Hr := fun _ hr => ActiveHigh.sub hr h.stage2
+  obtain ⟨high, s2place, h1⟩ := h.activeTyping place
   have hp : PoolSet st Pp s ⊆ Pt := fun _ hp => place.pools hp.1
-  have high : HrOK (L.ksb s) (PoolSet st Pp s) Tb Lv (ActiveHigh st Pp s) :=
-    ⟨fun _ hr => place.high.sub (sub hr), fun r hr => place.high.lv r (sub hr),
-      fun t ht o ho al r hr => place.high.tb t ht o ho al r (sub hr),
-      fun p hp o ho al r hr => place.high.pp p hp.1 o ho al r (sub hr),
-      fun r hr => place.high.asw r (sub hr)⟩
-  have s2place : S2OK Te bits (ActiveHigh st Pp s) :=
-    ⟨place.stage2.sz, place.stage2.al, fun b hb r hr => place.stage2.hr b hb r (sub hr)⟩
-  have h1 : VsTyR st (L.ksb s) (PoolSet st Pp s) (ActiveHigh st Pp s) Tb Lv s :=
-    ⟨h.stage1.tbl, h.stage1.pool, fun p hp reach => h.stage1.desc p hp reach.dropActiveHigh⟩
   refine WP.spec_mono
     (vspace.unmap_page_table.unr hA hPl high s2place aligned hp place.tables place.granules
       h1 h.stage2.activeHigh rfl a found.activeHigh) ?_
   rintro out ⟨write, no2, no1⟩
-  have covers : TbO (VsRt st (PoolSet st Pp s) (ActiveHigh st Pp s) Tb Lv s) (ActiveHigh st Pp s) ∪
-      Gran (S2Rt st (PoolSet st Pp s) Te Re bits s) bits ⊆ Pt :=
-    Set.union_subset (fun _ ht => place.tables ht.1.1) ((gran_mono S2Rt_sub).trans place.granules)
-  have allHeaders : HrW st Hr s out.1 := by
-    refine Wr0.hrw (fun b hb => aligned b (Or.inl (ptw_mono covers hb)))
-      (fun r hr => aligned _ (Or.inl ⟨r, place.tables (place.high.sub hr), 4088#u64, by simp, by simp, rfl⟩))
-      ?_ write
-    intro b hb r hr eq
-    rcases ptw_union hb with htb | hte
-    · obtain ⟨t, ht, o, ho, al, rfl⟩ := htb
-      have same := place.high.tb t ht.1.1 o ho al r hr eq
-      subst t
-      exact ht.2 (h.highOfReach place.high hr ht.1.2.dropActiveHigh)
-    · exact place.stage2.hr b (ptwb_mono S2Rt_sub (gran_ptwb (fun q (hq : q ∈ S2Rt st (PoolSet st Pp s) Te Re bits s) => place.stage2.sz q hq.1) hte)) r hr eq
-  refine ⟨Wr0.vsz aligned covers write, allHeaders, no2, ?_, ?_⟩
-  swap
-  · exact write.imp id fun ⟨b, hb, eq⟩ => ⟨b, ptw_mono covers hb, eq⟩
+  obtain ⟨words, allHeaders, written⟩ := h.walkFacts place aligned write
+  refine ⟨words, allHeaders, no2, ?_, written⟩
   rintro ⟨b, p, o, reach, level, ho, al, e, tag, target⟩
   exact no1 ⟨b, p, o, reach.addSeeds, level, ho, al, e, tag, target⟩
 
