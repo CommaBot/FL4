@@ -19,9 +19,10 @@ local notation "wa" => core.num.U64.wrapping_add
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
   {H : Heap} {OS O' Pt Pp Tb Hr Te Kt E : Set U64} {Lv Re bits : U64 → Nat} {n : U64} {s : S}
 
-/-- The capabilities R2 reads: table, frame and ASID-pool capabilities. -/
+/-- The capabilities R2 reads: table, mapped-frame and ASID-pool capabilities. -/
 def S1aR2Reads : capability.Cap → Prop
-  | .PageTable .. | .Pml4 .. | .HighVSpace .. | .Ept .. | .Frame .. | .AsidPool .. => True
+  | .PageTable .. | .Pml4 .. | .HighVSpace .. | .Ept .. | .AsidPool .. => True
+  | .Frame _ _ _ _ mapped _ _ _ => mapped = true
   | _ => False
 
 /-- R2 reads a slot set only through the capabilities of `S1aR2Reads`. -/
@@ -85,7 +86,7 @@ theorem S1aR2.congrSlots (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
       fun tag asid sh va t path o bound al range valid => by
         obtain ⟨x, hx, sz, rights, dev, address, size, cap, ref, obj⟩ :=
           h.paths.leaves tag asid sh va t path o bound al range valid
-        exact ⟨x, new hx cap trivial, sz, rights, dev, address, size, cap, ref, obj⟩⟩
+        exact ⟨x, new hx cap rfl, sz, rights, dev, address, size, cap, ref, obj⟩⟩
     pageTables := fun x hx p m a v cap => h.pageTables x (table hx cap trivial) p m a v cap
     footprint := h.footprint
     pageObjects := fun x hx p m a v cap => h.pageObjects x (table hx cap trivial) p m a v cap

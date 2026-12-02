@@ -1144,3 +1144,16 @@ Fl4ProofsA64.P1.W7.R.ST.S1aR2Reads
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.permute
 Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.keepImageActive
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.headerWord
+Fl4ProofsA64.P1.W7.R.ST.S1aDelM
+Fl4ProofsA64.P1.W7.R.ST.S1aDelPn
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.toDelM
+Fl4ProofsA64.P1.W7.R.ST.S1aDelM.drop
+Fl4ProofsA64.P1.W7.R.ST.S1aCapSame
+Fl4ProofsA64.P1.W7.R.ST.S1aDelM.keep
+Fl4ProofsA64.P1.W7.R.ST.S1aDelPn.restore
+Fl4ProofsA64.P1.W7.R.ST.S1aDelM.swap
+Fl4ProofsA64.P1.W7.R.ST.S1aVsCap
+Fl4ProofsA64.P1.W7.R.ST.S1aVsCap.unread
+Fl4ProofsA64.P1.W7.R.ST.S1aFinVs
+Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.zombieCaps
+Fl4ProofsA64.P1.W7.R.ST.LoopMP.r2M

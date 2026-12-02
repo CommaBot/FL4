@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2Field
 import Fl4ProofsA64.P1.S1aR2Slots
 import Fl4ProofsA64.P1.S1aR2Del
 import Fl4ProofsA64.P1.S1aR2MakePool
@@ -7497,3 +7498,16 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.permute
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.keepImageActive
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.headerWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelPn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.toDelM
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelM.drop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCapSame
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelM.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelPn.restore
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelM.swap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aVsCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aVsCap.unread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFinVs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.zombieCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMP.r2M
