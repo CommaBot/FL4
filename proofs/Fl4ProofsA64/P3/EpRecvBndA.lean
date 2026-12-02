@@ -376,6 +376,7 @@ theorem rcv_body_sendA (hO : SchedOpsEA st T E R Bf SR)
     (s : S) (a : A) (σ : State Unit) (hRN : NtfnStateRel N T (L.mem s) σ) (hR : EpStateRel T E R Bf (L.mem s) σ)
     (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
     {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hnb : tsCode xt.tcbState ≠ 4)
@@ -395,7 +396,7 @@ theorem rcv_body_sendA (hO : SchedOpsEA st T E R Bf SR)
     rcvBodyA st ar s a t e blk rv ⦃ RcvPostA st T E R Bf SR (specRecvBodyA (specPtr t) (specPtr e) blk (optRef rv)) σ ⦄ := by
   have hsp := bndOK_specA hkt hk hRN hbnd (optRef rv)
   refine WP.spec_mono (rcv_body_dispFlA hRN hR ht hkt hbnd
-    (rcv_disp_sendA hO hP hPl s a σ hR hSR hSt hV hC hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)) ?_
+    (rcv_disp_sendA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)) ?_
   rintro r ⟨-, h1, σ', h2, h3, h4⟩
   unfold RcvPostA
   rw [hsp]

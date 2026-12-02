@@ -115,6 +115,9 @@ theorem derivA_of (c d : capability.Cap) (hsr : Fl4SpecA64.sameRegionAs (absCapA
     cases d <;> simp only [absCapA, Fl4SpecA64.isNtfnCap, Bool.false_eq_true] at hd
     simp only [absCapA, Fl4SpecA64.capEpBadge] at e
     simp [absCapA, Fl4SpecA64.isCapRevocable, Fl4SpecA64.capEpBadge, e]
+  | Frame p sz r dev m e asid va =>
+    cases e <;> simp [absCapA, absFrameE, Fl4SpecA64.shouldBeArchParentOf, Fl4SpecA64.ArchCap.isSGISignalCap,
+      Fl4SpecA64.ArchCap.isSMCCap]
   | _ => first | trivial | simp [absCapA, Fl4SpecA64.shouldBeArchParentOf, Fl4SpecA64.ArchCap.isSGISignalCap,
       Fl4SpecA64.ArchCap.isSMCCap]
 
@@ -152,6 +155,18 @@ theorem noOvA_of_wf {c : capability.Cap} (hw : CapWfA c) : NoOvA c := by
   | Frame p sz r d m e asid va => exact hw.2.2.2
   | _ => trivial
 
+/-- (S3 gen 18) **Two frames of one object and size are in one region**, plain or Stage-2 (`absFrameE`: l4v's
+`frameCap` rule, the `stage2FrameCap` arm's `sameRegionWith`), given the no-overflow fact. -/
+theorem srA_frameA {p : U64} {sz : capability.FrameSize}
+    (hov : SpNoOvA p (Fl4SpecA64.pageBitsForSize (frameSizeOfA sz))) (e e' : Bool) (R R' : Fl4SpecA64.CapRights)
+    (d d' : Bool) (m m' : Option (Fl4SpecA64.Asid × Fl4SpecA64.VSpaceRef)) :
+    Fl4SpecA64.sameRegionAs (.archObjectCap (absFrameE e (specPtr p) R (frameSizeOfA sz) d m))
+      (.archObjectCap (absFrameE e' (specPtr p) R' (frameSizeOfA sz) d' m')) := by
+  cases e <;> cases e' <;>
+    simpa [absFrameE, SpNoOvA, Fl4SpecA64.sameRegionAs, Fl4SpecA64.archSameRegionAs, Fl4SpecA64.ArchCap.isFrameCap,
+      Fl4SpecA64.ArchCap.acapObj, Fl4SpecA64.ArchCap.acapFsize, Fl4SpecA64.frameInRegion,
+      Fl4SpecA64.ExtArchCap.objRef] using hov
+
 set_option maxHeartbeats 4000000 in
 /-- **A cap of the source's shape is in the source's region** (x86 `srB_spec_self`): l4v's `same_region_as` of the
 abstract caps from `shapeA d = shapeA c`, the source's no-overflow facts and `CapWfA` (no x86-only cap), for a
@@ -159,7 +174,13 @@ non-null, non-zombie source. -/
 theorem srA_shape {c d : capability.Cap} (hsh : shapeA d = shapeA c) (hov : NoOvA c) (hw : CapWfA c)
     (hn : c ≠ .Null) (hz : ∀ p t n, c ≠ .Zombie p t n) :
     Fl4SpecA64.sameRegionAs (absCapA c) (absCapA d) := by
-  cases c <;> cases d <;> simp [shapeA] at hsh
+  cases c
+  case Frame p sz r dev m e asid va =>
+    cases d <;> simp [shapeA] at hsh
+    obtain ⟨h1, h2⟩ := hsh
+    subst h1 h2
+    exact srA_frameA hov _ _ _ _ _ _ _ _
+  all_goals cases d <;> simp [shapeA] at hsh
   all_goals (try casesm* _ ∧ _)
   all_goals (try subst_vars)
   all_goals first
@@ -202,11 +223,12 @@ theorem ptrA_cnodeA (p r g b : U64) : ptrA (.CNode p r g b) = p := (okinj (ptrA_
 
 /-- **A cap of the source's shape names counted objects** (`hno` of `cap_insert_jA`, from `JAtZAX.capObj` of the
 source; gen 9: from `shapeA`, which keeps the constructor, the pointer and a CNode's radix, so `CapValidA` carries
-over; gen 7–8's `of_kindA` asked the kind and pointer). -/
+over; gen 7–8's `of_kindA` asked the kind and pointer; S3 gen 18: `CapValidA` now also fixes a mapped plain frame's
+address, which `shapeA` forgets, so it is the hypothesis `hv`, from the decode's cap relation; statement changed). -/
 theorem CapObjOkA.of_shapeA {Z : XSetsA} {d c : capability.Cap} (hsh : shapeA d = shapeA c)
-    (h : CapObjOkA Z c) : CapObjOkA Z d := by
+    (h : CapObjOkA Z c) (hv : CapValidA Z.th c → CapValidA Z.th d) : CapObjOkA Z d := by
   obtain ⟨h1, h2, h3, h4⟩ := h
-  refine ⟨fun p e => ?_, fun p l mp asid va e => ?_, fun p mp asid e => ?_, ?_⟩
+  refine ⟨fun p e => ?_, fun p l mp asid va e => ?_, fun p mp asid e => ?_, hv h4⟩
   · subst e
     cases c <;> simp [shapeA] at hsh
     subst hsh; exact h1 _ rfl
@@ -216,14 +238,6 @@ theorem CapObjOkA.of_shapeA {Z : XSetsA} {d c : capability.Cap} (hsh : shapeA d 
   · subst e
     cases c <;> simp [shapeA] at hsh
     subst hsh; exact h3 _ _ _ rfl
-  · cases d with
-    | CNode p r g b =>
-      cases c <;> simp [shapeA] at hsh
-      obtain ⟨rfl, rfl⟩ := hsh; exact h4
-    | Thread p =>
-      cases c <;> simp [shapeA] at hsh
-      subst hsh; exact h4
-    | _ => trivial
 
 /-- A CNode cap off FL4's IRQ-node slots (A64 P1's `CtOffP` at slot 0). -/
 def NodeOffA (kb : U64) (c : capability.Cap) : Prop := ∀ p r g b, c = .CNode p r g b → ¬ IslN kb p
@@ -298,7 +312,8 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hbd : ∀ r b rs, (absCapA (capA st s (cslotAddrA ss)) = .endpointCap r b rs ∨
       absCapA (capA st s (cslotAddrA ss)) = .notificationCap r b rs) → b ≠ 0 →
       Fl4SpecA64.capEpBadge (absCapA nc) = b)
-    (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc)) :
+    (hdo : ¬ IrqNodeA (L.ksb s) (fl4Ptr sd.1) ∨ IrqCapA (absCapA nc))
+    (hcv : CapValidA Z.th (capA st s (cslotAddrA ss)) → CapValidA Z.th nc) :
     cdt.insert st s nc (cslotAddrA ss) (cslotAddrA sd) ⦃ s' =>
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.capInsert (Z := Unit) (absCapA nc) ss sd σ).1 ∧
         JAtZAX (L := L) AR { Z with G := (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
@@ -311,7 +326,7 @@ theorem cap_insert_dA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   obtain ⟨_, -, hcr⟩ := E.j.1.st.getAbsA hAs
   have hov : NoOvA (capA st s (cslotAddrA ss)) := noOvA_of_wf hcr.1
   have hd := derivA_of _ _ (srA_shape hsh hov hcr.1 hsn hz) hbd
-  have hno : CapObjOkA Z nc := (E.j.capObj hsS).of_shapeA hsh
+  have hno : CapObjOkA Z nc := (E.j.capObj hsS).of_shapeA hsh hcv
   have hoff : NodeOffA (L.ksb s) nc :=
     (NodeOffA.of_ctOff (E.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh
   refine WP.spec_mono (cap_insert_jA E hT hsub hnul hAs hAd hsn hdn hdc hwf hw hn hal hk hut

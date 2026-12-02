@@ -182,6 +182,7 @@ theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
     {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hnb : tsCode xt.tcbState ≠ 4)
@@ -267,7 +268,7 @@ theorem receive_from_senderA (hO : SchedOpsEA st T E R Bf SR)
       inUserFrame (bufAddr rp k) (updK σ (specPtr e) (.endpoint (epDeq (.sendEP (specPtr sd :: q)) (specPtr sd)))) :=
     fun rp hrp k hk' => inUserFrame_updK hk (fun _ h => by cases h) _ (hu rp hrp k hk')
   -- the transfer
-  refine WP.spec_bind (do_ipc_transfer_anyA hO hP hPl s1 a _ hR1 hS1 hSt1 hV1 hC1 hsT ht (Ne.symm hts) hsh hth hks1
+  refine WP.spec_bind (do_ipc_transfer_anyA hO hP hPl s1 a _ hR1 hS1 hSt1 hV1 hC1 (hNative.ewA hP hW1) hsT ht (Ne.symm hts) hsh hth hks1
     hkt1 hu1 hoff e bdg dd.senderCanGrant
     ((hcase _ _ hstd).imp id fun ⟨f, hf, hok⟩ => ⟨f, hf, FaultOKA.ewA hP hW1 hsT hok⟩) (some (specPtr e))) ?_
   rintro s2 ⟨σ2, hT, hpost⟩

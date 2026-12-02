@@ -122,6 +122,9 @@ inductive FootNA (Z : XSetsA) (s : S) : U64 → Prop
   /-- (gen 12, ruling 15:01Z item 3) The VSpace relation's words (`VsFootA`: the ASID table, the pools, the Stage-1
   tables and the windows' level-1 tables), all outside the slots. -/
   | vs (w : U64) : VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) w → FootNA Z s w
+  /-- (gen 18, ruling 18:13Z item 4) The Stage-2 / high-window relation's words (`ExtFootE`: the roots' two pages,
+  the Stage-2 tables, the windows' level-0 entries 511 and 0..255), all outside the slots. -/
+  | ext (w : U64) : ExtFootE Z.X Z.Y Z.T2 w → FootNA Z s w
 
 /-- **The words the relation reads** (module docstring; gen 3: an inductive, one constructor per kind of word, with
 the IRQ state words; gen 5: the four words of the slots, or a `FootNA` word). -/
@@ -224,6 +227,11 @@ theorem SameNA.restW :
 theorem SameNA.vs {X : Set U64} {σ : Fl4SpecA64.State Unit} (h : VsRelA Z.Pp Z.S1 Z.Lv X Z.Y (L.mem s) (L.ksb s) σ) :
     VsRelA Z.Pp Z.S1 Z.Lv X Z.Y (L.mem s') (L.ksb s') σ := by
   rw [H.ksb]; exact h.of_mem fun b hb => H.mem b (.vs b hb)
+
+/-- (gen 18) `ExtVsRelA` carried by a state agreeing on the footprint outside the slots. -/
+theorem SameNA.ext {σ : Fl4SpecA64.State Unit} (h : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s) σ) :
+    ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s') σ :=
+  h.of_mem fun b hb => H.mem b (.ext b hb)
 
 theorem SameNA.tcb2W {t : U64} (ht : t ∈ Z.T) :
     L.mem s' (prioA t) = L.mem s (prioA t) ∧ L.mem s' (domA t) = L.mem s (domA t) :=
@@ -388,6 +396,7 @@ theorem FootNA.aligned {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L)
   | sc2 c hc => exact wa_al (hC _ hc) (by simp)
   | vs w hw =>
     exact J.vs.foot_alignedA (show (L.ksb s).val % 8 = 0 by omega) _ hw
+  | ext w hw => exact J.ext.foot_alignedE J.vs.yal _ hw
 
 /-- **The footprint is aligned** (module docstring; gen 5: the slot words, then `FootNA.aligned`). -/
 theorem FootA.aligned {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) AR Z s a σ m)
@@ -417,7 +426,7 @@ end mem
 def RelPA (Z : XSetsA) (m : Fl4SpecA64.McState) (p : Fl4SpecA64.ObjRef) : Prop :=
   (∃ q, Z.th q ≠ none ∧ (specPtr q) = p) ∨ (∃ t ∈ Z.T, (specPtr t) = p) ∨ (∃ c ∈ Z.C, scRenA m c = p) ∨
     (∃ v ∈ Z.V, (specPtr v) = p) ∨ (∃ r ∈ Z.X, (specPtr r) = p) ∨ (∃ r ∈ Z.Y, (specPtr r) = p) ∨
-    (∃ q ∈ Z.Pp, specPtr q = p) ∨ (∃ q ∈ Z.S1, specPtr q = p)
+    (∃ q ∈ Z.Pp, specPtr q = p) ∨ (∃ q ∈ Z.S1, specPtr q = p) ∨ (∃ q ∈ Z.T2, specPtr q = p)
 
 /-- A VCPU, a Stage-2 root or a high window (the objects the extension records' `back` fields count). -/
 def ExtObjA (ko : Fl4SpecA64.KernelObject) : Prop :=
@@ -525,6 +534,16 @@ theorem VsRelA.of_specSlot {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} 
     · exact e
     · exact absurd h1 (R.not_cnode hp)
     · exact absurd h1 (R.not_tcb hp)
+
+/-- (gen 18) **`ExtVsRelA` across a slot-only spec step**: a root or a Stage-2 table is no CNode and no TCB. -/
+theorem ExtVsRelA.of_specSlot {Pp Tb X Y T2 : Set U64} {Sh2 : U64 → Nat} {mem : U64 → U64}
+    {σ σ' : Fl4SpecA64.State Unit} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) (HS : SpecSlotA σ σ') :
+    ExtVsRelA Pp Tb X Y T2 Sh2 mem σ' :=
+  E.of_spec fun q hq => by
+    rcases HS.kh (specPtr q) with e | ⟨r, cs, cs', h1, -⟩ | ⟨x, x', h1, -⟩
+    · exact e
+    · exact absurd h1 (E.not_cnode hq r cs)
+    · exact absurd h1 (E.not_tcb hq x)
 
 theorem SpecGlobA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecGlobA σ1 σ2) (h2 : SpecGlobA σ2 σ3) :
     SpecGlobA σ1 σ3 :=
@@ -651,8 +670,12 @@ theorem JAtZAX.of_spec {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       vs := J.vs.of_spec H.asid fun p hp => H.kh p (by
         rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨q, hq, rfl⟩))))))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩)))))) }
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩)))))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))))
+      ext := J.ext.of_spec fun q hq => H.kh _ (by
+        rcases hq with hq | hq
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hq, rfl⟩))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨q, hq, rfl⟩)))))))) }
   refine ⟨J', ?_, ?_, ?_⟩
   · exact ⟨fun v hv => by rw [H.kh _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨v, hv, rfl⟩))))]; exact V.obj v hv,
       fun p x e => V.back p x (H.ext p _ e (Or.inl ⟨x, rfl⟩)), fun t ht => by rw [H.t ht]; exact V.tcb t ht, V.cap⟩
@@ -677,6 +700,15 @@ theorem CapObjOkA.null (Z : XSetsA) : CapObjOkA Z .Null :=
 
 section slotw
 variable {Z : XSetsA} {s s' : S} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+
+/-- (gen 18, ruling 18:13Z item 4) **A mapped plain frame cap's address is a Stage-1 or a window address**
+(`VaOkE`, `CapValidA`'s frame arm through `cv`): ExtVsA gen 3's `hVa` of `unmap_frameXE` at `JAtZA`. -/
+theorem JAtZA.vaOkE {AR : A → HwRootA → Prop} {a : A} (J : JAtZA (L := L) AR Z s a σ m) {y : U64}
+    (hy : IsSlotA Z.th y) {p : U64} {sz : capability.FrameSize} {r : U64} {dev : Bool} {asid va : U64}
+    (hc : capAtA (L.mem s) y = .Frame p sz r dev true false asid va) : VaOkE va := by
+  have h := J.cv y hy
+  rw [hc] at h
+  exact h rfl rfl
 
 /-- Every slot's cap names counted objects (the extension records' `cap` fields). -/
 theorem JAtZAX.capObj {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L) AR Z s a σ m) {y : U64}
@@ -714,7 +746,8 @@ theorem JAtZAX.of_slot {AR : A → HwRootA → Prop} {a : A} (J : JAtZAX (L := L
       ksFit := by rw [H.ksb]; exact J.ksFit
       scOffD := J.scOffD
       cv := fun y hy => (hcap y hy).2.2.2
-      vs := (H.vs J.vs).of_specSlot HS HS.asid }
+      vs := (H.vs J.vs).of_specSlot HS HS.asid
+      ext := (H.ext J.ext).of_specSlot HS }
   refine ⟨J', ?_, ?_, ?_⟩
   · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h)),
       fun t ht => ?_, fun y hy p e => (hcap y hy).1 p e⟩

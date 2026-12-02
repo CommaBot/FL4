@@ -21,7 +21,7 @@ the store half of `P3/EpBufSpec`, the buffer half of `P3/EpMrs` (`setMrs_eq`) an
   with the spec's buffer otherwise; **`lookup_buf_view`**: hence `BufViewA` (FrontEndExtraA's decode-site view) at
   FL4's lookup and the spec's (`EpStateRel.bufView`, `bufViewA_none`).
 
-Hypotheses: `StateRelA`, `th t = some .tcb`, `t ∈ T`, `BufCover` (placement), alignment / `inUserFrame` of the stored
+Hypotheses: `StateRelA`, `th t = some .tcb`, `t ∈ T`, `BufCover` (placement), `BufNativeA`, alignment / `inUserFrame` of the stored
 words (case hypotheses of `setMrs_eq`, as x86). No named premise.
 -/
 import Fl4ProofsA64.P3.EpMrsA
@@ -262,10 +262,37 @@ theorem vmRightsOfA_ro {r : U64} (h : r.val = 2 ∨ r.val = 3) : Fl4SpecA64.vmRe
 theorem vmRightsOfA_rw {r : U64} (h : r.val = 3) : Fl4SpecA64.vmReadWrite ⊆ vmRightsOfA r := by
   unfold vmRightsOfA; simp [h]
 
+/-- A TCB's IPC-buffer frame cap is native. FL4 clears `is_ept` when deriving the cap for this slot. -/
+def BufNativeA (T : Set U64) (mem : U64 → U64) : Prop :=
+  ∀ t ∈ T, match capAtA mem (slotAddrA (specPtr t) (BitVec.ofNat 64 2)) with
+    | .Frame _ _ _ _ _ ept _ _ => ept = false
+    | _ => True
+
+theorem bufSlot_eqA (t : U64) : slotAddrA (specPtr t) (BitVec.ofNat 64 2) = sbWordA t := by
+  have h := tcb_slot_bufferA t
+  have h' : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok (sbWordA t) := by
+    simp [obj.Tcb.slot, lift, sbWordA]
+  exact ok_inj_ff (h.symm.trans h')
+
+/-- Keeping the two cap words of slot 2 keeps its native-frame invariant. -/
+theorem BufNativeA.frame {T : Set U64} {mem mem' : U64 → U64} (h : BufNativeA T mem)
+    (hcap : ∀ t ∈ T, mem' (sbWordA t) = mem (sbWordA t) ∧
+      mem' (core.num.U64.wrapping_add (sbWordA t) 8#u64) =
+        mem (core.num.U64.wrapping_add (sbWordA t) 8#u64)) :
+    BufNativeA T mem' := by
+  intro t ht
+  obtain ⟨h0, h8⟩ := hcap t ht
+  have hn := h t ht
+  rw [bufSlot_eqA] at hn ⊢
+  unfold capAtA at hn ⊢
+  rw [h0, h8]
+  exact hn
+
 /-- **FL4's buffer word is 0 when the spec finds no buffer** (the frame / device / rights tests of both lookups agree
 through `absCapA`). -/
-theorem lookup_buf_none {th : TypedHeapA} (s : S) (σ : Fl4SpecA64.State Unit) (hR : StateRelA th (L.mem s) σ)
-    {t : U64} (ht : th t = some .tcb) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (b : Bool) :
+theorem lookup_buf_none {th : TypedHeapA} {T : Set U64} (s : S) (σ : Fl4SpecA64.State Unit) (hR : StateRelA th (L.mem s) σ)
+    (hNative : BufNativeA T (L.mem s)) {t : U64} (ht : th t = some .tcb) (htT : t ∈ T)
+    {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (b : Bool) :
     msg.lookup_ipc_buffer st s b t ⦃ w => ipcBufOfA b x = none → w = 0#u64 ⦄ := by
   obtain ⟨x', hk', hs⟩ := hR.tcb t ht
   rw [hk] at hk'; cases hk'
@@ -288,10 +315,14 @@ theorem lookup_buf_none {th : TypedHeapA} (s : S) (σ : Fl4SpecA64.State Unit) (
     fun sz p hn => WP.spec_mono (frame_off_okA sz p wv) fun _ _ h => absurd h hn
   replace hab : absCapA (Fl4ProofsA64.P1.W7.R.ST.capA st s (slotAddrA (specPtr t) (BitVec.ofNat 64 2))) =
     x.tcbIpcframe := hab
-  generalize Fl4ProofsA64.P1.W7.R.ST.capA st s (slotAddrA (specPtr t) (BitVec.ofNat 64 2)) = c at hab ⊢
+  have hNativeT := hNative t htT
+  rw [capAtA_eq] at hNativeT
+  generalize Fl4ProofsA64.P1.W7.R.ST.capA st s (slotAddrA (specPtr t) (BitVec.ofNat 64 2)) = c at hab hNativeT ⊢
   cases c with
   | Frame p sz r dev m ept asid va =>
-    simp only [absCapA] at hab
+    have hept : ept = false := hNativeT
+    subst ept
+    simp only [absCapA, absFrameE, Bool.false_eq_true, ↓reduceIte] at hab
     cases dev with
     | true => simp only [↓reduceIte]; exact hz
     | false =>
@@ -335,10 +366,10 @@ variable {st}
 with the spec's buffer. -/
 theorem lookup_buf_full {th : TypedHeapA} {T : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : StateRelA th (L.mem s) σ) {t : U64} (ht : th t = some .tcb) (htT : t ∈ T)
-    {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (hC : BufCover st T Bf s σ) (b : Bool) :
+    {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (hC : BufCover st T Bf s σ) (hNative : BufNativeA T (L.mem s)) (b : Bool) :
     msg.lookup_ipc_buffer st s b t ⦃ w => (w = 0#u64 ↔ ipcBufOfA b x = none) ∧
       ∀ sb, ipcBufOfA b x = some sb → (w, sb) ∈ Bf ⦄ := by
-  obtain ⟨w, hw, hP⟩ := spec_existsA (lookup_buf_none (L := L) s σ hR ht hk b)
+  obtain ⟨w, hw, hP⟩ := spec_existsA (lookup_buf_none s σ hR hNative ht htT hk b)
   rw [hw, WP.spec_ok]
   cases ho : ipcBufOfA b x with
   | none => exact ⟨⟨fun _ => rfl, fun _ => hP ho⟩, fun _ h => by cases h⟩
@@ -351,9 +382,9 @@ of a TCB of `T` and the spec's (`lookupIpcBuffer_eqA`). -/
 theorem lookup_buf_view {th : TypedHeapA} {T E R : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : StateRelA th (L.mem s) σ) (hE : EpStateRel T E R Bf (L.mem s) σ) {t : U64}
     (ht : th t = some .tcb) (htT : t ∈ T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
-    (hC : BufCover st T Bf s σ) (b : Bool) :
+    (hC : BufCover st T Bf s σ) (hNative : BufNativeA T (L.mem s)) (b : Bool) :
     msg.lookup_ipc_buffer st s b t ⦃ w => BufViewA (L.mem s) σ.machineState.underlyingMemory w (ipcBufOfA b x) ⦄ := by
-  refine WP.spec_mono (lookup_buf_full s σ hR ht htT hk hC b) fun w ⟨hz, hm⟩ => ?_
+  refine WP.spec_mono (lookup_buf_full s σ hR ht htT hk hC hNative b) fun w ⟨hz, hm⟩ => ?_
   cases ho : ipcBufOfA b x with
   | none => rw [hz.2 ho]; exact bufViewA_none _ _
   | some sb => exact hE.bufView (hm sb ho) (fun e => by have := hz.1 e; rw [ho] at this; cases this)

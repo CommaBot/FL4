@@ -313,6 +313,7 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     all_goals exact absurd hp (Set.notMem_empty _)
   cv := w1_cvA hL hK P
   vs := w1_vsRelA P
+  ext := ExtVsRelA.empty _ _ _ _ _
 
 /-! ## The extension records at `w1` -/
 
@@ -509,7 +510,7 @@ theorem w1_slotApA : SlotApA (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) (bL.
     (Fl4ProofsA64.P2.BootSysA.w1_slotAp (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).2.1,
     (Fl4ProofsA64.P2.BootSysA.w1_slotAp (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).2.2.1,
     (Fl4ProofsA64.P2.BootSysA.w1_slotAp (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).2.2.2,
-    w1_vsApA P⟩
+    w1_vsApA P, fun _ hb => (extFoot_emptyE hb).elim⟩
 
 include P in
 /-- The relation's pools are A64-Boot gen 7's pool set (`JEntA.pp`). -/

@@ -71,6 +71,12 @@ VsRelA`** (`P3/VsRelA`) is a field (x86: `VsRel` / `PtRel` inside `JAtZ`), so `J
 and every leaf keeps it through `FootNA.vs` / `SpecGlobA.asid` (`P3/FrameA`). `HwTieA` stays a flat predicate
 beside `JAtZA` (`P3/VsTieA`, `s2` a parameter).
 
+**Gen 18 (ruling 18:13Z item 4): the `ext` component.** `XSetsA` gains the Stage-2 ghosts `T2` / `Sh2`, and
+**`JAtZA.ext : ExtVsRelA`** (`P3/ExtVsDefA`, the merged ExtVsA relation with `wlo`) is a field beside `vs`; every
+leaf keeps it through `FootNA.ext` / `SlotApA.ext` (its words are no slot or TCB words) and `ExtVsRelA.of_spec`
+(no slot-only or TCB-state spec step touches a root or a page table). `VaOkE` for mapped plain frame caps (ExtVsA
+gen 3's `hVa`) is `CapValidA`'s frame arm, so `cv` carries it (`JAtZA.vaOkE`, `P3/FrameA`).
+
 FL4-only invariants (A64 P1's `BXI`, `EntryInvA`, `SysL`) are not repeated here (ruling item 5): they stay beside
 `JAtZA` and are combined at entry level as `SysInvA ∧ JAtZAX` (`P3/EntryA`).
 
@@ -79,6 +85,7 @@ changed.
 -/
 import Fl4ProofsA64.P3.StateRelA
 import Fl4ProofsA64.P3.VsRelA
+import Fl4ProofsA64.P3.ExtVsDefA
 import Fl4ProofsA64.P1.QueueSchedStep
 import Fl4ProofsA64.P1.QueueSchedInv
 import Fl4ProofsA64.P1.QueueCancel
@@ -127,6 +134,11 @@ structure XSetsA where
   S1 : Set U64
   /-- (gen 12) Their depths (0 = a root, 3 = the last level; A64 P1's `Lv`). -/
   Lv : U64 → Nat
+  /-- (gen 18, ruling 18:13Z item 4) The Stage-2 page tables `ExtVsRelA` relates (the `Cap::PageTable`s mapped below
+  a Stage-2 root; ExtVsA gen 1's ghost `T2`). -/
+  T2 : Set U64
+  /-- (gen 18) The shift of the addresses an entry of a Stage-2 table maps (ExtVsA gen 1's ghost `Sh2`). -/
+  Sh2 : U64 → Nat
 
 /-! ## The scheduler relation -/
 
@@ -353,6 +365,12 @@ structure JAtZA (AR : A → HwRootA → Prop) (Z : XSetsA) (s : S) (a : A)
   `PtRel` inside x86's `JAtZ`): FL4's ASID table, pools `Z.Pp`, Stage-1 tables `Z.S1` (depths `Z.Lv`) and the high
   windows `Z.Y` against the spec's ASID table, `ASIDPool` / `PageTable` objects and `ext (highVSpace _)` windows. -/
   vs : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s) (L.ksb s) σ
+  /-- (gen 18, ruling 18:13Z item 4) **The Stage-2 / high-window relation** (`P3/ExtVsDefA`, ExtVsA gens 1–3; x86
+  `EptRel` inside `VmEptState`): FL4's Stage-2 roots `Z.X`, Stage-2 tables `Z.T2` (shifts `Z.Sh2`) and the high
+  windows' level-0 entries (511 the table descriptor of the level-1 table, `wl0`; 0..255 zero, `wlo`) against the
+  spec's `stage2Root` objects and normal `PageTable`s. The address half of the integration (`VaOkE` for every mapped
+  plain frame cap) is `cv` (`CapValidA`'s frame arm). -/
+  ext : ExtVsRelA Z.Pp Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s) σ
 
 /-! ## The extension records -/
 

@@ -317,7 +317,7 @@ with its payload in the leaf module `Ext/ArchTypes` (which imports only
 
 | port type (l4v) | hook | payload (`Ext/ArchTypes`) |
 |---|---|---|
-| `ArchCap` (`arch_cap`) | `ext (c : ExtArchCap)` | `stage2VSpaceCap obj mapData`, `highVSpaceCap obj mapData` (FL4 `Cap::Ept { level: 0 }`, `Cap::HighVSpace`) |
+| `ArchCap` (`arch_cap`) | `ext (c : ExtArchCap)` | `stage2VSpaceCap obj mapData`, `highVSpaceCap obj mapData` (FL4 `Cap::Ept { level: 0 }`, `Cap::HighVSpace`), `stage2FrameCap obj rights size isDevice mapData` (generation 6: FL4 `Cap::Frame { is_ept: true }`) |
 | `ArchKernelObj` (`arch_kernel_obj`) | `ext (o : ExtArchObj PTE)` | `stage2Root` (1024 top entries), `highVSpace` (its level-1 table) |
 | `AObjectType` (`aobject_type`) | `ext (t : ExtAObjectType)` | FL4's object types 13 and 14 |
 | `AAType` (`aa_type`) | `ext (t : ExtAAType)` | `aStage2Root`, `aHighVSpace` (generation 5) |
@@ -341,9 +341,53 @@ non-`ext` value. The `ext` arms, each marked `FL4 hook` in the source:
 | `tcb_cnode_map` | slots 5 and 6 map to the two caps | the slots exist in FL4's TCB CNode (so they hold CDT caps and are deleted with the TCB) |
 | `set_cap` (CSpaceAcc_A) | writes slots 5 and 6 | as above; l4v's `fail` for other indices unchanged |
 | `finalise_cap` of a final thread cap (CSpace_A) | `Zombie r None 7` (`fl4TcbSlotCount`; l4v 5) | the zombie must clear all seven slots |
-| `arch_derive_cap` | assigned: the cap; unassigned: `IllegalOperation` | no l4v case; FL4 `derive_cap`, l4v's rule for page tables |
-| `arch_same_region_as` | same kind and object (`ExtArchCap.sameObject`) | no l4v case; FL4 `same_region_as`; `same_aobject_as` falls through to it |
+| `arch_derive_cap` | root assigned: the cap; root unassigned: `IllegalOperation`; Stage-2 frame: the unmapped plain `FrameCap` (`ExtArchCap.deriveWith`) | no l4v case; FL4 `derive_cap` (`objects.rs:234`: a `Frame` becomes `mapped: false, is_ept: false`), l4v's rule for page tables |
+| `arch_same_region_as` | root: same kind and object (`ExtArchCap.sameObject`); Stage-2 frame: l4v's frame region rule against any frame (`ExtArchCap.sameRegionWith`, `frameInRegion`) | no l4v case; FL4 `same_region_as` (`Frame` with `Frame`, whatever `is_ept`) |
 | `arch_decode_invocation` | the monad's failure | no l4v case; `Ext/Invocation` decodes FL4's caps |
+
+**The frame hooks (generation 6, Architect's ruling (b′) of A64-P3 ExtVsA gen 2).**
+FL4's frame cap carries `is_ept` (`capability.rs:61`, set by `ept::map_frame`,
+`ept.rs:283`); l4v's `FrameCap` has no such field and, unlike the x86 port
+(whose `.vmEptMap` is a value of l4v's own map-type field), no in-port place
+for one. A frame mapped in a Stage-2 VSpace is therefore the cap
+`ExtArchCap.stage2FrameCap`, and the `ext` arms of l4v's frame functions treat
+it as the frame FL4 sees. Each is one line delegating to `Ext/ArchTypes`; no
+l4v constructor and no non-`ext` arm changed:
+
+| function (l4v) | file | `ext` arm (FL4 source) |
+|---|---|---|
+| `is_FrameCap` | `AARCH64/VSpace` | `e.isFrame` (a Stage-2 frame is a frame) |
+| `acap_rights`, `acap_fsize`, `acap_is_device`, `acap_map_data` | `AARCH64/Structs` | `e.rights`, `e.fsize`, `e.acapIsDevice`, `e.frameMapData` (the frame's fields; a root keeps l4v's `undefined`) |
+| `update_map_data` | `AARCH64/Structs` | `.ext (e.updateMapData m)` (a Stage-2 frame keeps its kind; a root `undefined`) |
+| `arch_cap_is_device` | `AARCH64/Structs` | `e.isDevice` (FL4 `is_device`; a root `false`) |
+| `acap_rights_update` | `AARCH64/Structs` | `.ext (e.rightsUpdate R)` (FL4 `mask_cap_rights`, `capability.rs:374`, masks a frame's rights whatever `is_ept`: `validate_vm_rights`) |
+| `arch_derive_cap` | `AARCH64/VSpace` | `e.deriveWith …` (above) |
+| `arch_same_region_as` | `AARCH64/VSpace` | `e.sameRegionWith c'.isFrameCap c'.acapObj c'.acapFsize (root rule)` (FL4 `same_region_as`, `objects.rs:109`) |
+| `same_aobject_as` | `AARCH64/VSpace` | `e.sameAobjectWith c'.isFrameCap c'.acapObj c'.acapFsize (arch_cap_is_device c') (arch_same_region_as)` (FL4 `same_object_as`, `objects.rs:147`: same address, size and device flag) |
+
+`arch_obj_size` of a Stage-2 frame is `pageBitsForSize` (`ExtArchCap.objSize`).
+`Ext/*` dispatches on the cap's kind as FL4 on `is_ept`: `decodeS2PageMap`
+gives a `stage2FrameCap` when the rights mask leaves rights (else the
+unmapped plain frame, FL4's `e == 0`) and refuses a plain frame mapped
+elsewhere (`InvalidCapability 1`); `fl4FinaliseCap` unmaps a Stage-2 frame
+cap with `extUnmapPage .stage2` only, a plain frame cap with `extUnmapPage
+.high` when its ASID names a high window, nothing when it names a Stage-2
+root, l4v's `unmap_page` otherwise; `ARMPageUnmap` (`performExtVSpace`), the
+cache labels (`decodeExtPageFlush`) and `ARMPageTestAndClearAccessed`
+(`decodeExtTestAndClearAccessed`) likewise; the other labels on a Stage-2
+frame cap are l4v's on its plain view (`Ext/Invocation`). One l4v arm keeps
+its value against a Stage-2 frame: `same_aobject_as (FrameCap …) (ext …)`
+falls through l4v's `_` arm to the frame region rule (FL4: same address,
+size and device), so two caps to different-size frames, one inside the
+other, are the same object only with the plain frame first.
+
+**The high-window guard** (generation 6, the same ruling): FL4 walks a
+frame's address in an `ArmHighVSpace` from the window's level-0 table, the
+model from its level-1 table (`ExtRootKind.high.geom` reads bits 12..38
+only). `extVaOk k va` (`k ≠ .high` or level-0 index `HIGH_L0_INDEX` = 511)
+guards `extUnmapPage` and the high-window `extMappedEntry` lookups of
+`decodeExtPageFlush` / `decodeExtTestAndClearAccessed`: at another index the
+model finds nothing, as FL4 (whose level-0 entries 0..255 are zero).
 
 Every other match on these types has an l4v "other" case, which the `ext`
 value takes (e.g. `arch_finalise_cap`: `(NullCap, NullCap)`, whose FL4
@@ -368,16 +412,50 @@ TS_RUNNING_VM`; the x86 port's `Fl4Spec/Ipc.lean` has the same line). On
 every non-`ext` state it is l4v's `is_valid_timeout_handler` (the added
 `get_thread_state` of the current thread only reads).
 
+### Two FL4 hooks (generation 7, Architect's ruling of A64-P3 S3 gen 18)
+
+Two one-line `-- FL4 hook` lines, each identical to l4v on every l4v state
+that has no FL4 object:
+
+- **`userVtop`** (`Machine.lean`, `Machine_A.user_vtop`) is
+  **`fl4UserVtop`** (`Ext/UserTop`, a leaf module `Machine.lean` imports):
+  FL4's `fl4_abi::consts::USER_TOP = 0x0000_7fff_ffff_ffff` (2^47 - 1,
+  `crates/fl4-abi/src/consts.rs:126-129`, "AArch64 without EL2 has the same
+  value"), not l4v's hypervisor-mode `pptrUserTop` (`mask 44`). l4v's
+  `decode_fr_inv_map` (`vtop > user_vtop`) and `decode_pt_inv_map`
+  (`user_vtop < vaddr`) then reject exactly what FL4's `decode_page_map`
+  (`vspace.rs` 771, `last > USER_TOP`) and `decode_page_table` (1131,
+  `vaddr > USER_TOP`) reject. (Generation 8, third hook, Architect's ruling
+  of A64-P3 S3 gen 19: `decode_vs_inv_flush`'s `end > pptrUserTop`, which l4v
+  states with `pptrUserTop` directly, reads `userVtop` (`Decode.lean`, one
+  `-- FL4 hook` line), as FL4's `vspace.rs` 933 compares with `USER_TOP`.)
+  This is a difference in value, not in shape: FL4's AArch64 kernel runs at
+  EL1 with a 48-bit Stage-1 user half, l4v's AARCH64 at EL2.
+- **`findVspaceForAsid`** (`AARCH64/VSpace.lean`,
+  `ArchVSpace_A.find_vspace_for_asid`) hides FL4's roots: the pool entry's
+  root is dropped (`InvalidRoot`) when it is a Stage-2 root or an
+  `ArmHighVSpace` (an `ext` object), as FL4's `find_asid` answers
+  `FailedLookup false InvalidRoot` for a `ROOT_S2` / `ROOT_HIGH` tag. So a
+  stale Stage-1 cap whose ASID now names an FL4 root fails as in FL4
+  (`check_vspace`, `unmap_page`, `unmap_page_table`, `set_vm_root`), not
+  with `InvalidCapability` or a walk of the FL4 root. The ruling named
+  `vspace_for_asid`; the hook sits one function later because
+  `Ext/Stage2.asidRootKind` reads `vspace_for_asid` to find FL4's roots.
+  FL4's own lookups use **`findAnyRootForAsid`** (`Ext/Stage2`, l4v's
+  `find_vspace_for_asid` body, FL4's `find_asid_raw`): `findExtRoot` calls
+  it instead of `findVspaceForAsid`.
+
 ## Ext boundary
 
 `Fl4SpecA64/Ext/` holds FL4's differences, modelled on FL4's AArch64 Rust
 (`crates/fl4-core/src/arch/aarch64`, `crates/fl4-core/src/*.rs`) as the x86
 port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
-`Ext/ArchTypes` (the hook's payloads).
+`Ext/ArchTypes` (the hook's payloads) and (generation 7) `Ext/UserTop`.
 
 | module | what it is | x86 counterpart |
 |---|---|---|
 | `Ext/ArchTypes` | the `ext` hook's payloads (above) | `Ext/VirtObj` |
+| `Ext/UserTop` | (generation 7) FL4's `USER_TOP`, `fl4UserVtop` (the `userVtop` hook, above) | none |
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
@@ -431,11 +509,12 @@ maintenance of FL4's roots, break-before-make, SMP remote stalls, the
 
 Known differences from FL4 left for P3:
 
-1. **A frame's `is_ept`** is not a field of l4v's frame cap; the model
-   reads the kind of the root its ASID names (`extKindOfAsid`). They
-   differ only for a cap whose ASID was deleted and reassigned to a root
-   of another kind (FL4 then unmaps nothing; the model unmaps a frame at
-   the same address in the new root only if it maps this very frame).
+1. (Closed in generation 6.) **A frame's `is_ept`** was not modelled (the
+   model read the kind of the root its ASID names, `extKindOfAsid`, which
+   differed for a cap whose ASID was deleted and reassigned to a root of
+   another kind, and for a high-window alias outside `HIGH_L0_INDEX`). It
+   is now the cap `stage2FrameCap` with the frame hooks, and the
+   high-window guard `extVaOk` (above, "The frame hooks").
 2. **`SLOT_EPT`** (FL4's sixth TCB slot) is null on AArch64: only the
    x86-only `TCBSetEPTRoot` writes it; a guest's Stage-2 root is its
    VSpace, slot 1.

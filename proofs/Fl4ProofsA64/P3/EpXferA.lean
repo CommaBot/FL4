@@ -410,6 +410,7 @@ user context only. -/
 theorem do_ipc_transfer_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64}
     (hPl : PlaceA th kb) (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     {snd rcv : U64} (hs : snd ∈ T) (hr : rcv ∈ T) (hne : snd ≠ rcv) (hts : th snd = some .tcb)
     (htr : th rcv = some .tcb) {xs xr : Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs))
     (hkr : σ.kheap (specPtr rcv) = some (.tcb xr)) (hf : xs.tcbFault = none)
@@ -430,13 +431,13 @@ theorem do_ipc_transfer_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E 
   have hwmi : (L.mem s (regWA snd layout.reg.MSG_INFO)).bv = xs.tcbArch.tcbContext.userRegs msg_info_register := by
     rw [← regIdxA_msgInfo]; exact hxs.regs _
   unfold ipc.do_ipc_transfer
-  refine WP.spec_bind (lookup_buf_full s σ hSt htr hr hkr hC true) ?_
+  refine WP.spec_bind (lookup_buf_full s σ hSt htr hr hkr hC hNative true) ?_
   rintro rbw ⟨hrw0, hrwB⟩
   step with obj.Tcb.fault_type.spec as ⟨ft, hft⟩
   have hft0 : ft = fl4_abi.consts.fault.NullFault := by
     rw [hft, hxs.fault0.2 hf]; unfold fl4_abi.consts.fault.NullFault; rfl
   rw [if_pos hft0]
-  refine WP.spec_bind (lookup_buf_full s σ hSt hts hs hks hC false) ?_
+  refine WP.spec_bind (lookup_buf_full s σ hSt hts hs hks hC hNative false) ?_
   rintro sw ⟨hsw0, hswB⟩
   unfold ipc.do_normal_transfer
   refine WP.spec_bind (msg_info_specA (L := L) s snd) ?_

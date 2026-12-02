@@ -161,6 +161,13 @@ theorem footN_offA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U A
       have e := field_val (q.tcbs t ht) (K := K) (by omega)
       rcases h2 t ht with h | h <;> omega
     · exact h1 hi
+  | ext w hw' =>
+    obtain ⟨h1, h2⟩ := E.ap.ext _ hw'
+    rcases hw with hl | ⟨hi, -⟩
+    · obtain ⟨t, ht, K, hK, rfl⟩ := hl
+      have e := field_val (q.tcbs t ht) (K := K) (by omega)
+      rcases h2 t ht with h | h <;> omega
+    · exact h1 hi
 
 set_option maxHeartbeats 1000000 in
 /-- **`empty_slot`'s write set with a `Null` cleanup** (module docstring; A64 P1's `cdt.empty_slot.os`, the slot's

@@ -30,6 +30,12 @@ The twins of x86's `unmap_page_rel` (`P3/VsFrameUnmapRel`) and `unmap_page_table
   (`pt_lookup_from_levelA`) ↔ `pt_lookup_from_level max_pt_level`; the zero write ↔ `store_pte (level_type level)
   … InvalidPTE`; the clean and `invalidate_tlb_by_asid` machine-only.
 
+**S3 gen 18.** `SpecOkA` takes the start state and adds `KeepTbA Tb σ x.2` (l4v's outcome changes no object
+outside the Stage-1 tables `Tb`; from `write_storePteA` / `write_clearPteA`'s new conclusion), which
+`P3/ExtVsRelA`'s `UnmapRelA.extE` uses to carry `ExtVsRelA` across both unmaps. `findVs_runA` takes
+`rootKindAt σ r = .stage1` (the spec's `find_vspace_for_asid` hook hides FL4's roots; at both call sites from
+`hS1`). Statements of `unmap_pageA` / `unmap_page_tableA` unchanged.
+
 Lemma hypotheses (not premises): `hK` (the kernel-state base is aligned), `hT` (no table word is an ASID-table
 word: the ASID-table / `kb` boundary of gen 4's ruling, A64 P1's `HeapOK` at integration), `hX` (`Stage2CoreA.obj`,
 as `find_asid_findA`), `hS1` (the branch restriction). No named premise; no `Fl4SpecA64` edit.
@@ -226,13 +232,21 @@ theorem tail_okA (m₁ m₂ : Fl4Spec.NonDet (Fl4SpecA64.State Unit) Unit) (h₁
 
 /-! ## l4v's `find_vspace_for_asid` and `get_pte` at one state -/
 
+/-- (S3 gen 18: the root is a Stage-1 root, `hx`: the spec's `find_vspace_for_asid` hook hides FL4's roots) -/
 theorem findVs_runA {σ : Fl4SpecA64.State Unit} {a : Fl4SpecA64.Asid} {r : Fl4SpecA64.ObjRef}
-    (h : Fl4SpecA64.vspaceForAsid a σ = some r) :
+    (h : Fl4SpecA64.vspaceForAsid a σ = some r) (hx : Fl4SpecA64.rootKindAt σ r = .stage1) :
     (Fl4SpecA64.findVspaceForAsid (Z := Unit) a).run σ = ({(.ok r, σ)}, False) := by
   unfold Fl4SpecA64.findVspaceForAsid
   rw [runA_bind_ok (liftE_runA (show Fl4Spec.NonDet.gets (Fl4SpecA64.vspaceForAsid (Z := Unit) a) σ =
     ({(Fl4SpecA64.vspaceForAsid a σ, σ)}, False) from rfl)), h]
-  rfl
+  refine (runA_bind_ok (liftE_runA (m := Fl4Spec.NonDet.gets _) rfl) _).trans ?_
+  unfold Fl4SpecA64.rootKindAt Fl4SpecA64.extObjAt at hx
+  simp only [Option.filter_some]
+  split
+  · rename_i o heq
+    rw [heq] at hx
+    cases o <;> simp at hx
+  · rfl
 
 theorem findVs_noneA {σ : Fl4SpecA64.State Unit} {a : Fl4SpecA64.Asid}
     (h : Fl4SpecA64.vspaceForAsid a σ = none) :
@@ -240,6 +254,7 @@ theorem findVs_noneA {σ : Fl4SpecA64.State Unit} {a : Fl4SpecA64.Asid}
   unfold Fl4SpecA64.findVspaceForAsid
   rw [runA_bind_ok (liftE_runA (show Fl4Spec.NonDet.gets (Fl4SpecA64.vspaceForAsid (Z := Unit) a) σ =
     ({(Fl4SpecA64.vspaceForAsid a σ, σ)}, False) from rfl)), h]
+  refine (runA_bind_ok (liftE_runA (m := Fl4Spec.NonDet.gets _) rfl) _).trans ?_
   rfl
 
 theorem getPte_runA {σ : Fl4SpecA64.State Unit} {ptT : Fl4SpecA64.PtType} {q : Fl4SpecA64.ObjRef}
@@ -443,10 +458,15 @@ end
 
 /-! ## The refinements -/
 
+/-- (S3 gen 18) **Only Stage-1 tables changed**: every object not named by a table of `Tb` is kept (what the
+Stage-2 relation `ExtVsRelA` needs across l4v's Stage-1 unmaps, `P3/ExtVsRelA` `UnmapRelA.extE`). -/
+def KeepTbA (Tb : Set U64) (σ σ' : Fl4SpecA64.State Unit) : Prop :=
+  ∀ q, (∀ p ∈ Tb, q ≠ specPtr p) → σ'.kheap q = σ.kheap q
+
 /-- **l4v's side of an unmap that wrote** (module docstring): no failure, an outcome, every outcome related. -/
 def SpecOkA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (mem : U64 → U64) (ksb : U64)
-    (W : Set (Unit × Fl4SpecA64.State Unit) × Prop) : Prop :=
-  ¬ W.2 ∧ (∃ x, x ∈ W.1) ∧ ∀ x ∈ W.1, VsRelA Pp Tb Lv X Y mem ksb x.2
+    (σ0 : Fl4SpecA64.State Unit) (W : Set (Unit × Fl4SpecA64.State Unit) × Prop) : Prop :=
+  ¬ W.2 ∧ (∃ x, x ∈ W.1) ∧ ∀ x ∈ W.1, VsRelA Pp Tb Lv X Y mem ksb x.2 ∧ KeepTbA Tb σ0 x.2
 
 /-- **The post of both unmaps** (module docstring). -/
 def UnmapRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (σ : Fl4SpecA64.State Unit) {S A : Type}
@@ -455,18 +475,23 @@ def UnmapRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (σ : Fl4Spec
   (r = ok (s, a) ∧ W = ({((), σ)}, False)) ∨
     ∃ slot, (∃ p ∈ Tb, ∃ i : U64, i.val < 512 ∧ slot = peAF p i) ∧
       r = (do let a1 ← fl; ok (L.wr s slot 0#u64, a1)) ∧
-      SpecOkA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) W
+      SpecOkA Pp Tb Lv X Y (L.mem (L.wr s slot 0#u64)) (L.ksb (L.wr s slot 0#u64)) σ W
 
 theorem specOk_msA {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
-    {σ1 : Fl4SpecA64.State Unit} (R1 : VsRelA Pp Tb Lv X Y mem ksb σ1)
-    {m : Fl4Spec.NonDet (Fl4SpecA64.State Unit) Unit} (h : NdOkA MsA m) : SpecOkA Pp Tb Lv X Y mem ksb (m σ1) := by
+    {σ0 σ1 : Fl4SpecA64.State Unit} (R1 : VsRelA Pp Tb Lv X Y mem ksb σ1) (hk : KeepTbA Tb σ0 σ1)
+    {m : Fl4Spec.NonDet (Fl4SpecA64.State Unit) Unit} (h : NdOkA MsA m) : SpecOkA Pp Tb Lv X Y mem ksb σ0 (m σ1) := by
   obtain ⟨h1, h2, h3⟩ := h σ1
   refine ⟨h1, h2, fun x hx => ?_⟩
   obtain ⟨ms, e⟩ := h3 x hx
   rcases x with ⟨u, σx⟩
   simp only at e
   subst e
-  exact R1.of_spec rfl fun _ _ => rfl
+  exact ⟨R1.of_spec rfl fun _ _ => rfl, hk⟩
+
+/-- A store into the table `p ∈ Tb` keeps every object outside `Tb`. -/
+theorem keepTb_ofA {Tb : Set U64} {σ σ1 : Fl4SpecA64.State Unit} {p : U64} (hp : p ∈ Tb)
+    (h : ∀ q, q ≠ specPtr p → σ1.kheap q = σ.kheap q) : KeepTbA Tb σ σ1 :=
+  fun q hq => h q (hq p hp)
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -494,7 +519,7 @@ theorem unmap_pageA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     obtain ⟨lu, hlu, p, hp, l, hl3, hsh, hlv, hsl, -, hL⟩ := spec_ex_fd (lookup_pt_slotA R hwT hw0 vaddr)
     rw [hlu, bind_ok, page_shift_eqA, bind_ok]
     rw [catch_stepA (a := specPtr w) (s' := σ) ?_]; rotate_left
-    · exact findVs_runA hvs
+    · exact findVs_runA hvs (hS1 _ hvs)
     try dsimp only
     rw [catch_stepA (a := (lvA l, specPtr lu.slot)) (s' := σ) ?_]; rotate_left
     · exact liftE_runA (getsThe_runA hL)
@@ -541,7 +566,7 @@ theorem unmap_pageA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     rw [if_neg (by rw [hq, bne_self_eq_false]; exact Bool.false_ne_true),
       catch_stepA (unlessE_posA (hm.2 ⟨hb, hq⟩) _ σ)]
     try dsimp only
-    obtain ⟨hwr, σ1, hst, R1⟩ := write_clearPteA R hp hidx (hT p hp _ hidx) hK
+    obtain ⟨hwr, σ1, hst, R1, hk1⟩ := write_clearPteA R hp hidx (hT p hp _ hidx) hK
     rw [← hsl] at hwr hst R1
     have hty' : Fl4SpecA64.levelType (lvA l) = ptTyA (Lv p) := by rw [levelType_lvA hl3]; congr 1; omega
     rw [← hty'] at hst
@@ -550,8 +575,8 @@ theorem unmap_pageA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
     rw [hwr, bind_ok]
     try dsimp only
     right
-    refine ⟨lu.slot, ⟨p, hp, _, hidx, hsl⟩, ?_, specOk_msA R1 (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _))
-      (invTlbVa_okA _ _))⟩
+    refine ⟨lu.slot, ⟨p, hp, _, hidx, hsl⟩, ?_, specOk_msA R1 (keepTb_ofA hp hk1)
+      (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlbVa_okA _ _))⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
   · rw [unmap_root_errA hr, bind_ok, catch_bind_errA (findVs_noneA hrel)]
     exact Or.inl ⟨rfl, rfl⟩
@@ -585,7 +610,7 @@ theorem unmap_page_tableA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       (Std.bind (vspace.unmap_page_table_loop st s vaddr pt w vspace.TOP_LEVEL_SHIFT 0#u64) _) _
     rw [hfd, bind_ok]
     rw [catch_stepA (a := specPtr w) (s' := σ) ?_]; rotate_left
-    · exact findVs_runA hvs
+    · exact findVs_runA hvs (hS1 _ hvs)
     try dsimp only
     cases fd with
     | none =>
@@ -596,7 +621,7 @@ theorem unmap_page_tableA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       rw [catch_stepA hW]
       try dsimp only
       have hidx := idxA_lt vaddr sh
-      obtain ⟨hwr, σ1, hst, R1⟩ := write_clearPteA R hp hidx (hT p hp _ hidx) hK
+      obtain ⟨hwr, σ1, hst, R1, hk1⟩ := write_clearPteA R hp hidx (hT p hp _ hidx) hK
       rw [← hsl] at hwr hst R1
       have hty' : Fl4SpecA64.levelType (lvA l) = ptTyA (Lv p) := by rw [levelType_lvA hl3]; congr 1; omega
       rw [← hty'] at hst
@@ -605,8 +630,8 @@ theorem unmap_page_tableA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       rw [hwr, bind_ok]
       try dsimp only
       right
-      exact ⟨slot, ⟨p, hp, _, hidx, hsl⟩, rfl, specOk_msA R1 (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _))
-        (invTlb_okA _))⟩
+      exact ⟨slot, ⟨p, hp, _, hidx, hsl⟩, rfl, specOk_msA R1 (keepTb_ofA hp hk1)
+        (tail_okA _ _ (doMachineOp_okA (machineOpLift_okA _)) (invTlb_okA _))⟩
   · exact Or.inl ⟨rfl, by rw [catch_bind_errA (findVs_noneA hrel)]; rfl⟩
 
 end

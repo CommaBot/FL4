@@ -500,9 +500,9 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
     have hAd : AbsSlotA Z.th dsl := ⟨pd, hpd1, Or.inl hpd⟩
     obtain ⟨_, hsca, -⟩ := hR.slot_capA hps1 hps
     obtain ⟨_, hpca, -⟩ := hR.slot_capA hpl1 hpl
-    obtain ⟨ns, hns, hnsw, hnsa, hnse, -, -, hnssh⟩ :=
+    obtain ⟨ns, hns, hnsw, hnsa, hnse, hnsv, -, hnssh⟩ :=
       update_relA true a5 (capA st s (cslotAddrA sl)) hsca.1 (CapRt.decodeF_encWf _ _)
-    obtain ⟨np, hnp, hnpw, hnpa, hnpe, -, -, hnpsh⟩ :=
+    obtain ⟨np, hnp, hnpw, hnpa, hnpe, hnpv, -, hnpsh⟩ :=
       update_relA true a2 (capA st s (cslotAddrA pl)) hpca.1 (CapRt.decodeF_encWf _ _)
     have hfin := rotFin_runA a2.bv a5.bv dsl sl pl (absCapA (capA st s (cslotAddrA sl)))
       (absCapA (capA st s (cslotAddrA pl))) σ
@@ -563,8 +563,8 @@ theorem decode_rotate_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a
     have halp : UA np (capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA pl)) := by
       rw [hpc2]
       exact UA.of_shapeA (hnpsh hnpn) (fun hu => ut_of_absA (hnpsh hnpn) hu (update_utA hu hnpa))
-    have hos : CapObjOkA Z ns := (E2.j.capObj hsS).of_shapeA hshs
-    have hop : CapObjOkA Z np := (E2.j.capObj hpS).of_shapeA hshp
+    have hos : CapObjOkA Z ns := (E2.j.capObj hsS).of_shapeA hshs fun h => hnsv Z.th (by rw [← hsc2]; exact h)
+    have hop : CapObjOkA Z np := (E2.j.capObj hpS).of_shapeA hshp fun h => hnpv Z.th (by rw [← hpc2]; exact h)
     have hofs : NodeOffA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) ns :=
       (NodeOffA.of_ctOff (E2.sys.sysl.ct _ hsO)).of_shapeA hshs
     have hofp : NodeOffA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) np :=

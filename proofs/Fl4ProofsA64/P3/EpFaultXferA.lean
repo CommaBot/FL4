@@ -265,6 +265,7 @@ receivers): its `do_fault_transfer` branch. -/
 theorem do_ipc_transfer_faultA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {th : TypedHeapA}
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     {snd rcv : U64} (hs : snd ∈ T) (hr : rcv ∈ T) (hne : snd ≠ rcv) (htr : th rcv = some .tcb)
     {xs xr : Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs)) (hkr : σ.kheap (specPtr rcv) = some (.tcb xr))
     {f : Fault} (hf : xs.tcbFault = some f) (hok : FaultOKA (L := L) s snd (ipcBufOfA true xr) xs f)
@@ -279,7 +280,7 @@ theorem do_ipc_transfer_faultA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T 
     unfold doIpcTransfer
     rw [nd_bind_one (lookupIpcBuffer_eqA hkr true), nd_bind_one (threadGet_eq _ hks), hf]
   unfold ipc.do_ipc_transfer
-  refine WP.spec_bind (lookup_buf_full s σ hSt htr hr hkr hC true) ?_
+  refine WP.spec_bind (lookup_buf_full s σ hSt htr hr hkr hC hNative true) ?_
   rintro rbw ⟨hrw0, hrwB⟩
   step with obj.Tcb.fault_type.spec as ⟨ft, hft⟩
   have hft0 : ¬ ft = fl4_abi.consts.fault.NullFault := by
@@ -298,6 +299,7 @@ sender without fault, `do_ipc_transfer_faultA` for a faulted one). -/
 theorem do_ipc_transfer_anyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64}
     (hPl : PlaceA th kb) (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     {snd rcv : U64} (hs : snd ∈ T) (hr : rcv ∈ T) (hne : snd ≠ rcv) (hts : th snd = some .tcb)
     (htr : th rcv = some .tcb) {xs xr : Tcb} (hks : σ.kheap (specPtr snd) = some (.tcb xs))
     (hkr : σ.kheap (specPtr rcv) = some (.tcb xr))
@@ -312,9 +314,9 @@ theorem do_ipc_transfer_anyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E 
       doIpcTransfer (Z := Unit) (specPtr snd) epo badge.bv grant (specPtr rcv) σ = ({((), σ')}, False) ∧
       XferPostA (L := L) T E R Bf SR s σ rcv xr s' σ' ⦄ := by
   rcases hcase with ⟨hf, hcaps⟩ | ⟨f, hf, hok⟩
-  · exact do_ipc_transfer_relA hO hP hPl s a σ hR hSR hSt hV hC hs hr hne hts htr hks hkr hf hu hoff ep badge grant
+  · exact do_ipc_transfer_relA hO hP hPl s a σ hR hSR hSt hV hC hNative hs hr hne hts htr hks hkr hf hu hoff ep badge grant
       hcaps epo
-  · exact do_ipc_transfer_faultA hO hP s a σ hR hSR hSt hC hs hr hne htr hks hkr hf hok hu ep badge grant epo
+  · exact do_ipc_transfer_faultA hO hP s a σ hR hSR hSt hC hNative hs hr hne htr hks hkr hf hok hu ep badge grant epo
 
 end Fl4
 

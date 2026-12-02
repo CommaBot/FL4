@@ -228,6 +228,12 @@ theorem ibSame_ewA (hP : EPlaced T E R Bf) {s s' : S} (hW : WritesIn st s s' (EW
     exact hW.2.2 _ (field_aligned hta (by simp) (by simp))
       (not_ew_offA hP ht (K := 72#u64) (by simp) (by unfold TWOffN; simp) (by simp) (by simp))
 
+/-- Endpoint writes preserve the IPC-buffer cap. -/
+theorem BufNativeA.ewA (hP : EPlaced T E R Bf) {s s' : S}
+    (hNative : BufNativeA T (L.mem s)) (hW : WritesIn st s s' (EWrite T E R Bf)) :
+    BufNativeA T (L.mem s') :=
+  hNative.frame fun t ht => (ibSame_ewA hP hW ht).2
+
 /-- P1's `lookup_ipc_buffer_same` for both buffers. -/
 theorem lookup_ipc_buffer_sameA {s s' : S} {t : U64} (h : IbSame (L := L) s s' t) (b : Bool) :
     msg.lookup_ipc_buffer st s' b t = msg.lookup_ipc_buffer st s b t := by
@@ -513,6 +519,7 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
     {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hnb : tsCode xt.tcbState ≠ 3)
@@ -587,7 +594,7 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
       inUserFrame (bufAddr rp k) (updK σ (specPtr e) (.endpoint (epDeq (.recvEP (specPtr d :: q)) (specPtr d)))) :=
     fun rp hrp k hk' => inUserFrame_updK hk (fun _ h => by cases h) _ (hu rp hrp k hk')
   -- the transfer
-  refine WP.spec_bind (do_ipc_transfer_anyA hO hP hPl s1 a _ hR1 hS1 hSt1 hV1 hC1 ht hdT htd hth hdh hkt1 hkd1
+  refine WP.spec_bind (do_ipc_transfer_anyA hO hP hPl s1 a _ hR1 hS1 hSt1 hV1 hC1 (hNative.ewA hP hW1) ht hdT htd hth hdh hkt1 hkd1
     hu1 hoff e badge g (hcase.imp id fun ⟨f, hf, hok⟩ => ⟨f, hf, FaultOKA.ewA hP hW1 ht hok⟩)
     (some (specPtr e))) ?_
   rintro s2 ⟨σ2, hT, hpost⟩

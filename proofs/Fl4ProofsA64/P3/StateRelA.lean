@@ -21,6 +21,10 @@ P3 (aarch64, A64-P3 S3 gens 1–2): **the CSpace and CDT parts of the A64 state 
   IRQ-node slots** (`IrqNodeA`), and FL4's 5376 IRQ-node slots `ksb + 43232 + 32 i` are one-slot CNodes of `th`
   (`irq`), so they join `th` and the CSpace / CDT relations cover them.
 
+**S3 gen 18 (ruling 18:13Z items 2, 4).** `PlaceA.nz`: no object of `th` is at address 0 (gen 16's decode-site
+`hnz`, now `PlaceA.slot_ne0`). `CapValidA` gains a frame arm: a mapped plain frame cap's address is `VaOkE` (a Stage-1
+or a high-window address; moved here from `P3/ExtVsTopA`), so `JAtZA.cv` carries ExtVsA gen 3's `hVa`.
+
 Pointers are named by `specPtr` (gen 12, ruling 15:01Z item 2: every object kind shares the shift of `P3/PtrA`;
 x86 names them by the identity). No named premise; new definitions, `capAtA_eq` and the boot-form
 lemma `CdtRelA.empty` only.
@@ -102,13 +106,22 @@ theorem tcbIdx_eq {i j : Nat} (hi : i < 8) (hj : j < 8) :
 theorem ofBl_tcbIdx : ∀ i < 8, (Fl4SpecA64.ofBl (Fl4SpecA64.tcbCnodeIndex i) : BitVec 64) = BitVec.ofNat 64 i := by
   decide
 
+/-- **The address of a mapped plain frame cap** (ExtVsA gen 3, moved here at S3 gen 18 from `P3/ExtVsTopA`): a
+Stage-1 address (`va ≤ USER_TOP`, `consts.rs:129`) or one in the high window (`HIGH_VSPACE_BASE ≤ va <
+HIGH_VSPACE_TOP`, `consts.rs:265`), as FL4's map checks write it (`decode_page_map`'s `last > USER_TOP`,
+`decode_high_page_map`'s window check). Part of `CapValidA` (S3 gen 18), so `JAtZA.cv` carries it for every slot. -/
+abbrev VaOkE (va : U64) : Prop :=
+  va.val ≤ 0x7fffffffffff ∨ (0xffffffe000000000 ≤ va.val ∧ va.val < 0xfffffffc00000000)
+
 /-- (gen 9) **A cap names the typed-heap object the CSpace walk reads** (x86 `CapValid`'s CNode / thread part): a
 CNode cap names a CNode of `th` of its radix, and the radix is at least 1 (as on x86: the walk and the spec disagree
 only on a radix-0, guard-0 CNode cap; FL4's radix-0 CNodes are the IRQ-node slots, which no CNode cap names); a
-thread cap names a TCB of `th`. -/
+thread cap names a TCB of `th`; (S3 gen 18, ruling 18:13Z item 4) a mapped plain frame cap's address is
+`VaOkE` (the frame half of the `ext` integration: FL4's `unmap_page` walk for it is the spec's, `ExtVsTopA`). -/
 def CapValidA (th : TypedHeapA) : capability.Cap → Prop
   | .CNode p r _ _ => th p = some (.cnode r.val) ∧ r.val ≠ 0
   | .Thread p => th p = some .tcb
+  | .Frame _ _ _ _ m ept _ va => m = true → ept = false → VaOkE va
   | _ => True
 
 /-! ## The CSpace relation -/
@@ -203,6 +216,9 @@ structure PlaceA (th : TypedHeapA) (ksb : U64) : Prop where
   /-- (gen 3) **FL4's 5376 IRQ-node slots are one-slot CNodes of `th`**, placed explicitly inside the block (x86
   `IntLayout.node`, there 128 slots at `ksb + 1248 + 32 i`). -/
   irq : ∀ i : U64, i.val < 5376 → th (Fl4ProofsA64.P1.irqSlotA ksb i) = some (.cnode 0)
+  /-- (S3 gen 18, ruling 18:13Z item 2; x86 `Placed`'s objects above 0) **No object of `th` is at address 0**, so
+  no slot is (`PlaceA.slot_ne0`; gen 16's decode-site hypothesis `hnz`). -/
+  nz : ∀ p k, th p = some k → p ≠ 0#u64
 
 /-- An IRQ-node slot by value (x86 `nodeA_val`). -/
 theorem irqSlotA_val {kb i : U64} (hf : kb.val + ksSizeA ≤ 2 ^ 64) (hi : i.val < 5376) :

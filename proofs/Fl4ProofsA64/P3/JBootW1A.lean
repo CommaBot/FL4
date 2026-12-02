@@ -152,19 +152,24 @@ theorem rtCapA_wf (i : Nat) : CapWfA (rtCapA i) := by
       (by rw [bwv_val (n := IPb) (by norm_num)]; norm_num)
   · exact trivial
 
-/-- **The root caps name `th`'s objects** (`CapValidA`): the root CNode cap and the thread cap. -/
+/-- (gen 18) A user address below `USER_TOP` is `VaOkE` (`CapValidA`'s frame arm at the root task's frames). -/
+theorem vaOk_lowA {n : Nat} (h : n ≤ 0x7fffffffffff) : VaOkE (bwv n) :=
+  Or.inl (by rw [bwv_val (by omega)]; exact h)
+
+/-- **The root caps name `th`'s objects** (`CapValidA`): the root CNode cap and the thread cap; (gen 18) the root
+task's mapped frames are at user addresses. -/
 theorem capOf_validA {th : TypedHeapA} (hRR : th (bwv RRb) = some (.cnode 13)) (hRT : th (bwv RTb) = some .tcb)
     (nc i : Nat) : CapValidA th (capOf nc i) := by
   unfold capOf
   by_cases h1 : i < 16
   · rw [slotC_lo h1]
-    interval_cases i <;> first | exact trivial | exact ⟨hRR, by decide⟩ | exact hRT
+    interval_cases i <;> first | exact trivial | exact ⟨hRR, by decide⟩ | exact hRT | exact fun h => absurd h (by decide) | exact fun _ _ => vaOk_lowA (by norm_num)
   by_cases h2 : i < 16 + nc
   · rw [slotC_sch (by omega) h2]; exact trivial
   rw [slotC_hi (by omega)]
   generalize i - (16 + nc) = k
   by_cases h3 : k < 37
-  · interval_cases k <;> exact trivial
+  · interval_cases k <;> first | exact trivial | exact fun h => absurd h (by decide) | exact fun _ _ => vaOk_lowA (by norm_num)
   · rw [tailC_big (by omega)]; exact trivial
 
 theorem rtCapA_valid {th : TypedHeapA} (hRR : th (bwv RRb) = some (.cnode 13)) (i : Nat) :
@@ -172,7 +177,7 @@ theorem rtCapA_valid {th : TypedHeapA} (hRR : th (bwv RRb) = some (.cnode 13)) (
   unfold rtCapA
   split_ifs
   · exact ⟨hRR, by decide⟩
-  all_goals exact trivial
+  all_goals first | exact trivial | exact fun h => absurd h (by decide)
 
 /-! ## The typed heap's objects -/
 
@@ -266,7 +271,8 @@ theorem w1_placeA : PlaceA (w1ThA kb ib nc) kb := by
   have hf : ksSizeA = 788736 := rfl
   have k1 := P.kbR
   have k2 := hK.fit
-  refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_⟩
+  refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_,
+    fun p k h => ?_⟩
   · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
     · rw [s18, r1]
     · rw [s12, r2]
@@ -292,6 +298,11 @@ theorem w1_placeA : PlaceA (w1ThA kb ib nc) kb := by
     · exact hB.ks p k hb hn
   · rw [w1ThA_old (by rw [irqSlotA_val hK.fit hi]; omega)]
     exact hB.irq i hi
+  · have h0 : (0#u64 : U64).val = 0 := rfl
+    rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+    · intro e; have := congrArg UScalar.val e; rw [r1, h0] at this; omega
+    · intro e; have := congrArg UScalar.val e; rw [r2, h0] at this; omega
+    · exact hB.nz p k hb
 
 end heap
 
@@ -480,7 +491,7 @@ theorem w1_cvA : ∀ y, IsSlotA (w1ThA kb ib nc) y →
   · exact capOf_validA w1ThA_rr w1ThA_rt nc i
   · exact capOf_validA w1ThA_rr w1ThA_rt nc 2
   · exact capOf_validA w1ThA_rr w1ThA_rt nc 3
-  · exact trivial
+  · exact fun h => absurd h (by decide)
   · exact trivial
 
 end rel

@@ -157,6 +157,7 @@ theorem rcv_disp_sendA (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
     {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hnb : tsCode xt.tcbState ≠ 4)
@@ -183,7 +184,7 @@ theorem rcv_disp_sendA (hO : SchedOpsEA st T E R Bf SR)
   rw [epState_eq, hst1] at hst0
   subst hst0
   rw [if_neg (by rw [ep_state_vals.1]; decide), if_neg (by rw [ep_state_vals.2.2]; decide)]
-  exact receive_from_senderA hO hP hPl s a σ hR hSR hSt hV hC hoff ht hth hkt hnb he hk hsh hks hu rv rfl hcase hbr
+  exact receive_from_senderA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb he hk hsh hks hu rv rfl hcase hbr
 
 open Fl4SpecA64 in
 /-- **`receive_ipc` from a waiting sender** (x86 `receive_ipc_send_gen`): the preamble, then
@@ -192,6 +193,7 @@ theorem receive_ipc_sendA (hO : SchedOpsEA st T E R Bf SR)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
+    (hNative : BufNativeA T (L.mem s))
     (hoff : ∀ y, IsSlotA th y → ¬ EWrite T E R Bf y ∧ ¬ EWrite T E R Bf (core.num.U64.wrapping_add y 8#u64))
     {t : U64} (ht : t ∈ T) (hth : th t = some .tcb) {xt : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hnb : tsCode xt.tcbState ≠ 4) (hbn : xt.tcbBoundNotification = none)
@@ -218,7 +220,7 @@ theorem receive_ipc_sendA (hO : SchedOpsEA st T E R Bf SR)
   obtain ⟨hsr, -⟩ := replyArg_specA hP hR hrc
   rw [receiveIpc_sendA b rights blk hsr hkt hbn hk]
   exact receive_ipc_preA s a t e cb c1 c2 c3 c4 blk rc rc' rv hrc hbound
-    (rcv_disp_sendA hO hP hPl s a σ hR hSR hSt hV hC hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)
+    (rcv_disp_sendA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb he hk hsh hks hu blk rv hcase hbr)
 
 /-- (gen 14) **The endpoint dispatch with no waiting sender** (`receive_ipc_waitA`'s tail, at any state after the
 reply cap and the bound notification): `wait_for_sender_blockA` or `wait_for_sender_pollA`; one spec outcome. -/

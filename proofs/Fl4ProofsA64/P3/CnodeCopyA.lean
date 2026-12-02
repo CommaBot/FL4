@@ -554,7 +554,7 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
           exact ⟨rfl, e', run_ofExceptA _ σ, hrel2⟩
       | Ok v =>
         obtain ⟨nc, mv⟩ := v
-        obtain ⟨rfl, hw', he', -, hsh', hut', hok'⟩ := hrel2
+        obtain ⟨rfl, hw', he', hcv', hsh', hut', hok'⟩ := hrel2
         simp only [bind_ok, uncurry_apply_pair]
         by_cases hnn : nc = .Null
         · subst hnn
@@ -608,7 +608,7 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
               exact (hok.2.2 e (specPtr p) b.val i.val (by rw [hcu]; rfl)).2
                 ((E.j.1.cdt.hasChildA hP hAs).2 (has_child_desc.2 ⟨y, hy⟩)))
             hsh2 (by rw [hsc2]; intro p t n e; exact hok.1 (specPtr p) (zombieBitsA t) n.val (by rw [e]; rfl))
-            (by rw [hsc2]; exact hok.2.1) hdo)
+            (by rw [hsc2]; exact hok.2.1) hdo (fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
           refine ⟨.insertCall (absCapA nc) sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',
@@ -619,7 +619,8 @@ theorem decode_copy_relA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a �
           have hoff : NodeOffA (L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART)) nc :=
             (NodeOffA.of_ctOff (E2.sys.sysl.ct _ (hsub _ hsS))).of_shapeA hsh2
           obtain ⟨s3, hs3, σ', hm, hJ, hT'⟩ := spec_existsA (cap_move_jA E2 hT2 hsub hnul2 hAs hAd hsn2 hdn2
-            hcan ⟨hw', rfl⟩ he' hnn hal ((E2.j.capObj hsS).of_shapeA hsh2))
+            hcan ⟨hw', rfl⟩ he' hnn hal ((E2.j.capObj hsS).of_shapeA hsh2
+              fun h => hcv' Z.th (by rw [← hsc2]; exact h)))
           rw [hs3]; simp only [bind_ok]
           rw [WP.spec_ok]
           refine ⟨.moveCall (absCapA nc) sl dsl, ?_, _, hset, σ', _, liftE_memA hm, hJ, hT',

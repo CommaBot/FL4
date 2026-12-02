@@ -193,7 +193,7 @@ thread on its idle SC). -/
 def bootZA (kb ib : U64) (nc : Nat) : XSetsA :=
   ⟨bootThA kb ib nc, ⟨[], fun _ => none⟩, bootTA ib nc, bootCA ib nc, {c | c.val < nc}, ∅, ∅, ∅,
     fun c => (specPtr (idleTA ib c)), fun c => scRenA (bootMA ib nc) (idleSA ib c), bootHwA,
-    fun _ _ => [], fun _ => [], ∅, ∅, fun _ => 0⟩
+    fun _ _ => [], fun _ => [], ∅, ∅, fun _ => 0, ∅, fun _ => 0⟩
 
 /-- An idle TCB: l4v's `init_kheap` idle TCB (`default_tcb` in `IdleThreadState`) with its SC. -/
 def idleTcbA (sc : Fl4SpecA64.ObjRef) : Fl4SpecA64.Tcb :=
@@ -636,7 +636,8 @@ theorem boot_place (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
   have hal := hK.al
   have hl1 := hL.al
   have hl2 := hL.fit
-  refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_⟩
+  refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_,
+    fun p k h => ?_⟩
   · rcases bootTh_loc hL hK h with ⟨c, hc, -, hv, -, hs⟩ | ⟨-, i, hi, hv, -, hs⟩ <;> rw [hs, hv] <;> omega
   · rcases bootTh_loc hL hK h with ⟨c, hc, -, hv, -, hs⟩ | ⟨-, i, hi, hv, -, hs⟩ <;> rw [hs, hv] <;> omega
   · have hv : p.val ≠ q.val := fun e => hne (UScalar.eq_of_val_eq e)
@@ -648,6 +649,12 @@ theorem boot_place (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :
     · exact absurd hn' hn
   · unfold bootThA
     rw [if_neg (irqN_notT hL hK ⟨i, hi, rfl⟩), if_pos ⟨i, hi, rfl⟩]
+  · rcases bootTh_loc hL hK h with ⟨c, hc, rfl, -⟩ | ⟨-, i, hi, hv, -⟩
+    · exact idleTA_ne0 hL hc
+    · intro e
+      have h0 : (0#u64 : U64).val = 0 := rfl
+      rw [e, h0] at hv
+      omega
 
 /-- (gen 3) **`IrqRelA` at boot**: every IRQ inactive, the spec's IRQ node FL4's. -/
 theorem boot_irqRel (hW : BootWordsA st s kb ib now nc) : IrqRelA (L.mem s) (L.ksb s) (bootSA kb ib nc now) where
@@ -746,6 +753,7 @@ theorem boot_jAtZA (AR : A → HwRootA → Prop) {a : A} (hL : BootLayA ib nc)
     all_goals exact absurd hp (Set.notMem_empty _)
   cv y hy := by rw [boot_null hL hW hy]; trivial
   vs := by rw [hW.ksb]; exact boot_vsRelA_of (fun hi hh => hW.asid hi hh) _
+  ext := ExtVsRelA.empty _ _ _ _ _
 
 /-- **The extension records at boot** (no VCPU, Stage-2 root or high window; every slot null). -/
 theorem boot_ext (hL : BootLayA ib nc) (hW : BootWordsA st s kb ib now nc) :

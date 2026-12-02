@@ -17,8 +17,9 @@ facts (x86: the front-fact half of `P3JCnCp.decCnCpSt`, `cnode_canon` of `P3/Fro
 
 Case hypotheses (decode-site, not named premises): `cnode_decode_refinesA`'s own (`JEntA.restartA`'s `P`, `Y`, `hrun`,
 `hcur`, `hvs`, `hvc`; the tree `hT`, `hsub`, `hnul`; the cap `hca`, `hcv`), and FrontEndExtraA's **`RegViewA`** /
-**`BufViewA`** [J-side decode-site hypotheses, discharged when S4's IPC relation enters `JAtZA`] and **`hnz`** (slots of
-`th` are nonzero; folded into `PlaceA` at the `par/a64-p3del` merge). No named premise. New module.
+**`BufViewA`** [J-side decode-site hypotheses, discharged when S4's IPC relation enters `JAtZA`]. (Gen 18, ruling
+18:13Z item 2: gen 17's `hnz`, slots of `th` nonzero, is now `PlaceA.nz` / `PlaceA.slot_ne0` and no longer a
+hypothesis; statement changed.) No named premise. New module.
 -/
 import Fl4ProofsA64.P3.FrontEndExtraA
 open Aeneas Aeneas.Std Result
@@ -161,7 +162,6 @@ theorem cnode_decode_frontA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS
     (her : (Fl4SpecA64.lookupExtraCaps (Z := Unit) (specPtr (L.curW s)) buffer mi).run σ = ({(.ok exs, σ)}, False))
     {argsU : List U64}
     (hmrs : Fl4SpecA64.getMrs (Z := Unit) (specPtr (L.curW s)) buffer mi σ = ({(argsU.map UScalar.bv, σ)}, False))
-    (hnz : ∀ y, IsSlotA Z.th y → y ≠ 0#u64)
     (hl : info.label.val < 21 ∨ 28 < info.label.val ∨ (24 ≤ info.label.val ∧ info.label.val ≤ 28))
     (cap : capability.Cap) (ac : Fl4SpecA64.Cap) (hca : CapRelA cap ac) (hcv : CapValidA Z.th cap) :
     cnode.decode st arI s a info.label (msgLenA info buf) cap buf extra ⦃ res =>
@@ -169,7 +169,7 @@ theorem cnode_decode_frontA (arI : machine.Arch A) (E : JEntA (L := L) AR Z H OS
         (argsU.map UScalar.bv) ac (exs.map Prod.fst)) s a (res.1, res.2.1) ∧ res.2.2 = a ⦄ := by
   obtain ⟨hLb, hXO⟩ := E.j.1.frontJ hRV hinfo hmi hBV hr2 her
   obtain ⟨hLen, hArgs, -⟩ := E.j.1.argsJ hRV hinfo hmi hBV hmrs
-  have hex := ExtraOKA.rel2 E.j.1.place hnz (hXO extra exs rfl rfl)
+  have hex := ExtraOKA.rel2 E.j.1.place (hXO extra exs rfl rfl)
   obtain ⟨sl, hsl, hdec⟩ := cnode_canonA info.label
   rw [← hLb, hdec]
   have hl' : info.label.val < 21 ∨ 28 < info.label.val ∨ (24 ≤ info.label.val ∧ info.label.val ≤ 27) ∨

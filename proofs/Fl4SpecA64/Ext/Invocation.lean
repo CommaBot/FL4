@@ -28,7 +28,11 @@ leaves its caller in `TS_RUNNING_VM`, or `Running` after its own reply.
 
 5. FL4's AArch64 objects (generation 4; `Ext/ArchTypes`, the in-port `ext`
    hook): Stage-2 VSpace caps (the VSpace cache invocations, `Ext/Stage2`)
-   and `ArmHighVSpace` caps (no invocations); `ARMPageMap` /
+   and `ArmHighVSpace` caps (no invocations); (generation 6) frame caps
+   mapped in a Stage-2 VSpace (`stage2FrameCap`, FL4's `is_ept`): `ARMPageMap`
+   only into a Stage-2 VSpace (`InvalidCapability 1` otherwise), `ARMPageUnmap`,
+   the cache labels and `ARMPageTestAndClearAccessed` (`IllegalOperation`)
+   as `Ext/Stage2`, every other label l4v's on the frame's plain view; `ARMPageMap` /
    `ARMPageTableMap` with a Stage-2 VSpace or `ArmHighVSpace` cap, and
    `ARMPageUnmap` / `ARMPageTableUnmap` of a frame / table mapped in one
    (`Ext/Stage2`, `Ext/ArmHighVSpace`); `ARMASIDPoolAssign` of either
@@ -110,6 +114,25 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
   match cap with
   | .ext (.stage2VSpaceCap _ _) => ext <| decodeS2Flush (specLabelWord l) args (.archObjectCap cap)
   | .ext (.highVSpaceCap _ _) => NonDetE.throwError .illegalOperation
+  | .ext (.stage2FrameCap p R sz dev mapped) =>
+    -- generation 6: a frame cap mapped in a Stage-2 VSpace (FL4 `decode_frame` with `is_ept`);
+    -- the labels without an `is_ept` case are l4v's on the frame's plain view
+    let fcap : ArchCap := .frameCap p R sz dev mapped
+    if l = .ext .armPageDeriveSubframe then
+      NonDetE.liftME Fl4ArchInvocation.deriveSubframe <| decodeDeriveSubframe args cte fcap extraCaps
+    else if l = .ext .armPageTestAndClearAccessed then
+      NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeExtTestAndClearAccessed cap
+    else if isPageFlushLabel (invocationType (specLabelWord l)) then
+      ext <| decodeExtPageFlush (specLabelWord l) args cap
+    else if l = archL .armPageMap ∧ args.length > 2 ∧ extraCaps.length > 0 then
+      let vcap := (the extraCaps[0]?).1
+      match vcap with
+      | .archObjectCap (.ext (.stage2VSpaceCap _ _)) =>
+        ext <| decodeS2PageMap cte cap vcap (the args[0]?) (the args[1]?) (the args[2]?)
+      | _ => NonDetE.throwError (.invalidCapability 1)
+    else if l = archL .armPageUnmap then NonDetE.returnOk (.extVSpace (.pageUnmap .stage2 cap cte))
+    else NonDetE.liftME Fl4ArchInvocation.spec <|
+      archDecodeInvocation (specLabelWord l) args xSlot cte fcap extraCaps
   | .frameCap _ _ _ _ mapped =>
     if l = .ext .armPageDeriveSubframe then
       NonDetE.liftME Fl4ArchInvocation.deriveSubframe <| decodeDeriveSubframe args cte cap extraCaps
@@ -118,8 +141,8 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | some (asid, _) => NonDetE.liftE <| extKindOfAsid asid
         | none => NonDetE.returnOk none
       match k with
-      | some k =>
-        NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeExtTestAndClearAccessed k cap
+      | some _ =>
+        NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeExtTestAndClearAccessed cap
       | none =>
         NonDetE.liftME Fl4ArchInvocation.testAndClearAccessed <| decodeTestAndClearAccessed cap
     else if isPageFlushLabel (invocationType (specLabelWord l)) then do
@@ -127,7 +150,7 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         | some (asid, _) => NonDetE.liftE <| extKindOfAsid asid
         | none => NonDetE.returnOk none
       match k with
-      | some k => ext <| decodeExtPageFlush k (specLabelWord l) args cap
+      | some _ => ext <| decodeExtPageFlush (specLabelWord l) args cap
       | none => spec
     else if l = archL .armPageMap ∧ args.length > 2 ∧ extraCaps.length > 0 then
       let vcap := (the extraCaps[0]?).1
@@ -155,6 +178,7 @@ def fl4ArchDecodeInvocation (calling : Bool) (l : Fl4Label) (args : List Data) (
         match e with
         | .stage2VSpaceCap _ _ => ext <| decodeS2PageTableMap cte cap vcap (the args[0]?)
         | .highVSpaceCap _ _ => ext <| decodeHighPageTableMap cte cap vcap (the args[0]?)
+        | .stage2FrameCap _ _ _ _ _ => spec -- no VSpace cap: l4v's `InvalidCapability 1`
       | _ => spec
     else if l = archL .armPageTableUnmap then
       match mapped with
