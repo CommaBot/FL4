@@ -429,6 +429,29 @@ theorem S1aRouteFacts.classifyStage2 (h : S1aRouteFacts st H OS Pt Pp Tb Hr Te K
     rw [masks]
     exact ⟨asid, sh - 9, va + o.val / 8 * 2 ^ sh, .child walk deep width al range edge⟩
 
+/-- A raw Stage-1 edge to a table outside the kernel tree is a live `HighVSpace` header's private
+entry or an edge of an executable user path. -/
+theorem S1aRouteFacts.classifyEdge1 (h : S1aRouteFacts st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {t p o : U64} (reach : VsReach st (PoolSet st Pp s) ∅ Lv s p) (level : Lv p < 3)
+    (width : o.val < 4096) (al : o.val % 8 = 0) (edge : (L.mem s (wa p o) &&& 3#u64) = 3#u64)
+    (target : wa (L.mem s (wa p o) &&& vspace.ADDR_MASK) layout.PPTR_BASE = t) (noKernel : t ∉ Kt) :
+    (∃ x ∈ OS, ∃ asid, capA st s x = .HighVSpace p true asid ∧ wa p 4096#u64 = t ∧ o = 4088#u64) ∨
+      ∃ tag asid sh va, (tag = 0#u64 ∨ tag = 2#u64) ∧ S1aPath st Pp n s tag asid sh va p ∧
+        12 < sh ∧ o.val < s1aTableWidth tag n sh ∧ s1aUserRange tag n (va + o.val / 8 * 2 ^ sh) (2 ^ sh) := by
+  rcases h.classifyStage1 reach with kernel | ⟨raw, asid, entry, kind, rfl⟩ | ⟨tag, asid, sh, va, stage, walk⟩
+  · exact (noKernel (target ▸ h.kernelClosed p kernel level o width al edge)).elim
+  · obtain ⟨x, hs, capHigh⟩ := h.highCap entry kind
+    by_cases copied : o.val < 4088
+    · exact (noKernel (target ▸ h.rootSlots.highCopies x hs _ true asid capHigh o copied al edge)).elim
+    · have last : o = 4088#u64 := UScalar.eq_of_val_eq (by change o.val = 4088; omega)
+      subst o
+      rw [h.highLink _ (h.highMember hs capHigh)] at target
+      exact Or.inl ⟨x, hs, asid, capHigh, target, rfl⟩
+  · obtain ⟨inWidth, range⟩ := h.stage1Slot stage walk width al edge
+    have exactLevel := h.paths.tables _ _ _ _ _ walk
+    have depth : sh + 9 * Lv p = 39 := by rcases stage with rfl | rfl <;> exact (show _ ∧ _ from exactLevel).2
+    exact Or.inr ⟨tag, asid, sh, va, stage, walk, by omega, inWidth, range⟩
+
 /-- A raw Stage-1 parent of an ordinary PageTable is an executable user path. -/
 theorem S1aRouteFacts.classifyPageTableParent1 (h : S1aRouteFacts st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) {slot ptr a v b : U64} {m : Bool} (hx : slot ∈ OS)
@@ -439,19 +462,10 @@ theorem S1aRouteFacts.classifyPageTableParent1 (h : S1aRouteFacts st H OS Pt Pp 
       s1aUserRange tag n (va + o.val / 8 * 2 ^ sh) (2 ^ sh) := by
   obtain ⟨p, o, reach, level, width, al, rfl, edge, target⟩ := parent
   have noKernel : ptr ∉ Kt := fun hk => h.lookup.kt ptr hk slot hx (Or.inl ⟨m, a, v, cap⟩)
-  rcases h.classifyStage1 reach with kernel | ⟨raw, asid, entry, kind, rfl⟩ | ⟨tag, asid, sh, va, stage, walk⟩
-  · exact (noKernel (target ▸ h.kernelClosed p kernel level o width al edge)).elim
-  · obtain ⟨x, hs, capHigh⟩ := h.highCap entry kind
-    by_cases copied : o.val < 4088
-    · exact (noKernel (target ▸ h.rootSlots.highCopies x hs _ true asid capHigh o copied al edge)).elim
-    · have last : o = 4088#u64 := UScalar.eq_of_val_eq (by change o.val = 4088; omega)
-      subst o
-      rw [h.highLink _ (h.highMember hs capHigh)] at target
-      exact (h.highObjects.second_ne heap hs capHigh (h.pageObjects slot hx ptr m a v cap) target).elim
-  · obtain ⟨inWidth, range⟩ := h.stage1Slot stage walk width al edge
-    have exactLevel := h.paths.tables _ _ _ _ _ walk
-    have depth : sh + 9 * Lv p = 39 := by rcases stage with rfl | rfl <;> exact (show _ ∧ _ from exactLevel).2
-    exact ⟨tag, asid, sh, va, p, o, stage, walk, by omega, inWidth, al, rfl, range⟩
+  rcases h.classifyEdge1 reach level width al edge target noKernel with
+    ⟨x, hs, _, capHigh, second, _⟩ | ⟨tag, asid, sh, va, stage, walk, deep, inWidth, range⟩
+  · exact (h.highObjects.second_ne heap hs capHigh (h.pageObjects slot hx ptr m a v cap) second).elim
+  · exact ⟨tag, asid, sh, va, p, o, stage, walk, deep, inWidth, al, rfl, range⟩
 
 /-- A raw Stage-2 parent of a PageTable is in the executable IPA domain. -/
 theorem S1aRouteFacts.classifyPageTableParent2 (h : S1aRouteFacts st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)

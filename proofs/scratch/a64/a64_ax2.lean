@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2FinRoot
 import Fl4ProofsA64.P1.S1aR2FinPt
 import Fl4ProofsA64.P1.S1aR2FinFrame
 import Fl4ProofsA64.P1.S1aR2Zeroed
@@ -7529,3 +7530,14 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.is_final.pt_copy
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropPageTable
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.pageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid.rootGone
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRootCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.rootUnreached
+#print axioms Fl4ProofsA64.P1.W7.R.ST.is_final.root_copy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.deleteRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.root
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.eptInner
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropSlot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyEdge1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.maskedRoot

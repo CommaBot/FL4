@@ -1171,3 +1171,14 @@ Fl4ProofsA64.P1.W7.R.ST.so_pt_inv
 Fl4ProofsA64.P1.W7.R.ST.is_final.pt_copy
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropPageTable
 Fl4ProofsA64.P1.W7.R.ST.S1aFin.pageTable
+Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid.exact
+Fl4ProofsA64.P1.W7.R.ST.vspace.delete_asid.rootGone
+Fl4ProofsA64.P1.W7.R.ST.S1aRootCap
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.rootUnreached
+Fl4ProofsA64.P1.W7.R.ST.is_final.root_copy
+Fl4ProofsA64.P1.W7.R.ST.S1aFin.deleteRoot
+Fl4ProofsA64.P1.W7.R.ST.S1aFin.root
+Fl4ProofsA64.P1.W7.R.ST.S1aFin.eptInner
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropSlot
+Fl4ProofsA64.P1.W7.R.ST.S1aRouteFacts.classifyEdge1
+Fl4ProofsA64.P1.W7.R.ST.maskedRoot

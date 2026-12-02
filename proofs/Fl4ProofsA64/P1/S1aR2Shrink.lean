@@ -190,7 +190,7 @@ theorem ActiveAsidRoot.forWord {pool o : U64} (hp : pool ∈ PoolSet st Pp s)
   exact ⟨asid, idx, o, idxBound, ho, aligned, asidVal, pool, active,
     by rw [show AtOff idx = off from (AtOff.mask j).trans ej]; exact entry, rfl, nz⟩
 
-private theorem maskedRoot {raw : U64} (tag : (raw &&& 3#u64) = 0#u64) :
+theorem maskedRoot {raw : U64} (tag : (raw &&& 3#u64) = 0#u64) :
     raw &&& ~~~3#u64 = raw := by
   apply UScalar.eq_of_val_eq
   have e := congrArg UScalar.bv tag
