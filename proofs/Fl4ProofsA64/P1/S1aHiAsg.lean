@@ -166,12 +166,13 @@ theorem syscall.decode_invocation.makePool_s1aHi
     {User : Set U64} (C : S1aArmCol st H Cs OS Vc User s) (Kc : S1aCapCol st H OS User s)
     (hal : ∀ b ∈ User, Aligned b) (Cp : PtCap st Pt OS s ∧ PtHG H Pt)
     (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s)
-    (Ep : EptPlaced st H OS Pt s) (objects : PtObjects st H OS s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (blk call don fp : Bool)
+    (Ep : EptPlaced st H OS Pt s) (objects : PtObjects st H OS s)
+    (highObjects : HvObjects st H OS s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .AsidControl blk call don fp buf extra ⦃ r s' _ =>
       s' = s ∨ ∃ (H' : Heap) (OS' : Set U64), ArmQIEnd st H Cs OS Vc ia ie s H' OS' s' ∧
         S1aArmCol st H' Cs OS' Vc User s' ∧ (PtCap st Pt OS' s' ∧ PtHG H' Pt) ∧ HvPt st Pt OS' s' ∧
-        DevFrAl st OS' s' ∧ HiCap511 st OS' s' ∧ EptPlaced st H' OS' Pt s' ∧ PtObjects st H' OS' s' ⦄ :=
+        DevFrAl st OS' s' ∧ HiCap511 st OS' s' ∧ EptPlaced st H' OS' Pt s' ∧ PtObjects st H' OS' s' ∧ HvObjects st H' OS' s' ⦄ :=
   WP.spec_mono (syscall.decode_invocation.makePoolLIEAt D P B Y I.del.vr hSC a hl len blk call don fp buf)
     fun _ h => by
       rcases h with ⟨e, -⟩ | ⟨x, hx, -, p, sb, fi, hcx, hsb, he, v, i, base, post, E, hk⟩
@@ -179,6 +180,7 @@ theorem syscall.decode_invocation.makePool_s1aHi
       · exact Or.inr ⟨_, _, E, S1aArmCol.poolEnd P B I.del.vr C Kc hal hx hcx hsb he post E,
           ⟨PtCap.poolEnd post hk Cp.1, PtHG.poolEnd B hx hcx hsb Cp.2⟩, HvPt.poolEnd post hk Hv,
           DevFrAl.poolEnd post hk Df, post.hiCap511 W I P B hx hcx he Cp.2 hk Hi,
-          EptPlaced.poolEnd B hx hcx hsb post hk Ep, PtObjects.poolEnd P B hx hcx he post hk objects⟩
+          EptPlaced.poolEnd B hx hcx hsb post hk Ep, PtObjects.poolEnd P B hx hcx he post hk objects,
+          HvObjects.poolEnd B hx hcx hsb post hk highObjects⟩
 
 end Fl4ProofsA64.P1.W7.R.ST

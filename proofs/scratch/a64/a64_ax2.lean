@@ -7044,3 +7044,12 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.resetUnmappedPageTable
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HvObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.hvObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.AsgPost.hvObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HvObjects.second_ne
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HvObjects.poolEnd
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.hvObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_hvObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_hvObjects
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_hvObjects

@@ -538,6 +538,9 @@ theorem w1K_tableObjects (Pt : Set U64) :
     have none := w1_eptPlaced P ∅ y hy t l m a v cap
     exact (Set.notMem_empty _ (none.2 ⟨t, Set.mem_singleton t, Or.inl rfl⟩)).elim
 
+theorem w1K_hvObjects : HvObjects bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 S1 :=
+  fun _ hx p m a cap => ((w1_ptCapK P hx).2 p m a cap).elim
+
 end w1
 
 end

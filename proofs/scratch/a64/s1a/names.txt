@@ -748,3 +748,12 @@ Fl4ProofsA64.P1.W7.R.ST.S1aR2.findBacked
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.resetUnmappedPageTable
 Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedR2
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedR2
+Fl4ProofsA64.P1.W7.R.ST.HvObjects
+Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.hvObjects
+Fl4ProofsA64.P1.W7.R.ST.AsgPost.hvObjects
+Fl4ProofsA64.P1.W7.R.ST.HvObjects.second_ne
+Fl4ProofsA64.P1.W7.R.ST.HvObjects.poolEnd
+Fl4ProofsA64.P1.W7.R.ST.UtEnd.hvObjects
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_hvObjects
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_hvObjects
+Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_hvObjects
