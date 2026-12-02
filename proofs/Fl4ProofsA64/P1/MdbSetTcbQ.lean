@@ -117,14 +117,14 @@ local macro "errQ" : tactic => `(tactic| first
      first | exact E0 | exact (WP.spec_ok _).2 E0))
 
 set_option maxHeartbeats 4000000 in
-/-- **`ARMVCPUSetTCB` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
+/-- **`decode_set_tcb.armQ` exporting the slot fact** (A64-S1A gen 41). -/
+theorem vcpu.decode_set_tcb.armS (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc)) (a : A) :
     vcpu.decode_set_tcb st ar s a vc extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ⦄ := by
   have hb0 : BK s := D.bxi.blk
   obtain ⟨Q0, R0, q0⟩ := hb0.1
   have hT : TcbPlaced H.tcbs := q0.tcbs
@@ -133,8 +133,8 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
   have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
   have hW : ∀ v ∈ Vc, VcWords H.omega H.frame v := fun v hv => (I.vty.obj v hv).1
   have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => (I.vty.w hb).2
-  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s :=
-    (fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, hb0⟩ id (PoolR.refl s) (ArmVs.refl s))
+  have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s ∧ ArmVsK st H OS Vc s s ∧ OSKeep st OS s s :=
+    (fun h => ⟨h.1, h.2, ArmVsK.refl s, OSKeep.rfl' s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, hb0⟩ id (PoolR.refl s) (ArmVs.refl s))
   -- the run frame and the VCPU typing on it
   let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b}
   have hUs : ∀ b ∈ U0, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b := fun b hb => I.vty.usr b hb.1
@@ -157,13 +157,14 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
     ⟨WritesIn.refl _ _, fun _ _ _ h => h, rfl, rfl, B.vr, Y⟩
   -- the close
   have fin : ∀ {x : S}, (C0 s x) → DMB st H Cs Vc OS s 0#u64 0#u64 s x →
-      ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x := fun {x} c d => by
+      ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x ∧
+        OSKeep st OS s x := fun {x} c d => by
     have hp0 : ∀ k, H 0#u64 = some k → ∃ y ∈ OS, NamesA (capA st s y) 0#u64 k := fun k hk => by
       rw [B.ly.h0] at hk; cases hk
     have hS' := SysL.dfMDB I.del.heap I.del.os I.del.vc (fun b hb => (I.vty.w hb).2.1) hb0 I.del.sca hp0 hp0 B d
     obtain ⟨Ac', hb'⟩ := c.bxi
     have A' := ArmQIAt.ofRunB0 I B hks P.core0 hb0 d.w hS' hb'.blk
-    exact ⟨A'.1, A'.2.1.toDel, A'.2.2⟩
+    exact ⟨A'.1, A'.2.1.toDel, A'.2.2, RunB.osk I.del.os I.del.sca I.del.vc hb0 d.w⟩
   unfold vcpu.decode_set_tcb vcpu.set_bound
   rw [eq_of_spec_fd P0.Consts.layout.tcb.VCPU.spec, eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
   have hl0 : (0#usize).val < extra.val.length := by rw [extra.property]; simp
@@ -273,6 +274,37 @@ theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot
     exact (WP.spec_ok _).2 (fin F6.cur d6)
   · exact (WP.spec_ok _).2 (fin F6.cur d6)
 
+set_option maxHeartbeats 4000000 in
+/-- **`ARMVCPUSetTCB` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem vcpu.decode_set_tcb.armQ (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc)) (a : A) :
+    vcpu.decode_set_tcb st ar s a vc extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (vcpu.decode_set_tcb.armS hA I D P B Y hks hcap a) fun r h => by
+    obtain ⟨_, _, _⟩ := r
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
+
+/-- **`setTcb_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.setTcb_armSAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {vc : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUSetTCB)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  unfold vcpu.decode
+  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+  exact WP.spec_mono (vcpu.decode_set_tcb.armS hA I D P B Y hks hcap a) fun r d => by
+    obtain ⟨_, s', a'⟩ := r
+    exact d
+
 /-- **The `Vcpu` arm of `decode_invocation` at SetTCB to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
 theorem syscall.decode_invocation.setTcb_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {vc : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -282,14 +314,9 @@ theorem syscall.decode_invocation.setTcb_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUSetTCB)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
-  unfold syscall.decode_invocation
-  step with sched.cur_thread.spec as ⟨ct, _⟩
-  unfold vcpu.decode
-  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact WP.spec_mono (vcpu.decode_set_tcb.armQ hA I D P B Y hks hcap a) fun r d => by
-    obtain ⟨_, s', a'⟩ := r
-    exact d
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.setTcb_armSAt hA I D P B Y hks hcap a hl len blk call don fp buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R

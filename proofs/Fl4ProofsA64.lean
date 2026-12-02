@@ -1079,3 +1079,4 @@ import Fl4ProofsA64.P1.S1aR2Transfer
 import Fl4ProofsA64.P1.S1aR2CnodeImage
 import Fl4ProofsA64.P1.S1aR2Install
 import Fl4ProofsA64.P1.S1aR2TcbArm
+import Fl4ProofsA64.P1.S1aR2KeepArms

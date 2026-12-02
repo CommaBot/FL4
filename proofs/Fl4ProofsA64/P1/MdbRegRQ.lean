@@ -299,8 +299,8 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
     | (step as ⟨_, _⟩))
 
 set_option maxHeartbeats 4000000 in
-/-- **`decode_read_registers` after the stall to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+/-- **`decode_read_registers.armQAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem tcb.decode_read_registers.armSAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -308,13 +308,14 @@ theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_read_registers st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hT := D.bxi.1.choose_spec.choose_spec.tcbs
-  have E1 : ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 ∧ ArmVsK st H OS Vc s s1 :=
-    (fun h => ⟨h.1, h.2, ArmVsK.ofDFI I D P B d1⟩) (ArmQIAt.ofStall I h1 d1 ds1 vk1
+  have E1 : ArmQIAt st H Cs OS Vc ia ie s s1 ∧ TabKeepOrZero st s s1 ∧ ArmVsK st H OS Vc s s1 ∧
+      OSKeep st OS s s1 :=
+    (fun h => ⟨h.1, h.2, ArmVsK.ofDFI I D P B d1, ds1.1⟩) (ArmQIAt.ofStall I h1 d1 ds1 vk1
       (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1))
   have est : L.mem s1 (stA (L.curW s1)) = L.mem s (stA (L.curW s)) := by
     rw [h1.cur, stA_eq]; exact h1.fld _ hct _ (by simp) (by simp)
@@ -349,8 +350,21 @@ theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {
   simp only [lift, bind_ok]
   refine WP.spec_bind (tcb.read_registers.armQ (ar := ar) I R2 RS2 hks ec2 est2 ht hne' (RS2.namedT hcap ht) hL) ?_
   rintro ⟨s3, a3⟩ h3
-  exact (WP.spec_ok _).2 ((fun h => ⟨h.1, h.2, ArmVsK.trans K2.1 K2.2 h3.2.1⟩)
+  exact (WP.spec_ok _).2 ((fun h => ⟨h.1, h.2, ArmVsK.trans K2.1 K2.2 h3.2.1, OSKeep.trans' K2.2 h3.2.2⟩)
     (ArmQIAt.transZ (ArmQIAt.ofDelR R2 Q2 Z2.1.toVs) Z2 h3.1 h3.2))
+
+set_option maxHeartbeats 4000000 in
+/-- **`decode_read_registers` after the stall to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem tcb.decode_read_registers.armQAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    tcb.decode_read_registers st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode_read_registers.armSAt I D P B Y hks hcap h1 d1 ds1 vk1) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 local macro "lbl_neR" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
@@ -363,15 +377,15 @@ local macro "lbl_neR" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
 
 set_option maxHeartbeats 2000000 in
-/-- **TCB ReadRegisters to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem tcb.decode.readRegsQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+/-- **`readRegsQAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem tcb.decode.readRegsSAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (hl : lbl = fl4_abi.label.TCBReadRegisters) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ⦄ := by
   unfold tcb.decode
   refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
   rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
@@ -380,7 +394,36 @@ theorem tcb.decode.readRegsQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
     · lbl_neR
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact tcb.decode_read_registers.armQAt I D P B Y hks hcap h1 d1 ds1 vk1
+  exact tcb.decode_read_registers.armSAt I D P B Y hks hcap h1 d1 ds1 vk1
+
+set_option maxHeartbeats 2000000 in
+/-- **TCB ReadRegisters to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem tcb.decode.readRegsQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (hl : lbl = fl4_abi.label.TCBReadRegisters) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode.readRegsSAt hA I D P B Y hks hcap hl) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
+
+/-- **`readRegs_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.readRegs_armSAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBReadRegisters)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ⦄ :=
+  syscall.decode_invocation.tcbG
+    (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x ∧
+      OSKeep st OS s x)
+    ((fun h => ⟨h.1, h.2, ArmVsK.refl s, OSKeep.rfl' s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
+    a len blk call don fp buf
+    fun _ _ e => tcb.decode.readRegsSAt hA I D P B Y hks hcap (e.trans hl)
 
 /-- **The Thread arm of `decode_invocation` at ReadRegisters to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
 theorem syscall.decode_invocation.readRegs_armQIAt (hA : P0.ArchTotal ar) {s : S}
@@ -392,11 +435,8 @@ theorem syscall.decode_invocation.readRegs_armQIAt (hA : P0.ArchTotal ar) {s : S
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
-  syscall.decode_invocation.tcbG
-    (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x)
-    ((fun h => ⟨h.1, h.2, ArmVsK.refl s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
-    a len blk call don fp buf
-    fun _ _ e => tcb.decode.readRegsQAt hA I D P B Y hks hcap (e.trans hl)
+  WP.spec_mono (syscall.decode_invocation.readRegs_armSAt hA I D P B Y hks hcap a hl len blk call don fp buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R

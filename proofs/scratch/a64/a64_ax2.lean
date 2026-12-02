@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2KeepArms
 import Fl4ProofsA64.P1.S1aR2Install
 import Fl4ProofsA64.P1.S1aR2TcbArm
 import Fl4ProofsA64.P1.S1aR2OfImage
@@ -7636,3 +7637,21 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_configure.s1aPhi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setEpt_s1aPhi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTcbSteps.trivial
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofArmKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DecArmR2Keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keepSlotsExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ntfn_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.suspendSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.suspend_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ackVppi_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcWr_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vcSt_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restart_reply_armS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.getAddr_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_read_registers.armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.readRegsSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.readRegs_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_run.runS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.run_armSAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_set_tcb.armS
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setTcb_armSAt
