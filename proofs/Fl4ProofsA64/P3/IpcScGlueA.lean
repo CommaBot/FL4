@@ -266,7 +266,7 @@ private theorem schedFixOfAbs {σ σ' : State Unit} {k : ObjRef → Option Kerne
     (by simpa only [withKM] using congrArg AbstractState.curDomain he),
     (by simpa only [withKM] using congrArg AbstractState.domainTime he)⟩
 
-private theorem endpSchedStep {σ σ' : State Unit} (h : EpStep σ σ') : SStepA σ σ' := by
+theorem endpSchedStep {σ σ' : State Unit} (h : EpStep σ σ') : SStepA σ σ' := by
   have e := h.2.1
   refine schedStepOfIpc (schedFixOfAbs e) (by simpa only [withKM] using congrArg AbstractState.schedulerAction e)
     (by simpa only [withKM] using congrArg AbstractState.readyQueues e) (by simpa only [withKM] using congrArg AbstractState.releaseQueue e) ?_
@@ -436,7 +436,7 @@ private theorem notifWriteOffRead {N : Set U64} (H : SchedSRN st Z m κ s σ)
       rw [Notif.tfield_val (H.core.tcbs t ht)] <;> simp
   exact tcbFieldOffRead H ht (by omega) (by omega) (by intro k hk; omega)
 
-private theorem endpFootOffWrite {N E R : Set U64} {Bf : Set (U64 × Word)} (H : SchedSRN st Z m κ s σ)
+theorem endpFootOffWrite {N E R : Set U64} {Bf : Set (U64 × Word)} (H : SchedSRN st Z m κ s σ)
     (P : IpcSchedPlacementA Z.th N E R Bf) {b : U64} (hb : EFoot Z.T E R Bf b) :
     ¬ MWrA (st := st) Z m σ s b := by
   rcases hb with ⟨e, he, h⟩ | ⟨r, hr, h⟩ | ⟨t, ht, h | h⟩ | h
@@ -450,7 +450,7 @@ private theorem endpFootOffWrite {N E R : Set U64} {Bf : Set (U64 × Word)} (H :
   · obtain ⟨p, len, hp, hlo, hhi⟩ := P.buffer b h
     exact (otherWordOffSched H hp hlo hhi).2
 
-private theorem endpWriteOffRead {N E R : Set U64} {Bf : Set (U64 × Word)} (H : SchedSRN st Z m κ s σ)
+theorem endpWriteOffRead {N E R : Set U64} {Bf : Set (U64 × Word)} (H : SchedSRN st Z m κ s σ)
     (P : IpcSchedPlacementA Z.th N E R Bf) {b : U64} (hb : EWrite Z.T E R Bf b) :
     ¬ SReadA st Z m s σ b := by
   rcases hb with ⟨e, he, h⟩ | ⟨r, hr, h⟩ | ⟨t, ht, h | h⟩ | h
@@ -597,7 +597,7 @@ theorem schedHypsA_of_sched {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : S
   · rintro s s' σ σ' t ⟨Q, R, H⟩ hnq hrib _ _ hw hs hk
     exact ⟨Q, R, H.block hw (hOff Q R s σ H) (notifSchedStep hs) hnq hrib hk⟩
 
-private theorem swAction {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+theorem swAction {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) :
     MWrA (st := st) Z m σ s (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) :=
   Or.inr (Or.inl (H.node_in H.sch.cpuCs (by simp [layout.node.SCHED_ACTION])))

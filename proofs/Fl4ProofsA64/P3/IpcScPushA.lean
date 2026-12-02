@@ -211,6 +211,16 @@ theorem bindStA_epView {σ : State Unit} {p : ObjRef} {x : SchedContext} {n : Na
   (unlinkHeadKView σ x.scReplies).trans
     ((scReplyListKView (unlHdA_sc.mpr hk) _).trans (replyScKView _ r (some p)))
 
+/-- Popping the SC's reply list changes neither endpoint contents nor reply backlinks. -/
+theorem popStA_epView {σ : State Unit} {p : ObjRef} {x : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext x n)) (r : ObjRef) : KView σ (popStA σ p x n r) := by
+  rw [popStA_def]
+  apply (scReplyListKView hk x.scReplies.tail).trans
+  apply KView.trans _ (replyScKView _ r none)
+  cases x.scReplies.tail with
+  | nil => exact KView.refl _
+  | cons h t => exact replyScKView _ h (some p)
+
 private theorem bindStA_keepTcb {σ : State Unit} {p r t : ObjRef} {x : SchedContext} {n : Nat} {xt : Tcb}
     (hk : σ.kheap p = some (.schedContext x n)) (ht : σ.kheap t = some (.tcb xt)) :
     (bindStA σ p x n r).kheap t = some (.tcb xt) := by
@@ -514,7 +524,7 @@ theorem replyWordsApartA {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
     r.val + 32 ≤ q.val ∨ q.val + 32 ≤ r.val := by
   simpa [ObjKindA.size] using H.place.apart r q _ _ (P.reply r hr) (P.reply q hq) hne
 
-private theorem replyLinkOffEp {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
+theorem replyLinkOffEp {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
     (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf) {r b : U64} (hr : r ∈ R)
     (hl : r.val < b.val) (hh : b.val < r.val + 32) : ¬ EFoot Z.T E R Bf b := by
   rintro (⟨e, he, h⟩ | ⟨q, hq, h⟩ | ⟨t, ht, h | h⟩ | h)
@@ -533,7 +543,7 @@ private theorem replyLinkOffEp {s : S} {σ : State Unit} (H : SchedSRN st Z m κ
   · have := PE.br b h r hr
     omega
 
-private theorem writeLinkFrames {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s σ)
+theorem writeLinkFrames {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s σ)
     (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf) {r b v : U64} (hr : r ∈ R)
     (ha : Aligned b) (hl : r.val < b.val) (hh : b.val < r.val + 32) :
     SchedSRA st Z m κ (L.wr s b v) σ ∧ FootEq Z.T E R Bf (L.mem s) (L.mem (L.wr s b v)) := by
@@ -575,7 +585,7 @@ private theorem oldHeadWord {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s 
 
 
 
-private theorem replyWriteKeepsVcpu {s : S} (PE : EPlaced Z.T E R Bf)
+theorem replyWriteKeepsVcpu {s : S} (PE : EPlaced Z.T E R Bf)
     {q b v t : U64} (hq : q ∈ R) (lo : q.val ≤ b.val) (hi : b.val < q.val + 32) (ha : Aligned b)
     (ht : t ∈ Z.T) :
     L.mem (L.wr s b v) (core.num.U64.wrapping_add t 3664#u64) =

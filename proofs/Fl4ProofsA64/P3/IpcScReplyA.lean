@@ -92,4 +92,69 @@ theorem callerScAfterUnlinkA {σ : State Unit} {sc r t : ObjRef} {xs : SchedCont
       ({(xt.tcbSchedContext, popStA σ sc xs n r)}, False) :=
   threadGet_eqSc _ (popStA_keepsTcb hs ht)
 
+/-- Every spec SC has a concrete name in the joint SC set. -/
+def ScCovA (C : Set U64) (m : McState) (σ : State Unit) : Prop :=
+  ∀ p x n, σ.kheap p = some (.schedContext x n) → ∃ c ∈ C, p = scNameA m c
+
+/-- The coverage needed by `reply_remove` for the reply it removes. -/
+def ScReplyCovA (C : Set U64) (m : McState) (σ : State Unit) (r : ObjRef) : Prop :=
+  ∀ p x n, σ.kheap p = some (.schedContext x n) → r ∈ x.scReplies → ∃ c ∈ C, p = scNameA m c
+
+theorem ScCovA.reply {C : Set U64} {m : McState} {σ : State Unit} (h : ScCovA C m σ) (r : ObjRef) :
+    ScReplyCovA C m σ r := fun p x n hk _ => h p x n hk
+
+private theorem scWithReplyOfUnique {σ : State Unit} {r p : ObjRef}
+    (h : ∀ q, (∃ y n, σ.kheap q = some (.schedContext y n) ∧ r ∈ y.scReplies) ↔ q = p) :
+    scWithReply r σ = some p := by
+  classical
+  have hu : ∃! q, decide (∃ y n, σ.kheap q = some (.schedContext y n) ∧ r ∈ y.scReplies) = true :=
+    ⟨p, decide_eq_true ((h p).2 rfl), fun q hq => (h q).1 (of_decide_eq_true hq)⟩
+  unfold scWithReply partialInv
+  rw [if_pos hu]
+  congr 1
+  apply (h _).1
+  apply of_decide_eq_true
+  unfold The
+  rw [dif_pos hu]
+  exact (Classical.choose_spec hu).1
+
+/-- Whole-heap lookup of a reply on a tracked SC, using the caller's coverage. -/
+theorem ReplyStackRelA.scWithReply_some {R C : Set U64} {mem : U64 → U64} {σ : State Unit}
+    {m : McState} {stack : U64 → List U64} (H : ReplyStackRelA mem R C σ (scNameA m) stack)
+    {sc r : U64} (hc : sc ∈ C) (hr : r ∈ stack sc) (cov : ScReplyCovA C m σ (specPtr r)) :
+    scWithReply (specPtr r) σ = some (scNameA m sc) := by
+  apply scWithReplyOfUnique
+  intro p
+  constructor
+  · rintro ⟨x, n, hk, hx⟩
+    obtain ⟨q, hq, rfl⟩ := cov p x n hk hx
+    obtain ⟨⟨y, k, hy, hl⟩, _⟩ := H.stackRel q hq
+    rw [hk] at hy
+    cases hy
+    rw [hl, List.mem_map] at hx
+    obtain ⟨d, hd, hEq⟩ := hx
+    have e := H.unique q hq sc hc r (specPtr_inj hEq ▸ hd) hr
+    rw [e]
+  · rintro rfl
+    obtain ⟨⟨x, n, hk, hl⟩, _⟩ := H.stackRel sc hc
+    exact ⟨x, n, hk, by rw [hl]; exact List.mem_map_of_mem hr⟩
+
+/-- The whole-heap search returns none for a detached reply. -/
+theorem ReplyStackRelA.scWithReply_none {R C : Set U64} {mem : U64 → U64} {σ : State Unit}
+    {m : McState} {stack : U64 → List U64} (H : ReplyStackRelA mem R C σ (scNameA m) stack)
+    {r : U64} (hr : ∀ sc ∈ C, r ∉ stack sc) (cov : ScReplyCovA C m σ (specPtr r)) :
+    scWithReply (specPtr r) σ = none := by
+  classical
+  unfold scWithReply partialInv
+  rw [if_neg]
+  rintro ⟨p, hp, _⟩
+  obtain ⟨x, n, hk, hx⟩ := of_decide_eq_true hp
+  obtain ⟨c, hc, rfl⟩ := cov p x n hk hx
+  obtain ⟨⟨y, k, hy, hl⟩, _⟩ := H.stackRel c hc
+  rw [hk] at hy
+  cases hy
+  rw [hl, List.mem_map] at hx
+  obtain ⟨d, hd, hEq⟩ := hx
+  exact hr c hc (specPtr_inj hEq ▸ hd)
+
 end Fl4ProofsA64.P3.Endp
