@@ -962,3 +962,17 @@ Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rootSlotsOfCaps
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.emptyRootsOfCaps
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepUnmappedWordOfWrite
 Fl4ProofsA64.P1.W7.R.ST.VsLk.keepImageOfReach
+Fl4ProofsA64.P1.W7.R.ST.ept.is_leaf.exact
+Fl4ProofsA64.P1.W7.R.ST.vspace.is_page.exact
+Fl4ProofsA64.P1.W7.R.ST.ept.leaf_base.exact
+Fl4ProofsA64.P1.W7.R.ST.vspace.page_base.exact
+Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.ancestor
+Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.sameStop
+Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.leafStop
+Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page.clearsActiveLeaf
+Fl4ProofsA64.P1.W7.R.ST.ept.unmap.clearsActiveLeaf
+Fl4ProofsA64.P1.W7.R.ST.S1aFrameCleared
+Fl4ProofsA64.P1.W7.R.ST.S1aFrameUnmap
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapExactEffect
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofFrameUnmap
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameUnmapExactR2

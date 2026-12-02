@@ -503,6 +503,7 @@ import Fl4ProofsA64.P1.S1aR2FrameRaw
 import Fl4ProofsA64.P1.S1aR2SlotUnique
 import Fl4ProofsA64.P1.S1aR2FrameBacking
 import Fl4ProofsA64.P1.S1aR2FrameMapPost
+import Fl4ProofsA64.P1.S1aR2FrameUnmapPost
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7301,3 +7302,17 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.emptyRootsOfCaps
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepUnmappedWordOfWrite
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.keepImageOfReach
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.is_leaf.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.is_page.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.leaf_base.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.page_base.exact
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.ancestor
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.sameStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.leafStop
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page.clearsActiveLeaf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.unmap.clearsActiveLeaf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFrameCleared
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFrameUnmap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapExactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofFrameUnmap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameUnmapExactR2
