@@ -1163,3 +1163,4 @@ import Fl4ProofsA64.P3.CnodeDelStepA
 import Fl4ProofsA64.P3.CnodeDelZombieA
 import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeDelRoundA
+import Fl4ProofsA64.P3.CnodeDelSwapA
