@@ -8,7 +8,7 @@ P3 (aarch64, Stage-3 step 4): the MCS entry-prefix inputs of `OuterEntryA` read 
 
 `m.WF` and "current thread in no ready queue" are the record's `SInvXA.mc` / `ctQ`, at
 `n = fl4A64Platform.numNodes`. Premises not carried by the record: `hcore` [S] (the current SC's `CORE` word is
-this core), `hni` [J] (a non-idle current SC is no idle SC); the platform
+this core; the non-idle current SC fact is the record's `curScNotIdle`); the platform
 clock / constants [P] and the timeout leaf `EntryTimeoutFromA` [J], as in `ScBudgetTopA`.
 New module; no existing statement changed.
 -/
@@ -45,7 +45,6 @@ theorem JStage3A.budgetPlaceA
 theorem budget_ok_stage3A
     (J : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s a σ m)
     (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s)
-    (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
     {Clock : A → MachineState → Prop} (now : NowAgreeA ar Clock) (clk : Clock a σ.machineState)
     (V : ValidMachineTimeA σ) (C : CounterStepA σ)
     (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
@@ -58,12 +57,11 @@ theorem budget_ok_stage3A
       YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.2.1 τ ∧
       CheckBudgetPostA Clock r.2.2 σ1 r.1 τ ∧ ValidMachineTimeA τ ⦄ :=
   budget_ok_refinesA J.toJStage3A.yieldQueueA J.curInv J.offReady J.actIdle
-    (J.toJStage3A.budgetPlaceA hcore hni) a now clk V C T hag hMin hLimit hnd
+    (J.toJStage3A.budgetPlaceA hcore J.curScNotIdle) a now clk V C T hag hMin hLimit hnd
 
 theorem irq_budget_prefix_stage3A
     (J : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes J5 J7 s a σ m)
     (hcore : L.mem s (scCoreA (L.cscW s)) = L.cpu s)
-    (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
     {Clock : A → MachineState → Prop} (now : NowAgreeA ar Clock) (clk : Clock a σ.machineState)
     (V : ValidMachineTimeA σ) (C : CounterStepA σ)
     (T : EntryTimeoutFromA (st := st) (ar := ar) Z m κ Clock s σ)
@@ -76,7 +74,7 @@ theorem irq_budget_prefix_stage3A
       YieldQueueRelA (st := st) { Z with Q := Q', R := R' } m κ r.2.1 τ ∧
       CheckBudgetPostA Clock r.2.2 σ1 r.1 τ ∧ ValidMachineTimeA τ ⦄ :=
   irq_budget_prefix_refinesA J.toJStage3A.yieldQueueA J.curInv J.offReady J.actIdle
-    (J.toJStage3A.budgetPlaceA hcore hni) a now clk V C T hag hMin hLimit hnd
+    (J.toJStage3A.budgetPlaceA hcore J.curScNotIdle) a now clk V C T hag hMin hLimit hnd
 
 end
 

@@ -17,7 +17,8 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
   * **J10** [J] **`SpecZeroFreeA`**: spec user memory is zero in the free part of a RAM untyped.
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
-* **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`.
+* **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
+  and `curScNotIdle`.
 
 Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. New module; no existing statement changed.
 -/
@@ -135,6 +136,8 @@ structure JStage3EntryA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
   offOK : OffOKA σ
   offReady : OffReadyA σ
   actIdle : ActIdleA σ
+  /-- [J] (Architect R1) A non-idle current SC is no core's idle SC. -/
+  curScNotIdle : σ.curSc ≠ Fl4SpecA64.idleScPtr → Sched.NotIdleScA m σ.curSc
 
 end
 

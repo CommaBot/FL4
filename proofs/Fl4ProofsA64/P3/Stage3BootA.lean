@@ -212,7 +212,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       curInv := cur.1
       offOK := cur.2.1
       offReady := cur.2.2.1
-      actIdle := cur.2.2.2 }
+      actIdle := cur.2.2.2
+      curScNotIdle := fun h => absurd rfl h }
   · refine ⟨fun c hc => ?_, fun _ _ _ _ _ h => absurd h List.not_mem_nil,
       fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _)⟩
     obtain ⟨x, n, hk, -⟩ := SR.scr.sc c hc
@@ -327,7 +328,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }
       offOK := cur.2.1
       offReady := cur.2.2.1
-      actIdle := cur.2.2.2 }
+      actIdle := cur.2.2.2
+      curScNotIdle := fun h => absurd rfl h }
   · refine ⟨fun c hc => ?_, fun _ _ _ _ _ h => absurd h List.not_mem_nil, fun _ h => (e _ h).elim,
       fun _ h => (e _ h).elim⟩
     obtain ⟨x, n, hk, -⟩ := SR.scr.sc c hc
