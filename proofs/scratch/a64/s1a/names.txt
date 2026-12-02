@@ -912,3 +912,15 @@ Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rawStage1
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rawStage2
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.stage1Typed
 Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.stage2Typed
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathStorageOwner
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rootSlots
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.emptyRoots
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tableKeys
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tableCaps
+Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepUnmappedWord
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage1Place
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage2Place
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage2Heap
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTableMap
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapMappedKeeps
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pageTableMapExactR2

@@ -181,7 +181,7 @@ theorem s1aTableWidth.leStorage (tag n : U64) (level : Nat) :
 
 /-- An active descriptor belongs to the object named by the corresponding
 root cap or PageTable cap. HighVSpace walks use the second granule of the root. -/
-theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2.pathStorageOwner (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     {tag asid t o : U64} {sh base : Nat} (path : S1aPath st Pp n s tag asid sh base t)
     (bound : o.val < s1aTableStorage tag n sh) :
     ∃ x ∈ OS, ∃ p delta : U64, ∃ z : Nat,
@@ -192,7 +192,10 @@ theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
       t = (if k = 25 then wa p 4096#u64 else p) ∧
       delta.val = (if k = 25 then 4096 else 0) + o.val ∧
       (k = 14 ↔ sh < s1aTopShift tag n) ∧
-      (k ≠ 14 → ∃ raw, ActiveAsidRoot st Pp s asid raw ∧ (raw &&& ~~~3#u64) = p) := by
+      (k ≠ 14 → ∃ raw, ActiveAsidRoot st Pp s asid raw ∧ (raw &&& ~~~3#u64) = p) ∧
+      (k = 17 → tag = 0#u64 ∧ sh = 39) ∧
+      (k = 19 → tag = 1#u64 ∧ sh = s1aTopShift 1#u64 n) ∧
+      (k = 25 → tag = 2#u64 ∧ sh = 30 ∧ base = 2 ^ 64 - 2 ^ 39) := by
   cases path with
   | native active tag =>
     obtain ⟨x, hx, cap⟩ := h.routeFacts.nativeCap active tag
@@ -206,7 +209,7 @@ theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
     refine ⟨x, hx, _, o, 12, (h.nativeRoots x hx _ true _ cap).1, by decide, by omega, rfl, ?_⟩
     rw [cap]
     exact ⟨Or.inr (Or.inl ⟨_, rfl⟩), (named _ _).1, (named _ _).2, by simp [kindA], by simp [kindA], by simp [kindA],
-      by simp [kindA, s1aTopShift], fun _ => ⟨_, active, and_not_of _ _ tag⟩⟩
+      by simp [kindA, s1aTopShift], (fun _ => ⟨_, active, and_not_of _ _ tag⟩), by simp [kindA], by simp [kindA], by simp [kindA]⟩
   | @high _ raw active tag header =>
     obtain ⟨x, hx, cap⟩ := h.routeFacts.highCap active tag
     let root := raw &&& ~~~3#u64
@@ -222,7 +225,7 @@ theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
       exact waddA_assoc root 4096#u64 o span
     · rw [cap]
       exact ⟨Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)), RngKeyA.hv _ _ _, ptrA_hv _ _ _, by simp [kindA], by simpa only [kindA, if_pos rfl, ite_true] using link,
-        by simpa only [kindA, if_pos rfl, ite_true] using off, by simp [kindA, s1aTopShift], fun _ => ⟨raw, active, rfl⟩⟩
+        by simpa only [kindA, if_pos rfl, ite_true] using off, by simp [kindA, s1aTopShift], (fun _ => ⟨raw, active, rfl⟩), by simp [kindA], by simp [kindA], by simp [kindA]⟩
   | @stage2 _ raw active tag =>
     obtain ⟨x, hx, va, cap⟩ := h.routeFacts.stage2Cap active tag
     let root := raw &&& ~~~3#u64
@@ -230,7 +233,7 @@ theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
     refine ⟨x, hx, root, o, 13, (h.eptRoots x hx root 0#u64 true asid va cap).1, by decide, bound, rfl, ?_⟩
     rw [cap]
     exact ⟨Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, _, rfl⟩))), RngKeyA.ept _ _ _ _ _, ptrA_ept _ _ _ _ _, by simp [kindA], by rfl, by simp [kindA],
-      by simp [kindA], fun _ => ⟨raw, active, rfl⟩⟩
+      by simp [kindA], (fun _ => ⟨raw, active, rfl⟩), by simp [kindA], by simp [kindA], by simp [kindA]⟩
   | @child k _ _ _ sh _ parent deep extent al range edge =>
     let next := S1aPath.child parent deep extent al range edge
     have upper := parent.geometry.2.elim (fun h => h.1.le) (fun h => h.1.le)
@@ -240,7 +243,25 @@ theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n 
     refine ⟨x, hx, _, o, 12, h.pageObjects x hx _ true _ va cap, by decide, bound, rfl, ?_⟩
     rw [cap]
     exact ⟨Or.inl ⟨_, _, rfl⟩, RngKeyA.pt _ _ _ _, ptrA_pt _ _ _ _, by simp [kindA], by simp [kindA], by simp [kindA],
-      by simp [kindA, below], by simp [kindA]⟩
+      by simp [kindA, below], by simp [kindA], by simp [kindA], by simp [kindA], by simp [kindA]⟩
+
+/-- An active descriptor belongs to the object named by the corresponding
+root cap or PageTable cap. HighVSpace walks use the second granule of the root. -/
+theorem S1aR2.pathStorageWord (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    {tag asid t o : U64} {sh base : Nat} (path : S1aPath st Pp n s tag asid sh base t)
+    (bound : o.val < s1aTableStorage tag n sh) :
+    ∃ x ∈ OS, ∃ p delta : U64, ∃ z : Nat,
+      H p = some (.other z) ∧ 12 ≤ z ∧ delta.val < 2 ^ z ∧
+      wa t o = wa p delta ∧ MapV (capA st s x) p ∧ RngKeyA (capA st s x) ∧ ptrA (capA st s x) = p ∧
+      let k := kindA (capA st s x)
+      k ∈ ({14, 17, 19, 25} : Set Nat) ∧
+      t = (if k = 25 then wa p 4096#u64 else p) ∧
+      delta.val = (if k = 25 then 4096 else 0) + o.val ∧
+      (k = 14 ↔ sh < s1aTopShift tag n) ∧
+      (k ≠ 14 → ∃ raw, ActiveAsidRoot st Pp s asid raw ∧ (raw &&& ~~~3#u64) = p) := by
+  obtain ⟨x, hx, p, delta, z, obj, size, off, word, cap, key, ptr, kind, tab, d, child, root, _⟩ :=
+    h.pathStorageOwner path bound
+  exact ⟨x, hx, p, delta, z, obj, size, off, word, cap, key, ptr, kind, tab, d, child, root⟩
 
 /-- An active descriptor belongs to the object named by the corresponding
 root cap or PageTable cap. HighVSpace walks use the second granule of the root. -/

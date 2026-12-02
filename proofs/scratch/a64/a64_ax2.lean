@@ -488,6 +488,11 @@ import Fl4ProofsA64.P1.S1aR2MapPaths
 import Fl4ProofsA64.P1.S1aR2MapBacking
 import Fl4ProofsA64.P1.S1aR2MapReach
 import Fl4ProofsA64.P1.S1aR2MapTypes
+import Fl4ProofsA64.P1.S1aR2MapRootSlots
+import Fl4ProofsA64.P1.S1aR2MapCaps
+import Fl4ProofsA64.P1.S1aR2MapGrow
+import Fl4ProofsA64.P1.S1aR2MapPost
+import Fl4ProofsA64.P1.S1aR2MapDispatch
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7236,3 +7241,15 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rawStage2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.stage1Typed
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.stage2Typed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathStorageOwner
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.rootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.emptyRoots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tableKeys
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.tableCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.keepUnmappedWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage1Place
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage2Place
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.growStage2Heap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTableMap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.mapMappedKeeps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pageTableMapExactR2
