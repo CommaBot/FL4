@@ -109,11 +109,12 @@ theorem w0_rootSlots {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (K
     rw [boot_null P x hx] at cap
     cases cap
 
-/-- The complete R2 contract at the pre-user boot state. -/
+/-- The complete R2 contract and kernel-table separation at the pre-user boot state. -/
 theorem w0_s1aR2 {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc)
     (Lv Re bits : U64 → Nat) (n : U64) :
     S1aR2 bst (bootH kb ib nc) (bootOS kb ib nc) ∅ Set.univ ∅ ∅ ∅ ∅ Lv Re bits n
-      (bootS kb ib nc r now mt) := by
+      (bootS kb ib nc r now mt) ∧ S1aKtUt bst (bootOS kb ib nc) ∅ (bootS kb ib nc r now mt) := by
+  refine ⟨?_, w0_ktOutE.s1aKtUt⟩
   let s := bootS kb ib nc r now mt
   have ash (i : U64) : bL.mem s (wa kb (AtOff i)) = 0#u64 := boot_asZero P _ (asW_at kb i)
   have emptyPool : PoolSet bst Set.univ s ⊆ (∅ : Set U64) := by
@@ -878,10 +879,12 @@ theorem w1_rootSlots (Kt : Set U64) (n : U64) : S1aRootSlots bst OS1 Kt n S1 := 
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
-/-- The complete R2 contract at the user boot state with the kernel table. -/
+/-- The complete R2 contract and kernel-table separation at the user boot state. -/
 theorem w1K_s1aR2 (Re bits : U64 → Nat) (n : U64) :
     S1aR2 bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 (w1Pt ∪ {bwv KTb}) Set.univ
-      (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits n S1 := by
+      (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits n S1 ∧
+      S1aKtUt bst OS1 {bwv KTb} S1 := by
+  refine ⟨?_, (w1K_out P).s1aKtUt⟩
   have highAbsent : ∀ x ∈ OS1, ∀ p m a, capA bst S1 x ≠ .HighVSpace p m a :=
     fun _ hx p m a eq => (w1_ptCapK P hx).2 p m a eq
   have highEmpty : HvRt bst OS1 S1 = ∅ := by

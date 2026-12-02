@@ -460,6 +460,7 @@ import Fl4ProofsA64.P1.BootW1Win
 import Fl4ProofsA64.P1.S1aBootW1
 import Fl4ProofsA64.P1.S1aS2Dec
 import Fl4ProofsA64.P1.S1aKTab
+import Fl4ProofsA64.P1.S1aKtUt
 import Fl4ProofsA64.P1.S1aBootK
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aVsUnmB
@@ -7388,3 +7389,14 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.lookup
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAssign
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aKtUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aKtUt.ofRanges
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aKtUt.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aKtUtCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aKtUt.iff_capInv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aKtUtCap.fe
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.s1aKtUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.kernelTables
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_s1aKtUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aKtUt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtOut.s1aKtUt

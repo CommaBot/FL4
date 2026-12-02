@@ -940,6 +940,7 @@ import Fl4ProofsA64.P1.S1aPtCol
 import Fl4ProofsA64.P1.S1aBootW1
 import Fl4ProofsA64.P1.S1aS2Dec
 import Fl4ProofsA64.P1.S1aKTab
+import Fl4ProofsA64.P1.S1aKtUt
 import Fl4ProofsA64.P1.S1aBootK
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aVsUnmB

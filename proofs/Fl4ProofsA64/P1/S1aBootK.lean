@@ -22,6 +22,7 @@ S1aKTab). Over A64-Boot's `w0` / `w1` definitions only (BootWit, BootW1: not edi
 Named premises: none new (S1aKTab's [P] `KTab` is instantiated here, at `w1Ar ar`). Case facts: none new.
 -/
 import Fl4ProofsA64.P1.S1aKTab
+import Fl4ProofsA64.P1.S1aKtUt
 import Fl4ProofsA64.P1.S1aBootW1
 open Aeneas Aeneas.Std Result
 
@@ -33,6 +34,11 @@ local notation "wa" => core.num.U64.wrapping_add
 namespace W7
 namespace R
 namespace ST
+/-- Project the Untyped clause of the existing boot kernel-table placement witness. -/
+theorem KtOut.s1aKtUt {S : Type _} {st : machine.Store S} [LawfulStore st]
+    {H : Heap} {Cs OS Vc Ub Kt : Set U64} {s : S} (h : KtOut st H Cs OS Vc Ub Kt s) :
+    S1aKtUt st OS Kt s := h.ut
+
 namespace BootWit
 
 /-- The kernel table `kt = IM + 4096`. -/
