@@ -466,6 +466,7 @@ import Fl4ProofsA64.P1.S1aVsUnmB
 import Fl4ProofsA64.P1.S1aR2Frame
 import Fl4ProofsA64.P1.S1aR2Caps
 import Fl4ProofsA64.P1.S1aR2Image
+import Fl4ProofsA64.P1.S1aR2Shrink
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -6976,3 +6977,15 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.keepImage
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.r2Image
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_r2Image
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.poolMono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.poolMono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsNm.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Nm.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTyR.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2TyR.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.forWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.pageTableNoRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ActiveHigh
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeUnr
