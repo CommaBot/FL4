@@ -1072,3 +1072,10 @@ import Fl4ProofsA64.P1.BootSysL1
 import Fl4ProofsA64.P1.BootScAp
 import Fl4ProofsA64.P2.BootSysA
 import Fl4ProofsA64.P1.BootW1Win
+import Fl4ProofsA64.P1.MdbSemA
+import Fl4ProofsA64.P1.MdbInvA
+import Fl4ProofsA64.P1.MdbInvOpsA
+import Fl4ProofsA64.P1.MdbInvInsA
+import Fl4ProofsA64.P1.MdbIrqInvA
+import Fl4ProofsA64.P1.MdbDelInvA
+import Fl4ProofsA64.P1.MdbBootInvA
