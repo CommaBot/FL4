@@ -79,7 +79,7 @@ deterministic; no `sorry` / `axiom`). In addition, as ruled for this library:
 | `Fl4SpecA64/Decode.lean`          | AARCH64/ArchDecode_A, Decode_A                                               |
 | `Fl4SpecA64/Init.lean`            | AARCH64/Init_A                                                               |
 | `Fl4SpecA64/Syscall.lean`         | Event_H (Haskell `SEL4/API/Syscall.lhs`), AARCH64/Hypervisor_A, Syscall_A    |
-| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode |
+| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode, SchedControl |
 
 The module order is l4v `rt`'s AARCH64 import graph: KHeap_A (with
 ArchVSpaceAcc_A) → CSpaceAcc_A → Sporadic_A → ArchInvocation_A/Invocations_A
@@ -458,6 +458,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/UserTop` | (generation 7) FL4's `USER_TOP`, `fl4UserVtop` (the `userVtop` hook, above) | none |
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
+| `Ext/SchedControl` | FL4's platform-dependent maximum scheduling-context period, release-time limit and ConfigureFlags decoder | `TimeConsts.maxPeriodUs` (in-port) |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
 | `Ext/IrqControl` | FL4's IRQControl: plain and `GetTrigger` with FL4's checks, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
 | `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
@@ -477,6 +478,21 @@ whose condition in `interfaces/object-api-extensions.xml` is `not
 CONFIG_ARCH_AARCH64`, and `arch/aarch64/vspace.rs` has no batch path. The
 generation 1 stub `Ext/FrameBatch` was deleted in generation 4; the frame
 batch is x86-only.
+
+### Scheduling-context time bound
+
+Pinned seL4 `c98d70ad`, `include/kernel/sporadic.h:36–50`, sets the
+maximum period to `getMaxUsToTicks() / 8` when
+`CONFIG_KERNEL_STATIC_MAX_PERIOD_US = 0`, and reserves five maximum
+periods in ticks when computing `MAX_RELEASE_TIME`.
+FL4 implements those formulas in `crates/fl4-core/src/sporadic.rs:30–38`.
+`Ext/SchedControl` supplies the opaque platform value `fl4MaxPeriodUs`
+and derives `fl4MaxReleaseTime`. Its ConfigureFlags decoder uses this
+maximum for the time checks and range-error bounds. The minimum-budget
+and budget-versus-period checks compare ticks, as in seL4
+`src/object/schedcontrol.c:118–140`. Error payloads stay in microseconds.
+The release-time limit agrees with l4v when the maxima agree. The decoder
+also requires agreement of its three tick guards with l4v's guards.
 
 ### The three extensions (generation 4)
 
