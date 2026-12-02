@@ -93,7 +93,7 @@ theorem bufCoverKeepA {s s1 : S} {σ σ1 : State Unit} {T : Set U64} {Bf' : Set 
   exact hC t ht x0 b sb w h0 hb hl
 
 /-- **The transfer facts at the post-removal state.** -/
-theorem replyXferFactsA {s s1 : S} {σ σ1 : State Unit} {kb : U64}
+theorem replyXferFactsA {s s1 : S} {σ σ1 : State Unit}
     (H : SchedSRN st Z m κ s σ) (PE : EPlaced Z.T E R Bf) (P : IpcSchedPlacementA Z.th N E R Bf)
     (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (wa y 8#u64))
     (w : WritesIn st s s1 (ReplyFootW (st := st) Z m σ s E R Bf)) (keep : RemKeepA σ σ1)
