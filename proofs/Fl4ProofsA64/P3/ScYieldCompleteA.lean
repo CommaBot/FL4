@@ -29,22 +29,38 @@ private theorem yieldCancel_eqA {σ : State Unit} {p q : ObjRef} {x : Tcb} {y : 
   rw [nd_bind_oneSc (updateSchedContext_eqA hs _)]
   exact threadSet_eqSc _ (by rwa [updKSc_kheap, Function.update_of_ne hne])
 
+theorem yieldConsumed_viewWithA (cap : Ticks) (toUs : Ticks → Word64) {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext y n)) :
+    ∃ tm y', (∀ (f : SchedContext → Option ObjRef), f = SchedContext.scYieldFrom ∨ f = SchedContext.scTcb → f y' = f y) ∧
+      schedContextUpdateConsumedWith (Z := Unit) cap toUs p σ =
+        ({(tm, updKSc σ p (.schedContext y' n))}, False) := by
+  unfold schedContextUpdateConsumedWith
+  rw [nd_bind_oneSc (getSchedContext_eqA hk), nd_pure_bindSc]
+  split
+  · refine ⟨toUs cap, {y with scConsumed := y.scConsumed - cap}, (fun f h => by rcases h with rfl | rfl <;> rfl), ?_⟩
+    change (updateSchedContext p _ >>= _) σ = _
+    rw [nd_bind_oneSc (updateSchedContext_eqA hk _)]
+    rfl
+  · refine ⟨toUs y.scConsumed, {y with scConsumed := 0}, (fun f h => by rcases h with rfl | rfl <;> rfl), ?_⟩
+    change (updateSchedContext p _ >>= _) σ = _
+    rw [nd_bind_oneSc (updateSchedContext_eqA hk _)]
+    rfl
+
 theorem yieldConsumed_viewA {σ : State Unit} {p : ObjRef} {y : SchedContext} {n : Nat}
     (hk : σ.kheap p = some (.schedContext y n)) :
     ∃ tm y', (∀ (f : SchedContext → Option ObjRef), f = SchedContext.scYieldFrom ∨ f = SchedContext.scTcb → f y' = f y) ∧
       schedContextUpdateConsumed (Z := Unit) p σ =
         ({(tm, updKSc σ p (.schedContext y' n))}, False) := by
-  unfold schedContextUpdateConsumed
-  rw [nd_bind_oneSc (getSchedContext_eqA hk), nd_pure_bindSc]
-  split
-  · refine ⟨ticksToUs maxTicksToUs, {y with scConsumed := y.scConsumed - maxTicksToUs}, (fun f h => by rcases h with rfl | rfl <;> rfl), ?_⟩
-    change (updateSchedContext p _ >>= _) σ = _
-    rw [nd_bind_oneSc (updateSchedContext_eqA hk _)]
-    rfl
-  · refine ⟨ticksToUs y.scConsumed, {y with scConsumed := 0}, (fun f h => by rcases h with rfl | rfl <;> rfl), ?_⟩
-    change (updateSchedContext p _ >>= _) σ = _
-    rw [nd_bind_oneSc (updateSchedContext_eqA hk _)]
-    rfl
+  simpa only [schedContextUpdateConsumedWith_eq_l4v] using yieldConsumed_viewWithA maxTicksToUs ticksToUs hk
+
+/-- Reply to a previously identified yielder, or do nothing when the
+SC's YIELD_FROM word is zero. -/
+def completeScYielderWithA (cap : Ticks) (toUs : Ticks → Word64) (p : ObjRef) : SMonad Unit Unit := do
+  let yf ← getScObjRef SchedContext.scYieldFrom p
+  NonDet.when (yf ≠ none) <| do
+    completeYieldToWith cap toUs (the yf)
+    let remaining ← getScObjRef SchedContext.scYieldFrom p
+    NonDet.assert (remaining = none)
 
 /-- Reply to a previously identified yielder, or do nothing when the
 SC's YIELD_FROM word is zero. -/
@@ -55,28 +71,34 @@ def completeScYielderA (p : ObjRef) : SMonad Unit Unit := do
     let remaining ← getScObjRef SchedContext.scYieldFrom p
     NonDet.assert (remaining = none)
 
+theorem completeScYielderWith_eq_l4vA (p : ObjRef) :
+    completeScYielderWithA maxTicksToUs ticksToUs p = completeScYielderA p := by
+  simp only [completeScYielderWithA, completeScYielderA, completeYieldToWith_eq_l4v]
+
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
 /-- At a live previous yielder, the reply only extends the scheduler's
 write footprint by that TCB's X0, X1 and X2 and its own yield word. -/
-theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+theorem yield_complete_liveWithA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
     (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
     (a : A) {sc yf : U64} (hc : sc ∈ Z.C) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     (hy0 : yf ≠ 0#u64) (hy : L.mem s (scYieldFromA sc) = yf)
-    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
-    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    (cap : Ticks) (toUs : Ticks → Word64) (hmax : cap = core.num.U64.MAX.bv)
+    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = toUs v.bv ⦄) :
     schedcontext.complete_yield_to st ar s a yf ⦃ r => r.2 = a ∧ ∃ σ',
-      completeScYielderA (scNameA m sc) σ = ({((), σ')}, False) ∧
+      completeScYielderWithA cap toUs (scNameA m sc) σ = ({((), σ')}, False) ∧
       SchedSRA st Z m κ r.1 σ' ∧ StEqA Z.T (L.mem r.1) σ' ∧
       McpRelA Z.T (L.mem r.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ' ∧
       SSzA σ σ' ∧ σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
       (∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧
-        x'.tcbSchedContext = x.tcbSchedContext ∧ (t ≠ yf → x' = x)) ∧
+        x'.tcbSchedContext = x.tcbSchedContext ∧ x'.tcbState = x.tcbState ∧
+        x'.tcbArch.tcbContext.userRegs .faultIP = x.tcbArch.tcbContext.userRegs .faultIP ∧ (t ≠ yf → x' = x)) ∧
       (∀ y n, σ.kheap (scNameA m sc) = some (.schedContext y n) →
         ∃ y', σ'.kheap (scNameA m sc) = some (.schedContext y' n) ∧ y'.scTcb = y.scTcb ∧ y'.scYieldFrom = none) ∧
-      WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA yf b ∨ b = yieldA yf)
+      WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA yf b ∨ b = yieldA yf) ∧
+      completeYieldToWith (Z := Unit) cap toUs (specPtr yf) σ = ({((), σ')}, False)
     ⦄ := by
   let p := scNameA m sc
   let q := specPtr yf
@@ -93,22 +115,21 @@ theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
   have hyt' : x.tcbYieldTo = some p := by rw [hxt, hyt]; simp [optScA, hC0 _ hc, p, scNameA_eq]
   have hcn := hC0 sc hc
   have hne : q ≠ p := fun e => by rw [e, hk] at hx; cases hx
-  obtain ⟨tm, y', hfields, hup⟩ := yieldConsumed_viewA hk
+  obtain ⟨tm, y', hfields, hup⟩ := yieldConsumed_viewWithA cap toUs hk
   have hf := hfields _ (Or.inl rfl)
   let σ1 := updKSc σ p (.schedContext y' n)
-  have hinv : invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed p) σ =
+  have hinv : returnConsumedWith (Z := Unit) cap toUs p σ =
       ({(wordsFromTime tm, σ1)}, False) := by
-    change returnConsumed (Z := Unit) p σ = _
-    unfold returnConsumed
+    unfold returnConsumedWith
     rw [nd_bind_oneSc hup]
     rfl
   unfold schedcontext.complete_yield_to
   rw [eq_of_spec_fd (obj.Tcb.is_null.spec yf), bind_ok, decide_eq_false hy0]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [eq_of_spec_fd (obj.Tcb.yield_to.spec s yf), bind_ok, hyt, if_pos (bne_iff_ne.2 hcn)]
-  refine WP.spec_bind (sc_consumed_msg_frameA H hst a hc ht true hmax htu) ?_
+  refine WP.spec_bind (sc_consumed_msg_frameWithA H hst a hc ht true cap toUs hmax htu) ?_
   rintro s1 ⟨time, σc, hret, H1, S1, hz1, ht1, W1⟩
-  change invokeSchedContext (Z := Unit) (.invokeSchedContextConsumed p) σ = _ at hret
+  change returnConsumedWith (Z := Unit) cap toUs p σ = _ at hret
   rw [hinv] at hret
   have eqpost := Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst hret))
   have eσ : σc = σ1 := eqpost.2.symm
@@ -180,16 +201,15 @@ theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
       q (.tcb {z with tcbYieldTo := none})).kheap p = _
     rw [updKSc_kheap, Function.update_of_ne hne.symm]
     exact updKSc_same _ _ _
-  refine ⟨rfl, σ3, ?_, H3, S3, M3, Y3, (hz1.trans sz2).trans hz3, rfl, rfl, ?_, ?_, ?_⟩
-  · have cancel := yieldCancel_eqA hz2 hsc2 (show z.tcbYieldTo = some p from hyt')
-    have he : completeYieldTo (Z := Unit) q σ = ({((), σ3)}, False) := by
-      unfold completeYieldTo getTcbObjRef
-      rw [nd_bind_oneSc (threadGet_eqSc _ hx), hyt']
-      change (setConsumed p q >>= _) σ = _
-      unfold setConsumed
-      rw [nd_bind_assocSc, nd_bind_oneSc hup, nd_bind_oneSc hreply]
-      exact cancel
-    unfold completeScYielderA
+  have cancel := yieldCancel_eqA hz2 hsc2 (show z.tcbYieldTo = some p from hyt')
+  have he : completeYieldToWith (Z := Unit) cap toUs q σ = ({((), σ3)}, False) := by
+    unfold completeYieldToWith getTcbObjRef
+    rw [nd_bind_oneSc (threadGet_eqSc _ hx), hyt']
+    change (((schedContextUpdateConsumedWith cap toUs p >>= fun c => replyFromKernel q (0, wordsFromTime c)) >>= _) σ) = _
+    rw [nd_bind_assocSc, nd_bind_oneSc hup, nd_bind_oneSc hreply]
+    exact cancel
+  refine ⟨rfl, σ3, ?_, H3, S3, M3, Y3, (hz1.trans sz2).trans hz3, rfl, rfl, ?_, ?_, ?_, he⟩
+  · unfold completeScYielderWithA
     rw [nd_bind_oneSc (getScYieldFrom_eqA hk), hYF, NonDet.when, if_pos (by simp)]
     rw [show the (some q) = q from rfl, nd_bind_oneSc he, nd_bind_oneSc (getScYieldFrom_eqA he3)]
     exact assert_trueSc rfl σ3
@@ -198,10 +218,15 @@ theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
     · subst t
       rw [hx] at hk'
       cases hk'
-      exact ⟨_, updKSc_same _ _ _, rfl, fun h => (h rfl).elim⟩
+      refine ⟨_, updKSc_same _ _ _, rfl, rfl, ?_, fun h => (h rfl).elim⟩
+      simp only [z, yieldRegA, archTcbSetRegisters, archTcbGetRegisters, archTcbContextGet,
+        badge_register, msg_info_register]
+      rw [Function.update_of_ne (show Register.faultIP ≠ msgInfoRegister by decide),
+        Function.update_of_ne (show Register.faultIP ≠ Register.x2 by decide),
+        Function.update_of_ne (show Register.faultIP ≠ badgeRegister by decide)]
     · have et : specPtr t ≠ q := fun he => e (specPtr_inj he)
       have ep : specPtr t ≠ p := fun he => by rw [he, hk] at hk'; cases hk'
-      refine ⟨x', ?_, rfl, fun _ => rfl⟩
+      refine ⟨x', ?_, rfl, rfl, rfl, fun _ => rfl⟩
       change (updKSc (updKSc σ2 p (.schedContext {y' with scYieldFrom := none} n))
         q (.tcb {z with tcbYieldTo := none})).kheap (specPtr t) = _
       simp only [updKSc_kheap, Function.update_of_ne et, Function.update_of_ne ep]
@@ -217,6 +242,33 @@ theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
       · exact Or.inr (Or.inl h)
       · exact Or.inl (mwr_back rfl rfl (hz1.trans sz2) w1.1 h)
       · exact Or.inr (Or.inr h)
+
+/-- Legacy YieldTo callers use the port's consumed-time constants. -/
+theorem yield_complete_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ)
+    (M : McpRelA Z.T (L.mem s) σ) (Y : YieldRelA Z.T Z.C m (L.mem s) σ)
+    (a : A) {sc yf : U64} (hc : sc ∈ Z.C) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
+    (hy0 : yf ≠ 0#u64) (hy : L.mem s (scYieldFromA sc) = yf)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) :
+    schedcontext.complete_yield_to st ar s a yf ⦃ r => r.2 = a ∧ ∃ σ',
+      completeScYielderA (scNameA m sc) σ = ({((), σ')}, False) ∧
+      SchedSRA st Z m κ r.1 σ' ∧ StEqA Z.T (L.mem r.1) σ' ∧
+      McpRelA Z.T (L.mem r.1) σ' ∧ YieldRelA Z.T Z.C m (L.mem r.1) σ' ∧
+      SSzA σ σ' ∧ σ'.curThread = σ.curThread ∧ σ'.releaseQueue = σ.releaseQueue ∧
+      (∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ x', σ'.kheap (specPtr t) = some (.tcb x') ∧
+        x'.tcbSchedContext = x.tcbSchedContext ∧ (t ≠ yf → x' = x)) ∧
+      (∀ y n, σ.kheap (scNameA m sc) = some (.schedContext y n) →
+        ∃ y', σ'.kheap (scNameA m sc) = some (.schedContext y' n) ∧ y'.scTcb = y.scTcb ∧ y'.scYieldFrom = none) ∧
+      WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨ ScConsumedRegsA yf b ∨ b = yieldA yf)
+    ⦄ := by
+  refine WP.spec_mono (yield_complete_liveWithA H hst M Y a hc hC0 hy0 hy _ _ hmax htu) ?_
+  rintro r ⟨ha, τ, e, hS, hSt, hM, hY, sz, ht, hR, tcb, scs, w, _⟩
+  rw [completeScYielderWith_eq_l4vA] at e
+  refine ⟨ha, τ, e, hS, hSt, hM, hY, sz, ht, hR, ?_, scs, w⟩
+  intro u hu z hz
+  obtain ⟨z', hz', hsc, _, _, he⟩ := tcb u hu z hz
+  exact ⟨z', hz', hsc, he⟩
 
 end
 

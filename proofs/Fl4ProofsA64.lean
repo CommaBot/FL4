@@ -1037,3 +1037,9 @@ import Fl4ProofsA64.P3.ScYieldTopA
 import Fl4ProofsA64.P3.ScCfgPlatA
 import Fl4ProofsA64.P3.ScCfgTopA
 import Fl4ProofsA64.P3.ScBudgetTopA
+import Fl4ProofsA64.P3.ScActivateA
+import Fl4ProofsA64.P3.ScArchSwA
+import Fl4ProofsA64.P3.ScDeadlineA
+import Fl4ProofsA64.P3.ScDomainA
+import Fl4ProofsA64.P3.ScSchedCtxA
+import Fl4ProofsA64.P3.ScSelectA

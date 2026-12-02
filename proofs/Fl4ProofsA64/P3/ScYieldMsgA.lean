@@ -49,7 +49,7 @@ private theorem yieldLookupIpcA {σ : State Unit} {p : ObjRef} {x : Tcb}
 def yieldRegA (x : Tcb) (r : Register) (v : Word) : Tcb :=
   { x with tcbArch := archTcbSetRegisters (Function.update (archTcbGetRegisters x.tcbArch) r v) x.tcbArch }
 
-private theorem yieldAsUserRegA {σ : State Unit} {p : ObjRef} {x : Tcb}
+theorem yieldAsUserRegA {σ : State Unit} {p : ObjRef} {x : Tcb}
     (hk : σ.kheap p = some (.tcb x)) (r : Register) (v : Word) :
     asUser (Z := Unit) p (setRegister r v) σ = ({((), updKSc σ p (.tcb (yieldRegA x r v)))}, False) := by
   have hg : NonDet.getsThe (getTcb (Z := Unit) p) σ = ({(x, σ)}, False) := by

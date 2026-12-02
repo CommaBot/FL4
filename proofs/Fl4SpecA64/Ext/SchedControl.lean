@@ -94,6 +94,31 @@ theorem fl4SchedContextUpdateConsumed_eq_l4v (hcap : fl4MaxConsumedTicks = maxTi
   unfold fl4SchedContextUpdateConsumed
   rw [hcap, funext hconv, schedContextUpdateConsumedWith_eq_l4v]
 
+/-- The consumed reply's time word with an explicit platform conversion. -/
+def returnConsumedWith (cap : Ticks) (toUs : Ticks → Word64) (scPtr : ObjRef) : SMonad Z (List Data) := do
+  let consumed ← schedContextUpdateConsumedWith cap toUs scPtr
+  return wordsFromTime consumed
+
+theorem returnConsumedWith_eq_l4v (scPtr : ObjRef) :
+    returnConsumedWith (Z := Z) maxTicksToUs ticksToUs scPtr = returnConsumed scPtr := rfl
+
+/-- Complete a live yield by sending its time word before clearing the two links. -/
+def completeYieldToWith (cap : Ticks) (toUs : Ticks → Word64) (t : ObjRef) : SMonad Z Unit := do
+  let yt ← getTcbObjRef Tcb.tcbYieldTo t
+  NonDet.maybeM (fun sc => do
+    (do
+      let consumed ← schedContextUpdateConsumedWith cap toUs sc
+      replyFromKernel t (0, wordsFromTime consumed))
+    schedContextCancelYieldTo t) yt
+
+theorem completeYieldToWith_eq_l4v (t : ObjRef) :
+    completeYieldToWith (Z := Z) maxTicksToUs ticksToUs t = completeYieldTo t := by
+  simp only [completeYieldToWith, completeYieldTo, setConsumed, schedContextUpdateConsumedWith_eq_l4v]
+
+/-- The activation path sends the FL4 conversion of the consumed time. -/
+def fl4CompleteYieldTo (t : ObjRef) : SMonad Z Unit :=
+  completeYieldToWith fl4MaxConsumedTicks fl4TicksToUs t
+
 /-- ConfigureFlags uses FL4's platform maximum and tests converted ticks
 for the minima and ordering, as in seL4 `src/object/schedcontrol.c:118–140`.
 The range-error bounds are in microseconds. -/
