@@ -24,12 +24,12 @@ theorem tcbReadRegisters_badgePostA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced
       s' = L.wr s (Endp.regA caller layout.reg.BADGE) 0#u64 ∧
       asUser (specPtr caller) (setRegister badge_register 0) σ = ({((), σ')}, False) ∧
       σ'.kheap (specPtr caller) = some (.tcb x') ∧
-      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ := by
+      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ⦄ := by
   obtain ⟨hRel, hWrite, hStep⟩ := Endp.write_reg_rel P s σ hE hc hk badge_register 0#u64
   have hSR := O.stable _ _ _ _ hS hWrite hStep (NoBlockE.tcbK hk _ rfl rfl)
-  rw [regIdxA_badge] at hRel hSR
+  rw [regIdxA_badge] at hRel hSR hWrite
   rw [Endp.set_reg_eqA, WP.spec_ok]
-  exact ⟨rfl, Notif.asUser_setRegister_eq badge_register 0 hk, by simp [Notif.updK], hRel, hSR⟩
+  exact ⟨rfl, Notif.asUser_setRegister_eq badge_register 0 hk, by simp [Notif.updK], hRel, hSR, hWrite⟩
 
 theorem tcbReadRegisters_tagPostA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R Bf)
     (hc : caller ∈ T) (hk : σ.kheap (specPtr caller) = some (.tcb x))
@@ -38,7 +38,9 @@ theorem tcbReadRegisters_tagPostA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T
       let tag ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 count
       msg.set_msg_info st s caller tag) ⦃ s' => ∃ σ',
       setMessageInfo (specPtr caller) ⟨count.bv, 0, 0, 0⟩ σ = ({((), σ')}, False) ∧
-      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ := by
+      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ∧
+      (∃ x', σ'.kheap (specPtr caller) = some (.tcb x') ∧ x' = { x with tcbArch := x'.tcbArch }) ∧
+      (∀ p, p ≠ specPtr caller → σ'.kheap p = σ.kheap p) ⦄ := by
   simp only [msginfo.MessageInfo.new, bind_ok]
   refine WP.spec_mono (set_msg_info_specA s caller 0#u64 count hn) ?_
   rintro s' ⟨v, rfl, hv⟩
@@ -47,11 +49,13 @@ theorem tcbReadRegisters_tagPostA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T
     messageInfoToData ⟨count.bv, 0, 0, label⟩) hZero)
   obtain ⟨hRel, hWrite, hStep⟩ := Endp.write_reg_rel P s σ hE hc hk msg_info_register v
   have hSR := O.stable _ _ _ _ hS hWrite hStep (NoBlockE.tcbK hk _ rfl rfl)
-  rw [regIdxA_msgInfo] at hRel hSR
-  refine ⟨_, ?_, hRel, hSR⟩
-  unfold setMessageInfo
-  rw [← hWord]
-  exact Notif.asUser_setRegister_eq msg_info_register v.bv hk
+  rw [regIdxA_msgInfo] at hRel hSR hWrite
+  refine ⟨_, ?_, hRel, hSR, hWrite, ⟨Notif.setReg x msg_info_register v.bv, ?_, rfl⟩, fun p hp => ?_⟩
+  · unfold setMessageInfo
+    rw [← hWord]
+    exact Notif.asUser_setRegister_eq msg_info_register v.bv hk
+  · rw [Notif.updK_kheap, Function.update_self]
+  · rw [Notif.updK_kheap, Function.update_of_ne hp]
 
 end
 
