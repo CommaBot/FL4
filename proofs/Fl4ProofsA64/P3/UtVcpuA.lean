@@ -84,7 +84,8 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
   by_cases h35 : i = 35
   · subst h35; simp
   by_cases h36 : i = 36
-  · subst h36; simp
+  · subst h36
+    simp [Function.update_apply, Fin.ext_iff, hij]
   by_cases h48 : 48 ≤ i
   · simp only [h25, h35, h36, h48, hi, and_self, ↓reduceIte]
   have hne : (⟨i, hi⟩ : Fin 64) ≠ ⟨j, hj⟩ := fun h => hij (congrArg Fin.val h)
