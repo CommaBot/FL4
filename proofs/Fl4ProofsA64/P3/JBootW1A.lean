@@ -127,7 +127,7 @@ theorem capOf_wfA (nc i : Nat) : CapWfA (capOf nc i) := by
       | exact ⟨by decide, by decide, by decide⟩
       | exact frC_wfA (by norm_num) (by norm_num)
       | exact (by decide : (1 : Nat) < 2 ^ 16)
-      | exact (by decide : (0 : Nat) < 2 ^ 16)
+      | exact (by decide : (0 : Nat) < 2 ^ 16 ∧ (0 : Nat) % 512 = 0)
       | exact (by decide : (7 : Nat) ≤ 7)
   by_cases h2 : i < 16 + nc
   · rw [slotC_sch (by omega) h2]; exact trivial

@@ -131,7 +131,8 @@ radix, guard size and guard fit; an IRQ handler is one of FL4's 5376 IRQs; an SC
 does not wrap under `specPtr` (`SpNoOvA`); (S3 gen 34, ruling F4) an unmapped frame cap has ASID 0 (l4v's
 `Option (asid × vaddr)`: FL4 writes `asid: 0` with `mapped: false` on every path, `vspace.rs` 659–660, 782, 889,
 `capability.rs` 374–383, and `derive_cap` keeps `(mapped, asid)`; carried beside the 16-bit bound); a Stage-2 cap is
-level 0 (FL4's AArch64 kernel makes no other level); the x86-only caps never occur. -/
+level 0 (FL4's AArch64 kernel makes no other level); an ASID pool base is aligned to 512 (l4v `valid_cap`;
+FL4's boot masks off the low nine bits and MakePool shifts the index left by nine); the x86-only caps never occur. -/
 def CapWfA : capability.Cap → Prop
   | .CNode _ r gs g => r.val < 64 ∧ gs.val < 64 ∧ g.val < 2 ^ gs.val
   | .IrqHandler i => i.val < Fl4SpecA64.fl4IrqCount
@@ -144,7 +145,7 @@ def CapWfA : capability.Cap → Prop
   | .Pml4 _ _ asid => asid.val < 2 ^ 16
   | .Ept _ level _ asid _ => level.val = 0 ∧ asid.val < 2 ^ 16
   | .HighVSpace _ _ asid => asid.val < 2 ^ 16
-  | .AsidPool _ base => base.val < 2 ^ 16
+  | .AsidPool _ base => base.val < 2 ^ 16 ∧ base.val % 512 = 0
   | .PageDirectory .. => False
   | .Pdpt .. => False
   | .IoPortControl => False
