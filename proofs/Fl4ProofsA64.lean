@@ -1130,3 +1130,6 @@ import Fl4ProofsA64.P3.TcbInvokeRegisterSelectA
 import Fl4ProofsA64.P3.TcbInvokeHighSelectA
 import Fl4ProofsA64.P3.TcbInvokeReadPostA
 import Fl4ProofsA64.P3.TcbInvokeSchedSelectA
+import Fl4ProofsA64.P3.TcbInvokeSchedControlA
+import Fl4ProofsA64.P3.TcbInvokePriorityA
+import Fl4ProofsA64.P3.TcbInvokeTimeoutA
