@@ -42,6 +42,7 @@ The ported modules are not changed.
 -/
 import Fl4SpecA64.Ext.ARMVCPURun
 import Fl4SpecA64.Ext.TcbSize
+import Fl4SpecA64.Ext.Tcb
 
 namespace Fl4SpecA64
 
@@ -175,6 +176,11 @@ def fl4InvokeCnode (i : CnodeInvocation) : PMonad Z Unit :=
   | .deleteCall destSlot => fl4CapDelete destSlot
   | i => invokeCnode i
 
+/-- Read the live cap after deletion and apply FL4's object test. -/
+private def fl4CheckTcbCapAt (cap : Cap) (slot : CslotPtr) (body : SMonad Z Unit) : SMonad Z Unit := do
+  let live ← getCap slot
+  NonDet.when (fl4TcbSameObject cap live) body
+
 /-- l4v `Tcb_A.install_tcb_cap` with `fl4CapDelete`. -/
 def fl4InstallTcbCap (target : ObjRef) (slot : CslotPtr) (n : Nat)
     (slotOpt : Option (Cap × CslotPtr)) : PMonad Z Unit :=
@@ -183,8 +189,8 @@ def fl4InstallTcbCap (target : ObjRef) (slot : CslotPtr) (n : Nat)
   | some (newCap, srcSlot) => do
     fl4CapDelete (target, tcbCnodeIndex n)
     NonDetE.unlessE (newCap = .nullCap) <|
-      NonDetE.liftE <| checkCapAt newCap srcSlot
-        <| checkCapAt (.threadCap target) slot
+      NonDetE.liftE <| fl4CheckTcbCapAt newCap srcSlot
+        <| fl4CheckTcbCapAt (.threadCap target) slot
         <| capInsert newCap srcSlot (target, tcbCnodeIndex n)
 
 /-- l4v `Tcb_A.install_tcb_frame_cap` with `fl4CapDelete`. -/
@@ -198,15 +204,15 @@ def fl4InstallTcbFrameCap (target : ObjRef) (slot : CslotPtr)
     NonDetE.liftE <| match frame with
       | none => pure ()
       | some (newCap, srcSlot) =>
-          checkCapAt newCap srcSlot
-            <| checkCapAt (.threadCap target) slot
+          fl4CheckTcbCapAt newCap srcSlot
+            <| fl4CheckTcbCapAt (.threadCap target) slot
             <| capInsert newCap srcSlot (target, tcbCnodeIndex 2)
     let cur ← NonDetE.liftE <| NonDet.gets fun s : State Z => s.curThread
     NonDetE.liftE <| NonDet.when (target = cur) rescheduleRequired
 
 /-- l4v `Tcb_A.invoke_tcb` with `fl4InstallTcbCap` / `fl4InstallTcbFrameCap`
-(the two thread-control cases) and `fl4CancelRun` before a suspension (the
-module docstring); the other cases are l4v's. -/
+for slot replacement, `fl4CancelRun` on suspension, and the FL4
+register and shared budget operations. -/
 def fl4InvokeTcb : TcbInvocation → PMonad Z (List Data)
   | .suspend thread => do
       NonDetE.liftE <| fl4CancelRun thread
@@ -226,13 +232,45 @@ def fl4InvokeTcb : TcbInvocation → PMonad Z (List Data)
           match scopt with
           | none => do
               let scPtrOpt ← getTcbObjRef Tcb.tcbSchedContext target
-              let scPtr ← NonDet.assertOpt scPtrOpt
-              schedContextUnbindTcb scPtr
-          | some scPtr => schedContextBindTcb scPtr target) sc
+              NonDet.maybeM schedContextUnbindTcb scPtrOpt
+          | some scPtr => fl4TcbBindSc scPtr target) sc
       NonDetE.returnOk []
-  | i@(.copyRegisters _ src suspendSource _ _ _ _) => do
-      NonDetE.liftE <| NonDet.when suspendSource <| fl4CancelRun src
+  | .resume t => NonDetE.liftE (do fl4TcbRestart t; return [])
+  | i@(.readRegisters src suspendSource _ _) => do
+      NonDetE.liftE <| NonDet.when suspendSource (fl4CancelRun src)
       invokeTcb i
+  | .copyRegisters dest src suspendSource resumeTarget transferFrame transferInteger _ =>
+      NonDetE.liftE <| do
+        NonDet.when suspendSource <| do
+          fl4CancelRun src
+          suspend src
+        NonDet.when resumeTarget (fl4TcbRestart dest)
+        let guest ← archGetSanitiseRegisterInfo dest
+        let copy := fun r => do
+          let v ← asUser src (getRegister r)
+          asUser dest (setRegister r (fl4SanitiseRegister guest r v))
+        NonDet.when transferFrame <| do
+          NonDet.mapMx copy frameRegisters
+          let pc ← asUser dest getRestartPC
+          asUser dest (setNextPC pc)
+        NonDet.when transferInteger (NonDet.mapMx copy gpRegisters)
+        let cur ← NonDet.gets fun s : State Z => s.curThread
+        archPostModifyRegisters cur dest
+        NonDet.when (dest = cur) rescheduleRequired
+        return []
+  | .writeRegisters dest resumeTarget values _ =>
+      NonDetE.liftE <| do
+        let cur ← NonDet.gets fun s : State Z => s.curThread
+        let guest ← archGetSanitiseRegisterInfo dest
+        asUser dest <| do
+          let _ ← NonDet.zipWithM (fun r v => setRegister r (fl4SanitiseRegister guest r v))
+            (frameRegisters ++ gpRegisters) values
+          let pc ← getRestartPC
+          setNextPC pc
+        archPostModifyRegisters cur dest
+        NonDet.when resumeTarget (fl4TcbRestart dest)
+        NonDet.when (dest = cur) rescheduleRequired
+        return []
   | i => invokeTcb i
 
 /-! ## Retype -/

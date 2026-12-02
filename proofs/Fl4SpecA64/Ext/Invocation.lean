@@ -239,6 +239,10 @@ def fl4ArchPerformInvocation : Fl4ArchInvocation → PMonad Z (List Data)
 def fl4DecodeTcbInvocation (l : Fl4Label) (args : List Data) (cap : Cap) (slot : CslotPtr)
     (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) : SEMonad Z Fl4Invocation :=
   match l with
+  | .spec (.genInvocationLabel .tcbConfigure) =>
+    NonDetE.liftME Fl4Invocation.invokeTCB <| fl4DecodeTcbConfigure args cap slot excaps
+  | .spec (.genInvocationLabel .tcbSetSpace) =>
+    NonDetE.liftME Fl4Invocation.invokeTCB <| fl4DecodeSetSpace args cap slot excaps
   | .spec (.genInvocationLabel .tcbSetFlags) =>
     NonDetE.liftME Fl4Invocation.invokeFl4TCB <| decodeFl4SetFlags args (objRefOf cap)
   | .ext .tcbSetHighVSpace =>
@@ -307,6 +311,13 @@ def fl4DecodeInvocation (calling firstPhase : Bool) (label : Data) (args : List 
   | _ =>
     NonDetE.throwError <| .invalidCapability 0
 
+/-- FL4 completes these TCB replies inside the invocation. Running for
+both Call and Send prevents an empty success reply at entry finish. -/
+def fl4FinishTcbReply (call : Bool) (words : List Data) : SMonad Z Unit := do
+  let thread ← NonDet.gets fun s : State Z => s.curThread
+  NonDet.when call (replyFromKernel thread (0, words))
+  setThreadState thread .running
+
 /-- l4v: Syscall_A.perform_invocation, with FL4's untyped, IRQControl, TCB,
 CNode and arch invocations, and the FL4 budget and timeout Reply tail. -/
 def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z (List Data)
@@ -321,7 +332,15 @@ def fl4PerformInvocation : Bool → Bool → Bool → Fl4Invocation → PMonad Z
   | _, _, _, .invokeNotification ep badge => do
     withoutPreemption <| sendSignal ep badge
     NonDetE.returnOk []
+  | _, call, _, .invokeTCB i@(.readRegisters ..) => do
+    let words ← fl4InvokeTcb i
+    NonDetE.liftE (fl4FinishTcbReply call words)
+    NonDetE.returnOk []
   | _, _, _, .invokeTCB i => fl4InvokeTcb i
+  | _, call, _, .invokeFl4TCB i@(.setFlags ..) => do
+    let words ← invokeFl4Tcb i
+    NonDetE.liftE (fl4FinishTcbReply call words)
+    NonDetE.returnOk []
   | _, _, _, .invokeFl4TCB i => invokeFl4Tcb i
   | _, _, _, .invokeSetHighVSpace i => do
     invokeSetHighVSpace i

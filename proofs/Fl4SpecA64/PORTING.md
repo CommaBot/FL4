@@ -629,3 +629,46 @@ Resolved in generation 5 (Architect's rulings of generation 4):
   `install_tcb_frame_cap` and `invoke_tcb`'s thread-control cases
   (verbatim, with `fl4FinaliseCap` for `finaliseCap`); the hooks of
   `fl4FinaliseCap` are AArch64's.
+
+### AArch64 TCB invocation refinements
+
+- `Ext/Tcb` and `Ext/Invocation` accept mapped native and Stage-2
+  VSpace roots in the ordinary TCB VTable slot for Configure and SetSpace.
+  The decode keeps the ported error order, including Configure's buffer
+  check first and SetSpace's handler check after the root checks. The
+  conditional equations use the original decoders on the native path.
+  Compare `fl4-core/src/arch/aarch64/vspace.rs:315–317` and the pinned
+  [AArch64 native root check](https://github.com/seL4/seL4/blob/c98d70adf15e8be7d3b99085c28d057069ba7155/src/arch/arm/64/kernel/vspace.c#L855-L868).
+- `Ext/Finalise` uses full Ext deletion for TCB slot replacement, then
+  reads both the source and invoking caps. The frame identity check uses
+  base, size and device bit across both mapping kinds. It retains the
+  capped object's existing derivation and CDT insertion semantics.
+- Suspension through Suspend, CopyRegisters and ReadRegisters cancels
+  the FL4 run link first. Copy and Write use `fl4SanitiseRegister`.
+  The native SPSR case agrees with the port. The guest case follows
+  FL4's mask and illegal-mode fallback, with a conditional equality on
+  legal inputs whose bits are unchanged. Resume re-reads the SC after
+  IPC cancellation and Restart. In the local view, SetSchedParams bind
+  and Resume use the shared `fl4RefillSufficient` from `Ext/SchedControl`.
+  The TCB-local `fl4TcbResumeScBeforeJoin` matches the MCS-18 operation,
+  including its bound-thread assertion and ready-queue check before
+  postponing an active runnable thread. At the Stage-3 merge, replace
+  it with `fl4SchedContextResume` from `Ext/SchedBudget`.
+- ReadFPU and WriteFPU accept native and Stage-2 frames with the same
+  rights, non-device, alignment and bounds checks. The saved image is
+  520 bytes. WriteFPU applies the FPSR and FPCR masks and forgets the
+  local owner without loading the new image. The platform relation
+  carries saved words and local owner state. Remote owner effects use
+  the multicore boundary.
+- SetFlags computes the raw word with FL4's two-bit set mask, projects
+  the ported flag set and releases the FPU if disabled. ReadRegisters
+  and SetFlags complete the concrete-style reply at perform time,
+  writing it for Call and making the caller Running for Call and Send.
+  PAC keys, flags and epoch occupy FL4-only TCB words, with the concrete
+  frame and epoch observation at the platform boundary.
+- SetTimer projects the local ordered timer queue's remove/reinsert and
+  earliest decision into the port's reprogram flag. The timer tree
+  remains a related Store footprint. Deadline zero disarms. Nonzero
+  deadlines are raw ticks, and a new entry follows all equal deadlines
+  already on the current core. The existing MCS timer/return boundary
+  owns firing and hardware reprogramming.
