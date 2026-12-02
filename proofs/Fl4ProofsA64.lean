@@ -1216,3 +1216,4 @@ import Fl4ProofsA64.P3.TcbRestartResumeA
 import Fl4ProofsA64.P3.TcbRestartFrameA
 import Fl4ProofsA64.P3.TcbRestartTailA
 import Fl4ProofsA64.P3.TcbRestartA
+import Fl4ProofsA64.P3.TcbResumeLocalA
