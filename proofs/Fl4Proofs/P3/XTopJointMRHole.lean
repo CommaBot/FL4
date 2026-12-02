@@ -19,6 +19,9 @@ no `PPPlat` / `IrqPlat` / `IrqPlatI`.
   `afterInvJZIM` / `afterInv_of_mcsIM ∘ mcsPPJ{I,S,C,U}M`.
 Platform premises: `MachPlat` [P], `MRKeep` [P] (arch-only), `PPPlatA` [P],
 `IrqPlatA` [P] (arch-only); all satisfied by `modelArch` for the MR part.
+
+(mmuAD gen 42b71) `hPre_ofZQIMN` reads `JHole.afterInvJZIMN`'s `JAtN` post back at `JAt` (`JAtN.toJAt` with the
+base's `JExt`).
 -/
 import Fl4Proofs.P3.XTopJointMRPath4
 open Aeneas Aeneas.Std Result
@@ -63,12 +66,12 @@ theorem jAtPreMV_holeQ (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4S
   obtain ⟨s0, a0, σ0, ⟨⟨Z, H, Cs, Ac, Lst, D, J, _⟩, hns0, hp00, hR0, hV0, hI0⟩, hpp, hσ⟩ := h
   have h := J.ppJHM hAK hA hnd hM hPA hR0 hV0
   rw [hpp, WP.spec_ok] at h
-  obtain ⟨s1, Ac1, Lst1, Hh, hR', hV'⟩ := h rfl σ hσ
+  obtain ⟨s1, Ac1, Lst1, Hh, hEx, hR', hV'⟩ := h rfl σ hσ
   have hE := Sched.updateTimeStamp_eq' hnd (doMachineOp_single (getCurrentTime_eq σ0.machineState))
   have e : σ = _ := pp_err_eq hE (doMachineOp_single (getActiveIRQ_eq true _)) _ hσ rfl
   subst e
   have h0 : CurScFree σ0 := curScFree_of J.inv J.own hp00
-  refine ⟨⟨Z, H, Cs, Ac1, Lst1, D, s1, a0, σ0, Hh, ⟨vmt_le_gct hV0, rfl⟩, inferInstance⟩, hp00.1.1, hns0,
+  refine ⟨⟨Z, H, Cs, Ac1, Lst1, D, s1, a0, σ0, Hh, hEx, ⟨vmt_le_gct hV0, rfl⟩, inferInstance⟩, hp00.1.1, hns0,
     fun u xt hu hs => h0 u xt hu hs, hp00.1.2.2.1, hp00.1.2.2.2.1, hp00.1.2.2.2.2, hR', hV', ?_⟩
   intro i hi
   exact hI0 i hi
@@ -103,7 +106,7 @@ theorem jPreemptRestHypEQ_ofIM (hARI : ARIface arI AR) (hA : P0.ArchTotal arI)
       syscall.after_invocation st arI s a (.Err .Preempted) ⦃ r =>
         r.1 = false ∧ PPQJI (L := L) arI AR σ (r.2.1, r.2.2) ⦄ := by
   intro s a σ hJ hn hR hV hi hs hf hc hg hnq hC hsc hnsuf hcov
-  obtain ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, _⟩ := hJ
+  obtain ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hEx, _⟩ := hJ
   have hnt : ¬ NoTmoSend σ := fun h => hcov (Or.inl ⟨hC, hi, hs σ.curThread, h⟩)
   unfold NoTmoSend at hnt
   simp only [not_or, not_forall] at hnt
@@ -123,14 +126,14 @@ theorem jPreemptRestHypEQ_ofIM (hARI : ARIface arI AR) (hA : P0.ArchTotal arI)
     · exact absurd e (hs u)
     · exact Or.inr rfl
   by_cases hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe
-  · exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hn (Hh.mcsPPJAM hA (hmrt a) (hPA.minBudget a) hC hi hres hnq hsc hnsuf hkt
-      hrr hth hper hcb hM hK hR hV)) hM hIA hARI hA hPA.minBudget _) fun _ h => h
+  · exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hn (mcsN_toJAt (Hh.j0.toJAtZ hEx) (Hh.mcsPPJAM hA (hmrt a) (hPA.minBudget a) hC hi hres hnq hsc hnsuf hkt
+      hrr hth hper hcb hM hK hR hV))) hM hIA hARI hA hPA.minBudget _) fun _ h => h
   · simp only [not_forall] at hcb
     obtain ⟨xe, hke, hncb⟩ := hcb
     obtain ⟨q, rfl⟩ : ∃ q, xe = .recvEP q := by
       revert hncb; cases xe <;> simp [Endp.CanBlock]
-    exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hn (Hh.mcsPPJRM hA hmax htu (hmrt a) (hPA.minBudget a) hC hi hres hnq hsc
-      hnsuf hkt hrr hth hper ⟨q, hke⟩ hM hK hR hV)) hM hIA hARI hA hPA.minBudget _) fun _ h => h
+    exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hn (mcsN_toJAt (Hh.j0.toJAtZ hEx) (Hh.mcsPPJRM hA hmax htu (hmrt a) (hPA.minBudget a) hC hi hres hnq hsc
+      hnsuf hkt hrr hth hper ⟨q, hke⟩ hM hK hR hV))) hM hIA hARI hA hPA.minBudget _) fun _ h => h
 
 set_option maxHeartbeats 4000000 in
 /-- **`hPre_ofZQI` under `MachPlat`**: every preemption hole of a related
@@ -147,34 +150,34 @@ theorem hPre_ofZQIMN (hARI : ARIface arI AR) (hA : P0.ArchTotal arI) (hnd : Fl4S
       syscall.after_invocation st arI s1 a1 (.Err .Preempted) ⦃ r =>
         r.1 = false ∧ PPQJI (L := L) arI AR σ1 (r.2.1, r.2.2) ⦄ := by
   intro s1 a1 σ1 _ h hN1
-  obtain ⟨⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hTs, _⟩, hni, hns, hfr, hct, hcg, hnq, hR, -, hV⟩ :=
+  obtain ⟨⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hEx, hTs, _⟩, hni, hns, hfr, hct, hcg, hnq, hR, -, hV⟩ :=
     jAtPreMV_holeQ hARI.toARKeep hA hnd hM hPA h
   by_cases hc : PPCov σ1 ∨ PPCovT σ1
   · exact WP.spec_mono (Hh.afterInvJZIMN hTs hA hnd (hmrt a1) (hPA.minBudget a1) hM hK hIA hARI hPA.minBudget hN1
-      hc hR hV _) fun _ h => h
+      hc hR hV _) fun _ ⟨h1, z, hz, hN⟩ => ⟨h1, z, hz, hN.toJAt (Hh.j0.toJAtZ hEx)⟩
   by_cases hi : PPCovI σ1
-  · exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (Hh.mcsPPJIM hi hA hM hK hR hV)) hM hIA hARI hA hPA.minBudget _)
+  · exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (mcsN_toJAt (Hh.j0.toJAtZ hEx) (Hh.mcsPPJIM hi hA hM hK hR hV))) hM hIA hARI hA hPA.minBudget _)
       fun _ h => h
   by_cases hC : CurInv σ1
   · cases hsc : Fl4Spec.schedulable σ1.curThread σ1 with
     | true =>
       by_cases hsuf : ∀ y n, σ1.kheap σ1.curSc = some (.schedContext y n) →
           Fl4Spec.refillSufficient σ1.consumedTime (Fl4Spec.refillHd y) = true
-      · exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (Hh.mcsPPJSM hTs hA hnd (hPA.minBudget a1) hC hni hsc hsuf hM hK hR hV))
+      · exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (mcsN_toJAt (Hh.j0.toJAtZ hEx) (Hh.mcsPPJSM hTs hA hnd (hPA.minBudget a1) hC hni hsc hsuf hM hK hR hV)))
           hM hIA hARI hA hPA.minBudget _) fun _ h => h
       · exact jPreemptRestHypEQ_ofIM hARI hA hM hK hPA hIA hmrt hmax htu s1 a1 σ1
-          ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, inferInstance⟩
+          ⟨Z, H, Cs, Ac, Lst, D, s0, a0, σ0, Hh, hEx, inferInstance⟩
           hN1 hR hV hni hns hfr hct hcg hnq hC hsc hsuf
           fun h' => h'.elim (fun h2 => hc (Or.inl h2)) fun h2 => h2.elim (fun h3 => hc (Or.inr h3)) hi
     | false =>
-      exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (Hh.mcsPPJCM hA (hmrt a1) (hPA.minBudget a1) hC hni hns hsc hM hK hR hV))
+      exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (mcsN_toJAt (Hh.j0.toJAtZ hEx) (Hh.mcsPPJCM hA (hmrt a1) (hPA.minBudget a1) hC hni hns hsc hM hK hR hV)))
         hM hIA hARI hA hPA.minBudget _) fun _ h => h
   · have hsch : Fl4Spec.schedulable σ1.curThread σ1 = false := by
       cases e : Fl4Spec.schedulable σ1.curThread σ1 with
       | false => rfl
       | true => exact absurd (curInv_of_sched hct e) hC
-    exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (Hh.mcsPPJUM hA (hmrt a1) (hPA.minBudget a1) hC hct hfr hcg hsch hi
-      hM hK hR hV)) hM hIA hARI hA hPA.minBudget _) fun _ h => h
+    exact WP.spec_mono (afterInv_of_mcsIMN (mcsNS hN1 (mcsN_toJAt (Hh.j0.toJAtZ hEx) (Hh.mcsPPJUM hA (hmrt a1) (hPA.minBudget a1) hC hct hfr hcg hsch hi
+      hM hK hR hV))) hM hIA hARI hA hPA.minBudget _) fun _ h => h
 
 end
 

@@ -32,35 +32,59 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 4000000 in
 /-- **A scheduler step at `J`** (`stepClosed_jat`'s scheduler case, with
-XTopJointRest's `jowes_sched`, no premise). -/
-theorem JAtZ.schedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) {s' : S} {σ' : Fl4Spec.State Unit}
+XTopJointRest's `jowes_sched`, no premise; (mmuAD gen 42b70) over `JAtZB` in place, by `jowes_schedDB`). -/
+theorem JAtZB.schedJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) {s' : S} {σ' : Fl4Spec.State Unit}
     (hS : SchedStep (L := L) Z.th s σ s' σ') :
-    ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D' s' ar σ' := by
+    ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' ar σ' := by
   have hX := J.xtop
   have hX1 := hX.schedStep J.ks J.thT hS
   have hW := (hS.2.1 Z.N Z.T Z.C Z.c J.thT hX.fin.1.1.1 hX.fin.1.1.2.2.1).2.1
   have hSS : SlotsSame Z.th (L.mem s) (L.mem s') :=
     hX.slotsSame_of hW fun b hb => schW_oobj hX.fin.1.1.1.placed.tcb hb
-  obtain ⟨Ac', Lst', R⟩ := jowes_sched arI s s' ar σ σ' hS Z H Cs Ac Lst D rfl J hX1
-  exact ⟨Ac', Lst', D, J.cs_frameK (hvn := J.vsW hW fun b hb => schW_oobj hX.fin.1.1.1.placed.tcb hb) hW.1 hX1 (KBack.of_kheap hS.1.kh) (IpcFrKeep.of_kheap hS.1.kh) (J.carry.frame subset_rfl (IpcFrKeep.of_kheap hS.1.kh) ((KSz.of_kheap hS.1.kh))) (JCs.same J hSS (KSz.of_kheap hS.1.kh)) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy) (J.vkeep_of hW fun _ hb => J.schW_nv hb)
+  obtain ⟨Ac', Lst', R⟩ := jowes_schedDB arI s s' ar σ σ' hS Z H Cs Ac Lst D rfl J hX1
+  exact ⟨Ac', Lst', D, J.cs_frameK (hvn := J.vsW hW fun b hb => schW_oobj hX.fin.1.1.1.placed.tcb hb) hW.1 hX1 (KBack.of_kheap hS.1.kh) (IpcFrKeep.of_kheap hS.1.kh) (J.carry.frame subset_rfl (IpcFrKeep.of_kheap hS.1.kh) ((KSz.of_kheap hS.1.kh))) (JCs.sameB J hSS (KSz.of_kheap hS.1.kh)) R (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
     hSS (dbgKeep_of_writes J.blk hW fun _ hb => J.schW_notDbg hb) hS.1.idle⟩
+
+/-- `JAtZB.schedJ` at `JAtZ` (mmuAD gen 42b70: `JExt` rebuilt from the slots and the VCPU words kept). -/
+theorem JAtZ.schedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) {s' : S} {σ' : Fl4Spec.State Unit}
+    (hS : SchedStep (L := L) Z.th s σ s' σ') :
+    ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D' s' ar σ' := by
+  have hX := J.xtop
+  have hW := (hS.2.1 Z.N Z.T Z.C Z.c J.thT hX.fin.1.1.1 hX.fin.1.1.2.2.1).2.1
+  have hSS : SlotsSame Z.th (L.mem s) (L.mem s') :=
+    hX.slotsSame_of hW fun b hb => schW_oobj hX.fin.1.1.1.placed.tcb hb
+  obtain ⟨Ac', Lst', D', B⟩ := J.toB.schedJ hS
+  exact ⟨Ac', Lst', D', B.toJAtZ (J.ext.step (Vs.VsSlotsT.of_eq fun y hy => hSS.capV hy)
+    (J.vkeep_of hW fun _ hb => J.schW_nv hb))⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`reschedule_required` at `J`** (`ActReady` from `JAtZ`'s `Inv`;
-`JAtZ.schedJ`). -/
-theorem JAtZ.reschedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) :
+`JAtZ.schedJ`; (mmuAD gen 42b70) over `JAtZB` in place, with the native footprint `NatFoot`: FL4's `SFootI` writes,
+the spec's heap kept). -/
+theorem JAtZB.reschedJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ) :
     ∃ s', sched.reschedule_required st s = ok s' ∧ ∃ σ', Fl4Spec.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
-      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D' s' ar σ' := by
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' ar σ' ∧
+        NatFoot (L := L) Z s σ s' σ' := by
   have hA2 : Notif.ActReady σ := J.inv.actReady
   obtain ⟨σ', hres, hK', hdl', hds'⟩ := rescheduleRequired_k hA2
   have hS := J.xtop.fin.1.1.1
   have hN := J.xtop.fin.1.1.2.2.1
-  obtain ⟨s3, hrun3, ⟨σ3, he3, -, -, -, -⟩, -⟩ := spec_exists (WP.spec_and
+  obtain ⟨s3, hrun3, ⟨σ3, he3, -, -, -, -⟩, hw3⟩ := spec_exists (WP.spec_and
     (Sched.reschedule_required_refines _ _ hN hS hA2) (Sched.reschedule_required_sfootI hS))
   rw [hres] at he3
   have e3 : σ3 = σ' := (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst he3))).2.symm
   subst σ3
-  exact ⟨s3, hrun3, _, hres, J.schedJ (schedStep_resched hA2 hrun3 hres hK' hdl' hds')⟩
+  obtain ⟨Ac', Lst', D', B⟩ := J.schedJ (schedStep_resched hA2 hrun3 hres hK' hdl' hds')
+  exact ⟨s3, hrun3, _, hres, Ac', Lst', D', B, NatFoot.ofT J.xtop
+    (WritesIn.tfoot_of_kfoot (hw3.mono fun _ h => KFoot.of_sfoot (sfootI_sfoot h))) (fun _ h => J.tfoot_nh h)
+    (NatK.of_kheap hK'.kh)⟩
+
+/-- `JAtZB.reschedJ` at `JAtZ` (mmuAD gen 42b70: `JAtZB.toJN`). -/
+theorem JAtZ.reschedJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) :
+    ∃ s', sched.reschedule_required st s = ok s' ∧ ∃ σ', Fl4Spec.rescheduleRequired (Z := Unit) σ = ({((), σ')}, False) ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D' s' ar σ' := by
+  obtain ⟨s', h1, σ', h2, Ac', Lst', D', B, F⟩ := J.toB.reschedJ
+  exact ⟨s', h1, σ', h2, Ac', Lst', D', B.toJN J F⟩
 
 /-- `JAtZ` at some VSpace sets, frame sets, call lists and dead set. -/
 abbrev JAtV (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs : Set U64)

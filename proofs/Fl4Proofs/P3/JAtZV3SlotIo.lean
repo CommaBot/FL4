@@ -221,19 +221,30 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
+/-- The slot and heap facts kept by the EnableIOPort owner write. -/
+structure IoOwnerPost (Z : XSets) (V : Set U64) (s s' : S) (σ σ' : Fl4Spec.State Unit)
+    (x : U64) : Prop where
+  cap : ∀ y, IsSlot Z.th y → y ≠ x → capV (L.mem s') y = capV (L.mem s) y
+  tcbSlot : ∀ t, Z.th t = some .tcb → ∀ i < tcbSlots, capV (L.mem s') (slotOf t i) = capV (L.mem s) (slotOf t i)
+  bound : ∀ v ∈ V, L.mem s' (vTcbA v) = L.mem s (vTcbA v)
+  archObj : ∀ p ao, σ'.kheap p = some (.archObj ao) ↔ σ.kheap p = some (.archObj ao)
+  asid : σ'.archState.x64AsidTable = σ.archState.x64AsidTable
+  size : ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko
+
 set_option maxHeartbeats 4000000 in
-/-- **The EnableIOPort `set_cap` at `JAtZV3`** (module docstring): the spec writes the owner too (decision Q2). -/
-theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {pc : U64} {r : Nat}
-    {idx : List Bool} (hpc : Z.th pc = some (.cnode r)) (hidx : idx.length = r) {f l : U64}
-    (hcx : capV (L.mem s) (cslotAddr (pc.bv, idx)) = .IoPort f l 0#u64) {p : U64} (hp : p ∈ V)
+/-- The EnableIOPort owner write at the common VM base, for any previous owner. -/
+theorem VmBase.ioOwnJ (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ) {pc : U64} {r : Nat}
+    {idx : List Bool} (hpc : Z.th pc = some (.cnode r)) (hidx : idx.length = r) {f l prior : U64}
+    (hcx : capV (L.mem s) (cslotAddr (pc.bv, idx)) = .IoPort f l prior) {p : U64}
     (hcan : Canonical p) :
     obj.Slot.set_cap st (cslotAddr (pc.bv, idx)) s (.IoPort f l p) ⦃ s' =>
       ∃ σ', Fl4Spec.setCap (Z := Unit) (absCap (.IoPort f l p)) (pc.bv, idx) σ = ({((), σ')}, False) ∧
       (∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv) ∧
-      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s' a σ' ∧
+      VmBase (L := L) arI V AR Z H Cs Ac Lst D s' a σ' ∧
+      IoOwnerPost (L := L) Z V s s' σ σ' (cslotAddr (pc.bv, idx)) ∧
       capV (L.mem s') (cslotAddr (pc.bv, idx)) = .IoPort f l p ∧
       P1.WritesIn st s s' (fun b => b = cslotAddr (pc.bv, idx) ∨ b = wordOf (cslotAddr (pc.bv, idx)) 8#u64) ⦄ := by
-  have B := J.z2.zv.base
+  have B := J.base
   have hP : Placed Z.th := B.xtop.rel.1
   have hA : AbsSlot Z.th (pc.bv, idx) := ⟨pc, rfl, Or.inl (by simpa [hidx] using hpc)⟩
   have hx : IsSlot Z.th (cslotAddr (pc.bv, idx)) := hA.isSlot
@@ -273,13 +284,15 @@ theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
   -- the spec heap after: only the CNode `pc` changed
   have hothc : ∀ q, q ≠ pc.bv → σ'.kheap q = σ.kheap q := fun q hq => by simp [hσ', setCnodeSlot, hq]
   have hvpc : ∀ u ∈ V, u.bv ≠ pc.bv := fun u hu e => by
-    obtain ⟨vx, hvx⟩ := J.z2.zv.vm.spec u hu
+    obtain ⟨vx, hvx⟩ := J.vm.spec u hu
     rw [e, hkc] at hvx; cases hvx
   have hvk : ∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv := fun u hu => hothc _ (hvpc u hu)
-  have hnv : ∀ q (vs : Fl4Spec.VcpuState), σ'.kheap q = some (.archObj (.vcpu vs)) →
-      σ.kheap q = some (.archObj (.vcpu vs)) := fun q vs hq => by
-    have e : q ≠ pc.bv := fun e => by subst e; simp [hσ', setCnodeSlot] at hq
-    rw [hothc _ e] at hq; exact hq
+  have hao : ∀ q ao, σ'.kheap q = some (.archObj ao) ↔ σ.kheap q = some (.archObj ao) := by
+    intro q ao
+    by_cases e : q = pc.bv
+    · subst q
+      simp [hσ', setCnodeSlot, hkc]
+    · rw [hothc _ e]
   have hsz : ∀ o ko', σ'.kheap o = some ko' → ∃ ko, σ.kheap o = some ko ∧ Fl4Spec.objBits ko' = Fl4Spec.objBits ko :=
     fun o ko' ho => by
       by_cases e : o = pc.bv
@@ -305,20 +318,21 @@ theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
       (fun P L4 L3 L2 L1 _ => by rw [hcv']; trivial)
       (fun z hz hne => hcap z ((hM.members z).1 hz).1 hne)
       (fun z hz => by unfold revOf; rw [(hF z ((hM.members z).1 hz).1).2.1])).okv B.xtop.rel.2.2.2.2.1
-  have hTS : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 1) = capAt (L.mem s) (slotOf t 1) := by
-    intro t ht
-    have hs : IsSlot Z.th (slotOf t 1) := ⟨t, 1, Or.inr ⟨ht, by simp [tcbSlots]⟩, rfl⟩
-    have he : cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex 1) = slotOf t 1 := by
+  have hTS : ∀ t, Z.th t = some .tcb → ∀ i < tcbSlots,
+      capV (L.mem s') (slotOf t i) = capV (L.mem s) (slotOf t i) := by
+    intro t ht i hi
+    have hs : IsSlot Z.th (slotOf t i) := ⟨t, i, Or.inr ⟨ht, hi⟩, rfl⟩
+    have he : cslotAddr (t.bv, Fl4Spec.tcbCnodeIndex i) = slotOf t i := by
       show slotAddr t.bv (Fl4Spec.ofBl _) = _
-      rw [slotAddr_ofBl, tcbCnodeIndex_blVal 1 (by decide)]
-    have hne : slotOf t 1 ≠ x := fun e => cnode_slot_ne_tcb hP hpc hidx ht 1 (by decide) (by rw [he, e])
-    rw [capAt_capV, capAt_capV, hcap _ hs hne]
+      rw [slotAddr_ofBl, tcbCnodeIndex_blVal i hi]
+    exact hcap _ hs (fun e => cnode_slot_ne_tcb hP hpc hidx ht i hi (by rw [he, e]))
   have hX1 : XTopAt (L := L) AR { Z with G := Z.G } s' a σ' :=
     XTopAt.slotStep B.xtop (hW.mono fun b hb => by
         rcases hb with rfl | rfl
         · exact ⟨x, hx, 0#u64, Or.inl rfl, (wordOf_zero x).symm⟩
         · exact ⟨x, hx, 8#u64, Or.inr (Or.inl rfl), rfl⟩)
-      (cnK_setCnodeSlot hkc hwf hidx _) (keepC_setCnodeSlot hkc _) ⟨hSt2, hSV2, hM', hCd', hI'⟩ hFI' hMO' hTS
+      (cnK_setCnodeSlot hkc hwf hidx _) (keepC_setCnodeSlot hkc _) ⟨hSt2, hSV2, hM', hCd', hI'⟩ hFI' hMO' (fun t ht => by
+        rw [capAt_capV, capAt_capV, hTS t ht 1 (by decide)])
   -- `JAtZB` after (`vsStepJXB`)
   have hvc : Vs.VsSlotsW Z.th Z.P Z.L4 Z.L3 Z.L2 Z.L1 (L.mem s') := fun y hy => by
     by_cases e : y = x
@@ -337,8 +351,8 @@ theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
       (vsSFr_setCnodeSlot hkc hwf hidx _) (hW.mono fun b hb => Or.inl (Or.inr hb)) hcap hsh hok hnu hl hvc
       ⟨subset_rfl, subset_rfl, subset_rfl⟩ hvn
   -- the extension: `x`'s words miss every VCPU and every extension word
-  have Ly := B.jvLay J.z2.zv.vm
-  have Pw := B.jwPl J.z2.zv.vm
+  have Ly := B.jvLay J.vm
+  have Pw := B.jwPl J.vm
   have hxv : ∀ u ∈ V, ∀ b, (b = x ∨ b = wordOf x 8#u64) → b.val < u.val ∨ u.val + 32768 ≤ b.val := by
     intro u hu b hb
     obtain ⟨g1, g2, -, -⟩ := B.cslotW_val hpc hidx hb
@@ -359,11 +373,11 @@ theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
       · exact (Pw.slb x hx v hv).2 e.symm
   have kSt : ∀ t, Z.th t = some .tcb → L.mem s' (P1.stA t) = L.mem s (P1.stA t) := fun t ht =>
     hW.mem_eq (Pw.sw _ ⟨t, ht, rfl⟩) fun hb => Pw.swjw _ ⟨t, ht, rfl⟩ (hjw _ hb)
-  have E0 := J.z2.zv.extv
-  have E' : JExtV (L := L) V X Z.th s' :=
+  have E0 := J.extv
+  have E' : JExtVcpu (L := L) V Z.th s' :=
     { cap := fun y hy => by
         by_cases e : y = x
-        · rw [e, hcv']; exact fun _ => hp
+        · rw [e, hcv']; trivial
         · rw [hcap y hy e]; exact E0.cap y hy
       bnd := fun t ht => by
         rcases E0.bnd t ht with h | ⟨h1, h2⟩
@@ -375,22 +389,46 @@ theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {p
         · right; rw [kVT v hv]; exact ⟨h1, by rw [kTV _ h1]; exact h2⟩
       nz := E0.nz }
   have R' : RunVmB (L := L) Z.th s' := fun t ht h8' => by
-    rw [kTV t ht]; exact J.z2.zv.rvm t ht (by rw [← kSt t ht]; exact h8')
+    rw [kTV t ht]; exact J.rvm t ht (by rw [← kSt t ht]; exact h8')
   have Jv' : JVm (L := L) V H s' σ' :=
-    J.z2.zv.vm.step (fun _ h => h) (fun _ _ => rfl) hks (fun u hu => by rw [hvk u hu]; exact J.z2.zv.vm.spec u hu)
+    J.vm.step (fun _ h => h) (fun _ _ => rfl) hks (fun u hu => by rw [hvk u hu]; exact J.vm.spec u hu)
       (fun o ko' ho => Or.inl (hsz o ko' ho))
-  have Vl' : VList st V Z.th s' := J.z2.zv.vl.writes hW fun b hb => by
-    refine ⟨J.z2.zv.vl.lw_al Ly.vfit hb, fun hWb => ?_⟩
+  have Vl' : VList st V Z.th s' := J.vl.writes hW fun b hb => by
+    refine ⟨J.vl.lw_al Ly.vfit hb, fun hWb => ?_⟩
     rcases hb with rfl | ⟨u, hu, rfl | rfl⟩
-    · exact J.z2.zv.vl.hd.2.1 (hjw _ hWb)
+    · exact J.vl.hd.2.1 (hjw _ hWb)
     · have := lay_next_val (Ly.vfit u hu).2
       rcases hxv u hu _ hWb with h | h <;> omega
     · have := lay_prev_val (Ly.vfit u hu).2
       rcases hxv u hu _ hWb with h | h <;> omega
-  have vb' : VBind V σ' (L.mem s') := J.z2.vb.ofV hvk kVT
+  have vb' : VBind V σ' (L.mem s') := J.vb.ofV hvk kVT
   have vr' : VRel V σ' (L.mem s') :=
-    J.vr.frame (fun u _ vs hu => hnv _ vs hu) (v3_agreeW hW (fun u hu => (Ly.vfit u hu).2) hxv)
-  exact ⟨σ', hsc, hvk, ⟨⟨⟨B', E', R', Jv', Vl'⟩, vb'⟩, J.vo.frame hnv, vr'⟩, hcv', hW⟩
+    J.vr.frame (fun u _ vs hu => (hao _ _).1 hu) (v3_agreeW hW (fun u hu => (Ly.vfit u hu).2) hxv)
+  exact ⟨σ', hsc, hvk, ⟨B', E', R', Jv', Vl', vb', J.vo.frame (fun q vs h => (hao q _).1 h), vr'⟩,
+    ⟨hcap, hTS, kVT, hao, rfl, hsz⟩, hcv', hW⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The EnableIOPort `set_cap` at `JAtZV3`** (module docstring): the spec writes the owner too (decision Q2). -/
+theorem JAtZV3.ioOwnJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {pc : U64} {r : Nat}
+    {idx : List Bool} (hpc : Z.th pc = some (.cnode r)) (hidx : idx.length = r) {f l : U64}
+    (hcx : capV (L.mem s) (cslotAddr (pc.bv, idx)) = .IoPort f l 0#u64) {p : U64} (hp : p ∈ V)
+    (hcan : Canonical p) :
+    obj.Slot.set_cap st (cslotAddr (pc.bv, idx)) s (.IoPort f l p) ⦃ s' =>
+      ∃ σ', Fl4Spec.setCap (Z := Unit) (absCap (.IoPort f l p)) (pc.bv, idx) σ = ({((), σ')}, False) ∧
+      (∀ u ∈ V, σ'.kheap u.bv = σ.kheap u.bv) ∧
+      JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s' a σ' ∧
+      capV (L.mem s') (cslotAddr (pc.bv, idx)) = .IoPort f l p ∧
+      P1.WritesIn st s s' (fun b => b = cslotAddr (pc.bv, idx) ∨ b = wordOf (cslotAddr (pc.bv, idx)) 8#u64) ⦄ := by
+  refine WP.spec_mono (J.toB.ioOwnJ hpc hidx hcx hcan) ?_
+  rintro s' ⟨σ', hsc, hvk, J', F, hcv, hw⟩
+  refine ⟨σ', hsc, hvk, ⟨⟨⟨J'.base, ⟨?_, J'.extv.bnd, J'.extv.back, J'.extv.nz⟩,
+    J'.rvm, J'.vm, J'.vl⟩, J'.vb⟩, J'.vo, J'.vr⟩, hcv, hw⟩
+  intro y hy
+  by_cases e : y = cslotAddr (pc.bv, idx)
+  · rw [e, hcv]
+    exact fun _ => hp
+  · rw [F.cap y hy e]
+    exact J.z2.zv.extv.cap y hy
 
 end
 

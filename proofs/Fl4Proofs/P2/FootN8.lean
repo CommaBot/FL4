@@ -27,6 +27,11 @@ word: words `KWN Kp True` protects. So the footprint is
 * `schedcontext.donate.ff`: a donation of an unbound SC (`maybe_donate`'s
   case) to a thread outside `Kp`/`Il`, of an SC outside `Ks`, is an `FFoot`.
 
+(mmuAD gen 42b73) **`send_signal.ffG`**: `send_signal` in `FFoot` over any `Kp` / `Il` / `Ks` the woken thread is
+outside (`send_signal.fk` its `KI` / `IlAt` / `KsAt` instance, statement unchanged), with `vcpu.report.ff` (the report
+over any `Kp`), `FFoot.tcbK` (the `TCB` words of `Ks` kept), and for the VM side's `AffK` (P3/VmOracle)
+`FFoot.affK` (the `AFFINITY` of `Kp` and `Il` kept) and `FFoot.curK` (other cores' `CUR_THREAD` kept).
+
 No premise.
 -/
 import Fl4Proofs.P2.AllSched
@@ -233,6 +238,61 @@ theorem FFoot.cur {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List
       exact node_ne_field hN (by rw [curth0]; omega) hyT (hq.tcbs y hyT) (by simp) e
   · obtain ⟨-, ⟨a2, i2⟩⟩ := sclink_in hO hk
     exact out_ne_node (hq.omega _ (hO.scW _ hk _ a2 i2)) hq.cur hN (by rw [curth0]; omega)
+      (congrArg UScalar.val hbk)
+
+/-- (mmuAD gen 42b73) **An `FFoot` footprint keeps the `TCB` word of every SC of `Ks`** (protected under `Nd`; a
+donation word is the `TCB` word of an SC outside `Ks`). -/
+theorem FFoot.tcbK {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s s' : S}
+    (hq : SchedQueuesInvX st T Cs Ω H X s Q R) (hO : ObjsOK st Ω Sg Rp Scs Nt Z s)
+    (f : FFoot st Kp Il Ks T Cs Sg Scs Z Es U s s') {k : U64} (hk : k ∈ Scs) (hkK : k ∈ Ks) :
+    L.mem s' (scTcbA k) = L.mem s (scTcbA k) := by
+  obtain ⟨-, ⟨a2, i2⟩⟩ := sclink_in hO hk
+  have hout : OutsideObjs st T Cs s (scTcbA k) := hq.omega _ (hO.scW _ hk _ a2 i2)
+  refine f.mem_eq a2 ?_
+  rintro (⟨-, hn⟩ | ⟨y, hyT, -, -, e | e⟩ | ⟨k', hk', hk'K, e⟩)
+  · exact hn (Or.inr (Or.inr ⟨trivial, Or.inr (Or.inl ⟨k, hk, Or.inr rfl, hout⟩)⟩))
+  · rw [scA_eq] at e
+    exact out_ne_field hout hyT (hq.tcbs y hyT) (by simp) (congrArg UScalar.val e.symm)
+  · rw [affA_eq] at e
+    exact out_ne_field hout hyT (hq.tcbs y hyT) (by simp) (congrArg UScalar.val e.symm)
+  · exact (tcb_ne_hdr hO hk' hk fun h => hk'K (h ▸ hkK)).2 e.symm
+
+/-- (mmuAD gen 42b73) **An `FFoot` footprint keeps the `AFFINITY` of a thread of `Kp` or `Il`** (protected under
+`Nd`; a donation word is the `AFFINITY` of a thread outside both). -/
+theorem FFoot.affK {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s s' : S}
+    (hq : SchedQueuesInvX st T Cs Ω H X s Q R) (hO : ObjsOK st Ω Sg Rp Scs Nt Z s)
+    (f : FFoot st Kp Il Ks T Cs Sg Scs Z Es U s s') {y : U64} (hy : y ∈ T) (hyI : y ∈ Kp ∨ y ∈ Il) :
+    L.mem s' (affA y) = L.mem s (affA y) := by
+  have hT := hq.tcbs
+  refine f.mem_eq (by rw [affA_eq]; exact field_aligned (hT y hy) (by simp) (by simp)) ?_
+  rintro (⟨-, hn⟩ | ⟨y', hyT', hK', hI', e | e⟩ | ⟨k, hk, -, e⟩)
+  · exact hn (Or.inr (Or.inr ⟨trivial, Or.inl ⟨y, hy, hT y hy, Or.inr rfl⟩⟩))
+  · rw [affA_eq, scA_eq] at e
+    exact field_ne (hT y hy) (hT y' hyT') (by simp) (by simp) (fun _ => by simp) e
+  · rw [affA_eq, affA_eq] at e
+    exact field_ne (hT y hy) (hT y' hyT') (by simp) (by simp)
+      (fun h => by subst h; rcases hyI with h1 | h1; exact absurd h1 hK'; exact absurd h1 hI') e
+  · obtain ⟨-, ⟨a2, i2⟩⟩ := sclink_in hO hk
+    rw [affA_eq] at e
+    exact out_ne_field (hq.omega _ (hO.scW _ hk _ a2 i2)) hy (hT y hy) (by simp) (congrArg UScalar.val e)
+
+/-- (mmuAD gen 42b73) **An `FFoot` footprint keeps another core's `CUR_THREAD`** (a node identity word). -/
+theorem FFoot.curK {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s s' : S}
+    (hq : SchedQueuesInvX st T Cs Ω H X s Q R) (hO : ObjsOK st Ω Sg Rp Scs Nt Z s)
+    (f : FFoot st Kp Il Ks T Cs Sg Scs Z Es U s s') {c : U64} (hc : c ∈ Cs) (hne : c ≠ L.cpu s) :
+    L.mem s' (L.nodeAt s' c layout.node.CUR_THREAD) = L.mem s (L.nodeAt s c layout.node.CUR_THREAD) := by
+  have hN := hq.nodes c hc
+  rw [nodeAt_of_ksb f.1]
+  refine f.mem_eq (nodeAt_aligned hN (by rw [curth0]; omega) (by rw [curth0])) fun hb => ?_
+  rcases hb with ⟨-, hn⟩ | ⟨y, hyT, -, -, hby⟩ | ⟨k, hk, -, hbk⟩
+  · exact hn (Or.inl ⟨c, hc, _, Or.inr (Or.inr (Or.inl ⟨hne, Or.inl (by rw [curth0])⟩)), rfl⟩)
+  · rcases hby with e | e
+    · rw [scA_eq] at e
+      exact node_ne_field hN (by rw [curth0]; omega) hyT (hq.tcbs y hyT) (by simp) e
+    · rw [affA_eq] at e
+      exact node_ne_field hN (by rw [curth0]; omega) hyT (hq.tcbs y hyT) (by simp) e
+  · obtain ⟨-, ⟨a2, i2⟩⟩ := sclink_in hO hk
+    exact out_ne_node (hq.omega _ (hO.scW _ hk _ a2 i2)) hc hN (by rw [curth0]; omega)
       (congrArg UScalar.val hbk)
 
 /-- **An `FFoot` footprint of `fire` gives `FireKeep`**, from `ActOut` and the
@@ -848,6 +908,26 @@ theorem sched.set_thread_state.kwNP {Nd : Prop} (s : S) (t : obj.Tcb) (v : U64) 
     rw [stA_eq]; exact footN_field hT NP hc ht (by simp) (by simp) (by simp) (by simp) (PrF.of_nk hKt (by simp) (by simp))
   exact f1.trans f2
 
+/-- (mmuAD gen 42b73) **`vcpu.report` in `FFoot` over any protected threads** not containing the reported thread
+(P1 `vcpu.report.xf`'s `RepW` words, `RepW.ff`, then its `set_thread_state`). -/
+theorem vcpu.report.ff {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (t badge : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (ht : t ∈ T)
+    (hvm : L.mem s (stA t) = sched.TS_RUNNING_VM)
+    (hc : L.mem s (core.num.U64.wrapping_add t 3664#u64) ≠ 0#u64 →
+      L.mem s (core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add t 3664#u64)) vcpu.PENDING) = 0#u64)
+    (hU : ∀ b ∈ U, UsrW st T Cs H Sg Scs Z s b) (hbuf : msg.lookup_ipc_buffer st s true t ⦃ b => BufOK U b ⦄)
+    (htK : t ∉ Kp) :
+    vcpu.report st ar s a t badge ⦃ s' => FFoot st Kp Il Ks T Cs Sg Scs Z Es U s s' ⦄ := by
+  have h0 := h
+  obtain ⟨⟨Q, R, hq⟩, -, hX, -, -⟩ := h0
+  refine WP.spec_mono (vcpu.report.xf hA s a t badge h ht hvm hc hU hbuf) ?_
+  rintro s' ⟨s1, h1, -, w1, e⟩
+  obtain ⟨⟨Q1, R1, hq1⟩, -, -, -, -⟩ := h1
+  have K2 := sched.set_thread_state.kwNP (Sg := Sg) (Kp := Kp) (Nd := True) (Scs := Scs) (Z := Z) (Es := Es) s1 t
+    sched.TS_RUNNING hq1.tcbs hq1.nodes hq1.cur ht htK
+  rw [e, WP.spec_ok] at K2
+  exact (RepW.ff hq hX.1 ht hU w1).trans (FootN.ff K2)
+
 /-- `reply_unlink.kwN` from `ObjsOK` (no `XInv`). -/
 theorem ipc.reply_unlink.kwNO {Nd : Prop} {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} (s : S)
     (r t : U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hO : ObjsOK st Ω Sg Rp Scs Nt Z s)
@@ -1199,24 +1279,31 @@ theorem notification.set_active.fn {Nd : Prop} {Q : U64 → U64 → List U64} {R
   exact (ntfn_ts.fn s n _ h hX hSg.sub hH).trans (ntfn_bd.fn n badge (fun c hc => (h.nodes c hc).ksb (L.ksb_wr _ _ _))
     (by rw [L.cpu_wr]; exact h.cur) hX.1.ksb hn ((h.omega _ hm).ksb (L.ksb_wr _ _ _)))
 
-/-- **`send_signal` is an `FKI` step** (P1 `send_signal.tinvFK`): the woken
-thread is blocked or a `RUNNING_VM` thread `signal_completes` accepts, so none
-of `KI` and no idle thread (`FCtx.blk`, `FCtx.vm`). -/
-theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+/-- (mmuAD gen 42b73) **`send_signal` in `FFoot` over any protected threads `Kp`, idle-like threads `Il` and SCs
+`Ks`** (P1 `send_signal.tinvFK`): the woken thread — the bound thread of an idle notification blocked on receive
+(`hWr`), the bound `RUNNING_VM` thread `signal_completes` accepts (`hWv`, a fact of that read), the waiting
+notification's head (`hWw`) — is in neither; the action is unprotected (`hKa`); the SCs of `Ks` have a thread (`hKsS`,
+`hKs`). `send_signal.fk` is its `KI` / `IlAt` / `KsAt` instance. -/
+theorem notification.send_signal.ffG {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (s : S) (a : A) (n badge : U64) (h : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hn : n ∈ Nt)
     (hH : H n = some .ntfn) (hU : ∀ b ∈ U, UsrW st T Cs H Sg Scs Z s b)
     (hbuf : ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
-    (c : FCtx st T Cs Scs (L.cpu s) s) :
-    notification.send_signal st ar s a n badge ⦃ s' _ => FKI st T Cs (L.cpu s) s s' ⦄ := by
+    (hKa : ActOut st T Kp s) (hKsS : ∀ k ∈ Ks, k ∈ Scs) (hKs : ∀ k ∈ Ks, L.mem s (scTcbA k) ≠ 0#u64)
+    (hWr : ∀ i, L.epState s n = obj.NTFN_IDLE → L.mem s (ntfnBtA n) = i →
+      L.mem s (stA i) = sched.TS_BLOCKED_ON_RECV → i ∉ Kp ∧ i ∉ Il)
+    (hWv : ∀ i, L.epState s n = obj.NTFN_IDLE → L.mem s (ntfnBtA n) = i → L.mem s (stA i) = sched.TS_RUNNING_VM →
+      vcpu.signal_completes st s i ⦃ v => v = true → i ∉ Kp ∧ i ∉ Il ⦄)
+    (hWw : L.epState s n = 1#u64 → (L.epQ s n).head ∉ Kp ∧ (L.epQ s n).head ∉ Il) :
+    notification.send_signal st ar s a n badge ⦃ s' _ => FFoot st Kp Il Ks T Cs Sg Scs Z (EH H) U s s' ⦄ := by
   have hI := h
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
   have hNb := hX.2.2.ntb
   have hT := h0.tcbs
   have hb0 : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s := ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩
-  have he := c.he
-  have saK : notification.set_active st s n badge ⦃ s' => FKI st T Cs (L.cpu s) s s' ⦄ :=
-    WP.spec_mono (notification.set_active.fn (Kp := KI st T Cs (L.cpu s) s) (Nd := True) s n badge h0 hX hSg hn hH)
-      fun s' f => c.fkiN h0 hX.1 f
+  have hKs' : ∀ s1 : S, FFoot st Kp Il Ks T Cs Sg Scs Z (EH H) U s s1 → ∀ k ∈ Ks, L.mem s1 (scTcbA k) ≠ 0#u64 :=
+    fun _ F k hk => by rw [F.tcbK h0 hX.1 (hKsS k hk) hk]; exact hKs k hk
+  have saK : notification.set_active st s n badge ⦃ s' => FFoot st Kp Il Ks T Cs Sg Scs Z (EH H) U s s' ⦄ :=
+    WP.spec_mono (notification.set_active.fn (Kp := Kp) (Nd := True) s n badge h0 hX hSg hn hH) fun _ f => FootN.ff f
   unfold notification.send_signal
   step with obj.Ntfn.state.spec as ⟨v, hv⟩
   refine sig_if _ _ _ _ (fun hidl => ?_) (fun hnidl => ?_)
@@ -1229,7 +1316,7 @@ theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.
         else do
           let i2 ← obj.Tcb.state st i s1
           if i2 = sched.TS_RUNNING_VM then notification.kick_guest st ar s1 a i else ok (s1, a))
-        ⦃ s' _ => FKI st T Cs (L.cpu s) s s' ⦄ := by
+        ⦃ s' _ => FFoot st Kp Il Ks T Cs Sg Scs Z (EH H) U s s' ⦄ := by
       refine WP.spec_bind saK fun s1 k1 => ?_
       refine sig_if _ _ _ _ (fun _ => (WP.spec_ok _).2 k1) (fun _ => ?_)
       step with obj.Tcb.state.spec
@@ -1255,18 +1342,16 @@ theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.
     refine sig_if _ _ _ _ (fun hrecv => ?_) (fun hnrecv => ?_)
     · have hst : L.mem s (stA i) = sched.TS_BLOCKED_ON_RECV := by rw [← ei1, hrecv]
       have hbl : Blocked (L.mem s (stA i)) := by rw [hst]; exact Or.inr (Or.inl rfl)
-      obtain ⟨hiK, hiI⟩ := c.blk hbl
+      obtain ⟨hiK, hiI⟩ := hWr i (hv.symm.trans hidl) ei.symm hst
       obtain ⟨dq, dr, da⟩ := blocked_out h0 hiT (not_runnable_of_blocked hbl)
       refine WP.spec_bind (WP.spec_and (ipc.cancel_ipc.all s a i Q R h0 hiT hB hX hSg.sub)
-        (ipc.cancel_ipc.kwNR (Kp := KI st T Cs (L.cpu s) s) (Nd := True) (Sg := Sg) (Scs := Scs) (Z := Z) s a i h0
+        (ipc.cancel_ipc.kwNR (Kp := Kp) (Nd := True) (Sg := Sg) (Scs := Scs) (Z := Z) s a i h0
           hiT hX hSg.sub hst (fun h0' => (hX.2.1.recv i hiT hst h0').1) hiK)) ?_
       rintro ⟨s1, a1⟩ ⟨⟨h1, hB1, hX1, nb1, nr1, -, k1, -⟩, F1⟩
       try simp only [WP.uncurry'_pair]
       have hS1 := hS.keepT hX k1
       have hSg1 : SgOK st Ω Sg s1 := ⟨hSg.sub, fun b hb => by rw [k1.ksb]; exact hSg.ks b hb,
         fun o h1' h2' => by rw [k1.ksb]; exact hSg.ksΩ o h1' h2'⟩
-      have K1 : FKI st T Cs (L.cpu s) s s1 := c.fkiN h0 hX.1 F1
-      have c1 := c.step K1 F1.2.1
       have dq1 : (L.mem s1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 := by rw [k1.inqf hiT]; exact dq
       have dr1 : (L.mem s1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 := by rw [k1.inqf hiT]; exact dr
       have da1 : L.actionW s1 ≠ i := by
@@ -1276,56 +1361,52 @@ theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.
       refine WP.spec_bind (WP.spec_and (sts_all s1 i _ Q R h1 hB1 hX1 hS1 hSg1 hiT not_blocked_running running_ne
         (Or.inr nb1) (hX1.noref hta nr1 (fun e => nb1 (by rw [e]; exact Or.inr (Or.inl rfl))))
         ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running, fun _ => runnable_running⟩)
-        (sched.set_thread_state.kwNP (Sg := Sg) (Kp := KI st T Cs (L.cpu s) s1) (Nd := True) (Scs := Scs) (Z := Z)
-          (Es := ∅) s1 i _ hT h1.nodes h1.cur hiT (by rw [K1.kiEq he]; exact hiK))) ?_
+        (sched.set_thread_state.kwNP (Sg := Sg) (Kp := Kp) (Nd := True) (Scs := Scs) (Z := Z)
+          (Es := EH H) s1 i _ hT h1.nodes h1.cur hiT hiK)) ?_
       rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, st2, k2⟩, F2⟩
       have h2' : SchedQueuesInv st T Cs Ω H s2 Q R := h2.congrX empty_congr
-      have K2 : FKI st T Cs (L.cpu s) s1 s2 := c1.fkiN h1 hX1.1 F2
-      have c2 := c1.step K2 F2.2.1
-      have K02 := K1.trans he K2
+      have F02 : FFoot st Kp Il Ks T Cs Sg Scs Z (EH H) U s s2 := (FootN.ff F1).trans (FootN.ff F2)
       have dq2 : (L.mem s2 (inqA i) &&& sched.Q_QUEUED) = 0#u64 := by rw [k2.inqf hiT]; exact dq1
       have dr2 : (L.mem s2 (inqA i) &&& sched.Q_RELEASE) = 0#u64 := by rw [k2.inqf hiT]; exact dr1
       have da2 : L.actionW s2 ≠ i := by
         rcases k2.act with e | e
         · rw [e]; exact da1
         · rw [e]; exact fun e' => notT_small hT (by simp) (e' ▸ hiT)
-      refine WP.spec_mono (signal_tail.ff (Kp := KI st T Cs (L.cpu s) s2) (Il := IlAt st Cs s2) (Ks := KsAt st Cs s2)
-        (Es := ∅) (U := ∅) hA s2 a1 i n badge Q R h2' hB2 hX2 hS2 hSg2 hiT hn dq2 dr2 da2
+      refine WP.spec_mono (signal_tail.ff (Kp := Kp) (Il := Il) (Ks := Ks) (Es := EH H) (U := U) hA s2 a1 i n badge
+        Q R h2' hB2 hX2 hS2 hSg2 hiT hn dq2 dr2 da2
         (fun e => hB.idleNB (by rw [← k1.idleW, ← k2.idleW, e]; exact Or.inl hbl))
         (by rw [st2]; rintro (hb | hb); exact not_blocked_running hb; exact running_ne.1 hb)
-        (by rw [K02.kiEq he]; exact hiK) (by rw [K02.ilEq]; exact hiI) c2.ksS (c2.ks0 hT hX2) (c2.aoK h2')) ?_
+        hiK hiI hKsS (hKs' s2 F02) (F02.out hKa)) ?_
       rintro ⟨s', a'⟩ ⟨-, F'⟩
-      exact K02.trans he (c2.fki h2' hX2.1 F')
+      exact F02.trans F'
     · -- not receiving: the `RunningVM` completion, else active (and kicked)
       rw [if_neg hb]
       refine sig_if _ _ _ _ (fun hvm => ?_) (fun _ => OLD)
-      refine WP.spec_bind (WP.spec_and (vcpu.signal_completes.blk s i) (vcpu.signal_completes.aff s i)) ?_
-      rintro b1 ⟨hb1, ha1⟩
-      refine sig_if _ _ _ _ (fun hb1t => ?_) (fun _ => OLD)
       have hvmS : L.mem s (stA i) = sched.TS_RUNNING_VM := by rw [← ei1]; exact hvm
-      obtain ⟨hiK, hiI⟩ := c.vm hvmS (ha1 hb1t)
-      refine WP.spec_bind (WP.spec_and (vcpu.report.fki hA s a i badge hb0 hiT hvmS (hb1 hb1t) hU (hbuf i hiT)
-        c.KT c.iT c.iS (c.iSt _ h0.cur)) (vcpu.report.stk hA s a i badge hb0 hiT hvmS (hb1 hb1t) hU (hbuf i hiT))) ?_
-      rintro s1 ⟨⟨h1, st1, K1⟩, -, hc1⟩
-      have c1 := c.step K1 hc1
-      have h1' := h1
-      obtain ⟨⟨Q1, R1, q1⟩, -, hX1, -, -⟩ := h1'
-      refine WP.spec_mono (signal_vm.ff (Kp := KI st T Cs (L.cpu s) s1) (Il := IlAt st Cs s1) (Ks := KsAt st Cs s1)
-        (Es := ∅) (U := ∅) hA s1 a i n h1 hiT hn st1 (by rw [K1.kiEq he]; exact hiK) (by rw [K1.ilEq]; exact hiI)
-        c1.ksS (c1.ks0 hT hX1) (c1.aoK q1)) ?_
+      refine WP.spec_bind (WP.spec_and (vcpu.signal_completes.blk s i)
+        (hWv i (hv.symm.trans hidl) ei.symm hvmS)) ?_
+      rintro b1 ⟨hb1, hw1⟩
+      refine sig_if _ _ _ _ (fun hb1t => ?_) (fun _ => OLD)
+      obtain ⟨hiK, hiI⟩ := hw1 hb1t
+      refine WP.spec_bind (WP.spec_and (vcpu.report.ff (Kp := Kp) (Il := Il) (Ks := Ks) (Es := EH H) hA s a i badge
+        hb0 hiT hvmS (hb1 hb1t) hU (hbuf i hiT) hiK)
+        (vcpu.report.blk hA s a i badge hb0 hiT hvmS (hb1 hb1t) hU (hbuf i hiT))) ?_
+      rintro s1 ⟨F1, h1, st1⟩
+      refine WP.spec_mono (signal_vm.ff (Kp := Kp) (Il := Il) (Ks := Ks) (Es := EH H) (U := U) hA s1 a i n h1 hiT hn st1
+        hiK hiI hKsS (hKs' s1 F1) (F1.out hKa)) ?_
       rintro ⟨s', a'⟩ ⟨-, F'⟩
-      exact K1.trans he (c1.fki q1 hX1.1 F')
+      exact F1.trans F'
   · split
     · -- a waiting notification
       rename_i hwait
       have hst1 : L.epState s n = 1#u64 := by rw [← hv, hwait]; unfold obj.NTFN_WAITING; rfl
       obtain ⟨hdT, hbe, hds⟩ := ntfn_head h0 hH hst1
+      obtain ⟨hdK, hdI⟩ := hWw hst1
       step with notification.get_queue.spec as ⟨q, eq⟩
       subst eq
       set hd := (L.epQ s n).head with hhd
       have hta := hT hd hdT
       have hbl : Blocked (L.mem s (stA hd)) := by rw [hds]; exact Or.inr (Or.inr rfl)
-      obtain ⟨hdK, hdI⟩ := c.blk hbl
       obtain ⟨dq, dr, da⟩ := blocked_out h0 hdT (not_runnable_of_blocked hbl)
       obtain ⟨E, EQ, hEW⟩ := h0.eps
       obtain ⟨he', hmem⟩ := hEW.2.2.2.2.1 hd hdT (by simp) hbl
@@ -1337,11 +1418,9 @@ theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.
       rw [hbe] at hinv
       refine WP.spec_bind (WP.spec_and hinv (notification.ntfn_dequeue.foot s n hd _ hT hE hq hmem)) ?_
       rintro s1 ⟨⟨h1, f1, o1, n1, k1, -, nc1⟩, w1⟩
-      have F1 : FootN st (KI st T Cs (L.cpu s) s) True T Cs Sg Scs Z (EH H) s s1 :=
+      have F1 : FootN st Kp True T Cs Sg Scs Z (EH H) s s1 :=
         FootN.of' w1 (fun b _ hb => EpFoot.kwN hT h0.nodes hq.mem hHe hE hEN hEΩ (hdrΩ_of hX hSg.sub) hb)
           (AcK.of_eq (EpFoot.act hT h0.nodes h0.cur hq.mem hE hEN w1))
-      have K1 : FKI st T Cs (L.cpu s) s s1 := c.fkiN h0 hX.1 F1
-      have cc1 := c.step K1 F1.2.1
       have tm1 : TmFr st T Cs Nt s s1 := TmFr.mk0 ⟨k1, fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
         fun c hc o ho => nc1 c hc o (by omega) (by omega), fun n' hn' => o1 _ (hSg.sub _ (hX.1.ntB n' hn').2)⟩
       obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx h0 hB hX hS hSg f1 o1 n1 k1 tm1
@@ -1354,33 +1433,51 @@ theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.
         (Or.inl (Or.inr rfl)) (hX1.noref hta (by rw [st1]; exact blocked_ne_reply (Or.inr (Or.inr rfl)))
           (by rw [st1, r3, r6]; decide))
         ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running, fun _ => runnable_running⟩)
-        (sched.set_thread_state.kwNP (Sg := Sg) (Kp := KI st T Cs (L.cpu s) s1) (Nd := True) (Scs := Scs) (Z := Z)
-          (Es := ∅) s1 hd _ hT h1.nodes h1.cur hdT (by rw [K1.kiEq he]; exact hdK))) ?_
+        (sched.set_thread_state.kwNP (Sg := Sg) (Kp := Kp) (Nd := True) (Scs := Scs) (Z := Z)
+          (Es := EH H) s1 hd _ hT h1.nodes h1.cur hdT hdK)) ?_
       rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, st2, k2⟩, F2⟩
       have h2' : SchedQueuesInv st T Cs Ω H s2 Q R := h2.congrX empty_congr'
-      have K2 : FKI st T Cs (L.cpu s) s1 s2 := cc1.fkiN h1 hX1.1 F2
-      have cc2 := cc1.step K2 F2.2.1
-      have K02 := K1.trans he K2
+      have F02 : FFoot st Kp Il Ks T Cs Sg Scs Z (EH H) U s s2 := (FootN.ff F1).trans (FootN.ff F2)
       have dq2 : (L.mem s2 (inqA hd) &&& sched.Q_QUEUED) = 0#u64 := by rw [k2.inqf hdT, iq1]; exact dq
       have dr2 : (L.mem s2 (inqA hd) &&& sched.Q_RELEASE) = 0#u64 := by rw [k2.inqf hdT, iq1]; exact dr
       have da2 : L.actionW s2 ≠ hd := by
         rcases k2.act with e | e
         · rw [e, ea1]; exact da
         · rw [e]; exact fun e' => notT_small hT (by simp) (e' ▸ hdT)
-      refine WP.spec_mono (signal_tail.ff (Kp := KI st T Cs (L.cpu s) s2) (Il := IlAt st Cs s2) (Ks := KsAt st Cs s2)
-        (Es := ∅) (U := ∅) hA s2 a hd n badge Q R h2' hB2 hX2 hS2 hSg2 hdT hn dq2 dr2 da2
+      refine WP.spec_mono (signal_tail.ff (Kp := Kp) (Il := Il) (Ks := Ks) (Es := EH H) (U := U) hA s2 a hd n badge
+        Q R h2' hB2 hX2 hS2 hSg2 hdT hn dq2 dr2 da2
         (fun e => hB.idleNB (by rw [← ei1, ← k2.idleW, e]; exact Or.inl hbl))
         (by rw [st2]; rintro (hb | hb); exact not_blocked_running hb; exact running_ne.1 hb)
-        (by rw [K02.kiEq he]; exact hdK) (by rw [K02.ilEq]; exact hdI) cc2.ksS (cc2.ks0 hT hX2) (cc2.aoK h2')) ?_
+        hdK hdI hKsS (hKs' s2 F02) (F02.out hKa)) ?_
       rintro ⟨s', a'⟩ ⟨-, F'⟩
-      exact K02.trans he (cc2.fki h2' hX2.1 F')
+      exact F02.trans F'
     · -- an active notification
       step with obj.Ntfn.badge.val as ⟨i, ei⟩
       simp only [lift, Aeneas.Std.bind_ok]
       refine WP.spec_bind (obj.Ntfn.set_badge.wr s n _) fun s1 e1 => ?_
       subst e1
-      exact (WP.spec_ok _).2 (c.fkiN h0 hX.1 (ntfn_bd.fn (Kp := KI st T Cs (L.cpu s) s) (Nd := True) (Sg := Sg)
-        (Scs := Scs) (Z := Z) (Es := ∅) n _ h0.nodes h0.cur hX.1 hn (h0.omega _ (hSg.sub _ (hX.1.ntB n hn).1))))
+      exact (WP.spec_ok _).2 (FootN.ff (ntfn_bd.fn (Kp := Kp) (Nd := True) (Sg := Sg) (Scs := Scs) (Z := Z)
+        (Es := EH H) n _ h0.nodes h0.cur hX.1 hn (h0.omega _ (hSg.sub _ (hX.1.ntB n hn).1))))
+
+/-- **`send_signal` is an `FKI` step** (P1 `send_signal.tinvFK`): the woken
+thread is blocked or a `RUNNING_VM` thread `signal_completes` accepts, so none
+of `KI` and no idle thread (`FCtx.blk`, `FCtx.vm`). (mmuAD gen 42b73) `send_signal.ffG` at `KI` / `IlAt` / `KsAt`,
+statement unchanged. -/
+theorem notification.send_signal.fk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (s : S) (a : A) (n badge : U64) (h : TInv st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hn : n ∈ Nt)
+    (hH : H n = some .ntfn) (hU : ∀ b ∈ U, UsrW st T Cs H Sg Scs Z s b)
+    (hbuf : ∀ y ∈ T, msg.lookup_ipc_buffer st s true y ⦃ b => BufOK U b ⦄)
+    (c : FCtx st T Cs Scs (L.cpu s) s) :
+    notification.send_signal st ar s a n badge ⦃ s' _ => FKI st T Cs (L.cpu s) s s' ⦄ := by
+  have hI := h
+  obtain ⟨⟨Q, R, h0⟩, -, hX, -, -⟩ := h
+  refine WP.spec_mono (notification.send_signal.ffG (Kp := KI st T Cs (L.cpu s) s) (Il := IlAt st Cs s)
+    (Ks := KsAt st Cs s) hA s a n badge hI hn hH hU hbuf (c.aoK h0) c.ksS (c.ks0 h0.tcbs hX)
+    (fun _ _ _ hst => c.blk (by rw [hst]; exact Or.inr (Or.inl rfl)))
+    (fun i _ _ hst => WP.spec_mono (vcpu.signal_completes.aff s i) fun _ ha hv => c.vm hst (ha hv))
+    (fun hst1 => c.blk (by rw [(ntfn_head h0 hH hst1).2.2]; exact Or.inr (Or.inr rfl)))) ?_
+  rintro ⟨s', a'⟩ F
+  exact c.fki h0 hX.1 F
 
 end
 

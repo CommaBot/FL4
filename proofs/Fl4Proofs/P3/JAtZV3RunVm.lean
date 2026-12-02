@@ -35,19 +35,28 @@ theorem v3_not_blocked_rvm : ¬ Blocked sched.TS_RUNNING_VM := fun hb => blocked
 
 /-- **`set_thread_state Running` of a `RunningVM` thread keeps `BlkOK`**, with
 the footprint of `set_thread_state` (as `restart_blk`). -/
-theorem sched.set_thread_state.runningVM_blk (s : S) (t : obj.Tcb) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
-    (ht : t ∈ T) (hr : L.mem s (stA t) = sched.TS_RUNNING_VM) :
-    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s' => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+theorem sched.set_thread_state.runnable_blk (s : S) (t : obj.Tcb) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (ht : t ∈ T) (hr : Runnable (L.mem s (stA t))) {v : U64} (hv : Runnable v) :
+    sched.set_thread_state st s t v ⦃ s' => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
       Foot st T Cs Sg Scs Z Es s s' ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
   have hnoref : ∀ r ∈ Rp, L.mem s (rTcbA r) ≠ t :=
-    hX.noref (h0.tcbs t ht) (by rw [hr]; exact v3_rvm_ne.1) (by rw [hr]; exact v3_rvm_ne.2)
-  refine WP.spec_mono (WP.spec_and (sts_all s t _ Q R h0 hB hX hS hSg ht not_blocked_running running_ne
-    (Or.inr (by rw [hr]; exact v3_not_blocked_rvm)) hnoref
-    ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running, fun _ => runnable_running⟩)
+    hX.noref (h0.tcbs t ht) (runnable_ne_reply hr) (runnable_ne_recv hr)
+  refine WP.spec_mono (WP.spec_and (sts_all s t _ Q R h0 hB hX hS hSg ht (fun h => blocked_not_runnable h hv)
+    ⟨runnable_ne_reply hv, runnable_ne_recv hv⟩
+    (Or.inr (fun h => blocked_not_runnable h hr)) hnoref
+    ⟨fun _ _ _ _ _ => hv, fun _ _ _ => hv, fun _ => hv⟩)
     (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := Es) s t _ h0 ht)) ?_
   rintro s' ⟨⟨h1, hB1, hX1, hS1, hSg1, -, -⟩, f1⟩
   exact ⟨⟨⟨Q, R, h1.congrX empty_congr⟩, hB1, hX1, hS1, hSg1⟩, f1⟩
+
+/-- Report completion sets the running state. -/
+theorem sched.set_thread_state.runningVM_blk (s : S) (t : obj.Tcb) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (ht : t ∈ T) (hr : L.mem s (stA t) = sched.TS_RUNNING_VM) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s' => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+      Foot st T Cs Sg Scs Z Es s s' ⦄ :=
+  sched.set_thread_state.runnable_blk s t h ht (hr.symm ▸ v3_runnable_rvm) runnable_running
+
 
 
 end
@@ -72,11 +81,13 @@ open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proof
 set_option maxHeartbeats 16000000 in
 /-- **`set_thread_state Running` of a `RunningVM` thread at `JAtZB`** (XTopJointReply's `JAtZ.runJD`, same proof;
 the post adds the `TFoot` footprint). -/
-theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
-    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .runningVM) :
-    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ (Lst' : U64 → List U64),
+theorem JAtZB.setRunnableVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .running ∨ x.tcbState = .runningVM)
+    {ts : Fl4Spec.ThreadState} {raw : U64} (hts : ts = .running ∨ ts = .runningVM)
+    (hcode : raw.val = Notif.tsCode ts) :
+    sched.set_thread_state st s t raw ⦃ s6 => ∃ (Lst' : U64 → List U64),
       JAtZB (L := L) arI AR Z H Cs Ac Lst' D s6 a
-        (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ∧
+        (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ∧
       SlotsSame Z.th (L.mem s) (L.mem s6) ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s6 ∧
       P1.WritesIn st s s6 (TFoot st Z.T Z.N Z.C Z.c s σ) ⦄ := by
   have hP0 := J.ip
@@ -87,22 +98,32 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
   obtain ⟨x0, hk0, hTR⟩ := hI.1.tcb t ht
   rw [hk] at hk0; cases hk0
   have hst : (L.mem s (tStA t)).val = tsCode x.tcbState := hTR.st
-  have hq := IpcRel.not_ep_queued hI.1 (t := t) ⟨by rw [hst, hrs]; decide, by rw [hst, hrs]; decide⟩
+  have hq := IpcRel.not_ep_queued hI.1 (t := t) ⟨by rcases hrs with hrs | hrs <;> rw [hst, hrs] <;> decide,
+      by rcases hrs with hrs | hrs <;> rw [hst, hrs] <;> decide⟩
   have hH := ipcCore_top (st := st) (th := Z.th) (cr := σ.archState.x64CurrentCr3) (N := Z.N) (C := Z.C)
     (c := Z.c) hP0.e
   have hSR := IpcRel.toSRN hI.1 hI.2
-  have hr0 : L.mem s (P1.stA t) = sched.TS_RUNNING_VM := by
-    apply UScalar.eq_of_val_eq
-    rw [P1.stA_eq, ← tStA_eq, hst, hrs]; unfold sched.TS_RUNNING_VM; rfl
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (set_thread_state_c hH hP0 hP0.e s σ hI.1.toE hSR ht
-    hk hq (by rw [hrs]; decide) .running (by decide) sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl))
+  have rawRun (v : U64) (ts : Fl4Spec.ThreadState) (hr : ts = .running ∨ ts = .runningVM)
+      (hcode : v.val = tsCode ts) : P1.Runnable v := by
+    rcases hr with rfl | rfl
+    · exact Or.inl (UScalar.eq_of_val_eq (by unfold sched.TS_RUNNING tsCode at *; exact hcode))
+    · exact Or.inr (Or.inr (UScalar.eq_of_val_eq (by unfold sched.TS_RUNNING_VM tsCode at *; exact hcode)))
+  have hOld : P1.Runnable (L.mem s (P1.stA t)) :=
+    rawRun _ _ hrs (by rw [P1.stA_eq, ← tStA_eq]; exact hst)
+  have hNew := rawRun _ _ hts hcode
+  have hNewSpec : Fl4Spec.runnable ts = true := by rcases hts with rfl | rfl <;> rfl
+  have hNewFree : IpcFree ts := by
+    rcases hts with rfl | rfl <;> exact ⟨rfl, rfl, fun _ e => by cases e⟩
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (set_thread_state_cVM hH hP0 hP0.e s σ hI.1.toE hSR ht
+    hk hq (by rcases hrs with hrs | hrs <;> rw [hrs] <;> decide) ts
+    (hts.imp (fun h => by rw [h]; decide) id) raw hcode)
     (set_thread_state_sfoot hS ht _)) (set_thread_state_yw hS ht _))
-    (P1.sched.set_thread_state.runningVM_blk (Es := P1.EH H) s t J.blk htH hr0)) ?_
+    (P1.sched.set_thread_state.runnable_blk (Es := P1.EH H) s t J.blk htH hOld hNew)) ?_
   rintro s6 ⟨⟨⟨⟨hR6, hS6r⟩, hw6⟩, hy6⟩, hblk, hfoot⟩
   have hX6 := IpcRel.ofSRN hR6 hS6r
   have hDbg := J.kw_dbg hfoot
   have hKd := J.kw_dbgKeep hfoot
-  set x6 : Fl4Spec.Tcb := { x with tcbState := .running } with hx6
+  set x6 : Fl4Spec.Tcb := { x with tcbState := ts } with hx6
   set σ1 := updK σ t.bv (.tcb x6) with hσ1
   set σ6 := stsAct σ1 t.bv with hσ6
   have hrec : σ6 = { σ1 with schedulerAction := σ6.schedulerAction } := stsAct_rec σ1 t.bv
@@ -121,26 +142,26 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
   have e_rel : σ6.releaseQueue = σ.releaseQueue := by rw [hrec]; rfl
   have hW : P1.WritesIn st s s6 (TFoot st Z.T Z.N Z.C Z.c s σ) := WritesIn.tfoot_sfoot (P1.WritesIn.refl _ _) hw6
   have hfx : IpcFree x.tcbState := by
-    rw [hrs]; exact ⟨rfl, rfl, fun _ e => by cases e⟩
+    rcases hrs with hrs | hrs <;> rw [hrs] <;> exact ⟨rfl, rfl, fun _ e => by cases e⟩
   have hK : ScTKw (fun p => p = t.bv) σ σ6 := by
     refine ⟨fun p => ?_, by rw [hrec]; rfl, by rw [hrec]; rfl, by rw [hrec]; rfl, by rw [hrec]; rfl,
       by rw [hrec]; rfl, by rw [hrec]; rfl, by rw [hrec]; rfl, by rw [hrec]; rfl, e_ct, e_isc⟩
     by_cases hp : p = t.bv
     · subst hp; rw [hk, hk6]
       show TKObj _ _ _
-      exact Or.inr (Or.inl ⟨x, x6, rfl, rfl, rfl, Or.inr ⟨rfl, hfx, rfl, rfl, fun _ e => by cases e⟩⟩)
+      exact Or.inr (Or.inl ⟨x, x6, rfl, rfl, rfl, Or.inr ⟨rfl, hfx, hNewFree⟩⟩)
     · rw [hkp p hp]; exact OTK.refl _ _
   have hX' : XTopAt (L := L) AR Z s6 a σ6 := xtop_sc_step J.xtop hP0 J.nk hW hK hX6.2.2.1 hX6.1.toN id
   -- `Inv`
   have hI1 : Inv σ1 := by
-    refine J.inv.step (NtfnStep.tcb hk .running x.tcbArch) (fun u x0 y h1 h2 _ hr => ?_)
+    refine J.inv.step (NtfnStep.tcb hk ts x.tcbArch) (fun u x0 y h1 h2 _ hr => ?_)
       (fun u x0 y h1 h2 hc => ?_)
     · by_cases e : u = t.bv
-      · subst e; rw [hk] at h1; cases h1; simp [hσ1, updK] at h2; subst h2; rfl
+      · subst e; rw [hk] at h1; cases h1; simp [hσ1, updK] at h2; subst h2; exact hNewSpec
       · have h2' : σ.kheap u = some (.tcb y) := by simpa [hσ1, updK, e] using h2
         rw [h1] at h2'; cases h2'; exact hr
     · by_cases e : u = t.bv
-      · subst e; exact J.inv.rd _ x hk (Or.inl (by rw [hrs]; rfl))
+      · subst e; exact J.inv.rd _ x hk (Or.inl (by rcases hrs with hrs | hrs <;> rw [hrs] <;> rfl))
       · have h2' : σ.kheap u = some (.tcb y) := by simpa [hσ1, updK, e] using h2
         exact J.inv.rd u y h2' hc
   have hInv : Inv σ6 := hI1.qchange (qchange_stsAct σ1 t.bv)
@@ -151,8 +172,8 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
       (YK.YKS.updTcb (y := x6) hk rfl).ykeep
     exact h1.frame (m' := L.mem s6) (σ' := σ6) (fun _ _ => rfl) (YKeep.of_kheap (stsAct_kheap _ _))
   have hYK6 : YKeep σ σ6 := (YK.YKS.updTcb (y := x6) hk rfl).ykeep.trans (YKeep.of_kheap (stsAct_kheap _ _))
-  have hsp : Fl4Spec.setThreadState (Z := Unit) t.bv .running σ = ({((), σ6)}, False) :=
-    Notif.setThreadState_eq .running hk
+  have hsp : Fl4Spec.setThreadState (Z := Unit) t.bv ts σ = ({((), σ6)}, False) :=
+    Notif.setThreadState_eq ts hk
   have hsok : SOK (false, true) σ σ6 := Pres.of_eq (pres_setThreadState _ _ _) hsp
   have hNSC : NSC Z.N Z.C σ6 := by
     intro n hn y p hy hp
@@ -171,12 +192,12 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
     have hnr6 : u ∉ σ6.releaseQueue := by rw [e_rel]; exact hnr
     by_cases e : u = t.bv
     · subst e; rw [hk] at hky; cases hky
-      exact schedulable_of hk6 hsc rfl hkz6 hac hnr6
+      exact schedulable_of hk6 hsc hNewSpec hkz6 hac hnr6
     · exact schedulable_of (by rw [hkp _ e]; exact hky) hsc hrun hkz6 hac hnr6
   have hidt : σ.idleThread ≠ t.bv := by
     intro e
     obtain ⟨y, h1, -, h3, -⟩ := J.act.2
-    rw [e, hk] at h1; cases h1; rw [hrs] at h3; cases h3
+    rw [e, hk] at h1; cases h1; rcases hrs with hrs | hrs <;> rw [hrs] at h3 <;> cases h3
   have hAI : ActIdle σ6 := by
     refine ⟨fun u hu => ?_, ?_⟩
     · have hu0 : σ.schedulerAction = .switchThread u := by
@@ -206,11 +227,7 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
         fun hm => hC.notRel (by rw [e_ct, e_rel] at hm; exact hm)⟩
       · by_cases hct : σ.curThread = t.bv
         · rw [hct, hk] at hkc; cases hkc
-          have hnb6 : NotIpcBlk Fl4Spec.ThreadState.running := by
-            refine ⟨?_, ?_, ?_⟩
-            · intro _ e; cases e
-            · intro _ _ e; cases e
-            · intro _ _ _ e; cases e
+          have hnb6 := NotIpcBlk.of_runnable hNewSpec
           exact ⟨x6, by rw [e_ct, hct]; exact hk6, by rw [e_csc]; exact hcs, hnb6⟩
         · exact ⟨xt, by rw [e_ct, hkp _ hct]; exact hkc, by rw [e_csc]; exact hcs, hnb⟩
       · rw [e_csc, e_isc] at hne'; rw [e_csc] at hy
@@ -244,7 +261,7 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
       intro y hy
       rw [e_ct] at hy
       by_cases hct : σ.curThread = t.bv
-      · rw [hct, hk6] at hy; cases hy; rfl
+      · rw [hct, hk6] at hy; cases hy; exact hNewSpec
       · rw [hkp _ hct] at hy; exact h y hy
     · right; rw [e_ct, e_idle]; exact h
   have hlk : LK (fun _ => False) σ σ6 := fun p => Or.inr (by
@@ -259,7 +276,7 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
   have hfk : FK σ σ6 := ⟨e_csc, e_idle, e_isc⟩
   have hdead : ∀ q ∈ D, DeadP (L := L) H s6 q := fun q hq =>
     J.deadP_sc_stepG hX' hW hK (fun p x' hp hk' h0 y hy => by
-        subst hp; rw [hk] at hk'; cases hk'; rw [hrs] at h0; simp [tsCode] at h0)
+        subst hp; rw [hk] at hk'; cases hk'; rcases hrs with hrs | hrs <;> rw [hrs] at h0 <;> simp [tsCode] at h0)
       hlk hfk hAI.1 hY' (hYK6.dk q.bv) (fun h => h) (J.jcov.dead q hq)
   exact ⟨Lst', J.sc_frame hW hK hX' hCR' hRF' hY' hM' (J.sc_buf hW hK) hRP' (J.sc_apart hW hK)
     (J.sc_jpl hW hK (J.idleW_keep hX'.fin.1.1.1 hfk.2.1 hfk.2.2).2) (J.sc_jcov hW hdead (fun q hq hn => absurd hq hn) (J.idleW_keep hX'.fin.1.1.1 hfk.2.1 hfk.2.2) hKd subset_rfl) (J.sc_kern hW hK hfk hX' hDbg fun _ h => h)
@@ -269,16 +286,26 @@ theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U6
       · rw [hkp _ e] at hp; exact ⟨y, hp, ha, fun _ h => h, id⟩) hcr6 hblk hKd (J.idleW_keep hX'.fin.1.1.1 hfk.2.1 hfk.2.2).1 J.zD,
     J.xtop.slotsSame_of hW (fun b hb => tfoot_oobj hS hb), P1.Foot.dbgKeep J.blk (fun _ h => h) hfoot, hW⟩
 
+/-- A VCPU report returns a running VM thread to host execution. -/
+theorem JAtZB.runVmJD (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .runningVM) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ (Lst' : U64 → List U64),
+      JAtZB (L := L) arI AR Z H Cs Ac Lst' D s6 a
+        (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ∧
+      SlotsSame Z.th (L.mem s) (L.mem s6) ∧ P1.DbgKeep st (P1.Heap.tcbs H) Cs s s6 ∧
+      P1.WritesIn st s s6 (TFoot st Z.T Z.N Z.C Z.c s σ) ⦄ :=
+  J.setRunnableVmJD ht hk (Or.inr hrs) (Or.inl rfl) (raw := sched.TS_RUNNING) (by unfold sched.TS_RUNNING tsCode; rfl)
+
 
 /-- **`set_thread_state Running` of a `RunningVM` thread at `JAtZV3`** (module docstring). -/
-theorem VmBaseF.runVmJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
-    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .runningVM) :
+theorem VmBaseF.reportRunningJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .running ∨ x.tcbState = .runningVM) :
     sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ Lst' : U64 → List U64,
       VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s6 a
         (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ⦄ := by
   have B := J.base
   have hS := B.xtop.fin.1.1.1
-  refine WP.spec_mono (B.runVmJD ht hk hrs) fun s6 h6 => ?_
+  refine WP.spec_mono (B.setRunnableVmJD ht hk hrs (Or.inl rfl) (raw := sched.TS_RUNNING) (by unfold sched.TS_RUNNING tsCode; rfl)) fun s6 h6 => ?_
   obtain ⟨Lst', B', -, -, hW⟩ := h6
   refine ⟨Lst', ?_⟩
   have hk7 : (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv).kheap t.bv =
@@ -303,6 +330,14 @@ theorem VmBaseF.runVmJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a
     · subst e
       exact Or.inr ⟨_, _, hk, hk7, Or.inl ⟨_, _, rfl, rfl⟩⟩
     · exact Or.inl (hkp7 _ e)
+
+/-- The VM-exit instance of the shared report proof. -/
+theorem VmBaseF.runVmJ (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (hrs : x.tcbState = .runningVM) :
+    sched.set_thread_state st s t sched.TS_RUNNING ⦃ s6 => ∃ Lst' : U64 → List U64,
+      VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst' D s6 a
+        (stsAct (updK σ t.bv (.tcb { x with tcbState := .running })) t.bv) ⦄ :=
+  J.reportRunningJ ht hk (Or.inr hrs)
 
 /-- **`set_thread_state Running` of a `RunningVM` thread at `JAtZV3`** (module docstring). -/
 theorem JAtZV3.runVmJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)

@@ -393,19 +393,23 @@ theorem zv_mask_lt (f : U64) : (f &&& 65535#u64).val < 65536 := by
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUDisableIOPort at `JAtZV3`, VMX, `len ≥ 2`** (module docstring). -/
-theorem JAtZV3.disableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBaseF.disableIoPortJ {sA : S} {σA : Fl4Spec.State Unit}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
     (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 2 ≤ len.val) (call : Bool) (buf : U64)
-    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUDisableIOPort len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUDisableIOPort len p call buf b c r ⦄ := by
+      VDecPostQ st (fun Ac' Lst' s' a' σ' => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D s' a' σ' ∧
+        VcpuBindingKeep σ σ')
+        extra Ac Lst s σ fl4_abi.label.X86VCPUDisableIOPort len p call buf r ⦄ := by
   have g0 : len > 0#u64 := by scalar_tac
   have g1 : len > 1#u64 := by scalar_tac
   have g2 : ¬ len < 2#u64 := by scalar_tac
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
@@ -455,17 +459,17 @@ theorem JAtZV3.disableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s 
     simp only [if_pos hlh, error.invalid_arg, bind_ok, WP.spec_ok]
     exact ⟨ct, hct, fun args ec hA _ => Or.inl ⟨_, .invalidArgument 0, rfl, rfl, by
       rw [zv_dio_bv, zv_decode_dio_inv hvk (by rw [hA.1]; exact hlen) (hf0 args hA) (hx1 args hA) hgt],
-      rfl, J1⟩⟩
+      rfl, ⟨J1, VcpuBindingKeep.refl _⟩⟩⟩
   · have hle : ¬ f.bv &&& 0xffff > x.bv &&& 0xffff := by
       rw [← zv_mask_bv, ← zv_mask_bv]; exact fun h => hlh ((Sched.gt_bv _ _).2 h)
     rw [if_neg hlh]
     unfold vcpu.ports
     have hlo : (f &&& 65535#u64).val ≤ (x &&& 65535#u64).val := by
       have := fun h => hlh ((gt_iff_lt).2 h); scalar_tac
-    have J1' : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a1
+    have J1' : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a1
         (Notif.updK σ p.bv (.archObj (.vcpu (vsIoLt vs (f &&& 65535#u64).val (f &&& 65535#u64).val true)))) := by
       rw [vsIoLt_self, v3_updK_self hk]; exact J1
-    refine WP.spec_bind (J1'.portsLoopJ hvk hp (zv_mask_lt x) true hk _ s (f &&& 65535#u64) le_rfl
+    refine WP.spec_bind (J1'.portsLoop hp (zv_mask_lt x) true hk _ s (f &&& 65535#u64) le_rfl
       (by omega)) fun s6 J6 => ?_
     obtain ⟨s7, h7, -⟩ := P1.spec_ex_fd
       (P0.sched.set_thread_state.p0 st s6 ct sched.TS_RESTART (P1.LawfulStore.total (st := st)))
@@ -477,7 +481,17 @@ theorem JAtZV3.disableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s 
     exact ⟨ct, hct, fun args ec hA _ => Or.inr ⟨.disableIoPort p.bv (f.bv &&& 0xffff) (x.bv &&& 0xffff), [], s6, _,
       Ac, Lst, rfl,
       by rw [zv_dio_bv, zv_decode_dio_ok hvk (by rw [hA.1]; exact hlen) (hf0 args hA) (hx1 args hA) hle],
-      zv_perform_dio hk _ _, J6, Or.inl ⟨rfl, h7⟩⟩⟩
+      zv_perform_dio hk _ _, ⟨J6, VcpuBindingKeep.update hk rfl⟩, Or.inl ⟨rfl, h7⟩⟩⟩
+
+theorem JAtZV3.disableIoPortJ (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) {vs : Fl4Spec.VcpuState}
+    (hk : σ.kheap p.bv = some (.archObj (.vcpu vs))) {len : U64} (hlen : 2 ≤ len.val) (call : Bool) (buf : U64)
+    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUDisableIOPort len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUDisableIOPort len p call buf b c r ⦄ := by
+  refine WP.spec_mono (J.toF.disableIoPortJ (extra := StcbCaps b c) hK hVA hvk hp hk hlen call buf ex) ?_
+  intro _ h
+  exact h.mono fun _ _ _ _ _ h' => J.ofF h'.1
 
 end
 

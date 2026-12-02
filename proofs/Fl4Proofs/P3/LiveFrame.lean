@@ -468,7 +468,7 @@ theorem JAtZ.ksW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L :
 
 /-- **A scheduler step's word is no debug word** (`SchW`: the TCBs' queue
 words, the current node but its debug head, the domain words). -/
-theorem JAtZ.schW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+theorem JAtZB.schW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
     {b : U64} (hb : SchW (L := L) Z.T Z.c s b) : ¬ P1.DbgW st (P1.Heap.tcbs H) Cs s b := by
   have hS := J.xtop.fin.1.1.1
   have hTe : Z.T = P1.Heap.tcbs H := J.tcbs_eq.1
@@ -494,6 +494,11 @@ theorem JAtZ.schW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L 
     · have e12 : (2 : Nat) ^ P1.HKind.bits .tcb = 4096 := rfl
       rw [e12]; rcases hq.ksOut p hp with h | h <;> omega
     · rw [hnb]; omega
+
+/-- `JAtZB.schW_notDbg` at `JAtZ` (mmuAD gen 42b70: via `JAtZ.toB`). -/
+theorem JAtZ.schW_notDbg {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    {b : U64} (hb : SchW (L := L) Z.T Z.c s b) : ¬ P1.DbgW st (P1.Heap.tcbs H) Cs s b :=
+  J.toB.schW_notDbg hb
 
 set_option maxHeartbeats 4000000 in
 /-- **A step writing slot words at the slots `W` keeps `LiveDN` and
@@ -678,8 +683,8 @@ set_option maxHeartbeats 4000000 in
 /-- **A step writing slot words at the slots `W` keeps `LiveDN` and
 `ZNoBlk`** (XTopJointLiveStep's `LiveDN.wstep`, with the `XTopAt` after
 and the TCB zombies' TCBs dead after). -/
-theorem LiveDN.wstepC {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
+theorem LiveDN.wstepCB {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
     {G' : MdbGhost} {V' : XVs} {s' : S} {a' : A}
     {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR (Z.mv G' V') s' a' σ')
     (hdead : ∀ p ∈ ZTcb (L := L) Z.th s, Sched.DeadP (L := L) H s' p)
@@ -797,6 +802,26 @@ theorem LiveDN.wstepC {s : S} {a : A} {σ : Fl4Spec.State Unit}
     · rcases hoW sl ho with ho' | hm
       · rw [hN sl hA h0] at ho'; cases ho'
       · exact absurd hm hsW
+
+/-- Slot writes at the native joint relation. -/
+theorem LiveDN.wstepC {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hLv : LiveDN (L := L) Z.th H Cs Z.G s σ)
+    {G' : MdbGhost} {V' : XVs} {s' : S} {a' : A}
+    {σ' : Fl4Spec.State Unit} (hX' : XTopAt (L := L) AR (Z.mv G' V') s' a' σ')
+    (hdead : ∀ p ∈ ZTcb (L := L) Z.th s, Sched.DeadP (L := L) H s' p)
+    (hid : σ'.idleThread = σ.idleThread) (hw : P1.WritesIn st s s' (InSlot Z.th))
+    (W : List Fl4Spec.CslotPtr)
+    (hW : ∀ sl ∈ W, ∃ p r, sl.1 = p.bv ∧ Z.th p = some (.cnode r) ∧ sl.2.length = r ∧
+      DestCap Z.th (L.mem s) p)
+    (hcW : ∀ y, IsSlot Z.th y → (∀ sl ∈ W, y ≠ cslotAddr sl) → capV (L.mem s') y = capV (L.mem s) y)
+    (hoW : ∀ sl, σ'.isOriginalCap sl = true → σ.isOriginalCap sl = true ∨ sl ∈ W)
+    (hNO : ∀ sl ∈ W, capV (L.mem s') (cslotAddr sl) = .Null → σ'.isOriginalCap sl = false)
+    (hZ : ∀ y, IsSlot Z.th y → ∀ p zt n, capV (L.mem s') y = .Zombie p zt n →
+      ∃ y0, IsSlot Z.th y0 ∧ capV (L.mem s) y0 = .Zombie p zt n)
+    (hK2 : ∀ y0, IsSlot Z.th y0 → capV (L.mem s) y0 ≠ .Null →
+      ∃ y, IsSlot Z.th y ∧ capV (L.mem s') y ≠ .Null ∧ shape (capV (L.mem s') y) = shape (capV (L.mem s) y0)) :
+    LiveDN (L := L) Z.th H Cs G' s' σ' :=
+  LiveDN.wstepCB J.toB hLv hX' hdead hid hw W hW hcW hoW hNO hZ hK2
 
 
 set_option maxHeartbeats 4000000 in

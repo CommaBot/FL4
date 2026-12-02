@@ -26,6 +26,8 @@ thread; `faultProjW` is now its instance (statement unchanged).
 
 No premise beyond the stated hypotheses (all already globals of the clause tops); no sorry. New module; no existing
 statement changed.
+
+(mmuAD gen 42b71) `noBufCap_ckiB`: `noBufCap_cki` at `JAtZB`; the `JAtZ` name its corollary.
 -/
 import Fl4Proofs.P3.P3JFltX
 import Fl4Proofs.P3.P3JMcFin
@@ -76,8 +78,9 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64} {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A}
   {σ : Fl4Spec.State Unit}
 
-/-- **At a `CKI` `JAtZ` state no TCB of `H` has a frame cap in its IPC-buffer slot.** -/
-theorem noBufCap_cki (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SInvCk.CKI σ) :
+/-- **At a `CKI` `JAtZ` state no TCB of `H` has a frame cap in its IPC-buffer slot.** (mmuAD gen 42b71) At a
+`JAtZB` state; `noBufCap_cki` its `JAtZ` corollary. -/
+theorem noBufCap_ckiB (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SInvCk.CKI σ) :
     P1.NoBufCap (L := L) (P1.Heap.tcbs H) s := by
   intro t ht
   have htT : Z.th t = some .tcb := J.thTcb (by rw [J.tcbs_eq.1]; exact ht)
@@ -93,6 +96,11 @@ theorem noBufCap_cki (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SIn
   rw [e] at hc
   refine ⟨c, hc, ?_⟩
   cases c <;> first | exact True.intro | (exfalso; simp [absCap, SInvCk.KW] at hk)
+
+/-- `noBufCap_ckiB` at `JAtZ` (statement unchanged). -/
+theorem noBufCap_cki (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SInvCk.CKI σ) :
+    P1.NoBufCap (L := L) (P1.Heap.tcbs H) s :=
+  noBufCap_ckiB J.toB hC
 
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 51) **`handle_fault` of the current thread writes only `ProjW`** at a `CKI` `JAtZ` state where the

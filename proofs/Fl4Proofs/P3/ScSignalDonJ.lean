@@ -26,6 +26,11 @@ unchanged (the `JAtZB` copies of gens 24-39 deleted).
 
 (mmuAD gen 42b18) `wake_postD` stated over `JAtZB` in place (post at `Z`); `JAtZ.wake_postD` its corollary (witness
 `Z.vs`, `ext` by `JAtZ.ext_oobj` over `CnW`). P3/JAtZV3SigDon's copy deleted.
+
+(mmuAD gen 42b71, ruling (c2) item 1) `signal_waitDJ` / `signal_boundDJ` stated over `JAtZB` in place, the post at `Z`
+with the native footprint `NatFoot` (the wake's `CnW` writes, `natK_dwfr`); the `JAtZ` names their corollaries
+(`JAtZB.toJN`), statements unchanged. `zvk_dwfr` / `natK_dwfr` moved here from P3/XTopJointFaultRecv (statements
+unchanged).
 -/
 import Fl4Proofs.P3.ScSignalBoundJ
 import Fl4Proofs.P3.IpcSignalDon
@@ -40,6 +45,54 @@ namespace Fl4Proofs.P3
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P1
 
 noncomputable section
+
+/-! ## The wake frame as a native step (mmuAD gen 42b71: moved here) -/
+
+section
+variable {σ1 σ2 : Fl4Spec.State Unit}
+
+/-- **A wake frame keeps the VM epoch's spec side** (moved here from P3/JAtZV3FaultRecvB in mmuAD gen 42b67, then from P3/XTopJointFaultRecv in gen 42b71). -/
+theorem zvk_dwfr {r t : Fl4Spec.ObjRef} (F : DWFr r t σ1 σ2) : ZvK σ1 σ2 := by
+  refine ⟨fun p ao hp => ?_, fun o ko' ho => ?_, fun o x' ho hx => ?_, fun p vs hp => ?_⟩
+  · rcases F.kh p with k | ⟨o1, o2, h1, -, hc⟩
+    · exact k
+    · rw [hp] at h1
+      cases h1
+      rcases hc with ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, _, _, e, -⟩ | ⟨_, _, e, -⟩ | ⟨_, _, e, -⟩ | ⟨_, e, -⟩ <;>
+        cases e
+  · rcases F.kh o with k | ⟨o1, o2, h1, h2, hc⟩
+    · exact ⟨ko', by rw [← k]; exact ho, rfl⟩
+    · rw [ho] at h2
+      cases h2
+      rcases hc with ⟨_, _, _, _, _, _, rfl, rfl, -⟩ | ⟨_, _, _, _, _, rfl, rfl, -⟩ | ⟨_, _, rfl, rfl, -⟩ |
+        ⟨_, _, rfl, rfl, -⟩ | ⟨_, rfl, rfl, -⟩ <;> exact ⟨_, h1, rfl⟩
+  · rcases F.kh o with k | ⟨o1, o2, h1, h2, hc⟩
+    · exact ⟨x', by rw [← k]; exact ho, hx⟩
+    · rw [ho] at h2
+      cases h2
+      rcases hc with ⟨x, st, bn, fl, ar, sc, rfl, e, htc⟩ | ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ |
+        ⟨_, _, _, e, -⟩ | ⟨_, _, e, -⟩
+      · cases e
+        exact ⟨x, h1, tcx_runVM htc hx⟩
+      all_goals cases e
+  · rcases F.kh p with k | ⟨o1, o2, h1, h2, hc⟩
+    · rw [← k]; exact hp
+    · rw [hp] at h2
+      cases h2
+      rcases hc with ⟨_, _, _, _, _, _, _, e, -⟩ | ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ |
+        ⟨_, _, e, -⟩ <;> cases e
+
+/-- **A wake frame is a native step** (`zvk_dwfr`; no `DChg` change makes or changes an arch object; moved here from P3/XTopJointFaultRecv in mmuAD gen 42b71). -/
+theorem natK_dwfr {r t : Fl4Spec.ObjRef} (F : DWFr r t σ1 σ2) : NatK σ1 σ2 :=
+  ⟨zvk_dwfr F, fun p ao hp => by
+    rcases F.kh p with k | ⟨o1, o2, h1, h2, hc⟩
+    · rw [← k]; exact hp
+    · rw [hp] at h2
+      cases h2
+      rcases hc with ⟨_, _, _, _, _, _, _, e, -⟩ | ⟨_, _, _, _, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ | ⟨_, _, _, e, -⟩ |
+        ⟨_, _, e, -⟩ <;> cases e⟩
+
+end
 
 section
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
@@ -288,16 +341,17 @@ theorem JAtZ.not_dead_of_st (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {t
 
 set_option maxHeartbeats 8000000 in
 /-- **A waiting notification signalled, donating or not, keeps `JAtZ`**
-(module docstring). -/
-theorem JAtZ.signal_waitDJ (hAT : P0.ArchTotal arI)
+(module docstring). (mmuAD gen 42b71) Over `JAtZB` in place, the post at `Z` with the native footprint `NatFoot` (the
+wake's `CnW` writes, `natK_dwfr`); `JAtZ.signal_waitDJ` its corollary. -/
+theorem JAtZB.signal_waitDJ (hAT : P0.ArchTotal arI)
     (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification}
     (hk : σ.kheap n.bv = some (.notification x)) {l : List Fl4Spec.ObjRef} (ho : x.ntfnObj = .waitingNtfn l)
     (badge : U64) :
-    notification.send_signal st arI s a n badge ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (V' : XVs) (Ac' : Set U64)
+    notification.send_signal st arI s a n badge ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64)
       (Lst' : U64 → List U64) (D' : Set U64),
       Fl4Spec.sendSignal (Z := Unit) n.bv badge.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
-      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ' ⦄ := by
+      JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' r.1 r.2 σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hNt : ∀ m ∈ P1.Heap.ntfns H, H m = some .ntfn := fun _ h => h
   have hnH : n ∈ P1.Heap.ntfns H := J.zH.2.2.2 n hn
@@ -351,21 +405,36 @@ theorem JAtZ.signal_waitDJ (hAT : P0.ArchTotal arI)
     rw [hkd] at hk'; cases hk'
     rcases hs' with e | ⟨ep, dd, e⟩ <;> rw [hxs] at e <;> cases e
   have htD := J.not_dead_of_st hdT hkd (by rw [hxs]; simp [tsCode])
-  obtain ⟨V', J'⟩ := J.wake_postD hIR hF hw hb hfoot FF I' B' AI' cur' run' hRR htD ⟨d, hdT, rfl⟩
-  exact ⟨σ', V', Ac, Lst, D, hsend, FF.sk.dt, J'⟩
+  exact ⟨σ', Ac, Lst, D, hsend, FF.sk.dt, J.wake_postD hIR hF hw hb hfoot FF I' B' AI' cur' run' hRR htD ⟨d, hdT, rfl⟩,
+    NatFoot.ofW J.xtop hw (fun _ hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun _ hb => J.cnW_nv hb)
+      (fun _ hb => J.cnW_nh hb) (natK_dwfr FF)⟩
 
-set_option maxHeartbeats 8000000 in
-/-- **The idle notification's bound receiver woken, donating or not, keeps
-`JAtZ`** (module docstring; `JAtZ.signal_boundJ` with `wake_specG`). -/
-theorem JAtZ.signal_boundDJ (hAT : P0.ArchTotal arI) (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+/-- `JAtZB.signal_waitDJ` at `JAtZ` (mmuAD gen 42b71; `JAtZB.toJN`, statement unchanged). -/
+theorem JAtZ.signal_waitDJ (hAT : P0.ArchTotal arI)
+    (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification}
-    (hk : σ.kheap n.bv = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn) {t : U64} {tcb : Fl4Spec.Tcb}
-    (hb : x.ntfnBoundTcb = some t.bv) (hkt : σ.kheap t.bv = some (.tcb tcb))
-    (hrb : Fl4Spec.receiveBlocked tcb.tcbState = true) (badge : U64) :
+    (hk : σ.kheap n.bv = some (.notification x)) {l : List Fl4Spec.ObjRef} (ho : x.ntfnObj = .waitingNtfn l)
+    (badge : U64) :
     notification.send_signal st arI s a n badge ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (V' : XVs) (Ac' : Set U64)
       (Lst' : U64 → List U64) (D' : Set U64),
       Fl4Spec.sendSignal (Z := Unit) n.bv badge.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
-      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ' ⦄ := by
+      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toB.signal_waitDJ hAT hmb hn hk ho badge) fun _ ⟨σ', Ac', Lst', D', h1, h2, B', F⟩ =>
+    ⟨σ', Z.vs, Ac', Lst', D', h1, h2, B'.toJN J F⟩
+
+set_option maxHeartbeats 8000000 in
+/-- **The idle notification's bound receiver woken, donating or not, keeps
+`JAtZ`** (module docstring; `JAtZ.signal_boundJ` with `wake_specG`). (mmuAD gen 42b71) Over `JAtZB` in place, as
+`JAtZB.signal_waitDJ`; `JAtZ.signal_boundDJ` its corollary. -/
+theorem JAtZB.signal_boundDJ (hAT : P0.ArchTotal arI) (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification}
+    (hk : σ.kheap n.bv = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn) {t : U64} {tcb : Fl4Spec.Tcb}
+    (hb : x.ntfnBoundTcb = some t.bv) (hkt : σ.kheap t.bv = some (.tcb tcb))
+    (hrb : Fl4Spec.receiveBlocked tcb.tcbState = true) (badge : U64) :
+    notification.send_signal st arI s a n badge ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64)
+      (Lst' : U64 → List U64) (D' : Set U64),
+      Fl4Spec.sendSignal (Z := Unit) n.bv badge.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
+      JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' r.1 r.2 σ' ∧ NatFoot (L := L) Z s σ r.1 σ' ⦄ := by
   have hI := J.xtop.irelK J.ks J.buf
   have hNt : ∀ m ∈ P1.Heap.ntfns H, H m = some .ntfn := fun _ h => h
   have hnH : n ∈ P1.Heap.ntfns H := J.zH.2.2.2 n hn
@@ -433,10 +502,25 @@ theorem JAtZ.signal_boundDJ (hAT : P0.ArchTotal arI) (hmb : ∀ a : A, sporadic.
       fun b h => h.elim id Or.inl
   have hRR : ∀ q ∈ Z.R, ∀ xr, σ.kheap q.bv = some (.reply xr) → xr.replyTcb = some t.bv →
       Detached Z.C Lst q ∧ L.mem s (rNextA q) = 0#u64 ∧ L.mem s (rPrevA q) = 0#u64 :=
-    fun q hq xr hx' hxt => recvReplyHyp_holds Z Ac Lst D s _ σ J q hq xr t.bv tcb hx' hxt hkt hrb
+    fun q hq xr hx' hxt => J.recvReplyB q hq xr t.bv tcb hx' hxt hkt hrb
   have htD := J.not_dead_of_st htT hkt (by rw [hst]; simp [tsCode])
-  obtain ⟨V', J'⟩ := J.wake_postD hIR (hF1.trans hF2) hw hbk hfoot FF I' B' AI' cur' run' hRR htD ⟨t, htT, rfl⟩
-  exact ⟨σ', V', Ac, Lst, D, hsend, FF.sk.dt, J'⟩
+  exact ⟨σ', Ac, Lst, D, hsend, FF.sk.dt,
+    J.wake_postD hIR (hF1.trans hF2) hw hbk hfoot FF I' B' AI' cur' run' hRR htD ⟨t, htT, rfl⟩,
+    NatFoot.ofW J.xtop hw (fun _ hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun _ hb => J.cnW_nv hb)
+      (fun _ hb => J.cnW_nh hb) (natK_dwfr FF)⟩
+
+/-- `JAtZB.signal_boundDJ` at `JAtZ` (mmuAD gen 42b71; `JAtZB.toJN`, statement unchanged). -/
+theorem JAtZ.signal_boundDJ (hAT : P0.ArchTotal arI) (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {n : U64} (hn : n ∈ Z.N) {x : Fl4Spec.Notification}
+    (hk : σ.kheap n.bv = some (.notification x)) (hidle : x.ntfnObj = .idleNtfn) {t : U64} {tcb : Fl4Spec.Tcb}
+    (hb : x.ntfnBoundTcb = some t.bv) (hkt : σ.kheap t.bv = some (.tcb tcb))
+    (hrb : Fl4Spec.receiveBlocked tcb.tcbState = true) (badge : U64) :
+    notification.send_signal st arI s a n badge ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (V' : XVs) (Ac' : Set U64)
+      (Lst' : U64 → List U64) (D' : Set U64),
+      Fl4Spec.sendSignal (Z := Unit) n.bv badge.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
+      JAtZ (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ' ⦄ :=
+  WP.spec_mono (J.toB.signal_boundDJ hAT hmb hn hk hidle hb hkt hrb badge) fun _ ⟨σ', Ac', Lst', D', h1, h2, B', F⟩ =>
+    ⟨σ', Z.vs, Ac', Lst', D', h1, h2, B'.toJN J F⟩
 
 end
 

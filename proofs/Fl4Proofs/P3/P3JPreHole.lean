@@ -24,6 +24,13 @@ at the hole's sets (`JStab Z H Cs`), which is what P3JMidInv's `MidXP` needs.
   former inactive-SC proof), neither (XTopJointPreemptM's former active-SC proof).
 
 No premise; no sorry. New module; no existing statement changed.
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2, item 2) `mcsCovSt`, `mcsInactSt`, `mcsUSt`, `mcsStK`, `mcsSt` take no
+`JExt` at the hole's base (nor `VxE`): their post is `JAtN` from the hole's base (`JAtZB` plus `NatFoot`) in place
+of `JStab`; **`JAtN.toJStab`** gives `JStab` back from `JAtZ` at the base (P3JPreSt's `afterInvSt`, which keeps `hE`
+for its interrupt arm until (c2)).
+
+(mmuAD gen 42b71) `JAtN.toJStab` moved to P3/StPostIrqLeaf (statement unchanged).
 -/
 import Fl4Proofs.P3.P3JDelMT
 open Aeneas Aeneas.Std Result
@@ -46,28 +53,29 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 45) **XTopJointMRPP's `ppJHM` over `MachPlatC`** (module docstring): every spec `error` outcome of
-the preemption point is a `JHole` at the pre-state's sets, with `MR` and `ValidMachineTime`. -/
-theorem JAtZ.ppJHC {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+the preemption point is a `JHole` at the pre-state's sets, with `MR` and `ValidMachineTime`
+(Gen 42b69: from `JAtZB`; the hole's base `JExt` follows from the start's.) -/
+theorem JAtZB.ppJHC {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1) (hM : MachPlatC arI MR) (hPA : PPPlatA arI AR)
     (hR : MR a σ.machineState) (hV : ValidMachineTime σ) :
     sched.preemption_point st arI s a ⦃ r => r.1 = .Err .Preempted → ∀ σ',
       (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
       ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
         JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧
-        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        (JExt (L := L) Z.th s → JExt (L := L) Z.th s0) ∧ MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
   unfold sched.preemption_point
   step with obj.ks_get.spec as ⟨i, _⟩
   step as ⟨w, _⟩
   step with obj.ks_set.spec as ⟨s1, e1⟩
   subst e1
-  obtain ⟨Ac1, Lst1, J1⟩ := J.workUnitsJD arI w
+  obtain ⟨Ac1, Lst1, J1, hW1⟩ := J.workUnitsJD arI w
   split
   swap
   · rw [WP.spec_ok]; intro h; cases h
   step with obj.ks_set.spec as ⟨s2, e2⟩
   subst e2
-  obtain ⟨Ac2, Lst2, J2⟩ := J1.workUnitsJD arI 0#u64
+  obtain ⟨Ac2, Lst2, J2, hW2⟩ := J1.workUnitsJD arI 0#u64
   have hS0 := J2.xtop.fin.1.1.1
   have hscC0 := cursc_in hS0 J2.own
   refine WP.spec_bind (WP.spec_and (J2.timestampJH hAK hA hnd (hM.nowAgree hR hV)) (update_timestamp_mrC hM hR _)) ?_
@@ -124,17 +132,17 @@ theorem JAtZ.ppJHC {s : S} {a : A} {σ : Fl4Spec.State Unit}
       r.1 = .Err .Preempted → ∀ σ', (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
       ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
         JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧
-        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        (JExt (L := L) Z.th s → JExt (L := L) Z.th s0) ∧ MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
     rw [WP.spec_ok]
     intro _ σ' hσ'
     rw [hfin σ' hσ']
-    exact ⟨_, Ac2, Lst2, hK _ a2 hum' (fun _ => hAR2), hR2, hV2⟩
+    exact ⟨_, Ac2, Lst2, hK _ a2 hum' (fun _ => hAR2), fun h => hW2 (hW1 h), hR2, hV2⟩
   have hOk : (ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a2) :
       Result ((core.result.Result Unit error.Exc) × S × A)) ⦃ r =>
       r.1 = .Err .Preempted → ∀ σ', (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
       ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
         JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧
-        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        (JExt (L := L) Z.th s → JExt (L := L) Z.th s0) ∧ MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
     rw [WP.spec_ok]; intro h; cases h
   cases hact : Fl4Spec.scActive x
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ite_self]
@@ -149,6 +157,19 @@ theorem JAtZ.ppJHC {s : S} {a : A} {σ : Fl4Spec.State Unit}
   · exact hOk
   · exact hErr
 
+
+/-- `JAtZB.ppJHC` at `JAtZ` (gen 42b69: via `JAtZ.toB`, the hole's base `JExt` from `J.ext`). -/
+theorem JAtZ.ppJHC {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hM : MachPlatC arI MR) (hPA : PPPlatA arI AR)
+    (hR : MR a σ.machineState) (hV : ValidMachineTime σ) :
+    sched.preemption_point st arI s a ⦃ r => r.1 = .Err .Preempted → ∀ σ',
+      (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
+      ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
+        JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧ JExt (L := L) Z.th s0 ∧
+        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ :=
+  WP.spec_mono (J.toB.ppJHC hAK hA hnd hM hPA hR hV) fun _ h hr σ' hσ' =>
+    let ⟨s0, Ac0, Lst0, Hh, hE, hR', hV'⟩ := h hr σ' hσ'; ⟨s0, Ac0, Lst0, Hh, hE J.ext, hR', hV'⟩
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 45) **The hole after a preempting preemption point from a fixed `JAtZ`** (module docstring;
 XTopJointMRHole's `jAtPreMV_holeQ` with the pre-state's sets kept). -/
@@ -160,22 +181,22 @@ theorem JAtZ.preHoleC {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : 
     (hpp : sched.preemption_point st arI s0 a0 = ok (.Err .Preempted, s, a))
     (hσ : (.error (), σ) ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ0).1) :
     ∃ (s1 : S) (Ac1 : Set U64) (Lst1 : U64 → List U64),
-      JHole (L := L) arI AR Z H Cs Ac1 Lst1 D s1 a0 σ0 s a σ ∧ TShift σ0 σ ∧
+      JHole (L := L) arI AR Z H Cs Ac1 Lst1 D s1 a0 σ0 s a σ ∧ JExt (L := L) Z.th s1 ∧ TShift σ0 σ ∧
       σ.curThread ≠ σ.idleThread ∧ Vs.NoSwitch σ ∧ CurScFree σ ∧ CtOK σ ∧ Chg σ ∧ CtNQ σ ∧
       MR a σ.machineState ∧ ValidMachineTime σ ∧ ValidIrqMasks σ := by
   have h := J.ppJHC hAK hA hnd hM hPA hR0 hV0
   rw [hpp, WP.spec_ok] at h
-  obtain ⟨s1, Ac1, Lst1, Hh, hR', hV'⟩ := h rfl σ hσ
+  obtain ⟨s1, Ac1, Lst1, Hh, hEx, hR', hV'⟩ := h rfl σ hσ
   have hE := Sched.updateTimeStamp_eq' hnd (doMachineOp_single (getCurrentTime_eq σ0.machineState))
   have e : σ = _ := pp_err_eq hE (doMachineOp_single (getActiveIRQ_eq true _)) _ hσ rfl
   subst e
   have h0 : CurScFree σ0 := curScFree_of J.inv J.own hp00
-  exact ⟨s1, Ac1, Lst1, Hh, ⟨vmt_le_gct hV0, rfl⟩, hp00.1.1, hns0, fun u xt hu hs => h0 u xt hu hs, hp00.1.2.2.1,
+  exact ⟨s1, Ac1, Lst1, Hh, hEx, ⟨vmt_le_gct hV0, rfl⟩, hp00.1.1, hns0, fun u xt hu hs => h0 u xt hu hs, hp00.1.2.2.1,
     hp00.1.2.2.2.1, hp00.1.2.2.2.2, hR', hV', fun i hi => hI0 i hi⟩
 
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 45) **XTopJointMRPath2's `mcsPPJZMF`, `PPCov` arm, at the hole's sets.** -/
-theorem JHole.mcsCovSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.mcsCovSt {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hT : TShift σ0 σ) (hAT : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
@@ -184,7 +205,7 @@ theorem JHole.mcsCovSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
       (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
       ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JStab (L := L) arI AR Z H Cs r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
       (SInvCk.CKI σ → SInvCk.CKI σ') ⦄ := by
   obtain ⟨hC, hni, hnsw, hnt⟩ := hcov
   have hS := Hh.xtop.fin.1.1.1
@@ -216,7 +237,7 @@ theorem JHole.mcsCovSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
     rw [hc.cur] at hcv
     subst hcv
     refine WP.spec_mono (Hh.chargeBudgetJ hAT hC hni hnsw hmrt hmb _) ?_
-    rintro ⟨s', a'⟩ ⟨ha, σ', h1, -, Lst', J'⟩
+    rintro ⟨s', a'⟩ ⟨ha, σ', h1, -, Lst', J', F'⟩
     simp only at ha
     subst a'
     have hkx' : σ.kheap σ.curSc = some (.schedContext x n) := by rw [hs.curSc]; exact hkx
@@ -225,7 +246,7 @@ theorem JHole.mcsCovSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
     have h1' : Fl4Spec.chargeBudget (Z := Unit) σ.consumedTime false σ = ({((), σ')}, False) := by
       rw [hs.consumed]; exact h1
     have hs' : Fl4Spec.schedulable σ.curThread σ = false := by rw [ect]; exact hsch
-    refine ⟨σ', ?_, ?_, J'.stab, MachF.mfk_chargeBudget _ _ σ ((), σ') (by rw [h1']; rfl),
+    refine ⟨σ', ?_, ?_, JAtN.of J' F', MachF.mfk_chargeBudget _ _ σ ((), σ') (by rw [h1']; rfl),
         fun hN => SInv.ns_chargeBudget _ _ σ hN ((), σ') (by rw [h1']; rfl),
         fun hC0 => SInvCk.ck_chargeBudget _ _ σ hC0 ((), σ') (by rw [h1']; rfl)⟩
     · exact fun y hy => mem_pp_charge hs' hga (by rw [h1']; rfl) hy
@@ -236,15 +257,15 @@ theorem JHole.mcsCovSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
         (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 →
           y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
         ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-        JStab (L := L) arI AR Z H Cs res.2.1 res.2.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
+        JAtN (L := L) arI AR Z H Cs s0 σ0 res.2.1 res.2.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
       (SInvCk.CKI σ → SInvCk.CKI σ') ⦄ := by
       refine WP.spec_mono (Hh.checkBudgetF hAT hC hni hnsw hmrt hmb hnt) ?_
       rintro ⟨r, s', a'⟩ hF hr
-      obtain ⟨ha, σ', h1, -, Lst', J'⟩ := hF hr
+      obtain ⟨ha, σ', h1, -, Lst', J', F'⟩ := hF hr
       simp only at ha
       subst a'
       exact ⟨σ', fun y hy => mem_pp_sched hs' (by rw [h1]; rfl) hy,
-        fun hy => fail_pp_sched hs' (by rw [h1]; rfl) hy, J'.stab,
+        fun hy => fail_pp_sched hs' (by rw [h1]; rfl) hy, JAtN.of J' F',
         MachF.mfk_checkBudget σ (_, σ') (by rw [h1]; rfl),
         fun hN => SInv.ns_checkBudget σ hN (_, σ') (by rw [h1]; rfl),
         fun hC0 => SInvCk.ck_checkBudget σ hC0 (_, σ') (by rw [h1]; rfl)⟩
@@ -257,18 +278,18 @@ theorem JHole.mcsCovSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s :
       simp only [Prod.mk.injEq] at e
       obtain ⟨rfl, rfl⟩ := e
       have hO := Hh.offOK_suff hT hC hni hs' hsufH
-      obtain ⟨Lst', J'⟩ := Hh.toJ hO (Or.inl (curOwn_of_curInv hS Hh.inv hC))
+      obtain ⟨Lst', J', F'⟩ := Hh.toJ hO (Or.inl (curOwn_of_curInv hS Hh.inv hC))
       exact ⟨σ, fun y hy => mem_pp_sched hs' (by rw [checkBudget_suff hnd hsuf]; rfl) hy,
-        fun hy => fail_pp_sched hs' (by rw [checkBudget_suff hnd hsuf]; rfl) hy, J'.stab, rfl, fun hN => hN, fun hC0 => hC0⟩
+        fun hy => fail_pp_sched hs' (by rw [checkBudget_suff hnd hsuf]; rfl) hy, JAtN.of J' F', rfl, fun hN => hN, fun hC0 => hC0⟩
 
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 45) **XTopJointPreemptI's former inactive-SC proof at the hole's sets** (inactive current SC). -/
 theorem JHole.mcsInactSt {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) [VxE Z] (hcov : PPCovI σ) :
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hcov : PPCovI σ) :
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
       (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
       ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JStab (L := L) arI AR Z H Cs r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
       (SInvCk.CKI σ → SInvCk.CKI σ') ⦄ := by
   obtain ⟨hsch, hin⟩ := hcov
   have J := Hh.j0
@@ -385,12 +406,12 @@ theorem JHole.mcsInactSt {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a
       · show _ = some σ.curSc; rw [hcs]; exact hxs
       · rw [← hk, ← hcs]; exact hy
     · exact Or.inr ⟨⟨c', hc', hcv'.trans hcs.symm⟩, fun y m hy => h2 y m (by rw [← hk, ← hcs]; exact hy)⟩
-  obtain ⟨Lst', J'⟩ := Hh2.toJ hO hOw
-  exact ⟨cons0 σ, fun y hy => mem_pp_inact hs' hga hy, fun hy => fail_pp_inact hs' hga hy, J'.stab, rfl, fun hN => hN, fun hC0 => hC0⟩
+  obtain ⟨Lst', J', F'⟩ := Hh2.toJ hO hOw
+  exact ⟨cons0 σ, fun y hy => mem_pp_inact hs' hga hy, fun hy => fail_pp_inact hs' hga hy, JAtN.of J' F', rfl, fun hN => hN, fun hC0 => hC0⟩
 
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 45) **XTopJointPreemptM's former active-SC proof at the hole's sets** (no `CurInv`, active current SC). -/
-theorem JHole.mcsUSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.mcsUSt {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
@@ -399,7 +420,7 @@ theorem JHole.mcsUSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
       (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
       ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JStab (L := L) arI AR Z H Cs r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
       (SInvCk.CKI σ → SInvCk.CKI σ') ⦄ := by
   have hax : ∀ x n, σ.kheap σ.curSc = some (.schedContext x n) → Fl4Spec.scActive x = true := fun x n h => by
     cases e : Fl4Spec.scActive x with
@@ -434,7 +455,7 @@ theorem JHole.mcsUSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
   rw [hc.cur] at hcv
   subst hcv
   refine WP.spec_mono (Hh.chargeBudgetUJ hAT hnc hsch hct hf hg hax hmrt hmb _) ?_
-  rintro ⟨s', a'⟩ ⟨ha, σ', h1, -, Lst', J'⟩
+  rintro ⟨s', a'⟩ ⟨ha, σ', h1, -, Lst', J', F'⟩
   simp only at ha
   subst a'
   have hga : Fl4Spec.getScActive (Z := Unit) σ.curSc σ = ({(true, σ)}, False) := by
@@ -442,12 +463,12 @@ theorem JHole.mcsUSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
   have h1' : Fl4Spec.chargeBudget (Z := Unit) σ.consumedTime false σ = ({((), σ')}, False) := by
     rw [hs.consumed]; exact h1
   exact ⟨σ', fun y hy => mem_pp_charge hsch hga (by rw [h1']; rfl) hy,
-    fun hy => fail_pp_charge hsch hga (by rw [h1']; rfl) hy, J'.stab, MachF.mfk_chargeBudget _ _ σ ((), σ') (by rw [h1']; rfl),
+    fun hy => fail_pp_charge hsch hga (by rw [h1']; rfl) hy, JAtN.of J' F', MachF.mfk_chargeBudget _ _ σ ((), σ') (by rw [h1']; rfl),
     fun hN => SInv.ns_chargeBudget _ _ σ hN ((), σ') (by rw [h1']; rfl),
     fun hC0 => SInvCk.ck_chargeBudget _ _ σ hC0 ((), σ') (by rw [h1']; rfl)⟩
 
 /-- (p3J gen 45) **The MCS preemption point from a round-robin hole, at the hole's sets** (module docstring). -/
-theorem JHole.mcsStK [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.mcsStK {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hT : TShift σ0 σ) (hAT : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
@@ -457,7 +478,7 @@ theorem JHole.mcsStK [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
       (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
       ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JStab (L := L) arI AR Z H Cs r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ∧
       (SInvCk.CKI σ → SInvCk.CKI σ') ⦄ := by
   by_cases hC : CurInv σ
   · exact Hh.mcsCovSt hT hAT hnd hmrt hmb ⟨hC, hni, hns σ.curThread, Or.inr fun x n hk => SInvRr.rr_period hRR hk⟩
@@ -470,7 +491,7 @@ theorem JHole.mcsStK [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S
   exact Hh.mcsUSt hAT hmrt hmb hC hct hf hg hsch hi
 
 /-- (p3J gen 45) **`mcsStK` with `MR` and `ValidIrqMasks` after** (module docstring). -/
-theorem JHole.mcsSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+theorem JHole.mcsSt {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hT : TShift σ0 σ) (hAT : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
@@ -481,7 +502,7 @@ theorem JHole.mcsSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S}
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
       (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
       ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JStab (L := L) arI AR Z H Cs r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
       (NativeScope σ → NativeScope σ') ∧ (SInvCk.CKI σ → SInvCk.CKI σ') ⦄ :=
   WP.spec_mono (WP.spec_and (Hh.mcsStK hT hAT hnd hmrt hmb hni hns hf hct hg hRR)
     (MK.syscall_mcs_preemption_point L.total hAT hK hR))

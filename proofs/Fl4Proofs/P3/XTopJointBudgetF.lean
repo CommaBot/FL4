@@ -48,14 +48,16 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 set_option maxHeartbeats 8000000 in
 /-- **The current thread's restart at `J` from a runnable current thread**
-(XTopJointTcbInstall's `JAtZ.restartJ` without `Entered`). -/
-theorem JAtZ.restartRunJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64}
+(XTopJointTcbInstall's `JAtZ.restartJ` without `Entered`; (mmuAD gen 42b70) over `JAtZB` in place, by XTopJointRest's
+`JAtZB.restartJB`, with the native footprint `NatFoot`: the `TFoot` writes, one TCB's state changed to `Restart`). -/
+theorem JAtZB.restartRunJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64}
     (hct : sched.cur_thread st s = ok ct) {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x))
     (hrun : Fl4Spec.runnable x.tcbState = true) :
     ∃ s1 σ1, Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
       σ1 = Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv ∧
       sched.set_thread_state st s ct sched.TS_RESTART = ok s1 ∧
-      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D' s1 a σ1 := by
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s1 a σ1 ∧
+        NatFoot (L := L) Z s σ s1 σ1 := by
   obtain ⟨hcur, -, -⟩ := J.curEq hct
   have htcb : Z.th ct = some .tcb := (J.xtop.curTcb hcur).1
   have hDS : DState (L := L) Z.th s σ Z.G := ⟨J.xtop.rel.2.1, J.del, J.xtop.rel.2.2.1⟩
@@ -67,15 +69,29 @@ theorem JAtZ.restartRunJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct :
     have := congrArg (fun q => ((), σ1) ∈ q.1) hst
     simp only [Set.mem_singleton_iff, Prod.mk.injEq, true_and] at this
     exact of_eq_true this
-  have h := XTopAt.restart J.xtop hcur hk hrun
-  rw [hs1, WP.spec_ok] at h
-  obtain ⟨hX1, hSS, hk1⟩ := h
-  obtain ⟨hkb, hkz⟩ := kback_ksz_upd (σ' := Notif.stsAct (Notif.updK σ ct.bv
-    (.tcb { x with tcbState := .restart })) ct.bv) hk (by rw [stsAct_kheap]; rfl)
-  obtain ⟨Ac', Lst', J1⟩ := J.restartSJ (jStepHyps arI) hcur hk htcb hrun hs1
-  refine ⟨s1, σ1, hst1, e, hs1, Ac', Lst', D, ?_⟩
+  obtain ⟨Lst', J1, hwT⟩ := J.restartJB hcur hk htcb hrun hs1
+  have hK1 : NatK σ (Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv) :=
+    natK_kh (R := fun _ o o' => ZvChg o o') (fun _ _ _ h => h) fun p => by
+      rw [stsAct_kheap]
+      by_cases hp : p = ct.bv
+      · subst hp
+        refine Or.inr ⟨.tcb x, .tcb { x with tcbState := .restart }, hk, by simp [Notif.updK], ?_⟩
+        exact zvChg_tcb fun h => by cases h
+      · exact Or.inl (by simp [Notif.updK, hp])
+  refine ⟨s1, σ1, hst1, e, hs1, Ac, Lst', D, ?_⟩
   subst e
-  exact J1
+  exact ⟨J1, NatFoot.ofT J.xtop hwT (fun _ h => J.tfoot_nh h) hK1⟩
+
+/-- `JAtZB.restartRunJ` at `JAtZ` (mmuAD gen 42b70: `JAtZB.toJN`). -/
+theorem JAtZ.restartRunJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) {ct : U64}
+    (hct : sched.cur_thread st s = ok ct) {x : Fl4Spec.Tcb} (hk : σ.kheap ct.bv = some (.tcb x))
+    (hrun : Fl4Spec.runnable x.tcbState = true) :
+    ∃ s1 σ1, Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      σ1 = Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv ∧
+      sched.set_thread_state st s ct sched.TS_RESTART = ok s1 ∧
+      ∃ (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64), JAtZ (L := L) arI AR Z H Cs Ac' Lst' D' s1 a σ1 := by
+  obtain ⟨s1, σ1, h1, h2, h3, Ac', Lst', D', B, F⟩ := J.toB.restartRunJ hct hk hrun
+  exact ⟨s1, σ1, h1, h2, h3, Ac', Lst', D', B.toJN J F⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **`budget_ok` at `J`, when it stops the system call** (KENTRY-PLAN item 10,
@@ -115,9 +131,10 @@ theorem JAtZ.budgetOkF (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : 
   · have hr' : r = false := by simpa using hr
     subst hr'
     simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨ha2, σ2, hcb, hK, Lst2, J2⟩ := hB rfl
-    simp only at ha2 J2
+    obtain ⟨ha2, σ2, hcb, hK, Lst2, J2, F2⟩ := hB rfl
+    simp only at ha2 J2 F2
     subst ha2
+    have J2 := J2.toJN J F2
     have hct' : sched.cur_thread st s2 = ok ct := by rw [hct]; exact cur_thread_eq s2
     obtain ⟨hcur2, -, -⟩ := J2.curEq hct'
     obtain ⟨xt, hkt, -, -⟩ := hC1.tcb

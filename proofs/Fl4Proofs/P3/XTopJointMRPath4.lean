@@ -6,6 +6,14 @@ XTopJointPreemptA's `mcsPPJA` and ScChargeTR's `mcsPPJR` (insufficient
 budget: `checkBudget`'s charge with a timeout fault to an endpoint handler,
 idle/sending resp. receiving; `mfk_checkBudget`), with `MR r.2 σ'.ms ∧
 ValidIrqMasks σ'` after. Scripted copies as in XTopJointMRPath3.
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2, item 2) `mcsPPJAM` / `mcsPPJRM` take no `JExt` at the hole's
+base (nor `VxE`): they end at `JAtN` from the hole's base, as `mcsPPJIM` (the timeout charges' posts, ScChargeT /
+ScChargeTR over `JTH.j0 : JAtZB`).
+(mmuAD gen 42b75) **`mcsPPJIMG` / `mcsPPJAMG`**: the two over any last step `tl` of the path (XTopJointPreempt's
+`ppG`, XTopJointPreemptI's `mem_ppG_inact`), for P3/VmPreempt's `JHole.mcsPPVF`; `mcsPPJIM` / `mcsPPJAM` their
+corollaries (statements unchanged).
+(mmuAD gen 42b78) **`mcsPPJRMG`** likewise, for `JHole.mcsPPVF`'s receiving-endpoint holes; `mcsPPJRM` its corollary.
 -/
 import Fl4Proofs.P3.XTopJointMRPath3
 open Aeneas Aeneas.Std Result
@@ -20,20 +28,19 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {MR : A → Fl4Spec.MachineState → Prop}
 set_option maxHeartbeats 16000000 in
-/-- `JHole.mcsPPJI` with `MR` and `ValidIrqMasks` after (module docstring). -/
-theorem JHole.mcsPPJIM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) [VxE Z] (hcov : PPCovI σ)
+/-- (mmuAD gen 42b75) `JHole.mcsPPJI` with `MR` and `ValidIrqMasks` after (module docstring), over
+any last step `tl` of the path (`ppG`). -/
+theorem JHole.mcsPPJIMG {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hcov : PPCovI σ)
     (hAT : P0.ArchTotal arI)
     (hM : MachPlat arI MR) (hK : MRKeep arI MR) (hR : MR a σ.machineState) (hV : ValidIrqMasks σ) :
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
-      (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
-      ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JAt (L := L) arI AR r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      (∀ tl : Fl4Spec.SMonad Unit Unit, (∀ y, y ∈ (tl σ').1 → y ∈ (ppG tl σ).1) ∧ ((tl σ').2 → (ppG tl σ).2)) ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
       (NativeScope σ → NativeScope σ') ⦄ := by
   have key : syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
-        (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
-        ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-        JAt (L := L) arI AR r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ⦄ := by
+        (∀ tl : Fl4Spec.SMonad Unit Unit, (∀ y, y ∈ (tl σ').1 → y ∈ (ppG tl σ).1) ∧ ((tl σ').2 → (ppG tl σ).2)) ∧
+        JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ⦄ := by
     obtain ⟨hsch, hin⟩ := hcov
     have J := Hh.j0
     have hS := Hh.xtop.fin.1.1.1
@@ -149,15 +156,32 @@ theorem JHole.mcsPPJIM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
         · show _ = some σ.curSc; rw [hcs]; exact hxs
         · rw [← hk, ← hcs]; exact hy
       · exact Or.inr ⟨⟨c', hc', hcv'.trans hcs.symm⟩, fun y m hy => h2 y m (by rw [← hk, ← hcs]; exact hy)⟩
-    obtain ⟨Lst', J'⟩ := Hh2.toJ hO hOw
-    exact ⟨cons0 σ, fun y hy => mem_pp_inact hs' hga hy, fun hy => fail_pp_inact hs' hga hy, ⟨Z, H, Cs, Ac, Lst', D, J', inferInstance⟩, rfl, fun hN => hN⟩
+    obtain ⟨Lst', J', F'⟩ := Hh2.toJ hO hOw
+    exact ⟨cons0 σ, fun tl => ⟨fun y hy => mem_ppG_inact hs' hga hy,
+      fun hy => fail_ppG_inact hs' hga hy⟩,
+      JAtN.of J' F', rfl, fun hN => hN⟩
   exact WP.spec_mono (WP.spec_and key (MK.syscall_mcs_preemption_point L.total hAT hK hR))
-    fun _ ⟨⟨σ', h1, h2, hJ, hF, hNs⟩, hR'⟩ => ⟨σ', h1, h2, hJ, msF_mr hM hR' hF, msF_vim hV hF, hNs⟩
+    fun _ ⟨⟨σ', h1, hJ, hF, hNs⟩, hR'⟩ => ⟨σ', h1, hJ, msF_mr hM hR' hF, msF_vim hV hF, hNs⟩
+
+/-- `JHole.mcsPPJI` with `MR` and `ValidIrqMasks` after (module docstring). (mmuAD gen 42b75)
+`mcsPPJIMG`'s corollary, statement unchanged. -/
+theorem JHole.mcsPPJIM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hcov : PPCovI σ)
+    (hAT : P0.ArchTotal arI)
+    (hM : MachPlat arI MR) (hK : MRKeep arI MR) (hR : MR a σ.machineState) (hV : ValidIrqMasks σ) :
+    syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
+      (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
+      ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      (NativeScope σ → NativeScope σ') ⦄ :=
+  WP.spec_mono (Hh.mcsPPJIMG hcov hAT hM hK hR hV)
+    fun _ ⟨σ', hT', rest⟩ => ⟨σ', (hT' _).1, (hT' _).2, rest⟩
 
 set_option maxHeartbeats 16000000 in
-/-- `JHole.mcsPPJA` with `MR` and `ValidIrqMasks` after (module docstring). -/
-theorem JHole.mcsPPJAM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) [VxE Z] (hAT : P0.ArchTotal arI)
+/-- (mmuAD gen 42b75) `JHole.mcsPPJA` with `MR` and `ValidIrqMasks` after (module docstring), over
+any last step `tl` of the path (`ppG`). -/
+theorem JHole.mcsPPJAMG {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
     (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
@@ -172,14 +196,12 @@ theorem JHole.mcsPPJAM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
     (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe)
     (hM : MachPlat arI MR) (hK : MRKeep arI MR) (hR : MR a σ.machineState) (hV : ValidIrqMasks σ) :
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
-      (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
-      ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JAt (L := L) arI AR r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      (∀ tl : Fl4Spec.SMonad Unit Unit, (∀ y, y ∈ (tl σ').1 → y ∈ (ppG tl σ).1) ∧ ((tl σ').2 → (ppG tl σ).2)) ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
       (NativeScope σ → NativeScope σ') ⦄ := by
   have key : syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
-        (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
-        ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-        JAt (L := L) arI AR r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ⦄ := by
+        (∀ tl : Fl4Spec.SMonad Unit Unit, (∀ y, y ∈ (tl σ').1 → y ∈ (ppG tl σ).1) ∧ ((tl σ').2 → (ppG tl σ).2)) ∧
+        JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ⦄ := by
     have hS := Hh.xtop.fin.1.1.1
     have hR := Hh.xtop.fin.1.1.2.2.1
     obtain ⟨Q, R, hc, hs⟩ := hS.lists
@@ -199,17 +221,43 @@ theorem JHole.mcsPPJAM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
     rintro ⟨r, s', a'⟩ ⟨hT, hF⟩
     refine (WP.spec_ok _).2 ?_
     cases r
-    · obtain ⟨z, hz, -, V, Ac', Lst', D', J'⟩ := hF rfl
-      exact ⟨z.2, fun y hy => mem_pp_sched hsch hz hy, fun hy => fail_pp_sched hsch hz hy,
-        ⟨Z.mv Z.G V, H, Cs, Ac', Lst', D', J', inferInstance⟩, MachF.mfk_checkBudget σ z hz, fun hN => SInv.ns_checkBudget σ hN z hz⟩
+    · obtain ⟨z, hz, -, V, Ac', Lst', D', J', F'⟩ := hF rfl
+      exact ⟨z.2, fun tl => ⟨fun y hy => mem_ppG_sched hsch hz hy,
+      fun hy => fail_ppG_sched hsch hz hy⟩,
+        ⟨V, Ac', Lst', D', J', F'⟩, MachF.mfk_checkBudget σ z hz, fun hN => SInv.ns_checkBudget σ hN z hz⟩
     · exact absurd (hT rfl).2.2 hnsuf
   exact WP.spec_mono (WP.spec_and key (MK.syscall_mcs_preemption_point L.total hAT hK hR))
-    fun _ ⟨⟨σ', h1, h2, hJ, hF, hNs⟩, hR'⟩ => ⟨σ', h1, h2, hJ, msF_mr hM hR' hF, msF_vim hV hF, hNs⟩
+    fun _ ⟨⟨σ', h1, hJ, hF, hNs⟩, hR'⟩ => ⟨σ', h1, hJ, msF_mr hM hR' hF, msF_vim hV hF, hNs⟩
+
+/-- `JHole.mcsPPJA` with `MR` and `ValidIrqMasks` after (module docstring). (mmuAD gen 42b75)
+`mcsPPJAMG`'s corollary, statement unchanged. -/
+theorem JHole.mcsPPJAM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
+    (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p) (hsch : Fl4Spec.schedulable σ.curThread σ = true)
+    (hnsuf : ¬ (∀ y n, σ.kheap σ.curSc = some (.schedContext y n) →
+      Fl4Spec.refillSufficient σ.consumedTime (Fl4Spec.refillHd y) = true))
+    {xt : Fl4Spec.Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    (hrr : xt.tcbState = .running ∨ xt.tcbState = .restart)
+    {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : xt.tcbTimeoutHandler = .endpointCap p bd r)
+    (hper : ∀ x n, σ.kheap σ.curSc = some (.schedContext x n) → x.scPeriod ≠ 0)
+    (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe)
+    (hM : MachPlat arI MR) (hK : MRKeep arI MR) (hR : MR a σ.machineState) (hV : ValidIrqMasks σ) :
+    syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
+      (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
+      ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      (NativeScope σ → NativeScope σ') ⦄ :=
+  WP.spec_mono (Hh.mcsPPJAMG hAT hmrt hmb hC hni hres hnq hsch hnsuf hkt hrr hth hper hcb hM hK hR hV)
+    fun _ ⟨σ', hT', rest⟩ => ⟨σ', (hT' _).1, (hT' _).2, rest⟩
 
 set_option maxHeartbeats 16000000 in
-/-- `JHole.mcsPPJR` with `MR` and `ValidIrqMasks` after (module docstring). -/
-theorem JHole.mcsPPJRM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) [VxE Z] (hAT : P0.ArchTotal arI) (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+/-- (mmuAD gen 42b78) `JHole.mcsPPJR` with `MR` and `ValidIrqMasks` after (module docstring), over any last step `tl` of the path (`ppG`). -/
+theorem JHole.mcsPPJRMG {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI) (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ (a : A) v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
@@ -225,14 +273,12 @@ theorem JHole.mcsPPJRM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
     (hkl : ∃ l, σ.kheap p = some (.endpoint (.recvEP l)))
     (hM : MachPlat arI MR) (hK : MRKeep arI MR) (hR : MR a σ.machineState) (hV : ValidIrqMasks σ) :
     syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
-      (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
-      ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-      JAt (L := L) arI AR r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      (∀ tl : Fl4Spec.SMonad Unit Unit, (∀ y, y ∈ (tl σ').1 → y ∈ (ppG tl σ).1) ∧ ((tl σ').2 → (ppG tl σ).2)) ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
       (NativeScope σ → NativeScope σ') ⦄ := by
   have key : syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
-        (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
-        ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
-        JAt (L := L) arI AR r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ⦄ := by
+        (∀ tl : Fl4Spec.SMonad Unit Unit, (∀ y, y ∈ (tl σ').1 → y ∈ (ppG tl σ).1) ∧ ((tl σ').2 → (ppG tl σ).2)) ∧
+        JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MachF.msF σ' = MachF.msF σ ∧ (NativeScope σ → NativeScope σ') ⦄ := by
     have hS := Hh.xtop.fin.1.1.1
     have hR := Hh.xtop.fin.1.1.2.2.1
     obtain ⟨Q, R, hc, hs⟩ := hS.lists
@@ -252,12 +298,37 @@ theorem JHole.mcsPPJRM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
     rintro ⟨r, s', a'⟩ ⟨hT, hF⟩
     refine (WP.spec_ok _).2 ?_
     cases r
-    · obtain ⟨z, hz, -, V, Ac', Lst', D', J'⟩ := hF rfl
-      exact ⟨z.2, fun y hy => mem_pp_sched hsch hz hy, fun hy => fail_pp_sched hsch hz hy,
-        ⟨Z.mv Z.G V, H, Cs, Ac', Lst', D', J', inferInstance⟩, MachF.mfk_checkBudget σ z hz, fun hN => SInv.ns_checkBudget σ hN z hz⟩
+    · obtain ⟨z, hz, -, V, Ac', Lst', D', J', F'⟩ := hF rfl
+      exact ⟨z.2, fun tl => ⟨fun y hy => mem_ppG_sched hsch hz hy, fun hy => fail_ppG_sched hsch hz hy⟩,
+        ⟨V, Ac', Lst', D', J', F'⟩, MachF.mfk_checkBudget σ z hz, fun hN => SInv.ns_checkBudget σ hN z hz⟩
     · exact absurd (hT rfl).2.2 hnsuf
   exact WP.spec_mono (WP.spec_and key (MK.syscall_mcs_preemption_point L.total hAT hK hR))
-    fun _ ⟨⟨σ', h1, h2, hJ, hF, hNs⟩, hR'⟩ => ⟨σ', h1, h2, hJ, msF_mr hM hR' hF, msF_vim hV hF, hNs⟩
+    fun _ ⟨⟨σ', h1, hJ, hF, hNs⟩, hR'⟩ => ⟨σ', h1, hJ, msF_mr hM hR' hF, msF_vim hV hF, hNs⟩
+
+/-- `JHole.mcsPPJR` with `MR` and `ValidIrqMasks` after (module docstring). (mmuAD gen 42b78) `mcsPPJRMG`'s corollary, statement unchanged. -/
+theorem JHole.mcsPPJRM {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI) (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ (a : A) v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread)
+    (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p) (hsch : Fl4Spec.schedulable σ.curThread σ = true)
+    (hnsuf : ¬ (∀ y n, σ.kheap σ.curSc = some (.schedContext y n) →
+      Fl4Spec.refillSufficient σ.consumedTime (Fl4Spec.refillHd y) = true))
+    {xt : Fl4Spec.Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    (hrr : xt.tcbState = .running ∨ xt.tcbState = .restart)
+    {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : xt.tcbTimeoutHandler = .endpointCap p bd r)
+    (hper : ∀ x n, σ.kheap σ.curSc = some (.schedContext x n) → x.scPeriod ≠ 0)
+    (hkl : ∃ l, σ.kheap p = some (.endpoint (.recvEP l)))
+    (hM : MachPlat arI MR) (hK : MRKeep arI MR) (hR : MR a σ.machineState) (hV : ValidIrqMasks σ) :
+    syscall.mcs_preemption_point st arI s a ⦃ r => ∃ σ',
+      (∀ y, y ∈ (Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').1 → y ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1) ∧
+      ((Fl4Spec.maybeHandleInterrupt (Z := Unit) true σ').2 → (Fl4Spec.preemptionPath (Z := Unit) σ).2) ∧
+      JAtN (L := L) arI AR Z H Cs s0 σ0 r.1 r.2 σ' ∧ MR r.2 σ'.machineState ∧ ValidIrqMasks σ' ∧
+      (NativeScope σ → NativeScope σ') ⦄ :=
+  WP.spec_mono (Hh.mcsPPJRMG hAT hmax htu hmrt hmb hC hni hres hnq hsch hnsuf hkt hrr hth hper hkl hM hK hR hV)
+    fun _ ⟨σ', hT', rest⟩ => ⟨σ', (hT' _).1, (hT' _).2, rest⟩
 
 end
 

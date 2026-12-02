@@ -245,7 +245,7 @@ set_option maxHeartbeats 16000000 in
 42b47; the proof of `JAtZV3.setTcbCoreF`): `Q` gives `VmBase` (`hB`), `vcpu.detach` keeps `Q` paired with
 `vcpuDetachF` (`hDet`), and the binding writes keep it (`hBd`). `JAtZV3.setTcbCoreF` (`Q` = `JAtZV3`, the detach by
 `JAtZV3.detachF`) and P3/JAtZV3ReportJ3's `VmBaseF.setTcbCoreF2` (`Q` = `VmBaseF sA σA`) are its instances. -/
-theorem setTcbCoreQ {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+theorem setTcbCoreQK {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
     (hB : ∀ Ac Lst s a σ, Q Ac Lst s a σ → VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
     (hDet : ∀ Ac Lst s a σ t, Q Ac Lst s a σ → Z.th t = some .tcb →
       vcpu.detach st arI s a t ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
@@ -256,7 +256,10 @@ theorem setTcbCoreQ {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.
       L.mem s (vTcbA v) = 0#u64 → σ.kheap v.bv = some (.archObj (.vcpu vs)) →
       Q Ac Lst (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) a
         (Notif.updK σ v.bv (.archObj (.vcpu { vs with tcb := some t.bv }))))
-    (J : Q Ac Lst s a σ) :
+    (J : Q Ac Lst s a σ) {R : Type} (K : S → A → Result R) {Post : R → Prop}
+    (hK : ∀ s' a' σ' Ac' Lst',
+      Fl4Spec.associateVcpuTcbF (Z := Unit) v.bv t.bv σ = ({((), σ')}, False) →
+      Q Ac' Lst' s' a' σ' → K s' a' ⦃ Post ⦄) :
     (do
       let (s3, a2) ← smp.remote_tcb_stall st arI s a t
       let (s4, a3) ← vcpu.detach st arI s3 a2 t
@@ -267,8 +270,7 @@ theorem setTcbCoreQ {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.
       let i2 ← layout.tcb.VCPU
       let i3 ← lift (core.num.U64.wrapping_add t i2)
       let s7 ← st.write s6 i3 v
-      ok (s7, a4)) ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
-        Fl4Spec.associateVcpuTcbF (Z := Unit) v.bv t.bv σ = ({((), σ')}, False) ∧ Q Ac' Lst' r.1 r.2 σ' ⦄ := by
+      K s7 a4) ⦃ Post ⦄ := by
   have Jz := hB _ _ _ _ _ J
   have B := Jz.base
   have P := B.jwPl Jz.vm
@@ -340,8 +342,35 @@ theorem setTcbCoreQ {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.
   try simp only [lift, bind_ok]
   refine WP.spec_bind (P1.LawfulStore.write_spec _ _ _) fun s7 e7 => ?_
   subst e7
-  refine (WP.spec_ok _).2 ⟨_, Ac2, Lst2, by rw [hA2]; exact zv_vcpuUpdate_eq hk2 _,
-    hBd _ _ _ _ _ _ J2 hw0 hb0 hk2⟩
+  exact hK _ _ _ Ac2 Lst2 (by rw [hA2]; exact zv_vcpuUpdate_eq hk2 _)
+    (hBd _ _ _ _ _ _ J2 hw0 hb0 hk2)
+
+theorem setTcbCoreQ {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    (hB : ∀ Ac Lst s a σ, Q Ac Lst s a σ → VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hDet : ∀ Ac Lst s a σ t, Q Ac Lst s a σ → Z.th t = some .tcb →
+      vcpu.detach st arI s a t ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
+        Fl4Spec.vcpuDetachF (Z := Unit) t.bv σ = ({((), σ')}, False) ∧ Q Ac' Lst' r.1 r.2 σ' ∧
+        DetMem st V Z.th t s r.1 ⦄)
+    {t v : U64} (ht : Z.th t = some .tcb) (hv : v ∈ V)
+    (hBd : ∀ Ac Lst s a σ (vs : Fl4Spec.VcpuState), Q Ac Lst s a σ → L.mem s (tVcpuA t) = 0#u64 →
+      L.mem s (vTcbA v) = 0#u64 → σ.kheap v.bv = some (.archObj (.vcpu vs)) →
+      Q Ac Lst (L.wr (L.wr s (vTcbA v) t) (tVcpuA t) v) a
+        (Notif.updK σ v.bv (.archObj (.vcpu { vs with tcb := some t.bv }))))
+    (J : Q Ac Lst s a σ) :
+    (do
+      let (s3, a2) ← smp.remote_tcb_stall st arI s a t
+      let (s4, a3) ← vcpu.detach st arI s3 a2 t
+      let i1 ← vcpu.get st s4 v vcpu.TCB
+      let b1 ← obj.Tcb.is_null i1
+      let (s5, a4) ← if b1 then ok (s4, a3) else vcpu.detach st arI s4 a3 i1
+      let s6 ← vcpu.set st s5 v vcpu.TCB t
+      let i2 ← layout.tcb.VCPU
+      let i3 ← lift (core.num.U64.wrapping_add t i2)
+      let s7 ← st.write s6 i3 v
+      ok (s7, a4)) ⦃ r => ∃ (σ' : Fl4Spec.State Unit) (Ac' : Set U64) (Lst' : U64 → List U64),
+        Fl4Spec.associateVcpuTcbF (Z := Unit) v.bv t.bv σ = ({((), σ')}, False) ∧ Q Ac' Lst' r.1 r.2 σ' ⦄ :=
+  setTcbCoreQK hB hDet ht hv hBd J (fun s' a' => ok (s', a')) fun _ _ σ' Ac' Lst' h J' =>
+    (WP.spec_ok _).2 ⟨σ', Ac', Lst', h, J'⟩
 
 /-- **The binding core of `X86VCPUSetTCB` at `JAtZV3`, paired with `associateVcpuTcbF`**, without the `hst` /
 `hso` scope (module docstring). -/

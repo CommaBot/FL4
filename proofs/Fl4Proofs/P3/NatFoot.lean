@@ -158,11 +158,12 @@ theorem zvChg_ep {x y : Fl4Spec.Endpoint} : ZvChg (.endpoint x) (.endpoint y) :=
 theorem zvChg_reply {x y : Fl4Spec.Reply} : ZvChg (.reply x) (.reply y) :=
   ⟨rfl, fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e)⟩
 
-/-- **An SC-code spec step is a `ZvK` step** when no thread of `P` (whose state may change) ends `runningVM`. -/
-theorem natK_tkw {P : Fl4Spec.ObjRef → Prop} (h : Sched.ScTKw P σ1 σ2)
+/-- (mmuAD gen 42b76) **A spec heap step of `OTK` changes is a `ZvK` step** when no thread of `P` (whose state may
+change) ends `runningVM`: `natK_tkw`'s proof, asking only the heap clause (`ScTKw.kh`, `SchStep.kh`). -/
+theorem natK_otk {P : Fl4Spec.ObjRef → Prop} (h : ∀ p, Sched.OTK (P p) (σ1.kheap p) (σ2.kheap p))
     (hP : ∀ p, P p → ∀ y, σ2.kheap p = some (.tcb y) → y.tcbState ≠ .runningVM) : NatK σ1 σ2 :=
   natK_kh (R := fun _ o o' => ZvChg o o') (fun _ _ _ h => h) fun p => by
-    have k := h.kh p
+    have k := h p
     cases e1 : σ1.kheap p with
     | none =>
       cases e2 : σ2.kheap p with
@@ -183,6 +184,12 @@ theorem natK_tkw {P : Fl4Spec.ObjRef → Prop} (h : Sched.ScTKw P σ1 σ2)
         · exact Or.inr ⟨_, _, rfl, rfl, zvChg_sc⟩
         · exact Or.inr ⟨_, _, rfl, rfl, zvChg_ntfn⟩
         · exact Or.inr ⟨_, _, rfl, rfl, zvChg_reply⟩
+
+/-- **An SC-code spec step is a `ZvK` step** when no thread of `P` (whose state may change) ends `runningVM`
+(`natK_otk` at `ScTKw.kh`). -/
+theorem natK_tkw {P : Fl4Spec.ObjRef → Prop} (h : Sched.ScTKw P σ1 σ2)
+    (hP : ∀ p, P p → ∀ y, σ2.kheap p = some (.tcb y) → y.tcbState ≠ .runningVM) : NatK σ1 σ2 :=
+  natK_otk h.kh hP
 
 /-- `natK_tkw` with no thread-state change. -/
 theorem natK_tk (h : Sched.ScTKw (fun _ => False) σ1 σ2) : NatK σ1 σ2 :=

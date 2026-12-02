@@ -34,6 +34,8 @@ is a one-line corollary via `JAtZ.toB` with its statement unchanged (the `JAtZB`
 P3/JAtZBFire (statements unchanged), the copies there deleted. Named premises here: `SignalJHyp` [J], `SignalJHypB`
 [J] (moved, unchanged), `SignalJHypE` [J] (the generic form of the two; asked only by `fire_loopE`, given by
 `SignalJHyp.toE` / `SignalJHypB.toE`).
+
+(mmuAD gen 42b71) `JAtZB.reprogramN` moved here from P3/ScChargeT (statement unchanged).
 -/
 import Fl4Proofs.P3.XTopJointFin
 import Fl4Proofs.P3.BufFr
@@ -578,6 +580,17 @@ theorem JAtZB.reprogramJ {s : S} {a : A} {σ : Fl4Spec.State Unit}
   rw [e] at J'
   exact J'
 
+/-- (mmuAD gen 42b70) **The `REPROGRAM` write is a native step** (a word of the current core's node, `SFoot`; the
+spec's heap kept): `JAtZB.reprogramJ`'s footprint (moved here from P3/ScChargeT in gen 42b71). -/
+theorem JAtZB.reprogramN {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+    NatFoot (L := L) Z s σ (L.wr s (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) 1#u64)
+      { σ with reprogramTimer := true } := by
+  obtain ⟨Q, R0, hc, -⟩ := J.xtop.fin.1.1.1.lists
+  rw [hc.cur]
+  exact NatFoot.ofT J.xtop (WritesIn.tfoot_of_kfoot (WritesIn.kfoot_of_sfoot
+    (sfoot_wr_node hc.node (o := layout.node.REPROGRAM) (by simp) (by simp) 1#u64)))
+    (fun _ h => J.tfoot_nh h) (NatK.of_kheap rfl)
+
 /-- `JAtZB.reprogramJ` at `JAtZ` (via `JAtZ.toB`). -/
 theorem JAtZ.reprogramJ {s : S} {a : A} {σ : Fl4Spec.State Unit}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
@@ -628,22 +641,46 @@ def SignalJHypE (E : TypedHeap → S → Prop) (AR : A → Fl4Spec.Cr3 → Prop)
       Fl4Spec.sendSignal (Z := Unit) n.bv badge.bv σ = ({((), σ')}, False) ∧ σ'.domainTime = σ.domainTime ∧
       JAtZB (L := L) arI AR (Z.mv Z.G V') H Cs Ac' Lst' D' r.1 r.2 σ' ∧ E Z.th r.1 ⦄
 
+/-- (mmuAD gen 42b72) **One fired TCB timer over a spec signal `sig`**: `Fire` (P3/ScAwaken) is it at `sendSignal`,
+the extended spec's `fl4TimerFireVF on rc` at `sendSignalVF on rc`. -/
+def FireG (sig : Fl4Spec.ObjRef → Fl4Spec.Badge → Fl4Spec.SMonad Unit Unit) (σ σ' : Fl4Spec.State Unit) : Prop :=
+  ∃ σ1, (σ1 = σ ∨ ∃ n b, sig n b σ = ({((), σ1)}, False)) ∧ σ' = { σ1 with reprogramTimer := true }
+
+/-- (mmuAD gen 42b72) **The fire loop's invariant over a record `P` and a spec signal `sig`**: some fired timers
+(`FireG sig`), the domain time kept, `P` after. -/
+def FireInvG (P : S → A → Fl4Spec.State Unit → Prop) (sig : Fl4Spec.ObjRef → Fl4Spec.Badge → Fl4Spec.SMonad Unit Unit)
+    (σ : Fl4Spec.State Unit) (s : S) (a : A) : Prop :=
+  ∃ σ1 : Fl4Spec.State Unit, Relation.ReflTransGen (FireG sig) σ σ1 ∧ σ1.domainTime = σ.domainTime ∧ P s a σ1
+
 set_option maxHeartbeats 4000000 in
-/-- **The TCB timers' loop keeps `FireInvE`** (module docstring; mmuAD gen 42b18: the original `fire_loopJ`'s proof
-over `JAtZB`, the state fact `E` carried across each timer step by `hE` and across the signal by `hSig`). -/
-theorem fire_loopE {E : TypedHeap → S → Prop}
-    (hE : ∀ {Z' : XSets} {Cs' Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s1 : S} {a1 : A}
-      {σ1 : Fl4Spec.State Unit} {s2 : S}, JAtZB (L := L) arI AR Z' H Cs' Ac' Lst' D' s1 a1 σ1 → E Z'.th s1 →
-      P1.WritesIn st s1 s2 (TmW (L := L) Z'.T Cs' Z'.c s1) → E Z'.th s2)
-    (hSig : SignalJHypE (L := L) arI E AR H Cs) {σ : Fl4Spec.State Unit} (s : S) (a : A) (now i : U64)
-    (h : FireInvE (L := L) (arI := arI) E AR Z H Cs σ s a) :
-    timer.fire_loop st arI s a now i ⦃ r => FireInvE (L := L) (arI := arI) E AR Z H Cs σ r.1 r.2 ⦄ := by
+/-- (mmuAD gen 42b72) **The TCB timers' loop over any record `P` and spec signal `sig`**: the proof of gen 42b18's
+`fire_loopE` with `P` giving the `JAtZB` the loop reads (`hB`), kept by the timer-word writes (`hTm`, given the
+`JAtZB` after them) and by the `REPROGRAM` write (`hRep`), and the signal given (`hSig`: from `P` at a notification of
+`N`, against `sig`, deterministic, the domain time kept). `fire_loopE` is it at `sig := sendSignal`,
+`P := JAtZB … ∧ E`. -/
+theorem fire_loopG {P : S → A → Fl4Spec.State Unit → Prop}
+    {sig : Fl4Spec.ObjRef → Fl4Spec.Badge → Fl4Spec.SMonad Unit Unit}
+    (hB : ∀ {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit}, P s1 a1 σ1 →
+      ∃ (V1 : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64) (D1 : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s1 a1 σ1)
+    (hTm : ∀ {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} {s2 : S} {V1 : XVs} {Ac1 : Set U64}
+      {Lst1 : U64 → List U64} {D1 : Set U64}, P s1 a1 σ1 →
+      JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s2 a1 σ1 →
+      P1.WritesIn st s1 s2 (TmW (L := L) Z.T Cs Z.c s1) → P s2 a1 σ1)
+    (hRep : ∀ {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit}, P s1 a1 σ1 →
+      P (L.wr s1 (L.nodeAt s1 (L.cpu s1) layout.node.REPROGRAM) 1#u64) a1 { σ1 with reprogramTimer := true })
+    (hSig : ∀ {s1 : S} {a1 : A} {σ1 : Fl4Spec.State Unit} (n b : U64), P s1 a1 σ1 → n ∈ Z.N →
+      notification.send_signal st arI s1 a1 n b ⦃ r => ∃ σ' : Fl4Spec.State Unit,
+        sig n.bv b.bv σ1 = ({((), σ')}, False) ∧ σ'.domainTime = σ1.domainTime ∧ P r.1 r.2 σ' ⦄)
+    {σ : Fl4Spec.State Unit} (s : S) (a : A) (now i : U64) (h : FireInvG P sig σ s a) :
+    timer.fire_loop st arI s a now i ⦃ r => FireInvG P sig σ r.1 r.2 ⦄ := by
   unfold timer.fire_loop
   apply loop.spec_decr_nat (measure := fun x => 32 - x.2.2.val)
-    (inv := fun x => FireInvE (L := L) (arI := arI) E AR Z H Cs σ x.1 x.2.1)
+    (inv := fun x => FireInvG P sig σ x.1 x.2.1)
   · rintro ⟨s1, a1, i1⟩ h1
     try simp only at h1
-    obtain ⟨σ1, V1, Ac1, Lst1, D1, hF1, hd1, J1, hE1⟩ := id h1
+    obtain ⟨σ1, hF1, hd1, hP1⟩ := id h1
+    obtain ⟨V1, Ac1, Lst1, D1, J1⟩ := hB hP1
     have hTe : Z.T = P1.Heap.tcbs H := J1.tcbs_eq.1
     unfold timer.fire_loop.body
     dsimp only
@@ -702,7 +739,6 @@ theorem fire_loopE {E : TypedHeap → S → Prop}
             · have : Z.c.val * 4288 + 4288 ≤ c'.val * 4288 := by nlinarith
               omega
       obtain ⟨r2, J2⟩ := J1.tmw_step hw2' (Or.inl hR2) h2 hTd2
-      have hE2 : E Z.th s2 := hE (Z' := Z.mv Z.G V1) J1 hE1 hw2'
       have e2 : (σ1.reprogramTimer || r2) = σ1.reprogramTimer := by
         have g1 : (σ1.reprogramTimer || r2) = decide (Sched.nodeW st s2 Z.c layout.node.REPROGRAM ≠ 0#u64) :=
           J2.xtop.fin.1.1.1.repr
@@ -712,32 +748,55 @@ theorem fire_loopE {E : TypedHeap → S → Prop}
         rw [P1.nodeAt_of_ksb hw2.1, hR2]
       rw [e2] at J2
       have J2' : JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s2 a1 σ1 := J2
+      have hP2 : P s2 a1 σ1 := hTm hP1 J2' hw2'
       step with P1.obj.Tcb.bound_ntfn.val as ⟨n, en⟩
-      refine WP.spec_bind (Pₘ := fun r : S × A => ∃ (σ2 : Fl4Spec.State Unit) (V2 : XVs) (Ac2 : Set U64)
-          (Lst2 : U64 → List U64) (D2 : Set U64), (σ2 = σ1 ∨ Signal σ1 σ2) ∧ σ2.domainTime = σ1.domainTime ∧
-          JAtZB (L := L) arI AR (Z.mv Z.G V2) H Cs Ac2 Lst2 D2 r.1 r.2 σ2 ∧ E Z.th r.1) ?_ ?_
+      refine WP.spec_bind (Pₘ := fun r : S × A => ∃ σ2 : Fl4Spec.State Unit,
+          (σ2 = σ1 ∨ ∃ n b, sig n b σ1 = ({((), σ2)}, False)) ∧ σ2.domainTime = σ1.domainTime ∧ P r.1 r.2 σ2) ?_ ?_
       · split
         · rename_i hn0
           have hn0' : L.mem s2 (P1.boundA t) ≠ 0#u64 := by rw [← en]; exact P1.bne_ne hn0
           have hnH : n ∈ P1.Heap.ntfns H := by rw [en]; exact h2.2.2.1.2.2.bnd t htT hn0'
           have hnN : n ∈ Z.N := J2'.hset.2.1 n hnH
-          refine WP.spec_mono (hSig _ _ _ _ _ _ _ n bd J2' hE2 hnN) ?_
-          rintro r ⟨σ2, V2, Ac2, Lst2, D2, hss, hd2, J3, hE3⟩
-          exact ⟨σ2, V2, Ac2, Lst2, D2, Or.inr ⟨n.bv, bd.bv, hss⟩, hd2, J3, hE3⟩
-        · exact (WP.spec_ok _).2 ⟨σ1, V1, Ac1, Lst1, D1, Or.inl rfl, rfl, J2', hE2⟩
-      rintro ⟨s3, a3⟩ ⟨σ2, V2, Ac2, Lst2, D2, hsig, hd2, J3, hE3⟩
-      try simp only at J3
+          refine WP.spec_mono (hSig n bd hP2 hnN) ?_
+          rintro r ⟨σ2, hss, hd2, hP3⟩
+          exact ⟨σ2, Or.inr ⟨n.bv, bd.bv, hss⟩, hd2, hP3⟩
+        · exact (WP.spec_ok _).2 ⟨σ1, Or.inl rfl, rfl, hP2⟩
+      rintro ⟨s3, a3⟩ ⟨σ2, hsig, hd2, hP3⟩
+      try simp only at hP3
       try simp only [WP.uncurry'_pair]
       step with P1.LawfulStore.cur_cpu_spec as ⟨c3, ec3⟩
       step with P1.obj.node_set.spec as ⟨s4, es4⟩
       step as ⟨i4, ei4⟩
       try simp only [WP.spec_ok]
       subst es4 ec3
-      refine ⟨⟨{ σ2 with reprogramTimer := true }, V2, Ac2, Lst2, D2,
+      refine ⟨⟨{ σ2 with reprogramTimer := true },
         Relation.ReflTransGen.tail hF1 ⟨σ2, hsig, rfl⟩, (hd2.trans hd1 : σ2.domainTime = σ.domainTime),
-        J3.reprogramJ, hE (Z' := Z.mv Z.G V2) J3 hE3 J3.reprogram_w⟩, by omega⟩
+        hRep hP3⟩, by omega⟩
     · exact (WP.spec_ok _).2 h1
   · exact h
+
+
+set_option maxHeartbeats 4000000 in
+/-- **The TCB timers' loop keeps `FireInvE`** (module docstring; mmuAD gen 42b18: the original `fire_loopJ`'s proof
+over `JAtZB`, the state fact `E` carried across each timer step by `hE` and across the signal by `hSig`). (gen 42b72)
+`fire_loopG` at `sig := sendSignal`, `P := JAtZB … ∧ E` (`fireInvE_iffG`), statement unchanged. -/
+theorem fire_loopE {E : TypedHeap → S → Prop}
+    (hE : ∀ {Z' : XSets} {Cs' Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s1 : S} {a1 : A}
+      {σ1 : Fl4Spec.State Unit} {s2 : S}, JAtZB (L := L) arI AR Z' H Cs' Ac' Lst' D' s1 a1 σ1 → E Z'.th s1 →
+      P1.WritesIn st s1 s2 (TmW (L := L) Z'.T Cs' Z'.c s1) → E Z'.th s2)
+    (hSig : SignalJHypE (L := L) arI E AR H Cs) {σ : Fl4Spec.State Unit} (s : S) (a : A) (now i : U64)
+    (h : FireInvE (L := L) (arI := arI) E AR Z H Cs σ s a) :
+    timer.fire_loop st arI s a now i ⦃ r => FireInvE (L := L) (arI := arI) E AR Z H Cs σ r.1 r.2 ⦄ :=
+  WP.spec_mono (fire_loopG (sig := Fl4Spec.sendSignal)
+      (P := fun s1 a1 σ1 => ∃ (V1 : XVs) (Ac1 : Set U64) (Lst1 : U64 → List U64) (D1 : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V1) H Cs Ac1 Lst1 D1 s1 a1 σ1 ∧ E Z.th s1)
+      (fun ⟨V1, Ac1, Lst1, D1, J1, _⟩ => ⟨V1, Ac1, Lst1, D1, J1⟩)
+      (fun ⟨_, _, _, _, J1, hE1⟩ J2 hw => ⟨_, _, _, _, J2, hE (Z' := Z.mv Z.G _) J1 hE1 hw⟩)
+      (fun ⟨V1, Ac1, Lst1, D1, J1, hE1⟩ => ⟨V1, Ac1, Lst1, D1, J1.reprogramJ, hE (Z' := Z.mv Z.G V1) J1 hE1 J1.reprogram_w⟩)
+      (fun n b ⟨_, _, _, _, J1, hE1⟩ hn => WP.spec_mono (hSig _ _ _ _ _ _ _ n b J1 hE1 hn)
+        fun _ ⟨σ', V', Ac', Lst', D', h1, h2, J', hE'⟩ => ⟨σ', h1, h2, V', Ac', Lst', D', J', hE'⟩)
+      s a now i (let ⟨σ1, V1, Ac1, Lst1, D1, h1, h2, J1, hE1⟩ := h; ⟨σ1, h1, h2, V1, Ac1, Lst1, D1, J1, hE1⟩))
+    fun _ ⟨σ1, h1, h2, V1, Ac1, Lst1, D1, J1, hE1⟩ => ⟨σ1, V1, Ac1, Lst1, D1, h1, h2, J1, hE1⟩
 
 theorem fireInv_iff {σ : Fl4Spec.State Unit} {s : S} {a : A} :
     FireInv (L := L) (arI := arI) AR Z H Cs σ s a ↔

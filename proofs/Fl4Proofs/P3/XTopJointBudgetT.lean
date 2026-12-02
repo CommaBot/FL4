@@ -5,7 +5,7 @@ fault blocks it** (KENTRY-PLAN item 10, the false branch, the case
 XTopJointBudgetF's `NoTmoSend` leaves: an endpoint timeout handler and a
 non-round-robin SC; here its endpoint idle or sending).
 
-* `JHole.checkBudgetT`: FL4's `check_budget` returning `false` at the hole
+* `JHole.checkBudgetT` (`checkBudgetTA` under `ResumeCurThread`): FL4's `check_budget` returning `false` at the hole
   after `update_timestamp`: the insufficient head, then ScChargeT's
   `JHole.chargeBudgetTmoJ`; the spec's `check_budget` has an outcome
   `false` at the state after.
@@ -14,6 +14,10 @@ non-round-robin SC; here its endpoint idle or sending).
   returns `false`: the spec's `update_time_stamp; check_budget_restart` has
   an outcome `false` with `JAtZ` after (the restart branch for a still
   runnable current thread by `JAtZ.restartRunJ`, else nothing).
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2) `JHole.checkBudgetT` takes no `JExt` at the hole's base: it ends
+at `JAtZB` with `NatFoot` from the base (ScChargeT's `JTH.j0 : JAtZB`); `JAtZ.budgetOkT` gets `JAtZ` back by
+`JAtZB.toJN` (statement unchanged).
 -/
 import Fl4Proofs.P3.ScChargeT
 import Fl4Proofs.P3.XTopJointBudgetF
@@ -31,9 +35,9 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 set_option maxHeartbeats 8000000 in
 /-- **`check_budget` charging from a `JHole`, the current thread's timeout
 fault blocking it** (module docstring). -/
-theorem JHole.checkBudgetT {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
+theorem JHole.checkBudgetTA {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
     (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
-    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread) (hres : σ.schedulerAction = .resumeCurThread)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread) (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread)
     (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
     (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
@@ -44,7 +48,8 @@ theorem JHole.checkBudgetT {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
     (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe) :
     sched.check_budget st arI s a ⦃ res => res.1 = false → ∃ z ∈ (Fl4Spec.checkBudget (Z := Unit) σ).1,
       z.1 = false ∧ ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.2.1 res.2.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.2.1 res.2.2 z.2 ∧
+          NatFoot (L := L) Z s0 σ0 res.2.1 z.2 ⦄ := by
   have hS := Hh.xtop.fin.1.1.1
   obtain ⟨Q, R, hc, hs⟩ := hS.lists
   obtain ⟨hscC, -, -, -, hact, -, -⟩ := CurInv.facts hS Hh.inv hC
@@ -68,7 +73,7 @@ theorem JHole.checkBudgetT {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
   · rw [if_neg hbt]
     have hbf : b = false := by simpa using hbt
     subst hbf
-    refine WP.spec_bind (Hh.chargeBudgetTmoJ hAT hC hni hres hnq hmrt hmb hkt hrr hth hper hcb
+    refine WP.spec_bind (Hh.chargeBudgetTmoJA hAT hC hni hres hnq hmrt hmb hkt hrr hth hper hcb
       (nodeW st s Z.c layout.node.CONSUMED)) ?_
     rintro ⟨s1, a1⟩ ⟨z, hz, V, Ac', Lst', D', J'⟩
     refine (WP.spec_ok _).2 fun _ => ⟨(false, z.2), ?_, rfl, V, Ac', Lst', D', J'⟩
@@ -81,6 +86,24 @@ theorem JHole.checkBudgetT {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [nd_gets_bind]
     exact mem_bind_nd (x := z) hz' (by simp [pure, Fl4Spec.NonDet.pure])
+
+/-- `JHole.checkBudgetTA` under `ResumeCurThread` (mmuAD gen 42b70: ScChargeTA's generalised copy is now the proof). -/
+theorem JHole.checkBudgetT {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
+    (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hAT : P0.ArchTotal arI)
+    (hC : CurInv σ) (hni : σ.curThread ≠ σ.idleThread) (hres : σ.schedulerAction = .resumeCurThread)
+    (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (hmrt : sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    {xt : Fl4Spec.Tcb} (hkt : σ.kheap σ.curThread = some (.tcb xt))
+    (hrr : xt.tcbState = .running ∨ xt.tcbState = .restart)
+    {p bd : Fl4Spec.Word} {r : Fl4Spec.CapRights} (hth : xt.tcbTimeoutHandler = .endpointCap p bd r)
+    (hper : ∀ x n, σ.kheap σ.curSc = some (.schedContext x n) → x.scPeriod ≠ 0)
+    (hcb : ∀ xe, σ.kheap p = some (.endpoint xe) → Endp.CanBlock false xe) :
+    sched.check_budget st arI s a ⦃ res => res.1 = false → ∃ z ∈ (Fl4Spec.checkBudget (Z := Unit) σ).1,
+      z.1 = false ∧ ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.2.1 res.2.2 z.2 ∧
+          NatFoot (L := L) Z s0 σ0 res.2.1 z.2 ⦄ :=
+  Hh.checkBudgetTA hAT hC hni (Or.inl hres) hnq hmrt hmb hkt hrr hth hper hcb
 
 set_option maxHeartbeats 16000000 in
 /-- **`budget_ok` at `J`, when it stops the system call and the current
@@ -129,9 +152,10 @@ theorem JAtZ.budgetOkT (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : 
   · have hr' : rb = false := by simpa using hr
     subst hr'
     simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨⟨zb, σ2⟩, hz, hzb, V, Ac2, Lst2, D2, J2⟩ := hB rfl
-    simp only at hzb J2
+    obtain ⟨⟨zb, σ2⟩, hz, hzb, V, Ac2, Lst2, D2, J2, F2⟩ := hB rfl
+    simp only at hzb J2 F2
     subst hzb
+    have J2 := J2.toJN J F2
     have hct' : sched.cur_thread st s2 = ok ct := by rw [hct]; exact cur_thread_eq s2
     obtain ⟨hcur2, -, -⟩ := J2.curEq hct'
     have htcb : (Z.mv Z.G V).th ct = some .tcb := (J2.xtop.curTcb hcur2).1

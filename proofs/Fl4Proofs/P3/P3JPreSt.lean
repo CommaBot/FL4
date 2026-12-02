@@ -11,6 +11,8 @@ ends at an outcome of the spec's `preemptionPath` with `JStab Z H Cs`, `MR`, and
   thread (`hna`), FL4's `mcs_preemption_point` is a `FootN ∅ False` step: P1 QueueBudgetG's
   `mcs_preemption_point.allG` walk with P2 EntryIrq's round-robin `check_budget.rr` / `charge_budget.rr` (no timeout
   fault) and `footN_node` for the inactive-SC branch's `CONSUMED` write.
+  (mmuAD gen 42b74) Its body is now **`syscall.mcs_preemption_point.tmoN`** (any `Nd`, the timeout faults asked as
+  P2/FootN3's `TmoKCv`), `rrN` the corollary (statement unchanged).
 * **`JHole.mcsFt`**: at a hole (P3JPreHole) with `CtOK` (the current thread's SC word), `NoSwitch` and `RR`, the
   MCS preemption point writes only `ProjW H Cs s` (P3JMcKwN's `cur0wN_projW`).
 * **`Mc.JAtZ.handleIrqFt`**: at a `JAtZ` state whose spec state is `CKI`, FL4's `handle_interrupt` of **any** line
@@ -31,6 +33,12 @@ Platform facts used (all [P], the stable tops' globals except `IrqPlatK`, which 
 `IrqPlatK`, `TimeAgree` (`max_release_time`), `PPPlatA` (`irq_pending` keeps `AR`, `min_budget`).
 
 No premise; no sorry. New module; no existing statement changed.
+
+(mmuAD gen 42b70) the MCS part (`JHole.mcsSt`) now ends at `JAtN` from the hole's base, read back at `JStab` by
+`JAtN.toJStab`. (gen 42b71, ruling (c2) item 4) **`JHole.afterInvSt` takes no `hE` (nor `VxE`)**: the IRQ step is over
+`JAtZB` (P3/XTopJointKEntryEv2's `JAtZB.handleIrqJBM`; `Mc.JAtZB.handleIrqFt`, with P3/P3JMcFlt's `noBufCap_ckiB` and
+P3/P3JMcKwN's `projW_of_cur0wNB`, the `JAtZ` names their corollaries), and it ends at `JAtN` from the hole's base (in
+place of `JStab`); `midXP_of_pre` reads it back at `JStab` with the base's `JExt`.
 -/
 import Fl4Proofs.P3.P3JPreHole
 open Aeneas Aeneas.Std Result
@@ -44,15 +52,26 @@ variable {Cs Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {Ac : Set U64}
 variable {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 2000000 in
-/-- (p3J gen 45) **`mcs_preemption_point` on a round-robin current SC is a `FootN ∅ False` step** (module
-docstring). -/
-theorem syscall.mcs_preemption_point.rrN (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- (mmuAD gen 42b74) **`mcs_preemption_point` is a `FootN ∅ Nd` step where the timeout faults it may raise are**
+(`TmoKCv` at the `FootN ∅ Nd` footprint from the start, (gen 42b75) asked only where FL4's `is_schedulable` holds of
+the current thread: the only arm calling `check_budget`; P2/FootN3's `check_budget.allGNv` / `charge_budget.allGNv`,
+the latter with `can_timeout_fault = false`, and `footN_node` for the inactive-SC branch's `CONSUMED` write), with
+P1's scheduler invariants, the current SC word linked to the current thread's (`hcsc`) and the action not the current
+thread (`hna`). gen 45's `mcs_preemption_point.rrN` is its corollary (a round-robin SC raises none).
+(mmuAD gen 42b77) Over any property `G` of the end states kept by `FootN ∅ Nd` steps and holding at the start
+(`hGF`, `hG0`), the timeout faults asked as `TmoKCv … G`; `mcs_preemption_point.tmoN` is its `G := FootN` instance,
+P3/VmPreempt's `IpcFootN` form another. -/
+theorem syscall.mcs_preemption_point.tmoNG {Nd : Prop} (hA : P0.ArchTotal ar) (s : S) (a : A)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
-    (hna : L.actionW s ≠ L.curW s) (hrr : L.rperiod s (L.cscW s) = 0#u64) :
-    syscall.mcs_preemption_point st ar s a ⦃ s' _ => FootN st ∅ False T Cs Sg Scs Z (EH H) s s' ⦄ := by
+    (hna : L.actionW s ≠ L.curW s) {G : S → Prop}
+    (hGF : ∀ s1 s2 : S, G s1 → FootN st ∅ Nd T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG0 : G s)
+    (htmo : (Runnable (L.mem s (stA (L.curW s))) ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+        (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.rmax s (L.mem s (scA (L.curW s))) ≠ 0#u64) →
+      TmoKCv st ar T Cs Ω H Sg Rp Scs Nt Z Ac s G) :
+    syscall.mcs_preemption_point st ar s a ⦃ s' _ => G s' ⦄ := by
   unfold syscall.mcs_preemption_point
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
   have ect : ct = L.curW s := ct_post
@@ -64,13 +83,13 @@ theorem syscall.mcs_preemption_point.rrN (hA : P0.ArchTotal ar) (s : S) (a : A)
     have hcA : L.cscW s ∈ Ac := by
       have e : L.mem s (scA (L.curW s)) = L.cscW s := (hcsc hbd).symm
       rw [← e]; exact (hS.act _ (hX.2.2.bound _ h.curT hbd).1).2 hrm
-    refine WP.spec_bind (sched.check_budget.rr (Kp := ∅) (Nd := False) (Es := (∅ : Set U64)) hA s a Q R h hB hX hSg
-      hS hcsc hna hcA (fun _ h => h) (fun _ _ _ => ⟨hrr, fun h => h⟩)) ?_
+    refine WP.spec_bind (sched.check_budget.allGNv (Kp := ∅) (Nd := Nd) hA s a Q R h hB hX hSg hS hcsc hna hcA
+      (G := G) hGF (fun _ _ => ⟨fun _ h => h, fun h => h⟩) hG0 (htmo (eb hb))) ?_
     rintro ⟨r, s1, a1⟩ h1
     try simp only [WP.uncurry'_pair] at h1
     refine (WP.spec_ok _).2 ?_
     try simp only [WP.uncurry'_pair]
-    exact h1.2.1
+    exact h1.1.2
   · step with sched.cur_sc.spec as ⟨c, ec⟩
     step with sporadic.sc_active.val as ⟨b1, eb1⟩
     split
@@ -78,19 +97,47 @@ theorem syscall.mcs_preemption_point.rrN (hA : P0.ArchTotal ar) (s : S) (a : A)
       have hcA : L.cscW s ∈ Ac := (hS.act _ hX.2.2.cur).2 (by
         have := eb1 hb1; rwa [ec] at this)
       step with sched.consumed.spec as ⟨u⟩
-      refine WP.spec_mono (sched.charge_budget.rr (Kp := ∅) (Nd := False) (Es := (∅ : Set U64)) hA s a u false Q R h
-        hB hX hSg hS hcsc hna hcA (fun h => h) (fun _ h => h) hrr) ?_
+      refine WP.spec_mono (sched.charge_budget.allGNv (Kp := ∅) (Nd := Nd) hA s a u false Q R h hB hX hSg hS hcsc hna
+        hcA (G := G) hGF (fun _ _ => ⟨fun _ h => h, fun h => h⟩) hG0 (fun e => by cases e)) ?_
       rintro ⟨s1, a1⟩ h1
       try simp only [WP.uncurry'_pair] at h1 ⊢
-      exact h1.2.1
+      exact h1.2
     · step with LawfulStore.cur_cpu_spec as ⟨cpu, cpu_post⟩
       subst cpu_post
       step with obj.node_set.spec as ⟨s2, e2⟩
       subst e2
       try simp only [WP.uncurry'_pair]
-      exact footN_node h.nodes h.cur (o := layout.node.CONSUMED) (by simp [layout.node.CONSUMED])
+      exact hGF _ _ hG0 (footN_node h.nodes h.cur (o := layout.node.CONSUMED) (by simp [layout.node.CONSUMED])
         (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]) (by simp [IdOff, layout.node.CONSUMED])
-        h.cur
+        h.cur)
+
+/-- (mmuAD gen 42b74) `mcs_preemption_point` is a `FootN ∅ Nd` step where the timeout faults it may raise are
+(statement before gen 42b77): `mcs_preemption_point.tmoNG` at `G := FootN ∅ Nd` from the start. -/
+theorem syscall.mcs_preemption_point.tmoN {Nd : Prop} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s)
+    (htmo : (Runnable (L.mem s (stA (L.curW s))) ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
+        (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.rmax s (L.mem s (scA (L.curW s))) ≠ 0#u64) →
+      TmoKCv st ar T Cs Ω H Sg Rp Scs Nt Z Ac s (fun s' => FootN st ∅ Nd T Cs Sg Scs Z (EH H) s s')) :
+    syscall.mcs_preemption_point st ar s a ⦃ s' _ => FootN st ∅ Nd T Cs Sg Scs Z (EH H) s s' ⦄ :=
+  syscall.mcs_preemption_point.tmoNG hA s a Q R h hB hX hSg hS hcsc hna
+    (G := fun s' => FootN st ∅ Nd T Cs Sg Scs Z (EH H) s s') (fun _ _ g f => g.trans f) (FootN.refl s) htmo
+
+/-- (p3J gen 45) **`mcs_preemption_point` on a round-robin current SC is a `FootN ∅ False` step** (module
+docstring). (mmuAD gen 42b74) `mcs_preemption_point.tmoN`'s corollary: a round-robin SC raises no timeout fault
+(`TmoKCv` asks a period kept from the start and nonzero); statement unchanged. -/
+theorem syscall.mcs_preemption_point.rrN (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hrr : L.rperiod s (L.cscW s) = 0#u64) :
+    syscall.mcs_preemption_point st ar s a ⦃ s' _ => FootN st ∅ False T Cs Sg Scs Z (EH H) s s' ⦄ :=
+  syscall.mcs_preemption_point.tmoN hA s a Q R h hB hX hSg hS hcsc hna
+    fun _ _ _ _ _ _ _ _ _ _ _ _ hper _ _ hp _ => absurd (hper.trans hrr) hp
 
 end
 
@@ -156,16 +203,17 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
   {AR : A → Fl4Spec.Cr3 → Prop}
 
 set_option maxHeartbeats 4000000 in
-/-- (p3J gen 45) **At a `CKI` `JAtZ` state, the handler of any line writes only `ProjW`** (module docstring). -/
-theorem JAtZ.handleIrqFt (hA : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+/-- (p3J gen 45) **At a `CKI` `JAtZ` state, the handler of any line writes only `ProjW`** (module docstring).
+(mmuAD gen 42b71) At a `JAtZB` state; `JAtZ.handleIrqFt` its corollary. -/
+theorem JAtZB.handleIrqFt (hA : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
     {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SInvCk.CKI σ) (w : U64) :
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SInvCk.CKI σ) (w : U64) :
     interrupt.handle_interrupt st arI s a w ⦃ r => P1.WritesIn st s r.1 (ProjW (L := L) H Cs s) ⦄ := by
   by_cases hsig : w.val ≤ 127 ∧ L.mem s (irqStA (L.ksb s) w) = 1#u64
   swap
   · have hb := BlkOK.bxi J.blk
     exact WP.spec_mono (handle_interrupt_footN0 (Es := EH H) hA s a w hb fun hle e => hsig ⟨hle, e⟩) fun r hr =>
-      projW_of_cur0wN J ((WritesA.w hr).mono fun _ hb => Or.inl hb)
+      projW_of_cur0wNB J ((WritesA.w hr).mono fun _ hb => Or.inl hb)
   obtain ⟨hle, hst⟩ := hsig
   have hi : w.val < 128 := by omega
   obtain ⟨Tr, Cq, hJ⟩ := J.jpl
@@ -193,7 +241,7 @@ theorem JAtZ.handleIrqFt (hA : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs A
         cases wr
         · exact (WP.spec_ok _).2 (P1.WritesIn.refl _ _)
         · simp only [↓reduceIte]
-          exact sendSignalProjW hA J.kern.heap J.blk (noBufCap_cki J hC) (hty.2.1 p b true rr rfl).2 b
+          exact sendSignalProjW hA J.kern.heap J.blk (noBufCap_ckiB J hC) (hty.2.1 p b true rr rfl).2 b
       all_goals exact (WP.spec_ok _).2 (P1.WritesIn.refl _ _)
     · rintro ⟨s3, a2⟩ h3
       try simp only [WP.uncurry'_pair] at h3
@@ -205,6 +253,13 @@ theorem JAtZ.handleIrqFt (hA : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs A
     try dsimp only
     refine WP.spec_bind (hA.ack_irq a1 w) fun a2 _ => ?_
     exact (WP.spec_ok _).2 h1
+
+/-- `JAtZB.handleIrqFt` at `JAtZ` (statement unchanged). -/
+theorem JAtZ.handleIrqFt (hA : P0.ArchTotal arI) {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hC : SInvCk.CKI σ) (w : U64) :
+    interrupt.handle_interrupt st arI s a w ⦃ r => P1.WritesIn st s r.1 (ProjW (L := L) H Cs s) ⦄ :=
+  JAtZB.handleIrqFt hA J.toB hC w
 
 /-- (p3J gen 45) **P3JMcIrqF's `IrqSigFootJ` [J] holds at every `CKI` state** (`handleIrqFt`; the premise's
 antecedents include `CKI σ`). -/
@@ -228,7 +283,7 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 set_option maxHeartbeats 4000000 in
 /-- (p3J gen 45) **`after_invocation (Err _)` from a round-robin hole at the hole's sets, with footprint**
 (module docstring). -/
-theorem JHole.afterInvSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A}
+theorem JHole.afterInvSt {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a : A}
     {σ : Fl4Spec.State Unit} (Hh : JHole (L := L) arI AR Z H Cs Ac Lst D s0 a0 σ0 s a σ) (hT : TShift σ0 σ)
     (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI) (hnd : Fl4Spec.numDomains = 1) (hM : MachPlat arI MR)
     (hKD : MRKeepD arI MR) (hIP : IrqPlatA arI AR) (hTA : TimeAgree arI)
@@ -238,18 +293,19 @@ theorem JHole.afterInvSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s
     (hC : SInvCk.CKI σ) (e : error.Exc) :
     syscall.after_invocation st arI s a (.Err e) ⦃ r => r.1 = false ∧
       (∃ z ∈ (Fl4Spec.preemptionPath (Z := Unit) σ).1,
-        JStab (L := L) arI AR Z H Cs r.2.1 r.2.2 z.2 ∧ MR r.2.2 z.2.machineState) ∧
+        JAtN (L := L) arI AR Z H Cs s0 σ0 r.2.1 r.2.2 z.2 ∧ MR r.2.2 z.2.machineState) ∧
       P1.WritesIn st s r.2.1 (Mc.ProjW (L := L) H Cs s) ⦄ := by
   unfold syscall.after_invocation
   refine WP.spec_bind (WP.spec_and (Hh.mcsSt hT hAT hnd (hTA.mrt a) (hmb a) hni hns hf hct hg hRR hM.toC hKD.toK hR hV)
     (Hh.mcsFt hAT hct hns hRR)) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨σ', hm, -, ⟨G1, V1, Ac1, Lst1, D1, J'⟩, hR1, hVI, hN', hC'⟩, hW1⟩
+  rintro ⟨s1, a1⟩ ⟨⟨σ', hm, -, ⟨V1, Ac1, Lst1, D1, B1, F1⟩, hR1, hVI, hN', hC'⟩, hW1⟩
   have hN1 : NativeScope σ' := hN' hN
   have hC1 : SInvCk.CKI σ' := hC' hC
-  have hAR1 : AR a1 σ'.archState.x64CurrentCr3 := J'.xtop.fin.1.1.2.2.2.2.2.2
+  have hAR1 : AR a1 σ'.archState.x64CurrentCr3 := B1.xtop.fin.1.1.2.2.2.2.2.2
   refine WP.spec_bind (WP.spec_and (WP.spec_and (hM.takeAt hR1) (hIP.takeAR a1 _ hAR1)) (hM.noIpi a1 _ hR1)) ?_
   rintro ⟨w, a2⟩ ⟨⟨⟨irq, ms, hIq, hnone, hsome, hum, hR2⟩, hAR2⟩, h126, h127⟩
-  obtain ⟨Lst2, J2⟩ := J'.msArJ ms a2 hum (fun _ => hAR2)
+  obtain ⟨Lst2, B2, F2⟩ := B1.msArJ ms a2 hum (fun _ => hAR2)
+  have F12 := Hh.j0.natTrans F1 F2.cast
   unfold syscall.check_interrupt
   by_cases hw : w = syscall.NO_IRQ
   · have hirq : irq = none := hnone.1 hw
@@ -261,7 +317,7 @@ theorem JHole.afterInvSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s
     rw [e]
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     exact (WP.spec_ok _).2 ⟨rfl, ⟨((), { σ' with machineState := ms }), hm _ (mem_maybeHandle_none hIq),
-      JStab.mv J2.stab, hR2⟩, hW1⟩
+      ⟨V1, Ac1, Lst2, D1, B2, F12⟩, hR2⟩, hW1⟩
   · obtain ⟨i, rfl⟩ : ∃ i, irq = some i := by
       cases irq with
       | none => exact absurd (hnone.2 rfl) hw
@@ -274,11 +330,11 @@ theorem JHole.afterInvSt [VxE Z] {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s
     rw [e]
     simp only [↓reduceIte]
     have hw256 : w.val < 256 := by rw [hwi]; exact i.isLt
-    refine WP.spec_bind (WP.spec_and (Fl4Proofs.P3.JAtZ.handleIrqJIMSt hARI hAT hIP hM hKD.toK hmb J2 hN1 hR2 w i hwi
-      hw256 h126 h127) (Mc.JAtZ.handleIrqFt hAT J2 hC1 w)) ?_
+    refine WP.spec_bind (WP.spec_and (B2.handleIrqJBM hARI hAT hIP hM hKD.toK hmb hN1 hR2 w i hwi hw256 h126 h127)
+      (Mc.JAtZB.handleIrqFt hAT B2 hC1 w)) ?_
     rintro ⟨s2, a3⟩ ⟨hf | ⟨z, hz, hJ, hRz⟩, hW2⟩
     · exact absurd hf (gai_active hVI hIq i rfl)
-    · exact (WP.spec_ok _).2 ⟨rfl, ⟨z, hm _ (mem_maybeHandle_some hIq hz), JStab.mv hJ, hRz⟩,
+    · exact (WP.spec_ok _).2 ⟨rfl, ⟨z, hm _ (mem_maybeHandle_some hIq hz), JAtN.trans Hh.j0 F12 hJ, hRz⟩,
         hW1.projW_trans hW2⟩
 
 set_option maxHeartbeats 4000000 in
@@ -296,12 +352,12 @@ theorem midXP_of_pre [VxE Z] (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI) (h
     (hW : P1.WritesIn st s0 s (Mc.ProjW (L := L) H Cs s0)) :
     MidXP (L := L) arI AR MR Z H Cs s0 s a σ := by
   obtain ⟨hR0, hV0, hI0⟩ := hMV
-  obtain ⟨s1, Ac1, Lst1, Hh, hTs, hni, hns', hf, hct, hg, -, hR, -, hVI⟩ :=
+  obtain ⟨s1, Ac1, Lst1, Hh, hEx, hTs, hni, hns', hf, hct, hg, -, hR, -, hVI⟩ :=
     J.preHoleC hARI.toARKeep hAT hnd hM.toC hPA hns hp hR0 hV0 hI0 hpp hσ
   refine ⟨hW, WP.spec_mono (Hh.afterInvSt hTs hARI hAT hnd hM hKD hIP hTA hPA.minBudget hni hns' hf hct hg hRR hR
     hVI hN hC _) ?_⟩
   rintro r ⟨h1, ⟨z, hz, hJ, hRz⟩, hW2⟩
-  exact ⟨h1, ⟨z, hz, JStab.mv hJ, hRz⟩, hW.projW_trans hW2⟩
+  exact ⟨h1, ⟨z, hz, JStab.mv (hJ.toJStab (Hh.j0.toJAtZ hEx)), hRz⟩, hW.projW_trans hW2⟩
 
 /-- (p3J gen 45) **`MidXP` at the installs' preempted invariant** (P3JDelMT's `delHypsJLMftC` ends a preemption at
 `WFt s0 (WCk WJPMV)`): with `RR` and `NativeScope` at the preempted spec state. -/

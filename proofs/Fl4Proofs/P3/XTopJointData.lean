@@ -26,6 +26,10 @@ from `JAtZ` before to `JAt` after, against the spec's `specTail true`.
   `Running` (`JAtZ.runJ`), `JAt` at the spec's success tail with data
   (`specTail_data`). With XTopReply's `data_tail_core` by `WP.spec_and`.
 
+(mmuAD gen 42b66, option (b) step b2) `setmrJ` and `replyTailJ` stated over `JAtZB` in place, the posts with the
+native footprint `NatFoot` (P3/NatFoot); new `JAtZB.userW_nat` / `JAtZB.userWrN` (the buffer word's step a native
+one). `JAtZ.setmrJ` / `JAtZ.replyTailJ` are one-line corollaries (`JAtZ.toB`, `JAtZB.toJN`), statements unchanged.
+
 (mmuAD gen 42b18) `userWrJ` stated over `JAtZB` in place; `JAtZ.userWrJ` its corollary with new `JAtZB.ext_wr` (`ext`
 across one word written apart from every non-`other` object of `H`). P3/JAtZV3RegW's copy deleted.
 -/
@@ -255,6 +259,37 @@ theorem JAtZ.userWrJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
   have hal : P1.Aligned wp.1 := (hP.ep.balign wp hwB).1
   (Fl4Proofs.P3.JAtZB.userWrJ (J := J.toB) (hBP := hBP) (hwB := hwB) (hAp := hAp) (hObj := hObj) (v := v)).toJAtZ (J.toB.ext_wr J.ext hal v (slotsSame_wr hP.pl s v hal fun _ hx => BufPlaced.slot hP hwB hx) hAp)
 
+/-- (mmuAD gen 42b66) **The IPC-buffer word `userWrJ` writes is a native-footprint word**: an `OObj` buffer word,
+not the VCPU-list head (`BufPlaced.far`), no TCB's VCPU word (`hAp`). -/
+theorem JAtZB.userW_nat (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hBP : BufPlaced (L := L) Z.N Z.C Z.B Z.c s σ) {wp : U64 × Fl4Spec.Word} (hwB : wp ∈ Z.B)
+    (hAp : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → wp.1.val + 8 ≤ q.val ∨ q.val + 2 ^ k.bits ≤ wp.1.val) :
+    Vs.OObj st Z.N Z.T Z.C Z.E Z.R Z.B Z.c s σ wp.1 ∧ wp.1 ≠ P1.vHeadA st s ∧ ∀ t ∈ Z.T, wp.1 ≠ tVcpuA t := by
+  refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨wp, hwB, le_refl _, by omega⟩)))))), fun e => ?_,
+    fun t ht e => ?_⟩
+  · have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val J.kern.ksbFit
+    have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
+    have hf := hBP.far wp hwB
+    rw [e, hvh, hnb] at hf
+    omega
+  · have hT := J.xtop.fin.1.1.1.placed.tcb
+    have hv : wp.1.val = t.val + 3664 := by rw [e]; exact tfield_val (hT t ht) (K := 3664#u64) (by simp)
+    rcases hAp t .tcb (J.zH.1 t ht) (fun _ e => by cases e) with e' | e'
+    · omega
+    · simp only [P1.HKind.bits] at e'; omega
+
+/-- (mmuAD gen 42b66) **`userWrJ`'s step is a native step** (`NatFoot`: the word by `userW_nat`, the spec changes only
+the machine state). -/
+theorem JAtZB.userWrN (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (hBP : BufPlaced (L := L) Z.N Z.C Z.B Z.c s σ) {wp : U64 × Fl4Spec.Word} (hwB : wp ∈ Z.B)
+    (hAp : ∀ q k, H q = some k → (∀ z, k ≠ .other z) → wp.1.val + 8 ≤ q.val ∨ q.val + 2 ^ k.bits ≤ wp.1.val)
+    (v : U64) :
+    NatFoot (L := L) Z s σ (L.wr s wp.1 v) (Endp.setUm σ (Endp.storeMem σ.machineState.underlyingMemory wp.2 v.bv)) := by
+  obtain ⟨hO, hh, hv⟩ := J.userW_nat hBP hwB hAp
+  have hal : P1.Aligned wp.1 := (J.xtop.fin.1.2.ep.balign wp hwB).1
+  exact NatFoot.ofW J.xtop (P1.writesIn_wr hal) (fun b hb => by subst hb; exact hO) (fun b hb => by subst hb; exact hv)
+    (fun b hb => by subst hb; exact hh) (NatK.of_kheap rfl)
+
 set_option maxHeartbeats 8000000 in
 /-- **A word of a TCB's receive buffer at `J`** (`JAtZ.bufWordG` for the
 receiver's lookup; lcv generalised it over the receiver flag). -/
@@ -278,14 +313,15 @@ set_option maxHeartbeats 16000000 in
 /-- **`set_mr` of the next message word at `J`** (VSpace's `setmr_inv` at
 `JAtZ`): a register (`JAtZ.regWrJ`) or a buffer word (`JAtZ.userWrJ`), the
 spec's `set_mrs` state growing by the word. -/
-theorem JAtZ.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {buf : Option Fl4Spec.ObjRef}
-    {ms : List Fl4Spec.Word} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ0 ct.bv x0 buf ms))
+theorem JAtZB.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {buf : Option Fl4Spec.ObjRef}
+    {ms : List Fl4Spec.Word} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ0 ct.bv x0 buf ms))
     (hct : ct ∈ Z.T) (hk0 : σ0.kheap ct.bv = some (.tcb x0)) (w : U64) (hw0 : w = 0#u64 ↔ buf = none)
     (hbm : ∀ p, buf = some p → Endp.BufMap Z.B w p) (hBP : BufPlaced (L := L) Z.N Z.C Z.B Z.c s σ0)
     (hOK : ∀ p, buf = some p → ∀ i : U64, i.val < 128 → BufWordOK H σ0 (Endp.fl4BufA w i))
     (i : U64) (hi : i.val = ms.length) (hi' : ms.length < 120) (v : U64) :
     msg.set_mr st s ct w i v ⦃ r => r.1.val = mrLen buf (ms.length + 1) ∧ L.ksb r.2 = L.ksb s ∧
-      ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D r.2 a (MrS σ0 ct.bv x0 buf (ms ++ [v.bv])) ⦄ := by
+      ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D r.2 a (MrS σ0 ct.bv x0 buf (ms ++ [v.bv])) ∧
+        NatFoot (L := L) Z s (MrS σ0 ct.bv x0 buf ms) r.2 (MrS σ0 ct.bv x0 buf (ms ++ [v.bv])) ⦄ := by
   have hkx := MrS_kheap_t σ0 ct.bv x0 buf ms
   have hN : msg.N_MSG_REGISTERS.val = 4 := by unfold msg.N_MSG_REGISTERS; rfl
   unfold msg.set_mr
@@ -298,7 +334,7 @@ theorem JAtZ.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {bu
     rintro s1 rfl
     simp only [lift, bind_ok, WP.spec_ok]
     have hX := reg_wr_irel J.ip (J.xtop.irelK J.ks J.buf) hct hkx (Endp.mrIdx i.val) (mrIdx_ne_badge _) v
-    obtain ⟨V, J1⟩ := J.regWrJ hct hkx (Endp.mrIdx i.val) v hX
+    obtain ⟨V, J1, F1⟩ := J.regWrJ hct hkx (Endp.mrIdx i.val) v hX
     refine ⟨?_, L.ksb_wr _ _ _, V, ?_⟩
     · have : (core.num.U64.wrapping_add i 1#u64).val = i.val + 1 := by
         simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
@@ -306,10 +342,10 @@ theorem JAtZ.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {bu
     · cases buf with
       | none =>
         have e := Endp.mrStateN_snoc_lt σ0 ct.bv x0 ms v.bv i.val hi (by omega)
-        simp only [MrS] at J1 ⊢; rw [← e]; exact J1
+        simp only [MrS] at J1 F1 ⊢; rw [← e]; exact ⟨J1, F1⟩
       | some p =>
         have e := Endp.mrState_snoc_lt σ0 ct.bv x0 p ms v.bv i.val hi (by omega)
-        simp only [MrS] at J1 ⊢; rw [← e]; exact J1
+        simp only [MrS] at J1 F1 ⊢; rw [← e]; exact ⟨J1, F1⟩
   · have hi4 : 4 ≤ i.val := by
       have : ¬ i.val < 4 := fun h => h4 ((P1.gt_iff_val).2 (by rw [hN]; exact h)); omega
     rw [if_neg h4]
@@ -319,7 +355,7 @@ theorem JAtZ.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {bu
       simp only [hw, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
       refine ⟨by rw [hN]; simp [mrLen]; omega, by first | rfl | trivial, Z.vs, ?_⟩
       simp only [MrS] at J ⊢
-      rw [Endp.mrStateN_append_ge _ _ _ _ _ (by omega)]; exact J
+      rw [Endp.mrStateN_append_ge _ _ _ _ _ (by omega)]; exact ⟨J, NatFoot.refl _ _ _⟩
     | some p =>
       have hw : w ≠ 0#u64 := fun h => by cases hw0.1 h
       have hb : (w != 0#u64) = true := by simp [hw]
@@ -342,18 +378,87 @@ theorem JAtZ.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {bu
           exact ⟨_, _, MrS_kheap_t _ _ _ _ _, g1, g2⟩
         · exact ⟨o, ko, by rw [MrS_kheap_ne _ _ _ _ _ e]; exact hko, g1, g2⟩
       have J1 := J.userWrJ hBP' hwB hAp hObj v
+      have F1 := J.userWrN hBP' hwB hAp v
       simp only [lift, bind_ok, WP.spec_ok]
       refine ⟨by rw [hiv]; simp [mrLen], L.ksb_wr _ _ _, Z.vs, ?_⟩
-      simp only [hiv] at J1
-      simp only [MrS] at J1 ⊢
+      simp only [hiv] at J1 F1
+      simp only [MrS] at J1 F1 ⊢
       rw [← Endp.mrState_snoc_ge _ _ _ _ _ _ (by omega) hi']
-      exact J1
+      exact ⟨J1, F1⟩
+
+/-- `JAtZB.setmrJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
+theorem JAtZ.setmrJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {buf : Option Fl4Spec.ObjRef}
+    {ms : List Fl4Spec.Word} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ0 ct.bv x0 buf ms))
+    (hct : ct ∈ Z.T) (hk0 : σ0.kheap ct.bv = some (.tcb x0)) (w : U64) (hw0 : w = 0#u64 ↔ buf = none)
+    (hbm : ∀ p, buf = some p → Endp.BufMap Z.B w p) (hBP : BufPlaced (L := L) Z.N Z.C Z.B Z.c s σ0)
+    (hOK : ∀ p, buf = some p → ∀ i : U64, i.val < 128 → BufWordOK H σ0 (Endp.fl4BufA w i))
+    (i : U64) (hi : i.val = ms.length) (hi' : ms.length < 120) (v : U64) :
+    msg.set_mr st s ct w i v ⦃ r => r.1.val = mrLen buf (ms.length + 1) ∧ L.ksb r.2 = L.ksb s ∧
+      ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D r.2 a (MrS σ0 ct.bv x0 buf (ms ++ [v.bv])) ⦄ :=
+  WP.spec_mono (J.toB.setmrJ hct hk0 w hw0 hbm hBP hOK i hi hi' v) fun _ ⟨h1, h2, V, B', F⟩ =>
+    ⟨h1, h2, V, B'.toJN J F⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The reply tail at `J`** (`reply_words` then `Running`, as XTopReply's
 `reply_tail_inv`): from `JAtZ` at the spec's `set_mrs` state of the words
 `ms` (the caller `Restart`), `JAt` at the spec's success tail with data
 (`specTail_data`). -/
+theorem JAtZB.replyTailJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {ms : List Fl4Spec.Word}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ0 ct.bv x0 (Endp.ipcBufOf true x0) ms))
+    (hct : ct ∈ Z.T) (hk0 : σ0.kheap ct.bv = some (.tcb x0)) (hrs : x0.tcbState = .restart)
+    (hlen : ms.length ≤ Fl4Spec.msgMaxLength)
+    (hfr : ∀ p, Endp.ipcBufOf true x0 = some p → ∀ z ∈ Endp.mrPairs ms,
+      (Endp.bufAddr p z.1).toNat % 8 = 0 ∧ Fl4Spec.inUserFrame (Endp.bufAddr p z.1) σ0)
+    (n : U64) (hn : n.val = mrLen (Endp.ipcBufOf true x0) ms.length) (hn128 : n.val < 128) :
+    (do
+      let s4 ← tcb.reply_words st s ct n
+      sched.set_thread_state st s4 ct sched.TS_RUNNING) ⦃ s5 =>
+        ∀ z ∈ (specTail true ct.bv ms σ0).1, ∃ (V : XVs) (Lst' : U64 → List U64),
+          JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D s5 a z.2 ∧
+          NatFoot (L := L) Z s (MrS σ0 ct.bv x0 (Endp.ipcBufOf true x0) ms) s5 z.2 ⦄ := by
+  set buf := Endp.ipcBufOf true x0
+  have hkx := MrS_kheap_t σ0 ct.bv x0 buf ms
+  refine WP.spec_bind (Pₘ := fun s4 => ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s4 a
+    (replyStateB σ0 ct.bv x0 buf ms) ∧ NatFoot (L := L) Z s (MrS σ0 ct.bv x0 buf ms) s4 (replyStateB σ0 ct.bv x0 buf ms))
+    ?_ ?_
+  swap
+  · rintro s4 ⟨V2, J2, F2⟩
+    refine WP.spec_mono (J2.runJ hct (replyStateB_kheap_t _ _ _ _ _) (by rw [replyTcbB_state, hrs])) ?_
+    rintro s5 ⟨Lst', J5, F5⟩ z hz
+    rw [specTail_data hk0 hrs ms hlen hfr] at hz
+    rw [Set.mem_singleton_iff.1 hz]
+    exact ⟨V2, Lst', J5, J.natTrans F2 F5.cast⟩
+  unfold tcb.reply_words
+  refine WP.spec_bind (Endp.obj.Tcb.set_reg.spec s ct layout.reg.BADGE 0#u64) ?_
+  rintro s1 rfl
+  -- the badge
+  have hXb := badge_wr_irel J.ip (J.xtop.irelK J.ks J.buf) hct hkx 0#u64
+  rw [badgeRegA_eq_regA] at hXb
+  obtain ⟨V1, J1, F1⟩ := J.regWrJ hct hkx Fl4Spec.badge_register 0#u64 hXb
+  rw [Endp.regIdx_badge] at J1 F1
+  rw [mrS_setReg σ0 ct.bv x0 buf ms badge_not_mr] at J1 F1
+  have e0 : U64.bv 0#u64 = (0 : Fl4Spec.Word) := rfl
+  rw [e0] at J1 F1
+  set xA := Notif.setReg x0 Fl4Spec.badge_register 0
+  unfold msginfo.MessageInfo.new
+  simp only [bind_ok]
+  refine WP.spec_mono (Endp.set_msg_info_spec _ ct 0#u64 n hn128) ?_
+  rintro s2 ⟨v, rfl, hv⟩
+  rw [← Endp.regIdx_msgInfo]
+  have hkA := MrS_kheap_t (Notif.updK σ0 ct.bv (.tcb xA)) ct.bv xA buf ms
+  have hX2 := reg_wr_irel J1.ip (J1.xtop.irelK J1.ks J1.buf) hct hkA Fl4Spec.msg_info_register (by decide) v
+  obtain ⟨V2, J2, F2⟩ := J1.regWrJ hct hkA Fl4Spec.msg_info_register v hX2
+  have hvd : v.bv = Fl4Spec.messageInfoToData ⟨Fl4Spec.natToLen (mrLen buf ms.length), 0, 0, 0⟩ := by
+    rw [hv]; congr 2
+    apply BitVec.eq_of_toNat_eq; simp only [Fl4Spec.natToLen, BitVec.toNat_ofNat, UScalar.bv_toNat, ← hn]; omega
+  have eR : Notif.updK (MrS (Notif.updK σ0 ct.bv (.tcb xA)) ct.bv xA buf ms) ct.bv
+      (.tcb (Notif.setReg (Endp.withRegs xA (Endp.mrRegs xA.tcbArch.tcbContext.userRegs ms))
+        Fl4Spec.msg_info_register v.bv)) = replyStateB σ0 ct.bv x0 buf ms := by
+    unfold replyStateB; rw [hvd]
+  rw [eR] at J2 F2
+  exact ⟨V2, J2, J.natTrans F1 F2.cast⟩
+
+/-- `JAtZB.replyTailJ` at `JAtZ` (via `JAtZ.toB`, `JAtZB.toJN`). -/
 theorem JAtZ.replyTailJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb} {ms : List Fl4Spec.Word}
     (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a (MrS σ0 ct.bv x0 (Endp.ipcBufOf true x0) ms)) [VxE Z]
     (hct : ct ∈ Z.T) (hk0 : σ0.kheap ct.bv = some (.tcb x0)) (hrs : x0.tcbState = .restart)
@@ -364,47 +469,10 @@ theorem JAtZ.replyTailJ {σ0 : Fl4Spec.State Unit} {ct : U64} {x0 : Fl4Spec.Tcb}
     (do
       let s4 ← tcb.reply_words st s ct n
       sched.set_thread_state st s4 ct sched.TS_RUNNING) ⦃ s5 =>
-        ∀ z ∈ (specTail true ct.bv ms σ0).1, JAt (L := L) arI AR s5 a z.2 ⦄ := by
-  set buf := Endp.ipcBufOf true x0
-  have hkx := MrS_kheap_t σ0 ct.bv x0 buf ms
-  refine WP.spec_bind (Pₘ := fun s4 => ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D s4 a
-    (replyStateB σ0 ct.bv x0 buf ms)) ?_ ?_
-  swap
-  · rintro s4 ⟨V2, J2⟩
-    refine WP.spec_mono (J2.runJ hct (replyStateB_kheap_t _ _ _ _ _) (by rw [replyTcbB_state, hrs])) ?_
-    rintro s5 ⟨Lst', D', J5⟩ z hz
-    rw [specTail_data hk0 hrs ms hlen hfr] at hz
-    rw [Set.mem_singleton_iff.1 hz]
-    exact ⟨_, _, _, _, _, _, J5, inferInstance⟩
-  unfold tcb.reply_words
-  refine WP.spec_bind (Endp.obj.Tcb.set_reg.spec s ct layout.reg.BADGE 0#u64) ?_
-  rintro s1 rfl
-  -- the badge
-  have hXb := badge_wr_irel J.ip (J.xtop.irelK J.ks J.buf) hct hkx 0#u64
-  rw [badgeRegA_eq_regA] at hXb
-  obtain ⟨V1, J1⟩ := J.regWrJ hct hkx Fl4Spec.badge_register 0#u64 hXb
-  rw [Endp.regIdx_badge] at J1
-  rw [mrS_setReg σ0 ct.bv x0 buf ms badge_not_mr] at J1
-  have e0 : U64.bv 0#u64 = (0 : Fl4Spec.Word) := rfl
-  rw [e0] at J1
-  set xA := Notif.setReg x0 Fl4Spec.badge_register 0
-  unfold msginfo.MessageInfo.new
-  simp only [bind_ok]
-  refine WP.spec_mono (Endp.set_msg_info_spec _ ct 0#u64 n hn128) ?_
-  rintro s2 ⟨v, rfl, hv⟩
-  rw [← Endp.regIdx_msgInfo]
-  have hkA := MrS_kheap_t (Notif.updK σ0 ct.bv (.tcb xA)) ct.bv xA buf ms
-  have hX2 := reg_wr_irel J1.ip (J1.xtop.irelK J1.ks J1.buf) hct hkA Fl4Spec.msg_info_register (by decide) v
-  obtain ⟨V2, J2⟩ := J1.regWrJ hct hkA Fl4Spec.msg_info_register v hX2
-  have hvd : v.bv = Fl4Spec.messageInfoToData ⟨Fl4Spec.natToLen (mrLen buf ms.length), 0, 0, 0⟩ := by
-    rw [hv]; congr 2
-    apply BitVec.eq_of_toNat_eq; simp only [Fl4Spec.natToLen, BitVec.toNat_ofNat, UScalar.bv_toNat, ← hn]; omega
-  have eR : Notif.updK (MrS (Notif.updK σ0 ct.bv (.tcb xA)) ct.bv xA buf ms) ct.bv
-      (.tcb (Notif.setReg (Endp.withRegs xA (Endp.mrRegs xA.tcbArch.tcbContext.userRegs ms))
-        Fl4Spec.msg_info_register v.bv)) = replyStateB σ0 ct.bv x0 buf ms := by
-    unfold replyStateB; rw [hvd]
-  rw [eR] at J2
-  exact ⟨V2, J2⟩
+        ∀ z ∈ (specTail true ct.bv ms σ0).1, JAt (L := L) arI AR s5 a z.2 ⦄ :=
+  WP.spec_mono (J.toB.replyTailJ hct hk0 hrs hlen hfr n hn hn128) fun _ h z hz =>
+    match h z hz with
+    | ⟨_, _, B', F⟩ => ⟨_, _, _, _, _, _, B'.toJN J F, inferInstance⟩
 
 end
 

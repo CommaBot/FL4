@@ -88,19 +88,32 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {a
 variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit} {V X : Set U64}
 
+/-- The decoder reads an argument when present and uses zero otherwise. -/
+theorem vcpu_arg_or_zero (s : S) (ct buf len index : U64) :
+    ∃ word, (if len > index then msg.syscall_arg st s ct buf index else ok 0#u64) = ok word := by
+  split
+  · obtain ⟨word, hw, -⟩ := P1.spec_ex_fd
+      (P0.msg.syscall_arg.p0 st s ct buf index (P1.LawfulStore.total (st := st)))
+    exact ⟨word, hw⟩
+  · exact ⟨0#u64, rfl⟩
+
 theorem zv_n (x y : U64) (h : x.val ≠ y.val) : ¬ x = y := zv_lbl_ne h
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUFlushTLB at `JAtZV3`** (module docstring). -/
-theorem JAtZV3.vdFlush (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBaseF.vdFlush {sA : S} {σA : Fl4Spec.State Unit}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) (len : U64) (call : Bool) (buf : U64)
-    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUFlushTLB len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUFlushTLB len p call buf b c r ⦄ := by
-  have B := J.z2.zv.base
+      VDecPostQ st (fun Ac' Lst' s' a' σ' => VmBaseF (L := L) arI sA σA V AR Z H Cs Ac' Lst' D s' a' σ' ∧
+        VcpuBindingKeep σ σ')
+        extra Ac Lst s σ fl4_abi.label.X86VCPUFlushTLB len p call buf r ⦄ := by
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
@@ -112,16 +125,8 @@ theorem JAtZV3.vdFlush (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
   rw [hct, bind_ok]
   obtain ⟨i, hi, -⟩ := hVA a1
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   have n73 := zv_n fl4_abi.label.X86VCPUFlushTLB fl4_abi.label.X86VCPUSetTCB
     (by simp [fl4_abi.label.X86VCPUFlushTLB, fl4_abi.label.X86VCPUSetTCB])
@@ -130,20 +135,33 @@ theorem JAtZV3.vdFlush (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
   simp only [if_neg n73, if_neg n81, eq_self_iff_true, ↓reduceIte]
   simp only [vcpu.set, lift, bind_ok]
   refine WP.spec_bind (P1.LawfulStore.write_spec _ _ _) fun s2 e2 => ?_
-  have J2 : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s2 a1 σ := by rw [e2]; exact J1.svmWr hp 0#u64
+  have J2 : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s2 a1 σ := by rw [e2]; exact J1.svmWr hp 0#u64
   obtain ⟨s3, h3, -⟩ := P1.spec_ex_fd
     (P0.sched.set_thread_state.p0 st s2 ct sched.TS_RESTART (P1.LawfulStore.total (st := st)))
   rw [h3, bind_ok, WP.spec_ok]
   exact ⟨ct, hct, fun args ec _ _ => Or.inr ⟨.flushTlb p.bv, [], s2, σ, Ac, Lst, rfl,
-    by rw [zv_flush_bv, zv_decode_flush], zv_perform_flush σ _, J2, Or.inl ⟨rfl, h3⟩⟩⟩
+    by rw [zv_flush_bv, zv_decode_flush], zv_perform_flush σ _, ⟨J2, VcpuBindingKeep.refl _⟩, Or.inl ⟨rfl, h3⟩⟩⟩
+
+theorem JAtZV3.vdFlush (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) (len : U64) (call : Bool) (buf : U64)
+    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUFlushTLB len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUFlushTLB len p call buf b c r ⦄ := by
+  refine WP.spec_mono (J.toF.vdFlush (extra := StcbCaps b c) hK hVA hp len call buf ex) ?_
+  intro _ h
+  exact h.mono fun _ _ _ _ _ h' => J.ofF h'.1
 
 set_option maxHeartbeats 16000000 in
 /-- **A label that is no VCPU label** (module docstring). -/
-theorem JAtZV3.vdOther (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.vdOther
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) {lbl : U64} (hn : Fl4Spec.vcpuLabelOf lbl.bv = none)
-    (len : U64) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (len : U64) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ := by
+      VDecPostQ st Q extra Ac Lst s σ lbl len p call buf r ⦄ := by
   have n73 := zv_lbl_none zv_stcb_bv zv_label_stcb hn
   have n81 := zv_lbl_none zv_wregs_bv zv_label_wregs hn
   have n76 := zv_lbl_none zv_flush_bv zv_label_flush hn
@@ -155,109 +173,109 @@ theorem JAtZV3.vdOther (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
   have n50 := zv_lbl_none zv_wmsr_bv zv_label_wmsr hn
   have n79 := zv_lbl_none zv_eio_bv zv_label_eio hn
   have n80 := zv_lbl_none zv_dio_bv zv_label_dio hn
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, -⟩ := hVA a1
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   simp only [if_neg n73, if_neg n81, if_neg n76, if_neg n74, if_neg n75, if_neg n77, if_neg n78, if_neg n49,
     if_neg n50, if_neg n79, if_neg n80, error.illegal, bind_ok, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec _ => zv_decode_other hn args _ ec
+  exact VDecPostQ.err J1 (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec _ => zv_decode_other hn args _ ec
+
+/-- **A label that is no VCPU label** (module docstring). -/
+theorem JAtZV3.vdOther (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) {lbl : U64} (hn : Fl4Spec.vcpuLabelOf lbl.bv = none)
+    (len : U64) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a lbl len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ lbl len p call buf b c r ⦄ :=
+  J.toB.vdOther (fun _ h => J.archV h) hK hVA hp hn len call buf ex
 
 set_option maxHeartbeats 16000000 in
+/-- **X86VCPUWriteRegisters, `len < 15`** (module docstring). -/
+theorem VmBase.vdWregsS
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) {len : U64} (hlen : len.val < 15) (call : Bool) (buf : U64)
+    (ex : Array obj.Slot 3#usize) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteRegisters len p call buf ex ⦃ r =>
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUWriteRegisters len p call buf r ⦄ := by
+  have g2 : len < 15#u64 := by scalar_tac
+  have B := J.base
+  have hS := B.xtop.fin.1.1.1
+  have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
+  unfold vcpu.decode
+  refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
+  rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
+  try simp only [uncurry_apply_pair]
+  try simp only at e1 hAR1
+  subst s1
+  have J1 := hQ _ hAR1
+  obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
+  rw [hct, bind_ok]
+  obtain ⟨i, hi, -⟩ := hVA a1
+  rw [hi, bind_ok]
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
+  rw [hf, bind_ok, hx, bind_ok]
+  have n73 := zv_n fl4_abi.label.X86VCPUWriteRegisters fl4_abi.label.X86VCPUSetTCB
+    (by simp [fl4_abi.label.X86VCPUWriteRegisters, fl4_abi.label.X86VCPUSetTCB])
+  simp only [if_neg n73, eq_self_iff_true, ↓reduceIte, if_pos g2, error.truncated, bind_ok, WP.spec_ok]
+  exact VDecPostQ.err J1 (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) hct trivial fun args ec hl => by
+    rw [zv_wregs_bv]; exact zv_decode_wregs_short (by omega) _ ec
+
 /-- **X86VCPUWriteRegisters, `len < 15`** (module docstring). -/
 theorem JAtZV3.vdWregsS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) {len : U64} (hlen : len.val < 15) (call : Bool) (buf : U64)
     (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteRegisters len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteRegisters len p call buf b c r ⦄ := by
-  have g2 : len < 15#u64 := by scalar_tac
-  have B := J.z2.zv.base
-  have hS := B.xtop.fin.1.1.1
-  have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
-  unfold vcpu.decode
-  refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
-  rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
-  try simp only [uncurry_apply_pair]
-  try simp only at e1 hAR1
-  subst s1
-  have J1 := J.archV hAR1
-  obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
-  rw [hct, bind_ok]
-  obtain ⟨i, hi, -⟩ := hVA a1
-  rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
-  rw [hf, bind_ok, hx, bind_ok]
-  have n73 := zv_n fl4_abi.label.X86VCPUWriteRegisters fl4_abi.label.X86VCPUSetTCB
-    (by simp [fl4_abi.label.X86VCPUWriteRegisters, fl4_abi.label.X86VCPUSetTCB])
-  simp only [if_neg n73, eq_self_iff_true, ↓reduceIte, if_pos g2, error.truncated, bind_ok, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) hct trivial fun args ec hl => by
-    rw [zv_wregs_bv]; exact zv_decode_wregs_short (by omega) _ ec
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteRegisters len p call buf b c r ⦄ :=
+  J.toB.vdWregsS (fun _ h => J.archV h) hK hVA hp hlen call buf ex
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteVMCS on SVM** (module docstring). -/
-theorem JAtZV3.vdWvmcsA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.vdWvmcsA
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind = .svm) {p : U64} (hp : p ∈ V) (len : U64) (call : Bool)
-    (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (buf : U64) (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCS len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCS len p call buf b c r ⦄ := by
-  have B := J.z2.zv.base
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUWriteVMCS len p call buf r ⦄ := by
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : i = 2#u64 := hi2.2 hvk
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   have n73 := zv_n fl4_abi.label.X86VCPUWriteVMCS fl4_abi.label.X86VCPUSetTCB
     (by simp [fl4_abi.label.X86VCPUWriteVMCS, fl4_abi.label.X86VCPUSetTCB])
@@ -269,43 +287,47 @@ theorem JAtZV3.vdWvmcsA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     (by simp [fl4_abi.label.X86VCPUWriteVMCS, fl4_abi.label.X86VCPUReadVMCS])
   simp only [if_neg n73, if_neg n81, if_neg n76, if_neg n74, eq_self_iff_true, ↓reduceIte, if_pos h2,
     error.illegal, bind_ok, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec _ => by
+  exact VDecPostQ.err J1 (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec _ => by
     rw [zv_wvmcs_bv]; exact zv_decode_wvmcs_amd hvk args _ ec
+
+/-- **X86VCPUWriteVMCS on SVM** (module docstring). -/
+theorem JAtZV3.vdWvmcsA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind = .svm) {p : U64} (hp : p ∈ V) (len : U64) (call : Bool)
+    (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCS len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCS len p call buf b c r ⦄ :=
+  J.toB.vdWvmcsA (fun _ h => J.archV h) hK hVA hvk hp len call buf ex
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteVMCS on VMX, `len < 2`** (module docstring). -/
-theorem JAtZV3.vdWvmcsS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.vdWvmcsS
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind = .vmx) {p : U64} (hp : p ∈ V) {len : U64}
-    (hlen : len.val < 2) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (hlen : len.val < 2) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCS len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCS len p call buf b c r ⦄ := by
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUWriteVMCS len p call buf r ⦄ := by
   have g2 : len < 2#u64 := by scalar_tac
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : ¬ i = 2#u64 := fun e => by have := hi2.1 e; rw [hvk] at this; exact absurd this (by decide)
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   have n73 := zv_n fl4_abi.label.X86VCPUWriteVMCS fl4_abi.label.X86VCPUSetTCB
     (by simp [fl4_abi.label.X86VCPUWriteVMCS, fl4_abi.label.X86VCPUSetTCB])
@@ -317,42 +339,46 @@ theorem JAtZV3.vdWvmcsS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     (by simp [fl4_abi.label.X86VCPUWriteVMCS, fl4_abi.label.X86VCPUReadVMCS])
   simp only [if_neg n73, if_neg n81, if_neg n76, if_neg n74, eq_self_iff_true, ↓reduceIte, if_neg h2,
     bind_ok, if_pos g2, error.illegal, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec hl => by
+  exact VDecPostQ.err J1 (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec hl => by
     rw [zv_wvmcs_bv]; exact zv_decode_wvmcs_short hvk (by omega) _ ec
+
+/-- **X86VCPUWriteVMCS on VMX, `len < 2`** (module docstring). -/
+theorem JAtZV3.vdWvmcsS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind = .vmx) {p : U64} (hp : p ∈ V) {len : U64}
+    (hlen : len.val < 2) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCS len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCS len p call buf b c r ⦄ :=
+  J.toB.vdWvmcsS (fun _ h => J.archV h) hK hVA hvk hp hlen call buf ex
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteVMCB off SVM** (module docstring). -/
-theorem JAtZV3.vdWvmcbA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.vdWvmcbA
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) (len : U64) (call : Bool)
-    (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (buf : U64) (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCB len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCB len p call buf b c r ⦄ := by
-  have B := J.z2.zv.base
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUWriteVMCB len p call buf r ⦄ := by
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : ¬ i = 2#u64 := fun e => hvk (hi2.1 e)
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   have n73 := zv_n fl4_abi.label.X86VCPUWriteVMCB fl4_abi.label.X86VCPUSetTCB
     (by simp [fl4_abi.label.X86VCPUWriteVMCB, fl4_abi.label.X86VCPUSetTCB])
@@ -368,43 +394,47 @@ theorem JAtZV3.vdWvmcbA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     (by simp [fl4_abi.label.X86VCPUWriteVMCB, fl4_abi.label.X86VCPUReadVMCB])
   simp only [if_neg n73, if_neg n81, if_neg n76, if_neg n74, if_neg n75, if_neg n77, eq_self_iff_true,
     ↓reduceIte, if_neg h2, error.illegal, bind_ok, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec _ => by
+  exact VDecPostQ.err J1 (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec _ => by
     rw [zv_wvmcb_bv]; exact zv_decode_wvmcb_vmx hvk args _ ec
+
+/-- **X86VCPUWriteVMCB off SVM** (module docstring). -/
+theorem JAtZV3.vdWvmcbA (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind ≠ .svm) {p : U64} (hp : p ∈ V) (len : U64) (call : Bool)
+    (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCB len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCB len p call buf b c r ⦄ :=
+  J.toB.vdWvmcbA (fun _ h => J.archV h) hK hVA hvk hp len call buf ex
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteVMCB on SVM, `len < 2`** (module docstring). -/
-theorem JAtZV3.vdWvmcbS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.vdWvmcbS
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind = .svm) {p : U64} (hp : p ∈ V) {len : U64}
-    (hlen : len.val < 2) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (hlen : len.val < 2) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCB len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCB len p call buf b c r ⦄ := by
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUWriteVMCB len p call buf r ⦄ := by
   have g2 : len < 2#u64 := by scalar_tac
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, hi2, -⟩ := hVA a1
   have h2 : i = 2#u64 := hi2.2 hvk
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   have n73 := zv_n fl4_abi.label.X86VCPUWriteVMCB fl4_abi.label.X86VCPUSetTCB
     (by simp [fl4_abi.label.X86VCPUWriteVMCB, fl4_abi.label.X86VCPUSetTCB])
@@ -420,42 +450,46 @@ theorem JAtZV3.vdWvmcbS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) 
     (by simp [fl4_abi.label.X86VCPUWriteVMCB, fl4_abi.label.X86VCPUReadVMCB])
   simp only [if_neg n73, if_neg n81, if_neg n76, if_neg n74, if_neg n75, if_neg n77, eq_self_iff_true,
     ↓reduceIte, if_pos h2, if_pos g2, error.truncated, bind_ok, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) hct trivial fun args ec hl => by
+  exact VDecPostQ.err J1 (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) hct trivial fun args ec hl => by
     rw [zv_wvmcb_bv]; exact zv_decode_wvmcb_short hvk (by omega) _ ec
+
+/-- **X86VCPUWriteVMCB on SVM, `len < 2`** (module docstring). -/
+theorem JAtZV3.vdWvmcbS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) (hvk : Fl4Spec.virtKind = .svm) {p : U64} (hp : p ∈ V) {len : U64}
+    (hlen : len.val < 2) (call : Bool) (buf : U64) (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteVMCB len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteVMCB len p call buf b c r ⦄ :=
+  J.toB.vdWvmcbS (fun _ h => J.archV h) hK hVA hvk hp hlen call buf ex
 
 set_option maxHeartbeats 16000000 in
 /-- **X86VCPUWriteMSR, `len < 2`** (module docstring). -/
-theorem JAtZV3.vdWmsrS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+theorem VmBase.vdWmsrS
+    {Q : Set U64 → (U64 → List U64) → S → A → Fl4Spec.State Unit → Prop}
+    {extra : List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Prop}
+    (J : VmBase (L := L) arI V AR Z H Cs Ac Lst D s a σ)
+    (hQ : ∀ a', AR a' σ.archState.x64CurrentCr3 → Q Ac Lst s a' σ) (hK : ARKeep arI AR)
     (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) {len : U64} (hlen : len.val < 2) (call : Bool) (buf : U64)
-    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    (ex : Array obj.Slot 3#usize) :
     vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteMSR len p call buf ex ⦃ r =>
-      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteMSR len p call buf b c r ⦄ := by
+      VDecPostQ st Q extra Ac Lst s σ fl4_abi.label.X86VCPUWriteMSR len p call buf r ⦄ := by
   have g2 : len < 2#u64 := by scalar_tac
-  have B := J.z2.zv.base
+  have B := J.base
   have hS := B.xtop.fin.1.1.1
   have hvt : L.mem s (vTcbA p) = 0#u64 ∨ L.mem s (vTcbA p) ∈ Z.T :=
-    (J.z2.zv.extv.back p hp).imp id (fun h => B.thT _ h.1)
+    (J.extv.back p hp).imp id (fun h => B.thT _ h.1)
   unfold vcpu.decode
   refine WP.spec_bind (zv_vcpu_stall_id (arI := arI) hK hS a B.ar hvt) ?_
   rintro ⟨s1, a1⟩ ⟨e1, hAR1⟩
   try simp only [uncurry_apply_pair]
   try simp only at e1 hAR1
   subst s1
-  have J1 := J.archV hAR1
+  have J1 := hQ _ hAR1
   obtain ⟨ct, hct, -⟩ := P1.spec_ex_fd (P1.sched.cur_thread.spec (st := st) s)
   rw [hct, bind_ok]
   obtain ⟨i, hi, -⟩ := hVA a1
   rw [hi, bind_ok]
-  obtain ⟨f, hf⟩ : ∃ f, (if len > 0#u64 then msg.syscall_arg st s ct buf 0#u64 else ok 0#u64) = ok f := by
-    split
-    · obtain ⟨f, hf, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 0#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨f, hf⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, (if len > 1#u64 then msg.syscall_arg st s ct buf 1#u64 else ok 0#u64) = ok x := by
-    split
-    · obtain ⟨x, hx, -⟩ := P1.spec_ex_fd (P0.msg.syscall_arg.p0 st s ct buf 1#u64 (P1.LawfulStore.total (st := st)))
-      exact ⟨x, hx⟩
-    · exact ⟨_, rfl⟩
+  obtain ⟨f, hf⟩ := vcpu_arg_or_zero (st := st) s ct buf len 0#u64
+  obtain ⟨x, hx⟩ := vcpu_arg_or_zero (st := st) s ct buf len 1#u64
   rw [hf, bind_ok, hx, bind_ok]
   have n73 := zv_n fl4_abi.label.X86VCPUWriteMSR fl4_abi.label.X86VCPUSetTCB
     (by simp [fl4_abi.label.X86VCPUWriteMSR, fl4_abi.label.X86VCPUSetTCB])
@@ -475,8 +509,16 @@ theorem JAtZV3.vdWmsrS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (
     (by simp [fl4_abi.label.X86VCPUWriteMSR, fl4_abi.label.X86VCPUReadMSR])
   simp only [if_neg n73, if_neg n81, if_neg n76, if_neg n74, if_neg n75, if_neg n77, if_neg n78, if_neg n49,
     eq_self_iff_true, ↓reduceIte, bind_ok, if_pos g2, error.illegal, WP.spec_ok]
-  exact J1.vdErr (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec hl => by
+  exact VDecPostQ.err J1 (e := .Sys .IllegalOperation) (e' := .illegalOperation) hct trivial fun args ec hl => by
     rw [zv_wmsr_bv]; exact zv_decode_wmsr_short (by omega) _ ec
+
+/-- **X86VCPUWriteMSR, `len < 2`** (module docstring). -/
+theorem JAtZV3.vdWmsrS (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ) (hK : ARKeep arI AR)
+    (hVA : ZvVirtAgree arI) {p : U64} (hp : p ∈ V) {len : U64} (hlen : len.val < 2) (call : Bool) (buf : U64)
+    (ex : Array obj.Slot 3#usize) (b : Bool) (c : capability.Cap) :
+    vcpu.decode st arI s a fl4_abi.label.X86VCPUWriteMSR len p call buf ex ⦃ r =>
+      VDecPost (L := L) arI V X AR Z H Cs Ac Lst D s σ fl4_abi.label.X86VCPUWriteMSR len p call buf b c r ⦄ :=
+  J.toB.vdWmsrS (fun _ h => J.archV h) hK hVA hp hlen call buf ex
 
 end
 

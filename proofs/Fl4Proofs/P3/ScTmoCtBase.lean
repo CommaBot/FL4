@@ -19,6 +19,10 @@ The real send (`ScTmoCtRecv`) reads its frame from this base on the shadows
 `rhoT` (the thread's TCB and SC as here); the action differs from the
 shadow's only before the thread's own `set_thread_state`, and the frames
 (`CFr`, `IK`, `SKeep`) do not read the action.
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2) `JTH.tmoBaseCtJ` over `JAtZB` (`JTH.j0 : JAtZB`): the base is
+`JAtZB` with `NatFoot` from the hole's base (the `CnW` writes; the spec frame `ScOnly`, `BFrT`, `KFr`, `ScOnly`, each a
+native step: `ScOnly.natK`, `natK_bfrt`, the new **`natK_kfr`**).
 -/
 import Fl4Proofs.P3.ScChargeTA
 import Fl4Proofs.P3.XTopJointFaultTmo
@@ -58,6 +62,18 @@ open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proof
 
 noncomputable section
 
+/-- (mmuAD gen 42b70) **A cancel frame `KFr` is a native step** (P3/NatFoot's `natK_kh`: the thread's TCB keeps its
+state or becomes `Inactive`, endpoints and notifications change in place). -/
+theorem natK_kfr {t : Fl4Spec.ObjRef} {σ σ' : Fl4Spec.State Unit} (h : KFr t σ σ') : NatK σ σ' :=
+  natK_kh (R := KChg t) (fun _ o o' hc => by
+    rcases hc with ⟨x, st, fl, rfl, rfl, -, -, hs⟩ | ⟨x, y, rfl, rfl, -⟩ | ⟨x, ob, rfl, rfl, -⟩
+    · refine zvChg_tcb fun hy => ?_
+      rcases hs with rfl | rfl
+      · cases hy
+      · exact hy
+    · exact zvChg_ep
+    · exact zvChg_ntfn) h.kh
+
 /-- **The spec's base state** (module docstring): the thread `t` given the
 timeout fault and made `Inactive` (`set_thread_state`'s action step), then
 its SC's consumed time cleared. -/
@@ -89,7 +105,8 @@ theorem JTH.tmoBaseCtJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
     ∃ sB : S, P1.WritesIn st s sB (CnW (st := st) Z.T Z.N Z.C Z.E Z.R Z.c s σ) ∧
       P1.WritesIn st s sB (fun b => P1.KW st (P1.Heap.tcbs H) Cs (P1.Heap.frame H) (P1.Heap.scs H)
         (P1.Heap.scBits H) (P1.EH H) s b ∨ False) ∧
-      ∃ V, JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D sB a (tmoCtSt σ t sc x y n b) := by
+      ∃ V, JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst D sB a (tmoCtSt σ t sc x y n b) ∧
+        NatFoot (L := L) Z s0 σ0 sB (tmoCtSt σ t sc x y n b) := by
   have J := Hj.j0
   have hO := Hj.ksc
   have hP0 := J.ip
@@ -453,11 +470,13 @@ theorem JTH.tmoBaseCtJ {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : S} {a :
       F3q.own (KFr.own F2 (F1.own Hj.own)), hoff,
       hAI3, F3q.bsa (KFr.bsa F2 (F1.bsa Hj.bsa hscA)), F3q.isorted hsrtT,
       hrun3, hblkB⟩
-  have hC0 := JCs.same J hF.1 hkszc
+  have hC0 := JCs.sameB J hF.1 hkszc
   have hCs : JCs (L := L) (Z.mv Z.G V') sB σB := ⟨hC0.del, hC0.ut, hC0.finM, hC0.sfree⟩
   exact ⟨Z.vs, J.cs_frameI hks hX3 hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb) e_arch haoc hszc
     hF.1 hkbc hfkc hCs R hKd e_orig
-    (XTopAt.idleW_eqS J.xtop hX3 e_idle) J.zD⟩
+    (XTopAt.idleW_eqS J.xtop hX3 e_idle) J.zD,
+    NatFoot.ofW J.xtop hW (fun b hb => Ipc.CnW.oobj J.xtop.fin.1.1.1 hb) (fun b hb => J.cnW_nv hb)
+      (fun b hb => J.cnW_nh hb) (((hO.natK.trans (natK_bfrt F1)).trans (natK_kfr F2)).trans F3.natK)⟩
 
 end
 

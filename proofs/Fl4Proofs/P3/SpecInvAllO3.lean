@@ -10,7 +10,7 @@ noncomputable section
 set_option maxHeartbeats 1000000
 set_option maxErrors 2000
 
-variable {N : ObjRef}
+variable {N : OIx}
 
 theorem oi_tcbEpDequeue (tptr epPtr : ObjRef) : OIK N (tcbEpDequeue (Z := Unit) tptr epPtr) := by
   unfold tcbEpDequeue; oi_auto

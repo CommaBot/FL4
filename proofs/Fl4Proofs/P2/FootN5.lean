@@ -201,24 +201,30 @@ replaced by `KWN` and the transfer's start a `FootN` step): under `send_ipc.ipc`
 property `Pst` of the states that holds at the start, is kept by `KW` steps
 (`hPK`) and holds after the message transfer from a state the receiver's
 dequeue (a `KW` step from `s`) reached (`hxP`), holds at the end
-(`send_ipc.foot`: `IpcFoot` from `s`; `send_ipc.xg`: `XG`). -/
-theorem endpoint.send_ipc.footPN {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
-    {RS : S → S → Prop} (hxf : XferOKRS st ar T Cs Ω H Sg Rp Scs Nt Z U RS (XG st T Cs Ω H Sg Scs Z P3Ok))
-    (hRSK : ∀ s0 s1 s2 : S, RS s0 s1 → WritesIn st s1 s2 (KW st T Cs Sg Scs Z (EH H) s1) → RS s2 s2) (s : S) (a : A) (blocking do_call : Bool)
+(`send_ipc.foot`: `IpcFoot` from `s`; `send_ipc.xg`: `XG`). (mmuAD gen 42b77) The transfer asked only from the
+sender `t` (P1's `XferOKAt` at a guard `G'` holding after the receiver's dequeue, `hG'`: a `FootN` step from `s`
+keeping every TCB word but the two queue links; `hxP` at `t` with `G'`); `send_ipc.footPN` is it by `XferOK.at`. -/
+theorem endpoint.send_ipc.footPNT {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    (s : S) (a : A) (blocking do_call : Bool)
     (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
     (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
-    (hH : H e = some .ep) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hRS0 : RS s s)
-    (hKt : t ∉ Kp) (hKB : ∀ y ∈ Kp, ¬ Blocked (L.mem s (stA y))) (hdK : can_donate = true → ¬ Nd) (hKa : ActOut st T Kp s) (Pst : S → Prop)
+    (hH : H e = some .ep)
+    (hKt : t ∉ Kp) (hKB : ∀ y ∈ Kp, ¬ Blocked (L.mem s (stA y))) (hdK : can_donate = true → ¬ Nd) (hKa : ActOut st T Kp s)
+    {G' : S → Prop} (hxf : XferOKAt st ar T Cs Ω H Sg Rp Scs Nt Z U G' t)
+    (hG' : ∀ s1 : S, FootN st Kp Nd T Cs Sg Scs Z (EH H) s s1 →
+      (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
+        L.mem s1 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) → G' s1)
+    (Pst : S → Prop)
     (hPK : ∀ s1 s2 : S, Pst s1 → FootDN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → Pst s2) (hP0 : Pst s)
-    (hxP : ∀ (Ac X : Set U64) (Q : U64 → U64 → List U64) (R : U64 → List U64) (s1 : S) (a : A) (snd ep badge : U64)
-      (grant : Bool) (rcv : U64), snd ∈ T → rcv ∈ T →
+    (hxP : ∀ (Ac X : Set U64) (Q : U64 → U64 → List U64) (R : U64 → List U64) (s1 : S) (a : A) (ep badge : U64)
+      (grant : Bool) (rcv : U64), rcv ∈ T →
       SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 → XInv st T Cs Ω Sg Rp Scs Nt Z s1 →
       SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 →
-      FootN st Kp Nd T Cs Sg Scs Z (EH H) s s1 → XG st T Cs Ω H Sg Scs Z P3Ok s1 →
-      ipc.do_ipc_transfer st ar s1 a snd ep badge grant rcv ⦃ s2 => Pst s2 ⦄) :
+      FootN st Kp Nd T Cs Sg Scs Z (EH H) s s1 → G' s1 →
+      ipc.do_ipc_transfer st ar s1 a t ep badge grant rcv ⦃ s2 => Pst s2 ⦄) :
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
       ⦃ s' _ => Pst s' ⦄ := by
   have hidle := hc.ni
@@ -263,10 +269,10 @@ theorem endpoint.send_ipc.footPN {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
   obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx h hB hX hS hSg f1 o1 n1 k1
     (TmFr.mk0 ⟨k1, fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
       fun c hc o ho => nc1 c hc o (by omega) (by omega), fun n' hn' => o1 _ (hSg.sub _ (hX.1.ntB n' hn').2)⟩)
-  refine WP.spec_bind (WP.spec_and (hxf _ _ _ _ s1 a t e badge can_grant hd ht hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1)
-      (hRSK s s s1 hRS0 F1.foot) (hG.foot F1.foot))
-    (hxP _ _ _ _ s1 a t e badge can_grant hd ht hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) F1 (hG.foot F1.foot))) ?_
-  rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩, -⟩, F2⟩
+  have hG1 : G' s1 := hG' s1 F1 fun y hy K hK hK8 h1' h2' => f1 y hy K hK hK8 h1' h2'
+  refine WP.spec_bind (WP.spec_and (hxf _ _ _ _ s1 a e badge can_grant hd hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) hG1)
+    (hxP _ _ _ _ s1 a e badge can_grant hd hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) F1 hG1)) ?_
+  rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩⟩, F2⟩
   have F : ∀ y ∈ T, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
       L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K) :=
     fun y hy K h0 hK hK8 h1' h2' => (f2 y hy K h0 hK hK8).trans (f1 y hy K hK hK8 h1' h2')
@@ -465,6 +471,37 @@ theorem endpoint.send_ipc.footPN {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
       | exact Pok
 
 
+
+
+/-- `send_ipc.footPNT` from the all-sender `XferOKRS` (statement before gen 42b77): the guard `XGR` after the
+dequeue by `XG.foot` and `hRSK`. -/
+theorem endpoint.send_ipc.footPN {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {RS : S → S → Prop} (hxf : XferOKRS st ar T Cs Ω H Sg Rp Scs Nt Z U RS (XG st T Cs Ω H Sg Scs Z P3Ok))
+    (hRSK : ∀ s0 s1 s2 : S, RS s0 s1 → WritesIn st s1 s2 (KW st T Cs Sg Scs Z (EH H) s1) → RS s2 s2) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
+    (hH : H e = some .ep) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hRS0 : RS s s)
+    (hKt : t ∉ Kp) (hKB : ∀ y ∈ Kp, ¬ Blocked (L.mem s (stA y))) (hdK : can_donate = true → ¬ Nd) (hKa : ActOut st T Kp s) (Pst : S → Prop)
+    (hPK : ∀ s1 s2 : S, Pst s1 → FootDN st Kp Nd T Cs Sg Scs Z (EH H) s1 s2 → Pst s2) (hP0 : Pst s)
+    (hxP : ∀ (Ac X : Set U64) (Q : U64 → U64 → List U64) (R : U64 → List U64) (s1 : S) (a : A) (snd ep badge : U64)
+      (grant : Bool) (rcv : U64), snd ∈ T → rcv ∈ T →
+      SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 → XInv st T Cs Ω Sg Rp Scs Nt Z s1 →
+      SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 →
+      FootN st Kp Nd T Cs Sg Scs Z (EH H) s s1 → XG st T Cs Ω H Sg Scs Z P3Ok s1 →
+      ipc.do_ipc_transfer st ar s1 a snd ep badge grant rcv ⦃ s2 => Pst s2 ⦄) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => Pst s' ⦄ :=
+  endpoint.send_ipc.footPNT hA s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R h hB hX hS hSg
+    hU hc hdon hH hKt hKB hdK hKa (G' := fun s1 => XG st T Cs Ω H Sg Scs Z P3Ok s1 ∧ RS s1 s1)
+    (fun Ac X Q R s1 a ep badge grant rcv hr h1 hB1 hX1 hS1 hSg1 hU1 hG1 =>
+      WP.spec_mono (hxf Ac X Q R s1 a t ep badge grant rcv hc.mem hr h1 hB1 hX1 hS1 hSg1 hU1 hG1.2 hG1.1)
+        fun _ h' => ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1, h'.2.2.2.2.1, h'.2.2.2.2.2.1⟩)
+    (fun s1 F1 _ => ⟨hG.foot F1.foot, hRSK s s s1 hRS0 F1.foot⟩) Pst hPK hP0
+    fun Ac X Q R s1 a ep badge grant rcv hr h1 hB1 hX1 hS1 hSg1 hU1 F1 _ =>
+      hxP Ac X Q R s1 a t ep badge grant rcv hc.mem hr h1 hB1 hX1 hS1 hSg1 hU1 F1 (hG.foot F1.foot)
 
 /-- A `KWN`/`IpcWN` footprint keeps the `STATE` of the protected threads. -/
 theorem IpcFootN.stK {s s' : S} (f : IpcFootN st Kp Nd T Cs Ω Sg Scs Z Es U s s') (hT : TcbPlaced T) {y : U64}

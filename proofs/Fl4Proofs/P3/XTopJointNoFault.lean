@@ -32,6 +32,11 @@ deleted).
 
 (mmuAD gen 42b18) `stsCurJ` stated over `JAtZB` in place (the copy's post, with the `TFoot` footprint); `JAtZ.stsCurJ`
 its corollary (`ext` by `JAtZ.ext_tfoot`). P3/JAtZV3HiFault's copy deleted.
+
+(mmuAD gen 42b67, option (b) step b3) **`JAtN`** [definition]: `JAtZB (Z.mv Z.G V) H Cs …` after a native step
+(`NatFoot` from the start), the post of the cap-fault arm over `JAtZB`; `JAtN.toJAt` / `JAtN.post` (back to `JAt` from
+a `JAtZ` start), `JAtN.of`. `noFaultJ` stated over `JAtZB` in place with post `JAtN` (`natK_tcbW`); `JAtZ.noFaultJ`
+its corollary, statement unchanged. No named premise.
 -/
 import Fl4Proofs.P3.XTopJointStsI
 open Aeneas Aeneas.Std Result
@@ -325,14 +330,42 @@ theorem fhCap_rel {th : TypedHeap} {m : U64 → U64} {σ' : Fl4Spec.State Unit} 
     rw [slotAddr_ofBl, tcbCnodeIndex_blVal 3 (by decide)]
   exact ⟨x, c, hkx, by rw [he]; exact hc, hca⟩
 
+/-- (mmuAD gen 42b67) **`JAtZB` after a native step from `(s, σ)`**: at `Z.mv Z.G V` with `H`, `Cs` kept (any `Ac`,
+`Lst`, `D`), FL4's and the spec's step from `(s, σ)` inside the native footprint `NatFoot` (P3/NatFoot) — the post
+of the cap-fault arm over `JAtZB`, from which P3/EptReport's `VmEptState.ofNat` rebuilds a `VmEptState`. -/
+def JAtN (arI : machine.Arch A) (AR : A → Fl4Spec.Cr3 → Prop) (Z : XSets) (H : P1.Heap) (Cs : Set U64) (s : S)
+    (σ : Fl4Spec.State Unit) (s' : S) (a' : A) (σ' : Fl4Spec.State Unit) : Prop :=
+  ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
+    JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' s' a' σ' ∧ NatFoot (L := L) Z s σ s' σ'
+
+/-- `JAtN` from a `JAtZ` start is `JAt` (`JAtZB.toJN`, `VxE.mv`). -/
+theorem JAtN.toJAt (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {s' : S} {a' : A}
+    {σ' : Fl4Spec.State Unit} (h : JAtN (L := L) arI AR Z H Cs s σ s' a' σ') : JAt (L := L) arI AR s' a' σ' :=
+  match h with
+  | ⟨_, _, _, _, B', F⟩ => ⟨_, _, _, _, _, _, B'.toJN J F, inferInstance⟩
+
+/-- `JAtN` of a native step from the start (`V := Z.vs`). -/
+theorem JAtN.of {Ac' : Set U64} {Lst' : U64 → List U64} {D' : Set U64} {s' : S} {a' : A} {σ' : Fl4Spec.State Unit}
+    (B' : JAtZB (L := L) arI AR Z H Cs Ac' Lst' D' s' a' σ') (F : NatFoot (L := L) Z s σ s' σ') :
+    JAtN (L := L) arI AR Z H Cs s σ s' a' σ' :=
+  ⟨Z.vs, Ac', Lst', D', B', F⟩
+
+/-- The cap-fault arm's post from `JAtN` at `JAtZ` (`JAtN.toJAt`). -/
+theorem JAtN.post (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] {P : Set (Unit × Fl4Spec.State Unit)}
+    {r : S × A} (h : ∃ z ∈ P, RelTopM (L := L) r.1 z.2 ∧ JAtN (L := L) arI AR Z H Cs s σ r.1 r.2 z.2) :
+    ∃ z ∈ P, RelTopM (L := L) r.1 z.2 ∧ JAt (L := L) arI AR r.1 r.2 z.2 :=
+  match h with
+  | ⟨z, hz, hR, hN⟩ => ⟨z, hz, hR, hN.toJAt J⟩
+
 set_option maxHeartbeats 8000000 in
-/-- **`handle_fault` with a null fault handler at `J`** (module docstring). -/
-theorem JAtZ.noFaultJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] (hni : Entered σ) {ct : U64}
+/-- **`handle_fault` with a null fault handler at `J`** (module docstring; (mmuAD gen 42b67) over `JAtZB` in place,
+post `JAtN`: the current thread's `Inactive` is a native step, `natK_tcbW`). -/
+theorem JAtZB.noFaultJ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hni : Entered σ) {ct : U64}
     (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
     (hnull : capAt (L.mem s) (cslotAddr (ct.bv, Fl4Spec.tcbCnodeIndex 3)) = ok .Null)
     (f : error.Fault) (f' : Fl4Spec.Fault) :
     faults.handle_fault st arI s a ct f ⦃ r => ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv f' σ).1,
-      RelTopM (L := L) r.1 z.2 ∧ JAt (L := L) arI AR r.1 r.2 z.2 ⦄ := by
+      RelTopM (L := L) r.1 z.2 ∧ JAtN (L := L) arI AR Z H Cs s σ r.1 r.2 z.2 ⦄ := by
   obtain ⟨hcur, x, hk, hrn⟩ := J.curRunnable hni hct
   have htcb : Z.th ct = some .tcb := (J.xtop.curTcb hcur).1
   obtain ⟨x1, c1, hk1, hc1, hcr⟩ := fhCap_rel J.xtop.rel.2.1.1 htcb
@@ -371,10 +404,20 @@ theorem JAtZ.noFaultJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] 
   dsimp only
   simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   refine WP.spec_bind (J.stsCurJ hni hT hD hk hcur hrn hnq' hB) ?_
-  rintro s6 ⟨Lst', J6⟩
+  rintro s6 ⟨Lst', J6, hW⟩
   refine (WP.spec_ok _).2 ⟨_, by rw [hspec]; exact Set.mem_singleton _,
     ⟨Z.th, Z.G, J6.xtop.rel.1, J6.xtop.rel.2.1, J6.xtop.rel.2.2.1, J6.xtop.rel.2.2.2.1, J6.xtop.rel.2.2.2.2.1⟩,
-    ⟨Z, H, Cs, Ac, Lst', D, J6, inferInstance⟩⟩
+    JAtN.of J6 (NatFoot.ofT J.xtop hW (fun b hb => J.tfoot_nh hb)
+      (natK_tcbW hk (Notif.stsAct_kheap _ _) fun h => by simp at h))⟩
+
+/-- `JAtZB.noFaultJ` at `JAtZ` (`JAtN.post`). -/
+theorem JAtZ.noFaultJ (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) [VxE Z] (hni : Entered σ) {ct : U64}
+    (hct : sched.cur_thread st s = ok ct) (hnq : ∀ d p, σ.curThread ∉ σ.readyQueues d p)
+    (hnull : capAt (L.mem s) (cslotAddr (ct.bv, Fl4Spec.tcbCnodeIndex 3)) = ok .Null)
+    (f : error.Fault) (f' : Fl4Spec.Fault) :
+    faults.handle_fault st arI s a ct f ⦃ r => ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv f' σ).1,
+      RelTopM (L := L) r.1 z.2 ∧ JAt (L := L) arI AR r.1 r.2 z.2 ⦄ :=
+  WP.spec_mono (J.toB.noFaultJ hni hct hnq hnull f f') fun _ h => JAtN.post J h
 
 /-- **[W] The fault handler at `JAt` when the faulting thread's
 fault-handler slot holds an endpoint cap**: FL4's `set_fault` then the

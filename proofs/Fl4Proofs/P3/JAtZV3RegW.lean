@@ -16,6 +16,10 @@ P3 (line mmuAD, gen 33): **TCB register words and IPC-buffer words at `JAtZV3`**
 
 No named premise. No existing statement changed.
 
+(mmuAD gen 42b66) `JAtZB.regWrJZ` moved to P3/XTopJointReply (statement unchanged), where `JAtZ.regWrJ` is now its
+corollary. `VmBaseF.userWr` reads its word's facts from XTopJointData's new `JAtZB.userW_nat` (the same three
+subproofs, moved there).
+
 (mmuAD gen 42b18) Removed (the originals are stated over `JAtZB` in place, the `JAtZ` names their corollaries with
 `ext` rebuilt): P3/XTopJointData `userWrJ`.
 
@@ -39,48 +43,6 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Se
 
 section
 open fl4_core Classical Fl4Proofs.P3.Vs Fl4Proofs.P1 Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
-
-set_option maxHeartbeats 8000000 in
-/-- **One register write of a thread at `JAtZB`** (XTopJointReply's `JAtZ.regWrJ`, generated copy; post at `Z` with
-the `FinW` footprint via `JAtZB.reg_frameFZ`). -/
-theorem JAtZB.regWrJZ (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) {t : U64} (ht : t ∈ Z.T)
-    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x)) (r : Fl4Spec.Register) (v : U64)
-    (hX2 : IRel st Z.th σ.archState.x64CurrentCr3 Z.N Z.T Z.C Z.E Z.R Z.B Z.c (L.wr s (Endp.regA t (regIdx r)) v)
-      (updK σ t.bv (.tcb (setReg x r v.bv)))) :
-    P1.WritesIn st s (L.wr s (Endp.regA t (regIdx r)) v) (Ipc.FinW (st := st) Z.T Z.N Z.C Z.c s σ) ∧
-      JAtZB (L := L) arI AR Z H Cs Ac Lst D (L.wr s (Endp.regA t (regIdx r)) v) a
-        (updK σ t.bv (.tcb (setReg x r v.bv))) := by
-  have hP0 := J.ip
-  have hT : TcbPlaced Z.T := hP0.e.tcb
-  have hta := hT t ht
-  have htH : t ∈ P1.Heap.tcbs H := J.zH.1 t ht
-  have hTH : P1.TcbPlaced (P1.Heap.tcbs H) := by rw [← J.tcbs_eq.1]; exact hT
-  have hil := regIdx_lt r
-  set K : U64 := ⟨BitVec.ofNat 64 (256 + 8 * (regIdx r).val)⟩ with hKdef
-  have hKv : K.val = 256 + 8 * (regIdx r).val := by
-    show (BitVec.ofNat 64 (256 + 8 * (regIdx r).val)).toNat = _
-    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-  have hra : (Endp.regA t (regIdx r)).val = t.val + 256 + 8 * (regIdx r).val := regA_val hta hil
-  have hKt : (core.num.U64.wrapping_add t K).val = t.val + K.val := tfield_val hta (by rw [hKv]; omega)
-  have hreq : Endp.regA t (regIdx r) = core.num.U64.wrapping_add t K :=
-    UScalar.eq_of_val_eq (by rw [hra, hKt, hKv]; omega)
-  have hwr : P1.WritesIn st s (L.wr s (Endp.regA t (regIdx r)) v) (· = Endp.regA t (regIdx r)) :=
-    writesIn_wr (a_reg hta r).1
-  have hblk := (blk_rf J.blk (hwr.mono fun b hb => Or.inl ⟨t, htH, K, by rw [hKv]; omega,
-    by rw [hKv]; omega, by rw [hb, hreq]⟩)).1
-  have hfoot : P1.WritesIn st s (L.wr s (Endp.regA t (regIdx r)) v) (P1.KW st (P1.Heap.tcbs H) Cs
-      (P1.Heap.frame H) (P1.Heap.scs H) (P1.Heap.scBits H) ∅ s) := by
-    rw [hreq]
-    exact foot_field hTH htH (by rw [hKv]; omega) (by rw [hKv]; omega) (by rw [hKv]; omega)
-      ⟨by rw [hKv]; omega, by rw [hKv]; omega⟩
-  have hA : QKY σ (updK σ t.bv (.tcb (setReg x r v.bv))) := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun p => ?_⟩
-    by_cases hp : p = t.bv
-    · subst hp; exact Or.inr (Or.inl ⟨x, setReg x r v.bv, hk, by simp [updK], rfl⟩)
-    · exact Or.inl (by simp [updK, hp])
-  exact J.reg_frameFZ hX2 (hwr.mono fun b hb => Or.inl (Or.inl ⟨t, ht, by rw [hb, hra]; omega,
-    by rw [hb, hra]; omega⟩)) hA (YK.YKS.updTcb (y := setReg x r v.bv) hk rfl).ykeep
-    (J.inv.updSame (y := setReg x r v.bv) hk rfl rfl (Or.inl rfl)) hblk hfoot
 
 end
 
@@ -123,27 +85,11 @@ theorem VmBaseF.userWr (J : VmBaseF (L := L) arI sA σA V AR Z H Cs Ac Lst D s a
       (Endp.setUm σ (Endp.storeMem σ.machineState.underlyingMemory wp.2 v.bv)) := by
   have B := J.base
   have hP := B.xtop.fin.1.2
-  have hS := B.xtop.fin.1.1.1
   have hal : P1.Aligned wp.1 := (hP.ep.balign wp hwB).1
   have hW : P1.WritesIn st s (L.wr s wp.1 v) (· = wp.1) := P1.writesIn_wr hal
-  refine J.ofB (B.userWrJ hBP hwB hAp hObj v) hW (fun b hb => ?_) (fun b hb => ?_)
-    (B.vkeep_of hW fun b hb => ?_) rfl
-  · subst hb
-    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨wp, hwB, le_refl _, by omega⟩))))))
-  · subst hb
-    intro e
-    have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val B.kern.ksbFit
-    have hnb : L.nodeBase s Z.c = (L.ksb s).val + 13568 + Z.c.val * 4288 := rfl
-    have hf := hBP.far wp hwB
-    rw [e, hvh, hnb] at hf
-    omega
-  · subst hb
-    intro t ht e
-    have hT := hS.placed.tcb
-    have hv : wp.1.val = t.val + 3664 := by rw [e]; exact tfield_val (hT t ht) (K := 3664#u64) (by simp)
-    rcases hAp t .tcb (B.zH.1 t ht) (fun _ e => by cases e) with e' | e'
-    · omega
-    · simp only [P1.HKind.bits] at e'; omega
+  obtain ⟨hO, hh, hv⟩ := B.userW_nat hBP hwB hAp
+  exact J.ofB (B.userWrJ hBP hwB hAp hObj v) hW (fun b hb => by subst hb; exact hO) (fun b hb => by subst hb; exact hh)
+    (B.vkeep_of hW fun b hb => by subst hb; exact hv) rfl
 
 /-- **An IPC-buffer word written at `JAtZV3`** (module docstring). -/
 theorem JAtZV3.userWr (J : JAtZV3 (L := L) arI V X AR Z H Cs Ac Lst D s a σ)

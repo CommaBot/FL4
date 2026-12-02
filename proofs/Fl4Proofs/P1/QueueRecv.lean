@@ -367,10 +367,11 @@ theorem faults.set_fault.blk {U : Set U64} (s : S) (t : obj.Tcb) (f : error.Faul
 /-- seL4 `handleTimeout`: the fault goes to the thread's timeout handler as a
 fault IPC (`send_fault_ipc`, no donation), if the handler cap is an
 endpoint.  From the hypotheses at the call: the handler cap is typed, the
-thread can block, `UserOK` and `XferOK`. -/
-theorem faults.handle_timeout.bxi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
-    {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) {Ac : Set U64} (s : S) (a : A) (t : obj.Tcb)
-    (f : error.Fault)
+thread can block, `UserOK` and `XferOK`. (mmuAD gen 42b77) The transfer asked only from the faulting thread `t`
+(`XferOKAt`); `handle_timeout.bxi` is it by `XferOK.at`. -/
+theorem faults.handle_timeout.bxiT {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} {Ac : Set U64} (s : S) (a : A) (t : obj.Tcb)
+    (f : error.Fault) (hxf : XferOKAt st ar T Cs Ω H Sg Rp Scs Nt Z U G t)
     (hG : FaultG st H G s t f)
     (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hU : UserOK st T Cs Ω H U s) (hc : CanBlock st T Ac s t)
     (hcap : obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER ⦃ sl =>
@@ -389,12 +390,25 @@ theorem faults.handle_timeout.bxi {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
     refine WP.spec_bind (spec_eq' (faults.set_fault.blk s t f h ht hU hc)) ?_
     rintro s1 ⟨eq1, h1, hU1, hc1⟩
     obtain ⟨⟨Q1, R1, q1⟩, hB1, hX1, hS1, hSg1⟩ := h1
-    refine WP.spec_bind (endpoint.send_ipc.ipc hA hxf s1 a true false b g gr false t p Q1 R1 (fun s2 => hG s1 p s2 eq1) q1 hB1 hX1 hS1 hSg1
+    refine WP.spec_bind (endpoint.send_ipc.ipcT hA s1 a true false b g gr false t p hxf Q1 R1
+      (fun s2 h1 h2 h3 _ _ => hG s1 p s2 eq1 h1 h2 h3) q1 hB1 hX1 hS1 hSg1
       hU1 hc1 (fun e => by cases e) hpH) ?_
     rintro ⟨s2, a1⟩ h2
     exact (WP.spec_ok _).2 (by simpa using h2)
   · rintro ⟨x, s2, a2⟩ h2
     exact (WP.spec_ok _).2 h2
+
+/-- seL4 `handleTimeout` keeps the invariants (statement before gen 42b77): `handle_timeout.bxiT` with
+`XferOK.at`. -/
+theorem faults.handle_timeout.bxi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) {Ac : Set U64} (s : S) (a : A) (t : obj.Tcb)
+    (f : error.Fault)
+    (hG : FaultG st H G s t f)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hU : UserOK st T Cs Ω H U s) (hc : CanBlock st T Ac s t)
+    (hcap : obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER ⦃ sl =>
+      obj.Slot.cap st sl s ⦃ c => CapTyped H Rp Nt c ⦄ ⦄) :
+    faults.handle_timeout st ar s a t f ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
+  faults.handle_timeout.bxiT hA s a t f (hxf.at hc.mem) hG h hU hc hcap
 
 
 /-- `set_fault` writes only `t`'s fault and lookup-failure fields, so every

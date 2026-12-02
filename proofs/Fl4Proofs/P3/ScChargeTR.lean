@@ -7,6 +7,10 @@ ScChargeTA's `JTH.endTimesliceTmoJA`, `JHole.chargeBudgetTmoJA`,
 handler endpoint receiving (`hkl`) in place of idle/sending (`hcb`), the
 send ScTmoCtRecv's `JTH.tmoRecvJ` in place of `JTH.tmoBlockJA`, and the
 platform facts `hmax`/`htu` [P] (as XTopJointFaultTmo's `runTmoP_recv`).
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2) Over `JAtZB` with `NatFoot` from the hole's base, no `JExt`
+asked (`JTH.j0 : JAtZB`): `endTimesliceTmoJR`, `chargeBudgetTmoJR` (the tail by `JAtZB.reschedJ`, `reprogramJ`,
+`reprogramN`), `checkBudgetTR`.
 -/
 import Fl4Proofs.P3.ScTmoCtRecv
 import Fl4Proofs.P3.ScChargeTA
@@ -44,7 +48,7 @@ theorem JTH.endTimesliceTmoJR {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s : 
     (hres : σ.schedulerAction = .resumeCurThread ∨ σ.schedulerAction = .chooseNewThread) (hnq : NotQueued σ t.bv) (hidt : σ.idleThread ≠ t.bv) :
     sched.end_timeslice st arI s a true ⦃ res => ∃ z ∈ (Fl4Spec.endTimeslice (Z := Unit) true σ).1,
       ∃ (V : XVs) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D' res.1 res.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac Lst' D' res.1 res.2 z.2 ∧ NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ := by
   have J := Hj.j0
   have hS := Hj.xtop.fin.1.1.1
   have hR := Hj.xtop.fin.1.1.2.2.1
@@ -131,7 +135,7 @@ theorem JHole.chargeBudgetTmoJR {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s 
     (hkl : ∃ l, σ.kheap p = some (.endpoint (.recvEP l))) (used : U64) :
     sched.charge_budget st arI s a used true ⦃ res => ∃ z ∈ (Fl4Spec.chargeBudget (Z := Unit) used.bv true σ).1,
       ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.1 res.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.1 res.2 z.2 ∧ NatFoot (L := L) Z s0 σ0 res.1 z.2 ⦄ := by
   have J := Hh.j0
   obtain ⟨hK0, hsok0, hlk0, hfk0, ekh, ect0, eact0, eidle0, earch0, erel0, -, hbsaσ⟩ := Hh.sfacts
   obtain ⟨ms0, tm0, cn0, -, eσ⟩ := Hh.spec
@@ -325,8 +329,8 @@ theorem JHole.chargeBudgetTmoJR {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s 
     rw [e3, ← hx.period]; exact hper0
   refine WP.spec_bind (Hj.endTimesliceTmoJR hAT hmax (htu a) hct hct3.symm hkt3 hrr hscC (hcs2.trans hpc.symm) hxs hky3 hya2 hper2
     hth hp3 hres3 hnq3 hidt3) ?_
-  rintro ⟨s4, a1⟩ ⟨z4, hz4, V4, Lst4, D4, J4⟩
-  obtain ⟨s5, hs5, σ5, h5, Ac5, Lst5, D5, J5⟩ := J4.reschedJ
+  rintro ⟨s4, a1⟩ ⟨z4, hz4, V4, Lst4, D4, J4, F4⟩
+  obtain ⟨s5, hs5, σ5, h5, Ac5, Lst5, D5, J5, F5⟩ := J4.reschedJ
   refine WP.spec_bind (show sched.reschedule_required st s4 ⦃ s' => s' = s5 ⦄ by
     rw [hs5]; exact (WP.spec_ok _).2 rfl) ?_
   rintro _ rfl
@@ -334,7 +338,8 @@ theorem JHole.chargeBudgetTmoJR {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit} {s 
   rintro s6 rfl
   rw [WP.spec_ok]
   beta_reduce
-  refine ⟨((), { σ5 with reprogramTimer := true }), ?_, V4, Ac5, Lst5, D5, J5.reprogramJ⟩
+  refine ⟨((), { σ5 with reprogramTimer := true }), ?_, V4, Ac5, Lst5, D5, J5.reprogramJ,
+    J.natTrans (J.natTrans F4 F5.cast) J5.reprogramN.cast⟩
   rw [chargeBudget_eq, nd_bind_one h2, chargeTail_eq true σ2 (hcc2.trans hs.curThread), if_pos hsch]
   refine mem_bind_nd (x := z4) hz4 (mem_bind_nd (x := ((), σ5))
     (show ((), σ5) ∈ (Fl4Spec.rescheduleRequired (Z := Unit) z4.2).1 by rw [h5]; exact Set.mem_singleton _) ?_)
@@ -365,7 +370,8 @@ theorem JHole.checkBudgetTR {s0 : S} {a0 : A} {σ0 : Fl4Spec.State Unit}
     (hkl : ∃ l, σ.kheap p = some (.endpoint (.recvEP l))) :
     sched.check_budget st arI s a ⦃ res => res.1 = false → ∃ z ∈ (Fl4Spec.checkBudget (Z := Unit) σ).1,
       z.1 = false ∧ ∃ (V : XVs) (Ac' : Set U64) (Lst' : U64 → List U64) (D' : Set U64),
-        JAtZ (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.2.1 res.2.2 z.2 ⦄ := by
+        JAtZB (L := L) arI AR (Z.mv Z.G V) H Cs Ac' Lst' D' res.2.1 res.2.2 z.2 ∧
+          NatFoot (L := L) Z s0 σ0 res.2.1 z.2 ⦄ := by
   have hS := Hh.xtop.fin.1.1.1
   obtain ⟨Q, R, hc, hs⟩ := hS.lists
   obtain ⟨hscC, -, -, -, hact, -, -⟩ := CurInv.facts hS Hh.inv hC

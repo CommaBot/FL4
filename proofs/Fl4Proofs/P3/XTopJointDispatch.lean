@@ -2,7 +2,7 @@
 P3 (DESIGN.md §9): **the syscall dispatch above `handle_invocation` at `J`**
 (proofs/KENTRY-PLAN.md, items 1–3).
 
-* `JAtZ.frontEx`: at `JAtZ` (with BufJ's `JAtZ.xferH`: the IPC-buffer facts at the
+* `JAtZB.frontEx` (42b82: at `JAtZB`; `JAtZ.frontEx` its instance): at `JAtZ` (with BufJ's `JAtZ.xferH`: the IPC-buffer facts at the
   entry), FL4's front-end reads (`msg_info`, `lookup_ipc_buffer`,
   `lookup_extra_caps`) succeed and the spec's (`getMessageInfo`,
   `lookupIpcBuffer`, `lookupExtraCaps`, `getMrs`) have exactly one outcome
@@ -61,8 +61,9 @@ theorem map_bv_ofBv (l : List Fl4Spec.Data) : (l.map (fun b => (⟨b⟩ : U64)))
 
 set_option maxHeartbeats 4000000 in
 /-- **The front end's reads at `J`**: FL4's succeed, the spec's have one
-outcome each (the equations of `handle_invocation_refinesJ`). -/
-theorem JAtZ.frontEx {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ)
+outcome each (the equations of `handle_invocation_refinesJ`). (mmuAD 42b82: stated at `JAtZB`, the fields it
+reads; `JAtZ.frontEx` is its instance.) -/
+theorem JAtZB.frontEx {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s ar σ)
     (hOK : Endp.IpcBufCapOK σ) (hBC : Endp.BufCover Z.T Z.B σ)
     {ct : U64} (hct : sched.cur_thread st s = ok ct) :
     ∃ (info : msginfo.MessageInfo) (mi : Fl4Spec.MessageInfo) (buf : U64) (buffer : Option Fl4Spec.ObjRef)
@@ -116,6 +117,22 @@ theorem JAtZ.frontEx {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := 
     hinfo, getMessageInfo_eq hks, hbuf, lookupIpcBuffer_eq hks false, hr2, her, ?_⟩
   rw [map_bv_ofBv]
   exact getMrs_eq hks _ hal _
+
+/-- `JAtZB.frontEx` at `JAtZ` (via `JAtZ.toB`). -/
+theorem JAtZ.frontEx {s : S} {ar : A} {σ : Fl4Spec.State Unit} (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ)
+    (hOK : Endp.IpcBufCapOK σ) (hBC : Endp.BufCover Z.T Z.B σ)
+    {ct : U64} (hct : sched.cur_thread st s = ok ct) :
+    ∃ (info : msginfo.MessageInfo) (mi : Fl4Spec.MessageInfo) (buf : U64) (buffer : Option Fl4Spec.ObjRef)
+      (r2 : core.result.Result (Aeneas.Std.Array obj.Slot 3#usize) error.Fault)
+      (er : Except Fl4Spec.Fault (List (Fl4Spec.Cap × Fl4Spec.CslotPtr))) (argsU : List U64),
+      msg.msg_info st s ct = ok info ∧
+      Fl4Spec.getMessageInfo (Z := Unit) ct.bv σ = ({(mi, σ)}, False) ∧
+      msg.lookup_ipc_buffer st s false ct = ok buf ∧
+      Fl4Spec.lookupIpcBuffer (Z := Unit) false ct.bv σ = ({(buffer, σ)}, False) ∧
+      ipc.lookup_extra_caps st s ct buf info = ok r2 ∧
+      (Fl4Spec.lookupExtraCaps (Z := Unit) ct.bv buffer mi).run σ = ({(er, σ)}, False) ∧
+      Fl4Spec.getMrs (Z := Unit) ct.bv buffer mi σ = ({(argsU.map UScalar.bv, σ)}, False) :=
+  JAtZB.frontEx arI J.toB hOK hBC hct
 
 /-- The spec's invoking syscalls with FL4's dispatcher: `handleSend bl`
 (`call = false`, `don = false`) and `handleCall` (`call = bl = don = true`)

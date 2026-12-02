@@ -73,9 +73,10 @@ theorem JAtZ.budgetOkTR (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK :
   · have hr' : rb = false := by simpa using hr
     subst hr'
     simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨⟨zb, σ2⟩, hz, hzb, V, Ac2, Lst2, D2, J2⟩ := hB rfl
-    simp only at hzb J2
+    obtain ⟨⟨zb, σ2⟩, hz, hzb, V, Ac2, Lst2, D2, J2, F2⟩ := hB rfl
+    simp only at hzb J2 F2
     subst hzb
+    have J2 := J2.toJN J F2
     have hct' : sched.cur_thread st s2 = ok ct := by rw [hct]; exact cur_thread_eq s2
     obtain ⟨hcur2, -, -⟩ := J2.curEq hct'
     have htcb : (Z.mv Z.G V).th ct = some .tcb := (J2.xtop.curTcb hcur2).1

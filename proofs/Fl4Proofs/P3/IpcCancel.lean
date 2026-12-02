@@ -88,12 +88,12 @@ theorem ep_dequeue_c (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (h
   exact ⟨h1, h2, ⟨h3, ntfn_frame_ep hP0.toC hSR.2 he hW hQA hkv⟩, h4⟩
 
 /-- `set_thread_state` to a state below 3, with the notification relation. -/
-theorem set_thread_state_cq (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (hP : EPlaced T E R B) (s : S)
+theorem set_thread_state_cqVM (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (hP : EPlaced T E R B) (s : S)
     (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ) (hSR : SRN st N T (SRS st T SR) s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap e.bv = some (.endpoint z) → t.bv ∉ z.epQueue)
     (hqn : ∀ n ∈ N, ∀ z, σ.kheap n.bv = some (.notification z) → t.bv ∉ z.ntfnObj.ntfnQueue)
-    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts) :
+    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3 ∨ ts = .runningVM) (code : U64) (hcode : code.val = tsCode ts) :
     sched.set_thread_state st s t code ⦃ s' =>
       EpStateRel T E R B (L.mem s') (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ∧
       SRN st N T (SRS st T SR) s' (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ⦄ := by
@@ -117,12 +117,34 @@ theorem set_thread_state_cq (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E 
   unfold sched.set_thread_state
   step
   subst s1_post
-  obtain ⟨hR1, hW1, hS1⟩ := write_state_rel hP s σ hR ht hk hq ts hts code hcode
+  obtain ⟨hR1, hW1, hS1⟩ := write_state_relVM hP s σ hR ht hk hq ts hts code hcode
   refine WP.spec_mono ((hH.schedC hP0 _ _ t hR1 ((hH.epHyps hP0).stable _ _ _ _ hSR.1 hW1 hS1) ht)) ?_
   rintro s2 ⟨hf, hfN, hS⟩
   exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS, hN1.frame hP0.n hfN (Notif.KView.stsAct _ _)⟩
 
+/-- The native-state instance. -/
+theorem set_thread_state_cq (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (hP : EPlaced T E R B) (s : S)
+    (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ) (hSR : SRN st N T (SRS st T SR) s σ) {t : U64} (ht : t ∈ T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap e.bv = some (.endpoint z) → t.bv ∉ z.epQueue)
+    (hqn : ∀ n ∈ N, ∀ z, σ.kheap n.bv = some (.notification z) → t.bv ∉ z.ntfnObj.ntfnQueue)
+    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts) :
+    sched.set_thread_state st s t code ⦃ s' =>
+      EpStateRel T E R B (L.mem s') (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ∧
+      SRN st N T (SRS st T SR) s' (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ⦄ :=
+  set_thread_state_cqVM hH hP0 hP s σ hR hSR ht hk hq hqn ts (Or.inl hts) code hcode
 
+theorem set_thread_state_cVM (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (hP : EPlaced T E R B) (s : S)
+    (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ) (hSR : SRN st N T (SRS st T SR) s σ) {t : U64} (ht : t ∈ T)
+    {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap e.bv = some (.endpoint z) → t.bv ∉ z.epQueue) (hns : tsCode x.tcbState ≠ 6)
+    (ts : Fl4Spec.ThreadState) (hts : tsCode ts < 3 ∨ ts = .runningVM) (code : U64) (hcode : code.val = tsCode ts) :
+    sched.set_thread_state st s t code ⦃ s' =>
+      EpStateRel T E R B (L.mem s') (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ∧
+      SRN st N T (SRS st T SR) s' (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ⦄ :=
+  set_thread_state_cqVM hH hP0 hP s σ hR hSR ht hk hq (not_member hSR.2 ht hk (tsCode_ne6 hns)) ts hts code hcode
+
+/-- The native-state instance. -/
 theorem set_thread_state_c (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (hP : EPlaced T E R B) (s : S)
     (σ : Fl4Spec.State Unit) (hR : EpStateRel T E R B (L.mem s) σ) (hSR : SRN st N T (SRS st T SR) s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4Spec.Tcb} (hk : σ.kheap t.bv = some (.tcb x))
@@ -131,7 +153,7 @@ theorem set_thread_state_c (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R
     sched.set_thread_state st s t code ⦃ s' =>
       EpStateRel T E R B (L.mem s') (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ∧
       SRN st N T (SRS st T SR) s' (stsAct (updK σ t.bv (.tcb { x with tcbState := ts })) t.bv) ⦄ :=
-  set_thread_state_cq hH hP0 hP s σ hR hSR ht hk hq (not_member hSR.2 ht hk (tsCode_ne6 hns)) ts hts code hcode
+  set_thread_state_cVM hH hP0 hP s σ hR hSR ht hk hq hns ts (Or.inl hts) code hcode
 
 /-- **`reply_unlink`**, with the notification relation. -/
 theorem reply_unlink_c (hH : IpcCore st N T E R B SR) (hP0 : IPlaced N T E R B) (hP : EPlaced T E R B) (s : S)

@@ -31,6 +31,11 @@ degenerate `IrqPlat.take`.
 * `afterInv_of_mcsJM`: XTopJointIrqZR's `afterInv_of_mcsJ` with
   `MachPlat.takeAt` at the `take_pending_irq` read (`MR` after the MCS
   preemption point asked in its hypothesis) in place of `IrqPlat.take`.
+
+(mmuAD gen 42b70, the Architect's ruling (c1) part 2, item 3) **`JAtZB.workUnitsN`**: each `WORK_UNITS` write is a
+native step; `JAtZB.ppJHM`'s post carries `NatFoot Z s σ s0 σ` from the entry state to the hole's base (the two
+writes, composed by `JAtZB.natTrans`), beside the `JExt` carry, for the VM side's preempted path ((c3)).
+`JAtZ.ppJHM` unchanged.
 -/
 import Fl4Proofs.P3.XTopJointMachRel
 open Aeneas Aeneas.Std Result
@@ -277,30 +282,49 @@ theorem JAtZ.ppJDM {s : S} {a : A} {σ : Fl4Spec.State Unit}
     ⟨σ', h1, h2, fun h => let ⟨⟨Ac', Lst', B, hE⟩, hp⟩ := h3 h; ⟨⟨Ac', Lst', B.toJAtZ (hE J.ext)⟩, hp⟩, h4, h5⟩
 
 
+/-- (mmuAD gen 42b70, the Architect's ruling (c1) part 2, item 3) **A write of `WORK_UNITS` is a native step**
+(`NatFoot`: a kernel-state word below the IRQ node, off the VCPU words and the VCPU-list head; the spec state kept):
+the entry → hole-base carry of `JAtZB.ppJHM`. -/
+theorem JAtZB.workUnitsN {s : S} {a : A} {σ : Fl4Spec.State Unit} (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (v : U64) :
+    NatFoot (L := L) Z s σ (L.wr s (core.num.U64.wrapping_add (L.ksb s) layout.ks.WORK_UNITS) v) σ := by
+  have hf := J.kern.ksbFit
+  have hv := workUnits_val hf
+  have hvh : (P1.vHeadA st s).val = (L.ksb s).val + 80 := vHead_val hf
+  refine NatFoot.ofW J.xtop (J.workUnitsJD_ws arI v).1 (fun b hb => ?_) (fun b hb => ?_) (fun b hb e => ?_)
+    (NatK.of_kheap rfl)
+  · subst hb; exact Or.inr (Or.inl ⟨by rw [hv]; omega, by rw [hv]; omega, Or.inl (by rw [hv]; omega)⟩)
+  · subst hb; exact J.ks_nv (by rw [hv]; omega) (by rw [hv]; omega)
+  · subst hb; have := congrArg UScalar.val e; rw [hv, hvh] at this; omega
+
 set_option maxHeartbeats 16000000 in
 /-- **XTopJointPPH's `ppJH` under `MachPlat`** (module docstring): every spec
-`error` outcome is a `JHole` with `MR` and `ValidMachineTime`. -/
-theorem JAtZ.ppJHM {s : S} {a : A} {σ : Fl4Spec.State Unit}
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+`error` outcome is a `JHole` with `MR` and `ValidMachineTime`
+(Gen 42b69: from `JAtZB`; the hole's base `JExt` follows from the start's.) -/
+theorem JAtZB.ppJHM {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
     (hnd : Fl4Spec.numDomains = 1) (hM : MachPlat arI MR) (hPA : PPPlatA arI AR)
     (hR : MR a σ.machineState) (hV : ValidMachineTime σ) :
     sched.preemption_point st arI s a ⦃ r => r.1 = .Err .Preempted → ∀ σ',
       (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
       ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
         JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧
-        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        (JExt (L := L) Z.th s → JExt (L := L) Z.th s0) ∧ NatFoot (L := L) Z s σ s0 σ ∧ MR r.2.2 σ'.machineState ∧
+        ValidMachineTime σ' ⦄ := by
   unfold sched.preemption_point
   step with obj.ks_get.spec as ⟨i, _⟩
   step as ⟨w, _⟩
   step with obj.ks_set.spec as ⟨s1, e1⟩
   subst e1
-  obtain ⟨Ac1, Lst1, J1⟩ := J.workUnitsJD arI w
+  obtain ⟨Ac1, Lst1, J1, hW1⟩ := J.workUnitsJD arI w
+  have F1 := J.workUnitsN w
   split
   swap
   · rw [WP.spec_ok]; intro h; cases h
   step with obj.ks_set.spec as ⟨s2, e2⟩
   subst e2
-  obtain ⟨Ac2, Lst2, J2⟩ := J1.workUnitsJD arI 0#u64
+  obtain ⟨Ac2, Lst2, J2, hW2⟩ := J1.workUnitsJD arI 0#u64
+  have F2 := J1.workUnitsN 0#u64
   have hS0 := J2.xtop.fin.1.1.1
   have hscC0 := cursc_in hS0 J2.own
   refine WP.spec_bind (WP.spec_and (J2.timestampJH hAK hA hnd (hM.nowAgree hR hV)) (update_timestamp_mr hM hR _)) ?_
@@ -357,17 +381,19 @@ theorem JAtZ.ppJHM {s : S} {a : A} {σ : Fl4Spec.State Unit}
       r.1 = .Err .Preempted → ∀ σ', (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
       ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
         JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧
-        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        (JExt (L := L) Z.th s → JExt (L := L) Z.th s0) ∧ NatFoot (L := L) Z s σ s0 σ ∧ MR r.2.2 σ'.machineState ∧
+        ValidMachineTime σ' ⦄ := by
     rw [WP.spec_ok]
     intro _ σ' hσ'
     rw [hfin σ' hσ']
-    exact ⟨_, Ac2, Lst2, hK _ a2 hum' (fun _ => hAR2), hR2, hV2⟩
+    exact ⟨_, Ac2, Lst2, hK _ a2 hum' (fun _ => hAR2), fun h => hW2 (hW1 h), J.natTrans F1 F2, hR2, hV2⟩
   have hOk : (ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a2) :
       Result ((core.result.Result Unit error.Exc) × S × A)) ⦃ r =>
       r.1 = .Err .Preempted → ∀ σ', (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
       ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
         JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧
-        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ := by
+        (JExt (L := L) Z.th s → JExt (L := L) Z.th s0) ∧ NatFoot (L := L) Z s σ s0 σ ∧ MR r.2.2 σ'.machineState ∧
+        ValidMachineTime σ' ⦄ := by
     rw [WP.spec_ok]; intro h; cases h
   cases hact : Fl4Spec.scActive x
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ite_self]
@@ -381,6 +407,19 @@ theorem JAtZ.ppJHM {s : S} {a : A} {σ : Fl4Spec.State Unit}
   split
   · exact hOk
   · exact hErr
+
+/-- `JAtZB.ppJHM` at `JAtZ` (gen 42b69: via `JAtZ.toB`, the hole's base `JExt` from `J.ext`). -/
+theorem JAtZ.ppJHM {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) (hAK : ARKeep arI AR) (hA : P0.ArchTotal arI)
+    (hnd : Fl4Spec.numDomains = 1) (hM : MachPlat arI MR) (hPA : PPPlatA arI AR)
+    (hR : MR a σ.machineState) (hV : ValidMachineTime σ) :
+    sched.preemption_point st arI s a ⦃ r => r.1 = .Err .Preempted → ∀ σ',
+      (.error (), σ') ∈ ((Fl4Spec.preemptionPoint (Z := Unit)).run σ).1 →
+      ∃ (s0 : S) (Ac0 : Set U64) (Lst0 : U64 → List U64),
+        JHole (L := L) arI AR Z H Cs Ac0 Lst0 D s0 a σ r.2.1 r.2.2 σ' ∧ JExt (L := L) Z.th s0 ∧
+        MR r.2.2 σ'.machineState ∧ ValidMachineTime σ' ⦄ :=
+  WP.spec_mono (J.toB.ppJHM hAK hA hnd hM hPA hR hV) fun _ h hr σ' hσ' =>
+    let ⟨s0, Ac0, Lst0, Hh, hE, _, hR', hV'⟩ := h hr σ' hσ'; ⟨s0, Ac0, Lst0, Hh, hE J.ext, hR', hV'⟩
 
 
 end
