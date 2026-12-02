@@ -90,21 +90,6 @@ theorem not_noe_thread {t : U64} : ¬ NullOrEp H (.Thread t) := by
 theorem not_noe_sc {p b : U64} : ¬ NullOrEp H (.SchedContext p b) := by
   rintro (h | ⟨_, _, _, _, _, _, h, -⟩) <;> cases h
 
-set_option hygiene false in
-/-- An error leaf at the stalled state (MdbTmoArmQ's `qleafT`). -/
-local macro "qleafS" : tactic => `(tactic| (
-  have unchanged := ArmQIAt.ofStall I h1 d1 ds1 vk1
-    (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1)
-    (ArmVsK.ofDFI I D P B d1)
-  have typing := I.tyk s s1 I.ty vk1
-  first
-  | exact (WP.spec_ok _).2 ⟨unchanged.1, unchanged.2, typing⟩
-  | (simp only [error.invalid_cap, error.truncated, error.illegal, error.range, bind_ok,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-     exact (WP.spec_ok _).2 ⟨unchanged.1, unchanged.2, typing⟩)))
-
 local macro "lbl_neS" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
     fl4_abi.label.TCBConfigure, fl4_abi.label.TCBSetPriority, fl4_abi.label.TCBSetMCPriority,
@@ -115,9 +100,25 @@ local macro "lbl_neS" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
     fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
 
+set_option hygiene false in
+/-- An error leaf at the stalled state, with the predicate (MdbTmoArmQ's `qleafT`). -/
+local macro "qleafP" : tactic => `(tactic| (
+  have unchanged := ArmQIAt.ofStall I h1 d1 ds1 vk1
+    (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1)
+    (ArmVsK.ofDFI I D P B d1)
+  have typing := I.tyk s s1 I.ty vk1
+  first
+  | exact (WP.spec_ok _).2 ⟨unchanged.1, unchanged.2, typing, p1⟩
+  | (simp only [error.invalid_cap, error.truncated, error.illegal, error.range, bind_ok,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+     exact (WP.spec_ok _).2 ⟨unchanged.1, unchanged.2, typing, p1⟩)))
+
 set_option maxHeartbeats 4000000 in
-/-- Shared SetSchedParams walk with its deletion typing retained for the S1A sibling post. -/
-theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+/-- The SetSchedParams walk with any state predicate `Φ` kept by the slot-and-table-keeping steps (`keep`) and by
+the fault-handler install (`install`). -/
+theorem tcb.decode_set_sched_params.armQIPAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
@@ -125,9 +126,20 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (Hy : ArmDecHyps st H Pt n s (.Thread t))
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
-    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1)
+    {Φ : S → Prop} (hΦ : Φ s)
+    (keepΦ : ∀ q r : S, Φ q → L.ksb q = L.ksb s → L.ksb r = L.ksb s → VsKeep st (L.ksb s) Pt q r →
+      OSKeep st OS q r → Φ r)
+    (install : ∀ (q : S) (a : A) (nc : capability.Cap) (src : U64), Φ q → DelR st H Cs OS Vc Ub Ac Ty ia ie s q →
+      PoolR st OS s q → (ArmVsZ st H OS Vc s q ∧ FrC st OS s q) →
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac q →
+      NullOrEp H (capA st q (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) →
+      (nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) → faults.valid_fault_handler nc = ok true → src ∈ OS →
+      capA st q src = nc →
+      tcb.install_tcb_cap st ar q a t slot layout.tcb.SLOT_FAULT_HANDLER nc src ⦃ r => Φ r.2.1 ⦄) :
     tcb.decode_set_sched_params st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ Ty r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ Ty r.2.1 ∧ Φ r.2.1 ⦄ := by
+  have p1 : Φ s1 := keepΦ s s1 hΦ rfl d1.w.1 vk1 ds1.1
   have hS : P0.StoreTotal st := L.total
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
@@ -145,21 +157,21 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
   rintro r hx
   rcases r with x0 | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   obtain ⟨hxm0, hx00⟩ := hx x0 rfl
   refine WP.spec_bind (tcb.extra_with_length.memi _ 1#usize _ (by simp)) ?_
   rintro r hx
   rcases r with x1 | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   obtain ⟨hxm1, hx01⟩ := hx x1 rfl
   refine WP.spec_bind (tcb.extra_with_length.memi _ 2#usize _ (by simp)) ?_
   rintro r hx
   rcases r with x2 | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   obtain ⟨hxm2, hx02⟩ := hx x2 rfl
   have hO1 : x1 ∈ OS := P.ext x1 hxm1 hx01
@@ -170,20 +182,20 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
   rintro r ⟨-, hT2⟩
   rcases r with auth | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have hauth := hT2 auth rfl
   refine WP.spec_bind (tcb.check_prio.le s1 mcp auth) ?_
   rintro r ⟨-, -⟩
   rcases r with u | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   refine WP.spec_bind (tcb.check_prio.le s1 prio auth) ?_
   rintro r ⟨-, hle⟩
   rcases r with u | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have hv : prio.val < 256 := lt_of_le_of_lt (hle rfl)
     (by rw [h1.fld auth hauth 3440#u64 (by simp) (by simp)]; exact Hy.mcp auth hauth)
@@ -192,7 +204,7 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
   rintro r ⟨hsp, hspc⟩
   rcases r with v | e
   swap
-  · qleafS
+  · qleafP
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have hsp := hsp v rfl
   have hspc := hspc v rfl
@@ -208,7 +220,7 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
       (do
         let s2 ← tcb.restart_caller st s1
         tcb.thread_control_sched st ar s2 a1 t slot (capA st s1 x2, x2) mcp prio v flags) ⦃ r =>
-          ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ Ty r.2.1 ⦄ := by
+          ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ Ty r.2.1 ∧ Φ r.2.1 ⦄ := by
     intro flags hfl hfs hvf
     have hnc : capA st s1 x2 ≠ .Null → TcbK (capA st s1 x2) ∧ CapRt.EncWf (capA st s1 x2) := fun hn =>
       ⟨vfh_tk hvf hn, CapRt.decodeF_encWf _ _⟩
@@ -243,11 +255,16 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
       · rwa [stA_eq, k.fld t ht _ (by simp) (by simp) (by simp) (by simp) (fun e' => absurd e' e), ← stA_eq] at hb
     have hunb2 : (flags &&& tcb.SCHED_UPDATE_SC) ≠ 0#u64 → v = 0#u64 → L.actionW s2 ≠ t ∧ L.idleW s2 ≠ t :=
       fun _ _ => ⟨hna2 t ht, fun e => hti2 e.symm⟩
+    have p2 : Φ s2 := keepΦ s s2 hΦ rfl R2.jv.ksb (vk1.trans (vsk_sts I.del.vr q1 hct1 w2)) k2
+    have hx2 : capA st s2 x2 = capA st s1 x2 := (k2.capA hO2).trans (k1.capA hO2).symm
     unfold tcb.thread_control_sched
     simp only [lift, Aeneas.Std.bind_ok]
     split
-    · refine WP.spec_bind (tcb.install_tcb_cap.delRC I hKZ hPI R2 Q2 Z2 RS2.blk ht P.src (fun _ => hO2) hnc hfh2) ?_
-      rintro ⟨r, s3, a3⟩ ⟨⟨R3, Q3, V3⟩, h3, F3, ha3, c3⟩
+    · refine WP.spec_bind (WP.spec_and
+        (tcb.install_tcb_cap.delRC I hKZ hPI R2 Q2 Z2 RS2.blk ht P.src (fun _ => hO2) hnc hfh2)
+        (install s2 a1 _ x2 p2 R2 Q2 Z2 RS2.blk hfh2 hnc hvf hO2 hx2)) ?_
+      rintro ⟨r, s3, a3⟩ ⟨⟨⟨R3, Q3, V3⟩, h3, F3, ha3, c3⟩, p3⟩
+      try simp only [uncurry_apply_pair] at p3
       try simp only [uncurry_apply_pair] at R3 Q3 V3 h3 F3 ha3 c3 ⊢
       have Z3 := ArmQIAt.ofDelR R3 Q3 V3.1.toVs
       cases r with
@@ -256,7 +273,7 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
           Aeneas.Std.bind_ok]
         exact WP.spec_bind (Pₘ := fun _ => True) (WP.spec_bind (Pₘ := fun _ => True) ((WP.spec_ok _).2 trivial)
-          fun _ _ => (WP.spec_ok _).2 trivial) fun _ _ => (WP.spec_ok _).2 ⟨Z3.1, Z3.2, R3.ty⟩
+          fun _ _ => (WP.spec_ok _).2 trivial) fun _ _ => (WP.spec_ok _).2 ⟨Z3.1, Z3.2, R3.ty, p3⟩
       | Ok u =>
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Aeneas.Std.bind_ok]
         have hT3 := h3.1.choose_spec.choose_spec.tcbs
@@ -319,7 +336,8 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
         have keep := ArmVsK.ofSspW I R3 hks P.core0 h3 hr.2.2
         have out := ArmQIAt.transZ Z3 V3 (ArmQIAt.ofSspW I R3 hks P.core0 h3 hr.2.2 hr.2.1 hr.1) keep
         have vk := keep.1.vsKeep (R3.jv.ksb.symm ▸ I.del.vr) R3.fu
-        exact ⟨out.1, out.2, I.tyk s3 r.2.1 R3.ty (R3.jv.ksb ▸ vk)⟩
+        exact ⟨out.1, out.2, I.tyk s3 r.2.1 R3.ty (R3.jv.ksb ▸ vk),
+          keepΦ s3 r.2.1 p3 R3.jv.ksb (hr.2.2.1.trans R3.jv.ksb) (R3.jv.ksb ▸ vk) keep.2⟩
     · rename_i hn
       exfalso; simp at hn hfl; exact hfl hn
   split
@@ -328,7 +346,7 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
     refine WP.spec_bind (spec_eqv (P0.faults.valid_fault_handler.p0 (capA st s1 x2))) fun b hb => ?_
     split
     swap
-    · qleafS
+    · qleafP
     rename_i hbt
     exact WP.spec_mono (run _ ssp_flags.2.1 (fun _ e => by rw [ei1, e] at hne; simp at hne) (hbt ▸ hb.1))
       fun r hr => by obtain ⟨r1, r2, r3⟩ := r; exact hr
@@ -336,10 +354,29 @@ theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U
     refine WP.spec_bind (spec_eqv (P0.faults.valid_fault_handler.p0 (capA st s1 x2))) fun b hb => ?_
     split
     swap
-    · qleafS
+    · qleafP
     rename_i hbt
     exact WP.spec_mono (run _ ssp_flags.1 (fun hf => absurd ssp_flags.2.2.1 hf) (hbt ▸ hb.1))
       fun r hr => by obtain ⟨r1, r2, r3⟩ := r; exact hr
+
+set_option maxHeartbeats 4000000 in
+/-- Shared SetSchedParams walk with its deletion typing retained for the S1A sibling post. -/
+theorem tcb.decode_set_sched_params.armQITyAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (Hy : ArmDecHyps st H Pt n s (.Thread t))
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    tcb.decode_set_sched_params st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ Ty r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode_set_sched_params.armQIPAt I hKZ hPI D P B Y hks hcap Hy h1 d1 ds1 vk1 (Φ := fun _ => True)
+    trivial (fun _ _ _ _ _ _ _ => trivial)
+    (fun q a nc src _ R Q Z blk hfh hnc _ hsrc _ => WP.spec_mono
+      (tcb.install_tcb_cap.delRC I hKZ hPI R Q Z blk (D.cap.2.1 t rfl) P.src (fun _ => hsrc) hnc hfh)
+      fun _ _ => trivial)) fun _ d => ⟨d.1, d.2.1, d.2.2.1⟩
 
 /-- **SetSchedParams after the stall to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
 theorem tcb.decode_set_sched_params.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}

@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2DelArm
 import Fl4ProofsA64.P1.S1aR2Delete
 import Fl4ProofsA64.P1.S1aR2FinAlias
 import Fl4ProofsA64.P1.S1aR2FinRoot
@@ -7554,3 +7555,20 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.r2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.irqMPQ
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqMPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Q.vsCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.toDelKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelKeep.same
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelKeep.osKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.r2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.r2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.restart_caller.r2Keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.rvDelR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete_one.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.clear_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.interrupt.decode_irq_handler.set_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.faults.valid_fault_handler.unread
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.r2F
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_sched_params.armQIPAt
