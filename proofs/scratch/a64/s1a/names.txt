@@ -1066,3 +1066,5 @@ Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepActivePaths
 Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateLink
 Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateEmpty
 Fl4ProofsA64.P1.W7.R.ST.CrtE.zeroTable
+Fl4ProofsA64.P1.W7.R.ST.untyped.retype.newHighInit
+Fl4ProofsA64.P1.W7.R.ST.untyped.decode.newHighInit

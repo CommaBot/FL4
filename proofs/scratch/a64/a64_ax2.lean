@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2RetypeHigh
 import Fl4ProofsA64.P1.Queue
 import Fl4ProofsA64.P1.QueueAppend
 import Fl4ProofsA64.P1.QueueBudget
@@ -7412,3 +7413,5 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateLink
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.init_high_vspace.privateEmpty
 #print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.zeroTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.newHighInit
+#print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.newHighInit
