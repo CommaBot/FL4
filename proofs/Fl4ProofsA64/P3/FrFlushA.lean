@@ -40,7 +40,7 @@ Named premises: `ArchKeepsA` [P], `S2IpaE` [P] (as the map / unmap tops). Decode
 `decInv_frame_jA`'s case selector `hLbl` narrows to the labels 55..57 (`lbl.val ≤ 54 ∨ 57 < lbl.val`; was
 `lbl.val ≤ 50 ∨ 57 < lbl.val`); module `VsTopFrA` → `FrFlushA`. No new named premise.
 -/
-import Fl4ProofsA64.P3.VsFlushA
+import Fl4ProofsA64.P3.ExtMapFrA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -1435,9 +1435,10 @@ theorem fr_flushJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
 
 set_option maxHeartbeats 4000000 in
 /-- **The frame cap-kind top** (module docstring; ruling 01:37Z item 2, S3 gen 34 ruling 02:48Z item 1, moved from
-`P3/VsTopFrA`): `decode_invocation` on a `Cap::Frame` at `ARMPageMap`, `ARMPageUnmap`, the cache labels 51..54
-(`fr_flushJA`) and every label outside 49..57, against `fl4ArchDecodeInvocation` at FL4's label, with `VsTopPostA`;
-the case selectors `hLbl` (not 55..57), `hMap`, `hNX`. -/
+`P3/VsTopFrA`; S3 gen 39d: Stage-2, `ArmHighVSpace`, and `is_ept` frames lifted via `page_map_all_jA`, retiring
+`NoExtXA` and `e = false` in `hMap`): `decode_invocation` on a `Cap::Frame` at `ARMPageMap`, `ARMPageUnmap`, the cache
+labels 51..54 (`fr_flushJA`) and every label outside 49..57, against `fl4ArchDecodeInvocation` at FL4's label, with
+`VsTopPostA`; the case selectors `hLbl` (not 55..57) and `hMap` (`FrPlA`). -/
 theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
     (hTO : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q) (hEO : ExtTabOffA (L := L) Z m s)
@@ -1451,9 +1452,9 @@ theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
     (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize ex 0#usize = ok x0)
     (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
-    (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst)) (hNX : NoExtXA (capAtA (L.mem s) x0))
+    (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
     (hLbl : lbl.val ≤ 54 ∨ 57 < lbl.val)
-    (hMap : lbl = fl4_abi.label.ARMPageMap → e = false ∧ FrPlA sz fp mp asid) :
+    (hMap : lbl = fl4_abi.label.ARMPageMap → FrPlA sz fp mp asid) :
     syscall.decode_invocation st ar s a lbl length (cslotAddrA cte) (.Frame fp sz rt dev mp e asid va) block call cd
         fpb buf ex ⦃ res => VsTopPostA (L := L) AR Z OS m σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) calling
           (Fl4SpecA64.fl4LabelOf lbl.bv) (args.map UScalar.bv) xSlot cte
@@ -1461,14 +1462,11 @@ theorem decInv_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   rw [decInv_frameA]
   by_cases h49 : lbl = fl4_abi.label.ARMPageMap
   · subst h49
-    obtain ⟨rfl, FP⟩ := hMap rfl
     have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageMap.bv = Fl4SpecA64.archL .armPageMap := by
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageMap.val = 49 by simp [fl4_abi.label.ARMPageMap]]; rfl
-    rw [hlab, show absFrameE false (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va) =
-      .frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va) from rfl,
-      dec_pgMap_specA calling _ xSlot cte exs _ _ _ _ _ (hNX.spec hex)]
-    exact vsTop_ofPgMapA (page_map_jA ar K E RS cte hab hos hcap FP _ invType_pgMapA length buf args hlen hargs call
-      x0 hx0 exs hex hNX.s1 hNX.hi hTr hnul hTO)
+    rw [hlab]
+    exact page_map_all_jA K E RS hTO hEO hK hT hIpa hTr hnul cte hab hos fp rt asid va sz dev mp e hcap (hMap rfl)
+      length buf call calling ex args hlen hargs x0 hx0 xSlot exs hex
   by_cases h50 : lbl = fl4_abi.label.ARMPageUnmap
   · subst h50
     have hlab : Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMPageUnmap.bv = Fl4SpecA64.archL .armPageUnmap := by
