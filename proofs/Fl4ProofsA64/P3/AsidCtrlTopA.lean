@@ -12,11 +12,14 @@ P3 (aarch64, A64-P3 S3 gen 40, Architect 10:07Z Step 4): **Label 58 `ARMASIDCont
   `set_cap x (Untyped frame 12 4096 false)`, `clear_free frame 4096`, `cdt.insert (AsidPool frame base) x v`,
   `set_asid_table i frame`) refines `setThreadState .restart` + `performAsidControlInvocation (.makePool ...)`,
   preserving `JAtZAX` at `Z' = { Z with Pp := insert frame Z.Pp, G := G' }`, `TreeA` on `OS`, and `CarryA`,
-  using `ObjNamedA.disjoint_of_childless` (every retained `JointObjectA Z H` misses `[frame, frame + 4096)`).
+  using `ObjAllocA.disjoint_of_drop` (every retained `JointObjectA Z H` misses `[frame, frame + 4096)`: `ObjAllocA` at the
+  parent and the [J] dead-object drop `DeadDrop4KA`, Architect 21:51Z D1).
 * **`decInv_asidControl_all_jA`**: full `Cap::AsidControl` top at `syscall.decode_invocation` against
   `fl4ArchDecodeInvocation` on `ArchTopPostA` (both `ARMASIDControlMakePool` and illegal labels).
 
-No new named premise. No existing statement changed.
+Named premise (Architect 21:51Z D1, statement change): `hD` **[J] `DeadDrop4KA`** in `makePool_perform_jA` and
+`decInv_asidControl_all_jA` (the dead objects of the childless parent untyped dropped, as spec `deleteObjects`;
+producer the Untyped line's `UtDropA`), replacing `ObjNamedA.disjoint_of_childless`.
 -/
 import Fl4ProofsA64.P3.VsMakePoolA
 import Fl4ProofsA64.P3.FrReplyA
@@ -1001,7 +1004,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     (hnc : cdt.ensure_no_children st s (cslotAddrA parent) = ok (core.result.Result.Ok ()))
     (hcd : capA st s (cslotAddrA dest) = .Null)
     (hi : i.val < 128) (hfree : L.mem s (atAF (L.ksb s) i) = 0#u64)
-    (hbase : base.val = i.val * 512) :
+    (hbase : base.val = i.val * 512) (hD : DeadDrop4KA Z H frame fi) :
     (do
       let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
       let s2 ← obj.Slot.set_cap st (cslotAddrA parent) s1 (.Untyped frame 12#u64 4096#u64 false)
@@ -1050,8 +1053,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     intro h; rw [h] at hpos; simp at hpos
   have hdisj : ∀ p bytes, JointObjectA Z H p bytes → p.val + bytes ≤ frame.val ∨ frame.val + 4096 ≤ p.val :=
     fun p bytes hp => by
-      have h := E.objNamed.disjoint_of_childless hO hTr hRev hpO hcp hnc hp
-      simpa using h
+      exact E.objAlloc.disjoint_of_drop hpO hcp hD hp
   -- Step 1: `sched.set_thread_state TS_RESTART`
   obtain ⟨Rp, Nt, extra, sp, hPpl⟩ := RS.pl
   obtain ⟨xT, hkT, hst, hset, E1, -, hOS1, -, -⟩ := E.restartA hPpl RS.sym RS.run RS.cur RS.vs RS.vc
@@ -2441,6 +2443,8 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
     (hTr : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
+    (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
+      cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
     (lbl length buf : U64) (cte : Fl4SpecA64.CslotPtr)
     (block call cd fp calling : Bool) (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (args : List U64) (xSlot : Fl4SpecA64.CapRef) (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
@@ -2665,6 +2669,7 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
                   step as ⟨w, hw⟩; apply UScalar.eq_of_val_eq; simpa [U64.size, U64.numBits] using hw
                 simp only [lift, bind_ok, eq_of_spec_fd hsh12]
                 have hperf := makePool_perform_jA E RS hT hYAs hTr hnul hcO hAp hAd hcu' hncOk hdn hiLt (hiZ hiLt) hbaseVal
+                  (hD _ ptr fi hcu' hncOk)
                 refine WP.spec_mono hperf fun res ⟨σ1, hset, σ', rv, hp, Z', hresEq, _, hJ', hT', hC'⟩ => ?_
                 rcases res with ⟨r, s', a'⟩
                 rcases hresEq with ⟨rfl, rfl, rfl⟩

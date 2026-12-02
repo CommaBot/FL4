@@ -593,12 +593,11 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
   ptH := w1_ptHA
   tabInj := (w1_specVsA (kb := kb) (now := now) (mt := mt) (sl := sl) hL).tabInj
   poolOff := PoolOff.bootG (w1H_ok P) (w1_bootTab P)
-  objNamed := by
-    intro p bytes hp
-    apply Or.inr
-    intro u hu q b i d hc
+  objAlloc := by
+    intro p bytes hp u hu q b i d hc
     obtain ⟨_, rfl, rfl, _, _⟩ := w1_ut P hu hc
     rw [vUT]
+    refine Or.imp_right Or.inl ?_
     rcases hp with ⟨rfl, hp | hp | hp | hp | rfl⟩ | ⟨rfl, hp | hp⟩ | ⟨kind, hk, rfl⟩ | ⟨k, hk, rfl⟩
     · left; have h : p.val = PLb := hp; rw [h]; norm_num
     · left; rcases w1Tb_val hp with h | h | h | h <;> rw [h] <;> norm_num
@@ -617,6 +616,10 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     · have h20 : (20#u64 : U64).val = 20 := rfl
       rw [h20]
       simpa using w1H_offUT P hk
+  idleAnchor := by
+    intro u hu q b i d hc
+    obtain ⟨_, rfl, rfl, _, _⟩ := w1_ut P hu hc
+    rw [vUT, fl4Ptr_idleSc]; left; norm_num
   vsVc := fun _ _ ⟨v, hv, _⟩ => Set.notMem_empty v hv
 
 end

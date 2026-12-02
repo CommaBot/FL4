@@ -85,9 +85,11 @@ theorem boot_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (P : BootLay
   ptH := fun _ h => by rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
   tabInj := (boot_specVsA (kb := kb) (now := now) (mt := mt) (bootLayA_of P hsc)).tabInj
   poolOff := PoolOff.boot (boot_asZero P)
-  objNamed := by
-    intro p bytes _
-    apply Or.inr
+  objAlloc := by
+    intro p bytes _ u hu q b i d hc
+    rw [Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_null P u hu] at hc
+    cases hc
+  idleAnchor := by
     intro u hu q b i d hc
     rw [Fl4ProofsA64.P1.W7.R.ST.BootWit.boot_null P u hu] at hc
     cases hc

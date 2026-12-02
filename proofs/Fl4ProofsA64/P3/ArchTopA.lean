@@ -13,7 +13,8 @@ Covers the 7 VSpace / ASID / Frame cap kinds (`IsArchVsCapA`):
 * `Cap::HighVSpace` (all labels `IllegalOperation`): `decInv_highVspace_jA`
 
 `Cap::Vcpu` stays out of S3 (excluded from `IsArchVsCapA`).
-No named premise. New module; no existing statement changed.
+Named premise (Architect 21:51Z D1): `hD` **[J] `DeadDrop4KA`** for a childless 4 KiB untyped (label 58's dead-object
+drop, producer the Untyped line's `UtDropA`), passed to `decInv_asidControl_all_jA`.
 -/
 import Fl4ProofsA64.P3.VsFlushA
 import Fl4ProofsA64.P3.ExtMapPtA
@@ -116,6 +117,8 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (hTr : TreeA st OS Z.G.chains Z.G.par s)
     (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
+    (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
+      cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte) (hos : cslotAddrA cte ∈ OS)
     (cap : capability.Cap) (harch : IsArchVsCapA cap)
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = cap)
@@ -166,7 +169,7 @@ theorem decInv_arch_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       fun _ h => ArchDecTopPostA.of_archTopA (ArchTopPostA.of_vsTopA h)
   | AsidControl =>
     exact WP.spec_mono
-      (decInv_asidControl_all_jA ar E RS hT hYAs hTr hnul hcO lbl length buf cte block call cd fpb
+      (decInv_asidControl_all_jA ar E RS hT hYAs hTr hnul hcO hD lbl length buf cte block call cd fpb
         call ex args xSlot exs hlen hargs hex)
       fun _ h => ArchDecTopPostA.of_archTopA h
   | Ept ptr lvl mp asid va =>
