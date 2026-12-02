@@ -4,7 +4,8 @@ at A64-Boot's post-`create_root_task` witness `w1`** (`P1/BootW1`: the store `bs
 mt sl uw`, memory `w1M`, under `BootLay1`). The x86 counterpart is `JBoot`'s CSpace / CDT part of `w1`.
 
 * **`w1ThA kb ib nc`** (the typed heap at `w1`): `w0`'s (`bootThA`: the idle TCBs, the IRQ node's one-slot CNodes),
-  with the root CNode at `RR = PPTR_BASE + 2^40` (`cnode 13`, 8192 slots, `init_root_cnode`) and the root TCB at `RT`.
+  with the root CNode at `RR = PPTR_BASE + 2^40` (`cnode 13`, 8192 slots, `init_root_cnode`), the root TCB at `RT` and the root IPC-buffer frame at `IPb`
+  (`.other 4096`, the object `IpcSchedPlacementA.buffer` needs).
 * **`rootCsA nc`** (the spec root CNode's contents): slot `idx` holds `absCapA (capOf nc (blvA idx))`, A64-Boot's
   `capOf` (the fixed slots, the `SchedControl` caps, the three page tables, the 33 frames, the image frame, the RAM
   untyped); **`rtCapA i`** (the root TCB's seven caps: `CTABLE` / `VTABLE` / `BUFFER` as `init_root_thread`
@@ -53,7 +54,8 @@ local notation "wa" => core.num.U64.wrapping_add
 open Classical in
 /-- **The typed heap at `w1`** (module docstring). -/
 def w1ThA (kb ib : U64) (nc : Nat) : TypedHeapA := fun p =>
-  if p = bwv RRb then some (.cnode 13) else if p = bwv RTb then some .tcb else bootThA kb ib nc p
+  if p = bwv RRb then some (.cnode 13) else if p = bwv RTb then some .tcb else
+  if p = bwv IPb then some (.other 4096) else bootThA kb ib nc p
 
 /-- **The spec root CNode's contents** (module docstring). -/
 def rootCsA (nc : Nat) : Fl4SpecA64.CnodeContents := fun idx =>
@@ -185,12 +187,14 @@ section heap
 variable {kb ib : U64} {nc : Nat}
 
 theorem w1ThA_cases {p : U64} {k : ObjKindA} (h : w1ThA kb ib nc p = some k) :
-    (p = bwv RRb ∧ k = .cnode 13) ∨ (p = bwv RTb ∧ k = .tcb) ∨ bootThA kb ib nc p = some k := by
+    (p = bwv RRb ∧ k = .cnode 13) ∨ (p = bwv RTb ∧ k = .tcb) ∨ (p = bwv IPb ∧ k = .other 4096) ∨
+      bootThA kb ib nc p = some k := by
   unfold w1ThA at h
-  split_ifs at h with h1 h2
+  split_ifs at h with h1 h2 h3
   · cases h; exact Or.inl ⟨h1, rfl⟩
   · cases h; exact Or.inr (Or.inl ⟨h2, rfl⟩)
-  · exact Or.inr (Or.inr h)
+  · cases h; exact Or.inr (Or.inr (Or.inl ⟨h3, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr h))
 
 theorem rt_ne_rrA : bwv RTb ≠ bwv RRb := fun e => by
   have := congrArg UScalar.val e; rw [vRT, vRR] at this; omega
@@ -200,9 +204,19 @@ theorem w1ThA_rr : w1ThA kb ib nc (bwv RRb) = some (.cnode 13) := by unfold w1Th
 theorem w1ThA_rt : w1ThA kb ib nc (bwv RTb) = some .tcb := by
   unfold w1ThA; rw [if_neg rt_ne_rrA, if_pos rfl]
 
+theorem ip_ne_rrA : bwv IPb ≠ bwv RRb := fun e => by
+  have := congrArg UScalar.val e; rw [vIP, vRR] at this; omega
+
+theorem ip_ne_rtA : bwv IPb ≠ bwv RTb := fun e => by
+  have := congrArg UScalar.val e; rw [vIP, vRT] at this; omega
+
+theorem w1ThA_ip : w1ThA kb ib nc (bwv IPb) = some (.other 4096) := by
+  unfold w1ThA; rw [if_neg ip_ne_rrA, if_neg ip_ne_rtA, if_pos rfl]
+
 theorem w1ThA_old {p : U64} (h : p.val < RRb) : w1ThA kb ib nc p = bootThA kb ib nc p := by
   unfold w1ThA
-  rw [if_neg (fun e => by rw [e, vRR] at h; omega), if_neg (fun e => by rw [e, vRT] at h; omega)]
+  rw [if_neg (fun e => by rw [e, vRR] at h; omega), if_neg (fun e => by rw [e, vRT] at h; omega),
+    if_neg (fun e => by rw [e, vIP] at h; omega)]
 
 theorem sp_ne_rrA {p : U64} (h : p.val ≠ RRb) : specPtr p ≠ specPtr (bwv RRb) := fun e => by
   have := congrArg UScalar.val (specPtr_inj e); rw [vRR] at this; exact h this
@@ -222,23 +236,25 @@ theorem w1OS_eqA : {a | IsSlotA (w1ThA kb ib nc) a} = w1OS kb ib nc := by
   ext x
   constructor
   · rintro ⟨p, ⟨r, hr, i, hi, rfl⟩ | ⟨ht, i, hi, rfl⟩⟩
-    · rcases w1ThA_cases hr with ⟨rfl, e⟩ | ⟨-, e⟩ | hb
+    · rcases w1ThA_cases hr with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hb
       · obtain rfl : r = 13 := ObjKindA.cnode.inj e
         norm_num at hi
         refine Or.inr ⟨i, hi, ?_⟩
         rw [slotAddrA_valN (by rw [vRR]; omega), vRR]
       · cases e
+      · cases e
       · have hm : slotAddrA (specPtr p) (BitVec.ofNat 64 i) ∈ {a | IsSlotA (bootThA kb ib nc) a} :=
           ⟨p, Or.inl ⟨r, hb, i, hi, rfl⟩⟩
         rw [bootOS_eq hL hK] at hm
         exact Or.inl (Or.inl hm)
-    · rcases w1ThA_cases ht with ⟨-, e⟩ | ⟨rfl, -⟩ | hb
+    · rcases w1ThA_cases ht with ⟨-, e⟩ | ⟨rfl, -⟩ | ⟨-, e⟩ | hb
       · cases e
       · unfold tcbSlotsA at hi
         refine Or.inl (Or.inr ⟨bwv i, by rw [bwv_val (n := i) (by omega)]; exact hi, ?_⟩)
         apply UScalar.eq_of_val_eq
         rw [slotAddrA_val (by rw [vRT]; omega), slotIdx_val (by rw [vRT]; norm_num)
           (by rw [bwv_val (n := i) (by omega)]; exact hi), bwv_val (n := i) (by omega), vRT]
+      · cases e
       · have hm : slotAddrA (specPtr p) (BitVec.ofNat 64 i) ∈ {a | IsSlotA (bootThA kb ib nc) a} :=
           ⟨p, Or.inr ⟨hb, i, hi, rfl⟩⟩
         rw [bootOS_eq hL hK] at hm
@@ -266,6 +282,8 @@ theorem w1_placeA : PlaceA (w1ThA kb ib nc) kb := by
     boot_place hL (bootWordsA_w0 (r := 0#u64) (now := 0#u64) (mt := 0#u64) P.w0 hL.scOff hK.scOff)
   have s18 : (ObjKindA.cnode 13).size = 262144 := rfl
   have s12 : ObjKindA.tcb.size = 4096 := rfl
+  have sip : (ObjKindA.other 4096).size = 4096 := rfl
+  have r3 := vIP
   have r1 := vRR
   have r2 := vRT
   have hf : ksSizeA = 788736 := rfl
@@ -273,35 +291,36 @@ theorem w1_placeA : PlaceA (w1ThA kb ib nc) kb := by
   have k2 := hK.fit
   refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_,
     fun p k h => ?_⟩
-  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
     · rw [s18, r1]
     · rw [s12, r2]
+    · rw [sip, r3]
     · exact hB.align p k hb
-  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
     · rw [s18, r1]; norm_num
     · rw [s12, r2]; norm_num
+    · rw [sip, r3]; norm_num
     · exact hB.fit p k hb
-  · rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hp' <;>
-      rcases w1ThA_cases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hq'
-    · exact absurd rfl hne
+  · rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hp' <;>
+      rcases w1ThA_cases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hq'
+    all_goals first
+      | exact absurd rfl hne
+      | omega
+      | exact hB.apart p q kp kq hp' hq' hne
+      | (have := bootTh_ltA hL hK P hq'; omega)
+      | (have := bootTh_ltA hL hK P hp'; omega)
+  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
     · omega
-    · have := bootTh_ltA hL hK P hq'; omega
-    · omega
-    · exact absurd rfl hne
-    · have := bootTh_ltA hL hK P hq'; omega
-    · have := bootTh_ltA hL hK P hp'; omega
-    · have := bootTh_ltA hL hK P hp'; omega
-    · exact hB.apart p q kp kq hp' hq' hne
-  · rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
     · omega
     · omega
     · exact hB.ks p k hb hn
   · rw [w1ThA_old (by rw [irqSlotA_val hK.fit hi]; omega)]
     exact hB.irq i hi
   · have h0 : (0#u64 : U64).val = 0 := rfl
-    rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
+    rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb
     · intro e; have := congrArg UScalar.val e; rw [r1, h0] at this; omega
     · intro e; have := congrArg UScalar.val e; rw [r2, h0] at this; omega
+    · intro e; have := congrArg UScalar.val e; rw [r3, h0] at this; omega
     · exact hB.nz p k hb
 
 end heap
@@ -390,12 +409,13 @@ theorem w1_nullBootA {y : U64} (hy : IsSlotA (bootThA kb ib nc) y) :
 theorem w1_stateRelA (C : W1CsA kb ib nc σ) :
     StateRelA (w1ThA kb ib nc) (w1M kb ib nc r now mt sl uw) σ where
   cnode p r' h := by
-    rcases w1ThA_cases h with ⟨rfl, e⟩ | ⟨-, e⟩ | hb
+    rcases w1ThA_cases h with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hb
     · obtain rfl : r' = 13 := ObjKindA.cnode.inj e
       refine ⟨_, C.cn, rootCsA_wf nc, fun idx hl => ?_⟩
       obtain ⟨-, -, hc⟩ := rr_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
       refine ⟨absCapA (capOf nc (blvA idx)), by simp [rootCsA, hl], ?_⟩
       rw [hc]; exact CapRelA.of_abs (capOf_wfA nc _) rfl
+    · cases e
     · cases e
     · rcases bootTh_loc hL hK hb with ⟨-, -, -, -, e, -⟩ | ⟨hn, -, -, -, e, -⟩
       · cases e
@@ -406,11 +426,12 @@ theorem w1_stateRelA (C : W1CsA kb ib nc σ) :
         rw [slotAddrA_nil, w1_nullBootA hL hK P ⟨p, Or.inl ⟨0, hb, 0, by norm_num, (slotAddrA_zero p).symm⟩⟩]
         exact CapRelA.null
   tcb t h := by
-    rcases w1ThA_cases h with ⟨-, e⟩ | ⟨rfl, -⟩ | hb
+    rcases w1ThA_cases h with ⟨-, e⟩ | ⟨rfl, -⟩ | ⟨-, e⟩ | hb
     · cases e
     · obtain ⟨x, hx, hs⟩ := C.rt
       refine ⟨x, hx, fun i hi => ⟨_, hs i hi, ?_⟩⟩
       rw [rt_capA P hi]; exact CapRelA.of_abs (rtCapA_wf i) rfl
+    · cases e
     · obtain ⟨c, hc, rfl⟩ := bootThA_tcb hL hK hb
       obtain ⟨x, hx, hs⟩ := C.idle c hc
       refine ⟨x, hx, fun i hi => ⟨_, hs i hi, ?_⟩⟩
@@ -426,7 +447,7 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
     subst e1
     rw [C.orig]
     show w1OrigA nc (specPtr p, idx) = revA (w1M kb ib nc r now mt sl uw) (slotAddrA (specPtr p) (Fl4SpecA64.ofBl idx))
-    rcases w1ThA_cases hcn with ⟨rfl, e⟩ | ⟨-, e⟩ | hb
+    rcases w1ThA_cases hcn with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hb
     · have hl : idx.length = 13 := ObjKindA.cnode.inj e
       obtain ⟨hj, ha, -⟩ := rr_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
       have e3 : w1M kb ib nc r now mt sl uw (wa (rs (blvA idx)) 24#u64) = mdbR nc (blvA idx) 24 :=
@@ -435,6 +456,7 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
       unfold revA
       rw [e3, mdbR_revA]
       simp [w1OrigA, hl]
+    · cases e
     · cases e
     · have hv := cn_slotV hB hb rfl
       have hm : slotAddrA (specPtr p) (Fl4SpecA64.ofBl idx) ∈ bootOS kb ib nc :=
@@ -451,7 +473,7 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
     have hi7 := hi
     unfold tcbSlotsA at hi7
     rw [ofBl_tcbIdx i (by omega)]
-    rcases w1ThA_cases ht with ⟨-, e⟩ | ⟨rfl, -⟩ | hb
+    rcases w1ThA_cases ht with ⟨-, e⟩ | ⟨rfl, -⟩ | ⟨-, e⟩ | hb
     · cases e
     · have e3 : w1M kb ib nc r now mt sl uw (wa (slotIdx (bwv RTb) (bwv i)) 24#u64) =
           rtW ib ((bwv i).val * 32 + 24) :=
@@ -461,6 +483,7 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
       unfold revA
       rw [e3]
       simp [w1OrigA, sp_ne_rrA (p := bwv RTb) (by rw [vRT]; omega)]
+    · cases e
     · have hm : slotAddrA (specPtr p) (BitVec.ofNat 64 i) ∈ bootOS kb ib nc :=
         w1_bootOSA hL hK P ⟨p, Or.inr ⟨hb, i, hi, rfl⟩⟩
       have hlt := bootTh_ltA hL hK P hb

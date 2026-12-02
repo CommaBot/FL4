@@ -84,11 +84,13 @@ theorem tabOff_w1A {p : U64} (hp : p ∈ w1Tb) : TabOffA (L := bL) (w1ZA kb ib n
     | slot y w hy hw =>
       obtain ⟨q, k, j, hq, hs, hyv, htj⟩ := slotW_valA (w1_placeA hL hK P) hy
       have hy32 : y.val + 32 ≤ VSb ∨ (VSb + 4096 ≤ y.val ∧ y.val + 32 ≤ L1b) := by
-        rcases w1ThA_cases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb0
+        rcases w1ThA_cases hq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hb0
         · rw [show (ObjKindA.cnode 13).size = 262144 from rfl] at hs
           rw [vRR] at hyv; left; omega
         · have := htj rfl
           rw [vRT] at hyv; right; omega
+        · rw [show (ObjKindA.other 4096).size = 4096 from rfl] at hs
+          rw [vIP] at hyv; right; omega
         · have := (bootTh_ltA hL hK P hb0).1; left; omega
       have e8 : (8#u64 : U64).val = 8 := rfl
       have e16 : (16#u64 : U64).val = 16 := rfl
@@ -146,9 +148,10 @@ theorem tabOff_w1A {p : U64} (hp : p ∈ w1Tb) : TabOffA (L := bL) (w1ZA kb ib n
       ⟨q', hq', rfl⟩ | ⟨q', hq', -⟩ | ⟨q', hq', -⟩
     · have he := hpq q' e
       obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hth
-      rcases w1ThA_cases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ | hb0
+      rcases w1ThA_cases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | hb0
       · rw [vRR] at he; rcases hpv with h | h | h | h <;> omega
       · rw [vRT] at he; rcases hpv with h | h | h | h <;> omega
+      · rw [vIP] at he; rcases hpv with h | h | h | h <;> omega
       · have := (bootTh_ltA hL hK P hb0).1; rcases hpv with h | h | h | h <;> omega
     · have he := hpq t e
       rcases w1H_tcbs P ht with ⟨c, hc, e'⟩ | e' <;> rcases hpv with h | h | h | h <;> omega

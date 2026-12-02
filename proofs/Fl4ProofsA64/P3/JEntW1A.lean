@@ -309,9 +309,10 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
   thT t := by
     constructor
     · intro h
-      rcases w1ThA_cases h with ⟨-, e⟩ | ⟨rfl, -⟩ | hb
+      rcases w1ThA_cases h with ⟨-, e⟩ | ⟨rfl, -⟩ | ⟨-, e⟩ | hb
       · cases e
       · exact w1_rtT
+      · cases e
       · obtain ⟨c, hc, rfl⟩ := bootThA_tcb hL hK hb
         exact idleT_in hL P hc
     · intro h
@@ -342,7 +343,8 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
         cases e : w1ThA kb ib nc p with
         | none => exact absurd e hp
         | some k => exact ⟨k, rfl⟩
-      rcases w1ThA_cases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ | hb
+      rcases w1ThA_cases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | hb
+      · exact sp_ne_scA (by norm_num) (by norm_num)
       · exact sp_ne_scA (by norm_num) (by norm_num)
       · exact sp_ne_scA (by norm_num) (by norm_num)
       · rcases bootTh_loc hL hK hb with ⟨c, hc, rfl, -⟩ | ⟨hn, -⟩
@@ -607,9 +609,10 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     · exact (Set.notMem_empty p hp).elim
     · exact (Set.notMem_empty p hp).elim
     · left
-      rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hOld
+      rcases w1ThA_cases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | hOld
       · rw [vRR]; norm_num [ObjKindA.size]
       · rw [vRT]; norm_num [ObjKindA.size]
+      · rw [vIP]; norm_num [ObjKindA.size]
       · rcases bootTh_loc hL hK hOld with ⟨c, hc, _, hv, _, hn⟩ | ⟨_, i, hi, hv, _, hn⟩
         · rw [hv, hn]; have ht := P.ibR; omega
         · rw [hv, hn]; have ht := P.kbR; omega

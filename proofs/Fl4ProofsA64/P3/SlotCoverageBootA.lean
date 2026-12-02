@@ -65,7 +65,8 @@ private theorem w1SlotHeapCovA_at {kb ib now mt sl : U64} {nc : Nat} (hL : BootL
   · cases h
     exact ⟨by intros; contradiction, by intros; contradiction⟩
   · rw [w1ThA, if_neg (fun e => hrr (congrArg UScalar.val e |>.trans vRR)),
-      if_neg (fun e => hrt (congrArg UScalar.val e |>.trans vRT))]
+      if_neg (fun e => hrt (congrArg UScalar.val e |>.trans vRT)),
+      if_neg (fun e => hframe (Or.inr (Or.inl ((congrArg UScalar.val e).trans vIP))))]
     exact bootSlotHeapCovA_at hL hK h
 
 theorem w1_slotHeapCovA {kb ib now mt sl : U64} {nc : Nat} (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :

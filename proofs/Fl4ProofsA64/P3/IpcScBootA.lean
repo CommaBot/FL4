@@ -303,13 +303,14 @@ private theorem w1BootScPlacedA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) (h
       rw [idleSA_val hL hi] at lo up
       refine ⟨?_, hKsb⟩
       intro p k hp
-      rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | h
+      rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | h
       · exact Or.inl (by rw [vRR]; omega)
       · exact Or.inl (by rw [vRT]; omega)
+      · exact Or.inl (by rw [vIP]; omega)
       · exact hOld p k h
     · refine ⟨?_, Or.inr (by unfold ksSizeA; omega)⟩
       intro p k hp
-      rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | h
+      rcases w1ThA_cases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | h
       · right
         rw [vRR]
         change RRb + 262144 ≤ _
@@ -317,6 +318,10 @@ private theorem w1BootScPlacedA (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) (h
       · right
         rw [vRT]
         change RTb + 4096 ≤ _
+        omega
+      · right
+        rw [vIP]
+        change IPb + 4096 ≤ _
         omega
       · right
         rcases bootTh_loc hL hK h with ⟨j, hj, _, hv, _, hs⟩ | ⟨_, q, hq, hv, _, hs⟩
