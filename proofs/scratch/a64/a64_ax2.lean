@@ -504,6 +504,7 @@ import Fl4ProofsA64.P1.S1aR2SlotUnique
 import Fl4ProofsA64.P1.S1aR2FrameBacking
 import Fl4ProofsA64.P1.S1aR2FrameMapPost
 import Fl4ProofsA64.P1.S1aR2FrameUnmapPost
+import Fl4ProofsA64.P1.S1aR2AccessPost
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7316,3 +7317,15 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapExactEffect
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofFrameUnmap
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameUnmapExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_test_and_clear_accessed.exactWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.mask
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAccessMaskStage1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aAccessMaskStage2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.zero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.leaf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.pool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.raw
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.backing
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAccessWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.accessExactR2

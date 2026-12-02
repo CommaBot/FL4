@@ -976,3 +976,15 @@ Fl4ProofsA64.P1.W7.R.ST.S1aFrameUnmap
 Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapExactEffect
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofFrameUnmap
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameUnmapExactR2
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_test_and_clear_accessed.exactWrite
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.mask
+Fl4ProofsA64.P1.W7.R.ST.s1aAccessMaskStage1
+Fl4ProofsA64.P1.W7.R.ST.s1aAccessMaskStage2
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.zero
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.leaf
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.pool
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.raw
+Fl4ProofsA64.P1.W7.R.ST.S1aAccessWrite.backing
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAccessWrite
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.accessExactR2
