@@ -14,13 +14,13 @@ a thread** (closes `P3/EpRecvTopA`'s two scope limits; x86 `P3/XTopJointRecvIpcB
 * The bound notification: none, or not active with `maybe_return_sc` a no-op when blocking (**`BndOKA`**:
   `maybe_return_noopA` / `maybeReturnSc_noopA`, x86 `maybe_return_noop` / `maybeReturnSc_noop`), then the dispatch
   (**`rcv_body_sendA`**, **`rcv_body_waitA`**); or active: `complete_signal` (**`rcv_body_completeA`**, via
-  NtfnBlockA's `complete_signal_of` on `SR` := `EpStateRel ∧ SR`; the endpoint relation across the badge-register and
-  notification-state writes by `rsPre_epRelA`).
+  NtfnBlockA's `complete_signal_of_frame`; the endpoint relation across the badge-register and notification-state
+  writes by `rsPre_epRelA` and across the scheduler tail by the caller's frame proof).
 * **`receive_ipc_relA`**: `take_reply` then any body related at the state after it (no cancel: the entry state;
   cancel: `cancel_ipc`'s single outcome with `NtfnStateRel ∧ EpStateRel ∧ SR`), against l4v `receive_ipc`.
 
 Interfaces (composition, no named premise): `SchedHypsA` / `SchedOpsA` / `SchedOpsEA` for `cancel_ipc_rel`; for
-`complete_signal`, `SchedOpsA` at the relation `EpStateRel ∧ SR` (the endpoint relation and the rest). Case selectors: `CancelOKA`, `BndOKA` (the
+`complete_signal`, a local proof that the scheduler tail preserves the endpoint relation. Case selectors: `CancelOKA`, `BndOKA` (the
 `maybe_return_sc` no-op, read on both sides: the TCB's SC word is `SR`'s), the active receive's `hNQ` / `hRun` / `hon`
 / `hdl` (NtfnBlockA's). **Stop-first (not covered):** `maybe_return_sc` that returns the notification's SC (the
 receiver's SC is the notification's): `SchedOpsA.returnSc` is stated after a block (`BlockStep`: the thread not
@@ -440,10 +440,11 @@ theorem rsPre_epRelA (hP : IPlacedA N T E R Bf) {s : S} {σ : Fl4SpecA64.State U
   exact hR1.frameX hP.e (fun b hb hkp => hW.2.2 b hb fun e => (ek_ntfn hP hn (xs := []) (by simp) hkp).2.2 e)
     (ekview_updN hk1 _)
 
-/-- **`complete_signal` of an active bound notification on the endpoint relation** (NtfnBlockA's
-`complete_signal_of` at `SR` := `EpStateRel ∧ SR`; `SchedOpsA` at that relation, `SchedHypsA` at `SR`). -/
+/-- The active bound notification's `complete_signal` with a caller-local endpoint frame. -/
 theorem complete_signal_relA (hH : SchedHypsA st N T SR)
-    (hOC : SchedOpsA st ar N T (fun s σ => EpStateRel T E R Bf (L.mem s) σ ∧ SR s σ) DL) (hP : IPlacedA N T E R Bf)
+    (hO : SchedOpsA st ar N T SR DL)
+    (tail : CompleteTailFrameA st ar N T SR DL (fun s σ => EpStateRel T E R Bf (L.mem s) σ))
+    (hP : IPlacedA N T E R Bf)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hRN : NtfnStateRel N T (L.mem s) σ)
     (hRE : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N)
     {x : Fl4SpecA64.Notification} (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge}
@@ -455,16 +456,17 @@ theorem complete_signal_relA (hH : SchedHypsA st N T SR)
   obtain ⟨xt, hkt, -⟩ := hRN.tcb t ht
   obtain ⟨-, -, -, hW, hS⟩ := recv_active_prefix (st := st) hP.n hRN ht hn hk hact hkt
   have hnt : specPtr n ≠ specPtr t := by intro e; rw [e, hkt] at hk; cases hk
-  refine WP.spec_mono (complete_signal_of (SR := fun s σ => EpStateRel T E R Bf (L.mem s) σ ∧ SR s σ) hOC hP.n s a σ
-    hRN ⟨hRE, hSR⟩ ht hn hk hact hkt hNQ hRun hon hdl
-    ⟨rsPre_epRelA hP hRN hRE ht hn hk hact hkt,
-      hH.stable _ _ _ _ hSR hW hS (NoBlockE.recvPrefix hkt hnt _ _ _)⟩) ?_
+  refine WP.spec_mono (complete_signal_of_frame hO tail hP.n s a σ hRN hSR ht hn hk hact hkt hNQ hRun hon hdl
+    (hH.stable _ _ _ _ hSR hW hS (NoBlockE.recvPrefix hkt hnt _ _ _))
+    (rsPre_epRelA hP hRN hRE ht hn hk hact hkt)) ?_
   rintro r ⟨h1, σ', h2, -, h3, h4⟩
-  exact ⟨h1, σ', h2, h3, h4⟩
+  exact ⟨h1, σ', h2, h4, h3⟩
 
 /-- **The body with an active bound notification**: `complete_signal` (`complete_signal_relA`). -/
 theorem rcv_body_completeA (hH : SchedHypsA st N T SR)
-    (hOC : SchedOpsA st ar N T (fun s σ => EpStateRel T E R Bf (L.mem s) σ ∧ SR s σ) DL) (hP : IPlacedA N T E R Bf)
+    (hO : SchedOpsA st ar N T SR DL)
+    (tail : CompleteTailFrameA st ar N T SR DL (fun s σ => EpStateRel T E R Bf (L.mem s) σ))
+    (hP : IPlacedA N T E R Bf)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hRN : NtfnStateRel N T (L.mem s) σ)
     (hRE : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb}
     (hkt : σ.kheap (specPtr t) = some (.tcb xt)) {n : U64} (hn : n ∈ N)
@@ -478,7 +480,7 @@ theorem rcv_body_completeA (hH : SchedHypsA st N T SR)
   obtain ⟨hn0, hmn⟩ := bound_wordA (hRE.at_tcb ht hkt) hb
   have hsp := specBody_actA hkt hke blk (optRef rv) hb hk hact
   refine WP.spec_mono (rcv_body_actA hn0 hmn (stOf_active (hRN.at_ntfn hn hk).obj hact)
-    (complete_signal_relA hH hOC hP s a σ hRN hRE hSR ht hn hk hact hNQ hRun hon hdl)) ?_
+    (complete_signal_relA hH hO tail hP s a σ hRN hRE hSR ht hn hk hact hNQ hRun hon hdl)) ?_
   intro r hr
   unfold RcvPostA at hr ⊢
   rw [hsp]

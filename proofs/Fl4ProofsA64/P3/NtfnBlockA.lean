@@ -272,20 +272,31 @@ def rsPreσA (σ : Fl4SpecA64.State Unit) (t n : Fl4SpecA64.ObjRef) (xt : Fl4Spe
   updK (updK σ t (.tcb (setReg xt Fl4SpecA64.badge_register b0))) n
     (.notification (Fl4SpecA64.ntfnObjUpdate (fun _ => .idleNtfn) x))
 
-/-- (gen 14) **`complete_signal` on an active notification, from `SR` after the two writes** (`hSR2`): the body of
-`complete_signal_active`, for a relation `SR` that is not `stable` on its own (`receive_ipc`'s bound notification
-takes `SR` := `EpStateRel ∧ SR`, `P3/EpRecvBndA`). -/
-theorem complete_signal_of (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
+/-- An extra caller relation carried through the scheduler tail of `complete_signal`. -/
+abbrev CompleteTailFrameA (st : machine.Store S) (ar : machine.Arch A) [L : LawfulStore st]
+    (N T : Set U64) (SR : S → Fl4SpecA64.State Unit → Prop) (DL : S → U64 → Prop)
+    (Extra : S → Fl4SpecA64.State Unit → Prop) : Prop :=
+  ∀ s a σ t n, NtfnStateRel N T (L.mem s) σ → SR s σ → t ∈ T → n ∈ N →
+    NotQueued σ (specPtr t) →
+    (∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true) →
+    L.mem s (affA t) = L.cpu s → DL s n → Extra s σ →
+    TailRef st N T (fun s σ => SR s σ ∧ Extra s σ) Prod.fst s σ
+      (rustCompleteTail st ar s a t n) (specCompleteTail (specPtr t) (specPtr n))
+
+/-- The active notification completion with a caller relation established after the two prefix writes. -/
+theorem complete_signal_of_frame {Extra : S → Fl4SpecA64.State Unit → Prop}
+    (hO : SchedOpsA st ar N T SR DL) (tail : CompleteTailFrameA st ar N T SR DL Extra) (hP : NPlaced T N)
     (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N) {x : Fl4SpecA64.Notification}
     (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge} (hact : x.ntfnObj = .activeNtfn b0)
     {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hNQ : NotQueued σ (specPtr t)) (hRun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
     (hon : L.mem s (affA t) = L.cpu s) (hdl : DL s n)
-    (hSR2 : SR (rsPreA st s t n) (rsPreσA σ (specPtr t) (specPtr n) xt x b0)) :
+    (hSR2 : SR (rsPreA st s t n) (rsPreσA σ (specPtr t) (specPtr n) xt x b0))
+    (hExtra : Extra (rsPreA st s t n) (rsPreσA σ (specPtr t) (specPtr n) xt x b0)) :
     notification.complete_signal st ar s a n t ⦃ r =>
       ¬ (Fl4SpecA64.completeSignal (specPtr n) (specPtr t) σ).2 ∧ ∃ σ', ((), σ') ∈ (Fl4SpecA64.completeSignal (specPtr n) (specPtr t) σ).1 ∧
-        NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+        NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ∧ Extra r.1 σ' ⦄ := by
   have hx := hR.at_ntfn hn hk
   obtain ⟨e1, e2, hR2, -, -⟩ := recv_active_prefix (st := st) hP hR ht hn hk hact hkt
   have hspec : Fl4SpecA64.completeSignal (Z := Unit) (specPtr n) (specPtr t) σ =
@@ -318,9 +329,32 @@ theorem complete_signal_of (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
   step
   step
   subst_vars
-  refine WP.spec_mono (hO.completeTail _ a _ t n hR2 hSR2 ht hn hNQ2 hRun2 hloc.1 hloc.2) ?_
-  rintro r ⟨hnf, σ', hm, hf, hv, hS'⟩
-  exact ⟨hnf, σ', hm, hR2.frame hP hf hv, hS'⟩
+  refine WP.spec_mono (tail _ a _ t n hR2 hSR2 ht hn hNQ2 hRun2 hloc.1 hloc.2 hExtra) ?_
+  rintro r ⟨hnf, σ', hm, hf, hv, hS', hE'⟩
+  exact ⟨hnf, σ', hm, hR2.frame hP hf hv, hS', hE'⟩
+
+
+/-- The active notification completion with the scheduler relation established after the prefix. -/
+theorem complete_signal_of (hO : SchedOpsA st ar N T SR DL) (hP : NPlaced T N)
+    (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (hR : NtfnStateRel N T (L.mem s) σ) (hSR : SR s σ)
+    {t : U64} (ht : t ∈ T) {n : U64} (hn : n ∈ N) {x : Fl4SpecA64.Notification}
+    (hk : σ.kheap (specPtr n) = some (.notification x)) {b0 : Fl4SpecA64.Badge} (hact : x.ntfnObj = .activeNtfn b0)
+    {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hNQ : NotQueued σ (specPtr t)) (hRun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hon : L.mem s (affA t) = L.cpu s) (hdl : DL s n)
+    (hSR2 : SR (rsPreA st s t n) (rsPreσA σ (specPtr t) (specPtr n) xt x b0)) :
+    notification.complete_signal st ar s a n t ⦃ r =>
+      ¬ (Fl4SpecA64.completeSignal (specPtr n) (specPtr t) σ).2 ∧ ∃ σ', ((), σ') ∈ (Fl4SpecA64.completeSignal (specPtr n) (specPtr t) σ).1 ∧
+        NtfnStateRel N T (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+  have tail : CompleteTailFrameA st ar N T SR DL (fun _ _ => True) := by
+    intro s a σ t n hRN hSR ht hn hNQ hRun hon hdl _
+    refine WP.spec_mono (hO.completeTail s a σ t n hRN hSR ht hn hNQ hRun hon hdl) ?_
+    rintro r ⟨hf, σ', hm, hW, hK, hS'⟩
+    exact ⟨hf, σ', hm, hW, hK, hS', trivial⟩
+  refine WP.spec_mono
+    (complete_signal_of_frame hO tail hP s a σ hR hSR ht hn hk hact hkt hNQ hRun hon hdl hSR2 trivial) ?_
+  rintro r ⟨hf, σ', hm, hRN', hS', _⟩
+  exact ⟨hf, σ', hm, hRN', hS'⟩
 
 /-- **`complete_signal` on an active notification** (bound notification at
 the end of a receive): as the active receive, with `complete_signal`'s
