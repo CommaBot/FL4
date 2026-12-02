@@ -232,19 +232,16 @@ end
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
-/-- **`maybe_return_sched_context` refines `maybe_return_sc`** (module docstring). -/
-theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+/-- SC return for any receiver absent from the release queue. -/
+theorem maybe_return_unqueuedA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ) {t n : U64}
     (ht : t ∈ Z.T) (hN : NtfnScEqA m n (L.mem s) σ)
-    (hnr : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = false) :
+    (hrq : specPtr t ∉ σ.releaseQueue) :
     notification.maybe_return_sched_context st s n t ⦃ s' => ∃ σ' Q',
       Fl4SpecA64.maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ = ({((), σ')}, False) ∧
       SchedSRA st { Z with Q := Q' } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ := by
   obtain ⟨xt, hkt, hsct⟩ := H.sch.tcb t ht
   obtain ⟨z, hkn, hzs⟩ := hN
-  have hrq : specPtr t ∉ σ.releaseQueue := fun hm => by
-    obtain ⟨w, hw, hr⟩ := H.run.2 _ hm
-    rw [hkt] at hw; cases hw; rw [hnr _ hkt] at hr; cases hr
   have hspec : Fl4SpecA64.maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ =
       Fl4Spec.NonDet.when (optScA m (L.mem s (nScSc n)) = optScA m (L.mem s (scA t)) ∧
           optScA m (L.mem s (nScSc n)) ≠ none) (do
@@ -358,6 +355,19 @@ theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → 
     rw [if_neg h0, if_neg hne] at h1
     refine scRenA_eq_of (Option.some.inj h1) (fun hi => H.inv.ntfnIdle _ z hkn ?_)
     rw [hzs]; unfold optScA; rw [if_neg h0, hi]
+
+/-- SC return for a blocked receiver, which cannot belong to the release queue. -/
+theorem maybe_return_localA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (H : SchedSRA st Z m κ s σ) (hst : StEqA Z.T (L.mem s) σ) {t n : U64}
+    (ht : t ∈ Z.T) (hN : NtfnScEqA m n (L.mem s) σ)
+    (hnr : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = false) :
+    notification.maybe_return_sched_context st s n t ⦃ s' => ∃ σ' Q',
+      Fl4SpecA64.maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with Q := Q' } m κ s' σ' ∧ MFrA (st := st) Z m s s' σ σ' ⦄ :=
+  maybe_return_unqueuedA H hst ht hN fun hm => by
+    obtain ⟨x, hx, hr⟩ := H.run.2 _ hm
+    rw [hnr x hx] at hr
+    cases hr
 
 end
 

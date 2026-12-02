@@ -213,6 +213,13 @@ theorem schedContextDonateKeepsUserMemory (sc t : ObjRef) :
     keep_user_memory
   exact fun σ σ' => h σ σ' ()
 
+private theorem maybeReturnKeepsUserMemory (n t : ObjRef) :
+    KeepsUserMemory (maybeReturnSc (Z := Unit) n t) := by
+  have hReschedule := rescheduleKeepsUserMemory
+  unfold maybeReturnSc
+  simp only [getTcbObjRef, getNtfnObjRef, getSkObjRef, threadGet, setTcbObjRef, threadSet]
+  keep_user_memory
+
 end UserMemory
 
 
@@ -525,6 +532,26 @@ theorem epFrameOfMcsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set
     (F : MFrA (st := st) Z m s s' σ σ') (hm : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) :
     FootEq Z.T E R Bf (L.mem s) (L.mem s') ∧ KView σ σ' :=
   ⟨fun b ha hb => F.wr.mem_eq ha (endpFootOffWrite H P hb), endpKView F.keep hm⟩
+
+/-- An unqueued receiver may return its bound notification's SC before endpoint dispatch. -/
+theorem maybeReturnIpcA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64}
+    {Bf : Set (U64 × Word)} {s : S} {σ : State Unit}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf)
+    (PE : EPlaced Z.T E R Bf) (PN : Notif.NPlaced Z.T N) (hc : m.curCore < fl4A64Platform.numNodes)
+    (HN : Notif.NtfnStateRel N Z.T (L.mem s) σ) (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    {n t : U64} (hn : n ∈ N) (ht : t ∈ Z.T) (hq : specPtr t ∉ σ.releaseQueue) :
+    notification.maybe_return_sched_context st s n t ⦃ s' => ∃ σ' Q,
+      maybeReturnSc (Z := Unit) (specPtr n) (specPtr t) σ = ({((), σ')}, False) ∧
+      SchedSRA st { Z with Q := Q } m κ s' σ' ∧
+      Notif.NtfnStateRel N Z.T (L.mem s') σ' ∧ EpStateRel Z.T E R Bf (L.mem s') σ' ∧
+      MFrA (st := st) Z m s s' σ σ' ⦄ := by
+  refine WP.spec_mono (maybe_return_unqueuedA H (endpStateWords HE) ht (notifScWord hn HN H.inv hc) hq) ?_
+  rintro s' ⟨σ', Q, h, H', F⟩
+  have hm := maybeReturnKeepsUserMemory (specPtr n) (specPtr t) σ σ' () (by rw [h]; exact Set.mem_singleton _)
+  have frames := epFrameOfMcsA H.toSchedSRN P F hm
+  have fn : Notif.FootEq N Z.T (L.mem s) (L.mem s') := fun b ha hb =>
+    F.wr.mem_eq ha (notifFootOffWrite H.toSchedSRN P.notification hb)
+  exact ⟨σ', Q, h, H', HN.frame PN fn (notifKView F.keep), HE.frame PE frames.1 frames.2, F⟩
 
 private theorem completeTailFromSched {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : Set U64}
     {s : S} {σ : State Unit} {t n : U64} (H : SchedSRA st Z m κ s σ) (a : A)
