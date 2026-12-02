@@ -850,6 +850,206 @@ theorem dispatchSyscall_refinesA {s : S} {a : A} {σ : State Unit} {invoke pendi
     rw [run_bind_okA destRead]
     exact body
 
+private theorem liftedSingletonA {α : Type} {m : SMonad Unit α} {σ τ : State Unit} {v : α}
+    (h : m σ = ({(v, τ)}, False)) :
+    (NonDetE.liftE (ε := Unit) m).run σ = ({(.ok v, τ)}, False) := by
+  unfold NonDetE.liftE
+  rw [ExceptT.run_lift]
+  change (m >>= fun v => NonDet.pure (Except.ok v : Except Unit α)) σ = _
+  rw [nd_bind_oneSc h]
+  rfl
+
+private theorem budgetSettledA {σ τ : State Unit} {b : Bool} {invoke pending} {call : Syscall}
+    (h : fl4BudgetOk (Z := Unit) σ = ({(b, τ)}, False)) :
+    settleDispatchA pending (fl4SerialSyscallBody invoke call) σ =
+    (if b then settleDispatchA pending (fl4DispatchSyscall invoke call) τ
+     else ({((), τ)}, False)) := by
+  have runs : (fl4SerialSyscallBody invoke call).run σ =
+      (NonDetE.whenE (b = true) (fl4DispatchSyscall invoke call)).run τ := by
+    unfold fl4SerialSyscallBody
+    rw [ExceptT.run_bind]
+    exact nd_bind_oneSc (liftedSingletonA h) _
+  calc
+    _ = settleDispatchA pending (NonDetE.whenE (b = true) (fl4DispatchSyscall invoke call)) τ := by
+      simp only [settleDispatchA, NonDetE.catch, NonDet.bind, runs]
+    _ = _ := by
+      cases b
+      · unfold settleDispatchA NonDetE.catch
+        change (NonDet.pure (Except.ok () : Except Unit Unit) >>= _) τ = _
+        have one : NonDet.pure (Except.ok () : Except Unit Unit) τ = ({(.ok (), τ)}, False) := rfl
+        rw [nd_bind_oneSc one]
+        rfl
+      · rfl
+
+/-- [J] Dispatch occurs at the actual successful budget successor, or
+after the observed fast decline on the same abstract state. Finish
+consumes the body successor even when the budget check declined. -/
+theorem knownSyscallCore_refinesA {s : S} {a : A} {σ : State Unit} {t : U64}
+    (call : Syscall) (fast : Bool) {invoke pending} {Rel Final : S → A → State Unit → Prop}
+    (limit : Nat) (view : State Unit → Fl4TimerView)
+    (hct : sched.cur_thread st s = ok t)
+    {flags : U64} {sPC : S} {τPC : State Unit}
+    (writePC : obj.Tcb.set_reg st t s layout.reg.FAULT_IP
+      (core.num.U64.wrapping_sub (L.mem s (regWA t layout.reg.NEXT_IP)) 4#u64) = ok sPC)
+    (pc : fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False))
+    (readFlags : obj.Tcb.flags st t sPC = ok flags)
+    (untrapped : ¬ ((flags &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) != 0#u64) = true)
+    (budget : syscall.budget_ok st ar sPC a ⦃ r => ∃ τ,
+      fl4BudgetOk (Z := Unit) τPC = ({(r.1, τ)}, False) ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (dispatch : ∀ s' a' τ, Rel s' a' τ →
+      syscall.dispatch_syscall st ar s' a' (syscallNumberA call) ⦃ r =>
+        StepPostA Rel (settleDispatchA pending (fl4DispatchSyscall invoke call)) τ r ⦄)
+    (decline : fast = true → call = .sysReplyRecv → ∀ s' a' τ,
+      syscall.budget_ok st ar sPC a = ok (true, s', a') →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) → Rel s' a' τ →
+      fastpath.reply_recv st ar s' a' ⦃ r => r.1 = false ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (finish : ∀ s' a' τ,
+      ((), τ) ∈ (settleDispatchA pending (fl4SerialSyscallBody invoke call) τPC).1 →
+      Rel s' a' τ → syscall.finish st ar s' a' ⦃ r =>
+        StepPostA Final (fl4Finish limit view) τ r ⦄) :
+    syscall.syscall st ar s a (syscallNumberA call) fast ⦃ r =>
+      r.1 = false ∧ StepPostA Final (fl4SerialSyscallEntry limit view pending invoke call) σ r.2 ⦄ := by
+  have finishAt (s' : S) (a' : A) (τ : State Unit)
+      (mem : ((), τ) ∈ (settleDispatchA pending (fl4SerialSyscallBody invoke call) τPC).1)
+      (rel : Rel s' a' τ) :
+      (do let (ss, aa) ← syscall.finish st ar s' a'
+          ok (false, ss, aa)) ⦃ r =>
+        r.1 = false ∧ StepPostA Final (fl4SerialSyscallEntry limit view pending invoke call) σ r.2 ⦄ := by
+    refine WP.spec_bind (finish s' a' τ mem rel) ?_
+    rintro ⟨ss, aa⟩ ⟨υ, tail, post⟩
+    refine (WP.spec_ok _).2 ⟨rfl, υ, ?_, post⟩
+    unfold fl4SerialSyscallEntry fl4CallSerial
+    rw [nd_gets_bindSc, nd_bind_oneSc pc]
+    exact mem_bindA.2 ⟨((), τ), mem, tail⟩
+  have dispatchAt (s' : S) (a' : A) (τ : State Unit)
+      (b : fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False)) (rel : Rel s' a' τ) :
+      (do let (sd, ad) ← syscall.dispatch_syscall st ar s' a' (syscallNumberA call)
+          let (ss, aa) ← syscall.finish st ar sd ad
+          ok (false, ss, aa)) ⦃ r =>
+        r.1 = false ∧ StepPostA Final (fl4SerialSyscallEntry limit view pending invoke call) σ r.2 ⦄ := by
+    refine WP.spec_bind (dispatch s' a' τ rel) ?_
+    rintro ⟨sd, ad⟩ ⟨υ, mem, rel'⟩
+    refine finishAt sd ad υ ?_ rel'
+    rw [budgetSettledA b]
+    exact mem
+  unfold syscall.syscall
+  rw [hct, bind_ok, tcb_reg_eqA, bind_ok]
+  simp only [lift, bind_ok, writePC, readFlags]
+  have bounds := syscallNumberInRangeA call
+  rw [if_neg untrapped, if_neg bounds.1, if_neg bounds.2]
+  refine WP.spec_bind (withReachedA budget) ?_
+  rintro ⟨go, s', a'⟩ ⟨eq, τ, b, rel⟩
+  cases go
+  · refine finishAt s' a' τ ?_ rel
+    rw [budgetSettledA b]
+    rfl
+  · by_cases hf : fast = true
+    · by_cases hr : call = .sysReplyRecv
+      · have num : syscallNumberA call = fl4_abi.syscall.SysReplyRecv := by rw [hr]; rfl
+        simp only [hf, num, ↓reduceIte]
+        refine WP.spec_bind (decline hf hr s' a' τ eq b rel) ?_
+        rintro ⟨hit, s'', a''⟩ ⟨noHit, rel'⟩
+        change hit = false at noHit
+        subst hit
+        change (do
+          let (sd, ad) ← syscall.dispatch_syscall st ar s'' a'' fl4_abi.syscall.SysReplyRecv
+          let (ss, aa) ← syscall.finish st ar sd ad
+          ok (false, ss, aa)) ⦃ _ ⦄
+        rw [← num]
+        exact dispatchAt s'' a'' τ b rel'
+      · have num : syscallNumberA call ≠ fl4_abi.syscall.SysReplyRecv := fun h =>
+          hr ((syscallNumber_injA call .sysReplyRecv).1 h)
+        simp only [hf, num, ↓reduceIte]
+        exact dispatchAt s' a' τ b rel
+    · simp only [hf, ↓reduceIte]
+      exact dispatchAt s' a' τ b rel
+
+/-- The public syscall wrappers drop the fast-path result. The serial
+hardware dispatcher can use the same core result with the Boolean
+preserved via `syscall.handle_syscall_fast`. -/
+theorem syscallReturn_refinesA {s : S} {a : A} {number : I64} (fast : Bool) {Post : S × A → Prop}
+    (core : syscall.syscall st ar s a number fast ⦃ r => Post r.2 ⦄) :
+    (if fast then syscall.handle_syscall st ar s a number
+      else syscall.handle_syscall_general st ar s a number) ⦃ Post ⦄ := by
+  cases fast <;> simp only [Bool.false_eq_true, ↓reduceIte, syscall.handle_syscall, syscall.handle_syscall_general]
+  all_goals
+    refine WP.spec_bind core ?_
+    rintro ⟨_, s', a'⟩ h
+    exact (WP.spec_ok (s', a')).2 h
+
+/-- [J] With fast paths disabled, the word selected by the caller (raw
+trapped X8 or bit-cast signed X7) reaches the ordinary unknown-syscall
+fault handler. Both budget outcomes use the same finish. -/
+theorem unknownSyscallFault_refinesA {s : S} {a : A} {σ : State Unit} (number : U64)
+    {Rel Final : S → A → State Unit → Prop} (limit : Nat) (view : State Unit → Fl4TimerView)
+    (budget : syscall.budget_ok st ar s a ⦃ r => ∃ τ,
+      fl4BudgetOk (Z := Unit) σ = ({(r.1, τ)}, False) ∧ Rel r.2.1 r.2.2 τ ⦄)
+    (deliver : ∀ s' a' τ, syscall.budget_ok st ar s a = ok (true, s', a') →
+      fl4BudgetOk (Z := Unit) σ = ({(true, τ)}, False) → Rel s' a' τ →
+      (do let t ← sched.cur_thread st s'; faults.handle_fault st ar s' a' t (.UnknownSyscall number)) ⦃ r =>
+        StepPostA Rel (do let t ← NonDet.gets fun k : State Unit => k.curThread
+                          handleFault t (.unknownSyscallException number.bv)) τ r ⦄)
+    (finish : ∀ s' a' τ, ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.unknownSyscallException number.bv) σ).1 →
+      Rel s' a' τ → syscall.finish st ar s' a' ⦃ r => StepPostA Final (fl4Finish limit view) τ r ⦄) :
+    syscall.unknown_syscall_fault st ar s a number false ⦃ r => r.1 = false ∧
+      StepPostA Final (fl4BudgetFault (.unknownSyscallException number.bv) >>= fun _ => fl4Finish limit view) σ r.2 ⦄ := by
+  have close (s' : S) (a' : A) (τ : State Unit)
+      (mem : ((), τ) ∈ (fl4BudgetFault (Z := Unit) (.unknownSyscallException number.bv) σ).1)
+      (related : Rel s' a' τ) :
+      (do let (s'', a'') ← syscall.finish st ar s' a'
+          ok (false, s'', a'')) ⦃ r => r.1 = false ∧
+        StepPostA Final (fl4BudgetFault (.unknownSyscallException number.bv) >>= fun _ => fl4Finish limit view) σ r.2 ⦄ := by
+    refine WP.spec_bind (finish s' a' τ mem related) ?_
+    rintro ⟨s'', a''⟩ ⟨υ, tail, final⟩
+    exact (WP.spec_ok (false, s'', a'')).2 ⟨rfl, υ, mem_bindA.2 ⟨((), τ), mem, tail⟩, final⟩
+  unfold syscall.unknown_syscall_fault
+  refine WP.spec_bind (withReachedA budget) ?_
+  rintro ⟨go, s', a'⟩ ⟨seen, τ, bspec, rel⟩
+  cases go
+  · refine close s' a' τ ?_ rel
+    rw [fl4BudgetFault, nd_bind_oneSc bspec]
+    rfl
+  · change (do let t ← sched.cur_thread st s'
+               let (s'', a'') ← faults.handle_fault st ar s' a' t (.UnknownSyscall number)
+               let (sf, af) ← syscall.finish st ar s'' a''
+               ok (false, sf, af)) ⦃ _ ⦄
+    obtain ⟨r, run, υ, delivered, rRel⟩ := spec_existsA (deliver s' a' τ seen bspec rel)
+    obtain ⟨t, current, fault⟩ := bind_eq_ok run
+    change faults.handle_fault st ar s' a' t (.UnknownSyscall number) = ok r at fault
+    rw [current, bind_ok, fault, bind_ok]
+    obtain ⟨sf, af⟩ := r
+    refine close sf af υ ?_ rRel
+    rw [fl4BudgetFault, nd_bind_oneSc bspec]
+    exact delivered
+
+/-- [J] The saved NextIP is projected from the current TCB. The wrapper
+writes just FaultIP, using modulo-64-bit subtraction of the SVC width. -/
+theorem syscallFaultIP_eqA {s : S} {σ : State Unit} {t : U64} {x : Tcb}
+    (hcur : σ.curThread = specPtr t) (hk : σ.kheap (specPtr t) = some (.tcb x))
+    (next : x.tcbArch.tcbContext.userRegs nextInstructionRegister =
+      (L.mem s (regWA t layout.reg.NEXT_IP)).bv) :
+    let ip := core.num.U64.wrapping_sub (L.mem s (regWA t layout.reg.NEXT_IP)) 4#u64
+    obj.Tcb.set_reg st t s layout.reg.FAULT_IP ip = ok (L.wr s (regA t layout.reg.FAULT_IP) ip) ∧
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ =
+        ({((), updKSc σ (specPtr t) (.tcb (yieldRegA x faultRegister ip.bv)))}, False) := by
+  dsimp only
+  refine ⟨Endp.set_reg_eqA _ _ _ _, ?_⟩
+  rw [hcur, core.num.U64.wrapping_sub_bv_eq, ← next, ← yieldAsUserRegA hk]
+  unfold fl4SyscallFaultIP asUser
+  have get : NonDet.getsThe (getTcb (Z := Unit) (specPtr t)) σ = ({(x, σ)}, False) := by
+    simp [NonDet.getsThe, getTcb, readObject, hk, NonDet.assertOpt]
+    rfl
+  simp only [nd_bind_oneSc get, nd_pure_bindSc]
+  have regs :
+      (NonDet.bind (getRegister nextInstructionRegister) fun n => setRegister faultRegister (n - 4))
+          (archTcbContextGet x.tcbArch) =
+        setRegister faultRegister (x.tcbArch.tcbContext.userRegs nextInstructionRegister - 4)
+          (archTcbContextGet x.tcbArch) := by
+    change (getRegister nextInstructionRegister >>= _) (archTcbContextGet x.tcbArch) = _
+    rw [getRegister, nd_gets_bindSc]
+    rfl
+  rw [regs] <;> rfl
+
 end
 
 end Fl4ProofsA64.P3.OuterEntry

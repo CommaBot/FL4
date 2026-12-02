@@ -237,7 +237,7 @@ theorem fl4PreemptionPath_eq_l4v
 invocation result and finishes once. -/
 def fl4CallSerial (limit : Nat) (timer : State Z → Fl4TimerView)
     (pending : SMonad Z Unit) (body : PMonad Z Unit) : SMonad Z Unit := do
-  let _ ← ExceptT.run <| NonDetE.handleE body (fun _ => withoutPreemption (fl4PreemptionPath pending))
+  NonDetE.catch body fun _ => fl4PreemptionPath pending
   fl4Finish limit timer
 
 /-- The API body has one entry budget check. -/
