@@ -1155,3 +1155,6 @@ import Fl4ProofsA64.P3.TcbInvokeReadLoopsA
 import Fl4ProofsA64.P3.TcbInvokeReadCallA
 import Fl4ProofsA64.P3.TcbInvokeReadDataA
 import Fl4ProofsA64.P3.TcbInvokeReadReplyA
+import Fl4ProofsA64.P3.CnodeFinalA
+import Fl4ProofsA64.P3.CnodeDelInvA
+import Fl4ProofsA64.P3.CnodeDelHookA
