@@ -7457,3 +7457,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.storageWord
 #print axioms Fl4ProofsA64.P1.W7.R.ST.inObjWord
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untypedExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finWIX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEIPAtX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIEAtX
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIEAtX

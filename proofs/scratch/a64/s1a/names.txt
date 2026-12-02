@@ -1107,3 +1107,7 @@ Fl4ProofsA64.P1.W7.R.ST.S1aR2.highWordOwner
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.storageWord
 Fl4ProofsA64.P1.W7.R.ST.inObjWord
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untypedExactR2
+Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finWIX
+Fl4ProofsA64.P1.W7.R.ST.vspace.makePool.finEIPAtX
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode.makePoolLIEAtX
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePoolLIEAtX
