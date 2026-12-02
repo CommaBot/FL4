@@ -1497,3 +1497,5 @@ import Fl4ProofsA64.P3.IpcXferLoopA
 import Fl4ProofsA64.P3.IpcExtraCapTransferDischA
 import Fl4ProofsA64.P3.Stage3PartialSpecA
 import Fl4ProofsA64.P3.Stage3PartialA
+import Fl4ProofsA64.P3.UtSpecA
+import Fl4ProofsA64.P3.UtDecodeA
