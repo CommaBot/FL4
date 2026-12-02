@@ -128,6 +128,23 @@ theorem readyBitmapEmptyA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [hv, show (64 * i + j) / 64 = i by omega, show (64 * i + j) % 64 = j by omega]
     exact hbj
 
+private theorem queueMaxWordA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ) {p : U64} (hp : p.val < 256)
+    (nonempty : Z.Q (L.cpu s) p ≠ [])
+    (maximal : ∀ q : U64, q.val < 256 → Z.Q (L.cpu s) q ≠ [] → q.val ≤ p.val) :
+    Fl4SpecA64.setMax {q | σ.readyQueues σ.curDomain q ≠ []} = queuePrioA p := by
+  rw [H.rest.curDom.1]
+  refine queueMaxA (by simpa only [Set.mem_setOf_eq, H.rest.rq p hp, Ne, List.map_eq_nil_iff] using nonempty) ?_
+  intro q hq
+  obtain ⟨w, hw, rfl⟩ := prioWordA q
+  apply (queuePrio_leA hw hp).2
+  apply maximal w hw
+  intro empty
+  apply hq
+  change σ.readyQueues 0 (queuePrioA w) = []
+  rw [H.rest.rq w hw, empty]
+  rfl
+
 theorem choose_pick_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ)
     (hne : L.l1W s (L.cpu s) ≠ 0#u64) :
@@ -153,17 +170,8 @@ theorem choose_pick_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   have hmem : t ∈ Z.Q (L.cpu s) p := by rw [ht]; exact List.mem_cons_self
   refine ⟨H.core.memT H.sch.cpuCs hp hmem, (H.core.inQ _ H.sch.cpuCs p hp _ hmem).1, ?_⟩
   rw [H.rest.curDom.1]
-  have hmx : Fl4SpecA64.setMax {prio | σ.readyQueues 0 prio ≠ []} = queuePrioA p := by
-    refine queueMaxA (by show σ.readyQueues 0 (queuePrioA p) ≠ []; rw [H.rest.rq p hp, ht]; simp) ?_
-    intro x hx
-    obtain ⟨p', hp', rfl⟩ := prioWordA x
-    have hne' : Z.Q (L.cpu s) p' ≠ [] := by
-      intro e
-      apply hx
-      show σ.readyQueues 0 (queuePrioA p') = []
-      rw [H.rest.rq p' hp', e]
-      rfl
-    exact (queuePrio_leA hp' hp).2 (hmax p' hp' hne')
+  have hmx := queueMaxWordA H hp hpne hmax
+  rw [H.rest.curDom.1] at hmx
   unfold maxNonEmptyQueue
   rw [hmx, H.rest.rq p hp, ht]
   rfl
@@ -177,6 +185,32 @@ private theorem localBitmapOffsetA : sched.l1_off 0#u64 = ok l1Off := by
   simp only [lift, bind_ok]
   congr 1
 
+/-- The fast-fail bitmap test compares the candidate against the maximum
+ready priority, with the empty ready queue accepted. -/
+theorem is_highest_prio_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ) {p : U64} (hp : p.val < 256) :
+    sched.is_highest_prio st s 0#u64 p ⦃ b =>
+      b = @decide (isHighestPrio σ.curDomain (queuePrioA p) σ) (Classical.propDecidable _) ⦄ := by
+  unfold sched.is_highest_prio
+  rw [bitmapDomainA, bind_ok, L.cur_cpu_eq, bind_ok, localBitmapOffsetA, bind_ok,
+    eq_of_spec_fd (obj.node_get.spec s _ _), bind_ok]
+  change (if L.l1W s (L.cpu s) = 0#u64 then _ else _) ⦃ _ ⦄
+  by_cases empty : L.l1W s (L.cpu s) = 0#u64
+  · rw [if_pos empty, WP.spec_ok]
+    exact (@decide_eq_true _ (Classical.propDecidable _) (Or.inl ((readyBitmapEmptyA H).1 empty))).symm
+  · rw [if_neg empty]
+    have bitmap := (H.core.ready _ H.sch.cpuCs).2
+    refine WP.spec_bind (sched.highest_prio.spec s 0#u64 _ (H.core.nodes _ H.sch.cpuCs) bitmap empty) ?_
+    rintro q ⟨hq, nonempty, maximal⟩
+    rw [WP.spec_ok]
+    have maxEq := queueMaxWordA H hq nonempty maximal
+    have nonemptySpec := mt (readyBitmapEmptyA H).2 empty
+    unfold isHighestPrio
+    rw [maxEq]
+    apply decide_eq_decide.2
+    rw [or_iff_right nonemptySpec]
+    exact (queuePrio_leA hq hp).symm
+
 /-- The concrete dispatch uses the idle branch exactly when all ready
 queues of the current domain are empty. Otherwise it switches to the
 head of the highest nonempty queue. -/
@@ -185,6 +219,7 @@ theorem choose_thread_casesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (idle : (∀ prio, σ.readyQueues σ.curDomain prio = []) →
       sched.switch_to_idle_thread st ar s a ⦃ r => P r ⦄)
     (run : ∀ t, t ∈ Z.T → L.mem s (affA t) = L.cpu s →
+      (¬ ∀ prio, σ.readyQueues σ.curDomain prio = []) →
       specPtr t = Fl4SpecA64.the (maxNonEmptyQueue (σ.readyQueues σ.curDomain)).head? →
       sched.switch_to_thread st ar s a t ⦃ r => P r ⦄) :
     sched.choose_thread st ar s a ⦃ r => P r ⦄ := by
@@ -213,7 +248,7 @@ theorem choose_thread_casesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [factored]
     refine WP.spec_bind (choose_pick_refinesA H empty) ?_
     rintro t ⟨ht, hlocal, hp⟩
-    exact run t ht hlocal hp
+    exact run t ht hlocal (mt (readyBitmapEmptyA H).2 empty) hp
 
 end
 

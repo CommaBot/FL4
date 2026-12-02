@@ -128,7 +128,7 @@ theorem cfg_prepare_boundA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
     have ha : scActive x = true := I.active (by rw [hcur]; exact hni.1) x n (by rw [hcur]; exact hk)
     rw [decide_eq_true he]
     simp only [↓reduceIte]
-    refine WP.spec_bind (cfg_commit_timeA H2' a hc he hct' hk' ha hni hown hrel noIPC ord hagree hT.maxRelease hT.minBudget) ?_
+    refine WP.spec_bind (cfg_commit_timeA H2' a hc he hct' hk' ha hni (Or.inr hown) hrel noIPC ord hagree hT.maxRelease hT.minBudget) ?_
     rintro s3 ⟨y, en, H3, fields, ready, W3⟩
     let σ3 := { updKSc σ2 (scNameA m sc) (.schedContext y n) with consumedTime := 0 }
     have wf : MFrA (st := st) _ m s2 s3 σ2 σ3 :=

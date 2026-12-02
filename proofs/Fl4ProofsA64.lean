@@ -1043,4 +1043,11 @@ import Fl4ProofsA64.P3.ScDeadlineA
 import Fl4ProofsA64.P3.ScDomainA
 import Fl4ProofsA64.P3.ScSchedCtxA
 import Fl4ProofsA64.P3.ScFinishVcpuA
+import Fl4ProofsA64.P3.ScAwakenA
+import Fl4ProofsA64.P3.ScSchedWordsA
 import Fl4ProofsA64.P3.ScSelectA
+import Fl4ProofsA64.P3.ScChooseA
+import Fl4ProofsA64.P3.ScSchedChargeA
+import Fl4ProofsA64.P3.ScInstallA
+import Fl4ProofsA64.P3.ScScheduleTimerA
+import Fl4ProofsA64.P3.ScScheduleA

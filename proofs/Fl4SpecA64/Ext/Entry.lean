@@ -1,3 +1,4 @@
+import Fl4SpecA64.Ext.SchedTail
 /-
 FL4 difference (Fl4SpecA64/PORTING.md, "Ext boundary"): **the kernel entry with
 FL4's AArch64 dispatcher**, the x86 port's `Fl4Spec/Ext/Entry.lean` over the
@@ -147,6 +148,12 @@ def fl4FinishAfterSchedule : SMonad Z Unit := do
   fl4ActivateThread
   let ct ← NonDet.gets fun s : State Z => s.curThread
   fl4VcpuCheck ct
+
+/-- FL4's local syscall and interrupt finish with the domain-table bound
+and the current core's timer observations. -/
+def fl4Finish (limit : Nat) (timer : State Z → Fl4TimerView) : SMonad Z Unit := do
+  fl4Schedule limit timer
+  fl4FinishAfterSchedule
 
 /-- l4v's `call_kernel` with `fl4HandleEvent rep`, and FL4's TCB timers
 (`fl4Awaken`, Ext/Timer) before `schedule`. -/

@@ -1,5 +1,7 @@
 import Fl4ProofsA64.P3.ScBudgetTopA
 import Fl4SpecA64.Ext.SchedTail
+import Fl4SpecA64.Init
+import Fl4ProofsA64.P3.ScChooseA
 
 /-!
 Local next-domain writes and silent IPI dispatch. [J] `NdOKA` relates
@@ -12,9 +14,11 @@ open Aeneas Aeneas.Std Result fl4_core_a64
 
 namespace Fl4ProofsA64.P3.Sched
 
-open Fl4SpecA64 Fl4ProofsA64.P1
+open Fl4SpecA64 Fl4Spec Fl4ProofsA64.P1 Fl4ProofsA64.P3
 
 noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
 
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
@@ -44,6 +48,50 @@ structure NdOKA (s : S) (σ : State Unit) where
       sched.dom_sched_domain st (nextDomainPrefixA (st := st) s i) i = ok d ∧
       sched.dom_sched_duration st (nextDomainPrefixA (st := st) s i) i = ok w
   startBound : domStartWordA (st := st) s < layout.NUM_DOMAIN_SCHEDULES
+  /-- The one-domain build's table is initialized at boot and preserved by
+  the domain invocations (x86 `DomListOK.dom`). -/
+  dom : ∀ e ∈ σ.domainList, e.1 = 0
+
+theorem NdOKA.entry_domain_zero {s : S} {σ : State Unit}
+    (H : NdOKA (st := st) s σ) {i : Nat} {e : Domain × DomainDuration}
+    (entry : σ.domainList[i]? = some e) : e.1 = 0 :=
+  H.dom e (List.mem_of_getElem? entry)
+
+/-- The default schedule and its end marker both name domain zero. -/
+theorem initial_domain_list_zeroA (e : Domain × DomainDuration)
+    (h : e ∈ (initASt (Z := Unit)).domainList) : e.1 = 0 := by
+  simpa [initASt] using (show e ∈ ([(0, -1), (0, 0)] : List (Domain × DomainDuration)) → e.1 = 0 from by
+    intro h'
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h'
+    rcases h' with rfl | rfl <;> rfl) h
+
+/-- Both AArch64 boot views inherit the single-domain schedule. -/
+theorem boot_domain_list_zeroA (kb ib : U64) (nc : Nat) (now slice : U64)
+    (e : Domain × DomainDuration) :
+    (e ∈ (bootSA kb ib nc now).domainList → e.1 = 0) ∧
+    (e ∈ (w1SA kb ib nc now slice).domainList → e.1 = 0) :=
+  ⟨initial_domain_list_zeroA e, initial_domain_list_zeroA e⟩
+
+/-- `DomainScheduleConfigure` checks the domain argument against
+`NUM_DOMAINS`. `DomainScheduleSetStart` changes only the cursors. -/
+theorem domain_list_set_zeroA {entries : List (Domain × DomainDuration)}
+    (h : ∀ e ∈ entries, e.1 = 0) (i : Nat) (duration : DomainDuration) :
+    ∀ e ∈ entries.set i (0, duration), e.1 = 0 := by
+  intro e he
+  induction entries generalizing i with
+  | nil => simp at he
+  | cons x xs ih =>
+    cases i with
+    | zero =>
+      simp only [List.set_cons_zero, List.mem_cons] at he
+      rcases he with rfl | he
+      · rfl
+      · exact h e (List.mem_cons_of_mem _ he)
+    | succ i =>
+      simp only [List.set_cons_succ, List.mem_cons] at he
+      rcases he with rfl | he
+      · exact h e (List.mem_cons_self ..)
+      · exact ih (fun x hx => h x (List.mem_cons_of_mem _ hx)) i he
 
 set_option maxHeartbeats 600000 in
 private theorem domainAdvanceA {s : S} {σ : State Unit} (H : NdOKA (st := st) s σ) :
@@ -90,6 +138,29 @@ private theorem domainAdvanceA {s : S} {σ : State Unit} (H : NdOKA (st := st) s
     · simp only [if_neg h0, if_neg (fun e => h0 (z.2 e)), WP.spec_ok]
       exact ⟨ib, rfl⟩
 
+/-- The concrete configure decoder's successful one-domain guard fixes its
+domain argument before the table write. -/
+theorem domain_configure_word_zeroA {d : U64} (valid : d < layout.NUM_DOMAINS) : d = 0#u64 := by
+  apply UScalar.eq_of_val_eq
+  change d.val < layout.NUM_DOMAINS.val at valid
+  have one : layout.NUM_DOMAINS.val = 1 := by
+    unfold layout.NUM_DOMAINS fl4_abi.config.NUM_DOMAINS
+    rfl
+  rw [one] at valid
+  have zero : (0#u64 : U64).val = 0 := rfl
+  omega
+
+/-- The abstract configure operation produces the domain-list field. -/
+theorem domain_schedule_configure_zeroA {σ τ : State Unit} {i : Nat} {w : DomainDuration}
+    (h : ∀ e ∈ σ.domainList, e.1 = 0)
+    (step : ((), τ) ∈ (domainScheduleConfigure i 0 w σ).1) :
+    ∀ e ∈ τ.domainList, e.1 = 0 := by
+  change ((), τ) ∈ ({((), {σ with domainList := σ.domainList.set i (0, w)})} :
+    Set (Unit × State Unit)) at step
+  have eq := (Prod.mk.inj (Set.mem_singleton_iff.1 step)).2
+  rw [eq]
+  exact domain_list_set_zeroA h i w
+
 set_option maxHeartbeats 600000 in
 /-- The five concrete next-domain writes and the matching choice in the
 abstract domain list, including the zero-duration sentinel. -/
@@ -97,7 +168,7 @@ theorem next_domain_wordsA {s : S} {σ : State Unit} (H : NdOKA (st := st) s σ)
     sched.next_domain st s ⦃ s' => ∃ k d w : U64,
       let i := fl4NextDomainIndex layout.NUM_DOMAIN_SCHEDULES.val σ.domainIndex σ.domainStartIndex σ.domainList
       k.val = i ∧
-      (∃ p, σ.domainList[i]? = some p ∧ d.bv = ucast 64 p.1 ∧ w.bv = ucast 64 p.2) ∧
+      (∃ p, σ.domainList[i]? = some p ∧ p.1 = 0 ∧ d = 0#u64 ∧ w.bv = ucast 64 p.2) ∧
       s' = domainWriteA (st := st) (domainWriteA (st := st) (nextDomainPrefixA (st := st) s k) layout.ks.CUR_DOMAIN d)
         layout.ks.DOMAIN_TIME w ⦄ := by
   unfold sched.next_domain
@@ -106,6 +177,8 @@ theorem next_domain_wordsA {s : S} {σ : State Unit} (H : NdOKA (st := st) s σ)
   refine WP.spec_bind (domainAdvanceA H) ?_
   rintro i ⟨hi, hIndex⟩
   obtain ⟨p, d, w, hp, hd, hw, _, frD, frW⟩ := H.table i hi
+  have p0 := H.entry_domain_zero hp
+  have d0 : d = 0#u64 := eq_of_bv (by rw [hd, p0]; rfl)
   rw [eq_of_spec_fd (obj.ks_set.spec s _ _), bind_ok, eq_of_spec_fd (sched.set_reprogram.spec _), bind_ok,
     eq_of_spec_fd (obj.ks_set.spec _ _ _), bind_ok]
   change (do
@@ -115,7 +188,281 @@ theorem next_domain_wordsA {s : S} {σ : State Unit} (H : NdOKA (st := st) s σ)
     obj.ks_set st s4 layout.ks.DOMAIN_TIME t) ⦃ _ ⦄
   rw [frD, bind_ok, frW, bind_ok, eq_of_spec_fd (obj.ks_set.spec _ _ _), bind_ok,
     eq_of_spec_fd (obj.ks_set.spec _ _ _), WP.spec_ok]
-  exact ⟨i, d, w, hIndex, ⟨p, hIndex ▸ hp, hd, hw⟩, rfl⟩
+  exact ⟨i, d, w, hIndex, ⟨p, hIndex ▸ hp, p0, d0, hw⟩, rfl⟩
+
+/-- The Unit view has no deterministic work counter. The remaining
+changes are the new domain position and time and its timer request. -/
+theorem fl4NextDomain_unitA (limit : Nat) (σ : State Unit) :
+    let index := fl4NextDomainIndex limit σ.domainIndex σ.domainStartIndex σ.domainList
+    let entry := Fl4SpecA64.the σ.domainList[index]?
+    fl4NextDomain (Z := Unit) limit σ =
+      ({((), { σ with
+        domainIndex := index
+        curDomain := entry.1
+        domainTime := ucast 64 entry.2
+        reprogramTimer := true })}, False) := by
+  let index := fl4NextDomainIndex limit σ.domainIndex σ.domainStartIndex σ.domainList
+  let entry := Fl4SpecA64.the σ.domainList[index]?
+  let q : State Unit := { σ with
+    domainIndex := index
+    curDomain := entry.1
+    domainTime := ucast 64 entry.2
+    reprogramTimer := true }
+  change fl4NextDomain limit σ = ({((), q)}, False)
+  unfold fl4NextDomain
+  rw [nd_bind_oneSc (show NonDet.modify _ σ = ({((), q)}, False) from rfl)]
+  unfold doExtendedOp
+  rw [nd_bind_oneSc (show NonDet.get q = ({(q, q)}, False) from rfl)]
+  have select : NonDet.selectF (NonDet.mkEf (NonDet.pure () q)) q = ({(((), q), q)}, False) := by
+    apply Prod.ext
+    · ext ⟨⟨u, s⟩, s'⟩
+      simp [NonDet.pure, NonDet.selectF, NonDet.mkEf, Prod.mk.injEq]
+    · simp [NonDet.pure, NonDet.selectF, NonDet.mkEf]
+  change (NonDet.selectF (NonDet.mkEf (NonDet.pure () q)) >>= _) q = _
+  rw [nd_bind_oneSc select]
+  rfl
+
+private theorem domainGlobalValA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ) {k : U64} (hk : k.val < 224) :
+    (wa (L.ksb s) k).val = (L.ksb s).val + k.val := by
+  have fits := H.ksFit
+  have bound : 224 ≤ ksSizeA := by unfold ksSizeA; decide
+  rw [wa_valm]
+  exact Nat.mod_eq_of_lt (by omega)
+
+set_option maxHeartbeats 300000 in
+/-- Frame the low global writes in `next_domain`. The current-domain
+word remains zero, and the domain time and index reflect the entry. -/
+theorem writeDomainGlobalA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ)
+    {o : U64} (ho : o.val < 224) (hal : o.val % 8 = 0) (v : U64)
+    (zero : o = 8#u64 → v = 0#u64) (index : Nat) :
+    let s' := domainWriteA (st := st) s o v
+    let τ := {σ with
+      domainIndex := index
+      domainTime := if o = 16#u64 then v.bv else σ.domainTime}
+    YieldQueueRelA (st := st) Z m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ := by
+  let addr := wa (L.ksb s) o
+  let s' := L.wr s addr v
+  let τ := {σ with
+    domainIndex := index
+    domainTime := if o = 16#u64 then v.bv else σ.domainTime}
+  have hold := H.sched.toSchedSRN
+  have value : addr.val = (L.ksb s).val + o.val := domainGlobalValA hold ho
+  have align : Aligned addr := by unfold Aligned; rw [value]; have := hold.ksb_al; omega
+  have inside : (L.ksb s).val ≤ addr.val ∧ addr.val < (L.ksb s).val + ksSizeA := by
+    rw [value]
+    have : 224 ≤ ksSizeA := by unfold ksSizeA; decide
+    omega
+  have W : WritesIn st s s' (SWrA (st := st) Z s) :=
+    (writesIn_wr align).mono fun _ e => Or.inl (e ▸ inside)
+  have nK (c : U64) (hc : c ∈ Z.Cs) (k : U64) (hk : k.val < 4288) (ha : k.val % 8 = 0) :
+      L.mem s' (L.nodeAt s c k) = L.mem s (L.nodeAt s c k) := by
+    have cl : c.val < 128 := by
+      obtain ⟨n, _, hn, cs⟩ := hold.csN
+      have := (cs c).1 hc
+      omega
+    have nval := nodeAt_valSc (s := s) hold.ksFit cl hk
+    have na : Aligned (L.nodeAt s c k) := by unfold Aligned; rw [nval]; have := hold.ksb_al; omega
+    exact L.mem_wr_ne align na (by rw [value, nval]; omega)
+  have tK (t : U64) (ht : t ∈ Z.T) (k : U64) (hk : k.val < 4096) (ha : k.val % 8 = 0) :
+      L.mem s' (wa t k) = L.mem s (wa t k) := by
+    have tAlign := (hold.core.tcbs t ht).align
+    have tFit := (hold.core.tcbs t ht).fits
+    have tv : (wa t k).val = t.val + k.val := by rw [wa_valm]; omega
+    have ta : Aligned (wa t k) := by unfold Aligned; rw [tv]; omega
+    exact L.mem_wr_ne align ta (by rw [value, tv]; have := hold.tcb_ks ht; omega)
+  have global (k : U64) (hk : k.val < 224) (ha : k.val % 8 = 0) :
+      L.mem s' (wa (L.ksb s) k) = if o = k then v else L.mem s (wa (L.ksb s) k) := by
+    by_cases e : o = k
+    · subst k
+      rw [if_pos rfl]
+      exact L.mem_wr_same align
+    · rw [if_neg e]
+      have kv := domainGlobalValA hold hk
+      exact L.mem_wr_ne align (by unfold Aligned; rw [kv]; have := hold.ksb_al; omega)
+        (by rw [value, kv]; intro eq; exact e (UScalar.eq_of_val_eq (by omega)))
+  have d0 : τ.curDomain = 0 ∧ L.mem s' (wa (L.ksb s) 8#u64) = 0#u64 := by
+    refine ⟨hold.rest.curDom.1, ?_⟩
+    rw [global _ (by decide) (by decide)]
+    split
+    · exact zero ‹_›
+    · exact hold.rest.curDom.2
+  have dt : τ.domainTime = (L.mem s' (wa (L.ksb s) 16#u64)).bv := by
+    rw [global _ (by decide) (by decide)]
+    change (if o = 16#u64 then v.bv else σ.domainTime) = _
+    split
+    · rfl
+    · exact hold.rest.domTime
+  have core : SchedCoreA st Z.T Z.Cs s' Z.Q Z.R :=
+    hold.core.agree W.1
+      (fun t ht => ⟨tK t ht 3480#u64 (by decide) (by decide), tK t ht 3488#u64 (by decide) (by decide)⟩)
+      (fun c hc k hk ha _ => nK c hc k hk ha)
+      (fun t ht => tK t ht 3592#u64 (by decide) (by decide))
+      (fun t ht => tK t ht 3520#u64 (by decide) (by decide))
+      (fun t ht => tK t ht 3448#u64 (by decide) (by decide))
+  have sc : ScStateRelA st Z.C m s' τ :=
+    ⟨(hold.scr.wr_ks hold.scp align inside v).sc⟩
+  have scWord (t : U64) (ht : t ∈ Z.T) : L.mem s' (scA t) = L.mem s (scA t) := by
+    rw [scA_eq]
+    exact tK t ht _ (by decide) (by decide)
+  have R : SchedSRN st Z m κ s' τ := by
+    refine hold.rebuildNodeDomainTimeA (Q' := Z.Q) (R' := Z.R) W.1 W.2.1
+      (fun c hc k hk ha _ _ _ _ => nK c hc k (by omega) ha) d0 dt
+      (fun t ht k e => tK t ht k (by rcases e with rfl | rfl | rfl <;> decide)
+        (by rcases e with rfl | rfl | rfl <;> decide))
+      sc (hold.scp.of_kheap (fun _ _ => rfl)) (fun _ _ x hx => ⟨x, hx, rfl, rfl⟩)
+      ?_ ?_ rfl rfl rfl ?_ ?_ ?_ ?_ hold.actOn (hold.inv.of_kheap rfl rfl) core
+      hold.rest.rq hold.rest.rqDom hold.rest.rel hold.run ?_
+    · intro t ht
+      obtain ⟨x, hx, he⟩ := hold.sch.tcb t ht
+      exact ⟨x, hx, (congrArg (optScA m) (scWord t ht)).symm ▸ he⟩
+    · intro t ht
+      rw [scWord t ht]
+      exact hold.rest.scMem t ht
+    · rw [nK _ hold.sch.cpuCs _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])]
+      exact hold.sch.time
+    · rw [nK _ hold.sch.cpuCs _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])]
+      exact hold.rest.consumed
+    · rw [nK _ hold.sch.cpuCs _ (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])]
+      exact hold.rest.repr
+    · rw [nK _ hold.sch.cpuCs _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])]
+      exact hold.sch.act
+    · intro c hc
+      exact (L.mem_wr_ne align (hold.scCoreFoot hc).1 (fun eq => by
+        have outside := hold.scp.ks_out (hold.scCoreFoot hc).2
+        change addr.val = (scCoreA c).val at eq
+        rcases outside with h | h <;> omega)).trans (hold.scCore c hc)
+  obtain ⟨states, mcp, links⟩ := yieldQueueFrameA (σ' := τ) H.sched H.states H.mcp H.links rfl
+    (W.mono fun _ w => Or.inr w)
+  exact ⟨⟨⟨R, RdA.of_eq H.sched.rd rfl rfl rfl⟩, states, mcp, links⟩, MFrA.of_sw rfl W⟩
+
+
+
+set_option maxHeartbeats 500000 in
+/-- Relate the full advancement, including its work counter reset,
+timer request and the zero-domain selection. -/
+theorem next_domain_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ) (N : NdOKA (st := st) s σ) :
+    sched.next_domain st s ⦃ s' => ∃ τ,
+      fl4NextDomain (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
+      YieldQueueRelA (st := st) Z m κ s' τ ∧ MFrA (st := st) Z m s s' σ τ ⦄ := by
+  refine WP.spec_mono (next_domain_wordsA N) ?_
+  rintro s' ⟨i, d, w, index, ⟨p, hp, p0, rfl, hw⟩, rfl⟩
+  have aIdx : layout.ks.DOM_SCHED_IDX = 24#u64 := by unfold layout.ks.DOM_SCHED_IDX; rfl
+  have aWork : layout.ks.WORK_UNITS = 40#u64 := by unfold layout.ks.WORK_UNITS; rfl
+  have aDom : layout.ks.CUR_DOMAIN = 8#u64 := by unfold layout.ks.CUR_DOMAIN; rfl
+  have aTime : layout.ks.DOMAIN_TIME = 16#u64 := by unfold layout.ks.DOMAIN_TIME; rfl
+  obtain ⟨R1, F1⟩ := writeDomainGlobalA H (o := layout.ks.DOM_SCHED_IDX)
+    (by rw [aIdx]; decide) (by rw [aIdx]; decide) i (fun e => ((by decide : (24#u64 : U64) ≠ 8#u64) (aIdx.symm.trans e)).elim) i.val
+  obtain ⟨R2, F2⟩ := writeSchedulerTimerA R1 (o := layout.node.REPROGRAM) (Or.inl rfl) 1#u64
+  obtain ⟨R3, F3⟩ := writeDomainGlobalA R2 (o := layout.ks.WORK_UNITS)
+    (by rw [aWork]; decide) (by rw [aWork]; decide) 0#u64 (by intro; rfl) i.val
+  obtain ⟨R4, F4⟩ := writeDomainGlobalA R3 (o := layout.ks.CUR_DOMAIN)
+    (by rw [aDom]; decide) (by rw [aDom]; decide) 0#u64 (by intro; rfl) i.val
+  obtain ⟨R5, F5⟩ := writeDomainGlobalA R4 (o := layout.ks.DOMAIN_TIME)
+    (by rw [aTime]; decide) (by rw [aTime]; decide) w (fun e => ((by decide : (16#u64 : U64) ≠ 8#u64) (aTime.symm.trans e)).elim) i.val
+  refine ⟨_, ?_, R5, (((F1.trans F2 rfl rfl).trans F3 rfl rfl).trans F4 rfl rfl).trans F5 rfl rfl⟩
+  rw [fl4NextDomain_unitA]
+  dsimp only
+  rw [hp, ← index]
+  rw [the_someA, ← hw, p0, H.sched.rest.curDom.1]
+  simp only [aTime, if_pos rfl, if_true, show decide ((1#u64 : U64) ≠ 0#u64) = true by decide]
+
+/-- [P] Under the one-domain platform agreement the expiration check
+has no effect. The separate choose-new branch can still advance a
+zero-time domain. -/
+theorem checkDomainTime_single_specA (σ : State Unit) (domains : numDomains = 1) :
+    checkDomainTime (Z := Unit) σ = ({((), σ)}, False) := by
+  unfold checkDomainTime
+  rw [nd_gets_bindSc]
+  have before : isCurDomainExpired σ = false := by simp [isCurDomainExpired, domains]
+  rw [before]
+  rfl
+
+/-- Split the concrete choose-new operation once at its domain-time
+read. The zero branch supplies all writes and the selected domain table
+entry to the choice continuation. -/
+theorem choose_new_thread_stepsA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+    (H : SchedSRN st Z m κ s σ) (a : A) (P : S × A → Prop)
+    (stay : σ.domainTime ≠ 0 → sched.choose_thread st ar s a ⦃ P ⦄)
+    (next : σ.domainTime = 0 → NdOKA (st := st) s σ)
+    (advance : ∀ s' k d w,
+      σ.domainTime = 0 →
+      (let i := fl4NextDomainIndex layout.NUM_DOMAIN_SCHEDULES.val σ.domainIndex σ.domainStartIndex σ.domainList
+       k.val = i ∧
+        (∃ p, σ.domainList[i]? = some p ∧ p.1 = 0 ∧ d = 0#u64 ∧ w.bv = ucast 64 p.2) ∧
+        s' = domainWriteA (st := st) (domainWriteA (st := st) (nextDomainPrefixA (st := st) s k) layout.ks.CUR_DOMAIN d)
+          layout.ks.DOMAIN_TIME w) →
+      sched.choose_thread st ar s' a ⦃ P ⦄) :
+    sched.schedule_choose_new_thread st ar s a ⦃ P ⦄ := by
+  unfold sched.schedule_choose_new_thread sched.domain_time
+  rw [eq_of_spec_fd (obj.ks_get.spec s _), bind_ok]
+  rw [show layout.ks.DOMAIN_TIME = 16#u64 from by unfold layout.ks.DOMAIN_TIME; rfl]
+  let word := L.mem s (core.num.U64.wrapping_add (L.ksb s) 16#u64)
+  change (Std.bind (if word = 0#u64 then sched.next_domain st s else ok s)
+    (fun s' => sched.choose_thread st ar s' a)) ⦃ P ⦄
+  have eq : word = 0#u64 ↔ σ.domainTime = 0 := by
+    rw [H.rest.domTime]
+    exact ⟨congrArg UScalar.bv, eq_of_bv⟩
+  by_cases zero : word = 0#u64
+  · rw [if_pos zero]
+    refine WP.spec_bind (next_domain_wordsA (next (eq.1 zero))) ?_
+    rintro s' ⟨k, d, w, h⟩
+    exact advance s' k d w (eq.1 zero) h
+  · rw [if_neg zero, bind_ok]
+    exact stay (fun hz => zero (eq.2 hz))
+
+
+/-- The domain row and architecture reads are consumed at the actual
+choose-new phase. If domain time is zero, root selection sees the domain
+successor, including its updated time and timer request. -/
+theorem schedule_choose_new_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+    {s : S} {σ : State Unit} {a : A} {AR : A → HwRootA → Prop}
+    (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar)
+    (N : σ.domainTime = 0 → NdOKA (st := st) s σ)
+    (roots : ∀ s1 σ1,
+      YieldQueueRelA (st := st) Z m κ s1 σ1 → MFrA (st := st) Z m s s1 σ σ1 →
+      JAtZAX (L := L) AR Z s1 a σ1 m ∧ VsRootOKA σ1 ∧ IdleVtA σ1 ∧
+      L.mem s1 (affA (L.idleW s1)) = L.cpu s1) :
+    sched.schedule_choose_new_thread st ar s a ⦃ r => ∃ τ Q writes,
+      fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
+      P.rootWrites a r.2 (L.cpu s).val writes ∧
+      YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
+        m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+  unfold sched.schedule_choose_new_thread sched.domain_time
+  rw [eq_of_spec_fd (obj.ks_get.spec s _), bind_ok,
+    show layout.ks.DOMAIN_TIME = 16#u64 from by unfold layout.ks.DOMAIN_TIME; rfl]
+  let word := L.mem s (wa (L.ksb s) 16#u64)
+  have wordEq : word = 0#u64 ↔ σ.domainTime = 0 := by
+    rw [H.sched.rest.domTime]
+    exact ⟨congrArg UScalar.bv, eq_of_bv⟩
+  change (Std.bind (if word = 0#u64 then sched.next_domain st s else ok s)
+    (fun s' => sched.choose_thread st ar s' a)) ⦃ _ ⦄
+  have choose (s1 : S) (σ1 : State Unit) (R : YieldQueueRelA (st := st) Z m κ s1 σ1)
+      (frame : MFrA (st := st) Z m s s1 σ σ1)
+      (domain : (NonDet.when (σ.domainTime = 0) (fl4NextDomain layout.NUM_DOMAIN_SCHEDULES.val)) σ =
+        ({((), σ1)}, False)) :
+      sched.choose_thread st ar s1 a ⦃ r => ∃ τ Q writes,
+        fl4ChooseNewThread (Z := Unit) layout.NUM_DOMAIN_SCHEDULES.val σ = ({((), τ)}, False) ∧
+        P.rootWrites a r.2 (L.cpu s).val writes ∧
+        YieldQueueRelA (st := st) {Z with Q := Q, curOf := Function.update Z.curOf m.curCore τ.curThread}
+          m κ r.1 τ ∧ MFrA (st := st) Z m s r.1 σ τ ⦄ := by
+    obtain ⟨J, V, I, localIdle⟩ := roots s1 σ1 R frame
+    refine WP.spec_mono (choose_thread_refinesA R J P V I (J.1.idleT _ R.sched.sch.cpuCs) localIdle) ?_
+    rintro r ⟨τ, Q, abs, trace, related, after⟩
+    rw [frame.wr.2.1] at trace
+    refine ⟨τ, Q, _, ?_, trace, related, frame.trans after rfl rfl⟩
+    unfold fl4ChooseNewThread
+    rw [nd_gets_bindSc, nd_bind_oneSc domain]
+    exact abs
+  by_cases h : word = 0#u64
+  · rw [if_pos h]
+    refine WP.spec_bind (next_domain_refinesA H (N (wordEq.1 h))) ?_
+    rintro s1 ⟨σ1, abs, R, frame⟩
+    exact choose s1 σ1 R frame (by rw [NonDet.when, if_pos (wordEq.1 h)]; exact abs)
+  · rw [if_neg h, bind_ok]
+    exact choose s σ H (MFrA.refl _ _ _ _) (by rw [NonDet.when, if_neg (mt wordEq.2 h)]; rfl)
 
 theorem send_pending_silentA (s : S) (a : A)
     (lo : L.mem s (L.nodeAt s (L.cpu s) layout.node.IPI_PENDING) = 0#u64)

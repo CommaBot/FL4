@@ -252,7 +252,7 @@ theorem cfgCommitRingA {A : Type} {ar : machine.Arch A}
     (hcur : σ.curSc = scNameA m sc) {x : Fl4SpecA64.SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
     (ha : Fl4SpecA64.scActive x = true) (hi : NotIdleScA m (scNameA m sc))
-    (ht : x.scTcb = some u) (hnr : u ∉ σ.releaseQueue) (hoff : OffOKA σ) (hore : OffReadyA σ)
+    (ht : x.scTcb = none ∨ x.scTcb = some u) (hnr : u ∉ σ.releaseQueue) (hoff : OffOKA σ) (hore : OffReadyA σ)
     (hagree : Fl4SpecA64.fl4MinBudget = Fl4SpecA64.MIN_BUDGET)
     (hlimit : sporadic.max_release_time ar a ⦃ v => v.bv = Fl4SpecA64.fl4MaxReleaseTime ⦄)
     (hmin : sporadic.min_budget ar a ⦃ v => v.bv = Fl4SpecA64.fl4MinBudget ⦄)
@@ -300,7 +300,7 @@ theorem cfgCommitRingA {A : Type} {ar : machine.Arch A}
     obtain ⟨y0, n0, hk0, hrel⟩ := hSC.sc sc hc
     have hk1 := updKSc_same σ (scNameA m sc) (.schedContext y n)
     rw [hk1] at hk0; cases hk0
-    refine H.scReconfA hc hk hw hrel (by rw [hy]) (Or.inr ht) hnr hp hr ?_
+    refine H.scReconfA hc hk hw hrel (by rw [hy]) ht hnr hp hr ?_
     have e : scCoreA sc = scWA sc 16#u64 := by unfold scCoreA scWA layout.sc.CORE; rfl
     rw [e]; exact hR.hdr (by simp) (by simp)
   by_cases hc0 : c > 0#u64
@@ -421,7 +421,7 @@ theorem cfg_commit_timeA {A : Type} {ar : machine.Arch A}
     (hcur : σ.curSc = scNameA m sc) {x : Fl4SpecA64.SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n))
     (ha : Fl4SpecA64.scActive x = true) (hi : NotIdleScA m (scNameA m sc))
-    (ht : x.scTcb = some u) (hnr : u ∉ σ.releaseQueue)
+    (ht : x.scTcb = none ∨ x.scTcb = some u) (hnr : u ∉ σ.releaseQueue)
     (hoff : OffOKA σ) (hore : OffReadyA σ)
     (hagree : Fl4SpecA64.fl4MinBudget = Fl4SpecA64.MIN_BUDGET)
     (hlimit : sporadic.max_release_time ar a ⦃ v => v.bv = Fl4SpecA64.fl4MaxReleaseTime ⦄)
@@ -486,10 +486,12 @@ theorem cfg_commit_timeA {A : Type} {ar : machine.Arch A}
     unfold Fl4SpecA64.scActive Fl4SpecA64.activeSc at ha ⊢
     have e := congrArg Fl4SpecA64.SchedContext.scRefillMax hfields
     rwa [e]
-  have hzT : z.scTcb = some u := by
+  have hzT : z.scTcb = none ∨ z.scTcb = some u := by
     have e := congrArg Fl4SpecA64.SchedContext.scTcb hfields
-    exact e.trans ht
-  have H2 := H1.scReconfA hc hk1 hw2 R2 rfl (Or.inr hzT) hnr
+    change z.scTcb = x.scTcb at e
+    rw [e]
+    exact ht
+  have H2 := H1.scReconfA hc hk1 hw2 R2 rfl hzT hnr
     (fun h => show RefOKA y from
       (by
         have Href := H1.inv.refills _ z n hk1 hza (show z.scPeriod ≠ 0 from h)

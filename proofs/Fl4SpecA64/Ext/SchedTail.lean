@@ -57,16 +57,19 @@ def fl4NextDomain (limit : Nat) : SMonad Z Unit := do
       reprogramTimer := true }
   doExtendedOp <| NonDet.modify fun s => workUnitsCompletedUpdate (fun _ => 0) s
 
+def fl4ReleaseDeadline (queue : List ObjRef) : SMonad Z (Option Time) :=
+  match queue.head? with
+  | none => pure none
+  | some t => do
+    let sc ← getTcbObjRef Tcb.tcbSchedContext t >>= NonDet.assertOpt
+    let head ← getRefillHead sc
+    pure (some head.rTime)
+
 def fl4SetNextInterrupt (timer : State Z → Fl4TimerView) : SMonad Z Unit := do
   let s ← NonDet.get
   let sc ← getTcbObjRef Tcb.tcbSchedContext s.curThread >>= NonDet.assertOpt
   let head ← getRefillHead sc
-  let release ← match s.releaseQueue.head? with
-    | none => pure none
-    | some t => do
-      let sc ← getTcbObjRef Tcb.tcbSchedContext t >>= NonDet.assertOpt
-      let head ← getRefillHead sc
-      pure (some head.rTime)
+  let release ← fl4ReleaseDeadline s.releaseQueue
   let domain := if numDomains > 1 then some s.domainTime else none
   let inputs := timer s
   let deadline := fl4Deadline s.curTime head.rAmount domain release (fl4UsToTicks 1) inputs.earliest
@@ -108,28 +111,37 @@ def fl4ChooseNewThread (limit : Nat) : SMonad Z Unit := do
   NonDet.when (domTime = 0) (fl4NextDomain limit)
   fl4ChooseThread
 
-def fl4SelectThread (limit : Nat) : SMonad Z Unit := do
+/-- Select a pending switch target using the queues after the outgoing
+thread has been offered to its ready queue. -/
+def fl4SelectCandidate (limit : Nat) (candidate current idle : ObjRef)
+    (domain : Domain) (wasRunnable : Bool) : SMonad Z Unit := do
+  let prio ← threadGet Tcb.tcbPriority candidate
+  let currentPrio ← if current = idle then pure 0 else threadGet Tcb.tcbPriority current
+  let fastFail := current = idle ∨ prio < currentPrio
+  let highest ← NonDet.gets (isHighestPrio domain prio)
+  if fastFail ∧ ¬highest then
+    tcbSchedAction tcbSchedEnqueue candidate
+    setSchedulerAction .chooseNewThread
+    fl4ChooseNewThread limit
+  else if wasRunnable ∧ prio = currentPrio then
+    tcbSchedAction tcbSchedAppend candidate
+    setSchedulerAction .chooseNewThread
+    fl4ChooseNewThread limit
+  else fl4SwitchToThread candidate
+
+def fl4SelectAction (limit : Nat) : SMonad Z Unit := do
   let s ← NonDet.get
-  unless s.schedulerAction = .resumeCurThread do
+  NonDet.when (s.schedulerAction ≠ .resumeCurThread) do
     let wasRunnable := schedulable s.curThread s
     NonDet.when wasRunnable (tcbSchedAction tcbSchedEnqueue s.curThread)
     match s.schedulerAction with
     | .resumeCurThread => pure ()
     | .chooseNewThread => fl4ChooseNewThread limit
     | .switchThread candidate =>
-      let prio ← threadGet Tcb.tcbPriority candidate
-      let currentPrio ← if s.curThread = s.idleThread then pure 0 else threadGet Tcb.tcbPriority s.curThread
-      let fastFail := s.curThread = s.idleThread ∨ prio < currentPrio
-      let highest ← NonDet.gets (isHighestPrio s.curDomain prio)
-      if fastFail ∧ ¬highest then
-        tcbSchedAction tcbSchedEnqueue candidate
-        setSchedulerAction .chooseNewThread
-        fl4ChooseNewThread limit
-      else if wasRunnable ∧ prio = currentPrio then
-        tcbSchedAction tcbSchedAppend candidate
-        setSchedulerAction .chooseNewThread
-        fl4ChooseNewThread limit
-      else fl4SwitchToThread candidate
+      fl4SelectCandidate limit candidate s.curThread s.idleThread s.curDomain wasRunnable
+
+def fl4SelectThread (limit : Nat) : SMonad Z Unit := do
+  fl4SelectAction limit
   setSchedulerAction .resumeCurThread
 
 /-- Local schedule with the silent pending-IPI tail. TCB timers run once

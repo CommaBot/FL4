@@ -262,12 +262,12 @@ theorem tcb_ne01Sc {t : U64} (h : TcbAddr t) : t ≠ 0#u64 ∧ t ≠ 1#u64 := by
 
 /-- **`possible_switch_to` refines `possible_switch_to`** for a target on the current core (x86
 `possible_switch_to_refines`). -/
-theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+theorem possible_switch_to_refines_releaseA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
     (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
     (hst : StEqA Z.T (L.mem s) σ) :
     sched.possible_switch_to st s t ⦃ s' => ∃ σ' Q',
-      Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧
+      Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧ σ'.releaseQueue = σ.releaseQueue ∧
       WritesIn st s s' (SWrA (st := st) Z s) ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
   obtain ⟨x, hk, hsc⟩ := H.sch.tcb t ht
   obtain ⟨x', hk', hd, hdw, -⟩ := H.rest.prio t ht
@@ -282,7 +282,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
   by_cases h0 : L.mem s (scA t) = 0#u64
   · rw [if_pos h0, WP.spec_ok]
     have e : x.tcbSchedContext = none := by rw [hsc, h0]; simp [optScA]
-    refine ⟨σ, Z.Q, ?_, rfl, WritesIn.refl _ _, H⟩
+    refine ⟨σ, Z.Q, ?_, rfl, rfl, WritesIn.refl _ _, H⟩
     rw [hspec, if_neg (by rw [e]; simp)]
   · rw [if_neg h0]
     refine WP.spec_bind (sched.in_release_queue.spec s t) ?_
@@ -291,7 +291,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
     · rw [if_pos (decide_eq_true h1), WP.spec_ok]
       have hin : specPtr t ∈ σ.releaseQueue := by
         by_contra hn; exact h1 ((H.relOn ht hon).2 hn)
-      refine ⟨σ, Z.Q, ?_, rfl, WritesIn.refl _ _, H⟩
+      refine ⟨σ, Z.Q, ?_, rfl, rfl, WritesIn.refl _ _, H⟩
       rw [hspec, if_neg (by simp [Fl4SpecA64.inReleaseQueue, hin])]
     · have h1' : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 := not_not.1 h1
       rw [if_neg (by simpa using h1)]
@@ -318,7 +318,7 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
         refine WP.spec_mono (sched.set_action.spec s t) ?_
         rintro s' rfl
         obtain ⟨n0, n1⟩ := tcb_ne01Sc (H.core.tcbs t ht)
-        refine ⟨{ σ with schedulerAction := .switchThread (specPtr t) }, Z.Q, ?_, rfl, H.toSchedSRN.act_wr _,
+        refine ⟨{ σ with schedulerAction := .switchThread (specPtr t) }, Z.Q, ?_, rfl, rfl, H.toSchedSRN.act_wr _,
           H.set_action t (a := .switchThread (specPtr t)) (by simp [actOfA, n0, n1])
             fun u h => by injection h with h; rw [← specPtr_inj h]; exact ⟨ht, hon⟩⟩
         rw [hspec, if_pos hcond, if_neg hdom, if_neg (by rw [hres]; exact fun h => h rfl)]
@@ -337,9 +337,20 @@ theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : 
           (H1.relOn ht hon1).2 (by rw [hr1]; exact hnR)
         refine WP.spec_mono (enqueue_refines_localA H1 t ht hon1 (fun _ => hrel1)
           (fun y hy => hrun y (by rw [← hk1]; exact hy))) ?_
-        rintro s2 ⟨σ2, he, hk2, -, -, hw2, H2⟩
-        refine ⟨σ2, _, ?_, hk2.trans hk1, WritesIn.swr_trans rfl hw1 (hw2.mono fun _ hb => H1.toSchedSRN.enq_swr ht hb), H2⟩
+        rintro s2 ⟨σ2, he, hk2, hr2, -, hw2, H2⟩
+        refine ⟨σ2, _, ?_, hk2.trans hk1, hr2.trans hr1, WritesIn.swr_trans rfl hw1 (hw2.mono fun _ hb => H1.toSchedSRN.enq_swr ht hb), H2⟩
         rw [hspec, if_pos hcond, if_neg hdom, if_pos hnres, nd_bind_oneSc hrr, he]
+
+theorem possible_switch_to_refinesA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRA st Z m κ s σ) (t : U64) (ht : t ∈ Z.T) (hon : L.mem s (affA t) = L.cpu s)
+    (hrun : ∀ x, σ.kheap (specPtr t) = some (.tcb x) → Fl4SpecA64.runnable x.tcbState = true)
+    (hst : StEqA Z.T (L.mem s) σ) :
+    sched.possible_switch_to st s t ⦃ s' => ∃ σ' Q',
+      Fl4SpecA64.possibleSwitchTo (Z := Unit) (specPtr t) σ = ({((), σ')}, False) ∧ σ'.kheap = σ.kheap ∧
+      WritesIn st s s' (SWrA (st := st) Z s) ∧ SchedSRA st { Z with Q := Q' } m κ s' σ' ⦄ := by
+  refine WP.spec_mono (possible_switch_to_refines_releaseA H t ht hon hrun hst) ?_
+  rintro s' ⟨σ', Q', he, hk, _, w, H'⟩
+  exact ⟨σ', Q', he, hk, w, H'⟩
 
 /-- **`possible_switch_to` for a target on another core** (module docstring): FL4 enqueues it on its own core or
 does nothing; `SchedSRA` holds with the current core's view unchanged. -/

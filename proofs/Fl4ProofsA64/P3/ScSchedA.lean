@@ -391,15 +391,15 @@ theorem SchedSRA.relCur {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ↔ specPtr (L.curW s) ∉ σ.releaseQueue :=
   H.relOn H.curT H.curOn
 
-/-- **(gen 6) The general rebuild of `SchedSRN`** (gen 5's `rebuildS` without `rd`, generalised for the donation
-block): new ready and release lists `Q'` / `R'` with the spec's release queue `R' cpu`, and the TCBs' SC words given
-(`htcbSc` / `hscMem`) instead of kept. -/
-theorem SchedSRN.rebuildNodeTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+/-- Rebuild the scheduler while supplying the new domain-global words.
+The thread cursors and the idle thread stay fixed. -/
+theorem SchedSRN.rebuildNodeDomainTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (H : SchedSRN st Z m κ s σ) {Q' : U64 → U64 → List U64} {R' : U64 → List U64}
     (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
     (hnode : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 56 → o.val % 8 = 0 → o.val ≠ 16 → o.val ≠ 40 → o.val ≠ 48 → o.val ≠ 56 →
       L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o))
-    (hglob : ∀ K : U64, (K = 8#u64 ∨ K = 16#u64) → L.mem s' (wa (L.ksb s) K) = L.mem s (wa (L.ksb s) K))
+    (hdom : σ'.curDomain = 0 ∧ L.mem s' (wa (L.ksb s) 8#u64) = 0#u64)
+    (hdomTime : σ'.domainTime = (L.mem s' (wa (L.ksb s) 16#u64)).bv)
     (htf : ∀ t ∈ Z.T, ∀ K : U64, (K = 3520#u64 ∨ K = 3448#u64 ∨ K = 3432#u64) →
       L.mem s' (wa t K) = L.mem s (wa t K))
     (hscS : ScStateRelA st Z.C m s' σ') (hscP : ScPlacedA Z.th (L.ksb s) Z.C m σ')
@@ -408,7 +408,7 @@ theorem SchedSRN.rebuildNodeTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' 
     (htcbSc : ∀ t ∈ Z.T, ∃ x, σ'.kheap (specPtr t) = some (.tcb x) ∧
       x.tcbSchedContext = optScA m (L.mem s' (scA t)))
     (hscMem : ∀ t ∈ Z.T, L.mem s' (scA t) ≠ 0#u64 → L.mem s' (scA t) ∈ Z.C)
-    (hfix : SFixA σ { σ' with consumedTime := σ.consumedTime, curTime := σ.curTime, reprogramTimer := σ.reprogramTimer })
+    (fCur : σ'.curThread = σ.curThread) (fCsc : σ'.curSc = σ.curSc) (fIdle : σ'.idleThread = σ.idleThread)
     (htime : σ'.curTime = (L.mem s' (L.nodeAt s (L.cpu s) layout.node.CUR_TIME)).bv)
     (hcons : σ'.consumedTime = (L.mem s' (L.nodeAt s (L.cpu s) layout.node.CONSUMED)).bv)
     (hrepr : σ'.reprogramTimer = decide (L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ≠ 0#u64))
@@ -424,11 +424,6 @@ theorem SchedSRN.rebuildNodeTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' 
   have nK : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 56 → o.val % 8 = 0 → o.val ≠ 16 → o.val ≠ 40 → o.val ≠ 48 → o.val ≠ 56 →
       L.mem s' (L.nodeAt s' c o) = L.mem s (L.nodeAt s c o) := fun c hc o h1 h2 h3 h4 h5 h6 => by
     rw [nodeAt_of_ksb hks]; exact hnode c hc o h1 h2 h3 h4 h5 h6
-  have fCur : σ'.curThread = σ.curThread := hfix.curThread
-  have fCsc : σ'.curSc = σ.curSc := hfix.curSc
-  have fIdle : σ'.idleThread = σ.idleThread := hfix.idleThread
-  have fDom : σ'.curDomain = σ.curDomain := hfix.curDomain
-  have fDomT : σ'.domainTime = σ.domainTime := hfix.domainTime
   have hct : L.curW s' = L.curW s := by
     show L.mem _ (L.nodeAt _ (L.cpu _) _) = _
     rw [hcpu]; exact nK _ H.sch.cpuCs layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
@@ -483,8 +478,8 @@ theorem SchedSRN.rebuildNodeTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' 
         rel := by rw [hcpu]; exact hrel
         consumed := by rw [hcpu, nodeAt_of_ksb hks]; exact hcons
         repr := by rw [hcpu, nodeAt_of_ksb hks]; exact hrepr
-        curDom := by rw [hks, hglob 8#u64 (Or.inl rfl), fDom]; exact H.rest.curDom
-        domTime := by rw [hks, hglob 16#u64 (Or.inr rfl), fDomT]; exact H.rest.domTime
+        curDom := by rw [hks]; exact hdom
+        domTime := by rw [hks]; exact hdomTime
         prio := fun t ht => by
           obtain ⟨x, h1, h2, h3, h4⟩ := H.rest.prio t ht
           obtain ⟨y, hy, e2, e3⟩ := htcb t ht x h1
@@ -502,6 +497,45 @@ theorem SchedSRN.rebuildNodeTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' 
     rw [hcpu, nK _ H.sch.cpuCs layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
       (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])]
     exact H.cscC
+
+/-- **(gen 6) The general rebuild of `SchedSRN`** (gen 5's `rebuildS` without `rd`, generalised for the donation
+block): new ready and release lists `Q'` / `R'` with the spec's release queue `R' cpu`, and the TCBs' SC words given
+(`htcbSc` / `hscMem`) instead of kept. -/
+theorem SchedSRN.rebuildNodeTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {Q' : U64 → U64 → List U64} {R' : U64 → List U64}
+    (hks : L.ksb s' = L.ksb s) (hcpu : L.cpu s' = L.cpu s)
+    (hnode : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 56 → o.val % 8 = 0 → o.val ≠ 16 → o.val ≠ 40 → o.val ≠ 48 → o.val ≠ 56 →
+      L.mem s' (L.nodeAt s c o) = L.mem s (L.nodeAt s c o))
+    (hglob : ∀ K : U64, (K = 8#u64 ∨ K = 16#u64) → L.mem s' (wa (L.ksb s) K) = L.mem s (wa (L.ksb s) K))
+    (htf : ∀ t ∈ Z.T, ∀ K : U64, (K = 3520#u64 ∨ K = 3448#u64 ∨ K = 3432#u64) →
+      L.mem s' (wa t K) = L.mem s (wa t K))
+    (hscS : ScStateRelA st Z.C m s' σ') (hscP : ScPlacedA Z.th (L.ksb s) Z.C m σ')
+    (htcb : ∀ t ∈ Z.T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧
+      y.tcbDomain = x.tcbDomain ∧ y.tcbPriority = x.tcbPriority)
+    (htcbSc : ∀ t ∈ Z.T, ∃ x, σ'.kheap (specPtr t) = some (.tcb x) ∧
+      x.tcbSchedContext = optScA m (L.mem s' (scA t)))
+    (hscMem : ∀ t ∈ Z.T, L.mem s' (scA t) ≠ 0#u64 → L.mem s' (scA t) ∈ Z.C)
+    (hfix : SFixA σ { σ' with consumedTime := σ.consumedTime, curTime := σ.curTime, reprogramTimer := σ.reprogramTimer })
+    (htime : σ'.curTime = (L.mem s' (L.nodeAt s (L.cpu s) layout.node.CUR_TIME)).bv)
+    (hcons : σ'.consumedTime = (L.mem s' (L.nodeAt s (L.cpu s) layout.node.CONSUMED)).bv)
+    (hrepr : σ'.reprogramTimer = decide (L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) ≠ 0#u64))
+    (hact : σ'.schedulerAction = actOfA (L.mem s' (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION)))
+    (hactOn : ∀ u, σ'.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T ∧ L.mem s (affA u) = L.cpu s)
+    (hinv : ScInvA m σ')
+    (hcore : SchedCoreA st Z.T Z.Cs s' Q' R')
+    (hrq : ∀ p : U64, p.val < 256 → σ'.readyQueues 0 (BitVec.ofNat 8 p.val) = (Q' (L.cpu s) p).map specPtr)
+    (hrqd : ∀ d p, d ≠ 0 → σ'.readyQueues d p = [])
+    (hrel : σ'.releaseQueue = (R' (L.cpu s)).map specPtr) (hrun : RunQA σ')
+    (hscCore : ∀ c ∈ Z.C, L.mem s' (scCoreA c) = κ' c) :
+    SchedSRN st { Z with Q := Q', R := R' } m κ' s' σ' := by
+  have hdom : σ'.curDomain = 0 ∧ L.mem s' (wa (L.ksb s) 8#u64) = 0#u64 := by
+    rw [hfix.curDomain, hglob 8#u64 (Or.inl rfl)]
+    exact H.rest.curDom
+  have hdomTime : σ'.domainTime = (L.mem s' (wa (L.ksb s) 16#u64)).bv := by
+    rw [hfix.domainTime, hglob 16#u64 (Or.inr rfl)]
+    exact H.rest.domTime
+  exact H.rebuildNodeDomainTimeA hks hcpu hnode hdom hdomTime htf hscS hscP htcb htcbSc hscMem
+    hfix.curThread hfix.curSc hfix.idleThread htime hcons hrepr hact hactOn hinv hcore hrq hrqd hrel hrun hscCore
 
 theorem SchedSRN.rebuildNodeG {Z : XSetsA} {m : Fl4SpecA64.McState} {κ κ' : U64 → U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}
     (H : SchedSRN st Z m κ s σ) {Q' : U64 → U64 → List U64} {R' : U64 → List U64}
