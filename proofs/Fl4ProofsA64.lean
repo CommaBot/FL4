@@ -1114,3 +1114,7 @@ import Fl4ProofsA64.P3.TcbInvokePacA
 import Fl4ProofsA64.P3.TcbInvokeRegsA
 import Fl4ProofsA64.P3.TcbInvokeFlagsA
 import Fl4ProofsA64.P3.TcbInvokeFpuA
+import Fl4ProofsA64.P3.TcbInvokeNtfnA
+import Fl4ProofsA64.P3.TcbInvokeResumeA
+import Fl4ProofsA64.P3.TcbInvokeSlotA
+import Fl4ProofsA64.P3.TcbInvokeTimerA
