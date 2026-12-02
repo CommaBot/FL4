@@ -1,3 +1,5 @@
+import Fl4ProofsA64.P1.S1aR2Install
+import Fl4ProofsA64.P1.S1aR2TcbArm
 import Fl4ProofsA64.P1.S1aR2OfImage
 import Fl4ProofsA64.P1.S1aR2CnodeImage
 import Fl4ProofsA64.P1.S1aR2DelArm
@@ -7600,3 +7602,37 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aCapSame.insertSource
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.s1aImage
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelKeep.ofImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.r2C
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.capInvR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aInstallRoot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefsMono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefsMono.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefsMono.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefsMono.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefAt.unkeyed
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefAt.ofSlot
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRefsMono.insert
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.refsR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.objects.same_object_as.root
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aInstallRoot.mapped
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.insert_with_cap.refs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_tcb_cap.r2G
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Tcb.set_ipc_buffer.vk
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.install_buffer.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.derive_with_data.s1aRel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.is_valid_vtable_root.root
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.derive_roots.s1aRoots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.derive_for_buffer.s1aDerived
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTcbKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTcbSteps.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbInstall_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_high_vspace.s1aPhi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_timeout_endpoint.s1aPhi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_ipc_buffer.s1aPhi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_set_space.s1aPhi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode_configure.s1aPhi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tcb.decode.setEpt_s1aPhi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTcbSteps.trivial
