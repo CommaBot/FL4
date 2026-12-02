@@ -1212,3 +1212,5 @@ import Fl4ProofsA64.P3.TcbSuspendCancelA
 import Fl4ProofsA64.P3.TcbSuspendA
 import Fl4ProofsA64.P3.TcbRestartViewsA
 import Fl4ProofsA64.P3.ScRestartUnbA
+import Fl4ProofsA64.P3.TcbRestartResumeA
+import Fl4ProofsA64.P3.TcbRestartFrameA

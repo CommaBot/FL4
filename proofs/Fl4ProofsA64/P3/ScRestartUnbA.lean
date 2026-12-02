@@ -78,6 +78,27 @@ theorem unblock_invB {m : McState} {σ σ' : State Unit} (hI : ScInvA m σ) {p0 
       exact hR u x hu hx0 hc x scp w k hx0 h2 h3 h4 h5
 
 
+/-- **`refill_unblock_check` changes only the refills of an SC** (the other SC fields, hence `scReplies`,
+`scYieldFrom`, `scRefillMax`, are kept). -/
+def ScRefOnlyA (σ σ' : State Unit) : Prop :=
+  ∀ q y n, σ.kheap q = some (.schedContext y n) →
+    ∃ y', σ'.kheap q = some (.schedContext y' n) ∧ y' = { y with scRefills := y'.scRefills }
+
+theorem ScRefOnlyA.refl (σ : State Unit) : ScRefOnlyA σ σ := fun _ y _ h => ⟨y, h, rfl⟩
+
+theorem unblockRefOnlyA {σ σ' : State Unit} {p : ObjRef} {y : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext y n)) (hne : y.scRefills ≠ []) {r : Unit}
+    (hm : (r, σ') ∈ (refillUnblockCheck (Z := Unit) p σ).1) : ScRefOnlyA σ σ' := by
+  rcases unblock_resultA hk hne hm with rfl | ⟨z, rfl, -, -, hzy, -, -⟩
+  · exact ScRefOnlyA.refl _
+  · intro q w k hq
+    by_cases e : q = p
+    · subst e
+      rw [hk] at hq
+      cases hq
+      exact ⟨z, updKSc_same _ _ _, hzy⟩
+    · exact ⟨w, by simpa [updKSc, e] using hq, rfl⟩
+
 end Spec
 
 section
@@ -116,11 +137,11 @@ theorem SchedSRB.unblock_checkB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 
     (hnr : Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd x) = true → x.scPeriod ≠ 0 →
       ∀ u ∈ σ.releaseQueue, ∀ y, σ.kheap u = some (.tcb y) → y.tcbSchedContext ≠ some (scNameA m sc)) :
     sporadic.unblock_check st s sc ⦃ s' => ∃ σ', Fl4SpecA64.refillUnblockCheck (Z := Unit) (scNameA m sc) σ =
-      ({((), σ')}, False) ∧ SchedSRB st Z m κ s' σ' p0 ∧ UnbFrA (st := st) Z m s s' σ σ' ⦄ := by
+      ({((), σ')}, False) ∧ SchedSRB st Z m κ s' σ' p0 ∧ UnbFrA (st := st) Z m s s' σ σ' ∧ ScRefOnlyA σ σ' ⦄ := by
   obtain ⟨hal, hout⟩ := H.reprA
   refine WP.spec_mono (unblock_check_refinesA H.scr H.scp hc hk ha H.sch.time hal hout) ?_
   rintro s' ⟨σ', hsp, hS, hP, hw, hcc, ⟨e1, e2⟩ | ⟨y, -, rfl, hrep⟩⟩
-  · rw [e1] at hsp; rw [e2]; exact ⟨σ, hsp, H, UnbFrA.refl Z m s σ⟩
+  · rw [e1] at hsp; rw [e2]; exact ⟨σ, hsp, H, UnbFrA.refl Z m s σ, ScRefOnlyA.refl σ⟩
   obtain ⟨hI', hR'⟩ := unblock_invB H.inv H.rdEx hk ha hnr (r := ()) (by rw [hsp]; exact Set.mem_singleton _)
   have hw' : WritesIn st s s' (fun b => ScFootA Z.C m σ b ∨ b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :=
     hw.mono fun b hb => hb.imp (fun h => ⟨sc, hc, x, n, hk, h⟩) id
@@ -143,7 +164,8 @@ theorem SchedSRB.unblock_checkB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 
   have hkt : ∀ q u, σ.kheap q = some (.tcb u) →
       (({ updKSc σ (scNameA m sc) (.schedContext y n) with reprogramTimer := true } :
         Fl4SpecA64.State Unit)).kheap q = some (.tcb u) := fun q u hq => hobj q _ hq (fun _ _ h => by cases h)
-  refine ⟨_, hsp, ?_, ⟨hw', hobj, rfl, rfl, rfl, rfl, rfl, SSzA.of_upd hk rfl⟩⟩
+  refine ⟨_, hsp, ?_, ⟨hw', hobj, rfl, rfl, rfl, rfl, rfl, SSzA.of_upd hk rfl⟩,
+    unblockRefOnlyA hk (H.inv.ne hk ha) (r := ()) (by rw [hsp]; exact Set.mem_singleton _)⟩
   refine H.rebuildSB (Q' := Z.Q) hw.1 hw.2.1 (fun c hc o h1 h2 h3 h4 => nK c hc o (by omega) h2 (by rw [hr56]; exact h4))
     (fun K hK => gK K (by rcases hK with rfl | rfl <;> simp) (by rcases hK with rfl | rfl <;> simp))
     (fun t ht K hK => tw t ht K (by rcases hK with h | h | h | h <;> simp [h])) hS hP
@@ -180,7 +202,7 @@ theorem unblock_sporadic_SRB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 →
       Fl4SpecA64.refillReady σ.curTime (Fl4SpecA64.refillHd y) = false) :
     notification.unblock_sporadic st s t ⦃ s' => ∃ σ',
       Fl4SpecA64.ifCondRefillUnblockCheck (Z := Unit) (optScA m (L.mem s (scA t))) (some false) (some asst) σ =
-        ({((), σ')}, False) ∧ SchedSRB st Z m κ s' σ' p0 ∧ UnbFrA (st := st) Z m s s' σ σ' ⦄ := by
+        ({((), σ')}, False) ∧ SchedSRB st Z m κ s' σ' p0 ∧ UnbFrA (st := st) Z m s s' σ σ' ∧ ScRefOnlyA σ σ' ⦄ := by
   unfold notification.unblock_sporadic
   refine WP.spec_bind (obj.Tcb.sc.spec s t) ?_
   rintro i rfl
@@ -189,7 +211,7 @@ theorem unblock_sporadic_SRB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 →
   by_cases h0 : L.mem s (scA t) = 0#u64
   · rw [if_pos h0]
     simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    refine ⟨σ, ?_, H, UnbFrA.refl Z m s σ⟩
+    refine ⟨σ, ?_, H, UnbFrA.refl Z m s σ, ScRefOnlyA.refl σ⟩
     rw [h0, show optScA m 0#u64 = none by simp [optScA]]; rfl
   rw [if_neg h0]
   have hscC := H.rest.scMem t ht h0
@@ -212,7 +234,7 @@ theorem unblock_sporadic_SRB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 →
     by_cases e : L.mem s (scA t) = L.mem s (L.nodeA s layout.node.CUR_SC)
     · rw [decide_eq_false (fun h => h e)]
       simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-      refine ⟨σ, ?_, H, UnbFrA.refl Z m s σ⟩
+      refine ⟨σ, ?_, H, UnbFrA.refl Z m s σ, ScRefOnlyA.refl σ⟩
       rw [if_neg (fun h => h.2 (by rw [H.curScWB]; exact congrArg (scNameA m) e))]
     · rw [decide_eq_true e]
       simp only [↓reduceIte]
@@ -231,13 +253,13 @@ theorem unblock_sporadic_SRB {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 →
         rw [hb1] at hb2; cases hb2
         rw [hrq hu x n hk] at hrd; cases hrd
       refine WP.spec_mono (H.unblock_checkB hscC hk ha hnr) ?_
-      rintro s' ⟨σ', h1, H', F⟩
-      refine ⟨σ', ?_, H', F⟩
+      rintro s' ⟨σ', h1, H', F, G⟩
+      refine ⟨σ', ?_, H', F, G⟩
       rw [if_pos ⟨hxs, fun h => e (H.scp.inj _ hscC _ H.cscC (h.trans H.curScWB))⟩, h1]
   · have hb : (L.mem s (scWA (L.mem s (scA t)) 64#u64) != 0#u64) = false := by rw [not_not.1 hsp]; simp
     rw [hb]
     simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    refine ⟨σ, ?_, H, UnbFrA.refl Z m s σ⟩
+    refine ⟨σ, ?_, H, UnbFrA.refl Z m s σ, ScRefOnlyA.refl σ⟩
     rw [if_neg (fun h => by rw [hx.sporadic] at h; exact hsp (by simpa using h.1))]
 
 
