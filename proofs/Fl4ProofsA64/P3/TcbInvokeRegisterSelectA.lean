@@ -98,5 +98,77 @@ theorem tcbCopyRegisters_acceptedA
   simp only [tcb.decode_copy_registers, he, hf, tcb.thread_arg, hc, bind_ok,
     core.result.Result.Insts.CoreOpsTry.branch, hsrc, uncurry_apply_pair, hr]
 
+/-- ReadRegisters rejects a short message before reading either argument. -/
+theorem tcbReadRegisters_truncatedA
+    (hst : smp.remote_tcb_stall st ar s a target = ok (s, a))
+    (hlen : ctx.length < 2#u64) :
+    tcb.decode st ar s a fl4_abi.label.TCBReadRegisters target ctx =
+      ok (.Err (.Sys .TruncatedMessage), s, a) := by
+  rw [tcbReadRegisters_programA hst]
+  simp only [tcb.decode_read_registers, if_pos hlen, error.truncated, bind_ok]
+
+/-- ReadRegisters rejects self only after the count passes both bounds. -/
+theorem tcbReadRegisters_selfA
+    (hst : smp.remote_tcb_stall st ar s a target = ok (s, a))
+    (hlen : ¬ctx.length < 2#u64)
+    (hf : tcb.arg st s ctx 0#u64 = ok flags) (hn : tcb.arg st s ctx 1#u64 = ok count)
+    (hlo : ¬count < 1#u64) (hhi : ¬36#u64 < count) (hself : target = L.curW s) :
+    tcb.decode st ar s a fl4_abi.label.TCBReadRegisters target ctx =
+      ok (.Err (.Sys .IllegalOperation), s, a) := by
+  rw [tcbReadRegisters_programA hst]
+  simp only [tcb.decode_read_registers, if_neg hlen, hf, hn, bind_ok, tcbRegCountA,
+    if_neg hlo, if_neg hhi, cur_thread_ok, obj.Tcb.Insts.CoreCmpPartialEqTcb.eq,
+    hself, decide_eq_true_eq, ite_true, error.illegal]
+
+/-- WriteRegisters requires both its flag and count words. -/
+theorem tcbWriteRegisters_truncatedA
+    (hst : smp.remote_tcb_stall st ar s a target = ok (s, a))
+    (hlen : ctx.length < 2#u64) :
+    tcb.decode st ar s a fl4_abi.label.TCBWriteRegisters target ctx =
+      ok (.Err (.Sys .TruncatedMessage), s, a) := by
+  rw [tcbWriteRegisters_programA hst]
+  simp only [tcb.decode_write_registers, if_pos hlen, error.truncated, bind_ok]
+
+/-- A complete WriteRegisters payload still rejects the current thread. -/
+theorem tcbWriteRegisters_selfA
+    (hst : smp.remote_tcb_stall st ar s a target = ok (s, a))
+    (hlen : ¬ctx.length < 2#u64)
+    (hf : tcb.arg st s ctx 0#u64 = ok flags) (hn : tcb.arg st s ctx 1#u64 = ok count)
+    (htail : ctx.length - 2#u64 = ok tailLength) (henough : ¬tailLength < count)
+    (hself : target = L.curW s) :
+    tcb.decode st ar s a fl4_abi.label.TCBWriteRegisters target ctx =
+      ok (.Err (.Sys .IllegalOperation), s, a) := by
+  rw [tcbWriteRegisters_programA hst]
+  simp only [tcb.decode_write_registers, if_neg hlen, hf, hn, htail, bind_ok, if_neg henough,
+    cur_thread_ok, obj.Tcb.Insts.CoreCmpPartialEqTcb.eq, hself, decide_eq_true_eq, ite_true, error.illegal]
+
+/-- CopyRegisters checks the extra slot and message length before reading flags. -/
+theorem tcbCopyRegisters_truncatedA
+    (hst : smp.remote_tcb_stall st ar s a target = ok (s, a))
+    (he : tcb.extra_with_length ctx 0#usize 1#u64 = ok (.Err (.Sys .TruncatedMessage))) :
+    tcb.decode st ar s a fl4_abi.label.TCBCopyRegisters target ctx =
+      ok (.Err (.Sys .TruncatedMessage), s, a) := by
+  rw [tcbCopyRegisters_programA hst]
+  simp only [tcb.decode_copy_registers, he, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    core.convert.FromSame.from, Std.bind_tc_ok]
+
+/-- A non-Thread extra capability fails before either source stall or caller Restart. -/
+theorem tcbCopyRegisters_badSourceA {cap : capability.Cap}
+    (hst : smp.remote_tcb_stall st ar s a target = ok (s, a))
+    (he : tcb.extra_with_length ctx 0#usize 1#u64 = ok (.Ok srcSlot))
+    (hf : tcb.arg st s ctx 0#u64 = ok flags) (hc : obj.Slot.cap st srcSlot s = ok cap)
+    (hKind : ∀ p, cap ≠ .Thread p) :
+    tcb.decode st ar s a fl4_abi.label.TCBCopyRegisters target ctx =
+      ok (.Err (.Sys (.InvalidCapability 1#u64)), s, a) := by
+  rw [tcbCopyRegisters_programA hst]
+  cases cap with
+  | Thread p => exact (hKind p rfl).elim
+  | _ =>
+    simp only [tcb.decode_copy_registers, he, hf, tcb.thread_arg, hc, bind_ok, error.invalid_cap,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, Std.bind_tc_ok]
+
 end
 end Fl4ProofsA64.P3

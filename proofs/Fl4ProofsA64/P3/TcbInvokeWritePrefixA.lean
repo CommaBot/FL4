@@ -22,7 +22,7 @@ def tcbWritePrefixA (guest : Bool) (rs : List Register) (offset : Nat)
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
-private theorem tcbVcpuLinkRegFrameA (s : S) {t : U64} (ht : TcbAddr t) (r : Register) (v : U64) :
+theorem tcbVcpuLinkRegFrameA (s : S) {t : U64} (ht : TcbAddr t) (r : Register) (v : U64) :
     vcpu.bound st (L.wr s (Endp.regA t (regIdxA r)) v) t = vcpu.bound st s t := by
   rw [eq_of_spec_fd (vcpu.bound.spec (L := L) _ t), eq_of_spec_fd (vcpu.bound.spec (L := L) s t)]
   let link := core.num.U64.wrapping_add t 3664#u64

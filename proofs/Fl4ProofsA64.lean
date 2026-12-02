@@ -1142,3 +1142,7 @@ import Fl4ProofsA64.P3.TcbInvokeWriteSpecA
 import Fl4ProofsA64.P3.TcbInvokeWriteStepA
 import Fl4ProofsA64.P3.TcbInvokeWritePrefixA
 import Fl4ProofsA64.P3.TcbInvokeScBacklinkA
+import Fl4ProofsA64.P3.TcbInvokeCopyOrderA
+import Fl4ProofsA64.P3.TcbInvokeCopyLoopsA
+import Fl4ProofsA64.P3.TcbInvokeCopyPostA
+import Fl4ProofsA64.P3.TcbInvokeCopyTransferA

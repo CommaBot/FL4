@@ -12,7 +12,7 @@ namespace Fl4ProofsA64.P3
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4SpecA64
 
 set_option trace.profiler true in
-private theorem tcbRegArray_indexA {n : Usize} (arr : Aeneas.Std.Array U64 n)
+theorem tcbRegArray_indexA {n : Usize} (arr : Aeneas.Std.Array U64 n)
     (rs : List Register) (hMap : arr.val = rs.map Endp.regIdxA)
     (j : U64) (hj : j.val < rs.length) (hSmall : j.val < 2 ^ 32) :
     Aeneas.Std.Array.index_usize arr (UScalar.cast .Usize j) = ok (Endp.regIdxA rs[j.val]) := by
@@ -26,7 +26,7 @@ private theorem tcbRegArray_indexA {n : Usize} (arr : Aeneas.Std.Array U64 n)
   rw [List.getElem?_eq_getElem hi] at he
   rw [eq_of_spec_fd (Aeneas.Std.Array.index_usize_spec arr _ hi), Option.some.inj he]
 
-private theorem writeRegsLoop_bindA {S R : Type} (arg : Result U64)
+theorem tcbRegWriteThenA {S R : Type} (arg : Result U64)
     (sanitise : U64 → Result U64) (write : U64 → Result S) (next : S → Result R)
     {P : S → Prop} {Q : R → Prop}
     (h : (do let raw ← arg; let val ← sanitise raw; write val) ⦃ P ⦄)
@@ -78,7 +78,7 @@ theorem tcbWriteRegisters_frameLoopA (hStart : I 0 s)
         have hSmall : j.val < 2 ^ 32 := by omega
         simp only [lift, bind_ok, tcbRegArray_indexA _ _ tcbFrameRegisters_eqA j hj hSmall]
         step as ⟨arg, hArg⟩
-        refine writeRegsLoop_bindA _ _ _ _ (hWrite s' j arg hj hCountVal (by omega) hI) ?_
+        refine tcbRegWriteThenA _ _ _ _ (hWrite s' j arg hj hCountVal (by omega) hI) ?_
         intro s'' hJ
         step as ⟨j', hJ'⟩
         refine ⟨?_, ?_, ?_⟩
@@ -134,7 +134,7 @@ theorem tcbWriteRegisters_gpLoopA (hStart : I 0 s)
         have hSmall : j.val < 2 ^ 32 := by omega
         simp only [lift, bind_ok, tcbRegArray_indexA _ _ tcbGpRegisters_eqA j hj hSmall]
         step as ⟨arg, hArg⟩
-        refine writeRegsLoop_bindA _ _ _ _ (hWrite s' j arg hj (by omega) (by omega) hI) ?_
+        refine tcbRegWriteThenA _ _ _ _ (hWrite s' j arg hj (by omega) (by omega) hI) ?_
         intro s'' hJ
         step as ⟨j', hJ'⟩
         refine ⟨?_, ?_, ?_⟩
