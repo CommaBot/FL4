@@ -971,6 +971,7 @@ import Fl4ProofsA64.P1.S1aR2FinFrame
 import Fl4ProofsA64.P1.S1aR2FinPt
 import Fl4ProofsA64.P1.S1aR2FinRoot
 import Fl4ProofsA64.P1.S1aR2FinAlias
+import Fl4ProofsA64.P1.S1aR2Delete
 import Fl4ProofsA64.P1.S1aR2Transport
 import Fl4ProofsA64.P1.S1aR2MapRoots
 import Fl4ProofsA64.P1.S1aR2MapWalk

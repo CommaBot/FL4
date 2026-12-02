@@ -115,6 +115,60 @@ section irq
 variable {A : Type _} {ar : machine.Arch A} {D Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 set_option maxHeartbeats 2000000 in
+/-- (A64-S1A gen 41) **`finalise_slot_immediate.irqME` with a pending window** (`LoopMP`; the proof, moved here). -/
+theorem cdt.finalise_slot_immediate.irqMPQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) {a : A} {x I Is : U64}
+    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s)
+    (hxI : IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs H.tcbs I Is s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop} {Pn : S → U64 → Prop}
+    (hM : LoopMP st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Pn M) (hm : M s) :
+    cdt.finalise_slot_immediate st ar s a x ⦃ r =>
+      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
+        ((∀ v, r.1 ≠ .Ok v) → M r.2.1) ∧ (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Pn r.2.1 x) ∧ DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧
+        L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  obtain ⟨i, hi, rfl⟩ := hxI
+  have hx := E.irq.1 i hi
+  unfold cdt.finalise_slot_immediate cdt.finalise_slot_immediate_loop
+  apply loop.spec_decr_nat (measure := fun y => y.2.2.val) (inv := fun y => y.1 = s)
+  · rintro ⟨s1, a1, fuel⟩ e1
+    simp only at e1
+    subst s1
+    dsimp only
+    unfold cdt.finalise_slot_immediate_loop.body
+    split
+    swap
+    · exact (WP.spec_ok _).2 ⟨h, hY, (fun _ => hm), (by intro v hv; simp_all), hD, hI, hIs, hN, IrqK.refl s⟩
+    step as ⟨fuel1, hf1⟩
+    obtain ⟨c, hc⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st (irqSlotA (L.ksb s0) i) s hS)
+    rw [hc, bind_ok]
+    refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 c)) fun bn hbn => ?_
+    split
+    · rename_i hbt
+      have hc0 : obj.Slot.cap st (irqSlotA (L.ksb s0) i) s = ok .Null := by
+        rw [hc]; congr 1; subst hbt; cases c <;> first | rfl | (simp [capability.Cap.is_null] at hbn)
+      exact (WP.spec_ok _).2 ⟨h, hY, (fun h => absurd rfl (h _)), (fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s _ hm hc0⟩), hD, hI, hIs,
+        hN, IrqK.refl s⟩
+    have hnt : IrqNt c := hN i hi c hc
+    refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s _ c hS)) fun fin hfe => ?_
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (finXQG E.arch E.os E.sca E.vc E.vr hK hTy h E.irq hN hY h.ksb hx hc
+      (zq_irqNt hnt) a1 fin) (hM.fin s a1 _ c fin h hm hx hc ⟨zq_irqNt hnt, hY, hN⟩ hfe.1))
+      (finL E.arch E.os E.sca E.vc h hx hc (zl_irqNt hnt) a1 fin)) ?_
+    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨⟨hcl, h2, k2, -, j2', sc2, y2⟩, -, e2, -⟩, e0, -⟩
+    simp only [Prod.mk.injEq] at e0
+    obtain ⟨rfl, rfl⟩ := e0
+    simp only at hcl h2 k2 j2' sc2 y2 e2
+    have d2 : DomQ st K Vc D H.scs H.tcbs I Is s2 := hD.oka E.irq.2 E.dom k2
+    have j2 : L.idleW s2 = I := j2'.trans hI
+    have js2 : L.mem s2 (scA I) = Is := by rw [hI] at sc2; exact sc2.trans hIs
+    have e2' := e2 rfl
+    simp [cdt.cap_removable, WP.spec_ok]
+    exact ⟨h2, y2, hcl, e2', d2, j2, js2, hN.oka E.irq k2, IrqK.oka E.irq k2⟩
+  · rfl
+
+set_option maxHeartbeats 2000000 in
 /-- **The immediate finalisation of an IRQ-node slot** (a notification or `Null`, `IrqN`): one round — `Null` exits at
 once; a notification is finalised to `(Null, Null)` (QueueZombieV's `finL`), removable, so the loop exits with the
 `Null` cleanup. Facts as QueueZombieQ's `zqGTMEQ` (finalisation by `finXQG` and the field's `fin`). -/
@@ -130,52 +184,52 @@ theorem cdt.finalise_slot_immediate.irqME {s0 s : S} (E : DelS ar H OS D Vc Ub P
       JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
         M r.2.1 ∧ (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x) ∧ DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧
         L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  obtain ⟨i, hi, rfl⟩ := hxI
-  have hx := E.irq.1 i hi
-  unfold cdt.finalise_slot_immediate cdt.finalise_slot_immediate_loop
-  apply loop.spec_decr_nat (measure := fun y => y.2.2.val) (inv := fun y => y.1 = s)
-  · rintro ⟨s1, a1, fuel⟩ e1
-    simp only at e1
-    subst s1
-    dsimp only
-    unfold cdt.finalise_slot_immediate_loop.body
-    split
-    swap
-    · exact (WP.spec_ok _).2 ⟨h, hY, hm, (by intro v hv; simp_all), hD, hI, hIs, hN, IrqK.refl s⟩
-    step as ⟨fuel1, hf1⟩
-    obtain ⟨c, hc⟩ := DPF.spec_tot (P0.obj.Slot.cap.p0 st (irqSlotA (L.ksb s0) i) s hS)
-    rw [hc, bind_ok]
-    refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 c)) fun bn hbn => ?_
-    split
-    · rename_i hbt
-      have hc0 : obj.Slot.cap st (irqSlotA (L.ksb s0) i) s = ok .Null := by
-        rw [hc]; congr 1; subst hbt; cases c <;> first | rfl | (simp [capability.Cap.is_null] at hbn)
-      exact (WP.spec_ok _).2 ⟨h, hY, hm, (fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s _ hc0⟩), hD, hI, hIs,
-        hN, IrqK.refl s⟩
-    have hnt : IrqNt c := hN i hi c hc
-    refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s _ c hS)) fun fin hfe => ?_
-    refine WP.spec_bind (WP.spec_and (WP.spec_and (finXQG E.arch E.os E.sca E.vc E.vr hK hTy h E.irq hN hY h.ksb hx hc
-      (zq_irqNt hnt) a1 fin) (hM.fin s a1 _ c fin h hm hx hc ⟨zq_irqNt hnt, hY, hN⟩ hfe.1))
-      (finL E.arch E.os E.sca E.vc h hx hc (zl_irqNt hnt) a1 fin)) ?_
-    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨⟨hcl, h2, k2, -, j2', sc2, y2⟩, m2, -, e2⟩, e0, -⟩
-    simp only [Prod.mk.injEq] at e0
-    obtain ⟨rfl, rfl⟩ := e0
-    simp only at hcl h2 k2 j2' sc2 y2 m2 e2
-    have d2 : DomQ st K Vc D H.scs H.tcbs I Is s2 := hD.oka E.irq.2 E.dom k2
-    have j2 : L.idleW s2 = I := j2'.trans hI
-    have js2 : L.mem s2 (scA I) = Is := by rw [hI] at sc2; exact sc2.trans hIs
-    have e2' := e2 rfl
-    first
-    | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte]
-       exact (WP.spec_ok _).2 ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2,
-         hN.oka E.irq k2, IrqK.oka E.irq k2⟩)
-    | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
-       exact ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2, hN.oka E.irq k2,
-         IrqK.oka E.irq k2⟩)
-    | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, y2, m2, hcl, e2', d2, j2, js2, hN.oka E.irq k2,
-         IrqK.oka E.irq k2⟩)
-  · rfl
+  refine WP.spec_mono (cdt.finalise_slot_immediate.irqMPQ (a := a) E hK hTy h hxI hD hI hIs hN hY hM.toP hm) ?_
+  rintro r ⟨h1, y1, m1, v1, d1, j1, js1, N1, q1⟩
+  refine ⟨h1, y1, ?_, fun v hv => ⟨(v1 v hv).1, (v1 v hv).2.2⟩, d1, j1, js1, N1, q1⟩
+  by_cases ok : ∃ v, r.1 = .Ok v
+  · obtain ⟨v, hv⟩ := ok
+    exact (v1 v hv).2.1
+  · exact m1 fun v hv => ok ⟨v, hv⟩
+
+set_option maxHeartbeats 2000000 in
+/-- (A64-S1A gen 41) **`delete.irqME` with a pending window** (`LoopMP`; the proof, moved here). -/
+theorem cdt.delete.irqMPQ {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty) {a : A} {x I Is : U64}
+    (h : JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 s)
+    (hxI : IslN (L.ksb s0) x) (hD : DomQ st K Vc D H.scs H.tcbs I Is s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop} {Pn : S → U64 → Prop}
+    (hM : LoopMP st ar OS D (JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0)
+      (XQF st K Vc D H.scs H.tcbs Ty (L.ksb s0)) Zr Pn M) (hm : M s) :
+    cdt.delete st ar s a x true ⦃ r =>
+      JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
+        M r.2.1 ∧ DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧ L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧
+        IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  have hx : x ∈ OS := by obtain ⟨i, hi, rfl⟩ := hxI; exact E.irq.1 i hi
+  have hxD : x ∉ D := fun hd => E.irq.2 x hd hxI
+  unfold cdt.delete
+  simp only [↓reduceIte]
+  refine WP.spec_bind (cdt.finalise_slot_immediate.irqMPQ (a := a) E hK hTy h hxI hD hI hIs hN hY hM hm) ?_
+  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1, d1, j1, js1, N1, q1⟩
+  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 d1 j1 js1 N1 q1 ⊢
+  rcases r with v | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs E.arch E.os E.vc h1 hx (hv1 v rfl).1 E.irqSt)
+      (cdt.empty_slot.vk E.arch E.os E.vr h1 hx (hv1 v rfl).1 h1.ksb))
+      (hM.emp s1 a1 x _ h1 (hv1 v rfl).2 hx (hv1 v rfl).1)) ?_
+    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
+    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
+    obtain ⟨h2, k2, c2, i2, sc2⟩ := h2
+    have kc : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s2 = obj.Slot.cap st y s1 := fun y hy e => by
+      rw [DPF.slot_cap_dec, DPF.slot_cap_dec, (k2 y hy e).1, (k2 y hy e).2]
+    refine (WP.spec_ok _).2 ⟨h2, hTy _ _ y1 v2, m2, DomQ.upd d1 fun z hz => Or.inl (kc z (E.dom hz) fun e =>
+      hxD (e ▸ hz)), i2.trans j1, (sc2 I (j1 ▸ h1.idleT)).trans js1, N1.emp E.irq kc c2,
+      q1.trans (IrqK.emp E.irq kc c2)⟩
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 ⟨h1, y1, m1 (fun _ h => by cases h), d1, j1, js1, N1, q1⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **The exposed deletion of an IRQ-node slot** (`finalise_slot_immediate.irqME`, then `empty_slot` of the slot:
@@ -192,30 +246,7 @@ theorem cdt.delete.irqME {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0))
       JV st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧
         M r.2.1 ∧ DomQ st K Vc D H.scs H.tcbs I Is r.2.1 ∧ L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧
         IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
-  have hx : x ∈ OS := by obtain ⟨i, hi, rfl⟩ := hxI; exact E.irq.1 i hi
-  have hxD : x ∉ D := fun hd => E.irq.2 x hd hxI
-  unfold cdt.delete
-  simp only [↓reduceIte]
-  refine WP.spec_bind (cdt.finalise_slot_immediate.irqME (a := a) E hK hTy h hxI hD hI hIs hN hY hM hm) ?_
-  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1, d1, j1, js1, N1, q1⟩
-  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 d1 j1 js1 N1 q1 ⊢
-  rcases r with v | e
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs E.arch E.os E.vc h1 hx (hv1 v rfl).1 E.irqSt)
-      (cdt.empty_slot.vk E.arch E.os E.vr h1 hx (hv1 v rfl).1 h1.ksb))
-      (hM.emp s1 a1 x _ h1 m1 hx (hv1 v rfl).1 (hv1 v rfl).2)) ?_
-    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
-    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
-    obtain ⟨h2, k2, c2, i2, sc2⟩ := h2
-    have kc : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s2 = obj.Slot.cap st y s1 := fun y hy e => by
-      rw [DPF.slot_cap_dec, DPF.slot_cap_dec, (k2 y hy e).1, (k2 y hy e).2]
-    refine (WP.spec_ok _).2 ⟨h2, hTy _ _ y1 v2, m2, DomQ.upd d1 fun z hz => Or.inl (kc z (E.dom hz) fun e =>
-      hxD (e ▸ hz)), i2.trans j1, (sc2 I (j1 ▸ h1.idleT)).trans js1, N1.emp E.irq kc c2,
-      q1.trans (IrqK.emp E.irq kc c2)⟩
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨h1, y1, m1, d1, j1, js1, N1, q1⟩
+  exact cdt.delete.irqMPQ (a := a) E hK hTy h hxI hD hI hIs hN hY hM.toP hm
 
 set_option maxHeartbeats 1000000 in
 /-- **The exposed deletion of an IRQ-node slot on a `DelQ` state keeps `DelQ`** (`cdt.delete.irqME`, field

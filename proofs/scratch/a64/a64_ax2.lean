@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2Delete
 import Fl4ProofsA64.P1.S1aR2FinAlias
 import Fl4ProofsA64.P1.S1aR2FinRoot
 import Fl4ProofsA64.P1.S1aR2FinPt
@@ -7546,3 +7547,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.alias
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFinVs.of
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeWrites
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aDelKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.LoopMP.r2Del
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.r2G
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.r2I
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.r2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.irqMPQ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqMPQ

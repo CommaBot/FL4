@@ -1186,3 +1186,10 @@ Fl4ProofsA64.P1.W7.R.ST.S1aR2.clearing
 Fl4ProofsA64.P1.W7.R.ST.S1aFin.alias
 Fl4ProofsA64.P1.W7.R.ST.S1aFinVs.of
 Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeWrites
+Fl4ProofsA64.P1.W7.R.ST.S1aDelKeep
+Fl4ProofsA64.P1.W7.R.ST.LoopMP.r2Del
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete.r2G
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete.r2I
+Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.r2
+Fl4ProofsA64.P1.W7.R.ST.cdt.finalise_slot_immediate.irqMPQ
+Fl4ProofsA64.P1.W7.R.ST.cdt.delete.irqMPQ
