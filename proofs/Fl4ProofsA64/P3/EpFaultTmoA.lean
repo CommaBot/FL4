@@ -4,7 +4,7 @@ with a scheduling context** (x86 `P3/IpcTmo`'s `makeFaultMsg_timeoutSC` / `sched
 endpoint relation).
 
 * **`TimeoutScOpA`** (composition op, not a premise; MCS discharges it): FL4's `schedcontext::update_consumed` of the
-  SC word of `t ∈ T` (nonzero) under `EpStateRel ∧ SR` has the spec's one outcome `(v.bv, σ')` of
+  nonzero SC word of a timeout-faulted `t ∈ T` under `EpStateRel ∧ SR` has the spec's one outcome `(v.bv, σ')` of
   `sched_context_update_consumed`, keeps the footprint (`FootEq`), `KView σ σ'` and `SR`.
 * Spec: `getSchedContext_eqA`, `updateSchedContext_eqA`, **`updateConsumed_oneA`** (an SC object: one outcome, only
   that SC changed), `nd_one_injA`, **`makeFaultMsg_timeoutScA`**.
@@ -83,6 +83,7 @@ outcome `(v.bv, σ')`), keeping the endpoint footprint, `KView` and `SR`. -/
 structure TimeoutScOpA {A : Type} (ar : machine.Arch A) (T E R : Set U64) (Bf : Set (U64 × Word))
     (SR : S → State Unit → Prop) : Prop where
   upd : ∀ (s : S) (a : A) (σ : State Unit) (t : U64), EpStateRel T E R Bf (L.mem s) σ → SR s σ → t ∈ T →
+    ∀ {x : Tcb} {b : Word}, σ.kheap (specPtr t) = some (.tcb x) → x.tcbFault = some (.timeout b) →
     L.mem s (scA t) ≠ 0#u64 →
     schedcontext.update_consumed st ar s a (L.mem s (scA t)) ⦃ r => ∃ σ',
       schedContextUpdateConsumed (Z := Unit) (specPtr (L.mem s (scA t))) σ = ({(r.1.bv, σ')}, False) ∧
@@ -110,7 +111,7 @@ theorem set_mrs_fault_timeoutScA (hTO : TimeoutScOpA st ar T E R Bf SR) (hP : EP
   rw [hf] at hfr
   obtain ⟨hty, hw0⟩ := hfr
   refine set_mrs_fault_tmo_specA s a hty (fun h => absurd h hsc0) (fun _ => ?_)
-  refine WP.spec_bind (hTO.upd s a σ snd hR hSR hs hsc0) ?_
+  refine WP.spec_bind (hTO.upd s a σ snd hR hSR hs hks hf hsc0) ?_
   rintro ⟨cv, s1⟩ ⟨σ1, heq, hF, hK, hS1⟩
   have hR1 := hR.frame hP hF hK
   have hM := hJ s1 σ1 cv.bv heq hR1 hS1
