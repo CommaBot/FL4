@@ -1166,3 +1166,8 @@ Fl4ProofsA64.P1.W7.R.ST.S1aFin.pool
 Fl4ProofsA64.P1.W7.R.ST.S1aFin.frame
 Fl4ProofsA64.P1.W7.R.ST.s1aFrameRemove
 Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.frameUnmapTail
+Fl4ProofsA64.P1.W7.R.ST.so_pt_inv
+Fl4ProofsA64.P1.W7.R.ST.so_pt_inv
+Fl4ProofsA64.P1.W7.R.ST.is_final.pt_copy
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropPageTable
+Fl4ProofsA64.P1.W7.R.ST.S1aFin.pageTable

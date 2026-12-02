@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P1.S1aR2FinPt
 import Fl4ProofsA64.P1.S1aR2FinFrame
 import Fl4ProofsA64.P1.S1aR2Zeroed
 import Fl4ProofsA64.P1.S1aR2FinPool
@@ -7523,3 +7524,8 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.frame
 #print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameRemove
 #print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.frameUnmapTail
+#print axioms Fl4ProofsA64.P1.W7.R.ST.so_pt_inv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.so_pt_inv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.is_final.pt_copy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.dropPageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aFin.pageTable
