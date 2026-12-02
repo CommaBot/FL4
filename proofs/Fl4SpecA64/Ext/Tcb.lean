@@ -225,16 +225,25 @@ theorem fl4DecodeSetSpace_eq_l4v (args : List Data) (cap : Cap) (slot : CslotPtr
     fl4DecodeSetSpace (Z := Z) args cap slot excaps = decodeSetSpace args cap slot excaps := by
   simp [fl4DecodeSetSpace, h]
 
-/-- The local resume step uses the shared MCS-18 budget predicate, with
-the concrete unset-SC and unbound-SC no-op cases. -/
-def fl4SchedContextResume (scPtr : ObjRef) : SMonad Z Unit := do
+/-- Temporary TCB-local spelling of MCS-18's `fl4SchedContextResume`.
+At the Stage-3 merge, import `Ext.SchedBudget` and use its definition.
+Both callers enter this operation with the SC bound to the target. -/
+def fl4TcbResumeScBeforeJoin (scPtr : ObjRef) : SMonad Z Unit := do
   let sc ← getSchedContext scPtr
-  NonDet.maybeM (fun t => do
-    let eligible ← NonDet.gets (schedulable t)
-    NonDet.when eligible <| do
-      let head ← NonDet.getsThe (readRefillHead scPtr)
-      let now ← NonDet.gets fun s : State Z => s.curTime
-      NonDet.when (¬(refillReady now head ∧ fl4RefillSufficient 0 head)) (postpone scPtr)) sc.scTcb
+  let tptr ← NonDet.assertOpt sc.scTcb
+  let sched ← NonDet.gets (schedulable tptr)
+  NonDet.when sched <| do
+    let ts ← threadGet Tcb.tcbState tptr
+    let ready ← getScRefillReady scPtr
+    let sufficient : Bool ← NonDet.getsThe fun s => (do
+      let head ← readRefillHead scPtr
+      Lookup.oreturn (fl4RefillSufficient 0 head)) s
+    NonDet.when (runnable ts ∧ scActive sc ∧ ¬(ready ∧ sufficient)) <| do
+      let d ← threadGet Tcb.tcbDomain tptr
+      let prio ← threadGet Tcb.tcbPriority tptr
+      let queue ← getTcbQueue d prio
+      NonDet.assert (¬(tptr ∈ queue))
+      postpone scPtr
 
 /-- FL4 re-reads the SC after IPC cancellation and the Restart write. -/
 def fl4TcbRestart (t : ObjRef) : SMonad Z Unit := do
@@ -244,7 +253,7 @@ def fl4TcbRestart (t : ObjRef) : SMonad Z Unit := do
     setThreadState t .restart
     let sc ← getTcbObjRef Tcb.tcbSchedContext t
     ifSporadicCurScTestRefillUnblockCheck sc
-    NonDet.maybeM fl4SchedContextResume sc
+    NonDet.maybeM fl4TcbResumeScBeforeJoin sc
     testPossibleSwitchTo t
 
 /-- Binding a TCB to an SC in the local view, where migration is identity. -/
@@ -252,7 +261,7 @@ def fl4TcbBindSc (sc t : ObjRef) : SMonad Z Unit := do
   setTcbObjRef tcbSchedContextUpdate t (some sc)
   setScObjRef scTcbUpdate sc (some t)
   ifSporadicActiveCurScTestRefillUnblockCheck (some sc)
-  fl4SchedContextResume sc
+  fl4TcbResumeScBeforeJoin sc
   let eligible ← NonDet.gets (schedulable t)
   NonDet.when eligible <| do
     tcbSchedAction tcbSchedEnqueue t

@@ -619,6 +619,10 @@ Resolved in generation 5 (Architect's rulings of generation 4):
   legal inputs whose bits are unchanged. Resume re-reads the SC after
   IPC cancellation and Restart. In the local view, SetSchedParams bind
   and Resume use the shared `fl4RefillSufficient` from `Ext/SchedControl`.
+  The TCB-local `fl4TcbResumeScBeforeJoin` matches the MCS-18 operation,
+  including its bound-thread assertion and ready-queue check before
+  postponing an active runnable thread. At the Stage-3 merge, replace
+  it with `fl4SchedContextResume` from `Ext/SchedBudget`.
 - ReadFPU and WriteFPU accept native and Stage-2 frames with the same
   rights, non-device, alignment and bounds checks. The saved image is
   520 bytes. WriteFPU applies the FPSR and FPCR masks and forgets the

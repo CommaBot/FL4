@@ -14,34 +14,64 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4Spec Fl4SpecA64 Sched
 
 noncomputable section
 
-theorem fl4SchedContextResume_unboundA {σ : State Unit} {p : ObjRef}
+/-- The matching MCS operation asserts a bound thread. The null-SC
+branch is handled by the caller's optional SC read. -/
+theorem tcbResumeSc_unboundA {σ : State Unit} {p : ObjRef}
     {sc : SchedContext} {n : Nat}
     (hk : σ.kheap p = some (.schedContext sc n)) (h0 : sc.scTcb = none) :
-    fl4SchedContextResume (Z := Unit) p σ = ({((), σ)}, False) := by
-  unfold fl4SchedContextResume
+    fl4TcbResumeScBeforeJoin (Z := Unit) p σ = (∅, True) := by
+  unfold fl4TcbResumeScBeforeJoin
   rw [nd_bind_oneSc (getSchedContext_eqA hk), h0]
+  simp [NonDet.assertOpt, NonDet.fail, nd_bind_applySc]
+
+private theorem tcbResumeSufficientReadA {σ : State Unit} {p : ObjRef} {sc : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext sc n)) (hne : sc.scRefills ≠ []) :
+    (NonDet.getsThe fun s : State Unit => (do
+      let head ← readRefillHead p
+      Lookup.oreturn (fl4RefillSufficient 0 head)) s) σ =
+      ({(fl4RefillSufficient 0 (refillHd sc), σ)}, False) := by
+  have hRead : (readRefillHead p >>= fun head => Lookup.oreturn (fl4RefillSufficient 0 head)) σ =
+      some (fl4RefillSufficient 0 (refillHd sc)) := by
+    show Option.bind (readRefillHead p σ) (fun head => some (fl4RefillSufficient 0 head)) = _
+    rw [readRefillHead_eqA hk hne]
+    rfl
+  change NonDet.assertOpt ((readRefillHead p >>= fun head => Lookup.oreturn (fl4RefillSufficient 0 head)) σ) σ = _
+  rw [hRead]
   rfl
 
-theorem fl4SchedContextResume_boundA {σ : State Unit} {p t : ObjRef}
-    {sc : SchedContext} {n : Nat}
+/-- Bound SC resume uses the MCS active and ready-queue checks before postpone. -/
+theorem tcbResumeSc_boundA {σ : State Unit} {p t : ObjRef}
+    {sc : SchedContext} {n : Nat} {x : Tcb}
     (hk : σ.kheap p = some (.schedContext sc n)) (hbound : sc.scTcb = some t)
-    (hne : schedulable t σ = true → sc.scRefills ≠ []) :
-    fl4SchedContextResume (Z := Unit) p σ =
+    (hkt : σ.kheap t = some (.tcb x)) (hne : scActive sc = true → sc.scRefills ≠ [])
+    (hact : schedulable t σ = true → scActive sc = true)
+    (hnq : t ∉ σ.readyQueues x.tcbDomain x.tcbPriority) :
+    fl4TcbResumeScBeforeJoin (Z := Unit) p σ =
       if schedulable t σ = true ∧ (refillReady σ.curTime (refillHd sc) &&
         fl4RefillSufficient 0 (refillHd sc)) = false
       then postpone p σ else ({((), σ)}, False) := by
-  unfold fl4SchedContextResume
-  rw [nd_bind_oneSc (getSchedContext_eqA hk), hbound]
-  simp only [NonDet.maybeM]
-  rw [nd_gets_bindSc]
-  by_cases h : schedulable t σ = true
-  · simp only [NonDet.when, h, ite_true, true_and]
-    change (getRefillHead p >>= _) σ = _
-    rw [nd_bind_oneSc (getRefillHead_eqA hk (hne h)), nd_gets_bindSc]
-    cases hr : refillReady σ.curTime (refillHd sc) <;>
-      cases hb : fl4RefillSufficient 0 (refillHd sc) <;>
-      simp [hr, hb, NonDet.pure]
-  · simp only [NonDet.when, h, ite_false, false_and]
+  unfold fl4TcbResumeScBeforeJoin
+  rw [nd_bind_oneSc (getSchedContext_eqA hk), hbound,
+    nd_bind_oneSc (show NonDet.assertOpt (σ := State Unit) (some t) σ = ({(t, σ)}, False) from rfl), nd_gets_bindSc]
+  by_cases hs : schedulable t σ = true
+  · have hr := (schedulable_partsA hs).1 x hkt
+    have ha := hact hs
+    simp only [NonDet.when, hs, ↓reduceIte, true_and]
+    rw [nd_bind_oneSc (threadGet_eqSc _ hkt), nd_bind_oneSc (getScRefillReady_eqA hk (hne ha)),
+      nd_bind_oneSc (tcbResumeSufficientReadA hk (hne ha))]
+    by_cases hb : (refillReady σ.curTime (refillHd sc) && fl4RefillSufficient 0 (refillHd sc)) = false
+    · have hn : ¬(refillReady σ.curTime (refillHd sc) = true ∧ fl4RefillSufficient 0 (refillHd sc) = true) := by
+        simp only [← Bool.and_eq_true]; rw [hb]; decide
+      rw [if_pos ⟨hr, ha, hn⟩, if_pos hb]
+      unfold getTcbQueue
+      rw [nd_bind_oneSc (threadGet_eqSc _ hkt), nd_bind_oneSc (threadGet_eqSc _ hkt),
+        nd_bind_oneSc (nd_gets_bindSc _ _ σ),
+        nd_bind_oneSc (assert_trueSc hnq σ)]
+    · have hBoth : refillReady σ.curTime (refillHd sc) = true ∧ fl4RefillSufficient 0 (refillHd sc) = true := by
+        rw [← Bool.and_eq_true]; exact Bool.eq_true_of_not_eq_false hb
+      rw [if_neg (fun h => h.2.2 hBoth), if_neg hb]
+      rfl
+  · simp only [NonDet.when, hs, ↓reduceIte, false_and]
     rfl
 
 section
@@ -63,18 +93,20 @@ theorem tcbScResume_unboundA (s : S) (a : A) (q : U64) (hq : q ≠ 0#u64)
 /-- The live SC tail reads readiness first and consults the FL4 minimum
 only when the head is ready. Both late and insufficient heads postpone. -/
 theorem tcbScResume_fl4A {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {a : A} {σ : State Unit}
-    (H : SchedSRA st Z m κ s σ) {q t : U64} (hq : q ≠ 0#u64) (ht : t ≠ 0#u64)
+    (H : SchedSRN st Z m κ s σ) {q t : U64} (hq : q ≠ 0#u64) (ht : t ≠ 0#u64)
     (hc : q ∈ Z.C) {sc : SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m q) = some (.schedContext sc n))
     (hbt : sc.scTcb = some (specPtr t)) (htcb : obj.Sc.tcb st q s = ok t)
     (hsched : sched.is_schedulable st s t = ok (schedulable (specPtr t) σ))
+    {x : Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb x))
     (hact : schedulable (specPtr t) σ = true → scActive sc = true)
+    (hnq : specPtr t ∉ σ.readyQueues x.tcbDomain x.tcbPriority)
     (hm : Fl4MinBudgetAgreeA ar a)
     (R : S → State Unit → Prop) (hR : R s σ)
     (hp : sched.postpone st s q ⦃ s' => ∃ σ', postpone (scNameA m q) σ = ({((), σ')}, False) ∧ R s' σ' ⦄) :
     schedcontext.resume st ar s a q ⦃ r => r.2 = a ∧ ∃ σ',
-      fl4SchedContextResume (scNameA m q) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
-  have hspec := fl4SchedContextResume_boundA hk hbt (fun hs => H.inv.ne hk (hact hs))
+      fl4TcbResumeScBeforeJoin (scNameA m q) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
+  have hspec := tcbResumeSc_boundA hk hbt hkt (H.inv.ne hk) hact hnq
   unfold schedcontext.resume
   simp only [eq_of_spec_fd (obj.Sc.is_null.spec _), hq, decide_false, Bool.false_eq_true, ite_false,
     bind_ok, htcb, eq_of_spec_fd (obj.Tcb.is_null.spec _), ht, hsched]
@@ -88,7 +120,7 @@ theorem tcbScResume_fl4A {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {
   have late (hb : (refillReady σ.curTime (refillHd sc) &&
       fl4RefillSufficient 0 (refillHd sc)) = false) :
       (do let s' ← sched.postpone st s q; ok (s', a)) ⦃ r => r.2 = a ∧ ∃ σ',
-        fl4SchedContextResume (scNameA m q) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
+        fl4TcbResumeScBeforeJoin (scNameA m q) σ = ({((), σ')}, False) ∧ R r.1 σ' ⦄ := by
     refine WP.spec_bind hp fun s' ⟨σ', hσ, hR'⟩ => ?_
     rw [WP.spec_ok]
     exact ⟨rfl, σ', hspec.trans ((if_pos ⟨hs, hb⟩).trans hσ), hR'⟩
