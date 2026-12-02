@@ -474,6 +474,7 @@ import Fl4ProofsA64.P1.S1aHiDelDec
 import Fl4ProofsA64.P1.S1aHiVs
 import Fl4ProofsA64.P1.S1aHiAsg
 import Fl4ProofsA64.P1.S1aHiRetype
+import Fl4ProofsA64.P1.S1aHiDispatch
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let env ← getEnv
@@ -6900,3 +6901,9 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepOldHi
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UtEnd.hiCap511
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVHi
+
+-- A64-S1A gen 41. Dispatcher and common step carry HighVSpace entry 511.
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.delOnly_hi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ2_hi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ2_hi
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_hi

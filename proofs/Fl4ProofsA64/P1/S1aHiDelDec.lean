@@ -131,6 +131,31 @@ theorem syscall.decode_invocation.ssp_s1aTy (hA : P0.ArchTotal ar) {s : S} {t : 
     fun _ d => d.2.2
 
 set_option maxHeartbeats 2000000 in
+/-- Typed deletion preserves every live HighVSpace descriptor. -/
+theorem syscall.decode_invocation.delOnly_hi {Pp Tb Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (W : HiDelTy st Pt OS Pp Tb Hr Te Lv Re bits hPl.ipa s) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap)
+    (a : A) {lbl : U64}
+    (hd : DecArmDelQ cap lbl)
+    (hIq : ∀ irq, cap = .IrqHandler irq →
+      (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
+      HiCap511 st OS s → HiCap511 st OS s' ⦄ := by
+  have J := I.forHiDel hPl W
+  have z := W.finKZ (hPl := hPl) I
+  refine WP.spec_mono (WP.spec_and
+    (syscall.decode_invocation.del_armQIAt hA J z hPI D P B Y hcap a hd hIq hSC len blk call don fp buf)
+    (syscall.decode_invocation.del_s1aTy hA J z hPI D P B Y hcap a hd hIq hSC len blk call don fp buf)) ?_
+  rintro ⟨_, s', _⟩ ⟨arm, hty⟩ hi
+  exact HiCap511.ofDelTy W arm.1 hty.2 hi
+
+set_option maxHeartbeats 2000000 in
 /-- The deletion family and SetSchedParams preserve every live HighVSpace descriptor. -/
 theorem syscall.decode_invocation.armDel_hi {Pp Tb Hr Te : Set U64} {Lv Re bits : U64 → Nat}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {cap : capability.Cap}
@@ -150,11 +175,7 @@ theorem syscall.decode_invocation.armDel_hi {Pp Tb Hr Te : Set U64} {Lv Re bits 
   have J := I.forHiDel hPl W
   have z := W.finKZ (hPl := hPl) I
   rcases hc with hd | ⟨t, rfl, hl⟩
-  · refine WP.spec_mono (WP.spec_and
-      (syscall.decode_invocation.del_armQIAt hA J z hPI D P B Y hcap a hd hIq hSC len blk call don fp buf)
-      (syscall.decode_invocation.del_s1aTy hA J z hPI D P B Y hcap a hd hIq hSC len blk call don fp buf)) ?_
-    rintro ⟨_, s', _⟩ ⟨arm, hty⟩ hi
-    exact HiCap511.ofDelTy W arm.1 hty.2 hi
+  · exact syscall.decode_invocation.delOnly_hi hA hPl I W hPI D P B Y hcap a hd hIq hSC len blk call don fp buf
   · refine WP.spec_mono (WP.spec_and
       (syscall.decode_invocation.ssp_armQIAt hA J z hPI D P B Y hks hcap Hy a hl len blk call don fp buf)
       (syscall.decode_invocation.ssp_s1aTy hA J z hPI D P B Y hks hcap Hy a hl len blk call don fp buf)) ?_

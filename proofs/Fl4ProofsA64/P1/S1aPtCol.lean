@@ -179,9 +179,11 @@ variable {Uq : Set U64}
 
 /-- (gen 21) **`s1aStepH` with its decode-hypothesis record built from the column** (`S1aDecHyps.of`; the column's
 `PtCap ∧ PtHG` is `s1aStepH`'s `Cp`, and the post `S1aStep` carries it to the end). -/
-theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
+theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+    (W : HiDelTy st Pt OS Pp Tb Hr Te Lv Re bits hPl.ipa s)
     (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -201,7 +203,7 @@ theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ :=
-  syscall.decode_invocation.s1aStepH hA hM hPl I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf Hv a hc
+  syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf Hv Cq.hi a hc
     hIq hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap hdf) len blk call don fp buf
 
 end top

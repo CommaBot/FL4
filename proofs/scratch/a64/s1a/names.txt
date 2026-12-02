@@ -628,3 +628,7 @@ Fl4ProofsA64.P1.W7.R.ST.untyped.decode.s1aRtVJH
 Fl4ProofsA64.P1.W7.R.ST.untyped.decode.keepOldHi
 Fl4ProofsA64.P1.W7.R.ST.UtEnd.hiCap511
 Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untyped_s1aRtVHi
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.delOnly_hi
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armKQ2_hi
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQZ2_hi
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_hi

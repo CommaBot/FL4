@@ -19,7 +19,9 @@ non-deleting arms that keep the `OS` words** (`DecArmKK3`: S1aArmZ2's `DecArmKK`
 
 Named premises: none. Case facts: none new (`hmcp` / `hcs` are `ArmDecHyps.mcp` / `.cs`, as `armKQ3At`).
 -/
-import Fl4ProofsA64.P1.S1aStepH
+import Fl4ProofsA64.P1.S1aArmZ2
+import Fl4ProofsA64.P1.MdbArmQHD
+import Fl4ProofsA64.P1.S1aHvPt
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -36,6 +38,10 @@ namespace ST
 
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop}
   {Ty : S → Prop}
+
+/-- **`DecArmKK` and TCB SetPriority** (module docstring). -/
+def DecArmKK3 (cap : capability.Cap) (lbl : U64) : Prop :=
+  DecArmKK cap lbl ∨ ∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBSetPriority
 
 /-- **An `ArmQIAt` step with an `ArmVsK` memory keeps `HiCap511`** (module docstring). -/
 theorem HiCap511.ofK {s s' : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (Hv : HvPt st Pt OS s)

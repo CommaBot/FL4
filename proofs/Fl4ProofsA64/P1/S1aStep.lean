@@ -31,6 +31,9 @@ P1 (aarch64, A64-S1A gen 11): **one S1a step top over the `DecArmQZ2` arms, Unty
   `untyped_s1aRtVHv` (`UtEnd.hvPtN`, `Pt'` with the widened `NewPt`); Assign by `AsgPost.hvPt`; MakePool by S1aHvPt's
   `makePool_s1aHv` (`HvPt.poolEnd`).
 
+Gen 41: the common post includes `HiCap511`, carried from `Hi` via the concrete Retype,
+Assign and MakePool posts and the typed deletion / keeping dispatcher.
+
 Named premises: none new (MdbSysZ's [P] `A64FrameMasks`, as `blkI`). Case facts: none new (a64's `armQZ2At`
 hypotheses, MdbPoolN's `PoolNamed`, and the column with `S1aCapCol` and aligned `Ub` at the start, as S1aRtTop).
 -/
@@ -39,7 +42,9 @@ import Fl4ProofsA64.P1.S1aRtV
 import Fl4ProofsA64.P1.S1aPoolEnd
 import Fl4ProofsA64.P1.S1aPtStep
 import Fl4ProofsA64.P1.S1aDevFr
-import Fl4ProofsA64.P1.S1aHvPt
+import Fl4ProofsA64.P1.S1aHiAsg
+import Fl4ProofsA64.P1.S1aHiRetype
+import Fl4ProofsA64.P1.S1aHiDispatch
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -59,7 +64,7 @@ variable (st) in
 def S1aStep (Cs Ub : Set U64) (ia ie : Nat) (s' : S) : Prop :=
   ∃ (H' : Heap) (OS' Vc' Ub' Pt' : Set U64), SysL st H' Cs OS' ia ie s' ∧ SymL st H' Cs s' ∧ Ub' ⊆ Ub ∧
     VcCap st Vc' OS' s' ∧ S1aArmCol st H' Cs OS' Vc' Ub' s' ∧ S1aCapCol st H' OS' Ub' s' ∧
-    PtCap st Pt' OS' s' ∧ HvPt st Pt' OS' s' ∧ PtHG H' Pt' ∧ DevFrAl st OS' s'
+    PtCap st Pt' OS' s' ∧ HvPt st Pt' OS' s' ∧ PtHG H' Pt' ∧ DevFrAl st OS' s' ∧ HiCap511 st OS' s'
 
 /-- **The arms of the S1a step top** (module docstring). -/
 def DecArmS1a (cap : capability.Cap) (lbl : U64) : Prop :=
@@ -70,15 +75,17 @@ def DecArmS1a (cap : capability.Cap) (lbl : U64) : Prop :=
 variable {Uq Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **The S1a step top** (module docstring). -/
-theorem syscall.decode_invocation.s1aStep (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
+theorem syscall.decode_invocation.s1aStep {Pp Tb Hr Te : Set U64} {Lv Re bits : U64 → Nat}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+    (W : HiDelTy st Pt OS Pp Tb Hr Te Lv Re bits hPl.ipa s)
     (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b)
-    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (a : A) {lbl : U64}
+    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s) (a : A) {lbl : U64}
     (hc : DecArmS1a cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
@@ -87,31 +94,34 @@ theorem syscall.decode_invocation.s1aStep (hA : P0.ArchTotal ar) {s : S} {cap : 
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ := by
   rcases hc with hc | ⟨p, sb, fi, dev, rfl⟩ | ⟨pp, ab, rfl, hl⟩ | ⟨rfl, hl⟩
-  · refine WP.spec_mono (syscall.decode_invocation.armQZ2_s1a (Vc := Vc) (Ub := Ub) hA I hKZ hPI D P B Y hcap hks
-      a hc hIq hSC len blk call don fp buf) fun r d => ?_
+  · refine WP.spec_mono (WP.spec_and
+      (syscall.decode_invocation.armQZ2_s1a (Vc := Vc) (Ub := Ub) hA I hKZ hPI D P B Y hcap hks
+        a hc hIq hSC len blk call don fp buf)
+      (syscall.decode_invocation.armQZ2_hi hA hPl I W Hv hPI D P B Y hcap hks a hc hIq hSC len blk call don fp buf))
+      fun r ⟨d, hi⟩ => ?_
     obtain ⟨_, _, _⟩ := r
     obtain ⟨Ub', hsub, hC, hK⟩ := (d.2.2.1 C).2
     exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 I.vcc, hC, hK, ArmQIAt.ptCap d.1 Cp.1, d.1.hvPt Hv, Cp.2,
-      d.1.devFr Df⟩
-  · refine WP.spec_mono (syscall.decode_invocation.untyped_s1aRtVHv hA D P B Y hcap hfm I.del.vr hPN C Kc hal I.vcc
-      Cp Df Hv a lbl len blk call don fp buf) fun r d => ?_
+      d.1.devFr Df, hi Hi⟩
+  · refine WP.spec_mono (syscall.decode_invocation.untyped_s1aRtVHi hA D P B Y hcap hfm I.del.vr hPN C Kc hal I.vcc
+      Cp Df Hv Hi a lbl len blk call don fp buf) fun r d => ?_
     obtain ⟨_, _, _⟩ := r
-    obtain ⟨H', OS', Vn, Vc'', Pt', hQ, -, -, hV, hC, hK, hPc, hHv, hPg, hDf⟩ := d
-    exact ⟨H', OS', Vc'', Ub, Pt', hQ.1, hQ.2.1, Set.Subset.refl _, hV, hC, hK, hPc, hHv, hPg, hDf⟩
-  · refine WP.spec_mono (syscall.decode_invocation.assignLW D P B Y C.case.po a hl len blk call don fp buf)
+    obtain ⟨H', OS', Vn, Vc'', Pt', hQ, -, -, hV, hC, hK, hPc, hHv, hPg, hDf, hHi⟩ := d
+    exact ⟨H', OS', Vc'', Ub, Pt', hQ.1, hQ.2.1, Set.Subset.refl _, hV, hC, hK, hPc, hHv, hPg, hDf, hHi⟩
+  · refine WP.spec_mono (syscall.decode_invocation.assignHi W I D P B Y C.case.po a hl len blk call don fp buf)
       fun r d => ?_
     obtain ⟨_, s', _⟩ := r
-    have tk : TabKeep st s s' := ⟨d.2.2.ksb, fun j => by rw [d.2.2.ksb]; exact d.2.2.tab I.del.vr j⟩
+    have tk : TabKeep st s s' := ⟨d.2.1.ksb, fun j => by rw [d.2.1.ksb]; exact d.2.1.tab I.del.vr j⟩
     obtain ⟨Ub', hsub, hC, hK⟩ := S1aColU.of d.1.1 (S1aArmCol.ofTab tk C)
-    exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2, hsub, d.2.2.vcCap I.vcc, hC, hK, d.2.2.ptCap Cp.1, d.2.2.hvPt Hv, Cp.2,
-      d.2.2.devFr Df⟩
-  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aHv D P B Y I.del.vr hSC C Kc hal Cp Df Hv a hl len
+    exact ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2, hsub, d.2.1.vcCap I.vcc, hC, hK, d.2.1.ptCap Cp.1, d.2.1.hvPt Hv, Cp.2,
+      d.2.1.devFr Df, d.2.2 Hi⟩
+  · refine WP.spec_mono (syscall.decode_invocation.makePool_s1aHi W I D P B Y hSC C Kc hal Cp Df Hv Hi a hl len
       blk call don fp buf) fun r d => ?_
     obtain ⟨_, s', _⟩ := r
-    rcases d with rfl | ⟨H', OS', E, hC, ⟨hPc, hPg⟩, hHv, hDf⟩
-    · exact ⟨H, OS, Vc, Ub, Pt, B, Y, Set.Subset.refl _, I.vcc, C, Kc, Cp.1, Hv, Cp.2, Df⟩
+    rcases d with rfl | ⟨H', OS', E, hC, ⟨hPc, hPg⟩, hHv, hDf, hHi⟩
+    · exact ⟨H, OS, Vc, Ub, Pt, B, Y, Set.Subset.refl _, I.vcc, C, Kc, Cp.1, Hv, Cp.2, Df, Hi⟩
     · obtain ⟨Ub', hsub, hC', hK⟩ := S1aColU.of E.1 hC
-      exact ⟨H', OS', Vc, Ub', Pt, E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK, hPc, hHv, hPg, hDf⟩
+      exact ⟨H', OS', Vc, Ub', Pt, E.1, E.2.1, hsub, E.2.2.2.1 I.vcc, hC', hK, hPc, hHv, hPg, hDf, hHi⟩
 
 end ST
 end R
