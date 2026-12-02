@@ -105,7 +105,7 @@ theorem tcbReadRegisters_specA {σ σCancel σSuspend : State Unit} {p : ObjRef}
   rw [Notif.nd_pure_bind']
   exact tcbReadUserRegisters_specA hk _
 
-private theorem readRegsSpec_noSuspendA {σ : State Unit} {p : ObjRef} {x : Tcb}
+theorem readRegsSpec_noSuspendA {σ : State Unit} {p : ObjRef} {x : Tcb}
     (hk : σ.kheap p = some (.tcb x)) (count : Word) :
     (fl4InvokeTcb (.readRegisters p false count ArchDefaultExtraRegisters)).run σ =
       ({(.ok (((frame_registers ++ gp_registers).take count.toNat).map x.tcbArch.tcbContext.userRegs), σ)}, False) := by

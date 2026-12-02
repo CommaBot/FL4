@@ -57,6 +57,35 @@ theorem tcbReadRegisters_tagPostA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T
   · rw [Notif.updK_kheap, Function.update_self]
   · rw [Notif.updK_kheap, Function.update_of_ne hp]
 
+theorem tcbReadRegisters_tagPostKA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R Bf)
+    (hc : caller ∈ T) (hk : σ.kheap (specPtr caller) = some (.tcb x))
+    (hE : EpStateRel T E R Bf (L.mem s) σ) (hS : SR s σ) (count : U64) (hn : count.val < 128)
+    {X : Type} {Q : X → Prop} (K : S → Result X)
+    (hK : ∀ s', (∃ σ',
+      setMessageInfo (specPtr caller) ⟨count.bv, 0, 0, 0⟩ σ = ({((), σ')}, False) ∧
+      EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ∧
+      (∃ x', σ'.kheap (specPtr caller) = some (.tcb x') ∧ x' = { x with tcbArch := x'.tcbArch }) ∧
+      (∀ p, p ≠ specPtr caller → σ'.kheap p = σ.kheap p)) → K s' ⦃ Q ⦄) :
+    (do
+      let tag ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 count
+      let sTag ← msg.set_msg_info st s caller tag
+      K sTag) ⦃ Q ⦄ := by
+  simp only [msginfo.MessageInfo.new, bind_ok]
+  refine WP.spec_bind (set_msg_info_specA s caller 0#u64 count hn) ?_
+  rintro s' ⟨v, rfl, hv⟩
+  have hZero : (0#u64 : U64).bv &&& mask msgLabelBits = (0 : Word) := by rfl
+  have hWord := hv.trans (congrArg (fun label : Word =>
+    messageInfoToData ⟨count.bv, 0, 0, label⟩) hZero)
+  obtain ⟨hRel, hWrite, hStep⟩ := Endp.write_reg_rel P s σ hE hc hk msg_info_register v
+  have hSR := O.stable _ _ _ _ hS hWrite hStep (NoBlockE.tcbK hk _ rfl rfl)
+  rw [regIdxA_msgInfo] at hRel hSR hWrite
+  refine hK _ ⟨_, ?_, hRel, hSR, hWrite, ⟨Notif.setReg x msg_info_register v.bv, ?_, rfl⟩, fun p hp => ?_⟩
+  · unfold setMessageInfo
+    rw [← hWord]
+    exact Notif.asUser_setRegister_eq msg_info_register v.bv hk
+  · rw [Notif.updK_kheap, Function.update_self]
+  · rw [Notif.updK_kheap, Function.update_of_ne hp]
+
 end
 
 /-- Compose the abstract kernel reply over the same badge and payload

@@ -32,7 +32,7 @@ private theorem countBvA {count : U64} {k : Nat} (h : count.val = k) (hk : k < 2
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hk]
   exact h
 
-theorem tcbReadRegisters_callReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R Bf)
+theorem tcbReadRegisters_callReplyKA {X : Type} {Q : X → Prop} (O : SchedOpsEA st T E R Bf SR) (P : EPlaced T E R Bf)
     {th : TypedHeapA} (s : S) (σ : State Unit)
     (hE : EpStateRel T E R Bf (L.mem s) σ) (hS : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hC : BufCover st T Bf s σ) (hNative : BufNativeA T (L.mem s))
@@ -40,19 +40,21 @@ theorem tcbReadRegisters_callReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced
     (htc : th caller = some .tcb) {xs xc : Tcb}
     (hks : σ.kheap (specPtr src) = some (.tcb xs)) (hkc : σ.kheap (specPtr caller) = some (.tcb xc))
     (hu : ∀ rp, ipcBufOfA true xc = some rp → ∀ k, k < 128 → inUserFrame (bufAddr rp k) σ)
-    (hN : n.val ≤ 36) :
-    (do
-      let buf ← msg.lookup_ipc_buffer st s true caller
-      let sBadge ← obj.Tcb.set_reg st caller s layout.reg.BADGE 0#u64
-      let (sGp, count) ← tcbReadRegisters_dataProgramA (st := st) sBadge src caller n buf
-      let tag ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 count
-      msg.set_msg_info st sGp caller tag) ⦃ s' => ∃ σ',
+    (hN : n.val ≤ 36) (K : S → Result X)
+    (hK : ∀ s', (∃ σ',
       replyFromKernel (specPtr caller)
         (0, ((frameRegisters ++ gpRegisters).take n.val).map xs.tcbArch.tcbContext.userRegs) σ =
           ({((), σ')}, False) ∧
       EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ∧
       (∃ xc', σ'.kheap (specPtr caller) = some (.tcb xc') ∧ xc' = { xc with tcbArch := xc'.tcbArch }) ∧
-      (∀ p, p ≠ specPtr caller → σ'.kheap p = σ.kheap p) ⦄ := by
+      (∀ p, p ≠ specPtr caller → σ'.kheap p = σ.kheap p)) → K s' ⦃ Q ⦄) :
+    (do
+      let buf ← msg.lookup_ipc_buffer st s true caller
+      let sBadge ← obj.Tcb.set_reg st caller s layout.reg.BADGE 0#u64
+      let (sGp, count) ← tcbReadRegisters_dataProgramA (st := st) sBadge src caller n buf
+      let tag ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 count
+      let sTag ← msg.set_msg_info st sGp caller tag
+      K sTag) ⦃ Q ⦄ := by
   have hu' : ∀ rp, ipcBufOfA true xc = some rp → ∀ k, k < 128 →
       inUserFrame (bufAddr rp k)
         (Notif.updK σ (specPtr caller) (.tcb (Notif.setReg xc badge_register 0))) :=
@@ -86,10 +88,10 @@ theorem tcbReadRegisters_callReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced
     have hcountBv : count.bv = natToLen (min 4 ms.length) := by
       rw [hlen, Nat.min_comm]
       exact countBvA hCount' (by omega)
-    refine WP.spec_mono (tcbReadRegisters_tagPostA O P hc
-      (mrStateNA_kheap σB (specPtr caller) xB ms) hI.1 hI.2.1 count (by omega)) ?_
+    refine tcbReadRegisters_tagPostKA O P hc
+      (mrStateNA_kheap σB (specPtr caller) xB ms) hI.1 hI.2.1 count (by omega) K ?_
     rintro sT ⟨σT, hTag, hET, hST, hWT, ⟨xT, hkT, hxT⟩, hOth⟩
-    refine ⟨σT, ?_, hET, hST, (hWB.trans1 hWI).trans1 hWT, ⟨xT, hkT, ?_⟩, fun p hp => ?_⟩
+    refine hK sT ⟨σT, ?_, hET, hST, (hWB.trans1 hWI).trans1 hWT, ⟨xT, hkT, ?_⟩, fun p hp => ?_⟩
     · refine tcbReadRegisters_replySpecA (σBadge := σB)
         (σData := mrStateNA σB (specPtr caller) xB ms) (buf := none) (len := natToLen (min 4 ms.length)) ?_ hBadge ?_ ?_
       · rw [lookupIpcBuffer_eqA hkc true, hnone]
@@ -117,10 +119,10 @@ theorem tcbReadRegisters_callReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced
       simp [List.mem_range'] at this
       exact ⟨bufAddr_align (hEB.buf bp hbp 0#u64 (by decide)).2 _ (by omega),
         hu' bp.2 hsome _ (by omega)⟩
-    refine WP.spec_mono (tcbReadRegisters_tagPostA O P hc
-      (mrState_kheap σB (specPtr caller) xB bp.2 ms) hI.1 hI.2.1 count (by omega)) ?_
+    refine tcbReadRegisters_tagPostKA O P hc
+      (mrState_kheap σB (specPtr caller) xB bp.2 ms) hI.1 hI.2.1 count (by omega) K ?_
     rintro sT ⟨σT, hTag, hET, hST, hWT, ⟨xT, hkT, hxT⟩, hOth⟩
-    refine ⟨σT, ?_, hET, hST, (hWB.trans1 hWI).trans1 hWT, ⟨xT, hkT, ?_⟩, fun p hp => ?_⟩
+    refine hK sT ⟨σT, ?_, hET, hST, (hWB.trans1 hWI).trans1 hWT, ⟨xT, hkT, ?_⟩, fun p hp => ?_⟩
     · refine tcbReadRegisters_replySpecA (σBadge := σB)
         (σData := mrState σB (specPtr caller) xB bp.2 ms) (buf := some bp.2) (len := natToLen (min ms.length msgMaxLength)) ?_ hBadge ?_ ?_
       · rw [lookupIpcBuffer_eqA hkc true, hsome]
@@ -131,6 +133,7 @@ theorem tcbReadRegisters_callReplyA (O : SchedOpsEA st T E R Bf SR) (P : EPlaced
     · rw [hOth p hp]
       show (Notif.updK σB (specPtr caller) _).kheap p = _
       rw [Notif.updK_kheap, Function.update_of_ne hp, hOthers p hp]
+
 
 end
 end Fl4ProofsA64.P3
