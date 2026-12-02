@@ -990,6 +990,10 @@ import Fl4ProofsA64.P1.S1aR2AssignPaths
 import Fl4ProofsA64.P1.S1aR2AssignCaps
 import Fl4ProofsA64.P1.S1aR2AssignStage2
 import Fl4ProofsA64.P1.S1aR2AssignStage1
+import Fl4ProofsA64.P1.S1aR2AssignPlace
+import Fl4ProofsA64.P1.S1aR2AssignLive
+import Fl4ProofsA64.P1.S1aR2AssignLookup
+import Fl4ProofsA64.P1.S1aR2AssignPost
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk

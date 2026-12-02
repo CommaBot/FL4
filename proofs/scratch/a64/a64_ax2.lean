@@ -507,6 +507,7 @@ import Fl4ProofsA64.P1.S1aR2FrameUnmapPost
 import Fl4ProofsA64.P1.S1aR2AccessPost
 import Fl4ProofsA64.P1.S1aR2AssignRoot
 import Fl4ProofsA64.P1.S1aR2AssignStage1
+import Fl4ProofsA64.P1.S1aR2AssignPost
 import Fl4ProofsA64.P1.S1aR2PathReference
 import Fl4ProofsA64.P1.S1aR2UnmapAddress
 import Fl4ProofsA64.P1.S1aR2UnmapWalk
@@ -7371,3 +7372,19 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignRawStage1
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rawStage1
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage1Typing
+#print axioms Fl4ProofsA64.P1.W7.R.ST.assignNativeKey
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.offObject
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage2Placement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage1Placement
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.geometry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.nativeSource
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highSource
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.eptSource
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highSet
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.kindPost
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.rootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.tableCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.unmappedZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.lookup
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAssign
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignExactR2

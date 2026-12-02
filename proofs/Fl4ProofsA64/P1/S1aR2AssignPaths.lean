@@ -16,7 +16,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
   {H : Heap} {OS Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
   {s q : S} {pool x root tag asid index off : U64}
 
-private theorem S1aAssignWrite.offObject
+theorem S1aAssignWrite.offObject
     (event : S1aAssignWrite st OS Pt Pp s q pool x root tag asid index off)
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (heap : HeapOK H) (kinds : KindA st OS s)
     {y p delta : U64} {size : Nat} (live : y ∈ OS) (object : H p = some (.other size))

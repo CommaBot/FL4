@@ -16,7 +16,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
   {H : Heap} {OS Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
   {s q : S} {pool x root tag asid index off : U64}
 
-private theorem assignNativeKey (p : U64) (m : Bool) (a : U64) :
+theorem assignNativeKey (p : U64) (m : Bool) (a : U64) :
     RngKeyA (.Pml4 p m a) ∧ ptrA (.Pml4 p m a) = p :=
   ⟨⟨(okinj (physA_eq (.Pml4 p m a))).symm, rfl, rfl⟩, (okinj (ptrA_eq (.Pml4 p m a))).symm⟩
 
