@@ -1,0 +1,215 @@
+/-
+P3 (AArch64): full donating reply_push.
+[S] The donor is local and the receiver already has the donated SC's affinity.
+The joint caller supplies the released-SC obligation after the donation.
+-/
+import Fl4ProofsA64.P3.IpcScPushBlockA
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Endp
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4SpecA64 Sched
+
+noncomputable section
+
+variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
+variable {Z Z' : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64} {Bf : Set (U64 × Word)}
+
+set_option maxHeartbeats 300000 in
+private theorem pushSpecPrefixA {σ : State Unit} {p f d r : ObjRef} {xf xd : Tcb} {xr : Reply}
+    (hkf : σ.kheap f = some (.tcb xf)) (hkd : σ.kheap d = some (.tcb xd))
+    (hkr : σ.kheap r = some (.reply xr))
+    (hSCf : xf.tcbSchedContext = some p) (hSCd : xd.tcbSchedContext = none) :
+    replyPush (Z := Unit) f d r true σ =
+      (bindScReply (Z := Unit) p r >>= fun _ => schedContextDonate p d)
+        (pushBlockedStateA σ f r xf xr) := by
+  have hn : f ≠ r := fun e => by rw [e, hkr] at hkf; cases hkf
+  have hf1 : (updK σ r (.reply { xr with replyTcb := some f })).kheap f = some (.tcb xf) := by
+    rw [updK_kheap, Function.update_of_ne hn]
+    exact hkf
+  let σ2 := pushBlockedStateA σ f r xf xr
+  have stepBlock : setThreadState (Z := Unit) f (.blockedOnReply r)
+      (updK σ r (.reply { xr with replyTcb := some f })) = ({((), σ2)}, False) :=
+    setThreadState_eq _ hf1
+  change replyPush (Z := Unit) f d r true σ =
+    (bindScReply (Z := Unit) p r >>= fun _ => schedContextDonate p d) σ2
+  unfold replyPush
+  rw [nd_bind_one (getTcbObjRef_eq _ hkf), nd_bind_one (getTcbObjRef_eq _ hkd),
+    nd_bind_one (setReplyTcb_eq _ hkr), nd_bind_one stepBlock, hSCf, hSCd]
+  have guard : (some p : Option ObjRef) ≠ none ∧ (none : Option ObjRef) = none ∧ (true : Bool) :=
+    ⟨Option.some_ne_none p, rfl, rfl⟩
+  rw [Fl4Spec.NonDet.when, if_pos guard, Sched.the_someA]
+
+private def pushDonationBranchA (s : S) (a : A) (sc r d : U64) : Result (S × A) := do
+  let b ← obj.Sc.is_null sc
+  if b then ok (s, a)
+  else
+    let ds ← obj.Tcb.sc st d s
+    if ds = 0#u64 then
+      let s' ← replyBindProgramA (st := st) s sc r
+      schedcontext.donate st ar s' a sc d
+    else ok (s, a)
+
+set_option maxHeartbeats 300000 in
+private theorem pushDonationBranchEqA (s : S) (a : A) (sc r d : U64)
+    (h0 : sc ≠ 0#u64) (hd : L.mem s (scA d) = 0#u64) :
+    pushDonationBranchA (st := st) (ar := ar) s a sc r d =
+      (replyBindProgramA (st := st) s sc r >>= fun s' => schedcontext.donate st ar s' a sc d) := by
+  unfold pushDonationBranchA
+  rw [eq_of_spec_fd (obj.Sc.is_null.spec sc), bind_ok, decide_eq_false h0, if_neg Bool.false_ne_true]
+  rw [eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s d), bind_ok, hd, if_pos (show (0#u64 : U64) = 0#u64 from rfl)]
+  rfl
+
+set_option maxHeartbeats 300000 in
+private theorem replyPushDonateProgramA (s : S) (a : A) (f d r sc : U64)
+    (h : obj.Tcb.sc st f s = ok sc) :
+    ipc.reply_push st ar s a f d r true =
+      (pushPrefixProgramA (st := st) s f r >>= fun s' => pushDonationBranchA (st := st) (ar := ar) s' a sc r d) := by
+  unfold ipc.reply_push
+  rw [h, bind_ok]
+  simp only [pushPrefixProgramA, pushDonationBranchA, replyBindProgramA, Std.bind_tc_eq, Std.bind_assoc, ↓reduceIte]
+
+set_option maxHeartbeats 300000 in
+private theorem replyPushAfterBlockA {s s2 : S} {σ post : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (H2 : SchedSRA st Z' m κ s2 post)
+    (P : IpcSchedPlacementA Z'.th N E R Bf) (PE : EPlaced Z'.T E R Bf)
+    (E2 : EpStateRel Z'.T E R Bf (L.mem s2) post)
+    (HS2 : ReplyStackRelA (L.mem s2) R Z'.C post (scNameA m) stack)
+    {sc r f d : U64} (hc : sc ∈ Z'.C) (hc0 : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
+    (hr : r ∈ R) (hi2 : ReplyIsolatedA (L.mem s2) Z'.C stack r)
+    (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hf2 : f ∈ Z'.T) (hd2 : d ∈ Z'.T)
+    (hfd : f ≠ d) (hfs2 : L.mem s2 (scA f) = sc) (hd02 : L.mem s2 (scA d) = 0#u64)
+    (hfon : L.mem s (affA f) = L.cpu s) (hmig : L.mem s (affA d) = L.mem s (scCoreA sc))
+    (hV2 : L.mem s2 (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hni : NotIdleScA m (scNameA m sc)) (hQ2 : NotQueued post (specPtr f))
+    (hSpec : replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ =
+      (bindScReply (Z := Unit) (scNameA m sc) (specPtr r) >>= fun _ =>
+        schedContextDonate (scNameA m sc) (specPtr d)) post)
+    (hpost : ∀ σ', replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) →
+      RelIfBoundSc σ' (specPtr d)) :
+    pushDonationBranchA (st := st) (ar := ar) s2 a sc r d ⦃ out => out.2 = a ∧ ∃ σ',
+      replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
+      IpcSchedRelA st Z' m κ out.1 σ' ∧ EpStateRel Z'.T E R Bf (L.mem out.1) σ' ∧
+      ReplyStackRelA (L.mem out.1) R Z'.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ⦄ := by
+  have hon2 : L.mem s2 (affA f) = L.cpu s2 := by rw [H.aff_eq H2 hf hf2, H.cpu_eq H2, hfon]
+  have hmig2 : L.mem s2 (affA d) = L.mem s2 (scCoreA sc) := by
+    rw [H.aff_eq H2 hd hd2, H2.scCore sc hc, ← H.scCore sc hc0, hmig]
+  rw [pushDonationBranchEqA (ar := ar) s2 a sc r d hsc0 hd02]
+  exact WP.spec_mono
+    (replyPushDonateTailA a H2 P PE E2 HS2 hc hsc0 hr hi2 hf2 hd2 hfd hfs2 hd02 hon2 hmig2
+      hV2 hni hQ2 (fun σ' h => hpost σ' (hSpec.trans h))) (fun _ ⟨ha, σ', hs, H', E', S'⟩ =>
+        ⟨ha, σ', hSpec.trans hs, H', E', S'⟩)
+
+set_option maxHeartbeats 20000 in
+private theorem replyPushCallerContA {s s2 : S} {σ post : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) {Q2 R2}
+    (H2 : SchedSRA st { Z with Q := Q2, R := R2 } m κ s2 post)
+    (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (E2 : EpStateRel Z.T E R Bf (L.mem s2) post)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {sc r f d : U64} (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64)
+    (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hfd : f ≠ d)
+    (hfon : L.mem s (affA f) = L.cpu s) (hmig : L.mem s (affA d) = L.mem s (scCoreA sc))
+    (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hni : NotIdleScA m (scNameA m sc)) (hQ2 : NotQueued post (specPtr f))
+    {xf xd : Tcb} {xr : Reply}
+    (hkf : σ.kheap (specPtr f) = some (.tcb xf))
+    (hkr : σ.kheap (specPtr r) = some (.reply xr))
+    (keep : ∀ q : ObjRef, q ≠ specPtr r → q ≠ specPtr f → post.kheap q = σ.kheap q)
+    (linked : post.kheap (specPtr r) = some (.reply { xr with replyTcb := some (specPtr f) }))
+    (hf2 : post.kheap (specPtr f) = some (.tcb { xf with tcbState := .blockedOnReply (specPtr r) }))
+    (hd2 : post.kheap (specPtr d) = some (.tcb xd))
+    (hSCf : xf.tcbSchedContext = some (scNameA m sc)) (hSCd : xd.tcbSchedContext = none)
+    (w2 : WritesIn st s s2 (fun b => b = rTcbA r ∨ b = stA f ∨ b = tReplyA f ∨
+      b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hSpec : replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ =
+      (bindScReply (Z := Unit) (scNameA m sc) (specPtr r) >>= fun _ =>
+        schedContextDonate (scNameA m sc) (specPtr d)) post)
+    (hpost : ∀ σ', replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) →
+      RelIfBoundSc σ' (specPtr d)) :
+    pushDonationBranchA (st := st) (ar := ar) s2 a sc r d ⦃ out => out.2 = a ∧ ∃ σ',
+      replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
+      IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
+      ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ⦄ := by
+  obtain ⟨V, links⟩ := pushPrefixVcpuAndLinks H P PE hf hr w2
+  have HS2 : ReplyStackRelA (L.mem s2) R Z.C post (scNameA m) stack :=
+    pushFrameAfterBlockA HS HE hkf hkr keep linked links
+  have hi2 : ReplyIsolatedA (L.mem s2) Z.C stack r :=
+    ⟨hi.1, (links r hr).1.trans hi.2.1, (links r hr).2.trans hi.2.2⟩
+  obtain ⟨hfs2, hd02⟩ := pushAfterBlockScWordsA H2 hf hd hsc0 hni hf2 hd2
+    (show { xf with tcbState := .blockedOnReply (specPtr r) }.tcbSchedContext = _ from hSCf) hSCd
+  exact replyPushAfterBlockA a H H2 P PE E2 HS2 hc hc hsc0 hr hi2 hf hd hf hd hfd
+    hfs2 hd02 hfon hmig (V.trans hV) hni hQ2 hSpec hpost
+
+/-- The endpoint scheduler bundle with disjointness from the typed placement. -/
+theorem schedOpsEAOfPlacementA {Z : XSetsA} {m : McState} {κ : U64 → U64} {N E R : Set U64}
+    {Bf : Set (U64 × Word)} (P : IpcSchedPlacementA Z.th N E R Bf) :
+    SchedOpsEA st Z.T E R Bf (IpcSchedRelA st Z m κ) :=
+  schedOpsEA_of_sched (Z := Z) (m := m) (κ := κ) (fun _ _ _ _ H _ hb => endpWriteOffRead H.toSchedSRN P hb)
+    (fun _ _ _ _ H _ hb => endpFootOffWrite H.toSchedSRN P hb)
+
+
+attribute [local irreducible] pushBlockedStateA stsAct updK
+
+set_option maxHeartbeats 20000 in
+private theorem replyPushProgramWpA {s : S} {a : A} {f d r sc : U64}
+    (hRead : obj.Tcb.sc st f s = ok sc) {Post : S × A → Prop}
+    (h : (pushPrefixProgramA (st := st) s f r >>= fun s' =>
+      pushDonationBranchA (st := st) (ar := ar) s' a sc r d) ⦃ Post ⦄) :
+    ipc.reply_push st ar s a f d r true ⦃ Post ⦄ :=
+  (replyPushDonateProgramA (ar := ar) s a f d r sc hRead).symm ▸ h
+
+set_option maxHeartbeats 20000 in
+/-- The full donating `reply_push` at the IPC/scheduler join.
+
+[S] The donor is on the current core and the destination has the SC's affinity.
+See FL4 `endpoint.rs:167–182`, `ipc.rs:167–181`, `schedcontext.rs:65–78` and
+seL4 `schedcontext.c:320`. The joint caller supplies the post-donation
+`RelIfBoundSc` fact for the destination.
+-/
+theorem reply_push_donateA {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack) {sc r f d : U64}
+    (hc : sc ∈ Z.C) (hsc0 : sc ≠ 0#u64) (hr : r ∈ R) (hi : ReplyIsolatedA (L.mem s) Z.C stack r)
+    (hf : f ∈ Z.T) (hd : d ∈ Z.T) (hfd : f ≠ d) (hfs : L.mem s (scA f) = sc)
+    (hd0 : L.mem s (scA d) = 0#u64) (hfon : L.mem s (affA f) = L.cpu s)
+    (hmig : L.mem s (affA d) = L.mem s (scCoreA sc))
+    (hV : L.mem s (core.num.U64.wrapping_add f 3664#u64) = 0#u64)
+    (hni : NotIdleScA m (scNameA m sc))
+    (hEp : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr f ∉ z.epQueue)
+    (hQ : NotQueued σ (specPtr f)) (hRB : RelIfBound σ (specPtr f))
+    (hAct : ∀ u, σ.schedulerAction = .switchThread u → u ≠ specPtr f) (hIdle : specPtr f ≠ σ.idleThread)
+    (hpost : ∀ σ', replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) →
+      RelIfBoundSc σ' (specPtr d)) :
+    ipc.reply_push st ar s a f d r true ⦃ out => out.2 = a ∧ ∃ σ',
+      replyPush (Z := Unit) (specPtr f) (specPtr d) (specPtr r) true σ = ({((), σ')}, False) ∧
+      IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
+      ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) (Function.update stack sc (r :: stack sc)) ⦄ := by
+  obtain ⟨xf, hkf, hxf⟩ := H.sch.tcb f hf
+  obtain ⟨xd, hkd, hxd⟩ := H.sch.tcb d hd
+  obtain ⟨xr, hkr, _⟩ := HE.reply r hr
+  let post := pushBlockedStateA σ (specPtr f) (specPtr r) xf xr
+  have hSCf : xf.tcbSchedContext = some (scNameA m sc) := by
+    rw [hxf, hfs, optScA, if_neg hsc0]
+    rfl
+  have hSCd : xd.tcbSchedContext = none := by
+    rw [hxd, hd0]
+    rfl
+  have hSpec := pushSpecPrefixA hkf hkd hkr hSCf hSCd
+  have hSCRead : obj.Tcb.sc st f s = ok sc :=
+    (eq_of_spec_fd (obj.Tcb.sc.spec (L := L) s f)).trans (congrArg ok hfs)
+  refine replyPushProgramWpA hSCRead ?_
+  let O := schedOpsEAOfPlacementA (st := st) (m := m) (κ := κ) P
+  have hPrefix := WP.spec_and (pushPrefixRelA O ⟨Z.Q, Z.R, H⟩ PE HE hf hr hkf hkr hEp hQ hRB hAct hIdle)
+    (pushPrefixWrites H PE hf hr)
+  obtain ⟨keep, linked, hf2, hd2, hQ2⟩ := pushBlockedHeapFactsA hkf hkd hkr hfd hQ
+  refine WP.spec_bind hPrefix ?_
+  rintro s2 ⟨⟨E2, Q2, R2, H2⟩, w2⟩
+  exact replyPushCallerContA a H H2 P PE HE E2 HS hc hsc0 hr hi hf hd hfd hfon hmig hV hni hQ2
+    hkf hkr keep linked hf2 hd2 hSCf hSCd w2 hSpec hpost
+
+end
+end Fl4ProofsA64.P3.Endp

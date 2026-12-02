@@ -1042,6 +1042,8 @@ import Fl4ProofsA64.P3.EpReplyStackA
 import Fl4ProofsA64.P3.EpReplyPushA
 import Fl4ProofsA64.P3.IpcScReplyA
 import Fl4ProofsA64.P3.IpcScPushA
+import Fl4ProofsA64.P3.IpcScPushBlockA
+import Fl4ProofsA64.P3.IpcScPushTopA
 import Fl4ProofsA64.P3.IpcScPopLinksA
 import Fl4ProofsA64.P3.IpcScPopA
 import Fl4ProofsA64.P3.IpcScPopReadA
