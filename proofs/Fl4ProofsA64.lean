@@ -1119,3 +1119,6 @@ import Fl4ProofsA64.P3.TcbInvokeResumeA
 import Fl4ProofsA64.P3.TcbInvokeSlotA
 import Fl4ProofsA64.P3.TcbInvokeTimerA
 import Fl4ProofsA64.P3.TcbInvokeSetTimerEntryA
+import Fl4ProofsA64.P3.TcbInvokeRootsA
+import Fl4ProofsA64.P3.TcbInvokeSlotFinalA
+import Fl4ProofsA64.P3.TcbInvokeThreadFieldsA
