@@ -1104,3 +1104,4 @@ import Fl4ProofsA64.P3.ScYieldBodyA
 import Fl4ProofsA64.P3.ScYieldTopA
 import Fl4ProofsA64.P3.IpcInvokeDispatchA
 import Fl4ProofsA64.P3.DomainSetDispatchA
+import Fl4ProofsA64.P3.IrqInvokeDispatchA
