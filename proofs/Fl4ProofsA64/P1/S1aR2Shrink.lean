@@ -2,7 +2,7 @@
 P1 (aarch64, A64-S1A): Active reachability through zeroing and ASID-pool detachment.
 Named premises: none.
 -/
-import Fl4ProofsA64.P1.S1aR2Frame
+import Fl4ProofsA64.P1.S1aR2Ept
 import Fl4ProofsA64.P1.S1aHiCap
 import Fl4ProofsA64.P1.MdbPoolN
 import Fl4ProofsA64.P1.QueueUnmR
@@ -89,6 +89,86 @@ theorem S2TyR.activeZero (h : S2TyR st n (PoolSet st Pp s) Hr Te Re bits s)
   have sub := tab.poolSet (Pp := Pp)
   have keep := h.keep (fun p (hp : p ∈ PoolSet st Pp s) => pools hp.1) tables placement z hdr
   exact ⟨fun p hp => keep.tag p (sub hp), keep.hi, fun p hp hr => keep.desc p hp (hr.poolMono sub)⟩
+
+
+/-- Clearing pool or ASID-table words preserves the absence of a root alias. -/
+theorem NoRoot.activeZero {ptr : U64} (h : NoRoot st (PoolSet st Pp s) ∅ s ptr)
+    (pools : Pp ⊆ Pt) (tab : TabKeepOrZero st s s') (z : VsZ st (L.ksb s) Pt s s') :
+    NoRoot st (PoolSet st Pp s') ∅ s' ptr := by
+  have old := NoRoot.vsz (fun p (hp : p ∈ PoolSet st Pp s) => pools hp.1) h z
+  exact ⟨old.1, fun p hp => old.2 p (tab.poolSet hp)⟩
+
+
+/-- A table with no ASID root entry and no active parent is unreachable in Stage 1. -/
+theorem VsReach.falseOfNoParent {ptr : U64} (root : NoRoot st (PoolSet st Pp s) ∅ s ptr)
+    (parent : ¬ ∃ b, VsNm st (PoolSet st Pp s) ∅ Lv s ptr b)
+    (reach : VsReach st (PoolSet st Pp s) ∅ Lv s ptr) : False := by
+  cases reach with
+  | hr member => exact root.1 member
+  | @root0 p o pool width align nz tag =>
+    exact (root.2 p pool o width align nz).1 tag rfl
+  | @root2 p o pool width align tag =>
+    have nz : L.mem s (wa p o) ≠ 0#u64 := fun e => by rw [e] at tag; contradiction
+    exact (root.2 p pool o width align nz).2 (by rw [tag]; decide) rfl
+  | @step p o prev level width align tag =>
+    exact parent ⟨wa p o, p, o, prev, level, width, align, rfl, tag, rfl⟩
+
+/-- A table with no ASID root entry and no active parent is unreachable in Stage 2. -/
+theorem S2Reach.falseOfNoParent {ptr : U64} (root : NoRoot st (PoolSet st Pp s) ∅ s ptr)
+    (parent : ¬ ∃ b, S2Nm st (PoolSet st Pp s) Re bits s ptr b)
+    (reach : S2Reach st (PoolSet st Pp s) Re bits s ptr) : False := by
+  cases reach with
+  | @root p o pool width align tag =>
+    have nz : L.mem s (wa p o) ≠ 0#u64 := fun e => by rw [e] at tag; contradiction
+    exact (root.2 p pool o width align nz).2 (by rw [tag]; decide) rfl
+  | @step p o prev level width align tag =>
+    exact parent ⟨wa p o, p, o, prev, level, width, align, rfl, tag, rfl⟩
+
+/-- Root agreement survives removal of ASID entries when the cap slots are fixed. -/
+theorem RootAgreement.activeZero (h : RootAgreement st OS Pp s) (pools : Pp ⊆ Pt)
+    (tab : TabKeepOrZero st s s') (z : VsZ st (L.ksb s) Pt s s')
+    (caps : ∀ x ∈ OS, capA st s' x = capA st s x) :
+    RootAgreement st OS Pp s' :=
+  h.keep tab caps (fun p hp o ho h8 => z _ (Or.inl ⟨p, pools hp.1, o, ho, h8, rfl⟩))
+
+/-- Clearing active descriptors with fixed caps preserves cap backing, heap
+typing and zeroed unmapped objects. -/
+theorem VsLk.activeZero (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
+    (tab : TabKeepOrZero st s s') (z : VsZ st (L.ksb s) Pt s s')
+    (caps : ∀ x ∈ OS, capA st s' x = capA st s x)
+    (unmapped : UnmZ st OS Pt (S2Rt st (PoolSet st Pp s) Te Re bits s) bits s) :
+    VsLk st H OS Pp Tb Te Kt Lv Re bits s' := by
+  have old1 (t : U64) (r : VsReach st (PoolSet st Pp s') ∅ Lv s' t) :=
+    r.activeZero h.stage1 place.pools place.tables tab z
+  have old2 (t : U64) (r : S2Reach st (PoolSet st Pp s') Re bits s' t) :=
+    r.activeZero h.stage2 place.pools place.granules place.stage2 tab z
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro t r ht hk
+    obtain ⟨x, hx, cap⟩ := h.lookup.bk1 t (old1 t r) ht hk
+    exact ⟨x, hx, (caps x hx).symm ▸ cap⟩
+  · intro t r ht
+    obtain ⟨x, hx, cap⟩ := h.lookup.bk2 t (old2 t r) ht
+    exact ⟨x, hx, (caps x hx).symm ▸ cap⟩
+  · intro t ht x hx
+    rw [caps x hx]
+    exact h.lookup.kt t ht x hx
+  · intro x hx y hy p size hu
+    rw [caps x hx] at hu
+    rw [caps y hy]
+    exact h.lookup.ex x hx y hy p size hu
+  · intro x hx p size hu o ho h8
+    rw [caps x hx] at hu
+    obtain ⟨word, _, zero⟩ := unmapped.words (kb := L.ksb s) hx hu.toSlot ho h8
+    exact (z _ word).elim (·.trans zero) id
+  · refine ⟨?_, ?_, fun t r ht => h.lookup.vh.2.2 t (old2 t r) ht⟩
+    · intro x hx p size hu
+      rw [caps x hx] at hu
+      exact h.lookup.vh.1 x hx p size hu
+    · intro t r ht hk
+      rcases h.lookup.vh.2.1 t (old1 t r) ht hk with obj | ⟨R, obj, granule, x, hx, asid, cap⟩
+      · exact Or.inl obj
+      · exact Or.inr ⟨R, obj, granule, x, hx, asid, (caps x hx).trans cap⟩
 
 /-- Every nonzero word in an active pool is selected by an exact ASID. -/
 theorem ActiveAsidRoot.forWord {pool o : U64} (hp : pool ∈ PoolSet st Pp s)
@@ -234,7 +314,7 @@ theorem vspace.unmap_page_table.activeUnr {A : Type _} {ar : machine.Arch A}
     vspace.unmap_page_table st ar s a asid va ptr ⦃ out =>
       VsZ st (L.ksb s) Pt s out.1 ∧ HrW st Hr s out.1 ∧
       (¬ ∃ b, S2Nm st (PoolSet st Pp s) Re bits out.1 ptr b) ∧
-        ¬ ∃ b, VsNm st (PoolSet st Pp s) ∅ Lv out.1 ptr b ⦄ := by
+        (¬ ∃ b, VsNm st (PoolSet st Pp s) ∅ Lv out.1 ptr b) ∧ Wr0 st Pt s out.1 ⦄ := by
   have sub : ActiveHigh st Pp s ⊆ Hr := fun _ hr => ActiveHigh.sub hr h.stage2
   have hp : PoolSet st Pp s ⊆ Pt := fun _ hp => place.pools hp.1
   have high : HrOK (L.ksb s) (PoolSet st Pp s) Tb Lv (ActiveHigh st Pp s) :=
@@ -264,8 +344,51 @@ theorem vspace.unmap_page_table.activeUnr {A : Type _} {ar : machine.Arch A}
       subst t
       exact ht.2 (h.highOfReach place.high hr ht.1.2.dropActiveHigh)
     · exact place.stage2.hr b (ptwb_mono S2Rt_sub (gran_ptwb (fun q (hq : q ∈ S2Rt st (PoolSet st Pp s) Te Re bits s) => place.stage2.sz q hq.1) hte)) r hr eq
-  refine ⟨Wr0.vsz aligned covers write, allHeaders, no2, ?_⟩
+  refine ⟨Wr0.vsz aligned covers write, allHeaders, no2, ?_, ?_⟩
+  swap
+  · exact write.imp id fun ⟨b, hb, eq⟩ => ⟨b, ptw_mono covers hb, eq⟩
   rintro ⟨b, p, o, reach, level, ho, al, e, tag, target⟩
   exact no1 ⟨b, p, o, reach.addSeeds, level, ho, al, e, tag, target⟩
+
+/-- The concrete walk preserves lookup backing, exact root-cap agreement and both typings.
+The returned facts precede the wrapper's zeroing and cap rewrite. -/
+theorem vspace.unmap_page_table.activeLookup {A : Type _} {ar : machine.Arch A}
+    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (a : A)
+    {T Omega Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
+    (vr : VrOK Omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) (slots : OSOK T Omega Sg OS)
+    (hh : HeapOK H) (pt : PtCap st Pt OS s) (ept : EptPlaced st H OS Pt s)
+    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s)) {asid va ptr : U64}
+    (found : PtFnd st hPl.ipa (PoolSet st Pp s) ∅ Lv Re bits s asid va ptr) :
+    vspace.unmap_page_table st ar s a asid va ptr ⦃ out =>
+      VsLk st H OS Pp Tb Te Kt Lv Re bits out.1 ∧ RootAgreement st OS Pp out.1 ∧
+      VsTyR st (L.ksb out.1) (PoolSet st Pp out.1) ∅ Tb Lv out.1 ∧
+      S2TyR st hPl.ipa (PoolSet st Pp out.1) Hr Te Re bits out.1 ∧
+      TeH H Te Re bits hPl.ipa ∧
+      ¬ S2Reach st (PoolSet st Pp out.1) Re bits out.1 ptr ∧
+      ¬ VsReach st (PoolSet st Pp out.1) ∅ Lv out.1 ptr ⦄ := by
+  refine WP.spec_mono
+    (vspace.unmap_page_table.activeUnr hA hPl a h place vr.al found) ?_
+  rintro out ⟨z, headers, no2, no1, write⟩
+  have writes := Wr0.w (fun b hb => vr.al b (Or.inl hb)) write
+  have tab : TabKeepOrZero st s out.1 := ⟨writes.1, fun i => by
+    rw [writes.1]
+    exact z _ (Or.inr (asW_at (L.ksb s) i))⟩
+  have caps : ∀ x ∈ OS, capA st out.1 x = capA st s x := by
+    intro x hx
+    have keep := capk_vsr vr slots (writes.mono fun _ hw => Or.inl hw) x hx
+    rw [capA_eq, capA_eq] at keep
+    exact okinj keep
+  have no2' : ¬ ∃ b, S2Nm st (PoolSet st Pp out.1) Re bits out.1 ptr b := by
+    rintro ⟨b, p, o, reach, level, width, align, addr, tag, target⟩
+    exact no2 ⟨b, p, o, reach.poolMono tab.poolSet, level, width, align, addr, tag, target⟩
+  have no1' : ¬ ∃ b, VsNm st (PoolSet st Pp out.1) ∅ Lv out.1 ptr b := by
+    rintro ⟨b, p, o, reach, level, width, align, addr, tag, target⟩
+    exact no1 ⟨b, p, o, reach.poolMono tab.poolSet, level, width, align, addr, tag, target⟩
+  have noRoot := found.root.activeZero place.pools tab z
+  exact ⟨VsLk.activeZero h place tab z caps (ept.unmZ h hh pt), h.root.activeZero place.pools tab z caps,
+    h.stage1.activeZero place.pools place.tables tab z,
+    h.stage2.activeZero place.pools place.granules place.stage2 tab z headers, h.heap,
+    S2Reach.falseOfNoParent noRoot no2', VsReach.falseOfNoParent noRoot no1'⟩
 
 end Fl4ProofsA64.P1.W7.R.ST

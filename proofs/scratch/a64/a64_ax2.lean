@@ -7012,3 +7012,10 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.retype_eptPlaced
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_eptPlaced
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_eptPlaced
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.NoRoot.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.falseOfNoParent
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.falseOfNoParent
+#print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.activeZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeLookup
