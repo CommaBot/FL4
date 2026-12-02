@@ -113,10 +113,11 @@ theorem syscall.decode_invocation.armQH_s1a (hA : P0.ArchTotal ar) (hM : MaxSpi 
 /-- **An `S1aZ2` post is the common S1a step post** (at `H`, `OS`, `Vc` and the `S1aColU` witness). -/
 theorem S1aZ2.toStep {kk : Prop} {s s' : S} (d : S1aZ2 st H Cs OS Vc Vc Ub ia ie kk s s')
     (hv : VcCap st Vc OS s) (C : S1aArmCol st H Cs OS Vc Ub s) (Cp : PtCap st Pt OS s ∧ PtHG H Pt)
-    (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s') : S1aStep st Cs Ub ia ie s' :=
+    (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s')
+    (Ep : EptPlaced st H OS Pt s) : S1aStep st Cs Ub ia ie s' :=
   have ⟨Ub', hsub, hC, hK⟩ := (d.2.2.1 C).2
   ⟨H, OS, Vc, Ub', Pt, d.1.1, d.1.2.1, hsub, d.1.2.2.2.1 hv, hC, hK, ArmQIAt.ptCap d.1 Cp.1, d.1.hvPt Hv, Cp.2,
-    d.1.devFr Df, Hi⟩
+    d.1.devFr Df, Hi, d.1.eptPlaced Ep⟩
 
 /-- **The arms of the evolving S1a step top** (module docstring; extended in place; gen 22: the binders `st`, `s`,
 `extra` dropped with a64's `DecArmQH cap lbl`). -/
@@ -137,7 +138,8 @@ theorem syscall.decode_invocation.s1aStepH {Pp Tb Hr Te : Set U64} {Lv Re bits :
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
     (hfm : A64FrameMasks st s) (hPN : PoolNamed st OS s)
     (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (hal : ∀ b ∈ Ub, Aligned b)
-    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s) (a : A) {lbl : U64}
+    (Cp : PtCap st Pt OS s ∧ PtHG H Pt) (Df : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (Hi : HiCap511 st OS s)
+    (Ep : EptPlaced st H OS Pt s) (a : A) {lbl : U64}
     (hc : DecArmS1aH cap lbl)
     (hIq : ∀ irq, cap = .IrqHandler irq →
       (lbl = fl4_abi.label.IRQClearIRQHandler ∨ lbl = fl4_abi.label.IRQSetIRQHandler) → irq.val < 5376)
@@ -150,8 +152,8 @@ theorem syscall.decode_invocation.s1aStepH {Pp Tb Hr Te : Set U64} {Lv Re bits :
       (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM hPl I hKZ hPI D P B Y hcap hks
         a hc hIq hSC Hy len blk call don fp buf)
       (syscall.decode_invocation.armQH_hi hA hM hPl I W Hv Cp.2 hPI D P B Y hcap hks Hy.toArmDecHyps a hc hIq hSC
-        len blk call don fp buf)) fun _ ⟨d, hi⟩ => d.toStep I.vcc C Cp Df Hv (hi Hi)
-  · exact syscall.decode_invocation.s1aStep hA hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal Cp Df Hv Hi a hc hIq
+        len blk call don fp buf)) fun _ ⟨d, hi⟩ => d.toStep I.vcc C Cp Df Hv (hi Hi) Ep
+  · exact syscall.decode_invocation.s1aStep hA hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal Cp Df Hv Hi Ep a hc hIq
       hSC len blk call don fp buf
 
 end ST

@@ -199,11 +199,12 @@ theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te : Set U64} {Lv Re bits 
     (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
       Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
       S2DecTy st Pp Te Re hPl.ipa s)
-    (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s) (len : U64)
+    (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s)
+    (Ep : EptPlaced st H OS Pt s) (len : U64)
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aStep st Cs Ub ia ie s' ⦄ :=
-  syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf Hv Cq.hi a hc
+  syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ hdf Hv Cq.hi Ep a hc
     hIq hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap hdf) len blk call don fp buf
 
 end top

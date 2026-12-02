@@ -3,7 +3,7 @@ P1 (aarch64, A64-S1A): The two granules of each Stage-2 root capability.
 Named premises: none.
 -/
 import Fl4ProofsA64.P1.S1aR2Keep
-import Fl4ProofsA64.P1.S1aVsUnmB
+import Fl4ProofsA64.P1.BootMdb1
 import Fl4ProofsA64.P1.S1aHiRetype
 
 open Aeneas Aeneas.Std Result
