@@ -111,8 +111,8 @@ theorem vspace.find_asid_raw.active {Tb : Set U64} {Lv : U64 → Nat}
     by rw [indexVal, offsetVal]; omega, pool, poolActive, rfl, rfl, rawNZ⟩
 
 /-- The successful lookup has a live cap matching its kind, pointer and ASID. -/
-theorem S1aR2.findBacked {H : Heap} {Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n asid raw : U64}
-    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.findBacked {H : Heap} {Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n asid raw : U64}
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (lookup : vspace.find_asid_raw st s asid = ok (.Ok raw)) :
     ∃ x ∈ OS, MappedAsidRoot (capA st s x) (raw &&& ~~~3#u64) asid (raw &&& 3#u64) := by
   have active := vspace.find_asid_raw.active h.stage1 asid

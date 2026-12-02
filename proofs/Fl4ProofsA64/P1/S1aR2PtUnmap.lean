@@ -16,15 +16,15 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
 
 /-- The ASID and virtual address fields of an unmapped PageTable cap are
 irrelevant to R2. Keeping memory and resetting only those fields preserves R2. -/
-theorem S1aR2.resetUnmappedPageTable {slot ptr oldAsid oldVa : U64}
-    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.resetUnmappedPageTable {slot ptr oldAsid oldVa : U64}
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (ks : L.ksb s' = L.ksb s) (mem : VsKeep st (L.ksb s) Pt s s')
     (unmapped : UnmZ st OS Pt (S2Rt st (PoolSet st Pp s) Te Re bits s) bits s)
     (old : capA st s slot = .PageTable ptr false oldAsid oldVa)
     (new : capA st s' slot = .PageTable ptr false 0#u64 0#u64)
     (keep : ∀ x ∈ OS, x ≠ slot → capA st s' x = capA st s x) :
-    S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
+    S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
   have poolMem q (hq : q ∈ PoolSet st Pp s) (o : U64) (ho : o.val < 4096) (h8 : o.val % 8 = 0) :
       L.mem s' (wa q o) = L.mem s (wa q o) :=
     mem _ (Or.inl ⟨q, place.pools hq.1, o, ho, h8, rfl⟩)
@@ -101,7 +101,7 @@ variable {A : Type _} {ar : machine.Arch A} {Cs Vc Ub U Ac Rp Nt : Set U64}
   {slot ptr asid va : U64}
 
 variable
-  (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+  (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
   (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
   (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
   (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
@@ -114,7 +114,7 @@ include h place I D P cap pt ept
 /-- PageTableUnmap on an already unmapped cap preserves the complete R2 witness. -/
 theorem vspace.decode_page_table.unmapUnmappedR2 (a : A) (len buf : U64) :
     vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap len slot (.PageTable ptr false asid va)
-      buf extra ⦃ _ q _ => S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
+      buf extra ⦃ _ q _ => S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
   have queues := D.bxi.1.choose_spec.choose_spec
   unfold vspace.decode_page_table
   rw [cur_thread_ok, bind_ok]
@@ -138,7 +138,7 @@ theorem vspace.decode_page_table.unmapUnmappedR2 (a : A) (len buf : U64) :
 /-- The unmapped PageTableUnmap case reaches the R2 post at syscall dispatch. -/
 theorem syscall.decode_invocation.unmapUnmappedR2 (a : A) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a fl4_abi.label.ARMPageTableUnmap len slot (.PageTable ptr false asid va)
-      blk call don fp buf extra ⦃ _ q _ => S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
+      blk call don fp buf extra ⦃ _ q _ => S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n q ⦄ := by
   unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
   unfold vspace.decode

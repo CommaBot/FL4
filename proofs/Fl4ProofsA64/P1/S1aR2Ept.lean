@@ -73,7 +73,7 @@ theorem EptPlaced.mono {Pt' : Set U64} (h : EptPlaced st H OS Pt s) (sub : Pt �
   ⟨obj, granules.trans sub⟩
 
 theorem EptPlaced.unmZ {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
-    (h : EptPlaced st H OS Pt s) (r2 : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (h : EptPlaced st H OS Pt s) (r2 : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (heap : HeapOK H) (pt : PtCap st Pt OS s) :
     UnmZ st OS Pt (S2Rt st (PoolSet st Pp s) Te Re bits s) bits s :=
   r2.lookup.unmZPlaced heap pt fun x hx p a v eq => (h x hx p 0#u64 false a v eq).2

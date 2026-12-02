@@ -133,7 +133,7 @@ theorem RootAgreement.activeZero (h : RootAgreement st OS Pp s) (pools : Pp ⊆ 
 
 /-- Clearing active descriptors with fixed caps preserves cap backing, heap
 typing and zeroed unmapped objects. -/
-theorem VsLk.activeZero (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem VsLk.activeZero (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (tab : TabKeepOrZero st s s') (z : VsZ st (L.ksb s) Pt s s')
     (caps : ∀ x ∈ OS, capA st s' x = capA st s x)
@@ -273,7 +273,7 @@ private theorem S2TyR.activeHigh (ty : S2TyR st n (PoolSet st Pp s) Hr Te Re bit
   · exact Or.inr (Or.inl ⟨tag, p, hp, o, ho, al, tag, rfl⟩)
   · exact Or.inr (Or.inr stage2)
 
-private theorem S1aR2.highOfReach (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+private theorem S1aR2Core.highOfReach (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (place : HrOK (L.ksb s) Pp Tb Lv Hr) {r : U64} (live : r ∈ Hr)
     (reach : VsReach st (PoolSet st Pp s) ∅ Lv s r) : r ∈ ActiveHigh st Pp s := by
   cases reach with
@@ -307,7 +307,7 @@ private theorem PtFnd.activeHigh {asid va ptr : U64}
 and preserves the reserved word of every live HighVSpace root. -/
 theorem vspace.unmap_page_table.activeUnr {A : Type _} {ar : machine.Arch A}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (a : A)
-    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
     (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (aligned : ∀ b, VsR (L.ksb s) Pt b → Aligned b) {asid va ptr : U64}
     (found : PtFnd st hPl.ipa (PoolSet st Pp s) ∅ Lv Re bits s asid va ptr) :
@@ -357,7 +357,7 @@ theorem vspace.unmap_page_table.activeLookup {A : Type _} {ar : machine.Arch A}
     {T Omega Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
     (vr : VrOK Omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) (slots : OSOK T Omega Sg OS)
     (hh : HeapOK H) (pt : PtCap st Pt OS s) (ept : EptPlaced st H OS Pt s)
-    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
     (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s)) {asid va ptr : U64}
     (found : PtFnd st hPl.ipa (PoolSet st Pp s) ∅ Lv Re bits s asid va ptr) :
     vspace.unmap_page_table st ar s a asid va ptr ⦃ out =>

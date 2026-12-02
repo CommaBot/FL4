@@ -469,6 +469,7 @@ import Fl4ProofsA64.P1.S1aR2Image
 import Fl4ProofsA64.P1.S1aR2Shrink
 import Fl4ProofsA64.P1.S1aR2Keep
 import Fl4ProofsA64.P1.S1aR2Ept
+import Fl4ProofsA64.P1.S1aR2Contract
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs
@@ -6921,9 +6922,9 @@ open Lean Elab Command in
 
 -- A64-S1A gen 41. Active ASID-pool reachability and the R2 entry facts.
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PtFndAll
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofTy
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.invoked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.ofTy
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.invoked
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.backOf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S2Reach.backOf
 #print axioms Fl4ProofsA64.P1.W7.R.ST.TabKeepOrZero.poolSet
@@ -6942,14 +6943,14 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PtFnd.uniqueS2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PtFnd.oneStage
 #print axioms Fl4ProofsA64.P1.W7.R.ST.PtFndAll.keep
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.keep
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.hvs
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.hvs
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_rootAgreement
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_rootAgreement
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_ptFndAll
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_ptFndAll
-#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
-#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2Core
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2Core
 
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Place
 #print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restartR2
@@ -6978,7 +6979,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.R2CapImage.forward
 #print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.keepImage
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.keepImage
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.keepImage
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.keepImage
 #print axioms Fl4ProofsA64.P1.W7.R.ST.cnode.decode.r2Image
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_r2Image
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsReach.poolMono
@@ -6995,7 +6996,7 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.unmap_page_table.activeUnr
 #print axioms Fl4ProofsA64.P1.W7.R.ST.UnmCap.toSlot
 #print axioms Fl4ProofsA64.P1.W7.R.ST.VsLk.unmZPlaced
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofKeepingArm
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.ofKeepingArm
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keeping_r2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnode_r2
 
@@ -7040,8 +7041,8 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.RootAgreement.assignWord
 
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.find_asid_raw.active
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.findBacked
-#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.resetUnmappedPageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.findBacked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.resetUnmappedPageTable
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedR2
 #print axioms Fl4ProofsA64.P1.W7.R.ST.HvObjects
@@ -7053,3 +7054,20 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_hvObjects
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1_hvObjects
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_hvObjects
+
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aIpaWidth
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTopShift
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTableWidth
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aUserRange
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aCapAddress
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aLeafTarget
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aLeafValid
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTableKey
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aTableRef
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTableCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPathBacking
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aR2

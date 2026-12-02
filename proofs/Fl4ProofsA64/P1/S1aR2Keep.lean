@@ -38,18 +38,18 @@ theorem VsLk.unmZPlaced (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (heap : Heap
 
 /-- A keeping arm transports R2 when its unmapped objects are included in the
 existing VSpace footprint. -/
-theorem S1aR2.ofKeepingArm (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.ofKeepingArm (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (layout : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (unmapped : UnmZ st OS Pt (S2Rt st (PoolSet st Pp s) Te Re bits s) bits s)
     (mem : ArmVsK st H OS Vc s s') (image : R2CapImage st OS s s') :
-    S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
+    S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
   have keep := mem.vsKeep I.del.vr I.fu
   apply h.keepImage layout mem.1 keep image
   exact fun x hx p size cap o ho al => keep _ (unmapped.words (kb := L.ksb s) hx (UnmCap.toSlot cap) ho al).1
 
 section
-variable (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+variable (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
   (layout : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
   (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
   (unmapped : UnmZ st OS Pt (S2Rt st (PoolSet st Pp s) Te Re bits s) bits s)
@@ -64,7 +64,7 @@ theorem syscall.decode_invocation.keeping_r2 (hA : P0.ArchTotal ar) (hks : HeapK
     (sc : L.mem s (scA (L.curW s)) ≠ 0#u64) (arm : DecArmKK3 cap lbl)
     (a : A) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ :=
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ :=
   WP.spec_mono (syscall.decode_invocation.armKK3At hA I D P B Y source hks mcp sc a arm len blk call don fp buf)
     fun _ ⟨_, _, caps, mem⟩ =>
       h.ofKeepingArm layout I unmapped mem (R2CapImage.keep (fun _ hx => caps.capA hx))
@@ -75,7 +75,7 @@ theorem syscall.decode_invocation.cnode_r2 (family : capFam cap = .cnode)
       lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
     (a : A) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ :=
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ :=
   WP.spec_mono (WP.spec_and
     (syscall.decode_invocation.cnode_armQIKAt D P B Y I.del.vr a len blk call don fp buf labels family source)
     (syscall.decode_invocation.cnode_r2Image D P B source family labels a len blk call don fp buf))

@@ -196,7 +196,7 @@ theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te Kt : Set U64} {Lv Re bi
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (R2 : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
+    (R2 : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
     (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s)
     (Ep : EptPlaced st H OS Pt s) (objects : PtObjects st H OS s)
     (highObjects : HvObjects st H OS s) (len : U64)

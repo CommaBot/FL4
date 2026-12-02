@@ -14,13 +14,14 @@ P1 (aarch64, A64-S1A gen 26): **S1aVsUnm's `VsLk` at the boot witness `w1`**, wi
   `VsLk.vh` at both witnesses (`KtH`'s `Heap.add_of_not` off `kt`).
 
 * (gen 41) Root-cap agreement and `PtFndAll` at both witnesses. At `w1` ASID 1 selects the boot VSpace;
-  each of its three mapped PageTables has a unique concrete unmap path. `w0_s1aR2` and `w1K_s1aR2`
+  each of its three mapped PageTables has a unique concrete unmap path. `w0_s1aR2Core` and `w1K_s1aR2Core`
   assemble the common R2 entry facts.
 
 Named premises: none. Case facts: none.
 -/
 import Fl4ProofsA64.P1.S1aVsUnm
 import Fl4ProofsA64.P1.S1aBootK
+import Fl4ProofsA64.P1.S1aR2Contract
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -71,8 +72,8 @@ theorem w0_ptFndAll {kb ib r now mt n : U64} {nc : Nat} (P : BootLay kb ib nc) (
   cases hc
 
 /-- The pre-user boot witness satisfies the R2 entry facts with no tables or roots. -/
-theorem w0_s1aR2 {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (Lv Re bits : U64 → Nat) (n : U64) :
-    S1aR2 bst (bootH kb ib nc) (bootOS kb ib nc) Set.univ ∅ ∅ ∅ ∅ Lv Re bits n (bootS kb ib nc r now mt) := by
+theorem w0_s1aR2Core {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (Lv Re bits : U64 → Nat) (n : U64) :
+    S1aR2Core bst (bootH kb ib nc) (bootOS kb ib nc) Set.univ ∅ ∅ ∅ ∅ Lv Re bits n (bootS kb ib nc r now mt) := by
   have emptyPool : ∀ q, q ∉ PoolSet bst Set.univ (bootS kb ib nc r now mt) := by
     intro q hp
     obtain ⟨_, o, h1, h2, h8, h, hn⟩ := hp
@@ -90,6 +91,73 @@ theorem w0_s1aR2 {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc) (Lv Re
       fun q hp => (emptyPool q hp).elim, fun _ h => (Set.notMem_empty _ h).elim⟩
   · exact ⟨fun q hp => (emptyPool q hp).elim, fun _ h => (Set.notMem_empty _ h).elim,
       fun _ h => (Set.notMem_empty _ h).elim⟩
+
+/-- The complete R2 contract at the pre-user boot state. -/
+theorem w0_s1aR2 {kb ib r now mt : U64} {nc : Nat} (P : BootLay kb ib nc)
+    (Lv Re bits : U64 → Nat) (n : U64) :
+    S1aR2 bst (bootH kb ib nc) (bootOS kb ib nc) ∅ Set.univ ∅ ∅ ∅ ∅ Lv Re bits n
+      (bootS kb ib nc r now mt) := by
+  let s := bootS kb ib nc r now mt
+  have ash (i : U64) : bL.mem s (wa kb (AtOff i)) = 0#u64 := boot_asZero P _ (asW_at kb i)
+  have emptyPool : PoolSet bst Set.univ s ⊆ (∅ : Set U64) := by
+    rintro p ⟨_, o, lo, hi, al, write, nz⟩
+    exact (nz (write.symm.trans (boot_asZero P _ ⟨o, lo, hi, al, rfl⟩))).elim
+  have emptyEntry a raw : ¬ ActiveAsidRoot bst Set.univ s a raw := by
+    rintro ⟨_, _, _, _, _, _, p, present, _, _, _⟩
+    exact emptyPool present
+  have noPath tag a sh va t : ¬ S1aPath bst Set.univ n s tag a sh va t := by
+    intro h
+    induction h with
+    | native entry _ => exact emptyEntry _ _ entry
+    | high entry _ _ => exact emptyEntry _ _ entry
+    | stage2 entry _ => exact emptyEntry _ _ entry
+    | child _ _ _ _ _ _ ih => exact ih
+  have noKey : ∀ x ∈ bootOS kb ib nc, ∀ k, s1aTableKey (capA bst s x) ≠ some k := by
+    intro x hx k
+    rw [boot_null P x hx]
+    simp [s1aTableKey]
+  refine ⟨w0_s1aR2Core P Lv Re bits n, ⟨emptyPool, by simp, ?_, HrOK.empty, ⟨by simp, by simp, by simp⟩⟩,
+    ⟨?_, ?_, ?_, emptyEntry _⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_,
+    by simp [PtHG], w0_ptObjects P, ?_, w0_eptPlaced P ∅, w0_hvObjects P, ?_, by simp, ?_, ?_, by simp, by simp⟩
+  · rintro t ⟨p, hp, _⟩
+    exact hp.elim
+  · intro i _ p eq hn
+    exact (hn (eq.symm.trans (ash i))).elim
+  · intro x hx p base eq
+    rw [boot_null P x hx] at eq
+    cases eq
+  · intro i j p hi hj hn eq _
+    exact (hn (eq.symm.trans (ash i))).elim
+  · intro x hx _ _ k hk _
+    exact (noKey x hx k hk).elim
+  · intro x hx _ _ k hk _ _
+    exact (noKey x hx k hk).elim
+  · intro x hx p a eq
+    rw [boot_null P x hx] at eq
+    cases eq
+  · intro x hx p a eq
+    rw [boot_null P x hx] at eq
+    cases eq
+  · intro tag a sh va t h
+    exact (noPath tag a sh va t h).elim
+  · intro tag a sh va t h
+    exact (noPath tag a sh va t h).elim
+  · intro tag a sh va t h
+    exact (noPath tag a sh va t h).elim
+  · intro x hx p m a v eq
+    rw [boot_null P x hx] at eq
+    cases eq
+  · intro x hx p m a eq
+    rw [boot_null P x hx] at eq
+    cases eq
+  · exact HiCap511.ofNoHv (fun x hx p m a eq => by rw [boot_null P x hx] at eq; cases eq)
+  · ext p
+    simp only [Set.mem_empty_iff_false, false_iff]
+    rintro ⟨x, hx, m, a, eq⟩
+    rw [boot_null P x hx] at eq
+    cases eq
+  · rintro t ⟨p, hp, _⟩
+    exact hp.elim
 
 section w1
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
@@ -510,8 +578,8 @@ theorem w1K_vsLk (Re bits : U64 → Nat) :
     fun t _ ht => absurd ht (by simp)⟩
 
 /-- The user boot witness satisfies R2, including its capless kernel TTBR1 table. -/
-theorem w1K_s1aR2 (Re bits : U64 → Nat) (n : U64) :
-    S1aR2 bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 Set.univ (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb}
+theorem w1K_s1aR2Core (Re bits : U64 → Nat) (n : U64) :
+    S1aR2Core bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 Set.univ (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb}
       (Function.update w1Lv (bwv KTb) 1) Re bits n S1 := by
   have hl p (hp : p ∈ w1Tb) : Function.update w1Lv (bwv KTb) 1 p = w1Lv p := by
     refine Function.update_of_ne (fun e => ?_) _ _
@@ -540,6 +608,313 @@ theorem w1K_tableObjects (Pt : Set U64) :
 
 theorem w1K_hvObjects : HvObjects bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 S1 :=
   fun _ hx p m a cap => ((w1_ptCapK P hx).2 p m a cap).elim
+
+omit P in
+private theorem capOf_poolExact (i : Nat) {p base : U64} :
+    capOf nc i = .AsidPool p base → p = bwv PLb ∧ base = 0#u64 := by
+  capsplit (intro e; cases e <;> exact ⟨rfl, rfl⟩)
+
+private theorem w1_poolExact {x p base : U64} (hx : x ∈ OS1)
+    (cap : capA bst S1 x = .AsidPool p base) : p = bwv PLb ∧ base = 0#u64 := by
+  rcases w1_capS P hx with e | ⟨i, _, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩ <;> rw [e] at cap
+  · cases cap
+  · exact capOf_poolExact i cap
+  · exact capOf_poolExact 2 cap
+  · exact capOf_poolExact 3 cap
+  · cases cap
+  · cases cap
+
+omit P in
+private theorem capOf_nativeExact (i : Nat) {p a : U64} {m : Bool} :
+    capOf nc i = .Pml4 p m a → p = bwv VSb ∧ m = true ∧ a = 1#u64 := by
+  capsplit (intro e; cases e <;> exact ⟨rfl, rfl, rfl⟩)
+
+private theorem w1_nativeExact {x p a : U64} {m : Bool} (hx : x ∈ OS1)
+    (cap : capA bst S1 x = .Pml4 p m a) : p = bwv VSb ∧ m = true ∧ a = 1#u64 := by
+  rcases w1_capS P hx with e | ⟨i, _, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩ <;> rw [e] at cap
+  · cases cap
+  · exact capOf_nativeExact i cap
+  · exact capOf_nativeExact 2 cap
+  · exact capOf_nativeExact 3 cap
+  · cases cap
+  · cases cap
+
+omit P in
+private def W1TableRef (key : Nat × U64) (ref : Option (U64 × U64)) : Prop :=
+  (key = (1, bwv VSb) ∨ key = (0, bwv L1b) ∨ key = (0, bwv L2b)) ∧ ref = some (1#u64, 0#u64) ∨
+    key = (0, bwv L3b) ∧ ref = some (1#u64, bwv 4194304)
+
+omit P in
+private theorem capOf_tableRef (i : Nat) (k : Nat × U64)
+    (key : s1aTableKey (capOf nc i) = some k) : W1TableRef k (s1aTableRef (capOf nc i)) := by
+  revert key
+  capsplit (intro e; simp [fixC, tailC, frC, s1aTableKey] at e <;>
+    (rw [← e]; first
+      | exact Or.inl ⟨Or.inl rfl, rfl⟩
+      | exact Or.inl ⟨Or.inr (Or.inl rfl), rfl⟩
+      | exact Or.inl ⟨Or.inr (Or.inr rfl), rfl⟩
+      | exact Or.inr ⟨rfl, rfl⟩))
+
+private theorem w1_tableRef {x : U64} (hx : x ∈ OS1) {k : Nat × U64}
+    (key : s1aTableKey (capA bst S1 x) = some k) : W1TableRef k (s1aTableRef (capA bst S1 x)) := by
+  rcases w1_capS P hx with e | ⟨i, _, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩ <;> rw [e] at key ⊢
+  · cases key
+  · exact capOf_tableRef i k key
+  · exact capOf_tableRef 2 k key
+  · exact capOf_tableRef 3 k key
+  · cases key
+  · cases key
+
+private theorem w1_asidIndex {i p : U64} (bound : i.val < 128) (nz : p ≠ 0#u64)
+    (eq : bL.mem S1 (wa kb (AtOff i)) = p) : i = 0#u64 ∧ p = bwv PLb := by
+  rw [w1_asid_word P i bound] at eq
+  by_cases zero : i.val = 0
+  · rw [if_pos zero] at eq
+    exact ⟨UScalar.eq_of_val_eq zero, eq.symm⟩
+  · exact (nz (eq.symm.trans (if_neg zero))).elim
+
+private theorem w1_entryExact {a raw : U64} (h : ActiveAsidRoot bst Set.univ S1 a raw) :
+    a = 1#u64 ∧ raw = bwv VSb := by
+  obtain ⟨x, hx, root⟩ := (w1_rootAgreement P).backed a raw h
+  have id := w1_root_asid P hx root
+  obtain ⟨_, o, _, ho, _, _, pool, active, _, word, nz⟩ := h
+  exact ⟨id, word.symm.trans (w1_active_root P active ho (fun e => nz (word.symm.trans e)))⟩
+
+omit P in
+private def W1Path (shift vaBase : Nat) (ptr : U64) : Prop :=
+  (shift = 39 ∧ vaBase = 0 ∧ ptr = bwv VSb) ∨
+    (shift = 30 ∧ vaBase = 0 ∧ ptr = bwv L1b) ∨
+    (shift = 21 ∧ vaBase = 0 ∧ ptr = bwv L2b) ∨
+    (shift = 12 ∧ vaBase = 4194304 ∧ ptr = bwv L3b)
+
+private theorem w1_path {tag a t n : U64} {shift vaBase : Nat} (path : S1aPath bst Set.univ n S1 tag a shift vaBase t) :
+    tag = 0#u64 ∧ a = 1#u64 ∧ W1Path shift vaBase t := by
+  induction path with
+  | native entry _ =>
+    obtain ⟨a, raw⟩ := w1_entryExact P entry
+    exact ⟨rfl, a, Or.inl ⟨rfl, rfl, raw⟩⟩
+  | high entry tag _ =>
+    rw [(w1_entryExact P entry).2] at tag
+    exact ((by decide : (bwv VSb &&& 3#u64) ≠ 2#u64) tag).elim
+  | stage2 entry tag =>
+    rw [(w1_entryExact P entry).2] at tag
+    exact ((by decide : (bwv VSb &&& 3#u64) ≠ 1#u64) tag).elim
+  | @child tag a t o shift vaBase _ level width _ _ descriptor ih =>
+    obtain ⟨rfl, rfl, old⟩ := ih
+    rcases old with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · have ho : o.val < 4096 := by
+        simp [s1aTableWidth, s1aTopShift] at width
+        omega
+      change (bL.mem S1 (wa (bwv VSb) o) &&& 3#u64) = 3#u64 at descriptor
+      rw [w1_desc0 P o ho] at descriptor ⊢
+      by_cases e : o.val = 0
+      · rw [if_pos e, tabE1, e]
+        exact ⟨rfl, rfl, Or.inr (Or.inl ⟨rfl, rfl, rfl⟩)⟩
+      · rw [if_neg e] at descriptor
+        exact (and3z descriptor).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      change (bL.mem S1 (wa (bwv L1b) o) &&& 3#u64) = 3#u64 at descriptor
+      rw [w1_desc1 P o ho] at descriptor ⊢
+      by_cases e : o.val = 0
+      · rw [if_pos e, tabE2, e]
+        exact ⟨rfl, rfl, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, rfl⟩))⟩
+      · rw [if_neg e] at descriptor
+        exact (and3z descriptor).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      change (bL.mem S1 (wa (bwv L2b) o) &&& 3#u64) = 3#u64 at descriptor
+      rw [w1_desc2 P o ho] at descriptor ⊢
+      by_cases e : o.val = 16
+      · rw [if_pos e, tabE3, e]
+        exact ⟨rfl, rfl, Or.inr (Or.inr (Or.inr ⟨rfl, rfl, rfl⟩))⟩
+      · rw [if_neg e] at descriptor
+        exact (and3z descriptor).elim
+    · omega
+
+private theorem w1_leafWord {o : U64} (ho : o.val < 4096) :
+    bL.mem S1 (wa (bwv L3b) o) = l3W o.val := by
+  have addr := pgv vL3 (by norm_num) ho
+  rw [show bL.mem S1 (wa (bwv L3b) o) = w1M kb ib nc r now mt sl uw (wa (bwv L3b) o) from rfl]
+  rw [w1M_root P (o := 421888 + o.val) (by omega) (addr.trans (by omega))]
+  unfold rootW
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+    if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+    if_pos (by omega), Nat.add_sub_cancel_left]
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem w1_frameLeaf (j : Nat) (bound : j < 35) :
+    let p := s1aLeafTarget (l3W (8 * j)) 12
+    ∃ x ∈ OS1, capA bst S1 x = .Frame p .Small 3#u64 false true false 1#u64
+      (bwv (4194304 + j * 4096)) ∧ p ≠ bwv KTb := by
+  have ncBound := P.w0.nc128
+  have slot i (hi : i < 8192) := w1_slotCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hi
+  have atFixed i (hi : i < 16) :
+      ∃ x ∈ OS1, capA bst S1 x = (fixC i).1 := by
+    obtain ⟨hx, hc⟩ := slot i (by omega)
+    exact ⟨_, hx, hc.trans (capOf_lo hi)⟩
+  have atTail k (hk : k < 37) :
+      ∃ x ∈ OS1, capA bst S1 x = (tailC k).1 := by
+    obtain ⟨hx, hc⟩ := slot (16 + nc + k) (by omega)
+    exact ⟨_, hx, hc.trans (capOf_tail k)⟩
+  have emit {i} (haveCap : ∃ x ∈ OS1, capA bst S1 x = i)
+      (eq : i = .Frame (s1aLeafTarget (l3W (8 * j)) 12) .Small 3#u64 false true false 1#u64
+        (bwv (4194304 + j * 4096))) (off : s1aLeafTarget (l3W (8 * j)) 12 ≠ bwv KTb) :
+      ∃ x ∈ OS1, capA bst S1 x = .Frame (s1aLeafTarget (l3W (8 * j)) 12) .Small 3#u64 false true false 1#u64
+        (bwv (4194304 + j * 4096)) ∧ s1aLeafTarget (l3W (8 * j)) 12 ≠ bwv KTb := by
+    obtain ⟨x, hx, cap⟩ := haveCap
+    exact ⟨x, hx, cap.trans eq, off⟩
+  unfold s1aLeafTarget vspace.ADDR_MASK layout.PPTR_BASE at emit ⊢
+  cases j with
+  | zero => exact emit (atTail 35 (by decide)) (by rfl) (by decide)
+  | succ j =>
+    cases j with
+    | zero => exact emit (atFixed 10 (by decide)) (by rfl) (by decide)
+    | succ j =>
+      cases j with
+      | zero => exact emit (atFixed 9 (by decide)) (by rfl) (by decide)
+      | succ j =>
+        have hj : j < 32 := by omega
+        apply emit (atTail (3 + j) (by omega))
+        · interval_cases j <;> rfl
+        · interval_cases j <;> decide
+
+
+set_option maxHeartbeats 4000000 in
+private theorem w1_pathBacking (n : U64) (Re bits : U64 → Nat) :
+    S1aPathBacking bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 Set.univ (insert (bwv KTb) w1Tb) ∅
+      (Function.update w1Lv (bwv KTb) 1) Re bits n S1 where
+  tables tag a sh va t path := by
+    obtain ⟨rfl, rfl, h⟩ := w1_path P path
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact ⟨Or.inr (Or.inl vVS), by decide⟩
+    · exact ⟨Or.inr (Or.inr (Or.inl vL1)), by decide⟩
+    · exact ⟨Or.inr (Or.inr (Or.inr (Or.inl vL2))), by decide⟩
+    · exact ⟨Or.inr (Or.inr (Or.inr (Or.inr vL3))), by decide⟩
+  children tag a sh va t path child := by
+    obtain ⟨rfl, rfl, h⟩ := w1_path P path
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · simp [s1aTopShift] at child
+    · obtain ⟨member, cap⟩ := w1_slotCap P (i := 16 + nc + 0) (by have := P.w0.nc128; omega)
+      exact ⟨_, member, 0#u64, cap.trans (capOf_tail 0), rfl⟩
+    · obtain ⟨member, cap⟩ := w1_slotCap P (i := 16 + nc + 1) (by have := P.w0.nc128; omega)
+      exact ⟨_, member, 0#u64, cap.trans (capOf_tail 1), rfl⟩
+    · obtain ⟨member, cap⟩ := w1_slotCap P (i := 16 + nc + 2) (by have := P.w0.nc128; omega)
+      exact ⟨_, member, bwv 4194304, cap.trans (capOf_tail 2), rfl⟩
+  leaves tag a sh vaBase t path o width al range valid := by
+    obtain ⟨rfl, rfl, h⟩ := w1_path P path
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · have ho : o.val < 4096 := by simp [s1aTableWidth, s1aTopShift] at width; omega
+      rw [w1_desc0 P o ho] at valid
+      split at valid
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L1b)) 39) valid).elim
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 39) valid).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      rw [w1_desc1 P o ho] at valid
+      split at valid
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L2b)) 30) valid).elim
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 30) valid).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      rw [w1_desc2 P o ho] at valid
+      split at valid
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L3b)) 21) valid).elim
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 21) valid).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      have word := w1_leafWord (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ho
+      have small : o.val < 280 := by
+        by_contra long
+        have edge : 280 ≤ o.val := Nat.le_of_not_gt long
+        have empty : l3W o.val = 0#u64 := by
+          unfold l3W
+          rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+        rw [word, empty] at valid
+        exact (by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 12) valid
+      let j := o.val / 8
+      have val : o.val = 8 * j := by dsimp [j]; omega
+      have bound : j < 35 := by omega
+      have equal : bL.mem S1 (wa (bwv L3b) o) = l3W (8 * j) := by rw [word, val]
+      simp only [equal]
+      obtain ⟨x, hx, cap, off⟩ :=
+        w1_frameLeaf (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P j bound
+      have addr : s1aCapAddress 0#u64 n (bwv (4194304 + j * 4096)) =
+          4194304 + o.val / 8 * 2 ^ 12 := by
+        unfold s1aCapAddress
+        rw [if_neg (by decide), wv (by omega : 4194304 + j * 4096 < 2 ^ 64)]
+        rfl
+      refine ⟨x, hx, .Small, 3#u64, false, _, rfl, cap, addr, Or.inr ⟨_, 12, ?_, le_rfl, le_rfl⟩⟩
+      have old := w1_frameOK P x hx _ .Small _ true false _ _ cap 12#u64 (by rfl)
+      exact (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12)
+        (fun h => off (Set.mem_singleton_iff.1 h))).trans old
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+/-- The complete R2 contract at the user boot state with the kernel table. -/
+theorem w1K_s1aR2 (Re bits : U64 → Nat) (n : U64) :
+    S1aR2 bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 (w1Pt ∪ {bwv KTb}) Set.univ
+      (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits n S1 := by
+  have highAbsent : ∀ x ∈ OS1, ∀ p m a, capA bst S1 x ≠ .HighVSpace p m a :=
+    fun _ hx p m a eq => (w1_ptCapK P hx).2 p m a eq
+  have highEmpty : HvRt bst OS1 S1 = ∅ := by
+    apply Set.eq_empty_iff_forall_notMem.mpr
+    rintro p ⟨x, hx, m, a, eq⟩
+    exact highAbsent x hx p m a eq
+  have poolPlace : bwv PLb ∈ w1Pt ∪ ({bwv KTb} : Set U64) := Or.inl (Or.inr (Or.inl vPL))
+  have poolExact : KtH (w1H kb ib nc) {bwv KTb} (bwv PLb) = some (.other 12) :=
+    (Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12)
+      (fun h => (by decide : bwv PLb ≠ bwv KTb) (Set.mem_singleton_iff.1 h))).trans (w1_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).obj
+  have ⟨pt, ept⟩ := w1K_tableObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+    P (w1Pt ∪ {bwv KTb})
+  refine ⟨w1K_s1aR2Core P Re bits n, ⟨fun p hp => ?_, (w1K_vs (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).2,
+    ?_, HrOK.empty,
+    ⟨by simp, by simp, by simp⟩⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, w1_pathBacking P n Re bits,
+    ?_, (w1K_bundle (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).2.2.2.1.ph,
+    pt, ?_, ept, w1K_hvObjects P, HiCap511.ofNoHv highAbsent, by simp,
+    highEmpty.symm, ?_, ?_, ?_⟩
+  · rwa [w1_active_pool P hp]
+  · rintro t ⟨p, hp, _⟩
+    exact hp.elim
+  · intro i bound p word nz
+    obtain ⟨rfl, rfl⟩ := w1_asidIndex P bound nz word
+    obtain ⟨member, cap⟩ := w1_slotCap P (i := 6) (by decide)
+    exact ⟨trivial, poolPlace, poolExact, _, member, _, cap.trans (capOf_lo (by decide)), rfl⟩
+  · intro x hx p base eq
+    obtain ⟨rfl, rfl⟩ := w1_poolExact P hx eq
+    refine ⟨0#u64, by decide, rfl, by decide, ?_⟩
+    change bL.mem S1 (wa kb (AtOff 0#u64)) = bwv PLb
+    rw [w1_asid_word P 0#u64 (by decide), ite_eq_left (show (0#u64 : U64).val = 0 from rfl)]
+  · intro i j p hi hj nz left right
+    exact (w1_asidIndex P hi nz left).1.trans (w1_asidIndex P hj nz right).1.symm
+  · intro raw entry
+    exact (by decide : 0#u64 ≠ 1#u64) (w1_entryExact P entry).1
+  · intro x hx y hy key kx ky
+    have left := w1_tableRef P hx kx
+    have right := w1_tableRef P hy ky
+    rcases left with ⟨kl, a⟩ | ⟨kl, a⟩ <;> rcases right with ⟨kr, b⟩ | ⟨kr, b⟩
+    · exact a.trans b.symm
+    · rcases kl with rfl | rfl | rfl <;> exact ((by decide : _ ≠ _) kr).elim
+    · rcases kr with rfl | rfl | rfl <;> exact ((by decide : _ ≠ _) kl).elim
+    · exact a.trans b.symm
+  · intro x hx y hy k kx ky unm
+    rcases w1_tableRef P hx kx with ⟨_, eq⟩ | ⟨_, eq⟩ <;> rw [unm] at eq <;> cases eq
+  · intro x hx p a eq
+    exact (Bool.false_ne_true (w1_nativeExact P hx eq).2.1).elim
+  · intro x hx p a eq
+    exact (highAbsent x hx p false a eq).elim
+  · intro x hx p m a v cap
+    exact Or.inl ((w1_ptCapK P hx).1 p m a v cap)
+  · intro x hx p m a cap
+    obtain ⟨rfl, _, _⟩ := w1_nativeExact P hx cap
+    exact ⟨(Heap.add_of_not (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12)
+      (fun h => (by decide : bwv VSb ≠ bwv KTb) (Set.mem_singleton_iff.1 h))).trans (w1Tb_h (Or.inl vVS)),
+      Or.inl (Or.inl vVS)⟩
+  · rintro t ⟨p, hp, _⟩
+    exact hp.elim
+  · exact ⟨fun p hp => Or.inl hp, KtH.kt⟩
+  · intro t ht _ o ho _ edge
+    obtain rfl := Set.mem_singleton_iff.1 ht
+    change (bL.mem S1 (wa (bwv KTb) o) &&& 3#u64) = 3#u64 at edge
+    rw [w1M_kt P ho] at edge
+    exact (and3z edge).elim
+
 
 end w1
 

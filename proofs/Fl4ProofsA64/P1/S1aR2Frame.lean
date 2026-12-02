@@ -57,8 +57,8 @@ theorem S2DecTy.ofTeH {n : U64} {Pp Hr Te : Set U64} {Re bits : U64 → Nat} (hH
   S2DecTy.ofS2Ty h hS (fun r hr => (hT r hr).2) (TeH.hD hH hT)
 
 /-- The active R2 typings supply the decoder witness over reachable tables. -/
-theorem S1aR2.hvs {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
-    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.hvs {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64}
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (hp : Pp ⊆ Pt) (ht : Tb ⊆ Pt) (he : Gran Te bits ⊆ Pt) (hs : S2OK Te bits Hr) :
     ∃ (Pp' Tb' : Set U64) (Lv' : U64 → Nat) (Hr' Te' : Set U64) (Re' bits' : U64 → Nat),
       Pp' ⊆ Pt ∧ Tb' ⊆ Pt ∧ Gran Te' bits' ⊆ Pt ∧ VsTy st (L.ksb s) Pp' Tb' Lv' s ∧
@@ -80,12 +80,12 @@ theorem S1aR2.hvs {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat} {n : U64
       exact ((by decide : _ ≠ _) h2).elim
 
 /-- The caller's restart preserves the entire active-pool R2 witness. -/
-theorem sched.set_thread_state.restartR2 (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem sched.set_thread_state.restartR2 (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (W : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) :
     sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s' =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
   obtain ⟨Q, R, queues⟩ := D.bxi.1
   have node := queues.nodes _ queues.cur
   have cur : L.curW s ∈ H.tcbs := queues.curT
@@ -119,11 +119,11 @@ theorem sched.set_thread_state.restartR2 (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re
     omega
 
 /-- Restarting via the TCB helper also preserves the active-pool R2 witness. -/
-theorem tcb.restart_caller.r2 (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem tcb.restart_caller.r2 (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (W : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra) :
-    tcb.restart_caller st s ⦃ s' => S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+    tcb.restart_caller st s ⦃ s' => S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
   unfold tcb.restart_caller
   rw [cur_thread_ok, bind_ok]
   exact sched.set_thread_state.restartR2 h W I D
@@ -152,7 +152,7 @@ macro_rules
 
 section cache
 
-variable (inv : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+variable (inv : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
   (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
   (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
   (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
@@ -163,7 +163,7 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem vspace.decode_vspace_flush.r2 (a : A) (lbl len ptr : U64) (m : Bool) (asid buf : U64) :
     vspace.decode_vspace_flush st ar s a lbl len (.Pml4 ptr m asid) buf ⦃ _ s' _ =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have rst := sched.set_thread_state.restartR2 inv place I D
   unfold vspace.decode_vspace_flush
@@ -174,7 +174,7 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem vspace.decode_page_flush.r2 (a : A) (lbl len : U64) (f : vspace.FrameCap) (buf : U64) :
     vspace.decode_page_flush st ar s a lbl len f buf ⦃ _ s' _ =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have rst := sched.set_thread_state.restartR2 inv place I D
   unfold vspace.decode_page_flush ept.flush_frame
@@ -185,7 +185,7 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem ept.decode.r2 (a : A) (lbl len : U64) (c : capability.Cap) (slot buf : U64) :
     ept.decode st ar s a lbl len c slot buf extra ⦃ _ s' _ =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have rst := sched.set_thread_state.restartR2 inv place I D
   unfold ept.decode
@@ -204,14 +204,14 @@ def DecArmR2Cache (cap : capability.Cap) (lbl : U64) : Prop :=
 
 /-- The cache invocations preserve R2, including every active ASID walk. -/
 theorem syscall.decode_invocation.cache_r2
-    (inv : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (inv : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (hA : P0.ArchTotal ar) (a : A) {lbl : U64} (hc : DecArmR2Cache cap lbl)
     (len slot : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
-      S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
   rcases hc with ⟨p, m, asid, rfl⟩ | ⟨p, l, m, asid, v, rfl⟩ |
     ⟨p, m, asid, v, rfl⟩ | ⟨p, m, asid, v, rfl⟩ | ⟨p, z, r, dev, m, e, asid, va, rfl, hl⟩
   · unfold syscall.decode_invocation

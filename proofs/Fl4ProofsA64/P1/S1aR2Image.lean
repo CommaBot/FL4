@@ -171,12 +171,12 @@ theorem VsLk.keepImage (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (caps : R2Cap
 
 /-- A fixed VSpace layout and the same table caps, possibly in different slots,
 preserve the entire R2 bundle. -/
-theorem S1aR2.keepImage (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.keepImage (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
     (base : L.ksb s' = L.ksb s) (mem : VsKeep st (L.ksb s) Pt s s')
     (caps : R2CapImage st OS s s')
     (zero : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
-      L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
+      L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
   have table : TabKeep st s s' := ⟨base, fun i => by rw [base]; exact mem _ (Or.inr (asW_at _ i))⟩
   have includePool : PoolSet st Pp s ⊆ Pt := fun _ hp => place.pools hp.1
   have keepPool p (hp : p ∈ PoolSet st Pp s) o (ho : o.val < 4096) (h8 : o.val % 8 = 0) :

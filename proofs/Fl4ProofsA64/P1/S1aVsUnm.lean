@@ -30,9 +30,9 @@ word-level case facts follow by `HeapOK.disj` (**`heap_wa_ne`**): **`VsLk.unmT`*
 reachable tables `VsRt`, with the `Kt` tables `other 12` objects of `H`, **`KtH.kt`**), **`VsLk.unmTZ`** (`UnmZ`'s
 "no `Te` word" at `S2Rt`), and their `UnmC` forms **`unmCT`** / **`unmCTZ`**. `VsLk.keep` carries `vh`.
 
-Gen 41 adds `RootAgreement` to `S1aR2`: an active ASID entry has a matching mapped root cap, and mapped copies
+Gen 41 adds `RootAgreement` to `S1aR2Core`: an active ASID entry has a matching mapped root cap, and mapped copies
 of a root agree on its ASID. `ActiveAsidRoot.find` connects the entry to the concrete ASID lookup.
-`PtFnd` gives uniqueness of a reachable PageTable's parent descriptor and stage. `S1aR2.keep` frames the
+`PtFnd` gives uniqueness of a reachable PageTable's parent descriptor and stage. `S1aR2Core.keep` frames the
 common entry witness when its caps, VSpace words, and unmapped objects are kept.
 
 Named premises: none. Preservation across the concrete dispatcher arms is separate from these facts.
@@ -220,7 +220,7 @@ theorem RootAgreement.asid_unique (h : RootAgreement st OS Pp s) {a b raw raw' :
 
 /-- R2's lookup and typing facts over the same active ASID pools. The Stage-2 typing retains its all-live
 root set for the reserved entry clause. -/
-structure S1aR2 (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS Pp Tb Hr Te Kt : Set U64)
+structure S1aR2Core (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS Pp Tb Hr Te Kt : Set U64)
     (Lv Re bits : U64 → Nat) (n : U64) (s : S) : Prop where
   lookup : VsLk st H OS Pp Tb Te Kt Lv Re bits s
   walk : PtFndAll st OS Pp Lv Re bits n s
@@ -230,16 +230,16 @@ structure S1aR2 (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS Pp Tb
   heap : TeH H Te Re bits n
 
 /-- The existing full typings provide the narrowed active-pool entry facts. -/
-theorem S1aR2.ofTy {Hr : Set U64} {n : U64} (lookup : VsLk st H OS Pp Tb Te Kt Lv Re bits s)
+theorem S1aR2Core.ofTy {Hr : Set U64} {n : U64} (lookup : VsLk st H OS Pp Tb Te Kt Lv Re bits s)
     (walk : PtFndAll st OS Pp Lv Re bits n s) (root : RootAgreement st OS Pp s)
     (vs : VsTy st (L.ksb s) Pp Tb Lv s)
     (s2 : S2Ty st n Pp Hr Te Re bits s) (heap : TeH H Te Re bits n) :
-    S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s :=
+    S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s :=
   ⟨lookup, walk, root, (vsTy_entries vs).toR,
     ⟨fun p hp o ho h8 nz => s2.tag p hp.1 o ho h8 nz, s2.hi, fun p hp _ => s2.desc p hp⟩, heap⟩
 
 /-- The lookup fact needed by PageTableUnmap at the invoked mapped cap. -/
-theorem S1aR2.invoked {Hr : Set U64} {n : U64} (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.invoked {Hr : Set U64} {n : U64} (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     {slot ptr asid va : U64} (hs : slot ∈ OS)
     (hc : obj.Slot.cap st slot s = ok (.PageTable ptr true asid va)) :
     PtFnd st n (PoolSet st Pp s) ∅ Lv Re bits s asid va ptr :=
@@ -494,13 +494,13 @@ theorem VsLk.keep {s' : S} (h : VsLk st H OS Pp Tb Te Kt Lv Re bits s) (hc : ∀
     fun t hr ht => h.vh.2.2 t (S2Reach.backOf table.poolSet hP hT2 hr) ht⟩
 
 /-- The whole R2 entry witness frames through writes which keep VSpace words, caps and unmapped objects. -/
-theorem S1aR2.keep {s' : S} {Pt Hr : Set U64} {n : U64}
-    (h : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aR2Core.keep {s' : S} {Pt Hr : Set U64} {n : U64}
+    (h : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
     (hP : Pp ⊆ Pt) (hT : Tb ⊆ Pt) (hE : Gran Te bits ⊆ Pt) (hS : S2OK Te bits Hr)
     (hH : HrOK (L.ksb s) Pp Tb Lv Hr) (hb : L.ksb s' = L.ksb s)
     (k : VsKeep st (L.ksb s) Pt s s') (hc : ∀ x ∈ OS, capA st s' x = capA st s x)
     (hz : ∀ x ∈ OS, ∀ p size, UnmCap (capA st s x) p size → ∀ o : U64, o.val < size → o.val % 8 = 0 →
-      L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2 st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
+      L.mem s' (wa p o) = L.mem s (wa p o)) : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' := by
   have ht : TabKeep st s s' := ⟨hb, fun i => by rw [hb]; exact k _ (Or.inr (asW_at _ i))⟩
   have hp' : PoolSet st Pp s ⊆ Pt := fun _ hp => hP hp.1
   have hp : ∀ p ∈ PoolSet st Pp s, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
