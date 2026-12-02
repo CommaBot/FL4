@@ -1201,3 +1201,4 @@ import Fl4ProofsA64.P3.TcbReadJointA
 import Fl4ProofsA64.P3.CancelSchedA
 import Fl4ProofsA64.P3.ScCancelYieldA
 import Fl4ProofsA64.P3.TcbCancelRunA
+import Fl4ProofsA64.P3.CancelIpcFootA
