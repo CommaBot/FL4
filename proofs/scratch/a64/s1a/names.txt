@@ -745,3 +745,6 @@ Fl4ProofsA64.P1.W7.R.ST.ActiveAsidRoot.replaceWord
 Fl4ProofsA64.P1.W7.R.ST.RootAgreement.assignWord
 Fl4ProofsA64.P1.W7.R.ST.vspace.find_asid_raw.active
 Fl4ProofsA64.P1.W7.R.ST.S1aR2.findBacked
+Fl4ProofsA64.P1.W7.R.ST.S1aR2.resetUnmappedPageTable
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedR2
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedR2

@@ -470,6 +470,7 @@ import Fl4ProofsA64.P1.S1aR2Shrink
 import Fl4ProofsA64.P1.S1aR2Keep
 import Fl4ProofsA64.P1.S1aR2Ept
 import Fl4ProofsA64.P1.S1aR2Assign
+import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs
 import Fl4ProofsA64.P1.MdbArmVsF
 import Fl4ProofsA64.P1.MdbArmVsG
@@ -7040,3 +7041,6 @@ open Lean Elab Command in
 
 #print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.find_asid_raw.active
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.findBacked
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.resetUnmappedPageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapUnmappedR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmappedR2
