@@ -23,6 +23,9 @@ links.
   end (`I` read there).
 
 Named premises: none new (MdbSysZ's [P] `A64FrameMasks`, as `sysLZ`). Case facts: none new.
+
+(gen 142) **`untyped.decode.sysLNB`** (`sysLN`'s body, moved, over MdbLiveU's `sysLB`: `hI` also receives `UtEndB`);
+`sysLN` is its projection (statement unchanged).
 -/
 import Fl4ProofsA64.P1.MdbLiveU
 open Aeneas Aeneas.Std Result
@@ -318,6 +321,50 @@ end ends
 section top
 variable {A : Type _} {ar : machine.Arch A}
 
+/-- (gen 142) **`sysLN` with MdbLiveU's `UtEndB` at every creation end** (`sysLN`'s body, moved, over `sysLB`); `sysLN`
+is its projection. -/
+theorem untyped.decode.sysLNBH (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s0) (a : A)
+    (lbl len buf : U64) (I : Heap → Set U64 → S → Prop) (hI0 : I H OS s0)
+    (hI : ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
+      UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
+        (H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+          hi = p.val + 2 ^ sb.val)) →
+        UtEndB st Cs H1 s1 s' dev aligned nt us win → WinHi st s' aligned nt us win.val → I H' (OS1 ∪ NewSl dev nt us aligned win) s') :
+    untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ := by
+  refine WP.spec_mono (untyped.decode.sysLBH hA D P B hcap hfm a lbl len buf
+    (fun H' O s' => ∃ Nw : Set U64, ((L.ksb s').val + 788736 ≤ 2 ^ 64 → FreshN st O Nw s') ∧ I H' (O ∪ Nw) s')
+    ⟨∅, fun _ => FreshN.empty OS s0, by rw [Set.union_empty]; exact hI0⟩
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp UB WH =>
+      ⟨NewSl dev nt us aligned win, fun hk => E.freshN X hk, hI H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp UB WH⟩)
+    ?_
+  rintro ⟨r, s', a'⟩ ⟨H', O, B', Nw, hF, hI'⟩
+  exact ⟨H', O ∪ Nw, B'.growN (hF B'.ly.ksw), hI'⟩
+
+/-- Project the original post from the shared creation proof. -/
+theorem untyped.decode.sysLNB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s0) (a : A)
+    (lbl len buf : U64) (I : Heap → Set U64 → S → Prop) (hI0 : I H OS s0)
+    (hI : ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
+      UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
+        (H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+          hi = p.val + 2 ^ sb.val)) →
+        UtEndB st Cs H1 s1 s' dev aligned nt us win → I H' (OS1 ∪ NewSl dev nt us aligned win) s') :
+    untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ :=
+  untyped.decode.sysLNBH hA D P B hcap hfm a lbl len buf I hI0
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp UB _ =>
+      hI H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp UB
+
 /-- **`sysLZ` with the slot set grown by the new TCBs' and CNodes' slots** (module docstring): `I` at
 `OS1 ∪ NewSl …` at every creation's end, `SysL` there by `SysL.growN` / `UtEnd.freshN`. -/
 theorem untyped.decode.sysLN (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
@@ -333,15 +380,9 @@ theorem untyped.decode.sysLN (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
           hi = p.val + 2 ^ sb.val)) →
         I H' (OS1 ∪ NewSl dev nt us aligned win) s') :
     untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
-      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ := by
-  refine WP.spec_mono (untyped.decode.sysLZ hA D P B hcap hfm a lbl len buf
-    (fun H' O s' => ∃ Nw : Set U64, ((L.ksb s').val + 788736 ≤ 2 ^ 64 → FreshN st O Nw s') ∧ I H' (O ∪ Nw) s')
-    ⟨∅, fun _ => FreshN.empty OS s0, by rw [Set.union_empty]; exact hI0⟩
-    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp =>
-      ⟨NewSl dev nt us aligned win, fun hk => E.freshN X hk, hI H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp⟩)
-    ?_
-  rintro ⟨r, s', a'⟩ ⟨H', O, B', Nw, hF, hI'⟩
-  exact ⟨H', O ∪ Nw, B'.growN (hF B'.ly.ksw), hI'⟩
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ :=
+  untyped.decode.sysLNB hA D P B hcap hfm a lbl len buf I hI0
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp _ => hI H1 H' OS1 s1 s' lo hi aligned nt us dest off win E X hw hp
 
 end top
 

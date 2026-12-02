@@ -261,17 +261,17 @@ theorem ept.find.congr {s s1 : S} (h : VsTyR st kb Pp Hr Tb Lv s) (hk : L.ksb s 
 set_option maxHeartbeats 2000000 in
 /-- **`PtFnd` along a `VsKeep` step with the same `ks` base** (e.g. `set_thread_state`): the walks of the fact read
 only words of reachable tables, pool words and ASID-table words. -/
-theorem PtFnd.vk {s s1 : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hS : S2OK Te bits Hr)
-    (hH : HrOK kb Pp Tb Lv Hr) (h0 : VsTyR st kb Pp Hr Tb Lv s) (h2 : S2TyR st n Pp Hr Te Re bits s)
+theorem PtFnd.vkSeed {s s1 : S} {Seeds : Set U64} (hSeeds : Seeds ⊆ Tb) (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hS : S2OK Te bits Hr)
+    (hH : HrOK kb Pp Tb Lv Hr) (h0 : VsTyR st kb Pp Seeds Tb Lv s) (h2 : S2TyR st n Pp Hr Te Re bits s)
     (hk : L.ksb s = kb) (hks : L.ksb s1 = L.ksb s) (k : VsKeep st kb Pt s s1) {asid vaddr ptr : U64}
-    (hF : PtFnd st n Pp Hr Lv Re bits s asid vaddr ptr) : PtFnd st n Pp Hr Lv Re bits s1 asid vaddr ptr := by
+    (hF : PtFnd st n Pp Seeds Lv Re bits s asid vaddr ptr) : PtFnd st n Pp Seeds Lv Re bits s1 asid vaddr ptr := by
   have z : VsZ st kb Pt s s1 := VsKeep.vsz k
   have hraw := vspace.find_asid_raw.congr h0 hk hks hPp k asid
   have hfind := ept.find.congr h0 hk hks hPp k asid
   refine ⟨NoRoot.vsz hPp hF.root z, fun b hb => ?_, fun b hb => ?_⟩
   · obtain ⟨r1, root, g, hr, h1, hf, hg, hl⟩ := hF.s2 b (S2Nm.vsz hPp hTe hS h2 z hb).1
     refine ⟨r1, root, g, by rw [hraw]; exact hr, h1, by rw [hfind]; exact hf, hg, ?_⟩
-    have hft := ept.find.tyR h0 h2 hk asid
+    have hft := ept.find.ty h0.sub h2.sub hk asid
     rw [hf, WP.spec_ok] at hft
     obtain ⟨hT, hre, hrb⟩ := hft root rfl
     have hgv := ept.geom.v n
@@ -286,7 +286,7 @@ theorem PtFnd.vk {s s1 : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te b
     rw [ept.unmap_table_loop.congr h2.sub (S2OK.sub hS S2Rt_sub)
       (fun b' hb' => k b' (Or.inl (ptw_mono hTe (ptwb_gran hS.sz (ptwb_mono S2Rt_sub hb'))))) _ _ _ _ _ _ hi]
     exact hl
-  · obtain ⟨r1, t, sh, lv, hr, h1, hst, hl⟩ := hF.s1 b (VsNm.vsz hPp hTb hH.sub h0 z hb).1
+  · obtain ⟨r1, t, sh, lv, hr, h1, hst, hl⟩ := hF.s1 b (VsNm.vsz hPp hTb hSeeds h0 z hb).1
     have hr1 := vspace.find_asid_raw.ty h0.sub hk asid
     rw [hr, WP.spec_ok] at hr1
     obtain ⟨p, hp, o, ho, h8, er, hr0⟩ := hr1 r1 rfl
@@ -298,14 +298,19 @@ theorem PtFnd.vk {s s1 : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te b
       · rw [e0] at h2'; exact absurd h2' (by decide)
       · exact hR
       · rw [e1] at h2'; exact absurd h2' (by decide)
-    have hi : UpI (VsRt st Pp Hr Tb Lv s) Lv (t, sh, lv) := by
+    have hi : UpI (VsRt st Pp Seeds Tb Lv s) Lv (t, sh, lv) := by
       rcases hst with ⟨h2', rfl, rfl, rfl⟩ | ⟨hn2, rfl, rfl, rfl⟩
       · have hR := hR2 h2'
         have hRT := hH.sub hR
         have hL0 := hH.lv _ hR
         have he := h2.hi _ hR
-        obtain ⟨hT1, hL1⟩ := h0.desc _ hRT (VsReach.hr hR) (by omega) 4088#u64 (by simp) (by simp) he
-        refine ⟨by simp, fun _ => ⟨⟨hT1, VsReach.step (VsReach.hr hR) (by omega) (by simp) (by simp) he⟩, ?_⟩⟩
+        have hre : VsReach st Pp Seeds Lv s (r1 &&& ~~~3#u64) := by
+          have e := VsReach.root2 (st := st) (Pp := Pp) (Hr := Seeds) (Lv := Lv) (s := s) hp ho h8
+            (by rw [← er]; exact h2')
+          rw [← er] at e
+          exact e
+        obtain ⟨hT1, hL1⟩ := h0.desc _ hRT hre (by omega) 4088#u64 (by simp) (by simp) he
+        refine ⟨by simp, fun _ => ⟨⟨hT1, VsReach.step hre (by omega) (by simp) (by simp) he⟩, ?_⟩⟩
         simp only; rw [hL1, hL0]; simp
       · have h0' : (r1 &&& 3#u64) = 0#u64 := by
           rcases hth with ⟨e0, -⟩ | ⟨e2, -⟩ | ⟨e1, -⟩
@@ -314,8 +319,8 @@ theorem PtFnd.vk {s s1 : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te b
           · exact absurd e1 h1
         rw [and_not_of r1 3#u64 h0']
         obtain ⟨hT0, hL0⟩ := hpl.1 h0'
-        have hre : VsReach st Pp Hr Lv s r1 := by
-          have := VsReach.root0 (st := st) (Pp := Pp) (Hr := Hr) (Lv := Lv) (s := s) hp ho h8
+        have hre : VsReach st Pp Seeds Lv s r1 := by
+          have := VsReach.root0 (st := st) (Pp := Pp) (Hr := Seeds) (Lv := Lv) (s := s) hp ho h8
             (by rw [← er]; exact hr0) (by rw [← er]; exact h0')
           rw [← er] at this; exact this
         refine ⟨by simp, fun _ => ⟨⟨hT0, hre⟩, ?_⟩⟩
@@ -328,6 +333,13 @@ theorem PtFnd.vk {s s1 : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te b
     rcases hst with ⟨h2', ht, hsh, hlv⟩ | hst
     · exact Or.inl ⟨h2', by rw [ht, k _ (hr_vsr hTb hH (hR2 h2'))], hsh, hlv⟩
     · exact Or.inr hst
+
+/-- The walk is preserved when the extra Stage-1 seed is the all-live root set. -/
+theorem PtFnd.vk {s s1 : S} (hPp : Pp ⊆ Pt) (hTb : Tb ⊆ Pt) (hTe : Gran Te bits ⊆ Pt) (hS : S2OK Te bits Hr)
+    (hH : HrOK kb Pp Tb Lv Hr) (h0 : VsTyR st kb Pp Hr Tb Lv s) (h2 : S2TyR st n Pp Hr Te Re bits s)
+    (hk : L.ksb s = kb) (hks : L.ksb s1 = L.ksb s) (k : VsKeep st kb Pt s s1) {asid vaddr ptr : U64}
+    (hF : PtFnd st n Pp Hr Lv Re bits s asid vaddr ptr) : PtFnd st n Pp Hr Lv Re bits s1 asid vaddr ptr :=
+  PtFnd.vkSeed hH.sub hPp hTb hTe hS hH h0 h2 hk hks k hF
 
 end walk
 

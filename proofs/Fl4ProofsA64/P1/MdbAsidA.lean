@@ -13,6 +13,8 @@ P1 (aarch64, gen 118): **ASIDPool Assign on `SysL ∧ SymL`** (Architect ruling 
   fields by MdbIrqC's `CapInv.ins`, `LiveNamed` by `NamesKept.of_alike`, `CnOmega ∧ BufHold` by `BufInv.map`,
   `SymL ∧ ValidReplies ∧ A64Layout` by MdbLiveK's `SVL.cw`, `IpcAl` by `IbK.of_w`, `BlkOK` by QueueSlots7's
   `blk_of_capw`.
+* (gen 159, cleanup) `sysLA` is now a projection of MdbSetCapG's generic `obj.Slot.set_cap.sysLG` (the per-cap
+  facts of a `VsRootK` cap; statement unchanged).
 * **`CapRt.rt_EptA`**: the round trip of an `Ept` cap whose ASID may exceed 20 bits (the decode keeps the pointer,
   level, `mapped` flag and address; the ASID is masked): the Assign arm writes `Ept p 0 true asid 0` with `asid` the
   pool's base plus the free index, which no invariant bounds.
@@ -31,11 +33,14 @@ P1 (aarch64, gen 118): **ASIDPool Assign on `SysL ∧ SymL`** (Architect ruling 
   `capA_wr_offA`, `OSOK.inOS`, `asW_at`, `pool_write.asg`, **`obj.Slot.set_cap.assignKW`**, and the widened arm
   **`vspace.decode.assignLW`** / **`syscall.decode_invocation.assignLW`** (post `(SysL ∧ SymL) ∧ BlkOK ∧ AsgPost`);
   `assignL` / `assign_sysL` are now their projections (statements byte-identical). MdbArmQ reads `AsgPost`.
+* (gen 39, A64-S1A, threading Architect ruling L1's `HvPt`) `AsgPost` gains the field **`al`** (every `OS` cap kept
+  or `AlikeA` its old cap; `set_cap.assignKW` by `InsC.al`); no statement changed.
 
 Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpuInv` as in `armLD7`). Case facts:
 **`PoolOff`** (ruled; at `assignL` / `armLD8`, for the Assign arm only).
 -/
 import Fl4ProofsA64.P1.MdbIrqH
+import Fl4ProofsA64.P1.MdbSetCapG
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -93,120 +98,15 @@ theorem obj.Slot.set_cap.sysLA (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame
     obj.Slot.set_cap st x s nc ⦃ s' => (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧ VcCap st Vc OS s') ∧
       BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ capA st s' x = dc ∧
       ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y ⦄ := by
-  obtain ⟨Q, Rq, q⟩ := hb.1
-  have w0 := obj.Slot.set_cap.capw (st := st) (s := s) (c := nc) (hO.slot x hx)
-  rw [set_cap_eq (CapRt.encode_eq nc), WP.spec_ok] at w0 ⊢
-  generalize hs' : L.wr (L.wr s x ⟨(CapRt.encodeF nc).1⟩) (wa x 8#u64) ⟨(CapRt.encodeF nc).2⟩ = s' at w0
-  have hd : capability.Cap.decode ⟨(CapRt.encodeF nc).1⟩ ⟨(CapRt.encodeF nc).2⟩ = ok dc := by
-    rw [CapRt.decode_eq]; exact congrArg ok hdc
-  have ed : capA st s' x = dc := by rw [← hs']; exact capA_wr2_self hO hx hd
-  have hk : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y := fun y hy e => by
-    rw [← hs']; exact capA_wr2_other hO hx hy e
-  have hc0 : capA st s x ≠ .Null := by rw [hc]; exact C.nn
   have hnc : dc ≠ .Null := by
     rcases hK with ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ | ⟨p, m, a, rfl⟩ <;> exact fun h => by cases h
-  have hkey : RngKeyA dc ↔ RngKeyA (capA st s x) := by rw [hc]; exact C.al.1
-  have hcl : RngKeyA (capA st s x) → clsA dc = clsA (capA st s x) := fun h => by rw [hc] at h ⊢; exact (C.al.2 h).1
-  have hpk : RngKeyA (capA st s x) → ptrA dc = ptrA (capA st s x) ∧ kindA dc = kindA (capA st s x) := fun h =>
-    ⟨ptrA_of_cls (hcl h), by rw [hc] at h ⊢; exact (C.al.2 h).2⟩
-  have hua : UA dc (capA st s x) := by rw [hc]; exact C.ua
-  -- the cap map and the frame
-  have u : UBm st OS s s' := fun y hy => by
-    by_cases e : y = x
-    · subst e; exact ⟨y, hy, by rw [ed, hc]; exact C.ub⟩
-    · exact ⟨y, hy, by rw [hk y hy e]; exact UB.refl _⟩
-  have g : LiveAg st H Cs s s' := LiveAg.ofCwN hb.blk w0 fun _ _ hb' => Or.inl hb'
-  obtain ⟨y', vr', ly'⟩ := SVL.cw hb.blk ⟨Y, B.vr, B.ly⟩ w0 (fun _ _ hb' => Or.inl hb') u
-  have ksk : L.ksb s' = L.ksb s := w0.1
-  -- the MDB
-  obtain ⟨⟨hm, hR, hV, hZ, hCA⟩, hz, hks⟩ := B.sys.stz
-  obtain ⟨G, par, hM, hRO, hKd, hN, hC, hT, hU⟩ := hm
-  have hG : ∀ y ∈ G.flatten, y ∈ OS := fun y hy => ((hM.members y).1 hy).1
-  have hT' := TreeA.set_cap hO (⟨hM, hT, hU⟩ : TreeA st OS G par s) hx hd hnc hc0 hua
-  rw [hs'] at hT'
-  have hm' : MdbST st OS s' := by
-    rw [← hs']
-    exact ⟨G, par, hM.set_cap hO hx hd hnc hc0, hRO.set_cap hO hG hx hd hkey hcl, hKd.set_cap hO hx hd hkey hpk,
-      hN.set_cap hO hx hd hnc, hC.set_cap hO hx hd hkey hcl, hT, by rw [hs']; exact hT'.ut⟩
-  have hR' : UtRev st OS s' := fun v hv hcv => by
-    have e24 := (set_cap_links (st := st) (s := s) (w0 := ⟨(CapRt.encodeF nc).1⟩)
-      (w1 := ⟨(CapRt.encodeF nc).2⟩) hO hx v hv).2
-    rw [hs'] at e24
-    rw [revocable_congr e24]
-    by_cases e : v = x
-    · rw [e, ed, C.ua.isut, C.ut] at hcv; cases hcv
-    · rw [hk v hv e] at hcv; exact hR v hv hcv
-  -- the covers
-  have stepR : ∀ {R : capability.Cap → U64 → Prop}, (∀ y, R c y → R dc y) → CoverR R st OS s → CoverR R st OS s' :=
-    fun hRc h => CoverR.stepG h ksk (fun z hz _ => ⟨z, hz, fun y hy => by
-        by_cases e : z = x
-        · subst e; rw [ed]; rw [hc] at hy; exact hRc y hy
-        · rw [hk z hz e]; exact hy⟩)
-      (fun y hy _ _ => Or.inl (by
-        by_cases e : y = x
-        · subst e; exact hc0
-        · rw [← hk y hy e]; assumption))
-  have hCA' : CoverA st OS s' := stepR (fun y h => CovBy.ua C.ua h) hCA
-  have hcz' : CoverZ st OS s' := stepR (fun y h => CovZ.uaF C.ua C.fe C.al h) B.sys.cz
-  -- `ZombiesFinal`
-  have hz' : ZombiesFinal st OS s' := by
-    intro z hzO p t n hcz v hv hvz hkv
-    have hzx : z ≠ x := fun e => by rw [e, ed] at hcz; exact C.nz p t n hcz
-    rw [hk z hzO hzx] at hcz
-    by_cases e : v = x
-    · subst e
-      rw [ed] at hkv ⊢
-      have hk0 := hkey.1 hkv
-      rw [(hpk hk0).1]
-      exact hz z hzO p t n hcz v hv hvz hk0
-    · rw [hk v hv e] at hkv ⊢; exact hz z hzO p t n hcz v hv hvz hkv
-  -- the cap-predicate fields
-  have hP : ∀ {P : capability.Cap → Prop}, (∀ c', VsRootK c' → P c') → ∀ {s1 : S}, CapInv st P OS s1 →
-      (capA st s' x = dc ∧ ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s1 y) → CapInv st P OS s' :=
-    fun hp _ h e => CapInv.ins h (hp dc hK) e.1 e.2
-  have e0 : capA st s' x = dc ∧ ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y := ⟨ed, hk⟩
-  have vsK : ∀ {P : capability.Cap → Prop}, (∀ p m a, P (.Pml4 p m a)) → (∀ p l m ad v, P (.Ept p l m ad v)) →
-      (∀ p m a, P (.HighVSpace p m a)) → ∀ c', VsRootK c' → P c' := fun h1 h2 h3 c' hc' => by
-    rcases hc' with ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ | ⟨p, m, a, rfl⟩
-    · exact h1 p m a
-    · exact h2 p l m ad v
-    · exact h3 p m a
-  have hcn : CnOP H dc := vsK (P := CnOP H) (fun _ _ _ => ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩)
-    (fun _ _ _ _ _ => ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩)
-    (fun _ _ _ => ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩) dc hK
-  have bi : BufInv st H OS s' := (BufInv.of B.cn B.bh).map fun y hy => by
-    by_cases e : y = x
-    · subst e; exact Or.inr (Or.inr ⟨hxB, by rw [ed]; exact hcn⟩)
-    · exact Or.inr (Or.inl (hk y hy e))
-  have ep' : EptSlot st H OS s' := fun y hy hE => by
-    by_cases e : y = x
-    · subst e; rw [ed]; exact hxE.resolve_left (fun h => h hE)
-    · rw [hk y hy e]; exact B.ep y hy hE
-  refine ⟨⟨⟨⟨⟨⟨hm', hR', (vzW hH ⟨hV, hZ⟩ w0 u).1, (vzW hH ⟨hV, hZ⟩ w0 u).2, hCA'⟩, hz', hks.of_ub ksk u⟩,
-      hP (P := FrP H) (vsK (fun _ _ _ _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ _ _ _ _ h => by cases h)
-        (fun _ _ _ _ _ _ _ _ _ _ h => by cases h)) B.sys.fr e0, hcz',
-      hP (P := UtCP H) (vsK (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ _ h => by cases h)
-        (fun _ _ _ _ _ _ _ h => by cases h)) B.sys.ur e0⟩,
-    B.ln.ag g (NamesKept.of_alike fun z hzO _ => ⟨z, hzO, by
-      by_cases e : z = x
-      · subst e; rw [ed, hc]; exact C.al
-      · rw [hk z hzO e]; exact AlikeA.refl _⟩), vr', ly', bi.cn, bi.bh,
-    (hP (vsK (P := IdP (L.idleW s) (L.mem s (scA (L.idleW s))))
-      (fun _ _ _ => ⟨(fun h => by cases h), (fun _ h => by cases h), (fun _ _ _ h => by cases h)⟩)
-      (fun _ _ _ _ _ => ⟨(fun h => by cases h), (fun _ h => by cases h), (fun _ _ _ h => by cases h)⟩)
-      (fun _ _ _ => ⟨(fun h => by cases h), (fun _ h => by cases h), (fun _ _ _ h => by cases h)⟩)) B.ci e0).idleMv
-      g.idle (g.idleSc q.idleT),
-    hP (vsK (P := ScCapP H.scs) (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
-      (fun _ _ _ _ _ h => by cases h)) B.sc e0,
-    CtOff.ks ksk (hP (vsK (fun _ _ _ => CtOffP.of_not (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h))
-      (fun _ _ _ _ _ => CtOffP.of_not (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h))
-      (fun _ _ _ => CtOffP.of_not (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h))) B.ct e0),
-    FrOff.ks ksk (hP (vsK (fun _ _ _ _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ _ _ _ _ _ h => by cases h)
-      (fun _ _ _ _ _ _ _ _ _ _ h => by cases h)) B.fo e0),
-    ep', B.ipc.keep (IbK.of_w q.tcbs w0 fun y hy => ib_not_cw q hy)⟩, y',
-    hP (vsK (P := VcCapP Vc) (fun _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ h => by cases h)
-      (fun _ _ _ _ h => by cases h)) V e0⟩,
-    (blk_of_capw hb.blk w0 fun _ h => h).1, ed, hk⟩
+  rcases hK with ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ | ⟨p, m, a, rfl⟩ <;>
+  exact obj.Slot.set_cap.sysLG hH hO hb B Y V hx hc hdc C hnc
+    (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h)
+    ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩
+    ⟨(fun h => by cases h), (fun _ h => by cases h), (fun _ _ _ h => by cases h)⟩ (fun _ _ h => by cases h)
+    ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩
+    (fun _ _ _ _ _ _ _ h => by cases h) (fun _ h => by cases h) (fun h => absurd h hxB) hxE
 
 /-! ## The pool word -/
 
@@ -300,15 +200,20 @@ structure AsgPost (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : S
   tab : ∀ {Vc Ub Pt : Set U64}, VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt →
     ∀ j, L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j))
   cap : ∀ y ∈ OS, capA st s' y = capA st s y ∨ (VsRootK (capA st s y) ∧ VsRootK (capA st s' y))
+  /-- (gen 39, S1A, threading Architect ruling L1's `HvPt`) Every `OS` cap kept or alike its old cap (the in-place
+  `set_cap`'s `InsC.al`: a rewritten root cap names the same root). -/
+  al : ∀ y ∈ OS, capA st s' y = capA st s y ∨ AlikeA (capA st s' y) (capA st s y)
 
-theorem AsgPost.refl (s : S) : AsgPost st H OS s s := ⟨rfl, fun _ _ => rfl, fun _ _ => Or.inl rfl⟩
+theorem AsgPost.refl (s : S) : AsgPost st H OS s s :=
+  ⟨rfl, fun _ _ => rfl, fun _ _ => Or.inl rfl, fun _ _ => Or.inl rfl⟩
 
 /-- `AsgPost` across the caller's restart (`sts_fine`'s frame: QueueVsKeep's `vsk_sts`). -/
 theorem AsgPost.sts {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s s1 : S}
     (q : SchedQueuesInv st H.tcbs Cs H.omega H s Q Rq) {t : U64} (ht : t ∈ H.tcbs)
     (hw : WritesIn st s s1 (fun b => b = stA t ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
     (k1 : OSKeep st OS s s1) : AsgPost st H OS s s1 :=
-  ⟨hw.1, fun hvr j => vsk_sts hvr q ht hw _ (Or.inr (asW_at _ j)), fun y hy => Or.inl (k1.capA hy)⟩
+  ⟨hw.1, fun hvr j => vsk_sts hvr q ht hw _ (Or.inr (asW_at _ j)), fun y hy => Or.inl (k1.capA hy),
+    fun y hy => Or.inl (k1.capA hy)⟩
 
 /-- `AsgPost` across the pool word's write (the word off the state block and the `OS` slots: `PoolW`). -/
 theorem AsgPost.wr (hO : OSOK H.tcbs H.omega H.frame OS) {s s2 : S} (hkw : (L.ksb s).val + 788736 ≤ 2 ^ 64)
@@ -320,6 +225,7 @@ theorem AsgPost.wr (hO : OSOK H.tcbs H.omega H.frame OS) {s s2 : S} (hkw : (L.ks
     rw [L.mem_wr_ne hw.al (hvr.al _ (Or.inr (asW_at _ j))) (fun e => by rcases hw.ks.2 with g | g <;> omega)]
     exact A.tab hvr j
   cap y hy := by rw [capA_wr_offA hO hy hw.al (hw.os y hy)]; exact A.cap y hy
+  al y hy := by rw [capA_wr_offA hO hy hw.al (hw.os y hy)]; exact A.al y hy
 
 /-- (gen 132) **The pool word's write with `BlkOK` and `AsgPost`**, flat (the decode's goal shape; `pool_write.sysL`, QueueSlots7's `blk_capw_wr`,
 `AsgPost.wr`). -/
@@ -351,7 +257,7 @@ theorem obj.Slot.set_cap.assignKW {Rp Nt : Set U64} {s : S} {extra : Aeneas.Std.
   refine WP.spec_mono (WP.spec_and (obj.Slot.set_cap.sysLA (Vc := Set.univ) P.heap P.os h1.bxi B1 Y1
     (fun _ _ _ _ => Set.mem_univ _) hxO (by rw [k1.capA hxO, hc]) hdc C hK hxB hE)
     (obj.Slot.set_cap.capw (st := st) (s := s1) (c := nc) (hO'.slot x hxO))) fun s' ⟨h, w⟩ =>
-    ⟨⟨h.1.1, h.1.2.1⟩, h.2.1, w.1.trans A1.ksb, fun hvr j => ?_, fun y hy => ?_⟩
+    ⟨⟨h.1.1, h.1.2.1⟩, h.2.1, w.1.trans A1.ksb, fun hvr j => ?_, fun y hy => ?_, fun y hy => ?_⟩
   · rw [w.2.2 _ (hvr.al _ (Or.inr (asW_at _ j))) ?_]
     · exact A1.tab hvr j
     · rintro (⟨t, ht, -⟩ | ⟨hb, -⟩)
@@ -360,6 +266,9 @@ theorem obj.Slot.set_cap.assignKW {Rp Nt : Set U64} {s : S} {extra : Aeneas.Std.
   · by_cases e : y = x
     · subst e; exact Or.inr ⟨hc ▸ hKc, h.2.2.1 ▸ hK⟩
     · rw [h.2.2.2 y hy e]; exact A1.cap y hy
+  · by_cases e : y = x
+    · subst e; rw [h.2.2.1, hc]; exact Or.inr C.al
+    · rw [h.2.2.2 y hy e]; exact A1.al y hy
 
 set_option hygiene false in
 /-- An error leaf at the decode's state. -/
