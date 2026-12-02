@@ -11,8 +11,8 @@ AArch64**, modelled on FL4's `crates/fl4-core/src/arch/aarch64/interrupt.rs`
 2. `ARMIRQIssueIRQHandlerTrigger` (l4v's label): as the plain label with the
    trigger argument, and with SMP (always, in FL4) only for SPIs
    (`IllegalOperation` for an INTID below 32; seL4's SMP
-   `Arch_decodeIRQControlInvocation`). The invocation is l4v's
-   (`armIRQControlInvocation`, `setIRQTrigger`).
+   `Arch_decodeIRQControlInvocation`). FL4 also routes the SPI to core 0,
+   so this shares `setIRQTriggerCore` with `GetTriggerCore`.
 3. `ARMIRQIssueIRQHandlerTriggerCore` (seL4's SMP `GetTriggerCore`, not in
    l4v): five arguments (INTID, trigger, index, depth with its low 8 bits,
    core); the core must be online (`InvalidArgument 4`); the IRQ is
@@ -106,8 +106,6 @@ def decodeFl4IrqIssue (kind : Nat) (args : List Data) (srcSlot : CslotPtr) (cps 
     let irq : Irq := ucast irqLen (fl4IrqOf irqW cpu)
     let dest ← fl4IrqTarget irq cnode index depth
     if kind = 0 then NonDetE.returnOk (.spec (.irqControl irq dest srcSlot))
-    else if kind = 1 then
-      NonDetE.returnOk (.spec (.archIRQControl (.armIRQControlInvocation irq dest srcSlot trigger)))
     else NonDetE.returnOk (.triggerCore irq dest srcSlot trigger cpu)
   else NonDetE.throwError .truncatedMessage
 
@@ -156,6 +154,14 @@ def invokeFl4IrqControl : Fl4IrqControlInvocation → PMonad Z Unit
       doMachineOp (msiMap irq device event cpu)
       setIrqState .irqSignal irq
       capInsert (.irqHandlerCap irq) src dest)
+
+/-- Core-zero issue agrees with the legacy trigger invocation on a platform
+where the two machine operations agree. -/
+theorem invokeFl4IrqControl_coreZero_conservative (irq : Irq) (dest src : CslotPtr) (trigger : Bool)
+    (h : setIRQTriggerCore irq trigger 0 = setIRQTrigger irq trigger) :
+    invokeFl4IrqControl (Z := Z) (.triggerCore irq dest src trigger 0) =
+      invokeIrqControl (.archIRQControl (.armIRQControlInvocation irq dest src trigger)) := by
+  simp only [invokeFl4IrqControl, invokeIrqControl, archInvokeIrqControl, h]
 
 end
 

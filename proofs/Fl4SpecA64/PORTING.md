@@ -459,7 +459,7 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/MultiCore` | `CoreId`, `PerCore`, `McState` (current core, per-core idle thread and SC, per-TCB affinity), `McState.WF`, `McView`, `onCore`, `switchTo` | none (x86 has `idleSc` in-port) |
 | `Ext/Platform` | FL4's boot-time values (`maxSpi`, `numNodes`, `hasPauth`, `hwAccessFlag`, `s2IpaBits`, `vgicVtr`, `vcpuMidr`; opaque, with their bounds) and FL4's IRQ numbering `fl4IrqOf` | `x64Plat` (in-port) |
 | `Ext/Label` | FL4's 74 AArch64 labels (`fl4Numbering`, `fl4LabelOf`, `specLabelWord`) | `fl4Numbering` (in-port) |
-| `Ext/IrqControl` | FL4's IRQControl: plain and `GetTrigger` with FL4's checks, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
+| `Ext/IrqControl` | FL4's IRQControl: plain, `GetTrigger` with an SPI route to core 0, `GetTriggerCore`, `GetMSI` | `Ext/IrqControl` |
 | `Ext/VSpace` | `ARMPageTestAndClearAccessed` (frames in l4v's tables), `ARMPageDeriveSubframe` | `Ext/VSpace` (frame part) |
 | `Ext/Tcb` | `TCBReadFPU`/`WriteFPU` (520 bytes, l4v's AArch64 FPU state), `TCBSetTimer`, FL4's `TCBSetFlags`, `TCBSetPACKeys` | `Ext/Tcb` (no debug API on AArch64) |
 | `Ext/Stage2` | FL4's roots (`rootKindAt`: the kind of object an ASID pool entry names, FL4's `ROOT_*` tag), FL4's walk (`extLookupSlot`), unmapping; Stage-2 VSpaces: `ARMPageMap` / `ARMPageTableMap` into one, its cache invocations, `ARMASIDPoolAssign` of an FL4 root; frames in FL4 roots: the frame cache invocations and `ARMPageTestAndClearAccessed` (`decodeExtPageFlush`, `decodeExtTestAndClearAccessed`) | `Ext/VirtEpt`, `Ext/VirtEptInv` |
@@ -471,6 +471,12 @@ port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on
 | `Ext/ReplyError` | the `KERNEL_INVOCATION_REPORT_ERROR_IPC` error reply | verbatim copy |
 | `Ext/Entry` | `fl4HandleEvent`, `fl4CallKernel` (with `fl4Awaken`), `fl4ActivateThread`, the guest-exit entry `fl4CallKernelRunExit`, the syscall entry's `FaultIP := NextIP - 4` | copy, `- 2` → `- 4` |
 | `Ext/Timer`, `Ext/Tick`, `Ext/TcbSize`, `Ext/IrqNode` | TCB timers, the clock tick, 4 KiB TCBs and FL4's object type numbers (`fl4DataToObjType`), the 5376-IRQ node | copies (gen 2) |
+
+FL4's AArch64 `GetTrigger` (label 65) configures the trigger and routes the SPI
+to core 0. The extension therefore uses the same trigger-and-route invocation
+as `GetTriggerCore` (label 66), with a fixed core argument. The lemma
+`invokeFl4IrqControl_coreZero_conservative` recovers the ported trigger-only
+invocation when the core-zero machine operation equals `setIRQTrigger`.
 
 **No frame batch on AArch64** (generation 3 finding, Architect's decision
 2 of generation 3): the only frame-batch method is `X86PML4FrameBatch`,

@@ -40,6 +40,13 @@ def irqIssueProgramA (st : machine.Store S) (ar : machine.Arch A) (s : S) (a : A
   let (s2, a2) ← interrupt.invoke_irq_control st ar s1 a1 irq dest src
   ok (.Ok (), s2, a2)
 
+/-- The plain issue sequence leaves the IRQ route and trigger untouched. -/
+def irqIssuePlainProgramA (st : machine.Store S) (ar : machine.Arch A) (s : S) (a : A)
+    (ct irq dest src : U64) : Result (core.result.Result Unit error.Exc × S × A) := do
+  let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
+  let (s2, a2) ← interrupt.invoke_irq_control st ar s1 a irq dest src
+  ok (.Ok (), s2, a2)
+
 local macro "irq_label_simp" : tactic => `(tactic| simp only [
   if_neg (show fl4_abi.label.ARMIRQIssueIRQHandlerTrigger ≠ fl4_abi.label.ARMIRQIssueIRQHandlerMSI from by rw [fl4_abi.label.ARMIRQIssueIRQHandlerTrigger, fl4_abi.label.ARMIRQIssueIRQHandlerMSI]; decide),
   if_neg (show fl4_abi.label.ARMIRQIssueIRQHandlerTrigger ≠ fl4_abi.label.IRQIssueIRQHandler from by rw [fl4_abi.label.ARMIRQIssueIRQHandlerTrigger, fl4_abi.label.IRQIssueIRQHandler]; decide),
@@ -50,6 +57,29 @@ local macro "irq_label_simp" : tactic => `(tactic| simp only [
   if_neg (show fl4_abi.label.IRQClearIRQHandler ≠ fl4_abi.label.IRQAckIRQ from by rw [fl4_abi.label.IRQClearIRQHandler, fl4_abi.label.IRQAckIRQ]; decide),
   if_neg (show fl4_abi.label.IRQClearIRQHandler ≠ fl4_abi.label.IRQSetIRQHandler from by rw [fl4_abi.label.IRQClearIRQHandler, fl4_abi.label.IRQSetIRQHandler]; decide),
   if_pos rfl, if_true, if_false, cur_thread_ok, bind_ok, uncurry_apply_pair])
+
+theorem irqIssuePlain_acceptA {id index depth max dest : U64} {root : capability.Cap}
+    (he : interrupt.extra0 st s extra = ok (some root)) (hlen : len ≥ 3#u64)
+    (h0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok id)
+    (h1 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok index)
+    (h2 : msg.syscall_arg st s (L.curW s) buf 2#u64 = ok depth)
+    (hm : ar.max_spi a = ok max) (hi : ¬ id > max)
+    (hnum : layout.irq.of id 0#u64 = ok irq)
+    (hactive : interrupt.is_irq_active st s irq = ok false)
+    (hslot : cspace.lookup_target_slot st s root index depth = ok (.Ok dest))
+    (hempty : cdt.ensure_empty_slot st s dest = ok (.Ok ())) :
+    interrupt.decode_irq_control st ar s a fl4_abi.label.IRQIssueIRQHandler len src buf extra =
+      irqIssuePlainProgramA st ar s a (L.curW s) irq dest src := by
+  have hmsi : fl4_abi.label.IRQIssueIRQHandler ≠ fl4_abi.label.ARMIRQIssueIRQHandlerMSI := by
+    rw [fl4_abi.label.IRQIssueIRQHandler, fl4_abi.label.ARMIRQIssueIRQHandlerMSI]
+    decide
+  have hcore : fl4_abi.label.IRQIssueIRQHandler ≠ fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore := by
+    rw [fl4_abi.label.IRQIssueIRQHandler, fl4_abi.label.ARMIRQIssueIRQHandlerTriggerCore]
+    decide
+  unfold interrupt.decode_irq_control
+  simp only [if_neg hmsi, if_neg hcore, if_pos rfl, cur_thread_ok, bind_ok, uncurry_apply_pair,
+    he, h0, h1, h2, hm, if_pos hlen, if_neg hi, hnum, hactive, hslot, hempty, P1.irq_branch_ok,
+    Bool.false_eq_true, ↓reduceIte, irqIssuePlainProgramA]
 
 theorem irqTrigger_acceptA {id trigger index depth max dest : U64} {root : capability.Cap}
     (he : interrupt.extra0 st s extra = ok (some root)) (hlen : len ≥ 4#u64)
@@ -161,7 +191,34 @@ theorem irqIssue_labelsA :
     rfl
 
 open Classical in
-/-- A valid label-65 request selects the trigger operation. The target
+/-- Label 29 selects the plain issue operation after the target checks. -/
+theorem irqIssuePlain_specA {σ : State Unit} {id index depth : Data}
+    {src dest : CslotPtr} {cap : Cap} (args : List Data) (caps : List (Cap × CslotPtr))
+    (hmax : ¬ id > fl4A64Platform.maxSpi)
+    (ht : (fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf id 0)) cap index depth).run σ =
+      ({(.ok dest, σ)}, False)) :
+    (fl4DecodeInvocation (Z := Unit) false false fl4_abi.label.IRQIssueIRQHandler.bv
+      (id :: index :: depth :: args) [] src .irqControlCap ((cap, src) :: caps) none).run σ =
+      ({(.ok (.invokeIRQControl (.spec (.irqControl (ucast irqLen (fl4IrqOf id 0)) dest src))), σ)}, False) := by
+  have hl : fl4LabelOf fl4_abi.label.IRQIssueIRQHandler.bv =
+      .spec (.genInvocationLabel .irqIssueIRQHandler) := by
+    rw [fl4_abi.label.IRQIssueIRQHandler]
+    rfl
+  simp only [fl4DecodeInvocation, hl, decodeFl4IrqControl, decodeFl4IrqIssue]
+  change (Fl4Spec.NonDetE.liftME Fl4Invocation.invokeIRQControl (do
+    Fl4Spec.NonDetE.whenE (id > fl4A64Platform.maxSpi) (Fl4Spec.NonDetE.throwError (.rangeError 0 fl4A64Platform.maxSpi))
+    Fl4Spec.NonDetE.whenE (0 = 2 ∧ (0 : Word).toNat ≥ fl4A64Platform.numNodes)
+      (Fl4Spec.NonDetE.throwError (.invalidArgument 4))
+    Fl4Spec.NonDetE.whenE (0 = 1 ∧ id < 32) (Fl4Spec.NonDetE.throwError .illegalOperation)
+    let out ← fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf id 0)) cap index depth
+    Fl4Spec.NonDetE.returnOk (.spec (.irqControl (ucast irqLen (fl4IrqOf id 0)) out src)))).run σ = _
+  simp only [Fl4Spec.NonDetE.whenE, if_neg hmax, Nat.reduceEqDiff, false_and, if_false,
+    Fl4Spec.NonDetE.liftME, Fl4Spec.NonDetE.returnOk, ndE_pure_bindD]
+  rw [run_bind_okD (run_bind_okD ht _)]
+  rfl
+
+open Classical in
+/-- A valid label-65 request selects the trigger-and-route operation on core zero. The target
 premise is the abstract CSpace lookup and ensure-empty result. -/
 theorem irqTrigger_specA {σ : State Unit} {id trigger index depth : Data}
     {src dest : CslotPtr} {cap : Cap} (args : List Data) (caps : List (Cap × CslotPtr))
@@ -170,8 +227,8 @@ theorem irqTrigger_specA {σ : State Unit} {id trigger index depth : Data}
       ({(.ok dest, σ)}, False)) :
     (fl4DecodeInvocation (Z := Unit) false false fl4_abi.label.ARMIRQIssueIRQHandlerTrigger.bv
       (id :: trigger :: index :: depth :: args) [] src .irqControlCap ((cap, src) :: caps) none).run σ =
-      ({(.ok (.invokeIRQControl (.spec (.archIRQControl (.armIRQControlInvocation
-        (ucast irqLen (fl4IrqOf id 0)) dest src (decide (trigger ≠ 0)))))), σ)}, False) := by
+      ({(.ok (.invokeIRQControl (.triggerCore
+        (ucast irqLen (fl4IrqOf id 0)) dest src (decide (trigger ≠ 0)) 0)), σ)}, False) := by
   simp only [fl4DecodeInvocation, irqIssue_labelsA.1, decodeFl4IrqControl, decodeFl4IrqIssue]
   change (Fl4Spec.NonDetE.liftME Fl4Invocation.invokeIRQControl (do
     Fl4Spec.NonDetE.whenE (id > fl4A64Platform.maxSpi) (Fl4Spec.NonDetE.throwError (.rangeError 0 fl4A64Platform.maxSpi))
@@ -179,8 +236,8 @@ theorem irqTrigger_specA {σ : State Unit} {id trigger index depth : Data}
       (Fl4Spec.NonDetE.throwError (.invalidArgument 4))
     Fl4Spec.NonDetE.whenE (1 = 1 ∧ id < 32) (Fl4Spec.NonDetE.throwError .illegalOperation)
     let out ← fl4IrqTarget (Z := Unit) (ucast irqLen (fl4IrqOf id 0)) cap index depth
-    Fl4Spec.NonDetE.returnOk (.spec (.archIRQControl (.armIRQControlInvocation
-      (ucast irqLen (fl4IrqOf id 0)) out src (decide (1 ≠ 0 ∧ trigger ≠ 0))))))).run σ = _
+    Fl4Spec.NonDetE.returnOk (.triggerCore (ucast irqLen (fl4IrqOf id 0)) out src
+      (decide (1 ≠ 0 ∧ trigger ≠ 0)) 0))).run σ = _
   simp only [Fl4Spec.NonDetE.whenE, if_neg hmax, Nat.reduceEqDiff, false_and, true_and, if_false,
     if_neg hspi, Fl4Spec.NonDetE.liftME, Fl4Spec.NonDetE.returnOk, ndE_pure_bindD]
   rw [run_bind_okD (run_bind_okD ht _)]
