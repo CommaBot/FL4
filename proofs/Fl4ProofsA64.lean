@@ -1042,4 +1042,5 @@ import Fl4ProofsA64.P3.ScArchSwA
 import Fl4ProofsA64.P3.ScDeadlineA
 import Fl4ProofsA64.P3.ScDomainA
 import Fl4ProofsA64.P3.ScSchedCtxA
+import Fl4ProofsA64.P3.ScFinishVcpuA
 import Fl4ProofsA64.P3.ScSelectA

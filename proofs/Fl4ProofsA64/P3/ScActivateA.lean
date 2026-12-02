@@ -48,18 +48,20 @@ private theorem faultIpKeepA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   · change core.num.U64.wrapping_add t 528#u64 = core.num.U64.wrapping_add u 3472#u64 at h
     exact ne hu (by decide) (by decide) h
 
-private theorem activateNextPcA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem activateWritePcA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ) {t : U64} (ht : t ∈ Z.T)
-    {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (v : U64) :
-    obj.Tcb.set_reg st t s layout.reg.NEXT_IP v ⦃ s' =>
-      let τ := updKSc σ (specPtr t) (.tcb (yieldRegA x .nextIP v.bv))
+    {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x)) (v : U64) {offset index : U64} (reg : Register)
+    (pcOffset : offset = 512#u64 ∨ offset = 528#u64)
+    (wordOffset : offset.val = 256 + 8 * index.val) (indexBound : index.val < 384) :
+    obj.Tcb.set_reg st t s index v ⦃ s' =>
+      let τ := updKSc σ (specPtr t) (.tcb (yieldRegA x reg v.bv))
       YieldQueueRelA (st := st) Z m κ s' τ ⦄ := by
-  let waddr := core.num.U64.wrapping_add t 512#u64
-  have al : Aligned waddr := field_aligned (H.sched.core.tcbs t ht) (by decide) (by decide)
-  refine WP.spec_mono (setRegFrameA (K := 512#u64) s (H.sched.core.tcbs t ht)
-    (by simp [layout.reg.NEXT_IP, layout.reg.ELR_EL1]) (by simp [layout.reg.NEXT_IP, layout.reg.ELR_EL1]) al) ?_
+  have small : offset.val < 4096 := by rcases pcOffset with rfl | rfl <;> decide
+  have aligned : offset.val % 8 = 0 := by rcases pcOffset with rfl | rfl <;> decide
+  have al : Aligned (core.num.U64.wrapping_add t offset) := field_aligned (H.sched.core.tcbs t ht) small aligned
+  refine WP.spec_mono (setRegFrameA s (H.sched.core.tcbs t ht) wordOffset indexBound al) ?_
   intro s' w
-  let z := yieldRegA x .nextIP v.bv
+  let z := yieldRegA x reg v.bv
   let τ := updKSc σ (specPtr t) (.tcb z)
   have tcb (u : ObjRef) (y : Tcb) (hy : τ.kheap u = some (.tcb y)) :
       ∃ y', σ.kheap u = some (.tcb y') ∧ y.tcbState = y'.tcbState := by
@@ -72,11 +74,12 @@ private theorem activateNextPcA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     have he : K.val < 4096 := by rcases hK with rfl | rfl | rfl <;> decide
     have al' : Aligned (core.num.U64.wrapping_add u K) := field_aligned (H.sched.core.tcbs u hu) he
       (by rcases hK with rfl | rfl | rfl <;> decide)
-    refine w.mem_eq al' (field_ne (H.sched.core.tcbs u hu) (H.sched.core.tcbs t ht) he (by decide) ?_)
+    refine w.mem_eq al' (field_ne (H.sched.core.tcbs u hu) (H.sched.core.tcbs t ht) he small ?_)
     intro _
-    rcases hK with rfl | rfl | rfl <;> decide
+    rcases hK with rfl | rfl | rfl <;> rcases pcOffset with rfl | rfl <;> decide
+  have low : offset.val ≤ 3328 := by rcases pcOffset with rfl | rfl <;> decide
   have sch : SchedSRA st Z m κ s' τ :=
-    H.sched.stable w (fun _ e => e.symm ▸ (tcbLowOffA H.sched.toSchedSRN ht (K := 512#u64) (by decide)).2)
+    H.sched.stable w (fun _ e => e.symm ▸ (tcbLowOffA H.sched.toSchedSRN ht (K := offset) low).2)
       step.1 step.2
   have hs : StEqA Z.T (L.mem s') τ := by
     intro u hu y hy
@@ -136,7 +139,8 @@ theorem activate_state_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   by_cases hR : x.tcbState = .restart
   · rw [if_pos (stRead.2 hR)]
     rw [tcb_reg_eqA, bind_ok]
-    refine WP.spec_bind (activateNextPcA H ht hk _) ?_
+    refine WP.spec_bind (activateWritePcA H ht hk _ .nextIP (Or.inl rfl)
+      (by simp [layout.reg.NEXT_IP, layout.reg.ELR_EL1]) (by simp [layout.reg.NEXT_IP, layout.reg.ELR_EL1])) ?_
     intro s' H'
     have codeR : sched.TS_RUNNING.val = tsCodeA .running := by unfold sched.TS_RUNNING tsCodeA; rfl
     refine WP.spec_bind (yieldRunnableA H' ht (updKSc_same _ _ _) (by change runnable x.tcbState = _; rw [hR]; rfl)
