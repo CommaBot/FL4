@@ -28,6 +28,7 @@ No named premise. Case hypotheses only: `hc` (`sc ∈ C`), `hk` (the spec object
 `htime` / `hmb` as above.
 -/
 import Fl4ProofsA64.P3.ScSpecA
+import Fl4SpecA64.Ext.SchedControl
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -137,23 +138,20 @@ theorem ready_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4S
   rw [u64_le_bvSc]
   exact iff_of_eq (congrArg (· ≤ _) (BitVec.add_zero _))
 
-/-- **`sufficient` is `get_sc_refill_sufficient`** (x86 `sufficient_refines`), given the platform's minimum budget is
-the spec's. -/
-theorem sufficient_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A) {σ : Fl4SpecA64.State Unit}
+private theorem sufficientWith_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A) {σ : Fl4SpecA64.State Unit}
     (h : ScStateRelA st C m s σ) {sc : obj.Sc} (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat}
     (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true) (usage : U64)
-    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
+    (minimum : Fl4SpecA64.Ticks) (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = minimum ⦄) :
     sporadic.sufficient st ar s a sc usage ⦃ b =>
-      Fl4SpecA64.getScRefillSufficient (Z := Unit) (scNameA m sc) usage.bv σ = ({(b, σ)}, False) ⦄ := by
+      decide (minimum ≤ Fl4SpecA64.refillCapacity usage.bv (Fl4SpecA64.refillHd x)) = b ⦄ := by
   obtain ⟨x', n', hk', hx⟩ := h.sc sc hc
   rw [hk] at hk'; cases hk'
   replace hx := hx.strong ha
   have hW := hx.wf
-  have hne : x.scRefills ≠ [] := by rw [hx.refills]; exact refills_neA hW
   have hd : Fl4SpecA64.refillHd x = toRefillA (L.refill s sc (L.rhead s sc)) := refillHd_eqA hW hx.refills
   unfold sporadic.sufficient sporadic.capacity
   step with sporadic.head.spec as ⟨r, r_post⟩
-  rw [getScRefillSufficient_eqA hk hne, hd, ← r_post]
+  rw [hd, ← r_post]
   by_cases hu : usage > r.amount
   · simp only [hu, ↓reduceIte, bind_ok]
     refine WP.spec_bind hmb ?_
@@ -161,9 +159,8 @@ theorem sufficient_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : 
     simp only [WP.spec_ok]
     have hlt : r.amount.bv < usage.bv := by
       have := (gt_iff_valSc).1 hu; rw [BitVec.lt_def]; exact this
-    unfold Fl4SpecA64.refillSufficient Fl4SpecA64.refillCapacity
+    unfold Fl4SpecA64.refillCapacity
     simp only [toRefillA, hlt, ↓reduceIte]
-    congr 3
     refine decide_eq_decide.2 ?_
     rw [← hmb', GE.ge, UScalar.le_equiv, BitVec.le_def]; rfl
   · simp only [hu, ↓reduceIte]
@@ -175,15 +172,48 @@ theorem sufficient_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : 
     intro mb hmb'
     simp only [WP.spec_ok]
     have hnlt : ¬ r.amount.bv < usage.bv := by rw [BitVec.lt_def]; exact Nat.not_lt.2 hle
-    unfold Fl4SpecA64.refillSufficient Fl4SpecA64.refillCapacity
+    unfold Fl4SpecA64.refillCapacity
     simp only [toRefillA, hnlt, ↓reduceIte]
-    congr 3
     refine decide_eq_decide.2 ?_
     have hdb : d.bv = r.amount.bv - usage.bv := by
       apply BitVec.eq_of_toNat_eq
       rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def]; exact hle)]
       exact hd'
     rw [← hmb', ← hdb, GE.ge, UScalar.le_equiv, BitVec.le_def]; rfl
+
+/-- **`sufficient` is `get_sc_refill_sufficient`** (x86 `sufficient_refines`), given the platform's minimum budget is
+the spec's. -/
+theorem sufficient_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A) {σ : Fl4SpecA64.State Unit}
+    (h : ScStateRelA st C m s σ) {sc : obj.Sc} (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat}
+    (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true) (usage : U64)
+    (hmb : sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄) :
+    sporadic.sufficient st ar s a sc usage ⦃ b =>
+      Fl4SpecA64.getScRefillSufficient (Z := Unit) (scNameA m sc) usage.bv σ = ({(b, σ)}, False) ⦄ := by
+  have hne : x.scRefills ≠ [] := by
+    obtain ⟨y, j, hy, R⟩ := h.sc sc hc
+    rw [hk] at hy
+    cases hy
+    have R' := R.strong ha
+    rw [R'.refills]
+    exact refills_neA R'.wf
+  refine WP.spec_mono (sufficientWith_refinesA a h hc hk ha usage Fl4SpecA64.MIN_BUDGET hmb) ?_
+  intro b hb
+  rw [getScRefillSufficient_eqA hk hne]
+  unfold Fl4SpecA64.refillSufficient
+  rw [hb]
+
+/-- [P] AArch64's concrete minimum-budget operation agrees with the FL4 timer. -/
+def Fl4MinBudgetAgreeA (ar : machine.Arch A) (a : A) : Prop :=
+  sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.fl4MinBudget ⦄
+
+/-- The FL4 comparison used by the live Reply and timeout tail. -/
+theorem fl4_sufficient_refinesA {C : Set U64} {m : Fl4SpecA64.McState} {s : S} (a : A) {σ : Fl4SpecA64.State Unit}
+    (h : ScStateRelA st C m s σ) {sc : obj.Sc} (hc : sc ∈ C) {x : Fl4SpecA64.SchedContext} {n : Nat}
+    (hk : σ.kheap (scNameA m sc) = some (.schedContext x n)) (ha : Fl4SpecA64.scActive x = true) (usage : U64)
+    (hmb : Fl4MinBudgetAgreeA ar a) :
+    sporadic.sufficient st ar s a sc usage ⦃ b =>
+      Fl4SpecA64.fl4RefillSufficient usage.bv (Fl4SpecA64.refillHd x) = b ⦄ :=
+  sufficientWith_refinesA a h hc hk ha usage Fl4SpecA64.fl4MinBudget hmb
 
 /-! ## Writes -/
 
