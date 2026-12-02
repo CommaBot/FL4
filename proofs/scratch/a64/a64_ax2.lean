@@ -472,6 +472,15 @@ import Fl4ProofsA64.P1.S1aR2Ept
 import Fl4ProofsA64.P1.S1aR2Contract
 import Fl4ProofsA64.P1.S1aR2Domains
 import Fl4ProofsA64.P1.S1aR2RootInit
+import Fl4ProofsA64.P1.S1aR2Transport
+import Fl4ProofsA64.P1.S1aR2MapRoots
+import Fl4ProofsA64.P1.S1aR2MapWalk
+import Fl4ProofsA64.P1.S1aR2MapNative
+import Fl4ProofsA64.P1.S1aR2MapHighEntry
+import Fl4ProofsA64.P1.S1aR2MapHigh
+import Fl4ProofsA64.P1.S1aR2MapStage2
+import Fl4ProofsA64.P1.S1aR2MapWrite
+import Fl4ProofsA64.P1.S1aR2MapStage2Post
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs
@@ -7093,3 +7102,51 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.untyped.retype.highRootSlots
 #print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.nativeRootSlots
 #print axioms Fl4ProofsA64.P1.W7.R.ST.CrtE.stage2RootSlots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.backIf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPath.back
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPathBacking.shrink
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.rootSlotsOfZero
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keepingExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cacheExactR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.find_asid.path
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.find.path
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.find_high_asid.path
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.check_vspace.path
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.check_high_vspace.path
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aCapAddress_unpack
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aPageTableEncodeS2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aLeafTarget.ofDescTo
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameAligned
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.entry_addr.exactOffset
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.entry_addr.exactOffset
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aChildIndex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aIpaChildIndex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.s1aFrameShift
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aSlotAt.child
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot_loop.exactPath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot_loop.unfoldOnce
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot_loop.exactPath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.nativePath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.nativeUpper
+#print axioms Fl4ProofsA64.P1.W7.R.ST.highLookupIndex
+#print axioms Fl4ProofsA64.P1.W7.R.ST.highLookupHeader
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot_loop.highHeaderStep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.lookup_pt_slot.highPath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.lookup_slot.exactPath
+#print axioms Fl4ProofsA64.P1.W7.R.ST.obj.Slot.set_cap.exactMap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.mapCap
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aMapWrite.ofTail
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.install_s2_leaf.exactWord
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ept.map_table.exactEffect
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.toIdx
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPoolCaps.assign
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cacheInvariant
+#print axioms Fl4ProofsA64.P1.W7.R.ST.MapV.notOfFinalPageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2Core.clearMappedPageTable
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aPageTableClear
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_table.unmapMappedEffect

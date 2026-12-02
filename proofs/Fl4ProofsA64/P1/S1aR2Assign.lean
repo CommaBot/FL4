@@ -2,7 +2,7 @@
 P1 (aarch64, A64-S1A): Exact ASID entries and root-cap agreement through Assign.
 Named premises: none.
 -/
-import Fl4ProofsA64.P1.S1aR2Ept
+import Fl4ProofsA64.P1.S1aR2Contract
 
 open Aeneas Aeneas.Std Result
 
@@ -190,5 +190,48 @@ theorem RootAgreement.assignWord {slot pool off index assigned value : U64}
       · rw [keep x hx ex] at cx
         rw [keep y hy ey] at cy
         exact old.agree x hx y hy p a b tag tag' cx cy
+
+/-- The old pool-index proof follows from the exact reverse table link. -/
+theorem S1aPoolCaps.toIdx {H : Heap} {Pt : Set U64}
+    (h : S1aPoolCaps st H OS Pt Pp s) : PoolIdx st OS s := by
+  intro x hx p base cap
+  obtain ⟨index, range, align, nz, link⟩ := h.cap x hx p base cap
+  have bits : base.val >>> 9 = index.val := by
+    rw [Nat.shiftRight_eq_div_pow, align]
+    omega
+  refine ⟨by rwa [bits], ?_⟩
+  intro i bound
+  rw [vspace.asid_table.eq, WP.spec_ok]
+  intro entry _
+  exact (congrArg UScalar.val (h.index i index p bound range nz entry link)).trans bits.symm
+
+/-- Assign neither replaces a pool cap nor changes its ASID-table word.
+Every active entry produced by the pool write uses its selected nonzero ASID. -/
+theorem S1aPoolCaps.assign {H : Heap} {Vc Ub Pt : Set U64} {asid : U64}
+    (before : S1aPoolCaps st H OS Pt Pp s) (assign : AsgPost st H OS s s')
+    (layout : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
+    (entries : ∀ a raw, ActiveAsidRoot st Pp s' a raw → ActiveAsidRoot st Pp s a raw ∨ a = asid)
+    (nonzero : asid ≠ 0#u64) : S1aPoolCaps st H OS Pt Pp s' := by
+  have word i : L.mem s' (wa (L.ksb s') (AtOff i)) = L.mem s (wa (L.ksb s) (AtOff i)) := by
+    rw [assign.ksb]
+    exact assign.tab layout i
+  have pool (c : capability.Cap) (p base : U64) (root : VsRootK c) :
+      c ≠ .AsidPool p base := by
+    rcases root with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> intro h <;> cases h
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i hi p hp nz
+    obtain ⟨member, placed, obj, x, hx, base, cap, eq⟩ := before.present i hi p ((word i).symm.trans hp) nz
+    have keep := (assign.cap x hx).resolve_right (fun changed => pool _ p base changed.1 cap)
+    exact ⟨member, placed, obj, x, hx, base, keep.trans cap, eq⟩
+  · intro x hx p base cap
+    have keep := (assign.cap x hx).resolve_right (fun changed => pool _ p base changed.2 cap)
+    obtain ⟨i, hi, eq, nz, entry⟩ := before.cap x hx p base (keep.symm.trans cap)
+    exact ⟨i, hi, eq, nz, (word i).trans entry⟩
+  · intro i j p hi hj nz lhs rhs
+    exact before.index i j p hi hj nz ((word i).symm.trans lhs) ((word j).symm.trans rhs)
+  · intro raw active
+    rcases entries _ _ active with old | assigned
+    · exact before.noZero raw old
+    · exact nonzero assigned.symm
 
 end Fl4ProofsA64.P1.W7.R.ST

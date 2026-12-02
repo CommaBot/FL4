@@ -952,6 +952,15 @@ import Fl4ProofsA64.P1.S1aR2Ept
 import Fl4ProofsA64.P1.S1aR2Contract
 import Fl4ProofsA64.P1.S1aR2Domains
 import Fl4ProofsA64.P1.S1aR2RootInit
+import Fl4ProofsA64.P1.S1aR2Transport
+import Fl4ProofsA64.P1.S1aR2MapRoots
+import Fl4ProofsA64.P1.S1aR2MapWalk
+import Fl4ProofsA64.P1.S1aR2MapNative
+import Fl4ProofsA64.P1.S1aR2MapHighEntry
+import Fl4ProofsA64.P1.S1aR2MapHigh
+import Fl4ProofsA64.P1.S1aR2MapStage2
+import Fl4ProofsA64.P1.S1aR2MapWrite
+import Fl4ProofsA64.P1.S1aR2MapStage2Post
 import Fl4ProofsA64.P1.S1aR2Assign
 import Fl4ProofsA64.P1.S1aR2PtUnmap
 import Fl4ProofsA64.P1.MdbArmVs

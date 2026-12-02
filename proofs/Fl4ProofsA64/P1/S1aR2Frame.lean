@@ -152,20 +152,17 @@ macro_rules
 
 section cache
 
-variable (inv : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
-  (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
-  (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-  (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+variable {Inv : S → Prop} (inv : Inv s)
+  (rst : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ Inv ⦄)
   (hA : P0.ArchTotal ar)
-include inv place I D hA
+include inv rst hA
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem vspace.decode_vspace_flush.r2 (a : A) (lbl len ptr : U64) (m : Bool) (asid buf : U64) :
     vspace.decode_vspace_flush st ar s a lbl len (.Pml4 ptr m asid) buf ⦃ _ s' _ =>
-      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      Inv s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have rst := sched.set_thread_state.restartR2 inv place I D
   unfold vspace.decode_vspace_flush
   try simp only [lift, bind_ok]
   flushR2
@@ -174,9 +171,8 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem vspace.decode_page_flush.r2 (a : A) (lbl len : U64) (f : vspace.FrameCap) (buf : U64) :
     vspace.decode_page_flush st ar s a lbl len f buf ⦃ _ s' _ =>
-      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      Inv s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have rst := sched.set_thread_state.restartR2 inv place I D
   unfold vspace.decode_page_flush ept.flush_frame
   try simp only [lift, bind_ok]
   flushR2
@@ -185,9 +181,8 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem ept.decode.r2 (a : A) (lbl len : U64) (c : capability.Cap) (slot buf : U64) :
     ept.decode st ar s a lbl len c slot buf extra ⦃ _ s' _ =>
-      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      Inv s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
-  have rst := sched.set_thread_state.restartR2 inv place I D
   unfold ept.decode
   simp only [lift, bind_ok]
   eptR2
@@ -202,16 +197,14 @@ def DecArmR2Cache (cap : capability.Cap) (lbl : U64) : Prop :=
       (lbl = fl4_abi.label.ARMPageClean_Data ∨ lbl = fl4_abi.label.ARMPageInvalidate_Data ∨
         lbl = fl4_abi.label.ARMPageCleanInvalidate_Data ∨ lbl = fl4_abi.label.ARMPageUnify_Instruction))
 
-/-- The cache invocations preserve R2, including every active ASID walk. -/
-theorem syscall.decode_invocation.cache_r2
-    (inv : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
-    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
-    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+/-- Cache invocations keep any state assertion carried through caller restart. -/
+theorem syscall.decode_invocation.cacheInvariant
+    {Inv : S → Prop} (inv : Inv s)
+    (rst : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ Inv ⦄)
     (hA : P0.ArchTotal ar) (a : A) {lbl : U64} (hc : DecArmR2Cache cap lbl)
     (len slot : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
-      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ := by
+      Inv s' ⦄ := by
   rcases hc with ⟨p, m, asid, rfl⟩ | ⟨p, l, m, asid, v, rfl⟩ |
     ⟨p, m, asid, v, rfl⟩ | ⟨p, m, asid, v, rfl⟩ | ⟨p, z, r, dev, m, e, asid, va, rfl, hl⟩
   · unfold syscall.decode_invocation
@@ -220,13 +213,13 @@ theorem syscall.decode_invocation.cache_r2
     rw [cur_thread_ok, bind_ok]
     try dsimp only
     iterate 4
-      refine spec_ite (fun _ => vspace.decode_vspace_flush.r2 inv place I D hA a lbl len p m asid buf)
+      refine spec_ite (fun _ => vspace.decode_vspace_flush.r2 inv rst hA a lbl len p m asid buf)
         (fun _ => ?_)
     simp only [error.illegal, bind_ok]
     exact (WP.spec_ok _).2 inv
   · unfold syscall.decode_invocation
     rw [cur_thread_ok, bind_ok]
-    exact ept.decode.r2 inv place I D hA a lbl len _ slot buf
+    exact ept.decode.r2 inv rst hA a lbl len _ slot buf
   · unfold syscall.decode_invocation
     rw [cur_thread_ok, bind_ok]
     unfold vspace.decode
@@ -252,7 +245,20 @@ theorem syscall.decode_invocation.cache_r2
     refine spec_ite (fun h => absurd h hlabel.1) (fun _ => ?_)
     refine spec_ite (fun h => absurd h hlabel.2) (fun _ => ?_)
     rw [vspace.is_cache_label.of hl, bind_ok]
-    exact spec_ite (fun _ => vspace.decode_page_flush.r2 inv place I D hA a lbl len _ buf)
+    exact spec_ite (fun _ => vspace.decode_page_flush.r2 inv rst hA a lbl len _ buf)
       (fun h => absurd rfl h)
+
+/-- The cache invocations preserve R2, including every active ASID walk. -/
+theorem syscall.decode_invocation.cache_r2
+    (inv : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s)
+    (place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s))
+    (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (hA : P0.ArchTotal ar) (a : A) {lbl : U64} (hc : DecArmR2Cache cap lbl)
+    (len slot : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
+      S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits n s' ⦄ :=
+  syscall.decode_invocation.cacheInvariant inv (sched.set_thread_state.restartR2 inv place I D)
+    hA a hc len slot blk call don fp buf
 
 end Fl4ProofsA64.P1.W7.R.ST
