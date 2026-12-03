@@ -46,11 +46,11 @@ theorem fold_upd0 (q : Word) (v : Int → Word8) (hv : ∀ i, v i = 0) :
         · exact ⟨i, List.mem_cons.2 (Or.inl rfl), e⟩
         · exact ⟨j, List.mem_cons.2 (Or.inr hj), e⟩
     by_cases h1 : ∃ j ∈ l, y = q + BitVec.ofInt 64 j
-    · rw [if_pos h1, if_pos (hiff.2 (Or.inr h1))]
-    · rw [if_neg h1]
+    · rw [ite_eq_left h1, ite_eq_left (hiff.2 (Or.inr h1))]
+    · rw [ite_eq_right h1]
       by_cases h2 : y = q + BitVec.ofInt 64 i
-      · rw [if_pos (hiff.2 (Or.inl h2)), h2, Function.update_self, hv]
-      · rw [if_neg (fun h => (hiff.1 h).elim h2 h1), Function.update_of_ne h2]
+      · rw [ite_eq_left (hiff.2 (Or.inl h2)), h2, Function.update_self, hv]
+      · rw [ite_eq_right (fun h => (hiff.1 h).elim h2 h1), Function.update_of_ne h2]
 
 theorem intUpto_bytes (q y : Word) : (∃ i ∈ intUpto 0 7, y = q + BitVec.ofInt 64 i) ↔ B8 q y := by
   have h8 : ((7 : Int) - 0 + 1).toNat = 8 := rfl
@@ -67,7 +67,7 @@ theorem intUpto_bytes (q y : Word) : (∃ i ∈ intUpto 0 7, y = q + BitVec.ofIn
 
 theorem getD_zero8 : ∀ (l : List Word8) (k : Nat), (∀ a ∈ l, a = 0) → l.getD k 0 = 0
   | [], _, _ => rfl
-  | a :: l, 0, h => h a (List.mem_cons.2 (Or.inl rfl))
+  | a :: _, 0, h => h a (List.mem_cons.2 (Or.inl rfl))
   | _ :: l, k + 1, h => getD_zero8 l k (fun b hb => h b (List.mem_cons.2 (Or.inr hb)))
 
 theorem wordRsplit0_getD (k : Nat) : ((wordRsplit (0 : Word) : List Word8)).getD k 0 = 0 := by
@@ -88,8 +88,8 @@ theorem storeWord0_out {q : Word} {ms : MachineState} {x : Unit × MachineState}
   rw [fold_upd0 q _ (fun i => wordRsplit0_getD _)]
   refine congrArg (fun u => ({ ms with underlyingMemory := u } : MachineState)) (funext fun y => ?_)
   by_cases h : B8 q y
-  · rw [if_pos ((intUpto_bytes q y).2 h), if_pos h]
-  · rw [if_neg (fun h' => h ((intUpto_bytes q y).1 h')), if_neg h]
+  · rw [ite_eq_left ((intUpto_bytes q y).2 h), ite_eq_left h]
+  · rw [ite_eq_right (fun h' => h ((intUpto_bytes q y).1 h')), ite_eq_right h]
 
 /-- **Storing zeros over a list of words** (module docstring). -/
 theorem mapStore0_out : ∀ (l : List Word) (ms : MachineState) (x : Unit × MachineState),
@@ -115,11 +115,11 @@ theorem mapStore0_out : ∀ (l : List Word) (ms : MachineState) (x : Unit × Mac
         · exact ⟨a, List.mem_cons.2 (Or.inl rfl), e⟩
         · exact ⟨q, List.mem_cons.2 (Or.inr hq), e⟩
     by_cases h1 : ∃ q ∈ l, B8 q y
-    · rw [if_pos h1, if_pos (hiff.2 (Or.inr h1))]
-    · rw [if_neg h1]
+    · rw [ite_eq_left h1, ite_eq_left (hiff.2 (Or.inr h1))]
+    · rw [ite_eq_right h1]
       by_cases h2 : B8 a y
-      · rw [if_pos h2, if_pos (hiff.2 (Or.inl h2))]
-      · rw [if_neg h2, if_neg (fun h => (hiff.1 h).elim h2 h1)]
+      · rw [ite_eq_left h2, ite_eq_left (hiff.2 (Or.inl h2))]
+      · rw [ite_eq_right h2, ite_eq_right (fun h => (hiff.1 h).elim h2 h1)]
 
 theorem toNat_add_n_sub1 {a : Word} {n : Nat} (hn0 : 0 < n) (hfit : a.toNat + n ≤ 2 ^ 64) :
     (a + BitVec.ofNat 64 n - 1).toNat = a.toNat + n - 1 := by
@@ -154,7 +154,7 @@ theorem upto8_bytes {a c : Word} {n : Nat} (ha : a.toNat % 8 = 0) (hn : n % 8 = 
     have : (8#64 : Word).toNat = 8 := rfl
     rw [this]; congr 1; omega
   unfold uptoEnumStep uptoEnum
-  rw [if_neg hca, hb, hd]
+  rw [ite_eq_right hca, hb, hd]
   have h0 : (0 : Word).toNat = 0 := rfl
   rw [h0]
   have hy := y.isLt
@@ -220,7 +220,7 @@ theorem clear_id {a : Word} {n : Nat} (ha : a.toNat % 8 = 0) (hn : n % 8 = 0) (h
     · rfl
   rw [hfun]
 
-theorem pow2_word {sz : Nat} (hsz : sz < 64) : ((2 : Word) ^ sz) = BitVec.ofNat 64 (2 ^ sz) := by
+theorem pow2_word {sz : Nat} (_ : sz < 64) : ((2 : Word) ^ sz) = BitVec.ofNat 64 (2 ^ sz) := by
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_pow, BitVec.toNat_ofNat]
   have : (2 : BitVec 64).toNat = 2 := rfl
@@ -257,8 +257,8 @@ theorem deleteObjects_outA {pu : Word} {sz : Nat} (hp : pu.toNat % 8 = 0) (hsz :
     funext x
     have hb := upto8_bytes hp hn8 (Nat.two_pow_pos _) hfit hc x
     by_cases h : ∃ q ∈ uptoEnumStep pu (pu + BitVec.ofNat 64 wordSize) (pu + 2 ^ sz - 1), B8 q x
-    · rw [if_pos h, if_pos (hb.1 h)]
-    · rw [if_neg h, if_neg (fun h' => h (hb.2 h'))]
+    · rw [ite_eq_left h, ite_eq_left (hb.1 h)]
+    · rw [ite_eq_right h, ite_eq_right (fun h' => h (hb.2 h'))]
   rw [hfun]
   rfl
 

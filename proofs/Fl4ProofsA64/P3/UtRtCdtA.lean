@@ -38,7 +38,7 @@ def utGA (src : U64) (dslot : Nat → U64) (G0 : List (List U64)) : Nat → List
 theorem utPA_zero (src : U64) (dslot : Nat → U64) (par0 : U64 → Option U64) : utPA src dslot par0 0 = par0 := by
   funext x
   unfold utPA
-  rw [if_neg]
+  rw [ite_eq_right]
   rintro ⟨j, hj, -⟩
   exact Nat.not_lt_zero j hj
 
@@ -49,7 +49,7 @@ theorem utPA_succ (src : U64) (dslot : Nat → U64) (par0 : U64 → Option U64) 
   · subst h
     rw [Function.update_self]
     unfold utPA
-    rw [if_pos ⟨i, by omega, rfl⟩]
+    rw [ite_eq_left ⟨i, by omega, rfl⟩]
   · rw [Function.update_of_ne h]
     unfold utPA
     refine if_congr ⟨fun ⟨j, hj, e⟩ => ⟨j, by omega, e⟩, fun ⟨j, hj, e⟩ => ⟨j, ?_, e⟩⟩ rfl rfl
@@ -78,7 +78,7 @@ variable {OS : Set U64} {G0 : List (List U64)} {par0 : U64 → Option U64} {s1 :
   {cj : Nat → capability.Cap}
 
 /-- A step writing no `OS` word keeps the invariant. -/
-theorem UtLoopA.keep (hO : OSOK T Ω Sg OS) {s s' : S} {i : Nat} (h : UtLoopA st OS G0 par0 s1 src dslot cj s i)
+theorem UtLoopA.keep (_ : OSOK T Ω Sg OS) {s s' : S} {i : Nat} (h : UtLoopA st OS G0 par0 s1 src dslot cj s i)
     (hdO : ∀ j, j < i → dslot j ∈ OS) (k : OSKeep st OS s s') : UtLoopA st OS G0 par0 s1 src dslot cj s' i := by
   have hw : ∀ y ∈ OS, L.mem s' (wa y 24#u64) = L.mem s (wa y 24#u64) := fun y hy => (k y hy).2.2.2
   obtain ⟨hM, hT, hs, h1, h2, h3, h4, h5⟩ := h
@@ -434,8 +434,8 @@ theorem utEnd_cdtRelA
     rw [hcdt]
     unfold utPA
     by_cases m : a ∈ slots
-    · rw [if_pos m, if_pos ((memD a ha').1 m), Option.map_some, hsa]
-    · rw [if_neg m, if_neg (fun h => m ((memD a ha').2 h))]
+    · rw [ite_eq_left m, ite_eq_left ((memD a ha').1 m), Option.map_some, hsa]
+    · rw [ite_eq_right m, ite_eq_right (fun h => m ((memD a ha').2 h))]
       by_cases o : AbsSlotA th a
       · exact C.cdt a o
       · rw [hcdtfree a o ha', (newPar a o ha').1]; rfl
@@ -453,10 +453,10 @@ theorem utEnd_cdtRelA
     show σ'.isOriginalCap a = revA (L.mem s') (cslotAddrA a)
     rw [horig]
     by_cases m : a ∈ slots
-    · rw [if_pos m]
+    · rw [ite_eq_left m]
       obtain ⟨j, hj, e⟩ := (memD a ha').1 m
       rw [e, hr2 j hj]
-    · rw [if_neg m]
+    · rw [ite_eq_right m]
       by_cases o : AbsSlotA th a
       · rw [C.orig a o, hr1 _ (oldOS a o) fun j hj e => m ((memD a ha').2 ⟨j, hj, e⟩)]
       · have hs : IsSlotA th' (cslotAddrA a) := ha'.isSlot P'

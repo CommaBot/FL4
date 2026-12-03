@@ -57,25 +57,25 @@ theorem retype_size_casesA (nt us : U64) :
   · have : nt >= fl4_abi.consts.object.Count := by
       show (fl4_abi.consts.object.Count).val ≤ nt.val
       omega
-    rw [if_pos this, if_pos h15]; rfl
+    rw [ite_eq_left this, ite_eq_left h15]; rfl
   have hge : ¬ nt >= fl4_abi.consts.object.Count := by
     show ¬ (fl4_abi.consts.object.Count).val ≤ nt.val
     omega
   have hn : nt.val < 15 := by omega
-  rw [if_neg hge, if_neg h15, object_size_eqA nt us hn, bind_ok]
+  rw [ite_eq_right hge, ite_eq_right h15, object_size_eqA nt us hn, bind_ok]
   dsimp only
   have hM : fl4_abi.consts.bits.MAX_UNTYPED = 47#u64 := by simp [fl4_abi.consts.bits.MAX_UNTYPED]
   by_cases hu : 64 ≤ us.val
   · have : us >= 64#u64 := by scalar_tac
-    rw [if_pos this, if_pos (Or.inl hu), hM]; rfl
+    rw [ite_eq_left this, ite_eq_left (Or.inl hu), hM]; rfl
   have hu' : ¬ us >= 64#u64 := by scalar_tac
   have hz := zA_valA nt us hn (by omega)
-  rw [if_neg hu']
+  rw [ite_eq_right hu']
   by_cases hz47 : 47 < zOfA nt.val us.val
   · have : zA nt.val us > fl4_abi.consts.bits.MAX_UNTYPED := by rw [hM]; scalar_tac
-    rw [if_pos this, if_pos (Or.inr hz47), hM]; rfl
+    rw [ite_eq_left this, ite_eq_left (Or.inr hz47), hM]; rfl
   have hz' : ¬ zA nt.val us > fl4_abi.consts.bits.MAX_UNTYPED := by rw [hM]; scalar_tac
-  rw [if_neg hz', if_neg (not_or.2 ⟨hu, hz47⟩)]
+  rw [ite_eq_right hz', ite_eq_right (not_or.2 ⟨hu, hz47⟩)]
   have eC : nt = fl4_abi.consts.object.CapTable ↔ nt.val = 4 := by
     rw [u64_eq_iffA]; simp [fl4_abi.consts.object.CapTable]
   have eU : nt = fl4_abi.consts.object.Untyped ↔ nt.val = 0 := by
@@ -316,7 +316,7 @@ theorem retype_dest_errA (s : S) (x0 idx dep off win : U64) (h0 : dep ≠ 0#u64)
   unfold untyped.retype_dest
   simp only [h0, ↓reduceIte, capA_eq, hl, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok]
+    core.convert.FromSame.from, bind_tc_ok]
 
 /-- `ensure_empty_slots cnode from to`: `Ok` iff every slot of the range is null, else `DeleteFirst`. -/
 theorem ensure_empty_slots_eqA (s : S) (cnode fr tp : U64) (hle : fr.val ≤ tp.val) :
@@ -335,7 +335,7 @@ theorem ensure_empty_slots_eqA (s : S) (cnode fr tp : U64) (hle : fr.val ≤ tp.
       unfold untyped.ensure_empty_slots_loop.body
       simp only at h1 h2 hr ⊢
       by_cases hit : i < tp
-      · rw [if_pos hit]
+      · rw [ite_eq_left hit]
         have hit' : i.val < tp.val := hit
         by_cases hP : P i.val
         · have hro : r = .Ok () := by rw [hr]; simp [rv, hP]
@@ -360,18 +360,18 @@ theorem ensure_empty_slots_eqA (s : S) (cnode fr tp : U64) (hle : fr.val ≤ tp.
           by_cases hn : capA st s x = .Null
           · rw [hn, cap_is_null_nullA]
             simp only [bind_ok, ↓reduceIte, hi1, WP.spec_ok]
-            exact ⟨⟨by omega, by omega, (if_pos (hPs.2 hn)).symm⟩, by omega⟩
+            exact ⟨⟨by omega, by omega, (ite_eq_left (hPs.2 hn)).symm⟩, by omega⟩
           · rw [cap_is_null_neA hn]
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hi1, WP.spec_ok]
-            exact ⟨⟨by omega, by omega, (if_neg (fun h => hn (hPs.1 h))).symm⟩, by omega⟩
+            exact ⟨⟨by omega, by omega, (ite_eq_right (fun h => hn (hPs.1 h))).symm⟩, by omega⟩
         · have hre : r = .Err (.Sys .DeleteFirst) := by rw [hr]; simp [rv, hP]
           subst hre
           simp only [core.result.Result.is_ok, Bool.false_eq_true, ↓reduceIte, bind_ok, WP.spec_ok]
-          exact (if_neg (fun h => hP (fun j a b => h j a (by omega)))).symm
-      · rw [if_neg hit, WP.spec_ok]
+          exact (ite_eq_right (fun h => hP (fun j a b => h j a (by omega)))).symm
+      · rw [ite_eq_right hit, WP.spec_ok]
         have : i.val = tp.val := by have : ¬ i.val < tp.val := hit; omega
         rw [hr, this]
-    · exact ⟨le_refl _, hle, (if_pos (fun j h1 h2 => absurd h2 (Nat.not_lt.2 h1))).symm⟩
+    · exact ⟨le_refl _, hle, (ite_eq_left (fun j h1 h2 => absurd h2 (Nat.not_lt.2 h1))).symm⟩
   obtain ⟨r, er, hr⟩ := spec_exists_dut goal
   exact er.trans (by rw [hr])
 
@@ -394,7 +394,7 @@ theorem window_empty_runA (th : TypedHeapA) (s : S) (σ : Fl4SpecA64.State Unit)
     have hex : ∃ a, Fl4SpecA64.getCap (Z := Unit) (specPtr ptr, Fl4SpecA64.natToCref r i) σ = ({(a, σ)}, False) :=
       ⟨c, hg⟩
     have hcs : capsOf (specPtr ptr, Fl4SpecA64.natToCref r i) = c := by
-      simp only [capsOf, dif_pos hex]
+      simp only [capsOf, dite_eq_left hex]
       have h := hex.choose_spec.symm.trans hg
       simp only [Prod.mk.injEq, Set.singleton_eq_singleton_iff] at h
       exact h.1.1
@@ -412,8 +412,8 @@ theorem window_empty_runA (th : TypedHeapA) (s : S) (σ : Fl4SpecA64.State Unit)
   rw [mapMEx_ensureEmpty_runA σ capsOf]
   · by_cases hb : ∀ i : Nat, off ≤ i → i < off + win →
         capA st s (slotAddrA (specPtr ptr) (BitVec.ofNat 64 i)) = .Null
-    · rw [if_pos hb, if_pos (hiff.2 hb)]
-    · rw [if_neg hb, if_neg (fun h => hb (hiff.1 h))]
+    · rw [ite_eq_left hb, ite_eq_left (hiff.2 hb)]
+    · rw [ite_eq_right hb, ite_eq_right (fun h => hb (hiff.1 h))]
   · simp only [windowSlotsA, List.mem_map, List.mem_range'_1, forall_exists_index, and_imp]
     rintro _ i h1 h2 rfl
     exact (key i h1 h2).2
@@ -677,11 +677,11 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
         UPostA σ (Fl4Spec.NonDetE.throwError (.invalidArgument 0)) s a Q res ⦄ :=
       UPostA.err (e' := .invalidArgument 0) rfl (by simp [SysErrRelA])
     rcases hgate.1 with h | h
-    · rw [if_pos (eV.2 h), hvi, bind_ok, if_pos hgate.2]
+    · rw [ite_eq_left (eV.2 h), hvi, bind_ok, ite_eq_left hgate.2]
       simp only [error.invalid_arg, bind_ok]
       exact hgoal
     · have : ¬ nt = fl4_abi.consts.object.ArmVcpu := fun e => by have := eV.1 e; omega
-      rw [if_neg this, if_pos (eS2.2 h), hvi, bind_ok, if_pos hgate.2]
+      rw [ite_eq_right this, ite_eq_left (eS2.2 h), hvi, bind_ok, ite_eq_left hgate.2]
       simp only [error.invalid_arg, bind_ok]
       exact hgoal
   have hnref : ¬ fl4UntypedVirtRefused slbl ((nt :: us :: idx :: dep :: off :: win :: rest).map UScalar.bv)
@@ -700,14 +700,14 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
         (.untypedCap dev (specPtr p) sb.val fi.val) ((e0 :: erest).map Prod.fst)) s a Q res ⦄ by
     by_cases h12 : nt = fl4_abi.consts.object.ArmVcpu
     · have hv0 : ¬ vi = 0#u64 := fun h => hgate ⟨Or.inl (eV.1 h12), h⟩
-      rw [if_pos h12, hvi, bind_ok, if_neg hv0]
+      rw [ite_eq_left h12, hvi, bind_ok, ite_eq_right hv0]
       exact htail
-    rw [if_neg h12]
+    rw [ite_eq_right h12]
     by_cases h13 : nt = fl4_abi.consts.object.ArmStage2VSpace
     · have hv0 : ¬ vi = 0#u64 := fun h => hgate ⟨Or.inr (eS2.1 h13), h⟩
-      rw [if_pos h13, hvi, bind_ok, if_neg hv0]
+      rw [ite_eq_left h13, hvi, bind_ok, ite_eq_right hv0]
       exact htail
-    rw [if_neg h13]
+    rw [ite_eq_right h13]
     exact htail
   rw [other hnref]
   unfold utTailA
@@ -722,7 +722,7 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
   by_cases h15 : 15 ≤ nt.val
   · have hn : objTypeOfA nt.bv.toNat = none := (objTypeOfA_none _).2 (by simpa using h15)
     rw [hn] at hd
-    rw [if_pos h15]; ut_break
+    rw [ite_eq_left h15]; ut_break
     exact UPostA.err (e' := .invalidArgument 0) (run_bind_errorA hd _) (by simp [SysErrRelA])
   obtain ⟨t, ht⟩ : ∃ t, objTypeOfA nt.val = some t := by
     cases h : objTypeOfA nt.val with
@@ -730,46 +730,46 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
     | some t => exact ⟨t, rfl⟩
   obtain ⟨hn15, hbits, hfr, hut, hct', hsc⟩ := objTypeOfA_some ht us.val
   rw [UScalar.bv_toNat, ht] at hd
-  rw [if_neg h15]
+  rw [ite_eq_right h15]
   refine UPostA.congr (run_bind_okA hd _) ?_
   simp only [hbits]
   by_cases hsA : 64 ≤ us.val ∨ 47 < zOfA nt.val us.val
-  · rw [if_pos hsA]; ut_break
+  · rw [ite_eq_left hsA]; ut_break
     refine UPostA.err (e' := .rangeError 0 (BitVec.ofNat 64 47)) ?_ ⟨rfl, rfl⟩
     have : ¬ (us.val < Fl4SpecA64.wordBits ∧ zOfA nt.val us.val ≤ Fl4SpecA64.untypedMaxBits) := by
       simp only [Fl4SpecA64.wordBits, Fl4SpecA64.untypedMaxBits]; omega
-    simp only [this, not_false_eq_true, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
+    simp only [this, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   have hsA' : us.val < Fl4SpecA64.wordBits ∧ zOfA nt.val us.val ≤ Fl4SpecA64.untypedMaxBits := by
     simp only [Fl4SpecA64.wordBits, Fl4SpecA64.untypedMaxBits]; omega
-  simp only [hsA', and_self, not_true_eq_false, ↓reduceIte, ndE_pure_bindA]
-  rw [if_neg hsA]
+  simp only [hsA', and_self, ↓reduceIte, ndE_pure_bindA]
+  rw [ite_eq_right hsA]
   have hus : us.val < 64 := by omega
   have hz47 : zOfA nt.val us.val ≤ 47 := by omega
   by_cases hsB : nt.val = 4 ∧ us.val = 0
-  · rw [if_pos hsB]; ut_break
+  · rw [ite_eq_left hsB]; ut_break
     refine UPostA.err (e' := .invalidArgument 1) ?_ (by simp [SysErrRelA])
     have : t = .capTableObject ∧ us.val = 0 := ⟨hct'.2 hsB.1, hsB.2⟩
     simp only [this, and_self, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   have hsB' : ¬ (t = .capTableObject ∧ us.val = 0) := fun h => hsB ⟨hct'.1 h.1, h.2⟩
   simp only [hsB', ↓reduceIte, ndE_pure_bindA]
-  rw [if_neg hsB]
+  rw [ite_eq_right hsB]
   by_cases hsC : nt.val = 0 ∧ us.val < 4
-  · rw [if_pos hsC]; ut_break
+  · rw [ite_eq_left hsC]; ut_break
     refine UPostA.err (e' := .invalidArgument 1) ?_ (by simp [SysErrRelA])
     have : t = .untyped ∧ us.val < Fl4SpecA64.untypedMinBits := ⟨hut.2 hsC.1, hsC.2⟩
     simp only [this, and_self, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   have hsC' : ¬ (t = .untyped ∧ us.val < Fl4SpecA64.untypedMinBits) := fun h => hsC ⟨hut.1 h.1, h.2⟩
   simp only [hsC', ↓reduceIte, ndE_pure_bindA]
-  rw [if_neg hsC]
+  rw [ite_eq_right hsC]
   by_cases hsD : nt.val = 5 ∧ us.val < 7
-  · rw [if_pos hsD]; ut_break
+  · rw [ite_eq_left hsD]; ut_break
     refine UPostA.err (e' := .invalidArgument 1) ?_ (by simp [SysErrRelA])
     have : t = .schedContextObject ∧ us.val < Fl4SpecA64.minSchedContextBits := ⟨hsc.2 hsD.1, hsD.2⟩
     simp only [this, and_self, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   have hsD' : ¬ (t = .schedContextObject ∧ us.val < Fl4SpecA64.minSchedContextBits) :=
     fun h => hsD ⟨hsc.1 h.1, h.2⟩
   simp only [hsD', ↓reduceIte, ndE_pure_bindA]
-  rw [if_neg hsD]
+  rw [ite_eq_right hsD]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   -- the node cap
   have hwf0 : CapWfA (capA st s (exAtA ex 0)) := hrel0'.1
@@ -826,8 +826,7 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
     have hi : Fl4SpecA64.isCnodeCap nc' = false := by
       rcases CapEqA.eq_or_pt hcr.2 with h | ⟨_, _, _, h⟩
       · rw [h]
-        cases hc : capA st s y <;> first | rfl | exact absurd ⟨_, _, _, _, hc⟩ hcn | skip
-        all_goals simp only [absCapA, Fl4SpecA64.isCnodeCap]
+        cases hc : capA st s y <;> first | rfl | exact absurd ⟨_, _, _, _, hc⟩ hcn
       · rw [h]; rfl
     rw [ht']; ut_break
     refine UPostA.err (e' := .failedLookup false (.missingCapability dep.val)) ?_ ⟨rfl, rfl⟩
@@ -843,25 +842,25 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
   have hpow1 : 1 ≤ 2 ^ r.val := Nat.one_le_two_pow
   rw [hnc', hcy]
   simp only [Fl4SpecA64.isCnodeCap, ↓reduceIte, Fl4SpecA64.bitsOf, Fl4SpecA64.objRefOf, tailOfA, destResA,
-    ndE_pure_bindA, hfan]
+    hfan]
   by_cases e1 : off.val > 2 ^ r.val - 1
-  · rw [if_pos e1]; ut_break
+  · rw [ite_eq_left e1]; ut_break
     refine UPostA.err (e' := .rangeError 0 (BitVec.ofNat 64 (2 ^ r.val - 1))) ?_ ⟨rfl, rfl⟩
     simp only [e1, or_true, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   have e1' : ¬ (off.val < 0 ∨ off.val > 2 ^ r.val - 1) := by omega
-  simp only [e1', ↓reduceIte, ndE_pure_bindA]; rw [if_neg e1]
+  simp only [e1', ↓reduceIte, ndE_pure_bindA]; rw [ite_eq_right e1]
   have h256 : Fl4SpecA64.unat (256#64 : BitVec 64) = 256 := rfl
   by_cases e2 : win.val < 1 ∨ win.val > 256
-  · rw [if_pos e2]; ut_break
+  · rw [ite_eq_left e2]; ut_break
     refine UPostA.err (e' := .rangeError 1 256#64) ?_ ⟨rfl, rfl⟩
     simp only [h256, e2, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   simp only [h256, e2, ↓reduceIte, ndE_pure_bindA]
   by_cases e3 : win.val > 2 ^ r.val - off.val
-  · rw [if_pos e3]; ut_break
+  · rw [ite_eq_left e3]; ut_break
     refine UPostA.err (e' := .rangeError 1 (BitVec.ofNat 64 (2 ^ r.val - off.val))) ?_ ⟨rfl, rfl⟩
     simp only [e3, or_true, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
   have e3' : ¬ (win.val < 1 ∨ win.val > 2 ^ r.val - off.val) := by omega
-  simp only [e3', ↓reduceIte, ndE_pure_bindA]; rw [if_neg e3]; simp only [bind_ok]
+  simp only [e3', ↓reduceIte, ndE_pure_bindA]; rw [ite_eq_right e3]; simp only [bind_ok]
   -- the window is empty
   have hw1 : 1 ≤ win.val ∧ win.val ≤ 256 := by omega
   have hwin : off.val + win.val ≤ 2 ^ r.val := by omega
@@ -878,11 +877,11 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
   by_cases hemp : ∀ i : Nat, off.val ≤ i → i < off.val + win.val →
       capA st s (slotAddrA (specPtr ptr) (BitVec.ofNat 64 i)) = .Null
   swap
-  · rw [if_neg hemp] at hwe; rw [if_neg hemp]; ut_break
+  · rw [ite_eq_right hemp] at hwe; rw [ite_eq_right hemp]; ut_break
     exact UPostA.err (e' := .deleteFirst) (run_bind_errorA hwe _) (by simp [SysErrRelA])
-  rw [if_pos hemp] at hwe; rw [if_pos hemp]
+  rw [ite_eq_left hemp] at hwe; rw [ite_eq_left hemp]
   refine UPostA.congr (run_bind_okA hwe _) ?_
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, untyped.as_untyped]
+  simp only [bind_ok, untyped.as_untyped]
   -- reset: no children
   have hnc := noChildren_of_adjA hP hO hTr hC hAs hsO hcap hrv
   unfold NoChildrenRelA at hnc
@@ -899,10 +898,10 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
         | core.result.Result.Ok _ => (ok (0#u64, true) : Result (U64 × Bool))
         | core.result.Result.Err _ => ok (fi, false)) = ok (fiv, R) := by
     by_cases hch : ∃ x, σ.cdt x = some sl
-    · rw [if_pos hch]
+    · rw [ite_eq_left hch]
       have : R = false := by rw [hR']; simp [hch]
       rw [hfiv, this]; rfl
-    · rw [if_neg hch]
+    · rw [ite_eq_right hch]
       have : R = true := by rw [hR']; simp [hch]
       rw [hfiv, this]; rfl
   rw [hfr']
@@ -943,17 +942,17 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
       w.val = (1#64 <<< sb.val - fiv.bv).toNat >>> zOfA nt.val us.val ⦄ := by
     have hlt : (zA nt.val us &&& 63#u64).val < 64 := by omega
     step as ⟨w, hw, hwb⟩
-    first | (rw [hw, hz63, ← hFB]; rfl) | (rw [hwb, hz63, ← hFB]; rfl)
+    rw [hw, hz63, ← hFB]; rfl
   obtain ⟨i4, ei4, hi4⟩ := spec_exists_dut hshr
   rw [ei4, bind_ok]
   by_cases hm : i4 < win
-  · rw [if_pos hm]
+  · rw [ite_eq_left hm]
     refine UPostA.err (e' := .notEnoughMemory (1#64 <<< sb.val - fiv.bv)) ?_
       (show (1#64 <<< sb.val - fiv.bv) = (core.num.U64.wrapping_sub i2 fiv).bv from hFB.symm)
     have : ((1#64 <<< sb.val - fiv.bv) >>> zOfA nt.val us.val).toNat < win.val := by
       simp only [BitVec.toNat_ushiftRight]; rw [← hi4]; exact hm
     simp only [this, ↓reduceIte, NonDetE.throwError, ndE_throw_bindA]; rfl
-  rw [if_neg hm]
+  rw [ite_eq_right hm]
   have hm' : ¬ ((1#64 <<< sb.val - fiv.bv) >>> zOfA nt.val us.val).toNat < win.val := by
     simp only [BitVec.toNat_ushiftRight]; rw [← hi4]; exact hm
   simp only [hm', ↓reduceIte, ndE_pure_bindA]
@@ -961,7 +960,7 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
     intro h
     have : (64#u64 : U64).val ≤ (zA nt.val us).val := h
     simp at this; omega
-  rw [if_neg h64]
+  rw [ite_eq_right h64]
   have hmem : win.val ≤ ((1#64 <<< sb.val : BitVec 64) - fiv.bv).toNat >>> zOfA nt.val us.val := by
     rw [← hi4]; have : ¬ i4.val < win.val := hm; omega
   have hzle : zOfA nt.val us.val ≤ sb.val := by
@@ -1003,31 +1002,31 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
     rw [hal, bind_ok, hspec_al]
     exact WP.spec_mono (hQ nt us ptr off win t r.val R fiv rfl (hctx hdev)) (fun res h => Or.inr ⟨_, rfl, h⟩)
   cases dev
-  · rw [if_neg (by simp)]
+  · rw [ite_eq_right (by simp)]
     refine UPostA.congr ?_ (hsucc (by simp))
     simp only [Bool.false_eq_true, false_and, ↓reduceIte, ndE_pure_bindA]
-  rw [if_pos rfl, is_frame_type_eqA, bind_ok]
+  rw [ite_eq_left rfl, is_frame_type_eqA, bind_ok]
   by_cases hfrm : nt.val = 7 ∨ nt.val = 9 ∨ nt.val = 10
-  · rw [if_pos (by simpa using hfrm)]
+  · rw [ite_eq_left (by simpa using hfrm)]
     refine UPostA.congr ?_ (hsucc (fun _ => Or.inl (hfr.2 hfrm)))
     simp only [hfr.2 hfrm, not_true_eq_false, false_and, and_false, ↓reduceIte, ndE_pure_bindA]
-  rw [if_neg (by simpa using hfrm)]
+  rw [ite_eq_right (by simpa using hfrm)]
   have hnf : ¬ Fl4SpecA64.isFrameType t = true := fun h => hfrm (hfr.1 h)
   have hU0 : (fl4_abi.consts.object.Untyped).val = 0 := by simp [fl4_abi.consts.object.Untyped]
   by_cases hu : nt.val = 0
   · have : (nt != fl4_abi.consts.object.Untyped) = false := by
       simp only [bne_eq_false_iff_eq]; exact UScalar.eq_of_val_eq (by rw [hU0]; exact hu)
-    rw [this, if_neg (by simp)]
+    rw [this, ite_eq_right (by simp)]
     refine UPostA.congr ?_ (hsucc (fun _ => Or.inr (hut.2 hu)))
     simp only [hut.2 hu, ne_eq, not_true_eq_false, and_false, ↓reduceIte, ndE_pure_bindA]
   have : (nt != fl4_abi.consts.object.Untyped) = true := by
     simp only [bne_iff_ne, ne_eq]
     intro h; exact hu (by rw [h]; exact hU0)
-  rw [this, if_pos rfl]
+  rw [this, ite_eq_left rfl]
   simp only [error.invalid_arg, bind_ok]
   refine UPostA.err (e' := .invalidArgument 1) ?_ (by simp [SysErrRelA])
   have : ¬ t = .untyped := fun h => hu (hut.1 h)
-  simp only [hnf, this, ne_eq, true_and, Bool.false_eq_true, not_false_eq_true, and_self, ↓reduceIte,
+  simp only [hnf, this, ne_eq, Bool.false_eq_true, not_false_eq_true, and_self, ↓reduceIte,
     NonDetE.throwError, ndE_throw_bindA]
   rfl
 

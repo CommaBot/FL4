@@ -45,7 +45,7 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
   rw [e35, e36, e48]
   by_cases hij : i = j
   · subst hij
-    rw [if_pos rfl]
+    rw [ite_eq_left rfl]
     by_cases h25 : i < 25
     · simp only [h25, ↓reduceIte, show ¬ i = 35 by omega, Function.update_self]
     by_cases h35 : i = 35
@@ -54,7 +54,7 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
     by_cases h48 : 48 ≤ i
     · simp only [h25, h35, h36, h48, hi, and_self, ↓reduceIte, Function.update_self]
     simp only [h25, h35, h36, h48, hi, false_and, ↓reduceIte, ↓reduceDIte, Function.update_self]
-  rw [if_neg hij]
+  rw [ite_eq_right hij]
   by_cases hj25 : j < 25
   · simp only [hj25, ↓reduceIte]
     by_cases h25 : i < 25
@@ -85,7 +85,7 @@ theorem utRegGet_setA (v : Vcpu) (i j : Nat) (hi : i < 64) (hj : j < 64) (hj36 :
   · subst h35; simp
   by_cases h36 : i = 36
   · subst h36
-    simp [Function.update_apply, Fin.ext_iff, hij]
+    simp
   by_cases h48 : 48 ≤ i
   · simp only [h25, h35, h36, h48, hi, and_self, ↓reduceIte]
   have hne : (⟨i, hi⟩ : Fin 64) ≠ ⟨j, hj⟩ := fun h => hij (congrArg Fin.val h)
@@ -202,14 +202,14 @@ theorem utSync_getA (v : Vcpu) (lrs : Nat) (hl : lrs ≤ 16) (g : Bool)
     generalize hr : List.foldl _ _ _ = r
     obtain rfl : r = (utOnesA lrs, 0, 0, false) := hr.symm.trans (hf lrs (le_refl _))
     simp only [hh, hm, b1, b2, b3, b4, b5, b6, b7, ne_eq, not_true_eq_false, false_and, ↓reduceIte,
-      decide_false, Bool.false_eq_true, BitVec.or_self, BitVec.or_zero, BitVec.zero_or]
+      decide_false, Bool.false_eq_true, BitVec.or_self]
   rw [e, show vrVgicMisr = 37 from rfl, show vrVgicEisr = 38 from rfl, show vrVgicElrsr = 39 from rfl,
     utRegGet_setA _ i 37 hi (by omega) (by omega), utRegGet_setA _ i 38 hi (by omega) (by omega),
     utRegGet_setA _ i 39 hi (by omega) (by omega), hv i hi]
   unfold utVcpuWordA
-  have t37 : ∀ w : Word, utRegTruncA 37 w = w := fun w => if_neg (by decide)
-  have t38 : ∀ w : Word, utRegTruncA 38 w = w := fun w => if_neg (by decide)
-  have t39 : ∀ w : Word, utRegTruncA 39 w = w := fun w => if_neg (by decide)
+  have t37 : ∀ w : Word, utRegTruncA 37 w = w := fun w => ite_eq_right (by decide)
+  have t38 : ∀ w : Word, utRegTruncA 38 w = w := fun w => ite_eq_right (by decide)
+  have t39 : ∀ w : Word, utRegTruncA 39 w = w := fun w => ite_eq_right (by decide)
   simp only [t37, t38, t39]
   by_cases h37 : i = 37
   · subst h37; rfl
@@ -264,8 +264,8 @@ theorem utAt_wrA {vc : U64} (hal : vc.val % 8 = 0) (hf : vc.val + 4096 ≤ 2 ^ 6
     L.mem (L.wr s (utAtA vc K) v) (utAtA vc K') = if K = K' then v else L.mem s (utAtA vc K') := by
   rw [LawfulStore.mem_wr_val (utAt_alA hal hf hK h8) (utAt_alA hal hf hK' h8'), utAt_valA hf hK, utAt_valA hf hK']
   by_cases h : K = K'
-  · rw [if_pos h, if_pos (by omega)]
-  · rw [if_neg h, if_neg (by omega)]
+  · rw [ite_eq_left h, ite_eq_left (by omega)]
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
 
 theorem utAt_ofA {vc k : U64} {K : Nat} (h : k.val = K) : wa vc k = utAtA vc K := by
   unfold utAtA
@@ -318,7 +318,7 @@ theorem ut_sync_loopA (s : S) (vc lrs : U64) (g : Bool) (hl : lrs.val ≤ 16)
   subst hei hvl hhp
   unfold vcpu.sync_vgic_status_loop.body
   by_cases hlt : i < lrs
-  · rw [if_pos hlt]
+  · rw [ite_eq_left hlt]
     have hlt' : i.val < lrs.val := hlt
     have hL : (fl4_abi.consts.vcpu_reg.VGIC_LR0).val = 48 := by simp [fl4_abi.consts.vcpu_reg.VGIC_LR0]
     have hidx : (core.num.U64.wrapping_add fl4_abi.consts.vcpu_reg.VGIC_LR0 i).val = 48 + i.val := by
@@ -353,7 +353,7 @@ theorem ut_sync_loopA (s : S) (vc lrs : U64) (g : Bool) (hl : lrs.val ≤ 16)
     obtain ⟨sh, esh, hsh⟩ : ∃ sh : U64, (1#u64 <<< i : Result U64) = ok sh ∧ sh.bv = (1 : Word) <<< i.val := by
       have : (1#u64 <<< i : Result U64) ⦃ z => z.bv = (1 : Word) <<< i.val ⦄ := by
         step as ⟨z, hz1, hz2⟩
-        first | exact hz2 | exact hz1
+        exact hz2
       exact spec_exists_dut this
     obtain ⟨i1, ei1, hi1⟩ := spec_exists_dut (U64.add_spec (x := i) (y := 1#u64) (by scalar_tac))
     have hi1v : i1.val = i.val + 1 := by simpa using hi1
@@ -362,7 +362,7 @@ theorem ut_sync_loopA (s : S) (vc lrs : U64) (g : Bool) (hl : lrs.val ≤ 16)
     refine ⟨⟨by omega, ?_, by trivial, by trivial, by trivial⟩, by omega⟩
     rw [hi1v, ← utOnes_stepA i.val (by omega), ← he, ← hsh]
     rfl
-  · rw [if_neg hlt, WP.spec_ok]
+  · rw [ite_eq_right hlt, WP.spec_ok]
     have : i.val = lrs.val := by have : ¬ i.val < lrs.val := hlt; omega
     exact ⟨by rw [he, this], rfl, rfl, rfl⟩
 
@@ -489,28 +489,28 @@ theorem ut_abi_vtrA (vtr : U64) (g : Bool) (hv : vtr.bv = fl4A64Platform.vgicVtr
   unfold vcpu.abi_vgic_vtr abiVgicVtr
   rw [← hg]
   by_cases hz : vtr = 0#u64
-  · rw [if_pos hz]
-    exact ⟨0#u64, rfl, by rw [← hv, if_pos (show vtr.bv = 0 by rw [hz]; rfl)]; rfl⟩
-  rw [if_neg hz]
+  · rw [ite_eq_left hz]
+    exact ⟨0#u64, rfl, by rw [← hv, ite_eq_left (show vtr.bv = 0 by rw [hz]; rfl)]; rfl⟩
+  rw [ite_eq_right hz]
   simp only [← hv]
   have hnz := hz' hz
   cases g
   · simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
     by_cases h16 : (vtr &&& 63#u64) >= 16#u64
     · have : vtr.bv &&& 0x3f ≥ 16 := (hge _).1 h16
-      rw [if_pos h16]
-      exact ⟨_, rfl, by rw [if_neg hnz, if_pos this]; rfl⟩
+      rw [ite_eq_left h16]
+      exact ⟨_, rfl, by rw [ite_eq_right hnz, ite_eq_left this]; rfl⟩
     · have : ¬ vtr.bv &&& 0x3f ≥ 16 := fun h => h16 ((hge _).2 h)
-      rw [if_neg h16]
-      exact ⟨_, rfl, by rw [if_neg hnz, if_neg this]⟩
+      rw [ite_eq_right h16]
+      exact ⟨_, rfl, by rw [ite_eq_right hnz, ite_eq_right this]⟩
   · simp only [↓reduceIte, lift, bind_ok]
     by_cases h16 : (vtr &&& 31#u64) >= 16#u64
     · have : vtr.bv &&& 0x1f ≥ 16 := (hge _).1 h16
-      rw [if_pos h16]
-      exact ⟨_, rfl, by rw [if_neg hnz, if_pos this]; rfl⟩
+      rw [ite_eq_left h16]
+      exact ⟨_, rfl, by rw [ite_eq_right hnz, ite_eq_left this]; rfl⟩
     · have : ¬ vtr.bv &&& 0x1f ≥ 16 := fun h => h16 ((hge _).2 h)
-      rw [if_neg h16]
-      exact ⟨_, rfl, by rw [if_neg hnz, if_neg this]⟩
+      rw [ite_eq_right h16]
+      exact ⟨_, rfl, by rw [ite_eq_right hnz, ite_eq_right this]⟩
 
 /-- `num_lrs` is the spec's `fl4NumLrs`. -/
 theorem ut_num_lrsA (ar : machine.Arch A) (a : A) (vtr gv : U64) (hvtr : ar.vcpu_vgic_vtr a = ok vtr)
@@ -522,11 +522,11 @@ theorem ut_num_lrsA (ar : machine.Arch A) (a : A) (vtr gv : U64) (hvtr : ar.vcpu
   unfold vcpu.num_lrs fl4NumLrs
   rw [hvtr, bind_ok]
   by_cases hz : vtr = 0#u64
-  · rw [if_pos hz]
-    exact ⟨0#u64, rfl, by rw [← hv, if_pos (show vtr.bv = 0 by rw [hz]; rfl)]; rfl⟩
-  rw [if_neg hz, hgv, bind_ok]
+  · rw [ite_eq_left hz]
+    exact ⟨0#u64, rfl, by rw [← hv, ite_eq_left (show vtr.bv = 0 by rw [hz]; rfl)]; rfl⟩
+  rw [ite_eq_right hz, hgv, bind_ok]
   have hnz : ¬ vtr.bv = 0 := fun h => hz (h0.2 (hv ▸ h))
-  simp only [← hv, if_neg hnz]
+  simp only [← hv, ite_eq_right hnz]
   have hmin : ∀ (x : U64), x.val ≤ 63 →
       ∃ n : U64, (do let i2 ← x + 1#u64; ok (core.cmp.impls.OrdU64.min i2 16#u64)) = ok n ∧
         n.val = min (x.val + 1) 16 := by
@@ -537,10 +537,10 @@ theorem ut_num_lrsA (ar : machine.Arch A) (a : A) (vtr gv : U64) (hvtr : ar.vcpu
     unfold core.cmp.impls.OrdU64.min
     have h16 : (16#u64 : U64).val = 16 := rfl
     split
-    all_goals (rename_i h; have h' := h; simp only [UScalar.lt_equiv, UScalar.le_equiv, h16, hyv] at h' ⊢; omega)
+    all_goals (rename_i h; have h' := h; simp only [UScalar.lt_equiv, h16, hyv] at h' ⊢; omega)
   by_cases h3 : gv = 3#u64
   · have hg3 : fl4GicV3 = true := by rw [← hg]; simp [h3]
-    rw [if_pos h3, hg3]
+    rw [ite_eq_left h3, hg3]
     simp only [lift, bind_ok, ↓reduceIte]
     have hb : (vtr &&& 31#u64).val = (vtr.bv &&& 0x1f).toNat := rfl
     obtain ⟨n, en, hn⟩ := hmin (vtr &&& 31#u64) (by
@@ -548,7 +548,7 @@ theorem ut_num_lrsA (ar : machine.Arch A) (a : A) (vtr gv : U64) (hvtr : ar.vcpu
       omega)
     exact ⟨n, en, by rw [hn, hb]⟩
   · have hg3 : fl4GicV3 = false := by rw [← hg]; simp [h3]
-    rw [if_neg h3, hg3]
+    rw [ite_eq_right h3, hg3]
     simp only [lift, bind_ok, Bool.false_eq_true, ↓reduceIte]
     have hb : (vtr &&& 63#u64).val = (vtr.bv &&& 0x3f).toNat := rfl
     obtain ⟨n, en, hn⟩ := hmin (vtr &&& 63#u64) (by
@@ -594,7 +594,7 @@ theorem ut_freshVcpuA (ar : machine.Arch A) (s : S) (a : A) (vc : U64) (hal : Al
       show (BitVec.ofNat 64 K).toNat = K
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
     have hne : utAtA vc K ≠ b := fun e => hnb ⟨⟨BitVec.ofNat 64 K⟩, by omega, by omega, e.symm⟩
-    rw [L.mem_wr s2 _ v b (utAt_alA hal' hf hK h8) hb, if_neg hne, k3 b hb hnb]
+    rw [L.mem_wr s2 _ v b (utAt_alA hal' hf hK h8) hb, ite_eq_right hne, k3 b hb hnb]
   suffices h : vcpu.init st ar s a vc ⦃ s' =>
       WritesIn st s s' (fun b => ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ b = wa vc o) ∧
       (∀ K, K = 0 ∨ K = 8 ∨ K = 16 ∨ K = 24 ∨ K = 32 ∨ K = 40 → L.mem s' (utAtA vc K) = 0#u64) ∧
@@ -619,9 +619,9 @@ theorem ut_freshVcpuA (ar : machine.Arch A) (s : S) (a : A) (vc : U64) (hal : Al
     unfold utVgicHcrA
     by_cases h : gv = 3#u64
     · have hg : fl4GicV3 = true := by rw [← hg3]; simp [h]
-      rw [if_pos h, hg]; exact ⟨_, rfl, rfl⟩
+      rw [ite_eq_left h, hg]; exact ⟨_, rfl, rfl⟩
     · have hg : fl4GicV3 = false := by rw [← hg3]; simp [h]
-      rw [if_neg h, hg]; exact ⟨_, rfl, rfl⟩
+      rw [ite_eq_right h, hg]; exact ⟨_, rfl, rfl⟩
   obtain ⟨vt, evt, vvt⟩ := ut_abi_vtrA vtr (decide (gv = 3#u64)) hv hg3
   obtain ⟨n, en, vn⟩ := ut_num_lrsA ar a vtr gv hvtr hv hgv hg3
   have hn16 : n.val ≤ 16 := by rw [vn]; exact fl4NumLrs_leA

@@ -62,12 +62,13 @@ theorem objTypeOfA_some {n : Nat} {t : ApiObjectType} (h : objTypeOfA n = some t
   interval_cases n <;> simp at h <;> subst h <;>
     simp [fl4ObjBitsApi, fl4TcbBits, objBitsApi, zOfA, objBits, archKobjSize, defaultArchObject,
       ExtAObjectType.defaultObject, ExtArchObj.objSize, extObjBits, pageBitsForSize, tableSize, ptTranslationBits, config_ARM_PA_SIZE_BITS_40,
-      pteBits, wordSizeBits, pageBits, vcpuBits, isFrameType, archIsFrameType, cteLevelBits, slotBits,
-      endpointBits, ntfnBits, replyBits, minSchedContextBits] <;> (try omega)
+      pteBits, wordSizeBits, pageBits, vcpuBits, isFrameType, archIsFrameType, slotBits,
+      endpointBits, ntfnBits, replyBits]; (try omega)
 
 section
 variable {Z : Type} [StateExt Z]
 
+set_option linter.unusedSectionVars false in
 /-- `data_to_obj_type` with FL4's types: one outcome, the state kept. -/
 theorem fl4DataToObjType_runA (x : Data) (σ : State Z) :
     (fl4DataToObjType (Z := Z) x).run σ =
@@ -84,6 +85,7 @@ theorem fl4DataToObjType_runA (x : Data) (σ : State Z) :
 
 /-! ## The window and the reset flag -/
 
+set_option linter.unusedSectionVars false in
 /-- `mapME_x ensure_empty` over slots whose caps are known. -/
 theorem mapMEx_ensureEmpty_runA (σ : State Z) (caps : CslotPtr → Cap) :
     ∀ (slots : List CslotPtr), (∀ sl ∈ slots, getCap (Z := Z) sl σ = ({(caps sl, σ)}, False)) →
@@ -100,21 +102,22 @@ theorem mapMEx_ensureEmpty_runA (σ : State Z) (caps : CslotPtr → Cap) :
       · simp only [NonDetE.whenE, hn, ne_eq, not_true_eq_false, ↓reduceIte]; rfl
       · simp only [NonDetE.whenE, hn, ne_eq, not_false_eq_true, ↓reduceIte]; rfl
     by_cases hn : caps sl = .nullCap
-    · rw [if_pos hn] at h1
+    · rw [ite_eq_left hn] at h1
       rw [run_bind_okA h1, mapMEx_ensureEmpty_runA σ caps rest (fun x hx => h x (by simp [hx]))]
       simp [hn]
-    · rw [if_neg hn] at h1
+    · rw [ite_eq_right hn] at h1
       rw [run_bind_errorA h1]
       simp [hn]
 
+set_option linter.unusedSectionVars false in
 theorem ensureNoChildren_run_utA (σ : State Z) (sl : CslotPtr) :
     (ensureNoChildren (Z := Z) sl).run σ =
       ({(if ∃ c, σ.cdt c = some sl then .error .revokeFirst else .ok (), σ)}, False) := by
   unfold ensureNoChildren NonDetE.whenE
   rw [run_bind_okA (run_liftEA (m := NonDet.gets _) rfl)]
   by_cases h : ∃ c, σ.cdt c = some sl
-  · rw [if_pos h, if_pos h]; rfl
-  · rw [if_neg h, if_neg h]; rfl
+  · rw [ite_eq_left h, ite_eq_left h]; rfl
+  · rw [ite_eq_right h, ite_eq_right h]; rfl
 
 /-- The decode's reset flag: whether the untyped has no children. -/
 theorem constOnFailure_runA (σ : State Z) (sl : CslotPtr) :
@@ -123,12 +126,12 @@ theorem constOnFailure_runA (σ : State Z) (sl : CslotPtr) :
   unfold constOnFailure NonDetE.catch
   have h := ensureNoChildren_run_utA σ sl
   by_cases hx : ∃ x, σ.cdt x = some sl
-  · rw [if_pos hx] at h
+  · rw [ite_eq_left hx] at h
     have e : (do ensureNoChildren sl; NonDetE.returnOk true : SEMonad Z Bool).run σ =
         ({(.error .revokeFirst, σ)}, False) := run_bind_errorA h _
     refine (nd_bind_singleA' e _).trans ?_
     simp [hx]; rfl
-  · rw [if_neg hx] at h
+  · rw [ite_eq_right hx] at h
     have e : (do ensureNoChildren sl; NonDetE.returnOk true : SEMonad Z Bool).run σ =
         ({(.ok true, σ)}, False) := by rw [run_bind_okA h]; rfl
     refine (nd_bind_singleA' e _).trans ?_

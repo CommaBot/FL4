@@ -159,7 +159,7 @@ theorem utWritesA_on {t : ApiObjectType} {bits : Nat} {dev : Bool} {q : ObjRef} 
       have e1 : utWritesA t bits dev (((q, idx), o) :: l) q cn =
           utWritesA t bits dev l q (Function.update cn idx (some (defaultCap t o bits dev))) := by
         unfold utWritesA
-        rw [List.foldl_cons, if_pos rfl]
+        rw [List.foldl_cons, ite_eq_left rfl]
       rw [e1, utWritesA_off l _ off]
       exact Function.update_self ..
     · exact ih _ hnd.2 h'
@@ -196,8 +196,8 @@ theorem utMapCreate_invA {t : ApiObjectType} {bits : Nat} {src : CslotPtr} {dev 
       · subst e
         rw [h0] at h
         cases h
-        rw [if_pos rfl, Function.update_self]
-      · rw [if_neg e, Function.update_of_ne (Ne.symm e)]; exact h
+        rw [ite_eq_left rfl, Function.update_self]
+      · rw [ite_eq_right e, Function.update_of_ne (Ne.symm e)]; exact h
     have knon : ∀ q, (∀ sz cn, σ.kheap q ≠ some (.cnode sz cn)) → x.2.kheap q = σ.kheap q := by
       intro q h
       rw [k1]
@@ -223,18 +223,18 @@ theorem utMapCreate_invA {t : ApiObjectType} {bits : Nat} {src : CslotPtr} {dev 
       exact (B q h').trans (knon q h)
     · rw [C y, c1]
       by_cases e : y ∈ l.map Prod.fst
-      · rw [if_pos e, if_pos (show y ∈ List.map Prod.fst ((dest, oref) :: l) from List.mem_cons_of_mem _ e)]
-      · rw [if_neg e]
+      · rw [ite_eq_left e, ite_eq_left (show y ∈ List.map Prod.fst ((dest, oref) :: l) from List.mem_cons_of_mem _ e)]
+      · rw [ite_eq_right e]
         by_cases e' : y = dest
-        · subst e'; rw [Function.update_self, if_pos (by simp)]
-        · rw [Function.update_of_ne e', if_neg (by simp only [List.map_cons, List.mem_cons, not_or]; exact ⟨e', e⟩)]
+        · subst e'; rw [Function.update_self, ite_eq_left (by simp)]
+        · rw [Function.update_of_ne e', ite_eq_right (by simp only [List.map_cons, List.mem_cons, not_or]; exact ⟨e', e⟩)]
     · rw [D y, o1]
       by_cases e : y ∈ l.map Prod.fst
-      · rw [if_pos e, if_pos (show y ∈ List.map Prod.fst ((dest, oref) :: l) from List.mem_cons_of_mem _ e)]
-      · rw [if_neg e]
+      · rw [ite_eq_left e, ite_eq_left (show y ∈ List.map Prod.fst ((dest, oref) :: l) from List.mem_cons_of_mem _ e)]
+      · rw [ite_eq_right e]
         by_cases e' : y = dest
-        · subst e'; rw [Function.update_self, if_pos (by simp)]
-        · rw [Function.update_of_ne e', if_neg (by simp only [List.map_cons, List.mem_cons, not_or]; exact ⟨e', e⟩)]
+        · subst e'; rw [Function.update_self, ite_eq_left (by simp)]
+        · rw [Function.update_of_ne e', ite_eq_right (by simp only [List.map_cons, List.mem_cons, not_or]; exact ⟨e', e⟩)]
 
 /-- A machine operation keeps the heap, the CDT, the original-cap map and the current domain. -/
 theorem ut_mop_frameA {α : Type} (mop : NonDet MachineState α) (s : State Unit) (q : α × State Unit)
@@ -319,7 +319,7 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
   subst ey
   obtain ⟨z, hz, hr⟩ := mem_bindA.1 hr
   obtain ⟨e1, e2⟩ := utRetRegion_invA _ _ _ _ _ _ hz
-  rw [if_neg ht] at e2
+  rw [ite_eq_right ht] at e2
   obtain ⟨orefs, σb⟩ := z
   simp only at e1 e2 hr
   subst e1
@@ -364,24 +364,24 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
     intro x hx
     have hx1 : x.1 ∈ slots := by rw [← zipfst]; exact List.mem_map_of_mem hx
     obtain ⟨⟨sz, cn, h⟩, ha⟩ := hd _ hx1
-    rw [kb, if_neg ha]
+    rw [kb, ite_eq_right ha]
     by_cases e : x.1.1 = srcSlot.1
     · exact ⟨rS, _, by rw [e]; exact Function.update_self ..⟩
     · exact ⟨sz, cn, (Function.update_of_ne e ..).trans h⟩
   obtain ⟨A, B, C, D, E⟩ := utMapCreate_invA l w.2 hcn hr
   refine ⟨hdomS, fun q sz cn hq h => ?_, fun q hq => ?_, fun q hq h => ?_, fun x => ?_, fun x => ?_, ?_⟩
-  · exact A q sz cn (by rw [kb, if_neg hq]; exact h)
+  · exact A q sz cn (by rw [kb, ite_eq_right hq]; exact h)
   · have nc : ∀ sz cn, w.2.kheap q ≠ some (defaultObject t dev objSz σ.curDomain) →
-        w.2.kheap q ≠ some (.cnode sz cn) := fun sz cn h => absurd (by rw [kb, if_pos hq]) h
+        w.2.kheap q ≠ some (.cnode sz cn) := fun sz cn h => absurd (by rw [kb, ite_eq_left hq]) h
     by_cases hcnode : ∃ sz cn, w.2.kheap q = some (.cnode sz cn)
     · obtain ⟨sz, cn, h⟩ := hcnode
       have off : ∀ idx, utWritesA t objSz dev l q cn idx = cn idx := fun idx =>
         utWritesA_off l cn fun x hx e => by
           have hx1 : x.1 ∈ slots := by rw [← zipfst]; exact List.mem_map_of_mem hx
           exact (hd _ hx1).2 (by rw [e]; exact hq)
-      rw [(A q sz cn h).1, funext off, ← h, kb, if_pos hq]
-    · rw [B q (fun sz cn h => hcnode ⟨sz, cn, h⟩), kb, if_pos hq]
-  · have : w.2.kheap q = σa.kheap q := by rw [kb, if_neg hq]
+      rw [(A q sz cn h).1, funext off, ← h, kb, ite_eq_left hq]
+    · rw [B q (fun sz cn h => hcnode ⟨sz, cn, h⟩), kb, ite_eq_left hq]
+  · have : w.2.kheap q = σa.kheap q := by rw [kb, ite_eq_right hq]
     rw [B q (fun sz cn => by rw [this]; exact h sz cn), this]
   · rw [C x, zipfst, wk2, e2]; rfl
   · rw [D x, zipfst, wk3, e2]; rfl

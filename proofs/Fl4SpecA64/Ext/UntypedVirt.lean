@@ -39,19 +39,21 @@ def fl4DecodeUntypedInvocationVirt (label : Data) (args : List Data) (slot : Csl
   if fl4UntypedVirtRefused label args excaps then NonDetE.throwError (.invalidArgument 0)
   else fl4DecodeUntypedInvocation label args slot cap excaps
 
+set_option linter.unusedSectionVars false in
 /-- A refused request. -/
 theorem fl4DecodeUntypedInvocationVirt_refused {label : Data} {args : List Data} {excaps : List Cap}
     (h : fl4UntypedVirtRefused label args excaps) (slot : CslotPtr) (cap : Cap) :
     fl4DecodeUntypedInvocationVirt (Z := Z) label args slot cap excaps =
       NonDetE.throwError (.invalidArgument 0) :=
-  if_pos h
+  ite_eq_left h
 
+set_option linter.unusedSectionVars false in
 /-- Every request not refused decodes as without the check. -/
 theorem fl4DecodeUntypedInvocationVirt_other {label : Data} {args : List Data} {excaps : List Cap}
     (h : ¬ fl4UntypedVirtRefused label args excaps) (slot : CslotPtr) (cap : Cap) :
     fl4DecodeUntypedInvocationVirt (Z := Z) label args slot cap excaps =
       fl4DecodeUntypedInvocation label args slot cap excaps :=
-  if_neg h
+  ite_eq_right h
 
 /-- **Conservativity**: with virtualization the check does nothing. -/
 theorem fl4DecodeUntypedInvocationVirt_virt (h : fl4A64Virt = true) :

@@ -85,7 +85,7 @@ theorem utCrt_threadA {H1 : Heap} {Sg OS1 : Set U64} {s1 s' : S} {slot p sb : U6
     rw [E.new j hj] at ht
     have key : ∀ n, n < 15 → ∀ b : U64, newCapA n b us dev = .Thread t → n = 1 ∧ t = b := by
       intro n hn' b h
-      interval_cases n <;> simp [newCapA] at h <;> exact ⟨rfl, h.symm⟩
+      interval_cases n <;> simp [newCapA] at h; exact ⟨rfl, h.symm⟩
     obtain ⟨h1, e⟩ := key _ hn _ ht
     exact ⟨h1, j, hj, e⟩
   · rw [E.keep y hy ys (fun j hj e => hd ⟨j, hj, e⟩), h0] at ht

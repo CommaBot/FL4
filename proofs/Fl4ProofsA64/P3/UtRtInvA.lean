@@ -86,7 +86,6 @@ theorem ut_getCap_kA (sl : CslotPtr) : UtKA (getCap (Z := Unit) sl) := by
   have go : UtKA (getObject (Z := Unit) oref) := .heap fun _ _ h => by rw [(getObject_mem h).1]
   refine UtKA.bind go fun obj => ?_
   cases obj <;> dsimp only <;> first
-    | exact UtKA.fail
     | exact UtKA.bind UtKA.fail fun _ => UtKA.assertOpt _
     | exact UtKA.bind (UtKA.pure _) fun _ => UtKA.assertOpt _
     | exact UtKA.bind (UtKA.assert _) fun _ => UtKA.bind (UtKA.pure _) fun _ => UtKA.assertOpt _
@@ -226,14 +225,14 @@ theorem utRetRegion_invA (t : ApiObjectType) (ptr : ObjRef) (n bits : Nat) (dev 
   refine ⟨rfl, ?_⟩
   show x.2 = _
   by_cases h : t = .untyped
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     rw [show NonDet.when (t ≠ .untyped) _ = (NonDet.pure () : NonDet (State Unit) Unit) from
-      if_neg (fun g => g h)] at hx
+      ite_eq_right (fun g => g h)] at hx
     obtain rfl : x = ((), σ) := hx
     rfl
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     unfold NonDet.when at hx
-    rw [if_pos (show t ≠ .untyped from h)] at hx
+    rw [ite_eq_left (show t ≠ .untyped from h)] at hx
     obtain ⟨y, hy, hx⟩ := mem_bindA.1 hx
     obtain rfl : y = (σ.kheap, σ) := hy
     obtain ⟨y, hy, hx⟩ := mem_bindA.1 hx
@@ -281,7 +280,7 @@ theorem utRtBody_leafA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObj
   have k1 := ut_setCap_kA _ _ σ0 y hy
   obtain ⟨z, hz, hr⟩ := mem_bindA.1 hr
   obtain ⟨-, e2⟩ := utRetRegion_invA _ _ _ _ _ _ hz
-  rw [if_neg ht] at e2
+  rw [ite_eq_right ht] at e2
   refine ⟨y.2, kget.trans k1, ?_⟩
   rw [← e2]
   refine (UtKA.bind (ut_initArch_kA _ _ _ _ _ _) fun _ => ?_) z.2 r hr
@@ -294,7 +293,7 @@ theorem utRtBody_offA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
     (hq : q ∉ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t) {o : KernelObject}
     (hl : UtLeafA (some o)) : r.2.kheap q = some o ↔ σ.kheap q = some o := by
   obtain ⟨σ1, k1, k2⟩ := utRtBody_leafA ht hr
-  rw [k2.iff hl, utRetSt_kheapA, if_neg hq, k1.iff hl]
+  rw [k2.iff hl, utRetSt_kheapA, ite_eq_right hq, k1.iff hl]
 
 /-- **`scSize` after the body** (spec side by `invoke_untyped`'s outcome; heap side by `UtEnd`). -/
 theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] {H H1 H' : Heap}

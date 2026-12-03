@@ -137,13 +137,13 @@ theorem ut_ntfnRelA (m : U64 → U64) (T : Set U64) (n : U64) (h0 : m (epHeadA n
   refine ⟨?_, ?_, fun h => absurd hb h, ?_⟩
   · show stOf m n = 0#u64 ∧ QueueRel m T .Ep (qOf m n) []
     exact ⟨hs, hq ▸ QueueRel.nil⟩
-  · rw [optRef, if_pos hb]; rfl
-  · rw [optRef, if_pos hsc]; rfl
+  · rw [optRef, ite_eq_left hb]; rfl
+  · rw [optRef, ite_eq_left hsc]; rfl
 
 /-- A zeroed reply is the spec's default reply: no TCB, on no SC. -/
 theorem ut_replyRelA (m : U64 → U64) (r : U64) (h : m (Endp.rTcbA r) = 0#u64) :
     Fl4SpecA64.defaultReply.replyTcb = optRef (m (Endp.rTcbA r)) ∧ Fl4SpecA64.defaultReply.replySc = none := by
-  rw [optRef, if_pos h]; exact ⟨rfl, rfl⟩
+  rw [optRef, ite_eq_left h]; exact ⟨rfl, rfl⟩
 
 /-- A slot of two zero words holds the null cap. -/
 theorem ut_capAt_zeroA (m : U64 → U64) (a : U64) (h0 : m a = 0#u64) (h8 : m (wa a 8#u64) = 0#u64) :
@@ -165,7 +165,7 @@ theorem ut_cnodeSlotsA (m : U64 → U64) (base : U64) (r : Nat)
     unfold Fl4SpecA64.emptyCnode
     split <;> simp [*]
   · intro idx h
-    refine ⟨.nullCap, by unfold Fl4SpecA64.emptyCnode; rw [if_pos h], ?_⟩
+    refine ⟨.nullCap, by unfold Fl4SpecA64.emptyCnode; rw [ite_eq_left h], ?_⟩
     rw [ut_capAt_zeroA m _ (hz idx h).1 (hz idx h).2]
     exact CapRelA.null
 

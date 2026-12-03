@@ -88,7 +88,7 @@ theorem utInvokeA64_memA {reset : Bool} (ht : t ≠ .archObject .vcpuObj) {σ : 
     cases u
     refine mem_bindE_okD (a := ()) (s' := σ') h (mem_liftED ?_)
     unfold NonDet.when
-    rw [if_neg ht]
+    rw [ite_eq_right ht]
     exact Set.mem_singleton _
 
 end

@@ -325,7 +325,7 @@ theorem utClos_stackA (DK : DropOK st H R Cs s) (hbr : UtBrA H R D) (VR : ValidR
 
 /-- The spec's references of retained objects (`UtSpecClosedA`). -/
 theorem utClos_specA (DK : DropOK st H R Cs s) (hbr : UtBrA H R D) {Z : XSetsA} {m : Fl4SpecA64.McState}
-    {κ : U64 → U64} {σ : Fl4SpecA64.State Unit} (hT : Z.T = H.tcbs) (hC : Z.C = H.scs) (hCs : Z.Cs = Cs)
+    {κ : U64 → U64} {σ : Fl4SpecA64.State Unit} (_ : Z.T = H.tcbs) (hC : Z.C = H.scs) (_ : Z.Cs = Cs)
     {Ω : Set U64} (hq : SchedQueuesInv st H.tcbs Cs Ω H s Z.Q Z.R) (h : SchedSRA st Z m κ s σ)
     (hcov : ScCovA Z.C m σ) (hA : Fl4SpecA64.idleScPtr ∉ D) : UtSpecClosedA D σ := by
   obtain ⟨hQ, hR⟩ := utClos_queuesA DK hbr hq
@@ -339,7 +339,7 @@ theorem utClos_specA (DK : DropOK st H R Cs s) (hbr : UtBrA H R D) {Z : XSetsA} 
     cases hp'
     rw [hy] at hy'
     have h0 : L.mem s (wa c 24#u64) ≠ 0#u64 := fun e0 => by
-      rw [optRefA, if_pos e0] at hy'
+      rw [optRefA, ite_eq_left e0] at hy'
       cases hy'
     have hcH : c ∈ H.scs := hC ▸ hc
     have eA : scTcbA c = wa c 24#u64 := by

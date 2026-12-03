@@ -38,7 +38,7 @@ theorem ut_reset_devA {s s2 : S} {a : A} {x p sb fi : U64} (hc : capA st s x = .
   unfold untyped.reset_untyped
   rw [ut_slot_capA hc, bind_ok]
   unfold untyped.as_untyped
-  simp only [bind_ok, if_neg hfi, ↓reduceIte, hset]
+  simp only [bind_ok, ite_eq_right hfi, ↓reduceIte, hset]
 
 theorem ut_reset_smallA {s s2 : S} {a : A} {x p sb fi n : U64} (hc : capA st s x = .Untyped p sb fi false)
     (hfi : fi ≠ 0#u64) (hsb : sb < untyped.RESET_CHUNK_BITS) (hn : (1#u64 <<< (sb &&& 63#u64) : Result U64) = ok n)
@@ -47,7 +47,7 @@ theorem ut_reset_smallA {s s2 : S} {a : A} {x p sb fi n : U64} (hc : capA st s x
   unfold untyped.reset_untyped
   rw [ut_slot_capA hc, bind_ok]
   unfold untyped.as_untyped
-  simp only [bind_ok, if_neg hfi, Bool.false_eq_true, ↓reduceIte, if_pos hsb, lift, hn, L.clear_free_eq, hset]
+  simp only [bind_ok, ite_eq_right hfi, Bool.false_eq_true, ↓reduceIte, ite_eq_left hsb, lift, hn, L.clear_free_eq, hset]
 
 theorem ut_reset_chunkedA {s : S} {a : A} {x p sb fi i i1 : U64} (hc : capA st s x = .Untyped p sb fi false)
     (hfi : fi ≠ 0#u64) (hsb : ¬ sb < untyped.RESET_CHUNK_BITS) (hi : (fi - 1#u64 : Result U64) = ok i)
@@ -57,7 +57,7 @@ theorem ut_reset_chunkedA {s : S} {a : A} {x p sb fi i i1 : U64} (hc : capA st s
   unfold untyped.reset_untyped
   rw [ut_slot_capA hc, bind_ok]
   unfold untyped.as_untyped
-  simp only [bind_ok, if_neg hfi, Bool.false_eq_true, ↓reduceIte, if_neg hsb, hi, h1, lift]
+  simp only [bind_ok, ite_eq_right hfi, Bool.false_eq_true, ↓reduceIte, ite_eq_right hsb, hi, h1, lift]
 
 /-- The state after one chunk: the chunk zeroed and the free index written. -/
 theorem ut_reset_stepA {s s2 : S} {a : A} {x p sb off : U64} {dev : Bool}

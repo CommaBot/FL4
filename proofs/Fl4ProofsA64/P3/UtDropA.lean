@@ -58,7 +58,7 @@ theorem dropHA_someA {H : Heap} {p : U64} {k : HKind} : dropHA D H p = some k �
 theorem detype_keptA (σ : Fl4SpecA64.State Unit) {q : Fl4SpecA64.ObjRef} (h : q ∉ D) :
     (Fl4SpecA64.detype D σ).kheap q = σ.kheap q := by
   show (if q ∈ D then none else σ.kheap q) = σ.kheap q
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 theorem detype_someA {σ : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {o} :
     (Fl4SpecA64.detype D σ).kheap q = some o ↔ q ∉ D ∧ σ.kheap q = some o := by
@@ -82,7 +82,7 @@ theorem dropHA_scsA (H : Heap) : (dropHA D H).scs = dropSetA D H.scs := by
 
 theorem dropHA_scBitsA (H : Heap) {c : U64} (h : specPtr c ∉ D) : (dropHA D H).scBits c = H.scBits c := by
   unfold Heap.scBits dropHA
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 theorem isSlot_dropA {th : TypedHeapA} {a : U64} (h : IsSlotA (dropThA D th) a) : IsSlotA th a := by
   obtain ⟨p, ⟨r, hr, hi⟩ | ⟨ht, hi⟩⟩ := h
@@ -270,14 +270,14 @@ theorem utDrop_schedRelA {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId �
   time := h.time
   aff := fun t ht => by
     show (if specPtr t ∈ D then none else m.tcbAffinity (specPtr t)) = _
-    rw [if_neg ht.2]
+    rw [ite_eq_right ht.2]
     exact h.aff t ht.1
   affT := fun p c hp => by
     change (if p ∈ D then none else m.tcbAffinity p) = some c at hp
     by_cases hk : p ∈ D
-    · rw [if_pos hk] at hp
+    · rw [ite_eq_left hk] at hp
       cases hp
-    rw [if_neg hk] at hp
+    rw [ite_eq_right hk] at hp
     obtain ⟨t, ht, e⟩ := h.affT p c hp
     exact ⟨t, ⟨ht, e ▸ hk⟩, e⟩
   tcb := fun t ht => by
@@ -583,14 +583,14 @@ theorem utDrop_schedNoStA {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId 
   time := h.time
   aff := fun t ht => by
     show (if specPtr t ∈ D then none else m.tcbAffinity (specPtr t)) = _
-    rw [if_neg ht.2]
+    rw [ite_eq_right ht.2]
     exact h.aff t ht.1
   affT := fun p c hp => by
     change (if p ∈ D then none else m.tcbAffinity p) = some c at hp
     by_cases hk : p ∈ D
-    · rw [if_pos hk] at hp
+    · rw [ite_eq_left hk] at hp
       cases hp
-    rw [if_neg hk] at hp
+    rw [ite_eq_right hk] at hp
     obtain ⟨t, ht, e⟩ := h.affT p c hp
     exact ⟨t, ⟨ht, e ▸ hk⟩, e⟩
   tcb := fun t ht => by
@@ -668,7 +668,7 @@ theorem utDrop_epStateA {T E R : Set U64} {Bf Bf' : Set (U64 × Fl4SpecA64.Word)
     obtain ⟨h1, h2⟩ := ho.recv e r sd hs
     have h3 : (mem (stA t)).val = 3 := by rw [ho.st, hs]; rfl
     refine ⟨h1, fun hn => ⟨h2 hn, hr t ht.1 ht.2 h3 (fun h0 => hn ?_)⟩⟩
-    rw [← h1, optRef, if_pos h0]
+    rw [← h1, optRef, ite_eq_left h0]
   buf := fun bp hbp => h.buf bp (hBf hbp)
 
 /-- `NtfnStateRel`. Closure: a TCB that is not inactive (`hlive`, so every waiter) and a retained notification's
@@ -787,6 +787,7 @@ theorem utDrop_ipcPlaceA {th : TypedHeapA} {N E R : Set U64} {Bf : Set (U64 × F
     obtain ⟨p, len, h1, h2, h3⟩ := h.buffer b ⟨bp, hbp.1, rest⟩
     exact ⟨p, len, dropThA_someA.2 ⟨hbuf b ⟨bp, hbp, rest⟩ p len h1 h2 h3, h1⟩, h2, h3⟩
 
+set_option linter.unusedSectionVars false in
 /-- `BufCover`. `hw`: a retained thread's IPC buffer is retained. -/
 theorem utDrop_bufCoverA {T : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {s : S} {σ : Fl4SpecA64.State Unit}
     (h : BufCover st T Bf s σ)
@@ -816,9 +817,9 @@ theorem utDrop_sinvA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : 
       affinity_lt := fun t c ht => by
         change (if t ∈ D then none else m.tcbAffinity t) = some c at ht
         by_cases hk : t ∈ D
-        · rw [if_pos hk] at ht
+        · rw [ite_eq_left hk] at ht
           cases ht
-        · rw [if_neg hk] at ht
+        · rw [ite_eq_right hk] at ht
           exact h.mc.affinity_lt t c ht }
   view := h.view
   curTcb := by
@@ -955,10 +956,10 @@ theorem utDrop_deviceA {Z : XSetsA} {H : Heap} {OS : Set U64} {σ : Fl4SpecA64.S
     intro β f h
     funext p
     by_cases hd : specPtr p ∈ D
-    · rw [if_pos hd]
+    · rw [ite_eq_left hd]
       by_contra hne
       exact h p (Ne.symm hne) hd
-    · rw [if_neg hd]
+    · rw [ite_eq_right hd]
   refine ⟨?_, fn H hH, set OS hOS, ?_, ?_⟩
   · have e1 : dropThA D Z.th = Z.th := fn Z.th hth
     have eT := set Z.T fun p h => hsets p (Or.inl h)
@@ -974,15 +975,15 @@ theorem utDrop_deviceA {Z : XSetsA} {H : Heap} {OS : Set U64} {σ : Fl4SpecA64.S
   · have : (fun x => if x ∈ D then none else σ.kheap x) = σ.kheap := by
       funext q
       by_cases hd : q ∈ D
-      · rw [if_pos hd, hk q hd]
-      · rw [if_neg hd]
+      · rw [ite_eq_left hd, hk q hd]
+      · rw [ite_eq_right hd]
     unfold Fl4SpecA64.detype
     rw [this]
   · have : (fun p => if p ∈ D then none else m.tcbAffinity p) = m.tcbAffinity := by
       funext q
       by_cases hd : q ∈ D
-      · rw [if_pos hd, ha q hd]
-      · rw [if_neg hd]
+      · rw [ite_eq_left hd, ha q hd]
+      · rw [ite_eq_right hd]
     unfold dropMA
     rw [this]
 

@@ -163,6 +163,7 @@ theorem utFr_replyA {C : Set U64} {scRef : U64 → ObjRef} {stack : U64 → List
     fun a ha => Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hr, ha⟩)))
   exact ⟨ut_rd_keepA hw hW (hal r hr).1 (k _ (Or.inl rfl)), ut_rd_keepA hw hW (hal r hr).2 (k _ (Or.inr rfl))⟩
 
+set_option linter.unusedSectionVars false in
 /-- A TCB word of `UtRdA`'s last disjunct is kept. -/
 theorem ut_rd_tcbA {t a : U64} (ht : t ∈ Z.T) (hal : Aligned a)
     (ha : a = mcpA t ∨ a = yieldA t ∨ a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 ∨ a = wa t 3512#u64 ∨
@@ -249,7 +250,7 @@ theorem utFi_deadA (hx : x ∈ OS) {q : U64} : DeadA st OS s' q ↔ DeadA st OS 
   · rw [(k u hu).1] at hp
     rw [(k u hu).2 hp]; exact h u hu hp
 
-theorem utFi_utBlkA (hx : x ∈ OS) (h : UtBlk39A st OS s) : UtBlk39A st OS s' := fun u hu q c fi e hc => by
+theorem utFi_utBlkA (_ : x ∈ OS) (h : UtBlk39A st OS s) : UtBlk39A st OS s' := fun u hu q c fi e hc => by
   obtain ⟨fi0, h0, -, -⟩ := F.ut hu hc
   exact h u hu q c fi0 e h0
 

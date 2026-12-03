@@ -33,7 +33,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 theorem ut_wr_writesA {s0 s : S} {W : U64 → Prop} (h : WritesIn st s0 s W) (p v : U64) (hp : Aligned p) (hW : W p) :
     WritesIn st s0 (L.wr s p v) W :=
   ⟨by rw [L.ksb_wr, h.1], by rw [L.cpu_wr, h.2.1], fun b hb hnb => by
-    rw [L.mem_wr s p v b hp hb, if_neg (fun e => hnb (by rw [← e]; exact hW)), h.2.2 b hb hnb]⟩
+    rw [L.mem_wr s p v b hp hb, ite_eq_right (fun e => hnb (by rw [← e]; exact hW)), h.2.2 b hb hnb]⟩
 
 theorem ut_tcbWordA {t c : U64} (ht : TcbAddr t) (hc : c.val < 4096) : (wa t c).val = t.val + c.val := by
   have := ht.fits
@@ -80,7 +80,7 @@ theorem ut_initContextA (s : S) (t : U64) (ht : TcbAddr t) :
     simp only at hi hw hm ⊢
     unfold regs.init_context_loop.body
     by_cases hit : i < layout.reg.COUNT
-    · rw [if_pos hit]
+    · rw [ite_eq_left hit]
       have hit' : i.val < 37 := by have : i.val < layout.reg.COUNT.val := hit; omega
       obtain ⟨i1, h1e, h1v⟩ := spec_exists_dut (U64.add_spec (x := i) (y := 1#u64) (by scalar_tac))
       have h1 : i1.val = i.val + 1 := by simpa using h1v
@@ -91,10 +91,10 @@ theorem ut_initContextA (s : S) (t : U64) (ht : TcbAddr t) :
       show L.mem (L.wr s2 (regA t i) 0#u64) (regA t j) = 0#u64
       rw [hrd s2 i j _ hit' (by omega)]
       by_cases h : i.val = j.val
-      · rw [if_pos h]
-      · rw [if_neg h]
+      · rw [ite_eq_left h]
+      · rw [ite_eq_right h]
         exact hm j (by omega)
-    · rw [if_neg hit, WP.spec_ok]
+    · rw [ite_eq_right hit, WP.spec_ok]
       have : i.val = 37 := by have : ¬ i.val < layout.reg.COUNT.val := hit; omega
       exact ⟨hw, fun j hj => hm j (by omega)⟩
   obtain ⟨s1, e1, hw1, hm1⟩ := spec_exists_dut hloop
@@ -105,8 +105,8 @@ theorem ut_initContextA (s : S) (t : U64) (ht : TcbAddr t) :
   refine ⟨ut_wr_writesA hw1 _ _ (hal _ (by omega)) ⟨_, by omega, rfl⟩, fun j hj => ?_⟩
   rw [hrd s1 _ j _ (by omega) hj, h33, hm1 j hj, hp]
   by_cases h : j.val = 33
-  · rw [if_pos h.symm, if_pos h]
-  · rw [if_neg (Ne.symm h), if_neg h]
+  · rw [ite_eq_left h.symm, ite_eq_left h]
+  · rw [ite_eq_right (Ne.symm h), ite_eq_right h]
 
 /-- **`set_child_name` writes only the child's name words** (module docstring). -/
 theorem ut_childNameA (s : S) (child parent : U64) (ht : TcbAddr child) :
@@ -114,7 +114,7 @@ theorem ut_childNameA (s : S) (child parent : U64) (ht : TcbAddr child) :
       WritesIn st s s' (fun b => ∃ w : U64, w.val < 8 ∧ b = wa child ⟨BitVec.ofNat 64 (3600 + 8 * w.val)⟩) ⦄ := by
   have hS : Fl4ProofsA64.P0.StoreTotal st := L.total
   unfold objects.set_child_name
-  rw [if_pos (show fl4_abi.config.DEBUG_BUILD = true by simp [fl4_abi.config.DEBUG_BUILD])]
+  rw [ite_eq_left (show fl4_abi.config.DEBUG_BUILD = true by simp [fl4_abi.config.DEBUG_BUILD])]
   unfold obj.Tcb.is_null
   simp only [bind_ok]
   split
@@ -130,7 +130,7 @@ theorem ut_childNameA (s : S) (child parent : U64) (ht : TcbAddr child) :
   simp only at hw8 hw ⊢
   unfold objects.set_child_name_loop1.body
   by_cases hlt : w < 8#u64
-  · rw [if_pos hlt]
+  · rw [ite_eq_left hlt]
     have hlt' : w.val < 8 := hlt
     obtain ⟨v, ev, -⟩ := spec_exists_dut
       (Fl4ProofsA64.P0.objects.set_child_name_loop1_loop0.p0 st s2 parent len w 0#u64 0#u64 hS)
@@ -161,7 +161,7 @@ theorem ut_childNameA (s : S) (child parent : U64) (ht : TcbAddr child) :
     rw [hna, hadr, L.write_eq, bind_ok, h1e, bind_ok, WP.spec_ok]
     exact ⟨⟨show w1.val ≤ 8 by omega, ut_wr_writesA hw _ _ halw ⟨w, hlt', rfl⟩⟩,
       show 8 - w1.val < 8 - w.val by omega⟩
-  · rw [if_neg hlt, WP.spec_ok]
+  · rw [ite_eq_right hlt, WP.spec_ok]
     exact hw
 
 /-- The words of the new TCB at `t` that `create_object` writes: registers, domain, name, debug-list links. -/
@@ -266,7 +266,7 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
     exact ut_wr_writesA W1 _ _ (hal _ (by decide) (by decide)) (Or.inr (Or.inl rfl))
   have r2 : ∀ i : U64, i.val < 37 → L.mem s2 (regA t i) = L.mem s1 (regA t i) := by
     intro i hi
-    rw [hs2, L.mem_wr s1 _ d _ (hal _ (by decide) (by decide)) (hregal i hi), if_neg]
+    rw [hs2, L.mem_wr s1 _ d _ (hal _ (by decide) (by decide)) (hregal i hi), ite_eq_right]
     intro h
     have := congrArg UScalar.val h
     rw [ut_tcbWordA ht (by decide), regA_val ht hi] at this
@@ -328,8 +328,8 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
       have := congrArg UScalar.val h
       rw [ut_tcbWordA ht hc, regA_val ht hi] at this
       omega
-    rw [hs5, L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) (hregal i hi), if_neg (hne _ (by decide) (by decide)),
-      L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) (hregal i hi), if_neg (hne _ (by decide) (by decide)),
+    rw [hs5, L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) (hregal i hi), ite_eq_right (hne _ (by decide) (by decide)),
+      L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) (hregal i hi), ite_eq_right (hne _ (by decide) (by decide)),
       r3 i hi]
   -- the final state: the old head's back link, then the head
   obtain ⟨s6, hs6⟩ : ∃ x, x = (if hd = 0#u64 then s5 else L.wr s5 (wa hd 3584#u64) t) := ⟨_, rfl⟩
@@ -339,7 +339,7 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
     rw [eaf, bind_ok, haf]
     simp only [lift, bind_ok, L.read_eq, haff3]
     rw [ut_node_baseA s s3 W3.1, hnb]
-    simp only [bind_ok, h88, L.read_eq, hhd3, hprev, hnext]
+    simp only [bind_ok, h88, hhd3, hprev, hnext]
     rw [← hs5]
     have hnb6 : obj.node_base st s6 0#u64 = ok nb := by
       rw [ut_node_baseA s s6, hnb]
@@ -348,20 +348,20 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
       · exact W5.1
       · rw [L.ksb_wr, W5.1]
     by_cases h0 : hd = 0#u64
-    · have e6 : s6 = s5 := by rw [hs6, if_pos h0]
-      rw [if_neg (by simp [h0])]
+    · have e6 : s6 = s5 := by rw [hs6, ite_eq_left h0]
+      rw [ite_eq_right (by simp [h0])]
       simp only [bind_ok, uncurry_apply_pair]
       rw [← e6, hnb6]
       simp only [bind_ok, L.write_eq, hs7]
-    · have e6 : s6 = L.wr s5 (wa hd 3584#u64) t := by rw [hs6, if_neg h0]
-      rw [if_pos (by simp [h0])]
+    · have e6 : s6 = L.wr s5 (wa hd 3584#u64) t := by rw [hs6, ite_eq_right h0]
+      rw [ite_eq_left (by simp [h0])]
       simp only [bind_ok, uncurry_apply_pair]
       rw [← e6, hnb6]
       simp only [bind_ok, L.write_eq, hs7]
   have ecr : objects.create_object st ar s a nt t us dev = ok (.Thread t, s7, a) := by
     obtain rfl : nt = 1#u64 := UScalar.eq_of_val_eq (by simp [hn])
     unfold objects.create_object
-    rw [if_pos (show (1#u64 : U64) = fl4_abi.consts.object.Tcb by simp [fl4_abi.consts.object.Tcb])]
+    rw [ite_eq_left (show (1#u64 : U64) = fl4_abi.consts.object.Tcb by simp [fl4_abi.consts.object.Tcb])]
     unfold objects.init_fpu debug.init_context
     rw [e1]
     simp only [bind_ok]
@@ -382,11 +382,11 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
     have hi : (regIdxA r).val < 37 := regIdxA_lt r
     have h7 : L.mem s7 (regA t (regIdxA r)) = L.mem s5 (regA t (regIdxA r)) := by
       have hin : utTcbInitA t (regA t (regIdxA r)) := Or.inl ⟨_, hi, rfl⟩
-      rw [hs7, L.mem_wr _ _ _ _ hN (hregal _ hi), if_neg (fun h => utTcbInit_inA ht hin (by rw [← h]; exact hNo)), hs6]
+      rw [hs7, L.mem_wr _ _ _ _ hN (hregal _ hi), ite_eq_right (fun h => utTcbInit_inA ht hin (by rw [← h]; exact hNo)), hs6]
       split
       · rfl
       · rename_i h0
-        rw [L.mem_wr _ _ _ _ (hH h0).1 (hregal _ hi), if_neg (fun h => utTcbInit_inA ht hin (by rw [← h]; exact (hH h0).2))]
+        rw [L.mem_wr _ _ _ _ (hH h0).1 (hregal _ hi), ite_eq_right (fun h => utTcbInit_inA ht hin (by rw [← h]; exact (hH h0).2))]
     rw [h7, r5 _ hi, r1 _ hi]
     have : (regIdxA r).val = 33 ↔ r = .spsrEl1 := by cases r <;> decide
     simp only [this]
@@ -399,15 +399,15 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
       rw [hD, ut_tcbWordA ht hc] at this
       omega
     have h7 : L.mem s7 (wa t 3432#u64) = L.mem s5 (wa t 3432#u64) := by
-      rw [hs7, L.mem_wr _ _ _ _ hN hDal, if_neg (fun h => utTcbInit_inA ht hDin (by rw [← h]; exact hNo)), hs6]
+      rw [hs7, L.mem_wr _ _ _ _ hN hDal, ite_eq_right (fun h => utTcbInit_inA ht hDin (by rw [← h]; exact hNo)), hs6]
       split
       · rfl
       · rename_i h0
         rw [L.mem_wr _ _ _ _ (hH h0).1 hDal,
-          if_neg (fun h => utTcbInit_inA ht hDin (by rw [← h]; exact (hH h0).2))]
+          ite_eq_right (fun h => utTcbInit_inA ht hDin (by rw [← h]; exact (hH h0).2))]
     have h5 : L.mem s5 (wa t 3432#u64) = L.mem s3 (wa t 3432#u64) := by
-      rw [hs5, L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) hDal, if_neg (hne _ (by decide) (by decide)),
-        L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) hDal, if_neg (hne _ (by decide) (by decide))]
+      rw [hs5, L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) hDal, ite_eq_right (hne _ (by decide) (by decide)),
+        L.mem_wr _ _ _ _ (hal _ (by decide) (by decide)) hDal, ite_eq_right (hne _ (by decide) (by decide))]
     have h3 : L.mem s3 (wa t 3432#u64) = L.mem s2 (wa t 3432#u64) := by
       refine w3.2.2 _ hDal ?_
       rintro ⟨w, hw, h⟩
@@ -415,7 +415,7 @@ theorem ut_createTcbA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (
         show (BitVec.ofNat 64 (3600 + 8 * w.val)).toNat = _
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       exact hne _ (by rw [hk]; omega) (by rw [hk]; omega) h.symm
-    rw [h7, h5, h3, hs2, L.mem_wr s1 _ d _ hDal hDal, if_pos rfl, hd8]
+    rw [h7, h5, h3, hs2, L.mem_wr s1 _ d _ hDal hDal, ite_eq_left rfl, hd8]
 
 /-- **A TCB retyped from zeroed memory matches `default_tcb`** (module docstring). -/
 theorem ut_createTcb_relA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U64) (dev : Bool) (hn : nt.val = 1)
@@ -485,7 +485,7 @@ theorem ut_createTcb_relA (ar : machine.Arch A) (s : S) (a : A) (nt t us nb : U6
         simp [layout.reg.BADGE, layout.reg.X0]
         rfl
       rw [this]
-    rw [this, hR, if_neg (by decide)]
+    rw [this, hR, ite_eq_right (by decide)]
   exact ⟨hc, ha, ut_tcbRelA R _ t d hst hR hprio hfault hbound, ut_tcbNtfnRelA _ t d hst hbadge hprio⟩
 
 end

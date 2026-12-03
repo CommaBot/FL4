@@ -36,7 +36,7 @@ private theorem ut_mapMx_store_exA (xs : List Word) (hal : ∀ p ∈ xs, p &&& m
     have hp : p &&& mask 3 = 0 := hal p (List.mem_cons_self ..)
     have hsw : ∃ ms1, ((), ms1) ∈ (storeWord p 0 ms).1 := by
       unfold storeWord NonDet.assert NonDet.modify
-      simp [hp, NonDet.bind, NonDet.pure, pure]
+      simp [hp]
       exact ⟨_, ⟨((), ms), Set.mem_singleton _, Set.mem_singleton _⟩⟩
     obtain ⟨ms1, hms1⟩ := hsw
     obtain ⟨ms2, hms2⟩ := ih (fun q hq => hal q (List.mem_cons_of_mem p hq)) ms1
@@ -142,7 +142,7 @@ theorem ut_reset_noop_memA {sl : CslotPtr} {σ : State Unit} {cap : Cap}
   refine mem_bindE_okD (mem_liftED hg) ?_
   refine mem_bindE_okD (mem_of_runD (run_returnOkD _ σ)) ?_
   refine mem_bindE_okD (mem_of_runD (run_returnOkD _ σ)) ?_
-  rw [if_pos h0]
+  rw [ite_eq_left h0]
   exact mem_of_runD (run_returnOkD _ σ)
 
 /-- Device, or below a chunk: clear (RAM only), set the free index to 0, `arch_post_reset_untyped`. -/
@@ -158,10 +158,10 @@ theorem ut_reset_small_memA {sl : CslotPtr} {σ σD σC σS σ' : State Unit} {d
   refine mem_bindE_okD (mem_liftED hg) ?_
   refine mem_bindE_okD (a := sz) (mem_of_runD (run_returnOkD _ σ)) ?_
   refine mem_bindE_okD (a := pu) (mem_of_runD (run_returnOkD _ σ)) ?_
-  rw [if_neg (show ¬ freeIndexOf (.untypedCap dev pu sz fi) = 0 from hfi)]
+  rw [ite_eq_right (show ¬ freeIndexOf (.untypedCap dev pu sz fi) = 0 from hfi)]
   refine mem_bindE_okD (mem_liftED hD) ?_
   refine mem_bindE_okD (a := dev) (mem_of_runD (run_returnOkD _ σD)) ?_
-  rw [if_pos hsm]
+  rw [ite_eq_left hsm]
   exact mem_bindE_okD (mem_liftED (mem_bind_ndD hC hS)) (mem_liftED hA)
 
 /-- The chunked reset that runs to the end. -/
@@ -178,10 +178,10 @@ theorem ut_reset_loop_okA {sl : CslotPtr} {σ σD σm σ' : State Unit} {pu : Wo
   refine mem_bindE_okD (mem_liftED hg) ?_
   refine mem_bindE_okD (a := sz) (mem_of_runD (run_returnOkD _ σ)) ?_
   refine mem_bindE_okD (a := pu) (mem_of_runD (run_returnOkD _ σ)) ?_
-  rw [if_neg (show ¬ freeIndexOf (.untypedCap false pu sz fi) = 0 from Nat.pos_iff_ne_zero.1 hfi)]
+  rw [ite_eq_right (show ¬ freeIndexOf (.untypedCap false pu sz fi) = 0 from Nat.pos_iff_ne_zero.1 hfi)]
   refine mem_bindE_okD (mem_liftED hD) ?_
   refine mem_bindE_okD (a := false) (mem_of_runD (run_returnOkD _ σD)) ?_
-  rw [if_neg (show ¬ (false = true ∨ sz < resetChunkBits) by simp; omega)]
+  rw [ite_eq_right (show ¬ (false = true ∨ sz < resetChunkBits) by simp; omega)]
   refine mem_bindE_okD (a := ()) (s' := σm) ?_ (mem_liftED hA)
   simp only [freeIndexOf]
   change (.ok (), σm) ∈ ((NonDetE.mapMEx (utChunkA false pu sz sl)
@@ -203,10 +203,10 @@ theorem ut_reset_loop_errA {sl : CslotPtr} {σ σD σm : State Unit} {pu : Word}
   refine mem_bindE_okD (mem_liftED hg) ?_
   refine mem_bindE_okD (a := sz) (mem_of_runD (run_returnOkD _ σ)) ?_
   refine mem_bindE_okD (a := pu) (mem_of_runD (run_returnOkD _ σ)) ?_
-  rw [if_neg (show ¬ freeIndexOf (.untypedCap false pu sz fi) = 0 from Nat.pos_iff_ne_zero.1 hfi)]
+  rw [ite_eq_right (show ¬ freeIndexOf (.untypedCap false pu sz fi) = 0 from Nat.pos_iff_ne_zero.1 hfi)]
   refine mem_bindE_okD (mem_liftED hD) ?_
   refine mem_bindE_okD (a := false) (mem_of_runD (run_returnOkD _ σD)) ?_
-  rw [if_neg (show ¬ (false = true ∨ sz < resetChunkBits) by simp; omega)]
+  rw [ite_eq_right (show ¬ (false = true ∨ sz < resetChunkBits) by simp; omega)]
   refine mem_bindE_errD ?_
   simp only [freeIndexOf]
   change (.error (), σm) ∈ ((NonDetE.mapMEx (utChunkA false pu sz sl)

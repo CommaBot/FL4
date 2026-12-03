@@ -139,7 +139,7 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
       unfold W7.R.ST.InWin
       rw [hv i hi]
       omega)
-    rw [L.mem_wr s2 _ v b (by show _ % 8 = 0; rw [hv i hi]; omega) hb, if_neg hne, k3 b hb hnb]
+    rw [L.mem_wr s2 _ v b (by show _ % 8 = 0; rw [hv i hi]; omega) hb, ite_eq_right hne, k3 b hb hnb]
   have h511 : vspace.HIGH_L0_INDEX.val = 511 := by simp [vspace.HIGH_L0_INDEX]
   have hloop : vspace.init_high_vspace_loop st ar s a base 0#u64 ⦃ s' => WritesIn st s s' (W7.R.ST.InWin base 4096) ∧
       ∀ j : U64, j.val < 512 → L.mem s' (peAF base j) = if j.val < 511 then k j else 0#u64 ⦄ := by
@@ -147,12 +147,12 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
     refine loop.spec_decr_nat (measure := fun x => 511 - x.2.val)
       (inv := fun x => x.2.val ≤ 511 ∧ WritesIn st s x.1 (W7.R.ST.InWin base 4096) ∧
         ∀ j : U64, j.val < 512 → L.mem x.1 (peAF base j) = if j.val < x.2.val then k j else 0#u64) _ _ _ ?_
-      ⟨by simp, WritesIn.refl _ _, fun j hj => by rw [hz j hj, if_neg (by simp)]⟩
+      ⟨by simp, WritesIn.refl _ _, fun j hj => by rw [hz j hj, ite_eq_right (by simp)]⟩
     rintro ⟨s2, i⟩ ⟨hi, hw, hm⟩
     simp only at hi hw hm ⊢
     unfold vspace.init_high_vspace_loop.body
     by_cases hit : i < vspace.HIGH_L0_INDEX
-    · rw [if_pos hit]
+    · rw [ite_eq_left hit]
       have hit' : i.val < 511 := by have : i.val < vspace.HIGH_L0_INDEX.val := hit; omega
       rw [hK i hit', bind_ok]
       have hstep : ∃ s3, (if k i != 0#u64 then (do
@@ -162,14 +162,14 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
           else ok s2) = ok s3 ∧ WritesIn st s s3 (W7.R.ST.InWin base 4096) ∧
           ∀ j : U64, j.val < 512 → L.mem s3 (peAF base j) = if j.val < i.val + 1 then k j else 0#u64 := by
         by_cases he : k i = 0#u64
-        · refine ⟨s2, if_neg (by simp [he]), hw, fun j hj => ?_⟩
+        · refine ⟨s2, ite_eq_right (by simp [he]), hw, fun j hj => ?_⟩
           rw [hm j hj]
           by_cases hji : j.val = i.val
           · obtain rfl : j = i := UScalar.eq_of_val_eq hji
-            rw [if_neg (by omega), if_pos (by omega), he]
+            rw [ite_eq_right (by omega), ite_eq_left (by omega), he]
           · by_cases h : j.val < i.val
-            · rw [if_pos h, if_pos (by omega)]
-            · rw [if_neg h, if_neg (by omega)]
+            · rw [ite_eq_left h, ite_eq_left (by omega)]
+            · rw [ite_eq_right h, ite_eq_right (by omega)]
         · obtain ⟨i1, h1e, h1v⟩ := spec_exists_dut (U64.mul_spec (x := i) (y := 8#u64) (by scalar_tac))
           have h1 : i1.val = i.val * 8 := by simpa using h1v
           have hadr : core.num.U64.wrapping_add base i1 = peAF base i := by
@@ -177,17 +177,17 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
             rw [hv i (by omega), wa_valP, h1, Nat.mod_eq_of_lt (by omega)]
             omega
           refine ⟨L.wr s2 (peAF base i) (k i), ?_, hW _ _ _ (by omega) hw, fun j hj => ?_⟩
-          · rw [if_pos (by simp [he]), h1e, bind_ok]
+          · rw [ite_eq_left (by simp [he]), h1e, bind_ok]
             simp only [lift, bind_ok]
             rw [hadr, L.write_eq]
           · rw [hrd s2 i j (k i) (by omega) hj, hm j hj]
             by_cases hji : i.val = j.val
             · obtain rfl : i = j := UScalar.eq_of_val_eq hji
-              rw [if_pos rfl, if_pos (by omega)]
-            · rw [if_neg hji]
+              rw [ite_eq_left rfl, ite_eq_left (by omega)]
+            · rw [ite_eq_right hji]
               by_cases h : j.val < i.val
-              · rw [if_pos h, if_pos (by omega)]
-              · rw [if_neg h, if_neg (by omega)]
+              · rw [ite_eq_left h, ite_eq_left (by omega)]
+              · rw [ite_eq_right h, ite_eq_right (by omega)]
       obtain ⟨s3, e3, hw3, hm3⟩ := hstep
       obtain ⟨i5, h5e, h5v⟩ := spec_exists_dut (U64.add_spec (x := i) (y := 1#u64) (by scalar_tac))
       have h5 : i5.val = i.val + 1 := by simpa using h5v
@@ -196,7 +196,7 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
       show L.mem s3 (peAF base j) = if j.val < i5.val then k j else 0#u64
       rw [h5]
       exact hm3 j hj
-    · rw [if_neg hit, WP.spec_ok]
+    · rw [ite_eq_right hit, WP.spec_ok]
       have : i.val = 511 := by have : ¬ i.val < vspace.HIGH_L0_INDEX.val := hit; omega
       exact ⟨hw, fun j hj => by rw [hm j hj, this]⟩
   obtain ⟨s1, e1, hw1, hm1⟩ := spec_exists_dut hloop
@@ -226,7 +226,7 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
       fl4_abi.consts.object.Notification, fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped,
       fl4_abi.consts.object.SchedContext, fl4_abi.consts.object.Reply, fl4_abi.consts.object.ArmPageTable,
       fl4_abi.consts.object.ArmVSpace, fl4_abi.consts.object.ArmVcpu, fl4_abi.consts.object.ArmStage2VSpace,
-      fl4_abi.consts.object.ArmHighVSpace, ↓reduceIte, ite_true, ite_false]
+      fl4_abi.consts.object.ArmHighVSpace, ↓reduceIte]
     rw [einit]
     simp only [bind_ok, uncurry_apply_pair]
   rw [ecr, WP.spec_ok]
@@ -234,10 +234,10 @@ theorem ut_highVSpaceA (ar : machine.Arch A) (s : S) (a : A) (nt base us : U64) 
   have hlo : ∀ j : U64, j.val < 511 →
       L.mem (L.wr s1 (peAF base 511#u64) (utHighDescA (wa base 4096#u64))) (peAF base j) = k j := by
     intro j hj
-    rw [hrd s1 511#u64 j _ (by omega) (by omega), if_neg (by omega), hm1 j (by omega), if_pos hj]
+    rw [hrd s1 511#u64 j _ (by omega) (by omega), ite_eq_right (by omega), hm1 j (by omega), ite_eq_left hj]
   have htop : L.mem (L.wr s1 (peAF base 511#u64) (utHighDescA (wa base 4096#u64))) (peAF base 511#u64) =
       utHighDescA (wa base 4096#u64) := by
-    rw [hrd s1 511#u64 511#u64 _ (by omega) (by omega), if_pos rfl]
+    rw [hrd s1 511#u64 511#u64 _ (by omega) (by omega), ite_eq_left rfl]
   have hhi : ∀ i : U64, i.val < 512 →
       L.mem (L.wr s1 (peAF base 511#u64) (utHighDescA (wa base 4096#u64))) (peAF (wa base 4096#u64) i) = 0#u64 := by
     intro j hj

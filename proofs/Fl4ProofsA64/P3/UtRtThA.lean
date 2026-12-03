@@ -44,10 +44,10 @@ theorem utRtTh_splitA {p : U64} {k : ObjKindA} (h : utRtThA th dev nt us aligned
   · exact Or.inl ⟨c, h⟩
 
 theorem utRtTh_oldA {p : U64} (h : ¬ UtNewA dev nt us aligned win p) :
-    utRtThA th dev nt us aligned win p = th p := if_neg h
+    utRtThA th dev nt us aligned win p = th p := ite_eq_right h
 
 theorem utRtTh_newA {p : U64} (h : UtNewA dev nt us aligned win p) :
-    utRtThA th dev nt us aligned win p = some (utKindA nt us) := if_pos h
+    utRtThA th dev nt us aligned win p = some (utKindA nt us) := ite_eq_left h
 
 theorem utRtTh_growA (hfree : ∀ p, UtNewA dev nt us aligned win p → th p = none) {p : U64} {k : ObjKindA}
     (h : th p = some k) : utRtThA th dev nt us aligned win p = some k := by
@@ -88,7 +88,7 @@ theorem utRtTh_ipcA {p : U64} (c : UtNewA dev nt us aligned win p) :
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> simp [utKindA, zA, h]
 
 /-- A new object's size is `2 ^ zA`. -/
-theorem utKind_sizeA (hn : nt.val < 15) (h0 : nt.val ≠ 0) (hus : us.val < 64) :
+theorem utKind_sizeA (hn : nt.val < 15) (_ : nt.val ≠ 0) (hus : us.val < 64) :
     (utKindA nt us).size = 2 ^ (zA nt.val us).val := by
   unfold utKindA
   split_ifs with h1 h4

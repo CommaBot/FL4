@@ -42,7 +42,7 @@ theorem ut_tcbRelA (R : Set U64) (m : U64 → U64) (t : U64) (d : Fl4SpecA64.Dom
       prio := by rw [hprio]; rfl
       fault0 := ⟨fun _ => rfl, fun _ => hfault⟩
       faultT := ⟨fun h => ?_, fun ⟨_, h⟩ => by cases h⟩
-      bound := by rw [optRef, if_pos hbound]; rfl
+      bound := by rw [optRef, ite_eq_left hbound]; rfl
       faultR := hfault }
   · change (m (regA t (regIdxA r))).bv = Fl4SpecA64.defaultArchTcb.tcbContext.userRegs r
     rw [hregs r, ut_newContextA]
@@ -61,7 +61,7 @@ theorem ut_tcbNtfnRelA (m : U64 → U64) (t : U64) (d : Fl4SpecA64.Domain) (hst 
   show (0#u64 : U64).bv = badgeOf (Fl4SpecA64.defaultTcb d)
   unfold badgeOf
   change _ = Fl4SpecA64.defaultArchTcb.tcbContext.userRegs Fl4SpecA64.badge_register
-  rw [ut_newContextA, if_neg (by decide)]
+  rw [ut_newContextA, ite_eq_right (by decide)]
   rfl
 
 /-- **`JStage3A.scSize` for a retyped SC** (Architect 00:17Z): `default_object`'s size is `us - 7`, within the new heap

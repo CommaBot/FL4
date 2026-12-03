@@ -64,7 +64,7 @@ theorem utRt_capValid_newA (hn : nt.val < 15) (hram : nt.val = 1 ∨ nt.val = 4 
   generalize hb : bjA aligned (zA nt.val us) j = b at new ⊢
   by_cases h1 : nt.val = 1
   · have e := new (Or.inl h1)
-    simp only [utKindA, h1, if_pos] at e
+    simp only [utKindA, h1, ite_eq_left] at e
     rw [h1]
     simpa [newCapA, CapValidA] using e
   by_cases h4 : nt.val = 4
@@ -76,8 +76,7 @@ theorem utRt_capValid_newA (hn : nt.val < 15) (hram : nt.val = 1 ∨ nt.val = 4 
   generalize nt.val = n at hn h1 h4 ⊢
   interval_cases n <;> first
     | omega
-    | (simp [newCapA, CapValidA]; done)
-    | exact trivial
+    | (simp [newCapA, CapValidA])
 
 /-- A new CNode's slot word offsets are inside its window. -/
 private theorem ut_slot_valA {b : U64} {idx : List Bool} {r : Nat} (hl : idx.length = r) (hr : r ≤ 47)
@@ -118,7 +117,7 @@ theorem utRt_stateRelA {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (h
       (utRetStA t dev us.val (fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) len us.val t) σ).kheap (specPtr p) =
         σ.kheap (specPtr p) := by
     intro p k hp
-    rw [utRetSt_kheapA, if_neg]
+    rw [utRetSt_kheapA, ite_eq_right]
     rw [utRet_addrs_memA htt hus]
     rintro ⟨j, hj, e⟩
     rw [ut_specPtr_injA e, hfree j hj] at hp
@@ -127,7 +126,7 @@ theorem utRt_stateRelA {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (h
       (utRetStA t dev us.val (fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) len us.val t) σ).kheap
         (specPtr (bjA aligned (zA nt.val us) j)) = some (defaultObject t dev us.val σ.curDomain) := by
     intro j hj
-    rw [utRetSt_kheapA, if_pos ((utRet_addrs_memA htt hus).2 ⟨j, hj, rfl⟩)]
+    rw [utRetSt_kheapA, ite_eq_left ((utRet_addrs_memA htt hus).2 ⟨j, hj, rfl⟩)]
   -- an old slot relation is kept
   have slot : ∀ y, IsSlotA th y → ∀ oc, SlotRelA mem y oc → SlotRelA mem' y oc := by
     intro y hy oc ⟨ac, e, hr⟩

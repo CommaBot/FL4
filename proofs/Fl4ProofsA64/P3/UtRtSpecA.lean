@@ -39,7 +39,7 @@ private theorem ut_foldr_updA {α β : Type} [DecidableEq α] (v : β) (kh : α 
   | cons a l ih =>
     simp only [List.foldr_cons, List.mem_cons]
     by_cases h : q = a
-    · subst h; rw [Function.update_self, if_pos (Or.inl rfl)]
+    · subst h; rw [Function.update_self, ite_eq_left (Or.inl rfl)]
     · rw [Function.update_of_ne h, ih]
       simp [h]
 
@@ -100,7 +100,7 @@ theorem ut_specPtr_injA {a b : U64} (h : specPtr a = specPtr b) : a = b := by
   rwa [fl4Ptr_specPtr, fl4Ptr_specPtr] at this
 
 /-- No new base is the idle-SC anchor: `IdleAnchorOffA` keeps its page off every untyped. -/
-theorem utRet_anchorA {S : Type} {st : machine.Store S} [L : LawfulStore st] {OS1 : Set U64} {s1 : S}
+theorem utRet_anchorA {S : Type} {st : machine.Store S} [LawfulStore st] {OS1 : Set U64} {s1 : S}
     (ha : IdleAnchorOffA (st := st) OS1 s1) {slot p sb fi1 b : U64} {dev : Bool} (hs : slot ∈ OS1)
     (hc : capA st s1 slot = .Untyped p sb fi1 dev) (h1 : p.val ≤ b.val) (h2 : b.val < p.val + 2 ^ sb.val) :
     specPtr b ≠ idleScPtr := fun e => by
@@ -137,7 +137,7 @@ theorem utRetSpec_scA {nt us aligned : U64} {t : ApiObjectType} (h : objTypeOfA 
         some (.schedContext defaultSchedContext (us.val - minSchedContextBits))) := by
   intro σ'
   refine ⟨fun c hc => ?_, fun h5 j hj => ?_⟩
-  · rw [utRetSt_kheapA, if_neg]
+  · rw [utRetSt_kheapA, ite_eq_right]
     rw [utRet_addrs_memA h hus]
     rintro ⟨j, hj, e⟩
     unfold scNameA at e
@@ -148,9 +148,9 @@ theorem utRetSpec_scA {nt us aligned : U64} {t : ApiObjectType} (h : objTypeOfA 
       rw [ec, hfree j hj] at hz
       cases hz
   · have en : scNameA m (bjA aligned (zA nt.val us) j) = specPtr (bjA aligned (zA nt.val us) j) :=
-      if_neg (hidle j hj)
+      ite_eq_right (hidle j hj)
     have et : t = .schedContextObject := (objTypeOfA_some h us.val).2.2.2.2.2.2 h5
-    rw [en, utRetSt_kheapA, if_pos ((utRet_addrs_memA h hus).2 ⟨j, hj, rfl⟩), et]
+    rw [en, utRetSt_kheapA, ite_eq_left ((utRet_addrs_memA h hus).2 ⟨j, hj, rfl⟩), et]
     rfl
 
 /-- **`DevFrDisjA`'s spec premise** (`utEnd_devFrDisjA`'s `hσ`): objects off the untyped's free part are kept. -/
@@ -162,7 +162,7 @@ theorem utRetSpec_dataPageA {nt us aligned p sb fi1 : U64} {t : ApiObjectType} (
       (utRetStA t dev us.val (fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) len us.val t) σ).kheap (specPtr q) =
         σ.kheap (specPtr q) := by
   intro q hq
-  rw [utRetSt_kheapA, if_neg]
+  rw [utRetSt_kheapA, ite_eq_right]
   rw [utRet_addrs_memA h hus]
   rintro ⟨j, hj, e⟩
   exact hq (ut_specPtr_injA e ▸ hin j hj)
