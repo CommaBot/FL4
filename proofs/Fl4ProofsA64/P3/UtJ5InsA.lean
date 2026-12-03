@@ -8,11 +8,15 @@ P3 (aarch64, A64-P3 Untyped, full-record post, part A): **one `cdt.insert_new_ca
   `insG src dest G` / `update par dest src`. The facts about the new cap against the old tree (`hsr_left`,
   `hdest_after`, `hdest_ca`, the class facts) are hypotheses, discharged along the loop.
 
+* **`utJ5_irqInsA`**: the same insert keeps `IrqRunA` and `HandlersActiveA`: neither the source (an untyped) nor the
+  new cap is an IRQ handler.
+
 No named premise. New theorems only.
 -/
 import Fl4ProofsA64.P1.MdbInvInsA
 import Fl4ProofsA64.P1.MdbTreeL
 import Fl4ProofsA64.P1.MdbTreeK
+import Fl4ProofsA64.P1.MdbIrqInvA
 
 open Aeneas Aeneas.Std Result
 
@@ -155,6 +159,18 @@ theorem utJ5_insA {OS : Set U64} (hO : OSOK T Ω Sg OS) {G : List (List U64)} {p
           unfold fbA
           rw [show (562949953421312#u64 : U64) = Fl4ProofsA64.P1.W7.R.ST.FB from rfl, fk a (inOS a am) ad] }
   exact C.inv
+
+/-- **`IrqRunA` / `HandlersActiveA` across one insert** of a cap that is no IRQ handler under a source that is none.
+`hks` / `hst`: the insert writes no IRQ-state word. -/
+theorem utJ5_irqInsA {G : List (List U64)} {s s' : S} (hR : IrqRunA st G s) (hH : HandlersActiveA st G s)
+    (hnd : G.flatten.Nodup) {src dest : U64} (hsrc : src ∈ G.flatten) (hdest : dest ∉ G.flatten)
+    (hk : ∀ y ∈ G.flatten, capA st s' y = capA st s y) (hs : ∀ i, capA st s src ≠ .IrqHandler i)
+    (hd : ∀ i, capA st s' dest ≠ .IrqHandler i) (hks : L.ksb s' = L.ksb s)
+    (hst : ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i)) :
+    IrqRunA st (insG src dest G) s' ∧ HandlersActiveA st (insG src dest G) s' :=
+  ⟨hR.ins hnd hsrc hdest (fun y hy i => by rw [hk y hy]) (fun i h => absurd h (hd i))
+      (fun i h => absurd h (hs i)),
+    hH.ins_derived hsrc (fun y hy i h => (hk y hy).symm.trans h) (fun i h => absurd h (hd i)) hks hst⟩
 
 end
 
