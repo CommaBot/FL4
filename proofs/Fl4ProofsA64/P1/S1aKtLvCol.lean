@@ -42,9 +42,10 @@ def KtHdrW (OS Kt : Set U64) (s : S) (b : U64) : Prop :=
     (∃ R ∈ HvRt st OS s, ∃ o : U64, o.val < 4088 ∧ o.val % 8 = 0 ∧ b = wa R o)
 
 variable (st) in
-/-- Every word of `F` holding a table descriptor at `s'` holds the same word at `s`. -/
+/-- Every word of `F` holding a table descriptor at `s'` held one at `s`, to the same table. -/
 def EdgeKeepOn (F : U64 → Prop) (s s' : S) : Prop :=
-  ∀ b, F b → (L.mem s' b &&& 3#u64) = 3#u64 → L.mem s' b = L.mem s b
+  ∀ b, F b → (L.mem s' b &&& 3#u64) = 3#u64 →
+    (L.mem s b &&& 3#u64) = 3#u64 ∧ kChild (L.mem s' b) = kChild (L.mem s b)
 
 variable (st) in
 /-- **The step relation keeping `S1aHiK`** (module docstring). -/
@@ -56,18 +57,29 @@ def S1aHiKeep (OS OS' Kt : Set U64) (s s' : S) : Prop :=
 theorem S1aHiK.keep {s s' : S} (h : S1aHiK st OS Kt KLv s) (k : S1aHiKeep st OS OS' Kt s s') :
     S1aHiK st OS' Kt KLv s' := by
   refine ⟨fun t ht hl o ho h8 e => ?_, fun y hy R m a c o ho h8 e => ?_⟩
-  · have w := k.1 _ (Or.inl ⟨t, ht, o, ho, h8, rfl⟩) e
-    rw [w] at e ⊢
-    exact h.kt t ht hl o ho h8 e
+  · obtain ⟨e0, w⟩ := k.1 _ (Or.inl ⟨t, ht, o, ho, h8, rfl⟩) e
+    rw [w]
+    exact h.kt t ht hl o ho h8 e0
   · obtain ⟨y0, hy0, m0, a0, c0⟩ := k.2 y hy R m a c
-    have w := k.1 _ (Or.inr ⟨R, ⟨y0, hy0, m0, a0, c0⟩, o, ho, h8, rfl⟩) e
-    rw [w] at e ⊢
-    exact h.hdr y0 hy0 R m0 a0 c0 o ho h8 e
+    obtain ⟨e0, w⟩ := k.1 _ (Or.inr ⟨R, ⟨y0, hy0, m0, a0, c0⟩, o, ho, h8, rfl⟩) e
+    rw [w]
+    exact h.hdr y0 hy0 R m0 a0 c0 o ho h8 e0
 
 theorem EdgeKeepOn.mono {F G : U64 → Prop} {s s' : S} (h : EdgeKeepOn st G s s') (sub : ∀ b, F b → G b) :
     EdgeKeepOn st F s s' := fun b hb e => h b (sub b hb) e
 
-theorem EdgeKeepOn.refl (F : U64 → Prop) (s : S) : EdgeKeepOn st F s s := fun _ _ _ => rfl
+theorem EdgeKeepOn.refl (F : U64 → Prop) (s : S) : EdgeKeepOn st F s s := fun _ _ e => ⟨e, rfl⟩
+
+theorem EdgeKeepOn.trans {F : U64 → Prop} {s1 s2 s3 : S} (h1 : EdgeKeepOn st F s1 s2) (h2 : EdgeKeepOn st F s2 s3) :
+    EdgeKeepOn st F s1 s3 := fun b hb e => by
+  obtain ⟨e2, c2⟩ := h2 b hb e
+  obtain ⟨e1, c1⟩ := h1 b hb e2
+  exact ⟨e1, c2.trans c1⟩
+
+/-- A word kept whenever it holds a descriptor keeps the descriptor. -/
+theorem EdgeKeepOn.ofKept {F : U64 → Prop} {s s' : S}
+    (h : ∀ b, F b → (L.mem s' b &&& 3#u64) = 3#u64 → L.mem s' b = L.mem s b) : EdgeKeepOn st F s s' :=
+  fun b hb e => by have w := h b hb e; rw [w] at e ⊢; exact ⟨e, rfl⟩
 
 /-- **The column's words are R2 footprint words.** -/
 theorem S1aR2.ktHdrW {s : S} (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) {b : U64}
@@ -80,7 +92,7 @@ theorem S1aR2.ktHdrW {s : S} (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s
 /-- **A `VsZ` step over R2's footprint keeps every descriptor of the column's words.** -/
 theorem EdgeKeepOn.ofVsZ {s s' : S} (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     (z : VsZ st (L.ksb s) Pt s s') : EdgeKeepOn st (KtHdrW st OS Kt s) s s' := by
-  intro b hb e
+  refine EdgeKeepOn.ofKept fun b hb e => ?_
   rcases z b (Or.inl (R.ktHdrW hb)) with k | k
   · exact k
   · rw [k] at e; exact absurd e (by decide)
