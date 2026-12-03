@@ -6,8 +6,9 @@ A64 P1's creation facts fix a new TCB's affinity (`DbgX`) and the words outside 
 (domain), 3664 and 3672 (VCPU) are `TcbInitK` words. This is the creation loop with those three words carried
 (`utRetype_frameA`'s skeleton: each insert writes slot words only).
 
-* **`utRetype_tcbWordsA`**: after a non-reset RAM Retype of TCBs from `CrtP`, the three words of every new TCB are
-  zero.
+* **`utRetype_tcbCarryA`**: after a non-reset RAM Retype of TCBs from `CrtP`, the three words of every new TCB are
+  zero and its registers are `init_context`'s (`UtRegsA`; later steps write slot words only).
+* **`utRetype_tcbWordsA`**: the zero words alone.
 
 Case hypotheses: the creation start (`CrtP`, `TreeA`), the window 4 KiB aligned (`align_up`), the global `CUR_DOMAIN` word zero, off the untyped's region,
 the old TCBs and the `OS` slots. No named premise. New theorems only.
@@ -33,9 +34,13 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 def UtTcbZW (st : machine.Store S) [L : LawfulStore st] (aligned z : U64) (len : Nat) (s : S) : Prop :=
   ∀ l, l < len → ∀ K : U64, K = 3432#u64 ∨ K = 3664#u64 ∨ K = 3672#u64 → L.mem s (wa (bjA aligned z l) K) = 0#u64
 
+/-- Every new TCB holds `init_context`'s registers. -/
+def UtTcbRegW (st : machine.Store S) [L : LawfulStore st] (aligned z : U64) (len : Nat) (s : S) : Prop :=
+  ∀ l, l < len → UtRegsA (L.mem s) (bjA aligned z l)
+
 set_option maxHeartbeats 4000000 in
-/-- **The domain and VCPU words of every new TCB are zero** (module docstring). -/
-theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U64} {s1 : S}
+/-- **The words of every new TCB**: domain and VCPU words zero, and the registers of `init_context`. -/
+theorem utRetype_tcbCarryA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U64} {s1 : S}
     {slot p sb fi1 : U64} {aligned nt us dest off win : U64}
     (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) {G : List (List U64)}
     {par : U64 → Option U64} (hT : TreeA st OS1 G par s1) (hn1 : nt.val = 1) (hal4 : aligned.val % 4096 = 0)
@@ -46,7 +51,7 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
     (hkso : ¬ InOS OS1 (wa (L.ksb s1) 8#u64))
     (hkT : ∀ y, H1 y = some .tcb → (L.ksb s1).val + 8 < y.val ∨ y.val + 4096 ≤ (L.ksb s1).val + 8) (a1 : A) :
     untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
-      UtTcbZW st aligned (zA nt.val us) win.val r.2.1 ⦄ := by
+      UtTcbZW st aligned (zA nt.val us) win.val r.2.1 ∧ UtTcbRegW st aligned (zA nt.val us) win.val r.2.1 ⦄ := by
   obtain ⟨-, hal, hfi, hA0, hAw, hinj, hcan, -⟩ := C.ar
   obtain ⟨hSA, -, hK1⟩ := C.stz
   obtain ⟨-, -, hV1, hUZ1, -⟩ := hSA
@@ -93,49 +98,65 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
     have : (8#u64 : U64).val = 8 := rfl
     rw [this]; exact Nat.mod_eq_of_lt (by omega)
   have kal : Aligned (wa (L.ksb s1) 8#u64) := by show _ % 8 = 0; rw [kv]; omega
-  -- a write of `OS` slot words keeps the carried words
-  have inOS : ∀ (l : Nat), l < win.val → ∀ K : U64, K = 3432#u64 ∨ K = 3664#u64 ∨ K = 3672#u64 →
-      Aligned (wa (bjA aligned (zA nt.val us) l) K) ∧ ¬ InOS OS1 (wa (bjA aligned (zA nt.val us) l) K) := by
-    intro l hl K hK
-    obtain ⟨e, k1, k2⟩ := hw3 l hl K hK
+  -- a write of `OS` slot words keeps the words of the new TCBs
+  have inW : ∀ (l : Nat), l < win.val → ∀ (w : U64) (k : Nat), w.val = aligned.val + l * 4096 + k → k < 4096 →
+      k % 8 = 0 → Aligned w ∧ ¬ InOS OS1 w := by
+    intro l hl w k e k1 k2
     refine ⟨by show _ % 8 = 0; rw [e]; omega, fun ⟨y, hy, g1, g2⟩ => ?_⟩
-    have cw := C.os.cw hy (k := wa (wa (bjA aligned (zA nt.val us) l) K) 0#u64)
     have := (hbj l hl).2
-    have nw : ¬ W7.CapW H1.tcbs H1.omega Sg (wa (bjA aligned (zA nt.val us) l) K) :=
+    have nw : ¬ W7.CapW H1.tcbs H1.omega Sg w :=
       in_free_not_capw C.heap hV1 C.src C.cap (by rw [e]; omega) (by rw [e]; omega)
     have f := C.os.fit y hy
     have al0 := C.os.al0 hy
     unfold Aligned at al0
-    have o : ((wa (bjA aligned (zA nt.val us) l) K).val - y.val) < 32 ∧
-        ((wa (bjA aligned (zA nt.val us) l) K).val - y.val) % 8 = 0 := by
+    have o : (w.val - y.val) < 32 ∧ (w.val - y.val) % 8 = 0 := by
       refine ⟨by omega, ?_⟩
       rw [e] at g1 ⊢
       omega
-    obtain ⟨d, hd⟩ : ∃ d : U64, d.val = (wa (bjA aligned (zA nt.val us) l) K).val - y.val :=
-      ⟨⟨BitVec.ofNat 64 ((wa (bjA aligned (zA nt.val us) l) K).val - y.val)⟩, by
+    obtain ⟨d, hd⟩ : ∃ d : U64, d.val = w.val - y.val :=
+      ⟨⟨BitVec.ofNat 64 (w.val - y.val)⟩, by
         show (BitVec.ofNat 64 _).toNat = _
         rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)⟩
-    have ey : wa y d = wa (bjA aligned (zA nt.val us) l) K := by
+    have ey : wa y d = w := by
       apply UScalar.eq_of_val_eq
       rw [wa_valP, hd]
       rw [Nat.mod_eq_of_lt (by omega)]
       omega
     exact nw (ey ▸ C.os.cw hy (k := d) (by rw [hd]; exact o.1) (by rw [hd]; exact o.2))
-  let V : S → Prop := fun s' => UtTcbZW st aligned (zA nt.val us) win.val s' ∧
-    L.mem s' (wa (L.ksb s1) 8#u64) = 0#u64
-  have keepOS : ∀ s s' : S, WritesIn st s s' (InOS OS1) → V s → V s' := by
-    intro s s' w h
-    refine ⟨fun l hl K hK => ?_, ?_⟩
+  have inOS : ∀ (l : Nat), l < win.val → ∀ K : U64, K = 3432#u64 ∨ K = 3664#u64 ∨ K = 3672#u64 →
+      Aligned (wa (bjA aligned (zA nt.val us) l) K) ∧ ¬ InOS OS1 (wa (bjA aligned (zA nt.val us) l) K) := by
+    intro l hl K hK
+    obtain ⟨e, k1, k2⟩ := hw3 l hl K hK
+    exact inW l hl _ _ e k1 k2
+  have rw_val : ∀ l, l < win.val → ∀ i : U64, i.val < 37 →
+      (Endp.regA (bjA aligned (zA nt.val us) l) i).val = aligned.val + l * 4096 + (256 + 8 * i.val) := by
+    intro l hl i hi
+    rw [Endp.regA_val (htcb l hl) hi, (hbj l hl).1]; omega
+  have regK : ∀ l, l < win.val → ∀ r : Fl4SpecA64.Register,
+      Aligned (Endp.regA (bjA aligned (zA nt.val us) l) (regIdxA r)) ∧
+        ¬ InOS OS1 (Endp.regA (bjA aligned (zA nt.val us) l) (regIdxA r)) ∧ (regIdxA r).val < 37 := by
+    intro l hl r
+    have hi : (regIdxA r).val < 37 := by cases r <;> simp [regIdxA]
+    obtain ⟨a1, a2⟩ := inW l hl _ _ (rw_val l hl _ hi) (by omega) (by omega)
+    exact ⟨a1, a2, hi⟩
+  let V : Nat → S → Prop := fun n s' => (UtTcbZW st aligned (zA nt.val us) win.val s' ∧
+    L.mem s' (wa (L.ksb s1) 8#u64) = 0#u64) ∧
+    ∀ l, l < n → l < win.val → UtRegsA (L.mem s') (bjA aligned (zA nt.val us) l)
+  have keepOS : ∀ (n : Nat) (s s' : S), WritesIn st s s' (InOS OS1) → V n s → V n s' := by
+    intro n s s' w h
+    refine ⟨⟨fun l hl K hK => ?_, ?_⟩, fun l hn hl r => ?_⟩
     · obtain ⟨a1, a2⟩ := inOS l hl K hK
-      rw [w.mem_eq a1 a2]; exact h.1 l hl K hK
-    · rw [w.mem_eq kal hkso]; exact h.2
+      rw [w.mem_eq a1 a2]; exact h.1.1 l hl K hK
+    · rw [w.mem_eq kal hkso]; exact h.1.2
+    · obtain ⟨a1, a2, -⟩ := regK l hl r
+      rw [w.mem_eq a1 a2]; exact h.2 l hn hl r
   refine WP.spec_mono (untyped.retype.genJK ar a1 C.cap nt us dest off win aligned false C.hn C.hz hfit
     (J := fun s' s'' i => UtLoopA st OS1 G par s' slot (djA dest off)
         (fun j => newCapA nt.val (bjA aligned (zA nt.val us) j) us false) s'' i ∧
-      ZTc st H1 s1 aligned (zA nt.val us) win.val s'' i ∧ V s'')
+      ZTc st H1 s1 aligned (zA nt.val us) win.val s'' i ∧ V i s'')
     (K := fun s' s'' i => UtLoopA st OS1 G par s' slot (djA dest off)
         (fun j => newCapA nt.val (bjA aligned (zA nt.val us) j) us false) s'' i ∧
-      ZTc st H1 s1 aligned (zA nt.val us) win.val s'' (i + 1) ∧ V s'')
+      ZTc st H1 s1 aligned (zA nt.val us) win.val s'' (i + 1) ∧ V (i + 1) s'')
     (fun _ _ s' a' j hj h => ?_) (fun s' h1 s'' i hi h => ?_) (fun s' h1 => ?_)) ?_
   · -- one object
     obtain ⟨hL, hZ, hVs⟩ := h
@@ -180,8 +201,8 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
     have head : L.mem s' (nwA st s1) ≠ 0#u64 →
         Aligned (wa (L.mem s' (nwA st s1)) 3584#u64) ∧
           utOffTcbA (bjA aligned (zA nt.val us) j) (wa (L.mem s' (nwA st s1)) 3584#u64) ∧
-          (∀ l, l < win.val → ∀ K : U64, K = 3432#u64 ∨ K = 3664#u64 ∨ K = 3672#u64 →
-            wa (bjA aligned (zA nt.val us) l) K ≠ wa (L.mem s' (nwA st s1)) 3584#u64) ∧
+          (∀ l, l < win.val → ∀ (w : U64) (k : Nat), w.val = aligned.val + l * 4096 + k → k < 4096 → k ≠ 3584 →
+            w ≠ wa (L.mem s' (nwA st s1)) 3584#u64) ∧
           wa (L.ksb s1) 8#u64 ≠ wa (L.mem s' (nwA st s1)) 3584#u64 := by
       intro h0
       rcases hhd with e | e | ⟨j', hj', e⟩
@@ -198,9 +219,8 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
         simp only [HKind.bits] at g
         have off : (wa h 3584#u64).val < p.val + fi1.val ∨ p.val + 2 ^ sb.val ≤ (wa h 3584#u64).val := by
           rw [e3]; rcases g with g | g <;> omega
-        refine ⟨by show _ % 8 = 0; rw [e3]; omega, offW _ off, fun l hl K hK heq => ?_, fun heq => ?_⟩
+        refine ⟨by show _ % 8 = 0; rw [e3]; omega, offW _ off, fun l hl w k ew k1 _ heq => ?_, fun heq => ?_⟩
         · have q := congrArg UScalar.val heq
-          obtain ⟨ew, k1, -⟩ := hw3 l hl K hK
           have := (hbj l hl).2.1
           have := (hbj l hl).2.2
           rw [ew] at q
@@ -214,11 +234,10 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
         have hjj : (j' + 1) * 4096 ≤ j * 4096 := Nat.mul_le_mul_right _ hj'
         rw [e]
         refine ⟨by show _ % 8 = 0; rw [e3]; omega, by unfold utOffTcbA; rw [e3, hv]; omega,
-          fun l hl K hK heq => ?_, fun heq => ?_⟩
+          fun l hl w k ew k1 k3 heq => ?_, fun heq => ?_⟩
         · have := congrArg UScalar.val heq
-          obtain ⟨ew, k1, -⟩ := hw3 l hl K hK
           rw [ew, e3] at this
-          rcases hK with rfl | rfl | rfl <;> simp at this <;> omega
+          omega
         · have := congrArg UScalar.val heq
           rw [kv, e3] at this
           have := (hbj j' (by omega)).2
@@ -229,13 +248,13 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
       (by rw [ek]; exact kal) (by rw [ek]; exact koff)
       (by rw [h88]; exact fun h0 => ⟨(head h0).1, (head h0).2.1⟩)
     refine WP.spec_mono (spec_andA P1s M) ?_
-    rintro r ⟨⟨hc, hk', hZ'⟩, -, -, hw, -, hdom⟩
+    rintro r ⟨⟨hc, hk', hZ'⟩, -, -, hw, hregs, hdom⟩
     refine ⟨hc, hL.keep C.os (fun l hl => C.dO l (by omega)) hk', hZ', ?_⟩
     rw [h88] at hw
     have nd := hnF slot C.src p sb fi1 C.cap
     have kk : L.mem r.2.1 (wa (L.ksb s1) 8#u64) = 0#u64 := by
       rw [hw.mem_eq kal ?_]
-      · exact hVs.2
+      · exact hVs.1.2
       rintro (hi | e | ⟨h0, e⟩)
       · exact utTcbInit_inA ht hi koff
       · have e' := congrArg UScalar.val e
@@ -247,7 +266,33 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
         rw [kv, nv] at e'
         omega
       · exact (head h0).2.2.2 e
-    refine ⟨fun l hl K hK => ?_, kk⟩
+    refine ⟨⟨fun l hl K hK => ?_, kk⟩, fun l hn hl r => ?_⟩
+    swap
+    · by_cases e : l = j
+      · subst e; exact hregs r
+      obtain ⟨wal, -, hi'⟩ := regK l hl r
+      have ew := rw_val l hl _ hi'
+      have lt : 256 + 8 * (regIdxA r).val < 4096 := by omega
+      have ni : ¬ utTcbInitA (bjA aligned (zA nt.val us) j) (Endp.regA (bjA aligned (zA nt.val us) l) (regIdxA r)) := by
+        refine fun hi => utTcbInit_inA ht hi ?_
+        unfold utOffTcbA
+        rw [ew, hv]
+        rcases Nat.lt_or_ge l j with g | g
+        · have : (l + 1) * 4096 ≤ j * 4096 := Nat.mul_le_mul_right _ g
+          omega
+        · have : (j + 1) * 4096 ≤ l * 4096 := Nat.mul_le_mul_right _ (by omega)
+          omega
+      rw [hw.mem_eq wal ?_]
+      · exact hVs.2 l (by omega) hl r
+      rintro (hi | e' | ⟨h0, e'⟩)
+      · exact ni hi
+      · have e'' := congrArg UScalar.val e'
+        rw [ew] at e''
+        have := (hbj l hl).2.1
+        have := (hbj l hl).2.2
+        have nd' : (nwA st s1).val < p.val + fi1.val ∨ p.val + 2 ^ sb.val ≤ (nwA st s1).val := nd
+        rcases nd' with g | g <;> omega
+      · exact (head h0).2.2.1 l hl _ _ ew lt (by omega) e'
     obtain ⟨ew, k1, k2⟩ := hw3 l hl K hK
     have wal := (inOS l hl K hK).1
     have notNode : wa (bjA aligned (zA nt.val us) l) K ≠ nwA st s1 := by
@@ -260,11 +305,11 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
       rcases nd' with g | g <;> omega
     have notHead : L.mem s' (nwA st s1) ≠ 0#u64 →
         wa (bjA aligned (zA nt.val us) l) K ≠ wa (L.mem s' (nwA st s1)) 3584#u64 := fun h0 =>
-      (head h0).2.2.1 l hl K hK
+      (head h0).2.2.1 l hl _ K.val ew k1 (by rcases hK with rfl | rfl | rfl <;> simp)
     by_cases hlj : l = j ∧ K = 3432#u64
     · obtain ⟨rfl, rfl⟩ := hlj
       rw [hdom, ek]
-      exact hVs.2
+      exact hVs.1.2
     · have ni : ¬ utTcbInitA (bjA aligned (zA nt.val us) j) (wa (bjA aligned (zA nt.val us) l) K) := by
         intro hi
         by_cases e : l = j
@@ -301,7 +346,7 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
           · have : (j + 1) * 4096 ≤ l * 4096 := Nat.mul_le_mul_right _ (by omega)
             omega
       rw [hw.mem_eq wal ?_]
-      · exact hVs.1 l hl K hK
+      · exact hVs.1.1 l hl K hK
       rintro (hi | e | ⟨h0, e⟩)
       · exact ni hi
       · exact notNode e
@@ -316,7 +361,7 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
           (C.dO i hi) (MdbLk.nxG C.os h.1.1 h.1.2.2.1) h.2.1)
         (utInsert_inOSA C.os C.src (C.dO i hi) hnx))) ?_
     rintro r ⟨hl, hz, hw⟩
-    exact ⟨hl, hz, keepOS _ _ hw h.2.2⟩
+    exact ⟨hl, hz, keepOS _ _ _ hw h.2.2⟩
   · -- the source rewritten
     obtain ⟨-, -, -, -, -, hW⟩ := h1.facts C.os C.src
     have L0 := h1.lk C.os C.src hM hs0
@@ -328,8 +373,8 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
       · rw [e, wv f (by simp)]; simp
       · rw [e]; omega
       · rw [e, wv f (by simp)]; simp
-    have V0 : V s1 := by
-      refine ⟨fun l hl K hK => ?_, hks0⟩
+    have V0 : V 0 s1 := by
+      refine ⟨⟨fun l hl K hK => ?_, hks0⟩, fun l hn => absurd hn (Nat.not_lt_zero l)⟩
       obtain ⟨ew, k1, -⟩ := hw3 l hl K hK
       have := (hbj l hl).2
       have := (hbj l hl).2.2
@@ -337,11 +382,29 @@ theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U
     refine ⟨⟨L0, by rw [utPA_zero]; exact hT.tree, hsG, fun _ _ _ => rfl,
       fun j hj => absurd hj (Nat.not_lt_zero j), fun y x => ?_, fun _ _ _ => rfl,
       fun j hj => absurd hj (Nat.not_lt_zero j)⟩,
-      ZTc.start C.heap C.os hV1 C.src C.cap hA0 hAw hnA C.nc hUZ1 C.hd hW, keepOS _ _ wS V0⟩
+      ZTc.start C.heap C.os hV1 C.src C.cap hA0 hAw hnA C.nc hUZ1 C.hd hW, keepOS _ _ _ wS V0⟩
     rw [utPA_zero]
     exact ⟨Or.inl, fun h => h.elim id fun ⟨j, hj, _⟩ => absurd hj (Nat.not_lt_zero j)⟩
   rintro r ⟨-, s', -, -, -, hV⟩
-  exact hV.1
+  exact ⟨hV.1.1, fun l hl => hV.2 l hl hl⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **The domain and VCPU words of every new TCB are zero** (module docstring). -/
+theorem utRetype_tcbWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U64} {s1 : S}
+    {slot p sb fi1 : U64} {aligned nt us dest off win : U64}
+    (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) {G : List (List U64)}
+    {par : U64 → Option U64} (hT : TreeA st OS1 G par s1) (hn1 : nt.val = 1) (hal4 : aligned.val % 4096 = 0)
+    (hb0 : 0 < aligned.val)
+    (hks0 : L.mem s1 (wa (L.ksb s1) 8#u64) = 0#u64)
+    (hks8 : (L.ksb s1).val % 8 = 0) (hksw : (L.ksb s1).val + 16 ≤ 2 ^ 64)
+    (hksF : (L.ksb s1).val + 8 < p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s1).val + 8)
+    (hkso : ¬ InOS OS1 (wa (L.ksb s1) 8#u64))
+    (hkT : ∀ y, H1 y = some .tcb → (L.ksb s1).val + 8 < y.val ∨ y.val + 4096 ≤ (L.ksb s1).val + 8) (a1 : A) :
+    untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
+      UtTcbZW st aligned (zA nt.val us) win.val r.2.1 ⦄ :=
+  WP.spec_mono (utRetype_tcbCarryA (ar := ar) hA C hT hn1 hal4 hb0 hks0 hks8 hksw hksF hkso hkT a1)
+    (fun _ h => h.1)
+
 
 end
 
