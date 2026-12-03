@@ -9,8 +9,8 @@ S1a inputs of `P3/Stage3A`'s unified record.
   * [J] `schedApart`: the VCPU words are off the kernel-state globals `[0, 223488)`. `VrOK` and `VcH` do not give it;
     its producer is A64 P1's `VcTy.ks`.
   `R Pt` is the remaining part: **`J7R2A`**, `S1aR2` with `S1aKtUt`.
-* **Boot**: `w0_J7A` proves the whole of `J7A (J7R2A n)`. `w1_J7A` proves it from `R w1Pt` at the record's heap:
-  A64 P1's `w1` witness of `S1aR2` is stated only at the kernel-table variant of `w1` (`w1K_s1aR2`), a different heap.
+* **Boot**: `w0_J7A` proves the whole of `J7A (J7R2A n)`. `w1_J7A` proves it from `R w1Pt`, and
+  `w1_J7A_full` supplies that part with A64 P1's `w1_s1aR2Plain` (`S1aR2` at the record's heap, no kernel table).
 
 New module; no existing statement changed.
 -/
@@ -19,6 +19,7 @@ import Fl4ProofsA64.P1.S1aStepR2Boot
 import Fl4ProofsA64.P1.S1aBootW1
 import Fl4ProofsA64.P1.BootW1Items
 import Fl4ProofsA64.P1.BootMdb1
+import Fl4ProofsA64.P1.S1aVsUnmB
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -124,6 +125,13 @@ theorem w1_J7A (P : BootLay1 kb ib nc) (R : Set U64 → JSlotA BS) (σ : Fl4Spec
       · cases h
   · obtain ⟨v, hv, -⟩ := hb
     exact absurd hv (Set.notMem_empty v)
+
+/-- **J7 at `w1`**, complete (`w1_s1aR2Plain`). -/
+theorem w1_J7A_full (P : BootLay1 kb ib nc) (n : U64) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
+    J7A bst (J7R2A bst n) (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) σ m := by
+  obtain ⟨R2, sep⟩ := w1_s1aR2Plain (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (fun _ => 0)
+    (fun _ => 0) n
+  exact w1_J7A P _ σ m ⟨_, _, _, _, _, _, _, _, R2, sep⟩
 
 end boot
 

@@ -950,6 +950,154 @@ theorem w1K_s1aR2 (Re bits : U64 → Nat) (n : U64) :
     exact (and3z edge).elim
 
 
+/-! ## R2 at the plain `w1` heap (`Kt = ∅`; the Stage-3 record's `w1` witness) -/
+
+/-- `w1K_s1aR2Core` at the plain `w1` heap: no kernel table. -/
+theorem w1_s1aR2Core (Re bits : U64 → Nat) (n : U64) :
+    S1aR2Core bst (w1H kb ib nc) OS1 Set.univ w1Tb ∅ ∅ ∅ w1Lv Re bits n S1 := by
+  refine ⟨w1_vsLk P Re bits, w1_ptFndAll P _ Re bits (fun _ _ => rfl) n, w1_rootAgreement P,
+    (w1_column P Set.univ).1.2.2.2.2.1.toR, ?_,
+    fun _ h => (Set.notMem_empty _ h).elim⟩
+  refine ⟨fun pool hp o ho h8 hn => ?_, fun _ h => (Set.notMem_empty _ h).elim,
+    fun _ h => (Set.notMem_empty _ h).elim⟩
+  rw [w1_active_root P hp ho hn]
+  exact Or.inl ⟨rfl, Set.notMem_empty _⟩
+
+set_option maxHeartbeats 4000000 in
+private theorem w1_pathBackingPlain (n : U64) (Re bits : U64 → Nat) :
+    S1aPathBacking bst (w1H kb ib nc) OS1 Set.univ w1Tb ∅
+      w1Lv Re bits n S1 where
+  tables tag a sh va t path := by
+    obtain ⟨rfl, rfl, h⟩ := w1_path P path
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact ⟨Or.inl vVS, by decide⟩
+    · exact ⟨Or.inr (Or.inl vL1), by decide⟩
+    · exact ⟨Or.inr (Or.inr (Or.inl vL2)), by decide⟩
+    · exact ⟨Or.inr (Or.inr (Or.inr vL3)), by decide⟩
+  children tag a sh va t path child := by
+    obtain ⟨rfl, rfl, h⟩ := w1_path P path
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · simp [s1aTopShift] at child
+    · obtain ⟨member, cap⟩ := w1_slotCap P (i := 16 + nc + 0) (by have := P.w0.nc128; omega)
+      exact ⟨_, member, 0#u64, cap.trans (capOf_tail 0), rfl⟩
+    · obtain ⟨member, cap⟩ := w1_slotCap P (i := 16 + nc + 1) (by have := P.w0.nc128; omega)
+      exact ⟨_, member, 0#u64, cap.trans (capOf_tail 1), rfl⟩
+    · obtain ⟨member, cap⟩ := w1_slotCap P (i := 16 + nc + 2) (by have := P.w0.nc128; omega)
+      exact ⟨_, member, bwv 4194304, cap.trans (capOf_tail 2), rfl⟩
+  leaves tag a sh vaBase t path o width al range valid := by
+    obtain ⟨rfl, rfl, h⟩ := w1_path P path
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · have ho : o.val < 4096 := by simp [s1aTableWidth, s1aTopShift] at width; omega
+      rw [w1_desc0 P o ho] at valid
+      split at valid
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L1b)) 39) valid).elim
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 39) valid).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      rw [w1_desc1 P o ho] at valid
+      split at valid
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L2b)) 30) valid).elim
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 30) valid).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      rw [w1_desc2 P o ho] at valid
+      split at valid
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid (bwv (tabE L3b)) 21) valid).elim
+      · exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 21) valid).elim
+    · have ho : o.val < 4096 := by simpa [s1aTableWidth, s1aTopShift] using width
+      have word := w1_leafWord (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P ho
+      have small : o.val < 280 := by
+        by_contra long
+        have edge : 280 ≤ o.val := Nat.le_of_not_gt long
+        have empty : l3W o.val = 0#u64 := by
+          unfold l3W
+          rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+        rw [word, empty] at valid
+        exact (by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 12) valid
+      let j := o.val / 8
+      have val : o.val = 8 * j := by dsimp [j]; omega
+      have bound : j < 35 := by omega
+      have equal : bL.mem S1 (wa (bwv L3b) o) = l3W (8 * j) := by rw [word, val]
+      simp only [equal]
+      obtain ⟨x, hx, cap, -⟩ :=
+        w1_frameLeaf (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P j bound
+      have addr : s1aCapAddress 0#u64 n (bwv (4194304 + j * 4096)) =
+          4194304 + o.val / 8 * 2 ^ 12 := by
+        unfold s1aCapAddress
+        rw [if_neg (by decide), wv (by omega : 4194304 + j * 4096 < 2 ^ 64)]
+        rfl
+      refine ⟨x, hx, .Small, 3#u64, false, _, rfl, cap, addr, Or.inr ⟨_, 12, ?_, le_rfl, le_rfl⟩⟩
+      have old := w1_frameOK P x hx _ .Small _ true false _ _ cap 12#u64 (by rfl)
+      exact old
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+/-- **R2 and the kernel-table separation at the plain `w1` heap**, over `w1Pt`. -/
+theorem w1_s1aR2Plain (Re bits : U64 → Nat) (n : U64) :
+    S1aR2 bst (w1H kb ib nc) OS1 w1Pt Set.univ w1Tb ∅ ∅ ∅ w1Lv Re bits n S1 ∧
+      S1aKtUt bst OS1 ∅ S1 := by
+  refine ⟨?_, fun k hk => (Set.notMem_empty k hk).elim⟩
+  have highAbsent : ∀ x ∈ OS1, ∀ p m a, capA bst S1 x ≠ .HighVSpace p m a :=
+    fun _ hx p m a eq => (w1_ptCapK P hx).2 p m a eq
+  have highEmpty : HvRt bst OS1 S1 = ∅ := by
+    apply Set.eq_empty_iff_forall_notMem.mpr
+    rintro p ⟨x, hx, m, a, eq⟩
+    exact highAbsent x hx p m a eq
+  have poolPlace : bwv PLb ∈ w1Pt := Or.inr (Or.inl vPL)
+  have poolExact : w1H kb ib nc (bwv PLb) = some (.other 12) :=
+    (w1_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).obj
+  have tbPt : w1Tb ⊆ w1Pt := by
+    rintro p (h | h | h | h)
+    · exact Or.inl h
+    · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+  refine ⟨w1_s1aR2Core P Re bits n, ⟨fun p hp => ?_, tbPt,
+    ?_, HrOK.empty,
+    ⟨by simp, by simp, by simp⟩⟩, ⟨?_, ?_, ?_, ?_⟩, ⟨?_, ?_, ?_, ?_⟩, w1_pathBackingPlain P n Re bits,
+    ?_, (w1_s1aPtCol (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).ph,
+    w1_ptObjects (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, ?_,
+    w1_eptPlaced (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P w1Pt, fun _ hx p m a cap => (highAbsent _ hx p m a cap).elim, HiCap511.ofNoHv highAbsent, by simp,
+    highEmpty.symm, ?_, ?_, ?_, w1_rootSlots P ∅ n⟩
+  · rwa [w1_active_pool P hp]
+  · rintro t ⟨p, hp, _⟩
+    exact hp.elim
+  · intro i bound p word nz
+    obtain ⟨rfl, rfl⟩ := w1_asidIndex P bound nz word
+    obtain ⟨member, cap⟩ := w1_slotCap P (i := 6) (by decide)
+    exact ⟨trivial, poolPlace, poolExact, _, member, _, cap.trans (capOf_lo (by decide)), rfl⟩
+  · intro x hx p base eq
+    obtain ⟨rfl, rfl⟩ := w1_poolExact P hx eq
+    refine ⟨0#u64, by decide, rfl, by decide, ?_⟩
+    change bL.mem S1 (wa kb (AtOff 0#u64)) = bwv PLb
+    rw [w1_asid_word P 0#u64 (by decide), ite_eq_left (show (0#u64 : U64).val = 0 from rfl)]
+  · intro i j p hi hj nz left right
+    exact (w1_asidIndex P hi nz left).1.trans (w1_asidIndex P hj nz right).1.symm
+  · intro raw entry
+    exact (by decide : 0#u64 ≠ 1#u64) (w1_entryExact P entry).1
+  · intro x hx y hy key kx ky
+    have left := w1_tableRef P hx kx
+    have right := w1_tableRef P hy ky
+    rcases left with ⟨kl, a⟩ | ⟨kl, a⟩ <;> rcases right with ⟨kr, b⟩ | ⟨kr, b⟩
+    · exact a.trans b.symm
+    · rcases kl with rfl | rfl | rfl <;> exact ((by decide : _ ≠ _) kr).elim
+    · rcases kr with rfl | rfl | rfl <;> exact ((by decide : _ ≠ _) kl).elim
+    · exact a.trans b.symm
+  · intro x hx y hy k kx ky unm
+    rcases w1_tableRef P hx kx with ⟨_, eq⟩ | ⟨_, eq⟩ <;> rw [unm] at eq <;> cases eq
+  · intro x hx p a eq
+    exact (Bool.false_ne_true (w1_nativeExact P hx eq).2.1).elim
+  · intro x hx p a eq
+    exact (highAbsent x hx p false a eq).elim
+  · intro x hx p m a v cap
+    exact (w1_ptCapK P hx).1 p m a v cap
+  · intro x hx p m a cap
+    obtain ⟨rfl, _, _⟩ := w1_nativeExact P hx cap
+    exact ⟨w1Tb_h (Or.inl vVS), Or.inl vVS⟩
+  · rintro t ⟨p, hp, _⟩
+    exact hp.elim
+  · exact ⟨Set.empty_subset _, fun t ht => (Set.notMem_empty t ht).elim⟩
+  · exact fun t ht => (Set.notMem_empty t ht).elim
+
+
 end w1
 
 end
