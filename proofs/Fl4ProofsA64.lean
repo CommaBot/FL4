@@ -1684,6 +1684,8 @@ import Fl4ProofsA64.P3.UtDropCA
 import Fl4ProofsA64.P3.UtDevOffA
 import Fl4ProofsA64.P3.UtDropDevA
 import Fl4ProofsA64.P3.UtResetDevA
+import Fl4ProofsA64.P3.UtRtArchA
+import Fl4ProofsA64.P3.UtVsOkBootA
 import Fl4ProofsA64.P3.UtSbufA
 import Fl4ProofsA64.P3.UtSysPlaceA
 import Fl4ProofsA64.P3.UtRtResetA

@@ -10,13 +10,14 @@ untyped, no reset.
 
 Premises: the record `JStage3A` (concrete J5, J7); the decode-site facts (`DecPre`, `SysPlace`, `RsSiteA`) and `hnew`
 of `utDecode_noResetA`; and of the creation:
-* [P] `hAR` (FL4's `retype` keeps the arch relation), `hVP` (the platform's VCPU registers), `hKt` / `hK0` (the
-  kernel TTBR1 entries, zero below 256), `A64FrameMasks`, virtualization, fan-out 256.
+* [P] `hVP` (the platform's VCPU registers), `hKt` / `hK0` (the kernel TTBR1 entries, zero below 256),
+  `A64FrameMasks`, virtualization, fan-out 256.
 * [J] `hkw`: a new `HighVSpace` window is in the kernel window.
 
 New theorems only.
 -/
 import Fl4ProofsA64.P3.UtRtDecSiteA
+import Fl4ProofsA64.P3.UtRtArchA
 import Fl4ProofsA64.P3.Stage3RestartA
 import Fl4ProofsA64.P3.UtRtZeroPostA
 import Fl4ProofsA64.P3.UtRtTcbPostA
@@ -65,8 +66,6 @@ theorem utDecode_postA (hA : P0.ArchTotal ar)
       PlaceA (utRtThA Z.th false nt us aligned win.val) (L.ksb s) ∧
         ∀ j, j < win.val → utRangedA nt.val → SpNoOvA (bjA aligned (zA nt.val us) j) (zOfA nt.val us.val))
     -- the arch facts of the creation
-    (hAR : ∀ aligned nt us dest off win : U64, ∀ (s1 : S) (a1 : A), AR a1 Z.hw →
-      untyped.retype st ar s1 a1 (cslotAddrA sl) false aligned nt us dest off win false ⦃ r => AR r.2.2 Z.hw ⦄)
     (hVP : ∀ a1 : A, UtVcpuPlatA ar a1) {k : U64 → U64}
     (hKt : ∀ (a1 : A) (i : U64), i.val < 511 → ar.kernel_ttbr1_entry a1 0#u64 i = ok (k i))
     (hK0 : ∀ i : U64, i.val < 256 → k i = 0#u64)
@@ -250,7 +249,7 @@ theorem utDecode_postA (hA : P0.ArchTotal ar)
     (utRetype_treeCrtA (ar := ar) hA C hTr2 a))
     (utEnd_noResetA (ar := ar) hA R J.sys.sysl.ly hst a hU hHH' hEx hHn))
     (WP.spec_and (WP.spec_and (WP.spec_and (untyped.retype.liveRWH (ar := ar) hA C hb0 a)
-      (utRetype_frameA (ar := ar) hA C hTr2 a)) (hAR _ _ _ _ _ _ s2 a a2))
+      (utRetype_frameA (ar := ar) hA C hTr2 a)) (utRetype_keepArA (R := fun b => AR b Z.hw) a2 (utRetype_nfiA (ar := ar) hA C a)))
       (WP.spec_and tcbW (WP.spec_and vcW hiW)))) ?_
   rintro res ⟨⟨⟨⟨nfi, hnv, hnc⟩, hok, htree, hr1, hr2⟩, lo, hi, Ue⟩, ⟨⟨⟨Ec, Xd, WT, -⟩, wfr⟩, har⟩,
     TW, VW, HW⟩
