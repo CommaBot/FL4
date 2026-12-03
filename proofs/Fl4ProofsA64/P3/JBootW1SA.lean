@@ -190,6 +190,7 @@ def w1SA (kb ib : U64) (nc : Nat) (now mt sl : U64) : Fl4SpecA64.State Unit :=
   { bootSA kb ib nc now mt with
     kheap := w1KA kb ib nc now mt sl
     isOriginalCap := w1OrigA nc
+    cdt := w1CdtA
     schedulerAction := .switchThread (specPtr (bwv RTb))
     interruptStates := fun irq => irqStOfA (irqW irq.toNat)
     archState := { (bootSA kb ib nc now mt).archState with armAsidTable := w1AsidA } }
@@ -201,7 +202,7 @@ def w1MA (ib : U64) (nc : Nat) : Fl4SpecA64.McState :=
 
 /-- **The ghosts at `w1`** (module docstring). -/
 def w1ZA (kb ib : U64) (nc : Nat) : XSetsA :=
-  ⟨w1ThA kb ib nc, ⟨w1G nc, fun _ => none⟩, (w1H kb ib nc).tcbs, (w1H kb ib nc).scs, bootCs nc, ∅, ∅, ∅,
+  ⟨w1ThA kb ib nc, ⟨w1G nc, w1Par⟩, (w1H kb ib nc).tcbs, (w1H kb ib nc).scs, bootCs nc, ∅, ∅, ∅,
     fun c => specPtr (idleTA ib c), fun c => scRenA (w1MA ib nc) (idleSA ib c), bootHwA,
     fun _ _ => [], fun _ => [], w1Pp, w1Tb, w1Lv, ∅, fun _ => 0⟩
 

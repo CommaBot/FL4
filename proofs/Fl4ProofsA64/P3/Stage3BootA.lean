@@ -399,7 +399,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
     refine hd (rs 6) h6 ?_ ?_
     · rw [hc]; exact okinj ((physA_eq _).symm.trans rfl)
     · rw [hc, hp]; exact ptrA_of rfl
-  · refine ⟨fun p h => ?_, fun x y h => ?_, fun x h p hp => ?_⟩
+  · refine ⟨fun p h => ?_, fun x y h p hp => ?_, fun x h p hp => ?_⟩
     · obtain ⟨h1, h2⟩ := free _ _ h
       have ib := P.ibR; have kbR := P.kbR
       change w1KA 1073741824#u64 2147483648#u64 128 now mt sl _ = none
@@ -419,7 +419,23 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         rw [idleTA_val' hL hc] at this; omega
     · have := C.cdt x
       change (w1SA 1073741824#u64 2147483648#u64 128 now mt sl).cdt x = _ at h
-      rw [this] at h; cases h
+      rw [this] at h
+      obtain ⟨h1, -⟩ := free _ _ hp
+      have nrr : specPtr (bwv RRb) ≠ specPtr p := fun heq => by
+        have := congrArg UScalar.val (specPtr_inj heq); rw [vRR] at this; omega
+      have nrt : specPtr (bwv RTb) ≠ specPtr p := fun heq => by
+        have := congrArg UScalar.val (specPtr_inj heq); rw [vRT] at this; omega
+      unfold w1CdtA at h
+      by_cases h0 : x = w1RtSlotA 0
+      · rw [if_pos h0] at h; obtain rfl := Option.some.inj h
+        exact ⟨by rw [h0]; exact nrt, nrr⟩
+      · by_cases h1' : x = w1RtSlotA 1
+        · rw [if_neg h0, if_pos h1'] at h; obtain rfl := Option.some.inj h
+          exact ⟨by rw [h1']; exact nrt, nrr⟩
+        · by_cases h2 : x = w1RtSlotA 2
+          · rw [if_neg h0, if_neg h1', if_pos h2] at h; obtain rfl := Option.some.inj h
+            exact ⟨by rw [h2]; exact nrt, nrr⟩
+          · rw [if_neg h0, if_neg h1', if_neg h2] at h; cases h
     · obtain ⟨h1, -⟩ := free _ _ hp
       change (w1SA 1073741824#u64 2147483648#u64 128 now mt sl).isOriginalCap x = true at h
       rw [C.orig] at h

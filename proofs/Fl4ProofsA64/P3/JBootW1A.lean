@@ -39,7 +39,9 @@ witness is `P3/JBootW1SA` / `P3/JEntW1A`.
 -/
 import Fl4ProofsA64.P3.JBootW0A
 import Fl4ProofsA64.P3.EmptyA
+import Fl4ProofsA64.P3.LookupA
 import Fl4ProofsA64.P1.BootMdb1
+import Fl4ProofsA64.P1.MdbBootInvA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -70,6 +72,19 @@ def rtCapA (i : Nat) : capability.Cap :=
 def w1OrigA (nc : Nat) (x : Fl4SpecA64.CslotPtr) : Bool :=
   if x.1 = specPtr (bwv RRb) ∧ x.2.length = 13 then decide (cw0 nc (blvA x.2) ≠ 0) else false
 
+/-- Root TCB slot `i`, as the spec names it. -/
+def w1RtSlotA (i : Nat) : Fl4SpecA64.CslotPtr := (specPtr (bwv RTb), Fl4SpecA64.tcbCnodeIndex i)
+
+/-- Root CNode slot `j`, as the spec names it. -/
+def w1RrSlotA (j : Nat) : Fl4SpecA64.CslotPtr := (specPtr (bwv RRb), bitsOfA j 13)
+
+open Classical in
+/-- **The spec CDT at `w1`** (R1, Architect 01:46Z): the root TCB's CNode, VSpace and buffer caps are CDT children of
+root CNode slots 2, 3 and 10 (l4v's `init_cdt`; A64 P1's `w1Par`). -/
+noncomputable def w1CdtA (sl : Fl4SpecA64.CslotPtr) : Option Fl4SpecA64.CslotPtr :=
+  if sl = w1RtSlotA 0 then some (w1RrSlotA 2) else if sl = w1RtSlotA 1 then some (w1RrSlotA 3) else
+  if sl = w1RtSlotA 2 then some (w1RrSlotA 10) else none
+
 /-- **What the CSpace / CDT relation at `w1` reads of the spec state** (module docstring). -/
 structure W1CsA (kb ib : U64) (nc : Nat) (σ : Fl4SpecA64.State Unit) : Prop where
   cn : σ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA nc))
@@ -78,7 +93,7 @@ structure W1CsA (kb ib : U64) (nc : Nat) (σ : Fl4SpecA64.State Unit) : Prop whe
   idle : ∀ c < nc, ∃ x, σ.kheap (specPtr (idleTA ib c)) = some (.tcb x) ∧
     ∀ i < tcbSlotsA, Fl4SpecA64.tcbCnodeMap x (Fl4SpecA64.tcbCnodeIndex i) = some .nullCap
   irq : ∀ q, IrqNodeA kb q → σ.kheap (specPtr q) = some (.cnode 0 (Fl4SpecA64.emptyCnode 0))
-  cdt : ∀ x, σ.cdt x = none
+  cdt : ∀ x, σ.cdt x = w1CdtA x
   orig : ∀ x, σ.isOriginalCap x = w1OrigA nc x
 
 theorem rootCsA_wf (nc : Nat) : Fl4SpecA64.wellFormedCnodeN 13 (rootCsA nc) := by
@@ -490,18 +505,95 @@ theorem w1_origA (C : W1CsA kb ib nc σ) :
       rw [w1_revBootA P hm]
       simp [w1OrigA, sp_ne_rrA (p := p) (by omega)]
 
-/-- **`CdtRelA` at `w1`** (module docstring): A64-Boot's tree over the ghost `w1G nc` with the empty parent map. -/
+omit hL hK P in
+theorem cslotAddr_rtA {i : Nat} (hi : i < 8) (u : U64) (hu : u.bv = BitVec.ofNat 64 i) :
+    cslotAddrA (w1RtSlotA i) = ts u := by
+  unfold cslotAddrA w1RtSlotA
+  dsimp only
+  rw [slotAddrA_sp, ofBl_tcbIdx i hi]
+  apply eq_of_bv
+  unfold ts slotIdx
+  rw [core.num.U64.wrapping_add_bv_eq, core.num.U64.wrapping_mul_bv_eq, hu]
+  rfl
+
+omit hL hK P in
+theorem cslotAddr_rt0A : cslotAddrA (w1RtSlotA 0) = ts 0#u64 := cslotAddr_rtA (by omega) _ rfl
+omit hL hK P in
+theorem cslotAddr_rt1A : cslotAddrA (w1RtSlotA 1) = ts 1#u64 := cslotAddr_rtA (by omega) _ rfl
+omit hL hK P in
+theorem cslotAddr_rt2A : cslotAddrA (w1RtSlotA 2) = ts 2#u64 := cslotAddr_rtA (by omega) _ rfl
+
+omit hL hK P in
+theorem bitsOfA_len' (x n : Nat) : (bitsOfA x n).length = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [bitsOfA, ih]
+
+theorem cslotAddr_rrA {j : Nat} (hj : j < 8192) : cslotAddrA (w1RrSlotA j) = rs j := by
+  have := (rr_capA (r := 0#u64) (now := 0#u64) (mt := 0#u64) (sl := 0#u64) (uw := fun _ => 0#u64) P (idx := bitsOfA j 13)
+    (bitsOfA_len' j 13)).2.1
+  have e : blvA (bitsOfA j 13) = j := by
+    rw [blvA_bitsOfA]; exact Nat.mod_eq_of_lt (by norm_num; omega)
+  rw [e] at this
+  exact this
+
+omit hL hK P in
+/-- The root TCB slots `0..2` are abstract slots of `w1ThA`. -/
+theorem w1RtSlotA_abs {i : Nat} (hi : i < 3) : AbsSlotA (w1ThA kb ib nc) (w1RtSlotA i) :=
+  ⟨bwv RTb, rfl, Or.inr ⟨w1ThA_rt, i, by unfold tcbSlotsA; omega, rfl⟩⟩
+
+omit hL hK P in
+/-- Every root CNode slot is an abstract slot of `w1ThA`. -/
+theorem w1RrSlotA_abs (j : Nat) : AbsSlotA (w1ThA kb ib nc) (w1RrSlotA j) :=
+  ⟨bwv RRb, rfl, Or.inl (by simp only [w1RrSlotA, length_bitsOfA]; exact w1ThA_rr)⟩
+
+/-- **`CdtRelA` at `w1`** (module docstring): A64-Boot's tree over the ghost `w1G nc` with the parent map `w1Par`. -/
 theorem w1_cdtRelA (C : W1CsA kb ib nc σ) :
-    CdtRelA (L := bL) bst (w1ThA kb ib nc) (w1S kb ib nc r now mt sl uw) σ ⟨w1G nc, fun _ => none⟩ where
+    CdtRelA (L := bL) bst (w1ThA kb ib nc) (w1S kb ib nc r now mt sl uw) σ ⟨w1G nc, w1Par⟩ where
   tree := by
-    show TreeA bst {a | IsSlotA (w1ThA kb ib nc) a} (w1G nc) (fun _ => none) (w1S kb ib nc r now mt sl uw)
+    show TreeA bst {a | IsSlotA (w1ThA kb ib nc) a} (w1G nc) w1Par (w1S kb ib nc r now mt sl uw)
     rw [w1OS_eqA hL hK P]
-    exact w1_treeA P
-  cdt x _ := by rw [C.cdt x]; rfl
-  cdt_slot x q h := by rw [C.cdt x] at h; cases h
+    exact w1_treeA_par P
+  cdt sl' hsl := by
+    have hP := w1_placeA hL hK P
+    change (σ.cdt sl').map cslotAddrA = w1Par (cslotAddrA sl')
+    rw [C.cdt sl']
+    unfold w1CdtA
+    by_cases h0 : sl' = w1RtSlotA 0
+    · rw [if_pos h0, h0, cslotAddr_rt0A, w1Par_ts0]; simp only [Option.map_some]; exact congrArg some (cslotAddr_rrA (j := 2) hL hK P (by omega))
+    · by_cases h1 : sl' = w1RtSlotA 1
+      · rw [if_neg h0, if_pos h1, h1, cslotAddr_rt1A, w1Par_ts1]; simp only [Option.map_some]; exact congrArg some (cslotAddr_rrA (j := 3) hL hK P (by omega))
+      · by_cases h2 : sl' = w1RtSlotA 2
+        · rw [if_neg h0, if_neg h1, if_pos h2, h2, cslotAddr_rt2A, w1Par_ts2]; simp only [Option.map_some]; exact congrArg some (cslotAddr_rrA (j := 10) hL hK P (by omega))
+        · rw [if_neg h0, if_neg h1, if_neg h2]
+          symm
+          by_contra hne
+          obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.1 hne
+          rcases w1Par_some_iff.1 hy with ⟨e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩
+          · exact h0 (cslotAddrA_inj hP hsl (w1RtSlotA_abs (i := 0) (by omega)) (e.trans cslotAddr_rt0A.symm))
+          · exact h1 (cslotAddrA_inj hP hsl (w1RtSlotA_abs (i := 1) (by omega)) (e.trans cslotAddr_rt1A.symm))
+          · exact h2 (cslotAddrA_inj hP hsl (w1RtSlotA_abs (i := 2) (by omega)) (e.trans cslotAddr_rt2A.symm))
+  cdt_slot x q h := by
+    rw [C.cdt x] at h
+    unfold w1CdtA at h
+    by_cases h0 : x = w1RtSlotA 0
+    · rw [if_pos h0] at h; obtain rfl := Option.some.inj h
+      exact ⟨by rw [h0]; exact w1RtSlotA_abs (i := 0) (by omega), w1RrSlotA_abs _⟩
+    · by_cases h1 : x = w1RtSlotA 1
+      · rw [if_neg h0, if_pos h1] at h; obtain rfl := Option.some.inj h
+        exact ⟨by rw [h1]; exact w1RtSlotA_abs (i := 1) (by omega), w1RrSlotA_abs _⟩
+      · by_cases h2 : x = w1RtSlotA 2
+        · rw [if_neg h0, if_neg h1, if_pos h2] at h; obtain rfl := Option.some.inj h
+          exact ⟨by rw [h2]; exact w1RtSlotA_abs (i := 2) (by omega), w1RrSlotA_abs _⟩
+        · rw [if_neg h0, if_neg h1, if_neg h2] at h; cases h
   orig := w1_origA hL hK P C
-  par_slot a b e := by cases e
-  prev a p e := by cases e
+  par_slot a b e := by
+    rcases w1Par_some_iff.1 e with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩
+    · exact ⟨_, w1RtSlotA_abs (i := 0) (by omega), cslotAddr_rt0A⟩
+    · exact ⟨_, w1RtSlotA_abs (i := 1) (by omega), cslotAddr_rt1A⟩
+    · exact ⟨_, w1RtSlotA_abs (i := 2) (by omega), cslotAddr_rt2A⟩
+  prev a p e := (w1_mdbInvA P).orig a p e
+
 
 /-- **Every slot's CNode / thread cap names a `w1ThA` object at `w1`** (`JAtZA.cv`). -/
 theorem w1_cvA : ∀ y, IsSlotA (w1ThA kb ib nc) y →

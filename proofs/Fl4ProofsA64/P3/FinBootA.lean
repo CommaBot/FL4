@@ -266,7 +266,7 @@ theorem finM_w1A : FinMA (bL.mem S1) (w1G nc) := by
 
 /-- **`FinInvA` at `w1`** (module docstring). -/
 theorem finInv_w1A (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) :
-    FinInvA (w1ThA kb ib nc) (bL.mem S1) (w1SA kb ib nc now mt sl) ⟨w1G nc, fun _ => none⟩ :=
+    FinInvA (w1ThA kb ib nc) (bL.mem S1) (w1SA kb ib nc now mt sl) ⟨w1G nc, w1Par⟩ :=
   ⟨kTyped_w1A hL hK P, finM_w1A P⟩
 
 end mem

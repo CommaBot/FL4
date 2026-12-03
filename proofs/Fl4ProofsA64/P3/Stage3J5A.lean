@@ -2,15 +2,16 @@
 P3 (aarch64, A64-P3 Stage-3 integration; Architect G4 and ruling of 2026-12-03 00:33Z): **the concrete J5 slot**, the
 P1-MDB part of `P3/Stage3A`'s unified record.
 
-* **`J5A`**: the record's CDT chains `Z.G.chains` and some parent map `par` with A64 P1's `MdbInvA`, `IrqRunA` and `HandlersActiveA`
+* **`J5A`**: the record's CDT ghost `Z.G` (`chains`, `par`) with A64 P1's `MdbInvA`, `IrqRunA` and `HandlersActiveA`
   (`P1/MdbInvA`, `P1/MdbIrqInvA`), and the finality facts of `P3/CnodeFinalA`'s `FinStA` that the record lacked (ledger
   "Untyped closure A"): every slot of the typed heap is an `OS` slot (`FinStA.sub`), and an `OS` word that is no
   typed slot is a null cap (`FinStA.nul`).
 * **Boot**: `w0_J5A` (empty chains) and `w1_J5A` (A64 P1's `w0_*` / `w1_*` witnesses of `P1/MdbBootInvA`, and the slot
   sets of `P3/JBootW0A` / `JBootW1A`).
 
-Finding (A64 P1 F1): the record's `w1ZA` ghost has `par := none`, but `MdbInvA` / `ParentAdjA` hold at `w1` only for A64 P1's
-`w1Par` (the root TCB slots' parents), hence the existential `par`; `Z.G.par` is not tied to it.
+R1 (Architect 01:46Z): `w1ZA.G.par := w1Par` (A64 P1's true post-boot parent map; `MdbInvA` / `ParentAdjA` hold at `w1` only for it)
+and the spec boot state `w1SA` has the matching CDT (`w1CdtA`: the root TCB's CNode, VSpace and buffer caps are children
+of root CNode slots 2, 3, 10), as l4v's `init_cdt`.
 
 New module; no existing statement changed.
 -/
@@ -28,7 +29,7 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 
 /-- **J5, concrete** (module docstring). -/
 def J5A : JSlotA S := fun Z H OS s σ m =>
-  (∃ par : U64 → Option U64, Fl4ProofsA64.P1.W7.R.ST.MdbInvA st Z.G.chains par s ∧
+  (Fl4ProofsA64.P1.W7.R.ST.MdbInvA st Z.G.chains Z.G.par s ∧
     Fl4ProofsA64.P1.W7.R.ST.IrqRunA st Z.G.chains s ∧ Fl4ProofsA64.P1.W7.R.ST.HandlersActiveA st Z.G.chains s) ∧
   (∀ y, IsSlotA Z.th y → y ∈ OS) ∧ (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
 
@@ -43,14 +44,14 @@ theorem w0_J5A (P : BootLay kb ib nc) (hL : BootLayA ib nc) (hK : BootKsA kb ib 
     (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
     J5A bst (bootZA kb ib nc) (bootH kb ib nc) (bootOS kb ib nc) (bootS kb ib nc r now mt) σ m := by
   have eq := Set.ext_iff.1 (bootOS_eq hL hK)
-  exact ⟨⟨fun _ => none, w0_mdbInvA P, w0_irqRunA P, w0_handlersActiveA P⟩, fun y hy => (eq y).1 hy,
+  exact ⟨⟨w0_mdbInvA P, w0_irqRunA P, w0_handlersActiveA P⟩, fun y hy => (eq y).1 hy,
     fun y hy hn => absurd ((eq y).2 hy) hn⟩
 
 /-- **J5 at `w1`**. -/
 theorem w1_J5A (P : BootLay1 kb ib nc) (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) :
     J5A bst (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) σ m := by
   have eq := Set.ext_iff.1 (w1OS_eqA hL hK P)
-  exact ⟨⟨w1Par, w1_mdbInvA P, w1_irqRunA P, w1_handlersActiveA P⟩, fun y hy => (eq y).1 hy,
+  exact ⟨⟨w1_mdbInvA P, w1_irqRunA P, w1_handlersActiveA P⟩, fun y hy => (eq y).1 hy,
     fun y hy hn => absurd ((eq y).2 hy) hn⟩
 
 end boot
