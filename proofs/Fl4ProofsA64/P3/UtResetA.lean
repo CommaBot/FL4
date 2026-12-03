@@ -19,11 +19,12 @@ Named premises:
   thread's spec IPC buffer misses the region).
 * [P] `hPost`: spec `arch_post_reset_untyped`'s cache maintenance has an outcome that keeps the state.
 * [P] `hchunk`: the spec's `CONFIG_RESET_CHUNK_BITS` (opaque in the port) is FL4's 16.
-* [J] `hpp` (contract J8, `PPHypUtA`): the preemption point keeps the loop invariant.
-* [J] `hlast` (J8): the spec's chunk at offset 0 runs a preemption point that FL4 skips; it has an `Ok` outcome
-  keeping the invariant.
+* [J] `hpp` (contract J8, `PPHypUtA`): the preemption point keeps the loop invariant and the carried predicate `T`
+  (`UtPpHookA.utPp_hookA` gives it for `T := UtPpTimeA`).
+* [J] `hT`, `hT0`: `T` survives a chunk's CNode write, and holds after `delete_objects`.
 * [W] decode site: `Dp`, `P`, the slot's `ensure_no_children`, and that the untyped cap is in a CNode.
 -/
+import Fl4ProofsA64.P3.Stage3PreemptA
 import Fl4ProofsA64.P3.UtChunkA
 import Fl4ProofsA64.P3.UtZeroSpecA
 import Fl4ProofsA64.P3.UtSbufA
@@ -299,6 +300,42 @@ theorem ut_setCap_ksbA {s1 s2 : S} {x p sb off : U64} {d : Bool} (hw : CapRt.Enc
   have e : s2 = L.wr (L.wr s1 x w0) (wa x 8#u64) w1 := okinj (h.symm.trans (set_cap_eq hen))
   rw [e, L.ksb_wr, L.ksb_wr]
 
+/-- `set_cap` keeps the spec machine state. -/
+theorem ut_setCap_msA {cap : Cap} {sl : CslotPtr} {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (setCap (Z := Unit) cap sl σ).1) : r.2.machineState = σ.machineState := by
+  obtain ⟨oref, cref⟩ := sl
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  obtain ⟨e1, -⟩ := getObject_mem hx
+  obtain ⟨obj, σ1⟩ := x
+  simp only at e1 hr
+  subst e1
+  have key : ∀ o : KernelObject, r ∈ ((Pure.pure o >>= fun o' => setObject (Z := Unit) oref o') σ1).1 →
+      r.2.machineState = σ1.machineState := by
+    intro o h
+    obtain ⟨y, hy, h⟩ := mem_bindA.1 h
+    obtain rfl : y = (o, σ1) := hy
+    obtain ⟨o0, -, hr2⟩ := setObject_mem h
+    rw [hr2]
+  have kfail : ∀ f : KernelObject → NonDet (State Unit) Unit, r ∈ ((NonDet.fail >>= f) σ1).1 → False := by
+    intro f h
+    obtain ⟨y, hy, -⟩ := mem_bindA.1 h
+    exact absurd hy (Set.notMem_empty _)
+  cases obj with
+  | cnode sz cn =>
+    simp only at hr
+    split_ifs at hr
+    · exact key _ hr
+    · exact (kfail _ hr).elim
+  | tcb t =>
+    simp only at hr
+    split_ifs at hr <;>
+      first
+      | exact (kfail _ hr).elim
+      | exact key _ hr
+  | _ =>
+    try simp only at hr
+    exact (kfail _ hr).elim
+
 /-- **The reset loop's invariant** at free index `i`: the record on the dropped sets and what a chunk step needs. -/
 structure UtRstInvA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
     (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Word))
@@ -331,23 +368,24 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
     (hpal : p.val % 2 ^ sb.val = 0) (hsb16 : 16 ≤ sb.val) (hsb47 : sb.val ≤ 47)
     (hsp : (specPtr p).toNat + 2 ^ sb.val ≤ 2 ^ 64) (hchunk : resetChunkBits = 16)
     (Rpre : U64 → S → A → State Unit → Prop)
+    (T : A → State Unit → Prop)
+    (hT : ∀ (a : A) (σ σ' : State Unit), T a σ → UtCnStepA σ σ' → σ'.machineState = σ.machineState → T a σ')
     (hpp : ∀ off : U64, off ≠ 0#u64 → PPHypUtA st ar OS
-      (fun s a σ => UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ off)
+      (fun s a σ => UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ off ∧
+        T a σ)
       (Rpre off))
-    (hlast : ∀ (s : S) (a : A) (σ : State Unit),
-      UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ 0#u64 →
-      ∃ σ', (.ok (), σ') ∈ ((preemptionPoint (Z := Unit)).run σ).1 ∧
-        UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ' 0#u64)
     (σD : State Unit) (k : Nat) {s : S} {a : A} {σ : State Unit} {off i : U64}
     (I : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
     (hoff : off.val % 65536 = 0) (hon : off.val + 65536 ≤ 2 ^ sb.val) (hil : i.val ≤ off.val + 65536)
+    (hT0 : T a σ)
     (hspec : ∀ y, y ∈ ((NonDetE.mapMEx (utChunkA false (specPtr p) sb.val cte)
         (List.range (off.val / 65536 + 1)).reverse).run σ).1 →
       y ∈ ((NonDetE.mapMEx (utChunkA false (specPtr p) sb.val cte) (List.range (k + 1)).reverse).run σD).1) :
     untyped.reset_untyped_loop st ar s a x p sb false off ⦃ r =>
       (r.1 = .Ok () ∧ ∃ σ', (.ok (), σ') ∈ ((NonDetE.mapMEx (utChunkA false (specPtr p) sb.val cte)
             (List.range (k + 1)).reverse).run σD).1 ∧
-          UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex r.2.1 r.2.2 σ' 0#u64) ∨
+          UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex r.2.1 r.2.2 σ' 0#u64 ∧
+          T r.2.2 σ') ∨
         (r.1 = .Err .Preempted ∧ ∃ σ' off', (.error (), σ') ∈ ((NonDetE.mapMEx (utChunkA false (specPtr p) sb.val cte)
             (List.range (k + 1)).reverse).run σD).1 ∧ Rpre off' r.2.1 r.2.2 σ') ⦄ := by
   have hsb : sb.val < 64 := by omega
@@ -364,12 +402,12 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
   apply loop.spec_decr_nat (measure := fun y : S × A × U64 => y.2.2.val)
     (inv := fun y => y.2.2.val % 65536 = 0 ∧ y.2.2.val + 65536 ≤ 2 ^ sb.val ∧ ∃ (σ0 : State Unit) (i0 : U64),
       UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex y.1 y.2.1 σ0 i0 ∧
-      i0.val ≤ y.2.2.val + 65536 ∧
+      i0.val ≤ y.2.2.val + 65536 ∧ T y.2.1 σ0 ∧
       ∀ z, z ∈ ((NonDetE.mapMEx (utChunkA false (specPtr p) sb.val cte)
           (List.range (y.2.2.val / 65536 + 1)).reverse).run σ0).1 →
         z ∈ ((NonDetE.mapMEx (utChunkA false (specPtr p) sb.val cte) (List.range (k + 1)).reverse).run σD).1)
-  · rintro ⟨s1, a1, o⟩ ⟨ho, hoN, σ0, i0, I0, hi0, hsp0⟩
-    simp only at ho hoN I0 hi0 hsp0
+  · rintro ⟨s1, a1, o⟩ ⟨ho, hoN, σ0, i0, I0, hi0, T0, hsp0⟩
+    simp only at ho hoN I0 hi0 T0 hsp0
     dsimp only
     unfold untyped.reset_untyped_loop.body
     simp only [lift, bind_ok]
@@ -443,6 +481,7 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
       have e : o.val / 65536 * 2 ^ resetChunkBits = o.val := by rw [h2c]; omega
       rw [e]
       exact hsc
+    have TK : T a1 σ2 := hT a1 σ0 σ2 T0 H2 (ut_setCap_msA hsc)
     have erng : (List.range (o.val / 65536 + 1)).reverse =
         (o.val / 65536) :: (List.range (o.val / 65536)).reverse := by
       rw [List.range_succ, List.reverse_append]
@@ -452,23 +491,23 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
     subst e4
     split
     · rename_i h0
-      obtain ⟨σ3, hpre0, K3⟩ := hlast s4 a1 σ2 (h0 ▸ K)
-      refine (WP.spec_ok _).2 (Or.inl ⟨rfl, σ3, hsp0 _ ?_, K3⟩)
+      have hpre0 := pp_spec_shortA σ2
+      refine (WP.spec_ok _).2 (Or.inl ⟨rfl, σ2, hsp0 _ ?_, h0 ▸ K, TK⟩)
       have e0 : o.val / 65536 = 0 := by rw [h0]; rfl
       rw [erng]
       refine ut_chunks_okA (ut_chunk_memA (i := o.val / 65536) hC hS hpre0) ?_
       rw [e0]
-      exact ut_chunks_nilA false (specPtr p) sb.val cte σ3
+      exact ut_chunks_nilA false (specPtr p) sb.val cte σ2
     rename_i hne
     have ecap : obj.Slot.cap st x s4 = ok (.Untyped p sb o false) := ut_slot_capA cap2
     rw [ecap, bind_ok]
     unfold untyped.as_untyped
     simp only [bind_ok, core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
-    refine WP.spec_bind (hpp o hne s4 a1 σ2 K) ?_
+    refine WP.spec_bind (hpp o hne s4 a1 σ2 ⟨K, TK⟩) ?_
     rintro ⟨r, s5, a5⟩ ⟨-, σ3, h⟩
     simp only at h
     try simp only [uncurry_apply_pair]
-    rcases h with ⟨hr, hpre, K3⟩ | ⟨hr, hpre, K3⟩
+    rcases h with ⟨hr, hpre, K3, T3⟩ | ⟨hr, hpre, K3⟩
     · subst hr
       have hov : 65536 ≤ o.val := by
         have : o.val ≠ 0 := fun h => hne (UScalar.eq_of_val_eq (by rw [h]; rfl))
@@ -477,7 +516,7 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
         simp only [Fl4ProofsA64.P0.saturating_sub_u64_val, e64k]
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
       refine (WP.spec_ok _).2 ?_
-      refine ⟨⟨by rw [hnext]; omega, by rw [hnext]; omega, σ3, o, K3, by rw [hnext]; omega, fun z hz => ?_⟩,
+      refine ⟨⟨by rw [hnext]; omega, by rw [hnext]; omega, σ3, o, K3, by rw [hnext]; omega, T3, fun z hz => ?_⟩,
         by simp only [hnext]; omega⟩
       refine hsp0 z ?_
       rw [erng]
@@ -493,7 +532,7 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
       refine (WP.spec_ok _).2 (Or.inr ⟨rfl, σ3, o, hsp0 _ ?_, K3⟩)
       rw [erng]
       exact ut_chunks_errA (ut_chunk_memA (i := o.val / 65536) hC hS hpre)
-  · exact ⟨hoff, hon, σ, i, I, hil, hspec⟩
+  · exact ⟨hoff, hon, σ, i, I, hil, hT0, hspec⟩
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 100000 in
@@ -516,25 +555,16 @@ theorem utReset_bigA (ar : machine.Arch A)
     (hvs : ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (Rpre : U64 → S → A → State Unit → Prop)
+    (T : A → State Unit → Prop)
+    (hT : ∀ (a : A) (σ σ' : State Unit), T a σ → UtCnStepA σ σ' → σ'.machineState = σ.machineState → T a σ')
+    (hT0 : T a (utDelStA (specPtr p) sb.val σ))
     (hpp : ∀ (Rq' Nt' : Set U64) (off : U64), off ≠ 0#u64 → PPHypUtA st ar (dropSetA (utDA p sb.val) OS)
       (fun s a σ => UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
         (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb x Rq' Nt'
-        (Array.repeat 3#usize 0#u64) s a σ off)
+        (Array.repeat 3#usize 0#u64) s a σ off ∧ T a σ)
       (Rpre off))
-    (hlast : ∀ (Rq' Nt' : Set U64) (s : S) (a : A) (σ : State Unit),
-      UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
-        (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
-        (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
-        (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb x Rq' Nt'
-        (Array.repeat 3#usize 0#u64) s a σ 0#u64 →
-      ∃ σ', (.ok (), σ') ∈ ((preemptionPoint (Z := Unit)).run σ).1 ∧
-        UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
-          (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
-          (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
-          (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb x Rq'
-          Nt' (Array.repeat 3#usize 0#u64) s a σ' 0#u64)
     (hfi0 : fi ≠ 0#u64) (hbig : 16 ≤ sb.val) (hchunk : resetChunkBits = 16) :
     untyped.reset_untyped st ar s a x ⦃ r =>
       (r.1 = .Ok () ∧ ∃ (σ' : State Unit) (Rq' Nt' : Set U64), (.ok (), σ') ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
@@ -542,7 +572,7 @@ theorem utReset_bigA (ar : machine.Arch A)
             (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
             (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
             (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb x Rq'
-            Nt' (Array.repeat 3#usize 0#u64) r.2.1 r.2.2 σ' 0#u64) ∨
+            Nt' (Array.repeat 3#usize 0#u64) r.2.1 r.2.2 σ' 0#u64 ∧ T r.2.2 σ') ∨
         (r.1 = .Err .Preempted ∧ ∃ σ' off', (.error (), σ') ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
           Rpre off' r.2.1 r.2.2 σ') ⦄ := by
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
@@ -595,8 +625,8 @@ theorem utReset_bigA (ar : machine.Arch A)
     omega
   have ek : (i1 &&& ~~~65535#u64).val / 65536 = (fi.val - 1) / 65536 := by rw [hoffv]; omega
   have loop := utReset_loopA (st := st) (ar := ar) (x := x) (cte := cte) (qc := qc) hq hth' hxc hslots hpal hbig
-    (by omega) hsp hchunk Rpre (hpp Rq' Nt') (hlast Rq' Nt') (utDelStA (specPtr p) sb.val σ) ((fi.val - 1) / 65536) I
-    (off := i1 &&& ~~~65535#u64) (by rw [hoffv]; omega) hon (by rw [hoffv]; omega)
+    (by omega) hsp hchunk Rpre T hT (hpp Rq' Nt') (utDelStA (specPtr p) sb.val σ) ((fi.val - 1) / 65536) I
+    (off := i1 &&& ~~~65535#u64) (by rw [hoffv]; omega) hon (by rw [hoffv]; omega) hT0
     (fun y hy => by rw [ek] at hy; exact hy)
   refine WP.spec_mono loop fun r h => ?_
   -- the spec

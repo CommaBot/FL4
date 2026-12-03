@@ -4,6 +4,7 @@ P3 (aarch64, A64-P3 Untyped, J8): **the preemption point's loop hook for the res
 
 * `UtPpTimeA`: what the invariant carries beside `UtRstInvA` for the preemption point: the timing facts, the clock
   relation and an active current SC.
+* `UtPpTimeA.cnStep`: it survives a chunk step (`utReset_loopA`'s `hT` for `T := UtPpTimeA Clock`).
 * **`utPp_hookA`**: `PPHypUtA` for `R := UtRstInvA ∧ UtPpTimeA`.
 
 Named premises (each over every state of `R`):
@@ -45,6 +46,59 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {m : McState} {Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {p sb x i : U64}
+
+/-- `UtPpTimeA` survives a CNode write that keeps the machine state (`utReset_loopA`'s `hT`). -/
+theorem UtPpTimeA.cnStep {B : Type} {Clock : B → MachineState → Prop} {a : B} {σ σ' : State Unit}
+    (T : UtPpTimeA Clock a σ) (H : UtCnStepA σ σ') (hms : σ'.machineState = σ.machineState) :
+    UtPpTimeA Clock a σ' := by
+  have kT : ∀ p y, σ.kheap p = some (.tcb y) → σ'.kheap p = some (.tcb y) := fun p y h =>
+    H.keep h (fun _ _ e => by cases e)
+  have bS : ∀ p y k, σ'.kheap p = some (.schedContext y k) → σ.kheap p = some (.schedContext y k) :=
+    fun p y k h => H.back h (fun _ _ e => by cases e)
+  have et : tcbsOf σ' = tcbsOf σ := by
+    funext p
+    show Fl4Spec.optMap σ'.kheap tcbOf p = Fl4Spec.optMap σ.kheap tcbOf p
+    unfold Fl4Spec.optMap
+    rcases H.kh p with h | ⟨r, cs, cs', h1, h2⟩
+    · rw [h]
+    · rw [h1, h2]; rfl
+  have es : scsOf σ' = scsOf σ := by
+    funext p
+    show Fl4Spec.optMap σ'.kheap scOf p = Fl4Spec.optMap σ.kheap scOf p
+    unfold Fl4Spec.optMap
+    rcases H.kh p with h | ⟨r, cs, cs', h1, h2⟩
+    · rw [h]
+    · rw [h1, h2]; rfl
+  have sch : ∀ t, schedulable t σ' = schedulable t σ := fun t => by
+    unfold schedulable
+    rw [et, es, H.rls]
+  refine
+    { valid := ?_
+      cur := ?_
+      off := fun y k h => ?_
+      act := ?_
+      clk := by rw [hms]; exact T.clk
+      scAct := fun y k h => ?_ }
+  · show σ'.curTime ≤ σ'.machineState.lastMachineTime
+    rw [H.time, hms]
+    exact T.valid
+  · obtain ⟨y, h1, h2, h3⟩ := T.cur.tcb
+    obtain ⟨c, k, hc⟩ := T.cur.sc
+    refine ⟨⟨y, by rw [H.cur]; exact kT _ _ h1, by rw [H.csc]; exact h2, h3⟩,
+      ⟨c, k, by rw [H.csc]; exact H.keep hc (fun _ _ e => by cases e)⟩, fun ne c' k' h => ?_,
+      by rw [H.cur, H.rls]; exact T.cur.notRel⟩
+    rw [H.csc] at ne h
+    exact T.cur.active ne c' k' (bS _ _ _ h)
+  · rw [H.cons, H.time]
+    rw [H.csc] at h
+    exact T.off y k (bS _ _ _ h)
+  · obtain ⟨h1, y, h2, h3, h4, h5⟩ := T.act
+    refine ⟨fun t ht => ?_, y, by rw [H.idle]; exact kT _ _ h2, h3, h4, by rw [H.idle, H.rls]; exact h5⟩
+    rw [H.act] at ht
+    rw [sch]
+    exact h1 t ht
+  · rw [H.csc] at h
+    exact T.scAct y k (bS _ _ _ h)
 
 /-- **`PPHypUtA` for the reset loop** (module docstring). -/
 theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → MachineState → Prop}

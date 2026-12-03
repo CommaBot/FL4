@@ -17,7 +17,7 @@ Named premises:
   (producer: the merge line's record-across-steps work).
 * [J] inside `UtRstReadyA`: `symL`, `sal` (`UtSbufA`), `zb` (`UtZombieA`, `UtSysPlaceA`), `vs` (not derivable);
   [S] `othT`, `othC` (B).
-* [J] `hpp`, `hlast` (J8, `UtResetA`).
+* [J] `hpp` (J8, `UtResetA`; `UtPpHookA.utPp_hookA` gives it), with the carried predicate `T` (`hT`, `hT0`).
 * [P] `hPost`, `hchunk`, `hn`, `hfm`, `hvirt`, `hfan`.
 -/
 import Fl4ProofsA64.P3.UtResetA
@@ -105,25 +105,16 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hchunk : resetChunkBits = 16)
     (Rpre : U64 → S → A → State Unit → Prop)
+    (T : A → State Unit → Prop)
+    (hT : ∀ (a : A) (σ σ' : State Unit), T a σ → UtCnStepA σ σ' → σ'.machineState = σ.machineState → T a σ')
+    (hT0 : T a (utDelStA (specPtr p) sb.val σ))
     (hpp : ∀ (Rq' Nt' : Set U64) (o : U64), o ≠ 0#u64 → PPHypUtA st ar (dropSetA (utDA p sb.val) OS)
       (fun s a σ => UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
         (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb
-        (cslotAddrA cte) Rq' Nt' (Array.repeat 3#usize 0#u64) s a σ o)
+        (cslotAddrA cte) Rq' Nt' (Array.repeat 3#usize 0#u64) s a σ o ∧ T a σ)
       (Rpre o))
-    (hlast : ∀ (Rq' Nt' : Set U64) (s : S) (a : A) (σ : State Unit),
-      UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
-        (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
-        (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
-        (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb
-        (cslotAddrA cte) Rq' Nt' (Array.repeat 3#usize 0#u64) s a σ 0#u64 →
-      ∃ σ', (.ok (), σ') ∈ ((preemptionPoint (Z := Unit)).run σ).1 ∧
-        UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
-          (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
-          (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
-          (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb
-          (cslotAddrA cte) Rq' Nt' (Array.repeat 3#usize 0#u64) s a σ' 0#u64)
     (base nt us dest off win : U64)
     (K : core.result.Result Unit error.Exc × S × A → Prop)
     -- an unused untyped: the creation from the same state
@@ -145,7 +136,7 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
         (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb
-        (cslotAddrA cte) Rq' Nt' (Array.repeat 3#usize 0#u64) s3 a3 σ3 0#u64 →
+        (cslotAddrA cte) Rq' Nt' (Array.repeat 3#usize 0#u64) s3 a3 σ3 0#u64 → T a3 σ3 →
       untyped.retype st ar s3 a3 (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- preempted
     (hpre : ∀ (s3 : S) (a3 : A) (σ3 : State Unit) (o : U64),
@@ -180,14 +171,14 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     exact hsmall h0 hs s3 σ3 hm J3 Y3 hc3
   · have hb : 16 ≤ sb.val := by omega
     have R := utReset_bigA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl Y.sal Y.zb Y.vs
-      hPost Rpre hpp hlast h0 hb hchunk
+      hPost Rpre T hT hT0 hpp h0 hb hchunk
     refine WP.spec_bind R fun r h => ?_
     obtain ⟨r1, s3, a3⟩ := r
-    rcases h with ⟨hok, σ3, Rq', Nt', hm, I⟩ | ⟨herr, σ3, o, hm, hR⟩
-    · dsimp only at hok I
+    rcases h with ⟨hok, σ3, Rq', Nt', hm, I, TI⟩ | ⟨herr, σ3, o, hm, hR⟩
+    · dsimp only at hok I TI
       subst hok
       simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      exact hbig h0 hb s3 a3 σ3 Rq' Nt' hm I
+      exact hbig h0 hb s3 a3 σ3 Rq' Nt' hm I TI
     · dsimp only at herr hR
       subst herr
       simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
