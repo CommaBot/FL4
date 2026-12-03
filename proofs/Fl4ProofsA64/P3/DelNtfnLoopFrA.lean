@@ -192,4 +192,21 @@ theorem JStage3TA.bufCover_sigWA
 
 end
 
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- The concrete J5 slot does not read the ghost queues or current objects, so J5 at `Z` is J5 at the queues
+`of_schedWrN` writes. -/
+theorem J5A_updQ (Z : XSetsA) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
+    (curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef) :
+    J5A st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } = J5A st Z := rfl
+
+/-- The same for the loop's J7 slot. -/
+theorem J7LA_updQ (nA : U64) (Z : XSetsA) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
+    (curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef) :
+    J7LA st (J7R2A st nA) { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } =
+      J7LA st (J7R2A st nA) Z := rfl
+
+end
+
 end Fl4ProofsA64.P3

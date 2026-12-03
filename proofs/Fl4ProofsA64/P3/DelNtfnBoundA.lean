@@ -8,6 +8,7 @@ No named premise; new module.
 import Fl4ProofsA64.P3.DelNtfnEpA
 import Fl4ProofsA64.P3.NtfnSendA
 import Fl4ProofsA64.P3.ScRelA
+import Fl4ProofsA64.P1.QueueObjs
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -125,5 +126,32 @@ theorem EpStateRel.unbindBound {N T E R : Set U64} {Bf : Set (U64 × Word)} {m m
   · have hw : BufW Bf (bufW bp.1 k) := ⟨bp, hb, k, hk', rfl⟩
     rw [hm _ (a_buf hP.e hb hk').1 (a_buf hP.e hb hk').2 (off _ (hP.e.bt _ hw t htT))]
     exact hR.buf bp hb k hk'
+
+/-- **`EpStateRel` after FL4's two writes** of the bound-TCB unlink (the successor of
+`irqUnbindNotificationTcb_someA`). -/
+theorem EpStateRel.unbindBound_wr {S : Type} {st : machine.Store S} [L : LawfulStore st]
+    {N T E R : Set U64} {Bf : Set (U64 × Word)} {s : S} {σ : Fl4SpecA64.State Unit}
+    (hR : EpStateRel T E R Bf (L.mem s) σ) (hP : IPlacedA N T E R Bf) {n t : U64} (hn : n ∈ N) (htT : t ∈ T)
+    {x : Notification} {y : Tcb}
+    (hk : σ.kheap (specPtr n) = some (.notification x)) (ht : σ.kheap (specPtr t) = some (.tcb y)) :
+    EpStateRel T E R Bf (L.mem (L.wr (L.wr s (ntfnBtA n) 0#u64) (boundA t) 0#u64))
+      (updKSc (updKSc σ (specPtr n) (.notification { x with ntfnBoundTcb := none }))
+        (specPtr t) (.tcb { y with tcbBoundNotification := none })) := by
+  have hta := hP.e.tcb t htT
+  have hna := hP.n.ntfn n hn
+  have eb : boundA t = tBoundA t := rfl
+  have aB : Aligned (boundA t) := eb ▸ (a_bound hta).1
+  have h24 : (layout.ntfn.BOUND_TCB).val = 24 := by simp [layout.ntfn.BOUND_TCB]
+  have vN : (ntfnBtA n).val = n.val + 24 := by
+    unfold ntfnBtA
+    rw [nfield_val hna (by omega), h24]
+  have aN : Aligned (ntfnBtA n) := by
+    unfold ntfnBtA
+    exact nfield_aligned hna (by omega) (by omega)
+  refine hR.unbindBound hP htT hk ht (fun a ha hf hne => ?_) ?_
+  · rw [L.mem_wr_ne aB ha (fun h => hne (eb ▸ (UScalar.eq_of_val_eq h).symm)),
+      L.mem_wr_ne aN ha (fun h => nw_not_efoot hP hn (by omega) (by omega) hf)]
+  · rw [← eb]
+    exact L.mem_wr_same aB
 
 end Fl4ProofsA64.P3.Endp
