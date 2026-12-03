@@ -65,7 +65,7 @@ theorem VsSpecA.of_dropVmA {σ σ' : State Unit} {hi : BitVec asidHighBits} (hvm
 theorem ClrViewA.of_kheapA {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : ClrViewA σ σ' :=
   ⟨fun {p t} e => ⟨t, by rw [h]; exact e, rfl, fun _ => Or.inl rfl⟩,
    fun {p es} e => ⟨es, by rw [h]; exact e, fun _ => Or.inl rfl⟩,
-   fun {p l} e => ⟨l, by rw [h]; exact e, fun _ => Or.inl rfl⟩⟩
+   fun {p l} e => ⟨l, by rw [h]; exact e, fun _ => Or.inl rfl⟩, fun {p dev pg} e => by rw [h]; exact e⟩
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {Ac : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}

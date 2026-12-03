@@ -31,9 +31,11 @@ structure ClrViewA (σ σ' : Fl4SpecA64.State Unit) : Prop where
     ∃ es', σ'.kheap p = some (.archObj (.ext (.stage2Root es'))) ∧ ∀ i, es' i = es i ∨ es' i = .invalidPTE
   hv : ∀ {p : Fl4SpecA64.ObjRef} {l}, σ.kheap p = some (.archObj (.ext (.highVSpace l))) →
     ∃ l', σ'.kheap p = some (.archObj (.ext (.highVSpace l'))) ∧ ∀ i, l' i = l i ∨ l' i = .invalidPTE
+  data : ∀ {p : Fl4SpecA64.ObjRef} {dev : Bool} {pg : Fl4SpecA64.VMPageSize},
+    σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg))
 
 theorem ClrA.view {σ σ' : Fl4SpecA64.State Unit} (h : ClrA σ σ') : ClrViewA σ σ' :=
-  ⟨fun e => h.pt e, fun e => h.s2 e, fun e => h.hv e⟩
+  ⟨fun e => h.pt e, fun e => h.s2 e, fun e => h.hv e, fun e => h.dataA _ _ _ e⟩
 
 /-- A step that changes the heap only at an ASID pool object (entry updates), whatever else it keeps. -/
 theorem ClrViewA.of_poolA {σ σ' : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRef} {f : Fl4SpecA64.AsidPool}
@@ -44,7 +46,8 @@ theorem ClrViewA.of_poolA {σ σ' : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRe
     rw [hq] at e
     exact hn f (Option.some.inj e).symm
   refine ⟨fun {p t} e => ⟨t, ?_, rfl, fun i => Or.inl rfl⟩, fun {p es} e => ⟨es, ?_, fun i => Or.inl rfl⟩,
-    fun {p l} e => ⟨l, ?_, fun i => Or.inl rfl⟩⟩
+    fun {p l} e => ⟨l, ?_, fun i => Or.inl rfl⟩, fun {p dev pg} e => ?_⟩
+  · rw [hk p (ne p _ e (fun a h => by cases h))]; exact e
   · rw [hk p (ne p _ e (fun a h => by cases h))]; exact e
   · rw [hk p (ne p _ e (fun a h => by cases h))]; exact e
   · rw [hk p (ne p _ e (fun a h => by cases h))]; exact e
@@ -78,7 +81,7 @@ theorem JStage3A.of_hwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
   have hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, False → VsR (L.ksb s) Pt b := fun _ _ _ _ _ h => h.elim
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
-  exact J.of_vsWrite (hw := hw) (a' := a') w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (JAtZAX.of_hwA J.j har) J.sys J.sq
+  exact J.of_vsWrite (hw := hw) (a' := a') w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h) (JAtZAX.of_hwA J.j har) J.sys J.sq
     J.poolOff J.unmPt.hwA (J.j5_vsWriteA w hP hw σ) ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt R⟩
 
 
@@ -216,7 +219,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       refine ⟨u, hu, ?_⟩
       rw [capE u hu] at h
       exact h
-  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS jx sys sq poolOff
+  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx sys sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk
@@ -254,7 +257,6 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     rw [L.mem_wr_ne hal (field_aligned (K := 3664#u64) hta (by simp) (by simp)) (by omega)]
     exact old
   exact ⟨D', J', ParentAdjA.keepOS D.lk osk hPA, hZT', osk⟩
-
 
 end
 

@@ -46,6 +46,16 @@ def ClrA (σ σ' : Fl4SpecA64.State Unit) : Prop := ∀ p, ClrObjA (σ.kheap p) 
 
 theorem ClrA.refl (σ : Fl4SpecA64.State Unit) : ClrA σ σ := fun _ => Or.inl rfl
 
+/-- A clearing step keeps the spec data pages. -/
+theorem ClrA.dataA {σ σ' : Fl4SpecA64.State Unit} (h : ClrA σ σ') (p : Fl4SpecA64.ObjRef) (dev : Bool)
+    (pg : Fl4SpecA64.VMPageSize)
+    (e : σ.kheap p = some (.archObj (.dataPage dev pg))) : σ'.kheap p = some (.archObj (.dataPage dev pg)) := by
+  rcases h p with k | ⟨t0, t', e0, -⟩ | ⟨_, _, e0, -⟩ | ⟨_, _, e0, -⟩
+  · rw [k]; exact e
+  · rw [e] at e0; cases e0
+  · rw [e] at e0; cases e0
+  · rw [e] at e0; cases e0
+
 theorem ClrA.pt {σ σ' : Fl4SpecA64.State Unit} (h : ClrA σ σ') {p : Fl4SpecA64.ObjRef} {t : Fl4SpecA64.PT}
     (e : σ.kheap p = some (.archObj (.pageTable t))) :
     ∃ t', σ'.kheap p = some (.archObj (.pageTable t')) ∧ Fl4SpecA64.ptType t' = Fl4SpecA64.ptType t ∧
@@ -256,7 +266,7 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
       refine ⟨u, hu, ?_⟩
       rw [capE u hu] at h
       exact h
-  have J' := J.of_vsWrite (hw := Z.hw) (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS jx sys sq poolOff
+  have J' := J.of_vsWrite (hw := Z.hw) (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (HC.dataA) jx sys sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk

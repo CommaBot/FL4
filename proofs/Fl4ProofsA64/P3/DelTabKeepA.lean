@@ -228,7 +228,7 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     exact L.mem_wr_ne hal hqal (fun h => hne (UScalar.eq_of_val_eq h).symm)
   have j7 : J7A st Rj { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m :=
     J7A.ofTabZA J.j7 kb ht ht0 osk hdr R'
-  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS jx sys sq poolOff
+  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx sys sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk
@@ -267,7 +267,6 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     exact old
   exact ⟨D', J', ParentAdjA.keepOS D.lk osk hPA, hZT', osk,
     fun Rj' R'' => J7A.ofTabZA J0 kb ht ht0 osk hdr R''⟩
-
 
 end
 
