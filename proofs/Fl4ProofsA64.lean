@@ -1513,3 +1513,5 @@ import Fl4ProofsA64.P3.UtFrA
 import Fl4ProofsA64.P3.UtRtFrA
 import Fl4ProofsA64.P3.UtRtEndA
 import Fl4ProofsA64.P3.UtRetVcpuA
+import Fl4ProofsA64.P3.UtRtThA
+import Fl4ProofsA64.P3.UtRtSpecA
