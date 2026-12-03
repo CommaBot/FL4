@@ -1702,6 +1702,7 @@ import Fl4ProofsA64.P3.UtRtKeptA
 import Fl4ProofsA64.P3.UtRtRdA
 import Fl4ProofsA64.P3.UtFullIpcA
 import Fl4ProofsA64.P3.UtFullPlaceA
+import Fl4ProofsA64.P3.UtFullSchedA
 import Fl4ProofsA64.P3.UtRtGlobA
 import Fl4ProofsA64.P3.UtRtPostA
 import Fl4ProofsA64.P3.UtRtZeroPostA
