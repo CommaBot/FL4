@@ -5,7 +5,7 @@ Provides:
 - `fl4ReadStateToFrame_updKScA`, `fl4CompleteRun_updKScA`: pure spec commutation of
   `fl4ReadStateToFrame` and `fl4CompleteRun` with disjoint `kheap` updates (`updKSc`).
 - `fl4SetTcb_rust_order_eqA`: equivalence between `vcpu.decode_set_tcb`'s Rust execution order
-  (`fl4VcpuUnbind vc` → optional `fl4VcpuUnbind oldV` → optional `complete_run`/`cancel_run` →
+  (`fl4VcpuUnbindExt vc` → optional `fl4VcpuUnbindExt oldV` → optional `complete_run`/`cancel_run` →
   associate `(vc, t)`) and `fl4PerformVcpuInv (.setTcb vc t)` (`fl4VcpuSetTcbPre` →
   `fl4AssociateVcpuTcb`).
 - `vcpu_set_tcb_jA`: `vcpu.decode_set_tcb` refines `decodeVcpuSetTcb` + `fl4PerformVcpuInv (.setTcb)`
@@ -760,10 +760,10 @@ private theorem fl4VcpuEndRun_updKScA {ov p : ObjRef} {vov : Vcpu} {o : KernelOb
 
 /-- Rust execution order of `vcpu.decode_set_tcb` (after `TS_RESTART`). -/
 def fl4VcpuSetTcbRustOrder (vc t : ObjRef) : SMonad Unit (List Data) := do
-  fl4VcpuUnbind vc
+  fl4VcpuUnbindExt vc
   let oldV ← archThreadGet ArchTcb.tcbVcpu t
   match oldV with
-  | some ov => fl4VcpuUnbind ov
+  | some ov => fl4VcpuUnbindExt ov
   | none => pure ()
   let rv ← getRunVcpu t
   NonDet.when (rv ≠ none) do
@@ -881,7 +881,7 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
                             rw [if_pos hR]; exact hfail
                           have hend_fail : fl4VcpuEndRun (Z := Unit) vc σ = (∅, True) := by
                             rw [fl4VcpuEndRun_runningVmA hkv0 hkc hrc0 hvm]; exact hcr_fail
-                          unfold fl4VcpuSetTcbRustOrder fl4VcpuUnbind at hrust
+                          unfold fl4VcpuSetTcbRustOrder fl4VcpuUnbindExt at hrust
                           rw [nd_bind_assocA, nd_bind_failA hend_fail] at hrust
                           have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
                       · rw [if_neg hR]; exact ⟨σ.machineState, rfl⟩
@@ -974,10 +974,10 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
   -- Now split on `v0.vcpuTcb`
   cases hv0_tcb : v0.vcpuTcb with
   | none =>
-    -- Rust Step 1 (`fl4VcpuUnbind vc`) does ONLY `fl4VcpuEndRun vc`!
+    -- Rust Step 1 (`fl4VcpuUnbindExt vc`) does ONLY `fl4VcpuEndRun vc`!
     have hvt1_none : v1.vcpuTcb = none := by rw [hvt1, hv0_tcb]
-    have hub1 : fl4VcpuUnbind vc σ = ({((), σ1)}, False) := by
-      unfold fl4VcpuUnbind
+    have hub1 : fl4VcpuUnbindExt vc σ = ({((), σ1)}, False) := by
+      unfold fl4VcpuUnbindExt
       rw [nd_bind_oneSc hend1_eq, nd_bind_oneSc (getVcpu_eqA hkv1), hvt1_none]; rfl
     unfold fl4VcpuSetTcbRustOrder at hrust
     rw [nd_bind_oneSc hub1, nd_bind_oneSc (archThreadGet_eqA _ hkt1)] at hrust
@@ -1079,7 +1079,7 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
             exact ⟨hne_vc_t, xt1, hkt1⟩) with
         ⟨σ2, hend2, -, harch2, hkov2, hkh2, -⟩ | ⟨hend_fail, -⟩
       swap
-      · exfalso; unfold fl4VcpuUnbind at hrust; rw [nd_bind_assocA, nd_bind_failA hend_fail] at hrust; have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
+      · exfalso; unfold fl4VcpuUnbindExt at hrust; rw [nd_bind_assocA, nd_bind_failA hend_fail] at hrust; have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
       have hne_ov_t : ov ≠ t := fun e => by rw [e, hkt0] at hkov0; cases hkov0
       have hne_rc_t : vov0.vcpuExt.runCaller ≠ some t := fun e => by
         obtain ⟨-, xc, hkc, hcrv⟩ := hrun_v2c ov vov0 t hkov0 e; rw [hkt0] at hkc; cases hkc; rw [hrv0_none] at hcrv; cases hcrv
@@ -1092,8 +1092,8 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
       have hdis_ov := fl4DissociateVcpuTcb_eqA hcur2 hkov2 hkt2 hov_tcb hxt1_v
       let σ3 := updKSc (updKSc σ2 t (.tcb (dissociateTcbA xt1))) ov
         (.archObj (.vcpu { vov2 with vcpuTcb := none, vcpuExt := { vov2.vcpuExt with ownerCpu := 0 } }))
-      have hub_ov : fl4VcpuUnbind ov σ1 = ({((), σ3)}, False) := by
-        unfold fl4VcpuUnbind
+      have hub_ov : fl4VcpuUnbindExt ov σ1 = ({((), σ3)}, False) := by
+        unfold fl4VcpuUnbindExt
         rw [nd_bind_oneSc hend2, nd_bind_oneSc (getVcpu_eqA hkov2)]; dsimp only
         rw [hov_tcb]; exact hdis_ov
       have hkt3 : σ3.kheap t = some (.tcb (dissociateTcbA xt1)) := by
@@ -1122,8 +1122,8 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
     let o_p0 : KernelObject := .tcb (dissociateTcbA xp0)
     let o_vc : KernelObject := .archObj (.vcpu { v1 with vcpuTcb := none, vcpuExt := { v1.vcpuExt with ownerCpu := 0 } })
     let σ1d := updKSc (updKSc σ1 p0 o_p0) vc o_vc
-    have hub1 : fl4VcpuUnbind vc σ = ({((), σ1d)}, False) := by
-      unfold fl4VcpuUnbind
+    have hub1 : fl4VcpuUnbindExt vc σ = ({((), σ1d)}, False) := by
+      unfold fl4VcpuUnbindExt
       rw [nd_bind_oneSc hend1_eq, nd_bind_oneSc (getVcpu_eqA hkv1), hvt1_some]; exact hdis1
     unfold fl4VcpuSetTcbRustOrder at hrust
     rw [nd_bind_oneSc hub1] at hrust
@@ -1335,13 +1335,13 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
               (fun u hu => by rw [hov_tcb] at hu; cases hu; exact ⟨hne_vc_t, xt1, by rw [updKSc_other _ (Ne.symm ep0t)]; exact hkt1⟩) with
             ⟨_, hend2_p0', -, -, -, -, -⟩ | ⟨-, hend2_d_fail⟩
           · rw [hend2_p0_fail] at hend2_p0'; have hne_f := (Prod.mk.inj hend2_p0').2; simp at hne_f
-          · unfold fl4VcpuUnbind at hrust; rw [nd_bind_assocA, nd_bind_failA hend2_d_fail] at hrust; have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
+          · unfold fl4VcpuUnbindExt at hrust; rw [nd_bind_assocA, nd_bind_failA hend2_d_fail] at hrust; have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
         rcases fl4VcpuEndRun_updKScA (σ := updKSc σ1 p0 o_p0) (p := vc) (o := o_vc) hcur1 hkov1_p0 hne_ov_vc.symm
             (inUserFrame_updKSc_iffA hkv1_p0 (fun _ h => by cases h) (fun _ h => by dsimp only [o_vc] at h; cases h)) hrc_vc
             (fun u hu => by rw [hov_tcb] at hu; cases hu; exact ⟨hne_vc_t, xt1, by rw [updKSc_other _ (Ne.symm ep0t)]; exact hkt1⟩) with
           ⟨σ2_p0, hend2_p0', hend2_d, -, -, -, -⟩ | ⟨-, hend2_d_fail⟩
         swap
-        · exfalso; unfold fl4VcpuUnbind at hrust; rw [nd_bind_assocA, nd_bind_failA hend2_d_fail] at hrust; have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
+        · exfalso; unfold fl4VcpuUnbindExt at hrust; rw [nd_bind_assocA, nd_bind_failA hend2_d_fail] at hrust; have hne_f := (Prod.mk.inj hrust).2; simp at hne_f
         have hσ2p0_eq : σ2_p0 = updKSc σ2 p0 o_p0 := by
           rw [hend2_p0] at hend2_p0'
           exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (Prod.mk.inj hend2_p0').1)).2.symm
@@ -1371,8 +1371,8 @@ theorem fl4SetTcb_rust_order_eqA {σ : State Unit} {vc t : ObjRef} {v0 : Vcpu} {
           dsimp only [σ3]
           rw [updKSc_commA (updKSc σ2 p0 o_p0) hne_vc_t, updKSc_commA σ2 ep0t]
           rw [updKSc_commA _ hne_ov_vc.symm, updKSc_commA _ hne_ov_p0.symm]
-        have hub_ov_d : fl4VcpuUnbind ov σ1d = ({((), updKSc (updKSc σ3 p0 o_p0) vc o_vc)}, False) := by
-          unfold fl4VcpuUnbind
+        have hub_ov_d : fl4VcpuUnbindExt ov σ1d = ({((), updKSc (updKSc σ3 p0 o_p0) vc o_vc)}, False) := by
+          unfold fl4VcpuUnbindExt
           rw [nd_bind_oneSc hend2_d, nd_bind_oneSc (getVcpu_eqA hkov2d)]
           have hov2 : vov2.vcpuTcb = some t := hov_tcb
           change (match vov2.vcpuTcb with | some t => fl4DissociateVcpuTcb ov t | none => pure ()) _ = _
@@ -1764,7 +1764,7 @@ theorem vcpu_set_tcb_jA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       refine WP.spec_bind (Pₘ := fun r2 =>
         ∃ hw2 σ3,
           (do let oldV ← archThreadGet (Z := Unit) ArchTcb.tcbVcpu (specPtr ptr)
-              match oldV with | some ov => fl4VcpuUnbind ov | none => pure ()) σ2 = ({((), σ3)}, False) ∧
+              match oldV with | some ov => fl4VcpuUnbindExt ov | none => pure ()) σ2 = ({((), σ3)}, False) ∧
           VcpuXferStateA (L := L) AR { Z with hw := hw2 } OS Ub m r2.2 r2.1 σ3 ∧
           L.ksb r2.1 = L.ksb s ∧ L.cpu r2.1 = L.cpu s ∧
           L.mem r2.1 vc = 0#u64 ∧ L.mem r2.1 (wa ptr 3664#u64) = 0#u64 ∧

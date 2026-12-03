@@ -46,13 +46,7 @@ structure TcbLinkDisjA (Z : XSetsA) (ksb : U64) : Prop where
   offExt : ∀ t ∈ Z.T, ∀ K : U64, (K = 3664#u64 ∨ K = 3672#u64) →
     ¬ ExtFootE Z.X Z.Y Z.T2 (wa t K)
 
-/-- `[P]` Architecture root-switch premise for `vspace.set_vm_root`: leaves `Store S` unchanged
-and preserves `AR` at some new hardware root `hw'` (discharged by `vspace.set_vm_root.same` +
-`DelRecA.vmRoot` / `ScArchSwA.ArchSwFA`). -/
-structure VcpuVmRootA {S : Type} (st : machine.Store S) {A : Type} (ar : machine.Arch A)
-    (AR : A → HwRootA → Prop) : Prop where
-  set_vm_root : ∀ s a h (t : U64), AR a h →
-    vspace.set_vm_root st ar s a t ⦃ r => r.1 = s ∧ ∃ h', AR r.2 h' ⦄
+-- `VcpuVmRootA` is imported from `Fl4ProofsA64.P3.VcpuPremisesA` via `VcpuRelA`.
 
 section helpers
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}

@@ -844,7 +844,7 @@ theorem VcpuXferStateA.assoc_bind {AR : A → HwRootA → Prop} {Z : XSetsA}
 
 /-- Spec helper: the abstract action of `vcpu.unbind` (`fl4VcpuEndRun` followed by
 `fl4DissociateVcpuTcb` if the VCPU is bound). -/
-def fl4VcpuUnbind (vc : ObjRef) : SMonad Unit Unit := do
+def fl4VcpuUnbindExt (vc : ObjRef) : SMonad Unit Unit := do
   fl4VcpuEndRun vc
   let v ← getVcpu vc
   match v.vcpuTcb with
@@ -852,7 +852,7 @@ def fl4VcpuUnbind (vc : ObjRef) : SMonad Unit Unit := do
   | none => pure ()
 
 set_option maxHeartbeats 400000 in
-/-- **`vcpu.unbind` refines `fl4VcpuUnbind`**, preserving `VcpuXferStateA` (with updated `Z.hw`
+/-- **`vcpu.unbind` refines `fl4VcpuUnbindExt`**, preserving `VcpuXferStateA` (with updated `Z.hw`
 if `complete_run` or `unbind` restores the current thread's VM root). -/
 theorem unbind_refinesA {AR : A → HwRootA → Prop} {Z : XSetsA}
     {OS Ub : Set U64} {m : Fl4SpecA64.McState} {a : A} {s : S} {σ : State Unit}
@@ -890,7 +890,7 @@ theorem unbind_refinesA {AR : A → HwRootA → Prop} {Z : XSetsA}
     (hExt_st : ∀ t ∈ Z.T, ¬ ExtFootE Z.X Z.Y Z.T2 (stA t)) :
     vcpu.unbind st ar s a vc ⦃ res =>
       ∃ hw' σ',
-        fl4VcpuUnbind (specPtr vc) σ = ({((), σ')}, False) ∧
+        fl4VcpuUnbindExt (specPtr vc) σ = ({((), σ')}, False) ∧
         VcpuXferStateA (L := L) AR { Z with hw := hw' } OS Ub m res.2 res.1 σ' ∧
         L.ksb res.1 = L.ksb s ∧ L.cpu res.1 = L.cpu s ∧
         L.mem res.1 vc = 0#u64 ∧ L.mem res.1 (wa vc 24#u64) = 0#u64 ∧
@@ -963,8 +963,8 @@ theorem unbind_refinesA {AR : A → HwRootA → Prop} {Z : XSetsA}
   by_cases ht0 : L.mem s1 vc = 0#u64
   · rw [if_pos ht0, WP.spec_ok]
     have hnone_vt : v1.vcpuTcb = none := by rw [hvt1_spec, ht0]; rfl
-    have hsp_full : fl4VcpuUnbind (specPtr vc) σ = ({((), σ1)}, False) := by
-      unfold fl4VcpuUnbind
+    have hsp_full : fl4VcpuUnbindExt (specPtr vc) σ = ({((), σ1)}, False) := by
+      unfold fl4VcpuUnbindExt
       rw [nd_bind_oneSc hsp1, nd_bind_oneSc (getVcpu_eqA hkv1), hnone_vt]; rfl
     exact ⟨hw1, σ1, hsp_full, X1, hksb1, hcpu1, ht0, hrc1, fun v' hv' _ => hv_pres1 v' hv',
       fun h => absurd (by rw [← hv_pres1 vc hvc]; exact ht0) h, hpres1⟩
@@ -1027,8 +1027,8 @@ theorem unbind_refinesA {AR : A → HwRootA → Prop} {Z : XSetsA}
     have hsome_vt : v1.vcpuTcb = some (specPtr t) := by rw [hvt1_spec]; unfold optRefA; rw [if_neg ht0]
     have hsome_tv : xt1.tcbArch.tcbVcpu = some (specPtr vc) := by
       rw [htv1_spec, hback1]; unfold optRefA; rw [if_neg (X.vcpu.place.al vc hvc).1]
-    have hsp_full : fl4VcpuUnbind (specPtr vc) σ = ({((), σ4)}, False) := by
-      unfold fl4VcpuUnbind
+    have hsp_full : fl4VcpuUnbindExt (specPtr vc) σ = ({((), σ4)}, False) := by
+      unfold fl4VcpuUnbindExt
       rw [nd_bind_oneSc hsp1, nd_bind_oneSc (getVcpu_eqA hkv1), hsome_vt]; dsimp only
       exact fl4DissociateVcpuTcb_eqA X1.vcpu.arch hkv1 hkt1 hsome_vt hsome_tv
     have hksb4 : L.ksb s4 = L.ksb s := by simp [s4, s3, L.ksb_wr, hksb1]
@@ -1176,7 +1176,7 @@ theorem unbind_refinesA {AR : A → HwRootA → Prop} {Z : XSetsA}
     · rw [if_neg (by simp [hcur_eq]), WP.spec_ok]
       exact ⟨hw1, σ4, hsp_full, X4, hksb4, hcpu4, hv0_4, hrc_4, hv_other4, htv_clr4, hpres4⟩
 
-/-- **`vcpu.finalise` refines `fl4VcpuUnbind`** (`unbind` + `vcpu_flush`). -/
+/-- **`vcpu.finalise` refines `fl4VcpuUnbindExt`** (`unbind` + `vcpu_flush`). -/
 theorem fin_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA}
     {OS Ub : Set U64} {m : Fl4SpecA64.McState} {a : A} {s : S} {σ : State Unit}
     (X : VcpuXferStateA (L := L) AR Z OS Ub m a s σ)
@@ -1213,7 +1213,7 @@ theorem fin_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA}
     (hExt_st : ∀ t ∈ Z.T, ¬ ExtFootE Z.X Z.Y Z.T2 (stA t)) :
     vcpu.finalise st ar s a vc ⦃ res =>
       ∃ hw' σ',
-        fl4VcpuUnbind (specPtr vc) σ = ({((), σ')}, False) ∧
+        fl4VcpuUnbindExt (specPtr vc) σ = ({((), σ')}, False) ∧
         VcpuXferStateA (L := L) AR { Z with hw := hw' } OS Ub m res.2 res.1 σ' ∧
         L.mem res.1 vc = 0#u64 ∧ L.mem res.1 (wa vc 24#u64) = 0#u64 ⦄ := by
   unfold vcpu.finalise
@@ -1281,15 +1281,15 @@ theorem fin_vcpu_live_or_dissocA {AR : A → HwRootA → Prop} {Z : XSetsA}
     obtain ⟨v1, hkv1, hvt1, -⟩ := X1.vcpu.core.obj vc hvc
     exact ⟨hw1, σ1, v1, X1, hkv1, Or.inl (by rw [hvt1, hv0]; rfl)⟩
 
-/-- Spec helper for `vcpu.detach`: `fl4CancelRun` followed by `fl4VcpuUnbind` on any bound VCPU. -/
-def fl4VcpuDetach (t : ObjRef) : SMonad Unit Unit := do
+/-- Spec helper for `vcpu.detach`: `fl4CancelRun` followed by `fl4VcpuUnbindExt` on any bound VCPU. -/
+def fl4VcpuDetachExt (t : ObjRef) : SMonad Unit Unit := do
   fl4CancelRun t
   let vOpt ← archThreadGet ArchTcb.tcbVcpu t
   match vOpt with
-  | some vc => fl4VcpuUnbind vc
+  | some vc => fl4VcpuUnbindExt vc
   | none => pure ()
 
-/-- **`vcpu.detach` refines `fl4VcpuDetach`** (`cancel_run` + conditional `unbind`). -/
+/-- **`vcpu.detach` refines `fl4VcpuDetachExt`** (`cancel_run` + conditional `unbind`). -/
 theorem detach_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA}
     {OS Ub : Set U64} {m : Fl4SpecA64.McState} {a : A} {s : S} {σ : State Unit}
     (X : VcpuXferStateA (L := L) AR Z OS Ub m a s σ)
@@ -1326,7 +1326,7 @@ theorem detach_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA}
     (hExt_st : ∀ u ∈ Z.T, ¬ ExtFootE Z.X Z.Y Z.T2 (stA u)) :
     vcpu.detach st ar s a t ⦃ res =>
       ∃ hw' σ',
-        fl4VcpuDetach (specPtr t) σ = ({((), σ')}, False) ∧
+        fl4VcpuDetachExt (specPtr t) σ = ({((), σ')}, False) ∧
         VcpuXferStateA (L := L) AR { Z with hw := hw' } OS Ub m res.2 res.1 σ' ⦄ := by
   unfold vcpu.detach
   refine WP.spec_bind (cancel_run_refinesA X hU hLD hCs hcpu hExt hSw hfa hsub hIdleT hOS_tcb ht) ?_
@@ -1372,14 +1372,14 @@ theorem detach_vcpu_jA {AR : A → HwRootA → Prop} {Z : XSetsA}
       hIdleT hksTcb hSlotTcb hOS_tcb hvV hStall hBufNotS2 hRunSched hSlotSt hOS_st hKs_st hSc_st hVs_st hExt_st) ?_
     rintro ⟨s2, a2⟩ ⟨hw2, σ2, hsp2, X2, -, -, -, -, -, -, -⟩
     refine ⟨hw2, σ2, ?_, X2⟩
-    unfold fl4VcpuDetach
+    unfold fl4VcpuDetachExt
     rw [nd_bind_oneSc hsp1, nd_bind_oneSc hatg, hsome_tv]; exact hsp2
   · have hv_eq0 : L.mem s1 (wa t 3664#u64) = 0#u64 := by
       by_contra hne; exact hvnz (bne_iff_ne.2 hne)
     rw [if_neg hvnz, WP.spec_ok]
     have hnone_tv : xt1.tcbArch.tcbVcpu = none := by rw [htv1_spec, hv_eq0]; rfl
-    have hsp_full : fl4VcpuDetach (specPtr t) σ = ({((), σ1)}, False) := by
-      unfold fl4VcpuDetach
+    have hsp_full : fl4VcpuDetachExt (specPtr t) σ = ({((), σ1)}, False) := by
+      unfold fl4VcpuDetachExt
       rw [nd_bind_oneSc hsp1, nd_bind_oneSc hatg, hnone_tv]; rfl
     exact ⟨Z.hw, σ1, hsp_full, X1⟩
 

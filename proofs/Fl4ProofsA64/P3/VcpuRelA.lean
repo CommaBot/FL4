@@ -12,6 +12,7 @@ Named premises defined here (contract §4.3–§4.4):
 - `[S]` local-core affinity hypotheses on `remote_tcb_stall` / `stall_vcpu` / `kick_guest`.
 -/
 import Fl4ProofsA64.P3.VcpuSpecA
+import Fl4ProofsA64.P3.VcpuPremisesA
 import Fl4ProofsA64.P3.FrReplyA
 import Fl4ProofsA64.P3.ScArchSwA
 import Fl4ProofsA64.P3.NtfnSendA
@@ -227,20 +228,7 @@ end rel
 
 /-! ## Platform premises (`[P]`) and S4 top postcondition (`VcpuTopPostA`, D4) -/
 
-/-- `[P]` Platform agreement for AArch64 VCPU hardware queries (shared with Untyped `ut_freshVcpuA`). -/
-structure VcpuPlatAgreeA {A : Type} (ar : machine.Arch A) : Prop where
-  midr : ∀ a, ar.vcpu_midr a = ok ⟨Fl4SpecA64.fl4A64Platform.vcpuMidr⟩
-  vtr : ∀ a, ar.vcpu_vgic_vtr a = ok ⟨Fl4SpecA64.fl4A64Platform.vgicVtr⟩
-  gic : ∀ a, ∃ g : U64, ar.vcpu_gic_version a = ok g ∧
-    decide (g = 3#u64) = Fl4SpecA64.config_ARM_GIC_V3
-
-/-- `[P]` Pure-arch VCPU/FPU/IRQ operations preserve the hardware root relation `AR · h`. -/
-structure VcpuArchKeepsA {A : Type} (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
-  vcpu_flush : ∀ a h vc, AR a h → ar.vcpu_flush a vc ⦃ a' => AR a' h ⦄
-  vcpu_flush_state : ∀ a h vc m, AR a h → ar.vcpu_flush_state a vc m ⦃ a' => AR a' h ⦄
-  fpu_flush : ∀ a h t, AR a h → ar.fpu_flush a t ⦃ a' => AR a' h ⦄
-  fpu_release : ∀ a h t, AR a h → ar.fpu_release a t ⦃ a' => AR a' h ⦄
-  mask_irq : ∀ a h irq m, AR a h → ar.mask_irq a irq m ⦃ a' => AR a' h ⦄
+-- `VcpuPlatAgreeA` and `VcpuArchKeepsA` are imported from `Fl4ProofsA64.P3.VcpuPremisesA`.
 
 section post
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
