@@ -581,6 +581,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         ⟨fun q hq i hi h => J.tabExt.mem q hq i hi (by
           exact footA_schedA (Z := extZA Z) hk hc h), J.tabExt.obj⟩
       specZero := fun x h => by rw [hum]; exact J.specZero x (free _ _ h)
+      origLive := fun x h => J.origLive x (by rw [HS.orig] at h; exact h)
       j5 := j5
       j7 := j7 }
 

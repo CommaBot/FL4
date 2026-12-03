@@ -16,6 +16,7 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
     spec table and `TabOffA`), `TabOffA` of the tables of `S1`, `ExtTabOffA`.
   * **`UtIpcHeapA`** [J] (`P3/UtIpcHeapA`): `N`, `E`, `Rp` are heap notifications, endpoints and replies.
   * **J10** [J] **`SpecZeroFreeA`**: spec user memory is zero in the free part of a RAM untyped.
+  * **J11** [J] **`origLive`** (Architect 03:22Z): every `is_original_cap` slot is a slot of `th` (x86 `JKern.orig`).
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
 * **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
@@ -148,6 +149,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   tabS1 : ∀ q ∈ Z.S1, TabOffA (L := L) Z m s q
   tabExt : ExtTabOffA (L := L) Z m s
   specZero : SpecZeroFreeA st OS s σ
+  /-- (Architect 03:22Z) [J] **`OrigLiveA`**: every original cap's slot is a slot of `th` (x86 `JKern.orig`). -/
+  origLive : ∀ sl, σ.isOriginalCap sl = true → AbsSlotA Z.th sl
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

@@ -234,6 +234,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       tabS1 := fun q h => absurd h (Set.notMem_empty _)
       tabExt := ?_
       specZero := fun _ h => (noFree _ _ h).elim
+      origLive := fun _ h => Bool.noConfusion h
       j5 := h5
       j7 := h7
       curInv := cur.1
@@ -360,6 +361,14 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       tabS1 := fun q hq => tabOff_w1A hL hK P hq
       tabExt := ?_
       specZero := ?_
+      origLive := fun x h => by
+        change (w1SA 1073741824#u64 2147483648#u64 128 now mt sl).isOriginalCap x = true at h
+        rw [C.orig] at h
+        unfold w1OrigA at h
+        split_ifs at h with hx
+        refine ⟨bwv RRb, hx.1, Or.inl ?_⟩
+        rw [hx.2]
+        exact w1ThA_rr (kb := 1073741824#u64) (ib := 2147483648#u64) (nc := 128)
       j5 := h5
       j7 := h7
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }
