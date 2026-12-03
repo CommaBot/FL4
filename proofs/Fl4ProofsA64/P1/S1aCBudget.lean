@@ -219,4 +219,181 @@ theorem sched.end_timeslice.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {
       · exact E
   · exact E
 
+set_option maxHeartbeats 16000000 in
+/-- **`charge_budget` to the Reply-walk post** (QueueBudget2's `charge_budget.all` walk with `RpW`: the ring and the SC's
+`CONSUMED` word, the node's `CONSUMED` word, `end_timeslice.rpw`, `reschedule_required`, `set_reprogram`). Per-state
+facts as `charge_budget.all`'s, the placement `Pz`, the current thread can block, `RunVcpuInv`. -/
+theorem sched.charge_budget.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (used : U64) (cto : Bool)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hSA : ScApart H.scs H.scBits OS) (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) :
+    sched.charge_budget st ar s a used cto ⦃ s' _ => RpPost st H Cs OS Vc ia ie Ac s s' ⦄ := by
+  have h0 := B.ly.h0
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have hcS : L.cscW s ∈ H.scs := hX.2.2.cur
+  have hcT0 : L.curW s ∈ H.tcbs := q.curT
+  have hW : RefillsWF st s (L.cscW s) (H.scBits (L.cscW s)) := hS.wf hcS hcA
+  obtain ⟨hP, hz⟩ := hX.1.sc _ hcS
+  have R0 : RpW st H Cs OS Vc ia ie Ac s s := RpW.start B Y h
+  have hp0 : ∀ {s1 : S} k, H 0#u64 = some k → ¬ (ia ≤ (0#u64).val ∧ (0#u64).val < ie) →
+      ∃ x ∈ OS, NamesA (capA st s1 x) 0#u64 k := fun k hk => by rw [h0] at hk; cases hk
+  have dK : ∀ {s1 s2 : S}, RpW st H Cs OS Vc ia ie Ac s s1 → DMD st H Cs 0#u64 s1 s2 → (BK s2) →
+      RpW st H Cs OS Vc ia ie Ac s s2 ∧ OSKeep st OS s1 s2 :=
+    fun R d b => R.dmdK Pz.heap Pz.os hSA Pz.core0 hvr hks hp0 d b
+  unfold sched.charge_budget
+  step with sched.cur_sc.spec as ⟨sc, sc_post⟩
+  have e1 : sc = L.cscW s := sc_post
+  subst e1
+  step with sched.idle_sc.spec as ⟨s1⟩
+  step with sc_ne.spec as ⟨b⟩
+  -- the ring and the SC's `CONSUMED` word
+  refine WP.spec_bind (Pₘ := fun s2 => WritesIn st s s2 (fun b => InRing (L.cscW s) (H.scBits (L.cscW s)) b ∨
+      b = core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) ∧
+        RefillsWF st s2 (L.cscW s) (H.scBits (L.cscW s))) ?_ ?_
+  · split
+    · step with sporadic.is_round_robin.spec as ⟨b1⟩
+      refine WP.spec_bind (Pₘ := fun s3 => RefillsWF st s3 (L.cscW s) (H.scBits (L.cscW s)) ∧
+          WritesIn st s s3 (InRing (L.cscW s) (H.scBits (L.cscW s)))) ?_ ?_
+      · split
+        · step with obj.Sc.refill_head.spec as ⟨hi, hi_post⟩
+          step with obj.Sc.refill_tail.spec as ⟨ti, ti_post⟩
+          step with sporadic.get.spec as ⟨hh, hh_post⟩
+          step with sporadic.get.spec as ⟨tt, tt_post⟩
+          step as ⟨i, _⟩
+          step with sporadic.put.spec as ⟨s4, s4_post⟩
+          subst hi_post ti_post s4_post
+          have h4 := hW.putS (r := { hh with amount := i }) hW.head_lt
+          have w4 := hW.frame_putS (r := { hh with amount := i }) hW.head_lt
+          obtain ⟨h8, -, -⟩ := hW.bounds
+          have hfit : (L.cscW s).val + 96 + 16 * (L.rhead s (L.cscW s)).val + 16 ≤ 2 ^ 64 := by
+            have := hW.bounds.2.2; have := hW.inside; have := hW.head_lt; have := hW.le_abs
+            have := absMax_lt (H.scBits (L.cscW s)); obtain ⟨-, hm, -⟩ := hW.bounds; omega
+          have htl : (L.rtail s (L.cscW s)).val < (L.rmax (L.putS s (L.cscW s) (L.rhead s (L.cscW s))
+              { hh with amount := i }) (L.cscW s)).val := by
+            rw [rmax_putS h8 hfit]; exact hW.tail_lt
+          step with sporadic.put.spec as ⟨s5, s5_post⟩
+          subst s5_post
+          exact ⟨h4.putS htl, w4.trans1 (h4.frame_putS htl)⟩
+        · exact WP.spec_mono (WP.spec_and (sporadic.budget_check.wf hA a used hW rfl)
+            (sporadic.budget_check.fr hA a used hW rfl)) fun s3 hh3 => hh3
+      · rintro s3 ⟨h3, w3⟩
+        step with obj.Sc.consumed.spec as ⟨ci⟩
+        step as ⟨total, _⟩
+        step with obj.Sc.set_consumed.spec as ⟨s4, s4_post⟩
+        subst s4_post
+        have hal : Aligned (core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) := by
+          obtain ⟨h8, -, -⟩ := sc_lo hP hz
+          unfold Aligned; rw [sc_word_val hP hz (by simp [layout.sc.CONSUMED])]; simp [layout.sc.CONSUMED]; omega
+        exact ⟨(w3.trans (writesIn_wr hal)).mono fun b hb => by
+          rcases hb with hb | hb
+          · exact Or.inl hb
+          · exact Or.inr hb, h3.wr_cons⟩
+    · simp only [WP.spec_ok]; exact ⟨WritesIn.refl _ _, hW⟩
+  rintro s2 ⟨w2, wf2⟩
+  have hS2 := SCsOK.ringc q hS hX hcS w2 wf2
+  obtain ⟨h2, hB2, hX2, hSg2, ea2, ec2, ecs2, f2⟩ := ring_bx q hB hX hSg hcS w2
+  have b2 : BK s2 := ⟨⟨Q, R, h2⟩, hB2, hX2, hS2, hSg2⟩
+  have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
+  obtain ⟨-, h128, -⟩ := sc_lo hP hz
+  have inC : InSC (L.cscW s) (H.scBits (L.cscW s)) (core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) :=
+    ⟨by rw [hv]; simp, by rw [hv]; simp [layout.sc.CONSUMED]; omega⟩
+  have d2 : DMD st H Cs 0#u64 s s2 := DMD.ofNSc h h0 Y B.vr (w2.mono fun b hb => by
+    rcases hb with hr | e
+    · have hv80 := hr.1
+      exact NScW.ofSC hcS hP hz hr.inSC ⟨by omega, by omega, by omega, by omega, fun e => absurd e (by omega)⟩
+    · rw [e]
+      exact NScW.ofSCo hcS hP hz (by simp [layout.sc.CONSUMED])
+        ⟨by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED],
+          by simp [layout.sc.CONSUMED], fun e => absurd e (by simp [layout.sc.CONSUMED])⟩)
+  obtain ⟨R2, -⟩ := dK R0 d2 b2
+  have rv2 : ∀ y ∈ H.tcbs, L.mem s2 (runVcpuA y) = L.mem s (runVcpuA y) := fun y hy =>
+    w2.mem_eq (field_aligned (K := 3672#u64) (q.tcbs y hy) (by simp) (by simp)) fun hb => by
+      have hal := field_aligned (K := 3672#u64) (q.tcbs y hy) (by simp) (by simp)
+      rcases hb with hr | e
+      · exact out_ne_field (q.omega _ (hX.1.scW _ hcS _ hal hr.inSC)) hy (q.tcbs y hy) (K := 3672#u64) (by simp) rfl
+      · exact out_ne_field (q.omega _ (hX.1.scW _ hcS _ hal (by rw [show wa y 3672#u64 = _ from e]; exact inC))) hy (q.tcbs y hy) (K := 3672#u64)
+          (by simp) rfl
+  -- the node's `CONSUMED`
+  step with sched.set_consumed.spec as ⟨s3, s3_post⟩
+  rw [show L.nodeA s2 layout.node.CONSUMED = L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED from rfl] at s3_post
+  obtain ⟨h3, hB3, hX3, hSg3, ea3, ec3, ecs3, f3⟩ := node_bx (o := layout.node.CONSUMED) (v := 0#u64) h2 hB2 hX2 hSg2
+    (by simp [layout.node.CONSUMED, LowFree]) (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
+  have hN2 := h2.nodes _ h2.cur
+  have hco : (layout.node.CONSUMED).val = 40 := by simp [layout.node.CONSUMED]
+  have hS3 : SCsOK st H.tcbs H.omega H.frame H.scs H.scBits Ac
+      (L.wr s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) 0#u64) := by
+    obtain ⟨-, hc⟩ := objs_omega hX2.1 hS2.sub
+    refine SCsOK.wr h2 hS2 hX2 (nodeAt_aligned hN2 (by rw [hco]; omega) (by rw [hco])) (fun y hy => ?_) ?_
+      (fun c hc' => ?_) (fun c hc' => out_ne_node (h2.omega _ (spor_omega hX2.1 hc')) h2.cur hN2 (by rw [hco]; omega))
+      (fun c hc' e => absurd e (out_ne_node (h2.omega _ (hS2.sub _ (hX2.1.repW c hc'))) h2.cur hN2 (by rw [hco]; omega)))
+    · rw [scA_eq]; exact fun e => node_ne_field hN2 (by rw [hco]; omega) hy (h2.tcbs y hy) (by simp)
+        (UScalar.eq_of_val_eq e)
+    · intro e
+      simp only [LawfulStore.nodeA] at e
+      rw [nodeAt_val hN2 (by rw [hco]; omega), nodeAt_val hN2 (by simp [layout.node.CUR_SC]), hco] at e
+      simp [layout.node.CUR_SC] at e
+    · obtain ⟨-, -, c3, c4, c5⟩ := hc c hc'
+      exact ⟨out_ne_node (h2.omega _ c3) h2.cur hN2 (by rw [hco]; omega),
+        out_ne_node (h2.omega _ c4) h2.cur hN2 (by rw [hco]; omega),
+        out_ne_node (h2.omega _ c5) h2.cur hN2 (by rw [hco]; omega)⟩
+  have d3 : DMD st H Cs 0#u64 s2 (L.wr s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) 0#u64) :=
+    nodew_dmd b2 h0 R2.sym R2.sys.vr h2.cur (by rw [hco]; omega) (by rw [hco]) (by rw [hco]; omega)
+      (fun _ => by rw [hco]; omega)
+  have rv3 : ∀ y ∈ H.tcbs, L.mem (L.wr s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) 0#u64) (runVcpuA y) =
+      L.mem s2 (runVcpuA y) := fun y hy =>
+    L.mem_wr_ne (nodeAt_aligned hN2 (by rw [hco]; omega) (by rw [hco]))
+      (field_aligned (K := 3672#u64) (h2.tcbs y hy) (by simp) (by simp))
+      (fun e => node_ne_field hN2 (by rw [hco]; omega) hy (h2.tcbs y hy) (K := 3672#u64) (by simp)
+        (UScalar.eq_of_val_eq e))
+  rw [← s3_post] at h3 hB3 hX3 hSg3 ea3 ec3 ecs3 f3 hS3 d3 rv3
+  have b3 : BK s3 := ⟨⟨Q, R, h3⟩, hB3, hX3, hS3, hSg3⟩
+  obtain ⟨R3, -⟩ := dK R2 d3 b3
+  step with sched.cur_thread.spec as ⟨ct, ct_post⟩
+  have e2 : ct = L.curW s3 := ct_post
+  subst e2
+  step with sched.is_schedulable.spec' as ⟨b1, b1_post⟩
+  split
+  · rename_i hb1
+    obtain ⟨hrun, hbd, hrl, hrm⟩ := b1_post hb1
+    have hcT : L.curW s ∈ H.tcbs := hcT0
+    have esc : L.mem s3 (scA (L.curW s3)) = L.mem s (scA (L.curW s)) := by
+      rw [ec3, ec2, (f3 _ hcT).1, (f2 _ hcT).1]
+    have hc : CurOK st H.tcbs s3 := ⟨hrun, hbd, hrl, by
+      rw [ecs3, ecs2, esc]; exact hcsc (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
+    have est : L.mem s3 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := (f3 _ hcT).2.1.trans (f2 _ hcT).2.1
+    have eq' : L.mem s3 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := (f3 _ hcT).2.2.trans (f2 _ hcT).2.2
+    have esa : L.mem s3 (scA (L.curW s)) = L.mem s (scA (L.curW s)) := (f3 _ hcT).1.trans (f2 _ hcT).1
+    have hcb3 : CanBlock st H.tcbs Ac s3 (L.curW s3) := by
+      rw [ec3, ec2]
+      exact ⟨hcb.mem, by rw [est]; exact hcb.nb, by rw [est]; exact hcb.nrp, by rw [eq']; exact hcb.nq,
+        by rw [eq']; exact hcb.nr, by rw [ea3, ea2]; exact hcb.na, by rw [d3.idle, d2.idle]; exact hcb.ni,
+        by rw [esa]; exact hcb.ac⟩
+    have hRV3 : RunVcpuInv st H.tcbs s3 :=
+      hRV.keep (fun y hy => (f3 y hy).2.1.trans (f2 y hy).2.1) fun y hy => (rv3 y hy).trans (rv2 y hy)
+    refine WP.spec_bind (sched.end_timeslice.rpw hA a cto R3 Pz hSA hTS hks hvr hc hcb3 hRV3) ?_
+    rintro ⟨s4, a1⟩ P4
+    simp only [WP.uncurry'_pair] at P4
+    try simp only [WP.uncurry'_pair]
+    obtain ⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩ := id P4.2.2.1
+    refine WP.spec_bind (WP.spec_and (sched.reschedule_required.sch s4 Q4 R4 h4 hB4 hSg4)
+      (K8.sched.reschedule_required.kw8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits) (Es := ∅) s4 h4)) ?_
+    rintro s5 ⟨⟨p5, -, -, -⟩, f5⟩
+    obtain ⟨b5, -, d5⟩ := qstep 0#u64 P4.2.2.1 h0 P4.2.1 P4.1.vr p5 f5
+    have P5 := (RpPost.dmdK P4 Pz.heap Pz.os hSA Pz.core0 hvr hks hp0 d5 b5).1
+    obtain ⟨⟨Q5, R5, h5⟩, hB5, hX5, hS5, hSg5⟩ := id b5
+    refine WP.spec_bind (sched.set_reprogram.spec s5) fun s6 e6 => ?_
+    subst e6
+    have rp : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
+    obtain ⟨b6, -⟩ := node_any_blk b5 h5.cur (by rw [rp]; unfold LowFree; omega) (by rw [rp]; omega) (by rw [rp]; omega)
+    have d6 := nodew_dmd (p := 0#u64) (v := 1#u64) b5 h0 P5.2.1 P5.1.vr h5.cur (o := layout.node.REPROGRAM)
+      (by rw [rp]; omega) (by rw [rp]) (by rw [rp]; omega) (fun _ => by rw [rp]; omega)
+    exact (WP.spec_ok _).2 (RpPost.dmdK P5 Pz.heap Pz.os hSA Pz.core0 hvr hks hp0 d6 b6).1
+  · simp only [WP.spec_ok, WP.uncurry'_pair]
+    exact R3.post
+
 end Fl4ProofsA64.P1.W7.R.ST
