@@ -1609,3 +1609,5 @@ import Fl4ProofsA64.P3.Stage3TcbRestartFr2A
 import Fl4ProofsA64.P3.Stage3TcbSuspResA
 import Fl4ProofsA64.P3.Stage3TcbRegsFrA
 import Fl4ProofsA64.P3.Stage3CapVsFrameGA
+import Fl4ProofsA64.P3.Stage3VsTyPostA
+import Fl4ProofsA64.P3.Stage3ArmAssignA
