@@ -612,6 +612,154 @@ theorem vsFlush_footA {ar : machine.Arch A} {s : S} {a : A} {lbl length buf : U6
       exact hs1
   all_goals exact (errStep_footA invCap_neA h hr).elim
 
+/-- The word an ASID assignment writes in the pool page. -/
+def PoolWordA (pool b : U64) : Prop := ∃ o : U64, o.val < 4096 ∧ o.val % 8 = 0 ∧ b = wa pool o
+
+/-- The shared tail of `ASIDPoolAssign`: the root cap write, then the pool entry. -/
+theorem asidAssign_tail_footA {s1 : S} {a : A} {x pool asid v : U64} {sc : Result S}
+    (hsc : ∀ s2, sc = ok s2 → WritesIn st s1 s2 (SlotWordA x))
+    (hal : ∀ b, PoolWordA pool b → Aligned b) {r : core.result.Result Unit error.Exc × S × A}
+    (h : (do
+      let s2 ← sc
+      let i2 ← lift (asid &&& 511#u64)
+      let i3 ← i2 * 8#u64
+      let i4 ← lift (core.num.U64.wrapping_add pool i3)
+      let i5 ← lift v
+      let s3 ← st.write s2 i4 i5
+      ok (core.result.Result.Ok (), s3, a)) = ok r) :
+    WritesIn st s1 r.2.1 (fun b => SlotWordA x b ∨ PoolWordA pool b) := by
+  obtain ⟨s2, hs2, h⟩ := bind_eq_ok h
+  obtain ⟨i2, hi2, h⟩ := bind_eq_ok h
+  obtain ⟨i3, hi3, h⟩ := bind_eq_ok h
+  obtain ⟨i4, hi4, h⟩ := bind_eq_ok h
+  obtain ⟨i5, -, h⟩ := bind_eq_ok h
+  obtain ⟨s3, hs3, h⟩ := bind_eq_ok h
+  rw [← ok_inj_ff h]
+  have e2 : i2.val ≤ 511 := by
+    simp only [lift] at hi2
+    rw [← ok_inj_ff hi2]
+    have : (asid &&& 511#u64).val ≤ (511#u64 : U64).val := by
+      simp only [UScalar.val_and]; exact Nat.and_le_right
+    simpa using this
+  have e3 : i3.val = i2.val * 8 := by
+    obtain ⟨z, hz, hzv⟩ := spec_ex_fd (U64.mul_spec (x := i2) (y := 8#u64) (by scalar_tac))
+    rw [hz] at hi3
+    rw [← ok_inj_ff hi3]
+    simpa using hzv
+  have hw : PoolWordA pool i4 := by
+    simp only [lift] at hi4
+    exact ⟨i3, by omega, by omega, (ok_inj_ff hi4).symm⟩
+  exact ((hsc s2 hs2).trans (writesIn_writeA (hal _ hw) hs3)).mono fun b hb => hb.imp id fun e => by rw [e]; exact hw
+
+/-- **`ARMASIDPoolAssign`** (`vspace.decode` on an ASID-pool cap): after the Restart, the root cap's slot and the
+pool entry. -/
+theorem asidAssign_footA {ar : machine.Arch A} {s : S} {a : A} {length slot ptr base buf : U64} {call : Bool}
+    {ex : Aeneas.Std.Array obj.Slot 3#usize}
+    (hx : ∀ x, vspace.extra ex 0#usize = ok (some x) → Aligned x ∧ Aligned (wa x 8#u64))
+    (hal : ∀ b, PoolWordA ptr b → Aligned b) {r : core.result.Result Unit error.Exc × S × A}
+    (h : vspace.decode st ar s a fl4_abi.label.ARMASIDPoolAssign length slot (.AsidPool ptr base) call buf ex = ok r) :
+    r.1 = .Ok () → ∃ x s1, vspace.extra ex 0#usize = ok (some x) ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s1 ∧
+      WritesIn st s1 r.2.1 (fun b => SlotWordA x b ∨ PoolWordA ptr b) := by
+  intro hr
+  unfold vspace.decode at h
+  obtain ⟨ct, hct, h⟩ := bind_eq_ok h
+  rw [cur_thread_ok] at hct
+  rw [← ok_inj_ff hct] at h
+  dsimp only at h
+  rw [if_neg (by simp)] at h
+  obtain ⟨o, ho, h⟩ := bind_eq_ok h
+  rcases o with _ | x
+  · exact (errStep_footA trunc_neA h hr).elim
+  dsimp only at h
+  obtain ⟨c, -, h⟩ := bind_eq_ok h
+  obtain ⟨hx1, hx2⟩ := hx x ho
+  have done : ∀ s1 (sc : Result S) (asid v : U64), sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s1 →
+      (∀ s2, sc = ok s2 → WritesIn st s1 s2 (SlotWordA x)) → (do
+        let s2 ← sc
+        let i2 ← lift (asid &&& 511#u64)
+        let i3 ← i2 * 8#u64
+        let i4 ← lift (core.num.U64.wrapping_add ptr i3)
+        let i5 ← lift v
+        let s3 ← st.write s2 i4 i5
+        ok (core.result.Result.Ok (), s3, a)) = ok r →
+      ∃ x s1, vspace.extra ex 0#usize = ok (some x) ∧
+        sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s1 ∧
+        WritesIn st s1 r.2.1 (fun b => SlotWordA x b ∨ PoolWordA ptr b) := fun s1 sc asid v h1 hsc ht =>
+    ⟨x, s1, ho, h1, asidAssign_tail_footA hsc hal ht⟩
+  have capw : ∀ (s1 : S) (c1 c2 c3 : capability.Cap) (p q : Prop) [Decidable p] [Decidable q], ∀ s2,
+      (if p then obj.Slot.set_cap st x s1 c1 else if q then obj.Slot.set_cap st x s1 c2
+        else obj.Slot.set_cap st x s1 c3) = ok s2 → WritesIn st s1 s2 (SlotWordA x) := by
+    intro s1 c1 c2 c3 p q _ _ s2 e
+    split at e
+    · exact writesIn_setCapA hx1 hx2 e
+    split at e
+    all_goals exact writesIn_setCapA hx1 hx2 e
+  have pe : ∀ (pool : U64), ¬ (pool != ptr) = true → pool = ptr := fun pool h =>
+    UScalar.eq_of_val_eq (by simpa using h)
+  cases c
+  case Pml4 ptr1 b b2 =>
+    dsimp only at h
+    split at h
+    · exact (errStep_footA invCap_neA h hr).elim
+    obtain ⟨i, -, h⟩ := bind_eq_ok h
+    obtain ⟨pool, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [← ok_inj_ff h] at hr; cases hr
+    by_cases hp : (pool != ptr) = true
+    · rw [if_pos hp] at h
+      exact (errStep_footA invCap_neA h hr).elim
+    rw [if_neg hp] at h
+    rw [pe _ hp] at h
+    obtain ⟨i1, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [← ok_inj_ff h] at hr; cases hr
+    obtain ⟨asid, -, h⟩ := bind_eq_ok h
+    obtain ⟨s1, hs1, h⟩ := bind_eq_ok h
+    exact done s1 _ asid _ hs1 (capw s1 _ _ _ _ _) h
+  case Ept ptr1 i b b2 b3 =>
+    dsimp only at h
+    split at h
+    swap
+    · exact (errStep_footA invCap_neA h hr).elim
+    split at h
+    · exact (errStep_footA invCap_neA h hr).elim
+    obtain ⟨i1, -, h⟩ := bind_eq_ok h
+    obtain ⟨pool, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [← ok_inj_ff h] at hr; cases hr
+    by_cases hp : (pool != ptr) = true
+    · rw [if_pos hp] at h
+      exact (errStep_footA invCap_neA h hr).elim
+    rw [if_neg hp] at h
+    rw [pe _ hp] at h
+    obtain ⟨i2, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [← ok_inj_ff h] at hr; cases hr
+    obtain ⟨asid, -, h⟩ := bind_eq_ok h
+    obtain ⟨s1, hs1, h⟩ := bind_eq_ok h
+    exact done s1 _ asid _ hs1 (capw s1 _ _ _ _ _) h
+  case HighVSpace ptr1 b b2 =>
+    dsimp only at h
+    split at h
+    · exact (errStep_footA invCap_neA h hr).elim
+    obtain ⟨i, -, h⟩ := bind_eq_ok h
+    obtain ⟨pool, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [← ok_inj_ff h] at hr; cases hr
+    by_cases hp : (pool != ptr) = true
+    · rw [if_pos hp] at h
+      exact (errStep_footA invCap_neA h hr).elim
+    rw [if_neg hp] at h
+    rw [pe _ hp] at h
+    obtain ⟨i1, -, h⟩ := bind_eq_ok h
+    split at h
+    · rw [← ok_inj_ff h] at hr; cases hr
+    obtain ⟨asid, -, h⟩ := bind_eq_ok h
+    obtain ⟨s1, hs1, h⟩ := bind_eq_ok h
+    exact done s1 _ asid _ hs1 (capw s1 _ _ _ _ _) h
+  all_goals exact (errStep_footA invCap_neA h hr).elim
+
 end
 
 end
