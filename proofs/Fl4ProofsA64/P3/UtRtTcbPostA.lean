@@ -197,7 +197,7 @@ theorem utRt_tcbPostA
         rw [kt] at ek
         cases ek
       · have g := isNew _ hq (fun k' hk' ek => old ⟨q, Or.inr ⟨by rw [hk', ek], i, hi, e⟩⟩)
-        obtain ⟨⟨-, -, j, hj, ej⟩, -⟩ := g
+        obtain ⟨⟨-, -, -, j, hj, ej⟩, -⟩ := g
         have hi7 : i < 7 := hi
         have v := tb j hj
         have fit := W.fit
@@ -235,8 +235,8 @@ theorem utRt_tcbPostA
     (fun v h => h.elim) (fun h => absurd h z12) hcap (fun q h => ?_) (fun c h => h.elim) (fun v h => h.elim)
     (fun q h => ?_) (fun q h => ?_) (fun y h => absurd h.1 z14) (fun q y h => ?_) (fun q es h => ?_)
     (fun q l1 h => ?_)
-  · refine ⟨fun ⟨j, hj, e⟩ => ⟨⟨rfl, by omega, j, hj, e⟩, n1⟩, fun h => ?_⟩
-    obtain ⟨⟨-, -, j, hj, e⟩, -⟩ := h
+  · refine ⟨fun ⟨j, hj, e⟩ => ⟨⟨rfl, by omega, by omega, j, hj, e⟩, n1⟩, fun h => ?_⟩
+    obtain ⟨⟨-, -, -, j, hj, e⟩, -⟩ := h
     exact ⟨j, hj, e⟩
   · obtain ⟨j, hj, rfl⟩ := h
     have dg := X.2.2 j hj n1

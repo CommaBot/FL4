@@ -231,7 +231,7 @@ theorem utRt_postA
     rw [e] at h
     exact ne sz cn (Option.some.inj h)
   have thFree : ∀ q, UtNewA false nt us aligned win q → Z.th q = none := by
-    rintro q ⟨-, -, j, hj, rfl⟩
+    rintro q ⟨-, -, -, j, hj, rfl⟩
     by_contra h
     exact utRt_relOffA (m := m) J Cl W rfl rfl anchor (Or.inl ⟨_, h, rfl⟩) ⟨j, hj, rfl⟩
   -- the old threads, SCs and VCPUs
@@ -408,7 +408,7 @@ theorem utRt_postA
       · change utRtThA Z.th false nt us aligned win q ≠ none at h
         unfold utRtThA at h
         split_ifs at h with g
-        · obtain ⟨-, -, j, hj, rfl⟩ := g
+        · obtain ⟨-, -, -, j, hj, rfl⟩ := g
           exact anchor j hj
         · exact old (Or.inl h)
       · rcases h with h | h

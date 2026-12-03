@@ -24,9 +24,10 @@ noncomputable section
 def utKindA (nt us : U64) : ObjKindA :=
   if nt.val = 1 then .tcb else if nt.val = 4 then .cnode us.val else .other (2 ^ (zA nt.val us).val)
 
-/-- The new objects' bases: a RAM retype of a non-untyped type. -/
+/-- The new objects' bases in the typed heap: a RAM retype of a type other than untyped and SchedContext (an SC is
+no object of `th`: `ScPlacedA.out` keeps every SC off `th`). -/
 def UtNewA (dev : Bool) (nt us aligned : U64) (win : Nat) (p : U64) : Prop :=
-  dev = false ∧ nt.val ≠ 0 ∧ ∃ j < win, p = bjA aligned (zA nt.val us) j
+  dev = false ∧ nt.val ≠ 0 ∧ nt.val ≠ 5 ∧ ∃ j < win, p = bjA aligned (zA nt.val us) j
 
 /-- **The typed heap after the creation.** -/
 def utRtThA (th : TypedHeapA) (dev : Bool) (nt us aligned : U64) (win : Nat) : TypedHeapA := fun p =>
@@ -114,7 +115,7 @@ theorem utRtTh_placeA {ksb : U64} (P : PlaceA th ksb) (hn : nt.val < 15) (hus : 
       ∃ j < win, p.val = aligned.val + j * 2 ^ (zA nt.val us).val ∧
         aligned.val + j * 2 ^ (zA nt.val us).val + 2 ^ (zA nt.val us).val ≤
           aligned.val + win * 2 ^ (zA nt.val us).val := by
-    rintro p ⟨-, h0, j, hj, rfl⟩
+    rintro p ⟨-, h0, -, j, hj, rfl⟩
     have h1 : j * 2 ^ (zA nt.val us).val + 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := by
       have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hj)
       rwa [Nat.succ_mul] at this

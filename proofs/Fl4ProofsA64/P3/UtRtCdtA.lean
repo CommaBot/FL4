@@ -310,7 +310,7 @@ theorem utEnd_newSlotZeroA
   rcases hq with ⟨r, hk, i, hi, ey⟩ | ⟨hk, i, hi, ey⟩
   · by_cases ho : th q = some (.cnode r)
     · exact absurd ⟨q, Or.inl ⟨r, ho, i, hi, ey⟩⟩ hold
-    obtain ⟨⟨hd, h0, j, hj, eq⟩, ek⟩ := isnew _ hk ho
+    obtain ⟨⟨hd, h0, -, j, hj, eq⟩, ek⟩ := isnew _ hk ho
     unfold utKindA at ek
     split_ifs at ek with h1 h4
     cases ek
@@ -328,7 +328,7 @@ theorem utEnd_newSlotZeroA
     exact ⟨zr y _ (Or.inl rfl) a0, zr _ _ (Or.inr (Or.inl rfl)) a8, zr _ _ (Or.inr (Or.inr rfl)) a24⟩
   · by_cases ho : th q = some .tcb
     · exact absurd ⟨q, Or.inr ⟨ho, i, hi, ey⟩⟩ hold
-    obtain ⟨⟨hd, h0, j, hj, eq⟩, ek⟩ := isnew _ hk ho
+    obtain ⟨⟨hd, h0, -, j, hj, eq⟩, ek⟩ := isnew _ hk ho
     have h1 : nt.val = 1 := by
       unfold utKindA at ek
       split_ifs at ek with h1 h4

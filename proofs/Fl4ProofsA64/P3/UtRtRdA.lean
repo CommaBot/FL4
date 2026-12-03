@@ -2,8 +2,8 @@
 P3 (aarch64, A64-P3 Untyped, full-record post): **a creation keeps every word the record reads beyond `JAtZAX`'s
 footprint** (`UtRdA`: scheduler, SC, endpoint, reply, notification and TCB words).
 
-* **`utRt_rdOffA`**: a word of `UtRdA` other than a TCB's buffer-slot words is off the `OS` slots, the TCB debug
-  links and node 0's debug head (a scheduler word: given that it is not the debug head).
+* **`utRt_rdOffA`**: a word of `UtRdA` is off the `OS` slots, the TCB debug links and node 0's debug head, given
+  that it is no TCB's buffer-slot word (other words) or not the debug head (scheduler words).
 * **`utRt_rdKeptA`**: across the creation's write frame (`utRetype_frameA`) such a word is kept. The buffer-slot
   words are read through the slot's cap (`CrtE.keep`).
 
@@ -179,8 +179,8 @@ theorem utRt_bufOffSlA {b : U64} (h : BufW Bf b) : UtOffSlA st H OS s b := by
 
 /-- **The words of `UtRdA` are off the slots and debug links** (module docstring). -/
 theorem utRt_rdOffA {b : U64} (hal : Aligned b)
-    (h : UtRdBA st Z N E Rp Bf b ∨ (SReadA st Z m s σ b ∧ b ≠ nwA st s))
-    (hsb : ∀ t ∈ Z.T, b ≠ sbWordA t ∧ b ≠ wa (sbWordA t) 8#u64) : UtOffSlA st H OS s b := by
+    (h : (UtRdBA st Z N E Rp Bf b ∧ ∀ t ∈ Z.T, b ≠ sbWordA t ∧ b ≠ wa (sbWordA t) 8#u64) ∨
+      (SReadA st Z m s σ b ∧ b ≠ nwA st s)) : UtOffSlA st H OS s b := by
   have tf : ∀ t ∈ Z.T, ∀ K : U64, 224 ≤ K.val → K.val < 4096 → K.val ≠ 3584 → b = wa t K →
       UtOffSlA st H OS s b := by
     intro t ht K h1 h2 h3 e
@@ -199,7 +199,7 @@ theorem utRt_rdOffA {b : U64} (hal : Aligned b)
     have v : b.val = r.val + o.val := by
       rw [e, wa_valP]; exact Nat.mod_eq_of_lt (by omega)
     exact ipcH r _ hH (Or.inr (Or.inr (Or.inl rfl))) (by omega) (by simp only [HKind.bits]; omega)
-  rcases h with (h | h | ⟨r, hr, h⟩ | ⟨t, ht, h⟩) | ⟨h, hnw⟩
+  rcases h with ⟨h | h | ⟨r, hr, h⟩ | ⟨t, ht, h⟩, hsb⟩ | ⟨h, hnw⟩
   rotate_left 4
   · -- the scheduler and SC words
     rcases h with ⟨c, hc, o, ho, e⟩ | e | e | ⟨t, ht, K, hK, e⟩ | h
@@ -260,10 +260,10 @@ theorem utRt_rdKeptA {x p sb fi : U64} (hx : x ∈ OS) (hc : capA st s x = .Unty
     {nt base z : U64} {len : Nat} (h1 : p.val + fi.val ≤ base.val)
     (h2 : base.val + len * 2 ^ z.val ≤ p.val + 2 ^ sb.val)
     {s' : S} (w : WritesIn st s s' (UtCrtWA st H OS s nt base z len)) {b : U64} (hal : Aligned b)
-    (hr : UtRdBA st Z N E Rp Bf b ∨ (SReadA st Z m s σ b ∧ b ≠ nwA st s))
-    (hsb : ∀ t ∈ Z.T, b ≠ sbWordA t ∧ b ≠ wa (sbWordA t) 8#u64) : L.mem s' b = L.mem s b := by
-  have O := utRt_rdOffA J hal hr hsb
-  have hrd : UtRdA st Z N E Rp Bf m s σ b := hr.elim Or.inr (fun h => Or.inl h.1)
+    (hr : (UtRdBA st Z N E Rp Bf b ∧ ∀ t ∈ Z.T, b ≠ sbWordA t ∧ b ≠ wa (sbWordA t) 8#u64) ∨
+      (SReadA st Z m s σ b ∧ b ≠ nwA st s)) : L.mem s' b = L.mem s b := by
+  have O := utRt_rdOffA J hal hr
+  have hrd : UtRdA st Z N E Rp Bf m s σ b := hr.elim (fun h => Or.inr h.1) (fun h => Or.inl h.1)
   refine w.mem_eq hal ?_
   rintro (h | ⟨-, g1, g2⟩ | h | ⟨u, hu, h⟩)
   · exact O.1 h

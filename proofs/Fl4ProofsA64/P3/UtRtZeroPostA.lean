@@ -198,7 +198,7 @@ theorem utRt_zeroPostA
         · exact absurd rfl (ne k hk)
       rcases h with ⟨rd, hq, i, hi, e⟩ | ⟨hq, i, hi, e⟩
       · have g := isNew _ hq (fun k' hk' ek => old ⟨q, Or.inl ⟨rd, by rw [hk', ek], i, hi, e⟩⟩)
-        obtain ⟨⟨-, -, j, hj, ej⟩, ek⟩ := g
+        obtain ⟨⟨-, -, -, j, hj, ej⟩, ek⟩ := g
         unfold utKindA at ek
         rw [ite_eq_right z1] at ek
         split_ifs at ek with g4
