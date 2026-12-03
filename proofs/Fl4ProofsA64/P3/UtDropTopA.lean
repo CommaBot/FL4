@@ -309,6 +309,8 @@ theorem utDrop_genA
       nullOrig := utDrop_nullOrigA J.nullOrig
       j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
       j7 := j7'
+      ipcTh := ⟨fun q h => dropThA_someA.2 ⟨h.2, J.ipcTh.1 q h.1⟩,
+        fun q h => dropThA_someA.2 ⟨h.2, J.ipcTh.2.1 q h.1⟩, fun q h => dropThA_someA.2 ⟨h.2, J.ipcTh.2.2 q h.1⟩⟩
       vsOk := utVsOk_of_J7A j7' hvs
       bufAl := fun t ht y hk => by
         change (if specPtr t ∈ D then none else σ.kheap (specPtr t)) = some (.tcb y) at hk

@@ -803,6 +803,7 @@ theorem utChunk_coreA {dev : Bool}
       sq := sq2
       ap := by rw [hks]; exact J.ap
       pp := J.pp
+      ipcTh := J.ipcTh
       s1 := J.s1
       ko := by rw [hks]; exact J.ko
       ptH := J.ptH
