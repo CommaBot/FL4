@@ -3,8 +3,7 @@ P3 (AArch64, delete hooks W3 Reply): **the Reply finaliser hook at a state**: th
 (`finHookReplyA_removeA`) and the assembly over all arms (`finHookReplyA`): non-final or null thread (no-op), caller
 blocked on receive (`cancel_ipc`), caller blocked on reply (`reply_remove`); no other state (`replyCallerA`).
 
-TEMPORARY [J] premises, to be discharged by the batched record edit #4: `StackBlkA` (weak `vr`), `EpQueuedA`
-(blocked ⇒ queued), `RunVcpuInv`.
+TEMPORARY [J] premise: `EpQueuedA` (blocked ⇒ queued; `JStage3TA` does not carry record edit #4's `blkQ`).
 [P] `hA`, `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`. New module.
 -/
 import Fl4ProofsA64.P3.ReplyHookRecvArmA
@@ -36,12 +35,7 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
     (hf : f = true ↔ isFinalCap' ac σ) (hft : f = true)
     (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
-    (hrply : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_REPLY)
-    -- TEMPORARY [J] (record edit #4): `RunVcpuInv`
-    (htmp : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
-      (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : McState),
-      JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
-        (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m → RunVcpuInv st H.tcbs s) :
+    (hrply : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_REPLY) :
     objects.finalise_cap st ar s a (.Reply p g) f false ⦃ r =>
       r.1.1 = .Null ∧ CleanCapA r.1.2 ∧ CapWfA r.1.2 ∧
       ∃ σ' G', (∃ d : Bool, (d = true ↔ isFinalCap' ac σ) ∧
@@ -57,7 +51,6 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
   subst hft
   have eac : ac = absCapA (.Reply p g) := hac.symm
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := W
-  have hrv := htmp Q R hw Ac Bf stack m J
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .reply := (J.capTy _ hOSx).2.2.1 p g hc
   have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
@@ -85,7 +78,7 @@ theorem finHookReplyA_removeA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar) (h1 : 
       (eq_of_spec_fd (obj.Tcb.state.spec (L := L) s _)).trans (congrArg ok hrply)
     simp only [objects.finalise_cap_object, ↓reduceIte, et, en, es, bind_ok, Bool.false_eq_true]
   rw [eprog]
-  refine WP.spec_bind (J.replyRemove_recA (ar := ar) hA hH h0 hrply hCs h1 hrv) ?_
+  refine WP.spec_bind (J.replyRemove_recA (ar := ar) hA hH h0 hrply hCs h1) ?_
   rintro ⟨s', a'⟩ ⟨ha, σ', Q', R', stack', hsp, J', k, kb, cpu, F, vc, hz, off⟩
   dsimp only at ha J' k kb cpu vc hz ⊢
   subst ha
@@ -147,12 +140,12 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Reply p g)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Reply p g) ac)
     (hf : f = true ↔ isFinalCap' ac σ)
-    -- TEMPORARY [J] (record edit #4)
+    -- TEMPORARY [J]: blocked ⇒ queued
     (htmp : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : McState),
       JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
         (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m →
-      StackBlkA st Z.C stack s ∧ EpQueuedA st Z.T E s σ ∧ RunVcpuInv st H.tcbs s) :
+      EpQueuedA st Z.T E s σ) :
     objects.finalise_cap st ar s a (.Reply p g) f false ⦃ r =>
       r.1.1 = .Null ∧ CleanCapA r.1.2 ∧ CapWfA r.1.2 ∧
       ∃ σ' G', (∃ d : Bool, (d = true ↔ isFinalCap' ac σ) ∧
@@ -169,8 +162,7 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
   by_cases hno : f = false ∨ L.mem s (Endp.rTcbA p) = 0#u64
   · refine finHookReplyA_noopA (ar := ar) (AR := AR) (Z := Z) s0 Rv D W hsl hc hg hac hf hno fun ft => ?_
     obtain ⟨-, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -⟩ := W
-    obtain ⟨hvr, -, -⟩ := htmp Q R hw Ac Bf stack m J
-    refine J.reply_offStacksA hvr fun h => ?_
+    refine J.reply_offStacksA J.vr fun h => ?_
     rcases hno with h0 | h0
     · rw [ft] at h0; cases h0
     · exact h.tcb h0
@@ -186,9 +178,8 @@ theorem finHookReplyA {ipa : U64} (s0 : S)
     exact (J.replyCallerA ((J.capTy _ hOSx).2.2.1 p g hc) h0).2
   rcases two with hr | hr
   · exact finHookReplyA_removeA (ar := ar) (AR := AR) (Z := Z) s0 hA h1 Rv hCs D W hsl hc hg hac hf hft h0 hr
-      fun Q R hw Ac Bf stack m J => (htmp Q R hw Ac Bf stack m J).2.2
-  · exact finHookReplyA_recvA (ar := ar) (AR := AR) (Z := Z) s0 Rv hCs hmb hmax htu D W hsl hc hg hac hf hft h0 hr
-      fun Q R hw Ac Bf stack m J => ⟨(htmp Q R hw Ac Bf stack m J).1, (htmp Q R hw Ac Bf stack m J).2.1⟩
+  · exact finHookReplyA_recvA (ar := ar) (AR := AR) (Z := Z) s0 hA Rv hCs hmb hmax htu D W hsl hc hg hac hf hft h0 hr
+      htmp
 
 end
 

@@ -149,6 +149,15 @@ theorem cancel_ipc_recvF (hCT : Z.T = T)
 
 end Fl4
 
+/-- `set_thread_state`'s action step leaves no pending switch. -/
+theorem stsAct_noSwA (σ : State Unit) (t : ObjRef) (h : ∀ u, σ.schedulerAction ≠ .switchThread u) :
+    ∀ u, (stsAct σ t).schedulerAction ≠ .switchThread u := by
+  intro u
+  unfold stsAct
+  split
+  · exact fun e => by cases e
+  · exact h u
+
 /-- **The spec side of `cancel_ipc` of a receiver holding a reply object** (module docstring). -/
 theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
     {z : Endpoint} (hkz : σ.kheap e = some (.endpoint z)) (hq : t ∈ z.epQueue)
@@ -158,7 +167,8 @@ theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.k
       EpSpecKeepA (updK σ t (.tcb { x with tcbFault := none })) σ' ∧
       σ'.kheap r = some (.reply { xr with replyTcb := none }) ∧
       (∀ mc n, LoopInvA (updK σ t (.tcb { x with tcbFault := none })) mc n →
-        OffCurA (updK σ t (.tcb { x with tcbFault := none })) mc n t → LoopInvA σ' mc n) := by
+        OffCurA (updK σ t (.tcb { x with tcbFault := none })) mc n t → LoopInvA σ' mc n) ∧
+      ((∀ u, σ.schedulerAction ≠ .switchThread u) → ∀ u, σ'.schedulerAction ≠ .switchThread u) := by
   have het : e ≠ t := by intro h; rw [h, hk] at hkz; cases hkz
   have hrt : r ≠ t := by intro h; rw [h, hk] at hkr; cases hkr
   have hre : r ≠ e := by intro h; rw [h, hkz] at hkr; cases hkr
@@ -178,14 +188,16 @@ theorem cancelRecv_specA {σ : State Unit} {t e r : ObjRef} {x : Tcb} (hk : σ.k
   let x1 : Tcb := { { x with tcbFault := none } with tcbState := .inactive }
   let σ4 := stsAct (updK σ3 t (.tcb x1)) t
   have hk4 : σ4.kheap t = some (.tcb x1) := by simp only [σ4, stsAct_kheap, updK_kheap, Function.update_self]
-  have hnn : ∀ n, x.tcbState ≠ .blockedOnNotification n := fun n h => by rw [hs] at h; cases h
+  have hnn : (∀ n, x.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, x.tcbState ≠ .blockedOnReply r :=
+    ⟨(fun n h => by rw [hs] at h; cases h), (fun n h => by rw [hs] at h; cases h)⟩
   refine ⟨_, cancelIpc_blocked hk (some r) (Or.inr ⟨e, d, hs⟩) (bci_reply (by rw [hs]; rfl) hdq hun hk4),
-    ?_, ?_, ?_⟩
+    ?_, ?_, ?_, fun h => stsAct_noSwA (updK σ4 t (.tcb { x1 with tcbState := .inactive })) t
+    (stsAct_noSwA (updK σ3 t (.tcb x1)) t h)⟩
   · have k1 : EpSpecKeepA σ1 σ2 := EpSpecKeepA.of_upd hkz1 (o' := .endpoint (epDeq z t)) ⟨_, rfl⟩
     have k2 : EpSpecKeepA σ2 σ3 := EpSpecKeepA.of_upd hkr2 (o' := .reply { xr with replyTcb := none }) ⟨_, rfl, rfl⟩
     have k3 : EpSpecKeepA σ3 σ4 := epk_sts hk3 hnn (Or.inr rfl)
     have k4 : EpSpecKeepA σ4 (stsAct (updK σ4 t (.tcb { x1 with tcbState := .inactive })) t) :=
-      epk_sts hk4 (fun n h => by cases h) (Or.inr rfl)
+      epk_sts hk4 ⟨(fun n h => by cases h), (fun r h => by cases h)⟩ (Or.inr rfl)
     exact (k1.trans k2).trans (k3.trans k4)
   · rw [stsAct_kheap, updK_kheap, Function.update_of_ne hrt]
     simp only [σ4, stsAct_kheap, updK_kheap, Function.update_of_ne hrt, σ3, Function.update_self]

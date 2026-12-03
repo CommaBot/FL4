@@ -377,6 +377,14 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       yieldRel := yieldRel
       sinv := sinv
       sidle := J.sidle.vsA HS
+      runVcpu := J.runVcpu.keep (fun y hy => by rw [stA_eq]; exact tw y hy 3328#u64 (by simp) (by simp))
+        (fun y hy => tw y hy 3672#u64 (by simp) (by simp))
+      vr := J.vr_keepA (fun r hr => keep _ (J.rTcbValA hr).2 (fun hp => by
+          have hv := (J.rTcbValA hr).1
+          exact offI _ hp (Or.inr (Or.inr ⟨r, hr, by omega, by omega⟩))))
+        (fun y hy => by rw [stA_eq]; exact tw y hy 3328#u64 (by simp) (by simp))
+      ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
+      noSwitch := fun u e => J.noSwitch u (by rw [act] at e; exact e)
       sact := J.sact.vsA HS
       setsInH := { J.setsInH with }
       utIpc := J.utIpc

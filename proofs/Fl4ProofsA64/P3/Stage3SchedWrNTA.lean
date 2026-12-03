@@ -206,6 +206,8 @@ theorem JStage3TA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r)
+    (noSwitch : ∀ u, σ'.schedulerAction ≠ .switchThread u)
     (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
@@ -518,6 +520,10 @@ theorem JStage3TA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       scCpu := J.scCpu
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) (fun v hv => vcw v hv 24#u64 (Or.inr (by simp)))
+      runVcpu := runVcpu
+      vr := hvr
+      ciSc := fun u hu p b h => J.ciSc u hu p b ((capE u hu).symm.trans h)
+      noSwitch := noSwitch
       j5 := j5
       j7 := j7 }
 
@@ -546,6 +552,8 @@ theorem JStage3TA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
     (sidle : SIdleA σ' m n)
+    (runVcpu : RunVcpuInv st Z.T s') (hvr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r)
+    (noSwitch : ∀ u, σ'.schedulerAction ≠ .switchThread u)
     (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
@@ -556,7 +564,7 @@ theorem JStage3TA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
     (fun _ _ h => h) bufAl
     (w.mono fun _ h => Or.inl h) HS SSz (fun x _ => by rw [hum]) har hcurOf ent sq poolOff sr scCov ep ntfn reply
-    bufCover idleNoFault mcp yieldRel sinv sidle sact j5 j7
+    bufCover idleNoFault mcp yieldRel sinv sidle runVcpu hvr noSwitch sact j5 j7
 
 end
 

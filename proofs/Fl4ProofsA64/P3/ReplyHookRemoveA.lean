@@ -2,9 +2,6 @@
 P3 (AArch64, delete hooks W3 Reply): **the record across the final Reply finaliser, `reply_remove` arm** (the caller
 is blocked on this reply). The reply stack shrinks (`of_schedWrSN`); the donation's local facts are the one-core ones.
 
-TEMPORARY [J] premise, to be discharged by the batched record edit:
-* `hrv`: `RunVcpuInv` (A64 P1's `fin_reply.blk` takes it).
-
 [P] `hA`, `hCs`; [S] `h1`. New module.
 -/
 import Fl4ProofsA64.P3.ReplyHookRecvA
@@ -205,14 +202,14 @@ theorem JStage3TA.ntfn_remFrA
     · rw [badge, hr.badge, ey]; rfl
     · rw [Notif.prioA_eq', tk u hu _ (by simp) (by simp) (by simp), ← Notif.prioA_eq', hr.prio, ey]
 
-/-- **`BlkOK` after the Reply finaliser, `reply_remove` arm** (A64 P1's `fin_reply.blk`; TEMPORARY `hrv`). -/
+/-- **`BlkOK` after the Reply finaliser, `reply_remove` arm** (A64 P1's `fin_reply.blk`). -/
 theorem JStage3TA.replyRemove_blkA {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {p : U64} (hH : H p = some .reply) (hrv : RunVcpuInv st H.tcbs s) :
+    {p : U64} (hH : H p = some .reply) :
     objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r =>
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ := by
   have hp : p ∈ H.replies := hH
-  refine WP.spec_mono (Fl4ProofsA64.P1.K7.fin_reply.blk hA s a p false true J.blkA hp hrv) ?_
+  refine WP.spec_mono (Fl4ProofsA64.P1.K7.fin_reply.blk hA s a p false true J.blkA hp (J.tcbs ▸ J.runVcpu)) ?_
   intro r h
   exact h.2.1
 
@@ -222,8 +219,7 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
     {p : U64} (hH : H p = some .reply) (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
     (hrply : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_REPLY)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (hrv : RunVcpuInv st H.tcbs s) :
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1) :
     ipc.reply_remove st ar s a p (L.mem s (Endp.rTcbA p)) ⦃ r =>
       r.2 = a ∧ ∃ σ' Q R stack',
         replyRemove (Z := Unit) (specPtr (L.mem s (Endp.rTcbA p))) (specPtr p) σ = ({((), σ')}, False) ∧
@@ -232,7 +228,9 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
         OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ SchedFrameA σ σ' ∧
         (∀ t ∈ Z.T, L.mem r.1 (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
         L.mem r.1 (Endp.rTcbA p) = 0#u64 ∧ (∀ c ∈ Z.C, p ∉ stack' c) ⦄ := by
-  have blk := J.replyRemove_blkA (ar := ar) hA hH hrv
+  have blk := J.replyRemove_blkA (ar := ar) hA hH
+  have rvi : objects.finalise_cap_object st ar s a (.Reply p false) true ⦃ r => RunVcpuInv st H.tcbs r.2.1 ⦄ :=
+    Fl4ProofsA64.P1.fin_reply.rvi hA s a p false true J.blkA (show p ∈ H.replies from hH) (J.tcbs ▸ J.runVcpu)
   obtain ⟨t, et⟩ : ∃ t, L.mem s (Endp.rTcbA p) = t := ⟨_, rfl⟩
   have eprog : objects.finalise_cap_object st ar s a (.Reply p false) true = (do
       let (s1, a1) ← ipc.reply_remove st ar s a p t
@@ -243,7 +241,7 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     have es : obj.Tcb.state st t s = ok sched.TS_BLOCKED_ON_REPLY :=
       (eq_of_spec_fd (obj.Tcb.state.spec (L := L) s _)).trans (congrArg ok (et ▸ hrply))
     simp only [objects.finalise_cap_object, ↓reduceIte, e1, en, es, bind_ok, Bool.false_eq_true]
-  rw [eprog] at blk
+  rw [eprog] at blk rvi
   rw [et] at h0 hrply ⊢
   have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
   have back := J.blkA.2.2.1.2.1.back p hH (by show L.mem s (Endp.rTcbA p) ≠ 0#u64; rw [et]; exact h0)
@@ -321,9 +319,14 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     rw [hr, bind_ok] at blk
     rw [hr]
     exact (WP.spec_ok _).2 ((WP.spec_ok ((capability.Cap.Null, capability.Cap.Null), s1, a1)).1 blk)
-  refine WP.spec_mono (WP.spec_and blk' (WP.spec_and rel fp)) ?_
-  rintro ⟨s', a'⟩ ⟨bk, ⟨ha, σ1, stack', hsp1, SR', E', S', iso, hsub⟩, wF, σ', hsp, K⟩
-  dsimp only at bk ha E' S' iso wF ⊢
+  have rv' : ipc.reply_remove st ar s a p t ⦃ r => RunVcpuInv st H.tcbs r.1 ⦄ := by
+    obtain ⟨⟨s1, a1⟩, hr, -⟩ := spec_existsA rel
+    rw [hr, bind_ok] at rvi
+    rw [hr]
+    exact (WP.spec_ok _).2 ((WP.spec_ok ((capability.Cap.Null, capability.Cap.Null), s1, a1)).1 rvi)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and blk' rv') (WP.spec_and rel fp)) ?_
+  rintro ⟨s', a'⟩ ⟨⟨bk, rv⟩, ⟨ha, σ1, stack', hsp1, SR', E', S', iso, hsub⟩, wF, σ', hsp, K⟩
+  dsimp only at bk rv ha E' S' iso wF ⊢
   have e2 : σ1 = σ' := by
     have := hsp1.symm.trans hsp
     simpa using congrArg Prod.fst this
@@ -332,7 +335,7 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
     rw [hsp]; exact Set.mem_singleton _
   have F : SchedFrameA σ σ1 :=
     (SPresInst.pres : SPresA (replyRemove (Z := Unit) (specPtr t) (specPtr p))) σ ((), σ1) hm
-  obtain ⟨inv, scK, Kt, Ki, Kr⟩ := replyRemove_stepA (m := m) (n := n) ⟨J.sinv, J.sidle, J.sact⟩ hk hst hm
+  obtain ⟨inv, scK, Kt, Ki, Kr, nsw⟩ := replyRemove_stepA (m := m) (n := n) ⟨J.sinv, J.sidle, J.sact⟩ hk hst hm
   have w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s) :=
     wF.mono fun _ h => J.remW_stepNA hp ht h
   have tw : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
@@ -410,10 +413,27 @@ theorem JStage3TA.replyRemove_recA {ar : machine.Arch A} {ipa : U64} (hA : P0.Ar
   have scCov : ScCovA Z.C m σ1 := fun q y k h => by
     obtain ⟨y', hy⟩ := F.2.1 q y k h
     exact J.scCov q y' k hy
+  have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack' sc, RBlk st s' q := by
+    refine J.vr_specA bk hsub (fun sc hsc q hq c hcT ec x o hx hs => ?_) E'
+      (fun c hc => tw c hc 3360#u64 (by simp) (by simp) (by simp))
+    have ne : c ≠ t := by
+      intro e
+      have mR : q ∈ Rp := (J.reply.stackRel sc hsc).2.1 q (hsub sc q hq)
+      have old := J.vr sc hsc q (hsub sc q hq)
+      have bk0 := J.blkA.2.2.1.2.1.back q (J.utIpc.reply q mR) old.tcb
+      have eq0 : L.mem s (Fl4ProofsA64.P1.replyA c) = q := by rw [ec]; exact bk0.2.2.1
+      have eq1 : L.mem s (tReplyA t) = q := by
+        rw [← e, ← eq0]
+        unfold Fl4ProofsA64.P1.replyA tReplyA; rfl
+      rw [hip] at eq1
+      exact iso.1 sc hsc (eq1 ▸ hq)
+    obtain ⟨y, hy, es⟩ := Kt _ _ (fun h => ne (specPtr_inj h)) hx
+    exact ⟨y, hy, es⟩
   have j := J.j57_stepNWA w σ1
   have J' := JStage3TA.of_schedWrSN J (stack' := stack') hsub (Q := Q') (Rl := R') (curOf := Z.curOf)
     (curScOf := Z.curScOf) (s' := s') (a' := a) (σ' := σ1) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl
-    (J.ent_stepNWA w bk) sq poolOff H3 scCov E' ntfn S' buf idle mcp yr inv.sinv inv.sidle inv.sact j.1 j.2
+    (J.ent_stepNWA w bk) sq poolOff H3 scCov E' ntfn S' buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv) hvr (nsw J.noSwitch)
+    inv.sact j.1 j.2
   have hz : L.mem s' (Endp.rTcbA p) = 0#u64 := by
     obtain ⟨xr', hkr', hrb'⟩ := E'.reply p hp
     obtain ⟨z, hz, ez⟩ := Kr

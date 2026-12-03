@@ -11,6 +11,7 @@ current core, at the call state). `H p = some .ep` is the cap's typing, taken as
 -/
 import Fl4ProofsA64.P3.DelEpLoopA
 import Fl4ProofsA64.P3.DelNtfnRecA
+import Fl4ProofsA64.P3.DelRvVrA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -372,9 +373,11 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
   have blk : objects.finalise_cap_object st ar s a (.Endpoint p b0 b1 b2 b3 b4) true ⦃ r =>
       BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ⦄ :=
     WP.spec_mono (Fl4ProofsA64.P1.fin_endpoint.blk s a p b0 b1 b2 b3 b4 true J.blkA hH) fun _ h => h.2.2.1
-  refine WP.spec_mono (WP.spec_and blk (?main : objects.finalise_cap_object st ar s a (.Endpoint p b0 b1 b2 b3 b4) true
+  have rvi := Fl4ProofsA64.P1.fin_endpoint.rvi (ar := ar) s a p b0 b1 b2 b3 b4 true J.blkA hH (J.tcbs ▸ J.runVcpu)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and blk rvi) (?main : objects.finalise_cap_object st ar s a (.Endpoint p b0 b1 b2 b3 b4) true
     ⦃ r => r.1 = (.Null, .Null) ∧ r.2.2 = a ∧
-      (BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 → ∃ σ' Q R,
+      (BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 →
+        RunVcpuInv st H.tcbs r.2.1 → ∃ σ' Q R,
         ((), σ') ∈ (cancelAllIpc (Z := Unit) (specPtr p) σ).1 ∧
         JStage3TA st AR { Z with Q := Q, R := R } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
           (J7LA st (J7R2A st ar ipa)) r.2.1 a σ' m ∧
@@ -396,7 +399,7 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
     refine WP.spec_bind (cancel_all_relF (J.schedOpsEA (ar := ar) hc hmb hmax htu) J.schedFootEA hP.e s σ J.ep
       J.ipcSchedA hp hrep hon hQs) ?_
     rintro s' ⟨-, σ', h', E', SR', K⟩
-    refine (WP.spec_ok _).2 ⟨rfl, rfl, fun blk' => ?_⟩
+    refine (WP.spec_ok _).2 ⟨rfl, rfl, fun blk' rv' => ?_⟩
     have F : SchedFrameA σ σ' := cancelAllIpc_presA (specPtr p) σ ((), σ') h'
     have TK : TcbFinKeepA σ σ' := fun q x h => by
       obtain ⟨y, hy, k⟩ := K.keep.tcb h
@@ -465,13 +468,22 @@ theorem JStage3TA.epFin_recA {ar : machine.Arch A} {ipa : U64}
       exact J.scCov q y k hy
     have inv := K.inv m n ⟨J.sinv, J.sidle, J.sact⟩
     have j := J.j57_stepNWA w σ'
+    have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s' q := by
+      refine J.vr_specA blk' (fun _ _ h => h) (fun sc _ q _ c _ _ x o hx hs => ?_) E'
+        (fun c hc => tw c hc 3360#u64 (by simp) (by simp) (by simp))
+      obtain ⟨y, hy, k⟩ := K.keep.tcb hx
+      refine ⟨y, hy, ?_⟩
+      rcases k.st with e | ⟨⟨-, nr⟩, -⟩
+      · exact e
+      · exact absurd hs (nr o)
     have J' := JStage3TA.of_schedWrN J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s')
       (a' := a) (σ' := σ') w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk') sq poolOff H3
-      scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle inv.sact j.1 j.2
+      scCov E' ntfn reply buf idle mcp yr inv.sinv inv.sidle (J.tcbs ▸ rv') hvr
+      (cancelAllIpc_noSwA (specPtr p) J.noSwitch h') inv.sact j.1 j.2
     exact ⟨σ', Q', R', h', J', J.sigW_osKeepA w, kb, w.2.1,
       F, fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)⟩
-  · rintro r ⟨b, h1, h2, h3⟩
-    exact ⟨h1, h2, h3 b⟩
+  · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
+    exact ⟨h1, h2, h3 b rv⟩
 
 end
 

@@ -24,7 +24,7 @@ structure EpKeepTcbA (x y : Tcb) : Prop where
   mcp : y.tcbMcpriority = x.tcbMcpriority
   yld : y.tcbYieldTo = x.tcbYieldTo
   st : y.tcbState = x.tcbState ∨
-    (∀ n, x.tcbState ≠ .blockedOnNotification n) ∧ (y.tcbState = .restart ∨ y.tcbState = .inactive)
+    ((∀ n, x.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, x.tcbState ≠ .blockedOnReply r) ∧ (y.tcbState = .restart ∨ y.tcbState = .inactive)
 
 theorem EpKeepTcbA.refl (x : Tcb) : EpKeepTcbA x x := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
 
@@ -33,7 +33,7 @@ theorem EpKeepTcbA.trans {x y z : Tcb} (h1 : EpKeepTcbA x y) (h2 : EpKeepTcbA y 
     h2.frame.trans h1.frame, h2.buf.trans h1.buf, h2.mcp.trans h1.mcp, h2.yld.trans h1.yld, ?_⟩
   rcases h1.st with e1 | ⟨n1, e1⟩ <;> rcases h2.st with e2 | ⟨n2, e2⟩
   · exact Or.inl (e2.trans e1)
-  · exact Or.inr ⟨fun n h => n2 n (e1.trans h), e2⟩
+  · exact Or.inr ⟨⟨fun n h => n2.1 n (e1.trans h), fun r h => n2.2 r (e1.trans h)⟩, e2⟩
   · refine Or.inr ⟨n1, ?_⟩
     rw [e2]; exact e1
   · exact Or.inr ⟨n1, e2⟩

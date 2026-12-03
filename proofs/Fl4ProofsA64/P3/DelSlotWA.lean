@@ -171,6 +171,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zombieBnd : UtZombieA st OS s')
     (devUtOff : DevUtOffA st { Z with G := G' } H OS ia ie s')
     (capTy : CapTyA st H OS s')
+    (ciSc : ∀ u ∈ OS, ∀ p b, capA st s' u = .SchedContext p b → specPtr p ≠ m.idleScOf m.curCore)
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7LA st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3TA st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s' a σ' m := by
@@ -398,6 +399,14 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       capTy := capTy
       scCpu := J.scCpu
       scNZ := J.scNZ
+      runVcpu := J.runVcpu.keep (fun y hy => by rw [stA_eq]; exact tw y hy 3328#u64 (by simp) (by simp) (by simp))
+        (fun y hy => tw y hy 3672#u64 (by simp) (by simp) (by simp))
+      vr := J.vr_keepA (fun r hr => keep _ (J.rTcbValA hr).2 (fun hp => ipcOff _ (J.rTcbValA hr).2 hp
+          (Or.inr (Or.inr ⟨r, hr, by have := (J.rTcbValA hr).1; omega,
+            by have := (J.rTcbValA hr).1; omega⟩))))
+        (fun y hy => by rw [stA_eq]; exact tw y hy 3328#u64 (by simp) (by simp) (by simp))
+      ciSc := ciSc
+      noSwitch := fun u e => J.noSwitch u (by rw [HS.act] at e; exact e)
       vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)) (fun v hv =>
         keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => hp.elim (J.ap.vc v hv _ (Or.inr rfl)).2
           (fun hp => (J.ap.vc v hv _ (Or.inr rfl)).1 hp.1)))

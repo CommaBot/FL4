@@ -208,6 +208,12 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       · exact J.capTy p hp
       · exact J.capTy _ hx
       · exact J.capTy u hu)
+    (fun u hu q b e => by
+      rw [hcap u hu] at e
+      split_ifs at e
+      · exact J.ciSc p hp q b e
+      · exact J.ciSc _ hx q b e
+      · exact J.ciSc u hu q b e)
     j5'
     (J.j7.swapA J.ent.heap w hx hp hcap (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj,
@@ -407,6 +413,10 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
         exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
           fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
       · rw [hcap u hu eu]; exact J.capTy u hu)
+    (fun u hu q b e => by
+      by_cases eu : u = cslotAddrA sl
+      · rw [eu, hc] at e; cases e
+      · rw [hcap u hu eu] at e; exact J.ciSc u hu q b e)
     j5'
     (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj, zv,
@@ -632,6 +642,10 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
         exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
           fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
       · rw [hcap u hu eu]; exact J.capTy u hu)
+    (fun u hu q b e => by
+      by_cases eu : u = cslotAddrA sl
+      · rw [eu, h0] at e; cases e
+      · rw [hcap u hu eu] at e; exact J.ciSc u hu q b e)
     j5'
     (j7'.mapR fun _ _ => trivial)
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }⟩, j5'.1.1.parentAdj,

@@ -11,6 +11,7 @@ Premises: `H p = some .ntfn` (the cap's typing, taken as a hypothesis here); [P]
 [S] `hon` (the waiters are local, as in `P3/IrqInvokeSlotsA`).
 -/
 import Fl4ProofsA64.P3.DelNtfnUnlinkA
+import Fl4ProofsA64.P3.DelRvVrA
 import Fl4ProofsA64.P3.DelNtfnLoopFrA
 import Fl4ProofsA64.P3.DelNtfnBoundA
 import Fl4ProofsA64.P3.DelNtfnEpA
@@ -509,9 +510,12 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
   have hP := J.iplaced
   have hp0 : p ≠ 0#u64 := J.sr.place.nz p _ (J.ipcPlace.notification p hp)
   have blk := J.ntfnFin_blkA (ar := ar) (p := p) (b0 := b0) (b1 := b1) (b2 := b2) (fin := true) hH hH
-  refine WP.spec_mono (WP.spec_and blk (?main : objects.finalise_cap_object st ar s a (.Notification p b0 b1 b2) true
+  have rvi := Fl4ProofsA64.P1.fin_ntfn_obj.rvi (ar := ar) s a p b0 b1 b2 true J.blkA (show p ∈ H.ntfns from hH) hH
+    (J.tcbs ▸ J.runVcpu)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and blk rvi) (?main : objects.finalise_cap_object st ar s a (.Notification p b0 b1 b2) true
     ⦃ r => r.1 = (.Null, .Null) ∧ r.2.2 = a ∧
-      (BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 → ∃ σ1 σ2 σ3 Q R,
+      (BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 →
+        RunVcpuInv st H.tcbs r.2.1 → ∃ σ1 σ2 σ3 Q R,
         ((), σ1) ∈ (schedContextMaybeUnbindNtfn (Z := Unit) (specPtr p) σ).1 ∧
         ((), σ2) ∈ (unbindMaybeNotification (Z := Unit) (specPtr p) σ1).1 ∧
         ((), σ3) ∈ (cancelAllSignals (Z := Unit) (specPtr p) σ2).1 ∧
@@ -634,7 +638,7 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
     refine WP.spec_bind (Notif.cancel_all_signals_relF hHy hO (J.schedFootNA hc hmb) hP.n s2 σ2 R2
       ⟨Z.Q, Z.R, H2⟩ hp hon2 hQs) ?_
     rintro s3 ⟨-, σ3, h3, R3, SR3, K3, -, w3, T3⟩
-    refine (WP.spec_ok _).2 ⟨rfl, rfl, fun blk3 => ?_⟩
+    refine (WP.spec_ok _).2 ⟨rfl, rfl, fun blk3 rv3 => ?_⟩
     have F : SchedFrameA σ σ3 := PreO.trans F12 (cancelAllSignals_presA (specPtr p) σ2 ((), σ3) h3)
     have K : NtfnSpecKeepA σ σ3 := (K1.trans K2).trans K3
     have TK : TcbFinKeepA σ σ3 := (T1.fin.trans T2).trans T3.fin
@@ -711,13 +715,28 @@ theorem JStage3TA.ntfnFin_recA {ar : machine.Arch A} {ipa : U64}
       exact J.scCov q y k hy
     have inv := J.ntfnFin_invA h1 h2 R2 hp h3
     have j := J.j57_stepNWA w σ3
+    have U1 : RefK σ σ1 := schedContextMaybeUnbindNtfn_refK (specPtr p) σ ((), σ1) h1
+    have U2 : RefK σ1 σ2 := unbindMaybeNotification_refK (specPtr p) σ1 ((), σ2) h2
+    have nsw : NoSwA σ3 := by
+      have n1 : NoSwA σ1 := fun u c => J.noSwitch u (by rw [U1.1] at c; exact c)
+      have n2 : NoSwA σ2 := fun u c => n1 u (by rw [U2.1] at c; exact c)
+      exact cancelAllSignals_noSwA (specPtr p) n2 h3
+    have hvr : ∀ sc ∈ Z.C, ∀ q ∈ stack sc, RBlk st s3 q := by
+      refine J.vr_specA blk3 (fun _ _ h => h) (fun sc _ q _ c _ _ x o hx hs => ?_) ep
+        (fun c hc => tw s3 w03 c hc 3360#u64 (by simp) (by simp) (by simp))
+      obtain ⟨y2, hy2, k2⟩ := ((U1.trans U2).2 (specPtr c)).tcbF hx
+      obtain ⟨y3, hy3, k3⟩ := T3.tcb _ _ hy2
+      refine ⟨y3, hy3, ?_⟩
+      rcases k3.2.2.2.2.2.2 with e | ⟨⟨nn, hn⟩, -⟩
+      · exact e.trans k2.1
+      · rw [k2.1, hs] at hn; cases hn
     have J' := JStage3TA.of_schedWrN J (Q := Q') (Rl := R') (curOf := Z.curOf) (curScOf := Z.curScOf) (s' := s3)
       (a' := a) (σ' := σ3) w F.1 F.2.1 F.2.2 J.j.1.ar (fun _ _ => rfl) bufAl (J.ent_stepNWA w blk3) sq poolOff H3
-      scCov ep R3 reply buf idle mcp yr inv.1 inv.2.1 inv.2.2 j.1 j.2
+      scCov ep R3 reply buf idle mcp yr inv.1 inv.2.1 (J.tcbs ▸ rv3) hvr nsw inv.2.2 j.1 j.2
     exact ⟨σ1, σ2, σ3, Q', R', h1, h2, h3, J', J.sigW_osKeepA w, kb3, w03.2.1, F,
       fun t ht => tw s3 w03 t ht 3664#u64 (by simp) (by simp) (by simp)⟩
-  · rintro r ⟨b, h1, h2, h3⟩
-    exact ⟨h1, h2, h3 b.2.2⟩
+  · rintro r ⟨⟨b, rv⟩, h1, h2, h3⟩
+    exact ⟨h1, h2, h3 b.2.2 rv⟩
 
 end
 

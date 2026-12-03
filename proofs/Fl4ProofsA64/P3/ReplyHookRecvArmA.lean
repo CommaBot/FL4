@@ -2,8 +2,7 @@
 P3 (AArch64, delete hooks W3 Reply): **the Reply finaliser hook at a state, receive arm** (`finHookReplyA_recvA`),
 and the weak `valid_replies` it and the null-thread arm use.
 
-TEMPORARY [J] premises, to be discharged by the batched record edit #4:
-* `hvr` (`StackBlkA`): every reply on a reply stack is blocked on reply;
+`StackBlkA` is the record's `vr`. TEMPORARY [J] premise:
 * `hqd` (`EpQueuedA`): a thread blocked on an endpoint is in its spec queue.
 [P] `hCs`, `hmb`, `hmax`, `htu`; [S] `h1`. New module.
 -/
@@ -44,7 +43,7 @@ theorem JStage3TA.reply_offStacksA
   exact hnb (specPtr_inj e ▸ hvr c hc r hr)
 
 /-- **The Reply finaliser hook at a state, receive arm** (module docstring). -/
-theorem finHookReplyA_recvA {ipa : U64} (s0 : S)
+theorem finHookReplyA_recvA {ipa : U64} (s0 : S) (hA : P0.ArchTotal ar)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
@@ -58,11 +57,11 @@ theorem finHookReplyA_recvA {ipa : U64} (s0 : S)
     (hf : f = true ↔ isFinalCap' ac σ) (hft : f = true)
     (h0 : L.mem s (Endp.rTcbA p) ≠ 0#u64)
     (hrecv : L.mem s (Fl4ProofsA64.P1.stA (L.mem s (Endp.rTcbA p))) = sched.TS_BLOCKED_ON_RECV)
-    -- TEMPORARY [J] (record edit #4): weak `vr` and blocked ⇒ queued
+    -- TEMPORARY [J]: blocked ⇒ queued (`JStage3TA` does not carry `blkQ`)
     (htmp : ∀ (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : McState),
       JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
-        (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m → StackBlkA st Z.C stack s ∧ EpQueuedA st Z.T E s σ) :
+        (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m → EpQueuedA st Z.T E s σ) :
     objects.finalise_cap st ar s a (.Reply p g) f false ⦃ r =>
       r.1.1 = .Null ∧ CleanCapA r.1.2 ∧ CapWfA r.1.2 ∧
       ∃ σ' G', (∃ d : Bool, (d = true ↔ isFinalCap' ac σ) ∧
@@ -78,7 +77,8 @@ theorem finHookReplyA_recvA {ipa : U64} (s0 : S)
   subst hft
   have eac : ac = absCapA (.Reply p g) := hac.symm
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := W
-  obtain ⟨hvr, hqd⟩ := htmp Q R hw Ac Bf stack m J
+  have hqd := htmp Q R hw Ac Bf stack m J
+  have hvr : StackBlkA st Z.C stack s := J.vr
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .reply := (J.capTy _ hOSx).2.2.1 p g hc
   have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
@@ -110,7 +110,7 @@ theorem finHookReplyA_recvA {ipa : U64} (s0 : S)
       unfold sched.TS_BLOCKED_ON_RECV sched.TS_BLOCKED_ON_REPLY; decide
     simp only [objects.finalise_cap_object, ↓reduceIte, et, en, es, bind_ok, if_neg ne, Bool.false_eq_true]
   rw [eprog]
-  refine WP.spec_bind (J.replyRecv_recA (ar := ar) hH h0 hrecv hCs hmb hmax htu hqd) ?_
+  refine WP.spec_bind (J.replyRecv_recA (ar := ar) hA hH h0 hrecv hCs hmb hmax htu hqd) ?_
   rintro ⟨s', a'⟩ ⟨ha, σ', Q', R', hsp, J', k, kb, cpu, F, vc, hz⟩
   dsimp only at ha J' k kb cpu vc hz ⊢
   subst ha

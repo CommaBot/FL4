@@ -301,7 +301,8 @@ theorem reply_unlink_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st 
 
 /-- A TCB state write keeps, from a state that is not `blockedOnNotification`. -/
 theorem epk_sts {σ : Fl4SpecA64.State Unit} {t : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
-    (hk : σ.kheap t = some (.tcb x)) (hn : ∀ n, x.tcbState ≠ .blockedOnNotification n)
+    (hk : σ.kheap t = some (.tcb x))
+    (hn : ((∀ n, x.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, x.tcbState ≠ .blockedOnReply r))
     {ts : Fl4SpecA64.ThreadState} (hts : ts = .restart ∨ ts = .inactive) :
     EpSpecKeepA σ (stsAct (updK σ t (.tcb { x with tcbState := ts })) t) :=
   (EpSpecKeepA.of_upd hk (o' := .tcb { x with tcbState := ts })
@@ -314,7 +315,7 @@ theorem restart_sigE (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R
     (ht : t ∈ T) {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
     (hblk : RestartOK σ (specPtr t) x) (hon : L.mem s (affA t) = L.cpu s)
-    (hn : ∀ n, x.tcbState ≠ .blockedOnNotification n) {Q : Set U64} {e : U64} (htQ : t ∈ Q) :
+    (hn : ((∀ n, x.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, x.tcbState ≠ .blockedOnReply r)) {Q : Set U64} {e : U64} (htQ : t ∈ Q) :
     endpoint.restart_thread_if_no_fault st s t ⦃ s' =>
       ¬ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).2 ∧
       ∃ σ', ((), σ') ∈ (Fl4SpecA64.restartThreadIfNoFault (Z := Unit) (specPtr t) σ).1 ∧
@@ -426,7 +427,7 @@ theorem all_tailF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf
     (hfail : (Fl4Spec.NonDet.mapMx (rra e) q0 σ0).2 →
       (Fl4Spec.NonDet.mapMx (rra e) ((t0 :: rest').map specPtr) σ').2)
     (K : LKeepA st R Wr Q e σ0 s0 σr s1) (hoc : ∀ m n, LoopInvA σ0 m n → OffCurA σr m n (specPtr t0))
-    (hn : ∀ n, xr.tcbState ≠ .blockedOnNotification n) (hqs : ∀ t ∈ t0 :: rest', t ∈ Q) :
+    (hn : ((∀ n, xr.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, xr.tcbState ≠ .blockedOnReply r)) (hqs : ∀ t ∈ t0 :: rest', t ∈ Q) :
     (do
       let s3 ← endpoint.restart_thread_if_no_fault st s1 t0
       ok (ControlFlow.cont (s3, nx, fuel1) : ControlFlow (S × U64 × U64) S)) ⦃ r =>
@@ -508,7 +509,7 @@ theorem all_replyF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R B
     (hkeep4 _ _ (by rw [updK_kheap, Function.update_of_ne hie.symm, updK_kheap, Function.update_self]))
     (((KeepO.updE hky _ _).trans (KeepO.updR hkrd hback _)).trans hkT4)
     (rra_reply hdq hktd hst (replyUnlinkTcb_eq hkrd hback hktd hst)) hrep hnx hlen hon hinc hfail
-    K hoc (fun _ h => by cases h) hqs
+    K hoc ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩ hqs
 
 /-- **One dequeue-and-restart step of the loop** (FL4's step after the successor read; gen 6: a receiver holding a
 reply object too, `RepOKA`). -/
@@ -563,8 +564,8 @@ theorem all_deqF (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf 
       FpEA.trans hF K.fp K.sz (FpEA.of_sw hw1), fun m n h => (K.inv m n h).updEp hky⟩
   have oc1 : ∀ m n, LoopInvA σ0 m n → OffCurA (updK σ' (specPtr e) (.endpoint (epDeq y (specPtr t0)))) m n
       (specPtr t0) := fun m n h => (K1.inv m n h).offCur hktd hc
-  have hnn : ∀ n, xt.tcbState ≠ .blockedOnNotification n := fun n h => by
-    rw [h] at hc; simp [tsCode] at hc
+  have hnn : (∀ n, xt.tcbState ≠ .blockedOnNotification n) ∧ ∀ r, xt.tcbState ≠ .blockedOnReply r :=
+    ⟨(fun n h => by rw [h] at hc; simp [tsCode] at hc), (fun r h => by rw [h] at hc; simp [tsCode] at hc)⟩
   have hcont := fun (hro : Fl4SpecA64.replyObject xt.tcbState = none) =>
     all_tailF hO hF hP he σ0 s0 q0 hR hky hq hQ.nodup ht0T hR1 hS1 hktd (RestartOK.of_blk hblk) hq1 hkyd
       (KeepO.updE hky _ _) (rra_eq hdq hktd hro) hrep hnx hlen
