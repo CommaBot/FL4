@@ -1802,3 +1802,4 @@ import Fl4ProofsA64.P3.Stage3SignalIdleA
 import Fl4ProofsA64.P3.VcpuSpecA
 import Fl4ProofsA64.P3.VcpuRelA
 import Fl4ProofsA64.P3.VcpuFrameMemA
+import Fl4ProofsA64.P3.VcpuRegJA
