@@ -1679,3 +1679,4 @@ import Fl4ProofsA64.P3.DelVaA
 import Fl4ProofsA64.P3.FinHookPtA
 import Fl4ProofsA64.P3.DelFrameLeafA
 import Fl4ProofsA64.P3.FinHookFrameA
+import Fl4ProofsA64.P3.DelPoolKeepA
