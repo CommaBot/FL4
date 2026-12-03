@@ -109,6 +109,30 @@ theorem utRt_tabInjA {σ σ' : State Unit}
     ∀ i j r, σ'.archState.armAsidTable i = some r → σ'.archState.armAsidTable j = some r → i = j := by
   rw [hA]; exact h
 
+/-- `hp` / `hr`: a new table page, VCPU or two-page root lies in an `other` object of the grown heap. -/
+theorem utRt_setsInHA (h : SetsInHA Z H) (hH : ∀ q k, H q = some k → H' q = some k)
+    (hp : ∀ r ∈ Z'.Pp ∪ Z'.S1 ∪ Z'.T2 ∪ Z'.V, r ∈ Z.Pp ∪ Z.S1 ∪ Z.T2 ∪ Z.V ∨
+      ∃ q z, H' q = some (.other z) ∧ q.val ≤ r.val ∧ r.val + 4096 ≤ q.val + 2 ^ z)
+    (hr : ∀ r ∈ Z'.X ∪ Z'.Y, r ∈ Z.X ∪ Z.Y ∨
+      ∃ q z, H' q = some (.other z) ∧ q.val ≤ r.val ∧ r.val + 8192 ≤ q.val + 2 ^ z) :
+    SetsInHA Z' H' := by
+  refine ⟨utRt_ptHA h.pages hH hp, fun r m => ?_⟩
+  rcases hr r m with old | new
+  · obtain ⟨q, z, e, a, b⟩ := h.roots r old
+    exact ⟨q, z, hH _ _ e, a, b⟩
+  · exact new
+
+/-- `vsVc`. `hsplit`: a VSpace word of the grown sets in a VCPU of the grown sets is an old one of both (one Retype
+makes one type, and the new objects are off the old ones). -/
+theorem utRt_vsVcA (h : ∀ b, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b → ¬ VcW Z.V b) (hks : L.ksb s' = L.ksb s)
+    (hsplit : ∀ b, VsFootA Z'.Pp Z'.S1 Z'.Y (L.ksb s) b → VcW Z'.V b →
+      VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b ∧ VcW Z.V b) :
+    ∀ b, VsFootA Z'.Pp Z'.S1 Z'.Y (L.ksb s') b → ¬ VcW Z'.V b := by
+  intro b hb hv
+  rw [hks] at hb
+  obtain ⟨a, c⟩ := hsplit b hb hv
+  exact h b a c
+
 end
 
 end Fl4ProofsA64.P3
