@@ -154,6 +154,47 @@ theorem selectCandidate_fia (limit : Nat) (cand cur idle : ObjRef) (dom : Domain
   exact HT.ite (fun _ => HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ) (HT.pure _ fun σ hσ => hσ) tail)
     (fun _ => HT.bind (Q := fun _ σ => FIA σ ∧ TgtA cand σ) (HT.threadGet _ cur fun σ hσ x hx => hσ) tail)
 
+/-- The scalars `fl4SelectAction` reads from its start state `s`. -/
+def SameS (s σ : State Unit) : Prop :=
+  σ.schedulerAction = s.schedulerAction ∧ σ.curThread = s.curThread ∧ σ.idleThread = s.idleThread ∧
+    σ.curDomain = s.curDomain
+
+theorem selectAction_fia (limit : Nat) :
+    HT (fun σ => FIA σ ∧ SwA σ) (fl4SelectAction (Z := Unit) limit) (fun _ σ => FIA σ ∧ CurOKA σ) := by
+  unfold Fl4SpecA64.fl4SelectAction
+  refine HT.bind (Q := fun s σ => (FIA σ ∧ SwA σ) ∧ s = σ) (HT.get fun σ hσ => ⟨hσ, rfl⟩) fun s => ?_
+  refine HT.when (fun hne => ?_) (fun hn σ hσ => ?_)
+  · dsimp only
+    refine HT.bind (Q := fun _ σ => FIA σ ∧ (SwA σ ∧ SameS s σ))
+      (HT.when (fun hw => ?_) (fun hn σ hσ => ?_)) fun _ => ?_
+    · refine HT.mono (HT.enq s.curThread (fun σ => SwA σ ∧ SameS s σ) (fun σ f h => h)) (fun σ hσ => ?_)
+        (fun _ _ h => h)
+      obtain ⟨⟨hI, hS⟩, hs⟩ := hσ
+      subst hs
+      obtain ⟨a, n, -⟩ := schedulable_actA hw
+      exact ⟨hI, ⟨hS, rfl, rfl, rfl, rfl⟩, a, n⟩
+    · obtain ⟨⟨hI, hS⟩, hs⟩ := hσ
+      subst hs
+      exact ⟨hI, hS, rfl, rfl, rfl, rfl⟩
+    · cases hA : s.schedulerAction with
+      | resumeCurThread => exact absurd hA hne
+      | chooseNewThread => exact HT.mono (chooseNewThread_fia limit) (fun σ hσ => hσ.1) (fun _ _ h => h)
+      | switchThread c =>
+        refine HT.mono (selectCandidate_fia limit c s.curThread s.idleThread s.curDomain (schedulable s.curThread s))
+          (fun σ hσ => ?_) (fun _ _ h => h)
+        have hsch := hσ.2.1 c (by rw [hσ.2.2.1, hA])
+        obtain ⟨a, n, -⟩ := schedulable_actA hsch
+        exact ⟨hσ.1, a, n⟩
+  · obtain ⟨⟨hI, hS⟩, hs⟩ := hσ
+    subst hs
+    exact ⟨hI, fun hc => hI.1.act (not_not.1 hn) hc⟩
+
+theorem selectThread_fia (limit : Nat) :
+    HT (fun σ => FIA σ ∧ SwA σ) (fl4SelectThread (Z := Unit) limit) (fun _ σ => FIA σ) := by
+  unfold Fl4SpecA64.fl4SelectThread Fl4SpecA64.setSchedulerAction
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ CurOKA σ) (selectAction_fia limit) fun _ => ?_
+  exact HT.modify _ fun σ hσ => ⟨⟨hσ.1.1.rq, fun _ hc => hσ.2 hc, hσ.1.1.blk⟩, hσ.1.2⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
