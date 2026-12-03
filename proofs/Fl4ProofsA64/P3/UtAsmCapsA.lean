@@ -3,8 +3,7 @@ P3 (aarch64, A64-P3 Untyped, full-record post, assembly): **the fields that foll
 `zombieBnd`, `zombieTcb`, `zombieNoVcpu`, `capTy`, `devUtOff`, `idleAnchor`, `objAlloc`, from the record before the
 creation (on the reset path: the record on the dropped sets).
 
-**`utRt_hothA`** discharges the field lemmas' `hoth` from the record and the childlessness of the source (P1
-`pool_utOther`). What is left in `UtAsmCapsInA` is about the creation itself; the assembly supplies it.
+**`utRt_hothA`** discharges the field lemmas' `hoth` from the record (P1 `UtInvA.noov` / `excl`). What is left in `UtAsmCapsInA` is about the creation itself; the assembly supplies it.
 
 No named premise. New theorems only.
 -/
@@ -36,6 +35,8 @@ structure UtAsmCapsInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   lo : p.val + fi.val ≤ aligned.val
   hi : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + nfi.val
   top : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val
+  /-- the decode creates at least one object. -/
+  ne : 0 < win * 2 ^ (zA nt.val us).val
   /-- the decode's size check on a new untyped. -/
   us39 : nt.val = 0 → us.val ≤ 39
   heap : ∀ q k, H q = some k → H' q = some k
@@ -46,15 +47,47 @@ structure UtAsmCapsInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSets
   nodes : ∀ lo hi, RegionOffNodes st Z.Cs s lo hi → RegionOffNodes st Z'.Cs s' lo hi
   newKind : ∀ j < win, CapKindA H' (newCapA nt.val (bjA aligned (zA nt.val us) j) us false)
 
-/-- **No other untyped cuts the childless source's region below its watermark.** -/
+/-- **Every other untyped is off the window, or holds the source's region below its watermark** (`UtInvA.noov` /
+`excl`), with or without children of the source. `hne`: the window is not empty. -/
 theorem utRt_hothA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false)
-    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x) :
+    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) {lo W : Nat} (h1 : p.val + fi.val ≤ lo)
+    (h3 : lo + W ≤ p.val + 2 ^ sb.val) (hne : 0 < W) :
     ∀ u ∈ OS, u ≠ x → ∀ q b f d, capA st s u = .Untyped q b f d →
-      (p.val + 2 ^ sb.val ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val) ∨
-        (q.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ q.val + f.val) :=
-  fun _ hu ne _ _ _ _ e => pool_utOther J.sys.sysl.sys hx hc hnd hu ne e
+      (q.val + 2 ^ b.val ≤ lo ∨ lo + W ≤ q.val) ∨ (q.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ q.val + f.val) := by
+  intro u hu ne q b f d e
+  obtain ⟨G, par, hT⟩ := J.sys.sysl.sys.stz.1.1.tu
+  have hU := hT.ut
+  have R : ∀ z ∈ OS, ∀ p b i d, capA st s z = .Untyped p b i d →
+      baseA (capA st s z) = p.val ∧ topA (capA st s z) = p.val + 2 ^ b.val - 1 ∧ p.val + 2 ^ b.val ≤ 2 ^ 64 :=
+    fun z hz p b i d h => by
+      rw [h]
+      exact ut_rangeA (capA_ut_b h) (by
+        have := hU.reg z hz (by rw [h]; exact physA_ut _ _ _ _); rwa [h] at this)
+  obtain ⟨xb, xt, -⟩ := R x hx p sb fi false hc
+  obtain ⟨ub, ut, -⟩ := R u hu q b f d e
+  have hb1 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
+  have hs1 : 1 ≤ 2 ^ sb.val := Nat.one_le_two_pow
+  rcases hU.noov x hx p sb fi false hc u hu (by rw [e]; exact physA_ut _ _ _ _) with g | ⟨-, w⟩
+  · unfold DisjRA at g
+    rw [ub, ut] at g
+    left; omega
+  · unfold WithinA at w
+    rw [xb, xt, ub, ut] at w
+    rcases hU.noov u hu q b f d e x hx (by rw [hc]; exact physA_ut _ _ _ _) with g | ⟨-, w'⟩
+    · unfold DisjRA at g
+      rw [xb, xt] at g
+      right; omega
+    · unfold WithinA at w'
+      rw [xb, xt, ub, ut] at w'
+      have eq : q = p := UScalar.eq_of_val_eq (by omega)
+      have eb : b = sb := UScalar.eq_of_val_eq (Nat.pow_right_injective (le_refl 2) (by
+        show 2 ^ b.val = 2 ^ sb.val
+        omega))
+      subst eq eb
+      rcases hU.excl x hx u hu (fun c => ne c.symm) _ _ fi f false d hc e with g | g
+      · omega
+      · right; omega
 
 /-- The cap-split fields of the grown record. -/
 structure UtAsmCapsOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (H' : Heap) (OS' : Set U64)
@@ -70,8 +103,7 @@ structure UtAsmCapsOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA
 
 theorem utRt_asmCapsA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (I : UtAsmCapsInA st Z Z' H H' OS OS' s s' x p sb fi nfi nt us aligned win)
-    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x) :
+    (I : UtAsmCapsInA st Z Z' H H' OS OS' s s' x p sb fi nfi nt us aligned win) :
     UtAsmCapsOutA st Z' H' OS' ia ie s' := by
   have lop : p.val ≤ aligned.val := by have := I.lo; omega
   exact
@@ -84,7 +116,7 @@ theorem utRt_asmCapsA
         (fun q bytes h => (I.obj q bytes h).imp id fun g => g.2) I.nodes
       idleAnchor := utRt_idleAnchorA J.idleAnchor I.slots I.W I.src I.cap lop I.top
       objAlloc := utRt_objAllocA J.objAlloc I.slots I.W I.src I.cap I.cap' I.lo I.hi I.top I.obj
-        (utRt_hothA J I.src I.cap hnd) }
+        (utRt_hothA J I.src I.cap I.lo I.top I.ne) }
 
 end
 

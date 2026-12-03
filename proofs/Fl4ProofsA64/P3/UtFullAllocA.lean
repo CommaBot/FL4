@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Untyped, full-record post, part A): **`objAlloc` and `idleAnchor` after a RAM creation**, and
-`ptH` / `tabInj`. The split of the joint objects into old ones and new ones in the window, and `hoth` (no other
-untyped cuts the source's region below its own watermark: P1 `pool_utOther`) are hypotheses, discharged at the
+`ptH` / `tabInj`. The split of the joint objects into old ones and new ones in the window, and `hoth` (every other
+untyped is off the window or holds the source's region below its watermark: `utRt_hothA`) are hypotheses, discharged at the
 assembly.
 
 No named premise. New theorems only.
@@ -27,7 +27,7 @@ theorem utRt_objAllocA (h : ObjAllocA (st := st) Z H OS s)
     (hobj : ∀ q bytes, JointObjectA Z' H' q bytes → JointObjectA Z H q bytes ∨
       (nt.val ≠ 0 ∧ aligned.val ≤ q.val ∧ q.val + bytes ≤ aligned.val + win * 2 ^ (zA nt.val us).val))
     (hoth : ∀ u ∈ OS, u ≠ x → ∀ q b f d, capA st s u = .Untyped q b f d →
-      (p.val + 2 ^ sb.val ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val) ∨
+      (q.val + 2 ^ b.val ≤ aligned.val ∨ aligned.val + win * 2 ^ (zA nt.val us).val ≤ q.val) ∨
         (q.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ q.val + f.val)) :
     ObjAllocA (st := st) Z' H' OS' s' := by
   intro o bytes ho u hu q b f d e

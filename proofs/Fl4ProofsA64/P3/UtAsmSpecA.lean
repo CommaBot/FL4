@@ -60,7 +60,6 @@ structure UtAsmSpecOutA (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA
 theorem utRt_asmSpecA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (I : UtAsmCapsInA st Z Z' H H' OS OS' s s' x p sb fi nfi nt us aligned win)
-    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x)
     (K : UtAsmSpecInA st Z Z' OS s s' σ σ' m m' nt us aligned win) :
     UtAsmSpecOutA st Z' OS' ia ie s' σ' m' := by
   have hoth : ∀ u ∈ OS, u ≠ x → ∀ q b f d, capA st s u = .Untyped q b f d → ∀ w, q.val + f.val ≤ w →
@@ -68,7 +67,7 @@ theorem utRt_asmSpecA
     intro u hu ne q b f d e w w1 w2 ⟨w3, w4⟩
     have h1 := I.lo
     have h3 := I.top
-    rcases utRt_hothA J I.src I.cap hnd u hu ne q b f d e with (g | g) | g <;> omega
+    rcases utRt_hothA J I.src I.cap I.lo I.top I.ne u hu ne q b f d e with (g | g) | g <;> omega
   have shrink : ∀ (dev : Bool → Prop) (w : Nat), UtFreeA st OS' s' dev w → UtFreeA st OS s dev w ∧
       (aligned.val ≤ w → w < aligned.val + win * 2 ^ (zA nt.val us).val → nt.val = 0) := fun _ _ h =>
     utRt_freeShrinkA I.slots I.W I.src I.cap I.cap' I.lo I.hi I.top hoth h
