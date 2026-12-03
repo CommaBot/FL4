@@ -1672,3 +1672,4 @@ import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.Stage3SchedValidA
 import Fl4ProofsA64.P1.S1aStepFix
 import Fl4ProofsA64.P3.Stage3SyscallA
+import Fl4ProofsA64.P3.Stage3SchedActResA
