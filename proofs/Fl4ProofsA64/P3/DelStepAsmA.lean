@@ -1,0 +1,515 @@
+/-
+P3 (AArch64, delete hooks E4): **the deletion loop's three slot-step hooks for the loop record `DelXA`**.
+
+* **`swapHyp_delA`**: `SwapHypA` at `DelJWQA s0 (DelXA … (J5A) (J7LA (J7R2A ipa)))`.
+* **`zombieHyp_delA`**: `ZombieHypA` at the same invariant, with `Rz := DelRzA`.
+* **`emptyHyp_delA`**: `EmptyHypA`, from `Wx` (`J7LA J7R2tA`) and `Rd := DelRdXA`, given **`EmptyDeadA`** (the
+  dead-object clauses of the record after the emptying; contract §35: not derivable from `DeadA` as defined).
+
+Each is `JStage3TA.of_slotW` with the step lemmas of the `Del*KeepA` / `DelJ?StepA` / `DelStepSpecA` files.
+
+**Temporary hypothesis `hvsW`** (Architect 08:53Z, until D1b) and `halv`: at the entry state `s0`, as
+`JStage3TA.of_slotW`. No named premise. New module.
+-/
+import Fl4ProofsA64.P3.DelBufKeepA
+import Fl4ProofsA64.P3.DelCtOffA
+import Fl4ProofsA64.P3.DelStepSpecA
+import Fl4ProofsA64.P3.DelJ5StepA
+import Fl4ProofsA64.P3.DelRecA
+import Fl4ProofsA64.P3.IpcXferLoopA
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-! ## The spec steps keep the machine state -/
+
+theorem capSwapForDelete_msA (s1 s2 : CslotPtr) : NdMsA (capSwapForDelete (Z := Unit) s1 s2) := by
+  have hG : ∀ sl, NdMsA (getCap (Z := Unit) sl) := getCap_msA
+  unfold capSwapForDelete NonDet.when capSwap setCdt setOriginal doExtendedOp
+  repeat' first
+    | exact NdMsA.pure _ | exact hG _ | exact setCap_msA _ _ | exact NdMsA.gets _ | exact NdMsA.get
+    | exact NdMsA.assert _ | exact NdMsA.selectF _ | exact NdMsA.modify (fun _ => rfl)
+    | exact NdMsA.getPut (fun _ => rfl)
+    | refine NdMsA.bind ?_ (fun _ => ?_)
+    | split
+
+theorem emptySlot_msA (sl : CslotPtr) : NdMsA (emptySlot (Z := Unit) sl .nullCap) := by
+  have hG : ∀ sl, NdMsA (getCap (Z := Unit) sl) := getCap_msA
+  unfold emptySlot postCapDeletion setCdt setOriginal doExtendedOp
+  repeat' first
+    | exact NdMsA.pure _ | exact hG _ | exact setCap_msA _ _ | exact NdMsA.gets _ | exact NdMsA.get
+    | exact NdMsA.assert _ | exact NdMsA.selectF _ | exact NdMsA.modify (fun _ => rfl)
+    | exact NdMsA.getPut (fun _ => rfl)
+    | refine NdMsA.bind ?_ (fun _ => ?_)
+    | split
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
+  {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {s0 : S}
+
+/-- The record's footprint facts at a ghost, queues and hardware root. -/
+theorem delFoot_loopA {T Ω Sg : Set U64} (F : DelFootA st Z T Ω Sg OS s0) (G : MdbGhostA)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64) (hw : HwRootA) :
+    DelFootA st { Z with G := G, Q := Q, R := R, hw := hw } T Ω Sg OS s0 :=
+  ⟨F.os, fun b h => F.off b (footNA_loopA h), fun b h => F.al b (footNA_loopA h)⟩
+
+/-- The `HighVSpace` roots of the `OS` caps are in `Z.Y`. -/
+theorem hiY_ofA {a : A} {s : S} {σ : State Unit} {m : McState} {G : List (List U64)} {Z' : XSetsA}
+    (D : FinStA st Z'.th OS G s σ) (J : JAtZAX (L := L) AR Z' s a σ m) :
+    ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad → q ∈ Z'.Y := by
+  intro y hy q mp ad e
+  by_cases h : IsSlotA Z'.th y
+  · exact (J.capObj h).2.2.1 q mp ad e
+  · rw [D.nul y hy h] at e; cases e
+
+/-- A TCB's buffer slot is an `OS` slot. -/
+theorem sbWord_osA {T : Set U64} (ts : TcbSlotsOS T OS) {t : U64} (ht : t ∈ T) : sbWordA t ∈ OS := by
+  have e : sbWordA t = slotIdx t 2#u64 := by
+    first
+      | rfl
+      | (unfold sbWordA slotIdx layout.tcb.SLOT_BUFFER layout.cte.SIZE; rfl)
+  rw [e]
+  exact ts t ht _ (by decide)
+
+/-- The TCB fields the buffer and dead-object clauses read. -/
+theorem ibW_keptA {s r : S} {a : A} {σ : State Unit} {m : McState} {Z' : XSetsA} {Ac : Set U64}
+    (J : JEntTA st AR Z' H OS U Ac Pp Tb Lv ia ie s a σ m)
+    (w : WritesIn st s r (W7.CapW H.tcbs {b | InOS OS b} ∅)) :
+    (∀ t ∈ Z'.T, L.mem r (ibWordA t) = L.mem s (ibWordA t)) ∧
+      (∀ t ∈ Z'.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∧
+      (∀ t ∈ H.tcbs, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64)) := by
+  have k := tcbFld_keptA J w
+  refine ⟨fun t ht => ?_, fun t ht => ?_, fun t ht => k t ht _ (by simp) (by simp) (by simp)⟩
+  · exact k t (by rw [J.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
+  · exact k t (by rw [J.tcbs]; exact ht) _ (by simp) (by simp) (by simp)
+
+set_option maxHeartbeats 1000000 in
+/-- **A zombie swapped into its first slot keeps the loop invariant.** -/
+theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
+    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
+    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
+    SwapHypA st H.tcbs Z.th OS
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa)))) := by
+  intro s s' a σ σ' G sl p zt k hW h1 D D' w HS hm hA hz hne hcap M
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
+  have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
+  have hzok := D.zw _ (hA.isSlot D.place) p zt k hz
+  have hAp : AbsSlotA Z.th (homeSlA p zt) := hzok.absSlot
+  have hpa : cslotAddrA (homeSlA p zt) = p := hzok.addr
+  have hp : p ∈ OS := by rw [← hpa]; exact D.mem_slot hAp
+  have kb : L.ksb s = L.ksb s0 := hcore.1
+  have jx : JAtZAX (L := L) AR { Z with G := swGA G p (cslotAddrA sl), Q := Q, R := R, hw := hw } s' a σ' m := by
+    refine (delFoot_loopA F G Q R hw).slotWrites hcore J.j w HS D'.rel D'.cdt fun y hy => ?_
+    show CapObjOkA _ (capA st s' y)
+    rw [hcap y (D.sub y hy)]
+    split_ifs
+    · have h := hAp.isSlot D.place
+      rw [hpa] at h
+      exact J.j.capObj h
+    · exact J.j.capObj (hA.isSlot D.place)
+    · exact J.j.capObj hy
+  have hms : σ'.machineState = σ.machineState := capSwapForDelete_msA _ _ σ _ hm
+  have fr := CapFromA.of_swap (st := st) (s := s) (s' := s') hx hp hcap
+  have tc := CapToA.of_swap (st := st) (s := s) (s' := s') hx hp hcap
+  obtain ⟨ibk, tw, twH⟩ := ibW_keptA J.toJEntTA w
+  have hT : ∀ t ∈ Z.T, Z.th t = some .tcb := fun t ht => (J.j.1.thT t).2 ht
+  have hxB : cslotAddrA sl ∉ BufS H.tcbs := not_bufS_of_capA hBH hx (by rw [hz]; exact not_bufCap_zombieA)
+  have hpB : p ∉ BufS H.tcbs := by
+    rcases hzok with ⟨-, hq, -⟩ | ⟨-, hq, -⟩
+    · exact base_not_bufSA D.place (fun t ht => hT t (by rw [← J.tcbs]; exact ht)) hq
+    · exact base_not_bufSA D.place (fun t ht => hT t (by rw [← J.tcbs]; exact ht)) hq
+  obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id J.j7
+  have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
+  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by
+    intro t ht
+    have ht' : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
+    have hb : sbWordA t ∈ BufS H.tcbs := ⟨t, ht', rfl⟩
+    refine Or.inl ?_
+    rw [hcap _ (sbWord_osA ts ht'), if_neg (fun e => hxB (by rw [← e]; exact hb)),
+      if_neg (fun e => hpB (by rw [← e]; exact hb))]
+  have mem : VsKeep st (L.ksb s) Pt s s' := vsKeep_capwA J.ent.heap ts vr w
+  have hQ : ∀ x, x = homeSlA p zt ∨ x = sl → AbsSlotA Z.th x := by
+    rintro x (rfl | rfl)
+    · exact hAp
+    · exact hA
+  have P := capSwapForDelete_provA hm
+  have live : ∀ x, σ'.isOriginalCap x = true → AbsSlotA Z.th x := origLive_stepA P hQ J.origLive
+  have hne' : homeSlA p zt ≠ sl := fun e => hne (by rw [← hpa, e])
+  have hcapS : ∀ y ∈ OS, capA st s' y = if y = cslotAddrA (homeSlA p zt) then capA st s (cslotAddrA sl)
+      else if y = cslotAddrA sl then capA st s (cslotAddrA (homeSlA p zt)) else capA st s y := by
+    intro y hy
+    rw [hcap y hy, hpa]
+    by_cases e1 : y = cslotAddrA sl
+    · rw [if_pos e1, if_neg (fun e => hne (e.symm.trans e1)), if_pos e1]
+    · rw [if_neg e1]
+      by_cases e2 : y = p
+      · rw [if_pos e2, if_pos e2]
+      · rw [if_neg e2, if_neg e2, if_neg e1]
+  have hcapP : ∀ y ∈ OS, capA st s' y = if y = p then capA st s (cslotAddrA sl)
+      else if y = cslotAddrA sl then capA st s p else capA st s y := by
+    intro y hy
+    have := hcapS y hy
+    rwa [hpa] at this
+  have j5' := J5A.swapA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hp hx hcapP M w.1
+    (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
+  have J' := JStage3TA.of_slotW J w HS hms
+    (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
+    (fun b hb => halv b (by rw [← kb]; exact hb)) (fun b hb => hvsW b (by rw [← kb]; exact hb))
+    (G' := swGA G p (cslotAddrA sl)) jx
+    (J.sinv.capSwapForDelete (by
+        have h := offNode_homeA (σ := σ) J.j.1.irq (by have := hCT _ hx; rwa [hz] at this) h1
+        exact h)
+      (offNode_slotA D.place D.rel J.j.1.irq J.sinv.irqN hA hz) hm)
+    (J.objAlloc.fromA fr (fun _ _ h => h))
+    (J.idleAnchor.fromA fr)
+    (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
+    (BufNativeA.stepA J.bufNative bufk)
+    (J.deadExt.stepA HS tw (PhysToA.of_capTo tc))
+    (specFree_stepA J.specFree P D.rel hQ fr HS)
+    (J.utBlk.fromA fr)
+    (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
+    (J.specZero.fromA fr (by rw [hms]))
+    live
+    (nullOrig_swapA hAp hA hne' hm D.rel D'.rel D.place D.sub hcapS live J.nullOrig)
+    D'.fr
+    (J.devFr.fromA fr (fun _ _ _ h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)))
+    D'.cov
+    (zombieNoVcpu_keepA J.zombieNoVcpu J.zombieTcb twH (fun u hu q j e => by
+      rw [hcap u hu] at e
+      split_ifs at e
+      · exact ⟨p, hp, e⟩
+      · exact ⟨_, hx, e⟩
+      · exact ⟨u, hu, e⟩))
+    (fun u hu q j e => by
+      rw [hcap u hu] at e
+      split_ifs at e
+      · exact J.zombieTcb p hp q j e
+      · exact J.zombieTcb _ hx q j e
+      · exact J.zombieTcb u hu q j e)
+    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    j5'
+    (J.j7.swapA J.ent.heap w hx hp hcap (hiY_ofA D.toFinStA J.j))
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj,
+    zombieNoVcpu_keepA hZT J.zombieTcb twH (fun u hu q j e => by
+      rw [hcap u hu] at e
+      split_ifs at e
+      · exact ⟨p, hp, e⟩
+      · exact ⟨_, hx, e⟩
+      · exact ⟨u, hu, e⟩),
+    bufHold_swapA hBH hxB hpB hcap, ctOff_swapA hCT w.1 hx hp hcap⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **A zombie written over the slot keeps the loop invariant.** -/
+theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
+    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
+    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
+    ZombieHypA st H.tcbs Z.th OS
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
+      (DelRzA st) := by
+  intro s s' a σ σ' G sl p zt k hW hRz hzz hnz D D' w HS hset hA hn hc hcap M
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
+  have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
+  have hxs := hA.isSlot D.place
+  have kb : L.ksb s = L.ksb s0 := hcore.1
+  have jx : JAtZAX (L := L) AR { Z with G := G, Q := Q, R := R, hw := hw } s' a σ' m := by
+    refine (delFoot_loopA F G Q R hw).slotWrites hcore J.j w HS D'.rel D'.cdt fun y hy => ?_
+    show CapObjOkA _ (capA st s' y)
+    by_cases e : y = cslotAddrA sl
+    · rw [e, hc]
+      exact ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
+        fun _ _ _ h => (by cases h), trivial⟩
+    · rw [hcap y (D.sub y hy) e]; exact J.j.capObj hy
+  have hr : ((), σ') ∈ (setCap (Z := Unit) (absCapA (.Zombie p zt k)) sl σ).1 := by rw [hset]; rfl
+  have hms : σ'.machineState = σ.machineState := setCap_msA _ _ σ _ hr
+  have fr := CapFromA.of_zombie (st := st) (OS := OS) (s := s) (s' := s') hc hcap
+  obtain ⟨ibk, tw, twH⟩ := ibW_keptA J.toJEntTA w
+  have hT : ∀ t ∈ Z.T, Z.th t = some .tcb := fun t ht => (J.j.1.thT t).2 ht
+  have cont : ContCapA (capA st s (cslotAddrA sl)) := by
+    by_cases h : IsZombieA (capA st s (cslotAddrA sl))
+    · exact Or.inl h
+    · exact Or.inr (hnz h)
+  have hxB : cslotAddrA sl ∉ BufS H.tcbs := not_bufS_of_capA hBH hx (by
+    rcases cont with ⟨_, _, _, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩
+    · rw [e]; exact not_bufCap_zombieA
+    · exact not_bufCap_tcbCnA (Or.inl ⟨_, e⟩)
+    · exact not_bufCap_tcbCnA (Or.inr ⟨_, _, _, _, e⟩))
+  obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id J.j7
+  have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
+  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by
+    intro t ht
+    have ht' : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
+    have hb : sbWordA t ∈ BufS H.tcbs := ⟨t, ht', rfl⟩
+    exact Or.inl (hcap _ (sbWord_osA ts ht') (fun e => hxB (by rw [← e]; exact hb)))
+  have mem : VsKeep st (L.ksb s) Pt s s' := vsKeep_capwA J.ent.heap ts vr w
+  have zok : ZOKA Z.th p zt k := D'.zw _ hxs p zt k hc
+  have cv : CapValidA Z.th (capA st s (cslotAddrA sl)) := D.cv _ hx
+  have same : ∀ p' zt' n', capA st s (cslotAddrA sl) = .Zombie p' zt' n' → p' = p ∧ zt' = zt ∧ k.val ≤ n'.val := by
+    intro p' zt' n' e
+    obtain ⟨a1, a2, a3⟩ := hzz p' zt' n' e
+    exact ⟨a1, a2, by rcases a3 with h | ⟨h, -⟩ <;> omega⟩
+  have ptr : ¬ IsZombieA (capA st s (cslotAddrA sl)) →
+      ptrA (capA st s' (cslotAddrA sl)) = ptrA (capA st s (cslotAddrA sl)) := fun h => (M.cover h).ptr
+  have cov : physA (capA st s' (cslotAddrA sl)) = physA (capA st s (cslotAddrA sl)) ∧
+      ptrA (capA st s' (cslotAddrA sl)) = ptrA (capA st s (cslotAddrA sl)) := by
+    by_cases h : IsZombieA (capA st s (cslotAddrA sl))
+    · obtain ⟨p', zt', n', e⟩ := h
+      obtain ⟨rfl, -, -⟩ := same p' zt' n' e
+      rw [hc, e]
+      have ph : ∀ q t j, physA (.Zombie q t j) = true := fun q t j => by
+        have h := physA_eq (.Zombie q t j)
+        simp only [objects.cap_is_physical] at h
+        exact (okinj h).symm
+      exact ⟨by rw [ph, ph], by rw [ptrA_zombie, ptrA_zombie]⟩
+    · exact ⟨(M.cover h).phys, (M.cover h).ptr⟩
+  have eqp : ¬ IsZombieA (capA st s (cslotAddrA sl)) → p = ptrA (capA st s (cslotAddrA sl)) := by
+    intro h
+    have := ptr h
+    rwa [hc, ptrA_zombie] at this
+  have vc : zt = capability.ZOMBIE_TCB → L.mem s (wa p 3664#u64) = 0#u64 := by
+    intro hzt
+    by_cases h : IsZombieA (capA st s (cslotAddrA sl))
+    · obtain ⟨p', zt', n', e⟩ := h
+      obtain ⟨rfl, rfl, -⟩ := same p' zt' n' e
+      exact hZT _ hx p' n' (by rw [e, hzt])
+    · rcases hnz h with ⟨q, e⟩ | ⟨q, rb, gs, g, e⟩
+      · have ep : p = q := by rw [eqp h, e, ptrA_thA]
+        rw [ep]
+        exact hRz q e q e
+      · have ep : p = q := by rw [eqp h, e, ptrA_cnA]
+        rw [e] at cv
+        exact absurd hzt (cnode_not_tcbZombieA zok cv.1 ep)
+  have ztb : ZombieTcbTA st H OS s' := by
+    intro u hu q j e
+    by_cases eu : u = cslotAddrA sl
+    · rw [eu, hc] at e
+      injection e with e1 e2 e3
+      rw [e1, e2, e3] at zok
+      rcases zok with ⟨-, hq, -⟩ | ⟨le, -, -⟩
+      · rw [J.tcbs]; exact (J.j.1.thT q).1 hq
+      · have h65 : (capability.ZOMBIE_TCB : U64).val = 65 := by
+          first | rfl | decide | (unfold capability.ZOMBIE_TCB; rfl)
+        omega
+    · rw [hcap u hu eu] at e; exact J.zombieTcb u hu q j e
+  have old5 : IsTcbCnA (capA st s (cslotAddrA sl)) ∨ ∃ n', capA st s (cslotAddrA sl) = .Zombie p zt n' := by
+    by_cases h : IsZombieA (capA st s (cslotAddrA sl))
+    · obtain ⟨p', zt', n', e⟩ := h
+      obtain ⟨rfl, rfl, -⟩ := same p' zt' n' e
+      exact Or.inr ⟨n', e⟩
+    · exact Or.inl (hnz h)
+  have old7 : (∃ t, capA st s (cslotAddrA sl) = .Thread t) ∨ (∃ c rb gs g, capA st s (cslotAddrA sl) = .CNode c rb gs g) ∨
+      IsZombieA (capA st s (cslotAddrA sl)) := by
+    rcases cont with h | h | h
+    · exact Or.inr (Or.inr h)
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+  have P : CdtProvA σ σ' (fun _ => False) :=
+    CdtProvA.of_eq (setCap_cdtA _ _ σ _ hr).1 (setCap_cdtA _ _ σ _ hr).2
+  have hQ : ∀ x : CslotPtr, False → AbsSlotA Z.th x := fun _ h => h.elim
+  have live : ∀ x, σ'.isOriginalCap x = true → AbsSlotA Z.th x := origLive_stepA P hQ J.origLive
+  have j5' := J5A.zombieA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hx hn hc hcap old5 M
+    w.1 (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
+  have zv : ZombieTcbNoVcpuA st OS s' := zombieNoVcpu_zombieA J.zombieNoVcpu ztb twH hx hc hcap vc
+  have J' := JStage3TA.of_slotW J w HS hms
+    (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
+    (fun b hb => halv b (by rw [← kb]; exact hb)) (fun b hb => hvsW b (by rw [← kb]; exact hb))
+    (G' := G) jx
+    (sinv_zombieA J.sinv D.place D.rel J.j.1.irq hA cont hr)
+    (J.objAlloc.fromA fr (fun _ _ h => h))
+    (J.idleAnchor.fromA fr)
+    (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
+    (BufNativeA.stepA J.bufNative bufk)
+    (J.deadExt.stepA HS tw (PhysToA.of_zombie hx cov hcap))
+    (specFree_stepA J.specFree P D.rel hQ fr HS)
+    (J.utBlk.fromA fr)
+    (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
+    (J.specZero.fromA fr (by rw [hms]))
+    live
+    (nullOrig_zombieA hA hset D.rel D'.rel D.place D.sub (by rw [hc]; intro h; cases h) hcap live J.nullOrig)
+    D'.fr
+    (J.devFr.fromA fr (fun _ _ _ h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)))
+    D'.cov
+    zv
+    ztb
+    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    j5'
+    (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj, zv,
+    bufHold_zombieA hBH hxB hcap,
+    ctOff_zombieA hCT w.1 D.place hx hc zok cv same hnz ptr hcap⟩
+
+/-! ## The emptying -/
+
+/-- **A capability that is not the last** leaves another `OS` slot with a range key cap of the same base and kind
+(`isFinalCap_iffA`, `KindA`, `FrBaseApartA`). -/
+theorem other_of_nonfinalA {th : TypedHeapA} {G : List (List U64)} {s : S} {σ : State Unit} {sl : CslotPtr}
+    {c : capability.Cap} (F : FinStA st th OS G s σ) (hsl : AbsSlotA th sl) (hc : capA st s (cslotAddrA sl) = c)
+    (hk : RngKeyA c) (hn : ¬ isFinalCap' (absCapA c) σ) :
+    ∃ w ∈ OS, w ≠ cslotAddrA sl ∧ RngKeyA (capA st s w) ∧ ptrA (capA st s w) = ptrA c ∧
+      kindA (capA st s w) = kindA c := by
+  have hx : cslotAddrA sl ∈ OS := F.sub _ (hsl.isSlot F.place)
+  have hwf : CapWfA c := hc ▸ F.wf hx
+  have habs : isFinalCap' (absCapA c) σ ↔
+      ∀ w ∈ OS, w ≠ cslotAddrA sl → ¬ (RngKeyA (capA st s w) ∧ ptrA (capA st s w) = ptrA c) := by
+    refine isFinalCap_iffA F hsl hc (fun d => RngKeyA d ∧ ptrA d = ptrA c) (fun y hy => ?_) ⟨hk, rfl⟩
+      (fun h => RngKeyA.not_null h.1)
+    rw [genRefs_keyA hk hwf, overlap_objA (F.wf hy), specPtr_iff]
+    refine ⟨fun ⟨h, e⟩ => ?_, fun ⟨h, e⟩ => ⟨Or.inl h, e⟩⟩
+    rcases h with h | h
+    · exact ⟨h, e⟩
+    · exact absurd (hc.symm ▸ e.symm : ptrA (capA st s (cslotAddrA sl)) = ptrA (capA st s y))
+        (F.fr y hy _ hx h (hc.symm ▸ hk))
+  rw [habs] at hn
+  simp only [not_forall, not_not] at hn
+  obtain ⟨w, hw, ne, kw, pw⟩ := hn
+  refine ⟨w, hw, ne, kw, pw, ?_⟩
+  have := F.kind.kind w hw _ hx kw (hc.symm ▸ hk) (by rw [hc]; exact pw)
+  rwa [hc] at this
+
+theorem rngKey_asidPoolA (p b : U64) : RngKeyA (.AsidPool p b) := by
+  have h := physA_eq (.AsidPool p b)
+  simp only [objects.cap_is_physical] at h
+  exact ⟨(okinj h).symm, rfl, rfl⟩
+
+theorem ptrA_asidPoolA (p b : U64) : ptrA (.AsidPool p b) = p := by
+  have h := ptrA_eq (.AsidPool p b)
+  simp only [capability.Cap.ptr] at h
+  exact (okinj h).symm
+
+theorem of_kindA_asidPoolA {c : capability.Cap} (h : kindA c = 21) : ∃ p b, c = .AsidPool p b := by
+  cases c <;> simp only [kindA] at h <;> first | exact ⟨_, _, rfl⟩ | omega
+
+/-- **A01 P1's `PoolEm` at the emptied slot**, from `Rd`'s ASID-table clause (a final pool) or another holder. -/
+theorem poolEm_ofA {a : A} {th : TypedHeapA} {G : List (List U64)} {s : S} {σ : State Unit} {sl : CslotPtr}
+    {Z' : XSetsA} {m : McState} {Rv : S → A → State Unit → MdbGhostA → U64 → Prop} {G' : MdbGhostA}
+    (F : FinStA st th OS G s σ) (hsl : AbsSlotA th sl) (J : JAtZAX (L := L) AR Z' s a σ m)
+    (R : DelRdA st Rv s a σ G' (cslotAddrA sl)) : PoolEm st OS s (cslotAddrA sl) := by
+  classical
+  intro p b e
+  by_cases hf : isFinalCap' (absCapA (capA st s (cslotAddrA sl))) σ
+  · refine Or.inl fun j hj => ?_
+    by_contra h0
+    have hi : (j &&& 127#u64).val < 128 := by
+      have : (j &&& 127#u64).val = j.val % 128 := by
+        exact and_maskA j 7 _ rfl
+      omega
+    have ht := J.1.vs.table _ hi
+    have ea : atAF (L.ksb s) (j &&& 127#u64) = wa (L.ksb s) (AtOff j) := rfl
+    rw [ea, hj] at ht
+    have : optPtrA p = some (specPtr p) := by
+      unfold optPtrA; rw [if_neg h0]
+    rw [this] at ht
+    exact R.2.1 p b e hf _ ht
+  · obtain ⟨w, hw, ne, -, pw, kw⟩ := other_of_nonfinalA F hsl e (rngKey_asidPoolA p b) (e ▸ hf)
+    obtain ⟨q, b', eq⟩ := of_kindA_asidPoolA (kw.trans rfl)
+    rw [eq, ptrA_asidPoolA, ptrA_asidPoolA] at pw
+    exact Or.inr ⟨w, hw, ne, b', by rw [eq, pw]⟩
+
+/-- **The dead-object clauses after the emptying** (module docstring; the hypothesis of `emptyHyp_delA`). -/
+def EmptyDeadA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
+    (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (ipa : U64)
+    (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) : Prop :=
+  ∀ (s s' : S) (a : A) (σ σ' : State Unit) (G : MdbGhostA) (sl : CslotPtr) (Q : U64 → U64 → List U64)
+    (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
+    (stack : U64 → List U64) (m : McState),
+    JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+      (J5A st) (J7LA st J7R2tA) s a σ m →
+    DelRdXA st Z H OS ipa Rv s a σ G (cslotAddrA sl) → DStateA st Z.th OS s σ G → ZombieTcbNoVcpuA st OS s →
+    AbsSlotA Z.th sl → WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) → SpecSlotA σ σ' →
+    capA st s (cslotAddrA sl) ≠ .Null → capA st s' (cslotAddrA sl) = .Null →
+    (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) →
+    DeadExtA st { Z with G := remGA G (cslotAddrA sl), Q := Q, R := R, hw := hw } OS Rp stack s' σ'
+
+set_option maxHeartbeats 1000000 in
+/-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/
+theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
+    (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
+    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
+    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
+    (hDead : EmptyDeadA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ipa Rv) :
+    EmptyHypA st H.tcbs Z.th OS
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
+      (DelRdXA st Z H OS ipa Rv) := by
+  intro s s' a σ σ' G sl hW hRd D D' w HS hm hA hn h0 hcap M
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
+  have dead := hDead s s' a σ σ' G sl Q R hw Ac Bf stack m J hRd D hZT hA w HS hn h0 hcap
+  obtain ⟨⟨hRdA, -⟩, m', j7x⟩ := hRd
+  have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
+  have kb : L.ksb s = L.ksb s0 := hcore.1
+  have jx : JAtZAX (L := L) AR { Z with G := remGA G (cslotAddrA sl), Q := Q, R := R, hw := hw } s' a σ' m := by
+    refine (delFoot_loopA F G Q R hw).slotWrites hcore J.j w HS D'.rel D'.cdt fun y hy => ?_
+    show CapObjOkA _ (capA st s' y)
+    by_cases e : y = cslotAddrA sl
+    · rw [e, h0]; exact CapObjOkA.null _
+    · rw [hcap y (D.sub y hy) e]; exact J.j.capObj hy
+  have hms : σ'.machineState = σ.machineState := emptySlot_msA _ σ _ hm
+  have fr := CapFromA.of_empty (st := st) (OS := OS) (s := s) (s' := s') h0 hcap
+  obtain ⟨ibk, -, twH⟩ := ibW_keptA J.toJEntTA w
+  have hT : ∀ t ∈ Z.T, Z.th t = some .tcb := fun t ht => (J.j.1.thT t).2 ht
+  have j7x' : J7LA st (J7R2xA st ipa (cslotAddrA sl)) { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m := j7x
+  obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id j7x'
+  have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
+  have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by
+    intro t ht
+    have ht' : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
+    by_cases e : sbWordA t = cslotAddrA sl
+    · exact Or.inr (by rw [e]; exact h0)
+    · exact Or.inl (hcap _ (sbWord_osA ts ht') e)
+  have mem : VsKeep st (L.ksb s) Pt s s' := vsKeep_capwA J.ent.heap ts vr w
+  have P : CdtProvA σ σ' (fun _ => False) := emptySlot_provA hm
+  have hQ : ∀ x : CslotPtr, False → AbsSlotA Z.th x := fun _ h => h.elim
+  have live : ∀ x, σ'.isOriginalCap x = true → AbsSlotA Z.th x := origLive_stepA P hQ J.origLive
+  have src : ∀ u ∈ OS, ∀ q j, capA st s' u = .Zombie q capability.ZOMBIE_TCB j →
+      ∃ z ∈ OS, capA st s z = .Zombie q capability.ZOMBIE_TCB j := by
+    intro u hu q j e
+    by_cases eu : u = cslotAddrA sl
+    · rw [eu, h0] at e; cases e
+    · exact ⟨u, hu, by rw [← hcap u hu eu]; exact e⟩
+  have zv : ZombieTcbNoVcpuA st OS s' := zombieNoVcpu_keepA J.zombieNoVcpu J.zombieTcb twH src
+  have j5' := J5A.emptyA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hx hn hcap M w.1
+    (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
+  have pe : PoolEm st OS s (cslotAddrA sl) := poolEm_ofA D.toFinStA hA J.j hRdA
+  have j7' := j7x'.emptyA (G' := remGA G (cslotAddrA sl)) (σ' := σ') (m' := m) J.ent.heap w h0 hcap pe
+    (hiY_ofA D.toFinStA J.j)
+  have J' := JStage3TA.of_slotW (Rj := J7R2tA) J w HS hms
+    (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
+    (fun b hb => halv b (by rw [← kb]; exact hb)) (fun b hb => hvsW b (by rw [← kb]; exact hb))
+    (G' := remGA G (cslotAddrA sl)) jx
+    (J.sinv.emptySlot (r := ((), σ')) hm)
+    (J.objAlloc.fromA fr (fun _ _ h => h))
+    (J.idleAnchor.fromA fr)
+    (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
+    (BufNativeA.stepA J.bufNative bufk)
+    dead
+    (specFree_stepA J.specFree P D.rel hQ fr HS)
+    (J.utBlk.fromA fr)
+    (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
+    (J.specZero.fromA fr (by rw [hms]))
+    live
+    (nullOrig_emptyA hA hm D.rel D'.rel D.place D.sub hn hcap live J.nullOrig)
+    D'.fr
+    (J.devFr.fromA fr (fun _ _ _ h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e)))
+    D'.cov
+    zv
+    (fun u hu q j e => by
+      obtain ⟨z, hz, ez⟩ := src u hu q j e
+      exact J.zombieTcb z hz q j ez)
+    (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    j5'
+    (j7'.mapR fun _ _ => trivial)
+  exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }⟩, j5'.1.1.parentAdj,
+    zombieNoVcpu_keepA hZT J.zombieTcb twH src, bufHold_emptyA hBH h0 hcap, ctOff_emptyA hCT w.1 h0 hcap⟩
+
+end
+
+end
+
+end Fl4ProofsA64.P3
