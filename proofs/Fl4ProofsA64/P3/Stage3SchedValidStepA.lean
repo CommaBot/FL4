@@ -138,18 +138,19 @@ theorem deq (t : ObjRef) (R : State Unit → Prop) (hR : ∀ σ f, R σ → R { 
     HT (fun σ => FIA σ ∧ R σ) (tcbSchedAction (Z := Unit) tcbSchedDequeue t) (fun _ σ => FIA σ ∧ R σ) :=
   HT.schedAction R hR _ t fun σ hσ => ⟨hσ.1, hσ.2, fun q t' ht' => Or.inl (List.mem_filter.1 ht').1⟩
 
-theorem tcbReleaseRemove (t : ObjRef) :
-    HT FIA (tcbReleaseRemove (Z := Unit) t) (fun _ σ => FIA σ) := by
+theorem tcbReleaseRemove (t : ObjRef) (R : State Unit → Prop) (hr : ∀ σ f, R σ → R { σ with releaseQueue := f })
+    (hp : ∀ σ b, R σ → R { σ with reprogramTimer := b }) :
+    HT (fun σ => FIA σ ∧ R σ) (tcbReleaseRemove (Z := Unit) t) (fun _ σ => FIA σ ∧ R σ) := by
   unfold Fl4SpecA64.tcbReleaseRemove
-  refine HT.bind (Q := fun qs σ => FIA σ ∧ qs = σ.releaseQueue) (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun qs => ?_
-  refine HT.bind (Q := fun _ σ => FIA σ ∧ qs = σ.releaseQueue)
-    (HT.when (fun _ => HT.modify _ fun σ hσ => ⟨hσ.1.ofSame rfl rfl rfl rfl rfl rfl rfl, hσ.2⟩)
-      (fun _ σ hσ => hσ)) fun _ => ?_
-  refine HT.bind (Q := fun qs' σ => FIA σ ∧ qs = σ.releaseQueue ∧ qs' = tcbSchedDequeue t qs)
+  refine HT.bind (Q := fun qs σ => (FIA σ ∧ R σ) ∧ qs = σ.releaseQueue) (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun qs => ?_
+  refine HT.bind (Q := fun _ σ => (FIA σ ∧ R σ) ∧ qs = σ.releaseQueue)
+    (HT.when (fun _ => HT.modify _ fun σ hσ =>
+      ⟨⟨hσ.1.1.ofSame rfl rfl rfl rfl rfl rfl rfl, hp σ true hσ.1.2⟩, hσ.2⟩) (fun _ σ hσ => hσ)) fun _ => ?_
+  refine HT.bind (Q := fun qs' σ => (FIA σ ∧ R σ) ∧ qs = σ.releaseQueue ∧ qs' = tcbSchedDequeue t qs)
     (HT.pure _ fun σ hσ => ⟨hσ.1, hσ.2, rfl⟩) fun qs' => ?_
   refine HT.modify _ fun σ hσ => ?_
-  obtain ⟨hI, hq, hq'⟩ := hσ
-  refine hI.ofRelSub rfl rfl (fun t' ht' => ?_) rfl rfl rfl rfl
+  obtain ⟨⟨hI, hR⟩, hq, hq'⟩ := hσ
+  refine ⟨hI.ofRelSub rfl rfl (fun t' ht' => ?_) rfl rfl rfl rfl, hr σ _ hR⟩
   have ht'' : t' ∈ qs' := ht'
   rw [hq'] at ht''
   rw [← hq]
@@ -213,6 +214,57 @@ theorem resched_fia (R : State Unit → Prop) (hq : ∀ σ f, R σ → R { σ wi
   | chooseNewThread =>
     dsimp only
     exact HT.mono fin (fun σ hσ => hσ.1) (fun _ _ h => h)
+
+/-- **`possibleSwitchTo` keeps `FIA`**, given the target's active SC (the caller's obligation: F8(c) captured before the
+state write, F8(d), or a `schedulable` guard). Its guard leaves the release queue. -/
+theorem possibleSwitchTo_fia (target : ObjRef) :
+    HT (fun σ => FIA σ ∧ ActTcbA σ target) (possibleSwitchTo (Z := Unit) target) (fun _ σ => FIA σ) := by
+  unfold Fl4SpecA64.possibleSwitchTo Fl4SpecA64.getTcbObjRef
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ ActTcbA σ target) (HT.threadGet _ target fun σ hσ x hx => hσ) fun scOpt => ?_
+  refine HT.bind (Q := fun inq σ => (FIA σ ∧ ActTcbA σ target) ∧ inq = inReleaseQueue target σ)
+    (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun inq => ?_
+  refine HT.when (fun hc => ?_) (fun _ σ hσ => hσ.1.1)
+  refine HT.mono (P := fun σ => FIA σ ∧ TgtA target σ) ?_
+    (fun σ hσ => ⟨hσ.1.1, hσ.1.2, fun m => hc.2 (by rw [hσ.2]; simp [inReleaseQueue, m])⟩) (fun _ _ h => h)
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ) (HT.gets _ fun σ hσ => hσ) fun curDom => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ) (HT.threadGet _ target fun σ hσ x hx => hσ) fun targetDom => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ) (HT.gets _ fun σ hσ => hσ) fun action => ?_
+  have enqT : HT (fun σ => FIA σ ∧ TgtA target σ) (tcbSchedAction (Z := Unit) tcbSchedEnqueue target)
+      (fun _ σ => FIA σ ∧ TgtA target σ) :=
+    HT.mono (HT.enq target (TgtA target) (fun σ f h => h)) (fun σ hσ => ⟨hσ.1, hσ.2, hσ.2.1, hσ.2.2⟩) (fun _ _ h => h)
+  refine HT.mono (Q := fun _ σ => FIA σ ∧ TgtA target σ) ?_ (fun σ hσ => hσ) (fun _ σ h => h.1)
+  refine HT.ite (fun _ => enqT) (fun _ => ?_)
+  refine HT.ite (fun _ => ?_) (fun _ => ?_)
+  · exact HT.bind (Q := fun _ σ => FIA σ ∧ TgtA target σ)
+      (resched_fia (TgtA target) (fun σ f h => h) (fun σ a h => h)) fun _ => enqT
+  · exact HT.setAct (.switchThread target) (by intro e; cases e) (TgtA target) (fun σ a h => h)
+
+theorem tcbReleaseDequeue_fia : HT FIA (tcbReleaseDequeue (Z := Unit)) (fun _ σ => FIA σ) := by
+  unfold Fl4SpecA64.tcbReleaseDequeue
+  refine HT.bind (Q := fun rq σ => FIA σ ∧ rq = σ.releaseQueue) (HT.gets _ fun σ hσ => ⟨hσ, rfl⟩) fun rq => ?_
+  refine HT.bind (Q := fun _ σ => (FIA σ ∧ rq = σ.releaseQueue) ∧ rq ≠ [])
+    (HT.assert fun hne σ hσ => ⟨hσ, hne⟩) fun _ => ?_
+  refine HT.bind (Q := fun _ σ => FIA σ ∧ ActTcbA σ (the rq.head?)) ?_ fun _ => possibleSwitchTo_fia _
+  refine HT.mono (HT.tcbReleaseRemove (the rq.head?) (fun σ => ActTcbA σ (the rq.head?))
+    (fun σ f h => h) (fun σ b h => h)) (fun σ hσ => ?_) (fun _ σ h => h)
+  obtain ⟨⟨hI, hq⟩, hne⟩ := hσ
+  refine ⟨hI, hI.2 _ ?_⟩
+  rw [← hq]
+  cases rq with
+  | nil => exact absurd rfl hne
+  | cons a l => exact List.mem_cons_self
+
+theorem awaken_fia : HT FIA (awaken (Z := Unit)) (fun _ σ => FIA σ) := by
+  unfold Fl4SpecA64.awaken
+  exact HT.whileLoop FIA () fun _ => tcbReleaseDequeue_fia
+
+theorem checkDomainTime_fia : HT FIA (checkDomainTime (Z := Unit)) (fun _ σ => FIA σ) := by
+  unfold Fl4SpecA64.checkDomainTime
+  refine HT.bind (Q := fun _ σ => FIA σ) (HT.gets _ fun σ hσ => hσ) fun exp => ?_
+  refine HT.when (fun _ => ?_) (fun _ σ hσ => hσ)
+  refine HT.bind (Q := fun _ σ => FIA σ) (HT.modify _ fun σ hσ => hσ.ofSame rfl rfl rfl rfl rfl rfl rfl) fun _ => ?_
+  exact HT.mono (resched_fia (fun _ => True) (fun _ _ h => h) (fun _ _ h => h)) (fun σ hσ => ⟨hσ, trivial⟩)
+    (fun _ σ h => h.1)
 
 end
 
