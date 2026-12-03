@@ -36,6 +36,14 @@ theorem JStage3TA.ipcSchedA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     IpcSchedRelA st Z m κ s σ := ⟨Z.Q, Z.R, J.sr⟩
 
+/-- **`hc` from a platform [P]**: the record's current core is one of `Z.Cs` (`sch.core`, `sch.cpuCs`), so it is
+below `numNodes` once every core of `Z.Cs` is. `csN` alone gives only `≤ 128`, so `hCs` is a shared platform [P]
+(`Z.Cs ⊆ {c | c < numNodes}`; the boot cores are `numNodes` many). -/
+theorem JStage3TA.curCore_lt
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) : m.curCore < fl4A64Platform.numNodes := by
+  rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
+
 /-- **The five IPC scheduler interfaces at the record** (module docstring). -/
 theorem JStage3TA.schedOpsA {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
