@@ -8,6 +8,8 @@ post** (frozen D4: one theorem per kernel function, from per-state premises).
   VCPU in `Vc` by `DelIn.vty.run`, the run frame in `Uq ∩ FrBw ∩ FrCw` by MdbRunQ's `runBuf_of`) is closed as in
   MdbRunQ's `decode_run.runS` (`DMU.ofTc`, `SysL.dfMDU`, `ArmQIAt.ofRunW0`, `RunW.osk`), then S1aCAll's
   `S1aStepR2K.ofKeep'`.
+* **`sched.activate_thread.sw`** / **`.s1a`**: `complete_yield_to` (a `DMD sc` step, the SC named: live as a thread's
+  `YIELD_TO`), the restarting thread's `NEXT_IP` register (`DMD.ofFld`) and `TS_RUNNING` (`set_thread_state.dmdT`).
 
 Named premises: [P] `P0.ArchTotal`. Per-state facts (the `Cur0` parts at the state): the current SC is the current
 thread's, the action names no thread, the current thread is not blocked. The [P] `RunBuf` of VcpuCheckInv is not
@@ -125,5 +127,84 @@ theorem vcpu.check.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty 
     exact S1aStepR2K.ofKeep' (S1aKeep.ofDMD (Vc' := Vc) (Ub := Uq) (Pt := Pt) (p := 0#u64) B Y h I.del.heap
       I.del.os I.del.sca hc0 I.del.vr hks (fun k hk => by rw [h0] at hk; cases hk) (DMD.refl 0#u64 h h0 Y B.vr) h)
       I.del.vr I.fu I.vcc C Kc Df R sep KC
+
+set_option maxHeartbeats 8000000 in
+/-- **`activate_thread` keeps the walk bundle**: `complete_yield_to` (S1aCYieldTo's `complete_yield_to.dmS`, a `DMD sc`
+step, the SC named: live as a thread's `YIELD_TO`), then for a restarting current thread its `NEXT_IP` register
+(`DMD.ofFld`) and `TS_RUNNING` (`set_thread_state.dmdT`, the thread named: live). -/
+theorem sched.activate_thread.sw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop}
+    {Uq : Set U64} {s0 s : S} (a : A) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs)
+    (hks : HeapKsOff H (L.ksb s0)) (W : SW st H Cs OS Vc ia ie Ac s0 s) :
+    sched.activate_thread st ar s a ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+  have h := W.1.blk
+  have h0 := W.1.sys.ly.h0
+  have q := h.1.choose_spec.choose_spec
+  have hT := q.tcbs
+  have hct : L.curW s ∈ H.tcbs := q.curT
+  unfold sched.activate_thread
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have e : ct = L.curW s := ect
+  subst e
+  step with obj.Tcb.yield_to.spec as ⟨i, ei⟩
+  refine WP.spec_bind (Pₘ := fun r : S × A => SW st H Cs OS Vc ia ie Ac s0 r.1) ?_ ?_
+  · split
+    · rename_i hi
+      have hy0 : L.mem s (yieldA (L.curW s)) ≠ 0#u64 := by rw [← ei]; simpa using hi
+      have hsc : L.mem s (yieldA (L.curW s)) ∈ H.scs := h.2.2.1.2.2.yt.2.1 _ hct hy0
+      refine WP.spec_mono (schedcontext.complete_yield_to.dmS hA a _ _ h h0 W.1.sym W.1.sys.vr hct rfl hsc) ?_
+      rintro ⟨s1, a1⟩ hh
+      simp only [WP.uncurry'_pair] at hh ⊢
+      exact W.dmd I hc0 hks (fun k hk hia => W.1.sys.ln _ k hk
+        (Or.inr (Or.inr (Or.inr (Or.inr ⟨hsc, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, hct, rfl⟩))))⟩)))) hia)
+        hh.2.2.1 hh.1
+    · exact (WP.spec_ok _).2 W
+  rintro ⟨s1, a1⟩ W1
+  try simp only [WP.uncurry'_pair] at W1 ⊢
+  have h1 := W1.1.blk
+  step with obj.Tcb.state.spec as ⟨v, ev⟩
+  split
+  · rename_i hv
+    step with obj.Tcb.reg.spec as ⟨pc, _⟩
+    refine WP.spec_bind (obj.Tcb.set_reg.wrK s1 _ layout.reg.NEXT_IP pc (hT _ hct)
+      (by simp [layout.reg.NEXT_IP])) ?_
+    rintro s2 ⟨K, hK, e2⟩
+    subst e2
+    have hK' : K.val < 3328 := by
+      have : layout.reg.NEXT_IP.val < 384 := by simp [layout.reg.NEXT_IP]
+      omega
+    obtain ⟨h2, -, -⟩ := regW_all (K := K) (v := pc) h1 hct (by omega) hK' (by omega)
+    have d2 : DMD st H Cs 0#u64 s1 (L.wr s1 (wa (L.curW s) K) pc) :=
+      DMD.ofFld 0#u64 h1 h0 W1.1.sym W1.1.sys.vr ((writesIn_wr (field_aligned (hT _ hct) (by omega) (by omega))).mono
+        fun b e => ⟨_, hct, K, by omega, by omega, by omega, by unfold LvO; omega, by omega, by omega, by omega, e⟩)
+    have W2 := W1.dmd0 I hc0 hks d2 h2
+    have st2 : L.mem (L.wr s1 (wa (L.curW s) K) pc) (stA (L.curW s)) = sched.TS_RESTART := by
+      rw [stA_eq, L.mem_wr_ne (field_aligned (hT _ hct) (by omega) (by omega))
+        (field_aligned (hT _ hct) (by simp) (by simp))
+        (fun e => field_ne (hT _ hct) (hT _ hct) (by omega) (by simp) (fun _ => by simp; omega)
+          (UScalar.eq_of_val_eq e)), ← stA_eq, ← ev]
+      exact hv
+    refine WP.spec_bind (WP.spec_and (sched.set_thread_state.running_bxi (BlkOK.bxi h2) hct st2)
+      (sched.set_thread_state.dmdT (L.curW s) sched.TS_RUNNING h2 h0 W2.1.sym W2.1.sys.vr hct
+        (by rw [st2]; simp [sched.TS_RESTART, sched.TS_BLOCKED_ON_REPLY]))) ?_
+    rintro s3 ⟨b3, d3⟩
+    simp only [WP.spec_ok, WP.uncurry'_pair]
+    refine W2.dmd I hc0 hks (fun k hk hia => ?_) d3 b3.blk
+    have e : H (L.curW s) = some .tcb := hct
+    rw [e] at hk; cases hk
+    exact W2.1.sys.ln _ .tcb hct (LiveQ.tcb hct (Or.inl (by rw [st2]; simp [sched.TS_RESTART, sched.TS_INACTIVE]))) hia
+  · exact (WP.spec_ok _).2 W1
+
+/-- **`activate_thread` keeps the S1a step post** (`activate_thread.sw`, S1aCStepD's `S1aStepR2K.ofRpW`). -/
+theorem sched.activate_thread.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop}
+    {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {s : S} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s))
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.activate_thread st ar s a ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (sched.activate_thread.sw hA a I hc0 hks (SW.start B Y h)) fun r W => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at W ⊢
+    exact S1aStepR2K.ofRpW W.1 W.2 I.del.vr I.fu I.vcc C Kc Df R sep KC
 
 end Fl4ProofsA64.P1.W7.R.ST
