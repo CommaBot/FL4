@@ -274,11 +274,11 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
       (unat (retypeBase + BitVec.ofNat 64 slots.length <<< fl4ObjBitsApi t objSz - base))
     let σa := setObjA σ srcSlot.1 (.cnode rS (Function.update csS srcSlot.2 (some u)))
     srcSlot.2 ∈ dom csS ∧
-    (∀ q sz cn, q ∉ addrs → σa.kheap q = some (.cnode sz cn) →
+    (∀ q sz cn, t = .untyped ∨ q ∉ addrs → σa.kheap q = some (.cnode sz cn) →
         r.2.kheap q = some (.cnode sz (utWritesA t objSz dev l q cn)) ∧
           ∀ idx, (utWritesA t objSz dev l q cn idx = none ↔ cn idx = none)) ∧
       (t ≠ .untyped → ∀ q ∈ addrs, r.2.kheap q = some (defaultObject t dev objSz σ.curDomain)) ∧
-      (∀ q, q ∉ addrs → (∀ sz cn, σa.kheap q ≠ some (.cnode sz cn)) → r.2.kheap q = σa.kheap q) ∧
+      (∀ q, t = .untyped ∨ q ∉ addrs → (∀ sz cn, σa.kheap q ≠ some (.cnode sz cn)) → r.2.kheap q = σa.kheap q) ∧
       (∀ x, r.2.cdt x = if x ∈ slots then some srcSlot else σ.cdt x) ∧
       (∀ x, r.2.isOriginalCap x = if x ∈ slots then true else σ.isOriginalCap x) ∧
       r.2.curDomain = σ.curDomain := by
@@ -380,7 +380,7 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
     · exact ⟨sz, cn, (Function.update_of_ne e ..).trans h⟩
   obtain ⟨A, B, C, D, E⟩ := utMapCreate_invA l w.2 hcn hr
   refine ⟨hdomS, fun q sz cn hq h => ?_, fun ht q hq => ?_, fun q hq h => ?_, fun x => ?_, fun x => ?_, ?_⟩
-  · exact A q sz cn (by rw [kb, ite_eq_right (fun g => hq g.2)]; exact h)
+  · exact A q sz cn (by rw [kb, ite_eq_right (fun g => hq.elim g.1 (fun n => n g.2))]; exact h)
   · have nc : ∀ sz cn, w.2.kheap q ≠ some (defaultObject t dev objSz σ.curDomain) →
         w.2.kheap q ≠ some (.cnode sz cn) := fun sz cn h =>
         absurd (by rw [kb, ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨ht, hq⟩)]) h
@@ -392,7 +392,7 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
           exact (hd _ hx1).2 (by rw [e]; exact hq)
       rw [(A q sz cn h).1, funext off, ← h, kb, ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨ht, hq⟩)]
     · rw [B q (fun sz cn h => hcnode ⟨sz, cn, h⟩), kb, ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨ht, hq⟩)]
-  · have : w.2.kheap q = σa.kheap q := by rw [kb, ite_eq_right (fun g => hq g.2)]
+  · have : w.2.kheap q = σa.kheap q := by rw [kb, ite_eq_right (fun g => hq.elim g.1 (fun n => n g.2))]
     rw [B q (fun sz cn => by rw [this]; exact h sz cn), this]
   · rw [C x, zipfst, wk2, eb.1]
   · rw [D x, zipfst, wk3, eb.2.1]
@@ -584,7 +584,7 @@ theorem utEnd_stateRelA {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' : S} {s
       (unat (specPtr aligned + BitVec.ofNat 64 slots.length <<< fl4ObjBitsApi t us.val - base)))
       (l := slots.zip (fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) slots.length us.val t))
       (New := fun q => q ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) slots.length us.val t)
-      eqS hkS hcapS newOff hC hK hsa absS hdst zipfst nd (fun j hj => ?_)
+      eqS hkS hcapS newOff (fun q sz cn hq h => hC q sz cn (Or.inr hq) h) (fun q hq h => hK q (Or.inr hq) h) hsa absS hdst zipfst nd (fun j hj => ?_)
       (hsrcRel capS (by rw [hkS]; simp) ⟨_, csS, hkS, hcapS⟩) hnewRel
     have ha : j < (fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) slots.length us.val t).length := by
       simpa [fl4RetypeAddrs] using hj

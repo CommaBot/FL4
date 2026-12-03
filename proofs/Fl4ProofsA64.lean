@@ -1691,6 +1691,9 @@ import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.UtRtSchedA
 import Fl4ProofsA64.P3.UtRtFrameA
 import Fl4ProofsA64.P3.UtRtKeptA
+import Fl4ProofsA64.P3.UtRtGlobA
+import Fl4ProofsA64.P3.UtRtPostA
+import Fl4ProofsA64.P3.UtRtZeroPostA
 import Fl4ProofsA64.P3.UtClrA
 import Fl4ProofsA64.P3.UtChunkA
 import Fl4ProofsA64.P3.UtMakePoolA
