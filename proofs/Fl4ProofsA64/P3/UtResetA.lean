@@ -1,0 +1,290 @@
+/-
+P3 (aarch64, A64-P3 Untyped, `UtResetA`): **FL4's `reset_untyped` of a used RAM untyped below the chunk size,
+refining spec `reset_untyped_cap`, with the whole record**.
+
+* `utDelStA_withUmA`: spec `delete_objects`' state is the detyped state with the region's bytes zeroed.
+* `utReset_startA`: the record after the drop and spec `delete_objects`, FL4's state unchanged, with the facts a chunk
+  step needs.
+* `utReset_smallA`: FL4 returns `Ok` after one clear and the free-index write; the spec has the matching outcome; the
+  record holds on the dropped sets.
+
+Named premises:
+* [J] `symL`, `idle` (J13); [S] `othT`, `othC` (B).
+* [J] `P'`: a `SysPlace` over the dropped heap (A64 P1 has no drop lemma for `SlotTy`).
+* [J] `hvs`: `sys.ent.vs`'s table words are off the untyped's cap words (`RsSiteA.vs`'s form).
+* [J] `hsbuf`: a retained thread's spec IPC buffer misses the region (`P3/UtZeroSpecA`).
+* [P] `hPost`: spec `arch_post_reset_untyped`'s cache maintenance has an outcome that keeps the state.
+* [P] `hchunk`: the spec's `CONFIG_RESET_CHUNK_BITS` (opaque in the port) is FL4's 16.
+* [W] decode site: `Dp`, `P`, the slot's `ensure_no_children`, and that the untyped cap is in a CNode.
+-/
+import Fl4ProofsA64.P3.UtChunkA
+import Fl4ProofsA64.P3.UtZeroSpecA
+import Fl4ProofsA64.P3.UtResetRunA
+import Fl4ProofsA64.P3.UtResetLoopA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4SpecA64 Fl4Spec Classical
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+/-- The spec's bytes with the region `D` zeroed. -/
+def utUm0A (D : Set ObjRef) (σ : State Unit) : Word → Word8 :=
+  fun w => if w ∈ D then 0 else σ.machineState.underlyingMemory w
+
+theorem utDelStA_withUmA {pu : Word} {sz : Nat} (hsz : sz < 64) (hfit : pu.toNat + 2 ^ sz ≤ 2 ^ 64) (σ : State Unit) :
+    utDelStA pu sz σ =
+      withUmA (detype {x | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1} σ) (utUm0A {x | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1} σ) := by
+  have hk : 0 < 2 ^ sz := Nat.two_pow_pos _
+  have hk' : 2 ^ sz < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hsz
+  have htop : (pu + 2 ^ sz - 1 : Word).toNat = pu.toNat + 2 ^ sz - 1 := by
+    rw [pow2_word hsz]
+    exact toNat_add_n_sub1 hk hfit
+  have e : (fun x : Word => if pu.toNat ≤ x.toNat ∧ x.toNat < pu.toNat + 2 ^ sz then (0 : Word8)
+        else σ.machineState.underlyingMemory x) = utUm0A {x | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1} σ := by
+    funext x
+    unfold utUm0A
+    have iff : (pu.toNat ≤ x.toNat ∧ x.toNat < pu.toNat + 2 ^ sz) ↔
+        x ∈ {x : Word | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1} := by
+      show _ ↔ pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1
+      rw [BitVec.le_def, BitVec.le_def, htop]
+      omega
+    by_cases h : x ∈ {x : Word | pu ≤ x ∧ x ≤ pu + 2 ^ sz - 1}
+    · rw [ite_eq_left (iff.2 h), ite_eq_left h]
+    · rw [ite_eq_right (fun g => h (iff.1 g)), ite_eq_right h]
+  unfold utDelStA
+  rw [e]
+  rfl
+
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+set_option maxHeartbeats 1000000 in
+/-- **The record after the drop and spec `delete_objects`** (module docstring). -/
+theorem utReset_startA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
+    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
+    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    (he : cdt.ensure_no_children st s x = ok (.Ok ()))
+    (symL : SymL st H Z.Cs s)
+    (idle : IdleAllA st ia ie Z.Cs m s)
+    (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
+    (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
+    (hn : nA.val = fl4A64Platform.s2IpaBits)
+    (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
+    (hxc : cslotAddrA cte = x)
+    (hsbuf : ∀ t ∈ Z.T, specPtr t ∉ utDA p sb.val → ∀ y b sbf, σ.kheap (specPtr t) = some (.tcb y) →
+      ipcBufOfA b y = some sbf → UtBufOffA (utDA p sb.val) sbf) :
+    let D := utDA p sb.val
+    let σ1 := utDelStA (specPtr p) sb.val σ
+    JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
+        (dropSetA D E) (dropSetA D Rp) (utBfOffA D (dropBfA D Bf)) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ1
+        (dropMA D m) ∧
+      SymL st (dropHA D H) Z.Cs s ∧
+      UtClrA st (dropZA D Z) (dropHA D H) s p.val (p.val + 2 ^ sb.val) ∧
+      (∀ y ∈ dropSetA D OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val) ∧
+      (dropZA D Z).th qc = some (.cnode cte.2.length) ∧ x ∈ dropSetA D OS ∧
+      (∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val → σ1.kheap (specPtr q) = none) ∧
+      (∀ a' c', σ1.cdt a' = some c' → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val →
+        a'.1 ≠ specPtr q ∧ c'.1 ≠ specPtr q) ∧
+      (∀ a', σ1.isOriginalCap a' = true → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val → a'.1 ≠ specPtr q) ∧
+      (∀ w : Word, p.val ≤ (fl4Ptr w).val → (fl4Ptr w).val < p.val + 2 ^ sb.val →
+        σ1.machineState.underlyingMemory w = 0) ∧
+      (specPtr p).toNat + 2 ^ sb.val ≤ 2 ^ 64 ∧
+      (∀ w : Word, (specPtr p).toNat ≤ w.toNat → w.toNat < (specPtr p).toNat + 2 ^ sb.val →
+        σ1.machineState.underlyingMemory w = 0) := by
+  intro D σ1
+  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
+  have C := utDropC_of J Dp P hcap he symL idle othT othC hn
+  obtain ⟨J1, Y1⟩ := utDrop_topA J C
+  have hx : x ∈ OS := P.src
+  have hMdb := J.sys.sysl.sys.stz.1.1
+  obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv hMdb hx hcx
+  have hsb : sb.val < 64 := by omega
+  have hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := al_fit hpal (by omega) p.bv.isLt
+  have P3 : PlaceA Z.th (L.ksb s) := J.j.1.place
+  have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
+  have hwf : SpNoOvA p sb.val := by
+    obtain ⟨ac, -, hr⟩ := ut_absRelA J.j.1.st hab
+    have h := hr.1
+    rw [hxc, show capAtA (L.mem s) x = capA st s x from rfl, hcx] at h
+    exact h
+  have hsp : (specPtr p).toNat + 2 ^ sb.val ≤ 2 ^ 64 := ut_spNoOvA hsb hwf
+  have hD : ∀ z : U64, specPtr z ∈ D ↔ p.val ≤ z.val ∧ z.val < p.val + 2 ^ sb.val := utD_memA hsb hpfit hsp
+  have eσ : σ1 = withUmA (detype D σ) (utUm0A D σ) := utDelStA_withUmA hsb hsp σ
+  have J2 := utZeroSpec_stageA J1 D (utUm0A D σ) (fun w => rfl) (fun t ht y b sbf hk hb => by
+    change (if specPtr t ∈ D then none else σ.kheap (specPtr t)) = some (.tcb y) at hk
+    rw [ite_eq_right ht.2] at hk
+    exact hsbuf t ht.1 ht.2 y b sbf hk hb)
+  rw [← eσ] at J2
+  have hks : (L.ksb s).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s).val :=
+    (J.sys.sysl.sys.stz.2.2 x hx p sb fi hcx).2
+  have Cl : UtClrA st (dropZA D Z) (dropHA D H) s p.val (p.val + 2 ^ sb.val) :=
+    utDrop_clrA J hx hcx hfi hD (J.sys.sysl.sys.stz.2.2 x hx p sb fi hcx).1 hks
+  have hslots : ∀ y ∈ dropSetA D OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
+    intro y hy
+    have h : y ∈ OffR p.val (p.val + 2 ^ sb.val) OS := by rw [C.slotsB]; exact hy
+    exact h.2
+  have xS : IsSlotA Z.th x := hxc ▸ hab.isSlot P3
+  have xS' : IsSlotA (dropThA D Z.th) x := by
+    by_contra h
+    have := C.gone _ hx xS h
+    rw [hcx] at this
+    cases this
+  have xK : specPtr x ∉ D := C.slotOff _ xS'
+  have qcK : specPtr qc ∉ D := by
+    obtain ⟨q, k, hk, h1, h2⟩ := ut_ownerA P3 (th' := dropThA D Z.th) (fun _ _ h => (dropThA_someA.1 h).2) xS'
+    obtain ⟨kq, hq'⟩ := dropThA_someA.1 hk
+    obtain ⟨k0, hk0, hsz, hv⟩ := slotVA_of P3 hth (j := blvA cte.2) (by
+      have := blvA_lt cte.2
+      rw [cnode_size]; omega)
+    have ek : k0 = .cnode cte.2.length := Option.some.inj (hk0.symm.trans hth)
+    have ex' : slotAddrA (specPtr qc) (BitVec.ofNat 64 (blvA cte.2)) = x := by
+      rw [← hxc]
+      unfold cslotAddrA
+      rw [hq]
+      exact (cn_slotV P3 hth rfl).1.symm
+    rw [ex'] at hv
+    have eq : qc = q := by
+      by_contra ne
+      have := P3.apart qc q _ _ hth hq' ne
+      rw [ek] at hsz
+      omega
+    rw [eq]; exact kq
+  have hheap : ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val → σ1.kheap (specPtr q) = none := by
+    intro q h1 h2
+    rw [eσ]
+    show (if specPtr q ∈ D then none else σ.kheap (specPtr q)) = none
+    rw [ite_eq_left ((hD q).2 ⟨h1, h2⟩)]
+  have hlink : ∀ a' c', σ1.cdt a' = some c' → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val →
+      a'.1 ≠ specPtr q ∧ c'.1 ≠ specPtr q := by
+    intro a' c' h q h1 h2
+    rw [eσ] at h
+    have g := C.cdt a' c' h
+    have mq := (hD q).2 ⟨h1, h2⟩
+    exact ⟨fun e => g.1 (e ▸ mq), fun e => g.2 (e ▸ mq)⟩
+  have horig : ∀ a', σ1.isOriginalCap a' = true → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val →
+      a'.1 ≠ specPtr q := by
+    intro a' h q h1 h2 e
+    have g := (absSlot_dropA.1 (J2.origLive a' h)).2
+    exact g (e ▸ (hD q).2 ⟨h1, h2⟩)
+  have hz : ∀ w : Word, p.val ≤ (fl4Ptr w).val → (fl4Ptr w).val < p.val + 2 ^ sb.val →
+      σ1.machineState.underlyingMemory w = 0 := by
+    intro w h1 h2
+    rw [eσ]
+    show (if w ∈ D then (0 : Word8) else σ.machineState.underlyingMemory w) = 0
+    have mw : specPtr (fl4Ptr w) ∈ D := (hD _).2 ⟨h1, h2⟩
+    rw [specPtr_fl4Ptr] at mw
+    rw [ite_eq_left mw]
+  have hzn : ∀ w : Word, (specPtr p).toNat ≤ w.toNat → w.toNat < (specPtr p).toNat + 2 ^ sb.val →
+      σ1.machineState.underlyingMemory w = 0 := by
+    intro w h1 h2
+    show (if (specPtr p).toNat ≤ w.toNat ∧ w.toNat < (specPtr p).toNat + 2 ^ sb.val then (0 : Word8)
+      else σ.machineState.underlyingMemory w) = 0
+    rw [ite_eq_left ⟨h1, h2⟩]
+  exact ⟨J2, Y1, Cl, hslots, dropThA_someA.2 ⟨qcK, hth⟩, ⟨hx, xK⟩, hheap, hlink, horig, hz, hsp, hzn⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **A used RAM untyped below the chunk size** (module docstring). -/
+theorem utReset_smallA (ar : machine.Arch A)
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
+    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
+    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    (he : cdt.ensure_no_children st s x = ok (.Ok ()))
+    (symL : SymL st H Z.Cs s)
+    (idle : IdleAllA st ia ie Z.Cs m s)
+    (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
+    (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
+    (hn : nA.val = fl4A64Platform.s2IpaBits)
+    (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
+    (hxc : cslotAddrA cte = x)
+    (hsbuf : ∀ t ∈ Z.T, specPtr t ∉ utDA p sb.val → ∀ y b sbf, σ.kheap (specPtr t) = some (.tcb y) →
+      ipcBufOfA b y = some sbf → UtBufOffA (utDA p sb.val) sbf)
+    {Rq' Nt' : Set U64} {ex' : Aeneas.Std.Array obj.Slot 3#usize}
+    (P' : SysPlace st (dropHA (utDA p sb.val) H) Z.Cs (dropHA (utDA p sb.val) H).frame Rq' Nt'
+      (dropSetA (utDA p sb.val) OS) s ex' x)
+    (hvs : ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
+    (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
+    (hfi0 : fi ≠ 0#u64) (hsm : sb.val < 16) (hchunk : resetChunkBits = 16) :
+    ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
+      (.ok (), σ2) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
+      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
+        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
+        (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
+        (J7A st (J7R2A st nA)) s2 a σ2 (dropMA (utDA p sb.val) m) ∧
+      SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false := by
+  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
+  obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn⟩ :=
+    utReset_startA J Dp P hcap he symL idle othT othC hn cte hq hth hxc hsbuf
+  have hx : x ∈ OS := P.src
+  obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
+  have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
+  have hsb : sb.val < 64 := by omega
+  have hpfit : p.val + 2 ^ sb.val ≤ 2 ^ 64 := al_fit hpal (by omega) p.bv.isLt
+  have h2pow : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hsb
+  -- FL4's length
+  obtain ⟨len, hlen, hlv⟩ : ∃ len : U64, (1#u64 <<< (sb &&& 63#u64) : Result U64) = ok len ∧ len.val = 2 ^ sb.val := by
+    have h63 : (sb &&& 63#u64).val = sb.val := by
+      rw [UScalar.val_and, show (63#u64 : U64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_eq_of_lt (by omega)
+    have : (1#u64 <<< (sb &&& 63#u64) : Result U64) ⦃ z => z.val = 2 ^ sb.val ⦄ := by
+      step as ⟨z, hz1, hz2⟩
+      rw [h63] at hz1
+      simpa [Nat.shiftLeft_eq, U64.size_def, U64.numBits, Nat.mod_eq_of_lt h2pow] using hz1
+    exact spec_exists_dut this
+  have h8 : 8 ∣ 2 ^ sb.val := by
+    have : 2 ^ 3 ∣ 2 ^ sb.val := Nat.pow_dvd_pow 2 (by omega)
+    simpa using this
+  have hal : Aligned p := by
+    show p.val % 8 = 0
+    exact Nat.mod_eq_zero_of_dvd (h8.trans (Nat.dvd_of_mod_eq_zero hpal))
+  have e0 : (0#u64 : U64).val = 0 := rfl
+  have step := utChunk_stepA (c := p) (off := 0#u64) (len := len) J2 (p := p) (sb := sb) (i := fi) (x := x) Cl P' Y1
+    Dp.run hcx he cte hq hth' hxc hslots hal (by rw [e0]; omega) (by rw [hlv]; exact Nat.mod_eq_zero_of_dvd h8)
+    (by rw [e0, hlv]; omega) (by rw [e0, hlv]; omega) hvs hheap hlink horig hz
+  obtain ⟨s2, σ2, hset, hsc, J3, Y3, -, -, -, hc2, -⟩ := step
+  have hsbchunk : sb < untyped.RESET_CHUNK_BITS := by
+    unfold untyped.RESET_CHUNK_BITS
+    show sb.val < 16
+    exact hsm
+  refine ⟨s2, σ2, ut_reset_smallA ar hcx hfi0 hsbchunk hlen hset, ?_, J3, Y3, hc2⟩
+  -- the spec
+  have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
+  obtain ⟨ac, hg, hr⟩ := J.j.1.st.getAbsA hab
+  have eac : ac = .untypedCap false (specPtr p) sb.val fi.val := by
+    have h := hr.2
+    rw [hxc, show capAtA (L.mem s) x = capA st s x from rfl, hcx] at h
+    exact (show absCapA (.Untyped p sb fi false) = ac from h).symm
+  rw [eac] at hg
+  have hal8 : (specPtr p).toNat % 8 = 0 := by
+    have := specPtr_mod p (n := 3) (by omega)
+    have hp8 : p.val % 8 = 0 := hal
+    simpa [show 2 ^ 3 = 8 by decide, hp8] using this
+  have hD := ut_delete_exA (sz := sb.val) hal8 (by omega) hsb hsp σ
+  obtain ⟨ms', hC⟩ := ut_clear_exA hal8 (2 ^ sb.val) (utDelStA (specPtr p) sb.val σ)
+  have eC := clear_id hal8 (Nat.mod_eq_zero_of_dvd h8) (Nat.two_pow_pos _) hsp hzn _ hC
+  simp only at eC
+  rw [eC] at hC
+  refine ut_reset_small_memA (σD := utDelStA (specPtr p) sb.val σ) (σC := utDelStA (specPtr p) sb.val σ)
+    (σS := σ2) (dev := false) (pu := specPtr p) (sz := sb.val) (fi := fi.val) hg ?_ (Or.inr (by rw [hchunk]; exact hsm)) hD ?_ hsc (hPost σ2)
+  · intro h
+    exact hfi0 (UScalar.eq_of_val_eq (by rw [h]; rfl))
+  · unfold NonDet.unless
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact hC
+
+end
+
+end
+
+end Fl4ProofsA64.P3
