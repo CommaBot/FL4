@@ -1150,3 +1150,4 @@ import Fl4ProofsA64.P1.S1aCFault
 import Fl4ProofsA64.P1.S1aCYield
 import Fl4ProofsA64.P1.S1aCRecv
 import Fl4ProofsA64.P1.S1aCIrq
+import Fl4ProofsA64.P1.S1aCReplyErr

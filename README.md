@@ -222,7 +222,7 @@ over `kernel_entry`.
 Outside the decode, the time and budget functions, `schedule`,
 `activate_thread`, `vcpu::check`, `syscall::finish`, the fault handlers,
 yield, the MCS preemption point, `handle_recv`, `handle_interrupt` and
-the VCPU completion / VGIC / vPPI events each have a theorem
+the VCPU completion / VGIC / vPPI events and `reply_error` each have a theorem
 from the same inputs to the same post (in progress).
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
