@@ -23,8 +23,31 @@ open Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Classical
 
 noncomputable section
 
+/-- **F8 stated on the current thread's own SC** (an invariant across the schedule's intermediate states, where
+`σ.curSc` lags the current thread): `SchedValidA` with `act` about `cur`'s bound SC. At the end of the schedule
+`curSc` is that SC (`SchedValidB.toA`). -/
+structure SchedValidB (σ : State Unit) : Prop where
+  rq : ∀ d p t, t ∈ σ.readyQueues d p → ActTcbA σ t ∧ t ∉ σ.releaseQueue
+  act : σ.schedulerAction = .resumeCurThread → σ.curThread ≠ σ.idleThread →
+    ActTcbA σ σ.curThread ∧ σ.curThread ∉ σ.releaseQueue
+  blk : ∀ t x sc, σ.kheap t = some (.tcb x) → BlockedTsA x.tcbState = true → x.tcbSchedContext = some sc →
+    ScActiveAtA σ sc
+
 /-- **F8 with the temporary F8(d)**. -/
-def FIA (σ : State Unit) : Prop := SchedValidA σ ∧ ∀ t ∈ σ.releaseQueue, ActTcbA σ t
+def FIA (σ : State Unit) : Prop := SchedValidB σ ∧ ∀ t ∈ σ.releaseQueue, ActTcbA σ t
+
+/-- `SchedValidB` gives the frozen F8 once `curSc` is the current thread's SC. -/
+theorem SchedValidB.toA {σ : State Unit} (h : SchedValidB σ)
+    (hc : ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbSchedContext = some σ.curSc) : SchedValidA σ :=
+  ⟨fun d p t hm => by
+    obtain ⟨⟨x, sc, e, es, a⟩, n⟩ := h.rq d p t hm
+    exact ⟨⟨x, sc, e, es, a⟩, n⟩,
+   fun e1 e2 => by
+    obtain ⟨⟨x, sc, e, es, y, k, ey, ea⟩, n⟩ := h.act e1 e2
+    have := (hc x e).symm.trans es
+    cases this
+    exact ⟨⟨y, k, ey, ea⟩, n⟩,
+   h.blk⟩
 
 theorem ActTcbA.ofKh {σ σ' : State Unit} {t : ObjRef} (hk : σ'.kheap = σ.kheap) (h : ActTcbA σ t) : ActTcbA σ' t :=
   let ⟨x, sc, e1, e2, y, k, e3, e4⟩ := h
@@ -32,10 +55,10 @@ theorem ActTcbA.ofKh {σ σ' : State Unit} {t : ObjRef} (hk : σ'.kheap = σ.khe
 
 /-- `SchedValidA` across a state update that keeps the heap, the ready queues, the action, the current thread / SC and
 shrinks the release queue. -/
-theorem _root_.Fl4ProofsA64.P3.SchedValidA.ofRelSub {σ σ' : State Unit} (h : SchedValidA σ) (hk : σ'.kheap = σ.kheap)
+theorem SchedValidB.ofRelSub {σ σ' : State Unit} (h : SchedValidB σ) (hk : σ'.kheap = σ.kheap)
     (hq : σ'.readyQueues = σ.readyQueues) (hr : ∀ t ∈ σ'.releaseQueue, t ∈ σ.releaseQueue)
     (ha : σ'.schedulerAction = σ.schedulerAction) (hc : σ'.curThread = σ.curThread)
-    (hi : σ'.idleThread = σ.idleThread) (hs : σ'.curSc = σ.curSc) : SchedValidA σ' := by
+    (hi : σ'.idleThread = σ.idleThread) (hs : σ'.curSc = σ.curSc) : SchedValidB σ' := by
   have act : ∀ p, ScActiveAtA σ p → ScActiveAtA σ' p := fun p ⟨y, k, e, a⟩ => ⟨y, k, by rw [hk]; exact e, a⟩
   refine ⟨fun d p t hm => ?_, fun e1 e2 => ?_, fun t x sc e1 e2 e3 => ?_⟩
   · rw [hq] at hm
@@ -44,8 +67,8 @@ theorem _root_.Fl4ProofsA64.P3.SchedValidA.ofRelSub {σ σ' : State Unit} (h : S
   · rw [ha] at e1
     rw [hc, hi] at e2
     obtain ⟨a, n⟩ := h.act e1 e2
-    rw [hs, hc]
-    exact ⟨act _ a, fun hm' => n (hr _ hm')⟩
+    rw [hc]
+    exact ⟨a.ofKh hk, fun hm' => n (hr _ hm')⟩
   · rw [hk] at e1
     exact act _ (h.blk t x sc e1 e2 e3)
 
