@@ -78,7 +78,6 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
     {asid root ptr : U64} (h16 : asid.val < 2 ^ 16) (hroot : untagA root = ptr)
     (hsplit : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s) (L.ksb s) p → ∀ w, L.mem s (peAF p (asid &&& 511#u64)) = w →
       w ≠ 0#u64 → untagA w = ptr → w = root)
-    (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
     (hbf : ∀ p ∈ Z.Pp, ∀ i : U64, i.val < 512 → ¬ BufW Bf (peAF p i))
     (hNA : ∀ p ∈ Z.Pp, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i)) :
     vspace.delete_asid st ar s a asid root ⦃ r => ∃ σ' hw,
@@ -134,7 +133,7 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
       obtain ⟨Pt1, Ub1, vr1, -, -, -, -, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
       exact (poolZeroR2A vr1 R2 J.ent.heap D.kind (pool2 R2) hi (hNA p hp _ hi) osk).1 q
         (by rw [R2.highRoots]; exact ⟨y, hy, mq, ad, hq⟩)
-    obtain ⟨D', J', hPA', hZT', osk', J7f⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) halv jx
+    obtain ⟨D', J', hPA', hZT', osk', J7f⟩ := delVs_zeroKeepHwA J D hPA hZT hpS hi (hNA p hp _ hi) (hbf p hp _ hi) jx
       (VsSpecA.of_poolVmA hk hvm) (ClrViewA.of_poolVmA hk hvm) hdr R'
     exact ⟨σ', hw', hmem, D', fun y hy => osk'.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _, J7f⟩
 

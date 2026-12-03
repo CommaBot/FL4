@@ -36,7 +36,6 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 /-- **The Pml4 finaliser hook** (module docstring). -/
 theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pml4 ar Z.th OS fl4FinaliseCap
@@ -96,14 +95,13 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   obtain ⟨rfl, rfl⟩ := hno
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
-  have halv' : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b := by rw [kb]; exact halv
   have hobj := J.j.capObj (y := cslotAddrA sl) (hsl.isSlot D.place)
   rw [capAtA_eq, hc] at hobj
   have hS : ptr ∈ Z.S1 := (hobj.2.2.2.1 ptr true asid rfl).1
   have hal : ptr &&& 3#u64 = 0#u64 := and3_zeroA (Nat.dvd_trans (by decide) (J.j.1.vs.al ptr hS))
   have hbf' := hbf Q R hw G Ac Bf stack m s a σ J
   have run := finRoot_runA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) hA hPl K Da J D hPA hZT h16 hal
-    (g := 0#u64) (Or.inl rfl) (Or.inl ⟨rfl, hS⟩) halv' (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
+    (g := 0#u64) (Or.inl rfl) (Or.inl ⟨rfl, hS⟩) (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
   obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, J7f⟩ := spec_existsA run
   dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 J7f
   have ecall : objects.finalise_cap_object st ar s a (.Pml4 ptr true asid) true =
@@ -136,7 +134,6 @@ theorem finHookPml4A {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
 /-- **The high-window finaliser hook** (module docstring). -/
 theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .highVSpace ar Z.th OS fl4FinaliseCap
@@ -195,14 +192,13 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   obtain ⟨rfl, rfl⟩ := hno
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
-  have halv' : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b := by rw [kb]; exact halv
   have hobj := J.j.capObj (y := cslotAddrA sl) (hsl.isSlot D.place)
   rw [capAtA_eq, hc] at hobj
   have hS : ptr ∈ Z.Y := hobj.2.2.1 ptr true asid rfl
   have hal : ptr &&& 3#u64 = 0#u64 := and3_zeroA (Nat.dvd_trans (by decide) (J.j.1.vs.yal ptr hS))
   have hbf' := hbf Q R hw G Ac Bf stack m s a σ J
   have run := finRoot_runA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) hA hPl K Da J D hPA hZT h16 hal
-    (g := 2#u64) (Or.inr (Or.inr rfl)) (Or.inr (Or.inr ⟨rfl, hS⟩)) halv' (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
+    (g := 2#u64) (Or.inr (Or.inr rfl)) (Or.inr (Or.inr ⟨rfl, hS⟩)) (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
   obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, J7f⟩ := spec_existsA run
   dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 J7f
   have ecall : objects.finalise_cap_object st ar s a (.HighVSpace ptr true asid) true =
@@ -234,7 +230,6 @@ theorem finHookHighA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
 /-- **The Stage-2 root finaliser hook** (module docstring). -/
 theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
     (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .ept ar Z.th OS fl4FinaliseCap
@@ -295,14 +290,13 @@ theorem finHookEptA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat
   obtain ⟨rfl, rfl⟩ := hno
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
-  have halv' : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b := by rw [kb]; exact halv
   have hobj := J.j.capObj (y := cslotAddrA sl) (hsl.isSlot D.place)
   rw [capAtA_eq, hc] at hobj
   have hS : ptr ∈ Z.X := hobj.2.1 ptr 0#u64 true asid v rfl
   have hal : ptr &&& 3#u64 = 0#u64 := and3_zeroA (Nat.dvd_trans (by decide) (J.j.1.ext.xal ptr hS))
   have hbf' := hbf Q R hw G Ac Bf stack m s a σ J
   have run := finRoot_runA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) hA hPl K Da J D hPA hZT h16 hal
-    (g := 1#u64) (Or.inr (Or.inl rfl)) (Or.inr (Or.inl ⟨rfl, hS⟩)) halv' (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
+    (g := 1#u64) (Or.inr (Or.inl rfl)) (Or.inr (Or.inl ⟨rfl, hS⟩)) (fun p hp i hi h => hbf' _ h p (Or.inl hp) i hi rfl) hT'
   obtain ⟨⟨s1, a1⟩, er, σ', hw', hmem, D', caps, J', hPA', hZT', hk1, hc1, J7f⟩ := spec_existsA run
   dsimp only at er hmem D' caps J' hPA' hZT' hk1 hc1 J7f
   have ecall : objects.finalise_cap_object st ar s a (.Ept ptr 0#u64 true asid v) true =

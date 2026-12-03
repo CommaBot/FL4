@@ -116,7 +116,6 @@ theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     {asid ptr g : U64} (h16 : asid.val < 2 ^ 16) (al : ptr &&& 3#u64 = 0#u64)
     (hg : g = 0#u64 ∨ g = 1#u64 ∨ g = 2#u64)
     (hk : (g = 0#u64 ∧ ptr ∈ Z.S1) ∨ (g = 1#u64 ∧ ptr ∈ Z.X) ∨ (g = 2#u64 ∧ ptr ∈ Z.Y))
-    (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
     (hbf : ∀ p ∈ Z.Pp, ∀ i : U64, i.val < 512 → ¬ BufW Bf (peAF p i))
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s)) :
     vspace.delete_asid st ar s a asid (ptr ||| g) ⦃ r => ∃ σ' hw,
@@ -135,7 +134,7 @@ theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   obtain ⟨hu, -⟩ := rootOrA al hg
   exact delete_asid_recA hA hPl K Da J D hPA hZT h16 hu
     (fun p hp hact w hw hw0 hu' => rootSplitA J.j.1.vs J.j.1.ext al hg hk p hp hact _ hlo w hw hw0 hu')
-    halv hbf (fun p hp i hi => hT p i hi (Or.inr (Or.inl hp)))
+    hbf (fun p hp i hi => hT p i hi (Or.inr (Or.inl hp)))
 
 end
 

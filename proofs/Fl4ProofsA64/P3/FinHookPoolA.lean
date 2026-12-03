@@ -35,7 +35,6 @@ set_option maxHeartbeats 1000000 in
 theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s0) (peAF y j))
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .asidPool ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa))))
@@ -64,7 +63,6 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
   have hY' : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j) := by rw [kb]; exact hYAs
-  have halv' : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b := by rw [kb]; exact halv
   have rdOther : ∀ (s' : S) (a' : A) (σ' : State Unit),
       capA st s' (cslotAddrA sl) = .AsidPool ptr base →
       (∀ p b', capA st s' (cslotAddrA sl) = .AsidPool p b' →
@@ -120,7 +118,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
   · -- final
     unfold objects.finalise_cap_object
     simp only [↓reduceIte]
-    refine WP.spec_bind (delete_asid_pool_recA hA hPl K Da J D hPA hZT hT' hY' halv' h16 hb0 hptr0 hin) ?_
+    refine WP.spec_bind (delete_asid_pool_recA hA hPl K Da J D hPA hZT hT' hY' h16 hb0 hptr0 hin) ?_
     rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, D', caps, Jx, hPA', hZT', hk1, hc1, J7f, i, hi, hbi, e, htab⟩
     dsimp only at hmem D' caps Jx hPA' hZT' hk1 hc1 J7f e htab ⊢
     refine (WP.spec_ok _).2 ?_

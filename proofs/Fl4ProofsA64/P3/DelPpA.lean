@@ -12,8 +12,8 @@ shared closure `P3/Stage3PreemptTA`.
   (`hSuf` only at an active current SC, §36 ruling).
 
 Named premises (the shared preemption-platform set with the Untyped line's `utPp_hookA`):
-* [J] `hvp`: no VSpace word of `Pp ∪ Tb`, and no ASID-table word, is a preemption-point word (at the loop's
-  kernel-state base `s0`; Untyped's `hvp`, temporary like `hvsW`: `ent.vs` is not yet narrowed to reachable tables).
+* No [J] `hvp`: no reachable VSpace word, and no ASID-table word, is a preemption-point word
+  (`JStage3TA.vsr_offPPWA`, from `vsOk` over the narrowed `ent.vs`).
 * [P] `P` (`NowAgreeA`), `hC` (`CounterStepA`), `hNow`, `hAr` (the arch relation after the timestamp), `hirq`
   (`irq_pending` is an outcome of `getActiveIRQ true` keeping the spec memory, the last machine time, the clock and
   the arch relation), `hmb` (the minimum budget), `hnd` (one domain). `hAr` / `hirq` are stated at every hardware
@@ -72,10 +72,43 @@ theorem DelXA.stepPpA {s s' : S} {a' : A} {σ σ' : State Unit} {G : MdbGhostA} 
   exact ⟨D', ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, ParentAdjA.keepOS D.lk osk hPA, J'.zombieNoVcpu,
     bufHold_sameA st hBH capE, ctOff_sameA st hCt kb capE⟩
 
+/-- **No reachable VSpace word is a preemption-point word** (`WORK_UNITS`, the current core's `CUR_TIME` and
+`CONSUMED`): `VrOK` puts the word in an `other` heap object off the kernel globals, and the node words lie in the
+state block. Discharges Untyped's `hvp` from the narrowed `ent.vs`. -/
+theorem JStage3TA.vsr_offPPWA [J7PpA st J7] {Ac : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {s : S}
+    {a : A} {σ : State Unit} {m : McState}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) {Pt Ub : Set U64}
+    (vr : VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt) {b : U64} (h : VsR (L.ksb s) Pt b) :
+    ¬ PPW st s b := by
+  have hc0 := J.sq.cur
+  have nd := J.sq.nodes _ hc0
+  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+  have hcpu128 : (L.cpu s).val < 128 := by
+    obtain ⟨k, -, hk, h⟩ := J.j.1.csN
+    have := (h _).1 hc0
+    omega
+  obtain ⟨-, p, k, hp, -, hin⟩ := vr.om b h
+  have offN := J.heap_offNodesPA hp hin.1 hin.2
+  have d48 : layout.node.CUR_TIME.val < 4288 := by simp [layout.node.CUR_TIME]
+  have d40 : layout.node.CONSUMED.val < 4288 := by simp [layout.node.CONSUMED]
+  have v48 : layout.node.CUR_TIME.val = 48 := by unfold layout.node.CUR_TIME; rfl
+  have v40 : layout.node.CONSUMED.val = 40 := by unfold layout.node.CONSUMED; rfl
+  have hnb : L.nodeBase s (L.cpu s) = (L.ksb s).val + 223488 + (L.cpu s).val * 4288 := rfl
+  have vw : layout.ks.WORK_UNITS.val = 40 := by unfold layout.ks.WORK_UNITS; rfl
+  rintro (e | e | e)
+  · exact vr.ks b h _ (by omega) e.symm
+  · apply offN
+    rw [e]; unfold LawfulStore.nodeA
+    rw [nodeAt_val nd d48, v48, hnb]
+    omega
+  · apply offN
+    rw [e]; unfold LawfulStore.nodeA
+    rw [nodeAt_val nd d40, v40, hnb]
+    omega
+
 /-- **`PPHypDA` for the deletion loop** (module docstring). -/
 theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : numDomains = 1)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (s0 : S)
-    (hvp : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s0 b)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A) (hw : HwRootA), AR a hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 hw ⦄)
@@ -91,10 +124,6 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
       (fun s a σ G => DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ) := by
   intro s a σ G D W
-  have hvpS : ∀ s : S, SameCoreA st s0 s → ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b := by
-    intro s sc b hb
-    rw [sc.1] at hb
-    exact ⟨(hvp b hb).1, fun h => (hvp b hb).2 (PPW.of sc.1 sc.2 h)⟩
   refine WP.spec_mono (preemption_point_actA (st := st) (ar := ar) OS
     (fun s a σ => DStateA st Z.th OS s σ G ∧
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
@@ -103,8 +132,8 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     have e1 : s1 = L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v := by
       have g := eq_of_spec_fd (obj.ks_set.spec (st := st) s layout.ks.WORK_UNITS v)
       exact okinj (h.symm.trans g)
-    have hv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS := fun b hb =>
-      ⟨(hvpS s sc b hb).1, fun e => (hvpS s sc b hb).2 (Or.inl e)⟩
+    have hv : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS :=
+      fun b hb => ⟨J.vsOk.al b hb, fun e => J.vsr_offPPWA J.vsOk hb (Or.inl e)⟩
     obtain ⟨J1, osk⟩ := J.workUnitsA hv v
     rw [← e1] at J1 osk
     have kb : L.ksb s1 = L.ksb s := by rw [e1]; exact L.ksb_wr _ _ _
@@ -113,7 +142,7 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     exact ⟨⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, T⟩, fun y hy => osk.capA hy⟩
   · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt⟩, V, Cl⟩
     have har : AR a hw := J.j.1.ar
-    refine WP.spec_mono (J.timestampA (hvpS s sc) P Cl hnd V (hC σ V) (hNow σ) (hAr s a hw har)) ?_
+    refine WP.spec_mono (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V (hC σ V) (hNow σ) (hAr s a hw har)) ?_
     rintro ⟨s', a'⟩ ⟨σ1, h1, J1, k, V1, Cl1, osk, kb, cpu⟩
     obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt
     exact ⟨σ1, h1, ⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, V1, Cl1⟩, k⟩

@@ -81,7 +81,7 @@ theorem JStage3TA.of_hwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
   have hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, False → VsR (L.ksb s) Pt b := fun _ _ _ _ _ h => h.elim
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
-  exact J.of_vsWrite (hw := hw) (a' := a') w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h) (JAtZAX.of_hwA J.j har) J.ent J.sq
+  exact J.of_vsWrite (hw := hw) (a' := a') w hP (fun _ h => h.elim) (VsSpecA.refl' σ) (fun _ _ _ h => h) (JAtZAX.of_hwA J.j har) J.ent J.vsOk J.sq
     J.poolOff J.unmPt.hwA (J.j5_vsWriteA w hP hw σ) ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt R⟩
 
 
@@ -161,7 +161,6 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {p i : U64} (hp : SchedPageA st Z OS s p) (hi : i.val < 512)
     (hNA : ¬ AsW (L.ksb s) (peAF p i)) (hbf : ¬ BufW Bf (peAF p i))
-    (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
     (jx : JAtZAX (L := L) AR { Z with hw := hw' } (L.wr s (peAF p i) 0#u64) a' σ' m) (HS : VsSpecA σ σ') (HC : ClrViewA σ σ')
     (hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
       L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64))
@@ -193,11 +192,12 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   -- A64 P1's invariants
   have osk := OSKeep.of_in J.ent.os w fun x hx b _ h1 h2 hF => vr.os b (Or.inl hF) ⟨x, hx, h1, h2⟩
   have hB := (blk_capw_wr (v := 0#u64) (BXI.blk J.ent.bxi) hal (Or.inr om)).bxi
-  have vs' : VsTy st (L.ksb (L.wr s (peAF p i) 0#u64)) Pp Tb Lv (L.wr s (peAF p i) 0#u64) := by
-    rw [kb]
-    exact VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.ent.vs (VsZ.wr0 halv hal)
-  have ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Z.Cs OS U Ac Pp Tb Lv (L.wr s (peAF p i) 0#u64) :=
-    ⟨J.ent.heap, hB, J.ent.os, J.ent.user.ksb kb, vs', by rw [kb]; exact J.ent.ksw⟩
+  have vsZ : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s (L.wr s (peAF p i) 0#u64) :=
+    VsZ.wr0 (fun b hb => J.vsOk.al b hb) hal
+  have vsT := utVsZero_keepA J.ent.vs kb vsZ
+  have vsOk' := utVsOk_zeroA J.ent.vs kb vsZ J.vsOk
+  have ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv (L.wr s (peAF p i) 0#u64) :=
+    ⟨J.ent.heap, hB, J.ent.os, J.ent.user.ksb kb, vsT.1, by rw [kb]; exact J.ent.ksw⟩
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s (peAF p i) 0#u64) Z.Q Z.R :=
     inv_of_capw J.sq w1 (fun b hb => Or.inl (Or.inl (by rw [hb]; exact om.1)))
   have ht := tab_of_w vr w1 (fun b hb => hb ▸ hNA)
@@ -226,7 +226,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       rw [capE u hu] at h
       exact h
   have j7 := mk (J7R2A st ipa) R'
-  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx ent sq poolOff
+  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx ent vsOk' sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk

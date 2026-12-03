@@ -10,7 +10,7 @@ from that proof, with:
   `ClrViewA`, the loop's `DStateA`, `JStage3TA` (the J7 slot's R2 part `Rj` free: the caller proves it after the write),
   `ParentAdjA` and `ZombieTcbNoVcpuA` hold again. `TabKeep` does NOT hold here.
 
-Named premise: `BufOffTabA` is not needed (`vsW_asid_bufA`); lemma hypotheses: the VSpace words are aligned (`halv`), the
+Named premise: `BufOffTabA` is not needed (`vsW_asid_bufA`); lemma hypotheses: the
 windows' words are off the ASID table (`hYAs`). New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.DelPoolKeepA
@@ -146,7 +146,6 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (J0 : J7LA st Rj0 Z H OS s σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {i : U64} (hi : i.val < 128)
-    (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
     (jx : JAtZAX (L := L) AR { Z with hw := hw' } (L.wr s (atAF (L.ksb s) i) 0#u64) a' σ' m)
     (HS : VsSpecA σ σ') (HC : ClrViewA σ σ')
@@ -176,11 +175,12 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   -- A64 P1's invariants
   have osk := OSKeep.of_in J.ent.os w1 fun x hx b _ h1 h2 hF => vr.os b (hF ▸ vsr) ⟨x, hx, h1, h2⟩
   have hB := (blk_capw_wr (v := 0#u64) (BXI.blk J.ent.bxi) hal (Or.inr om)).bxi
-  have vs' : VsTy st (L.ksb (L.wr s (atAF (L.ksb s) i) 0#u64)) Pp Tb Lv (L.wr s (atAF (L.ksb s) i) 0#u64) := by
-    rw [kb]
-    exact VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.ent.vs (VsZ.wr0 halv hal)
-  have ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Z.Cs OS U Ac Pp Tb Lv (L.wr s (atAF (L.ksb s) i) 0#u64) :=
-    ⟨J.ent.heap, hB, J.ent.os, J.ent.user.ksb kb, vs', by rw [kb]; exact J.ent.ksw⟩
+  have vsZ : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s (L.wr s (atAF (L.ksb s) i) 0#u64) :=
+    VsZ.wr0 (fun b hb => J.vsOk.al b hb) hal
+  have vsT := utVsZero_keepA J.ent.vs kb vsZ
+  have vsOk' := utVsOk_zeroA J.ent.vs kb vsZ J.vsOk
+  have ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv (L.wr s (atAF (L.ksb s) i) 0#u64) :=
+    ⟨J.ent.heap, hB, J.ent.os, J.ent.user.ksb kb, vsT.1, by rw [kb]; exact J.ent.ksw⟩
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s (atAF (L.ksb s) i) 0#u64) Z.Q Z.R :=
     inv_of_capw J.sq w1 (fun b hb => Or.inl (Or.inl (by rw [hb]; exact om.1)))
   have ht : ∀ j : U64, L.mem (L.wr s (atAF (L.ksb s) i) 0#u64) (wa (L.ksb (L.wr s (atAF (L.ksb s) i) 0#u64)) (AtOff j)) =
@@ -227,7 +227,7 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     exact L.mem_wr_ne hal hqal (fun h => hne (UScalar.eq_of_val_eq h).symm)
   have j7 : J7LA st Rj { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m :=
     J7LA.ofTabZA J.j7 kb ht ht0 osk hdr R'
-  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx ent sq poolOff
+  have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx ent vsOk' sq poolOff
     unm j5 j7
   -- the deletion's related states
   have tree := D.tree.keepO osk

@@ -91,7 +91,8 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hdp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
-    (ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Z.Cs OS U Ac Pp Tb Lv s')
+    (ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s')
+    (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
@@ -401,6 +402,10 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       thPos := fun p z h => J.thPos p z h
       frBase := J.frBase.keepA capE
       devFr := J.devFr.keepA capE hdp
+      vsOk := vsOk'
+      bufAl := fun t ht y h => J.bufAl t ht y (HS.back h (fun _ e => by cases e))
+      zombieBnd := J.zombieBnd.keepA capE
+      devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
       finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
         (fun q x h => ⟨x, bT q x h⟩)
       idleAll := J.idleAll.keepA

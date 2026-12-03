@@ -109,6 +109,33 @@ theorem ObjAllocA.fromA {Z Z' : XSetsA} {H : Heap} (h : CapFromA st OS s s')
   obtain ⟨z, hz, ez⟩ := h.untyped hu hc
   exact o p bytes (hJ p bytes hp) z hz q b fi d ez
 
+/-- **`DevUtOffA` across a step whose untyped caps all come from before** (D1b-4). -/
+theorem DevUtOffA.fromA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (h : CapFromA st OS s s')
+    (hk : L.ksb s' = L.ksb s) (eJ : ∀ p bytes, JointObjectA Z' H p bytes → JointObjectA Z H p bytes)
+    (eC : Z'.Cs = Z.Cs) (o : DevUtOffA st Z H OS ia ie s) : DevUtOffA st Z' H OS ia ie s' := by
+  refine ⟨fun u hu q b fi hc p bytes hj => ?_, fun u hu q b fi hc => ?_, fun u hu q b fi hc => ?_,
+    fun u hu q b fi hc v hv q' b' fi' hc' => ?_⟩
+  · obtain ⟨z, hz, ez⟩ := h.untyped hu hc
+    exact o.obj z hz q b fi ez p bytes (eJ p bytes hj)
+  · obtain ⟨z, hz, ez⟩ := h.untyped hu hc
+    have hnb : ∀ c, L.nodeBase s' c = L.nodeBase s c := fun c => by simp [LawfulStore.nodeBase, hk]
+    have r := o.ks z hz q b fi ez
+    unfold RegionOffNodes at r ⊢
+    rw [eC, hk]
+    exact ⟨fun c hcs => by rw [hnb c]; exact r.1 c hcs, r.2⟩
+  · obtain ⟨z, hz, ez⟩ := h.untyped hu hc
+    exact o.idle z hz q b fi ez
+  · obtain ⟨z, hz, ez⟩ := h.untyped hu hc
+    obtain ⟨z', hz', ez'⟩ := h.untyped hv hc'
+    exact o.sep z hz q b fi ez z' hz' q' b' fi' ez'
+
+/-- `UtZombieA` across a step whose zombies all come from before. -/
+theorem UtZombieA.ofSrcA (h : UtZombieA st OS s)
+    (src : ∀ u ∈ OS, ∀ p t n, capA st s' u = .Zombie p t n → ∃ w ∈ OS, capA st s w = .Zombie p t n) :
+    UtZombieA st OS s' := fun u hu p t n e => by
+  obtain ⟨w, hw, ew⟩ := src u hu p t n e
+  exact h w hw p t n ew
+
 theorem IdleAnchorOffA.fromA (h : CapFromA st OS s s') (o : IdleAnchorOffA (st := st) OS s) :
     IdleAnchorOffA (st := st) OS s' := by
   intro u hu q b fi d hc

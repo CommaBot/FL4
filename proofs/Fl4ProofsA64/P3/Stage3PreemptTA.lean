@@ -550,7 +550,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
 theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hvw : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
+    (hvw : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
     JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7
         (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) a σ m ∧
       OSKeep st OS s (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) := by
@@ -570,7 +570,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
   -- the system invariants
   have blk2 := blk_capw_wr (st := st) (v := v) hblk ha (Or.inr ⟨hΩ, hnS⟩)
   have hvsT := (utVsPt_keepA (s' := L.wr s wu v) J.ent.vs kb (fun b hb => by
-    have h := hvw b (hb.imp (ptw_mono utVsPtA_sub) id)
+    have h := hvw b hb
     rw [← ewu] at h
     exact memk b h.1 h.2)).1
   -- heap objects other than `other` ones are off the state block
@@ -730,7 +730,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
 theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ)
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
@@ -867,9 +867,9 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     rintro b (e | e)
     · exact Or.inr (Or.inl (e.trans etA))
     · exact Or.inr (Or.inr (e.trans ecA))
-  have vsk : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → L.mem s' b = L.mem s b := fun b hb =>
+  have vsk : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b := fun b hb =>
     offW b (hvp b hb).1 (fun h => (hvp b hb).2 (ppw b h))
-  have hvsT := (utVsPt_keepA (s' := s') J.ent.vs kb (fun b hb => vsk b (hb.imp (ptw_mono utVsPtA_sub) id))).1
+  have hvsT := (utVsPt_keepA (s' := s') J.ent.vs kb vsk).1
   have hTable (j : U64) : L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) :=
     vsk _ (.inr (asW_at _ j))
   -- the IPC relations

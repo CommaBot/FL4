@@ -9,8 +9,8 @@ P3 (AArch64, delete hooks E4): **the deletion loop's three slot-step hooks for t
 
 Each is `JStage3TA.of_slotW` with the step lemmas of the `Del*KeepA` / `DelJ?StepA` / `DelStepSpecA` files.
 
-**Temporary hypothesis `hvsW`** (Architect 08:53Z, until D1b) and `halv`: at the entry state `s0`, as
-`JStage3TA.of_slotW`. No named premise. New module.
+The VSpace words are off the slot words by the narrowed `ent.vs` / `vsOk` (D1b), inside `of_slotW`: no temporary
+hypothesis. The step's untyped and zombie caps keep `devUtOff` / `zombieBnd`. No named premise. New module.
 -/
 import Fl4ProofsA64.P3.DelBufKeepA
 import Fl4ProofsA64.P3.DelCtOffA
@@ -94,9 +94,7 @@ theorem ibW_keptA {s r : S} {a : A} {σ : State Unit} {m : McState} {Z' : XSetsA
 
 set_option maxHeartbeats 1000000 in
 /-- **A zombie swapped into its first slot keeps the loop invariant.** -/
-theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
-    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
+theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     SwapHypA st H.tcbs Z.th OS
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa)))) := by
   intro s s' a σ σ' G sl p zt k hW h1 D D' w HS hm hA hz hne hcap M
@@ -163,7 +161,6 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
   have J' := JStage3TA.of_slotW J w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
-    (fun b hb => halv b (by rw [← kb]; exact hb)) (fun b hb => hvsW b (by rw [← kb]; exact hb))
     (G' := swGA G p (cslotAddrA sl)) jx
     (J.sinv.capSwapForDelete (by
         have h := offNode_homeA (σ := σ) J.j.1.irq (by have := hCT _ hx; rwa [hz] at this) h1
@@ -196,6 +193,13 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
       · exact J.zombieTcb _ hx q j e
       · exact J.zombieTcb u hu q j e)
     (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    (J.zombieBnd.ofSrcA (fun u hu q j z e => by
+      rw [hcap u hu] at e
+      split_ifs at e
+      · exact ⟨p, hp, e⟩
+      · exact ⟨_, hx, e⟩
+      · exact ⟨u, hu, e⟩))
+    (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
     j5'
     (J.j7.swapA J.ent.heap w hx hp hcap (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj,
@@ -209,9 +213,7 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
 
 set_option maxHeartbeats 1000000 in
 /-- **A zombie written over the slot keeps the loop invariant.** -/
-theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
-    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
+theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     ZombieHypA st H.tcbs Z.th OS
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
       (DelRzA st) := by
@@ -334,9 +336,41 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
   have j5' := J5A.zombieA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hx hn hc hcap old5 M
     w.1 (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
   have zv : ZombieTcbNoVcpuA st OS s' := zombieNoVcpu_zombieA J.zombieNoVcpu ztb twH hx hc hcap vc
+  have zbnd : UtZombieA st OS s' := by
+    intro u hu q j z e
+    by_cases eu : u = cslotAddrA sl
+    · rw [eu, hc] at e
+      injection e with e1 e2 e3
+      subst e1 e2 e3
+      have h65 : (capability.ZOMBIE_TCB : U64).val = 65 := by
+        first | rfl | decide | (unfold capability.ZOMBIE_TCB; rfl)
+      rcases zok with ⟨h65', -, h7⟩ | ⟨le, hq, hn⟩
+      · refine ⟨fun _ => ?_, fun hne => absurd (UScalar.eq_of_val_eq (by rw [h65', h65])) hne⟩
+        unfold tcbSlotsA at h7; omega
+      · refine ⟨fun hT => ?_, fun hne => ?_⟩
+        · rw [hT] at le; omega
+        · refine ⟨?_, hn⟩
+          by_cases hz' : IsZombieA (capA st s (cslotAddrA sl))
+          · obtain ⟨p', zt', n', e⟩ := hz'
+            obtain ⟨a1, a2, -⟩ := same p' zt' n' e
+            have := (J.zombieBnd _ hx p' zt' n' e).2 (by rw [a2]; exact hne)
+            rw [a2] at this; exact this.1
+          · rcases hnz hz' with ⟨q0, e⟩ | ⟨q0, rb, gs, g, e⟩
+            · have ep : p = q0 := by rw [eqp hz', e, ptrA_thA]
+              have hqT : Z.th p = some .tcb := by
+                have := cv; rw [e] at this; rw [ep]; exact this
+              rw [hqT] at hq; cases hq
+            · have ep : p = q0 := by rw [eqp hz', e, ptrA_cnA]
+              have wf : CapWfA (.CNode q0 rb gs g) := e ▸ D.toFinStA.wf hx
+              obtain ⟨hrb, -, -⟩ := wf
+              rw [e] at cv
+              have h1 : Z.th q0 = some (.cnode rb.val) := cv.1
+              rw [← ep, hq] at h1
+              have h2 : zt.val = rb.val := ObjKindA.cnode.inj (Option.some.inj h1)
+              omega
+    · rw [hcap u hu eu] at e; exact J.zombieBnd u hu q j z e
   have J' := JStage3TA.of_slotW J w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
-    (fun b hb => halv b (by rw [← kb]; exact hb)) (fun b hb => hvsW b (by rw [← kb]; exact hb))
     (G' := G) jx
     (sinv_zombieA J.sinv D.place D.rel J.j.1.irq hA cont hr)
     (J.objAlloc.fromA fr (fun _ _ h => h))
@@ -356,6 +390,8 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     zv
     ztb
     (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    zbnd
+    (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
     j5'
     (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj, zv,
@@ -500,9 +536,7 @@ theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pr
 set_option maxHeartbeats 1000000 in
 /-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/
 theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
-    (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
-    (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
-    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
+    (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     EmptyHypA st H.tcbs Z.th OS
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
@@ -550,7 +584,6 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
     (hiY_ofA D.toFinStA J.j)
   have J' := JStage3TA.of_slotW (Rj := J7R2tA) J w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
-    (fun b hb => halv b (by rw [← kb]; exact hb)) (fun b hb => hvsW b (by rw [← kb]; exact hb))
     (G' := remGA G (cslotAddrA sl)) jx
     (J.sinv.emptySlot (r := ((), σ')) hm)
     (J.objAlloc.fromA fr (fun _ _ h => h))
@@ -572,6 +605,11 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
       obtain ⟨z, hz, ez⟩ := src u hu q j e
       exact J.zombieTcb z hz q j ez)
     (BufOffA.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 rfl rfl rfl rfl rfl rfl J.bufOff)
+    (J.zombieBnd.ofSrcA (fun u hu q j z e => by
+      by_cases eu : u = cslotAddrA sl
+      · rw [eu, h0] at e; cases e
+      · exact ⟨u, hu, (hcap u hu eu).symm.trans e⟩))
+    (J.devUtOff.fromA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) fr w.1 (fun _ _ h => h) rfl)
     j5'
     (j7'.mapR fun _ _ => trivial)
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }⟩, j5'.1.1.parentAdj,

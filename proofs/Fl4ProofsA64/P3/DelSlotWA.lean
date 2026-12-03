@@ -15,10 +15,10 @@ every non-cap field of the record across such a write:
 The fields that read caps (the dead / free / original-cap facts, the IPC buffer slot, `objAlloc`, `idleAnchor`,
 `finCov`, `sinv` (the IRQ node), `j5` / `j7`, ...) and the relation `j` are hypotheses, proved per step.
 
-**Temporary hypothesis `hvsW`** (Architect ruling 2026-12-03 08:53Z, *temporary until D1b*): the VSpace words
-`VsR (Pp ∪ Tb)` are off the slot words. It is false to derive from `Pp ∪ Tb ⊆ Pt` (stale tables may be reused as
-CNodes); once D1b narrows `ent.vs` to the reachable tables it is discharged from `S1aR2` / `VrOK` and dropped. It is a
-lemma hypothesis threaded up to the twin top as a decode-site hypothesis (like `halv`). No named premise. New module.
+The reachable VSpace words (`vsOk`: `VrOK` over the narrowed `ent.vs`, D1b) are off the slot words
+(`JStage3TA.vsr_offCapWA`): the two temporary hypotheses `hvsW` / `halv` are gone. The new D1b fields `zombieBnd` and
+`devUtOff` read caps and are hypotheses, proved per step (`UtZombieA.ofSrcA`, `DevUtOffA.fromA`).
+No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3VsWriteTA
 import Fl4ProofsA64.P3.IpcXferOrthA
@@ -99,6 +99,24 @@ theorem writesIn_alA {s s' : S} {P : U64 → Prop} (w : WritesIn st s s' P) :
     WritesIn st s s' (fun b => Aligned b ∧ P b) :=
   ⟨w.1, w.2.1, fun b hb hn => w.2.2 b hb fun h => hn ⟨hb, h⟩⟩
 
+/-- **A VSpace word of the reachable set is no slot word** (`VrOK`: placed in an `other` object, off the `OS`
+slots). -/
+theorem JStage3TA.vsr_offCapWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) {Pt Ub : Set U64}
+    (vr : VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt) {b : U64} (h : VsR (L.ksb s) Pt b) :
+    ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b := by
+  rintro (⟨t, ht, K, hK, e⟩ | ⟨hb, -⟩)
+  · obtain ⟨Q, R', q⟩ := J.ent.bxi.1
+    have hΩ := vr.om b h
+    have := (q.omega b hΩ).2.1 t ht
+    have hv := wa_val_tcbA J.ent.heap (show H t = some .tcb from ht) (K := K) (by omega)
+    rw [e, hv] at this
+    omega
+  · exact vr.os b h hb
+
 /-- `FootNA` does not read the loop's ghost, queues or hardware root. -/
 theorem footNA_loopA {Z : XSetsA} {G : MdbGhostA} {Q : U64 → U64 → List U64} {R : U64 → List U64}
     {hw : HwRootA} {s : S} {b : U64} (h : FootNA (L := L) { Z with G := G, Q := Q, R := R, hw := hw } s b) :
@@ -129,9 +147,6 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
     (HS : SpecSlotA σ σ') (hm : σ'.machineState = σ.machineState)
     (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
-    (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
-    /- (Architect 08:53Z) temporary until D1b: the VSpace words are off the slot words. -/
-    (hvsW : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
     (sinv : SInvXA σ' m n)
     (objAlloc : ObjAllocA (st := st) { Z with G := G' } H OS s')
@@ -151,6 +166,8 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (zombieNoVcpu : ZombieTcbNoVcpuA st OS s')
     (zombieTcb : ZombieTcbTA st H OS s')
     (bufOff : BufOffA st { Z with G := G' } OS s' Bf)
+    (zombieBnd : UtZombieA st OS s')
+    (devUtOff : DevUtOffA st { Z with G := G' } H OS ia ie s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
     (j7 : J7LA st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3TA st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7LA st Rj) s' a σ' m := by
@@ -282,17 +299,15 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     obtain ⟨y, hy, ey⟩ := HS.tcb hx
     exact ⟨y, hy, by rw [← e]; have h0 := congrArg Fl4SpecA64.Tcb.tcbFault ey; exact h0⟩
   -- the entry invariants
-  have vsK : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → L.mem s' b = L.mem s b := fun b hb =>
-    keep b (halv b hb) (hvsW b hb)
-  have ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Z.Cs OS U Ac Pp Tb Lv s' :=
+  have vsK : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s' b = L.mem s b := fun b hb =>
+    keep b (J.vsOk.al b hb) (J.vsr_offCapWA J.vsOk hb)
+  have vsT := utVsPt_keepA J.ent.vs hk vsK
+  have ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s' :=
     { heap := hH
       bxi := BlkOK.bxi blk
       os := hO
       user := J.ent.user.ksb hk
-      vs := by
-        rw [hk]
-        exact VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.ent.vs
-          (VsZ.of_keep vsK)
+      vs := vsT.1
       ksw := by rw [hk]; exact J.ent.ksw }
   have sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R :=
     W7.inv_of_capw J.sq wA fun b hb => (hB b hb).elim Or.inr fun h' => Or.inl (Or.inl h'.1)
@@ -362,6 +377,18 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       zombieNoVcpu := zombieNoVcpu
       zombieTcb := zombieTcb
       bufOff := bufOff
+      vsOk := by
+        unfold UtVsOkA
+        rw [show L.ksb s' = L.ksb s from hk, vsT.2]
+        exact J.vsOk
+      bufAl := fun t ht y h => by
+        obtain ⟨x, hx, e⟩ := bT _ y h
+        have h0 : y.tcbIpcBuffer = x.tcbIpcBuffer := by
+          have h1 := congrArg Fl4SpecA64.Tcb.tcbIpcBuffer e
+          exact h1
+        rw [h0]; exact J.bufAl t ht x hx
+      zombieBnd := zombieBnd
+      devUtOff := devUtOff
       j5 := j5
       j7 := j7 }
 

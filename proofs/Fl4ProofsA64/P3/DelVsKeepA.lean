@@ -18,6 +18,76 @@ noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
 
+section zeroTy
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {Pp Tb : Set U64} {Lv : U64 → Nat} {s s' : S}
+
+/-- **A step that keeps or zeroes every reachable VSpace word keeps the narrowed typing and shrinks the reachable
+set** (the ASID table may lose pools: `PoolSet` shrinks; `utVsTyR_keepA` is the case of an equal `PoolSet`). -/
+theorem utVsZero_keepA (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s) (hk : L.ksb s' = L.ksb s)
+    (k : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s s') :
+    VsTyR st (L.ksb s') (PoolSet st Pp s') ∅ Tb Lv s' ∧ utVsPtA st Pp Tb Lv s' ⊆ utVsPtA st Pp Tb Lv s := by
+  have hP : PoolSet st Pp s ⊆ utVsPtA st Pp Tb Lv s := Set.subset_union_left
+  have hT : VsRt st (PoolSet st Pp s) ∅ Tb Lv s ⊆ utVsPtA st Pp Tb Lv s := Set.subset_union_right
+  have old' : VsTy st (L.ksb s) (PoolSet st Pp s) (VsRt st (PoolSet st Pp s) ∅ Tb Lv s) Lv s' :=
+    h.sub.keepZ hP hT k
+  -- the entry words are kept or zero
+  have ent : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 →
+      L.mem s' (wa (L.ksb s) o) = L.mem s (wa (L.ksb s) o) ∨ L.mem s' (wa (L.ksb s) o) = 0#u64 :=
+    fun o h1 h2 h8 => k _ (Or.inr ⟨o, h1, h2, h8, rfl⟩)
+  have hps : PoolSet st Pp s' ⊆ PoolSet st Pp s := by
+    rintro p ⟨hp, o, h1, h2, h8, hm, hn⟩
+    rw [hk] at hm
+    rcases ent o h1 h2 h8 with e | e
+    · exact ⟨hp, o, h1, h2, h8, e.symm.trans hm, hn⟩
+    · exact absurd (hm.symm.trans e) hn
+  have reach : ∀ p, VsReach st (PoolSet st Pp s') ∅ Lv s' p → VsReach st (PoolSet st Pp s) ∅ Lv s p := by
+    intro p hr
+    induction hr with
+    | hr hR => exact .hr hR
+    | @root0 q o hq ho h8 hne h0 =>
+      have hqS := hps hq
+      rcases k _ (Or.inl ⟨q, hP hqS, o, ho, h8, rfl⟩) with e | e
+      · rw [e] at hne h0 ⊢; exact .root0 hqS ho h8 hne h0
+      · exact absurd e hne
+    | @root2 q o hq ho h8 h2 =>
+      have hqS := hps hq
+      have hne : L.mem s' (wa q o) ≠ 0#u64 := fun e => by rw [e] at h2; exact absurd h2 (by decide)
+      rcases k _ (Or.inl ⟨q, hP hqS, o, ho, h8, rfl⟩) with e | e
+      · rw [e] at h2 ⊢; exact .root2 hqS ho h8 h2
+      · exact absurd e hne
+    | @step q o _ hl ho h8 h3 ih =>
+      have hqR : q ∈ VsRt st (PoolSet st Pp s) ∅ Tb Lv s := ⟨(h.sub.reach (Set.empty_subset _) ih).1, ih⟩
+      rcases k _ (Or.inl ⟨q, hT hqR, o, ho, h8, rfl⟩) with e | e
+      · rw [e] at h3 ⊢; exact .step ih hl ho h8 h3
+      · rw [e] at h3; exact absurd h3 (by decide)
+  rw [hk]
+  refine ⟨⟨fun o h1 h2 h8 hne => ?_, fun p hp o ho h8 hne => ?_, fun p hp hr hl o ho h8 h3 => ?_⟩, ?_⟩
+  · rcases ent o h1 h2 h8 with e | e
+    · rw [e] at hne ⊢
+      exact ⟨(h.tbl o h1 h2 h8 hne).1, o, h1, h2, h8, by rw [hk]; exact e, hne⟩
+    · exact absurd e hne
+  · have hpS := hps hp
+    obtain ⟨a, b⟩ := old'.pool p hpS o ho h8 hne
+    exact ⟨fun h0 => by obtain ⟨c, d⟩ := a h0; exact ⟨c.1, d⟩, fun h2 => by obtain ⟨c, d⟩ := b h2; exact ⟨c.1, d⟩⟩
+  · have hpR : p ∈ VsRt st (PoolSet st Pp s) ∅ Tb Lv s := ⟨hp, reach p hr⟩
+    obtain ⟨a, b⟩ := old'.desc p hpR hl o ho h8 h3
+    exact ⟨a.1, b⟩
+  · intro p hp
+    rcases hp with hp | hp
+    · exact Or.inl (hps hp)
+    · exact Or.inr ⟨hp.1, reach p hp.2⟩
+
+/-- `UtVsOkA` across such a step. -/
+theorem utVsOk_zeroA {H : Heap} {OS V : Set U64} (h : VsTyR st (L.ksb s) (PoolSet st Pp s) ∅ Tb Lv s)
+    (hk : L.ksb s' = L.ksb s) (k : VsZ st (L.ksb s) (utVsPtA st Pp Tb Lv s) s s')
+    (o : UtVsOkA st H OS V Pp Tb Lv s) : UtVsOkA st H OS V Pp Tb Lv s' := by
+  unfold UtVsOkA at o ⊢
+  rw [hk]
+  exact vrOK_monoPtA o (utVsZero_keepA h hk k).2
+
+end zeroTy
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
