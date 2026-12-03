@@ -205,19 +205,19 @@ Resume, ReadRegisters, WriteRegisters, CopyRegisters, SetTLSBase,
 SetPACKeys, SetFlags, ReadFPU, WriteFPU, SetTimer, BindNotification and
 UnbindNotification; ConfigureSingleStepping and Set / Get / UnsetBreakpoint
 share SetEPTRoot's label `U64::MAX` on AArch64 and decode as it), SchedContext
-Unbind / UnbindObject / Consumed / Bind / YieldTo, every VCPU label, every
+Unbind / UnbindObject / Consumed / Bind / YieldTo, SchedControl
+ConfigureFlags (with two cap well-formedness case facts: the core and the SC
+cap's size), the Reply cap (its transfer and timeout fault), every VCPU label, every
 Stage-2 (`Ept`) invocation, Frame Map / Unmap / GetAddress /
 TestAndClearAccessed and the four cache operations, PageTable Map / Unmap,
 the `Pml4`, `PageDirectory` and `Pdpt` invocations, ASIDPool Assign and
 ASIDControl MakePool, direct `HighVSpace` invocations and every unknown-label
 error branch (all rejected), and the `IoPortControl`, `IoPort` and
-`TdxControl` caps, which AArch64 rejects. Not covered on AArch64: Reply and
-SchedControl caps and Frame DeriveSubframe (open items: the slot typing after
-a capability transfer, the SchedControl core and SC-size facts, and
-`FrameOK`'s exact-size frame objects, which a subframe beside its source
-violates). The step still
+`TdxControl` caps, which AArch64 rejects. Not covered on AArch64: Frame
+DeriveSubframe (`FrameOK`'s exact-size frame objects, which a subframe beside
+its source violates; generalising them is a backlog item). The step still
 takes entry-layer inputs its post does not return (`DelIn`, `DecPre`,
-`SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`), so it is not yet an induction
+`SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`, and `s1aStepR2All`'s `hScC`), so it is not yet an induction
 over `kernel_entry`.
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
