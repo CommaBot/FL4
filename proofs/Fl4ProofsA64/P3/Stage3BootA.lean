@@ -144,6 +144,14 @@ theorem w1_tvcpuA {t : U64} (P : BootLay1 kb ib nc) (ht : t ∈ (w1H kb ib nc).t
   · exact (w1_rootWordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P _ 3664 (by norm_num)
       (by norm_num) (field_val hp (by decide))).trans (by simp [rtW])
 
+theorem w1_trunVcpuA {t : U64} (P : BootLay1 kb ib nc) (ht : t ∈ (w1H kb ib nc).tcbs) (hp : TcbAddr t) :
+    bL.mem (w1S kb ib nc r now mt sl uw) (core.num.U64.wrapping_add t 3672#u64) = 0#u64 := by
+  rcases w1T P ht with h | rfl
+  · obtain ⟨c, hc, W⟩ := w1_wordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P h
+    exact (W _ 3672 (by norm_num) (by norm_num) (field_val hp (by decide))).trans (by simp [tcbW])
+  · exact (w1_rootWordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P _ 3672 (by norm_num)
+      (by norm_num) (field_val hp (by decide))).trans (by simp [rtW])
+
 end Words
 
 /-! ## Boot caps -/
@@ -522,6 +530,25 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
             (field_val (TP t ht) (by decide))]
           exact Or.inl (by simp [tcbW]),
         fun _ h => absurd h (Set.notMem_empty _)⟩
+      vcSym1 := fun t ht h0 => by
+        obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+        exact absurd ((W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
+          (field_val (TP t ht) (by decide))).trans (by simp [tcbW])) h0
+      runVcpu := fun t ht h0 => by
+        obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+        exact absurd ((W (runVcpuA t) 3672 (by norm_num) (by norm_num)
+          (field_val (TP t ht) (K := 3672#u64) (by decide))).trans (by simp [tcbW])) h0
+      vcSym2 := fun _ h => absurd h (Set.notMem_empty _)
+      blkQ := ⟨fun t ht x hx e hb => by
+          obtain ⟨sc, hk', -⟩ := idle t ht
+          rw [hk'] at hx
+          cases hx
+          simp [idleTcbA, Fl4SpecA64.epBlocked] at hb,
+        fun t ht x hx p hb => by
+          obtain ⟨sc, hk', -⟩ := idle t ht
+          rw [hk'] at hx
+          cases hx
+          simp [idleTcbA] at hb⟩
       j5 := h5
       j7 := h7
       sact := boot_sactA hL hK
@@ -739,6 +766,29 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         · omega
       vcRun := ⟨fun t ht => Or.inl (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)),
         fun _ h => (e _ h).elim⟩
+      vcSym1 := fun t ht h0 => absurd (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
+      runVcpu := fun t ht h0 => absurd (w1_trunVcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)) h0
+      vcSym2 := fun _ h => (e _ h).elim
+      blkQ := by
+        have nb : ∀ t ∈ (w1ZA 1073741824#u64 2147483648#u64 128).T, ∀ y,
+            (w1SUA 1073741824#u64 2147483648#u64 128 now mt sl uw).kheap (specPtr t) = some (.tcb y) →
+            y.tcbState = .idleThreadState ∨ y.tcbState = .running := by
+          intro t ht y hy
+          change t ∈ (w1H _ _ _).tcbs at ht
+          rcases w1T P ht with h | rfl
+          · obtain ⟨c, hc, -⟩ := w1_wordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P h
+            obtain ⟨c', hc', rfl⟩ := bootT_of hL h
+            change (w1KA _ _ _ _ _ _) _ = _ at hy
+            rw [w1KA_idle hL P hc'] at hy
+            cases hy
+            exact Or.inl rfl
+          · change (w1KA _ _ _ _ _ _) _ = _ at hy
+            rw [w1KA_rt] at hy
+            cases hy
+            exact Or.inr rfl
+        refine ⟨fun t ht x hx p hb => ?_, fun t ht x hx p hb => ?_⟩
+        · rcases nb t ht x hx with h | h <;> rw [h] at hb <;> simp [Fl4SpecA64.epBlocked] at hb
+        · rcases nb t ht x hx with h | h <;> rw [h] at hb <;> cases hb
       j5 := h5
       j7 := h7
       sact := (w1_sactA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl rfl rfl

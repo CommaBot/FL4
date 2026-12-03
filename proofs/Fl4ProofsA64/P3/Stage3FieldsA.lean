@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.JointA
 import Fl4ProofsA64.P3.VsRelA
 import Fl4ProofsA64.P3.EpRelA
 import Fl4ProofsA64.P1.QueueVcTy
+import Fl4ProofsA64.P1.RunVcpu
 
 open Aeneas Aeneas.Std Result
 
@@ -191,6 +192,66 @@ theorem VcRunA.keepA {T V : Set U64} (h : VcRunA st T V s)
     (ht : ∀ t ∈ T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
     (hv : ∀ v ∈ V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) : VcRunA st T V s' :=
   ⟨fun t h1 => by rw [ht t h1]; exact h.tcb t h1, fun v h1 => by rw [hv v h1]; exact h.vcpu v h1⟩
+
+variable (st) in
+/-- **[J] TCB → VCPU symmetry** (record edit #4, Architect 20:21Z): a TCB's VCPU names it back (word `0`). -/
+def VcSym1A (T : Set U64) (s : S) : Prop :=
+  ∀ t ∈ T, L.mem s (wa t 3664#u64) ≠ 0#u64 → L.mem s (L.mem s (wa t 3664#u64)) = t
+
+variable (st) in
+/-- **[J] VCPU → TCB symmetry** (record edit #4): a VCPU's `RUN_CALLER` thread `c` has it as its `RUN_VCPU`. -/
+def VcSym2A (V : Set U64) (s : S) : Prop :=
+  ∀ v ∈ V, L.mem s (wa v 24#u64) ≠ 0#u64 → L.mem s (runVcpuA (L.mem s (wa v 24#u64))) = v
+
+theorem wa_zeroVcA (v : U64) : wa v 0#u64 = v := by
+  apply UScalar.eq_of_val_eq
+  simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]
+
+theorem VcSym1A.keepA {T V : Set U64} (h : VcSym1A st T s) (r : VcRunA st T V s)
+    (ht : ∀ t ∈ T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (hv : ∀ v ∈ V, L.mem s' v = L.mem s v) : VcSym1A st T s' := fun t h1 h0 => by
+  rw [ht t h1] at h0 ⊢
+  rcases r.tcb t h1 with e | e
+  · exact absurd e h0
+  · rw [hv _ e]; exact h t h1 h0
+
+theorem VcSym2A.keepA {T V : Set U64} (h : VcSym2A st V s) (r : VcRunA st T V s)
+    (hv : ∀ v ∈ V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64))
+    (hc : ∀ t ∈ T, L.mem s' (runVcpuA t) = L.mem s (runVcpuA t)) : VcSym2A st V s' := fun v h1 h0 => by
+  rw [hv v h1] at h0 ⊢
+  rcases r.vcpu v h1 with e | e
+  · exact absurd e h0
+  · rw [hc _ e]; exact h v h1 h0
+
+/-- **[J] blocked ⇒ queued** (record edit #4): a TCB of `T` blocked on an endpoint is in that endpoint's queue (and its
+block word names an endpoint of `E`); likewise for notifications (`N`). The converse of `EpStateRel` / `NtfnStateRel`'s
+queue membership. -/
+structure BlkQueuedA (T E N : Set U64) (m : U64 → U64) (σ : Fl4SpecA64.State Unit) : Prop where
+  ep : ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∀ e, Fl4SpecA64.epBlocked x.tcbState = some e →
+    m (Notif.tBlockA t) ∈ E ∧ ∃ y, σ.kheap e = some (.endpoint y) ∧ specPtr t ∈ y.epQueue
+  ntfn : ∀ t ∈ T, ∀ x, σ.kheap (specPtr t) = some (.tcb x) → ∀ p, x.tcbState = .blockedOnNotification p →
+    m (Notif.tBlockA t) ∈ N ∧
+      ∃ y q, σ.kheap p = some (.notification y) ∧ y.ntfnObj = .waitingNtfn q ∧ specPtr t ∈ q
+
+/-- `BlkQueuedA` across a step keeping the block words, the endpoint and notification objects and every TCB's state
+(or writing `Restart`). -/
+theorem BlkQueuedA.keepA {T E N : Set U64} {m m' : U64 → U64} {σ σ' : Fl4SpecA64.State Unit}
+    (h : BlkQueuedA T E N m σ) (hm : ∀ t ∈ T, m' (Notif.tBlockA t) = m (Notif.tBlockA t))
+    (ht : ∀ t ∈ T, ∀ x', σ'.kheap (specPtr t) = some (.tcb x') → x'.tcbState = .restart ∨
+      ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ x.tcbState = x'.tcbState)
+    (he : ∀ p y, σ.kheap p = some (.endpoint y) → σ'.kheap p = some (.endpoint y))
+    (hn : ∀ p y, σ.kheap p = some (.notification y) → σ'.kheap p = some (.notification y)) :
+    BlkQueuedA T E N m' σ' where
+  ep := fun t h1 x' hk e hb => by
+    rcases ht t h1 x' hk with r | ⟨x, hx, es⟩
+    · rw [r] at hb; simp [Fl4SpecA64.epBlocked] at hb
+    · obtain ⟨a, y, b, c⟩ := h.ep t h1 x hx e (es ▸ hb)
+      exact ⟨by rw [hm t h1]; exact a, y, he _ _ b, c⟩
+  ntfn := fun t h1 x' hk p hb => by
+    rcases ht t h1 x' hk with r | ⟨x, hx, es⟩
+    · rw [r] at hb; cases hb
+    · obtain ⟨a, y, q, b, c, d⟩ := h.ntfn t h1 x hx p (es.trans hb)
+      exact ⟨by rw [hm t h1]; exact a, y, q, hn _ _ b, c, d⟩
 
 end
 

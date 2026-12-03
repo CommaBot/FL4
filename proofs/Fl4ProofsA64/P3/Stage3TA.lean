@@ -126,6 +126,14 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   scNZ : ∀ c ∈ Z.C, c ≠ 0#u64
   /-- [J] (record edit #3) The VCPU binding words (`VcRunA`). -/
   vcRun : VcRunA st Z.T Z.V s
+  /-- [J] (record edit #4, Architect 20:21Z) P1's `RunVcpuInv`. -/
+  runVcpu : RunVcpuInv st Z.T s
+  /-- [J] (record edit #4) Every reply on an SC's stack is a blocked reply (weak `ValidReplies`). -/
+  vr : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s r
+  /-- [J] (record edit #4) No `OS` SC cap names the current core's idle SC (the SC half of `SysL.ci`). -/
+  ciSc : ∀ u ∈ OS, ∀ p b, capA st s u = .SchedContext p b → specPtr p ≠ m.idleScOf m.curCore
+  /-- [J] (record edit #4) No thread switch is pending (holds at hook boundaries). -/
+  noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u
   /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`): carried by the loop, not by
   `JStage3A`. -/
   sact : SActA σ
@@ -175,9 +183,85 @@ theorem JEntTA.vsLeafA (J : JEntTA st AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) :
   · exact ptHA_not_asW J.ent.heap J.ko J.ent.ksw J.ptH (Or.inr hp) hi
   · exact ptHA_not_asW J.ent.heap J.ko J.ent.ksw J.ptH (Or.inl hp) hi
 
+/-- The reply words from an SC's `reply` word along its stack are blocked replies. -/
+private theorem stackBlkA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s r := by
+  intro sc hc r hr
+  obtain ⟨x, k, hk, hrel⟩ := J.sr.scr.sc sc hc
+  obtain ⟨⟨y, k', hy, eq⟩, hm, -, hw⟩ := J.reply.stackRel sc hc
+  rw [hk] at hy; cases hy
+  have PE := J.iplaced.e
+  have head : ∀ r0 l, stack sc = r0 :: l → RBlk st s r0 := by
+    intro r0 l e
+    have he := hrel.reply
+    rw [← Sched.scReplyA_eqS, eq, e] at he
+    have hne : L.mem s (scReplyA sc) ≠ 0#u64 := fun h => by
+      rw [h, Sched.optRefS_zero] at he; cases he
+    rw [Sched.optRefS_ne hne] at he
+    have e0 : L.mem s (scReplyA sc) = r0 := (specPtr_inj (Option.some.inj he)).symm
+    have := J.sys.sysl.vr.screp sc (by rw [J.scs]; exact hc) hne
+    rwa [e0] at this
+  have all : ∀ i, ∀ hi : i < (stack sc).length, RBlk st s (stack sc)[i] := by
+    intro i
+    induction i with
+    | zero =>
+      intro hi
+      obtain ⟨r0, l, e⟩ : ∃ r0 l, stack sc = r0 :: l := by
+        revert hi
+        generalize stack sc = rs
+        intro hi
+        cases rs with
+        | nil => exact absurd hi (Nat.not_lt_zero _)
+        | cons r0 l => exact ⟨r0, l, rfl⟩
+      have h0 : (stack sc)[0] = r0 := by simp [e]
+      exact h0 ▸ head r0 l e
+    | succ i ih =>
+      intro hi
+      have hi' : i < (stack sc).length := Nat.lt_of_succ_lt hi
+      have hp := (hw i hi').1
+      have hq : (stack sc).getD (i + 1) 0#u64 = (stack sc)[i + 1] := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
+      rw [hq] at hp
+      have mR : (stack sc)[i + 1] ∈ Rp := hm _ (List.getElem_mem hi)
+      have rep := PE.rep _ mR
+      have mask : (stack sc)[i + 1] &&& ~~~1#u64 = (stack sc)[i + 1] :=
+        mask1_of_even (by have := rep.1; omega)
+      have ne0 : (stack sc)[i + 1] ≠ 0#u64 := fun e => rep.2.1 (by rw [e]; rfl)
+      have h := J.sys.sysl.vr.rprev (stack sc)[i] (J.utIpc.reply _ (hm _ (List.getElem_mem hi')))
+        (by rw [hp, mask]; exact ne0)
+      rwa [hp, mask] at h
+  obtain ⟨i, hi, e⟩ := List.getElem_of_mem hr
+  exact e ▸ all i hi
+
+/-- The SC half of `SysL.ci` at the current core's idle SC. -/
+private theorem ciScA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    ∀ u ∈ OS, ∀ p b, capA st s u = .SchedContext p b → specPtr p ≠ m.idleScOf m.curCore := by
+  intro u hu p b hc hp
+  obtain ⟨x, y, k, hx, hsc, -, -⟩ := J.sinv.idleSc
+  have hid : σ.idleThread = specPtr (L.idleW s) := J.sr.sch.idle
+  have htZ : L.idleW s ∈ Z.T := J.j.1.idleT _ J.sr.sch.cpuCs
+  obtain ⟨x', hx', hs⟩ := J.sr.sch.tcb _ htZ
+  rw [← hid, hx] at hx'
+  have ex := Fl4SpecA64.KernelObject.tcb.inj (Option.some.inj hx')
+  rw [← ex, hsc] at hs
+  have hw0 : L.mem s (scA (L.idleW s)) ≠ 0#u64 := fun h => by
+    rw [h] at hs; unfold optScA at hs; simp at hs
+  unfold optScA at hs
+  rw [if_neg hw0] at hs
+  have hC := J.sr.rest.scMem _ htZ hw0
+  have hI : specPtr (L.mem s (scA (L.idleW s))) = m.idleScOf m.curCore := by
+    by_contra hne
+    refine J.sr.sch.scOff _ hC hne ?_
+    have h2 := Option.some.inj hs
+    unfold scRenA at h2
+    rw [if_neg hne] at h2
+    exact h2.symm
+  have e : p = L.mem s (scA (L.idleW s)) := specPtr_inj (hp.trans hI.symm)
+  exact (J.sys.sysl.ci u hu).2.1 b (e ▸ hc)
+
 /-- `JStage3A` without `SysL`. -/
 theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (sact : SActA σ) :
+    (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) :
     JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m where
   ent := J.sys.ent
   j := J.j
@@ -238,13 +322,18 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   scCpu := J.scCpu
   scNZ := J.scNZ
   vcRun := J.vcRun
+  runVcpu := J.runVcpu
+  vr := stackBlkA J
+  ciSc := ciScA J
+  noSwitch := noSwitch
   sact := sact
   j5 := J.j5
   j7 := J.j7
 
 /-- `JStage3TA` with `SysL` back. -/
 theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (sysl : SysL st H Z.Cs OS ia ie s) :
+    (sysl : SysL st H Z.Cs OS ia ie s) (vcSym1 : VcSym1A st Z.T s) (vcSym2 : VcSym2A st Z.V s)
+    (blkQ : BlkQueuedA Z.T E N (L.mem s) σ) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m where
   sys := ⟨J.ent, sysl⟩
   j := J.j
@@ -305,8 +394,34 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   scCpu := J.scCpu
   scNZ := J.scNZ
   vcRun := J.vcRun
+  vcSym1 := vcSym1
+  runVcpu := J.runVcpu
+  vcSym2 := vcSym2
+  blkQ := blkQ
   j5 := J.j5
   j7 := J.j7
+
+/-- A stacked reply's `TCB` word: aligned, at the reply's address. -/
+theorem JStage3TA.rTcbValA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {r : U64} (hr : r ∈ Rp) : (Fl4ProofsA64.P1.rTcbA r).val = r.val ∧ Aligned (Fl4ProofsA64.P1.rTcbA r) := by
+  have rep := J.iplaced.e.rep r hr
+  have e : (Fl4ProofsA64.P1.rTcbA r).val = r.val := by
+    unfold Fl4ProofsA64.P1.rTcbA layout.reply.TCB
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]
+  exact ⟨e, by unfold Aligned; rw [e]; omega⟩
+
+/-- **`vr` across a step keeping the replies' `TCB` words and the TCBs' state words** (`ReplyInv.back`: a reply's
+caller is a TCB). -/
+theorem JStage3TA.vr_keepA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {s' : S} (hr : ∀ r ∈ Rp, L.mem s' (Fl4ProofsA64.P1.rTcbA r) = L.mem s (Fl4ProofsA64.P1.rTcbA r))
+    (hs : ∀ t ∈ Z.T, L.mem s' (stA t) = L.mem s (stA t)) : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r := by
+  intro sc hc r h
+  have mR : r ∈ Rp := (J.reply.stackRel sc hc).2.1 r h
+  have old := J.vr sc hc r h
+  have mt : L.mem s (Fl4ProofsA64.P1.rTcbA r) ∈ Z.T := by
+    rw [← J.tcbs]
+    exact (J.ent.bxi.2.2.1.2.1.back r (J.utIpc.reply r mR) old.tcb).2.1
+  exact ⟨by rw [hr r mR]; exact old.tcb, by rw [hr r mR, hs _ mt]; exact old.blk⟩
 
 theorem JStage3TA.vsLeafA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
     Aligned (L.ksb s) ∧ (∀ p ∈ Z.S1, ∀ i : U64, i.val < 512 → ¬ AsW (L.ksb s) (peAF p i)) ∧

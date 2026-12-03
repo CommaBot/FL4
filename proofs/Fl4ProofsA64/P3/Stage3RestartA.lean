@@ -46,6 +46,23 @@ theorem SIdleA.stUpdA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n :
       try rfl
     · simp only [stUpdA, setObjA, Function.update_of_ne e]
 
+/-- **`of_restartCurA`'s `hnvm` at a kernel entry** (no [J]): `SActA.f2` (the current thread is running, restarting,
+inactive or idle) and `EpStateRel`'s state code. -/
+theorem JStage3EntryA.curNotVmA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit}
+    {m : Fl4SpecA64.McState}
+    (J : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
+    L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := by
+  obtain ⟨x, hx, hs⟩ := J.sact.f2
+  have ct : σ.curThread = specPtr (L.curW s) := J.j.1.sch.curThread
+  have code := (J.ep.at_tcb J.sr.curT (ct ▸ hx)).st
+  intro e
+  rw [e] at code
+  have h8 : (sched.TS_RUNNING_VM : U64).val = 8 := by unfold sched.TS_RUNNING_VM; rfl
+  rw [h8] at code
+  rcases hs with h | h | h | h <;> rw [h] at code <;> exact absurd code (by decide)
+
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the caller's Restart write** (module docstring). -/
 theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -56,6 +73,7 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     {Rq Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s extra slot) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
+    (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (hcur : (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64 ∧
       L.mem s (scA (L.curW s)) ∈ Ac)
     (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
@@ -244,9 +262,35 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
   have bufAl : UtBufAlA Z.T (stUpdA σ σ.curThread x .restart) := fun t ht y hy => by
     obtain ⟨y0, q, hy0, rfl⟩ := kB _ y hy
     exact J.bufAl t ht y0 hy0
+  have rv0 : L.mem s (runVcpuA (L.curW s)) = 0#u64 := J.runVcpu.zero htZ hnvm
+  have rvw : ∀ u ∈ Z.T, L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) (runVcpuA u) = L.mem s (runVcpuA u) :=
+    fun u hu => tw u hu 3672#u64 (by simp) (by simp) (by simp)
+  have runVcpu : RunVcpuInv st Z.T (L.wr s (stA (L.curW s)) sched.TS_RESTART) := fun u hu h0 => by
+    rw [rvw u hu] at h0
+    have ne : u ≠ L.curW s := fun e => h0 (e ▸ rv0)
+    have hs : L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) (stA u) = L.mem s (stA u) := by
+      refine mem_wr_ne' sA (by rw [stA_eq]; exact field_aligned (J.sr.core.tcbs u hu) (by simp) (by simp)) ?_
+      intro e
+      have ev := congrArg UScalar.val e
+      rw [stA_eq, stA_eq, Notif.tfield_val hta (by decide : (3328#u64 : U64).val < 4096),
+        Notif.tfield_val (J.sr.core.tcbs u hu) (by decide : (3328#u64 : U64).val < 4096)] at ev
+      exact ne (UScalar.eq_of_val_eq (by omega))
+    rw [hs]
+    exact J.runVcpu u hu h0
+  have blkQ : BlkQueuedA Z.T E N (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART))
+      (stUpdA σ σ.curThread x .restart) :=
+    J.blkQ.keepA (fun u hu => tw u hu 3336#u64 (by simp) (by simp) (by simp))
+      (fun u _ x' h => by
+        by_cases e : specPtr u = σ.curThread
+        · left
+          rw [e] at h
+          simp [stUpdA, setObjA] at h
+          rw [← h]
+        · exact Or.inr ⟨x', by simpa [stUpdA, setObjA, Function.update_of_ne e] using h, rfl⟩)
+      (fun p y h => stUpd_keep hk h (fun _ e => by cases e)) (fun p y h => stUpd_keep hk h (fun _ e => by cases e))
   exact JStage3A.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
     J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
-    yieldRel (hinv n J.sinv) sidle j5 j7
+    yieldRel (hinv n J.sinv) sidle runVcpu blkQ j5 j7
 
 
 end

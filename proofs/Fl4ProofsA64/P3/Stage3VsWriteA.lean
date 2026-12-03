@@ -455,6 +455,16 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) (fun v hv =>
         keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))
+      vcSym1 := J.vcSym1.keepA J.vcRun (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) (fun v hv =>
+        keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
+      runVcpu := J.runVcpu.keep (fun y hy => by rw [stA_eq]; exact tw y hy 3328#u64 (by simp) (by simp))
+        (fun y hy => tw y hy 3672#u64 (by simp) (by simp))
+      vcSym2 := J.vcSym2.keepA J.vcRun (fun v hv =>
+        keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))
+        (fun t ht => tw t ht 3672#u64 (by simp) (by simp))
+      blkQ := J.blkQ.keepA (fun t ht => tw t ht 3336#u64 (by simp) (by simp))
+        (fun t _ x' h => Or.inr ⟨x', bT _ x' h, rfl⟩)
+        (fun p y h => HS.keep h (fun _ e => by cases e)) (fun p y h => HS.keep h (fun _ e => by cases e))
       finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
         (fun q x h => ⟨x, bT q x h⟩)
       idleAll := J.idleAll.keepA

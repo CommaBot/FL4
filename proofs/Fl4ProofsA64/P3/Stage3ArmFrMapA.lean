@@ -41,7 +41,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (K : ArchKeepsA ar AR)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     {fp asid0 va0 rt : U64} {sz : capability.FrameSize} {dev mp : Bool}
     (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp sz rt dev mp false asid0 va0)
@@ -88,7 +88,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     R2, hJ2, hFr2, hva, hp, hreach, hi, hk1, hk3', hwr, ⟨pa, sm, att, rg, hpte⟩, hA, hks3, hcpu3, hm3, ⟨t', hσp⟩, hms,
     hperf, VR, HS2⟩ := hSh
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
-    RS.sym RS.run RS.cur RS.vs RS.vc
+    RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   obtain rfl : x' = x := by
     rw [hk] at hk'
     injection hk' with h

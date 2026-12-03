@@ -34,7 +34,7 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt va : U64) (sz : capability.FrameSize) (dev isEpt : Bool)
     (hcap : capA st s (cslotAddrA cte) = .Frame fp sz rt dev true isEpt 0#u64 va)
     {D : S → Prop} {Pf : Fl4SpecA64.Tcb → Fl4SpecA64.State Unit → Prop}
@@ -60,7 +60,7 @@ theorem JStage3A.frameClearZA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
   have hx : cslotAddrA cte ∈ OS := RS.sub _ (hab.isSlot J.j.1.place)
   have hO : OSOK H.tcbs H.omega H.frame OS := J.sys.ent.os
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
-    RS.sym RS.run RS.cur RS.vs RS.vc
+    RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have c1 : capA st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA cte) =
       .Frame fp sz rt dev true isEpt 0#u64 va := (hOS1.capA hx).trans hcap
   obtain ⟨c', hg, hP0, hceq⟩ := StateRelA.getAbsA J1.j.1.st hab
@@ -176,7 +176,7 @@ theorem JStage3A.frameUnmapZA
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (length buf : U64) (call : Bool)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (length buf : U64) (call : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt va : U64) (sz : capability.FrameSize) (dev : Bool)
     (hcap : capA st s (cslotAddrA cte) = .Frame fp sz rt dev true false 0#u64 va)
@@ -197,7 +197,7 @@ theorem JStage3A.frameUnmapZA
           (some (BitVec.ofNat 16 (0#u64 : U64).val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
   have e0 : (0#u64 : U64).val = 0 := rfl
-  obtain ⟨x, s3, σ3, hk, hset, hD, hP, J3⟩ := JStage3A.frameClearZA (ar := ar) (nA := nA) J RS cte hab fp rt va sz dev
+  obtain ⟨x, s3, σ3, hk, hset, hD, hP, J3⟩ := JStage3A.frameClearZA (ar := ar) (nA := nA) J RS hnvm cte hab fp rt va sz dev
     false hcap
     (D := fun s3 => vspace.decode_frame st ar s a fl4_abi.label.ARMPageUnmap length (cslotAddrA cte)
       (.Frame fp sz rt dev true false 0#u64 va) call buf ex = ok (core.result.Result.Ok (), s3, a))
@@ -222,7 +222,7 @@ theorem JStage3A.frameUnmapS2ZA
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
     {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (length buf : U64) (call : Bool)
+    (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s) (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (length buf : U64) (call : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (cte : Fl4SpecA64.CslotPtr) (hab : AbsSlotA Z.th cte)
     (fp rt va : U64) (sz : capability.FrameSize) (dev : Bool)
     (hcap : capA st s (cslotAddrA cte) = .Frame fp sz rt dev true true 0#u64 va)
@@ -243,7 +243,7 @@ theorem JStage3A.frameUnmapS2ZA
           (some (BitVec.ofNat 16 (0#u64 : U64).val, va.bv)))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s3 a σ3 m := by
   have e0 : (0#u64 : U64).val = 0 := rfl
-  obtain ⟨x, s3, σ3, hk, hset, hD, hP, J3⟩ := JStage3A.frameClearZA (ar := ar) (nA := nA) J RS cte hab fp rt va sz dev
+  obtain ⟨x, s3, σ3, hk, hset, hD, hP, J3⟩ := JStage3A.frameClearZA (ar := ar) (nA := nA) J RS hnvm cte hab fp rt va sz dev
     true hcap
     (D := fun s3 => vspace.decode_frame st ar s a fl4_abi.label.ARMPageUnmap length (cslotAddrA cte)
       (.Frame fp sz rt dev true true 0#u64 va) call buf ex = ok (core.result.Result.Ok (), s3, a))

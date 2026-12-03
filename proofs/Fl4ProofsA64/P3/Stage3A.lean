@@ -306,6 +306,14 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   scNZ : ∀ c ∈ Z.C, c ≠ 0#u64
   /-- [J] (record edit #3) The VCPU binding words (`VcRunA`). -/
   vcRun : VcRunA st Z.T Z.V s
+  /-- [J] (record edit #4, Architect 20:21Z) TCB → VCPU symmetry (`VcSym1A`). -/
+  vcSym1 : VcSym1A st Z.T s
+  /-- [J] (record edit #4) P1's `RunVcpuInv`: a thread running a VCPU is in `TS_RUNNING_VM`. -/
+  runVcpu : RunVcpuInv st Z.T s
+  /-- [J] (record edit #4) VCPU → TCB symmetry (`VcSym2A`). -/
+  vcSym2 : VcSym2A st Z.V s
+  /-- [J] (record edit #4) Blocked ⇒ queued, endpoints and notifications (`BlkQueuedA`). -/
+  blkQ : BlkQueuedA Z.T E N (L.mem s) σ
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

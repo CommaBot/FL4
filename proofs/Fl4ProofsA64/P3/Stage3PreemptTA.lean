@@ -692,6 +692,26 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
   have j7 : J7 Z H OS (L.wr s wu v) σ m :=
     J7PpKA.keep (st := st) _ _ _ _ _ σ σ _ J.j7 kb osk (J.pp_vsrA wS)
   refine ⟨?_, osk⟩
+  have tK : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → L.mem (L.wr s wu v) (wa t K) = L.mem s (wa t K) := by
+    intro t ht K h1 h2
+    have hta := J.sr.core.tcbs t ht
+    refine memk _ (tAl t ht K h1 h2) (fun e => ?_)
+    have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
+    have ev : (wa t K).val = t.val + K.val := by
+      have f := hta.fits
+      rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
+    rw [e, wv] at ev
+    rcases (C.om wu hΩ).2.1 t htH with g | g <;> omega
+  have runVcpu : RunVcpuInv st Z.T (L.wr s wu v) := J.runVcpu.keep
+    (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
+    (fun t ht => tK t ht 3672#u64 (by simp) (by simp))
+  have vr' : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st (L.wr s wu v) r := J.vr_keepA
+    (fun r hr => by
+      obtain ⟨e, al⟩ := J.rTcbValA hr
+      have rep := J.iplaced.e.rep r hr
+      exact memk _ al (offK r .reply (J.utIpc.reply r hr) (fun _ h => by cases h) _ (by omega)
+        (by simp only [HKind.bits]; omega)))
+    (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
   exact JStage3TA.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS
     (SpecSchedA.refl σ) (SSzA.refl σ) rfl J.j.1.ar (fun _ _ => rfl) J.bufAl
     (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
@@ -699,7 +719,7 @@ theorem JStage3TA.workUnitsA [J7PpA st J7] [J7PpKA st J7]
     (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
     (utFr_bufCoverA hw hW H2 J.bufCover sbAl) J.idleNoFault
     (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
-    (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv J.sidle J.sact j5 j7
+    (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv J.sidle runVcpu vr' J.noSwitch J.sact j5 j7
 
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
@@ -913,11 +933,21 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     refine offW _ hal (fun h => ?_)
     have g := inKs _ h
     omega
+  have runVcpu : RunVcpuInv st Z.T s' := J.runVcpu.keep
+    (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
+    (fun t ht => tK t ht 3672#u64 (by simp) (by simp))
+  have vr' : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r := J.vr_keepA
+    (fun r hr => by
+      obtain ⟨e, al⟩ := J.rTcbValA hr
+      exact offW _ al (offObj _ (pp_objA J (Or.inl (Or.inr (Or.inl ⟨r, hr, e⟩))))))
+    (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
+  have noSwitch : ∀ u, τ.schedulerAction ≠ .switchThread u := fun u => by rw [eτ']; exact J.noSwitch u
   have J2 : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' τ m :=
     JStage3TA.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS HS SSz um har
       (fun _ _ => rfl) (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy))
       (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
       E1.sched scCov ep ntfn reply bufCover idle E1.mcp E1.links sinv (J.sidle.congr kh SSm.idle)
+      runVcpu vr' noSwitch
       (J.sact.congr kh (by rw [eτ']; rfl) SSm.cur SSm.idle) (pp_j5A J osk kb hirqW τ)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ τ _ J.j7 kb osk (J.pp_vsrA wS))
   exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl⟩
@@ -973,7 +1003,7 @@ theorem JStage3TA.machineA [J7PpA st J7] [J7PpKA st J7]
       (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
       (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
       (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2])))
-      (J.sidle.congr kh (by rw [e2])) (J.sact.congr kh (by rw [e2]) (by rw [e2]) (by rw [e2])) (by rw [e2]; exact J.j5)
+      (J.sidle.congr kh (by rw [e2])) J.runVcpu J.vr (fun u => by rw [e2]; exact J.noSwitch u) (J.sact.congr kh (by rw [e2]) (by rw [e2]) (by rw [e2])) (by rw [e2]; exact J.j5)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ σ2 _ J.j7 rfl (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) (fun _ _ _ _ _ => rfl))
 
 /-- The spec's current SC is the relation's name of FL4's, a related SC. -/
