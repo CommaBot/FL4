@@ -4,7 +4,7 @@ P3 (aarch64, A64-P3 Untyped, full-record post, part A): **one `cdt.insert_new_ca
 
 * **`cdt.insert_new_cap.fbb`**: every `OS` slot but `dest` keeps its first-badged bit, and `dest`'s is set (the
   sibling of P1's `cdt.insert_new_cap.rvb`).
-* **`utJ5_insA`**: the insert's writes as P1's `FreshChildCtxA`, hence `MdbInvA` at the ghost
+* **`utJ5_insA`**: the insert's writes as `UtFreshCtxA` (`P3/UtJ5CtxA`), hence `MdbInvA` at the ghost
   `insG src dest G` / `update par dest src`. The facts about the new cap against the old tree (`hsr_left`,
   `hdest_after`, `hdest_ca`, the class facts) are hypotheses, discharged along the loop.
 
@@ -13,7 +13,7 @@ P3 (aarch64, A64-P3 Untyped, full-record post, part A): **one `cdt.insert_new_ca
 
 No named premise. New theorems only.
 -/
-import Fl4ProofsA64.P1.MdbInvInsA
+import Fl4ProofsA64.P3.UtJ5CtxA
 import Fl4ProofsA64.P1.MdbTreeL
 import Fl4ProofsA64.P1.MdbTreeK
 import Fl4ProofsA64.P1.MdbIrqInvA
@@ -97,7 +97,8 @@ theorem utJ5_insA {OS : Set U64} (hO : OSOK T Ω Sg OS) {G : List (List U64)} {p
     {src dest : U64} {nc : capability.Cap} (hsrc : src ∈ G.flatten) (hd : dest ∈ OS) (hd0 : capA st s dest = .Null)
     (hdc : obj.sext48 dest = ok dest) (hw : CapRt.EncWf nc)
     (hsrc_rev : revA st s src = true) (hsrc_nb : isBadgedA (capA st s src) = false)
-    (hc_nb : isBadgedA nc = false) (hc_self : isZbA nc = false → sraA nc nc = true)
+    (hc_bdg : isBadgedA nc = true → NxA st s src ≠ 0#u64 → sraA nc (capA st s (NxA st s src)) = false)
+    (hc_self : isZbA nc = false → sraA nc nc = true)
     (hc_in_src : sraA (capA st s src) nc = true)
     (hsr_left : ∀ a ∈ G.flatten, sraA (capA st s a) nc = srMA st s a src)
     (hanc_nb : ∀ a ∈ G.flatten, Mdb.Desc par src a → isBadgedA (capA st s a) = false)
@@ -120,9 +121,9 @@ theorem utJ5_insA {OS : Set U64} (hO : OSOK T Ω Sg OS) {G : List (List U64)} {p
   have revK : ∀ a ∈ G.flatten, revA st s' a = revA st s a := fun a ha => by
     unfold revA
     rw [show (281474976710656#u64 : U64) = RVB from rfl, rk a (inOS a ha) (old a ha)]
-  have C : FreshChildCtxA st OS G par s s' src dest nc (capA st s src) true true :=
+  have C : UtFreshCtxA st OS G par s s' src dest nc (capA st s src) true true :=
     { hM := hM, hOk := hT, hI := hI, hsrc := hsrc, hdest := dG, hsrc_rev := hsrc_rev, hsrc_nb := hsrc_nb
-      hsh1 := rfl, hbd1 := rfl, hc_nb := hc_nb, hc_ut := fun _ => rfl, hc_self := hc_self
+      hsh1 := rfl, hbd1 := rfl, hc_bdg := hc_bdg, hc_ut := fun _ => rfl, hc_self := hc_self
       hc_in_src := hc_in_src, hsr_left := hsr_left, hanc_nb := hanc_nb, hdest_after := hdest_after
       hdest_ca := hdest_ca s' (fun a ha => ⟨capK a ha, revK a ha⟩) ed
       hnext := fun a ha => by
