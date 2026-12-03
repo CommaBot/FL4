@@ -119,7 +119,7 @@ def S1aAssignRawStage1 (tag root : U64) (Kt : Set U64) (p : U64) : Prop :=
   (tag = 0#u64 ∧ p = root) ∨
     (tag = 2#u64 ∧ (p = root ∨ p = wa root 4096#u64 ∨ p ∈ Kt))
 
-private theorem S1aAssignWrite.nativeNoEdge
+theorem S1aAssignWrite.nativeNoEdge
     (ev : S1aAssignWrite st OS Pt Pp s q pool x root tag asid index off)
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (heap : HeapOK H) (tg : tag = 0#u64)
     {o : U64} (width : o.val < 4096) (al : o.val % 8 = 0)
@@ -192,7 +192,7 @@ theorem S1aAssignWrite.rawStage1
         simpa only [s1aAssignLv, tg, show (2#u64 : U64) ≠ 0#u64 by decide, ite_false] using level
       exact Or.inr (Or.inr ⟨tg, Or.inr (Or.inr (h.kernelClosed p kernel depth o width al edge))⟩)
 
-private theorem S1aAssignWrite.stage1RootTyping
+theorem S1aAssignWrite.stage1RootTyping
     (ev : S1aAssignWrite st OS Pt Pp s q pool x root tag asid index off)
     (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (heap : HeapOK H) (kinds : KindA st OS s)
     {p o : U64} (live : p ∈ PoolSet st Pp s) (width : o.val < 4096) (al : o.val % 8 = 0)
