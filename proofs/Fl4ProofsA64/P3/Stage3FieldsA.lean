@@ -65,6 +65,19 @@ structure IpcHeapCovA (H : Heap) (N E Rp : Set U64) : Prop where
   ep : ∀ p, H p = some .ep → p ∈ E
   reply : ∀ p, H p = some .reply → p ∈ Rp
 
+/-- **The heap object a pointing cap names**: an Endpoint, Notification, Reply or SchedContext cap points at a heap
+object of that kind (Thread: `CapValidA`; IrqHandler: `HandlersActiveA`; Vcpu: J7's `S1aArmCol.vh`). -/
+def CapKindA (H : Heap) (c : capability.Cap) : Prop :=
+  (∀ p b x y z w, c = .Endpoint p b x y z w → H p = some .ep) ∧
+  (∀ p b x y, c = .Notification p b x y → H p = some .ntfn) ∧
+  (∀ p g, c = .Reply p g → H p = some .reply) ∧
+  (∀ p sz, c = .SchedContext p sz → H p = some (.sc sz.val))
+
+variable (st) in
+/-- **[J] cap typing** (Architect 17:31Z): every `OS` cap satisfies `CapKindA`. -/
+def CapTyA (H : Heap) (OS : Set U64) (s : S) : Prop :=
+  ∀ u ∈ OS, CapKindA H (capA st s u)
+
 variable (st) in
 /-- **[J] N2** (module docstring). -/
 def ZombieTcbNoVcpuA (OS : Set U64) (s : S) : Prop :=
@@ -159,6 +172,10 @@ theorem BufOffA.keepA {Z Z' : XSetsA} {Bf : Set (U64 × Fl4SpecA64.Word)} (hk : 
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))))
   · rw [capE u hu] at hp
     exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
+
+/-- `CapTyA` across a step keeping every `OS` cap. -/
+theorem CapTyA.keepA {H : Heap} (h : CapTyA st H OS s) (e : ∀ u ∈ OS, capA st s' u = capA st s u) :
+    CapTyA st H OS s' := fun u hu => by rw [e u hu]; exact h u hu
 
 end
 

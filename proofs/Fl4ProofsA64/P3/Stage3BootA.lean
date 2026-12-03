@@ -247,6 +247,38 @@ private theorem w1CapA_capOfA (nc i : Nat) : W1CapA (capOf nc i) := by
   · exact fun r => by have := r.2.1; simp [isUtA] at this
   · exact w1CapA_nullA
 
+/-- A cap of none of the four pointing kinds satisfies `CapKindA`. -/
+private theorem capKind_otherA {H : Heap} {c : capability.Cap} (h1 : ∀ p b x y z w, c ≠ .Endpoint p b x y z w)
+    (h2 : ∀ p b x y, c ≠ .Notification p b x y) (h3 : ∀ p g, c ≠ .Reply p g)
+    (h4 : ∀ p sz, c ≠ .SchedContext p sz) : CapKindA H c :=
+  ⟨fun p b x y z w e => absurd e (h1 p b x y z w), fun p b x y e => absurd e (h2 p b x y),
+    fun p g e => absurd e (h3 p g), fun p sz e => absurd e (h4 p sz)⟩
+
+/-- Every root-CNode cap of `w1` has its heap object (`CapKindA`; the one pointing cap is the root SC). -/
+private theorem w1_capKindA_capOfA (kb ib : U64) (nc i : Nat) : CapKindA (w1H kb ib nc) (capOf nc i) := by
+  have o : ∀ c : capability.Cap, (∀ p b x y z w, c ≠ .Endpoint p b x y z w) → (∀ p b x y, c ≠ .Notification p b x y) →
+      (∀ p g, c ≠ .Reply p g) → (∀ p sz, c ≠ .SchedContext p sz) → CapKindA (w1H kb ib nc) c :=
+    fun _ => capKind_otherA
+  have sc : CapKindA (w1H kb ib nc) (.SchedContext (bwv SCb) 7#u64) :=
+    ⟨fun _ _ _ _ _ _ e => (by cases e), fun _ _ _ _ e => (by cases e), fun _ _ e => (by cases e),
+      fun p sz e => by injection e with e1 e2; subst e1 e2; exact w1H_sc⟩
+  unfold capOf
+  by_cases h1 : i < 16
+  · rw [slotC_lo h1]
+    interval_cases i
+    all_goals dsimp only [fixC]
+    all_goals norm_num only [if_true, if_false]
+    all_goals first
+      | exact sc
+      | (refine o _ ?_ ?_ ?_ ?_ <;> intros <;> simp [frC])
+  by_cases h2 : i < 16 + nc
+  · rw [slotC_sch (by omega) h2]
+    refine o _ ?_ ?_ ?_ ?_ <;> intros <;> simp
+  rw [slotC_hi (by omega)]
+  generalize i - (16 + nc) = k
+  unfold tailC
+  split_ifs <;> refine o _ ?_ ?_ ?_ ?_ <;> intros <;> simp [frC]
+
 private theorem w1CapA_frPtrA {c : capability.Cap} (W : W1CapA c) (f : isFrA c = true) : W1FrPtrA (ptrA c).val := by
   cases c <;> try (simp [isFrA] at f; done)
   rename_i q sz r dev m ept a v
@@ -279,6 +311,21 @@ private theorem w1CapA_osA (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ w1OS kb
   · exact w1CapA_capOfA _ _
   · exact ⟨rfl, by rw [vIP]; unfold W1FrPtrA; norm_num⟩
   · exact w1CapA_nullA
+
+/-- `CapTyA` at `w1`. -/
+private theorem w1_capTyA (P : BootLay1 kb ib nc) :
+    CapTyA bst (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) := fun u hu => by
+  have n : CapKindA (w1H kb ib nc) .Null :=
+    capKind_otherA (fun _ _ _ _ _ _ h => (by cases h)) (fun _ _ _ _ h => (by cases h)) (fun _ _ h => (by cases h))
+      (fun _ _ h => (by cases h))
+  rcases w1_capS P hu with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨i, -, -, -, h⟩ <;> rw [h]
+  · exact n
+  · exact w1_capKindA_capOfA _ _ _ _
+  · exact w1_capKindA_capOfA _ _ _ _
+  · exact w1_capKindA_capOfA _ _ _ _
+  · exact capKind_otherA (fun _ _ _ _ _ _ h => (by cases h)) (fun _ _ _ _ h => (by cases h)) (fun _ _ h => (by cases h))
+      (fun _ _ h => (by cases h))
+  · exact n
 
 private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
     BufOffA bst (w1ZA kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) w1BfA := by
@@ -445,6 +492,10 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h),
         fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h)⟩
       sidle := boot_sidleA hL hK
+      capTy := fun u hu => by
+        rw [nul u hu]
+        exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
+          fun _ _ h => (by cases h)⟩
       j5 := h5
       j7 := h7
       sact := boot_sactA hL hK
@@ -639,6 +690,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         exact ⟨fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim,
           fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim⟩
       sidle := (w1_sidleA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl
+      capTy := w1_capTyA P
       j5 := h5
       j7 := h7
       sact := (w1_sactA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl rfl rfl

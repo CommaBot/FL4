@@ -74,6 +74,17 @@ theorem MapAlikeA.fwd_eq (h : MapAlikeA d c) {e : capability.Cap} (he : StableCa
   | refl => exact hc
   | _ => subst hc; exact he.elim
 
+/-- `CapTyA` across in-place cap writes: the four pointing kinds are untouched. -/
+theorem CapKindA.mapA {H : Heap} (h : MapAlikeA d c) (k : CapKindA H c) : CapKindA H d :=
+  ⟨fun p b x y z w e => k.1 p b x y z w (h.back_eq (e := .Endpoint p b x y z w) trivial e),
+    fun p b x y e => k.2.1 p b x y (h.back_eq (e := .Notification p b x y) trivial e),
+    fun p g e => k.2.2.1 p g (h.back_eq (e := .Reply p g) trivial e),
+    fun p sz e => k.2.2.2 p sz (h.back_eq (e := .SchedContext p sz) trivial e)⟩
+
+theorem CapTyA.mapA {S : Type} {st : machine.Store S} [LawfulStore st] {H : Heap} {OS : Set U64} {s s' : S}
+    (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (h : CapTyA st H OS s) : CapTyA st H OS s' :=
+  fun u hu => CapKindA.mapA (hM u hu) (h u hu)
+
 theorem MapAlikeA.frame_back (h : MapAlikeA d c) {p : U64} {sz : capability.FrameSize} {r : U64} {dv m e : Bool}
     {a v : U64} (hd : d = .Frame p sz r dv m e a v) : ∃ m0 e0 a0 v0, c = .Frame p sz r dv m0 e0 a0 v0 := by
   cases h with

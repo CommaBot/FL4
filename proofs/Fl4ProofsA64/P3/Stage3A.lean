@@ -298,6 +298,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   devUtOff : DevUtOffA st Z H OS ia ie s
   /-- [J] (F3–F6, Architect 15:06Z) The idle objects of all cores (`SIdleA`). -/
   sidle : SIdleA σ m n
+  /-- [J] (Architect 17:31Z) The `OS` caps' heap kinds (`CapTyA`). -/
+  capTy : CapTyA st H OS s
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

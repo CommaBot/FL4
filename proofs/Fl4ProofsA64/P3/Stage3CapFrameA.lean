@@ -289,6 +289,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (DevUtOffA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs w.1 (fun _ _ h => h)
       rfl J.devUtOff)
     (J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci)
+    (CapTyA.mapA hMs J.capTy)
     j5 ar.j7
 
 end

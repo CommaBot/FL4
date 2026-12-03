@@ -624,6 +624,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       zombieBnd := J.zombieBnd.keepA capE
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
       sidle := sidle
+      capTy := J.capTy.keepA capE
       j5 := j5
       j7 := j7 }
 

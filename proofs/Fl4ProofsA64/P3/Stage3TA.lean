@@ -118,6 +118,8 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   devUtOff : DevUtOffA st Z H OS ia ie s
   /-- [J] (F3–F6, Architect 15:06Z) The idle objects of all cores (`SIdleA`). -/
   sidle : SIdleA σ m n
+  /-- [J] (Architect 17:31Z) The `OS` caps' heap kinds (`CapTyA`). -/
+  capTy : CapTyA st H OS s
   /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`): carried by the loop, not by
   `JStage3A`. -/
   sact : SActA σ
@@ -226,6 +228,7 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   zombieBnd := J.zombieBnd
   devUtOff := J.devUtOff
   sidle := J.sidle
+  capTy := J.capTy
   sact := sact
   j5 := J.j5
   j7 := J.j7
@@ -289,6 +292,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   zombieBnd := J.zombieBnd
   devUtOff := J.devUtOff
   sidle := J.sidle
+  capTy := J.capTy
   j5 := J.j5
   j7 := J.j7
 

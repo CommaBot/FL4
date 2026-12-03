@@ -288,6 +288,7 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (UtZombieA.mapA hMs' J.zombieBnd)
     (DevUtOffA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' wT.1 (fun _ _ h => h) rfl J.devUtOff)
     ((J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci).vsA F.HS)
+    (CapTyA.mapA hMs' J.capTy)
     j5 F.j7
   exact ⟨s2, σ2, s', a', σ', hw, P, hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin⟩
 
