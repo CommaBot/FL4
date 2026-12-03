@@ -442,4 +442,82 @@ theorem maybe_return_sched_context.dmd (p : U64) {s : S} (n t : U64) (h : BK s) 
     · obtain ⟨hn, hntc, -⟩ := hX.2.2.bound t ht h0'
       exact Or.inr (Or.inr (LiveQ.sc hn (Or.inl (by rw [hntc]; exact ne0_of_heap h0 ht))))
 
+set_option maxHeartbeats 16000000 in
+/-- **The notification wait** (`receive_signal`'s blocking branch up to `ntfn_append`; QueueBlock's `ntfn_block`)
+**is a `DMD n` step** to a `BlkOK` state (MdbSendQ's `send_block.sysS` route: `SBW.frameN`, `SndT.dmdE`). -/
+theorem ntfn_wait.dmd {s : S} (t n : U64) (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s)
+    (VR : ValidReplies st H s) (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
+    (hH : H n = some .ntfn) (hst0 : L.epState s n = 0#u64 ∨ L.epState s n = 1#u64) :
+    (do
+      let s1 ← obj.Tcb.set_state st t s sched.TS_BLOCKED_ON_NTFN
+      let s2 ← obj.Tcb.set_block_obj st t s1 n
+      let s3 ← sched.schedule_tcb st s2 t
+      notification.ntfn_append st s3 n t) ⦃ s4 => DMD st H Cs n s s4 ∧ (BK s4) ∧
+        L.mem s4 (stA t) = sched.TS_BLOCKED_ON_NTFN ∧ L.idleW s4 = L.idleW s ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have C := LvC.of_blk h
+  have ht := hc.mem
+  have hta := q.tcbs t ht
+  have hN := q.nodes _ q.cur
+  obtain ⟨E, EQ, hEW⟩ := q.eps
+  have heE : n ∈ E := (hEW.2.2.2.2.2.2.2.1 n).2 (Or.inr hH)
+  obtain ⟨hE, -, hq⟩ := hEW.1 n heE
+  have hn : t ∉ EQ n := fun hm => hc.nb (hEW.2.2.2.1 n heE t hm).2.2
+  have hW : ∀ w ∈ t :: EQ n, w ∈ H.tcbs := fun w hw => by
+    rcases List.mem_cons.1 hw with rfl | hw
+    · exact ht
+    · exact hq.mem w hw
+  step with obj.Tcb.set_state.spec as ⟨s1, e1⟩
+  step with obj.Tcb.set_block_obj.wr as ⟨s2, e2⟩
+  have h1 : SchedQueuesInvX st H.tcbs Cs H.omega H {y | y ∈ (∅ : Set U64) ∨ y = t} s1 Q R := by
+    rw [e1]; exact blk_set_state q hc
+  have h2 : SchedQueuesInvX st H.tcbs Cs H.omega H {y | y ∈ (∅ : Set U64) ∨ y = t} s2 Q R := by
+    rw [e2]; exact inv_wr_fieldX (K := 3336#u64) h1 ht (Or.inr rfl) (by simp) (by simp) (by simp)
+  rw [stA_eq] at e1
+  have w2 : WritesIn st s s2 (BlkFoot st s t 0#u64) := by
+    rw [e2, e1]; exact blk_wr_field hta (blk_wr_field (K := 3328#u64) hta (WritesIn.refl _ _) (by simp)) (by simp)
+  have v2 : L.mem s2 (stA t) = sched.TS_BLOCKED_ON_NTFN := by
+    rw [e2, fld_wr_ne' hta (blockA_eq t) (stA_eq t) (by simp) (by simp) (by simp) (by simp) (by simp), e1, stA_eq]
+    exact L.mem_wr_same (field_aligned hta (by simp) (by simp))
+  have b2 : L.mem s2 (blockA t) = n := by
+    rw [e2]; exact L.mem_wr_same (field_aligned hta (by simp) (by simp))
+  have a2 : L.actionW s2 = L.actionW s := by
+    rw [e2, act_wr_field (h1.nodes _ h1.cur) ht hta (blockA_eq t) (by simp) (by simp),
+      e1, act_wr_field hN ht hta rfl (by simp) (by simp)]
+  have hbl : Blocked sched.TS_BLOCKED_ON_NTFN := Or.inr (Or.inr rfl)
+  refine WP.spec_bind (sched.schedule_tcb.blk s2 t h2 (by rw [v2]; exact blocked_not_runnable hbl)) ?_
+  rintro s3 ⟨h3, e3, hc3⟩
+  obtain ⟨w3, a3, v3, b3, -, -⟩ := blk_sched h2 ht w2 a2 e3
+  rw [v2] at v3; rw [b2] at b3
+  obtain ⟨-, -, r3, -, r6⟩ := ts_vals
+  obtain ⟨kf, -, -, ke⟩ := blkfoot_keep q hEW ht (fun h0 => absurd rfl h0) w3
+  have hqe : L.epQ s3 n = L.epQ s n := by simp only [LawfulStore.epQ, (ke n heE).1, (ke n heE).2]
+  have hq3 : QueueRel (L.mem s3) H.tcbs .Ep (L.epQ s3 n) (EQ n) :=
+    ⟨hq.nodup, hq.mem, by rw [hqe]; exact hq.head, by rw [hqe]; exact hq.last, hq.seg.congr fun y hy =>
+      ⟨kf y (hq.mem y hy) (prevOff .Ep) (by simp [prevOff]) (by simp [prevOff]) (fun _ => by simp [prevOff]),
+       kf y (hq.mem y hy) (nextOff .Ep) (by simp [nextOff]) (by simp [nextOff]) (fun _ => by simp [nextOff])⟩⟩
+  refine WP.spec_mono (WP.spec_and (blk_tail (f := notification.ntfn_append st s3 n t) (r0 := 0#u64)
+    (hidl := hc.ni) q hB hX hS hSg ht
+    (Or.inr (Or.inr ⟨rfl, hH, rfl⟩)) hst0 h3 w3 a3 v3 b3 (fun h0 => absurd rfl h0)
+    (fun h1 => absurd (v3.symm.trans h1) (by rw [r3, r6]; decide)) hc.old (fun h0 => absurd rfl h0) hc.ac
+    (fun xs hE' hq' hn' => WP.spec_mono (WP.spec_and
+      (notification.ntfn_append.rel s3 n t xs h3.tcbs hE' hq' ht hn')
+      (notification.ntfn_append.foot s3 n t xs h3.tcbs hE' hq' ht hn'))
+      fun s4 hh => ⟨hh.1.1, by rw [hh.1.2, ntfn_wait_val], hh.2⟩))
+    (notification.ntfn_append.foot s3 n t (EQ n) q.tcbs hE hq3 ht hn)) ?_
+  rintro s4 ⟨⟨h4, hB4, hX4, hS4, hSg4, ea4, ec4, v4, ei4⟩, w'⟩
+  have w : WritesIn st s s4 (SBW st s t n (t :: EQ n)) := (w3.trans w').mono fun b hb => hb.elim Or.inl Or.inr
+  obtain ⟨g, kE⟩ := SBW.frameN q C ht hW (Or.inr hH) w
+  have f := SBW.kw8N q ht hW (Or.inr hH) w
+  have VR' : ValidReplies st H s4 := ValidReplies.lv VR hX.2.1 g (fun _ _ e => (e : False).elim) (fun _ _ e => e)
+    (BorK.of_eq t hc.nrp fun z hz hzt => by
+      rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun e => hzt e.1)
+  have T : SndT st H Cs (fun q => q = t) s s4 := SndT.ofLv h Y g (fun _ _ hk => ⟨hk.2, hk.1⟩) (fun _ _ e => e)
+    (fun _ _ e => e) (fun _ _ e => (e : False).elim) f VR'
+  have d : DMD st H Cs n s s4 := SndT.dmdE h h0 Y T
+    (fun q hq => Or.inr (Or.inr (by rw [hq]; exact LiveQ.tcb ht (Or.inl hrun))))
+    (fun e' he' hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE e' (Or.inl he') hne] at hs)
+    (fun m hm hne hs => by unfold LawfulStore.epState at hs ⊢; rwa [kE m (Or.inr hm) hne] at hs)
+  exact ⟨d, ⟨⟨Q, R, h4⟩, hB4, hX4, hS4, hSg4⟩, v4, ei4⟩
+
 end Fl4ProofsA64.P1.W7.R.ST
