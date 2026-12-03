@@ -107,6 +107,16 @@ theorem JStage3TA.tcbWord_offMA
     · exact other u hu 3488#u64 (by simp) (by simpa using h3.2.2.1) e
     · rw [inqA_eq] at e; exact other u hu _ (by simp) (by simpa using h3.2.2.2) e
 
+/-- **Locality under [S] `numNodes = 1`** (Architect ruling on `hon`): every TCB's affinity and the current core are
+cores of `Z.Cs`, all below `numNodes`, so they are equal. -/
+theorem JStage3TA.onCore_single
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    {t : U64} (ht : t ∈ Z.T) : L.mem s (affA t) = L.cpu s := by
+  have x := hCs _ (J.sr.core.aff t ht)
+  have y := hCs _ J.j.1.sch.cpuCs
+  exact UScalar.eq_of_val_eq (by omega)
+
 /-- The write set of the Notification finaliser. -/
 def NtfnFinW (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (m : Fl4SpecA64.McState)
     (σ : Fl4SpecA64.State Unit) (s : S) (Q : Set U64) (p b : U64) : Prop :=

@@ -2,8 +2,9 @@
 P3 (AArch64, delete hooks W3): **the Notification finaliser hook** `finHookNtfnA : FinHookKA .notification`, at the
 `W` / `Wx` / `Rd` / `Rz` of the other kinds. The cap's typing `H p = some .ntfn` is the record's `capTy`.
 
-Premises: [P] `hCs` (the cores of `Z.Cs` are below `numNodes`), `hmb`, `hmax`, `htu`; [S] `hon` (at every loop state,
-the waiters of a notification are local to the current core).
+Premises: [P] `hCs` (the cores of `Z.Cs` are below `numNodes`), `hmb`, `hmax`, `htu`; [S] `h1`
+(`numNodes = 1`, the single-core refinement view: the waiters' locality follows from the record,
+`JStage3TA.onCore_single`).
 -/
 import Fl4ProofsA64.P3.DelNtfnRecA
 import Fl4ProofsA64.P3.DelRdXA
@@ -45,9 +46,7 @@ theorem finHookNtfnA_atA {ipa : U64} (s0 : S)
     (W : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))) s a σ G)
     (hsl : AbsSlotA Z.th sl) (hc : capA st s (cslotAddrA sl) = .Notification p b0 b1 b2)
     (hg : getCap (Z := Unit) sl σ = ({(ac, σ)}, False)) (hac : CapEqA (.Notification p b0 b1 b2) ac)
-    (hf : f = true ↔ isFinalCap' ac σ)
-    (hon : ∀ z, σ.kheap (specPtr p) = some (.notification z) → ∀ t ∈ Z.T,
-      specPtr t ∈ z.ntfnObj.ntfnQueue → L.mem s (affA t) = L.cpu s) :
+    (hf : f = true ↔ isFinalCap' ac σ) (h1 : fl4A64Platform.numNodes = 1) :
     objects.finalise_cap st ar s a (.Notification p b0 b1 b2) f false ⦃ r =>
       r.1.1 = .Null ∧ CleanCapA r.1.2 ∧ CapWfA r.1.2 ∧
       ∃ σ' G', (∃ d : Bool, (d = true ↔ isFinalCap' ac σ) ∧
@@ -94,7 +93,8 @@ theorem finHookNtfnA_atA {ipa : U64} (s0 : S)
         J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩
     · exact fun _ => ⟨rr.2.1, m, rr.2.2⟩
   · -- final
-    refine WP.spec_mono (J.ntfnFin_recA (b0 := b0) (b1 := b1) (b2 := b2) hH hCs hmb hmax htu hon) ?_
+    refine WP.spec_mono (J.ntfnFin_recA (b0 := b0) (b1 := b1) (b2 := b2) hH hCs hmb hmax htu
+      (fun _ _ t ht _ => J.onCore_single hCs h1 ht)) ?_
     rintro ⟨⟨rem, cl⟩, s', a'⟩ ⟨h0, ha, σ1, σ2, σ3, Q', R', h1, h2, h3, J', k, kb, cpu, F, vc⟩
     dsimp only at h0 ha J' k kb cpu vc ⊢
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h0
@@ -124,10 +124,7 @@ theorem finHookNtfnA {ipa : U64} (s0 : S)
     (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = Fl4SpecA64.MIN_BUDGET ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄)
-    (hon : ∀ s a σ G, DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st)
-        (J7LA st (J7R2A st ar ipa))) s a σ G →
-      ∀ p z, σ.kheap (specPtr p) = some (.notification z) → ∀ t ∈ Z.T,
-        specPtr t ∈ z.ntfnObj.ntfnQueue → L.mem s (affA t) = L.cpu s) :
+    (h1 : fl4A64Platform.numNodes = 1) :
     FinHookKA st .notification ar Z.th OS fl4FinaliseCap
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
@@ -136,8 +133,7 @@ theorem finHookNtfnA {ipa : U64} (s0 : S)
   obtain ⟨p, b0, b1, b2, rfl⟩ : ∃ p b0 b1 b2, c = .Notification p b0 b1 b2 := by
     cases c <;> simp [finKindA] at hk
     exact ⟨_, _, _, _, rfl⟩
-  exact finHookNtfnA_atA s0 Rv hCs hmb hmax htu D hW hsl hc hg hac (hf trivial)
-    (fun z hz => hon s a σ G hW p z hz)
+  exact finHookNtfnA_atA s0 Rv hCs hmb hmax htu D hW hsl hc hg hac (hf trivial) h1
 
 end
 
