@@ -2,15 +2,13 @@
 P3 (aarch64, A64-P3 Stage-3 D8/T1, contract §13.4 step 1): **`JStage3A` across a step that also writes IPC buffer
 words and user memory** (frame class F0u).
 
-* **`BufOffA`**: the tracked buffer words are off the `OS` slots, the VSpace relation's words, the table pages and
-  the VCPU words (case hypothesis: the record does not carry it; see the module's last paragraph). Their typed slots,
-  TCB links and kernel-state words are derived here from `IpcSchedPlacementA.buffer` and `PlaceA`.
+* The tracked buffer words are off the `OS` slots, the VSpace relation's words, the table pages and the VCPU words
+  (the record's `bufOff`, `P3/Stage3FieldsA`). Their typed slots, TCB links and kernel-state words are derived here
+  from `IpcSchedPlacementA.buffer` and `PlaceA`.
 * **`JStage3A.specZero_of_bufA`** (D12): user memory changed only inside typed `other` objects (the buffer frames)
   is kept on the free untyped (J10), by `ObjAllocA`.
 * **`JStage3A.of_schedWrU`**: `of_schedWrN` with `BufW Bf` added to the write set and user memory changed inside
   those objects only.
-
-`BufOffA` is not a record field: whether to add it (with its boot witnesses, trivial at `Bf = ∅`) is open.
 -/
 import Fl4ProofsA64.P3.Stage3SchedWrNA
 
@@ -26,13 +24,6 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-
-/-- The buffer words' placement the record does not derive (module docstring). -/
-structure BufOffA (Z : XSetsA) (OS : Set U64) (s : S) (Bf : Set (U64 × Fl4SpecA64.Word)) : Prop where
-  os : ∀ b, BufW Bf b → ¬ InOS OS b
-  vs : ∀ b, BufW Bf b → ¬ VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b
-  page : ∀ b, BufW Bf b → ∀ p, SchedPageA st Z OS s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b ≠ wa p o
-  vcw : ∀ b, BufW Bf b → ∀ v ∈ Z.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → b ≠ wa v o
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -91,8 +82,8 @@ theorem JStage3A.buf_ksA
 /-- The buffer words are extra words off the footprint. -/
 theorem JStage3A.bufXOffA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (B : BufOffA (st := st) Z OS s Bf) : XOffA (st := st) Z H OS s (BufW Bf) where
-  os := B.os
+    : XOffA (st := st) Z H OS s (BufW Bf) where
+  os := J.bufOff.os
   slot := fun _ _ hy h1 h2 => J.buf_slot_offA hy h1 h2
   link := fun _ ht _ hK => J.buf_link_offA ht hK
   irq := fun i hi h => by
@@ -100,9 +91,9 @@ theorem JStage3A.bufXOffA
     have hksz : ksSizeA = 788736 := rfl
     have := J.buf_ksA h
     omega
-  vs := fun b h hw => B.vs b hw h
-  page := fun p hp o o1 o2 hw => B.page _ hw p hp o o1 o2 rfl
-  vcw := fun v hv o ho hw => B.vcw _ hw v hv o ho rfl
+  vs := fun b h hw => J.bufOff.vs b hw h
+  page := fun p hp o o1 o2 hw => J.bufOff.page _ hw p hp o o1 o2 rfl
+  vcw := fun v hv o ho hw => J.bufOff.vcw _ hw v hv o ho rfl
 
 /-- **(D12) J10 across a step changing user memory only inside typed `other` objects**: such an object is off every
 free untyped part (`ObjAllocA`). -/
@@ -125,7 +116,6 @@ set_option maxHeartbeats 1000000 in
 theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' : Fl4SpecA64.State Unit}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
-    (B : BufOffA (st := st) Z OS s Bf)
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ BufW Bf b))
     (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
     (hum : ∀ x, σ'.machineState.underlyingMemory x ≠ σ.machineState.underlyingMemory x →
@@ -148,7 +138,7 @@ theorem JStage3A.of_schedWrU {Rj : Set U64 → JSlotA S} {s' : S} {a' : A} {σ' 
     (j7 : J7A st Rj { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3A st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
       Bf stack κ n J5 (J7A st Rj) s' a' σ' m :=
-  JStage3A.of_schedWrX J (J.bufXOffA B) w HS SSz (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
+  JStage3A.of_schedWrX J J.bufXOffA w HS SSz (J.specZero_of_bufA hum) har hcurOf sys sq poolOff sr scCov ep ntfn
     reply bufCover idleNoFault mcp yieldRel sinv j5 j7
 
 end

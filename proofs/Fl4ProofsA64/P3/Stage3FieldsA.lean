@@ -1,0 +1,140 @@
+/-
+P3 (aarch64, A64-P3 Stage-3 D8/D1): **the record clauses added in one batch to `JStage3A`** (`P3/Stage3A`), with
+their step-keeping lemmas. A leaf module upstream of the record.
+
+* **[J] `IdleAllA`** (J13; the Untyped line's `P3/UtIdleAllA`, structure unchanged): every core's idle thread and idle
+  SC lie in the idle area.
+* **[J] `IpcHeapCovA`** (delete-hooks contract §3, N1): the converse of `UtIpcHeapA`.
+* **[J] `ZombieTcbNoVcpuA`** (§3, N2): a TCB under a TCB zombie has no VCPU.
+* **[J] `ZombieTcbTA`**: every `OS` TCB zombie's base is a heap TCB (the TCB arm of A64 P1's `DelInvP1`). It is what
+  keeps `ZombieTcbNoVcpuA` across a step: `CnOmega` only places the base in `Ω` or the TCBs.
+* **[J] `BufOffA`**: the tracked IPC-buffer words are off the `OS` slots, the VSpace relation's words, the table pages
+  and the VCPU words.
+* `SchedPageA` moved here from `P3/Stage3J7A` (unchanged).
+
+The other new fields reuse `FrBaseApartA` / `FinCovA` (`P3/CnodeFinalA`) and `DevFrDisjA` (`P3/DevFrDisjA`).
+-/
+import Fl4ProofsA64.P3.CnodeFinalA
+import Fl4ProofsA64.P3.DevFrDisjA
+import Fl4ProofsA64.P3.JointA
+import Fl4ProofsA64.P3.VsRelA
+import Fl4ProofsA64.P3.EpRelA
+import Fl4ProofsA64.P1.QueueVcTy
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+variable (st) in
+/-- The pages whose words the scheduler frames need off the scheduler write set. -/
+def SchedPageA (Z : XSetsA) (OS : Set U64) (s : S) (p : U64) : Prop :=
+  p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 ∨ p ∈ Z.X ∨ (∃ r ∈ Z.X, p = wa r 4096#u64) ∨ p ∈ Z.Y ∨
+    (∃ y ∈ Z.Y, p = wa y 4096#u64) ∨
+    ∃ u ∈ OS, (∃ m a v, capA st s u = .PageTable p m a v) ∨ (∃ m a, capA st s u = .Pml4 p m a) ∨
+      (∃ a v, capA st s u = .Ept p 0#u64 false a v) ∨
+      (∃ q a v, capA st s u = .Ept q 0#u64 false a v ∧ p = wa q 4096#u64) ∨
+      ∃ y a, capA st s u = .HighVSpace y false a ∧ p = wa y 4096#u64
+
+variable (st) in
+/-- **[J]** The buffer words' placement (module docstring). -/
+structure BufOffA (Z : XSetsA) (OS : Set U64) (s : S) (Bf : Set (U64 × Fl4SpecA64.Word)) : Prop where
+  os : ∀ b, BufW Bf b → ¬ InOS OS b
+  vs : ∀ b, BufW Bf b → ¬ VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b
+  page : ∀ b, BufW Bf b → ∀ p, SchedPageA st Z OS s p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b ≠ wa p o
+  vcw : ∀ b, BufW Bf b → ∀ v ∈ Z.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → b ≠ wa v o
+
+variable (st) in
+/-- **[J] J13** (module docstring). -/
+structure IdleAllA (ia ie : Nat) (Cs : Set U64) (m : Fl4SpecA64.McState) (s : S) : Prop where
+  tcb : ∀ c ∈ Cs, ia ≤ (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD)).val ∧
+    (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD)).val < ie
+  sc : ∀ c ∈ Cs, ia ≤ (L.mem s (L.nodeAt s c layout.node.IDLE_SC)).val ∧
+    (L.mem s (L.nodeAt s c layout.node.IDLE_SC)).val < ie
+  spec : ∀ c < Fl4SpecA64.fl4A64Platform.numNodes,
+    ∃ t : U64, m.idleThreadOf c = specPtr t ∧ ia ≤ t.val ∧ t.val < ie
+
+/-- **[J] N1** (module docstring). -/
+structure IpcHeapCovA (H : Heap) (N E Rp : Set U64) : Prop where
+  ntfn : ∀ p, H p = some .ntfn → p ∈ N
+  ep : ∀ p, H p = some .ep → p ∈ E
+  reply : ∀ p, H p = some .reply → p ∈ Rp
+
+variable (st) in
+/-- **[J] N2** (module docstring). -/
+def ZombieTcbNoVcpuA (OS : Set U64) (s : S) : Prop :=
+  ∀ u ∈ OS, ∀ p n, capA st s u = .Zombie p capability.ZOMBIE_TCB n → L.mem s (wa p 3664#u64) = 0#u64
+
+variable (st) in
+/-- **[J]** (module docstring) Every `OS` TCB zombie's base is a heap TCB. -/
+def ZombieTcbTA (H : Heap) (OS : Set U64) (s : S) : Prop :=
+  ∀ u ∈ OS, ∀ p n, capA st s u = .Zombie p capability.ZOMBIE_TCB n → p ∈ H.tcbs
+
+/-! ## Keeping the clauses across a step -/
+
+variable {s s' : S} {OS : Set U64}
+
+theorem FrBaseApartA.keepA (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : FrBaseApartA st OS s) :
+    FrBaseApartA st OS s' := fun y hy z hz fy kz => by
+  rw [capE y hy] at fy
+  rw [capE z hz] at kz
+  rw [capE y hy, capE z hz]
+  exact h y hy z hz fy kz
+
+theorem DevFrDisjA.keepA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg)))
+    (h : DevFrDisjA st H OS s σ) : DevFrDisjA st H OS s' σ' := by
+  intro y hy p size rights mapped ept asid va hc k hk
+  obtain ⟨h1, dev, pg, h2⟩ := h y hy p size rights mapped ept asid va ((capE y hy).symm.trans hc) k hk
+  exact ⟨h1, dev, pg, dp _ _ _ h2⟩
+
+theorem FinCovA.keepA {th : TypedHeapA} {σ σ' : Fl4SpecA64.State Unit}
+    (cn : ∀ q r cs, σ'.kheap q = some (.cnode r cs) → σ.kheap q = some (.cnode r cs))
+    (tc : ∀ q x, σ'.kheap q = some (.tcb x) → ∃ y, σ.kheap q = some (.tcb y))
+    (h : FinCovA th σ) : FinCovA th σ' :=
+  ⟨fun q r cs hk w => h.cnode q r cs (cn q r cs hk) w, fun q x hk => let ⟨y, hy⟩ := tc q x hk; h.tcb q y hy⟩
+
+theorem IdleAllA.keepA {ia ie : Nat} {Cs : Set U64} {m : Fl4SpecA64.McState}
+    (t : ∀ c ∈ Cs, L.mem s' (L.nodeAt s' c layout.node.IDLE_THREAD) = L.mem s (L.nodeAt s c layout.node.IDLE_THREAD))
+    (k : ∀ c ∈ Cs, L.mem s' (L.nodeAt s' c layout.node.IDLE_SC) = L.mem s (L.nodeAt s c layout.node.IDLE_SC))
+    (h : IdleAllA st ia ie Cs m s) : IdleAllA st ia ie Cs m s' :=
+  ⟨fun c hc => by rw [t c hc]; exact h.tcb c hc, fun c hc => by rw [k c hc]; exact h.sc c hc, h.spec⟩
+
+theorem ZombieTcbTA.keepA {H : Heap} (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : ZombieTcbTA st H OS s) :
+    ZombieTcbTA st H OS s' := fun u hu p n hc => h u hu p n ((capE u hu).symm.trans hc)
+
+theorem ZombieTcbNoVcpuA.keepA {H : Heap} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (hT : ZombieTcbTA st H OS s) (w : ∀ t ∈ H.tcbs, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (h : ZombieTcbNoVcpuA st OS s) : ZombieTcbNoVcpuA st OS s' := fun u hu p n hc => by
+  have hc0 := (capE u hu).symm.trans hc
+  rw [w p (hT u hu p n hc0)]
+  exact h u hu p n hc0
+
+theorem BufOffA.keepA {Z Z' : XSetsA} {Bf : Set (U64 × Fl4SpecA64.Word)} (hk : L.ksb s' = L.ksb s)
+    (e1 : Z'.Pp = Z.Pp) (e2 : Z'.S1 = Z.S1) (e3 : Z'.T2 = Z.T2) (e4 : Z'.X = Z.X) (e5 : Z'.Y = Z.Y) (e6 : Z'.V = Z.V)
+    (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : BufOffA st Z OS s Bf) : BufOffA st Z' OS s' Bf := by
+  refine ⟨h.os, fun b hb => by rw [e1, e2, e5, hk]; exact h.vs b hb, fun b hb p hp => ?_,
+    fun b hb => by rw [e6]; exact h.vcw b hb⟩
+  refine h.page b hb p ?_
+  unfold SchedPageA at hp ⊢
+  rw [e1, e2, e3, e4, e5] at hp
+  rcases hp with hp | hp | hp | hp | hp | hp | hp | ⟨u, hu, hp⟩
+  · exact Or.inl hp
+  · exact Or.inr (Or.inl hp)
+  · exact Or.inr (Or.inr (Or.inl hp))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl hp)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))))
+  · rw [capE u hu] at hp
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
+
+end
+
+end Fl4ProofsA64.P3

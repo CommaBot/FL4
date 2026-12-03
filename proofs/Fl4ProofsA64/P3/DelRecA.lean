@@ -12,15 +12,13 @@ which the finalisers change. So the delete hooks are stated at:
   Reply is in no SC's reply stack and names no TCB; an AsidPool is in no ASID-table entry. `Rv` is S4's VCPU part;
 * **`DelRzA`** (E2): the TCB of a Thread cap (about to become a zombie) has no VCPU.
 
-Named hypotheses until the merge line's D1 edit puts them into `JStage3A` (E6), with the Gate-1 shapes:
-* **[J] `IpcHeapCovA`**: the heap's notifications, endpoints and replies are in the IPC ghosts (converse of
-  `UtIpcHeapA`);
-* **[J] `ZombieTcbNoVcpuA`**: a TCB under a TCB zombie has no VCPU (carried here as a conjunct of `DelXA`).
+`IpcHeapCovA` and `ZombieTcbNoVcpuA` are the record's D1 clauses (`P3/Stage3FieldsA`); `DelXA` still states the
+latter as a conjunct.
 
 **[P] `DelArchA`** (E7): the arch facts the finalisers need beyond `ArchKeepsA` (TLB and cache maintenance) and
 `ArchSwFA.execThread` (the store side of `set_vm_root`).
 
-No existing statement changed.
+No existing statement changed (the two clause definitions moved to `P3/Stage3FieldsA`, unchanged).
 -/
 import Fl4ProofsA64.P3.DelHookKindA
 import Fl4ProofsA64.P3.CnodeDelWA
@@ -35,12 +33,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
-/-- **[J] The IPC ghosts cover the heap's IPC objects** (module docstring). -/
-structure IpcHeapCovA (H : Heap) (N E Rp : Set U64) : Prop where
-  ntfn : ∀ p, H p = some .ntfn → p ∈ N
-  ep : ∀ p, H p = some .ep → p ∈ E
-  reply : ∀ p, H p = some .reply → p ∈ Rp
-
 /-- **[P] The arch facts of the finalisers beyond `ArchKeepsA`** (module docstring): `fpu_release` keeps the arch
 relation, and `set_vm_root` leaves it at some hardware root. -/
 structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop where
@@ -49,11 +41,6 @@ structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
-
-/-- **[J] A TCB under a TCB zombie has no VCPU** (module docstring). -/
-def ZombieTcbNoVcpuA (OS : Set U64) (s : S) : Prop :=
-  ∀ u ∈ OS, ∀ p n, capA st s u = .Zombie p capability.ZOMBIE_TCB n →
-    L.mem s (core.num.U64.wrapping_add p 3664#u64) = 0#u64
 
 /-- **The deletion loop's record** (module docstring). -/
 def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)

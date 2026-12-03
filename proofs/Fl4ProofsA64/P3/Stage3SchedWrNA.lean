@@ -507,6 +507,22 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         rw [HS.orig]
         exact J.nullOrig sl (by rw [← SpecSchedA.specCapAt HS sl]; exact h)
       thPos := fun p z h => J.thPos p z h
+      frBase := J.frBase.keepA capE
+      devFr := J.devFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
+        (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
+      finCov := J.finCov.keepA
+        (fun q r cs h => HS.back h (fun _ e => by cases e)
+          (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
+        (fun q x h => HS.tcbBack h)
+      idleAll := J.idleAll.keepA
+        (fun c hcs => specPtr_inj ((sr.sch.idleOf c hcs).symm.trans (J.sr.sch.idleOf c hcs)))
+        (fun c hcs => specPtr_inj ((sr.sch.idleScOf c hcs).symm.trans (J.sr.sch.idleScOf c hcs)))
+      ipcHeapCov := J.ipcHeapCov
+      zombieNoVcpu := J.zombieNoVcpu.keepA capE J.zombieTcb
+        fun t ht => tcbl t (J.tcbs ▸ ht) 3664#u64 (Or.inl rfl)
+      zombieTcb := J.zombieTcb.keepA capE
+      bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf })
+        hk rfl rfl rfl rfl rfl rfl capE
       j5 := j5
       j7 := j7 }
 

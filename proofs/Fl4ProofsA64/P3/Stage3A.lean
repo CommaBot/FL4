@@ -20,6 +20,8 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
   * **J12** [J] **`nullOrig`** (Architect 03:29Z; l4v `valid_nullcaps`): a spec slot holding the null cap is not original
     (`specCapAtA`); **`thPos`** (closure D): every `other` object of `th` is nonempty; **`DeadExtA.tvcpu`** (closure E): a
     dead TCB has no VCPU word.
+  * **D1** (`P3/Stage3FieldsA`): `frBase`, `devFr`, `finCov`, `idleAll`, `ipcHeapCov`, `zombieNoVcpu`, `zombieTcb`,
+    `bufOff`.
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
 * **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
@@ -29,6 +31,7 @@ Premises: the J fields above are [J]; boot witnesses are in `P3/Stage3BootA`. Ne
 -/
 import Fl4ProofsA64.P3.JEntW1A
 import Fl4ProofsA64.P3.UtIpcHeapA
+import Fl4ProofsA64.P3.Stage3FieldsA
 import Fl4ProofsA64.P3.IpcScGlueA
 import Fl4ProofsA64.P3.IpcScBootA
 import Fl4ProofsA64.P3.ScYieldRelA
@@ -169,6 +172,22 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   nullOrig : ∀ sl, specCapAtA σ sl = some .nullCap → σ.isOriginalCap sl = false
   /-- (Architect 00:06Z, closure D) [J] every `other` object of `th` is nonempty. -/
   thPos : ∀ p z, Z.th p = some (.other z) → 0 < z
+  /-- [J] (D1) No `OS` frame cap shares its base with a range key cap (`P3/CnodeFinalA`). -/
+  frBase : FrBaseApartA st OS s
+  /-- [J] (D1) A device frame cap names no non-data-page object (`P3/DevFrDisjA`). -/
+  devFr : DevFrDisjA st H OS s σ
+  /-- [J] (D1) Every spec CNode and TCB is in the typed heap (`P3/CnodeFinalA`). -/
+  finCov : FinCovA Z.th σ
+  /-- [J] (D1, J13) Every core's idle objects lie in the idle area. -/
+  idleAll : IdleAllA st ia ie Z.Cs m s
+  /-- [J] (D1, N1) The converse of `utIpc`. -/
+  ipcHeapCov : IpcHeapCovA H N E Rp
+  /-- [J] (D1, N2) A TCB under a TCB zombie has no VCPU. -/
+  zombieNoVcpu : ZombieTcbNoVcpuA st OS s
+  /-- [J] (D1) An `OS` TCB zombie's base is a heap TCB. -/
+  zombieTcb : ZombieTcbTA st H OS s
+  /-- [J] (D1) The tracked buffer words are off the `OS` slots, VSpace words, table pages and VCPU words. -/
+  bufOff : BufOffA st Z OS s Bf
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

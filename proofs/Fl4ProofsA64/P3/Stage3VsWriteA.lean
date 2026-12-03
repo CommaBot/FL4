@@ -10,6 +10,8 @@ ASID-table word writes**, the VSpace sibling of `Stage3SchedWrNA`'s `JStage3A.of
   new state (e.g. `delete_asid_jA`, `delete_asid_pool_jA`), `sys` / `sq` / `poolOff` (P1 whole-function theorems),
   `unmPt` and the modular slots `j5` / `j7`. Everything else is carried here.
 
+Lemma hypothesis **`hdp`**: the spec data pages are kept (`VsSpecA` lets arch objects change; `devFr`).
+
 Lemma hypothesis not given by the record: **`hbf`** (no written word is a word of a tracked IPC buffer of `Bf`). It is
 automatic for ASID-table words (`vsW_asid_bufA`); for table / pool words no record fact separates them from `Bf`.
 
@@ -102,6 +104,8 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (hP : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → ∀ b, P b → VsR (L.ksb s) Pt b)
     (hbf : ∀ b, P b → ¬ BufW Bf b) (HS : VsSpecA σ σ')
+    (hdp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) →
+      σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
@@ -411,6 +415,19 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         rw [horig]
         exact J.nullOrig sl (by rw [← sca sl]; exact h)
       thPos := fun p z h => J.thPos p z h
+      frBase := J.frBase.keepA capE
+      devFr := J.devFr.keepA capE hdp
+      finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
+        (fun q x h => ⟨x, bT q x h⟩)
+      idleAll := J.idleAll.keepA
+        (fun c hcs => specPtr_inj ((sr.sch.idleOf c hcs).symm.trans (J.sr.sch.idleOf c hcs)))
+        (fun c hcs => specPtr_inj ((sr.sch.idleScOf c hcs).symm.trans (J.sr.sch.idleScOf c hcs)))
+      ipcHeapCov := J.ipcHeapCov
+      zombieNoVcpu := J.zombieNoVcpu.keepA capE J.zombieTcb
+        fun t ht => tw t (J.tcbs ▸ ht) 3664#u64 (by simp) (by simp)
+      zombieTcb := J.zombieTcb.keepA capE
+      bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with hw := hw })
+        hk rfl rfl rfl rfl rfl rfl capE
       j5 := j5
       j7 := j7 }
 

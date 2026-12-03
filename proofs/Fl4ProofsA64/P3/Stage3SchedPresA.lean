@@ -114,6 +114,13 @@ theorem tcb {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : σ.kheap p = some 
     exact ⟨y', e2, hy⟩
   · rw [h] at e1; cases e1; exact absurd f.kind FrameKindA.tcb_not
 
+theorem tcbBack {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : σ'.kheap p = some (.tcb x)) :
+    ∃ y, σ.kheap p = some (.tcb y) := by
+  rcases H.kh p with e | ⟨y, _, e1, -⟩ | ⟨o, o', -, e2, f⟩
+  · exact ⟨x, by rw [← e]; exact h⟩
+  · exact ⟨y, e1⟩
+  · rw [h] at e2; cases e2; exact absurd f.kind' FrameKindA.tcb_not
+
 /-- An object that is neither a TCB nor of a changeable kind is untouched. -/
 theorem other {p : Fl4SpecA64.ObjRef} (ht : ∀ x, σ.kheap p ≠ some (.tcb x))
     (hs : ∀ o, FrameKindA o → σ.kheap p ≠ some o) : σ'.kheap p = σ.kheap p := by

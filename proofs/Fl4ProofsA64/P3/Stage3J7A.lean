@@ -33,15 +33,6 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st]
 
-/-- The pages whose words the scheduler frames need off the scheduler write set. -/
-def SchedPageA (Z : XSetsA) (OS : Set U64) (s : S) (p : U64) : Prop :=
-  p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 ∨ p ∈ Z.X ∨ (∃ r ∈ Z.X, p = wa r 4096#u64) ∨ p ∈ Z.Y ∨
-    (∃ y ∈ Z.Y, p = wa y 4096#u64) ∨
-    ∃ u ∈ OS, (∃ m a v, capA st s u = .PageTable p m a v) ∨ (∃ m a, capA st s u = .Pml4 p m a) ∨
-      (∃ a v, capA st s u = .Ept p 0#u64 false a v) ∨
-      (∃ q a v, capA st s u = .Ept q 0#u64 false a v ∧ p = wa q 4096#u64) ∨
-      ∃ y a, capA st s u = .HighVSpace y false a ∧ p = wa y 4096#u64
-
 /-- **The `S1aR2` / `S1aKtUt` part of J7** at the page-table pages `Pt` and the platform's address width `n`. -/
 def J7R2A (n : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),

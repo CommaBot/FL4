@@ -4,6 +4,8 @@ A64-Boot's concrete `w0` and `w1` (`kb = 2^30`, `ib = 2^31`, 128 cores): **`boot
 and **`w1_stage3_ex`** (`w1` at `w1SUA`, the root IPC buffer tracked), with the entry-phase facts
 (`JStage3EntryA`). The J5 / J7 slots are arbitrary, given a proof at the boot state.
 
+The D1 clauses (`P3/Stage3FieldsA`) hold with no further hypothesis.
+
 Hypotheses: the platform's node count is 128 (`hnc` / `hnn`), and `sl ≥ MIN_BUDGET` at `w1` (as
 `w1_schedWitnessA`). New module; no existing statement changed.
 -/
@@ -12,6 +14,7 @@ import Fl4ProofsA64.P3.Stage3BootNullA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.W1UserBytesA
 import Fl4ProofsA64.P3.TabOffW1A
+import Fl4ProofsA64.P3.SlotCoverageBootA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -163,6 +166,171 @@ theorem capOf_noUnmA (nc i : Nat) : NoUnmCapA (capOf nc i) := by
   · interval_cases k <;> nounm
   · rw [tailC_big (by omega)]; nounm
 
+/-! ## The D1 clauses at boot -/
+
+/-- The idle clause from the boot view's idle objects. -/
+private theorem idleAll_bootA {S : Type} {st : machine.Store S} [L : LawfulStore st] {Z : XSetsA}
+    {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit} {ib : U64} {nc : Nat}
+    (SR : SchedSRA st Z m κ s σ) (hm : ∀ c, m.idleThreadOf c = specPtr (idleTA ib c))
+    (hs : ∀ c, m.idleScOf c = specPtr (idleSA ib c)) (hCs : ∀ c ∈ Z.Cs, c.val < nc) (hL : BootLayA ib nc)
+    (hn : Fl4SpecA64.fl4A64Platform.numNodes ≤ nc) : IdleAllA st ib.val (ib.val + nc * 8192) Z.Cs m s := by
+  refine ⟨fun c hc => ?_, fun c hc => ?_, fun c hc => ?_⟩
+  · have e := specPtr_inj ((SR.sch.idleOf c hc).symm.trans (hm c.val))
+    have := hCs c hc
+    rw [e, idleTA_val' hL this]; omega
+  · have e := specPtr_inj ((SR.sch.idleScOf c hc).symm.trans (hs c.val))
+    have := hCs c hc
+    rw [e, idleSA_val' hL this]; omega
+  · have : c < nc := by omega
+    exact ⟨idleTA ib c, hm c, by rw [idleTA_val' hL this]; omega, by rw [idleTA_val' hL this]; omega⟩
+
+/-- A frame cap's base at `w1`: the extra BootInfo, the IPC buffer, the BootInfo frame or the image frame. -/
+private def W1FrPtrA (v : Nat) : Prop := (EFb ≤ v ∧ v < EFb + 131072) ∨ v = IPb ∨ v = BIb ∨ v = IMb
+
+/-- The shape of every `w1` cap: frames are normal frames at `W1FrPtrA`, the tables are `w1Tb`, no zombie, Stage-2 or
+high-window cap, and no other range-key cap is based at a frame. -/
+private def W1CapA : capability.Cap → Prop
+  | .Frame p _ _ dev _ _ _ _ => dev = false ∧ W1FrPtrA p.val
+  | .Thread p => ¬ W1FrPtrA p.val
+  | .CNode p _ _ _ => ¬ W1FrPtrA p.val
+  | .AsidPool p _ => ¬ W1FrPtrA p.val
+  | .SchedContext p _ => ¬ W1FrPtrA p.val
+  | .PageTable p _ _ _ => p ∈ w1Tb ∧ ¬ W1FrPtrA p.val
+  | .Pml4 p _ _ => p ∈ w1Tb ∧ ¬ W1FrPtrA p.val
+  | .Zombie .. => False
+  | .Ept .. => False
+  | .HighVSpace .. => False
+  | c => ¬ RngKeyA c
+
+private theorem notRk_physA {c : capability.Cap} (h : objects.cap_is_physical c = ok false) : ¬ RngKeyA c := by
+  intro r
+  rw [physA_eq] at h
+  have := r.1
+  rw [okinj h] at this
+  exact Bool.false_ne_true this
+
+private theorem w1CapA_nullA : W1CapA .Null := notRk_physA (by simp [objects.cap_is_physical])
+
+private theorem w1CapA_frA {p v : Nat} (h : p < 2 ^ 64) (hp : W1FrPtrA p) : W1CapA (frC p v) :=
+  ⟨rfl, by rw [bwv_val h]; exact hp⟩
+
+private theorem w1CapA_capOfA (nc i : Nat) : W1CapA (capOf nc i) := by
+  unfold capOf
+  by_cases h1 : i < 16
+  · rw [slotC_lo h1]
+    interval_cases i
+    all_goals dsimp only [fixC]
+    all_goals norm_num only [if_true, if_false]
+    all_goals first
+      | exact w1CapA_nullA
+      | exact w1CapA_frA (by norm_num) (by unfold W1FrPtrA; norm_num)
+      | exact notRk_physA (by simp [objects.cap_is_physical])
+      | (show ¬ W1FrPtrA _; unfold W1FrPtrA; simp only [vRT, vRR, vPL, vSC]; norm_num)
+      | (refine ⟨?_, ?_⟩
+         · show (bwv VSb).val = VSb ∨ _; exact Or.inl vVS
+         · unfold W1FrPtrA; simp only [vVS]; norm_num)
+  by_cases h2 : i < 16 + nc
+  · rw [slotC_sch (by omega) h2]
+    exact notRk_physA (by simp [objects.cap_is_physical])
+  rw [slotC_hi (by omega)]
+  generalize i - (16 + nc) = k
+  unfold tailC
+  split_ifs
+  · exact ⟨Or.inr (Or.inl vL1), by unfold W1FrPtrA; simp only [vL1]; norm_num⟩
+  · exact ⟨Or.inr (Or.inr (Or.inl vL2)), by unfold W1FrPtrA; simp only [vL2]; norm_num⟩
+  · exact ⟨Or.inr (Or.inr (Or.inr vL3)), by unfold W1FrPtrA; simp only [vL3]; norm_num⟩
+  · exact w1CapA_frA (by omega) (Or.inl (by omega))
+  · exact w1CapA_frA (by norm_num) (by unfold W1FrPtrA; norm_num)
+  · exact fun r => by have := r.2.1; simp [isUtA] at this
+  · exact w1CapA_nullA
+
+private theorem w1CapA_frPtrA {c : capability.Cap} (W : W1CapA c) (f : isFrA c = true) : W1FrPtrA (ptrA c).val := by
+  cases c <;> try (simp [isFrA] at f; done)
+  rename_i q sz r dev m ept a v
+  rw [show ptrA (.Frame q sz r dev m ept a v) = q from ptrA_of rfl]
+  exact W.2
+
+private theorem w1CapA_rkPtrA {c : capability.Cap} (W : W1CapA c) (k : RngKeyA c) : ¬ W1FrPtrA (ptrA c).val := by
+  cases c with
+  | Frame => exact absurd k.2.2 (by simp [isFrA])
+  | Thread p => rw [show ptrA (.Thread p) = p from ptrA_of rfl]; exact W
+  | CNode p r g gs => rw [show ptrA (.CNode p r g gs) = p from ptrA_of rfl]; exact W
+  | AsidPool p b => rw [show ptrA (.AsidPool p b) = p from ptrA_of rfl]; exact W
+  | SchedContext p z => rw [show ptrA (.SchedContext p z) = p from ptrA_of rfl]; exact W
+  | PageTable p mp a v => rw [show ptrA (.PageTable p mp a v) = p from ptrA_of rfl]; exact W.2
+  | Pml4 p mp a => rw [show ptrA (.Pml4 p mp a) = p from ptrA_of rfl]; exact W.2
+  | Zombie => exact W.elim
+  | Ept => exact W.elim
+  | HighVSpace => exact W.elim
+  | _ => exact absurd k W
+
+section w1caps
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+private theorem w1CapA_osA (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ w1OS kb ib nc) :
+    W1CapA (capA bst (w1S kb ib nc r now mt sl uw) u) := by
+  rcases w1_capS P hu with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨i, -, -, -, h⟩ <;> rw [h]
+  · exact w1CapA_nullA
+  · exact w1CapA_capOfA _ _
+  · exact w1CapA_capOfA _ _
+  · exact w1CapA_capOfA _ _
+  · exact ⟨rfl, by rw [vIP]; unfold W1FrPtrA; norm_num⟩
+  · exact w1CapA_nullA
+
+private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
+    BufOffA bst (w1ZA kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) w1BfA := by
+  have bv : ∀ b, BufW w1BfA b → IPb ≤ b.val ∧ b.val < IPb + 1024 := by
+    rintro b ⟨bp, hbp, k, hk, rfl⟩
+    obtain rfl : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
+    dsimp only
+    rw [bufW_ipb hk]; omega
+  have kbR := P.kbR
+  have ibR := P.ibR
+  refine ⟨fun b hb => ?_, fun b hb h => ?_, fun b hb p hp o o1 _ e => ?_, fun _ _ v hv => absurd hv (Set.notMem_empty v)⟩
+  · rintro ⟨y, hy, h1, h2⟩
+    obtain ⟨b1, b2⟩ := bv b hb
+    rcases hy with (hy | ⟨i, hi, rfl⟩) | ⟨i, hi, e⟩
+    · rcases bootOS_val P.w0 hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩ <;> omega
+    · rw [slotRT hi] at h1; omega
+    · omega
+  · obtain ⟨b1, b2⟩ := bv b hb
+    change VsFootA w1Pp w1Tb ∅ kb b at h
+    cases h with
+    | asid hi hh =>
+      rw [atAF_valA (by omega) hh] at b1 b2; omega
+    | pool p lo hp hl =>
+      have e : p.val = PLb := hp
+      rw [peAF_valA (by omega) hl] at b1 b2; omega
+    | pt p i hp hi =>
+      rcases w1Tb_val hp with e | e | e | e <;> rw [peAF_valA (by omega) hi] at b1 b2 <;> omega
+    | high y i hy => exact absurd hy (Set.notMem_empty y)
+  · obtain ⟨b1, b2⟩ := bv b hb
+    have pg : p ∈ w1Pp ∨ p ∈ w1Tb := by
+      rcases hp with hp | hp | hp | hp | ⟨_, hp, -⟩ | hp | ⟨_, hp, -⟩ | ⟨u, hu, hp⟩
+      · exact Or.inl hp
+      · exact Or.inr hp
+      · exact absurd hp (Set.notMem_empty _)
+      · exact absurd hp (Set.notMem_empty _)
+      · exact absurd hp (Set.notMem_empty _)
+      · exact absurd hp (Set.notMem_empty _)
+      · exact absurd hp (Set.notMem_empty _)
+      · have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
+        rcases hp with ⟨_, _, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, _, h, -⟩ | ⟨_, _, h, -⟩ <;> rw [h] at W
+        · exact Or.inr W.1
+        · exact Or.inr W.1
+        · exact W.elim
+        · exact W.elim
+        · exact W.elim
+    have pv : p.val = PLb ∨ p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := by
+      rcases pg with h | h
+      · exact Or.inl h
+      · exact Or.inr (w1Tb_val h)
+    have ev : (core.num.U64.wrapping_add p o).val = p.val + o.val := waV (by omega)
+    rw [e, ev] at b1 b2
+    omega
+
+end w1caps
+
 /-! ## `w0` -/
 
 theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt : U64) (Lv : U64 → Nat)
@@ -208,6 +376,7 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
     rintro dev x ⟨u, hu, q, b, fi, d, hc, -⟩
     rw [nul u hu] at hc; cases hc
   have cur := w0_curTimingA (kb := 1073741824#u64) (now := now) (mt := mt) hL
+  have hK := bootKsA_of P hsk
   refine
     { toJEntA := J
       sr := SR
@@ -246,6 +415,19 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       origLive := fun _ h => Bool.noConfusion h
       nullOrig := fun _ _ => rfl
       thPos := fun p z h => thPos_bootA h
+      frBase := fun u hu _ _ f => by rw [nul u hu] at f; simp [isFrA] at f
+      devFr := fun u hu _ _ _ _ _ _ _ h => by rw [nul u hu] at h; cases h
+      finCov := ⟨(boot_slotHeapCovA hL hK).cnode, (boot_slotHeapCovA hL hK).tcb⟩
+      idleAll := idleAll_bootA SR (fun _ => rfl) (fun _ => rfl) (fun _ h => h) hL hnn
+      ipcHeapCov := by
+        refine ⟨fun p h => ?_, fun p h => ?_, fun p h => ?_⟩ <;>
+          (unfold bootH ks64H at h; split_ifs at h <;> cases h)
+      zombieNoVcpu := fun u hu _ _ h => by rw [nul u hu] at h; cases h
+      zombieTcb := fun u hu _ _ h => by rw [nul u hu] at h; cases h
+      bufOff := by
+        have bw : ∀ a, ¬ BufW (∅ : Set (U64 × Fl4SpecA64.Word)) a := fun a ⟨_, h, _⟩ => h
+        exact ⟨fun a h => (bw a h).elim, fun a h => (bw a h).elim, fun a h => (bw a h).elim,
+          fun a h => (bw a h).elim⟩
       j5 := h5
       j7 := h7
       curInv := cur.1
@@ -387,6 +569,28 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         exact w1ThA_rr (kb := 1073741824#u64) (ib := 2147483648#u64) (nc := 128)
       nullOrig := fun x h => w1_nullOrigA C x h
       thPos := fun p z h => thPos_w1A h
+      frBase := fun y hy z hz f k e => by
+        have Wy := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+        have Wz := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hz
+        exact w1CapA_rkPtrA Wz k (e ▸ w1CapA_frPtrA Wy f)
+      devFr := fun u hu p _ _ _ _ _ _ h => by
+        have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
+        rw [h] at W
+        exact Bool.noConfusion W.1
+      finCov := ⟨(w1_slotHeapCovA hL hK).cnode, (w1_slotHeapCovA hL hK).tcb⟩
+      idleAll := idleAll_bootA (SR.withUmA (userBytesA uw)) (fun _ => rfl) (fun _ => rfl) (fun _ h => h) hL hnn
+      ipcHeapCov := by
+        refine ⟨fun p h => ?_, fun p h => ?_, fun p h => ?_⟩ <;>
+          (unfold w1H bootH ks64H at h; split_ifs at h <;> cases h)
+      zombieNoVcpu := fun u hu _ _ h => by
+        have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
+        rw [h] at W
+        exact W.elim
+      zombieTcb := fun u hu _ _ h => by
+        have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
+        rw [h] at W
+        exact W.elim
+      bufOff := w1_bufOffA P
       j5 := h5
       j7 := h7
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }
