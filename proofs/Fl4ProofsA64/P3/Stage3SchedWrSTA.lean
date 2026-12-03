@@ -1,7 +1,8 @@
 /-
 P3 (AArch64, delete hooks W3 Reply): **`of_schedWrX` with a shrunk reply stack** (`of_schedWrSX` / `of_schedWrSN`):
 `P3/Stage3SchedWrNTA`'s body with a new `stack'` whose every list is contained in the old one (`reply_remove`). Only
-`reply` and `deadExt.reply` mention the stack. No named premise. New module.
+`reply` and `deadExt.reply` mention the stack. The active SC set is the new `ent`'s (`Ac'`; the SC finaliser
+deactivates its SC). No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SchedWrNTA
 open Aeneas Aeneas.Std Result
@@ -22,6 +23,7 @@ theorem JStage3TA.of_schedWrSX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    {Ac' : Set U64}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
@@ -32,7 +34,7 @@ theorem JStage3TA.of_schedWrSX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
       σ'.machineState.underlyingMemory x = σ.machineState.underlyingMemory x) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
-    (ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s')
+    (ent : EntryInvA3 st H Z.Cs OS U Ac' Pp Tb Lv s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
@@ -51,7 +53,7 @@ theorem JStage3TA.of_schedWrSX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
-    JStage3TA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3TA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack' κ n J5 J7 s' a' σ' m := by
   have hk := w.1
   have hc := w.2.1
@@ -373,13 +375,14 @@ theorem JStage3TA.of_schedWrSN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S} [J7PpA st J7] {s s' : S}
     {a a' : A} {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    {Ac' : Set U64}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
     (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
-    (ent : EntryInvA3 st H Z.Cs OS U Ac Pp Tb Lv s')
+    (ent : EntryInvA3 st H Z.Cs OS U Ac' Pp Tb Lv s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
     (sr : SchedSRA st { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } m κ s' σ')
@@ -398,7 +401,7 @@ theorem JStage3TA.of_schedWrSN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : H
     (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
-    JStage3TA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
+    JStage3TA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac' Pp Tb Lv ia ie N E Rp
       Bf stack' κ n J5 J7 s' a' σ' m  :=
   JStage3TA.of_schedWrSX J hsub (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
