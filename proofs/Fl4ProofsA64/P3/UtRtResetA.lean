@@ -115,10 +115,12 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     (base nt us dest off win : U64)
     (K : core.result.Result Unit error.Exc × S × A → Prop)
     -- an unused untyped: the creation from the same state
-    (hnoop : fi = 0#u64 → (.ok (), σ) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
+    (hnoop : fi = 0#u64 → untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s, a) →
+      (.ok (), σ) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
       untyped.retype st ar s a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, below a chunk
     (hsmall : fi ≠ 0#u64 → sb.val < 16 → ∀ (s3 : S) (σ3 : State Unit),
+      untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s3, a) →
       (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
       JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
@@ -128,6 +130,7 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
       untyped.retype st ar s3 a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, a chunk or more
     (hbig : fi ≠ 0#u64 → 16 ≤ sb.val → ∀ (s3 : S) (a3 : A) (σ3 : State Unit) (Rq' Nt' : Set U64),
+      untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s3, a3) →
       (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
       UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
@@ -149,7 +152,7 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
       ut_reset_noopA (st := st) (ar := ar) hc0
     rw [e, bind_ok]
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine hnoop h0 ?_
+    refine hnoop h0 e ?_
     have hab : AbsSlotA Z.th cte := ⟨qc, hq, Or.inl hth⟩
     obtain ⟨ac, hg, hr⟩ := J.j.1.st.getAbsA hab
     have eac : ac = .untypedCap false (specPtr p) sb.val fi.val := by
@@ -165,17 +168,17 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
       cte hq hth rfl hPost h0 hs hchunk
     rw [e, bind_ok]
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    exact hsmall h0 hs s3 σ3 hm J3 Y3 hc3
+    exact hsmall h0 hs s3 σ3 e hm J3 Y3 hc3
   · have hb : 16 ≤ sb.val := by omega
     have R := utReset_bigA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
       hPost Rpre T hT hT0 hpp h0 hb hchunk
-    refine WP.spec_bind R fun r h => ?_
-    obtain ⟨r1, s3, a3⟩ := r
+    obtain ⟨⟨r1, s3, a3⟩, eR, h⟩ := spec_exists_dut R
+    rw [eR, bind_ok]
     rcases h with ⟨hok, σ3, Rq', Nt', hm, I, TI⟩ | ⟨herr, σ3, o, hm, hR⟩
     · dsimp only at hok I TI
       subst hok
       simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-      exact hbig h0 hb s3 a3 σ3 Rq' Nt' hm I TI
+      exact hbig h0 hb s3 a3 σ3 Rq' Nt' eR hm I TI
     · dsimp only at herr hR
       subst herr
       simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
@@ -208,7 +211,8 @@ theorem utDecode_resetA
     (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (hex : ExtraOKA Z.th (L.mem s) ex exs)
     (hnochild : ¬ ∃ x, σ.cdt x = some sl)
     (Q : UntypedInvocation → core.result.Result Unit error.Exc × S × A → Prop)
-    (hQ : ∀ (aligned nt us dest off win : U64) (t : ApiObjectType) (r : Nat) (xT : Tcb),
+    (hQ : ∀ (aligned nt us dest off win : U64) (t : ApiObjectType) (r : Nat) (xT : Tcb) (fiv : U64),
+      UtCtxA st Z.th s σ sl p sb fi dev nt us dest off win t r true fiv →
       UtArgs st s ex (cslotAddrA sl) p sb fi dev true aligned nt us dest off win →
       σ.kheap σ.curThread = some (.tcb xT) →
       JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie (L.wr s (stA (L.curW s)) sched.TS_RESTART) a
@@ -250,7 +254,7 @@ theorem utDecode_resetA
   obtain ⟨Rp', Nt', extra', sp', hPpl⟩ := RS.pl
   obtain ⟨xT, hkT, hst, -, E1, Y1, hOS1, -, -⟩ := Je.restartA hPpl RS.sym RS.run RS.cur RS.vs RS.vc
   rw [hst, bind_ok]
-  exact hQ aligned nt us dest off win t r xT hU hkT E1 Y1 hOS1
+  exact hQ aligned nt us dest off win t r xT fiv X hU hkT E1 Y1 hOS1
 
 end
 

@@ -40,7 +40,12 @@ theorem utRetype_resetPpA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hchunk : resetChunkBits = 16)
     (hnd : numDomains = 1) {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock)
-    (hvp : ∀ s : S, ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    (hvp : ∀ (s : S) (a : A) (σ : State Unit),
+      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
+        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
+        (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
+        (J7A st (J7R2A st nA)) s a σ (dropMA (utDA p sb.val) m) →
+      ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
@@ -54,10 +59,12 @@ theorem utRetype_resetPpA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit
     (base nt us dest off win : U64)
     (K : core.result.Result Unit error.Exc × S × A → Prop)
     -- an unused untyped: the creation from the same state
-    (hnoop : fi = 0#u64 → (.ok (), σ) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
+    (hnoop : fi = 0#u64 → untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s, a) →
+      (.ok (), σ) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
       untyped.retype st ar s a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, below a chunk
     (hsmall : fi ≠ 0#u64 → sb.val < 16 → ∀ (s3 : S) (σ3 : State Unit),
+      untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s3, a) →
       (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
       JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
         (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
@@ -67,6 +74,7 @@ theorem utRetype_resetPpA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit
       untyped.retype st ar s3 a (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- used, a chunk or more
     (hbig : fi ≠ 0#u64 → 16 ≤ sb.val → ∀ (s3 : S) (a3 : A) (σ3 : State Unit) (Rq' Nt' : Set U64),
+      untyped.reset_untyped st ar s a (cslotAddrA cte) = ok (core.result.Result.Ok (), s3, a3) →
       (.ok (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
       UtRstInvA st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
         (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
@@ -76,19 +84,27 @@ theorem utRetype_resetPpA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit
       untyped.retype st ar s3 a3 (cslotAddrA cte) false base nt us dest off win false ⦃ r => K r ⦄)
     -- preempted
     (hpre : ∀ (s3 : S) (a3 : A) (σ3 : State Unit),
-      (.error (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 → K (.Err .Preempted, s3, a3)) :
+      (.error (), σ3) ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 →
+      JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H) (dropSetA (utDA p sb.val) OS) U Ac
+        (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N) (dropSetA (utDA p sb.val) E)
+        (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
+        (J7A st (J7R2A st nA)) s3 a3 σ3 (dropMA (utDA p sb.val) m) → K (.Err .Preempted, s3, a3)) :
     untyped.retype st ar s a (cslotAddrA cte) true base nt us dest off win false ⦃ r => K r ⦄ := by
   refine utRetype_resetA ar cte hq hth Y hn hPost hchunk
-    (fun _ _ _ _ => True) (UtPpTimeA Clock) (fun a σ σ' T H h => T.cnStep H h) hT0 ?_ base nt us dest off win K
-    hnoop hsmall hbig (fun s3 a3 σ3 _ hm _ => hpre s3 a3 σ3 hm)
+    (fun _ s a σ => JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
+      (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
+      (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
+      (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ
+      (dropMA (utDA p sb.val) m)) (UtPpTimeA Clock) (fun a σ σ' T H h => T.cnStep H h) hT0 ?_ base nt us dest off win K
+    hnoop hsmall hbig (fun s3 a3 σ3 _ hm hR => hpre s3 a3 σ3 hm hR)
   intro Rq' Nt' o _ s a σ h
   refine WP.spec_mono (utPp_hookA (AR := AR) (Z := dropZA (utDA p sb.val) Z) ar hnd P hvp hC hNow hAr hirq hmb
     s a σ h) ?_
   rintro r ⟨k, σ', g⟩
   refine ⟨k, σ', ?_⟩
-  rcases g with g | ⟨g1, g2, -⟩
+  rcases g with g | ⟨g1, g2, g3⟩
   · exact Or.inl g
-  · exact Or.inr ⟨g1, g2, trivial⟩
+  · exact Or.inr ⟨g1, g2, g3.1.rec_⟩
 
 end
 

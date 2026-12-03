@@ -103,7 +103,9 @@ theorem UtPpTimeA.cnStep {B : Type} {Clock : B → MachineState → Prop} {a : B
 /-- **`PPHypUtA` for the reset loop** (module docstring). -/
 theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → MachineState → Prop}
     (P : NowAgreeA ar Clock)
-    (hvp : ∀ s : S, ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    (hvp : ∀ (s : S) (a : A) (σ : State Unit),
+      JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m →
+      ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     (hC : ∀ σ : State Unit, ValidMachineTimeA σ → CounterStepA σ)
     (hNow : ∀ σ : State Unit, fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
     (hAr : ∀ (s : S) (a : A), AR a Z.hw → sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄)
@@ -121,12 +123,12 @@ theorem utPp_hookA (ar : machine.Arch A) (hnd : numDomains = 1) {Clock : A → M
   refine preemption_point_refinesA OS _ hnd ?_ ?_ ?_ ?_ ?_
   · rintro s a σ v s1 ⟨I, T⟩ h
     have hv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS := fun b hb =>
-      ⟨(hvp s b hb).1, fun e => (hvp s b hb).2 (Or.inl e)⟩
+      ⟨(hvp s a σ I.rec_ b hb).1, fun e => (hvp s a σ I.rec_ b hb).2 (Or.inl e)⟩
     obtain ⟨I1, k⟩ := I.workUnitsA hv h
     exact ⟨⟨I1, T⟩, k⟩
   · rintro s a σ ⟨I, T⟩
     have har : AR a Z.hw := I.rec_.j.1.ar
-    refine WP.spec_mono (I.timestampA (hvp s) P T.clk hnd T.valid (hC σ T.valid) T.cur T.off T.act (hNow σ)
+    refine WP.spec_mono (I.timestampA (hvp s a σ I.rec_) P T.clk hnd T.valid (hC σ T.valid) T.cur T.off T.act (hNow σ)
       (hAr s a har)) ?_
     rintro r ⟨σ1, h1, I1, k, v, c, o, ac, cl⟩
     refine ⟨σ1, h1, ⟨I1, v, c, o, ac, cl, ?_⟩, k⟩
