@@ -1,0 +1,25 @@
+import Fl4ProofsA64.P3.UtClosA
+#print axioms Fl4ProofsA64.P3.utD_memA
+#print axioms Fl4ProofsA64.P3.utD_bridgeA
+#print axioms Fl4ProofsA64.P3.ut_even_maskA
+#print axioms Fl4ProofsA64.P3.ut_keptA
+#print axioms Fl4ProofsA64.P3.ut_keptRefA
+#print axioms Fl4ProofsA64.P3.utClos_liveA
+#print axioms Fl4ProofsA64.P3.utClos_scA
+#print axioms Fl4ProofsA64.P3.utClos_recvA
+#print axioms Fl4ProofsA64.P3.utClos_queuesA
+#print axioms Fl4ProofsA64.P3.utClos_curA
+#print axioms Fl4ProofsA64.P3.utClos_yieldToA
+#print axioms Fl4ProofsA64.P3.utClos_yieldFromA
+#print axioms Fl4ProofsA64.P3.utClos_ntfnBoundA
+#print axioms Fl4ProofsA64.P3.utClos_linksA
+#print axioms Fl4ProofsA64.P3.utClos_stackA
+#print axioms Fl4ProofsA64.P3.utClos_specA
+#print axioms Fl4ProofsA64.P3.utClos_irqA
+#print axioms Fl4ProofsA64.P3.utDrop_deadTVcpuA
+#print axioms Fl4ProofsA64.P3.utDrop_thPosA
+#print axioms Fl4ProofsA64.P3.utD_offRA
+#print axioms Fl4ProofsA64.P3.utDrop_treeA
+#print axioms Fl4ProofsA64.P3.utDrop_syslA
+#print axioms Fl4ProofsA64.P3.utDrop_deviceA
+#print axioms Fl4ProofsA64.P3.utDrop_entA

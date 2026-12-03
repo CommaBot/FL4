@@ -10,9 +10,11 @@ clauses (`pml`, `Stage2CoreA`, `HighVSpaceCoreA`, `pp`, `s1`, `ptH`, `tabInj`, `
 
 Each lemma takes only the closure facts it needs, "no retained object refers into `D`"; their producers are the
 childless untyped and A64 P1's invariants. `utDrop_deadDropA` gives the former `DeadDrop4KA` statement on the dropped
-record. New definitions and lemmas only.
+record. `P3/UtClosA` produces the closure facts from A64 P1's `DropOK`. `utDrop_syslA` is P1's `SysL.dropR`;
+`utDrop_treeA` the CDT tree; `utDrop_deviceA` the device case. New definitions and lemmas only.
 -/
 import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P1.MdbDropR
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -416,6 +418,17 @@ theorem utDrop_idleNoFaultA {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Unit
   show ∃ x, (Fl4SpecA64.detype D σ).kheap (m.idleThreadOf c) = some (.tcb x) ∧ x.tcbFault = none
   rw [detype_keptA σ (hk c hc)]
   exact h c hc
+
+/-- `DeadExtA`'s dead-TCB clause (closure item E). -/
+theorem utDrop_deadTVcpuA {Z : XSetsA} {OS : Set U64} {s : S}
+    (h : ∀ t ∈ Z.T, DeadA st OS s t → L.mem s (wa t 3664#u64) = 0#u64)
+    (hdead : ∀ p, specPtr p ∉ D → DeadA st (dropSetA D OS) s p → DeadA st OS s p) :
+    ∀ t ∈ (dropZA D Z).T, DeadA st (dropSetA D OS) s t → L.mem s (wa t 3664#u64) = 0#u64 :=
+  fun t ht hd => h t ht.1 (hdead t ht.2 hd)
+
+/-- `JStage3A.thPos` (closure item D). -/
+theorem utDrop_thPosA {th : TypedHeapA} (h : ∀ p z, th p = some (.other z) → 0 < z) :
+    ∀ p z, dropThA D th p = some (.other z) → 0 < z := fun p z hp => h p z (dropThA_someA.1 hp).2
 
 /-- `DeadExtA`'s VCPU and reply-stack clauses (the ASID clause: after the freeze). `hdead`: a retained object dead
 over the retained slots was dead before (no removed slot held its only cap). -/
@@ -837,6 +850,102 @@ theorem utDrop_sinvA {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : 
           exact h.irqN.node.2 irq hi n' ⟨cs, (detype_someA.1 h1).2, h2⟩
       slot := fun irq hi o b a ho => h.irqN.slot irq hi o b a (detype_someA.1 ho).2
       ref := fun p o b a ho => h.irqN.ref p o b a (detype_someA.1 ho).2 }
+
+/-! ## `sys`, the CDT tree, and the device case -/
+
+/-- **The slots off the region** are those whose spec address is retained, when every slot lies in a heap object. -/
+theorem utD_offRA {H : Heap} {OS : Set U64} {p : U64} {lo hi : Nat} (hlo : lo = p.val)
+    (hmem : ∀ q : U64, specPtr q ∈ D ↔ lo ≤ q.val ∧ q.val < hi) (hin : RegionIn H lo hi)
+    (hs : ∀ x ∈ OS, ∃ q k, H q = some k ∧ q.val ≤ x.val ∧ x.val + 32 ≤ q.val + 2 ^ k.bits) :
+    dropSetA D OS = OffR lo hi OS := by
+  have _ := hlo
+  ext x
+  show x ∈ OS ∧ specPtr x ∉ D ↔ x ∈ OS ∧ (x.val + 32 ≤ lo ∨ hi ≤ x.val)
+  refine and_congr_right fun hx => ?_
+  rw [hmem x]
+  obtain ⟨q, k, hq, h1, h2⟩ := hs x hx
+  by_cases hm : MeetsR lo hi q.val (q.val + 2 ^ k.bits)
+  · obtain ⟨a, b⟩ := hin q k hq hm
+    omega
+  · unfold MeetsR at hm
+    omega
+
+/-- **`CdtRelA.tree`** over the retained slots, from A64 P1's tree. `hsub` / `hnul`: closure item A (the J5
+instance's `FinStA.sub` / `.nul`); `hgone`: a removed object's slots are null. -/
+theorem utDrop_treeA {th : TypedHeapA} {OS : Set U64} {s : S} {G : List (List U64)} {par : U64 → Option U64}
+    (h : TreeA st OS G par s) (hsub : ∀ a, IsSlotA th a → a ∈ OS) (hnul : ∀ x ∈ OS, ¬ IsSlotA th x → capA st s x = .Null)
+    (hgone : ∀ x ∈ OS, IsSlotA th x → ¬ IsSlotA (dropThA D th) x → capA st s x = .Null) :
+    TreeA st {a | IsSlotA (dropThA D th) a} G par s :=
+  cdtTree_of h (fun a ha => hsub a (isSlot_dropA ha)) fun x hx hn => by
+    by_cases hs : IsSlotA th x
+    · exact hgone x hx hs hn
+    · exact hnul x hx hs
+
+/-- **`sys.sysl`** (with `SymL` and `BlkOK`) over the dropped heap, A64 P1's `SysL.dropR` as a step that writes
+nothing. `Y`: `SymL`, which the unified record does not carry. -/
+theorem utDrop_syslA {H : Heap} {Cs Rp Nt OS : Set U64} {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {x p sb fi : U64} {ia ie : Nat} {Ac : Set U64} (P : SysPlace st H Cs H.frame Rp Nt OS s extra x)
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (DK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Cs s)
+    (hrun : Runnable (L.mem s (stA (L.curW s)))) (hcx : capA st s x = .Untyped p sb fi false)
+    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x) (hfi : fi.val ≤ 2 ^ sb.val)
+    (hUZ : UtZeroA st OS s) :
+    SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
+      SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Cs s ∧
+      BlkOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).tcbs Cs
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).omega (H.drop (RegionD H p.val (p.val + 2 ^ sb.val)))
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).frame (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).replies
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scs (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).ntfns
+        (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scBits Ac s :=
+  SysL.dropR P hb B Y DK hrun hcx hnd (WritesIn.refl _ _) (fun _ _ _ => rfl) hcx hfi
+    (fun u hu => hUZ u hu.1)
+
+/-- **A region that holds nothing of the record** (a device untyped, Architect 00:06Z): the drop changes nothing. -/
+theorem utDrop_deviceA {Z : XSetsA} {H : Heap} {OS : Set U64} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (hth : ∀ p, Z.th p ≠ none → specPtr p ∉ D)
+    (hsets : ∀ p, p ∈ Z.T ∨ p ∈ Z.C ∨ p ∈ Z.V ∨ p ∈ Z.X ∨ p ∈ Z.Y ∨ p ∈ Z.Pp ∨ p ∈ Z.S1 ∨ p ∈ Z.T2 →
+      specPtr p ∉ D)
+    (hH : ∀ p, H p ≠ none → specPtr p ∉ D) (hOS : ∀ x ∈ OS, specPtr x ∉ D)
+    (hk : ∀ q ∈ D, σ.kheap q = none) (ha : ∀ q ∈ D, m.tcbAffinity q = none) :
+    dropZA D Z = Z ∧ dropHA D H = H ∧ dropSetA D OS = OS ∧ Fl4SpecA64.detype D σ = σ ∧ dropMA D m = m := by
+  have set : ∀ X : Set U64, (∀ p ∈ X, specPtr p ∉ D) → dropSetA D X = X := fun X h =>
+    Set.ext fun p => ⟨fun hp => hp.1, fun hp => ⟨hp, h p hp⟩⟩
+  have fn : ∀ {β : Type} (f : U64 → Option β), (∀ p, f p ≠ none → specPtr p ∉ D) →
+      (fun p => if specPtr p ∈ D then none else f p) = f := by
+    intro β f h
+    funext p
+    by_cases hd : specPtr p ∈ D
+    · rw [if_pos hd]
+      by_contra hne
+      exact h p (Ne.symm hne) hd
+    · rw [if_neg hd]
+  refine ⟨?_, fn H hH, set OS hOS, ?_, ?_⟩
+  · have e1 : dropThA D Z.th = Z.th := fn Z.th hth
+    have eT := set Z.T fun p h => hsets p (Or.inl h)
+    have eC := set Z.C fun p h => hsets p (Or.inr (Or.inl h))
+    have eV := set Z.V fun p h => hsets p (Or.inr (Or.inr (Or.inl h)))
+    have eX := set Z.X fun p h => hsets p (Or.inr (Or.inr (Or.inr (Or.inl h))))
+    have eY := set Z.Y fun p h => hsets p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+    have eP := set Z.Pp fun p h => hsets p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+    have eS := set Z.S1 fun p h => hsets p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))
+    have e2 := set Z.T2 fun p h => hsets p (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))))
+    unfold dropZA
+    rw [e1, eT, eC, eV, eX, eY, eP, eS, e2]
+  · have : (fun x => if x ∈ D then none else σ.kheap x) = σ.kheap := by
+      funext q
+      by_cases hd : q ∈ D
+      · rw [if_pos hd, hk q hd]
+      · rw [if_neg hd]
+    unfold Fl4SpecA64.detype
+    rw [this]
+  · have : (fun p => if p ∈ D then none else m.tcbAffinity p) = m.tcbAffinity := by
+      funext q
+      by_cases hd : q ∈ D
+      · rw [if_pos hd, ha q hd]
+      · rw [if_neg hd]
+    unfold dropMA
+    rw [this]
 
 end
 
