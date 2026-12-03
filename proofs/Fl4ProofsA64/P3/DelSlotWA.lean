@@ -410,6 +410,15 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)) (fun v hv =>
         keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => hp.elim (J.ap.vc v hv _ (Or.inr rfl)).2
           (fun hp => (J.ap.vc v hv _ (Or.inr rfl)).1 hp.1)))
+        (fun v hv => keep v (J.ap.vcAl v hv) (fun hp => hp.elim (J.ap.vc v hv _ (Or.inl rfl)).2
+          (fun hp => (J.ap.vc v hv _ (Or.inl rfl)).1 hp.1)))
+        (fun t ht => tw t ht 3672#u64 (by simp) (by simp) (by simp))
+      blkQ := J.blkQ.keepA (fun t ht => tw t ht 3336#u64 (by simp) (by simp) (by simp))
+        (fun t _ x' h => Or.inr (by
+          obtain ⟨x, hx, e⟩ := bT _ x' h
+          exact ⟨x, hx, (tcbNcA_eq e).1.symm⟩))
+        (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
+        (fun p y h => HS.keep h (fun _ _ e => by cases e) (fun _ e => by cases e))
       j5 := j5
       j7 := j7 }
 

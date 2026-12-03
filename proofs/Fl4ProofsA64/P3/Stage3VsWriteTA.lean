@@ -435,6 +435,11 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       scNZ := J.scNZ
       vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) (fun v hv =>
         keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))
+        (fun v hv => keep _ (J.ap.vcAl v hv) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩))
+        (fun t ht => tw t ht 3672#u64 (by simp) (by simp))
+      blkQ := J.blkQ.keepA (fun t ht => tw t ht 3336#u64 (by simp) (by simp))
+        (fun t _ x' h => Or.inr ⟨x', bT _ x' h, rfl⟩)
+        (fun p y h => HS.keep h (fun _ e => by cases e)) (fun p y h => HS.keep h (fun _ e => by cases e))
       finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
         (fun q x h => ⟨x, bT q x h⟩)
       idleAll := J.idleAll.keepA
