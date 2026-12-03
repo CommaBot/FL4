@@ -75,6 +75,18 @@ variable (st) in
 def ZombieTcbTA (H : Heap) (OS : Set U64) (s : S) : Prop :=
   ∀ u ∈ OS, ∀ p n, capA st s u = .Zombie p capability.ZOMBIE_TCB n → p ∈ H.tcbs
 
+variable (st) in
+/-- **[J] D1b-4**: device untyped regions are apart from the record (x86 `DevApart` / `DevSep`). It is stated here,
+not in `P3/Stage3D1bA`: `JointObjectA` is downstream of that module. -/
+structure DevUtOffA (Z : XSetsA) (H : Heap) (OS : Set U64) (ia ie : Nat) (s : S) : Prop where
+  obj : ∀ u ∈ OS, ∀ q b fi, capA st s u = .Untyped q b fi true → ∀ p bytes, JointObjectA Z H p bytes →
+    p.val + bytes ≤ q.val ∨ q.val + 2 ^ b.val ≤ p.val
+  ks : ∀ u ∈ OS, ∀ q b fi, capA st s u = .Untyped q b fi true →
+    RegionOffNodes st Z.Cs s q.val (q.val + 2 ^ b.val)
+  idle : ∀ u ∈ OS, ∀ q b fi, capA st s u = .Untyped q b fi true → ie ≤ q.val ∨ q.val + 2 ^ b.val ≤ ia
+  sep : ∀ u ∈ OS, ∀ q b fi, capA st s u = .Untyped q b fi true → ∀ v ∈ OS, ∀ q' b' fi',
+    capA st s v = .Untyped q' b' fi' false → q'.val + 2 ^ b'.val ≤ q.val ∨ q.val + 2 ^ b.val ≤ q'.val
+
 /-! ## Keeping the clauses across a step -/
 
 variable {s s' : S} {OS : Set U64}
@@ -105,6 +117,19 @@ theorem IdleAllA.keepA {ia ie : Nat} {Cs : Set U64} {m : Fl4SpecA64.McState}
     (k : ∀ c ∈ Cs, L.mem s' (L.nodeAt s' c layout.node.IDLE_SC) = L.mem s (L.nodeAt s c layout.node.IDLE_SC))
     (h : IdleAllA st ia ie Cs m s) : IdleAllA st ia ie Cs m s' :=
   ⟨fun c hc => by rw [t c hc]; exact h.tcb c hc, fun c hc => by rw [k c hc]; exact h.sc c hc, h.spec⟩
+
+theorem DevUtOffA.keepA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (capE : ∀ u ∈ OS, capA st s' u = capA st s u)
+    (hk : L.ksb s' = L.ksb s) (eJ : ∀ p bytes, JointObjectA Z' H p bytes → JointObjectA Z H p bytes)
+    (eC : Z'.Cs = Z.Cs) (h : DevUtOffA st Z H OS ia ie s) : DevUtOffA st Z' H OS ia ie s' := by
+  refine ⟨fun u hu q b fi hc p bytes hj => h.obj u hu q b fi ((capE u hu).symm.trans hc) p bytes (eJ p bytes hj),
+    fun u hu q b fi hc => ?_, fun u hu q b fi hc => h.idle u hu q b fi ((capE u hu).symm.trans hc),
+    fun u hu q b fi hc v hv q' b' fi' hc' =>
+      h.sep u hu q b fi ((capE u hu).symm.trans hc) v hv q' b' fi' ((capE v hv).symm.trans hc')⟩
+  have hnb : ∀ c, L.nodeBase s' c = L.nodeBase s c := fun c => by simp [LawfulStore.nodeBase, hk]
+  have r := h.ks u hu q b fi ((capE u hu).symm.trans hc)
+  unfold RegionOffNodes at r ⊢
+  rw [eC, hk]
+  exact ⟨fun c hcs => by rw [hnb c]; exact r.1 c hcs, r.2⟩
 
 theorem ZombieTcbTA.keepA {H : Heap} (capE : ∀ u ∈ OS, capA st s' u = capA st s u) (h : ZombieTcbTA st H OS s) :
     ZombieTcbTA st H OS s' := fun u hu p n hc => h u hu p n ((capE u hu).symm.trans hc)

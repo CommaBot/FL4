@@ -437,6 +437,10 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         cases hy
         simp [idleTcbA, Fl4SpecA64.defaultTcb]
       zombieBnd := fun u hu _ _ _ h => by rw [nul u hu] at h; cases h
+      devUtOff := ⟨fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h),
+        fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h),
+        fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h),
+        fun u hu _ _ _ h => (by rw [nul u hu] at h; cases h)⟩
       j5 := h5
       j7 := h7
       curInv := cur.1
@@ -621,6 +625,12 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
         rw [h] at W
         exact W.elim
+      devUtOff := by
+        have nd : ∀ u ∈ w1OS 1073741824#u64 2147483648#u64 128, ∀ q b fi,
+            capA bst (w1S 1073741824#u64 2147483648#u64 128 r now mt sl uw) u ≠ .Untyped q b fi true :=
+          fun u hu _ _ _ h => Bool.noConfusion (w1_ut P hu h).2.2.2.2
+        exact ⟨fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim,
+          fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim⟩
       j5 := h5
       j7 := h7
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }

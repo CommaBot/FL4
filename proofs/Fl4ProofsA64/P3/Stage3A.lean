@@ -22,6 +22,7 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
     dead TCB has no VCPU word.
   * **D1** (`P3/Stage3FieldsA`): `frBase`, `devFr`, `finCov`, `idleAll`, `ipcHeapCov`, `zombieNoVcpu`, `zombieTcb`,
     `bufOff`.
+  * **D1b**: `vsOk`, `bufAl`, `zombieBnd`, `devUtOff`.
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
 * **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
@@ -223,6 +224,8 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   bufAl : UtBufAlA Z.T σ
   /-- [J] (D1b) A `Zombie`'s count fits its object. -/
   zombieBnd : UtZombieA st OS s
+  /-- [J] (D1b-4) Device untyped regions are apart from the record (`P3/Stage3FieldsA`). -/
+  devUtOff : DevUtOffA st Z H OS ia ie s
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
