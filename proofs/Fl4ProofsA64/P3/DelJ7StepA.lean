@@ -26,7 +26,7 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 
 section
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {OS : Set U64} {s r : S}
 
 /-- A low TCB word lies in one of the TCB's seven cap slots. -/
@@ -143,11 +143,11 @@ theorem J7LA.stepA {Z Z' : XSetsA} {H : Heap} {σ σ' : State Unit} {m m' : McSt
 variable {Z : XSetsA} {G' : MdbGhostA} {H : Heap} {σ σ' : State Unit} {m m' : McState} {ipa : U64}
 
 /-- **J7 across the swap of `x` and `p`.** -/
-theorem J7LA.swapA {x p : U64} (J : J7LA st (J7R2A st ipa) Z H OS s σ m) (hH : HeapOK H)
+theorem J7LA.swapA {x p : U64} (J : J7LA st (J7R2A st ar ipa) Z H OS s σ m) (hH : HeapOK H)
     (w : WritesIn st s r (W7.CapW H.tcbs {b | InOS OS b} ∅)) (hx : x ∈ OS) (hp : p ∈ OS)
     (hcap : ∀ y ∈ OS, capA st r y = if y = x then capA st s p else if y = p then capA st s x else capA st s y)
     (hY : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad → q ∈ Z.Y) :
-    J7LA st (J7R2A st ipa) { Z with G := G' } H OS r σ' m' := by
+    J7LA st (J7R2A st ar ipa) { Z with G := G' } H OS r σ' m' := by
   have fr := CapFromA.of_swap (st := st) hx hp hcap
   have tc := CapToA.of_swap (st := st) hx hp hcap
   have first : capA st r x = capA st s p := by rw [hcap x hx, if_pos rfl]
@@ -160,10 +160,10 @@ theorem J7LA.swapA {x p : U64} (J : J7LA st (J7R2A st ipa) Z H OS s σ m) (hH : 
     (fun Pt mem R => ?_)
   · obtain ⟨y, hy, ey⟩ := tc z hz
     exact ⟨y, hy, ey.trans e⟩
-  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep⟩ := R
+  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ := R
     have M := S1aDelM.swap (r := r) R2.toDelM hx hp w.1 mem first second (fun z hz a b => by
       rw [hcap z hz, if_neg a, if_neg b])
-    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy q b i d e => ?_⟩
+    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy q b i d e => ?_, kt⟩
     obtain ⟨z, hz, ez⟩ := fr.untyped hy e
     exact ⟨z, hz, q, b, i, d, ez, Nat.le_refl _, Nat.le_refl _⟩
 
@@ -173,12 +173,12 @@ theorem zombie_unreadA {c : capability.Cap} (h : IsZombieA c) : ¬ S1aR2Reads c 
   exact id
 
 /-- **J7 across the zombie write at `x`** (the old cap is a thread, a CNode or a zombie). -/
-theorem J7LA.zombieA {x q zt n : U64} (J : J7LA st (J7R2A st ipa) Z H OS s σ m) (hH : HeapOK H)
+theorem J7LA.zombieA {x q zt n : U64} (J : J7LA st (J7R2A st ar ipa) Z H OS s σ m) (hH : HeapOK H)
     (w : WritesIn st s r (W7.CapW H.tcbs {b | InOS OS b} ∅)) (hx : x ∈ OS)
     (hz : capA st r x = .Zombie q zt n) (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
     (old : (∃ t, capA st s x = .Thread t) ∨ (∃ c rb gs g, capA st s x = .CNode c rb gs g) ∨ IsZombieA (capA st s x))
     (hY : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad → q ∈ Z.Y) :
-    J7LA st (J7R2A st ipa) { Z with G := G' } H OS r σ' m' := by
+    J7LA st (J7R2A st ar ipa) { Z with G := G' } H OS r σ' m' := by
   have fr := CapFromA.of_zombie (st := st) (OS := OS) (s := s) hz hcap
   have unread : ¬ S1aR2Reads (capA st s x) := by
     rcases old with ⟨t, e⟩ | ⟨c, rb, gs, g, e⟩ | h
@@ -190,20 +190,20 @@ theorem J7LA.zombieA {x q zt n : U64} (J : J7LA st (J7R2A st ipa) Z H OS s σ m)
     (fun Pt mem R => ?_)
   · have ne : z ≠ x := fun h => notAp p b (h ▸ e)
     exact ⟨z, hz', (hcap z hz' ne).trans e⟩
-  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep⟩ := R
+  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ := R
     have M := S1aDelPn.restore (r := r) (S1aDelM.drop R2.toDelM unread) w.1 mem
       (fun y hy ne => Or.inl (hcap y hy ne)) (zombie_unreadA ⟨q, zt, n, hz⟩)
-    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy p b i d e => ?_⟩
+    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy p b i d e => ?_, kt⟩
     obtain ⟨z, hz', ez⟩ := fr.untyped hy e
     exact ⟨z, hz', p, b, i, d, ez, Nat.le_refl _, Nat.le_refl _⟩
 
 /-- **J7 across the emptying of `x`**, from the slot-pinned R2 of `Rd`. -/
-theorem J7LA.emptyA {x : U64} (J : J7LA st (J7R2xA st ipa x) Z H OS s σ m) (hH : HeapOK H)
+theorem J7LA.emptyA {x : U64} (J : J7LA st (J7R2xA st ar ipa x) Z H OS s σ m) (hH : HeapOK H)
     (w : WritesIn st s r (W7.CapW H.tcbs {b | InOS OS b} ∅))
     (h0 : capA st r x = .Null) (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
     (pe : PoolEm st OS s x)
     (hY : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad → q ∈ Z.Y) :
-    J7LA st (J7R2A st ipa) { Z with G := G' } H OS r σ' m' := by
+    J7LA st (J7R2A st ar ipa) { Z with G := G' } H OS r σ' m' := by
   have fr := CapFromA.of_empty (st := st) (OS := OS) (s := s) h0 hcap
   refine J.stepA hH w rfl rfl rfl rfl rfl rfl rfl fr hY (fun ht o => ?_) (fun Pt mem R => ?_)
   · intro i

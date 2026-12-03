@@ -29,9 +29,9 @@ def J7R2tA : Set U64 → JSlotA S := fun _ _ _ _ _ _ _ => True
 
 variable (st) in
 /-- **R2 over the slots other than `x`** (A64 P1's `S1aDelPn`), with the key/untyped separation over all slots. -/
-def J7R2xA (n x : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
+def J7R2xA {A : Type} (ar : machine.Arch A) (n x : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat),
-    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s
+    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv
 
 theorem J7LA.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlotA S} {s : S}
     {σ : State Unit} {m : McState} (h : J7LA st R Z H OS s σ m)
@@ -62,15 +62,15 @@ theorem rdThA_of_ne {OS : Set U64} {s : S} {x : U64} (h : ∀ t, capA st s x ≠
 
 variable (st) in
 /-- **`Rd` with the slot-pinned R2** (module docstring; with the Thread clause `RdThA`). -/
-def DelRdXA (Z : XSetsA) (H : Heap) (OS : Set U64) (ipa : U64)
+def DelRdXA (ar : machine.Arch A) (Z : XSetsA) (H : Heap) (OS : Set U64) (ipa : U64)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) : S → A → State Unit → MdbGhostA → U64 → Prop :=
-  fun s a σ G x => (DelRdA st Rv s a σ G x ∧ RdThA st OS s x) ∧ ∃ m, J7LA st (J7R2xA st ipa x) Z H OS s σ m
+  fun s a σ G x => (DelRdA st Rv s a σ G x ∧ RdThA st OS s x) ∧ ∃ m, J7LA st (J7R2xA st ar ipa x) Z H OS s σ m
 
 /-- J7 at an unchanged state, with the R2 slot replaced (the shape of the keep lemmas' J7 export). -/
 theorem J7LA.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} {σ : State Unit} {m : McState}
-    (J : J7LA st (J7R2A st ipa) Z H OS s σ m) :
+    (J : J7LA st (J7R2A st ar ipa) Z H OS s σ m) :
     ∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt Z H OS s σ m) →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt Z H OS s σ m) →
       J7LA st Rj' Z H OS s σ m := by
   intro Rj' h
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J
@@ -79,17 +79,17 @@ theorem J7LA.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} 
 /-- **The slot-pinned J7** from a keep lemma's J7 export and A64 P1's R2 over the other slots at the post state. -/
 theorem rdXA_of_J7A {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s q : S} {σ σ' : State Unit} {m : McState}
     (J7f : ∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt Z' H OS q σ' m) →
+      (∀ p, SchedPageA st Z OS s p → p ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt Z' H OS q σ' m) →
       J7LA st Rj' Z' H OS q σ' m)
     (caps : ∀ y ∈ OS, capA st q y = capA st s y)
     (pn : ∀ (Pt Ub Pp Tb Hr Te Kt : Set U64) (Lv Re bits : U64 → Nat),
       VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits ipa s →
       S1aDelPn st H OS Pt (PoolSet st Pp s) Tb Te Kt Lv Re bits ipa q x) :
-    J7LA st (J7R2xA st ipa x) Z' H OS q σ' m := by
+    J7LA st (J7R2xA st ar ipa x) Z' H OS q σ' m := by
   refine J7f _ fun Pt Ub vr _ R => ?_
-  obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep⟩ := R
+  obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ := R
   exact ⟨PoolSet st Pp s, Tb, Te, Kt, Lv, Re, bits, pn Pt Ub Pp Tb Hr Te Kt Lv Re bits vr R2,
-    sep.slots fun y hy => Or.inl (caps y hy)⟩
+    sep.slots fun y hy => Or.inl (caps y hy), kt⟩
 
 /-- No `PtW Pt` word is an ASID-table word, from R2's footprint and `HeapKsOff`. -/
 theorem ptKs_footA {H : Heap} {kb : U64} {Pt : Set U64} (hH : HeapOK H) (hK : HeapKsOff H kb)

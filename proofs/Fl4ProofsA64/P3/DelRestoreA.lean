@@ -16,22 +16,22 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4Spec Fl4SpecA64
 noncomputable section
 
 section
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
 /-- **R2 over every slot, from R2 over the other slots** (module docstring). -/
 theorem J7R2xA.restoreA {Z Z' : XSetsA} {H : Heap} {OS Pt : Set U64} {ipa x : U64} {s r : S} {σ σ' : State Unit}
-    {m m' : McState} (h : J7R2xA st ipa x Pt Z H OS s σ m) (base : L.ksb r = L.ksb s)
+    {m m' : McState} (h : J7R2xA st ar ipa x Pt Z H OS s σ m) (base : L.ksb r = L.ksb s)
     (mem : VsKeep st (L.ksb s) Pt s r) (other : ∀ y ∈ OS, y ≠ x → S1aCapSame st s r y)
     (unread : ¬ S1aR2Reads (capA st r x))
     (ut : ∀ y ∈ OS, capA st r y = capA st s y ∨ ∀ p b i d, capA st r y ≠ .Untyped p b i d) :
-    J7R2A st ipa Pt Z' H OS r σ' m' := by
-  obtain ⟨Pp, Tb, Te, Kt, Lv, Re, bits, pending, sep⟩ := h
-  exact ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, S1aDelPn.restore pending base mem other unread, sep.slots ut⟩
+    J7R2A st ar ipa Pt Z' H OS r σ' m' := by
+  obtain ⟨Pp, Tb, Te, Kt, Lv, Re, bits, pending, sep, kt⟩ := h
+  exact ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, S1aDelPn.restore pending base mem other unread, sep.slots ut, kt⟩
 
 /-- **J7 restored** (module docstring): `keep` moves the fields other than the R2 slot to the new state. -/
 theorem J7LA.restoreA {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s r : S} {σ σ' : State Unit}
-    {m m' : McState} (J : J7LA st (J7R2xA st ipa x) Z H OS s σ m)
-    (keep : ∀ R' : Set U64 → JSlotA S, (∀ Pt, J7R2xA st ipa x Pt Z H OS s σ m →
+    {m m' : McState} (J : J7LA st (J7R2xA st ar ipa x) Z H OS s σ m)
+    (keep : ∀ R' : Set U64 → JSlotA S, (∀ Pt, J7R2xA st ar ipa x Pt Z H OS s σ m →
       (∀ Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → R' Pt Z' H OS r σ' m')) →
       J7LA st R' Z' H OS r σ' m')
     (base : L.ksb r = L.ksb s)
@@ -39,7 +39,7 @@ theorem J7LA.restoreA {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s
       VsKeep st (L.ksb s) Pt s r)
     (other : ∀ y ∈ OS, y ≠ x → S1aCapSame st s r y) (unread : ¬ S1aR2Reads (capA st r x))
     (ut : ∀ y ∈ OS, capA st r y = capA st s y ∨ ∀ p b i d, capA st r y ≠ .Untyped p b i d) :
-    J7LA st (J7R2A st ipa) Z' H OS r σ' m' :=
+    J7LA st (J7R2A st ar ipa) Z' H OS r σ' m' :=
   keep _ fun Pt h Ub vr => h.restoreA base (mem Pt Ub vr) other unread ut
 
 end

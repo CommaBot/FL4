@@ -50,7 +50,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 /-- **`vspace.delete_asid_pool` at the loop record** (module docstring). -/
 theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     (K : ArchKeepsA ar AR) {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) {s : S} {a : A} {σ : State Unit} {m : McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
@@ -64,7 +64,7 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
       L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-        (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m →
+        (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m →
         Rj' Pt { Z with hw := hw } H OS r.1 σ' m) → J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ∧
       (∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧ r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
         σ'.archState.armAsidTable = Function.update σ.archState.armAsidTable (BitVec.ofNat 7 i.val) none) ⦄ := by

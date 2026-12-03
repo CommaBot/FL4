@@ -53,7 +53,7 @@ theorem emptySlot_msA (sl : CslotPtr) : NdMsA (emptySlot (Z := Unit) sl .nullCap
     | split
 
 section
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {s0 : S}
 
@@ -97,7 +97,7 @@ set_option maxHeartbeats 1000000 in
 /-- **A zombie swapped into its first slot keeps the loop invariant.** -/
 theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     SwapHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa)))) := by
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) := by
   intro s s' a σ σ' G sl p zt k hW h1 D D' w HS hm hA hz hne hcap M
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
@@ -217,7 +217,7 @@ set_option maxHeartbeats 1000000 in
 /-- **A zombie written over the slot keeps the loop invariant.** -/
 theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     ZombieHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelRzA st) := by
   intro s s' a σ σ' G sl p zt k hW hRz hzz hnz D D' w HS hset hA hn hc hcap M
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
@@ -541,9 +541,9 @@ set_option maxHeartbeats 1000000 in
 theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     EmptyHypA st H.tcbs Z.th OS
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
-      (DelRdXA st Z H OS ipa (RvVcA st OS Rv)) := by
+      (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) := by
   intro s s' a σ σ' G sl hW hRd D D' w HS hm hA hn h0 hcap M
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
   obtain ⟨⟨hRdA, hTh⟩, m', j7x⟩ := hRd
@@ -560,7 +560,7 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
   have fr := CapFromA.of_empty (st := st) (OS := OS) (s := s) (s' := s') h0 hcap
   obtain ⟨ibk, -, twH⟩ := ibW_keptA J.toJEntTA w
   have hT : ∀ t ∈ Z.T, Z.th t = some .tcb := fun t ht => (J.j.1.thT t).2 ht
-  have j7x' : J7LA st (J7R2xA st ipa (cslotAddrA sl)) { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m := j7x
+  have j7x' : J7LA st (J7R2xA st ar ipa (cslotAddrA sl)) { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m := j7x
   obtain ⟨Pt, Ub, vr, -, arm, -, -, -, -, link, -, -⟩ := id j7x'
   have ts : TcbSlotsOS H.tcbs OS := arm.case.ts
   have bufk : ∀ t ∈ Z.T, capA st s' (sbWordA t) = capA st s (sbWordA t) ∨ capA st s' (sbWordA t) = .Null := by

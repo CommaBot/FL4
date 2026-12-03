@@ -53,7 +53,7 @@ theorem ClrViewA.of_poolA {σ σ' : Fl4SpecA64.State Unit} {q : Fl4SpecA64.ObjRe
   · rw [hk p (ne p _ e (fun a h => by cases h))]; exact e
 
 section
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
 theorem UnmTabA.hwA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {σ : Fl4SpecA64.State Unit} {ty : Fl4SpecA64.PtType}
     {p : U64} {hw : HwRootA} (h : UnmTabA (L := L) st Z m s σ ty p) :
@@ -157,7 +157,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ipa : U64} {hw' : HwRootA} {s : S} {a a' : A}
     {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {p i : U64} (hp : SchedPageA st Z OS s p) (hi : i.val < 512)
     (hNA : ¬ AsW (L.ksb s) (peAF p i)) (hbf : ¬ BufW Bf (peAF p i))
@@ -165,15 +165,15 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     (hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
       L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64))
     (R' : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m →
-      J7R2A st ipa Pt Z H OS (L.wr s (peAF p i) 0#u64) σ' m) :
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m →
+      J7R2A st ar ipa Pt Z H OS (L.wr s (peAF p i) 0#u64) σ' m) :
     DStateA st Z.th OS (L.wr s (peAF p i) 0#u64) σ' Z.G ∧
-    JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ipa))
+    JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar ipa))
       (L.wr s (peAF p i) 0#u64) a' σ' m ∧
     ParentAdjA st Z.G.chains Z.G.par (L.wr s (peAF p i) 0#u64) ∧
     ZombieTcbNoVcpuA st OS (L.wr s (peAF p i) 0#u64) ∧ OSKeep st OS s (L.wr s (peAF p i) 0#u64) ∧
     (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw' } H OS (L.wr s (peAF p i) 0#u64) σ' m) →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw' } H OS (L.wr s (peAF p i) 0#u64) σ' m) →
       J7LA st Rj' { Z with hw := hw' } H OS (L.wr s (peAF p i) 0#u64) σ' m) := by
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
   have vsr : VsR (L.ksb s) Pt (peAF p i) := vsW_pageA link hp hi
@@ -209,7 +209,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
   have j5 := J.j5_vsWriteA w1 hP hw' σ'
   have capE : ∀ u ∈ OS, capA st (L.wr s (peAF p i) 0#u64) u = capA st s u := fun u hu => osk.capA hu
   have mk : ∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw' } H OS (L.wr s (peAF p i) 0#u64) σ' m) →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw' } H OS (L.wr s (peAF p i) 0#u64) σ' m) →
       J7LA st Rj' { Z with hw := hw' } H OS (L.wr s (peAF p i) 0#u64) σ' m := by
     intro Rj' h
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb ht osk pn, ?_, ⟨UbFr.ofOSK osk capc.1, FrameOK.ofOSK osk capc.2⟩,
@@ -225,7 +225,7 @@ theorem delVs_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       refine ⟨u, hu, ?_⟩
       rw [capE u hu] at h
       exact h
-  have j7 := mk (J7R2A st ipa) R'
+  have j7 := mk (J7R2A st ar ipa) R'
   have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS (fun p dev pg h => HC.data h) jx ent vsOk' sq poolOff
     unm j5 j7
   -- the deletion's related states

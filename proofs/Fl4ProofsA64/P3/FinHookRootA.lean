@@ -1,6 +1,6 @@
 /-
 P3 (AArch64, delete hooks W2): **the VSpace-root finaliser hooks** `finHookPml4A`, `finHookHighA`, `finHookEptA`
-(`FinHookKA .pml4 / .highVSpace / .ept`) at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7LA st (J7R2A st ipa)))`.
+(`FinHookKA .pml4 / .highVSpace / .ept`) at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7LA st (J7R2A st ar ipa)))`.
 
 A non-final or unassigned root changes nothing on either side. A final assigned root's `delete_asid` (the pool entry
 `ptr ||| tag`, tag `ROOT_S1` / `ROOT_S2` / `ROOT_HIGH`) is `P3/DelRootA`'s `delete_asid_recA`; the pool entry that names
@@ -111,7 +111,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set
 /-- **`delete_asid` of a root's pool entry at the loop record** (module docstring). -/
 theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     {Clock : A → Fl4SpecA64.MachineState → Prop} (Da : DelArchA st ar AR Clock) {s : S} {a : A} {σ : State Unit} {m : McState}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)) s a σ m)
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)) s a σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {asid ptr g : U64} (h16 : asid.val < 2 ^ 16) (al : ptr &&& 3#u64 = 0#u64)
     (hg : g = 0#u64 ∨ g = 1#u64 ∨ g = 2#u64)
@@ -122,11 +122,11 @@ theorem finRoot_runA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       ((), σ') ∈ (deleteAsid (Z := Unit) (asidOfA asid) (specPtr ptr) σ).1 ∧
       DStateA st Z.th OS r.1 σ' Z.G ∧ (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
       JStage3TA st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
-        (J7LA st (J7R2A st hPl.ipa)) r.1 r.2 σ' m ∧
+        (J7LA st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ∧
       ParentAdjA st Z.G.chains Z.G.par r.1 ∧ ZombieTcbNoVcpuA st OS r.1 ∧
       L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
-      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar hPl.ipa Pt Z H OS s σ m → Rj' Pt { Z with hw := hw } H OS r.1 σ' m) →
       J7LA st Rj' { Z with hw := hw } H OS r.1 σ' m) ⦄ := by
   have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
     rw [and_maskA asid 9 _ rfl]; rfl

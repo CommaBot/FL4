@@ -1,6 +1,6 @@
 /-
 P3 (AArch64, delete hooks W1; contract E1–E7): **the PageTable finaliser hook** `finHookPtA : FinHookKA .pageTable`
-at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7LA st (J7R2A st ipa)))`.
+at the loop record `DelJWQA s0 (DelXA … (J5A st) (J7LA st (J7R2A st ar ipa)))`.
 
 A non-final or unmapped cap changes nothing on either side; a final mapped cap's `unmap_page_table` is
 `P3/DelUnmapLeafA`'s leaf, the record goes across by `P3/DelZeroKeepA`, and A64 P1's R2 part of `J7` comes from
@@ -115,12 +115,12 @@ def DelBufOffA (J5 J7 : JSlotA S) : Prop :=
 /-- **The PageTable finaliser hook** (module docstring). -/
 theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (K : ArchKeepsA ar AR)
     (hIpa : ∀ a, S2IpaE ar a) (s0 : S) (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s0))
-    (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
+    (hbf : DelBufOffA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
     FinHookKA st .pageTable ar Z.th OS fl4FinaliseCap
-      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa))))
+      (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa))))
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
-      (DelRdXA st Z H OS hPl.ipa Rv) (DelRzA st) := by
+      (DelRdXA st ar Z H OS hPl.ipa Rv) (DelRzA st) := by
   intro s a σ G sl c ac f D hW hsl hc hk hg hac hf
   have hrel : CapRelA c ac := by
     obtain ⟨c', h1, h2⟩ := D.rel.getCap_oneA hsl
@@ -189,11 +189,11 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     · rw [← hv]; exact hmem
     · rw [hv, fl4FinaliseCap_pt_unpackA] at hmem; exact hmem
   have done : DStateA st Z.th OS s1 σ' G ∧ (∀ y ∈ OS, capA st s1 y = capA st s y) ∧
-      DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st hPl.ipa)))
+      DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa)))
         s1 a1 σ' G ∧
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
         (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
-        J7R2A st hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
+        J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
         Rj' Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) →
         J7LA st Rj' { Z with G := G, Q := Q, R := R, hw := hw } H OS s1 σ' m) := by
     rcases hform with ⟨e, eσ⟩ | ⟨p, i, hi, hp, e⟩
@@ -205,9 +205,9 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
       have hcx : capA st s (cslotAddrA sl) = .PageTable ptr true asid va := hc
       have R2 : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
           (∀ q, SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s q → q ∈ Pt) →
-          J7R2A st hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
-          J7R2A st hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS (L.wr s (peAF p i) 0#u64) σ' m := by
-        rintro Pt Ub vr link ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep⟩
+          J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS s σ m →
+          J7R2A st ar hPl.ipa Pt { Z with G := G, Q := Q, R := R, hw := hw } H OS (L.wr s (peAF p i) 0#u64) σ' m := by
+        rintro Pt Ub vr link ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt⟩
         have R2' := S1aR2.activePools R2
         have found := R2'.core.walk (cslotAddrA sl) hOSx ptr asid va hcx
         have look := vspace.unmap_page_table.activeLookup hA hPl a vr J.ent.os J.ent.heap R2'.pageTables
@@ -223,7 +223,7 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
           OSKeep.of_in J.ent.os (writesIn_wr hal) fun x hx b hb h1 h2 hF =>
             vr.os b (hF ▸ vsW_pageA link hp' hi) ⟨x, hx, h1, h2⟩
         refine ⟨_, Tb2, _, Te, Kt, Lv2, Re, bits, S1aR2.zeroedKeepA R2' J.ent.heap D.kind
-          ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy) lk root t1 t2, sep.keep osk⟩
+          ⟨L.ksb_wr _ _ _, ht⟩ words headers (fun y hy => osk.capA hy) lk root t1 t2, sep.keep osk, kt⟩
       have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
           L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by
         intro y hy q mq ad hq

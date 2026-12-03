@@ -204,8 +204,8 @@ theorem J5A_updQ (Z : XSetsA) (Q : U64 → U64 → List U64) (Rl : U64 → List 
 /-- The same for the loop's J7 slot. -/
 theorem J7LA_updQ (nA : U64) (Z : XSetsA) (Q : U64 → U64 → List U64) (Rl : U64 → List U64)
     (curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef) :
-    J7LA st (J7R2A st nA) { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } =
-      J7LA st (J7R2A st nA) Z := rfl
+    J7LA st (J7R2A st ar nA) { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } =
+      J7LA st (J7R2A st ar nA) Z := rfl
 
 end
 
