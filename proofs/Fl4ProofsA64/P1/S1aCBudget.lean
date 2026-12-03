@@ -157,4 +157,21 @@ theorem sched.end_timeslice.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → P
 
 end top
 
+/-- **A `DMD p` step after the Reply-walk post keeps it** (S1aCReplyW's `RpW.dmdK` over `XferSlots2`). -/
+theorem RpPost.dmdK {Vc' Ub' Pt' : Set U64} {p : U64} {s0 s s' : S} (P : RpPost st H Cs OS Vc ia ie Ac s0 s)
+    (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) (hSA : ScApart H.scs H.scBits OS) (hc0 : 0#u64 ∈ Cs)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s0) Pt') (hks : HeapKsOff H (L.ksb s0))
+    (hp : ∀ k, H p = some k → ¬ (ia ≤ p.val ∧ p.val < ie) → ∃ x ∈ OS, NamesA (capA st s x) p k)
+    (d : DMD st H Cs p s s') (b : BK s') : RpPost st H Cs OS Vc ia ie Ac s0 s' ∧ OSKeep st OS s s' := by
+  obtain ⟨Sy, Ym, bk, xc, xv, q, x1, v1, x2, v2⟩ := P
+  obtain ⟨Q, Rq, qq⟩ := id bk.1
+  have hk : L.ksb s = L.ksb s0 := xv.1.1
+  have hvr' : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt' := by rw [hk]; exact hvr
+  have hks' : HeapKsOff H (L.ksb s) := by rw [hk]; exact hks
+  obtain ⟨k, t, v⟩ := FootD.oskTabV (Vc := Vc) hH hO hSA hvr' hks' Sy.ly.ksw hc0 qq bk.2.2.2.2.sub
+    (fun e he => he) d.w
+  obtain ⟨S', Y'⟩ := SysL.dfMDOr (Xq := ∅) hH hO bk hSA hp Sy d
+  exact ⟨⟨S', Y', b, xc.trans (XC.keep k t), xv.trans (XV.keep v k), q, x1, v1, x2.keep fun z hz => k.capA hz,
+    v2.trans (XV.keep v k)⟩, k⟩
+
 end Fl4ProofsA64.P1.W7.R.ST
