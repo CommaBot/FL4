@@ -1604,3 +1604,15 @@ import Fl4ProofsA64.P3.Stage3ArmFrMapA
 import Fl4ProofsA64.P3.Stage3MapExtA
 import Fl4ProofsA64.P3.Stage3MapExtCoreA
 import Fl4ProofsA64.P3.Stage3ArmFrMapHiA
+import Fl4ProofsA64.P3.Stage3ArmPtUnmUA
+import Fl4ProofsA64.P3.Stage3ArmPtUnmMA
+import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
+import Fl4ProofsA64.P3.Stage3TcbSuspFrA
+import Fl4ProofsA64.P3.Stage3TcbRestartFr2A
+import Fl4ProofsA64.P3.Stage3TcbSuspResA
+import Fl4ProofsA64.P3.Stage3TcbRegsFrA
+import Fl4ProofsA64.P3.Stage3CapVsFrameGA
+import Fl4ProofsA64.P3.Stage3VsTyPostA
+import Fl4ProofsA64.P3.Stage3ArmAssignA
+import Fl4ProofsA64.P3.Stage3PtMapShapeA
+import Fl4ProofsA64.P3.Stage3ArmPtMapA

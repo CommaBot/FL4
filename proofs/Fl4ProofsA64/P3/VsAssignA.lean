@@ -766,7 +766,7 @@ section AssignRoots
 open Fl4Spec Fl4SpecA64
 
 /-- An aligned root address leaves the low tag bits free, and stripping the tag recovers the root. -/
-private theorem assignTagA {root tag : U64} (hr : root.val % 4096 = 0) (ht : tag.val < 4) :
+theorem assignTagA {root tag : U64} (hr : root.val % 4096 = 0) (ht : tag.val < 4) :
     tagA (root ||| tag) = tag.val ∧ untagA (root ||| tag) = root := by
   have hl := orC_lowA (C := tag.val) hr
   rw [Nat.mod_eq_of_lt (show tag.val < 4096 by omega)] at hl
@@ -791,13 +791,13 @@ private theorem assignTagA {root tag : U64} (hr : root.val % 4096 = 0) (ht : tag
   rw [he]
   omega
 
-private def assignRootCapA (k : ExtRootKind) (root : ObjRef) (m : Option Asid) : ArchCap :=
+def assignRootCapA (k : ExtRootKind) (root : ObjRef) (m : Option Asid) : ArchCap :=
   match k with
   | .stage1 => .pageTableCap root .vsRootPtT (m.map fun asid => (asid, 0))
   | .stage2 => .ext (.stage2VSpaceCap root m)
   | .high => .ext (.highVSpaceCap root m)
 
-private def assignInvA (k : ExtRootKind) (p : ObjRef) (dst : CslotPtr) (asid : Asid) : Fl4ArchInvocation :=
+def assignInvA (k : ExtRootKind) (p : ObjRef) (dst : CslotPtr) (asid : Asid) : Fl4ArchInvocation :=
   match k with
   | .stage1 => .spec (.invokeASIDPool (.assign asid p dst))
   | .stage2 | .high => .extVSpace (.assign asid p dst)
@@ -838,7 +838,7 @@ private theorem liftME_assignDecA {α β : Type} (g : α → β) (wrap : Asid �
   simp only [assignEAssocA, NonDetE.returnOk, ndE_pure_bindD, Function.comp_apply]
 
 
-private theorem specDecodeAssignA (k : ExtRootKind) (calling : Bool) (args : List Data) (xSlot : CapRef)
+theorem specDecodeAssignA (k : ExtRootKind) (calling : Bool) (args : List Data) (xSlot : CapRef)
     (cte dst : CslotPtr) (p root : ObjRef) (base : Asid) (rest : List (Cap × CslotPtr)) (σ : State Unit) :
     (fl4ArchDecodeInvocation (Z := Unit) calling (archL .armASIDPoolAssign) args xSlot cte (.asidPoolCap p base)
       ((.archObjectCap (assignRootCapA k root none), dst) :: rest)).run σ =
@@ -877,18 +877,18 @@ section ConcreteAssign
 open Fl4SpecA64
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-private def assignMappedA (k : ExtRootKind) (root asid : U64) : capability.Cap :=
+def assignMappedA (k : ExtRootKind) (root asid : U64) : capability.Cap :=
   match k with
   | .stage1 => .Pml4 root true asid
   | .stage2 => .Ept root 0#u64 true asid 0#u64
   | .high => .HighVSpace root true asid
 
-private def assignTagWordA : ExtRootKind → U64
+def assignTagWordA : ExtRootKind → U64
   | .stage1 => 0#u64
   | .stage2 => 1#u64
   | .high => 2#u64
 
-private def assignFl4A (k : ExtRootKind) (s : S) (a : A) (ct x root p base : U64) :
+def assignFl4A (k : ExtRootKind) (s : S) (a : A) (ct x root p base : U64) :
     Result (core.result.Result Unit error.Exc × S × A) := do
   let hi ← base >>> vspace.ASID_LOW_BITS
   let pool ← vspace.asid_table st s hi
@@ -916,7 +916,7 @@ def assignUnmappedA (k : ExtRootKind) (root oldAsid oldVa : U64) : capability.Ca
   | .stage2 => .Ept root 0#u64 false oldAsid oldVa
   | .high => .HighVSpace root false oldAsid
 
-private theorem decodeAssignRunA (ar : machine.Arch A) (s : S) (a : A) (k : ExtRootKind)
+theorem decodeAssignRunA (ar : machine.Arch A) (s : S) (a : A) (k : ExtRootKind)
     (root p base oldAsid oldVa : U64) (cte dst : CslotPtr) (length buf : U64) (block call cd fp : Bool)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) (hex : vspace.extra ex 0#usize = ok (some (cslotAddrA dst)))
     (hcap : capA st s (cslotAddrA dst) = assignUnmappedA k root oldAsid oldVa) :
@@ -935,7 +935,7 @@ private theorem decodeAssignRunA (ar : machine.Arch A) (s : S) (a : A) (k : ExtR
     show (2#u64 : U64) ≠ 1#u64 by decide]
   rfl
 
-private theorem assignCapFactsA (k : ExtRootKind) {root oldAsid oldVa asid : U64}
+theorem assignCapFactsA (k : ExtRootKind) {root oldAsid oldVa asid : U64}
     (hOld : CapRt.EncWf (assignUnmappedA k root oldAsid oldVa)) (h16 : asid.val < 2 ^ 16) :
     CapRt.EncWf (assignMappedA k root asid) ∧
       CapRelA (assignMappedA k root asid) (.archObjectCap (assignRootCapA k (specPtr root) (some (asidOfA asid)))) ∧
@@ -954,7 +954,7 @@ private theorem assignCapFactsA (k : ExtRootKind) {root oldAsid oldVa asid : U64
     exact ⟨hOld, ⟨h16, rfl⟩, rfl, rfl,
       ⟨Set.ext fun _ => by rw [genObjRefs_absA, genObjRefs_absA]; exact Iff.rfl, rfl, rfl, rfl⟩⟩
 
-private theorem assignRootWordA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
+theorem assignRootWordA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S} {a : A}
     {σ : State Unit} {m : McState}
     (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m) {dst : CslotPtr} (hab : AbsSlotA Z.th dst)
@@ -995,7 +995,7 @@ end ConcreteAssign
 section SpecPerform
 open Fl4Spec Fl4SpecA64
 
-private theorem assignPerformA (k : ExtRootKind) (p root : ObjRef) (dst : CslotPtr) (asid : Asid)
+theorem assignPerformA (k : ExtRootKind) (p root : ObjRef) (dst : CslotPtr) (asid : Asid)
     {σ1 σ2 σ3 : State Unit}
     (hg : (.archObjectCap (assignRootCapA k root none), σ1) ∈ (getCap (Z := Unit) dst σ1).1)
     (hs : ((), σ2) ∈ (setCap (Z := Unit) (.archObjectCap (assignRootCapA k root (some asid))) dst σ1).1)
@@ -1035,7 +1035,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {s : S} {a : A} {σ : State Unit} {m : McState}
 
-private theorem assignBankZeroA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
+theorem assignBankZeroA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ m)
     {p base hi i : U64} (hbase : CapWfA (.AsidPool p base)) (hhi : hi.val < 128) (hv : hi.val = base.val / 512)
     (hp : p ≠ 0#u64) (hword : L.mem s (atAF (L.ksb s) hi) = p) (hfree : wa base i ≠ 0#u64)
     {s2 : S} {σ2 : State Unit} (R : VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s2) (L.ksb s2) σ2)
