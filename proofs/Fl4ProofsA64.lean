@@ -1580,6 +1580,7 @@ import Fl4ProofsA64.P3.DelNtfnBoundA
 import Fl4ProofsA64.P3.DelNtfnLoopFrA
 import Fl4ProofsA64.P3.DelSidleStepA
 import Fl4ProofsA64.P3.DelSactSlotA
+import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
