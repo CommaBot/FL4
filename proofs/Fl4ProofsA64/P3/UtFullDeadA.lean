@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 Untyped, full-record post, part C): **`deadExt` after a creation.** New VCPUs have no TCB, new
+P3 (aarch64, A64-P3 Untyped, full-record post, part C): **`deadExt` and `bufOff` after a creation.** New VCPUs have no TCB, new
 replies and SCs are on no stack, and a thread, VCPU, reply or pool dead after was dead before (`utRt_deadMonoA`). The
 splits are hypotheses here, discharged at the assembly.
 
@@ -11,7 +11,7 @@ import Fl4ProofsA64.P3.UtRtFrA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4SpecA64 Classical
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4SpecA64 Classical
 
 local notation "wa" => core.num.U64.wrapping_add
 
@@ -40,6 +40,20 @@ theorem utRt_deadExtA {Z Z' : XSetsA} {OS OS' Rp Rp' : Set U64} {stack stack' : 
     exact h.reply r old (mono _ _ d) c oc os
   · rw [hA] at e
     exact h.asid i q e (mono _ _ d)
+
+/-- `bufOff`: no new buffer words. `hbw`: a tracked buffer word is off every new `OS` slot, VSpace word, table page
+and VCPU (the buffers lie in old frames, off the creation's window). -/
+theorem utRt_bufOffA {Z Z' : XSetsA} {OS OS' : Set U64} {s s' : S} {Bf : Set (U64 × Word)}
+    (h : BufOffA st Z OS s Bf)
+    (hos : ∀ b, BufW Bf b → InOS OS' b → InOS OS b)
+    (hvs : ∀ b, BufW Bf b → VsFootA Z'.Pp Z'.S1 Z'.Y (L.ksb s') b → VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) b)
+    (hpg : ∀ b, BufW Bf b → ∀ p, SchedPageA st Z' OS' s' p → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → b = wa p o →
+      SchedPageA st Z OS s p)
+    (hvc : ∀ b, BufW Bf b → ∀ v ∈ Z'.V, ∀ o : U64, o.val = 0 ∨ o.val = 24 → b = wa v o → v ∈ Z.V) :
+    BufOffA st Z' OS' s' Bf :=
+  ⟨fun b hb c => h.os b hb (hos b hb c), fun b hb c => h.vs b hb (hvs b hb c),
+    fun b hb p hp o o1 o2 e => h.page b hb p (hpg b hb p hp o o1 o2 e) o o1 o2 e,
+    fun b hb v hv o ho e => h.vcw b hb v (hvc b hb v hv o ho e) o ho e⟩
 
 end
 
