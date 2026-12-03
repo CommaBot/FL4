@@ -9,6 +9,7 @@ New theorems only.
 -/
 import Fl4ProofsA64.P3.Stage3J7A
 import Fl4ProofsA64.P1.S1aRtV
+import Fl4ProofsA64.P1.S1aRetype
 
 open Aeneas Aeneas.Std Result
 
@@ -55,6 +56,27 @@ theorem utRt_p1TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
       S1aRtVAt st H Cs OS Vc (utAlUbA Ub) ia ie s s' ⦄ :=
   untyped.decode.s1aRtV hA D P I.sysl Y hcap hfm (utAlUb_vrA vr) pools (utAlUb_colA C) (utAlUb_capA K)
     (utAlUb_alA Ub) vc a lbl len buf
+
+/-- **The same post with `HeapKsOff` at the grown heap** (`JEntA.ko`). `hks`: the source's region is off the
+kernel-state block (part of `SysL` at the source slot). -/
+theorem utRt_p1KoA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H : Heap}
+    {Cs Rp Nt OS U Ac Pp Tb Vc Ub Pt : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S}
+    (I : SysInvA st H Cs OS U Ac Pp Tb Lv ia ie s) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Cs s)
+    (hcap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s)
+    (vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt) (pools : PoolNamed st OS s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (K : S1aCapCol st H OS Ub s) (vc : VcCap st Vc OS s)
+    (hks : dev = false → (L.ksb s).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s).val)
+    (ko : HeapKsOff H (L.ksb s)) (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ _ s' _ =>
+      ∃ (H' : Heap) (OS' Vn Vc'' : Set U64), (ArmQIVAt st H Cs OS ia ie s H' OS' Vn s' ∧ TabKeep st s s' ∧
+        Vc'' ⊆ Vc ∪ Vn ∧ VcCap st Vc'' OS' s' ∧ S1aArmCol st H' Cs OS' Vc'' (utAlUbA Ub) s' ∧
+        S1aCapCol st H' OS' (utAlUbA Ub) s') ∧ HeapKsOff H' (L.ksb s) ⦄ :=
+  untyped.decode.s1aRtVJH hA D P I.sysl Y hcap hfm (utAlUb_vrA vr) pools (utAlUb_colA C) (utAlUb_capA K)
+    (utAlUb_alA Ub) vc a lbl len buf (fun H' _ _ => HeapKsOff H' (L.ksb s)) ko
+    fun _ _ _ _ _ _ _ _ _ _ _ _ _ E X _ _ _ => E.heapKsOff X hks ko
 
 end
 
