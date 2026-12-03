@@ -90,4 +90,71 @@ theorem end_suff.dmd (hA : P0.ArchTotal ar) (p : U64) {s : S} (a : A) (h : BK s)
     · exact PP
   · exact PP
 
+section top
+variable {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64}
+
+/-- **A Reply-walk post gives the S1a step post** (S1aCAll's `S1aStepR2K.ofXfer2`). -/
+theorem S1aStepR2K.ofRpPost {K : capability.Cap → Prop} {Ty : S → Prop} {s s' : S}
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (P : RpPost st H Cs OS Vc ia ie Ac s s')
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    S1aStepR2K st Cs Ub Kt KLv ia ie n s' :=
+  S1aStepR2K.ofXfer2 ((fun h => ⟨h.1, h.2, P.2.2.2.2.1.1, P.2.2.2.2.2⟩)
+    (ArmQIAt.ofXC (Vc := Vc) ⟨P.1, P.2.1⟩ ⟨Ac, P.2.2.1⟩ P.2.2.2.1 P.2.2.2.2.1.1.toVs)) I.del.vr I.fu I.vcc C Df R sep KC
+
+set_option maxHeartbeats 8000000 in
+/-- **`end_timeslice` keeps the S1a step post**: the append / postpone block (`end_suff.dmd`) or the timeout fault IPC
+(S1aCReplyTo's `handle_timeout.rpw`). Per-state facts: `CurOK`, the placement `Pz` (any extra slots and invoked slot),
+the current thread can block, `RunVcpuInv`. -/
+theorem sched.end_timeslice.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop} {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (cto : Bool)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BK s) (hks : HeapKsOff H (L.ksb s)) (hc : CurOK st H.tcbs s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hcb : CanBlock st H.tcbs Ac s (L.curW s))
+    (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.end_timeslice st ar s a cto ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := by
+  have h0 := B.ly.h0
+  have R0 : RpW st H Cs OS Vc ia ie Ac s s := RpW.start B Y h
+  have E : (do
+      let b ← sporadic.ready st s (L.cscW s)
+      if b = true then do
+        let b1 ← sporadic.sufficient st ar s a (L.cscW s) 0#u64
+        if b1 = true then do let s1 ← sched.append st s (L.curW s); ok (s1, a)
+        else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)
+      else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ =>
+        S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+    WP.spec_mono (end_suff.dmd hA 0#u64 a h h0 Y B.vr hc) fun r d => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at d ⊢
+      exact S1aStepR2K.ofRpPost I (R0.dmdK Pz.heap Pz.os I.del.sca Pz.core0 I.del.vr hks
+        (fun k hk => by rw [h0] at hk; cases hk) d.1 d.2).1.post C Df R sep KC
+  unfold sched.end_timeslice
+  step with sched.cur_sc.spec as ⟨sc, sc_post⟩
+  step with sched.cur_thread.spec as ⟨ct, ct_post⟩
+  have e1 : sc = L.cscW s := sc_post
+  have e2 : ct = L.curW s := ct_post
+  subst e1 e2
+  step with sporadic.is_round_robin.spec as ⟨rr⟩
+  step with obj.Tcb.state.spec
+  refine WP.spec_bind (Pₘ := fun _ => True) ?_ fun valid _ => ?_
+  · split
+    · exact P0.faults.valid_timeout_handler.p0 st s _ L.total
+    · simp
+  split
+  · split
+    · exact E
+    · split
+      · step with P0.obj.Sc.badge.p0 st _ s L.total as ⟨badge⟩
+        exact WP.spec_mono (faults.handle_timeout.rpw hA a (L.curW s) _ Pz R0 I.del.sca I.ts hks I.del.vr hcb
+          (fun e => not_runnable_inactive (e ▸ hc.run)) hRV) fun r P => by
+            obtain ⟨s', a'⟩ := r
+            simp only [WP.uncurry'_pair] at P ⊢
+            exact S1aStepR2K.ofRpPost I P C Df R sep KC
+      · exact E
+  · exact E
+
+end top
+
 end Fl4ProofsA64.P1.W7.R.ST
