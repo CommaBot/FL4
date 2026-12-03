@@ -222,6 +222,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (hc0 : capA st s (cslotAddrA cte) ≠ .Null) (hM : MapAlikeA c (capA st s (cslotAddrA cte)))
     (hok : CapObjOkA Z c) (hirq : CapOkA σ.interruptIrqNode cte sc) (hsci : NoIdleCapV m n sc)
     (arm : ∀ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 → ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 →
+      SpecSlotA σ σ2 → WritesIn st s s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) →
       JAtZAX (L := L) AR Z s2 a σ2 m → capA st s2 (cslotAddrA cte) = c →
       CapFrameArmA st AR Z H OS U Ac Pp Tb Lv ia ie Bf Z.T (J7A st Rj) s2 σ2 m) :
     ∃ s2 σ2, obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2 ∧ ((), σ2) ∈ (setCap (Z := Unit) sc cte σ).1 ∧
@@ -237,7 +238,7 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     · subst e; rw [hcx]; exact hM
     · rw [hco u hu e]; exact .refl _
   obtain ⟨hcdt, horig, hms⟩ := setCap_keepsA hσ2
-  have ar := arm s2 σ2 hs2 hσ2 jx hcx
+  have ar := arm s2 σ2 hs2 hσ2 HS w jx hcx
   have hH := J.sys.ent.heap
   have wA : WritesIn st s s2 (fun b => Aligned b ∧ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :=
     ⟨w.1, w.2.1, fun b hb hn => w.2.2 b hb fun h => hn ⟨hb, h⟩⟩
