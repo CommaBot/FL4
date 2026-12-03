@@ -1598,3 +1598,4 @@ import Fl4ProofsA64.P3.Stage3UnmapExtSpecA
 import Fl4ProofsA64.P3.Stage3ArmFrUnmXA
 import Fl4ProofsA64.P3.Stage3VsLeafA
 import Fl4ProofsA64.P3.Stage3MapStoreA
+import Fl4ProofsA64.P3.Stage3MapShapeA
