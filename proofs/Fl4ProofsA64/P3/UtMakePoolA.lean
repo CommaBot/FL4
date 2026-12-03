@@ -8,7 +8,8 @@ the dropped record, and its spec outcome is one of the spec perform from the und
 starts with `delete_objects`, which drops the same objects.
 
 Named premises:
-* [J] `hpl`: a `SysPlace` over the dropped heap and slot set (A64 P1 has no drop lemma for `SlotTy`).
+* [J] `zb` (`UtZombieA`): a `Zombie`'s count fits its object (`P3/UtSysPlaceA`, which derives from it the `SysPlace`
+  over the dropped heap and slot set).
 * [J] `idle`: `IdleAllA` (J13).
 * [S] `othT`, `othC`: B, another core's current thread and current SC are not in the retyped page.
 * [W] decode site: `RS` (with `SymL` [J]), `Dp` (`DecPre` re-read at the parent untyped), `P`, and `hdc` (the
@@ -16,6 +17,7 @@ Named premises:
 -/
 import Fl4ProofsA64.P3.UtDropCA
 import Fl4ProofsA64.P3.AsidCtrlTopA
+import Fl4ProofsA64.P3.UtSysPlaceA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -142,9 +144,7 @@ theorem makePool_perform_dropA
       specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA frame 12)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA frame 12)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
-    (hpl : ∃ (Rq' Nt' : Set U64) (ex' : Aeneas.Std.Array obj.Slot 3#usize) (sp : U64),
-      SysPlace st (dropHA (utDA frame 12) H) Z.Cs (dropHA (utDA frame 12) H).frame Rq' Nt'
-        (dropSetA (utDA frame 12) OS) s ex' sp) :
+    (zb : UtZombieA st OS s) :
     (do
       let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
       let s2 ← obj.Slot.set_cap st (cslotAddrA parent) s1 (.Untyped frame 12#u64 4096#u64 false)
@@ -215,7 +215,10 @@ theorem makePool_perform_dropA
   have E' := J'.toJEntA
   have RS' : RsSiteA (L := L) (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) Ac
       (dropSetA (utDA frame 12) Pp) Tb s :=
-    { pl := hpl
+    { pl := by
+        obtain ⟨Rq', Nt', h⟩ := utSysPlace_recA J Dp P hcap hnc zb (D := utDA frame 12) (by rw [e12]; exact C.heapB)
+          (by rw [e12]; exact C.slotsB)
+        exact ⟨Rq', Nt', _, _, h⟩
       sym := Y'
       run := RS.run
       cur := RS.cur
