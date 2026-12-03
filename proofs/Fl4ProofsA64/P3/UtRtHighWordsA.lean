@@ -1,6 +1,6 @@
 /-
-P3 (aarch64, A64-P3 Untyped W5): **the level-0 words of a Retype's new `HighVSpace`s**: the table descriptor at 511
-and zeros below 256.
+P3 (aarch64, A64-P3 Untyped W5): **the level-0 words of a Retype's new `HighVSpace`s**: the table descriptor at 511,
+zeros below 256, and the empty level-1 table.
 
 * `UtHighZW`: those words of every window.
 * **`utRetype_highWordsA`**: after a non-reset RAM Retype of `HighVSpace`s from `CrtP`, they hold in every new object
@@ -30,13 +30,14 @@ set_option maxRecDepth 100000
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
-/-- The level-0 words of every window. -/
+/-- The level-0 words and the (zero) level-1 words of every window. -/
 def UtHighZW (st : machine.Store S) [L : LawfulStore st] (aligned z : U64) (len : Nat) (s : S) : Prop :=
   ∀ l, l < len →
     (dBitA (L.mem s (peAF (bjA aligned z l) 511#u64)) 0 = true ∧
       dBitA (L.mem s (peAF (bjA aligned z l) 511#u64)) 1 = true ∧
       dTabA (L.mem s (peAF (bjA aligned z l) 511#u64)) = wa (bjA aligned z l) 4096#u64) ∧
-    ∀ i : U64, i.val < 256 → L.mem s (peAF (bjA aligned z l) i) = 0#u64
+    (∀ i : U64, i.val < 256 → L.mem s (peAF (bjA aligned z l) i) = 0#u64) ∧
+    ∀ i : U64, i.val < 512 → L.mem s (peAF (wa (bjA aligned z l) 4096#u64) i) = 0#u64
 
 set_option maxHeartbeats 4000000 in
 /-- **A new `HighVSpace`'s level-0 words** (module docstring). -/
@@ -115,6 +116,42 @@ theorem utRetype_highWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set 
       rw [Nat.mod_eq_of_lt (by have := (peAF (bjA aligned (zA nt.val us) l) i).hBounds; simp at this; omega)]
       omega
     exact nw (ey ▸ C.os.cw hy (k := d) (by rw [hd]; omega) d8)
+  have pv1 : ∀ l, l < win.val → ∀ i : U64, i.val < 512 →
+      (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i).val = aligned.val + l * 8192 + 4096 + 8 * i.val := by
+    intro l hl i hi
+    have hf := hf8 l hl
+    have l1 : (wa (bjA aligned (zA nt.val us) l) 4096#u64).val = aligned.val + l * 8192 + 4096 := by
+      rw [wa_valP, show (4096#u64 : U64).val = 4096 from rfl, (hbj l hl).1]
+      refine Nat.mod_eq_of_lt ?_
+      rw [(hbj l hl).1] at hf
+      omega
+    rw [peAF_valA (by rw [l1]; rw [(hbj l hl).1] at hf; omega) hi, l1]
+  have inOS1 : ∀ (l : Nat), l < win.val → ∀ i : U64, i.val < 512 →
+      Aligned (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i) ∧
+        ¬ InOS OS1 (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i) := by
+    intro l hl i hi
+    have e := pv1 l hl i hi
+    refine ⟨by show _ % 8 = 0; rw [e]; omega, fun ⟨y, hy, g1, g2⟩ => ?_⟩
+    have := (hbj l hl).2.1
+    have := (hbj l hl).2.2
+    have nw : ¬ W7.CapW H1.tcbs H1.omega Sg (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i) :=
+      in_free_not_capw C.heap hV1 C.src C.cap (by rw [e]; omega) (by rw [e]; omega)
+    have al0 := C.os.al0 hy
+    unfold Aligned at al0
+    obtain ⟨d, hd⟩ : ∃ d : U64, d.val = (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i).val - y.val :=
+      ⟨⟨BitVec.ofNat 64 ((peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i).val - y.val)⟩, by
+        show (BitVec.ofNat 64 _).toNat = _
+        rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)⟩
+    have d8 : d.val % 8 = 0 := by
+      rw [e] at g1 hd
+      omega
+    have ey : wa y d = peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i := by
+      apply UScalar.eq_of_val_eq
+      rw [wa_valP, hd]
+      rw [Nat.mod_eq_of_lt (by
+        have := (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i).hBounds; simp at this; omega)]
+      omega
+    exact nw (ey ▸ C.os.cw hy (k := d) (by rw [hd]; omega) d8)
   let V : S → Nat → Prop := fun s' j => j ≤ win.val ∧ UtHighZW st aligned (zA nt.val us) j s'
   have keepOS : ∀ (s s' : S) (j : Nat), WritesIn st s s' (InOS OS1) → V s j → V s' j := by
     intro s s' j w h
@@ -123,8 +160,9 @@ theorem utRetype_highWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set 
     have m : ∀ i : U64, i.val < 512 → L.mem s' (peAF (bjA aligned (zA nt.val us) l) i) =
         L.mem s (peAF (bjA aligned (zA nt.val us) l) i) := fun i hi =>
       w.mem_eq (inOS l hl i hi).1 (inOS l hl i hi).2
-    obtain ⟨g1, g2⟩ := h.2 l hlj
-    refine ⟨?_, fun i hi => by rw [m i (by omega)]; exact g2 i hi⟩
+    obtain ⟨g1, g2, g3⟩ := h.2 l hlj
+    refine ⟨?_, fun i hi => by rw [m i (by omega)]; exact g2 i hi,
+      fun i hi => by rw [w.mem_eq (inOS1 l hl i hi).1 (inOS1 l hl i hi).2]; exact g3 i hi⟩
     rw [m 511#u64 (by simp)]
     exact g1
   refine WP.spec_mono (untyped.retype.genJK ar a1 C.cap nt us dest off win aligned false C.hn C.hz hfit
@@ -168,12 +206,12 @@ theorem utRetype_highWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set 
     have M := ut_highVSpaceA (st := st) ar s' a' nt (bjA aligned (zA nt.val us) j) us false k hn1 al
       (by rw [hb.1]; omega) hf z0 z1 (hK a') hK0
     refine WP.spec_mono (spec_andA P1s M) ?_
-    rintro r ⟨⟨hc, hk', hZ'⟩, -, -, hw, -, q0, q511, -, -⟩
+    rintro r ⟨⟨hc, hk', hZ'⟩, -, -, hw, -, q0, q511, q1, -⟩
     refine ⟨hc, hL.keep C.os (fun l hl => C.dO l (by omega)) hk', hZ', hj, fun l hlj => ?_⟩
     have hl : l < win.val := lt_of_lt_of_le hlj hj
     by_cases e : l = j
     · subst e
-      exact ⟨q511, q0⟩
+      exact ⟨q511, q0, q1⟩
     · have m : ∀ i : U64, i.val < 512 → L.mem r.2.1 (peAF (bjA aligned (zA nt.val us) l) i) =
           L.mem s' (peAF (bjA aligned (zA nt.val us) l) i) := by
         intro i hi
@@ -185,8 +223,19 @@ theorem utRetype_highWordsA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set 
           omega
         · have : (j + 1) * 8192 ≤ l * 8192 := Nat.mul_le_mul_right _ (by omega)
           omega
-      obtain ⟨g1, g2⟩ := hVs.2 l (by omega)
-      refine ⟨?_, fun i hi => by rw [m i (by omega)]; exact g2 i hi⟩
+      have m1 : ∀ i : U64, i.val < 512 → L.mem r.2.1 (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i) =
+          L.mem s' (peAF (wa (bjA aligned (zA nt.val us) l) 4096#u64) i) := by
+        intro i hi
+        refine hw.mem_eq (inOS1 l hl i hi).1 ?_
+        unfold W7.R.ST.InWin
+        rw [pv1 l hl i hi, hb.1]
+        rcases Nat.lt_or_ge l j with g | g
+        · have : (l + 1) * 8192 ≤ j * 8192 := Nat.mul_le_mul_right _ g
+          omega
+        · have : (j + 1) * 8192 ≤ l * 8192 := Nat.mul_le_mul_right _ (by omega)
+          omega
+      obtain ⟨g1, g2, g3⟩ := hVs.2 l (by omega)
+      refine ⟨?_, fun i hi => by rw [m i (by omega)]; exact g2 i hi, fun i hi => by rw [m1 i hi]; exact g3 i hi⟩
       rw [m 511#u64 (by simp)]
       exact g1
   · -- one insert

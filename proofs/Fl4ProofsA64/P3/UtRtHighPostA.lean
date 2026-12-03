@@ -180,7 +180,7 @@ theorem utRt_highPostA
   · obtain ⟨-, j, hj, rfl⟩ := h
     have o := newObj (by rw [et]; simp) j hj
     rw [et] at o
-    exact ⟨⟨_, o⟩, (HW j hj).1, (HW j hj).2⟩
+    exact ⟨⟨_, o⟩, (HW j hj).1, (HW j hj).2.1⟩
   · rcases back q _ (fun _ _ e => by cases e) h with k | ⟨-, -, e⟩
     · exact Or.inl k
     · rw [et] at e

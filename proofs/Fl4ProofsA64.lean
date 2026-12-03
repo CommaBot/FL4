@@ -1732,6 +1732,8 @@ import Fl4ProofsA64.P3.UtApIpcA
 import Fl4ProofsA64.P3.UtApSchedA
 import Fl4ProofsA64.P3.UtApSpec2A
 import Fl4ProofsA64.P3.UtApCaps2A
+import Fl4ProofsA64.P3.UtRtAsidA
+import Fl4ProofsA64.P3.UtApHeap2A
 import Fl4ProofsA64.P3.UtJ5LoopA
 import Fl4ProofsA64.P3.UtFullJ5A
 import Fl4ProofsA64.P3.UtRtGlobA
