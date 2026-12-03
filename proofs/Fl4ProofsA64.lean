@@ -1805,3 +1805,10 @@ import Fl4ProofsA64.P3.VcpuFrameMemA
 import Fl4ProofsA64.P3.VcpuRegJA
 import Fl4ProofsA64.P3.VcpuXferJA
 import Fl4ProofsA64.P3.VcpuSetTcbJA
+import Fl4ProofsA64.P3.VcpuCheckJA
+import Fl4ProofsA64.P3.VcpuRunBaseA
+import Fl4ProofsA64.P3.VcpuRunBodyA
+import Fl4ProofsA64.P3.VcpuRunJA
+import Fl4ProofsA64.P3.VcpuTimestampA
+import Fl4ProofsA64.P3.VcpuExitJA
+import Fl4ProofsA64.P3.VcpuTopA
