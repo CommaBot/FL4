@@ -135,7 +135,8 @@ theorem sc_unbind_invokeA {A : Type} {ar : machine.Arch A}
         invokeSchedContext (Z := Unit) (.invokeSchedContextUnbind (scNameA m sc)) σ = ({([], σ')}, False) ∧
         SchedSRA st { Z with Q := Q', R := R' } m κ r.1 σ' ∧
         WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨
-          b = nScSc (L.mem s (scWA sc 40#u64)) ∨ b = rNextA (L.mem s (scReplyA sc))) ∧ SSzA σ σ' ⦄ := by
+          (L.mem s (scWA sc 40#u64) ≠ 0#u64 ∧ b = nScSc (L.mem s (scWA sc 40#u64))) ∨
+          (L.mem s (scReplyA sc) ≠ 0#u64 ∧ b = rNextA (L.mem s (scReplyA sc)))) ∧ SSzA σ σ' ⦄ := by
   obtain ⟨xs, k, hks, hxs⟩ := H.scr.sc sc hc
   let t := L.mem s (scTcbA sc)
   let n := L.mem s (scWA sc 40#u64)
@@ -178,7 +179,7 @@ theorem sc_unbind_invokeA {A : Type} {ar : machine.Arch A}
   have wpNtfn : schedcontext.unbind_ntfn st s1 sc ⦃ s2 => ∃ σ2,
       schedContextUnbindNtfn (Z := Unit) (scNameA m sc) σ1 = ({((), σ2)}, False) ∧
       SchedSRA st Z1 m κ s2 σ2 ∧
-      WritesIn st s1 s2 (fun b => MWrA (st := st) Z1 m σ1 s1 b ∨ b = nScSc n) ⦄ := by
+      WritesIn st s1 s2 (fun b => MWrA (st := st) Z1 m σ1 s1 b ∨ (n ≠ 0#u64 ∧ b = nScSc n)) ⦄ := by
     by_cases hn0 : n = 0#u64
     · rw [hn0] at n1
       refine WP.spec_mono (unbind_ntfn_noneA s1 sc n1) ?_
@@ -190,12 +191,12 @@ theorem sc_unbind_invokeA {A : Type} {ar : machine.Arch A}
         (fun hh => hout (scRead_back_szA F1.wr.1 F1.sz hh)) n1 hkn
       refine WP.spec_mono hf ?_
       rintro _ ⟨σ2, h, H2, -, w⟩
-      exact ⟨σ2, h, H2, w⟩
+      exact ⟨σ2, h, H2, w.mono fun _ h => h.imp id fun e => ⟨hn0, e⟩⟩
   refine WP.spec_bind wpNtfn ?_
   rintro s2 ⟨σ2, hU, H2, w2⟩
   obtain ⟨⟨x2, hks2, hr2⟩, hp2, hz2⟩ := linkClear_frameA hks1 hn1 hU
   have hS := F1.sz.trans hz2
-  have w12 : WritesIn st s s2 (fun b => MWrA (st := st) Z m σ s b ∨ b = nScSc n) :=
+  have w12 : WritesIn st s s2 (fun b => MWrA (st := st) Z m σ s b ∨ (n ≠ 0#u64 ∧ b = nScSc n)) :=
     (F1.wr.trans w2).mono fun _ h => h.elim Or.inl fun h => h.imp (mwr_back rfl rfl F1.sz F1.wr.1) id
   obtain ⟨x2', k2, hh2, hre⟩ := H2.scr.sc sc hc
   rw [hks2] at hh2

@@ -118,7 +118,8 @@ theorem sc_unbind_replyA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
       Fl4SpecA64.schedContextUnbindReply (Z := Unit) (scNameA m sc) σ =
         ({((), unbRepStA σ (scNameA m sc) x n)}, False) ∧
       SchedSRA st Z m κ s' (unbRepStA σ (scNameA m sc) x n) ∧
-      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨ b = rNextA (L.mem s (scReplyA sc))) ∧
+      WritesIn st s s' (fun b => MWrA (st := st) Z m σ s b ∨
+        (L.mem s (scReplyA sc) ≠ 0#u64 ∧ b = rNextA (L.mem s (scReplyA sc)))) ∧
       SSzA σ (unbRepStA σ (scNameA m sc) x n) ⦄ := by
   obtain ⟨x, n, hk, hx⟩ := H.scr.sc sc hc
   have hE := schedContextUnbindReply_eqA hk (hkr x n hk)
@@ -161,7 +162,7 @@ theorem sc_unbind_replyA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
     rw [unbRepStA_cons hL, hR]
     refine ⟨H2, (hw1.trans F2.wr).mono fun b hb => ?_, SSzA.trans hz1 F2.sz⟩
     rcases hb with hb | hb
-    · exact Or.inr hb
+    · exact Or.inr ⟨hw0, hb⟩
     · exact Or.inl (mwr_back rfl rfl hz1 hw1.1 hb)
 
 end

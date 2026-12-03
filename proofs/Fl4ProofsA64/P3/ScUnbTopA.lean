@@ -93,7 +93,8 @@ theorem sc_decode_unbind_localA (hA : P0.ArchTotal ar)
         invokeSchedContext (Z := Unit) (.invokeSchedContextUnbind (scNameA m sc)) σ2 = ({([], σ')}, False) ∧
         SchedSRA st { Z with Q := Q', R := R' } m κ r.2.1 σ' ∧
         WritesIn st s r.2.1 (fun b => MWrA (st := st) Z m σ s b ∨ b = stA ct ∨
-          b = nScSc (L.mem s1 (scWA sc 40#u64)) ∨ b = rNextA (L.mem s1 (scReplyA sc))) ⦄ := by
+          (L.mem s1 (scWA sc 40#u64) ≠ 0#u64 ∧ b = nScSc (L.mem s1 (scWA sc 40#u64))) ∨
+          (L.mem s1 (scReplyA sc) ≠ 0#u64 ∧ b = rNextA (L.mem s1 (scReplyA sc)))) ⦄ := by
   obtain ⟨H1, hst1, F0⟩ := sc_stall_entryA hA H hst he
   have hct1 : L.curW s1 = ct := ok_inj_ff ((eq_of_spec_fd (sched.cur_thread.spec (L := L) s1)).symm.trans hcur)
   obtain ⟨xs, k, hks, hx⟩ := H1.scr.sc sc hc

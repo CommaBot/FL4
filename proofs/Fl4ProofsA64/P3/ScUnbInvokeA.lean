@@ -58,7 +58,8 @@ theorem sc_unbind_invoke_empty_targetsA {A : Type} {ar : machine.Arch A}
       ok (s3, a1)) ⦃ r => r.2 = a ∧ ∃ σ',
         Fl4SpecA64.invokeSchedContext (Z := Unit) (.invokeSchedContextUnbind (scNameA m sc)) σ = ({([], σ')}, False) ∧
         SchedSRA st Z m κ r.1 σ' ∧
-        WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨ b = rNextA (L.mem s (scReplyA sc))) ∧
+        WritesIn st s r.1 (fun b => MWrA (st := st) Z m σ s b ∨
+          (L.mem s (scReplyA sc) ≠ 0#u64 ∧ b = rNextA (L.mem s (scReplyA sc)))) ∧
         SSzA σ σ' ⦄ := by
   obtain ⟨x, n, hk, hx⟩ := H.scr.sc sc hc
   have hN : x.scNtfn = none := by rw [hx.ntfn, hn, optRefS_zero]
