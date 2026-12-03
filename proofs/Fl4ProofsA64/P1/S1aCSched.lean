@@ -114,17 +114,70 @@ theorem ks_lo {s : S} (h : BK s) {o : U64} (ho : o.val < 224) (h8 : o.val % 8 = 
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   rw [hv] at hk; omega
 
-/-- The walk bundle of a non-transferring step (S1aCReplyW's `RpW` with every `OS` slot kept). -/
+/-- The walk bundle of a non-transferring step (S1aCReplyW's `RpW` with every `OS` slot kept, and QueueVcTy's
+`VKeep`: the VCPU words, the TCBs' VCPU links and buffer caps kept, so `VcTy` moves along). -/
 def SW (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc : Set U64) (ia ie : Nat) (Ac : Set U64)
     (s0 s : S) : Prop :=
-  RpW st H Cs OS Vc ia ie Ac s0 s ∧ OSKeep st OS s0 s
+  RpW st H Cs OS Vc ia ie Ac s0 s ∧ OSKeep st OS s0 s ∧ VKeep st H.tcbs Vc s0 s
+
+/-- A `K8` word of an empty SC / endpoint set is one of any. -/
+theorem kw8_scsE {T Sg Scs Es : Set U64} {Z : U64 → Nat} {s : S} {b : U64} (h : K8.KW st T Cs Sg ∅ Z ∅ s b) :
+    K8.KW st T Cs Sg Scs Z Es s b := by
+  rcases h with h | h | h | ⟨c, hc, -⟩ | ⟨e, he, -⟩
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · exact hc.elim
+  · exact he.elim
+
+set_option maxHeartbeats 4000000 in
+/-- **A `DfW` footprint keeps the `VcTy` words** (QueueVcTy's `VKeep.of_kwd8` with the low state-block words: off the
+VCPU words by `VcTy.ks`, off the TCBs as `Ω` words, off the slots by `A64Layout.kslo`). -/
+theorem VKeep.ofDfW {Ko : Set Nat} {OS Vc Ub : Set U64} {s s' : S} (h : BK s)
+    (hO : OSOK H.tcbs H.omega H.frame OS) (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hA : ScApart H.scs H.scBits OS)
+    (hv : VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Ub s)
+    (kslo : ∀ o : U64, o.val < 224 → ∀ y ∈ OS, ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
+    (w : WritesIn st s s' (DfW st H.tcbs Cs H.frame H.scBits Ko s)) : VKeep st H.tcbs Vc s s' := by
+  obtain ⟨Q, R, q⟩ := h.1
+  have hob := h.2.2.1.1
+  have hsub := h.2.2.2.2.sub
+  have hE : ∀ e ∈ (∅ : Set U64), H e = some .ep ∨ H e = some .ntfn := fun _ he => he.elim
+  have ksΩ : ∀ o : U64, o.val < 224 → o.val % 8 = 0 → OutsideObjs st H.tcbs Cs s (wa (L.ksb s) o) :=
+    fun o ho h8 => q.omega _ (ks_lo h ho h8).1
+  have lk : ∀ t ∈ H.tcbs, ∀ K' : U64, (K'.val = 3664 ∨ K'.val = 3672) → L.mem s' (wa t K') = L.mem s (wa t K') :=
+    fun t ht K' hK => by
+      have hn := lnk_not_kw8 (Scs := H.scs) (Es := ∅) q hob hsub hE ht hK
+      refine WritesIn.mem_eq w (field_aligned (q.tcbs t ht) (by omega) (by omega)) fun hF => ?_
+      rcases hF with hk | ⟨o, -, ho, h8, e⟩
+      · exact hn.1 (kw8_scsE hk)
+      · have hK1 : K'.val < 4096 := by omega
+        exact out_ne_field (ksΩ o ho h8) ht (q.tcbs t ht) hK1 (by rw [e])
+  have cw : ∀ y ∈ OS, ∀ b, W7.CapW H.tcbs H.omega H.frame b → y.val ≤ b.val → b.val < y.val + 32 → Aligned b →
+      L.mem s' b = L.mem s b := fun y hy b hb h1 h2 hal =>
+    WritesIn.mem_eq w hal fun hF => by
+      rcases hF with hk | ⟨o, -, ho, h8, e⟩
+      · exact kw7_not_os (Es := ∅) q hsub hA hE hy hb h1 h2 (K8.KW.to7 (kw8_scsE hk))
+      · subst e; exact kslo o ho y hy ⟨h1, h2⟩
+  refine ⟨w.1, fun b hb => ?_, fun t ht => lk t ht _ (Or.inl (by simp)),
+    fun t ht => lk t ht 3672#u64 (Or.inr (by simp)), fun t ht => Or.inl ?_⟩
+  · obtain ⟨hal, hΩ, hS⟩ := hv.w hb
+    have hn := vcw_not_kw8 (Scs := H.scs) (Es := ∅) q hV hE ⟨hΩ, hS⟩ hb
+    refine WritesIn.mem_eq w hal fun hF => ?_
+    rcases hF with hk | ⟨o, -, ho, h8, e⟩
+    · exact hn.1 (kw8_scsE hk)
+    · exact hv.ks b hb o (by omega) e.symm
+  · have hy := hV.bcov t ht
+    obtain ⟨v8, -, -⟩ := vals hO hy
+    rw [DPF.slot_cap_dec, DPF.slot_cap_dec, cw _ hy _ (hO.cw0 hy) (by omega) (by omega) (hO.al0 hy),
+      cw _ hy _ (hO.cw hy (k := 8#u64) (by simp) (by simp)) (by omega) (by omega)
+        (hO.al hy (k := 8#u64) (by simp) (by simp))]
 
 section sw
 variable {K : capability.Cap → Prop} {Ty : S → Prop} {Uq : Set U64}
 
 theorem SW.start {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s) :
     SW st H Cs OS Vc ia ie Ac s s :=
-  ⟨RpW.start B Y h, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+  ⟨RpW.start B Y h, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩, VKeep.refl s⟩
 
 /-- **A `DMD p` step keeps the walk bundle** (`p` named, or null or in the idle area). -/
 theorem SW.dmd {p : U64} {s0 s s' : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs)
@@ -132,7 +185,9 @@ theorem SW.dmd {p : U64} {s0 s s' : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0
     (hp : ∀ k, H p = some k → ¬ (ia ≤ p.val ∧ p.val < ie) → ∃ x ∈ OS, NamesA (capA st s x) p k)
     (d : DMD st H Cs p s s') (b : BK s') : SW st H Cs OS Vc ia ie Ac s0 s' :=
   have R := W.1.dmdK I.del.heap I.del.os I.del.sca hc0 I.del.vr hks hp d b
-  ⟨R.1, W.2.trans' R.2⟩
+  have h := W.1.blk
+  ⟨R.1, W.2.1.trans' R.2, W.2.2.trans (VKeep.of_kwd8 I.del.os I.del.vc I.del.sca h.1.choose_spec.choose_spec
+    h.2.2.1.1 h.2.2.2.2.sub (fun _ he => he) (I.vty.keep W.2.2) d.w)⟩
 
 theorem SW.dmd0 {s0 s s' : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs)
     (hks : HeapKsOff H (L.ksb s0)) (W : SW st H Cs OS Vc ia ie Ac s0 s)
@@ -175,7 +230,7 @@ theorem SW.dfK {Ko : Set Nat} {s0 s s' : S} (I : DelIn st ar H Cs OS Vc Uq Pt K 
   have t : TabKeep st s s' := TabKeep.ofW hvr w nA
   have v : ArmVsK st H OS Vc s s' := ArmVsK.ofFoot hH q w (fun b hd => Or.inl hd) nA
   exact ⟨⟨S', Y', b', R.xc.trans (XC.keep k t), R.xv.trans (XV.keep v k), R.xs.keep fun z hz => k.capA hz⟩,
-    W.2.trans' k⟩
+    W.2.1.trans' k, W.2.2.trans (VKeep.ofDfW R.blk hO I.del.vc I.del.sca (I.vty.keep W.2.2) R.sys.ly.kslo w)⟩
 
 end sw
 
@@ -858,7 +913,7 @@ theorem sched.schedule.s1a {K : capability.Cap → Prop} {Ty : S → Prop}
   WP.spec_mono (sched.schedule.sw hA a I B Y h hc0 hks hRV) fun r W => by
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at W ⊢
-    exact S1aStepR2K.ofRpW W.1 W.2 I.del.vr I.fu I.vcc C Kc Df R sep KC
+    exact S1aStepR2K.ofRpW W.1 W.2.1 I.del.vr I.fu I.vcc C Kc Df R sep KC
 
 end sched
 

@@ -205,6 +205,6 @@ theorem sched.activate_thread.s1a (hA : P0.ArchTotal ar) {K : capability.Cap →
   WP.spec_mono (sched.activate_thread.sw hA a I hc0 hks (SW.start B Y h)) fun r W => by
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at W ⊢
-    exact S1aStepR2K.ofRpW W.1 W.2 I.del.vr I.fu I.vcc C Kc Df R sep KC
+    exact S1aStepR2K.ofRpW W.1 W.2.1 I.del.vr I.fu I.vcc C Kc Df R sep KC
 
 end Fl4ProofsA64.P1.W7.R.ST
