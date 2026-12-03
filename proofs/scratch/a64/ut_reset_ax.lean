@@ -6,4 +6,3 @@ import Fl4ProofsA64.P3.UtResetSpecA
 #print axioms Fl4ProofsA64.P3.dmo_has
 #print axioms Fl4ProofsA64.P3.clear_id
 #print axioms Fl4ProofsA64.P3.deleteObjects_outA
-#print axioms Fl4ProofsA64.P3.utDelSt_kheapA

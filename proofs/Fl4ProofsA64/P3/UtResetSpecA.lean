@@ -6,8 +6,8 @@ P3 (aarch64, A64-P3 Untyped W2, spec side): **what spec `clear_memory` and `dele
   part of the machine state.
 * `upto8_bytes`: the bytes of the words of `uptoEnumStep a (a+8) c` are the range `[a, c]`.
 * `clear_id`: `clear_memory` over bytes already zero is the identity.
-* **`deleteObjects_outA`**: every outcome of `delete_objects` is `utDelStA`: the detype of the region (`utDA`, the set
-  `UtDropA` drops) with the region's bytes zeroed.
+* **`deleteObjects_outA`**: every outcome of `delete_objects` is `utDelStA`: the detype of the region with the region's
+  bytes zeroed.
 
 No named premise. New definitions and lemmas only.
 -/
@@ -261,10 +261,6 @@ theorem deleteObjects_outA {pu : Word} {sz : Nat} (hp : pu.toNat % 8 = 0) (hsz :
     · rw [if_neg h, if_neg (fun h' => h (hb.2 h'))]
   rw [hfun]
   rfl
-
-/-- The detyped set of `utDelStA` at a region of the spec is `utDA`'s. -/
-theorem utDelSt_kheapA (p : U64) (sz : Nat) (σ : State Unit) :
-    (utDelStA (specPtr p) sz σ).kheap = (detype (utDA p sz) σ).kheap := rfl
 
 end Mach
 

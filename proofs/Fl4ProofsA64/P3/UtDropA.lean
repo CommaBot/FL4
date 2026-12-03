@@ -602,8 +602,8 @@ theorem utDrop_schedNoStA {T C Cs : Set U64} {curOf curScOf : Fl4SpecA64.CoreId 
     exact h.sc c hc.1
   scOff := fun c hc => h.scOff c hc.1
 
-/-- `JStage3A.sr`. `hQ` / `hR` **(A64 P1 dependency, `DeadQ`)**; closure: the current thread and SC and a pending
-switch target are retained. -/
+/-- `JStage3A.sr`. `hQ` / `hR` **(A64 P1 dependency, `DeadQ`)**; closure: the current thread, every core's current SC (item B) and a
+pending switch target are retained. -/
 theorem utDrop_schedSRA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
     (h : SchedSRA st Z m κ s σ) (hA : Fl4SpecA64.idleScPtr ∉ D) (hc : UtSpecClosedA D σ)
     (hsc : ∀ t ∈ Z.T, specPtr t ∉ D → L.mem s (scA t) ≠ 0#u64 → specPtr (L.mem s (scA t)) ∉ D)
@@ -611,7 +611,7 @@ theorem utDrop_schedSRA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     (hQ : ∀ c ∈ Z.Cs, ∀ p : U64, p.val < 256 → ∀ t ∈ Z.Q c p, specPtr t ∉ D)
     (hR : ∀ c ∈ Z.Cs, ∀ t ∈ Z.R c, specPtr t ∉ D)
     (hcur : specPtr (L.curW s) ∉ D)
-    (hcsc : specPtr (L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_SC)) ∉ D)
+    (hcsc : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ D)
     (hact : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T → specPtr u ∉ D)
     (hpos : ∀ p y k, σ.kheap p = some (.schedContext y k) → Fl4SpecA64.scActive y = true → y.scRefills ≠ []) :
     SchedSRA st (dropZA D Z) (dropMA D m) κ s (Fl4SpecA64.detype D σ) :=
@@ -630,9 +630,10 @@ theorem utDrop_schedSRA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
     curOn := h.curOn
     run := utDrop_runQA h.run hc
     actOn := fun u hu => ⟨⟨(h.actOn u hu).1, hact u hu (h.actOn u hu).1⟩, (h.actOn u hu).2⟩
-    cscC := ⟨h.cscC, hcsc⟩
+    cscC := ⟨h.cscC, hcsc _ h.sch.cpuCs⟩
     inv := utDrop_scInvA h.inv hc hpos
     scCore := fun c hc' => h.scCore c hc'.1
+    cscAll := fun c hc' => ⟨h.cscAll c hc', hcsc c hc'⟩
     rd := utDrop_rdA h.rd }
 
 /-! ## Endpoints, notifications, replies -/
