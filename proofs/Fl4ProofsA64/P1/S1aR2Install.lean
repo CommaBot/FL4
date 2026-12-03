@@ -169,6 +169,57 @@ theorem cdt.insert_with_cap.refs {s : S} (hO : OSOK H.tcbs H.omega H.frame OS) (
   exact .insert hsrc (by rw [written]; exact new) (S1aCapSame.insertSource (hsc.symm ▸ turned)) other
 
 set_option maxHeartbeats 3000000 in
+/-- **A TCB slot install keeps any state assertion** carried across the slot's deletion and the one insert. -/
+theorem tcb.install_tcb_cap.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s) {a : A} {target slot index src : U64}
+    {nc : capability.Cap} (ht : target ∈ H.tcbs) (hi : index.val < 7) (hsrc : src ≠ 0#u64 → src ∈ OS)
+    (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) {Φ : S → Prop}
+    (del : cdt.delete st ar s a (slotIdx target index) true ⦃ r => Φ r.2.1 ⦄)
+    (ins : ∀ q, Φ q → DelR st H Cs OS Vc Ub Ac Ty ia ie s0 q → src ∈ OS → src ≠ slotIdx target index →
+      capA st q (slotIdx target index) = .Null → objects.same_object_as nc (capA st q src) = ok true →
+      TcbK nc → CapRt.EncWf nc → capA st q src ≠ .Null →
+      cdt.insert_with_cap st q nc (capA st q src) src (slotIdx target index) ⦃ q' => Φ q' ⦄) :
+    tcb.install_tcb_cap st ar s a target slot index nc src ⦃ r => Φ r.2.1 ⦄ := by
+  have hx := R.slot I ht hi
+  unfold tcb.install_tcb_cap
+  rw [tcb_slot_val]
+  simp only [bind_ok]
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.delete.delRP I hKZ hPI R Q hx) del)
+    (cdt.delete.nullR I R hx)) ?_
+  rintro ⟨r, s1, a1⟩ ⟨⟨⟨R1, -⟩, K3⟩, n1⟩
+  try simp only [uncurry_apply_pair] at R1 K3 n1 ⊢
+  rcases r with v | e
+  swap
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 K3
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have empty : capA st s1 (slotIdx target index) = .Null := okinj ((capA_eq s1 _).symm.trans (n1 v rfl))
+  refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 nc)) fun bn hbn => ?_
+  split
+  · exact (WP.spec_ok _).2 K3
+  rename_i hbf
+  have hnc0 : nc ≠ .Null := by
+    rintro rfl
+    apply hbf
+    simpa [capability.Cap.is_null] using hbn.symm
+  refine WP.spec_bind (tcb.still_valid.soa s1 target slot nc src) fun b hb' => ?_
+  split
+  swap
+  · exact (WP.spec_ok _).2 K3
+  rename_i hbt
+  obtain ⟨hs0, hso, -⟩ := hb' hbt
+  obtain ⟨hK, hw⟩ := hnc hnc0
+  have C := InsC.of_soa hK hso
+  have hxy : src ≠ slotIdx target index := fun e => C.nn (by rw [e]; exact empty)
+  unfold cdt.insert
+  rw [capA_eq, bind_ok]
+  refine WP.spec_bind (ins s1 K3 R1 (hsrc hs0) hxy empty hso hK hw C.nn) fun _ K4 => ?_
+  exact (WP.spec_ok _).2 K4
+
+set_option maxHeartbeats 3000000 in
 /-- **A TCB slot install keeps R2** when the new capability is unread, or a mapped root whose reference the
 entry's slots agree on. -/
 theorem tcb.install_tcb_cap.r2G {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (vsK : ∀ c, K c → S1aVsCap c)
@@ -183,55 +234,23 @@ theorem tcb.install_tcb_cap.r2G {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K T
       S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa r.2.1 ∧ S1aRefsMono st OS s r.2.1 ⦄ := by
   have hx := R.slot I ht hi
   have hO := I.del.os
-  unfold tcb.install_tcb_cap
-  rw [tcb_slot_val]
-  simp only [bind_ok]
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (cdt.delete.delRP I hKZ hPI R Q hx)
-    (cdt.delete.r2R I vsK hPl place ptKs R hx K2)) (cdt.delete.nullR I R hx)) (cdt.delete.refsR I R hx)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨⟨⟨⟨R1, -⟩, K3⟩, n1⟩, M1⟩
-  try simp only [uncurry_apply_pair] at R1 K3 n1 M1 ⊢
-  rcases r with v | e
-  swap
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨K3, M1⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  have empty : capA st s1 (slotIdx target index) = .Null := okinj ((capA_eq s1 _).symm.trans (n1 v rfl))
-  refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 nc)) fun bn hbn => ?_
-  split
-  · exact (WP.spec_ok _).2 ⟨K3, M1⟩
-  rename_i hbf
-  have hnc0 : nc ≠ .Null := by
-    rintro rfl
-    apply hbf
-    simpa [capability.Cap.is_null] using hbn.symm
-  refine WP.spec_bind (tcb.still_valid.soa s1 target slot nc src) fun b hb' => ?_
-  split
-  swap
-  · exact (WP.spec_ok _).2 ⟨K3, M1⟩
-  rename_i hbt
-  obtain ⟨hs0, hso, -⟩ := hb' hbt
-  obtain ⟨hK, hw⟩ := hnc hnc0
-  have C := InsC.of_soa hK hso
-  have hxy : src ≠ slotIdx target index := fun e => C.nn (by rw [e]; exact empty)
-  have hsO := hsrc hs0
-  have copied : S1aR2Reads nc → nc = capA st s1 src := fun reads =>
+  refine tcb.install_tcb_cap.phi I hKZ hPI R Q ht hi hsrc hnc
+    (Φ := fun q => S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa q ∧ S1aRefsMono st OS s q)
+    (WP.spec_and (cdt.delete.r2R I vsK hPl place ptKs R hx K2) (cdt.delete.refsR I R hx))
+    fun q ⟨K3, M1⟩ R1 hsO hxy empty hso _ hw nn => ?_
+  have copied : S1aR2Reads nc → nc = capA st q src := fun reads =>
     (objects.same_object_as.root (root reads).2 hso (M1 nc (root reads).1 src hsO)).symm
   have mapped : ∀ k, s1aTableKey nc = some k → s1aTableRef nc ≠ none := fun k key =>
     (root (s1aTableKey.reads key)).2.mapped
-  unfold cdt.insert
-  rw [capA_eq, bind_ok]
-  refine WP.spec_bind (WP.spec_and (cdt.insert_with_cap.r2C hO I.del.vr R1.jv.ksb R1.sys.sys.stz.1.1.mdbS hsO hx.1
-    hxy (I.del.dcan _ hx) rfl C.nn hw copied mapped empty K3)
-    (cdt.insert_with_cap.refs hO R1.sys.sys.stz.1.1.mdbS hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw (by
+  refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.r2C hO I.del.vr R1.jv.ksb R1.sys.sys.stz.1.1.mdbS hsO hx.1
+    hxy (I.del.dcan _ hx) rfl nn hw copied mapped empty K3)
+    (cdt.insert_with_cap.refs hO R1.sys.sys.stz.1.1.mdbS hsO hx.1 hxy (I.del.dcan _ hx) rfl nn hw (by
       by_cases reads : S1aR2Reads nc
       · exact Or.inl (copied reads)
       · refine Or.inr ?_
         cases key : s1aTableKey nc with
         | none => rfl
-        | some k => exact absurd (s1aTableKey.reads key) reads))) fun _ ⟨K4, M2⟩ => ?_
-  exact (WP.spec_ok _).2 ⟨K4, M1.trans M2⟩
+        | some k => exact absurd (s1aTableKey.reads key) reads))) fun _ ⟨K4, M2⟩ => ⟨K4, M1.trans M2⟩
 
 /-- `obj.Tcb.set_ipc_buffer` writes a TCB word: no VSpace word and no slot. -/
 theorem obj.Tcb.set_ipc_buffer.vk {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
@@ -245,6 +264,94 @@ theorem obj.Tcb.set_ipc_buffer.vk {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
     writesIn_wr (field_aligned (q.tcbs t ht) (by simp) (by simp))
   exact ⟨w.1, VsKeep.of_w I.del.vr.al w fun b hb same =>
     out_ne_field (q.omega _ (I.del.vr.om b hb)) ht (q.tcbs t ht) (K := 3512#u64) (by simp) (by rw [same])⟩
+
+set_option maxHeartbeats 3000000 in
+/-- **The IPC buffer install keeps any state assertion** carried across the slot's deletion, steps that keep every
+slot and VSpace word, and the one frame insert. -/
+theorem tcb.install_buffer.phi {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (h0 : 0#u64 ∈ Cs)
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) {a : A} {t slot baddr : U64}
+    {buffer : capability.Cap × obj.Slot} (ht : t ∈ H.tcbs) (hslot : slot ∈ OS) (hal : baddr.val % 1024 = 0)
+    (hbuf : buffer.2 ≠ 0#u64 → buffer.2 ∈ OS ∧ (∃ p sz rights m e aid va,
+      buffer.1 = .Frame p sz rights false m e aid va) ∧ CapRt.EncWf buffer.1) {Φ : S → Prop}
+    (del : cdt.delete st ar s a (slotIdx t layout.tcb.SLOT_BUFFER) true ⦃ r => Φ r.2.1 ⦄)
+    (keep : ∀ q r : S, Φ q → L.ksb q = L.ksb s0 → L.ksb r = L.ksb s0 → VsKeep st (L.ksb s0) Pt q r →
+      OSKeep st OS q r → Φ r)
+    (ins : ∀ q, Φ q → DelR st H Cs OS Vc Ub Ac Ty ia ie s0 q → buffer.2 ≠ 0#u64 → buffer.2 ∈ OS →
+      buffer.2 ≠ slotIdx t layout.tcb.SLOT_BUFFER → capA st q (slotIdx t layout.tcb.SLOT_BUFFER) = .Null →
+      (∃ p sz rights m e aid va, buffer.1 = .Frame p sz rights false m e aid va) → capA st q buffer.2 ≠ .Null →
+      CapRt.EncWf buffer.1 →
+      cdt.insert_with_cap st q buffer.1 (capA st q buffer.2) buffer.2 (slotIdx t layout.tcb.SLOT_BUFFER)
+        ⦃ q' => Φ q' ⦄) :
+    tcb.install_buffer st ar s a t slot baddr buffer ⦃ r => Φ r.2.1 ⦄ := by
+  have hi : layout.tcb.SLOT_BUFFER.val < 7 := by simp [layout.tcb.SLOT_BUFFER]
+  have hx := R.slot I ht hi
+  unfold tcb.install_buffer
+  rw [tcb_slot_val, bind_ok]
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.delete.delR I R hx) (cdt.delete.nullR I R hx)) del) ?_
+  rintro ⟨r, s1, a1⟩ ⟨⟨R1, n1⟩, K3⟩
+  try simp only [uncurry_apply_pair] at R1 n1 K3 ⊢
+  cases r with
+  | Err ex =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 K3
+  | Ok v =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    refine WP.spec_bind (WP.spec_and (obj.Tcb.set_ipc_buffer.delR I R1 ht hal)
+      (obj.Tcb.set_ipc_buffer.vk I R1 ht)) fun s2 ⟨⟨R2, k2⟩, base2, mem2⟩ => ?_
+    have K4 : Φ s2 := keep s1 s2 K3 R1.jv.ksb (base2.trans R1.jv.ksb) mem2 k2
+    obtain ⟨c, src⟩ := buffer
+    try simp only [uncurry_apply_pair]
+    refine WP.spec_bind (tcb.still_valid.soa s2 t slot c src) fun b hb => ?_
+    refine WP.spec_bind (Pₘ := fun s3 => Φ s3 ∧ L.ksb s3 = L.ksb s0 ∧ SysL st H Cs OS ia ie s3 ∧
+        ∃ Ac' : Set U64, BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3) ?_ ?_
+    · split
+      swap
+      · exact (WP.spec_ok _).2 ⟨K4, R2.jv.ksb, R2.sys, R2.jv.1.parts⟩
+      rename_i valid
+      obtain ⟨hnz, hsame, hthread⟩ := hb valid
+      obtain ⟨hs, ⟨p, sz, rights, m, e, aid, va, rfl⟩, hw⟩ := hbuf hnz
+      obtain ⟨_, _, _, _, _, source⟩ := soa_frame hsame
+      have C : InsC (.Frame p sz rights false m e aid va) (capA st s2 src) := by rw [source]; exact InsC.frame
+      have empty : capA st s2 (slotIdx t layout.tcb.SLOT_BUFFER) = .Null :=
+        (k2.capA hx.1).trans (okinj ((capA_eq s1 _).symm.trans (n1 v rfl)))
+      have apart : src ≠ slotIdx t layout.tcb.SLOT_BUFFER := fun eq => C.nn (eq ▸ empty)
+      obtain ⟨_, blk2⟩ := R2.jv.1.parts
+      have canon := I.del.dcan _ hx
+      have hm := R2.sys.sys.stz.1.1.mdbS
+      unfold cdt.insert
+      rw [capA_eq, bind_ok]
+      refine WP.spec_mono (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLVB I.del.heap I.del.os
+        blk2 R2.sys R2.sym R2.vc hs hx.1 apart canon rfl empty
+        (Or.inr ⟨Or.inr ⟨p, sz, rights, m, e, aid, va, rfl⟩,
+          ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩⟩)
+        ⟨slot, hslot, by rw [soa_thread hthread]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw (fun h => by cases h) C
+        (tcb_slot_notEptS I.del.heap ht hi (by simp [layout.tcb.SLOT_BUFFER])))
+        (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hs hx.1 apart canon rfl C.nn hw (hm.lnk I.del.os hs).2))
+        (ins s2 K4 R2 hnz hs apart empty ⟨p, sz, rights, m, e, aid, va, rfl⟩ C.nn hw)) ?_
+      rintro s3 ⟨⟨⟨B3, _, _⟩, w, _⟩, K5⟩
+      exact ⟨K5, w.1.trans R2.jv.ksb, B3, (Cur0R.capw7 R2.jv.1.1 w fun _ h => h).bxi⟩
+    · rintro s3 ⟨K5, kb3, B3, A3, hb3⟩
+      refine WP.spec_bind (sched.cur_thread.spec s3) fun _ _ => ?_
+      simp only [obj.Tcb.Insts.CoreCmpPartialEqTcb.eq, bind_ok]
+      split
+      swap
+      · exact (WP.spec_ok _).2 K5
+      refine WP.spec_bind (sched.reschedule_required.dfK s3 hb3.blk) fun s4 ⟨_, w, lv⟩ => ?_
+      have vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := kb3.symm ▸ I.del.vr
+      have q := hb3.1.choose_spec.choose_spec
+      have table := TabF.of vr q B3.ly.ksw h0
+      have d : DF st H Cs (L.curW s3) ∅ s3 s4 := DF.ofKL w lv (LvF.none_le _)
+      have words := VsKeep.of_w vr.al d.w (fun b hV hD => hV.elim (DfW.notPtW q vr hD)
+        (DfW.notAsW I.del.heap table vr q.nodes hD))
+      have slots : OSKeep st OS s3 s4 := OSKeep.of_in I.del.os d.w fun x hx b hb h1 h2 hF => by
+        rcases hF with hk | ⟨o, ho, _, _, _⟩
+        · exact kw7_not_os (Scs := ∅) (Z := H.scBits) (Es := ∅) q hb3.blk.2.2.2.2.sub
+            (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1
+            h2 (K8.KW.to7 hk)
+        · exact absurd ho (Set.notMem_empty _)
+      exact (WP.spec_ok _).2 (keep s3 s4 K5 kb3 (d.w.1.trans kb3) (kb3 ▸ words) slots)
 
 set_option maxHeartbeats 3000000 in
 /-- **The IPC buffer install keeps R2**: the new capability, if any, is unread. -/
@@ -261,81 +368,19 @@ theorem tcb.install_buffer.r2 {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty 
       S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa r.2.1 ∧ S1aRefsMono st OS s r.2.1 ⦄ := by
   have hi : layout.tcb.SLOT_BUFFER.val < 7 := by simp [layout.tcb.SLOT_BUFFER]
   have hx := R.slot I ht hi
-  unfold tcb.install_buffer
-  rw [tcb_slot_val, bind_ok]
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (cdt.delete.delR I R hx) (cdt.delete.nullR I R hx))
-    (cdt.delete.r2R I vsK hPl place ptKs R hx K2)) (cdt.delete.refsR I R hx)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨⟨⟨R1, n1⟩, K3⟩, M1⟩
-  try simp only [uncurry_apply_pair] at R1 n1 K3 M1 ⊢
-  cases r with
-  | Err ex =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨K3, M1⟩
-  | Ok v =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine WP.spec_bind (WP.spec_and (obj.Tcb.set_ipc_buffer.delR I R1 ht hal)
-      (obj.Tcb.set_ipc_buffer.vk I R1 ht)) fun s2 ⟨⟨R2, k2⟩, base2, mem2⟩ => ?_
-    have K4 : S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s2 :=
-      K3.osKeep R1.jv.ksb (base2.trans R1.jv.ksb) mem2 k2
-    have M2 := M1.trans (.keep k2)
-    obtain ⟨c, src⟩ := buffer
-    try simp only [uncurry_apply_pair]
-    refine WP.spec_bind (tcb.still_valid.soa s2 t slot c src) fun b hb => ?_
-    refine WP.spec_bind (Pₘ := fun s3 => (S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s3 ∧
-        S1aRefsMono st OS s s3) ∧ L.ksb s3 = L.ksb s0 ∧ SysL st H Cs OS ia ie s3 ∧
-        ∃ Ac' : Set U64, BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3) ?_ ?_
-    · split
-      swap
-      · exact (WP.spec_ok _).2 ⟨⟨K4, M2⟩, R2.jv.ksb, R2.sys, R2.jv.1.parts⟩
-      rename_i valid
-      obtain ⟨hnz, hsame, hthread⟩ := hb valid
-      obtain ⟨hs, ⟨p, sz, rights, m, e, aid, va, rfl⟩, hw⟩ := hbuf hnz
-      have plain := unread hnz
-      obtain ⟨_, _, _, _, _, source⟩ := soa_frame hsame
-      have C : InsC (.Frame p sz rights false m e aid va) (capA st s2 src) := by rw [source]; exact InsC.frame
-      have empty : capA st s2 (slotIdx t layout.tcb.SLOT_BUFFER) = .Null :=
-        (k2.capA hx.1).trans (okinj ((capA_eq s1 _).symm.trans (n1 v rfl)))
-      have apart : src ≠ slotIdx t layout.tcb.SLOT_BUFFER := fun eq => C.nn (eq ▸ empty)
-      obtain ⟨_, blk2⟩ := R2.jv.1.parts
-      have canon := I.del.dcan _ hx
-      have hm := R2.sys.sys.stz.1.1.mdbS
-      have nokey : s1aTableKey (.Frame p sz rights false m e aid va) = none := rfl
-      unfold cdt.insert
-      rw [capA_eq, bind_ok]
-      refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLVB I.del.heap I.del.os
-        blk2 R2.sys R2.sym R2.vc hs hx.1 apart canon rfl empty
-        (Or.inr ⟨Or.inr ⟨p, sz, rights, m, e, aid, va, rfl⟩,
-          ⟨(fun _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h)⟩⟩)
-        ⟨slot, hslot, by rw [soa_thread hthread]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw (fun h => by cases h) C
-        (tcb_slot_notEptS I.del.heap ht hi (by simp [layout.tcb.SLOT_BUFFER])))
-        (cdt.insert_with_cap.lrF I.del.os (LR.self s2) hs hx.1 apart canon rfl C.nn hw (hm.lnk I.del.os hs).2))
-        (cdt.insert_with_cap.r2C I.del.os I.del.vr R2.jv.ksb hm hs hx.1 apart canon rfl C.nn hw
-          (fun reads => absurd reads plain) (fun k key => by rw [nokey] at key; cases key) empty K4))
-        (cdt.insert_with_cap.refs I.del.os hm hs hx.1 apart canon rfl C.nn hw (Or.inr nokey))) ?_
-      rintro s3 ⟨⟨⟨⟨B3, _, _⟩, w, _⟩, K5⟩, M3⟩
-      exact ⟨⟨K5, M2.trans M3⟩, w.1.trans R2.jv.ksb, B3, (Cur0R.capw7 R2.jv.1.1 w fun _ h => h).bxi⟩
-    · rintro s3 ⟨⟨K5, M3⟩, kb3, B3, A3, hb3⟩
-      refine WP.spec_bind (sched.cur_thread.spec s3) fun _ _ => ?_
-      simp only [obj.Tcb.Insts.CoreCmpPartialEqTcb.eq, bind_ok]
-      split
-      swap
-      · exact (WP.spec_ok _).2 ⟨K5, M3⟩
-      refine WP.spec_bind (sched.reschedule_required.dfK s3 hb3.blk) fun s4 ⟨_, w, lv⟩ => ?_
-      have vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := kb3.symm ▸ I.del.vr
-      have q := hb3.1.choose_spec.choose_spec
-      have table := TabF.of vr q B3.ly.ksw h0
-      have d : DF st H Cs (L.curW s3) ∅ s3 s4 := DF.ofKL w lv (LvF.none_le _)
-      have keep := VsKeep.of_w vr.al d.w (fun b hV hD => hV.elim (DfW.notPtW q vr hD)
-        (DfW.notAsW I.del.heap table vr q.nodes hD))
-      have slots : OSKeep st OS s3 s4 := OSKeep.of_in I.del.os d.w fun x hx b hb h1 h2 hF => by
-        rcases hF with hk | ⟨o, ho, _, _, _⟩
-        · exact kw7_not_os (Scs := ∅) (Z := H.scBits) (Es := ∅) q hb3.blk.2.2.2.2.sub
-            (fun _ _ c hc => absurd hc (Set.notMem_empty c)) (fun e he => absurd he (Set.notMem_empty e)) hx hb h1
-            h2 (K8.KW.to7 hk)
-        · exact absurd ho (Set.notMem_empty _)
-      exact (WP.spec_ok _).2 ⟨K5.osKeep kb3 (d.w.1.trans kb3) (kb3 ▸ keep) slots,
-        M3.trans (.keep slots)⟩
+  refine tcb.install_buffer.phi I h0 R ht hslot hal hbuf
+    (Φ := fun q => S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa q ∧ S1aRefsMono st OS s q)
+    (WP.spec_and (cdt.delete.r2R I vsK hPl place ptKs R hx K2) (cdt.delete.refsR I R hx))
+    (fun q r h hq hr mem same => ⟨h.1.osKeep hq hr mem same, h.2.trans (.keep same)⟩)
+    fun q ⟨K4, M2⟩ R2 hnz hs apart empty ⟨p, sz, rights, m, e, aid, va, shape⟩ nn hw => ?_
+  have plain := unread hnz
+  rw [shape] at plain hw ⊢
+  have nokey : s1aTableKey (.Frame p sz rights false m e aid va) = none := rfl
+  have hm := R2.sys.sys.stz.1.1.mdbS
+  have canon := I.del.dcan _ hx
+  refine WP.spec_mono (WP.spec_and (cdt.insert_with_cap.r2C I.del.os I.del.vr R2.jv.ksb hm hs hx.1 apart canon rfl nn hw
+    (fun reads => absurd reads plain) (fun k key => by rw [nokey] at key; cases key) empty K4)
+    (cdt.insert_with_cap.refs I.del.os hm hs hx.1 apart canon rfl nn hw (Or.inr nokey)))
+    fun _ ⟨K5, M3⟩ => ⟨K5, M2.trans M3⟩
 
 end Fl4ProofsA64.P1.W7.R.ST

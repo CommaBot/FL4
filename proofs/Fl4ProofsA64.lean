@@ -1080,3 +1080,7 @@ import Fl4ProofsA64.P1.S1aR2CnodeImage
 import Fl4ProofsA64.P1.S1aR2Install
 import Fl4ProofsA64.P1.S1aR2TcbArm
 import Fl4ProofsA64.P1.S1aR2KeepArms
+import Fl4ProofsA64.P1.S1aKtUtArms
+import Fl4ProofsA64.P1.S1aKtUtDel
+import Fl4ProofsA64.P1.S1aR2KtDel
+import Fl4ProofsA64.P1.S1aStepR2

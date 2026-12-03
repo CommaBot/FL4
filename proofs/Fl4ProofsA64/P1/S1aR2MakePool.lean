@@ -18,9 +18,8 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
-/-- MakePool returns R2 and the kernel-table separation on every outcome. The success post is over
-the pool heap and the slots outside the consumed region, with the new page in both ghost sets. -/
-theorem syscall.decode_invocation.makePoolExactR2 {U Ac Vc Ub : Set U64}
+/-- MakePool keeps R2 and the separation, with the pool end named (the arm's source, slot and pool post). -/
+theorem syscall.decode_invocation.makePoolEndR2 {U Ac Vc Ub : Set U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -31,8 +30,16 @@ theorem syscall.decode_invocation.makePoolExactR2 {U Ac Vc Ub : Set U64}
     (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot .AsidControl blk call don fp buf extra ⦃ _ q _ =>
       (q = s ∧ S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q ∧ S1aKtUt st OS Kt q) ∨
-      ∃ (H' : Heap) (OS' Pt' Pp' Tb' Te' : Set U64), ArmQIEnd st H Cs OS Vc ia ie s H' OS' q ∧
-        S1aR2 st H' OS' Pt' Pp' Tb' (HvRt st OS' q) Te' Kt Lv Re bits n q ∧ S1aKtUt st OS' Kt q ⦄ := by
+      ∃ (x v p sb fi i base : U64) (Pt' Pp' Tb' Te' : Set U64), x ∈ OS ∧ capA st s x = .Untyped p sb fi false ∧
+        sb = fl4_abi.consts.bits.ASID_POOL ∧ cdt.ensure_no_children st s x = ok (core.result.Result.Ok ()) ∧
+        PoolPost st H OS s q x v p sb i base ∧
+        (∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ v →
+          capA st q y = capA st s y ∨ ∃ p' b' i' d', capA st q y = .Untyped p' b' i' d') ∧
+        ArmQIEnd st H Cs OS Vc ia ie s (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val)
+          (OffR p.val (p.val + 2 ^ sb.val) OS) q ∧
+        S1aR2 st (PoolH (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) p sb.val) (OffR p.val (p.val + 2 ^ sb.val) OS)
+          Pt' Pp' Tb' (HvRt st (OffR p.val (p.val + 2 ^ sb.val) OS) q) Te' Kt Lv Re bits n q ∧
+        S1aKtUt st (OffR p.val (p.val + 2 ^ sb.val) OS) Kt q ⦄ := by
   refine WP.spec_mono (syscall.decode_invocation.makePoolLIEAtX D P B Y vr covered a label len blk call don fp buf) ?_
   rintro ⟨_, q, _⟩ (⟨same, _⟩ | ⟨x, hx, _, p, sb, fi, source, size, childless, v, i, base, small, low, free, post,
     E, kept, sourceAfter, sourceKept, empty⟩)
@@ -138,7 +145,12 @@ theorem syscall.decode_invocation.makePoolExactR2 {U Ac Vc Ub : Set U64}
     have value : (wa p o).val = p.val + o.val := wadd_val (by omega)
     exact post.zr _ (by unfold Aligned; rw [value]; omega) (by rw [value]; omega) (by rw [value, width]; omega)
   have final := shrunk.addPool added kindsAfter after.sys.fr
-  refine Or.inr ⟨_, _, _, _, _, _, E, final, ?_⟩
+  have others : ∀ y ∈ OffR p.val (p.val + 2 ^ sb.val) OS, y ≠ v →
+      capA st q y = capA st s y ∨ ∃ p' b' i' d', capA st q y = .Untyped p' b' i' d' := fun y hy second => by
+    by_cases first : y = x
+    · exact Or.inr (first.symm ▸ ⟨_, _, _, _, sourceAfter⟩)
+    · exact Or.inl (kept y hy first second)
+  refine Or.inr ⟨x, v, p, sb, fi, i, base, _, _, _, _, hx, source, size, childless, post, others, E, final, ?_⟩
   intro t member u hu p' b' i' d' cap
   by_cases first : u = x
   · rw [first, sourceAfter] at cap
@@ -149,5 +161,27 @@ theorem syscall.decode_invocation.makePoolExactR2 {U Ac Vc Ub : Set U64}
     cases cap
   rw [kept u hu first second] at cap
   exact sep t member u hu.1 p' b' i' d' cap
+
+set_option maxHeartbeats 4000000 in
+/-- MakePool returns R2 and the kernel-table separation on every outcome. The success post is over
+the pool heap and the slots outside the consumed region, with the new page in both ghost sets. -/
+theorem syscall.decode_invocation.makePoolExactR2 {U Ac Vc Ub : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s .AsidControl extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt)
+    (covered : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) (hks : HeapKsOff H (L.ksb s))
+    (h : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s)
+    (a : A) {lbl : U64} (label : lbl = fl4_abi.label.ARMASIDControlMakePool) (len : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot .AsidControl blk call don fp buf extra ⦃ _ q _ =>
+      (q = s ∧ S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q ∧ S1aKtUt st OS Kt q) ∨
+      ∃ (H' : Heap) (OS' Pt' Pp' Tb' Te' : Set U64), ArmQIEnd st H Cs OS Vc ia ie s H' OS' q ∧
+        S1aR2 st H' OS' Pt' Pp' Tb' (HvRt st OS' q) Te' Kt Lv Re bits n q ∧ S1aKtUt st OS' Kt q ⦄ := by
+  refine WP.spec_mono (syscall.decode_invocation.makePoolEndR2 D P B Y vr covered hks h sep a label len blk call
+    don fp buf) ?_
+  rintro ⟨_, q, _⟩ (same | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, E, final, kt⟩)
+  · exact Or.inl same
+  · exact Or.inr ⟨_, _, _, _, _, _, E, final, kt⟩
 
 end Fl4ProofsA64.P1.W7.R.ST

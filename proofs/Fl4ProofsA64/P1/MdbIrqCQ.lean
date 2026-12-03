@@ -71,10 +71,9 @@ theorem interrupt.set_irq_state.tabK (hA : P0.ArchTotal ar) {Ω' Sg' Scs' Vc' Ub
 /-! ## The slots' capabilities -/
 
 /-- (A64-S1A gen 41) The slot fact of an IrqControl invocation: every `OS` slot keeps its capability, except an empty
-one that receives the handler and the invoked `IrqControl` slot, which may read as `Untyped`. -/
+one that receives the handler. -/
 def IrqSlots (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s r : S) : Prop :=
-  ∀ z ∈ OS, capA st r z = capA st s z ∨ (capA st s z = .Null ∧ ∃ i, capA st r z = .IrqHandler i) ∨
-    (capA st s z = .IrqControl ∧ ∃ p b i d, capA st r z = .Untyped p b i d)
+  ∀ z ∈ OS, capA st r z = capA st s z ∨ (capA st s z = .Null ∧ ∃ i, capA st r z = .IrqHandler i)
 
 theorem IrqSlots.refl (s : S) : IrqSlots st OS s s := fun _ _ => Or.inl rfl
 
@@ -115,7 +114,7 @@ theorem interrupt.invoke_irq_control.armS (hA : P0.ArchTotal ar) (hH : HeapOK H)
   have hm : MdbS st OS s1 := B1.sys.stz.1.1.mdbS
   have V1 : VcCap st Vc OS s1 := V.keepO k1
   have hyc : obj.sext48 y = ok y := OSOK.canon hO hW hy
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.sysLI (i := irq) hH hO h1.bxi B1 Y1
       hx hy hyc
       hsc' hy0' hyB hyE ⟨z, hz, by rw [k1.capA hz]; exact hcz⟩)
     (cdt.insert_with_cap.lrF (nc := .IrqHandler irq) hO (LR.self s1) hx hy hxy hyc hsc' (fun h => by cases h)
@@ -125,17 +124,18 @@ theorem interrupt.invoke_irq_control.armS (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (cdt.insert_with_cap.armVsZ (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc' (fun h => by cases h) trivial
       (fun _ _ _ _ _ _ _ _ _ h => by cases h) Z1))
     (cdt.insert_with_cap.armVsK (H := H) (Vc := Vc) (nc := .IrqHandler irq) hO hm hx hy hxy hyc hsc'
-      (fun h => by cases h) trivial)) ?_
-  rintro s2 ⟨⟨⟨⟨hS2, w2, -, ed, -, -, ek, es⟩, q2⟩, z2⟩, K2⟩
+      (fun h => by cases h) trivial))
+    (cdt.insert_with_cap.srcF (nc := .IrqHandler irq) hO hx hy hxy hsc' trivial (hm.lnk hO hx).2)) ?_
+  rintro s2 ⟨⟨⟨⟨⟨hS2, w2, -, ed, -, -, ek, -⟩, q2⟩, z2⟩, K2⟩, full⟩
   have slots : IrqSlots st OS s s2 := IrqSlots.after k1 fun z hz => by
     by_cases e1 : z = y
     · subst e1
-      exact Or.inr (Or.inl ⟨hy0', _, ed⟩)
+      exact Or.inr ⟨hy0', _, ed⟩
     by_cases e2 : z = x
     · subst e2
-      rcases es with e | e
-      · exact Or.inl e
-      · exact Or.inr (Or.inr ⟨hsc', e⟩)
+      refine Or.inl (full.elim (fun e => e.trans hsc'.symm) ?_)
+      rintro ⟨_, _, _, _, _, bad, -⟩
+      cases bad
     exact Or.inl (ek z hz e2 e1)
   refine (WP.spec_ok _).2 ⟨hS2, ⟨_, (W7.blk_of_capw h1 w2 fun _ h => h).1⟩, fun z hz => ?_, q2,
     z2.1, z2.2, t1.2.trans k1 K2, slots⟩
@@ -143,9 +143,9 @@ theorem interrupt.invoke_irq_control.armS (hA : P0.ArchTotal ar) (hH : HeapOK H)
   · rw [e1, ed]; exact fun _ h => by cases h
   by_cases e2 : z = x
   · subst e2
-    rcases es with e | ⟨p, b, j, d, e⟩
-    · rw [e]; exact V1 z hz
-    · rw [e]; exact VcCapP.ut Vc p b j d
+    refine full.elim (fun e => by rw [e.trans hsc'.symm]; exact V1 z hz) ?_
+    rintro ⟨_, _, _, _, _, bad, -⟩
+    cases bad
   · rw [ek z hz e2 e1]; exact V1 z hz
 
 set_option maxHeartbeats 4000000 in

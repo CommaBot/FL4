@@ -87,6 +87,49 @@ theorem tcb.restart_caller.r2Keep {s : S} {cap : capability.Cap} {extra : Aeneas
 /-! ## CNode Delete and Revoke -/
 
 set_option maxHeartbeats 2000000 in
+/-- **CNode Delete and Revoke keep any state assertion** carried across the caller's restart and the walk. -/
+theorem cnode.decode.rvDelPhi {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (hcap : obj.Slot.cap st slot s = ok cap) {a : A} {Φ : S → Prop} (entry : Φ s)
+    (restart : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
+      DelR st H Cs OS Vc Ub Ac Ty ia ie s s1 ∧ Φ s1 ⦄)
+    (delete : ∀ q x, DelR st H Cs OS Vc Ub Ac Ty ia ie s q → x ∈ OSN OS (L.ksb s) → Φ q →
+      cdt.delete st ar q a x true ⦃ r => Φ r.2.1 ⦄)
+    (revoke : ∀ q x, DelR st H Cs OS Vc Ub Ac Ty ia ie s q → x ∈ OS → Φ q →
+      cdt.revoke st ar q a x ⦃ r => Φ r.2.1 ⦄)
+    {lbl len buf : U64} (hl : lbl = fl4_abi.label.CNodeRevoke ∨ lbl = fl4_abi.label.CNodeDelete) :
+    cnode.decode st ar s a lbl len cap buf extra ⦃ r => Φ r.2.1 ⦄ := by
+  have root := RootOK.of_slot P.ty P.src hcap
+  have held : Held st OS s cap := ⟨slot, P.src, okinj ((capA_eq s slot).symm.trans hcap)⟩
+  have hnc : ¬ (lbl ≥ fl4_abi.label.CNodeCopy) := hl.elim (fun h => h ▸ lbl_rv_c) (fun h => h ▸ lbl_c1)
+  unfold cnode.decode
+  simp only [error.illegal, error.truncated, bind_ok]
+  iterate 3
+    split
+    · exact (WP.spec_ok _).2 entry
+  rw [cur_thread_ok, bind_ok]
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ L.total) fun idx _ => ?_
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ L.total) fun depth _ => ?_
+  refine WP.spec_bind (lookup_tgt_irq P.heap P.ty B.cn cap root held idx depth) fun result found => ?_
+  rcases result with v | e
+  swap
+  · simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok]
+    exact (WP.spec_ok _).2 entry
+  obtain ⟨hv, cov, -, -⟩ := found v rfl
+  have off := (SlotCov.offs P.heap B cov).1
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  rcases hl with rfl | rfl <;>
+    repeat (first
+      | exact WP.spec_bind restart fun _ d => revoke _ _ d.1 hv d.2
+      | exact WP.spec_bind restart fun _ d => delete _ _ d.1 ⟨hv, off⟩ d.2
+      | (refine spec_ite (fun hc => ?_) fun hc => ?_ <;>
+          try (exfalso; revert hc; decide)))
+  all_goals contradiction
+
+set_option maxHeartbeats 2000000 in
 /-- **CNode Delete and Revoke keep R2**, including error and preemption exits. -/
 theorem cnode.decode.rvDelR2 {s : S} {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (vsK : ∀ c, K c → S1aVsCap c) (hPl : ArchPlat ar)
@@ -98,34 +141,10 @@ theorem cnode.decode.rvDelR2 {s : S} {cap : capability.Cap} {extra : Aeneas.Std.
     (hl : lbl = fl4_abi.label.CNodeRevoke ∨ lbl = fl4_abi.label.CNodeDelete) :
     cnode.decode st ar s a lbl len cap buf extra ⦃ r =>
       S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa r.2.1 ⦄ := by
-  have root := RootOK.of_slot P.ty P.src hcap
-  have held : Held st OS s cap := ⟨slot, P.src, okinj ((capA_eq s slot).symm.trans hcap)⟩
-  have restart := tcb.restart_caller.r2Keep I D P B Y K2
-  have hnc : ¬ (lbl ≥ fl4_abi.label.CNodeCopy) := hl.elim (fun h => h ▸ lbl_rv_c) (fun h => h ▸ lbl_c1)
-  unfold cnode.decode
-  simp only [error.illegal, error.truncated, bind_ok]
-  iterate 3
-    split
-    · exact (WP.spec_ok _).2 K2
-  rw [cur_thread_ok, bind_ok]
-  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ L.total) fun idx _ => ?_
-  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ L.total) fun depth _ => ?_
-  refine WP.spec_bind (lookup_tgt_irq P.heap P.ty B.cn cap root held idx depth) fun result found => ?_
-  rcases result with v | e
-  swap
-  · simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, bind_tc_ok]
-    exact (WP.spec_ok _).2 K2
-  obtain ⟨hv, cov, -, -⟩ := found v rfl
-  have off := (SlotCov.offs P.heap B cov).1
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  rcases hl with rfl | rfl <;>
-    repeat (first
-      | exact WP.spec_bind restart fun _ d => cdt.revoke.r2R I vsK hPl place ptKs d.1 hv d.2
-      | exact WP.spec_bind restart fun _ d => cdt.delete.r2R I vsK hPl place ptKs d.1 ⟨hv, off⟩ d.2
-      | (refine spec_ite (fun hc => ?_) fun hc => ?_ <;>
-          try (exfalso; revert hc; decide)))
-  all_goals contradiction
+  exact cnode.decode.rvDelPhi I D P B hcap (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa) K2
+    (tcb.restart_caller.r2Keep I D P B Y K2)
+    (fun _ _ R hx h => cdt.delete.r2R I vsK hPl place ptKs R hx h)
+    (fun _ _ R hx h => cdt.revoke.r2R I vsK hPl place ptKs R hx h) hl
 
 /-- The syscall dispatch to CNode Delete and Revoke keeps R2. -/
 theorem syscall.decode_invocation.cnodeRvDel_r2 {s : S} {cap : capability.Cap}
@@ -214,6 +233,26 @@ theorem cdt.insert_with_cap.r2 {s : S} {kb : U64} (hO : OSOK H.tcbs H.omega H.fr
   exact Or.inl (other y hy atSrc atDest)
 
 set_option maxHeartbeats 2000000 in
+/-- Clearing an IRQ handler keeps any state assertion carried across the restart and the IRQ node's deletion. -/
+theorem interrupt.decode_irq_handler.clearPhi {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {a : A}
+    {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler) {Φ : S → Prop}
+    (restart : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
+      DelR st H Cs OS Vc Ub Ac Ty ia ie s s1 ∧ Φ s1 ⦄)
+    (one : ∀ q, DelR st H Cs OS Vc Ub Ac Ty ia ie s q → Φ q →
+      cdt.delete_one st ar q a (irqSlotA (L.ksb s) irq) ⦃ r => Φ r.1 ⦄) :
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r => Φ r.2.1 ⦄ := by
+  subst lbl
+  unfold interrupt.decode_irq_handler
+  rw [cur_thread_ok, bind_ok, if_neg (by simp [fl4_abi.label.IRQClearIRQHandler, fl4_abi.label.IRQAckIRQ]),
+    if_neg (by simp [fl4_abi.label.IRQClearIRQHandler, fl4_abi.label.IRQSetIRQHandler]), if_pos rfl]
+  refine WP.spec_bind restart fun s1 post => ?_
+  refine WP.spec_bind (interrupt.irq_slot.val s1 irq) fun _ eq => ?_
+  rw [eq, post.1.jv.ksb]
+  refine WP.spec_bind (one _ post.1 post.2) ?_
+  rintro ⟨s2, _⟩ h
+  exact (WP.spec_ok _).2 h
+
+set_option maxHeartbeats 2000000 in
 /-- Clearing an IRQ handler keeps R2. -/
 theorem interrupt.decode_irq_handler.clear_r2 {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -223,47 +262,39 @@ theorem interrupt.decode_irq_handler.clear_r2 {s : S} {cap : capability.Cap}
     (hl : lbl = fl4_abi.label.IRQClearIRQHandler) (hi : irq.val < 5376) :
     interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
       S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n r.2.1 ⦄ := by
-  subst lbl
-  have restart := tcb.restart_caller.r2Keep I D P B Y K2
-  unfold interrupt.decode_irq_handler
-  rw [cur_thread_ok, bind_ok, if_neg (by simp [fl4_abi.label.IRQClearIRQHandler, fl4_abi.label.IRQAckIRQ]),
-    if_neg (by simp [fl4_abi.label.IRQClearIRQHandler, fl4_abi.label.IRQSetIRQHandler]), if_pos rfl]
-  refine WP.spec_bind restart fun s1 post => ?_
-  refine WP.spec_bind (interrupt.irq_slot.val s1 irq) fun _ eq => ?_
-  rw [eq, post.1.jv.ksb]
-  refine WP.spec_bind (cdt.delete_one.r2 I post.1 a hi post.2) ?_
-  rintro ⟨s2, _⟩ h
-  exact (WP.spec_ok _).2 h
+  exact interrupt.decode_irq_handler.clearPhi hl (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n)
+    (tcb.restart_caller.r2Keep I D P B Y K2) (fun _ R h => cdt.delete_one.r2 I R a hi h)
 
 set_option hygiene false in
 /-- An IRQ decode exit that leaves the initial state intact. -/
 local macro "irqR2Leaf" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 K2
+  | exact (WP.spec_ok _).2 entry
   | (simp only [error.invalid_cap, error.truncated, error.illegal, bind_ok,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok]
-     exact (WP.spec_ok _).2 K2))
+     exact (WP.spec_ok _).2 entry))
 
 set_option maxHeartbeats 3000000 in
-/-- Setting an IRQ handler keeps R2 through the clear and the notification insert. -/
-theorem interrupt.decode_irq_handler.set_r2 {s : S} {cap : capability.Cap}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+/-- Setting an IRQ handler keeps any state assertion carried across the restart, the IRQ node's deletion and the
+notification insert. -/
+theorem interrupt.decode_irq_handler.setPhi {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {cap : capability.Cap} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (K2 : S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (a : A) {lbl irq : U64}
-    (hl : lbl = fl4_abi.label.IRQSetIRQHandler) (hi : irq.val < 5376)
-    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
-    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
-      S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n r.2.1 ⦄ := by
+    {a : A} {lbl irq : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler) (hi : irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) {Φ : S → Prop} (entry : Φ s)
+    (restart : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
+      DelR st H Cs OS Vc Ub Ac Ty ia ie s s1 ∧ Φ s1 ∧ OSKeep st OS s s1 ⦄)
+    (one : ∀ q, DelR st H Cs OS Vc Ub Ac Ty ia ie s q → Φ q →
+      cdt.delete_one st ar q a (irqSlotA (L.ksb s) irq) ⦃ r => Φ r.1 ⦄)
+    (insert : ∀ q x m b send recv, Φ q → L.ksb q = L.ksb s → MdbS st OS q → x ∈ OS → irqSlotA (L.ksb s) irq ∈ OS →
+      x ≠ irqSlotA (L.ksb s) irq → obj.sext48 (irqSlotA (L.ksb s) irq) = ok (irqSlotA (L.ksb s) irq) →
+      capA st q x = .Notification m b send recv → CapRt.EncWf (.Notification m b send recv) →
+      capA st q (irqSlotA (L.ksb s) irq) = .Null →
+      cdt.insert_with_cap st q (.Notification m b send recv) (.Notification m b send recv) x (irqSlotA (L.ksb s) irq)
+        ⦃ q' => Φ q' ⦄) :
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r => Φ r.2.1 ⦄ := by
   subst lbl
-  have base := Stalled.refl0 D
-  have q := base.bxi.1.choose_spec.choose_spec
-  have restart := WP.spec_and (tcb.restart_caller.r2Keep I D P B Y K2)
-    (show sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 => OSKeep st OS s s1 ⦄ by
-      have words := tcb.restart_caller.sts (q.nodes _ q.cur) (q.tcbs _ q.curT)
-      simp only [tcb.restart_caller, cur_thread_ok, bind_ok] at words
-      exact WP.spec_mono words fun _ w => stt_osk P.os q q.curT w)
   unfold interrupt.decode_irq_handler
   rw [cur_thread_ok, bind_ok, if_neg (by simp [fl4_abi.label.IRQSetIRQHandler, fl4_abi.label.IRQAckIRQ]), if_pos rfl]
   have valid : (0#usize).val < extra.val.length := by simp [extra.property]
@@ -285,11 +316,10 @@ theorem interrupt.decode_irq_handler.set_r2 {s : S} {cap : capability.Cap}
   split
   swap
   · irqR2Leaf
-  refine WP.spec_bind restart fun s1 ⟨post, keep⟩ => ?_
+  refine WP.spec_bind restart fun s1 ⟨post, kept1, keep⟩ => ?_
   refine WP.spec_bind (interrupt.irq_slot.val s1 irq) fun _ eq => ?_
-  rw [eq, post.1.jv.ksb]
-  refine WP.spec_bind (WP.spec_and (cdt.delete_one.irqLK I post.1 a hi)
-    (cdt.delete_one.r2 I post.1 a hi post.2)) ?_
+  rw [eq, post.jv.ksb]
+  refine WP.spec_bind (WP.spec_and (cdt.delete_one.irqLK I post a hi) (one _ post kept1)) ?_
   rintro ⟨s2, _⟩ ⟨⟨B2, j2, _, null, kept⟩, K3⟩
   have stays : capA st s2 x = .Notification m b send recv := (kept x hx off).trans ((keep.capA hx).trans hc)
   have hd := I.del.irq.1 irq hi
@@ -297,9 +327,33 @@ theorem interrupt.decode_irq_handler.set_r2 {s : S} {cap : capability.Cap}
   unfold cdt.insert
   simp only [uncurry_apply_pair]
   rw [capA_eq, bind_ok, stays]
-  refine WP.spec_bind (cdt.insert_with_cap.r2 I.del.os I.del.vr j2.ksb B2.1.sys.stz.1.1.mdbS hx hd apart
-    (P.os.canon P.win hd) stays (fun e => by cases e) hw (fun h => h) (fun h => h) null K3) fun _ K4 => ?_
+  refine WP.spec_bind (insert s2 x m b send recv K3 j2.ksb B2.1.sys.stz.1.1.mdbS hx hd apart
+    (P.os.canon P.win hd) stays hw null) fun _ K4 => ?_
   exact (WP.spec_ok _).2 K4
+
+set_option maxHeartbeats 3000000 in
+/-- Setting an IRQ handler keeps R2 through the clear and the notification insert. -/
+theorem interrupt.decode_irq_handler.set_r2 {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (K2 : S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (a : A) {lbl irq : U64}
+    (hl : lbl = fl4_abi.label.IRQSetIRQHandler) (hi : irq.val < 5376)
+    (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x) :
+    interrupt.decode_irq_handler st ar s a lbl irq extra ⦃ r =>
+      S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n r.2.1 ⦄ := by
+  have q := (Stalled.refl0 D).bxi.1.choose_spec.choose_spec
+  refine interrupt.decode_irq_handler.setPhi (Ac := Ac) (cap := cap) I P B hl hi hSC
+    (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits n) K2 ?_
+    (fun _ R h => cdt.delete_one.r2 I R a hi h)
+    (fun _ _ _ _ _ _ h base hm hx hd apart canon stays hw null => cdt.insert_with_cap.r2 I.del.os I.del.vr base hm hx
+      hd apart canon stays (fun e => by cases e) hw (fun h => h) (fun h => h) null h)
+  refine WP.spec_mono (WP.spec_and (tcb.restart_caller.r2Keep I D P B Y K2)
+    (show sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 => OSKeep st OS s s1 ⦄ by
+      have words := tcb.restart_caller.sts (q.nodes _ q.cur) (q.tcbs _ q.curT)
+      simp only [tcb.restart_caller, cur_thread_ok, bind_ok] at words
+      exact WP.spec_mono words fun _ w => stt_osk P.os q q.curT w))
+    fun _ ⟨⟨R, h⟩, keep⟩ => ⟨R, h, keep⟩
 
 /-! ## SetSchedParams' fault-handler install -/
 
@@ -371,26 +425,29 @@ theorem tcb.install_tcb_cap.r2F {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K T
 /-! ## SetSchedParams -/
 
 set_option maxHeartbeats 3000000 in
-/-- **SetSchedParams keeps R2** on every return. -/
-theorem syscall.decode_invocation.ssp_r2 (hA : P0.ArchTotal ar) {s : S} {t : U64}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hPl : ArchPlat ar) (W : HiDelTy st Pt OS Pp Tb Hr Te Lv Re bits hPl.ipa s) (hPI : PoolIdx st OS s)
+/-- **SetSchedParams keeps any state assertion** carried across its slot-keeping steps and the fault-handler
+install. -/
+theorem syscall.decode_invocation.ssp_phi (hA : P0.ArchTotal ar) {s : S} {t : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (J : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (z : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
-    {m : U64} (Hy : ArmDecHyps st H Pt m s (.Thread t))
-    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s) (a : A) {lbl : U64}
-    (hl : lbl = fl4_abi.label.TCBSetSchedParams) (len : U64) (blk call don fp : Bool) (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s' ⦄ := by
+    {m : U64} (Hy : ArmDecHyps st H Pt m s (.Thread t)) {Φ : S → Prop} (entry : Φ s)
+    (keep : ∀ q r : S, Φ q → L.ksb q = L.ksb s → L.ksb r = L.ksb s → VsKeep st (L.ksb s) Pt q r →
+      OSKeep st OS q r → Φ r)
+    (install : ∀ (q : S) (a : A) (nc : capability.Cap) (src : U64), Φ q → DelR st H Cs OS Vc Ub Ac Ty ia ie s q →
+      PoolR st OS s q → (ArmVsZ st H OS Vc s q ∧ FrC st OS s q) →
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac q →
+      NullOrEp H (capA st q (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) →
+      (nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc) → faults.valid_fault_handler nc = ok true →
+      src ∈ OS → capA st q src = nc →
+      tcb.install_tcb_cap st ar q a t slot layout.tcb.SLOT_FAULT_HANDLER nc src ⦃ r => Φ r.2.1 ⦄)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSchedParams) (len : U64) (blk call don fp : Bool)
+    (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ => Φ s' ⦄ := by
   subst lbl
-  have J := I.forHiDel hPl W
-  have z := W.finKZ (hPl := hPl) I
-  have place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s) :=
-    ⟨W.pools, W.tables, W.granules, W.high, W.stage2⟩
-  have ptKs := hks.ptAsWG R.footprint B.ly.ksw (R.footprint.fit I.del.heap)
-  have K2 := R.toDelKeep
-  refine syscall.decode_invocation.tcbG (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa) K2 a len
+  refine syscall.decode_invocation.tcbG (Φ := Φ) entry a len
     blk call don fp buf fun _ _ eq => ?_
   subst eq
   unfold tcb.decode
@@ -411,12 +468,33 @@ theorem syscall.decode_invocation.ssp_r2 (hA : P0.ArchTotal ar) {s : S} {t : U64
           fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot, fl4_abi.label.TCBSetFlags,
           fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
   refine spec_ite (fun _ => ?_) (fun hc => absurd (by first | rfl | trivial) hc)
-  refine WP.spec_mono (tcb.decode_set_sched_params.armQIPAt J z hPI D P B Y hks hcap Hy h1 d1 ds1 vk1
-    (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa) K2
+  exact WP.spec_mono (tcb.decode_set_sched_params.armQIPAt J z hPI D P B Y hks hcap Hy h1 d1 ds1 vk1 (Φ := Φ)
+    entry keep install) fun _ d => d.2.2.2
+
+set_option maxHeartbeats 3000000 in
+/-- **SetSchedParams keeps R2** on every return. -/
+theorem syscall.decode_invocation.ssp_r2 (hA : P0.ArchTotal ar) {s : S} {t : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (hPl : ArchPlat ar) (W : HiDelTy st Pt OS Pp Tb Hr Te Lv Re bits hPl.ipa s) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    {m : U64} (Hy : ArmDecHyps st H Pt m s (.Thread t))
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.TCBSetSchedParams) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s' ⦄ := by
+  have J := I.forHiDel hPl W
+  have z := W.finKZ (hPl := hPl) I
+  have place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s) :=
+    ⟨W.pools, W.tables, W.granules, W.high, W.stage2⟩
+  have ptKs := hks.ptAsWG R.footprint B.ly.ksw (R.footprint.fit I.del.heap)
+  exact syscall.decode_invocation.ssp_phi hA J z hPI D P B Y hks hcap Hy
+    (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa) R.toDelKeep
     (fun q r Kq hq hr mem keep => Kq.osKeep hq hr mem keep)
     (fun q a nc src Kq Rq Qq _ blk hfh hnc valid hsrc source =>
       tcb.install_tcb_cap.r2F J (fun _ h => h.vsCap) hPl place ptKs z hPI Rq Qq blk (D.cap.2.1 t rfl) P.src hsrc hnc
-        hfh (faults.valid_fault_handler.unread valid) source Kq))
-    fun _ d => d.2.2.2
+        hfh (faults.valid_fault_handler.unread valid) source Kq)
+    a hl len blk call don fp buf
 
 end Fl4ProofsA64.P1.W7.R.ST

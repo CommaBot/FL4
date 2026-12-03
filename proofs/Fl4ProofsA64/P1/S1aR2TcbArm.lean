@@ -179,6 +179,48 @@ local macro "takeR2Arm" n:num : tactic => `(tactic| (
   refine spec_ite (fun _ => ?_) fun h => absurd hl h))
 
 set_option maxHeartbeats 3000000 in
+/-- **The five TCB install invocations keep any state assertion** that its install steps keep. -/
+theorem syscall.decode_invocation.tcbInstall_phi (hA : P0.ArchTotal ar) {s : S} {t : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (J : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (z : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) {Φ : S → Prop} {G : capability.Cap → Prop} {Gb : capability.Cap × obj.Slot → Prop}
+    (entry : Φ s)
+    (walk : ∀ s1, DS st H.tcbs OS Vc s s1 → S1aTcbSteps st ar H Cs OS Vc Ub Pt Ac Ty ia ie s s1 t slot Φ G Gb)
+    (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.TCBSetHighVSpace ∨ lbl = fl4_abi.label.TCBSetSpace ∨
+      lbl = fl4_abi.label.TCBSetIPCBuffer ∨ lbl = fl4_abi.label.TCBConfigure ∨
+      lbl = fl4_abi.label.TCBSetTimeoutEndpoint)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ => Φ s' ⦄ := by
+  have ht := D.cap.2.1 t rfl
+  refine syscall.decode_invocation.tcbG (Φ := Φ) entry a len blk call don fp buf fun _ _ eq => ?_
+  subst eq
+  unfold tcb.decode
+  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D J a t) ?_
+  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
+  try simp only [uncurry_apply_pair]
+  have steps := walk s1 ds1
+  rcases hl with hl | hl | hl | hl | hl
+  · takeR2Arm 1
+    unfold tcb.decode_arch
+    have hne : fl4_abi.label.TCBSetHighVSpace ≠ fl4_abi.label.TCBSetPACKeys := by r2Label
+    rw [if_neg (fun h => hne (hl.symm.trans h))]
+    exact WP.spec_mono (tcb.decode_set_high_vspace.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps entry)
+      fun _ h => h.2
+  · takeR2Arm 13
+    exact WP.spec_mono (tcb.decode_set_space.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps entry) fun _ h => h.2
+  · takeR2Arm 12
+    exact WP.spec_mono (tcb.decode_set_ipc_buffer.s1aPhi J D P B Y h1 d1 ds1 vk1 entry steps.keep steps.buffer
+      steps.derived) fun _ h => h.2
+  · takeR2Arm 8
+    exact WP.spec_mono (tcb.decode_configure.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps entry) fun _ h => h.2
+  · takeR2Arm 14
+    exact WP.spec_mono (tcb.decode_set_timeout_endpoint.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps entry)
+      fun _ h => h.2
+
+set_option maxHeartbeats 3000000 in
 /-- **SetHighVSpace, SetSpace, SetIPCBuffer, Configure and SetTimeoutEndpoint keep R2** on every return. -/
 theorem syscall.decode_invocation.tcbInstall_r2 (hA : P0.ArchTotal ar) {s : S} {t : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -200,32 +242,13 @@ theorem syscall.decode_invocation.tcbInstall_r2 (hA : P0.ArchTotal ar) {s : S} {
   have ptKs := hks.ptAsWG R.footprint B.ly.ksw (R.footprint.fit I.del.heap)
   have K2 : S1aTcbKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s s := ⟨R.toDelKeep, .refl s⟩
   have ht := D.cap.2.1 t rfl
-  refine syscall.decode_invocation.tcbG (Φ := S1aDelKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa) R.toDelKeep
-    a len blk call don fp buf fun _ _ eq => ?_
-  subst eq
-  unfold tcb.decode
-  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D J a t) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
-  try simp only [uncurry_apply_pair]
-  have steps := S1aTcbSteps.r2 (Re := Re) (Kt := Kt) (Ac := Ac) (ia := ia) (ie := ie) (s1 := s1) (t := t) (slot := slot) J
-    (fun _ h => h.vsCap) hPl place ptKs z hPI ht P.src P.core0 R.capRefs.refs ds1.1
-  rcases hl with hl | hl | hl | hl | hl
-  · takeR2Arm 1
-    unfold tcb.decode_arch
-    have hne : fl4_abi.label.TCBSetHighVSpace ≠ fl4_abi.label.TCBSetPACKeys := by r2Label
-    rw [if_neg (fun h => hne (hl.symm.trans h))]
-    exact WP.spec_mono (tcb.decode_set_high_vspace.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps K2)
-      fun _ h => h.2.1
-  · takeR2Arm 13
-    exact WP.spec_mono (tcb.decode_set_space.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps K2) fun _ h => h.2.1
-  · takeR2Arm 12
-    exact WP.spec_mono (tcb.decode_set_ipc_buffer.s1aPhi J D P B Y h1 d1 ds1 vk1 K2 steps.keep steps.buffer
-      steps.derived) fun _ h => h.2.1
-  · takeR2Arm 8
-    exact WP.spec_mono (tcb.decode_configure.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps K2) fun _ h => h.2.1
-  · takeR2Arm 14
-    exact WP.spec_mono (tcb.decode_set_timeout_endpoint.s1aPhi J z hPI D P B Y h1 d1 ds1 vk1 steps K2)
-      fun _ h => h.2.1
+  exact WP.spec_mono (syscall.decode_invocation.tcbInstall_phi hA J z hPI D P B Y
+    (Φ := S1aTcbKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s) K2
+    (fun s1 ds1 => S1aTcbSteps.r2 (Re := Re) (Kt := Kt) (Ac := Ac) (ia := ia) (ie := ie) (s1 := s1) (t := t)
+      (slot := slot) J (fun _ h => h.vsCap) hPl place ptKs z hPI ht P.src P.core0 R.capRefs.refs ds1.1)
+    a hl len blk call don fp buf) fun r h => by
+      obtain ⟨_, _, _⟩ := r
+      exact h.1
 
 set_option maxHeartbeats 2000000 in
 /-- **SetEPTRoot keeps R2** on every return. -/

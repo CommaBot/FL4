@@ -81,9 +81,8 @@ theorem syscall.decode_invocation.irqCtlExactR2 (hA : P0.ArchTotal ar) (hM : Max
   obtain ⟨_, s', _⟩ := r
   obtain ⟨-, -, mem, slots⟩ := d
   refine h.ofImage mem.1 (mem.2 Ub Pt I.del.vr I.fu) (.ofSame h.capRefs.refs fun y hy => ?_)
-  rcases slots y hy with same | ⟨old, i, new⟩ | ⟨old, p, b, j, e, new⟩
+  rcases slots y hy with same | ⟨old, i, new⟩
   · exact Or.inl same
-  · exact Or.inr ⟨by rw [old]; exact id, by rw [new]; exact id⟩
   · exact Or.inr ⟨by rw [old]; exact id, by rw [new]; exact id⟩
 
 /-- A transfer's slot fact gives the image of the capabilities R2 reads. -/
