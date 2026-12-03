@@ -41,13 +41,13 @@ set_option hygiene false in
 /-- An error leaf at the stalled state (`SysL.df`, `ArmQIAt.ofStall`; MdbTcbArmQ's `qleaf`). -/
 local macro "qleafT" : tactic => `(tactic| first
   | exact (WP.spec_ok _).2 (ArmQIAt.ofStall I h1 d1 ds1 vk1
-      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1))
+      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1))
   | (simp only [error.invalid_cap, error.truncated, error.illegal, bind_ok,
       core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
      exact (WP.spec_ok _).2 (ArmQIAt.ofStall I h1 d1 ds1 vk1
-      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1))))
+      (SysL.df (Ko := ∅) P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) B Y d1) (ArmVsK.ofDFI I D P B d1))))
 
 local macro "lbl_neT" : tactic => `(tactic| exact lbl_ne_of_val (by
   simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
@@ -64,7 +64,7 @@ set_option maxHeartbeats 2000000 in
 body moved here, `tcb.decode_set_timeout_endpoint.armQI` its projection). -/
 theorem tcb.decode_set_timeout_endpoint.armQIAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -90,15 +90,16 @@ theorem tcb.decode_set_timeout_endpoint.armQIAt {s s1 : S} {a1 : A} {t len buf :
   rename_i hbt
   have hfh : capA st s1 x0 ≠ .Null → TcbK (capA st s1 x0) ∧ CapRt.EncWf (capA st s1 x0) := fun hn =>
     ⟨vfh_tk (hbt ▸ hb.1) hn, CapRt.decodeF_encWf _ _⟩
-  refine WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2⟩ => ?_
-  refine WP.spec_mono (P₀ := fun r => DelR st H Cs OS Vc Ub Ac Ty ia ie s r.2.1 ∧ PoolR st OS s r.2.1) ?_
-    fun r hr => ArmQIAt.ofDelR hr.1 hr.2
+  refine WP.spec_bind (tcb.restart_caller.delRP I D P B Y h1 d1 ds1 vk1) fun s2 ⟨⟨_, R2⟩, Q2, Z2⟩ => ?_
+  refine WP.spec_mono (P₀ := fun r => DelR st H Cs OS Vc Ub Ac Ty ia ie s r.2.1 ∧ PoolR st OS s r.2.1 ∧
+      ArmVsZ st H OS Vc s r.2.1 ∧ FrC st OS s r.2.1) ?_
+    fun r hr => ArmQIAt.ofDelR hr.1 hr.2.1 hr.2.2.1.toVs
   unfold tcb.thread_control_caps
   simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
   simp
-  exact qq_bind (Q1 := fun x => DelR st H Cs OS Vc Ub Ac Ty ia ie s x ∧ PoolR st OS s x)
-    (Q2 := fun x => DelR st H Cs OS Vc Ub Ac Ty ia ie s x ∧ PoolR st OS s x)
-    (tcb.install_tcb_cap.delRP I hKZ hPI R2 Q2 ht (by simp [layout.tcb.SLOT_TIMEOUT_HANDLER])
+  exact qq_bind (Q1 := fun x => DelR st H Cs OS Vc Ub Ac Ty ia ie s x ∧ PoolR st OS s x ∧ ArmVsZ st H OS Vc s x ∧ FrC st OS s x)
+    (Q2 := fun x => DelR st H Cs OS Vc Ub Ac Ty ia ie s x ∧ PoolR st OS s x ∧ ArmVsZ st H OS Vc s x ∧ FrC st OS s x)
+    (tcb.install_tcb_cap.delRP I hKZ hPI R2 Q2 Z2 ht (by simp [layout.tcb.SLOT_TIMEOUT_HANDLER])
     (by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]) P.src (fun _ => hO0) hfh
     (by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]))
     (fun s3 a3 R3 => (WP.spec_ok _).2 R3) fun _ h => h
@@ -107,7 +108,7 @@ set_option maxHeartbeats 2000000 in
 /-- **SetTimeoutEndpoint after the stall to `ArmQI ∧ TabKeepOrZero`** (module docstring). -/
 theorem tcb.decode_set_timeout_endpoint.armQI {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
@@ -126,7 +127,7 @@ set_option maxHeartbeats 2000000 in
 `tcb.decode.setTmoQ` its projection). -/
 theorem tcb.decode.setTmoQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint) :
@@ -146,7 +147,7 @@ set_option maxHeartbeats 2000000 in
 /-- **TCB SetTimeoutEndpoint to `ArmQI ∧ TabKeepOrZero`** (MdbTcbArmQ's `setSpaceQ` text, one label further). -/
 theorem tcb.decode.setTmoQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint) :
@@ -163,7 +164,7 @@ theorem tcb.decode.setTmoQ (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf
 body moved here, `syscall.decode_invocation.setTmo_armQI` its projection). -/
 theorem syscall.decode_invocation.setTmo_armQIAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint) (len : U64)
@@ -171,13 +172,13 @@ theorem syscall.decode_invocation.setTmo_armQIAt (hA : P0.ArchTotal ar) {s : S}
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ :=
   syscall.decode_invocation.tcbG (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x)
-    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)) a len blk call don fp buf
+    (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)) a len blk call don fp buf
     fun _ _ e => tcb.decode.setTmoQAt hA I hKZ hPI D P B Y (e.trans hl)
 
 /-- **The Thread arm of `decode_invocation` at SetTimeoutEndpoint to `ArmQI ∧ TabKeepOrZero`.** -/
 theorem syscall.decode_invocation.setTmo_armQI (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetTimeoutEndpoint) (len : U64)

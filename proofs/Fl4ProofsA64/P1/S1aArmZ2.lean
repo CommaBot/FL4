@@ -18,6 +18,9 @@ MdbArmQZ2).
 * **The dispatcher-level top `syscall.decode_invocation.armQZ2_s1a`**: over a64's `armQZ2At` (its hypotheses
   verbatim), post `S1aZ2 … (DecArmKK cap lbl) s s'`; on `DecArmKK` arms `armKKAt` is used instead.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `armKKAt` also posts the a64 tops' exported `ArmVsK` (last conjunct;
+S1aHiK's `HiCap511` frame).
+
 Named premises: none. Case facts: none new (a64's `armQZ2At` reads `DelIn`, `FinKZ`, `PoolIdx`, `hks`, `hIq`, `hSC`).
 -/
 import Fl4ProofsA64.P1.S1aArmDelU
@@ -70,7 +73,7 @@ theorem syscall.decode_invocation.armKKAt (hA : P0.ArchTotal ar) {s : S} {cap : 
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
     {lbl : U64} (hc : DecArmKK cap lbl) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   have hvr := I.del.vr
   have hSA := I.del.sca
   obtain ⟨hc, hn⟩ := hc
@@ -90,14 +93,15 @@ theorem syscall.decode_invocation.armKKAt (hA : P0.ArchTotal ar) {s : S} {cap : 
   · exact WP.spec_mono (syscall.decode_invocation.rej_eq hr a lbl len blk call don fp buf)
       fun ⟨_, s', _⟩ e => by
         subst e
-        exact ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl _, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+        exact ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl _, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩,
+          ArmVsK.refl _⟩
   · exact syscall.decode_invocation.mcp_armQIKAt hA D P B Y hvr a hl len blk call don fp buf
 
 /-- **The dispatcher-level S1a top over a64's `armQZ2At`** (module docstring): one `(H, OS)` across the step. -/
 theorem syscall.decode_invocation.armQZ2_s1a (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Ub' : Set U64}
     (I : DelIn st ar H Cs OS Vq Ub' Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
@@ -112,7 +116,7 @@ theorem syscall.decode_invocation.armQZ2_s1a (hA : P0.ArchTotal ar) {s : S} {cap
   · exact WP.spec_mono (syscall.decode_invocation.armKKAt hA I D P B Y hcap hks a hk len blk call don fp buf)
       fun r d => by
         obtain ⟨_, _, _⟩ := r
-        exact S1aZ2.ofK d
+        exact S1aZ2.ofK ⟨d.1, d.2.1, d.2.2.1⟩
   · exact WP.spec_mono
       (syscall.decode_invocation.armQZ2At hA I hKZ hPI D P B Y hcap hks a hc hIq hSC len blk call don fp buf)
       fun r d => by

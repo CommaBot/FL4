@@ -45,7 +45,7 @@ theorem FrUbP.zombie (Ub : Set U64) (p t n : U64) : FrUbP Ub (.Zombie p t n) := 
 /-- `FrUbP` along `FE` (the frame's pointer and size kept). -/
 theorem FrUbP.fe {d c : capability.Cap} (e : FE d c) (h : FrUbP Ub c) : FrUbP Ub d := by
   intro ptr size rights x1 x2 x3 x4 hd
-  obtain ⟨r, y1, y2, y3, y4, e0⟩ := e.1 ptr size rights x1 x2 x3 x4 hd
+  obtain ⟨r, y1, y2, y3, y4, e0⟩ := e.1 ptr size rights false x1 x2 x3 x4 hd
   exact h ptr size r y1 y2 y3 y4 e0
 
 /-- `FrUbP` along `AlikeA ∧ FE` (MdbCapI's `ciA` closure). -/

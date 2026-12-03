@@ -116,9 +116,9 @@ theorem syscall.decode_invocation.ptUnmapS_armQIAt (hA : P0.ArchTotal ar) (hPl :
       ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   have hcs : capA st s slot = .PageTable ptr mp ma mv := okinj ((capA_eq s slot).symm.trans hcap)
-  obtain ⟨hpt, hpw⟩ := Hy.ptCap ptr mp ma mv rfl
+  obtain ⟨hpt, hpw, -⟩ := Hy.ptCap ptr mp ma mv rfl
   obtain ⟨Pp, Tb, Lv, Te, Re, hPp, hTb, hTe, hvs, h2⟩ := hV
   have hw : CapRt.EncWf (capA st s slot) := CapRt.decodeF_encWf _ _
   rw [hcs] at hw

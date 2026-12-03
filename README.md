@@ -190,10 +190,30 @@ items to the same public modules, preserving the paths used by the backends
 and by the proof extractions (`proofs/Fl4Core` for x86_64,
 `proofs/Fl4CoreA64` for AArch64). P0 (no failure) covers both builds;
 P3 is about the x86_64 build, one serial kernel entry at a time; P1 covers
-the x86_64 entries and, on AArch64, each capability invocation's decode step
-(`armQHAt`, `s1aStepH`: every CNode, TCB, VCPU, Stage-1, `HighVSpace` and
-Stage-2 arm plus Untyped Retype, ASID Assign and MakePool) from named
-premises and two per-step inputs (DESIGN.md §9).
+the x86_64 entries and, on AArch64, the decode step of the capability
+invocations in `DecArmS1aH` (`syscall.decode_invocation.s1aStepR2K`; DESIGN.md
+§9): from the reachable VSpace record `S1aR2`, the kernel-table / Untyped
+separation and the kernel-table level column `S1aHiK` it returns all three
+with the syscall-level bundle, and the boot witnesses give them at entry. The
+arms covered are Null and Zombie caps, Endpoint and Notification sends, Domain,
+Untyped, IrqControl, IRQ handler Ack / Clear / Set, CNode Copy / Mint / Move /
+Mutate / Rotate / Revoke / Delete, the TCB labels SetSpace, SetHighVSpace,
+SetIPCBuffer, Configure, SetEPTRoot, SetTimeoutEndpoint, SetSchedParams,
+SetPriority, SetMCPriority, Suspend, ReadRegisters, SetTLSBase, SetPACKeys,
+SetFlags, ReadFPU and UnbindNotification, SchedContext Unbind /
+UnbindObject / Consumed, every VCPU label, every Stage-2 (`Ept`) invocation,
+Frame Map / Unmap / GetAddress / TestAndClearAccessed and the four cache
+operations, PageTable Map / Unmap, the `Pml4`, `PageDirectory` and `Pdpt`
+invocations, ASIDPool Assign and ASIDControl MakePool. Not covered on AArch64:
+Reply and SchedControl caps, direct `HighVSpace` invocations, CNode
+CancelBadgedSends, the TCB labels WriteRegisters, CopyRegisters, Resume,
+BindNotification, ConfigureSingleStepping, Set / Get / UnsetBreakpoint,
+SetTimer and WriteFPU, SchedContext Bind and YieldTo, Frame DeriveSubframe,
+and the unknown-label error branches. `IoPortControl`, `IoPort` and
+`TdxControl` are x86_64 only (not applicable on AArch64). The step still
+takes entry-layer inputs its post does not return (`DelIn`, `DecPre`,
+`SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`), so it is not yet an induction
+over `kernel_entry`.
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
 the serial gate and the local paths that run SMP today

@@ -22,6 +22,9 @@ P1 (aarch64, gen 157): **Page GetAddress to `ArmQIAt ∧ TabKeepOrZero`** (Archi
   lemmas below). The follow-up — generalising `FrObj` to containment inside an `.other b` heap object at a
   size-aligned offset — is scheduled after the VSpace closure; it is not started.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `restart_reply_armQ` and `getAddr_armQIAt` also post `ArmVsK` (last
+conjunct; MdbVcArmQ's `ofDFBv`).
+
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbVsFlQ
@@ -46,6 +49,27 @@ theorem vspace.reply1_eq (s : S) (t : U64) (call : Bool) (v : U64) :
     vspace.reply1 st s t call v = vcpu.reply1 st s t call v := by
   unfold vspace.reply1 vcpu.reply1; rfl
 
+/-- **`restart_reply_armQ` exporting the slot fact** (A64-S1A gen 41). -/
+theorem sched.set_thread_state.restart_reply_armS {s : S} {cap : capability.Cap} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (call : Bool) :
+    sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 => ∀ v,
+      vspace.reply1 st s1 (L.curW s) call v ⦃ s2 =>
+        ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ∧ ArmVsK st H OS Vc s s2 ∧
+          OSKeep st OS s s2 ⦄ ⦄ := by
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  have hb := D.bxi.blk
+  refine WP.spec_mono (WP.spec_and (sched.set_thread_state.restart_blk (Es := ∅) s (L.curW s) hb hct
+    (runnable_ok D.run).1 (runnable_ok D.run).2) (sched.set_thread_state.dfR s (L.curW s) hb hct D.run)) ?_
+  rintro s1 ⟨⟨-, -, e1, -⟩, h1, fw, l⟩ v
+  rw [vspace.reply1_eq]
+  refine WP.spec_mono (vcpu.reply1.dfK (Ko := ∅) h1 hct e1 call v) fun s2 h2 => ?_
+  have d := (DF.ofKL fw l (tc_le _ _)).trans h2.1
+  have arm := ArmQIAt.ofDFBv I D P B Y hks (DFB.ofDF d) h2.2
+  exact ⟨arm.1, arm.2.1, arm.2.2, DF.osk P D.bxi (fun _ h => absurd h (Set.notMem_empty _)) d⟩
+
 /-- **The caller's restart, then a reply, to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
 theorem sched.set_thread_state.restart_reply_armQ {s : S} {cap : capability.Cap} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
@@ -54,15 +78,9 @@ theorem sched.set_thread_state.restart_reply_armQ {s : S} {cap : capability.Cap}
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (call : Bool) :
     sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 => ∀ v,
       vspace.reply1 st s1 (L.curW s) call v ⦃ s2 =>
-        ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ⦄ ⦄ := by
-  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
-  have hb := D.bxi.blk
-  refine WP.spec_mono (WP.spec_and (sched.set_thread_state.restart_blk (Es := ∅) s (L.curW s) hb hct
-    (runnable_ok D.run).1 (runnable_ok D.run).2) (sched.set_thread_state.dfR s (L.curW s) hb hct D.run)) ?_
-  rintro s1 ⟨⟨-, -, e1, -⟩, h1, fw, l⟩ v
-  rw [vspace.reply1_eq]
-  refine WP.spec_mono (vcpu.reply1.dfK (Ko := ∅) h1 hct e1 call v) fun s2 h2 => ?_
-  exact ArmQIAt.ofDFBv I D P B Y hks (DFB.ofDF ((DF.ofKL fw l (tc_le _ _)).trans h2.1)) h2.2
+        ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ∧ ArmVsK st H OS Vc s s2 ⦄ ⦄ :=
+  WP.spec_mono (sched.set_thread_state.restart_reply_armS I D P B Y hks call) fun _ h v =>
+    WP.spec_mono (h v) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 set_option hygiene false in
 local macro "lbl_neG" : tactic => `(tactic| exact lbl_ne_of_val (by
@@ -77,8 +95,8 @@ theorem vspace.is_cache_label.getAddr :
   simp [fl4_abi.label.ARMPageGetAddress, fl4_abi.label.ARMPageClean_Data, fl4_abi.label.ARMPageInvalidate_Data,
     fl4_abi.label.ARMPageCleanInvalidate_Data, fl4_abi.label.ARMPageUnify_Instruction]
 
-/-- **A `Frame` cap at `ARMPageGetAddress` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem syscall.decode_invocation.getAddr_armQIAt {s : S}
+/-- **`getAddr_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.getAddr_armSAt {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {fp : U64} {fsz : capability.FrameSize} {fr : U64}
     {fd fm fe : Bool} {fa fv : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
@@ -88,10 +106,11 @@ theorem syscall.decode_invocation.getAddr_armQIAt {s : S}
     (hl : lbl = fl4_abi.label.ARMPageGetAddress)
     (len : U64) (blk call don fp' : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm fe fa fv) blk call don fp' buf extra
-      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧
+        OSKeep st OS s s' ⦄ := by
   have h1 : lbl ≠ fl4_abi.label.ARMPageMap := by lbl_neG
   have h2 : lbl ≠ fl4_abi.label.ARMPageUnmap := by lbl_neG
-  have rst := sched.set_thread_state.restart_reply_armQ I D P B Y hks call
+  have rst := sched.set_thread_state.restart_reply_armS I D P B Y hks call
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   unfold vspace.decode
@@ -113,6 +132,21 @@ theorem syscall.decode_invocation.getAddr_armQIAt {s : S}
   first
     | exact (WP.spec_ok _).2 hs2
     | (simp only [WP.uncurry'_pair]; exact (WP.spec_ok _).2 hs2)
+
+/-- **A `Frame` cap at `ARMPageGetAddress` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem syscall.decode_invocation.getAddr_armQIAt {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {fp : U64} {fsz : capability.FrameSize} {fr : U64}
+    {fd fm fe : Bool} {fa fv : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s
+      (.Frame fp fsz fr fd fm fe fa fv) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.ARMPageGetAddress)
+    (len : U64) (blk call don fp' : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Frame fp fsz fr fd fm fe fa fv) blk call don fp' buf extra
+      ⦃ r s' _ => ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.getAddr_armSAt I D P B Y hks a hl len blk call don fp' buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 /-! ## DeriveSubframe: the finding -/
 

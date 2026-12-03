@@ -66,7 +66,7 @@ theorem UnmMid.zr {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0) (M : Unm
     · exact Or.inr rfl
     · exact Or.inl rfl
   exact ⟨(blk_of_capw M.blk w fun b hb => Or.inr (hBw b hb)).1,
-    M.d.trans (DFB.ofBw (LvC.of_blk M.blk) w hBw), OSKeep.trans' M.k k, M.tz.trans tz⟩
+    M.d.trans (DFB.ofBw (LvC.of_blk M.blk) w hBw), OSKeep.trans' M.k k, M.tz.trans tz, M.z.trans (PtZ.zr hal ha hw)⟩
 
 end ST
 end R

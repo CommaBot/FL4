@@ -84,6 +84,7 @@ bodies, moved; their `hI` also receives `UtEndB`; MdbUtR's `stZFCRUGB` at the RA
 reset). `dbgX`, `liveR`, `live0I`, `sysLZ` are projections, statements unchanged.
 -/
 import Fl4ProofsA64.P1.MdbLiveC
+import Fl4ProofsA64.P1.S1aHiInit
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -836,16 +837,58 @@ theorem WinT.capw {H1 : Heap} {OS1 : Set U64} {s1 : S} {slot p sb fi1 aligned nt
   rw [hw.mem_eq hwa (in_free_not_capw C.heap hV1 C.src C.cap (by omega) (by omega))]
   exact h w hwa h1 h2
 
+/-- Writes to cap slots miss every newly allocated HighVSpace descriptor. -/
+theorem WinHi.capw {H1 : Heap} {OS1 : Set U64} {s1 s s' : S} {slot p sb fi base nt us dest off win : U64}
+    (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi false base nt us dest off win)
+    (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) {j : Nat} (hj : j ≤ win.val)
+    (h : WinHi st s base nt us j) (w : WritesIn st s s' (W7.CapW H1.tcbs H1.omega Sg)) :
+    WinHi st s' base nt us j := by
+  intro hn i hi
+  obtain ⟨-, ha, -, hbase, hwin, -⟩ := C.ar
+  have hz : (zA nt.val us).val = 13 := by rw [hn]; exact zA_14 us
+  have hwfit := hwin.trans hfit
+  obtain ⟨-, -, -, hv, hal⟩ := WinHi.addr hn (lt_of_lt_of_le hi hj) ha hwfit
+  obtain ⟨⟨-, -, hV, -, -⟩, -, -⟩ := C.stz
+  have hoff : ¬ W7.CapW H1.tcbs H1.omega Sg (wa (bjA base (zA nt.val us) i) 4088#u64) :=
+    in_free_not_capw C.heap hV C.src C.cap (by rw [hv]; omega)
+    (by rw [hv]; rw [hz] at hwin; norm_num at hwin; omega)
+  rw [w.mem_eq hal hoff]
+  exact h hn i hi
+
+/-- Initialization sets this object's tag and frames the earlier objects in the window. -/
+theorem create_object.winHi (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 s : S}
+    {slot p sb fi base nt us dest off win : U64}
+    (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi false base nt us dest off win)
+    (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) (a : A) {j : Nat} (hj : j < win.val)
+    (h : WinHi st s base nt us j) :
+    objects.create_object st ar s a nt (bjA base (zA nt.val us) j) us false
+      ⦃ r => WinHi st r.2.1 base nt us (j + 1) ⦄ := by
+  by_cases hn : nt.val = 14
+  · obtain ⟨-, ha, -, -, hwin, -⟩ := C.ar
+    have hwfit := hwin.trans hfit
+    obtain ⟨hv, hf, h8, -, -⟩ := WinHi.addr hn hj ha hwfit
+    refine WP.spec_mono (WP.spec_and (create_object.highW hA s a nt _ us false hn h8 (by omega))
+      (create_object.highInit hA s a nt _ us hn h8 (by omega))) ?_
+    rintro r ⟨⟨-, w⟩, init⟩ _ i hi
+    by_cases hEq : i = j
+    · simpa only [hEq] using init
+    have hlt : i < j := by omega
+    obtain ⟨-, -, -, hw, hwa⟩ := WinHi.addr hn (lt_trans hlt hj) ha hwfit
+    rw [w.mem_eq hwa (by intro hc; have hC := hc.1; rw [hv, hw] at hC; omega)]
+    exact h hn i hlt
+  · exact WP.spec_mono (P0.objects.create_object.p0 st ar s a nt _ us false L.total hA)
+      fun _ _ hn' => (hn hn').elim
+
 set_option maxHeartbeats 1000000 in
 /-- (gen 142) **`liveR` with the created `Tcb` window** (`WinT`, stepped by `create_object.dbgXW`; `liveR`'s body,
 moved); `liveR` is its projection. -/
-theorem untyped.retype.liveRW (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
+theorem untyped.retype.liveRWH (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
     {slot p sb fi1 aligned nt us dest off win : U64}
     (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) (hb0 : 0 < aligned.val) (a1 : A) :
     untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
       CrtE st H1 Sg OS1 s1 r.2.1 slot p sb false aligned nt us dest off win ∧
       DbgX st H1 s1 nt aligned (zA nt.val us) r.2.1 win.val ∧
-      (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ⦄ := by
+      (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ∧ WinHi st r.2.1 aligned nt us win.val ⦄ := by
   obtain ⟨-, hal, hfi, hA0, hAw, hinj, hcan, -⟩ := C.ar
   obtain ⟨hSA, -, hK1⟩ := C.stz
   obtain ⟨hS1', -, hV1, hUZ1, -⟩ := hSA
@@ -858,12 +901,15 @@ theorem untyped.retype.liveRW (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
   refine WP.spec_mono (untyped.retype.lvRG hA C.heap C.os hT hNl1 hV1 hUZ1 a1 C.src C.cap nt us dest off win aligned
     false rfl C.hn C.hz hal hfi hA0 hAw hnA C.nc hnF C.hd C.dO C.dn C.dc hinj hcan C.hus
     (Z2 := fun s j => j ≤ win.val ∧ DbgV st H1 s1 nt aligned (zA nt.val us) s j ∧
-      DbgX st H1 s1 nt aligned (zA nt.val us) s j ∧ (nt.val = 1 → WinT st s aligned (zA nt.val us) j))
-    (fun s' a' j hj hq _ hd => WP.spec_mono (WP.spec_and (create_object.dbgS hA C.heap hV1 C.src C.cap nt us win
+      DbgX st H1 s1 nt aligned (zA nt.val us) s j ∧ (nt.val = 1 → WinT st s aligned (zA nt.val us) j) ∧ WinHi st s aligned nt us j)
+    (fun s' a' j hj hq _ hd => WP.spec_mono (WP.spec_and (WP.spec_and (create_object.dbgS hA C.heap hV1 C.src C.cap nt us win
       aligned false C.hn hal hA0 hAw hpf hnA hnF C.n0 s' a' j hj hq hd.2.1)
-      (create_object.dbgXW hA C hb0 s' a' j hj hq hd.2.2.1)) fun _ h => ⟨by omega, h.1, h.2.1, h.2.2 hd.2.2.2⟩)
+      (create_object.dbgXW hA C hb0 s' a' j hj hq hd.2.2.1))
+      (create_object.winHi hA C hpf a' hj hd.2.2.2.2)) fun _ h =>
+        ⟨by omega, h.1.1, h.1.2.1, h.1.2.2 hd.2.2.2.1, h.2⟩)
     (fun s2 s3 j hd w => ⟨hd.1, DbgV.capw C.heap hV1 C.src C.cap hal hA0 hAw hpf hnA C.nc hd.1 hd.2.1 w,
-      DbgX.capw C hpf hd.1 hd.2.2.1 w, fun h1 => WinT.capw C hd.1 (hd.2.2.2 h1) w⟩)
+      DbgX.capw C hpf hd.1 hd.2.2.1 w, (fun h1 => WinT.capw C hd.1 (hd.2.2.2.1 h1) w),
+      WinHi.capw C hpf hd.1 hd.2.2.2.2 w⟩)
     (fun s2 w => by
       have w' : WritesIn st s1 s2 (W7.CapW H1.tcbs H1.omega Sg) := w.mono fun b hb => by
         rcases hb with e | e
@@ -872,9 +918,9 @@ theorem untyped.retype.liveRW (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
       exact ⟨Nat.zero_le _, DbgV.capw C.heap hV1 C.src C.cap hal hA0 hAw hpf hnA C.nc (Nat.zero_le _)
         (DbgV.start H1 s1 nt aligned (zA nt.val us)) w',
         DbgX.capw C hpf (Nat.zero_le _) (DbgX.start H1 s1 nt aligned (zA nt.val us)) w',
-        fun _ => WinT.zero s2 aligned (zA nt.val us)⟩)) ?_
-  rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, -, hsr⟩, hW, -, hD, hX, hWT⟩
-  refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT⟩
+        (fun _ => WinT.zero s2 aligned (zA nt.val us)), fun _ _ h => (Nat.not_lt_zero _ h).elim⟩)) ?_
+  rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, -, hsr⟩, hW, -, hD, hX, hWT, hHi⟩
+  refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT, hHi⟩
   have hnf : (nwA st s1).val < p.val + fi1.val ∨ p.val + 2 ^ sb.val ≤ (nwA st s1).val :=
     hnF slot C.src p sb fi1 C.cap
   have hne : ¬ RFw st H1 Sg s1 (WKA nt) aligned (zA nt.val us) win.val b := fun hr => by
@@ -889,6 +935,17 @@ theorem untyped.retype.liveRW (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
       rcases g with g | g <;> omega
   rw [hW.mem_eq hb hne]
   exact hUZ1 slot C.src p sb fi1 C.cap b hb (by omega) (by omega)
+
+set_option maxHeartbeats 1000000 in
+/-- The original RAM creation post is the projection of the shared HighVSpace-aware loop. -/
+theorem untyped.retype.liveRW (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
+    {slot p sb fi1 aligned nt us dest off win : U64}
+    (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) (hb0 : 0 < aligned.val) (a1 : A) :
+    untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
+      CrtE st H1 Sg OS1 s1 r.2.1 slot p sb false aligned nt us dest off win ∧
+      DbgX st H1 s1 nt aligned (zA nt.val us) r.2.1 win.val ∧
+      (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ⦄ :=
+  WP.spec_mono (untyped.retype.liveRWH hA C hb0 a1) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The RAM creation ends in `CrtE`** (module docstring): MdbUZR's `lvRG` with `DbgV`; (gen 77) and `DbgX` (the base
@@ -2059,7 +2116,7 @@ theorem UtDecP.blk2 {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slo
 set_option maxHeartbeats 2000000 in
 /-- (gen 142) **`live0I` with `UtEndB`** (`BlkOK` at the restart state, `UtDecP.blk2`; the created `Tcb` window,
 `liveRW`; `live0I`'s body, moved); `live0I` is its projection. -/
-theorem untyped.retype.live0IB (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+theorem untyped.retype.live0IBH (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot p sb fi : U64} {dev : Bool} {ia ie : Nat} (R : UtDecP st H Cs H.frame Rp Nt OS s0 extra slot p sb fi dev)
     (LN : LiveNamed st H Cs OS ia ie s0) (VR : ValidReplies st H s0) (LY : A64Layout st H OS ia ie s0)
     (e : sched.set_thread_state st s0 (L.curW s0) sched.TS_RESTART = ok s2) (a : A)
@@ -2072,7 +2129,7 @@ theorem untyped.retype.live0IB (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aenea
     (I : Heap → Set U64 → S → Prop)
     (hI : ∀ (s1 s' : S) (lo hi : Nat),
       UtEnd st H Cs OS s0 slot p sb dev H H' OS s1 s' lo hi aligned nt us dest off win →
-        UtEndB st Cs H s1 s' dev aligned nt us win → I H' OS s') :
+        UtEndB st Cs H s1 s' dev aligned nt us win → WinHi st s' aligned nt us win.val → I H' OS s') :
     untyped.retype st ar s2 a slot false aligned nt us dest off win dev ⦃ r =>
       (LiveNamed st H' Cs OS ia ie r.2.1 ∧ ValidReplies st H' r.2.1 ∧ A64Layout st H' OS ia ie r.2.1) ∧
         I H' OS r.2.1 ⦄ := by
@@ -2092,8 +2149,8 @@ theorem untyped.retype.live0IB (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aenea
   · have hKs := R.stz.2.2 slot R.src p sb fi R.cap
     have hb0 : 0 < aligned.val :=
       lt_of_lt_of_le (LY.ut0 slot R.src p sb fi R.cap) (CrtA.of_args R hU).pa
-    refine WP.spec_mono (untyped.retype.liveRW hA C hb0 a) fun r ⟨E, X, WT⟩ => ?_
-    exact UtEnd.live R LN VR LY (fun U => hI _ _ (p.val + fi.val) (p.val + 2 ^ sb.val) U ⟨hb2, fun _ => WT⟩)
+    refine WP.spec_mono (untyped.retype.liveRWH hA C hb0 a) fun r ⟨E, X, WT, WH⟩ => ?_
+    exact UtEnd.live R LN VR LY (fun U => hI _ _ (p.val + fi.val) (p.val + 2 ^ sb.val) U ⟨hb2, fun _ => WT⟩ WH)
       (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
       R.stz.1.2.2.1 slot R.src p sb fi R.cap,
       ⟨fun c hc => (hKs.1 c hc).imp (fun g => by omega) id, hKs.2.imp (fun g => by omega) id⟩, hRT, hKT,
@@ -2105,13 +2162,35 @@ theorem untyped.retype.live0IB (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aenea
       fun x hx _ => hx⟩
   · refine WP.spec_mono (untyped.retype.liveD C a) fun r ⟨E, X⟩ => ?_
     obtain ⟨a1, a2, a3⟩ := hdev rfl
-    exact UtEnd.live R LN VR LY (fun U => hI _ _ 0 0 U ⟨hb2, fun h => absurd h (by simp)⟩) (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
+    exact UtEnd.live R LN VR LY (fun U => hI _ _ 0 0 U ⟨hb2, fun h => absurd h (by simp)⟩ (fun h => (a3 h).elim)) (fun _ h _ => h) ⟨CrtA.of_args R hU, fun _ _ h => h,
       fun _ _ _ => Or.inr (Nat.zero_le _), ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT,
       fun _ h => h, fun x hx _ => hx, R.src, hw1 0 0, fun y hy _ => k.capA hy, C.dO, E, X,
       fun h => absurd h (by unfold WKA; omega), hHH', hEx, UtArgs.dcv R.ty R.ext hU,
       fun _ _ h4 => absurd (UtArgs.nt4 hU h4) (by simp), fun _ _ h => by omega, fun _ _ _ h => h, q.idleT,
       fun h => absurd h (by simp), fun h => absurd h (by simp), fun _ => C.fr, C.os, C.heap,
       fun x hx _ => hx⟩
+
+set_option maxHeartbeats 2000000 in
+/-- Project the original post from the shared creation proof. -/
+theorem untyped.retype.live0IB (hA : P0.ArchTotal ar) {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool} {ia ie : Nat} (R : UtDecP st H Cs H.frame Rp Nt OS s0 extra slot p sb fi dev)
+    (LN : LiveNamed st H Cs OS ia ie s0) (VR : ValidReplies st H s0) (LY : A64Layout st H OS ia ie s0)
+    (e : sched.set_thread_state st s0 (L.curW s0) sched.TS_RESTART = ok s2) (a : A)
+    {aligned nt us dest off win : U64} (hU : UtArgs st s0 extra slot p sb fi dev false aligned nt us dest off win)
+    {H' : Heap} (hHH' : ∀ q k, H q = some k → H' q = some k)
+    (hEx : ∀ q k, H' q = some k → H q = some k ∨
+      (dev = false ∧ ∃ j, j < win.val ∧ q = bjA aligned (zA nt.val us) j ∧ newKind nt.val us.val = some k))
+    (hHn : dev = false →
+      ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k)
+    (I : Heap → Set U64 → S → Prop)
+    (hI : ∀ (s1 s' : S) (lo hi : Nat),
+      UtEnd st H Cs OS s0 slot p sb dev H H' OS s1 s' lo hi aligned nt us dest off win →
+        UtEndB st Cs H s1 s' dev aligned nt us win → I H' OS s') :
+    untyped.retype st ar s2 a slot false aligned nt us dest off win dev ⦃ r =>
+      (LiveNamed st H' Cs OS ia ie r.2.1 ∧ ValidReplies st H' r.2.1 ∧ A64Layout st H' OS ia ie r.2.1) ∧
+        I H' OS r.2.1 ⦄ :=
+  untyped.retype.live0IBH hA R LN VR LY e a hU hHH' hEx hHn I
+    fun s1 s' lo hi U B _ => hI s1 s' lo hi U B
 
 set_option maxHeartbeats 2000000 in
 /-- (gen 77) **`live0` with a further invariant `I`** from the creation's end facts `UtEnd` (kept heap `H`, slots
@@ -2295,7 +2374,7 @@ set_option maxHeartbeats 4000000 in
 /-- (gen 142) **`sysLZ` with `UtEndB` at every creation end** (`BlkOK` at the creation's start and the created `Tcb`
 window: `live0IB`, MdbUtR's `stZFCRUGB`, a device reset's cap write by `blk_of_capw`; `sysLZ`'s body, moved); `sysLZ`
 is its projection. -/
-theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+theorem untyped.decode.sysLBH (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
@@ -2306,7 +2385,7 @@ theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
         (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
         (H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
           hi = p.val + 2 ^ sb.val)) →
-        UtEndB st Cs H1 s1 s' dev aligned nt us win → I H' OS1 s') :
+        UtEndB st Cs H1 s1 s' dev aligned nt us win → WinHi st s' aligned nt us win.val → I H' OS1 s') :
     untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
       ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ := by
   have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
@@ -2325,16 +2404,16 @@ theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
       R.dbg R.run e R.core0 a R.ext R.src R.cap hU hdev hal hfi hA0 hAw hH' hHH' hHn hinj hcan)
       (untyped.retype.urU hA R.heap R.os R.win R.ty R.stz R.ur q R.dbg R.run e R.core0 a R.ext R.src R.cap hU hdev
         hal hfi hA0 hAw hH' hinj hcan))
-      (untyped.retype.live0IB hA R B.ln B.vr B.ly e a hU hHH' hEx hHn
+      (untyped.retype.live0IBH hA R B.ln B.vr B.ly e a hU hHH' hEx hHn
         (fun H' OS1 s' => (BufInv st H' OS1 s' ∧ CapInv st (IdP (L.idleW s') (L.mem s' (scA (L.idleW s')))) OS1 s' ∧
           (CapInv st (ScCapP H'.scs) OS1 s' ∧ CtOff st (L.ksb s') OS1 s' ∧ (FrOff st Cs OS1 (L.ksb s') s' ∧ (EptSlot st H' OS1 s' ∧ IpcAl st H' s')))) ∧
           I H' OS1 s')
-        fun s1 s' lo hi U UB => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (UtArgs.devTS hU),
+        fun s1 s' lo hi U UB WH => ⟨⟨U.buf R.heap B0 R.cap, U.ci R B.ly B.ci (UtArgs.devTS hU),
           ⟨U.sc R B.ly B.sc (UtArgs.devTS hU) (fun _ _ _ h => h)
             (fun j hj h5 => ⟨us.val, hHn (UtArgs.dev5 hU h5) j hj _ (by rw [h5]; simp [newKind])⟩),
             U.ct R B.ly B.ct (UtArgs.us64 hU), ⟨U.fo R B.fo (UtDecP.fo R hal hA0 hAw), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
           hI H H' OS s1 s' lo hi aligned nt us dest off win U (UtX.refl (UtArgs.us64 hU)) (Or.inr ⟨_, hU⟩)
-            (Or.inl rfl) UB⟩)) ?_
+            (Or.inl rfl) UB WH⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨⟨⟨-, h1, h2, h3⟩, h4⟩, ⟨h5, h6, h7⟩, h8⟩
     exact ⟨H', OS, ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.1.cn, h8.1.1.bh, h8.1.2.1, h8.1.2.2.1, h8.1.2.2.2.1,
       h8.1.2.2.2.2.1, h8.1.2.2.2.2.2.1, h8.1.2.2.2.2.2.2⟩, h8.2⟩
@@ -2363,8 +2442,8 @@ theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
         ⟨(UtEnd.sysL0 R B F U).1, (UtEnd.sysL0 R B F U).2,
           hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) p 0#u64 4#u64 0#u64 0#u64 0#u64 U
           (UtX.drop (R.ur.rin R.src R.cap) (by first | decide | simp)) (Or.inl rfl) (Or.inr ⟨rfl, he, rfl, rfl⟩)
-          ⟨hb1, fun _ h => absurd h (by simp)⟩⟩)
-      (fun s1 a1 hw1 keep hb1 C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveRW hA C hb0 a1) fun r ⟨E, X, WT⟩ =>
+          ⟨hb1, fun _ h => absurd h (by simp)⟩ (fun _ _ h => (Nat.not_lt_zero _ h).elim)⟩)
+      (fun s1 a1 hw1 keep hb1 C H' _ hHH' hHn hEx => WP.spec_mono (untyped.retype.liveRWH hA C hb0 a1) fun r ⟨E, X, WT, WH⟩ =>
         UtEnd.live (I := fun H2 O2 s2 =>
         (BufInv st H2 O2 s2 ∧ CapInv st (IdP (L.idleW s2) (L.mem s2 (scA (L.idleW s2)))) O2 s2 ∧
           (CapInv st (ScCapP H2.scs) O2 s2 ∧ CtOff st (L.ksb s2) O2 s2 ∧ (FrOff st Cs O2 (L.ksb s2) s2 ∧ (EptSlot st H2 O2 s2 ∧ IpcAl st H2 s2)))) ∧ I H2 O2 s2) R B.ln B.vr B.ly
@@ -2377,7 +2456,7 @@ theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
                 rcases hx.2 with h | h <;> omega), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
             hI _ _ _ _ _ p.val (p.val + 2 ^ sb.val) aligned nt us dest off win U
               (UtX.drop (R.ur.rin R.src R.cap) (UtArgs.us64 hU)) (Or.inr ⟨_, hU⟩) (Or.inr ⟨rfl, he, rfl, rfl⟩)
-              ⟨hb1, fun _ => WT⟩⟩) hBT
+              ⟨hb1, fun _ => WT⟩ WH⟩) hBT
           ⟨CrtA.of_args R hU, hH1, hhole, R.stz.2.2 slot R.src p sb fi R.cap, hRT, hKT, fun _ h => h.1, hnn, hsrc1,
             rst_words w hsw hw1, keep, C.dO, E, X, fun _ => ⟨(CrtA.of_args R hU).pa, (CrtA.of_args R hU).aw⟩,
             hHH', hEx, UtArgs.dcv R.ty R.ext hU,
@@ -2404,7 +2483,7 @@ theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
               U.ct R B.ly B.ct (UtArgs.us64 hU), ⟨U.fo R B.fo (fun h => absurd h (by simp)), ⟨U.ept R.heap B0 B.ep R.cap, U.ipc R.heap R.bxi.choose_spec R.core0 B.ipc⟩⟩⟩⟩,
             hI _ _ _ _ _ 0 0 aligned nt us dest off win U (UtX.refl (UtArgs.us64 hU)) (Or.inr ⟨_, hU⟩)
               (Or.inl rfl) ⟨let ⟨Ac2, h2⟩ := R.blk2 e; ⟨Ac2, (blk_of_capw h2 hw1 hsw).1⟩,
-                fun h => absurd h (by simp)⟩⟩) (fun _ h _ => h)
+                fun h => absurd h (by simp)⟩ (fun h => (a3 h).elim)⟩) (fun _ h _ => h)
           ⟨CrtA.of_args R hU, fun _ _ h => h, fun _ _ _ => Or.inr (Nat.zero_le _),
             ⟨fun _ _ => Or.inr (Nat.zero_le _), Or.inr (Nat.zero_le _)⟩, hRT, hKT, fun _ h => h, fun x hx _ => hx,
             R.src, (w.trans hw1).mono fun b hb' => by
@@ -2417,6 +2496,26 @@ theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
             fun x hx _ => hx⟩)) ?_
     rintro ⟨r, s', a'⟩ ⟨H', OS', h1, h2, h3, h4, ⟨h5, h6, h7⟩, h8, h9⟩
     exact ⟨H', OS', ⟨⟨h1, h2, h3, h4⟩, h5, h6, h7, h8.1.cn, h8.1.bh, h8.2.1, h8.2.2.1, h8.2.2.2.1, h8.2.2.2.2.1, h8.2.2.2.2.2.1, h8.2.2.2.2.2.2⟩, h9⟩
+
+set_option maxHeartbeats 4000000 in
+/-- Project the original post from the shared creation proof. -/
+theorem untyped.decode.sysLB (hA : P0.ArchTotal ar) {U Ac : Set U64} {s0 : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool} {ia ie : Nat}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s0 (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s0 extra slot) (B : SysL st H Cs OS ia ie s0)
+    (hcap : obj.Slot.cap st slot s0 = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s0) (a : A)
+    (lbl len buf : U64) (I : Heap → Set U64 → S → Prop) (hI0 : I H OS s0)
+    (hI : ∀ (H1 H' : Heap) (OS1 : Set U64) (s1 s' : S) (lo hi : Nat) (aligned nt us dest off win : U64),
+      UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win → UtX H H1 lo hi us →
+        (win.val = 0 ∨ ∃ reset, UtArgs st s0 extra slot p sb fi dev reset aligned nt us dest off win) →
+        (H1 = H ∨ (dev = false ∧ (∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) ∧ lo = p.val ∧
+          hi = p.val + 2 ^ sb.val)) →
+        UtEndB st Cs H1 s1 s' dev aligned nt us win → I H' OS1 s') :
+    untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∃ (H' : Heap) (OS' : Set U64), SysL st H' Cs OS' ia ie s' ∧ I H' OS' s' ⦄ :=
+  untyped.decode.sysLBH hA D P B hcap hfm a lbl len buf I hI0
+    fun H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X hw hp UB _ =>
+      hI H1 H' OS1 s1 s' lo hi aligned nt us dest off win U X hw hp UB
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 136) **`sysLY` with the kept heap's provenance at every end**: the decode's heap itself, or (a RAM reset)

@@ -18,6 +18,9 @@ write by MdbPacL's `tcb_wr_df`) whose end keeps `BlkOK` (QueueTcbInv's `obj.Tcb.
 MdbPoolA's `ArmQIAt` (the same facts at the decode's own `(H, OS)`); each is the body of the name without `At`, moved,
 and that name is now its `ArmQIAt.toQI` projection (statement unchanged).
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `mcp_armQIKAt` also posts `ArmVsK` (last conjunct, from
+`ArmQIAt.ofDFK`).
+
 Named premises: none. Case facts: none (`hvr` is the entry record's `DelIn.del.vr`, as the other `…_armQIK` tops).
 -/
 import Fl4ProofsA64.P1.MdbArmDf
@@ -142,13 +145,13 @@ theorem syscall.decode_invocation.mcp_armQIKAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetMCPriority) (len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   split
   · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
-      ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+    exact (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s ∧ ArmVsK st H OS Vc s s from
+      ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s, ArmVsK.refl s⟩)
   · exact WP.spec_mono (tcb.decode.mcpDFK hA D hl) fun r d => by
       obtain ⟨_, s', a'⟩ := r
       exact ArmQIAt.ofDFK D P B Y hvr d.1 d.2
@@ -166,6 +169,8 @@ theorem syscall.decode_invocation.mcp_armQIK (hA : P0.ArchTotal ar) {s : S}
       ArmQI st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
   exact WP.spec_mono (syscall.decode_invocation.mcp_armQIKAt hA D P B Y hvr a hl len blk call don fp buf) fun r h => by
     first
+    | exact ⟨h.1.toQI, h.2.1, h.2.2.1⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2.1, h.2.2.1⟩)
     | exact ⟨h.1.toQI, h.2⟩
     | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
     | exact h.toQI
