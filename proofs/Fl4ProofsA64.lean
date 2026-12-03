@@ -1741,6 +1741,7 @@ import Fl4ProofsA64.P3.UtRtRecA
 import Fl4ProofsA64.P3.UtRtRecTopA
 import Fl4ProofsA64.P1.S1aRtTopK
 import Fl4ProofsA64.P3.UtDecRecA
+import Fl4ProofsA64.P3.UtApRstA
 import Fl4ProofsA64.P3.UtJ5LoopA
 import Fl4ProofsA64.P3.UtFullJ5A
 import Fl4ProofsA64.P3.UtRtGlobA
