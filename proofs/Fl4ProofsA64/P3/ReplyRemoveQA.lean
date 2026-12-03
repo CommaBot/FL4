@@ -383,6 +383,66 @@ theorem reply_remove_relQA {s : S} {σ : State Unit} (a : A) {stack : U64 → Li
         rintro out ⟨ha, σ', hu, hS, hE, hR, hi⟩
         exact ⟨ha, σ', Function.update stack sc ((stack sc).take (k + 1)), hu, hS, hE, hR, hi⟩
 
+/-- `reply_remove_relQA` with the new stacks contained in the old ones. -/
+theorem reply_remove_relQA_sub {s : S} {σ : State Unit} (a : A) {stack : U64 → List U64}
+    (H : SchedSRA st Z m κ s σ) (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlaced Z.T E R Bf)
+    (HE : EpStateRel Z.T E R Bf (L.mem s) σ)
+    (HS : ReplyStackRelA (L.mem s) R Z.C σ (scNameA m) stack)
+    {r t : U64} (hr : r ∈ R) (ht : t ∈ Z.T) (cov : ScReplyCovA Z.C m σ (specPtr r))
+    {xt : Tcb} {xr : Reply} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
+    (hkr : σ.kheap (specPtr r) = some (.reply xr)) (hb : xr.replyTcb = some (specPtr t))
+    (hst : xt.tcbState = .blockedOnReply (specPtr r) ∨
+      ∃ ep d, xt.tcbState = .blockedOnReceive ep (some (specPtr r)) d)
+    (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
+    (hsc0 : ∀ sc ∈ Z.C, (stack sc).head? = some r → sc ≠ 0#u64)
+    (hlocal : ∀ sc ∈ Z.C, (stack sc).head? = some r → xt.tcbSchedContext = none →
+      ReplyPopLocalQA (st := st) (ar := ar) (Z := Z) (m := m) a s σ sc t r)
+    (hncl : ¬ inClassRSc xt.tcbState xt.tcbFault) :
+    ipc.reply_remove st ar s a r t ⦃ out => out.2 = a ∧ ∃ σ' stack',
+      replyRemove (Z := Unit) (specPtr t) (specPtr r) σ = ({((), σ')}, False) ∧
+      IpcSchedRelA st Z m κ out.1 σ' ∧ EpStateRel Z.T E R Bf (L.mem out.1) σ' ∧
+      ReplyStackRelA (L.mem out.1) R Z.C σ' (scNameA m) stack' ∧
+      ReplyIsolatedA (L.mem out.1) Z.C stack' r ∧ (∀ c, ∀ q ∈ stack' c, q ∈ stack c) ⦄ := by
+  classical
+  by_cases hd : ∀ sc ∈ Z.C, r ∉ stack sc
+  · refine WP.spec_mono (replyRemoveDetachedRefA (ar := ar) a ⟨Z.Q, Z.R, H⟩ P PE HE HS hr ht hd
+      cov hkt hkr hb hst hq) ?_
+    rintro out ⟨ha, σ', hu, hS, hE, hR, hi⟩
+    exact ⟨ha, σ', stack, hu, hS, hE, hR, hi, fun _ _ h => h⟩
+  · have hLive : ∃ sc ∈ Z.C, r ∈ stack sc := by push_neg at hd; exact hd
+    obtain ⟨sc, hc, hm⟩ := hLive
+    obtain ⟨k, hk, he⟩ := List.getElem_of_mem hm
+    cases k with
+    | zero =>
+        have hh : (stack sc).head? = some r := by
+          rw [List.head?_eq_getElem?, List.getElem?_eq_getElem hk, he]
+        obtain ⟨rest, hl⟩ : ∃ rest, stack sc = r :: rest := by
+          cases ee : stack sc with
+          | nil => rw [ee] at hh; cases hh
+          | cons d l =>
+              rw [ee] at hh
+              cases hh
+              exact ⟨l, rfl⟩
+        refine WP.spec_mono (replyRemoveAtHeadQA (ar := ar) a H P PE HE HS hc (hsc0 sc hc hh) ht hl cov
+          hkt hkr hb hst hq (hlocal sc hc hh) hncl) ?_
+        rintro out ⟨ha, σ', hu, hS, hE, hR, hi⟩
+        refine ⟨ha, σ', Function.update stack sc rest, hu, hS, hE, hR, hi, fun c q hq => ?_⟩
+        by_cases e : c = sc
+        · subst e
+          rw [Function.update_self] at hq
+          rw [hl]; exact List.mem_cons_of_mem _ hq
+        · rwa [Function.update_of_ne e] at hq
+    | succ k =>
+        refine WP.spec_mono (replyRemoveCutRefA (ar := ar) a ⟨Z.Q, Z.R, H⟩ P PE HE HS hc ht hk he cov
+          hkt hkr hb hst hq) ?_
+        rintro out ⟨ha, σ', hu, hS, hE, hR, hi⟩
+        refine ⟨ha, σ', Function.update stack sc ((stack sc).take (k + 1)), hu, hS, hE, hR, hi, fun c q hq => ?_⟩
+        by_cases e : c = sc
+        · subst e
+          rw [Function.update_self] at hq
+          exact List.mem_of_mem_take hq
+        · rwa [Function.update_of_ne e] at hq
+
 end Store
 end
 end Fl4ProofsA64.P3.Endp

@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.ReplyHookA
 import Fl4ProofsA64.P3.DelRdThA
 import Fl4ProofsA64.P3.DelClockA
 import Fl4ProofsA64.P3.DelTimeSpecA
@@ -193,3 +194,11 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3TA.reply_offStacksA
 #print axioms Fl4ProofsA64.P3.finHookReplyA_recvA
 #print axioms Fl4ProofsA64.P3.Endp.reply_remove_footQA
+#print axioms Fl4ProofsA64.P3.LoopInvA.heapD
+#print axioms Fl4ProofsA64.P3.replyRemove_stepA
+#print axioms Fl4ProofsA64.P3.JStage3TA.of_schedWrSX
+#print axioms Fl4ProofsA64.P3.JStage3TA.of_schedWrSN
+#print axioms Fl4ProofsA64.P3.Endp.reply_remove_relQA_sub
+#print axioms Fl4ProofsA64.P3.JStage3TA.replyRemove_recA
+#print axioms Fl4ProofsA64.P3.finHookReplyA_removeA
+#print axioms Fl4ProofsA64.P3.finHookReplyA
