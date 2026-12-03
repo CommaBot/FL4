@@ -642,6 +642,137 @@ theorem receive_signal.activeD (hA : P0.ArchTotal ar) {s : S} (a : A) (t n : U64
   · exact ok3
 
 set_option maxHeartbeats 16000000 in
+/-- **`complete_signal` is a `DMD n` step** to a `BlkOK` state (QueueIpc's `complete_signal.ipc` walk; the active
+branch is `receive_signal.activeD`'s: the badge register (`reg_badge.dmd`), the notification made idle (`LvF.wrE`, MdbRunQ's
+`RQ.ofN`), `maybe_donate_sched_context.dmd`, the sporadic SC's `unblock_check` (`DMD.ofNSc`)). The receiver runs no
+VCPU (contract §5's [J] `nvm`). -/
+theorem complete_signal.dmd (hA : P0.ArchTotal ar) {s : S} (a : A) (n t : U64) (h : BK s)
+    (h0 : H 0#u64 = none) (Y : SymL st H Cs s) (VR : ValidReplies st H s) (hc : CanBlock st H.tcbs Ac s t)
+    (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) (hn : n ∈ H.ntfns) (hH : H n = some .ntfn)
+    (hrv : L.mem s (runVcpuA t) = 0#u64) :
+    notification.complete_signal st ar s a n t ⦃ s' _ => DMD st H Cs n s s' ∧ (BK s') ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have ht := hc.mem
+  have hT := q.tcbs
+  have hta := hT t ht
+  have hN := q.nodes _ q.cur
+  obtain ⟨E, EQ, hEW⟩ := q.eps
+  have he : n ∈ E := (hEW.2.2.2.2.2.2.2.1 n).2 (Or.inr hH)
+  obtain ⟨hE, -, -⟩ := hEW.1 n he
+  have rf : (ok (s, a) : Result (S × A)) ⦃ s' _ => DMD st H Cs n s s' ∧ (BK s') ⦄ :=
+    (WP.spec_ok _).2 ⟨DMD.refl n h h0 Y VR, h⟩
+  unfold notification.complete_signal
+  step with obj.Tcb.is_null.spec as ⟨b0, _⟩
+  split
+  · exact rf
+  step with obj.Ntfn.state.spec as ⟨v, hv⟩
+  split
+  · exact rf
+  rename_i hia
+  have hact : L.epState s n = 2#u64 := by rw [← hv]; exact ntfn_active_ne hia
+  step with obj.Ntfn.badge.any as ⟨b1, _⟩
+  refine WP.spec_bind (obj.Tcb.set_reg.badge s t b1 hta) fun s1 e1 => ?_
+  subst e1
+  obtain ⟨h1, hB1, hX1, hS1, hSg1⟩ := badge_all (v := b1) q hB hX hS hSg ht
+  have bk1 : BK (L.wr s (wa t 256#u64) b1) := ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩
+  have d1 : DMD st H Cs n s (L.wr s (wa t 256#u64) b1) := reg_badge.dmd (v := b1) h h0 Y VR ht
+  have ha1 : Aligned (wa t 256#u64) := field_aligned hta (by simp) (by simp)
+  have f1 : ∀ y ∈ H.tcbs, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → (y = t → K.val ≠ 256) →
+      L.mem (L.wr s (wa t 256#u64) b1) (wa y K) = L.mem s (wa y K) := fun y hy K hK hK8 hne =>
+    L.mem_wr_ne ha1 (field_aligned (hT y hy) hK hK8)
+      (fun e => field_ne hta (hT y hy) (by simp) hK (fun e' => by subst e'; exact fun h' => hne rfl h'.symm)
+        (UScalar.eq_of_val_eq e))
+  have ts1 : L.mem (L.wr s (wa t 256#u64) b1) (epTSA n) = L.mem s (epTSA n) :=
+    L.mem_wr_ne ha1 (ep_aligned hE).2 (by
+      rw [field_val hta (by simp), epTSA_val hE]; have := hE.disj t ht; simp; omega)
+  have hact1 : L.epState (L.wr s (wa t 256#u64) b1) n = 2#u64 := by
+    simp only [LawfulStore.epState]; rw [ts1]; exact hact
+  have ei1 : L.idleW (L.wr s (wa t 256#u64) b1) = L.idleW s := d1.idle
+  set s1 := L.wr s (wa t 256#u64) b1 with hs1
+  refine WP.spec_bind (obj.Ntfn.set_state.val s1 n _) fun s2 e2 => ?_
+  subst e2
+  obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, o2, ea2, ei2, ec2⟩ := ntfn_idle_all h1 hB1 hX1 hS1 hSg1 hH hact1
+  set s2 := L.wr s1 (epTSA n) ((L.mem s1 (epTSA n) &&& ~~~3#u64) ||| (obj.NTFN_IDLE &&& 3#u64)) with hs2
+  have bk2 : BK s2 := ⟨⟨Q, R, h2⟩, hB2, hX2, hS2, hSg2⟩
+  have d2 : DMD st H Cs n s1 s2 := DMD.ofNoneE bk1 h0 d1.sym d1.vr
+    ((writesIn_wr (ep_aligned hE).2).mono fun b hb =>
+      Or.inl (Or.inr (Or.inr (Or.inr (Or.inr ⟨n, Or.inr hH, Or.inr hb⟩)))))
+    (LvF.wrE bk1 (Or.inr hH)) (RQ.ofN (Vc := ∅) (U := ∅) (ct := t) bk1 hH).ep
+  have F : ∀ y ∈ H.tcbs, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
+      (y = t → K.val ≠ 256) → L.mem s2 (wa y K) = L.mem s (wa y K) :=
+    fun y hy K hK hK8 h1' h2' h3' => (f2 y hy K hK hK8 h1' h2').trans (f1 y hy K hK hK8 h3')
+  have iq2 : L.mem s2 (inqA t) = L.mem s (inqA t) := by
+    rw [inqA_eq]; exact F t ht _ (by simp) (by simp) (by simp) (by simp) (fun _ => by simp)
+  have st2 : L.mem s2 (stA t) = L.mem s (stA t) := by
+    rw [stA_eq]; exact F t ht _ (by simp) (by simp) (by simp) (by simp) (fun _ => by simp)
+  have ea2' : L.actionW s2 = L.actionW s := by
+    rw [ea2, hs1, act_wr_field hN ht hta rfl (by simp) (by simp)]
+  have sc2 : L.mem s2 (scA t) = L.mem s (scA t) := by
+    rw [scA_eq]; exact F t ht _ (by simp) (by simp) (by simp) (by simp) (fun _ => by simp)
+  have hsA2 : L.mem s2 (scA t) = 0#u64 → ¬ Sch st s2 t := fun h0' hS2t => by
+    have f21 : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
+        L.mem s2 (wa t K) = L.mem s1 (wa t K) := fun K a1 a2 a3 a4 => f2 t ht K a1 a2 a3 a4
+    have hS1t : Sch st s1 t := Sch.of_eq
+      (fun hf => by rwa [inqA_eq, f21 _ (by simp) (by simp) (by simp) (by simp)] at hf)
+      (fun hf => by rwa [inqA_eq, f21 _ (by simp) (by simp) (by simp) (by simp)] at hf)
+      ea2 ei2 ec2 (by rw [stA_eq]; exact f21 _ (by simp) (by simp) (by simp) (by simp)) hS2t
+    have hSt := Sch.wr_field q ht (by simp) (by simp) (by simp) ht hS1t
+    rcases hSt with e | e | e | e | ⟨e1, e2⟩ | e
+    · exact e hc.nq
+    · exact e hc.nr
+    · exact hc.na e
+    · exact hc.ni e
+    · exact hB.resume e1 (by rw [e2, ← sc2]; exact h0')
+    · rcases e with e | e
+      · exact hc.nb e
+      · exact hc.nrp e
+  refine WP.spec_bind (notification.maybe_donate_sched_context.dmd hA a t n bk2 h0 d2.sym d2.vr ht hn hH
+    (by rw [iq2]; exact hc.nq) (by rw [iq2]; exact hc.nr) (by rw [ea2']; exact hc.na) (by rw [ei2, ei1]; exact hc.ni)
+    (by rw [st2]; exact hrun) (ntfn_sc_ok hX2 hn hsA2)
+    ((F t ht 3672#u64 (by simp) (by simp) (by simp) (by simp) (fun _ => by simp)).trans hrv)) ?_
+  rintro ⟨s3, a1⟩ ⟨d3, bk3⟩
+  try simp only [WP.uncurry'_pair]
+  obtain ⟨⟨Q3, R3, h3⟩, hB3, hX3, hS3, hSg3⟩ := id bk3
+  have D3 : DMD st H Cs n s s3 := d1.trans (d2.trans d3)
+  have ok3 : (ok (s3, a1) : Result (S × A)) ⦃ s' _ => DMD st H Cs n s s' ∧ (BK s') ⦄ :=
+    (WP.spec_ok _).2 ⟨D3, bk3⟩
+  step with obj.Tcb.sc.spec as ⟨i1, ei1⟩
+  step with sporadic.sc_sporadic.spec as ⟨b2, eb2⟩
+  split
+  · rename_i hb2
+    step with obj.Ntfn.sc.val as ⟨i2, _⟩
+    split
+    · step with sched.cur_sc.spec as ⟨c4, _⟩
+      step with sc_ne.spec as ⟨b3⟩
+      split
+      · have hi1S : i1 ∈ H.scs := (hX3.2.2.bound t ht (by rw [← ei1]; exact (eb2 hb2).1)).1 |> fun h => by
+          rw [← ei1] at h; exact h
+        have hiA := hS3.spor i1 hi1S (eb2 hb2).2
+        have hW : RefillsWF st s3 i1 (H.scBits i1) := hS3.wf hi1S hiA
+        obtain ⟨hP, hz⟩ := hX3.1.sc _ hi1S
+        have hN3 := h3.nodes _ h3.cur
+        have rpv : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
+        have hrep : Aligned (L.nodeA s3 layout.node.REPROGRAM) ∧ Outside (L.nodeA s3 layout.node.REPROGRAM) i1
+            (H.scBits i1) :=
+          ⟨nodeAt_aligned hN3 (by rw [rpv]; omega) (by rw [rpv]),
+            node_out_place (fun b hb hin => hX3.1.scW _ hi1S b hb hin) h3.omega h3.cur hN3 (by rw [rpv]; omega)
+              (by rw [rpv])⟩
+        refine WP.spec_bind (WP.spec_and (sporadic.unblock_check.all s3 t i1 h3 hB3 hX3 hS3 hSg3 ht ei1 (eb2 hb2).1 hiA)
+          (sporadic.unblock_check.fr hW hrep)) fun s5 hh => ?_
+        obtain ⟨⟨h5, hB5, hX5, hS5, hSg5, -⟩, w5⟩ := hh
+        refine (WP.spec_ok _).2 ⟨D3.trans (DMD.ofNSc bk3 h0 D3.sym D3.vr (w5.mono fun b hb => ?_)),
+          ⟨⟨Q3, R3, h5⟩, hB5, hX5, hS5, hSg5⟩⟩
+        rcases hb with hr | e
+        · have hv80 := hr.1
+          exact NScW.ofSC hi1S hP hz hr.inSC ⟨by omega, by omega, by omega, by omega, fun e => absurd e (by omega)⟩
+        · unfold LawfulStore.nodeA at e
+          exact Or.inl ⟨L.cpu s3, h3.cur, layout.node.REPROGRAM, by rw [rpv]; omega, by rw [rpv], by rw [rpv]; omega,
+            fun _ => by rw [rpv]; omega, e⟩
+      · exact ok3
+    · exact ok3
+  · exact ok3
+
+set_option maxHeartbeats 16000000 in
 /-- **`receive_signal` keeps the walk bundle** (QueueRecv's `receive_signal.ipc` cases): the wait (`ntfn_wait.dmd`, the
 notification named; then `maybe_return_sched_context.dmd`), the badge-only non-blocking branch (`reg_badge.dmd`), the
 active notification (`receive_signal.activeD`). -/
@@ -985,5 +1116,193 @@ theorem receive_from_sender.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64}
     | exact E2
     | exact E3
     | (rename_i hh; exact E1' ftype (by simpa using hh))
+
+set_option maxHeartbeats 8000000 in
+/-- **`take_reply` keeps the walk bundle**: a reply naming another thread has it taken off (`cancel_ipc.dmdC`, a
+`DMD i` step; `i` named, live as blocked on the reply or a receive); the returned reply is null or the cap's. -/
+theorem take_reply.sw {K : capability.Cap → Prop} {Ty : S → Prop} {Uq : Set U64} {s0 s : S} (a : A) (t : U64)
+    (rc : capability.Cap) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs)
+    (hks : HeapKsOff H (L.ksb s0)) (W : SW st H Cs OS Vc ia ie Ac s0 s)
+    (hcap : ∀ p g, rc = .Reply p g → p ∈ H.replies) :
+    endpoint.take_reply st ar s a t rc ⦃ r s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ∧
+      (r = 0#u64 ∨ ∃ g, rc = .Reply r g) ⦄ := by
+  have h := W.1.blk
+  have h0 := W.1.sys.ly.h0
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  unfold endpoint.take_reply
+  split
+  case h_5 p g =>
+    have hp := hcap p g rfl
+    step with obj.Reply.tcb.blk as ⟨i, ei⟩
+    step with obj.Tcb.is_null.spec as ⟨b, eb⟩
+    split
+    · exact (WP.spec_ok _).2 ⟨W, Or.inr ⟨g, rfl⟩⟩
+    rename_i hb
+    have hi0 : i ≠ 0#u64 := fun e => hb (by rw [eb, e]; rfl)
+    step with tcb_ne.blk as ⟨b1, eb1⟩
+    split
+    · obtain ⟨-, hiT, -, hist⟩ := hX.2.1.back p hp (by rw [← ei]; exact hi0)
+      rw [← ei] at hiT hist
+      have hna : L.actionW s ≠ i := fun ea => by
+        have := (q.actOK (ea ▸ hiT)).1
+        rw [ea] at this
+        rcases hist with e | e <;> rw [e] at this
+        · exact not_runnable_reply this
+        · exact blocked_not_runnable (Or.inr (Or.inl rfl)) this
+      refine WP.spec_bind (ipc.cancel_ipc.dmdC a i h hiT h0 W.1.sys.vr W.1.sym hna) ?_
+      rintro ⟨s1, a1⟩ ⟨b1', -, d1, -⟩
+      try simp only [WP.uncurry'_pair]
+      refine (WP.spec_ok _).2 ⟨W.dmd I hc0 hks (fun k hk hia => ?_) d1 b1', Or.inr ⟨g, rfl⟩⟩
+      have hiH : H i = some .tcb := hiT
+      rw [hiH] at hk; cases hk
+      exact W.1.sys.ln i .tcb hiH (LiveQ.tcb hiT (Or.inl (by
+        rcases hist with e | e <;> rw [e] <;> simp [sched.TS_BLOCKED_ON_REPLY, sched.TS_BLOCKED_ON_RECV,
+          sched.TS_INACTIVE]))) hia
+    · exact (WP.spec_ok _).2 ⟨W, Or.inr ⟨g, rfl⟩⟩
+  all_goals exact (WP.spec_ok _).2 ⟨W, Or.inl rfl⟩
+
+set_option maxHeartbeats 64000000 in
+/-- **`receive_ipc` from the walk bundle to the Reply-walk bundle** (QueueIpc's `receive_ipc.inv_rp` walk):
+`take_reply.sw`; the active bound notification (`complete_signal.dmd`, the notification named: live by its bound
+thread); the bound notification's SC going back (`maybe_return_sched_context.dmd`); on an idle or receiving
+endpoint the wait (`wait_for_sender.dmE`, the endpoint and the reply named by their caps) or the poll's badge
+(`reg_badge.dmd`); on a sending one `receive_from_sender.rpw`. The facts `receive_from_sender.rpw` takes at its start
+come from `take_reply.inv`/`.stt`, `maybe_return_sched_context.inv`, `RecvPre.rvi` (the existing [J] `RunVcpuInv`)
+and the walk's `OSKeep` (the caps). -/
+theorem receive_ipc.rpw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop} {Uq : Set U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S} (a : A) (t : U64)
+    (cap : capability.Cap) (blocking : Bool) (rc : capability.Cap) (e : U64)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (W : SW st H Cs OS Vc ia ie Ac s0 s)
+    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
+    (hptr : capability.Cap.ptr cap = ok e) (hH : H e = some .ep)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hcap : ∀ p g, rc = .Reply p g → p ∈ H.replies ∧ ∃ x ∈ OS, ∃ g', capA st s x = .Reply p g')
+    (hRV : RunVcpuInv st H.tcbs s) (hvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM) :
+    endpoint.receive_ipc st ar s a t cap blocking rc ⦃ s' _ => RpW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+  have h := W.1.blk
+  have h0 := W.1.sys.ly.h0
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have ht := hc.mem
+  have hta := q.tcbs t ht
+  have hcR : ∀ p g, rc = .Reply p g → p ∈ H.replies := fun p g e => (hcap p g e).1
+  have keepC : ∀ {s' : S}, SW st H Cs OS Vc ia ie Ac s0 s' → ∀ z ∈ OS, capA st s' z = capA st s z :=
+    fun W' z hz => (W'.2.1.capA hz).trans (W.2.1.capA hz).symm
+  unfold endpoint.receive_ipc
+  rw [hptr]
+  simp only [Aeneas.Std.bind_ok]
+  refine WP.spec_bind (spec_eq' (WP.spec_and (WP.spec_and (endpoint.take_reply.inv ar s a t rc Q R q hB hX hS hSg hc hcR)
+    (take_reply.sw a t rc I hc0 hks W hcR)) (endpoint.take_reply.stt ar s a t rc Q R q hB hX hSg hc hcR))) ?_
+  rintro ⟨reply, s1, a1⟩ ⟨eq1, ⟨⟨h1, hB1, hX1, hS1, hSg1, hc1, hi1, hr1, kb1, ib1⟩, W1, rret⟩, st1⟩
+  try simp only [WP.uncurry'_pair]
+  have b1 : BK s1 := ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩
+  have hrun1 : L.mem s1 (stA t) ≠ sched.TS_INACTIVE := by rw [st1]; exact hrun
+  -- the end on the endpoint
+  have tail : ∀ (s2 : S) (a2 : A), SW st H Cs OS Vc ia ie Ac s0 s2 → CanBlock st H.tcbs Ac s2 t →
+      L.mem s2 (stA t) = L.mem s (stA t) → RecvPre st ar s a t rc s2 →
+      (reply ≠ 0#u64 → reply ∈ H.replies ∧ (L.mem s2 (rTcbA reply) = 0#u64 ∨ L.mem s2 (rTcbA reply) = t)) →
+      (do
+        let st0 ← obj.Ep.state st e s2
+        if st0 = obj.EP_IDLE then do
+          let s3 ← endpoint.wait_for_sender st s2 t e blocking reply
+          ok (s3, a2)
+        else if st0 = obj.EP_RECV then do
+          let s3 ← endpoint.wait_for_sender st s2 t e blocking reply
+          ok (s3, a2)
+        else endpoint.receive_from_sender st ar s2 a2 t e reply) ⦃ s' _ => RpW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+    intro s2 a2 W2 hc2 st2 rp2 hr2
+    have b2 := W2.1.blk
+    obtain ⟨⟨Q2, R2, q2⟩, hB2, hX2, hS2, hSg2⟩ := id b2
+    have hrun2 : L.mem s2 (stA t) ≠ sched.TS_INACTIVE := by rw [st2]; exact hrun
+    have hp2 : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s2 x) e k := fun k hk => by
+      obtain ⟨x, hx, hn⟩ := hp k hk
+      exact ⟨x, hx, by rw [keepC W2 x hx]; exact hn⟩
+    have hrn2 : ∀ k, H reply = some k → ∃ x ∈ OS, NamesA (capA st s2 x) reply k := fun k hk => by
+      rcases rret with e0 | ⟨g, eg⟩
+      · rw [e0, h0] at hk; cases hk
+      · obtain ⟨hR, x, hx, g', hx'⟩ := hcap reply g eg
+        have hR' : H reply = some .reply := hR
+        rw [hR'] at hk; cases hk
+        exact ⟨x, hx, by rw [keepC W2 x hx, hx']; exact names_reply⟩
+    have hrc2 : reply ≠ 0#u64 → ∃ x ∈ OS, ∃ g, capA st s2 x = .Reply reply g := fun hne => by
+      rcases rret with e0 | ⟨g, eg⟩
+      · exact absurd e0 hne
+      · obtain ⟨-, x, hx, g', hx'⟩ := hcap reply g eg
+        exact ⟨x, hx, g', by rw [keepC W2 x hx, hx']⟩
+    have WF : (L.epState s2 e = 0#u64 ∨ L.epState s2 e = 2#u64) → (do
+        let s3 ← endpoint.wait_for_sender st s2 t e blocking reply
+        ok (s3, a2)) ⦃ s' _ => RpW st H Cs OS Vc ia ie Ac s0 s' ⦄ := fun hst0 => by
+      cases blocking
+      · have NB : endpoint.wait_for_sender st s2 t e false reply ⦃ s3 => SW st H Cs OS Vc ia ie Ac s0 s3 ⦄ := by
+          unfold endpoint.wait_for_sender
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          refine WP.spec_mono (obj.Tcb.set_reg.badge s2 t 0#u64 hta) ?_
+          rintro s3 rfl
+          obtain ⟨k1, k2, k3, k4, k5⟩ := badge0_all q2 hB2 hX2 hS2 hSg2 ht
+          exact W2.dmd0 I hc0 hks (reg_badge.dmd (v := 0#u64) b2 h0 W2.1.sym W2.1.sys.vr ht)
+            ⟨⟨Q2, R2, k1⟩, k2, k3, k4, k5⟩
+        refine WP.spec_bind NB fun s3 W3 => ?_
+        exact (WP.spec_ok _).2 W3.1
+      · refine WP.spec_bind (wait_for_sender.dmE t e reply b2 h0 W2.1.sym W2.1.sys.vr hc2 hrun2 hH hst0 hr2)
+          fun s3 hh => ?_
+        refine (WP.spec_ok _).2 (W2.dme I hc0 hks (fun q k hq hk => ?_) hh.2 hh.1).1
+        rcases hq with rfl | rfl
+        · exact hp2 k hk
+        · exact hrn2 k hk
+    step with obj.Ep.state.spec as ⟨v, hv⟩
+    split
+    · rename_i h00
+      exact WF (Or.inl (by rw [← hv, h00, ep_idle_val]))
+    · split
+      · rename_i _ h00
+        exact WF (Or.inr (by rw [← hv, h00, ep_recv_val']))
+      · rename_i h01 h02
+        have hst1 : L.epState s2 e = 1#u64 := by
+          rcases ep_state3 q2 hH with e0 | e0 | e0
+          · exact absurd (by rw [hv, e0, ep_idle_val]) h01
+          · exact e0
+          · exact absurd (by rw [hv, e0, ep_recv_val']) h02
+        exact receive_from_sender.rpw hA a2 t e reply Pz W2 I.del.sca I.ts hks I.del.vr hc2 hrun2 hH hst1 hp2
+          hr2 hrc2 (RecvPre.rvi Q R q hB hX hS hSg hc hcR hRV rp2) (by rw [st2]; exact hvm)
+  -- the bound notification's SC
+  have mid : ∀ (i : U64), (if blocking then notification.maybe_return_sched_context st s1 i t else ok s1)
+      ⦃ s2 => SW st H Cs OS Vc ia ie Ac s0 s2 ∧ CanBlock st H.tcbs Ac s2 t ∧ L.mem s2 (stA t) = L.mem s (stA t) ∧
+        RecvPre st ar s a t rc s2 ∧
+        (reply ≠ 0#u64 → reply ∈ H.replies ∧ (L.mem s2 (rTcbA reply) = 0#u64 ∨ L.mem s2 (rTcbA reply) = t)) ⦄ := by
+    intro i
+    split
+    · refine WP.spec_mono (spec_eq' (WP.spec_and (maybe_return_sched_context.dmd 0#u64 i t b1 h0 W1.1.sym
+        W1.1.sys.vr ht (LiveQ.tcb ht (Or.inl hrun1)) ⟨hc1.nq, hc1.nr, hc1.na⟩ (by rw [hi1]; exact hc.ni))
+        (notification.maybe_return_sched_context.inv s1 i t Q R h1 hB1 hX1 hS1 hSg1 ht
+          ⟨hc1.nq, hc1.nr, hc1.na⟩ (by rw [hi1]; exact hc.ni)))) fun s2 ⟨eq2, ⟨d2, b2⟩, hh⟩ => ?_
+      obtain ⟨-, -, -, -, -, q2, st2, na2, ii2, rt2, -, -, sc2⟩ := hh
+      refine ⟨W1.dmd0 I hc0 hks d2 b2, hc1.mrsc q2 st2 na2 ii2 sc2, st2.trans st1,
+        ⟨reply, s1, a1, eq1, Or.inr ⟨i, eq2⟩⟩, fun hn => ?_⟩
+      obtain ⟨r1, r2⟩ := hr1 hn
+      rw [rt2 _ r1]; exact ⟨r1, r2⟩
+    · exact (WP.spec_ok _).2 ⟨W1, hc1, st1, ⟨reply, s1, a1, eq1, Or.inl rfl⟩, hr1⟩
+  step with obj.Tcb.bound_ntfn.val as ⟨i, ei⟩
+  split
+  · rename_i hi0
+    step with obj.Ntfn.state.spec as ⟨v1, hv1⟩
+    split
+    · have hn0' : L.mem s1 (boundA t) ≠ 0#u64 := by rw [← ei]; exact bne_ne hi0
+      have hn : i ∈ H.ntfns := by rw [ei]; exact hX1.2.2.bnd t ht hn0'
+      have hHn : H i = some .ntfn := hn
+      have bt : L.mem s1 (ntfnBtA i) = t := by rw [ei]; exact hX1.2.2.bs.tb t ht hn0'
+      have hRV1 : RunVcpuInv st H.tcbs s1 := RecvPre.rvi Q R q hB hX hS hSg hc hcR hRV ⟨reply, s1, a1, eq1, Or.inl rfl⟩
+      refine WP.spec_mono (complete_signal.dmd hA a1 i t b1 h0 W1.1.sym W1.1.sys.vr hc1 hrun1 hn hHn
+        (hRV1.zero ht (by rw [st1]; exact hvm))) ?_
+      rintro ⟨s3, a3⟩ hr
+      simp only [WP.uncurry'_pair] at hr ⊢
+      obtain ⟨d3, b3⟩ := hr
+      refine (W1.dmd I hc0 hks (fun k hk hia => ?_) d3 b3).1
+      rw [hHn] at hk; cases hk
+      exact W1.1.sys.ln i .ntfn hHn (LiveQ.ntfn hHn (Or.inr (Or.inl (by rw [bt]; exact ne0_of_heap h0 ht)))) hia
+    · refine WP.spec_bind (mid i) ?_
+      rintro s2 ⟨W2, hc2, st2, rp2, hr2⟩
+      exact tail s2 a1 W2 hc2 st2 rp2 hr2
+  · try simp only [Aeneas.Std.bind_ok]
+    exact tail s1 a1 W1 hc1 st1 ⟨reply, s1, a1, eq1, Or.inl rfl⟩ hr1
 
 end Fl4ProofsA64.P1.W7.R.ST
