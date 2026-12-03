@@ -1174,12 +1174,12 @@ theorem ioxe_fbCode {α : Type} {m : SEMonad Unit α} (h : IOXE m) : IOXE (fbCod
 macro_rules | `(tactic| iox_leaf) => `(tactic| with_reducible refine ioxe_fbCode ?_)
 
 theorem ioxe_fbDelete (sl : CslotPtr) : IOXE (fbDelete (Z := Unit) sl) := by
-  unfold fbDelete; exact dke_handleE (iox_capDelete sl) fun _ => dke_throw _
+  unfold fbDelete fbDeleteWith; exact dke_handleE (iox_capDelete sl) fun _ => dke_throw _
 macro_rules | `(tactic| iox_leaf) => `(tactic| with_reducible exact ioxe_fbDelete _)
 
 /-- fb3: one `X86PML4FrameBatch` entry. -/
 theorem iox_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : IOXE (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; iox_auto0
+  unfold fbEntry fbEntryWith fbDeferDelete; iox_auto0
 
 /-- fb3: the batch (SpecInvFbD's `fk_performFrameBatch`). -/
 theorem iox_performFrameBatch (b : Fl4FrameBatchInvocation) : IOX (performFrameBatch (Z := Unit) b) :=

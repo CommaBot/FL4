@@ -20,6 +20,7 @@ VCPU and EPT records, no cap kind excluded.
 No named premise. New file.
 -/
 import Fl4Proofs.P3.VmCnodeRD
+import Fl4Proofs.P3.DeriveVt
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P3
@@ -27,13 +28,6 @@ open fl4_core
 
 noncomputable section
 
-/-- **The VT-x / thread view of an FL4 cap** (module docstring). -/
-def vkeyF : capability.Cap → Option (Nat × U64 × U64 × Option (U64 × U64))
-  | .Thread t => some (0, t, 0#u64, none)
-  | .Vcpu w => some (1, w, 0#u64, none)
-  | .Ept p l m a v => some (2, p, l, if m then some (a, v) else none)
-  | .Frame _ _ _ _ true true a v => some (3, 0#u64, 0#u64, some (a, v))
-  | _ => none
 
 theorem vkeyF_some {c : capability.Cap} {k : Nat × U64 × U64 × Option (U64 × U64)} (h : vkeyF c = some k) :
     (∃ t, c = .Thread t ∧ k = (0, t, 0#u64, none)) ∨ (∃ w, c = .Vcpu w ∧ k = (1, w, 0#u64, none)) ∨
@@ -75,9 +69,6 @@ theorem md_eq {m m' : Bool} {a v a' v' : U64}
     m = m' ∧ (m = true → a = a' ∧ v = v') := by
   cases m <;> cases m' <;> simp_all
 
-/-- **A slot's cap made by a copy** (module docstring): neither an unmapped `Ept` cap nor an EPT-mapped frame cap. -/
-def NewOK (c : capability.Cap) : Prop :=
-  (∀ p l a v, c ≠ .Ept p l false a v) ∧ ∀ p sz r d a v, c ≠ .Frame p sz r d true true a v
 
 /-- **The slot fact of a CNode-only step** (module docstring). -/
 def CnVtx (th : TypedHeap) (m m' : U64 → U64) : Prop :=

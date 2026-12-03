@@ -1176,12 +1176,12 @@ theorem dle_fbCode {α : Type} {m : SEMonad Unit α} (h : DLE m) : DLE (fbCode (
 macro_rules | `(tactic| dl_leaf) => `(tactic| with_reducible refine dle_fbCode ?_)
 
 theorem dle_fbDelete (sl : CslotPtr) : DLE (fbDelete (Z := Unit) sl) := by
-  unfold fbDelete; exact dke_handleE (dl_capDelete sl) fun _ => dke_throw _
+  unfold fbDelete fbDeleteWith; exact dke_handleE (dl_capDelete sl) fun _ => dke_throw _
 macro_rules | `(tactic| dl_leaf) => `(tactic| with_reducible exact dle_fbDelete _)
 
 /-- fb3: one `X86PML4FrameBatch` entry. -/
 theorem dl_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : DLE (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; dl_auto0
+  unfold fbEntry fbEntryWith fbDeferDelete; dl_auto0
 
 /-- fb3: the batch (SpecInvFbD's `fk_performFrameBatch`). -/
 theorem dl_performFrameBatch (b : Fl4FrameBatchInvocation) : DL (performFrameBatch (Z := Unit) b) :=

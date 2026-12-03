@@ -694,7 +694,7 @@ theorem fbEntry_supX (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) (s
   cases op
   case remap => exact fun y hy => hy
   case copyMap =>
-    unfold fbEntry fbEntryX
+    unfold fbEntry fbEntryWith fbDeferDelete fbEntryX
     dsimp only
     refine fbx_sub_bindE (fun _ _ => True) (fun _ _ _ => trivial) fun dest t0 _ => ?_
     refine fbx_sub_bindE (fun _ _ => True) (fun _ _ _ => trivial) fun _ t1 _ => ?_
@@ -735,7 +735,7 @@ theorem fbEntry_supX (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) (s
       all_goals exact (h5 : False).elim
     all_goals exact (h5 : False).elim
   case delete =>
-    unfold fbEntry fbEntryX
+    unfold fbEntry fbEntryWith fbDeferDelete fbEntryX
     dsimp only
     refine fbx_sub_bindE (fun _ _ => True) (fun _ _ _ => trivial) fun slot t0 _ => ?_
     refine fbx_sub_bindE (fun c t => capAt t slot = some c) (fun c t h => ?_) fun c t1 h1 => ?_
@@ -760,7 +760,7 @@ theorem fbEntry_supX (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) (s
             · exact ⟨_, _, _, _, _, _, h2⟩
             · exact ⟨_, _, _, _, _, _, h1⟩
           obtain ⟨_, _, _, _, _, _, hc2⟩ := hc2
-          exact fbx_sub_bindE2 (by unfold fbDelete fbDeleteX; exact fbx_sub_handleE (capDelete_supX hc2))
+          exact fbx_sub_bindE2 (by unfold fbDelete fbDeleteWith fbDeleteX; exact fbx_sub_handleE (capDelete_supX hc2))
             (fun _ _ => True) (fun _ _ _ => trivial) fun _ _ _ => fun y hy => hy
         dsimp only
         rcases m with _ | ⟨asid', vaddr⟩
@@ -791,7 +791,7 @@ theorem fbRun_supX (b : Fl4FrameBatchInvocation) :
       ∀ y ∈ (fbRunX b ws n d s).1, y ∈ (fbRun (Z := Unit) b ws n d s).1
   | [], n, d, s => fun y hy => hy
   | w :: ws, n, d, s => by
-    unfold fbRunX fbRun
+    unfold fbRunX fbRun fbRunWith
     refine fbx_sub_bind (fbEntry_supX b w s) fun r t _ => ?_
     cases r with
     | ok d' => exact fbRun_supX b ws (n + 1) (d || d') t
@@ -800,7 +800,7 @@ theorem fbRun_supX (b : Fl4FrameBatchInvocation) :
 /-- **The batch**. -/
 theorem performFrameBatch_supX (b : Fl4FrameBatchInvocation) (s : State Unit) :
     ∀ y ∈ (performFrameBatchX b s).1, y ∈ (performFrameBatch (Z := Unit) b s).1 := by
-  unfold performFrameBatchX performFrameBatch
+  unfold performFrameBatchX performFrameBatch performFrameBatchWith
   exact fbx_sub_bind (fbRun_supX b _ _ _ s) fun _ _ _ => fun y hy => hy
 
 /-- **The batch from the changed state**: an outcome `(r, τ)` of the batch from `σ` gives the outcome

@@ -285,9 +285,8 @@ theorem ifP_X {X XP : S → A → Fl4Spec.State Unit → Prop} {r : core.result.
 
 /-! ## The composition -/
 
-/-- **`handle_invocation` refines `hiG dec perf rep`, keeping `X` (`XP` if preempted)**: XTopJointEntry's
-`handle_invocation_refinesMXP` over the spec's decoder and dispatcher (module docstring). -/
-theorem handle_invocation_refinesMXPG
+/-- The decoder receives the successful lookup equation for the invoked cap and slot. -/
+theorem handle_invocation_refinesMXPG_atLookup
     (dec : Bool → Fl4Spec.Data → List Fl4Spec.Data → Fl4Spec.CapRef → Fl4Spec.CslotPtr → Fl4Spec.Cap →
       List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Option Fl4Spec.ObjRef → Fl4Spec.SEMonad Unit ι)
     (perf : Bool → Bool → Bool → ι → Fl4Spec.PMonad Unit (List Fl4Spec.Data))
@@ -337,7 +336,9 @@ theorem handle_invocation_refinesMXPG
     (hDec : ∀ (sl : Fl4Spec.CslotPtr) (c : capability.Cap) (e : Aeneas.Std.Array obj.Slot 3#usize)
       (exs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), (∃ p, sl.1 = p.bv ∧ th p = some (.cnode sl.2.length)) →
       capAt (L.mem s) (cslotAddr sl) = ok c →
-      Fl4Spec.getCap (Z := Unit) sl σ = ({(absCap c, σ)}, False) → r2 = .Ok e → er = .ok exs →
+      Fl4Spec.getCap (Z := Unit) sl σ = ({(absCap c, σ)}, False) →
+      (Fl4Spec.lookupCapAndSlot (Z := Unit) ct.bv (Fl4Spec.toBl cptr.bv)).run σ =
+        ({(.ok (absCap c, sl), σ)}, False) → r2 = .Ok e → er = .ok exs →
       XCapPG (L := L) arI dec perf X XP s ar σ info.label (msgLen info buf) (cslotAddr sl) c blocking is_call
         can_donate first_phase buf e mi.miLabel args (Fl4Spec.toBl cptr.bv) sl exs buffer ct) :
     syscall.handle_invocation st arI s ar is_call blocking can_donate first_phase cptr ⦃ res =>
@@ -393,7 +394,7 @@ theorem handle_invocation_refinesMXPG
         have hmF := hiMF_ok (mi := mi) hl hbuffer her
         have hmE := hiMEG_run (dec := dec) (cptr := Fl4Spec.toBl cptr.bv) (fp := first_phase) (a := absCap c)
           (sl := sl) (exs := exs) hmrs
-        rcases hDec sl c ex exs ⟨p, hp, hth⟩ hc hget rfl rfl with hD | hD
+        rcases hDec sl c ex exs ⟨p, hp, hth⟩ hc hget hl rfl rfl with hD | hD
         swap
         · refine WP.spec_bind hD ?_
           rintro ⟨r3, s1, a1⟩ (⟨e3, he3, hs1, ⟨e', hdec, herr⟩, hXe⟩ | ⟨hok3, hne, inv, hdec, σ1, hst, rr, σy, hy, z, hz, hRT, hXz⟩)
@@ -460,6 +461,68 @@ theorem handle_invocation_refinesMXPG
           refine (WP.spec_ok _).2 ?_
           exact ⟨(.ok z.1, z.2), hi_memG dec perf rep hcur hmi (mem_syscall_fault hmF
             (mem_when (fun _ => hz) (fun h => by cases h))), Or.inl ⟨rfl, rfl⟩, hRT, ifP_ok rfl hXz⟩
+
+/-- **`handle_invocation` refines `hiG dec perf rep`, keeping `X` (`XP` if preempted)**: XTopJointEntry's
+`handle_invocation_refinesMXP` over the spec's decoder and dispatcher (module docstring). -/
+theorem handle_invocation_refinesMXPG
+    (dec : Bool → Fl4Spec.Data → List Fl4Spec.Data → Fl4Spec.CapRef → Fl4Spec.CslotPtr → Fl4Spec.Cap →
+      List (Fl4Spec.Cap × Fl4Spec.CslotPtr) → Option Fl4Spec.ObjRef → Fl4Spec.SEMonad Unit ι)
+    (perf : Bool → Bool → Bool → ι → Fl4Spec.PMonad Unit (List Fl4Spec.Data))
+    (X XP : S → A → Fl4Spec.State Unit → Prop) (rep : Bool) (s : S) (ar : A) (σ : Fl4Spec.State Unit) (th : TypedHeap) (G : MdbGhost)
+    (hP : Placed th) (hCR : CRel th (L.mem s) σ G) (hFI : FinInv th (L.mem s) σ G)
+    (hDR : DomRel (L.mem s) (L.ksb s) σ) (hFR : MdbOKV (L.ksb s) (L.mem s) G)
+    (hX0 : X s ar σ)
+    (ct : U64) (hct : sched.cur_thread st s = ok ct) (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (is_call blocking can_donate first_phase : Bool) (cptr : U64)
+    -- the front end's reads (`HIRead`)
+    (info : msginfo.MessageInfo) (hinfo : msg.msg_info st s ct = ok info)
+    (mi : Fl4Spec.MessageInfo) (hmi : Fl4Spec.getMessageInfo (Z := Unit) ct.bv σ = ({(mi, σ)}, False))
+    (buf : U64) (hbuf : msg.lookup_ipc_buffer st s false ct = ok buf)
+    (buffer : Option Fl4Spec.ObjRef)
+    (hbuffer : Fl4Spec.lookupIpcBuffer (Z := Unit) false ct.bv σ = ({(buffer, σ)}, False))
+    (r2 : core.result.Result (Aeneas.Std.Array obj.Slot 3#usize) error.Fault)
+    (hr2 : ipc.lookup_extra_caps st s ct buf info = ok r2)
+    (er : Except Fl4Spec.Fault (List (Fl4Spec.Cap × Fl4Spec.CslotPtr)))
+    (her : (Fl4Spec.lookupExtraCaps (Z := Unit) ct.bv buffer mi).run σ = ({(er, σ)}, False))
+    (hrr : (∃ e exs, r2 = .Ok e ∧ er = .ok exs) ∨
+      (∃ f f', r2 = .Err f ∧ er = .error f' ∧ (blocking = true → faults.handle_fault st arI s ar ct f ⦃ r =>
+        ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv f' σ).1, RelTopM (L := L) r.1 z.2 ∧ X r.1 r.2 z.2 ⦄)))
+    (args : List Fl4Spec.Data) (hmrs : Fl4Spec.getMrs (Z := Unit) ct.bv buffer mi σ = ({(args, σ)}, False))
+    -- the fault of a failed lookup
+    (hFL : blocking = true → ∀ lf lf', LookupFaultRel lf lf' →
+      faults.handle_fault st arI s ar ct (.Cap cptr false lf) ⦃ r =>
+        ∃ z ∈ (Fl4Spec.handleFault (Z := Unit) ct.bv (.capFault (Fl4Spec.ofBl (Fl4Spec.toBl cptr.bv)) false lf') σ).1,
+          RelTopM (L := L) r.1 z.2 ∧ X r.1 r.2 z.2 ⦄)
+    -- the success tail (from `X` with the invoker still current) and the error reply (at the entry state)
+    (hRepS : ∀ (s1 : S) (a1 : A) (σ' : Fl4Spec.State Unit), RelTopM (L := L) s1 σ' → X s1 a1 σ' →
+      σ'.curThread = ct.bv → flTail (st := st) ct is_call s1 a1 ⦃ res => res.1 = .Ok () ∧
+        ∃ z ∈ (specTail is_call ct.bv [] σ').1, RelTopM (L := L) res.2.1 z.2 ∧ X res.2.1 res.2.2 z.2 ⦄)
+    (hRepF : ∀ (a1 : A) (e : error.SysError) (e' : Fl4Spec.SyscallError), X s a1 σ → ErrRel (.Sys e) e' →
+      ((if is_call then do
+          let s2 ← syscall.reply_error st s ct e
+          ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s2, a1)
+        else ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s, a1)) :
+        Result ((core.result.Result Unit error.Exc) × S × A)) ⦃ res =>
+        res.1 = .Ok () ∧ ∃ z ∈ ((Fl4Spec.NonDet.when is_call <|
+          Fl4Spec.fl4ReplyFromKernelError rep ct.bv (Fl4Spec.msgFromSyscallError e')) σ).1,
+          RelTopM (L := L) res.2.1 z.2 ∧ X res.2.1 res.2.2 z.2 ⦄)
+    -- the invocation keeps the current thread
+    (hPK : ∀ inv σ1 y, Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) →
+      y ∈ ((perf blocking is_call can_donate inv).run σ1).1 →
+      y.2.curThread = ct.bv)
+    -- the decode and invocation of the cap
+    (hDec : ∀ (sl : Fl4Spec.CslotPtr) (c : capability.Cap) (e : Aeneas.Std.Array obj.Slot 3#usize)
+      (exs : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)), (∃ p, sl.1 = p.bv ∧ th p = some (.cnode sl.2.length)) →
+      capAt (L.mem s) (cslotAddr sl) = ok c →
+      Fl4Spec.getCap (Z := Unit) sl σ = ({(absCap c, σ)}, False) → r2 = .Ok e → er = .ok exs →
+      XCapPG (L := L) arI dec perf X XP s ar σ info.label (msgLen info buf) (cslotAddr sl) c blocking is_call
+        can_donate first_phase buf e mi.miLabel args (Fl4Spec.toBl cptr.bv) sl exs buffer ct) :
+    syscall.handle_invocation st arI s ar is_call blocking can_donate first_phase cptr ⦃ res =>
+      HIPostMXPG (L := L) dec perf X XP rep σ is_call blocking can_donate first_phase (Fl4Spec.toBl cptr.bv) res ⦄ :=
+  handle_invocation_refinesMXPG_atLookup arI dec perf X XP rep s ar σ th G hP hCR hFI hDR hFR hX0
+    ct hct hcur htcb is_call blocking can_donate first_phase cptr info hinfo mi hmi buf hbuf buffer
+    hbuffer r2 hr2 er her hrr args hmrs hFL hRepS hRepF hPK
+    (fun sl c e exs hsl hc hget _ he hexs => hDec sl c e exs hsl hc hget he hexs)
 
 end
 

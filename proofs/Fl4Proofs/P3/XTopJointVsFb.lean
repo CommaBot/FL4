@@ -41,21 +41,40 @@ noncomputable section
 section SpecLoop
 open Fl4Spec
 
+/-- The reply of an empty suffix does not depend on its deleter. -/
+theorem fbRunWith_nil_mem (del : CslotPtr → PMonad Unit Unit)
+    (b : Fl4FrameBatchInvocation) (n : Nat) (d : Bool) (σ : State Unit) :
+    ((n, (0 : Data), d), σ) ∈ (fbRunWith del b [] n d σ).1 := rfl
+
 theorem fbRun_nil_mem (b : Fl4FrameBatchInvocation) (n : Nat) (d : Bool) (σ : State Unit) :
-    ((n, (0 : Data), d), σ) ∈ (fbRun (Z := Unit) b [] n d σ).1 := rfl
+    ((n, (0 : Data), d), σ) ∈ (fbRun (Z := Unit) b [] n d σ).1 :=
+  fbRunWith_nil_mem capDelete b n d σ
+
+theorem fbRunWith_cons_err {del : CslotPtr → PMonad Unit Unit}
+    {b : Fl4FrameBatchInvocation} {w : Data × Data × Data} {ws : List (Data × Data × Data)}
+    {n : Nat} {d : Bool} {σ τ : State Unit} {c : Data} (h : (.error c, τ) ∈ ((fbEntryWith del b w).run σ).1) :
+    ((n, c, d), τ) ∈ (fbRunWith del b (w :: ws) n d σ).1 := by
+  unfold fbRunWith
+  exact ⟨_, h, rfl⟩
 
 theorem fbRun_cons_err {b : Fl4FrameBatchInvocation} {w : Data × Data × Data} {ws : List (Data × Data × Data)}
     {n : Nat} {d : Bool} {σ τ : State Unit} {c : Data} (h : (.error c, τ) ∈ ((fbEntry (Z := Unit) b w).run σ).1) :
-    ((n, c, d), τ) ∈ (fbRun (Z := Unit) b (w :: ws) n d σ).1 := by
-  unfold fbRun
-  exact ⟨_, h, rfl⟩
+    ((n, c, d), τ) ∈ (fbRun (Z := Unit) b (w :: ws) n d σ).1 :=
+  fbRunWith_cons_err h
+
+theorem fbRunWith_cons_ok {del : CslotPtr → PMonad Unit Unit}
+    {b : Fl4FrameBatchInvocation} {w : Data × Data × Data} {ws : List (Data × Data × Data)}
+    {n : Nat} {d d' : Bool} {σ τ : State Unit} {y : (Nat × Data × Bool) × State Unit}
+    (h : (.ok d', τ) ∈ ((fbEntryWith del b w).run σ).1) (h2 : y ∈ (fbRunWith del b ws (n + 1) (d || d') τ).1) :
+    y ∈ (fbRunWith del b (w :: ws) n d σ).1 := by
+  unfold fbRunWith
+  exact ⟨_, h, h2⟩
 
 theorem fbRun_cons_ok {b : Fl4FrameBatchInvocation} {w : Data × Data × Data} {ws : List (Data × Data × Data)}
     {n : Nat} {d d' : Bool} {σ τ : State Unit} {y : (Nat × Data × Bool) × State Unit}
     (h : (.ok d', τ) ∈ ((fbEntry (Z := Unit) b w).run σ).1) (h2 : y ∈ (fbRun (Z := Unit) b ws (n + 1) (d || d') τ).1) :
-    y ∈ (fbRun (Z := Unit) b (w :: ws) n d σ).1 := by
-  unfold fbRun
-  exact ⟨_, h, h2⟩
+    y ∈ (fbRun (Z := Unit) b (w :: ws) n d σ).1 :=
+  fbRunWith_cons_ok h h2
 
 end SpecLoop
 
@@ -215,7 +234,143 @@ theorem fb_entryJ [Fl4Proofs.P1.PlainStore st] (hA : ArchRefines arI AR) (hT : P
   · exact fb_entry_remapJ arI hA hT C h1 h2 x a τ hM w w0 w1 w2 hw0 hw1 hw2 df
   · exact fb_entry_delJ arI hA hT hDP hnd hARI C h1 h2 x a τ hM w w0 w1 w2 hw0 hw1 hw2 df
 
-set_option maxHeartbeats 8000000 in
+-- Keep the error-code contract of FbErrOK for any batch deleter.
+def FbErrOKWith (del : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit)
+    (b : Fl4Spec.Fl4FrameBatchInvocation) (w : Fl4Spec.Data × Fl4Spec.Data × Fl4Spec.Data)
+    (τ τ1 : Fl4Spec.State Unit) : error.Exc → Prop
+  | .Sys e1 => error.SysError.code e1 ⦃ c => (.error c.bv, τ1) ∈ ((Fl4Spec.fbEntryWith del b w).run τ).1 ⦄
+  | _ => (.error fl4_abi.consts.error.IllegalOperation.bv, τ1) ∈ ((Fl4Spec.fbEntryWith del b w).run τ).1
+
+/-- The matched state and outcome of one concrete batch entry. -/
+def FbEntryWithPost (del : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit)
+    (Inv : S → A → Fl4Spec.State Unit → Prop)
+    (b : Fl4Spec.Fl4FrameBatchInvocation) (w : Fl4Spec.Data × Fl4Spec.Data × Fl4Spec.Data)
+    (τ : Fl4Spec.State Unit) (df : Bool) (r : core.result.Result Unit error.Exc × S × A × Bool) : Prop :=
+  ∃ τ1, Inv r.2.1 r.2.2.1 τ1 ∧
+    ((r.1 = .Ok () ∧ ∃ d', (.ok d', τ1) ∈ ((Fl4Spec.fbEntryWith del b w).run τ).1 ∧
+        r.2.2.2 = (df || d')) ∨
+      (∃ e, r.1 = .Err e ∧ r.2.2.2 = df ∧ FbErrOKWith del b w τ τ1 e))
+
+set_option maxHeartbeats 4000000 in
+/-- Run the concrete batch loop against `fbRunWith`, composing the actual entry
+outcomes in order and stopping at the first failure with its error code. -/
+theorem fb_loopWith (del : Fl4Spec.CslotPtr → Fl4Spec.PMonad Unit Unit)
+    (Inv : S → A → Fl4Spec.State Unit → Prop) (s : S) (ar : A) (σ : Fl4Spec.State Unit)
+    (ct buf n words : U64) (args : List U64) (bt : vspace.Batch)
+    (b : Fl4Spec.Fl4FrameBatchInvocation) (hInv : Inv s ar σ)
+    (hw : words.val = b.op.words) (hn255 : n.val ≤ 255)
+    (hbe : b.entries = Fl4Spec.fbEntries (args.map UScalar.bv) b.op.words n.val)
+    (hln : 1 + words.val * n.val ≤ args.length)
+    (hargs : ∀ x a τ, Inv x a τ → ∀ (i : U64) v,
+      args[i.val]? = some v → msg.syscall_arg st x ct buf i = ok v)
+    (hEntry : ∀ x a τ, Inv x a τ → ∀ (w : Fl4Spec.Data × Fl4Spec.Data × Fl4Spec.Data)
+      (w0 w1 w2 : U64), w0.bv = w.1 → w1.bv = w.2.1 → w2.bv = w.2.2 →
+      ∀ df, vspace.frame_batch_entry st arI x a bt w0 w1 w2 df ⦃ r => FbEntryWithPost del Inv b w τ df r ⦄) :
+    vspace.decode_frame_batch_loop st arI s ar buf ct n words bt.root bt.asid bt.op bt.depth
+      bt.map_rights bt.cap_rights bt.attr bt.defer_delete bt.cnode bt.dest_cnode 0#u64 false ⦃ r =>
+        ∃ τ, ((r.2.2.1.val, r.2.2.2.1.bv, r.2.2.2.2), τ) ∈ (Fl4Spec.fbRunWith del b b.entries 0 false σ).1 ∧
+          Inv r.1 r.2.1 τ ⦄ := by
+  have hw3 : words.val ≤ 3 := by rw [hw]; cases b.op <;> decide
+  unfold vspace.decode_frame_batch_loop
+  apply loop.spec_decr_nat (measure := fun x => match x with | (_, _, d, _) => n.val - d.val)
+    (inv := fun x => ∃ τ, Inv x.1 x.2.1 τ ∧ x.2.2.1.val ≤ n.val ∧
+      ∀ y ∈ (Fl4Spec.fbRunWith del b (b.entries.drop x.2.2.1.val) x.2.2.1.val x.2.2.2 τ).1,
+        y ∈ (Fl4Spec.fbRunWith del b b.entries 0 false σ).1)
+  · rintro ⟨x0, x1, x2, x3⟩ ⟨τ, hM, hle, hpre⟩
+    dsimp only at hM hle hpre
+    unfold vspace.decode_frame_batch_loop.body
+    dsimp only
+    have harg : ∀ k : U64, (hk : k.val < args.length) → msg.syscall_arg st x0 ct buf k = ok args[k.val] :=
+      fun k hk => hargs x0 x1 τ hM k _ (List.getElem?_eq_getElem hk)
+    by_cases hd : x2 < n
+    · rw [ite_eq_left hd]
+      have hx : x2.val < n.val := hd
+      have hm : words.val * x2.val ≤ 3 * 255 := Nat.mul_le_mul hw3 (by omega)
+      have hw1' : 1 ≤ words.val := by rw [hw]; cases b.op <;> decide
+      have hk : 1 + words.val * (x2.val + 1) ≤ args.length :=
+        le_trans (by have := Nat.mul_le_mul_left words.val (show x2.val + 1 ≤ n.val by omega); omega) hln
+      step as ⟨i3, hi3⟩
+      step as ⟨i4, hi4⟩
+      have hi4' : i4.val = 1 + b.op.words * x2.val := by rw [hi4, hi3, hw]
+      have hi4Bound : i4.val < args.length := by rw [Nat.mul_succ] at hk; omega
+      rw [harg i4 hi4Bound]
+      simp only [bind_ok]
+      refine WP.spec_bind (Pₘ := fun w1 : U64 => w1.bv = (if b.op.words > 1 then
+          Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 1]? else 0)) ?_ ?_
+      · by_cases h1 : words > 1#u64
+        · have h1' : b.op.words > 1 := by rw [← hw]; scalar_tac
+          rw [ite_eq_left h1, ite_eq_left h1']
+          step as ⟨i5, hi5⟩
+          rw [harg i5 (by rw [Nat.mul_succ] at hk; omega)]
+          refine (WP.spec_ok _).2 ?_
+          rw [fb_the_arg (i := 1 + b.op.words * x2.val + 1) (by rw [Nat.mul_succ] at hk; rw [← hw]; omega)]
+          simp only [hi5, hi4']
+        · have h1' : ¬ b.op.words > 1 := by rw [← hw]; scalar_tac
+          rw [ite_eq_right h1, ite_eq_right h1']
+          exact (WP.spec_ok _).2 rfl
+      intro w1 hw1
+      refine WP.spec_bind (Pₘ := fun w2 : U64 => w2.bv = (if b.op.words > 2 then
+          Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 2]? else 0)) ?_ ?_
+      · by_cases h2 : words > 2#u64
+        · have h2' : b.op.words > 2 := by rw [← hw]; scalar_tac
+          rw [ite_eq_left h2, ite_eq_left h2']
+          step as ⟨i5, hi5⟩
+          rw [harg i5 (by rw [Nat.mul_succ] at hk; omega)]
+          refine (WP.spec_ok _).2 ?_
+          rw [fb_the_arg (i := 1 + b.op.words * x2.val + 2) (by rw [Nat.mul_succ] at hk; rw [← hw]; omega)]
+          simp only [hi5, hi4']
+        · have h2' : ¬ b.op.words > 2 := by rw [← hw]; scalar_tac
+          rw [ite_eq_right h2, ite_eq_right h2']
+          exact (WP.spec_ok _).2 rfl
+      intro w2 hw2
+      have hdrop := fbEntries_drop (A := (args.map UScalar.bv : List Fl4Spec.Data)) (w := b.op.words) hx
+      let w : Fl4Spec.Data × Fl4Spec.Data × Fl4Spec.Data :=
+        (Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val]?,
+          if b.op.words > 1 then Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 1]? else 0,
+          if b.op.words > 2 then Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 2]? else 0)
+      have hw0 : (args[i4.val]'hi4Bound).bv = w.1 := by
+        change _ = Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val]?
+        rw [fb_the_arg (i := 1 + b.op.words * x2.val) (by rw [Nat.mul_succ] at hk; rw [← hw]; omega)]
+        simp only [hi4']
+      refine WP.spec_bind (hEntry x0 x1 τ hM w _ w1 w2 hw0 hw1 hw2 x3) ?_
+      rintro ⟨r, s1, a1, d1⟩ ⟨τ1, hM1, hres⟩
+      fbj_red
+      rcases hres with ⟨hr, d', hmem, hd1⟩ | ⟨e, hr, hd1, hE⟩
+      · try dsimp only at hr hd1
+        subst hr
+        fbj_red
+        step as ⟨done2, hd2⟩
+        refine ⟨⟨τ1, hM1, by omega, ?_⟩, by omega⟩
+        intro y hy
+        apply hpre
+        rw [hbe] at hy ⊢
+        rw [hdrop]
+        rw [hd2, hd1] at hy
+        exact fbRunWith_cons_ok hmem hy
+      · try dsimp only at hr hd1
+        subst hr
+        fbj_red
+        have hpost : ∀ c : U64, (.error c.bv, τ1) ∈ ((Fl4Spec.fbEntryWith del b w).run τ).1 →
+            ∃ τ', ((x2.val, c.bv, d1), τ') ∈ (Fl4Spec.fbRunWith del b b.entries 0 false σ).1 ∧ Inv s1 a1 τ' := by
+          intro c hc
+          refine ⟨τ1, hpre _ ?_, hM1⟩
+          rw [hbe, hdrop, hd1]
+          exact fbRunWith_cons_err hc
+        cases e with
+        | Sys e1 =>
+          refine WP.spec_bind hE ?_
+          intro c hc
+          exact (WP.spec_ok _).2 (hpost c hc)
+        | _ => exact (WP.spec_ok _).2 (hpost _ hE)
+    · rw [ite_eq_right hd]
+      have hxn : x2.val = n.val := by have : ¬ x2.val < n.val := hd; omega
+      refine (WP.spec_ok _).2 ⟨τ, hpre _ ?_, hM⟩
+      rw [hbe, hxn, fbEntries_drop_n, ← hxn]
+      exact fbRunWith_nil_mem del b _ _ _
+  · exact ⟨σ, hInv, by simp, fun _ hy => by simpa using hy⟩
+
+set_option maxHeartbeats 4000000 in
+set_option linter.unusedVariables false in
 /-- **The batch's loop at `J`** (the decode's checks passed): FL4's loop has an outcome of the spec's
 `fbRun` over the batch's entries from `σ` (entries done, the failing entry's code, whether a deferred
 delete cleared an entry), with `JAtZ` after, the current thread and its thread state kept. OPEN (the
@@ -259,129 +414,40 @@ theorem fb_loopI [Fl4Proofs.P1.PlainStore st] (s : S) (ar : A) (σ : Fl4Spec.Sta
       JAtZ (L := L) arI AR Z1 H1 Cs1 Ac1 Lst1 D1 r.1 r.2.1 τ ∧ VxE Z1 ∧ τ.curThread = σ.curThread ∧
       (∀ x : Fl4Spec.Tcb, σ.kheap ct.bv = some (.tcb x) →
         ∃ y : Fl4Spec.Tcb, τ.kheap ct.bv = some (.tcb y) ∧ y.tcbState = x.tcbState) ∧ MR r.2.1 m0 ⦄ := by
-  have hw3 : words.val ≤ 3 := by rw [hw]; cases b.op <;> decide
+  let bt : vspace.Batch := {
+    root := p
+    asid := asid
+    op := op
+    depth := depth
+    map_rights := mr
+    cap_rights := cr
+    attr := attr
+    defer_delete := dd
+    cnode := cnode
+    dest_cnode := dcnode
+  }
+  let Inv := fun (x : S) (a : A) (τ : Fl4Spec.State Unit) =>
+    FbMidJ (L := L) (AR := AR) arI σ Z.th ct buf args x a τ ∧ MR a m0 ∧
+      ((∃ y, IsSlot Z.th y ∧ capV (L.mem x) y = cnode) ∧ (∃ y, IsSlot Z.th y ∧ capV (L.mem x) y = dcnode))
   have hn255 : n.val ≤ 255 := by rw [hn, UScalar.val_and]; exact Nat.le_trans Nat.and_le_right (by decide)
-  unfold vspace.decode_frame_batch_loop
-  apply loop.spec_decr_nat (measure := fun x => match x with | (_, _, d, _) => n.val - d.val)
-    (inv := fun x => (∃ τ, FbMidJ (L := L) (AR := AR) arI σ Z.th ct buf args x.1 x.2.1 τ ∧ x.2.2.1.val ≤ n.val ∧
-      ∀ y ∈ (Fl4Spec.fbRun (Z := Unit) b (b.entries.drop x.2.2.1.val) x.2.2.1.val x.2.2.2 τ).1,
-        y ∈ (Fl4Spec.fbRun (Z := Unit) b b.entries 0 false σ).1) ∧ MR x.2.1 m0 ∧
-      ((∃ y, IsSlot Z.th y ∧ capV (L.mem x.1) y = cnode) ∧ (∃ y, IsSlot Z.th y ∧ capV (L.mem x.1) y = dcnode)))
-  · rintro ⟨x0, x1, x2, x3⟩ ⟨⟨τ, hM, hle, hpre⟩, hmq, hRt⟩
-    dsimp only at hM hle hpre
-    unfold vspace.decode_frame_batch_loop.body
-    dsimp only
-    have harg : ∀ k : U64, (hk : k.val < args.length) → msg.syscall_arg st x0 ct buf k = ok args[k.val] :=
-      fun k hk => hM.2.1 k _ (List.getElem?_eq_getElem hk)
-    by_cases hd : x2 < n
-    · rw [if_pos hd]
-      have hx : x2.val < n.val := hd
-      have hm : words.val * x2.val ≤ 3 * 255 := Nat.mul_le_mul hw3 (by omega)
-      have hw1' : 1 ≤ words.val := by rw [hw]; cases b.op <;> decide
-      have hk : 1 + words.val * (x2.val + 1) ≤ args.length :=
-        le_trans (by have := Nat.mul_le_mul_left words.val (show x2.val + 1 ≤ n.val by omega); omega) hln
-      step as ⟨i3, hi3⟩
-      step as ⟨i4, hi4⟩
-      have hi4' : i4.val = 1 + b.op.words * x2.val := by rw [hi4, hi3, hw]
-      rw [harg i4 (by rw [Nat.mul_succ] at hk; omega)]
-      simp only [bind_ok]
-      refine WP.spec_bind (Pₘ := fun w1 : U64 => w1.bv = (if b.op.words > 1 then
-          Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 1]? else 0)) ?_ ?_
-      · by_cases h1 : words > 1#u64
-        · have h1' : b.op.words > 1 := by rw [← hw]; scalar_tac
-          rw [if_pos h1, if_pos h1']
-          step as ⟨i5, hi5⟩
-          rw [harg i5 (by rw [Nat.mul_succ] at hk; omega)]
-          refine (WP.spec_ok _).2 ?_
-          rw [fb_the_arg (i := 1 + b.op.words * x2.val + 1) (by rw [Nat.mul_succ] at hk; rw [← hw]; omega)]
-          simp only [hi5, hi4']
-        · have h1' : ¬ b.op.words > 1 := by rw [← hw]; scalar_tac
-          rw [if_neg h1, if_neg h1']
-          exact (WP.spec_ok _).2 rfl
-      intro w1 hw1
-      refine WP.spec_bind (Pₘ := fun w2 : U64 => w2.bv = (if b.op.words > 2 then
-          Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 2]? else 0)) ?_ ?_
-      · by_cases h2 : words > 2#u64
-        · have h2' : b.op.words > 2 := by rw [← hw]; scalar_tac
-          rw [if_pos h2, if_pos h2']
-          step as ⟨i5, hi5⟩
-          rw [harg i5 (by rw [Nat.mul_succ] at hk; omega)]
-          refine (WP.spec_ok _).2 ?_
-          rw [fb_the_arg (i := 1 + b.op.words * x2.val + 2) (by rw [Nat.mul_succ] at hk; rw [← hw]; omega)]
-          simp only [hi5, hi4']
-        · have h2' : ¬ b.op.words > 2 := by rw [← hw]; scalar_tac
-          rw [if_neg h2, if_neg h2']
-          exact (WP.spec_ok _).2 rfl
-      intro w2 hw2
-      have hdrop := fbEntries_drop (A := (args.map UScalar.bv : List Fl4Spec.Data)) (w := b.op.words) hx
-      refine WP.spec_bind (WP.spec_and (fb_entryJ arI hA hT hDP hnd hARI C x0 x1 τ hM hRt
-        (Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val]?,
-          if b.op.words > 1 then Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 1]? else 0,
-          if b.op.words > 2 then Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 2]? else 0)
-        _ w1 w2 (by rw [fb_the_arg (i := 1 + b.op.words * x2.val) (by rw [Nat.mul_succ] at hk; rw [← hw]; omega)]; simp only [hi4']) hw1 hw2 x3)
-        (MKD.vspace_frame_batch_entry L.total hT hKD (FbMidJ.delOK arI C hM _ _) hmq)) ?_
-      rintro ⟨r, s1, a1, d1⟩ ⟨⟨⟨τ1, hM1, hres⟩, hCK⟩, hmr1⟩
-      have hRt1 : (∃ y, IsSlot Z.th y ∧ capV (L.mem s1) y = cnode) ∧ (∃ y, IsSlot Z.th y ∧ capV (L.mem s1) y = dcnode) :=
-        ⟨hCK.held hcnC hRt.1, hCK.held C.hdcC hRt.2⟩
-      fbj_red
-      rcases hres with ⟨hr, d', hmem, hd1⟩ | ⟨e, hr, hd1, hE⟩
-      · try dsimp only at hr hd1
-        subst hr
-        fbj_red
-        step as ⟨done2, hd2⟩
-        try simp only [WP.spec_ok]
-        try dsimp only
-        first
-          | refine ⟨⟨⟨τ1, hM1, by omega, ?_⟩, hmr1, hRt1⟩, by omega⟩
-          | refine ⟨⟨τ1, hM1, by omega, ?_⟩, hmr1, hRt1, by omega⟩
-          | refine ⟨⟨τ1, hM1, by omega, ?_⟩, hmr1, hRt1.1, hRt1.2, by omega⟩
-        intro y hy
-        apply hpre
-        rw [hbe] at hy ⊢
-        rw [hdrop]
-        rw [hd2] at hy
-        try dsimp only at hd1
-        rw [hd1] at hy
-        exact fbRun_cons_ok hmem hy
-      · try dsimp only at hr hd1
-        subst hr
-        fbj_red
-        have hpost : ∀ c : U64, (.error c.bv, τ1) ∈ ((Fl4Spec.fbEntry (Z := Unit) b
-            (Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val]?,
-              if b.op.words > 1 then Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 1]? else 0,
-              if b.op.words > 2 then Fl4Spec.the (args.map UScalar.bv : List Fl4Spec.Data)[1 + b.op.words * x2.val + 2]? else 0)).run τ).1 →
-            ∃ (τ : Fl4Spec.State Unit) (Z1 : XSets) (H1 : P1.Heap) (Cs1 Ac1 : Set U64) (Lst1 : U64 → List U64) (D1 : Set U64),
-              ((x2.val, c.bv, d1), τ) ∈ (Fl4Spec.fbRun (Z := Unit) b b.entries 0 false σ).1 ∧
-              JAtZ (L := L) arI AR Z1 H1 Cs1 Ac1 Lst1 D1 s1 a1 τ ∧ VxE Z1 ∧ τ.curThread = σ.curThread ∧
-              (∀ x : Fl4Spec.Tcb, σ.kheap ct.bv = some (.tcb x) →
-                ∃ y : Fl4Spec.Tcb, τ.kheap ct.bv = some (.tcb y) ∧ y.tcbState = x.tcbState) ∧ MR a1 m0 := by
-          intro c hc
-          obtain ⟨⟨Z1, H1, Cs1, Ac1, Lst1, D1, -, -, -, J1, -, hvx1⟩, -, hK1, -⟩ := hM1
-          refine ⟨τ1, Z1, H1, Cs1, Ac1, Lst1, D1, hpre _ ?_, J1, hvx1, hK1.ct, fun x hx => ?_, hmr1⟩
-          swap
-          · obtain ⟨y, hy, hxy⟩ := hK1.tcb hx; exact ⟨y, hy, hxy.1⟩
-          rw [hbe, hdrop, hd1]
-          exact fbRun_cons_err hc
-        cases e with
-        | Sys e1 =>
-          refine WP.spec_bind hE ?_
-          intro c hc
-          exact (WP.spec_ok _).2 (hpost c hc)
-        | _ => exact (WP.spec_ok _).2 (hpost _ hE)
-    · rw [if_neg hd]
-      have hxn : x2.val = n.val := by have : ¬ x2.val < n.val := hd; omega
-      refine (WP.spec_ok _).2 ?_
-      obtain ⟨⟨Z1, H1, Cs1, Ac1, Lst1, D1, -, -, -, J1, -, hvx1⟩, -, hK1, -⟩ := hM
-      refine ⟨τ, Z1, H1, Cs1, Ac1, Lst1, D1, hpre _ ?_, J1, hvx1, hK1.ct, fun x hx => ?_, hmq⟩
-      swap
-      · obtain ⟨y, hy, hxy⟩ := hK1.tcb hx; exact ⟨y, hy, hxy.1⟩
-      rw [hbe, hxn, fbEntries_drop_n, ← hxn]
-      exact fbRun_nil_mem b _ _ _
-  · have hctT : ct ∈ Z.T := J.thT ct (J.xtop.curTcb (J.curEq hct).1).1
-    have hns : Vs.NoSwitch σ := fun u e => by rw [hni.2] at e; cases e
-    refine ⟨⟨σ, ⟨⟨Z, H, Cs, Ac, Lst, D, rfl, hctT, hbm, J, hLv, inferInstance⟩, hargs, FbKeep.refl σ, hns, hsg, hp0⟩, by simp,
-      fun y hy => ?_⟩, hmr0, hRt0⟩
-    simpa using hy
+  have hctT : ct ∈ Z.T := J.thT ct (J.xtop.curTcb (J.curEq hct).1).1
+  have hns : Vs.NoSwitch σ := fun u e => by rw [hni.2] at e; cases e
+  have hInit : Inv s ar σ := ⟨⟨⟨Z, H, Cs, Ac, Lst, D, rfl, hctT, hbm, J, hLv, inferInstance⟩,
+    hargs, FbKeep.refl σ, hns, hsg, hp0⟩, hmr0, hRt0⟩
+  refine WP.spec_mono (fb_loopWith arI Fl4Spec.capDelete Inv s ar σ ct buf n words args bt b hInit
+    hw hn255 hbe hln (fun _ _ _ h => h.1.2.1) ?_) ?_
+  · intro x a τ h w w0 w1 w2 hw0 hw1 hw2 df
+    obtain ⟨hM, hmq, hRt⟩ := h
+    refine WP.spec_mono (WP.spec_and (fb_entryJ arI hA hT hDP hnd hARI C x a τ hM hRt
+      w w0 w1 w2 hw0 hw1 hw2 df) (MKD.vspace_frame_batch_entry L.total hT hKD (FbMidJ.delOK arI C hM _ _) hmq)) ?_
+    rintro r ⟨⟨⟨τ1, hM1, hres⟩, hCK⟩, hmr1⟩
+    exact ⟨τ1, ⟨hM1, hmr1, hCK.held hcnC hRt.1, hCK.held C.hdcC hRt.2⟩, hres⟩
+  · rintro r ⟨τ, hmem, hM, hmr, -⟩
+    obtain ⟨⟨Z1, H1, Cs1, Ac1, Lst1, D1, -, -, -, J1, -, hvx1⟩, -, hK1, -⟩ := hM
+    refine ⟨τ, Z1, H1, Cs1, Ac1, Lst1, D1, hmem, J1, hvx1, hK1.ct, ?_, hmr⟩
+    intro x hx
+    obtain ⟨y, hy, hxy⟩ := hK1.tcb hx
+    exact ⟨y, hy, hxy.1⟩
 
 /-- Reassociating a bind under a spec. -/
 theorem fb_assoc_spec {α β γ : Type} {m : Result α} {g : α → Result β} {k : β → Result γ} {P : γ → Prop}
@@ -479,7 +545,7 @@ theorem fb_loopJ [Fl4Proofs.P1.PlainStore st] (s : S) (ar : A) (σ : Fl4Spec.Sta
     apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by scalar_tac)
   have hperf : ([d1.bv, e1.bv], τ') ∈ (Fl4Spec.performFrameBatch (Z := Unit) b σ).1 := by
     rw [← hd]
-    unfold Fl4Spec.performFrameBatch
+    unfold Fl4Spec.performFrameBatch Fl4Spec.performFrameBatchWith
     exact ⟨_, hrun1, _, hτ', rfl⟩
   obtain ⟨y', hky', -, hperf1⟩ := SInv.performFrameBatch_restart b hk hperf
   have hky2 : τ'.kheap ct.bv = some (.tcb y) := by rw [hkh]; exact hky

@@ -114,12 +114,12 @@ theorem dke_fbCode {α : Type} {m : SEMonad Unit α} (h : DKE m) : DKE (fbCode (
 macro_rules | `(tactic| dk_leaf) => `(tactic| with_reducible refine dke_fbCode ?_)
 
 theorem dke_fbDelete (sl : CslotPtr) : DKE (fbDelete (Z := Unit) sl) := by
-  unfold fbDelete; exact dke_handleE (dk_capDelete sl) fun _ => dke_throw _
+  unfold fbDelete fbDeleteWith; exact dke_handleE (dk_capDelete sl) fun _ => dke_throw _
 macro_rules | `(tactic| dk_leaf) => `(tactic| with_reducible exact dke_fbDelete _)
 
 /-- One batch entry. -/
 theorem dk_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : DKE (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; dk_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; dk_auto
 
 /-- The batch. -/
 theorem dk_performFrameBatch (b : Fl4FrameBatchInvocation) : DK (performFrameBatch (Z := Unit) b) :=

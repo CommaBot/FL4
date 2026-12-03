@@ -73,7 +73,7 @@ macro_rules | `(tactic| q4_leaf) => `(tactic| with_reducible exact q4_performTes
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem q4_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : Q4KE (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; q4_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; q4_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem q4_performFrameBatch (b : Fl4FrameBatchInvocation) : Q4K (performFrameBatch (Z := Unit) b) :=

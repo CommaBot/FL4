@@ -367,19 +367,19 @@ theorem VmEptState.frameMapEptReject (J : VmEptState (L := L) arI V X XL AR Z H 
     Option.isSome_some, ↓reduceIte]
   rfl
 
-/-- Labels outside the frame decoder return IllegalOperation for EPT-mapped frames. -/
-theorem VmEptState.frameOtherDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+/-- Labels outside the reached frame decoder return `IllegalOperation`. -/
+theorem VmEptState.frameOtherAnyDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
     {ct lbl : U64} (hct : sched.cur_thread st s = ok ct) (hlbl : FrameLabel lbl lbl.bv)
     (hm : lbl ≠ fl4_abi.label.X86PageMap) (hu : lbl ≠ fl4_abi.label.X86PageUnmap)
     (hg : lbl ≠ fl4_abi.label.X86PageGetAddress) (ht : lbl ≠ fl4_abi.label.X86PageTestAndClearAccessed)
     (hd : lbl ≠ fl4_abi.label.X86PageDeriveSubframe) (p rt asid va len buf : U64)
-    (sz : capability.FrameSize) (dev blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
+    (sz : capability.FrameSize) (dev mp ep blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
     (ex : Array obj.Slot 3#usize) (args : List Fl4Spec.Data) (ci : Fl4Spec.CapRef)
     (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
-    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Frame p sz rt dev true true asid va)
+    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Frame p sz rt dev mp ep asid va)
       blk call don fp buf ex ⦃ res =>
         VDispPostVE (L := L) arI AR MR on rc σ blk call don
-          (specDecV fp lbl.bv args ci sl (.Frame p sz rt dev true true asid va) ec buffer) s res ⦄ := by
+          (specDecV fp lbl.bv args ci sl (.Frame p sz rt dev mp ep asid va) ec buffer) s res ⦄ := by
   obtain ⟨o1, o2, o3⟩ := hlbl.other hm hu hg ht hd
   unfold syscall.decode_invocation
   rw [hct]
@@ -400,24 +400,39 @@ theorem VmEptState.frameOtherDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs 
   rw [if_neg o1, if_neg o2, if_neg o3]
   rfl
 
+/-- Labels outside the frame decoder return IllegalOperation for EPT-mapped frames. -/
+theorem VmEptState.frameOtherDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {ct lbl : U64} (hct : sched.cur_thread st s = ok ct) (hlbl : FrameLabel lbl lbl.bv)
+    (hm : lbl ≠ fl4_abi.label.X86PageMap) (hu : lbl ≠ fl4_abi.label.X86PageUnmap)
+    (hg : lbl ≠ fl4_abi.label.X86PageGetAddress) (ht : lbl ≠ fl4_abi.label.X86PageTestAndClearAccessed)
+    (hd : lbl ≠ fl4_abi.label.X86PageDeriveSubframe) (p rt asid va len buf : U64)
+    (sz : capability.FrameSize) (dev blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
+    (ex : Array obj.Slot 3#usize) (args : List Fl4Spec.Data) (ci : Fl4Spec.CapRef)
+    (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
+    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Frame p sz rt dev true true asid va)
+      blk call don fp buf ex ⦃ res =>
+        VDispPostVE (L := L) arI AR MR on rc σ blk call don
+          (specDecV fp lbl.bv args ci sl (.Frame p sz rt dev true true asid va) ec buffer) s res ⦄ :=
+  J.frameOtherAnyDisp arI hct hlbl hm hu hg ht hd p rt asid va len buf sz dev true true blk call don fp sl ex args ci ec buffer on rc
+
 set_option maxHeartbeats 4000000 in
-/-- A large EPT-mapped frame can derive ordinary unmapped subframe caps. -/
-theorem VmEptState.frameDeriveDisp
+/-- Derive unmapped subframe caps using the selected parent and destination lookups. -/
+theorem VmEptState.frameDeriveAnyDisp
     (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
     {ct len buf pc p rt asid va : U64} {idx : List Bool} (hpc : Z.th pc = some (.cnode idx.length))
     (hct : sched.cur_thread st s = ok ct)
-    {sz : capability.FrameSize} {dev : Bool}
-    (hc : capAt (L.mem s) (cslotAddr (pc.bv, idx)) = ok (.Frame p sz rt dev true true asid va))
+    {sz : capability.FrameSize} {dev mp ep : Bool}
+    (hc : capAt (L.mem s) (cslotAddr (pc.bv, idx)) = ok (.Frame p sz rt dev mp ep asid va))
     (args : List U64) (hlen : len.val = args.length)
     (hargs : ∀ i : U64, ∀ v, args[i.val]? = some v → msg.syscall_arg st s ct buf i = ok v)
     (blk call don fp : Bool) (ex : Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
     (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : JVsExtra (L := L) Z s ex ec)
     (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
     syscall.decode_invocation st arI s a fl4_abi.label.X86PageDeriveSubframe len (cslotAddr (pc.bv, idx))
-      (.Frame p sz rt dev true true asid va) blk call don fp buf ex ⦃ res =>
+      (.Frame p sz rt dev mp ep asid va) blk call don fp buf ex ⦃ res =>
         VDispPostVE (L := L) arI AR MR on rc σ blk call don
           (specDecV fp fl4_abi.label.X86PageDeriveSubframe.bv (args.map UScalar.bv) ci (pc.bv, idx)
-            (.Frame p sz rt dev true true asid va) ec buffer) s res ⦄ := by
+            (.Frame p sz rt dev mp ep asid va) ec buffer) s res ⦄ := by
   let lbl := fl4_abi.label.X86PageDeriveSubframe
   have hn : lbl ≠ fl4_abi.label.X86PageMapEPT := by
     unfold lbl fl4_abi.label.X86PageDeriveSubframe fl4_abi.label.X86PageMapEPT
@@ -441,12 +456,13 @@ theorem VmEptState.frameDeriveDisp
   have hma : Fl4Spec.invocationType lbl.bv ≠ .archInvocationLabel .x64PageMap := by rw [hi]; intro h; cases h
   have hua : Fl4Spec.invocationType lbl.bv ≠ .archInvocationLabel .x64PageUnmap := by rw [hi]; intro h; cases h
   have hspec : specDecV fp lbl.bv (args.map UScalar.bv) ci (pc.bv, idx)
-        (.Frame p sz rt dev true true asid va) ec buffer =
+        (.Frame p sz rt dev mp ep asid va) ec buffer =
       Fl4Spec.NonDetE.liftME Fl4Spec.Fl4InvocationV.base
         (Fl4Spec.NonDetE.liftME Fl4Spec.Fl4Invocation.invokeArchObject
           (Fl4Spec.NonDetE.liftME Fl4Spec.Fl4ArchInvocation.deriveSubframe
             (Fl4Spec.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) (pc.bv, idx)
-              (.pageCap dev p.bv (vmRightsOf rt) .vmEptMap (frameSizeOf sz) (some (asid.bv, va.bv))) ec))) := by
+              (.pageCap dev p.bv (vmRightsOf rt) (if mp then (if ep then .vmEptMap else .vmVSpaceMap) else .vmNoMap)
+                (frameSizeOf sz) (if mp then some (asid.bv, va.bv) else none)) ec))) := by
     simp only [specDecV, absCap, Fl4Spec.fl4DecodeInvocationV, if_neg (pageMapEpt_label hn), hma, hua,
       and_false, ↓reduceIte, Fl4Spec.fl4DecodeInvocation, Fl4Spec.fl4ArchDecodeInvocation, if_pos (hl.dsr rfl)]
   change syscall.decode_invocation st arI s a lbl len _ _ blk call don fp buf ex ⦃ _ ⦄
@@ -527,6 +543,25 @@ theorem VmEptState.frameDeriveDisp
         rw [nd_bind_one hp]
         exact Set.mem_singleton _
       exact mem_liftE (ε := Unit) (x := ([], σ')) h
+
+/-- A large EPT-mapped frame can derive ordinary unmapped subframe caps. -/
+theorem VmEptState.frameDeriveDisp
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ) (hni : Entered σ)
+    {ct len buf pc p rt asid va : U64} {idx : List Bool} (hpc : Z.th pc = some (.cnode idx.length))
+    (hct : sched.cur_thread st s = ok ct)
+    {sz : capability.FrameSize} {dev : Bool}
+    (hc : capAt (L.mem s) (cslotAddr (pc.bv, idx)) = ok (.Frame p sz rt dev true true asid va))
+    (args : List U64) (hlen : len.val = args.length)
+    (hargs : ∀ i : U64, ∀ v, args[i.val]? = some v → msg.syscall_arg st s ct buf i = ok v)
+    (blk call don fp : Bool) (ex : Array obj.Slot 3#usize) (ci : Fl4Spec.CapRef)
+    (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (hex : JVsExtra (L := L) Z s ex ec)
+    (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
+    syscall.decode_invocation st arI s a fl4_abi.label.X86PageDeriveSubframe len (cslotAddr (pc.bv, idx))
+      (.Frame p sz rt dev true true asid va) blk call don fp buf ex ⦃ res =>
+        VDispPostVE (L := L) arI AR MR on rc σ blk call don
+          (specDecV fp fl4_abi.label.X86PageDeriveSubframe.bv (args.map UScalar.bv) ci (pc.bv, idx)
+            (.Frame p sz rt dev true true asid va) ec buffer) s res ⦄ :=
+  J.frameDeriveAnyDisp arI hni hpc hct hc args hlen hargs blk call don fp ex ci ec hex buffer on rc
 
 set_option maxHeartbeats 4000000 in
 /-- Clearing the hardware accessed bit preserves the VM/EPT relation. -/
@@ -749,17 +784,105 @@ theorem VmEptState.frameTacDisp [PlainStore st]
     exact (WP.spec_ok _).2 h
 
 set_option maxHeartbeats 4000000 in
-/-- GetAddress on an EPT-mapped frame replies with the frame's physical address. -/
-theorem VmEptState.frameGetAddrDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
-    {ct lbl p rt asid va len buf : U64} (hct : sched.cur_thread st s = ok ct) (hr : ZvCtRun σ ct)
-    (hlbl : FrameLabel lbl lbl.bv) (hg : lbl = fl4_abi.label.X86PageGetAddress)
-    (sz : capability.FrameSize) (dev blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
+/-- TestAndClearAccessed on a selected native frame walks the native ASID table. -/
+theorem VmEptState.frameTacNativeDisp [PlainStore st]
+    (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {ct len buf p rt asid va : U64} (hct : sched.cur_thread st s = ok ct) (hRun : ZvCtRun σ ct)
+    (sz : capability.FrameSize) (dev mp ep blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
+    (hsl : AbsSlot Z.th sl) (hc : capV (L.mem s) (cslotAddr sl) = .Frame p sz rt dev mp ep asid va)
+    (hnat : NativeCap (.Frame p sz rt dev mp ep asid va))
     (ex : Array obj.Slot 3#usize) (args : List Fl4Spec.Data) (ci : Fl4Spec.CapRef)
     (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
-    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Frame p sz rt dev true true asid va)
+    syscall.decode_invocation st arI s a fl4_abi.label.X86PageTestAndClearAccessed len (cslotAddr sl)
+      (.Frame p sz rt dev mp ep asid va) blk call don fp buf ex ⦃ res =>
+        VDispReplyVE (L := L) arI (AR := AR) on rc σ blk call don
+          (specDecV fp fl4_abi.label.X86PageTestAndClearAccessed.bv args ci sl
+            (.Frame p sz rt dev mp ep asid va) ec buffer) ct s res ⦄ := by
+  let lbl := fl4_abi.label.X86PageTestAndClearAccessed
+  have hn : lbl ≠ fl4_abi.label.X86PageMapEPT := by
+    unfold lbl fl4_abi.label.X86PageTestAndClearAccessed fl4_abi.label.X86PageMapEPT
+    decide
+  have hm : lbl ≠ fl4_abi.label.X86PageMap := by
+    unfold lbl fl4_abi.label.X86PageTestAndClearAccessed fl4_abi.label.X86PageMap
+    decide
+  have hu : lbl ≠ fl4_abi.label.X86PageUnmap := by
+    unfold lbl fl4_abi.label.X86PageTestAndClearAccessed fl4_abi.label.X86PageUnmap
+    decide
+  have hg : lbl ≠ fl4_abi.label.X86PageGetAddress := by
+    unfold lbl fl4_abi.label.X86PageTestAndClearAccessed fl4_abi.label.X86PageGetAddress
+    decide
+  have hd : lbl ≠ fl4_abi.label.X86PageDeriveSubframe := by
+    unfold lbl fl4_abi.label.X86PageTestAndClearAccessed fl4_abi.label.X86PageDeriveSubframe
+    decide
+  have hl := frame_label lbl hn
+  have hi : Fl4Spec.invocationType lbl.bv = .genInvocationLabel .invalidInvocation := by
+    rw [invocationType_eq, dataToNat_bv, show lbl.val = 58 by simp [lbl, fl4_abi.label.X86PageTestAndClearAccessed]]
+    rfl
+  have hma : Fl4Spec.invocationType lbl.bv ≠ .archInvocationLabel .x64PageMap := by rw [hi]; intro h; cases h
+  have hua : Fl4Spec.invocationType lbl.bv ≠ .archInvocationLabel .x64PageUnmap := by rw [hi]; intro h; cases h
+  let f : vspace.FrameCap := ⟨p, sz, rt, dev, mp, ep, asid, va⟩
+  let dec := Fl4Spec.NonDetE.liftME Fl4Spec.Fl4InvocationV.base
+    (Fl4Spec.NonDetE.liftME Fl4Spec.Fl4Invocation.invokeArchObject
+      (Fl4Spec.NonDetE.liftME Fl4Spec.Fl4ArchInvocation.testAndClearAccessed
+        (Fl4Spec.decodeTestAndClearAccessed (Z := Unit) (frameACapG f))))
+  have hspec : specDecV fp lbl.bv args ci sl (.Frame p sz rt dev mp ep asid va) ec buffer = dec := by
+    cases mp <;> cases ep <;> first
+      | exact (hnat ⟨rfl, rfl⟩).elim
+      | simp only [specDecV, absCap, Fl4Spec.fl4DecodeInvocationV, if_neg (pageMapEpt_label hn), hma, hua,
+          and_false, false_and, ↓reduceIte, Fl4Spec.fl4DecodeInvocation, Fl4Spec.fl4ArchDecodeInvocation,
+          if_neg (fun h => hd (hl.ds h)), if_pos (hl.tacr rfl)]
+        rfl
+  change syscall.decode_invocation st arI s a lbl len _ _ blk call don fp buf ex ⦃ _ ⦄
+  rw [hspec]
+  unfold syscall.decode_invocation
+  rw [hct]
+  simp only [bind_ok]
+  unfold vspace.decode
+  rw [hct]
+  simp only [bind_ok, vspace.decode_frame, vspace.as_frame, hm, hu, hg, hd, hn, if_pos (show lbl = fl4_abi.label.X86PageTestAndClearAccessed from rfl), ↓reduceIte]
+  have B := J.1.1
+  obtain ⟨hcur, x, hk⟩ := B.curEq hct
+  obtain ⟨σ1, hst, -⟩ := setThreadState_eq σ ct.bv x hk .restart
+  have hv := (B.vsc (cslotAddr sl) hsl.isSlot).okTab
+    (show TabIn Z.L3 Z.L2 Z.L1 (capV (L.mem s) (cslotAddr sl)) from by rw [hc]; trivial)
+  rw [hc] at hv
+  have huv : mp = true → UserV va := hv.2.2
+  refine WP.spec_bind (tac_gen_leaf (L := L) s σ B.xtop.fin.2.1 B.xtop.fin.2.2.1 B.xtop.fin.1.2.pt
+    B.xtop.fin.2.2.2.1 ct hct f huv call
+    (fun r => VDispReplyVE (L := L) arI (AR := AR) on rc σ blk call don dec ct s (r.1, r.2, a))
+    (fun e e' he hD => Or.inl ⟨e, rfl, rfl, ⟨e', run_liftME_err (run_liftME_err (run_liftME_err hD)), he⟩,
+      J.any arI⟩) ?_) ?_
+  · intro b hb hal slot hD v hv
+    refine WP.spec_mono (J.clearAccessedReply arI hb hal hct hRun call v) ?_
+    rintro s2 ⟨hne, htail⟩
+    have hst' : Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) := by
+      rw [hcur]
+      exact hst
+    have hsel : ([v.bv], σ1) ∈ (Fl4Spec.performTestAndClearAccessed (Z := Unit) slot σ1).1 := by
+      simp only [Fl4Spec.performTestAndClearAccessed, Fl4Spec.NonDet.select, Set.mem_setOf_eq,
+        Set.mem_insert_iff, Set.mem_singleton_iff, and_true]
+      rcases hv with rfl | rfl
+      · right
+        rfl
+      · left
+        rfl
+    exact Or.inr ⟨rfl, hne, _, DecOut.of_eq (run_liftME_ok (run_liftME_ok (run_liftME_ok hD))), σ1, hst',
+      [v.bv], σ1, mem_liftE (ε := Unit) (x := ([v.bv], σ1)) hsel, htail σ1 hst'⟩
+  · rintro ⟨r, s2⟩ h
+    exact (WP.spec_ok _).2 h
+
+set_option maxHeartbeats 4000000 in
+/-- GetAddress replies with the selected frame's physical address. -/
+theorem VmEptState.frameGetAddrAnyDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {ct lbl p rt asid va len buf : U64} (hct : sched.cur_thread st s = ok ct) (hr : ZvCtRun σ ct)
+    (hlbl : FrameLabel lbl lbl.bv) (hg : lbl = fl4_abi.label.X86PageGetAddress)
+    (sz : capability.FrameSize) (dev mp ep blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
+    (ex : Array obj.Slot 3#usize) (args : List Fl4Spec.Data) (ci : Fl4Spec.CapRef)
+    (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
+    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Frame p sz rt dev mp ep asid va)
       blk call don fp buf ex ⦃ res =>
         VDispReplyVE (L := L) arI (AR := AR) on rc σ blk call don
-          (specDecV fp lbl.bv args ci sl (.Frame p sz rt dev true true asid va) ec buffer) ct s res ⦄ := by
+          (specDecV fp lbl.bv args ci sl (.Frame p sz rt dev mp ep asid va) ec buffer) ct s res ⦄ := by
   subst lbl
   have hmap : fl4_abi.label.X86PageGetAddress ≠ fl4_abi.label.X86PageMap := by
     unfold fl4_abi.label.X86PageGetAddress fl4_abi.label.X86PageMap
@@ -775,15 +898,16 @@ theorem VmEptState.frameGetAddrDisp (J : VmEptState (L := L) arI V X XL AR Z H C
     decide
   have hl := hlbl.ga rfl
   have hdec : DecOut
-      (specDecV fp fl4_abi.label.X86PageGetAddress.bv args ci sl (.Frame p sz rt dev true true asid va) ec buffer) σ
+      (specDecV fp fl4_abi.label.X86PageGetAddress.bv args ci sl (.Frame p sz rt dev mp ep asid va) ec buffer) σ
       (.base (.invokeArchObject (.spec (.invokePage (.pageGetAddr p.bv))))) := by
     apply DecOut.of_eq
     simp only [specDecV, absCap, Fl4Spec.fl4DecodeInvocationV, if_neg (pageMapEpt_label hlbl.native), hl,
-      Fl4Spec.InvocationLabel.archInvocationLabel.injEq, reduceCtorEq,
+      Fl4Spec.InvocationLabel.archInvocationLabel.injEq, reduceCtorEq, and_false, false_and,
       ↓reduceIte, Fl4Spec.fl4DecodeInvocation, Fl4Spec.fl4ArchDecodeInvocation,
       if_neg (fun h => hds (hlbl.ds h)), if_neg (fun h => htac (hlbl.tac h))]
     exact run_liftME_ok (run_liftME_ok (run_liftME_ok
-      (decodeGetAddr_eq hl args sl dev p.bv (vmRightsOf rt) .vmEptMap (frameSizeOf sz) (some (asid.bv, va.bv)) ec σ)))
+      (decodeGetAddr_eq hl args sl dev p.bv (vmRightsOf rt) (if mp then (if ep then .vmEptMap else .vmVSpaceMap) else .vmNoMap) (frameSizeOf sz)
+        (if mp then some (asid.bv, va.bv) else none) ec σ)))
   obtain ⟨hcur, -, -⟩ := J.1.1.curEq hct
   obtain ⟨htcb, x, hk⟩ := J.1.1.xtop.curTcb hcur
   have ht := J.1.1.thT ct htcb
@@ -809,6 +933,19 @@ theorem VmEptState.frameGetAddrDisp (J : VmEptState (L := L) arI V X XL AR Z H C
     exact ⟨((), σ2), by rw [hz]; exact Set.mem_singleton _, B2.xtop.relTop,
       (J1.ofNat (V' := Z.vs) B2 F2).any arI⟩
 
+/-- GetAddress on an EPT-mapped frame replies with the frame's physical address. -/
+theorem VmEptState.frameGetAddrDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac Lst D s a σ)
+    {ct lbl p rt asid va len buf : U64} (hct : sched.cur_thread st s = ok ct) (hr : ZvCtRun σ ct)
+    (hlbl : FrameLabel lbl lbl.bv) (hg : lbl = fl4_abi.label.X86PageGetAddress)
+    (sz : capability.FrameSize) (dev blk call don fp : Bool) (sl : Fl4Spec.CslotPtr)
+    (ex : Array obj.Slot 3#usize) (args : List Fl4Spec.Data) (ci : Fl4Spec.CapRef)
+    (ec : List (Fl4Spec.Cap × Fl4Spec.CslotPtr)) (buffer : Option Fl4Spec.ObjRef) (on rc : Fl4Spec.ObjRef → Bool) :
+    syscall.decode_invocation st arI s a lbl len (cslotAddr sl) (.Frame p sz rt dev true true asid va)
+      blk call don fp buf ex ⦃ res =>
+        VDispReplyVE (L := L) arI (AR := AR) on rc σ blk call don
+          (specDecV fp lbl.bv args ci sl (.Frame p sz rt dev true true asid va) ec buffer) ct s res ⦄ :=
+  J.frameGetAddrAnyDisp arI hct hr hlbl hg sz dev true true blk call don fp sl ex args ci ec buffer on rc
+
 end
 
 section
@@ -818,6 +955,27 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} (a
   {AR : A → Fl4Spec.Cr3 → Prop} {MR : A → Fl4Spec.MachineState → Prop}
 variable {V X : Set U64} {XL : U64 → Nat} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
   {Lst : U64 → List U64} {D : Set U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+
+/-- A two-level `liftME` outcome is the image of an inner outcome. -/
+theorem DecOut.liftME2_inv {α β γ : Type} {f : β → γ} {g : α → β} {m : Fl4Spec.SEMonad Unit α}
+    {σ : Fl4Spec.State Unit} {inv : γ}
+    (h : DecOut (Fl4Spec.NonDetE.liftME f (Fl4Spec.NonDetE.liftME g m)) σ inv) : ∃ j, inv = f (g j) := by
+  unfold DecOut Fl4Spec.NonDetE.liftME at h
+  rw [ExceptT.run_bind] at h
+  obtain ⟨⟨⟨r, σ'⟩, hr, hm⟩, -⟩ := h
+  cases r with
+  | error e => exact absurd (Set.mem_singleton_iff.1 hm) (by simp)
+  | ok k =>
+    have e1 := Set.mem_singleton_iff.1 hm
+    simp only [Prod.mk.injEq, Except.ok.injEq] at e1
+    rw [ExceptT.run_bind] at hr
+    obtain ⟨⟨r', σ''⟩, -, hm'⟩ := hr
+    cases r' with
+    | error e => exact absurd (Set.mem_singleton_iff.1 hm') (by simp)
+    | ok j =>
+      have e2 := Set.mem_singleton_iff.1 hm'
+      simp only [Prod.mk.injEq, Except.ok.injEq] at e2
+      exact ⟨j, by rw [e1.1, e2.1]⟩
 
 private theorem noPortPreemption (blk call don : Bool) (i : Fl4Spec.Fl4ArchInvocation) (σ : Fl4Spec.State Unit)
     (y : Except Unit (List Fl4Spec.Data) × Fl4Spec.State Unit)
@@ -915,19 +1073,28 @@ theorem VmEptState.ioPortDisp (J : VmEptState (L := L) arI V X XL AR Z H Cs Ac L
       exact ⟨rr, σy, hY, w, hw, hR, (J.ofNat (V' := Z.vs) B' F').any arI⟩)
   have archOut {inv : Fl4Spec.Fl4Invocation} (h : DecOut m σ inv) :
       ∃ i, inv = .invokeArchObject i := DecOut.liftME_inv h
+  -- the I/O-port decoder yields a `spec` arch invocation, which the VM perform does not substitute
+  have hbase {i : Fl4Spec.Fl4ArchInvocation} (h : DecOut m σ (.invokeArchObject i)) :
+      Fl4Spec.fl4PerformInvocationVF (Z := Unit) on rc blk call don (.base (.invokeArchObject i)) =
+        Fl4Spec.fl4PerformInvocation blk call don (.invokeArchObject i) := by
+    refine VirtF13.fl4PerformInvocationVF_base on rc blk call don _ ?_
+    obtain ⟨j, hj⟩ := DecOut.liftME2_inv (f := Fl4Spec.Fl4Invocation.invokeArchObject)
+      (g := Fl4Spec.Fl4ArchInvocation.spec) h
+    cases hj
+    exact id
   rcases hD with hD | hD
   · refine WP.spec_mono hD ?_
     rintro res (⟨e, hr, hs, ⟨e', hde, he⟩, hQ⟩ | ⟨inv, hde, σ1, hs, y, hy, ⟨_, _, hret, -⟩, hQ⟩)
     · exact Or.inl (Or.inl ⟨e, hr, hs, ⟨e', run_liftME_err hde, he⟩, hQ⟩)
     · obtain ⟨i, rfl⟩ := archOut hde
       rcases hret with ⟨hr, hy1⟩ | ⟨_, hy1⟩
-      · exact Or.inl (Or.inr ⟨_, hde.liftME, σ1, hs, y, hy, Or.inl ⟨hr, hy1, hQ⟩⟩)
+      · exact Or.inl (Or.inr ⟨_, hde.liftME, σ1, hs, y, by rw [hbase hde]; exact hy, Or.inl ⟨hr, hy1, hQ⟩⟩)
       · exact (noPortPreemption blk call don i σ1 y hy hy1).elim
   · refine WP.spec_mono hD ?_
     rintro res (⟨e, hr, hs, ⟨e', hde, he⟩, hQ⟩ | ⟨hr, hn, inv, hde, σ1, hs, rr, σy, hy, z, hz, ht, hQ⟩)
     · exact Or.inr (Or.inl ⟨e, hr, hs, ⟨e', run_liftME_err hde, he⟩, hQ⟩)
     · obtain ⟨i, rfl⟩ := archOut hde
-      exact Or.inr (Or.inr ⟨hr, hn, _, hde.liftME, σ1, hs, rr, σy, hy, z, hz, ht, hQ⟩)
+      exact Or.inr (Or.inr ⟨hr, hn, _, hde.liftME, σ1, hs, rr, σy, by rw [hbase hde]; exact hy, z, hz, ht, hQ⟩)
 
 end
 

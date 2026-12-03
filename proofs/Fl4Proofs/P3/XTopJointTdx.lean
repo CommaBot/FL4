@@ -245,54 +245,39 @@ theorem tdxTail_jat [Fl4Proofs.P1.PlainStore st] (hAM : ARMask arI AR) {s : S} {
   exact hRep Z' H Cs Ac' Lst' D' s1 a1 σ1 rfl J' ct _ call v hcurY.symm hkY rfl s3 w heq hw hXT
 
 set_option maxHeartbeats 16000000 in
-/-- **The TDX control cap at `JAt`, every label** (module docstring). -/
-theorem decode_invocation_tdxJ [Fl4Proofs.P1.PlainStore st] (s : S) (ar : A) (σ : Fl4Spec.State Unit)
-    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z] (hni : Entered σ)
-    (hARI : ARIface arI AR) (hT : P0.ArchTotal arI) (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s))
+/-- Decode the three TDCALLs, using the supplied relation on the two outcomes. -/
+theorem decodeTdxOfTail [P1.PlainStore st] (s : S) (ar : A) (σ : Fl4Spec.State Unit)
+    (X : S → A → Fl4Spec.State Unit → Prop) (hX : X s ar σ)
+    (htdx : TdxRel arI σ) (hT : P0.ArchTotal arI) {th : TypedHeap}
     (lbl length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
     (hlen : length.val = args.length)
     (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr))
-    (hex : ExtraRel Z.th (L.mem s) (exAt extra 0) (excaps.map Prod.fst))
+    (hex : ExtraRel th (L.mem s) (exAt extra 0) (excaps.map Prod.fst))
     (slot : U64) (blk call don fp : Bool) (ci : Fl4Spec.CapRef) (sl : Fl4Spec.CslotPtr)
-    (buffer : Option Fl4Spec.ObjRef) :
-    XCap (L := L) arI (JAt (L := L) arI AR) s ar σ lbl length slot .TdxControl blk call don fp buf extra lbl.bv
-      (args.map UScalar.bv) ci sl excaps buffer ct := by
-  have hJ0 : JAt (L := L) arI AR s ar σ := ⟨Z, H, Cs, Ac, Lst, D, J, inferInstance⟩
-  obtain ⟨hcur, -⟩ := J.curEq hct
-  have hC := J.curRun.run hni
-  obtain ⟨htcb, x, hk⟩ := J.xtop.curTcb hcur
-  have hst : Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ =
-      ({((), Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv)}, False) :=
-    Notif.setThreadState_eq .restart hk
-  -- the errors: the spec decode's one outcome
-  have herr : ∀ (e : error.Exc) (e' : Fl4Spec.SyscallError), ErrRel e e' →
-      (Fl4Spec.decodeTdxInvocation (Z := Unit) lbl.bv (args.map UScalar.bv) excaps).run σ =
-        ({(.error e', σ)}, False) →
-      TopPostRMX (L := L) (JAt (L := L) arI AR) σ blk call don
-        (specDec fp lbl.bv (args.map UScalar.bv) ci sl .TdxControl excaps buffer) ct s (.Err e, s, ar) :=
-    fun e e' hE hd => Or.inl ⟨e, rfl, rfl, ⟨e', run_liftME_err (run_liftME_err hd), hE⟩, hJ0⟩
-  -- a success: the TDCALL's tail
-  have hsucc : ∀ (inv : Fl4Spec.Fl4TdxInvocation) (v : U64) (a1 : A), TdxArchStep arI ar a1 →
+    (buffer : Option Fl4Spec.ObjRef)
+    (hTail : ∀ (inv : Fl4Spec.Fl4TdxInvocation) (v : U64) (a1 : A), TdxArchStep arI ar a1 →
       (Fl4Spec.decodeTdxInvocation (Z := Unit) lbl.bv (args.map UScalar.bv) excaps).run σ =
         ({(.ok inv, σ)}, False) →
       (do
         let s2 ← sched.set_thread_state st s ct sched.TS_RESTART
         let s3 ← vspace.reply1 st s2 ct call v
         ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1)) ⦃ res =>
-        TopPostRMX (L := L) (JAt (L := L) arI AR) σ blk call don
-          (specDec fp lbl.bv (args.map UScalar.bv) ci sl .TdxControl excaps buffer) ct s res ⦄ := by
-    intro inv v a1 hop hd
-    refine WP.spec_mono (tdxTail_jat arI hARI.toMask J hZB hC hcur call v a1 hop inv) ?_
-    rintro res ⟨hres, hne, hall⟩
-    obtain ⟨rr, σy, hy, z, hz, hRT, hXT⟩ := hall _ hst
-    exact Or.inr ⟨hres, hne, .invokeArchObject (.tdx inv), DecOut.of_eq (run_liftME_ok (run_liftME_ok hd)), _,
-      by rw [hcur]; exact hst, rr, σy, hy, z, hz, hRT, hXT⟩
-  refine Or.inr ?_
+        TopPostRMX (L := L) X σ blk call don
+          (specDec fp lbl.bv (args.map UScalar.bv) ci sl .TdxControl excaps buffer) ct s res ⦄) :
+    DecOKRMX (L := L) arI X s ar σ lbl length slot .TdxControl blk call don fp buf extra lbl.bv
+      (args.map UScalar.bv) ci sl excaps buffer ct := by
+  have herr : ∀ (e : error.Exc) (e' : Fl4Spec.SyscallError), ErrRel e e' →
+      (Fl4Spec.decodeTdxInvocation (Z := Unit) lbl.bv (args.map UScalar.bv) excaps).run σ =
+        ({(.error e', σ)}, False) →
+      TopPostRMX (L := L) X σ blk call don
+        (specDec fp lbl.bv (args.map UScalar.bv) ci sl .TdxControl excaps buffer) ct s (.Err e, s, ar) :=
+    fun e e' hE hd => Or.inl ⟨e, rfl, rfl, ⟨e', run_liftME_err (run_liftME_err hd), hE⟩, hX⟩
+  have hsucc := hTail
   unfold DecOKRMX syscall.decode_invocation
   rw [hct]; simp only [bind_ok]
   unfold tdx.decode
-  rw [J.kern.tdx.1 ar]; simp only [bind_ok]
+  rw [htdx.1 ar]; simp only [bind_ok]
   by_cases hact : σ.archState.x64Plat.tdxActive = true
   swap
   · rw [if_neg hact]; simp only [error.illegal, bind_ok, WP.spec_ok]
@@ -438,7 +423,7 @@ theorem decode_invocation_tdxJ [Fl4Proofs.P1.PlainStore st] (s : S) (ar : A) (σ
     · rw [hlenB] at h; exact h1 (by scalar_tac)
     · cases h
   have hfr : (Fl4Spec.the (e0 :: es)[0]?).1 = absCap c0 := by rw [hca0.2, ← he0] <;> rfl
-  rcases quote_frame_cases arI J.kern.tdx.2 ar c0 with ⟨hn, hsn⟩ | ⟨p, n, hp, hsp, hdm⟩
+  rcases quote_frame_cases arI htdx.2 ar c0 with ⟨hn, hsn⟩ | ⟨p, n, hp, hsp, hdm⟩
   · rw [hn]; simp only [bind_ok, error.invalid_cap, WP.spec_ok]
     refine herr _ (.invalidCapability 1) (Or.inr ⟨1#u64, rfl, rfl⟩) ?_
     unfold Fl4Spec.decodeTdxInvocation; rw [tdx_dec_gets]
@@ -478,6 +463,37 @@ theorem decode_invocation_tdxJ [Fl4Proofs.P1.PlainStore st] (s : S) (ar : A) (σ
     refine herr _ (.invalidArgument 0) (Or.inl (by simp [SysErrRel])) ?_
     rw [hsq, tdx_unlessE_neg hl]
     exact Sched.run_throw_bind _ _ _
+
+
+set_option maxHeartbeats 16000000 in
+/-- **The TDX control cap at `JAt`, every label** (module docstring). -/
+theorem decode_invocation_tdxJ [Fl4Proofs.P1.PlainStore st] (s : S) (ar : A) (σ : Fl4Spec.State Unit)
+    (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s ar σ) [VxE Z] (hni : Entered σ)
+    (hARI : ARIface arI AR) (hT : P0.ArchTotal arI) (hZB : ZNoBlk Z.th (L.mem s) (L.ksb s))
+    (lbl length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (excaps : List (Fl4Spec.Cap × Fl4Spec.CslotPtr))
+    (hex : ExtraRel Z.th (L.mem s) (exAt extra 0) (excaps.map Prod.fst))
+    (slot : U64) (blk call don fp : Bool) (ci : Fl4Spec.CapRef) (sl : Fl4Spec.CslotPtr)
+    (buffer : Option Fl4Spec.ObjRef) :
+    XCap (L := L) arI (JAt (L := L) arI AR) s ar σ lbl length slot .TdxControl blk call don fp buf extra lbl.bv
+      (args.map UScalar.bv) ci sl excaps buffer ct := by
+  have hJ0 : JAt (L := L) arI AR s ar σ := ⟨Z, H, Cs, Ac, Lst, D, J, inferInstance⟩
+  obtain ⟨hcur, -⟩ := J.curEq hct
+  have hC := J.curRun.run hni
+  obtain ⟨htcb, x, hk⟩ := J.xtop.curTcb hcur
+  have hst : Fl4Spec.setThreadState (Z := Unit) ct.bv .restart σ =
+      ({((), Notif.stsAct (Notif.updK σ ct.bv (.tcb { x with tcbState := .restart })) ct.bv)}, False) :=
+    Notif.setThreadState_eq .restart hk
+  refine Or.inr (decodeTdxOfTail arI s ar σ (JAt (L := L) arI AR) hJ0 J.kern.tdx hT lbl length buf ct hct
+    args hlen hargs extra excaps hex slot blk call don fp ci sl buffer ?_)
+  intro inv v a1 hop hd
+  refine WP.spec_mono (tdxTail_jat arI hARI.toMask J hZB hC hcur call v a1 hop inv) ?_
+  rintro res ⟨hres, hne, hall⟩
+  obtain ⟨rr, σy, hy, z, hz, hRT, hXT⟩ := hall _ hst
+  exact Or.inr ⟨hres, hne, .invokeArchObject (.tdx inv), DecOut.of_eq (run_liftME_ok (run_liftME_ok hd)), _,
+    by rw [hcur]; exact hst, rr, σy, hy, z, hz, hRT, hXT⟩
 
 end
 

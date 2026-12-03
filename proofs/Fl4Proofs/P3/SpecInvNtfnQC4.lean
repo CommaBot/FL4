@@ -153,7 +153,7 @@ macro_rules | `(tactic| ct_leaf) => `(tactic| with_reducible exact ct_performTes
 
 /-- fb-spec-2: one `X86PML4FrameBatch` entry (no recursion). -/
 theorem ct_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : CTKE cq (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; ct_auto
+  unfold fbEntry fbEntryWith fbDeferDelete; ct_auto
 
 /-- fb-spec-2: the batch (`Fl4Proofs.P3.SInv.ik_performFrameBatch`). -/
 theorem ct_performFrameBatch (b : Fl4FrameBatchInvocation) : CTK cq (performFrameBatch (Z := Unit) b) :=

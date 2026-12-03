@@ -8,7 +8,8 @@ ev` (`Ext/VirtKernel`) with every VMEnter completion as FL4 main
 `vmEnterF` for `SysVMEnter`, `vcpuDetachF` in finalisation (VCPU caps,
 final thread caps) and SetTCB (`associateVcpuTcbF`), and `sendSignalVF`
 in every signal (interrupts, the notification invocation, the TCB
-timers). `remoteCur t` (FL4 `node_get(cpu, CUR_THREAD) == t` for `t`'s
+timers). FrameBatch uses the same VM-aware frame deletion as
+`fl4CallKernelV`. `remoteCur t` (FL4 `node_get(cpu, CUR_THREAD) == t` for `t`'s
 core `cpu`) is, like `onCore`, a per-core fact the uniprocessor spec does
 not have, fixed for the entry.
 
@@ -150,6 +151,10 @@ def capDeleteVF (slot : CslotPtr) : PMonad Z Unit := do
   let _ ← recDelVF (.cTEDeleteCall slot true)
   NonDetE.returnOk ()
 
+/-- FrameBatch DELETE finalises frames through the VM-aware cap delete. -/
+def performFrameBatchVF (b : Fl4FrameBatchInvocation) : SMonad Z (List Data) :=
+  performFrameBatchWith capDeleteVF b
+
 /-- `capRevokeFV` (`Ext/VirtFinalise`) with FL4's VMEnter report (`Ext/VirtReport`). Its docstring: l4v `cap_revoke`'s equation (`capRevokeF`) with `capDeleteV`. -/
 def capRevokeFVF (capRevoke : CslotPtr → PMonad Z Unit) (slot : CslotPtr) : PMonad Z Unit := do
   let cap ← withoutPreemption <| getCap slot
@@ -286,6 +291,8 @@ def fl4PerformInvocationVF (onCore remoteCur : ObjRef → Bool) : Bool → Bool 
   | _, _, _, .base (.invokeCNode i) => do
     invokeCnodeVF i
     NonDetE.returnOk []
+  | _, _, _, .base (.invokeArchObject (.frameBatch i)) =>
+    NonDetE.liftE <| performFrameBatchVF i
   | block, call, canDonate, .base i => fl4PerformInvocation block call canDonate i
   | _, _, _, .vcpu i => NonDetE.liftE <| performVcpuInvocationF i
   | _, _, _, .ept i => NonDetE.liftE (do

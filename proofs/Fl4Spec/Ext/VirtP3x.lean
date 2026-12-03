@@ -22,8 +22,8 @@ every ported operation's preservation of `NoVirtObjects`) is VIRT-PLAN.md
    the two unknown labels; the ported retype even creates the VT-x
    objects). These are the exact exceptions of P3x (VIRT-PLAN.md §10).
 2. **Perform** (`fl4PerformInvocationV_base`, proved): every ported
-   invocation but the four substituted ones (untyped, notification send,
-   TCB, CNode) is performed by the ported code.
+   invocation outside the substituted routes (untyped, notification send,
+   TCB, CNode, and FrameBatch) uses the native performer.
 3. **Hooks** (proved): `finaliseCapV` is `finaliseCap` on every cap but the
    hooked ones (`finaliseCapV_eq`); on a state without virtualization
    objects `vcpuDetach` and a thread cap's hook do nothing
@@ -135,6 +135,7 @@ def PerformSubst : Fl4Invocation → Prop
   | .invokeNotification _ _ => True
   | .invokeTCB _ => True
   | .invokeCNode _ => True
+  | .invokeArchObject (.frameBatch _) => True
   | _ => False
 
 /-- **P3x, perform** (module docstring, 2). -/
@@ -147,6 +148,8 @@ theorem fl4PerformInvocationV_base (onCore : ObjRef → Bool) (block call canDon
   | invokeNotification _ _ => exact absurd trivial h
   | invokeTCB _ => exact absurd trivial h
   | invokeCNode _ => exact absurd trivial h
+  | invokeArchObject i =>
+    cases i <;> first | exact absurd trivial h | rfl
   | _ => rfl
 
 /-- The caps `finaliseCapV` hooks. -/

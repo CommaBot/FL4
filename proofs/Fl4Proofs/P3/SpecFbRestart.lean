@@ -77,18 +77,19 @@ theorem fbs_stsAct_sa (s : State Unit) (t : ObjRef) : (Notif.stsAct s t).schedul
     else s.schedulerAction := by
   unfold Notif.stsAct; split_ifs <;> rfl
 
-/-- **The batch after `Restart`.** -/
-theorem performFrameBatch_restart (b : Fl4FrameBatchInvocation) {σ τ : State Unit} {ct : ObjRef} {x : Tcb}
-    (hk : σ.kheap ct = some (.tcb x)) {r : List Data} (hx : (r, τ) ∈ (performFrameBatch (Z := Unit) b σ).1) :
+/-- Replay an outcome after Restart when the operation preserves the
+scheduler's view and commutes with changes to the caller and action. -/
+theorem frameBatch_restart_of {m : SMonad Unit (List Data)} {σ τ : State Unit} {ct : ObjRef} {x : Tcb}
+    (hk : σ.kheap ct = some (.tcb x)) {r : List Data} (hx : (r, τ) ∈ (m σ).1)
+    (hcm : CM ct m) (hsv : ∀ q, SVK.sv (τ.kheap q) = SVK.sv (σ.kheap q))
+    (hF : fbsF τ = fbsF σ) :
     ∃ y, τ.kheap ct = some (.tcb y) ∧ y.tcbSchedContext = x.tcbSchedContext ∧
       (r, Notif.stsAct (Notif.updK τ ct (.tcb { y with tcbState := .restart })) ct) ∈
-        (performFrameBatch (Z := Unit) b (Notif.stsAct (Notif.updK σ ct (.tcb { x with tcbState := .restart })) ct)).1 := by
-  have hsv := SInvR.A13b.svfb_performFrameBatch b σ _ hx
-  have hF := fbsF_performFrameBatch b σ _ hx
+        (m (Notif.stsAct (Notif.updK σ ct (.tcb { x with tcbState := .restart })) ct)).1 := by
   simp only [fbsF, Prod.mk.injEq] at hF
   obtain ⟨hF1, hF2, hF3⟩ := hF
   have h1 : SVK.sv (τ.kheap ct) = (1, x.tcbSchedContext, [], 0, none, 0) := by
-    rw [hsv.1 ct, hk]; rfl
+    rw [hsv ct, hk]; rfl
   obtain ⟨y, hy, hysc⟩ := SVK.sv_tcb h1
   refine ⟨y, hy, hysc, ?_⟩
   rw [stsAct_updK_fbsM hk, stsAct_updK_fbsM hy]
@@ -100,7 +101,7 @@ theorem performFrameBatch_restart (b : Fl4FrameBatchInvocation) {σ τ : State U
         (by simp [Notif.updK]) (by simp [Notif.updK]) rfl hysc (fun q => ?_) hF3
       by_cases hq : q = ct
       · subst hq; simp [Notif.updK, SVK.sv, hysc]
-      · simp only [Notif.updK, Function.update_of_ne hq]; exact hsv.1 q
+      · simp only [Notif.updK, Function.update_of_ne hq]; exact hsv q
     have c1 : (Notif.updK τ ct (.tcb { y with tcbState := .restart })).curThread = σ.curThread := hF2
     have c2 : (Notif.updK σ ct (.tcb { x with tcbState := .restart })).curThread = σ.curThread := rfl
     have c3 : (Notif.updK τ ct (.tcb { y with tcbState := .restart })).schedulerAction = σ.schedulerAction := hF1
@@ -108,7 +109,16 @@ theorem performFrameBatch_restart (b : Fl4FrameBatchInvocation) {σ τ : State U
     rw [fbs_stsAct_sa, fbs_stsAct_sa]
     simp only [hsch, c1, c2, c3, c4]
   rw [hsa]
-  exact performFrameBatch_fbsM ct b σ .restart _ (r, τ) hx
+  exact hcm .restart _ σ (r, τ) hx
+
+/-- **The batch after `Restart`.** -/
+theorem performFrameBatch_restart (b : Fl4FrameBatchInvocation) {σ τ : State Unit} {ct : ObjRef} {x : Tcb}
+    (hk : σ.kheap ct = some (.tcb x)) {r : List Data} (hx : (r, τ) ∈ (performFrameBatch (Z := Unit) b σ).1) :
+    ∃ y, τ.kheap ct = some (.tcb y) ∧ y.tcbSchedContext = x.tcbSchedContext ∧
+      (r, Notif.stsAct (Notif.updK τ ct (.tcb { y with tcbState := .restart })) ct) ∈
+        (performFrameBatch (Z := Unit) b (Notif.stsAct (Notif.updK σ ct (.tcb { x with tcbState := .restart })) ct)).1 :=
+  frameBatch_restart_of hk hx (fun ts sa s y h => performFrameBatch_fbsM ct b s ts sa y h)
+    (SInvR.A13b.svfb_performFrameBatch b σ _ hx).1 (fbsF_performFrameBatch b σ _ hx)
 
 end
 

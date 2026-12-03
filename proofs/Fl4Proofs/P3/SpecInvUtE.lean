@@ -151,7 +151,7 @@ theorem vk_capInsert {ε β : Type} {w : UView} {c : Cap} {src dest : CslotPtr} 
 `okv_decodeCnode`'s copy), the rest by the generated frames. -/
 theorem ui_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) :
     IKE UtInv' (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry
+  unfold fbEntry fbEntryWith fbDeferDelete
   split
   · refine ike_of_vk fun v hw => ?_
     refine vk_bind_uk (Q := fun _ => True) hw (fun _ => by uk_auto) (okv_triv fun _ => trivial) fun dest _ => ?_

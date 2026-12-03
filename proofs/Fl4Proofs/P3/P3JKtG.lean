@@ -1151,12 +1151,12 @@ theorem kqe_fbCode {α : Type} {m : SEMonad Unit α} (h : KQE m) : KQE (fbCode (
 macro_rules | `(tactic| kq_leaf) => `(tactic| with_reducible refine kqe_fbCode ?_)
 
 theorem kqe_fbDelete (sl : CslotPtr) : KQE (fbDelete (Z := Unit) sl) := by
-  unfold fbDelete; exact dke_handleE (kq_capDelete sl) fun _ => dke_throw _
+  unfold fbDelete fbDeleteWith; exact dke_handleE (kq_capDelete sl) fun _ => dke_throw _
 macro_rules | `(tactic| kq_leaf) => `(tactic| with_reducible exact kqe_fbDelete _)
 
 /-- fb3: one `X86PML4FrameBatch` entry. -/
 theorem kq_fbEntry (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) : KQE (fbEntry (Z := Unit) b w) := by
-  unfold fbEntry; kq_auto0
+  unfold fbEntry fbEntryWith fbDeferDelete; kq_auto0
 
 /-- fb3: the batch (SpecInvFbD's `fk_performFrameBatch`). -/
 theorem kq_performFrameBatch (b : Fl4FrameBatchInvocation) : KQ (performFrameBatch (Z := Unit) b) :=

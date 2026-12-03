@@ -189,6 +189,55 @@ def IoCPost (th : TypedHeap) (kb : U64) (σ : Fl4Spec.State Unit) (m : Fl4Spec.S
         IoPortsAlloc (L.mem s') kb G' ∧ MdbOKV kb (L.mem s') G' ∧ (DomPlaced (L := L) th s → DK4 (L := L) s s') ∧
         (CurRun σ → Steps (L := L) arI th s ar σ s' a' σ')
 
+
+/-- The actual restart, port bitmap update, and fresh capability insertion
+of a successful IOPortControl invocation. -/
+def IoIssueAt (th : TypedHeap) (G : MdbGhost) (s : S) (a : A) (σ : Fl4Spec.State Unit)
+    (s' : S) (a' : A) (σ' : Fl4Spec.State Unit) (G' : MdbGhost) : Prop :=
+  a' = a ∧ ∃ (ct : U64) (s1 : S) (σ1 : Fl4Spec.State Unit) (low high : U64) (s2 : S)
+    (ps pd : U64) (rs rd : Nat) (idxs idxd : List Bool),
+    sched.cur_thread st s = ok ct ∧
+    sched.set_thread_state st s ct sched.TS_RESTART = ok s1 ∧
+    Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+    low.val ≤ high.val ∧ high.val < 65536 ∧
+    MaskPost (L := L) (L.ksb s1) low high true s1 s2 ∧
+    let σ2 := ioMaskSt (BitVec.ofNat 16 low.val) (BitVec.ofNat 16 high.val) true σ1
+    let c : capability.Cap := .IoPort low high 0#u64
+    th ps = some (.cnode rs) ∧ th pd = some (.cnode rd) ∧ idxd.length = rd ∧
+    Fl4Spec.capInsert (Z := Unit) (absCap c) (ps.bv, idxs) (pd.bv, idxd) σ2 = ({((), σ')}, False) ∧
+    (∀ slot, IsSlot th slot → capV (L.mem s') slot =
+      if slot = cslotAddr (pd.bv, idxd) then c else capV (L.mem s2) slot) ∧
+    capAt (L.mem s2) (cslotAddr (pd.bv, idxd)) = ok .Null ∧
+    Vs.SlotFrame2 (L := L) th s2 s' ∧
+    DestLive th (L.mem s2) (L.ksb s2) pd ∧
+    (DelInv th (L.mem s2) → DelInv th (L.mem s')) ∧
+    MdbStep (L.mem s2) G (L.mem s') G'
+
+def IoCPostTrace (th : TypedHeap) (G : MdbGhost) (kb : U64) (σ : Fl4Spec.State Unit) (m : Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation)
+    (s : S) (ar : A) : core.result.Result Unit error.Exc × S × A → Prop
+  | (.Err e, s', a') => s' = s ∧ (∃ e', m.run σ = ({(.error e', σ)}, False) ∧ ErrRel e e') ∧ a' = ar
+  | (.Ok (), s', a') => ∃ inv, m.run σ = ({(.ok inv, σ)}, False) ∧ ∃ σ1,
+      Fl4Spec.setThreadState (Z := Unit) σ.curThread .restart σ = ({((), σ1)}, False) ∧
+      ∃ σ' G', (.ok [], σ') ∈ ((Fl4Spec.archPerformInvocation (Z := Unit) inv).run σ1).1 ∧
+        CRel th (L.mem s') σ' G' ∧ IoRel (L.mem s') kb σ' ∧ FinInv th (L.mem s') σ' G' ∧
+        IoPortsAlloc (L.mem s') kb G' ∧ MdbOKV kb (L.mem s') G' ∧ (DomPlaced (L := L) th s → DK4 (L := L) s s') ∧
+        (CurRun σ → Steps (L := L) arI th s ar σ s' a' σ') ∧ IoIssueAt (L := L) th G s ar σ s' a' σ' G'
+
+
+variable {arI} in
+theorem IoCPostTrace.toIoCPost {th : TypedHeap} {G : MdbGhost} {kb : U64} {s : S} {a : A} {σ : Fl4Spec.State Unit}
+    {res : core.result.Result Unit error.Exc × S × A} {m : Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation}
+    (h : IoCPostTrace (L := L) arI th G kb σ m s a res) :
+    IoCPost (L := L) arI th kb σ m s a res := by
+  rcases res with ⟨res, s', a'⟩
+  cases res with
+  | Err e => exact h
+  | Ok u =>
+    cases u
+    obtain ⟨i, hd, σ1, hs, σ', G', hp, hc, hi, hf, ha, hm, hdk, hstep, _⟩ := h
+    exact ⟨i, hd, σ1, hs, σ', G', hp, hc, hi, hf, ha, hm, hdk, hstep⟩
+
+
 variable {arI} in
 theorem IoCPost.of_run {th : TypedHeap} {kb : U64} {σ : Fl4Spec.State Unit}
     {m m' : Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation} (h : m.run σ = m'.run σ) {s : S} {ar : A}
@@ -283,6 +332,101 @@ theorem io_target_tail (th : TypedHeap) (kb : U64)
       refine IoCPost.congr (run_bind_ok hee _) ?_
       exact hK dsl pd hpd1 hpd hpdr hcd
 
+
+variable {arI} in
+theorem IoCPostTrace.of_run {th : TypedHeap} {G : MdbGhost} {kb : U64} {σ : Fl4Spec.State Unit}
+    {m m' : Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation} (h : m.run σ = m'.run σ) {s : S} {ar : A}
+    {res : core.result.Result Unit error.Exc × S × A} (hq : IoCPostTrace (L := L) arI th G kb σ m' s ar res) :
+    IoCPostTrace (L := L) arI th G kb σ m s ar res := by
+  obtain ⟨r, s', a'⟩ := res
+  cases r with
+  | Err e => obtain ⟨h1, ⟨e', h2, h3⟩, h4⟩ := hq; exact ⟨h1, ⟨e', h.trans h2, h3⟩, h4⟩
+  | Ok u => obtain ⟨inv, h2, h3⟩ := hq; exact ⟨inv, h.trans h2, h3⟩
+
+variable {arI} in
+theorem IoCPostTrace.congr {th : TypedHeap} {G : MdbGhost} {kb : U64} {σ : Fl4Spec.State Unit}
+    {m m' : Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation} (h : m.run σ = m'.run σ) {s : S} {ar : A}
+    {prog : Result (core.result.Result Unit error.Exc × S × A)}
+    (hp : prog ⦃ res => IoCPostTrace (L := L) arI th G kb σ m' s ar res ⦄) : prog ⦃ res => IoCPostTrace (L := L) arI th G kb σ m s ar res ⦄ :=
+  WP.spec_mono hp (fun _ hq => IoCPostTrace.of_run h hq)
+
+variable {arI} in
+theorem IoCPostTrace.err {th : TypedHeap} {G : MdbGhost} {kb : U64} {σ : Fl4Spec.State Unit}
+    {m : Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation} {s : S} {ar : A} {e : error.Exc} {e' : Fl4Spec.SyscallError}
+    (h : m.run σ = ({(.error e', σ)}, False)) (he : ErrRel e e') :
+    (ok ((.Err e, s, ar) : core.result.Result Unit error.Exc × S × A)) ⦃ res =>
+      IoCPostTrace (L := L) arI th G kb σ m s ar res ⦄ := by
+  rw [WP.spec_ok]; exact ⟨rfl, ⟨e', h, he⟩, rfl⟩
+
+/-- `target_tail` for `IoCPostTrace`. -/
+theorem io_target_tail_trace (th : TypedHeap) (G : MdbGhost) (kb : U64)
+    (s : S) (ar : A) (σ : Fl4Spec.State Unit) (hR : StateRel th (L.mem s) σ) (hV : SlotsValid th (L.mem s))
+    (c : capability.Cap) (ac : Fl4Spec.Cap) (hca : CapRel c ac) (hcv : CapValid th c) (idx dep : U64)
+    (ks : Fl4Spec.CslotPtr → Fl4Spec.SEMonad Unit Fl4Spec.ArchInvocation)
+    (K : obj.Slot → Result (core.result.Result Unit error.Exc × S × A))
+    (hK : ∀ dsl pd, dsl.1 = pd.bv → th pd = some (.cnode dsl.2.length) → CnRef th (L.mem s) c pd →
+      capAt (L.mem s) (cslotAddr dsl) = ok .Null →
+      K (cslotAddr dsl) ⦃ res => IoCPostTrace (L := L) arI th G kb σ (ks dsl) s ar res ⦄) :
+    (do
+      let r ← cspace.lookup_target_slot st s c idx dep
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let r1 ← cdt.ensure_empty_slot st s val
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ => K val
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame error.Exc) residual
+          ok (r2, s, ar)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame error.Exc) residual
+        ok (r1, s, ar)) ⦃ res =>
+      IoCPostTrace (L := L) arI th G kb σ (Fl4Spec.lookupTargetSlot ac (Fl4Spec.dataToCptr idx.bv) (Fl4Spec.unat dep.bv) >>=
+        fun d => Fl4Spec.ensureEmpty d >>= fun _ => ks d) s ar res ⦄ := by
+  unfold cspace.lookup_target_slot
+  obtain ⟨r1, hr1, e1, he1, hrel1⟩ := spec_exists
+    (lookup_slot_for_cnode_op_refines (Z := Unit) th s σ hR hV false c ac hca hcv idx dep)
+  rw [hr1]; simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  have hlt : (Fl4Spec.lookupTargetSlot (Z := Unit) ac (Fl4Spec.dataToCptr idx.bv) (Fl4Spec.unat dep.bv)).run σ =
+      ({(e1, σ)}, False) := he1
+  cases r1 with
+  | Err e =>
+    cases e1 with
+    | ok _ => exact hrel1.elim
+    | error e' =>
+      simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame, core.convert.FromSame.from, bind_ok, bind_tc_ok]
+      exact IoCPostTrace.err (run_bind_error hlt _) (Or.inl hrel1)
+  | Ok dest =>
+    cases e1 with
+    | error _ => exact hrel1.elim
+    | ok dsl =>
+      obtain ⟨rfl, pd, hpd1, hpd, hpdr⟩ := hrel1
+      obtain ⟨cd, ad, hcd, hcad, hgd⟩ := hR.slot_cap (Z := Unit) hpd1 hpd
+      unfold cdt.ensure_empty_slot
+      simp only [slot_cap_eq, hcd, bind_ok]
+      have hee := ensureEmpty_run dsl σ hgd
+      refine IoCPostTrace.congr (run_bind_ok hlt _) ?_
+      by_cases hdn : cd = .Null
+      swap
+      · rw [cap_is_null_ne hdn]
+        simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame,
+          core.convert.FromSame.from, bind_tc_ok]
+        have : ad ≠ .nullCap := fun h => hdn ((hcad.null_iff).1 h)
+        simp only [this, ↓reduceIte] at hee
+        exact IoCPostTrace.err (run_bind_error hee _) (Or.inl trivial)
+      subst hdn
+      have hadn : ad = .nullCap := (hcad.null_iff).2 rfl
+      simp only [hadn, ↓reduceIte] at hee
+      rw [cap_is_null_null]
+      simp only [bind_ok, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch]
+      refine IoCPostTrace.congr (run_bind_ok hee _) ?_
+      exact hK dsl pd hpd1 hpd hpdr hcd
+
 theorem MaskPost.slotsSame {th : TypedHeap} (hP : Placed th) {kb : U64} (hL : IoLayout th kb) {s s' : S}
     {low high : U64} {set : Bool} (h : MaskPost (L := L) kb low high set s s') : SlotsSame th (L.mem s) (L.mem s') :=
   io_frame_slotsSame hP hL h.2.2.1
@@ -329,7 +473,7 @@ theorem restart_io (th : TypedHeap) (hP : Placed th) (s : S) (σ : Fl4Spec.State
   simp [fl4_abi.label.X86IOPortControlIssue]
 
 /-- **IOPortControl `Issue`** (label 63). -/
-theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ : Fl4Spec.State Unit)
+theorem ioport_control_refines_trace (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ : Fl4Spec.State Unit)
     (G : MdbGhost) (hCR : CRel th (L.mem s) σ G) (hL : IoLayout th (L.ksb s)) (hIo : IoRel (L.mem s) (L.ksb s) σ)
     (hPA : IoPortsAlloc (L.mem s) (L.ksb s) G) (hFI : FinInv th (L.mem s) σ G) (hFR : MdbOKV (L.ksb s) (L.mem s) G)
     (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.invocationType slbl = .archInvocationLabel .x64IOPortControlIssue)
@@ -345,7 +489,7 @@ theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
     (hsrcC : capAt (L.mem s) (cslotAddr (ps.bv, idxs)) = ok .IoPortControl) (ac : Fl4Spec.ArchCap) :
     ioport.decode_control st arI s ar fl4_abi.label.X86IOPortControlIssue length (cslotAddr (ps.bv, idxs)) buf
       extra ⦃ res =>
-      IoCPost (L := L) arI th (L.ksb s) σ
+      IoCPostTrace (L := L) arI th G (L.ksb s) σ
         (Fl4Spec.decodeIoportControlInvocation slbl (args.map UScalar.bv) (ps.bv, idxs) ac excaps) s ar res ⦄ := by
   obtain ⟨hR, hV, hM, hC, hI⟩ := hCR
   unfold ioport.decode_control
@@ -355,13 +499,13 @@ theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
   by_cases h4 : length < 4#u64
   · rw [if_pos h4]; simp only [error.truncated, bind_ok]
     rw [if_neg (show ¬ ((args.map UScalar.bv).length ≥ 4 ∧ excaps.length ≥ 1) by simp; scalar_tac)]
-    exact IoCPost.err (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) rfl (Or.inl trivial)
+    exact IoCPostTrace.err (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) rfl (Or.inl trivial)
   rw [if_neg h4]
   rw [hx0]; simp only [bind_ok, is_null_eq]
   rcases hex with ⟨rfl, rfl⟩ | ⟨hx0n, hx0s, c0, ac0, erest, hc0, hca0, hcv0, rfl⟩
   · simp only [decide_true, ↓reduceIte, error.truncated, bind_ok]
     rw [if_neg (show ¬ ((args.map UScalar.bv).length ≥ 4 ∧ ([] : List Fl4Spec.Cap).length ≥ 1) by simp)]
-    exact IoCPost.err (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) rfl (Or.inl trivial)
+    exact IoCPostTrace.err (e := .Sys .TruncatedMessage) (e' := .truncatedMessage) rfl (Or.inl trivial)
   simp only [hx0n, decide_false, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨y0, y1, y2, y3, rest, rfl⟩ : ∃ y0 y1 y2 y3 rest, args = y0 :: y1 :: y2 :: y3 :: rest := by
     match args with
@@ -396,18 +540,18 @@ theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
   · rw [if_pos hlt]; simp only [error.invalid_arg, bind_ok]
     rw [whenE_pos (by rw [GT.gt, BitVec.lt_def, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hfv,
       Nat.mod_eq_of_lt hlv]; scalar_tac)]
-    exact IoCPost.err (e := .Sys (.InvalidArgument 1#u64)) (e' := .invalidArgument 1)
+    exact IoCPostTrace.err (e := .Sys (.InvalidArgument 1#u64)) (e' := .invalidArgument 1)
       (run_bind_error (m := (Fl4Spec.NonDetE.throwError (Fl4Spec.SyscallError.invalidArgument 1) :
         Fl4Spec.SEMonad Unit Unit)) rfl _) (Or.inl rfl)
   rw [if_neg hlt]
   have hfl : first.val ≤ last.val := by scalar_tac
   rw [whenE_neg (by rw [GT.gt, BitVec.lt_def, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hfv,
       Nat.mod_eq_of_lt hlv]; scalar_tac)]
-  refine IoCPost.congr (run_bind_ok (m := (Fl4Spec.NonDetE.returnOk () : Fl4Spec.SEMonad Unit Unit)) rfl _) ?_
+  refine IoCPostTrace.congr (run_bind_ok (m := (Fl4Spec.NonDetE.returnOk () : Fl4Spec.SEMonad Unit Unit)) rfl _) ?_
   -- the range must be free
   refine WP.spec_bind (range_free_eq s first last hfl hlv) ?_
   intro b hb
-  refine IoCPost.congr (run_bind_ok (run_liftE (isIoportRangeFree_run _ _ σ)) _) ?_
+  refine IoCPostTrace.congr (run_bind_ok (run_liftE (isIoportRangeFree_run _ _ σ)) _) ?_
   have hfree : decide ({x : Fl4Spec.IoPort | BitVec.ofNat 16 first.val ≤ x ∧ x ≤ BitVec.ofNat 16 last.val} ∩
       {x | σ.archState.x64AllocatedIoPorts x = true} = ∅) = b := by
     rw [hb]; exact decide_eq_decide.2 (rangeFree_iff hIo hlv hfv)
@@ -416,16 +560,16 @@ theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [whenE_pos (by simp)]
-    exact IoCPost.err (e := .Sys .RevokeFirst) (e' := .revokeFirst)
+    exact IoCPostTrace.err (e := .Sys .RevokeFirst) (e' := .revokeFirst)
       (run_bind_error (m := (Fl4Spec.NonDetE.throwError Fl4Spec.SyscallError.revokeFirst :
         Fl4Spec.SEMonad Unit Unit)) rfl _) (Or.inl trivial)
   | true =>
   simp only [↓reduceIte]
   rw [whenE_neg (by simp)]
-  refine IoCPost.congr (run_bind_ok (m := (Fl4Spec.NonDetE.returnOk () : Fl4Spec.SEMonad Unit Unit)) rfl _) ?_
+  refine IoCPostTrace.congr (run_bind_ok (m := (Fl4Spec.NonDetE.returnOk () : Fl4Spec.SEMonad Unit Unit)) rfl _) ?_
   have hfree' : ∀ p, first.val ≤ p → p ≤ last.val → bitOf (L.mem s) (L.ksb s) p = false := by
     simpa using hb.symm
-  refine io_target_tail arI th (L.ksb s) s ar σ hR hV c0 ac0 hca0 hcv0 y2 y3 _ _ ?_
+  refine io_target_tail_trace arI th G (L.ksb s) s ar σ hR hV c0 ac0 hca0 hcv0 y2 y3 _ _ ?_
   intro dsl pd hpd1 hpd hpdr hdst
   obtain ⟨da, db⟩ := dsl
   simp only at hpd1 hpd; subst hpd1
@@ -500,7 +644,10 @@ theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
     rw [hF4.out (hL.out _ (by rw [wI_val hp]; omega))]
   refine ⟨.invokeIOPortControl (.ioPortControlInvocation (BitVec.ofNat 16 first.val) (BitVec.ofNat 16 last.val)
     (pd.bv, db) (ps.bv, idxs)), rfl, σ1, hst, σ', G', ?_, ⟨hR', hV', hM', hC', hI'⟩, hIo4, hFI', ?_, ?_,
-    fun hD => ?_, hstp⟩
+    fun hD => ?_, hstp,
+    rfl, ct, s2, σ1, first, last, s3, ps, pd, rs, db.length, idxs, db,
+    hct, hs2, hst, hfl, hlv, hM3, hps, hpd, rfl, hci, hcap4, hdst3, hF4',
+    (DestLive.of_cnRef hpdr ⟨x0, hx0s, capV_of_capAt hc0⟩).same hS23 hk3, hdi, hSt4⟩
   rotate_right
   · have hK2 : KsbOK (L := L) th s2 := hD.toK.same (hdk1 hD).1
     have hdk3 : DK4 (L := L) s2 s3 := DK4.of_mask hK2.fits hK2.align hM3
@@ -544,6 +691,45 @@ theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A
     exact (MdbStep.same_left hM hS23 hSt4).okv hFR
 
 /-- **Any other IOPortControl label**: `IllegalOperation`. -/
+theorem ioport_control_other_trace (th : TypedHeap) (G : MdbGhost) (s : S) (ar : A) (σ : Fl4Spec.State Unit) (lbl : U64)
+    (hl : lbl.val ≠ 63) (slbl : Fl4Spec.Data)
+    (hlbl : Fl4Spec.invocationType slbl ≠ .archInvocationLabel .x64IOPortControlIssue)
+    (length slot buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (args : List Fl4Spec.Data)
+    (ssl : Fl4Spec.CslotPtr) (ac : Fl4Spec.ArchCap) (excaps : List Fl4Spec.Cap) :
+    ioport.decode_control st arI s ar lbl length slot buf extra ⦃ res =>
+      IoCPostTrace (L := L) arI th G (L.ksb s) σ (Fl4Spec.decodeIoportControlInvocation slbl args ssl ac excaps) s ar res ⦄ := by
+  unfold ioport.decode_control
+  rw [if_pos (by rw [bne_iff_ne, ne_eq, u64_eq_iff]; simpa using hl)]
+  simp only [error.illegal, bind_ok]
+  unfold Fl4Spec.decodeIoportControlInvocation
+  rw [if_neg hlbl]
+  exact IoCPostTrace.err (e := .Sys .IllegalOperation) (e' := .illegalOperation) rfl (Or.inl trivial)
+
+
+/-- **IOPortControl `Issue`** (label 63). -/
+theorem ioport_control_refines (th : TypedHeap) (hP : Placed th) (s : S) (ar : A) (σ : Fl4Spec.State Unit)
+    (G : MdbGhost) (hCR : CRel th (L.mem s) σ G) (hL : IoLayout th (L.ksb s)) (hIo : IoRel (L.mem s) (L.ksb s) σ)
+    (hPA : IoPortsAlloc (L.mem s) (L.ksb s) G) (hFI : FinInv th (L.mem s) σ G) (hFR : MdbOKV (L.ksb s) (L.mem s) G)
+    (slbl : Fl4Spec.Data) (hlbl : Fl4Spec.invocationType slbl = .archInvocationLabel .x64IOPortControlIssue)
+    (length buf ct : U64) (hct : sched.cur_thread st s = ok ct) (args : List U64)
+    (hlen : length.val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s ct buf i = ok x)
+    (hcur : σ.curThread = ct.bv) (htcb : th ct = some .tcb)
+    (hact : OutsideObjects th (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
+    (hact3 : ∀ w : U64, w.val < 1024 → L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION ≠ ioA (L.ksb s) w)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (x0 : U64) (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
+    (excaps : List Fl4Spec.Cap) (hex : ExtraRel th (L.mem s) x0 excaps)
+    {ps : U64} {rs : Nat} (hps : th ps = some (.cnode rs)) {idxs : List Bool} (hls : idxs.length = rs)
+    (hsrcC : capAt (L.mem s) (cslotAddr (ps.bv, idxs)) = ok .IoPortControl) (ac : Fl4Spec.ArchCap) :
+    ioport.decode_control st arI s ar fl4_abi.label.X86IOPortControlIssue length (cslotAddr (ps.bv, idxs)) buf
+      extra ⦃ res =>
+      IoCPost (L := L) arI th (L.ksb s) σ
+        (Fl4Spec.decodeIoportControlInvocation slbl (args.map UScalar.bv) (ps.bv, idxs) ac excaps) s ar res ⦄ :=
+  WP.spec_mono (ioport_control_refines_trace arI th hP s ar σ G hCR hL hIo hPA hFI hFR slbl hlbl
+    length buf ct hct args hlen hargs hcur htcb hact hact3 extra x0 hx0 excaps hex hps hls hsrcC ac)
+    (fun _ h => h.toIoCPost)
+
+/-- **Any other IOPortControl label**: `IllegalOperation`. -/
 theorem ioport_control_other (th : TypedHeap) (s : S) (ar : A) (σ : Fl4Spec.State Unit) (lbl : U64)
     (hl : lbl.val ≠ 63) (slbl : Fl4Spec.Data)
     (hlbl : Fl4Spec.invocationType slbl ≠ .archInvocationLabel .x64IOPortControlIssue)
@@ -557,6 +743,7 @@ theorem ioport_control_other (th : TypedHeap) (s : S) (ar : A) (σ : Fl4Spec.Sta
   unfold Fl4Spec.decodeIoportControlInvocation
   rw [if_neg hlbl]
   exact IoCPost.err (e := .Sys .IllegalOperation) (e' := .illegalOperation) rfl (Or.inl trivial)
+
 
 end
 

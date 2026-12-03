@@ -40,36 +40,51 @@ theorem fbr_code_err {m : SEMonad Unit α} {s t : State Unit} {e : SyscallError}
     (.error (msgFromSyscallError e).1, t) ∈ ((fbCode (Z := Unit) m).run s).1 := by
   unfold fbCode NonDetE.handleE; rw [ExceptT.run_mk]; exact ⟨_, h, Set.mem_singleton _⟩
 
+theorem fbr_deleteWith_ok {del : CslotPtr → PMonad Unit Unit} {sl : CslotPtr} {s t : State Unit}
+    (h : (.ok (), t) ∈ ((del sl).run s).1) : (.ok (), t) ∈ ((fbDeleteWith del sl).run s).1 := by
+  unfold fbDeleteWith NonDetE.handleE; rw [ExceptT.run_mk]; exact ⟨_, h, Set.mem_singleton _⟩
+
 theorem fbr_delete_ok {sl : CslotPtr} {s t : State Unit} (h : (.ok (), t) ∈ ((capDelete (Z := Unit) sl).run s).1) :
-    (.ok (), t) ∈ ((fbDelete (Z := Unit) sl).run s).1 := by
-  unfold fbDelete NonDetE.handleE; rw [ExceptT.run_mk]; exact ⟨_, h, Set.mem_singleton _⟩
+    (.ok (), t) ∈ ((fbDelete (Z := Unit) sl).run s).1 :=
+  fbr_deleteWith_ok h
 
 end
 
 variable {b : Fl4FrameBatchInvocation} {w : Data × Data × Data} {τ : State Unit}
 
-/-- The target slot's lookup fails. -/
-theorem fbEntry_del_lookupErr (hop : b.op = .delete) {e : SyscallError}
+/-- The target slot's lookup fails before finalisation. -/
+theorem fbEntryWith_del_lookupErr {del : CslotPtr → PMonad Unit Unit} (hop : b.op = .delete) {e : SyscallError}
     (h : (.error e, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1) :
-    (.error (msgFromSyscallError e).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+    (.error (msgFromSyscallError e).1, τ) ∈ ((fbEntryWith del b w).run τ).1 := by
+  unfold fbEntryWith; rw [hop]
   exact fbr_bind_err (fbr_code_err h)
 
-/-- A null target slot. -/
+theorem fbEntry_del_lookupErr (hop : b.op = .delete) {e : SyscallError}
+    (h : (.error e, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1) :
+    (.error (msgFromSyscallError e).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 :=
+  fbEntryWith_del_lookupErr hop h
+
+/-- A null target slot succeeds without finalisation. -/
+theorem fbEntryWith_del_null {del : CslotPtr → PMonad Unit Unit} (hop : b.op = .delete) {sl : CslotPtr}
+    (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
+    (hg : (.nullCap, τ) ∈ (getCap (Z := Unit) sl τ).1) :
+    (.ok false, τ) ∈ ((fbEntryWith del b w).run τ).1 := by
+  unfold fbEntryWith; rw [hop]
+  exact fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) (fbr_ret _))
+
 theorem fbEntry_del_null (hop : b.op = .delete) {sl : CslotPtr}
     (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
     (hg : (.nullCap, τ) ∈ (getCap (Z := Unit) sl τ).1) :
-    (.ok false, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
-  exact fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) (fbr_ret _))
+    (.ok false, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 :=
+  fbEntryWith_del_null hop h hg
 
 /-- A cap neither null nor a frame. -/
-theorem fbEntry_del_other (hop : b.op = .delete) {sl : CslotPtr} {c : Cap}
+theorem fbEntryWith_del_other {del : CslotPtr → PMonad Unit Unit} (hop : b.op = .delete) {sl : CslotPtr} {c : Cap}
     (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
     (hg : (c, τ) ∈ (getCap (Z := Unit) sl τ).1) (hn : c ≠ .nullCap)
     (hf : ∀ dev p R mt sz m, c ≠ .archObjectCap (.pageCap dev p R mt sz m)) :
-    (.error (msgFromSyscallError .illegalOperation).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
+    (.error (msgFromSyscallError .illegalOperation).1, τ) ∈ ((fbEntryWith del b w).run τ).1 := by
+  unfold fbEntryWith; rw [hop]
   refine fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) ?_)
   cases c
   all_goals first
@@ -77,6 +92,31 @@ theorem fbEntry_del_other (hop : b.op = .delete) {sl : CslotPtr} {c : Cap}
     | exact Set.mem_singleton _
     | (rename_i ac
        cases ac <;> first | exact Set.mem_singleton _ | exact absurd rfl (hf _ _ _ _ _ _))
+
+theorem fbEntry_del_other (hop : b.op = .delete) {sl : CslotPtr} {c : Cap}
+    (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
+    (hg : (c, τ) ∈ (getCap (Z := Unit) sl τ).1) (hn : c ≠ .nullCap)
+    (hf : ∀ dev p R mt sz m, c ≠ .archObjectCap (.pageCap dev p R mt sz m)) :
+    (.error (msgFromSyscallError .illegalOperation).1, τ) ∈ ((fbEntry (Z := Unit) b w).run τ).1 :=
+  fbEntryWith_del_other hop h hg hn hf
+
+/-- A frame deleted without the deferred unmap, using the selected finaliser. -/
+theorem fbEntryWith_del_frame {del : CslotPtr → PMonad Unit Unit}
+    (hop : b.op = .delete) {sl : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights}
+    {mt : VMMapType} {sz : VMPageSize} {m : Option (Asid × VSpaceRef)} {τ1 : State Unit}
+    (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
+    (hg : (.archObjectCap (.pageCap dev p R mt sz m), τ) ∈ (getCap (Z := Unit) sl τ).1)
+    (hnd : ∀ asid' vaddr, m = some (asid', vaddr) →
+      ¬ (b.deferDelete ∧ mt = .vmVSpaceMap ∧ dev = false ∧ asid' = b.asid))
+    (hd : (.ok (), τ1) ∈ ((del sl).run τ).1) :
+    (.ok false, τ1) ∈ ((fbEntryWith del b w).run τ).1 := by
+  unfold fbEntryWith fbDeferDelete; rw [hop]
+  refine fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) ?_)
+  dsimp only
+  rcases m with _ | ⟨a', v⟩ <;> dsimp only
+  · exact fbr_bind_ok (fbr_ret false) (fbr_bind_ok (fbr_deleteWith_ok hd) (fbr_ret false))
+  · rw [if_neg (hnd a' v rfl)]
+    exact fbr_bind_ok (fbr_ret false) (fbr_bind_ok (fbr_deleteWith_ok hd) (fbr_ret false))
 
 /-- A frame deleted without the deferred unmap. -/
 theorem fbEntry_del_frame (hop : b.op = .delete) {sl : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights}
@@ -86,20 +126,26 @@ theorem fbEntry_del_frame (hop : b.op = .delete) {sl : CslotPtr} {dev : Bool} {p
     (hnd : ∀ asid' vaddr, m = some (asid', vaddr) →
       ¬ (b.deferDelete ∧ mt = .vmVSpaceMap ∧ dev = false ∧ asid' = b.asid))
     (hd : (.ok (), τ1) ∈ ((capDelete (Z := Unit) sl).run τ).1) :
-    (.ok false, τ1) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
-  refine fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) ?_)
-  dsimp only
-  rcases m with _ | ⟨a', v⟩ <;> dsimp only
-  · first
-      | exact fbr_bind_ok (fbr_delete_ok hd) (fbr_ret false)
-      | exact fbr_bind_ok (fbr_ret false) (fbr_bind_ok (fbr_delete_ok hd) (fbr_ret false))
-  · rw [if_neg (hnd a' v rfl)]
-    first
-      | exact fbr_bind_ok (fbr_delete_ok hd) (fbr_ret false)
-      | exact fbr_bind_ok (fbr_ret false) (fbr_bind_ok (fbr_delete_ok hd) (fbr_ret false))
+    (.ok false, τ1) ∈ ((fbEntry (Z := Unit) b w).run τ).1 :=
+  fbEntryWith_del_frame hop h hg hnd hd
 
 /-- A frame deleted after the deferred unmap. -/
+theorem fbEntryWith_del_frameD {del : CslotPtr → PMonad Unit Unit}
+    (hop : b.op = .delete) {sl : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights}
+    {mt : VMMapType} {sz : VMPageSize} {asid' vaddr : Data} {τu τs τ1 : State Unit} {r : Bool}
+    (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
+    (hg : (.archObjectCap (.pageCap dev p R mt sz (some (asid', vaddr))), τ) ∈ (getCap (Z := Unit) sl τ).1)
+    (hdf : b.deferDelete ∧ mt = .vmVSpaceMap ∧ dev = false ∧ asid' = b.asid)
+    (hu : (r, τu) ∈ (unmapPageUnflushed (Z := Unit) sz b.vspace vaddr p τ).1)
+    (hs : ((), τs) ∈ (setCap (Z := Unit) (.archObjectCap (.pageCap dev p R .vmNoMap sz none)) sl τu).1)
+    (hd : (.ok (), τ1) ∈ ((del sl).run τs).1) :
+    (.ok r, τ1) ∈ ((fbEntryWith del b w).run τ).1 := by
+  unfold fbEntryWith fbDeferDelete; rw [hop]
+  refine fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) ?_)
+  dsimp only
+  rw [if_pos hdf]
+  exact fbr_bind_ok (fbr_liftE ⟨_, hu, _, hs, Set.mem_singleton _⟩) (fbr_bind_ok (fbr_deleteWith_ok hd) (fbr_ret r))
+
 theorem fbEntry_del_frameD (hop : b.op = .delete) {sl : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights}
     {mt : VMMapType} {sz : VMPageSize} {asid' vaddr : Data} {τu τs τ1 : State Unit} {r : Bool}
     (h : (.ok sl, τ) ∈ ((lookupTargetSlot (Z := Unit) b.cnode (dataToCptr w.1) b.depth).run τ).1)
@@ -108,12 +154,8 @@ theorem fbEntry_del_frameD (hop : b.op = .delete) {sl : CslotPtr} {dev : Bool} {
     (hu : (r, τu) ∈ (unmapPageUnflushed (Z := Unit) sz b.vspace vaddr p τ).1)
     (hs : ((), τs) ∈ (setCap (Z := Unit) (.archObjectCap (.pageCap dev p R .vmNoMap sz none)) sl τu).1)
     (hd : (.ok (), τ1) ∈ ((capDelete (Z := Unit) sl).run τs).1) :
-    (.ok r, τ1) ∈ ((fbEntry (Z := Unit) b w).run τ).1 := by
-  unfold fbEntry; rw [hop]
-  refine fbr_bind_ok (fbr_code_ok h) (fbr_bind_ok (fbr_liftE hg) ?_)
-  dsimp only
-  rw [if_pos hdf]
-  exact fbr_bind_ok (fbr_liftE ⟨_, hu, _, hs, Set.mem_singleton _⟩) (fbr_bind_ok (fbr_delete_ok hd) (fbr_ret r))
+    (.ok r, τ1) ∈ ((fbEntry (Z := Unit) b w).run τ).1 :=
+  fbEntryWith_del_frameD hop h hg hdf hu hs hd
 
 end
 

@@ -228,8 +228,8 @@ def performEptInvocation : EptInvocation → SMonad Z Unit
       -- seL4 clears an unmapped table (FL4 `s.zero(ptr, 4096)`).
       let (l, _) ← getEpt ptr
       setObject ptr (.archObj (.ept l fun _ => 0))
-    | none => return ()
-    setCap (.archObjectCap (.eptCap ptr level none)) slot
+      setCap (.archObjectCap (.eptCap ptr level none)) slot
+    | none => pure () -- the skipped `setCap` is a verified no-op (every unmapped EPT cap has asid 0, vaddr 0) against Rust `ept.rs:262-282`
   | .frameMap newCap slot tbl i entry => do
     setCap (.archObjectCap newCap) slot
     storeGuestEntry tbl i entry
@@ -237,9 +237,10 @@ def performEptInvocation : EptInvocation → SMonad Z Unit
     match cap with
     | .pageCap dev p R _ sz m => do
       match m with
-      | some (asid, gpa) => NonDet.when (asid ≠ 0) <| guestUnmap asid gpa p (pageBitsForSize sz) false
-      | none => return ()
-      setCap (.archObjectCap (.pageCap dev p R .vmNoMap sz none)) slot
+      | some (asid, gpa) => do
+        NonDet.when (asid ≠ 0) <| guestUnmap asid gpa p (pageBitsForSize sz) false
+        setCap (.archObjectCap (.pageCap dev p R .vmNoMap sz none)) slot
+      | none => pure () -- unreachable from decode (`.frameUnmap` is built only for a mapped frame); the Rust unmapped-frame write is the same cap
     | _ => NonDet.fail
   | .poolAssign asid pool slot => do
     let c ← getCap slot

@@ -242,13 +242,27 @@ cap's owner, revoke and delete, capability delete of every cap
 (`VmEptState.capDelete`), and every CNode invocation (labels 25–32:
 Revoke, Delete, CancelBadgedSends, Copy, Mint, Move, Mutate, Rotate) at
 that state through FL4's dispatcher (`VmEptState.cnodeDecodeAll`).
-Stage 2 proves the native x86 syscall entry and VM-aware scheduler
-finish. The entry discharges the VM-specific capability routes and
-takes the native-capability dispatcher cases as a premise. Separate
-refinements cover VMEnter on VMX and SVM, ordinary unknown and trapped
-syscalls, host interrupts, user exceptions, VM faults, and stalled and
-unstalled VCPU exits. The proofs start from the joint VM state under
-the entry and platform premises in [DESIGN.md §9](DESIGN.md#9-proof-plan).
+Stage 3 proves one theorem over the nine x86 core entries
+(`VEAnyX.outerS3`): native syscall, VMEnter on VMX and SVM, ordinary
+unknown and trapped syscalls, host interrupts, user exceptions, VM
+faults, and stalled and unstalled VCPU exits. The syscall case
+(`VmEptState.kernel_entryS3`) covers the native-capability dispatcher
+cases, the invocation, receive and yield arms and the finish, which
+Stage 2 (`VmEptState.kernel_entry`) took as premises. Every entry starts
+from the joint VM state (`VEAnyX`) and the premises of that event
+(`S3Pre`), and returns a related extended-spec outcome at `VEAnyX`. The
+post does not re-establish `S3Pre`, so the next entry must be given it
+again, and no run of several entries is proved. Producing the first
+`VEAnyX` state from boot is open. `VEAnyX` and `S3Pre` are not vacuous:
+a constructed concrete state with a running guest and its VCPU satisfies
+both for a syscall invoking a SchedControl cap and for one invoking an
+Untyped cap (`JBootQ.VWit.witness_schedControl`, `witness_untyped`; the
+state is not shown to be reached from boot). At that state a dispatch
+pair exists and the invoked cap's core restriction is exercised
+(`w_core_exercised`), and `outerS3` applies with every platform argument
+instantiated except premises on opaque spec constants (`outer_schedControl`,
+`outer_untyped`). The premises are listed in
+[DESIGN.md §9](DESIGN.md#9-proof-plan).
 
 The [S] scope is serial core entry after the gate, with one scheduling
 domain and the single-core IRQ view. Assembly, hardware guest execution
@@ -256,11 +270,13 @@ and the capture of the VCPU image and vector lie at the trusted boundary.
 Both fresh host and saved guest interrupt vectors exclude cross-core IPIs
 126 and 127. The saved path covers no vector, active and inactive device
 lines, and non-IPI vectors above the device range. Native syscall numbers
-are −11 through −1 with the trap flag clear. VMEnter (−23) also requires
-an agreed enabled backend and a bound VCPU. Ordinary unknown syscalls use
-`UnkSys`, exclude debug/TLS calls, and require the spec to select the
-ordinary fault case. Software-trap vectors are below 256 and use FL4's
-zero-extended payload.
+are −11 through −1 with the trap flag clear. For the capability the
+syscall invokes, a SchedControl cap must name the executing core and an
+Untyped cap is covered only on core 0. VMEnter (−23) also requires a
+clear trap flag, an agreed enabled backend and a bound VCPU. Ordinary
+unknown syscalls use `UnkSys`, exclude debug/TLS calls, and require the
+spec to select the ordinary fault case. Software-trap vectors are below
+256 and use FL4's zero-extended payload.
 
 ## x86 virtualization
 

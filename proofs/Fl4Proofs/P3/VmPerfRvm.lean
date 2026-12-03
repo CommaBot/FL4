@@ -180,6 +180,15 @@ theorem oi_fl4PerformInvocationVF (onCore remoteCur : ObjRef → Bool) (blk call
       exact ike_bind (ike_liftE (oi_sendSignalVF onCore remoteCur n b)) fun _ => ike_returnOk _
     case invokeTCB i => exact oi_invokeTcbVF i
     case invokeCNode i => exact ike_bind (oi_invokeCnodeVF i) fun _ => ike_returnOk _
+    case invokeArchObject i =>
+      cases i with
+      | frameBatch b =>
+        apply ike_liftE (ik_performFrameBatchWith ?_ (oi_flushAll _ _))
+        intro w
+        exact ik_fbEntryWith b w (fun _ => oi_fbEntry b w) (oi_lookupTargetSlot _ _ _) oi_getCap
+          (fun _ _ _ _ _ _ _ => ik_fbDeferDelete _ _ _ _ _ _ _ _
+            (fun _ => by unfold unmapPageUnflushed; orv_auto) (by orv_auto)) oi_capDeleteVF
+      | _ => exact oi_fl4PerformInvocation _ _ _ _
     all_goals exact oi_fl4PerformInvocation _ _ _ _
   | vcpu i => exact ike_liftE (oi_performVcpuInvocationF i)
   | ept i => exact ike_liftE (ik_bind (oi_performEptInvocation i) fun _ => ik_pure _)

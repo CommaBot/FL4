@@ -109,6 +109,18 @@ theorem ns_performVcpuInvocation (i : VcpuInvocation) : SInv.NSK (performVcpuInv
 theorem ns_performEptInvocation (i : EptInvocation) : SInv.NSK (performEptInvocation (Z := Unit) i) := by
   cases i <;> (unfold performEptInvocation; ns_auto)
 
+private theorem ns_fbDeferDelete (b : Fl4FrameBatchInvocation) (sl : CslotPtr)
+    (dev : Bool) (p : ObjRef) (R : CapRights) (mt : VMMapType) (sz : VMPageSize)
+    (m : Option (Asid × VSpaceRef)) :
+    SInv.NSKE (fbDeferDelete (Z := Unit) b sl dev p R mt sz m) :=
+  ik_fbDeferDelete _ _ _ _ _ _ _ _ (fun _ => by unfold unmapPageUnflushed; ns_auto)
+    (by ns_auto)
+
+private theorem ns_fbEntryV (b : Fl4FrameBatchInvocation) (w : Data × Data × Data) :
+    SInv.NSKE (fbEntryWith (Z := Unit) capDeleteV b w) :=
+  ik_fbEntryWith b w (fun _ => ns_fbEntry b w) (ns_lookupTargetSlot _ _ _) ns_getCap
+    (ns_fbDeferDelete b) ns_capDeleteV
+
 /-- **The extended perform keeps `NoRunVM`**. -/
 theorem ns_fl4PerformInvocationV (onCore : ObjRef → Bool) (blk call don : Bool) (i : Fl4InvocationV) :
     SInv.NSKE (fl4PerformInvocationV (Z := Unit) onCore blk call don i) := by
@@ -121,6 +133,10 @@ theorem ns_fl4PerformInvocationV (onCore : ObjRef → Bool) (blk call don : Bool
       exact ike_bind (ike_liftE (ns_sendSignalV onCore ep badge)) fun _ => ike_returnOk _
     | invokeTCB ti => exact ns_invokeTcbV ti
     | invokeCNode ci => exact ike_bind (ns_invokeCnodeV ci) fun _ => ike_returnOk _
+    | invokeArchObject ai =>
+      cases ai with
+      | frameBatch b => exact ike_liftE (ik_performFrameBatchWith (ns_fbEntryV b) (ns_flushAll _ _))
+      | _ => exact ns_fl4PerformInvocation _ _ _ _
     | _ => exact ns_fl4PerformInvocation _ _ _ _
   | vcpu vi => exact ike_liftE (ns_performVcpuInvocation vi)
   | ept ei => exact ike_liftE (ik_bind (ns_performEptInvocation ei) fun _ => ik_pure _)
@@ -181,6 +197,12 @@ theorem fl4PerformInvocationVF_eq_nr (onCore remoteCur : ObjRef → Bool) (blk c
       show ExceptT.run (invokeCnodeVF (Z := Unit) ci >>= fun _ => NonDetE.returnOk []) s =
         ExceptT.run (invokeCnodeV ci >>= fun _ => NonDetE.returnOk []) s
       exact nde_bind_congr (invokeCnodeVF_eq_nr ci hs) fun _ _ _ => rfl
+    | invokeArchObject ai =>
+      cases ai with
+      | frameBatch b =>
+        exact run_liftE_congr (performFrameBatchWith_agree (P := NoRunVM) hs
+          (ns_fbEntryV b) (ns_fbDeferDelete b) fun sl _ h => capDeleteVF_eq_nr sl h)
+      | _ => rfl
     | _ => rfl
   | vcpu vi =>
     show ExceptT.run (NonDetE.liftE (ε := Unit) (performVcpuInvocationF (Z := Unit) vi)) s =

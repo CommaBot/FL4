@@ -142,9 +142,9 @@ theorem keepSt_guestLookupSlot (root : ObjRef) (gpa : Word) (level : Nat) :
 theorem keepSt_getVcpu (v : ObjRef) : KeepSt (getVcpu (Z := Unit) v) :=
   keepSt_of_ik fun _ => by unfold getVcpu; ns_auto
 
-/-- `guestUnmap` keeps what its arch `set_object` keeps. -/
-theorem fk_guestUnmap {β : Type} {f : State Unit → β}
-    (hs : ∀ p (a : ArchKernelObj), Vs.FK f (setObject (Z := Unit) p (.archObj a)))
+/-- `guestUnmap` keeps the fields preserved by writes to an EPT table. -/
+theorem fk_guestUnmapEpt {β : Type} {f : State Unit → β}
+    (hs : ∀ p l es, Vs.FK f (setObject (Z := Unit) p (.archObj (.ept l es))))
     (asid : Asid) (gpa : Word) (ptr : ObjRef) (level : Nat) (table : Bool) :
     Vs.FK f (guestUnmap (Z := Unit) asid gpa ptr level table) := by
   unfold guestUnmap
@@ -159,7 +159,14 @@ theorem fk_guestUnmap {β : Type} {f : State Unit → β}
   dsimp only
   apply dk_unless
   unfold storeGuestEntry
-  exact dk_bind (fk_of_keepSt (keepSt_getEpt _)) fun e => hs _ _
+  exact dk_bind (fk_of_keepSt (keepSt_getEpt _)) fun ⟨l, _⟩ => hs _ l _
+
+/-- `guestUnmap` keeps what its arch `set_object` keeps. -/
+theorem fk_guestUnmap {β : Type} {f : State Unit → β}
+    (hs : ∀ p (a : ArchKernelObj), Vs.FK f (setObject (Z := Unit) p (.archObj a)))
+    (asid : Asid) (gpa : Word) (ptr : ObjRef) (level : Nat) (table : Bool) :
+    Vs.FK f (guestUnmap (Z := Unit) asid gpa ptr level table) :=
+  fk_guestUnmapEpt (fun p l es => hs p (.ept l es)) asid gpa ptr level table
 
 /-- `vcpuUpdate` keeps what its arch `set_object` keeps. -/
 theorem fk_vcpuUpdate {β : Type} {f : State Unit → β}

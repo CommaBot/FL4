@@ -17,6 +17,7 @@ P3 (DESIGN.md §9), domains: **the domain cap at the composite relation**
   arch hook a no-op), given `ActReady`.
 * `decode_invocation_domainXT`: `DomXHyp` with both discharged.
 -/
+import Fl4Proofs.P3.DomDecode
 import Fl4Proofs.P3.XTopCaps
 import Fl4Proofs.P3.IpcSchedLift
 import Fl4Proofs.P1.QueueSlots
@@ -344,10 +345,10 @@ set_option maxHeartbeats 4000000 in
 /-- **`DomResHyp` discharged** at `XTopAt`: `reschedule_required` after the
 start's writes refines the spec's (`reschedule_required_refines`, given
 `ActReady`), as scheduler steps. -/
-theorem domResHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+theorem domResTraceHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
     (hX : XTopAt (L := L) AR Z s ar σ) (hKA : KsApart Z.N Z.T Z.E Z.R Z.B (L.ksb s))
     (hTh : ∀ t, Z.th t = some .tcb → t ∈ Z.T) (hC : CurRun σ) (hA : Notif.ActReady σ) {ct : U64}
-    (hcur : σ.curThread = ct.bv) : DomResHyp (L := L) Z.th s σ ct := by
+    (hcur : σ.curThread = ct.bv) : DomResTraceHyp (L := L) Z.th s σ ct := by
   intro s1 σ1 index hs1 hst hidx
   obtain ⟨-, x, hk⟩ := hX.curTcb hcur
   have hrun : Fl4Spec.runnable x.tcbState = true := hC x (by rw [hcur]; exact hk)
@@ -372,9 +373,22 @@ theorem domResHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar :
   subst e
   refine ⟨hX4.slotsSame_of hw fun b hb => sfootI_oobj (hS4.lists.choose_spec.choose_spec.1.tcbs) hb,
     hw.1.trans hk4, ?_, ((), σ'), by rw [hres]; rfl, KSub.of_kheap hK'.kh, fun m h => h.of_kheap hK'.kh,
-    hK'.cdt, hK'.orig, hdl', hds', fun A arI a => Steps.sched arI (schedStep_resched hA4 hrun5 hres hK' hdl' hds')⟩
+    hK'.cdt, hK'.orig, hdl', hds', DomainTrace.sched (schedStep_resched hA4 hrun5 hres hK' hdl' hds')⟩
   have := domSame_of_sfootI hS4 hw
   rwa [hk4] at this
+
+theorem DomResTraceHyp.toDomResHyp {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit} {ct : U64}
+    (h : DomResTraceHyp (L := L) th s σ ct) : DomResHyp (L := L) th s σ ct := by
+  intro s1 σ1 index hr hs hi
+  refine WP.spec_mono (h s1 σ1 index hr hs hi) ?_
+  rintro s2 ⟨hslots, hkb, hds, y, hy, hk, hsr, hcdt, hio, hdl, hsi, tr⟩
+  exact ⟨hslots, hkb, hds, y, hy, hk, hsr, hcdt, hio, hdl, hsi, fun _ arI a => tr.toSteps arI a⟩
+
+theorem domResHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (hX : XTopAt (L := L) AR Z s ar σ) (hKA : KsApart Z.N Z.T Z.E Z.R Z.B (L.ksb s))
+    (hTh : ∀ t, Z.th t = some .tcb → t ∈ Z.T) (hC : CurRun σ) (hA : Notif.ActReady σ) {ct : U64}
+    (hcur : σ.curThread = ct.bv) : DomResHyp (L := L) Z.th s σ ct :=
+  (domResTraceHyp_of hX hKA hTh hC hA hcur).toDomResHyp
 
 end
 
@@ -523,9 +537,9 @@ the domain word, `enqueue` when schedulable, `reschedule_required` for the
 current thread) refines the spec's `invoke_set_domain` (the arch hook a
 no-op, the domain already 0: one domain) as scheduler steps, given
 `ActReady`. -/
-theorem domSetHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+theorem domSetTraceHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
     (hX : XTopAt (L := L) AR Z s ar σ) (hTh : ∀ t, Z.th t = some .tcb → t ∈ Z.T) (hC : CurRun σ)
-    (hA : Notif.ActReady σ) {ct : U64} (hcur : σ.curThread = ct.bv) : DomSetHyp (L := L) Z.th s σ ct := by
+    (hA : Notif.ActReady σ) {ct : U64} (hcur : σ.curThread = ct.bv) : DomSetTraceHyp (L := L) Z.th s σ ct := by
   intro s1 σ1 t d hs1 hst htcb hd
   have hd0 : d = 0#u64 := UScalar.eq_of_val_eq (by have : (0#u64 : U64).val = 0 := rfl; omega)
   subst hd0
@@ -605,15 +619,14 @@ theorem domSetHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar :
         KSub σ1 y.2 ∧ (∀ m, StateRel Z.th m σ1 → StateRel Z.th m y.2) ∧ y.2.cdt = σ1.cdt ∧
         y.2.isOriginalCap = σ1.isOriginalCap ∧ y.2.domainList = σ1.domainList ∧
         y.2.domainStartIndex = σ1.domainStartIndex ∧
-        ∀ (A : Type) (arI : machine.Arch A) (a : A), Steps (L := L) arI Z.th s1 a σ1 s2 a y.2 := by
+        DomainTrace (L := L) Z.th s1 σ1 s2 y.2 := by
     intro s2 σ2 hw2 hst2 hK2 hdl2 hds2 hm2
     have hwall : P1.WritesIn st s1 s2 (Sched.SFootI st Z.T Z.c s1) := Sched.WritesIn.sfootI_trans hwsc hw2
     have hK12 := hKac.trans hK2
     refine ⟨hX1.slotsSame_of hwall fun b hb => sfootI_oobj hT hb, hwall.1, domSame_of_sfootI hS1 hwall,
       ((), σ2), ?_, KSub.of_kheap hK12.kh, fun m h => h.of_kheap hK12.kh, hK12.cdt, hK12.orig,
-      by rw [hdl2, hdlc]; rfl, by rw [hds2, hdsc]; rfl, fun A arI a =>
-        (((Steps.sched arI hsta).trans arI (Steps.sched arI (same_schedStep hsame))).trans arI
-          (Steps.sched arI hstc)).trans arI (Steps.sched arI hst2)⟩
+      by rw [hdl2, hdlc]; rfl, by rw [hds2, hdsc]; rfl, (((DomainTrace.sched hsta).trans (DomainTrace.sched (same_schedStep hsame))).trans
+          (DomainTrace.sched hstc)).trans (DomainTrace.sched hst2)⟩
     unfold Fl4Spec.invokeSetDomain Fl4Spec.archPrepareSetDomain Fl4Spec.setDomain
     refine mem_bind_nd (x := ((), σ1)) (mem_bind_nd (x := (σ1.curDomain, σ1)) rfl
       (mem_whenP (fun h => ?_) (fun _ => rfl))) ?_
@@ -638,6 +651,18 @@ theorem domSetHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar :
       (mem_whenP (fun h => by
         rw [hct1] at h
         exact absurd (P1.eq_of_bv h) heq) (fun _ => rfl))
+
+theorem DomSetTraceHyp.toDomSetHyp {th : TypedHeap} {s : S} {σ : Fl4Spec.State Unit} {ct : U64}
+    (h : DomSetTraceHyp (L := L) th s σ ct) : DomSetHyp (L := L) th s σ ct := by
+  intro s1 σ1 t d hr hs ht hd
+  refine WP.spec_mono (h s1 σ1 t d hr hs ht hd) ?_
+  rintro s2 ⟨hslots, hkb, hds, y, hy, hk, hsr, hcdt, hio, hdl, hsi, tr⟩
+  exact ⟨hslots, hkb, hds, y, hy, hk, hsr, hcdt, hio, hdl, hsi, fun _ arI a => tr.toSteps arI a⟩
+
+theorem domSetHyp_of {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {s : S} {ar : A} {σ : Fl4Spec.State Unit}
+    (hX : XTopAt (L := L) AR Z s ar σ) (hTh : ∀ t, Z.th t = some .tcb → t ∈ Z.T) (hC : CurRun σ)
+    (hA : Notif.ActReady σ) {ct : U64} (hcur : σ.curThread = ct.bv) : DomSetHyp (L := L) Z.th s σ ct :=
+  (domSetTraceHyp_of hX hTh hC hA hcur).toDomSetHyp
 
 /-- **`DomXHyp` for the domain cap, discharged**: `decode_invocation_domainX`
 with `DomSetHyp` and `DomResHyp` from `XTopAt` (`domSetHyp_of`,

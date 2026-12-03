@@ -33,6 +33,7 @@ No [J]/[P]/[W]. New file only.
 -/
 import Fl4Proofs.P3.VirtAwaken
 import Fl4Proofs.P3.VirtNvTcb
+import Fl4Proofs.P3.VirtFrameBatch
 import Fl4Proofs.P3.VirtTyK6
 open Classical
 
@@ -72,6 +73,11 @@ theorem fl4PerformInvocationV_eqNR (onCore : ObjRef → Bool) (blk call don : Bo
       ExceptT.run (fl4PerformInvocation blk call don i) s := by
   by_cases hp : PerformSubst i
   · cases i with
+    | invokeArchObject i =>
+      cases i with
+      | frameBatch b =>
+        exact run_liftE_congr (performFrameBatchWith_eqNV b hs.1 fun sl _ h => capDeleteV_eq sl h)
+      | _ => exact (hp : False).elim
     | invokeUntyped ui =>
       obtain ⟨src, reset, base, rb, t, sz, slots, dev⟩ := ui
       show ExceptT.run (fl4InvokeUntypedV (Z := Unit) (.retype src reset base rb t sz slots dev) >>= fun _ =>

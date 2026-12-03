@@ -924,6 +924,55 @@ theorem jowes_slotOf {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : Md
   subst hth
   exact J.toB.slotOfCs arI hcn hkc hw hFI hMO hkz hTK hT3 hT2 hDl hX' (hR Z H Cs Ac Lst D rfl J hX')
 
+/-- The joint base after insertion into an empty CNode slot. -/
+theorem JAtZB.insCs {AR : A → Fl4Spec.Cr3 → Prop} {Z : XSets} {H : P1.Heap} {Cs Ac : Set U64}
+    {Lst : U64 → List U64} {D : Set U64} {G' : MdbGhost}
+    {s s' : S} {a : A} {σ σ' : Fl4Spec.State Unit}
+    (J : JAtZB (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (c : Fl4Spec.Cap) (ps pd : U64) (rs rd : Nat) (idxs idxd : List Bool)
+    (hps : Z.th ps = some (.cnode rs)) (hpd : Z.th pd = some (.cnode rd))
+    (hci : Fl4Spec.capInsert (Z := Unit) c (ps.bv, idxs) (pd.bv, idxd) σ = ({((), σ')}, False))
+    (hld : idxd.length = rd)
+    (hcap : ∀ y, IsSlot Z.th y → y ≠ cslotAddr (pd.bv, idxd) → capV (L.mem s') y = capV (L.mem s) y)
+    (hnull : capAt (L.mem s) (cslotAddr (pd.bv, idxd)) = ok .Null)
+    (hnu : ∀ p sb fi d, capV (L.mem s') (cslotAddr (pd.bv, idxd)) ≠ .Untyped p sb fi d)
+    (hw : P1.WritesIn st s s' (InSlot Z.th)) (hFI : FinInv Z.th (L.mem s') σ' G') (hMO : MdbOKV (L.ksb s) (L.mem s') G')
+    (hTK : TypedKept Z.th (L.mem s) (L.mem s'))
+    (hT3 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 3) = capAt (L.mem s) (slotOf t 3))
+    (hDL : DestLive Z.th (L.mem s) (L.ksb s) pd) (hDl : DelInv Z.th (L.mem s) → DelInv Z.th (L.mem s'))
+    (hX' : XTopAt (L := L) AR { Z with G := G' } s' a σ') :
+    JCs (L := L) { Z with G := G' } s' σ' ∧
+      ∃ Ac' Lst', JRest (L := L) arI { Z with G := G' } H Cs Ac' Lst' D s' σ' := by
+  have hmem : ((), σ') ∈ (Fl4Spec.capInsert (Z := Unit) c (ps.bv, idxs) (pd.bv, idxd) σ).1 := by rw [hci]; rfl
+  have hcn := capInsert_nkn c _ _ σ _ hmem
+  have hSt := J.xtop.rel.2.1.1
+  have hkc : KeepC σ σ' := keepC_of hcn (capInsert_nko c _ _ σ _ hmem) (by
+    rintro p (rfl | hp)
+    · obtain ⟨cs, h, -⟩ := hSt.cnode ps rs hps; exact ⟨rs, cs, h⟩
+    · rw [Set.mem_singleton_iff.1 hp]; obtain ⟨cs, h, -⟩ := hSt.cnode pd rd hpd; exact ⟨rd, cs, h⟩)
+  have hT2 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 2) = capAt (L.mem s) (slotOf t 2) := by
+    intro t ht
+    have hs : IsSlot Z.th (slotOf t 2) := ⟨t, 2, Or.inr ⟨ht, by decide⟩, rfl⟩
+    rw [capAt_capV, capAt_capV, hcap _ hs fun e => cnode_slot_ne_tcb J.xtop.rel.1 hpd hld ht 2 (by decide)
+      (by rw [cslot_tcb2]; exact e.symm)]
+  refine J.slotOfCs arI hcn hkc hw hFI hMO (capInsert_nkz c _ _ σ _ hmem) hTK hT3 hT2 hDl hX' ?_
+  obtain ⟨-, ⟨-, -, hM2', -, -⟩, -⟩ := hX'.rel
+  have hutc := J.ins_utcG arI (G' := G') ⟨pd, rfl, Or.inl (by rw [hld]; exact hpd)⟩ hcap hnull hnu hw
+    (capInsert_cdt c _ _ σ _ hmem) (fun sl e => capInsert_orig c _ _ σ ((), σ') hmem sl e)
+    (by have e := congrArg (fun z => z.archState.x64GlobalPml4) hcn.1; exact e) hM2'
+    (fun _ _ _ _ _ hsl hcv hdv hnc => J.live_slot arI hsl hcv hdv hnc ⟨pd, rd, rfl, hpd, hld, hDL⟩)
+  have hn0 : capV (L.mem s) (cslotAddr (pd.bv, idxd)) = .Null := by
+    have h := capAt_capV (L.mem s) (cslotAddr (pd.bv, idxd)); rw [hnull] at h; exact (eq_of_ok_eq h).symm
+  refine ⟨fun y hy hp hu => ?_, fun x hx p sb fi d hc => ?_, fun sl h => ?_, hutc⟩
+  · have hyd : y ≠ cslotAddr (pd.bv, idxd) := fun e => by rw [e, hn0, physF_null] at hp; cases hp
+    have e := hcap y hy hyd
+    exact ⟨y, hy, by rw [e]; exact hp, by rw [e]; exact hu, by rw [e], by rw [e]⟩
+  · have hxd : x ≠ cslotAddr (pd.bv, idxd) := fun e => hnu p sb fi d (e ▸ hc)
+    exact ⟨x, hx, fi, by rw [← hcap x hx hxd]; exact hc, Or.inl le_rfl⟩
+  · by_cases e : sl = (pd.bv, idxd)
+    · right; subst e; exact ⟨pd, rfl, Or.inl (by rw [hld]; exact hpd)⟩
+    · left; rw [← capInsert_orig c _ _ σ ((), σ') hmem sl e]; exact h
+
 /-- **`JStepHyps.slot`**, with no premise (an insertion between two CNodes'
 slots: `CnK`, and `KeepC` from the two CNodes, `capInsert_nko`; the
 destination's cap the only one changed, from `Null` and to no untyped cap:
@@ -943,38 +992,8 @@ theorem jowes_ins {AR : A → Fl4Spec.Cr3 → Prop} {th : TypedHeap} {G' : MdbGh
     (hDL : DestLive th (L.mem s) (L.ksb s) pd) (hDl : DelInv th (L.mem s) → DelInv th (L.mem s')) :
     JOwesCsD (L := L) arI AR th G' s a σ s' a σ' := by
   intro Z H Cs Ac Lst D hth J hX'
-  have hmem : ((), σ') ∈ (Fl4Spec.capInsert (Z := Unit) c (ps.bv, idxs) (pd.bv, idxd) σ).1 := by rw [hci]; rfl
-  have hcn := capInsert_nkn c _ _ σ _ hmem
-  have hSt := J.xtop.rel.2.1.1
   subst hth
-  have hkc : KeepC σ σ' := keepC_of hcn (capInsert_nko c _ _ σ _ hmem) (by
-    rintro p (rfl | hp)
-    · obtain ⟨cs, h, -⟩ := hSt.cnode ps rs hps; exact ⟨rs, cs, h⟩
-    · rw [Set.mem_singleton_iff.1 hp]; obtain ⟨cs, h, -⟩ := hSt.cnode pd rd hpd; exact ⟨rd, cs, h⟩)
-  have hT2 : ∀ t, Z.th t = some .tcb → capAt (L.mem s') (slotOf t 2) = capAt (L.mem s) (slotOf t 2) := by
-    intro t ht
-    have hs : IsSlot Z.th (slotOf t 2) := ⟨t, 2, Or.inr ⟨ht, by decide⟩, rfl⟩
-    rw [capAt_capV, capAt_capV, hcap _ hs fun e => cnode_slot_ne_tcb J.xtop.rel.1 hpd hld ht 2 (by decide)
-      (by rw [cslot_tcb2]; exact e.symm)]
-  refine jowes_slotOf arI s s' a σ σ' hcn hkc hw hFI hMO (capInsert_nkz c _ _ σ _ hmem) hTK hT3 hT2 hDl
-    (fun Z2 H2 Cs2 Ac2 Lst2 D2 hth2 J2 hX2 => ?_) Z H Cs Ac Lst D rfl J hX'
-  have hcap' : ∀ y, IsSlot Z2.th y → y ≠ cslotAddr (pd.bv, idxd) → capV (L.mem s') y = capV (L.mem s) y :=
-    fun y h => hcap y (hth2 ▸ h)
-  obtain ⟨-, ⟨-, -, hM2', -, -⟩, -⟩ := hX2.rel
-  have hutc := J2.ins_utc arI (G' := G') (hth2 ▸ hpd) hld hcap' hnull hnu (hth2 ▸ hw)
-    (capInsert_cdt c _ _ σ _ hmem) (fun sl e => capInsert_orig c _ _ σ ((), σ') hmem sl e)
-    (by have e := congrArg (fun z => z.archState.x64GlobalPml4) hcn.1; exact e) hM2' (hth2 ▸ hDL)
-  have hn0 : capV (L.mem s) (cslotAddr (pd.bv, idxd)) = .Null := by
-    have h := capAt_capV (L.mem s) (cslotAddr (pd.bv, idxd)); rw [hnull] at h; exact (eq_of_ok_eq h).symm
-  refine ⟨fun y hy hp hu => ?_, fun x hx p sb fi d hc => ?_, fun sl h => ?_, hutc⟩
-  · have hyd : y ≠ cslotAddr (pd.bv, idxd) := fun e => by rw [e, hn0, physF_null] at hp; cases hp
-    have e := hcap' y hy hyd
-    exact ⟨y, hy, by rw [e]; exact hp, by rw [e]; exact hu, by rw [e], by rw [e]⟩
-  · have hxd : x ≠ cslotAddr (pd.bv, idxd) := fun e => hnu p sb fi d (e ▸ hc)
-    exact ⟨x, hx, fi, by rw [← hcap' x hx hxd]; exact hc, Or.inl le_rfl⟩
-  · by_cases e : sl = (pd.bv, idxd)
-    · right; subst e; exact ⟨pd, rfl, Or.inl (by rw [hld]; exact hth2 ▸ hpd)⟩
-    · left; rw [← capInsert_orig c _ _ σ ((), σ') hmem sl e]; exact h
+  exact J.toB.insCs arI c ps pd rs rd idxs idxd hps hpd hci hld hcap hnull hnu hw hFI hMO hTK hT3 hDL hDl hX'
 
 /-- **A CNode-only step's `JCs` / `JRest` at `JAtZB`** (mmuAD gen 42b63, the Architect's ruling 08:57Z item 2: `jowes_cn`'s
 proof moved in place; `jowes_cn` is its `JAtZ.toB` instance). -/
