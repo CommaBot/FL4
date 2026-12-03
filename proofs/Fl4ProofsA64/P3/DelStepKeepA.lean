@@ -5,10 +5,10 @@ the loop's three slot steps**.
 * **`UnmPtSpecA.stepA`**: when every cap after is null, a zombie or a cap from before, the unmapped VSpace objects stay
   unmapped (their words are `VsR` words, kept by the slot write; their spec objects are not CNodes or TCBs).
 * **`tcbFld_keptA`**: the TCB fields from 224 are kept by the slot write.
-* **`PhysToA`**, `DeadA.physBackA`, `PhysToA.of_capTo`, `PhysToA.of_zombie`: no object dies across a swap or a zombie
-  write.
+* **`DeadBackA`**, `DeadBackA.of_capTo`, `DeadBackA.of_zombie`: no object dies across a swap or a zombie write
+  (typed namers, contract §35).
 * **`DeadExtA.stepA`** (`deadExt` when no object dies) and **`DeadExtA.emptyA`** (`deadExt` at the emptying, given the
-  four facts at the object of the removed cap).
+  four facts at an object the removed cap names).
 * **`zombieNoVcpu_keepA`** (swap, emptying) and **`zombieNoVcpu_zombieA`** (zombie write).
 
 No named premise. New module.
@@ -100,36 +100,27 @@ theorem UnmPtSpecA.stepA {Pt : Set U64} (h : UnmPtSpecA st Z m OS s σ)
 /-! ## The dead objects -/
 
 variable (st) in
-/-- Every object named by an `OS` cap before is named by an `OS` cap after. -/
-def PhysToA (OS : Set U64) (s r : S) : Prop :=
-  ∀ z ∈ OS, physA (capA st s z) = true →
-    ∃ y ∈ OS, physA (capA st r y) = true ∧ ptrA (capA st r y) = ptrA (capA st s z)
+/-- An object dead after the step (as an object of some kind) was dead before. -/
+def DeadBackA (OS : Set U64) (s r : S) : Prop := ∀ k p, DeadA st OS k r p → DeadA st OS k s p
 
-theorem DeadA.physBackA (h : PhysToA st OS s r) {p : U64} (hd : DeadA st OS r p) : DeadA st OS s p := by
-  intro u hu hph e
-  obtain ⟨y, hy, ph, ey⟩ := h u hu hph
-  exact hd y hy ph (ey.trans e)
+theorem DeadBackA.of_capTo (h : CapToA st OS s r) : DeadBackA st OS s r := fun _ _ hd => DeadA.backA h hd
 
-theorem PhysToA.of_capTo (h : CapToA st OS s r) : PhysToA st OS s r := fun z hz ph => by
-  obtain ⟨y, hy, ey⟩ := h z hz
-  exact ⟨y, hy, by rw [ey]; exact ph, by rw [ey]⟩
-
-/-- The zombie write: the new cap names what the old one did. -/
-theorem PhysToA.of_zombie {x : U64} (hx : x ∈ OS)
-    (cov : physA (capA st r x) = physA (capA st s x) ∧ ptrA (capA st r x) = ptrA (capA st s x))
-    (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y) : PhysToA st OS s r := fun z hz ph => by
-  by_cases e : z = x
-  · subst e; exact ⟨z, hz, cov.1.trans ph, cov.2⟩
-  · exact ⟨z, hz, by rw [hcap z hz e]; exact ph, by rw [hcap z hz e]⟩
+/-- The zombie write at `x`: the new cap names (typed) what the old one did. -/
+theorem DeadBackA.of_zombie {x : U64}
+    (cov : ∀ k p, NamesDA k p (capA st s x) → NamesDA k p (capA st r x))
+    (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y) : DeadBackA st OS s r := fun k p hd u hu hn => by
+  by_cases e : u = x
+  · subst e; exact hd u hu (cov k p hn)
+  · exact hd u hu (by rw [hcap u hu e]; exact hn)
 
 variable {Rp : Set U64} {stack : U64 → List U64}
 
 /-- **`deadExt` across a slot-only step**, from the four facts at the objects dead after. -/
 theorem DeadExtA.ofA (HS : SpecSlotA σ σ') (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64))
-    (hv : ∀ v ∈ Z.V, DeadA st OS r v → ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none)
-    (hr : ∀ q ∈ Rp, DeadA st OS r q → ∀ c ∈ Z.C, q ∉ stack c)
-    (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS r p)
-    (ht : ∀ t ∈ Z.T, DeadA st OS r t → L.mem s (wa t 3664#u64) = 0#u64) :
+    (hv : ∀ v ∈ Z.V, DeadA st OS .vcpu r v → ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none)
+    (hr : ∀ q ∈ Rp, DeadA st OS .reply r q → ∀ c ∈ Z.C, q ∉ stack c)
+    (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS .pool r p)
+    (ht : ∀ t ∈ Z.T, DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' where
   vcpu v hvm hd x e := hv v hvm hd x (HS.back e (fun _ _ h => by cases h) (fun _ h => by cases h))
   reply := hr
@@ -138,50 +129,47 @@ theorem DeadExtA.ofA (HS : SpecSlotA σ σ') (tw : ∀ t ∈ Z.T, L.mem r (wa t 
 
 /-- No object dies (swap, zombie write). -/
 theorem DeadExtA.stepA (o : DeadExtA st Z OS Rp stack s σ) (HS : SpecSlotA σ σ')
-    (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64)) (h : PhysToA st OS s r) :
+    (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64)) (h : DeadBackA st OS s r) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' :=
-  DeadExtA.ofA HS tw (fun v hv hd => o.vcpu v hv (DeadA.physBackA h hd))
-    (fun q hq hd => o.reply q hq (DeadA.physBackA h hd))
-    (fun i p e hd => o.asid i p e (DeadA.physBackA h hd))
-    (fun t ht hd => o.tvcpu t ht (DeadA.physBackA h hd))
+  DeadExtA.ofA HS tw (fun v hv hd => o.vcpu v hv (h _ _ hd))
+    (fun q hq hd => o.reply q hq (h _ _ hd))
+    (fun i p e hd => o.asid i p e (h _ _ hd))
+    (fun t ht hd => o.tvcpu t ht (h _ _ hd))
 
 /-- An object dead after the emptying of `x` was dead before, or was named by `x`'s cap. -/
-theorem DeadA.of_emptyA {x p : U64} (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
-    (hd : DeadA st OS r p) : DeadA st OS s p ∨ (physA (capA st s x) = true ∧ ptrA (capA st s x) = p) := by
-  by_cases h : physA (capA st s x) = true ∧ ptrA (capA st s x) = p
+theorem DeadA.of_emptyA {x p : U64} {k : DKindA} (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
+    (hd : DeadA st OS k r p) : DeadA st OS k s p ∨ NamesDA k p (capA st s x) := by
+  by_cases h : NamesDA k p (capA st s x)
   · exact Or.inr h
-  refine Or.inl fun u hu ph e => ?_
+  refine Or.inl fun u hu hn => ?_
   by_cases ex : u = x
-  · subst ex; exact h ⟨ph, e⟩
-  · have := hd u hu
-    rw [hcap u hu ex] at this
-    exact this ph e
+  · subst ex; exact h hn
+  · exact hd u hu (by rw [hcap u hu ex]; exact hn)
 
-/-- **`deadExt` at the emptying of `x`**: only the object of `x`'s cap can die. -/
+/-- **`deadExt` at the emptying of `x`**: only an object `x`'s cap names can die. -/
 theorem DeadExtA.emptyA {x : U64} (o : DeadExtA st Z OS Rp stack s σ) (HS : SpecSlotA σ σ')
     (tw : ∀ t ∈ Z.T, L.mem r (wa t 3664#u64) = L.mem s (wa t 3664#u64))
     (hcap : ∀ y ∈ OS, y ≠ x → capA st r y = capA st s y)
-    (hv : ∀ v ∈ Z.V, ptrA (capA st s x) = v → physA (capA st s x) = true → DeadA st OS r v →
+    (hv : ∀ v ∈ Z.V, NamesDA .vcpu v (capA st s x) → DeadA st OS .vcpu r v →
       ∀ y, σ.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none)
-    (hr : ∀ q ∈ Rp, ptrA (capA st s x) = q → physA (capA st s x) = true → DeadA st OS r q → ∀ c ∈ Z.C, q ∉ stack c)
-    (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ptrA (capA st s x) = p →
-      physA (capA st s x) = true → ¬ DeadA st OS r p)
-    (ht : ∀ t ∈ Z.T, ptrA (capA st s x) = t → physA (capA st s x) = true → DeadA st OS r t →
-      L.mem s (wa t 3664#u64) = 0#u64) :
+    (hr : ∀ q ∈ Rp, NamesDA .reply q (capA st s x) → DeadA st OS .reply r q → ∀ c ∈ Z.C, q ∉ stack c)
+    (ha : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → NamesDA .pool p (capA st s x) →
+      ¬ DeadA st OS .pool r p)
+    (ht : ∀ t ∈ Z.T, NamesDA .tcb t (capA st s x) → DeadA st OS .tcb r t → L.mem s (wa t 3664#u64) = 0#u64) :
     DeadExtA st { Z with G := G' } OS Rp stack r σ' := by
   refine DeadExtA.ofA HS tw (fun v hvm hd => ?_) (fun q hq hd => ?_) (fun i p e hd => ?_) (fun t htm hd => ?_)
-  · rcases DeadA.of_emptyA hcap hd with h | ⟨ph, e⟩
+  · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.vcpu v hvm h
-    · exact hv v hvm e ph hd
-  · rcases DeadA.of_emptyA hcap hd with h | ⟨ph, e⟩
+    · exact hv v hvm n hd
+  · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.reply q hq h
-    · exact hr q hq e ph hd
-  · rcases DeadA.of_emptyA hcap hd with h | ⟨ph, e'⟩
+    · exact hr q hq n hd
+  · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.asid i p e h
-    · exact ha i p e e' ph hd
-  · rcases DeadA.of_emptyA hcap hd with h | ⟨ph, e⟩
+    · exact ha i p e n hd
+  · rcases DeadA.of_emptyA hcap hd with h | n
     · exact o.tvcpu t htm h
-    · exact ht t htm e ph hd
+    · exact ht t htm n hd
 
 /-! ## TCB zombies have no VCPU -/
 

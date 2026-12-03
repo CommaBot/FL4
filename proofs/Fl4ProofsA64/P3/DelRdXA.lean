@@ -50,11 +50,11 @@ theorem JStage3TA.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
 
 variable (st) in
 /-- (Architect pre-approval, contract §24, `deadExt.tvcpu`) **A Thread cap reaching `Rd` is not the last**: another
-`OS` slot holds a cap naming the same TCB (a Thread cap, or a TCB zombie: what `¬ isFinalCap'` gives through
+`OS` slot holds a typed namer of the same TCB (`NamesDA .tcb`: a Thread cap, or a TCB zombie: what `¬ isFinalCap'` gives through
 `isFinalCap_iffA`). A final Thread cap leaves a zombie (`finRemA`), never a removable
 remainder, so only a non-final one reaches the emptying; the emptying needs this to keep `DeadExtA.tvcpu`. -/
 def RdThA (OS : Set U64) (s : S) (x : U64) : Prop :=
-  ∀ t, capA st s x = .Thread t → ∃ y ∈ OS, y ≠ x ∧ physA (capA st s y) = true ∧ ptrA (capA st s y) = t
+  ∀ t, capA st s x = .Thread t → ∃ y ∈ OS, y ≠ x ∧ NamesDA .tcb t (capA st s y)
 
 /-- A slot not holding a Thread cap has `RdThA`. -/
 theorem rdThA_of_ne {OS : Set U64} {s : S} {x : U64} (h : ∀ t, capA st s x ≠ .Thread t) : RdThA st OS s x :=

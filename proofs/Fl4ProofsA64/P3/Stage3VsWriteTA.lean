@@ -320,7 +320,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       have hv : (wa t K).val = t.val + K.val := field_val hta (K := K) (by omega)
       have := offT _ h t ht
       omega)
-  have dead : ∀ p, DeadA st OS s' p → DeadA st OS s p := fun p h u hu hp => by
+  have dead : ∀ k p, DeadA st OS k s' p → DeadA st OS k s p := fun k p h u hu hp => by
     have := h u hu
     rw [capE u hu] at this
     exact this hp
@@ -366,15 +366,15 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       utIpc := J.utIpc
       deadExt :=
         { vcpu := fun v hv hd x hx => by
-            refine J.deadExt.vcpu v hv (dead v hd) x ?_
+            refine J.deadExt.vcpu v hv (dead _ v hd) x ?_
             rcases HS.kh (specPtr v) with e | ⟨_, a2, -, e2, -, nv⟩
             · rw [← e]; exact hx
             · rw [hx] at e2; cases e2; exact absurd rfl (nv x)
-          reply := fun r hr hd => J.deadExt.reply r hr (dead r hd)
-          asid := fun i p h hd => J.deadExt.asid i p (HS.asid _ _ h) (dead p hd)
+          reply := fun r hr hd => J.deadExt.reply r hr (dead _ r hd)
+          asid := fun i p h hd => J.deadExt.asid i p (HS.asid _ _ h) (dead _ p hd)
           tvcpu := fun t ht hd => by
             rw [tw t ht 3664#u64 (by simp) (by simp)]
-            exact J.deadExt.tvcpu t ht (dead t hd) }
+            exact J.deadExt.tvcpu t ht (dead _ t hd) }
       specFree :=
         { heap := fun p h => HS.none (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [hcdt] at h; exact h) p (free _ _ hf)

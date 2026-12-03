@@ -10,6 +10,7 @@ The deletion loop's three slot steps change the `OS` caps in two shapes:
   `SchedPageA` / `BufOffA`.
 * **`CapToA OS s s'`** (every cap before is still held by some `OS` slot after, the swap: `CapToA.of_swap`): `DeadA`
   is kept backwards (`DeadA.backA`), so every `DeadExtA` clause.
+  (Typed namers, contract §35.)
 
 No named premise. New module.
 -/
@@ -183,12 +184,11 @@ theorem BufOffA.fromA {Z Z' : XSetsA} {Bf : Set (U64 × Fl4SpecA64.Word)} (h : C
 /-! ## Backward fields -/
 
 /-- An object no cap names after was named by no cap before (every cap before is still held). -/
-theorem DeadA.backA (h : CapToA st OS s s') {p : U64} (hd : DeadA st OS s' p) : DeadA st OS s p := by
-  intro u hu hph
+theorem DeadA.backA (h : CapToA st OS s s') {k : DKindA} {p : U64} (hd : DeadA st OS k s' p) :
+    DeadA st OS k s p := by
+  intro u hu hn
   obtain ⟨y, hy, ey⟩ := h u hu
-  have := hd y hy
-  rw [ey] at this
-  exact this hph
+  exact hd y hy (by rw [ey]; exact hn)
 
 end
 

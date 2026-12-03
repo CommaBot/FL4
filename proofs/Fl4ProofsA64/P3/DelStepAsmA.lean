@@ -3,8 +3,9 @@ P3 (AArch64, delete hooks E4): **the deletion loop's three slot-step hooks for t
 
 * **`swapHyp_delA`**: `SwapHypA` at `DelJWQA s0 (DelXA … (J5A) (J7LA (J7R2A ipa)))`.
 * **`zombieHyp_delA`**: `ZombieHypA` at the same invariant, with `Rz := DelRzA`.
-* **`emptyHyp_delA`**: `EmptyHypA`, from `Wx` (`J7LA J7R2tA`) and `Rd := DelRdXA`, given **`EmptyDeadA`** (the
-  dead-object clauses of the record after the emptying; contract §35: not derivable from `DeadA` as defined).
+* **`emptyHyp_delA`**: `EmptyHypA`, from `Wx` (`J7LA J7R2tA`) and `Rd := DelRdXA … (RvVcA OS Rv)`
+  (**`emptyDead_delA`**: the dead-object clauses after the emptying, typed namers; `RvVcA` is the VCPU clause S4's
+  `Rv` carries).
 
 Each is `JStage3TA.of_slotW` with the step lemmas of the `Del*KeepA` / `DelJ?StepA` / `DelStepSpecA` files.
 
@@ -172,7 +173,7 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
     (BufNativeA.stepA J.bufNative bufk)
-    (J.deadExt.stepA HS tw (PhysToA.of_capTo tc))
+    (J.deadExt.stepA HS tw (DeadBackA.of_capTo tc))
     (specFree_stepA J.specFree P D.rel hQ fr HS)
     (J.utBlk.fromA fr)
     (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
@@ -257,18 +258,34 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     exact ⟨a1, a2, by rcases a3 with h | ⟨h, -⟩ <;> omega⟩
   have ptr : ¬ IsZombieA (capA st s (cslotAddrA sl)) →
       ptrA (capA st s' (cslotAddrA sl)) = ptrA (capA st s (cslotAddrA sl)) := fun h => (M.cover h).ptr
-  have cov : physA (capA st s' (cslotAddrA sl)) = physA (capA st s (cslotAddrA sl)) ∧
-      ptrA (capA st s' (cslotAddrA sl)) = ptrA (capA st s (cslotAddrA sl)) := by
-    by_cases h : IsZombieA (capA st s (cslotAddrA sl))
-    · obtain ⟨p', zt', n', e⟩ := h
-      obtain ⟨rfl, -, -⟩ := same p' zt' n' e
-      rw [hc, e]
-      have ph : ∀ q t j, physA (.Zombie q t j) = true := fun q t j => by
-        have h := physA_eq (.Zombie q t j)
-        simp only [objects.cap_is_physical] at h
-        exact (okinj h).symm
-      exact ⟨by rw [ph, ph], by rw [ptrA_zombie, ptrA_zombie]⟩
-    · exact ⟨(M.cover h).phys, (M.cover h).ptr⟩
+  have cov : ∀ kd q, NamesDA kd q (capA st s (cslotAddrA sl)) → NamesDA kd q (capA st s' (cslotAddrA sl)) := by
+    intro kd q hn
+    rw [hc]
+    cases kd
+    · have e : capA st s (cslotAddrA sl) = .Vcpu q := hn
+      rcases cont with ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;> (rw [e] at h; cases h)
+    · obtain ⟨g, e⟩ := hn
+      rcases cont with ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;> (rw [e] at h; cases h)
+    · obtain ⟨b, e⟩ := hn
+      rcases cont with ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;> (rw [e] at h; cases h)
+    · rcases hn with e | ⟨n', e⟩
+      · have nz : ¬ IsZombieA (capA st s (cslotAddrA sl)) := by
+          rintro ⟨_, _, _, h⟩; rw [e] at h; cases h
+        have ep : p = q := by
+          have := ptr nz
+          rwa [hc, ptrA_zombie, e, ptrA_thA] at this
+        have hq : Z.th p = some .tcb := by
+          have := cv
+          rw [e] at this
+          rw [ep]; exact this
+        have ez : zt = capability.ZOMBIE_TCB := by
+          rcases zok with ⟨h65, -, -⟩ | ⟨-, h, -⟩
+          · apply UScalar.eq_of_val_eq
+            rw [h65]; first | rfl | decide | (unfold capability.ZOMBIE_TCB; rfl)
+          · rw [hq] at h; cases h
+        exact Or.inr ⟨k, by rw [ep, ez]⟩
+      · obtain ⟨rfl, rfl, -⟩ := same _ _ _ e
+        exact Or.inr ⟨k, rfl⟩
   have eqp : ¬ IsZombieA (capA st s (cslotAddrA sl)) → p = ptrA (capA st s (cslotAddrA sl)) := by
     intro h
     have := ptr h
@@ -326,7 +343,7 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
     (BufNativeA.stepA J.bufNative bufk)
-    (J.deadExt.stepA HS tw (PhysToA.of_zombie hx cov hcap))
+    (J.deadExt.stepA HS tw (DeadBackA.of_zombie cov hcap))
     (specFree_stepA J.specFree P D.rel hQ fr HS)
     (J.utBlk.fromA fr)
     (J.unmPt.stepA fr w.1 w.2.1 mem link HS)
@@ -412,36 +429,88 @@ theorem poolEm_ofA {a : A} {th : TypedHeapA} {G : List (List U64)} {s : S} {σ :
     rw [eq, ptrA_asidPoolA, ptrA_asidPoolA] at pw
     exact Or.inr ⟨w, hw, ne, b', by rw [eq, pw]⟩
 
-/-- **The dead-object clauses after the emptying** (module docstring; the hypothesis of `emptyHyp_delA`). -/
-def EmptyDeadA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
-    (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (ipa : U64)
-    (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) : Prop :=
-  ∀ (s s' : S) (a : A) (σ σ' : State Unit) (G : MdbGhostA) (sl : CslotPtr) (Q : U64 → U64 → List U64)
-    (R : U64 → List U64) (hw : HwRootA) (Ac : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
-    (stack : U64 → List U64) (m : McState),
-    JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
-      (J5A st) (J7LA st J7R2tA) s a σ m →
-    DelRdXA st Z H OS ipa Rv s a σ G (cslotAddrA sl) → DStateA st Z.th OS s σ G → ZombieTcbNoVcpuA st OS s →
-    AbsSlotA Z.th sl → WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) → SpecSlotA σ σ' →
-    capA st s (cslotAddrA sl) ≠ .Null → capA st s' (cslotAddrA sl) = .Null →
-    (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) →
-    DeadExtA st { Z with G := remGA G (cslotAddrA sl), Q := Q, R := R, hw := hw } OS Rp stack s' σ'
+variable (st) in
+/-- **The VCPU clause of `Rd`** (Architect ruling 2026-12-03, contract §35; producer S4, as part of its `Rv`): at a
+VCPU slot the spec VCPU has no TCB, or another `OS` slot holds a cap naming it. -/
+def RvVcA (OS : Set U64) (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) :
+    S → A → State Unit → MdbGhostA → U64 → Prop := fun s a σ G x =>
+  (∀ v, capA st s x = .Vcpu v →
+    (∀ y, σ.kheap (specPtr v) = some (.archObj (.vcpu y)) → y.vcpuTcb = none) ∨
+      ∃ w ∈ OS, w ≠ x ∧ capA st s w = .Vcpu v) ∧ Rv s a σ G x
+
+theorem rngKey_replyA (p : U64) (g : Bool) : RngKeyA (.Reply p g) := by
+  have h := physA_eq (.Reply p g)
+  simp only [objects.cap_is_physical] at h
+  exact ⟨(okinj h).symm, rfl, rfl⟩
+
+theorem ptrA_replyA (p : U64) (g : Bool) : ptrA (.Reply p g) = p := by
+  have h := ptrA_eq (.Reply p g)
+  simp only [capability.Cap.ptr] at h
+  exact (okinj h).symm
+
+theorem of_kindA_replyA {c : capability.Cap} (h : kindA c = 4) : ∃ p g, c = .Reply p g := by
+  cases c <;> simp only [kindA] at h <;> first | exact ⟨_, _, rfl⟩ | omega
+
+set_option maxHeartbeats 1000000 in
+/-- **`deadExt` after the emptying** (module docstring): an object the removed cap names is dead afterwards only if
+that cap was its last typed namer, and then `Rd` / `ZombieTcbNoVcpuA` give the clause. -/
+theorem emptyDead_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop} {s s' : S} {a : A} {σ σ' : State Unit}
+    {G : MdbGhostA} {sl : CslotPtr} {Q : U64 → U64 → List U64} {R : U64 → List U64} {hw : HwRootA} {Ac : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {m : McState}
+    (J : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
+      (J5A st) (J7LA st J7R2tA) s a σ m)
+    (hRd : DelRdA st (RvVcA st OS Rv) s a σ G (cslotAddrA sl)) (hTh : RdThA st OS s (cslotAddrA sl))
+    (D : DStateA st Z.th OS s σ G) (hZT : ZombieTcbNoVcpuA st OS s) (hA : AbsSlotA Z.th sl)
+    (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅)) (HS : SpecSlotA σ σ')
+    (hcap : ∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) :
+    DeadExtA st { Z with G := remGA G (cslotAddrA sl), Q := Q, R := R, hw := hw } OS Rp stack s' σ' := by
+  classical
+  obtain ⟨-, tw, -⟩ := ibW_keptA J.toJEntTA w
+  have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
+  have surv : ∀ (k : DKindA) (p y : U64), y ∈ OS → y ≠ cslotAddrA sl → NamesDA k p (capA st s y) →
+      DeadA st OS k s' p → False := fun k p y hy ne n d => d y hy (by rw [hcap y hy ne]; exact n)
+  refine J.deadExt.emptyA (G' := remGA G (cslotAddrA sl)) HS tw hcap (fun v _ n d y e => ?_) (fun q _ n d c hc => ?_)
+    (fun i p e n d => ?_) (fun t ht n d => ?_)
+  · have n' : capA st s (cslotAddrA sl) = .Vcpu v := n
+    rcases (hRd.2.2 v n').1 v n' with h | ⟨z, hz, ne, ez⟩
+    · exact h y e
+    · exact (surv .vcpu v z hz ne ez d).elim
+  · obtain ⟨g, n⟩ := n
+    by_cases hf : isFinalCap' (absCapA (capA st s (cslotAddrA sl))) σ
+    · have clean := (hRd.1 q g n hf).1
+      intro hq
+      obtain ⟨⟨x, k, hk, er⟩, -⟩ := J.reply.stackRel c hc
+      exact clean _ x k hk (by rw [er]; exact List.mem_map.2 ⟨q, hq, rfl⟩)
+    · obtain ⟨z, hz, ne, -, pz, kz⟩ := other_of_nonfinalA D.toFinStA hA n (rngKey_replyA q g) (n ▸ hf)
+      obtain ⟨q', g', ez⟩ := of_kindA_replyA (kz.trans rfl)
+      rw [ez, ptrA_replyA, ptrA_replyA] at pz
+      exact (surv .reply q z hz ne ⟨g', by rw [ez, pz]⟩ d).elim
+  · obtain ⟨b, n⟩ := n
+    by_cases hf : isFinalCap' (absCapA (capA st s (cslotAddrA sl))) σ
+    · exact hRd.2.1 p b n hf i e
+    · obtain ⟨z, hz, ne, -, pz, kz⟩ := other_of_nonfinalA D.toFinStA hA n (rngKey_asidPoolA p b) (n ▸ hf)
+      obtain ⟨q', b', ez⟩ := of_kindA_asidPoolA (kz.trans rfl)
+      rw [ez, ptrA_asidPoolA, ptrA_asidPoolA] at pz
+      exact surv .pool p z hz ne ⟨b', by rw [ez, pz]⟩ d
+  · rcases n with n | ⟨j, n⟩
+    · obtain ⟨z, hz, ne, nz⟩ := hTh t n
+      exact (surv .tcb t z hz ne nz d).elim
+    · exact hZT _ hx t j n
 
 set_option maxHeartbeats 1000000 in
 /-- **A ready non-null slot emptied keeps the loop invariant** and restores R2 over every slot. -/
 theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Prop}
     (F : DelFootA st Z H.tcbs H.omega H.frame OS s0)
     (halv : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → Aligned b)
-    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
-    (hDead : EmptyDeadA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n ipa Rv) :
+    (hvsW : ∀ b, VsR (L.ksb s0) (Pp ∪ Tb) b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
     EmptyHypA st H.tcbs Z.th OS
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ipa))))
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
-      (DelRdXA st Z H OS ipa Rv) := by
+      (DelRdXA st Z H OS ipa (RvVcA st OS Rv)) := by
   intro s s' a σ σ' G sl hW hRd D D' w HS hm hA hn h0 hcap M
   obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
-  have dead := hDead s s' a σ σ' G sl Q R hw Ac Bf stack m J hRd D hZT hA w HS hn h0 hcap
-  obtain ⟨⟨hRdA, -⟩, m', j7x⟩ := hRd
+  obtain ⟨⟨hRdA, hTh⟩, m', j7x⟩ := hRd
+  have dead := emptyDead_delA J hRdA hTh D hZT hA w HS hcap
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have jx : JAtZAX (L := L) AR { Z with G := remGA G (cslotAddrA sl), Q := Q, R := R, hw := hw } s' a σ' m := by
