@@ -5,15 +5,18 @@ P1 (aarch64, A64-P1 completion, stage 1 (a16)): **the S1a step over every decode
   `FrUb` that `ArmVsK` reads) apart from the column's `Ub`, as in `s1aStepR2K`.
 * **`DecArmS1aC`**: the arms added by this wave — the rejected invocations (S1aCRej), the unknown TCB / SchedContext
   labels (S1aCStall), TCB WriteFPU, SetTimer, BindNotification, Resume, WriteRegisters, CopyRegisters, CNode
-  CancelBadgedSends, SchedContext Bind and YieldTo. **`DecArmS1aAll`** := `DecArmS1aH ∨ DecArmS1aC`.
+  CancelBadgedSends, SchedContext Bind and YieldTo, SchedControl ConfigureFlags (S1aCSchedCtlD).
+  **`DecArmS1aAll`** := `DecArmS1aH ∨ DecArmS1aC`.
 * **`syscall.decode_invocation.s1aStepR2All`**: `s1aStepR2K`'s statement over `DecArmS1aAll` (a sibling;
   `DecArmS1aH` and `s1aStepR2K` unchanged). The `DecArmS1aH` arms by `s1aStepR2K`; the new arms export
   `ArmQIAt ∧ TabKeepOrZero ∧ ArmVsK ∧ OSKeep` (a rejected arm the unchanged state), closed by `ofKeep'`.
 
-Not covered (stop-firsts pending the Architect's ruling): SchedControl ConfigureFlags (`ScCtlPlace`), Frame
-DeriveSubframe (`FrameOK`'s exact-size `FrObj`), the Reply cap (`SlotTy` after a transfer).
+Not covered: Frame DeriveSubframe (left out by ruling: `FrameOK`'s exact-size `FrObj`, MdbVsGaQ's `SysL.sub_false`),
+the Reply cap (`SlotTy` after a transfer).
 
-Named premises: those of `s1aStepR2K` ([P] `P0.ArchTotal`, `MaxSpi`, `ArchPlat`, `KTab`). No new one.
+Named premises: those of `s1aStepR2K` ([P] `P0.ArchTotal`, `MaxSpi`, `ArchPlat`, `KTab`). Case fact [J] `hScC` (cap
+well-formedness, on the SchedControl arm only; producer: the future cap-typing column): the invoked SchedControl
+cap's core is a core and a non-null extra slot's SchedContext cap carries its object's size.
 -/
 import Fl4ProofsA64.P1.S1aCKeep
 import Fl4ProofsA64.P1.S1aCRej
@@ -27,6 +30,7 @@ import Fl4ProofsA64.P1.S1aCRegs
 import Fl4ProofsA64.P1.S1aCCopyRegs
 import Fl4ProofsA64.P1.S1aCScBind
 import Fl4ProofsA64.P1.S1aCYieldTo
+import Fl4ProofsA64.P1.S1aCSchedCtlD
 
 open Aeneas Aeneas.Std Result
 
@@ -68,7 +72,8 @@ def DecArmS1aC (cap : capability.Cap) (lbl : U64) : Prop :=
     lbl = fl4_abi.label.TCBWriteRegisters ∨ lbl = fl4_abi.label.TCBCopyRegisters)) ∨
   (capFam cap = .cnode ∧ lbl = fl4_abi.label.CNodeCancelBadgedSends) ∨
   (∃ p b, cap = .SchedContext p b ∧ (lbl = fl4_abi.label.SchedContextBind ∨
-    lbl = fl4_abi.label.SchedContextYieldTo))
+    lbl = fl4_abi.label.SchedContextYieldTo)) ∨
+  (∃ cpu, cap = .SchedControl cpu)
 
 /-- **Every arm proved to reach the S1a step post** (module docstring). -/
 def DecArmS1aAll (cap : capability.Cap) (lbl : U64) : Prop :=
@@ -90,6 +95,8 @@ theorem syscall.decode_invocation.s1aStepR2All (hA : P0.ArchTotal ar) (hM : MaxS
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (hScC : ∀ cpu, cap = .SchedControl cpu → cpu ∈ Cs ∧
+      ∀ x ∈ extra.val, x ≠ 0#u64 → ∀ p sz, capA st s x = .SchedContext p sz → sz.val = H.scBits p)
     (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s) (sep : S1aKtUt st OS Kt s)
     (Df : DevFrAl st OS s) (KC : S1aHiK st OS Kt KLv s) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
@@ -105,7 +112,7 @@ theorem syscall.decode_invocation.s1aStepR2All (hA : P0.ArchTotal ar) (hM : MaxS
       exact S1aStepR2K.ofKeep' d I.del.vr I.fu I.vcc C Kc Df R sep KC
   have hSA : ScApart H.scs H.scBits OS := I.del.sca
   rcases hc with hr | ⟨t, rfl, hl⟩ | ⟨p, b, rfl, hl⟩ | ⟨t, rfl, hl | hl | hl | hl | hl | hl⟩ | ⟨hf, hl⟩ |
-    ⟨p, b, rfl, hl | hl⟩
+    ⟨p, b, rfl, hl | hl⟩ | ⟨cpu, rfl⟩
   · refine WP.spec_mono (syscall.decode_invocation.rejected_eq hA hcap P.src B a hr len blk call don fp buf)
       fun r e => ?_
     obtain ⟨_, s', _⟩ := r
@@ -124,5 +131,7 @@ theorem syscall.decode_invocation.s1aStepR2All (hA : P0.ArchTotal ar) (hM : MaxS
   · exact keep (syscall.decode_invocation.cbs_armS I D P B Y hks hSA hcap hf a hl len blk call don fp buf)
   · exact keep (syscall.decode_invocation.scBind_armS hA I D P B Y hks hSA hcap a hl len blk call don fp buf)
   · exact keep (syscall.decode_invocation.scYieldTo_armS hA I D P B Y hks hSA hcap a hl len blk call don fp buf)
+  · obtain ⟨hcpu, hsz⟩ := hScC cpu rfl
+    exact keep (syscall.decode_invocation.schedControl_armS hA I D P B Y hks hcpu hsz a lbl len blk call don fp buf)
 
 end Fl4ProofsA64.P1.W7.R.ST
