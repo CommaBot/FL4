@@ -15,6 +15,8 @@ Other cores' current and idle objects are not produced here (closure items B [S]
 -/
 import Fl4ProofsA64.P3.UtDropA
 import Fl4ProofsA64.P1.MdbLive
+import Fl4ProofsA64.P1.MdbFrC
+import Fl4ProofsA64.P1.QueueDecUt
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -451,6 +453,86 @@ theorem utClos_linksCdtA {th : TypedHeapA} {σ : Fl4SpecA64.State Unit} {G : Mdb
     exact ⟨out sl h1 m1, out q h2 m2⟩
   · obtain ⟨sl, h1, rfl⟩ := h.par_slot a b hab
     exact ⟨sl, h1, rfl, out sl h1 (h.tree.tree.par_mem _ _ hab).1⟩
+
+/-! ## IPC buffers -/
+
+/-- A retained thread's buffer word is outside a childless untyped's region: its buffer slot holds a RAM frame cap
+or `Null` (`BufHold`), and the frame's heap object is kept by A64 P1's `FrameOK` over the dropped heap. -/
+theorem utClos_bufA {H : Heap} {OS : Set U64} {par : U64 → Option U64} (hH : HeapOK H) (hF : FrameOK st H OS s)
+    (hU : UtInvA st OS par s) {u p b i : U64} {d : Bool} (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d)
+    (hnd : ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y u) (hsb : b.val < 64) (hp : p.val + 2 ^ b.val ≤ 2 ^ 64)
+    (hsp : (specPtr p).toNat + 2 ^ b.val ≤ 2 ^ 64) {t w : U64} {rcv : Bool}
+    (hx : sbWordA t ∈ OffR p.val (p.val + 2 ^ b.val) OS) (hbc : BufCap (capA st s (sbWordA t)))
+    (hl : msg.lookup_ipc_buffer st s rcv t = ok w) (hw : w ≠ 0#u64) : specPtr w ∉ utDA p b.val := by
+  have hs : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok (sbWordA t) := by simp [obj.Tcb.slot, lift, sbWordA]
+  unfold msg.lookup_ipc_buffer at hl
+  rw [ipc_buffer_word, bind_ok, hs, bind_ok, capA_eq, bind_ok] at hl
+  rcases hbc with hn | ⟨ptr, size, rights, x1, x2, x3, x4, hc⟩
+  · rw [hn] at hl
+    exact absurd (okinj hl).symm hw
+  have hF' := FrameOK.reset hF hU hu hcu hnd (OS' := OffR p.val (p.val + 2 ^ b.val) OS) (fun y hy => hy.1)
+    (s' := s) (i' := i) hcu (fun _ _ _ => rfl)
+  rw [hc] at hl
+  simp only [Bool.false_eq_true, ↓reduceIte] at hl
+  obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by
+    cases size <;> exact ⟨_, rfl⟩
+  have hobj := hF' _ hx ptr size rights x1 x2 x3 x4 hc bits hbits
+  obtain ⟨hnR, hqH⟩ := Heap.drop_eq_some.1 hobj
+  have hfit := hH.fits ptr _ hqH
+  simp only [HKind.bits] at hfit
+  have h30 : bits.val < 31 := by
+    cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
+  -- the buffer address lies in the frame
+  have addr : ∀ r : Result U64, (do
+        let bits ← capability.FrameSize.bits size
+        let i ← lift (bits &&& 63#u64)
+        let i1 ← 1#u64 <<< i
+        let i2 ← lift (core.num.U64.wrapping_sub i1 1#u64)
+        let i3 ← lift (L.mem s (ibWordA t) &&& i2)
+        ok (core.num.U64.wrapping_add ptr i3)) = r → r = ok w → ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val := by
+    intro r hr hrw
+    rw [hrw] at hr
+    have h63 : (bits &&& 63#u64).val = bits.val := by
+      rw [UScalar.val_and, show (63#u64 : U64).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_eq_of_lt (by omega)
+    obtain ⟨i1, e1, h1⟩ : ∃ i1 : U64, (1#u64 <<< (bits &&& 63#u64) : Result U64) = ok i1 ∧ i1.val = 2 ^ bits.val := by
+      have : (1#u64 <<< (bits &&& 63#u64) : Result U64) ⦃ z => z.val = 2 ^ bits.val ⦄ := by
+        step as ⟨z, hz1, hz2⟩
+        rw [h63] at hz1
+        have hlt : 2 ^ bits.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+        simpa [Nat.shiftLeft_eq, U64.size_def, U64.numBits, Nat.mod_eq_of_lt hlt] using hz1
+      exact spec_exists_dut this
+    rw [hbits, bind_ok] at hr
+    simp only [lift, bind_ok] at hr
+    rw [e1, bind_ok] at hr
+    have e := congrArg UScalar.val (okinj hr)
+    have hpos : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+    have hm : (core.num.U64.wrapping_sub i1 1#u64).val = 2 ^ bits.val - 1 := by
+      have hlt : 2 ^ bits.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (by omega)
+      have h1v : (1#u64 : U64).val = 1 := rfl
+      have hsz : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
+      rw [core.num.U64.wrapping_sub_val_eq, h1, h1v, hsz]
+      omega
+    have ha : (L.mem s (ibWordA t) &&& core.num.U64.wrapping_sub i1 1#u64).val < 2 ^ bits.val := by
+      rw [UScalar.val_and, hm, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_lt _ hpos
+    rw [wa_valP, Nat.mod_eq_of_lt (by omega)] at e
+    omega
+  have hin : ptr.val ≤ w.val ∧ w.val < ptr.val + 2 ^ bits.val := by
+    split at hl
+    · exact addr _ rfl hl
+    · split at hl
+      · exact absurd (okinj hl).symm hw
+      · split at hl
+        · exact addr _ rfl hl
+        · exact absurd (okinj hl).symm hw
+  intro hd
+  have hr := (utD_memA hsb hp hsp w).1 hd
+  apply hnR
+  unfold RegionD MeetsR
+  rw [hqH]
+  simp only [Option.elim, HKind.bits]
+  omega
 
 end
 
