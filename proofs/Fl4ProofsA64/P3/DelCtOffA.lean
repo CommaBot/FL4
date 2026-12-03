@@ -154,10 +154,14 @@ theorem offNode_homeA {kb p zt n : U64} {mem : U64 → U64} (I : IrqRelA mem kb 
   rw [h0]
   exact ⟨_, by rw [hv]; exact hi, ep⟩
 
-/-- **A slot holding a zombie is in no IRQ-node CNode** (`SpecIrqA.slot`). -/
-theorem offNode_slotA {kb p zt n : U64} {sl : CslotPtr} (P : PlaceA th kb) (R : StateRelA th (L.mem s) σ)
+/-- The caps the deletion loop writes a zombie over. -/
+def ContCapA (c : capability.Cap) : Prop :=
+  (∃ p zt n, c = .Zombie p zt n) ∨ (∃ t, c = .Thread t) ∨ ∃ q rb gs g, c = .CNode q rb gs g
+
+/-- **A slot holding a zombie, thread or CNode cap is in no IRQ-node CNode** (`SpecIrqA.slot`). -/
+theorem offNode_contA {kb : U64} {sl : CslotPtr} (P : PlaceA th kb) (R : StateRelA th (L.mem s) σ)
     (I : IrqRelA (L.mem s) kb σ) (J : SpecIrqA σ) (hA : AbsSlotA th sl)
-    (hz : capA st s (cslotAddrA sl) = .Zombie p zt n) : OffNodeA σ.interruptIrqNode sl.1 := by
+    (hz : ContCapA (capA st s (cslotAddrA sl))) : OffNodeA σ.interruptIrqNode sl.1 := by
   intro irq hirq e
   have hi : irq.toNat < 5376 := hirq
   have hv : (⟨BitVec.ofNat 64 irq.toNat⟩ : U64).val = irq.toNat := by
@@ -179,15 +183,41 @@ theorem offNode_slotA {kb p zt n : U64} {sl : CslotPtr} (P : PlaceA th kb) (R : 
   obtain ⟨cs, hk, -, hs⟩ := R.cnode q 0 hth
   obtain ⟨ac, hac, hr⟩ := hs sl.2 hlen
   have ha : slotAddrA (specPtr q) (Fl4SpecA64.ofBl sl.2) = cslotAddrA sl := by unfold cslotAddrA; rw [eq]
-  rw [ha, capAtA_eq (st := st), hz] at hr
-  have eac : ac = .zombie (specPtr p) (zombieBitsA zt) n.val := by
-    rcases hr.2.eq_or_pt with h | ⟨_, _, _, h⟩
-    · exact h
-    · have h2 := hr.2
-      rw [h] at h2
-      cases h2
+  rw [ha, capAtA_eq (st := st)] at hr
   have hk' : σ.kheap (σ.interruptIrqNode irq) = some (.cnode 0 cs) := by rw [← e, eq]; exact hk
-  rcases J.slot irq hirq _ sl.2 ac hk' hac with h | ⟨_, _, _, h⟩ <;> rw [eac] at h <;> cases h
+  have hI := J.slot irq hirq _ sl.2 ac hk' hac
+  have h2 := hr.2
+  generalize capA st s (cslotAddrA sl) = c at hz h2
+  rcases hz with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;>
+    (have h3 : absCapA _ = ac := h2
+     rcases hI with h | ⟨_, _, _, h⟩ <;> rw [h] at h3 <;> simp [absCapA] at h3)
+
+theorem offNode_slotA {kb p zt n : U64} {sl : CslotPtr} (P : PlaceA th kb) (R : StateRelA th (L.mem s) σ)
+    (I : IrqRelA (L.mem s) kb σ) (J : SpecIrqA σ) (hA : AbsSlotA th sl)
+    (hz : capA st s (cslotAddrA sl) = .Zombie p zt n) : OffNodeA σ.interruptIrqNode sl.1 :=
+  offNode_contA P R I J hA (Or.inl ⟨p, zt, n, hz⟩)
+
+/-! ## The spec scheduler facts across the zombie write -/
+
+/-- **`SInvXA` across the zombie `set_cap`.** -/
+theorem sinv_zombieA {kb p zt n : U64} {sl : CslotPtr} {m : McState} {k : Nat} (h : SInvXA σ m k)
+    (P : PlaceA th kb) (R : StateRelA th (L.mem s) σ) (I : IrqRelA (L.mem s) kb σ) (hA : AbsSlotA th sl)
+    (hz : ContCapA (capA st s (cslotAddrA sl))) {r : Unit × State Unit}
+    (hr : r ∈ (Fl4SpecA64.setCap (Z := Unit) (absCapA (.Zombie p zt n)) sl σ).1) : SInvXA r.2 m k := by
+  have off := offNode_contA P R I h.irqN hA hz
+  have ok : CapOkA σ.interruptIrqNode sl (absCapA (.Zombie p zt n)) :=
+    ⟨fun irq hi e => absurd e (off irq hi), fun ⟨_, _, _, _, e⟩ => by simp [absCapA] at e⟩
+  exact h.of_fr (setCap_ndr _ _ σ r hr) (setCap_irq ok σ rfl h.irqN r hr).2
+
+/-- A CNode cap is never replaced by a TCB zombie (typing). -/
+theorem cnode_not_tcbZombieA {q q' zt n : U64} {rb : U64} (z : ZOKA th q zt n) (cv : th q' = some (.cnode rb.val))
+    (e : q = q') : zt ≠ capability.ZOMBIE_TCB := by
+  intro h
+  have h65 : zt.val = 65 := by
+    rw [h]; first | rfl | decide | (unfold capability.ZOMBIE_TCB; rfl)
+  rcases z with ⟨-, hq, -⟩ | ⟨le, -, -⟩
+  · rw [e, cv] at hq; cases hq
+  · omega
 
 end
 
