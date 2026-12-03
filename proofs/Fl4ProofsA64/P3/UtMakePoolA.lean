@@ -10,7 +10,6 @@ starts with `delete_objects`, which drops the same objects.
 Named premises:
 * [J] `zb` (`UtZombieA`): a `Zombie`'s count fits its object (`P3/UtSysPlaceA`, which derives from it the `SysPlace`
   over the dropped heap and slot set).
-* [J] `idle`: `IdleAllA` (J13).
 * [S] `othT`, `othC`: B, another core's current thread and current SC are not in the retyped page.
 * [W] decode site: `RS` (with `SymL` [J]), `Dp` (`DecPre` re-read at the parent untyped), `P`, and `hdc` (the
   destination CNode is one a CNode cap names).
@@ -139,7 +138,6 @@ theorem makePool_perform_dropA
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s
       (.Untyped frame 12#u64 fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex (cslotAddrA parent))
-    (idle : IdleAllA st ia ie Z.Cs m s)
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s →
       specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA frame 12)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA frame 12)
@@ -164,7 +162,7 @@ theorem makePool_perform_dropA
               CarryA Z' (L.mem res.2.1) σ') ⦄ := by
   have e12 : (12#u64 : U64).val = 12 := rfl
   have hcap : obj.Slot.cap st (cslotAddrA parent) s = ok (.Untyped frame 12#u64 fi false) := by rw [capA_eq, hcp]
-  have C := utDropC_of J Dp P hcap hnc RS.sym idle (by rw [e12]; exact othT) (by rw [e12]; exact othC) hn
+  have C := utDropC_of J Dp P hcap hnc RS.sym (by rw [e12]; exact othT) (by rw [e12]; exact othC) hn
   have top := utDrop_topA J C
   rw [e12] at C top
   obtain ⟨J', Y'⟩ := top

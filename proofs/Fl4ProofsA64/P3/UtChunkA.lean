@@ -731,6 +731,81 @@ theorem utChunk_stepA
       cases ho'
   have tv : ∀ t ∈ Z.T, L.mem s2 (wa t 3664#u64) = L.mem s (wa t 3664#u64) := fun t ht =>
     ut_rd_tcbA hw hW H2 ht (fAl t ht _ (by simp) (by simp)) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))))
+  -- D1's clauses: only slot `x`'s cap changed, from the untyped to the untyped
+  have capK : ∀ u ∈ OS, u ≠ x → capA st s2 u = capA st s u := fun u hu ne => kc _ hu ne
+  have capNU : ∀ u ∈ OS, ∀ cc : capability.Cap, isUtA cc = false → capA st s2 u = cc → u ≠ x ∧ capA st s u = cc := by
+    intro u hu cc hcc h
+    have ne : u ≠ x := fun e => by
+      rw [e, hcx'] at h
+      rw [← h] at hcc
+      simp [isUtA] at hcc
+    exact ⟨ne, (capK u hu ne).symm.trans h⟩
+  have nodeK : ∀ c ∈ Z.Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 →
+      L.mem s2 (L.nodeAt s2 c o) = L.mem s (L.nodeAt s c o) := by
+    intro c hc o ho h8
+    have e : L.nodeAt s2 c o = L.nodeAt s c o := by
+      unfold LawfulStore.nodeAt
+      rw [hks]
+    rw [e]
+    exact hw.mem_eq (nodeAt_aligned (J.sq.nodes c hc) ho h8) fun h =>
+      hW _ h (Or.inl (Or.inl ⟨c, hc, o, ho, rfl⟩))
+  have frBase2 : FrBaseApartA st OS s2 := by
+    intro y hy z hz fy kz
+    have ny : y ≠ x := fun e => by rw [e, hcx'] at fy; simp [isFrA] at fy
+    have nz : z ≠ x := fun e => by rw [e, hcx'] at kz; exact absurd kz.2.1 (by simp [isUtA])
+    rw [capK y hy ny] at fy
+    rw [capK z hz nz] at kz
+    rw [capK y hy ny, capK z hz nz]
+    exact J.frBase y hy z hz fy kz
+  have devFr2 : DevFrDisjA st H OS s2 σ2 := by
+    intro y hy q size rights mapped ept asid va hc k hk
+    obtain ⟨-, hc0⟩ := capNU y hy _ (by simp [isUtA]) hc
+    obtain ⟨h1, dev, pg, h2⟩ := J.devFr y hy q size rights mapped ept asid va hc0 k hk
+    exact ⟨h1, dev, pg, H2.keep h2 (fun _ _ e => by cases e)⟩
+  have finCov2 : FinCovA Z.th σ2 := by
+    have new : σ2.kheap cte.1 = some (.cnode cte.2.length (Function.update cs cte.2
+        (some (absCapA (.Untyped p sb off false))))) := Function.update_self ..
+    have old : ∀ q, q ≠ cte.1 → σ2.kheap q = σ.kheap q := fun q e => Function.update_of_ne e ..
+    refine ⟨fun q r cs1 hk1 w => ?_, fun q y hk1 => ?_⟩
+    · by_cases e : q = cte.1
+      · rw [e, new] at hk1
+        cases hk1
+        rw [e]
+        exact J.finCov.cnode _ _ _ hk hwf
+      · rw [old q e] at hk1
+        exact J.finCov.cnode q r cs1 hk1 w
+    · by_cases e : q = cte.1
+      · rw [e, new] at hk1
+        cases hk1
+      · rw [old q e] at hk1
+        exact J.finCov.tcb q y hk1
+  have idleAll2 : IdleAllA st ia ie Z.Cs m s2 :=
+    J.idleAll.keepA (fun c hc => nodeK c hc _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD]))
+      (fun c hc => nodeK c hc _ (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC]))
+  have zTcb2 : ZombieTcbTA st H OS s2 := fun u hu q k hc =>
+    J.zombieTcb u hu q k (capNU u hu _ (by simp [isUtA]) hc).2
+  have zVc2 : ZombieTcbNoVcpuA st OS s2 := fun u hu q k hc => by
+    have hc0 := (capNU u hu _ (by simp [isUtA]) hc).2
+    have hq : q ∈ Z.T := by rw [← J.tcbs]; exact J.zombieTcb u hu q k hc0
+    rw [tv q hq]
+    exact J.zombieNoVcpu u hu q k hc0
+  have bufOff2 : BufOffA st Z OS s2 Bf := by
+    refine ⟨J.bufOff.os, fun b hb => by rw [hks]; exact J.bufOff.vs b hb, fun b hb q hq => ?_, J.bufOff.vcw⟩
+    refine J.bufOff.page b hb q ?_
+    unfold SchedPageA at hq ⊢
+    rcases hq with hq | hq | hq | hq | hq | hq | hq | ⟨u, hu, hq⟩
+    · exact Or.inl hq
+    · exact Or.inr (Or.inl hq)
+    · exact Or.inr (Or.inr (Or.inl hq))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl hq)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hq))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hq)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hq))))))
+    · have ne : u ≠ x := fun e => by
+        rw [e, hcx'] at hq
+        simp at hq
+      rw [capK u hu ne] at hq
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hq⟩))))))
   have rec2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2
       m :=
     { sys := ⟨utFr_entA J.sys.ent blk2 hks hvsT, sysl2⟩
@@ -774,6 +849,14 @@ theorem utChunk_stepA
       thPos := J.thPos
       origLive := J.origLive
       nullOrig := nullOrig2
+      frBase := frBase2
+      devFr := devFr2
+      finCov := finCov2
+      idleAll := idleAll2
+      ipcHeapCov := J.ipcHeapCov
+      zombieNoVcpu := zVc2
+      zombieTcb := zTcb2
+      bufOff := bufOff2
       j5 := j5'
       j7 := j72 }
   have hty : SlotTy st H.tcbs H.omega H.frame H Rq Nt OS s2 := by

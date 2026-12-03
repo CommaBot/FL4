@@ -11,7 +11,6 @@ successful `ensure_no_children`, and the platform's IPA width `hn`.
 
 Named premises:
 * [J] `symL`: A64 P1's `SymL` (producer: the P1 completion wave).
-* [J] `idle`: `IdleAllA` (J13; producer: the merge line).
 * [S] `othT`, `othC`: B, another core's current thread and current SC are not in the retyped block.
 -/
 import Fl4ProofsA64.P3.UtDropTopA
@@ -233,7 +232,6 @@ theorem utDropC_of
     (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
     (symL : SymL st H Z.Cs s)
-    (idle : IdleAllA st ia ie Z.Cs m s)
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) :
@@ -369,7 +367,7 @@ theorem utDropC_of
     by_cases e : c = L.cpu s
     · rw [e]; exact cur.2.1
     · exact othC c hc e
-  have idl := utIdleAll_dropA idle (D := utDA p sb.val) (p := p) (sb := sb)
+  have idl := utIdleAll_dropA J.idleAll (D := utDA p sb.val) (p := p) (sb := sb)
     (J.sys.sysl.ly.idleOff x R.src p sb fi hcx) (fun z hz => (hD z).1 hz)
   have anchor : idleScPtr ∉ utDA p sb.val := by
     intro h
@@ -416,6 +414,7 @@ theorem utDropC_of
       curT := curT
       curC := curC
       noCap := utClos_noCapA hsb hpfit hsp hsub hnk
+      nkey := nkD
       pmlN := fun y hy q mp asd hc => kPml y (hsub y (utSlot_subA thSub P3 hy)) _ _ _ hc
       eptN := fun y hy q l mp asd va hc => kEpt y (hsub y (utSlot_subA thSub P3 hy)) _ _ _ _ _ hc
       hvN := fun y hy q mp asd hc => kHv y (hsub y (utSlot_subA thSub P3 hy)) _ _ _ hc

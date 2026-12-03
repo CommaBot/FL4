@@ -58,6 +58,8 @@ structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (
   curT : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ D
   curC : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ D
   noCap : UtNoCapA D Z.th (L.mem s)
+  -- no cap's range key object is removed (childlessness)
+  nkey : ∀ c ∈ OS, RngKeyA (capA st s c) → specPtr (ptrA (capA st s c)) ∉ D
   pmlN : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ q mp asid, capAtA (L.mem s) y = .Pml4 q mp asid → specPtr q ∉ D
   eptN : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ q l mp asid va, capAtA (L.mem s) y = .Ept q l mp asid va →
     specPtr q ∉ D
@@ -116,6 +118,28 @@ structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {D : Set ObjRef} {p sb fi : U64}
+
+theorem utVsFoot_subA {Pp Pp' Tb Tb' Y Y' : Set U64} (e1 : Pp' ⊆ Pp) (e2 : Tb' ⊆ Tb) (e3 : Y' ⊆ Y) {kb w : U64}
+    (h : VsFootA Pp' Tb' Y' kb w) : VsFootA Pp Tb Y kb w := by
+  cases h with
+  | asid hi h => exact .asid hi h
+  | pool q lo hq h => exact .pool q lo (e1 hq) h
+  | pt q i hq h => exact .pt q i (e2 hq) h
+  | high y i hy h => exact .high y i (e3 hy) h
+
+theorem utSchedPage_subA {Z Z' : XSetsA} {OS OS' : Set U64} {s : S} (e1 : Z'.Pp ⊆ Z.Pp) (e2 : Z'.S1 ⊆ Z.S1)
+    (e3 : Z'.T2 ⊆ Z.T2) (e4 : Z'.X ⊆ Z.X) (e5 : Z'.Y ⊆ Z.Y) (eo : OS' ⊆ OS) {p : U64}
+    (h : SchedPageA st Z' OS' s p) : SchedPageA st Z OS s p := by
+  unfold SchedPageA at h ⊢
+  rcases h with h | h | h | h | ⟨r, hr, h⟩ | h | ⟨y, hy, h⟩ | ⟨u, hu, h⟩
+  · exact Or.inl (e1 h)
+  · exact Or.inr (Or.inl (e2 h))
+  · exact Or.inr (Or.inr (Or.inl (e3 h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl (e4 h))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, e4 hr, h⟩))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (e5 h))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨y, e5 hy, h⟩))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, eo hu, h⟩))))))
 
 /-- **The top drop** (module docstring). -/
 theorem utDrop_topA
@@ -204,6 +228,50 @@ theorem utDrop_topA
       sinv := utDrop_sinvA J.sinv C.spec C.anchor C.curThread C.curSc C.idleThread C.irqNode
       setsInH := utDrop_setsInHA J.setsInH C.whole
       utIpc := utDrop_utIpcA J.utIpc
+      frBase := fun y hy z hz => J.frBase y hy.1 z hz.1
+      devFr := fun y hy q size rights mapped ept asid va hc k hk => by
+        obtain ⟨kq, hq⟩ := dropHA_someA.1 hk
+        obtain ⟨h1, dev, pg, h2⟩ := J.devFr y hy.1 q size rights mapped ept asid va hc k hq
+        refine ⟨h1, dev, pg, ?_⟩
+        show (if specPtr q ∈ D then none else σ.kheap (specPtr q)) = _
+        rw [ite_eq_right kq]
+        exact h2
+      finCov := by
+        have kept : ∀ q o, (detype D σ).kheap q = some o → q ∉ D ∧ σ.kheap q = some o := by
+          intro q o h
+          change (if q ∈ D then none else σ.kheap q) = some o at h
+          split at h
+          case isTrue => cases h
+          case isFalse g => exact ⟨g, h⟩
+        have th : ∀ q k, q ∉ D → Z.th (fl4Ptr q) = some k → dropThA D Z.th (fl4Ptr q) = some k :=
+          fun q k g h => dropThA_someA.2 ⟨by rw [specPtr_fl4Ptr]; exact g, h⟩
+        refine ⟨fun q r cs h w => ?_, fun q y h => ?_⟩
+        · obtain ⟨g, h'⟩ := kept q _ h
+          exact th q _ g (J.finCov.cnode q r cs h' w)
+        · obtain ⟨g, h'⟩ := kept q _ h
+          exact th q _ g (J.finCov.tcb q y h')
+      idleAll := ⟨J.idleAll.tcb, J.idleAll.sc, J.idleAll.spec⟩
+      ipcHeapCov :=
+        { ntfn := fun q h => let ⟨k, h'⟩ := dropHA_someA.1 h; ⟨J.ipcHeapCov.ntfn q h', k⟩
+          ep := fun q h => let ⟨k, h'⟩ := dropHA_someA.1 h; ⟨J.ipcHeapCov.ep q h', k⟩
+          reply := fun q h => let ⟨k, h'⟩ := dropHA_someA.1 h; ⟨J.ipcHeapCov.reply q h', k⟩ }
+      zombieNoVcpu := fun u hu => J.zombieNoVcpu u hu.1
+      zombieTcb := fun u hu q k hc => by
+        have h := J.zombieTcb u hu.1 q k hc
+        have kq : specPtr q ∉ D := by
+          have := C.nkey u hu.1 (by rw [hc]; exact RngKeyA.zombie _ _ _)
+          rwa [hc, ptrA_zombie] at this
+        exact (show dropHA D H q = some .tcb from dropHA_someA.2 ⟨kq, h⟩)
+      bufOff :=
+        { os := fun b ⟨bp, hbp, e⟩ ⟨y, hy, g⟩ => J.bufOff.os b ⟨bp, hbp.1, e⟩ ⟨y, hy.1, g⟩
+          vs := fun b ⟨bp, hbp, e⟩ h => J.bufOff.vs b ⟨bp, hbp.1, e⟩
+            (utVsFoot_subA (Pp := Z.Pp) (Tb := Z.S1) (Y := Z.Y) (utDropSet_subA _) (utDropSet_subA _)
+              (utDropSet_subA _) h)
+          page := fun b ⟨bp, hbp, e⟩ q hq => J.bufOff.page b ⟨bp, hbp.1, e⟩ q
+            (utSchedPage_subA (st := st) (Z := Z) (Z' := dropZA D Z) (OS := OS) (OS' := dropSetA D OS) (s := s)
+              (utDropSet_subA _) (utDropSet_subA _) (utDropSet_subA _) (utDropSet_subA _) (utDropSet_subA _)
+              (utDropSet_subA _) hq)
+          vcw := fun b ⟨bp, hbp, e⟩ v hv => J.bufOff.vcw b ⟨bp, hbp.1, e⟩ v hv.1 }
       deadExt :=
         { vcpu := hde.1
           reply := hde.2

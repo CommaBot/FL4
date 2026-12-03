@@ -141,6 +141,13 @@ theorem utZeroSpec_stageA
         · exact J.specZero w hw
       origLive := J.origLive
       nullOrig := J.nullOrig
+      finCov := ⟨J.finCov.cnode, J.finCov.tcb⟩
+      devFr := J.devFr
+      bufOff :=
+        { os := fun b hb => J.bufOff.os b (bw b hb)
+          vs := fun b hb => J.bufOff.vs b (bw b hb)
+          page := fun b hb => J.bufOff.page b (bw b hb)
+          vcw := fun b hb => J.bufOff.vcw b (bw b hb) }
       j5 := J.j5
       j7 := J.j7 }
 

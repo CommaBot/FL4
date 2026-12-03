@@ -11,7 +11,7 @@ refining spec `reset_untyped_cap`, with the whole record**.
   record holds on the dropped sets.
 
 Named premises:
-* [J] `symL`, `idle` (J13); [S] `othT`, `othC` (B).
+* [J] `symL`; [S] `othT`, `othC` (B).
 * [J] `zb` (`UtZombieA`): a `Zombie`'s count fits its object (`P3/UtSysPlaceA`, which derives from it the `SysPlace`
   over the dropped heap).
 * [J] `hvs`: `sys.ent.vs`'s table words are off the untyped's cap words (`RsSiteA.vs`'s form).
@@ -84,7 +84,6 @@ theorem utReset_startA
     (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
     (symL : SymL st H Z.Cs s)
-    (idle : IdleAllA st ia ie Z.Cs m s)
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
@@ -114,7 +113,7 @@ theorem utReset_startA
         (Array.repeat 3#usize 0#u64) x) := by
   intro D σ1
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
-  have C := utDropC_of J Dp P hcap he symL idle othT othC hn
+  have C := utDropC_of J Dp P hcap he symL othT othC hn
   obtain ⟨J1, Y1⟩ := utDrop_topA J C
   have hx : x ∈ OS := P.src
   have hMdb := J.sys.sysl.sys.stz.1.1
@@ -214,7 +213,6 @@ theorem utReset_smallA (ar : machine.Arch A)
     (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
     (symL : SymL st H Z.Cs s)
-    (idle : IdleAllA st ia ie Z.Cs m s)
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
@@ -234,7 +232,7 @@ theorem utReset_smallA (ar : machine.Arch A)
       SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false := by
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL idle othT othC hn cte hq hth hxc hsal zb
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hsal zb
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
@@ -508,7 +506,6 @@ theorem utReset_bigA (ar : machine.Arch A)
     (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
     (symL : SymL st H Z.Cs s)
-    (idle : IdleAllA st ia ie Z.Cs m s)
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
@@ -550,7 +547,7 @@ theorem utReset_bigA (ar : machine.Arch A)
           Rpre off' r.2.1 r.2.2 σ') ⦄ := by
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, -, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL idle othT othC hn cte hq hth hxc hsal zb
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hsal zb
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have hsb : sb.val < 64 := by omega
