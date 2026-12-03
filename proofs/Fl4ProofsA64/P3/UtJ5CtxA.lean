@@ -60,22 +60,22 @@ theorem dne {z : U64} (hz : z ∈ G.flatten) : z ≠ dest := fun e => h.hdest (e
 theorem sd : src ≠ dest := h.dne h.hsrc
 theorem cz {z : U64} (hz : z ∈ G.flatten) :
     shapeA (capA st s' z) = shapeA (capA st s z) ∧ badgeA (capA st s' z) = badgeA (capA st s z) := by
-  rw [h.hcap z (Or.inr hz), if_neg (h.dne hz)]
+  rw [h.hcap z (Or.inr hz), ite_eq_right (h.dne hz)]
   by_cases hzs : z = src
   · subst hzs; simp [h.hsh1, h.hbd1]
   · simp [hzs]
 theorem rz {z : U64} (hz : z ∈ G.flatten) : revA st s' z = revA st s z := by
-  rw [h.hrev z (Or.inr hz), if_neg (h.dne hz)]
+  rw [h.hrev z (Or.inr hz), ite_eq_right (h.dne hz)]
 theorem fz {z : U64} (hz : z ∈ G.flatten) : fbA st s' z = fbA st s z := by
-  rw [h.hfb z (Or.inr hz), if_neg (h.dne hz)]
+  rw [h.hfb z (Or.inr hz), ite_eq_right (h.dne hz)]
 theorem nz {z : U64} (hz : z ∈ G.flatten) (hzs : z ≠ src) : NxA st s' z = NxA st s z := by
-  rw [h.hnext z (Or.inr hz), if_neg (h.dne hz), if_neg hzs]
-theorem ns : NxA st s' src = dest := by rw [h.hnext src (Or.inr h.hsrc), if_neg h.sd, if_pos rfl]
-theorem nd : NxA st s' dest = NxA st s src := by rw [h.hnext dest (Or.inl rfl), if_pos rfl]
-theorem cd : capA st s' dest = c := by rw [h.hcap dest (Or.inl rfl), if_pos rfl]
-theorem cs : capA st s' src = c1 := by rw [h.hcap src (Or.inr h.hsrc), if_neg h.sd, if_pos rfl]
-theorem rd : revA st s' dest = rv := by rw [h.hrev dest (Or.inl rfl), if_pos rfl]
-theorem fd : fbA st s' dest = fb := by rw [h.hfb dest (Or.inl rfl), if_pos rfl]
+  rw [h.hnext z (Or.inr hz), ite_eq_right (h.dne hz), ite_eq_right hzs]
+theorem ns : NxA st s' src = dest := by rw [h.hnext src (Or.inr h.hsrc), ite_eq_right h.sd, ite_eq_left rfl]
+theorem nd : NxA st s' dest = NxA st s src := by rw [h.hnext dest (Or.inl rfl), ite_eq_left rfl]
+theorem cd : capA st s' dest = c := by rw [h.hcap dest (Or.inl rfl), ite_eq_left rfl]
+theorem cs : capA st s' src = c1 := by rw [h.hcap src (Or.inr h.hsrc), ite_eq_right h.sd, ite_eq_left rfl]
+theorem rd : revA st s' dest = rv := by rw [h.hrev dest (Or.inl rfl), ite_eq_left rfl]
+theorem fd : fbA st s' dest = fb := by rw [h.hfb dest (Or.inl rfl), ite_eq_left rfl]
 
 theorem pm {x y : U64} (hx : x ∈ G.flatten) (hy : y ∈ G.flatten) : isPMA st s' x y = isPMA st s x y := by
   unfold isPMA; rw [h.rz hx, h.fz hy]
