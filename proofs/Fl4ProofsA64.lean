@@ -1696,6 +1696,8 @@ import Fl4ProofsA64.P3.UtRtPostA
 import Fl4ProofsA64.P3.UtRtZeroPostA
 import Fl4ProofsA64.P3.UtRtTcbWordsA
 import Fl4ProofsA64.P3.UtRtTcbPostA
+import Fl4ProofsA64.P3.UtRtVcpuWordsA
+import Fl4ProofsA64.P3.UtRtVcpuPostA
 import Fl4ProofsA64.P3.UtPpWuA
 import Fl4ProofsA64.P3.UtPpScA
 import Fl4ProofsA64.P3.UtPpTsA
