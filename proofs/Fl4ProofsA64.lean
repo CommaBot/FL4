@@ -1611,3 +1611,5 @@ import Fl4ProofsA64.P3.Stage3TcbRegsFrA
 import Fl4ProofsA64.P3.Stage3CapVsFrameGA
 import Fl4ProofsA64.P3.Stage3VsTyPostA
 import Fl4ProofsA64.P3.Stage3ArmAssignA
+import Fl4ProofsA64.P3.Stage3PtMapShapeA
+import Fl4ProofsA64.P3.Stage3ArmPtMapA
