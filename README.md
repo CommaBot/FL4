@@ -220,7 +220,8 @@ takes entry-layer inputs its post does not return (`DelIn`, `DecPre`,
 `SysPlace`, `hIq`, `hSC`, `mcp`, `cs`, `fh`, and `s1aStepR2All`'s `hScC`), so it is not yet an induction
 over `kernel_entry`.
 Outside the decode, the time and budget functions, `schedule`,
-`activate_thread`, `vcpu::check` and `syscall::finish` each have a theorem
+`activate_thread`, `vcpu::check`, `syscall::finish`, the fault handlers,
+yield, the MCS preemption point and `handle_recv` each have a theorem
 from the same inputs to the same post (in progress).
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
