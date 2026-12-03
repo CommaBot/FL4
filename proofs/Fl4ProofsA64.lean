@@ -1529,3 +1529,8 @@ import Fl4ProofsA64.P3.UtRtSiteA
 import Fl4ProofsA64.P3.UtRtDecSiteA
 import Fl4ProofsA64.P3.UtDropVsA
 import Fl4ProofsA64.P3.UtDropVs2A
+import Fl4ProofsA64.P3.SchedFootA
+import Fl4ProofsA64.P3.EpFootHelpA
+import Fl4ProofsA64.P3.IpcScFootA
+import Fl4ProofsA64.P3.Stage3IpcFootA
+import Fl4ProofsA64.P3.Stage3TimeoutFootA

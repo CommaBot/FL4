@@ -34,10 +34,11 @@ a reply object; the sender's `SndRunA`) is covered. Not covered: `reply_push` an
 -/
 import Fl4ProofsA64.P3.EpFaultXferA
 import Fl4ProofsA64.P3.EpCancelIpcA
+import Fl4ProofsA64.P3.EpFootHelpA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Endp
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
 
 noncomputable section
 
@@ -308,6 +309,7 @@ end Place
 section Fl4
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {T E R : Set U64}
   {Bf : Set (U64 × Fl4SpecA64.Word)} {SR : S → Fl4SpecA64.State Unit → Prop}
+  {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 theorem ok_bind_specA {α β : Type} (x : α) (f : α → Result β) {P : β → Prop} (h : f x ⦃ P ⦄) :
     (do let y ← ok x; f y) ⦃ P ⦄ := by
@@ -324,12 +326,14 @@ def SendMidA (t d : U64) (xt : Fl4SpecA64.Tcb) (rep : Option Fl4SpecA64.ObjRef) 
     σ3.kheap (specPtr t) = some (.tcb xt) ∧ σ3.kheap (specPtr d) = some (.tcb x3) ∧
     Fl4SpecA64.runnable x3.tcbState = false ∧ x3.tcbState ≠ .idleThreadState ∧
     (inClassR x3.tcbState x3.tcbFault ∨ RelIfBound σ3 (specPtr d)) ∧
-    (∀ e ∈ E, ∀ z, σ3.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue) ∧ SchedKeepA σ2 σ3
+    (∀ e ∈ E, ∀ z, σ3.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue) ∧ SchedKeepA σ2 σ3 ∧
+    SSzA σ2 σ3
 
 open Fl4SpecA64 in
 /-- **The reply step of `send_ipc`**: FL4's reply word of the receiver against its `BlockedOnReceive` reply, and the
 unlink if any (`reply_unlink_rel`, one `stable` step from the dequeued state `(s1, σ1)`). -/
-theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) {s1 s2 : S}
+theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) {s1 s2 : S}
     {σ1 σ2 : State Unit} (hS1 : SR s1 σ1) (hR2 : EpStateRel T E R Bf (L.mem s2) σ2) (hS2 : SR s2 σ2)
     (hW2 : WritesIn st s1 s2 (EWrite T E R Bf)) (hE2 : EpStep σ1 σ2) {t d : U64} (hdT : d ∈ T)
     (hfr2 : ∀ p, p ≠ specPtr d → σ2.kheap p = σ1.kheap p) (htd' : specPtr t ≠ specPtr d) {xt xd x2 : Tcb}
@@ -340,7 +344,7 @@ theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
     (hq2 : ∀ e ∈ E, ∀ z, σ2.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (i : U64) (hi : i = L.mem s2 (tReplyA d)) :
     (if (i != 0#u64) = true then ipc.reply_unlink st s2 i d else ok s2) ⦃ s3 =>
-      SendMidA (L := L) T E R Bf SR t d xt rep σ2 s3 ⦄ := by
+      SendMidA (L := L) T E R Bf SR t d xt rep σ2 s3 ∧ FpA st T E R Bf Wr σ2 s2 s3 ⦄ := by
   subst hi
   have hxd2 := hR2.at_tcb hdT hkd2
   obtain ⟨hrw, hrR⟩ := hxd2.recv _ _ _ hst2
@@ -353,8 +357,8 @@ theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
   | none =>
     have h0 : L.mem s2 (tReplyA d) = 0#u64 := optRef_none hrw
     simp only [h0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
-    exact ⟨σ2, x2, hR2, hS2, rfl, hkt2, hkd2, (by rw [hst2]; rfl), (by rw [hst2]; exact fun h => by cases h),
-      Or.inl (Or.inr (Or.inr (Or.inr ⟨_, _, _, hst2⟩))), hq2, SchedKeepA.refl _⟩
+    exact ⟨⟨σ2, x2, hR2, hS2, rfl, hkt2, hkd2, (by rw [hst2]; rfl), (by rw [hst2]; exact fun h => by cases h),
+      Or.inl (Or.inr (Or.inr (Or.inr ⟨_, _, _, hst2⟩))), hq2, SchedKeepA.refl _, SSzA.refl _⟩, FpA.refl _ _⟩
   | some r =>
     obtain ⟨hw0, hwr⟩ := optRef_some hrw
     have hwR := hrR (by simp)
@@ -364,11 +368,11 @@ theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
     obtain ⟨xr, hkr, hback⟩ := hrr _ rfl
     have hrt : specPtr (L.mem s2 (tReplyA d)) ≠ specPtr t := kheap_ne hkr hkt2 (fun _ h1 h2 => by subst h1; cases h2)
     have hrd : specPtr (L.mem s2 (tReplyA d)) ≠ specPtr d := kheap_ne hkr hkd2 (fun _ h1 h2 => by subst h1; cases h2)
-    refine WP.spec_mono (reply_unlink_rel hO hP hS1 hR2 hW2 hE2 hdT hkd1 hkd2 hO2 hblk hq2 hwR hkr) ?_
-    rintro s3 ⟨hR3, hS3⟩
-    refine ⟨_, { x2 with tcbState := .inactive }, hR3, hS3, replyUnlinkTcb_eq hkr hback hkd2 hst2, ?_, ?_, rfl,
+    refine WP.spec_mono (reply_unlink_relF hO hF hP hS1 hR2 hW2 hE2 hdT hkd1 hkd2 hO2 hblk hq2 hwR hkr) ?_
+    rintro s3 ⟨hR3, hS3, hfp⟩
+    refine ⟨⟨_, { x2 with tcbState := .inactive }, hR3, hS3, replyUnlinkTcb_eq hkr hback hkd2 hst2, ?_, ?_, rfl,
       (fun h => by cases h), Or.inr ?_, ?_, (SchedKeepA.upd _ _ _).trans ((SchedKeepA.upd _ _ _).trans
-        (SchedKeepA.sts _ _))⟩
+        (SchedKeepA.sts _ _)), (ssz_updK_reply _ _ _).trans ((ssz_updK_tcb _ _ _).trans (ssz_stsAct _ _))⟩, hfp⟩
     · rw [stsAct_kheap, updK_kheap, Function.update_of_ne htd', updK_kheap, Function.update_of_ne hrt.symm, hkt2]
     · rw [stsAct_kheap, updK_kheap, Function.update_self]
     · refine RelIfBound.keep hrel2 (by rw [stsAct_releaseQueue]; rfl) (by rw [stsAct_curTime]; rfl)
@@ -389,14 +393,17 @@ theorem send_recv_replyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
 /-- **The tail of `send_ipc`** from the `stsAct` state `set_thread_state dest Running` leaves (a separate
 declaration): `SchedOpsEA.restartTail` (gen 12: widened to `Running`), the receiver on the current core (`coreKeep`)
 and in no scheduler queue (`SchedOpsEA.notQueued` before, `NotQueued.sts`). -/
-theorem send_tail_fromA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
+theorem send_tail_fromA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf)
     (a : A) {s s3 s5 : S} {σ σ3 : Fl4SpecA64.State Unit} (hSR : SR s σ) {d : U64} (hdT : d ∈ T)
     (hon : L.mem s (affA d) = L.cpu s) {x3 : Fl4SpecA64.Tcb} (hS3 : SR s3 σ3)
     (hkd3 : σ3.kheap (specPtr d) = some (.tcb x3)) (hnr : Fl4SpecA64.runnable x3.tcbState = false)
     (hq3 : ∀ e ∈ E, ∀ z, σ3.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     (hR5 : EpStateRel T E R Bf (L.mem s5)
       (stsAct (updK σ3 (specPtr d) (.tcb { x3 with tcbState := .running })) (specPtr d)))
-    (hS5 : SR s5 (stsAct (updK σ3 (specPtr d) (.tcb { x3 with tcbState := .running })) (specPtr d))) :
+    (hS5 : SR s5 (stsAct (updK σ3 (specPtr d) (.tcb { x3 with tcbState := .running })) (specPtr d)))
+    {σb : Fl4SpecA64.State Unit} {sb : S} (hpre : FpA st T E R Bf Wr σb sb s5)
+    (hz : SSzA σb (stsAct (updK σ3 (specPtr d) (.tcb { x3 with tcbState := .running })) (specPtr d))) :
     (do
       let s6 ← endpoint.unblock_sporadic st s5 d
       let s7 ← sched.possible_switch_to st s6 d
@@ -405,7 +412,7 @@ theorem send_tail_fromA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
         (specPtr d))).2 ∧
       ∃ σ', ((), σ') ∈ (specSendTailA (specPtr d) (stsAct (updK σ3 (specPtr d)
         (.tcb { x3 with tcbState := .running })) (specPtr d))).1 ∧
-        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpA st T E R Bf Wr σb sb r.1 ⦄ := by
   obtain ⟨hk5, hq5, -, -⟩ := sts_facts hkd3 hq3 .running
   have hprog : (do
       let s6 ← endpoint.unblock_sporadic st s5 d
@@ -415,16 +422,20 @@ theorem send_tail_fromA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
       | (simp only [rustRestartTail, bind_assoc]; done)
       | (unfold rustRestartTail; simp only [Std.bind_tc_eq, Std.bind_assoc])
   rw [hprog, specSendTailA_eq]
-  refine WP.spec_bind (hO.restartTail s5 _ d _ hR5 hS5 hdT hk5 (Or.inl rfl) hq5 ((hO.coreKeep _ _ _ _ hSR hS5).onCore hdT hon)
-    ((hO.notQueued _ _ d x3 hS3 hkd3 hnr).sts _ _ _)) ?_
-  rintro s7 ⟨hnf, σ', hm, hf, hv, hS7⟩
+  have hcore := (hO.coreKeep _ _ _ _ hSR hS5).onCore hdT hon
+  have hnq : NotQueued (stsAct (updK σ3 (specPtr d) (.tcb { x3 with tcbState := .running })) (specPtr d))
+      (specPtr d) := (hO.notQueued _ _ d x3 hS3 hkd3 hnr).sts _ _ _
+  refine WP.spec_bind (WP.spec_and (hO.restartTail s5 _ d _ hR5 hS5 hdT hk5 (Or.inl rfl) hq5 hcore hnq)
+    (hF.restartTail s5 _ d _ hR5 hS5 hdT hk5 (Or.inl rfl) hq5 hcore hnq)) ?_
+  rintro s7 ⟨⟨hnf, σ', hm, hf, hv, hS7⟩, hw⟩
   rw [WP.spec_ok]
-  exact ⟨rfl, hnf, σ', hm, hR5.frame hP hf hv, hS7⟩
+  exact ⟨rfl, hnf, σ', hm, hR5.frame hP hf hv, hS7, FpA.trans hF hpre hz (FpA.of_wr hw)⟩
 
 /-- (gen 12) **`set_thread_state t ts` blocking a thread** (the sender of a call / faulted send set `Inactive`): the
 state word, then `SchedOpsEA.block` (the thread in no scheduler queue, `RelIfBound`, not the switch target, not idle;
 only its TCB changes), then `schedule_tcb`. -/
-theorem set_thread_state_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S)
+theorem set_thread_state_blockA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) (s : S)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ) {t : U64} (ht : t ∈ T)
     {x : Fl4SpecA64.Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))
     (hq : ∀ e ∈ E, ∀ z, σ.kheap (specPtr e) = some (.endpoint z) → specPtr t ∉ z.epQueue)
@@ -433,7 +444,8 @@ theorem set_thread_state_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T
     (ts : Fl4SpecA64.ThreadState) (hts : tsCode ts < 3) (code : U64) (hcode : code.val = tsCode ts) :
     sched.set_thread_state st s t code ⦃ s' =>
       EpStateRel T E R Bf (L.mem s') (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
-      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ⦄ := by
+      SR s' (stsAct (updK σ (specPtr t) (.tcb { x with tcbState := ts })) (specPtr t)) ∧
+      FpA st T E R Bf Wr σ s s' ⦄ := by
   unfold sched.set_thread_state
   step with obj.Tcb.set_state.spec as ⟨s1, hs1⟩
   subst hs1
@@ -441,14 +453,16 @@ theorem set_thread_state_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T
   have hSR1 := hO.block _ _ _ _ t hSR hNQ hRB hsane hni hW1 hS1 fun p x' y' h1 h2 hp => by
     rw [updK_kheap, Function.update_of_ne hp, h1] at h2
     injection h2 with h2; injection h2 with h2; subst h2; exact ⟨rfl, id⟩
-  refine WP.spec_mono (hO.scheduleTcb _ _ t hR1 hSR1 ht) ?_
-  rintro s2 ⟨hf, hS⟩
-  exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS⟩
+  refine WP.spec_mono (WP.spec_and (hO.scheduleTcb _ _ t hR1 hSR1 ht) (hF.scheduleTcb _ _ t hR1 hSR1 ht)) ?_
+  rintro s2 ⟨⟨hf, hS⟩, hw⟩
+  exact ⟨hR1.frame hP hf (KView.stsAct' _ _), hS,
+    FpA.trans hF (FpA.of_ew hW1) (ssz_updK_tcb σ _ _) (FpA.of_wr hw)⟩
 
 /-- (gen 12) **The tail of `send_ipc` for a call / faulted sender without a reply push** (from the state after the
 reply unlink; a separate declaration): the sender `Inactive` (`set_thread_state_blockA`, its scheduler facts
 `SndRunA`, `RelIfBound` by `SchedOpsEA.rd`), then the receiver running and `send_tail_fromA`. -/
-theorem send_block_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (a : A) {s s3 : S}
+theorem send_block_tailA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) (a : A) {s s3 : S}
     {σ σ3 : Fl4SpecA64.State Unit} (hSR : SR s σ) {t d : U64} (ht : t ∈ T) (hdT : d ∈ T) (htd : t ≠ d)
     (hon : L.mem s (affA d) = L.cpu s) {xt x3 : Fl4SpecA64.Tcb} (hR3 : EpStateRel T E R Bf (L.mem s3) σ3)
     (hS3 : SR s3 σ3) (hkt3 : σ3.kheap (specPtr t) = some (.tcb xt)) (hsr : SndRunA σ3 (specPtr t) xt)
@@ -456,7 +470,8 @@ theorem send_block_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
     (hni3 : x3.tcbState ≠ .idleThreadState) (hcls3 : inClassR x3.tcbState x3.tcbFault ∨ RelIfBound σ3 (specPtr d))
     (hq3 : ∀ e ∈ E, ∀ z, σ3.kheap (specPtr e) = some (.endpoint z) → specPtr d ∉ z.epQueue)
     {σ4 : Fl4SpecA64.State Unit}
-    (h4 : σ4 = stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t)) :
+    (h4 : σ4 = stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t))
+    {σb : Fl4SpecA64.State Unit} {sb : S} (hpre : FpA st T E R Bf Wr σb sb s3) (hzb : SSzA σb σ3) :
     (do
       let (s4, a1) ← (do
         let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
@@ -469,7 +484,7 @@ theorem send_block_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
         (specPtr d))).2 ∧
       ∃ σ', ((), σ') ∈ (specSendTailA (specPtr d) (stsAct (updK σ4 (specPtr d)
         (.tcb { x3 with tcbState := .running })) (specPtr d))).1 ∧
-        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpA st T E R Bf Wr σb sb r.1 ⦄ := by
   subst h4
   obtain ⟨hrun, hNQ, hsane, hni⟩ := hsr
   have hqt := not_queued_codeA hR3 ht hkt3 (runnable_codeA hrun)
@@ -479,13 +494,14 @@ theorem send_block_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
       let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
       ok (s5, a)) ⦃ r => r.2 = a ∧ EpStateRel T E R Bf (L.mem r.1)
         (stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t)) ∧
-        SR r.1 (stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t)) ⦄ :=
-    WP.spec_bind (set_thread_state_blockA hO hP s3 σ3 hR3 hS3 ht hkt3 hqt hNQ hRB hsane hni
+        SR r.1 (stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t)) ∧
+        FpA st T E R Bf Wr σ3 s3 r.1 ⦄ :=
+    WP.spec_bind (set_thread_state_blockA hO hF hP s3 σ3 hR3 hS3 ht hkt3 hqt hNQ hRB hsane hni
       .inactive (by decide) sched.TS_INACTIVE (by unfold sched.TS_INACTIVE; rfl))
       fun s5 h5 => by rw [WP.spec_ok]; exact ⟨rfl, h5⟩
   refine WP.spec_bind hA ?_
-  rintro ⟨s4, a1⟩ ⟨ha1, hR4, hS4⟩
-  dsimp only at ha1 hR4 hS4 ⊢
+  rintro ⟨s4, a1⟩ ⟨ha1, hR4, hS4, hfp4⟩
+  dsimp only at ha1 hR4 hS4 hfp4 ⊢
   subst ha1
   have hk4 : (stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t)).kheap (specPtr d) =
       some (.tcb x3) := by rw [stsAct_kheap, updK_kheap, Function.update_of_ne hdt', hkd3]
@@ -503,10 +519,14 @@ theorem send_block_tailA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf
     (fun q y n hq' => by
       rw [stsAct_kheap, updK_kheap, Function.update_apply] at hq'
       split_ifs at hq' <;> first | exact hq' | cases hq')
-  refine WP.spec_bind (set_thread_state_rel hO hP s4 _ hR4 hS4 hdT hk4 hq4 .running (by decide)
+  refine WP.spec_bind (set_thread_state_relF hO hF hP s4 _ hR4 hS4 hdT hk4 hq4 .running (by decide)
     sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) (NoBlockE.updT hk4 _ (Or.inr (Or.inl ⟨rfl, hni3, hcls4⟩)))) ?_
-  rintro s5 ⟨hR5, hS5⟩
-  exact send_tail_fromA hO hP a1 hSR hdT hon hS4 hk4 hnr3 hq4 hR5 hS5
+  rintro s5 ⟨hR5, hS5, hfp5⟩
+  have hz4 : SSzA σb (stsAct (updK σ3 (specPtr t) (.tcb { xt with tcbState := .inactive })) (specPtr t)) :=
+    hzb.trans ((ssz_updK_tcb _ _ _).trans (ssz_stsAct _ _))
+  exact send_tail_fromA hO hF hP a1 hSR hdT hon hS4 hk4 hnr3 hq4 hR5 hS5
+    (FpA.trans hF (FpA.trans hF hpre hzb hfp4) hz4 hfp5)
+    (hz4.trans ((ssz_updK_tcb _ _ _).trans (ssz_stsAct _ _)))
 
 /-- The send-to-receiver program after unlinking the receiver's reply. -/
 def sendRecvAfterUnlinkA (s3 : S) (a : A) (t d i : U64) (call g gr cd : Bool) : Result (S × A) := do
@@ -710,7 +730,7 @@ non-faulted sender, `hcase`), a receiver with or without a reply object. Branche
 non-call send without donation from a sender without a fault; (gen 12) a call or a faulted sender without a reply push
 (no grant, or the receiver without a reply object): the sender becomes `Inactive` (its scheduler facts `SndRunA` at
 the entry state). -/
-theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
+theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
     (hP : EPlaced T E R Bf) {th : TypedHeapA} {kb : U64} (hPl : PlaceA th kb)
     (s : S) (a : A) (σ : State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     (hSt : StateRelA th (L.mem s) σ) (hV : SlotsValidA th (L.mem s)) (hC : BufCover st T Bf s σ)
@@ -733,10 +753,10 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
     endpoint.send_ipc st ar s a blk call badge g gr cd t e ⦃ r => r.2 = a ∧
       ¬ (sendIpc (Z := Unit) blk call badge.bv g gr cd (specPtr t) (specPtr e) σ).2 ∧
       ∃ σ', ((), σ') ∈ (sendIpc (Z := Unit) blk call badge.bv g gr cd (specPtr t) (specPtr e) σ).1 ∧
-        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+        EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpA st T E R Bf Wr σ s r.1 ⦄ := by
   refine send_ipc_recvContA hO hP hPl s a σ hR hSR hSt hV hC hNative hoff ht hth hkt hnb
     he hk hdh hkd hu hrep badge g gr blk call cd hcase ?_
-  intro s1 s2 σ2 x2 rep dd σ1 hdT htd hde hS1 hR2 hS2 _ hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT
+  intro s1 s2 σ2 x2 rep dd σ1 hdT htd hde hS1 hR2 hS2 hWf hE hW2 hE2 hfr2 hkt2 hkd1 hkd2 hstd hst2' hrr hq2 hT
   have htd' : specPtr t ≠ specPtr d := fun h => htd (specPtr_inj h)
   have hK2 := SchedKeepA.step hE
   unfold sendRecvAfterTransferA sendRecvAfterUnlinkA
@@ -744,9 +764,11 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
   step with obj.Tcb.reply_obj.spec as ⟨i, hi⟩
   have hi0 : rep = none → i = 0#u64 := fun h => by
     rw [hi]; exact optRef_none (((hR2.at_tcb hdT hkd2).recv _ _ _ hst2').1.trans h)
-  refine WP.spec_bind (send_recv_replyA hO hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
+  refine WP.spec_bind (send_recv_replyA hO hF hP hS1 hR2 hS2 hW2 hE2 hdT hfr2 htd' hkt2 hkd1 hkd2 hstd hst2' hrr hq2 i hi)
     ?_
-  rintro s3 ⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3⟩
+  rintro s3 ⟨⟨σ3, x3, hR3, hS3, hU, hkt3, hkd3, hnr3, hni3, hcls3, hq3, hK3, hz3⟩, hfp3⟩
+  have hzσ3 : SSzA σ σ3 := (ssz_of_epStep hE).trans hz3
+  have hpre3 := FpA.trans hF (FpA.of_ew hWf) (ssz_of_epStep hE) hfp3
   have hxt3 := hR3.at_tcb ht hkt3
   rcases hbr with ⟨rfl, hft, rfl⟩ | ⟨hcf, hnp, hsr⟩
   · -- no call, the sender without fault, no donation
@@ -757,12 +779,13 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
     simp only [hf0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     apply ok_bind_specA
     -- the receiver runs
-    refine WP.spec_bind (set_thread_state_rel hO hP s3 σ3 hR3 hS3 hdT hkd3 hq3 .running (by decide)
+    refine WP.spec_bind (set_thread_state_relF hO hF hP s3 σ3 hR3 hS3 hdT hkd3 hq3 .running (by decide)
       sched.TS_RUNNING (by unfold sched.TS_RUNNING; rfl) (NoBlockE.updT hkd3 _ (Or.inr (Or.inl ⟨rfl, hni3, hcls3⟩))))
       ?_
-    rintro s5 ⟨hR5, hS5⟩
+    rintro s5 ⟨hR5, hS5, hfp5⟩
     rw [sendIpc_recv_runA hk hkd hde hstd blk badge.bv g gr hT hU hkt3 hft hkd3]
-    exact send_tail_fromA hO hP a hSR hdT hon hS3 hkd3 hnr3 hq3 hR5 hS5
+    exact send_tail_fromA hO hF hP a hSR hdT hon hS3 hkd3 hnr3 hq3 hR5 hS5 (FpA.trans hF hpre3 hzσ3 hfp5)
+      (hzσ3.trans ((ssz_updK_tcb _ _ _).trans (ssz_stsAct _ _)))
   · -- a call or a faulted sender, no reply push: the sender becomes inactive
     have hsr3 := hsr.keep (hK2.trans hK3)
     have hnp' : (g = false ∧ gr = false) ∨ rep = none := hnp.imp id fun h => by
@@ -770,7 +793,7 @@ theorem send_ipc_recvA (hO : SchedOpsEA st T E R Bf SR)
       | none => rfl
       | some r => exact absurd hstd (h _ r dd)
     rw [sendIpc_recv_blockA hk hkd hde hstd blk call badge.bv g gr cd hT hU hkt3 hkd3 htd' hcf hnp']
-    have htail := send_block_tailA hO hP a hSR ht hdT htd hon hR3 hS3 hkt3 hsr3 hkd3 hnr3 hni3 hcls3 hq3 rfl
+    have htail := send_block_tailA hO hF hP a hSR ht hdT htd hon hR3 hS3 hkt3 hsr3 hkd3 hnr3 hni3 hcls3 hq3 rfl hpre3 hzσ3
     cases call with
     | true =>
       simp only [↓reduceIte]

@@ -40,7 +40,9 @@ theorem localInvokeAtRestartA {s : S} {σ : State Unit}
 either the blocking queue append or the nonblocking identity. -/
 theorem endpointNoReceiver_localA {s : S} {a : A} {σ : State Unit}
     {T E R : Set U64} {Bf : Set (U64 × Word)} {SR : S → State Unit → Prop}
-    (ops : Endp.SchedOpsEA st T E R Bf SR) (place : Endp.EPlaced T E R Bf)
+    {Wr : State Unit → S → U64 → Prop}
+    (ops : Endp.SchedOpsEA st T E R Bf SR) (hF : Endp.SchedFootEA st T E R Bf SR Wr)
+    (place : Endp.EPlaced T E R Bf)
     {lbl len src buf e badge : U64} {recv grant grantReply block call donate first : Bool}
     {extra : Array obj.Slot 3#usize} {J : S → State Unit → Prop}
     (restart : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
@@ -70,9 +72,9 @@ theorem endpointNoReceiver_localA {s : S} {a : A} {σ : State Unit}
     rw [hc, h]
     rfl
   · obtain ⟨⟨tcb, htcb, sndRun⟩, sorted⟩ := active rfl
-    refine WP.spec_mono (Endp.send_ipc_blockA ops place s1 a σ1 HE HS thread htcb sndRun
+    refine WP.spec_mono (Endp.send_ipc_blockA ops hF place s1 a σ1 HE HS thread htcb sndRun
       ep hx hb sorted call badge grant grantReply donate) ?_
-    rintro r ⟨har, σ2, h, HE', HS'⟩
+    rintro r ⟨har, σ2, h, HE', HS', -⟩
     refine ⟨σ2, [], performEndpoint_memA ?_, har, HE', HS'⟩
     rw [hc, h]
     rfl

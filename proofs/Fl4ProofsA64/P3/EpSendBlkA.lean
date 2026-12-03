@@ -26,7 +26,7 @@ import Fl4ProofsA64.P3.NtfnBlockA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Endp
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
 
 noncomputable section
 
@@ -125,7 +125,7 @@ theorem ep_append_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
     (hsort : ∀ xs, QueueRel (L.mem s) T .Ep (qOf (L.mem s) e) xs → PrioSorted (fun y => L.mem s (prioA y)) xs) :
     endpoint.ep_append st s e t (if isRecv then obj.EP_RECV else obj.EP_SEND) ⦃ s' =>
       ∃ σ', Fl4SpecA64.tcbEpAppend (Z := Unit) (specPtr t) (specPtr e) isRecv σ = ({((), σ')}, False) ∧
-        EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ := by
+        EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ∧ WritesIn st s s' (EWrite T E R Bf) ⦄ := by
   have hx := hR.at_ep he hk
   have hxt := hR.at_tcb ht hkt
   obtain ⟨xs, hQ, hxs, hB⟩ := hx.queue
@@ -146,7 +146,7 @@ theorem ep_append_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) 
     exact specIns_map hsorted hxt.prio fun y hy => by
       obtain ⟨z, hz, hzr⟩ := hR.tcb y (hQ.mem y hy)
       exact ⟨z, hz, hzr.prio⟩
-  refine ⟨_, by rw [tcbEpAppend_eq hk hkt (prioOf σ) hq, hlist], ?_, ?_⟩
+  refine ⟨_, by rw [tcbEpAppend_eq hk hkt (prioOf σ) hq, hlist], ?_, ?_, hA4⟩
   · -- the relation
     refine hR.upd_ep hP he _ (hA3.mono fun b ⟨h1, h2, h3⟩ => ⟨h2, fun ⟨w, hw, hl⟩ => h3 ⟨w, ?_, ?_, hl⟩⟩) ?_
     · rcases List.mem_cons.1 hw with rfl | hw
@@ -237,6 +237,7 @@ end Spec
 section
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st] {T E R : Set U64}
   {Bf : Set (U64 × Fl4SpecA64.Word)} {SR : S → Fl4SpecA64.State Unit → Prop}
+  {Wr : Fl4SpecA64.State Unit → S → U64 → Prop}
 
 theorem flags_eqA (g gr c : Bool) :
     ((if g then endpoint.FLAG_GRANT else 0#u64) ||| (if gr then endpoint.FLAG_GRANT_REPLY else 0#u64)) |||
@@ -338,7 +339,8 @@ theorem block_send_relA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
 
 /-- FL4's blocking send after the endpoint's state word (a separate declaration): the four words
 (`block_send_relA`), `schedule_tcb`, then `ep_append_relA`; against `tcb_ep_append` at the `stsAct` state. -/
-theorem send_block_keyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
+theorem send_block_keyA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hsr : SndRunA σ (specPtr t) xt)
@@ -361,7 +363,8 @@ theorem send_block_keyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
       ok (s6, a)) ⦃ r => r.2 = a ∧
       ∃ σ', Fl4SpecA64.tcbEpAppend (Z := Unit) (specPtr t) (specPtr e) false
         (stsAct (updK σ (specPtr t) (.tcb { xt with tcbState := .blockedOnSend (specPtr e) (sndPlA badge.bv g gr call) }))
-          (specPtr t)) = ({((), σ')}, False) ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+          (specPtr t)) = ({((), σ')}, False) ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧
+        FpA st T E R Bf Wr σ s r.1 ⦄ := by
   have hx := hR.at_ep he hk
   have hta := hP.tcb t ht
   have htq : specPtr t ∉ x.epQueue := not_queued_codeA hR ht hkt (runnable_codeA hsr.1) e he x hk
@@ -371,7 +374,7 @@ theorem send_block_keyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
   simp only [lift, bind_ok]
   step with obj.Tcb.set_block_flags.spec as ⟨s4, hs4⟩
   subst hs1 hs2 hs3 hs4
-  obtain ⟨hA4, r1, r2, -, -, -⟩ := block_send_writesA (E := E) (R := R) (Bf := Bf) (L := L) hP s ht e badge
+  obtain ⟨hA4, r1, r2, -, -, hW4⟩ := block_send_writesA (E := E) (R := R) (Bf := Bf) (L := L) hP s ht e badge
     (((if g = true then endpoint.FLAG_GRANT else 0#u64) ||| (if gr = true then endpoint.FLAG_GRANT_REPLY else 0#u64))
       ||| (if call = true then endpoint.FLAG_CALL else 0#u64))
   obtain ⟨hR1, hSR1⟩ := block_send_relA hO hP s σ hR hSR ht hkt hsr e badge
@@ -379,8 +382,8 @@ theorem send_block_keyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
       ||| (if call = true then endpoint.FLAG_CALL else 0#u64))
     (sndPlA badge.bv g gr call) rfl
     (by rw [flags_eqA]; rfl)
-  refine WP.spec_bind (hO.scheduleTcb _ _ t hR1 hSR1 ht) ?_
-  rintro s5 ⟨hf5, hS5⟩
+  refine WP.spec_bind (WP.spec_and (hO.scheduleTcb _ _ t hR1 hSR1 ht) (hF.scheduleTcb _ _ t hR1 hSR1 ht)) ?_
+  rintro s5 ⟨⟨hf5, hS5⟩, hw5⟩
   have hR2 : EpStateRel T E R Bf (L.mem s5) (stsAct (updK σ (specPtr t)
       (.tcb { xt with tcbState := .blockedOnSend (specPtr e) (sndPlA badge.bv g gr call) })) (specPtr t)) :=
     hR1.frame hP hf5 (KView.stsAct' _ _)
@@ -409,13 +412,19 @@ theorem send_block_keyA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
   have happ := ep_append_relA hO hP s5 _ hR2 hS5 ht hkt2 he hk2 false hc htq htst htb hsort5
   simp only [Bool.false_eq_true, ↓reduceIte] at happ
   refine WP.spec_bind happ ?_
-  rintro s6 ⟨σ', hσ', hR', hS'⟩
+  rintro s6 ⟨σ', hσ', hR', hS', hW6⟩
   rw [WP.spec_ok]
-  exact ⟨rfl, σ', hσ', hR', hS'⟩
+  have hfp5 : FpA st T E R Bf Wr σ _ s5 :=
+    FpA.trans hF (FpA.of_ew hW4) (ssz_updK_tcb σ (specPtr t) _) (FpA.of_wr hw5)
+  exact ⟨rfl, σ', hσ', hR', hS',
+    FpA.trans hF hfp5 ((ssz_updK_tcb σ (specPtr t) _).trans (ssz_stsAct _ _))
+      (FpA.of_ew (σ := stsAct (updK σ (specPtr t)
+        (.tcb { xt with tcbState := .blockedOnSend (specPtr e) (sndPlA badge.bv g gr call) })) (specPtr t)) hW6)⟩
 
 /-- **Blocking send** on an idle endpoint or one with waiting senders (x86 `send_ipc_block`): the four TCB words and
 `SchedOpsEA.block` (the sender blocks), `schedule_tcb`, then `ep_append_relA` (`send_block_keyA`). -/
-theorem send_ipc_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf) (s : S) (a : A)
+theorem send_ipc_blockA (hO : SchedOpsEA st T E R Bf SR) (hF : SchedFootEA st T E R Bf SR Wr)
+    (hP : EPlaced T E R Bf) (s : S) (a : A)
     (σ : Fl4SpecA64.State Unit) (hR : EpStateRel T E R Bf (L.mem s) σ) (hSR : SR s σ)
     {t : U64} (ht : t ∈ T) {xt : Fl4SpecA64.Tcb} (hkt : σ.kheap (specPtr t) = some (.tcb xt))
     (hsr : SndRunA σ (specPtr t) xt)
@@ -425,7 +434,7 @@ theorem send_ipc_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
     (call : Bool) (badge : U64) (g gr d : Bool) :
     endpoint.send_ipc st ar s a true call badge g gr d t e ⦃ r => r.2 = a ∧
       ∃ σ', Fl4SpecA64.sendIpc (Z := Unit) true call badge.bv g gr d (specPtr t) (specPtr e) σ =
-        ({((), σ')}, False) ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ⦄ := by
+        ({((), σ')}, False) ∧ EpStateRel T E R Bf (L.mem r.1) σ' ∧ SR r.1 σ' ∧ FpA st T E R Bf Wr σ s r.1 ⦄ := by
   have hx := hR.at_ep he hk
   have hspec : Fl4SpecA64.sendIpc (Z := Unit) true call badge.bv g gr d (specPtr t) (specPtr e) σ =
       Fl4SpecA64.tcbEpAppend (specPtr t) (specPtr e) false (stsAct (updK σ (specPtr t)
@@ -435,7 +444,7 @@ theorem send_ipc_blockA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R Bf)
     unfold Fl4SpecA64.sendIpcBlocked
     rw [nd_bind_one (setThreadState_eq _ hkt)]
   rw [hspec]
-  have key := send_block_keyA hO hP s a σ hR hSR ht hkt hsr he hk hc hsort call badge g gr
+  have key := send_block_keyA hO hF hP s a σ hR hSR ht hkt hsr he hk hc hsort call badge g gr
   unfold endpoint.send_ipc
   step with obj.Ep.state.spec as ⟨st0, hst0⟩
   subst hst0

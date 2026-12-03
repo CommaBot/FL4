@@ -115,9 +115,10 @@ theorem recv_append_fromA (hO : SchedOpsEA st T E R Bf SR) (hP : EPlaced T E R B
     endpoint.ep_append st s5 e t obj.EP_RECV ⦃ s' =>
       ∃ σ', Fl4SpecA64.tcbEpAppend (Z := Unit) (specPtr t) (specPtr e) true σ5 = ({((), σ')}, False) ∧
         EpStateRel T E R Bf (L.mem s') σ' ∧ SR s' σ' ⦄ :=
-  ep_append_relA hO hP s5 σ5 hR5 hS5 ht hkt5 he hk5 true hc htq
+  WP.spec_mono (ep_append_relA hO hP s5 σ5 hR5 hS5 ht hkt5 he hk5 true hc htq
     (by rw [hst]; unfold sched.TS_BLOCKED_ON_RECV; rfl) hb
-    (sorted_transferA hP.tcb (hR.at_ep he hk) (hR5.at_ep he hk5) hpr hsort)
+    (sorted_transferA hP.tcb (hR.at_ep he hk) (hR5.at_ep he hk5) hpr hsort))
+    fun _ h => by obtain ⟨σ', h1, h2, h3, -⟩ := h; exact ⟨σ', h1, h2, h3⟩
 
 /-- **Blocking receive** on an idle endpoint or one with waiting receivers (x86 `receive_ipc_block`): the three TCB
 words (`block_recv_relA`), `schedule_tcb`, the reply object's TCB word if any, then `recv_append_fromA`; one outcome

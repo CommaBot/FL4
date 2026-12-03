@@ -26,7 +26,9 @@ variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulSt
 /-- Endpoint with a waiting receiver and no selected reply donation. -/
 theorem endpointRecv_localA {s : S} {a : A} {σ : State Unit}
     {T E R : Set U64} {Bf : Set (U64 × Word)} {SR : S → State Unit → Prop}
-    (ops : Endp.SchedOpsEA st T E R Bf SR) (place : Endp.EPlaced T E R Bf)
+    {Wr : State Unit → S → U64 → Prop}
+    (ops : Endp.SchedOpsEA st T E R Bf SR) (hF : Endp.SchedFootEA st T E R Bf SR Wr)
+    (place : Endp.EPlaced T E R Bf)
     {lbl len src buf e badge : U64} {recv grant grantReply block call donate first : Bool}
     {extra : Array obj.Slot 3#usize} {J : S → State Unit → Prop}
     (restart : sched.set_thread_state st s (L.curW s) sched.TS_RESTART ⦃ s1 =>
@@ -64,10 +66,10 @@ theorem endpointRecv_localA {s : S} {a : A} {σ : State Unit}
   intro s1 σ1 hs1
   obtain ⟨hc, th, kb, hPl, HE, HS, hSt, hV, hC, hNat, hoff, hth, xt, hkt, hnb, d, q, hk, hdh,
     xd, hkd, hu, hrep, hon, hcase, hbr⟩ := selected s1 σ1 hs1
-  refine WP.spec_mono (Endp.send_ipc_recvA ops place hPl s1 a σ1 HE HS hSt hV hC hNat hoff
+  refine WP.spec_mono (Endp.send_ipc_recvA ops hF place hPl s1 a σ1 HE HS hSt hV hC hNat hoff
     thread hth hkt hnb ep hk hdh hkd hu hrep hon badge grant grantReply block call
     donate hcase hbr) ?_
-  rintro r ⟨har, _, σ2, h, HE', HS'⟩
+  rintro r ⟨har, _, σ2, h, HE', HS', -⟩
   have h' : ((), σ2) ∈ (sendIpc (Z := Unit) block call badge.bv grant grantReply donate σ1.curThread
       (specPtr e) σ1).1 := by rw [hc]; exact h
   exact ⟨σ2, [], performEndpoint_memA h', har, HE', HS'⟩
