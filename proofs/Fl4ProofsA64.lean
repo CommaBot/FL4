@@ -1495,6 +1495,8 @@ import Fl4ProofsA64.P3.InsBaseA
 import Fl4ProofsA64.P3.IpcXferStepA
 import Fl4ProofsA64.P3.IpcXferLoopA
 import Fl4ProofsA64.P3.IpcExtraCapTransferDischA
+import Fl4ProofsA64.P3.IpcXferOrthA
+import Fl4ProofsA64.P3.IpcXferCapsDoA
 import Fl4ProofsA64.P3.Stage3PartialSpecA
 import Fl4ProofsA64.P3.SpecFrameIpcA
 import Fl4ProofsA64.P3.Stage3PartialA

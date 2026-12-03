@@ -47,14 +47,15 @@ theorem transfer_caps_relA {s : S} {a : A} {σ : State Unit} {m : McState}
     (hbu : ∀ k, k < 128 → inUserFrame (bufAddr rb k) σ)
     (hbF : ∀ k : U64, k.val < 128 → ¬ FootA (L := L) Z s (bufW recvBuf k))
     (hbC : ∀ k : U64, k.val < 128 → ¬ W7.CapW H.tcbs H.omega H.frame (bufW recvBuf k))
-    (hbA : ∀ k : U64, k.val < 128 → Aligned (bufW recvBuf k)) :
+    (hbA : ∀ k : U64, k.val < 128 → Aligned (bufW recvBuf k))
+    {Q : S → State Unit → Prop} (hQ : XcOrthA st H OS recvBuf rb Q) (hQ0 : Q s σ) :
     ipc.transfer_caps st s info extra ep receiver recvBuf ⦃ r =>
       ∃ mi' σ' G',
         (mi', σ') ∈ (transferCaps (Z := Unit) mi caps ep' (specPtr receiver) (some rb) σ).1 ∧
         r.1.length.bv = mi'.miLength ∧ r.1.extra_caps.bv = mi'.miExtraCaps ∧
         r.1.caps_unwrapped.bv = mi'.miCapsUnwrapped ∧ r.1.label.bv = mi'.miLabel ∧
         JAtZAX (L := L) AR { Z with G := G' } r.2 a σ' m ∧ TreeA st OS G'.chains G'.par r.2 ∧
-        ∀ n, SInvXA σ m n → SInvXA σ' m n ⦄ := by
+        (∀ n, SInvXA σ m n → SInvXA σ' m n) ∧ Q r.2 σ' ∧ r.1.extra_caps.val ≤ 3 ∧ mi'.miCapsUnwrapped.toNat < 8 ∧ mi'.miLabel = mi.miLabel ⦄ := by
   have hP := B0.j.1.place
   have hal' : ∀ k, k < 128 → (bufAddr rb k).toNat % 8 = 0 := fun k hk => bufAddr_align hal k hk
   obtain ⟨d0, sl0, hgr, hgs, hd0⟩ := get_receive_slot_relA (st := st) hP s σ B0.j.1.st B0.j.1.cv hrt hb0 hal hbw
@@ -76,15 +77,15 @@ theorem transfer_caps_relA {s : S} {a : A} {σ : State Unit} {m : McState}
         exact hne (Option.some.inj hx0v)
     subst hcl
     refine ⟨miAtA ⟨mi.miLength, 0, 0, mi.miLabel⟩ 0, σ, Z.G, transferCaps_memA hgs (tcl_nilA _ _ _ _),
-      hml, rfl, rfl, hmb, B0.j, hT0, fun _ h => h⟩
+      hml, rfl, rfl, hmb, B0.j, hT0, fun _ h => h, hQ0, by simp, by simp [miAtA], rfl⟩
   simp only [h0, decide_false, Bool.false_eq_true, ↓reduceIte, hb0]
   rw [hgr, bind_ok]
   refine WP.spec_bind (transfer_caps_loop_relA (ep' := ep') B0 hT0 hsub hnul hX hep hal' hbu hbF hbC hbA hd0
     (out0 := { label := info.label, caps_unwrapped := 0#u64, extra_caps := 0#u64, length := info.length })
-    (mi0 := ⟨mi.miLength, 0, 0, mi.miLabel⟩) ⟨hml, hmb, rfl⟩) ?_
-  rintro ⟨s2, o2, i2⟩ ⟨mi', σ', G', hm, hl, hla, hcu, hex, J, T, SI⟩
+    (mi0 := ⟨mi.miLength, 0, 0, mi.miLabel⟩) ⟨hml, hmb, rfl, by simp⟩ hQ hQ0) ?_
+  rintro ⟨s2, o2, i2⟩ ⟨mi', σ', G', hm, hl, hla, hcu, hex, J, T, SI, Qr, h3, h8, hlbl⟩
   try dsimp only
-  exact (WP.spec_ok _).2 ⟨mi', σ', G', transferCaps_memA hgs hm, hl, hex, hcu, hla, J, T, SI⟩
+  exact (WP.spec_ok _).2 ⟨mi', σ', G', transferCaps_memA hgs hm, hl, hex, hcu, hla, J, T, SI, Qr, h3, h8, hlbl⟩
 
 /-- **`IpcExtraCapTransferA` discharged** (module docstring). -/
 theorem ipcExtraCapTransferA_of_jEntA {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
@@ -107,7 +108,7 @@ theorem ipcExtraCapTransferA_of_jEntA {OS U Ac Pp Tb : Set U64} {Lv : U64 → Na
     IpcExtraCapTransferA st AR Z m a s σ info mi extra caps ep receiver recvBuf ep' rb
       (fun G' s' σ' => TreeA st OS G'.chains G'.par s' ∧ ∀ n, SInvXA σ m n → SInvXA σ' m n) :=
   WP.spec_mono (transfer_caps_relA (InsBaseA.of_jEntA E hCan) hT0 hsub hnul hX hep hml hmb hrt hb0 hal hbw hbu hbF
-    hbC hbA) fun _ ⟨mi', σ', G', hm, h1, h2, h3, h4, J, T, SI⟩ => ⟨mi', σ', G', hm, h1, h2, h3, h4, J, T, SI⟩
+    hbC hbA (Q := fun _ _ => True) ⟨fun _ _ _ _ _ _ => trivial, fun _ _ _ _ _ _ _ _ => trivial⟩ trivial) fun _ ⟨mi', σ', G', hm, h1, h2, h3, h4, J, T, SI, _, _, _, _⟩ => ⟨mi', σ', G', hm, h1, h2, h3, h4, J, T, SI⟩
 
 end
 

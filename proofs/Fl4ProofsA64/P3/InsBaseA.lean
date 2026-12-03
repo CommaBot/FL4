@@ -114,7 +114,8 @@ theorem cap_insert_jBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
           (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
             (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))).par s' ∧
         (CapOkA σ.interruptIrqNode sd anc → ∀ n, SInvXA σ m n → SInvXA σ' m n) ∧
-        SpecSlotA σ σ' ∧ InsSlotsA st OS s s' (cslotAddrA ss) (cslotAddrA sd) nc ⦄ := by
+        SpecSlotA σ σ' ∧ InsSlotsA st OS s s' (cslotAddrA ss) (cslotAddrA sd) nc ∧
+        WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) ⦄ := by
   have hO := B.os
   have hP := B.j.1.place
   have hsS : IsSlotA Z.th (cslotAddrA ss) := AbsSlotA.isSlot hP hAs
@@ -137,7 +138,7 @@ theorem cap_insert_jBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
   rintro s' ⟨⟨σ', hm, hst, hcdt, hT', hSS, hcs⟩, hw', hIS⟩
   refine ⟨σ', hm, B.j.of_slotWrites hw' (fun b hb' hb => B.footN b hb hb')
     (FootNA.aligned B.j.1 B.nodes B.scAl B.vcAl) _ hSS hst hcdt fun y hy => ?_, hT',
-    fun hc n hI => SInvXA.capInsert hI hc hm, hSS, hIS⟩
+    fun hc n hI => SInvXA.capInsert hI hc hm, hSS, hIS, hw'⟩
   rcases hcs y hy with e | e | ⟨p, b, i, d, e⟩ <;> rw [e]
   · exact B.j.capObj hy
   · exact hno
@@ -173,7 +174,8 @@ theorem cap_insert_dBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
           (insGA Z.G (cslotAddrA ss) (cslotAddrA sd)
             (insBA σ ss (absCapA nc) (absCapA (capA st s (cslotAddrA ss))))).par s' ∧
         (∀ n, SInvXA σ m n → SInvXA σ' m n) ∧ SpecSlotA σ σ' ∧
-        InsSlotsA st OS s s' (cslotAddrA ss) (cslotAddrA sd) nc ⦄ := by
+        InsSlotsA st OS s s' (cslotAddrA ss) (cslotAddrA sd) nc ∧
+        WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) ⦄ := by
   have hsS : IsSlotA Z.th (cslotAddrA ss) := AbsSlotA.isSlot B.j.1.place hAs
   obtain ⟨_, -, hcr⟩ := B.j.1.st.getAbsA hAs
   have hov : NoOvA (capA st s (cslotAddrA ss)) := noOvA_of_wf hcr.1
@@ -197,8 +199,8 @@ theorem cap_insert_dBA (B : InsBaseA (L := L) AR Z H OS s a σ m)
     insBA_of_orig (by rw [B.j.1.cdt.orig ss hAs]; exact revA_of_revocableA (B.utRev _ (hsub _ hsS) hu)) hd
   refine WP.spec_mono (cap_insert_jBA B hT hsub hnul hAs hAd hsn hdn hdc hwf hanc hw hn hal hk hut
     hub (hsib_ofA B.j.1.cdt hAs hd) hno) ?_
-  rintro s' ⟨σ', hm, hJ, hT', hI, hSS, hIS⟩
-  exact ⟨σ', hm, hJ, hT', hI hokAnc, hSS, hIS⟩
+  rintro s' ⟨σ', hm, hJ, hT', hI, hSS, hIS, hw'⟩
+  exact ⟨σ', hm, hJ, hT', hI hokAnc, hSS, hIS, hw'⟩
 
 end
 

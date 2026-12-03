@@ -76,15 +76,120 @@ theorem inUserFrame_slotA {σ σ' : State Unit} (H : SpecSlotA σ σ') {p : ObjR
   · rw [hsz] at e1; cases e1
   · rw [hsz] at e1; cases e1
 
+/-! ## The spec's machine state across `cap_insert` (nominal leaves, as `SpecFrA`'s `NdRel`) -/
+
+/-- Every outcome keeps the machine state. -/
+def NdMsA {α : Type} (f : Fl4Spec.NonDet (State Unit) α) : Prop := ∀ σ r, r ∈ (f σ).1 → r.2.machineState = σ.machineState
+
+theorem NdMsA.bind {α β : Type} {m : Fl4Spec.NonDet (State Unit) α} {f : α → Fl4Spec.NonDet (State Unit) β}
+    (hm : NdMsA m) (hf : ∀ a, NdMsA (f a)) : NdMsA (m >>= f) := fun σ r hr => by
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  exact (hf x.1 x.2 r hr).trans (hm σ x hx)
+
+theorem NdMsA.ro {α : Type} {f : Fl4Spec.NonDet (State Unit) α} (h : ∀ σ r, r ∈ (f σ).1 → r.2 = σ) : NdMsA f :=
+  fun σ r hr => by rw [h σ r hr]
+
+theorem NdMsA.pure {α : Type} (a : α) : NdMsA (Pure.pure a : Fl4Spec.NonDet (State Unit) α) :=
+  NdMsA.ro fun σ r h => by obtain rfl : r = (a, σ) := h; rfl
+
+theorem NdMsA.fail {α : Type} : NdMsA (Fl4Spec.NonDet.fail : Fl4Spec.NonDet (State Unit) α) :=
+  fun _ _ h => absurd h (Set.notMem_empty _)
+
+theorem NdMsA.assert (P : Prop) : NdMsA (Fl4Spec.NonDet.assert P : Fl4Spec.NonDet (State Unit) Unit) :=
+  NdMsA.ro fun _ _ h => by obtain ⟨-, rfl⟩ := h; rfl
+
+theorem NdMsA.assertOpt {α : Type} (o : Option α) :
+    NdMsA (Fl4Spec.NonDet.assertOpt o : Fl4Spec.NonDet (State Unit) α) := by
+  cases o
+  · exact NdMsA.fail
+  · exact NdMsA.pure _
+
+theorem NdMsA.gets {α : Type} (g : State Unit → α) : NdMsA (Fl4Spec.NonDet.gets g) :=
+  NdMsA.ro fun σ r h => by obtain rfl : r = (g σ, σ) := h; rfl
+
+theorem NdMsA.get : NdMsA (Fl4Spec.NonDet.get : Fl4Spec.NonDet (State Unit) (State Unit)) :=
+  NdMsA.ro fun σ r h => by obtain rfl : r = (σ, σ) := h; rfl
+
+theorem NdMsA.selectF {α : Type} (S : Set α × Prop) : NdMsA (Fl4Spec.NonDet.selectF S : Fl4Spec.NonDet (State Unit) α) :=
+  NdMsA.ro fun _ _ h => h.2
+
+theorem NdMsA.modify {g : State Unit → State Unit} (h : ∀ σ, (g σ).machineState = σ.machineState) :
+    NdMsA (Fl4Spec.NonDet.modify g) := fun σ r hr => by obtain rfl : r = ((), g σ) := hr; exact h σ
+
+theorem NdMsA.getPut {g : State Unit → State Unit} (h : ∀ σ, (g σ).machineState = σ.machineState) :
+    NdMsA (Fl4Spec.NonDet.get >>= fun s => Fl4Spec.NonDet.put (g s)) := fun σ r hr => by
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  obtain rfl : x = (σ, σ) := hx
+  obtain rfl : r = ((), g σ) := hr
+  exact h σ
+
+theorem getObject_msA (p : ObjRef) : NdMsA (getObject (Z := Unit) p) := NdMsA.ro fun _ _ h => (getObject_mem h).1
+
+theorem setObject_msA (p : ObjRef) (o : KernelObject) : NdMsA (setObject (Z := Unit) p o) := fun σ r hr => by
+  obtain ⟨_, -, h⟩ := setObject_mem hr; rw [h]
+
+theorem getCap_msA (sl : CslotPtr) : NdMsA (getCap (Z := Unit) sl) := by
+  obtain ⟨oref, cref⟩ := sl
+  refine NdMsA.bind (getObject_msA oref) fun obj => ?_
+  cases obj <;> dsimp only <;> first
+    | exact NdMsA.fail
+    | exact NdMsA.bind NdMsA.fail fun _ => NdMsA.assertOpt _
+    | exact NdMsA.bind (NdMsA.pure _) fun _ => NdMsA.assertOpt _
+    | exact NdMsA.bind (NdMsA.assert _) fun _ => NdMsA.bind (NdMsA.pure _) fun _ => NdMsA.assertOpt _
+
+theorem setCap_msA (cap : Cap) (sl : CslotPtr) : NdMsA (setCap (Z := Unit) cap sl) := by
+  obtain ⟨oref, cref⟩ := sl
+  refine NdMsA.bind (getObject_msA oref) fun obj => ?_
+  cases obj <;> dsimp only <;> (try split_ifs) <;> first
+    | exact NdMsA.bind (NdMsA.pure _) fun _ => setObject_msA _ _
+    | exact NdMsA.bind NdMsA.fail fun _ => setObject_msA _ _
+    | exact NdMsA.fail
+
+/-- **`cap_insert` keeps the machine state.** -/
+theorem capInsert_msA (c : Cap) (src dst : CslotPtr) (σ : State Unit) (r : Unit × State Unit)
+    (hr : r ∈ (capInsert (Z := Unit) c src dst σ).1) : r.2.machineState = σ.machineState := by
+  have h : NdMsA (capInsert (Z := Unit) c src dst) := by
+    have hG : ∀ sl, NdMsA (getCap (Z := Unit) sl) := getCap_msA
+    unfold capInsert setUntypedCapAsFull updateCdt setCdt setOriginal doExtendedOp
+    repeat' first
+      | exact NdMsA.pure _ | exact hG _ | exact setCap_msA _ _ | exact NdMsA.gets _ | exact NdMsA.get
+      | exact NdMsA.assert _ | exact NdMsA.selectF _ | exact NdMsA.modify (fun _ => rfl)
+      | exact NdMsA.getPut (fun _ => rfl)
+      | refine NdMsA.bind ?_ (fun _ => ?_)
+      | split
+  exact h σ r hr
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- (Stage-3 `hcaps`) **The orthogonality of the extra-cap delta to a relation `Q`**: `Q` is kept by the transfer
+loop's two writes, an unwrapped badge stored into the receive buffer on both sides (`store`) and a `cap_insert`,
+which writes cap and MDB words only and keeps the spec's user memory and every non-cap field (`insert`). -/
+structure XcOrthA (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : Set U64) (buf : U64) (rb : ObjRef)
+    (Q : S → State Unit → Prop) : Prop where
+  store : ∀ s σ (j : U64) (v : U64), j.val < 3 → Q s σ →
+    Q (L.wr s (bufW buf (core.num.U64.wrapping_add 122#u64 j)) v)
+      (setUm σ (storeMem σ.machineState.underlyingMemory (bufAddr rb (bufferCptrIndex + j.val)) v.bv))
+  insert : ∀ s σ s' σ', Q s σ → WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅) → SpecSlotA σ σ' →
+    σ'.machineState = σ.machineState → Q s' σ'
+
+end
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS : Set U64}
 
+theorem unw_bit_ltA {u : Data} (hu : u.toNat < 8) {j : Nat} (hj : j < 3) : (u ||| ((1 : Data) <<< j)).toNat < 8 := by
+  rw [BitVec.toNat_or]
+  refine Nat.or_lt_two_pow (n := 3) hu ?_
+  interval_cases j <;> decide
+
 /-- The loop's invariant (module docstring). -/
 def XcLoopInvA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (s0 : S) (a : A) (σ0 : State Unit)
     (m : McState) (caps : List (Cap × CslotPtr)) (ep : U64) (ep' : Option ObjRef) (rb : ObjRef) (d0 : U64)
-    (sl0 : List CslotPtr) (mi0 : MessageInfo) (y : S × msginfo.MessageInfo × obj.Slot × U64) : Prop :=
+    (Q : S → State Unit → Prop) (sl0 : List CslotPtr) (mi0 : MessageInfo) (y : S × msginfo.MessageInfo × obj.Slot × U64) : Prop :=
   y.2.2.2.val ≤ caps.length ∧ ∃ σ1 G1 mi1 slots1,
+    Q y.1 σ1 ∧ mi1.miCapsUnwrapped.toNat < 8 ∧ mi1.miLabel = mi0.miLabel ∧
     (∀ r, r ∈ (transferCapsLoop (Z := Unit) ep' rb y.2.2.2.val (caps.drop y.2.2.2.val) slots1 mi1 σ1).1 →
       r ∈ (transferCapsLoop (Z := Unit) ep' rb 0 caps sl0 mi0 σ0).1) ∧
     y.2.1.length.bv = mi1.miLength ∧ y.2.1.label.bv = mi1.miLabel ∧
@@ -101,13 +206,13 @@ def XcLoopInvA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (s0 : S
 
 /-- The loop's outcome (module docstring). -/
 def XcLoopPostA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (a : A) (σ0 : State Unit)
-    (m : McState) (caps : List (Cap × CslotPtr)) (ep' : Option ObjRef) (rb : ObjRef)
+    (m : McState) (caps : List (Cap × CslotPtr)) (ep' : Option ObjRef) (rb : ObjRef) (Q : S → State Unit → Prop)
     (sl0 : List CslotPtr) (mi0 : MessageInfo) (r : S × msginfo.MessageInfo × U64) : Prop :=
   ∃ mi' σ' G', (mi', σ') ∈ (transferCapsLoop (Z := Unit) ep' rb 0 caps sl0 mi0 σ0).1 ∧
     r.2.1.length.bv = mi'.miLength ∧ r.2.1.label.bv = mi'.miLabel ∧
     r.2.1.caps_unwrapped.bv = mi'.miCapsUnwrapped ∧ r.2.2.bv = mi'.miExtraCaps ∧
     JAtZAX (L := L) AR { Z with G := G' } r.1 a σ' m ∧ TreeA st OS G'.chains G'.par r.1 ∧
-    ∀ n, SInvXA σ0 m n → SInvXA σ' m n
+    (∀ n, SInvXA σ0 m n → SInvXA σ' m n) ∧ Q r.1 σ' ∧ r.2.2.val ≤ 3 ∧ mi'.miCapsUnwrapped.toNat < 8 ∧ mi'.miLabel = mi0.miLabel
 
 set_option maxHeartbeats 4000000 in
 /-- **FL4's `transfer_caps` loop refines l4v `transfer_caps_loop`** (module docstring). -/
@@ -126,22 +231,23 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
     {d0 : U64} {sl0 : List CslotPtr} (hd0 : RecvSlotRelA Z.th (L.ksb s0) (L.mem s0) d0 sl0)
     {out0 : msginfo.MessageInfo} {mi0 : MessageInfo}
     (ho : out0.length.bv = mi0.miLength ∧ out0.label.bv = mi0.miLabel ∧
-      out0.caps_unwrapped.bv = mi0.miCapsUnwrapped) :
+      out0.caps_unwrapped.bv = mi0.miCapsUnwrapped ∧ mi0.miCapsUnwrapped.toNat < 8)
+    {Q : S → State Unit → Prop} (hQ : XcOrthA st H OS buf rb Q) (hQ0 : Q s0 σ0) :
     ipc.transfer_caps_loop st s0 extra ep buf out0 d0 0#u64 ⦃ r =>
-      XcLoopPostA (L := L) AR Z OS a σ0 m caps ep' rb sl0 mi0 r ⦄ := by
+      XcLoopPostA (L := L) AR Z OS a σ0 m caps ep' rb Q sl0 mi0 r ⦄ := by
   have hP := B0.j.1.place
   obtain ⟨hlen, hnext, hcaps⟩ := hX
   have hsO : ∀ k (hk : k < caps.length), cslotAddrA (caps[k]).2 ∈ OS := fun k hk =>
     hsub _ (AbsSlotA.isSlot hP (hcaps k hk).2.1)
   unfold ipc.transfer_caps_loop
   apply loop.spec_decr_nat (measure := fun y : S × msginfo.MessageInfo × obj.Slot × U64 => 3 - y.2.2.2.val)
-    (inv := XcLoopInvA (L := L) AR Z OS s0 a σ0 m caps ep ep' rb d0 sl0 mi0)
-  · rintro ⟨s1, o1, d1, j⟩ ⟨hj, σ1, G1, mi1, slots1, R, hl, hla, hcu, J1, T1, SI1, U1, hk1, hc1, hD, hK⟩
+    (inv := XcLoopInvA (L := L) AR Z OS s0 a σ0 m caps ep ep' rb d0 Q sl0 mi0)
+  · rintro ⟨s1, o1, d1, j⟩ ⟨hj, σ1, G1, mi1, slots1, hq, hu8, hlb, R, hl, hla, hcu, J1, T1, SI1, U1, hk1, hc1, hD, hK⟩
     dsimp only at hj R hl hla hcu J1 T1 hk1 hc1 hD hK
     have stop : (miAtA mi1 j.val, σ1) ∈
         (transferCapsLoop (Z := Unit) ep' rb j.val (caps.drop j.val) slots1 mi1 σ1).1 →
-        XcLoopPostA (L := L) AR Z OS a σ0 m caps ep' rb sl0 mi0 (s1, o1, j) := fun hm =>
-      ⟨_, σ1, G1, R _ hm, hl, hla, hcu, by simp [miAtA], J1, T1, SI1⟩
+        XcLoopPostA (L := L) AR Z OS a σ0 m caps ep' rb Q sl0 mi0 (s1, o1, j) := fun hm =>
+      ⟨_, σ1, G1, R _ hm, hl, hla, hcu, by simp [miAtA], J1, T1, SI1, hq, (by dsimp only; omega), hu8, hlb⟩
     unfold ipc.transfer_caps_loop.body
     dsimp only
     by_cases h3 : j < 3#u64
@@ -301,11 +407,12 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
         have hsn1 : capAtA (L.mem s1) (cslotAddrA (caps[j.val]).2) ≠ .Null := hcn
         have hnul1 : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s1 y = .Null := fun y hy hn' => by
           rw [hOK.capA hy]; exact hnul y hy hn'
-        obtain ⟨s2, hs2, σ2, hm, J2, T2, SI2, HS2, hk2, hc2, hnew, hfull, hoth⟩ :=
+        obtain ⟨s2, hs2, σ2, hm, J2, T2, SI2, HS2, ⟨hk2, hc2, hnew, hfull, hoth⟩, hWi⟩ :=
           spec_existsA (cap_insert_dBA B1 T1 hsub hnul1 hAs hAd hsn1 hdn1 (B0.can _ hdO) hwf
             hanc hw hn hal hkd hut hsh' hz hbd hdo (hcv Z.th))
         rw [hs2, bind_ok, hj', bind_ok, WP.spec_ok]
-        refine ⟨⟨by first | omega | (dsimp only; omega) | (simp only []; omega), σ2, _, mi1, [], fun r hr => R r ?_, hl, hla, hcu, J2, T2,
+        refine ⟨⟨by first | omega | (dsimp only; omega) | (simp only []; omega), σ2, _, mi1, [],
+          hQ.insert _ _ _ _ hq hWi HS2 (capInsert_msA _ _ _ _ _ hm), hu8, hlb, fun r hr => R r ?_, hl, hla, hcu, J2, T2,
           fun n h => SI2 n (SI1 n h), fun k hk => inUserFrame_slotA HS2 (U1 k hk), hk2.trans hk1,
           hc2.trans hc1, Or.inl ⟨rfl, rfl⟩, fun k hk hjk => ?_⟩, by first | omega | (dsimp only; omega) | (simp only []; omega)⟩
         · rw [hslD, hdrop]
@@ -350,10 +457,15 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
       have hn : bufferCptrIndex + j.val < 128 := by unfold bufferCptrIndex msgMaxLength; omega
       obtain ⟨σ2, hsw, ⟨um2, hσ2⟩, J2, T2, hO2, hk2, hc2⟩ := unwrap_stepA (L := L) B0 J1 T1 hk1 hc1
         hkk hn (hbal _ hn) (U1 _ hn) (hbF _ hkk) (hbC _ hkk) (hbA _ hkk) b2 (capEpBadge (caps[j.val]).1)
+      have hσs : σ2 = setUm σ1 (storeMem σ1.machineState.underlyingMemory (bufAddr rb (bufferCptrIndex + j.val)) b2.bv) := by
+        have e := hsw.symm.trans (storeWordOffs_eq σ1 rb _ (capEpBadge (caps[j.val]).1) (hbal _ hn) (U1 _ hn))
+        have e' := congrArg Prod.fst e
+        simp only [Set.singleton_eq_singleton_iff, Prod.mk.injEq, true_and] at e'
+        rw [e', hbg]
       obtain ⟨v, hv, hvb⟩ := shl_bvA (j := j) (by omega)
       simp only [buf_caps_eqA, bind_ok, buf_set_eq, hv, hj', WP.spec_ok]
       refine ⟨⟨by first | omega | (dsimp only; omega) | (simp only []; omega), σ2, G1, ⟨mi1.miLength, mi1.miExtraCaps, mi1.miCapsUnwrapped ||| ((1 : Data) <<< j.val),
-        mi1.miLabel⟩, slots1, fun r hr => R r ?_, hl, hla, ?_, J2, T2, fun n h => ?_, fun k hk => ?_, hk2, hc2,
+        mi1.miLabel⟩, slots1, by rw [hσs]; exact hQ.store _ _ j b2 hj3 hq, unw_bit_ltA hu8 hj3, hlb, fun r hr => R r ?_, hl, hla, ?_, J2, T2, fun n h => ?_, fun k hk => ?_, hk2, hc2,
         ?_, fun k hk hjk => ?_⟩, by first | omega | (dsimp only; omega) | (simp only []; omega)⟩
       · rw [hdrop]
         rw [hj'1] at hr
@@ -371,7 +483,7 @@ theorem transfer_caps_loop_relA {s0 : S} {a : A} {σ0 : State Unit} {m : McState
       · rw [hj'1] at hjk
         rw [hO2.capA (hsO k hk)]
         exact hK k hk (by omega)
-  · refine ⟨Nat.zero_le _, σ0, Z.G, mi0, sl0, fun r hr => hr, ho.1, ho.2.1, ho.2.2, B0.j, hT0, fun _ h => h,
+  · refine ⟨Nat.zero_le _, σ0, Z.G, mi0, sl0, hQ0, ho.2.2.2, rfl, fun r hr => hr, ho.1, ho.2.1, ho.2.2.1, B0.j, hT0, fun _ h => h,
       hbu, rfl, rfl, ?_, fun k hk _ => Or.inl rfl⟩
     rcases hd0 with ⟨h1, h2⟩ | ⟨D, h1, h2, -, p, hp1, hp, -⟩
     · exact Or.inl ⟨h2, h1⟩
