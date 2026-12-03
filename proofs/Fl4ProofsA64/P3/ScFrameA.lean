@@ -39,7 +39,7 @@ theorem not_mwrA {Z : XSetsA} {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Un
     (hnK : b.val < (L.ksb s).val ∨ (L.ksb s).val + ksSizeA ≤ b.val) : ¬ MWrA (st := st) Z m σ s b := by
   rintro (h | h | ⟨u, hu, e | e | e | e⟩)
   · exact hnS h
-  · omega
+  · have := h.ks; omega
   · exact (hnT u hu).1 e
   · exact (hnT u hu).2.1 e
   · exact (hnT u hu).2.2.1 e

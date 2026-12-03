@@ -230,7 +230,7 @@ theorem charge_budget_entry_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U6
   change SchedSRB st Z m κ s2 τ τ.curThread at H2
   have frame1 : MFrA (st := st) Z m s s1 σ σ1 := cfgScFrameA (st := st) hsc hk w1
   have frame2 : MFrA (st := st) Z m s1 s2 σ1 τ :=
-    MFrA.of_sw rfl (w2.mono fun _ e => Or.inl (e ▸ H1.node_in H1.sch.cpuCs (by
+    MFrA.of_sw rfl (w2.mono fun _ e => Or.inl (e ▸ H1.node_sks H1.sch.cpuCs (by
       unfold layout.node.CONSUMED; decide)))
   have frame : MFrA (st := st) Z m s s2 σ τ := frame1.trans frame2 rfl rfl
   obtain ⟨E2, M2, Y2⟩ := entryScFrameA E hsc hk (show τ.kheap = σ1.kheap from rfl) hY frame

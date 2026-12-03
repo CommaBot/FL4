@@ -306,7 +306,7 @@ private theorem finishNodeYieldA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   have h : o.val < 4288 := by
     rcases scope with rfl | rfl | rfl | rfl <;>
       simp [layout.node.REPROGRAM, layout.node.ARMED, layout.node.CUR_THREAD, layout.node.CUR_SC]
-  have inside := H.sched.node_in (o := o) H.sched.sch.cpuCs h
+  have inside := H.sched.node_sks (o := o) H.sched.sch.cpuCs h
   have wf : WritesIn st s s' (SWrA (st := st) Z s) := by
     refine write.mono ?_
     rintro b rfl

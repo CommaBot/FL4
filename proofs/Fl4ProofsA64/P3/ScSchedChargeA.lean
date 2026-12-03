@@ -89,7 +89,7 @@ theorem commit_time_activeA {Z : XSetsA} {m : McState} {κ : U64 → U64}
         rw [Function.update_of_ne e] at hsc
         exact H.sched.rd t z (tcbOld hz) ic z' sc q n' (tcbOld hz') binding hsc a' hnr
     · exact rel.rdEx t z he hz ic
-  have sw := H.sched.node_in (o := layout.node.CONSUMED) H.sched.sch.cpuCs (by simp [layout.node.CONSUMED])
+  have sw := H.sched.node_sks (o := layout.node.CONSUMED) H.sched.sch.cpuCs (by simp [layout.node.CONSUMED])
   have wf : WritesIn st s s' (MWrA (st := st) Z m σ s) := w.mono fun b h => h.elim
     (fun hb => Or.inl ⟨c, H.sched.cscC, x, n, hk', hb⟩) (fun hb => Or.inr (Or.inl (hb.symm ▸ sw)))
   have yld := congrArg SchedContext.scYieldFrom fields

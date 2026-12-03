@@ -99,6 +99,11 @@ private theorem SchedSRA.ipiWriteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U
     unfold ksSizeA
     rw [hb]
     omega
+  have hbsk : SKsA (L.ksb s) b := by
+    unfold SKsA
+    rw [hb]
+    right
+    omega
   have sK : ∀ a, Aligned a → ScFootA Z.C m σ a → L.mem (L.wr s b v) a = L.mem s a := by
     intro a ha hfa
     exact w.mem_eq ha (fun e => by rw [e] at hfa; have := H.scp.ks_out hfa; omega)
@@ -123,7 +128,7 @@ private theorem SchedSRA.ipiWriteA {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U
   · intro t ht x hx
     rw [stA_eq, tK t ht 3328#u64 (by simp) (by simp), ← stA_eq]
     exact hst t ht x hx
-  · exact ⟨w.mono (fun _ e => e ▸ Or.inr (Or.inl hbks)), SKeepA.refl σ, SSzA.refl σ⟩
+  · exact ⟨w.mono (fun _ e => e ▸ Or.inr (Or.inl hbsk)), SKeepA.refl σ, SSzA.refl σ⟩
 
 /-- AArch64's stall changes only the pending-IPI words in the extracted
 store. This gives a stuttering step for the scheduler relation even if the

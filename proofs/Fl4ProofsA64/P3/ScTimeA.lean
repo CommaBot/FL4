@@ -248,8 +248,8 @@ theorem update_timestamp_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64} 
   have M : MFrA (st := st) Z m s s2 σ τ := by
     refine ⟨w.mono (fun b h => Or.inr (Or.inl ?_)), SKeepA.of_kheap rfl, SSzA.of_kheap rfl⟩
     rcases h with rfl | rfl
-    · exact H.node_in H.sch.cpuCs (by rw [oT]; decide)
-    · exact H.node_in H.sch.cpuCs (by rw [oC]; decide)
+    · exact H.node_sks H.sch.cpuCs (by rw [oT]; decide)
+    · exact H.node_sks H.sch.cpuCs (by rw [oC]; decide)
   obtain ⟨S2, M2, Y2⟩ := yieldQueueFrameA E.sched E.states E.mcp E.links (show τ.kheap = σ.kheap from rfl) M.wr
   have rd : RdA τ := E.sched.rd.timeMonoA rfl rfl (BitVec.le_trans V C)
   exact ⟨τ, fl4UpdateTimestamp_eqA σ, ⟨⟨hS2, rd⟩, S2, M2, Y2⟩, hCl, BitVec.le_refl _,

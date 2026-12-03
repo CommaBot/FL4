@@ -254,8 +254,10 @@ theorem writeDomainGlobalA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     rw [value]
     have : 224 ≤ ksSizeA := by unfold ksSizeA; decide
     omega
+  have insideN : SKsA (L.ksb s) addr := by
+    unfold SKsA; rw [value]; left; omega
   have W : WritesIn st s s' (SWrA (st := st) Z s) :=
-    (writesIn_wr align).mono fun _ e => Or.inl (e ▸ inside)
+    (writesIn_wr align).mono fun _ e => Or.inl (e ▸ insideN)
   have nK (c : U64) (hc : c ∈ Z.Cs) (k : U64) (hk : k.val < 4288) (ha : k.val % 8 = 0) :
       L.mem s' (L.nodeAt s c k) = L.mem s (L.nodeAt s c k) := by
     have cl : c.val < 128 := by

@@ -160,11 +160,7 @@ private theorem sc_schedule_stateA {S : Type} {st : machine.Store S} [L : Lawful
   have hb : SWrA (st := st) Z s (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) := by
     obtain ⟨n, -, hn, hc⟩ := H.csN
     have hcpu := (hc _).1 H.sch.cpuCs
-    unfold SWrA ksSizeA
-    left
-    rw [nodeAt_valSc H.ksFit (by omega) (by simp [layout.node.SCHED_ACTION])]
-    simp [layout.node.SCHED_ACTION]
-    omega
+    exact Or.inl (H.node_sks H.sch.cpuCs (by simp [layout.node.SCHED_ACTION]))
   refine WP.spec_mono (schedule_tcb_refinesA H t hst) ?_
   rintro s' ⟨w, H'⟩
   have hk := stsAct_kheapA σ (specPtr t)

@@ -46,7 +46,7 @@ theorem schedAction_swrA {s : S} {σ : State Unit} (H : SchedSRA st Z m κ s σ)
     (h : b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) : SWrA (st := st) Z s b := by
   have hcpu : L.cpu s ∈ Z.Cs := H.sch.cpuCs
   have ho : layout.node.SCHED_ACTION.val < 4288 := by unfold layout.node.SCHED_ACTION; decide
-  have := H.toSchedSRN.node_in hcpu ho
+  have := H.toSchedSRN.node_sks hcpu ho
   left
   rw [h]
   exact this

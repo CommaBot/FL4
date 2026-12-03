@@ -627,7 +627,7 @@ theorem schedHypsA_of_sched {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : S
 theorem swAction {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     (H : SchedSRA st Z m κ s σ) :
     MWrA (st := st) Z m σ s (L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) :=
-  Or.inr (Or.inl (H.node_in H.sch.cpuCs (by simp [layout.node.SCHED_ACTION])))
+  Or.inr (Or.inl (H.node_sks H.sch.cpuCs (by simp [layout.node.SCHED_ACTION])))
 
 private theorem notifTailResult {Z : XSetsA} {m : McState} {κ : U64 → U64} {N : Set U64}
     {s s' : S} {σ σ' : State Unit} {op : SMonad Unit Unit}

@@ -104,12 +104,21 @@ theorem SKeepA.two {σ σ' : State Unit} {N T : ObjRef} {xs ys : SchedContext} {
 
 end Spec
 
+/-- **The kernel-state words a scheduler step may write** (Architect 23:50Z, G1): the global words `[0, 224)`
+(domain, time, schedule index) and the 128 per-core node blocks `[223488, 772352)` (ready / release queues, action,
+reprogram); strictly off the IRQ-node slots `[43232, 215264)`, `OS`, VSpace and frames and the ASID table. -/
+def SKsA (k b : U64) : Prop :=
+  (k.val ≤ b.val ∧ b.val < k.val + 224) ∨ (k.val + 223488 ≤ b.val ∧ b.val < k.val + 772352)
+
+theorem SKsA.ks {k b : U64} (h : SKsA k b) : k.val ≤ b.val ∧ b.val < k.val + ksSizeA := by
+  unfold ksSizeA; unfold SKsA at h; omega
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 
 /-- **The scheduler words** (module docstring). -/
 def SWrA (Z : XSetsA) (s : S) (b : U64) : Prop :=
-  ((L.ksb s).val ≤ b.val ∧ b.val < (L.ksb s).val + ksSizeA) ∨
+  SKsA (L.ksb s) b ∨
     ∃ u ∈ Z.T, b = scA u ∨ b = nextA .Sched u ∨ b = prevA .Sched u ∨ b = inqA u
 
 /-- **The MCS write set** (gen 9's definition; module docstring). -/
@@ -164,6 +173,17 @@ theorem SchedSRN.node_in {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64
   have hv := nodeAt_valSc (s := s) H.ksFit hcl ho
   unfold ksSizeA; rw [hv]; omega
 
+/-- The node words of a core of `Z.Cs` are in the narrow scheduler block `SKsA`. -/
+theorem SchedSRN.node_sks {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
+    (H : SchedSRN st Z m κ s σ) {c o : U64} (hc : c ∈ Z.Cs) (ho : o.val < 4288) :
+    SKsA (L.ksb s) (L.nodeAt s c o) := by
+  obtain ⟨nn, -, hn, hcs⟩ := H.csN
+  have hcl : c.val < 128 := by have := (hcs c).1 hc; omega
+  have hv := nodeAt_valSc (s := s) H.ksFit hcl ho
+  unfold SKsA; rw [hv]
+  right
+  omega
+
 /-- **A scheduler-queue footprint is in `SWrA`** (module docstring). -/
 theorem SchedSRN.qfoot_swr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) {W : List U64} {c t b : U64} {P : Nat → Prop}
@@ -171,9 +191,9 @@ theorem SchedSRN.qfoot_swr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U
   rcases hb with ⟨w, hw, e | e⟩ | ⟨o, -, ho, -, e⟩ | e | ⟨o, -, ho, -, e⟩
   · exact Or.inr ⟨w, hW w hw, Or.inr (Or.inl e)⟩
   · exact Or.inr ⟨w, hW w hw, Or.inr (Or.inr (Or.inl e))⟩
-  · rw [e]; exact Or.inl (H.node_in hc ho)
+  · rw [e]; exact Or.inl (H.node_sks hc ho)
   · exact Or.inr ⟨t, ht, Or.inr (Or.inr (Or.inr e))⟩
-  · rw [e]; exact Or.inl (H.node_in H.sch.cpuCs ho)
+  · rw [e]; exact Or.inl (H.node_sks H.sch.cpuCs ho)
 
 /-- **`enqueue`'s footprint is in `SWrA`.** -/
 theorem SchedSRN.enq_swr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
@@ -192,13 +212,13 @@ theorem SchedSRN.act_wr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64}
   refine (writesIn_wr_node (H.core.nodes _ H.sch.cpuCs) rfl (P := fun _ => True) trivial
     (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])).mono fun b hb => ?_
   obtain ⟨o, -, ho, -, e⟩ := hb
-  rw [e]; exact Or.inl (H.node_in H.sch.cpuCs ho)
+  rw [e]; exact Or.inl (H.node_sks H.sch.cpuCs ho)
 
 /-- The `REPROGRAM` word is in `SWrA`. -/
 theorem SchedSRN.repr_swr {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (H : SchedSRN st Z m κ s σ) :
     SWrA (st := st) Z s (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) :=
-  Or.inl (H.node_in H.sch.cpuCs (by simp [layout.node.REPROGRAM]))
+  Or.inl (H.node_sks H.sch.cpuCs (by simp [layout.node.REPROGRAM]))
 
 end
 

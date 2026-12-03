@@ -32,7 +32,7 @@ private theorem clearSchedulerConsumedA {Z : XSetsA} {m : McState} {κ : U64 →
   refine WP.spec_mono (sched.set_consumed.spec s 0#u64) ?_
   rintro s' rfl
   obtain ⟨h, w⟩ := (H.toB σ.curThread).clearConsumedA
-  have hin := H.node_in (o := layout.node.CONSUMED) H.sch.cpuCs (by simp [layout.node.CONSUMED])
+  have hin := H.node_sks (o := layout.node.CONSUMED) H.sch.cpuCs (by simp [layout.node.CONSUMED])
   refine ⟨⟨h.toSchedSRN, H.rd⟩, w.mono ?_⟩
   rintro b rfl
   exact Or.inr (Or.inl hin)

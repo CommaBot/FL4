@@ -133,7 +133,7 @@ theorem cfg_prepare_boundA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S}
     let σ3 := { updKSc σ2 (scNameA m sc) (.schedContext y n) with consumedTime := 0 }
     have wf : MFrA (st := st) _ m s2 s3 σ2 σ3 :=
       cfgPrepFrameA hc hk' rfl (W3.mono fun b hb => hb.elim (fun h => Or.inl ⟨sc, hc, x, n, hk', h⟩)
-        (fun h => Or.inr (Or.inl (h ▸ H2.node_in H2.sch.cpuCs (by unfold layout.node.CONSUMED; decide)))))
+        (fun h => Or.inr (Or.inl (h ▸ H2.node_sks H2.sch.cpuCs (by unfold layout.node.CONSUMED; decide)))))
     rw [WP.spec_ok]
     refine ⟨rfl, σ3, _, R', y, hUpdate σ3 (by rw [NonDet.when, if_pos hct']; exact en), H3, ?_,
       ?_, ?_, hc2, ht2, hi2, hm2, ha2', ?_, fun _ => ?_, fun _ => ?_, hdq, hrel, hrelSub, hW.trans wf rfl rfl⟩

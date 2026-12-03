@@ -46,8 +46,9 @@ private theorem restart_vcpu_wordA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   intro h
   change SWrA (st := st) Z s (wa t 3664#u64) ∨ wa t 3664#u64 = stA ct at h
   unfold SWrA at h
-  rcases h with (⟨h1, h2⟩ | ⟨u, hu, h⟩) | he
-  · rw [hval] at h1 h2
+  rcases h with (h | ⟨u, hu, h⟩) | he
+  · obtain ⟨h1, h2⟩ := h.ks
+    rw [hval] at h1 h2
     omega
   · have huA := H.core.tcbs u hu
     rcases h with e | e | e | e
