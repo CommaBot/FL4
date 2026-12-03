@@ -64,6 +64,23 @@ theorem ut_tcbNtfnRelA (m : U64 → U64) (t : U64) (d : Fl4SpecA64.Domain) (hst 
   rw [ut_newContextA, if_neg (by decide)]
   rfl
 
+/-- **`JStage3A.scSize` for a retyped SC** (Architect 00:17Z): `default_object`'s size is `us - 7`, within the new heap
+object of size `2 ^ us`. -/
+theorem ut_scSizeA {H : Heap} {c : U64} {us : Nat} {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Unit}
+    (hH : H c = some (.sc us)) (hus : Fl4SpecA64.minSchedContextBits ≤ us)
+    (hk : σ.kheap (scNameA m c) =
+      some (.schedContext Fl4SpecA64.defaultSchedContext (us - Fl4SpecA64.minSchedContextBits))) :
+    ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
+      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c := by
+  intro x n h
+  rw [hk] at h
+  cases h
+  have e : H.scBits c = us := by
+    unfold Heap.scBits
+    rw [hH]
+  rw [e]
+  omega
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 

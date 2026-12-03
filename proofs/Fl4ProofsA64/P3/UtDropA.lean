@@ -401,6 +401,15 @@ theorem utDrop_scCovA {C : Set U64} {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.St
   obtain ⟨c, hc, e⟩ := h p x n hp
   exact ⟨c, ⟨hc, hren c hc (e ▸ hk)⟩, e⟩
 
+/-- `JStage3A.scSize`. -/
+theorem utDrop_scSizeA {H : Heap} {C : Set U64} {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Unit}
+    (h : ∀ c ∈ C, ∀ x n, σ.kheap (scNameA m c) = some (.schedContext x n) →
+      n + Fl4SpecA64.minSchedContextBits ≤ H.scBits c) :
+    ∀ c ∈ dropSetA D C, ∀ x n, (Fl4SpecA64.detype D σ).kheap (scNameA (dropMA D m) c) = some (.schedContext x n) →
+      n + Fl4SpecA64.minSchedContextBits ≤ (dropHA D H).scBits c := fun c hc x n hk => by
+  rw [dropHA_scBitsA H hc.2]
+  exact h c hc.1 x n (detype_someA.1 hk).2
+
 /-- `McpRelA`. -/
 theorem utDrop_mcpA {T : Set U64} {mem : U64 → U64} {σ : Fl4SpecA64.State Unit} (h : McpRelA T mem σ) :
     McpRelA (dropSetA D T) mem (Fl4SpecA64.detype D σ) := fun t ht => by
@@ -900,6 +909,35 @@ theorem utDrop_syslA {H : Heap} {Cs Rp Nt OS : Set U64} {s : S} {extra : Aeneas.
         (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))).scBits Ac s :=
   SysL.dropR P hb B Y DK hrun hcx hnd (WritesIn.refl _ _) (fun _ _ _ => rfl) hcx hfi
     (fun u hu => hUZ u hu.1)
+
+/-- **`sys.ent` but its VSpace clause** (`vs : VsTy`, after the freeze): heap, block invariants, slot set and user
+words over the dropped heap. -/
+theorem utDrop_entA {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} {p : U64} {sb : Nat}
+    (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s)
+    (DK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb)) Cs s) (hin : RegionIn H p.val (p.val + 2 ^ sb)) :
+    HeapOK (H.drop (RegionD H p.val (p.val + 2 ^ sb))) ∧
+    BXI st (H.drop (RegionD H p.val (p.val + 2 ^ sb))).tcbs Cs (H.drop (RegionD H p.val (p.val + 2 ^ sb))).omega
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb))) (H.drop (RegionD H p.val (p.val + 2 ^ sb))).frame
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb))).replies (H.drop (RegionD H p.val (p.val + 2 ^ sb))).scs
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb))).ntfns (H.drop (RegionD H p.val (p.val + 2 ^ sb))).scBits Ac s ∧
+    OSOK (H.drop (RegionD H p.val (p.val + 2 ^ sb))).tcbs (H.drop (RegionD H p.val (p.val + 2 ^ sb))).omega
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb))).frame (OffR p.val (p.val + 2 ^ sb) OS) ∧
+    Fl4ProofsA64.P1.UserOK st (H.drop (RegionD H p.val (p.val + 2 ^ sb))).tcbs Cs
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb))).omega (H.drop (RegionD H p.val (p.val + 2 ^ sb))) U s ∧
+    (L.ksb s).val + 788736 ≤ 2 ^ 64 := by
+  obtain ⟨hQ, hB, hX, hSg, hS⟩ := h.bxi
+  have blk := BlkOK.drop DK (Ac := Ac) ⟨hQ, hB, hX, hS, hSg⟩
+  obtain ⟨b1, b2, b3, b4, b5⟩ := blk
+  have os := OSOK.dropR (lo := p.val) (hi := p.val + 2 ^ sb) h.heap h.os hin
+  -- the signature words only shrink, so the slots stay outside them
+  have os' : OSOK (H.drop (RegionD H p.val (p.val + 2 ^ sb))).tcbs (H.drop (RegionD H p.val (p.val + 2 ^ sb))).omega
+      (H.drop (RegionD H p.val (p.val + 2 ^ sb))).frame (OffR p.val (p.val + 2 ^ sb) OS) :=
+    ⟨fun x hx => ⟨(os.slot x hx).1, fun o ho h8 => ((os.slot x hx).2 o ho h8).imp id
+      fun w => ⟨w.1, fun hf => w.2 (Heap.frame_drop_sub hf)⟩⟩, os.fit, os.disj, os.nz⟩
+  refine ⟨HeapOK.drop h.heap, ⟨b1, b2, b3, b5, b4⟩, os', fun b hb => ?_, h.ksw⟩
+  obtain ⟨u1, u2, u3⟩ := h.user b hb
+  refine ⟨u1.sub Heap.tcbs_drop_sub, fun hm => u2 (Heap.omega_drop_sub hm), fun e he => u3 e ?_⟩
+  exact he.imp (fun x => (Heap.drop_eq_some.1 x).2) (fun x => (Heap.drop_eq_some.1 x).2)
 
 /-- **A region that holds nothing of the record** (a device untyped, Architect 00:06Z): the drop changes nothing. -/
 theorem utDrop_deviceA {Z : XSetsA} {H : Heap} {OS : Set U64} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
