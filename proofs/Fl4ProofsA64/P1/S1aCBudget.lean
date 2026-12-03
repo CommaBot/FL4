@@ -396,4 +396,26 @@ theorem sched.charge_budget.rpw (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {
   · simp only [WP.spec_ok, WP.uncurry'_pair]
     exact R3.post
 
+section top2
+variable {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64}
+
+/-- **`charge_budget` keeps the S1a step post** (`charge_budget.rpw`, `S1aStepR2K.ofRpPost`). -/
+theorem sched.charge_budget.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop} {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (used : U64) (cto : Bool)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BK s) (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.charge_budget st ar s a used cto ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (sched.charge_budget.rpw (Vc := Vc) hA a used cto B Y h Pz I.del.sca I.ts hks I.del.vr hcsc hna hcA
+    hcb hRV) fun r P => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at P ⊢
+      exact S1aStepR2K.ofRpPost I P C Df R sep KC
+
+end top2
+
 end Fl4ProofsA64.P1.W7.R.ST
