@@ -147,12 +147,52 @@ def TcbSlotKeepA (x x' : Fl4SpecA64.Tcb) : Prop :=
   Fl4SpecA64.tcbCnodeMap x' = Fl4SpecA64.tcbCnodeMap x ∧ x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧
     x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu
 
-/-- **A scheduler spec step**: objects are kept, or are TCBs with the same cap slots and VCPU links, or SCs; the IRQ
-state, ASID table, CDT and original-cap map are kept. -/
+/-- **What a scheduler or IPC step may do to one non-TCB object** (Architect 01:27Z widening): replace an SC, or a
+notification, an endpoint or a reply by one of the same kind. -/
+def FrameStepA (o o' : Fl4SpecA64.KernelObject) : Prop :=
+  (∃ y n y' n', o = .schedContext y n ∧ o' = .schedContext y' n') ∨
+  (∃ a b, o = .notification a ∧ o' = .notification b) ∨ (∃ a b, o = .endpoint a ∧ o' = .endpoint b) ∨
+  ∃ a b, o = .reply a ∧ o' = .reply b
+
+/-- The kinds `FrameStepA` may change: SC, notification, endpoint, reply. -/
+def FrameKindA (o : Fl4SpecA64.KernelObject) : Prop :=
+  (∃ y n, o = .schedContext y n) ∨ (∃ a, o = .notification a) ∨ (∃ a, o = .endpoint a) ∨ ∃ a, o = .reply a
+
+theorem FrameStepA.kind {o o' : Fl4SpecA64.KernelObject} (h : FrameStepA o o') : FrameKindA o := by
+  rcases h with ⟨y, n, _, _, rfl, _⟩ | ⟨a, _, rfl, _⟩ | ⟨a, _, rfl, _⟩ | ⟨a, _, rfl, _⟩
+  · exact Or.inl ⟨y, n, rfl⟩
+  · exact Or.inr (Or.inl ⟨a, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨a, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr ⟨a, rfl⟩))
+
+theorem FrameStepA.kind' {o o' : Fl4SpecA64.KernelObject} (h : FrameStepA o o') : FrameKindA o' := by
+  rcases h with ⟨_, _, y, n, _, rfl⟩ | ⟨_, a, _, rfl⟩ | ⟨_, a, _, rfl⟩ | ⟨_, a, _, rfl⟩
+  · exact Or.inl ⟨y, n, rfl⟩
+  · exact Or.inr (Or.inl ⟨a, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨a, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr ⟨a, rfl⟩))
+
+theorem FrameKindA.tcb_not {x : Fl4SpecA64.Tcb} : ¬ FrameKindA (.tcb x) := by
+  rintro (⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩) <;> cases e
+
+theorem FrameStepA.trans {o1 o2 o3 : Fl4SpecA64.KernelObject} (h1 : FrameStepA o1 o2) (h2 : FrameStepA o2 o3) :
+    FrameStepA o1 o3 := by
+  rcases h1 with ⟨y, n, y', n', rfl, rfl⟩ | ⟨a, b, rfl, rfl⟩ | ⟨a, b, rfl, rfl⟩ | ⟨a, b, rfl, rfl⟩ <;>
+  rcases h2 with ⟨y2, n2, y3, n3, e2, rfl⟩ | ⟨a2, b2, e2, rfl⟩ | ⟨a2, b2, e2, rfl⟩ | ⟨a2, b2, e2, rfl⟩ <;>
+  cases e2 <;>
+  first
+  | exact Or.inl ⟨_, _, _, _, rfl, rfl⟩
+  | exact Or.inr (Or.inl ⟨_, _, rfl, rfl⟩)
+  | exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl, rfl⟩))
+  | exact Or.inr (Or.inr (Or.inr ⟨_, _, rfl, rfl⟩))
+
+/-- **A scheduler spec step**: objects are kept, or are TCBs with the same cap slots and VCPU links, or are SCs,
+notifications, endpoints or replies replaced by one of their kind; the IRQ state, ASID table, CDT and original-cap map
+are kept. -/
 structure SpecSchedA (σ σ' : Fl4SpecA64.State Unit) : Prop where
   kh : ∀ p, σ'.kheap p = σ.kheap p ∨
     (∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ TcbSlotKeepA x x') ∨
-    ∃ y n y' n', σ.kheap p = some (.schedContext y n) ∧ σ'.kheap p = some (.schedContext y' n')
+    ∃ o o', σ.kheap p = some o ∧ σ'.kheap p = some o' ∧ FrameStepA o o'
   irqS : σ'.interruptStates = σ.interruptStates
   irqN : σ'.interruptIrqNode = σ.interruptIrqNode
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
@@ -164,35 +204,35 @@ variable {σ σ' : Fl4SpecA64.State Unit} (H : SpecSchedA σ σ')
 include H
 
 theorem keep {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : σ.kheap p = some ko)
-    (ht : ∀ x, ko ≠ .tcb x) (hs : ∀ y n, ko ≠ .schedContext y n) : σ'.kheap p = some ko := by
-  rcases H.kh p with e | ⟨x, x', e1, -⟩ | ⟨y, n, y', n', e1, -⟩
+    (ht : ∀ x, ko ≠ .tcb x) (hs : ¬ FrameKindA ko) : σ'.kheap p = some ko := by
+  rcases H.kh p with e | ⟨x, x', e1, -⟩ | ⟨o, o', e1, -, f⟩
   · rw [e]; exact h
   · rw [h] at e1; exact absurd (Option.some.inj e1) (ht x)
-  · rw [h] at e1; exact absurd (Option.some.inj e1) (hs y n)
+  · rw [h] at e1; cases e1; exact absurd f.kind hs
 
 theorem back {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : σ'.kheap p = some ko)
-    (ht : ∀ x, ko ≠ .tcb x) (hs : ∀ y n, ko ≠ .schedContext y n) : σ.kheap p = some ko := by
-  rcases H.kh p with e | ⟨x, x', -, e2, -⟩ | ⟨y, n, y', n', -, e2⟩
+    (ht : ∀ x, ko ≠ .tcb x) (hs : ¬ FrameKindA ko) : σ.kheap p = some ko := by
+  rcases H.kh p with e | ⟨x, x', -, e2, -⟩ | ⟨o, o', -, e2, f⟩
   · rw [← e]; exact h
   · rw [h] at e2; exact absurd (Option.some.inj e2) (ht x')
-  · rw [h] at e2; exact absurd (Option.some.inj e2) (hs y' n')
+  · rw [h] at e2; cases e2; exact absurd f.kind' hs
 
 theorem tcb {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : σ.kheap p = some (.tcb x)) :
     ∃ x', σ'.kheap p = some (.tcb x') ∧ TcbSlotKeepA x x' := by
-  rcases H.kh p with e | ⟨y, y', e1, e2, hy⟩ | ⟨y, n, y', n', e1, -⟩
+  rcases H.kh p with e | ⟨y, y', e1, e2, hy⟩ | ⟨o, o', e1, -, f⟩
   · exact ⟨x, by rw [e]; exact h, rfl, rfl, rfl⟩
   · rw [h] at e1
     obtain rfl : x = y := by injection e1 with e1; injection e1
     exact ⟨y', e2, hy⟩
-  · rw [h] at e1; cases e1
+  · rw [h] at e1; cases e1; exact absurd f.kind FrameKindA.tcb_not
 
-/-- An object that is neither a TCB nor an SC is untouched. -/
+/-- An object that is neither a TCB nor of a changeable kind is untouched. -/
 theorem other {p : Fl4SpecA64.ObjRef} (ht : ∀ x, σ.kheap p ≠ some (.tcb x))
-    (hs : ∀ y n, σ.kheap p ≠ some (.schedContext y n)) : σ'.kheap p = σ.kheap p := by
-  rcases H.kh p with e | ⟨x, x', e1, -⟩ | ⟨y, n, y', n', e1, -⟩
+    (hs : ∀ o, FrameKindA o → σ.kheap p ≠ some o) : σ'.kheap p = σ.kheap p := by
+  rcases H.kh p with e | ⟨x, x', e1, -⟩ | ⟨o, o', e1, -, f⟩
   · exact e
   · exact absurd e1 (ht x)
-  · exact absurd e1 (hs y n)
+  · exact absurd e1 (hs o f.kind)
 
 end SpecSchedA
 
@@ -232,7 +272,7 @@ theorem JAtZAX.of_sched {AR : A → HwRootA → Prop} {Z : XSetsA} {s s' : S} {a
     constructor
     · intro p r hp
       obtain ⟨cs, h1, h2, h3⟩ := J.st.cnode p r hp
-      refine ⟨cs, HS.keep h1 (fun _ h => by cases h) (fun _ _ h => by cases h), h2, fun idx hl => ?_⟩
+      refine ⟨cs, HS.keep h1 (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e), h2, fun idx hl => ?_⟩
       obtain ⟨ac, e, hr⟩ := h3 idx hl
       exact ⟨ac, e, by rw [hcap _ (Or.inr ⟨p, r, hp, idx, hl, rfl⟩)]; exact hr⟩
     · intro t ht
@@ -275,37 +315,37 @@ theorem JAtZAX.of_sched {AR : A → HwRootA → Prop} {Z : XSetsA} {s s' : S} {a
       pml := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.pml y hy
       vs := by
         refine (show VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ from ?_).of_spec HS.asid fun p hp =>
-          HS.other (fun x h => J.vs.not_tcb hp h) (fun y n h => ?_)
+          HS.other (fun x h => J.vs.not_tcb hp h) (fun o ho h => ?_)
         · rw [H.ksb]; exact J.vs.of_mem fun b hb => H.vs b hb
         · rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
-          · obtain ⟨f, hk, -⟩ := J.vs.pool q hq; rw [hk] at h; cases h
-          · obtain ⟨t, hk, -⟩ := J.vs.pt q hq; rw [hk] at h; cases h
-          · obtain ⟨l1, hk, -⟩ := J.vs.high q hq; rw [hk] at h; cases h
+          · obtain ⟨f, hk, -⟩ := J.vs.pool q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+          · obtain ⟨t, hk, -⟩ := J.vs.pt q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+          · obtain ⟨l1, hk, -⟩ := J.vs.high q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
       ext := by
         refine (J.ext.of_mem fun b hb => H.ext b hb).of_spec fun q hq =>
-          HS.other (fun x h => J.ext.not_tcb hq x h) (fun y n h => ?_)
+          HS.other (fun x h => J.ext.not_tcb hq x h) (fun o ho h => ?_)
         rcases hq with hq | hq
-        · obtain ⟨es, hk, -⟩ := J.ext.s2root q hq; rw [hk] at h; cases h
-        · obtain ⟨pt, hk, -⟩ := J.ext.s2pt q hq; rw [hk] at h; cases h }
+        · obtain ⟨es, hk, -⟩ := J.ext.s2root q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e
+        · obtain ⟨pt, hk, -⟩ := J.ext.s2pt q hq; rw [hk] at h; cases h; rcases ho with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e }
   have hsl : ∀ y, IsSlotA Z.th y → capAtA (L.mem s') y = capAtA (L.mem s) y := fun y hy => hcap y (Or.inl hy)
   refine ⟨J', ?_, ?_, ?_⟩
-  · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ h => by cases h) (fun _ _ h => by cases h)),
+  · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)),
       fun t ht => ?_, fun y hy p e => V.cap y hy p (by rw [← hsl y hy]; exact e)⟩
     · obtain ⟨x, e, h2⟩ := V.obj v hv
       rw [(H.vcW v hv).1, (H.vcW v hv).2]
-      exact ⟨x, HS.keep e (fun _ h => by cases h) (fun _ _ h => by cases h), h2⟩
+      exact ⟨x, HS.keep e (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e), h2⟩
     · obtain ⟨x, e, h1, h2⟩ := V.tcb t ht
       obtain ⟨x', e', hx⟩ := HS.tcb e
       rw [(H.tcbW t ht).1, (H.tcbW t ht).2]
       exact ⟨x', e', by rw [hx.2.1]; exact h1, by rw [hx.2.2]; exact h2⟩
-  · refine ⟨fun r hr => ?_, fun p es e => X.back p es (HS.back e (fun _ h => by cases h) (fun _ _ h => by cases h)),
+  · refine ⟨fun r hr => ?_, fun p es e => X.back p es (HS.back e (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)),
       fun y hy p l mp asid va e => X.cap y hy p l mp asid va (by rw [← hsl y hy]; exact e)⟩
     obtain ⟨es, e⟩ := X.obj r hr
-    exact ⟨es, HS.keep e (fun _ h => by cases h) (fun _ _ h => by cases h)⟩
-  · refine ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (HS.back e (fun _ h => by cases h) (fun _ _ h => by cases h)),
+    exact ⟨es, HS.keep e (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)⟩
+  · refine ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (HS.back e (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)),
       fun y hy p mp asid e => Y.cap y hy p mp asid (by rw [← hsl y hy]; exact e)⟩
     obtain ⟨l1, e⟩ := Y.obj r hr
-    exact ⟨l1, HS.keep e (fun _ h => by cases h) (fun _ _ h => by cases h)⟩
+    exact ⟨l1, HS.keep e (fun _ h => by cases h) (fun h => by rcases h with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)⟩
 
 end
 

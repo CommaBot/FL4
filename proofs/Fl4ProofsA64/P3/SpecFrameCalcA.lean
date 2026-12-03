@@ -139,23 +139,22 @@ theorem SpecSchedA.refl (σ : Fl4SpecA64.State Unit) : SpecSchedA σ σ :=
 theorem SpecSchedA.trans {σ1 σ2 σ3 : Fl4SpecA64.State Unit} (h1 : SpecSchedA σ1 σ2) (h2 : SpecSchedA σ2 σ3) :
     SpecSchedA σ1 σ3 where
   kh p := by
-    rcases h1.kh p with e1 | ⟨x, x', a, b, k⟩ | ⟨y, n, y', n', a, b⟩
-    · rcases h2.kh p with e2 | ⟨x, x', a, b, k⟩ | ⟨y, n, y', n', a, b⟩
+    rcases h1.kh p with e1 | ⟨x, x', a, b, k⟩ | ⟨o, o', a, b, f⟩
+    · rcases h2.kh p with e2 | ⟨x, x', a, b, k⟩ | ⟨o, o', a, b, f⟩
       · exact Or.inl (e2.trans e1)
       · exact Or.inr (Or.inl ⟨x, x', by rw [← e1]; exact a, b, k⟩)
-      · exact Or.inr (Or.inr ⟨y, n, y', n', by rw [← e1]; exact a, b⟩)
-    · rcases h2.kh p with e2 | ⟨u, u', a2, b2, k2⟩ | ⟨y, n, y', n', a2, b2⟩
+      · exact Or.inr (Or.inr ⟨o, o', by rw [← e1]; exact a, b, f⟩)
+    · rcases h2.kh p with e2 | ⟨u, u', a2, b2, k2⟩ | ⟨o2, o3, a2, b2, f2⟩
       · exact Or.inr (Or.inl ⟨x, x', a, e2.trans b, k⟩)
       · rw [b] at a2
         obtain rfl : x' = u := by injection a2 with a2; injection a2
         exact Or.inr (Or.inl ⟨x, u', a, b2, k.trans k2⟩)
+      · rw [b] at a2; cases a2; exact absurd f2.kind FrameKindA.tcb_not
+    · rcases h2.kh p with e2 | ⟨u, u', a2, b2, k2⟩ | ⟨o2, o3, a2, b2, f2⟩
+      · exact Or.inr (Or.inr ⟨o, o', a, e2.trans b, f⟩)
+      · rw [b] at a2; cases a2; exact absurd f.kind' FrameKindA.tcb_not
       · rw [b] at a2; cases a2
-    · rcases h2.kh p with e2 | ⟨u, u', a2, b2, k2⟩ | ⟨y2, n2, y2', n2', a2, b2⟩
-      · exact Or.inr (Or.inr ⟨y, n, y', n', a, e2.trans b⟩)
-      · rw [b] at a2; cases a2
-      · rw [b] at a2
-        obtain ⟨rfl, rfl⟩ : y' = y2 ∧ n' = n2 := by injection a2 with a2; injection a2 with a2 a3; exact ⟨a2, a3⟩
-        exact Or.inr (Or.inr ⟨y, n, y2', n2', a, b2⟩)
+        exact Or.inr (Or.inr ⟨o, o3, a, b2, f.trans f2⟩)
   irqS := h2.irqS.trans h1.irqS
   irqN := h2.irqN.trans h1.irqN
   asid := h2.asid.trans h1.asid
@@ -199,7 +198,7 @@ theorem SchedFrameA.upd_sc {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} 
   refine ⟨⟨fun q => ?_, rfl, rfl, rfl, rfl, rfl⟩, fun q z m hq => ?_, rfl⟩
   · by_cases e : q = p
     · subst e
-      exact Or.inr (Or.inr ⟨y, n, y', n, h, by simp⟩)
+      exact Or.inr (Or.inr ⟨.schedContext y n, .schedContext y' n, h, by simp, Or.inl ⟨y, n, y', n, rfl, rfl⟩⟩)
     · exact Or.inl (by simp [Function.update_of_ne e])
   · by_cases e : q = p
     · subst e

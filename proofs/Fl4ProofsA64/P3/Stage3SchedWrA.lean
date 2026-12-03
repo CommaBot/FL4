@@ -470,7 +470,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     rw [capE u hu] at this
     exact this hp
   have nsc : ∀ {p : Fl4SpecA64.ObjRef}, σ.kheap p = none → σ'.kheap p = none := fun {p} h => by
-    rcases HS.kh p with e | ⟨x, _, e1, -⟩ | ⟨y, k, _, _, e1, -⟩
+    rcases HS.kh p with e | ⟨x, _, e1, -⟩ | ⟨o, o', e1, -, -⟩
     · rw [e]; exact h
     · rw [h] at e1; cases e1
     · rw [h] at e1; cases e1
@@ -480,7 +480,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     obtain ⟨tb, h1, h2, h3⟩ := U1.spec
     exact
       { inv := fun i hi => by rw [word p hp i hi]; exact U1.inv i hi
-        spec := ⟨tb, HS.keep h1 (fun _ e => by cases e) (fun _ _ e => by cases e), h2, h3⟩
+        spec := ⟨tb, HS.keep h1 (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e), h2, h3⟩
         off := ⟨fun i hi h => U1.off.mem i hi (footA_schedA hk hc h), U1.off.obj⟩ }
   exact
     { sys := sys
@@ -527,7 +527,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       utIpc := J.utIpc
       deadExt :=
         { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv (dead v hd) x
-            (HS.back hx (fun _ e => by cases e) (fun _ _ e => by cases e))
+            (HS.back hx (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
           reply := fun r hr hd => J.deadExt.reply r hr (dead r hd)
           asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead p hd) }
       specFree :=
