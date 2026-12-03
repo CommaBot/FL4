@@ -8,6 +8,8 @@ P1 (aarch64, A64-P1 completion, stage 2 (c), c6): **`handle_interrupt`** to the 
   is `reschedule_required` (a queue step, `SW.q`); every other branch only touches the interrupt controller.
 * **`interrupt.handle_interrupt.s1a`**: closed by `S1aStepR2K.ofRpPost`.
 * **`vcpu.handle_vgic_maintenance.s1a`**: no write, or the current thread's fault (`handle_fault.s1a`).
+* **`vcpu.handle_vppi_event.s1a`**: the virtual timer's `VPPI_MASKED` word (a VCPU-word `DFB` step, MdbVcArmQ's
+  AckVPPI route) to the Reply-walk bundle, then the current thread's fault (`handle_fault.rpw`).
 * **`vcpu.complete_run.s1a`**: the VCPU run's completion for the current thread (MdbRunQ's `vcpu.check.rq` run
   branch), closed as S1aCFinish's `vcpu.check.s1a`; per-state facts as there (the `Cur0` parts).
 
@@ -231,6 +233,95 @@ theorem vcpu.handle_vgic_maintenance.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.
         · exact (WP.spec_ok _).2 trivial
       · obtain ⟨idx, iv⟩ := r
         exact HF _
+  · exact ok0
+
+set_option maxHeartbeats 16000000 in
+/-- **`handle_vppi_event` keeps the S1a step post**: nothing is written, or (for the virtual timer) the bound VCPU's
+`VPPI_MASKED` word — a VCPU-word `DFB` step (MdbVcArmQ's AckVPPI route: `SysL.dfB`, `ArmQIAt.ofRunW0`, `RunW.osk`),
+giving the Reply-walk bundle — then the current thread's fault (`handle_fault.rpw`), closed by
+`S1aStepR2K.ofRpPost`. Per-state facts as `handle_fault.s1a`, the current thread runnable (`SysL.dfB`'s). -/
+theorem vcpu.handle_vppi_event.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (irq_id : U64)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrn : Runnable (L.mem s (stA (L.curW s))))
+    (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    vcpu.handle_vppi_event st ar s a irq_id ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := by
+  have hST : P0.StoreTotal st := L.total
+  have q := h.1.choose_spec.choose_spec
+  have hct := hc.mem
+  have hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE := fun e => by
+    rw [e] at hrn; exact not_runnable_inactive hrn
+  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+    (WP.spec_ok _).2 (S1aStepR2K.ofRpPost I (RpW.start B Y h).post C Df R sep KC)
+  have HF1 : ∀ (s1 : S) (a1 : A), RpW st H Cs OS Vc ia ie Ac s s1 → CanBlock st H.tcbs Ac s1 (L.curW s) →
+      L.mem s1 (stA (L.curW s)) ≠ sched.TS_INACTIVE → RunVcpuInv st H.tcbs s1 →
+      faults.handle_fault st ar s1 a1 (L.curW s) (.VppiEvent irq_id) ⦃ s' _ =>
+        S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := fun s1 a1 R1 hc1 hr1 hRV1 =>
+    WP.spec_mono (faults.handle_fault.rpw hA a1 _ _ Pz R1 I.del.sca I.ts hks I.del.vr hc1 hr1 hRV1) fun r P => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at P ⊢
+      exact S1aStepR2K.ofRpPost I P C Df R sep KC
+  unfold vcpu.handle_vppi_event
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have ect' : ct = L.curW s := ect
+  subst ect'
+  step with vcpu.bound.spec as ⟨v, ev⟩
+  split
+  · exact ok0
+  rename_i hv0
+  step with P0.sched.is_schedulable.p0 st s _ hST as ⟨b⟩
+  split
+  · step with P0.obj.Tcb.in_queues.p0 st _ s hST as ⟨i1⟩
+    split
+    · exact ok0
+    have hvc : v ∈ Vc := by
+      rcases I.vty.bnd _ hct with e0 | e0
+      · exact absurd (ev.trans e0) hv0
+      · rw [ev]; exact e0
+    have hw : VcWords H.omega H.frame v := (I.vty.obj v hvc).1
+    have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => ⟨(I.vty.w hb).2.1, (I.vty.w hb).2.2⟩
+    have VW : ∀ val : U64, RpW st H Cs OS Vc ia ie Ac s (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
+        CanBlock st H.tcbs Ac (L.wr s (wa v vcpu.VPPI_MASKED) val) (L.curW s) ∧
+        L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (stA (L.curW s)) ≠ sched.TS_INACTIVE ∧
+        RunVcpuInv st H.tcbs (L.wr s (wa v vcpu.VPPI_MASKED) val) := fun val => by
+      have hx := hw vcpu.VPPI_MASKED (by simp [vcpu.VPPI_MASKED]) (by simp [vcpu.VPPI_MASKED])
+      have w := writesIn_wr (st := st) (s := s) (v := val) hx.1
+      obtain ⟨b1, -, -, -, ea1, fl1, nd1, -⟩ :=
+        Fl4ProofsA64.P1.blk_of_capw h w fun b e => by subst e; exact Or.inr ⟨hx.2.1, hx.2.2⟩
+      have d : DFB st H Cs (L.curW s) ∅ (VcW Vc) s (L.wr s (wa v vcpu.VPPI_MASKED) val) :=
+        DFB.ofBw (LvC.of_blk h) (w.mono fun b e => by
+          rw [e]; exact vcw_of hvc (by simp [vcpu.VPPI_MASKED]) (by simp [vcpu.VPPI_MASKED])) hWv
+      have hS := SysL.dfB Pz (BlkOK.bxi h) hrn (fun _ h => absurd h (Set.notMem_empty _))
+        (fun b hb => (I.vty.w hb).2) (fun x hx b h1 h2 hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) B Y d
+      have f : WritesIn st s (L.wr s (wa v vcpu.VPPI_MASKED) val) (RunW st H Cs Vc OS s s) :=
+        d.w.mono fun b hb => dfbv_runW hb
+      obtain ⟨-, tk, ak⟩ := ArmQIAt.ofRunW0 I B hks Pz.core0 h f hS b1
+      have k := RunW.osk I h f
+      have st1 : ∀ y ∈ H.tcbs, L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (stA y) = L.mem s (stA y) :=
+        fun y hy => by rw [stA_eq]; exact fl1 y hy _ (by simp) (by simp) (by simp)
+      have ii1 : L.idleW (L.wr s (wa v vcpu.VPPI_MASKED) val) = L.idleW s := by
+        unfold LawfulStore.idleW; rw [LawfulStore.cpu_wr, nodeAt_wr]
+        exact nd1 _ q.cur _ (by rw [idle8]; omega) (by rw [idle8])
+      refine ⟨⟨hS.1, hS.2, b1, XC.keep k tk, XV.keep ak k,
+        (RpW.start (Vc := Vc) (Ac := Ac) B Y h).xs.keep fun z hz => k.capA hz⟩, ?_, ?_, ?_⟩
+      · exact hc.mrsc (by rw [inqA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)) (st1 _ hct)
+          (by rw [ea1]; exact hc.na) ii1 (Or.inl (by rw [scA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)))
+      · rw [st1 _ hct]; exact hrun
+      · exact hRV.keep st1 fun y hy => fl1 y hy 3672#u64 (by simp) (by simp) (by simp)
+    refine WP.spec_bind (Pₘ := fun s1 => RpW st H Cs OS Vc ia ie Ac s s1 ∧
+      CanBlock st H.tcbs Ac s1 (L.curW s) ∧ L.mem s1 (stA (L.curW s)) ≠ sched.TS_INACTIVE ∧
+      RunVcpuInv st H.tcbs s1) ?_ fun s1 hh => ?_
+    · split
+      · simp only [lift, bind_ok, L.read_eq, L.write_eq]
+        exact (WP.spec_ok _).2 (VW _)
+      · exact (WP.spec_ok _).2 ⟨RpW.start B Y h, hc, hrun, hRV⟩
+    · step with LawfulStore.cur_cpu_spec as ⟨c1, _⟩
+      step with P0.layout.irq.of.p0 as ⟨i2⟩
+      refine WP.spec_bind (hA.mask_irq a i2 true) fun a1 _ => ?_
+      exact HF1 s1 a1 hh.1 hh.2.1 hh.2.2.1 hh.2.2.2
   · exact ok0
 
 end top
