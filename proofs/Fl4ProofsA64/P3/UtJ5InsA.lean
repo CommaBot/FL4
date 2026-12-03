@@ -11,6 +11,8 @@ P3 (aarch64, A64-P3 Untyped, full-record post, part A): **one `cdt.insert_new_ca
 * **`utJ5_irqInsA`**: the same insert keeps `IrqRunA` and `HandlersActiveA`: neither the source (an untyped) nor the
   new cap is an IRQ handler.
 
+* **`utJ5_inSrcA`**: `hc_in_src`: a new cap in the source's region is in the source untyped's region.
+
 No named premise. New theorems only.
 -/
 import Fl4ProofsA64.P3.UtJ5CtxA
@@ -172,6 +174,29 @@ theorem utJ5_irqInsA {G : List (List U64)} {s s' : S} (hR : IrqRunA st G s) (hH 
   ⟨hR.ins hnd hsrc hdest (fun y hy i => by rw [hk y hy]) (fun i h => absurd h (hd i))
       (fun i h => absurd h (hs i)),
     hH.ins_derived hsrc (fun y hy i h => (hk y hy).symm.trans h) (fun i h => absurd h (hd i)) hks hst⟩
+
+/-- **`hc_in_src`**: a cap `objects::create_object` returns for a window inside the source's region names a region
+inside it. -/
+theorem utJ5_inSrcA {n : Nat} (hn : n < 15) {p sb fi base us : U64} {d dev : Bool} (hsb : sb.val < 64)
+    (hz : (zA n us).val < 64) (hlo : p.val ≤ base.val) (hhi : base.val + 2 ^ (zA n us).val ≤ p.val + 2 ^ sb.val)
+    (hfit : p.val + 2 ^ sb.val ≤ 2 ^ 64) : sraA (.Untyped p sb fi d) (newCapA n base us dev) = true := by
+  rw [sraA_ut, newCapA_phys, newCapA_ptr, newCapA_size hn]
+  have h1 : 1 ≤ 2 ^ (zA n us).val := Nat.one_le_two_pow
+  have h2 : 1 ≤ 2 ^ sb.val := Nat.one_le_two_pow
+  have e1 : (core.num.U64.wrapping_add base (mskA (zA n us))).val = base.val + (2 ^ (zA n us).val - 1) := by
+    rw [wa_val, mskA_val hz]
+    exact Nat.mod_eq_of_lt (by omega)
+  have e2 : (core.num.U64.wrapping_add p (mskA sb)).val = p.val + (2 ^ sb.val - 1) := by
+    rw [wa_val, mskA_val hsb]
+    exact Nat.mod_eq_of_lt (by omega)
+  have a : p ≤ base := hlo
+  have b : core.num.U64.wrapping_add base (mskA (zA n us)) ≤ core.num.U64.wrapping_add p (mskA sb) := by
+    show (core.num.U64.wrapping_add base (mskA (zA n us))).val ≤ (core.num.U64.wrapping_add p (mskA sb)).val
+    omega
+  have c : base ≤ core.num.U64.wrapping_add base (mskA (zA n us)) := by
+    show base.val ≤ (core.num.U64.wrapping_add base (mskA (zA n us))).val
+    omega
+  simp [a, b, c]
 
 end
 
