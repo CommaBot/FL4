@@ -224,4 +224,111 @@ theorem wait_for_sender.dmE {s : S} (t e reply : U64) (h : BK s) (h0 : H 0#u64 =
   · rw [g.idle]
     exact g.t _ hI 3464#u64 (by unfold LvO; simp) fun hk => by have := (Xt _ _ hk).2; simp at this
 
+section frameN
+variable {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} {s : S} {t e : U64} {W : List U64}
+
+set_option maxHeartbeats 2000000 in
+/-- (`SBW.frame` for an endpoint or a notification.) **An `SBW` step writes only the sender's `STATE` among the liveness words and keeps every other endpoint's /
+notification's state word** (module docstring). -/
+theorem SBW.frameN (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q R)
+    (C : LvC st H.tcbs Cs H.omega H.frame H.replies H.scs H.ntfns H.scBits s) (ht : t ∈ H.tcbs)
+    (hW : ∀ w ∈ W, w ∈ H.tcbs) (hH : H e = some .ep ∨ H e = some .ntfn) {s' : S} (w : WritesIn st s s' (SBW st s t e W)) :
+    LvF st H.tcbs Cs H.replies H.scs H.ntfns (LvX.tc t 3328) s s' ∧
+      ∀ e', (H e' = some .ep ∨ H e' = some .ntfn) → e' ≠ e → L.mem s' (epTSA e') = L.mem s (epTSA e') := by
+  have hT := q.tcbs
+  have hN := q.nodes _ q.cur
+  have hta := hT t ht
+  obtain ⟨E, EQ, hEW⟩ := q.eps
+  have heE : e ∈ E := (hEW.2.2.2.2.2.2.2.1 e).2 hH
+  obtain ⟨hP, hon, -⟩ := hEW.1 e heE
+  have ha8 : layout.node.SCHED_ACTION.val < 4288 := by rw [act_val]; omega
+  -- an `Ω` word
+  have nO : ∀ a ∈ H.omega, ¬ SBW st s t e W a := by
+    intro a ha hb
+    have ho := q.omega a ha
+    rcases hb with (⟨K, hK, e1⟩ | e1 | ⟨h0, -⟩) | (⟨y, hy, e1 | e1⟩ | e1 | e1)
+    · exact out_ne_field ho ht hta (by omega) (congrArg UScalar.val e1).symm
+    · exact out_ne_node ho q.cur hN ha8 (congrArg UScalar.val e1).symm
+    · exact h0 rfl
+    · rw [nextA_eq'] at e1
+      exact out_ne_field ho (hW y hy) (hT y (hW y hy)) (by simp [nextOff]) (congrArg UScalar.val e1).symm
+    · rw [prevA_eq'] at e1
+      exact out_ne_field ho (hW y hy) (hT y (hW y hy)) (by simp [prevOff]) (congrArg UScalar.val e1).symm
+    · have v := congrArg UScalar.val e1; rw [epHeadA_val] at v
+      rcases hEW.2.2.1 e heE a ha with g | g <;> omega
+    · have v := congrArg UScalar.val e1; rw [epTSA_val hP] at v
+      rcases hEW.2.2.1 e heE a ha with g | g <;> omega
+  -- a liveness field other than the sender's `STATE`
+  have nF : ∀ y ∈ H.tcbs, ∀ K : U64, LvO K.val → ¬ (y = t ∧ K.val = 3328) → ¬ SBW st s t e W (wa y K) := by
+    intro y hy K hK hx hb
+    have hKl := hK.lt.1
+    rcases hb with (⟨K', hK', e1⟩ | e1 | ⟨h0, -⟩) | (⟨w', hw, e1 | e1⟩ | e1 | e1)
+    · exact field_ne (hT y hy) hta hKl (by omega) (fun ey eK => hx ⟨ey, by unfold LvO at hK; omega⟩) e1
+    · exact node_ne_field hN ha8 hy (hT y hy) hKl e1.symm
+    · exact h0 rfl
+    · rw [nextA_eq'] at e1
+      exact field_ne (hT y hy) (hT w' (hW w' hw)) hKl (by simp [nextOff])
+        (fun _ eK => by unfold LvO at hK; simp [nextOff] at eK; omega) e1
+    · rw [prevA_eq'] at e1
+      exact field_ne (hT y hy) (hT w' (hW w' hw)) hKl (by simp [prevOff])
+        (fun _ eK => by unfold LvO at hK; simp [prevOff] at eK; omega) e1
+    · have v := congrArg UScalar.val e1; rw [field_val (hT y hy) hKl, epHeadA_val] at v
+      rcases hP.disj y hy with g | g <;> omega
+    · have v := congrArg UScalar.val e1; rw [field_val (hT y hy) hKl, epTSA_val hP] at v
+      rcases hP.disj y hy with g | g <;> omega
+  -- the idle and debug node words
+  have nN : ∀ c ∈ Cs, ∀ o : U64, o.val < 4288 → (o.val = 8 ∨ o.val = 88) → ¬ SBW st s t e W (L.nodeAt s c o) := by
+    intro c hc o ho ho8 hb
+    have hNc := q.nodes c hc
+    rcases hb with (⟨K', hK', e1⟩ | e1 | ⟨h0, -⟩) | (⟨w', hw, e1 | e1⟩ | e1 | e1)
+    · exact node_ne_field hNc ho ht hta (by omega) e1
+    · exact node_ne_node hNc hN ho ha8 (fun _ => by rw [act_val]; omega) (congrArg UScalar.val e1)
+    · exact h0 rfl
+    · rw [nextA_eq'] at e1
+      exact node_ne_field hNc ho (hW w' hw) (hT w' (hW w' hw)) (by simp [nextOff]) e1
+    · rw [prevA_eq'] at e1
+      exact node_ne_field hNc ho (hW w' hw) (hT w' (hW w' hw)) (by simp [prevOff]) e1
+    · have v := congrArg UScalar.val e1; rw [nodeAt_val hNc ho, epHeadA_val] at v
+      rcases hon.1 c hc with g | g <;> omega
+    · have v := congrArg UScalar.val e1; rw [nodeAt_val hNc ho, epTSA_val hP] at v
+      rcases hon.1 c hc with g | g <;> omega
+  refine ⟨⟨w.1, w.2.1, ?_, fun c hc => ?_, fun y hy K hK hx => w.mem_eq (C.al_t hy hK) (nF y hy K hK hx),
+    fun c hc o hO _ => w.mem_eq (C.al_c hc hO) (nO _ (C.scO hc hO.lt.1 hO.lt.2)),
+    fun n hn o hO _ => w.mem_eq (C.al_n hn hO) (nO _ (C.ntO hn hO)),
+    fun r hr o hO _ => w.mem_eq (C.al_r hr hO) (nO _ (C.rpO hr hO.lt.1 hO.lt.2))⟩, fun e' he' hne => ?_⟩
+  · unfold LawfulStore.idleW
+    rw [w.2.1, nodeAt_of_ksb w.1]
+    exact w.mem_eq (nodeAt_aligned hN (by rw [idle8]; omega) (by rw [idle8]))
+      (nN _ q.cur _ (by rw [idle8]; omega) (Or.inl idle8))
+  · rw [nodeAt_of_ksb w.1]
+    exact w.mem_eq (nodeAt_aligned (q.nodes c hc) (by rw [debug_val]; omega) (by rw [debug_val]))
+      (nN c hc _ (by rw [debug_val]; omega) (Or.inr debug_val))
+  · have he'E : e' ∈ E := (hEW.2.2.2.2.2.2.2.1 e').2 he'
+    obtain ⟨hP', hon', -⟩ := hEW.1 e' he'E
+    have dj := hEW.2.1 e heE e' he'E (Ne.symm hne)
+    refine w.mem_eq (ep_aligned hP').2 fun hb => ?_
+    rcases hb with (⟨K', hK', e1⟩ | e1 | ⟨h0, -⟩) | (⟨w', hw, e1 | e1⟩ | e1 | e1)
+    · have v := congrArg UScalar.val e1; rw [field_val hta (by omega), epTSA_val hP'] at v
+      rcases hP'.disj t ht with g | g <;> omega
+    · have v := congrArg UScalar.val e1; rw [nodeAt_val hN ha8, epTSA_val hP', act_val] at v
+      rcases hon'.1 _ q.cur with g | g <;> omega
+    · exact h0 rfl
+    · exact (ep_ne_link hP' (Or.inr rfl) (hW w' hw) (hT w' (hW w' hw)) .Ep).1 e1
+    · exact (ep_ne_link hP' (Or.inr rfl) (hW w' hw) (hT w' (hW w' hw)) .Ep).2 e1
+    · have v := congrArg UScalar.val e1; rw [epTSA_val hP', epHeadA_val] at v; omega
+    · have v := congrArg UScalar.val e1; rw [epTSA_val hP', epTSA_val hP] at v; omega
+
+/-- `SBW.kw8` for an endpoint or a notification. -/
+theorem SBW.kw8N (q : SchedQueuesInvX st H.tcbs Cs H.omega H X s Q R) (ht : t ∈ H.tcbs)
+    (hW : ∀ w ∈ W, w ∈ H.tcbs) (hH : H e = some .ep ∨ H e = some .ntfn) {s' : S} (w : WritesIn st s s' (SBW st s t e W)) :
+    K8.FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' :=
+  K8.Foot.d (K8.Foot.of w fun b hb => by
+    rcases hb with (⟨K, hK, rfl⟩ | rfl | ⟨h0, -⟩) | hb
+    · exact K8.kw_field ht (by omega) (by omega) (by omega)
+    · exact K8.kw_node q.cur (by rw [act_val]; omega) (by rw [act_val]; omega)
+    · exact absurd rfl h0
+    · exact hb.kw8 hW (show e ∈ EH H from hH))
+
+end frameN
+
 end Fl4ProofsA64.P1.W7.R.ST
