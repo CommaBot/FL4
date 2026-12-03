@@ -4,10 +4,10 @@ caps whose mapping names no FL4 root, and the unmapped Stage-2 frame); the tops 
 counterparts are `P3/VsUnmapDec`'s native unmap arms.
 
 * **The spec runs**: `bind_memA` / `assert_memA` (one outcome of a bind / an assertion); **`perfPgUnmapU_memA`** /
-  **`perfPtUnmapU_memA`** (l4v's `perform_pg_inv_unmap` / `perform_pt_inv_unmap` of an unmapped cap *as ported*: the
-  assertion only — finding: `Fl4SpecA64` writes l4v's `case … of None ⇒ return ()` as a Lean `return ()`, an early
-  exit, so the slot's cap read and rewrite after it are skipped; in l4v they rewrite the slot's own cap, which
-  **`setCap_selfA`** shows changes nothing, so the outcomes agree); **`perfPgUnmapM_memA`** /
+  **`perfPtUnmapU_memA`** (l4v's `perform_pg_inv_unmap` / `perform_pt_inv_unmap` of an unmapped cap: the `None` arm
+  does nothing, then the slot's cap is read and rewritten (`getCap` / `setCap` hypotheses; the rewrite is of the
+  slot's own cap, which **`setCap_selfA`** shows changes nothing). Statements changed with the `return ()` → `pure ()`
+  spec fix (`spec-return-audit.md` rows 1–2): they used to prove only the assertion); **`perfPgUnmapM_memA`** /
   **`perfPtUnmapM_memA`** (of a mapped cap: l4v's `unmap_page` / `unmap_page_table`, for the table the 512
   `store_pte`s and the cache clean, then the read and the write; `liftArch_memA`); **`perfS2UnmapU_memA`** (the Ext
   `.pageUnmap .stage2` of an unmapped Stage-2 frame: the cap write only).
@@ -50,17 +50,17 @@ variable {σ1 σu σz σ5 σ3 : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {
   {sz : Fl4SpecA64.VMPageSize} {dev : Bool} {cte : Fl4SpecA64.CslotPtr} {ac : Fl4SpecA64.ArchCap}
   {asid : Fl4SpecA64.Asid} {v : Fl4SpecA64.VSpaceRef} {t : Fl4SpecA64.PtType}
 
-/-- l4v's `perform_pg_inv_unmap` of an unmapped frame cap **as ported**: the assertion only. (`Fl4SpecA64`'s port
-writes l4v's `case … of None ⇒ return ()` as a Lean `return ()`, an early exit, so the cap read and write after it
-are skipped; in l4v they rewrite the slot's own cap, a no-op — `setCap_selfA` — so the outcome agrees.) -/
-theorem perfPgUnmapU_memA :
-    (([] : List Fl4SpecA64.Data), σ1) ∈
+/-- l4v's `perform_pg_inv_unmap` of an unmapped frame cap: the `None` arm does nothing, then the slot's cap is read
+and rewritten with the map data cleared (a no-op on a slot holding the invoked cap: `setCap_selfA`). -/
+theorem perfPgUnmapU_memA (hg : (.archObjectCap ac, σ1) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ1).1)
+    (hs : ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) (.archObjectCap (Fl4SpecA64.updateMapData ac none)) cte σ1).1) :
+    (([] : List Fl4SpecA64.Data), σ3) ∈
       (Fl4SpecA64.performPageInvocation (Z := Unit) (.pageUnmap (.frameCap p R sz dev none) cte) σ1).1 := by
   unfold Fl4SpecA64.performPageInvocation Fl4SpecA64.performPgInvUnmap
   dsimp only [Fl4SpecA64.ArchCap.acapMapData]
-  refine bind_memA (x := ((), σ1)) ?_ (Set.mem_singleton _)
+  refine bind_memA (x := ((), σ3)) ?_ (Set.mem_singleton _)
   refine bind_memA (x := ((), σ1)) (assert_memA rfl σ1) ?_
-  exact Set.mem_singleton _
+  exact bind_memA hg hs
 
 /-- l4v's `perform_pg_inv_unmap` of a mapped frame cap: `unmap_page`, the slot's cap read, the cap write. -/
 theorem perfPgUnmapM_memA (hu : ((), σu) ∈ (Fl4SpecA64.unmapPage (Z := Unit) sz asid v p σ1).1)
@@ -80,15 +80,17 @@ theorem liftArch_memA (hg : (.archObjectCap ac, σ1) ∈ (Fl4SpecA64.getCap (Z :
   unfold NonDet.liftM
   exact ⟨(.archObjectCap ac, σ1), hg, Set.mem_singleton _⟩
 
-/-- l4v's `perform_pt_inv_unmap` of an unmapped table cap **as ported**: the assertion only (as
-`perfPgUnmapU_memA`). -/
-theorem perfPtUnmapU_memA :
-    ((), σ1) ∈
+/-- l4v's `perform_pt_inv_unmap` of an unmapped table cap: the `None` arm does nothing, then the slot's cap is read
+and rewritten with the map data cleared (as `perfPgUnmapU_memA`). -/
+theorem perfPtUnmapU_memA (hg : (.archObjectCap ac, σ1) ∈ (Fl4SpecA64.getCap (Z := Unit) cte σ1).1)
+    (hs : ((), σ3) ∈ (Fl4SpecA64.setCap (Z := Unit) (.archObjectCap (Fl4SpecA64.updateMapData ac none)) cte σ1).1) :
+    ((), σ3) ∈
       (Fl4SpecA64.performPageTableInvocation (Z := Unit) (.pageTableUnmap (.pageTableCap p t none) cte) σ1).1 := by
+  have hl := liftArch_memA hg
   unfold Fl4SpecA64.performPageTableInvocation Fl4SpecA64.performPtInvUnmap
   dsimp only [Fl4SpecA64.ArchCap.acapMapData]
   refine bind_memA (x := ((), σ1)) (assert_memA rfl σ1) ?_
-  exact Set.mem_singleton _
+  exact bind_memA hl hs
 
 /-- l4v's `perform_pt_inv_unmap` of a mapped table cap: `unmap_page_table`, the 512 `store_pte`s, the cache clean,
 the slot's cap read, the cap write. -/

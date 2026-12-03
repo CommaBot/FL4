@@ -359,7 +359,7 @@ theorem perfPgUnmap_tyA (cap : Fl4SpecA64.ArchCap) (cte : Fl4SpecA64.CslotPtr) :
   refine OutTyA.bind (OutTyA.assert _) fun _ => ?_
   split
   · exact OutTyA.bind (unmapPage_tyA _ _ _ _) fun _ => OutTyA.bind (getCap_tyA _) fun _ => setCap_tyA _ _
-  · exact OutTyA.pure _
+  · exact OutTyA.bind (getCap_tyA _) fun _ => setCap_tyA _ _
 
 /-- **l4v's `perform_page_table_invocation (PageTableUnmap …)` keeps the kinds.** -/
 theorem perfPtUnmap_tyA (cap : Fl4SpecA64.ArchCap) (cte : Fl4SpecA64.CslotPtr) :
@@ -371,7 +371,7 @@ theorem perfPtUnmap_tyA (cap : Fl4SpecA64.ArchCap) (cte : Fl4SpecA64.CslotPtr) :
       OutTyA.bind (OutTyA.pure _) fun _ => OutTyA.bind (OutTyA.mapMx (fun _ => storePte_tyA _ _ _) _) fun _ =>
         OutTyA.bind (doMachineOp_tyA _) fun _ => ?_
     exact OutTyA.bind (OutTyA.bind (getCap_tyA _) fun _ => OutTyA.pure _) fun _ => setCap_tyA _ _
-  · exact OutTyA.pure _
+  · exact OutTyA.bind (OutTyA.bind (getCap_tyA _) fun _ => OutTyA.pure _) fun _ => setCap_tyA _ _
 
 /-- **`performExtVSpace (.pageUnmap …)` keeps the kinds.** -/
 theorem perfExtPgUnmap_tyA (k : Fl4SpecA64.ExtRootKind) (cap : Fl4SpecA64.ArchCap) (cte : Fl4SpecA64.CslotPtr) :

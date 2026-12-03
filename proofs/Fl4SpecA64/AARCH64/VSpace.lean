@@ -429,7 +429,7 @@ def prepareThreadDelete {Z : Type} [StateExt Z] (threadPtr : ObjRef) : SMonad Z 
   let tVcpu ← archThreadGet ArchTcb.tcbVcpu threadPtr
   match tVcpu with
   | some v => dissociateVcpuTcb v threadPtr
-  | none => return ()
+  | none => pure ()
   fpuRelease threadPtr
 
 /-! ## ArchCSpace_A -/

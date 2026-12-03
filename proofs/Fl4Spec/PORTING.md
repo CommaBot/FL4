@@ -50,6 +50,15 @@ executable-spec types these import (`spec/design/skel`, `spec/haskell`).
   the Isabelle one is deterministic and total; use `noncomputable` only
   when needed.
 
+### No non-tail `return ()` in a `do` `match` / `if`
+
+**Permanent rule: never write a non-tail `return ()` inside a `do` `match` or `if` arm; always use `pure ()`.** In
+Lean's `do` notation `return` is an *early exit* of the whole block, so `match x with | some y => f y | _ => return ()`
+followed by more statements skips every following statement in the other arm, while Isabelle's `case x of None ⇒ return ()
+| Some y ⇒ f y` is an ordinary value and the statements after it still run. (Found by the 2026-12-03 audit,
+`handoff/spec-return-audit.md`: A64 `performPgInvUnmap`, `performPtInvUnmap`, `prepareThreadDelete`, and five sites in
+`AARCH64/VCPU.lean`.) Source for the l4v texts: seL4/l4v `rt`, commit `c98d70ad`.
+
 ## Module map
 
 | Lean module                  | l4v theories                                                         |
