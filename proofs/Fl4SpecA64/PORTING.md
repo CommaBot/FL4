@@ -671,7 +671,11 @@ Resolved in generation 5 (Architect's rulings of generation 4):
   `cap_delete`, `cap_revoke`, `invoke_cnode`, `install_tcb_cap`,
   `install_tcb_frame_cap` and `invoke_tcb`'s thread-control cases
   (verbatim, with `fl4FinaliseCap` for `finaliseCap`); the hooks of
-  `fl4FinaliseCap` are AArch64's.
+  `fl4FinaliseCap` are AArch64's. For a final `.threadCap t`,
+  `fl4FinaliseCap` runs `fl4CancelRun t` followed by `fl4VcpuEndRun v`
+  when `t` is bound to a VCPU `v`, matching `vcpu::detach`
+  (`crates/fl4-core/src/arch/aarch64/vcpu.rs:324-330`; a no-op when
+  `runCaller = none`), before `finaliseCap`.
 
 ### AArch64 TCB invocation refinements
 

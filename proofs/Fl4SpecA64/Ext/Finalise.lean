@@ -23,8 +23,10 @@ hooks, the ported behaviour otherwise:
 * a final VCPU cap: the end of its run (`fl4VcpuEndRun`, FL4
   `vcpu::unbind`'s first half), then l4v's (`vcpu_finalise`, the rest of
   the unbinding);
-* a final thread cap: `fl4CancelRun` (FL4 `vcpu::detach`), then l4v's
-  (`prepare_thread_delete` dissociates the bound VCPU).
+* a final thread cap: `fl4CancelRun` and, if bound to a VCPU `v`,
+  `fl4VcpuEndRun v` (FL4 `vcpu::detach`, `vcpu.rs:324-330`; a no-op when
+  `runCaller = none`), then l4v's (`prepare_thread_delete` dissociates the
+  bound VCPU).
 
 l4v's recursive delete and revoke call `finalise_cap` directly, so this
 module has their copies with `fl4FinaliseCap` for `finaliseCap`, as the x86
@@ -98,7 +100,12 @@ def fl4FinaliseCap (cap : Cap) (final : Bool) : SMonad Z (Cap × Cap) :=
     NonDet.when final <| fl4VcpuEndRun v
     finaliseCap cap final
   | .threadCap t => do
-    NonDet.when final <| fl4CancelRun t
+    NonDet.when final <| do
+      fl4CancelRun t
+      let vOpt ← archThreadGet ArchTcb.tcbVcpu t
+      match vOpt with
+      | some v => fl4VcpuEndRun v
+      | none => pure ()
     finaliseCap cap final
   | _ => finaliseCap cap final
 

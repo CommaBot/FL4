@@ -956,10 +956,15 @@ theorem fl4FinaliseCap_vcpuA (v : ObjRef) (final : Bool) :
       NonDet.when final <| fl4VcpuEndRun v
       finaliseCap (.archObjectCap (.vcpuCap v)) final : SMonad Unit (Cap × Cap)) := rfl
 
-/-- A thread cap: FL4's `cancel_run` when final, then l4v's. -/
+/-- A thread cap: FL4's `cancel_run` and bound-VCPU `end_run` when final, then l4v's. -/
 theorem fl4FinaliseCap_threadA (t : ObjRef) (final : Bool) :
     fl4FinaliseCap (Z := Unit) (.threadCap t) final = (do
-      NonDet.when final <| fl4CancelRun t
+      NonDet.when final <| do
+        fl4CancelRun t
+        let vOpt ← archThreadGet ArchTcb.tcbVcpu t
+        match vOpt with
+        | some v => fl4VcpuEndRun v
+        | none => pure ()
       finaliseCap (.threadCap t) final : SMonad Unit (Cap × Cap)) := rfl
 
 /-- The caps `fl4FinaliseCap` treats differently from l4v's `finalise_cap`. -/
