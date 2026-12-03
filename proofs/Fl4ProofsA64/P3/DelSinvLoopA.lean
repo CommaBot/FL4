@@ -43,6 +43,8 @@ inductive RefObjA : Option KernelObject → Option KernelObject → Prop
   | tcb (x y : Tcb) (h : TcbEqLA x y) : RefObjA (some (.tcb x)) (some (.tcb y))
   | sc (x y : SchedContext) (k : Nat) (h : ScEqLA x y) :
       RefObjA (some (.schedContext x k)) (some (.schedContext y k))
+  | ep (a b : Endpoint) : RefObjA (some (.endpoint a)) (some (.endpoint b))
+  | reply (a b : Reply) : RefObjA (some (.reply a)) (some (.reply b))
 
 theorem RefObjA.trans {a b c : Option KernelObject} (h1 : RefObjA a b) (h2 : RefObjA b c) : RefObjA a c := by
   cases h1 with
@@ -60,6 +62,14 @@ theorem RefObjA.trans {a b c : Option KernelObject} (h1 : RefObjA a b) (h2 : Ref
     | same => exact .sc _ _ _ h
     | sc _ z _ h' =>
       exact .sc _ _ _ ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, fun e => h'.2.2.2 (h.2.2.2 e)⟩
+  | ep a b =>
+    cases h2 with
+    | same => exact .ep _ _
+    | ep _ z => exact .ep _ _
+  | reply a b =>
+    cases h2 with
+    | same => exact .reply _ _
+    | reply _ z => exact .reply _ _
 
 /-- A TCB of the new state is an old TCB (or the object is unchanged). -/
 theorem RefObjA.tcbF {a b : Option KernelObject} (h : RefObjA a b) {x : Tcb} (e : a = some (.tcb x)) :
@@ -69,6 +79,8 @@ theorem RefObjA.tcbF {a b : Option KernelObject} (h : RefObjA a b) {x : Tcb} (e 
   | ntfn => cases e
   | tcb x' y h => cases e; exact ⟨y, rfl, h⟩
   | sc => cases e
+  | ep => cases e
+  | reply => cases e
 
 theorem RefObjA.tcbB {a b : Option KernelObject} (h : RefObjA a b) {y : Tcb} (e : b = some (.tcb y)) :
     ∃ x, a = some (.tcb x) ∧ TcbEqLA x y := by
@@ -77,6 +89,8 @@ theorem RefObjA.tcbB {a b : Option KernelObject} (h : RefObjA a b) {y : Tcb} (e 
   | ntfn => cases e
   | tcb x y' h => cases e; exact ⟨x, rfl, h⟩
   | sc => cases e
+  | ep => cases e
+  | reply => cases e
 
 theorem RefObjA.scF {a b : Option KernelObject} (h : RefObjA a b) {x : SchedContext} {k : Nat}
     (e : a = some (.schedContext x k)) : ∃ y, b = some (.schedContext y k) ∧ ScEqLA x y := by
@@ -85,6 +99,8 @@ theorem RefObjA.scF {a b : Option KernelObject} (h : RefObjA a b) {x : SchedCont
   | ntfn => cases e
   | tcb => cases e
   | sc x' y k' h => cases e; exact ⟨y, rfl, h⟩
+  | ep => cases e
+  | reply => cases e
 
 theorem RefObjA.scB {a b : Option KernelObject} (h : RefObjA a b) {y : SchedContext} {k : Nat}
     (e : b = some (.schedContext y k)) : ∃ x, a = some (.schedContext x k) ∧ ScEqLA x y := by
@@ -93,6 +109,8 @@ theorem RefObjA.scB {a b : Option KernelObject} (h : RefObjA a b) {y : SchedCont
   | ntfn => cases e
   | tcb => cases e
   | sc x y' k' h => cases e; exact ⟨x, rfl, h⟩
+  | ep => cases e
+  | reply => cases e
 
 /-- Only notifications and refill lists change (and the timer flag). -/
 def RefK (σ σ' : State Unit) : Prop :=
@@ -434,6 +452,8 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
     | ntfn => cases hc
     | tcb x y h => exact ⟨_, rfl, by simpa [capOf, h.2.2] using hc⟩
     | sc => cases hc
+    | ep => cases hc
+    | reply => cases hc
   have specCap : ∀ sl, specCapAtA σ' sl = specCapAtA σ sl := fun sl => by
     have hR := R.2 sl.1
     unfold specCapAtA
@@ -444,6 +464,8 @@ theorem LoopInvA.refK {σ σ' : State Unit} {m : McState} {n : Nat} (h : LoopInv
     | ntfn => rfl
     | tcb x y h => simp only [h.2.2]
     | sc => rfl
+    | ep => rfl
+    | reply => rfl
   have S := h.sinv
   refine
     { sinv :=

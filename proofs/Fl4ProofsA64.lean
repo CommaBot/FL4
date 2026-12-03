@@ -1584,6 +1584,10 @@ import Fl4ProofsA64.P3.DelSinvLoopA
 import Fl4ProofsA64.P3.DelNtfnEntA
 import Fl4ProofsA64.P3.DelNtfnUnlinkA
 import Fl4ProofsA64.P3.DelNtfnRecA
+import Fl4ProofsA64.P3.DelEpKeepA
+import Fl4ProofsA64.P3.DelEpLoopA
+import Fl4ProofsA64.P3.DelEpRecA
+import Fl4ProofsA64.P3.DelEpHookA
 import Fl4ProofsA64.P3.DelNtfnHookA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
