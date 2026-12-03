@@ -11,7 +11,8 @@ theorem; no ratified statement changed.
   transfer (`transfer_caps_relA`, with the IPC relations carried by `xcOrth_ipcA`) and the two register writes.
   The post gives one spec outcome (membership: `cap_insert` is nondeterministic in the extended state), the
   endpoint and scheduler relations, and the state `(s2, σ2)` right after `transfer_caps` with `JAtZAX` at the new
-  CDT ghost, from which only the receiver's registers are written (`EWrite` words, an `EpStep`).
+  CDT ghost, from which only the receiver's registers are written (`EWrite` words, an `EpStep`); the non-receiver
+  heap frame `XcKhFrA` and the scheduler queues / idle thread / action `SchedKeepA`.
 
 Case hypothesis (the join's invariants at the transfer state, no named premise): **`hJ`**, at every state reached
 from the pre-state by endpoint writes and an `EpStep` (that is, after `copy_mrs`), `InsBaseA`, the MDB tree and the
@@ -139,7 +140,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
       (∃ s1 σ1 s2 σ2 G', WritesIn st s s1 (EWrite Z.T E R Bf) ∧ EpStep σ σ1 ∧
         JAtZAX (L := L) AR { Z with G := G' } s2 a σ2 m ∧ TreeA st OS G'.chains G'.par s2 ∧
         (∀ n, SInvXA σ1 m n → SInvXA σ2 m n) ∧ WritesIn st s2 s' (EWrite Z.T E R Bf) ∧ EpStep σ2 σ') ∧
-      XcKhFrA (specPtr rcv) σ σ' ∧
+      XcKhFrA (specPtr rcv) σ σ' ∧ SchedKeepA σ σ' ∧
       ∃ x', σ'.kheap (specPtr rcv) = some (.tcb x') ∧
         tcbNcA x' = tcbNcA { xr with tcbArch := x'.tcbArch } ⦄ := by
   have hO := schedOpsEAOfPlacementA (st := st) (m := m) (κ := κ) P
@@ -335,7 +336,7 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
           (∃ s1 σ1 s2 σ2 G', WritesIn st s s1 (EWrite Z.T E R Bf) ∧ EpStep σ σ1 ∧
             JAtZAX (L := L) AR { Z with G := G' } s2 a σ2 m ∧ TreeA st OS G'.chains G'.par s2 ∧
             (∀ nn, SInvXA σ1 m nn → SInvXA σ2 m nn) ∧ WritesIn st s2 s' (EWrite Z.T E R Bf) ∧ EpStep σ2 σ') ∧
-          XcKhFrA (specPtr rcv) σ σ' ∧
+          XcKhFrA (specPtr rcv) σ σ' ∧ SchedKeepA σ σ' ∧
           ∃ x', σ'.kheap (specPtr rcv) = some (.tcb x') ∧
             tcbNcA x' = tcbNcA { xr with tcbArch := x'.tcbArch } ⦄ := by
     intro out s2 mi' σ2 G' hol hoe hou h3 h8 hm q J T SI
@@ -361,7 +362,10 @@ theorem do_ipc_transfer_capsA (P : IpcSchedPlacementA Z.th N E R Bf) (PE : EPlac
     have hsp := hspec mi' σ2 x2 hm hk2
     rw [← hvx] at hsp
     refine ⟨_, hsp, hR3, hSR3, ⟨s1, σc, s2, σ2, G', hWc, hEc, J, T, SI,
-      (hW2.trans hW3).mono fun b h => h.elim id id, hS2.trans hS3⟩, ?_, ?_⟩
+      (hW2.trans hW3).mono fun b h => h.elim id id, hS2.trans hS3⟩, ?_,
+      SchedKeepA.trans (SchedKeepA.trans (SchedKeepA.step hEc)
+        (⟨q.frame.rq, q.frame.rls, q.frame.idle, Or.inl q.frame.act⟩ : SchedKeepA σc σ2))
+        (SchedKeepA.step (hS2.trans hS3)), ?_⟩
     · intro p hp
       have e1 : σc.kheap p = σ.kheap p := by rw [hkcf, Function.update_of_ne hp]
       have e2' : (updK (updK σ2 (specPtr rcv) (.tcb (setReg x2 msg_info_register v.bv))) (specPtr rcv)
