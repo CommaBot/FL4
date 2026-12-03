@@ -1606,3 +1606,4 @@ import Fl4ProofsA64.P3.CnSlotSbA
 import Fl4ProofsA64.P3.Stage3CnMoveA
 import Fl4ProofsA64.P3.Stage3ArmCnMoveA
 import Fl4ProofsA64.P3.Stage3ArmCnRotA
+import Fl4ProofsA64.P3.Stage3ArmCnSwapA
