@@ -71,12 +71,21 @@ def CapKindA (H : Heap) (c : capability.Cap) : Prop :=
   (∀ p b x y z w, c = .Endpoint p b x y z w → H p = some .ep) ∧
   (∀ p b x y, c = .Notification p b x y → H p = some .ntfn) ∧
   (∀ p g, c = .Reply p g → H p = some .reply) ∧
-  (∀ p sz, c = .SchedContext p sz → H p = some (.sc sz.val))
+  (∀ p sz, c = .SchedContext p sz → H p = some (.sc sz.val)) ∧
+  (∀ cpu, c = .SchedControl cpu → cpu.val < Fl4SpecA64.fl4A64Platform.numNodes)
 
 variable (st) in
 /-- **[J] cap typing** (Architect 17:31Z): every `OS` cap satisfies `CapKindA`. -/
 def CapTyA (H : Heap) (OS : Set U64) (s : S) : Prop :=
   ∀ u ∈ OS, CapKindA H (capA st s u)
+
+variable (st) in
+/-- **[J] The VCPU binding words** (record edit #3, Architect 19:30Z; A64 P1's `VcTy.bnd` and `VcObj`'s
+`RUN_CALLER` clause): a TCB's VCPU word (`t + 3664`) is `0` or a VCPU of `V`; a VCPU's `RUN_CALLER` word (`v + 24`)
+is `0` or a TCB of `T`. -/
+structure VcRunA (T V : Set U64) (s : S) : Prop where
+  tcb : ∀ t ∈ T, L.mem s (wa t 3664#u64) = 0#u64 ∨ L.mem s (wa t 3664#u64) ∈ V
+  vcpu : ∀ v ∈ V, L.mem s (wa v 24#u64) = 0#u64 ∨ L.mem s (wa v 24#u64) ∈ T
 
 variable (st) in
 /-- **[J] N2** (module docstring). -/
@@ -176,6 +185,12 @@ theorem BufOffA.keepA {Z Z' : XSetsA} {Bf : Set (U64 × Fl4SpecA64.Word)} (hk : 
 /-- `CapTyA` across a step keeping every `OS` cap. -/
 theorem CapTyA.keepA {H : Heap} (h : CapTyA st H OS s) (e : ∀ u ∈ OS, capA st s' u = capA st s u) :
     CapTyA st H OS s' := fun u hu => by rw [e u hu]; exact h u hu
+
+/-- `VcRunA` across a step keeping the TCBs' VCPU words and the VCPUs' `RUN_CALLER` words. -/
+theorem VcRunA.keepA {T V : Set U64} (h : VcRunA st T V s)
+    (ht : ∀ t ∈ T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64))
+    (hv : ∀ v ∈ V, L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) : VcRunA st T V s' :=
+  ⟨fun t h1 => by rw [ht t h1]; exact h.tcb t h1, fun v h1 => by rw [hv v h1]; exact h.vcpu v h1⟩
 
 end
 

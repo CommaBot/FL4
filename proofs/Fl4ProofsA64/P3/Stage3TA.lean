@@ -120,6 +120,12 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   sidle : SIdleA σ m n
   /-- [J] (Architect 17:31Z) The `OS` caps' heap kinds (`CapTyA`). -/
   capTy : CapTyA st H OS s
+  /-- [J] (record edit #3, Architect 19:30Z) Every related SC's core (`κ`, its `scCoreA` word) is a kernel core. -/
+  scCpu : ∀ c ∈ Z.C, (κ c).val < Fl4SpecA64.fl4A64Platform.numNodes
+  /-- [J] (record edit #3) No related SC is at address `0`. -/
+  scNZ : ∀ c ∈ Z.C, c ≠ 0#u64
+  /-- [J] (record edit #3) The VCPU binding words (`VcRunA`). -/
+  vcRun : VcRunA st Z.T Z.V s
   /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`): carried by the loop, not by
   `JStage3A`. -/
   sact : SActA σ
@@ -229,6 +235,9 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   devUtOff := J.devUtOff
   sidle := J.sidle
   capTy := J.capTy
+  scCpu := J.scCpu
+  scNZ := J.scNZ
+  vcRun := J.vcRun
   sact := sact
   j5 := J.j5
   j7 := J.j7
@@ -293,6 +302,9 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   devUtOff := J.devUtOff
   sidle := J.sidle
   capTy := J.capTy
+  scCpu := J.scCpu
+  scNZ := J.scNZ
+  vcRun := J.vcRun
   j5 := J.j5
   j7 := J.j7
 

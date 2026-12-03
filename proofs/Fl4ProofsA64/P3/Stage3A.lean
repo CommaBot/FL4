@@ -300,6 +300,12 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   sidle : SIdleA σ m n
   /-- [J] (Architect 17:31Z) The `OS` caps' heap kinds (`CapTyA`). -/
   capTy : CapTyA st H OS s
+  /-- [J] (record edit #3, Architect 19:30Z) Every related SC's core (`κ`, its `scCoreA` word) is a kernel core. -/
+  scCpu : ∀ c ∈ Z.C, (κ c).val < Fl4SpecA64.fl4A64Platform.numNodes
+  /-- [J] (record edit #3) No related SC is at address `0`. -/
+  scNZ : ∀ c ∈ Z.C, c ≠ 0#u64
+  /-- [J] (record edit #3) The VCPU binding words (`VcRunA`). -/
+  vcRun : VcRunA st Z.T Z.V s
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

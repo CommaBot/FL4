@@ -625,6 +625,9 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
       sidle := sidle
       capTy := J.capTy.keepA capE
+      scCpu := J.scCpu
+      scNZ := J.scNZ
+      vcRun := J.vcRun.keepA (fun t ht => tcbl t ht 3664#u64 (Or.inl rfl)) (fun v hv => vcw v hv 24#u64 (Or.inr (by simp)))
       j5 := j5
       j7 := j7 }
 

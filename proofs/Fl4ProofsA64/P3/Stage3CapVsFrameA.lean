@@ -291,6 +291,8 @@ theorem JStage3A.of_capVsFrameA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (DevUtOffA.mapA (Z := Z) (Z' := { Z with hw := hw }) hMs' wT.1 (fun _ _ h => h) rfl J.devUtOff)
     ((J.sidle.slotA HS fun sl a h => (specCapAtA_setCapA hσ2 HS W sl a h).imp_right fun (e : a = sc) => by rw [e]; exact hsci).vsA F.HS)
     (CapTyA.mapA hMs' J.capTy)
+    (J.vcRun.keepA tw fun v hv => wT.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => hp.elim
+      (hoff _ (.vcpu v _ hv (Or.inr rfl))) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩)))
     j5 F.j7
   exact ⟨s2, σ2, s', a', σ', hw, P, Ac', hs2, hσ2, HS, F.HS, CapVsSpecA.of_steps HS F.HS F.hasid hms', wT, fin, hQ⟩
 

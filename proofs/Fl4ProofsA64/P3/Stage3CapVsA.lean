@@ -179,6 +179,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (devUtOff : DevUtOffA st { Z with hw := hw } H OS ia ie s')
     (sidle : SIdleA σ' m n)
     (capTy : CapTyA st H OS s')
+    (vcRun : VcRunA st Z.T Z.V s')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
     JStage3A st AR { Z with hw := hw } H OS U Ac' Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
@@ -422,6 +423,9 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       devUtOff := devUtOff
       sidle := sidle
       capTy := capTy
+      scCpu := J.scCpu
+      scNZ := J.scNZ
+      vcRun := vcRun
       j5 := j5
       j7 := j7 }
 

@@ -79,7 +79,8 @@ theorem CapKindA.mapA {H : Heap} (h : MapAlikeA d c) (k : CapKindA H c) : CapKin
   ⟨fun p b x y z w e => k.1 p b x y z w (h.back_eq (e := .Endpoint p b x y z w) trivial e),
     fun p b x y e => k.2.1 p b x y (h.back_eq (e := .Notification p b x y) trivial e),
     fun p g e => k.2.2.1 p g (h.back_eq (e := .Reply p g) trivial e),
-    fun p sz e => k.2.2.2 p sz (h.back_eq (e := .SchedContext p sz) trivial e)⟩
+    fun p sz e => k.2.2.2.1 p sz (h.back_eq (e := .SchedContext p sz) trivial e),
+    fun cpu e => k.2.2.2.2 cpu (h.back_eq (e := .SchedControl cpu) trivial e)⟩
 
 theorem CapTyA.mapA {S : Type} {st : machine.Store S} [LawfulStore st] {H : Heap} {OS : Set U64} {s s' : S}
     (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (h : CapTyA st H OS s) : CapTyA st H OS s' :=

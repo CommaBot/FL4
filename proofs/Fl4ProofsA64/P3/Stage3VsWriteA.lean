@@ -112,6 +112,13 @@ theorem vsW_asid_bufA {th : TypedHeapA} {N E Rp : Set U64} {Bf : Set (U64 × Fl4
   have hv := atAF_valA hfit hi
   omega
 
+/-- A VCPU's `RUN_CALLER` word is aligned. -/
+theorem vcAl24A {v : U64} (h : Aligned v) : Aligned (wa v 24#u64) := by
+  unfold Aligned at h ⊢
+  rw [wa_valm, Nat.mod_mod_of_dvd _ (by norm_num : 8 ∣ 2 ^ 64)]
+  have e : (24#u64 : U64).val = 24 := by simp
+  rw [e]; omega
+
 set_option maxHeartbeats 1000000 in
 /-- **`JStage3A` across VSpace table / pool / ASID-table word writes** (module docstring). -/
 theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -444,6 +451,10 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       devUtOff := J.devUtOff.keepA (Z := Z) capE hk (fun _ _ h => h) rfl
       sidle := J.sidle.vsA HS
       capTy := J.capTy.keepA capE
+      scCpu := J.scCpu
+      scNZ := J.scNZ
+      vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp)) (fun v hv =>
+        keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => vr.vc _ (V _ hp) ⟨v, hv, 24#u64, by simp, by simp, rfl⟩))
       finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
         (fun q x h => ⟨x, bT q x h⟩)
       idleAll := J.idleAll.keepA

@@ -250,18 +250,20 @@ private theorem w1CapA_capOfA (nc i : Nat) : W1CapA (capOf nc i) := by
 /-- A cap of none of the four pointing kinds satisfies `CapKindA`. -/
 private theorem capKind_otherA {H : Heap} {c : capability.Cap} (h1 : ∀ p b x y z w, c ≠ .Endpoint p b x y z w)
     (h2 : ∀ p b x y, c ≠ .Notification p b x y) (h3 : ∀ p g, c ≠ .Reply p g)
-    (h4 : ∀ p sz, c ≠ .SchedContext p sz) : CapKindA H c :=
+    (h4 : ∀ p sz, c ≠ .SchedContext p sz) (h5 : ∀ cpu, c ≠ .SchedControl cpu) : CapKindA H c :=
   ⟨fun p b x y z w e => absurd e (h1 p b x y z w), fun p b x y e => absurd e (h2 p b x y),
-    fun p g e => absurd e (h3 p g), fun p sz e => absurd e (h4 p sz)⟩
+    fun p g e => absurd e (h3 p g), fun p sz e => absurd e (h4 p sz), fun cpu e => absurd e (h5 cpu)⟩
 
 /-- Every root-CNode cap of `w1` has its heap object (`CapKindA`; the one pointing cap is the root SC). -/
-private theorem w1_capKindA_capOfA (kb ib : U64) (nc i : Nat) : CapKindA (w1H kb ib nc) (capOf nc i) := by
+private theorem w1_capKindA_capOfA (kb ib : U64) (nc i : Nat) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) :
+    CapKindA (w1H kb ib nc) (capOf nc i) := by
   have o : ∀ c : capability.Cap, (∀ p b x y z w, c ≠ .Endpoint p b x y z w) → (∀ p b x y, c ≠ .Notification p b x y) →
-      (∀ p g, c ≠ .Reply p g) → (∀ p sz, c ≠ .SchedContext p sz) → CapKindA (w1H kb ib nc) c :=
+      (∀ p g, c ≠ .Reply p g) → (∀ p sz, c ≠ .SchedContext p sz) → (∀ cpu, c ≠ .SchedControl cpu) →
+      CapKindA (w1H kb ib nc) c :=
     fun _ => capKind_otherA
   have sc : CapKindA (w1H kb ib nc) (.SchedContext (bwv SCb) 7#u64) :=
     ⟨fun _ _ _ _ _ _ e => (by cases e), fun _ _ _ _ e => (by cases e), fun _ _ e => (by cases e),
-      fun p sz e => by injection e with e1 e2; subst e1 e2; exact w1H_sc⟩
+      fun p sz e => by injection e with e1 e2; subst e1 e2; exact w1H_sc, fun _ e => (by cases e)⟩
   unfold capOf
   by_cases h1 : i < 16
   · rw [slotC_lo h1]
@@ -270,14 +272,18 @@ private theorem w1_capKindA_capOfA (kb ib : U64) (nc i : Nat) : CapKindA (w1H kb
     all_goals norm_num only [if_true, if_false]
     all_goals first
       | exact sc
-      | (refine o _ ?_ ?_ ?_ ?_ <;> intros <;> simp [frC])
+      | (refine o _ ?_ ?_ ?_ ?_ ?_ <;> intros <;> simp [frC])
   by_cases h2 : i < 16 + nc
   · rw [slotC_sch (by omega) h2]
-    refine o _ ?_ ?_ ?_ ?_ <;> intros <;> simp
+    refine ⟨fun _ _ _ _ _ _ e => (by cases e), fun _ _ _ _ e => (by cases e), fun _ _ e => (by cases e),
+      fun _ _ e => (by cases e), fun cpu e => ?_⟩
+    cases e
+    rw [bwv_val (by have : i - 16 < 2 ^ 64 := lt_of_lt_of_le (by have := Fl4SpecA64.fl4A64Platform.numNodes_le; omega : i - 16 < 2 ^ 32) (by norm_num); exact this)]
+    omega
   rw [slotC_hi (by omega)]
   generalize i - (16 + nc) = k
   unfold tailC
-  split_ifs <;> refine o _ ?_ ?_ ?_ ?_ <;> intros <;> simp [frC]
+  split_ifs <;> refine o _ ?_ ?_ ?_ ?_ ?_ <;> intros <;> simp [frC]
 
 private theorem w1CapA_frPtrA {c : capability.Cap} (W : W1CapA c) (f : isFrA c = true) : W1FrPtrA (ptrA c).val := by
   cases c <;> try (simp [isFrA] at f; done)
@@ -313,18 +319,18 @@ private theorem w1CapA_osA (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ w1OS kb
   · exact w1CapA_nullA
 
 /-- `CapTyA` at `w1`. -/
-private theorem w1_capTyA (P : BootLay1 kb ib nc) :
+private theorem w1_capTyA (P : BootLay1 kb ib nc) (hnc : nc ≤ Fl4SpecA64.fl4A64Platform.numNodes) :
     CapTyA bst (w1H kb ib nc) (w1OS kb ib nc) (w1S kb ib nc r now mt sl uw) := fun u hu => by
   have n : CapKindA (w1H kb ib nc) .Null :=
     capKind_otherA (fun _ _ _ _ _ _ h => (by cases h)) (fun _ _ _ _ h => (by cases h)) (fun _ _ h => (by cases h))
-      (fun _ _ h => (by cases h))
+      (fun _ _ h => (by cases h)) (fun _ h => (by cases h))
   rcases w1_capS P hu with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨i, -, -, -, h⟩ <;> rw [h]
   · exact n
-  · exact w1_capKindA_capOfA _ _ _ _
-  · exact w1_capKindA_capOfA _ _ _ _
-  · exact w1_capKindA_capOfA _ _ _ _
+  · exact w1_capKindA_capOfA _ _ _ _ hnc
+  · exact w1_capKindA_capOfA _ _ _ _ hnc
+  · exact w1_capKindA_capOfA _ _ _ _ hnc
   · exact capKind_otherA (fun _ _ _ _ _ _ h => (by cases h)) (fun _ _ _ _ h => (by cases h)) (fun _ _ h => (by cases h))
-      (fun _ _ h => (by cases h))
+      (fun _ _ h => (by cases h)) (fun _ h => (by cases h))
   · exact n
 
 private theorem w1_bufOffA (P : BootLay1 kb ib nc) :
@@ -495,7 +501,27 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       capTy := fun u hu => by
         rw [nul u hu]
         exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
-          fun _ _ h => (by cases h)⟩
+          fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
+      scCpu := by
+        rintro _ ⟨j, hj, rfl⟩
+        have e : bootSchedScCoreA 2147483648#u64 (idleSA 2147483648#u64 j) = bwv j := by
+          unfold bootSchedScCoreA
+          rw [idleSA_val hL hj]
+          exact congrArg bwv (by omega)
+        rw [e, bwv_val (lt_of_lt_of_le hj (by norm_num))]
+        omega
+      scNZ := by
+        rintro _ ⟨j, hj, rfl⟩ e
+        have h0 := idleSA_val hL hj
+        rw [e] at h0
+        have : (0#u64 : U64).val = 0 := rfl
+        omega
+      vcRun := ⟨fun t ht => by
+          obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+          rw [W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
+            (field_val (TP t ht) (by decide))]
+          exact Or.inl (by simp [tcbW]),
+        fun _ h => absurd h (Set.notMem_empty _)⟩
       j5 := h5
       j7 := h7
       sact := boot_sactA hL hK
@@ -690,7 +716,29 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         exact ⟨fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim,
           fun u hu q b fi h => (nd u hu q b fi h).elim, fun u hu q b fi h => (nd u hu q b fi h).elim⟩
       sidle := (w1_sidleA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl
-      capTy := w1_capTyA P
+      capTy := w1_capTyA P hnc
+      scCpu := fun c hc => by
+        unfold w1SchedScCoreA
+        split_ifs with h
+        · exact Fl4SpecA64.fl4A64Platform.numNodes_pos
+        · rcases w1H_scs P hc with ⟨hb, -⟩ | ⟨hv, -⟩
+          · obtain ⟨j, hj, hval, -⟩ := memS P.w0 hb
+            have e : bootSchedScCoreA 2147483648#u64 c = bwv j := by
+              unfold bootSchedScCoreA
+              rw [hval]
+              exact congrArg bwv (by omega)
+            rw [e, bwv_val (lt_of_lt_of_le hj (by norm_num))]
+            omega
+          · exact absurd (UScalar.eq_of_val_eq (hv.trans vSC.symm)) h
+      scNZ := fun c hc e => by
+        have : (0#u64 : U64).val = 0 := rfl
+        subst e
+        rcases w1H_scs P hc with ⟨hb, -⟩ | ⟨hv, -⟩
+        · obtain ⟨j, -, hval, -⟩ := memS P.w0 hb
+          omega
+        · omega
+      vcRun := ⟨fun t ht => Or.inl (w1_tvcpuA P (by rw [J.tcbs]; exact ht) (TP t ht)),
+        fun _ h => (e _ h).elim⟩
       j5 := h5
       j7 := h7
       sact := (w1_sactA (now := now) (mt := mt) (sl := sl) hL hK P).congr rfl rfl rfl rfl
