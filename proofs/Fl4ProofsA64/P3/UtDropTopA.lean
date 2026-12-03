@@ -1,7 +1,7 @@
 /-
 P3 (aarch64, A64-P3 Untyped W2; lead 04:45Z item 1): **the top dead-object drop of the unified record.**
 
-**`utDrop_topA`**: `JStage3A` (concrete J5, J7 at `J7R2A`) at `(Z, H, OS, σ, m)` gives `JStage3A` at the dropped
+**`utDrop_genA`** (any removed region) and **`utDrop_topA`** (a RAM untyped): `JStage3A` (concrete J5, J7 at `J7R2A`) at `(Z, H, OS, σ, m)` gives `JStage3A` at the dropped
 `(dropZA D Z, dropHA D H, dropSetA D OS, detype D σ, dropMA D m)` and the same FL4 state, with `SymL`. The ASID-pool
 set is filtered; A64 P1's table set `Tb` is kept (FL4's memory is unchanged, so `VsTy` holds as it is).
 
@@ -25,21 +25,14 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-/-- **What the drop needs beyond the record** (module docstring). -/
-structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (Z : XSetsA) (H : Heap)
+/-- **What the drop needs beyond the record at any removed region** (module docstring): the part a RAM and a device
+untyped share. -/
+structure UtDropG (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (Z : XSetsA) (H : Heap)
     (OS Ac : Set U64) (N E Rp : Set U64) (Bf : Set (U64 × Word)) (stack : U64 → List U64) (nA : U64) (s : S)
     (σ : State Unit) (m : McState) (p sb fi : U64) : Prop where
-  -- the retyped untyped, for A64 P1's drops
-  place : ∃ (Rq Nt : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (x : U64),
-    SysPlace st H Z.Cs H.frame Rq Nt OS s extra x ∧ capA st s x = .Untyped p sb fi false ∧
-      (∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x)
-  blk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
-  symL : SymL st H Z.Cs s
+  -- A64 P1's drop of the region
   dropOK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Z.Cs s
   regionIn : RegionIn H p.val (p.val + 2 ^ sb.val)
-  run : Runnable (L.mem s (stA (L.curW s)))
-  fiLe : fi.val ≤ 2 ^ sb.val
-  utZero : UtZeroA st OS s
   -- the bridges
   heapB : H.drop (RegionD H p.val (p.val + 2 ^ sb.val)) = dropHA D H
   slotsB : OffR p.val (p.val + 2 ^ sb.val) OS = dropSetA D OS
@@ -115,6 +108,21 @@ structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (
   vcpuN : ∀ x ∈ dropSetA D OS, ∀ v, capA st s x = .Vcpu v → specPtr v ∉ D
   pages : ∀ q, SchedPageA st (dropZA D Z) (dropSetA D OS) s q → PtHG (dropHA D H) {q}
 
+/-- **What the drop of a RAM untyped needs beyond the record** (module docstring). -/
+structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (Z : XSetsA) (H : Heap)
+    (OS Ac : Set U64) (N E Rp : Set U64) (Bf : Set (U64 × Word)) (stack : U64 → List U64) (nA : U64) (s : S)
+    (σ : State Unit) (m : McState) (p sb fi : U64) : Prop
+    extends UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi where
+  -- the retyped untyped, for A64 P1's drops
+  place : ∃ (Rq Nt : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (x : U64),
+    SysPlace st H Z.Cs H.frame Rq Nt OS s extra x ∧ capA st s x = .Untyped p sb fi false ∧
+      (∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x)
+  blk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
+  symL : SymL st H Z.Cs s
+  run : Runnable (L.mem s (stA (L.curW s)))
+  fiLe : fi.val ≤ 2 ^ sb.val
+  utZero : UtZeroA st OS s
+
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {D : Set ObjRef} {p sb fi : U64}
@@ -141,22 +149,23 @@ theorem utSchedPage_subA {Z Z' : XSetsA} {OS OS' : Set U64} {s : S} (e1 : Z'.Pp 
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨y, e5 hy, h⟩))))))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, eo hu, h⟩))))))
 
-/-- **The top drop** (module docstring). -/
-theorem utDrop_topA
+/-- **The top drop at any removed region** (module docstring): `UtDropG` and A64 P1's `SysL ∧ SymL` over the dropped
+heap and slot set. -/
+theorem utDrop_genA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
+    (C : UtDropG st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi)
+    (hsys : SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
+      SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s) :
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
         (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a (detype D σ)
         (dropMA D m) ∧
       SymL st (dropHA D H) Z.Cs s := by
-  obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place
   have hent := utDrop_entA J.sys.ent C.dropOK C.regionIn
-  have hsys := utDrop_syslA P C.blk J.sys.sysl C.symL C.dropOK C.run hcx hnd C.fiLe C.utZero
   have hsq := SchedQueuesInv.drop C.dropOK J.sq
   rw [C.heapB, C.slotsB] at hent hsys
   rw [C.heapB] at hsq
   obtain ⟨eh, ebxi, eos, euser, eksw⟩ := hent
-  obtain ⟨ssys, ssym, -⟩ := hsys
+  obtain ⟨ssys, ssym⟩ := hsys
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have htr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
@@ -288,6 +297,18 @@ theorem utDrop_topA
       nullOrig := utDrop_nullOrigA J.nullOrig
       j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
       j7 := utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages }
+
+/-- **The top drop of a RAM untyped** (module docstring). -/
+theorem utDrop_topA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
+    JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
+        (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a (detype D σ)
+        (dropMA D m) ∧
+      SymL st (dropHA D H) Z.Cs s := by
+  obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place
+  have hsys := utDrop_syslA P C.blk J.sys.sysl C.symL C.dropOK C.run hcx hnd C.fiLe C.utZero
+  exact utDrop_genA J C.toUtDropG ⟨hsys.1, hsys.2.1⟩
 
 end
 

@@ -1,5 +1,5 @@
 /-
-P3 (aarch64, A64-P3 Untyped; lead 04:55Z): **`UtDropC` derived** for the childless RAM untyped being retyped, with
+P3 (aarch64, A64-P3 Untyped; lead 04:55Z): **`UtDropG` derived** for a childless untyped (`utDropG_of`, RAM or device) and `UtDropC` for the childless RAM untyped being retyped (`utDropC_of`), with
 the removed set `D = utDA p sb` (spec `delete_objects`' set).
 
 The one placement fact behind most of it is `ut_jointA`: by `ObjAllocA` (J1) every joint object (P1 heap object,
@@ -33,14 +33,14 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **A joint object is removed or kept as a whole** (module docstring). -/
 theorem ut_jointA {Z : XSetsA} {H : Heap} {OS : Set U64} {s : S} (hA : ObjAllocA (st := st) Z H OS s)
-    {x p sb fi : U64} (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (hfi : fi.val ≤ 2 ^ sb.val)
+    {x p sb fi : U64} {dev : Bool} (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi dev) (hfi : fi.val ≤ 2 ^ sb.val)
     {D : Set ObjRef} (hD : ∀ z : U64, specPtr z ∈ D ↔ p.val ≤ z.val ∧ z.val < p.val + 2 ^ sb.val)
     {q : U64} {bytes : Nat} (hj : JointObjectA Z H q bytes) {a b : U64}
     (a1 : q.val ≤ a.val) (a2 : a.val < q.val + bytes) (b1 : q.val ≤ b.val) (b2 : b.val < q.val + bytes)
     (ka : specPtr a ∉ D) : specPtr b ∉ D := fun hb => by
   refine ka ((hD a).2 ?_)
   have hb' := (hD b).1 hb
-  rcases hA q bytes hj x hx p sb fi false hc with o | o | o <;> omega
+  rcases hA q bytes hj x hx p sb fi dev hc with o | o | o <;> omega
 
 /-- A slot of a (sub-)typed heap lies in its object. -/
 theorem ut_ownerA {th th' : TypedHeapA} {kb : U64} (P : PlaceA th kb) (sub : ∀ q k, th' q = some k → th q = some k)
@@ -223,27 +223,26 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {p sb fi : U64}
 
 set_option maxHeartbeats 2000000 in
-/-- **`UtDropC` at the retyped childless untyped** (module docstring). -/
-theorem utDropC_of
+/-- **`UtDropG` at a childless untyped**, RAM or device: from the region's `DropOK`, `RegionIn`, and its distance
+from the state block and the idle area. -/
+theorem utDropG_of {dev : Bool}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
-    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
-    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
-    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    {Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi dev)
+    (hcx : capA st s x = .Untyped p sb fi dev)
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
-    (symL : SymL st H Z.Cs s)
+    (DK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Z.Cs s)
+    (hRin : RegionIn H p.val (p.val + 2 ^ sb.val))
+    (hks : (L.ksb s).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s).val)
+    (hio : ie ≤ p.val ∨ p.val + 2 ^ sb.val ≤ ia)
+    (hact : L.actionW s = 0#u64)
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) :
-    UtDropC st (utDA p sb.val) Z H OS Ac N E Rp Bf stack nA s σ m p sb fi := by
-  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
-  have R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi false :=
-    UtDecP.of_live Dp J.sys.sysl.sys P hcap J.sys.sysl.ln J.sys.sysl.vr J.sys.sysl.ly
-  have DK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Z.Cs s := R.drop rfl ⟨(), he⟩
+    UtDropG st (utDA p sb.val) Z H OS Ac N E Rp Bf stack nA s σ m p sb fi := by
   obtain ⟨-, h47, hfi⟩ := R.utv
   have hsb : sb.val < 64 := by omega
   have hH : HeapOK H := R.heap
-  have hRin : RegionIn H p.val (p.val + 2 ^ sb.val) := R.ur.rin R.src R.cap
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have htr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
@@ -272,8 +271,6 @@ theorem utDropC_of
     utD_memA hsb hpfit hsp
   have hbr := utD_bridgeA (H := H) hsb hpfit hsp hRin
   -- the state block is off the untyped
-  have hks : (L.ksb s).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s).val :=
-    (R.stz.2.2 x R.src p sb fi hcx).2
   have ksKeep : ∀ b : U64, (L.ksb s).val ≤ b.val → b.val < (L.ksb s).val + 788736 → specPtr b ∉ utDA p sb.val := by
     intro b h1 h2 hb
     have := (hD b).1 hb
@@ -368,13 +365,13 @@ theorem utDropC_of
     · rw [e]; exact cur.2.1
     · exact othC c hc e
   have idl := utIdleAll_dropA J.idleAll (D := utDA p sb.val) (p := p) (sb := sb)
-    (J.sys.sysl.ly.idleOff x R.src p sb fi hcx) (fun z hz => (hD z).1 hz)
+    hio (fun z hz => (hD z).1 hz)
   have anchor : idleScPtr ∉ utDA p sb.val := by
     intro h
     have e : specPtr (fl4Ptr idleScPtr) = idleScPtr := specPtr_fl4Ptr _
     rw [← e] at h
     have h' := (hD _).1 h
-    rcases J.idleAnchor x R.src p sb fi false hcx with g | g <;> omega
+    rcases J.idleAnchor x R.src p sb fi dev hcx with g | g <;> omega
   have irqSlot := utClos_irqA (p := p) hsb hpfit hsp hfit hoff
   have hTc : Z.T = H.tcbs := J.tcbs.symm
   have hCc : Z.C = H.scs := J.scs.symm
@@ -390,15 +387,8 @@ theorem utDropC_of
     obtain ⟨y, hy, b, hc⟩ := (WP.spec_ok _).1 h0 hne
     exact kPool y hy _ _ hc
   refine
-    { place := ⟨Rq, Nt, ex, x, P, hcx, fun G par h y =>
-        cdt.ensure_no_children.noDesc R.os h R.src hcx hrev he y⟩
-      blk := J.sys.ent.bxi.blk
-      symL := symL
-      dropOK := DK
+    { dropOK := DK
       regionIn := hRin
-      run := Dp.run
-      fiLe := hfi
-      utZero := R.stz.1.2.2.2.1
       heapB := ?heapB
       slotsB := ?slotsB
       vsClos := hVs
@@ -519,11 +509,11 @@ theorem utDropC_of
     intro t ht
     rw [hTc] at ht
     intro _
-    exact utClos_scA DK hbr Dp.bxi t ht
+    exact utClos_scA DK hbr J.sys.ent.bxi t ht
   case act =>
     intro u hu _
     have h := J.j.1.sch.act
-    rw [hu, Dp.act] at h
+    rw [hu, hact] at h
     simp [actOfA] at h
   case ren =>
     intro c _ e
@@ -539,7 +529,7 @@ theorem utDropC_of
   case recvReply =>
     intro t ht _
     rw [hTc] at ht
-    exact utClos_recvA DK hbr Dp.bxi t ht
+    exact utClos_recvA DK hbr J.sys.ent.bxi t ht
   case bound =>
     intro q hq kq h
     rw [hTc] at h
@@ -721,7 +711,7 @@ theorem utDropC_of
       rcases h with h | ⟨y, hy, hk, e⟩
       · intro hd
         have h1 := (hD t).1 hd
-        rcases hkt t h x R.src p sb fi false hcx with g | g <;> omega
+        rcases hkt t h x R.src p sb fi dev hcx with g | g <;> omega
       · rw [← e]; exact nkD y hy hk
     exact dropHA_someA.2 ⟨kt', ht⟩
   case kinds =>
@@ -899,6 +889,35 @@ theorem utDropC_of
         · exact obj13 b (r2.highObjects u hu.1 _ _ _ (by rw [hc])) (kHv u hu.1 _ _ _ hc) et
     refine ⟨hal, r, z, ?_, g1, g2⟩
     exact keepH r _ hr t g1 (by simp only [HKind.bits]; omega) kt'
+
+/-- **`UtDropC` at the retyped childless RAM untyped** (module docstring). -/
+theorem utDropC_of
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
+    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
+    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    (he : cdt.ensure_no_children st s x = ok (.Ok ()))
+    (symL : SymL st H Z.Cs s)
+    (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
+    (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
+    (hn : nA.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) :
+    UtDropC st (utDA p sb.val) Z H OS Ac N E Rp Bf stack nA s σ m p sb fi := by
+  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
+  have R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi false :=
+    UtDecP.of_live Dp J.sys.sysl.sys P hcap J.sys.sysl.ln J.sys.sysl.vr J.sys.sysl.ly
+  have G := utDropG_of J R hcx he (R.drop rfl ⟨(), he⟩) (R.ur.rin R.src R.cap) (R.stz.2.2 x R.src p sb fi hcx).2
+    (J.sys.sysl.ly.idleOff x R.src p sb fi hcx) Dp.act othT othC hn
+  obtain ⟨-, -, hfi⟩ := R.utv
+  exact
+    { toUtDropG := G
+      place := ⟨Rq, Nt, ex, x, P, hcx, fun G par h y =>
+        cdt.ensure_no_children.noDesc R.os h R.src hcx (R.stz.1.2.1 x R.src (by rw [hcx]; rfl)) he y⟩
+      blk := J.sys.ent.bxi.blk
+      symL := symL
+      run := Dp.run
+      fiLe := hfi
+      utZero := R.stz.1.2.2.2.1 }
 
 end
 

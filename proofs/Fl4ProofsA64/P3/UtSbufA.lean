@@ -60,25 +60,22 @@ theorem ut_bufOffsetA (v : Word) (hv : v.toNat % 1024 = 0) (b : Nat) (h10 : 10 �
   omega
 
 set_option maxHeartbeats 1000000 in
-/-- **A retained thread's spec IPC buffer misses a childless untyped** (module docstring). -/
-theorem utSbuf_keptA
+/-- **A retained thread's spec IPC buffer misses a childless untyped**, RAM or device, whose region holds the heap
+objects it meets (module docstring). -/
+theorem utSbufG_keptA {dev : Bool}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
-    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
-    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
-    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    {Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi dev)
+    (hcx : capA st s x = .Untyped p sb fi dev)
+    (hRin : RegionIn H p.val (p.val + 2 ^ sb.val))
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
     (hsal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0) :
     ∀ t ∈ Z.T, specPtr t ∉ utDA p sb.val → ∀ y b sbf, σ.kheap (specPtr t) = some (.tcb y) →
       ipcBufOfA b y = some sbf → UtBufOffA (utDA p sb.val) sbf := by
   intro t ht kt y b sbf hk hb
-  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
-  have R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi false :=
-    UtDecP.of_live Dp J.sys.sysl.sys P hcap J.sys.sysl.ln J.sys.sysl.vr J.sys.sysl.ly
   obtain ⟨-, h47, hfi⟩ := R.utv
   have hsb : sb.val < 64 := by omega
   have hH : HeapOK H := R.heap
-  have hRin : RegionIn H p.val (p.val + 2 ^ sb.val) := R.ur.rin R.src R.cap
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have htr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
@@ -198,6 +195,22 @@ theorem utSbuf_keptA
   have hpos : 0 < 2 ^ bits'.val := Nat.two_pow_pos _
   exact ut_jointA J.objAlloc R.src hcx hfi hD (Or.inr (Or.inr (Or.inr ⟨_, hqH, rfl⟩))) (a := ptr) (b := wa ptr o)
     (le_refl _) (by simp only [HKind.bits]; omega) (by omega) (by simp only [HKind.bits]; omega) kp
+
+/-- **A retained thread's spec IPC buffer misses a childless RAM untyped** (module docstring). -/
+theorem utSbuf_keptA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
+    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
+    (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
+    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    (he : cdt.ensure_no_children st s x = ok (.Ok ()))
+    (hsal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0) :
+    ∀ t ∈ Z.T, specPtr t ∉ utDA p sb.val → ∀ y b sbf, σ.kheap (specPtr t) = some (.tcb y) →
+      ipcBufOfA b y = some sbf → UtBufOffA (utDA p sb.val) sbf := by
+  have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
+  have R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi false :=
+    UtDecP.of_live Dp J.sys.sysl.sys P hcap J.sys.sysl.ln J.sys.sysl.vr J.sys.sysl.ly
+  exact utSbufG_keptA J R hcx (R.ur.rin R.src R.cap) he hsal
 
 end
 
