@@ -106,13 +106,44 @@ section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 
+
+/-- **J7 across an ASID-table-word clear**, the R2 part `Rj` mapped to `Rj'` by the caller. -/
+theorem J7A.ofTabZA {Z : XSetsA} {H : Heap} {OS : Set U64} {Rj Rj' : Set U64 → JSlotA S} {s s' : S}
+    {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {hw' : HwRootA}
+    (h : J7A st Rj Z H OS s σ m) (kb : L.ksb s' = L.ksb s)
+    (ht : ∀ j, L.mem s' (wa (L.ksb s') (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) ∨
+      L.mem s' (wa (L.ksb s') (AtOff j)) = 0#u64)
+    (ht0 : ∀ j, L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) ∨
+      L.mem s' (wa (L.ksb s) (AtOff j)) = 0#u64)
+    (osk : OSKeep st OS s s')
+    (hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
+      L.mem s' (wa q 4088#u64) = L.mem s (wa q 4088#u64))
+    (R' : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → Rj Pt Z H OS s σ m → Rj' Pt { Z with hw := hw' } H OS s' σ' m) :
+    J7A st Rj' { Z with hw := hw' } H OS s' σ' m := by
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := h
+  have capE : ∀ u ∈ OS, capA st s' u = capA st s u := fun u hu => osk.capA hu
+  refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTabZ ht osk pn, ?_, S1aCapCol.ofOSK osk capc,
+    CapInv.keepO vc osk, CapInv.keepO df osk, HiCap511.keep hicap capE hdr, fun q hq => link q ?_,
+    by rw [kb]; exact vcks, R' Pt Ub vr link R⟩
+  · exact ⟨⟨arm.case.slot, arm.case.ts, PoolOff.ofTabZ kb ht arm.case.po,
+      PoolObj.of_tab kb ht0 arm.case.pobj⟩,
+      KsBridge.ofKsb kb arm.kb, arm.nt, UbPoolT.ofTabZ ht arm.pool, arm.vh⟩
+  · unfold SchedPageA at hq ⊢
+    refine hq.imp_right (·.imp_right (·.imp_right (·.imp_right (·.imp_right (·.imp_right (·.imp_right ?_))))))
+    rintro ⟨u, hu, h⟩
+    refine ⟨u, hu, ?_⟩
+    rw [capE u hu] at h
+    exact h
+
 set_option maxHeartbeats 1000000 in
 /-- **The loop record across an ASID-table-word clear** (module docstring). -/
 theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Rj : Set U64 → JSlotA S} {hw' : HwRootA} {s : S} {a a' : A}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {Rj Rj0 : Set U64 → JSlotA S} {hw' : HwRootA} {s : S} {a a' : A}
     {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj) s a σ m)
+    (J0 : J7A st Rj0 Z H OS s σ m)
     (D : DStateA st Z.th OS s σ Z.G) (hPA : ParentAdjA st Z.G.chains Z.G.par s) (hZT : ZombieTcbNoVcpuA st OS s)
     {i : U64} (hi : i.val < 128)
     (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
@@ -126,7 +157,11 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st Rj)
       (L.wr s (atAF (L.ksb s) i) 0#u64) a' σ' m ∧
     ParentAdjA st Z.G.chains Z.G.par (L.wr s (atAF (L.ksb s) i) 0#u64) ∧
-    ZombieTcbNoVcpuA st OS (L.wr s (atAF (L.ksb s) i) 0#u64) ∧ OSKeep st OS s (L.wr s (atAF (L.ksb s) i) 0#u64) := by
+    ZombieTcbNoVcpuA st OS (L.wr s (atAF (L.ksb s) i) 0#u64) ∧ OSKeep st OS s (L.wr s (atAF (L.ksb s) i) 0#u64) ∧
+    (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
+      (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → Rj0 Pt Z H OS s σ m →
+      Rj' Pt { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m) →
+      J7A st Rj' { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m) := by
   have hbf : ¬ BufW Bf (atAF (L.ksb s) i) :=
     vsW_asid_bufA J.j.1.place J.ipcPlace J.sr.ksFit hi
   obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
@@ -191,19 +226,8 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       show (wa q 4088#u64).val % 8 = 0
       rw [e]; omega
     exact L.mem_wr_ne hal hqal (fun h => hne (UScalar.eq_of_val_eq h).symm)
-  have j7 : J7A st Rj { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m := by
-    refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTabZ ht osk pn, ?_, S1aCapCol.ofOSK osk capc,
-      CapInv.keepO vc osk, CapInv.keepO df osk, HiCap511.keep hicap capE hdr, fun q hq => link q ?_,
-      by rw [kb]; exact vcks, R' Pt Ub vr link R⟩
-    · refine ⟨⟨arm.case.slot, arm.case.ts, PoolOff.ofTabZ kb ht arm.case.po,
-        PoolObj.of_tab kb ht0 arm.case.pobj⟩,
-        KsBridge.ofKsb kb arm.kb, arm.nt, UbPoolT.ofTabZ ht arm.pool, arm.vh⟩
-    · unfold SchedPageA at hq ⊢
-      refine hq.imp_right (·.imp_right (·.imp_right (·.imp_right (·.imp_right (·.imp_right (·.imp_right ?_))))))
-      rintro ⟨u, hu, h⟩
-      refine ⟨u, hu, ?_⟩
-      rw [capE u hu] at h
-      exact h
+  have j7 : J7A st Rj { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m :=
+    J7A.ofTabZA J.j7 kb ht ht0 osk hdr R'
   have J' := J.of_vsWrite (hw := hw') (a' := a') (σ' := σ') w1 hP (fun b hb => hb ▸ hbf) HS jx sys sq poolOff
     unm j5 j7
   -- the deletion's related states
@@ -241,7 +265,8 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     have off := (qq.omega _ om.1).2.1 q hH
     rw [L.mem_wr_ne hal (field_aligned (K := 3664#u64) hta (by simp) (by simp)) (by omega)]
     exact old
-  exact ⟨D', J', ParentAdjA.keepOS D.lk osk hPA, hZT', osk⟩
+  exact ⟨D', J', ParentAdjA.keepOS D.lk osk hPA, hZT', osk,
+    fun Rj' R'' => J7A.ofTabZA J0 kb ht ht0 osk hdr R''⟩
 
 
 end

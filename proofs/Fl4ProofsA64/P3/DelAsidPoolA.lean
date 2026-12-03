@@ -473,7 +473,8 @@ theorem delete_asid_pool_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : Ar
     vspace.delete_asid_pool st ar s a base pool ⦃ r => ∃ σ' hw,
       ((), σ') ∈ (Fl4SpecA64.deleteAsidPool (Z := Unit) (asidOfA base) (specPtr pool) σ).1 ∧
       JAtZAX (L := L) AR { Z with hw := hw } r.1 r.2 σ' m ∧
-      ((r.1 = s ∧ σ' = σ) ∨ ∃ i : U64, i.val < 128 ∧ pool ∈ Z.Pp ∧ r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
+      ((r.1 = s ∧ σ' = σ) ∨ ∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧ pool ∈ Z.Pp ∧
+        r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
         VmA (dropPoolA σ (BitVec.ofNat 7 i.val)) σ') ⦄ := by
   obtain ⟨i, ei, vi⟩ := shrA base 9#u64 512 (by decide) rfl
   have hlt : i.val < 128 := by omega
@@ -516,7 +517,8 @@ theorem delete_asid_pool_jA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (K : Ar
   rintro r ⟨hs, hw', har⟩
   obtain ⟨σ', hmem, hvm⟩ := deleteAsidPool_hitA hlow hspT hk hcur
   rw [hhi] at hvm
-  refine ⟨σ', hw', hmem, ?_, Or.inr ⟨i, hlt, hP, hs, hvm⟩⟩
+  have hbi : base.val = i.val * 512 := by omega
+  refine ⟨σ', hw', hmem, ?_, Or.inr ⟨i, hlt, hbi, hP, hs, hvm⟩⟩
   rw [hs]
   exact (J.of_vmA hvm).of_hwA har
 
