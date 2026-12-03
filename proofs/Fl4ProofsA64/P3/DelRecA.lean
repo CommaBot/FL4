@@ -26,6 +26,7 @@ import Fl4ProofsA64.P3.CnodeDelWA
 import Fl4ProofsA64.P3.CnodeRevokeA
 import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.DelCtOffA
+import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.VsMapJA
 
 open Aeneas Aeneas.Std Result
@@ -67,6 +68,69 @@ theorem bufHold_sameA {H : Heap} {OS : Set U64} {s r : S} (h : Fl4ProofsA64.P1.W
     (k : ∀ y ∈ OS, Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y) :
     Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS r := fun y hy hb => by rw [k y hy]; exact h y hy hb
 
+/-- **The record's slot-cap fields across the loop** (record edit #5, `fhOK` and `ptCapIn`): every TCB's fault-handler
+slot holds `Null` or an endpoint cap, and every mapped page-table cap names a page table of the ghost. `fhSlot` is
+static. -/
+structure DelCapFxA (Z : XSetsA) (H : Heap) (s : S) : Prop where
+  fhSlot : ∀ t ∈ Z.T, IsSlotA Z.th (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)
+  fhOK : ∀ t ∈ Z.T, NullOrEp H (Fl4ProofsA64.P1.W7.R.ST.capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  ptCapIn : PtCapInA Z (L.mem s)
+
+/-- A slot whose cap is neither `Null` nor an endpoint is no fault-handler slot. -/
+theorem DelCapFxA.ne_fhA {Z : XSetsA} {H : Heap} {s : S} (h : DelCapFxA st Z H s) {y : U64}
+    (c : ¬ NullOrEp H (Fl4ProofsA64.P1.W7.R.ST.capA st s y)) :
+    ∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
+  fun t ht e => c (e ▸ h.fhOK t ht)
+
+/-- The base of an object of `th` is no TCB's fault-handler slot. -/
+theorem base_ne_fhA {th : TypedHeapA} {kb p t : U64} {k : ObjKindA} (P : PlaceA th kb) (ht : th t = some .tcb)
+    (hp : th p = some k) : p ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER := by
+  intro e
+  have hf := P.fit t _ ht
+  have hsz : ObjKindA.tcb.size = 4096 := by first | rfl | decide | simp [ObjKindA.size]
+  rw [hsz] at hf
+  have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+  have hv : (slotIdx t layout.tcb.SLOT_FAULT_HANDLER).val = t.val + 96 := by
+    rw [slotIdx_valm t _ (by rw [e3]; omega), e3]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hpv : p.val = t.val + 96 := by rw [e]; exact hv
+  have ne : p ≠ t := fun q => by rw [q] at hpv; omega
+  rcases P.apart p t _ _ hp ht ne with a | a
+  · omega
+  · rw [hsz] at a; omega
+
+/-- `DelCapFxA` across a step in which a typed slot's cap is kept, nulled, or (off the fault-handler slots) replaced by
+a cap some typed slot held or by no mapped page-table cap. -/
+theorem DelCapFxA.stepA {Z : XSetsA} {H : Heap} {s r : S} (h : DelCapFxA st Z H s)
+    (e : ∀ y, IsSlotA Z.th y →
+      Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y ∨
+      Fl4ProofsA64.P1.W7.R.ST.capA st r y = .Null ∨
+      ((∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER) ∧
+        ((∃ z, IsSlotA Z.th z ∧
+            Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s z) ∨
+          ∀ ptr asid va, Fl4ProofsA64.P1.W7.R.ST.capA st r y ≠ .PageTable ptr true asid va))) :
+    DelCapFxA st Z H r where
+  fhSlot := h.fhSlot
+  fhOK := fun t ht => by
+    rcases e _ (h.fhSlot t ht) with k | k | ⟨k, -⟩
+    · rw [k]; exact h.fhOK t ht
+    · rw [k]; exact Or.inl rfl
+    · exact absurd rfl (k t ht)
+  ptCapIn := fun y hy ptr asid va c => by
+    rw [capAtA_eq] at c
+    rcases e y hy with k | k | ⟨-, ⟨z, hz, k⟩ | k⟩
+    · exact h.ptCapIn y hy ptr asid va (by rw [capAtA_eq, ← k]; exact c)
+    · rw [k] at c; cases c
+    · exact h.ptCapIn z hz ptr asid va (by rw [capAtA_eq, ← k]; exact c)
+    · exact absurd c (k ptr asid va)
+
+/-- `DelCapFxA` across a step that keeps every `OS` slot's cap. -/
+theorem DelCapFxA.keepA {Z : XSetsA} {H : Heap} {OS : Set U64} {s r : S} (h : DelCapFxA st Z H s)
+    (sub : ∀ y, IsSlotA Z.th y → y ∈ OS)
+    (k : ∀ y ∈ OS, Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y) :
+    DelCapFxA st Z H r :=
+  h.stepA st fun y hy => Or.inl (k y (sub y hy))
+
 /-- **The deletion loop's record** (module docstring). -/
 def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
@@ -75,7 +139,8 @@ def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Se
     JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
       s a σ m) ∧
   ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧
-  Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s ∧ Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s) OS s
+  Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s ∧ Fl4ProofsA64.P1.W7.R.ST.CtOff st (L.ksb s) OS s ∧
+  DelCapFxA st Z H s
 
 /-- **The loop invariant at the relation, queues and hardware root free** (module docstring). -/
 def DelJWQA (s0 : S) (X : DelWA S A) : DelWA S A := fun s a σ G => SameCoreA st s0 s ∧ X s a σ G

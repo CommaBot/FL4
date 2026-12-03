@@ -73,7 +73,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
   obtain ⟨-, -, ⟨h16, hum, hm0, hept⟩, -⟩ := hwf
   have eac : ac = .archObjectCap (absFrameE ept (specPtr ptr) (vmRightsOfA rt) (frameSizeOfA sz) dev
       (mapDataA mp asid va)) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have rd : ∀ (s' : S) (a' : A) (σ' : State Unit), capA st s' (cslotAddrA sl) = .Frame ptr sz rt dev mp ept asid va →
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e =>
@@ -105,8 +105,8 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
         have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (by intros; exact VsZ.refl s) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, false, ept, asid, va⟩ hc f e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
-    exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩,
-      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩
+    exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩,
+      fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
   have h0 : asid ≠ 0#u64 := hm0 rfl
   have kb : L.ksb s = L.ksb s0 := hcore.1
   have hT' : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s) := by rw [kb]; exact hT
@@ -150,7 +150,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
     rcases hform with ⟨e, eσ⟩ | ⟨p, i, hi, hp, e⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
       subst eσ
-      exact ⟨D, fun _ _ => rfl, ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩, J.j7.preMapA⟩
+      exact ⟨D, fun _ _ => rfl, ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩, J.j7.preMapA⟩
     · dsimp only at e jx
       subst e
       have hp' : SchedPageA st { Z with G := G, Q := Q, R := R, hw := hw } OS s p := hp.schedA
@@ -192,7 +192,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
       exact ⟨D', fun y hy => osk.capA hy,
         ⟨⟨(L.ksb_wr _ _ _).trans hcore.1, (L.cpu_wr _ _ _).trans hcore.2⟩, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, hPA',
           hZT', bufHold_sameA st hBH (fun y hy => osk.capA hy),
-          ctOff_sameA st hCT (L.ksb_wr _ _ _) (fun y hy => osk.capA hy)⟩, J7f⟩
+          ctOff_sameA st hCT (L.ksb_wr _ _ _) (fun y hy => osk.capA hy), hFx.keepA st D.sub (fun y hy => osk.capA hy)⟩, J7f⟩
   obtain ⟨D', caps, hW', J7f⟩ := done
   have hc' : capA st s1 (cslotAddrA sl) = .Frame ptr sz rt dev true ept asid va := (caps _ hOSx).trans hc
   exact ⟨rfl, trivial, trivial, σ', G, ⟨d, hd, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),

@@ -39,7 +39,7 @@ theorem finHookScA {ipa : U64} (s0 : S)
     exact ⟨_, _, rfl⟩
   have hf := hf trivial
   have eac : ac = absCapA (.SchedContext p b) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := hW
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some (.sc b.val) := (J.capTy _ hOSx).2.2.2.1 p b hc
   have hni := J.ciSc _ hOSx p b hc
@@ -82,7 +82,7 @@ theorem finHookScA {ipa : U64} (s0 : S)
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hf, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-        J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩
+        J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
     · exact fun _ => ⟨rr.2.1, m, rr.2.2⟩
   · -- final
     refine WP.spec_mono (J.scFin_recA (b := b) hp hni hA hCs h1 hmax htu) ?_
@@ -111,7 +111,7 @@ theorem finHookScA {ipa : U64} (s0 : S)
       ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac', Bf, stack', m, J'.mapJ7A fun _ _ => trivial⟩,
         ParentAdjA.keepOS D.lk k hPA,
         ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun t ht => vc t (J.tcbs ▸ ht)) hZT,
-        bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps⟩
+        bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
     refine ⟨rfl, trivial, trivial, σ', G, ⟨true, hf, hmem⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
       ⟨fun h => absurd (Or.inl rfl) h, fun _ => W'⟩, fun _ => ⟨rr.2.1, m, rr.2.2⟩, fun _ _ _ h => by cases h⟩
 

@@ -99,7 +99,7 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     SwapHypA st H.tcbs Z.th OS
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa)))) := by
   intro s s' a σ σ' G sl p zt k hW h1 D D' w HS hm hA hz hne hcap M
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT, hFx⟩ := hW
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
   have hzok := D.zw _ (hA.isSlot D.place) p zt k hz
   have hAp : AbsSlotA Z.th (homeSlA p zt) := hzok.absSlot
@@ -223,7 +223,28 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       · exact ⟨p, hp, e⟩
       · exact ⟨_, hx, e⟩
       · exact ⟨u, hu, e⟩),
-    bufHold_swapA hBH hxB hpB hcap, ctOff_swapA hCT w.1 hx hp hcap⟩
+    bufHold_swapA hBH hxB hpB hcap, ctOff_swapA hCT w.1 hx hp hcap, by
+      have sx := hA.isSlot D.place
+      have sp : IsSlotA Z.th p := hpa ▸ hAp.isSlot D.place
+      have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
+        hFx.ne_fhA st (by
+          rw [hz]
+          rintro (e | ⟨_, _, _, _, _, _, e, -⟩) <;> cases e)
+      have np : ∀ t ∈ Z.T, p ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER := fun t ht => by
+        rcases hzok with ⟨-, hq, -⟩ | ⟨-, hq, -⟩
+        · exact base_ne_fhA D.place (hT t ht) hq
+        · exact base_ne_fhA D.place (hT t ht) hq
+      refine hFx.stepA st fun y hy => ?_
+      have e := hcap y (D.sub y hy)
+      by_cases e1 : y = cslotAddrA sl
+      · rw [if_pos e1] at e
+        exact Or.inr (Or.inr ⟨e1 ▸ nx, Or.inl ⟨p, sp, e⟩⟩)
+      · rw [if_neg e1] at e
+        by_cases e2 : y = p
+        · rw [if_pos e2] at e
+          exact Or.inr (Or.inr ⟨e2 ▸ np, Or.inl ⟨_, sx, e⟩⟩)
+        · rw [if_neg e2] at e
+          exact Or.inl e⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **A zombie written over the slot keeps the loop invariant.** -/
@@ -232,7 +253,7 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st (J7R2A st ar ipa))))
       (DelRzA st) := by
   intro s s' a σ σ' G sl p zt k hW hRz hzz hnz D D' w HS hset hA hn hc hcap M
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT, hFx⟩ := hW
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
   have hxs := hA.isSlot D.place
   have kb : L.ksb s = L.ksb s0 := hcore.1
@@ -421,7 +442,17 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, j5'.1.1.parentAdj, zv,
     bufHold_zombieA hBH hxB hcap,
-    ctOff_zombieA hCT w.1 D.place hx hc zok cv same hnz ptr hcap⟩
+    ctOff_zombieA hCT w.1 D.place hx hc zok cv same hnz ptr hcap, by
+      have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
+        hFx.ne_fhA st (by
+          rintro (e | ⟨_, _, _, _, _, _, e, -⟩) <;>
+            rcases cont with ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;> (rw [e] at h; cases h))
+      refine hFx.stepA st fun y hy => ?_
+      by_cases e1 : y = cslotAddrA sl
+      · refine Or.inr (Or.inr ⟨e1 ▸ nx, Or.inr fun ptr asid va h => ?_⟩)
+        rw [e1, hc] at h
+        cases h
+      · exact Or.inl (hcap y (D.sub y hy) e1)⟩
 
 /-! ## The emptying -/
 
@@ -567,7 +598,7 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)))
       (DelRdXA st ar Z H OS ipa (RvVcA st OS Rv)) := by
   intro s s' a σ σ' G sl hW hRd D D' w HS hm hA hn h0 hcap M
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT⟩ := hW
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, -, hZT, hBH, hCT, hFx⟩ := hW
   obtain ⟨⟨hRdA, hTh⟩, m', j7x⟩ := hRd
   have dead := emptyDead_delA J hRdA hTh D hZT hA w HS hcap
   have hx : cslotAddrA sl ∈ OS := D.mem_slot hA
@@ -649,7 +680,11 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
     j5'
     (j7'.mapR fun _ _ => trivial)
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, m, { J' with j7 := j7' }⟩, j5'.1.1.parentAdj,
-    zombieNoVcpu_keepA hZT J.zombieTcb twH src, bufHold_emptyA hBH h0 hcap, ctOff_emptyA hCT w.1 h0 hcap⟩
+    zombieNoVcpu_keepA hZT J.zombieTcb twH src, bufHold_emptyA hBH h0 hcap, ctOff_emptyA hCT w.1 h0 hcap,
+    hFx.stepA st fun y hy => by
+      by_cases e1 : y = cslotAddrA sl
+      · exact Or.inr (Or.inl (by rw [e1]; exact h0))
+      · exact Or.inl (hcap y (D.sub y hy) e1)⟩
 
 end
 

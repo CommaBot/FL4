@@ -48,7 +48,7 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by
   have eac : ac = absCapA (.Reply p g) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := W
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .reply := (J.capTy _ hOSx).2.2.1 p g hc
   have hp : p ∈ Rp := J.ipcHeapCov.reply p hH
@@ -96,7 +96,7 @@ theorem finHookReplyA_noopA {ipa : U64} (s0 : S)
   refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hf, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
     fun _ _ _ h => by cases h⟩
   · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-      J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩
+      J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
   · exact fun _ => ⟨rd, m, j7x⟩
 
 end

@@ -53,7 +53,8 @@ theorem DelXA.stepPpA {s s' : S} {a' : A} {σ σ' : State Unit} {G : MdbGhostA} 
     (J' : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
       J5 J7 s' a' σ' m)
     (D : DStateA st Z.th OS s σ G) (osk : OSKeep st OS s s') (kb : L.ksb s' = L.ksb s)
-    (hPA : ParentAdjA st G.chains G.par s) (hBH : BufHold st H OS s) (hCt : CtOff st (L.ksb s) OS s) :
+    (hPA : ParentAdjA st G.chains G.par s) (hBH : BufHold st H OS s) (hCt : CtOff st (L.ksb s) OS s)
+    (hFx : DelCapFxA st Z H s) :
     DStateA st Z.th OS s' σ' G ∧ DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n J5 J7 s' a' σ' G := by
   have capE : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => osk.capA hy
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s' y = .Null := fun y hy hn => (capE y hy).trans (D.nul y hy hn)
@@ -70,7 +71,8 @@ theorem DelXA.stepPpA {s s' : S} {a' : A} {σ σ' : State Unit} {G : MdbGhostA} 
     DStateA.ofTA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) J'.toJEntTA (D.mdbS.keep osk)
       (ZombiesFinal.recap D.zf fun y hy => Or.inl (capE y hy)) (D.tree.keepO osk) D.sub hnul site
   exact ⟨D', ⟨Q, R, hw, Ac, Bf, stack, m, J'⟩, ParentAdjA.keepOS D.lk osk hPA, J'.zombieNoVcpu,
-    bufHold_sameA st hBH capE, ctOff_sameA st hCt kb capE⟩
+    bufHold_sameA st hBH capE, ctOff_sameA st hCt kb capE,
+    hFx.keepA st D.sub capE⟩
 
 /-- **No reachable VSpace word is a preemption-point word** (`WORK_UNITS`, the current core's `CUR_TIME` and
 `CONSUMED`): `VrOK` puts the word in an `other` heap object off the kernel globals, and the node words lie in the
@@ -128,7 +130,7 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     (fun s a σ => DStateA st Z.th OS s σ G ∧
       (DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) J7) s a σ G ∧
         DelPpTimeA Clock a σ)) hnd ?_ ?_ ?_ ?_ ?_ s a σ ⟨D, W⟩) ?_
-  · rintro s a σ v s1 ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt⟩, T⟩ h
+  · rintro s a σ v s1 ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, T⟩ h
     have e1 : s1 = L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v := by
       have g := eq_of_spec_fd (obj.ks_set.spec (st := st) s layout.ks.WORK_UNITS v)
       exact okinj (h.symm.trans g)
@@ -138,19 +140,19 @@ theorem delPp_hookA [J7PpA st J7] [J7PpKA st J7] (ar : machine.Arch A) (hnd : nu
     rw [← e1] at J1 osk
     have kb : L.ksb s1 = L.ksb s := by rw [e1]; exact L.ksb_wr _ _ _
     have cpu : L.cpu s1 = L.cpu s := by rw [e1]; exact L.cpu_wr _ _ _
-    obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt
+    obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt hFx
     exact ⟨⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, T⟩, fun y hy => osk.capA hy⟩
-  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt⟩, V, Cl⟩
+  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
     have har : AR a hw := J.j.1.ar
     refine WP.spec_mono (J.timestampA (fun b hb => ⟨J.vsOk.al b hb, J.vsr_offPPWA J.vsOk hb⟩) P Cl hnd V (hC σ V) (hNow σ) (hAr s a hw har)) ?_
     rintro ⟨s', a'⟩ ⟨σ1, h1, J1, k, V1, Cl1, osk, kb, cpu⟩
-    obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt
+    obtain ⟨D1, X1⟩ := DelXA.stepPpA J1 D osk kb hPA hBH hCt hFx
     exact ⟨σ1, h1, ⟨D1, ⟨⟨kb.trans sc.1, cpu.trans sc.2⟩, X1⟩, V1, Cl1⟩, k⟩
-  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt⟩, V, Cl⟩
+  · rintro s a σ ⟨D, ⟨sc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, V, Cl⟩
     have har : AR a hw := J.j.1.ar
     refine WP.spec_mono (hirq a σ hw har Cl) ?_
     rintro r ⟨o, ms, h1, h2, h3, h4, h5, h6⟩
-    obtain ⟨D1, X1⟩ := DelXA.stepPpA (J.machineA h3 h6) D (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) rfl hPA hBH hCt
+    obtain ⟨D1, X1⟩ := DelXA.stepPpA (J.machineA h3 h6) D (fun _ _ => ⟨rfl, rfl, rfl, rfl⟩) rfl hPA hBH hCt hFx
     refine ⟨o, _, h1, h2, D1, ⟨sc, X1⟩, ?_, h5⟩
     show σ.curTime ≤ ms.lastMachineTime
     rw [h4]

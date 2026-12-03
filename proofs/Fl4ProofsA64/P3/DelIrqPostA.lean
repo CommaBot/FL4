@@ -130,7 +130,7 @@ theorem postDelHookA [J7PpA st J7] [J7PpKA st J7] (Da : DelArchA st ar AR Clock)
   have hirq : ∃ irq, cl = .IrqHandler irq := by
     cases cl <;> first | exact ⟨_, rfl⟩ | exact absurd rfl hnn | (simp only [CleanCapA] at hcl)
   obtain ⟨irq, rfl⟩ := hirq
-  obtain ⟨⟨hkc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt⟩, hT⟩ := W
+  obtain ⟨⟨hkc, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, -, hBH, hCt, hFx⟩, hT⟩ := W
   have hi : irq.val < 5376 := hwf
   have hno' := hno irq rfl
   have hirqJ : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
@@ -149,7 +149,7 @@ theorem postDelHookA [J7PpA st J7] [J7PpKA st J7] (Da : DelArchA st ar AR Clock)
   have w : WritesIn st s r.1 (fun b => b = irqWordA (L.ksb s) irq) := by
     rw [hr1]; exact writesIn_wr (hal' irq hi)
   obtain ⟨J', osk⟩ := J.irqWriteA hi w hno' (U' := irqInactiveStA σ irq) (ms := irqMaskedMsA σ.machineState irq) rfl hIrq2 hA2
-  have D' := DelXA.stepPpA J' D osk w.1 hPA hBH hCt
+  have D' := DelXA.stepPpA J' D osk w.1 hPA hBH hCt hFx
   exact ⟨fun y hy => osk.capA hy, _, setIrqInactive_specA σ irq, D'.1,
     ⟨⟨hkc.writes w, D'.2⟩, hT.1, hC2⟩⟩
 

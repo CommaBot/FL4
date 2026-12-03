@@ -50,7 +50,7 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
         (RmOKA r.1.1 (cslotAddrA sl) → DelRdXA st ar Z H OS ipa Rv r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ∧
         (∀ q zt k, r.1.1 = .Zombie q zt k → DelRzA st r.2.1 r.2.2 σ' G' (cslotAddrA sl)) ⦄ := by
   have eac : ac = absCapA (.Endpoint p b0 b1 b2 b3 b4) := hac.symm
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := W
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
   have hOSx : cslotAddrA sl ∈ OS := D.mem_slot hsl
   have hH : H p = some .ep := (J.capTy _ hOSx).1 p b0 b1 b2 b3 b4 hc
   have unread : ¬ S1aR2Reads (capability.Cap.Endpoint p b0 b1 b2 b3 b4) := fun h => h
@@ -80,7 +80,7 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
     refine ⟨rfl, trivial, trivial, σ, G, ⟨false, hf, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_, ?_,
       fun _ _ _ h => by cases h⟩
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-        J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩
+        J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩
     · exact fun _ => ⟨rr.2.1, m, rr.2.2⟩
   · -- final
     refine WP.spec_mono (J.epFin_recA (b0 := b0) (b1 := b1) (b2 := b2) (b3 := b3) (b4 := b4) hH hCs hmb hmax htu
@@ -103,7 +103,7 @@ theorem finHookEpA_atA {ipa : U64} (s0 : S)
       ⟨⟨kb.trans hcore.1, cpu.trans hcore.2⟩, ⟨Q', R', hw, Ac, Bf, stack, m, J'.mapJ7A fun _ _ => trivial⟩,
         ParentAdjA.keepOS D.lk k hPA,
         ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun t ht => vc t (J.tcbs ▸ ht)) hZT,
-        bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps⟩
+        bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
     refine ⟨rfl, trivial, trivial, σ3, G, ⟨true, hf, hmem⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
       ⟨fun h => absurd (Or.inl rfl) h, fun _ => W'⟩, fun _ => ⟨rr.2.1, m, rr.2.2⟩, fun _ _ _ h => by cases h⟩
 

@@ -80,7 +80,7 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
         capA st r.1 x = .Null ∧ (∀ y ∈ OS, y ≠ x → capA st r.1 y = capA st s y) ∧
         (capA st s x = .Null ∨ ∃ p b0 b1 b2, capA st s x = .Notification p b0 b1 b2) ⦄ := by
   have W0 := W
-  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := W
+  obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := W
   have irqRel : IrqRelA (L.mem s) (L.ksb s) σ := J.j.1.irq
   have place : PlaceA Z.th (L.ksb s) := J.j.1.place
   obtain ⟨hA, he, hslot⟩ := irqSlot_relatedA (st := st) irqRel place hi
@@ -145,16 +145,16 @@ theorem deletingIrqHandler_recA {ipa : U64} (s0 : S)
       refine ⟨σ3, ntfn_fastA m1 m2 m3, rfl, D', k, ⟨kb.trans hcore.1, cpu.trans hcore.2⟩,
         ⟨Q', R', hw, Ac, Bf, stack, m, J'⟩, ParentAdjA.keepOS D.lk k hPA,
         ZombieTcbNoVcpuA.keepA caps J.zombieTcb (fun t ht => vc t (J.tcbs ▸ ht)) hZT,
-        bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps⟩
+        bufHold_sameA st hBH caps, ctOff_sameA st hCT kb caps, hFx.keepA st D.sub caps⟩
   have empty : ∀ s1 a1 σ1, M s1 a1 σ1 → cdt.empty_slot st ar s1 a1 (cslotAddrA sl) .Null ⦃ r =>
       ∃ σ2, ((), σ2) ∈ (emptySlot (Z := Unit) sl .nullCap σ1).1 ∧ Rr r.1 r.2 σ2 ⦄ := by
     rintro s1 a1 σ1 ⟨ha1, D1, k, W1⟩
     subst a1
     have c1 : capA st s1 (cslotAddrA sl) = .Notification p b0 b1 b2 := (k.capA hxO).trans hc
     have cn1 : capA st s1 (cslotAddrA sl) ≠ .Null := by rw [c1]; simp
-    obtain ⟨hcore1, ⟨Q1, R1, hw1, Ac1, Bf1, stack1, m1, J1⟩, hPA1, hZT1, hBH1, hCT1⟩ := W1
+    obtain ⟨hcore1, ⟨Q1, R1, hw1, Ac1, Bf1, stack1, m1, J1⟩, hPA1, hZT1, hBH1, hCT1, hFx1⟩ := W1
     have Wx1 : DelJWQA st s0 (DelXA st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n (J5A st) (J7LA st J7R2tA)) s1 a σ1 G :=
-      ⟨hcore1, ⟨Q1, R1, hw1, Ac1, Bf1, stack1, m1, J1.mapJ7A fun _ _ => trivial⟩, hPA1, hZT1, hBH1, hCT1⟩
+      ⟨hcore1, ⟨Q1, R1, hw1, Ac1, Bf1, stack1, m1, J1.mapJ7A fun _ _ => trivial⟩, hPA1, hZT1, hBH1, hCT1, hFx1⟩
     have Rd1 : DelRdXA st ar Z H OS ipa (RvVcA st OS Rv) s1 a σ1 G (cslotAddrA sl) :=
       ⟨⟨delRdA_other (fun r g h => by rw [c1] at h; cases h) (fun r g h => by rw [c1] at h; cases h)
           (fun v h => by rw [c1] at h; cases h), rdThA_of_ne fun t h => by rw [c1] at h; cases h⟩,
@@ -202,9 +202,9 @@ theorem finHookIrqA {ipa : U64} (s0 : S)
         (RmOKA .Null (cslotAddrA sl) →
           DelRdXA st ar Z H OS ipa (RvVcA st OS Rv) s' a' σ' G' (cslotAddrA sl)) := by
     intro s' a' σ' G' cl D' e W'
-    obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT⟩ := W'
+    obtain ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT, hBH, hCT, hFx⟩ := W'
     refine ⟨⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
-      J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT⟩⟩, fun _ => ?_⟩
+      J.mapJ7A fun _ _ => trivial⟩, hPA, hZT, hBH, hCT, hFx⟩⟩, fun _ => ?_⟩
     exact ⟨⟨delRdA_other (fun r g h => by rw [e] at h; cases h) (fun r g h => by rw [e] at h; cases h)
         (fun v h => by rw [e] at h; cases h), rdThA_of_ne fun t h => by rw [e] at h; cases h⟩,
       m, J.j7.pinUnreadA (by rw [e]; exact unread)⟩
