@@ -164,4 +164,64 @@ theorem wait_for_sender.lvw {s : S} (t e reply : U64) (h : BK s) (hc : CanBlock 
     try simp only [Aeneas.Std.bind_ok]
     exact tail s4 h4 (w4 reply) (g1.mono (by refine ⟨?_, ?_, ?_, ?_⟩ <;> intro a k hk <;> simp_all [WfX, LvX.u, LvX.tc, LvX.rp, LvX.none])) f1 k1
 
+set_option maxHeartbeats 16000000 in
+/-- **The blocking receive's wait is a `DME {e, reply}` step** (module docstring). -/
+theorem wait_for_sender.dmE {s : S} (t e reply : U64) (h : BK s) (h0 : H 0#u64 = none) (Y : SymL st H Cs s)
+    (VR : ValidReplies st H s) (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
+    (hH : H e = some .ep) (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 2#u64)
+    (hr : reply ≠ 0#u64 → reply ∈ H.replies ∧ (L.mem s (rTcbA reply) = 0#u64 ∨ L.mem s (rTcbA reply) = t)) :
+    endpoint.wait_for_sender st s t e true reply ⦃ s' =>
+      (BK s') ∧ DME st H Cs (fun q => q = e ∨ q = reply) s s' ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have ht := hc.mem
+  have hz : DbgTz st H.tcbs Cs s := ⟨hX.2.2.tm.dn, hX.2.2.tm.dp, hX.2.2.tm.dh⟩
+  have hI : L.idleW s ∈ H.tcbs := q.idleT
+  refine WP.spec_mono (WP.spec_and (endpoint.wait_for_sender.inv s t e true reply Q R q hB hX hS hSg ht (fun _ => hc)
+    hH hst0 hr) (wait_for_sender.lvw t e reply h hc hH fun h0 => (hr h0).1)) ?_
+  rintro s' ⟨⟨q', hB', hX', hS', hSg'⟩, g, f, kE⟩
+  have Xt : ∀ y k, (WfX t reply).t y k → y = t ∧ k = 3328 := fun y k hk => by
+    simpa [WfX, LvX.u, LvX.tc, LvX.rp, LvX.none] using hk
+  have Xr : ∀ r k, (WfX t reply).r r k → r = reply ∧ k = 0 := fun r k hk => by
+    simpa [WfX, LvX.u, LvX.tc, LvX.rp, LvX.none] using hk
+  have Xc : ∀ c k, ¬ (WfX t reply).c c k := fun c k hk => by simp [WfX, LvX.u, LvX.tc, LvX.rp, LvX.none] at hk
+  have Xn : ∀ c k, ¬ (WfX t reply).n c k := fun c k hk => by simp [WfX, LvX.u, LvX.tc, LvX.rp, LvX.none] at hk
+  have Y' : SymL st H Cs s' := ⟨Y.dbg.lv hz g fun y k hk => by
+      obtain ⟨-, rfl⟩ := Xt y k hk; exact ⟨by omega, by omega, by omega⟩,
+    Y.yld.lv hX.2.2.yt g (fun y k hk => by obtain ⟨-, rfl⟩ := Xt y k hk; omega)
+      (fun c k hk => (Xc c k hk).elim)⟩
+  have bk : BorK st H.tcbs s s' := BorK.of_eq t hc.nrp fun z hz hzt => by
+    rw [stA_eq]; exact g.t z hz 3328#u64 (by unfold LvO; simp) fun hk => hzt (Xt _ _ hk).1
+  have VR' : ValidReplies st H s' := VR.tr (RKeep.same hX.2.1.toReplyInv0
+    (fun c hc' => g.c c hc' _ (by unfold LvSO; simp [layout.sc.REPLY]) (Xc _ _))
+    (fun r hr' => g.r r hr' _ (by unfold LvRO; simp [layout.reply.NEXT]) fun hk => by
+      have := (Xr _ _ hk).2; simp [layout.reply.NEXT] at this)
+    (fun r hr' => g.r r hr' _ (by unfold LvRO; simp [layout.reply.PREV]) fun hk => by
+      have := (Xr _ _ hk).2; simp [layout.reply.PREV] at this)
+    fun r hr' _ hb => by
+      by_cases hre : r = reply
+      · subst hre
+        exfalso
+        have hn0 : r ≠ 0#u64 := ne0_of_heap h0 hr'
+        rcases (hr hn0).2 with e0 | et
+        · exact hb.tcb e0
+        · have := hb.blk; rw [et] at this; exact hc.nrp this
+      · exact hb.keep hX.2.1.toReplyInv0 hr' (g.r r hr' _ (by unfold LvRO; simp [layout.reply.TCB])
+          fun hk => hre (Xr _ _ hk).1) bk)
+  have Kk : LvK st H.tcbs Cs H.replies H.scs H.ntfns (fun q => q = e ∨ q = reply ∨ q = t) s s' :=
+    LvK.ofLv g (fun y k hk => Or.inr (Or.inr (Xt y k hk).1)) (fun c k hk => (Xc c k hk).elim)
+      (fun n k hk => (Xn n k hk).elim) (fun r hk => Or.inr (Or.inl (Xr r 0 hk).1))
+  have lvE := LvM.ofNzX (NzX.ofLvK Kk
+    (fun e' he' hE hs => by
+      unfold LawfulStore.epState at hs ⊢
+      rwa [kE e' (Or.inl he') fun h' => hE (Or.inl h')] at hs)
+    (fun n hn hE hs => by
+      unfold LawfulStore.epState at hs ⊢
+      rwa [kE n (Or.inr hn) fun h' => hE (Or.inl h')] at hs)) Y Y' hz h0
+  refine ⟨⟨⟨Q, R, q'⟩, hB', hX', hS', hSg'⟩, f, fun z hz hl => ?_, g.idle, ?_, VR', Y'⟩
+  · by_cases hzt : z = t
+    · subst hzt; exact LiveQ.tcb ht (Or.inl hrun)
+    · exact lvE z (by rintro (h' | h' | h'); exact hz (Or.inl h'); exact hz (Or.inr h'); exact hzt h') hl
+  · rw [g.idle]
+    exact g.t _ hI 3464#u64 (by unfold LvO; simp) fun hk => by have := (Xt _ _ hk).2; simp at this
+
 end Fl4ProofsA64.P1.W7.R.ST
