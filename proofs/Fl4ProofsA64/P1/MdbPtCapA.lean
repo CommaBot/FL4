@@ -162,7 +162,9 @@ structure CapSrcClosed (Q : capability.Cap → Prop) : Prop where
   irq : ∀ i, Q (.IrqHandler i)
   der : ∀ {d c : capability.Cap}, (AlikeA d c ∨ d = .Null) → FE d c → Q c → Q d
   sub : ∀ {p p' : U64} {sz : capability.FrameSize} {r r' : U64} {dv m e : Bool} {a v : U64} (k : Nat),
-    Q (.Frame p sz r dv m e a v) → p'.val = p.val + k * 4096 → Q (.Frame p' .Small r' dv false false 0#u64 0#u64)
+    Q (.Frame p sz r dv m e a v) → p'.val = p.val + k * 4096 →
+    (∀ bits, capability.FrameSize.bits sz = ok bits → k * 4096 + 4096 ≤ 2 ^ bits.val) →
+    Q (.Frame p' .Small r' dv false false 0#u64 0#u64)
   remap : ∀ {d c : capability.Cap}, CapMeta d c → Q c → Q d
 
 /-- **A cap every closed class holding of the `OS` caps at `s0` holds of** (the carry's cap predicate). -/
@@ -220,7 +222,7 @@ theorem PtCapP.closed (Pt : Set U64) : CapSrcClosed (PtCapP Pt) where
   ut := PtCapP.ut Pt
   irq := fun _ _ _ _ _ h => by cases h
   der := fun ha hf h => PtCapP.al ha hf h
-  sub := fun _ _ _ _ _ _ _ h => by cases h
+  sub := fun _ _ _ _ _ _ _ _ h => by cases h
   remap := by
     intro d c hm h p m a v e
     subst e
