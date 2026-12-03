@@ -9,11 +9,7 @@ FL4 rewrites the cap with free index 0 and nothing else; the spec deletes the re
   `JStage3A` holds on the same `Z`, `H`, `OS`, with `SymL` and the new cap.
 
 Named premises:
-* [J] `dO`: `DevUtOffA` (D1b-4; the record's field once D1b lands).
 * [J] `symL`: A64 P1's `SymL`.
-* [J] `hvs`: the words of `sys.ent.vs`'s pools and tables are aligned and are not the untyped's cap words (as in the
-  RAM reset).
-* [J] `hsal`: the retained TCBs' IPC buffer addresses are 1024-aligned (D1b `hsal`).
 * [S] `othT`, `othC`: another core's current thread and current SC are not in the region.
 * [P] `hPost`: the spec's `arch_post_reset_untyped` has the no-change outcome.
 -/
@@ -126,7 +122,6 @@ set_option maxHeartbeats 2000000 in
 /-- **The reset of a used childless device untyped** (module docstring). -/
 theorem utReset_devA (ar : machine.Arch A)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    (dO : DevUtOffA st Z H OS ia ie s)
     {p sb fi x : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -138,8 +133,6 @@ theorem utReset_devA (ar : machine.Arch A)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
-    (hsal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) true sb.val σ').1)
     (hfi0 : fi ≠ 0#u64) :
     ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
@@ -148,6 +141,8 @@ theorem utReset_devA (ar : machine.Arch A)
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2
         (dropMA (utDA p sb.val) m) ∧
       SymL st H Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 true := by
+  have hsal := J.bufAl
+  have dO := J.devUtOff
   have hcx : capA st s x = .Untyped p sb fi true := okinj ((capA_eq s x).symm.trans hcap)
   have hx : x ∈ OS := P.src
   have hH := J.sys.ent.heap
@@ -166,9 +161,9 @@ theorem utReset_devA (ar : machine.Arch A)
   have hD : ∀ z : U64, specPtr z ∈ utDA p sb.val ↔ p.val ≤ z.val ∧ z.val < p.val + 2 ^ sb.val :=
     utD_memA hsb hpfit hsp
   -- the drop
-  obtain ⟨-, -, -, -, eO, -, -, -, -⟩ := utDrop_devIdA J dO hx hcx hsb hpfit hsp
-  have G := utDropG_devA J dO Dp P hcap he othT othC hn
-  obtain ⟨J1, -⟩ := utDrop_devA J dO Dp P hcap he symL othT othC hn
+  obtain ⟨-, -, -, -, eO, -, -, -, -⟩ := utDrop_devIdA J hx hcx hsb hpfit hsp
+  have G := utDropG_devA J Dp P hcap he othT othC hn
+  obtain ⟨J1, -⟩ := utDrop_devA J Dp P hcap he symL othT othC hn
   have hslots : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val := by
     intro y hy
     have h : y ∈ OffR p.val (p.val + 2 ^ sb.val) OS := by rw [eO]; exact hy
@@ -250,7 +245,7 @@ theorem utReset_devA (ar : machine.Arch A)
   have P' : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x := P
   obtain ⟨σ2, hsc, J3, Y3, -, -, -, hc2, -⟩ := utChunk_coreA (c := p) (off := 0#u64) (len := 0#u64) J2 (p := p)
     (sb := sb) (i := fi) (x := x) C P' Dp.run hcx he cte hq hth hxc hslots (by rw [e0]; omega)
-    (by rw [e0]; omega) hvs hheap hlink horig hz s (L.wr (L.wr s x w0) (wa x 8#u64) w1) (WritesIn.refl _ _) (fun _ _ => Or.inl rfl) hset hcapw.1 hcapw.2.1
+    (by rw [e0]; omega) hheap hlink horig hz s (L.wr (L.wr s x w0) (wa x 8#u64) w1) (WritesIn.refl _ _) hset hcapw.1 hcapw.2.1
     (fun y hy ne => capA_wr2_other hO hx hy ne) (set_cap_links hO hx) hcx2 hsys
   refine ⟨_, σ2, ut_reset_devA ar hcx hfi0 hset, ?_, J3, Y3, hc2⟩
   -- the spec

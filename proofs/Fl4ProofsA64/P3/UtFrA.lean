@@ -375,9 +375,9 @@ theorem utFr_syslA {H : Heap} {Cs Ac Rp Nt OS : Set U64} {s s' : S} {extra : Aen
 
 /-- **`sys.ent` but `vs` across a chunk step**, from the block invariants after (`utFr_syslA`). -/
 theorem utFr_entA {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s s' : S}
-    (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s)
+    (h : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') (hk : L.ksb s' = L.ksb s)
-    (hvs : VsTy st (L.ksb s') Pp Tb Lv s') : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s' := by
+    (hvs : VsTyR st (L.ksb s') (PoolSet st Pp s') ∅ Tb Lv s') : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s' := by
   obtain ⟨b1, b2, b3, b4, b5⟩ := hb
   exact ⟨h.heap, ⟨b1, b2, b3, b5, b4⟩, h.os, h.user.ksb hk, hvs, by rw [hk]; exact h.ksw⟩
 

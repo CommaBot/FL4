@@ -8,8 +8,6 @@ The preemption point is not covered (contract J8, `PPHypUtA`).
 
 Named premises:
 * [J] `symL`: A64 P1's `SymL`.
-* [J] `hvs`: the words of `sys.ent.vs`'s pools and tables are aligned and are not the untyped's cap words (the form of
-  the decode site's `RsSiteA.vs`; the record does not place the unfiltered table set `Tb`).
 -/
 import Fl4ProofsA64.P3.UtClrA
 import Fl4ProofsA64.P3.UtResetSpecA
@@ -175,7 +173,6 @@ theorem utChunk_coreA {dev : Bool}
     (hslots : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val)
     (hcv : c.val = p.val + off.val)
     (hon : off.val + len.val ≤ 2 ^ sb.val) 
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
     (hheap : ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val → σ.kheap (specPtr q) = none)
     (hlink : ∀ a' c', σ.cdt a' = some c' → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val →
       a'.1 ≠ specPtr q ∧ c'.1 ≠ specPtr q)
@@ -184,7 +181,6 @@ theorem utChunk_coreA {dev : Bool}
     (hz : ∀ w : Word, p.val ≤ (fl4Ptr w).val → (fl4Ptr w).val < p.val + 2 ^ sb.val →
       σ.machineState.underlyingMemory w = 0)
     (s1 s2 : S) (hw1 : WritesIn st s s1 (fun b => c.val ≤ b.val ∧ b.val < c.val + len.val))
-    (hmz : ∀ b : U64, Aligned b → L.mem s1 b = L.mem s b ∨ L.mem s1 b = 0#u64)
     (hset : obj.Slot.set_cap st x s1 (.Untyped p sb off dev) = ok s2)
     (hks : L.ksb s2 = L.ksb s) (hcpu : L.cpu s2 = L.cpu s) (kc : ∀ y ∈ OS, y ≠ x → capA st s2 y = capA st s y)
     (hl : ∀ y ∈ OS, L.mem s2 (wa y 16#u64) = L.mem s (wa y 16#u64) ∧
@@ -419,14 +415,13 @@ theorem utChunk_coreA {dev : Bool}
       rw [kc y hy ney] at hky hr0
       rw [kc z hz' nez] at hkz
       exact r2.capRefs.unique y hy z hz' k hky hkz hr0
-  have hvsr : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → L.mem s2 b = L.mem s b ∨ L.mem s2 b = 0#u64 := by
-    intro b hb
-    obtain ⟨al, n1, n2⟩ := hvs b hb
-    rw [hmem1 b al n1 n2]
-    exact hmz b al
-  have hvsT : VsTy st (L.ksb s2) Pp Tb Lv s2 := by
-    rw [hks]
-    exact VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.sys.ent.vs hvsr
+  have hvsK : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → L.mem s2 b = L.mem s b := fun b hb => by
+    refine hw.mem_eq (J.vsOk.al b hb) ?_
+    rintro (h | h)
+    · obtain ⟨-, q, k, hq, -, hin⟩ := J.vsOk.om b hb
+      exact C.inObj (Or.inr (Or.inr (Or.inr ⟨k, hq, rfl⟩))) hin.1 hin.2 h
+    · exact J.vsOk.os b hb (inOSx b h)
+  have hvsP := utVsPt_keepA J.sys.ent.vs hks hvsK
   -- J5
   obtain ⟨⟨mdb, irqr, hact⟩, -, -⟩ := J.j5
   have j5' : J5A st Z H OS s2 σ2 m := by
@@ -801,7 +796,7 @@ theorem utChunk_coreA {dev : Bool}
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hq⟩))))))
   have rec2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s2 a σ2
       m :=
-    { sys := ⟨utFr_entA J.sys.ent blk2 hks hvsT, sysl2⟩
+    { sys := ⟨utFr_entA J.sys.ent blk2 hks hvsP.1, sysl2⟩
       j := hJ2
       tcbs := J.tcbs
       scs := J.scs
@@ -851,7 +846,40 @@ theorem utChunk_coreA {dev : Bool}
       zombieTcb := zTcb2
       bufOff := bufOff2
       j5 := j5'
-      j7 := j72 }
+      j7 := j72
+      vsOk := by
+        unfold UtVsOkA
+        rw [hks, hvsP.2]
+        exact J.vsOk
+      bufAl := fun t ht y hk => by
+        rcases H2.kh (specPtr t) with e | ⟨r, cs0, cs1, -, e2⟩
+        · exact J.bufAl t ht y (e ▸ hk)
+        · rw [e2] at hk
+          cases hk
+      zombieBnd := fun y hy q t n hc => J.zombieBnd y hy q t n (capNU y hy _ (by simp [isUtA]) hc).2
+      devUtOff := by
+        have old : ∀ u ∈ OS, ∀ q b fi' d, capA st s2 u = .Untyped q b fi' d → ∃ fi0, capA st s u = .Untyped q b fi0 d := by
+          intro u hu q b fi' d h
+          by_cases e : u = x
+          · rw [e, hcx'] at h
+            injection h with e1 e2 e3 e4
+            subst e1 e2 e4
+            exact ⟨i, by rw [e]; exact hcx⟩
+          · exact ⟨fi', (capK u hu e).symm.trans h⟩
+        refine ⟨fun u hu q b fi' h p' bytes hj => ?_, fun u hu q b fi' h => ?_, fun u hu q b fi' h => ?_,
+          fun u hu q b fi' h v hv q' b' fi'' h' => ?_⟩
+        · obtain ⟨fi0, g⟩ := old u hu q b fi' true h
+          exact J.devUtOff.obj u hu q b fi0 g p' bytes hj
+        · obtain ⟨fi0, g⟩ := old u hu q b fi' true h
+          have r := J.devUtOff.ks u hu q b fi0 g
+          unfold RegionOffNodes LawfulStore.nodeBase at r ⊢
+          rw [hks]
+          exact r
+        · obtain ⟨fi0, g⟩ := old u hu q b fi' true h
+          exact J.devUtOff.idle u hu q b fi0 g
+        · obtain ⟨fi0, g⟩ := old u hu q b fi' true h
+          obtain ⟨fi1, g'⟩ := old v hv q' b' fi'' false h'
+          exact J.devUtOff.sep u hu q b fi0 g v hv q' b' fi1 g' }
   have hty : SlotTy st H.tcbs H.omega H.frame H Rq Nt OS s2 := by
     refine P.ty.frame (x := x) (fun y hy ne => ?_) ?_
     · have f := hO.fit y hy
@@ -905,7 +933,6 @@ theorem utChunk_stepA
     (hslots : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val)
     (hc : Aligned c) (hcv : c.val = p.val + off.val) (hlen : len.val % 8 = 0)
     (hon : off.val + len.val ≤ 2 ^ sb.val) (hil : i.val ≤ off.val + len.val)
-    (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
     (hheap : ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val → σ.kheap (specPtr q) = none)
     (hlink : ∀ a' c', σ.cdt a' = some c' → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val →
       a'.1 ≠ specPtr q ∧ c'.1 ≠ specPtr q)
@@ -945,12 +972,6 @@ theorem utChunk_stepA
   obtain ⟨hks, hcpu, kc, hl⟩ := hf
   have hw1 : WritesIn st s (L.zr s c len) (fun b => c.val ≤ b.val ∧ b.val < c.val + len.val) :=
     writesIn_zr' hc hlen (by omega)
-  have hmz : ∀ b : U64, Aligned b → L.mem (L.zr s c len) b = L.mem s b ∨ L.mem (L.zr s c len) b = 0#u64 := by
-    intro b al
-    rw [L.mem_zr s c len b hc hlen (by omega) al]
-    split
-    · exact Or.inr rfl
-    · exact Or.inl rfl
   have hEnc : CapRt.EncWf (.Untyped p sb off false) := by
     have w := CapRt.decodeF_encWf (L.mem s x).bv (L.mem s (wa x 8#u64)).bv
     have e' : CapRt.decodeF (L.mem s x).bv (L.mem s (wa x 8#u64)).bv = .Untyped p sb i false := hcx
@@ -984,8 +1005,8 @@ theorem utChunk_stepA
     cdt.ensure_no_children.noDesc hO h hx hcx hr he y
   have hsl := utFr_syslA (s' := s2) (i := off) P J.sys.ent.bxi.blk J.sys.sysl symL J.sys.sysl.ly.h0 hclrH hslots
     hcurH hcscH hrun hcx hndA hw kc hcx' hoffle hUZ'
-  obtain ⟨σ2, h⟩ := utChunk_coreA J C P hrun hcx he cte hq hth hxc hslots hcv hon hvs hheap hlink horig hz
-    (L.zr s c len) s2 hw1 hmz hset hks hcpu kc hl hcx' hsl
+  obtain ⟨σ2, h⟩ := utChunk_coreA J C P hrun hcx he cte hq hth hxc hslots hcv hon hheap hlink horig hz
+    (L.zr s c len) s2 hw1 hset hks hcpu kc hl hcx' hsl
   exact ⟨s2, σ2, hset, h⟩
 
 end

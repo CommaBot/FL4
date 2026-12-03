@@ -141,8 +141,7 @@ theorem makePool_perform_dropA
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s →
       specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA frame 12)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA frame 12)
-    (hn : nA.val = fl4A64Platform.s2IpaBits)
-    (zb : UtZombieA st OS s) :
+    (hn : nA.val = fl4A64Platform.s2IpaBits) :
     (do
       let s1 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
       let s2 ← obj.Slot.set_cap st (cslotAddrA parent) s1 (.Untyped frame 12#u64 4096#u64 false)
@@ -214,7 +213,7 @@ theorem makePool_perform_dropA
   have RS' : RsSiteA (L := L) (dropZA (utDA frame 12) Z) (dropHA (utDA frame 12) H) (dropSetA (utDA frame 12) OS) Ac
       (dropSetA (utDA frame 12) Pp) Tb s :=
     { pl := by
-        obtain ⟨Rq', Nt', h⟩ := utSysPlace_recA J Dp P hcap hnc zb (D := utDA frame 12) (by rw [e12]; exact C.heapB)
+        obtain ⟨Rq', Nt', h⟩ := utSysPlace_recA J Dp P hcap hnc J.zombieBnd (D := utDA frame 12) (by rw [e12]; exact C.heapB)
           (by rw [e12]; exact C.slotsB)
         exact ⟨Rq', Nt', _, _, h⟩
       sym := Y'

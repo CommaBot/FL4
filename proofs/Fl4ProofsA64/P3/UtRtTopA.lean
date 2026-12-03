@@ -213,7 +213,10 @@ theorem utDecode_postA (hA : P0.ArchTotal ar)
         rwa [h, zA_1 us] at g
       have kv : (L.ksb s2).val + 788736 ≤ 2 ^ 64 := J2.sys.ent.ksw
       refine WP.spec_mono (utRetype_tcbWordsA (ar := ar) hA C hTr2 h al4 hb0 J2.j.1.rest.curDom.2
-        J2.sys.ent.ksb8 (by omega) ?_ ?_ ?_ a) (fun _ g _ => g)
+        (by
+          have h := (J2.sq.nodes _ J2.sq.cur).align
+          simp only [LawfulStore.nodeBase] at h
+          omega) (by omega) ?_ ?_ ?_ a) (fun _ g _ => g)
       · have g := (J2.sys.sysl.sys.stz.2.2 _ hsO p sb fi hc2).2
         rcases g with g | g <;> omega
       · rintro ⟨y, hy, g1, g2⟩

@@ -13,6 +13,7 @@ import Fl4ProofsA64.P3.UtDropJ57A
 import Fl4ProofsA64.P3.UtDropVs2A
 import Fl4ProofsA64.P3.UtClosA
 import Fl4ProofsA64.P1.QueueHeapDrop
+import Fl4ProofsA64.P3.UtVsOkJA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -88,7 +89,7 @@ structure UtDropG (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (
   -- closure: placement and dead objects
   whole : ∀ q z, H q = some (.other z) → specPtr q ∈ D → ∀ a : U64, q.val ≤ a.val → a.val < q.val + 2 ^ z →
     specPtr a ∈ D
-  dead : ∀ q, specPtr q ∉ D → DeadA st (dropSetA D OS) s q → DeadA st OS s q
+  dead : ∀ k q, specPtr q ∉ D → DeadA st (dropSetA D OS) k s q → DeadA st OS k s q
   asidPools : ∀ i q, σ.archState.armAsidTable i = some (specPtr q) → specPtr q ∉ D
   unmObj : ∀ u ∈ dropSetA D OS, ∀ q,
     (∃ asid va, capA st s u = .PageTable q false asid va) ∨ (∃ asid, capA st s u = .Pml4 q false asid) ∨
@@ -170,9 +171,18 @@ theorem utDrop_genA
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have htr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
   have htree := utDrop_treeA (D := D) htr hsub hnul C.gone
-  have hvs : VsTy st (L.ksb s) (dropSetA D Pp) Tb Lv s :=
-    ⟨fun o h1 h2 h3 h4 => ⟨J.sys.ent.vs.tbl o h1 h2 h3 h4, C.tbl o h1 h2 h3 h4⟩,
-      fun q hq => J.sys.ent.vs.pool q hq.1, J.sys.ent.vs.desc⟩
+  have hps : PoolSet st (dropSetA D Pp) s = PoolSet st Pp s := by
+    ext p
+    constructor
+    · rintro ⟨hp, rest⟩
+      exact ⟨hp.1, rest⟩
+    · rintro ⟨hp, o, h1, h2, h8, hm, hn⟩
+      refine ⟨⟨hp, ?_⟩, o, h1, h2, h8, hm, hn⟩
+      have := C.tbl o h1 h2 h8 (hm ▸ hn)
+      rwa [hm] at this
+  have hvs : VsTyR st (L.ksb s) (PoolSet st (dropSetA D Pp) s) ∅ Tb Lv s := by
+    rw [hps]
+    exact J.sys.ent.vs
   have hsa := utDrop_slotApA (D := D) J.ap
   have hsv := utDrop_slotApVsA (D := D) J.ap
   have hth := utDrop_thTA (D := D) (m := m) J.j.1.thT J.j.1.scOffD
@@ -198,6 +208,8 @@ theorem utDrop_genA
       pml := utDrop_pmlA J.j.1.pml C.pmlN
       vs := utDrop_vsRelA J.j.1.vs C.vsClos
       ext := utDrop_extVsRelA J.j.1.ext C.vsClos }
+  have j7' : J7A st (J7R2A st nA) (dropZA D Z) (dropHA D H) (dropSetA D OS) s (detype D σ) (dropMA D m) :=
+    utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages
   refine ⟨?_, ssym⟩
   exact
     { sys := ⟨⟨eh, ebxi, eos, euser, hvs, eksw⟩, ssys⟩
@@ -296,7 +308,31 @@ theorem utDrop_genA
       origLive := utDrop_origLiveA J.origLive J.nullOrig C.nullSlots
       nullOrig := utDrop_nullOrigA J.nullOrig
       j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
-      j7 := utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages }
+      j7 := j7'
+      vsOk := utVsOk_of_J7A j7' hvs
+      bufAl := fun t ht y hk => by
+        change (if specPtr t ∈ D then none else σ.kheap (specPtr t)) = some (.tcb y) at hk
+        split at hk
+        · cases hk
+        exact J.bufAl t ht.1 y hk
+      zombieBnd := fun y hy => J.zombieBnd y hy.1
+      devUtOff := by
+        have eJ : ∀ q bytes, JointObjectA (dropZA D Z) (dropHA D H) q bytes → JointObjectA Z H q bytes := by
+          rintro q bytes (⟨e, h⟩ | ⟨e, h⟩ | ⟨kind, h, e⟩ | ⟨k, h, e⟩)
+          · refine Or.inl ⟨e, ?_⟩
+            rcases h with h | h | h | h | h
+            · exact Or.inl h.1
+            · exact Or.inr (Or.inl h.1)
+            · exact Or.inr (Or.inr (Or.inl h.1))
+            · exact Or.inr (Or.inr (Or.inr (Or.inl h.1)))
+            · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
+          · exact Or.inr (Or.inl ⟨e, h.imp (fun h => h.1) (fun h => h.1)⟩)
+          · exact Or.inr (Or.inr (Or.inl ⟨kind, (dropThA_someA.1 h).2, e⟩))
+          · exact Or.inr (Or.inr (Or.inr ⟨k, (dropHA_someA.1 h).2, e⟩))
+        exact ⟨fun u hu q b fi hc p bytes hj => J.devUtOff.obj u hu.1 q b fi hc p bytes (eJ p bytes hj),
+          fun u hu q b fi hc => J.devUtOff.ks u hu.1 q b fi hc,
+          fun u hu q b fi hc => J.devUtOff.idle u hu.1 q b fi hc,
+          fun u hu q b fi hc v hv q' b' fi' hc' => J.devUtOff.sep u hu.1 q b fi hc v hv.1 q' b' fi' hc'⟩ }
 
 /-- **The top drop of a RAM untyped** (module docstring). -/
 theorem utDrop_topA

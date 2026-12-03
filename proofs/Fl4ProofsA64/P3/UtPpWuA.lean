@@ -2,7 +2,8 @@
 P3 (aarch64, A64-P3 Untyped, J8 `hW`): **the record across the preemption point's `WORK_UNITS` write**.
 
 * `JStage3A.of_workUnitsA`: `JStage3A` (concrete J5, J7 at `J7R2A`) and `SymL` after FL4's `ks_set WORK_UNITS`; the
-  spec state is unchanged. Through `JStage3A.of_schedWr` (the word is a kernel-state global).
+  spec state is unchanged. The record without `SysL` is the shared `JStage3TA.workUnitsA` (`P3/Stage3PreemptTA`);
+  only `SysL`'s preservation is proved here.
 * **`UtRstInvA.workUnitsA`**: the reset loop's invariant after the write, and the `OS` caps — `preemption_point_refinesA`'s
   `hW` for `R := UtRstInvA`.
 
@@ -14,6 +15,7 @@ New theorems only.
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.Stage3RestartA
+import Fl4ProofsA64.P3.Stage3PreemptTA
 
 open Aeneas Aeneas.Std Result
 
@@ -70,171 +72,10 @@ theorem JStage3A.of_workUnitsA
     rw [← ewu, ← e]
     exact ⟨h1, h2⟩
   obtain ⟨sysl2, Y2⟩ := SysL.dfB P J.sys.ent.bxi hrun hKo (fun b e => by rw [e]; exact ⟨hΩ, hnS⟩) hBo J.sys.sysl Y d
-  have hvsT : VsTy st (L.ksb (L.wr s wu v)) Pp Tb Lv (L.wr s wu v) := by
-    rw [kb]
-    refine VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right J.sys.ent.vs
-      (VsZ.of_keep fun b hb => ?_)
-    have h := hvw b hb
-    rw [← ewu] at h
-    exact memk b h.1 h.2
-  -- heap objects other than `other` ones are off the state block
-  have offK : ∀ q k, H q = some k → (∀ y, k ≠ .other y) → ∀ b : U64, q.val ≤ b.val → b.val < q.val + 2 ^ k.bits →
-      b ≠ wu := by
-    intro q k hq ne b h1 h2 e
-    rw [e, wv] at h1 h2
-    rcases J.ko.1 q k hq ne with g | g <;> omega
-  -- the write is off the record's words
-  have hW : ∀ b, b = wu → ¬ UtRdA st Z N E Rp Bf m s σ b := by
-    intro b e hrd
-    have hom := C.om wu hΩ
-    have tcbOff : ∀ t ∈ Z.T, ¬ (t.val ≤ b.val ∧ b.val < t.val + 4096) := by
-      intro t ht h
-      have htH : t ∈ H.tcbs := by rw [J.tcbs]; exact ht
-      rw [e] at h
-      rcases hom.2.1 t htH with g | g <;> omega
-    cases ut_rd_whereA J hrd with
-    | tcb t ht h1 h2 => exact tcbOff t ht ⟨by omega, h2⟩
-    | ibuf t ht h =>
-      have g := ut_sbValA J ht
-      refine tcbOff t ht ?_
-      rcases h with h | h <;> rw [h] <;> omega
-    | other q len hq h1 h2 =>
-      have g := J.j.1.place.ks q _ hq (fun h => by cases J.j.1.place.irqK hq h)
-      simp only [ObjKindA.size, ksSizeA] at g
-      rw [e, wv] at h1 h2
-      omega
-    | sc c y k hc hk h =>
-      have hcH : c ∈ H.scs := by rw [J.scs]; exact hc
-      obtain ⟨z, hz⟩ := hcH
-      have hsz := J.scSize c hc y k hk
-      have eb : H.scBits c = z := by simp [Heap.scBits, hz]
-      rw [eb] at hsz
-      obtain ⟨g1, g2⟩ := h
-      refine offK c _ hz (fun _ h => by cases h) b g1 (lt_of_lt_of_le g2 ?_) e
-      exact Nat.add_le_add_left (Nat.pow_le_pow_right (by norm_num) hsz) _
-    | node c o hc ho h =>
-      have v' : b.val = L.nodeBase s c + o.val := by rw [h]; exact nodeAt_val (J.sq.nodes c hc) ho
-      have hc' : c ∈ Z.Cs := hc
-      rcases hom.2.2 c hc' with g | g <;> (rw [e] at v'; omega)
-    | glob o ho h =>
-      have v' : b.val = (L.ksb s).val + o.val := by
-        rw [h, wa_valP]; exact Nat.mod_eq_of_lt (by omega)
-      rw [e, wv] at v'
-      omega
-  have H2 : UtCnStepA σ σ := UtCnStepA.refl σ
-  have wS : WritesIn st s (L.wr s wu v) (SchedStepWA (st := st) Z m σ s) :=
-    hw.mono fun b e => Or.inl (Or.inr (Or.inl (Or.inl (by rw [e, wv]; omega))))
-  have osk : OSKeep st OS s (L.wr s wu v) := J.osKeep_stepA wS
-  -- the scheduler queues
-  have sq2 : SchedQueuesInv st H.tcbs Z.Cs H.omega H (L.wr s wu v) Z.Q Z.R := by
-    have hom := C.om wu hΩ
-    refine utFr_sqA (Sg := H.frame) J.sq hw (fun y hy K h1 h2 h3 => ?_) (fun c hc o ho h8 => ?_) (fun b hb => ?_) (fun q hq => ?_)
-    · have f := J.sys.ent.heap.fits y .tcb hy
-      have al := J.sys.ent.heap.align y .tcb hy
-      simp only [HKind.bits] at f al
-      have ev : (wa y K).val = y.val + K.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
-      refine ⟨by unfold Aligned; rw [ev]; omega, fun e => ?_⟩
-      have g := congrArg UScalar.val e
-      rw [ev] at g
-      rcases hom.2.1 y hy with k | k <;> omega
-    · refine ⟨nodeAt_aligned (J.sq.nodes c hc) ho h8, fun e => ?_⟩
-      have g : (L.nodeAt s c o).val = L.nodeBase s c + o.val := nodeAt_val (J.sq.nodes c hc) ho
-      rw [e] at g
-      rcases hom.2.2 c hc with k | k <;> omega
-    · have g := C.sub b hb
-      exact ⟨(C.om b g).1, fun e => hnS (e ▸ hb)⟩
-    · have hk : ∃ k, H q = some k ∧ (∀ y, k ≠ .other y) ∧ 4 ≤ k.bits := by
-        rcases hq with h | h
-        · exact ⟨_, h, fun _ g => (by cases g), by simp [HKind.bits]⟩
-        · exact ⟨_, h, fun _ g => (by cases g), by simp [HKind.bits]⟩
-      obtain ⟨k, hk, ne, b4⟩ := hk
-      have al := J.sys.ent.heap.align q k hk
-      have f := J.sys.ent.heap.fits q k hk
-      have h16 : 2 ^ 4 ≤ 2 ^ k.bits := Nat.pow_le_pow_right (by decide) b4
-      have h8 : 8 ∣ q.val := by
-        have : 2 ^ 3 ∣ 2 ^ k.bits := Nat.pow_dvd_pow 2 (by omega)
-        exact (show (8 : Nat) ∣ 2 ^ k.bits from this).trans (Nat.dvd_of_mod_eq_zero al)
-      have eh : (epHeadA q).val = q.val := by simp [epHeadA]
-      have et : (epTSA q).val = q.val + 8 := by
-        unfold epTSA
-        have e8 : (layout.ep.TAIL_STATE : U64).val = 8 := by unfold layout.ep.TAIL_STATE; rfl
-        rw [wa_valP, e8]
-        exact Nat.mod_eq_of_lt (by omega)
-      exact ⟨by unfold Aligned; rw [eh]; omega, offK q k hk ne _ (by omega) (by omega),
-        by unfold Aligned; rw [et]; omega, offK q k hk ne _ (by omega) (by omega)⟩
-  have hTable (i : U64) : L.mem (L.wr s wu v) (wa (L.ksb s) (AtOff i)) = L.mem s (wa (L.ksb s) (AtOff i)) := by
-    have h := hvw _ (.inr (asW_at _ i))
-    rw [← ewu] at h
-    exact memk _ h.1 h.2
-  have tAl : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → Aligned (wa t K) := fun t ht K h1 h2 =>
-    field_aligned (J.sr.core.tcbs t ht) h1 h2
-  have sbAl : ∀ t ∈ Z.T, Aligned (wa t 3512#u64) ∧ Aligned (sbWordA t) ∧ Aligned (wa (sbWordA t) 8#u64) := by
-    intro t ht
-    have g := ut_sbValA J ht
-    have al := (J.sr.core.tcbs t ht).align
-    refine ⟨tAl t ht _ (by simp) (by simp), by unfold Aligned; rw [g.1]; omega, by unfold Aligned; rw [g.2]; omega⟩
-  have rAl : ∀ r ∈ Rp, Aligned (rNextA r) ∧ Aligned (rPrevA r) := by
-    intro r hr'
-    obtain ⟨g1, -, g3⟩ := J.iplaced.e.rep r hr'
-    have e8 : (rPrevA r).val = r.val + 8 := by
-      unfold rPrevA layout.reply.PREV
-      rw [wa_valP]; exact Nat.mod_eq_of_lt (by simp; omega)
-    have e16 : (rNextA r).val = r.val + 16 := by
-      unfold rNextA layout.reply.NEXT
-      rw [wa_valP]; exact Nat.mod_eq_of_lt (by simp; omega)
-    constructor <;> show _ % 8 = 0 <;> omega
-  have hTr : TreeA st OS Z.G.chains Z.G.par s :=
-    J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn)
-  have j5 : J5A st Z H OS (L.wr s wu v) σ m :=
-    ⟨⟨MdbInvA.keepO hTr.lk hTr.tree J.j5.1.1 osk, IrqRunA.keepO hTr.lk J.j5.1.2.1 osk,
-      HandlersActiveA.keepO hTr.lk J.j5.1.2.2 osk kb (fun i hi => by
-        have eI : irqStAddrA (L.ksb s) i = irqWordA (L.ksb s) i := rfl
-        have hv := irqWordA_val J.sr.ksFit hi
-        have hal : Aligned (irqWordA (L.ksb s) i) := by
-          have := J.sr.toSchedSRN.ksb_al
-          show _ % 8 = 0
-          omega
-        rw [eI]
-        exact memk _ hal (fun e => by rw [e, wv] at hv; omega))⟩, J.j5.2.1,
-      fun y hy hn => by rw [osk.capA hy]; exact J.j5.2.2 y hy hn⟩
-  have j7 : J7A st (J7R2A st nA) Z H OS (L.wr s wu v) σ m := by
-    obtain ⟨Pt, Ub, vr, pn, arm, cc, vcc, dfa, hi, link, vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, R2, Kut⟩ := J.j7
-    have vsr : VsKeep st (L.ksb s) Pt s (L.wr s wu v) := fun b hb => by
-      refine wS.mem_eq (vr.al _ hb) ?_
-      by_cases h : AsW (L.ksb s) b
-      · obtain ⟨o, o1, o2, -, e⟩ := h
-        have ev : b.val = (L.ksb s).val + o.val := by
-          rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-        exact J.asid_offStepA (by omega) (by omega)
-      · exact J.vsr_offStepA vr hb h
-    have tab : TabKeep st s (L.wr s wu v) := ⟨kb, fun i => by rw [kb]; exact vsr _ (Or.inr (asW_at _ i))⟩
-    refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb (fun j => tab.2 j) osk pn, S1aArmCol.ofTab tab arm,
-      S1aCapCol.ofOSK osk cc, CapInv.keepO vcc osk, CapInv.keepO dfa osk,
-      HiCap511.keep hi (fun y hy => osk.capA hy) (fun y hy p m a e => ?_), fun p hp => link p ?_,
-      by rw [kb]; exact vcw, Pp', Tb', Hr, Te, Kt, Lv', Re, bits,
-      R2.ofImage kb vsr (S1aSlotImage.ofSame R2.capRefs.refs fun _ hy => Or.inl (osk.capA hy)), Kut.keep osk⟩
-    · have live : p ∈ Hr := by rw [R2.highRoots]; exact ⟨y, hy, m, a, e⟩
-      exact vsr _ (Or.inl ⟨p, R2.place.tables (R2.place.high.sub live), 4088#u64, by decide, by decide, rfl⟩)
-    · unfold SchedPageA at hp ⊢
-      rcases hp with hp | hp | hp | hp | hp | hp | hp | ⟨u, hu, hp⟩
-      · exact Or.inl hp
-      · exact Or.inr (Or.inl hp)
-      · exact Or.inr (Or.inr (Or.inl hp))
-      · exact Or.inr (Or.inr (Or.inr (Or.inl hp)))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp)))))
-      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))))
-      · rw [osk.capA hu] at hp
-        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
-  refine ⟨?_, Y2, osk⟩
-  exact JStage3A.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS
-    (SpecSchedA.refl σ) (SSzA.refl σ) rfl J.j.1.ar (fun _ _ => rfl)
-    ⟨utFr_entA J.sys.ent blk2 kb hvsT, sysl2⟩ sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
-    (utFr_schedSRA hw hW H2 J.sr) J.scCov (utFr_epA hw hW H2 J.ep J.iplaced.e)
-    (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
-    (utFr_bufCoverA hw hW H2 J.bufCover sbAl) J.idleNoFault
-    (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
-    (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp)) J.sinv j5 j7
+  -- the record without `SysL` across the write is the shared module's
+  have T := J.toTA.workUnitsA hvw v
+  rw [← ewu] at T
+  exact ⟨T.1.toJA sysl2, Y2, T.2⟩
 
 /-- **The reset loop's invariant across the `WORK_UNITS` write** (`preemption_point_refinesA`'s `hW`). -/
 theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : State Unit}
@@ -309,7 +150,6 @@ theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : S
               exact ((htr.lk.members _).1 (htr.lk.next_memA hxG (e ▸ h0))).1
           have k := osk y hyO
           exact ⟨k.1, k.2.1, k.2.2.2⟩
-      vs := fun b hb => I.vs b (kb ▸ hb)
       heap := I.heap
       link := I.link
       orig := I.orig

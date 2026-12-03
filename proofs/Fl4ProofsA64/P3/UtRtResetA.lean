@@ -15,7 +15,7 @@ Not covered here: the creation after a reset, and a device untyped's reset (`utR
 Named premises:
 * [J] `hready`: `UtRstReadyA` holds again after the caller's restart. **The record has no restart step yet**
   (producer: the merge line's record-across-steps work).
-* [J] inside `UtRstReadyA`: `symL`, `sal` (`UtSbufA`), `zb` (`UtZombieA`, `UtSysPlaceA`), `vs` (not derivable);
+* [J] inside `UtRstReadyA`: `symL`, 
   [S] `othT`, `othC` (B).
 * [J] `hpp` (J8, `UtResetA`; `UtPpHookA.utPp_hookA` gives it), with the carried predicate `T` (`hT`, `hT0`).
 * [P] `hPost`, `hchunk`, `hn`, `hfm`, `hvirt`, `hfan`.
@@ -89,9 +89,6 @@ structure UtRstReadyA (st : machine.Store S) [L : LawfulStore st] (AR : A → Hw
   symL : SymL st H Z.Cs s
   othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val
   othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val
-  sal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0
-  zb : UtZombieA st OS s
-  vs : ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64
 
 variable {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {p sb fi : U64}
 
@@ -165,12 +162,12 @@ theorem utRetype_resetA (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     rw [h0]; rfl
   by_cases hs : sb.val < 16
   · obtain ⟨s3, σ3, e, hm, J3, Y3, hc3⟩ := utReset_smallA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn
-      cte hq hth rfl Y.sal Y.zb Y.vs hPost h0 hs hchunk
+      cte hq hth rfl hPost h0 hs hchunk
     rw [e, bind_ok]
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     exact hsmall h0 hs s3 σ3 hm J3 Y3 hc3
   · have hb : 16 ≤ sb.val := by omega
-    have R := utReset_bigA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl Y.sal Y.zb Y.vs
+    have R := utReset_bigA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
       hPost Rpre T hT hT0 hpp h0 hb hchunk
     refine WP.spec_bind R fun r h => ?_
     obtain ⟨r1, s3, a3⟩ := r

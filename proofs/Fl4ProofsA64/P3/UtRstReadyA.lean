@@ -7,7 +7,7 @@ P3 (aarch64, A64-P3 Untyped): **the reset's inputs after the caller's restart** 
   The extra caps of the new `DecPre` / `SysPlace` are all null.
 
 Named premises:
-* [J] `symL`, `sal`, `zb`, `vs` (as `UtRstReadyA`; `vs` is discharged by record edit D1b).
+* [J] `symL` (as `UtRstReadyA`).
 * [S] `othT`, `othC` (B), at the post-restart state.
 * [J] `hvs`, `hvc`, `hrun`, `hcur`: `of_restartCurA`'s restart-site facts.
 -/
@@ -82,10 +82,7 @@ theorem utRstReady_restartA
     (othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
       (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.CUR_THREAD)) ∉ utDA p sb.val)
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)
-      (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.CUR_SC)) ∉ utDA p sb.val)
-    (sal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0)
-    (zb : UtZombieA st OS s)
-    (vs : ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64) :
+      (L.nodeAt (L.wr s (stA (L.curW s)) sched.TS_RESTART) c layout.node.CUR_SC)) ∉ utDA p sb.val) :
     ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread y .restart)}, False) ∧
@@ -223,18 +220,6 @@ theorem utRstReady_restartA
         exact h.resolve_left h0
     obtain ⟨k0, k8, -, k24⟩ := hOS z hz'
     exact ⟨k0, k8, k24⟩
-  have sal2 : ∀ u ∈ Z.T, ∀ z, (stUpdA σ σ.curThread y .restart).kheap (specPtr u) = some (.tcb z) →
-      z.tcbIpcBuffer.toNat % 1024 = 0 := by
-    intro u hu z hz
-    by_cases e : specPtr u = σ.curThread
-    · rw [e] at hz
-      simp [stUpdA, setObjA] at hz
-      rw [← hz]
-      exact sal u hu y (by rw [e]; exact hk)
-    · simp [stUpdA, setObjA, Function.update_of_ne e] at hz
-      exact sal u hu z hz
-  have zb2 : UtZombieA st OS s2 := fun z hz q tt k h =>
-    zb z hz q tt k ((OSKeep.capA hOS hz).symm.trans h)
   exact
     { rec_ := J2
       dec := Dp2
@@ -243,10 +228,7 @@ theorem utRstReady_restartA
       noch := noch2
       symL := Y2
       othT := fun c hc ne => othT c hc (by rwa [ecpu] at ne)
-      othC := fun c hc ne => othC c hc (by rwa [ecpu] at ne)
-      sal := sal2
-      zb := zb2
-      vs := fun b hb => vs b (by rwa [kksb] at hb) }
+      othC := fun c hc ne => othC c hc (by rwa [ecpu] at ne) }
 
 end
 

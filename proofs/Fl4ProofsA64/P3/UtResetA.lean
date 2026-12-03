@@ -14,9 +14,6 @@ Named premises:
 * [J] `symL`; [S] `othT`, `othC` (B).
 * [J] `zb` (`UtZombieA`): a `Zombie`'s count fits its object (`P3/UtSysPlaceA`, which derives from it the `SysPlace`
   over the dropped heap).
-* [J] `hvs`: `sys.ent.vs`'s table words are off the untyped's cap words (`RsSiteA.vs`'s form).
-* [J] `hsal`: every TCB's spec `tcbIpcBuffer` is 1024-aligned (`P3/UtSbufA`, which derives from it that a retained
-  thread's spec IPC buffer misses the region).
 * [P] `hPost`: spec `arch_post_reset_untyped`'s cache maintenance has an outcome that keeps the state.
 * [P] `hchunk`: the spec's `CONFIG_RESET_CHUNK_BITS` (opaque in the port) is FL4's 16.
 * [J] `hpp` (contract J8, `PPHypUtA`): the preemption point keeps the loop invariant and the carried predicate `T`
@@ -89,9 +86,7 @@ theorem utReset_startA
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (hxc : cslotAddrA cte = x)
-    (hsal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0)
-    (zb : UtZombieA st OS s) :
+    (hxc : cslotAddrA cte = x) :
     let D := utDA p sb.val
     let σ1 := utDelStA (specPtr p) sb.val σ
     JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
@@ -112,6 +107,8 @@ theorem utReset_startA
         σ1.machineState.underlyingMemory w = 0) ∧
       (∃ Rq' Nt' : Set U64, SysPlace st (dropHA D H) Z.Cs (dropHA D H).frame Rq' Nt' (dropSetA D OS) s
         (Array.repeat 3#usize 0#u64) x) := by
+  have hsal := J.bufAl
+  have zb := J.zombieBnd
   intro D σ1
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   have C := utDropC_of J Dp P hcap he symL othT othC hn
@@ -219,9 +216,6 @@ theorem utReset_smallA (ar : machine.Arch A)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
-    (hsal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0)
-    (zb : UtZombieA st OS s)
-    (hvs : ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (hfi0 : fi ≠ 0#u64) (hsm : sb.val < 16) (hchunk : resetChunkBits = 16) :
     ∃ s2 σ2, untyped.reset_untyped st ar s a x = ok (core.result.Result.Ok (), s2, a) ∧
@@ -231,9 +225,11 @@ theorem utReset_smallA (ar : machine.Arch A)
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st nA)) s2 a σ2 (dropMA (utDA p sb.val) m) ∧
       SymL st (dropHA (utDA p sb.val) H) Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 false := by
+  have hsal := J.bufAl
+  have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hsal zb
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
@@ -259,7 +255,7 @@ theorem utReset_smallA (ar : machine.Arch A)
   have e0 : (0#u64 : U64).val = 0 := rfl
   have step := utChunk_stepA (c := p) (off := 0#u64) (len := len) J2 (p := p) (sb := sb) (i := fi) (x := x) Cl P' Y1
     Dp.run hcx he cte hq hth' hxc hslots hal (by rw [e0]; omega) (by rw [hlv]; exact Nat.mod_eq_zero_of_dvd h8)
-    (by rw [e0, hlv]; omega) (by rw [e0, hlv]; omega) hvs hheap hlink horig hz
+    (by rw [e0, hlv]; omega) (by rw [e0, hlv]; omega) hheap hlink horig hz
   obtain ⟨s2, σ2, hset, hsc, J3, Y3, -, -, -, hc2, -⟩ := step
   have hsbchunk : sb < untyped.RESET_CHUNK_BITS := by
     unfold untyped.RESET_CHUNK_BITS
@@ -349,7 +345,6 @@ structure UtRstInvA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRo
   run : Runnable (L.mem s (stA (L.curW s)))
   cap : capA st s x = .Untyped p sb i false
   noch : cdt.ensure_no_children st s x = ok (.Ok ())
-  vs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64
   heap : ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val → σ.kheap (specPtr q) = none
   link : ∀ a' c', σ.cdt a' = some c' → ∀ q : U64, p.val ≤ q.val → q.val < p.val + 2 ^ sb.val →
     a'.1 ≠ specPtr q ∧ c'.1 ≠ specPtr q
@@ -426,11 +421,10 @@ theorem utReset_loopA (ar : machine.Arch A) {p sb x : U64} {Rq Nt : Set U64}
     obtain ⟨s2, σ2, hset, hsc, J2, Y2, Cl2, P2, run2, cap2, noch2, H2, cdt2, or2, heap2⟩ :=
       utChunk_stepA (c := wa p o) (off := o) (len := untyped.RESET_CHUNK) I0.rec_ (p := p) (sb := sb) (i := i0)
         (x := x) I0.clr I0.place I0.symL I0.run I0.cap I0.noch cte hq hth hxc hslots hcal hcv
-        (by rw [e64k]) (by rw [e64k]; omega) (by rw [e64k]; omega) I0.vs I0.heap I0.link I0.orig I0.zero
+        (by rw [e64k]) (by rw [e64k]; omega) (by rw [e64k]; omega) I0.heap I0.link I0.orig I0.zero
     have ek : L.ksb s2 = L.ksb s1 := (ut_setCap_ksbA hEnc hset).trans (L.ksb_zr _ _ _)
     have K : UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s2 a1 σ2 o :=
       { rec_ := J2, symL := Y2, clr := Cl2, place := P2, run := run2, cap := cap2, noch := noch2
-        vs := by rw [ek]; exact I0.vs
         heap := heap2
         link := by rw [cdt2]; exact I0.link
         orig := by rw [or2]; exact I0.orig
@@ -550,9 +544,6 @@ theorem utReset_bigA (ar : machine.Arch A)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
     (hxc : cslotAddrA cte = x)
-    (hsal : ∀ t ∈ Z.T, ∀ y, σ.kheap (specPtr t) = some (.tcb y) → y.tcbIpcBuffer.toNat % 1024 = 0)
-    (zb : UtZombieA st OS s)
-    (hvs : ∀ b, VsR (L.ksb s) (dropSetA (utDA p sb.val) Pp ∪ Tb) b → Aligned b ∧ b ≠ x ∧ b ≠ wa x 8#u64)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
     (Rpre : U64 → S → A → State Unit → Prop)
     (T : A → State Unit → Prop)
@@ -575,9 +566,11 @@ theorem utReset_bigA (ar : machine.Arch A)
             Nt' (Array.repeat 3#usize 0#u64) r.2.1 r.2.2 σ' 0#u64 ∧ T r.2.2 σ') ∨
         (r.1 = .Err .Preempted ∧ ∃ σ' off', (.error (), σ') ∈ ((resetUntypedCap (Z := Unit) cte).run σ).1 ∧
           Rpre off' r.2.1 r.2.2 σ') ⦄ := by
+  have hsal := J.bufAl
+  have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, -, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc hsal zb
+    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have hsb : sb.val < 64 := by omega
@@ -586,7 +579,7 @@ theorem utReset_bigA (ar : machine.Arch A)
       (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)
       (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n nA (dropMA (utDA p sb.val) m) p sb x Rq' Nt'
       (Array.repeat 3#usize 0#u64) s a (utDelStA (specPtr p) sb.val σ) fi :=
-    { rec_ := J2, symL := Y1, clr := Cl, place := P', run := Dp.run, cap := hcx, noch := he, vs := hvs, heap := hheap
+    { rec_ := J2, symL := Y1, clr := Cl, place := P', run := Dp.run, cap := hcx, noch := he, heap := hheap
       link := hlink, orig := horig, zero := hz }
   -- FL4's first offset
   have hfipos : 0 < fi.val := by

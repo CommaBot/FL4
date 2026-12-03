@@ -915,7 +915,7 @@ theorem utDrop_syslA {H : Heap} {Cs Rp Nt OS : Set U64} {s : S} {extra : Aeneas.
 /-- **`sys.ent` but its VSpace clause** (`vs : VsTy`, after the freeze): heap, block invariants, slot set and user
 words over the dropped heap. -/
 theorem utDrop_entA {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s : S} {p : U64} {sb : Nat}
-    (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s)
+    (h : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s)
     (DK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb)) Cs s) (hin : RegionIn H p.val (p.val + 2 ^ sb)) :
     HeapOK (H.drop (RegionD H p.val (p.val + 2 ^ sb))) ∧
     BXI st (H.drop (RegionD H p.val (p.val + 2 ^ sb))).tcbs Cs (H.drop (RegionD H p.val (p.val + 2 ^ sb))).omega

@@ -21,6 +21,7 @@ import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.ScRefillA
 import Fl4ProofsA64.P3.ScSpecA
 import Fl4ProofsA64.P3.Stage3RestartA
+import Fl4ProofsA64.P3.Stage3PreemptTA
 
 open Aeneas Aeneas.Std Result
 
@@ -48,51 +49,11 @@ theorem UtRstInvA.machineA
     UtRstInvA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a2
       { σ with machineState := ms } i := by
   have J := I.rec_
+  have J2 := (J.toTA.machineA hm har).toJA J.sys.sysl
   obtain ⟨σ2, e2⟩ : ∃ σ2 : State Unit, σ2 = { σ with machineState := ms } := ⟨_, rfl⟩
-  rw [← e2]
+  rw [← e2] at J2 ⊢
   have kh : σ2.kheap = σ.kheap := by rw [e2]
   have um : σ2.machineState.underlyingMemory = σ.machineState.underlyingMemory := by rw [e2]; exact hm
-  have H2 : UtCnStepA σ σ2 :=
-    ⟨by rw [e2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-      fun q => Or.inl (by rw [kh]), um⟩
-  have HS : SpecSchedA σ σ2 :=
-    { kh := fun q => Or.inl (by rw [kh])
-      irqS := by rw [e2]
-      irqN := by rw [e2]
-      asid := by rw [e2]
-      cdt := by rw [e2]
-      orig := by rw [e2] }
-  have SSz : SSzA σ σ2 := fun q y n h => ⟨y, by rw [← kh]; exact h⟩
-  have hw : WritesIn st s s (fun _ => False) := WritesIn.refl _ _
-  have hW : ∀ b : U64, False → ¬ UtRdA st Z N E Rp Bf m s σ b := fun _ h => h.elim
-  have hsbAl : ∀ t ∈ Z.T, Aligned (wa t 3512#u64) ∧ Aligned (sbWordA t) ∧ Aligned (wa (sbWordA t) 8#u64) := by
-    intro t ht
-    have g := ut_sbValA J ht
-    have al := (J.sr.core.tcbs t ht).align
-    refine ⟨field_aligned (J.sr.core.tcbs t ht) (by simp) (by simp), by unfold Aligned; rw [g.1]; omega,
-      by unfold Aligned; rw [g.2]; omega⟩
-  have tAl : ∀ t ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → Aligned (wa t K) := fun t ht K h1 h2 =>
-    field_aligned (J.sr.core.tcbs t ht) h1 h2
-  have rAl : ∀ r ∈ Rp, Aligned (rNextA r) ∧ Aligned (rPrevA r) := by
-    intro r hr'
-    obtain ⟨g1, -, g3⟩ := J.iplaced.e.rep r hr'
-    have e8 : (rPrevA r).val = r.val + 8 := by
-      unfold rPrevA layout.reply.PREV
-      rw [wa_valP]; exact Nat.mod_eq_of_lt (by simp; omega)
-    have e16 : (rNextA r).val = r.val + 16 := by
-      unfold rNextA layout.reply.NEXT
-      rw [wa_valP]; exact Nat.mod_eq_of_lt (by simp; omega)
-    constructor <;> show _ % 8 = 0 <;> omega
-  have J2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a2 σ2
-      m :=
-    JStage3A.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf)
-      (WritesIn.refl _ _) HS SSz um har (fun _ _ => rfl) J.sys J.sq J.poolOff
-      (utFr_schedSRA hw hW H2 J.sr) (utCn_scCovA J.scCov H2) (utFr_epA hw hW H2 J.ep J.iplaced.e)
-      (utFr_ntfnA hw hW H2 J.ntfn J.iplaced.n) (utFr_replyA hw hW H2 J.reply rAl)
-      (utFr_bufCoverA hw hW H2 J.bufCover hsbAl) (utCn_idleNoFaultA J.idleNoFault H2)
-      (utFr_mcpA hw hW H2 J.mcp fun t ht => tAl t ht _ (by simp) (by simp))
-      (utFr_yieldA hw hW H2 J.yieldRel fun t ht => tAl t ht _ (by simp) (by simp))
-      (utCn_sinvA J.sinv H2 (SpecIrqA.of_eq J.sinv.irqN kh (by rw [e2]))) (by rw [e2]; exact J.j5) (by rw [e2]; exact J.j7)
   exact
     { rec_ := J2
       symL := I.symL
@@ -101,7 +62,6 @@ theorem UtRstInvA.machineA
       run := I.run
       cap := I.cap
       noch := I.noch
-      vs := I.vs
       heap := by rw [kh]; exact I.heap
       link := by rw [e2]; exact I.link
       orig := by rw [e2]; exact I.orig

@@ -2,7 +2,7 @@
 P3 (aarch64, A64-P3 Untyped; lead 10:53:55Z item 1): **the drop of a childless device untyped.**
 
 A device untyped's reset runs the spec's `delete_objects` over its region while FL4 only zeroes the free index.
-With [J] `DevUtOffA` (D1b-4) nothing the record relates lies in the region, so the record is unchanged on `Z`, `H`
+By the record's `devUtOff` (D1b-4) nothing the record relates lies in the region, so the record is unchanged on `Z`, `H`
 and `OS` and holds after the spec's detype:
 
 * `utDropG_devA`: the generic drop bundle `UtDropG` at a childless device untyped.
@@ -10,13 +10,11 @@ and `OS` and holds after the spec's detype:
 * **`utDrop_devA`**: `JStage3A` and `SymL` at `(Z, H, OS)` with the spec state `detype D σ`.
 
 Named premises:
-* [J] `devOff` : `DevUtOffA` (D1b-4; the record's field once D1b lands).
 * [J] `symL`: A64 P1's `SymL`.
 * [S] `othT`, `othC`: another core's current thread and current SC are not in the region. (They also follow from
   `devOff`; kept in the RAM drop's shape.)
 -/
 import Fl4ProofsA64.P3.UtDropCA
-import Fl4ProofsA64.P3.UtDevOffA
 import Fl4ProofsA64.P1.MdbRtBlk
 open Aeneas Aeneas.Std Result
 
@@ -50,7 +48,6 @@ theorem utDev_heapOffA (dO : DevUtOffA st Z H OS ia ie s) {x : U64} (hx : x ∈ 
 /-- **`UtDropG` at a childless device untyped.** -/
 theorem utDropG_devA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    (dO : DevUtOffA st Z H OS ia ie s)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -60,6 +57,7 @@ theorem utDropG_devA
     (othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val)
     (hn : nA.val = Fl4SpecA64.fl4A64Platform.s2IpaBits) :
     UtDropG st (utDA p sb.val) Z H OS Ac N E Rp Bf stack nA s σ m p sb fi := by
+  have dO := J.devUtOff
   have hcx : capA st s x = .Untyped p sb fi true := okinj ((capA_eq s x).symm.trans hcap)
   have R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi true :=
     UtDecP.of_live Dp J.sys.sysl.sys P hcap J.sys.sysl.ln J.sys.sysl.vr J.sys.sysl.ly
@@ -82,12 +80,13 @@ theorem utDropG_devA
 sets, `H` and `OS`. -/
 theorem utDrop_devIdA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    (dO : DevUtOffA st Z H OS ia ie s) {x : U64} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p sb fi true)
+    {x : U64} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p sb fi true)
     (hsb : sb.val < 64) (hp : p.val + 2 ^ sb.val ≤ 2 ^ 64) (hsp : (specPtr p).toNat + 2 ^ sb.val ≤ 2 ^ 64) :
     dropZA (utDA p sb.val) Z = Z ∧ dropHA (utDA p sb.val) H = H ∧ dropSetA (utDA p sb.val) OS = OS ∧
       H.drop (RegionD H p.val (p.val + 2 ^ sb.val)) = H ∧ OffR p.val (p.val + 2 ^ sb.val) OS = OS ∧
       dropSetA (utDA p sb.val) N = N ∧ dropSetA (utDA p sb.val) E = E ∧ dropSetA (utDA p sb.val) Rp = Rp ∧
       dropSetA (utDA p sb.val) Pp = Pp := by
+  have dO := J.devUtOff
   have joint : ∀ (q : U64) (bytes : Nat), 0 < bytes → JointObjectA Z H q bytes → specPtr q ∉ utDA p sb.val := by
     intro q bytes h0 hj hd
     have h1 := (utD_memA hsb hp hsp q).1 hd
@@ -168,7 +167,6 @@ theorem utDrop_devIdA
 holds after the spec's detype. -/
 theorem utDrop_devA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
-    (dO : DevUtOffA st Z H OS ia ie s)
     {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi true) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -181,8 +179,9 @@ theorem utDrop_devA
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp (dropBfA (utDA p sb.val) Bf) stack κ n (J5A st)
         (J7A st (J7R2A st nA)) s a (detype (utDA p sb.val) σ) (dropMA (utDA p sb.val) m) ∧
       SymL st H Z.Cs s := by
+  have dO := J.devUtOff
   have hcx : capA st s x = .Untyped p sb fi true := okinj ((capA_eq s x).symm.trans hcap)
-  have C := utDropG_devA J dO Dp P hcap he othT othC hn
+  have C := utDropG_devA J Dp P hcap he othT othC hn
   have R : UtDecP st H Z.Cs H.frame Rq Nt OS s ex x p sb fi true :=
     UtDecP.of_live Dp J.sys.sysl.sys P hcap J.sys.sysl.ln J.sys.sysl.vr J.sys.sysl.ly
   obtain ⟨hal, h47, -⟩ := R.utv
@@ -199,7 +198,7 @@ theorem utDrop_devA
     rw [e, hcx] at h1
     exact h1
   have hsp : (specPtr p).toNat + 2 ^ sb.val ≤ 2 ^ 64 := ut_spNoOvA hsb hwf
-  obtain ⟨eZ, eH, eOS, eHd, eO, eN, eE, eRp, ePp⟩ := utDrop_devIdA J dO R.src hcx hsb hp hsp
+  obtain ⟨eZ, eH, eOS, eHd, eO, eN, eE, eRp, ePp⟩ := utDrop_devIdA J R.src hcx hsb hp hsp
   have hsys : SysL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs (OffR p.val (p.val + 2 ^ sb.val) OS) ia ie s ∧
       SymL st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) Z.Cs s := by
     rw [eHd, eO]

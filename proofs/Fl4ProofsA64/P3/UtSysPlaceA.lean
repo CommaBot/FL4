@@ -13,6 +13,7 @@ Named premise:
   it**: neither `CapWfA` nor `SlotTy` bounds the count, so the counted slots need not lie in the zombie's object.
 -/
 import Fl4ProofsA64.P3.UtDropCA
+import Fl4ProofsA64.P3.Stage3D1bA
 
 open Aeneas Aeneas.Std Result
 
@@ -56,11 +57,6 @@ theorem ptrA_reply_ut (g) : ptrA (.Reply p g) = p := by
   have h := ptrA_eq (.Reply p g); simp only [capability.Cap.ptr] at h; exact (okinj h).symm
 
 end
-
-/-- **A `Zombie`'s count fits its object** ([J], module docstring). -/
-def UtZombieA (st : machine.Store S) [L : LawfulStore st] (OS : Set U64) (s : S) : Prop :=
-  ∀ y ∈ OS, ∀ p t n, capA st s y = .Zombie p t n →
-    (t = capability.ZOMBIE_TCB → n.val ≤ 7) ∧ (t ≠ capability.ZOMBIE_TCB → t.val < 64 ∧ n.val ≤ 2 ^ t.val)
 
 /-- A `Zombie` cap covers its first slot and its counted slots. -/
 theorem utZombie_covA {p t n i : U64}
