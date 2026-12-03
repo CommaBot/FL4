@@ -428,6 +428,30 @@ theorem utClos_deadA {OS : Set U64} (hgone : ∀ x ∈ OS, specPtr x ∈ D → c
   rw [e] at hph
   cases hph
 
+/-- **No CDT edge or MDB link touches a slot of a removed object** (`utDrop_cdtRelA`'s `hcdt` / `hpar`): both ends
+of a link are non-null, and the region's slots are null (`hgone`). `hslot`: a removed object's slots lie in the
+region (the typed heap's placement). -/
+theorem utClos_linksCdtA {th : TypedHeapA} {σ : Fl4SpecA64.State Unit} {G : MdbGhostA} {lo hi : Nat}
+    (h : CdtRelA (L := L) _ th s σ G)
+    (hgone : ∀ x, IsSlotA th x → lo ≤ x.val → x.val < hi → capA st s x = .Null)
+    (hslot : ∀ sl, AbsSlotA th sl → sl.1 ∈ D → lo ≤ (cslotAddrA sl).val ∧ (cslotAddrA sl).val < hi) :
+    (∀ sl q, σ.cdt sl = some q → sl.1 ∉ D ∧ q.1 ∉ D) ∧
+    (∀ a b, G.par a = some b → ∃ sl, AbsSlotA th sl ∧ cslotAddrA sl = a ∧ sl.1 ∉ D) := by
+  have out : ∀ sl, AbsSlotA th sl → cslotAddrA sl ∈ G.chains.flatten → sl.1 ∉ D := by
+    intro sl hsl hm hd
+    obtain ⟨hs, hne⟩ := (h.tree.lk.members _).1 hm
+    obtain ⟨h1, h2⟩ := hslot sl hsl hd
+    exact hne (hgone _ hs h1 h2)
+  refine ⟨fun sl q hq => ?_, fun a b hab => ?_⟩
+  · obtain ⟨h1, h2⟩ := h.cdt_slot sl q hq
+    have hp : G.par (cslotAddrA sl) = some (cslotAddrA q) := by
+      rw [← h.cdt sl h1, hq]
+      rfl
+    obtain ⟨m1, m2⟩ := h.tree.tree.par_mem _ _ hp
+    exact ⟨out sl h1 m1, out q h2 m2⟩
+  · obtain ⟨sl, h1, rfl⟩ := h.par_slot a b hab
+    exact ⟨sl, h1, rfl, out sl h1 (h.tree.tree.par_mem _ _ hab).1⟩
+
 end
 
 end
