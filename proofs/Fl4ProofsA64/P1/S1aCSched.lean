@@ -4,8 +4,21 @@ P1 (aarch64, A64-P1 completion, stage 2 (c), c2 part 2): **the scheduler's switc
 * **`sched.switch_to_thread.dmd`**: `switch_to_thread t` (`set_vm_root` writes nothing, QueueSwitch's
   `set_vm_root_same`; `dequeue`; the current node's `CUR_THREAD` word) is a `DMD p` step with `BlkOK` at its end
   (S1aCYieldTo's `qstep`, QueueSchedule's `set_cur_thread.sch`).
+* **`timer.remove.dmd`**: the timer words written are those of the removed thread and of armed keys (live by their
+  nonzero deadline, TimerRBRmv's `timer.remove.rb`), so `timer.remove` is a `DMD p` step.
+* The walk bundle **`SW s0 s`** (`RpW` with every `OS` slot kept): `SW.dmd` (a `DMD p` step, `p` named),
+  **`SW.dfK`** (a queue step writing `K8` words and low state-block words: S1aCTime's `update_timestamp` route, the
+  words off every slot by `A64Layout.kslo`), `SW.q` (a queue step), **`nodeW_step`** (a free word of the current node,
+  QueueSchedCtl's `node_any_blk` over a footprint).
+* **`timer.fire.sw`** (each round: `timer.remove`, the bound notification's `send_signal` — named, live by its bound
+  thread —, `REPROGRAM`), **`awaken.sw`**, **`next_domain.sw`** (`DfW KsLo`), **`choose_thread.sw`**,
+  **`schedule_choose_new_thread.sw`**, **`switch_sched_context.sw`** (QueueSchedule's switch part as `blkW`; its words
+  through `DMD.ofNSc`), **`cand_choose.sw`**.
+* **`sched.schedule.sw`** / **`sched.schedule.s1a`**: QueueSchedule's `schedule.inv` walk with `SW`, ending in the S1a
+  step post (S1aCStepD's `S1aStepR2K.ofRpW`).
 
-Named premises: [P] `P0.ArchTotal`.
+Named premises: [P] `P0.ArchTotal`. Per-state fact: [J] `RunVcpuInv` (QueueFire's, `timer.fire`'s signal). `BufAt`
+is not needed (`send_signal.tinv0`).
 -/
 import Fl4ProofsA64.P1.S1aCBufAt
 
@@ -833,6 +846,19 @@ theorem sched.schedule.sw (hA : P0.ArchTotal ar) {s : S} (a : A)
   obtain ⟨d2, b2⟩ := nodeW_step 0#u64 b1 h0 W7.1.sym W7.1.sys.vr (by rw [hv]; unfold LowFree; omega)
     (by rw [hv]; omega) (by rw [hv]; omega) w2
   exact W7.dmd0 I hc0 hks d2 b2
+
+/-- **`schedule` keeps the S1a step post** (`schedule.sw`, S1aCStepD's `S1aStepR2K.ofRpW`). -/
+theorem sched.schedule.s1a {K : capability.Cap → Prop} {Ty : S → Prop}
+    {Uq Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} (hA : P0.ArchTotal ar) {s : S} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s)) (hRV : RunVcpuInv st H.tcbs s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.schedule st ar s a ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (sched.schedule.sw hA a I B Y h hc0 hks hRV) fun r W => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at W ⊢
+    exact S1aStepR2K.ofRpW W.1 W.2 I.del.vr I.fu I.vcc C Kc Df R sep KC
 
 end sched
 
