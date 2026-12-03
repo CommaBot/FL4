@@ -48,6 +48,7 @@ theorem utRt_thR : ∀ r ∈ Rp ∪ Rn, th' r = some (.other 32) := by
   · exact G.old _ _ (I.reply n h)
   · exact (G.newR n h).2
 
+omit I in
 theorem utRt_thTc : ∀ t ∈ T ∪ Tn, th' t = some .tcb := by
   rintro n (h | h)
   · exact G.old _ _ (G.oldT n h)
@@ -68,7 +69,7 @@ theorem utRt_iplacedA {ksb : U64} (P : PlaceA th' ksb) (J : IPlacedA N T E Rp Bf
   have hN := utRt_thN G I
   have hE := utRt_thE G I
   have hR := utRt_thR G I
-  have hT := utRt_thTc G I
+  have hT := utRt_thTc G
   -- two typed objects of `th'` are apart
   have ap : ∀ (p q : U64) (kp kq : ObjKindA), th' p = some kp → th' q = some kq → p ≠ q →
       p.val + kp.size ≤ q.val ∨ q.val + kq.size ≤ p.val := fun p q kp kq h1 h2 ne => P.apart p q kp kq h1 h2 ne
@@ -140,29 +141,29 @@ theorem utNewKind_ipcA {n us : Nat} {k : HKind} (h : newKind n us = some k) :
     exact ⟨a, b, c⟩
   unfold newKind at h
   by_cases h1 : n = 1
-  · rw [if_pos h1] at h
+  · rw [ite_eq_left h1] at h
     exact key _ h (fun e => by cases e) (fun e => by cases e) (fun e => by cases e)
-  rw [if_neg h1] at h
+  rw [ite_eq_right h1] at h
   by_cases h2 : n = 2
-  · rw [if_pos h2] at h
+  · rw [ite_eq_left h2] at h
     exact key _ h (fun e => by cases e) (fun _ => h2) (fun e => by cases e)
-  rw [if_neg h2] at h
+  rw [ite_eq_right h2] at h
   by_cases h3 : n = 3
-  · rw [if_pos h3] at h
+  · rw [ite_eq_left h3] at h
     exact key _ h (fun _ => h3) (fun e => by cases e) (fun e => by cases e)
-  rw [if_neg h3] at h
+  rw [ite_eq_right h3] at h
   by_cases h4 : n = 4
-  · rw [if_pos h4] at h
+  · rw [ite_eq_left h4] at h
     exact key _ h (fun e => by cases e) (fun e => by cases e) (fun e => by cases e)
-  rw [if_neg h4] at h
+  rw [ite_eq_right h4] at h
   by_cases h5 : n = 5
-  · rw [if_pos h5] at h
+  · rw [ite_eq_left h5] at h
     exact key _ h (fun e => by cases e) (fun e => by cases e) (fun e => by cases e)
-  rw [if_neg h5] at h
+  rw [ite_eq_right h5] at h
   by_cases h6 : n = 6
-  · rw [if_pos h6] at h
+  · rw [ite_eq_left h6] at h
     exact key _ h (fun e => by cases e) (fun e => by cases e) (fun _ => h6)
-  rw [if_neg h6] at h
+  rw [ite_eq_right h6] at h
   split_ifs at h
   all_goals exact key _ h (fun e => by cases e) (fun e => by cases e) (fun e => by cases e)
 

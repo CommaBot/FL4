@@ -33,7 +33,7 @@ def UtOffSlA (st : machine.Store S) [LawfulStore st] (H : Heap) (OS : Set U64) (
   ¬ InOS OS b ∧ (∀ u ∈ H.tcbs, b ≠ dpA u) ∧ b ≠ nwA st s
 
 /-- The words of `UtRdA` beyond the scheduler's. -/
-def UtRdBA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (N E Rp : Set U64) (Bf : Set (U64 × Word))
+def UtRdBA (st : machine.Store S) [LawfulStore st] (Z : XSetsA) (N E Rp : Set U64) (Bf : Set (U64 × Word))
     (a : U64) : Prop :=
   EFoot Z.T E Rp Bf a ∨ NFoot N Z.T a ∨ (∃ r ∈ Rp, a = rNextA r ∨ a = rPrevA r) ∨
     ∃ t ∈ Z.T, a = mcpA t ∨ a = yieldA t ∨ a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 ∨ a = wa t 3512#u64 ∨

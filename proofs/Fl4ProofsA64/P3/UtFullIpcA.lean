@@ -141,8 +141,8 @@ theorem utRt_replyStackA {R C Rn Cn : Set U64} {mem mem' : U64 → U64} {σ σ' 
     cases this
     exact ⟨x', hx, rfl⟩
   have old : ∀ c ∈ C, (if c ∈ Cn then ([] : List U64) else stack c) = stack c := fun c hc =>
-    if_neg (fun g => hCd c g hc)
-  have neu : ∀ c ∈ Cn, (if c ∈ Cn then ([] : List U64) else stack c) = [] := fun c hc => if_pos hc
+    ite_eq_right (fun g => hCd c g hc)
+  have neu : ∀ c ∈ Cn, (if c ∈ Cn then ([] : List U64) else stack c) = [] := fun c hc => ite_eq_left hc
   have split : ∀ c, c ∈ C ∪ Cn → ∀ r, r ∈ (if c ∈ Cn then ([] : List U64) else stack c) →
       c ∈ C ∧ r ∈ stack c := by
     rintro c (hc | hc) r g
@@ -192,7 +192,7 @@ theorem utRt_replyStackA {R C Rn Cn : Set U64} {mem mem' : U64 → U64} {σ σ' 
       rw [hnx]; decide
 
 theorem utRt_mcpA {T Tn : Set U64} {mem mem' : U64 → U64} {σ σ' : State Unit} (h : McpRelA T mem σ)
-    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t)) (hk : Endp.KView σ σ')
+    (hm : ∀ t ∈ T, mem' (mcpA t) = mem (mcpA t)) (_hk : Endp.KView σ σ')
     (hkeep : ∀ p x, σ.kheap p = some (.tcb x) → σ'.kheap p = some (.tcb x))
     (hn : ∀ t ∈ Tn, ∃ y, σ'.kheap (specPtr t) = some (.tcb y) ∧ y.tcbMcpriority = 0 ∧ mem' (mcpA t) = 0#u64) :
     McpRelA (T ∪ Tn) mem' σ' := by
