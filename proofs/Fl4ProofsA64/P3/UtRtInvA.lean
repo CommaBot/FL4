@@ -286,12 +286,37 @@ theorem utRtBody_leafA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObj
   refine (UtKA.bind (ut_initArch_kA _ _ _ _ _ _) fun _ => ?_) z.2 r hr
   exact ut_mapMx_kA (fun x => ut_createCap_kA _ _ _ _ x) _
 
+/-- An untyped retype keeps every leaf. -/
+theorem utRtBody_leaf0A {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjectType} (ht : t = .untyped)
+    {objSz : Nat} {slots : List CslotPtr} {dev : Bool} {σ : State Unit} {r : Unit × State Unit}
+    (hr : r ∈ (utRtBodyA srcSlot base retypeBase t objSz slots dev σ).1) : UtLeafKeepA σ r.2 := by
+  unfold utRtBodyA at hr
+  obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
+  have kget := ut_getCap_kA srcSlot σ x hx
+  obtain ⟨cap, σ0⟩ := x
+  simp only at kget hr
+  obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+  obtain rfl : y = (BitVec.ofNat 64 slots.length <<< fl4ObjBitsApi t objSz, σ0) := hy
+  obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+  obtain rfl : y = (retypeBase + BitVec.ofNat 64 slots.length <<< fl4ObjBitsApi t objSz, σ0) := hy
+  obtain ⟨y, hy, hr⟩ := mem_bindA.1 hr
+  have k1 := ut_setCap_kA _ _ σ0 y hy
+  obtain ⟨z, hz, hr⟩ := mem_bindA.1 hr
+  obtain ⟨-, e2⟩ := utRetRegion_invA _ _ _ _ _ _ hz
+  rw [ite_eq_left ht] at e2
+  refine (kget.trans k1).trans ?_
+  rw [← e2]
+  refine (UtKA.bind (ut_initArch_kA _ _ _ _ _ _) fun _ => ?_) z.2 r hr
+  exact ut_mapMx_kA (fun x => ut_createCap_kA _ _ _ _ x) _
+
 /-- Leaves off the new addresses are kept by the body. -/
-theorem utRtBody_offA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjectType} (ht : t ≠ .untyped)
+theorem utRtBody_offA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjectType}
     {objSz : Nat} {slots : List CslotPtr} {dev : Bool} {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (utRtBodyA srcSlot base retypeBase t objSz slots dev σ).1) {q : ObjRef}
     (hq : q ∉ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t) {o : KernelObject}
     (hl : UtLeafA (some o)) : r.2.kheap q = some o ↔ σ.kheap q = some o := by
+  by_cases ht : t = .untyped
+  · exact (utRtBody_leaf0A ht hr).iff hl
   obtain ⟨σ1, k1, k2⟩ := utRtBody_leafA ht hr
   rw [k2.iff hl, utRetSt_kheapA, ite_eq_right hq, k1.iff hl]
 
@@ -300,7 +325,7 @@ theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] 
     {Cs OS OS1 : Set U64} {s0 s1 s' : S} {slot p sb : U64} {dev : Bool} {lo hi : Nat}
     {aligned nt us dest off win : U64}
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
-    {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (ht : t ≠ .untyped) (hus : us.val < 64)
+    {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (hus : us.val < 64)
     {srcSlot : CslotPtr} {base : Word} {slots : List CslotPtr} (hlen : slots.length = win.val) {m : McState}
     {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (utRtBodyA srcSlot base (specPtr aligned) t us.val slots dev σ).1)
@@ -313,11 +338,21 @@ theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] 
       n + minSchedContextBits ≤ H'.scBits c := by
   have hidle : ∀ j, j < win.val → specPtr (bjA aligned (zA nt.val us) j) ≠ m.idleScOf m.curCore :=
     fun j hj => utRet_idleScA hid hc0 (hfree j hj)
+  have leaf : ∀ (x : SchedContext) (n : Nat), UtLeafA (some (.schedContext x n)) :=
+    fun x n => Or.inl ⟨x, n, rfl⟩
+  by_cases ht : t = .untyped
+  · have n0 : nt.val = 0 := (objTypeOfA_some htt us.val).2.2.2.1.1 ht
+    intro c hc x n hx
+    rw [(utRtBody_leaf0A ht hr).iff (leaf x n)] at hx
+    obtain ⟨z, hz⟩ := hc
+    rcases U.ex c _ hz with old | ⟨-, j, -, -, hk⟩
+    · have es : H'.scBits c = H1.scBits c := by unfold Heap.scBits; rw [old, hz]
+      rw [es]; exact h c ⟨z, old⟩ x n hx
+    · have := (newKind_sc hk).1
+      omega
   obtain ⟨σ1, k1, k2⟩ := utRtBody_leafA ht hr
   rw [hlen] at k2
   obtain ⟨hold, hnew⟩ := utRetSpec_scA htt hus (len := win.val) (H1 := H1) (m := m) σ1 dev hfree hanchor hidle
-  have leaf : ∀ (x : SchedContext) (n : Nat), UtLeafA (some (.schedContext x n)) :=
-    fun x n => Or.inl ⟨x, n, rfl⟩
   intro c hc x n hx
   rw [k2.iff (leaf x n)] at hx
   obtain ⟨z, hz⟩ := hc
@@ -338,7 +373,7 @@ theorem utInvoke_scSizeA {S : Type} {st : machine.Store S} [L : LawfulStore st] 
 
 /-- **`utEnd_devFrDisjA`'s spec premise** for the body: data pages off the untyped's free part are kept. -/
 theorem utInvoke_dataPageA {nt us aligned p sb fi1 : U64} {t : ApiObjectType} (htt : objTypeOfA nt.val = some t)
-    (ht : t ≠ .untyped) (hus : us.val < 64) {srcSlot : CslotPtr} {base : Word} {slots : List CslotPtr}
+    (hus : us.val < 64) {srcSlot : CslotPtr} {base : Word} {slots : List CslotPtr}
     {dev : Bool} {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (utRtBodyA srcSlot base (specPtr aligned) t us.val slots dev σ).1)
     (hin : ∀ j, j < slots.length → p.val + fi1.val ≤ (bjA aligned (zA nt.val us) j).val ∧
@@ -347,7 +382,7 @@ theorem utInvoke_dataPageA {nt us aligned p sb fi1 : U64} {t : ApiObjectType} (h
       ∀ d pg, σ.kheap (specPtr q) = some (.archObj (.dataPage d pg)) →
         r.2.kheap (specPtr q) = some (.archObj (.dataPage d pg)) := by
   intro q hq d pg h
-  refine (utRtBody_offA ht hr (fun m => ?_) (Or.inr ⟨d, pg, rfl⟩)).2 h
+  refine (utRtBody_offA hr (fun m => ?_) (Or.inr ⟨d, pg, rfl⟩)).2 h
   rw [utRet_addrs_memA htt hus] at m
   obtain ⟨j, hj, e⟩ := m
   exact hq (ut_specPtr_injA e ▸ hin j hj)

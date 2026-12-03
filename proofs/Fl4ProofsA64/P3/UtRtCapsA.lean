@@ -260,7 +260,7 @@ theorem ut_mop_frameA {α : Type} (mop : NonDet MachineState α) (s : State Unit
   exact this s q hq
 
 /-- **Every outcome of the body** over CNode source and destination slots off the new addresses. -/
-theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjectType} (ht : t ≠ .untyped)
+theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjectType}
     {objSz : Nat} {slots : List CslotPtr} {dev : Bool} {σ : State Unit} {r : Unit × State Unit}
     (hr : r ∈ (utRtBodyA srcSlot base retypeBase t objSz slots dev σ).1)
     {rS : Nat} {csS : CnodeContents} (hS : σ.kheap srcSlot.1 = some (.cnode rS csS)) {capS : Cap}
@@ -277,7 +277,7 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
     (∀ q sz cn, q ∉ addrs → σa.kheap q = some (.cnode sz cn) →
         r.2.kheap q = some (.cnode sz (utWritesA t objSz dev l q cn)) ∧
           ∀ idx, (utWritesA t objSz dev l q cn idx = none ↔ cn idx = none)) ∧
-      (∀ q ∈ addrs, r.2.kheap q = some (defaultObject t dev objSz σ.curDomain)) ∧
+      (t ≠ .untyped → ∀ q ∈ addrs, r.2.kheap q = some (defaultObject t dev objSz σ.curDomain)) ∧
       (∀ q, q ∉ addrs → (∀ sz cn, σa.kheap q ≠ some (.cnode sz cn)) → r.2.kheap q = σa.kheap q) ∧
       (∀ x, r.2.cdt x = if x ∈ slots then some srcSlot else σ.cdt x) ∧
       (∀ x, r.2.isOriginalCap x = if x ∈ slots then true else σ.isOriginalCap x) ∧
@@ -319,7 +319,6 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
   subst ey
   obtain ⟨z, hz, hr⟩ := mem_bindA.1 hr
   obtain ⟨e1, e2⟩ := utRetRegion_invA _ _ _ _ _ _ hz
-  rw [ite_eq_right ht] at e2
   obtain ⟨orefs, σb⟩ := z
   simp only at e1 e2 hr
   subst e1
@@ -353,10 +352,21 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
       exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨wk1, wk2, wk3, wk4⟩ := wk
   -- the heap the `create_cap` loop starts from
-  have kb : ∀ q, w.2.kheap q = if q ∈ addrs then some (defaultObject t dev objSz σ.curDomain) else σa.kheap q := by
+  have kb : ∀ q, w.2.kheap q =
+      if t ≠ .untyped ∧ q ∈ addrs then some (defaultObject t dev objSz σ.curDomain) else σa.kheap q := by
     intro q
-    rw [wk1, e2, utRetSt_kheapA]
-    rfl
+    rw [wk1, e2]
+    by_cases h : t = .untyped
+    · rw [ite_eq_left h, ite_eq_right (fun g => g.1 h)]
+    · rw [ite_eq_right h, utRetSt_kheapA]
+      by_cases hq : q ∈ addrs
+      · rw [ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨h, hq⟩)]
+        exact ite_eq_left hq
+      · rw [ite_eq_right (show ¬ (t ≠ .untyped ∧ q ∈ addrs) from fun g => hq g.2)]
+        exact ite_eq_right hq
+  have eb : σb.cdt = σ.cdt ∧ σb.isOriginalCap = σ.isOriginalCap ∧ σb.curDomain = σ.curDomain := by
+    rw [e2]
+    split_ifs <;> exact ⟨rfl, rfl, rfl⟩
   have zipfst : l.map Prod.fst = slots := by
     refine List.map_fst_zip ?_
     simp [addrs, fl4RetypeAddrs]
@@ -364,28 +374,29 @@ theorem utRtBody_invA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObje
     intro x hx
     have hx1 : x.1 ∈ slots := by rw [← zipfst]; exact List.mem_map_of_mem hx
     obtain ⟨⟨sz, cn, h⟩, ha⟩ := hd _ hx1
-    rw [kb, ite_eq_right ha]
+    rw [kb, ite_eq_right (fun g => ha g.2)]
     by_cases e : x.1.1 = srcSlot.1
     · exact ⟨rS, _, by rw [e]; exact Function.update_self ..⟩
     · exact ⟨sz, cn, (Function.update_of_ne e ..).trans h⟩
   obtain ⟨A, B, C, D, E⟩ := utMapCreate_invA l w.2 hcn hr
-  refine ⟨hdomS, fun q sz cn hq h => ?_, fun q hq => ?_, fun q hq h => ?_, fun x => ?_, fun x => ?_, ?_⟩
-  · exact A q sz cn (by rw [kb, ite_eq_right hq]; exact h)
+  refine ⟨hdomS, fun q sz cn hq h => ?_, fun ht q hq => ?_, fun q hq h => ?_, fun x => ?_, fun x => ?_, ?_⟩
+  · exact A q sz cn (by rw [kb, ite_eq_right (fun g => hq g.2)]; exact h)
   · have nc : ∀ sz cn, w.2.kheap q ≠ some (defaultObject t dev objSz σ.curDomain) →
-        w.2.kheap q ≠ some (.cnode sz cn) := fun sz cn h => absurd (by rw [kb, ite_eq_left hq]) h
+        w.2.kheap q ≠ some (.cnode sz cn) := fun sz cn h =>
+        absurd (by rw [kb, ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨ht, hq⟩)]) h
     by_cases hcnode : ∃ sz cn, w.2.kheap q = some (.cnode sz cn)
     · obtain ⟨sz, cn, h⟩ := hcnode
       have off : ∀ idx, utWritesA t objSz dev l q cn idx = cn idx := fun idx =>
         utWritesA_off l cn fun x hx e => by
           have hx1 : x.1 ∈ slots := by rw [← zipfst]; exact List.mem_map_of_mem hx
           exact (hd _ hx1).2 (by rw [e]; exact hq)
-      rw [(A q sz cn h).1, funext off, ← h, kb, ite_eq_left hq]
-    · rw [B q (fun sz cn h => hcnode ⟨sz, cn, h⟩), kb, ite_eq_left hq]
-  · have : w.2.kheap q = σa.kheap q := by rw [kb, ite_eq_right hq]
+      rw [(A q sz cn h).1, funext off, ← h, kb, ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨ht, hq⟩)]
+    · rw [B q (fun sz cn h => hcnode ⟨sz, cn, h⟩), kb, ite_eq_left (show t ≠ .untyped ∧ q ∈ addrs from ⟨ht, hq⟩)]
+  · have : w.2.kheap q = σa.kheap q := by rw [kb, ite_eq_right (fun g => hq g.2)]
     rw [B q (fun sz cn => by rw [this]; exact h sz cn), this]
-  · rw [C x, zipfst, wk2, e2]; rfl
-  · rw [D x, zipfst, wk3, e2]; rfl
-  · rw [E, wk4, e2]; rfl
+  · rw [C x, zipfst, wk2, eb.1]
+  · rw [D x, zipfst, wk3, eb.2.1]
+  · rw [E, wk4, eb.2.2]
 
 /-- The old objects' part of `utEnd_stateRelA`, over an abstract lowered-untyped cap `u`, write list `l` and set of
 new addresses `New`. -/
@@ -513,7 +524,7 @@ theorem utEnd_stateRelA {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' : S} {s
     (U : UtEnd st H Cs OS s0 slot p sb dev H1 H' OS1 s1 s' lo hi aligned nt us dest off win)
     {th : TypedHeapA} {ksb : U64} (P : PlaceA th ksb) (hsub : ∀ y, IsSlotA th y → y ∈ OS1)
     {σ : State Unit} (hS : StateRelA th (L.mem s1) σ)
-    {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (ht : t ≠ .untyped) (hus : us.val < 64)
+    {t : ApiObjectType} (htt : objTypeOfA nt.val = some t) (hus : us.val < 64)
     {srcSlot : CslotPtr} {base : Word} {slots : List CslotPtr} (hlen : slots.length = win.val)
     {r : Unit × State Unit} (hr : r ∈ (utRtBodyA srcSlot base (specPtr aligned) t us.val slots dev σ).1)
     (hsrcS : cslotAddrA srcSlot = slot ∧ ∃ q, srcSlot.1 = specPtr q ∧ th q = some (.cnode srcSlot.2.length))
@@ -549,7 +560,7 @@ theorem utEnd_stateRelA {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' : S} {s
     obtain ⟨cs, hk, -⟩ := hS.cnode q _ hq
     rw [eq]
     exact ⟨⟨_, cs, hk⟩, newOff q _ hq⟩
-  obtain ⟨hdomS, hC, hN, hK, -, -, hcd⟩ := utRtBody_invA ht hr hkS hcapS (eqS ▸ newOff qS _ hqS) hdc
+  obtain ⟨hdomS, hC, hN, hK, -, -, hcd⟩ := utRtBody_invA hr hkS hcapS (eqS ▸ newOff qS _ hqS) hdc
   have absS : AbsSlotA th srcSlot := ⟨qS, eqS, Or.inl hqS⟩
   have absD : ∀ j (h : j < slots.length), AbsSlotA th (slots[j]'h) := fun j h => by
     obtain ⟨-, q, eq, hq⟩ := hdst j h
@@ -593,6 +604,14 @@ theorem utEnd_stateRelA {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' : S} {s
     have := U.A.aw
     have := U.A.pf
     exact ⟨(utEnd_bjA U hj).1, by omega⟩
+  -- an untyped retype makes no object: the typed heap is unchanged
+  by_cases ht : t = .untyped
+  · have n0 : nt.val = 0 := (objTypeOfA_some htt us.val).2.2.2.1.1 ht
+    have e : utRtThA th dev nt us aligned win.val = th := by
+      funext q
+      exact ite_eq_right (fun h => h.2.1 n0)
+    rw [e]
+    exact old
   have res := utRt_stateRelA (th := th) (dev := dev) (aligned := aligned) (len := win.val) htt hus old P hfree hbj hal
     hc47 (fun _ _ => ⟨rfl, rfl⟩)
     (fun h4 hd w ha h1 h2 => U.E.zero hd (by unfold WKA; omega) w ha h1 h2)
@@ -602,7 +621,7 @@ theorem utEnd_stateRelA {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' : S} {s
     funext q
     rw [utRetSt_kheapA]
     split_ifs with h
-    · rw [hN q (by rw [hlen]; exact h), hcd]
+    · rw [hN ht q (by rw [hlen]; exact h), hcd]
     · rfl
   exact ⟨fun q rd hq => by rw [← ek]; exact res.cnode q rd hq, fun q hq => by rw [← ek]; exact res.tcb q hq⟩
 
