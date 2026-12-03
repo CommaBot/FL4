@@ -8,6 +8,7 @@ Hypotheses: the platform's node count is 128 (`hnc` / `hnn`), and `sl ≥ MIN_BU
 `w1_schedWitnessA`). New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3BootNullA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.W1UserBytesA
 import Fl4ProofsA64.P3.TabOffW1A
@@ -129,6 +130,14 @@ theorem w1_wordsA (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc)
 theorem w1_rootWordsA (P : BootLay1 kb ib nc) : TcbWordsA (w1M kb ib nc r now mt sl uw) (bwv RTb) (rtW ib) :=
   fun x o ho _ hx => w1M_rt P ho (by rw [hx, vRT])
 
+theorem w1_tvcpuA {t : U64} (P : BootLay1 kb ib nc) (ht : t ∈ (w1H kb ib nc).tcbs) (hp : TcbAddr t) :
+    bL.mem (w1S kb ib nc r now mt sl uw) (core.num.U64.wrapping_add t 3664#u64) = 0#u64 := by
+  rcases w1T P ht with h | rfl
+  · obtain ⟨c, hc, W⟩ := w1_wordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P h
+    exact (W _ 3664 (by norm_num) (by norm_num) (field_val hp (by decide))).trans (by simp [tcbW])
+  · exact (w1_rootWordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P _ 3664 (by norm_num)
+      (by norm_num) (field_val hp (by decide))).trans (by simp [rtW])
+
 end Words
 
 /-! ## Boot caps -/
@@ -235,6 +244,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       tabExt := ?_
       specZero := fun _ h => (noFree _ _ h).elim
       origLive := fun _ h => Bool.noConfusion h
+      nullOrig := fun _ _ => rfl
+      thPos := fun p z h => thPos_bootA h
       j5 := h5
       j7 := h7
       curInv := cur.1
@@ -265,9 +276,14 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
   · refine ⟨fun p h => ?_, fun p h => ?_⟩
     · rcases h with ((h | h) | h) | h <;> exact absurd h (Set.notMem_empty _)
     · rcases h with h | h <;> exact absurd h (Set.notMem_empty _)
-  · refine ⟨fun v h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _), fun i p h => ?_⟩
-    simp [bootSA, Fl4SpecA64.initASt] at h
-    cases h
+  · refine ⟨fun v h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _), fun i p h => ?_,
+      fun t ht _ => ?_⟩
+    · simp [bootSA, Fl4SpecA64.initASt] at h
+      cases h
+    · obtain ⟨c, hc, W⟩ := w0_wordsA (r := r) (now := now) (mt := mt) P (hT t ht)
+      rw [W (core.num.U64.wrapping_add t 3664#u64) 3664 (by norm_num) (by norm_num)
+        (field_val (TP t ht) (by decide))]
+      simp [tcbW]
   · refine ⟨fun q h => ?_, fun p h => ?_⟩
     · rcases h with (h | ⟨_, h, -⟩) | ⟨_, h, -⟩ <;> exact absurd h (Set.notMem_empty _)
     · rcases h with h | h | h <;> exact absurd h (Set.notMem_empty _)
@@ -369,6 +385,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         refine ⟨bwv RRb, hx.1, Or.inl ?_⟩
         rw [hx.2]
         exact w1ThA_rr (kb := 1073741824#u64) (ib := 2147483648#u64) (nc := 128)
+      nullOrig := fun x h => w1_nullOrigA C x h
+      thPos := fun p z h => thPos_w1A h
       j5 := h5
       j7 := h7
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }
@@ -400,7 +418,10 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       · exact (e _ h).elim
       · exact (e _ h).elim
     · rcases h with h | h <;> exact (e _ h).elim
-  · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_⟩
+  · refine ⟨fun v h => (e _ h).elim, fun _ h => (e _ h).elim, fun i p h hd => ?_, fun t ht _ => ?_⟩
+    swap
+    · have ht' : t ∈ (w1H 1073741824#u64 2147483648#u64 128).tcbs := by rw [J.tcbs]; exact ht
+      exact w1_tvcpuA P ht' (TP t ht)
     change w1AsidA i = some (specPtr p) at h
     unfold w1AsidA at h
     split_ifs at h

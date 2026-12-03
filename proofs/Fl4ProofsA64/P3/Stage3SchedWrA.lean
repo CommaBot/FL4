@@ -554,7 +554,10 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv (dead v hd) x
             (HS.back hx (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
           reply := fun r hr hd => J.deadExt.reply r hr (dead r hd)
-          asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead p hd) }
+          asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead p hd)
+          tvcpu := fun t ht hd => by
+            rw [tcbl t ht 3664#u64 (Or.inl rfl)]
+            exact J.deadExt.tvcpu t ht (dead t hd) }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)
@@ -582,6 +585,10 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
           exact footA_schedA (Z := extZA Z) hk hc h), J.tabExt.obj⟩
       specZero := fun x h => by rw [hum]; exact J.specZero x (free _ _ h)
       origLive := fun x h => J.origLive x (by rw [HS.orig] at h; exact h)
+      nullOrig := fun sl h => by
+        rw [HS.orig]
+        exact J.nullOrig sl (by rw [← SpecSchedA.specCapAt HS sl]; exact h)
+      thPos := fun p z h => J.thPos p z h
       j5 := j5
       j7 := j7 }
 

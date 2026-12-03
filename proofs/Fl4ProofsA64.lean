@@ -1422,6 +1422,7 @@ import Fl4ProofsA64.P3.ArchTopA
 import Fl4ProofsA64.P3.W1UserBytesA
 import Fl4ProofsA64.P3.UtIpcHeapA
 import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3BootNullA
 import Fl4ProofsA64.P3.Stage3BootA
 import Fl4ProofsA64.P3.CnodeFinalA
 import Fl4ProofsA64.P3.CnodeDelInvA

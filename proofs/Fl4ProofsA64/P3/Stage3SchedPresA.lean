@@ -122,6 +122,17 @@ theorem other {p : Fl4SpecA64.ObjRef} (ht : ∀ x, σ.kheap p ≠ some (.tcb x))
   · exact absurd e1 (ht x)
   · exact absurd e1 (hs o f.kind)
 
+/-- A scheduler or IPC step keeps the cap every spec slot holds (CNodes are untouched; TCBs keep their slots). -/
+theorem specCapAt (sl : Fl4SpecA64.CslotPtr) : specCapAtA σ' sl = specCapAtA σ sl := by
+  unfold specCapAtA
+  rcases H.kh sl.1 with e | ⟨x, x', e1, e2, k⟩ | ⟨o, o', e1, e2, f⟩
+  · rw [e]
+  · rw [e1, e2]
+    show Fl4SpecA64.tcbCnodeMap x' sl.2 = Fl4SpecA64.tcbCnodeMap x sl.2
+    rw [k.1]
+  · rw [e1, e2]
+    rcases f with ⟨_, _, _, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ <;> rfl
+
 end SpecSchedA
 
 /-- **The memory a scheduler step keeps** among the words `JAtZAX` reads: the CSpace / TCB slots, the TCB VCPU

@@ -17,6 +17,9 @@ relations at the same `σ`, `m` and ghosts, and the Untyped line's J fields.
   * **`UtIpcHeapA`** [J] (`P3/UtIpcHeapA`): `N`, `E`, `Rp` are heap notifications, endpoints and replies.
   * **J10** [J] **`SpecZeroFreeA`**: spec user memory is zero in the free part of a RAM untyped.
   * **J11** [J] **`origLive`** (Architect 03:22Z): every `is_original_cap` slot is a slot of `th` (x86 `JKern.orig`).
+  * **J12** [J] **`nullOrig`** (Architect 03:29Z; l4v `valid_nullcaps`): a spec slot holding the null cap is not original
+    (`specCapAtA`); **`thPos`** (closure D): every `other` object of `th` is nonempty; **`DeadExtA.tvcpu`** (closure E): a
+    dead TCB has no VCPU word.
   * **J5** (P1-MDB), **J7** (S1A close: `S1aR2` / `S1aKtUt`): the modular slots `J5`, `J7`. J8 `PPHypUtA` is a loop
     hook and not a field.
 * **`JStage3EntryA`**: with the entry-phase facts `CurInvA`, `OffOKA`, `OffReadyA`, `ActIdleA`,
@@ -60,12 +63,23 @@ structure SetsInHA (Z : XSetsA) (H : Heap) : Prop where
   pages : PtHA H (Z.Pp ∪ Z.S1 ∪ Z.T2 ∪ Z.V)
   roots : ∀ p ∈ Z.X ∪ Z.Y, ∃ q z, H q = some (.other z) ∧ q.val ≤ p.val ∧ p.val + 8192 ≤ q.val + 2 ^ z
 
+open Classical in
+/-- **The cap a spec slot holds, as a pure function of the heap** (CNode slot of a well-formed CNode, or TCB slot; `none`
+elsewhere): l4v `get_cap` without the monad. -/
+noncomputable def specCapAtA (σ : Fl4SpecA64.State Unit) (sl : Fl4SpecA64.CslotPtr) : Option Fl4SpecA64.Cap :=
+  match σ.kheap sl.1 with
+  | some (.cnode sz cn) => if Fl4SpecA64.wellFormedCnodeN sz cn then cn sl.2 else none
+  | some (.tcb t) => Fl4SpecA64.tcbCnodeMap t sl.2
+  | _ => none
+
 /-- **J2, the reference half** (module docstring). -/
 structure DeadExtA (Z : XSetsA) (OS Rp : Set U64) (stack : U64 → List U64) (s : S)
     (σ : Fl4SpecA64.State Unit) : Prop where
   vcpu : ∀ v ∈ Z.V, DeadA st OS s v → ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none
   reply : ∀ r ∈ Rp, DeadA st OS s r → ∀ c ∈ Z.C, r ∉ stack c
   asid : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS s p
+  /-- (Architect 00:06Z, closure E) a dead TCB has no VCPU (its VCPU word is 0). -/
+  tvcpu : ∀ t ∈ Z.T, DeadA st OS s t → L.mem s (core.num.U64.wrapping_add t 3664#u64) = 0#u64
 
 /-- **J3** (module docstring). -/
 structure SpecFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
@@ -151,6 +165,10 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   specZero : SpecZeroFreeA st OS s σ
   /-- (Architect 03:22Z) [J] **`OrigLiveA`**: every original cap's slot is a slot of `th` (x86 `JKern.orig`). -/
   origLive : ∀ sl, σ.isOriginalCap sl = true → AbsSlotA Z.th sl
+  /-- (Architect 03:29Z) [J] **`nullOrig`** (l4v `valid_nullcaps`): a null slot is not original. -/
+  nullOrig : ∀ sl, specCapAtA σ sl = some .nullCap → σ.isOriginalCap sl = false
+  /-- (Architect 00:06Z, closure D) [J] every `other` object of `th` is nonempty. -/
+  thPos : ∀ p z, Z.th p = some (.other z) → 0 < z
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 
