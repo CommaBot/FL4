@@ -25,14 +25,14 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
-private theorem wa_val_tcbAG {H : Heap} (hH : HeapOK H) {t K : U64} (ht : H t = some .tcb) (hK : K.val < 4096) :
+theorem wa_val_tcbAG {H : Heap} (hH : HeapOK H) {t K : U64} (ht : H t = some .tcb) (hK : K.val < 4096) :
     (wa t K).val = t.val + K.val := by
   have hf := hH.fits t _ ht
   simp only [HKind.bits] at hf
   simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
 
 /-- **An aligned slot word lies in a heap TCB below offset 224 or in an `other` heap object.** -/
-private theorem capw_inObjAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
+theorem capw_inObjAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
     (hb : Aligned b) (h : W7.CapW H.tcbs {b | InOS OS b} ∅ b) :
     ∃ p k, H p = some k ∧ InObj p k b ∧ ((k = .tcb ∧ b.val < p.val + 224) ∨ ∃ z, k = .other z) := by
   rcases os_capw hO hb h with ⟨t, ht, K, hK, e⟩ | ⟨⟨-, p, k, hp, hk, hin⟩, hF⟩
@@ -48,7 +48,7 @@ private theorem capw_inObjAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSO
     · exact absurd ⟨hb, p, .ntfn, hp, Or.inr (Or.inr ⟨rfl, hw⟩), hin⟩ hF
 
 /-- **A slot word is apart from every heap object but a TCB (below 224) or an `other` object.** -/
-private theorem capw_apartAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
+theorem capw_apartAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
     (hb : Aligned b) (h : W7.CapW H.tcbs {b | InOS OS b} ∅ b) {q : U64} {k' : HKind} (hq : H q = some k')
     (hin : InObj q k' b) (hk : (k' ≠ .tcb ∧ ∀ z, k' ≠ .other z) ∨ (k' = .tcb ∧ q.val + 224 ≤ b.val)) : False := by
   obtain ⟨p, k, hp, hinp, hkp⟩ := capw_inObjAG hH hO hb h
@@ -68,13 +68,13 @@ private theorem capw_apartAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSO
     omega
 
 /-- The TCB fields from offset 224 are off the slot words. -/
-private theorem capw_tcbHiAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
+theorem capw_tcbHiAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
     (hb : Aligned b) (h : W7.CapW H.tcbs {b | InOS OS b} ∅ b) {t : U64} (ht : H t = some .tcb)
     (h1 : t.val + 224 ≤ b.val) (h2 : b.val < t.val + 4096) : False :=
   capw_apartAG hH hO hb h ht ⟨by omega, by simp only [HKind.bits]; omega⟩ (Or.inr ⟨rfl, h1⟩)
 
 /-- A word of a heap object of kind SC / endpoint / notification / reply is off the slot words. -/
-private theorem capw_objOffAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
+theorem capw_objOffAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) {b : U64}
     (hb : Aligned b) (h : W7.CapW H.tcbs {b | InOS OS b} ∅ b) {q : U64} {k' : HKind} (hq : H q = some k')
     (hin : InObj q k' b) (hk : k' = .ep ∨ k' = .ntfn ∨ k' = .reply ∨ ∃ z, k' = .sc z) : False := by
   refine capw_apartAG hH hO hb h hq hin (Or.inl ⟨?_, fun z e => ?_⟩)
@@ -82,7 +82,7 @@ private theorem capw_objOffAG {H : Heap} {OS : Set U64} (hH : HeapOK H) (hO : OS
   · subst e; rcases hk with h | h | h | ⟨z', h⟩ <;> cases h
 
 /-- An aligned write of slot words, as a write set of aligned slot words (for P1's `W7.blk_of_capw`). -/
-private theorem writesIn_alAG {s s' : S} {P : U64 → Prop} (w : WritesIn st s s' P) :
+theorem writesIn_alAG {s s' : S} {P : U64 → Prop} (w : WritesIn st s s' P) :
     WritesIn st s s' (fun b => Aligned b ∧ P b) :=
   ⟨w.1, w.2.1, fun b hb hn => w.2.2 b hb fun h => hn ⟨hb, h⟩⟩
 
