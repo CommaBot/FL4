@@ -1764,3 +1764,6 @@ import Fl4ProofsA64.P3.UtChunkA
 import Fl4ProofsA64.P3.UtMakePoolA
 import Fl4ProofsA64.P3.UtZeroSpecA
 import Fl4ProofsA64.P3.UtResetA
+import Fl4ProofsA64.P1.S1aRtTopRst
+import Fl4ProofsA64.P3.UtRtRecRstA
+import Fl4ProofsA64.P3.UtDecRecRstA
