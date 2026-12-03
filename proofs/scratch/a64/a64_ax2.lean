@@ -1,3 +1,6 @@
+import Fl4ProofsA64.P1.S1aHiDelR
+import Fl4ProofsA64.P1.S1aR2AssignD
+import Fl4ProofsA64.P1.S1aStepR2A
 import Fl4ProofsA64.P1.S1aStepR2Boot
 import Fl4ProofsA64.P1.S1aKtUtArms
 import Fl4ProofsA64.P1.S1aKtUtDel
@@ -7739,3 +7742,28 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.activePools
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aStepEntry
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aStepEntry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTyR.ofR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTyR.place
+#print axioms Fl4ProofsA64.P1.HrOK.restrictT
+#print axioms Fl4ProofsA64.P1.S2OK.restrictT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Ty.restrictT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tbo_restrict
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finKT_s2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tyk_s2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finKZ_s2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn.forHiDelR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTyR.finKZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignDesc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.assignDesc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highChildD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage1TypingD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.geometryD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAssignD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignExactR2D
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbInstall_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_r2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepR2A
