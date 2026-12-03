@@ -119,7 +119,7 @@ theorem set_zombie_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
       SlotFrameA (st := st) T OS s s' ∧ capA st s' (cslotAddrA sl) = .Zombie p t n ∧
       (∀ y ∈ OS, y ≠ cslotAddrA sl → capA st s' y = capA st s y) ∧
       ∃ σ', setCap (Z := Unit) (absCapA (.Zombie p t n)) sl σ = ({((), σ')}, False) ∧ SpecSlotA σ σ' ∧
-        DStateA st th OS s' σ' G ⦄ := by
+        DStateA st th OS s' σ' G ∧ ZombMdbA st G.chains (cslotAddrA sl) s s' ⦄ := by
   have hP := D.place
   set x := cslotAddrA sl with hxdef
   have hxO : x ∈ OS := D.mem_slot hA
@@ -232,7 +232,12 @@ theorem set_zombie_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
       by_cases e : y = x
       · rw [e, cx] at h; cases h; exact hzok
       · rw [co y (D.sub y hy) e] at h; exact D.zw y hy p' zt' n' h
-  exact ⟨hwp, cx, co, σ', hset, hSS, hD'⟩
+  have hmw : ZombMdbA st G.chains x s s' :=
+    { next := fun a ha => by unfold NxA; rw [(hl a (inOS a ha)).2]
+      rev := fun a ha => by unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [(hl a (inOS a ha)).2]
+      fb := fun a ha => by unfold fbA; rw [(hl a (inOS a ha)).2]
+      cover := fun _ => by rw [cx]; exact hua }
+  exact ⟨hwp, cx, co, σ', hset, hSS, hD', hmw⟩
 
 end
 

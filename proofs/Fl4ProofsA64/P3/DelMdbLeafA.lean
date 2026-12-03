@@ -1,6 +1,6 @@
 /-
 P3 (AArch64, delete hooks E4; Architect Option H): **the MDB words across the loop's `empty_slot`**, exported for the
-twin hook hypotheses (`P3/DelJ5StepA`'s `EmpMdbA`):
+twin hook hypotheses (`P3/DelStepMdbA`'s `EmpMdbA`):
 
 * **`empty_slot_fbA`**: `MDB_FIRST_BADGED` (bit 49) of every other `OS` slot is kept, but `x`'s successor takes the
   `or` with `x`'s;
@@ -9,7 +9,7 @@ twin hook hypotheses (`P3/DelJ5StepA`'s `EmpMdbA`):
 
 No named premise. New module.
 -/
-import Fl4ProofsA64.P3.DelJ5StepA
+import Fl4ProofsA64.P3.DelStepMdbA
 import Fl4ProofsA64.P1.MdbEmpty
 import Fl4ProofsA64.P1.MdbTreeU
 open Aeneas Aeneas.Std Result

@@ -138,10 +138,10 @@ theorem empty_slot_clA {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) {W Wx : DelW
     exact emptySlot_null_memA _ hg
   rw [empty_slot_splitA ar s a _ cl hcn]
   apply WP.spec_bind (empty_slot_sA (ar := ar) (a := a) hO D hA hcn)
-  rintro ⟨s1, a1⟩ ⟨ha1, hfr, hx1, hoth, σ1, hes, hSS, D1⟩
+  rintro ⟨s1, a1⟩ ⟨ha1, hfr, hx1, hoth, σ1, hes, hSS, D1, hMw⟩
   dsimp only at ha1 hfr hx1 hoth hes hSS D1 ⊢
   subst a1
-  have hW1 := hE s s1 a σ σ1 G sl hWx (hRd hcn) D D1 hfr hSS hes hA hcn hx1 hoth
+  have hW1 := hE s s1 a σ σ1 G sl hWx (hRd hcn) D D1 hfr hSS hes hA hcn hx1 hoth hMw
   have hnn : ∀ y ∈ OS, capA st s1 y ≠ .Null → capA st s y ≠ .Null := fun y hy h => by
     by_cases e : y = cslotAddrA sl
     · rw [e]; exact hcn

@@ -470,9 +470,9 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
     · exact absurd ⟨p, zt, m, by rw [hx1, hq]⟩ hnz
   apply WP.spec_bind (set_zombie_sA hO D1 hA hcanp hwfz hzok (by rw [hx1]; exact hRk) (by rw [hx1]; exact hpc)
     (by rw [hx1]; exact hcls) (hu.imp_right fun ⟨n0, h⟩ => ⟨n0, by rw [hx1]; exact h⟩))
-  rintro s2 ⟨hwp, cx, co, σ2, hset, hSS2, D2⟩
+  rintro s2 ⟨hwp, cx, co, σ2, hset, hSS2, D2, hZm⟩
   have hW2 : W s2 a1 σ2 G1 := H.zomb s1 s2 a1 σ1 σ2 G1 sl p zt n hW1
-    (fun q hq => hRz1 q (hx1.symm.trans hq) p zt n rfl) hshape hnz D1 D2 hwp hSS2 hset hA hxn1 cx co
+    (fun q hq => hRz1 q (hx1.symm.trans hq) p zt n rfl) hshape hnz D1 D2 hwp hSS2 hset hA hxn1 cx co hZm
   have hps2 : psiDA st s2 G1 ≤ psiDA st s1 G1 := by
     refine psiDA_le D1.lk D2.lk (fun y hy h => ?_) (fun y hy _ hh => ?_)
     · by_cases e : y = cslotAddrA sl
@@ -517,7 +517,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   have hsw := cap_swap_for_delete_hsA hO D2 (sa := homeSlA p zt) hzok.absSlot hA hne' hxn2 hs1 hsl
   rw [hzok.addr] at hsw
   apply WP.spec_bind hsw
-  rintro s3 ⟨hw3, hcap3, σ3, hsw3, hSS3, D3⟩
+  rintro s3 ⟨hw3, hcap3, σ3, hsw3, hSS3, D3, hSw⟩
   have hcap3' : ∀ y ∈ OS, capA st s3 y = if y = cslotAddrA sl then capA st s2 p
       else if y = p then capA st s2 (cslotAddrA sl) else capA st s2 y :=
     fun y hy => (hcap3 y hy).trans (swp_capA hpx (capA st s2) y)
@@ -527,7 +527,7 @@ theorem deferred_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Type
   obtain ⟨hlt3, hcd3⟩ := psi_swapA D2.lk D3.lk hcap3' hxO hpx cx hnh
   have hn1 : 1 ≤ n.val := by
     by_contra h; exact hrmv (Or.inl (by omega))
-  have hW3 := H.swap s2 s3 a1 σ2 σ3 G1 sl p zt n hW2 hn1 D2 D3 hw3 hSS3 hsw3 hA cx hpx hcap3'
+  have hW3 := H.swap s2 s3 a1 σ2 σ3 G1 sl p zt n hW2 hn1 D2 D3 hw3 hSS3 hsw3 hA cx hpx hcap3' hSw
   have hsc3 : StrictChgA st OS s0 s3 G0 (swGA G1 p (cslotAddrA sl)) (cslotAddrA sl) :=
     hsc2.trans (StrictChgA.of_lt hlt3) (le_trans hps2 (le_trans hps1 hps)) hlt3.le
   have hch3 : ∀ y ∈ OS, y ≠ cslotAddrA sl → ChgOKA st s2 s3 y := by

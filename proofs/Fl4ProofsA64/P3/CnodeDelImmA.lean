@@ -416,9 +416,9 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
     · rw [h, hm]
   apply WP.spec_bind (set_zombie_sA hO D1 hA hcanp hwfz hzok (by rw [hx1]; exact hRk) (by rw [hx1]; exact hpc)
     (by rw [hx1]; exact hcls) (hu.imp_right fun ⟨n0, h⟩ => ⟨n0, by rw [hx1]; exact h⟩))
-  rintro s2 ⟨hwp, cx, co, σ2, hset, hSS2, D2⟩
+  rintro s2 ⟨hwp, cx, co, σ2, hset, hSS2, D2, hZm⟩
   have hW2 : W s2 a1 σ2 G1 := H.zomb s1 s2 a1 σ1 σ2 G1 sl p zt n hW1
-    (fun q hq => hRz1 q (hx1.symm.trans hq) p zt n rfl) hshape hnz D1 D2 hwp hSS2 hset hA hxn1 cx co
+    (fun q hq => hRz1 q (hx1.symm.trans hq) p zt n rfl) hshape hnz D1 D2 hwp hSS2 hset hA hxn1 cx co hZm
   have hps2 : psiDA st s2 G1 ≤ psiDA st s1 G1 := by
     refine psiDA_le D1.lk D2.lk (fun y hy h => ?_) (fun y hy _ hh => ?_)
     · by_cases e : y = cslotAddrA sl
@@ -513,7 +513,7 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
     have hclsw : clsA (.Zombie p zt (core.num.U64.wrapping_sub n 1#u64)) = clsA (capA st s3 (cslotAddrA sl)) := by
       rw [hc3]; unfold clsA; rw [ptrA_zombie, ptrA_zombie, hsz]
     have hxn3 : capA st s3 (cslotAddrA sl) ≠ .Null := by rw [hc3]; exact fun e => by cases e
-    obtain ⟨s4, hs4, hwp4, cx4, co4, σ4, hset4, hSS4, D4⟩ := spec_existsA (set_zombie_sA (n := core.num.U64.wrapping_sub n 1#u64) hO D3 hA hcanp hwfz hzokw
+    obtain ⟨s4, hs4, hwp4, cx4, co4, σ4, hset4, hSS4, D4, hZm4⟩ := spec_existsA (set_zombie_sA (n := core.num.U64.wrapping_sub n 1#u64) hO D3 hA hcanp hwfz hzokw
       (by rw [hc3]; exact RngKeyA.zombie _ _ _) (by rw [hc3, ptrA_zombie]) hclsw (Or.inr ⟨n, hc3⟩))
     simp only [↓reduceIte, if_true, eq_self_iff_true, lift, bind_ok, hs4, uncurry_apply_pair]
     have hW4 : W s4 a3 σ4 G3 := H.zomb s3 s4 a3 σ3 σ4 G3 sl p zt (core.num.U64.wrapping_sub n 1#u64) hW3 (fun q hq => by rw [hc3] at hq; cases hq)
@@ -524,7 +524,7 @@ theorem immediate_loopZGA {ar : machine.Arch A} {T Ω Sg OS : Set U64} {th : Typ
         refine ⟨rfl, rfl, Or.inr ⟨by omega, ?_⟩⟩
         rw [hwm]
         exact zlast_nullA D3 hxO hc3 hm.symm (fun h => hrmv (Or.inr h)) hxend)
-      (fun h => absurd ⟨p, zt, n, hc3⟩ h) D3 D4 hwp4 hSS4 hset4 hA hxn3 cx4 co4
+      (fun h => absurd ⟨p, zt, n, hc3⟩ h) D3 D4 hwp4 hSS4 hset4 hA hxn3 cx4 co4 hZm4
     have hcz4 : ∀ y ∈ OS, y ≠ cslotAddrA sl → ChgZA st s0 s4 y :=
       fun y hy hyx => (hcz3 y hy hyx).trans (ChgZA.of_eq (co4 y hy hyx))
     have habs4 : absCapA (.Zombie p zt (core.num.U64.wrapping_sub n 1#u64)) =
