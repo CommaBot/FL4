@@ -32,12 +32,14 @@ structure UtVsClosA (D : Set Fl4SpecA64.ObjRef) (Pp Tb Y X T2 : Set U64) (Sh2 : 
   tpool : ∀ hi : U64, hi.val < 128 → mem (atAF ksb hi) ≠ 0#u64 → specPtr (mem (atAF ksb hi)) ∉ D
   ent : ∀ p ∈ Pp, specPtr p ∉ D → ActivePoolA mem ksb p → ∀ lo : U64, lo.val < 512 → mem (peAF p lo) ≠ 0#u64 →
     specPtr (untagA (mem (peAF p lo))) ∉ D
-  tab : ∀ q, VsReachA Pp Tb Y mem ksb q → ∀ i : U64, i.val < 512 → dBitA (mem (peAF q i)) 0 = true →
+  tab : ∀ tag sh q, (tag = 0#u64 ∨ tag = 2#u64) → VsPathA Pp Tb Y mem ksb tag sh q → 12 < sh →
+    (q ∈ Tb ∨ ∃ y ∈ Y, q = wa y 4096#u64) → ∀ i : U64, i.val < 512 → dBitA (mem (peAF q i)) 0 = true →
     dBitA (mem (peAF q i)) 1 = true → dTabA (mem (peAF q i)) ∈ Tb → specPtr (dTabA (mem (peAF q i))) ∉ D
   s2root : ∀ r, ActiveS2RootA Pp X σ r → specPtr r ∉ D → ∀ i : U64, i.val < 1024 →
+    i.val < Fl4SpecA64.s2Geom.topMask + 1 →
     dBitA (mem (peAF r i)) 0 = true → dBitA (mem (peAF r i)) 1 = true → dTabA (mem (peAF r i)) ∈ T2 →
     specPtr (dTabA (mem (peAF r i))) ∉ D
-  s2pt : ∀ t, S2ReachA Pp X T2 Sh2 mem σ t → ∀ i : U64, i.val < 512 → dBitA (mem (peAF t i)) 0 = true →
+  s2pt : ∀ t, S2ReachA Pp X T2 Sh2 mem σ t → t ∈ T2 → 12 < Sh2 t → ∀ i : U64, i.val < 512 → dBitA (mem (peAF t i)) 0 = true →
     dBitA (mem (peAF t i)) 1 = true → dTabA (mem (peAF t i)) ∈ T2 → specPtr (dTabA (mem (peAF t i))) ∉ D
 
 variable {Pp Tb Y X T2 : Set U64} {Sh2 Lv : U64 → Nat} {mem : U64 → U64} {ksb : U64} {σ : Fl4SpecA64.State Unit}
@@ -63,13 +65,13 @@ theorem utVsReach_dropA {q : U64} (h : VsReachA (dropSetA D Pp) (dropSetA D Tb) 
 
 /-- A descriptor relation over `Tb` is one over the retained tables when its table target is retained. -/
 theorem utPteRel_dropA {k : Nat} {w : U64} {pte : Fl4SpecA64.PTE} (h : PteRelA Tb Lv k w pte)
-    (hk : dBitA w 0 = true → dBitA w 1 = true → dTabA w ∈ Tb → specPtr (dTabA w) ∉ D) :
+    (hk : k < 3 → dBitA w 0 = true → dBitA w 1 = true → dTabA w ∈ Tb → specPtr (dTabA w) ∉ D) :
     PteRelA (dropSetA D Tb) Lv k w pte := by
   cases pte with
   | invalidPTE => exact h
   | pageTablePTE ppn =>
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
-    exact ⟨h1, h2, h3, h4, h5, ⟨h6, hk h2 h3 h6⟩, h7⟩
+    exact ⟨h1, h2, h3, h4, h5, ⟨h6, hk h1 h2 h3 h6⟩, h7⟩
   | pagePTE _ _ _ _ => exact h
 
 theorem utDrop_vsRelA (h : VsRelA Pp Tb Lv X Y mem ksb σ) (C : UtVsClosA D Pp Tb Y X T2 Sh2 mem ksb σ) :
@@ -101,17 +103,22 @@ theorem utDrop_vsRelA (h : VsRelA Pp Tb Lv X Y mem ksb σ) (C : UtVsClosA D Pp T
   · obtain ⟨t, hk, ht, he⟩ := h.pt p hp.1
     refine ⟨t, (detype_keptA σ hp.2).trans hk, ht, fun hr i hi => ?_⟩
     have hr' := utVsReach_dropA hr
-    exact utPteRel_dropA (he hr' i hi) fun b0 b1 m => C.tab p hr' i hi b0 b1 m
+    refine utPteRel_dropA (he hr' i hi) fun hk3 b0 b1 m => ?_
+    obtain ⟨tag, sh, htag, path⟩ := hr'
+    rcases (h.path_props path).2 with ⟨-, -, hsh⟩ | ⟨-, hsh, -⟩
+    · exact C.tab tag sh p htag path (by omega) (Or.inl hp.1) i hi b0 b1 m
+    · exact C.tab tag sh p htag path (by omega) (Or.inl hp.1) i hi b0 b1 m
   · obtain ⟨l1, hk, he⟩ := h.high y hy.1
     refine ⟨l1, (detype_keptA σ hy.2).trans hk, fun ha i hi => ?_⟩
     obtain ⟨asid, raw, h1, h2, h3⟩ := ha
     have h1' := utActiveAsid_dropA h1
-    have hr : VsReachA Pp Tb Y mem ksb (wa y 4096#u64) := by
+    have hr : VsPathA Pp Tb Y mem ksb 2#u64 30 (wa y 4096#u64) := by
       have p : VsPathA Pp Tb Y mem ksb 2#u64 30 (wa (untagA raw) 4096#u64) :=
         .high h1' h2 (by rw [h3]; exact hy.1)
       rw [h3] at p
-      exact ⟨2#u64, 30, Or.inr rfl, p⟩
-    exact utPteRel_dropA (he ⟨asid, raw, h1', h2, h3⟩ i hi) fun b0 b1 m => C.tab _ hr i hi b0 b1 m
+      exact p
+    exact utPteRel_dropA (he ⟨asid, raw, h1', h2, h3⟩ i hi) fun _ b0 b1 m =>
+      C.tab _ _ _ (Or.inr rfl) hr (by decide) (Or.inr ⟨y, hy.1, rfl⟩) i hi b0 b1 m
 
 theorem utActiveS2_dropA {r : U64}
     (h : ActiveS2RootA (dropSetA D Pp) (dropSetA D X) (Fl4SpecA64.detype D σ) r) : ActiveS2RootA Pp X σ r := by
@@ -150,12 +157,12 @@ theorem utDrop_extVsRelA (h : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) (C : UtVsClosA 
     refine ⟨es, (detype_keptA σ hr.2).trans hk, fun ha i hi htop => ?_⟩
     have ha' := utActiveS2_dropA ha
     obtain ⟨d, at'⟩ := he ha' i hi htop
-    exact ⟨d.mono fun b0 b1 _ g => ⟨⟨g.1, C.s2root r ha' hr.2 i hi b0 b1 g.1⟩, g.2⟩, at'⟩
+    exact ⟨d.mono fun b0 b1 _ g => ⟨⟨g.1, C.s2root r ha' hr.2 i hi htop b0 b1 g.1⟩, g.2⟩, at'⟩
   · obtain ⟨pt, hk, hty, he⟩ := h.s2pt t ht.1
     refine ⟨pt, (detype_keptA σ ht.2).trans hk, hty, fun hr i hi => ?_⟩
     have hr' := utS2Reach_dropA hr
     obtain ⟨d, at'⟩ := he hr' i hi
-    exact ⟨d.mono fun b0 b1 _ g => ⟨⟨g.1, C.s2pt t hr' i hi b0 b1 g.1⟩, g.2⟩, at'⟩
+    refine ⟨d.mono fun b0 b1 h12 g => ⟨⟨g.1, C.s2pt t hr' ht.1 h12 i hi b0 b1 g.1⟩, g.2⟩, at'⟩
   · have hq' : q ∈ S2PgE X T2 := by
       rcases hq with m | ⟨r, hr, e⟩
       · exact Or.inl m.1
