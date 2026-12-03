@@ -375,6 +375,59 @@ theorem utClos_irqA {p : U64} {sb : Nat} (hsb : sb < 64) (hp : p.val + 2 ^ sb �
   rw [irqSlotA_val hfit hi] at this
   omega
 
+/-! ## Caps, slots and the CDT -/
+
+/-- **The slots inside a childless untyped's region are null** (l4v `if_unsafe_then_cap` with childlessness):
+a non-null slot is covered by a cap (`CoverZ`) that is no descendant of the untyped, so lies off its region
+(`reset_offCov`). Interrupt slots lie in the state block, which the region misses. -/
+theorem utClos_goneNullA {OS : Set U64} {par : U64 → Option U64} (hU : UtInvA st OS par s)
+    (cz : CoverZ st OS s) {u p b i : U64} {d : Bool} (hu : u ∈ OS) (hcu : capA st s u = .Untyped p b i d)
+    (hnd : ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y u) (hfit : (L.ksb s).val + ksSizeA ≤ 2 ^ 64)
+    (hoff : p.val + 2 ^ b.val ≤ (L.ksb s).val ∨ (L.ksb s).val + 223488 ≤ p.val) :
+    ∀ x ∈ OS, p.val ≤ x.val → x.val < p.val + 2 ^ b.val → capA st s x = .Null := by
+  intro x hx h1 h2
+  by_contra hne
+  have hirq : ¬ IslN (L.ksb s) x := by
+    rintro ⟨j, hj, rfl⟩
+    rw [irqSlotA_val hfit hj] at h1 h2
+    omega
+  obtain ⟨z, hz, hc⟩ := cz x hx hirq hne
+  have := reset_offCov hU hu hcu hnd hz hc.1
+  omega
+
+/-- **No retained slot names a removed CNode, TCB or VCPU** (`UtNoCapA`): they are range keys, and a childless
+untyped's region holds none (`noKey`). `hsub`: closure item A. -/
+theorem utClos_noCapA {OS : Set U64} {th : TypedHeapA} {p : U64} {sb : Nat} (hsb : sb < 64)
+    (hp : p.val + 2 ^ sb ≤ 2 ^ 64) (hsp : (specPtr p).toNat + 2 ^ sb ≤ 2 ^ 64)
+    (hsub : ∀ a, IsSlotA th a → a ∈ OS)
+    (hnk : ∀ c ∈ OS, RngKeyA (capA st s c) →
+      ¬ (p.val ≤ (ptrA (capA st s c)).val ∧ (ptrA (capA st s c)).val < p.val + 2 ^ sb)) :
+    UtNoCapA (utDA p sb) th (L.mem s) := by
+  intro y hy
+  have hyO : y ∈ OS := hsub y (isSlot_dropA hy)
+  have key : ∀ q : U64, RngKeyA (capA st s y) → ptrA (capA st s y) = q → specPtr q ∉ utDA p sb := by
+    intro q hk hq h
+    exact hnk y hyO hk (hq ▸ (utD_memA hsb hp hsp q).1 h)
+  have e : capAtA (L.mem s) y = capA st s y := by rfl
+  rw [e]
+  cases hc : capA st s y <;> first
+    | trivial
+    | (refine key _ ?_ ?_
+       · rw [hc]
+         exact ⟨okinj ((physA_eq _).symm.trans rfl), rfl, rfl⟩
+       · rw [hc]
+         exact ptrA_of rfl)
+
+/-- **`DeadA` is not changed by removing the region's (null) slots.** -/
+theorem utClos_deadA {OS : Set U64} (hgone : ∀ x ∈ OS, specPtr x ∈ D → capA st s x = .Null) :
+    ∀ p, specPtr p ∉ D → DeadA st (dropSetA D OS) s p → DeadA st OS s p := by
+  intro p _ h u hu hph
+  refine h u ⟨hu, fun hd => ?_⟩ hph
+  rw [hgone u hu hd] at hph
+  have e : physA capability.Cap.Null = false := okinj ((physA_eq _).symm.trans rfl)
+  rw [e] at hph
+  cases hph
+
 end
 
 end

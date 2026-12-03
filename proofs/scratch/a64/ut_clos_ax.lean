@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.UtClosA
+import Fl4ProofsA64.P3.UtTcbScA
 #print axioms Fl4ProofsA64.P3.utD_memA
 #print axioms Fl4ProofsA64.P3.utD_bridgeA
 #print axioms Fl4ProofsA64.P3.ut_even_maskA
@@ -23,3 +24,8 @@ import Fl4ProofsA64.P3.UtClosA
 #print axioms Fl4ProofsA64.P3.utDrop_syslA
 #print axioms Fl4ProofsA64.P3.utDrop_deviceA
 #print axioms Fl4ProofsA64.P3.utDrop_entA
+#print axioms Fl4ProofsA64.P3.utClos_goneNullA
+#print axioms Fl4ProofsA64.P3.utClos_noCapA
+#print axioms Fl4ProofsA64.P3.utClos_deadA
+#print axioms Fl4ProofsA64.P3.utDrop_scSizeA
+#print axioms Fl4ProofsA64.P3.ut_scSizeA
