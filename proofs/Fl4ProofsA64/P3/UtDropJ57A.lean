@@ -122,3 +122,53 @@ theorem utDrop_J7A {Z : XSetsA} {H H' : Heap} {OS O' : Set U64} {s : S} {σ σ' 
 end
 
 end Fl4ProofsA64.P3
+
+/-! ## The VSpace core records (lead 04:45Z item 1) -/
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Classical
+
+variable {D : Set Fl4SpecA64.ObjRef} {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+theorem utIsSlot_dropA {th : TypedHeapA} {y : U64} (h : IsSlotA (dropThA D th) y) : IsSlotA th y := by
+  obtain ⟨p, hp⟩ := h
+  refine ⟨p, ?_⟩
+  rcases hp with ⟨r, hr, rest⟩ | ⟨ht, rest⟩
+  · exact Or.inl ⟨r, (dropThA_someA.1 hr).2, rest⟩
+  · exact Or.inr ⟨(dropThA_someA.1 ht).2, rest⟩
+
+/-- `JAtZA.pml`. `named`: the root a retained slot's cap names is retained. -/
+theorem utDrop_pmlA {Z : XSetsA} {s : S}
+    (h : ∀ y, IsSlotA Z.th y → ∀ p mp asid, capAtA (L.mem s) y = .Pml4 p mp asid → p ∈ Z.S1 ∧ Z.Lv p = 0)
+    (named : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ p mp asid, capAtA (L.mem s) y = .Pml4 p mp asid → specPtr p ∉ D) :
+    ∀ y, IsSlotA (dropZA D Z).th y → ∀ p mp asid, capAtA (L.mem s) y = .Pml4 p mp asid →
+      p ∈ (dropZA D Z).S1 ∧ (dropZA D Z).Lv p = 0 := fun y hy p mp asid hc => by
+  obtain ⟨a, b⟩ := h y (utIsSlot_dropA hy) p mp asid hc
+  exact ⟨⟨a, named y hy p mp asid hc⟩, b⟩
+
+theorem utDrop_stage2CoreA {Z : XSetsA} {s : S} {σ : Fl4SpecA64.State Unit} (h : Stage2CoreA (L := L) Z s σ)
+    (named : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ p l mp asid va, capAtA (L.mem s) y = .Ept p l mp asid va →
+      specPtr p ∉ D) : Stage2CoreA (L := L) (dropZA D Z) s (Fl4SpecA64.detype D σ) where
+  obj := fun r hr => by
+    rw [detype_keptA σ hr.2]
+    exact h.obj r hr.1
+  back := fun p es hp => by
+    obtain ⟨hk, hp⟩ := detype_someA.1 hp
+    obtain ⟨r, hr, e⟩ := h.back p es hp
+    exact ⟨r, ⟨hr, e ▸ hk⟩, e⟩
+  cap := fun y hy p l mp asid va hc =>
+    ⟨h.cap y (utIsSlot_dropA hy) p l mp asid va hc, named y hy p l mp asid va hc⟩
+
+theorem utDrop_highCoreA {Z : XSetsA} {s : S} {σ : Fl4SpecA64.State Unit} (h : HighVSpaceCoreA (L := L) Z s σ)
+    (named : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ p mp asid, capAtA (L.mem s) y = .HighVSpace p mp asid →
+      specPtr p ∉ D) : HighVSpaceCoreA (L := L) (dropZA D Z) s (Fl4SpecA64.detype D σ) where
+  obj := fun r hr => by
+    rw [detype_keptA σ hr.2]
+    exact h.obj r hr.1
+  back := fun p l1 hp => by
+    obtain ⟨hk, hp⟩ := detype_someA.1 hp
+    obtain ⟨r, hr, e⟩ := h.back p l1 hp
+    exact ⟨r, ⟨hr, e ▸ hk⟩, e⟩
+  cap := fun y hy p mp asid hc => ⟨h.cap y (utIsSlot_dropA hy) p mp asid hc, named y hy p mp asid hc⟩
+
+end Fl4ProofsA64.P3
