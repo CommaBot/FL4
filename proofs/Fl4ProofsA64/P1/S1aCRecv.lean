@@ -25,6 +25,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
+local notation "BX" Xq "," s => BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s
 
 /-- **A `DME E` step keeps the Reply-walk bundle** (`RpW.dmdK` with S1aCDm2's `SysL.dfE`). -/
 theorem RpW.dmeK {Vc' Ub' Pt' : Set U64} {E : U64 → Prop} {s0 s s' : S} (R : RpW st H Cs OS Vc ia ie Ac s0 s)
@@ -714,5 +715,58 @@ theorem receive_signal.sw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hr ⊢
     exact W.dmd I hc0 hks hpn hr.1 hr.2
+
+section dq
+set_option maxHeartbeats 2000000 in
+/-- (`ep_dequeue.sysL` for a sending endpoint.) **The dequeue of a sending endpoint's head is a `DMD e` step keeping `SysL ∧ SymL`** (module docstring); the
+receiver `hd` stays blocked on receive, with every TCB field off the endpoint-queue links kept. -/
+theorem endpoint.ep_dequeue.sysLS {Rp Nt : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot e : U64}
+    {s : S} (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (h : BK s) (hSA : ScApart H.scs H.scBits OS)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (hH : H e = some .ep) (hst : L.epState s e = 1#u64)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k) :
+    endpoint.ep_dequeue st s e (L.epQ s e).head ⦃ s1 =>
+      SysL st H Cs OS ia ie s1 ∧ SymL st H Cs s1 ∧ (BX {y | y ∈ (∅ : Set U64) ∨ y = (L.epQ s e).head}, s1) ∧
+      SysPlace st H Cs H.frame Rp Nt OS s1 extra slot ∧ DMD st H Cs e s s1 ∧
+      (∀ y ∈ H.tcbs, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
+        L.mem s1 (wa y K) = L.mem s (wa y K)) ∧
+      L.actionW s1 = L.actionW s ∧ L.curW s1 = L.curW s ∧ L.idleW s1 = L.idleW s ⦄ := by
+  have C := LvC.of_blk h
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have hT := q.tcbs
+  obtain ⟨hdT, hbe, hds, -⟩ := ep_head q hH (Or.inl rfl) hst
+  have hds := hds rfl
+  set hd := (L.epQ s e).head with hhd
+  have hbl : Blocked (L.mem s (stA hd)) := by rw [hds]; exact Or.inl rfl
+  obtain ⟨xs, hE, hq, -, -, -⟩ := eps_list q (Or.inl hH)
+  have hmem : hd ∈ xs := by
+    obtain ⟨y, ys, rfl⟩ := List.exists_cons_of_ne_nil fun e' => (hT hd hdT).ne0 (by
+      have e0 := (hq.empty_iff hT).2 e'
+      rw [← hhd] at e0
+      rw [e0]; rfl)
+    have hy : y = hd := by rw [hhd, hq.head]; rfl
+    rw [← hy]; exact List.mem_cons_self
+  have hdq := endpoint.ep_dequeue.inv s hd Q R q hdT (by simp) hbl
+  rw [hbe] at hdq
+  refine WP.spec_mono (WP.spec_and hdq (endpoint.ep_dequeue.foot s e hd xs hT hE hq hmem)) ?_
+  rintro s1 ⟨⟨h1, f1, o1, n1, k1, c1, nc1⟩, w1⟩
+  have tm1 : TmFr st H.tcbs Cs H.ntfns s s1 := TmFr.mk0 ⟨k1,
+    fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
+    fun c hc o ho => nc1 c hc o (by omega) (by omega), fun n' hn' => o1 _ (hSg.sub _ (hX.1.ntB n' hn').2)⟩
+  obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx q hB hX hS hSg f1 o1 n1 k1 tm1
+  have b1 : BX {y | y ∈ (∅ : Set U64) ∨ y = hd}, s1 := ⟨⟨Q, R, h1⟩, hB1, hX1, hS1, hSg1⟩
+  have g1 := LvF.of_dq C k1 c1 n1 nc1 f1 o1
+  have VR := B.vr
+  have M : EpM st H s s1 := epS_monoX h b1 fun y hy hb => by
+    have es : L.mem s1 (stA y) = L.mem s (stA y) := by
+      rw [stA_eq, f1 y hy _ (by simp) (by simp) (by simp) (by simp), ← stA_eq]
+    exact ⟨es, by rw [blockA_eq, f1 y hy _ (by simp) (by simp) (by simp) (by simp)], Set.notMem_empty _⟩
+  have f : K8.FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s1 :=
+    WritesIn.mono w1 fun b hb => Or.inl (hb.kw8 hq.mem (show e ∈ EH H from Or.inl hH))
+  have d : DMD st H Cs e s s1 := DMD.ofNoneE h B.ly.h0 Y VR f g1 M
+  have k : OSKeep st OS s s1 := OSKeep.of_kwd7 P.os q hSg.sub hSA (fun _ he => he) (K8.FootD.to7 d.w)
+  obtain ⟨B1, Y1⟩ := SysL.dfMDX P h hSA hp B d
+  exact ⟨B1, Y1, b1, P.keepO k k1, d, f1, ea1, ec1, ei1⟩
+
+end dq
 
 end Fl4ProofsA64.P1.W7.R.ST
