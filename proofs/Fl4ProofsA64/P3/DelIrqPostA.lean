@@ -115,6 +115,7 @@ theorem deletedIrqHandler_refinesA {AR : A → HwRootA → Prop} {Clock : A → 
         rwa [Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2] at q
       exact (Function.update_of_ne ei _ _).trans (by rw [if_neg (Ne.symm en)]; exact h.st j hj)
   · exact h.node
+  · exact h.nodeHi
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {Clock : A → MachineState → Prop}

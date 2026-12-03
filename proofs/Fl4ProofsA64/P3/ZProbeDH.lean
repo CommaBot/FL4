@@ -104,7 +104,7 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.J7LA.swapA
 #print axioms Fl4ProofsA64.P3.J7LA.zombieA
 #print axioms Fl4ProofsA64.P3.J7LA.emptyA
-#print axioms Fl4ProofsA64.P3.J5A.swapA
+#print axioms Fl4ProofsA64.P3.J5A.delSwapA
 #print axioms Fl4ProofsA64.P3.J5A.emptyA
 #print axioms Fl4ProofsA64.P3.J5A.zombieA
 #print axioms Fl4ProofsA64.P3.empty_slot_mdbWA

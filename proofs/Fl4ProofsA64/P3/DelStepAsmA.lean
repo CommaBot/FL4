@@ -158,7 +158,7 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     intro y hy
     have := hcapS y hy
     rwa [hpa] at this
-  have j5' := J5A.swapA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hp hx hcapP M w.1
+  have j5' := J5A.delSwapA (Z := { Z with G := G, Q := Q, R := R, hw := hw }) (m' := m) J.j5 D D' hp hx hcapP M w.1
     (irqSt_keptA J.ent.heap ts arm.kb D.place J.ent.ksw w)
   have J' := JStage3TA.of_slotW J w HS hms
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))

@@ -159,7 +159,7 @@ theorem j5_ofA {Z : XSetsA} {H : Heap} {m : McState} (D : DStateA st Z.th OS r �
   ⟨⟨hM, ⟨D.irq.one, D.irq.chunk⟩, hh⟩, D.sub, D.nul⟩
 
 /-- **J5 across the swap of `x` and `p`.** -/
-theorem J5A.swapA {Z : XSetsA} {H : Heap} {m m' : McState} {x p : U64} (J : J5A st Z H OS s σ m)
+theorem J5A.delSwapA {Z : XSetsA} {H : Heap} {m m' : McState} {x p : U64} (J : J5A st Z H OS s σ m)
     (D : DStateA st Z.th OS s σ Z.G) (D' : DStateA st Z.th OS r σ' (swGA Z.G x p)) (hx : x ∈ OS) (hp : p ∈ OS)
     (hcap : ∀ y ∈ OS, capA st r y = if y = x then capA st s p else if y = p then capA st s x else capA st s y)
     (M : SwapMdbA st Z.G.chains x p s r) (hk : L.ksb r = L.ksb s)
