@@ -6,9 +6,8 @@ unchanged then. Only two record fields read the spec's bytes: `ep` (the IPC buff
 `specZero`. So the record holds at the zeroed state with the buffer pairs that miss the region (`utBfOffA`).
 
 Named premise:
-* [J] `hsbuf`: a retained thread's spec IPC buffer misses the region. **The record cannot supply it**: no relation ties
-  the spec's `tcbIpcBuffer` to FL4's `IPC_BUFFER` word (producer: a record fact, e.g. l4v's message-buffer alignment
-  `is_aligned tcbIpcBuffer msg_align_bits` with the retained buffer frame).
+* [J] `hsbuf`: a retained thread's spec IPC buffer misses the region (derived in `P3/UtSbufA` from the retyped
+  childless untyped and the 1024-alignment of the spec's `tcbIpcBuffer`).
 -/
 import Fl4ProofsA64.P3.UtDropTopA
 import Fl4ProofsA64.P3.W1UserBytesA
