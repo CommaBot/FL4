@@ -14,7 +14,7 @@ which the finalisers change. So the delete hooks are stated at:
 * **`DelRzA`** (E2): the TCB of a Thread cap (about to become a zombie) has no VCPU.
 
 `IpcHeapCovA` and `ZombieTcbNoVcpuA` are the record's D1 clauses (`P3/Stage3FieldsA`); `DelXA` still states the
-latter as a conjunct.
+latter as a conjunct, and A64 P1's `BufHold` (G3; at loop entry part of P1's `BufInv`).
 
 **[P] `DelArchA`** (E7): the arch facts the finalisers need beyond `ArchKeepsA` (TLB and cache maintenance) and
 `ArchSwFA.execThread` (the store side of `set_vm_root`).
@@ -43,6 +43,11 @@ structure DelArchA {S A : Type} (st : machine.Store S) (ar : machine.Arch A) (AR
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 
+/-- `BufHold` across a step that keeps every slot's cap. -/
+theorem bufHold_sameA {H : Heap} {OS : Set U64} {s r : S} (h : Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s)
+    (k : ∀ y ∈ OS, Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y) :
+    Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS r := fun y hy hb => by rw [k y hy]; exact h y hy hb
+
 /-- **The deletion loop's record** (module docstring). -/
 def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
     (N E Rp : Set U64) (κ : U64 → U64) (n : Nat) (J5 J7 : JSlotA S) : DelWA S A := fun s a σ G =>
@@ -50,7 +55,8 @@ def DelXA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Pp Tb : Se
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (m : Fl4SpecA64.McState),
     JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7
       s a σ m) ∧
-  ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s
+  ParentAdjA st G.chains G.par s ∧ ZombieTcbNoVcpuA st OS s ∧
+  Fl4ProofsA64.P1.W7.R.ST.BufHold st H OS s
 
 /-- **The loop invariant at the relation, queues and hardware root free** (module docstring). -/
 def DelJWQA (s0 : S) (X : DelWA S A) : DelWA S A := fun s a σ G => SameCoreA st s0 s ∧ X s a σ G
