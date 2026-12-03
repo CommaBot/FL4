@@ -1708,6 +1708,7 @@ import Fl4ProofsA64.P3.UtFullSlotA
 import Fl4ProofsA64.P3.UtFullDeadA
 import Fl4ProofsA64.P3.UtFullTabA
 import Fl4ProofsA64.P3.UtFullAllocA
+import Fl4ProofsA64.P3.UtFullUbA
 import Fl4ProofsA64.P3.UtRtGlobA
 import Fl4ProofsA64.P3.UtRtPostA
 import Fl4ProofsA64.P3.UtRtZeroPostA
