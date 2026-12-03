@@ -1606,6 +1606,7 @@ import Fl4ProofsA64.P3.DelIrqPostA
 import Fl4ProofsA64.P3.DelScInactA
 import Fl4ProofsA64.P3.DelScSpecA
 import Fl4ProofsA64.P3.DelScStallA
+import Fl4ProofsA64.P3.DelScChainA
 import Fl4ProofsA64.P3.ReplyRemoveInvA
 import Fl4ProofsA64.P3.Stage3SchedWrSTA
 import Fl4ProofsA64.P3.ReplyHookRemoveA
