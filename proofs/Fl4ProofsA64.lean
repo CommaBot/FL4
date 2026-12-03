@@ -1466,3 +1466,16 @@ import Fl4ProofsA64.P1.S1aKtUtDel
 import Fl4ProofsA64.P1.S1aR2KtDel
 import Fl4ProofsA64.P1.S1aStepR2
 import Fl4ProofsA64.P1.S1aStepR2Boot
+import Fl4ProofsA64.P1.S1aHiDelR
+import Fl4ProofsA64.P1.S1aR2AssignD
+import Fl4ProofsA64.P1.S1aStepR2A
+import Fl4ProofsA64.P1.S1aKtLvCol
+import Fl4ProofsA64.P1.S1aR2KtLevel
+import Fl4ProofsA64.P1.S1aR2Relabel
+import Fl4ProofsA64.P1.S1aKtArms
+import Fl4ProofsA64.P1.S1aKtDelArms
+import Fl4ProofsA64.P1.S1aKtVsArms
+import Fl4ProofsA64.P1.S1aKtPoolArms
+import Fl4ProofsA64.P1.S1aKtRetype
+import Fl4ProofsA64.P1.S1aStepR2K
+import Fl4ProofsA64.P1.S1aStepR2KBoot

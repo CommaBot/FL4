@@ -322,7 +322,7 @@ private theorem S1aRouteFacts.highMember (h : S1aRouteFacts st H OS Pt Pp Tb Hr 
   rw [h.highRoots]
   exact ⟨x, hx, true, a, cap⟩
 
-private theorem S1aRouteFacts.stage1Slot (h : S1aRouteFacts st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+theorem S1aRouteFacts.stage1Slot (h : S1aRouteFacts st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
     {tag asid p o : U64} {sh va : Nat} (stage : tag = 0#u64 ∨ tag = 2#u64)
     (path : S1aPath st Pp n s tag asid sh va p) (bound : o.val < 4096) (al : o.val % 8 = 0)
     (edge : L.mem s (wa p o) &&& 3#u64 = 3#u64) :

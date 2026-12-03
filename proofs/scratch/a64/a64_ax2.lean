@@ -1,3 +1,16 @@
+import Fl4ProofsA64.P1.S1aKtVsArms
+import Fl4ProofsA64.P1.S1aKtPoolArms
+import Fl4ProofsA64.P1.S1aKtRetype
+import Fl4ProofsA64.P1.S1aStepR2K
+import Fl4ProofsA64.P1.S1aStepR2KBoot
+import Fl4ProofsA64.P1.S1aKtLvCol
+import Fl4ProofsA64.P1.S1aR2KtLevel
+import Fl4ProofsA64.P1.S1aR2Relabel
+import Fl4ProofsA64.P1.S1aKtArms
+import Fl4ProofsA64.P1.S1aKtDelArms
+import Fl4ProofsA64.P1.S1aHiDelR
+import Fl4ProofsA64.P1.S1aR2AssignD
+import Fl4ProofsA64.P1.S1aStepR2A
 import Fl4ProofsA64.P1.S1aStepR2Boot
 import Fl4ProofsA64.P1.S1aKtUtArms
 import Fl4ProofsA64.P1.S1aKtUtDel
@@ -7925,3 +7938,98 @@ open Lean Elab Command in
 #print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.activePools
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aStepEntry
 #print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aStepEntry
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTy.toR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTyR.ofR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTyR.place
+#print axioms Fl4ProofsA64.P1.HrOK.restrictT
+#print axioms Fl4ProofsA64.P1.S2OK.restrictT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S2Ty.restrictT
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tbo_restrict
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finKT_s2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.tyk_s2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.finKZ_s2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn.forHiDelR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.HiDelTyR.finKZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignDesc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.VsTy.assignDesc
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.highChildD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.stage1TypingD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aAssignWrite.geometryD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ofAssignD
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assignExactR2D
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbInstall_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_ktR
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_r2R
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepR2A
+#print axioms Fl4ProofsA64.P1.W7.R.ST.kChild
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtHdrW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aHiKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aHiK.keep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.mono
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.refl
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.trans
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.ofKept
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ktHdrW
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.ofVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.ofVsKeep
+#print axioms Fl4ProofsA64.P1.W7.R.ST.ArmQIAt.hiRoots
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.nativeOf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.highOf
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.pathChildNotKt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.ktLevel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.unmappedNotMapped
+#print axioms Fl4ProofsA64.P1.W7.R.ST.second_not_hv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.unmappedRootUnreached
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.unmappedPrivateUnreached
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Priv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.relLv_reach
+#print axioms Fl4ProofsA64.P1.W7.R.ST.relLv_iff
+#print axioms Fl4ProofsA64.P1.W7.R.ST.relLv_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.relLv_root
+#print axioms Fl4ProofsA64.P1.W7.R.ST.relLv_priv
+#print axioms Fl4ProofsA64.P1.W7.R.ST.priv_ne_hdr
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.relabel
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aR2.assignDescK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.DelIn.withVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.FinKZ.withVsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.ofArmVsK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keepSlots_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqCtl_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.endpoint_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeCopy_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.keeping_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cache_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aTcbSteps.vsZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.tcbInstall_ktZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setEpt_ktZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.ssp_ktZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.cnodeRvDel_ktZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.irqHandler_ktZ
+#print axioms Fl4ProofsA64.P1.W7.R.ST.EdgeKeepOn.ofMapWrite
+#print axioms Fl4ProofsA64.P1.W7.R.ST.KtHdrW.ofCaps
+#print axioms Fl4ProofsA64.P1.W7.R.ST.vspace.decode_frame.unmapExactEffectK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameUnmap_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.access_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.frameMap_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pageTableMap_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapMapped_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.unmapUnmapped_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.assign_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.makePool_kt
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Kt1
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Kt1.ktab
+#print axioms Fl4ProofsA64.P1.W7.R.ST.Kt1.sub
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.hiK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.untypedExactR2K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH_edge
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K.toR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K.column
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aStepR2K.ofR2
+#print axioms Fl4ProofsA64.P1.W7.R.ST.S1aHiKeep.ofPool
+#print axioms Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.s1aStepR2K
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w0_s1aStepEntryK
+#print axioms Fl4ProofsA64.P1.W7.R.ST.BootWit.w1K_s1aStepEntryK
