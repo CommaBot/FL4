@@ -25,3 +25,8 @@ import Fl4ProofsA64.P3.UtFrA
 #print axioms Fl4ProofsA64.P3.utFi_specZeroA
 #print axioms Fl4ProofsA64.P3.utFi_deadExtA
 #print axioms Fl4ProofsA64.P3.PPHypUtA
+#print axioms Fl4ProofsA64.P3.ut_dropOK_noneA
+#print axioms Fl4ProofsA64.P3.ut_drop_noneA
+#print axioms Fl4ProofsA64.P3.utFr_syslA
+#print axioms Fl4ProofsA64.P3.utFr_entA
+#print axioms Fl4ProofsA64.P3.utFr_sqA

@@ -12,20 +12,25 @@ bytes are already zero; the cap rewrite otherwise).
 * `utFi_*`: the fields that read caps, across a free-index change (`UtFiA`), with the region empty.
 * `PPHypUtA`: the preemption point's loop hook (contract J8, x86 `PPHypDW`'s form).
 
-`JAtZAX` itself is `JEntA.writesIn` (chunk clear) and `JAtZAX.of_setcapA` (cap rewrite); `sys.sysl` is A64 P1's
-`SysL.dropR`. The VSpace fields wait for `vsrel-1a`.
+* `utFr_syslA`, `utFr_entA`, `utFr_sqA`: the P1 invariants (`sys.sysl` by A64 P1's `SysL.dropR` with nothing left to
+  drop).
+
+`JAtZAX` itself is `JEntA.writesIn` (chunk clear) and `JAtZAX.of_setcapA` (cap rewrite). The VSpace fields
+(`sys.ent.vs` included, a hypothesis of `utFr_entA`) wait for `vsrel-1a`.
 
 Premises (hypotheses of the lemmas that need them):
 * [J] `PPHypUtA`: the preemption point keeps the loop invariant, with a spec outcome of the same kind (producer
   MCS-18/19, contract J8).
 * [J] `EPlaced`, `NPlaced`: the IPC ghosts' placement.
 * [J] `hI : SpecIrqA σ'`: the rewritten CNode is not an IRQ node.
+* [J] `SymL` (closure item G, as `utDrop_syslA`).
 -/
 import Fl4ProofsA64.P3.Stage3SchedPresA
 import Fl4ProofsA64.P3.Stage3A
 import Fl4ProofsA64.P3.IpcScGlueA
 import Fl4ProofsA64.P3.ScYieldRelA
 import Fl4ProofsA64.P3.BufNativeFrA
+import Fl4ProofsA64.P1.MdbDropR
 import Fl4ProofsA64.P3.ScStableA
 import Fl4ProofsA64.P3.EpSendRecvA
 import Fl4ProofsA64.P3.DelSpecA
@@ -322,6 +327,78 @@ theorem utFi_deadExtA (hx : x ∈ OS) {Z : XSetsA} {Rp : Set U64} {stack : U64 �
   · rw [ht t htt]; exact h.tvcpu t htt ((utFi_deadA F hx).1 hd)
 
 end fi
+
+/-! ## The P1 invariants (`sys` but `ent.vs`, and `sq`) -/
+
+/-- No heap object meets the region: nothing is dropped. -/
+theorem ut_dropOK_noneA {H : Heap} {Cs : Set U64} {s : S} {lo hi : Nat} (hH : HeapOK H) (h0 : H 0#u64 = none)
+    (hclr : ∀ q k, H q = some k → ¬ RegionD H lo hi q) (hcur : H (L.curW s) ≠ none) (hcsc : H (L.cscW s) ≠ none) :
+    DropOK st H (RegionD H lo hi) Cs s := by
+  have K : ∀ x, KeptRef H (RegionD H lo hi) x := fun x hx => by
+    obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hx
+    exact hclr x k hk
+  have O : ∀ b, OffDrop H (RegionD H lo hi) b := fun _ q k hk hD _ => hclr q k hk hD
+  exact ⟨hH, h0, fun q k hk hD => absurd hD (hclr q k hk), K _ hcur, K _ hcsc, fun _ _ _ => O _,
+    fun _ _ _ _ _ => O _, fun _ _ _ _ => K _, fun _ _ _ => K _, fun _ _ _ => K _, fun _ _ _ => K _,
+    fun _ _ _ => K _, fun _ _ _ => K _, fun _ _ _ => K _, fun _ _ _ => K _,
+    fun _ _ _ => ⟨K _, K _, K _, K _, K _⟩, fun _ _ => ⟨K _, K _, K _⟩⟩
+
+theorem ut_drop_noneA {H : Heap} {lo hi : Nat} (hclr : ∀ q k, H q = some k → ¬ RegionD H lo hi q) :
+    H.drop (RegionD H lo hi) = H := by
+  funext q
+  by_cases h : RegionD H lo hi q
+  · cases e : H q with
+    | none => unfold Heap.drop; simp [h]
+    | some k => exact absurd h (hclr q k e)
+  · exact Heap.drop_of_not h
+
+/-- **`sys.sysl`, `SymL` and the block invariants across a chunk step** (A64 P1's `SysL.dropR` with nothing left to
+drop): FL4 writes the region and the untyped slot's two cap words only. -/
+theorem utFr_syslA {H : Heap} {Cs Ac Rp Nt OS : Set U64} {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {x p sb fi i : U64} {ia ie : Nat} (P : SysPlace st H Cs H.frame Rp Nt OS s extra x)
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h0 : H 0#u64 = none)
+    (hclr : ∀ q k, H q = some k → ¬ RegionD H p.val (p.val + 2 ^ sb.val) q)
+    (hoff : ∀ y ∈ OS, y.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ y.val)
+    (hcur : H (L.curW s) ≠ none) (hcsc : H (L.cscW s) ≠ none)
+    (hrun : Runnable (L.mem s (stA (L.curW s)))) (hcx : capA st s x = .Untyped p sb fi false)
+    (hnd : ∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x)
+    (w : WritesIn st s s' (fun b => (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) ∨ b = x ∨ b = wa x 8#u64))
+    (kc : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y)
+    (hcx' : capA st s' x = .Untyped p sb i false) (hi : i.val ≤ 2 ^ sb.val) (hUZ : UtZeroA st OS s') :
+    SysL st H Cs OS ia ie s' ∧ SymL st H Cs s' ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' := by
+  have DK := ut_dropOK_noneA (st := st) (Cs := Cs) (s := s) (lo := p.val) (hi := p.val + 2 ^ sb.val) P.heap h0
+    hclr hcur hcsc
+  have eH := ut_drop_noneA hclr
+  have eO : OffR p.val (p.val + 2 ^ sb.val) OS = OS := Set.ext fun y => ⟨fun h => h.1, fun h => ⟨h, hoff y h⟩⟩
+  have := SysL.dropR P hb B Y DK hrun hcx hnd w (fun y hy => kc y hy.1) hcx' hi (by rw [eO]; exact hUZ)
+  rwa [eH, eO] at this
+
+/-- **`sys.ent` but `vs` across a chunk step**, from the block invariants after (`utFr_syslA`). -/
+theorem utFr_entA {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s s' : S}
+    (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s)
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s') (hk : L.ksb s' = L.ksb s)
+    (hvs : VsTy st (L.ksb s') Pp Tb Lv s') : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s' := by
+  obtain ⟨b1, b2, b3, b4, b5⟩ := hb
+  exact ⟨h.heap, ⟨b1, b2, b3, b5, b4⟩, h.os, h.user.ksb hk, hvs, by rw [hk]; exact h.ksw⟩
+
+/-- **`sq` across a chunk step** (A64 P1's `SchedQueuesInv.agreeD`). -/
+theorem utFr_sqA {T Cs Ω Sg : Set U64} {H : Heap} {s s' : S} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    (h : SchedQueuesInv st T Cs Ω H s Q R) {W : U64 → Prop} (hw : WritesIn st s s' W)
+    (htcb : ∀ y ∈ T, ∀ K : U64, 192 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → Aligned (wa y K) ∧ ¬ W (wa y K))
+    (hnode : ∀ c ∈ Cs, ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → Aligned (L.nodeAt s c o) ∧ ¬ W (L.nodeAt s c o))
+    (hsig : ∀ b ∈ Sg, Aligned b ∧ ¬ W b)
+    (hep : ∀ e, (H e = some .ep ∨ H e = some .ntfn) →
+      Aligned (epHeadA e) ∧ ¬ W (epHeadA e) ∧ Aligned (epTSA e) ∧ ¬ W (epTSA e)) :
+    SchedQueuesInv st T Cs Ω H s' Q R := by
+  have G : AgreeD st T Cs H Sg s s' :=
+    ⟨hw.1, hw.2.1,
+      fun y hy K h1 h2 h3 _ _ => hw.mem_eq (htcb y hy K h1 h2 h3).1 (htcb y hy K h1 h2 h3).2,
+      fun c hc o h1 h2 _ => hw.mem_eq (hnode c hc o h1 h2).1 (hnode c hc o h1 h2).2,
+      fun b hb => hw.mem_eq (hsig b hb).1 (hsig b hb).2,
+      fun e he => ⟨hw.mem_eq (hep e he).1 (hep e he).2.1, hw.mem_eq (hep e he).2.2.1 (hep e he).2.2.2⟩⟩
+  exact h.agreeD G
 
 /-! ## The preemption point -/
 
