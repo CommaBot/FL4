@@ -49,10 +49,22 @@ theorem JStage3TA.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
   { J with j7 := J.j7.mapR hR }
 
 variable (st) in
-/-- **`Rd` with the slot-pinned R2** (module docstring). -/
+/-- (Architect pre-approval, contract §24, `deadExt.tvcpu`) **A Thread cap reaching `Rd` is not the last**: another
+`OS` slot holds a cap naming the same TCB (a Thread cap, or a TCB zombie: what `¬ isFinalCap'` gives through
+`isFinalCap_iffA`). A final Thread cap leaves a zombie (`finRemA`), never a removable
+remainder, so only a non-final one reaches the emptying; the emptying needs this to keep `DeadExtA.tvcpu`. -/
+def RdThA (OS : Set U64) (s : S) (x : U64) : Prop :=
+  ∀ t, capA st s x = .Thread t → ∃ y ∈ OS, y ≠ x ∧ physA (capA st s y) = true ∧ ptrA (capA st s y) = t
+
+/-- A slot not holding a Thread cap has `RdThA`. -/
+theorem rdThA_of_ne {OS : Set U64} {s : S} {x : U64} (h : ∀ t, capA st s x ≠ .Thread t) : RdThA st OS s x :=
+  fun t e => absurd e (h t)
+
+variable (st) in
+/-- **`Rd` with the slot-pinned R2** (module docstring; with the Thread clause `RdThA`). -/
 def DelRdXA (Z : XSetsA) (H : Heap) (OS : Set U64) (ipa : U64)
     (Rv : S → A → State Unit → MdbGhostA → U64 → Prop) : S → A → State Unit → MdbGhostA → U64 → Prop :=
-  fun s a σ G x => DelRdA st Rv s a σ G x ∧ ∃ m, J7A st (J7R2xA st ipa x) Z H OS s σ m
+  fun s a σ G x => (DelRdA st Rv s a σ G x ∧ RdThA st OS s x) ∧ ∃ m, J7A st (J7R2xA st ipa x) Z H OS s σ m
 
 /-- J7 at an unchanged state, with the R2 slot replaced (the shape of the keep lemmas' J7 export). -/
 theorem J7A.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} {σ : State Unit} {m : McState}

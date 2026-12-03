@@ -113,7 +113,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
       fun _ _ _ h => by cases h⟩
     · exact ⟨fun h => absurd (Or.inl rfl) h, fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m,
         J.mapJ7A fun _ _ => trivial⟩, hPA, hZT⟩⟩
-    · refine fun _ => ⟨rdOther _ _ _ hc fun p b' h hfin' => ?_, m, Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks,
+    · refine fun _ => ⟨⟨rdOther _ _ _ hc fun p b' h hfin' => ?_, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks,
         PoolSet st Pp2 s, Tb2, Te, Kt, Lv2, Re, bits, hdel, sep⟩
       rw [hc, ← eac] at hfin'
       exact absurd (hfin.2 hfin') (by decide)
@@ -136,7 +136,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
     subst hi0eq
     refine ⟨rfl, trivial, trivial, σ', G, ⟨true, hfin, hmem'⟩, D', hc', fun y hy _ => Or.inl (caps y hy),
       ⟨fun h => absurd (Or.inl rfl) h, fun _ => hW'⟩, fun _ => ⟨?_, m, ?_⟩, fun _ _ _ h => by cases h⟩
-    · refine rdOther _ _ _ hc' fun p b' h hfin' => ?_ 
+    · refine ⟨rdOther _ _ _ hc' fun p b' h hfin' => ?_, rdThA_of_ne fun t h => by rw [hc'] at h; cases h⟩
       rw [hc'] at h
       injection h with hp hb
       subst hp

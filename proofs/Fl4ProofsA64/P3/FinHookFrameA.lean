@@ -102,7 +102,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
       · exact absurd (hept rfl) (by simp)
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨d, hd, hnoop⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => ⟨rd _ _ _ hc, m, (by
+      fun _ => ⟨⟨rd _ _ _ hc, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, (by
         have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, false, ept, asid, va⟩ hc f e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
@@ -199,7 +199,7 @@ theorem finHookFrameA [PlainStore st] {ar : machine.Arch A} (hA : P0.ArchTotal a
     ⟨fun _ => hW', fun _ => ⟨hW'.1, by
       obtain ⟨Q', R', hw', Ac', Bf', stack', m', J'⟩ := hW'.2.1
       exact ⟨Q', R', hw', Ac', Bf', stack', m', J'.mapJ7A fun _ _ => trivial⟩, hW'.2.2⟩⟩,
-    fun _ => ⟨rd _ _ _ hc', m, (by
+    fun _ => ⟨⟨rd _ _ _ hc', rdThA_of_ne fun t h => by rw [hc'] at h; cases h⟩, m, (by
         have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnFrameA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw D.kind hOSx R2
         ⟨ptr, sz, rt, dev, true, ept, asid, va⟩ hcx f ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩

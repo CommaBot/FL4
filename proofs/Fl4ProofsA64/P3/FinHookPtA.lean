@@ -159,7 +159,7 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
       · cases f <;> simp only [Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok]
     rw [e, WP.spec_ok]
     refine ⟨rfl, trivial, trivial, σ, G, ⟨f, hfin, fin_pt_noopA hac hno⟩, D, hc, fun y _ _ => Or.inl rfl, ?_,
-      fun _ => ⟨rd _ _ _ hc, m, (by
+      fun _ => ⟨⟨rd _ _ _ hc, rdThA_of_ne fun t h => by rw [hc] at h; cases h⟩, m, (by
         have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) (J.j7.preMapA) (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnPtA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 hc hfinal e)
         exact h)⟩, fun _ _ _ h => by cases h⟩
     exact ⟨fun _ => ⟨hcore, ⟨Q, R, hw, Ac, Bf, stack, m, J⟩, hPA, hZT⟩,
@@ -252,7 +252,7 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
     ⟨fun _ => hW', fun _ => ⟨hW'.1, by
       obtain ⟨Q', R', hw', Ac', Bf', stack', m', J'⟩ := hW'.2.1
       exact ⟨Q', R', hw', Ac', Bf', stack', m', J'.mapJ7A fun _ _ => trivial⟩, hW'.2.2⟩⟩,
-    fun _ => ⟨rd _ _ _ hc', m, (by
+    fun _ => ⟨⟨rd _ _ _ hc', rdThA_of_ne fun t h => by rw [hc'] at h; cases h⟩, m, (by
         have h := rdXA_of_J7A (st := st) (x := cslotAddrA sl) (σ := σ) J7f caps (fun _ _ _ _ _ _ _ _ _ _ vr R2 => pnPtA hA hPl vr J.ent.os J.ent.heap J.ko J.ent.ksw mdb hOSx R2 hc hfinal ecall)
         exact h)⟩, fun _ _ _ h => by cases h⟩
 
