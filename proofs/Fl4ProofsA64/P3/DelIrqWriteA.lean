@@ -239,7 +239,9 @@ theorem JStage3TA.irqWriteA [J7PpA st J7] [J7PpKA st J7]
       exact memk _ al (offK r .reply (J.utIpc.reply r hr) (fun _ h => by cases h) _ (by omega)
         (by simp only [HKind.bits]; omega)))
     (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
-  exact JStage3TA.of_irqWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) hi w HS SSz hirq um har
+  exact JStage3TA.of_irqWr (blkQ := J.blkQ.keepA (fun t ht => tK t ht 3336#u64 (by simp) (by simp))
+      (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
+      (fun _ _ h => by rw [kh]; exact h)) J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) hi w HS SSz hirq um har
     (fun _ _ => rfl) (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy))
     (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
     (utFrI_schedSRA hw hW H2 J.sr) (utCnI_scCovA J.scCov H2) (utFrI_epA hw hW H2 J.ep J.iplaced.e)

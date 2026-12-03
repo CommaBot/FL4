@@ -31,13 +31,14 @@ variable (st) in
 /-- **R2 over the slots other than `x`** (A64 P1's `S1aDelPn`), with the key/untyped separation over all slots. -/
 def J7R2xA {A : Type} (ar : machine.Arch A) (n x : U64) (Pt : Set U64) : JSlotA S := fun _ H OS s _ _ =>
   ∃ (Pp Tb Te Kt : Set U64) (Lv Re bits : U64 → Nat),
-    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv
+    S1aDelPn st H OS Pt Pp Tb Te Kt Lv Re bits n s x ∧ S1aKtUt st OS Kt s ∧ KTab ar Kt Lv ∧
+    ∃ KLv : U64 → Nat, KTab ar Kt KLv ∧ S1aHiK st (OS \ {x}) Kt KLv s
 
 theorem J7LA.mapR {Z : XSetsA} {H : Heap} {OS : Set U64} {R R' : Set U64 → JSlotA S} {s : S}
     {σ : State Unit} {m : McState} (h : J7LA st R Z H OS s σ m)
     (hR : ∀ Pt, R Pt Z H OS s σ m → R' Pt Z H OS s σ m) : J7LA st R' Z H OS s σ m := by
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, r⟩ := h
-  exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, hR Pt r⟩
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, r⟩ := h
+  exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, hR Pt r⟩
 
 theorem JStage3TA.mapJ7A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64}
@@ -73,8 +74,8 @@ theorem J7LA.preMapA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa : U64} {s : S} 
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt Z H OS s σ m) →
       J7LA st Rj' Z H OS s σ m := by
   intro Rj' h
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J
-  exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, h Pt Ub vr link R⟩
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J
+  exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, h Pt Ub vr link R⟩
 
 /-- **The slot-pinned J7** from a keep lemma's J7 export and A64 P1's R2 over the other slots at the post state. -/
 theorem rdXA_of_J7A {Z Z' : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s q : S} {σ σ' : State Unit} {m : McState}

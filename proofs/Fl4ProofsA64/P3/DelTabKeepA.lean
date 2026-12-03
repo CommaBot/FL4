@@ -121,11 +121,11 @@ theorem J7LA.ofTabZA {Z : XSetsA} {H : Heap} {OS : Set U64} {Rj Rj' : Set U64 �
     (R' : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → Rj Pt Z H OS s σ m → Rj' Pt { Z with hw := hw' } H OS s' σ' m) :
     J7LA st Rj' { Z with hw := hw' } H OS s' σ' m := by
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := h
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := h
   have capE : ∀ u ∈ OS, capA st s' u = capA st s u := fun u hu => osk.capA hu
   refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTabZ ht osk pn, ?_, ⟨UbFr.ofOSK osk capc.1, FrameOK.ofOSK osk capc.2⟩,
     CapInv.keepO vc osk, CapInv.keepO df osk, HiCap511.keep hicap capE hdr, fun q hq => link q ?_,
-    by rw [kb]; exact vcks, R' Pt Ub vr link R⟩
+    by rw [kb]; exact vcks, FrUb.keepO fu osk, ual, vcu, R' Pt Ub vr link R⟩
   · exact ⟨⟨arm.case.slot, arm.case.ts, PoolOff.ofTabZ kb ht arm.case.po,
       PoolObj.of_tab kb ht0 arm.case.pobj⟩,
       KsBridge.ofKsb kb arm.kb, arm.nt, UbPoolT.ofTabZ ht arm.pool, arm.vh⟩
@@ -163,7 +163,7 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       J7LA st Rj' { Z with hw := hw' } H OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' m) := by
   have hbf : ¬ BufW Bf (atAF (L.ksb s) i) :=
     vsW_asid_bufA J.j.1.place J.ipcPlace J.sr.ksFit hi
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J.j7
   have vsr : VsR (L.ksb s) Pt (atAF (L.ksb s) i) := vsW_asidA hi
   have hal : Aligned (atAF (L.ksb s) i) := vr.al _ vsr
   have kb : L.ksb (L.wr s (atAF (L.ksb s) i) 0#u64) = L.ksb s := L.ksb_wr _ _ _

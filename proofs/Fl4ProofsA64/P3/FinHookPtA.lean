@@ -227,7 +227,7 @@ theorem finHookPtA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat 
       have hdr : ∀ y ∈ OS, ∀ q mp ad, capA st s y = .HighVSpace q mp ad →
           L.mem (L.wr s (peAF p i) 0#u64) (wa q 4088#u64) = L.mem s (wa q 4088#u64) := by
         intro y hy q mq ad hq
-        obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
+        obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -, -, -, ⟨Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, -⟩⟩ := J.j7
         have R2' := S1aR2.activePools R2
         have found := R2'.core.walk (cslotAddrA sl) hOSx ptr asid va hcx
         have eff := vspace.unmap_page_table.activeUnr hA hPl a R2'.core R2.place vr.al found

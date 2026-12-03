@@ -69,7 +69,7 @@ theorem finHookPoolA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPla
         isFinalCap' (absCapA (capA st s' (cslotAddrA sl))) σ' → ∀ i, σ'.archState.armAsidTable i ≠ some (specPtr p)) →
       DelRdA st Rv s' a' σ' G (cslotAddrA sl) := fun s' a' σ' e hp =>
     ⟨fun r g h => absurd h (by rw [e]; simp), hp, fun v h => absurd h (by rw [e]; simp)⟩
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt⟩ := J.j7
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, -, -, -, Pp2, Tb2, Hr, Te, Kt, Lv2, Re, bits, R2, sep, kt⟩ := J.j7
   obtain ⟨i0, hi0, hbi0, hptr0, word0⟩ := R2.poolCaps.cap (cslotAddrA sl) hOSx ptr base hc
   have hiand0 : i0 &&& 127#u64 = i0 :=
     UScalar.eq_of_val_eq (by rw [and_maskA i0 7 _ rfl]; exact Nat.mod_eq_of_lt hi0)

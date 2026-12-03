@@ -27,8 +27,8 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 theorem J7LA.pinUnreadA {Z : XSetsA} {H : Heap} {OS : Set U64} {ipa x : U64} {s : S} {σ : State Unit}
     {m : McState} (h : J7LA st (J7R2A st ar ipa) Z H OS s σ m) (unread : ¬ S1aR2Reads (capA st s x)) :
     J7LA st (J7R2xA st ar ipa x) Z H OS s σ m :=
-  h.mapR fun _ ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ =>
-    ⟨Pp, Tb, Te, Kt, Lv, Re, bits, R2.toDelM.drop unread, sep, kt⟩
+  h.mapR fun _ ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, R2, sep, kt, KLv, ktK, hik⟩ =>
+    ⟨Pp, Tb, Te, Kt, Lv, Re, bits, R2.toDelM.drop unread, sep, kt, KLv, ktK, hik.kt, fun y hy => hik.hdr y hy.1⟩
 
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
   {N E Rp : Set U64} {κ : U64 → U64} {n : Nat}

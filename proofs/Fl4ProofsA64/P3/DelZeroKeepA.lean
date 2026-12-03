@@ -253,7 +253,7 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
       (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st ar ipa Pt Z H OS s σ m → Rj' Pt Z H OS (L.wr s (peAF p i) 0#u64) σ' m) →
       J7LA st Rj' Z H OS (L.wr s (peAF p i) 0#u64) σ' m) := by
-  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
+  obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J.j7
   have vsr : VsR (L.ksb s) Pt (peAF p i) := vsW_pageA link hp hi
   have hal : Aligned (peAF p i) := vr.al _ vsr
   have kb : L.ksb (L.wr s (peAF p i) 0#u64) = L.ksb s := L.ksb_wr _ _ _
@@ -292,7 +292,7 @@ theorem delVs_zeroKeepA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {O
     intro Rj' h
     refine ⟨Pt, Ub, by rw [kb]; exact vr, PoolNamed.ofTab kb ht osk pn, ?_, ⟨UbFr.ofOSK osk capc.1, FrameOK.ofOSK osk capc.2⟩,
       CapInv.keepO vc osk, CapInv.keepO df osk, HiCap511.keep hicap capE hdr, fun q hq => link q ?_,
-      by rw [kb]; exact vcks, h Pt Ub vr link R⟩
+      by rw [kb]; exact vcks, FrUb.keepO fu osk, ual, vcu, h Pt Ub vr link R⟩
     · refine ⟨⟨arm.case.slot, arm.case.ts, PoolOff.ofTab kb ht arm.case.po,
         PoolObj.of_tab kb (fun j => Or.inl (by have e := ht j; rwa [kb] at e)) arm.case.pobj⟩,
         KsBridge.ofKsb kb arm.kb, arm.nt, UbPoolT.keep (w1.mono fun x hx h => hNA (hx ▸ h))

@@ -88,6 +88,14 @@ def ubCovA (OS Ub : Set U64) (r : S) : Set U64 :=
     capA st r y = .Frame ptr size rights false x1 x2 x3 x4 ∧ size.bits = ok bits ∧
     ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val}
 
+/-- (record edit #5) `FrUb` at the covered words: a frame cap after was one before, and covers its own words. -/
+theorem frUb_fromA {OS Ub : Set U64} {s r : S} (fr : CapFromA st OS s r) (h : FrUb st Ub OS s) :
+    FrUb st (ubCovA st OS Ub r) OS r := by
+  intro y hy ptr size rights x1 x2 x3 x4 hc bits hb b al lo hi
+  obtain ⟨z, hz, ez⟩ := fr.src hy hc (by intro h'; cases h') (by rintro ⟨_, _, _, h'⟩; cases h')
+  exact ⟨h z hz ptr size rights x1 x2 x3 x4 ez bits hb b al lo hi, y, hy, ptr, size, rights, x1, x2, x3, x4, bits,
+    hc, hb, lo, hi⟩
+
 /-- A smaller word set keeps `VrOK`. -/
 theorem VrOK.subUbA {Ω Sg Scs : Set U64} {Z : U64 → Nat} {Vc Ub Ub' Pt : Set U64} {kb : U64}
     (h : Ub' ⊆ Ub) (vr : VrOK Ω Sg Scs Z OS Vc Ub kb Pt) : VrOK Ω Sg Scs Z OS Vc Ub' kb Pt :=
@@ -118,7 +126,7 @@ theorem J7LA.stepA {Z Z' : XSetsA} {H : Heap} {σ σ' : State Unit} {m m' : McSt
       PoolNamed st OS s → PoolNamed st OS r)
     (hR : ∀ Pt, VsKeep st (L.ksb s) Pt s r → R Pt Z H OS s σ m → R' Pt Z' H OS r σ' m') :
     J7LA st R' Z' H OS r σ' m' := by
-  obtain ⟨Pt, Ub, vr, hpn, arm, capc, vc, df, hicap, link, vcks, RR⟩ := J
+  obtain ⟨Pt, Ub, vr, hpn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, RR⟩ := J
   have hk : L.ksb r = L.ksb s := w.1
   have mem : VsKeep st (L.ksb s) Pt s r := vsKeep_capwA hH arm.case.ts vr w
   have ht : ∀ j, L.mem r (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j)) :=
@@ -128,7 +136,8 @@ theorem J7LA.stepA {Z Z' : XSetsA} {H : Heap} {σ σ' : State Unit} {m m' : McSt
   have arm' := (S1aArmCol.ofTab tk arm).sub sub
   refine ⟨Pt, ubCovA st OS Ub r, by rw [hk, eV]; exact VrOK.subUbA sub vr, pn ht hpn, by rw [eC, eV]; exact arm',
     ⟨fun b hb => hb.2, frameOK_fromA fr capc.2⟩, by rw [eV]; exact vcCap_fromA fr vc, devFrAl_fromA fr df,
-    ?_, fun p hp => link p (SchedPageA.fromA fr e1 e2 e3 e4 e5 hp), by rw [eV, hk]; exact vcks, hR Pt mem RR⟩
+    ?_, fun p hp => link p (SchedPageA.fromA fr e1 e2 e3 e4 e5 hp), by rw [eV, hk]; exact vcks, frUb_fromA fr fu, fun b hb => ual b hb.1,
+    fun b hv hb => vcu b (eV ▸ hv) hb.1, hR Pt mem RR⟩
   intro y hy p mp a hc
   obtain ⟨z, hz, ez⟩ := fr.src hy hc (by intro h'; cases h') (by rintro ⟨_, _, _, h'⟩; cases h')
   have hp : p ∈ Pt := link p (by
@@ -160,10 +169,13 @@ theorem J7LA.swapA {x p : U64} (J : J7LA st (J7R2A st ar ipa) Z H OS s σ m) (hH
     (fun Pt mem R => ?_)
   · obtain ⟨y, hy, ey⟩ := tc z hz
     exact ⟨y, hy, ey.trans e⟩
-  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ := R
+  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt, KLv, ktK, hik⟩ := R
+    have hik' : S1aHiK st OS Kt KLv r := S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep R2 mem, fun y hy R m a c => by
+      obtain ⟨z, hz, ez⟩ := fr.src hy c (by intro h'; cases h') (by rintro ⟨_, _, _, h'⟩; cases h')
+      exact ⟨z, hz, m, a, ez⟩⟩
     have M := S1aDelM.swap (r := r) R2.toDelM hx hp w.1 mem first second (fun z hz a b => by
       rw [hcap z hz, if_neg a, if_neg b])
-    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy q b i d e => ?_, kt⟩
+    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy q b i d e => ?_, kt, KLv, ktK, hik'⟩
     obtain ⟨z, hz, ez⟩ := fr.untyped hy e
     exact ⟨z, hz, q, b, i, d, ez, Nat.le_refl _, Nat.le_refl _⟩
 
@@ -190,10 +202,13 @@ theorem J7LA.zombieA {x q zt n : U64} (J : J7LA st (J7R2A st ar ipa) Z H OS s σ
     (fun Pt mem R => ?_)
   · have ne : z ≠ x := fun h => notAp p b (h ▸ e)
     exact ⟨z, hz', (hcap z hz' ne).trans e⟩
-  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt⟩ := R
+  · obtain ⟨Pp, Tb, Hr, Te, Kt, Lv, Re, bits, R2, sep, kt, KLv, ktK, hik⟩ := R
+    have hik' : S1aHiK st OS Kt KLv r := S1aHiK.keep hik ⟨EdgeKeepOn.ofVsKeep R2 mem, fun y hy R m a c => by
+      obtain ⟨z, hz, ez⟩ := fr.src hy c (by intro h'; cases h') (by rintro ⟨_, _, _, h'⟩; cases h')
+      exact ⟨z, hz, m, a, ez⟩⟩
     have M := S1aDelPn.restore (r := r) (S1aDelM.drop R2.toDelM unread) w.1 mem
       (fun y hy ne => Or.inl (hcap y hy ne)) (zombie_unreadA ⟨q, zt, n, hz⟩)
-    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy p b i d e => ?_, kt⟩
+    refine ⟨Pp, Tb, _, Te, Kt, Lv, Re, bits, M, sep.ofRanges fun y hy p b i d e => ?_, kt, KLv, ktK, hik'⟩
     obtain ⟨z, hz', ez⟩ := fr.untyped hy e
     exact ⟨z, hz', p, b, i, d, ez, Nat.le_refl _, Nat.le_refl _⟩
 
@@ -219,7 +234,10 @@ theorem J7LA.emptyA {x : U64} (J : J7LA st (J7R2xA st ar ipa x) Z H OS s σ m) (
       · exact ⟨y', hy', b', (hcap y' hy' ne).trans e'⟩
     · exact ⟨y, hy, b, (hcap y hy ey).trans e⟩
   · refine J7R2xA.restoreA (r := r) (Z' := { Z with G := G' }) (σ' := σ') (m' := m') R w.1 mem
-      (fun y hy ne => Or.inl (hcap y hy ne)) (by rw [h0]; exact id) (fun y hy => ?_)
+      (fun y hy ne => Or.inl (hcap y hy ne)) (by rw [h0]; exact id) (fun y hy => ?_) (fun y hy R m a c => ?_)
+    swap
+    · have ne : y ≠ x := fun e => by rw [e, h0] at c; cases c
+      exact ⟨y, ⟨hy, ne⟩, m, a, (hcap y hy ne).symm.trans c⟩
     by_cases e : y = x
     · subst e
       exact Or.inr fun p b i d h => by rw [h0] at h; cases h

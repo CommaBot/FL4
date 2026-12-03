@@ -98,8 +98,8 @@ theorem delete_asid_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : Arc
   · subst e
     subst eσ
     exact ⟨_, hw', hmem, D, fun _ _ => rfl, J.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl, fun Rj' h => by
-        obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, R⟩ := J.j7
-        exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, h Pt Ub vr link R⟩⟩
+        obtain ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, R⟩ := J.j7
+        exact ⟨Pt, Ub, vr, pn, arm, capc, vc, df, hicap, link, vcks, fu, ual, vcu, h Pt Ub vr link R⟩⟩
   · subst e
     have hlov : (asid &&& 511#u64).val = asid.val % 512 := by
       rw [and_maskA asid 9 _ rfl]; rfl
