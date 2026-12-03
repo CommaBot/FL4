@@ -512,6 +512,106 @@ theorem pt_unmap_footA {ar : machine.Arch A} {s : S} {a : A} {length slot buf pt
     obtain ⟨rfl, -⟩ := e
     exact ⟨s1, Or.inl rfl, fin3.mono (fun _ h => Or.inr h)⟩
 
+/-- An error-returning step of a decoder: the outcome is not `Ok`. -/
+theorem errStep_footA {α : Type} {f : Result (core.result.Result Unit error.Exc)} {s : S} {a : α}
+    (hf : ∀ x, f = ok x → x ≠ .Ok ()) {r : core.result.Result Unit error.Exc × S × α}
+    (h : (do let x ← f; ok (x, s, a)) = ok r) (hr : r.1 = .Ok ()) : False := by
+  obtain ⟨x, hx, h⟩ := bind_eq_ok h
+  rw [← ok_inj_ff h] at hr
+  exact hf x hx hr
+
+theorem invCap_neA {n : U64} : ∀ x, error.invalid_cap Unit n = ok x → x ≠ .Ok () := fun x h e => by
+  simp only [error.invalid_cap] at h; rw [← ok_inj_ff h] at e; cases e
+
+theorem invArg_neA {n : U64} : ∀ x, error.invalid_arg Unit n = ok x → x ≠ .Ok () := fun x h e => by
+  simp only [error.invalid_arg] at h; rw [← ok_inj_ff h] at e; cases e
+
+theorem illegal_neA : ∀ x, error.illegal Unit = ok x → x ≠ .Ok () := fun x h e => by
+  simp only [error.illegal] at h; rw [← ok_inj_ff h] at e; cases e
+
+theorem trunc_neA : ∀ x, error.truncated Unit = ok x → x ≠ .Ok () := fun x h e => by
+  simp only [error.truncated] at h; rw [← ok_inj_ff h] at e; cases e
+
+theorem range_neA {lo hi : U64} : ∀ x, error.range Unit lo hi = ok x → x ≠ .Ok () := fun x h e => by
+  simp only [error.range] at h; rw [← ok_inj_ff h] at e; cases e
+
+/-- **`decode_vspace_flush`** (the VSpace-root flush arm): an accepted flush writes only the caller's Restart. -/
+theorem vsFlush_footA {ar : machine.Arch A} {s : S} {a : A} {lbl length buf : U64} {cap : capability.Cap}
+    {r : core.result.Result Unit error.Exc × S × A}
+    (h : vspace.decode_vspace_flush st ar s a lbl length cap buf = ok r) :
+    r.1 = .Ok () → sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok r.2.1 := by
+  intro hr
+  unfold vspace.decode_vspace_flush at h
+  obtain ⟨ct, hct, h⟩ := bind_eq_ok h
+  rw [cur_thread_ok] at hct
+  rw [← ok_inj_ff hct] at h
+  split at h
+  · exact (errStep_footA trunc_neA h hr).elim
+  obtain ⟨start, -, h⟩ := bind_eq_ok h
+  obtain ⟨en, -, h⟩ := bind_eq_ok h
+  split at h
+  · exact (errStep_footA invArg_neA h hr).elim
+  split at h
+  · exact (errStep_footA illegal_neA h hr).elim
+  cases cap
+  case Pml4 ptr b asid =>
+    dsimp only at h
+    split at h
+    swap
+    · exact (errStep_footA invCap_neA h hr).elim
+    obtain ⟨rv, -, h⟩ := bind_eq_ok h
+    rcases rv with r1 | lf
+    swap
+    · rw [← ok_inj_ff h] at hr; cases hr
+    dsimp only at h
+    split at h
+    · exact (errStep_footA invCap_neA h hr).elim
+    obtain ⟨lu, -, h⟩ := bind_eq_ok h
+    obtain ⟨e, -, h⟩ := bind_eq_ok h
+    obtain ⟨b1, -, h⟩ := bind_eq_ok h
+    split at h
+    swap
+    · obtain ⟨s1, hs1, h⟩ := bind_eq_ok h
+      rw [← ok_inj_ff h]
+      exact hs1
+    obtain ⟨i, -, h⟩ := bind_eq_ok h
+    obtain ⟨i1, -, h⟩ := bind_eq_ok h
+    obtain ⟨mk, -, h⟩ := bind_eq_ok h
+    obtain ⟨i2, -, h⟩ := bind_eq_ok h
+    obtain ⟨i3, -, h⟩ := bind_eq_ok h
+    obtain ⟨i4, -, h⟩ := bind_eq_ok h
+    obtain ⟨i5, -, h⟩ := bind_eq_ok h
+    obtain ⟨i6, -, h⟩ := bind_eq_ok h
+    split at h
+    · obtain ⟨i7, -, h⟩ := bind_eq_ok h
+      obtain ⟨i8, -, h⟩ := bind_eq_ok h
+      obtain ⟨i9, -, h⟩ := bind_eq_ok h
+      exact (errStep_footA range_neA h hr).elim
+    obtain ⟨b2, -, h⟩ := bind_eq_ok h
+    split at h
+    · obtain ⟨i7, -, h⟩ := bind_eq_ok h
+      split at h
+      · exact (errStep_footA illegal_neA h hr).elim
+      obtain ⟨s1, hs1, h⟩ := bind_eq_ok h
+      obtain ⟨i8, -, h⟩ := bind_eq_ok h
+      obtain ⟨i9, -, h⟩ := bind_eq_ok h
+      obtain ⟨ps, -, h⟩ := bind_eq_ok h
+      obtain ⟨i10, -, h⟩ := bind_eq_ok h
+      obtain ⟨i11, -, h⟩ := bind_eq_ok h
+      obtain ⟨a1, -, h⟩ := bind_eq_ok h
+      rw [← ok_inj_ff h]
+      exact hs1
+    · obtain ⟨s1, hs1, h⟩ := bind_eq_ok h
+      obtain ⟨i7, -, h⟩ := bind_eq_ok h
+      obtain ⟨i8, -, h⟩ := bind_eq_ok h
+      obtain ⟨ps, -, h⟩ := bind_eq_ok h
+      obtain ⟨i9, -, h⟩ := bind_eq_ok h
+      obtain ⟨i10, -, h⟩ := bind_eq_ok h
+      obtain ⟨a1, -, h⟩ := bind_eq_ok h
+      rw [← ok_inj_ff h]
+      exact hs1
+  all_goals exact (errStep_footA invCap_neA h hr).elim
+
 end
 
 end
