@@ -31,6 +31,8 @@ import Fl4ProofsA64.P3.DelRecA
 import Fl4ProofsA64.P3.DelAsidSpecA
 import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
+import Fl4ProofsA64.P3.ReplyHookRecvArmA
+import Fl4ProofsA64.P3.ReplyRemoveFootQA
 open Fl4ProofsA64.P3
 #print axioms finHookA_of_kinds
 #print axioms delete_asid_jA
@@ -183,3 +185,11 @@ open Fl4ProofsA64.P3
 #print axioms Fl4ProofsA64.P3.JStage3TA.schedFootNA
 #print axioms Fl4ProofsA64.P3.JStage3TA.of_schedWrX
 #print axioms Fl4ProofsA64.P3.JStage3TA.of_schedWrN
+#print axioms Fl4ProofsA64.P3.JStage3TA.replyCallerA
+#print axioms Fl4ProofsA64.P3.Endp.cancel_ipc_recvF
+#print axioms Fl4ProofsA64.P3.Endp.cancelRecv_specA
+#print axioms Fl4ProofsA64.P3.JStage3TA.cancelRecv_blkA
+#print axioms Fl4ProofsA64.P3.JStage3TA.replyRecv_recA
+#print axioms Fl4ProofsA64.P3.JStage3TA.reply_offStacksA
+#print axioms Fl4ProofsA64.P3.finHookReplyA_recvA
+#print axioms Fl4ProofsA64.P3.Endp.reply_remove_footQA

@@ -215,7 +215,7 @@ theorem replyPopDonateQA {s : S} {σ : State Unit} (a : A) {stack : U64 → List
     rfl
 
 /-- The donation's local facts at the state after the pop prefix. -/
-private theorem popDonAfterQA (a : A) {s s' : S} {σ : State Unit} {sc r t : U64} {x : SchedContext} {n : Nat}
+theorem popDonAfterQA (a : A) {s s' : S} {σ : State Unit} {sc r t : U64} {x : SchedContext} {n : Nat}
     (H : SchedSRA st Z m κ s σ)
     (H' : SchedSRA st Z m κ s' (popStA σ (scNameA m sc) x n (specPtr r)))
     (hc : sc ∈ Z.C) (ht : t ∈ Z.T) (hsc0 : sc ≠ 0#u64)

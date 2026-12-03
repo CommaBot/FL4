@@ -1595,6 +1595,10 @@ import Fl4ProofsA64.P3.ReplyStallA
 import Fl4ProofsA64.P3.ReplyHookStallA
 import Fl4ProofsA64.P3.ReplyHookNoopA
 import Fl4ProofsA64.P3.ReplyCallerA
+import Fl4ProofsA64.P3.ReplyCancelFootA
+import Fl4ProofsA64.P3.ReplyHookRecvA
+import Fl4ProofsA64.P3.ReplyHookRecvArmA
+import Fl4ProofsA64.P3.ReplyRemoveFootQA
 import Fl4ProofsA64.P3.ReplyRemoveQA
 import Fl4ProofsA64.P3.DelNtfnHookA
 import Fl4ProofsA64.P3.DelAsidSpecA
