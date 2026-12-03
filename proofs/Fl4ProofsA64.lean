@@ -1451,6 +1451,7 @@ import Fl4ProofsA64.P1.MdbBootInvA
 import Fl4ProofsA64.P3.Stage3EntryProjA
 import Fl4ProofsA64.P3.Stage3SchedPresA
 import Fl4ProofsA64.P3.Stage3J7A
+import Fl4ProofsA64.P3.IrqSlotsFootA
 import Fl4ProofsA64.P3.Stage3SchedWrA
 import Fl4ProofsA64.P3.Stage3J5A
 import Fl4ProofsA64.P3.Stage3SchedWrNA

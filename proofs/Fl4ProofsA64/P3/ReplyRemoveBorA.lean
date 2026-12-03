@@ -11,11 +11,12 @@ because `released_ipc_queues` says nothing of a TCB outside `inClassR`
 (`SchedSRB.toA_ncA`). Statements are otherwise those of the originals (suffix `BorA`).
 
 [S] / [J] as the originals: `hlocal` (local donation scope), `unb` (refill-test locality),
-TEMPORARY [J] `hirqR` / `hirqU` (`IrqSlotsKeepA`, ruled 17:49Z, discharged at the Stage-3 merge).
+`hirqR` / `hirqU` are gone (R-hirq, Architect 01:46Z): `IrqSlotsKeepA.of_replyFoot` on the footprints `w1` / `w2` computed here.
 -/
 import Fl4ProofsA64.P3.IpcScRemoveTopA
 import Fl4ProofsA64.P3.ReplyRemoveAllFootA
 import Fl4ProofsA64.P3.ReplyXferFactsA
+import Fl4ProofsA64.P3.IrqSlotsFootA
 
 open Aeneas Aeneas.Std Result
 
@@ -507,8 +508,6 @@ theorem replyRemoveUnblockJointBorA {s : S} {σ : State Unit} (a : A) {stack : U
       (specPtr t ∈ σ1.releaseQueue → ∀ y n,
         σ1.kheap (scNameA m (L.mem s1 (scA t))) = some (.schedContext y n) →
         refillReady σ1.curTime (refillHd y) = false))
-    (hirqR : ∀ s1 a1, ipc.reply_remove st ar s a r t = ok (s1, a1) → IrqSlotsKeepA (st := st) s s1)
-    (hirqU : ∀ s1 s2, replyUnblockProgramA st s1 t = ok s2 → IrqSlotsKeepA (st := st) s1 s2)
     (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (wa y 8#u64))
     (hSt : StateRelA Z.th (L.mem s) σ) (hV : SlotsValidA Z.th (L.mem s))
     (hC : BufCover st Z.T Bf s σ) (hNative : BufNativeA Z.T (L.mem s)) :
@@ -534,7 +533,7 @@ theorem replyRemoveUnblockJointBorA {s : S} {σ : State Unit} (a : A) {stack : U
   rintro ⟨s1, a1⟩ ⟨hreach, ⟨ha, σ1, stack', hu1, ⟨Q1, R1, H1⟩, E1, S1, iso1⟩, w1, σ1', hu1', keep1⟩
   have e1 : σ1' = σ1 := det_outA hu1' hu1
   subst e1
-  have X1 := replyXferFactsA H.toSchedSRN PE P hoff w1 keep1 (hirqR s1 a1 hreach) hSt hV hC hNative hTcb
+  have X1 := replyXferFactsA H.toSchedSRN PE P hoff w1 keep1 (Fl4ProofsA64.P3.Sched.IrqSlotsKeepA.of_replyFoot H.toSchedSRN PE P w1) hSt hV hC hNative hTcb
   obtain ⟨hon, hrq⟩ := unb s1 σ1' Q1 R1 H1 keep1
   obtain ⟨x1, hk1, -⟩ := E1.tcb t ht
   refine WP.spec_bind (reachedBorA (replyUnblockFrameA H1 P PE E1 S1 ht hr iso1 hk1 hon hrq)) ?_
@@ -546,7 +545,7 @@ theorem replyRemoveUnblockJointBorA {s : S} {σ : State Unit} (a : A) {stack : U
     obtain ⟨x, hx, -⟩ := E1.tcb u hu
     exact ⟨x, hx⟩
   have X2 := replyXferFactsA (Z := { Z with Q := Q1, R := R1 }) H1.toSchedSRN PE P hoff w2 keep2
-    (hirqU s1 s2 hreach2) X1.1 X1.2.1 X1.2.2.1 X1.2.2.2 hTcb1
+    (Fl4ProofsA64.P3.Sched.IrqSlotsKeepA.of_replyFoot H1.toSchedSRN PE P w2) X1.1 X1.2.1 X1.2.2.1 X1.2.2.2 hTcb1
   refine (WP.spec_ok _).2 ⟨Q1, R1, stack', σ1', σ2, hu1, hu2, H2, E2, S2', iso2, ha,
     keep1.trans keep2, X2.1, X2.2.1, X2.2.2.1, X2.2.2.2⟩
 

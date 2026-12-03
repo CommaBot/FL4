@@ -13,11 +13,12 @@ P3 (AArch64): the live Reply joint producer.
 * **`do_reply_transfer_jointA`** (steps 4–5): `do_reply_transfer_liveA` instantiated with the
   above; the fault arm is caller-selected (`faultArm`, through `replyFaultBody_refinesA`).
 
-[S] / [J] as `replyRemoveUnblockJointBorA`: `hlocal`, `unb`, TEMPORARY [J] `hirqR` / `hirqU`
+[S] / [J] as `replyRemoveUnblockJointBorA`: `hlocal`, `unb`, no `hirqR` / `hirqU` premise (R-hirq: `IrqSlotsKeepA.of_replyFoot`)
 (`IrqSlotsKeepA`, ruled 17:49Z, discharged at the Stage-3 merge). The extra-cap insert of a
 granting transfer is the named Stage-3 obligation (`IpcExtraCapTransferA`); `hcaps` excludes it.
 -/
 import Fl4ProofsA64.P3.ReplyRemoveBorA
+import Fl4ProofsA64.P3.IrqSlotsFootA
 import Fl4ProofsA64.P3.ReplyTailExA
 import Fl4ProofsA64.P3.ReplyLiveSpecA
 import Fl4ProofsA64.P3.IpcScReplyBodyA
@@ -72,8 +73,6 @@ theorem replyRemoveThenUnblockA {s : S} {σ : State Unit} (a : A) {stack : U64 �
       (specPtr t ∈ σ1.releaseQueue → ∀ y n,
         σ1.kheap (scNameA m (L.mem s1 (scA t))) = some (.schedContext y n) →
         refillReady σ1.curTime (refillHd y) = false))
-    (hirqR : ∀ s1 a1, ipc.reply_remove st ar s a r t = ok (s1, a1) → IrqSlotsKeepA (st := st) s s1)
-    (hirqU : ∀ s1 s2, replyUnblockProgramA st s1 t = ok s2 → IrqSlotsKeepA (st := st) s1 s2)
     (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (wa y 8#u64))
     (hSt : StateRelA Z.th (L.mem s) σ) (hV : SlotsValidA Z.th (L.mem s))
     (hC : BufCover st Z.T Bf s σ) (hNative : BufNativeA Z.T (L.mem s)) :
@@ -95,7 +94,7 @@ theorem replyRemoveThenUnblockA {s : S} {σ : State Unit} (a : A) {stack : U64 �
   rintro ⟨s1, a1⟩ ⟨hreach, ⟨ha, σ1, stack', hu1, ⟨Q1, R1, H1⟩, E1, S1, iso1⟩, w1, σ1', hu1', keep1⟩
   have e1 : σ1' = σ1 := det_outA hu1' hu1
   subst e1
-  have X1 := replyXferFactsA H.toSchedSRN PE P hoff w1 keep1 (hirqR s1 a1 hreach) hSt hV hC hNative hTcb
+  have X1 := replyXferFactsA H.toSchedSRN PE P hoff w1 keep1 (Fl4ProofsA64.P3.Sched.IrqSlotsKeepA.of_replyFoot H.toSchedSRN PE P w1) hSt hV hC hNative hTcb
   obtain ⟨hon, hrq⟩ := unb s1 σ1' Q1 R1 H1 keep1
   obtain ⟨x1, hk1, -⟩ := E1.tcb t ht
   obtain ⟨yi, hyi, hyst⟩ := replyRemove_inactiveA hu1
@@ -109,7 +108,7 @@ theorem replyRemoveThenUnblockA {s : S} {σ : State Unit} (a : A) {stack : U64 �
     obtain ⟨x, hx, -⟩ := E1.tcb u hu
     exact ⟨x, hx⟩
   have X2 := replyXferFactsA (Z := { Z with Q := Q1, R := R1 }) H1.toSchedSRN PE P hoff w2 keep2
-    (hirqU s1 s2 hreach2) X1.1 X1.2.1 X1.2.2.1 X1.2.2.2 hTcb1
+    (Fl4ProofsA64.P3.Sched.IrqSlotsKeepA.of_replyFoot H1.toSchedSRN PE P w2) X1.1 X1.2.1 X1.2.2.1 X1.2.2.2 hTcb1
   obtain ⟨y2, hy2, o2, ey2⟩ := F.keep.tcb _ _ hyi
   refine ⟨σ2, hu2, Q1, R1, stack', H2, E2, S2', iso2, keep1.trans keep2, X2.1, X2.2.1, X2.2.2.1,
     X2.2.2.2, y2, hy2, ?_⟩
@@ -230,7 +229,7 @@ theorem replyTailJointA {s3 : S} {a3 : A} {σ3 : State Unit} {t ft : U64} {fault
 reply whose receiver is `BlockedOnReply` refines FL4's `do_reply_transfer`, ending in the
 scheduler relation or the caller's timeout-send relation.
 
-[S] `hlocal`, `unb`, `tailS` (locality scopes); TEMPORARY [J] `hirqR` / `hirqU`
+[S] `hlocal`, `unb`, `tailS` (locality scopes); no `hirqR` / `hirqU` premise (R-hirq: `IrqSlotsKeepA.of_replyFoot`)
 (`IrqSlotsKeepA`, ruled 17:49Z, discharged at the Stage-3 merge); [P] `hmb` (the platform's
 minimum budget). Caller-selected: the fault arm `faultArm` (payload and Restart/Inactive leaves
 through `replyFaultBody_refinesA`), the timeout send `timeout`; caller premises: `hu` (the
@@ -256,8 +255,6 @@ theorem do_reply_transfer_jointA {s : S} {a : A} {σ : State Unit} {stack : U64 
       (specPtr t ∈ σ1.releaseQueue → ∀ y n,
         σ1.kheap (scNameA m (L.mem s1 (scA t))) = some (.schedContext y n) →
         refillReady σ1.curTime (refillHd y) = false))
-    (hirqR : ∀ s1 a1, ipc.reply_remove st ar s a r t = ok (s1, a1) → IrqSlotsKeepA (st := st) s s1)
-    (hirqU : ∀ s1 s2, replyUnblockProgramA st s1 t = ok s2 → IrqSlotsKeepA (st := st) s1 s2)
     (hoff : ∀ y, IsSlotA Z.th y → ¬ EWrite Z.T E R Bf y ∧ ¬ EWrite Z.T E R Bf (wa y 8#u64))
     (hSt : StateRelA Z.th (L.mem s) σ) (hV : SlotsValidA Z.th (L.mem s))
     (hC : BufCover st Z.T Bf s σ) (hNative : BufNativeA Z.T (L.mem s))
@@ -326,7 +323,7 @@ theorem do_reply_transfer_jointA {s : S} {a : A} {σ : State Unit} {stack : U64 
     (R := fun s a σ => IpcSchedRelA st Z m κ s σ ∨ RT s a σ)
     hkr hb hkt hst htr hn hsr ?_ ?_ ?_ ?_
   · refine WP.spec_mono (replyRemoveThenUnblockA a H P PE HE HS hr ht hkt hkr hb hst hq cov hsc0 hlocal
-      unb hirqR hirqU hoff hSt hV hC hNative) ?_
+      unb hoff hSt hV hC hNative) ?_
     rintro out ⟨σ1, h1, ha, hU⟩
     exact ⟨σ1, h1, ha, hU⟩
   · rintro s1 a1 σ1 ⟨ha, hU⟩
