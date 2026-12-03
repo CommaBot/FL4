@@ -1,0 +1,227 @@
+/-
+P3 (aarch64, A64-P3 Untyped W2; lead 04:45Z item 1): **the top dead-object drop of the unified record.**
+
+**`utDrop_topA`**: `JStage3A` (concrete J5, J7 at `J7R2A`) at `(Z, H, OS, σ, m)` gives `JStage3A` at the dropped
+`(dropZA D Z, dropHA D H, dropSetA D OS, detype D σ, dropMA D m)` and the same FL4 state, with `SymL`. The ASID-pool
+set is filtered; A64 P1's table set `Tb` is kept (FL4's memory is unchanged, so `VsTy` holds as it is).
+
+Everything it needs beyond the record is in **`UtDropC`**: the facts of the retyped childless untyped for A64 P1's
+`SysL` / `EntryInvA` / queue drops, the two bridges between P1's removed-region form and `D`, and the closure facts "no
+retained object refers into `D`". **None of `UtDropC` is derived here.** `symL` is the named [J] `SymL`.
+-/
+import Fl4ProofsA64.P3.UtDropJ57A
+import Fl4ProofsA64.P3.UtDropVs2A
+import Fl4ProofsA64.P3.UtClosA
+import Fl4ProofsA64.P1.QueueHeapDrop
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4SpecA64 Classical
+
+noncomputable section
+
+local notation "wa" => core.num.U64.wrapping_add
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+
+/-- **What the drop needs beyond the record** (module docstring). -/
+structure UtDropC (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (Z : XSetsA) (H : Heap)
+    (OS Ac : Set U64) (N E Rp : Set U64) (Bf : Set (U64 × Word)) (stack : U64 → List U64) (nA : U64) (s : S)
+    (σ : State Unit) (m : McState) (p sb fi : U64) : Prop where
+  -- the retyped untyped, for A64 P1's drops
+  place : ∃ (Rq Nt : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (x : U64),
+    SysPlace st H Z.Cs H.frame Rq Nt OS s extra x ∧ capA st s x = .Untyped p sb fi false ∧
+      (∀ G par, TreeA st OS G par s → ∀ y, ¬ Fl4Proofs.P3.Mdb.Desc par y x)
+  blk : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
+  symL : SymL st H Z.Cs s
+  dropOK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Z.Cs s
+  regionIn : RegionIn H p.val (p.val + 2 ^ sb.val)
+  run : Runnable (L.mem s (stA (L.curW s)))
+  fiLe : fi.val ≤ 2 ^ sb.val
+  utZero : UtZeroA st OS s
+  -- the bridges
+  heapB : H.drop (RegionD H p.val (p.val + 2 ^ sb.val)) = dropHA D H
+  slotsB : OffR p.val (p.val + 2 ^ sb.val) OS = dropSetA D OS
+  -- closure: state, CDT, slots
+  vsClos : UtVsClosA D Z.Pp Z.S1 Z.Y Z.X Z.T2 Z.Sh2 (L.mem s) (L.ksb s) σ
+  tbl : ∀ o : U64, 772352 ≤ o.val → o.val < 773376 → o.val % 8 = 0 → L.mem s (wa (L.ksb s) o) ≠ 0#u64 →
+    specPtr (L.mem s (wa (L.ksb s) o)) ∉ D
+  gone : ∀ x ∈ OS, IsSlotA Z.th x → ¬ IsSlotA (dropThA D Z.th) x → capA st s x = .Null
+  cdt : ∀ sl q, σ.cdt sl = some q → sl.1 ∉ D ∧ q.1 ∉ D
+  par : ∀ a b, Z.G.par a = some b → ∃ sl, AbsSlotA Z.th sl ∧ cslotAddrA sl = a ∧ sl.1 ∉ D
+  anchor : idleScPtr ∉ D
+  tcbSc : ∀ t ∈ Z.T, specPtr t ∉ D → L.mem s (scA t) ≠ 0#u64 → specPtr (L.mem s (scA t)) ∉ D
+  irqSlot : ∀ i : U64, i.val < 5376 → specPtr (irqSlotA (L.ksb s) i) ∉ D
+  idleT : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.IDLE_THREAD)) ∉ D
+  idleC : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.IDLE_SC)) ∉ D
+  curT : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ D
+  curC : ∀ c ∈ Z.Cs, specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ D
+  noCap : UtNoCapA D Z.th (L.mem s)
+  pmlN : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ q mp asid, capAtA (L.mem s) y = .Pml4 q mp asid → specPtr q ∉ D
+  eptN : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ q l mp asid va, capAtA (L.mem s) y = .Ept q l mp asid va →
+    specPtr q ∉ D
+  hvN : ∀ y, IsSlotA (dropThA D Z.th) y → ∀ q mp asid, capAtA (L.mem s) y = .HighVSpace q mp asid → specPtr q ∉ D
+  -- closure: scheduler and IPC
+  spec : UtSpecClosedA D σ
+  queues : ∀ c ∈ Z.Cs, ∀ q : U64, q.val < 256 → ∀ t ∈ Z.Q c q, specPtr t ∉ D
+  releases : ∀ c ∈ Z.Cs, ∀ t ∈ Z.R c, specPtr t ∉ D
+  curW : specPtr (L.curW s) ∉ D
+  act : ∀ u, σ.schedulerAction = .switchThread (specPtr u) → u ∈ Z.T → specPtr u ∉ D
+  refills : ∀ q y k, σ.kheap q = some (.schedContext y k) → scActive y = true → y.scRefills ≠ []
+  ren : ∀ c ∈ Z.C, specPtr c = m.idleScOf m.curCore → specPtr c ∉ D
+  live : ∀ t ∈ Z.T, (L.mem s (stA t)).val ≠ 0 → specPtr t ∉ D
+  recvReply : ∀ t ∈ Z.T, specPtr t ∉ D → (L.mem s (stA t)).val = 3 → L.mem s (tReplyA t) ≠ 0#u64 →
+    specPtr (L.mem s (tReplyA t)) ∉ D
+  bound : ∀ n ∈ N, specPtr n ∉ D → L.mem s (nBoundA n) ∈ Z.T → specPtr (L.mem s (nBoundA n)) ∉ D
+  stackKept : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, (specPtr sc ∉ D ↔ specPtr r ∉ D)
+  links : ∀ r ∈ Rp, specPtr r ∉ D → ∀ w, (w = L.mem s (rNextA r) ∨ w = L.mem s (rPrevA r)) → w ∈ Rp →
+    specPtr w ∉ D
+  yieldTo : ∀ t ∈ Z.T, specPtr t ∉ D → L.mem s (yieldA t) ∈ Z.C → specPtr (L.mem s (yieldA t)) ∉ D
+  yieldFrom : ∀ c ∈ Z.C, specPtr c ∉ D → ∀ y n, σ.kheap (scNameA m c) = some (.schedContext y n) →
+    ∀ q, y.scYieldFrom = some q → q ∉ D
+  bufPlace : ∀ b, BufW (dropBfA D Bf) b → ∀ q len, Z.th q = some (.other len) → q.val ≤ b.val →
+    b.val < q.val + len → specPtr q ∉ D
+  bufCover : ∀ t ∈ Z.T, specPtr t ∉ D → ∀ w,
+    msg.lookup_ipc_buffer st s false t = ok w ∨ msg.lookup_ipc_buffer st s true t = ok w → w ≠ 0#u64 → specPtr w ∉ D
+  curThread : σ.curThread ∉ D
+  curSc : σ.curSc ∉ D
+  idleThread : σ.idleThread ∉ D
+  irqNode : ∀ irq : Irq, irq.toNat < fl4IrqCount → σ.interruptIrqNode irq ∉ D
+  idleOf : ∀ c < fl4A64Platform.numNodes, m.idleThreadOf c ∉ D
+  -- closure: placement and dead objects
+  whole : ∀ q z, H q = some (.other z) → specPtr q ∈ D → ∀ a : U64, q.val ≤ a.val → a.val < q.val + 2 ^ z →
+    specPtr a ∈ D
+  dead : ∀ q, specPtr q ∉ D → DeadA st (dropSetA D OS) s q → DeadA st OS s q
+  asidPools : ∀ i q, σ.archState.armAsidTable i = some (specPtr q) → specPtr q ∉ D
+  unmObj : ∀ u ∈ dropSetA D OS, ∀ q,
+    (∃ asid va, capA st s u = .PageTable q false asid va) ∨ (∃ asid, capA st s u = .Pml4 q false asid) ∨
+      (∃ asid va, capA st s u = .Ept q 0#u64 false asid va) ∨ (∃ asid, capA st s u = .HighVSpace q false asid) →
+      specPtr q ∉ D
+  poolWords : ∀ i, vspace.asid_table st s i ⦃ pool => pool ≠ 0#u64 → ∀ asid : U64, ∀ q k, H q = some k →
+    InObj q k (wa pool (core.num.U64.wrapping_mul (asid &&& 511#u64) 8#u64)) → specPtr q ∉ D ⦄
+  nullSlots : ∀ sl, AbsSlotA Z.th sl → sl.1 ∈ D → specCapAtA σ sl = some .nullCap
+  slotOff : ∀ y, IsSlotA (dropThA D Z.th) y → specPtr y ∉ D
+  own : ∀ y ∈ OS, specPtr y ∉ D → IsSlotA Z.th y → IsSlotA (dropThA D Z.th) y
+  -- J7's restriction
+  restr : ∀ Kt, S1aKtUt st OS Kt s → S1aRestrict st H (dropHA D H) OS (dropSetA D OS) Kt s
+  kinds : KindA st OS s
+  frames : FrameOK st (dropHA D H) (dropSetA D OS) s
+  arm : ∀ Ub, S1aArmCol st H Z.Cs OS Z.V Ub s → S1aArmCol st (dropHA D H) Z.Cs (dropSetA D OS) (dropSetA D Z.V) Ub s
+  omega : ∀ Pt b, VsR (L.ksb s) (s1aKeptPt (dropHA D H) Pt) b → b ∈ H.omega → b ∈ (dropHA D H).omega
+  vcpuN : ∀ x ∈ dropSetA D OS, ∀ v, capA st s x = .Vcpu v → specPtr v ∉ D
+  pages : ∀ q, SchedPageA st (dropZA D Z) (dropSetA D OS) s q → PtHG (dropHA D H) {q}
+
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {D : Set ObjRef} {p sb fi : U64}
+
+/-- **The top drop** (module docstring). -/
+theorem utDrop_topA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st nA)) s a σ m)
+    (C : UtDropC st D Z H OS Ac N E Rp Bf stack nA s σ m p sb fi) :
+    JStage3A st AR (dropZA D Z) (dropHA D H) (dropSetA D OS) U Ac (dropSetA D Pp) Tb Lv ia ie (dropSetA D N)
+        (dropSetA D E) (dropSetA D Rp) (dropBfA D Bf) stack κ n (J5A st) (J7A st (J7R2A st nA)) s a (detype D σ)
+        (dropMA D m) ∧
+      SymL st (dropHA D H) Z.Cs s := by
+  obtain ⟨Rq, Nt, extra, x, P, hcx, hnd⟩ := C.place
+  have hent := utDrop_entA J.sys.ent C.dropOK C.regionIn
+  have hsys := utDrop_syslA P C.blk J.sys.sysl C.symL C.dropOK C.run hcx hnd C.fiLe C.utZero
+  have hsq := SchedQueuesInv.drop C.dropOK J.sq
+  rw [C.heapB, C.slotsB] at hent hsys
+  rw [C.heapB] at hsq
+  obtain ⟨eh, ebxi, eos, euser, eksw⟩ := hent
+  obtain ⟨ssys, ssym, -⟩ := hsys
+  have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
+  have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
+  have htr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
+  have htree := utDrop_treeA (D := D) htr hsub hnul C.gone
+  have hvs : VsTy st (L.ksb s) (dropSetA D Pp) Tb Lv s :=
+    ⟨fun o h1 h2 h3 h4 => ⟨J.sys.ent.vs.tbl o h1 h2 h3 h4, C.tbl o h1 h2 h3 h4⟩,
+      fun q hq => J.sys.ent.vs.pool q hq.1, J.sys.ent.vs.desc⟩
+  have hsa := utDrop_slotApA (D := D) J.ap
+  have hsv := utDrop_slotApVsA (D := D) J.ap
+  have hth := utDrop_thTA (D := D) (m := m) J.j.1.thT J.j.1.scOffD
+  have hsets := utDrop_heapSetsA (D := D) J.tcbs J.scs
+  have hde := utDrop_deadExtA J.deadExt C.dead
+  have hat : JAtZA (L := L) AR (dropZA D Z) s a (detype D σ) (dropMA D m) :=
+    { st := utDrop_stateRelA J.j.1.st
+      cdt := utDrop_cdtRelA J.j.1.cdt htree C.cdt C.par
+      sch := utDrop_schedRelA J.j.1.sch C.anchor
+      ar := J.j.1.ar
+      place := utDrop_placeA J.j.1.place C.irqSlot
+      irq := utDrop_irqRelA J.j.1.irq
+      rest := utDrop_schedRestA J.j.1.rest C.anchor C.tcbSc
+      thT := hth.1
+      csN := J.j.1.csN
+      idleT := utDrop_nodeRefsA _ J.j.1.idleT C.idleT
+      idleC := utDrop_nodeRefsA _ J.j.1.idleC C.idleC
+      curT := utDrop_nodeRefsA _ J.j.1.curT C.curT
+      cscC := utDrop_nodeRefsA _ J.j.1.cscC C.curC
+      ksFit := J.j.1.ksFit
+      scOffD := hth.2
+      cv := utDrop_capValidA J.j.1.cv C.noCap
+      pml := utDrop_pmlA J.j.1.pml C.pmlN
+      vs := utDrop_vsRelA J.j.1.vs C.vsClos
+      ext := utDrop_extVsRelA J.j.1.ext C.vsClos }
+  refine ⟨?_, ssym⟩
+  exact
+    { sys := ⟨⟨eh, ebxi, eos, euser, hvs, eksw⟩, ssys⟩
+      j := ⟨hat, utDrop_vcpuCoreA J.j.2.1 C.noCap, utDrop_stage2CoreA J.j.2.2.1 C.eptN,
+        utDrop_highCoreA J.j.2.2.2 C.hvN⟩
+      tcbs := hsets.1
+      scs := hsets.2
+      sq := hsq
+      ap := { sca := hsa.1, irqSt := hsa.2.1, vcAl := hsa.2.2.1, vc := hsa.2.2.2, vs := hsv.1, ext := hsv.2 }
+      pp := by rw [← J.pp]; rfl
+      s1 := fun q hq => J.s1 hq.1
+      ko := utDrop_koA J.ko
+      ptH := by
+        have h := utDrop_ptHA J.ptH C.whole
+        refine fun q hq => h q ?_
+        rcases hq with m' | m'
+        · exact ⟨Or.inl m'.1, m'.2⟩
+        · exact ⟨Or.inr m'.1, m'.2⟩
+      tabInj := utDrop_tabInjA J.tabInj
+      poolOff := utDrop_poolOffA J.poolOff C.poolWords
+      objAlloc := utDrop_objAllocA J.objAlloc
+      idleAnchor := utDrop_idleAnchorA J.idleAnchor
+      vsVc := utDrop_vsVcA J.vsVc
+      sr := utDrop_schedSRA J.sr C.anchor C.spec C.tcbSc C.irqSlot C.queues C.releases C.curW C.curC C.act C.refills
+      scCov := utDrop_scCovA J.scCov (utDrop_scRenKeptA C.ren)
+      scSize := utDrop_scSizeA J.scSize
+      ep := utDrop_epStateA J.ep (fun _ h => h.1) C.live C.recvReply
+      ntfn := utDrop_ntfnStateA J.ntfn C.live C.bound
+      reply := utDrop_replyStackA J.reply C.anchor C.stackKept C.links
+      bufCover := utDrop_bufCoverA J.bufCover C.bufCover
+      bufNative := utDrop_bufNativeA J.bufNative
+      iplaced := utDrop_iplacedA J.iplaced (fun _ h => h.1)
+      ipcPlace := utDrop_ipcPlaceA J.ipcPlace C.bufPlace
+      idleNoFault := utDrop_idleNoFaultA J.idleNoFault C.idleOf
+      mcp := utDrop_mcpA J.mcp
+      yieldRel := utDrop_yieldA J.yieldRel C.anchor C.yieldTo C.yieldFrom
+      sinv := utDrop_sinvA J.sinv C.spec C.anchor C.curThread C.curSc C.idleThread C.irqNode
+      setsInH := utDrop_setsInHA J.setsInH C.whole
+      utIpc := utDrop_utIpcA J.utIpc
+      deadExt :=
+        { vcpu := hde.1
+          reply := hde.2
+          asid := utDrop_deadAsidA J.deadExt.asid C.asidPools C.dead
+          tvcpu := utDrop_deadTVcpuA J.deadExt.tvcpu C.dead }
+      specFree := utDrop_specFreeA J.specFree
+      utBlk := utDrop_utBlkA J.utBlk
+      unmPt := utDrop_unmPtA J.unmPt C.unmObj
+      tabS1 := fun q hq => utDrop_tabOffA (J.tabS1 q hq.1)
+      tabExt := utDrop_extTabOffA J.tabExt
+      specZero := utDrop_specZeroA J.specZero
+      thPos := utDrop_thPosA J.thPos
+      origLive := utDrop_origLiveA J.origLive J.nullOrig C.nullSlots
+      nullOrig := utDrop_nullOrigA J.nullOrig
+      j5 := utDrop_J5A J.j5 C.slotOff C.own _ _
+      j7 := utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages }
+
+end
+
+end
+
+end Fl4ProofsA64.P3
