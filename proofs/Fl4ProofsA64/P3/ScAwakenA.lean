@@ -19,13 +19,13 @@ noncomputable section
 
 variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
 
-private theorem readReleaseEmptyA {σ : State Unit} (hq : σ.releaseQueue = []) :
+theorem readReleaseEmptyA {σ : State Unit} (hq : σ.releaseQueue = []) :
     readReleaseQNonEmptyAndReady (Z := Unit) σ = some false := by
   show Option.bind (Lookup.asks (fun s : State Unit => s.releaseQueue) σ) (fun rq =>
     (if rq = [] then Lookup.oreturn false else readTcbRefillReady (the rq.head?)) σ) = _
   simp [Lookup.asks, hq, Lookup.oreturn]
 
-private theorem readReleaseHeadA {σ : State Unit} {t : ObjRef} {rest : List ObjRef} (hq : σ.releaseQueue = t :: rest)
+theorem readReleaseHeadA {σ : State Unit} {t : ObjRef} {rest : List ObjRef} (hq : σ.releaseQueue = t :: rest)
     {x : Tcb} {p : ObjRef} {y : SchedContext} {n : Nat} (hk : σ.kheap t = some (.tcb x))
     (hsc : x.tcbSchedContext = some p) (hy : σ.kheap p = some (.schedContext y n)) (hne : y.scRefills ≠ []) :
     readReleaseQNonEmptyAndReady (Z := Unit) σ = some (refillReady σ.curTime (refillHd y)) := by
@@ -51,7 +51,7 @@ private theorem readReleaseHeadA {σ : State Unit} {t : ObjRef} {rest : List Obj
   simp only [Lookup.asks, hq, Option.bind_some, reduceCtorEq, ↓reduceIte, List.head?_cons, the_someA]
   exact hread
 
-private theorem wakeReleaseStepA {σ τ : State Unit} {t : ObjRef} {rest : List ObjRef}
+theorem wakeReleaseStepA {σ τ : State Unit} {t : ObjRef} {rest : List ObjRef}
     (hq : σ.releaseQueue = t :: rest)
     (he : possibleSwitchTo (Z := Unit) t (releaseRemoveStA σ t) = ({((), τ)}, False)) :
     tcbReleaseDequeue (Z := Unit) σ = ({((), τ)}, False) := by
@@ -67,7 +67,7 @@ def IdleThreadsA (m : McState) (σ : State Unit) : Prop :=
   ∀ c < fl4A64Platform.numNodes, ∀ x, σ.kheap (m.idleThreadOf c) = some (.tcb x) →
     runnable x.tcbState = false
 
-private theorem releaseLenA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem releaseLenA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : SchedSRN st Z m κ s σ) :
     σ.releaseQueue.length < layout.WALK_FUEL.val := by
   let r := Z.R (L.cpu s)

@@ -1454,6 +1454,9 @@ import Fl4ProofsA64.P3.Stage3J7A
 import Fl4ProofsA64.P3.Stage3SchedWrA
 import Fl4ProofsA64.P3.SpecFrameCalcA
 import Fl4ProofsA64.P3.SpecFrameSchedA
+import Fl4ProofsA64.P3.Stage3SchedActA
+import Fl4ProofsA64.P3.Stage3SchedAwakenA
+import Fl4ProofsA64.P3.Stage3SchedSchedA
 import Fl4ProofsA64.P3.CnodeMdbBridgeA
 import Fl4ProofsA64.P3.IpcExtraCapInsertDischA
 import Fl4ProofsA64.P1.S1aR2DelArm

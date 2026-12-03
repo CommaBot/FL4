@@ -172,12 +172,12 @@ theorem activate_state_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       · rw [e]; rfl
       · rw [e]; rfl
 
-private def activationYieldA (t : ObjRef) : SMonad Unit Unit := do
+def activationYieldA (t : ObjRef) : SMonad Unit Unit := do
   let yt ← getTcbObjRef Tcb.tcbYieldTo t
   NonDet.when (yt ≠ none) (fl4CompleteYieldTo t)
 
 set_option maxRecDepth 4096 in
-private theorem activate_yield_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem activate_yield_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} (H : YieldQueueRelA (st := st) Z m κ s σ) (a : A) {t : U64}
     (ht : t ∈ Z.T) (hC0 : ∀ c ∈ Z.C, c ≠ 0#u64)
     {x : Tcb} (hk : σ.kheap (specPtr t) = some (.tcb x))

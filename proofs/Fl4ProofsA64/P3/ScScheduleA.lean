@@ -50,7 +50,7 @@ def scheduleSelectActionA (s : S) (a : A) : Result (S × A) := do
     if t = sched.ACTION_CHOOSE_NEW then sched.schedule_choose_new_thread st ar s1 a
     else chooseCandidateA (st := st) (ar := ar) s1 a t was
 
-private def scheduleTailA (s : S) (a : A) : Result (S × A) := do
+def scheduleTailA (s : S) (a : A) : Result (S × A) := do
   let s1 ← sched.set_action st s sched.ACTION_RESUME_CURRENT
   let (s2, a2) ← sched.switch_sched_context st ar s1 a
   let c ← st.cur_cpu s2
@@ -309,7 +309,7 @@ private theorem candidateCasesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
   · rename_i test
     exact next (fun h => test (matching.2 h.1))
 
-private def selectResultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
+def selectResultA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : S} {σ : State Unit}
     {a : A} (P : ArchSwFA st ar) (r : S × A) (step : SMonad Unit Unit) : Prop :=
   ∃ τ Q writes, step σ = ({((), τ)}, False) ∧
     (P.rootWrites a r.2 (L.cpu s).val writes ∨ (r.2 = a ∧ writes = [])) ∧
@@ -406,7 +406,7 @@ private theorem pushCurrentA {Z : XSetsA} {m : McState} {κ : U64 → U64} {s : 
 /-- Select the next thread for each of the three action words. The
 domain and root premises are the frozen [J] facts at the reached
 input of those operations. -/
-private theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem select_action_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} {a : A} {AR : A → HwRootA → Prop}
     (H : YieldQueueRelA (st := st) Z m κ s σ) (P : ArchSwFA st ar) (AI : ActIdleA σ)
     (domain : ∀ Q s1 σ1,
@@ -569,7 +569,7 @@ private theorem selectResetKeepsContextA {Z : XSetsA} {m : McState} {κ : U64 �
   rw [word]
   exact context.2
 
-private theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
+theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     {s : S} {σ : State Unit} {a : A} {timer : A → Nat → DeadlineViewA}
     (H : YieldQueueRelA (st := st) Z m κ s σ) (view : State Unit → Fl4TimerView)
     (domains : numDomains = 1) (minAgree : fl4MinBudget = MIN_BUDGET)
@@ -607,7 +607,7 @@ private theorem schedule_tail_refinesA {Z : XSetsA} {m : McState} {κ : U64 → 
   rw [nd_gets_bindSc]
   exact step
 
-private theorem reachedResultA {α : Type} {r : Result α} {P : α → Prop}
+theorem reachedResultA {α : Type} {r : Result α} {P : α → Prop}
     (step : r ⦃ P ⦄) : r ⦃ v => r = ok v ∧ P v ⦄ := by
   obtain ⟨v, eq, post⟩ := spec_ex_fd step
   rw [eq, WP.spec_ok]
