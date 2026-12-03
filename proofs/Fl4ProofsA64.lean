@@ -1599,6 +1599,9 @@ import Fl4ProofsA64.P3.ReplyCancelFootA
 import Fl4ProofsA64.P3.ReplyHookRecvA
 import Fl4ProofsA64.P3.ReplyHookRecvArmA
 import Fl4ProofsA64.P3.DelRvVrA
+import Fl4ProofsA64.P3.DelIrqFrA
+import Fl4ProofsA64.P3.DelIrqWrA
+import Fl4ProofsA64.P3.DelIrqWriteA
 import Fl4ProofsA64.P3.ReplyRemoveInvA
 import Fl4ProofsA64.P3.Stage3SchedWrSTA
 import Fl4ProofsA64.P3.ReplyHookRemoveA
