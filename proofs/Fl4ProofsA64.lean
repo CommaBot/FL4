@@ -1585,3 +1585,4 @@ import Fl4ProofsA64.P3.Stage3CapSlotA
 import Fl4ProofsA64.P3.Stage3MapAlikeA
 import Fl4ProofsA64.P3.Stage3CapFrameA
 import Fl4ProofsA64.P3.Stage3CapBufA
+import Fl4ProofsA64.P3.Stage3TcbReadFrA
