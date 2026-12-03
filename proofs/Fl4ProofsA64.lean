@@ -1722,6 +1722,7 @@ import Fl4ProofsA64.P3.UtAsmIpcA
 import Fl4ProofsA64.P3.UtAsmHeapA
 import Fl4ProofsA64.P3.UtAsmSchedA
 import Fl4ProofsA64.P3.UtAsmSysA
+import Fl4ProofsA64.P3.UtApA
 import Fl4ProofsA64.P3.UtJ5LoopA
 import Fl4ProofsA64.P3.UtFullJ5A
 import Fl4ProofsA64.P3.UtRtGlobA
