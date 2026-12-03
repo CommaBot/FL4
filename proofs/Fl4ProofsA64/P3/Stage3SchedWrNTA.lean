@@ -205,6 +205,8 @@ theorem JStage3TA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (mcp : McpRelA Z.T (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
+    (sidle : SIdleA σ' m n)
+    (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3TA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
@@ -436,6 +438,8 @@ theorem JStage3TA.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       mcp := mcp
       yieldRel := yieldRel
       sinv := sinv
+      sidle := sidle
+      sact := sact
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
       ipcTh := J.ipcTh
@@ -537,6 +541,8 @@ theorem JStage3TA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (mcp : McpRelA Z.T (L.mem s') σ')
     (yieldRel : YieldRelA Z.T Z.C m (L.mem s') σ')
     (sinv : SInvXA σ' m n)
+    (sidle : SIdleA σ' m n)
+    (sact : SActA σ')
     (j5 : J5 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m)
     (j7 : J7 { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS s' σ' m) :
     JStage3TA st AR { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } H OS U Ac Pp Tb Lv ia ie N E Rp
@@ -546,7 +552,7 @@ theorem JStage3TA.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
     (fun _ _ h => h) bufAl
     (w.mono fun _ h => Or.inl h) HS SSz (fun x _ => by rw [hum]) har hcurOf ent sq poolOff sr scCov ep ntfn reply
-    bufCover idleNoFault mcp yieldRel sinv j5 j7
+    bufCover idleNoFault mcp yieldRel sinv sidle sact j5 j7
 
 end
 

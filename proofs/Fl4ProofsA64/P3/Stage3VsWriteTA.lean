@@ -21,6 +21,19 @@ local notation "wa" => core.num.U64.wrapping_add
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
+/-- **`SActA` across a VSpace step** (only non-VCPU arch objects change). -/
+theorem SActA.vsA {σ σ' : Fl4SpecA64.State Unit} (h : SActA σ) (HS : VsSpecA σ σ') : SActA σ' where
+  f1 := fun u e => by
+    have e1 : σ'.schedulerAction = σ.schedulerAction := by rw [HS.eq]
+    have e2 : σ'.curThread = σ.curThread := by rw [HS.eq]
+    have e3 : σ'.idleThread = σ.idleThread := by rw [HS.eq]
+    rw [e2, e3]
+    exact h.f1 u (e1 ▸ e)
+  f2 := by
+    obtain ⟨x, hx, hs⟩ := h.f2
+    have e2 : σ'.curThread = σ.curThread := by rw [HS.eq]
+    exact ⟨x, by rw [e2]; exact HS.keep hx (fun _ e => by cases e), hs⟩
+
 section offTA
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -363,6 +376,8 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       mcp := mcp
       yieldRel := yieldRel
       sinv := sinv
+      sidle := J.sidle.vsA HS
+      sact := J.sact.vsA HS
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
       ipcTh := J.ipcTh

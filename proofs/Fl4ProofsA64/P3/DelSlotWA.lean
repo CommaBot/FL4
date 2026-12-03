@@ -23,6 +23,7 @@ No named premise. New module.
 import Fl4ProofsA64.P3.Stage3VsWriteTA
 import Fl4ProofsA64.P3.IpcXferOrthA
 import Fl4ProofsA64.P3.DelRecA
+import Fl4ProofsA64.P3.DelSactSlotA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -149,6 +150,7 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (hN : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
     (sinv : SInvXA σ' m n)
+    (sidle : SIdleA σ' m n)
     (objAlloc : ObjAllocA (st := st) { Z with G := G' } H OS s')
     (idleAnchor : IdleAnchorOffA (st := st) OS s')
     (bufCover : BufCover st Z.T Bf s' σ')
@@ -345,6 +347,8 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       mcp := mcp
       yieldRel := yieldRel
       sinv := sinv
+      sidle := sidle
+      sact := J.sact.slotA HS
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
       ipcTh := J.ipcTh

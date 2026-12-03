@@ -12,6 +12,7 @@ Each is `JStage3TA.of_slotW` with the step lemmas of the `Del*KeepA` / `DelJ?Ste
 The VSpace words are off the slot words by the narrowed `ent.vs` / `vsOk` (D1b), inside `of_slotW`: no temporary
 hypothesis. The step's untyped and zombie caps keep `devUtOff` / `zombieBnd`. No named premise. New module.
 -/
+import Fl4ProofsA64.P3.DelSidleStepA
 import Fl4ProofsA64.P3.DelBufKeepA
 import Fl4ProofsA64.P3.DelCtOffA
 import Fl4ProofsA64.P3.DelStepSpecA
@@ -166,6 +167,7 @@ theorem swapHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
         have h := offNode_homeA (σ := σ) J.j.1.irq (by have := hCT _ hx; rwa [hz] at this) h1
         exact h)
       (offNode_slotA D.place D.rel J.j.1.irq J.sinv.irqN hA hz) hm)
+    (J.sidle.swapForDeleteA HS hm)
     (J.objAlloc.fromA fr (fun _ _ h => h))
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
@@ -373,6 +375,7 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
     (G' := G) jx
     (sinv_zombieA J.sinv D.place D.rel J.j.1.irq hA cont hr)
+    (J.sidle.setCapZombieA HS ⟨fun _ _ e => (by simp [absCapA] at e), fun _ e => (by simp [absCapA] at e)⟩ hr)
     (J.objAlloc.fromA fr (fun _ _ h => h))
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
@@ -586,6 +589,7 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
     (fun b h => F.off b (footNA_coreA (G := Z.G) hcore (footNA_loopA h)))
     (G' := remGA G (cslotAddrA sl)) jx
     (J.sinv.emptySlot (r := ((), σ')) hm)
+    (J.sidle.emptySlotA HS hm)
     (J.objAlloc.fromA fr (fun _ _ h => h))
     (J.idleAnchor.fromA fr)
     (BufCover.stepA J.bufCover D.rel D'.rel hT HS ibk bufk)
