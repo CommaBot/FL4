@@ -193,7 +193,7 @@ theorem VcpuXferStateA.ntfn_set_idle {AR : A → HwRootA → Prop} {Z : XSetsA}
       scOff := h0.scOff }
   have hIrq : IrqRelA (L.mem s1) (L.ksb s1) σ1 := by
     have h0 := X.j.1.irq
-    refine ⟨fun i hi => ?_, by rw [hksb1]; exact h0.node⟩
+    refine ⟨fun i hi => ?_, by rw [hksb1]; exact h0.node, by rw [hksb1]; exact h0.nodeHi⟩
     rw [hksb1]
     obtain ⟨k, hk, heq⟩ := irqWordA_lt_ksSizeA (L.ksb s) i hi
     rw [hwr_ne (hfa _ (.nslot _ (.irq i hi))) (heq ▸ hND.ne_ks k hk)]; exact h0.st i hi

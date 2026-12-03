@@ -251,7 +251,8 @@ theorem jAtZA_of_vcpuLinkStepA {AR : A → HwRootA → Prop} {Z : XSetsA}
     have h0 := X.j.1.irq.of_spec hspec_glob
     exact {
       st := fun i hi => by rw [hksb, hirq i hi]; exact h0.st i hi
-      node := by rw [hksb]; exact h0.node }
+      node := by rw [hksb]; exact h0.node
+      nodeHi := by rw [hksb]; exact h0.nodeHi }
   have hRest : SchedRestA (L := L) Z s' σ' m := by
     have h0 := X.j.1.rest
     exact {
@@ -1235,7 +1236,8 @@ theorem VcpuXferStateA.set_state_running_from_vm {AR : A → HwRootA → Prop} {
           have h8 : (8#u64).val = 8 := rfl
           rw [h16, h8]; omega))]
         exact h0.st i hi
-      node := by rw [hksb']; exact h0.node }
+      node := by rw [hksb']; exact h0.node
+      nodeHi := by rw [hksb']; exact h0.nodeHi }
   have hRest : SchedRestA (L := L) Z s' σ' m := by
     have h0 := X.j.1.rest
     exact {

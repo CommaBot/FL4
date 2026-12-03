@@ -68,7 +68,7 @@ theorem vcpuXferStateA_of_maskInterruptA {AR : A → HwRootA → Prop} {Z : XSet
                idle := X'.j.1.sch.idle, idleOf := X'.j.1.sch.idleOf, idleScOf := X'.j.1.sch.idleScOf,
                act := X'.j.1.sch.act, time := X'.j.1.sch.time, aff := X'.j.1.sch.aff, affT := X'.j.1.sch.affT,
                tcb := X'.j.1.sch.tcb, sc := X'.j.1.sch.sc, scOff := X'.j.1.sch.scOff }
-      irq := ⟨X'.j.1.irq.st, X'.j.1.irq.node⟩
+      irq := ⟨X'.j.1.irq.st, X'.j.1.irq.node, X'.j.1.irq.nodeHi⟩
       rest := { prio := X'.j.1.rest.prio, rq := X'.j.1.rest.rq, rqDom := X'.j.1.rest.rqDom,
                 rel := X'.j.1.rest.rel, curDom := X'.j.1.rest.curDom, domTime := X'.j.1.rest.domTime,
                 consumed := X'.j.1.rest.consumed, repr := X'.j.1.rest.repr,
@@ -277,7 +277,7 @@ theorem VcpuXferStateA.update_timestamp {AR : A → HwRootA → Prop} {Z : XSets
     scOff := X.j.1.sch.scOff }
   have hIrq' : IrqRelA (L.mem s') (L.ksb s') σ1 :=
     ⟨fun i hi => by rw [hksb', hmem_other _ (hfa _ (.nslot _ (.irq i hi))) ((hClkDisj _ (Or.inl rfl)).2.2.2.2.2.2.2 i hi).symm ((hClkDisj _ (Or.inr rfl)).2.2.2.2.2.2.2 i hi).symm]; exact X.j.1.irq.st i hi,
-     by rw [hksb']; exact X.j.1.irq.node⟩
+     by rw [hksb']; exact X.j.1.irq.node, by rw [hksb']; exact X.j.1.irq.nodeHi⟩
   have hRest' : SchedRestA (L := L) Z s' σ1 m := {
     rq := fun p hp => by rw [hcpu']; exact X.j.1.rest.rq p hp
     rqDom := X.j.1.rest.rqDom

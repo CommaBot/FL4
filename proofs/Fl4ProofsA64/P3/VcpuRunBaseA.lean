@@ -926,7 +926,8 @@ theorem VcpuXferStateA.enter_run_vm {AR : A → HwRootA → Prop} {Z : XSetsA}
         rw [mem_wr_neA hal_st (hfa _ (FootA.nslot _ (by rw [hksb4]; exact FootNA.irq i hi)))
           (by unfold irqWordA; rw [hksb4]; exact hKs_st (irqOffA i) hlt_o)]
         exact h0.st i hi
-      node := by rw [L.ksb_wr]; exact h0.node }
+      node := by rw [L.ksb_wr]; exact h0.node
+      nodeHi := by rw [L.ksb_wr]; exact h0.nodeHi }
   have hRest5 : SchedRestA (L := L) Z s5 σ5 m := by
     have h0 := hJ4.rest
     exact {
