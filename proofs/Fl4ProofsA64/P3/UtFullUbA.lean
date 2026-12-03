@@ -1,9 +1,11 @@
 /-
-P3 (aarch64, A64-P3 Untyped, full-record post, part A): **`J7A`'s user-frame set shrunk to its aligned words.** A64
+P3 (aarch64, A64-P3 Untyped, full-record post, part A): **`J7A`'s user-frame set shrunk to its aligned words, and P1's creation top from
+the record** (`utRt_p1TopA`: `untyped.decode.s1aRtV` at the record's `SysInvA` and `J7A`'s facts). A64
 P1's creation tops take `hal : ∀ b ∈ Ub, Aligned b`, which `J7A`'s existential `Ub` does not give. Every clause that
 mentions `Ub` is a statement about its members, so it holds at `{b ∈ Ub | Aligned b}`: no record edit is needed.
 
-No named premise. New theorems only.
+The decode-site facts (`DecPre`, `SysPlace`, `SymL` [J], `A64FrameMasks` [P], `ArchTotal` [P]) are hypotheses.
+New theorems only.
 -/
 import Fl4ProofsA64.P3.Stage3J7A
 import Fl4ProofsA64.P1.S1aRtV
@@ -36,6 +38,23 @@ theorem utAlUb_colA {H : Heap} {Cs OS Vc Ub : Set U64} {s : S} (h : S1aArmCol st
 theorem utAlUb_capA {H : Heap} {OS Ub : Set U64} {s : S} (h : S1aCapCol st H OS Ub s) :
     S1aCapCol st H OS (utAlUbA Ub) s :=
   ⟨fun b hb => h.uf b hb.1, h.uo, h.fo⟩
+
+/-- **The creation's P1 post from the record**: at one grown `(H', OS')`, `SysL`, `SymL`, `PoolOff`, `VcCap` and the
+arm and cap columns. -/
+theorem utRt_p1TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H : Heap}
+    {Cs Rp Nt OS U Ac Pp Tb Vc Ub Pt : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S}
+    (I : SysInvA st H Cs OS U Ac Pp Tb Lv ia ie s) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (Y : SymL st H Cs s)
+    (hcap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (hfm : A64FrameMasks st s)
+    (vr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt) (pools : PoolNamed st OS s)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (K : S1aCapCol st H OS Ub s) (vc : VcCap st Vc OS s)
+    (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ _ s' _ =>
+      S1aRtVAt st H Cs OS Vc (utAlUbA Ub) ia ie s s' ⦄ :=
+  untyped.decode.s1aRtV hA D P I.sysl Y hcap hfm (utAlUb_vrA vr) pools (utAlUb_colA C) (utAlUb_capA K)
+    (utAlUb_alA Ub) vc a lbl len buf
 
 end
 
