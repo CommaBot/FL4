@@ -29,7 +29,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 `TCB.REPLY` word. -/
 theorem JStage3TA.vr_specA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s')
+    {Ac' : Set U64} (blk' : BlkOK st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
     {stack' : U64 → List U64} (hsub : ∀ c, ∀ r ∈ stack' c, r ∈ stack c)
     (hst : ∀ sc ∈ Z.C, ∀ r ∈ stack' sc, ∀ c ∈ Z.T, c = L.mem s (Fl4ProofsA64.P1.rTcbA r) →
       ∀ x q, σ.kheap (specPtr c) = some (.tcb x) → x.tcbState = .blockedOnReply q →
