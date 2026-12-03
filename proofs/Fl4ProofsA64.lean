@@ -1730,6 +1730,8 @@ import Fl4ProofsA64.P3.UtApHeapA
 import Fl4ProofsA64.P3.UtApSpecObjA
 import Fl4ProofsA64.P3.UtApIpcA
 import Fl4ProofsA64.P3.UtApSchedA
+import Fl4ProofsA64.P3.UtApSpec2A
+import Fl4ProofsA64.P3.UtApCaps2A
 import Fl4ProofsA64.P3.UtJ5LoopA
 import Fl4ProofsA64.P3.UtFullJ5A
 import Fl4ProofsA64.P3.UtRtGlobA
