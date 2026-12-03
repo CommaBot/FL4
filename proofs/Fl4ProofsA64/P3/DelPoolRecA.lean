@@ -78,7 +78,8 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
     (halv : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b)
-    {base pool : U64} (h16 : base.val < 2 ^ 16) (hb0 : base.val % 512 = 0) (hpool0 : pool ≠ 0#u64) :
+    {base pool : U64} (h16 : base.val < 2 ^ 16) (hb0 : base.val % 512 = 0) (hpool0 : pool ≠ 0#u64)
+    (hin : ∀ i : U64, i.val < 128 → base.val = i.val * 512 → L.mem s (atAF (L.ksb s) i) = pool) :
     vspace.delete_asid_pool st ar s a base pool ⦃ r => ∃ σ' hw,
       ((), σ') ∈ (deleteAsidPool (Z := Unit) (asidOfA base) (specPtr pool) σ).1 ∧
       DStateA st Z.th OS r.1 σ' Z.G ∧ (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧
@@ -89,25 +90,20 @@ theorem delete_asid_pool_recA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl 
       (∀ Rj' : Set U64 → JSlotA S, (∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt →
         (∀ q, SchedPageA st Z OS s q → q ∈ Pt) → J7R2A st hPl.ipa Pt Z H OS s σ m →
         Rj' Pt { Z with hw := hw } H OS r.1 σ' m) → J7A st Rj' { Z with hw := hw } H OS r.1 σ' m) ∧
-      (r.1 = s ∨ ∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧
-        r.1 = L.wr s (atAF (L.ksb s) i) 0#u64) ⦄ := by
+      (∃ i : U64, i.val < 128 ∧ base.val = i.val * 512 ∧ r.1 = L.wr s (atAF (L.ksb s) i) 0#u64 ∧
+        σ'.archState.armAsidTable = Function.update σ.archState.armAsidTable (BitVec.ofNat 7 i.val) none) ⦄ := by
   obtain ⟨x, hcur⟩ := J.sinv.curTcb
   have Jt : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st J7R2tA) s a σ m :=
     J.mapJ7A fun _ _ => trivial
-  refine WP.spec_mono (delete_asid_pool_jA hA K Da J.toJEntA D.sub hT hYAs h16 hb0 hpool0 hcur) ?_
+  refine WP.spec_mono (delete_asid_pool_jA hA K Da J.toJEntA D.sub hT hYAs h16 hb0 hpool0 hin hcur) ?_
   rintro ⟨s1, a1⟩ ⟨σ', hw', hmem, jx, hform⟩
   dsimp only at jx hform ⊢
-  rcases hform with ⟨e, eσ⟩ | ⟨i, hi, hbi, hP, e, hvm⟩
-  · subst e
-    subst eσ
-    refine ⟨_, hw', hmem, D, fun _ _ => rfl, Jt.of_hwA jx.1.ar (fun _ h => h), hPA, hZT, rfl, rfl, ?_, Or.inl rfl⟩
-    exact fun Rj' R'' => J7A.ofTabZA J.j7 rfl (fun j => Or.inl rfl) (fun j => Or.inl rfl)
-      (fun y hy => ⟨rfl, rfl, rfl, rfl⟩) (fun y hy q mp ad h => rfl) R''
-  · subst e
-    obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delTab_zeroKeepHwA Jt J.j7 D hPA hZT hi halv hYAs jx
-      (VsSpecA.of_dropVmA hvm) (ClrViewA.of_kheapA hvm.kheap) (fun _ _ _ _ _ => trivial)
-    exact ⟨σ', hw', hmem, D', fun y hy => osk.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
-      J7f, Or.inr ⟨i, hi, hbi, rfl⟩⟩
+  obtain ⟨i, hi, hbi, hP, e, hvm⟩ := hform
+  subst e
+  obtain ⟨D', J', hPA', hZT', osk, J7f⟩ := delTab_zeroKeepHwA Jt J.j7 D hPA hZT hi halv hYAs jx
+    (VsSpecA.of_dropVmA hvm) (ClrViewA.of_kheapA hvm.kheap) (fun _ _ _ _ _ => trivial)
+  exact ⟨σ', hw', hmem, D', fun y hy => osk.capA hy, J', hPA', hZT', L.ksb_wr _ _ _, L.cpu_wr _ _ _,
+    J7f, ⟨i, hi, hbi, rfl, hvm.asidTable⟩⟩
 
 end
 
