@@ -23,11 +23,17 @@ Source (crates/fl4-core/src/arch/aarch64/vspace.rs): `frame_root` (the ASID's po
 * **`vspace.decode_test_and_clear_accessed.armQ`**, top **`syscall.decode_invocation.tca_armQIAt`** (a `Frame` cap
   at `ARMPageTestAndClearAccessed`; an `is_ept` frame is rejected by the decode itself).
 
+(A64-S1A gen 32, F3) **`PtW.sysK`** (`ofPtW`'s body), `ofPtW` / `ofDFBp` take the step's `ArmVs`; **`ArmQIAt.thenW`**
+(a stretch, then a step with no table word keeping `OS`, the composite's `ArmVs` supplied); `thenPtW` reads the
+stretch's zero record and the written word's `VsWr` record (MdbArmVsV's `ArmVsZ.thenOne`); TestAndClearAccessed's
+`af` record by MdbArmVsV's `ArmVs.ofOne` (the reply's `DfW` words off every placed `VsR` word).
+
 Named premises: none. Case facts: none new (`ArmDecHyps.vs` / `ptKs` are the ruled fields).
 -/
 import Fl4ProofsA64.P1.MdbVsUnmQ
 import Fl4ProofsA64.P1.QueueS1Map
 import Fl4ProofsA64.P1.QueuePtTy
+import Fl4ProofsA64.P1.MdbArmVsV
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -136,7 +142,8 @@ theorem ArmQIAt.ofDFBp {s s' : S} {cap : capability.Cap} {slot : U64} {extra : A
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hpk : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b)
     (d : DFB st H Cs (L.curW s) ∅ (PtW Pt) s s')
-    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
+    (hV : ArmVs st H OS Vc s s') :
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' := by
   obtain ⟨Q, Rq, q⟩ := D.bxi.1
   have hSg := D.bxi.blk.2.2.2.2
@@ -151,19 +158,18 @@ theorem ArmQIAt.ofDFBp {s s' : S} {cap : capability.Cap} {slot : U64} {extra : A
         (K8.KW.to7 hk)
     · exact B.ly.kslo o hl x hx (by rw [← e]; exact ⟨h1, h2⟩)
     · exact I.del.vr.os b (Or.inl hw) ⟨x, hx, h1, h2⟩
-  refine (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK I.del.vr d.w (fun b hd => ?_) k hS hb)
+  refine (fun h => ⟨h.1, h.2, k⟩) (ArmQIAt.ofWK I.del.vr d.w (fun b hd => ?_) k hS hb hV)
   rcases hd with hd | hw
   · exact DfW.notAsW P.heap F I.del.vr (fun c hc => q.nodes c hc) hd
   · exact hpk b hw
 
-/-- **A `PtW Pt` write step from a state with `SysL ∧ SymL ∧ BlkOK`** (module docstring). -/
-theorem ArmQIAt.ofPtW {Vc' Ub' : Set U64} {s s' : S} {Ac0 Ac' : Set U64} (hH : HeapOK H)
+/-- (A64-S1A gen 32; `ofPtW`'s body, moved) **A `PtW Pt` write step from a state with `SysL ∧ SymL ∧ BlkOK` keeps
+`SysL ∧ SymL` and every `OS` word** (`SysL.dfT`). -/
+theorem PtW.sysK {Vc' Ub' : Set U64} {s s' : S} {Ac0 : Set U64} (hH : HeapOK H)
     (hO : OSOK H.tcbs H.omega H.frame OS) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt)
-    (hpk : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac0 s)
-    (w : WritesIn st s s' (PtW Pt))
-    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' := by
+    (w : WritesIn st s s' (PtW Pt)) : (SysL st H Cs OS ia ie s' ∧ SymL st H Cs s') ∧ OSKeep st OS s s' := by
   obtain ⟨Q, Rq, q⟩ := hB.1
   have hBw : ∀ b, PtW Pt b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb =>
     ⟨hvr.om b (Or.inl hb), hvr.sg b (Or.inl hb)⟩
@@ -173,20 +179,51 @@ theorem ArmQIAt.ofPtW {Vc' Ub' : Set U64} {s s' : S} {Ac0 Ac' : Set U64} (hH : H
     (fun _ h => absurd h (Set.notMem_empty _)) (fun b h => Or.inl (hBw b h))
     (fun x hx b h1 h2 hv => hvr.os b (Or.inl hv) ⟨x, hx, h1, h2⟩) B Y d
     (B.ipc.keep (IbK.of_w q.tcbs w fun y hy hb => ib_out q hy (q.omega _ (hBw _ hb).1) rfl))
-  have k : OSKeep st OS s s' := OSKeep.of_in hO w fun x hx b _ h1 h2 hF =>
-    hvr.os b (Or.inl hF) ⟨x, hx, h1, h2⟩
-  exact ArmQIAt.ofWK hvr w hpk k hS hb
+  exact ⟨hS, OSKeep.of_in hO w fun x hx b _ h1 h2 hF => hvr.os b (Or.inl hF) ⟨x, hx, h1, h2⟩⟩
 
-/-- **An `ArmQIAt ∧ TabKeepOrZero` stretch, then a `PtW Pt` write step** (module docstring). -/
+/-- **A `PtW Pt` write step from a state with `SysL ∧ SymL ∧ BlkOK`** (module docstring; A64-S1A gen 32: by
+`PtW.sysK`, the step's `ArmVs` supplied). -/
+theorem ArmQIAt.ofPtW {Vc' Ub' : Set U64} {s s' : S} {Ac0 Ac' : Set U64} (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega H.frame OS) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt)
+    (hpk : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac0 s)
+    (w : WritesIn st s s' (PtW Pt))
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s')
+    (hV : ArmVs st H OS Vc s s') :
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' :=
+  let X := PtW.sysK hH hO hvr B Y hB w
+  ArmQIAt.ofWK hvr w hpk X.2 X.1 hb hV
+
+/-- (A64-S1A gen 32, F3) **An `ArmQIAt ∧ TabKeepOrZero` stretch, then a step with no table word keeping every `OS`
+word**, the composite's `ArmVs` supplied (MdbArmTab's `ArmQIAt.ofW` clauses composed with the first stretch's). -/
+theorem ArmQIAt.thenW {Ω Sg Scs Vc' Ub' Pt' : Set U64} {Z : U64 → Nat} {W : U64 → Prop} {Ac' : Set U64}
+    {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1 ∧ TabKeepOrZero st s0 s1)
+    (hvr : VrOK Ω Sg Scs Z OS Vc' Ub' (L.ksb s1) Pt') (w : WritesIn st s1 s2 W)
+    (hW : ∀ b, W b → ¬ AsW (L.ksb s1) b) (k : OSKeep st OS s1 s2)
+    (hS : SysL st H Cs OS ia ie s2 ∧ SymL st H Cs s2)
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s2)
+    (hV : ArmVs st H OS Vc s0 s2) : ArmQIAt st H Cs OS Vc ia ie s0 s2 ∧ TabKeepOrZero st s0 s2 :=
+  have ht := tab_of_w hvr w hW
+  ⟨⟨hS.1, hS.2, ⟨Ac', hb⟩, fun v => CapInv.keepO (h1.1.2.2.2.1 v) k,
+    fun p => PoolOff.ofTab w.1 ht (h1.1.2.2.2.2.1 p), fun n => PoolNamed.ofTab w.1 ht k (h1.1.2.2.2.2.2.1 n),
+    fun n i => PoolIdx.ofTab w.1 ht k (h1.1.2.2.2.2.2.2.1 n i),
+    fun Q hQ p => CapInv.keepO (h1.1.2.2.2.2.2.2.2.1 Q hQ p) k, hV⟩, h1.2.trans (TabKeep.ofW hvr w hW).toDel⟩
+
+/-- **An `ArmQIAt ∧ TabKeepOrZero` stretch, then a `PtW Pt` write step** (module docstring; A64-S1A gen 32, F3: the
+stretch a zero step `Z` at every placement, the step one write of a word `x` ending as a `VsWr` record `hv`, by
+MdbArmVsV's `ArmVsZ.thenOne`). -/
 theorem ArmQIAt.thenPtW {s s2 s3 : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hH : HeapOK H)
     (hO : OSOK H.tcbs H.omega H.frame OS) (hpk : ∀ b, PtW Pt b → ¬ AsW (L.ksb s) b)
-    (h2 : ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2) (w : WritesIn st s2 s3 (PtW Pt)) :
+    (h2 : ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2) (Z : ArmVsZ st H OS Vc s s2) {x : U64}
+    (hx : PtW Pt x) (w : WritesIn st s2 s3 (· = x)) (hv : L.mem s3 x = L.mem s2 x ∨ VsWr st OS (L.ksb s) s s3 x) :
     ArmQIAt st H Cs OS Vc ia ie s s3 ∧ TabKeepOrZero st s s3 := by
   obtain ⟨Ac2, hb2⟩ := h2.1.2.2.1
   have hk : L.ksb s2 = L.ksb s := h2.2.1
   have hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s2) Pt := by rw [hk]; exact I.del.vr
-  have hb3 := (blk_of_capw hb2 w fun b hb => Or.inr ⟨I.del.vr.om b (Or.inl hb), I.del.vr.sg b (Or.inl hb)⟩).1
-  exact ArmQIAt.transZ h2 (ArmQIAt.ofPtW hH hO hvr (by rw [hk]; exact hpk) h2.1.1 h2.1.2.1 hb2 w hb3)
+  have wP : WritesIn st s2 s3 (PtW Pt) := w.mono fun b e => by rw [e]; exact hx
+  have hb3 := (blk_of_capw hb2 wP fun b hb => Or.inr ⟨I.del.vr.om b (Or.inl hb), I.del.vr.sg b (Or.inl hb)⟩).1
+  obtain ⟨hS, k⟩ := PtW.sysK hH hO hvr h2.1.1 h2.1.2.1 hb2 wP
+  exact ArmQIAt.thenW h2 hvr wP (by rw [hk]; exact hpk) k hS hb3 (ArmVsZ.thenOne Z w hv)
 
 /-! ## The reply of a caller that is not blocked -/
 
@@ -243,7 +280,7 @@ theorem vspace.decode_test_and_clear_accessed.armQ (hA : P0.ArchTotal ar) {s : S
     vspace.decode_test_and_clear_accessed st ar s a ⟨fp, fsz, fr, fd, fm, fe, fa, fv⟩ call ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
   have E0 : ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeepOrZero st s s :=
-    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s)
+    ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)
   obtain ⟨Pp, Tb, Lv, hPp, hTb, hvs⟩ := Hy.vs1
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hBw : ∀ b, PtW Pt b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb =>
@@ -274,7 +311,7 @@ theorem vspace.decode_test_and_clear_accessed.armQ (hA : P0.ArchTotal ar) {s : S
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have e : ct = L.curW s := ect
   subst e
-  refine WP.spec_bind P0.vspace.D_AF.p0 fun i _ => ?_
+  refine WP.spec_bind P0.Consts.vspace.D_AF.spec fun i hi => ?_
   try simp only [lift, bind_ok]
   refine WP.spec_bind (LawfulStore.fetch_and_spec s x.slot _) ?_
   rintro ⟨old, s1⟩ e1
@@ -294,7 +331,21 @@ theorem vspace.decode_test_and_clear_accessed.armQ (hA : P0.ArchTotal ar) {s : S
       ArmQIAt st H Cs OS Vc ia ie s s2 ∧ TabKeepOrZero st s s2 ⦄ := fun v => by
     rw [vspace.reply1_eq]
     refine WP.spec_mono (vcpu.reply1.dfKn (Ko := ∅) b1 hct hr1 call v) fun s2 h2 => ?_
-    have h := ArmQIAt.ofDFBp I D P B Y Hy.ptKs (d1.trans (DFB.ofDF h2.1)) h2.2
+    -- (A64-S1A gen 32, F3) the access-flag record (`VsWr.af`) of the one written `VsR` word
+    obtain ⟨Q1, Rq1, q1⟩ := b1.1
+    have hk1 : L.ksb (L.wr s x.slot (old &&& ~~~i)) = L.ksb s := L.ksb_wr _ _ _
+    have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb (L.wr s x.slot (old &&& ~~~i))) Pt := by
+      rw [hk1]; exact I.del.vr
+    have F1 : TabF st H Cs OS (L.wr s x.slot (old &&& ~~~i)) := TabF.of hvr1 q1 (by rw [hk1]; exact B.ly.ksw) P.core0
+    have hxs : L.mem s2 x.slot = L.mem (L.wr s x.slot (old &&& ~~~i)) x.slot :=
+      h2.1.w.mem_eq hal fun hd => DfW.notPtW q1 hvr1 hd hx
+    have hV : ArmVs st H OS Vc s s2 := ArmVs.ofOne (W := DfW st H.tcbs Cs H.frame H.scBits ∅
+        (L.wr s x.slot (old &&& ~~~i))) (((writesIn_wr (s := s) (v := old &&& ~~~i) hal).trans h2.1.w).mono fun b hb => hb.symm)
+      (fun Ub' Pt' hvr' _ b hd hv => by
+        rw [← hk1] at hvr' hv
+        exact hv.elim (DfW.notPtW q1 hvr' hd) (DfW.notAsW P.heap F1 hvr1 (fun c hc => q1.nodes c hc) hd))
+      (Or.inr (Or.inl (by rw [hxs, L.mem_wr_same hal, hi, andn_or_self, ← hold])))
+    have h := ArmQIAt.ofDFBp I D P B Y Hy.ptKs (d1.trans (DFB.ofDF h2.1)) h2.2 hV
     exact ⟨h.1, h.2.1.toDel⟩
   split
   · exact WP.spec_bind (tail 1#u64) fun s2 h2 => (WP.spec_ok _).2 h2

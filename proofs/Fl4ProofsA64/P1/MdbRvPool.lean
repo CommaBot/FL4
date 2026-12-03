@@ -47,7 +47,7 @@ theorem sched.preemption_point.poolR {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.
 set_option maxHeartbeats 1000000 in
 /-- **The exposed deletion of an IRQ-node slot on a `DelQ` state keeps `PoolR`** (module docstring). -/
 theorem cdt.delete.poolI {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
-    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x I Is : U64} (Qd : DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s)
     (hxI : IslN (L.ksb s0) x) (Q : PoolR st OS s0 s) :
     cdt.delete st ar s a x true ⦃ r => PoolR st OS s0 r.2.1 ⦄ := by
@@ -66,7 +66,7 @@ set_option maxHeartbeats 1000000 in
 /-- **`cdt.revoke` of an `OS` slot from `DelQ ∧ PoolR` keeps both** (module docstring; MdbLiveY's `cdt.revoke.gen`
 at `Pr := PoolR st OS s0`). -/
 theorem cdt.revoke.poolR {s0 s : S} (E : DelS ar H OS D Vc Ub Pt (L.ksb s0)) (hK : FinKT st ar (L.ksb s0) Pt Ty K)
-    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+    (hTy : TyK st (L.ksb s0) Pt Ty) (hKL : ∀ c, K c → NoLiveK c) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) (hDall : ∀ y ∈ OS, ¬ IslN (L.ksb s0) y → y ∈ D) {a : A} {x I Is : U64}
     (Qd : DelQ st H Cs OS D Vc Ub Ac K Ty ia ie I Is s0 s) (Q : PoolR st OS s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r =>

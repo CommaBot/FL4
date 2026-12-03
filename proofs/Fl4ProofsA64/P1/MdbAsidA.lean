@@ -33,6 +33,8 @@ P1 (aarch64, gen 118): **ASIDPool Assign on `SysL ∧ SymL`** (Architect ruling 
   `capA_wr_offA`, `OSOK.inOS`, `asW_at`, `pool_write.asg`, **`obj.Slot.set_cap.assignKW`**, and the widened arm
   **`vspace.decode.assignLW`** / **`syscall.decode_invocation.assignLW`** (post `(SysL ∧ SymL) ∧ BlkOK ∧ AsgPost`);
   `assignL` / `assign_sysL` are now their projections (statements byte-identical). MdbArmQ reads `AsgPost`.
+* (gen 39, A64-S1A, threading Architect ruling L1's `HvPt`) `AsgPost` gains the field **`al`** (every `OS` cap kept
+  or `AlikeA` its old cap; `set_cap.assignKW` by `InsC.al`); no statement changed.
 
 Named premises: none new (QueueDecIrq's [P] `MaxSpi`, QueueSignal's [J] `RunVcpuInv` as in `armLD7`). Case facts:
 **`PoolOff`** (ruled; at `assignL` / `armLD8`, for the Assign arm only).
@@ -198,15 +200,20 @@ structure AsgPost (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : S
   tab : ∀ {Vc Ub Pt : Set U64}, VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s) Pt →
     ∀ j, L.mem s' (wa (L.ksb s) (AtOff j)) = L.mem s (wa (L.ksb s) (AtOff j))
   cap : ∀ y ∈ OS, capA st s' y = capA st s y ∨ (VsRootK (capA st s y) ∧ VsRootK (capA st s' y))
+  /-- (gen 39, S1A, threading Architect ruling L1's `HvPt`) Every `OS` cap kept or alike its old cap (the in-place
+  `set_cap`'s `InsC.al`: a rewritten root cap names the same root). -/
+  al : ∀ y ∈ OS, capA st s' y = capA st s y ∨ AlikeA (capA st s' y) (capA st s y)
 
-theorem AsgPost.refl (s : S) : AsgPost st H OS s s := ⟨rfl, fun _ _ => rfl, fun _ _ => Or.inl rfl⟩
+theorem AsgPost.refl (s : S) : AsgPost st H OS s s :=
+  ⟨rfl, fun _ _ => rfl, fun _ _ => Or.inl rfl, fun _ _ => Or.inl rfl⟩
 
 /-- `AsgPost` across the caller's restart (`sts_fine`'s frame: QueueVsKeep's `vsk_sts`). -/
 theorem AsgPost.sts {Q : U64 → U64 → List U64} {Rq : U64 → List U64} {s s1 : S}
     (q : SchedQueuesInv st H.tcbs Cs H.omega H s Q Rq) {t : U64} (ht : t ∈ H.tcbs)
     (hw : WritesIn st s s1 (fun b => b = stA t ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION))
     (k1 : OSKeep st OS s s1) : AsgPost st H OS s s1 :=
-  ⟨hw.1, fun hvr j => vsk_sts hvr q ht hw _ (Or.inr (asW_at _ j)), fun y hy => Or.inl (k1.capA hy)⟩
+  ⟨hw.1, fun hvr j => vsk_sts hvr q ht hw _ (Or.inr (asW_at _ j)), fun y hy => Or.inl (k1.capA hy),
+    fun y hy => Or.inl (k1.capA hy)⟩
 
 /-- `AsgPost` across the pool word's write (the word off the state block and the `OS` slots: `PoolW`). -/
 theorem AsgPost.wr (hO : OSOK H.tcbs H.omega H.frame OS) {s s2 : S} (hkw : (L.ksb s).val + 788736 ≤ 2 ^ 64)
@@ -218,6 +225,7 @@ theorem AsgPost.wr (hO : OSOK H.tcbs H.omega H.frame OS) {s s2 : S} (hkw : (L.ks
     rw [L.mem_wr_ne hw.al (hvr.al _ (Or.inr (asW_at _ j))) (fun e => by rcases hw.ks.2 with g | g <;> omega)]
     exact A.tab hvr j
   cap y hy := by rw [capA_wr_offA hO hy hw.al (hw.os y hy)]; exact A.cap y hy
+  al y hy := by rw [capA_wr_offA hO hy hw.al (hw.os y hy)]; exact A.al y hy
 
 /-- (gen 132) **The pool word's write with `BlkOK` and `AsgPost`**, flat (the decode's goal shape; `pool_write.sysL`, QueueSlots7's `blk_capw_wr`,
 `AsgPost.wr`). -/
@@ -249,7 +257,7 @@ theorem obj.Slot.set_cap.assignKW {Rp Nt : Set U64} {s : S} {extra : Aeneas.Std.
   refine WP.spec_mono (WP.spec_and (obj.Slot.set_cap.sysLA (Vc := Set.univ) P.heap P.os h1.bxi B1 Y1
     (fun _ _ _ _ => Set.mem_univ _) hxO (by rw [k1.capA hxO, hc]) hdc C hK hxB hE)
     (obj.Slot.set_cap.capw (st := st) (s := s1) (c := nc) (hO'.slot x hxO))) fun s' ⟨h, w⟩ =>
-    ⟨⟨h.1.1, h.1.2.1⟩, h.2.1, w.1.trans A1.ksb, fun hvr j => ?_, fun y hy => ?_⟩
+    ⟨⟨h.1.1, h.1.2.1⟩, h.2.1, w.1.trans A1.ksb, fun hvr j => ?_, fun y hy => ?_, fun y hy => ?_⟩
   · rw [w.2.2 _ (hvr.al _ (Or.inr (asW_at _ j))) ?_]
     · exact A1.tab hvr j
     · rintro (⟨t, ht, -⟩ | ⟨hb, -⟩)
@@ -258,6 +266,9 @@ theorem obj.Slot.set_cap.assignKW {Rp Nt : Set U64} {s : S} {extra : Aeneas.Std.
   · by_cases e : y = x
     · subst e; exact Or.inr ⟨hc ▸ hKc, h.2.2.1 ▸ hK⟩
     · rw [h.2.2.2 y hy e]; exact A1.cap y hy
+  · by_cases e : y = x
+    · subst e; rw [h.2.2.1, hc]; exact Or.inr C.al
+    · rw [h.2.2.2 y hy e]; exact A1.al y hy
 
 set_option hygiene false in
 /-- An error leaf at the decode's state. -/

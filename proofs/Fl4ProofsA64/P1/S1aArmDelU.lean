@@ -96,7 +96,7 @@ variable {Vq Uq Pt : Set U64} {K : capability.Cap → Prop} {Ty : S → Prop} {s
 
 /-- **TCB SetSpace** (a64's `setSpace_armQI`). -/
 theorem syscall.decode_invocation.setSpace_s1aColU (hA : P0.ArchTotal ar) {t : U64}
-    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetSpace) (len : U64)
@@ -107,7 +107,7 @@ theorem syscall.decode_invocation.setSpace_s1aColU (hA : P0.ArchTotal ar) {t : U
 
 /-- **TCB SetIPCBuffer** (a64's `setIpcBuf_armQI`). -/
 theorem syscall.decode_invocation.setIpcBuf_s1aColU (hA : P0.ArchTotal ar) {t : U64}
-    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetIPCBuffer) (len : U64)
@@ -118,7 +118,7 @@ theorem syscall.decode_invocation.setIpcBuf_s1aColU (hA : P0.ArchTotal ar) {t : 
 
 /-- **TCB Configure** (a64's `configure_armQI`). -/
 theorem syscall.decode_invocation.configure_s1aColU (hA : P0.ArchTotal ar) {t : U64}
-    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBConfigure) (len : U64)
@@ -129,7 +129,7 @@ theorem syscall.decode_invocation.configure_s1aColU (hA : P0.ArchTotal ar) {t : 
 
 /-- **TCB SetEPTRoot** (a64's `setEpt_armQI`, its ruled `hXE`). -/
 theorem syscall.decode_invocation.setEpt_s1aColU (hA : P0.ArchTotal ar) {t : U64}
-    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
@@ -142,7 +142,7 @@ theorem syscall.decode_invocation.setEpt_s1aColU (hA : P0.ArchTotal ar) {t : U64
 
 /-- **IRQ ClearIRQHandler** (a64's `irqClear_armQI`). -/
 theorem syscall.decode_invocation.irqClear_s1aColU {irq : U64} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.IRQClearIRQHandler) (hi : irq.val < 5376)
@@ -153,7 +153,7 @@ theorem syscall.decode_invocation.irqClear_s1aColU {irq : U64} (I : DelIn st ar 
 
 /-- **IRQ SetIRQHandler** (a64's `irqSet_armQI`, its ruled `hSC`). -/
 theorem syscall.decode_invocation.irqSet_s1aColU {irq : U64} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.IrqHandler irq) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.IRQSetIRQHandler) (hi : irq.val < 5376)
@@ -165,7 +165,7 @@ theorem syscall.decode_invocation.irqSet_s1aColU {irq : U64} (I : DelIn st ar H 
 
 /-- **TCB SetHighVSpace** (a64's `highVS_armQI`; the gen-9 `highVS_s1aCol` with `S1aDelU`). -/
 theorem syscall.decode_invocation.highVS_s1aColU (hA : P0.ArchTotal ar) {t : U64}
-    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetHighVSpace) (len : U64)
@@ -176,7 +176,7 @@ theorem syscall.decode_invocation.highVS_s1aColU (hA : P0.ArchTotal ar) {t : U64
 
 /-- **CNode Revoke / Delete at the decode** (a64's `cnodeRvDel_armQI`). -/
 theorem syscall.decode_invocation.cnodeRvDel_s1aColU {cap : capability.Cap} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hf : capFam cap = .cnode) (a : A) {lbl : U64}
@@ -189,7 +189,7 @@ theorem syscall.decode_invocation.cnodeRvDel_s1aColU {cap : capability.Cap} (I :
 
 /-- **CNode Revoke / Delete, `cnode.decode` level** (a64's `cnode.decode.rvDelQ`). -/
 theorem cnode.decode.rvDel_s1aColU {cap : capability.Cap} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (a : A) {lbl len buf : U64}
@@ -199,7 +199,7 @@ theorem cnode.decode.rvDel_s1aColU {cap : capability.Cap} (I : DelIn st ar H Cs 
   WP.spec_mono (cnode.decode.rvDelQ I hKZ hPI D P B Y hcap a hl) fun _ d => S1aArmCol.ofTZU d
 
 /-- **`cdt.revoke` from `DelR ∧ PoolR`** (a64's `cdt.revoke.armQI`). -/
-theorem cdt.revoke.s1aColU {s0 : S} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.revoke.s1aColU {s0 : S} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vq Uq Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OS) :
     cdt.revoke st ar s a x ⦃ r => S1aArmCol st H Cs OS Vc Ub s0 →
@@ -207,7 +207,7 @@ theorem cdt.revoke.s1aColU {s0 : S} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s0) (
   WP.spec_mono (cdt.revoke.armQI I hKZ hPI R Q hx) fun _ d => S1aArmCol.ofTZU d
 
 /-- **The exposed deletion at the decode's own heap and slots** (a64's `cdt.delete.delRP`: `DelR` names `H`, `OS`). -/
-theorem cdt.delete.s1aColU {s0 : S} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Ty K)
+theorem cdt.delete.s1aColU {s0 : S} (I : DelIn st ar H Cs OS Vq Uq Pt K Ty s0) (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K)
     (hPI : PoolIdx st OS s0) {a : A} {x : U64} (R : DelR st H Cs OS Vq Uq Ac Ty ia ie s0 s)
     (Q : PoolR st OS s0 s) (hx : x ∈ OSN OS (L.ksb s0)) :
     cdt.delete st ar s a x true ⦃ r => S1aArmCol st H Cs OS Vc Ub s0 →

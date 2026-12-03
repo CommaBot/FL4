@@ -21,6 +21,7 @@ handoff §152: no `DelR` threading of the scheduler steps — `ArmQIAt` at the p
 Named premises: none. Case facts: none new.
 -/
 import Fl4ProofsA64.P1.MdbSspIns
+import Fl4ProofsA64.P1.MdbDelVsZ
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -39,19 +40,32 @@ namespace ST
 variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **`ArmQIAt` composes** (module docstring). -/
-theorem ArmQIAt.trans {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1)
-    (h2 : ArmQIAt st H Cs OS Vc ia ie s1 s2) : ArmQIAt st H Cs OS Vc ia ie s0 s2 :=
+/-- (A64-S1A gen 31) **Every clause but `ArmVs` composes**; the composite's `ArmVs` clause is supplied. -/
+theorem ArmQIAt.transV {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1)
+    (h2 : ArmQIAt st H Cs OS Vc ia ie s1 s2) (hV : ArmVs st H OS Vc s0 s2) : ArmQIAt st H Cs OS Vc ia ie s0 s2 :=
   ⟨h2.1, h2.2.1, h2.2.2.1, fun v => h2.2.2.2.1 (h1.2.2.2.1 v), fun p => h2.2.2.2.2.1 (h1.2.2.2.2.1 p),
     fun n => h2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 n),
     fun n i => h2.2.2.2.2.2.2.1 (h1.2.2.2.2.2.1 n) (h1.2.2.2.2.2.2.1 n i),
-    fun Pt p => h2.2.2.2.2.2.2.2 Pt (h1.2.2.2.2.2.2.2 Pt p)⟩
+    fun Q hQ p => h2.2.2.2.2.2.2.2.1 Q hQ (h1.2.2.2.2.2.2.2.1 Q hQ p), hV⟩
 
-/-- `ArmQIAt ∧ TabKeepOrZero` then `ArmQIAt ∧ TabKeep`. -/
+/-- **`ArmQIAt` composes** (module docstring; A64-S1A gen 31, E1 ruling): the second step keeps the caps of `OS`, the
+named pools' words and every `VsR` word of the first step's placements (MdbArmVs's `ArmVs.keepR` form). -/
+theorem ArmQIAt.trans {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1)
+    (h2 : ArmQIAt st H Cs OS Vc ia ie s1 s2) (k : OSKeep st OS s1 s2)
+    (hK : ∀ Ub Pt, VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s0) Pt → FrUb st Ub OS s0 →
+      VsKeep st (L.ksb s0) Pt s1 s2)
+    (hP : ∀ y ∈ OS, ∀ p base, capA st s1 y = .AsidPool p base → ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
+      L.mem s2 (wa p o) = L.mem s1 (wa p o)) : ArmQIAt st H Cs OS Vc ia ie s0 s2 :=
+  h1.transV h2 (h1.vs.keepR k h2.vs.1 hK hP)
+
+/-- `ArmQIAt ∧ TabKeepOrZero` then `ArmQIAt ∧ TabKeep` (A64-S1A gen 31, E1 ruling: the first step a zero step at
+every placement carrying `FrC`, the second a keeping step with `OSKeep`). -/
 theorem ArmQIAt.transZ {s0 s1 s2 : S} (h1 : ArmQIAt st H Cs OS Vc ia ie s0 s1 ∧ TabKeepOrZero st s0 s1)
-    (h2 : ArmQIAt st H Cs OS Vc ia ie s1 s2 ∧ TabKeep st s1 s2) :
+    (Z : ArmVsZ st H OS Vc s0 s1 ∧ FrC st OS s0 s1)
+    (h2 : ArmQIAt st H Cs OS Vc ia ie s1 s2 ∧ TabKeep st s1 s2)
+    (hK : ArmVsK st H OS Vc s1 s2 ∧ OSKeep st OS s1 s2) :
     ArmQIAt st H Cs OS Vc ia ie s0 s2 ∧ TabKeepOrZero st s0 s2 :=
-  ⟨h1.1.trans h2.1, h1.2.trans h2.2.toDel⟩
+  ⟨h1.1.transV h2.1 (ArmVsZ.thenK Z hK.1 hK.2).1.toVs, h1.2.trans h2.2.toDel⟩
 
 /-- **The tail's words** (module docstring). -/
 def SspW (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Vc : Set U64) (s0 : S) (b : U64) : Prop :=
@@ -82,14 +96,21 @@ theorem SusW.trans {s1 s2 s3 : S} (w1 : WritesIn st s1 s2 (SusW st H Cs Vc s1))
     (w2 : WritesIn st s2 s3 (SusW st H Cs Vc s2)) : WritesIn st s1 s3 (SusW st H Cs Vc s1) :=
   (w1.trans w2).mono fun _ hb => hb.elim id (SusW.ksb w1.1)
 
-/-- (gen 152) **`ArmQIAt ∧ TabKeep` from a post-install state across a `SusW` footprint** (`ofSspW`'s body, the
-`RUN_VCPU` words added: a TCB field from offset 224, so no `OS` word — `kw7_not_os` — and no table word — `TabF.tcb`). -/
-theorem ArmQIAt.ofSusW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+/-- (A64-S1A gen 28; gen 31: moved here from MdbArmVsW) **A `SusW` word is a `TkW` word** (MdbArmVsG). -/
+theorem SusW.tk {s0 : S} {b : U64} (h : SusW st H Cs Vc s0 b) : TkW st H Cs Vc s0 b := by
+  rcases h with (h | h | h) | ⟨y, hy, e⟩
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · exact Or.inr (Or.inr (Or.inr ⟨y, hy, 3672#u64, by simp, e⟩))
+
+/-- (A64-S1A gen 31; the footprint half of `ofSusW`, moved) **A `SusW` footprint from a post-install state**: no table
+word, every placed `VsR` word kept (MdbArmVsG's `ArmVsK.ofFoot` with `SusW.tk`), every `OS` word kept. -/
+theorem ArmVsK.ofSusW {s0 s3 s' : S} {Ac3 : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (R3 : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s3) (hks : HeapKsOff H (L.ksb s0)) (hc0 : 0#u64 ∈ Cs)
     (h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac3 s3)
-    (w : WritesIn st s3 s' (SusW st H Cs Vc s3)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
-    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' := by
+    (w : WritesIn st s3 s' (SusW st H Cs Vc s3)) :
+    (∀ b, SusW st H Cs Vc s3 b → ¬ AsW (L.ksb s3) b) ∧ ArmVsK st H OS Vc s3 s' ∧ OSKeep st OS s3 s' := by
   obtain ⟨Q, Rq, q⟩ := h3.1
   have hSg := h3.2.2.2.2
   have hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := by rw [R3.jv.ksb]; exact I.del.vr
@@ -102,16 +123,36 @@ theorem ArmQIAt.ofSusW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs 
     · exact I.del.vc.os b hv ⟨x, hx, h1, h2⟩
     · exact kw7_not_os (Es := EH H) q hSg.sub I.del.sca (fun _ he => he) hx hb h1 h2
         (Or.inl ⟨y, hy, 3672#u64, by simp, by simp, by simp, by simp, e⟩)
-  refine ArmQIAt.ofWK hvr w (fun b hd => ?_) k hS hb
-  rcases hd with (hd | hd | hv) | ⟨y, hy, e⟩
-  · exact fun ha => K8.KW.notAsWE I.del.heap F hvr hks3 (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
-  · intro ha
-    rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
-    · exact F.tcb I.del.heap hy (K := 3576#u64) (by simp) ha e.symm
-    · exact F.tcb I.del.heap hy (K := 3584#u64) (by simp) ha e.symm
-    · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
-  · exact fun ha => hvr.vc b (Or.inr ha) hv
-  · exact fun ha => F.tcb I.del.heap hy (K := 3672#u64) (by simp) ha e.symm
+  have hA : ∀ b, SusW st H Cs Vc s3 b → ¬ AsW (L.ksb s3) b := fun b hd => by
+    rcases hd with (hd | hd | hv) | ⟨y, hy, e⟩
+    · exact fun ha => K8.KW.notAsWE I.del.heap F hvr hks3 (fun _ he => he) (fun c hc => q.nodes c hc) hd ha
+    · intro ha
+      rcases hd with ⟨y, hy, e | e⟩ | ⟨c, hc, e⟩
+      · exact F.tcb I.del.heap hy (K := 3576#u64) (by simp) ha e.symm
+      · exact F.tcb I.del.heap hy (K := 3584#u64) (by simp) ha e.symm
+      · exact F.node rfl hc (q.nodes c hc) (by rw [debug_val]; omega) ha e.symm
+    · exact fun ha => hvr.vc b (Or.inr ha) hv
+    · exact fun ha => F.tcb I.del.heap hy (K := 3672#u64) (by simp) ha e.symm
+  exact ⟨hA, ArmVsK.ofFoot (Ko := ∅) I.del.heap q w (fun b hb => Or.inr (Or.inl (SusW.tk hb))) hA, k⟩
+
+/-- (A64-S1A gen 31) `ArmVsK.ofSusW` at an `SspW` footprint (the keeping second step of `ArmQIAt.transZ`). -/
+theorem ArmVsK.ofSspW {s0 s3 s' : S} {Ac3 : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (R3 : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s3) (hks : HeapKsOff H (L.ksb s0)) (hc0 : 0#u64 ∈ Cs)
+    (h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac3 s3)
+    (w : WritesIn st s3 s' (SspW st H Cs Vc s3)) : ArmVsK st H OS Vc s3 s' ∧ OSKeep st OS s3 s' :=
+  (ArmVsK.ofSusW I R3 hks hc0 h3 (w.mono fun _ h => Or.inl h)).2
+
+/-- (gen 152) **`ArmQIAt ∧ TabKeep` from a post-install state across a `SusW` footprint** (`ofSspW`'s body, the
+`RUN_VCPU` words added: a TCB field from offset 224, so no `OS` word — `kw7_not_os` — and no table word — `TabF.tcb`). -/
+theorem ArmQIAt.ofSusW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (R3 : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s3) (hks : HeapKsOff H (L.ksb s0)) (hc0 : 0#u64 ∈ Cs)
+    (h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac3 s3)
+    (w : WritesIn st s3 s' (SusW st H Cs Vc s3)) (hS : SysL st H Cs OS ia ie s' ∧ SymL st H Cs s')
+    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
+    ArmQIAt st H Cs OS Vc ia ie s3 s' ∧ TabKeep st s3 s' := by
+  have hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s3) Pt := by rw [R3.jv.ksb]; exact I.del.vr
+  obtain ⟨hA, hK, k⟩ := ArmVsK.ofSusW I R3 hks hc0 h3 w
+  exact ArmQIAt.ofWK hvr w hA k hS hb hK.toVs
 
 /-- **`ArmQIAt ∧ TabKeep` from a post-install state across an `SspW` footprint** (module docstring). -/
 theorem ArmQIAt.ofSspW {s0 s3 s' : S} {Ac3 Ac' : Set U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)

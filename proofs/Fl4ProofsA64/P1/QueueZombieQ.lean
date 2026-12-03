@@ -74,6 +74,9 @@ return the loop's `DomQ`, idle word, idle `SC` field, `IrqN` and `IrqK` from the
 (`ZS` cap ∧ `∀ p, ObjPtr c p → p ∉ BufS T ∧ y ∉ BufS T`) ∨ `K c` (the ruled `ZQ''`). **`finXQGB`** (`finXQG`'s proof,
 moved; `finXQG` its corollary) returns the remainder slot off `BufS T`; `cdt.cap_swap_for_delete.zqG` is `jvB` +
 `swapB_of`; the thread tops take `hpF : p ∉ BufS T`, `hxB : x ∉ BufS T`.
+**A64-S1A gen 41 (pending window).** `LoopMP`: `LoopME` with the removable finalisation giving only `Pn` of the slot and
+`empty_slot` turning `Pn` back into `M`. The four `LoopME` loop proofs moved to `zqGMPE` (deferred), `delete_deferred.zqGMPE`,
+`zqGTMPQ` (immediate) and `zqIGTMPQ` (delete); the `LoopME` theorems are their instances at `LoopME.toP`.
 -/
 import Fl4ProofsA64.P1.QueueZombieP
 import Fl4ProofsA64.P1.QueueVsPool
@@ -310,6 +313,42 @@ theorem LoopMZ.toE {C M : S → Prop} {X : S → U64 → capability.Cap → Prop
   pre := h.pre
   emp s a x cl hC m hx hc _ := h.emp s a x cl hC m hx hc
 
+/-- (A64-S1A gen 41) **A loop-invariant field with a pending window** (x86 `WJLx` / `VsPend`): `LoopME`'s
+obligations, but a removable finalisation gives only `Pn` of the slot, which `empty_slot` of that slot turns back into
+`M`; `M` is owed by the non-removable finalisation. For an invariant that is false between a finalisation and the
+`empty_slot` that follows it. `LoopME.toP`: every `LoopME` field is one (`Pn := M ∧ Em`). -/
+structure LoopMP (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (OS D : Set U64)
+    (C : S → Prop) (X : S → U64 → capability.Cap → Prop) (Zr : S → U64 → U64 → U64 → U64 → Prop)
+    (Pn : S → U64 → Prop) (M : S → Prop) : Prop where
+  fin : ∀ (s : S) (a : A) (x : U64) (c : capability.Cap) (f : Bool), C s → M s → x ∈ OS →
+    obj.Slot.cap st x s = ok c → X s x c → cdt.is_final_capability_with_cap st s x c = ok f →
+    objects.finalise_cap st ar s a c f false ⦃ r => (∀ p t n, r.1.1 = .Zombie p t n → Zr r.2.1 x p t n) ∧
+      (cdt.cap_removable r.1.1 x = ok true → Pn r.2.1 x) ∧ (cdt.cap_removable r.1.1 x ≠ ok true → M r.2.1) ⦄
+  en : ∀ (s : S) (x : U64), M s → obj.Slot.cap st x s = ok .Null → Pn s x
+  setz : ∀ (s : S) (x p t n : U64), C s → M s → x ∈ OS → Canon p → Zr s x p t n →
+    obj.Slot.set_cap st x s (.Zombie p t n) ⦃ s' => M s' ⦄
+  setd : ∀ (s : S) (x p t n : U64), C s → M s → x ∈ OS → Canon p → obj.Slot.cap st x s = ok (.Zombie p t n) →
+    EndE st (slotIdx p (core.num.U64.wrapping_sub n 1#u64)) s → n ≠ 0#u64 →
+    obj.Slot.set_cap st x s (.Zombie p t (core.num.U64.wrapping_sub n 1#u64)) ⦃ s' => M s' ⦄
+  swap : ∀ (s : S) (p y : U64), C s → M s → p ∈ D → y ∈ D → p ≠ y →
+    (∃ t n, obj.Slot.cap st y s = ok (.Zombie p t n) ∧ 0 < n.val) → cdt.cap_swap_for_delete st s p y ⦃ s' => M s' ⦄
+  pre : ∀ (s : S) (a : A), C s → M s → sched.preemption_point st ar s a ⦃ r => M r.2.1 ⦄
+  emp : ∀ (s : S) (a : A) (x : U64) (cl : capability.Cap), C s → Pn s x → x ∈ OS → ClOK cl →
+    cdt.empty_slot st ar s a x cl ⦃ r => M r.1 ⦄
+
+/-- A `LoopME` field is a `LoopMP` field with `Pn := M ∧ Em`. -/
+theorem LoopME.toP {C M : S → Prop} {X : S → U64 → capability.Cap → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Em : S → U64 → Prop} (h : LoopME st ar OS D C X Zr Em M) :
+    LoopMP st ar OS D C X Zr (fun s x => M s ∧ Em s x) M where
+  fin s a x c f hC m hx hc hX hf :=
+    WP.spec_mono (h.fin s a x c f hC m hx hc hX hf) fun _ ⟨m', z, e⟩ => ⟨z, fun r => ⟨m', e r⟩, fun _ => m'⟩
+  en s x m hc := ⟨m, h.en s x hc⟩
+  setz := h.setz
+  setd := h.setd
+  swap := h.swap
+  pre := h.pre
+  emp s a x cl hC p hx hc := h.emp s a x cl hC p.1 hx hc p.2
+
 theorem FinK.toT {kb : U64} (hK : FinK st ar kb Pt Ty K) (hT : TyZ st kb Pt Ty) : FinKT st ar kb Pt Ty K :=
   fun s a c fin hy hk hc => WP.spec_mono (hK s a c fin hy hk hc) fun r ⟨e, w, z⟩ => ⟨e, w, hT _ _ hy z⟩
 
@@ -417,9 +456,9 @@ theorem cdt.cap_swap_for_delete.zq (hO : OSOK T Ω Sg OS) (hV : VcOK T Scs Z OS 
     ⟨a1, a2, a3, a4, a5, a6.vsz⟩
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 65) **`finalise_slot_deferred.zqG` with a `LoopME` field**: gen 50's loop proof (moved here), the `Ok` post
-also giving `Em` of the slot on `success` and a cyclic `Zombie` there (`CycE`) otherwise. -/
-theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
+/-- (A64-S1A gen 41) **`finalise_slot_deferred.zqGME` with a pending window** (`LoopMP`; the loop proof, moved here): `Pn` of the
+slot on `success`, `M` otherwise. -/
+theorem cdt.finalise_slot_deferred.zqGMPE (hP : P0.ArchTotal ar)
     (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
@@ -428,13 +467,13 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
     (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
-    {Em : S → U64 → Prop}
-    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
+    {Pn : S → U64 → Prop}
+    (hM : LoopMP st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Pn M)
     (hm : M s) :
     cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
-      L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ∧
-        (v.success = true → Em r.2.1 y) ∧ (v.success = false → CycE st y r.2.1) ⦄ := by
+      L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ ((∀ v, r.1 = .Ok v → v.success = false) → M r.2.1) ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ∧
+        (v.success = true → Pn r.2.1 y) ∧ (v.success = false → CycE st y r.2.1) ⦄ := by
   have hS : P0.StoreTotal st := L.total
   obtain ⟨Ac0, hb0⟩ := h.1.parts
   have q0 := hb0.1.choose_spec.choose_spec
@@ -448,7 +487,7 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     unfold cdt.finalise_slot_deferred_loop.body
     split
     swap
-    · exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, m1, by intro v hv; simp_all⟩
+    · exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, fun _ => m1, by intro v hv; simp_all⟩
     rename_i hf
     have hf' : 0 < fuel.val := by simpa using hf
     step as ⟨fuel1, hf1⟩
@@ -459,14 +498,14 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     · rename_i hbt
       have hc0 : obj.Slot.cap st y s1 = ok .Null := by
         rw [hc]; congr 1; subst hbt; cases c <;> first | rfl | (simp [capability.Cap.is_null] at hbn)
-      exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, m1, fun v hv => by
-        cases hv; exact ⟨Or.inl rfl, fun _ => hM.en s1 y hc0, fun h => by cases h⟩⟩
+      exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, fun h => absurd (h _ rfl) (by simp), fun v hv => by
+        cases hv; exact ⟨Or.inl rfl, fun _ => hM.en s1 y m1 hc0, fun h => by cases h⟩⟩
     refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s1 y c hS)) fun fin hfe => ?_
     have hN1 : IrqN st (L.ksb s0) s1 := hN.okd hIO o1
     refine WP.spec_bind (WP.spec_and (finXQGB hP hO hA hV hR hK hTy h1 hIO hN1 y1 h1.ksb (hDO hy) hc
       (by rw [i1, j1]; exact d1 y hy c hc) a1 fin) (hM.fin s1 a1 y c fin h1 m1 (hDO hy) hc ⟨(by rw [i1, j1]; exact d1 y hy c hc), y1, hN1⟩ hfe.1)) ?_
-    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2, sc2, v2, hxB⟩, m2, z2, e2⟩
-    simp only at hcl hrem j2 sc2 v2 hxB m2 z2 e2
+    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2, sc2, v2, hxB⟩, z2, e2, n2⟩
+    simp only at hcl hrem j2 sc2 v2 hxB z2 e2 n2
     have d2 : DomQ st K Vc D Scs T I Is s2 := d1.oka hIO.2 hDO k2
     have o2 : OKD st OS D (L.ksb s0) s s2 := o1.trans k2.okd
     have i2 : L.idleW s2 = I := j2.trans i1
@@ -475,21 +514,16 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     rcases hrem with rfl | ⟨p, t, n, rfl, hcp, hcov, hpF⟩
     · try dsimp only
       have e2' := e2 rfl
-      first
-      | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte]
-         exact (WP.spec_ok _).2 ⟨h2, d2, o2, i2, js2, y2, m2, fun v hv => by
-           cases hv; exact ⟨hcl, fun _ => e2', fun h => by cases h⟩⟩)
-      | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
-         exact ⟨h2, d2, o2, i2, js2, y2, m2, fun v hv => by cases hv; exact ⟨hcl, fun _ => e2', fun h => by cases h⟩⟩)
-      | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, d2, o2, i2, js2, y2, m2, hcl, e2'⟩)
-      | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, d2, o2, i2, js2, y2, m2, hcl, fun _ => e2'⟩)
+      simp [cdt.cap_removable, WP.spec_ok]
+      exact ⟨h2, d2, o2, i2, js2, y2, hcl, e2'⟩
     refine WP.spec_bind (spec_eqv (P0.cdt.cap_removable.p0 (.Zombie p t n) y)) fun b1 hb1 => ?_
     try dsimp only
     split
     · rename_i hrm
-      exact (WP.spec_ok _).2 ⟨h2, d2, o2, i2, js2, y2, m2, fun v hv => by
+      exact (WP.spec_ok _).2 ⟨h2, d2, o2, i2, js2, y2, fun h => absurd (h _ rfl) (by simp), fun v hv => by
         cases hv; exact ⟨hcl, fun _ => e2 (by rw [hb1.1, hrm]), fun h => by cases h⟩⟩
     rename_i hnr
+    have m2 := n2 (by rw [hb1.1]; simpa using hnr)
     have hn0 : n ≠ 0#u64 := by
       have hb := hb1.1
       rintro rfl
@@ -520,7 +554,7 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
       have hpy : p = y := by have hb := hb2.1; rw [hcy] at hb; simpa [cdt.cap_cyclic_zombie] using hb
       have hrf : cdt.cap_removable (.Zombie p t n) y = ok false := by
         rw [hb1.1]; simpa using hnr
-      exact (WP.spec_ok _).2 ⟨h3, d3, o3, i3, js3, y3, m3, fun v hv => by
+      exact (WP.spec_ok _).2 ⟨h3, d3, o3, i3, js3, y3, fun _ => m3, fun v hv => by
         cases hv; exact ⟨by first | exact Or.inl rfl | exact hcl, (fun h => by cases h), fun _ => ⟨p, _, n, c3, hpy, by first | exact hrf | simpa [cdt.cap_removable] using hrf⟩⟩⟩
     rename_i hcy
     have hpy : p ≠ y := by
@@ -558,8 +592,36 @@ theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok]
-      exact (WP.spec_ok _).2 ⟨h5, d5, o5, i5, js5, y5, m5, fun v hv => by cases hv⟩
+      exact (WP.spec_ok _).2 ⟨h5, d5, o5, i5, js5, y5, fun _ => m5, fun v hv => by cases hv⟩
   · exact ⟨h, hD, OKD.refl s, hI, hIs, hY, hm⟩
+
+/-- (gen 65) **`finalise_slot_deferred.zqG` with a `LoopME` field**: gen 50's loop proof (moved here), the `Ok` post
+also giving `Em` of the slot on `success` and a cyclic `Zombie` there (`CycE`) otherwise. -/
+theorem cdt.finalise_slot_deferred.zqGME (hP : P0.ArchTotal ar)
+    (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
+    {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
+    (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) {a : A} {y I Is : U64}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
+    (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
+    (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Em : S → U64 → Prop}
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
+    (hm : M s) :
+    cdt.finalise_slot_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ ∀ v, r.1 = .Ok v → ClOK v.cleanup ∧
+        (v.success = true → Em r.2.1 y) ∧ (v.success = false → CycE st y r.2.1) ⦄ := by
+  refine WP.spec_mono (cdt.finalise_slot_deferred.zqGMPE (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs
+    hN hY hM.toP hm) ?_
+  rintro r ⟨h1, d1, o1, i1, j1, y1, m1, v1⟩
+  refine ⟨h1, d1, o1, i1, j1, y1, ?_, fun v hv => ⟨(v1 v hv).1, fun hs => ((v1 v hv).2.1 hs).2, (v1 v hv).2.2⟩⟩
+  by_cases failed : ∀ v, r.1 = .Ok v → v.success = false
+  · exact m1 failed
+  · simp only [not_forall] at failed
+    obtain ⟨v, hv, hs⟩ := failed
+    exact ((v1 v hv).2.1 (by simpa using hs)).1
 
 set_option maxHeartbeats 4000000 in
 /-- **`finalise_slot_deferred.zqG` with a field `M` seeing the finalisation** (gen 50, `LoopMZ` at `C := JV s0`, `X := XQF`). -/
@@ -628,6 +690,49 @@ theorem cdt.finalise_slot_deferred.zqG (hP : P0.ArchTotal ar)
     (LoopM.triv hP) trivial) fun _ ⟨a1, a2, a3, a4, a5, a6, _, a7⟩ => ⟨a1, a2, a3, a4, a5, a6, a7⟩
 
 set_option maxHeartbeats 4000000 in
+/-- (A64-S1A gen 41) **`delete_deferred.zqGME` with a pending window** (`LoopMP`; the proof, moved here). -/
+theorem cdt.delete_deferred.zqGMPE (hP : P0.ArchTotal ar)
+    (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
+    {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
+    (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
+    {a : A} {y I Is : U64}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hy : y ∈ D) (hD : DomQ st K Vc D Scs T I Is s)
+    (hI : L.idleW s = I) (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s)
+    (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Pn : S → U64 → Prop}
+    (hM : LoopMP st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Pn M)
+    (hm : M s) :
+    cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
+      L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ (r.1 = .Ok () → EndE st y r.2.1) ⦄ := by
+  unfold cdt.delete_deferred
+  refine WP.spec_bind (cdt.finalise_slot_deferred.zqGMPE (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs
+    hN hY hM hm) ?_
+  rintro ⟨r, s1, a1⟩ ⟨h1, d1, o1, i1, j1, y1, m1, hv1⟩
+  try simp only [uncurry_apply_pair] at h1 d1 o1 i1 j1 y1 m1 hv1 ⊢
+  rcases r with v | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    split
+    · rename_i hsu
+      refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs (a := a1) hP hO hV h1 (hDO hy) (hv1 v rfl).1 hap)
+        (cdt.empty_slot.vk hP hO hR h1 (hDO hy) (hv1 v rfl).1 h1.ksb))
+        (hM.emp s1 a1 y _ h1 ((hv1 v rfl).2.1 hsu) (hDO hy) (hv1 v rfl).1)) ?_
+      rintro ⟨s2, a2⟩ ⟨⟨⟨h2, k2, c2, w2, K2⟩, v2⟩, m2⟩
+      try simp only [uncurry_apply_pair] at h2 k2 c2 w2 K2 v2 m2 ⊢
+      refine (WP.spec_ok _).2 ⟨h2, DomQ.upd d1 fun z hz => ?_, o1.trans (OKD.of_ck k2 hy), w2.trans i1,
+        (K2 I (i1 ▸ h1.idleT)).trans j1, hTy _ _ y1 v2, m2, fun _ => Or.inl c2⟩
+      by_cases e : z = y
+      · right; subst e; intro c hc; rw [c2] at hc; rw [← okinj hc]; exact zq_null
+      · left; exact k2.cap (hDO hz) e
+    · rename_i hsu
+      exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, m1 (fun v' hv => by cases hv; simpa using hsu), fun _ => Or.inr ((hv1 v rfl).2.2 (by simpa using hsu))⟩
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, m1 (fun _ h => by cases h), fun h => by cases h⟩
+
 /-- (gen 65) **`delete_deferred.zqG` with a `LoopME` field**: gen 50's proof (moved here), `emp` given `Em`, and on
 `Ok` the slot ends null or holding a cyclic `Zombie` (**`EndE`**, the strengthened post). -/
 theorem cdt.delete_deferred.zqGME (hP : P0.ArchTotal ar)
@@ -646,31 +751,7 @@ theorem cdt.delete_deferred.zqGME (hP : P0.ArchTotal ar)
     cdt.delete_deferred st ar s a y ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧
       DomQ st K Vc D Scs T I Is r.2.1 ∧ OKD st OS D (L.ksb s0) s r.2.1 ∧ L.idleW r.2.1 = I ∧
       L.mem r.2.1 (scA I) = Is ∧ Ty r.2.1 ∧ M r.2.1 ∧ (r.1 = .Ok () → EndE st y r.2.1) ⦄ := by
-  unfold cdt.delete_deferred
-  refine WP.spec_bind (cdt.finalise_slot_deferred.zqGME (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO h hy hD hI hIs
-    hN hY hM hm) ?_
-  rintro ⟨r, s1, a1⟩ ⟨h1, d1, o1, i1, j1, y1, m1, hv1⟩
-  try simp only [uncurry_apply_pair] at h1 d1 o1 i1 j1 y1 m1 hv1 ⊢
-  rcases r with v | e
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    split
-    · rename_i hsu
-      refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs (a := a1) hP hO hV h1 (hDO hy) (hv1 v rfl).1 hap)
-        (cdt.empty_slot.vk hP hO hR h1 (hDO hy) (hv1 v rfl).1 h1.ksb))
-        (hM.emp s1 a1 y _ h1 m1 (hDO hy) (hv1 v rfl).1 ((hv1 v rfl).2.1 hsu))) ?_
-      rintro ⟨s2, a2⟩ ⟨⟨⟨h2, k2, c2, w2, K2⟩, v2⟩, m2⟩
-      try simp only [uncurry_apply_pair] at h2 k2 c2 w2 K2 v2 m2 ⊢
-      refine (WP.spec_ok _).2 ⟨h2, DomQ.upd d1 fun z hz => ?_, o1.trans (OKD.of_ck k2 hy), w2.trans i1,
-        (K2 I (i1 ▸ h1.idleT)).trans j1, hTy _ _ y1 v2, m2, fun _ => Or.inl c2⟩
-      by_cases e : z = y
-      · right; subst e; intro c hc; rw [c2] at hc; rw [← okinj hc]; exact zq_null
-      · left; exact k2.cap (hDO hz) e
-    · rename_i hsu
-      exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, m1, fun _ => Or.inr ((hv1 v rfl).2.2 (by simpa using hsu))⟩
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨h1, d1, o1, i1, j1, y1, m1, fun h => by cases h⟩
+  exact cdt.delete_deferred.zqGMPE (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hy hD hI hIs hN hY hM.toP hm
 
 set_option maxHeartbeats 4000000 in
 /-- **`delete_deferred.zqG` with a field `M` seeing the finalisation** (gen 50, `LoopMZ` at `C := JV s0`, `X := XQF`). -/
@@ -787,16 +868,14 @@ local macro "ztailQT" : tactic => `(tactic| (
   · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
       bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨h6, hTy _ _ y5 v6, m6, (fun v hv => by cases hv), DomQ.oka d5 hIO.2 hDO (OKA.of_osk k6),
+    exact (WP.spec_ok _).2 ⟨h6, hTy _ _ y5 v6, (fun _ => m6), (fun v hv => by cases hv), DomQ.oka d5 hIO.2 hDO (OKA.of_osk k6),
       i6.trans j5, (K6 I (j5 ▸ h5.idleT)).trans js5, IrqN.oka hIO N5 (OKA.of_osk k6),
       q5.trans (IrqK.oka hIO (OKA.of_osk k6))⟩))
 
 set_option maxHeartbeats 4000000 in
-/-- (gen 65) **`finalise_slot_immediate.zqGT` with a `LoopME` field**: gen 50's loop proof (moved here), the decrement
-by `setd` with the end slot's `EndE` from `delete_deferred.zqGME`, the `Ok` post also giving `Em` of the slot; (gen 93)
-the post also returns the domain class, the idle word / idle `SC` field, `IrqN` and the IRQ-node slots kept or
-emptied (`IrqK`), carried by the loop. -/
-theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
+/-- (A64-S1A gen 41) **`finalise_slot_immediate.zqGTMEQ` with a pending window** (`LoopMP`; the loop proof, moved here): `Pn` of the
+slot on `Ok`, `M` otherwise. -/
+theorem cdt.finalise_slot_immediate.zqGTMPQ (hP : P0.ArchTotal ar)
     (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
     {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
     (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
@@ -806,12 +885,12 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
     (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
     {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
-    {Em : S → U64 → Prop}
-    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
+    {Pn : S → U64 → Prop}
+    (hM : LoopMP st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Pn M)
     (hm : M s) :
     cdt.finalise_slot_immediate st ar s a x ⦃ r =>
-      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
-        (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x) ∧ DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
+      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ ((∀ v, r.1 ≠ .Ok v) → M r.2.1) ∧
+        (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Pn r.2.1 x) ∧ DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
         L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   obtain ⟨Ac0, hb0⟩ := h.1.parts
@@ -827,7 +906,7 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     unfold cdt.finalise_slot_immediate_loop.body
     split
     swap
-    · exact (WP.spec_ok _).2 ⟨h1, y1, m1, (by intro v hv; simp_all), d1, j1, js1, N1, q1⟩
+    · exact (WP.spec_ok _).2 ⟨h1, y1, (fun _ => m1), (by intro v hv; simp_all), d1, j1, js1, N1, q1⟩
     rename_i hf
     have hf' : 0 < fuel.val := by simpa using hf
     step as ⟨fuel1, hf1⟩
@@ -838,13 +917,13 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     · rename_i hbt
       have hc0 : obj.Slot.cap st x s1 = ok .Null := by
         rw [hc]; congr 1; subst hbt; cases c <;> first | rfl | (simp [capability.Cap.is_null] at hbn)
-      exact (WP.spec_ok _).2 ⟨h1, y1, m1, (fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s1 x hc0⟩), d1, j1, js1,
+      exact (WP.spec_ok _).2 ⟨h1, y1, (fun h => absurd rfl (h _)), (fun v hv => by cases hv; exact ⟨Or.inl rfl, hM.en s1 x m1 hc0⟩), d1, j1, js1,
         N1, q1⟩
     refine WP.spec_bind (spec_eqv (P0.cdt.is_final_capability_with_cap.p0 st s1 x c hS)) fun fin hfe => ?_
     refine WP.spec_bind (WP.spec_and (finXQGB hP hO hA hV hR hK hTy h1 hIO N1 y1 h1.ksb hx hc
       (by rw [j1, js1]; exact x1 c hc) a1 fin) (hM.fin s1 a1 x c fin h1 m1 hx hc ⟨(by rw [j1, js1]; exact x1 c hc), y1, N1⟩ hfe.1)) ?_
-    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2', sc2, v2, hxB'⟩, m2, z2, e2⟩
-    simp only at hcl hrem j2' sc2 v2 hxB' m2 z2 e2
+    rintro ⟨⟨rem, cl⟩, s2, a2⟩ ⟨⟨hcl, h2, k2, hrem, j2', sc2, v2, hxB'⟩, z2, e2, n2⟩
+    simp only at hcl hrem j2' sc2 v2 hxB' z2 e2 n2
     have d2 : DomQ st K Vc D Scs T I Is s2 := d1.oka hIO.2 hDO k2
     have j2 : L.idleW s2 = I := j2'.trans j1
     have js2 : L.mem s2 (scA I) = Is := by rw [j1] at sc2; exact sc2.trans js1
@@ -854,20 +933,17 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     rcases hrem with rfl | ⟨p, t, n, rfl, hcp, hcov, hpF⟩
     · try dsimp only
       have e2' := e2 rfl
-      first
-      | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte]
-         exact (WP.spec_ok _).2 ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2, N2, q2⟩)
-      | (simp only [cdt.cap_removable, bind_ok, ↓reduceIte, WP.spec_ok]
-         exact ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2'⟩), d2, j2, js2, N2, q2⟩)
-      | (simp [cdt.cap_removable, WP.spec_ok]; exact ⟨h2, y2, m2, hcl, e2', d2, j2, js2, N2, q2⟩)
+      simp [cdt.cap_removable, WP.spec_ok]
+      exact ⟨h2, y2, hcl, e2', d2, j2, js2, N2, q2⟩
     have hxB := hxB' p t n rfl
     refine WP.spec_bind (spec_eqv (P0.cdt.cap_removable.p0 (.Zombie p t n) x)) fun b1 hb1 => ?_
     try dsimp only
     split
     · rename_i hrm
-      exact (WP.spec_ok _).2 ⟨h2, y2, m2, (fun v hv => by cases hv; exact ⟨hcl, e2 (by rw [hb1.1, hrm])⟩), d2, j2,
+      exact (WP.spec_ok _).2 ⟨h2, y2, (fun h => absurd rfl (h _)), (fun v hv => by cases hv; exact ⟨hcl, e2 (by rw [hb1.1, hrm])⟩), d2, j2,
         js2, N2, q2⟩
     rename_i hnr
+    have m2 := n2 (by rw [hb1.1]; simpa using hnr)
     have hn0 : n ≠ 0#u64 := by
       have hb := hb1.1
       rintro rfl
@@ -901,7 +977,7 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     refine WP.spec_bind (slot_index_in p _) fun e he => ?_
     subst he
     have heD : slotIdx p (core.num.U64.wrapping_sub n 1#u64) ∈ D := hcov _ (by rw [wsub1 hn0]; omega)
-    refine WP.spec_bind (cdt.delete_deferred.zqGME (a := a2) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h3 heD d3 j3 js3
+    refine WP.spec_bind (cdt.delete_deferred.zqGMPE (a := a2) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h3 heD d3 j3 js3
       N3 y3 hM m3) ?_
     rintro ⟨r4, s4, a4⟩ ⟨h4, d4, o4, j4, js4, y4, m4, en4⟩
     try simp only [uncurry_apply_pair] at h4 d4 o4 j4 js4 y4 m4 en4 ⊢
@@ -957,8 +1033,38 @@ theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
     · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok]
-      exact (WP.spec_ok _).2 ⟨h4, y4, m4, (fun v hv => by cases hv), d4, j4, js4, N4, q4⟩
+      exact (WP.spec_ok _).2 ⟨h4, y4, (fun _ => m4), (fun v hv => by cases hv), d4, j4, js4, N4, q4⟩
   · exact ⟨h, hD, hX, hI, hIs, hN, hY, hm, IrqK.refl s⟩
+
+/-- (gen 65) **`finalise_slot_immediate.zqGT` with a `LoopME` field**: gen 50's loop proof (moved here), the decrement
+by `setd` with the end slot's `EndE` from `delete_deferred.zqGME`, the `Ok` post also giving `Em` of the slot; (gen 93)
+the post also returns the domain class, the idle word / idle `SC` field, `IrqN` and the IRQ-node slots kept or
+emptied (`IrqK`), carried by the loop. -/
+theorem cdt.finalise_slot_immediate.zqGTMEQ (hP : P0.ArchTotal ar)
+    (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
+    {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
+    (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
+    {a : A} {x I Is : U64}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Em : S → U64 → Prop}
+    (hM : LoopME st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Em M)
+    (hm : M s) :
+    cdt.finalise_slot_immediate st ar s a x ⦃ r =>
+      JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
+        (∀ v, r.1 = .Ok v → ClOK v.cleanup ∧ Em r.2.1 x) ∧ DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧
+        L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧ IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  refine WP.spec_mono (cdt.finalise_slot_immediate.zqGTMPQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI
+    hD hX hI hIs hN hY hM.toP hm) ?_
+  rintro r ⟨h1, y1, m1, v1, d1, j1, js1, N1, q1⟩
+  refine ⟨h1, y1, ?_, fun v hv => ⟨(v1 v hv).1, (v1 v hv).2.2⟩, d1, j1, js1, N1, q1⟩
+  by_cases ok : ∃ v, r.1 = .Ok v
+  · obtain ⟨v, hv⟩ := ok
+    exact (v1 v hv).2.1
+  · exact m1 fun v hv => ok ⟨v, hv⟩
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 65) **`finalise_slot_immediate.zqGT` with a `LoopME` field** (gen 93: `zqGTMEQ` without the loop's facts). -/
@@ -1066,6 +1172,48 @@ theorem cdt.finalise_slot_immediate.zqG (hP : P0.ArchTotal ar)
 /-! ## The exposed deletion -/
 
 set_option maxHeartbeats 4000000 in
+/-- (A64-S1A gen 41) **`delete.zqIGTMEQ` with a pending window** (`LoopMP`; the proof, moved here). -/
+theorem cdt.delete.zqIGTMPQ (hP : P0.ArchTotal ar)
+    (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (hV : VcOK T Scs Z OS Vc Ub) (hDO : D ⊆ OS) (hDC : DCan D)
+    {s0 s : S} (hR : VrOK Ω Sg Scs Z OS Vc Ub (L.ksb s0) Pt)
+    (hK : FinKT st ar (L.ksb s0) Pt Ty K) (hTy : TyK st (L.ksb s0) Pt Ty)
+    (hW : WuApart OS (L.ksb s0)) (hIO : IrqOK OS D (L.ksb s0)) (hap : IrqStApart OS (L.ksb s0))
+    {a : A} {x I Is : U64}
+    (h : JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 s) (hx : x ∈ OS) (hxI : ¬ IslN (L.ksb s0) x)
+    (hD : DomQ st K Vc D Scs T I Is s) (hX : XQ st K Vc D Scs T I Is x s) (hI : L.idleW s = I)
+    (hIs : L.mem s (scA I) = Is) (hN : IrqN st (L.ksb s0) s) (hY : Ty s)
+    {M : S → Prop} {Zr : S → U64 → U64 → U64 → U64 → Prop}
+    {Pn : S → U64 → Prop}
+    (hM : LoopMP st ar OS D (JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0) (XQF st K Vc D Scs T Ty (L.ksb s0)) Zr Pn M)
+    (hm : M s) :
+    cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
+      DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧
+      IrqK st (L.ksb s0) s r.2.1 ⦄ := by
+  unfold cdt.delete
+  simp only [↓reduceIte]
+  refine WP.spec_bind (cdt.finalise_slot_immediate.zqGTMPQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI
+    hD hX hI hIs hN hY hM hm) ?_
+  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1, d1, j1, js1, N1, q1⟩
+  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 d1 j1 js1 N1 q1 ⊢
+  rcases r with v | e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs hP hO hV h1 hx (hv1 v rfl).1 hap)
+      (cdt.empty_slot.vk hP hO hR h1 hx (hv1 v rfl).1 h1.ksb)) (hM.emp s1 a1 x _ h1 (hv1 v rfl).2 hx (hv1 v rfl).1)) ?_
+    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
+    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
+    obtain ⟨h2, k2, c2, i2, sc2⟩ := h2
+    have kc : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s2 = obj.Slot.cap st y s1 := fun y hy e => by
+      rw [DPF.slot_cap_dec, DPF.slot_cap_dec, (k2 y hy e).1, (k2 y hy e).2]
+    refine (WP.spec_ok _).2 ⟨h2, hTy _ _ y1 v2, m2, DomQ.upd d1 fun z hz => ?_, i2.trans j1,
+      (sc2 I (j1 ▸ h1.idleT)).trans js1, N1.ck hIO hxI kc, q1.trans (IrqK.ck hIO hxI kc)⟩
+    by_cases e : z = x
+    · right; subst e; intro c' hc'; rw [c2] at hc'; rw [← okinj hc']; exact zq_null
+    · left; exact kc z (hDO hz) e
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+    exact (WP.spec_ok _).2 ⟨h1, y1, m1 (fun _ h => by cases h), d1, j1, js1, N1, q1⟩
+
 /-- (gen 65) **`cdt.delete.zqIGT` with a `LoopME` field** (gen 50's proof moved here; `emp` given `Em`); (gen 93) the
 post also returns the domain class, the idle word / idle `SC` field, `IrqN` and `IrqK` for the next deletion
 (`zqGTMEQ`; `empty_slot` keeps the other `OS` slots' caps, the idle word and the `SC` fields). -/
@@ -1085,30 +1233,7 @@ theorem cdt.delete.zqIGTMEQ (hP : P0.ArchTotal ar)
     cdt.delete st ar s a x true ⦃ r => JV st T Cs Ω H Sg Rp Scs Nt Z Ac OS Vc Ub s0 r.2.1 ∧ Ty r.2.1 ∧ M r.2.1 ∧
       DomQ st K Vc D Scs T I Is r.2.1 ∧ L.idleW r.2.1 = I ∧ L.mem r.2.1 (scA I) = Is ∧ IrqN st (L.ksb s0) r.2.1 ∧
       IrqK st (L.ksb s0) s r.2.1 ⦄ := by
-  unfold cdt.delete
-  simp only [↓reduceIte]
-  refine WP.spec_bind (cdt.finalise_slot_immediate.zqGTMEQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI
-    hD hX hI hIs hN hY hM hm) ?_
-  rintro ⟨r, s1, a1⟩ ⟨h1, y1, m1, hv1, d1, j1, js1, N1, q1⟩
-  try simp only [uncurry_apply_pair] at h1 y1 m1 hv1 d1 j1 js1 N1 q1 ⊢
-  rcases r with v | e
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.zs hP hO hV h1 hx (hv1 v rfl).1 hap)
-      (cdt.empty_slot.vk hP hO hR h1 hx (hv1 v rfl).1 h1.ksb)) (hM.emp s1 a1 x _ h1 m1 hx (hv1 v rfl).1 (hv1 v rfl).2)) ?_
-    rintro ⟨s2, a2⟩ ⟨⟨h2, v2⟩, m2⟩
-    try simp only [uncurry_apply_pair] at h2 v2 m2 ⊢
-    obtain ⟨h2, k2, c2, i2, sc2⟩ := h2
-    have kc : ∀ y ∈ OS, y ≠ x → obj.Slot.cap st y s2 = obj.Slot.cap st y s1 := fun y hy e => by
-      rw [DPF.slot_cap_dec, DPF.slot_cap_dec, (k2 y hy e).1, (k2 y hy e).2]
-    refine (WP.spec_ok _).2 ⟨h2, hTy _ _ y1 v2, m2, DomQ.upd d1 fun z hz => ?_, i2.trans j1,
-      (sc2 I (j1 ▸ h1.idleT)).trans js1, N1.ck hIO hxI kc, q1.trans (IrqK.ck hIO hxI kc)⟩
-    by_cases e : z = x
-    · right; subst e; intro c' hc'; rw [c2] at hc'; rw [← okinj hc']; exact zq_null
-    · left; exact kc z (hDO hz) e
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨h1, y1, m1, d1, j1, js1, N1, q1⟩
+  exact cdt.delete.zqIGTMPQ (a := a) hP hO hA hV hDO hDC hR hK hTy hW hIO hap h hx hxI hD hX hI hIs hN hY hM.toP hm
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 65) **`cdt.delete.zqIGT` with a `LoopME` field** (gen 93: `zqIGTMEQ` without the next deletion's facts). -/

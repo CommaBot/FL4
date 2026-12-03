@@ -26,6 +26,9 @@ one). No deletion, no SC change.
   posting MdbDfM's `DmPost`; **`syscall.decode_invocation.prio_armQIKAt`** (MdbArmDm's `ArmQIAt.ofDMK`) and its
   `ArmQI` form **`prio_armQIK`**.
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `prio_armQIKAt` also posts `ArmVsK` (last conjunct, from
+`ArmQIAt.ofDMK`).
+
 Named premises: none. Hypotheses read (ruled gen 148, discharged at the entry layer from QueueDecTcb's **[P]**
 `TcbPlace`): **`hmcp`** (every TCB's `MCP` below 256 at the decode state, `TcbPlace.mcp`) and **`hcs`** (the current
 thread's `SC` word nonzero, `TcbPlace.curSc`). Also read, as MdbArmDm's tops: `hks : HeapKsOff H (L.ksb s)`,
@@ -438,13 +441,13 @@ theorem syscall.decode_invocation.prio_armQIKAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetPriority) (len : U64) (blk call don fp : Bool)
     (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeep st s s' ∧ OSKeep st OS s s' ∧ ArmVsK st H OS Vc s s' ⦄ := by
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   split
   · refine (WP.spec_ok _).mpr ?_
-    exact (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s from
-      ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s⟩)
+    exact (show ArmQIAt st H Cs OS Vc ia ie s s ∧ TabKeep st s s ∧ OSKeep st OS s s ∧ ArmVsK st H OS Vc s s from
+      ⟨ArmQIAt.refl B Y D.bxi.blk, TabKeep.refl s, OSKeep.rfl' s, ArmVsK.refl s⟩)
   · exact WP.spec_mono (tcb.decode.prioDM hA D P B Y hSA hcap hmcp hcs hl) fun r d => by
       obtain ⟨_, s', a'⟩ := r
       exact ArmQIAt.ofDMK D P B hvr hks hSA d.w d.sys d.blk
@@ -464,6 +467,8 @@ theorem syscall.decode_invocation.prio_armQIK (hA : P0.ArchTotal ar) {s : S}
   exact WP.spec_mono (syscall.decode_invocation.prio_armQIKAt hA D P B Y hvr hks hSA hcap hmcp hcs a hl len blk call
     don fp buf) fun r h => by
     first
+    | exact ⟨h.1.toQI, h.2.1, h.2.2.1⟩
+    | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2.1, h.2.2.1⟩)
     | exact ⟨h.1.toQI, h.2⟩
     | (obtain ⟨_, _, _⟩ := r; exact ⟨h.1.toQI, h.2⟩)
 

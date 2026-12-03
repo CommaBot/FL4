@@ -105,7 +105,7 @@ theorem syscall.decode_invocation.armKQAt (hA : P0.ArchTotal ar) {s : S} {cap : 
       (syscall.decode_invocation.scConsumed_armQIKAt hA D P B Y hvr hks hSA hcap a hl len blk call don fp buf)
       fun _ h => ⟨h.1, h.2.1.toDel⟩
   · exact WP.spec_mono (syscall.decode_invocation.cnode_armQIKAt D P B Y hvr a len blk call don fp buf hl hf hcap)
-      fun _ h => ⟨h.1, h.2.toDel⟩
+      fun _ h => ⟨h.1, h.2.1.toDel⟩
   · exact WP.spec_mono (syscall.decode_invocation.rej_eq hr a lbl len blk call don fp buf)
       fun ⟨_, s', _⟩ e => by
         subst e
@@ -131,7 +131,7 @@ theorem syscall.decode_invocation.armKQ (hA : P0.ArchTotal ar) {s : S} {cap : ca
 moved here, `syscall.decode_invocation.armQZ` its projection). -/
 theorem syscall.decode_invocation.armQZAt (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
@@ -150,7 +150,7 @@ theorem syscall.decode_invocation.armQZAt (hA : P0.ArchTotal ar) {s : S} {cap : 
 `del_armQI` on the deletion-family arms, `armKQ` on the others. -/
 theorem syscall.decode_invocation.armQZ (hA : P0.ArchTotal ar) {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)

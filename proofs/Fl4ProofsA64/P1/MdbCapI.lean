@@ -313,7 +313,7 @@ theorem FrP.zombie (H : Heap) (p t n : U64) : FrP H (.Zombie p t n) := fun _ _ _
 
 theorem FrP.fe {H : Heap} {d c : capability.Cap} (e : FE d c) (h : FrP H c) : FrP H d := by
   intro ptr size rights x1 x2 x3 x4 hc'
-  obtain ⟨r, y1, y2, y3, y4, e0⟩ := e.1 ptr size rights x1 x2 x3 x4 hc'
+  obtain ⟨r, y1, y2, y3, y4, e0⟩ := e.1 ptr size rights false x1 x2 x3 x4 hc'
   exact h ptr size r y1 y2 y3 y4 e0
 
 end ST

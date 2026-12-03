@@ -12,6 +12,9 @@ invoked VCPU) closed through MdbRunF's `RunW` (`dfbv_runW`), MdbLiveX's `SysL.df
 * Not here: SetTCB (writes the target thread's bound-VCPU word, offset 3664, outside MdbRunF's `RunW`), ReadState /
   WriteState (owed, gen 155).
 
+(A64-S1A gen 40, Architect ruling for gen 40, R3) `ArmQIAt.ofDFBv`, `ackVppi_armQIAt` and `vcWr_armQIAt` also post
+`ArmVsK` (last conjunct; MdbRunQ's `ofRunW0`).
+
 Named premises: none. Case facts: none new (`DelIn`, `HeapKsOff`; `vc ∈ Vc` by `DelIn.vcc` at the invoked slot).
 -/
 import Fl4ProofsA64.P1.MdbRunQ
@@ -30,12 +33,12 @@ namespace W7
 namespace R
 namespace ST
 
-variable {OS Vc Ub Pt : Set U64} {ia ie : Nat}
+variable {OS Vc Ub Pt : Set U64} {ia ie : Nat} {sd : S}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 /-- **A `DFB c ∅ (VcW Vc)` word is a `RunW` word.** -/
 theorem dfbv_runW {s0 : S} {b : U64}
-    (h : DfW st H.tcbs Cs H.frame H.scBits ∅ s0 b ∨ VcW Vc b) : RunW st H Cs Vc OS s0 b := by
+    (h : DfW st H.tcbs Cs H.frame H.scBits ∅ s0 b ∨ VcW Vc b) : RunW st H Cs Vc OS sd s0 b := by
   rcases h with ((⟨y, hy, K, h1, h2, h3, h4, e⟩ | hn | hs | ⟨c, hc, -⟩ | ⟨e, he, -⟩) | ⟨o, ho, -⟩) | hv
   · exact Or.inl (Or.inl (Or.inl (Or.inl ⟨y, hy, K, h1, h2, h3, h4, e⟩)))
   · exact Or.inl (Or.inl (Or.inl (Or.inr (Or.inl hn))))
@@ -52,11 +55,11 @@ theorem ArmQIAt.ofDFBv {s s' : S} {cap : capability.Cap} {slot : U64} {extra : A
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (d : DFB st H Cs (L.curW s) ∅ (VcW Vc) s s')
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s') :
-    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' := by
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' := by
   have hS := SysL.dfB P D.bxi D.run (fun _ h => absurd h (Set.notMem_empty _)) (fun b hb => (I.vty.w hb).2)
     (fun x hx b h1 h2 hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) B Y d
   have A' := ArmQIAt.ofRunW0 I B hks P.core0 D.bxi.blk (d.w.mono fun b hb => dfbv_runW hb) hS hb
-  exact ⟨A'.1, A'.2.toDel⟩
+  exact ⟨A'.1, A'.2.1.toDel, A'.2.2⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **AckVPPI is a VCPU-word `DFB` step keeping `BlkOK`** (module docstring). -/
@@ -280,8 +283,8 @@ local macro "lbl_neV" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.ARMVCPUWriteReg, fl4_abi.label.ARMVCPUAckVPPI, fl4_abi.label.ARMVCPUReadState,
     fl4_abi.label.ARMVCPUWriteState, fl4_abi.label.ARMVCPURun]))
 
-/-- **The `Vcpu` arm of `decode_invocation` at AckVPPI to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem syscall.decode_invocation.ackVppi_armQIAt (hA : P0.ArchTotal ar) {s : S}
+/-- **`ackVppi_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.ackVppi_armSAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {vc : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -289,7 +292,7 @@ theorem syscall.decode_invocation.ackVppi_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUAckVPPI)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ⦄ := by
   have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
@@ -302,10 +305,25 @@ theorem syscall.decode_invocation.ackVppi_armQIAt (hA : P0.ArchTotal ar) {s : S}
     fun r d => by
       obtain ⟨_, s', a'⟩ := r
       obtain ⟨Ac', hb'⟩ := d.2
-      exact ArmQIAt.ofDFBv I D P B Y hks d.1 hb'
+      have arm := ArmQIAt.ofDFBv I D P B Y hks d.1 hb'
+      exact ⟨arm.1, arm.2.1, arm.2.2, DFB.osk P.os D.bxi.blk
+        (fun x hx b h1 h2 hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) d.1⟩
 
-/-- **The `Vcpu` arm at WriteReg / InjectIRQ to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
-theorem syscall.decode_invocation.vcWr_armQIAt (hA : P0.ArchTotal ar) {s : S}
+/-- **The `Vcpu` arm of `decode_invocation` at AckVPPI to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem syscall.decode_invocation.ackVppi_armQIAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {vc : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUAckVPPI)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.ackVppi_armSAt hA I D P B Y hks hcap a hl len blk call don fp buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
+
+/-- **`vcWr_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.vcWr_armSAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {vc : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -313,16 +331,18 @@ theorem syscall.decode_invocation.vcWr_armQIAt (hA : P0.ArchTotal ar) {s : S}
     (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUWriteReg ∨ lbl = fl4_abi.label.ARMVCPUInjectIRQ)
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
-      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ⦄ := by
   have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
   have hw : VcWords H.omega H.frame vc := (I.vty.obj vc hvc).1
   have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => (I.vty.w hb).2
   have cl : ∀ (r : (core.result.Result Unit error.Exc) × S × A),
       (DFB st H Cs (L.curW s) ∅ (VcW Vc) s r.2.1 ∧
         ∃ Ac', BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' r.2.1) →
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 := fun r d => by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧
+        OSKeep st OS s r.2.1 := fun r d => by
     obtain ⟨Ac', hb'⟩ := d.2
-    exact ArmQIAt.ofDFBv I D P B Y hks d.1 hb'
+    have arm := ArmQIAt.ofDFBv I D P B Y hks d.1 hb'
+    exact ⟨arm.1, arm.2.1, arm.2.2, DFB.osk P.os D.bxi.blk (fun x hx b h1 h2 hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) d.1⟩
   unfold syscall.decode_invocation
   step with sched.cur_thread.spec as ⟨ct, _⟩
   unfold vcpu.decode
@@ -340,6 +360,19 @@ theorem syscall.decode_invocation.vcWr_armQIAt (hA : P0.ArchTotal ar) {s : S}
     exact WP.spec_mono (vcpu.decode_inject_irq.vq hA D hw hvc hWv a len buf) fun r d => by
       obtain ⟨_, s', a'⟩ := r
       exact cl _ d
+
+/-- **The `Vcpu` arm at WriteReg / InjectIRQ to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
+theorem syscall.decode_invocation.vcWr_armQIAt (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {vc : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.ARMVCPUWriteReg ∨ lbl = fl4_abi.label.ARMVCPUInjectIRQ)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Vcpu vc) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ⦄ :=
+  WP.spec_mono (syscall.decode_invocation.vcWr_armSAt hA I D P B Y hks hcap a hl len blk call don fp buf)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 end ST
 end R

@@ -262,7 +262,7 @@ theorem tcb.decode.readFpu_s1aCol (hA : P0.ArchTotal ar)
     (hl : lbl = fl4_abi.label.TCBReadFPU) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
       S1aArmCol st H Cs OS Vc Ub s → S1aArmCol st H Cs OS Vc Ub r.2.1 ⦄ :=
-  S1aArmCol.liftDFB D P B hvr hks (fun _ h => h) (tcb.decode.readFpuLK hA D P B Y hl)
+  S1aArmCol.liftDFB D P B hvr hks (fun _ h => h.1) (tcb.decode.readFpuLK hA D P B Y hl)
 
 /-- TCB UnbindNotification (MdbDfM's `unbindNLK`, the DM wrapper). -/
 theorem tcb.decode.unbindN_s1aCol (hA : P0.ArchTotal ar)

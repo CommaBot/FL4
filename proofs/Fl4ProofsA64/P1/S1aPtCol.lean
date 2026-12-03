@@ -2,8 +2,8 @@
 P1 (aarch64, A64-S1A gen 20): **the page-table column `S1aPtCol` and the producer of a64's new `ArmDecHyps`
 fields** (Architect ruling 16:13Z, items 2 and 3, after the merge of a64 gens 157–160).
 
-* **`PtHG H Pt`** (the generalised `PtH`): every table of `Pt` lies inside one `other` heap object,
-  `∃ q z, H q = some (.other z) ∧ q ≤ p ∧ p + 4096 ≤ q + 2 ^ z`. **`PtHG.ofVcH`** (S1aVcH's `VcH H Pt`, the gen-19
+* **`PtHG H Pt`** (the generalised `PtH`): every table of `Pt` is 4 KiB aligned (gen 34) and lies inside one `other`
+  heap object, `p % 4096 = 0 ∧ ∃ q z, H q = some (.other z) ∧ q ≤ p ∧ p + 4096 ≤ q + 2 ^ z`. **`PtHG.ofVcH`** (S1aVcH's `VcH H Pt`, the gen-19
   `PtH`, is the case `q = p`, `z = 12`), **`PtHG.mono`**, **`PtHG.fit`** (no table wraps, from `HeapOK.fits`).
 * **`HiCap511 st OS s`**: every `HighVSpace p …` cap of an `OS` slot has a table descriptor at its root's entry 511
   (`mem (p + 4088) & 3 = 3`; `init_high_vspace` writes it; handoff gen 19, item 3: what ASIDPool Assign's tag-2 entry
@@ -38,12 +38,15 @@ plus the Stage-2 granule typing `S2DecTy` at the IPA width `n`); `S1aDecHyps.of`
 [P] record `hPl : ArchPlat ar` (QueueS2Ty) with `n := hPl.ipa`. S1aS2Dec's `S2DecTy.ofS2Ty` gives the Stage-2 part
 from QueueS2Ty's `S2Ty` + `S2OK` under two further facts (stop-first, not wired).
 
+Gen 39: `s1aStepPt` takes `Hv : HvPt st Pt OS s` after `hdf` (passed to `s1aStepH`).
+
 Named premises: none new (`mcp`, `cs`, `fh` are QueueDecTcb's [P] `TcbPlace.mcp` / `TcbPlace.curSc` / `SspHyps.fh`,
 a64's ruled `ArmDecHyps` fields). Case facts: none new (`HeapKsOff`, S1aPlace).
 -/
 import Fl4ProofsA64.P1.S1aStepH
 import Fl4ProofsA64.P1.S1aPtCap
 import Fl4ProofsA64.P1.S1aVsDec
+import Fl4ProofsA64.P1.S1aR2Frame
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
@@ -70,7 +73,7 @@ theorem HeapKsOff.ptAsWG (hK : HeapKsOff H kb) (hP : PtHG H Pt) (hkw : kb.val + 
   have e1 := wadd_val (x := p) (y := o) (by omega)
   have e2 := wadd_val (x := kb) (y := o') (by omega)
   have e3 := congrArg UScalar.val e
-  obtain ⟨q, z, hq, g1, g2⟩ := hP p hp
+  obtain ⟨-, q, z, hq, g1, g2⟩ := hP p hp
   have hk := hK.2 q z hq
   generalize (2 : Nat) ^ z = Z at hk g2
   rcases hk with hk | hk | ⟨hk1, hk2⟩ | ⟨hk1, hk2⟩ <;> omega
@@ -128,14 +131,16 @@ theorem S1aDecHyps.of {n : U64} {s : S} {cap : capability.Cap} {extra : Aeneas.S
       Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
       S2DecTy st Pp Te Re n s)
     (C : S1aPtCol st H OS Pt s) (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok cap) : S1aDecHyps st H Pt n s cap where
+    (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok cap) (hdf : DevFrAl st OS s) :
+    S1aDecHyps st H Pt n s cap where
   mcp := mcp
   cs := cs
   fh := fh
   vs := let ⟨Pp, Tb, Lv, Te, Re, h1, h2, h3, ty, hN, hH, h2t⟩ := hvs
     ⟨Pp, Tb, Lv, Te, Re, h1, h2, h3, VsDecTy.ofS1a ty hN hH, h2t⟩
-  ptCap := C.ptCapB P.heap P.src hcap
+  ptCap := fun p m a v e => let h := C.ptCapB P.heap P.src hcap p m a v e; ⟨h.1, h.2, (C.ph p h.1).1⟩
   ptKs := C.ptKs P.heap hks B.ly.ksw
+  frAl := fun _ _ _ _ _ _ _ h => (hdf.invoked P.src hcap).aligned4K h
 
 end dec
 
@@ -149,7 +154,7 @@ variable {Vq Vc Ub : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A} {
 theorem syscall.decode_invocation.armQH_s1aPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Ub' : Set U64}
     (I : DelIn st ar H Cs OS Vq Ub' Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s)) (a : A)
@@ -162,22 +167,24 @@ theorem syscall.decode_invocation.armQH_s1aPt (hA : P0.ArchTotal ar) (hM : MaxSp
     (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
       Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
       S2DecTy st Pp Te Re hPl.ipa s)
-    (C : S1aPtCol st H OS Pt s) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    (C : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (len : U64)
+    (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       S1aZ2 st H Cs OS Vq Vc Ub ia ie (DecArmKK3 cap lbl) s s' ∧
         (HiCap511 st OS s' → S1aPtCol st H OS Pt s') ⦄ :=
   WP.spec_mono (syscall.decode_invocation.armQH_s1a (Vc := Vc) (Ub := Ub) hA hM hPl I hKZ hPI D P B Y hcap hks a hc hIq
-    hSC (S1aDecHyps.of mcp cs fh hvs C P B hks hcap) len blk call don fp buf)
+    hSC (S1aDecHyps.of mcp cs fh hvs C P B hks hcap hdf) len blk call don fp buf)
     fun _ d => ⟨d, S1aPtCol.ofArmQIAt d.1 C⟩
 
 variable {Uq : Set U64}
 
-/-- (gen 21) **`s1aStepH` with its decode-hypothesis record built from the column** (`S1aDecHyps.of`; the column's
-`PtCap ∧ PtHG` is `s1aStepH`'s `Cp`, and the post `S1aStep` carries it to the end). -/
-theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
+/-- Build the common step's decode inputs from the active R2 witness and the placement column. -/
+theorem syscall.decode_invocation.s1aStepPt {Pp Tb Hr Te Kt : Set U64} {Lv Re bits : U64 → Nat}
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar) {s : S}
     {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
-    (hKZ : FinKZ st ar (L.ksb s) Ty K) (hPI : PoolIdx st OS s)
+    (W : HiDelTy st Pt OS Pp Tb Hr Te Lv Re bits hPl.ipa s)
+    (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hcap : obj.Slot.cap st slot s = ok cap) (hks : HeapKsOff H (L.ksb s))
@@ -189,14 +196,20 @@ theorem syscall.decode_invocation.s1aStepPt (hA : P0.ArchTotal ar) (hM : MaxSpi 
     (hSC : ∀ x ∈ extra.val, x ≠ 0#u64 → SlotCov st OS s x)
     (mcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (cs : L.mem s (scA (L.curW s)) ≠ 0#u64)
     (fh : ∀ t, cap = .Thread t → NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
-    (hvs : ∃ (Pp Tb : Set U64) (Lv : U64 → Nat) (Te : Set U64) (Re : U64 → Nat), Pp ⊆ Pt ∧ Tb ⊆ Pt ∧
-      Te ⊆ Pt ∧ VsTy st (L.ksb s) Pp Tb Lv s ∧ NoTag3 st Pp s ∧ HighRoot511 st Pp s ∧
-      S2DecTy st Pp Te Re hPl.ipa s)
-    (Cq : S1aPtCol st H OS Pt s) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    (R2 : S1aR2Core st H OS Pp Tb Hr Te Kt Lv Re bits hPl.ipa s)
+    (Cq : S1aPtCol st H OS Pt s) (hdf : DevFrAl st OS s) (Hv : HvPt st Pt OS s)
+    (Ep : EptPlaced st H OS Pt s) (objects : PtObjects st H OS s)
+    (highObjects : HvObjects st H OS s) (len : U64)
+    (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
-      S1aStep st Cs Ub ia ie s' ⦄ :=
-  syscall.decode_invocation.s1aStepH hA hM hPl I hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩ a hc hIq
-    hSC (S1aDecHyps.of mcp cs fh hvs Cq P B hks hcap) len blk call don fp buf
+      S1aStep st Cs Ub ia ie s' ⦄ := by
+  obtain ⟨pools, tables, level, _, stage2, depth, width, hp, ht, he, ty, no3, hi, ty2, place2, heap2⟩ :=
+    R2.hvs W.pools W.tables W.granules W.stage2
+  have dec := S1aDecHyps.of mcp cs fh
+    ⟨pools, tables, level, Gran stage2 width, s2gRe stage2 depth, hp, ht, he, ty, no3, hi,
+      S2DecTy.ofTeH P.heap ty2 place2 heap2⟩ Cq P B hks hcap hdf
+  exact syscall.decode_invocation.s1aStepH hA hM hPl I W hKZ hPI D P B Y hcap hks hfm hPN C Kc hal ⟨Cq.cap, Cq.ph⟩
+    hdf Hv Cq.hi Ep objects highObjects a hc hIq hSC dec len blk call don fp buf
 
 end top
 

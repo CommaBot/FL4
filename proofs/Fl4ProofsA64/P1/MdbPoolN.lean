@@ -15,6 +15,8 @@ item A, option (b); crates/fl4-core/src/arch/aarch64/vspace.rs 1194–1228).
 * **`PoolPost`** (record): what MdbPoolA's `vspace.makePool.finW` exposes about the post state (the pool heap's
   `HeapOK`, the kept state-block base, the table words, the new cap, the kept caps) and **`PoolPost.poolOff`** /
   **`PoolPost.poolNamed`**: `PoolOff` and `PoolNamed` at the post state over `PoolH (H.drop R) p sb` and `OffR`.
+  (A64-S1A gen 38, Architect ruling item 1) `PoolPost` gains MakePool's memory footprint: **`zr`** (the region is
+  zero) and **`vs`** (every placed `VsR` word kept, in the region, or the new table word).
 
 Finding (gen 131): `PoolOff` after MakePool does **not** need `PoolNamed`. An old entry's pool word `b` (an `Ω \ Sg`
 word at the decode) either lies off the region (then its object is not dropped: `RegionIn`) or inside it (then it is
@@ -162,6 +164,12 @@ structure PoolPost (st : machine.Store S) [L : LawfulStore st] (H : Heap) (OS : 
   vR : v ∈ OffR p.val (p.val + 2 ^ sb.val) OS
   kept : ∀ y ∈ OS, y ≠ x → y ≠ v → capA st s0 y ≠ .Null →
     y ∈ OffR p.val (p.val + 2 ^ sb.val) OS ∧ capA st s y = capA st s0 y
+  /-- (A64-S1A gen 38, ruling item 1) **The pool's region is zero** (`clear_free`; the later writes miss it). -/
+  zr : ∀ b, Aligned b → p.val ≤ b.val → b.val < p.val + 2 ^ sb.val → L.mem s b = 0#u64
+  /-- (A64-S1A gen 38, ruling item 1) **MakePool's memory footprint on the placed `VsR` words**: at every placement
+  of the decode's state, a `VsR` word is kept, lies in the cleared region (`zr`) or is the new table word (`tabI`). -/
+  vs : ∀ Vc Ub Pt, VrOK H.omega H.frame H.scs H.scBits OS Vc Ub (L.ksb s0) Pt → ∀ b, VsR (L.ksb s0) Pt b →
+    L.mem s b = L.mem s0 b ∨ (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val) ∨ b = wa (L.ksb s0) (AtOff i)
 
 variable {ia ie : Nat}
 
