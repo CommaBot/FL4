@@ -1691,4 +1691,5 @@ import Fl4ProofsA64.P3.DelPoolRecA
 import Fl4ProofsA64.P3.DelRdXA
 import Fl4ProofsA64.P3.DelRestoreA
 import Fl4ProofsA64.P3.DelSlotWA
+import Fl4ProofsA64.P3.DelCapKeepA
 import Fl4ProofsA64.P3.FinHookPoolA
