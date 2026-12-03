@@ -237,18 +237,14 @@ theorem UtFiA.ut {u : U64} (hu : u ∈ OS) {q c fi : U64} {e : Bool} (h : capA s
   · rw [F.keep u hu ex] at h
     exact ⟨fi, h, fun _ => rfl, fun e => absurd e ex⟩
 
-theorem utFi_deadA (hx : x ∈ OS) {q : U64} : DeadA st OS s' q ↔ DeadA st OS s q := by
-  have k : ∀ u ∈ OS, physA (capA st s' u) = physA (capA st s u) ∧
-      (physA (capA st s u) = true → ptrA (capA st s' u) = ptrA (capA st s u)) := by
-    intro u hu
-    by_cases ex : u = x
-    · subst ex; rw [F.new, F.old]; exact ⟨rfl, fun _ => rfl⟩
-    · rw [F.keep u hu ex]; exact ⟨rfl, fun _ => rfl⟩
+theorem utFi_deadA (hx : x ∈ OS) {k : DKindA} {q : U64} : DeadA st OS k s' q ↔ DeadA st OS k s q := by
   refine ⟨fun h u hu hp => ?_, fun h u hu hp => ?_⟩
-  · have := h u hu ((k u hu).1.trans hp)
-    rwa [(k u hu).2 hp] at this
-  · rw [(k u hu).1] at hp
-    rw [(k u hu).2 hp]; exact h u hu hp
+  · by_cases ex : u = x
+    · rw [ex, F.old] at hp; exact not_namesD_untypedA _ _ _ _ _ _ hp
+    · exact h u hu (by rw [F.keep u hu ex]; exact hp)
+  · by_cases ex : u = x
+    · rw [ex, F.new] at hp; exact not_namesD_untypedA _ _ _ _ _ _ hp
+    · rw [F.keep u hu ex] at hp; exact h u hu hp
 
 theorem utFi_utBlkA (_ : x ∈ OS) (h : UtBlk39A st OS s) : UtBlk39A st OS s' := fun u hu q c fi e hc => by
   obtain ⟨fi0, h0, -, -⟩ := F.ut hu hc

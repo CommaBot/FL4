@@ -184,28 +184,22 @@ untyped itself (whose base is unchanged). So an object dead after was dead befor
 theorem utRt_deadMonoA {OS OS' : Set U64} {s s' : S} {x p b i i' : U64} {d : Bool}
     (hcx : capA st s x = .Untyped p b i d) (hcx' : capA st s' x = .Untyped p b i' d)
     (hx : x ∈ OS')
-    (hk : ∀ u ∈ OS, u ≠ x → capA st s u ≠ .Null → u ∈ OS' ∧ capA st s' u = capA st s u) {q : U64}
-    (h : DeadA st OS' s' q) : DeadA st OS s q := by
+    (hk : ∀ u ∈ OS, u ≠ x → capA st s u ≠ .Null → u ∈ OS' ∧ capA st s' u = capA st s u) {k : DKindA} {q : U64}
+    (h : DeadA st OS' k s' q) : DeadA st OS k s q := by
   intro u hu hp
   by_cases e : u = x
-  · subst e
-    have := h u hx (by rw [hcx']; rw [hcx] at hp; exact hp)
-    rw [hcx'] at this; rw [hcx]; exact this
+  · rw [e, hcx] at hp; exact not_namesD_untypedA _ _ _ _ _ _ hp
   · have hnn : capA st s u ≠ .Null := fun hn => by
-      rw [hn] at hp
-      have e0 := physA_eq .Null
-      simp only [objects.cap_is_physical] at e0
-      rw [← okinj e0] at hp; cases hp
+      rw [hn] at hp; exact not_namesD_nullA _ _ hp
     obtain ⟨hu', ec⟩ := hk u hu e hnn
-    have := h u hu' (ec ▸ hp)
-    rwa [ec] at this
+    exact h u hu' (ec ▸ hp)
 
 theorem utRt_tvcpuA {T T' OS OS' : Set U64} {s s' : S}
-    (h : ∀ t ∈ T, DeadA st OS s t → L.mem s (wa t 3664#u64) = 0#u64)
-    (mono : ∀ t ∈ T, DeadA st OS' s' t → DeadA st OS s t)
+    (h : ∀ t ∈ T, DeadA st OS .tcb s t → L.mem s (wa t 3664#u64) = 0#u64)
+    (mono : ∀ t ∈ T, DeadA st OS' .tcb s' t → DeadA st OS .tcb s t)
     (hsplit : ∀ t ∈ T', (t ∈ T ∧ L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)) ∨
       L.mem s' (wa t 3664#u64) = 0#u64) :
-    ∀ t ∈ T', DeadA st OS' s' t → L.mem s' (wa t 3664#u64) = 0#u64 := fun t ht hd => by
+    ∀ t ∈ T', DeadA st OS' .tcb s' t → L.mem s' (wa t 3664#u64) = 0#u64 := fun t ht hd => by
   rcases hsplit t ht with ⟨old, e⟩ | z
   · rw [e]; exact h t old (mono t old hd)
   · exact z

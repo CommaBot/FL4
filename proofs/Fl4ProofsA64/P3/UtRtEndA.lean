@@ -82,7 +82,8 @@ theorem utEnd_dstNullA (hnn : capA st s0 slot ≠ .Null) {j : Nat} (hj : j < win
 
 /-- A thread dead after the creation was dead at its start. -/
 theorem utEnd_deadMonoA (hnn : capA st s0 slot ≠ .Null) {fi1 : U64}
-    (hcx1 : capA st s1 slot = .Untyped p sb fi1 dev) {q : U64} (h : DeadA st OS1 s' q) : DeadA st OS1 s1 q := by
+    (hcx1 : capA st s1 slot = .Untyped p sb fi1 dev) {k : DKindA} {q : U64} (h : DeadA st OS1 k s' q) :
+    DeadA st OS1 k s1 q := by
   obtain ⟨nfi, e⟩ := U.E.src
   refine utRt_deadMonoA hcx1 e U.src (fun u hu ne hnull => ⟨hu, U.E.keep u hu ne fun j hj ej => ?_⟩) h
   exact hnull (ej ▸ (utEnd_dstNullA U hnn hj).2)

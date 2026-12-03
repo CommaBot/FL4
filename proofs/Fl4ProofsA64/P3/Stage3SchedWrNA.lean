@@ -383,7 +383,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have free : ∀ dev x, UtFreeA st OS s' dev x → UtFreeA st OS s dev x := by
     rintro dev x ⟨u, hu, q, b, fi, d, hcap, h⟩
     exact ⟨u, hu, q, b, fi, d, (capE u hu).symm.trans hcap, h⟩
-  have dead : ∀ p, DeadA st OS s' p → DeadA st OS s p := fun p h u hu hp => by
+  have dead : ∀ k p, DeadA st OS k s' p → DeadA st OS k s p := fun k p h u hu hp => by
     have := h u hu
     rw [capE u hu] at this
     exact this hp
@@ -469,13 +469,13 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
       deadExt :=
-        { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv (dead v hd) x
+        { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv (dead _ v hd) x
             (HS.back hx (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
-          reply := fun r hr hd => J.deadExt.reply r hr (dead r hd)
-          asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead p hd)
+          reply := fun r hr hd => J.deadExt.reply r hr (dead _ r hd)
+          asid := fun i p h hd => J.deadExt.asid i p (by rw [HS.asid] at h; exact h) (dead _ p hd)
           tvcpu := fun t ht hd => by
             rw [tcbl t ht 3664#u64 (Or.inl rfl)]
-            exact J.deadExt.tvcpu t ht (dead t hd) }
+            exact J.deadExt.tvcpu t ht (dead _ t hd) }
       specFree :=
         { heap := fun p h => nsc (J.specFree.heap p (free _ _ h))
           cdt := fun x y h p hf => J.specFree.cdt x y (by rw [HS.cdt] at h; exact h) p (free _ _ hf)

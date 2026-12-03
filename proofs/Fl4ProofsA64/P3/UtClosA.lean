@@ -418,13 +418,11 @@ theorem utClos_noCapA {OS : Set U64} {th : TypedHeapA} {p : U64} {sb : Nat} (hsb
 
 /-- **`DeadA` is not changed by removing the region's (null) slots.** -/
 theorem utClos_deadA {OS : Set U64} (hgone : ∀ x ∈ OS, specPtr x ∈ D → capA st s x = .Null) :
-    ∀ p, specPtr p ∉ D → DeadA st (dropSetA D OS) s p → DeadA st OS s p := by
-  intro p _ h u hu hph
-  refine h u ⟨hu, fun hd => ?_⟩ hph
-  rw [hgone u hu hd] at hph
-  have e : physA capability.Cap.Null = false := okinj ((physA_eq _).symm.trans rfl)
-  rw [e] at hph
-  cases hph
+    ∀ k p, specPtr p ∉ D → DeadA st (dropSetA D OS) k s p → DeadA st OS k s p := by
+  intro k p _ h u hu hn
+  refine h u ⟨hu, fun hd => ?_⟩ hn
+  rw [hgone u hu hd] at hn
+  exact absurd hn (not_namesD_nullA k p)
 
 /-- **No CDT edge or MDB link touches a slot of a removed object** (`utDrop_cdtRelA`'s `hcdt` / `hpar`): both ends
 of a link are non-null, and the region's slots are null (`hgone`). `hslot`: a removed object's slots lie in the

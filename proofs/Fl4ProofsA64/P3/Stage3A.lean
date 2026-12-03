@@ -57,9 +57,38 @@ variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
 def UtFreeA (OS : Set U64) (s : S) (dev : Bool → Prop) (a : Nat) : Prop :=
   ∃ u ∈ OS, ∃ q b fi d, capA st s u = .Untyped q b fi d ∧ dev d ∧ q.val + fi.val ≤ a ∧ a < q.val + 2 ^ b.val
 
-/-- No `OS` cap names the object at `p`. -/
-def DeadA (OS : Set U64) (s : S) (p : U64) : Prop :=
-  ∀ u ∈ OS, physA (capA st s u) = true → ptrA (capA st s u) ≠ p
+/-- The kind of object a `DeadExtA` clause speaks of. -/
+inductive DKindA
+  | vcpu
+  | reply
+  | pool
+  | tcb
+
+/-- **The typed namers** (Architect ruling 2026-12-03, contract §35): the caps that name the object at `p` as a
+VCPU, a reply object, an ASID pool, or a TCB (a Thread cap or a TCB zombie). -/
+def NamesDA : DKindA → U64 → capability.Cap → Prop
+  | .vcpu, p, c => c = .Vcpu p
+  | .reply, p, c => ∃ g, c = .Reply p g
+  | .pool, p, c => ∃ b, c = .AsidPool p b
+  | .tcb, p, c => c = .Thread p ∨ ∃ n, c = .Zombie p capability.ZOMBIE_TCB n
+
+theorem not_namesD_nullA (k : DKindA) (p : U64) : ¬ NamesDA k p .Null := by
+  cases k
+  · intro h; cases (show capability.Cap.Null = .Vcpu p from h)
+  · rintro ⟨_, h⟩; cases h
+  · rintro ⟨_, h⟩; cases h
+  · rintro (h | ⟨_, h⟩) <;> cases h
+
+theorem not_namesD_untypedA (k : DKindA) (p q b i : U64) (d : Bool) : ¬ NamesDA k p (.Untyped q b i d) := by
+  cases k
+  · intro h; cases (show capability.Cap.Untyped q b i d = .Vcpu p from h)
+  · rintro ⟨_, h⟩; cases h
+  · rintro ⟨_, h⟩; cases h
+  · rintro (h | ⟨_, h⟩) <;> cases h
+
+/-- No `OS` cap names the object at `p` as an object of kind `k`. -/
+def DeadA (OS : Set U64) (k : DKindA) (s : S) (p : U64) : Prop :=
+  ∀ u ∈ OS, ¬ NamesDA k p (capA st s u)
 
 /-- **J2, the covering half** (module docstring). -/
 structure SetsInHA (Z : XSetsA) (H : Heap) : Prop where
@@ -78,11 +107,11 @@ noncomputable def specCapAtA (σ : Fl4SpecA64.State Unit) (sl : Fl4SpecA64.Cslot
 /-- **J2, the reference half** (module docstring). -/
 structure DeadExtA (Z : XSetsA) (OS Rp : Set U64) (stack : U64 → List U64) (s : S)
     (σ : Fl4SpecA64.State Unit) : Prop where
-  vcpu : ∀ v ∈ Z.V, DeadA st OS s v → ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none
-  reply : ∀ r ∈ Rp, DeadA st OS s r → ∀ c ∈ Z.C, r ∉ stack c
-  asid : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS s p
+  vcpu : ∀ v ∈ Z.V, DeadA st OS .vcpu s v → ∀ x, σ.kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none
+  reply : ∀ r ∈ Rp, DeadA st OS .reply s r → ∀ c ∈ Z.C, r ∉ stack c
+  asid : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS .pool s p
   /-- (Architect 00:06Z, closure E) a dead TCB has no VCPU (its VCPU word is 0). -/
-  tvcpu : ∀ t ∈ Z.T, DeadA st OS s t → L.mem s (core.num.U64.wrapping_add t 3664#u64) = 0#u64
+  tvcpu : ∀ t ∈ Z.T, DeadA st OS .tcb s t → L.mem s (core.num.U64.wrapping_add t 3664#u64) = 0#u64
 
 /-- **J3** (module docstring). -/
 structure SpecFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop where

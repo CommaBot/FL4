@@ -142,12 +142,12 @@ theorem utDrop_slotApVsA {Z : XSetsA} {H : Heap} {OS : Set U64} {kb : U64} (h : 
 
 /-- `DeadExtA.asid`. `hdead`: a retained object dead after the drop was dead before. -/
 theorem utDrop_deadAsidA {OS : Set U64} {s : S} {σ : Fl4SpecA64.State Unit}
-    (h : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS s p)
+    (h : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → ¬ DeadA st OS .pool s p)
     (hpool : ∀ i p, σ.archState.armAsidTable i = some (specPtr p) → specPtr p ∉ D)
-    (hdead : ∀ p, specPtr p ∉ D → DeadA st (dropSetA D OS) s p → DeadA st OS s p) :
+    (hdead : ∀ k p, specPtr p ∉ D → DeadA st (dropSetA D OS) k s p → DeadA st OS k s p) :
     ∀ i p, (Fl4SpecA64.detype D σ).archState.armAsidTable i = some (specPtr p) →
-      ¬ DeadA st (dropSetA D OS) s p :=
-  fun i p ht hd => h i p ht (hdead p (hpool i p ht) hd)
+      ¬ DeadA st (dropSetA D OS) .pool s p :=
+  fun i p ht hd => h i p ht (hdead _ p (hpool i p ht) hd)
 
 theorem utDrop_tabOffA {Z : XSetsA} {m : Fl4SpecA64.McState} {s : S} {p : U64} (T : TabOffA (L := L) Z m s p) :
     TabOffA (L := L) (dropZA D Z) (dropMA D m) s p := by

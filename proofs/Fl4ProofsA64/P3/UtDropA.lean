@@ -430,10 +430,10 @@ theorem utDrop_idleNoFaultA {m : Fl4SpecA64.McState} {σ : Fl4SpecA64.State Unit
 
 /-- `DeadExtA`'s dead-TCB clause (closure item E). -/
 theorem utDrop_deadTVcpuA {Z : XSetsA} {OS : Set U64} {s : S}
-    (h : ∀ t ∈ Z.T, DeadA st OS s t → L.mem s (wa t 3664#u64) = 0#u64)
-    (hdead : ∀ p, specPtr p ∉ D → DeadA st (dropSetA D OS) s p → DeadA st OS s p) :
-    ∀ t ∈ (dropZA D Z).T, DeadA st (dropSetA D OS) s t → L.mem s (wa t 3664#u64) = 0#u64 :=
-  fun t ht hd => h t ht.1 (hdead t ht.2 hd)
+    (h : ∀ t ∈ Z.T, DeadA st OS .tcb s t → L.mem s (wa t 3664#u64) = 0#u64)
+    (hdead : ∀ k p, specPtr p ∉ D → DeadA st (dropSetA D OS) k s p → DeadA st OS k s p) :
+    ∀ t ∈ (dropZA D Z).T, DeadA st (dropSetA D OS) .tcb s t → L.mem s (wa t 3664#u64) = 0#u64 :=
+  fun t ht hd => h t ht.1 (hdead _ t ht.2 hd)
 
 /-- `JStage3A.thPos` (closure item D). -/
 theorem utDrop_thPosA {th : TypedHeapA} (h : ∀ p z, th p = some (.other z) → 0 < z) :
@@ -443,12 +443,12 @@ theorem utDrop_thPosA {th : TypedHeapA} (h : ∀ p z, th p = some (.other z) →
 over the retained slots was dead before (no removed slot held its only cap). -/
 theorem utDrop_deadExtA {Z : XSetsA} {OS Rp : Set U64} {stack : U64 → List U64} {s : S}
     {σ : Fl4SpecA64.State Unit} (h : DeadExtA st Z OS Rp stack s σ)
-    (hdead : ∀ p, specPtr p ∉ D → DeadA st (dropSetA D OS) s p → DeadA st OS s p) :
-    (∀ v ∈ (dropZA D Z).V, DeadA st (dropSetA D OS) s v → ∀ x,
+    (hdead : ∀ k p, specPtr p ∉ D → DeadA st (dropSetA D OS) k s p → DeadA st OS k s p) :
+    (∀ v ∈ (dropZA D Z).V, DeadA st (dropSetA D OS) .vcpu s v → ∀ x,
       (Fl4SpecA64.detype D σ).kheap (specPtr v) = some (.archObj (.vcpu x)) → x.vcpuTcb = none) ∧
-    (∀ r ∈ dropSetA D Rp, DeadA st (dropSetA D OS) s r → ∀ c ∈ (dropZA D Z).C, r ∉ stack c) :=
-  ⟨fun v hv hd x hx => h.vcpu v hv.1 (hdead v hv.2 hd) x (detype_someA.1 hx).2,
-    fun r hr hd c hc => h.reply r hr.1 (hdead r hr.2 hd) c hc.1⟩
+    (∀ r ∈ dropSetA D Rp, DeadA st (dropSetA D OS) .reply s r → ∀ c ∈ (dropZA D Z).C, r ∉ stack c) :=
+  ⟨fun v hv hd x hx => h.vcpu v hv.1 (hdead _ v hv.2 hd) x (detype_someA.1 hx).2,
+    fun r hr hd c hc => h.reply r hr.1 (hdead _ r hr.2 hd) c hc.1⟩
 
 /-! ## The scheduler -/
 

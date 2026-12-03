@@ -635,9 +635,7 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         .AsidPool (bwv PLb) 0#u64 := by
       rw [cap_root P (i := 6) (by norm_num) (rs_val (by norm_num))]
       rfl
-    refine hd (rs 6) h6 ?_ ?_
-    · rw [hc]; exact okinj ((physA_eq _).symm.trans rfl)
-    · rw [hc, hp]; exact ptrA_of rfl
+    exact hd (rs 6) h6 ⟨0#u64, by rw [hc, hp]⟩
   · refine ⟨fun p h => ?_, fun x y h p hp => ?_, fun x h p hp => ?_⟩
     · obtain ⟨h1, h2⟩ := free _ _ h
       have ib := P.ibR; have kbR := P.kbR
