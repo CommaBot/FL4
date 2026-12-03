@@ -1581,3 +1581,6 @@ import Fl4ProofsA64.P3.Stage3PreemptTA
 import Fl4ProofsA64.P3.Stage3VsFootMapA
 import Fl4ProofsA64.P3.Stage3VsFootFlushA
 import Fl4ProofsA64.P3.Stage3VsCloseA
+import Fl4ProofsA64.P3.Stage3CapSlotA
+import Fl4ProofsA64.P3.Stage3MapAlikeA
+import Fl4ProofsA64.P3.Stage3CapFrameA
