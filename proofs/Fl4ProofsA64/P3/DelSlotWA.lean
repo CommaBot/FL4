@@ -396,6 +396,11 @@ theorem JStage3TA.of_slotW {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       zombieBnd := zombieBnd
       devUtOff := devUtOff
       capTy := capTy
+      scCpu := J.scCpu
+      scNZ := J.scNZ
+      vcRun := J.vcRun.keepA (fun t ht => tw t ht 3664#u64 (by simp) (by simp) (by simp)) (fun v hv =>
+        keep _ (vcAl24A (J.ap.vcAl v hv)) (fun hp => hp.elim (J.ap.vc v hv _ (Or.inr rfl)).2
+          (fun hp => (J.ap.vc v hv _ (Or.inr rfl)).1 hp.1)))
       j5 := j5
       j7 := j7 }
 

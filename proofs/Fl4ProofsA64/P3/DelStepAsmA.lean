@@ -405,7 +405,7 @@ theorem zombieHyp_delA (F : DelFootA st Z H.tcbs H.omega H.frame OS s0) :
       by_cases eu : u = cslotAddrA sl
       · rw [eu, hc]
         exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
-          fun _ _ h => (by cases h)⟩
+          fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
       · rw [hcap u hu eu]; exact J.capTy u hu)
     j5'
     (J.j7.zombieA J.ent.heap w hx hc hcap old7 (hiY_ofA D.toFinStA J.j))
@@ -630,7 +630,7 @@ theorem emptyHyp_delA {Rv : S → A → State Unit → MdbGhostA → U64 → Pro
       by_cases eu : u = cslotAddrA sl
       · rw [eu, h0]
         exact ⟨fun _ _ _ _ _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), fun _ _ h => (by cases h),
-          fun _ _ h => (by cases h)⟩
+          fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
       · rw [hcap u hu eu]; exact J.capTy u hu)
     j5'
     (j7'.mapR fun _ _ => trivial)
