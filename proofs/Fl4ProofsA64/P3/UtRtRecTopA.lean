@@ -13,8 +13,8 @@ zero and register words (`utRetype_tcbCarryA`), the new VCPUs' and `HighVSpace`s
 `utRetype_highWordsA`), the new free index (`utRetype_nfiA`) and the MDB loop (`utRt_j5LoopA`); the destination slots,
 the window and the size bounds from `CrtP` and `UtCtxA`.
 
-Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`), and record edit #5's `nodeHi` /
-`coresAll` (hypotheses until the edit lands, see `utRt_recNoResetA`). No new named premise. New theorems only.
+Premises: those of `utCreate_postA` ([P] `hVP`, `hKt` / `hK0`; [J] `hkw`), and [J] `UtRec6A` (temporary, until
+record edit #6). No new named premise. New theorems only.
 -/
 import Fl4ProofsA64.P3.UtRtRecA
 import Fl4ProofsA64.P3.UtRtCreateA
@@ -61,7 +61,7 @@ theorem utCtx_dstLenA {sd : S} {σ0 : State Unit} {sl : CslotPtr} {p sb fi : U64
 
 set_option maxHeartbeats 4000000 in
 /-- **The creation with the whole record after it** (module docstring). -/
-theorem utCreate_recA (hA : P0.ArchTotal ar)
+theorem utCreate_recA (hA : P0.ArchTotal ar) (h6 : UtRec6A st ar nA)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (J2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a
       σ2 m)
@@ -86,10 +86,7 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
     -- the decode without a reset and the caller's restart write
     (noch : ¬ ∃ v, cdt.ensure_no_children st s (cslotAddrA sl) = ok (.Ok v))
     (hvs : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ stA (L.curW s))
-    (hrw : ∀ b, Aligned b → b ≠ stA (L.curW s) → L.mem s2 b = L.mem s b)
-    -- record edit #5
-    (nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat → σ2.interruptIrqNode i = irqNodeOfA (L.ksb s2) i)
-    (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k) :
+    (hrw : ∀ b, Aligned b → b ≠ stA (L.curW s) → L.mem s2 b = L.mem s b) :
     untyped.retype st ar s2 a (cslotAddrA sl) false aligned nt us dest off win false ⦃ res =>
       res.1 = .Ok () ∧
       ∀ r ∈ (utRtBodyA sl (specPtr p) (specPtr aligned) t us.val (windowSlotsA dest rd off.val win.val) false σ2).1,
@@ -199,7 +196,7 @@ theorem utCreate_recA (hA : P0.ArchTotal ar)
   refine ⟨hok, fun r hr H'' Vn U0 Ac0 lo hi extra ER arm ko j7at => ?_⟩
   exact utRt_recNoResetA J ER noch arm ko j7at hvs hrw J2 hc2 W h1 h2 pos us39 hb0 hc47 C.dn w WT
     (fun h => (TR h).1) (fun h => (TR h).2) VW HW hnv cap' L5 X.ty hus hsc rfl hsrc hlen hdst hdstA hr
-    (Kall r hr) nodeHi coresAll
+    (Kall r hr) (h6 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J2).utWin J2.j.1.irq.nodeHi J2.coresAll
 
 end
 

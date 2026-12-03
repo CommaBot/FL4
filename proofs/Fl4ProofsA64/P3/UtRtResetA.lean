@@ -20,6 +20,7 @@ Named premises:
 * [J] `hpp` (J8, `UtResetA`; `UtPpHookA.utPp_hookA` gives it), with the carried predicate `T` (`hT`, `hT0`).
 * [P] `hPost`, `hchunk`, `hn`, `hfm`, `hvirt`, `hfan`.
 -/
+import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtRtDecSiteA
 
@@ -99,7 +100,7 @@ set_option maxHeartbeats 1000000 in
 /-- **A retype that resets its RAM untyped first** (module docstring). -/
 theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
+    (h6 : UtRec6A st ar nA) (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
       p sb fi s a σ)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
@@ -167,13 +168,13 @@ theorem utRetype_resetA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : 
     show fi.val = 0
     rw [h0]; rfl
   by_cases hs : sb.val < 16
-  · obtain ⟨s3, σ3, e, hm, J3, Y3, hc3⟩ := utReset_smallA ar J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn
+  · obtain ⟨s3, σ3, e, hm, J3, Y3, hc3⟩ := utReset_smallA ar h6 J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn
       cte hq hth rfl hPost h0 hs hchunk
     rw [e, bind_ok]
     simp only [Aeneas.Std.uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     exact hsmall h0 hs s3 σ3 e hm J3 Y3 hc3
   · have hb : 16 ≤ sb.val := by omega
-    have R := utReset_bigA ar Y.sact J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
+    have R := utReset_bigA ar Y.sact h6 J Y.dec Y.place Y.cap Y.noch Y.symL Y.othT Y.othC hn cte hq hth rfl
       hPost Rpre T hT hT0 hpp h0 hb hchunk
     obtain ⟨⟨r1, s3, a3⟩, eR, h⟩ := spec_exists_dut R
     rw [eR, bind_ok]

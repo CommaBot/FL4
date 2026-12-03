@@ -64,7 +64,8 @@ theorem utDrop_J7A {Z : XSetsA} {H H' : Heap} {OS O' : Set U64} {s : S} {σ σ' 
     (vcpu : ∀ x ∈ O', ∀ v, capA st s x = .Vcpu v → specPtr v ∉ D)
     (pages : ∀ p, SchedPageA st (dropZA D Z) O' s p → PtHG H' {p}) :
     J7A st (J7R2A st ar nA) (dropZA D Z) H' O' s σ' m' := by
-  obtain ⟨Pt, Ub, vr, pool, armc, capc, vc, fr, hi, sched, apart, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt, ktab⟩ := h
+  obtain ⟨Pt, Ub, vr, pool, armc, capc, vc, fr, hi, sched, apart, frub, alub, vcub, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, r2, kt, ktab, hkl⟩ := h
+  obtain ⟨KLv, ktab2, hik⟩ := hkl
   have E := restr Kt kt
   have sub : O' ⊆ OS := E.slots
   have kept : ∀ p, p ∈ s1aKeptPt H' Pt → p ∈ Pt := fun p hp => hp.1
@@ -118,7 +119,8 @@ theorem utDrop_J7A {Z : XSetsA} {H H' : Heap} {OS O' : Set U64} {s : S} {σ σ' 
   have r2' := r2.restrict E kinds frames
   have kt' : S1aKtUt st O' Kt s := fun k hk x hx => kt k hk x (sub hx)
   exact ⟨s1aKeptPt H' Pt, Ub, vr', pool', arm Ub armc, utDrop_capColA capc sub E.nonnull frames, vc', fr', hi',
-    sched', apart', Pp, _, _, _, Kt, Lv, Re, bits, r2', kt', ktab⟩
+    sched', apart', CapInv.sub frub sub, alub, fun b ⟨v, hv, rest⟩ => vcub b ⟨v, hv.1, rest⟩,
+    Pp, _, _, _, Kt, Lv, Re, bits, r2', kt', ktab, KLv, ktab2, hik.kt, fun y hy => hik.hdr y (sub hy)⟩
 
 end
 

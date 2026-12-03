@@ -10,6 +10,7 @@ records share every set; the grown record's IPC sets, reply stacks and SC cores 
 
 No named premise. New theorems only.
 -/
+import Fl4ProofsA64.P3.UtApRec5A
 import Fl4ProofsA64.P3.UtAsmCapsA
 import Fl4ProofsA64.P3.UtAsmSpecA
 import Fl4ProofsA64.P3.UtAsmIpcA
@@ -48,7 +49,8 @@ theorem utRt_asmAllA
       win0 (Tb := Tb))
     (hth : th' = Z'.th)
     (K : JAtZAX (L := L) AR Z' s' a' σ' m')
-    (j5 : J5A st Z' H' OS' s' σ' m') :
+    (j5 : J5A st Z' H' OS' s' σ' m')
+    (R5 : UtRec5OutA st Z' H' s' σ') :
     ∃ Ac', JStage3A st AR Z' H' OS' U' Ac' Pp Tb' Lv' ia ie (N ∪ Nn) (E ∪ En) (Rp ∪ Rn) Bf
       (fun c => if c ∈ Cn then [] else stack c) (fun c => if c ∈ Cn then 0#u64 else κ c) n (J5A st)
       (J7A st (J7R2A st ar nA)) s' a' σ' m' := by
@@ -124,6 +126,13 @@ theorem utRt_asmAllA
       runVcpu := ScO.runVcpu
       vcSym2 := ScO.vcSym2
       blkQ := blk
+      heapWin := R5.heapWin
+      coresAll := R5.coresAll
+      ptCapIn := R5.ptCapIn
+      symL := R5.symL
+      fhOK := R5.fhOK
+      zwf := R5.zwf
+      schedValid := R5.schedValid
       j5 := j5
       j7 := SO.j7 }
 

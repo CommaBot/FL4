@@ -15,6 +15,7 @@ Named premises:
 
 New theorems only.
 -/
+import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -204,7 +205,17 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     exact (Prod.mk.inj (Set.mem_singleton_iff.1 memT)).2
   rw [eT] at JT
   have X := utTA_extraA J JT kh
-  have J2 := JT.toJA sysl2 X.1 X.2.1 X.2.2
+  have sv : SchedValidA τ := J.schedValid.congr SSm.rq SSm.rls (by rw [eτ']; rfl) SSm.cur SSm.idle SSm.csc
+    (fun q y k h => by rw [kh]; exact h) (fun t y h => ⟨y, by rw [kh]; exact h, rfl⟩)
+    (fun t y h => ⟨y, by rw [← kh]; exact h, rfl, rfl⟩)
+  have J2 := JT.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
+    (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((osk.capA (J.j5.2.1 y hy)).symm.trans h))
+    (symL := Y2)
+    (fhOK := fun t ht => by
+      rw [osk.capA (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]
+      exact J.fhOK t ht)
+    (zwf := J.zwf.keepW fun y hy => osk.capA (J.j5.2.1 y hy))
+    (schedValid := sv)
   have curW : L.curW s' = L.curW s := by
     have d2 : layout.node.CUR_THREAD.val < 4288 := by simp [layout.node.CUR_THREAD]
     have al := nodeAt_aligned nd d2 (by simp [layout.node.CUR_THREAD])

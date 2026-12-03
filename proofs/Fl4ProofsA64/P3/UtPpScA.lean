@@ -17,6 +17,7 @@ Named premises:
 
 New theorems only.
 -/
+import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.ScRefillA
 import Fl4ProofsA64.P3.ScSpecA
@@ -50,7 +51,8 @@ theorem UtRstInvA.machineA
     UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a2
       { σ with machineState := ms } i := by
   have J := I.rec_
-  have J2 := ((J.toTA I.sact I.noSwitch).machineA hm har).toJA J.sys.sysl J.vcSym1 J.vcSym2 ⟨J.blkQ.ep, J.blkQ.ntfn⟩
+  have J2 := ((J.toTA I.sact I.noSwitch).machineA hm har).toJA J.sys.sysl J.vcSym1 J.vcSym2 J.heapWin
+    J.coresAll J.ptCapIn J.symL J.fhOK J.zwf ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk⟩
   obtain ⟨σ2, e2⟩ : ∃ σ2 : State Unit, σ2 = { σ with machineState := ms } := ⟨_, rfl⟩
   rw [← e2] at J2 ⊢
   have kh : σ2.kheap = σ.kheap := by rw [e2]

@@ -338,7 +338,7 @@ theorem utDropG_of {dev : Bool}
   have kVc : ∀ y ∈ OS, ∀ v, capA st s y = .Vcpu v → specPtr v ∉ utDA p sb.val := fun y hy v hc =>
     key y hy _ v hc (RngKeyA.vcpu _) (ptrA_vcpu _)
   -- J7
-  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab⟩ :=
+  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab, hkl⟩ :=
     J.j7
   have hVs : UtVsClosA (utDA p sb.val) Z.Pp Z.S1 Z.Y Z.X Z.T2 Z.Sh2 (L.mem s) (L.ksb s) σ := by
     refine utVsClos_of_r2A r2 J.j.1.vs J.j.1.ext hn ?_

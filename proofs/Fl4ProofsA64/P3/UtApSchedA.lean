@@ -544,6 +544,10 @@ theorem utRt_schedInA
         rcases hv with old | ⟨e12, j, hj, rfl⟩
         · exact Or.inl ⟨old, footK _ (.vcpu v _ old (Or.inr rfl))⟩
         · exact Or.inr (VW e12 j hj _ (Or.inr rfl))
+      vcw0 := fun v hv => by
+        rcases hv with old | ⟨e12, j, hj, rfl⟩
+        · exact Or.inl old
+        · exact Or.inr (by simpa only [wa_zeroVcA] using VW e12 j hj 0#u64 (Or.inl rfl))
       idle := I.spec.glob.idle
       idleSc := fun ⟨_, j, hj, e⟩ => anchor j hj e.symm
       newCap := caps

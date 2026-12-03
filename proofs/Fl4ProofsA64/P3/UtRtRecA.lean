@@ -12,11 +12,10 @@ The grown record: typed heap / ghost / sets `utRtZA` (new TCBs, SCs, VCPUs of ty
 `OS ∪ NewSl`, user words `utUserA H' U`, tables `Tb ∪ UtSchedNewA`, notifications / endpoints / replies grown by the
 new objects of types 3 / 2 / 6, reply stacks and SC cores empty / `0` at the new SCs.
 
-Hypotheses beyond the creation's facts (record edit #5, Architect-approved 2026-12-04; projected once it lands):
-* `nodeHi`: the spec IRQ nodes above the IRQ-state words are at their kernel-state addresses (`IrqRelA.nodeHi`).
-* `coresAll`: every platform core has a node (`JStage3A.coresAll`).
+Hypotheses beyond the creation's facts: record edit #5's `nodeHi` / `coresAll` (supplied by projection from the
+creation-start record at `utCreate_recA`), and `uw` (`UtWinCapA`, [J] temporary until record edit #6, `P3/UtRec6A`).
 
-No named premise. New theorems only.
+No other named premise. New theorems only.
 -/
 import Fl4ProofsA64.P3.UtApSys2A
 import Fl4ProofsA64.P3.UtAsmAllA
@@ -98,6 +97,8 @@ theorem utRt_recNoResetA
     -- the core post
     (K : JAtZAX (L := L) AR (utRecZA Z slot nt us aligned dest off win) q a' r.2
       (utRtMA m (UtOfTyA 1 nt us aligned win.val)))
+    -- record edit #6
+    (uw : UtWinCapA st OS s2)
     -- record edit #5
     (nodeHi : ∀ i : Fl4SpecA64.Irq, 5376 ≤ i.toNat → σ2.interruptIrqNode i = irqNodeOfA (L.ksb s2) i)
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k) :
@@ -154,7 +155,14 @@ theorem utRt_recNoResetA
   have j5 : J5A st (utRecZA Z slot nt us aligned dest off win) H' (OS ∪ NewSl false nt us aligned win) q r.2
       (utRtMA m (UtOfTyA 1 nt us aligned win.val)) :=
     utRt_j5A J2.j5 U rfl rfl rfl hus hc47 (by rw [hc]; exact fun h => by cases h) hfree hdstS L5 hirq
-  exact utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5
+  have R5 := utRt_rec5A (G' := ⟨utGA slot (djA dest off) Z.G.chains win.val,
+      utPA slot (djA dest off) Z.G.par win.val⟩) (Cn := UtOfTyA 5 nt us aligned win.val)
+    (Vn := UtOfTyA 12 nt us aligned win.val) J2 hx hc W h1 h2 uw hn hus hc47 Ec
+    (fun j hj => by
+      obtain ⟨d, hd, e⟩ := hdstA j hj
+      obtain ⟨q, e1, hq, -⟩ := hdst d hd
+      exact ⟨d, ⟨q, e1, hq⟩, e⟩) hfree newNull hgrow hex arm.2.1 KI.spec (fun x e => (KSc.hdt x e).2.1)
+  exact utRt_asmAllA J J2 IC KSp KI KH KSc KS rfl K j5 R5
 
 end
 

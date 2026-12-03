@@ -21,6 +21,7 @@ Named premises:
 * [J] `hT`, `hT0`: `T` survives a chunk's CNode write, and holds after `delete_objects`.
 * [W] decode site: `Dp`, `P`, the slot's `ensure_no_children`, and that the untyped cap is in a CNode.
 -/
+import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.Stage3PreemptA
 import Fl4ProofsA64.P3.Stage3TA
 import Fl4ProofsA64.P3.UtChunkA
@@ -77,7 +78,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 1000000 in
 /-- **The record after the drop and spec `delete_objects`** (module docstring). -/
 theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -114,7 +115,7 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   intro D σ1
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   have C := utDropC_of J Dp P hcap he symL othT othC hn
-  obtain ⟨J1, Y1⟩ := utDrop_topA J C
+  obtain ⟨J1, Y1⟩ := utDrop_topA h6 J C
   have hx : x ∈ OS := P.src
   have hMdb := J.sys.sysl.sys.stz.1.1
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv hMdb hx hcx
@@ -206,7 +207,7 @@ theorem utReset_startA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
 set_option maxHeartbeats 1000000 in
 /-- **A used RAM untyped below the chunk size** (module docstring). -/
 theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -231,7 +232,7 @@ theorem utReset_smallA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : m
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, hzn, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
+    utReset_startA h6 J Dp P hcap he symL othT othC hn cte hq hth hxc
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have h4 : 4 ≤ sb.val := J.sys.sysl.sys.ur.ge4 hx hcx
@@ -631,7 +632,7 @@ set_option maxRecDepth 100000 in
 /-- **A used RAM untyped of at least a chunk** (module docstring). -/
 theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A)
     (sact : SActA σ)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     {p sb fi : U64} {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {x : U64}
     (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
@@ -669,7 +670,7 @@ theorem utReset_bigA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
   have zb := J.zombieBnd
   have hcx : capA st s x = .Untyped p sb fi false := okinj ((capA_eq s x).symm.trans hcap)
   obtain ⟨J2, Y1, Cl, hslots, hth', hx', hheap, hlink, horig, hz, hsp, -, Rq', Nt', P'⟩ :=
-    utReset_startA J Dp P hcap he symL othT othC hn cte hq hth hxc
+    utReset_startA h6 J Dp P hcap he symL othT othC hn cte hq hth hxc
   have hx : x ∈ OS := P.src
   obtain ⟨hpal, h47, hfi⟩ := J.sys.sysl.sys.ur.utv J.sys.sysl.sys.stz.1.1 hx hcx
   have hsb : sb.val < 64 := by omega

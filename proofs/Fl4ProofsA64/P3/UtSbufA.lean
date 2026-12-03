@@ -105,7 +105,7 @@ theorem utSbufG_keptA {dev : Bool}
     exact h
   have htf := hH.fits t _ htH
   have htth : Z.th t = some .tcb := (J.sr.thT t).2 ht
-  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt7, ktab⟩ :=
+  obtain ⟨Pt, Ub7, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt7, ktab, hkl⟩ :=
     J.j7
   have hsbS : sbWordA t = slotIdx t layout.tcb.SLOT_BUFFER := by
     simp [sbWordA, slotIdx, layout.tcb.SLOT_BUFFER, layout.cte.SIZE]

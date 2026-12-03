@@ -19,6 +19,7 @@ Hypotheses: the decode-site facts of `utRt_p1TopA` (`DecPre`, `SysPlace`, `SymL`
 `ArchTotal` [P]), the old `J7A`, and `HeapKsOff` at the old heap (`JEntA.ko`). No new named premise (`KTab` [P] is
 `J7R2A`'s). New definitions and theorems only.
 -/
+import Fl4ProofsA64.P1.S1aKtRetype
 import Fl4ProofsA64.P3.UtFullUbA
 import Fl4ProofsA64.P3.UtRtJ7A
 import Fl4ProofsA64.P3.UtRtEndA
@@ -227,7 +228,14 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
     (R2 : S1aR2 st H' (s1aRtSlots OS1 dev nt us aligned win) (s1aRtPt Pt lo hi aligned nt us win) Pp
       (s1aRtTb Tb Pt lo hi aligned nt us win) (HvRt st (s1aRtSlots OS1 dev nt us aligned win) q)
       (s1aRtTe H' Te bits lo hi) Kt (s1aRtLv Lv aligned nt us win) Re bits n q)
-    (hcs : Cs = Z.Cs) (F : UtJ7SplitA st Z Z' (s1aRtSlots OS1 dev nt us aligned win) s q slot p sb nt us aligned win.val) :
+    (hcs : Cs = Z.Cs) (F : UtJ7SplitA st Z Z' (s1aRtSlots OS1 dev nt us aligned win) s q slot p sb nt us aligned win.val)
+    -- record edit #5: the user words, and the kernel-table levels
+    (frub : FrUb st Ub OS s) (vcub : ∀ b, VcW Z.V b → b ∉ Ub) {KLv : U64 → Nat} (ktab : KTab ar Kt KLv)
+    (hik : S1aHiK st OS Kt KLv s)
+    (words : ∀ b, VsR (L.ksb s) Pt b → S1aRetypeWordOwner st H OS Kt s b → L.mem q b = L.mem s b)
+    (init1 : ∀ x ∈ OS, capA st s x = .Null →
+      (cdt.ensure_no_children st s slot = ok (.Ok ()) → x.val + 32 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ x.val) →
+      ∀ t m asid, capA st q x = .HighVSpace t m asid → S1aHighInit st (Kt1 ar) q t) :
     J7A st (J7R2A st ar n) Z' H' (s1aRtSlots OS1 dev nt us aligned win) q σ' m' := by
   have hH' := E.heapOK
   have ksb : L.ksb q = L.ksb s := E.ksb
@@ -271,13 +279,43 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
     have pa := E.creation.A.pa
     rw [ez] at d aw
     exact ⟨ram, obj, fun b x y => by omega⟩
+  -- a frame word of the new slots is an old user word, or a word of a new frame in the window
+  have newFr : ∀ b ∈ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q, b ∈ Ub ∨
+      (dev = false ∧ aligned.val ≤ b.val ∧ b.val < aligned.val + win.val * 2 ^ (zA nt.val us).val ∧
+        (nt.val ≠ 8 ∧ nt.val ≠ 11 ∧ nt.val ≠ 12 ∧ nt.val ≠ 13 ∧ nt.val ≠ 14) ∧
+        ∃ r z, H' r = some (.other z) ∧ r.val ≤ b.val ∧ b.val < r.val + 2 ^ z) := by
+    rintro b ⟨bal, y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, b1, b2⟩
+    rcases E.capAt hy hc (fun e => by cases e) (fun _ _ _ _ e => by cases e) with ⟨yo, -, was⟩ | ⟨j, hj, -, new⟩
+    · exact Or.inl (frub y yo ptr size rights x1 x2 x3 x4 was bits hb b bal b1 b2)
+    have h := new.symm
+    have ram := newCapA_frame_dev E.creation.A.hn h
+    obtain ⟨-, kind⟩ := newCapA_frame E.creation.A.hn h
+    obtain ⟨eptr, ebits⟩ := newCapA_frame_z E.creation.A.hn h hb
+    have obj := E.creation.hn ram j hj _ (kind bits hb)
+    have pos := (utEnd_bjA E.creation hj).1
+    have step : (j + 1) * 2 ^ (zA nt.val us).val ≤ win.val * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj
+    rw [Nat.add_mul, Nat.one_mul] at step
+    rw [eptr] at b1 b2
+    have b2' := b2
+    rw [ebits] at b2'
+    have ty : nt.val ≠ 8 ∧ nt.val ≠ 11 ∧ nt.val ≠ 12 ∧ nt.val ≠ 13 ∧ nt.val ≠ 14 := by
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro e <;> rw [e] at h <;> simp [newCapA] at h
+    exact Or.inr ⟨ram, by omega, by omega, ty, _, _, obj, b1, b2⟩
   -- the words of an old table page or of the ASID table
   have old {b : U64} (hb : VsR (L.ksb s) Pt b) (res : lo ≤ b.val → b.val < hi → H1 = H) :
       Aligned b ∧ b ∈ H'.omega ∧ b ∉ H'.frame ∧ (∀ c ∈ H'.scs, ¬ InSC c (H'.scBits c) b) ∧
-        ¬ InOS (s1aRtSlots OS1 dev nt us aligned win) b ∧ ¬ VcW Z'.V b ∧ b ∉ Ub ∧
+        ¬ InOS (s1aRtSlots OS1 dev nt us aligned win) b ∧ ¬ VcW Z'.V b ∧
+        b ∉ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q ∧
         ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b := by
     obtain ⟨om, sg, sc, out⟩ := utEnd_oldWordA E (vr.om b hb) res
-    refine ⟨vr.al b hb, om, sg (vr.sg b hb), sc (vr.sc b hb), ?_, ?_, vr.ub b hb, vr.ks b hb⟩
+    have nub : b ∉ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q := by
+      rintro (u | fw)
+      · exact vr.ub b hb u
+      rcases newFr b fw with u | ⟨ram, a1, a2, -⟩
+      · exact vr.ub b hb u
+      obtain ⟨c1, c2⟩ := E.creation.whR ram
+      exact out (by omega)
+    refine ⟨vr.al b hb, om, sg (vr.sg b hb), sc (vr.sc b hb), ?_, ?_, nub, vr.ks b hb⟩
     · rintro ⟨y, (hy | hy), a, c⟩
       · exact vr.os b hb ⟨y, E.creation.os y hy, a, c⟩
       · obtain ⟨ram, j, hj, i, ty, e⟩ := hy
@@ -316,12 +354,10 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
       obtain ⟨o, o1, o2, -, e⟩ := a
       have bv : b.val = (L.ksb s).val + o.val := by rw [e]; exact wadd_val (by omega)
       rcases utEnd_ksRegionA E ram with r | r <;> omega
-  have vr' : VrOK H'.omega H'.frame H'.scs H'.scBits (s1aRtSlots OS1 dev nt us aligned win) Z'.V Ub (L.ksb q)
-      (s1aRtPt Pt lo hi aligned nt us win) := by
-    rw [ksb]
-    have all : ∀ b, VsR (L.ksb s) (s1aRtPt Pt lo hi aligned nt us win) b →
+  have all : ∀ b, VsR (L.ksb s) (s1aRtPt Pt lo hi aligned nt us win) b →
         Aligned b ∧ b ∈ H'.omega ∧ b ∉ H'.frame ∧ (∀ c ∈ H'.scs, ¬ InSC c (H'.scBits c) b) ∧
-          ¬ InOS (s1aRtSlots OS1 dev nt us aligned win) b ∧ ¬ VcW Z'.V b ∧ b ∉ Ub ∧
+          ¬ InOS (s1aRtSlots OS1 dev nt us aligned win) b ∧ ¬ VcW Z'.V b ∧
+          b ∉ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q ∧
           ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b := by
       intro b hb
       have split : VsR (L.ksb s) (PtOffR Pt lo hi) b ∨
@@ -346,7 +382,13 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
       obtain ⟨om, sg⟩ := HeapOK.otherW hH' obj bal hin.1 hin.2
       have win' : aligned.val ≤ b.val ∧ b.val < aligned.val + win.val * 2 ^ (zA nt.val us).val := by omega
       obtain ⟨ty, pos⟩ := utSchedNew_typeA hx
-      refine ⟨bal, om, sg, fun c hc ic => ?_, ?_, ?_, fun u => utEnd_ubWinA E K al ram pos b u win', fun o' ho' e' => ?_⟩
+      have nub : b ∉ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q := by
+        rintro (u | fw)
+        · exact utEnd_ubWinA E K al ram pos b u win'
+        rcases newFr b fw with u | ⟨-, -, -, ty', -⟩
+        · exact utEnd_ubWinA E K al ram pos b u win'
+        omega
+      refine ⟨bal, om, sg, fun c hc ic => ?_, ?_, ?_, nub, fun o' ho' e' => ?_⟩
       · obtain ⟨z', hz⟩ := hc
         rw [Heap.scBits_eq hz] at ic
         have ic' : InObj c (.sc z') b := ic
@@ -387,6 +429,9 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
         · omega
       · have : b.val = (L.ksb s).val + o'.val := by rw [← e']; exact wadd_val (by omega)
         rcases utEnd_ksRegionA E ram with k | k <;> omega
+  have vr' : VrOK H'.omega H'.frame H'.scs H'.scBits (s1aRtSlots OS1 dev nt us aligned win) Z'.V
+      (Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q) (L.ksb q) (s1aRtPt Pt lo hi aligned nt us win) := by
+    rw [ksb]
     exact ⟨fun b hb => (all b hb).1, fun b hb => (all b hb).2.1, fun b hb => (all b hb).2.2.1,
       fun b hb => (all b hb).2.2.2.1, fun b hb => (all b hb).2.2.2.2.1, fun b hb => (all b hb).2.2.2.2.2.1,
       fun b hb => (all b hb).2.2.2.2.2.2.1, fun b hb => (all b hb).2.2.2.2.2.2.2⟩
@@ -478,10 +523,99 @@ theorem utRt_j7MadeA {A : Type} {ar : machine.Arch A} {Z Z' : XSetsA} {Ub Pt Pp 
     omega
   have sep' : S1aKtUt st (s1aRtSlots OS1 dev nt us aligned win) Kt q :=
     E.creation.s1aKtUt E.kept E.sys.ly.ksw E.sourceCap sep
-  have C'' : S1aArmCol st H' Z'.Cs (s1aRtSlots OS1 dev nt us aligned win) Z'.V Ub q := by
+  -- the grown user words
+  have ksuN : ∀ b ∈ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q,
+      b.val < (L.ksb q).val ∨ (L.ksb q).val + 788736 ≤ b.val := by
+    rintro b (u | fw)
+    · exact C'.kb.ksU b u
+    rcases newFr b fw with u | ⟨ram, a1, a2, -⟩
+    · exact C'.kb.ksU b u
+    have aw := E.creation.A.aw
+    have pa := E.creation.A.pa
+    rw [ksb]
+    rcases utEnd_ksRegionA E ram with k | k <;> omega
+  have ntN : NtOffU H' (Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q) := by
+    rintro b (u | fw) n0 hn ⟨c1, c2⟩
+    · exact C'.nt b u n0 hn ⟨c1, c2⟩
+    rcases newFr b fw with u | ⟨-, -, -, -, r, z, obj, r1, r2⟩
+    · exact C'.nt b u n0 hn ⟨c1, c2⟩
+    have i1 : InObj r (.other z) b := ⟨r1, by simpa only [HKind.bits] using r2⟩
+    have i2 : InObj n0 .ntfn b := ⟨c1, by simpa [HKind.bits] using c2⟩
+    cases (utObj_uniqA hH' obj hn i1 i2).2
+  have poolN : UbPoolT st (Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q) q := by
+    intro i nz b hb ⟨c1, c2⟩
+    have v := AtOff.v i
+    have inPp := R2.core.stage1.tbl (AtOff i) v.1 v.2.1 v.2.2 nz
+    have inPt := R2.place.pools inPp
+    have obj := pool_of_poolObj C'.case.pobj nz
+    have fit := hH'.fits _ _ obj
+    have al12 := hH'.align _ _ obj
+    simp only [HKind.bits] at fit al12
+    have bal : b.val % 8 = 0 := by
+      rcases hb with u | fw
+      · exact al b u
+      · exact fw.1
+    generalize he : L.mem q (wa (L.ksb q) (AtOff i)) = e at c1 c2 inPt fit al12
+    have ov : (⟨BitVec.ofNat 64 (b.val - e.val)⟩ : U64).val = b.val - e.val := by
+      show (BitVec.ofNat 64 (b.val - e.val)).toNat = _
+      rw [BitVec.toNat_ofNat]
+      exact Nat.mod_eq_of_lt (by have := b.hBounds; scalar_tac)
+    have eb : b = wa e ⟨BitVec.ofNat 64 (b.val - e.val)⟩ := by
+      apply UScalar.eq_of_val_eq
+      rw [wadd_val (by rw [ov]; have := b.hBounds; scalar_tac), ov]
+      omega
+    have vsr : VsR (L.ksb s) (s1aRtPt Pt lo hi aligned nt us win) b :=
+      Or.inl ⟨e, inPt, _, by rw [ov]; omega, by rw [ov]; omega, eb⟩
+    exact (all b vsr).2.2.2.2.2.2.1 hb
+  have C'' : S1aArmCol st H' Z'.Cs (s1aRtSlots OS1 dev nt us aligned win) Z'.V
+      (Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q) q := by
     rw [F.cs, ← hcs]
-    exact ⟨C'.case, C'.kb, C'.nt, C'.pool, vh⟩
-  exact ⟨_, Ub, vr', pools, C'', K', F.vcc, devs, hic, sched', apart', _, _, _, _, _, _, _, _, R2, sep', kt'⟩
+    exact ⟨C'.case, ⟨C'.kb.ks, C'.kb.ksIn, C'.kb.slotKs, ksuN, C'.kb.hT⟩, ntN, poolN, vh⟩
+  have K'' : S1aCapCol st H' (s1aRtSlots OS1 dev nt us aligned win)
+      (Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q) q :=
+    ⟨fun b hb => hb.elim (K'.uf b) (fun fw => fw.2), K'.uo, K'.fo⟩
+  have frub' : FrUb st (Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q)
+      (s1aRtSlots OS1 dev nt us aligned win) q :=
+    fun y hy ptr size rights x1 x2 x3 x4 hc bits hb b bal b1 b2 =>
+      Or.inr ⟨bal, y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, b1, b2⟩
+  have al' : ∀ b ∈ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q, Aligned b :=
+    fun b hb => hb.elim (al b) (fun fw => fw.1)
+  have vcub' : ∀ b, VcW Z'.V b → b ∉ Ub ∪ FrameWords st (s1aRtSlots OS1 dev nt us aligned win) q := by
+    rintro b ⟨v, hv, o', ho', h8', e'⟩ hb
+    rcases F.v v hv with ⟨vo, off⟩ | nv
+    · obtain ⟨obj', out⟩ := oldV vo off
+      have vf := hH'.fits v _ obj'
+      simp only [HKind.bits] at vf
+      have bv : b.val = v.val + o'.val := by rw [e']; exact wadd_val (by omega)
+      have nu : b ∉ Ub := vcub b ⟨v, vo, o', ho', h8', e'⟩
+      rcases hb with u | fw
+      · exact nu u
+      rcases newFr b fw with u | ⟨ram, a1, a2, -⟩
+      · exact nu u
+      obtain ⟨c1, c2⟩ := E.creation.whR ram
+      exact out b (by omega) (by omega) (by omega)
+    · obtain ⟨ram, obj, -⟩ := newV nv
+      obtain ⟨e12, j, hj, ev⟩ := nv
+      have vf := hH'.fits v _ obj
+      simp only [HKind.bits] at vf
+      have bv : b.val = v.val + o'.val := by rw [e']; exact wadd_val (by omega)
+      have ez : (zA nt.val us).val = 12 := by rw [e12]; simp [zA]
+      have pos := (utEnd_bjA E.creation hj).1
+      have step : (j + 1) * 2 ^ (zA nt.val us).val ≤ win.val * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj
+      rw [Nat.add_mul, Nat.one_mul] at step
+      rw [← ev] at pos
+      rw [ez] at step pos
+      have win' : aligned.val ≤ b.val ∧ b.val < aligned.val + win.val * 2 ^ (zA nt.val us).val := by
+        rw [ez]; omega
+      rcases hb with u | fw
+      · exact utEnd_ubWinA E K al ram (by omega) b u win'
+      rcases newFr b fw with u | ⟨-, -, -, ty', -⟩
+      · exact utEnd_ubWinA E K al ram (by omega) b u win'
+      omega
+  have hiK' : S1aHiK st (s1aRtSlots OS1 dev nt us aligned win) Kt KLv q :=
+    E.hiK h hik words init1 (Kt1.sub ktab)
+  exact ⟨_, _, vr', pools, C'', K'', F.vcc, devs, hic, sched', apart', frub', al', vcub',
+    _, _, _, _, _, _, _, _, R2, sep', kt', KLv, ktab, hiK'⟩
 
 /-- **The split for the assembly's sets** (`utRtZA` over old sets `Z0` inside `Z`; module docstring). `vc0`: the
 caps at the decode's start name VCPUs of `Z0`. -/
@@ -547,7 +681,8 @@ theorem utRt_j7TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
             ∀ (Z' : XSetsA) (σ' : Fl4SpecA64.State Unit) (m' : Fl4SpecA64.McState),
               UtJ7SplitA st Z Z' OS' s q slot p sb nt us aligned win.val →
                 J7A st (J7R2A st ar n) Z' H' OS' q σ' m') ⦄ := by
-  obtain ⟨Pt, Ub0, vr0, pools, C0, K0, vc, frame, hic0, sched, apart, Pp, Tb, Hr, Te, Kt, Lv, Re, bits, h, sep, kt⟩ := J
+  obtain ⟨Pt, Ub0, vr0, pools, C0, K0, vc, frame, hic0, sched, apart, frub, alub, vcub, Pp, Tb, Hr, Te, Kt, Lv, Re, bits,
+    h, sep, kt, KLv, ktab, hik⟩ := J
   have vr := utAlUb_vrA vr0
   have C := utAlUb_colA C0
   have K := utAlUb_capA K0
@@ -571,16 +706,16 @@ theorem utRt_j7TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
       (WP.spec_and (untyped.decode.tabK hA D P B hcap hfm vr a lbl len buf)
         (WP.spec_and (untyped.decode.keepActivePaths hA D P B hcap hfm vr h sep a lbl len buf)
           (WP.spec_and (untyped.decode.newHighInit hA kt D P B hcap hfm a lbl len buf)
-            (untyped.decode.keepOldHi hA D P B hcap hfm vr h.footprint
+            (WP.spec_and (untyped.decode.keepOldHi hA D P B hcap hfm vr h.footprint
               (show HvPt st Pt OS s from fun y hy t mp asid cap =>
                 h.highFootprint ⟨t, h.highRoots ▸ ⟨y, hy, mp, asid, cap⟩, Or.inl rfl⟩)
-              a lbl len buf)))))) ?_
+              a lbl len buf) (untyped.decode.newHighInit hA (Kt1.ktab ktab) D P B hcap hfm a lbl len buf))))))) ?_
   · intro H1 H' OS1 s1 q lo hi aligned nt us dest off win E X window reset init
     have rt : S1aRtIn st H Z.Cs OS U Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win :=
       ⟨D, P, B, hcap, E, X, window, reset⟩
     exact Or.inr ⟨H1, OS1, s1, lo, hi, aligned, nt, us, dest, off, win, rt, rfl, E.heapKsOff X offState ko,
       UtEnd.devFrN D P B hcap E X window frame, fun keep => E.hiCap511 X B.ly.ksw init keep hic0⟩
-  · rintro ⟨_, q, _⟩ ⟨⟨H', OS', Vn, Vc', ⟨h1, h2, h3, h4, h5, h6⟩, made⟩, words, writes, ⟨roots, paths⟩, fresh, keep⟩
+  · rintro ⟨_, q, _⟩ ⟨⟨H', OS', Vn, Vc', ⟨h1, h2, h3, h4, h5, h6⟩, made⟩, words, writes, ⟨roots, paths⟩, fresh, keep, fresh1⟩
     have after : SysL st H' Z.Cs OS' ia ie q := h1.1
     obtain ⟨_, _, _, kinds, _, _⟩ := after.sys.stz.1.1.mdbS
     rcases made with ⟨eH, eO, eq, ks', devs, hic⟩ | ⟨H1, OS1, s1, lo, hi, aligned, nt, us, dest, off, win, rt, eO, ks', devs, hic⟩
@@ -592,6 +727,7 @@ theorem utRt_j7TopA {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {H :
     have tables := UtEnd.ptCapHG D P B hcap rt.creation rt.kept rt.window rt.reset h.pageTables h.footprint
     have R2 := rt.r2 h sep words tab roots paths fresh kinds after.sys.fr (hic keep) ks' tables
     exact utRt_j7MadeA rt vr C K al sched apart h sep kt (h1.2.2.2.2.2.2.1 pools) h5 h6 devs (hic keep) R2 rfl F
+      (utAlUb_frA frub) (fun b hb m => vcub b hb m.1) ktab hik words fresh1
 
 end top
 

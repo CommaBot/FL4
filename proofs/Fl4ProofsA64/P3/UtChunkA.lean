@@ -9,6 +9,7 @@ The preemption point is not covered (contract J8, `PPHypUtA`).
 Named premises:
 * [J] `symL`: A64 P1's `SymL`.
 -/
+import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtClrA
 import Fl4ProofsA64.P3.UtResetSpecA
 import Fl4ProofsA64.P3.SetCapJA
@@ -330,7 +331,7 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       · exact Or.inr ⟨inOSx _ (Or.inr rfl), id⟩
   have hcap2 : ∀ y ∈ OS, y ≠ x → capA st s2 y = capA st s y := kc
   -- J7's words
-  obtain ⟨Pt, Ub, vr, pool, armc, capc, vcc, frd, hic, sched, apart, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab⟩ :=
+  obtain ⟨Pt, Ub, vr, pool, armc, capc, vcc, frd, hic, sched, apart, frub, alub, vcub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r2, kt, ktab, hkl⟩ :=
     J.j7
   have vsk : VsKeep st (L.ksb s) Pt s s2 := by
     intro b hb
@@ -531,9 +532,22 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
       exact kt k hk' x hx _ _ i _ hcx
     · rw [kc y hy e] at h
       exact kt k hk' y hy pp bb ii d h
+  have hik2 : ∃ KLv : U64 → Nat, KTab ar Kt KLv ∧ S1aHiK st OS Kt KLv s2 := by
+    obtain ⟨KLv, ktab2, hik⟩ := hkl
+    refine ⟨KLv, ktab2, fun t ht hl o ho h8 e => ?_, fun y hy R mm aa h o ho h8 e => ?_⟩
+    · rw [ptw t (r2.place.tables (r2.kernelTables.1 ht)) o ho h8] at e ⊢
+      exact hik.kt t ht hl o ho h8 e
+    · have h' := (same y hy _ rfl).1 h
+      have hp : R ∈ Pt := by
+        refine r2.highFootprint ⟨R, ?_, Or.inl rfl⟩
+        rw [r2.highRoots]
+        exact ⟨y, hy, mm, aa, h'⟩
+      rw [ptw R hp o (by omega) h8] at e ⊢
+      exact hik.hdr y hy R mm aa h' o ho h8 e
   have j72 : J7A st (J7R2A st ar nA) Z H OS s2 σ2 m := by
     refine ⟨Pt, Ub, ?_, ?_, ?_, capc2, ?_, ?_, hic2, fun q h => sched q (schedSub q h), ?_,
-      Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r22, kt2, ktab⟩
+      kept (FrUbP Ub) (fun _ _ _ _ _ _ _ h => by cases h) frub, alub, vcub,
+      Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, r22, kt2, ktab, hik2⟩
     · rw [hks]; exact vr
     · intro j
       have h0 := pool j
@@ -898,7 +912,38 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
           fun cpu hc => (J.capTy u hu).2.2.2.2 cpu (capNU u hu _ (by simp [isUtA]) hc).2⟩
       scCpu := J.scCpu
       scNZ := J.scNZ
-      vcRun := J.vcRun.keepA tv fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl))
+      vcRun := J.vcRun.keepA tv (fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl)))
+        (fun v hv => footN _ (.vcpu v v hv (Or.inl rfl)))
+        (fun t ht => footN _ (.tcb t _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+      heapWin := J.heapWin
+      coresAll := J.coresAll
+      symL := sym2
+      ptCapIn := fun y hy ptr asid va h => by
+        change capA st s2 y = _ at h
+        obtain ⟨-, h0⟩ := capNU y (hsub y hy) _ (by simp [isUtA]) h
+        exact J.ptCapIn y hy ptr asid va h0
+      zwf := fun y hy q zt k h => J.zwf y hy q zt k (capNU y (hsub y hy) _ (by simp [isUtA]) h).2
+      fhOK := fun t ht => by
+        have isS := isSlot_fhA ((J.sr.thT t).2 ht)
+        have was := J.fhOK t ht
+        have ne : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ≠ x := fun e => by
+          rw [e, hcx] at was
+          rcases was with g | ⟨_, _, _, _, _, _, g, -⟩ <;> cases g
+        rw [capK _ (hsub _ isS) ne]
+        exact was
+      schedValid := by
+        have tcbs : ∀ q y, σ2.kheap q = some (.tcb y) → σ.kheap q = some (.tcb y) := by
+          intro q y h
+          by_cases e : q = cte.1
+          · rw [hσ2, e] at h
+            have := Option.some.inj ((Function.update_self (β := fun _ => Option KernelObject) _ _ _).symm.trans h)
+            cases this
+          · rw [hσ2] at h
+            exact (Function.update_of_ne e _ _).symm.trans h
+        refine J.schedValid.congr rfl rfl rfl rfl rfl rfl
+          (fun q y k h => H2.keep h (fun _ _ e => by cases e))
+          (fun t y h => ⟨y, H2.keep h (fun _ _ e => by cases e), rfl⟩)
+          (fun t y h => ⟨y, tcbs t y h, rfl, rfl⟩)
       vcSym1 := J.vcSym1.keepA J.vcRun tv fun v hv => footN _ (.vcpu v v hv (Or.inl rfl))
       vcSym2 := J.vcSym2.keepA J.vcRun (fun v hv => footN _ (.vcpu v _ hv (Or.inr rfl)))
         (fun t ht => footN _ (.tcb t _ ht (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))

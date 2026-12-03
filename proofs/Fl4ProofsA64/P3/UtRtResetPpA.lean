@@ -8,6 +8,7 @@ Named premises: `utRetype_resetA`'s other than `hpp`, and `utPp_hookA`'s ([J] `h
 
 New theorems only.
 -/
+import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtRtResetA
 import Fl4ProofsA64.P3.UtPpHookA
 
@@ -35,7 +36,7 @@ set_option maxHeartbeats 1000000 in
 /-- **A retype that resets its RAM untyped first**, preemption point included (module docstring). -/
 theorem utRetype_resetPpA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : machine.Arch A) {s : S} {a : A} {σ : State Unit}
     (cte : CslotPtr) {qc : U64} (hq : cte.1 = specPtr qc) (hth : Z.th qc = some (.cnode cte.2.length))
-    (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
+    (h6 : UtRec6A st ar nA) (Y : UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex (cslotAddrA cte)
       p sb fi s a σ)
     (hn : nA.val = fl4A64Platform.s2IpaBits)
     (hPost : ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
@@ -91,7 +92,7 @@ theorem utRetype_resetPpA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar 
         (dropSetA (utDA p sb.val) Rp) (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st)
         (J7A st (J7R2A st ar nA)) s3 a3 σ3 (dropMA (utDA p sb.val) m) → K (.Err .Preempted, s3, a3)) :
     untyped.retype st ar s a (cslotAddrA cte) true base nt us dest off win false ⦃ r => K r ⦄ := by
-  refine utRetype_resetA ar cte hq hth Y hn hPost hchunk
+  refine utRetype_resetA ar cte hq hth h6 Y hn hPost hchunk
     (fun _ s a σ => JStage3A st AR (dropZA (utDA p sb.val) Z) (dropHA (utDA p sb.val) H)
       (dropSetA (utDA p sb.val) OS) U Ac (dropSetA (utDA p sb.val) Pp) Tb Lv ia ie (dropSetA (utDA p sb.val) N)
       (dropSetA (utDA p sb.val) E) (dropSetA (utDA p sb.val) Rp)

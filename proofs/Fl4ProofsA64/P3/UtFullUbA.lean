@@ -36,6 +36,11 @@ theorem utAlUb_colA {H : Heap} {Cs OS Vc Ub : Set U64} {s : S} (h : S1aArmCol st
     pool := fun i ne b hb => h.pool i ne b hb.1
     vh := h.vh }
 
+theorem utAlUb_frA {S : Type} {st : machine.Store S} [L : LawfulStore st] {OS Ub : Set U64} {s : S}
+    (h : FrUb st Ub OS s) : FrUb st (utAlUbA Ub) OS s :=
+  fun y hy ptr size rights x1 x2 x3 x4 hc bits hb b al b1 b2 =>
+    ⟨h y hy ptr size rights x1 x2 x3 x4 hc bits hb b al b1 b2, al⟩
+
 theorem utAlUb_capA {H : Heap} {OS Ub : Set U64} {s : S} (h : S1aCapCol st H OS Ub s) :
     S1aCapCol st H OS (utAlUbA Ub) s :=
   ⟨fun b hb => h.uf b hb.1, h.uo, h.fo⟩

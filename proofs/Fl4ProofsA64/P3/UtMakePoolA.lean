@@ -14,6 +14,7 @@ Named premises:
 * [W] decode site: `RS` (with `SymL` [J]), `Dp` (`DecPre` re-read at the parent untyped), `P`, and `hdc` (the
   destination CNode is one a CNode cap names).
 -/
+import Fl4ProofsA64.P3.UtRec6A
 import Fl4ProofsA64.P3.UtDropCA
 import Fl4ProofsA64.P3.AsidCtrlTopA
 import Fl4ProofsA64.P3.UtSysPlaceA
@@ -123,7 +124,7 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 set_option maxHeartbeats 2000000 in
 /-- **MakePool's perform with the drop** (module docstring). -/
 theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (h6 : UtRec6A st ar nA) (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
     (hT : OffAsE Z.Pp Z.S1 Z.X Z.Y Z.T2 (L.ksb s))
     (hYAs : ∀ y ∈ Z.Y, ∀ j : U64, j.val < 512 → ¬ AsW (L.ksb s) (peAF y j))
@@ -163,7 +164,7 @@ theorem makePool_perform_dropA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   have e12 : (12#u64 : U64).val = 12 := rfl
   have hcap : obj.Slot.cap st (cslotAddrA parent) s = ok (.Untyped frame 12#u64 fi false) := by rw [capA_eq, hcp]
   have C := utDropC_of J Dp P hcap hnc RS.sym (by rw [e12]; exact othT) (by rw [e12]; exact othC) hn
-  have top := utDrop_topA J C
+  have top := utDrop_topA h6 J C
   rw [e12] at C top
   obtain ⟨J', Y'⟩ := top
   have hxO : cslotAddrA parent ∈ OS := P.src

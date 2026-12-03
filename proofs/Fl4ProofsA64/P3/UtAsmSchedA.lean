@@ -88,6 +88,7 @@ structure UtAsmSchedInA (st : machine.Store S) [L : LawfulStore st] (Z Z' : XSet
   tvk : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64)
   tvn : ∀ t ∈ Tn, L.mem s' (wa t 3664#u64) = 0#u64
   vcw : ∀ v ∈ Z'.V, (v ∈ Z.V ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)) ∨ L.mem s' (wa v 24#u64) = 0#u64
+  vcw0 : ∀ v ∈ Z'.V, v ∈ Z.V ∨ L.mem s' v = 0#u64
   /- the idle objects and the new spec caps -/
   idle : σ'.idleThread = σ.idleThread
   idleSc : ¬ P idleScPtr
@@ -207,6 +208,17 @@ theorem utRt_asmSchedA
       · rw [e, K.eT]
         exact (J.vcRun.vcpu v old).imp id Or.inl
       · exact Or.inl z
+    · intro v hv
+      rcases K.vcw0 v hv with old | z
+      · rw [K.vk v old, K.eT]
+        exact (J.vcRun.vtcb v old).imp id Or.inl
+      · exact Or.inl z
+    · intro t ht
+      rw [K.eT] at ht
+      rcases ht with old | new
+      · rw [K.runk t old]
+        exact (J.vcRun.run t old).imp id (fun g => K.subV g)
+      · exact Or.inl (K.runn t new)
   case sidle => exact utRt_sidleA J.sidle K.spec K.hidt K.idle K.idleSc (fun y k e => (K.hds y k e).2) K.newCap
 
 end

@@ -12,6 +12,7 @@ Named premises:
 
 New theorems only.
 -/
+import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtResetA
 import Fl4ProofsA64.P3.UtRstReadyA
 import Fl4ProofsA64.P3.Stage3RestartA
@@ -78,7 +79,14 @@ theorem JStage3A.of_workUnitsA
   have T := (J.toTA sact noSwitch).workUnitsA hvw v
   rw [← ewu] at T
   have X := utTA_extraA J T.1 rfl
-  exact ⟨T.1.toJA sysl2 X.1 X.2.1 X.2.2, Y2, T.2⟩
+  refine ⟨T.1.toJA sysl2 X.1 X.2.1 (heapWin := J.heapWin) (coresAll := J.coresAll)
+    (ptCapIn := fun y hy q asid va h => J.ptCapIn y hy q asid va ((T.2.capA (J.j5.2.1 y hy)).symm.trans h))
+    (symL := Y2)
+    (fhOK := fun t ht => by
+      rw [T.2.capA (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]
+      exact J.fhOK t ht)
+    (zwf := J.zwf.keepW fun y hy => T.2.capA (J.j5.2.1 y hy))
+    (schedValid := J.schedValid), Y2, T.2⟩
 
 /-- **The reset loop's invariant across the `WORK_UNITS` write** (`preemption_point_refinesA`'s `hW`). -/
 theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : State Unit}
