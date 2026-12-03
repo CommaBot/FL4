@@ -1121,3 +1121,4 @@ import Fl4ProofsA64.P1.S1aCTimer
 import Fl4ProofsA64.P1.S1aCCbs
 import Fl4ProofsA64.P1.S1aCRestart
 import Fl4ProofsA64.P1.S1aCRegs
+import Fl4ProofsA64.P1.S1aCCopyRegs
