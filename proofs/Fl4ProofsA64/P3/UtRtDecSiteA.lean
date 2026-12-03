@@ -10,9 +10,9 @@ P3 (aarch64, A64-P3 Untyped W5): **the post-creation relations inside `untyped::
   `fl4DecodeUntypedInvocationVirt` and at its end `StateRelA` and `CdtRelA` hold, at the new typed heap and CDT
   ghost, for every outcome of the spec's `invoke_untyped` body run from the restarted spec state.
 
-Premises from the unified record `JStage3A` with the concrete J5: the relations and `hsub` / `hnul` (J5), `thPos`,
+Premises from the unified record `JStage3A` with the concrete J5: the relations, `SlotsValidA`, `hsub` / `hnul` (J5), `thPos`,
 `origLive` (hence `is_original_cap` is false at the new objects' slots), `utBlk` (`size_bits ≤ 39`). Case hypotheses:
-`SlotsValidA`; the decode-site facts of A64 P1 (`DecPre`, `SysPlace`) and of the restart (`RsSiteA`, which includes
+the decode-site facts of A64 P1 (`DecPre`, `SysPlace`) and of the restart (`RsSiteA`, which includes
 `SymL`); the invoked slot is a CNode slot; and, per the arguments the decode accepts, `hnew` (the new typed heap is
 placed; a new untyped or frame range does not wrap under `specPtr`). [P]: `A64FrameMasks`, the virtualization
 agreement, fan-out 256. No new named premise.
@@ -142,7 +142,6 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
 /-- **The no-reset decode, with the relations after all cap writes** (module docstring). -/
 theorem utDecode_noResetA (hA : P0.ArchTotal ar)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rq Bf stack κ n (J5A st) J7 s a σ m)
-    (hpos : ∀ p k, Z.th p = some k → 0 < k.size)
     {p sb fi : U64} {dev : Bool} (ex : Aeneas.Std.Array obj.Slot 3#usize)
     (sl : CslotPtr) (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
     {Rp Nt Ud Acd : Set U64}
@@ -150,7 +149,7 @@ theorem utDecode_noResetA (hA : P0.ArchTotal ar)
     (P : SysPlace st H Z.Cs H.frame Rp Nt OS s ex (cslotAddrA sl))
     (hcapF : obj.Slot.cap st (cslotAddrA sl) s = ok (.Untyped p sb fi dev))
     (RS : RsSiteA (L := L) Z H OS Ac Pp Tb s)
-    (hfm : A64FrameMasks st s) (hV : SlotsValidA Z.th (L.mem s))
+    (hfm : A64FrameMasks st s)
     (vi : U64) (hvi : ar.virtualization a = ok vi) (hvirt : vi = 0#u64 ↔ fl4A64Virt = false)
     (hfan : Fl4SpecA64.retypeFanOutLimit = 256#64)
     (lbl : U64) (slbl : Fl4SpecA64.Data)
@@ -177,6 +176,12 @@ theorem utDecode_noResetA (hA : P0.ArchTotal ar)
                   ⟨utGA (cslotAddrA sl) (djA dest off) Z.G.chains win.val,
                     utPA (cslotAddrA sl) (djA dest off) Z.G.par win.val⟩) res ⦄ := by
   have Je := J.toJEntA
+  have hV : SlotsValidA Z.th (L.mem s) := Je.j.1.cv
+  have hpos : ∀ p k, Z.th p = some k → 0 < k.size := fun p k h => by
+    cases k with
+    | cnode r => exact Nat.two_pow_pos _
+    | tcb => exact Nat.succ_pos _
+    | other z => exact J.thPos p z h
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have hR := Je.j.1.st
