@@ -15,6 +15,8 @@ import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P3.W1UserBytesA
 import Fl4ProofsA64.P3.TabOffW1A
 import Fl4ProofsA64.P3.SlotCoverageBootA
+import Fl4ProofsA64.P1.BootWit
+import Fl4ProofsA64.P1.BootW1Items
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -428,6 +430,13 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         have bw : ∀ a, ¬ BufW (∅ : Set (U64 × Fl4SpecA64.Word)) a := fun a ⟨_, h, _⟩ => h
         exact ⟨fun a h => (bw a h).elim, fun a h => (bw a h).elim, fun a h => (bw a h).elim,
           fun a h => (bw a h).elim⟩
+      vsOk := vrOK_monoPtA (boot_vrOK P) (utVsPtA_sub.trans (by rw [Set.union_empty]))
+      bufAl := fun t ht y hy => by
+        obtain ⟨sc, hk, -⟩ := idle t ht
+        rw [hk] at hy
+        cases hy
+        simp [idleTcbA, Fl4SpecA64.defaultTcb]
+      zombieBnd := fun u hu _ _ _ h => by rw [nul u hu] at h; cases h
       j5 := h5
       j7 := h7
       curInv := cur.1
@@ -591,6 +600,27 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
         rw [h] at W
         exact W.elim
       bufOff := w1_bufOffA P
+      vsOk := vrOK_monoPtA (w1_vrOK P) (utVsPtA_sub.trans (Set.union_subset (fun p hp => Or.inr (Or.inl (by rw [Fl4ProofsA64.P2.BootEpB.w1_pp P hp]; exact vPL)))
+        (fun p hp => by rcases hp with h | h | h | h
+                        exacts [Or.inl h, Or.inr (Or.inr (Or.inl h)), Or.inr (Or.inr (Or.inr (Or.inl h))),
+                          Or.inr (Or.inr (Or.inr (Or.inr h)))])))
+      bufAl := fun t ht y hy => by
+        change t ∈ (w1H _ _ _).tcbs at ht
+        rcases w1T P ht with h | rfl
+        · obtain ⟨c, hc, -⟩ := w1_wordsA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P h
+          obtain ⟨c', hc', rfl⟩ := bootT_of hL h
+          change (w1KA _ _ _ _ _ _) _ = _ at hy
+          rw [w1KA_idle hL P hc'] at hy
+          cases hy
+          simp [idleTcbA, Fl4SpecA64.defaultTcb]
+        · change (w1KA _ _ _ _ _ _) _ = _ at hy
+          rw [w1KA_rt] at hy
+          cases hy
+          rfl
+      zombieBnd := fun u hu _ _ _ h => by
+        have W := w1CapA_osA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
+        rw [h] at W
+        exact W.elim
       j5 := h5
       j7 := h7
       curInv := { tcb := cur.1.tcb, sc := cur.1.sc, active := cur.1.active, notRel := cur.1.notRel }

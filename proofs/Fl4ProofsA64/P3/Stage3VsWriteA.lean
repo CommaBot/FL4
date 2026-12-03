@@ -108,6 +108,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
@@ -417,6 +418,9 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       thPos := fun p z h => J.thPos p z h
       frBase := J.frBase.keepA capE
       devFr := J.devFr.keepA capE hdp
+      vsOk := vsOk'
+      bufAl := fun t ht y h => J.bufAl t ht y (HS.back h (fun _ e => by cases e))
+      zombieBnd := J.zombieBnd.keepA capE
       finCov := J.finCov.keepA (fun q r cs h => HS.back h (fun _ e => by cases e))
         (fun q x h => ⟨x, bT q x h⟩)
       idleAll := J.idleAll.keepA

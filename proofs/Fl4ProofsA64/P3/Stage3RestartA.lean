@@ -215,8 +215,11 @@ theorem JStage3A.of_restartCurA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hp))))))
       · rw [osk.capA hu] at hp
         exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨u, hu, hp⟩))))))
+  have bufAl : UtBufAlA Z.T (stUpdA σ σ.curThread x .restart) := fun t ht y hy => by
+    obtain ⟨y0, q, hy0, rfl⟩ := kB _ y hy
+    exact J.bufAl t ht y0 hy0
   exact JStage3A.of_schedWr J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) w HS SSz rfl
-    J.j.1.ar (fun _ _ => rfl) E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
+    J.j.1.ar (fun _ _ => rfl) bufAl E1.sys E1.sq E1.poolOff SR1 scCov views.1 views.2 reply bufCover idleNoFault mcp
     yieldRel (hinv n J.sinv) j5 j7
 
 

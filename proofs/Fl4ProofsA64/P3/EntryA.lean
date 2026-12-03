@@ -40,6 +40,7 @@ every joint object is off each `OS` untyped or inside its used prefix) and `idle
 `ObjAllocA.disjoint_of_drop` give MakePool's disjointness.
 -/
 import Fl4ProofsA64.P3.FrameA
+import Fl4ProofsA64.P3.Stage3D1bA
 import Fl4ProofsA64.P2.S1bLay
 import Fl4ProofsA64.P1.MdbLiveC
 import Fl4ProofsA64.P1.MdbRstZ
@@ -57,7 +58,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable (st) in
 /-- **A64 P1's invariants at an entry state** (module docstring). -/
 structure SysInvA (H : Heap) (Cs OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (s : S) : Prop where
-  ent : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s
+  ent : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s
   sysl : SysL st H Cs OS ia ie s
 
 /-- **The slot apartness facts at an entry state** (gen 5 as a [J] premise of `P3/SlotJA`; gen 7, ruling 12:26Z
@@ -266,7 +267,7 @@ end bxi
 section ent
 variable {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {s : S}
 
-theorem ent_ksFit (h : Fl4ProofsA64.P2.S1b.EntryInvA st H Cs OS U Ac Pp Tb Lv s) :
+theorem ent_ksFit (h : EntryInvA3 st H Cs OS U Ac Pp Tb Lv s) :
     (L.ksb s).val + ksSizeA ≤ 2 ^ 64 := h.ksw
 
 /-- A64 P1's MDB tree at `OS` (`SysL`'s `MdbST`). -/

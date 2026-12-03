@@ -1555,6 +1555,7 @@ import Fl4ProofsA64.P3.DelAsidA
 import Fl4ProofsA64.P3.DelAsidPoolA
 import Fl4ProofsA64.P3.Stage3VsWriteA
 import Fl4ProofsA64.P3.Stage3VsFootA
+import Fl4ProofsA64.P3.Stage3D1bA
 import Fl4ProofsA64.P3.Stage3FieldsA
 import Fl4ProofsA64.P2.GlueAdeqA
 import Fl4ProofsA64.P2.GlueRepA

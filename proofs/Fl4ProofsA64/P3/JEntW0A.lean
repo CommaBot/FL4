@@ -33,7 +33,7 @@ variable {kb ib r now mt : U64} {nc : Nat}
 theorem boot_sysInvA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
     SysInvA bst (bootH kb ib nc) (bootCs nc) (bootOS kb ib nc) ∅ (bootH kb ib nc).scs ∅ ∅ Lv ib.val
       (ib.val + nc * 8192) (bootS kb ib nc r now mt) :=
-  ⟨⟨bootH_ok P, boot_bxi P, boot_osOK P, (bootEpochP1 P (bootCs nc)).2.2.1,
+  ⟨EntryInvA3.of_full ⟨bootH_ok P, boot_bxi P, boot_osOK P, (bootEpochP1 P (bootCs nc)).2.2.1,
     ((bootItems P).column (bootCs nc) ∅ Lv).2.2.2.2.1, (bootEpochP1 (r := r) (now := now) (mt := mt) P
       (bootCs nc)).2.2.2.1⟩, boot_sysL P (bootCs nc)⟩
 

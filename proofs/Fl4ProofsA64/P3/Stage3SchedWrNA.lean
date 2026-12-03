@@ -217,6 +217,7 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s a σ m)
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     {X : U64 → Prop} (XO : XOffA (st := st) Z H OS s X)
+    (hXvs : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → ¬ X b) (bufAl : UtBufAlA Z.T σ')
     (w : WritesIn st s s' (fun b => SchedStepNWA (st := st) N E Rp Z m σ s b ∨ X b)) (HS : SpecSchedA σ σ')
     (SSz : SSzA σ σ')
     (hz : ∀ x : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr x).val →
@@ -523,6 +524,21 @@ theorem JStage3A.of_schedWrX {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf })
         hk rfl rfl rfl rfl rfl rfl capE
+      vsOk := by
+        have e := (utVsPt_keepA J.sys.ent.vs hk (fun b hb => by
+          refine keep b (J.vsOk.al b hb) ?_ (hXvs b hb)
+          by_cases h : AsW (L.ksb s) b
+          · obtain ⟨o, o1, o2, -, e⟩ := h
+            have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+            have ev : b.val = (L.ksb s).val + o.val := by
+              rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+            exact J.asid_offStepNA (by omega) (by omega)
+          · exact J.vsr_offStepNA J.vsOk hb h)).2
+        unfold UtVsOkA
+        rw [show L.ksb s' = L.ksb s from hk, e]
+        exact J.vsOk
+      bufAl := bufAl
+      zombieBnd := J.zombieBnd.keepA capE
       j5 := j5
       j7 := j7 }
 
@@ -537,7 +553,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     (w : WritesIn st s s' (SchedStepNWA (st := st) N E Rp Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
-    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
@@ -558,6 +574,7 @@ theorem JStage3A.of_schedWrN {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   JStage3A.of_schedWrX J (X := fun _ => False)
     ⟨fun _ h => h.elim, fun _ _ _ _ _ h => h, fun _ _ _ _ h => h, fun _ _ h => h, fun _ _ h => h,
       fun _ _ _ _ _ h => h, fun _ _ _ _ h => h⟩
+    (fun _ _ h => h) bufAl
     (w.mono fun _ h => Or.inl h) HS SSz (fun x _ => by rw [hum]) har hcurOf sys sq poolOff sr scCov ep ntfn reply
     bufCover idleNoFault mcp yieldRel sinv j5 j7
 

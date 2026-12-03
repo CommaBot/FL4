@@ -309,7 +309,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     {Q : U64 → U64 → List U64} {Rl : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
     (w : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) (HS : SpecSchedA σ σ') (SSz : SSzA σ σ')
     (hum : σ'.machineState.underlyingMemory = σ.machineState.underlyingMemory) (har : AR a' Z.hw)
-    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k)
+    (hcurOf : ∀ k, k ≠ m.curCore → curOf k = Z.curOf k) (bufAl : UtBufAlA Z.T σ')
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Q Rl)
     (poolOff : PoolOff st H Z.Cs OS s')
@@ -605,6 +605,21 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       zombieTcb := J.zombieTcb.keepA capE
       bufOff := J.bufOff.keepA (Z := Z) (Z' := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf })
         hk rfl rfl rfl rfl rfl rfl capE
+      vsOk := by
+        have e := (utVsPt_keepA J.sys.ent.vs hk (fun b hb => by
+          refine keep b (J.vsOk.al b hb) ?_
+          by_cases h : AsW (L.ksb s) b
+          · obtain ⟨o, o1, o2, -, e⟩ := h
+            have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.sys.ent.ksw
+            have ev : b.val = (L.ksb s).val + o.val := by
+              rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+            exact J.asid_offStepA (by omega) (by omega)
+          · exact J.vsr_offStepA J.vsOk hb h)).2
+        unfold UtVsOkA
+        rw [show L.ksb s' = L.ksb s from hk, e]
+        exact J.vsOk
+      bufAl := bufAl
+      zombieBnd := J.zombieBnd.keepA capE
       j5 := j5
       j7 := j7 }
 

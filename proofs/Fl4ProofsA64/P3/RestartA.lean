@@ -636,10 +636,11 @@ theorem JEntA.restartA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s a σ 
       E.sys.ent.user.ksb kb, ?_, by rw [kb]; exact E.sys.ent.ksw⟩, B2⟩, hJ, E.tcbs, E.scs, q2', ?_,
       E.pp, E.s1, (by rw [kb]; exact E.ko), E.ptH, E.tabInj, poolOff_keepTableA (Z := Z) E.poolOff kb hTable,
       E.objAlloc.keep hOS, E.idleAnchor.keep hOS, by rw [kb]; exact E.vsVc⟩
-    · rw [kb]
-      refine VsTy.keepZ (Pt := Pp ∪ Tb) Set.subset_union_left Set.subset_union_right E.sys.ent.vs
-        (VsZ.of_keep fun b hb => ?_)
-      exact mem_wr_ne' sA (hvs b hb).1 (fun e => (hvs b hb).2 e.symm)
+    · have k : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b →
+          L.mem (L.wr s (stA t) sched.TS_RESTART) b = L.mem s b := fun b hb => by
+        have h := hvs b (hb.imp (ptw_mono utVsPtA_sub) id)
+        exact mem_wr_ne' sA h.1 (fun e => h.2 e.symm)
+      exact (utVsPt_keepA E.sys.ent.vs kb k).1
     · rw [kb]; exact E.ap
   · refine hI.restartA hk ?_ rfl (by intro h; cases h)
     intro e

@@ -217,6 +217,12 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   zombieTcb : ZombieTcbTA st H OS s
   /-- [J] (D1) The tracked buffer words are off the `OS` slots, VSpace words, table pages and VCPU words. -/
   bufOff : BufOffA st Z OS s Bf
+  /-- [J] (D1b) The installed pools' and reachable tables' words are placed (`P3/Stage3D1bA`). -/
+  vsOk : UtVsOkA st H OS Z.V Pp Tb Lv s
+  /-- [J] (D1b) Every TCB's IPC buffer is aligned to 1024. -/
+  bufAl : UtBufAlA Z.T σ
+  /-- [J] (D1b) A `Zombie`'s count fits its object. -/
+  zombieBnd : UtZombieA st OS s
   j5 : J5 Z H OS s σ m
   j7 : J7 Z H OS s σ m
 

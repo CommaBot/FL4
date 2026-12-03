@@ -583,7 +583,7 @@ theorem w1_jEntA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
     JEntA (L := bL) AR (w1ZA kb ib nc) (w1H kb ib nc) (w1OS kb ib nc) w1U (w1H kb ib nc).scs
       (Fl4ProofsA64.P2.BootEpB.w1Pp kb ib nc r now mt sl uw) w1Tb w1Lv ib.val (ib.val + nc * 8192) S1 a
       (w1SA kb ib nc now mt sl) (w1MA ib nc) where
-  sys := ⟨(Fl4ProofsA64.P2.BootSysA.w1_sysParts P).1, (Fl4ProofsA64.P2.BootSysA.w1_sysParts P).2⟩
+  sys := ⟨EntryInvA3.of_full (Fl4ProofsA64.P2.BootSysA.w1_sysParts P).1, (Fl4ProofsA64.P2.BootSysA.w1_sysParts P).2⟩
   j := ⟨w1_jAtZA hL hK P hW AR hAR, w1_extA hL hK P⟩
   tcbs := rfl
   scs := rfl

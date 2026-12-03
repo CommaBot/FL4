@@ -59,13 +59,14 @@ theorem JStage3A.of_vsWordsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       σ'.kheap p = some (.archObj (.dataPage dev pg)))
     (jx : JAtZAX (L := L) AR { Z with hw := hw } s' a' σ' m)
     (sys : SysInvA st H Z.Cs OS U Ac Pp Tb Lv ia ie s')
+    (vsOk' : UtVsOkA st H OS Z.V Pp Tb Lv s')
     (sq : SchedQueuesInv st H.tcbs Z.Cs H.omega H s' Z.Q Z.R)
     (poolOff : PoolOff st H Z.Cs OS s')
     (unmPt : UnmPtSpecA st { Z with hw := hw } m OS s' σ')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
     (j7 : J7A st Rj { Z with hw := hw } H OS s' σ' m) :
     JStage3A st AR { Z with hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a' σ' m := by
-  refine J.of_vsWrite w (fun Pt Ub _ link b hb => ?_) (fun b hb => ?_) HS hdp jx sys sq poolOff unmPt j5 j7
+  refine J.of_vsWrite w (fun Pt Ub _ link b hb => ?_) (fun b hb => ?_) HS hdp jx sys vsOk' sq poolOff unmPt j5 j7
   · rcases hP b hb with ⟨p, hp, o, h1, h2, rfl⟩ | ⟨i, hi, rfl⟩
     · exact Or.inl ⟨p, link p hp, o, h1, h2, rfl⟩
     · exact vsW_asidA hi
