@@ -176,7 +176,7 @@ theorem irqAck_refinesA {s : S} {a : A} {σ : State Unit} {irq : U64} {Z : XSets
     ⟨HS.rest.rq, HS.rest.rqDom, HS.rest.rel, HS.rest.consumed, HS.rest.repr, HS.rest.curDom,
       HS.rest.domTime, HS.rest.prio, HS.rest.scMem, HS.rest.refillMax⟩,
     ⟨HS.scr.sc⟩, ⟨HS.scp.inj, HS.scp.disj, HS.scp.out⟩, HS.thT, HS.place, HS.csN, HS.ksFit,
-    HS.curT, HS.core, HS.curOn, HS.run, HS.actOn, HS.cscC, ?_, HS.scCore⟩, HS.rd.of_eq rfl rfl rfl⟩
+    HS.curT, HS.core, HS.curOn, HS.run, HS.actOn, HS.cscC, ?_, HS.scCore, HS.cscAll⟩, HS.rd.of_eq rfl rfl rfl⟩
   exact HS.inv.of_kheap rfl rfl
 
 /-- The issue tail shared by the plain and routed invocations. [J] The typed

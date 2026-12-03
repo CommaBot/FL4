@@ -140,6 +140,173 @@ theorem IrqSlotsKeepA.of_replyFoot {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U
 
 end ipcfoot
 
+/-! ## `JAtZAX` across a scheduler step -/
+
+/-- The TCB fields the CSpace and VCPU parts of `JAtZAX` read: the seven cap slots and the two VCPU links. -/
+def TcbSlotKeepA (x x' : Fl4SpecA64.Tcb) : Prop :=
+  Fl4SpecA64.tcbCnodeMap x' = Fl4SpecA64.tcbCnodeMap x ∧ x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧
+    x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu
+
+/-- **A scheduler spec step**: objects are kept, or are TCBs with the same cap slots and VCPU links, or SCs; the IRQ
+state, ASID table, CDT and original-cap map are kept. -/
+structure SpecSchedA (σ σ' : Fl4SpecA64.State Unit) : Prop where
+  kh : ∀ p, σ'.kheap p = σ.kheap p ∨
+    (∃ x x', σ.kheap p = some (.tcb x) ∧ σ'.kheap p = some (.tcb x') ∧ TcbSlotKeepA x x') ∨
+    ∃ y n y' n', σ.kheap p = some (.schedContext y n) ∧ σ'.kheap p = some (.schedContext y' n')
+  irqS : σ'.interruptStates = σ.interruptStates
+  irqN : σ'.interruptIrqNode = σ.interruptIrqNode
+  asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  cdt : σ'.cdt = σ.cdt
+  orig : σ'.isOriginalCap = σ.isOriginalCap
+
+namespace SpecSchedA
+variable {σ σ' : Fl4SpecA64.State Unit} (H : SpecSchedA σ σ')
+include H
+
+theorem keep {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : σ.kheap p = some ko)
+    (ht : ∀ x, ko ≠ .tcb x) (hs : ∀ y n, ko ≠ .schedContext y n) : σ'.kheap p = some ko := by
+  rcases H.kh p with e | ⟨x, x', e1, -⟩ | ⟨y, n, y', n', e1, -⟩
+  · rw [e]; exact h
+  · rw [h] at e1; exact absurd (Option.some.inj e1) (ht x)
+  · rw [h] at e1; exact absurd (Option.some.inj e1) (hs y n)
+
+theorem back {p : Fl4SpecA64.ObjRef} {ko : Fl4SpecA64.KernelObject} (h : σ'.kheap p = some ko)
+    (ht : ∀ x, ko ≠ .tcb x) (hs : ∀ y n, ko ≠ .schedContext y n) : σ.kheap p = some ko := by
+  rcases H.kh p with e | ⟨x, x', -, e2, -⟩ | ⟨y, n, y', n', -, e2⟩
+  · rw [← e]; exact h
+  · rw [h] at e2; exact absurd (Option.some.inj e2) (ht x')
+  · rw [h] at e2; exact absurd (Option.some.inj e2) (hs y' n')
+
+theorem tcb {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb} (h : σ.kheap p = some (.tcb x)) :
+    ∃ x', σ'.kheap p = some (.tcb x') ∧ TcbSlotKeepA x x' := by
+  rcases H.kh p with e | ⟨y, y', e1, e2, hy⟩ | ⟨y, n, y', n', e1, -⟩
+  · exact ⟨x, by rw [e]; exact h, rfl, rfl, rfl⟩
+  · rw [h] at e1
+    obtain rfl : x = y := by injection e1 with e1; injection e1
+    exact ⟨y', e2, hy⟩
+  · rw [h] at e1; cases e1
+
+/-- An object that is neither a TCB nor an SC is untouched. -/
+theorem other {p : Fl4SpecA64.ObjRef} (ht : ∀ x, σ.kheap p ≠ some (.tcb x))
+    (hs : ∀ y n, σ.kheap p ≠ some (.schedContext y n)) : σ'.kheap p = σ.kheap p := by
+  rcases H.kh p with e | ⟨x, x', e1, -⟩ | ⟨y, n, y', n', e1, -⟩
+  · exact e
+  · exact absurd e1 (ht x)
+  · exact absurd e1 (hs y n)
+
+end SpecSchedA
+
+/-- **The memory a scheduler step keeps** among the words `JAtZAX` reads: the CSpace / TCB slots, the TCB VCPU
+links, the VCPUs, the IRQ states and the VSpace and Stage-2 words. -/
+structure SchedKeepMemA (Z : XSetsA) (s s' : S) : Prop where
+  ksb : L.ksb s' = L.ksb s
+  cpu : L.cpu s' = L.cpu s
+  slot : ∀ y, SlotWA Z.th y → ∀ w, (w = y ∨ w = wa y 8#u64 ∨ w = wa y 16#u64 ∨ w = wa y 24#u64) →
+    L.mem s' w = L.mem s w
+  tcbW : ∀ t ∈ Z.T, L.mem s' (wa t 3664#u64) = L.mem s (wa t 3664#u64) ∧ L.mem s' (runVcpuA t) = L.mem s (runVcpuA t)
+  vcW : ∀ v ∈ Z.V, L.mem s' v = L.mem s v ∧ L.mem s' (wa v 24#u64) = L.mem s (wa v 24#u64)
+  irqW : ∀ i : U64, i.val < 5376 → L.mem s' (irqWordA (L.ksb s) i) = L.mem s (irqWordA (L.ksb s) i)
+  vs : ∀ w, VsFootA Z.Pp Z.S1 Z.Y (L.ksb s) w → L.mem s' w = L.mem s w
+  ext : ∀ w, ExtFootE Z.X Z.Y Z.T2 w → L.mem s' w = L.mem s w
+
+variable {A : Type} in
+/-- **`JAtZAX` across a scheduler step**: the scheduler relations and the nodes' cursor typing come from the step's
+post, the rest from `SchedKeepMemA` and `SpecSchedA`. The sibling of `JAtZAX.of_slot` (which needs agreement on all of
+`FootNA`, including the words a scheduler step writes). -/
+theorem JAtZAX.of_sched {AR : A → HwRootA → Prop} {Z : XSetsA} {s s' : S} {a a' : A}
+    {σ σ' : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} (J : JAtZAX (L := L) AR Z s a σ m)
+    {Q : U64 → U64 → List U64} {R : U64 → List U64} {curOf curScOf : Fl4SpecA64.CoreId → Fl4SpecA64.ObjRef}
+    (H : SchedKeepMemA (st := st) Z s s') (HS : SpecSchedA σ σ') (har : AR a' Z.hw)
+    (hsch : SchedRelA (L := L) Z.T Z.C Z.Cs curOf curScOf s' σ' m)
+    (hrest : SchedRestA (L := L) { Z with Q := Q, R := R, curOf := curOf, curScOf := curScOf } s' σ' m)
+    (hidleT : ∀ c ∈ Z.Cs, L.mem s' (L.nodeAt s' c layout.node.IDLE_THREAD) ∈ Z.T)
+    (hidleC : ∀ c ∈ Z.Cs, L.mem s' (L.nodeAt s' c layout.node.IDLE_SC) ∈ Z.C)
+    (hcurT : ∀ c ∈ Z.Cs, L.mem s' (L.nodeAt s' c layout.node.CUR_THREAD) ∈ Z.T)
+    (hcscC : ∀ c ∈ Z.Cs, L.mem s' (L.nodeAt s' c layout.node.CUR_SC) ∈ Z.C) :
+    JAtZAX (L := L) AR { Z with Q := Q, R := R, curOf := curOf, curScOf := curScOf } s' a' σ' m := by
+  obtain ⟨J, V, X, Y⟩ := J
+  have hcap : ∀ y, SlotWA Z.th y → capAtA (L.mem s') y = capAtA (L.mem s) y := fun y hy => by
+    unfold capAtA
+    rw [H.slot y hy _ (Or.inl rfl), H.slot y hy _ (Or.inr (Or.inl rfl))]
+  have hst : StateRelA Z.th (L.mem s') σ' := by
+    constructor
+    · intro p r hp
+      obtain ⟨cs, h1, h2, h3⟩ := J.st.cnode p r hp
+      refine ⟨cs, HS.keep h1 (fun _ h => by cases h) (fun _ _ h => by cases h), h2, fun idx hl => ?_⟩
+      obtain ⟨ac, e, hr⟩ := h3 idx hl
+      exact ⟨ac, e, by rw [hcap _ (Or.inr ⟨p, r, hp, idx, hl, rfl⟩)]; exact hr⟩
+    · intro t ht
+      obtain ⟨x, h1, h2⟩ := J.st.tcb t ht
+      obtain ⟨x', e', hx⟩ := HS.tcb h1
+      refine ⟨x', e', fun i hi => ?_⟩
+      obtain ⟨ac, e, hr⟩ := h2 i hi
+      refine ⟨ac, by rw [hx.1]; exact e, ?_⟩
+      rw [hcap _ (Or.inl ⟨t, Or.inr ⟨ht, i, hi, rfl⟩⟩)]; exact hr
+  have hcdt : CdtRelA st Z.th s' σ' Z.G :=
+    CdtRelA.mkA (treeA_of_mem J.cdt.tree fun y hy =>
+        ⟨H.slot y (Or.inl hy) _ (Or.inl rfl), H.slot y (Or.inl hy) _ (Or.inr (Or.inl rfl)),
+          H.slot y (Or.inl hy) _ (Or.inr (Or.inr (Or.inl rfl))), H.slot y (Or.inl hy) _ (Or.inr (Or.inr (Or.inr rfl)))⟩)
+      (by rw [HS.cdt]; exact J.cdt.cdt) (by rw [HS.cdt]; exact J.cdt.cdt_slot)
+      (fun sl hs => by
+        have e : revA (L.mem s') (cslotAddrA sl) = revA (L.mem s) (cslotAddrA sl) := by
+          unfold revA
+          rw [H.slot _ (absSlot_w hs) _ (Or.inr (Or.inr (Or.inr rfl)))]
+        rw [HS.orig, e]; exact J.cdt.orig sl hs)
+      J.cdt.par_slot (by unfold SpecPOA; rw [HS.cdt, HS.orig]; exact J.cdt.po)
+  have J' : JAtZA (L := L) AR { Z with Q := Q, R := R, curOf := curOf, curScOf := curScOf } s' a' σ' m :=
+    { st := hst
+      cdt := hcdt
+      sch := hsch
+      ar := har
+      place := by rw [H.ksb]; exact J.place
+      irq :=
+        { st := fun i hi => by rw [H.ksb, H.irqW i hi, HS.irqS]; exact J.irq.st i hi
+          node := fun i hi => by rw [H.ksb, HS.irqN]; exact J.irq.node i hi }
+      rest := hrest
+      thT := J.thT
+      csN := J.csN
+      idleT := hidleT
+      idleC := hidleC
+      curT := hcurT
+      cscC := hcscC
+      ksFit := by rw [H.ksb]; exact J.ksFit
+      scOffD := J.scOffD
+      cv := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.cv y hy
+      pml := fun y hy => by rw [hcap y (Or.inl hy)]; exact J.pml y hy
+      vs := by
+        refine (show VsRelA Z.Pp Z.S1 Z.Lv Z.X Z.Y (L.mem s') (L.ksb s') σ from ?_).of_spec HS.asid fun p hp =>
+          HS.other (fun x h => J.vs.not_tcb hp h) (fun y n h => ?_)
+        · rw [H.ksb]; exact J.vs.of_mem fun b hb => H.vs b hb
+        · rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
+          · obtain ⟨f, hk, -⟩ := J.vs.pool q hq; rw [hk] at h; cases h
+          · obtain ⟨t, hk, -⟩ := J.vs.pt q hq; rw [hk] at h; cases h
+          · obtain ⟨l1, hk, -⟩ := J.vs.high q hq; rw [hk] at h; cases h
+      ext := by
+        refine (J.ext.of_mem fun b hb => H.ext b hb).of_spec fun q hq =>
+          HS.other (fun x h => J.ext.not_tcb hq x h) (fun y n h => ?_)
+        rcases hq with hq | hq
+        · obtain ⟨es, hk, -⟩ := J.ext.s2root q hq; rw [hk] at h; cases h
+        · obtain ⟨pt, hk, -⟩ := J.ext.s2pt q hq; rw [hk] at h; cases h }
+  have hsl : ∀ y, IsSlotA Z.th y → capAtA (L.mem s') y = capAtA (L.mem s) y := fun y hy => hcap y (Or.inl hy)
+  refine ⟨J', ?_, ?_, ?_⟩
+  · refine ⟨fun v hv => ?_, fun p x e => V.back p x (HS.back e (fun _ h => by cases h) (fun _ _ h => by cases h)),
+      fun t ht => ?_, fun y hy p e => V.cap y hy p (by rw [← hsl y hy]; exact e)⟩
+    · obtain ⟨x, e, h2⟩ := V.obj v hv
+      rw [(H.vcW v hv).1, (H.vcW v hv).2]
+      exact ⟨x, HS.keep e (fun _ h => by cases h) (fun _ _ h => by cases h), h2⟩
+    · obtain ⟨x, e, h1, h2⟩ := V.tcb t ht
+      obtain ⟨x', e', hx⟩ := HS.tcb e
+      rw [(H.tcbW t ht).1, (H.tcbW t ht).2]
+      exact ⟨x', e', by rw [hx.2.1]; exact h1, by rw [hx.2.2]; exact h2⟩
+  · refine ⟨fun r hr => ?_, fun p es e => X.back p es (HS.back e (fun _ h => by cases h) (fun _ _ h => by cases h)),
+      fun y hy p l mp asid va e => X.cap y hy p l mp asid va (by rw [← hsl y hy]; exact e)⟩
+    obtain ⟨es, e⟩ := X.obj r hr
+    exact ⟨es, HS.keep e (fun _ h => by cases h) (fun _ _ h => by cases h)⟩
+  · refine ⟨fun r hr => ?_, fun p l1 e => Y.back p l1 (HS.back e (fun _ h => by cases h) (fun _ _ h => by cases h)),
+      fun y hy p mp asid e => Y.cap y hy p mp asid (by rw [← hsl y hy]; exact e)⟩
+    obtain ⟨l1, e⟩ := Y.obj r hr
+    exact ⟨l1, HS.keep e (fun _ h => by cases h) (fun _ _ h => by cases h)⟩
+
 end
 
 end

@@ -167,7 +167,12 @@ theorem SchedSRA.finishNodeWriteA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     actOn := ?_
     cscC := hnew
     inv := H.inv.of_kheap rfl rfl
-    scCore := ?_ }, rd⟩, w⟩
+    scCore := ?_
+    cscAll := fun c hc => by
+      rw [nodeAt_of_ksb ks, read c hc _ (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])]
+      split
+      · rename_i e; exact sc e.2.symm
+      · exact H.cscAll c hc }, rd⟩, w⟩
   · refine {
       core := by rw [cpu]; exact H.sch.core
       cpuCs := by rw [cpu]; exact H.sch.cpuCs

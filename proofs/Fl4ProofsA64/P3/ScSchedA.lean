@@ -346,6 +346,9 @@ structure SchedSRN (Z : XSetsA) (m : Fl4SpecA64.McState) (κ : U64 → U64) (s :
   `m.tcbAffinity`: the SC's core has no spec counterpart, so the relation fixes it across the steps it relates;
   `SchedSRA.donLocalKeepA`). -/
   scCore : ∀ c ∈ Z.C, L.mem s (scCoreA c) = κ c
+  /-- (Stage-3) `JAtZA.cscC` at **every** core: each node's current SC is a related SC (what `JAtZAX.of_sched` needs
+  for the other cores). -/
+  cscAll : ∀ c ∈ Z.Cs, L.mem s (L.nodeAt s c layout.node.CUR_SC) ∈ Z.C
 
 /-- **The scheduler relation with the SC relation** (module docstring; the `SR` of `SchedOpsA`; gen 6: `SchedSRN`
 with `rd`). -/
@@ -371,7 +374,7 @@ theorem JAtZA.toSchedSRA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
     (hinv : ScInvA m σ) (hκ : ∀ c ∈ Z.C, L.mem s (scCoreA c) = κ c) :
     SchedSRA st Z m κ s σ :=
   ⟨⟨SchedRelA.noSt J.sch, J.rest, h, P, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs, hq.toCoreA, hon, hrun,
-    hact, J.cscC _ J.sch.cpuCs, hinv, hκ⟩, hrd⟩
+    hact, J.cscC _ J.sch.cpuCs, hinv, hκ, J.cscC⟩, hrd⟩
 
 /-- (gen 4) The action word, when it names a thread, names a TCB of the current core (`actOn`, read at the word). -/
 theorem SchedSRA.hsw {Z : XSetsA} {m : Fl4SpecA64.McState} {κ : U64 → U64} {s : S} {σ : Fl4SpecA64.State Unit}
@@ -432,7 +435,12 @@ theorem SchedSRN.rebuildNodeDomainTimeA {Z : XSetsA} {m : Fl4SpecA64.McState} {�
     { sch := ?_, rest := ?_, scr := hscS, scp := ?_, thT := H.thT, place := by rw [hks]; exact H.place,
       csN := H.csN, ksFit := by rw [hks]; exact H.ksFit, curT := by rw [hct]; exact H.curT, core := hcore,
       curOn := ?_, run := hrun, actOn := fun u hu => ?_, cscC := ?_, inv := hinv,
-      scCore := hscCore }
+      scCore := hscCore,
+      cscAll := fun c hc => by
+        rw [nK c hc layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+          (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])
+          (by simp [layout.node.CUR_SC])]
+        exact H.cscAll c hc }
   · exact
       { core := by rw [hcpu]; exact H.sch.core
         cpuCs := by rw [hcpu]; exact H.sch.cpuCs

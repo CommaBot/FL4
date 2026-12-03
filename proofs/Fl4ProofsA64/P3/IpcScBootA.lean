@@ -428,7 +428,7 @@ theorem w0_schedWitnessA (P : BootLay kb ib nc)
     exact boot_scInvA hL hnc
   refine ⟨⟨⟨Sched.SchedRelA.noSt J.sch, J.rest, w0_scStateRelA P hL,
     boot_scPlacedA hL hK, J.thT, J.place, J.csN, J.ksFit, J.curT _ J.sch.cpuCs,
-    hCore, Fl4ProofsA64.P2.BootVt.b0_aff P, ⟨?_, ?_⟩, ?_, J.cscC _ J.sch.cpuCs, inv, ?_⟩,
+    hCore, Fl4ProofsA64.P2.BootVt.b0_aff P, ⟨?_, ?_⟩, ?_, J.cscC _ J.sch.cpuCs, inv, ?_, J.cscC⟩,
     w0RefillReadyA hL⟩, w0_scCovA hL⟩
   · intro d p t ht; cases ht
   · intro t ht; cases ht
@@ -459,7 +459,7 @@ theorem w1_schedWitnessA (P : BootLay1 kb ib nc)
     exact w1_scInvA hL P hnc hnn hsl
   refine ⟨⟨⟨Sched.SchedRelA.noSt J.sch, J.rest, w1_scStateRelA P hL hnn,
     w1BootScPlacedA P hL hK hnn, J.thT, J.place, J.csN, J.ksFit,
-    J.curT _ J.sch.cpuCs, hCore, hOn, ⟨?_, ?_⟩, ?_, J.cscC _ J.sch.cpuCs, inv, ?_⟩,
+    J.curT _ J.sch.cpuCs, hCore, hOn, ⟨?_, ?_⟩, ?_, J.cscC _ J.sch.cpuCs, inv, ?_, J.cscC⟩,
     w1RefillReadyA hL hsl⟩, w1_scCovA hL P⟩
   · intro d p t ht; cases ht
   · intro t ht; cases ht
