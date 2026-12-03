@@ -98,4 +98,50 @@ theorem sched.update_timestamp.s1a (hA : P0.ArchTotal ar) {K : capability.Cap �
       obtain ⟨_, _⟩ := r
       exact S1aStepR2K.ofKeep' d.1 I.del.vr I.fu I.vcc C Kc Df R sep KC
 
+set_option maxHeartbeats 4000000 in
+/-- **`commit_time` keeps every capability**: its ring, `CONSUMED` and node words are a `DMD` step (S1aCNScW's
+`DMD.ofNSc`, as S1aCSchedCtlA's `cfA.dm`), closed by S1aCStepD's `S1aKeep.ofDMD`. -/
+theorem sched.commit_time.keepS (hA : P0.ArchTotal ar) {Vc' Ub' Pt' : Set U64} {s : S} (a : A)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS) (hSA : ScApart H.scs H.scBits OS) (hc0 : 0#u64 ∈ Cs)
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt') (hks : HeapKsOff H (L.ksb s)) :
+    sched.commit_time st ar s a ⦃ s' =>
+      (ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s') ∧
+        BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ⦄ := by
+  have h0 := B.ly.h0
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have hO' := hX.1
+  have hc : L.cscW s ∈ H.scs := hX.2.2.cur
+  have hN' := q.nodes _ q.cur
+  obtain ⟨hP, hz⟩ := hO'.sc _ hc
+  have cnv : layout.node.CONSUMED.val = 40 := by simp [layout.node.CONSUMED]
+  have aC : Aligned (L.nodeA s layout.node.CONSUMED) := nodeAt_aligned hN' (by rw [cnv]; omega) (by rw [cnv])
+  have oC : Outside (L.nodeA s layout.node.CONSUMED) (L.cscW s) (H.scBits (L.cscW s)) :=
+    node_out_place (fun b hb hin => hO'.scW _ hc b hb hin) q.omega q.cur hN' (by rw [cnv]; omega) (by rw [cnv])
+  refine WP.spec_mono (WP.spec_and (sched.commit_time.fr hA a (hS.all _ hc).1 rfl aC oC)
+    (sched.commit_time.blk hA a h)) fun s' ⟨hw, hb⟩ => ⟨?_, hb.1⟩
+  refine S1aKeep.ofDMD (p := 0#u64) B Y h hH hO hSA hc0 hvr hks (fun k hk => by rw [h0] at hk; cases hk)
+    (DMD.ofNSc h h0 Y B.vr (hw.1.mono fun b hb => ?_)) hb.1
+  rcases hb with (hr | e) | e
+  · have hv80 := hr.1
+    exact NScW.ofSC hc hP hz hr.inSC ⟨by omega, by omega, by omega, by omega, fun e => absurd e (by omega)⟩
+  · rw [e]
+    exact NScW.ofSCo hc hP hz (by simp [layout.sc.CONSUMED])
+      ⟨by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED],
+        by simp [layout.sc.CONSUMED], fun e => absurd e (by simp [layout.sc.CONSUMED])⟩
+  · exact Or.inl ⟨L.cpu s, q.cur, layout.node.CONSUMED, by rw [cnv]; omega, by rw [cnv], by rw [cnv]; omega,
+      fun _ => by rw [cnv]; omega, e⟩
+
+/-- **`commit_time` keeps the S1a step post.** -/
+theorem sched.commit_time.s1a (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop} {s : S}
+    (a : A) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hc0 : 0#u64 ∈ Cs)
+    (hks : HeapKsOff H (L.ksb s))
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Kc : S1aCapCol st H OS Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    sched.commit_time st ar s a ⦃ s' => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
+  WP.spec_mono (sched.commit_time.keepS (Vc := Vc) hA a B Y h I.del.heap I.del.os I.del.sca hc0 I.del.vr hks)
+    fun _ d => S1aStepR2K.ofKeep' d.1 I.del.vr I.fu I.vcc C Kc Df R sep KC
+
 end Fl4ProofsA64.P1.W7.R.ST
