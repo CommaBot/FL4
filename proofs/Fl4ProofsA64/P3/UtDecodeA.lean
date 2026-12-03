@@ -590,6 +590,8 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
     (Q : Fl4SpecA64.UntypedInvocation → core.result.Result Unit error.Exc × S × A → Prop)
     (hQ : ∀ (nt us dest off win : U64) (t : Fl4SpecA64.ApiObjectType) (r : Nat) (reset : Bool) (fiv : U64),
       args[0]? = some nt → UtCtxA st th s σ sl p sb fi dev nt us dest off win t r reset fiv →
+      UtArgs st s ex (cslotAddrA sl) p sb fi dev reset
+        ⟨Fl4SpecA64.alignUp (p.bv + fiv.bv) (zOfA nt.val us.val)⟩ nt us dest off win →
       (do
         let s2 ← sched.set_thread_state st s (L.curW s) sched.TS_RESTART
         untyped.retype st ar s2 a (cslotAddrA sl) reset ⟨Fl4SpecA64.alignUp (p.bv + fiv.bv) (zOfA nt.val us.val)⟩
@@ -999,8 +1001,41 @@ theorem untyped_decode_refinesA {A : Type} (ar : machine.Arch A) (th : TypedHeap
         (Fl4SpecA64.alignUp (specPtr p + fiv.bv) (zOfA nt.val us.val)) t us.val
         (windowSlotsA ptr r.val off.val win.val) dev)) s a Q res ⦄ := by
     intro hdev
+    -- what the decode has checked, in A64 P1's form
+    have hU : UtArgs st s ex (cslotAddrA sl) p sb fi dev R
+        ⟨Fl4SpecA64.alignUp (p.bv + fiv.bv) (zOfA nt.val us.val)⟩ nt us ptr off win := by
+      have hxm : exAtA ex 0 ∈ ex.val := by
+        have hl : ex.val.length = 3 := by simp
+        unfold exAtA
+        rw [List.getD_eq_getElem _ _ (by omega)]
+        exact List.getElem_mem _
+      refine ⟨exAtA ex 0, hxm, hx0n, idx, dep, zA nt us, ?_, by omega, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [retype_size_casesA, ite_eq_right h15, ite_eq_right hsA, ite_eq_right hsB, ite_eq_right hsC,
+          ite_eq_right hsD]
+      · rw [hrd, hcy]
+        simp only [tailOfA, destResA, ite_eq_right e1, ite_eq_right e2, ite_eq_right e3]
+      · rw [ensure_empty_slots_eqA s ptr off _ (show off.val ≤ (core.num.U64.wrapping_add off win).val by omega),
+          hsum, ite_eq_left hemp]
+      · have hnc' : cdt.ensure_no_children st s (cslotAddrA sl) =
+            ok (if ∃ x, σ.cdt x = some sl then .Err (.Sys .RevokeFirst) else .Ok ()) := hnc
+        rw [hnc', hR']
+        by_cases hch : ∃ x, σ.cdt x = some sl
+        · rw [ite_eq_left hch]
+          refine ⟨fun h => absurd hch (of_decide_eq_true h), fun ⟨v, hv⟩ => ?_⟩
+          cases okinj hv
+        · exact ⟨fun _ => ⟨(), by rw [ite_eq_right hch]⟩, fun _ => decide_eq_true hch⟩
+      · rw [← hfiv]; exact hal
+      · refine ⟨i2, i4, ?_, ?_, ?_⟩
+        · exact ei2
+        · rw [← hfiv]; exact ei4
+        · exact Nat.le_of_not_lt (show ¬ i4.val < win.val from hm)
+      · intro hd
+        rcases hdev hd with h | h
+        · exact Or.inl (by rw [is_frame_type_eqA, decide_eq_true (hfr.1 h)])
+        · exact Or.inr (UScalar.eq_of_val_eq (by rw [hut.1 h]; simp [fl4_abi.consts.object.Untyped]))
     rw [hal, bind_ok, hspec_al]
-    exact WP.spec_mono (hQ nt us ptr off win t r.val R fiv rfl (hctx hdev)) (fun res h => Or.inr ⟨_, rfl, h⟩)
+    exact WP.spec_mono (hQ nt us ptr off win t r.val R fiv rfl (hctx hdev) hU)
+      (fun res h => Or.inr ⟨_, rfl, h⟩)
   cases dev
   · rw [ite_eq_right (by simp)]
     refine UPostA.congr ?_ (hsucc (by simp))
