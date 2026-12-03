@@ -78,6 +78,7 @@ structure JStage3TA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U 
   setsInH : SetsInHA Z H
   /-- (Architect 00:54Z) [J] The IPC ghosts' notifications, endpoints and replies are heap objects of those kinds. -/
   utIpc : UtIpcHeapA H N E Rp
+  ipcTh : IpcThA Z.th N E Rp
   deadExt : DeadExtA st Z OS Rp stack s σ
   specFree : SpecFreeA st OS s σ
   utBlk : UtBlk39A st OS s
@@ -195,6 +196,7 @@ theorem JStage3A.toTA (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf s
   sinv := J.sinv
   setsInH := J.setsInH
   utIpc := J.utIpc
+  ipcTh := J.ipcTh
   deadExt := J.deadExt
   specFree := J.specFree
   utBlk := J.utBlk
@@ -255,6 +257,7 @@ theorem JStage3TA.toJA (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
   sinv := J.sinv
   setsInH := J.setsInH
   utIpc := J.utIpc
+  ipcTh := J.ipcTh
   deadExt := J.deadExt
   specFree := J.specFree
   utBlk := J.utBlk

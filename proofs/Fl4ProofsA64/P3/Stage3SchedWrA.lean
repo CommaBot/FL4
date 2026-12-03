@@ -550,6 +550,7 @@ theorem JStage3A.of_schedWr {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       sinv := sinv
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
+      ipcTh := J.ipcTh
       deadExt :=
         { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv (dead _ v hd) x
             (HS.back hx (fun _ e => by cases e) (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))

@@ -403,6 +403,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
       setsInH := ?_
       utIpc := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
         fun _ h => absurd h (Set.notMem_empty _)⟩
+      ipcTh := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+        fun _ h => absurd h (Set.notMem_empty _)⟩
       deadExt := ?_
       specFree := ⟨fun p h => (noFree _ _ h).elim, fun _ _ _ p h => (noFree _ _ h).elim,
         fun _ _ p h => (noFree _ _ h).elim⟩
@@ -564,6 +566,8 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       sinv := SI
       setsInH := ?_
       utIpc := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
+        fun _ h => absurd h (Set.notMem_empty _)⟩
+      ipcTh := ⟨fun _ h => absurd h (Set.notMem_empty _), fun _ h => absurd h (Set.notMem_empty _),
         fun _ h => absurd h (Set.notMem_empty _)⟩
       deadExt := ?_
       specFree := ?_

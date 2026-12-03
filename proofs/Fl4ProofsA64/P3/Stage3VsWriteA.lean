@@ -381,6 +381,7 @@ theorem JStage3A.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       sinv := sinv
       setsInH := { J.setsInH with }
       utIpc := J.utIpc
+      ipcTh := J.ipcTh
       deadExt :=
         { vcpu := fun v hv hd x hx => by
             refine J.deadExt.vcpu v hv (dead _ v hd) x ?_

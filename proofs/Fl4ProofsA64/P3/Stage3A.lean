@@ -160,6 +160,10 @@ def SpecZeroFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
   ∀ a : Fl4SpecA64.Word, UtFreeA st OS s (fun d => d = false) (fl4Ptr a).val →
     σ.machineState.underlyingMemory a = 0
 
+/-- The typed-heap sizes of the IPC ghost objects (`ipcTh`). -/
+def IpcThA (th : TypedHeapA) (N E Rp : Set U64) : Prop :=
+  (∀ n ∈ N, th n = some (.other 64)) ∧ (∀ e ∈ E, th e = some (.other 16)) ∧ (∀ r ∈ Rp, th r = some (.other 32))
+
 /-- A modular slot of the unified record (J5, J7). -/
 abbrev JSlotA (S : Type) : Type :=
   XSetsA → Heap → Set U64 → S → Fl4SpecA64.State Unit → Fl4SpecA64.McState → Prop
@@ -189,6 +193,9 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   setsInH : SetsInHA Z H
   /-- (Architect 00:54Z) [J] The IPC ghosts' notifications, endpoints and replies are heap objects of those kinds. -/
   utIpc : UtIpcHeapA H N E Rp
+  /-- (Architect 13:12Z) [J] The IPC ghosts' typed-heap sizes: notifications `.other 64`, endpoints `.other 16`,
+  replies `.other 32` (Untyped owes preservation). -/
+  ipcTh : IpcThA Z.th N E Rp
   deadExt : DeadExtA st Z OS Rp stack s σ
   specFree : SpecFreeA st OS s σ
   utBlk : UtBlk39A st OS s
