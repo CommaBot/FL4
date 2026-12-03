@@ -1,0 +1,23 @@
+import Fl4ProofsA64.P3.UtFullJ5A
+#print axioms Fl4ProofsA64.P3.utJ5_sraPhysA
+#print axioms Fl4ProofsA64.P3.utJ5_capPtrA
+#print axioms Fl4ProofsA64.P3.utJ5_sraMeetA
+#print axioms Fl4ProofsA64.P3.utJ5_sraUtSpanA
+#print axioms Fl4ProofsA64.P3.utJ5_sraUtOfA
+#print axioms Fl4ProofsA64.P3.utJ5_selfA
+#print axioms Fl4ProofsA64.P3.UtWinA.srcR
+#print axioms Fl4ProofsA64.P3.UtWinA.inW
+#print axioms Fl4ProofsA64.P3.UtWinA.apart
+#print axioms Fl4ProofsA64.P3.UtWinA.newNew
+#print axioms Fl4ProofsA64.P3.UtWinA.newSrc
+#print axioms Fl4ProofsA64.P3.UtWinA.old
+#print axioms Fl4ProofsA64.P3.UtWinA.oldLeft
+#print axioms Fl4ProofsA64.P3.UtWinA.newOld
+#print axioms Fl4ProofsA64.P3.utJ5_afterNotAncA
+#print axioms Fl4ProofsA64.P3.utJ5_stepA
+#print axioms Fl4ProofsA64.P3.utRetype_j5A
+#print axioms Fl4ProofsA64.P3.utRt_j5LoopA
+#print axioms Fl4ProofsA64.P3.utRt_slotValA
+#print axioms Fl4ProofsA64.P3.utRt_newSlotsA
+#print axioms Fl4ProofsA64.P3.utRt_j5A
+#print axioms Fl4ProofsA64.P3.utRt_irqKeptA

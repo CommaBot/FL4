@@ -1719,6 +1719,8 @@ import Fl4ProofsA64.P3.UtRtUmA
 import Fl4ProofsA64.P3.UtAsmCapsA
 import Fl4ProofsA64.P3.UtAsmSpecA
 import Fl4ProofsA64.P3.UtAsmIpcA
+import Fl4ProofsA64.P3.UtJ5LoopA
+import Fl4ProofsA64.P3.UtFullJ5A
 import Fl4ProofsA64.P3.UtRtGlobA
 import Fl4ProofsA64.P3.UtRtPostA
 import Fl4ProofsA64.P3.UtRtZeroPostA
