@@ -640,4 +640,79 @@ theorem receive_signal.activeD (hA : P0.ArchTotal ar) {s : S} (a : A) (t n : U64
     · exact ok3
   · exact ok3
 
+set_option maxHeartbeats 16000000 in
+/-- **`receive_signal` keeps the walk bundle** (QueueRecv's `receive_signal.ipc` cases): the wait (`ntfn_wait.dmd`, the
+notification named; then `maybe_return_sched_context.dmd`), the badge-only non-blocking branch (`reg_badge.dmd`), the
+active notification (`receive_signal.activeD`). -/
+theorem receive_signal.sw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {Ty : S → Prop} {Uq : Set U64}
+    {s0 s : S} (a : A) (t n : U64) (blocking : Bool)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
+    (W : SW st H Cs OS Vc ia ie Ac s0 s) (hc : CanBlock st H.tcbs Ac s t)
+    (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) (hn : n ∈ H.ntfns) (hH : H n = some .ntfn)
+    (h3 : L.epState s n ≠ 3#u64) (hrv : L.mem s (runVcpuA t) = 0#u64)
+    (hpn : ∀ k, H n = some k → ¬ (ia ≤ n.val ∧ n.val < ie) → ∃ x ∈ OS, NamesA (capA st s x) n k) :
+    notification.receive_signal st ar s a t n blocking ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+  have h := W.1.blk
+  have h0 := W.1.sys.ly.h0
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
+  have ht := hc.mem
+  have hta := q.tcbs t ht
+  by_cases e01 : L.epState s n = 0#u64 ∨ L.epState s n = 1#u64
+  · have Kc : ∀ s4, (DMD st H Cs n s s4 ∧ (BK s4) ∧ L.mem s4 (stA t) = sched.TS_BLOCKED_ON_NTFN ∧
+        L.idleW s4 = L.idleW s) → (do
+          let s5 ← notification.maybe_return_sched_context st s4 n t
+          ok (s5, a)) ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+      rintro s4 ⟨d4, b4, v4, ei4⟩
+      have W4 := W.dmd I hc0 hks hpn d4 b4
+      obtain ⟨⟨Q4, R4, q4⟩, -⟩ := id b4
+      refine WP.spec_bind (maybe_return_sched_context.dmd 0#u64 n t b4 h0 W4.1.sym W4.1.sys.vr ht
+        (LiveQ.tcb ht (Or.inl (by rw [v4]; simp [sched.TS_BLOCKED_ON_NTFN, sched.TS_INACTIVE])))
+        (blocked_out q4 ht (by rw [v4]; exact blocked_not_runnable (Or.inr (Or.inr rfl))))
+        (by rw [ei4]; exact hc.ni)) fun s5 hh => ?_
+      simp only [WP.spec_ok, WP.uncurry'_pair]
+      exact W4.dmd0 I hc0 hks hh.1 hh.2
+    have BLK := WP.spec_bind (ntfn_wait.dmd t n h h0 W.1.sym W.1.sys.vr hc hrun hH e01) Kc
+    simp only [Std.bind_assoc] at BLK
+    have NB : (do let s1 ← obj.Tcb.set_reg st t s layout.reg.BADGE 0#u64; ok (s1, a)) ⦃ s' _ =>
+        SW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+      refine WP.spec_bind (obj.Tcb.set_reg.badge s t 0#u64 hta) ?_
+      rintro s1 rfl
+      simp only [WP.spec_ok, WP.uncurry'_pair]
+      obtain ⟨k1, k2, k3, k4, k5⟩ := badge0_all q hB hX hS hSg ht
+      exact W.dmd0 I hc0 hks (reg_badge.dmd (v := 0#u64) h h0 W.1.sym W.1.sys.vr ht) ⟨⟨Q, R, k1⟩, k2, k3, k4, k5⟩
+    unfold notification.receive_signal
+    step with obj.Ntfn.state.spec as ⟨v, hv⟩
+    split
+    · split
+      · exact BLK
+      · exact NB
+    · split
+      · split
+        · exact BLK
+        · exact NB
+      · exfalso
+        rename_i h1 h2
+        clear BLK NB Kc
+        rw [ntfn_idle_val] at h1; rw [ntfn_wait_val'] at h2
+        rcases e01 with e0 | e0
+        · exact h1 (hv.trans e0)
+        · exact h2 (hv.trans e0)
+  · have hact : L.epState s n = 2#u64 := by
+      have := (L.mem s (epTSA n)).val
+      push_neg at e01
+      simp only [LawfulStore.epState] at e01 h3 ⊢
+      apply UScalar.eq_of_val_eq
+      have hb : (L.mem s (epTSA n) &&& 3#u64).val < 4 := by
+        rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+      have e0 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 0 := fun e => e01.1 (UScalar.eq_of_val_eq e)
+      have e1 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 1 := fun e => e01.2 (UScalar.eq_of_val_eq e)
+      have e3 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 3 := fun e => h3 (UScalar.eq_of_val_eq e)
+      show (L.mem s (epTSA n) &&& 3#u64).val = 2
+      omega
+    refine WP.spec_mono (receive_signal.activeD hA a t n blocking h h0 W.1.sym W.1.sys.vr hc hrun hn hH hact hrv)
+      fun r hr => ?_
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    exact W.dmd I hc0 hks hpn hr.1 hr.2
+
 end Fl4ProofsA64.P1.W7.R.ST
