@@ -117,11 +117,14 @@ end Words
 
 /-! ## Boot caps -/
 
-/-- No root CNode cap is an unmapped table cap. -/
+/-- No root CNode cap is an unmapped table or VSpace root cap. -/
 def NoUnmCapA (c : capability.Cap) : Prop :=
-  (∀ p asid va, c ≠ .PageTable p false asid va) ∧ ∀ p asid, c ≠ .Pml4 p false asid
+  (∀ p asid va, c ≠ .PageTable p false asid va) ∧
+  (∀ p asid, c ≠ .Pml4 p false asid) ∧
+  (∀ p asid va, c ≠ .Ept p 0#u64 false asid va) ∧
+  (∀ p asid, c ≠ .HighVSpace p false asid)
 
-macro "nounm" : tactic => `(tactic| (unfold NoUnmCapA; refine ⟨fun _ _ _ h => ?_, fun _ _ h => ?_⟩ <;> cases h))
+macro "nounm" : tactic => `(tactic| (unfold NoUnmCapA; refine ⟨fun _ _ _ h => ?_, fun _ _ h => ?_, fun _ _ _ h => ?_, fun _ _ h => ?_⟩ <;> cases h))
 
 theorem capOf_noUnmA (nc i : Nat) : NoUnmCapA (capOf nc i) := by
   unfold capOf
@@ -203,6 +206,8 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         fun _ _ p h => (noFree _ _ h).elim⟩
       utBlk := fun u hu q b fi d hc => by rw [nul u hu] at hc; cases hc
       unmPt := ⟨fun u hu p asid va hc => (by rw [nul u hu] at hc; cases hc),
+        fun u hu p asid hc => (by rw [nul u hu] at hc; cases hc),
+        fun u hu p asid va hc => (by rw [nul u hu] at hc; cases hc),
         fun u hu p asid hc => (by rw [nul u hu] at hc; cases hc)⟩
       tabS1 := fun q h => absurd h (Set.notMem_empty _)
       tabExt := ?_
@@ -408,7 +413,9 @@ theorem w1_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now mt 
       · nounm
       · nounm
     exact ⟨fun u hu p asid va hc => ((no u hu).1 p asid va hc).elim,
-      fun u hu p asid hc => ((no u hu).2 p asid hc).elim⟩
+      fun u hu p asid hc => ((no u hu).2.1 p asid hc).elim,
+      fun u hu p asid va hc => ((no u hu).2.2.1 p asid va hc).elim,
+      fun u hu p asid hc => ((no u hu).2.2.2 p asid hc).elim⟩
   · refine ⟨fun q h => ?_, fun p h => ?_⟩
     · rcases h with (h | ⟨_, h, -⟩) | ⟨_, h, -⟩ <;> exact (e _ h).elim
     · rcases h with h | h | h <;> exact (e _ h).elim

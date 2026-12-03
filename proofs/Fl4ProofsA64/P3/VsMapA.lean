@@ -164,23 +164,47 @@ theorem VsRelA.addPtA {mem : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {
   have hL : ∀ q ∈ Tb, Function.update Lv ptr n q = Lv q := fun q hq =>
     Function.update_of_ne (fun (e : q = ptr) => hnt (by rw [← e]; exact hq)) _ _
   have hsub : Tb ⊆ insert ptr Tb := Set.subset_insert _ _
-  refine ⟨R.table, R.tmem, R.pool, fun q hq lo hl => ?_, R.asid0, fun q hq => ?_, fun y hy' => ?_, fun q hq => ?_,
+  have hPath : ∀ {tag sh q}, VsPathA Pp (insert ptr Tb) Y mem ksb tag sh q → VsPathA Pp Tb Y mem ksb tag sh q := by
+    intro tag sh q hpth
+    induction hpth with
+    | @native asid raw ha htag _ =>
+      obtain ⟨pool, hpool, hactP, lo, hlo, hw, hrne⟩ := ha.activePool
+      have hk0 := R.kind pool hpool hactP lo hlo
+      rw [hw] at hk0
+      rcases hk0 with rfl | ⟨-, htb, -⟩ | ⟨h1, -⟩ | ⟨h2, -⟩
+      · exact absurd rfl hrne
+      · rw [untagA_of htag] at htb
+        exact .native ha htag htb
+      · omega
+      · omega
+    | high ha htag hy' => exact .high ha htag hy'
+    | @child tag tb i sh _ _ h12 hi h3 ih =>
+      have htY : tb ∈ Tb ∨ ∃ y ∈ Y, tb = wa y 4096#u64 := by
+        rcases (R.path_props ih).2 with ⟨htb, -⟩ | ⟨-, -, y, hy', -, hq⟩
+        · exact Or.inl htb
+        · exact Or.inr ⟨y, hy', hq⟩
+      exact .child ih htY h12 hi h3
+  have hReach : ∀ {q}, VsReachA Pp (insert ptr Tb) Y mem ksb q → VsReachA Pp Tb Y mem ksb q := by
+    rintro q ⟨tag, sh, htag, hpth⟩
+    exact ⟨tag, sh, htag, hPath hpth⟩
+  refine ⟨R.table, R.tmem, R.pool, fun q hq ha lo hl => ?_, R.asid0, fun q hq => ?_, fun y hy' => ?_, fun q hq => ?_,
     fun q hq => ?_, R.pal, R.yal, fun y hy' => ?_⟩
-  · rcases R.kind q hq lo hl with h | ⟨h1, h2, h3⟩ | h | h
+  · rcases R.kind q hq ha lo hl with h | ⟨h1, h2, h3⟩ | h | h
     · exact Or.inl h
     · exact Or.inr (Or.inl ⟨h1, hsub h2, by rw [hL _ h2]; exact h3⟩)
     · exact Or.inr (Or.inr (Or.inl h))
     · exact Or.inr (Or.inr (Or.inr h))
   · rcases Set.mem_insert_iff.1 hq with rfl | hq
-    · refine ⟨t, hk, ?_, fun i hi => ?_⟩
+    · refine ⟨t, hk, ?_, fun _ i hi => ?_⟩
       · rw [ht, Function.update_self]
         unfold ptTyA; rw [if_neg (by omega)]
       · rw [Function.update_self, he i hi]
         exact hinv i hi
     · obtain ⟨t0, hk0, ht0, hr⟩ := R.pt q hq
-      exact ⟨t0, hk0, by rw [hL q hq]; exact ht0, fun i hi => by rw [hL q hq]; exact (hr i hi).monoA hsub hL⟩
+      exact ⟨t0, hk0, by rw [hL q hq]; exact ht0,
+        fun hrc i hi => by rw [hL q hq]; exact (hr (hReach hrc) i hi).monoA hsub hL⟩
   · obtain ⟨l1, hk1, hr⟩ := R.high y hy'
-    exact ⟨l1, hk1, fun i hi => (hr i hi).monoA hsub hL⟩
+    exact ⟨l1, hk1, fun ha i hi => (hr ha i hi).monoA hsub hL⟩
   · rcases Set.mem_insert_iff.1 hq with rfl | hq
     · rw [Function.update_self]; exact hn3
     · rw [hL q hq]; exact R.lv q hq
@@ -413,7 +437,8 @@ def ChkRelA (Tb : Set U64) (Lv : U64 → Nat) (σ : Fl4SpecA64.State Unit) (r as
     (t : Fl4SpecA64.PtType) (v : Fl4SpecA64.Data) (cte : Fl4SpecA64.CslotPtr) :
     core.result.Result (U64 × U64) error.Exc → Prop
   | .Ok x => x = (r, asid) ∧ r ∈ Tb ∧ Lv r = 0 ∧
-      (ptTailA p t (specPtr r) (asidOfA asid) v cte).run σ = (ptRestA p t (specPtr r) (asidOfA asid) v cte).run σ
+      (ptTailA p t (specPtr r) (asidOfA asid) v cte).run σ = (ptRestA p t (specPtr r) (asidOfA asid) v cte).run σ ∧
+      Fl4SpecA64.vspaceForAsid (asidOfA asid) σ = some (specPtr r)
   | .Err e => ∃ e', (ptTailA p t (specPtr r) (asidOfA asid) v cte).run σ = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
 
 section chk
@@ -437,7 +462,7 @@ theorem check_vspaceA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
     by_cases hw : w = r
     · subst hw
       simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-      refine (WP.spec_ok _).2 ⟨rfl, hwT, hwL, ?_⟩
+      refine (WP.spec_ok _).2 ⟨rfl, hwT, hwL, ?_, hv⟩
       unfold ptTailA
       rw [run_bind_okA hrun, run_bind_okA (run_whenE_falseA (by simp) _ _)]
     · have hb : (w != r) = true := by simpa using hw
@@ -680,7 +705,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         bind_tc_ok, WP.spec_ok]
       exact ⟨rfl, rfl, e', he', hrel⟩
-    obtain ⟨he, hrT, hrL, hrun'⟩ := hres
+    obtain ⟨he, hrT, hrL, hrun', hvRoot⟩ := hres
     simp only [Prod.mk.injEq] at he
     obtain ⟨he1, he2⟩ := he
     subst rr
@@ -689,7 +714,8 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
     rw [hrun']
     have R := E.j.1.vs
     obtain ⟨hKal, hS1A, -⟩ := E.vsLeafA
-    refine WP.spec_bind (lookup_pt_slotA R hrT hrL a0) fun lu ⟨p, hp, l, hl3, hsh, hlv, hsl, _, hLs⟩ => ?_
+    refine WP.spec_bind (lookup_pt_slotA R hrT hrL (vsReachA_of_vspaceForAsid R E.j.2.2.1.obj hrT hvRoot) a0)
+      fun lu ⟨p, hp, l, hl3, hsh, hlv, hsl, _, hLs, hreachP⟩ => ?_
     obtain ⟨tq, hkq, htq, hrq⟩ := R.pt p hp
     have hidx := idxA_lt a0 lu.shift
     have hpte := ptesOf_atA hkq (ptT := Fl4SpecA64.levelType (lvA l))
@@ -697,7 +723,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
     rw [← hsl] at hpte
     rw [ptRest_runA hLs (getPte_runA hpte)]
     have hpre : PteRelA Z.S1 Z.Lv (Z.Lv p) (L.mem s lu.slot) (Fl4SpecA64.ptApply tq (idxA a0 lu.shift).bv) := by
-      rw [hsl]; exact hrq _ hidx
+      rw [hsl]; exact hrq hreachP _ hidx
     have e12 : vspace.PAGE_BITS = 12#u64 := by unfold vspace.PAGE_BITS; rfl
     have v12 : (12#u64 : U64).val = 12 := rfl
     by_cases hl0 : l = 0
@@ -792,7 +818,16 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       rw [hLp]; exact hwr
     have hA : ¬ AsW (L.ksb s2) (peAF p (idxA a0 lu.shift)) := by rw [hksb]; exact hS1A p hp _ hidx
     have hK2 : Aligned (L.ksb s2) := by rw [hksb]; exact hKal
+    have hdTab : dTabA v = ptr := by
+      have hd : dAddrA v = core.num.U64.wrapping_sub ptr layout.PPTR_BASE := by
+        rw [← hvm]; unfold vspace.ADDR_MASK dAddrA; rfl
+      unfold dTabA; rw [hd, ← pptrBase_litA]; exact wa_ws ptr layout.PPTR_BASE
     obtain ⟨hwrite, σ3, hstore, R4, -⟩ := write_storePteA R3 (Set.mem_insert_of_mem _ hp) hidx hwr' hA hK2
+      (fun _ _ => ⟨by rw [hdTab]; exact hpn.symm, fun j hj => ⟨by rw [hdTab, hmem2 j hj]; exact UP.inv j hj,
+        fun t0 ht0 => by
+          rw [hdTab, hkp2] at ht0
+          cases ht0
+          exact hep j hj⟩⟩)
     rw [hsl, hwrite, bind_ok]
     obtain ⟨-, ⟨⟨⟨⟩, σ4⟩, h4⟩, h4m⟩ := doMachineOp_okA (mop := Fl4SpecA64.cleanByVA_PoU
       (specPtr (peAF p (idxA a0 lu.shift))) (Fl4SpecA64.addrFromPPtr (specPtr (peAF p (idxA a0 lu.shift)))))

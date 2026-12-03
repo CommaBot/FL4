@@ -773,10 +773,10 @@ abbrev MeS1A (σ : Fl4SpecA64.State Unit) (mem : U64 → U64) (w : U64) (f : vsp
 set_option maxHeartbeats 2000000 in
 /-- **FL4's `mapped_entry` in l4v's tables** (module docstring). -/
 theorem mapped_entry_s1A {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {w : U64} (hw : w ∈ Tb)
-    (h0 : Lv w = 0) (f : vspace.FrameCap) :
+    (h0 : Lv w = 0) (hreach : VsReachA Pp Tb Y (L.mem s) (L.ksb s) w) (f : vspace.FrameCap) :
     vspace.mapped_entry st s f w ⦃ o => MeS1A σ (L.mem s) w f o ⦄ := by
   unfold vspace.mapped_entry
-  refine WP.spec_bind (lookup_pt_slotA R hw h0 f.vaddr) fun lu ⟨p, hp, l, hl3, hsh, hlv, hsl, _, hLs⟩ => ?_
+  refine WP.spec_bind (lookup_pt_slotA R hw h0 hreach f.vaddr) fun lu ⟨p, hp, l, hl3, hsh, hlv, hsl, _, hLs, hreachP⟩ => ?_
   rw [L.read_eq, bind_ok, page_shift_eqA, bind_ok]
   obtain ⟨tq, hkq, htq, hrq⟩ := R.pt p hp
   have hidx := idxA_lt f.vaddr lu.shift
@@ -784,7 +784,7 @@ theorem mapped_entry_s1A {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ
     (by rw [htq, levelType_lvA hl3]; congr 1; omega) (R.al_mod hp) hidx
   rw [← hsl] at hpte
   have hpre : PteRelA Tb Lv (Lv p) (L.mem s lu.slot) (Fl4SpecA64.ptApply tq (idxA f.vaddr lu.shift).bv) := by
-    rw [hsl]; exact hrq _ hidx
+    rw [hsl]; exact hrq hreachP _ hidx
   generalize Fl4SpecA64.ptApply tq (idxA f.vaddr lu.shift).bv = pte at hpte hpre
   have hLF := lookupFramePte_atA hLs hpte
   have hm := pageMatchA hpre f.ptr
@@ -871,15 +871,15 @@ theorem extMatchE {G : U64 → Nat → Prop} {Top : U64 → Fl4SpecA64.ExtSlot �
 
 /-- A window-walk slot's rights (module docstring). -/
 theorem rightsHiE {mem : U64 → U64} {ksb : U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {x : U64}
-    {sl : Fl4SpecA64.ExtSlot} {sh : Nat} (h : SlotRelE (G1E Tb Lv) (TopHiE Y) x sl sh)
+    {sl : Fl4SpecA64.ExtSlot} {sh : Nat} (h : SlotRelE (G1ReachE Pp Tb Y Lv mem ksb) (TopHiReachE Pp Y mem ksb) x sl sh)
     (hp : (Fl4SpecA64.ExtSlot.read σ sl).isPagePTE = true) :
     ((Fl4SpecA64.ExtSlot.read σ sl).pteRights = Fl4SpecA64.vmReadWrite ↔ apA (mem x) = 1) := by
-  rcases h with ⟨t, i, ⟨ht, h1, -⟩, hi, rfl, rfl⟩ | ⟨y, j, hy, hj, rfl, rfl, -⟩
+  rcases h with ⟨t, i, ⟨⟨ht, h1, -⟩, hreach⟩, hi, rfl, rfl⟩ | ⟨y, j, hy, hact, hj, rfl, rfl, -⟩
   · obtain ⟨pt, hk, hty, he⟩ := R.pt t ht
     have h3 := R.lv t ht
     have hty' : Fl4SpecA64.ptType pt = .normalPtT := by rw [hty]; unfold ptTyA; rw [if_neg (by omega)]
     rw [readPtE hk hty' (R.al_mod ht) hi] at hp ⊢
-    have hr := he i hi
+    have hr := he hreach i hi
     generalize Fl4SpecA64.ptApply pt i.bv = pte at hp hr ⊢
     cases pte with
     | invalidPTE => simp [Fl4SpecA64.PTE.isPagePTE] at hp
@@ -894,7 +894,7 @@ theorem rightsHiE {mem : U64 → U64} {ksb : U64} (R : VsRelA Pp Tb Lv X Y mem k
       show (if h : j.val < 512 then l1 ⟨j.val, h⟩ else .invalidPTE) = _
       rw [dif_pos hj]
     rw [e2] at hp ⊢
-    have hr := he j hj
+    have hr := he hact j hj
     generalize l1 ⟨j.val, hj⟩ = pte at hp hr ⊢
     cases pte with
     | invalidPTE => simp [Fl4SpecA64.PTE.isPagePTE] at hp
@@ -916,13 +916,13 @@ theorem s2Rights_rwE (w : U64) : s2RightsE w = Fl4SpecA64.vmReadWrite ↔ apA w 
 
 /-- A Stage-2 walk slot's rights (module docstring). -/
 theorem rightsS2E {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {x : U64}
-    {sl : Fl4SpecA64.ExtSlot} {sh : Nat} (h : SlotRelE (G2E T2 Sh2) (TopS2E X) x sl sh)
+    {sl : Fl4SpecA64.ExtSlot} {sh : Nat} (h : SlotRelE (G2ReachE Pp X T2 Sh2 mem σ) (TopS2ReachE Pp X σ) x sl sh)
     (hp : (Fl4SpecA64.ExtSlot.read σ sl).isPagePTE = true) :
     ((Fl4SpecA64.ExtSlot.read σ sl).pteRights = Fl4SpecA64.vmReadWrite ↔ apA (mem x) = 3) := by
-  rcases h with ⟨t, i, ⟨ht, -⟩, hi, rfl, rfl⟩ | ⟨r, j, hr, hj, rfl, rfl, -⟩
+  rcases h with ⟨t, i, ⟨⟨ht, -⟩, hreach⟩, hi, rfl, rfl⟩ | ⟨r, j, hr, hact, hj, rfl, rfl, -⟩
   · obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
     rw [readPtE hk hty (Nat.mod_eq_zero_of_dvd (E.tal t ht)) hi] at hp ⊢
-    have hr := (he i hi).2
+    have hr := (he hreach i hi).2
     generalize Fl4SpecA64.ptApply pt i.bv = pte at hp hr ⊢
     cases pte with
     | invalidPTE => simp [Fl4SpecA64.PTE.isPagePTE] at hp
@@ -939,7 +939,7 @@ theorem rightsS2E {mem : U64 → U64} (E : ExtVsRelA Pp Tb X Y T2 Sh2 mem σ) {x
       show (if h : j.val < 1024 then es ⟨j.val, h⟩ else .invalidPTE) = _
       rw [dif_pos hj1]
     rw [e2] at hp ⊢
-    have hr' := (he j hj1 hj).2
+    have hr' := (he hact j hj1 hj).2
     generalize es ⟨j.val, hj1⟩ = pte at hp hr' ⊢
     cases pte with
     | invalidPTE => simp [Fl4SpecA64.PTE.isPagePTE] at hp
@@ -984,7 +984,8 @@ abbrev MeExA (σ : Fl4SpecA64.State Unit) (k : Fl4SpecA64.ExtRootKind) (mem : U6
 set_option maxHeartbeats 4000000 in
 /-- **FL4's `mapped_entry` from a high window** (module docstring). -/
 theorem mapped_entry_hiE {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
-    (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {y : U64} (hy : y ∈ Y) (f : vspace.FrameCap) (hva : VaOkE f.vaddr) :
+    (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ) {y : U64} (hy : y ∈ Y)
+    (hact : ActiveHighRootA (L.mem s) (L.ksb s) Pp y) (f : vspace.FrameCap) (hva : VaOkE f.vaddr) :
     vspace.mapped_entry st s f y ⦃ o => MeExA σ .high (L.mem s) (specPtr y) f (fun w => apA w = 1) o ⦄ := by
   unfold vspace.mapped_entry
   rcases vaIdxE hva with hlo | hhi
@@ -997,12 +998,13 @@ theorem mapped_entry_hiE {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ
     exact (WP.spec_ok _).2 (if_neg (extVaOk_loE hlo))
   obtain ⟨hb0, hb1, htab⟩ := E.wl0 _ hy
   have hP0 : True → (L.mem s (peAF y (idxA f.vaddr 39#u64)) &&& 3#u64) = 3#u64 ∧
-      ∀ s1 l1 : U64, s1.val = 30 → l1.val = 2 → WkE (G1E Tb Lv) (TopHiE Y) σ f.vaddr
+      ∀ s1 l1 : U64, s1.val = 30 → l1.val = 2 →
+        WkE (G1ReachE Pp Tb Y Lv (L.mem s) (L.ksb s)) (TopHiReachE Pp Y (L.mem s) (L.ksb s)) σ f.vaddr
         (Fl4SpecA64.extLookupSlot σ Fl4SpecA64.ExtRootKind.high.geom (specPtr y) f.vaddr.bv)
         (s1, peAF (dTabA (L.mem s (peAF y (idxA f.vaddr 39#u64)))) (idxA f.vaddr s1), l1) := fun _ => by
     rw [hhi]
     refine ⟨(and3_bitsA _).2 ⟨hb0, hb1⟩, fun s1 l1 hs1 hl1 => ⟨Fl4SpecA64.extTopPos Fl4SpecA64.ExtRootKind.high.geom
-      (specPtr y) f.vaddr.bv, by rw [hl1]; rfl, hs1.symm, Or.inr ⟨y, idxA f.vaddr s1, hy, idxA_lt _ _,
+      (specPtr y) f.vaddr.bv, by rw [hl1]; rfl, hs1.symm, Or.inr ⟨y, idxA f.vaddr s1, hy, hact, idxA_lt _ _,
         by rw [htab], ?_, rfl⟩⟩⟩
     show Fl4SpecA64.ExtSlot.root _ ((f.vaddr.bv.toNat >>> 30) % (511 + 1)) = _
     rw [idxA_val, hs1, Nat.shiftRight_eq_div_pow]
@@ -1081,7 +1083,7 @@ theorem fl_s1JA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         ({(.ok (specPtr w), σ)}, False) := lefo_okA (findVs_runA hv (hS1 _ hv))
     have hT2 := frFlTail_okA (lab := Fl4SpecA64.specLabelWord (labNA lbl.val)) (a0 := a0.bv) (a1 := a1.bv)
       (p := specPtr f.ptr) (pgsz := frameSizeOfA f.size) (v := f.vaddr.bv) hrun
-    refine WP.spec_bind (mapped_entry_s1A R hwT hw0 f) fun o ho => ?_
+    refine WP.spec_bind (mapped_entry_s1A R hwT hw0 (vsReachA_of_vspaceForAsid R hX hwT hv) f) fun o ho => ?_
     rcases o with _ | lu
     · simp only [error.invalid_cap, bind_ok, WP.spec_ok]
       refine ⟨rfl, rfl, .invalidCapability 0, run_liftME_errA (hT2.trans ?_), Or.inr ⟨0#u64, rfl, rfl⟩⟩
@@ -1167,7 +1169,7 @@ theorem fl_hiJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   have hT2 := exFlTail_okA (k := .high) (lab := Fl4SpecA64.specLabelWord (labNA lbl.val)) (a0 := a0.bv)
     (a1 := a1.bv) (p := specPtr f.ptr) (sz := frameSizeOfA f.size) (dev := f.is_device) (v := f.vaddr.bv)
     (extRootResX_okX hv' hk0)
-  refine WP.spec_bind (mapped_entry_hiE R EX hy f hva) fun o ho => ?_
+  refine WP.spec_bind (mapped_entry_hiE R EX hy (activeHighRootA_of_vspaceForAsid R hX hy hv') f hva) fun o ho => ?_
   rcases o with _ | lu
   · simp only [error.invalid_cap, bind_ok, WP.spec_ok]
     exact ⟨rfl, rfl, .invalidCapability 0, run_liftME_errA (hT2.trans (by rw [show _ = none from ho]; exact exFF_noneA)),
@@ -1281,7 +1283,7 @@ theorem fl_s2JA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     (Fl4SpecA64.extLookupSlot σ Fl4SpecA64.s2Geom (specPtr w) f.vaddr.bv) False 0#u64 (fun h => h.elim) g.top_shift
     (peAF w (idxME f.vaddr g.top_shift kk)) (core.num.U64.wrapping_sub g.levels 1#u64)
     (Or.inl ⟨Fl4SpecA64.extTopPos Fl4SpecA64.s2Geom (specPtr w) f.vaddr.bv, by rw [hrem]; rfl, hts.symm,
-      Or.inr ⟨w, _, hwX, hj, rfl, hsl, rfl⟩⟩))
+      Or.inr ⟨w, _, hwX, activeS2RootA_of_vspaceForAsid R hwX (extRootResX_okE hres).1, hj, rfl, hsl, rfl⟩⟩))
   have hlk : ept.lookup_slot st s w f.vaddr n = ok { slot := lsl, shift := lsh } := by
     unfold ept.lookup_slot
     rw [hg, bind_ok, ept_entry_addrE _ _ _ _ h64 hmk, bind_ok]

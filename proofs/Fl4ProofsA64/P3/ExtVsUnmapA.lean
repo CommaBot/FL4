@@ -87,29 +87,51 @@ theorem ExtVsRelA.of_ptClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X Y 
       σ.kheap (specPtr q) := fun q hq => by rw [ptSetA_kheap, if_neg (fun e => hq (specPtr_inj e))]
   have hw : ∀ b, ExtFootE X Y T2 b → b ≠ peAF t0 i0 → mem' b = mem b := fun b hb hne => by
     rw [hm b (E.foot_alignedE hY b hb), if_neg (Ne.symm hne)]
+  have hActS2 : ∀ {r}, ActiveS2RootA Pp X (ptSetA σ (specPtr t0) (Fl4SpecA64.ptUpd pt0 i0.bv .invalidPTE)) r →
+      ActiveS2RootA Pp X σ r := fun ha =>
+    ha.of_spec (σ' := ptSetA σ (specPtr t0) (Fl4SpecA64.ptUpd pt0 i0.bv .invalidPTE)) rfl
+      fun p hp => hko p (fun e => (E.pgd t0 (Or.inl ht0)).1 (e ▸ Or.inl hp))
+  have hReachS2 : ∀ {q},
+      S2ReachA Pp X T2 Sh2 mem' (ptSetA σ (specPtr t0) (Fl4SpecA64.ptUpd pt0 i0.bv .invalidPTE)) q →
+      S2ReachA Pp X T2 Sh2 mem σ q := by
+    intro q hq
+    induction hq with
+    | root ha => exact .root (hActS2 ha)
+    | @stepRoot r i ha hi h3 ht2 =>
+      have ha' := hActS2 ha
+      have hi1k : i.val < 1024 := by have := s2GeomNumE.2.2.1; omega
+      obtain ⟨n1, n2⟩ := E.t2x t0 ht0 r ha'.1
+      rw [hw _ (rootFootE ha'.1 (E.xal r ha'.1) hi1k) (Ne.symm (rootNeE (E.xal r ha'.1) hi1k ha0 hi0 n1 n2))] at h3 ht2 ⊢
+      exact .stepRoot ha' hi h3 ht2
+    | @stepPt t i _ ht h12 hi h3 ht2 ih =>
+      by_cases heq : peAF t i = peAF t0 i0
+      · rw [heq, hm _ (peAF_alignedA ha0' hi0), if_pos rfl] at h3
+        exact absurd h3 (by decide)
+      · rw [hw _ (.s2pt t i ht hi) heq] at h3 ht2 ⊢
+        exact .stepPt ih ht h12 hi h3 ht2
   refine ⟨?_, ?_, E.tsh, ?_, ?_, E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
   · intro r hr
     obtain ⟨es, hk, he⟩ := E.s2root r hr
     obtain ⟨n1, n2⟩ := E.t2x t0 ht0 r hr
-    refine ⟨es, by rw [hko r (Ne.symm n1)]; exact hk, fun i hi hmi => ?_⟩
+    refine ⟨es, by rw [hko r (Ne.symm n1)]; exact hk, fun ha i hi hmi => ?_⟩
     rw [hw _ (rootFootE hr (E.xal r hr) hi) (Ne.symm (rootNeE (E.xal r hr) hi ha0 hi0 n1 n2))]
-    exact he i hi hmi
+    exact he (hActS2 ha) i hi hmi
   · intro t ht
     by_cases htt : t = t0
     · subst htt
       refine ⟨Fl4SpecA64.ptUpd pt0 i0.bv .invalidPTE, by rw [ptSetA_kheap, if_pos rfl], by rw [ptUpd_typeA]; exact hty0,
-        fun j hj => ?_⟩
+        fun hr j hj => ?_⟩
       rw [ptApply_updA pt0 hi0 hj]
       by_cases hji : j = i0
       · subst hji
         rw [if_pos rfl, hm _ (peAF_alignedA ha0' hj), if_pos rfl]
         exact ⟨descRelE_zero _ _, trivial⟩
       · rw [if_neg hji, hw _ (.s2pt t j ht hj) (fun e => hji (peAF_injA ha0' ha0' hj hi0 e).2)]
-        exact he0 j hj
+        exact he0 (hReachS2 hr) j hj
     · obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
-      refine ⟨pt, by rw [hko t htt]; exact hk, hty, fun j hj => ?_⟩
+      refine ⟨pt, by rw [hko t htt]; exact hk, hty, fun hr j hj => ?_⟩
       rw [hw _ (.s2pt t j ht hj) (pgNeE (E.tal t ht) ha0 hj hi0 htt)]
-      exact he j hj
+      exact he (hReachS2 hr) j hj
   · intro y hy
     have hne : y ≠ t0 := fun e => (E.pgd t0 (Or.inl ht0)).2 (e ▸ hy)
     rw [hw _ (.wl0 y hy) (pgNeE (al4kE (hY y hy)) ha0 (by decide) hi0 hne)]
@@ -143,11 +165,33 @@ theorem ExtVsRelA.of_rootClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X 
       σ.kheap (specPtr q) := fun q hq => kheap_writeX (fun e => hq (specPtr_inj e))
   have hw : ∀ b, ExtFootE X Y T2 b → b ≠ peAF r0 j0 → mem' b = mem b := fun b hb hne => by
     rw [hm b (E.foot_alignedE hY b hb), if_neg (Ne.symm hne)]
+  have hActS2 : ∀ {r}, ActiveS2RootA Pp X (extSlotWriteX σ (.root (specPtr r0) j0.val) .invalidPTE) r →
+      ActiveS2RootA Pp X σ r := fun ha =>
+    ha.of_spec (σ' := extSlotWriteX σ (.root (specPtr r0) j0.val) .invalidPTE) rfl
+      fun p hp => hko p (fun e => (E.pgd r0 (Or.inr ⟨r0, hr0, Or.inl rfl⟩)).1 (e ▸ Or.inl hp))
+  have hReachS2 : ∀ {q},
+      S2ReachA Pp X T2 Sh2 mem' (extSlotWriteX σ (.root (specPtr r0) j0.val) .invalidPTE) q →
+      S2ReachA Pp X T2 Sh2 mem σ q := by
+    intro q hq
+    induction hq with
+    | root ha => exact .root (hActS2 ha)
+    | @stepRoot r i ha hi h3 ht2 =>
+      have ha' := hActS2 ha
+      have hi1k : i.val < 1024 := by have := s2GeomNumE.2.2.1; omega
+      by_cases heq : peAF r i = peAF r0 j0
+      · rw [heq, hm _ (E.foot_alignedE hY _ (rootFootE hr0 ha0 hj0)), if_pos rfl] at h3
+        exact absurd h3 (by decide)
+      · rw [hw _ (rootFootE ha'.1 (E.xal r ha'.1) hi1k) heq] at h3 ht2 ⊢
+        exact .stepRoot ha' hi h3 ht2
+    | @stepPt t i _ ht h12 hi h3 ht2 ih =>
+      obtain ⟨n1, n2⟩ := E.t2x t ht r0 hr0
+      rw [hw _ (.s2pt t i ht hi) (rootNeE ha0 hj0 (E.tal t ht) hi n1 n2)] at h3 ht2 ⊢
+      exact .stepPt ih ht h12 hi h3 ht2
   refine ⟨?_, ?_, E.tsh, ?_, ?_, E.xal, E.tal, E.pgd, E.t2x, E.ypg, E.ypp⟩
   · intro r hr
     by_cases hrr : r = r0
     · subst hrr
-      refine ⟨_, hk1, fun i hi hmi => ?_⟩
+      refine ⟨_, hk1, fun ha i hi hmi => ?_⟩
       show DescRelE _ _ _ (if i.val = j0.val then .invalidPTE else es0 ⟨i.val, hi⟩) ∧
         S2AttrE _ _ (if i.val = j0.val then .invalidPTE else es0 ⟨i.val, hi⟩)
       by_cases hij : i.val = j0.val
@@ -155,17 +199,17 @@ theorem ExtVsRelA.of_rootClearE {mem mem' : U64 → U64} (E : ExtVsRelA Pp Tb X 
           if_pos (by rw [UScalar.eq_of_val_eq hij])]
         exact ⟨descRelE_zero _ _, trivial⟩
       · rw [if_neg hij, hw _ (rootFootE hr ha0 hi) (fun e => hij (by rw [peAF_1kInjE ha0 hi hj0 e]))]
-        exact he0 i hi hmi
+        exact he0 (hActS2 ha) i hi hmi
     · obtain ⟨es, hk, he⟩ := E.s2root r hr
-      refine ⟨es, by rw [hko r hrr]; exact hk, fun i hi hmi => ?_⟩
+      refine ⟨es, by rw [hko r hrr]; exact hk, fun ha i hi hmi => ?_⟩
       rw [hw _ (rootFootE hr (E.xal r hr) hi) (peAF_rootNeE (E.xal r hr) ha0 hi hj0 hrr)]
-      exact he i hi hmi
+      exact he (hActS2 ha) i hi hmi
   · intro t ht
     obtain ⟨n1, n2⟩ := E.t2x t ht r0 hr0
     obtain ⟨pt, hk, hty, he⟩ := E.s2pt t ht
-    refine ⟨pt, by rw [hko t n1]; exact hk, hty, fun j hj => ?_⟩
+    refine ⟨pt, by rw [hko t n1]; exact hk, hty, fun hr j hj => ?_⟩
     rw [hw _ (.s2pt t j ht hj) (rootNeE ha0 hj0 (E.tal t ht) hj n1 n2)]
-    exact he j hj
+    exact he (hReachS2 hr) j hj
   · intro y hy
     have h1 := (E.pgd r0 (Or.inr ⟨r0, hr0, Or.inl rfl⟩)).2
     have h2 := (E.pgd _ (Or.inr ⟨r0, hr0, Or.inr rfl⟩)).2
@@ -209,6 +253,36 @@ theorem VsRelA.of_hiClearE {mem mem' : U64 → U64} {ksb : U64} (R : VsRelA Pp T
     rcases hp with h | h
     · exact e ▸ Or.inl h
     · exact e ▸ Or.inr (Or.inl h))
+  have hActP : ∀ {p}, ActivePoolA mem' ksb p → ActivePoolA mem ksb p := by
+    rintro p ⟨hpne, hi, hh, htab⟩
+    rw [hw _ (.asid hi hh) (asNe hi hh)] at htab
+    exact ⟨hpne, hi, hh, htab⟩
+  have hActR : ∀ {asid raw}, ActiveAsidRootA mem' ksb Pp asid raw → ActiveAsidRootA mem ksb Pp asid raw := by
+    rintro asid raw ⟨hi, lo, hh, hl, ha', pool, hp, hpne, htab, hword, hrne⟩
+    rw [hw _ (.asid hi hh) (asNe hi hh)] at htab
+    rw [hw _ (.pool pool lo hp hl) (poolNe pool hp lo hl)] at hword
+    exact ⟨hi, lo, hh, hl, ha', pool, hp, hpne, htab, hword, hrne⟩
+  have hActH : ∀ {y}, ActiveHighRootA mem' ksb Pp y → ActiveHighRootA mem ksb Pp y := by
+    rintro y ⟨asid, raw, ha, htag, hy⟩
+    exact ⟨asid, raw, hActR ha, htag, hy⟩
+  have hPath : ∀ {tag sh q}, VsPathA Pp Tb Y mem' ksb tag sh q → VsPathA Pp Tb Y mem ksb tag sh q := by
+    intro tag sh q hpth
+    induction hpth with
+    | native ha htag htb => exact .native (hActR ha) htag htb
+    | high ha htag hy => exact .high (hActR ha) htag hy
+    | @child tag t i sh _ htY h12 hi h3' ih =>
+      by_cases heq : peAF t i = peAF (wa y0 4096#u64) j0
+      · rw [heq, hm _ (peAF_alignedA (waWin_modA hal) hj0), if_pos rfl] at h3'
+        exact absurd h3' (by decide)
+      · have hmemEq : mem' (peAF t i) = mem (peAF t i) := by
+          rcases htY with ht | ⟨y, hy, rfl⟩
+          · exact hw _ (.pt t i ht hi) heq
+          · exact hw _ (.high y i hy hi) heq
+        rw [hmemEq] at h3' ⊢
+        exact .child ih htY h12 hi h3'
+  have hReach : ∀ {q}, VsReachA Pp Tb Y mem' ksb q → VsReachA Pp Tb Y mem ksb q := by
+    rintro q ⟨tag, sh, htag, hpth⟩
+    exact ⟨tag, sh, htag, hPath hpth⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, R.lv, R.al, R.pal, R.yal, R.ytb⟩
   · intro hi hh
     rw [hw _ (.asid hi hh) (asNe hi hh)]
@@ -218,12 +292,12 @@ theorem VsRelA.of_hiClearE {mem mem' : U64 → U64} {ksb : U64} (R : VsRelA Pp T
     exact R.tmem hi hh h0
   · intro p hp
     obtain ⟨f, hk, hf⟩ := R.pool p hp
-    refine ⟨f, by rw [hko p (pNe p (Or.inl hp))]; exact hk, fun lo hl => ?_⟩
+    refine ⟨f, by rw [hko p (pNe p (Or.inl hp))]; exact hk, fun ha lo hl => ?_⟩
     rw [hw _ (.pool p lo hp hl) (poolNe p hp lo hl)]
-    exact hf lo hl
-  · intro p hp lo hl
+    exact hf (hActP ha) lo hl
+  · intro p hp ha lo hl
     rw [hw _ (.pool p lo hp hl) (poolNe p hp lo hl)]
-    exact R.kind p hp lo hl
+    exact R.kind p hp (hActP ha) lo hl
   · intro h0
     have h0' := h0
     rw [hw _ (.asid 0#u64 (by decide)) (asNe _ (by decide))] at h0' ⊢
@@ -232,28 +306,28 @@ theorem VsRelA.of_hiClearE {mem mem' : U64 → U64} {ksb : U64} (R : VsRelA Pp T
     exact R.asid0 h0'
   · intro p hp
     obtain ⟨t, hk, ht, he⟩ := R.pt p hp
-    refine ⟨t, by rw [hko p (pNe p (Or.inr hp))]; exact hk, ht, fun i hi => ?_⟩
+    refine ⟨t, by rw [hko p (pNe p (Or.inr hp))]; exact hk, ht, fun hr i hi => ?_⟩
     rw [hw _ (.pt p i hp hi) (pgNeE (R.al p hp) hP hi hj0 (fun e' => R.ytb y0 hy0 (e' ▸ hp)))]
-    exact he i hi
+    exact he (hReach hr) i hi
   · intro y hy
     by_cases hyy : y = y0
     · subst hyy
-      refine ⟨_, hk1, fun i hi => ?_⟩
+      refine ⟨_, hk1, fun ha i hi => ?_⟩
       show PteRelA Tb Lv 1 _ (if i.val = j0.val then .invalidPTE else l0 ⟨i.val, hi⟩)
       by_cases hij : i.val = j0.val
       · rw [if_pos hij, hm _ (peAF_alignedA (waWin_modA hal) hi), if_pos (by rw [UScalar.eq_of_val_eq hij])]
         exact pteRelA_zero_inv Tb Lv 1
       · rw [if_neg hij, hw _ (.high y i hy hi) (fun e => hij (by
           rw [(peAF_injA (waWin_modA hal) (waWin_modA hal) hi hj0 e).2]))]
-        exact he0 i hi
+        exact he0 (hActH ha) i hi
     · obtain ⟨l1, hk, he⟩ := R.high y hy
-      refine ⟨l1, by rw [hko y hyy]; exact hk, fun i hi => ?_⟩
+      refine ⟨l1, by rw [hko y hyy]; exact hk, fun ha i hi => ?_⟩
       have hne : wa y 4096#u64 ≠ wa y0 4096#u64 := fun e => hyy (by
         have e1 := congrArg UScalar.val e
         rw [waWin_valA (R.yal y hy), waWin_valA hal] at e1
         exact UScalar.eq_of_val_eq (by omega))
       rw [hw _ (.high y i hy hi) (pgNeE (al4kHiE (R.yal y hy)) hP hi hj0 hne)]
-      exact he i hi
+      exact he (hActH ha) i hi
 
 end hi
 
@@ -310,10 +384,12 @@ theorem writeHiE {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
     have hm : ∀ b, Aligned b → L.mem (L.wr s (peAF t i) 0#u64) b = if peAF t i = b then 0#u64 else L.mem s b :=
       fun b hb => L.mem_wr _ _ _ _ hsa hb
     have E1 := E.of_vsWriteE (mem' := L.mem (L.wr s (peAF t i) 0#u64)) R.yal (Or.inr (Or.inl ht)) (R.al t ht) hi
-      (fun b hb hne => by rw [hm b hb, if_neg (Ne.symm hne)]) (Or.inl ht) (slotObjPtE ha hi) .invalidPTE
+      (fun b hb hne => by rw [hm b hb, if_neg (Ne.symm hne)]) (Or.inl ht)
+      (fun hp => by obtain ⟨_, h1, -⟩ := R.pool t hp; rw [hk] at h1; cases h1) (slotObjPtE ha hi) .invalidPTE
     rw [extPtSetE hk ha hi] at E1 ⊢
     exact ⟨R.of_storePteA ht hi hk (pteRelA_zero_inv Tb Lv (Lv t)) (hT t i hi (Or.inr (Or.inr (Or.inl ht))))
-      (fun b hb hne => by rw [hm b (R.foot_alignedA hK b hb), if_neg (Ne.symm hne)]) (by rw [hm _ hsa, if_pos rfl]),
+      (fun b hb hne => by rw [hm b (R.foot_alignedA hK b hb), if_neg (Ne.symm hne)]) (by rw [hm _ hsa, if_pos rfl])
+      (fun _ h => by cases h),
       E1⟩
   · have hal := R.yal y hy
     have hsa := peAF_alignedA (waWin_modA hal) hj
@@ -321,7 +397,8 @@ theorem writeHiE {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
         if peAF (wa y 4096#u64) j = b then 0#u64 else L.mem s b := fun b hb => L.mem_wr _ _ _ _ hsa hb
     exact ⟨R.of_hiClearE E hK hy hj (hT _ j hj (Or.inr (Or.inr (Or.inr ⟨y, hy, rfl⟩)))) hm,
       E.of_vsWriteE R.yal (Or.inr (Or.inr ⟨y, hy, rfl⟩)) (al4kHiE hal) hj
-        (fun b hb hne => by rw [hm b hb, if_neg (Ne.symm hne)]) (Or.inr hy) rfl _⟩
+        (fun b hb hne => by rw [hm b hb, if_neg (Ne.symm hne)]) (Or.inr hy)
+        (fun hp => E.ypg y hy (Or.inl hp)) rfl _⟩
 
 end wr
 

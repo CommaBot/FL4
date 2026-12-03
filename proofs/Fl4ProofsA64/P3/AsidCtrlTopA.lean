@@ -1929,6 +1929,49 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
           exact hRest6_s1.prio t ht
         scMem := fun t ht => by rw [htcb51 t ht _ (Or.inr (Or.inl rfl))]; exact hRest6_s1.scMem t ht
         refillMax := fun c hc => by rw [(hsc51 c hc).2]; exact hRest6_s1.refillMax c hc }
+    -- Reachability monotonicity across installing the empty pool `frame` at `(L.ksb s5, i)`
+    have hPoolNeF : ∀ p ∈ Z.Pp, p ≠ frame := fun p hp0 e =>
+      hkh4_ne p 4096 (by omega) (Or.inl ⟨rfl, Or.inl hp0⟩) (congrArg specPtr e)
+    have hActP51 : ∀ p ∈ Z.Pp, ActivePoolA (L.mem s5) (L.ksb s5) p → ActivePoolA (L.mem s1) (L.ksb s1) p := by
+      rintro p hp0 ⟨hpne, hi', hhi', htab⟩
+      rw [hks5] at htab
+      by_cases he : hi' = i
+      · subst he; rw [hAtWr] at htab; exact absurd htab.symm (hPoolNeF p hp0)
+      · rw [hfn_s5 _ (by rw [← hks1]; exact .vs _ (.asid hi' hhi')) (hAtNeAt hi' hhi' he), ← hks1] at htab
+        exact ⟨hpne, hi', hhi', htab⟩
+    have hActR51 : ∀ asid raw, ActiveAsidRootA (L.mem s5) (L.ksb s5) (insert frame Z.Pp) asid raw →
+        ActiveAsidRootA (L.mem s1) (L.ksb s1) Z.Pp asid raw := by
+      rintro asid raw ⟨hi', lo, hhi', hlo, ha', pool, hp, hpne, htab, hw, hrne⟩
+      rcases Set.mem_insert_iff.1 hp with rfl | hp0
+      · rw [hpool5 lo hlo] at hw; exact absurd hw.symm hrne
+      · rw [hks5] at htab
+        by_cases he : hi' = i
+        · subst he; rw [hAtWr] at htab; exact absurd htab.symm (hPoolNeF pool hp0)
+        · rw [hfn_s5 _ (by rw [← hks1]; exact .vs _ (.asid hi' hhi')) (hAtNeAt hi' hhi' he), ← hks1] at htab
+          rw [hfn_s5 _ (.vs _ (.pool pool lo hp0 hlo)) (fun e => E.vsLeafA.2.2 pool hp0 lo hlo (e ▸ hAsI))] at hw
+          exact ⟨hi', lo, hhi', hlo, ha', pool, hp0, hpne, htab, hw, hrne⟩
+    have hActH51 : ∀ y, ActiveHighRootA (L.mem s5) (L.ksb s5) (insert frame Z.Pp) y →
+        ActiveHighRootA (L.mem s1) (L.ksb s1) Z.Pp y := by
+      rintro y ⟨asid, raw, ha, htag, hy⟩
+      exact ⟨asid, raw, hActR51 asid raw ha, htag, hy⟩
+    have hVsP51 : ∀ {tag sh q}, VsPathA (insert frame Z.Pp) Z.S1 Z.Y (L.mem s5) (L.ksb s5) tag sh q →
+        VsPathA Z.Pp Z.S1 Z.Y (L.mem s1) (L.ksb s1) tag sh q := by
+      intro tag sh q hp
+      induction hp with
+      | native ha htag htb => exact .native (hActR51 _ _ ha) htag htb
+      | high ha htag hy => exact .high (hActR51 _ _ ha) htag hy
+      | @child tag t k sh _ htY h12 hk h3 ih =>
+        have hpe : L.mem s5 (peAF t k) = L.mem s1 (peAF t k) := by
+          rcases htY with ht | ⟨y, hy, rfl⟩
+          · exact hfn_s5 _ (.vs _ (.pt t k ht hk)) (fun e => E.vsLeafA.2.1 t ht k hk (e ▸ hAsI))
+          · exact hfn_s5 _ (.vs _ (.high y k hy hk))
+              (fun e => hT (wa y 4096#u64) k hk (Or.inr (Or.inr (Or.inr ⟨y, hy, rfl⟩))) (e ▸ hAsI))
+        rw [hpe] at h3 ⊢
+        exact .child ih htY h12 hk h3
+    have hVsR51 : ∀ q, VsReachA (insert frame Z.Pp) Z.S1 Z.Y (L.mem s5) (L.ksb s5) q →
+        VsReachA Z.Pp Z.S1 Z.Y (L.mem s1) (L.ksb s1) q := by
+      rintro q ⟨tag, sh, htag, hp⟩
+      exact ⟨tag, sh, htag, hVsP51 hp⟩
     -- `VsRelA` at `Z'.Pp = insert frame Z.Pp`
     have hVs6 : VsRelA (insert frame Z.Pp) Z.S1 Z.Lv Z.X Z.Y (L.mem s5) (L.ksb s5) σ6 := by
       have htab1 : σ5.archState.armAsidTable = σ1.archState.armAsidTable := hGlob5.asid
@@ -1957,7 +2000,7 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
       · -- pool
         intro p hp
         rcases Set.mem_insert_iff.1 hp with rfl | hp0
-        · refine ⟨fun _ => none, ?_, fun lo hlo => by rw [hpool5 lo hlo]; rfl⟩
+        · refine ⟨fun _ => none, ?_, fun _ lo hlo => by rw [hpool5 lo hlo]; rfl⟩
           have h54 : σ5.kheap (specPtr p) = σ4.kheap (specPtr p) := by
             rcases hSS5.kh (specPtr p) with h | ⟨_, _, _, h1, _⟩ | ⟨_, _, h1, _, _⟩
             · exact h
@@ -1970,15 +2013,15 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
               (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj p 4096 (Or.inl ⟨rfl, Or.inl hp0⟩)))
               (hkh4_ne p 4096 (by omega) (Or.inl ⟨rfl, Or.inl hp0⟩))
               (fun _ _ h => by rw [hf1] at h; cases h) (fun _ h => by rw [hf1] at h; cases h), hf1]
-          refine ⟨f, hkh, fun lo hlo => ?_⟩
+          refine ⟨f, hkh, fun ha lo hlo => ?_⟩
           rw [hfn_s5 _ (.vs _ (.pool p lo hp0 hlo)) (fun e => E.vsLeafA.2.2 p hp0 lo hlo (e ▸ hAsI))]
-          exact hfe lo hlo
+          exact hfe (hActP51 p hp0 ha) lo hlo
       · -- kind
-        intro p hp lo hlo
+        intro p hp ha lo hlo
         rcases Set.mem_insert_iff.1 hp with rfl | hp0
         · rw [hpool5 lo hlo]; exact Or.inl rfl
         · rw [hfn_s5 _ (.vs _ (.pool p lo hp0 hlo)) (fun e => E.vsLeafA.2.2 p hp0 lo hlo (e ▸ hAsI))]
-          exact E1.j.1.vs.kind p hp0 lo hlo
+          exact E1.j.1.vs.kind p hp0 (hActP51 p hp0 ha) lo hlo
       · -- asid0
         intro hne
         rw [hks5] at hne ⊢
@@ -2001,10 +2044,10 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj p 4096 (Or.inl ⟨rfl, Or.inr (Or.inl hp)⟩)))
             (hkh4_ne p 4096 (by omega) (Or.inl ⟨rfl, Or.inr (Or.inl hp)⟩))
             (fun _ _ h => by rw [ht1] at h; cases h) (fun _ h => by rw [ht1] at h; cases h), ht1]
-        refine ⟨t, hkh, hty, fun k hk => ?_⟩
+        refine ⟨t, hkh, hty, fun hr k hk => ?_⟩
         rw [hfn_s5 _ (.vs _ (.pt p k hp hk))
           (fun e => E.vsLeafA.2.1 p hp k hk (e ▸ hAsI))]
-        exact hpe k hk
+        exact hpe (hVsR51 p hr) k hk
       · -- high
         intro y hy
         obtain ⟨l1, hl1, hpe⟩ := E1.j.1.vs.high y hy
@@ -2013,10 +2056,10 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj y 8192 (Or.inr (Or.inl ⟨rfl, Or.inr hy⟩))))
             (hkh4_ne y 8192 (by omega) (Or.inr (Or.inl ⟨rfl, Or.inr hy⟩)))
             (fun _ _ h => by rw [hl1] at h; cases h) (fun _ h => by rw [hl1] at h; cases h), hl1]
-        refine ⟨l1, hkh, fun k hk => ?_⟩
+        refine ⟨l1, hkh, fun ha k hk => ?_⟩
         rw [hfn_s5 _ (.vs _ (.high y k hy hk))
           (fun e => hT (wa y 4096#u64) k hk (Or.inr (Or.inr (Or.inr ⟨y, hy, rfl⟩))) (e ▸ hAsI))]
-        exact hpe k hk
+        exact hpe (hActH51 y ha) k hk
       · -- pal
         intro p hp
         rcases Set.mem_insert_iff.1 hp with rfl | hp0
@@ -2025,19 +2068,11 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
     -- `ExtVsRelA` at `Z'.Pp = insert frame Z.Pp`
     have hExt6 : ExtVsRelA (insert frame Z.Pp) Z.S1 Z.X Z.Y Z.T2 Z.Sh2 (L.mem s5) σ6 := by
       have hExt1 := E1.j.1.ext
-      refine ⟨?_, ?_, hExt1.tsh, ?_, ?_, hExt1.xal, hExt1.tal, ?_, hExt1.t2x, ?_, ?_⟩
-      · intro r hr
-        obtain ⟨es, hes1, hpe⟩ := hExt1.s2root r hr
-        have hkh : σ6.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))) := by
-          rw [hkh6_nonSlot (specPtr r)
-            (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj r 8192 (Or.inr (Or.inl ⟨rfl, Or.inl hr⟩))))
-            (hkh4_ne r 8192 (by omega) (Or.inr (Or.inl ⟨rfl, Or.inl hr⟩)))
-            (fun _ _ h => by rw [hes1] at h; cases h) (fun _ h => by rw [hes1] at h; cases h), hes1]
-        refine ⟨es, hkh, fun j hj htm => ?_⟩
+      have hS2Root51 : ∀ r ∈ Z.X, ∀ j : U64, j.val < 1024 → L.mem s5 (peAF r j) = L.mem s1 (peAF r j) := by
+        intro r hr j hj
         by_cases hj5 : j.val < 512
-        · rw [hfn_s5 _ (.ext _ (.s2lo r j hr hj5))
-            (fun e => hT r j hj5 (Or.inl (Or.inr ⟨r, hr, Or.inl rfl⟩)) (e ▸ hAsI))]
-          exact hpe j hj htm
+        · exact hfn_s5 _ (.ext _ (.s2lo r j hr hj5))
+            (fun e => hT r j hj5 (Or.inl (Or.inr ⟨r, hr, Or.inl rfl⟩)) (e ▸ hAsI))
         · set j' : U64 := ⟨BitVec.ofNat 64 (j.val - 512)⟩
           have hj'v : j'.val = j.val - 512 := by
             change (j.val - 512) % 2 ^ 64 = _; exact Nat.mod_eq_of_lt (by omega)
@@ -2054,9 +2089,62 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
               rw [wa_valP, show (4096#u64 : U64).val = 4096 from rfl, Nat.mod_eq_of_lt (by omega)]
             rw [wa_valP, wa_valP, hm1, hm2, hr4, hj'v, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
             omega
-          rw [hpeEq, hfn_s5 _ (.ext _ (.s2hi r j' hr (by omega)))
-            (fun e => hT (wa r 4096#u64) j' (by omega) (Or.inl (Or.inr ⟨r, hr, Or.inr rfl⟩)) (e ▸ hAsI)), ← hpeEq]
-          exact hpe j hj htm
+          rw [hpeEq]
+          exact hfn_s5 _ (.ext _ (.s2hi r j' hr (by omega)))
+            (fun e => hT (wa r 4096#u64) j' (by omega) (Or.inl (Or.inr ⟨r, hr, Or.inr rfl⟩)) (e ▸ hAsI))
+      have hActS2_51 : ∀ r, ActiveS2RootA (insert frame Z.Pp) Z.X σ6 r → ActiveS2RootA Z.Pp Z.X σ1 r := by
+        rintro r ⟨hr, asid, p, f, ha0, hp, htab, hkh6, hf⟩
+        rcases Set.mem_insert_iff.1 hp with rfl | hp0
+        · obtain ⟨f0, hkhF, -⟩ := hVs6.pool p (Set.mem_insert p Z.Pp)
+          have h54 : σ5.kheap (specPtr p) = σ4.kheap (specPtr p) := by
+            rcases hSS5.kh (specPtr p) with h | ⟨_, _, _, h1, _⟩ | ⟨_, _, h1, _, _⟩
+            · exact h
+            · simp [σ4] at h1
+            · simp [σ4] at h1
+          have hkhF' : σ6.kheap (specPtr p) = some (.archObj (.asidPool (fun _ => none))) := by
+            simpa [σ6, σ4] using h54
+          rw [hkhF'] at hkh6
+          cases hkh6; simp at hf
+        · obtain ⟨f1, hf1, -⟩ := E1.j.1.vs.pool p hp0
+          have hneP : specPtr p ≠ specPtr frame := hkh4_ne p 4096 (by omega) (Or.inl ⟨rfl, Or.inl hp0⟩)
+          have hkhEq : σ6.kheap (specPtr p) = σ1.kheap (specPtr p) :=
+            hkh6_nonSlot (specPtr p)
+              (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj p 4096 (Or.inl ⟨rfl, Or.inl hp0⟩)))
+              hneP (fun _ _ h => by rw [hf1] at h; cases h) (fun _ h => by rw [hf1] at h; cases h)
+          rw [hkhEq] at hkh6
+          have hneHi : Fl4SpecA64.asidHighBitsOf asid ≠ hiBv := by
+            intro he
+            simp only [σ6, he, Function.update_self] at htab
+            exact hneP (Option.some.inj htab).symm
+          simp only [σ6, Function.update_of_ne hneHi, hGlob5.asid] at htab
+          exact ⟨hr, asid, p, f, ha0, hp0, htab, hkh6, hf⟩
+      have hS2R51 : ∀ q, S2ReachA (insert frame Z.Pp) Z.X Z.T2 Z.Sh2 (L.mem s5) σ6 q →
+          S2ReachA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s1) σ1 q := by
+        intro q hq
+        induction hq with
+        | root ha => exact .root (hActS2_51 _ ha)
+        | @stepRoot r j ha hj h3 ht2 =>
+          have ha1 := hActS2_51 _ ha
+          have hj1k : j.val < 1024 := by
+            unfold Fl4SpecA64.s2Geom Fl4SpecA64.s2GeomOf at hj
+            split_ifs at hj <;> dsimp only at hj <;> omega
+          rw [hS2Root51 r ha1.1 j hj1k] at h3 ht2 ⊢
+          exact .stepRoot ha1 hj h3 ht2
+        | @stepPt t k _ ht h12 hk h3 ht2 ih =>
+          rw [hfn_s5 _ (.ext _ (.s2pt t k ht hk))
+            (fun e => hT t k hk (Or.inl (Or.inl ht)) (e ▸ hAsI))] at h3 ht2 ⊢
+          exact .stepPt ih ht h12 hk h3 ht2
+      refine ⟨?_, ?_, hExt1.tsh, ?_, ?_, hExt1.xal, hExt1.tal, ?_, hExt1.t2x, ?_, ?_⟩
+      · intro r hr
+        obtain ⟨es, hes1, hpe⟩ := hExt1.s2root r hr
+        have hkh : σ6.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))) := by
+          rw [hkh6_nonSlot (specPtr r)
+            (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj r 8192 (Or.inr (Or.inl ⟨rfl, Or.inl hr⟩))))
+            (hkh4_ne r 8192 (by omega) (Or.inr (Or.inl ⟨rfl, Or.inl hr⟩)))
+            (fun _ _ h => by rw [hes1] at h; cases h) (fun _ h => by rw [hes1] at h; cases h), hes1]
+        refine ⟨es, hkh, fun ha j hj htm => ?_⟩
+        rw [hS2Root51 r hr j hj]
+        exact hpe (hActS2_51 r ha) j hj htm
       · intro t ht
         obtain ⟨pt, hpt1, hty, hpe⟩ := hExt1.s2pt t ht
         have hkh : σ6.kheap (specPtr t) = some (.archObj (.pageTable pt)) := by
@@ -2064,10 +2152,10 @@ theorem makePool_perform_jA (E : JEntA (L := L) AR Z H OS U Ac Pp Tb Lv ia ie s 
             (not_mem_detype_of_disjA (by omega) hfrAl hfrFit (hdisj t 4096 (Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ht))⟩)))
             (hkh4_ne t 4096 (by omega) (Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ht))⟩))
             (fun _ _ h => by rw [hpt1] at h; cases h) (fun _ h => by rw [hpt1] at h; cases h), hpt1]
-        refine ⟨pt, hkh, hty, fun k hk => ?_⟩
+        refine ⟨pt, hkh, hty, fun hr k hk => ?_⟩
         rw [hfn_s5 _ (.ext _ (.s2pt t k ht hk))
           (fun e => hT t k hk (Or.inl (Or.inl ht)) (e ▸ hAsI))]
-        exact hpe k hk
+        exact hpe (hS2R51 t hr) k hk
       · intro y hy
         rw [hfn_s5 _ (.ext _ (.wl0 y hy))
           (fun e => hYAs y hy 511#u64 (by decide) (e ▸ hAsI))]

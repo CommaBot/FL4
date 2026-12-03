@@ -30,6 +30,7 @@ import Fl4ProofsA64.P3.ScCfgEntryA
 import Fl4ProofsA64.P3.IpcCancelA
 import Fl4ProofsA64.P3.EpReplyStackA
 import Fl4ProofsA64.P3.FinVsXA
+import Fl4ProofsA64.P1.S1aR2Contract
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -81,11 +82,26 @@ structure UnmTabA (Z : XSetsA) (m : Fl4SpecA64.McState) (s : S) (σ : Fl4SpecA64
     ∀ i : U64, i.val < 512 → Fl4SpecA64.ptApply t i.bv = .invalidPTE
   off : TabOffA (L := L) Z m s p
 
+/-- An unmapped Stage-2 VSpace root: no valid descriptor across its 1024 slots, and an all-invalid spec `stage2Root`. -/
+structure UnmS2RootA (s : S) (σ : Fl4SpecA64.State Unit) (r : U64) : Prop where
+  inv : ∀ i : U64, i.val < 1024 → dBitA (L.mem s (peAF r i)) 0 = false
+  spec : ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))) ∧
+    ∀ i : Fin 1024, es i = .invalidPTE
+
+/-- An unmapped `ArmHighVSpace` window: no valid descriptor in its private L1 table `y + 4096`, and an all-invalid
+spec `highVSpace` object. -/
+structure UnmHiRootA (s : S) (σ : Fl4SpecA64.State Unit) (y : U64) : Prop where
+  inv : ∀ i : U64, i.val < 512 → dBitA (L.mem s (peAF (core.num.U64.wrapping_add y 4096#u64) i)) 0 = false
+  spec : ∃ l1, σ.kheap (specPtr y) = some (.archObj (.ext (.highVSpace l1))) ∧
+    ∀ i : Fin 512, l1 i = .invalidPTE
+
 /-- **J9, at the caps** (module docstring). -/
 structure UnmPtSpecA (Z : XSetsA) (m : Fl4SpecA64.McState) (OS : Set U64) (s : S)
     (σ : Fl4SpecA64.State Unit) : Prop where
   pt : ∀ u ∈ OS, ∀ p asid va, capA st s u = .PageTable p false asid va → UnmTabA st Z m s σ .normalPtT p
   vs : ∀ u ∈ OS, ∀ p asid, capA st s u = .Pml4 p false asid → UnmTabA st Z m s σ .vsRootPtT p
+  s2 : ∀ u ∈ OS, ∀ p asid va, capA st s u = .Ept p 0#u64 false asid va → UnmS2RootA st s σ p
+  hv : ∀ u ∈ OS, ∀ p asid, capA st s u = .HighVSpace p false asid → UnmHiRootA st s σ p
 
 /-- **J10** (module docstring). -/
 def SpecZeroFreeA (OS : Set U64) (s : S) (σ : Fl4SpecA64.State Unit) : Prop :=
@@ -135,6 +151,205 @@ structure JStage3EntryA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
   offOK : OffOKA σ
   offReady : OffReadyA σ
   actIdle : ActIdleA σ
+
+/-! ## P1 `S1aPath` bridges to `VsReachA` / `S2ReachA` (Design 1A) -/
+
+private theorem peAF_of_off8A (t o : U64) (ho : o.val < 8192) (h8 : o.val % 8 = 0) :
+    ∃ i : U64, i.val = o.val / 8 ∧ peAF t i = core.num.U64.wrapping_add t o := by
+  refine ⟨⟨BitVec.ofNat 64 (o.val / 8)⟩, ?_, ?_⟩
+  · show (BitVec.ofNat 64 (o.val / 8)).toNat = o.val / 8
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
+  · unfold peAF
+    congr 1
+    apply UScalar.eq_of_val_eq
+    have hv : (⟨BitVec.ofNat 64 (o.val / 8)⟩ : U64).val = o.val / 8 := by
+      show (BitVec.ofNat 64 (o.val / 8)).toNat = o.val / 8
+      rw [BitVec.toNat_ofNat]
+      exact Nat.mod_eq_of_lt (by simp only [Nat.reducePow]; omega)
+    simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, hv]
+    omega
+
+/-- P1's `ActiveAsidRoot` implies `VsRelA`'s pure `ActiveAsidRootA`. -/
+theorem ActiveAsidRootA.of_p1 {Pp : Set U64} {s : S} {asid raw : U64}
+    (h : ActiveAsidRoot st Pp s asid raw) : ActiveAsidRootA (L.mem s) (L.ksb s) Pp asid raw := by
+  obtain ⟨hi, o, hhi, ho, h8, ha, pool, hp, htab, hw, hrne⟩ := h
+  obtain ⟨hpool, _, _, _, _, _, hpne⟩ := hp
+  obtain ⟨lo, hlov, hpe⟩ := peAF_of_off8A pool o (by omega) h8
+  have hat : core.num.U64.wrapping_add (L.ksb s) (AtOff hi) = atAF (L.ksb s) hi := by
+    unfold AtOff atAF
+    have h127 : (hi &&& 127#u64) = hi := UScalar.eq_of_val_eq (by
+      rw [and_maskA hi 7 _ rfl]; exact Nat.mod_eq_of_lt (by omega))
+    rw [h127]
+  rw [hat] at htab
+  rw [← hpe] at hw
+  exact ⟨hi, lo, hhi, by omega, by omega, pool, hpool, hpne, htab, hw, hrne⟩
+
+private theorem addr_pptr_dTabA (w : U64) :
+    core.num.U64.wrapping_add (w &&& vspace.ADDR_MASK) layout.PPTR_BASE = dTabA w := by
+  unfold vspace.ADDR_MASK layout.PPTR_BASE dTabA dAddrA; rfl
+
+/-- Bridge from P1's `S1aPath` (`tag = 0` or `tag = 2`) to `VsRelA`'s `VsPathA`. -/
+theorem VsPathA.of_s1aPath {Pp Tb X Y T2 : Set U64} {Lv Sh2 : U64 → Nat} {n : U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
+    (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    {tag asid : U64} {sh va : Nat} {q : U64} (htag : tag = 0#u64 ∨ tag = 2#u64)
+    (hp : S1aPath st Pp n s tag asid sh va q) :
+    VsPathA Pp Tb Y (L.mem s) (L.ksb s) tag sh q := by
+  induction hp with
+  | @native asid raw hact hr0 =>
+    have hactA := ActiveAsidRootA.of_p1 st hact
+    have htag0 : tagA raw = 0 := (tag_iffA raw).1 hr0
+    obtain ⟨pool, hpool, hactP, lo, hlo, hw, hrne⟩ := hactA.activePool
+    have hk := R.kind pool hpool hactP lo hlo
+    rw [hw] at hk
+    rcases hk with rfl | ⟨-, htb, -⟩ | ⟨h1, -⟩ | ⟨h2, -⟩
+    · exact absurd rfl hrne
+    · rw [untagA_of htag0] at htb
+      exact .native hactA htag0 htb
+    · omega
+    · omega
+  | @high asid raw hact hr2 _ =>
+    have hactA := ActiveAsidRootA.of_p1 st hact
+    have htag2 : tagA raw = 2 := by
+      unfold tagA; have := congrArg UScalar.val hr2; rw [and3_valA] at this; exact this
+    obtain ⟨pool, hpool, hactP, lo, hlo, hw, hrne⟩ := hactA.activePool
+    have hk := R.kind pool hpool hactP lo hlo
+    rw [hw] at hk
+    rcases hk with rfl | ⟨h0, -⟩ | ⟨h1, -⟩ | ⟨-, hy⟩
+    · exact absurd rfl hrne
+    · omega
+    · omega
+    · have hun : (raw &&& ~~~3#u64) = untagA raw := rfl
+      have h511 : core.num.U64.wrapping_add (untagA raw) 4088#u64 = peAF (untagA raw) 511#u64 := rfl
+      rw [hun, h511, addr_pptr_dTabA, (E.wl0 _ hy).2.2]
+      exact .high hactA htag2 hy
+  | stage2 =>
+    rcases htag with h | h <;> cases h
+  | @child tag asid t o sh va hpar h12 ho h8 _ h3 ih =>
+    have hvp := ih htag
+    have htY : t ∈ Tb ∨ ∃ y ∈ Y, t = core.num.U64.wrapping_add y 4096#u64 := by
+      rcases (R.path_props hvp).2 with ⟨ht, -⟩ | ⟨-, -, y, hy, -, hq⟩
+      · exact Or.inl ht
+      · exact Or.inr ⟨y, hy, hq⟩
+    have ho4k : o.val < 4096 := by
+      rcases htag with rfl | rfl
+      · have h01 : (0#u64 : U64) ≠ 1#u64 := by decide
+        simp only [s1aTableWidth, h01, ↓reduceIte] at ho
+        split_ifs at ho <;> omega
+      · have h21 : (2#u64 : U64) ≠ 1#u64 := by decide
+        have h20 : (2#u64 : U64) ≠ 0#u64 := by decide
+        simp only [s1aTableWidth, h21, h20, ↓reduceIte] at ho
+        split_ifs at ho <;> omega
+    obtain ⟨i, hiv, hpe⟩ := peAF_of_off8A t o (by omega) h8
+    rw [← hpe] at h3
+    have hd : core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add t o) &&& vspace.ADDR_MASK) layout.PPTR_BASE =
+        dTabA (L.mem s (peAF t i)) := by rw [← hpe]; exact addr_pptr_dTabA _
+    rw [hd]
+    exact .child hvp htY h12 (by omega) h3
+
+/-- One-line bridge from P1's `S1aPath` (`tag = 0` or `tag = 2`) to `VsReachA`. -/
+theorem VsReachA.of_s1aPath {Pp Tb X Y T2 : Set U64} {Lv Sh2 : U64 → Nat} {n : U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
+    (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    {tag asid : U64} {sh va : Nat} {q : U64} (htag : tag = 0#u64 ∨ tag = 2#u64)
+    (hp : S1aPath st Pp n s tag asid sh va q) :
+    VsReachA Pp Tb Y (L.mem s) (L.ksb s) q :=
+  ⟨tag, sh, htag, VsPathA.of_s1aPath st R E htag hp⟩
+
+/-- Bridge from P1's `S1aPath` (`tag = 1`) to `ExtVsRelA`'s `S2ReachA`. -/
+theorem S2ReachA.of_s1aPath {Pp Tb X Y T2 : Set U64} {Lv Sh2 : U64 → Nat} {n : U64} {s : S}
+    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
+    (hn : n.val = Fl4SpecA64.fl4A64Platform.s2IpaBits)
+    (hchild : ∀ asid sh va t, S1aPath st Pp n s 1#u64 asid sh va t → sh < s1aTopShift 1#u64 n →
+      t ∈ T2 ∧ sh = Sh2 t)
+    {asid : U64} {sh va : Nat} {q : U64}
+    (hp : S1aPath st Pp n s 1#u64 asid sh va q) :
+    S2ReachA Pp X T2 Sh2 (L.mem s) σ q := by
+  suffices H : ∀ tag, tag = 1#u64 → ∀ {asid sh va q}, S1aPath st Pp n s tag asid sh va q →
+      (q ∈ X ∧ ActiveS2RootA Pp X σ q ∧ sh = s1aTopShift 1#u64 n) ∨
+      (q ∈ T2 ∧ S2ReachA Pp X T2 Sh2 (L.mem s) σ q ∧ sh < s1aTopShift 1#u64 n ∧ sh = Sh2 q) by
+    rcases H 1#u64 rfl hp with ⟨-, ha, -⟩ | ⟨-, hr, -⟩
+    · exact .root ha
+    · exact hr
+  intro tag htag asid sh va q hp
+  induction hp with
+  | native => cases htag
+  | high => cases htag
+  | @stage2 asid raw hact hr1 =>
+    obtain ⟨hi, lo, hhi, hlo, ha, pool, hpool, hpne, htab, hw, hrne⟩ := ActiveAsidRootA.of_p1 st hact
+    have hactP : ActivePoolA (L.mem s) (L.ksb s) pool := ⟨hpne, hi, hhi, htab⟩
+    have htag1 : tagA raw = 1 := by
+      unfold tagA; have := congrArg UScalar.val hr1; rw [and3_valA] at this; exact this
+    have hk := R.kind pool hpool hactP lo hlo
+    rw [hw] at hk
+    have hrX : untagA raw ∈ X := by
+      rcases hk with rfl | ⟨h0, -⟩ | ⟨-, hx⟩ | ⟨h2, -⟩
+      · exact absurd rfl hrne
+      · omega
+      · exact hx
+      · omega
+    have hav : asid.val < 65536 := by omega
+    have hpos : (0 : Fl4SpecA64.Asid) < BitVec.ofNat 16 asid.val := by
+      rw [BitVec.lt_def, BitVec.toNat_ofNat]
+      simp only [Fl4SpecA64.asidRepLen, Fl4SpecA64.asidLen, Nat.reducePow]
+      rw [Nat.mod_eq_of_lt hav]
+      show 0 < asid.val
+      by_cases haz : asid.val = 0
+      · have hhi0 : hi = 0#u64 := UScalar.eq_of_val_eq (by change hi.val = 0; omega)
+        have hlo0 : lo = 0#u64 := UScalar.eq_of_val_eq (by change lo.val = 0; omega)
+        subst hhi0; subst hlo0
+        have hz := R.asid0 (by rw [htab]; exact hpne)
+        rw [htab, hw] at hz
+        exact absurd hz hrne
+      · omega
+    obtain ⟨f, hkh, hfe⟩ := R.pool pool hpool
+    have htabS := R.table hi hhi
+    rw [htab, optPtrA_ne hpne] at htabS
+    have hhiEq : Fl4SpecA64.asidHighBitsOf (BitVec.ofNat 16 asid.val) = BitVec.ofNat 7 hi.val := by
+      rw [asidHi_eqA hav]; congr 1; omega
+    have hloEq : Fl4SpecA64.asidLowBitsOf (BitVec.ofNat 16 asid.val) = BitVec.ofNat 9 lo.val := by
+      rw [asidLo_eqA hav]; congr 1; omega
+    have hfS := hfe hactP lo hlo
+    rw [hw, poolEntA_ne hrne] at hfS
+    have hun : (raw &&& ~~~3#u64) = untagA raw := rfl
+    rw [hun]
+    exact Or.inl ⟨hrX, ⟨hrX, BitVec.ofNat 16 asid.val, pool, f, hpos, hpool,
+      by rw [hhiEq]; exact htabS, hkh, by rw [hloEq]; exact hfS⟩, rfl⟩
+  | @child tag asid t o sh va hpar h12 ho h8 husr h3 ih =>
+    subst htag
+    have ih' := ih rfl
+    have hltTop : sh - 9 < s1aTopShift 1#u64 n := by
+      rcases ih' with ⟨-, -, hsh⟩ | ⟨-, -, hsh, -⟩ <;> omega
+    obtain ⟨hdT2, hdSh⟩ := hchild asid (sh - 9) _ _ (.child hpar h12 ho h8 husr h3) hltTop
+    have h10 : (1#u64 : U64) ≠ 0#u64 := by decide
+    have h12' : (1#u64 : U64) ≠ 2#u64 := by decide
+    have ho8k : o.val < 8192 := by
+      by_cases htop : sh = s1aTopShift 1#u64 n
+      · rw [htop] at ho
+        simp only [s1aTableWidth, ↓reduceIte, s1aTopShift, s1aIpaWidth, h10, h12'] at ho
+        split_ifs at ho <;> (try simp only [Nat.reduceSub, Nat.reducePow, Nat.reduceMul] at ho) <;> omega
+      · simp only [s1aTableWidth, htop, ↓reduceIte] at ho; omega
+    obtain ⟨i, hiv, hpe⟩ := peAF_of_off8A t o ho8k h8
+    have hd : core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add t o) &&& vspace.ADDR_MASK) layout.PPTR_BASE =
+        dTabA (L.mem s (peAF t i)) := by rw [← hpe]; exact addr_pptr_dTabA _
+    rw [hd] at hdT2 hdSh ⊢
+    rw [← hpe] at h3
+    rcases ih' with ⟨_, ha, hsh⟩ | ⟨ht, hreach, hsh, hshT⟩
+    · have hitop : i.val < Fl4SpecA64.s2Geom.topMask + 1 := by
+        rw [hsh] at ho
+        simp only [s1aTableWidth, ↓reduceIte, s1aTopShift, s1aIpaWidth, h10, h12'] at ho
+        unfold Fl4SpecA64.s2Geom
+        rw [← hn]
+        unfold Fl4SpecA64.s2GeomOf
+        split_ifs at ho ⊢ <;> dsimp only at ho ⊢ <;>
+          (try simp only [Nat.reduceSub, Nat.reducePow, Nat.reduceMul] at ho ⊢) <;> omega
+      exact Or.inr ⟨hdT2, .stepRoot ha hitop h3 hdT2, hltTop, hdSh⟩
+    · have hneTop : sh ≠ s1aTopShift 1#u64 n := by omega
+      have ho4k : o.val < 4096 := by
+        simp only [s1aTableWidth, hneTop, ↓reduceIte] at ho
+        exact ho
+      exact Or.inr ⟨hdT2, .stepPt hreach ht (by omega) (by omega) h3 hdT2, hltTop, hdSh⟩
 
 end
 

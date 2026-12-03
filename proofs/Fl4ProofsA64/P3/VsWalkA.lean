@@ -391,30 +391,43 @@ theorem ptLookupFromLevelN_succA (n : Nat) (ℓ : Fl4SpecA64.VmLevel) (P v T : F
 /-! ## The walk refinement -/
 
 /-- **The loop invariant** (module docstring): FL4's loop state `(shift, slot, level)`. -/
-def LkWA (Tb : Set U64) (Lv : U64 → Nat) (σ : Fl4SpecA64.State Unit) (v : U64)
+def LkWA (Pp Tb Y : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit) (v : U64)
     (W : Option (Fl4SpecA64.VmLevel × Fl4SpecA64.ObjRef)) (x : U64 × U64 × U64) : Prop :=
-  x.2.2.val ≤ 3 ∧ x.1.val = 12 + 9 * x.2.2.val ∧ ∃ p ∈ Tb, Lv p + x.2.2.val = 3 ∧ x.2.1 = peAF p (idxA v x.1) ∧
+  x.2.2.val ≤ 3 ∧ x.1.val = 12 + 9 * x.2.2.val ∧ ∃ p ∈ Tb, VsReachA Pp Tb Y mem ksb p ∧
+    Lv p + x.2.2.val = 3 ∧ x.2.1 = peAF p (idxA v x.1) ∧
     Fl4SpecA64.ptWalkN x.2.2.val (lvA x.2.2.val) 0 (specPtr p) v.bv (Fl4SpecA64.ptesOf σ) = W
 
 /-- **Where the loop stops** (module docstring). -/
-def LkPostA (Tb : Set U64) (Lv : U64 → Nat) (v : U64) (W : Option (Fl4SpecA64.VmLevel × Fl4SpecA64.ObjRef))
-    (r : U64 × U64) : Prop :=
+def LkPostA (Pp Tb Y : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (ksb : U64) (v : U64)
+    (W : Option (Fl4SpecA64.VmLevel × Fl4SpecA64.ObjRef)) (r : U64 × U64) : Prop :=
   ∃ p ∈ Tb, ∃ l, l ≤ 3 ∧ r.1.val = 12 + 9 * l ∧ Lv p + l = 3 ∧ r.2 = peAF p (idxA v r.1) ∧
-    W = some (lvA l, specPtr p)
+    W = some (lvA l, specPtr p) ∧ VsReachA Pp Tb Y mem ksb p
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
 variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.State Unit}
 
+private theorem vsReachA_step_tbA {mem : U64 → U64} {ksb : U64}
+    (hR : VsRelA Pp Tb Lv X Y mem ksb σ) {p i : U64} (hp : p ∈ Tb) (hlv : Lv p < 3) (hi : i.val < 512)
+    (hreach : VsReachA Pp Tb Y mem ksb p) (ht3 : (mem (peAF p i) &&& 3#u64) = 3#u64) :
+    VsReachA Pp Tb Y mem ksb (dTabA (mem (peAF p i))) := by
+  obtain ⟨tag, sh0, htag, hpath⟩ := hreach
+  have hsh0 : sh0 = 39 - 9 * Lv p := by
+    rcases (hR.path_props hpath).2 with ⟨-, -, hsh0⟩ | ⟨-, -, y, hy, -, hq⟩
+    · exact hsh0
+    · exact absurd (hq ▸ hp) (hR.ytb y hy)
+  exact ⟨tag, sh0 - 9, htag, .child hpath (Or.inl hp) (by omega) hi ht3⟩
+
 set_option maxHeartbeats 4000000 in
 /-- **The loop against l4v's walk** (module docstring). -/
 theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
     (vaddr : U64) (W : Option (Fl4SpecA64.VmLevel × Fl4SpecA64.ObjRef))
-    (shift slot level : U64) (hi : LkWA Tb Lv σ vaddr W (shift, slot, level)) :
-    vspace.lookup_pt_slot_loop st s vaddr shift slot level ⦃ r => LkPostA Tb Lv vaddr W r ⦄ := by
+    (shift slot level : U64) (hi : LkWA Pp Tb Y Lv (L.mem s) (L.ksb s) σ vaddr W (shift, slot, level)) :
+    vspace.lookup_pt_slot_loop st s vaddr shift slot level ⦃ r =>
+      LkPostA Pp Tb Y Lv (L.mem s) (L.ksb s) vaddr W r ⦄ := by
   unfold vspace.lookup_pt_slot_loop
-  apply loop.spec_decr_nat (measure := fun x => x.2.2.val) (inv := LkWA Tb Lv σ vaddr W)
-  · rintro ⟨sh, sl, lv⟩ ⟨hl3, hsh, p, hp, hlv, e, hw⟩
+  apply loop.spec_decr_nat (measure := fun x => x.2.2.val) (inv := LkWA Pp Tb Y Lv (L.mem s) (L.ksb s) σ vaddr W)
+  · rintro ⟨sh, sl, lv⟩ ⟨hl3, hsh, p, hp, hreach, hlv, e, hw⟩
     simp only at hl3 hsh hlv e hw
     subst e
     dsimp only
@@ -425,7 +438,7 @@ theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb 
       rw [L.read_eq, bind_ok, is_table_eqA _ _ (by omega), bind_ok]
       obtain ⟨t, hk, hty, hrel⟩ := hR.pt p hp
       have hidx := idxA_lt vaddr sh
-      have hpre := hrel _ hidx
+      have hpre := hrel hreach _ hidx
       have hread := ptesOf_atA hk (ptT := Fl4SpecA64.levelType (lvA lv.val))
         (by rw [hty, levelType_lvA hl3]; congr 1; omega) (hR.al_mod hp) hidx
       rw [← slotOffA vaddr p sh hl3 hsh] at hread
@@ -447,6 +460,9 @@ theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb 
         | pageTablePTE ppn =>
           obtain ⟨-, -, -, h44, hppn, hT, hL⟩ := hpre
           subst hppn
+          have hreach' : VsReachA Pp Tb Y (L.mem s) (L.ksb s) (dTabA w) := by
+            rw [← hew] at ht3 ⊢
+            exact vsReachA_step_tbA hR hp (by omega) hidx hreach ht3
           rw [if_pos (show (Fl4SpecA64.PTE.pageTablePTE (ppnA w)).isPageTablePTE = true from rfl),
             lvA_pred (by omega) (by omega), Nat.add_sub_cancel, pptrFromPte_tabA w h44] at hw
           step as ⟨lv1, hlv1⟩
@@ -455,7 +471,7 @@ theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb 
           simp only [lift, bind_ok, table_of_eqA]
           rw [entry_addr_eqA _ _ _ (by rw [h9]; omega)]
           simp only [bind_ok]
-          refine (WP.spec_ok _).2 ⟨⟨?_, ?_, _, hT, ?_, rfl, ?_⟩, ?_⟩
+          refine (WP.spec_ok _).2 ⟨⟨?_, ?_, _, hT, hreach', ?_, rfl, ?_⟩, ?_⟩
           · simp only; omega
           · simp only; rw [h9]; omega
           · simp only; rw [hL]; omega
@@ -471,35 +487,37 @@ theorem lookup_pt_slot_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb 
             exact absurd ((and3_bitsA w).2 ⟨hpre.2.1, hpre.2.2.1⟩) ht3
           | _ => rfl
         simp only [hnt, Bool.false_eq_true, ↓reduceIte] at hw
-        refine (WP.spec_ok _).2 ⟨p, hp, lv.val, hl3, hsh, hlv, rfl, ?_⟩
+        refine (WP.spec_ok _).2 ⟨p, hp, lv.val, hl3, hsh, hlv, rfl, ?_, hreach⟩
         rw [hm]
         exact hw.symm
     · rename_i hz
       have h0 : lv.val = 0 := by scalar_tac
       rw [h0] at hw hlv hsh
-      refine (WP.spec_ok _).2 ⟨p, hp, 0, by omega, hsh, hlv, rfl, ?_⟩
+      refine (WP.spec_ok _).2 ⟨p, hp, 0, by omega, hsh, hlv, rfl, ?_, hreach⟩
       exact hw.symm.trans rfl
   · exact hi
 
 set_option maxHeartbeats 2000000 in
 /-- **`lookup_pt_slot` against l4v's `pt_walk` / `pt_lookup_slot`** (module docstring). -/
 theorem lookup_pt_slotA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ)
-    {root : U64} (hr : root ∈ Tb) (h0 : Lv root = 0) (vaddr : U64) :
+    {root : U64} (hr : root ∈ Tb) (h0 : Lv root = 0)
+    (hreach : VsReachA Pp Tb Y (L.mem s) (L.ksb s) root) (vaddr : U64) :
     vspace.lookup_pt_slot st s root vaddr ⦃ lu => ∃ p ∈ Tb, ∃ l, l ≤ 3 ∧ lu.shift.val = 12 + 9 * l ∧
       Lv p + l = 3 ∧ lu.slot = peAF p (idxA vaddr lu.shift) ∧
       Fl4SpecA64.ptWalk Fl4SpecA64.maxPtLevel 0 (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ) =
         some (lvA l, specPtr p) ∧
-      Fl4SpecA64.ptLookupSlot (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ) = some (lvA l, specPtr lu.slot) ⦄ := by
+      Fl4SpecA64.ptLookupSlot (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ) = some (lvA l, specPtr lu.slot) ∧
+      VsReachA Pp Tb Y (L.mem s) (L.ksb s) p ⦄ := by
   unfold vspace.lookup_pt_slot
   rw [entry_addr_eqA _ _ _ (by simp)]
   simp only [bind_ok]
   refine WP.spec_bind (lookup_pt_slot_loopA hR vaddr
     (Fl4SpecA64.ptWalk Fl4SpecA64.maxPtLevel 0 (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ)) vspace.TOP_LEVEL_SHIFT
     (peAF root (idxA vaddr vspace.TOP_LEVEL_SHIFT)) 3#u64
-    ⟨by simp, by simp, root, hr, by rw [h0]; rfl, rfl, by
+    ⟨by simp, by simp, root, hr, hreach, by rw [h0]; rfl, rfl, by
       unfold Fl4SpecA64.ptWalk; rw [maxPtLevel_eqA]; rfl⟩) ?_
-  rintro ⟨sh, sl⟩ ⟨p, hp, l, hl, hsh, hlv, e, hW⟩
-  refine (WP.spec_ok _).2 ⟨p, hp, l, hl, hsh, hlv, e, hW, ?_⟩
+  rintro ⟨sh, sl⟩ ⟨p, hp, l, hl, hsh, hlv, e, hW, hreachP⟩
+  refine (WP.spec_ok _).2 ⟨p, hp, l, hl, hsh, hlv, e, hW, ?_, hreachP⟩
   show Fl4SpecA64.ptLookupSlot (specPtr root) vaddr.bv (Fl4SpecA64.ptesOf σ) = some (lvA l, specPtr sl)
   unfold Fl4SpecA64.ptLookupSlot Fl4SpecA64.ptLookupSlotFromLevel
   have e' : sl = peAF p (idxA vaddr sh) := e
@@ -519,20 +537,22 @@ abbrev LfResA := Set (Except Fl4SpecA64.LookupFailure (Fl4SpecA64.Word × Fl4Spe
 /-- **The loop invariant of `unmap_page_table`'s walk** (module docstring): FL4's loop state `(table, shift,
 level)`, `level` FL4's depth (0 at a root), against l4v's `pt_lookup_from_level` from `table` at level
 `3 - level`, which is the whole lookup `W`. -/
-def LfWA (Tb : Set U64) (Lv : U64 → Nat) (σ : Fl4SpecA64.State Unit) (v pt : U64) (W : LfResA)
-    (x : U64 × U64 × U64) : Prop :=
-  x.2.2.val ≤ 3 ∧ x.2.1.val = 39 - 9 * x.2.2.val ∧ x.1 ∈ Tb ∧ Lv x.1 = x.2.2.val ∧
+def LfWA (Pp Tb Y : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit)
+    (v pt : U64) (W : LfResA) (x : U64 × U64 × U64) : Prop :=
+  x.2.2.val ≤ 3 ∧ x.2.1.val = 39 - 9 * x.2.2.val ∧ x.1 ∈ Tb ∧ VsReachA Pp Tb Y mem ksb x.1 ∧
+    Lv x.1 = x.2.2.val ∧
     (Fl4SpecA64.ptLookupFromLevelN (Z := Unit) (3 - x.2.2.val) (lvA (3 - x.2.2.val)) (specPtr x.1) v.bv
       (specPtr pt)).run σ = W
 
 /-- **Where `unmap_page_table`'s walk stops** (module docstring): `none` is l4v's `InvalidRoot`; `some slot` is a slot
 of a table of `Tb` at l4v's level `l > 0` whose descriptor names `pt`, and l4v's result is its shifted pointer and
 `l`. -/
-def LfPostA (Tb : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (σ : Fl4SpecA64.State Unit) (v pt : U64)
-    (W : LfResA) : Option U64 → Prop
+def LfPostA (Pp Tb Y : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (ksb : U64) (σ : Fl4SpecA64.State Unit)
+    (v pt : U64) (W : LfResA) : Option U64 → Prop
   | none => W = ({(.error .invalidRoot, σ)}, False)
   | some slot => ∃ p ∈ Tb, ∃ l, 0 < l ∧ l ≤ 3 ∧ Lv p + l = 3 ∧ (∃ sh : U64, sh.val = 12 + 9 * l ∧
-      slot = peAF p (idxA v sh)) ∧ dTabA (mem slot) = pt ∧ W = ({(.ok (specPtr slot, lvA l), σ)}, False)
+      slot = peAF p (idxA v sh)) ∧ dTabA (mem slot) = pt ∧ W = ({(.ok (specPtr slot, lvA l), σ)}, False) ∧
+      VsReachA Pp Tb Y mem ksb p
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -541,11 +561,12 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 set_option maxHeartbeats 4000000 in
 /-- **`unmap_page_table`'s walk against l4v's `pt_lookup_from_level`** (module docstring). -/
 theorem unmap_page_table_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (vaddr pt : U64)
-    (W : LfResA) (table shift level : U64) (hi : LfWA Tb Lv σ vaddr pt W (table, shift, level)) :
-    vspace.unmap_page_table_loop st s vaddr pt table shift level ⦃ r => LfPostA Tb Lv (L.mem s) σ vaddr pt W r ⦄ := by
+    (W : LfResA) (table shift level : U64) (hi : LfWA Pp Tb Y Lv (L.mem s) (L.ksb s) σ vaddr pt W (table, shift, level)) :
+    vspace.unmap_page_table_loop st s vaddr pt table shift level ⦃ r =>
+      LfPostA Pp Tb Y Lv (L.mem s) (L.ksb s) σ vaddr pt W r ⦄ := by
   unfold vspace.unmap_page_table_loop
-  apply loop.spec_decr_nat (measure := fun x => 3 - x.2.2.val) (inv := LfWA Tb Lv σ vaddr pt W)
-  · rintro ⟨tb, sh, lv⟩ ⟨hl3, hsh, htb, hlv, hw⟩
+  apply loop.spec_decr_nat (measure := fun x => 3 - x.2.2.val) (inv := LfWA Pp Tb Y Lv (L.mem s) (L.ksb s) σ vaddr pt W)
+  · rintro ⟨tb, sh, lv⟩ ⟨hl3, hsh, htb, hreach, hlv, hw⟩
     simp only at hl3 hsh htb hlv hw
     dsimp only
     unfold vspace.unmap_page_table_loop.body
@@ -557,7 +578,7 @@ theorem unmap_page_table_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ks
       have hsh' : sh.val = 12 + 9 * (m + 1) := by omega
       obtain ⟨t, hk, hty, hrel⟩ := hR.pt tb htb
       have hidx := idxA_lt vaddr sh
-      have hpre := hrel _ hidx
+      have hpre := hrel hreach _ hidx
       have hread := ptesOf_atA hk (ptT := Fl4SpecA64.levelType (lvA (m + 1)))
         (by rw [hty, levelType_lvA (by omega)]; congr 1; omega) (hR.al_mod htb) hidx
       have hso := slotOffA vaddr tb sh (l := m + 1) (by omega) hsh'
@@ -585,17 +606,20 @@ theorem unmap_page_table_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ks
           by_cases hq : dTabA w = pt
           · rw [if_pos hq]
             rw [if_pos (show specPtr (dTabA w) = specPtr pt by rw [hq])] at hw
-            refine (WP.spec_ok _).2 ⟨tb, htb, m + 1, by omega, by omega, by omega, ⟨sh, hsh', rfl⟩, ?_, hw.symm⟩
+            refine (WP.spec_ok _).2 ⟨tb, htb, m + 1, by omega, by omega, by omega, ⟨sh, hsh', rfl⟩, ?_, hw.symm, hreach⟩
             rw [hew]; exact hq
           · rw [if_neg hq]
+            have hreach' : VsReachA Pp Tb Y (L.mem s) (L.ksb s) (dTabA w) := by
+              rw [← hew] at ht3 ⊢
+              exact vsReachA_step_tbA hR htb (by omega) hidx hreach ht3
             rw [if_neg (show ¬ specPtr (dTabA w) = specPtr pt from fun e => hq (specPtr_inj e)), lvA_pred (by omega) (by omega), Nat.add_sub_cancel] at hw
             simp only [lift, bind_ok]
             step as ⟨lv1, hlv1⟩
             have h9 : (core.num.U64.wrapping_sub sh 9#u64).val = sh.val - 9 := by
               simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]; omega
             first
-              | refine (WP.spec_ok _).2 ⟨⟨?_, ?_, hT, ?_, ?_⟩, ?_⟩
-              | refine ⟨⟨?_, ?_, hT, ?_, ?_⟩, ?_⟩
+              | refine (WP.spec_ok _).2 ⟨⟨?_, ?_, hT, hreach', ?_, ?_⟩, ?_⟩
+              | refine ⟨⟨?_, ?_, hT, hreach', ?_, ?_⟩, ?_⟩
             · (try simp only); omega
             · (try simp only); rw [h9]; omega
             · (try simp only); rw [hL]; omega
@@ -623,11 +647,12 @@ set_option maxHeartbeats 2000000 in
 `Tb` (shift `TOP_LEVEL_SHIFT`, depth 0) against l4v's `pt_lookup_from_level max_pt_level (specPtr root) vaddr
 (specPtr pt)`, the call in l4v's `unmap_page_table`. -/
 theorem pt_lookup_from_levelA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) {root : U64}
-    (hr : root ∈ Tb) (h0 : Lv root = 0) (vaddr pt : U64) :
-    vspace.unmap_page_table_loop st s vaddr pt root vspace.TOP_LEVEL_SHIFT 0#u64 ⦃ r => LfPostA Tb Lv (L.mem s) σ
-      vaddr pt ((Fl4SpecA64.ptLookupFromLevel (Z := Unit) Fl4SpecA64.maxPtLevel (specPtr root) vaddr.bv
-        (specPtr pt)).run σ) r ⦄ :=
-  unmap_page_table_loopA hR vaddr pt _ root _ _ ⟨by simp, by simp, hr, by rw [h0]; rfl, by
+    (hr : root ∈ Tb) (h0 : Lv root = 0) (hreach : VsReachA Pp Tb Y (L.mem s) (L.ksb s) root) (vaddr pt : U64) :
+    vspace.unmap_page_table_loop st s vaddr pt root vspace.TOP_LEVEL_SHIFT 0#u64 ⦃ r =>
+      LfPostA Pp Tb Y Lv (L.mem s) (L.ksb s) σ vaddr pt
+        ((Fl4SpecA64.ptLookupFromLevel (Z := Unit) Fl4SpecA64.maxPtLevel (specPtr root) vaddr.bv
+          (specPtr pt)).run σ) r ⦄ :=
+  unmap_page_table_loopA hR vaddr pt _ root _ _ ⟨by simp, by simp, hr, hreach, by rw [h0]; rfl, by
     unfold Fl4SpecA64.ptLookupFromLevel; rw [maxPtLevel_eqA]; rfl⟩
 
 end

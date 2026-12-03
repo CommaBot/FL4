@@ -163,27 +163,158 @@ def EntKindA (Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (w : U64) : Prop 
   w = 0#u64 ∨ (tagA w = 0 ∧ untagA w ∈ Tb ∧ Lv (untagA w) = 0) ∨ (tagA w = 1 ∧ untagA w ∈ X) ∨
     (tagA w = 2 ∧ untagA w ∈ Y)
 
+/-! ## Reachability from `asidTable` (Design 1A) -/
+
+/-- A pool installed in a live ASID-table slot (`0..127`). -/
+def ActivePoolA (mem : U64 → U64) (ksb p : U64) : Prop :=
+  p ≠ 0#u64 ∧ ∃ hi : U64, hi.val < 128 ∧ mem (atAF ksb hi) = p
+
+/-- A nonzero pool word installed at `asid = hi * 512 + lo` in an active pool of `Pp`. -/
+def ActiveAsidRootA (mem : U64 → U64) (ksb : U64) (Pp : Set U64) (asid raw : U64) : Prop :=
+  ∃ hi lo : U64, hi.val < 128 ∧ lo.val < 512 ∧ asid.val = hi.val * 512 + lo.val ∧
+    ∃ pool ∈ Pp, pool ≠ 0#u64 ∧ mem (atAF ksb hi) = pool ∧ mem (peAF pool lo) = raw ∧ raw ≠ 0#u64
+
+theorem ActiveAsidRootA.activePool {mem : U64 → U64} {ksb : U64} {Pp : Set U64} {asid raw : U64}
+    (h : ActiveAsidRootA mem ksb Pp asid raw) :
+    ∃ pool ∈ Pp, ActivePoolA mem ksb pool ∧ ∃ lo : U64, lo.val < 512 ∧ mem (peAF pool lo) = raw ∧ raw ≠ 0#u64 := by
+  obtain ⟨hi, lo, hhi, hlo, -, pool, hp, hpne, htab, hw, hrne⟩ := h
+  exact ⟨pool, hp, ⟨hpne, hi, hhi, htab⟩, lo, hlo, hw, hrne⟩
+
+/-- An `ArmHighVSpace` window `y` installed at a tag-2 (`ROOT_HIGH`) active ASID entry. -/
+def ActiveHighRootA (mem : U64 → U64) (ksb : U64) (Pp : Set U64) (y : U64) : Prop :=
+  ∃ asid raw, ActiveAsidRootA mem ksb Pp asid raw ∧ tagA raw = 2 ∧ untagA raw = y
+
+/-- Pure `(mem, ksb)` Stage-1 / `ArmHighVSpace` walk path from `asidTable` (matching P1's `S1aPath` for tags 0 and 2). -/
+inductive VsPathA (Pp Tb Y : Set U64) (mem : U64 → U64) (ksb : U64) : U64 → Nat → U64 → Prop
+  | native {asid raw : U64} :
+      ActiveAsidRootA mem ksb Pp asid raw → tagA raw = 0 → raw ∈ Tb →
+      VsPathA Pp Tb Y mem ksb 0#u64 39 raw
+  | high {asid raw : U64} :
+      ActiveAsidRootA mem ksb Pp asid raw → tagA raw = 2 → untagA raw ∈ Y →
+      VsPathA Pp Tb Y mem ksb 2#u64 30 (wa (untagA raw) 4096#u64)
+  | child {tag t i : U64} {sh : Nat} :
+      VsPathA Pp Tb Y mem ksb tag sh t →
+      (t ∈ Tb ∨ ∃ y ∈ Y, t = wa y 4096#u64) →
+      12 < sh → i.val < 512 →
+      (mem (peAF t i) &&& 3#u64) = 3#u64 →
+      VsPathA Pp Tb Y mem ksb tag (sh - 9) (dTabA (mem (peAF t i)))
+
+/-- A page table reachable from `asidTable` via a Stage-1 (`tag = 0`) or `ArmHighVSpace` (`tag = 2`) walk. -/
+def VsReachA (Pp Tb Y : Set U64) (mem : U64 → U64) (ksb p : U64) : Prop :=
+  ∃ tag sh, (tag = 0#u64 ∨ tag = 2#u64) ∧ VsPathA Pp Tb Y mem ksb tag sh p
+
+private theorem nat_and_hiA_vs (n k : Nat) (hn : n < 2 ^ 64) (hk : k ≤ 64) :
+    n &&& (2 ^ 64 - 1 - (2 ^ k - 1)) = 2 ^ k * (n / 2 ^ k) := by
+  have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+  have h2 : 2 ^ k * 2 ^ (64 - k) = 2 ^ 64 := by rw [← Nat.pow_add, Nat.add_sub_cancel' hk]
+  have e : (2 ^ 64 - 1 - (2 ^ k - 1) : Nat) = 2 ^ k * (2 ^ (64 - k) - 1) := by
+    rw [Nat.mul_sub_one, h2]; omega
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and, e, Nat.testBit_two_pow_mul, Nat.testBit_two_pow_mul, Nat.testBit_two_pow_sub_one,
+    Nat.testBit_div_two_pow]
+  by_cases h : k ≤ i
+  · have e2 : i - k + k = i := by omega
+    rw [e2]
+    by_cases hlt : i < 64
+    · simp [h, show i - k < 64 - k by omega]
+    · have e3 : n.testBit i = false :=
+        Nat.testBit_lt_two_pow (lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) (by omega)))
+      simp [h, e3]
+  · simp [h]
+
+private theorem untagA_of_vs {w : U64} (h : tagA w = 0) : untagA w = w := by
+  apply UScalar.eq_of_val_eq
+  unfold untagA
+  rw [UScalar.val_and, show (18446744073709551612#u64 : U64).val = 2 ^ 64 - 1 - (2 ^ 2 - 1) from rfl,
+    nat_and_hiA_vs w.val 2 w.bv.isLt (by decide)]
+  unfold tagA at h
+  have e : (2 : Nat) ^ 2 = 4 := rfl
+  rw [e]; omega
+
+private theorem and3_bitsA_vs (e : U64) : (e &&& 3#u64) = 3#u64 ↔ dBitA e 0 = true ∧ dBitA e 1 = true := by
+  have d0 : dBitA e 0 = decide (e.val % 2 = 1) := by
+    unfold dBitA; rw [BitVec.getLsbD, Nat.testBit_zero]; rfl
+  have d1 : dBitA e 1 = decide (e.val / 2 % 2 = 1) := by
+    unfold dBitA; rw [BitVec.getLsbD, ← Nat.zero_add 1, ← Nat.testBit_div_two_pow, Nat.testBit_zero]; rfl
+  rw [d0, d1]
+  simp only [decide_eq_true_eq]
+  have h3v : (e &&& 3#u64).val = e.val % 4 := by
+    rw [UScalar.val_and, show (3#u64 : U64).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  have c3 : (3#u64 : U64).val = 3 := rfl
+  constructor
+  · intro h; have := congrArg UScalar.val h; rw [h3v, c3] at this; omega
+  · rintro ⟨h0, h1⟩; apply UScalar.eq_of_val_eq; rw [h3v, c3]; omega
+
 /-! ## The relation -/
 
-/-- **The A64 VSpace relation** (module docstring; x86 `VsRel` with `PtRel`). -/
+/-- **The A64 VSpace relation** (module docstring; x86 `VsRel` with `PtRel`; Design 1A reachability guards). -/
 structure VsRelA (Pp Tb : Set U64) (Lv : U64 → Nat) (X Y : Set U64) (mem : U64 → U64) (ksb : U64)
     (σ : Fl4SpecA64.State Unit) : Prop where
   table : ∀ hi : U64, hi.val < 128 →
     σ.archState.armAsidTable (BitVec.ofNat 7 hi.val) = optPtrA (mem (atAF ksb hi))
   tmem : ∀ hi : U64, hi.val < 128 → mem (atAF ksb hi) ≠ 0#u64 → mem (atAF ksb hi) ∈ Pp
   pool : ∀ p ∈ Pp, ∃ f, σ.kheap (specPtr p) = some (.archObj (.asidPool f)) ∧
-    ∀ lo : U64, lo.val < 512 → f (BitVec.ofNat 9 lo.val) = poolEntA (mem (peAF p lo))
-  kind : ∀ p ∈ Pp, ∀ lo : U64, lo.val < 512 → EntKindA Tb Lv X Y (mem (peAF p lo))
+    (ActivePoolA mem ksb p → ∀ lo : U64, lo.val < 512 → f (BitVec.ofNat 9 lo.val) = poolEntA (mem (peAF p lo)))
+  kind : ∀ p ∈ Pp, ActivePoolA mem ksb p → ∀ lo : U64, lo.val < 512 → EntKindA Tb Lv X Y (mem (peAF p lo))
   asid0 : mem (atAF ksb 0#u64) ≠ 0#u64 → mem (peAF (mem (atAF ksb 0#u64)) 0#u64) = 0#u64
   pt : ∀ p ∈ Tb, ∃ t, σ.kheap (specPtr p) = some (.archObj (.pageTable t)) ∧ Fl4SpecA64.ptType t = ptTyA (Lv p) ∧
-    ∀ i : U64, i.val < 512 → PteRelA Tb Lv (Lv p) (mem (peAF p i)) (Fl4SpecA64.ptApply t i.bv)
+    (VsReachA Pp Tb Y mem ksb p → ∀ i : U64, i.val < 512 → PteRelA Tb Lv (Lv p) (mem (peAF p i)) (Fl4SpecA64.ptApply t i.bv))
   high : ∀ y ∈ Y, ∃ l1, σ.kheap (specPtr y) = some (.archObj (.ext (.highVSpace l1))) ∧
-    ∀ i : U64, (h : i.val < 512) → PteRelA Tb Lv 1 (mem (peAF (wa y 4096#u64) i)) (l1 ⟨i.val, h⟩)
+    (ActiveHighRootA mem ksb Pp y → ∀ i : U64, (h : i.val < 512) → PteRelA Tb Lv 1 (mem (peAF (wa y 4096#u64) i)) (l1 ⟨i.val, h⟩))
   lv : ∀ p ∈ Tb, Lv p ≤ 3
   al : ∀ p ∈ Tb, 4096 ∣ p.val
   pal : ∀ p ∈ Pp, 4096 ∣ p.val
   yal : ∀ y ∈ Y, 8192 ∣ y.val
   ytb : ∀ y ∈ Y, wa y 4096#u64 ∉ Tb
+
+/-- Every `VsPathA` node under `VsRelA` is either a `Tb` table at shift `39 - 9 * Lv q` or an active high window's L1
+table at shift `30`. -/
+theorem VsRelA.path_props {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
+    {σ : Fl4SpecA64.State Unit} (R : VsRelA Pp Tb Lv X Y mem ksb σ) {tag : U64} {sh : Nat} {q : U64}
+    (hp : VsPathA Pp Tb Y mem ksb tag sh q) :
+    (tag = 0#u64 ∨ tag = 2#u64) ∧
+      ((q ∈ Tb ∧ Lv q ≤ 3 ∧ sh = 39 - 9 * Lv q) ∨
+       (tag = 2#u64 ∧ sh = 30 ∧ ∃ y ∈ Y, ActiveHighRootA mem ksb Pp y ∧ q = wa y 4096#u64)) := by
+  induction hp with
+  | @native asid raw hact htag htb =>
+    obtain ⟨pool, hpool, hactP, lo, hlo, hw, hrne⟩ := hact.activePool
+    have hk := R.kind pool hpool hactP lo hlo
+    rw [hw] at hk
+    rcases hk with rfl | ⟨-, -, hlv0⟩ | ⟨h1, -⟩ | ⟨h2, -⟩
+    · exact absurd rfl hrne
+    · rw [untagA_of_vs htag] at hlv0
+      exact ⟨Or.inl rfl, Or.inl ⟨htb, R.lv _ htb, by omega⟩⟩
+    · omega
+    · omega
+  | @high asid raw hact htag hy =>
+    exact ⟨Or.inr rfl, Or.inr ⟨rfl, rfl, untagA raw, hy, ⟨asid, raw, hact, htag, rfl⟩, rfl⟩⟩
+  | @child tag t i sh hpar _ h12 hi h3 ih =>
+    obtain ⟨htag, hcase⟩ := ih
+    obtain ⟨hb0, hb1⟩ := (and3_bitsA_vs _).1 h3
+    rcases hcase with ⟨ht, hlv, hsh⟩ | ⟨rfl, rfl, y, hy, hactY, rfl⟩
+    · obtain ⟨pt, -, -, hpt⟩ := R.pt t ht
+      have hrel := hpt ⟨tag, sh, htag, hpar⟩ i hi
+      generalize Fl4SpecA64.ptApply pt i.bv = pte at hrel
+      cases pte with
+      | invalidPTE => rw [hrel] at hb0; cases hb0
+      | pageTablePTE _ =>
+        obtain ⟨-, -, -, -, -, hdTb, hdLv⟩ := hrel
+        exact ⟨htag, Or.inl ⟨hdTb, R.lv _ hdTb, by omega⟩⟩
+      | pagePTE _ _ _ _ =>
+        obtain ⟨-, -, -, hiff, -⟩ := hrel
+        have := hiff.1 hb1; omega
+    · obtain ⟨l1, -, hl1⟩ := R.high y hy
+      have hrel := hl1 hactY i hi
+      generalize l1 ⟨i.val, hi⟩ = pte at hrel
+      cases pte with
+      | invalidPTE => rw [hrel] at hb0; cases hb0
+      | pageTablePTE _ =>
+        obtain ⟨-, -, -, -, -, hdTb, hdLv⟩ := hrel
+        exact ⟨Or.inr rfl, Or.inl ⟨hdTb, R.lv _ hdTb, by omega⟩⟩
+      | pagePTE _ _ _ _ =>
+        obtain ⟨-, -, -, hiff, -⟩ := hrel
+        have := hiff.1 hb1; omega
 
 /-- A related table is page-aligned (the field `al`, as a remainder). -/
 theorem VsRelA.al_mod {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {mem : U64 → U64} {ksb : U64}
@@ -302,6 +433,46 @@ end al
 section frame
 variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {ksb : U64} {σ : Fl4SpecA64.State Unit}
 
+theorem ActivePoolA.of_mem {mem mem' : U64 → U64} {p : U64}
+    (h : ∀ b, VsFootA Pp Tb Y ksb b → mem' b = mem b)
+    (ha : ActivePoolA mem' ksb p) : ActivePoolA mem ksb p := by
+  obtain ⟨hp, hi, hhi, htab⟩ := ha
+  exact ⟨hp, hi, hhi, by rw [← h _ (.asid hi hhi)]; exact htab⟩
+
+theorem ActiveAsidRootA.of_mem {mem mem' : U64 → U64} {asid raw : U64}
+    (h : ∀ b, VsFootA Pp Tb Y ksb b → mem' b = mem b)
+    (ha : ActiveAsidRootA mem' ksb Pp asid raw) : ActiveAsidRootA mem ksb Pp asid raw := by
+  obtain ⟨hi, lo, hhi, hlo, ha', pool, hp, hpne, htab, hw, hrne⟩ := ha
+  refine ⟨hi, lo, hhi, hlo, ha', pool, hp, hpne, ?_, ?_, hrne⟩
+  · rw [← h _ (.asid hi hhi)]; exact htab
+  · rw [← h _ (.pool pool lo hp hlo)]; exact hw
+
+theorem ActiveHighRootA.of_mem {mem mem' : U64 → U64} {y : U64}
+    (h : ∀ b, VsFootA Pp Tb Y ksb b → mem' b = mem b)
+    (ha : ActiveHighRootA mem' ksb Pp y) : ActiveHighRootA mem ksb Pp y := by
+  obtain ⟨asid, raw, hact, htag, hy⟩ := ha
+  exact ⟨asid, raw, hact.of_mem h, htag, hy⟩
+
+theorem VsPathA.of_mem {mem mem' : U64 → U64} {tag : U64} {sh : Nat} {p : U64}
+    (h : ∀ b, VsFootA Pp Tb Y ksb b → mem' b = mem b)
+    (hp : VsPathA Pp Tb Y mem' ksb tag sh p) : VsPathA Pp Tb Y mem ksb tag sh p := by
+  induction hp with
+  | native hact htag htb => exact .native (hact.of_mem h) htag htb
+  | high hact htag hy => exact .high (hact.of_mem h) htag hy
+  | @child tag t i sh _ htY h12 hi h3 ih =>
+    have hpe : mem' (peAF t i) = mem (peAF t i) := by
+      rcases htY with ht | ⟨y, hy, rfl⟩
+      · exact h _ (.pt t i ht hi)
+      · exact h _ (.high y i hy hi)
+    rw [hpe] at h3 ⊢
+    exact .child ih htY h12 hi h3
+
+theorem VsReachA.of_mem {mem mem' : U64 → U64} {p : U64}
+    (h : ∀ b, VsFootA Pp Tb Y ksb b → mem' b = mem b)
+    (hr : VsReachA Pp Tb Y mem' ksb p) : VsReachA Pp Tb Y mem ksb p := by
+  obtain ⟨tag, sh, htag, hp⟩ := hr
+  exact ⟨tag, sh, htag, hp.of_mem h⟩
+
 /-- **`VsRelA` reads only its footprint** (x86 `VsRel` / `PtRel` frames). -/
 theorem VsRelA.of_mem {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ)
     (h : ∀ b, VsFootA Pp Tb Y ksb b → mem' b = mem b) : VsRelA Pp Tb Lv X Y mem' ksb σ where
@@ -310,18 +481,18 @@ theorem VsRelA.of_mem {mem mem' : U64 → U64} (R : VsRelA Pp Tb Lv X Y mem ksb 
     rw [h _ (.asid hi hh)] at h0 ⊢; exact R.tmem hi hh h0
   pool p hp := by
     obtain ⟨f, hk, hf⟩ := R.pool p hp
-    exact ⟨f, hk, fun lo hl => by rw [h _ (.pool p lo hp hl)]; exact hf lo hl⟩
-  kind p hp lo hl := by rw [h _ (.pool p lo hp hl)]; exact R.kind p hp lo hl
+    exact ⟨f, hk, fun ha lo hl => by rw [h _ (.pool p lo hp hl)]; exact hf (ha.of_mem h) lo hl⟩
+  kind p hp ha lo hl := by rw [h _ (.pool p lo hp hl)]; exact R.kind p hp (ha.of_mem h) lo hl
   asid0 h0 := by
     rw [h _ (.asid 0#u64 (by decide))] at h0 ⊢
     rw [h _ (.pool _ 0#u64 (R.tmem 0#u64 (by decide) h0) (by decide))]
     exact R.asid0 h0
   pt p hp := by
     obtain ⟨t, hk, ht, he⟩ := R.pt p hp
-    exact ⟨t, hk, ht, fun i hi => by rw [h _ (.pt p i hp hi)]; exact he i hi⟩
+    exact ⟨t, hk, ht, fun hr i hi => by rw [h _ (.pt p i hp hi)]; exact he (hr.of_mem h) i hi⟩
   high y hy := by
     obtain ⟨l1, hk, he⟩ := R.high y hy
-    exact ⟨l1, hk, fun i hi => by rw [h _ (.high y i hy hi)]; exact he i hi⟩
+    exact ⟨l1, hk, fun ha i hi => by rw [h _ (.high y i hy hi)]; exact he (ha.of_mem h) i hi⟩
   lv := R.lv
   al := R.al
   pal := R.pal
