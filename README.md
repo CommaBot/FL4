@@ -222,8 +222,11 @@ over `kernel_entry`.
 Outside the decode, the time and budget functions, `schedule`,
 `activate_thread`, `vcpu::check`, `syscall::finish`, the fault handlers,
 yield, the MCS preemption point, `handle_recv`, `handle_interrupt` and
-the VCPU completion / VGIC / vPPI events and `reply_error` each have a theorem
-from the same inputs to the same post (in progress).
+the VCPU completion / VGIC / vPPI events, `reply_error` and `reply_success_empty` each have a theorem
+from the same inputs to the same post; the entry wrappers around them are
+composed at entry level. On the decode arms that keep the heap, a sibling
+post also gives the entry facts (`S1aStepEnt`: `HeapOK`, `BXI`, `OSOK`,
+`UserOK`, `VsTy`, `SysL`).
 The existing x86_64 P2 theorem is about the transactional runtime that
 was removed (DESIGN.md §9). On AArch64, P2 proves serializability for
 the serial gate and the local paths that run SMP today

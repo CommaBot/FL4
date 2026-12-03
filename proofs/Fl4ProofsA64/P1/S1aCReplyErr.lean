@@ -8,6 +8,8 @@ step post.
   message words through MdbXferL's `msg.set_mr.gx` / `faults.set_mrs_lookup_failure.gx`; closed by
   `S1aStepR2K.ofRpPost` (no slot changes, `XferSlots.refl`).
 
+* **`msg.reply_success_empty.s1a`**: the success reply's two registers, over the same carry.
+
 Named premises: none. Per-state facts: the replied-to thread is a TCB.
 -/
 import Fl4ProofsA64.P1.S1aCIrq
@@ -105,6 +107,36 @@ theorem syscall.reply_error.s1a {s : S} (t : U64) (e : error.SysError)
   unfold msg.set_msg_info
   refine WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ => ?_
   refine WP.spec_mono (hR s3 _ w h3 (by simp [layout.reg.MSG_INFO, layout.reg.X1])) fun s' hf => ?_
+  obtain ⟨⟨⟨J, k⟩, tk⟩, x⟩ := hf
+  exact S1aStepR2K.ofRpPost I (RpW.post ⟨J.sys, J.sym, J.blk, XC.keep k tk, x,
+    (XferSlots.refl s).keep fun z hz => k.capA hz⟩) C Df R sep KC
+
+set_option maxHeartbeats 4000000 in
+/-- **`reply_success_empty` keeps the S1a step post**: the `BADGE` and `MSG_INFO` registers (`XJX.regT` over the
+same carry as `reply_error.s1a`). -/
+theorem msg.reply_success_empty.s1a {s : S} (t : U64)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hc0 : 0#u64 ∈ Cs) (ht : t ∈ H.tcbs)
+    (C : S1aArmCol st H Cs OS Vc Ub s) (Df : DevFrAl st OS s)
+    (R : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s) (sep : S1aKtUt st OS Kt s) (KC : S1aHiK st OS Kt KLv s) :
+    msg.reply_success_empty st s t ⦃ s' => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ := by
+  have hH := I.del.heap
+  have hO := I.del.os
+  have hvr := I.del.vr
+  have i0 : XKoQ st H Cs OS ia ie Ac ∅ s s ∧ XV st H OS Vc s s :=
+    ⟨⟨⟨XJX.start B Y h, OSKeep.rfl' _⟩, TabKeep.refl s⟩, XV.refl s⟩
+  have hR : ∀ s2 r v, (XKoQ st H Cs OS ia ie Ac ∅ s s2 ∧ XV st H OS Vc s s2) → r.val < 384 →
+      obj.Tcb.set_reg st t s2 r v ⦃ s3 => XKoQ st H Cs OS ia ie Ac ∅ s s3 ∧ XV st H OS Vc s s3 ⦄ :=
+    fun s2 _ _ ⟨h2, x2⟩ hr' => by
+      have hvr2 : VrOK H.omega H.frame H.scs H.scBits OS Vc Uq (L.ksb s2) Pt := by rw [h2.2.1]; exact hvr
+      exact WP.spec_mono (XJX.regT (Vc := Vc) hH hO hc0 h2.1.1 hvr2 ht hr')
+        fun _ ⟨h3, k3, t3, a3⟩ => ⟨⟨⟨h3, OSKeep.trans' h2.1.2 k3⟩, h2.2.trans t3⟩, x2.trans (XV.keep a3 k3)⟩
+  unfold msg.reply_success_empty
+  refine WP.spec_bind (hR s _ 0#u64 i0 (by simp [layout.reg.BADGE, layout.reg.X0])) fun s1 h1 => ?_
+  refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun mi _ => ?_
+  unfold msg.set_msg_info
+  refine WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ => ?_
+  refine WP.spec_mono (hR s1 _ w h1 (by simp [layout.reg.MSG_INFO, layout.reg.X1])) fun s' hf => ?_
   obtain ⟨⟨⟨J, k⟩, tk⟩, x⟩ := hf
   exact S1aStepR2K.ofRpPost I (RpW.post ⟨J.sys, J.sym, J.blk, XC.keep k tk, x,
     (XferSlots.refl s).keep fun z hz => k.capA hz⟩) C Df R sep KC
